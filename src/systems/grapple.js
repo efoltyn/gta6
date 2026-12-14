@@ -1138,6 +1138,7 @@
       }
     } else if (CBZ.cityPeds) for (let i = 0; i < CBZ.cityPeds.length; i++) { ensureFall(CBZ.cityPeds[i]); step(CBZ.cityPeds[i], dt); }
     if (CBZ.cityCops) for (let i = 0; i < CBZ.cityCops.length; i++) { ensureFall(CBZ.cityCops[i]); step(CBZ.cityCops[i], dt); }
+    if (CBZ.cityMedics) for (let i = 0; i < CBZ.cityMedics.length; i++) { ensureFall(CBZ.cityMedics[i]); step(CBZ.cityMedics[i], dt); }
 
     // the player's own knockback slide (knockdown/thrown handled in physics.js)
     const P = CBZ.player;

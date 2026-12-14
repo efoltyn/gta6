@@ -107,10 +107,9 @@
   let dropsSpawned = 0, collectedTotal = 0, deferredDrops = 0, sweepDrops = 0;
 
   function actorLists() {
-    // The whole cast lives in exactly two arrays (config.js:25-26). Every
-    // spawner in the game — gangs, militia, power.js details, venue staff,
-    // aircraft crew, heist guards — pushes into one of them.
-    return [CBZ.cityPeds, CBZ.cityCops];
+    // Every city person pool: peds, cops, and EMS paramedics all follow the
+    // exact same death-drop and corpse-pickup law.
+    return [CBZ.cityPeds, CBZ.cityCops, CBZ.cityMedics];
   }
 
   // ============================================================

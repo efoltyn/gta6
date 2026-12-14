@@ -842,6 +842,9 @@
   // between a block and a pile: the semi-truck wave declares a hold and its
   // tailgate verb (and its touch pill, via the shared layer) already exists.
   let wired = false;
+  let pinHold = null;
+  const _vhPin = { x: 0, y: 0, z: 0 };
+  const _vhLo = { x: 0, y: 0, z: 0 };
   function wireInteraction() {
     if (wired || !CBZ.interactions || !CBZ.interactions.registerSource || !CBZ.interactions.register) return false;
     const I = CBZ.interactions;
@@ -850,7 +853,7 @@
       find: function (px, pz, ctx, push) {
         if (!on() || !holds.length) return;
         const py = ctx && ctx.pos && ctx.pos.y != null ? ctx.pos.y : 0;
-        let best = null, bd = Infinity;
+        let best = null, bd = Infinity, bx = 0, by = 0, bz = 0;
         for (let i = 0; i < holds.length; i++) {
           const H = holds[i];
           if (!H.ramp || !H.rig || !H.grp || !H.grp.parent) continue;
@@ -861,9 +864,13 @@
           // ...and anywhere inside the room counts, so you can shut the back
           // door behind you without walking to the tail
           if (containsLocal(H, px, py + 0.9, pz, 0)) d = Math.min(d, 1.2);
-          if (d < bd && d < 7.5) { bd = d; best = H; }
+          if (d < bd && d < 7.5) { bd = d; best = H; bx = w.x; by = w.y; bz = w.z; }
         }
-        if (best) push(best.handle, bd);
+        if (best) {
+          // publish live sill coords so scoring, card placement, and touch taps anchor on the ramp
+          best.handle.x = bx; best.handle.y = by; best.handle.z = bz;
+          push(best.handle, bd);
+        }
       },
     });
     if (I.describe) {
@@ -897,6 +904,44 @@
   }
   wireInteraction();
   if (!wired) CBZ.onUpdate(14.62, function () { if (!wired) wireInteraction(); });
+
+  // World-pinned [E] Lower / Raise on a van/cargo ramp sill (same seam as
+  // cartrunk.js), so walking up to a van/truck rear door when a person comes up
+  // keeps BOTH the ramp [E] AND the person's I/J/K/L + HOLD E live simultaneously.
+  CBZ.onUpdate(33.36, function () {
+    pinHold = null;
+    if (!on() || !holds.length || !CBZ.prisonPrompt || !inCity()) return;
+    const gm = CBZ.game, P = CBZ.player;
+    if (!gm || gm.state !== "playing" || !P || !P.pos || P.dead || P.driving || P._aircraft || P._doorArc || P._swim) return;
+    if (CBZ.cashBags && CBZ.cashBags.carried && CBZ.cashBags.carried()) return;
+    const H = CBZ.handVerbs, held = H && H.held ? H.held() : null;
+    if (held && held.t && !held.t.dead) return;
+    const px = P.pos.x, py = P.pos.y || 0, pz = P.pos.z;
+    let best = null, bd = 4.2, bx = 0, by = 0, bz = 0;
+    for (let i = 0; i < holds.length; i++) {
+      const h = holds[i];
+      if (!h.ramp || !h.rig || !h.grp || !h.grp.parent) continue;
+      if (h.phase === "opening" || h.phase === "closing") continue;
+      const w = h.rig.worldOf(h.ramp.x, h.floor.top, h.ramp.sillZ, _vhLo);
+      if (Math.abs((w.y || 0) - py) > 3.2) continue;
+      let d = Math.hypot(w.x - px, w.z - pz);
+      if (containsLocal(h, px, py + 0.9, pz, 0)) d = Math.min(d, 1.2);
+      if (d < bd) { bd = d; best = h; bx = w.x; by = w.y; bz = w.z; }
+    }
+    if (!best) return;
+    pinHold = best.handle;
+    _vhPin.x = bx; _vhPin.y = by + 0.9; _vhPin.z = bz;
+    CBZ.prisonPrompt("veh-hold", "@cityVehHoldToggle", best.rampWant > 0.5 ? "Raise" : "Lower", {
+      at: _vhPin, d2: bd * bd * 0.5, key: "e", bind: true, city: true,
+    });
+  });
+  CBZ.cityVehHoldToggle = function () {
+    if (!pinHold || !pinHold.toggleRamp) return false;
+    return !!pinHold.toggleRamp();
+  };
+  (CBZ._prisonPromptSites || (CBZ._prisonPromptSites = [])).push(
+    { id: "veh-hold", act: "@cityVehHoldToggle", was: "van/cargo tailgate lost E whenever a person walked up", now: "Lower / Raise pinned on the ramp sill" }
+  );
 
   // ---- the pilot's ramp switch --------------------------------------------
   // At the controls, city/interactions.js stands the whole interact fabric down

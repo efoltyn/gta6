@@ -352,11 +352,18 @@
      and the best pill on a thing are chosen separately and both show. On a
      keyboard they share the keys, so there it is still one contest. */
   function pick(filter) {
-    let best = null, bestW = Infinity;
+    let best = null, bestW = Infinity, bestBoundCity = false;
     pills.forEach(function (p) {
       if (filter && !filter(p)) return;
+      const bc = !!(p.city && p.bind);
+      // In city mode a bound world pin (car trunk [E], lift call, van ramp)
+      // must never be hidden by an unbound advisory pin (car-door [F], whose
+      // key already routes through cityTryNearestRide without the pill).
+      if (bestBoundCity && p.city && !p.bind) return;
       const w = p.d2 * lookWeight(p);
-      if (!best || w < bestW - 1e-6 || (w <= bestW + 1e-6 && p.seq > best.seq)) { best = p; bestW = w; }
+      if (!best || (bc && !bestBoundCity && best.city && !best.bind) || w < bestW - 1e-6 || (w <= bestW + 1e-6 && p.seq > best.seq)) {
+        best = p; bestW = w; bestBoundCity = bc;
+      }
     });
     return best;
   }
@@ -389,22 +396,40 @@
     let hit = null;
     pills.forEach(function (p) { if (!hit && p.shown && p.bind && p.bind === k && frameNo - p.frame <= 2) hit = p; });
     if (!hit) return;
-    // CITY: the card's target and this pin may both offer the key. The one the
-    // player is LOOKING at owns it (city/interactions.js cityUseOwner); when
-    // that is the card, the press is left for the card's own listener.
-    if (gm.mode === "city" && CBZ.cityUseOwner && CBZ.cityUseOwner(k) === "card") return;
+    // CITY / ISLANDS: the card's target and this pin may both offer the key.
+    // When the card owns tap-[k], leave the press for the card's own listener.
+    // When this pin owns tap-[k] (e.g. car trunk [E] Open) AND the card also
+    // has a HOLD [k] verb (e.g. a person's [HOLD E] Grab), defer to
+    // city/interactions.js's tap-vs-hold timer so tap opens the trunk and
+    // hold grabs the person.
+    const inCityCard = gm.mode === "city" || !!(CBZ.economyMode && CBZ.economyMode(gm.mode));
+    if (inCityCard && CBZ.cityUseOwner) {
+      const owner = CBZ.cityUseOwner(k);
+      if (owner === "card") return;
+      if (k === "e" && CBZ.cityInteractHasHold && CBZ.cityInteractHasHold("e")) return;
+    }
     e.preventDefault();
     e.stopImmediatePropagation();
     fireAct(hit.act);
   }, true);
 
-  // The shown BOUND pin for a key, if any: { at, d2, verb } (city/interactions.js
+  // The shown BOUND pin for a key, if any: { at, d2, id } (city/interactions.js
   // weighs it against the card's target to decide who owns the press).
   CBZ.prisonPromptShownFor = function (key) {
     key = String(key || "e").toLowerCase();
     let hit = null;
     pills.forEach(function (p) { if (!hit && p.shown && p.bind === key && frameNo - p.frame <= 2) hit = p; });
-    return hit ? { at: hit.at, d2: hit.d2 } : null;
+    return hit ? { at: hit.at, d2: hit.d2, id: hit.id } : null;
+  };
+  // Fire the live shown BOUND pin for a key (used by city/interactions.js when
+  // tap-[E] opens a trunk/lift while HOLD-[E] grabs a person standing beside it).
+  CBZ.prisonPromptFire = function (key) {
+    key = String(key || "e").toLowerCase();
+    let hit = null;
+    pills.forEach(function (p) { if (!hit && p.shown && p.bind === key && frameNo - p.frame <= 2) hit = p; });
+    if (!hit) return false;
+    fireAct(hit.act);
+    return true;
   };
 
   /* Pin the shown prompt over its thing: project the world point through the

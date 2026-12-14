@@ -678,7 +678,7 @@ body:not(.touch) .wprompt .tpill{
   display:inline-flex; align-items:center; gap:8px; padding:6px 12px 6px 7px;
   border-radius:9px; border:1px solid rgba(255,255,255,.22); background:rgba(9,14,20,.84);
   color:#eaf6ff; font:700 14px/1.2 Fredoka, "Arial Rounded MT Bold", system-ui, sans-serif; letter-spacing:.3px;
-  box-shadow:0 2px 10px rgba(0,0,0,.45); cursor:default; pointer-events:none;
+  box-shadow:0 2px 10px rgba(0,0,0,.45); cursor:pointer; pointer-events:auto;
 }
 .wprompt .wkey{width:auto; min-width:23px; padding:0 5px; font-size:11px; letter-spacing:.06em;}
 .wprompt .wsub{font-weight:500; font-size:12px; opacity:.72; flex:0 1000 auto; min-width:0; overflow:hidden; text-overflow:ellipsis;}

@@ -1335,6 +1335,28 @@
         bodyHits++;
       }
     }
+    const meds = CBZ.cityMedics;
+    if (meds && meds.length) {
+      for (let i = 0; i < meds.length; i++) {
+        const m = meds[i];
+        if (!m || m.dead || m.inCar || !m.pos) continue;
+        const dx = m.pos.x - rec.pos.x, dz = m.pos.z - rec.pos.z;
+        if (dx * dx + dz * dz > maxR2) continue;
+        const along = dx * fx + dz * fz, lat = dx * rx + dz * rz;
+        if (Math.abs(along) > hl + 0.38 || Math.abs(lat) > hw + 0.38) continue;
+        if ((m._tankHitUntil || 0) > nowMs) continue;
+        m._tankHitUntil = nowMs + 750;
+        if (sp >= pedLethal || (isHeavy && pivoting)) {
+          _crImp.fromX = rec.pos.x; _crImp.fromZ = rec.pos.z;
+          _crImp.force = 12 + sp * 0.6; _crImp.fling = 4.5 + sp * 0.35;
+          if (CBZ.cityKillPed) { try { CBZ.cityKillPed(m, _crImp, "run over"); } catch (e) {} }
+        } else {
+          m.ko = Math.max(m.ko || 0, 2.5);
+          if (CBZ.body && CBZ.body.hit) CBZ.body.hit(m, { fromX: rec.pos.x, fromZ: rec.pos.z, force: 10 + sp * 0.6, knockdown: true });
+        }
+        bodyHits++;
+      }
+    }
 
     // 3. Police & SWAT
     const cops = CBZ.cityCops;

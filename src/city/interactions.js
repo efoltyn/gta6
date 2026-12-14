@@ -848,17 +848,25 @@
         }
       }
     }
+    // A SILENT_RIDE candidate (a parked car whose only verb is [F], which
+    // cityTryNearestRide already handles and whose door/trunk pins are shown in
+    // #prisonPrompts) must never hide a visible person or actionable target in
+    // reach (e.g. a person walking up beside a car trunk). Keep it as fallback.
+    const isSilentOnly = (c, rows) => !!(SILENT_RIDE[c.kind] && rows && rows.length && rows.every((r) => r.key === "f"));
     const held = cur && !cur.unseen ? cur : null;
+    let silentFallback = null;
     for (const c of list) {
       if (c.kind === "vehicle:inside" || c.unseen) continue;
-      if (held && c !== held && c.score < held.score + HYSTERESIS) {
+      if (held && c !== held && !SILENT_RIDE[held.kind] && c.score < held.score + HYSTERESIS) {
         const r = resolve(held);
         if (r) return { pick: held, rows: r };
       }
       const r = resolve(c);
-      if (r) return { pick: c, rows: r };
+      if (!r) continue;
+      if (isSilentOnly(c, r)) { if (!silentFallback) silentFallback = { pick: c, rows: r }; continue; }
+      return { pick: c, rows: r };
     }
-    return null;
+    return silentFallback;
   }
   function sameTarget(a, b) { return a && b && a.t === b.t && !!a.gunpoint === !!b.gunpoint; }
 
@@ -866,13 +874,13 @@
   let insideCand = null;   // the car you are driving, as a wheel target
   CBZ.onUpdate(39, function (dt) {
     if (!econ()) { if (current || (panel && panel.style.display)) releasePanel(); return; }
-    if (g.state !== "playing" || CBZ.cityMenuOpen || CBZ.player.dead) { if (current) hidePanel(); holdKey = ""; return; }
+    if (g.state !== "playing" || CBZ.cityMenuOpen || CBZ.player.dead) { if (current) hidePanel(); holdKey = ""; holdPinTap = false; return; }
     // FLIGHT: nothing on the ground is in reach of a cockpit, so the card is
     // both useless and dangerous up here — every row it draws is a key the
     // pilot is flying with. Hiding it is what stops the HUD advertising an [E]
     // the rudder owns, and it takes the touch verb pills (which are these same
     // rows) down with it. See pilotingAircraft() above.
-    if (pilotingAircraft()) { if (current) hidePanel(); holdKey = ""; return; }
+    if (pilotingAircraft()) { if (current) hidePanel(); holdKey = ""; holdPinTap = false; return; }
     if (dismissT > 0) { dismissT -= dt; if (dismissT <= 0) dismissedTarget = null; }
     pumpHold(dt);
     detAcc += dt; if (detAcc < 1 / 12) return; detAcc = 0;   // ~12 Hz is plenty for a prompt
@@ -969,10 +977,11 @@
     // verb, so the President's chair, the desk and the phone read as scenery.
     // a hold row's chip reads "HOLD E", so the card never shows two bare E's
     // An `alias` row (tap E = a person's [I] option) is never drawn twice; a
-    // pinned verb that owns E right now takes the E rows off the card (a
-    // person's I J K L stay on him).
+    // pinned verb that owns tap-E right now (e.g. car trunk Open/Shut/Take out)
+    // takes non-hold E rows off the card while keeping a person's I J K L AND
+    // HOLD E (Grab) live so you can interact with both the trunk and the person.
     const pinE = useOwner("e") === "pill";
-    const shown = rows.filter((r) => !r.alias && !(SILENT_RIDE[pick.kind] && r.key === "f") && !(pinE && r.key === "e"))
+    const shown = rows.filter((r) => !r.alias && !(SILENT_RIDE[pick.kind] && r.key === "f") && !(pinE && r.key === "e" && !r.hold))
       .map((r) => (r.hold ? Object.assign({}, r, { key: "hold " + r.key }) : r));
     if (!shown.length || CBZ.touchMode || (CBZ.verbWheel && CBZ.verbWheel.isOpen())) {
       quietPanel(pick.kind);
@@ -1069,6 +1078,20 @@
       const cs = getComputedStyle(el);
       if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.05) continue;
       out.push({ l: r.left, t: r.top, r: r.right, b: r.bottom });
+    }
+    // Also keep the card off live world-pinned prompts (e.g. car trunk [E] Open)
+    // so a walk-up person's options never cover the trunk button.
+    const pp = document.getElementById("prisonPrompts");
+    if (pp && pp.classList.contains("on")) {
+      const ps = pp.querySelectorAll(".wprompt .tpill");
+      for (let i = 0; i < ps.length; i++) {
+        const el = ps[i];
+        const w = el.closest && el.closest(".wprompt");
+        if (w && (w.style.display === "none" || w.style.visibility === "hidden")) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) continue;
+        out.push({ l: r.left, t: r.top, r: r.right, b: r.bottom });
+      }
     }
     return out;
   }
@@ -1193,50 +1216,53 @@
         cands.push({ x: w - CARD_EDGE - cardW - 12, y: CARD_EDGE + 64, side: "right", bias: 80 });
         cands.push({ x: CARD_EDGE + 12, y: CARD_EDGE + 64, side: "left", bias: 84 });
       } else if (a.small) {
-        // A small physical item (gun on wall, pistol under glass, desk phone):
-        // stay TIGHT next to the item without blocking it and without floating high above.
+        // A small physical item (store shelf product, gun on wall, pistol under glass,
+        // desk phone): stay TIGHT next to the item at its screen height without
+        // blocking it and NEVER jump high above the player's head when beside is clear.
         const topP = projPt(cam, a.x, a.y + a.small, a.z, w, h, _cv2);
         const botP = projPt(cam, a.x, a.y - a.small, a.z, w, h, _cv);
-        const topY = topP ? topP.y : (sy - 18);
-        const botY = botP ? botP.y : (sy + 18);
-        const tall = Math.max(18, Math.min(180, botY - topY));
-        const wide = Math.max(28, Math.min(200, tall * (current.t && current.t.row ? 1.8 : 1.15)));
-        tRect = { l: sx - wide / 2, t: topY, r: sx + wide / 2, b: topY + tall };
-        prefX = sx; prefY = topY - CARD_GAP - cardH / 2;
-        cands.push({ x: sx - cardW / 2, y: tRect.t - CARD_GAP - cardH, side: "above" });
-        cands.push({ x: tRect.r + CARD_GAP, y: sy - cardH / 2, side: "right", bias: 4 });
-        cands.push({ x: tRect.l - CARD_GAP - cardW, y: sy - cardH / 2, side: "left", bias: 8 });
+        const topY = topP ? topP.y : (sy - 14);
+        const botY = botP ? botP.y : (sy + 14);
+        const tall = Math.max(16, Math.min(110, botY - topY));
+        const wide = Math.max(24, Math.min(140, tall * (current.t && current.t.row ? 1.5 : 1.05)));
+        const cyMid = sy - cardH / 2;
+        tRect = { l: sx - wide / 2, t: sy - tall / 2, r: sx + wide / 2, b: sy + tall / 2 };
+        prefX = sx; prefY = sy;
+        cands.push({ x: tRect.r + CARD_GAP, y: cyMid, side: "right" });
+        cands.push({ x: tRect.l - CARD_GAP - cardW, y: cyMid, side: "left", bias: 4 });
+        cands.push({ x: sx - cardW / 2, y: tRect.t - CARD_GAP - cardH, side: "above", bias: 12 });
         cands.push({ x: sx - cardW / 2, y: tRect.b + CARD_GAP, side: "below", bias: 16 });
         if (pRect) {
           const outR = Math.max(tRect.r, pRect.r) + CARD_GAP;
           const outL = Math.min(tRect.l, pRect.l) - CARD_GAP - cardW;
-          cands.push({ x: outR, y: sy - cardH / 2, side: "right", bias: 10 });
-          cands.push({ x: outL, y: sy - cardH / 2, side: "left", bias: 14 });
-          cands.push({ x: outR, y: tRect.t - CARD_GAP - cardH, side: "right", bias: 18 });
-          cands.push({ x: outL, y: tRect.t - CARD_GAP - cardH, side: "left", bias: 22 });
-          cands.push({ x: sx - cardW / 2, y: Math.min(tRect.t, pRect.t) - CARD_GAP - cardH, side: "above", bias: 24 });
+          cands.push({ x: outR, y: cyMid, side: "right", bias: 6 });
+          cands.push({ x: outL, y: cyMid, side: "left", bias: 10 });
+          cands.push({ x: outR, y: tRect.t - CARD_GAP - cardH, side: "right", bias: 26 });
+          cands.push({ x: outL, y: tRect.t - CARD_GAP - cardH, side: "left", bias: 30 });
+          // Only jump above the player's head if neither side at item height works
+          cands.push({ x: sx - cardW / 2, y: Math.min(tRect.t, pRect.t) - CARD_GAP - cardH, side: "above", bias: 140 });
         }
-        cands.push({ x: w - CARD_EDGE - cardW - 12, y: sy - cardH / 2, side: "right", bias: 60 });
-        cands.push({ x: CARD_EDGE + 12, y: sy - cardH / 2, side: "left", bias: 64 });
+        cands.push({ x: w - CARD_EDGE - cardW - 12, y: cyMid, side: "right", bias: 70 });
+        cands.push({ x: CARD_EDGE + 12, y: cyMid, side: "left", bias: 74 });
       } else {
         // Counter / door / general zone: compact box around projected anchor
         const topP = projPt(cam, a.x, a.y + 0.15, a.z, w, h, _cv2);
         const ay = topP ? topP.y : sy;
         tRect = { l: sx - 16, t: ay - 12, r: sx + 16, b: ay + 12 };
-        prefX = sx; prefY = ay - CARD_GAP - cardH / 2;
-        cands.push({ x: sx - cardW / 2, y: ay - CARD_GAP - cardH, side: "above" });
-        cands.push({ x: sx + CARD_GAP + 16, y: ay - cardH / 2, side: "right", bias: 10 });
-        cands.push({ x: sx - CARD_GAP - 16 - cardW, y: ay - cardH / 2, side: "left", bias: 14 });
+        prefX = sx; prefY = ay;
+        cands.push({ x: sx + CARD_GAP + 16, y: ay - cardH / 2, side: "right" });
+        cands.push({ x: sx - CARD_GAP - 16 - cardW, y: ay - cardH / 2, side: "left", bias: 4 });
+        cands.push({ x: sx - cardW / 2, y: ay - CARD_GAP - cardH, side: "above", bias: 10 });
         cands.push({ x: sx - cardW / 2, y: ay + CARD_GAP + 16, side: "below", bias: 20 });
         if (pRect) {
           const outR = Math.max(tRect.r, pRect.r) + CARD_GAP;
           const outL = Math.min(tRect.l, pRect.l) - CARD_GAP - cardW;
-          cands.push({ x: outR, y: ay - cardH / 2, side: "right", bias: 8 });
-          cands.push({ x: outL, y: ay - cardH / 2, side: "left", bias: 12 });
-          cands.push({ x: sx - cardW / 2, y: Math.min(ay, pRect.t) - CARD_GAP - cardH, side: "above", bias: 16 });
+          cands.push({ x: outR, y: ay - cardH / 2, side: "right", bias: 6 });
+          cands.push({ x: outL, y: ay - cardH / 2, side: "left", bias: 10 });
+          cands.push({ x: sx - cardW / 2, y: Math.min(ay, pRect.t) - CARD_GAP - cardH, side: "above", bias: 140 });
         }
-        cands.push({ x: w - CARD_EDGE - cardW - 12, y: ay - cardH / 2, side: "right", bias: 60 });
-        cands.push({ x: CARD_EDGE + 12, y: ay - cardH / 2, side: "left", bias: 64 });
+        cands.push({ x: w - CARD_EDGE - cardW - 12, y: ay - cardH / 2, side: "right", bias: 70 });
+        cands.push({ x: CARD_EDGE + 12, y: ay - cardH / 2, side: "left", bias: 74 });
       }
       const b = pickBest(cands, prefX, prefY, true);
       x = b.x; y = b.y; chosenSide = b.side;
@@ -1265,17 +1291,26 @@
 
   /* ---- WHO OWNS E RIGHT NOW: the card, or a verb pinned on a thing --------
      Two surfaces can offer E at once: this card's target (a person, a counter)
-     and a BOUND pin from systems/interactions.js (a lift's Call button, a
-     ladder, a ransom). The one you are LOOKING at more squarely owns the key;
-     the loser is not drawn and does not fire. systems/interactions.js's
-     capture-phase binder asks this before it consumes a press. */
+     and a BOUND pin from systems/interactions.js (a car trunk, a lift's Call
+     button, a van ramp, a ransom). A walk-up person puts all options on I J K L
+     and Grab on HOLD E — their tap-E row is only an unshown alias of [I], so a
+     world-pinned [E] verb ALWAYS keeps tap [E] while the person keeps I J K L
+     and HOLD [E]. Only a card with a REAL non-alias tap [E] verb competes by
+     look direction. systems/interactions.js's capture-phase binder asks this
+     before it consumes a press. */
   function useOwner(key) {
     key = String(key || "e").toLowerCase();
     const pin = CBZ.prisonPromptShownFor ? CBZ.prisonPromptShownFor(key) : null;
-    let mine = false;
-    for (let i = 0; i < currentRows.length; i++) if (currentRows[i].key === key) { mine = true; break; }
-    if (!pin) return mine ? "card" : null;
-    if (!mine || !current || !pin.at) return "pill";
+    let hasTap = false, hasAlias = false, hasHold = false;
+    for (let i = 0; i < currentRows.length; i++) {
+      const r = currentRows[i];
+      if (r.key !== key) continue;
+      if (r.hold) hasHold = true;
+      else if (r.alias) hasAlias = true;
+      else hasTap = true;
+    }
+    if (!pin) return (hasTap || hasAlias || hasHold) ? "card" : null;
+    if (!hasTap || !current || !pin.at) return "pill";
     const P = CBZ.player, t = current.t;
     const tx = t && t.pos ? t.pos.x : (t && t.x != null ? t.x : null);
     const tz = t && t.pos ? t.pos.z : (t && t.z != null ? t.z : null);
@@ -1290,15 +1325,22 @@
   /* ---- THE KEYS. One key, one meaning (see THE KEY MAP at the top).
      E: tap fires the E verb on keydown; if the target also has a HOLD verb,
      the press arms a timer instead - past HOLD_T the hold verb fires, a quick
-     release fires the tap. F: the ride verb of the thing you are looking at,
-     else the ride router (the nearest car / plane / hull). I J K L: the
-     option on that key of the living thing you are looking at (fires on
-     keydown, no hold). Q is the wheel's (city/verbwheel.js). */
-  let holdKey = "", holdT = 0, holdFired = false;
+     release fires the tap (or the bound world pin, e.g. trunk Open, when tap E
+     belongs to the pin and HOLD E belongs to a nearby person). F: the ride verb
+     of the thing you are looking at, else the ride router (the nearest car /
+     plane / hull). I J K L: the option on that key of the living thing you are
+     looking at (fires on keydown, no hold). Q is the wheel's (city/verbwheel.js). */
+  let holdKey = "", holdT = 0, holdFired = false, holdPinTap = false;
   function rowFor(key, hold) {
     for (const r of currentRows) if (r.key === key && !!r.hold === !!hold) return r;
     return null;
   }
+  function hasHold(key) {
+    if (!current || !currentRows || !currentRows.length) return false;
+    if (!econ() || g.state !== "playing" || CBZ.cityMenuOpen || (CBZ.player && CBZ.player.dead) || pilotingAircraft()) return false;
+    return !!rowFor(String(key || "e").toLowerCase(), true);
+  }
+  CBZ.cityInteractHasHold = hasHold;
   function pumpHold(dt) {
     if (!holdKey || holdFired) return;
     holdT += dt;
@@ -1317,7 +1359,7 @@
     if (e.defaultPrevented) return;
     // FLIGHT STAND-DOWN — the pilot owns the keyboard. Q/E are the rudder, F
     // is the exit (seat_exit.js). Nothing here may shadow a flight control.
-    if (pilotingAircraft()) { holdKey = ""; holdT = 0; holdFired = false; return; }
+    if (pilotingAircraft()) { holdKey = ""; holdT = 0; holdFired = false; holdPinTap = false; return; }
     const k = String(e.key || "").toLowerCase();
     if (k === "f") {
       if (e.repeat || cuffed()) return;                       // no hands for a door
@@ -1344,20 +1386,23 @@
     // the wheel is modal, and an order waiting for its "who" owns E (its pin)
     if (CBZ.verbWheel && CBZ.verbWheel.isOpen()) return;
     if (e.repeat) { if (k === holdKey) e.preventDefault(); return; }
-    const tap = rowFor("e", false), hold = rowFor("e", true);
-    if (!tap && !hold) return;
+    const pinE = useOwner("e") === "pill";
+    const tap = pinE ? null : rowFor("e", false), hold = rowFor("e", true);
+    if (!tap && !hold && !pinE) return;
     e.preventDefault();
-    if (hold) { holdKey = k; holdT = 0; holdFired = false; }   // arm; tap decided on keyup
+    if (hold) { holdKey = k; holdT = 0; holdFired = false; holdPinTap = pinE; }   // arm; tap decided on keyup
+    else if (pinE) { if (CBZ.prisonPromptFire) CBZ.prisonPromptFire("e"); }
     else fire(tap);
   });
   addEventListener("keyup", function (e) {
     const k = String(e.key || "").toLowerCase();
     if (k !== holdKey) return;
-    const wasFired = holdFired;
-    holdKey = ""; holdT = 0; holdFired = false;
+    const wasFired = holdFired, wasPinTap = holdPinTap;
+    holdKey = ""; holdT = 0; holdFired = false; holdPinTap = false;
     // ...and never on the release of a key that was armed on the ground and let
     // go in the air (hold E on a horse, [F] into the aircraft beside it, release).
     if (wasFired || !econ() || g.state !== "playing" || CBZ.cityMenuOpen || pilotingAircraft()) return;
+    if (wasPinTap) { if (CBZ.prisonPromptFire) CBZ.prisonPromptFire(k); return; }
     const tap = rowFor(k, false);
     if (tap) fire(tap);   // released before the threshold → the tap verb
   });

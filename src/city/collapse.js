@@ -3408,6 +3408,12 @@
         if (by0 > pd.pos.y + 1.85 || by1 < pd.pos.y - 0.2) continue;
         if (CBZ.cityKillPed) CBZ.cityKillPed(pd, { fromX: B.pos.x, fromZ: B.pos.z, force: 8, fling: 4 }, cause);
       }
+      for (const md of (CBZ.cityMedics || [])) {
+        if (!md || md.dead || !md.pos) continue;
+        if (md.pos.x < bx0 || md.pos.x > bx1 || md.pos.z < bz0 || md.pos.z > bz1) continue;
+        if (by0 > md.pos.y + 1.85 || by1 < md.pos.y - 0.2) continue;
+        if (CBZ.cityKillPed) CBZ.cityKillPed(md, { fromX: B.pos.x, fromZ: B.pos.z, force: 8, fling: 4 }, cause);
+      }
       const PL = CBZ.player;
       if (PL && !PL.dead && PL.pos && CBZ.cityHurtPlayer &&
           PL.pos.x >= bx0 && PL.pos.x <= bx1 && PL.pos.z >= bz0 && PL.pos.z <= bz1 &&

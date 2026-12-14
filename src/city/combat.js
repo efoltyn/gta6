@@ -319,9 +319,11 @@
      blow's impact beat. */
   function playerActor() { return (CBZ.city && CBZ.city.playerActor) || (CBZ.verbs && CBZ.verbs.playerActor && CBZ.verbs.playerActor()); }
   function cityCandidates(out) {
-    const cops = CBZ.cityCops, peds = CBZ.cityPeds;
+    const cops = CBZ.cityCops, peds = CBZ.cityPeds, meds = CBZ.cityMedics, army = CBZ.cityArmy;
     if (cops) for (let i = 0; i < cops.length; i++) { const c = cops[i]; if (c && !c.dead) out.push(c); }
     if (peds) for (let i = 0; i < peds.length; i++) { const p = peds[i]; if (p && !p.dead && !p.inCar) out.push(p); }
+    if (meds) for (let i = 0; i < meds.length; i++) { const m = meds[i]; if (m && !m.dead && !m.inCar) out.push(m); }
+    if (army) for (let i = 0; i < army.length; i++) { const s = army[i]; if (s && !s.dead && !s.inVeh && s.char) out.push(s); }
     // bodies another system scores itself (the arena cage opponent): a landed
     // blow is handed to its meleeHit(res, dmg) instead of the street's paths
     const ex = CBZ.cityMeleeTargets;
@@ -406,6 +408,8 @@
     };
     for (const c of CBZ.cityCops) consider(c);
     for (const p of CBZ.cityPeds) consider(p);
+    if (CBZ.cityMedics) for (const m of CBZ.cityMedics) consider(m);
+    if (CBZ.cityArmy) for (const s of CBZ.cityArmy) consider(s);
     return best;
   }
 
@@ -487,6 +491,18 @@
       t.meleeHit(res, dmg * res.dmgMul, tier);
       if (CBZ.sfx) CBZ.sfx("punch");
       if (CBZ.fpsHitMarker) CBZ.fpsHitMarker(false, false);
+      return;
+    }
+    if (t.armyUnit && CBZ.army && CBZ.army.shot) {
+      const feel = weaponFeel();
+      const head = res.zone === "head" || res.zone === "jaw";
+      const dealt = Math.round(dmg * (res.dmgMul || 1) * (tier === "finisher" ? 1.5 : tier !== "light" ? 1.25 : 1));
+      const r = CBZ.army.shot(t, dealt, { head: head }, { key: feel.name || "melee" });
+      if (r && r.down) res.reaction = "dead";
+      if (CBZ.sfx) { CBZ.sfx("punch"); CBZ.sfx(r && r.down ? "ko" : "hit"); }
+      if (CBZ.fpsHitMarker) CBZ.fpsHitMarker(!!(r && r.down), head);
+      if (CBZ.shake) CBZ.shake(tier !== "light" ? 0.4 : 0.22);
+      lastTarget = t.dead ? null : t;
       return;
     }
     /* THE SAME BLOW IS NOT THE SAME BLOW. `dmg` describes the swing; WHERE it
@@ -699,9 +715,10 @@
       if ((dx / dl) * L.x + (dz / dl) * L.z < 0.35) return;
       bd = dd; best = a;
     };
-    const peds = CBZ.cityPeds, cops = CBZ.cityCops;
+    const peds = CBZ.cityPeds, cops = CBZ.cityCops, meds = CBZ.cityMedics;
     if (peds) for (let i = 0; i < peds.length; i++) consider(peds[i]);
     if (cops) for (let i = 0; i < cops.length; i++) consider(cops[i]);
+    if (meds) for (let i = 0; i < meds.length; i++) consider(meds[i]);
     return best;
   }
   const _cpP = { x: 0, y: 0, z: 0 }, _cpD = { x: 0, y: 0, z: 0 };
@@ -1357,16 +1374,16 @@
   // (phone pool: the near list, city/peds.js, every frame; the whole roster
   // one frame in four on the time it banked)
   let _ageFrame = 0, _ageFarDt = 0;
-  const _ageLists = [null, null];
+  const _ageLists = [null, null, null];
   CBZ.onUpdate(13, function (dt) {
     if (!econ()) return;
     _ageFrame++;
     const nearL = CBZ.cityPedsNear && CBZ.cityPedsNear();
-    let lists = [CBZ.cityPeds, CBZ.cityCops], d = dt, full = true;
+    let lists = [CBZ.cityPeds, CBZ.cityCops, CBZ.cityMedics], d = dt, full = true;
     if (nearL) {
       _ageFarDt += dt;
       if ((_ageFrame & 3) === 0) { d = Math.min(_ageFarDt, 0.3); _ageFarDt = 0; for (let i = 0; i < nearL.length; i++) if (nearL[i]) nearL[i]._ageNear = _ageFrame; }
-      else { _ageLists[0] = nearL; _ageLists[1] = CBZ.cityCops; lists = _ageLists; full = false; }
+      else { _ageLists[0] = nearL; _ageLists[1] = CBZ.cityCops; _ageLists[2] = CBZ.cityMedics; lists = _ageLists; full = false; }
     }
     for (let li = 0; li < lists.length; li++) {
       const L = lists[li]; if (!L) continue;
@@ -1422,6 +1439,7 @@
       }
     };
     if (cops) for (let i = 0; i < cops.length; i++) tickActor(cops[i]);
+    if (CBZ.cityMedics) for (let i = 0; i < CBZ.cityMedics.length; i++) tickActor(CBZ.cityMedics[i]);
     if (peds) for (let i = 0; i < peds.length; i++) { const a = peds[i]; if (a && (a._broken > 0 || a._posture > 0)) tickActor(a); }
   });
 

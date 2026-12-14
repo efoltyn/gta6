@@ -13,15 +13,15 @@
   if (!CBZ || !CBZ.onAlways) return;
   const THREE = window.THREE;
 
-  // OWNER DIRECTION: the HUD is not an information dump. Aiming at someone should
-  // read their LEVEL + TITLE hovering over their head — that's it (a low-level
-  // homeless man, a high-level CEO, a mid boxer). The full street read still
-  // EXISTS as data (CBZ.cityActorDossier) for a leaderboard / click-to-open
-  // profile, but it no longer paints a wall of stats across the screen. Flip
-  // CITY_AIM_OVERHEAD=false to restore the old right-side dossier card.
+  // OWNER DIRECTION (2026-12-14): NO floating role/title pill over anyone's head
+  // when pointing a gun at them. Keep CBZ.cityActorDossier (data) and
+  // CBZ.cityAimDossierTarget (current aimed actor) available for profiles /
+  // leaderboards, and render no HUD pill or card over aimed actors by default.
   CBZ.CONFIG = CBZ.CONFIG || {};
-  if (CBZ.CONFIG.CITY_AIM_OVERHEAD == null) CBZ.CONFIG.CITY_AIM_OVERHEAD = true;
-  const OVERHEAD = () => CBZ.CONFIG.CITY_AIM_OVERHEAD !== false;
+  if (CBZ.CONFIG.CITY_AIM_OVERHEAD == null) CBZ.CONFIG.CITY_AIM_OVERHEAD = false;
+  if (CBZ.CONFIG.CITY_AIM_DOSSIER_CARD == null) CBZ.CONFIG.CITY_AIM_DOSSIER_CARD = false;
+  const OVERHEAD = () => CBZ.CONFIG.CITY_AIM_OVERHEAD === true;
+  const SHOW_CARD = () => CBZ.CONFIG.CITY_AIM_DOSSIER_CARD === true;
 
   let card = null, lastActor = null, lastHTML = "", sweep = 0;
   let tag = null;                          // the floating overhead level pill
@@ -243,7 +243,7 @@
     CBZ.cityAimDossierTarget = a; lastActor = a;
 
     if (OVERHEAD()) {
-      if (card) card.style.display = "none";        // old wall-of-stats stays down
+      if (card) card.style.display = "none";
       const el = ensureTag(); if (!el) return;
       const s = headScreen(a);
       if (!s) { el.style.display = "none"; return; }
@@ -255,7 +255,13 @@
       return;
     }
 
-    // legacy full card (CITY_AIM_OVERHEAD=false)
+    if (tag) tag.style.display = "none";
+    if (!SHOW_CARD()) {
+      if (card) card.style.display = "none";
+      return;
+    }
+
+    // opt-in legacy full card (CITY_AIM_DOSSIER_CARD=true)
     const html = a.animal ? animalHTML(a, hit.dist || 0) : humanHTML(a, hit.dist || 0);
     const el = ensureDom();
     if (a !== lastActor || html !== lastHTML) { el.innerHTML = html; lastHTML = html; }

@@ -4310,18 +4310,24 @@
   // the same spot).
   CBZ.cityNearestCorpse = function (x, z, maxd) {
     let best = null, bd = (maxd || 3) * (maxd || 3);
-    if (CBZ.CONFIG && CBZ.CONFIG.PED_SCAN_GRID) {
-      _audit.listRoutedCalls++;
-      for (let i = 0; i < _corpseList.length; i++) {
-        const p = _corpseList[i];
-        if (!p.dead || !p.deadLoot || p.deadLoot.looted || p.culled) continue;
+    const check = function (list) {
+      if (!list) return;
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i];
+        if (!p || !p.dead || !p.deadLoot || p.deadLoot.looted || p.culled) continue;
         const dd = (p.pos.x - x) * (p.pos.x - x) + (p.pos.z - z) * (p.pos.z - z);
         if (dd < bd || (dd === bd && best && (p._gi | 0) < (best._gi | 0))) { bd = dd; best = p; }
       }
+    };
+    if (CBZ.CONFIG && CBZ.CONFIG.PED_SCAN_GRID) {
+      _audit.listRoutedCalls++;
+      check(_corpseList);
+      check(CBZ.cityMedics);
       return best;
     }
     _audit.linearFallbackCalls++;
-    for (const p of CBZ.cityPeds) { if (!p.dead || !p.deadLoot || p.deadLoot.looted || p.culled) continue; const dd = (p.pos.x - x) * (p.pos.x - x) + (p.pos.z - z) * (p.pos.z - z); if (dd < bd) { bd = dd; best = p; } }
+    check(CBZ.cityPeds);
+    check(CBZ.cityMedics);
     return best;
   };
 
@@ -7349,6 +7355,14 @@
         ped._gpSeen = frame;                       // claimed by the in-range pass
         _gunpointOne(ped, dt, px, pz, fx, fz, B, P);
       }
+      if (CBZ.cityMedics) {
+        for (let i = 0; i < CBZ.cityMedics.length; i++) {
+          const m = CBZ.cityMedics[i];
+          if (!m) continue;
+          m._gpSeen = frame;
+          _gunpointOne(m, dt, px, pz, fx, fz, B, P);
+        }
+      }
       // RELAX TAIL: the old walk reached every held body wherever it stood. The
       // cells only reach the near ones, so anybody still holding a pose that the
       // cells did NOT reach is by definition out of range and relaxes here —
@@ -7367,6 +7381,7 @@
     const peds = CBZ.cityPeds;
     _audit.linearVisited += peds.length;
     for (let i = 0; i < peds.length; i++) _gunpointOne(peds[i], dt, px, pz, fx, fz, B, P);
+    if (CBZ.cityMedics) for (let i = 0; i < CBZ.cityMedics.length; i++) _gunpointOne(CBZ.cityMedics[i], dt, px, pz, fx, fz, B, P);
   }
   // ease a ped out of a gunpoint pose once you stop aiming at it (after a grace
   // window), letting it return to whatever it was doing.
@@ -7410,6 +7425,12 @@
     for (let i = 0; i < peds.length; i++) {
       const ped = peds[i];
       if (ped && ped._covered) { ped._coverGrace = 0; _relaxGunpoint(ped, 999); }
+    }
+    if (CBZ.cityMedics) {
+      for (let i = 0; i < CBZ.cityMedics.length; i++) {
+        const m = CBZ.cityMedics[i];
+        if (m && m._covered) { m._coverGrace = 0; _relaxGunpoint(m, 999); }
+      }
     }
     // keep the bookkeeping honest on the legacy path too, so flipping the flag
     // back ON never inherits a list full of bodies that let go long ago.

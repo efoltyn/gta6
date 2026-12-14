@@ -741,6 +741,16 @@
           CBZ.cityKillPed(p, { fromX: h.x, fromZ: h.z, force: 9, fling: 4, byPlayer: h.byPlayer }, cause);
         }
       }
+      const meds = CBZ.cityMedics || [];
+      for (let i = 0; i < meds.length; i++) {
+        const m = meds[i];
+        if (!m || m.dead || !m.pos) continue;
+        if (Math.abs(m.pos.x - h.x) > HAZ_R || Math.abs(m.pos.z - h.z) > HAZ_R) continue;
+        if (Math.abs(m.pos.y - h.y) > 3.5) continue;
+        if (CBZ.cityKillPed) {
+          CBZ.cityKillPed(m, { fromX: h.x, fromZ: h.z, force: 9, fling: 4, byPlayer: h.byPlayer }, cause);
+        }
+      }
     } catch (e) {}
     try {
       const PL = CBZ.player;
@@ -1191,6 +1201,14 @@
         const ex = p.pos.x - x, ez = p.pos.z - z;
         if (ex * ex + ez * ez > R * R || Math.abs(p.pos.y - y) > vb) continue;
         if (CBZ.cityKillPed) { CBZ.cityKillPed(p, { fromX: x, fromZ: z, force: 14, fling: 6, byPlayer: !!s.byPlayer, by: by }, cause); n++; }
+      }
+      const meds = CBZ.cityMedics || [];
+      for (let i = 0; i < meds.length && n < 40; i++) {
+        const m = meds[i];
+        if (!m || m.dead || !m.pos) continue;
+        const ex = m.pos.x - x, ez = m.pos.z - z;
+        if (ex * ex + ez * ez > R * R || Math.abs(m.pos.y - y) > vb) continue;
+        if (CBZ.cityKillPed) { CBZ.cityKillPed(m, { fromX: x, fromZ: z, force: 14, fling: 6, byPlayer: !!s.byPlayer, by: by }, cause); n++; }
       }
     } catch (e) {}
     try {

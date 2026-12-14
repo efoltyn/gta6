@@ -371,11 +371,12 @@
     // hands-up / cower / flinch / aim-back / flash code below via their own pose
     // flags (poseHandsUp/poseAimBack/poseCower, set in city/peds.js) and a "flee"
     // state. The jail/survival passes (guards/npcs) are untouched. ----
-    const inCity = game.mode === "city";
+    const inCity = CBZ.economyMode ? CBZ.economyMode(game.mode) : game.mode === "city";
     // (phone pool: the near list, city/peds.js; past it nothing is drawn, and
     // a body leaves it only after its offsets were cleared undrawn, below)
     const cityPeds = inCity ? ((CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || []) : null;
-    const passes = cityPeds ? 3 : 2;
+    const cityMedics = inCity ? (CBZ.cityMedics || []) : null;
+    const passes = cityPeds ? 4 : 2;
     // city LOD: only pose peds the camera can actually see — the pose work is
     // purely visual, so far rigs (already render-culled) just bleed their timers.
     const cam = CBZ.camera ? CBZ.camera.position : null;
@@ -384,8 +385,8 @@
     const CITY_LOD2 = PHONE ? 100 * 100 : 150 * 150;
 
     for (let pass = 0; pass < passes; pass++) {
-      const list = pass === 0 ? guards : pass === 1 ? npcs : cityPeds;
-      const isCity = pass === 2;
+      const list = pass === 0 ? guards : pass === 1 ? npcs : pass === 2 ? cityPeds : cityMedics;
+      const isCity = pass >= 2;
       const isJail = !isCity && game.mode === "escape";
       for (let i = 0; i < list.length; i++) {
         const a = list[i];

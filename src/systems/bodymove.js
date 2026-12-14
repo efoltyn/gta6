@@ -333,6 +333,7 @@
     // moves on the far rate's banked steps, which the net reads as jumps anyway)
     netList((CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, f, cx, cz, VB);
     netList(CBZ.cityCops, f, cx, cz, VB);
+    netList(CBZ.cityMedics, f, cx, cz, VB);
     netList(CBZ.guards, f, cx, cz, VB);
     netList(CBZ.npcs, f, cx, cz, VB);
     netList(CBZ.bots, f, cx, cz, VB);

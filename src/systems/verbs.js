@@ -691,11 +691,12 @@
      OWNERSHIP + HANDOFFS
      ============================================================ */
   function grappleSteps(a) {
-    // grapple.js integrates CBZ.bots / cityPeds / cityCops outside the prison
+    // grapple.js integrates CBZ.bots / cityPeds / cityCops / cityMedics outside the prison
     if (!CBZ.body || !a || mode() === "escape") return false;
     return (CBZ.bots && CBZ.bots.indexOf(a) >= 0) ||
       (CBZ.cityPeds && CBZ.cityPeds.indexOf(a) >= 0) ||
-      (CBZ.cityCops && CBZ.cityCops.indexOf(a) >= 0);
+      (CBZ.cityCops && CBZ.cityCops.indexOf(a) >= 0) ||
+      (CBZ.cityMedics && CBZ.cityMedics.indexOf(a) >= 0);
   }
   // the prison cast: entities/npc.js + guards.js skip a body V.held() names
   function prisonCast(a) {
@@ -3211,7 +3212,7 @@
     rosterT = 0.3;
     const pc = CBZ.playerChar;
     if (pc && pc.cuffed && !entryOf(pc)) setCuffs(playerActor(), true);
-    const lists = [CBZ.npcs, CBZ.guards, CBZ.cityPeds, CBZ.cityCops, CBZ.bots];
+    const lists = [CBZ.npcs, CBZ.guards, CBZ.cityPeds, CBZ.cityCops, CBZ.cityMedics, CBZ.bots];
     for (let li = 0; li < lists.length; li++) {
       const L = lists[li];
       if (!L || !L.length) continue;

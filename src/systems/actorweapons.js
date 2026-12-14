@@ -1793,7 +1793,7 @@
 
   function wpEachCorpsePart(b, visit) {
     wpSeenActors.clear();
-    const lists = [CBZ.guards, CBZ.npcs, CBZ.cityPeds, CBZ.cityCops];
+    const lists = [CBZ.guards, CBZ.npcs, CBZ.cityPeds, CBZ.cityCops, CBZ.cityMedics];
     const scanActor = function (actor, group, ch) {
       if (!actor || !actor.dead || !group || !group.parent || group.visible === false || !ch || !ch.skinSlots) return true;
       if (wpSeenActors.has(actor)) return true;
@@ -2764,6 +2764,7 @@
     if (P && P._aircraft && P.pos && P.pos.y > 110 && (_awFrame & 3) !== 0) return;
     poseList((CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, dt);
     poseList(CBZ.cityCops, dt);
+    poseList(CBZ.cityMedics, dt);
   });
 
   /* ---- THE PRISON'S LONG GUNS (CBZ.game.mode === "escape") -----------------

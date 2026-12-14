@@ -706,7 +706,7 @@
       }
       ck.build(group);
       const tw = { x: C.x - C.inx * (CD / 2 + 0.5), z: C.z - C.inz * (CD / 2 + 0.5) };
-      S.till = { kind: "till", store: S, x: tw.x, y: top, z: tw.z, reach: RACK_REACH, dot: 0.4 };
+      S.till = { kind: "till", store: S, x: tw.x, y: top, ay: top + 0.08, ar: 0.16, z: tw.z, reach: RACK_REACH, dot: 0.4 };
       S.slots.push(S.till);
     }
 
@@ -764,7 +764,7 @@
       if (wall.length) garment(kit, xf(0, 0, 0.06, 0, PH), lookFor(wall[wall.length - 1].visualId));
       // stepping into the booth is trying on too
       const bw = at((inner + part) / 2, back - BD / 2);
-      S.slots.push({ kind: "booth", store: S, x: bw.x, y: FF + 1.2, z: bw.z, reach: 1.6, dot: 0.2 });
+      S.slots.push({ kind: "booth", store: S, x: bw.x, y: FF + 1.2, ay: FF + 1.2, ar: 0.2, z: bw.z, reach: 1.6, dot: 0.2 });
     }
     const mlat = sgn * wallFace, mdepth = back - BD - 0.42;
     const mp = L2(mlat, mdepth);
@@ -773,7 +773,7 @@
     bx(kit, PM, 0, 1.05, 0.058, 0.68, 1.84, 0.006, 0xbccbd2, "metal");             // silvered glass
     bx(kit, PM, 0, 0.05, 0.045, 0.8, 0.1, 0.08, 0x1d1f23, "gloss");                // foot rail
     const mw = at(mlat - sgn * 0.1, mdepth);
-    S.slots.push({ kind: "mirror", store: S, x: mw.x, y: FF + 1.2, z: mw.z,
+    S.slots.push({ kind: "mirror", store: S, x: mw.x, y: FF + 1.2, ay: FF + 1.2, ar: 0.2, z: mw.z,
                    reach: RACK_REACH + 0.4, dot: 0.45, tux: tux });
     // no counter in the plan: you pay at the mirror
     if (!S.till) S.till = S.slots[S.slots.length - 1];

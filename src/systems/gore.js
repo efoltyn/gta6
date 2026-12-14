@@ -3572,7 +3572,7 @@
     return false;
   }
   // the bodies near a point (any game's lists, and the player)
-  const BODY_LISTS = ["guards", "npcs", "cityPeds", "cityCops", "bots"];
+  const BODY_LISTS = ["guards", "npcs", "cityPeds", "cityCops", "cityMedics", "bots"];
   function bodyNear(x, y, z, r, deadOnly) {
     let best = null, bd = r * r;
     for (let L = 0; L < BODY_LISTS.length; L++) {

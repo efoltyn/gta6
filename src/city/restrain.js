@@ -125,7 +125,7 @@
   }
   function isHostage(p) { return !!(p && (p === g.cityHostage || p.hostage)); }
   function cuffablePed(p) {
-    return p && !p.dead && !p.vendor && p.kind !== "cop" && !p.restraint && !isChildPed(p);
+    return p && !p.dead && p.kind !== "cop" && !p.restraint && !isChildPed(p);
   }
 
   // ============================================================
@@ -157,6 +157,7 @@
     }
     ped.armed = false; ped.weapon = null;
     if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(ped);
+    if (ped.vendor || ped.staffPost) ped._keepFree = true;
     ped.controlled = true; ped.rage = null; ped.state = "walk"; ped.speed = 0;
     ped.pause = 0; ped.path = null; ped.finalGoal = null;
     ped.target.set(ped.pos.x, 0, ped.pos.z);
@@ -334,8 +335,7 @@
     if (isChildPed(p)) return false;
     if (!p.group || !p.group.parent || p.group.visible === false || !p.char) return false;
     if (p.inCar || p._cbzSeat || p._cbzArc || p._boardOwn || p._parked || p._propSeat || p._propLie || p._npcAttached) return false;
-    const ko = !!(CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(p));
-    if (p.vendor || (!ko && (p.staffPost || p._iOnly)) || p.hostage || p === g.cityHostage || p._custody) return false;
+    if (p.hostage || p === g.cityHostage || p._custody) return false;
     if (p.restraint && p.restraint.state !== "grappled") return false;
     return true;
   }
@@ -441,7 +441,7 @@
     const thWord = HV() ? HV().throwWord() : "Throw";
     const out = [];
     if (isHostage(p) || S.verb === "shield") {
-      if (p.kind !== "cop" && !p.vendor && (!p.robbed || (p._milli && !p._milliShaken))) {
+      if (p.kind !== "cop" && (!p.robbed || (p._milli && !p._milliShaken))) {
         out.push({ id: "rob", label: "Rob", fn: () => robHeld(p) });
       }
       if (p.kind !== "cop") {
@@ -455,10 +455,10 @@
     if (S.verb === "grab") {
       out.push({ id: "throw", label: thWord, fn: () => { if (CBZ.grapple) CBZ.grapple.release(true); } });
       out.push({ id: "carry", label: "Carry", fn: () => { const v = VB(); if (v && pa()) v.carry(pa(), p); } });
-      if (p.kind !== "cop" && !p.vendor && (!p.robbed || (p._milli && !p._milliShaken))) {
+      if (p.kind !== "cop" && (!p.robbed || (p._milli && !p._milliShaken))) {
         out.push({ id: "rob", label: "Rob", fn: () => robHeld(p) });
       }
-      if (gun && p.kind !== "cop" && !p.vendor && p !== g.cityPartner) {
+      if (gun && p.kind !== "cop" && p !== g.cityPartner) {
         out.push({ id: "hostage", label: "Hostage", fn: () => { clearHeldHostage(p); if (CBZ.cityTakeHostage) CBZ.cityTakeHostage(p); } });
       }
       out.push({ id: "setDown", label: "Drop", fn: () => { if (CBZ.grapple) CBZ.grapple.release(false); } });
@@ -469,7 +469,7 @@
   if (CBZ.handVerbs && CBZ.handVerbs.games) {
     CBZ.handVerbs.games.city = {
       can: handsFree,
-      cands: function (out) { castInto(out, CBZ.cityPeds); castInto(out, CBZ.cityCops); return out; },
+      cands: function (out) { castInto(out, CBZ.cityPeds); castInto(out, CBZ.cityCops); castInto(out, CBZ.cityMedics); return out; },
       // he fights a collar grip as well as your read of each other says he can
       grabOpts: function (t, opts, up) { if (up) opts.struggle = clinchFight(t); return opts; },
       onHands: onHands,
@@ -509,7 +509,8 @@
     if (t === handT) return;
     handT = t;
     if (handPed && handPed !== t) { letLoose(handPed); handPed = null; }
-    if (t && !t.dead && t.kind !== "cop" && !t.restraint && (CBZ.cityPeds || []).indexOf(t) >= 0) {
+    if (t && !t.dead && t.kind !== "cop" && !t.restraint && ((CBZ.cityPeds || []).indexOf(t) >= 0 || (CBZ.cityMedics || []).indexOf(t) >= 0)) {
+      if (t.vendor || t.staffPost) t._keepFree = true;
       t.restraint = { state: "grappled", by: "player", t: 0, vehicle: null };
       track(t);
       t.controlled = true; t.rage = null; t.state = "walk"; t.speed = 0;
@@ -1166,7 +1167,7 @@
   });
   I.register("pedheld", {
     id: "rs-hand-rob", slot: "i", prio: 88, bad: true,
-    canShow: (p) => !p.dead && p.kind !== "cop" && !p.vendor && (!p.robbed || (p._milli && !p._milliShaken)),
+    canShow: (p) => !p.dead && p.kind !== "cop" && (!p.robbed || (p._milli && !p._milliShaken)),
     label: (p) => (p._milli && !p._milliShaken && p._milliBag)
       ? ("Shake down $" + Math.round(p._milliBag).toLocaleString("en-US"))
       : "Rob",
@@ -1180,7 +1181,7 @@
   });
   I.register("pedheld", {
     id: "rs-hand-shield", slot: "j", prio: 85, bad: true,
-    canShow: (p, ctx) => !p.dead && !isHostage(p) && ctx.gunDrawn && p !== g.cityPartner && p.kind !== "cop" && !p.vendor && !isChildPed(p),
+    canShow: (p, ctx) => !p.dead && !isHostage(p) && ctx.gunDrawn && p !== g.cityPartner && p.kind !== "cop" && !isChildPed(p),
     label: "Hostage",
     onSelect: (p) => {
       clearHeldHostage(p);

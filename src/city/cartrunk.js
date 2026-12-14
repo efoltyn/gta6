@@ -516,6 +516,8 @@
   /* ============================================================
      THE VERBS AT THE TRUNK (a pill pinned on the lid: E)
      ============================================================ */
+  const TRUNK_REACH = 2.35;
+  const _loc = new THREE.Vector3();
   let pinCar = null, pinCarry = false;
   function playerFree() {
     const P = CBZ.player;
@@ -523,26 +525,73 @@
   }
   function carrying() {
     const H = CBZ.handVerbs, h = H && H.held ? H.held() : null;
-    return !!(h && h.t && !h.t.dead);
+    if (h && h.t && !h.t.dead) return true;
+    const hg = g && g.cityHostage;
+    return !!(hg && !hg.dead && !hg._cbzSeat && !hg._inTrunk && !(CBZ.boardingHolds && CBZ.boardingHolds(hg)));
   }
-  function nearestTrunk(px, pz, r) {
+  function trunkEligible(c) {
+    if (!c || c.player || !c.pos || c._cineLocked || !c.group || c.group.visible === false) return false;
+    if (speedOf(c) > 1.0) return false;
+    // somebody's at the wheel of it: not your trunk to open
+    if (!(c.owned || c.stolen) && ((c.npcDriver && !c.npcDriver.dead) || (CBZ.carNpcDriven && CBZ.carNpcDriven(c)))) return false;
+    return true;
+  }
+  function trunkDist2(c, T, px, py, pz, maxR) {
+    if (py != null && Math.abs((c.pos.y || 0) - py) > 2.35) return Infinity;
+    const w = toWorld(c, T.stand.x, 0, T.stand.z, _v);
+    if (!w) return Infinity;
+    const d2 = (w.x - px) * (w.x - px) + (w.z - pz) * (w.z - pz);
+    if (d2 >= maxR * maxR) return Infinity;
+    // keep the wider reach strictly around the rear end of the car so it
+    // never steals prompts while you stand beside the front/side doors
+    const loc = toLocal(c, px, py != null ? py : (c.pos.y || 0), pz, _loc);
+    if (loc && loc.z > T.stand.z + 1.17) return Infinity;
+    return d2;
+  }
+  function nearestTrunk(px, py, pz, r) {
     const list = CBZ.cityCars || [];
     let best = null, bd = r * r;
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
-      if (!c || c.player || !c.pos || c._cineLocked || !c.group || c.group.visible === false) continue;
+      if (!trunkEligible(c)) continue;
       const dx = c.pos.x - px, dz = c.pos.z - pz;
       if (dx * dx + dz * dz > 64) continue;
-      if (speedOf(c) > 1.0) continue;
-      // somebody's at the wheel of it: not your trunk to open
-      if (!(c.owned || c.stolen) && ((c.npcDriver && !c.npcDriver.dead) || (CBZ.carNpcDriven && CBZ.carNpcDriven(c)))) continue;
       const T = specOf(c); if (!T) continue;
-      const w = toWorld(c, T.stand.x, 0, T.stand.z, _v);
-      if (!w) continue;
-      const d2 = (w.x - px) * (w.x - px) + (w.z - pz) * (w.z - pz);
+      const d2 = trunkDist2(c, T, px, py, pz, r);
       if (d2 < bd) { bd = d2; best = { car: c, T: T, d2: d2 }; }
     }
     return best;
+  }
+  function verbFor(car) {
+    const T = specOf(car); if (!T) return null;
+    const st = car._trunk;
+    const n = st ? st.peds.length : 0;
+    const open = !T.lid || lidOpen(car) > 0.5;
+    const nb = bagsIn(car).length;
+    if (open && (n > 0 || nb > 0)) return "Take out";
+    if (!T.lid) return null;
+    return open ? "Shut" : "Open";
+  }
+  function canUseCar(car, px, py, pz) {
+    if (!trunkEligible(car)) return false;
+    const T = specOf(car); if (!T) return false;
+    if (!verbFor(car)) return false;
+    return trunkDist2(car, T, px, py, pz, TRUNK_REACH) < TRUNK_REACH * TRUNK_REACH;
+  }
+  function isRearHit(car, worldPoint, hitObj) {
+    if (!trunkEligible(car)) return false;
+    const T = specOf(car); if (!T || !verbFor(car)) return false;
+    const lidGrp = CBZ.carLidGroup ? CBZ.carLidGroup(car) : null;
+    if (lidGrp && hitObj) {
+      let o = hitObj;
+      while (o) { if (o === lidGrp) return true; o = o.parent; }
+    }
+    if (!worldPoint) return false;
+    const loc = toLocal(car, worldPoint.x, worldPoint.y, worldPoint.z, _loc);
+    if (!loc) return false;
+    const zTail = T.stand.z + 0.62;
+    const maxX = Math.max(0.85, (T.boxHalfX || T.halfX || 0.7) + 0.35);
+    return loc.z <= zTail + 0.85 && loc.z >= zTail - 0.5 && Math.abs(loc.x) <= maxX;
   }
   const _pin = { x: 0, y: 0, z: 0 };
   CBZ.onUpdate(33.35, function () {
@@ -553,12 +602,11 @@
     // ([K] opens the lid and puts it in, city/interact.js), and an [E] pin
     // here would fight that card's [E] "Put down" for the same key
     if (CBZ.cashBags && CBZ.cashBags.carried && CBZ.cashBags.carried()) return;
-    const hit = nearestTrunk(P.pos.x, P.pos.z, 1.7);
+    const hit = nearestTrunk(P.pos.x, P.pos.y, P.pos.z, TRUNK_REACH);
     if (!hit) return;
-    const car = hit.car, T = hit.T, st = car._trunk;
+    const car = hit.car, T = hit.T;
     const w = toWorld(car, T.top.x, T.top.y, T.top.z, _v);
     _pin.x = w.x; _pin.y = w.y; _pin.z = w.z;
-    const n = st ? st.peds.length : 0;
     if (carrying()) {
       // a man on your shoulder: F puts him in (city/restrain.js stow)
       if (!room(car) || !(CBZ.cityRestrain && CBZ.cityRestrain.stowTrunk)) return;
@@ -567,18 +615,13 @@
       CBZ.prisonPrompt("car-trunk", "@cityTrunkStow", "Trunk", { at: _pin, d2: hit.d2 * 0.5, key: "F", bind: true, city: true });
       return;
     }
-    const open = !T.lid || lidOpen(car) > 0.5;
-    // duffels packed in it (city/inventory.js) come out on the same [E]
-    const nb = bagsIn(car).length;
-    let verb;
-    if (open && (n > 0 || nb > 0)) verb = "Take out";
-    else if (!T.lid) return;
-    else verb = open ? "Shut" : "Open";
+    const verb = verbFor(car);
+    if (!verb) return;
     pinCar = car;
     CBZ.prisonPrompt("car-trunk", "@cityTrunkUse", verb, { at: _pin, d2: hit.d2 * 0.5, key: "e", bind: true, city: true });
   });
-  CBZ.cityTrunkUse = function () {
-    const car = pinCar;
+  CBZ.cityTrunkUse = function (explicitCar) {
+    const car = (explicitCar && explicitCar.group) ? explicitCar : pinCar;
     if (!car || !playerFree()) return false;
     const T = specOf(car); if (!T) return false;
     const st = car._trunk;
@@ -641,6 +684,10 @@
     out: out,
     lift: lift,
     spill: spill,
+    use: function (car) { return CBZ.cityTrunkUse(car); },
+    canUse: canUseCar,
+    verbFor: verbFor,
+    isRearHit: isRearHit,
     holds: function (car) { const st = car && car._trunk; return st ? st.peds.slice() : []; },
     inTrunk: function (p) { return (p && p._inTrunk) || null; },
     audit: function () {

@@ -820,7 +820,13 @@
     }
     for (let i = 0; i < plan.slots.length; i++) {
       const sl = plan.slots[i], w = plan.toWorld(sl.lx, sl.ly, sl.lz);
+      const P = protoOf(sl.name), h = (P && P.h) ? P.h : 0.14;
       sl.x = w.x; sl.y = w.y; sl.z = w.z;
+      // Anchor the interaction prompt directly at the product's physical center
+      // (without `ay`, anchorOf adds +0.9m on top of shelf height, floating the
+      // Take prompt near the ceiling far above the shelf item).
+      sl.ay = w.y + h * 0.5;
+      sl.ar = Math.min(0.14, Math.max(0.06, h * 0.5));
     }
     plan.worldFresh = true;
   }
@@ -1386,8 +1392,12 @@
     // where you pay: the customer's side of the counter, else by the clerk
     if (p.K) {
       const q = p.toWorld(F.x(p.K.cIn - p.K.hIn - 0.45, p.K.cLat), p.FY, F.z(p.K.cIn - p.K.hIn - 0.45, p.K.cLat));
-      p.payAt = { plan: p, pay: true, x: q.x, z: q.z };
-    } else p.payAt = { plan: p, pay: true, x: door.x, z: door.z, byClerk: true };
+      const cy = q.y + 0.98;
+      p.payAt = { plan: p, pay: true, x: q.x, y: cy, ay: cy, ar: 0.14, z: q.z };
+    } else {
+      const cy = dw.y + 0.98;
+      p.payAt = { plan: p, pay: true, x: door.x, y: cy, ay: cy, ar: 0.14, z: door.z, byClerk: true };
+    }
     const clerk = b.clerkPost && SF.postedClerk
       ? SF.postedClerk({ post: b.clerkPost, b: b.clerkB, via: b.clerkVia, door: b.clerkDoor, armed: null })
       : SF.cityClerk(p.lot);

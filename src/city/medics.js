@@ -98,12 +98,20 @@
   function makeRecord(ch, sx, sz) {
     ch.group.position.set(sx, CBZ.floorAt ? CBZ.floorAt(sx, sz) : 0, sz);
     root().add(ch.group);
+    let name = "Paramedic";
+    if (CBZ.cityMintName) { try { name = CBZ.cityMintName(Math.random, "m") || "Paramedic"; } catch (e) { name = "Paramedic"; } }
     return {
       char: ch, group: ch.group, pos: ch.group.position, body: null,
       state: "walk", t: 0, homeX: sx, homeZ: sz, unit: null, scene: null,
-      // shared actor shape (findActorHit / cityGunHit / cityKillPed / CBZ.body):
-      kind: "medic", name: "Paramedic", job: "paramedic", isPlayer: false,
-      hp: 80, dead: false, deadT: 0, ko: 0, speed: 0,
+      // shared actor shape (findActorHit / cityGunHit / cityKillPed / CBZ.body /
+      // interact / restrain / combat / gore / looting):
+      kind: "medic", name: name, job: "paramedic", role: "paramedic", isPlayer: false,
+      skin: 0xe2bd97, outfit: 0x24304a,
+      hp: 80, maxHp: 80, dead: false, deadT: 0, ko: 0, speed: 0,
+      cash: 45 + ((Math.random() * 85) | 0), wealth: 0.35, aggr: 0.15, nerve: 0.35,
+      fear: 0, alarmed: 0, surrender: false, surrenderT: 0, poseHandsUp: false,
+      _covered: false, _coverGrace: 0, controlled: false, restraint: null,
+      hostage: false, inCar: false, robbed: false,
     };
   }
 
@@ -162,7 +170,14 @@
     const r = vanRear(e);
     return clearSpot(r.x + c * side, r.z - s * side);
   }
-  function medicsOn(e) { let n = 0; for (let i = 0; i < medics.length; i++) if (!medics[i].dead && medics[i].unit === e) n++; return n; }
+  function medicsOn(e) {
+    let n = 0;
+    for (let i = 0; i < medics.length; i++) {
+      const m = medics[i];
+      if (!m.dead && !m._inTrunk && !m._cbzSeat && !m.hostage && !m.restraint && m.state !== "flee" && m.unit === e) n++;
+    }
+    return n;
+  }
   // AN AMBULANCE DOES NOT DRIVE OFF WITHOUT ITS CREW. morgue.js's
   // morgueUnitBusy asks this before letting traffic.js release the truck —
   // without it the last body being loaded ends the scene, the truck rolls, and
@@ -276,13 +291,13 @@
     return false;
   }
   // LEGACY scan: any flagged body anywhere (the pre-ambulance behaviour).
-  function findLooseBody() {
-    const pools = [CBZ.cityPeds, CBZ.cityCops];
+  function findLooseBody(skip) {
+    const pools = [CBZ.cityPeds, CBZ.cityCops, CBZ.cityMedics];
     for (let q = 0; q < pools.length; q++) {
       const arr = pools[q]; if (!arr) continue;
       for (let i = 0; i < arr.length; i++) {
         const p = arr[i];
-        if (!(p.dead && p.needsPickup && !p.collected && !p.culled)) continue;
+        if (!p || p === skip || !(p.dead && p.needsPickup && !p.collected && !p.culled)) continue;
         if (!claimedBy(p)) return p;
       }
     }
@@ -338,19 +353,71 @@
     for (let i = medics.length - 1; i >= 0; i--) {
       const m = medics[i];
       const b = m.body;
-      // SHOT DEAD (cityKillPed via the player's hitscan): the ragdoll/CBZ.body
-      // owns the corpse — release the half-lifted body, hold the scene a beat,
-      // then despawn (same 8s rhythm as a downed cop).
+      // SHOT DEAD (cityKillPed via the player's hitscan / melee / blast / car):
+      // CBZ.body / bodyfall / ragdoll owns the corpse — release any carried body,
+      // clear kneel pose, then obey the corpse law (city/morgue.js).
       if (m.dead) {
-        if (!m._deadHandled) { m._deadHandled = true; dropBody(m); }
+        if (!m._deadHandled) {
+          m._deadHandled = true;
+          dropBody(m);
+          if (CBZ.setCharPose) CBZ.setCharPose(m.char, "stand");
+        }
         m.deadT += dt;
-        // A DEAD MEDIC IS A CORPSE: he stays under the corpse law (city/morgue.js),
-        // not an 8 s timer that deleted him where he fell
         if (m.deadT > 8 && (CBZ.corpseMayReap ? CBZ.corpseMayReap(m) : unseen(m))) { despawn(m); medics.splice(i, 1); }
         continue;
       }
-      if (m.ko > 0) { m.ko -= dt; continue; }                                  // tased — out cold, body system sprawls him
-      if (CBZ.body && CBZ.body.busy && CBZ.body.busy(m)) { holdBody(m, dt); continue; }   // knockdown/ragdoll owns the rig this frame
+      if (m.ko > 0) {
+        if (m.body) dropBody(m);
+        if (CBZ.setCharPose) CBZ.setCharPose(m.char, "stand");
+        m.ko -= dt;
+        continue;
+      }
+      if (CBZ.body && CBZ.body.busy && CBZ.body.busy(m)) {
+        if (m.body) dropBody(m);
+        if (CBZ.setCharPose) CBZ.setCharPose(m.char, "stand");
+        continue;
+      }
+      // Owned by grapple / carry / cuff / hostage / trunk / vehicle seat:
+      // drop any body he was carrying and let the owning system drive the rig.
+      if (m._inTrunk || m._cbzSeat || m.inCar || m.hostage || m === g.cityHostage ||
+          m.controlled || (m.restraint && m.restraint.state)) {
+        if (m.body) dropBody(m);
+        if (CBZ.setCharPose) CBZ.setCharPose(m.char, "stand");
+        continue;
+      }
+      // Held at gunpoint: drop the body, turn toward the gunman, hands up.
+      if (m.surrenderT > 0) { m.surrenderT = Math.max(0, m.surrenderT - dt); if (m.surrenderT <= 0 && !m._covered) { m.surrender = false; m.poseHandsUp = false; } }
+      const surr = !!(m.surrender || m.surrenderT > 0 || m.poseHandsUp || m._covered);
+      if (surr) {
+        if (m.body) dropBody(m);
+        if (CBZ.setCharPose) CBZ.setCharPose(m.char, "stand");
+        const P = CBZ.player;
+        if (P && P.pos) {
+          const wantYaw = Math.atan2(P.pos.x - m.pos.x, P.pos.z - m.pos.z);
+          m.group.rotation.y = CBZ.lerpAngle ? CBZ.lerpAngle(m.group.rotation.y, wantYaw, Math.min(1, dt * 8)) : wantYaw;
+        }
+        if (m.char) { m.char.handsUp = true; m.char.surrender = false; }
+        if (CBZ.animChar) CBZ.animChar(m.char, 0, dt);
+        continue;
+      } else if (m.char && m.char.handsUp) {
+        m.char.handsUp = false;
+      }
+      // Fleeing after being hit / released from a grab / scared off a scene:
+      if (m.state === "flee" || (m.fear || 0) > 0) {
+        if (m.body) dropBody(m);
+        if (CBZ.setCharPose) CBZ.setCharPose(m.char, "stand");
+        m.state = "flee";
+        m.fear = Math.max(0, (m.fear || 0) - dt);
+        m.t += dt;
+        const P = CBZ.player && CBZ.player.pos;
+        const fx = P ? (m.pos.x - P.x) : Math.sin(m.group.rotation.y);
+        const fz = P ? (m.pos.z - P.z) : Math.cos(m.group.rotation.y);
+        const fl = Math.hypot(fx, fz) || 1;
+        walkTo(m, m.pos.x + (fx / fl) * 14, m.pos.z + (fz / fl) * 14, dt, 4.9);
+        if ((m.t > 5 || m.fear <= 0) && unseen(m)) { despawn(m); medics.splice(i, 1); }
+        else if (m.fear <= 0 && m.t > 12) { m.state = m.unit ? "board" : "leave"; m.t = 0; }
+        continue;
+      }
 
       // THE VAN LEFT WITHOUT HIM: the truck was stolen, destroyed or rolled on
       // (traffic.js owns its lifecycle, never this file). Put the body down and
@@ -376,7 +443,7 @@
           if (m.unit && CBZ.morgueNextBody) {
             const sc = CBZ.morgueUnitScene(m.unit);
             if (sc) next = CBZ.morgueNextBody(sc, m.unit.pos.x, m.unit.pos.z);
-          } else if (!emsOn()) next = findLooseBody();
+          } else if (!emsOn()) next = findLooseBody(m);
           if (next && !claimedBy(next)) { m.body = next; next._morgueClaimed = true; }
           else { m.state = m.unit ? "board" : "leave"; m.t = 0; }
           continue;

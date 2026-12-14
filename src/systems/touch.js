@@ -1007,13 +1007,20 @@
 
   // ---- tap-to-interact target model ------------------------------------------
   function reachOf(kind) {
-    return kind === "cand" ? 0.5 : kind === "car" ? 5.2 : kind === "machine" ? 6.2 : kind === "animal" ? 4.5 :
+    return kind === "cand" ? 0.5 : kind === "trunk" ? 2.35 : kind === "car" ? 5.2 : kind === "machine" ? 6.2 : kind === "animal" ? 4.5 :
       kind === "door" ? 3.2 : kind === "inmate" ? 2.6 : 3.0;
   }
   // How close the player is to actually USING a target. Vehicles/animals measure
   // to the VISIBLE box (a plane's origin can be dozens of metres from its hull);
   // peds measure centre-to-centre and sit inside interactions.js's own REACH.
   function reachDist(kind, rec) {
+    if (kind === "trunk") {
+      const TR = CBZ.carTrunk, P = CBZ.player && CBZ.player.pos;
+      if (!TR || !P) return Infinity;
+      if (TR.canUse && TR.canUse(rec, P.x, P.y, P.z)) return 0;
+      const st = TR.standAt ? TR.standAt(rec) : null;
+      return st ? Math.hypot(st.x - P.x, st.z - P.z) : Infinity;
+    }
     // A TAPPED THING (city/interactions.js tapPick): there once it is a live
     // candidate within a stride, or right up against it
     if (kind === "cand") {
@@ -1046,6 +1053,10 @@
   // Where to walk to reach it: the nearest point on a vehicle's footprint (so a
   // big hull is approached at its edge), or a ped's own position.
   function steerPoint(kind, rec) {
+    if (kind === "trunk") {
+      const st = CBZ.carTrunk && CBZ.carTrunk.standAt ? CBZ.carTrunk.standAt(rec) : null;
+      if (st) return { x: st.x, z: st.z };
+    }
     if (kind === "cand") {
       const a = CBZ.interactions && CBZ.interactions.anchorOf(rec);
       if (a) return { x: a.x, z: a.z };
@@ -1071,7 +1082,7 @@
     if (!rec) return false;
     if (kind === "cand") return !(rec.t && rec.t.dead);
     if (rec.dead) return false;
-    if (kind === "car" && rec.player) return false;
+    if ((kind === "car" || kind === "trunk") && rec.player) return false;
     if (kind === "machine" && rec.taken) return false;
     if (rec.group && rec.group.parent === null) return false;
     return true;
@@ -1090,6 +1101,19 @@
   }
   function triggerTarget(kind, rec) {
     if (!recAlive(kind, rec)) return false;
+    if (kind === "trunk") {
+      const TR = CBZ.carTrunk;
+      if (!TR) return false;
+      const st = TR.standAt ? TR.standAt(rec) : null;
+      if (st) faceToward(st.faceX, st.faceZ);
+      const H = CBZ.handVerbs, held = H && H.held ? H.held() : null;
+      const hg = CBZ.game && CBZ.game.cityHostage;
+      if (((held && held.t && !held.t.dead) || (hg && !hg.dead && !hg._cbzSeat && !hg._inTrunk)) &&
+          CBZ.cityRestrain && CBZ.cityRestrain.stowTrunk) {
+        return !!CBZ.cityRestrain.stowTrunk(rec, { enter: false });
+      }
+      return !!(TR.use && TR.use(rec));
+    }
     if (kind === "cand") {
       const live = (CBZ.interactions && CBZ.interactions.liveLike(rec)) || rec;
       return !!(CBZ.verbWheel && CBZ.verbWheel.openFor(live));
@@ -1222,9 +1246,21 @@
       for (let i = 0; i < cops.length; i++) {
         const c = cops[i]; if (c && !c.dead && c.group) add(c.group, "ped", c);
       }
+      const meds = CBZ.cityMedics || [];
+      for (let i = 0; i < meds.length; i++) {
+        const m = meds[i]; if (m && !m.dead && m.group) add(m.group, "ped", m);
+      }
     }
     const hits = objects.length ? tapRay.intersectObjects(objects, true) : [];
     let target = hits.length ? rootFor(hits[0].object, roots) : null;
+    // Tapping directly on a car's trunk lid / rear deck targets the trunk itself,
+    // even when a pedestrian stands beside the car (prevents tapPick's 72px ped
+    // radius from hijacking a trunk tap, and avoids boarding the driver's seat).
+    if (target && target.kind === "car" && hits.length && CBZ.carTrunk && CBZ.carTrunk.isRearHit &&
+        !(CBZ.cashBags && CBZ.cashBags.carried && CBZ.cashBags.carried()) &&
+        CBZ.carTrunk.isRearHit(target.rec, hits[0].point, hits[0].object)) {
+      target = { kind: "trunk", rec: target.rec, group: target.group };
+    }
     /* A PRISON MAN IS ALSO A CAPSULE. The rig meshes of the yard's people are
        not reliably ray-pickable (pooled / instanced bodies, skinned parts on
        their own layers), so the finger also tests each one as the body the
@@ -1264,7 +1300,7 @@
     // President's column, walk-to-a-car); anything else in reach opens its
     // verbs, and anything farther is walked to and opened on arrival.
     // (the islands too: their counters, racks and cases are the same registry)
-    if ((CBZ.economyMode ? CBZ.economyMode(CBZ.game.mode) : CBZ.game.mode === "city") && CBZ.interactions && CBZ.interactions.tapPick && CBZ.verbWheel) {
+    if (!(target && target.kind === "trunk") && (CBZ.economyMode ? CBZ.economyMode(CBZ.game.mode) : CBZ.game.mode === "city") && CBZ.interactions && CBZ.interactions.tapPick && CBZ.verbWheel) {
       const pk = CBZ.interactions.tapPick(x, y, {
         ray: tapRay.ray, under: target ? target.rec : null, underPoint: target && hits.length ? hits[0].point : null,
       });
@@ -1372,6 +1408,7 @@
   }
   function farNote(kind) {
     return kind === "door" ? "Get closer to the door." :
+      kind === "trunk" ? "Get closer to the trunk." :
       kind === "machine" ? "Get closer to board it." :
       kind === "animal" ? "Get closer before you try to mount it." :
       kind === "ped" ? "Get closer to talk." : "Get closer to take that vehicle.";

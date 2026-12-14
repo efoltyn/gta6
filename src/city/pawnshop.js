@@ -94,9 +94,10 @@
     const onFloor = function (lx, lz) { const c = Math.cos(yawC), s = Math.sin(yawC); return { x: C.x + lx * c + lz * s, z: C.z - lx * s + lz * c }; };
     const sellX = -L * 0.26, loanX = L * 0.27;
     const sp = onFloor(sellX, 1.0), lp = onFloor(loanX, 1.0), tp = onFloor(0, CD / 2 + 0.5);
-    S.sellDesk = { mode: "sell", store: S, x: sp.x, z: sp.z };
-    S.loanDesk = { mode: "loan", store: S, x: lp.x, z: lp.z };
-    S.tillCand = { till: true, store: S, x: tp.x, z: tp.z };
+    const cy = (C.top != null ? C.top : (S.FY || 0) + 1.0) + 0.08;
+    S.sellDesk = { mode: "sell", store: S, x: sp.x, y: cy, ay: cy, ar: 0.16, z: sp.z };
+    S.loanDesk = { mode: "loan", store: S, x: lp.x, y: cy, ay: cy, ar: 0.16, z: lp.z };
+    S.tillCand = { till: true, store: S, x: tp.x, y: cy, ay: cy, ar: 0.16, z: tp.z };
     S.onFloor = onFloor; S.yawC = yawC; S.L = L; S.CD = CD; S.sellX = sellX; S.loanX = loanX;
     STORES.push(S);
     return S;

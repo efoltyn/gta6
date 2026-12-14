@@ -71,7 +71,7 @@
   CBZ.faceRegister = register;
   // rigs built before this file loaded, and the actor behind each rig
   function sweepActors() {
-    const lists = [CBZ.guards, CBZ.npcs, CBZ.cityPeds, CBZ.cityCops, CBZ.bots];
+    const lists = [CBZ.guards, CBZ.npcs, CBZ.cityPeds, CBZ.cityCops, CBZ.cityMedics, CBZ.bots];
     for (let l = 0; l < lists.length; l++) {
       const L = lists[l];
       if (!L) continue;

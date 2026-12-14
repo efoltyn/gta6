@@ -83,17 +83,27 @@
     return !!(CBZ.isProtectedActor && CBZ.isProtectedActor(p));
   }
 
+  function inClosedTrunk(p) {
+    if (!p || !p._inTrunk) return false;
+    return !CBZ.carTrunk || !CBZ.carTrunk.openT || CBZ.carTrunk.openT(p._inTrunk) < 0.35;
+  }
+
   // the ped you're "pointing your gun at": in the forward cone, close-ish
   function aimedPed(px, pz) {
     const y = CBZ.cam ? CBZ.cam.yaw : 0, fx = -Math.sin(y), fz = -Math.cos(y);
     let best = null, bd = 7, bestDot = 0.55;
-    for (const p of CBZ.cityPeds) {
-      if (p.dead || p.vendor || p === g.cityHostage || p.hostage || isChildPed(p) || isKo(p)) continue;
-      const dx = p.pos.x - px, dz = p.pos.z - pz, d = Math.hypot(dx, dz);
-      if (d > bd || d < 0.4) continue;
-      const dot = (dx / d) * fx + (dz / d) * fz;
-      if (dot > bestDot) { bestDot = dot; best = p; }
-    }
+    const scan = (list) => {
+      if (!list) return;
+      for (const p of list) {
+        if (!p || p.dead || p.vendor || p === g.cityHostage || p.hostage || isChildPed(p) || isKo(p) || inClosedTrunk(p)) continue;
+        const dx = p.pos.x - px, dz = p.pos.z - pz, d = Math.hypot(dx, dz);
+        if (d > bd || d < 0.4) continue;
+        const dot = (dx / d) * fx + (dz / d) * fz;
+        if (dot > bestDot) { bestDot = dot; best = p; }
+      }
+    };
+    scan(CBZ.cityPeds);
+    scan(CBZ.cityMedics);
     return best;
   }
 
@@ -601,7 +611,7 @@
     const scan = (list) => {
       if (!list) return;
       for (const p of list) {
-        if (!p || !p.dead || p._clothesTaken || p.culled) continue;
+        if (!p || !p.dead || p._clothesTaken || p.culled || inClosedTrunk(p)) continue;
         if (!p.char || !p.char.skinSlots) continue;
         const d = dist(p, px, pz);
         if (d < bd) { bd = d; best = p; }
@@ -609,6 +619,7 @@
     };
     scan(CBZ.cityPeds);
     scan(CBZ.cityCops);
+    scan(CBZ.cityMedics);
     // the war's dead (city/army.js): a soldier's fatigues come off like anybody's
     const R = CBZ.army && CBZ.army.ready && CBZ.army.realm;
     if (R && R.corpseNear) {
@@ -749,15 +760,18 @@
   });
   I.registerSource({
     id: "src-vendor", islands: true, kind: "vendor", layers: ["ped:vendor", "ped"], prio: 12, driving: false,
-    find: function (px, pz, ctx, push) { pushNear(CBZ.cityPeds, px, pz, (p) => p.vendor && !p.dead, push); },
+    find: function (px, pz, ctx, push) { pushNear(CBZ.cityPeds, px, pz, (p) => p.vendor && !p.dead && !inClosedTrunk(p), push); },
   });
   I.registerSource({
     id: "src-cop", islands: true, kind: "cop", layers: ["ped:cop", "ped"], prio: 8, driving: false,
-    find: function (px, pz, ctx, push) { pushNear(CBZ.cityCops, px, pz, (q) => !q.dead, push); },
+    find: function (px, pz, ctx, push) { pushNear(CBZ.cityCops, px, pz, (q) => !q.dead && !inClosedTrunk(q), push); },
   });
   I.registerSource({
     id: "src-ped", islands: true, kind: "ped", layers: ["ped:civ", "ped"], prio: 6, driving: false,
-    find: function (px, pz, ctx, push) { pushNear(CBZ.cityPeds, px, pz, (q) => !q.vendor && !q.dead && !q.player, push); },
+    find: function (px, pz, ctx, push) {
+      pushNear(CBZ.cityPeds, px, pz, (q) => !q.vendor && !q.dead && !q.player && !inClosedTrunk(q), push);
+      pushNear(CBZ.cityMedics, px, pz, (q) => !q.dead && !inClosedTrunk(q), push);
+    },
   });
   I.registerSource({
     id: "src-corpse", islands: true, kind: "corpse", layers: ["corpse"], prio: 4, driving: false,
@@ -1664,6 +1678,18 @@
     // one verb for everyone (city/pullout.js): the same words the door pin says
     label: "Pull out",
     onSelect: (car) => CBZ.cityEnterVehicle(car),
+  });
+  // Trunk verb on the vehicle's Q-wheel / touch menu when standing at the rear
+  // (wheel:true so desktop keeps the pinned [E] trunk pill with no duplicate card).
+  I.register("vehicle", {
+    id: "car-trunk-wheel", wheel: true, campaignSafe: true, prio: 12,
+    canShow: (car, ctx) => !!(CBZ.carTrunk && CBZ.carTrunk.canUse && ctx && ctx.pos &&
+      CBZ.carTrunk.canUse(car, ctx.pos.x, ctx.pos.y, ctx.pos.z)),
+    label: (car) => {
+      const v = CBZ.carTrunk && CBZ.carTrunk.verbFor ? CBZ.carTrunk.verbFor(car) : null;
+      return v === "Take out" ? "Take out" : v === "Shut" ? "Shut trunk" : "Open trunk";
+    },
+    onSelect: (car) => { if (CBZ.carTrunk && CBZ.carTrunk.use) CBZ.carTrunk.use(car); },
   });
   // NO "car-out" ROW. Getting out is systems/seat_exit.js's: [E] pinned on
   // your door on a keyboard, the one EXIT button on touch. The row that lived

@@ -6641,6 +6641,7 @@
     const r2 = r * r;
     for (const p of CBZ.cityPeds) { if (p.dead || p.vendor) continue; const dx = p.pos.x - x, dz = p.pos.z - z; if (dx * dx + dz * dz < r2) return true; }
     for (const c of CBZ.cityCops) { if (c.dead) continue; const dx = c.pos.x - x, dz = c.pos.z - z; if (dx * dx + dz * dz < r2) return true; }
+    for (const m of (CBZ.cityMedics || [])) { if (!m || m.dead) continue; const dx = m.pos.x - x, dz = m.pos.z - z; if (dx * dx + dz * dz < r2) return true; }
     return false;
   }
   function copNear(x, z, r) {
@@ -8743,6 +8744,25 @@
         } else {
           if (CS) { c.ko = Math.max(c.ko || 0, 2 + vmag * 0.2); struck = CS.strike(c, car, cHit, vmag); }
           if (!struck && CBZ.body) CBZ.body.hit(c, { fromX: car.pos.x, fromZ: car.pos.z, force: 5 + vmag * 0.4, knockdown: true });
+        }
+        if (!struck) { if (CS) CS.cheapLoss(car); else car.v *= 0.82; }
+      }
+    }
+    for (const m of (CBZ.cityMedics || [])) {
+      if (!m || m.dead || m.inCar) continue;
+      const dx = m.pos.x - car.pos.x, dz = m.pos.z - car.pos.z;
+      if (dx * dx + dz * dz > _reach * _reach) continue;
+      const mHit = CS ? CS.hit(car, m, vmag) : (dx * dx + dz * dz < 3.2 ? {} : null);
+      if (mHit) {
+        if ((m._carHitUntil || 0) > (CBZ.now || 0)) continue;
+        m._carHitUntil = (CBZ.now || 0) + 850;
+        let struck = false;
+        if (vmag >= CRASH.pedLethal) {
+          CBZ.cityKillPed && CBZ.cityKillPed(m, { fromX: car.pos.x, fromZ: car.pos.z, force: 8 + vmag * 0.3, fling: 3 + vmag * 0.2, attacker: car.player ? null : (car.npcDriver || null), byPlayer: !!car.player }, "run over");
+          if (CS && m.dead) struck = CS.strike(m, car, mHit, vmag);
+        } else {
+          if (CS) { m.ko = Math.max(m.ko || 0, 2 + vmag * 0.2); struck = CS.strike(m, car, mHit, vmag); }
+          if (!struck && CBZ.body) CBZ.body.hit(m, { fromX: car.pos.x, fromZ: car.pos.z, force: 5 + vmag * 0.4, knockdown: true });
         }
         if (!struck) { if (CS) CS.cheapLoss(car); else car.v *= 0.82; }
       }
