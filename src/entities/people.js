@@ -93,7 +93,7 @@
      it, and its readers (the touch tap ray) are told about it here. */
   const HIDE = 29;
   CBZ.PEOPLE_HIDE_LAYER = HIDE;
-  const NW = 12;                   // wounds per person (shader arrays)
+  const NW = 32;                   // wounds per person (shader arrays)
   const EXPR = ["blink", "jaw", "smile", "pain", "fear", "snarl", "anger"];
 
   let M = null, BIN = null, loading = null, failed = null, pendingTex = 0;
@@ -2478,6 +2478,13 @@
     pushWounds(P);
     return true;
   }
+  function clearWounds(ch) {
+    const P = ch && ch._people;
+    if (!P) return false;
+    P.wounds.length = 0;
+    pushWounds(P);
+    return true;
+  }
   function pushWounds(P) {
     for (const m of P.mats) {
       const U = m.userData && m.userData.u;
@@ -2766,7 +2773,7 @@
   if (CBZ.onAlways) CBZ.onAlways(95.8, manage);
 
   CBZ.people = {
-    ready: ready, attach: attach, detach: detach, wound: wound, sever: sever, manage: manage,
+    ready: ready, attach: attach, detach: detach, wound: wound, clearWounds: clearWounds, sever: sever, manage: manage,
     pending: function () { return pendingTex; },
     // the wardrobe's own view of an outfit (tools/people/wardrobe-look.mjs)
     _wardrobe: { table: WARDROBE, palette: function (worn) { return paletteOf(worn); }, marks: function (worn) { return marksOf(worn); } },

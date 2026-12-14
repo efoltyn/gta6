@@ -141,9 +141,17 @@
   const RAD = [0.30, 0.28, 0.28, 0.28, 0.28, 0.12, 0.12, 0.11, 0.11, 0.14, 0.14, 0.14, 0.14];
   // points that get the wall push (ALL 13 body particles — head, shoulders, hips, elbows, hands, knees, feet)
   const WALLPTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-  // bone pairs [proximal, distal] swept against thin walls after stick relaxation
-  // so sticks can never pull a head/limb across a wall or doorway jamb.
-  const WALLBONES = [[1, 0], [2, 0], [1, 5], [5, 7], [2, 6], [6, 8], [3, 9], [9, 11], [4, 10], [10, 12]];
+  // bone pairs [proximal, distal] swept against thin walls/poles/cars after
+  // stick relaxation so sticks can never pull a head, chest, or limb across a
+  // thin wall, pole, or doorway jamb.
+  const WALLBONES = [[1, 0], [2, 0], [1, 2], [3, 4], [1, 3], [2, 4], [1, 5], [5, 7], [2, 6], [6, 8], [3, 9], [9, 11], [4, 10], [10, 12]];
+  // Capsule segments & exact mesh-fitted radii (rig units, scaled by sk) for
+  // 3D corpse-vs-corpse collision so stacked bodies rest flush without gaps or clipping
+  const CAP_RAD = [0.20, 0.19, 0.19, 0.19, 0.19, 0.10, 0.10, 0.08, 0.08, 0.12, 0.12, 0.10, 0.10];
+  const BODY_CAPS = [
+    [1, 0], [2, 0], [1, 3], [2, 4], [1, 2], [3, 4],
+    [1, 5], [5, 7], [2, 6], [6, 8], [3, 9], [9, 11], [4, 10], [10, 12],
+  ];
   const WALL_SLIDE = 0.4;    // share of its slide along (and down) a wall a contact keeps per substep: cloth on plaster grips
 
   // sticks: flat [i, j, rest, minOnly] — minOnly lets the head loll freely but
@@ -204,7 +212,7 @@
       // ---- held by something (see applyPin) and the water column this body
       //      is in (see waterProbe). wet=false is the land path, byte-identical.
       pin: null, wet: false, seaY: 0, seaDy: 0,
-      down: false, wallT: 0,                 // chest on the floor (see solve) / a wall touched lately
+      down: false, wallT: 0, corpseT: 0,     // chest on the floor / wall / resting on another corpse
       live: false,                           // a LIVING body thrown by a car (city/carstrike.js): gets up after
       strike: null,                          // the car this body is in contact with (city/carstrike.js)
     };
@@ -252,7 +260,7 @@
     s.kicked = false; s.kv.fill(0);
     s.dyt = 0; s.dyMax = 0; s.dyx = 0; s.dyz = 0; s.dyForce = 0; s.dyHead = false; s.dyLat = 0;
     s.pin = null; s.wet = false; s.seaY = 0; s.seaDy = 0;
-    s.down = false; s.wallT = 0;
+    s.down = false; s.wallT = 0; s.corpseT = 0;
     s.live = false; s.strike = null; s.anyMode = false;
   }
 
@@ -733,16 +741,17 @@
     p[6] -= dx / 3; p[7] -= dy / 3; p[8] -= dz / 3;
   }
 
-  // walls: ALL 13 body points get the shared circle-vs-box push (height-gated
-  // with generous floor-band headroom so ground wall colliders starting at y0~0.14
-  // are never skipped by a lying skull/limb).
-  function wallPass(p, q, sk) {
+  // walls + parked/stopped cars: ALL 13 body points get the shared circle-vs-box
+  // push (skipping any car currently engaged in s.strike via carstrike.js).
+  const _wpColO = { cars: true, skipCar: null };
+  function wallPass(p, q, sk, skipCar) {
     let hit = false;
+    _wpColO.skipCar = skipCar || null;
     for (let k = 0; k < WALLPTS.length; k++) {
       const pi = WALLPTS[k], i = pi * 3;
       const rad = Math.max(0.16, RAD[pi] * 0.85) * sk;
       _c.x = p[i]; _c.y = p[i + 1]; _c.z = p[i + 2];
-      CBZ.collide(_c, rad, p[i + 1] - 0.12, p[i + 1] + 0.30);
+      CBZ.collide(_c, rad, p[i + 1] - 0.12, p[i + 1] + 0.30, _wpColO);
       const ddx = _c.x - p[i], ddz = _c.z - p[i + 2];
       if (!(ddx || ddz)) continue;
       hit = true;
@@ -799,9 +808,9 @@
      reach -> one broadphase lookup and out, so a body in the open street
      pays nothing it did not before. */
   const _sw = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, c: null };
-  const _swCols = [], _swAll = [];
+  const _swCols = [], _swAll = [], _swCars = [];
   const SW_OPTS = { sides: true, padY: 0.25 };   // generous vertical slack so floor-level walls (y0~0.14..0.20) are never missed
-  function wallSweep(p, q, p0, sk) {
+  function wallSweep(p, q, p0, sk, skipCar) {
     _swCols.length = 0;
     const LC = CBZ.looseContact;
     if (!LC || !CBZ.queryCollidersNear) return false;
@@ -816,14 +825,26 @@
     }
     const g = 0.3 * sk + 0.02;
     x0 -= g; x1 += g; z0 -= g; z1 += g; y0 -= g; y1 += g;
+    const mx = (x0 + x1) * 0.5, mz = (z0 + z1) * 0.5, radB = Math.hypot(x1 - x0, z1 - z0) * 0.5;
     let near;
-    try { near = CBZ.queryCollidersNear((x0 + x1) * 0.5, (z0 + z1) * 0.5, Math.hypot(x1 - x0, z1 - z0) * 0.5, _swAll); } catch (e) { return false; }
+    try { near = CBZ.queryCollidersNear(mx, mz, radB, _swAll); } catch (e) { return false; }
     const cols = _swCols; cols.length = 0;
     for (let k = 0; k < near.length; k++) {
       const c = near[k];
       if (c.minX == null || c.maxX < x0 || c.minX > x1 || c.maxZ < z0 || c.minZ > z1) continue;
       if ((c.y1 != null && c.y1 < y0) || (c.y0 != null && c.y0 > y1)) continue;
       cols.push(c);
+    }
+    // Also include parked & stopped cars so ragdolls bounce/slide off parked cars
+    // instead of clipping through doors, bumpers, and tires.
+    if (CBZ.carCollidersNear) {
+      const cars = CBZ.carCollidersNear(mx, mz, radB + 0.3, skipCar || null, _swCars);
+      for (let k = 0; k < cars.length; k++) {
+        const c = cars[k];
+        if (c.maxX < x0 || c.minX > x1 || c.maxZ < z0 || c.minZ > z1) continue;
+        if (c.y1 < y0 || ((c._base || 0) + 0.04) > y1) continue;
+        cols.push(c);
+      }
     }
     if (!cols.length) return false;
     let hit = false;
@@ -847,6 +868,109 @@
       p[ix] = _sw.x; p[iz] = _sw.z;
       q[ix] = p[ix] - vx * WALL_SLIDE; q[iy] = p[iy] - vy * WALL_SLIDE; q[iz] = p[iz] - vz * WALL_SLIDE;
     }
+    return hit;
+  }
+
+  /* ---- 3D CORPSE-VS-CORPSE COLLISION (ragdoll vs ragdoll & ragdoll vs bodyfall) ----
+     Every one of this ragdoll's 13 mass points collides in full 3D against:
+       1. Every other used ragdoll slot's 14 body capsule segments (head, torso
+          quad, arms, legs) — draping cleanly over settled corpses or sharing
+          momentum with other falling corpses;
+       2. Every nearby bodyfall / lying corpse's 13 mesh-fitted bodyParts capsules
+          (CBZ.bodyParts.sphereVsCorpses) — so thrown corpses pile ON TOP OF or
+          slide cleanly OFF lying corpses instead of interpenetrating! */
+  const _crHit = { depth: 0, nx: 0, ny: 1, nz: 0, sx: 0, sy: 0, sz: 0, part: -1, actor: null };
+  function corpsePass(s, p, q, sk) {
+    let hit = false, supported = false;
+    const scx = (p[9] + p[12]) * 0.5, scy = (p[10] + p[13]) * 0.5, scz = (p[11] + p[14]) * 0.5;
+    // 1) Against all other live/frozen ragdoll slots
+    for (let j = 0; j < slots.length; j++) {
+      const t = slots[j];
+      if (!t.used || t === s || !t.ped) continue;
+      const dx0 = scx - t.cx, dy0 = scy - t.cy, dz0 = scz - t.cz;
+      if (dx0 * dx0 + dy0 * dy0 + dz0 * dz0 > 2.6 * 2.6) continue;
+      const tp = t.p, tq = t.q, tsk = t.k || 1;
+      const tAwake = !t.asleep && !t.pin;
+      const wSxz = tAwake ? 0.55 : 0.88, wTxz = 1 - wSxz;
+      const wSy = tAwake ? 0.55 : 1.0, wTy = 1 - wSy;
+      let tShoved = false;
+      for (let i = 0; i < 13; i++) {
+        const ix = i * 3, iy = ix + 1, iz = ix + 2;
+        const px = p[ix], py = p[iy], pz = p[iz];
+        const rA = CAP_RAD[i] * sk;
+        let bestDep = 0, bnx = 0, bny = 1, bnz = 0, bA = 0, bB = 0, bT = 0;
+        for (let c = 0; c < BODY_CAPS.length; c++) {
+          const ia = BODY_CAPS[c][0], ib = BODY_CAPS[c][1];
+          const ax = tp[ia * 3], ay = tp[ia * 3 + 1], az = tp[ia * 3 + 2];
+          const ex = tp[ib * 3] - ax, ey = tp[ib * 3 + 1] - ay, ez = tp[ib * 3 + 2] - az;
+          const l2 = ex * ex + ey * ey + ez * ez;
+          let u = l2 > 1e-8 ? ((px - ax) * ex + (py - ay) * ey + (pz - az) * ez) / l2 : 0;
+          if (u < 0) u = 0; else if (u > 1) u = 1;
+          const cx = ax + ex * u, cy = ay + ey * u, cz = az + ez * u;
+          const dx = px - cx, dy = py - cy, dz = pz - cz;
+          const rB = (CAP_RAD[ia] + (CAP_RAD[ib] - CAP_RAD[ia]) * u) * tsk;
+          const rr = rA + rB;
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 >= rr * rr) continue;
+          const d = Math.sqrt(d2), dep = rr - d;
+          if (dep <= bestDep) continue;
+          bestDep = dep; bA = ia * 3; bB = ib * 3; bT = u;
+          if (d > 1e-4) { bnx = dx / d; bny = dy / d; bnz = dz / d; }
+          else { bnx = 0; bny = 1; bnz = 0; }
+        }
+        if (bestDep <= 0.002) continue;
+        hit = true;
+        if (i <= 4 && bny > 0.45) supported = true;
+        const push = Math.min(0.20, bestDep);
+        p[ix] += bnx * push * wSxz; p[iy] += bny * push * wSy; p[iz] += bnz * push * wSxz;
+        // Cloth-on-cloth friction
+        let vx = p[ix] - q[ix], vy = p[iy] - q[iy], vz = p[iz] - q[iz];
+        const vn = vx * bnx + vy * bny + vz * bnz;
+        if (vn < 0) { vx -= bnx * vn; vy -= bny * vn; vz -= bnz * vn; }
+        q[ix] = p[ix] - vx * 0.55; q[iy] = p[iy] - vy * 0.55; q[iz] = p[iz] - vz * 0.55;
+        if (!t.pin && (wTxz > 0 || wTy > 0)) {
+          const waX = (1 - bT) * wTxz, wbX = bT * wTxz;
+          const waY = (1 - bT) * wTy, wbY = bT * wTy;
+          tp[bA] -= bnx * push * waX; tp[bA + 2] -= bnz * push * waX;
+          tp[bB] -= bnx * push * wbX; tp[bB + 2] -= bnz * push * wbX;
+          if (wTy > 0) {
+            tp[bA + 1] -= bny * push * waY;
+            tp[bB + 1] -= bny * push * wbY;
+          }
+          if (!tAwake) {
+            tq[bA] -= bnx * push * waX; tq[bA + 2] -= bnz * push * waX;
+            tq[bB] -= bnx * push * wbX; tq[bB + 2] -= bnz * push * wbX;
+            tShoved = true;
+          }
+        }
+      }
+      if (tShoved && t.asleep) {
+        // Keep frozen corpse clear of walls/cars and synced with the horizontal nudge
+        if (CBZ.collide) wallPass(tp, tq, tsk, null);
+        writePose(t);
+      }
+    }
+    // 2) Against nearby non-ragdoll (bodyfall / lying) corpses via CBZ.bodyParts
+    const BP = CBZ.bodyParts;
+    if (BP && BP.sphereVsCorpses) {
+      for (let i = 0; i < 13; i++) {
+        const ix = i * 3, iy = ix + 1, iz = ix + 2;
+        const rA = CAP_RAD[i] * sk;
+        if (!BP.sphereVsCorpses(p[ix], p[iy], p[iz], rA, s.ped, _crHit)) continue;
+        // Skip ragdolls already resolved above
+        if (_crHit.actor && _crHit.actor._ragSlot != null) continue;
+        if (_crHit.depth <= 0.002) continue;
+        hit = true;
+        if (i <= 4 && _crHit.ny > 0.45) supported = true;
+        const push = Math.min(0.20, _crHit.depth);
+        p[ix] += _crHit.nx * push; p[iy] += _crHit.ny * push; p[iz] += _crHit.nz * push;
+        let vx = p[ix] - q[ix], vy = p[iy] - q[iy], vz = p[iz] - q[iz];
+        const vn = vx * _crHit.nx + vy * _crHit.ny + vz * _crHit.nz;
+        if (vn < 0) { vx -= _crHit.nx * vn; vy -= _crHit.ny * vn; vz -= _crHit.nz * vn; }
+        q[ix] = p[ix] - vx * 0.55; q[iy] = p[iy] - vy * 0.55; q[iz] = p[iz] - vz * 0.55;
+      }
+    }
+    if (supported) s.corpseT = 0.5;
     return hit;
   }
 
@@ -981,10 +1105,12 @@
       // THE CAR THAT HIT HIM is a solid, moving shape (city/carstrike.js):
       // swept per point against its real outline, after the sticks and the
       // street, so nothing later in the substep drags a point back into it
+      const skipCar = s.strike ? s.strike.car : null;
       if (s.strike && CBZ.carStrike) CBZ.carStrike.substep(s, p, q, p0, h, sub, Math.min(dt, 0.04), RAD);
-      if (wallSweep(p, q, p0, sk)) s.wallT = 0.5;
+      corpsePass(s, p, q, sk);
+      if (wallSweep(p, q, p0, sk, skipCar)) s.wallT = 0.5;
       if (_swCols.length && wallBones(p, q, sk, _swCols)) s.wallT = 0.5;
-      if (CBZ.collide && wallPass(p, q, sk)) s.wallT = 0.5;
+      if (CBZ.collide && wallPass(p, q, sk, skipCar)) s.wallT = 0.5;
       // the hold gets the LAST word of the substep — after the sticks and
       // after the ground, so nothing can drag the held point off the jaw.
       if (s.pin) applyPin(s);
@@ -1005,10 +1131,11 @@
        support. The same flag tells the solve budget which bodies are safe
        to freeze early. */
     if (s.wallT > 0) s.wallT -= dt;
+    if (s.corpseT > 0) s.corpseT -= dt;
     { const cx = (p[3] + p[6]) * 0.5, cz = (p[5] + p[8]) * 0.5;
       const chest = (p[4] + p[7]) * 0.5 - groundUnder(cx, cz, (p[4] + p[7]) * 0.5 + 0.3) - RAD[1] * sk;
       const pel = (p[10] + p[13]) * 0.5 - g1 - RAD[3] * sk;
-      s.down = s.wet || (chest < 0.25 * sk && pel < 0.35 * sk); }   // afloat, the sea holds it
+      s.down = s.wet || s.corpseT > 0 || (chest < 0.25 * sk && pel < 0.35 * sk); }   // afloat or resting on another corpse
     if (s.dyt <= 0 && (s.down || s.wallT > 0) && Math.sqrt(maxd2) / h < SLEEP_V) s.still += dt; else s.still = 0;
     s.life += dt;
     // a held body never freezes — but the pin's own `until` (hard-capped at
@@ -1281,6 +1408,21 @@
     const s = target && target._ragSlot != null ? slots[target._ragSlot] : null;
     return s && s.used && s.ped === target ? s.p : null;
   };
+  // Shift a ragdoll's 13 verlet points in lockstep (used by humancontact when
+  // separating frozen corpses so writePose() never snaps them back).
+  CBZ.ragdollShift = function (target, dx, dy, dz) {
+    const s = target && target._ragSlot != null ? slots[target._ragSlot] : null;
+    if (!s || !s.used || s.ped !== target) return false;
+    const p = s.p, q = s.q;
+    for (let i = 0; i < 39; i += 3) {
+      p[i] += dx; q[i] += dx;
+      p[i + 1] += dy; q[i + 1] += dy;
+      p[i + 2] += dz; q[i + 2] += dz;
+    }
+    s.cx += dx; s.cy += dy; s.cz += dz;
+    writePose(s);
+    return true;
+  };
 
   // ============================================================
   //  PUBLIC PIN API — "something else owns this point of the body now".
@@ -1366,21 +1508,24 @@
       kick(s, point, dir, imp);
       s.asleep = false; s.still = 0; s.life = 0; s.age = ++seq;   // freshen LRU so the jolt isn't instantly re-frozen
       bumpPhys(target);
-      if (!o || o.wound !== false) stampWound(target, point, dir);
+      if (!o || o.wound !== false) stampWound(target, point, dir, o);
       return true;
     }
     // a body lying in its collapse (systems/bodyfall.js) takes the round as a
     // nudge where it lies; it does not get stood back up into a new skeleton
     if (target._bf && target._bf.on && CBZ.bodyFall && imp < 14) {
-      CBZ.bodyFall.poke(target, dir ? dir.x : 0, dir ? dir.z : 0, imp);
-      if (!o || o.wound !== false) stampWound(target, point, dir);
+      const hLen = dir ? Math.hypot(dir.x || 0, dir.z || 0) : 0;
+      const tLen = dir ? Math.hypot(dir.x || 0, dir.y || 0, dir.z || 0) : 0;
+      const hShare = tLen > 1e-4 ? Math.max(0.2, hLen / tLen) : 1;
+      CBZ.bodyFall.poke(target, dir ? dir.x : 0, dir ? dir.z : 0, imp * hShare, point);
+      if (!o || o.wound !== false) stampWound(target, point, dir, o);
       return true;
     }
     // no live slot (cheap far-kill, picked-up-then-reshot, or never ragdolled) →
     // spin a reactive body up. start() re-uses an existing slot if present and
     // honours range / MAX_ACTIVE / LRU, so this stays perf-bounded.
     const ok = start(target, point, dir, imp, false);
-    if (ok && (!o || o.wound !== false)) stampWound(target, point, dir);
+    if (ok && (!o || o.wound !== false)) stampWound(target, point, dir, o);
     return ok;
   };
   /* ============================================================
@@ -1444,18 +1589,28 @@
     return n;
   };
 
-  // accumulate a wound disc on the downed body where the round struck (wounds.js
-  // is universal but gated city-only here; it self-caps the same-frame burst and
-  // only draws within camera range, so this is cheap).
+  // accumulate a wound disc on the downed body where the round struck (pass
+  // exact raycast hit point, direction, caliber & mesh directly so post-mortem
+  // shots never get scrambled 45 cm off-target by synthetic fromX/fromZ).
   const _wp = { x: 0, y: 0, z: 0 };
-  function stampWound(target, point, dir) {
+  function stampWound(target, point, dir, o) {
     if (!CBZ.bodyWound) return;
     const grp = target.group; if (!grp) return;
-    if (point && point.x != null) { _wp.x = point.x; _wp.y = point.y != null ? point.y : grp.position.y + 1.0; _wp.z = point.z; }
-    else { _wp.x = grp.position.x; _wp.y = grp.position.y + 1.0; _wp.z = grp.position.z; }
-    let fromX = null, fromZ = null;
-    if (dir && (dir.x || dir.z)) { fromX = _wp.x - dir.x; fromZ = _wp.z - dir.z; }   // shooter is back up the travel line
-    try { CBZ.bodyWound(target, _wp, { fromX, fromZ }); } catch (e) {}
+    if (point && point.x != null) { _wp.x = point.x; _wp.y = point.y != null ? point.y : grp.position.y + 0.35; _wp.z = point.z; }
+    else { _wp.x = grp.position.x; _wp.y = grp.position.y + 0.35; _wp.z = grp.position.z; }
+    const hasDir = !!(dir && (dir.x || dir.y || dir.z));
+    const wo = {
+      dir: hasDir ? dir : null,
+      cal: o && o.cal != null ? o.cal : 1,
+      head: !!(o && o.head),
+      wkey: o && o.wkey ? o.wkey : undefined,
+      part: o && o.part ? o.part : undefined,
+      exact: !!(o && o.exact),
+    };
+    if (!hasDir && !wo.exact && point && point.x != null) {
+      wo.fromX = _wp.x; wo.fromZ = _wp.z;
+    }
+    try { CBZ.bodyWound(target, _wp, wo); } catch (e) {}
   }
   // guest-side entry: the net layer maps the id (accepts a resolved actor too)
   CBZ.cityRagdollNet = function (id, p, d, imp) {

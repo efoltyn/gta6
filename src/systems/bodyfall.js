@@ -129,12 +129,13 @@
 
   /* ---- is a straight lie from the hips clear of walls? ---- */
   const _pt = { x: 0, y: 0, z: 0 };
-  const _bfO = { posture: "down", radius: 0.3, feet: 0.05, height: 1.6, cars: false,
+  const _carColO = { cars: true };
+  const _bfO = { posture: "down", radius: 0.3, feet: 0.05, height: 1.6, cars: true,
     out: { hit: false, nx: 0, nz: 0, c: null, pushed: false, landed: false, y: 0, floor: 0 } };
   function blockedAt(x, z, y, r) {
     if (!CBZ.collide) return false;
     _pt.x = x; _pt.y = y; _pt.z = z;
-    CBZ.collide(_pt, r, y + 0.04, y + 0.72);
+    CBZ.collide(_pt, r, y + 0.04, y + 0.72, _carColO);
     return Math.abs(_pt.x - x) + Math.abs(_pt.z - z) > 0.01;
   }
   function lieClear(px, pz, py, hx, hz, head, feet) {
@@ -337,6 +338,7 @@
       R.tx0 = 0; R.tz0 = 0; R.seed = seed;
       R.bedTop = bedTop;
       R.towelTop = towelTop;
+      R.corpseLift = 0; R._corpseT = 0;
       return R;
     }
 
@@ -428,6 +430,7 @@
     R.bedTop = null;
     R.towelTop = null;
     R._tuckL = 0; R._tuckR = 0;
+    R.corpseLift = 0; R._corpseT = 0;
     return R;
   }
   /* A RIG ONTO THE FLOOR WITHOUT THE ROOT (the player: physics.js owns his
@@ -481,23 +484,27 @@
   const _e = { x: 0, y: 0, z: 0 };
   const _uwA = { x: 0, z: 0 }, _uwB = { x: 0, z: 0 };
   const _uwSw = { hit: false, t: 1, x: 0, z: 0, nx: 0, nz: 0, c: null };
-  const NPT = 14, PX = new Float32Array(NPT), PY = new Float32Array(NPT), PZ = new Float32Array(NPT);
+  const NPT = 21, PX = new Float32Array(NPT), PY = new Float32Array(NPT), PZ = new Float32Array(NPT);
   const JOINT_REACH2 = 2.6 * 2.6;   // root to any joint, ground plane (a 2 m man lying flat is ~1.1 m)
   // 0:head, 1:leftHand, 2:rightHand, 3:leftElbow, 4:rightElbow, 5:leftKnee, 6:rightKnee,
-  // 7:leftFoot, 8:rightFoot, 9:leftShoulder, 10:rightShoulder, 11:neck, 12:leftHip, 13:rightHip
-  const PR = [0.28, 0.14, 0.14, 0.13, 0.13, 0.14, 0.14, 0.17, 0.17, 0.18, 0.18, 0.22, 0.19, 0.19];
+  // 7:leftFoot, 8:rightFoot, 9:leftShoulder, 10:rightShoulder, 11:neck, 12:leftHip, 13:rightHip,
+  // 14:midShoulders, 15:midTorso, 16:midPelvis, 17:midThighL, 18:midThighR, 19:midShinL, 20:midShinR
+  // Mid-segment points close every gap so poles, hydrants, bench legs & car
+  // corners can NEVER slice through a corpse's chest or legs!
+  const PR = [0.28, 0.14, 0.14, 0.13, 0.13, 0.14, 0.14, 0.17, 0.17, 0.18, 0.18, 0.22, 0.19, 0.19,
+    0.22, 0.22, 0.21, 0.14, 0.14, 0.13, 0.13];
   // Core spine/torso/legs move the root; arm extremities fold inward when pinched
   // in a narrow doorway instead of shoving the whole torso back and forth.
-  const CORE_IDX = [0, 11, 9, 10, 12, 13, 5, 6, 7, 8];
+  const CORE_IDX = [0, 11, 14, 15, 16, 9, 10, 12, 13, 17, 18, 5, 6, 19, 20, 7, 8];
   const ARM_L_IDX = [1, 3], ARM_R_IDX = [2, 4];
   let _V = null;
 
-  // Test one joint point (qx, qy, qz) against all walls/buildings/doors at floor level:
+  // Test one joint point (qx, qy, qz) against all walls/buildings/doors/cars at floor level:
   //   1) Swept circle from anchor (ax, az) -> (qx, qz) catches THIN building walls
   //      and partitions even when the head/foot landed completely on the far side!
   //      Projects ONLY along the outward wall normal (nx, nz) so grazing a doorway
   //      jamb NEVER snaps the body tangentially along its spine length.
-  //   2) Position push-out CBZ.collide catches grazing / side-on contacts.
+  //   2) Position push-out CBZ.collide catches grazing / side-on contacts (incl. parked cars).
   // Writes required pull-out vector into out { dx, dz }; returns true if hit.
   const _ptRes = { dx: 0, dz: 0 };
   const _uwSw2 = { hit: false, t: 1, x: 0, z: 0, nx: 0, nz: 0, c: null };
@@ -509,7 +516,7 @@
       const sdx = qx - ax, sdz = qz - az;
       if (sdx * sdx + sdz * sdz > 1e-4) {
         _uwA.x = ax; _uwA.z = az; _uwB.x = qx; _uwB.z = qz;
-        if (CBZ.sweepCircle(_uwA, _uwB, r, bandLo, bandHi, _uwSw)) {
+        if (CBZ.sweepCircle(_uwA, _uwB, r, bandLo, bandHi, _uwSw, _carColO)) {
           const nx = _uwSw.nx, nz = _uwSw.nz;
           if (nx * nx + nz * nz > 0.25) {
             if (_uwSw.t > 1e-4) {
@@ -526,7 +533,7 @@
               // instead of snapping tangentially back to the anchor.
               _uwA.x = ax + nx * (r + 0.06);
               _uwA.z = az + nz * (r + 0.06);
-              if (CBZ.sweepCircle(_uwA, _uwB, r, bandLo, bandHi, _uwSw2) &&
+              if (CBZ.sweepCircle(_uwA, _uwB, r, bandLo, bandHi, _uwSw2, _carColO) &&
                   _uwSw2.t > 1e-4 && (_uwSw2.nx * nx + _uwSw2.nz * nz) > 0.5) {
                 const pen = (_uwSw2.x - qx) * _uwSw2.nx + (_uwSw2.z - qz) * _uwSw2.nz;
                 if (pen > 1e-4) {
@@ -557,7 +564,7 @@
     }
     if (CBZ.collide) {
       _e.x = qx; _e.y = qy; _e.z = qz;
-      CBZ.collide(_e, r, bandLo, bandHi);
+      CBZ.collide(_e, r, bandLo, bandHi, _carColO);
       const dx = _e.x - qx, dz = _e.z - qz;
       if (dx * dx + dz * dz > 1e-8) {
         _ptRes.dx = dx; _ptRes.dz = dz;
@@ -589,11 +596,11 @@
     const baseY = pos.y || 0;
     const ox0 = pos.x, oz0 = pos.z;
 
-    // 0) Keep the root/hips clear of solid walls first so anchor -> extremity sweeps
+    // 0) Keep the root/hips clear of solid walls & parked cars first so anchor -> extremity sweeps
     //    always originate on the valid side of every thin wall.
     if (CBZ.collide) {
       _e.x = pos.x; _e.y = baseY; _e.z = pos.z;
-      CBZ.collide(_e, 0.24, baseY + 0.08, baseY + 0.72);
+      CBZ.collide(_e, 0.24, baseY + 0.08, baseY + 0.72, _carColO);
       if (Math.abs(_e.x - pos.x) + Math.abs(_e.z - pos.z) > 1e-4) {
         pos.x = _e.x; pos.z = _e.z;
         if (g.position !== pos) { g.position.x = pos.x; g.position.z = pos.z; }
@@ -611,31 +618,37 @@
     const src = [ch.head, S.leftHand, S.rightHand, L.la, L.ra, L.ll, L.rl,
       P.ll && P.ll.userData && P.ll.userData.cap, P.rl && P.rl.userData && P.rl.userData.cap, P.la, P.ra, ch.neck, P.ll, P.rl];
     let n = 0;
-    for (let i = 0; i < NPT; i++) {
+    for (let i = 0; i < 14; i++) {
       const o = src[i];
       if (!o || !o.matrixWorld) { PY[i] = NaN; continue; }
       V.setFromMatrixPosition(o.matrixWorld);
-      // A JOINT IS ON THE BODY. A part no longer hung on this rig (a severed
-      // limb, a part whose world matrix was never refreshed) reads wherever it
-      // was left, often the world origin: the hips at (0, 0) put the anchor
-      // there and every joint sweep ran kilometres across the collider grid,
-      // tens of them a body a frame, until the game stood still. Nothing of a
-      // man lying or falling is more than a body length from his root.
       if ((V.x - pos.x) * (V.x - pos.x) + (V.z - pos.z) * (V.z - pos.z) > JOINT_REACH2) { PY[i] = NaN; continue; }
       PX[i] = V.x; PY[i] = V.y; PZ[i] = V.z; n++;
     }
+    // Synthesize mid-segment points (chest, sternum, pelvis, mid-thighs, mid-shins)
+    const setMid = (dst, a, b) => {
+      if (PY[a] === PY[a] && PY[b] === PY[b]) {
+        PX[dst] = (PX[a] + PX[b]) * 0.5; PY[dst] = (PY[a] + PY[b]) * 0.5; PZ[dst] = (PZ[a] + PZ[b]) * 0.5;
+      } else PY[dst] = NaN;
+    };
+    setMid(14, 9, 10);   // mid-shoulders
+    setMid(16, 12, 13);  // mid-pelvis
+    setMid(15, 14, 16);  // mid-torso / sternum
+    setMid(17, 12, 5);   // left mid-thigh
+    setMid(18, 13, 6);   // right mid-thigh
+    setMid(19, 5, 7);    // left mid-shin
+    setMid(20, 6, 8);    // right mid-shin
     if (!n) return false;
 
     // Anchor: mid-pelvis if valid, otherwise root pos
     let ancX = pos.x, ancZ = pos.z;
-    if (PY[12] === PY[12] && PY[13] === PY[13]) {
-      ancX = (PX[12] + PX[13]) * 0.5;
-      ancZ = (PZ[12] + PZ[13]) * 0.5;
+    if (PY[16] === PY[16]) {
+      ancX = PX[16]; ancZ = PZ[16];
     }
-    // Ensure anchor itself is clear of walls so sweeps never start inside a collider
+    // Ensure anchor itself is clear of walls & cars so sweeps never start inside a collider
     if (CBZ.collide) {
       _e.x = ancX; _e.y = baseY; _e.z = ancZ;
-      CBZ.collide(_e, 0.20, baseY + 0.08, baseY + 0.72);
+      CBZ.collide(_e, 0.20, baseY + 0.08, baseY + 0.72, _carColO);
       ancX = _e.x; ancZ = _e.z;
     }
 
@@ -722,7 +735,7 @@
     if (sx * sx + sz * sz > 1e-8) {
       if (CBZ.sweepCircle) {
         _uwA.x = pos.x; _uwA.z = pos.z; _uwB.x = pos.x + sx; _uwB.z = pos.z + sz;
-        if (CBZ.sweepCircle(_uwA, _uwB, 0.22, baseY + 0.08, baseY + 0.72, _uwSw)) {
+        if (CBZ.sweepCircle(_uwA, _uwB, 0.22, baseY + 0.08, baseY + 0.72, _uwSw, _carColO)) {
           pos.x = _uwSw.x; pos.z = _uwSw.z;
         } else {
           pos.x += sx; pos.z += sz;
@@ -732,7 +745,7 @@
       }
       if (CBZ.collide) {
         _e.x = pos.x; _e.y = baseY; _e.z = pos.z;
-        CBZ.collide(_e, 0.22, baseY + 0.08, baseY + 0.72);
+        CBZ.collide(_e, 0.22, baseY + 0.08, baseY + 0.72, _carColO);
         pos.x = _e.x; pos.z = _e.z;
       }
       if (g.position !== pos) { g.position.x = pos.x; g.position.z = pos.z; }
@@ -740,6 +753,123 @@
     const moved = (pos.x - ox0) * (pos.x - ox0) + (pos.z - oz0) * (pos.z - oz0) > 1e-6;
     if (moved || armHitL || armHitR) g.updateMatrixWorld(true);
     return moved;
+  }
+
+  /* ---- CORPSE-VS-CORPSE 3D MESH-CAPSULE SEPARATION & STACKING ---------------
+     Dead bodies use their real 13 posed capsules (CBZ.bodyParts) so two corpses
+     never overlap/clip through each other:
+       1. First slide horizontally clear along the floor (clamped against walls &
+          parked cars so separation never shoves a body into a wall or vehicle).
+       2. If blocked by a wall/corner or dropped directly on top of another body,
+          lift cleanly onto the lower corpse's capsule surface (corpseLift) so
+          bodies pile/stack naturally on top of each other instead of merging! */
+  const _ucNear = [];
+  const _ucOv = { depth: 0, i: -1, j: -1, nx: 0, ny: 1, nz: 0, s: 0, qx: 0, qy: 0, qz: 0, rb: 0, rr: 0 };
+  function uncorpse(a, ch, g, pos, dt, R) {
+    const BP = CBZ.bodyParts;
+    if (!BP || !BP.corpsesNear || !BP.capsuleOverlap) return false;
+    const near = BP.corpsesNear(pos.x, pos.z, 2.4, a, _ucNear);
+    if (!near.length) {
+      if (R && R.corpseLift > 0) {
+        R.corpseLift = Math.max(0, R.corpseLift - 2.4 * (dt || 0.016));
+      }
+      return false;
+    }
+    const baseY = pos.y || 0;
+    let anyMoved = false, wantLift = 0;
+    g.updateMatrixWorld(true);
+    for (let pass = 0; pass < 2; pass++) {
+      let passMoved = false;
+      for (let i = 0; i < near.length; i++) {
+        const o = near[i];
+        if (!o || o === a) continue;
+        const och = rigOf(o);
+        if (!och) continue;
+        if (!BP.capsuleOverlap(ch, och, 3, 0, _ucOv) || _ucOv.depth <= 0.008) continue;
+        const op = o.pos || (o.group && o.group.position);
+        // Horizontal push normal away from overlapping capsule
+        let nx = _ucOv.nx, nz = _ucOv.nz, nh = Math.hypot(nx, nz);
+        if (nh < 0.25) {
+          if (op) { nx = pos.x - op.x; nz = pos.z - op.z; nh = Math.hypot(nx, nz); }
+          if (nh < 1e-3) {
+            const ang = (R && R.seed != null ? R.seed : 0.7) + i * 2.1;
+            nx = Math.cos(ang); nz = Math.sin(ang); nh = 1;
+          }
+        }
+        nx /= nh; nz /= nh;
+        const push = Math.min(0.16, _ucOv.depth * 0.75 + 0.01);
+        const ox0 = pos.x, oz0 = pos.z;
+        // Share a bit of horizontal give with an unpinned free neighbor corpse
+        const oFree = !!(o._bf && o._bf.on && !(o._phys && o._phys.heldBy) && !(CBZ.ragdollPinned && CBZ.ragdollPinned(o)));
+        const myShare = oFree && !o._bf.asleep ? 0.55 : (oFree ? 0.75 : 1.0);
+        const wantX = nx * push * myShare, wantZ = nz * push * myShare;
+        if (CBZ.sweepCircle) {
+          _uwA.x = pos.x; _uwA.z = pos.z; _uwB.x = pos.x + wantX; _uwB.z = pos.z + wantZ;
+          if (CBZ.sweepCircle(_uwA, _uwB, 0.24, baseY + 0.06, baseY + 0.72, _uwSw, _carColO)) {
+            pos.x = _uwSw.x; pos.z = _uwSw.z;
+          } else {
+            pos.x += wantX; pos.z += wantZ;
+          }
+        } else {
+          pos.x += wantX; pos.z += wantZ;
+        }
+        if (CBZ.collide) {
+          _e.x = pos.x; _e.y = baseY; _e.z = pos.z;
+          CBZ.collide(_e, 0.24, baseY + 0.06, baseY + 0.72, _carColO);
+          pos.x = _e.x; pos.z = _e.z;
+        }
+        const got = Math.hypot(pos.x - ox0, pos.z - oz0);
+        if (got > 1e-4) {
+          if (g.position !== pos) { g.position.x = pos.x; g.position.z = pos.z; }
+          if (BP.invalidateParts) BP.invalidateParts(ch);
+          passMoved = true; anyMoved = true;
+        }
+        // Gently nudge the other corpse away too if it's free to slide
+        if (oFree && myShare < 1 && op) {
+          const oWantX = -nx * push * (1 - myShare), oWantZ = -nz * push * (1 - myShare);
+          const ox1 = op.x, oz1 = op.z;
+          op.x += oWantX; op.z += oWantZ;
+          if (CBZ.collide) {
+            _e.x = op.x; _e.y = op.y || 0; _e.z = op.z;
+            CBZ.collide(_e, 0.24, (op.y || 0) + 0.06, (op.y || 0) + 0.72, _carColO);
+            op.x = _e.x; op.z = _e.z;
+          }
+          if (Math.hypot(op.x - ox1, op.z - oz1) > 0.008) {
+            if (o.group && o.group.position !== op) { o.group.position.x = op.x; o.group.position.z = op.z; }
+            if (o.group) o.group.updateMatrixWorld(true);
+            if (BP.invalidateParts) BP.invalidateParts(och);
+            if (o._bf && o._bf.asleep) { o._bf.asleep = false; o._bf.still = 0; }
+          }
+        }
+        // Wall-pinned or directly piled on top: stack vertically onto the lower
+        // corpse's real capsule surface so the meshes NEVER overlap!
+        if (got < push * myShare * 0.45 && _ucOv.depth > 0.025) {
+          const topY = BP.corpseTopAt ? BP.corpseTopAt(pos.x, pos.z, 0.16, a, baseY) : -1e9;
+          const gyBase = floorAt(pos.x, pos.z, baseY + 0.5);
+          if (topY > gyBase + 0.04) {
+            const lift = Math.min(0.65, Math.max(0, topY - gyBase + 0.02));
+            if (lift > wantLift) wantLift = lift;
+          }
+        }
+      }
+      if (!passMoved) break;
+      g.updateMatrixWorld(true);
+    }
+    if (R) {
+      if (wantLift > 0) {
+        const nextL = Math.max(R.corpseLift || 0, wantLift);
+        if (Math.abs(nextL - (R.corpseLift || 0)) > 0.004) anyMoved = true;
+        R.corpseLift = nextL;
+        R._corpseT = 0.5;
+      } else if (R.corpseLift > 0) {
+        const topY = BP.corpseTopAt ? BP.corpseTopAt(pos.x, pos.z, 0.16, a, baseY) : -1e9;
+        const gyBase = floorAt(pos.x, pos.z, baseY + 0.5);
+        const holdLift = topY > gyBase + 0.04 ? Math.min(0.65, topY - gyBase + 0.02) : 0;
+        if (holdLift < R.corpseLift) R.corpseLift = Math.max(holdLift, R.corpseLift - 1.8 * (dt || 0.016));
+      }
+    }
+    if (anyMoved) g.updateMatrixWorld(true);
+    return anyMoved;
   }
   function tick(a, dt) {
     const R = a && a._bf;
@@ -805,7 +935,7 @@
     } else if (R.towelTop && Math.hypot(pos.x - R.towelTop.x, pos.z - R.towelTop.z) <= R.towelTop.r) {
       gy = Math.max(gy, R.towelTop.top);
     }
-    pos.y = gy;
+    pos.y = gy + (R.corpseLift || 0);
     if (a.pos && a.pos !== pos) { a.pos.x = pos.x; a.pos.y = pos.y; a.pos.z = pos.z; }
     const ends = lieEnds(R);
     const ya = g.rotation.y, s = Math.sin(ya), c = Math.cos(ya);
@@ -841,16 +971,26 @@
     const ta = Math.min(1, R.t / 0.18);
     g.rotation.x = R.tx0 * (1 - ta) + tx * ta;
     g.rotation.z = R.tz0 * (1 - ta) + tz * ta;
-    // ---- out of the walls: swept from hips to every joint against solid
-    //      building/interior/door colliders, conflict-aware so narrow doorways
-    //      never oscillate or flicker, and folding pinched arms cleanly. ----
+    // ---- out of walls, parked cars & other corpses: swept from hips to every
+    //      joint + mid-segment against solid building/interior/door/car colliders,
+    //      plus 13-capsule mesh separation & stacking against nearby corpses. ----
     let uwMoved = false;
     if (CBZ.collide || CBZ.sweepCircle) {
       uwMoved = !!unwall(ch, g, pos, dt, R);
       if (a.pos && a.pos !== pos) { a.pos.x = pos.x; a.pos.y = pos.y; a.pos.z = pos.z; }
     }
+    if (R.t >= R.fallT * 0.45 && CBZ.bodyParts && CBZ.bodyParts.corpsesNear) {
+      const ucMoved = !!uncorpse(a, ch, g, pos, dt, R);
+      if (ucMoved) {
+        uwMoved = true;
+        // Re-check walls/cars right after corpse separation so we never push into a wall
+        if (CBZ.collide || CBZ.sweepCircle) unwall(ch, g, pos, dt, R);
+        pos.y = floorAt(pos.x, pos.z, pos.y + 0.5) + (R.corpseLift || 0);
+        if (a.pos && a.pos !== pos) { a.pos.x = pos.x; a.pos.y = pos.y; a.pos.z = pos.z; }
+      }
+    }
     // ---- sleep: on the floor, not sliding, the collapse played out ----
-    const settlingWall = uwMoved && R.t < R.fallT + 2.5;
+    const settlingWall = uwMoved && R.t < R.fallT + 2.8;
     const still = down && !jolting && !settlingWall && Math.hypot(R.vx, R.vz) < 0.05;
     R.still = still ? R.still + dt : 0;
     if (R.still > SETTLE_T && fall && fall.phase === "down" && (R.dead || fall.hold)) R.asleep = true;
@@ -1112,16 +1252,29 @@
     if (!target) return false;
     if (!target.group && target.actor) target = target.actor;
     let took = false;
-    if (CBZ.cityCorpseHit) { try { took = !!CBZ.cityCorpseHit(target, point, dir, force); } catch (e) { /* ragdoll off */ } }
+    if (CBZ.cityCorpseHit) { try { took = !!CBZ.cityCorpseHit(target, point, dir, force, o); } catch (e) { /* ragdoll off */ } }
     if (!took) {
-      if (!target.dead || !target._bf || !target._bf.on) return false;
-      if (!poke(target, dir ? dir.x : 0, dir ? dir.z : 0, Math.max(1, force || 6), point)) return false;
-      if (CBZ.bodyWound && point) {
-        try { CBZ.bodyWound(target, point, { dir: dir || null, head: !!(o && o.head), cal: o && o.cal }); } catch (e) { /* wounds off */ }
+      if (!target.dead || !target.group) return false;
+      if (target._bf && target._bf.on) {
+        const hLen = dir ? Math.hypot(dir.x || 0, dir.z || 0) : 0;
+        const tLen = dir ? Math.hypot(dir.x || 0, dir.y || 0, dir.z || 0) : 0;
+        const hShare = tLen > 1e-4 ? Math.max(0.2, hLen / tLen) : 1;
+        poke(target, dir ? dir.x : 0, dir ? dir.z : 0, Math.max(1, (force || 6) * hShare), point);
+      }
+      if (CBZ.bodyWound && point && (!o || o.wound !== false)) {
+        try {
+          CBZ.bodyWound(target, point, {
+            dir: dir || null, head: !!(o && o.head), cal: o && o.cal,
+            wkey: o && o.wkey, part: o && o.part, exact: !!(o && o.exact),
+          });
+        } catch (e) { /* wounds off */ }
       }
       took = true;
     }
-    ooze(target, "bullet", point, o);
+    if (!o || o.wound !== false) {
+      ooze(target, "bullet", point, o);
+      if (CBZ.goreCorpseShot) { try { CBZ.goreCorpseShot(target, point, dir, o); } catch (e) { /* gore off */ } }
+    }
     return took;
   };
 
@@ -1149,6 +1302,7 @@
     // on the way (gore.js goreBlow); the hole drains into the pool under it
     if (CBZ.goreBlow) { try { CBZ.goreBlow(target, o.by || null, point, { dir: dir || null, dy: 0.3, blade: true, force: 0.5 }); } catch (e) { /* gore off */ } }
     ooze(target, "stab", point, o);
+    if (CBZ.goreCorpseShot) { try { CBZ.goreCorpseShot(target, point, dir, Object.assign({ blade: true }, o)); } catch (e) { /* gore off */ } }
     return true;
   };
 

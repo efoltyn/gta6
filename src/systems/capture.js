@@ -2088,15 +2088,19 @@
     const px = player.pos.x, pz = player.pos.z;
     const V = VIT();
     const hurt = !!V && (V.bleeding(player) || V.blood(player) < 0.98 || (V.lame && V.lame(player) < 0.75));
-    if (hp >= 100 && !hurt) return;
+    const hasHoles = !!(CBZ.woundsCount && CBZ.playerWoundActor && CBZ.woundsCount(CBZ.playerWoundActor) > 0);
+    if (hp >= 100 && !hurt && !hasHoles) return;
     if (inInfirmary(px, pz)) {
       const d = doc();
       const dx = d ? d.group.position.x : INFIRMARY.docX, dz = d ? d.group.position.z : INFIRMARY.docZ;
       if ((!d || !(d.ko > 0)) && Math.hypot(px - dx, pz - dz) < DOC_R) {
         // Doc Mercer wraps what is open (real gauze on you) and the blood
-        // comes back while you sit with him
+        // comes back while you sit with him; once fully patched up, clear holes
         if (hurt) { if (V.dress) V.dress(player, { blood: 0.04 * dt }); else V.reset(player); }
         player.hp = Math.min(100, hp + DOC_RATE * dt);
+        if (hasHoles && player.hp >= 99.5 && (!V || (!V.bleeding(player) && V.blood(player) >= 0.97))) {
+          if (CBZ.woundsForget && CBZ.playerWoundActor) CBZ.woundsForget(CBZ.playerWoundActor);
+        }
         return;
       }
     }

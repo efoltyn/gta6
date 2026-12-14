@@ -644,7 +644,8 @@
     return pushers;
   }
 
-  // resolve a candidate footprint against the static world; returns 1 if it hit
+  // resolve a candidate footprint against the static world + lying corpses; returns 1 if it hit
+  const _pbCorpseHit = { depth: 0, nx: 0, ny: 1, nz: 0, sx: 0, sy: 0, sz: 0, part: -1, actor: null };
   function blocked(rec, nx, nz) {
     if (!CBZ.queryCollidersNear) return 0;
     const reach = Math.max(rec.hx, rec.hz) + 0.6;
@@ -661,6 +662,20 @@
       if (oz <= 0) continue;
       hit = 1;
       break;
+    }
+    if (!hit && rec.y0 < 0.75 && CBZ.bodyParts && CBZ.bodyParts.sphereVsCorpses) {
+      const pr = Math.max(0.16, Math.min(0.45, Math.max(rec.hx, rec.hz) * 0.85));
+      const py = Math.max(rec.y0 + 0.14, Math.min(rec.y1 - 0.1, rec.y0 + 0.28));
+      if (CBZ.bodyParts.sphereVsCorpses(nx, py, nz, pr, null, _pbCorpseHit) && _pbCorpseHit.depth > 0.02) {
+        // Gently nudge the corpse along the pushable's velocity instead of sliding through it
+        if (_pbCorpseHit.actor && CBZ.bodyFall && CBZ.bodyFall.poke) {
+          const sp = Math.hypot(rec.vx || 0, rec.vz || 0);
+          if (sp > 0.3) {
+            try { CBZ.bodyFall.poke(_pbCorpseHit.actor, rec.vx / sp, rec.vz / sp, Math.min(2.5, sp * 0.8), { x: nx, y: py, z: nz }); } catch (e) {}
+          }
+        }
+        hit = 1;
+      }
     }
     return hit;
   }

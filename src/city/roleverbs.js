@@ -130,13 +130,16 @@
   };
   function medicQuote(p) {
     const mx = maxHp(), missing = Math.max(0, mx - hpNow());
-    if (missing < 6) return null;                       // nothing to treat
+    const V = CBZ.vitals, pl = P();
+    const hasWounds = (CBZ.woundsCount && CBZ.playerWoundActor && CBZ.woundsCount(CBZ.playerWoundActor) > 0) ||
+      (V && pl && (V.bleeding(pl) || V.blood(pl) < 0.98));
+    if (missing < 6 && !hasWounds) return null;          // nothing to treat
     const job = jobOf(p);
     const M = MEDIC[job] || MEDIC["nurse"];
     const crit = (job === "paramedic") && hpNow() < 35;
     const heal = Math.max(1, Math.round(missing * (crit ? 1 : M.frac)));
-    const price = Math.max(15, Math.round(heal * (crit ? 0.45 : M.rate)));
-    return { heal: heal, price: price, crit: crit, line: M.line, mx: mx };
+    const price = Math.max(15, Math.round(Math.max(heal, hasWounds ? 40 : 0) * (crit ? 0.45 : M.rate)));
+    return { heal: heal, price: price, crit: crit, line: M.line, mx: mx, fullClear: job === "doctor" || (p.vendor && p.vendor.kind === "hospital") };
   }
   const ROW_MEDIC = {
     id: "rv-medic",
@@ -150,7 +153,12 @@
       if (!CBZ.city.spend(q.price)) { note("A patch-up runs " + money(q.price) + " · you're short.", 1.8); return; }
       const pl = P();
       pl.hp = Math.min(q.mx, hpNow() + q.heal);
-      if (CBZ.cityHealWounds) CBZ.cityHealWounds();      // a dressed wound stops bleeding (systems/vitals.js)
+      if (q.fullClear) {
+        if (CBZ.vitals && CBZ.vitals.reset) CBZ.vitals.reset(pl);
+        if (CBZ.woundsForget && CBZ.playerWoundActor) CBZ.woundsForget(CBZ.playerWoundActor);
+      } else if (CBZ.cityHealWounds) {
+        CBZ.cityHealWounds();      // a dressed wound stops bleeding (systems/vitals.js)
+      }
       paid(p, q.price);
       coin(); say(p, q.line);
       note("Patched up · " + Math.round(pl.hp) + "/" + Math.round(q.mx) + " for " + money(q.price) + ".", 2);

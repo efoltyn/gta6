@@ -85,18 +85,18 @@
   // read LIVE per check (the slider can move mid-run); fallback = old constants.
   // (x1.5 since WOUND_REAL_V3: a clothed hit is hole + CLOTH hole + stain —
   // three meshes, not two — and the owner asked for MORE holes, not fewer)
-  function capBase() { return (CBZ.qScale ? CBZ.qScale(240, 780) : 450) | 0; }
-  function capCity() { return (CBZ.qScale ? CBZ.qScale(330, 1140) : 630) | 0; }
-  // wound+stain pairs per body — also rides the quality tier
-  function perActorBase() { return (CBZ.qScale ? CBZ.qScale(8, 30) : 15) | 0; }
-  function perActorCity() { return (CBZ.qScale ? CBZ.qScale(16, 66) : 33) | 0; }
+  function capBase() { return (CBZ.qScale ? CBZ.qScale(1200, 3600) : 2400) | 0; }
+  function capCity() { return (CBZ.qScale ? CBZ.qScale(1800, 6000) : 3600) | 0; }
+  // Bullet holes NEVER vanish mid-fight (owner: "they should not go away unless
+  // a person goes to hospital or dies, rn on the 4th shot the first holes go
+  // away" & "amount of bullet holes should not stop increasing when dead").
+  // Living people keep up to 600 meshes (~100-200 shots) until hospital/heal;
+  // dead corpses keep up to 1800 meshes (~300-600 shots) so every shot adds more.
+  const PER_LIVING = 600;
+  const PER_CORPSE = 1800;
   function capGlobal() { return cityWounds() ? capCity() : capBase(); }
-  // A DEAD BODY IS NOT CAPPED LOW: 48 hole+stain pairs before his own oldest
-  // recycles. Living men keep the tier caps (a fight never piles 96 on one).
-  const PER_CORPSE = 144;   // 48 hits x (hole + cloth hole + stain)
   function perActor(actor) {
-    if (actor && actor.dead) return PER_CORPSE;
-    return cityWounds() ? perActorCity() : perActorBase();
+    return (actor && actor.dead) ? PER_CORPSE : PER_LIVING;
   }
   const SPAWN_D2 = 45 * 45; // bites: matches gore.js's "only where it can be seen" band
   // HOLES: a body you shot from across the street still carries the hole when
@@ -594,6 +594,7 @@
     hugDecal(m, part, proudFor(Math.max(sx, sy)));   // box face -> the real skin (see SKIN MARKS)
     m.scale.set(sx, sy, 1);
     part.add(m);
+    if (kind !== "ring") { m.updateMatrix(); m.matrixAutoUpdate = false; }
     wounds.push({ m, actor, age: 0, kind, dried: kind === "cloth" });
     actor._woundN = (actor._woundN || 0) + 1;
     return m;
@@ -719,6 +720,55 @@
     return Math.sqrt(dx * dx + dy * dy + dz * dz) + Math.min(0.12, hx * hy * hz * 0.9);
   }
   const _ppBest = { mesh: null, region: "torso" };
+  // Reproject a shot onto the exact posed rig panels (skipping decals so stacked
+  // shots never project onto an older bullet hole disc).
+  const markRay = new THREE.Raycaster(), markHits = [];
+  markRay.layers.enableAll();
+  const markSlots = ["head", "torso", "pelvis", "arms", "armsLower", "legs", "legsLower"];
+  function corpseSurface(actor, wp, dir, limit) {
+    const ch = actor && actor.char;
+    if (!dir || !ch || !ch.skinSlots || ch._people || !actor.group) return null;
+    const ray = markRay.ray;
+    ray.direction.set(dir.x || 0, dir.y || 0, dir.z || 0);
+    if (ray.direction.lengthSq() < 1e-8) return null;
+    ray.direction.normalize();
+    ray.origin.set(wp.x, wp.y, wp.z);
+    if (limit == null) ray.origin.addScaledVector(ray.direction, -0.46);
+    markRay.far = limit != null ? limit : 1.05;
+    actor.group.updateWorldMatrix(true, true);
+    markHits.length = 0;
+    for (let s = 0; s < markSlots.length; s++) {
+      const name = markSlots[s];
+      const panels = ch.skinSlots[name];
+      if (!panels || (name === "head" && actor._decapped)) continue;
+      for (let j = 0; j < panels.length; j++) {
+        const m = panels[j];
+        if (!m || !m.isMesh) continue;
+        let parent = m;
+        while (parent && parent !== actor.group && parent.visible) parent = parent.parent;
+        if (parent === actor.group) markRay.intersectObject(m, false, markHits);
+      }
+    }
+    if (markHits.length > 1) markHits.sort((a, b) => a.distance - b.distance);
+    const hit = markHits[0] || null;
+    markHits.length = 0;
+    return hit;
+  }
+  CBZ.corpseSurface = corpseSurface;
+  function regionOfPart(actor, mesh) {
+    const S = actor && actor.char && actor.char.skinSlots;
+    if (!S || !mesh) return "torso";
+    if (S.head && S.head.indexOf(mesh) >= 0) return "head";
+    if (S.arms && S.arms[0] === mesh) return "armL";
+    if (S.arms && S.arms[1] === mesh) return "armR";
+    if (S.armsLower && S.armsLower[0] === mesh) return "armL";
+    if (S.armsLower && S.armsLower[1] === mesh) return "armR";
+    if (S.legs && S.legs[0] === mesh) return "legL";
+    if (S.legs && S.legs[1] === mesh) return "legR";
+    if (S.legsLower && S.legsLower[0] === mesh) return "legL";
+    if (S.legsLower && S.legsLower[1] === mesh) return "legR";
+    return "torso";
+  }
   function pickPart(actor, px, py, pz, headFlag) {
     const S = actor.char.skinSlots, g = actor.group;
     // the whole subtree at once: 13 separate updateWorldMatrix(true,false)
@@ -730,7 +780,7 @@
     // A HEAD FLAG STILL WINS OUTRIGHT. Callers that name a headshot know
     // something the geometry does not (fpsmode's hit table, a kill cause), and
     // that outranks any measurement.
-    if (headFlag && S.head && S.head[0]) return { mesh: S.head[0], region: "head" };
+    if (headFlag && !actor._decapped && S.head && S.head[0]) return { mesh: S.head[0], region: "head" };
     const ge = g.matrixWorld.elements;
     const gsc = Math.sqrt(ge[0] * ge[0] + ge[1] * ge[1] + ge[2] * ge[2]) || 1;
     let best = null, bestR = "torso", bestD = 1e9;
@@ -740,7 +790,7 @@
       if (d < 0 || d >= bestD) return;
       bestD = d; best = mesh; bestR = region;
     };
-    if (S.head) consider(S.head[0], "head");
+    if (!actor._decapped && S.head) consider(S.head[0], "head");
     if (S.torso) { consider(S.torso[0], "torso"); consider(S.torso[1], "torso"); }
     if (S.pelvis) consider(S.pelvis[0], "torso");
     if (S.arms && S.arms.length === 2) { consider(S.arms[0], "armL"); consider(S.arms[1], "armR"); }
@@ -858,40 +908,50 @@
     return m;
   }
   function meshFor0(actor) {
-    // per-actor cap: recycle THIS body's oldest hit first (keeps wounds
-    // ACCUMULATING — shooting a corpse keeps adding holes — but bounded).
+    // per-actor cap: safety ceiling far above any normal shootout (600 living /
+    // 1800 dead), so bullet holes never vanish on shot 4, 10, 50, or 200+.
     if ((actor._woundN || 0) >= perActor(actor)) {
       for (let i = 0; i < wounds.length; i++) {
         if (wounds[i].actor === actor) return dropWound(i, true);
       }
     }
     if (free.length) return free.pop();
-    if (wounds.length >= capGlobal()) return dropWound(victim(), true);
+    if (wounds.length >= capGlobal()) {
+      const vi = victim(actor);
+      if (vi >= 0) return dropWound(vi, true);
+    }
     const m = new THREE.Mesh(G_WOUND, MAT_FRESH);
     m.castShadow = m.receiveShadow = false;
     return m;
   }
 
-  // GLOBAL CAP VICTIM. The player must never watch a hole vanish, so when the
-  // pool is full the record recycled is the one furthest from the lens, with
-  // a big bonus for being behind it; age breaks ties (index 0 = oldest). Runs
-  // only at the cap (one pass over the records), never per frame.
+  // GLOBAL CAP VICTIM. Never recycle a hole from the actor currently being shot
+  // or from any nearby/on-screen living person; prefer culled/detached bodies
+  // first, then distant off-screen corpses (> 40 m). Returns -1 if every hole
+  // belongs to nearby visible bodies (allocate rather than visibly erase).
   const _vp = new THREE.Vector3();
-  function victim() {
+  function victim(protectedActor) {
     const cam = CBZ.camera;
-    if (!cam || !wounds.length) return 0;
-    const cx = cam.position.x, cz = cam.position.z;
-    cam.getWorldDirection(_vp);
-    const fx = _vp.x, fz = _vp.z;
-    let best = 0, bs = -Infinity;
+    if (!wounds.length) return -1;
+    const cx = cam ? cam.position.x : 0, cz = cam ? cam.position.z : 0;
+    let fx = 0, fz = 1;
+    if (cam) { cam.getWorldDirection(_vp); fx = _vp.x; fz = _vp.z; }
+    let best = -1, bs = -Infinity;
     for (let i = 0; i < wounds.length; i++) {
-      const a = wounds[i].actor, p = a && (a.pos || (a.group && a.group.position));
+      const a = wounds[i].actor;
+      if (a && a === protectedActor) continue;
+      if (a && a.isPlayer) continue;
+      const p = a && (a.pos || (a.group && a.group.position));
       let sc;
-      if (!p) sc = 1e9;                        // nobody to see it on
+      if (!a || a.culled || !p || !a.group || !a.group.parent) sc = 1e9;
       else {
         const dx = p.x - cx, dz = p.z - cz;
-        sc = dx * dx + dz * dz;
-        if (dx * fx + dz * fz < 0) sc += 1e6;  // behind the lens
+        const d2 = dx * dx + dz * dz;
+        const behind = dx * fx + dz * fz < 0;
+        // Never steal a visible hole off someone right in front of the player
+        if (d2 < 35 * 35 && !behind) continue;
+        // Strongly prefer distant corpses over living people
+        sc = d2 + (behind ? 1e6 : 0) + (a.dead ? 5e5 : 0);
       }
       sc -= i * 1e-3;
       if (sc > bs) { bs = sc; best = i; }
@@ -5120,23 +5180,23 @@
     if (px == null || py == null || pz == null) { refuse("wound:null-coord"); return; }
     if (dist2Cam(px, pz) > WOUND_D2) { refuse("wound:too-far"); return; }   // only where it can be seen
 
-    // burst window: a shotgun's pellets (or a same-frame double report) land
-    // SCATTERED wounds, never a pool-flushing spray. CITY lets more pellets
-    // through (a shotgun blast peppers the body — owner wants it to READ shot
-    // up) while still capping the same-frame burst; jail/survival keep 3.
-    const burstCap = cityWounds() ? 6 : 3;
+    // burst window: fixed 90 ms window (NOT sliding — updating _woundT on every
+    // shot used to lock out sustained full-auto fire after 6 rounds!). Dead
+    // corpses and city firefights allow full shotgun bursts & rapid magdumps.
+    const burstCap = actor.dead ? 16 : (cityWounds() ? 12 : 8);
     const now = performance.now();
-    if (now - (actor._woundT || -1e9) < 90) {
+    if (now - (actor._woundT != null ? actor._woundT : -1e9) < 90) {
       if ((actor._woundBurst || 0) >= burstCap) { refuse("wound:burst-cap"); return; }
       actor._woundBurst = (actor._woundBurst || 0) + 1;
     } else {
       actor._woundBurst = 1;
+      actor._woundT = now;
     }
-    actor._woundT = now;
 
     // a synthetic centre-point (NPC hit rolls have no ray) leans toward the
-    // shooter so the wound lands on the surface FACING them.
-    if (opts.fromX != null && opts.fromZ != null) {
+    // shooter so the wound lands on the surface FACING them. Skip when we
+    // already have an exact surface ray hit on the mesh!
+    if (!opts.exact && opts.fromX != null && opts.fromZ != null) {
       let nx = opts.fromX - px, nz = opts.fromZ - pz;
       const nl = Math.hypot(nx, nz);
       if (nl > 0.01) {
@@ -5157,11 +5217,29 @@
     // in bind space so it rides every pose). The hidden proc body below still
     // takes it too: the limp, the ledger, the decal bookkeeping all stay.
     if (ch._people && CBZ.people && CBZ.people.wound) {
-      try { CBZ.people.wound(ch, new THREE.Vector3(wp.x, wp.y, wp.z), { kind: kind === "blade" ? "cut" : "shot", cal: cal, dmg: opts.dmg, fromX: opts.fromX, fromZ: opts.fromZ, dir: opts.dir }); } catch (e) {}
+      try { CBZ.people.wound(ch, new THREE.Vector3(wp.x, wp.y, wp.z), { kind: kind === "blade" ? "cut" : "shot", cal: cal, dmg: opts.dmg, run: actor.dead && kind === "shot" ? 0 : undefined, fromX: opts.fromX, fromZ: opts.fromZ, dir: opts.dir }); } catch (e) {}
     }
 
-    const pick = pickPart(actor, px, py, pz, !!opts.head);
-    const part = pick.mesh;
+    // Exact posed mesh surface: honour a caller-resolved mesh (`opts.part`) or
+    // raycast onto the corpse's real posed panels so lying/ragdolled shots land
+    // precisely where the bullet hit instead of snapping to the nearest box.
+    let part = null, region = "torso";
+    if (opts.part && opts.part.isMesh && opts.part.geometry) {
+      part = opts.part;
+      region = regionOfPart(actor, part);
+    } else {
+      const contact = actor.dead && kind === "shot" && !opts.exact ? corpseSurface(actor, wp, opts.dir) : null;
+      if (contact) {
+        px = contact.point.x; py = contact.point.y; pz = contact.point.z;
+        part = contact.object;
+        region = regionOfPart(actor, part);
+      } else {
+        const pick = pickPart(actor, px, py, pz, !!opts.head && !actor._decapped);
+        part = pick.mesh;
+        region = pick.region;
+      }
+    }
+    const pick = { mesh: part, region: region };
     if (!part || !part.geometry) { refuse("wound:no-part"); return; }
     LEDGER.woundMarks++;
 
@@ -5315,6 +5393,7 @@
     hugDecal(m, part, v2on ? proudFor(rad) : PROUD);
     m.scale.set(sx, sy, 1);
     part.add(m);   // rides the part: animates, ragdolls and despawns with the rig
+    m.updateMatrix(); m.matrixAutoUpdate = false;
     wounds.push({ m, actor, age: 0, kind, dried: false });
     actor._woundN = (actor._woundN || 0) + 1;
     if (cr > 0) {
@@ -5371,6 +5450,7 @@
         hugDecal(em, part, proudFor(er));
         em.scale.set(esx, esy, 1);
         part.add(em);
+        em.updateMatrix(); em.matrixAutoUpdate = false;
         wounds.push({ m: em, actor, age: 0, kind: "shot", dried: false });
         actor._woundN = (actor._woundN || 0) + 1;
         if (ctr > 0) stamp(actor, part, ex, G_CLOTH_TEAR, MAT_CLOTH, RO_CLOTH, ctr, ctr * (0.85 + Math.random() * 0.3), ex.ax, Math.random() * 6.28, padX, "cloth");
@@ -5381,9 +5461,12 @@
     // ---- THE BLOOD RING (no soak, no collar run-down) ----
     // One small tight ring round each hole, at its final size on this frame.
     // The clothes keep their colour; the blood is on the ground (gore.js).
-    const rin = spawnRing(actor, part, lp, ax, Math.max(rad * geo._maxR, cr * G_CLOTH_HOLE._maxR), padE);
+    const stain = actor.dead && shotV2
+      ? { kx: 0.85 + Math.random() * 0.25, ky: 1.05 + Math.random() * 0.30, spin: Math.random() * Math.PI * 2 }
+      : null;
+    const rin = spawnRing(actor, part, lp, ax, Math.max(rad * geo._maxR, cr * G_CLOTH_HOLE._maxR), padE, stain);
     // the two holes of one round soak together: blood leaves by both
-    if (exitAt) { const rex = spawnRing(actor, part, exitAt, exitAt.ax, exitR, exitPad); if (rin && rex) { rin.pair = rex; rex.pair = rin; } }
+    if (exitAt) { const rex = spawnRing(actor, part, exitAt, exitAt.ax, exitR, exitPad, stain); if (rin && rex) { rin.pair = rex; rex.pair = rin; } }
   };
 
   // ---- RATCHET: CBZ.woundDecalAudit() ---------------------------------------
@@ -6096,14 +6179,28 @@
     wounds.length = 0;
   };
   // ONE BODY'S HOLES, gone: the rig is being handed to a new person (crowd.js
-  // promotion) or the player respawned. Never called on a timer.
+  // promotion), the player healed at a hospital, or respawned. Never called on a timer.
   CBZ.woundsForget = function (actor) {
     if (!actor) return;
     if (actor.isPlayer && !actor.char && CBZ.playerWoundActor) actor = CBZ.playerWoundActor;
     for (let i = wounds.length - 1; i >= 0; i--) if (wounds[i].actor === actor) dropWound(i);
     actor._woundN = 0;
+    if (actor.char && actor.char._people && CBZ.people && CBZ.people.clearWounds) {
+      try { CBZ.people.clearWounds(actor.char); } catch (e) {}
+    }
     jobsForget(actor);
     skinForget(actor);
+  };
+  // Active bullet / blade holes currently carried by an actor
+  CBZ.woundsCount = function (actor) {
+    if (!actor) return 0;
+    if (actor.isPlayer && !actor.char && CBZ.playerWoundActor) actor = CBZ.playerWoundActor;
+    let n = 0;
+    for (let i = 0; i < wounds.length; i++) {
+      const r = wounds[i];
+      if (r.actor === actor && (r.kind === "shot" || r.kind === "blade")) n++;
+    }
+    return n;
   };
 
   // chain onto CBZ.clearGore (match reset / scene swap) — checked lazily every
@@ -6149,10 +6246,10 @@
       // seat, a cutscene, a crowd park) keeps its holes for a while: a rig
       // handed to a new person is wiped by CBZ.woundsForget at the hand-off,
       // and the player's own body is never swept.
-      if (!a || a.culled) { dropWound(i); continue; }
-      if (!a.isPlayer && (!a.group || !a.group.parent)) {
+      if (!a || a.culled || a._despawned) { dropWound(i); continue; }
+      if (!a.isPlayer && !a.inCar && (!a.group || !a.group.parent)) {
         r.off = (r.off || 0) + step;
-        if (r.off > 20) { dropWound(i); continue; }
+        if (r.off > 120) { dropWound(i); continue; }
       } else r.off = 0;
       r.age += step;
       // torn flesh scabs over on the same clock a bullet hole does

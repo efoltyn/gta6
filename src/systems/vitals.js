@@ -619,10 +619,10 @@
     if (o.by) R.by = o.by;
     if (R.band && R.band.medic === a) cancel(R);
     wake(R);
-    // A DEAD MAN: the heart has stopped, but a new hole still lets out what is
-    // in him by gravity, so the blood under him grows with every one
+    // A DEAD MAN: every new hole into a corpse drains strongly into the floor
+    // pool beneath him and NEVER stops increasing the blood pool.
     if (deadOf(a) || R.dead) {
-      b.rate *= DEAD_DRAIN; b.tau = 90; b.dead = true; b.drain = true;
+      b.rate *= DEAD_DRAIN; b.tau = 120; b.dead = true; b.drain = true;
       R.bleeds.push(b);
       goreOf(R, b);
       trimBleeds(R);
@@ -948,7 +948,7 @@
      what that heart still pushes, falling toward the gravity drain a still
      heart leaves (DEAD_DRAIN of the living flow) with AGONAL_TAU. A hole
      opened in him after that (a round into the corpse) starts at the drain. */
-  const DEAD_DRAIN = 0.4, AGONAL_TAU = 15;
+  const DEAD_DRAIN = 0.65, AGONAL_TAU = 18;
   function died(R) { if (R.deadAt == null) { R.deadAt = clock; R.pd = pressure(R); } }
   function agonal(R) {
     const pd = R.pd != null ? R.pd : 1;
@@ -973,7 +973,7 @@
       // off over a minute and a half: a body empties by hundreds of ml over
       // minutes
       if (isDead && !b.drain) b.drain = true;
-      const tau = b.dead || isDead ? Math.min(b.tau, 90) : b.band > 0 ? Math.min(b.tau, 70) : b.tau;
+      const tau = b.dead ? Math.max(b.tau, 120) : isDead ? Math.min(b.tau, 100) : b.band > 0 ? Math.min(b.tau, 70) : b.tau;
       b.rate *= Math.exp(-dt / tau);
       const now = b.dead ? 1 : heart;
       if (b.rate * now < stopRate(b)) {

@@ -621,7 +621,7 @@
     r.ref = car.group || null;
     return r;
   }
-  function carsNear(pos, x, z, reach) {
+  function carsNear(pos, x, z, reach, skipCar) {
     if (carStale) rebuildCarGrid();
     _carNear.length = 0;
     if (!carBuckets.size) return 0;
@@ -630,7 +630,7 @@
     const P = CBZ.player, own = P && pos === P.pos ? P._vehicle : null;
     for (let i = 0; i < b.length; i++) {
       const car = b[i];
-      if (car === own || car.pos === pos || (pos.skipCar && (pos.skipCar === car || pos.skipCar === car.group))) continue;
+      if (car === own || car === skipCar || car.pos === pos || (pos && pos.skipCar && (pos.skipCar === car || pos.skipCar === car.group))) continue;
       if (car.npcDriver && car.npcDriver.pos === pos) continue;
       const c = carSolid(car);
       if (x < c.minX - reach || x > c.maxX + reach || z < c.minZ - reach || z > c.maxZ + reach) continue;
@@ -638,6 +638,17 @@
     }
     return _carNear.length;
   }
+  // Public query for ragdoll / corpse sweep against nearby parked & stopped cars
+  CBZ.carCollidersNear = function (x, z, reach, skipCar, out) {
+    out = out || [];
+    out.length = 0;
+    const cityOn = !CBZ.game || CBZ.game.mode === "city";
+    if (!CBZ.cityCars || !(cityOn || !!(CBZ.vehicleModeOn && CBZ.vehicleModeOn()))) return out;
+    const n = carsNear(null, x, z, reach, skipCar || null);
+    for (let i = 0; i < n; i++) out.push(_carNear[i]);
+    _carNear.length = 0;
+    return out;
+  };
 
   /* A BLADE IS NOT A STEP. feetY is the body's feet raised by STEP_SOLID
      (0.42 m) so a stair tread is strode onto, and a jump's apex is 0.96 m
@@ -660,7 +671,7 @@
   const _ctC = new Array(CT_MAX), _ctD = new Float64Array(CT_MAX);
   const _ctX = new Float64Array(CT_MAX), _ctZ = new Float64Array(CT_MAX);   // each contact's push
   const _near = new Array(NEAR_MAX);
-  function collide(pos, radius, feetY, headY) {
+  function collide(pos, radius, feetY, headY, opts) {
     // city-owned colliders (stamped by city/mode.js's build) are only solid in
     // city mode: the airport/military rects overlap the prison's coordinate
     // space, and their hidden geometry must not wall off jail rooms.
@@ -674,16 +685,20 @@
     const reach = radius + slack;
     let gx = pos.x, gz = pos.z;            // where `cols` was gathered
     let cols = gatherColliders(gx, gz, reach);
-    // the cars round an UPRIGHT body (see CARS ARE SOLID TO PEOPLE above)
-    const carsOn = (cityOn || !!(CBZ.vehicleModeOn && CBZ.vehicleModeOn())) && radius <= CAR_BODY_R && !(headY - feetY < 1.0) && !!CBZ.cityCars;
-    let carN = carsOn ? carsNear(pos, gx, gz, reach) : 0;
+    // Cars are solid to upright bodies AND to lying corpses / ragdolls when
+    // opts.cars is set (parked & stopped cars — excluding any car actively
+    // engaged in carstrike via opts.skipCar).
+    const forceCars = !!(opts && opts.cars);
+    const skipCar = opts && opts.skipCar || null;
+    const carsOn = (cityOn || !!(CBZ.vehicleModeOn && CBZ.vehicleModeOn())) && radius <= CAR_BODY_R && (forceCars || !(headY - feetY < 1.0)) && !!CBZ.cityCars;
+    let carN = carsOn ? carsNear(pos, gx, gz, reach, skipCar) : 0;
     let nearN = -1;                         // -1: scan the whole gathered list
     let moved = false;
     for (let pass = 0; pass < MAX_PASSES; pass++) {
       const x = pos.x, z = pos.z;
       if (pass && (x - gx > slack || gx - x > slack || z - gz > slack || gz - z > slack)) {
         gx = x; gz = z; cols = gatherColliders(x, z, reach); nearN = -1;
-        if (carsOn) carN = carsNear(pos, x, z, reach);
+        if (carsOn) carN = carsNear(pos, x, z, reach, skipCar);
       }
       let n = 0;
       if (nearN < 0) {
@@ -696,7 +711,9 @@
           if ((c._city && !cityOn) || (c._prison && !prisonOn)) continue;
           // body clears this box. An object (noStep) is measured from the
           // body's real feet: the step line does not stride over furniture.
-          if (c.y0 != null && (headY <= c.y0 || (stepless(c) ? feetY - STEP_SOLID : feetY) >= c.y1)) continue;
+          // Lying corpses with forceCars collide down to tyre/bumper height (+0.04).
+          const cY0 = (forceCars && c._car) ? Math.min(c.y0, (c._base || 0) + 0.04) : c.y0;
+          if (cY0 != null && (headY <= cY0 || (stepless(c) ? feetY - STEP_SOLID : feetY) >= c.y1)) continue;
           if (!(x >= c.minX - reach && x <= c.maxX + reach && z >= c.minZ - reach && z <= c.maxZ + reach)) continue;
           if (nn < NEAR_MAX) _near[nn++] = c; else over = true;
           if (!(x >= c.minX - radius && x <= c.maxX + radius && z >= c.minZ - radius && z <= c.maxZ + radius)) continue;
@@ -952,10 +969,11 @@
       }
     }
     if (opts && opts.cars && CBZ.cityCars && (cityOn || !!(CBZ.vehicleModeOn && CBZ.vehicleModeOn()))) {
-      const n = carsNear(opts.self || from, (ax + bx) * 0.5, (az + bz) * 0.5, Math.sqrt(len2) * 0.5 + radius);
+      const n = carsNear(opts.self || from, (ax + bx) * 0.5, (az + bz) * 0.5, Math.sqrt(len2) * 0.5 + radius, opts.skipCar || null);
       for (let i = 0; i < n; i++) {
         const c = _carNear[i];
-        if (headY <= c.y0 || feetY - STEP_SOLID >= c.y1) continue;
+        const cY0 = Math.min(c.y0, (c._base || 0) + 0.04);
+        if (headY <= cY0 || feetY - STEP_SOLID >= c.y1) continue;
         if (sweepBox(ax, az, vx, vz, radius, c, best)) { best = SW.t; bnx = SW.nx; bnz = SW.nz; bc = c; }
       }
       _carNear.length = 0;

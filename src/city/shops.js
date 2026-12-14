@@ -1256,9 +1256,15 @@
   // ---- the trades' own services ------------------------------------------------
   function heal(v) {
     const P = CBZ.player;
-    if ((P.hp || 0) >= (P.maxHp || 100)) { tell(v, "Nothing wrong with you that I can see."); return; }
+    const V = CBZ.vitals;
+    const hasWounds = (CBZ.woundsCount && CBZ.playerWoundActor && CBZ.woundsCount(CBZ.playerWoundActor) > 0) ||
+      (V && (V.bleeding(P) || V.blood(P) < 0.98 || (V.lame && V.lame(P) < 0.99)));
+    if ((P.hp || 0) >= (P.maxHp || 100) && !hasWounds) { tell(v, "Nothing wrong with you that I can see."); return; }
     if (!CBZ.city.spend(200)) { tell(v, "It's two hundred to be seen."); return; }
     P.hp = P.maxHp || 100;
+    if (V && V.reset) V.reset(P);
+    if (CBZ.woundsForget && CBZ.playerWoundActor) CBZ.woundsForget(CBZ.playerWoundActor);
+    if (CBZ.goreRestoreBody && CBZ.city && CBZ.city.playerActor) CBZ.goreRestoreBody(CBZ.city.playerActor);
     if (CBZ.sfx) CBZ.sfx("coin");
     v.cash = (v.cash | 0) + 200;
     tell(v, "Hold still. There. You'll live.");

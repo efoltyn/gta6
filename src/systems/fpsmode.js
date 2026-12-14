@@ -3612,46 +3612,103 @@
     }
     return bd;
   }
-  function findCorpseHit(origin, dir, maxT) {
-    let best = null, bestDist = maxT, bestHead = false;
-    if (!econWorld()) {
-      const seen = new Set();
-      const scanBody = function (list) {
-        if (!list) return;
-        for (let i = 0; i < list.length; i++) {
-          const a = list[i];
-          if (!a || !a.dead || a.escaped || !a.group || a.group.visible === false || seen.has(a)) continue;
-          seen.add(a);
-          const d = lyingBodyEntry(origin, dir, a, bestDist);
-          if (d >= 0 && d < bestDist) { best = a; bestDist = d; bestHead = _corpseHead; }
-        }
-      };
-      scanBody(CBZ.guards); scanBody(CBZ.npcs);
-      // bodies a game keeps past the man (systems/bodyfall.js CBZ.corpses) and
-      // the dead a game lists for its guns (warlord: its own men list)
-      if (CBZ.corpses) scanBody(CBZ.corpses.list);
-      scanBody(CBZ.corpseTargets);
-      if (!best) return null;
-      return { corpse: best, dist: bestDist, head: bestHead, point: origin.clone().addScaledVector(dir, bestDist) };
+  // Mesh-accurate corpse raycast: tests the corpse's ACTUAL posed rig meshes
+  // (head, torso, pelvis, arms, legs, hands, shoes) in EVERY mode — city,
+  // prison, survival, warlord — so aiming at a lying corpse's head, chest,
+  // arms or legs lands the bullet hole EXACTLY where the crosshair aimed!
+  const _corpseRay = new THREE.Raycaster();
+  _corpseRay.layers.enableAll();
+  const _corpseHits = [];
+  const _corpsePartSlots = ["head", "torso", "pelvis", "arms", "armsLower", "legs", "legsLower", "hands", "shoes"];
+  let _corpsePart = null;
+  let _corpsePoint = null;
+  function corpseMeshEntry(origin, dir, a, maxT) {
+    const ch = a.char;
+    const g = a.group;
+    if (!g || g.visible === false || !g.parent) return -1;
+    const gp = g.position;
+    let cx = gp.x, cy = (gp.y || 0) + 0.35, cz = gp.z;
+    const rpts = CBZ.ragdollPoints ? CBZ.ragdollPoints(a) : null;
+    if (rpts && rpts.length >= 15) {
+      cx = (rpts[9] + rpts[12]) * 0.5;
+      cy = (rpts[10] + rpts[13]) * 0.5;
+      cz = (rpts[11] + rpts[14]) * 0.5;
     }
-    const scan = function (list) {
+    // Cheap broadphase reject (a 2 m tall corpse lying flat fits well inside r = 2.4 m)
+    if (sphereEntry(origin, dir, cx, cy, cz, 2.4, maxT) < 0) return -1;
+    const S = ch && ch.skinSlots;
+    if (!S) {
+      _corpsePart = null;
+      _corpsePoint = null;
+      return lyingBodyEntry(origin, dir, a, maxT);
+    }
+    g.updateMatrixWorld(true);
+    _corpseRay.ray.origin.copy(origin);
+    _corpseRay.ray.direction.copy(dir);
+    _corpseRay.near = 0.01;
+    _corpseRay.far = maxT;
+    _corpseHits.length = 0;
+    for (let s = 0; s < _corpsePartSlots.length; s++) {
+      const name = _corpsePartSlots[s];
+      if (name === "head" && a._decapped) continue;
+      const list = S[name];
+      if (!list) continue;
+      for (let j = 0; j < list.length; j++) {
+        const m = list[j];
+        if (!m || !m.isMesh || !m.geometry) continue;
+        let vis = true;
+        for (let q = m; q && q !== g; q = q.parent) { if (q.visible === false) { vis = false; break; } }
+        if (!vis) continue;
+        // Intersect ONLY this rig part's own geometry (recursive=false skips child wound decals!)
+        _corpseRay.intersectObject(m, false, _corpseHits);
+      }
+    }
+    if (!_corpseHits.length) {
+      // Fallback for Blender/skinned people or missing skinSlot panels
+      if (ch._people) {
+        _corpsePart = null; _corpsePoint = null;
+        return lyingBodyEntry(origin, dir, a, maxT);
+      }
+      return -1;
+    }
+    if (_corpseHits.length > 1) _corpseHits.sort((x, y) => x.distance - y.distance);
+    const hit = _corpseHits[0];
+    _corpseHits.length = 0;
+    if (!hit || hit.distance > maxT) return -1;
+    _corpsePart = hit.object;
+    _corpsePoint = hit.point.clone();
+    _corpseHead = !!(S.head && S.head.indexOf(hit.object) >= 0);
+    return hit.distance;
+  }
+  function findCorpseHit(origin, dir, maxT) {
+    let best = null, bestDist = maxT, bestHead = false, bestPart = null, bestPoint = null;
+    const seen = new Set();
+    const scanBody = function (list) {
       if (!list) return;
       for (let i = 0; i < list.length; i++) {
         const a = list[i];
-        if (!a || !a.dead || a.escaped || !a.group || a.group.visible === false) continue;
-        const gp = a.group.position, gy = gp.y || 0;
-        // a settled body hugs the ground: one sphere at the torso mass (low),
-        // one a touch higher toward the head end. Heading is unknown post-topple,
-        // so we keep them vertically split — a head shot reads as the upper hit.
-        const td = sphereEntry(origin, dir, gp.x, gy + 0.35, gp.z, CORPSE_R, maxT);
-        if (td >= 0 && td < bestDist) { best = a; bestDist = td; bestHead = false; }
-        const hd = sphereEntry(origin, dir, gp.x, gy + 0.62, gp.z, CORPSE_R * 0.7, maxT);
-        if (hd >= 0 && hd < bestDist) { best = a; bestDist = hd; bestHead = true; }
+        if (!a || !a.dead || a.escaped || a.culled || !a.group || a.group.visible === false || seen.has(a)) continue;
+        seen.add(a);
+        const d = corpseMeshEntry(origin, dir, a, bestDist);
+        if (d >= 0 && d < bestDist) {
+          best = a; bestDist = d; bestHead = _corpseHead;
+          bestPart = _corpsePart; bestPoint = _corpsePoint;
+        }
       }
     };
-    scan(CBZ.cityPeds); scan(CBZ.cityCops); scan(CBZ.cityMedics);
+    if (econWorld()) {
+      scanBody(CBZ.cityPeds); scanBody(CBZ.cityCops); scanBody(CBZ.cityMedics);
+      if (CBZ.corpses) scanBody(CBZ.corpses.list);
+    } else {
+      scanBody(CBZ.guards); scanBody(CBZ.npcs);
+      if (CBZ.corpses) scanBody(CBZ.corpses.list);
+      scanBody(CBZ.corpseTargets);
+    }
     if (!best) return null;
-    return { corpse: best, dist: bestDist, head: bestHead, point: origin.clone().addScaledVector(dir, bestDist) };
+    return {
+      corpse: best, dist: bestDist, head: bestHead, part: bestPart,
+      point: bestPoint || origin.clone().addScaledVector(dir, bestDist),
+    };
   }
 
   /* `reach` (optional) is how far THIS trace looks, in metres. It exists
@@ -4587,12 +4644,14 @@
         // cityRagdoll uses (~6 pistol .. ~14 shotgun).
         acc.hitSomething = true;
         const force = (w.pellets ? 5.2 : 4.4) * (0.65 + 0.42 * cal) * (w.knock || 1);
-        const took = CBZ.corpseHit ? CBZ.corpseHit(hit.corpse, hit.point, shotDir, force, { cal, head: hit.head, by: CBZ.player }) : false;
+        const corpseOpts = { cal, head: hit.head, by: CBZ.player, wkey: w.key, part: hit.part || null, exact: !!hit.part, pellets: w.pellets || 0 };
+        const took = CBZ.corpseHit ? CBZ.corpseHit(hit.corpse, hit.point, shotDir, force, corpseOpts) : false;
         if (!took && !w.nonlethal) {
-          if (CBZ.bodyWound) CBZ.bodyWound(hit.corpse, hit.point, { head: hit.head, cal, dir: shotDir });
+          if (CBZ.bodyWound) CBZ.bodyWound(hit.corpse, hit.point, { head: hit.head, cal, dir: shotDir, wkey: w.key, part: hit.part || null, exact: !!hit.part });
           if (CBZ.vitals) CBZ.vitals.wound(hit.corpse, { kind: "bullet", point: hit.point, head: hit.head, cal });   // the pool grows
+          if (CBZ.goreCorpseShot) CBZ.goreCorpseShot(hit.corpse, hit.point, shotDir, corpseOpts);
         }
-        if (!w.nonlethal && CBZ.gore && CBZ.gore.spray) CBZ.gore.spray(hit.point, w.pellets ? 0.28 : 0.42 * cal, shotDir, goreOpts(hit, w, cal));
+        if (!w.nonlethal && CBZ.gore && CBZ.gore.spray) CBZ.gore.spray(hit.point, w.pellets ? 0.35 : 0.55 * cal, shotDir, goreOpts(hit, w, cal));
         // Only a muzzle-close shotgun headshot can sever even post-mortem
         // (gore.js's decap read), guarded so one head only severs once. Live kills
         // route this through cityKillPed's killCtx; a corpse has no kill ctx, so we

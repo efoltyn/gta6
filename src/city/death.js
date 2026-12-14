@@ -1150,6 +1150,7 @@
     P.pos.set(spot.x, 0, spot.z);
     P.vy = 0; P.grounded = true; P.dead = false; P.maxHp = P.maxHp || 200; P.hp = P.maxHp; P.ko = 0; P.stun = 0; P._hurtT = 0;
     if (CBZ.vitals) CBZ.vitals.reset(P);         // the ER sent you out whole: no bleeds, full blood, no wraps
+    if (CBZ.woundsForget && CBZ.playerWoundActor) CBZ.woundsForget(CBZ.playerWoundActor); // hospital patched up all bullet holes
     if (CBZ.eyes && CBZ.eyes.open) CBZ.eyes.open(0.8);   // wake: the lids of the final fade come up
     vDown = false;
     // ARMOR drops with the body: respawn bare. cityArmorResetPlayer clears the

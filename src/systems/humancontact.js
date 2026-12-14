@@ -1151,9 +1151,10 @@
       downed.push(a);
     }
     if (m === "city") {
-      const L = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, C = CBZ.cityCops;
+      const L = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, C = CBZ.cityCops, M = CBZ.cityMedics;
       if (L) for (let i = 0; i < L.length; i++) take(L[i]);
       if (C) for (let i = 0; i < C.length; i++) take(C[i]);
+      if (M) for (let i = 0; i < M.length; i++) take(M[i]);
     } else if (m === "escape") {
       const N = CBZ.npcs, G = CBZ.guards;
       if (N) for (let i = 0; i < N.length; i++) if (!N[i]._crowd) take(N[i]);
@@ -1293,6 +1294,19 @@
         }
       }
     }
+    // DEAD vs DEAD: pair nearby downed/dead bodies so partPass() resolves any
+    // residual 13-capsule overlap between corpses lying next to each other.
+    for (let i = 0; i < downed.length; i++) {
+      const A = downed[i], ap = posOf(A);
+      if (!ap) continue;
+      for (let j = i + 1; j < downed.length; j++) {
+        const B = downed[j], bp = posOf(B);
+        if (!bp) continue;
+        if (Math.abs((bp.y || 0) - (ap.y || 0)) > 1.2) continue;
+        const dx = bp.x - ap.x, dz = bp.z - ap.z, d2 = dx * dx + dz * dz;
+        if (d2 < 2.2 * 2.2) notePair(A, B, d2);
+      }
+    }
   }
 
   /* ============================================================
@@ -1351,7 +1365,7 @@
   const M_ALL = (1 << NP) - 1;
   const M_SELF = 1 | 2 | 4;
   const M_ARMS = (1 << 3) | (1 << 4) | (1 << 5) | (1 << 6);
-  const PAIR_MAX = 16, CAND_MAX = 64, NEAR = 1.6;
+  const PAIR_MAX = 32, CAND_MAX = 128, NEAR = 1.6;
   let bpFrame = 1;
   if (CBZ.onUpdate) CBZ.onUpdate(0.2, function () { bpFrame++; });
   function rigOf(a) {
@@ -1368,15 +1382,16 @@
     f[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
   }
   // fresh: 0 = the matrices as last drawn (a frame old at worst), 1 = bring
-  // this rig's world matrices up to date first, 2 = the caller just did
+  // this rig's world matrices up to date first, 2 = the caller just did,
+  // 3 = force full matrix + capsule rebuild even within the same bpFrame
   function partsOf(ch, fresh) {
     let P = ch._bp;
     if (!P) P = ch._bp = { f: new Float32Array(NP * ST), frame: -1, mf: -1, x0: 0, x1: 0, y0: 0, y1: 0, z0: 0, z1: 0, s: 0.7, ok: false, ch: ch };
-    if (P.frame === bpFrame && (!fresh || P.mf === bpFrame)) return P;
+    if (fresh !== 3 && P.frame === bpFrame && (!fresh || P.mf === bpFrame)) return P;
     const pr = ch.parts, lo = ch.low, body = ch.body, g = ch.group, sk = ch.sockets;
     P.ok = false;
     if (!pr || !lo || !body || !g || !sk || !pr.la || !pr.ra || !pr.ll || !pr.rl || !lo.la || !lo.ra || !lo.ll || !lo.rl || !sk.leftHand || !sk.rightHand) return P;
-    if (fresh === 1 && P.mf !== bpFrame) g.updateMatrixWorld(true);
+    if (fresh === 3 || (fresh === 1 && P.mf !== bpFrame)) g.updateMatrixWorld(true);
     if (fresh) P.mf = bpFrame;
     P.frame = bpFrame;
     const pf = ch.profile || {}, f = P.f;
@@ -2057,8 +2072,24 @@
   function moveRoot(a, ch, P, dx, dz) {
     const p = posOf(a);
     if (!p) return;
+    const x0 = p.x, z0 = p.z;
     p.x += dx; p.z += dz;
-    if (bpClamp) { const x0 = p.x, z0 = p.z; bpClamp(a); dx += p.x - x0; dz += p.z - z0; rootBack += Math.hypot(p.x - x0, p.z - z0); }
+    if (bpClamp) {
+      const bx = p.x, bz = p.z;
+      bpClamp(a);
+      dx = p.x - x0; dz = p.z - z0;
+      rootBack += Math.hypot(p.x - bx, p.z - bz);
+    } else if (CBZ.collide && (a.dead || a._bcDown)) {
+      const bx = p.x, bz = p.z;
+      CBZ.collide(p, 0.24, (p.y || 0) + 0.06, (p.y || 0) + 0.72, { cars: true });
+      dx = p.x - x0; dz = p.z - z0;
+      rootBack += Math.hypot(p.x - bx, p.z - bz);
+    }
+    // If this corpse is owned by city/ragdoll.js, shift its 13 verlet points
+    // in lockstep so writePose() never snaps the body back on the next frame!
+    if ((dx || dz) && a._ragSlot != null && CBZ.ragdollShift) {
+      CBZ.ragdollShift(a, dx, 0, dz);
+    }
     // (the player's rig is placed from his position next frame: it goes now, so what is drawn is what was solved)
     if (ch.group.position !== p) { ch.group.position.x += dx; ch.group.position.z += dz; }
     shiftParts(P, dx, dz);
@@ -2134,8 +2165,21 @@
       }
       const pa = isPlayer(A), pb = isPlayer(B);
       let wA, wB;
-      if (dA && dB) return;
-      if (dA) { wA = 0; wB = 1; } else if (dB) { wA = 1; wB = 0; }
+      if (dA && dB) {
+        // Two dead/downed bodies overlapping: separate them cleanly instead of
+        // letting corpses interpenetrate! Skip bodies actively carried/pinned.
+        if ((CBZ.ragdollPinned && (CBZ.ragdollPinned(A) || CBZ.ragdollPinned(B))) ||
+            (A._phys && A._phys.heldBy) || (B._phys && B._phys.heldBy)) return;
+        // If stacked vertically (one already resting on top of the other), leave
+        // the vertical stack to bodyfall/ragdoll rather than ejecting sideways.
+        if (Math.abs(_d2.ny) > 0.72 && Math.abs((ap.y || 0) - (bp.y || 0)) > 0.16) return;
+        const pinA = !!(A._bf && A._bf.on && A._bf.asleep);
+        const pinB = !!(B._bf && B._bf.on && B._bf.asleep);
+        if (pinA && !pinB) { wA = 0.25; wB = 0.75; }
+        else if (pinB && !pinA) { wA = 0.75; wB = 0.25; }
+        else { wA = 0.5; wB = 0.5; }
+        push = Math.min(0.18, _d2.depth + 0.004);
+      } else if (dA) { wA = 0; wB = 1; } else if (dB) { wA = 1; wB = 0; }
       else {
         const ma = massOf(A), mb = massOf(B);
         wA = mb / (ma + mb); wB = 1 - wA;
@@ -2311,8 +2355,122 @@
     AU.pairsDropped += pairsDropped; pairsDropped = 0;
   }
   if (CBZ.onUpdate) CBZ.onUpdate(92, partPass);
+  // ---- SHARED CORPSE MULTI-PART COLLIDER QUERIES (used by bodyfall, ragdoll, pushables) ----
+  const _corpseCache = [];
+  let _corpseCacheFrame = -1;
+  function refreshCorpseCache() {
+    if (_corpseCacheFrame === bpFrame) return _corpseCache;
+    _corpseCacheFrame = bpFrame;
+    _corpseCache.length = 0;
+    const seen = new Set();
+    const take = function (a) {
+      if (!a || seen.has(a) || a.culled || a.inCar || a.collected || a._npcAttached) return;
+      if (!a.dead && !(a.ko > 0) && !(a._bf && a._bf.on)) return;
+      const g = a.group || (a.char && a.char.group);
+      if (!g || g.visible === false || !g.parent) return;
+      if (a._phys && a._phys.heldBy) return;
+      if (!rigOf(a)) return;
+      seen.add(a);
+      _corpseCache.push(a);
+    };
+    const m = mode();
+    if (m === "city") {
+      const L = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds;
+      if (L) for (let i = 0; i < L.length; i++) take(L[i]);
+      if (CBZ.cityCops) for (let i = 0; i < CBZ.cityCops.length; i++) take(CBZ.cityCops[i]);
+      if (CBZ.cityMedics) for (let i = 0; i < CBZ.cityMedics.length; i++) take(CBZ.cityMedics[i]);
+    } else if (m === "escape") {
+      if (CBZ.npcs) for (let i = 0; i < CBZ.npcs.length; i++) if (!CBZ.npcs[i]._crowd) take(CBZ.npcs[i]);
+      if (CBZ.guards) for (let i = 0; i < CBZ.guards.length; i++) take(CBZ.guards[i]);
+    } else if (CBZ.bots) {
+      for (let i = 0; i < CBZ.bots.length; i++) take(CBZ.bots[i]);
+    }
+    if (CBZ.corpses && CBZ.corpses.list) {
+      const K = CBZ.corpses.list;
+      for (let i = 0; i < K.length; i++) take(K[i]);
+    }
+    if (CBZ.player && CBZ.player.dead && CBZ.playerChar) take(realPlayerActor(m));
+    return _corpseCache;
+  }
+  function corpsesNear(x, z, r, exclude, out) {
+    out = out || [];
+    out.length = 0;
+    const list = refreshCorpseCache();
+    const r2 = r * r;
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      if (a === exclude) continue;
+      const g = a.group || (a.char && a.char.group);
+      if (!g || !g.parent || g.visible === false) continue;
+      const p = posOf(a);
+      if (!p) continue;
+      const dx = p.x - x, dz = p.z - z;
+      if (dx * dx + dz * dz <= r2) out.push(a);
+    }
+    return out;
+  }
+  const _csList = [];
+  function sphereVsCorpses(px, py, pz, r, exclude, out) {
+    out = out || _h;
+    out.depth = 0; out.part = -1; out.actor = null;
+    const near = corpsesNear(px, pz, 2.4 + r, exclude, _csList);
+    for (let i = 0; i < near.length; i++) {
+      const a = near[i];
+      const ch = rigOf(a);
+      if (!ch) continue;
+      const P = partsOf(ch, 0);
+      if (!P.ok) continue;
+      if (sphVsParts(P, px, py, pz, r, M_ALL, _h2) && _h2.depth > out.depth) {
+        out.depth = _h2.depth; out.part = _h2.part; out.actor = a;
+        out.nx = _h2.nx; out.ny = _h2.ny; out.nz = _h2.nz;
+        out.sx = _h2.sx; out.sy = _h2.sy; out.sz = _h2.sz;
+        out.cx = _h2.cx; out.cy = _h2.cy; out.cz = _h2.cz;
+        out.d = _h2.d; out.rr = _h2.rr;
+      }
+    }
+    return out.depth > 0;
+  }
+  const _ctList = [];
+  function corpseTopAt(x, z, pad, exclude, refY) {
+    let top = -1e9;
+    const near = corpsesNear(x, z, 2.2 + (pad || 0), exclude, _ctList);
+    const pPad = pad > 0 ? pad : 0.08;
+    for (let i = 0; i < near.length; i++) {
+      const a = near[i], p = posOf(a);
+      if (refY != null && p && Math.abs((p.y || 0) - refY) > 1.2) continue;
+      const ch = rigOf(a);
+      if (!ch) continue;
+      const P = partsOf(ch, 0);
+      if (!P.ok || x + pPad < P.x0 || x - pPad > P.x1 || z + pPad < P.z0 || z - pPad > P.z1) continue;
+      const f = P.f;
+      for (let k = 0, q = 0; k < NP; k++, q += ST) {
+        const ax = f[q], az = f[q + 2], ex = f[q + 3] - ax, ez = f[q + 5] - az, l2 = ex * ex + ez * ez;
+        let t = l2 > 1e-10 ? ((x - ax) * ex + (z - az) * ez) / l2 : 0;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const dx = x - (ax + ex * t), dz = z - (az + ez * t), rr = f[q + 6] + pPad;
+        if (dx * dx + dz * dz > rr * rr) continue;
+        const y = f[q + 1] + (f[q + 4] - f[q + 1]) * t + f[q + 6];
+        if (y > top) top = y;
+      }
+    }
+    return top;
+  }
+  function capsuleOverlap(chA, chB, freshA, freshB, out) {
+    out = out || _d3;
+    out.depth = 0; out.i = -1; out.j = -1;
+    if (!chA || !chB || chA === chB) return false;
+    const PA = partsOf(chA, freshA || 0), PB = partsOf(chB, freshB || 0);
+    if (!PA.ok || !PB.ok) return false;
+    if (PA.x0 > PB.x1 || PB.x0 > PA.x1 || PA.z0 > PB.z1 || PB.z0 > PA.z1 || PA.y0 > PB.y1 || PB.y0 > PA.y1) return false;
+    return deepest(PA, M_ALL, PB, M_ALL, out, 0);
+  }
+  function invalidateParts(ch) {
+    if (ch && ch._bp) { ch._bp.frame = -1; ch._bp.mf = -1; }
+  }
   CBZ.bodyParts = {
     NAMES: PART, partsOf, strikeHit, footSpot, topAt, holdClear,
+    corpsesNear, sphereVsCorpses, corpseTopAt, capsuleOverlap, invalidateParts,
+    invalidateCache() { _corpseCacheFrame = -1; },
     near(ch) { return !!(ch && ch._bpNf >= bpFrame - 1 && ch._bpNn); },
     count(what) { if (what === "feet") AU.feetReplaced++; else if (what === "strike") AU.strikesStopped++; },
     // what became of a blow (systems/verbs_strike.js): kept for the audit
@@ -2558,15 +2716,27 @@
     }
     return false;
   }
+  function cityCorpseNearPlayer() {
+    const P = CBZ.player && CBZ.player.pos;
+    if (!P) return false;
+    const list = refreshCorpseCache();
+    for (let i = 0; i < list.length; i++) {
+      const p = posOf(list[i]);
+      if (!p) continue;
+      const dx = p.x - P.x, dz = p.z - P.z;
+      if (dx * dx + dz * dz < 4.5 * 4.5) return true;
+    }
+    return false;
+  }
   CBZ.onUpdate(38, function (dt) {
     const econ = CBZ.economyMode ? CBZ.economyMode() : (CBZ.game.mode === "city");
     if (!econ || CBZ.player.driving) return;
     if (CBZ.game.mode === "city" && !CBZ.city) return;
     cityAcc += dt;
     const hz = CBZ.qScale ? CBZ.qScale(12, 30) : 30;
-    // Run every frame while in melee / fighting so 13-capsule partPass() at @92
-    // is NEVER starved of pairs for 1-4 frames mid-punch (matches Jail @25).
-    if (!cityMeleeLive() && cityAcc < 1 / hz) return;
+    // Run every frame while in melee / fighting OR near corpses so 13-capsule
+    // partPass() at @92 NEVER skips frames and lets bodies phase through corpses.
+    if (!cityMeleeLive() && !cityCorpseNearPlayer() && cityAcc < 1 / hz) return;
     const step = Math.min(cityAcc, 0.12);
     cityAcc = 0;
     cityList.length = 0;
