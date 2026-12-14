@@ -92,12 +92,24 @@
     },
   };
 
+  // Convert sRGB palette hexes to linear vertex colours (matching combatkit.js)
+  // so dark leather belts and pouches stay black instead of washing out pale grey.
+  const LIN = new Map();
+  function lin(hex) {
+    let v = LIN.get(hex);
+    if (v != null) return v;
+    const f = (c) => { c /= 255; c = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); return Math.round(c * 255); };
+    v = (f((hex >> 16) & 255) << 16) | (f((hex >> 8) & 255) << 8) | f(hex & 255);
+    LIN.set(hex, v);
+    return v;
+  }
+
   let _mat = null;
   function material() {
     if (_mat) return _mat;
     // gloss leather and polished metal both want a small highlight; one Phong
     // with vertex colours carries both at the cost of one material
-    _mat = new THREE.MeshPhongMaterial({ color: 0xffffff, vertexColors: true, specular: 0x2e2e2e, shininess: 36 });
+    _mat = new THREE.MeshPhongMaterial({ color: 0xffffff, vertexColors: true, specular: 0x1e1e1e, shininess: 28 });
     _mat._shared = true;
     _mat.name = "duty-kit";
     return _mat;
@@ -106,6 +118,7 @@
   // ---- a small mesh builder (positions / normals / colours / index) --------
   function Builder() { this.p = []; this.n = []; this.c = []; this.i = []; }
   Builder.prototype.v = function (p, n, hex) {
+    hex = lin(hex);
     this.p.push(p[0], p[1], p[2]);
     const l = Math.hypot(n[0], n[1], n[2]) || 1;
     this.n.push(n[0] / l, n[1] / l, n[2] / l);
@@ -310,7 +323,7 @@
       // the belt's outer face at mid height, for everything hung on it; every
       // outline the hanging kit clears is the widest over the belt's height
       const outer = span(ch, bot, top).map((p, j) => { const r = Math.hypot(p[0], p[1]) || 1, t = bclr + tAt(j); return [p[0] * (r + t) / r, p[1] * (r + t) / r]; });
-      const stitch = tone(K.belt, 0.22), edge = tone(K.belt, 0.08);
+      const stitch = tone(K.belt, 0.08), edge = tone(K.belt, 0.04);
       /* THE BELT RIDES UP OVER THE FRONT OF THE HIPS: its lower edge lifts from
          beside the buckle round to the side (the thigh crease), the way a belt sits
          on a pelvis, so a thigh flexed to sit swings up under it instead of

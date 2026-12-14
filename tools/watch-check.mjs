@@ -123,6 +123,12 @@ for (const B of bodies) for (const sleeve of [false, true]) {
   const r = X.recOf(rig);
   X.sync(r, cam);
   const inst = r.inst, tagB = B.label + (sleeve ? "/sleeve" : "/bare");
+  if (sleeve) {
+    // Under a long sleeve on a third-person NPC, the watch stays hidden inside
+    // the cuff so no detached head/lugs or strap vertices protrude at hip height.
+    check(!inst, tagB + ": sleeved NPC watch hidden under cuff");
+    continue;
+  }
   check(!!inst, tagB + ": watch mounted");
   if (!inst) continue;
   const anchor = rig.low.la, fore = rig.skinSlots.armsLower[0];
@@ -212,24 +218,10 @@ for (const B of bodies) for (const sleeve of [false, true]) {
   fore.material = fore.material.clone();
   fore.material.color.setHex(0x445566);
   X.sync(r, cam);
-  check(r.place && r.place.sleeve === true, "redress: the same forearm in a long sleeve puts the watch under it");
-  if (r.inst) {
-    const crease = CBZ.charArmLandmarks(rig).handTop;
-    const [strap, head] = r.inst.children;
-    let bad = 0, n = 0, badS = 0;
-    for (const mesh of [strap, head]) {
-      const M = toAnchor(mesh, anchor), pos = mesh.geometry.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        _v.fromBufferAttribute(pos, i).applyMatrix4(M);
-        if (_v.y <= crease + 0.001) continue;
-        n++; if (!inLoft(fore, anchor, _v.clone(), 0.966)) { bad++; if (mesh === strap) badS++; }
-      }
-    }
-    check(n > 0 && bad === 0, "redress: nothing of the watch over the sleeve (" + bad + "/" + n + " out, " + badS + " of the strap)");
-  }
+  check(!r.inst, "redress: putting an NPC in a long sleeve hides the watch cleanly");
   fore.material.color.setHex(SKIN);
   X.sync(r, cam);
-  check(r.place && r.place.sleeve === false, "redress: back in the tee, back on the skin");
+  check(!!r.inst && r.place && r.place.sleeve === false, "redress: back in the tee, back on the skin");
   CBZ.scene.remove(rig.group);
 }
 
@@ -379,7 +371,7 @@ check(X.recOf(kid).role === null, "a five-year-old wears no watch");
 
 // ---- 6. bling override ------------------------------------------------------
 {
-  const rig = CBZ.makeCharacter({ build: "m" });
+  const rig = CBZ.makeCharacter({ build: "m", arms: SKIN, skin: SKIN });
   CBZ.scene.add(rig.group); rig.group.updateMatrixWorld(true);
   W.wear(rig, "resin");
   const mark = W.attach(rig.low.la, "watchPatek");

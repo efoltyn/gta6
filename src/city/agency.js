@@ -975,7 +975,7 @@
       q._agencyStripped = true;
       if (w) {
         w._claimOrg = op.ped && op.ped._power ? op.ped._power.org : ("detail:" + op.id);
-        w._claimRole = w._claimRole || "Close protection";
+        w._claimRole = w._claimRole || "Security";
         w._claimArms = "gun";
         addNote(op.id, "In his people's clothes now. They will let me close.");
         knowAppr(op, "disguise");

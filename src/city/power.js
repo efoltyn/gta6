@@ -529,7 +529,7 @@
       kind: "security", archetype: "security",
       job: "close protection",
       faction: rec.org || null,
-      aggr: k.guardAggr, wealth: 0.5,
+      aggr: k.guardAggr, wealth: 0.5, valuables: [],
       armed: true, weapon: k.weapon, hp: k.guardHp,
       face: Math.atan2(slot.fx, slot.fz),
       // `controlled` is the house pattern for a body another system drives

@@ -410,6 +410,7 @@
     stashPed(q);
     q.controlled = true; q._vipGuard = true;
     q.kind = "security"; q.archetype = "security"; q.job = "close protection";
+    q.valuables = [];
     q.aggr = 0.92;                                 // sizeup: the trained fear nothing
     q.armed = true; q.weapon = "SMG"; q.ammo = 90;
     q.hp = q.maxHp = 170; q.baseSpeed = 2.3;

@@ -93,6 +93,17 @@
     if (a.air) return "military aircraft";
     return "armored vehicle";
   }
+  function securityJobLabel(raw, isBy) {
+    const jb = String(raw || "").trim().toLowerCase().replace(/^(a|an|the)\s+/, "");
+    if (!jb) return null;
+    if (/^(close protection|protective detail|hired security|private security|security guard|security)$/.test(jb)) {
+      return isBy ? "security" : "Security";
+    }
+    if (jb === "secret service") {
+      return isBy ? "a Secret Service agent" : "Secret Service";
+    }
+    return null;
+  }
   function actorLabel(a, style) {
     if (!a) return null;
     const isBy = !style || style === "by";
@@ -100,6 +111,8 @@
     if (typeof a === "string") {
       const s = a.trim();
       if (!s) return null;
+      const secStr = securityJobLabel(s, isBy);
+      if (secStr) return secStr;
       if (/^soldier$/i.test(s)) return isBy ? "a soldier" : "Soldier";
       if (/^the police$/i.test(s)) return isBy ? "the police" : "Police";
       if (isBy) return ROLE_NOUN_RE.test(s) ? indefArticle(s.toLowerCase()) : s;
@@ -174,13 +187,24 @@
       if (nm) return (rk ? rk + " " : "Soldier ") + nm;
       return isBy ? (rk ? indefArticle("military " + rk.toLowerCase()) : "a soldier") : (rk || "Soldier");
     }
-    // 8. Counter-snipers & covert agents with hidden personal names
+    // 8. Counter-snipers, security & covert agents with hidden personal names
     if (a._protRole === "counter-sniper" || a.job === "counter-sniper") {
       return isBy ? "a counter-sniper" : "Counter-Sniper";
     }
-    if (a.nameKnown === false && (a.organization === "agency" || /federal agent|bureau agent|cia officer|secret service|close protection|bodyguard/i.test(a.job || ""))) {
-      const jb = String(a.job || "federal agent").toLowerCase();
-      return isBy ? indefArticle(jb) : titleCase(jb);
+    if (!a.nameKnown && (a.nameKnown === false || a.kind === "security" || a.archetype === "security" || securityJobLabel(a.job, isBy))) {
+      const secLbl = securityJobLabel(a.job, isBy);
+      if (secLbl) return secLbl;
+      if (a.organization === "agency" || /federal agent|bureau agent|cia officer|bodyguard/i.test(a.job || "")) {
+        const jb = String(a.job || "federal agent").toLowerCase();
+        return isBy ? indefArticle(jb) : titleCase(jb);
+      }
+      if (a.kind === "security" || a.archetype === "security") {
+        const jb = String(a.job || "").trim().toLowerCase();
+        if (jb && /^(vault guard|sheriff's deputy|park ranger|ranger)$/.test(jb)) {
+          return isBy ? indefArticle(jb) : titleCase(jb);
+        }
+        return isBy ? "security" : "Security";
+      }
     }
     // 9. Named peds, gang members, vendors & VIPs
     if (a.name) {
@@ -198,10 +222,14 @@
       return nm;
     }
     // 10. Structured role fallbacks (never "a stranger")
-    if (a.job) return isBy ? indefArticle(String(a.job).toLowerCase()) : titleCase(a.job);
+    if (a.job) {
+      const secLbl = securityJobLabel(a.job, isBy);
+      if (secLbl) return secLbl;
+      return isBy ? indefArticle(String(a.job).toLowerCase()) : titleCase(a.job);
+    }
     if (a.kind === "warden") return isBy ? "the Warden" : "The Warden";
     if (a.kind === "guard") return isBy ? "a guard" : "Guard";
-    if (a.kind === "security") return isBy ? "a security guard" : "Security Guard";
+    if (a.kind === "security") return isBy ? "security" : "Security";
     if (a.kind === "gang") return isBy ? "a gang member" : "Gang Member";
     if (a.kind === "inmate") return isBy ? "an inmate" : "Inmate";
     if (a.archetype && a.archetype !== "resident") return isBy ? indefArticle(String(a.archetype).toLowerCase()) : titleCase(a.archetype);

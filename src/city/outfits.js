@@ -832,13 +832,15 @@
     // The player's own armour is city/armor.js's vest, so his body never wears
     // a second one.
     if (CBZ.combatKit) {
-      if (rec && rec.kit && ch !== CBZ.playerChar) CBZ.combatKit.wear(ch, { loadout: rec.kit, nation: rec.nation || "republic", seed: ch.group ? ch.group.id : 0 });
+      if (rec && typeof rec.kit === "string" && ch !== CBZ.playerChar) CBZ.combatKit.wear(ch, { loadout: rec.kit, nation: rec.nation || "republic", seed: ch.group ? ch.group.id : 0 });
       else if (ch._combatKit) CBZ.combatKit.strip(ch);
     }
     // INK (entities/tattoo.js): whatever this fit left bare skin — a tee's
     // forearms, a tank's arms, the hands, the throat — wears the body's own
     // tattoos; whatever it covered has just been painted cloth
     if (CBZ.tattoo) CBZ.tattoo.refresh(ch);
+    // Role watch follows the outfit immediately (including boot-spawned guards)
+    if (CBZ.wristwatch && CBZ.wristwatch.restyle && rec) CBZ.wristwatch.restyle(ch, rec);
     return true;
   }
   CBZ.cityRecolorRig = recolorRig;

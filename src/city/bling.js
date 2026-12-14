@@ -241,6 +241,7 @@
     const want = {};
     let any = false;
     const vals = ped.valuables;
+    const isGuard = !!(ped.kind === "security" || ped.archetype === "security" || /close protection|bodyguard|secret service|security/i.test(ped.job || ""));
     if (!lootedOut(ped) && vals && vals.length) {
       for (let i = 0; i < vals.length; i++) {
         const v = vals[i]; if (!v) continue;
@@ -248,6 +249,7 @@
         // wrist is the same picture on yours (see classify()).
         const cl = classify("" + v);
         if (!cl || want[cl.slot]) continue;             // first match wins per slot
+        if (isGuard && (cl.slot === "wristR" || cl.slot === "wristL")) continue;
         const parts = lookParts(cl.look);
         if (!parts) continue;
         want[cl.slot] = parts; any = true;
@@ -273,6 +275,10 @@
     for (let i = 0; i < SLOT_KEYS.length; i++) {
       const key = SLOT_KEYS[i];
       const parts = want[key]; if (!parts) continue;
+      if (key === "wristR" && CBZ.wristwatch && CBZ.wristwatch.wristPlace) {
+        const wp = CBZ.wristwatch.wristPlace(an.rig, true);
+        if (wp && wp.sleeve) continue;
+      }
       mountParts(parts, an[SLOTS[key]], meshes, lm, an.rig);
     }
     if (!meshes.length) return;

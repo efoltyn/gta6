@@ -1007,7 +1007,7 @@
       if (tier === "institution") return { tier: "institution", style: R(2) < 0.55 ? "clear" : (R(3) < 0.45 ? "resin" : null) };
       if (id === "warden" || rec.uniform === "warden") return { tier: "law", style: "goldDress" };
       if (id === "swat" || id === "soldier" || id === "ski_patrol" || id === "tactical") return { tier: "law", style: "tactical" };
-      if (rec.kit || /protective/i.test(nm)) return { tier: "law", style: "steelBlack" };
+      if (rec.uniform === "detail" || /protective/i.test(nm) || id === "security") return { tier: "law", style: null };
       if (rec.cop || tier === "law") return { tier: "law", style: R(2) < 0.8 ? "police" : "tactical" };
       if (id === "pilot") return { tier: "work", style: "pilot" };
       if (id === "doctor") return { tier: "work", style: R(2) < 0.7 ? "steel" : "smart" };
@@ -1102,8 +1102,12 @@
     }
     // measure (once per forearm shape)
     const fore = rig.skinSlots && rig.skinSlots.armsLower && rig.skinSlots.armsLower[0];
+    const covered = !!(fore && sleevedNow(rig, fore));
+    // Under a long sleeve on a third-person NPC, the cuff covers the wrist —
+    // hiding the watch avoids detached lugs & metal edges sticking out at hip height.
+    if (covered && rig !== CBZ.playerChar) { unmount(r); return; }
     // (re-measured when the shape changes OR the forearm is dressed / undressed)
-    const sig = fore && fore.geometry ? fore.geometry.uuid + "|" + q4(fore.scale.x) + "|" + q4(fore.scale.z) + (sleevedNow(rig, fore) ? "|s" : "|b") : "";
+    const sig = fore && fore.geometry ? fore.geometry.uuid + "|" + q4(fore.scale.x) + "|" + q4(fore.scale.z) + (covered ? "|s" : "|b") : "";
     if (!r.place || r.place.sig !== sig) {
       r.place = rigPlacement(rig);
       if (r.inst) unmount(r);
@@ -1113,6 +1117,7 @@
     if (!r.inst) {
       r.inst = buildInstance(style, r.place.fit, false);
       seatHead(r.inst, r.place.fit, r.place.drop, sleeveSink(r.place, style));
+      if (r.place.sleeve && r.inst.children[0]) r.inst.children[0].visible = false;
       r.place.anchor.add(r.inst);
       r.tw = null;
     }
@@ -1346,6 +1351,7 @@
   if (typeof CBZ.onUpdate === "function") CBZ.onUpdate(36.2, update);
   else if (typeof CBZ.onAlways === "function") CBZ.onAlways(36.2, update);
   wrapPoseArm();
+  wrapRecolor();
 
   /* ------------------------------------------------------------ a display piece
      A watch on a shop pillow (city/jewelry.js): wrapped round a cylinder of

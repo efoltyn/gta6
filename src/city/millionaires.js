@@ -332,9 +332,11 @@
     if (isChildPed(q)) return;
     q._milliGuard = true; q.controlled = true;   // we drive it every frame (vips.js guard pattern)
     q.kind = "security"; q.archetype = "security"; q.job = "close protection";
+    q.valuables = [];
     q.aggr = 0.9; q.armed = true; q.weapon = "Pistol"; q.ammo = 40;
     q.hp = q.maxHp = 150; q.baseSpeed = 2.2; q.snitch = 0; q.fear = 0;
-    paintFit(q, 0x12141a);
+    if (CBZ.cityRedressPed) CBZ.cityRedressPed(q);
+    else paintFit(q, 0x12141a);
     if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(q);
   }
 
