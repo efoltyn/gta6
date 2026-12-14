@@ -3696,7 +3696,7 @@
     // the neck column is that much shorter, and must stay buried when the
     // head tips back)
     const yN = Math.max(Math.min(neckY, pivotY - 0.07 * vs * (P.headK || 1)), shoulderY + 0.30 * R + 0.05 * vs);
-    const tb = 0.05 * vs;
+    const tb = 0.018 * vs;
     const sp = shoulderY - base;
     const kY = (k) => base + k * sp;
     // ---- the PELVIS ------------------------------------------------------
@@ -3827,8 +3827,8 @@
     for (const u of [0, 0.3, 0.55, 0.78, 1]) {
       rows.push({
         y: yT0 + (yN - yT0) * Math.pow(u, 1.4),
-        a: lerpN(aT0, nRx + 0.010 * vs, Math.pow(u, 0.8)),
-        zf: lerpN(0.64 * D * shK, nRz + 0.010 * vs, u), zb: lerpN(0.72 * D * shK, nRz + 0.010 * vs, u),
+        a: lerpN(aT0, nRx + 0.001 * vs, Math.pow(u, 0.8)),
+        zf: lerpN(0.64 * D * shK, nRz + 0.001 * vs, u), zb: lerpN(0.72 * D * shK, nRz + 0.002 * vs, u),
         zc: lerpN(0, nZc, u), n: lerpN(1.9, 2.0, u), tw: u * u,
       });
     }
@@ -3851,7 +3851,10 @@
     const needFront = nZc - 0.009 * hk * hz + 0.66 * nRz + 0.36 * neckL + 0.008 * vs;
     for (let i = 0; i < rows.length - 1; i++) {
       const r = rows[i];
-      if (r.y > neckBot - 0.05) r.zb = Math.max(r.zb, needBack + r.zc);
+      if (r.y > neckBot - 0.05) {
+        const bt = cl01((r.y - yT0) / Math.max(0.01, yN - yT0));
+        r.zb = Math.max(r.zb, lerpN(needBack + r.zc, nRz + 0.005 * vs, bt * bt));
+      }
       // the front only BELOW the collarbone notch: above it the throat must show
       if (r.y > neckBot - 0.05 && r.y <= yNotch + 1e-6) r.zf = Math.max(r.zf, needFront - r.zc);
     }
@@ -4391,6 +4394,18 @@
         r.lift = yl - y;
       }
       rings.push(r);
+    }
+    if (part === "chest") {
+      // Smoothly curve the trapezius up and into the neck column so the top
+      // cap stays buried inside the neck (zero crater rim or bright step on
+      // bare-neck looks like tank tops and swimwear).
+      const tuckH = Math.min(0.020 * S.vs, Math.max(0.008 * S.vs, (S.pivotY - S.yN) * 0.32));
+      const mkTuck = (dy, k, fK, bK) => ({
+        y: S.yN + dy, a: S.nRx * k, zf: S.nRz * k, zb: S.nRz * k, zc: S.nZc,
+        n: 2, tw: 1, tf: S.tf * fK, tb: S.tb * bK, k: 2,
+      });
+      if (!far) rings.unshift(mkTuck(tuckH * 0.45, 0.975, 0.72, 0.65));
+      rings.unshift(mkTuck(tuckH, 0.85, 0.45, 0.35));
     }
     if (part === "jacket") {
       // the shoulders and the roof to the collar (jacketShoulderRings), in

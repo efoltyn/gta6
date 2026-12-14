@@ -971,21 +971,23 @@
     T.shade();
 
     // 2. Smooth U-neck & curved athletic armhole curves (with 2px ribbed binding trim)
+    // Straps sit cleanly on the shoulders (|x|/xr in [0.46..0.72]) with a clear
+    // bare-skin margin around the neck base and deep open armholes.
     const frontNeck = [
-      [0.29, 0], [0.71, 0],
-      [0.70, 0.07], [0.67, 0.14], [0.62, 0.20], [0.56, 0.235],
+      [0.27, 0], [0.73, 0],
+      [0.71, 0.07], [0.67, 0.14], [0.62, 0.20], [0.56, 0.235],
       [0.50, 0.245],
-      [0.44, 0.235], [0.38, 0.20], [0.33, 0.14], [0.30, 0.07],
+      [0.44, 0.235], [0.38, 0.20], [0.33, 0.14], [0.29, 0.07],
     ];
     const backNeck = [
-      [0.30, 0], [0.70, 0],
-      [0.69, 0.06], [0.65, 0.12], [0.58, 0.16],
+      [0.27, 0], [0.73, 0],
+      [0.71, 0.06], [0.66, 0.12], [0.58, 0.16],
       [0.50, 0.175],
-      [0.42, 0.16], [0.35, 0.12], [0.31, 0.06],
+      [0.42, 0.16], [0.34, 0.12], [0.29, 0.06],
     ];
-    const frontArmL = [[0, 0], [0.16, 0], [0.15, 0.09], [0.12, 0.18], [0.06, 0.26], [0, 0.31]];
+    const frontArmL = [[0, 0], [0.14, 0], [0.14, 0.09], [0.11, 0.18], [0.06, 0.26], [0, 0.31]];
     const frontArmR = frontArmL.map((p) => [1 - p[0], p[1]]);
-    const backArmL  = [[0, 0], [0.19, 0], [0.18, 0.10], [0.15, 0.20], [0.07, 0.28], [0, 0.33]];
+    const backArmL  = [[0, 0], [0.14, 0], [0.16, 0.10], [0.14, 0.20], [0.07, 0.28], [0, 0.33]];
     const backArmR  = backArmL.map((p) => [1 - p[0], p[1]]);
 
     // Expand polygons slightly outward for the stitched ribbed binding trim
@@ -1005,7 +1007,11 @@
     T.poly("front", padArm(frontArmR, -1, 0.020, 0.020), trim);
     T.poly("back",  padArm(backArmL,  +1, 0.020, 0.020), trim);
     T.poly("back",  padArm(backArmR,  -1, 0.020, 0.020), trim);
-    T.poly("side", [[0, 0], [1, 0], [1, 0.33], [0.75, 0.36], [0.25, 0.36], [0, 0.33]], trim);
+    // Side column (fp===2 maps u = |x|/xr): keep [0.46..0.72] white ribbed fabric
+    // over the top of the trapezius so the straps bridge seamlessly from front to back,
+    // with bare skin inboard around the neck [0..0.46] and outboard in the armhole [0.72..1].
+    T.rect("side", 0, 0, 0.50, 0.24, trim);
+    T.rect("side", 0.68, 0, 0.32, 0.35, trim);
 
     // 3. Bare skin cutouts in exact unmodified wearer skin tone
     T.rect("cap", 0, 0, 1, 1, sk);
@@ -1015,7 +1021,8 @@
     T.poly("front", frontArmR, sk);
     T.poly("back",  backArmL,  sk);
     T.poly("back",  backArmR,  sk);
-    T.poly("side", [[0, 0], [1, 0], [1, 0.31], [0.75, 0.34], [0.25, 0.34], [0, 0.31]], sk);
+    T.rect("side", 0, 0, 0.46, 0.22, sk);
+    T.rect("side", 0.72, 0, 0.28, 0.32, sk);
   }
 
   // THE JUMPSUIT TIED AT THE WAIST. The way half a real yard wears the issue
@@ -3484,6 +3491,7 @@
       fn: function (face, u, v, x) {
         if (face === "front" && x != null) u = Math.min(0.996, Math.max(0.004, 0.5 + x / (2 * xr)));
         else if (both && face === "back" && x != null) u = Math.min(0.996, Math.max(0.004, 0.5 - x / (2 * xr)));
+        else if (both && face === "side" && x != null) u = Math.min(0.996, Math.max(0.004, Math.abs(x) / xr));
         const col = COLS[face] || COLS.side, vv = rowInset(b0 + v * (b1 - b0), ry1 - ry0);
         return [(col[0] + u * (col[1] - col[0])) / W, 1 - (ry1 - vv * (ry1 - ry0)) / H];
       },
@@ -3967,6 +3975,7 @@
         restore(s.torso); restore(s.arms); restore(s.legs); restore(s.pelvis);
         restore(s.armsLower); restore(s.legsLower); restore(s.collar);
         if (s.collar) for (let i = 0; i < s.collar.length; i++) if (s.collar[i]) s.collar[i].visible = true;
+        ch._bareNeck = false;
         if (ch._jacketMesh) ch._jacketMesh.visible = false;
         sleeveHeads(ch, null);
         if (CBZ.humanSeatBadge && s.badge && s.badge.length) CBZ.humanSeatBadge(ch, 0);   // off the shell, back onto the shirt
@@ -4071,6 +4080,7 @@
     // Tank tops / bare-neck looks hide the raised collar band altogether so
     // the neck flows cleanly into the trapezius without a choker ring.
     let yoked = false;
+    ch._bareNeck = !!set.parts.bareNeck;
     if (set.parts.bareNeck) {
       if (s.collar) for (let i = 0; i < s.collar.length; i++) if (s.collar[i]) s.collar[i].visible = false;
     } else {
@@ -4081,7 +4091,7 @@
     ch._clothesKey = key;
     ch._clothesMat = m;
     if (CBZ.lookTex) CBZ.lookTex.wear(ch, "cloth", "cloth:" + key);
-    return yoked ? outParts : set.parts;
+    return (yoked || set.parts.bareNeck) ? outParts : set.parts;
   }
 
   CBZ.applyClothes = applyClothes;       // the character.js opt-in seam
@@ -4139,6 +4149,7 @@
     const s = ch.skinSlots;
     let n = 0;
     for (let k = 0; k < REPAIR_SLOTS.length; k++) {
+      if (ch._bareNeck && REPAIR_SLOTS[k][0] === "collar") continue;
       const list = s[REPAIR_SLOTS[k][0]];
       if (!list) continue;
       for (let i = 0; i < list.length; i++) if (list[i] && !clothMeshRenders(list[i])) n++;
