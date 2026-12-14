@@ -481,7 +481,7 @@
   //
   //  STYLE FAMILIES (indices are advisory — clothes.js owns the real table; we
   //  only steer ARCHETYPE→family so the look READS right):
-  //    pinstripe (mob), tux/3-piece (old money), colored/DB (socialite),
+  //    pinstripe (mob), tux/3-piece (old money), colored/DB (affluent),
   //    charcoal/navy notch (generic exec).
   // ============================================================
   // How many styles clothes.js ships. It EXPORTS the table (CBZ.citySuitStyles,
@@ -601,13 +601,14 @@
     tycoon:    [8, 9, 17, 18],         // three-piece + black/midnight tuxedo
     billionaire:[8, 9, 17, 20],
     oldmoney:  [8, 9, 17, 18],
-    socialite: [10, 11, 13, 14],       // burgundy 3-piece, tan, dinner, powder blue
+    affluent:  [10, 11, 13, 14],       // burgundy 3-piece, tan, dinner, powder blue
     boss:      [0, 1, 2, 3],           // charcoal/navy notch
     exec:      [0, 1, 2, 3],
   };
   function suitStyleFor(spec) {
     const a = (spec && spec.archetype) || "";
-    const fam = SUIT_FAMILIES[a];
+    const famKey = (spec && spec.affluent && a !== "tycoon" && a !== "billionaire" && a !== "oldmoney" && a !== "mobster" && a !== "made") ? "affluent" : a;
+    const fam = SUIT_FAMILIES[famKey];
     const seed = Math.abs((spec && (spec.seed | 0)) || 0);
     const n = suitStyleCount();
     if (fam && fam.length) {
@@ -626,12 +627,13 @@
   const SUIT_FALLBACK_HEX = {
     mobster: 0x23262e, made: 0x23262e,              // dark charcoal pinstripe body
     tycoon: 0x0a0b0e, billionaire: 0x0a0b0e, oldmoney: 0x14161c,  // near-black tux/3-piece
-    socialite: 0x3a4a6b, boss: 0x1c2030, exec: 0x1c2030,
+    affluent: 0x3a4a6b, boss: 0x1c2030, exec: 0x1c2030,
   };
   function suitRecord(spec) {
     const style = suitStyleFor(spec);
     const a = (spec && spec.archetype) || "";
-    const body = SUIT_FALLBACK_HEX[a] != null ? SUIT_FALLBACK_HEX[a] : 0x1c2030;
+    const fbKey = (spec && spec.affluent && a !== "tycoon" && a !== "billionaire" && a !== "oldmoney" && a !== "mobster" && a !== "made") ? "affluent" : a;
+    const body = SUIT_FALLBACK_HEX[fbKey] != null ? SUIT_FALLBACK_HEX[fbKey] : 0x1c2030;
     const tux = a === "tycoon" || a === "billionaire" || a === "oldmoney";
     return {
       id: "suit", name: "Tailored Suit", tier: "money", who: "professionals",
@@ -2264,15 +2266,22 @@
     if (spec.gang && CAT["gang:" + spec.gang]) return CAT["gang:" + spec.gang];
     if (spec.vendor || spec.job === "vendor") return CAT.vendor;
     const jf = jobFit(spec.job);
+    const a = spec.archetype || "";
+    const seed = Math.abs((spec.seed | 0) || 0);
     if (jf) {
+      // An affluent whale with a white-collar job (executive/banker/lawyer/accountant)
+      // still dresses upscale (evening gown or colored/DB tailored suit) so spawn and
+      // later redress stay visually identical; physical uniforms still win.
+      if (spec.affluent && (jf === CAT.office || jf.id === "suit") && a !== "tycoon" && a !== "billionaire" && a !== "oldmoney") {
+        if (isFem(spec) && on("CITY_FEM_WARDROBE") && CAT.dress) return femGarment("dress", seed);
+        return suitRecord(spec);
+      }
       // office/banker/lawyer/analyst is a BUSINESS read — a composed
       // blazer/shirt/tie, not the painted "Office Slacks" slab. Every other
       // job keeps its painted uniform template.
       if (jf === CAT.office) return bizRecord(spec);
       return jf;
     }
-    const a = spec.archetype || "";
-    const seed = Math.abs((spec.seed | 0) || 0);
     // a uniformed ARCHETYPE with a job no row names still wears the uniform —
     // this used to return null (random civilian shirt) for every "security"
     // or "military" body posted with an unlisted job string.
@@ -2295,7 +2304,7 @@
     //      (suit|N) so the rich read as bespoke, each one different. The mapping:
     //        mobster/made          → pinstripe
     //        tycoon/old-money      → tux or 3-piece
-    //        socialite             → colored / double-breasted
+    //        affluent / upscale    → gown (women) or colored / double-breasted suit (men)
     //        generic boss/exec     → charcoal/navy notch
     //      Desk workers keep the composed blazer+shirt+tie (bizRecord) path. ----
     if (a === "tycoon" || a === "billionaire" || a === "oldmoney") {
@@ -2304,11 +2313,13 @@
       return (seed & 1) ? CAT.tuxedo : suitRecord(spec);
     }
     if (a === "mobster" || a === "made") return suitRecord(spec);    // pinstripe family
-    // a SOCIALITE is as often a woman in a gown as a man in a coloured DB suit
-    // — the old line put every one of them in a men's tailored suit.
-    if (a === "socialite") {
+    // upscale / affluent elites & wealthy spouses: evening gown for women,
+    // colored / double-breasted tailored suit for men — read visually, no label.
+    if (spec.affluent || a === "heiress" || a === "mobwife" || a === "mob-wife" ||
+        a === "bosswife" || a === "kingpinwife" || a === "tycoonwife" ||
+        a === "richwoman" || a === "rich woman") {
       if (isFem(spec) && on("CITY_FEM_WARDROBE") && CAT.dress) return femGarment("dress", seed);
-      return suitRecord(spec);                                       // colored / DB family
+      return suitRecord(Object.assign({}, spec, { affluent: true })); // colored / DB family
     }
     if (a === "boss" || a === "exec") return suitRecord(spec);       // charcoal/navy notch
     // generic desk workers → the COMPOSED suit (blazer + collared shirt + tie).
@@ -2361,8 +2372,8 @@
   //  spawn — but a ped's IDENTITY is rewritten after spawn by (a) crowd.js
   //  promotion, whose setLook() repaints the rig in the instanced body's
   //  flat shirt color, then (b) CBZ.cityPedDeal, which can land a BANKED
-  //  tycoon/socialite identity on that body, and (c) CBZ.cityRecastForHour,
-  //  whose night cast mints socialites. None of those repainted — so a
+  //  tycoon/affluent identity on that body, and (c) CBZ.cityRecastForHour,
+  //  whose night cast mints affluent whales. None of those repainted — so a
   //  remembered tycoon walked back in wearing the crowd's flat grey shirt.
   //  Fix: wrap both identity chokepoints (the established wrap pattern —
   //  no edits in crowd.js/schedule.js) and re-dress the body afterwards.
@@ -2423,7 +2434,7 @@
     if (ped._outfitPinned) { plainRedress(ped, opts, true); return; }
     if (ped._wornOutfit) { dressRig(ped.char, ped._wornOutfit.colors, ped._wornOutfit, opts); return; }
     const fit = CBZ.cityOutfitFor({
-      archetype: ped.archetype, job: ped.job, gang: ped.gang, vendor: ped.vendor,
+      archetype: ped.archetype, affluent: !!ped.affluent, job: ped.job, gang: ped.gang, vendor: ped.vendor,
       kind: ped.kind, cop: ped.kind === "cop", swat: ped.swat, seed: pedSeed(ped),
       // the age/sex axes ride along on EVERY re-dress too (crowd promotion, the
       // hour recast, a schedule deal-in) — the grey-tycoon bug's age twin.
@@ -2525,7 +2536,11 @@
     const a = p.archetype || "";
     const seed = pedSeed(p);
     if (a === "tycoon" || a === "billionaire" || a === "oldmoney") return (Math.abs(seed) & 1) ? CAT.tuxedo : suitRecord({ archetype: a, seed });
-    if (a === "mobster" || a === "made" || a === "socialite" || a === "boss" || a === "exec") return suitRecord({ archetype: a, seed });
+    if (p.affluent) {
+      if (pedSex(p) === "f" && on("CITY_FEM_WARDROBE") && CAT.dress) return femGarment("dress", Math.abs(seed));
+      return suitRecord({ archetype: a, affluent: true, seed });
+    }
+    if (a === "mobster" || a === "made" || a === "boss" || a === "exec") return suitRecord({ archetype: a, seed });
     return null;
   }
 

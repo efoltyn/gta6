@@ -269,7 +269,7 @@
     "staff": 1,                  // occupy.js — "staff" of what?
     "crew": 1,                   // playergang.js — the gang rank is the real read
     "passenger": 1,              // npclife.js — where they are, not who they are
-    "civilian": 1, "resident": 1, "villager": 1, "none": 1,
+    "civilian": 1, "resident": 1, "villager": 1, "none": 1, "socialite": 1,
     // ---- AN ACTIVITY IS NOT AN IDENTITY (owner, 2026-07-27, verbatim):
     // "'FIGHT FAN' AS ROLE OF NPCS — THAT'S NOT AN NPC ROLE."  He is right and
     // it is the same law as "passenger": the person in that seat is a cashier,
@@ -376,7 +376,7 @@
   //     deliberately ABSENT — they are the shrug, and they route to the recast.
   const ARCH_TITLE = {
     dealer: "Dealer", mobster: "Mobster", made: "Made Man", boss: "Mob Boss",
-    tycoon: "Tycoon", billionaire: "Magnate", socialite: "Socialite", heiress: "Heiress",
+    tycoon: "Tycoon", billionaire: "Magnate", heiress: "Heiress",
     hustler: "Hustler",                 // OWNER: "hustler is a title"
     // OWNER (2026-07-29, verbatim): "thugs and bums roles. thug is unemployed
     // gangster and bum duh." These two rows no longer wait on a lucky archetype

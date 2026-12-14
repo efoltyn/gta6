@@ -32,7 +32,7 @@
 
   let beacon = null, kidnapCD = 0;
   let relTickT = 1, relTickCur = 0, _wrapped = false;
-  // spouses/kids we SPAWN for important NPCs (bosses, tycoons, socialites) so we
+  // spouses/kids we SPAWN for important NPCs (bosses, tycoons, affluent elites) so we
   // can dispose them cleanly on reset and keep the population bounded.
   const _familySpawns = [];
   // hard cap on extra bodies we add for families — keeps the crowd (~90 rigs)
@@ -431,27 +431,34 @@
   //   ped.opinion    — -1 hates .. +1 loves the player (gossip-driven)
 
   // ===========================================================================
-  //  FAMILIES FOR IMPORTANT PEOPLE — a mob boss, a tycoon, a socialite doesn't
-  //  walk the city alone: they have a SPOUSE (and sometimes a kid), and the
-  //  family's WEALTH scales with the head. The headline: a mob boss's WIFE is a
-  //  walking vault — she carries the $5M Engagement Ring + a necklace + a bracelet
-  //  (often a tiara) = several million in ice, plus boss-tier cash. Robbing or
-  //  clipping her is a JACKPOT — but she's PROTECTED: harming her enrages the whole
-  //  crew (peds.js cityFamilyHarmed). We SPAWN her next to the head, on his turf,
-  //  link them as partner/family, and stamp the protection. Bounded by FAMILY_CAP.
+  //  FAMILIES FOR IMPORTANT PEOPLE — a mob boss, a tycoon, or an affluent local
+  //  doesn't walk the city alone: they have a SPOUSE (and sometimes a kid), and
+  //  the family's WEALTH scales with the head. The headline: a mob boss's WIFE
+  //  is a walking vault — she carries the $5M Engagement Ring + a necklace + a
+  //  bracelet (often a tiara) = several million in ice, plus boss-tier cash.
+  //  Robbing or clipping her is a JACKPOT — but she's PROTECTED: harming her
+  //  enrages the whole crew (peds.js cityFamilyHarmed). We SPAWN them next to
+  //  the head, on their turf, link them as partner/family, and stamp protection.
+  //  Bounded by FAMILY_CAP.
   // ===========================================================================
   const WIFE_FIRST = ["Carmela", "Gina", "Rosalind", "Vera", "Sofia", "Lucia", "Bianca",
     "Donatella", "Mona", "Adriana", "Camille", "Renata", "Vivienne", "Tatiana"];
-  // a recognizable name+tag so the player can SPOT the target: "Carmela (Boss's wife)".
-  function spouseName(head, kind) {
-    const first = WIFE_FIRST[(rng() * WIFE_FIRST.length) | 0];
-    const lbl = kind === "boss" ? "Boss's wife" : kind === "tycoon" ? "Tycoon's wife" : "Socialite";
-    // W12 DYNASTY NAMING: graft the head's own surname onto her first name
-    // ("Mrs <Surname>") so the couple reads as one family — only if his
-    // ledger name actually carries a surname token to borrow.
+  const HUSBAND_FIRST = ["Marco", "Dante", "Julian", "Victor", "Rafael", "Lorenzo", "Sebastian",
+    "Matteo", "Roman", "Adrian", "Damian", "Nikolai", "Vincent", "Gabriel"];
+  // a recognizable name+tag for boss/tycoon spouses ("Carmela (Boss's wife)"),
+  // while affluent civilians get a clean real full name with no "(Socialite)" tag.
+  function spouseName(head, kind, gender) {
+    const pool = gender === "m" ? HUSBAND_FIRST : WIFE_FIRST;
+    const first = pool[(rng() * pool.length) | 0];
+    const lbl = kind === "boss" ? (gender === "m" ? "Boss's husband" : "Boss's wife")
+      : kind === "tycoon" ? (gender === "m" ? "Tycoon's husband" : "Tycoon's wife")
+      : null;
+    // W12 DYNASTY NAMING: graft the head's own surname onto their first name
+    // so the couple reads as one family — only if the head's ledger name
+    // actually carries a surname token to borrow.
     const parts = head && head.name ? String(head.name).trim().split(/\s+/) : [];
     const named = parts.length > 1 ? first + " " + parts[parts.length - 1] : first;
-    return named + " (" + lbl + ")";
+    return lbl ? (named + " (" + lbl + ")") : named;
   }
   // spawn ONE extra ped (spouse/kid) near a head, on the same ground. Returns the
   // ped or null (cap hit / no arena). Fully guarded; uses social.js's own rng so
@@ -473,7 +480,7 @@
     _familySpawns.push(ped);
     return ped;
   }
-  // give EACH gang boss + each tycoon/billionaire/socialite (without a partner) a
+  // give EACH gang boss + each tycoon/billionaire/affluent head (without a partner) a
   // real family. Co-located, wealth scaled to the head, protected for bosses.
   function weaveFamilies() {
     if (!CBZ.cityMakePed) return;     // need the spawn primitive
@@ -484,27 +491,29 @@
       if (head.partner) continue;        // already coupled — leave them
       const isBoss = !!(head.isBoss || head.rank === "boss");
       const a = ("" + (head.archetype || "")).toLowerCase();
-      const isRich = (a === "tycoon" || a === "billionaire" || a === "socialite");
+      const isTycoon = (a === "tycoon" || a === "billionaire" || !!head._milli);
+      const isRich = isTycoon || !!head.affluent || !!head.isCompanyOwner;
       if (!isBoss && !isRich) continue;
-      // the spouse's WEALTH PROFILE is keyed to the head: a boss → a mob WIFE
+      // the spouse's WEALTH PROFILE is keyed to the head: a boss → a mob spouse
       // (guaranteed $5M ring + necklace + bracelet + maybe tiara); a tycoon →
-      // a tycoon's wife (usually the ring); a socialite head → a socialite spouse.
-      const wifeArch = isBoss ? "mobwife" : (a === "tycoon" || a === "billionaire") ? "tycoonwife" : "socialite";
-      const headKind = isBoss ? "boss" : (a === "tycoon" || a === "billionaire") ? "tycoon" : "socialite";
+      // a tycoon's spouse (usually the ring); an affluent head → an affluent spouse
+      // with upscale attire + jewelry, but a normal name and real occupation.
+      const spouseGender = head.gender === "f" ? "m" : "f";
+      const wifeArch = isBoss ? "mobwife" : isTycoon ? "tycoonwife" : "professional";
+      const headKind = isBoss ? "boss" : isTycoon ? "tycoon" : "affluent";
       const spouse = spawnFamilyMember(head, {
         kind: "civilian",
         archetype: wifeArch,
-        // the wife archetypes above are always cast female by peds.js's
-        // FEMALE_ARCH table anyway — stamped explicitly here too so the
-        // couple reads as opposite-gender even if the head is a rare female
-        // boss/tycoon (head.gender "f" → a husband, not another wife).
-        gender: head.gender === "f" ? "m" : "f",
+        affluent: !isBoss && !isTycoon,
+        // stamped explicitly so the couple reads as opposite-gender even if the
+        // head is a female boss/tycoon/executive.
+        gender: spouseGender,
         wealth: Math.min(0.99, Math.max(0.9, head.wealth || 0.9)),
-        aggr: 0.18 + rng() * 0.14,        // non-combatant — she flees, never fights her own crew
+        aggr: 0.18 + rng() * 0.14,        // non-combatant — flees, never fights own crew
         armed: false,
-        name: spouseName(head, headKind),
-        // NOT a gang member: a wife has no .gang (so she won't war on her own crew),
-        // but she IS protected by the head's gang via these stamps (peds.js reads them).
+        name: spouseName(head, headKind, spouseGender),
+        // NOT a gang member: a spouse has no .gang (so they won't war on their own crew),
+        // but they ARE protected by the head's gang via these stamps (peds.js reads them).
         protectGang: isBoss ? head.gang : null,
         protectedBy: head,
         isFamily: true,
@@ -516,7 +525,7 @@
       head.family = head.family || []; if (head.family.indexOf(spouse) < 0) head.family.push(spouse);
       spouse.family = [head];
       head.together = spouse.together = 0.85 + rng() * 0.15;   // a tight, committed pair
-      // bosses/tycoons/socialites are always ledger-worthy (isFamily, see
+      // bosses/tycoons/affluent heads are always ledger-worthy (isFamily, see
       // schedule.js worth()) — unlike the street-couple budget gate above,
       // ALWAYS record the marriage in the persistent family tree.
       if (CBZ.cityFamilyTree) CBZ.cityFamilyTree.marry(head, spouse);
@@ -667,7 +676,7 @@
     relTickT = 1; relTickCur = 0; partsCD = 0;
     wrapActionHooks();
     // AFTER the civilian couples/cliques: give the IMPORTANT people (bosses,
-    // tycoons, socialites) a real, wealthy, co-located family (spouse + maybe kid).
+    // tycoons, affluent elites) a real, wealthy, co-located family (spouse + maybe kid).
     weaveFamilies();
   };
 

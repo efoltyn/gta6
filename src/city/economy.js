@@ -948,7 +948,7 @@
   //  in their pocket, keyed to their archetype) and rollValuables (the array of
   //  jewellery/loot they're carrying). The whole point: most people are broke
   //  and carry nothing worth fencing — but a rare tycoon is walking around with
-  //  a Richard Mille, and a socialite with a ring you could retire on. The MEGA
+  //  a Richard Mille, and an affluent whale with a ring you could retire on. The MEGA
   //  items stay RARE so getting insanely rich is a JACKPOT, not the norm.
   // ------------------------------------------------------------
   //  Both accept an optional `rng` (a function returning [0,1)) so a caller can
@@ -961,9 +961,10 @@
   // otherwise we fall back to the wealth tier (0 poor .. 1 rich). Ranges follow
   // the contract: poor $5–40, normal $20–200, well-off $300–2000, dealer
   // $1.5k–15k, mobster/made $5k–40k, boss/tycoon $10k–90k.
-  function rollCashFor(archetype, wealth, rng2) {
+  function rollCashFor(archetype, wealth, rng2, opts) {
     const R = (typeof rng2 === "function") ? rng2 : rng;
     const a = archKey(archetype);
+    const affluent = !!(opts && opts.affluent);
     // a boss's / tycoon's WIFE carries head-of-household money too (fat clutch of
     // cash on top of the seven-figure jewellery), so she's boss-tier to rob.
     if (a === "mobwife" || a === "mob-wife" || a === "bosswife" || a === "kingpinwife" || a === "tycoonwife")
@@ -974,7 +975,7 @@
       return randIn(R, 5000, 40000);
     if (a === "dealer" || a === "kingpin" || a === "trapper")
       return randIn(R, 1500, 15000);
-    if (a === "socialite" || a === "tourist" || a === "merchant" || a === "watcher")
+    if (affluent || a === "exec" || a === "tourist" || a === "merchant" || a === "watcher")
       return randIn(R, 300, 2000);           // well-off
     if (a === "panhandler" || a === "junkie" || a === "homeless")
       return randIn(R, 5, 40);               // poor
@@ -992,9 +993,10 @@
   // Phone/Wallet at low wealth. The luxury archetypes carry the catalog's crown
   // jewels — but the mega-items (Patek/RM/Engagement Ring/Bearer Bonds) are RARE
   // rolls so they stay a jackpot. Returns [] for the broke majority.
-  function rollValuables(archetype, wealth, rng2) {
+  function rollValuables(archetype, wealth, rng2, opts) {
     const R = (typeof rng2 === "function") ? rng2 : rng;
     const a = archKey(archetype);
+    const affluent = !!(opts && opts.affluent);
     const out = [];
     const w = wealth == null ? 0.4 : wealth;
 
@@ -1028,10 +1030,10 @@
       return out;
     }
 
-    // SOCIALITE / RICH WOMAN → an Engagement Ring (mega, kept RARE) + sometimes a
-    // Designer Bag and a Diamond Necklace. A tycoon's WIFE rolls richer than a
-    // street socialite — she's far likelier to be carrying the ring + the tiara.
-    if (a === "socialite" || a === "richwoman" || a === "rich woman" || a === "heiress" || a === "tycoonwife") {
+    // AFFLUENT / HIGH-NET-WORTH → an Engagement Ring (mega, kept RARE) + sometimes a
+    // Designer Bag and a Diamond Necklace. A tycoon's spouse rolls richer than an
+    // affluent street whale — far likelier to be carrying the ring + the tiara.
+    if (affluent || a === "richwoman" || a === "rich woman" || a === "heiress" || a === "tycoonwife") {
       const wife = (a === "tycoonwife");
       if (R() < (wife ? 0.55 : 0.06)) out.push("Engagement Ring");     // tycoon's wife: usually carries the rock
       else if (R() < 0.30) out.push("Diamond Necklace");
@@ -1056,7 +1058,7 @@
     // WELL-OFF generic (high wealth, ordinary archetype) → maybe a Rolex or a
     // Diamond Necklace, occasionally a Tennis Bracelet. Rarely a hidden whale's
     // Audemars.
-    if (w >= 0.88 || a === "merchant" || a === "tourist") {
+    if (w >= 0.88 || a === "exec" || a === "merchant" || a === "tourist") {
       const r = R();
       if (r < 0.03 && w >= 0.95) out.push("Audemars Piguet");  // hidden whale
       else if (r < 0.10) out.push("Diamond Necklace");

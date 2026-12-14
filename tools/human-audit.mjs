@@ -311,7 +311,7 @@ const ROLES = [
   { job: "bouncer" }, { job: "police officer", cop: true }, { kind: "cop", cop: true, swat: true },
   { job: "nurse" }, { job: "doctor" }, { job: "banker" }, { job: "lawyer" }, { job: "construction worker" },
   { job: "chef" }, { job: "waiter" }, { job: "pilot" }, { job: "janitor" }, { job: "firefighter" },
-  { job: "soldier" }, { job: "vendor", vendor: true }, { archetype: "socialite" }, { archetype: "tycoon" },
+  { job: "soldier" }, { job: "vendor", vendor: true }, { archetype: "resident", affluent: true }, { archetype: "tycoon" },
   { archetype: "mobster" }, { archetype: "dealer" }, { archetype: "nightlife" }, { archetype: "vagrant" },
   { archetype: "resident" }, { archetype: "office" },
 ];

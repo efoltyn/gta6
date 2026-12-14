@@ -306,7 +306,7 @@
     p._milli = def;
     p._milliTitle = def.title;
     p._milliBag = ri(def.bag[0], def.bag[1]);     // the fortune you shake them down for
-    p.archetype = "socialite"; p.job = def.job; p.wealth = def.wealth;
+    p.archetype = def.title === "Heiress" ? "heiress" : "tycoon"; p.affluent = true; p.job = def.job; p.wealth = def.wealth;
     p.aggr = 0.18;                                  // money doesn't brawl
     p.cash = ri(def.cash[0], def.cash[1]);
     p.valuables = def.vals.slice();                 // economy.js top tiers → loot
@@ -394,7 +394,7 @@
       const sp = anchor || richPoint(A);
       if (!unseen(sp.x, sp.z)) return false;
       try {
-        p = CBZ.cityMakePed(sp.x, sp.z, rng, { wealth: 0.95, archetype: "socialite" });
+        p = CBZ.cityMakePed(sp.x, sp.z, rng, { wealth: 0.95, archetype: def.title === "Heiress" ? "heiress" : "tycoon", affluent: true });
         if (!p) return false;
         A.root.add(p.group); CBZ.cityPeds.push(p); M.fresh++; madeFresh = true;
         // lift onto the interior slab if this is an UPPER-floor (penthouse) anchor —
@@ -453,7 +453,7 @@
     if (p && !p.dead) {
       p._milli = null; p._milliTitle = null; p._milliBag = 0; p._milliTagText = null; p._milliTagMat = null;
       restoreFit(p);
-      p.archetype = "resident"; p.state = "walk"; p.path = null; p.pause = 0.4 + rng();
+      p.archetype = "resident"; p.affluent = false; p.state = "walk"; p.path = null; p.pause = 0.4 + rng();
       p._lvlShown = -1; p._lvlMat = null; p._drip = null; p._dripKey = null;
       p._officeAt = null;                              // stop parking him; back to street life
       if (p.pos && p.pos.y > 0.1) p.pos.y = 0;         // drop off any upper slab so he doesn't float

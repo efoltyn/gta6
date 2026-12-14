@@ -1005,7 +1005,7 @@
      love for you.
      ============================================================ */
   const STREET = { hustler: 1, dealer: 1, tweaker: 1, vagrant: 1, volatile: 1, thug: 1, gangster: 1, made: 1, mobster: 1 };
-  const SOFT = { tourist: 1, professional: 1, socialite: 1, exec: 1, merchant: 1, billionaire: 1, tycoon: 1, mobwife: 1 };
+  const SOFT = { tourist: 1, professional: 1, exec: 1, merchant: 1, billionaire: 1, tycoon: 1, mobwife: 1, tycoonwife: 1, heiress: 1 };
   function relOf(p) { try { return CBZ.cityRel ? CBZ.cityRel(p) : null; } catch (e) { return null; } }
   function relShift(p, kind, amt) { try { if (CBZ.cityRelShift) CBZ.cityRelShift(p, kind, amt); } catch (e) {} }
   function hash01(p, salt) {
@@ -1105,7 +1105,7 @@
     } else {
       const a = p.archetype || "";
       parts.base = -0.2;
-      parts.life = STREET[a] ? 0.25 : SOFT[a] ? -0.4 : -0.08;
+      parts.life = STREET[a] ? 0.25 : (SOFT[a] || p.affluent) ? -0.4 : -0.08;
       parts.money = (0.45 - (p.wealth != null ? p.wealth : 0.4)) * 0.5;
       let jc = ""; try { jc = (CBZ.cityPedJobClass && CBZ.cityPedJobClass(p)) || ""; } catch (e) { jc = ""; }
       parts.job = p.vagrant || a === "vagrant" ? 0.15 : jc ? -0.12 : 0;

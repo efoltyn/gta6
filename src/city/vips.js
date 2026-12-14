@@ -82,7 +82,7 @@
       guards: 0, cops: 2, suit: 0x2a3146,
       stops: ["cityhall", "bank"], club: false, form: [] },
     { kind: "star", title: "Star", tagColor: "#ff9ad5", lvl: [72, 80],
-      archetype: "socialite", job: "famous for being famous", wealth: 0.96, hp: 100,
+      archetype: "resident", affluent: true, gender: "f", job: "famous for being famous", wealth: 0.96, hp: 100,
       cash: [3000, 7000], valuables: ["Diamond Necklace", "Designer Bag"],
       guards: 1, guardKind: "suit", suit: 0xe9e3d6, gawk: true,
       stops: ["clothing", "jewelry"], club: true,
@@ -183,7 +183,7 @@
   function stashPed(p) {
     if (p._vipStash) return;
     p._vipStash = {
-      archetype: p.archetype, job: p.job, wealth: p.wealth, aggr: p.aggr,
+      archetype: p.archetype, affluent: !!p.affluent, job: p.job, wealth: p.wealth, aggr: p.aggr,
       armed: p.armed, weapon: p.weapon, ammo: p.ammo, kind: p.kind, cash: p.cash,
       hp: p.hp, maxHp: p.maxHp, baseSpeed: p.baseSpeed, valuables: p.valuables,
       snitch: p.snitch, gang: p.gang || null, faction: p.faction || null,
@@ -208,7 +208,7 @@
   }
   function restorePed(p) {
     const st = p._vipStash; if (!st) return;
-    p.archetype = st.archetype; p.job = st.job; p.wealth = st.wealth; p.aggr = st.aggr;
+    p.archetype = st.archetype; p.affluent = !!st.affluent; p.job = st.job; p.wealth = st.wealth; p.aggr = st.aggr;
     p.armed = st.armed; p.weapon = st.weapon; p.ammo = st.ammo; p.kind = st.kind;
     p.cash = st.cash; p.hp = Math.min(p.hp, st.maxHp); p.maxHp = st.maxHp;
     p.baseSpeed = st.baseSpeed; p.valuables = st.valuables; p.snitch = st.snitch;
@@ -369,6 +369,7 @@
     p.vipLvl = def.lvl[0] + ((rng() * (def.lvl[1] - def.lvl[0] + 1)) | 0);
     p.vipTitle = def.title;
     if (def.archetype) p.archetype = def.archetype;
+    if (def.affluent != null) p.affluent = !!def.affluent;
     p.job = def.job; p.wealth = def.wealth;
     p.aggr = def.fights ? 0.86 : 0.2;
     p.cash = def.cash[0] + ((rng() * (def.cash[1] - def.cash[0])) | 0);
@@ -562,13 +563,13 @@
     if (!p && S.fresh < 6 && CBZ.cityMakePed && A.root) {
       const sp = spawnPointFor(def, A, gang);
       try {
-        // the "Star" (def.archetype "socialite") is female-flavored (see the
-        // header doc's "shooting HER a spectacle") — a fresh body built for
-        // that slot should read as a woman. Every other principal keeps the
-        // default 48/52 split. Only matters on this fallback path: the usual
-        // case (draftPrincipal above) reuses an EXISTING body whose gender/
-        // build was already fixed at its original spawn.
-        p = CBZ.cityMakePed(sp.x, sp.z, rng, { wealth: 0.9, gender: def.archetype === "socialite" ? "f" : undefined });
+        // the "Star" (def.gender "f") is female-flavored (see the header doc's
+        // "shooting HER a spectacle") — a fresh body built for that slot should
+        // read as a woman. Every other principal keeps the default 48/52 split.
+        // Only matters on this fallback path: the usual case (draftPrincipal
+        // above) reuses an EXISTING body whose gender/build was already fixed
+        // at its original spawn.
+        p = CBZ.cityMakePed(sp.x, sp.z, rng, { wealth: 0.9, gender: def.gender, affluent: !!def.affluent });
         A.root.add(p.group); CBZ.cityPeds.push(p); S.fresh++;
       } catch (e) { p = null; }
     }

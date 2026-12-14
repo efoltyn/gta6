@@ -161,7 +161,7 @@
     const title = OWNER_TITLE[co.sector] || "executive";
     const owner = post(sp.x, sp.z, {
       src: "companies:owner", rng: rng, parent: A.root,
-      kind: "civilian", archetype: "socialite", job: title,
+      kind: "civilian", archetype: "exec", job: title,
       wealth: Math.min(0.97, 0.55 + rint(40) / 100), aggr: 0.16,    // money doesn't brawl
       guard: { x: sp.x, z: sp.z }, homeGuard: { x: sp.x, z: sp.z },
     });
@@ -285,7 +285,7 @@
     if (CBZ.cityOfficeClearManager) CBZ.cityOfficeClearManager(co.hq);   // the old manager seat is now the owner's
     heir.isCompanyOwner = true; heir.company = co.id;
     heir.job = OWNER_TITLE[co.sector] || "executive";
-    heir.archetype = "socialite"; heir.aggr = Math.min(heir.aggr || 0.2, 0.2);
+    heir.archetype = "exec"; heir.aggr = Math.min(heir.aggr || 0.2, 0.2);
     const sp = ownerSpawnPoint(co.hq);
     heir.homeGuard = { x: sp.x, z: sp.z }; heir.guard = { x: sp.x, z: sp.z };
     const prevIdentityId = co.owner && co.owner._identityId;

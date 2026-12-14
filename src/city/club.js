@@ -104,7 +104,7 @@
     if (!p) return 0;
     let d = Math.round((p.wealth || 0) * 16);                 // 0..~16 from wealth
     if (p.valuables && p.valuables.length) d += p.valuables.length * 4;   // visible ice
-    if (p.archetype === "tycoon" || p.archetype === "billionaire" || p.archetype === "socialite") d += 14;
+    if (p.archetype === "tycoon" || p.archetype === "billionaire" || p.archetype === "exec" || p.affluent) d += 14;
     return d;
   }
 

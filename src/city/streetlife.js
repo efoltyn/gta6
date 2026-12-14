@@ -1924,7 +1924,7 @@
     ped.pos.set(S.x[r], S.y[r], S.z[r]); if (CBZ.bodyTeleported) CBZ.bodyTeleported(ped);
     ped.group.rotation.y = S.yaw[r];
     // a new ordinary person (no role from the rig's last life; level.js deals one)
-    ped.archetype = "resident"; ped.job = null; ped.gang = null; ped.vendor = null; ped.vagrant = false;
+    ped.archetype = "resident"; ped.affluent = false; ped.job = null; ped.gang = null; ped.vendor = null; ped.vagrant = false;
     ped.bounty = 0; ped.bountyTag = null; ped._castFit = null; ped._wornOutfit = null; ped._dayCast = null; ped._role = null; ped._work = null;
     ped.rage = null; ped.mem = null; ped.alarmed = 0; ped.fear = 0; ped.surrender = false;
     ped.state = "walk"; ped.path = null; ped.finalGoal = null; ped.pause = 0;

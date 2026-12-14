@@ -349,13 +349,13 @@
   const EXTORT_BARK = ["This block's ours, pay up.", "Protection ain't free.", "You owe rent on this corner.", "Hand it over, we'll keep you safe."];
 
   // is a ped a BUSINESS FRONT — a shopkeeper/vendor or a well-off operator
-  // (tycoon/billionaire/socialite/business identity)? the Carrozza Family's whole WHY
+  // (tycoon/billionaire/exec/affluent/business identity)? the Carrozza Family's whole WHY
   // is the protection racket on legit business, so it shakes these down first.
   function isBizFront(p) {
     if (!p) return false;
     if (p.vendor || p.kind === "vendor") return true;
     const a = p.archetype;
-    if (a === "tycoon" || a === "billionaire" || a === "socialite") return true;
+    if (a === "tycoon" || a === "billionaire" || a === "exec" || p.affluent || p.isCompanyOwner || p._milli) return true;
     if (p.business || p.owner) return true;
     return false;
   }

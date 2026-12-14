@@ -76,9 +76,10 @@
     if (ped.gang) return ped.archetype === "dealer" ? "dealer" : "gangster";
     const a = ped.archetype;
     if (a === "dealer" || a === "hustler") return "dealer";
-    if (ped._role === "clubgoer" || a === "socialite" || ped.job === "out on the town") return "clubgoer";
+    if (ped._role === "clubgoer" || ped.job === "out on the town") return "clubgoer";
     const JK = CBZ.cityJobKinds;                    // aigoals' job→lot vocabulary
     if (JK && JK[ped.job]) return "worker";
+    if (ped.affluent) return "clubgoer";
     return "drifter";                               // no fixed life — stays emergent
   }
   // the activity this identity OWES the hour. salt (0..1, per identity) keeps
@@ -270,6 +271,7 @@
     e.k = castKey(ped);
     e.salt = (ped._sched && ped._sched.salt) || e.salt || rng();
     e.name = ped.name; e.arch = ped.archetype; e.job = ped.job;
+    e.aff = ped.affluent ? 1 : 0;
     e.wealth = ped.wealth || 0.3; e.aggr = ped.aggr || 0.3; e.drug = !!ped.drugUser;
     e.cash = ped.cash | 0; e.known = !!ped.nameKnown;
     // W5: gender + the longHair roll (peds.js makePed) — compact ints, same as
@@ -388,8 +390,10 @@
     best = bestM || best;
     if (!best) return;
     fastForward(best);
-    ped.name = best.name || ped.name;
-    ped.archetype = best.arch || ped.archetype;
+    ped.name = best.name ? String(best.name).replace(/\s*\(Socialite\)\s*$/i, "") : ped.name;
+    const legacyAff = String(best.arch || "").toLowerCase() === "socialite";
+    ped.archetype = legacyAff ? "professional" : (best.arch || ped.archetype);
+    ped.affluent = !!(best.aff || legacyAff);
     ped.job = best.job || ped.job;
     if (best.wealth != null) ped.wealth = best.wealth;
     if (best.aggr != null) ped.aggr = best.aggr;
@@ -541,6 +545,9 @@
       for (let i = 0; i < obj.ids.length && list.length < CAP; i++) {
         const e = obj.ids[i];
         if (!e || !e.sid || !e.name || led[e.sid]) continue;
+        // migrate legacy saved entries that carried the removed "(Socialite)" tag/archetype
+        if (/\(Socialite\)\s*$/i.test(String(e.name))) e.name = String(e.name).replace(/\s*\(Socialite\)\s*$/i, "");
+        if (String(e.arch || "").toLowerCase() === "socialite") { e.arch = "professional"; e.aff = 1; }
         e.alive = true;
         led[e.sid] = e; list.push(e);
         const m = /^p(\d+)$/.exec(e.sid);

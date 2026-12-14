@@ -437,8 +437,8 @@
   //  WEALTH / BOUNTY ASSIGNMENT (econ helpers from Agent 1, fully guarded)
   // ------------------------------------------------------------
   //  WHO a ped is decides what they carry. Most people stay modest; a small slice
-  //  of the well-dressed crowd are secret WHALES (a tycoon with a Patek, a
-  //  socialite with a 7-figure ring) so robbing/looting/killing is occasionally a
+  //  of the well-dressed crowd are secret WHALES (a tycoon with a Patek, an
+  //  affluent whale with a 7-figure ring) so robbing/looting/killing is occasionally a
   //  jackpot — never the norm. A rare ped is a wanted FUGITIVE worth a bounty paid
   //  to YOU on their death (you can get insanely rich killing the right person, even
   //  by accident). All econ calls are guarded (rollCashFor/rollValuables are added
@@ -454,25 +454,25 @@
 
   // FALLBACK cash-by-who (used only if econ.rollCashFor is absent). Mirrors the
   // shared contract's tiers: poor → boss/tycoon.
-  function fallbackCashFor(archetype, wealth, r) {
+  function fallbackCashFor(archetype, wealth, r, affluent) {
     const a = archetype || "resident";
     if (a === "boss" || a === "tycoon" || a === "billionaire") return 10000 + ((r() * 80000) | 0);
     if (a === "mobster" || a === "made") return 5000 + ((r() * 35000) | 0);
     if (a === "dealer") return 1500 + ((r() * 13500) | 0);
-    if (a === "socialite") return 800 + ((r() * 4000) | 0);
+    if (affluent) return 800 + ((r() * 4000) | 0);
     const econ = CBZ.cityEcon;
     return econ ? econ.rollCash(wealth) : (5 + ((r() * 45) | 0));
   }
 
   // FALLBACK valuables-by-who (used only if econ.rollValuables is absent). Keeps
   // the mega-items RARE so "occasionally insanely rich" stays a jackpot.
-  function fallbackValuables(archetype, wealth, r) {
+  function fallbackValuables(archetype, wealth, r, affluent) {
     const a = archetype || "resident", out = [];
     if (a === "tycoon" || a === "billionaire") {
       out.push(LUX_WATCH[(r() * LUX_WATCH.length) | 0]);
       if (r() < 0.4) out.push("Briefcase of Cash");
       if (r() < 0.15) out.push("Bearer Bonds");
-    } else if (a === "socialite") {
+    } else if (affluent) {
       out.push("Engagement Ring");
       if (r() < 0.6) out.push("Designer Bag");
       if (r() < 0.3) out.push("Tennis Bracelet");
@@ -493,15 +493,17 @@
     return out;
   }
 
-  // roll an upgraded RARE high-wealth archetype off a generic well-dressed ped.
-  // Returns a tycoon/billionaire/socialite tag (with matching wealth bump) a small
-  // % of the time, else null (keep MOST peds modest). Deterministic stream (r).
+  // roll an upgraded RARE high-wealth tier off a generic well-dressed ped.
+  // Returns a tycoon/billionaire tag or silent affluent whale flag (with matching
+  // wealth bump) a small % of the time, else null (keep MOST peds modest).
+  // Deterministic stream (r) — same draw count as before.
+  const AFFLUENT_JOBS = ["executive", "investor", "banker", "lawyer", "accountant"];
   function rollRareArchetype(baseArch, wealth, r) {
     // only the visibly well-off get promoted, and even then rarely.
     if (wealth < 0.8) return null;
     const x = r();
     if (x < 0.06) return { archetype: r() < 0.5 ? "tycoon" : "billionaire", wealth: 0.97 + r() * 0.03 };
-    if (x < 0.14) return { archetype: "socialite", wealth: 0.93 + r() * 0.06 };
+    if (x < 0.14) return { affluent: true, wealth: 0.93 + r() * 0.06 };
     return null;
   }
 
@@ -813,6 +815,7 @@
     if (roleHash(ped, 0xB0DD) >= streetShare(BUM_SHARE, d)) return false;
     clearCastCache(ped);
     ped.vagrant = true;                          // cops/quests read it (move-along)
+    ped.affluent = false;
     ped.archetype = "vagrant";
     // `job` STAYS NULL, and this is the one place this cast diverges from the
     // two older producers (both write job:"panhandling"). level.js's own law is
@@ -925,13 +928,13 @@
     return true;
   };
 
-  // DEFINITIONALLY-FEMALE archetypes — the wife/socialite identities family.js
+  // DEFINITIONALLY-FEMALE archetypes — the wife/heiress identities family.js
   // and social.js spawn for a boss/tycoon's household (mirrors ARCH_DRIP's
   // wife-tier keys further down this file). A ped cast as one of these is
-  // always a woman; every other archetype splits ~48/52 (see makePed's gender
-  // roll below).
+  // always a woman unless opts.gender overrides; every other archetype splits
+  // ~48/52 (see makePed's gender roll below).
   const FEMALE_ARCH = {
-    socialite: 1, mobwife: 1, "mob-wife": 1, bosswife: 1, kingpinwife: 1,
+    mobwife: 1, "mob-wife": 1, bosswife: 1, kingpinwife: 1,
     tycoonwife: 1, heiress: 1, richwoman: 1, "rich woman": 1,
   };
 
@@ -940,7 +943,7 @@
     const ag = A0();
     // GENDER: who this ped IS — drives makeCharacter's build/hair below, the
     // name pool, and (via cityOutfitFor's sex flag, further down) the
-    // nightlife dress branch. Forced female for the wife/socialite archetypes
+    // nightlife dress branch. Forced female for the wife/heiress archetypes
     // above; everyone else draws off the SAME deterministic stream (r) every
     // other appearance roll here uses — never Math.random.
     const gender = opts.gender || (FEMALE_ARCH[opts.archetype] ? "f" : (r() < 0.48 ? "f" : "m"));
@@ -1063,9 +1066,10 @@
       opts.archetype == null && opts.armed == null && opts.weapon == null && r() < 0.007;
     if (nightmare) aggr = Math.max(aggr, 0.89 + r() * 0.08);   // ≥ violent band — full agency
     // WHO this ped is drives WHAT they carry. A boss/dealer carries mobster-tier
-    // cash; a rare well-dressed ped is a secret tycoon/socialite WHALE. Resolve the
-    // effective archetype + final wealth FIRST so cash/valuables/bounty all agree.
+    // cash; a rare well-dressed ped is a secret tycoon or affluent WHALE. Resolve the
+    // effective archetype + affluent tier + final wealth FIRST so cash/valuables/bounty all agree.
     let archetype = opts.archetype || "resident";
+    let affluent = !!opts.affluent;
     let mWealth = wealth;
     // gang members carry crew-tier money + ice: the BOSS reads boss-tier (set via
     // opts.isBoss/rank, or the "gang boss" job gangs.js stamps before flipping the
@@ -1076,9 +1080,13 @@
     else if (opts.archetype === "dealer") archetype = "dealer";
     else if (opts.gang) archetype = (opts.rank === "lt" || opts.rank === "enforcer" || _madeJob) ? "mobster" : "dealer";
     if (opts.archetype == null && !opts.gang && !opts.vendor) {
-      // a small slice of the visibly well-off become RARE jackpot archetypes.
+      // a small slice of the visibly well-off become RARE jackpot whales.
       const rare = rollRareArchetype(archetype, wealth, r);
-      if (rare) { archetype = rare.archetype; mWealth = rare.wealth; }
+      if (rare) {
+        if (rare.archetype) archetype = rare.archetype;
+        if (rare.affluent) affluent = true;
+        mWealth = rare.wealth;
+      }
     }
     // CANONICAL WARDROBE (outfits.js): people whose POSITION dictates their
     // cloth dress the part — a street tycoon wears the actual tux (not a
@@ -1104,7 +1112,7 @@
     if (CBZ.cityOutfitFor && CBZ.cityRecolorRig) {
       // age/band ride along so the wardrobe can refuse to put a four-year-old
       // in a tailored suit or a hi-vis work vest. Absent = adult, as before.
-      const fit = CBZ.cityOutfitFor({ archetype, job: opts.job, gang: opts.gang, vendor: opts.vendor, rng: r, seed: (skin ^ outfit) | 0, sex: gender, age: ageYears, band: (ch && ch.band) || "adult" });
+      const fit = CBZ.cityOutfitFor({ archetype, affluent, job: opts.job, gang: opts.gang, vendor: opts.vendor, rng: r, seed: (skin ^ outfit) | 0, sex: gender, age: ageYears, band: (ch && ch.band) || "adult" });
       if (fit && fit.colors) {
         if (ch) CBZ.cityRecolorRig(ch, fit.colors, fit);
         else _deferredFit = fit;
@@ -1118,14 +1126,15 @@
     }
     // cash: econ.rollCashFor(archetype, wealth, r) when present, else a who-aware
     // fallback (boss/tycoon fat, dealer big, ordinary modest). Guarded per contract.
+    const econOpts = affluent ? { affluent: true } : null;
     let cash = opts.cash != null ? opts.cash
-      : (econ && econ.rollCashFor ? econ.rollCashFor(archetype, mWealth, r) : fallbackCashFor(archetype, mWealth, r));
+      : (econ && econ.rollCashFor ? econ.rollCashFor(archetype, mWealth, r, econOpts) : fallbackCashFor(archetype, mWealth, r, affluent));
     /* E4 CIRCULATION (sim/npcecon.js) — THE SPAWN-SIDE MONEY PRINTER.
 
        The comment here used to claim this "closes the robbery money-printer
        (strip-mine a district and its FUTURE spawns carry less)". It closed it
        for RESIDENTS AND NOBODY ELSE: the gate was `archetype === "resident"`,
-       so every tycoon, mobster, dealer, socialite, tourist and panhandler kept
+       so every tycoon, mobster, dealer, affluent whale, tourist and panhandler kept
        spawning with cash minted straight out of economy.js's rollCashFor, and
        a district you had stripped to the floor went on producing them at full
        richness forever. Same fault class the ransom had, one layer down.
@@ -1156,7 +1165,7 @@
     let _cashScaled = false, _cashDk = null;
     if (opts.cash == null && CBZ.npcEcon && econ && econ.districtAt) {
       _cashDk = econ.districtAt(x, z);
-      if (archetype === "resident" && CBZ.npcEcon.drawCash) {
+      if (archetype === "resident" && !affluent && CBZ.npcEcon.drawCash) {
         // A RESIDENT IS THE COHORT. Not a roll to be scaled — the cohort's own
         // live per-head mean IS the honest answer for the majority archetype,
         // and this path is unchanged from the day it shipped.
@@ -1173,7 +1182,7 @@
     // valuables: array of item NAMES this ped carries (watch/ring/chain/etc). Most
     // people none/Phone; the whales carry a luxury jackpot. Guarded per contract.
     const valuables = opts.valuables != null ? opts.valuables
-      : (econ && econ.rollValuables ? (econ.rollValuables(archetype, mWealth, r) || []) : fallbackValuables(archetype, mWealth, r));
+      : (econ && econ.rollValuables ? (econ.rollValuables(archetype, mWealth, r, econOpts) || []) : fallbackValuables(archetype, mWealth, r, affluent));
     let loot = opts.loot || null;
     if (!loot && econ && r() < (mWealth > 0.7 ? 0.6 : 0.22)) loot = econ.randomLoot(mWealth > 0.7);
     // BOUNTY: a rare ped is a wanted fugitive worth $ paid to YOU on their death.
@@ -1189,10 +1198,11 @@
     // packing — a fugitive nearly always is, and the rich more often.
     const armed = nightmare || (opts.armed != null ? opts.armed
       : (bounty > 0 ? r() < 0.85 : r() < (0.14 + mWealth * 0.10)));
-    // a RARE jackpot archetype (tycoon/socialite/billionaire) isn't part of the
-    // castTraits vocabulary — pin it so the trait roll can't wash it back to a plain
-    // resident. Otherwise let castTraits derive the social archetype as before.
-    const rareArch = (archetype === "tycoon" || archetype === "billionaire" || archetype === "socialite") ? archetype : null;
+    // a RARE jackpot archetype (tycoon/billionaire) isn't part of the castTraits
+    // vocabulary — pin it so the trait roll can't wash it back to a plain resident.
+    // An affluent whale pins to "professional" (real white-collar class, no gimmicky
+    // label) so the r() stream stays aligned and they never get recast as a mechanic.
+    const rareArch = (archetype === "tycoon" || archetype === "billionaire") ? archetype : (affluent && archetype === "resident" ? "professional" : null);
     const traits = CBZ.castTraits ? CBZ.castTraits.rollCity(r, {
       aggr, archetype: rareArch || opts.archetype, job: opts.job, behavior: opts.behavior,
       reactivity: opts.reactivity, drugUser: opts.drugUser,
@@ -1207,6 +1217,9 @@
     // life, not a bug. Street archetypes (tweaker/hustler/dealer) keep their
     // hustle — only the resident mass is recast. Deterministic from the stream.
     let job = traits.job || opts.job || "between jobs";
+    if (affluent && !opts.job) {
+      job = AFFLUENT_JOBS[Math.abs((skin ^ outfit) | 0) % AFFLUENT_JOBS.length];
+    }
     let jobRecast = false;
     if (job === "between jobs" && !opts.gang && !opts.vendor &&
         (traits.archetype || opts.archetype || "resident") === "resident" && r() < 0.85) {
@@ -1246,7 +1259,7 @@
       ageYears: ageYears, child: isChild, band: (ch && ch.band) || "adult",
       _longHair: longHair, // W5: persisted by schedule.js's ledger (deal-in restores it)
       tag, outfit, skin, kind: opts.kind || "civilian", milRank,
-      aggr, wealth: mWealth, valuables, bounty, bountyTag,
+      aggr, wealth: mWealth, valuables, bounty, bountyTag, affluent,
       archetype: rareArch || traits.archetype || opts.archetype || "resident",
       job,
       behavior: traits.behavior || opts.behavior || null,
@@ -1342,7 +1355,7 @@
   // The velvet rope only works if MOST people fail it. cityPedDrip(ped) scores a
   // ped from WHO THEY ARE — wealth + archetype + the jewellery/valuables they
   // visibly carry — so an ordinary/poor ped lands well UNDER CBZ.CITY.CLUB_DRIP
-  // (turned away) and only the visibly-rich (tycoon/socialite/boss, iced out)
+  // (turned away) and only the visibly-rich (tycoon/affluent/boss, iced out)
   // clear it. Tuned against the same wearable drip values economy.js uses for the
   // player, so the line reads consistently with the player's own fit.
   //
@@ -1350,16 +1363,16 @@
   //   • a plain resident (wealth ~0.2-0.5, no ice)  → ~5-13   (REJECTED)
   //   • a well-off generic (wealth ~0.85, a Rolex)  → ~25-35  (borderline)
   //   • a dealer/mobster w/ a gold chain            → ~22-34
-  //   • a tycoon/socialite/boss w/ luxe valuables   → ~45-80+ (clears, often VIP)
+  //   • a tycoon/affluent/boss w/ luxe valuables    → ~45-80+ (clears, often VIP)
   //
   // Cheap + deterministic: the result is cached on ped._drip (keyed to the
   // valuables list length so a re-roll / loot change re-computes). Pure read —
   // no allocation on the hot path, safe to call from the club's per-frame line.
   const ARCH_DRIP = {
     // visibly elite — a fit + ice that reads RICH on sight
-    tycoon: 22, billionaire: 26, socialite: 20, mobwife: 24, "mob-wife": 24,
+    tycoon: 22, billionaire: 26, mobwife: 24, "mob-wife": 24,
     bosswife: 22, kingpinwife: 24, tycoonwife: 22, heiress: 20, richwoman: 18, "rich woman": 18,
-    boss: 16, underboss: 14, kingpin: 16, capo: 11, made: 11,
+    boss: 16, underboss: 14, kingpin: 16, capo: 11, made: 11, exec: 18,
     // street money — some flash, not velvet-rope flash
     mobster: 8, dealer: 7, trapper: 7, merchant: 6, tourist: 4,
   };
@@ -1391,7 +1404,7 @@
     // wealth curve: super-linear so the poor stay LOW and the rich pull ahead.
     // w=0.3 → ~2, w=0.5 → ~5, w=0.85 → ~14, w=1.0 → ~20.
     let d = base + Math.round(w * w * 20);
-    d += ARCH_DRIP[ped.archetype] || 0;
+    d += Math.max(ARCH_DRIP[ped.archetype] || 0, ped.affluent ? 20 : 0);
     if (vals) for (let i = 0; i < vals.length; i++) d += valuableDrip(vals[i]);
     if (d < 0) d = 0;
     ped._drip = d; ped._dripKey = vKey;
@@ -1417,7 +1430,7 @@
     opts.wealth = Math.max(0.02, Math.min(1, richWealth(r) * 0.55 + d.wealth * 0.6 + (r() - 0.5) * 0.12));
     if (d.kind === "core") {
       // the strip: gawking tourists on top of the wealth boost (the boost alone
-      // makes rollRareArchetype promote more tycoons/socialites here).
+      // makes rollRareArchetype promote more tycoons/affluent whales here).
       if (r() < 0.2) { opts.archetype = "tourist"; opts.job = "tourist"; opts._role = "tourist"; opts.outfit = pick(BRIGHTS, r()); }
     } else if (d.kind === "industrial") {
       // docks/works: shift-workers, modest pockets — thin pickings, few eyes.
@@ -1629,11 +1642,11 @@
     if (!_nightShift) {
       // DAWN: the night cast washes off — the saved daytime person comes back.
       const dc = ped._dayCast;
-      if (dc) { ped.archetype = dc.archetype; ped.job = dc.job; ped.wealth = dc.wealth; ped.aggr = dc.aggr; ped._dayCast = null; }
+      if (dc) { ped.archetype = dc.archetype; ped.affluent = !!dc.affluent; ped.job = dc.job; ped.wealth = dc.wealth; ped.aggr = dc.aggr; ped._dayCast = null; }
       return true;
     }
     // DUSK: stash the daytime person once, then deal the night cast by district.
-    if (!ped._dayCast) ped._dayCast = { archetype: ped.archetype, job: ped.job, wealth: ped.wealth, aggr: ped.aggr };
+    if (!ped._dayCast) ped._dayCast = { archetype: ped.archetype, affluent: !!ped.affluent, job: ped.job, wealth: ped.wealth, aggr: ped.aggr };
     const ag = A0();
     if (d.kind === "projects" || d.kind === "industrial") {
       // the predators' shift: the street economy works nights, tempers run
@@ -1642,20 +1655,21 @@
       if (x < 0.20) { ped.archetype = "dealer"; ped.job = "slinging"; }
       else if (x < 0.34) { ped.archetype = "hustler"; ped.job = "working an angle"; }
       else if (x < 0.46) { ped.archetype = "tweaker"; ped.job = "chasing a fix"; }
+      ped.affluent = false;
       ped.aggr = rollAggr((ag.meanCivilian != null ? ag.meanCivilian : 0.24) + 0.2, (ag.spreadCivilian || 0.2) + 0.08);
       ped.wealth = Math.min(ped.wealth, 0.3);
     } else if (d.kind === "core") {
       // the party crowd: dressed-up money out under the neon, drifting toward
       // the rope — fat marks, big drip, plenty of witnesses.
       ped.wealth = Math.max(ped.wealth, 0.5 + r() * 0.35);
-      if (r() < 0.08) ped.archetype = "socialite";       // the rare night whale
+      if (r() < 0.08) { ped.affluent = true; ped.wealth = Math.max(ped.wealth, 0.94); }  // the rare night whale
       ped.job = "out on the town";
       if (r() < 0.4) ped._role = "clubgoer";             // heads for the velvet rope
     } else {
       // residential/commercial after dark: the daytime faces go IN. Tourists
-      // and socialites don't wander dark side streets — they become locals
-      // hurrying home, which is exactly what thins the herd of easy marks.
-      if (ped.archetype === "tourist" || ped.archetype === "socialite") { ped.archetype = "resident"; ped.job = "in for the night"; }
+      // and affluent night crowd don't wander dark side streets — they become
+      // locals hurrying home, which is exactly what thins the herd of easy marks.
+      if (ped.archetype === "tourist" || ped.affluent) { ped.archetype = "resident"; ped.affluent = false; ped.job = "in for the night"; }
     }
     return true;
   };

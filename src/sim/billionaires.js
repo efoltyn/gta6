@@ -303,7 +303,7 @@
     const spNameRaw = mintName(spGender);
     const spName = surname ? (firstOf(spNameRaw) + " " + surname) : spNameRaw;
     const spouse = mintIdentity({
-      name: spName, gender: spGender, archetype: "socialite", job: "spouse of " + co.name,
+      name: spName, gender: spGender, archetype: "exec", affluent: true, job: "spouse of " + co.name,
       wealth: 0.9, aggr: 0.1, cash: 3000 + Math.round(rng() * 7000),
     });
     let spouseSid = null;

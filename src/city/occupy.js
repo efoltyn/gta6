@@ -656,7 +656,7 @@
     clerk: { job: "office worker", archetype: "worker", aggr: 0.1, armed: false, wealth: 0.45, pose: "table" },
     receptionist: { job: "receptionist", archetype: "worker", aggr: 0.08, armed: false, wealth: 0.42, pose: "table" },
     boss: { job: "boss", archetype: "exec", aggr: 0.45, armed: true, weapon: "Pistol", hp: 220, wealth: 0.92, pose: "table" },
-    owner: { job: "executive", archetype: "socialite", aggr: 0.16, armed: false, wealth: 0.85, pose: "table" },
+    owner: { job: "executive", archetype: "exec", aggr: 0.16, armed: false, wealth: 0.85, pose: "table" },
     official: { job: "official", archetype: "exec", aggr: 0.14, armed: false, wealth: 0.8, pose: "table" },
     officer: { job: "commanding officer", archetype: "military", aggr: 0.6, armed: true, weapon: "Pistol", hp: 200, wealth: 0.55, pose: "table" },
     family: { job: "family", archetype: "civilian", aggr: 0.1, armed: false, wealth: 0.7, pose: "stand" },
