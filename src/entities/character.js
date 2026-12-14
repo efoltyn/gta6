@@ -3921,7 +3921,7 @@
       // THE BUST: a lobe each side, full below (a short underside) and sloping
       // away to the collarbone above, ~4 cm proud on an average woman (was
       // 1.9: under a shirt it did not read at all)
-      const aboveBelt = S.adultF ? sm01((S.base + k * S.sp - S.pTop) / (0.065 * S.vs)) : 1;
+      const aboveBelt = sm01((S.base + k * S.sp - S.pTop) / (0.065 * S.vs));
       if (S.adultF) {
         // Broad base over the ribs with a lower, outward-facing apex.
         // The cloth bridges the sternum and rolls under the chest.
@@ -4307,9 +4307,15 @@
       return far ? [r[0], r[2], r[3]] : r;
     }
     const shell = part === "jacket" || part === "band" || part === "vest";
+    // The torso / waist mesh only tucks a short collar into the top of the
+    // pelvis above the hip-follow morph zone: extending it down to S.yBot
+    // (~12 cm below the waistband, through the glutes) made the rigid lower
+    // shirt pop out through the buttocks whenever pelvisFollowMorphs or
+    // counter-rotating pelvis yaw animated a run stride.
+    const yTuck = Math.max(S.yBot, S.pTop - 0.022 * S.vs);
     let y0, y1, n;
-    if (part === "chest") { y0 = S.chestBot > S.base + 0.001 ? S.chestBot : S.yBot; y1 = S.yTop; n = TORSO_COUNTS[S.chestBot > S.base + 0.001 ? "chestTop" : "chest"][far]; }
-    else if (part === "waist") { y0 = S.yBot; y1 = S.chestBot + WAIST_TUCK; n = TORSO_COUNTS.waist[far]; }
+    if (part === "chest") { y0 = S.chestBot > S.base + 0.001 ? S.chestBot : yTuck; y1 = S.yTop; n = TORSO_COUNTS[S.chestBot > S.base + 0.001 ? "chestTop" : "chest"][far]; }
+    else if (part === "waist") { y0 = Math.min(yTuck, S.chestBot - 0.02 * S.vs); y1 = S.chestBot + WAIST_TUCK; n = TORSO_COUNTS.waist[far]; }
     else { y0 = spec.y0; y1 = Math.min(spec.y1, S.yTop); n = TORSO_COUNTS[part][far]; }
     const off = shell ? spec.off : 0;
     /* THE JACKET COVERS THE SEAT. A suit jacket hangs to about the bottom of
@@ -4361,6 +4367,16 @@
     };
     const relief = function (y) { const k = (y - S.base) / S.sp; return featZ(S, k, 0.42, 1) - featZ(S, k, 0.42, -1); };
     let ys = sampleYs(ringAt, relief, y0, y1, n);
+    if ((part === "chest" || part === "waist") && y0 < S.pTop + 0.005 * S.vs) {
+      // Explicit waistband seam rings so the shirt meets pTop cleanly without
+      // chord-cutting across the pelvis rim or poking out during run twist.
+      const seamYs = far
+        ? [y0, S.pTop - 0.002 * S.vs, S.pTop + 0.005 * S.vs]
+        : [y0, S.pTop - 0.010 * S.vs, S.pTop - 0.002 * S.vs, S.pTop + 0.005 * S.vs];
+      for (const sy of seamYs) if (sy >= y0 - 1e-6 && sy <= y1 + 1e-6) ys.push(sy);
+      ys.sort((a, b) => a - b);
+      ys = ys.filter((y, i) => i === 0 || i === ys.length - 1 || y - ys[i - 1] > 0.002 * S.vs);
+    }
     if (part === "jacket") {
       // A JACKET HUGGING THE BODY HAS ITS RINGS WHERE THE BODY HAS ITS RINGS:
       // two lofts sampled at different heights are two different chords of the
@@ -4497,7 +4513,40 @@
             }
           }
         }
-        else if (part !== "collar") z += featZ(S, R.k, p.xn, p.c) * shellRelief;
+        else if (part !== "collar") {
+          z += featZ(S, R.k, p.xn, p.c) * shellRelief;
+          // Keep the tucked shirt/waist skirt strictly inside the pelvis across
+          // standing rest, gluteal cleft indentation, running pelvis yaw
+          // (±0.25 rad), and pelvisFollowMorphs hip articulation.
+          if ((part === "chest" || part === "waist") && y < S.pTop + 0.003 * S.vs) {
+            const rr = Math.hypot(x, z);
+            if (rr > 1e-5) {
+              const P = S.pel(Math.max(S.pBot, Math.min(y, S.pTop)));
+              const dx = x / rr, dz = z / rr;
+              const pelRad = (yaw) => {
+                const cs = Math.cos(yaw), sn = Math.sin(yaw);
+                const rx = dx * cs + dz * sn, rz = -dx * sn + dz * cs;
+                const zz = rz >= 0 ? P.zf : P.zb;
+                let rp = 1 / Math.pow(Math.pow(Math.abs(rx) / P.a, P.n) + Math.pow(Math.abs(rz) / zz, P.n), 1 / P.n);
+                if (rz < 0) {
+                  const fz = pelvisFeatZ(S, Math.min(y, S.pTop), (rx * rp) / P.a, rz);
+                  if (fz > 0) rp -= fz * Math.abs(rz);
+                }
+                return rp;
+              };
+              const rpRest = pelRad(0);
+              const rpRot = Math.min(rpRest, pelRad(0.25), pelRad(-0.25));
+              const wRot = sm01((S.pTop + 0.003 * S.vs - y) / (0.005 * S.vs));
+              const tIn = cl01((S.pTop - y) / (0.022 * S.vs));
+              const pad = (0.002 + 0.004 * wRot + 0.014 * tIn) * S.vs;
+              const rMax = lerpN(rpRest, rpRot, wRot) - pad;
+              if (rr > rMax && rMax > 0.01) {
+                const sc = rMax / rr;
+                x *= sc; z *= sc;
+              }
+            }
+          }
+        }
         if (lap && p.c > 0.15) z += lapelRoll(S, lap, p.x, 1 - v) * Math.min(1, (p.c - 0.15) / 0.3);
         if (R.lift) y += R.lift * sm01((p.c + 0.15) / 0.55);   // the jacket's cutaway front (partRings)
         if (armIn) { _jc[0] = x; _jc[1] = z; jacketFit(S, y, _jc, armIn); x = _jc[0]; z = _jc[1]; }
