@@ -8670,7 +8670,7 @@
         if (p._spawnHidden) { p.group.visible = false; _pendingSpawnReveal.push(p); }
         else if (p.group.visible !== false) { if (hd2 >= hideD2) p.group.visible = false; }
         else if (hd2 < preVisD2) { if (g.state !== "playing") p.group.visible = true; else _pendingVisReveal.push(p); }
-        if (hd2 < ANIM_D2) animChar(p.char, p._mv ? p._mv.gs : (p.speed || 0), dt);
+        if (p.group.visible !== false && p.enterT <= 0) animChar(p.char, p._mv ? p._mv.gs : (p.speed || 0), dt);
         continue;
       }
       /* A BODY GOING THROUGH A DOOR IS OWNED BY THE DOOR (city/boarding.js).

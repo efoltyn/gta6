@@ -35,7 +35,12 @@
   const g = CBZ.game;
   const tmp = new THREE.Vector3();
 
-  const COP_R = 0.5, ANIM_D2 = 70 * 70;
+  const COP_R = 0.5, ANIM_D2 = 70 * 70, COP_VIS_ANIM_D2 = 220 * 220;
+  function copAnim(c, camx, camz) {
+    if (!c || !c.pos) return false;
+    const dx = c.pos.x - camx, dz = c.pos.z - camz, d2 = dx * dx + dz * dz;
+    return d2 < ANIM_D2 || (!!(c.group && c.group.visible !== false) && d2 < COP_VIS_ANIM_D2);
+  }
   /* THE WORLD THE FORCE POLICES. Gang City's arena, or the island in force
      presented as a town (world/island_town.js): the same department, its
      bodies hung on that world's root and walking that world's streets. The
@@ -3893,7 +3898,7 @@
       // Keep the hidden foot rig out of patrol/targeting until the aircraft has
       // physically landed and releaseChopperPilot returns them to the precinct.
       if (!c._lawReg) LAW.enlist(c);
-      _dt = dt; _near = (c.pos.x - camx) * (c.pos.x - camx) + (c.pos.z - camz) * (c.pos.z - camz) < ANIM_D2;
+      _dt = dt; _near = copAnim(c, camx, camz);
       if (c._airPilot) { c.sees = false; c.curTarget = null; c.speed = 0; continue; }
       // Same contract for the SWAT van: these are real, named roster actors,
       // but the van owns their transform until its rear doors open.
@@ -3949,7 +3954,7 @@
         c._radioT -= dt;
         c.sees = false;
         const lk = g.cityLastKnown;
-        const nearR = (c.pos.x - camx) * (c.pos.x - camx) + (c.pos.z - camz) * (c.pos.z - camz) < ANIM_D2;
+        const nearR = copAnim(c, camx, camz);
         standIdle(c, lk ? Math.atan2(lk.x - c.pos.x, lk.z - c.pos.z) : c.group.rotation.y, dt, nearR);
         if (nearR) radioPose(c.char);
         continue;
@@ -3960,7 +3965,7 @@
       //      to the cruiser before the unit rolls (then returns to the pool).
       if (c._post) {
         const post = c._post;
-        const nearB = (c.pos.x - camx) * (c.pos.x - camx) + (c.pos.z - camz) * (c.pos.z - camz) < ANIM_D2;
+        const nearB = copAnim(c, camx, camz);
         // A ROADBLOCK is staged against a live pursuit, so its officers are
         // always gunned up. A STANDING post (a highway checkpoint) is not: an
         // officer waving traffic through with a rifle out reads as martial
@@ -4047,7 +4052,7 @@
         }
       }
 
-      const near = (c.pos.x - camx) * (c.pos.x - camx) + (c.pos.z - camz) * (c.pos.z - camz) < ANIM_D2;
+      const near = copAnim(c, camx, camz);
 
       // ---- behaviour ----
       if (c.giveUp) {

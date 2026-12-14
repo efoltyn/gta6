@@ -1931,10 +1931,11 @@
     if (ped.target) ped.target.set(S.x[r] + Math.sin(S.yaw[r]) * 4, 0, S.z[r] + Math.cos(S.yaw[r]) * 4);
     const sp = Math.hypot(S.vx[r], S.vz[r]);
     if (CBZ.moves && CBZ.moves.motor) {
-      try { const mv = CBZ.moves.motor(ped); CBZ.moves.reset(mv, ped.pos); mv.vx = S.vx[r]; mv.vz = S.vz[r]; mv.speed = sp; mv.yaw = S.yaw[r]; } catch (e) {}
+      try { const mv = CBZ.moves.motor(ped); CBZ.moves.reset(mv, ped.pos); mv.vx = S.vx[r]; mv.vz = S.vz[r]; mv.speed = sp; mv.gs = sp; mv.yaw = S.yaw[r]; } catch (e) {}
     }
     paintRig(ped, S.look[r]);
     if (CBZ.setCharPose && ped.char) CBZ.setCharPose(ped.char, "stand");
+    if (ped.char && sp > 0.25) ped.char.phase = (((S.phase[r] || 0) % 1) + 1) % 1 * TAU;
     ped._streetRow = r;
     ent.hp0 = ped.hp; ent.ko0 = false; ent.dead0 = false;
     ped._spawnHidden = false; ped._pendingSpawnReveal = false; ped._pendingVisReveal = false;
@@ -1962,8 +1963,28 @@
       ent.row = -1; ent.g = -1;
       if (ped && !ped.dead) {
         if (keepRow && S.life[r] === ST.ALIVE) {
-          S.x[r] = ped.pos.x; S.z[r] = ped.pos.z; S.yaw[r] = ped.group.rotation.y;
-          S.vx[r] = 0; S.vz[r] = 0; S.posT[r] = stamp();
+          S.x[r] = ped.pos.x; S.z[r] = ped.pos.z; S.y[r] = ped.pos.y || S.y[r]; S.yaw[r] = ped.group.rotation.y;
+          const mv = ped._mv;
+          const vx = mv ? (mv.vx || 0) : 0, vz = mv ? (mv.vz || 0) : 0;
+          const sp = mv ? Math.max(mv.gs || 0, Math.hypot(vx, vz)) : (ped.speed || 0);
+          const C = clips();
+          if (sp > 0.25) {
+            const flee = (g >= 0 && gUsed[g] && gMode[g] === MODE.FLEE) || ped.state === "flee" || sp >= 2.6;
+            const clip = flee ? C.run : C.walk;
+            const scale = S.scale[r] || 1;
+            const rate = sp * (C.rpm[clip] || 4.4) / (TAU * scale);
+            S.vx[r] = vx; S.vz[r] = vz;
+            S.clip[r] = clip; S.rate[r] = rate;
+            S.phase[r] = ped.char ? (((ped.char.phase || 0) / TAU) % 1 + 1) % 1 : S.phase[r];
+            S.pnow[r] = 1;
+          } else {
+            S.vx[r] = 0; S.vz[r] = 0;
+            const want = STAND_CLIP[mStand[r]] || "idle";
+            const clip = C[want] != null ? C[want] : C.idle;
+            const per = C.period[clip] || 4;
+            S.clip[r] = clip; S.rate[r] = 1 / per; S.pnow[r] = 0;
+          }
+          S.posT[r] = stamp();
         }
         if (CBZ.cityPedStash) { try { CBZ.cityPedStash(ped); } catch (e) {} }
         ped._parked = true; ped.group.visible = false; ped.moveOrder = null;

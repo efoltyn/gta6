@@ -350,9 +350,13 @@
     }
     for (let b = 0; b < rigs.length; b++) {
       const R = rigs[b], ch = R.ch;
+      // Opt into gait.js's virtual treadmill: bake() runs lazily inside live
+      // Gang City gameplay where gait.js blocks treadmill mode on live city rigs.
+      ch.gaitDir = { x: 0, z: 1 };
       for (let c = 0; c < CLIPS.length; c++) {
         const C = CLIPS[c], row0 = b * ROWS + C.row0;
         // reset the rig to a clean stand each clip
+        if (CBZ.gait && CBZ.gait.reset) CBZ.gait.reset(ch);
         ch.sitting = !!C.sit; ch.seatRef = C.sit ? { cushion: SEAT.cushion, floorBelow: SEAT.floorBelow, kind: "seat" } : null;
         ch.pose = (!C.gait && C.pose && !C.sit) ? C.pose : null;
         ch.soldier = C.soldier ? JSON.parse(JSON.stringify(C.soldier)) : null;

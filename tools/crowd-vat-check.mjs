@@ -32,6 +32,13 @@ ctx.CBZ = { CONFIG: {}, game: { mode: "city" }, npcs: [], onUpdate() {}, onAlway
 ctx.CBZ.tattoo = { lazy: false };
 for (const f of FILES) vm.runInContext(read(f), ctx, { filename: f });
 const { CBZ } = ctx;
+// Bake under live Gang City gameplay conditions (mode "city", state "playing",
+// camera far from world origin, and non-flat city terrain at origin) so any
+// treadmill/LOD/terrain interference with VAT clip baking fails immediately.
+CBZ.game.mode = "city";
+CBZ.game.state = "playing";
+CBZ.camera = { position: { x: 240, y: 3, z: -180 } };
+if (CBZ.moves) CBZ.moves.ground = () => 1.5;
 const fails = [];
 const ok = (c, msg) => { if (!c) fails.push(msg); };
 
@@ -67,15 +74,20 @@ if (B) {
       if (c.speed) ok(c.radPerM > 0 && c.period > 0, id + " found no stride");
     }
   }
-  // motion: the walk's first and middle frames differ for a leg bone
-  const walk = G.clip("walk");
-  let moved = 0;
-  // rows are clip-major; recompute the walk's row0 from the clip order
-  let row0 = 0; for (const id of G.clips()) { if (id === "walk") break; row0 += G.clip(id).n; }
-  const a = row0, m = row0 + (walk.n >> 1);
-  for (let x = 0; x < W * 4; x++) moved = Math.max(moved, Math.abs(B.data[a * W * 4 + x] - B.data[m * W * 4 + x]));
-  console.log("walk max matrix delta frame 0 vs mid: " + moved.toFixed(3));
-  ok(moved > 0.05, "the walk does not move");
+  // motion: every walking/running gait clip moves limbs meaningfully and has a real stride
+  for (const id of ["walk", "run", "talkWalk", "phoneWalk", "limp"]) {
+    const clip = G.clip(id);
+    let r0 = 0; for (const cid of G.clips()) { if (cid === id) break; r0 += G.clip(cid).n; }
+    let dMax = 0;
+    for (let f = 1; f < clip.n; f++) {
+      for (let x = 0; x < W * 4; x++) dMax = Math.max(dMax, Math.abs(B.data[r0 * W * 4 + x] - B.data[(r0 + f) * W * 4 + x]));
+    }
+    const stride = clip.radPerM > 0 ? Math.PI * 2 / clip.radPerM : Infinity;
+    console.log(id + " max matrix delta: " + dMax.toFixed(3) + "  period: " + clip.period.toFixed(2) + " s  stride: " + stride.toFixed(2) + " m");
+    ok(clip.period > 0.2 && clip.period < 5, id + " period out of range (" + clip.period.toFixed(2) + "s)");
+    ok(stride > 0.3 && stride < 5, id + " stride out of range (" + stride.toFixed(2) + "m)");
+    ok(dMax > 0.25, id + " does not move (" + dMax.toFixed(3) + ")");
+  }
 }
 if (fails.length) { console.log("FAIL\n  " + fails.join("\n  ")); process.exit(1); }
 console.log("PASS");

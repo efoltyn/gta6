@@ -598,8 +598,8 @@
         // has it somewhere else is not a foot to stand on)
         if (Math.hypot(e[12] - grp.position.x, e[14] - grp.position.z) < 0.7 * g.Lw && e[13] - grp.position.y < 0.35 * g.Lw) { F.x = e[12]; F.z = e[14]; }
       }
-      if (CBZ.bodyParts && CBZ.bodyParts.near(ch) && CBZ.bodyParts.footSpot(ch, F.x, grp.position.y, F.z, yaw + R.toe, _bs)) { F.x = _bs.x; F.z = _bs.z; }
-      const gy = groundY(F.x, F.z, grp.position.y + 0.6);
+      if (!G.tread && CBZ.bodyParts && CBZ.bodyParts.near(ch) && CBZ.bodyParts.footSpot(ch, F.x, grp.position.y, F.z, yaw + R.toe, _bs)) { F.x = _bs.x; F.z = _bs.z; }
+      const gy = G.tread ? null : groundY(F.x, F.z, grp.position.y + 0.6);
       F.y = gy != null && Math.abs(gy - grp.position.y) < 0.6 ? gy : grp.position.y;
       F.yaw = yaw + (G.hy || 0) + R.toe;                // a touch of toe-out
       F.sw = false; F.u = 0; F.psi = 0; F.idle = false; F.over = false;
@@ -659,7 +659,7 @@
        is near (systems/humancontact.js CBZ.bodyParts: a lying man's arm, a
        standing man's foot) and moved to the nearest floor where the sole is
        in nobody; the stride comes out shorter, longer or wider by that. */
-    const BP = CBZ.bodyParts;
+    const BP = G.tread ? null : CBZ.bodyParts;
     if (BP && BP.near(ch) && BP.footSpot(ch, tx, F.gy != null ? F.gy : grp.position.y, tz, yawP + toe, _bs)) { tx = _bs.x; tz = _bs.z; F.bp = true; }
     // (the landing's move onto one tread, decided once a step below)
     if (F.tyOk && (F.tsx || F.tsz)) { tx += F.tsx; tz += F.tsz; }
@@ -668,7 +668,7 @@
     // the ground there: asked once the foot is on its way down (one query a step)
     if (!F.tyOk && F.u > 0.45) {
       const ry = grp.position.y + 0.6;
-      let gy = groundY(tx, tz, ry);
+      let gy = G.tread ? null : groundY(tx, tz, ry);
       /* A FOOT LANDS ON ONE TREAD. The landing was a point under the ankle;
          the shoe runs its toe ahead of it and its heel behind. On a stair the
          point could sit at the back of one tread with the front of the shoe
@@ -719,7 +719,7 @@
        level-floor landing 20 cm under the floor, and the foot cut through
        the floor for the first half of the swing. */
     if (!F.tyOk && F.gy0 === undefined) {
-      const q = groundY(tx, tz, grp.position.y + 0.6);
+      const q = G.tread ? null : groundY(tx, tz, grp.position.y + 0.6);
       F.gy0 = q != null && Math.abs(q - grp.position.y) < 0.7 ? q : null;
     }
     F.ty = F.gy != null ? F.gy : F.gy0 != null ? F.gy0 : grp.position.y + G.grad * along;
@@ -892,7 +892,9 @@
          foot's centimetres are under a pixel, so a far body walks the cheap
          sine legs at the same cadence (blended, with hysteresis: no pop). */
       const cam = CBZ.camera && CBZ.camera.position;
-      if (cam && want > 0) {
+      if (G.tread) {
+        G.far = false;
+      } else if (cam && want > 0) {
         const dx = grp.position.x - cam.x, dz = grp.position.z - cam.z, d2 = dx * dx + dz * dz;
         G.far = G.far ? d2 > FAR_IN * FAR_IN : d2 > FAR_OUT * FAR_OUT;
         if (G.far) want = 0;
@@ -994,7 +996,7 @@
           const F = G.feet[i], R = restSpot(ch, G, g, i);
           let nx = grp.position.x + G.ox + R.lat * cy + R.fore * sy, nz = grp.position.z + G.oz - R.lat * sy + R.fore * cy;
           // (where it would be put down: beside a body that lies on its rest spot, not stepping at it for ever)
-          if (CBZ.bodyParts && CBZ.bodyParts.near(ch) && CBZ.bodyParts.footSpot(ch, nx, grp.position.y, nz, yH + R.toe, _bs)) { nx = _bs.x; nz = _bs.z; }
+          if (!G.tread && CBZ.bodyParts && CBZ.bodyParts.near(ch) && CBZ.bodyParts.footSpot(ch, nx, grp.position.y, nz, yH + R.toe, _bs)) { nx = _bs.x; nz = _bs.z; }
           const off = Math.hypot(F.x - nx, F.z - nz) / (0.085 * g.Lw / 0.665);
           const tw = Math.abs(wrap(F.yaw - (yH + R.toe))) / 0.40;
           const sc = Math.max(off, tw);
@@ -1037,7 +1039,7 @@
            leaves) is cleared by the sole, a step over him, not through. */
         if (F.top == null && F.u > 0.08) {
           F.top = 0;
-          const BPs = CBZ.bodyParts;
+          const BPs = G.tread ? null : CBZ.bodyParts;
           if (BPs && BPs.near(ch)) {
             for (let q = 1; q <= 3; q++) {
               const tp = BPs.topAt(ch, lerp(F.sx, F.tx, q * 0.25), lerp(F.sz, F.tz, q * 0.25)) - grp.position.y;
@@ -1095,7 +1097,7 @@
            is asked again and a foot found inside it is stood on top of it.
            (Only up, and only to a step above the root: a foot planted on a
            lower tread stays on its tread, and a table top is not a floor.) */
-        if (F.py0 == null || Math.abs(grp.position.y - F.py0) > 0.02) {
+        if (!G.tread && (F.py0 == null || Math.abs(grp.position.y - F.py0) > 0.02)) {
           F.py0 = grp.position.y;
           const gy = groundY(F.x, F.z, grp.position.y + 0.6);
           if (gy != null && gy > F.y + 0.005 && gy <= grp.position.y + 0.25) F.y = gy;
@@ -1147,7 +1149,7 @@
          be reached it is picked up and put down under him, the way a person
          does, instead of the hips sinking to it. */
       if (!F.sw && dn > 0.22 * g.hipY) {
-        const q = groundY(F.x, F.z, grp.position.y + 0.6);
+        const q = G.tread ? null : groundY(F.x, F.z, grp.position.y + 0.6);
         if (q != null && q > F.y + 0.02 && q <= grp.position.y + 0.25) {
           F.y = q;
           ankleFrom(g, F.cx != null ? F.cx : F.x, F.y, F.cz != null ? F.cz : F.z, F.cyaw != null ? F.cyaw : F.yaw, F.psi || 0, _ank);
@@ -1306,7 +1308,7 @@
     // a landing that came before the swing asked the floor (the cycle came
     // round early) took the slope's guess: the sole lands ON the floor there
     const ry = ch.group.position.y;
-    const gy = groundY(F.x, F.z, ry + 0.6);
+    const gy = G.tread ? null : groundY(F.x, F.z, ry + 0.6);
     if (gy != null && Math.abs(gy - ry) < 0.7 && (!F.tyOk || gy > F.y)) F.y = gy;
     F.py0 = ry;
   }
@@ -1325,8 +1327,15 @@
     if (!G || !(ch._gFootW > 0)) return null;
     return G.feet;
   }
-  // forget the feet (teleport, spawn): the next frame plants them under the body
-  function reset(ch) { if (ch && ch._gv) { ch._gv.init = false; ch._gv.px = null; } }
+  // forget the feet (teleport, spawn, clip bake): the next frame plants them under the body
+  function reset(ch) {
+    const G = ch && ch._gv;
+    if (!G) return;
+    if (ch.body && (G.shx || G.shy)) { ch.body.position.x -= G.shx; ch.body.position.y -= G.shy; }
+    G.shx = G.shy = 0;
+    G.init = false; G.px = null; G.vx = 0; G.vz = 0; G.v = 0; G.vf = 0;
+    G.still = 0; G.tread = false; G.ox = 0; G.oz = 0; G.moving = false; G.drop = 0; G.far = false;
+  }
 
   CBZ.gait = {
     mix, pre, phaseDelta, body, post, settlePose, footPitch, contacts, reset, geo, legIK, ankleFrom,
