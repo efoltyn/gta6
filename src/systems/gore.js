@@ -3093,25 +3093,35 @@
   function who(a) { return a && a.isPlayer === true && CBZ.player ? CBZ.player : (a || null); }
   function bodyPos(a) { return a ? (a.isPlayer && CBZ.player ? CBZ.player.pos : (a.pos || (a.group && a.group.position) || null)) : null; }
   // the blood a body still has to lose: vitals' number when he has a record
-  // (one body, one volume), else 5 L kept on the actor. -> what was taken.
+  // (one body, one volume, ~5 L human blood supply scaled by mass), else kept on
+  // the actor. -> what was actually taken (0 once exsanguinated).
+  function actorMaxBloodMl(a) {
+    if (!a) return BODY_ML;
+    const m = a._bcMass || (a.char && a.char.profile && a.char.profile.mass);
+    if (m > 35 && m < 160) return Math.round(Math.max(3800, Math.min(6000, m * 68)));
+    return BODY_ML;
+  }
   function takeBlood(a, ml) {
     if (!a || !(ml > 0)) return ml > 0 ? ml : 0;
     const VT = CBZ.vitals, R = VT && VT.peek ? VT.peek(a) : null;
     if (R) {
-      const t = Math.min(ml, Math.max(0, R.blood * BODY_ML));
-      R.blood -= t / BODY_ML;
+      const cap = actorMaxBloodMl(a);
+      const t = Math.min(ml, Math.max(0, R.blood * cap));
+      R.blood = Math.max(0, R.blood - t / cap);
       return t;
     }
-    const v = a._goreML != null ? a._goreML : BODY_ML;
+    const v = a._goreML != null ? a._goreML : actorMaxBloodMl(a);
     const t = Math.min(ml, Math.max(0, v));
-    a._goreML = v - t;
+    a._goreML = Math.max(0, v - t);
     return t;
   }
   function bloodLeft(a) {
     const VT = CBZ.vitals, R = a && VT && VT.peek ? VT.peek(a) : null;
-    if (R) return R.blood;
-    return a && a._goreML != null ? a._goreML / BODY_ML : 1;
+    if (R) return Math.max(0, R.blood);
+    if (!a || a._goreML == null) return 1;
+    return Math.max(0, a._goreML / actorMaxBloodMl(a));
   }
+  CBZ.goreBloodLeft = function (a) { return bloodLeft(who(a)); };
   // what is over a wound: bare skin's film, or the clothes' soak (ml)
   function coverOf(site, zone) {
     if (site === "lip" || site === "nose" || site === "brow" || site === "scalp" || site === "stump" || site === "piece" ||
@@ -3318,9 +3328,9 @@
         w.lps *= Math.exp(-dt / tau);
         total = w.lps * 1000 * grav;
         // what this body still has to give (pieces and jaws are not a body).
-        // Post-mortem wounds (openDead) never run dry when a corpse is shot again:
-        // every bullet keeps feeding and expanding the blood pool beneath it.
-        if (a && !w.mouth && w.site !== "piece" && !(dead && w.openDead) && total > 0) {
+        // Every living and post-mortem wound debits the person's finite ~5 L
+        // human blood supply; once empty, flow tapers off and stops cleanly.
+        if (a && !w.mouth && w.site !== "piece" && total > 0) {
           const want = total * dt, got = takeBlood(a, want);
           WOUND_AUDIT.takenMl += got;
           if (got < want) { total = got / dt; w.lps = total / 1000 / grav; }
@@ -3419,13 +3429,15 @@
               if (w.underHead && w.chin && w.chin.parent) {
                 w.chin.getWorldPosition(_bd);
                 w.entry = landPour(_bd.x, fy, _bd.z, w.pour, w.entry, dead ? a : null);
-              } else if (dead && a && a._corpsePool && glLive(a._corpsePool)) {
-                // Feed the corpse's unified pool directly so repeated holes grow
-                // one rich, continuously expanding crime-scene pool instead of
-                // fragmenting into disconnected tiny edge slivers.
-                w.entry = landPour(w.x, fy, w.z, w.pour, a._corpsePool, a);
+              } else if (dead && a) {
+                // Dead body: always feed its one anchored corpse pool directly
+                // (never spawning separate edge pools that flip/snap shape or
+                // duplicate when the body is shot again).
+                const prev = (a._corpsePool && glLive(a._corpsePool)) ? a._corpsePool
+                  : (w.entry && glLive(w.entry) ? w.entry : null);
+                w.entry = landPour(w.x, fy, w.z, w.pour, prev, a);
               } else if (bodyEdge(w)) w.entry = edgePour(w, EDGE.x, EDGE.z, EDGE.nx, EDGE.nz, fy, w.pour);
-              else w.entry = landPour(w.x + w.nx * 0.04, fy, w.z + w.nz * 0.04, w.pour, w.entry, dead ? a : null);
+              else w.entry = landPour(w.x + w.nx * 0.04, fy, w.z + w.nz * 0.04, w.pour, w.entry, null);
             } finally { seatY = sy0; seatSolid = ss0; }
             WOUND_AUDIT.pouredMl += w.pour;
             w.pour = 0;
@@ -3873,7 +3885,8 @@
     return drop >= 0 ? drop : dry >= 0 ? dry : farCorpse >= 0 ? farCorpse : any;
   }
   function recycleFarSplat() {
-    if (!debrisLaw()) { freeSlick(splats.shift()); return; }
+    // Never blindly shift() splats[0] (which can delete an active blood pool right
+    // under the player and cause it to visually reset!). Always pick a safe victim.
     const i = splatVictim(false);
     if (i >= 0) freeSlick(splats.splice(i, 1)[0]);
   }
@@ -4046,7 +4059,7 @@
   }
 
   // the land decal budget (read live; the quality tier can move mid-run)
-  function landCap() { return CBZ.qScale ? CBZ.qScale(240, CBZ.isMobileDevice ? 460 : 1200) : 600; }
+  function landCap() { return CBZ.qScale ? CBZ.qScale(360, CBZ.isMobileDevice ? 560 : 1400) : 720; }
   // the wall/top mark budget: past it the farthest wall mark gives up its slot
   function wallCap() { return Math.round(CBZ.qScale ? CBZ.qScale(200, CBZ.isMobileDevice ? 440 : 1400) : 600); }
 
@@ -4306,14 +4319,18 @@
   // patch), so dirt is drawn as concrete for now.
   const FILM_H = 0.0015;
   const M2_PER_ML = 1e-6 / FILM_H;     // floor one millilitre covers (~6.7 cm^2)
-  const GL_MAX = 192;
+  const GL_MAX = 512;
   const GL = [];
   for (let i = 0; i < GL_MAX; i++) GL.push({ on: false, pool: false, x: 0, y: 0, z: 0, cx: 0, cz: 0, v: 0, r: 0, k: 1,
-    rec: null, t0: 0, tf: 0, dryAt: 0, run: 0, edge: false, ax: 0, az: 0, enx: 0, enz: 1, ro: 0, corpsePool: false, actor: null });
+    rec: null, t0: 0, tf: 0, dryAt: 0, wetAdd: 0, run: 0, edge: false, ax: 0, az: 0, enx: 0, enz: 1, ro: 0, corpsePool: false, actor: null });
   const GROUND_AUDIT = { landedMl: 0, joined: 0, marks: 0, pools: 0, promoted: 0, pouredMl: 0, resized: 0, unseenMl: 0, runs: 0 };
   function rOfMl(ml) { return Math.sqrt(Math.max(0, ml) * M2_PER_ML / Math.PI); }
   function glLive(e) { return e.on && e.rec && e.rec.slot >= 0; }
-  function glWet(e) { return e.corpsePool ? true : (plumeClock - e.tf < (e.pool ? 150 : 30)); }
+  function glWet(e) { return plumeClock - e.tf < (e.pool ? 150 : 30); }
+  function glDetach(e) {
+    if (e.actor && e.actor._corpsePool === e) e.actor._corpsePool = null;
+    e.actor = null; e.corpsePool = false; e.wetAdd = 0;
+  }
   // the wet spot an arrival at (x,y,z) reaching `reach` touches
   function glFind(x, y, z, reach, corpseActor) {
     if (corpseActor && corpseActor._corpsePool) {
@@ -4328,38 +4345,70 @@
     for (let i = 0; i < GL_MAX; i++) {
       const e = GL[i];
       if (!e.on) continue;
-      if (!glLive(e)) { e.on = false; e.rec = null; continue; }
+      if (!glLive(e)) { e.on = false; e.rec = null; glDetach(e); continue; }
       if ((!corpseActor && !glWet(e)) || Math.abs(e.y - y) > (corpseActor ? 0.3 : 0.2)) continue;
       if (corpseActor && !e.pool) continue;
+      // Don't hijack another corpse's owned pool if searching for a specific corpse
+      if (corpseActor && e.actor && e.actor !== corpseActor) continue;
       const dx = x - e.cx, dz = z - e.cz, R = e.r * e.k + reach + extra, d2 = dx * dx + dz * dz;
       if (d2 < R * R && d2 < bd) { bd = d2; best = e; }
     }
     return best;
   }
-  // a free ledger entry, else the spot that has been dry longest (its mark stays; it is just not fed any more)
+  // a free ledger entry, NEVER stealing a live corpse pool when any droplet or
+  // non-corpse mark can be recycled instead (old glEntry overwrote live corpse
+  // pools once 192 spray drops landed, resetting the pool back to 0 ml!).
   function glEntry() {
-    let pick = GL[0], old = Infinity;
+    let dropPick = null, dropOld = Infinity;
+    let poolPick = null, poolOld = Infinity;
+    let farCorpse = null, farD2 = -1;
+    let anyPick = GL[0], anyOld = Infinity;
     for (let i = 0; i < GL_MAX; i++) {
       const e = GL[i];
-      if (!e.on || !glLive(e)) { e.on = false; e.rec = null; return e; }
-      if (e.tf < old) { old = e.tf; pick = e; }
+      if (!e.on || !glLive(e)) { e.on = false; e.rec = null; glDetach(e); return e; }
+      if (!e.pool) {
+        if (e.tf < dropOld) { dropOld = e.tf; dropPick = e; }
+      } else if (!e.corpsePool) {
+        if (e.tf < poolOld) { poolOld = e.tf; poolPick = e; }
+      } else {
+        const d2 = dist2Cam(e.cx, e.cz);
+        if (d2 > farD2) { farD2 = d2; farCorpse = e; }
+      }
+      if (e.tf < anyOld) { anyOld = e.tf; anyPick = e; }
     }
+    const pick = dropPick || poolPick || farCorpse || anyPick;
+    glDetach(pick);
     return pick;
+  }
+  // Gradually blend a pool's drying timestamp toward fresh wet proportional to
+  // newly added blood (never harshly snapping a dried dark stain back to age=0
+  // on every tiny drip, which read as the blood pool flashing/resetting!).
+  function glBlendWet(e, rec) {
+    if (!ldTime || rec.slot < 0) return;
+    const add = e.wetAdd || 0;
+    if (!(add > 0)) return;
+    if (plumeClock - e.dryAt < 0.30 && add < 12) return;
+    const i = rec.slot * 4;
+    const oldT = ldTime.array[i];
+    if (ldClock > oldT) {
+      const blend = Math.min(0.45, (add / Math.max(45, e.v)) * 2.2);
+      ldTime.array[i] = oldT + (ldClock - oldT) * blend;
+      ldTime.needsUpdate = true;
+    }
+    e.wetAdd = 0;
+    e.dryAt = plumeClock;
   }
   // a spot's drawn shape from its volume (and the slope it is on)
   function glShape(e) {
     if (e.edge) return edgeShape(e);
+    // Monotonic radius: a ground blood pool never shrinks/resets smaller
     const R = Math.max(e.r, rOfMl(e.v));
     const rec = e.rec;
-    // keep it wet while it is fed, and keep it on the ground; deeper pooling
-    // blood gets richer/darker & glossier in its thick middle as volume grows
+    // keep it on the ground; deeper pooling blood gets richer/darker & glossier
+    // in its thick middle as volume grows
     rec.t = 0;
     if (e.corpsePool) { rec.isCorpsePool = true; rec.hold = Math.max(rec.hold, 3600); }
-    if ((e.corpsePool || plumeClock - e.dryAt > 0.35) && ldTime && rec.slot >= 0) {
-      ldTime.array[rec.slot * 4] = ldClock;
-      ldTime.needsUpdate = true;
-      e.dryAt = plumeClock;
-    }
+    glBlendWet(e, rec);
     if (ldFx && rec.slot >= 0) {
       const wantThick = Math.min(1.6, 0.95 + Math.min(0.65, e.v / 1600));
       const fi = rec.slot * 4 + 1;
@@ -4405,15 +4454,13 @@
     const rec = e.rec;
     rec.t = 0;
     if (e.corpsePool) { rec.isCorpsePool = true; rec.hold = Math.max(rec.hold, 3600); }
-    if ((e.corpsePool || plumeClock - e.dryAt > 0.35) && ldTime && rec.slot >= 0) {
-      ldTime.array[rec.slot * 4] = ldClock; ldTime.needsUpdate = true; e.dryAt = plumeClock;
-    }
+    glBlendWet(e, rec);
     if (ldFx && rec.slot >= 0) {
       const wantThick = Math.min(1.6, 0.95 + Math.min(0.65, e.v / 1600));
       const fi = rec.slot * 4 + 1;
       if (Math.abs(ldFx.array[fi] - wantThick) > 0.02) { ldFx.array[fi] = wantThick; ldFxDirty = true; }
     }
-    const R = Math.max(0.006, Math.sqrt(e.v * M2_PER_ML / EDGE_VIS));
+    const R = Math.max(e.r, 0.006, Math.sqrt(e.v * M2_PER_ML / EDGE_VIS));
     const ro = R / EDGE_LONG, along = R * EDGE_LONG;
     let cx = e.ax + e.enx * EDGE_OFF * ro, cz = e.az + e.enz * EDGE_OFF * ro;
     const s = slopeOn() ? groundGrad(cx, cz) : null;
@@ -4421,7 +4468,7 @@
       const gl = Math.hypot(s.gx, s.gz) || 1, off = Math.min(0.8, R * s.grade * 1.2);
       cx += -s.gx / gl * off; cz += -s.gz / gl * off;
     }
-    if (Math.abs(R - e.r) < e.r * 0.008 + 0.0008 && Math.abs(cx - e.cx) + Math.abs(cz - e.cz) < 0.003) return;
+    if (R < e.r * 1.008 + 0.0008 && Math.abs(cx - e.cx) + Math.abs(cz - e.cz) < 0.003) return;
     const m = rec.m;
     const sy0 = seatY, ss0 = seatSolid; seatY = e.y + 0.02; seatSolid = true;
     // local +y out from the edge, local +x along it
@@ -4440,7 +4487,7 @@
   // turn a single drop's spot into a pool (its mark's slot goes back, the pool takes one)
   function glPromote(e) {
     const old = e.rec;
-    _wetO.spin = Math.random() * 6.28; _wetO.elong = 1;
+    _wetO.spin = (old && old.spin != null) ? old.spin : Math.random() * 6.28; _wetO.elong = 1;
     const sy0 = seatY, ss0 = seatSolid; seatY = e.y + 0.05; seatSolid = true;
     let rec = null;
     try { rec = spawnSplat(e.x, e.z, Math.max(e.r, rOfMl(e.v)), BLOOD_D, false, _wetO); } finally { seatY = sy0; seatSolid = ss0; }
@@ -4451,9 +4498,14 @@
     GROUND_AUDIT.promoted++;
   }
   function glFeed(e, ml, x, z) {
-    const f = ml / (e.v + ml);
-    if (!e.edge) { e.x += (x - e.x) * f; e.z += (z - e.z) * f; }
-    e.v += ml; e.tf = plumeClock;
+    // Once a pool is established (r >= 0.14 m), keep its center anchored to the
+    // ground where the blood soaked in instead of sliding/jumping the entire
+    // puddle sideways when shots hit different limbs!
+    if (!e.edge && (!e.pool || e.r < 0.14)) {
+      const f = Math.min(0.12, (ml / (e.v + ml)) * 0.35);
+      e.x += (x - e.x) * f; e.z += (z - e.z) * f;
+    }
+    e.v += ml; e.wetAdd = (e.wetAdd || 0) + ml; e.tf = plumeClock;
     GROUND_AUDIT.joined++;
     if (!e.pool) glPromote(e);
     if (glLive(e)) glShape(e);
@@ -4495,17 +4547,18 @@
     AIR_AUDIT.lands++; GROUND_AUDIT.marks++;
     const e = glEntry();
     e.on = true; e.pool = false; e.edge = false; e.x = e.cx = x; e.z = e.cz = z; e.y = y; e.v = ml; e.r = D * 0.5; e.k = 1;
-    e.rec = rec; e.t0 = e.tf = e.dryAt = plumeClock; e.run = 0;
+    e.rec = rec; e.t0 = e.tf = e.dryAt = plumeClock; e.wetAdd = 0; e.run = 0;
+    e.corpsePool = false; e.actor = null;
   }
   // blood running off a body lying on the floor, onto the floor at (x,fy,z).
   // `last` is the spot this wound fed last time (the fast path); optional
-  // `corpseActor` marks/binds the spot as that dead body's endlessly growable pool.
+  // `corpseActor` marks/binds the spot as that dead body's persistent pool.
   function landPour(x, fy, z, ml, last, corpseActor) {
     GROUND_AUDIT.landedMl += ml; GROUND_AUDIT.pouredMl += ml;
     // the pool this wound fed lost its decal slot (the budget gave it up): its
     // blood is still on the floor, so the pool laid in its place starts with it
     const carry = last && !glLive(last) && last.pool && !last.edge && last.v > 0 &&
-      (x - last.cx) * (x - last.cx) + (z - last.cz) * (z - last.cz) < 0.9 * 0.9 ? last.v : 0;
+      (x - last.cx) * (x - last.cx) + (z - last.cz) * (z - last.cz) < 1.5 * 1.5 ? last.v : 0;
     let e = last && last.on && glLive(last) && (corpseActor || glWet(last)) ? last : null;
     if (e) {
       const dx = x - e.cx, dz = z - e.cz, R = Math.max(corpseActor ? 1.5 : 0, e.r * e.k + (corpseActor ? 0.75 : 0.03));
@@ -4514,7 +4567,8 @@
     if (!e) e = glFind(x, fy, z, 0.03, corpseActor);
     if (e) {
       if (corpseActor) {
-        if (e.edge && e.v > 120) { e.edge = false; e.x = e.cx; e.z = e.cz; }
+        // NEVER flip e.edge true -> false on a live pool (that snapped oval->circle
+        // shape/orientation and made edgePour abandon it for a brand-new tiny pool).
         e.corpsePool = true;
         e.actor = corpseActor;
         if (e.rec) { e.rec.isCorpsePool = true; e.rec.hold = Math.max(e.rec.hold, 3600); }
@@ -4529,7 +4583,7 @@
     GROUND_AUDIT.pools++;
     e = glEntry();
     e.on = true; e.pool = true; e.edge = false; e.x = e.cx = x; e.z = e.cz = z; e.y = decalFloorAt(x, z, fy + 0.05, true); e.v = ml + carry; e.r = rec.grow; e.k = 1;
-    e.rec = rec; e.t0 = e.tf = e.dryAt = plumeClock; e.run = 0;
+    e.rec = rec; e.t0 = e.tf = e.dryAt = plumeClock; e.wetAdd = 0; e.run = 0;
     e.corpsePool = !!corpseActor; e.actor = corpseActor || null;
     if (corpseActor) {
       rec.isCorpsePool = true;
@@ -4552,74 +4606,76 @@
   };
   /* ============================================================
      POST-MORTEM SHOT / STAB BLOOD POOL EXPANSION (CBZ.goreCorpseShot).
-     Owner: "the blood pool and amount of bullet holes should not stop
-     increasing when they are dead it should increase whenever shot make it
-     real af".
-     Every round or blade into a dead body:
-       1. Immediately pours fresh blood volume right beneath/around the hit
-          into the corpse's persistent ground pool (re-wetting drying blood,
-          deepening the dark glossy center, expanding its radius with NO cap);
-       2. Ejects ballistic dark-crimson impact droplets & micro-spatter that
-          land on the floor & nearby walls around the wound;
-       3. Opens or boosts an active zero-reservoir gravity ooze wound on the
-          struck body part so the blood pool keeps creeping outward smoothly
-          for the next 20-35 seconds after every shot.
+     Every round or blade into a dead body draws from the person's REAL finite
+     human blood supply (~4.2-5.8 L scaled by mass, shared with vitals.js):
+       1. Immediately pours debited blood beneath the hit into the corpse's
+          anchored ground pool (gently re-wetting proportional to fresh blood,
+          deepening the dark glossy center, monotonically expanding radius);
+       2. Ejects ballistic dark-crimson impact droplets tapering as remaining
+          blood runs low;
+       3. Opens or boosts a zero-reservoir gravity ooze wound on the corpse
+          that keeps creeping the pool wider until the body actually runs out
+          of blood (bloodLeft <= 0), at which point blood stops while bullet
+          holes themselves keep accumulating on every shot.
      ============================================================ */
   CBZ.goreCorpseShot = function (actor, point, dir, opts) {
     if (!CBZ.scene || !actor || !actor.dead) return null;
+    actor = who(actor);
     opts = opts || NO_OPTS;
+    const remFrac = bloodLeft(actor);
+    if (remFrac <= 0.001) return null;      // body is exsanguinated / out of blood
     const p = (point && point.x != null) ? point : bodyPos(actor);
     if (!p) return null;
     const px = +p.x || 0, py = p.y != null ? +p.y : 0.25, pz = +p.z || 0;
     const d2 = dist2Cam(px, pz);
     if (CBZ.camera && CBZ.camera.position && d2 > 75 * 75) return null;
-    if (waterOn() && CBZ.goreMedium(px, py, pz) === "water") {
-      CBZ.goreBloom(px, py, pz, { amount: 0.75 + (opts.cal || 1) * 0.35, dir: dir || null });
-      CBZ.goreSlick(px, pz, 0.55 + (opts.cal || 1) * 0.25);
-      return null;
-    }
     const cal = Math.max(0.5, Math.min(2.4, opts.cal != null ? +opts.cal : 1));
     const pelletK = opts.pellets > 1 ? 0.42 : 1.0;
     const headK = opts.head ? 1.45 : 1.0;
     const blade = !!opts.blade;
-    // Real-feeling blood release per hit: immediate spill + sustained ooze
-    const immMl = blade
-      ? 45
-      : (40 + 36 * cal) * pelletK * headK;
+    // Tapering pressure curve: full surges when fresh, weakening as blood runs low
+    const taper = Math.min(1, 0.22 + 0.78 * Math.sqrt(remFrac));
+    if (waterOn() && CBZ.goreMedium(px, py, pz) === "water") {
+      const takenW = takeBlood(actor, (55 + 30 * cal) * pelletK * headK * taper);
+      if (!(takenW > 0)) return null;
+      CBZ.goreBloom(px, py, pz, { amount: (0.65 + cal * 0.30) * taper, dir: dir || null });
+      CBZ.goreSlick(px, pz, (0.45 + cal * 0.22) * taper);
+      return null;
+    }
+    // Debit real blood volume from this person's finite ~5 L supply
+    const wantImm = (blade ? 42 : (38 + 34 * cal) * pelletK * headK) * taper;
+    const immMl = takeBlood(actor, wantImm);
     const fy = decalFloorAt(px, pz, py + 0.3, true);
-    let pool = null;
-    const sy0 = seatY, ss0 = seatSolid;
-    seatY = fy + 0.05; seatSolid = true;
-    try {
-      // Slight organic jitter toward bullet exit/side so repeated shots
-      // organically deform and creep the pool outward around the body
-      let ox = 0, oz = 0;
-      if (dir && (dir.x || dir.z)) {
-        const dl = Math.hypot(dir.x, dir.z) || 1;
-        const j = 0.05 + Math.random() * 0.14;
-        ox = (dir.x / dl) * j + (Math.random() - 0.5) * 0.12;
-        oz = (dir.z / dl) * j + (Math.random() - 0.5) * 0.12;
-      } else {
-        ox = (Math.random() - 0.5) * 0.16;
-        oz = (Math.random() - 0.5) * 0.16;
-      }
-      pool = landPour(px + ox, fy, pz + oz, immMl, actor._corpsePool || null, actor);
-    } finally { seatY = sy0; seatSolid = ss0; }
+    let pool = actor._corpsePool && glLive(actor._corpsePool) ? actor._corpsePool : null;
+    if (immMl > 0.2) {
+      const sy0 = seatY, ss0 = seatSolid;
+      seatY = fy + 0.05; seatSolid = true;
+      try {
+        // Pour at the wound's world position; once the corpse's pool exists
+        // (r >= 0.14 m), landPour/glFeed keeps its center anchored in place so
+        // repeated shots across chest/head/limbs grow one steady pool outward.
+        pool = landPour(px, fy, pz, immMl, pool, actor);
+      } finally { seatY = sy0; seatSolid = ss0; }
+    }
 
-    // Satellite impact droplets spraying off the fresh hole onto surrounding floor/walls
-    if (d2 < 45 * 45) {
-      const nDrops = blade ? 4 : Math.max(3, Math.min(8, Math.round((3 + cal * 2.5) * pelletK * headK)));
+    // Satellite impact droplets spraying off the fresh hole (scaled & debited by remaining blood)
+    const afterFrac = bloodLeft(actor);
+    if (d2 < 45 * 45 && afterFrac > 0.002) {
+      const dropTaper = Math.min(1, 0.2 + 0.8 * Math.sqrt(afterFrac));
+      const nDrops = blade
+        ? Math.max(1, Math.round(4 * dropTaper))
+        : Math.max(1, Math.min(8, Math.round((3 + cal * 2.5) * pelletK * headK * dropTaper)));
       let bx = 0, by = 0.65, bz = 0;
       if (dir && (dir.x || dir.y || dir.z)) {
         const dl = Math.hypot(dir.x, dir.y, dir.z) || 1;
-        // Mix slight splash-back & upward splatter cone from a floor-level corpse hit
         bx = -dir.x / dl * 0.45; by = 0.72; bz = -dir.z / dl * 0.45;
       }
       airCause = "spray";
       for (let i = 0; i < nDrops; i++) {
+        const dv = takeBlood(actor, (0.16 + Math.random() * 0.48) * dropTaper);
+        if (!(dv > 0.02)) break;
         const ang = Math.random() * 6.283;
-        const spd = (0.7 + Math.random() * 2.2) * (0.7 + cal * 0.28);
-        const dv = 0.18 + Math.random() * 0.55;
+        const spd = (0.65 + Math.random() * 2.1) * (0.65 + cal * 0.26) * (0.5 + 0.5 * dropTaper);
         const vx = bx * spd + Math.cos(ang) * spd * 0.85;
         const vy = (by + Math.random() * 0.6) * spd * 0.75;
         const vz = bz * spd + Math.sin(ang) * spd * 0.85;
@@ -4628,32 +4684,33 @@
       }
     }
 
-    // Sustained zero-reservoir ooze that keeps visibly creeping the pool wider
-    // over the next ~25 s (reuses/boosts the corpse's active ooze wound so 100
-    // shots never spam or evict other wounds).
-    const boostLps = (blade ? 0.012 : (0.010 + 0.011 * cal) * pelletK * headK);
-    let existing = null;
-    for (let i = 0; i < WOUNDS.length; i++) {
-      const w = WOUNDS[i];
-      if (w.actor === actor && w.corpseBoost && !w.vb) { existing = w; break; }
-    }
-    if (existing) {
-      existing.lps = Math.min(0.085, existing.lps + boostLps);
-      existing.tau = Math.max(existing.tau, 28);
-      existing.fx = px; existing.fy0 = py; existing.fz = pz;
-      if (pool) existing.entry = pool;
-    } else {
-      const w = openWound(actor, {
-        x: px, y: Math.max(fy + 0.05, py), z: pz,
-        lps: boostLps, tau: 28,
-        zone: opts.head ? "head" : "chest",
-        site: opts.head ? "head" : "body",
-        exposed: true,
-      });
-      if (w) {
-        w.corpseBoost = true;
-        w.resCap = 0;
-        if (pool) w.entry = pool;
+    // Sustained zero-reservoir gravity ooze while blood remains (automatically
+    // stops once updateWounds drains the remaining volume to 0).
+    if (bloodLeft(actor) > 0.002) {
+      const boostLps = (blade ? 0.011 : (0.009 + 0.010 * cal) * pelletK * headK) * taper;
+      let existing = null;
+      for (let i = 0; i < WOUNDS.length; i++) {
+        const w = WOUNDS[i];
+        if (w.actor === actor && w.corpseBoost && !w.vb) { existing = w; break; }
+      }
+      if (existing) {
+        existing.lps = Math.min(0.08, existing.lps + boostLps);
+        existing.tau = Math.max(existing.tau, 26);
+        existing.fx = px; existing.fy0 = py; existing.fz = pz;
+        if (pool) existing.entry = pool;
+      } else {
+        const w = openWound(actor, {
+          x: px, y: Math.max(fy + 0.05, py), z: pz,
+          lps: boostLps, tau: 26,
+          zone: opts.head ? "head" : "chest",
+          site: opts.head ? "head" : "body",
+          exposed: true,
+        });
+        if (w) {
+          w.corpseBoost = true;
+          w.resCap = 0;
+          if (pool) w.entry = pool;
+        }
       }
     }
     return pool;
@@ -6853,6 +6910,8 @@
   // public: restore EVERYTHING this actor lost (player respawn / rig handback)
   CBZ.goreRestoreBody = function (actor) {
     if (!actor) return;
+    actor._goreML = null;
+    actor._corpsePool = null;
     for (let i = severed.length - 1; i >= 0; i--) {
       if (severed[i].actor === actor) { restoreRecord(severed[i]); severed.splice(i, 1); }
     }
@@ -7899,7 +7958,7 @@
     if (scatMesh && scatMesh.parent) scatMesh.parent.remove(scatMesh);
     chum.length = 0; chumOut.length = 0; wetEvent = false;
     for (const w of WOUNDS) endWound(w); WOUNDS.length = 0;
-    for (let i = 0; i < GL_MAX; i++) { GL[i].on = false; GL[i].rec = null; GL[i].corpsePool = false; GL[i].actor = null; }
+    for (let i = 0; i < GL_MAX; i++) { glDetach(GL[i]); GL[i].on = false; GL[i].rec = null; }
     for (let i = 0; i < WW_MAX; i++) { WW[i].on = false; WW[i].run = null; }
     killCtx = null; swashEvents = 0;   // the match total is per match
   };

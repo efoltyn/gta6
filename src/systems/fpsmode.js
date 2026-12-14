@@ -4651,7 +4651,14 @@
           if (CBZ.vitals) CBZ.vitals.wound(hit.corpse, { kind: "bullet", point: hit.point, head: hit.head, cal });   // the pool grows
           if (CBZ.goreCorpseShot) CBZ.goreCorpseShot(hit.corpse, hit.point, shotDir, corpseOpts);
         }
-        if (!w.nonlethal && CBZ.gore && CBZ.gore.spray) CBZ.gore.spray(hit.point, w.pellets ? 0.35 : 0.55 * cal, shotDir, goreOpts(hit, w, cal));
+        const bloodRem = CBZ.goreBloodLeft ? CBZ.goreBloodLeft(hit.corpse) : 1;
+        if (!w.nonlethal && bloodRem > 0.005 && CBZ.gore && CBZ.gore.spray) {
+          const bloodScale = 0.22 + 0.78 * Math.sqrt(bloodRem);
+          CBZ.gore.spray(hit.point, (w.pellets ? 0.35 : 0.55 * cal) * bloodScale, shotDir, goreOpts(hit, w, cal));
+        } else if (!w.nonlethal && bloodRem <= 0.005 && CBZ.bulletImpact) {
+          // Completely drained body: dry cloth/flesh puff instead of infinite red spray
+          CBZ.bulletImpact(hit.point, { x: -shotDir.x, y: 0.35, z: -shotDir.z }, { kind: "dust", color: 0x6b5a52, power: 0.35 });
+        }
         // Only a muzzle-close shotgun headshot can sever even post-mortem
         // (gore.js's decap read), guarded so one head only severs once. Live kills
         // route this through cityKillPed's killCtx; a corpse has no kill ctx, so we

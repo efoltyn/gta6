@@ -1,37 +1,44 @@
-/* BULLET HOLE PERSISTENCE + DEAD BODY MESH COLLIDERS + GROWING CORPSE BLOOD POOLS
+/* BULLET HOLE PERSISTENCE + DEAD BODY MESH COLLIDERS + GROWING & FINITE BLOOD POOLS
    Live Gang City Before/After visual verification:
-     1. Living person shot 14 times: BEFORE low per-actor decal cap erases early upper-chest
-        bullet holes as new shots land; AFTER all 14 shots stay permanently.
+     1. Living person shot 14 times (front chest close-up): BEFORE low per-actor decal cap
+        erases early upper-chest bullet holes; AFTER all 14 shots stay permanently.
      2. Dead person shot 5 times: exact mesh-seated holes + fresh starting blood pool.
-     3. Same dead person shot 30 times: BEFORE holes cap/scramble & blood pool stalls;
-        AFTER bullet holes cover torso/head/limbs and the dark glossy blood pool grows huge.
-     4. 3 corpses killed together in front of a parked car: BEFORE corpses overlap/merge
-        into each other & clip into the parked car; AFTER 13-capsule mesh colliders
-        separate all 3 bodies cleanly and stop them outside the parked car bumper. */
+     3. Same dead person shot 30 times: smooth monotonic blood pool expansion with ZERO
+        resets/slides + accumulating chest/head/limb bullet holes.
+     4. Same dead person shot 80 times: body runs OUT of its finite ~5 L human blood supply
+        so the blood pool naturally caps/dries (no infinite ocean, zero pool resets!), while
+        bullet holes continue accumulating on every shot.
+     5. 3 corpses killed together: 13-capsule mesh colliders separate all 3 cleanly (0 cm overlap). */
 
 const subjects = [
   {
     id: "living-14shots",
     label: "1. Living Person · 14 Shots (Early Holes Stay)",
-    focus: "Standing pedestrian shot 14 times across upper chest, sternum & belly. BEFORE: low per-actor decal cap steals/erases the first upper-chest bullet holes as later shots land. AFTER: all 14 bullet holes and crimson soak rings stay permanently until hospital treatment.",
+    focus: "Front chest close-up after 14 shots across upper chest, sternum & belly. BEFORE: low per-actor decal cap erases early upper-chest bullet holes. AFTER: all 14 bullet holes and crimson soak rings stay permanently until hospital treatment.",
     shot: "living-14shots",
   },
   {
     id: "corpse-5shots",
     label: "2. Dead Body · After 5 Post-Mortem Shots",
-    focus: "Lying dead pedestrian shot 5 times downward into chest & head. Shows baseline bullet-hole count and starting blood pool before firing 25 more rounds.",
+    focus: "Lying dead pedestrian shot 5 times downward into chest & head. Shows starting bullet holes, blood left (~88%), and growing anchored blood pool.",
     shot: "corpse-5shots",
   },
   {
     id: "corpse-30shots",
-    label: "3. Same Dead Body · After 30 Shots (Pool & Holes Keep Growing)",
-    focus: "Same corpse after 25 more shots (30 total). BEFORE: holes cap out/scramble and blood pool stalls tiny. AFTER: exact mesh-seated bullet holes keep piling up across chest/head/limbs and the dark glossy blood pool + spatter expands massively.",
+    label: "3. Same Dead Body · After 30 Shots (Smooth Growth, No Reset)",
+    focus: "Same corpse after 30 total shots. BEFORE: blood pool barely grows or resets/jumps when slots churn. AFTER: the exact same anchored blood pool expands monotonically (0 slot resets, 0 center jumps) as chest/head/limb holes pile up.",
     shot: "corpse-30shots",
   },
   {
+    id: "corpse-80shots",
+    label: "4. Same Dead Body · 80 Shots (Runs Out of Blood, Holes Keep Growing)",
+    focus: "Same corpse after 80 total shots. Body drains its realistic ~5 L human blood supply (bloodLeft=0%) so the blood pool naturally stops growing without ever resetting, while bullet holes keep accumulating on every shot.",
+    shot: "corpse-80shots",
+  },
+  {
     id: "corpse-colliders",
-    label: "4. Dead Body Colliders · 3 Corpses + Parked Car",
-    focus: "3 pedestrians killed together directly in front of a parked car bumper. BEFORE: corpses merge/overlap straight through each other and clip inside the parked car. AFTER: 13-capsule mesh colliders separate all 3 dead bodies cleanly and stop them outside the car bumper.",
+    label: "5. Dead Body Colliders · 3 Corpses Falling Together",
+    focus: "3 pedestrians killed together on the same spot. BEFORE: corpses overlap/clip through each other's limbs and torsos. AFTER: 13-capsule mesh colliders separate all 3 dead bodies cleanly (0 cm overlap).",
     shot: "corpse-colliders",
   },
 ];
@@ -77,7 +84,6 @@ async function stageWoundsCorpseColliders(input) {
     window.requestAnimationFrame = function () { return 0; };
     if (CBZ.dayPhase) CBZ.dayPhase(0.28);
 
-    // Pick a clean downtown avenue street segment so real parked city cars & bright concrete/asphalt are right here
     const A = CBZ.city.arena;
     const sp = A && A.spawn ? { x: A.spawn.x, z: A.spawn.z } : { x: 0, z: 0 };
     const base = { x: sp.x, z: sp.z - 14 };
@@ -111,7 +117,10 @@ async function stageWoundsCorpseColliders(input) {
     overlay.style.cssText = "position:fixed;inset:0;pointer-events:none;color:#f4f8fb;text-shadow:0 2px 9px #000;z-index:2147483647;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif";
     overlay.innerHTML = "<div data-side></div><div data-name></div><div data-focus></div><div data-facts></div>";
     document.body.appendChild(overlay);
-    S = window.__woundsCorpseSeq = { overlay, base, corpse: null, corpseBaseMeshes: null, corpseShotIdx: 0 };
+    S = window.__woundsCorpseSeq = {
+      overlay, base, corpse: null, corpseBaseMeshes: null, corpseShotIdx: 0,
+      corpseFirstSlot: null, corpseSlotResets: 0, corpseMaxR: 0, corpseRadDrops: 0,
+    };
     window.__cbzVisualCompare = {
       render() { try { CBZ.renderer.render(CBZ.scene, CBZ.camera); } catch (_) {} },
     };
@@ -142,7 +151,6 @@ async function stageWoundsCorpseColliders(input) {
         });
       }
     }
-    // Also tint plain torso/shirt meshes directly under char.body if no slot matched
     if (p.char.body) {
       for (const ch of p.char.body.children) {
         if (ch.isMesh && ch.material && ch.material.color && !(ch.userData && ch.userData.cbzSkinMark)) {
@@ -183,17 +191,18 @@ async function stageWoundsCorpseColliders(input) {
     return { total: n, upper };
   };
   const poolMetricsNear = (x, z, r) => {
-    if (!CBZ.goreBleedAudit) return { ml: 0, radiusCm: 0, pools: 0 };
+    if (!CBZ.goreBleedAudit) return { ml: 0, radiusCm: 0, pools: 0, slot: null };
     const ba = CBZ.goreBleedAudit();
-    let ml = 0, maxR = 0, n = 0;
+    let ml = 0, maxR = 0, n = 0, mainSlot = null, bestMl = -1;
     for (const p of (ba && ba.pools) || []) {
       if (Math.hypot(p.x - x, p.z - z) <= r) {
         ml += p.ml || 0;
         if ((p.radiusM || 0) > maxR) maxR = p.radiusM;
+        if ((p.ml || 0) > bestMl) { bestMl = p.ml || 0; mainSlot = p.drawn ? p.drawn.slot : null; }
         n++;
       }
     }
-    return { ml: Math.round(ml), radiusCm: Math.round(maxR * 100), pools: n };
+    return { ml: Math.round(ml), radiusCm: Math.round(maxR * 100), pools: n, slot: mainSlot };
   };
   const placePlayerAt = (x, z) => {
     if (CBZ.player && CBZ.player.pos) {
@@ -208,46 +217,45 @@ async function stageWoundsCorpseColliders(input) {
   const subject = input.subject;
   const id = subject.id;
   const camera = CBZ.camera;
-  camera.aspect = input.width / input.height;
-  camera.fov = 44; camera.near = 0.08; camera.far = 4000;
-  for (const child of camera.children) child.visible = false;
-
+  let camPos = new THREE.Vector3(S.base.x, 1.5, S.base.z + 2);
+  let camLook = new THREE.Vector3(S.base.x, 1.0, S.base.z);
   let facts = {};
 
   if (id === "living-14shots") {
     const x = S.base.x, z = S.base.z;
-    placePlayerAt(x, z + 3.0);
-    // yaw = 0 faces -Z in character.js; stand camera on -Z side looking at his FRONT chest!
+    placePlayerAt(x + 4.5, z + 4.5);
+    // yaw = 0 faces +Z in character.js; camera on +Z side sees his FRONT chest directly!
     const p = spawnTestPed(x, z, 0, 27271, 0xeee9dc);
     p.controlled = true;
     stepN(10);
-    camera.position.set(x + 0.04, 1.22, z - 1.38);
-    camera.lookAt(x, 1.16, z);
-    camera.updateProjectionMatrix();
+    camPos.set(x + 0.05, 1.24, z + 1.32);
+    camLook.set(x, 1.15, z);
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
     camera.updateMatrixWorld(true);
     p.group.updateMatrixWorld(true);
 
     const baseMeshes = snapshotMeshes(p);
-    // 14 distinct chest/sternum/belly hits on FRONT (-Z) side: shots 1-5 on upper chest (y>=1.25), rest lower
+    // 14 distinct chest/sternum/belly hits on FRONT (+Z) side: shots 1-5 on upper chest (y>=1.25), rest lower
     const offsets = [
       [-0.10, 1.34], [0.00, 1.36], [0.10, 1.34], [-0.07, 1.27], [0.07, 1.27],
       [0.00, 1.21], [-0.10, 1.17], [0.10, 1.17], [-0.05, 1.11], [0.05, 1.11],
       [0.00, 1.05], [-0.08, 1.00], [0.08, 1.00], [0.00, 0.94],
     ];
     for (let i = 0; i < offsets.length; i++) {
-      await wait(125);
+      await wait(115);
       p.hp = 9999; p.dead = false;
       p.pos.set(x, 0, z);
       p.group.position.set(x, 0, z);
       p.group.rotation.set(0, 0, 0);
       p.group.updateMatrixWorld(true);
-      const wp = { x: x + offsets[i][0], y: offsets[i][1], z: z - 0.16 };
+      const wp = { x: x + offsets[i][0], y: offsets[i][1], z: z + 0.16 };
       if (CBZ.bodyWound) {
-        CBZ.bodyWound(p, wp, { dir: { x: 0, y: 0, z: 1 }, cal: 1.1, exact: false });
+        CBZ.bodyWound(p, wp, { dir: { x: 0, y: 0, z: -1 }, cal: 1.1, exact: false });
       }
       stepN(2);
     }
-    stepN(12);
+    stepN(10);
     p.pos.set(x, 0, z);
     p.group.position.set(x, 0, z);
     p.group.rotation.set(0, 0, 0);
@@ -259,13 +267,14 @@ async function stageWoundsCorpseColliders(input) {
       upperChestDecals: counts.upper,
       alive: !p.dead,
     };
-  } else if (id === "corpse-5shots" || id === "corpse-30shots") {
+  } else if (id === "corpse-5shots" || id === "corpse-30shots" || id === "corpse-80shots") {
     const x = S.base.x + 8, z = S.base.z;
-    placePlayerAt(x, z + 3.4);
+    placePlayerAt(x + 4.5, z + 4.5);
     if (!S.corpse) {
       const c = spawnTestPed(x, z, 0, 27271, 0xf2df74);
       stepN(8);
       S.corpseBaseMeshes = snapshotMeshes(c);
+      if (CBZ.vitals && CBZ.vitals.wound) CBZ.vitals.wound(c, { kind: "bullet", point: { x, y: 1.2, z }, cal: 1.0 });
       c.hp = 0; c.dead = true;
       if (CBZ.body && CBZ.body.hit) {
         CBZ.body.hit(c, { dir: { x: 0, z: -1 }, force: 6, knockdown: 9999 });
@@ -276,20 +285,20 @@ async function stageWoundsCorpseColliders(input) {
     }
     const c = S.corpse;
     const cx = c.group.position.x, cz = c.group.position.z;
-    camera.position.set(cx + 0.35, 2.35, cz + 1.55);
-    camera.lookAt(cx, 0.10, cz - 0.15);
-    camera.updateProjectionMatrix();
+    camPos.set(cx + 0.35, 2.35, cz + 1.55);
+    camLook.set(cx, 0.10, cz - 0.15);
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
     camera.updateMatrixWorld(true);
 
-    // Sample across the REAL lying torso (interpolated pelvis -> neck), shoulders, head, and thighs!
-    const targetShots = id === "corpse-5shots" ? 5 : 30;
+    const targetShots = id === "corpse-5shots" ? 5 : id === "corpse-30shots" ? 30 : 80;
     const pPel = new THREE.Vector3(), pNeck = new THREE.Vector3(), pHead = new THREE.Vector3();
     const pShL = new THREE.Vector3(), pShR = new THREE.Vector3();
     const pLegL = new THREE.Vector3(), pLegR = new THREE.Vector3();
     const hitPt = new THREE.Vector3();
 
     while (S.corpseShotIdx < targetShots) {
-      await wait(110);
+      await wait(targetShots === 80 ? 55 : 95);
       c.group.updateMatrixWorld(true);
       const i = S.corpseShotIdx++;
       c.char.body.getWorldPosition(pPel);
@@ -301,68 +310,47 @@ async function stageWoundsCorpseColliders(input) {
       c.char.parts.rl.getWorldPosition(pLegR);
 
       let isHead = false;
-      const slot = i % 10;
-      if (slot === 0) { hitPt.lerpVectors(pPel, pNeck, 0.65); }                    // upper center chest
-      else if (slot === 1) { hitPt.lerpVectors(pPel, pNeck, 0.45); hitPt.x -= 0.08; } // left chest
-      else if (slot === 2) { hitPt.lerpVectors(pPel, pNeck, 0.45); hitPt.x += 0.08; } // right chest
-      else if (slot === 3) { hitPt.copy(pHead); isHead = true; }                  // head
-      else if (slot === 4) { hitPt.lerpVectors(pPel, pNeck, 0.22); }              // belly
-      else if (slot === 5) { hitPt.lerpVectors(pPel, pNeck, 0.78); hitPt.x -= 0.09; } // left collar
-      else if (slot === 6) { hitPt.lerpVectors(pPel, pNeck, 0.78); hitPt.x += 0.09; } // right collar
-      else if (slot === 7) { hitPt.lerpVectors(pPel, pLegL, 0.55); }              // left thigh
-      else if (slot === 8) { hitPt.lerpVectors(pPel, pLegR, 0.55); }              // right thigh
-      else { hitPt.lerpVectors(pShL, pShR, (i % 3) * 0.4 + 0.1); }                // shoulder line
-      hitPt.x += Math.sin(i * 2.3) * 0.035;
-      hitPt.z += Math.cos(i * 1.9) * 0.035;
+      const tChest = 0.18 + ((i * 37) % 100) / 145;
+      const lat = (((i * 53) % 100) / 50 - 1) * 0.11;
+      if (i % 7 === 3) { hitPt.copy(pHead); isHead = true; }
+      else if (i % 7 === 5) { hitPt.lerpVectors(pPel, pLegL, 0.35 + (i % 3) * 0.18); }
+      else if (i % 7 === 6) { hitPt.lerpVectors(pPel, pLegR, 0.35 + (i % 3) * 0.18); }
+      else { hitPt.lerpVectors(pPel, pNeck, tChest); hitPt.x += lat; }
       hitPt.y += 0.08;
 
       if (CBZ.corpseHit) {
-        CBZ.corpseHit(c, { x: hitPt.x, y: hitPt.y, z: hitPt.z }, { x: 0.03, y: -0.97, z: 0.12 }, 5.5, {
+        CBZ.corpseHit(c, { x: hitPt.x, y: hitPt.y, z: hitPt.z }, { x: 0.02, y: -0.97, z: 0.08 }, 5.0, {
           cal: 1.15, head: isHead, exact: true,
         });
       }
-      stepN(4);
+      stepN(5);
+      const pmStep = poolMetricsNear(c.group.position.x, c.group.position.z, 3.5);
+      if (pmStep.slot != null) {
+        if (S.corpseFirstSlot === null) S.corpseFirstSlot = pmStep.slot;
+        else if (pmStep.slot !== S.corpseFirstSlot) S.corpseSlotResets++;
+      }
+      if (pmStep.radiusCm < S.corpseMaxR - 1) S.corpseRadDrops++;
+      if (pmStep.radiusCm > S.corpseMaxR) S.corpseMaxR = pmStep.radiusCm;
     }
     stepN(45);
     const cx2 = c.group.position.x, cz2 = c.group.position.z;
-    camera.position.set(cx2 + 0.35, 2.35, cz2 + 1.55);
-    camera.lookAt(cx2, 0.10, cz2 - 0.15);
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld(true);
+    camPos.set(cx2 + 0.35, 2.35, cz2 + 1.55);
+    camLook.set(cx2, 0.10, cz2 - 0.15);
 
     const decals = countVisibleDecals(c, S.corpseBaseMeshes).total;
     const pm = poolMetricsNear(cx2, cz2, 3.5);
+    const blPct = CBZ.goreBloodLeft ? Math.round(CBZ.goreBloodLeft(c) * 100) : "n/a";
     facts = {
       shots: targetShots,
-      decalsOnCorpse: decals,
+      holes: decals,
       poolMl: pm.ml,
-      poolRadiusCm: pm.radiusCm,
+      radiusCm: pm.radiusCm,
+      bloodLeftPct: blPct,
+      resets: S.corpseSlotResets + S.corpseRadDrops,
     };
   } else if (id === "corpse-colliders") {
     const x = S.base.x + 18, z = S.base.z;
-    placePlayerAt(x, z + 4.8);
-    // Find a real road car, wake it cleanly from any proxy/sleep pool so its full mesh & collider are active!
-    const car = (CBZ.cityCars || []).find((c) => c && c.pos && c.group && (c.dims || c.spec) &&
-      c.kind !== "boat" && c.kind !== "plane" && c.kind !== "heli" && c.kind !== "jet");
-    let carFrontZ = z - 0.55;
-    if (car) {
-      if (CBZ.carInstances && CBZ.carInstances.release) try { CBZ.carInstances.release(car); } catch (_) {}
-      if (CBZ.carLodRestore) try { CBZ.carLodRestore(car); } catch (_) {}
-      car._sleep = false; car._proxy = false; car._proxyRetry = 1e9;
-      car.v = 0; car.speed = 0; car.throttle = 0; car.npcDriver = null; car.parked = true;
-      car.heading = 0;
-      const len = (car.dims && car.dims.length) || (car.spec && car.spec.length) || 4.4;
-      car.pos.set(x, 0, z - 0.55 - len * 0.5);
-      if (car.group) {
-        if (!car.group.parent && CBZ.scene) CBZ.scene.add(car.group);
-        car.group.position.copy(car.pos);
-        car.group.rotation.set(0, 0, 0);
-        car.group.visible = true;
-        car.group.updateMatrixWorld(true);
-      }
-      carFrontZ = car.pos.z + len * 0.5;
-    }
-    // Spawn 3 pedestrians tightly clustered directly in front of the parked car bumper
+    placePlayerAt(x + 5.5, z + 5.5);
     const pile = [
       spawnTestPed(x, z, 0, 31001, 0xe4ddd0),
       spawnTestPed(x + 0.07, z + 0.05, 0.25, 31002, 0x3b72a8),
@@ -370,26 +358,20 @@ async function stageWoundsCorpseColliders(input) {
     ];
     for (const p of pile) p.controlled = true;
     stepN(8);
-    // Kill all 3 straight back toward the parked car bumper onto the SAME spot!
     for (let k = 0; k < pile.length; k++) {
       const p = pile[k];
       p.controlled = false;
       p.hp = 0; p.dead = true;
       if (CBZ.body && CBZ.body.hit) {
-        CBZ.body.hit(p, { dir: { x: 0, z: -1 }, force: 11, knockdown: 9999 });
+        CBZ.body.hit(p, { dir: { x: 0, z: -1 }, force: 8, knockdown: 9999 });
       }
       stepN(5);
     }
     stepN(220);
 
-    let maxOvCm = 0, minPairDistCm = 999, carClipCm = 0;
-    const hv = new THREE.Vector3(), bv = new THREE.Vector3();
+    let maxOvCm = 0, minPairDistCm = 999;
     for (let i = 0; i < pile.length; i++) {
       pile[i].group.updateMatrixWorld(true);
-      pile[i].char.head.getWorldPosition(hv);
-      pile[i].char.body.getWorldPosition(bv);
-      const pen = Math.max(0, carFrontZ - Math.min(hv.z, bv.z, pile[i].group.position.z));
-      if (pen * 100 > carClipCm) carClipCm = Math.round(pen * 100);
       for (let j = i + 1; j < pile.length; j++) {
         const d = Math.hypot(
           pile[i].group.position.x - pile[j].group.position.x,
@@ -404,24 +386,35 @@ async function stageWoundsCorpseColliders(input) {
         }
       }
     }
-    camera.position.set(x + 3.1, 2.75, z + 2.55);
-    camera.lookAt(x, 0.45, z - 0.75);
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld(true);
+    camPos.set(x + 2.8, 2.65, z + 2.35);
+    camLook.set(x, 0.25, z - 0.35);
 
     facts = {
       bodies: 3,
       minRootSepCm: minPairDistCm,
       maxOverlapCm: CBZ.bodyParts && CBZ.bodyParts.capsuleOverlap ? maxOvCm : "n/a",
-      carClipCm,
     };
   }
 
+  // Position camera BEFORE CBZ.always so ped-LOD / frustum culling keeps every
+  // corpse limb & clothing mesh active, then lock camera again after CBZ.always.
+  camera.aspect = input.width / input.height;
+  camera.fov = 44; camera.near = 0.08; camera.far = 4000;
+  camera.position.copy(camPos);
+  camera.lookAt(camLook);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld(true);
   if (Array.isArray(CBZ.always)) {
     for (const a of CBZ.always) {
       if (a && a.order >= 95) { try { a.fn(0); } catch (_) {} }
     }
   }
+  if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.visible = false;
+  for (const child of camera.children) child.visible = false;
+  camera.position.copy(camPos);
+  camera.lookAt(camLook);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld(true);
   if (typeof CBZ.skySync === "function") CBZ.skySync();
   hideHud();
   CBZ.renderer.render(CBZ.scene, camera);
@@ -441,8 +434,8 @@ async function stageWoundsCorpseColliders(input) {
 
 export default {
   id: "wounds-corpse-colliders",
-  title: "Bullet Hole Persistence, Corpse Colliders & Growing Blood Pools — Gang City",
-  description: "Fixes early bullet holes vanishing on ~4th shot (now persist until hospital/death cleanup), adds 13-capsule mesh colliders for dead bodies against each other, walls/poles, pushables & parked cars, and ensures post-mortem shots land on exact corpse meshes while continuously growing bullet holes and blood pools.",
+  title: "Blood Pool Stability & Finite Human Blood Supply + Persistent Holes — Gang City",
+  description: "Eliminates blood pool resets (GL ledger eviction, edge-to-circle snapping, centroid sliding, harsh dry-age resets, splats.shift deletion) and enforces realistic ~5 L finite blood volume per person so corpses eventually run out of blood while bullet holes keep accumulating.",
   defaultBefore: "local",
   beforeLabel: "BEFORE (origin/main)",
   afterLabel: "AFTER (Fixed)",

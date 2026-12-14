@@ -619,14 +619,16 @@
     if (o.by) R.by = o.by;
     if (R.band && R.band.medic === a) cancel(R);
     wake(R);
-    // A DEAD MAN: every new hole into a corpse drains strongly into the floor
-    // pool beneath him and NEVER stops increasing the blood pool.
+    // A DEAD MAN: every new hole into a corpse drains into the floor pool beneath
+    // him until the body's finite ~5 L blood volume runs out.
     if (deadOf(a) || R.dead) {
+      res.outcome = "dead";
+      if (R.blood <= 0.001) return res;
       b.rate *= DEAD_DRAIN; b.tau = 120; b.dead = true; b.drain = true;
       R.bleeds.push(b);
       goreOf(R, b);
       trimBleeds(R);
-      res.outcome = "dead"; res.rate = b.rate;
+      res.rate = b.rate;
       return res;
     }
     if (o.critical) b.rate *= K.CRIT_BOOST;
@@ -962,21 +964,17 @@
     if (isDead) died(R);
     const press = isDead ? 1 : pressure(R);
     const heart = isDead ? agonal(R) : 1;
+    // A dead body drains from its finite ~5 L blood supply; flow tapers off
+    // smoothly near empty and stops completely once out of blood.
+    const avail = isDead ? Math.max(0, Math.min(1, R.blood / 0.12)) : 1;
     for (let i = R.bleeds.length - 1; i >= 0; i--) {
       const b = R.bleeds[i];
       b.t += dt;
-      // clotting: slow for an artery, fast for a graze, fast once wrapped.
-      // A DEAD MAN'S HOLES: what his failing heart still pushes through the
-      // ones he had alive (agonal: from the pressure he died at down to the
-      // gravity drain), and the drain alone through a hole opened in the
-      // corpse (VT.wound took its rate down to DEAD_DRAIN already), falling
-      // off over a minute and a half: a body empties by hundreds of ml over
-      // minutes
       if (isDead && !b.drain) b.drain = true;
       const tau = b.dead ? Math.max(b.tau, 120) : isDead ? Math.min(b.tau, 100) : b.band > 0 ? Math.min(b.tau, 70) : b.tau;
       b.rate *= Math.exp(-dt / tau);
-      const now = b.dead ? 1 : heart;
-      if (b.rate * now < stopRate(b)) {
+      const now = (b.dead ? 1 : heart) * avail;
+      if (b.rate * now < stopRate(b) || (isDead && R.blood <= 0.001)) {
         b.closed = true;
         R.bleeds.splice(i, 1);
         continue;
@@ -986,7 +984,10 @@
       const gw = b.gw || goreOf(R, b);
       if (gw) gw.mlps = v * K.BLOOD_ML;
     }
-    if (R.dead || deadOf(a)) return r;
+    if (isDead) {
+      if (r > 0 && R.blood > 0) R.blood = Math.max(0, R.blood - r * dt);
+      return r;
+    }
     R.blood -= r * dt;
     const regenRate = isPlayer(a) ? (r < 0.0008 ? K.REGEN * 12 : 0) : (r < 0.0004 ? K.REGEN : 0);
     if (regenRate > 0 && R.blood < 1) R.blood = Math.min(1, R.blood + regenRate * dt);
