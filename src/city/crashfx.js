@@ -1520,9 +1520,10 @@
         const gRad = heavy ? R0 * (isTankRound ? 4.4 : (isFuel ? 4.6 : 5.2))
           : Math.max(4.8, R0 * (isGrenade ? 4.2 : (isC4 ? 4.8 : 5.0)));
         const gPeak = isGrenade ? 0.58 : (isC4 ? 0.82 : (isFuel ? 0.88 : (heavy ? 0.82 : 0.72)));
-        const gHold = (isGrenade ? 0.02 : (isC4 ? 0.03 : ((isCar || isAircraft || isFuel) ? 0.055 : 0.035))) * (heavy ? ts : 1);
-        const gTau = (isGrenade ? 0.055 : (isC4 ? 0.075 : ((isCar || isAircraft || isFuel) ? 0.16 : 0.105))) * (heavy ? ts : 1);
-        V.glare(x, cy + R0 * 0.32, z, { r: gRad, peak: gPeak, hold: gHold, tau: gTau, col: gCol });
+        const gHold = (isGrenade ? 0.02 : (isC4 ? 0.03 : ((isCar || isAircraft || isFuel) ? 0.055 : (isTankRound ? 0.05 : 0.035)))) * (heavy ? ts : 1);
+        const gTau = (isGrenade ? 0.055 : (isC4 ? 0.075 : ((isCar || isAircraft || isFuel) ? 0.16 : (isTankRound ? 0.14 : 0.105)))) * (heavy ? ts : 1);
+        const gOff = isWallHit ? 0.85 : 0;
+        V.glare(x + (nrmV ? nrmV.x * gOff : 0), cy + R0 * 0.32, z + (nrmV ? nrmV.z * gOff : 0), { r: gRad, peak: gPeak, hold: gHold, tau: gTau, col: gCol });
       }
       // Flying 3D clods/grit/burning shards on ALL ground & wall blasts — sells
       // physical impact & replaces the old fake flat beige dust-sprite pancake!

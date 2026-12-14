@@ -287,8 +287,9 @@
     "}",
     "vec3 smokeCentre() {",
     "  float wallMask = step(0.5, dot(uNrm, uNrm)) * (1.0 - smoothstep(0.5, 0.85, abs(uNrm.y)));",
-    "  float jetOut = uStyle.z * (uBall.x * 0.65 + min(uBall.z * 0.52, uBall.x * 1.65));",
-    "  float outPush = mix(uBall.x * 0.32, uBall.x * 0.55 + min(uBall.z * 0.48, uBall.x * 1.55) + jetOut, wallMask);",
+    "  float jetProg = 1.0 - exp(-uT / 0.45);",
+    "  float jetOut = uStyle.z * uBall.x * 0.55 * jetProg;",
+    "  float outPush = mix(uBall.x * 0.32, uBall.x * 0.45 + min(uBall.z * 0.36, uBall.x * 1.05) * jetProg + jetOut, wallMask);",
     "  return uNrm * outPush + vec3(uWind.x * uT * 0.28, uBall.w, uWind.y * uT * 0.28);",
     "}",
     // Singularity-free Cartesian Hill-vortex advection: core rises, crown rolls
@@ -463,27 +464,29 @@
     "            float dustFrac = clamp(mix(dustBase + 0.18 * (1.0 - clamp(uStyle.x - 1.0, 0.0, 1.0)), dustBase * 0.32, coreDark) + ev.y * 0.85 + ageThin * 0.18 * dustBase, 0.0, 1.0);",
     "            vec3 alb = mix(uSoot, uDust, dustFrac);",
     "            vec3 amb = mix(uGnd * 1.08, uAmb * 1.05, up) * (0.44 + 0.56 * occ);",
-    "            vec3 fq = q - uFC;",
+    "            vec3 fcNow = dot(uSeg, uSeg) > 1e-4 ? uFC : mix(uFC, sc, vec3(0.88, 0.55, 0.88));",
+    "            vec3 fq = q - fcNow;",
     "            float fDist2 = dot(fq, fq) / (uBall.x * uBall.x + 0.35);",
     "            float fl = uHeat.z / (1.0 + fDist2 * 0.75);",
     "            float powder = 1.0 - exp(-dens * 4.0);",
     "            vec3 lit = alb * (uKeyCol * (Ts * ph * 2.15 + ms) * (0.58 + 0.42 * powder) + amb) + (alb * 0.7 + vec3(0.06)) * vec3(1.0, 0.36, 0.05) * fl;",
     // Turbulent boiling fireball: incandescent amber-gold crevices & glowing
-    // orange hearts folded inside thick rolling pitch-black hydrocarbon soot!
+    // orange hearts folded inside thick rolling hydrocarbon/detonation soot!
     "            vec3 fRel = fq; fRel.y /= 1.0 + uStyle.y * 0.48;",
-    "            float rf = length(fRel) + (n1.r - 0.5) * uBall.x * 0.95 + (n2.g - 0.5) * uBall.x * 0.48;",
-    "            float fireCell = 0.52 + 0.58 * n2.g + 0.28 * n1.r;",
-    "            float hot = uBall.y * (1.0 - smoothstep(uBall.x * 0.16, uBall.x * 1.14, rf)) * fireCell * (0.76 + 0.22 * uStyle.x);",
+    "            float rf = length(fRel) + (n1.r - 0.5) * uBall.x * 0.92 + (n2.g - 0.5) * uBall.x * 0.46;",
+    "            float fireCell = 0.56 + 0.58 * n2.g + 0.28 * n1.r;",
+    "            float hot = uBall.y * (1.0 - smoothstep(uBall.x * 0.18, uBall.x * 1.18, rf)) * fireCell * (0.75 + 0.22 * uStyle.x);",
     // Glowing interior fissures & crevices inside the rising turbulent cloud
-    "            float crevice = smoothstep(0.28, 0.82, base + (n1.g - 0.5) * 0.68 + (n2.g - 0.5) * 0.44) * (1.0 - ev.y);",
-    "            float fReach = exp(-length(fRel) / (uBall.x * (1.28 + 0.45 * uStyle.x) + 1.0));",
+    "            float crevice = smoothstep(0.25, 0.80, base + (n1.g - 0.5) * 0.68 + (n2.g - 0.5) * 0.44) * (1.0 - ev.y);",
+    "            float fReach = exp(-length(fRel) / (uBall.x * (1.30 + 0.45 * uStyle.x) + 1.0));",
     "            hot = max(hot, uHeat.y * crevice * fReach * (0.72 + 0.34 * uStyle.x));",
-    // Billowing pitch-black soot shells wrapping around outer cooler lobes — gives
-    // deep photographic contrast instead of a flat white-clipped glowing sphere!
-    "            float outerRim = smoothstep(0.36, 1.02, rf / max(uBall.x, 0.4));",
-    "            float sootIn = smoothstep(0.30, 0.66, n2.r * 0.58 + n1.b * 0.28 + outerRim * 0.34 + (0.58 - 0.14 * clamp(uStyle.x - 1.0, 0.0, 1.0)) * (1.0 - uBall.y));",
-    "            hot = clamp(hot * (1.0 - 0.88 * sootIn), 0.0, 1.0);",
-    "            vec3 em = heatCol(hot) * uHeat.x * hot * (0.52 + hot * 1.05);",
+    // Billowing soot folds wrap around cooling lobes from the outside in, while
+    // allowing textured orange-gold fire to sculpt the surface at peak flash!
+    "            float outerRim = smoothstep(0.38, 1.05, rf / max(uBall.x, 0.4));",
+    "            float coolK = 1.0 - uBall.y;",
+    "            float sootIn = smoothstep(0.34, 0.70, n2.r * 0.56 + n1.b * 0.26 + outerRim * (0.26 + 0.18 * coolK) + (0.60 - 0.14 * clamp(uStyle.x - 1.0, 0.0, 1.0)) * coolK);",
+    "            hot = clamp(hot * (1.0 - 0.87 * sootIn), 0.0, 1.0);",
+    "            vec3 em = heatCol(hot) * uHeat.x * hot * (0.52 + hot * 1.04);",
     "            float wgt = T * a;",
     "            acc += wgt * lit; accE += wgt * em;",
     "            tW += wgt * t; wSum += wgt;",
@@ -516,8 +519,7 @@
     // Adaptive fine stepping inside the cloud + full 2-octave cauliflower
     // sculpting + local lump self-shadowing + turbulent soot-veined fireball!
     "    vec3 sc = smokeCentre();",
-    "    float wallMask = step(0.5, dot(uNrm, uNrm)) * (1.0 - smoothstep(0.5, 0.85, abs(uNrm.y)));",
-    "    vec3 fc = uNrm * (uBall.x * (0.24 + 0.32 * uStyle.z * wallMask)) + vec3(0.0, uBall.w * (0.35 + 0.25 * uStyle.y), 0.0);",
+    "    vec3 fc = mix(uNrm * uBall.x * 0.24, sc, vec3(0.88, 0.52, 0.88));",
     "    float rs = uBall.z;",
     "    stepL = min(stepL, rs * 0.145);",
     "    t = t0 + stepL * jit;",
@@ -574,14 +576,15 @@
     "            vec3 fRel = fq; fRel.y /= 1.0 + uStyle.y * 0.45;",
     "            float rf = length(fRel) + (n1.r - 0.5) * uBall.x * 0.92 + (n2.g - 0.5) * uBall.x * 0.44;",
     "            float fireCell = 0.54 + 0.56 * n2.g + 0.26 * n1.r;",
-    "            float hot = uBall.y * (1.0 - smoothstep(uBall.x * 0.16, uBall.x * 1.14, rf)) * fireCell * (0.78 + 0.24 * uStyle.x);",
-    "            float crevice = smoothstep(0.26, 0.80, base + (n1.g - 0.5) * 0.64 + (n2.g - 0.5) * 0.40) * (1.0 - ev.y);",
-    "            float fReach = exp(-length(fRel) / (uBall.x * (1.25 + 0.45 * uStyle.x) + 0.9));",
+    "            float hot = uBall.y * (1.0 - smoothstep(uBall.x * 0.18, uBall.x * 1.18, rf)) * fireCell * (0.76 + 0.22 * uStyle.x);",
+    "            float crevice = smoothstep(0.25, 0.80, base + (n1.g - 0.5) * 0.64 + (n2.g - 0.5) * 0.40) * (1.0 - ev.y);",
+    "            float fReach = exp(-length(fRel) / (uBall.x * (1.28 + 0.45 * uStyle.x) + 0.9));",
     "            hot = max(hot, uHeat.y * crevice * fReach * (0.72 + 0.34 * uStyle.x));",
-    "            float outerRim = smoothstep(0.38, 1.02, rf / max(uBall.x, 0.35));",
-    "            float sootIn = smoothstep(0.32, 0.66, n2.r * 0.58 + n1.b * 0.28 + outerRim * 0.30 + (0.58 - 0.14 * clamp(uStyle.x - 1.0, 0.0, 1.0)) * (1.0 - uBall.y));",
+    "            float outerRim = smoothstep(0.38, 1.05, rf / max(uBall.x, 0.35));",
+    "            float coolK = 1.0 - uBall.y;",
+    "            float sootIn = smoothstep(0.34, 0.70, n2.r * 0.56 + n1.b * 0.26 + outerRim * (0.26 + 0.18 * coolK) + (0.60 - 0.14 * clamp(uStyle.x - 1.0, 0.0, 1.0)) * coolK);",
     "            hot = clamp(hot * (1.0 - 0.86 * sootIn), 0.0, 1.0);",
-    "            vec3 em = heatCol(hot) * uHeat.x * hot * (0.52 + hot * 1.08);",
+    "            vec3 em = heatCol(hot) * uHeat.x * hot * (0.52 + hot * 1.05);",
     "            acc += T * a * lit; accE += T * a * em;",
     "            T *= 1.0 - a;",
     "            if (tHit < 0.0 && T < 0.6) tHit = t;",
@@ -876,7 +879,7 @@
   const STYLES = {
     blast:    { fireBoost: 1.05, riseStretch: 0.18, jetPush: 0.25, dustShare: 0.44, fireHold: 0.09, fireTau: 0.20, glowTau: 0.50, riseMul: 1.02, smokeMul: 1.05 },
     rpg:      { fireBoost: 1.25, riseStretch: 0.25, jetPush: 0.48, dustShare: 0.42, fireHold: 0.12, fireTau: 0.25, glowTau: 0.65, riseMul: 1.15, smokeMul: 1.18 },
-    tank:     { fireBoost: 1.30, riseStretch: 0.24, jetPush: 0.58, dustShare: 0.48, fireHold: 0.12, fireTau: 0.25, glowTau: 0.68, riseMul: 1.20, smokeMul: 1.18 },
+    tank:     { fireBoost: 1.38, riseStretch: 0.25, jetPush: 0.52, dustShare: 0.44, fireHold: 0.14, fireTau: 0.34, glowTau: 0.85, riseMul: 1.18, smokeMul: 1.15 },
     grenade:  { fireBoost: 1.15, riseStretch: 0.02, jetPush: 0.15, dustShare: 0.58, fireHold: 0.08, fireTau: 0.15, glowTau: 0.36, riseMul: 0.72, smokeMul: 0.92 },
     c4:       { fireBoost: 1.38, riseStretch: 0.08, jetPush: 1.35, dustShare: 0.56, fireHold: 0.12, fireTau: 0.24, glowTau: 0.52, riseMul: 0.90, smokeMul: 1.18 },
     car:      { fireBoost: 1.60, riseStretch: 0.68, jetPush: 0.10, dustShare: 0.06, fireHold: 0.24, fireTau: 0.50, glowTau: 1.45, riseMul: 1.65, smokeMul: 1.32 },
@@ -1094,15 +1097,16 @@
     U.uShock.value.set(R0 * 0.6 + 340 * tf, shock,
       R0 * (0.75 + (s.compact ? 2.4 : 3.2) * (1 - Math.exp(-t / (0.50 * ts)))),
       R0 * (0.20 + (s.compact ? 0.48 : 0.65) * (1 - Math.exp(-t / (1.2 * ts)))));
-    U.uHeat.value.set(2.75 * (0.82 + 0.16 * st.fireBoost), (0.64 + 0.24 * st.fireBoost) * Math.exp(-tf / (st.glowTau * ts)),
-      (3.4 * Math.exp(-tf / (tau * 1.35)) + 0.45 * Math.exp(-tf / (st.glowTau * ts * 1.25))) * st.fireBoost, s.gy - s.cy);
+    U.uHeat.value.set(2.82 * (0.82 + 0.18 * st.fireBoost), (0.64 + 0.24 * st.fireBoost) * Math.exp(-tf / (st.glowTau * ts)),
+      (3.4 * Math.exp(-tf / (tau * 1.35)) + 0.44 * Math.exp(-tf / (st.glowTau * ts * 1.25))) * st.fireBoost, s.gy - s.cy);
     // Let the burning fireball core climb gently with the rising hydrocarbon/bomb cloud
     const fLift = rise * (0.38 + 0.28 * st.riseStretch);
     U.uFC.value.set(s.fcx, s.fcy + fLift, s.fcz);
     // the box: the capsule's extent plus the cloud, outward wall push, and secondary lobes
     const sx = s.seg.x, sy = s.seg.y, sz = s.seg.z;
     const wv = U.uWind.value, drift = Math.hypot(wv.x, wv.y) * t * 0.28;
-    const outPush = s.wallHit ? (rf * 0.55 + Math.min(rs * 0.48, rf * 1.55) + st.jetPush * rs * 0.6) : rf * 0.35;
+    const jetProg = 1 - Math.exp(-t / 0.45);
+    const outPush = s.wallHit ? (rf * 0.45 + Math.min(rs * 0.36, rf * 1.05) * jetProg + st.jetPush * rf * 0.55 * jetProg) : rf * 0.32;
     const skirt = U.uSmoke.value.w > 0.01 ? U.uShock.value.z * 1.45 : 0;
     const hx = Math.max(rs * 1.62, skirt) + drift + outPush + 2.2;
     const top = Math.max(sy, 0) + rise + rs * (1.42 + st.riseStretch * 0.42) + 2.2;
