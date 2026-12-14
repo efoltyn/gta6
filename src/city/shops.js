@@ -137,7 +137,11 @@
     }
     else if (meta.gun || meta.melee) { econ.add(it, 1); CBZ.cityGiveWeapon(it); }
     else if (meta.rounds) { CBZ.cityAddAmmo(meta.rounds * n); CBZ.city.note("+" + (meta.rounds * n) + " ammo", 1.4); }
-    else if (meta.armor) { CBZ.player._armor = Math.min(100, (CBZ.player._armor || 0) + meta.armor); CBZ.city.note("Body Armor on (+" + meta.armor + ")", 1.6); }
+    else if (meta.armor) {
+      if (CBZ.cityEquipArmor) CBZ.cityEquipArmor("softVest");
+      CBZ.player._armor = Math.min(100, Math.max(CBZ.player._armor || 0, meta.armor));
+      CBZ.city.note("Body Armor on (+" + meta.armor + ")", 1.6);
+    }
     else if (meta.tag === "wearable") {
       // OWN it first, THEN wear it: a boutique / jeweller / barber counter puts
       // the piece on you, so it counts toward your drip at once.

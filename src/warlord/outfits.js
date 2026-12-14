@@ -1323,89 +1323,75 @@
 
     g = new THREE.Group();
     g.name = "warlord-armour";
-    /* THE CARRIER covers the ribs and stops short of the waist — a plate ends
-       at the navel, which is what makes it read as a slab worn OVER a shirt
-       rather than as a fatter man. Height and offset come off the chest box. */
-    const carH = chH * 0.68;
-    const car = box(w, carH, d, hex);
-    const carY = chH * 0.5 - carH * 0.5 - chH * 0.10;   // the carrier's centre, chest-local (the shell mesh itself sits at 0)
-    car.position.y = carY;
-    g.add(car);
-    /* ON A SHAPED BODY THE CARRIER IS A SHELL OF IT (the torso block's
-       CBZ.humanShellSpec, what city/armor.js's vest already wears): a box
-       sized off the chest's reported box met the real chest's pecs, bust
-       and shoulder blades ON its faces (tools/overlap-audit.mjs: 13-36
-       samples of z-fight per rung). A shell held `off` proud of the actual
-       surface cannot. The pieces bolted to its front then sit on the shell's
-       measured front (`front`), and its measured width drives the arm clearance. */
-    const S = ch.torsoShape, cy0 = chest.position ? chest.position.y : 0;
-    const shellOf = function (yBot, yTop, off, flat, bh) {
-      if (!S || !CBZ.humanShellSpec || !CBZ.humanLimbGeometry || chest.parent !== ch.body) return null;
-      // (a thick plate stops lower under the arm: its standoff is out at the lats,
-      // where the hanging arm cannot swing clear of its own armpit)
-      const top = Math.min(cy0 + yTop, S.base + (0.78 - 1.2 * Math.max(0, off - 0.045)) * S.sp);
-      const bot = Math.min(Math.max(cy0 + yBot, S.pTop - 0.02), top - 0.08);
-      const spec = CBZ.humanShellSpec(ch, "vest", { y0: bot, y1: top, off: off, flat: flat,
-        box: { w: w, h: bh, d: d, y: (top + bot) / 2 }, origin: cy0 });
-      return spec ? CBZ.humanLimbGeometry({ userData: { torsoPart: spec } }, null) : null;
-    };
-    const flatK = id === "vest" ? 0 : 2.9;
-    const carG = shellOf(carY - carH / 2, carY + carH / 2, stand + CL, flatK, carH);
+    // When city/armor.js's sculpted carrier builder is loaded, build a real
+    // contoured tactical vest/carrier (with straps, SAPI bevels, MOLLE, pouches,
+    // collar) in this warband's uniform-derived colour instead of a bare tube +
+    // raw shoulder boxes.
+    const builtKit = CBZ.cityArmorBuild && CBZ.cityArmorMaterial
+      ? CBZ.cityArmorBuild(ch, id === "vest" ? "softVest" : (id === "heavy" ? "swatVest" : "plateCarrier"), { color: hex })
+      : null;
+    let carH = chH * 0.68, carY = chH * 0.5 - carH * 0.5 - chH * 0.10;
     let front = d * 0.5, halfW = w / 2;
-    if (carG) {
-      car.geometry = carG; car.position.set(0, 0, 0);
-      carG.computeBoundingBox();
-      front = carG.boundingBox.max.z; halfW = Math.max(-carG.boundingBox.min.x, carG.boundingBox.max.x);
-    }
-    /* THE PLATE BAND: one raised course across the chest, proud of the
-       carrier by another standoff. This is the piece that separates a vest
-       from a rig at range — city/armor.js reaches for the same trick for the
-       same reason ("a SWAT reads heavier than a beat-cop vest"). */
-    if (det.rank >= 2) {
-      const bandH = carH * 0.34;
-      // proud front and back, its sides BURIED in the carrier's (no second
-      // pair of side faces for the arms to go through)
-      const bnd = box(w - CL, bandH, d + CL * 2, tone(hex, -0.14));
-      bnd.position.y = carY + carH * 0.16;
-      // on a shaped body: a second, stiffer shell a standoff further out
-      const bg = carG ? shellOf(carY + carH * 0.16 - bandH / 2, carY + carH * 0.16 + bandH / 2, stand + CL + 0.02, 3.0, bandH) : null;
-      if (bg) {
-        bnd.geometry = bg; bnd.position.set(0, 0, 0);
-        bg.computeBoundingBox();
-        halfW = Math.max(halfW, -bg.boundingBox.min.x, bg.boundingBox.max.x);
+    if (builtKit) {
+      const mesh = new THREE.Mesh(builtKit, CBZ.cityArmorMaterial());
+      mesh.name = "warlord-carrier";
+      mesh.position.set(0, -(chest.position ? chest.position.y : 0), 0);
+      mesh.castShadow = true; mesh.receiveShadow = false;
+      g.add(mesh);
+      builtKit.computeBoundingBox();
+      front = builtKit.boundingBox.max.z + 0.004;
+      halfW = Math.max(-builtKit.boundingBox.min.x, builtKit.boundingBox.max.x);
+      const cy = chest.position ? chest.position.y : 0;
+      carH = Math.max(0.25, builtKit.boundingBox.max.y - builtKit.boundingBox.min.y);
+      carY = (builtKit.boundingBox.max.y + builtKit.boundingBox.min.y) / 2 - cy;
+    } else {
+      const car = box(w, carH, d, hex);
+      car.position.y = carY;
+      g.add(car);
+      const S = ch.torsoShape, cy0 = chest.position ? chest.position.y : 0;
+      const shellOf = function (yBot, yTop, off, flat, bh) {
+        if (!S || !CBZ.humanShellSpec || !CBZ.humanLimbGeometry || chest.parent !== ch.body) return null;
+        const top = Math.min(cy0 + yTop, S.base + (0.78 - 1.2 * Math.max(0, off - 0.045)) * S.sp);
+        const bot = Math.min(Math.max(cy0 + yBot, S.pTop - 0.02), top - 0.08);
+        const spec = CBZ.humanShellSpec(ch, "vest", { y0: bot, y1: top, off: off, flat: flat,
+          box: { w: w, h: bh, d: d, y: (top + bot) / 2 }, origin: cy0 });
+        return spec ? CBZ.humanLimbGeometry({ userData: { torsoPart: spec } }, null) : null;
+      };
+      const flatK = id === "vest" ? 0 : 2.9;
+      const carG = shellOf(carY - carH / 2, carY + carH / 2, stand + CL, flatK, carH);
+      if (carG) {
+        car.geometry = carG; car.position.set(0, 0, 0);
+        carG.computeBoundingBox();
+        front = carG.boundingBox.max.z; halfW = Math.max(-carG.boundingBox.min.x, carG.boundingBox.max.x);
       }
-      g.add(bnd);
-    }
-    if (shape.pouches) {
-      // a row of utility pouches across the belly, each one proud of the
-      // carrier's own front face by another standoff so none of them can
-      // share a plane with it.
-      const n = shape.pouches, pw = w / (n + 1.6), ph = carH * 0.3;
-      for (let i = 0; i < n; i++) {
-        const pch = box(pw, ph, stand * 2 + CL, tone(hex, -0.22));
-        pch.position.set((i - (n - 1) / 2) * (pw * 1.16), carY - carH * 0.26, front);
-        g.add(pch);
+      if (det.rank >= 2) {
+        const bandH = carH * 0.34;
+        const bnd = box(w - CL, bandH, d + CL * 2, tone(hex, -0.14));
+        bnd.position.y = carY + carH * 0.16;
+        const bg = carG ? shellOf(carY + carH * 0.16 - bandH / 2, carY + carH * 0.16 + bandH / 2, stand + CL + 0.02, 3.0, bandH) : null;
+        if (bg) {
+          bnd.geometry = bg; bnd.position.set(0, 0, 0);
+          bg.computeBoundingBox();
+          halfW = Math.max(halfW, -bg.boundingBox.min.x, bg.boundingBox.max.x);
+        }
+        g.add(bnd);
       }
-    }
-    /* NO SIDE PLATES, NO GROIN FLAP (tools/overlap-audit.mjs). The cummerbund
-       plates stood out past the carrier's sides exactly where the hanging arm
-       is (45-90 mm through the arm standing still); the groin flap hung where
-       the thighs swing and fold (sit: 109 mm). A slab on the torso cannot get
-       out of a limb's way, so they are gone — the heavy rung still reads as
-       the heaviest by its throat guard and its pauldrons. */
-    if (shape.collar) {
-      // throat guard: a standing collar above the carrier's FRONT only — a
-      // wrap-round collar was 4-5 cm into the back of the skull whenever the
-      // head tipped back (prone). It is the piece that makes a heavy rig
-      // taller as well as wider.
-      // and it stops under the CHIN: the jaw is the neck pivot's height, read
-      // off the rig (a 0.16-chest collar reached 9 mm into it standing still)
-      const carTop = carY + carH * 0.5 - CL;
-      const chin = (ch.neck && chest.parent === ch.neck.parent) ? ch.neck.position.y - chest.position.y - 3 * CL : Infinity;
-      const colH = Math.max(0.03, Math.min(chH * 0.16, chin - carTop)), colD = d * 0.22;
-      const col = box(w * 0.62, colH, colD, tone(hex, -0.2));
-      col.position.set(0, carY + carH * 0.5 + colH * 0.5 - CL, front - colD * 0.5 + CL);
-      g.add(col);
+      if (shape.pouches) {
+        const n = shape.pouches, pw = w / (n + 1.6), ph = carH * 0.3;
+        for (let i = 0; i < n; i++) {
+          const pch = box(pw, ph, stand * 2 + CL, tone(hex, -0.22));
+          pch.position.set((i - (n - 1) / 2) * (pw * 1.16), carY - carH * 0.26, front);
+          g.add(pch);
+        }
+      }
+      if (shape.collar) {
+        const carTop = carY + carH * 0.5 - CL;
+        const chin = (ch.neck && chest.parent === ch.neck.parent) ? ch.neck.position.y - chest.position.y - 3 * CL : Infinity;
+        const colH = Math.max(0.03, Math.min(chH * 0.16, chin - carTop)), colD = d * 0.22;
+        const col = box(w * 0.62, colH, colD, tone(hex, -0.2));
+        col.position.set(0, carY + carH * 0.5 + colH * 0.5 - CL, front - colD * 0.5 + CL);
+        g.add(col);
+      }
     }
     /* THE SASH IS WORN OVER THE CARRIER, and this is the fix for the fault
        the first contact sheet showed immediately: the issue uniform's whole
@@ -1452,23 +1438,27 @@
       for (let i = 0; i < arms.length; i++) {
         const a = arms[i];
         if (!a || !a.add) continue;
-        /* AN OUTER CAP, not a sleeve round the whole arm: a full ring put its
-           inner half through the yoke and the chest every time the arm moved
-           (lying down: 58-72 mm). From the arm's centre line OUT, over the
-           top of the lofted joint dome, sized off the loft itself. */
-        const gg = a.geometry, L = gg && gg.userData && gg.userData.limb;
-        const ap = (gg && gg.parameters) || {};
-        const aw = ap.width || 0.30, ah = ap.height || 0.46, ad = ap.depth || 0.30;
-        const out = (a.parent && a.parent.position && a.parent.position.x < 0) ? -1 : 1;
-        let hx = aw / 2, hz = ad / 2, cz = 0, top = ah * 0.5, y0 = ah * 0.5;
-        if (L && CBZ.humanLimbHalfAt) {
-          const hh = CBZ.humanLimbHalfAt(gg, L.y0 - 0.06 * L.sy);
-          hx = hh.hx; hz = hh.hz; cz = hh.cz; y0 = L.y0;
-          top = L.y0 + 0.85 * Math.max(L.rows[0][1] * L.sx, L.rows[0][2] * L.sz);
+        const dg = CBZ.cityArmorDeltoidGeo && CBZ.cityArmorMaterial ? CBZ.cityArmorDeltoidGeo(ch, a, tone(hex, -0.04)) : null;
+        let pad;
+        if (dg) {
+          pad = new THREE.Mesh(dg, CBZ.cityArmorMaterial());
+          pad.name = "warlord-deltoid";
+          pad.castShadow = true; pad.receiveShadow = false;
+        } else {
+          const gg = a.geometry, L = gg && gg.userData && gg.userData.limb;
+          const ap = (gg && gg.parameters) || {};
+          const aw = ap.width || 0.30, ah = ap.height || 0.46, ad = ap.depth || 0.30;
+          const out = (a.parent && a.parent.position && a.parent.position.x < 0) ? -1 : 1;
+          let hx = aw / 2, hz = ad / 2, cz = 0, top = ah * 0.5, y0 = ah * 0.5;
+          if (L && CBZ.humanLimbHalfAt) {
+            const hh = CBZ.humanLimbHalfAt(gg, L.y0 - 0.06 * L.sy);
+            hx = hh.hx; hz = hh.hz; cz = hh.cz; y0 = L.y0;
+            top = L.y0 + 0.85 * Math.max(L.rows[0][1] * L.sx, L.rows[0][2] * L.sz);
+          }
+          const padW = hx + stand + CL, padTop = top + CL, padBot = y0 - ah * 0.30;
+          pad = box(padW, padTop - padBot, 2 * (hz + stand + CL), tone(hex, -0.04));
+          pad.position.set(out * padW / 2, (padTop + padBot) / 2, cz);
         }
-        const padW = hx + stand + CL, padTop = top + CL, padBot = y0 - ah * 0.30;
-        const pad = box(padW, padTop - padBot, 2 * (hz + stand + CL), tone(hex, -0.04));
-        pad.position.set(out * padW / 2, (padTop + padBot) / 2, cz);
         a.add(pad);
         a.userData._wlPad = pad;
       }

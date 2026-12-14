@@ -52,6 +52,10 @@ vm.runInContext(`
     const gc = new Map(), mc = new Map();
     CBZ.mat = (c) => new THREE.MeshLambertMaterial({ color: c });
     CBZ.cmat = (c, o) => { const k = c + "|" + JSON.stringify(o || {}); let m = mc.get(k); if (!m) { m = new THREE.MeshLambertMaterial({ color: c }); m._shared = true; mc.set(k, m); } return m; };
+    CBZ.bodyMat = CBZ.cmat;
+    CBZ.lookMat = (m) => m;
+    CBZ.tintOf = (src, hex) => { const k = "t|" + (src && src.uuid) + "|" + hex; let m = mc.get(k); if (!m) { m = src ? src.clone() : new THREE.MeshLambertMaterial({ color: hex }); m.color.setHex(hex); m._shared = true; mc.set(k, m); } return m; };
+    CBZ.paintMesh = (m, hex) => { if (m && m.material && hex != null) m.material = CBZ.tintOf(m.material, hex); };
     CBZ.pbrMat = (c, o) => { const k = "p" + c + "|" + JSON.stringify(o || {}); let m = mc.get(k); if (!m) { m = new THREE.MeshStandardMaterial({ color: c, roughness: (o && o.roughness) || 0.8 }); m._shared = true; mc.set(k, m); } return m; };
     CBZ.boxGeom = (w, h, d) => { const k = w + "," + h + "," + d; let g = gc.get(k); if (!g) { g = new THREE.BoxGeometry(w, h, d); g._shared = true; gc.set(k, g); } return g; };
   })();`, ctx);

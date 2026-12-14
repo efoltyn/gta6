@@ -753,87 +753,47 @@
   PAINT.precinct = PAINT.police;             // the desk officer's (non-cop) copy of the patrol uniform
 
   function paintSwat(P, c, wordmarks) {
-    // SWAT REDESIGN — police-parity detail. Two-tone: graphite fatigues under a
-    // dark-OLIVE plate carrier painted on the JACKET shell (a shell of the
-    // body's own surface, character.js humanShellSpec), so a SWAT reads as a
-    // bulked-up carrier over a working uniform instead of a near-black smudge.
-    // Contrast trims (pale SWAT placards, differentiated pouches, silver
-    // buckle) keep it READABLE while staying tactical-dark. This painter is
-    // also the player's lootable disguise (outfits.js routes the corpse-swap
-    // through it), so the detail pays twice.
-    const fat = (c && c.legs != null) ? c.legs : 0x2e332b;          // graphite-olive fatigues
-    const carr = (c && c.torso != null) ? c.torso : 0x3a4034;       // dark-olive carrier
+    // SWAT tactical BDU combat fatigues: sleek dark graphite-slate combat shirt
+    // + cargo trousers + knee pads. The actual 3D plate carrier, deltoid armor,
+    // pouches and placards are real fitted geometry in city/armor.js (swatVest)
+    // so there is no fake 2D jacket shell clashing with or poking above the
+    // real body armour.
+    const fat = (c && c.legs != null) ? c.legs : 0x262a28;          // dark tactical charcoal-olive fatigues
+    const carr = (c && c.torso != null) ? c.torso : 0x222628;       // combat shirt torso
     const fc = hx(fat), cc = hx(carr);
-    const pouch = tone(carr, -0.26), strap = tone(carr, -0.45), plate = tone(carr, 0.09);
-    const T = P.T, J = P.J, A = P.A, L = P.L, ctx = P.ctx;
-    // ---- torso = the combat shirt under the carrier. The battle belt, the
-    //      holster, the mag and cuff pouches are entities/dutykit.js geometry
-    //      (they used to be painted blocks here, under a real belt nobody had) ----
-    T.fill(fc);
-    T.rect("front", 0.46, 0, 0.08, 0.3, tone(fat, -0.35));          // zip placket
-    T.rect("side", 0.49, 0.1, 0.02, 0.9, tone(fat, -0.2));          // side seam
+    const strap = tone(fat, -0.35), seam = tone(fat, -0.22), hi = tone(fat, 0.08);
+    const T = P.T, A = P.A, L = P.L;
+    // ---- torso: tactical quarter-zip combat shirt under the 3D plate carrier
+    T.fill(cc);
+    T.rect("front", 0.485, 0.0, 0.03, 0.34, strap);                 // quarter-zip placket
+    T.dot("front", 0.5, 0.32, 0.018, "#7b828c");                    // zip pull
+    T.rect("front", 0.14, 0.0, 0.72, 0.045, seam);                  // collar stand seam
+    T.rect("back", 0.14, 0.0, 0.72, 0.045, seam);
+    T.rect("side", 0.48, 0.06, 0.04, 0.94, seam);                   // side gusset seam
+    T.rect("front", 0.0, 0.16, 1.0, 0.02, seam);                    // chest yoke stitch
+    T.rect("back", 0.0, 0.18, 1.0, 0.02, seam);
     T.shade();
-    // ---- the PLATE CARRIER rides the jacket shell (real bulk) ----
-    J.fill(cc);
-    J.clear("cap", 0, 0, 1, 1);
-    J.clear("front", 0, 0.76, 1, 0.24);                             // carrier hem — shirt + belt show below
-    J.clear("back", 0, 0.76, 1, 0.24);
-    J.clear("side", 0, 0.76, 1, 0.24);
-    J.rect("front", 0.18, 0.14, 0.64, 0.48, plate);                 // chest plate bag (raised tone)
-    J.rect("front", 0.18, 0.14, 0.64, 0.035, strap);                //   plate-bag top seam
-    if (wordmarks !== false) {
-      J.rect("front", 0.3, 0.045, 0.4, 0.085, "#e9e7db");           // "SWAT" placard (front)
-      J.rect("back", 0.24, 0.08, 0.52, 0.13, "#e9e7db");            // "SWAT" placard (back)
-    }
-    J.rect("front", 0.24, 0.27, 0.26, 0.11, pouch);                 // admin pouch (wide, flapped)
-    J.rect("front", 0.24, 0.27, 0.26, 0.032, strap);
-    J.rect("front", 0.55, 0.38, 0.15, 0.21, pouch);                 // rifle-mag pouch (tall)
-    J.rect("front", 0.55, 0.38, 0.15, 0.04, strap);
-    J.rect("front", 0.73, 0.41, 0.11, 0.15, tone(carr, -0.12));     // pistol-mag pouch (smaller, lighter)
-    J.dot("front", 0.625, 0.4, 0.02, strap);                        // bungee pulls
-    J.dot("front", 0.785, 0.43, 0.016, strap);
-    J.rect("front", 0.07, 0.06, 0.13, 0.2, "#14161a");              // radio block on the left shoulder strap
-    J.rect("front", 0.09, 0.01, 0.035, 0.06, "#14161a");            //   antenna stub
-    J.rect("side", 0.12, 0.28, 0.76, 0.34, plate);                  // cummerbund side plates
-    J.rect("back", 0.28, 0.28, 0.44, 0.4, plate);                   // back plate bag
-    J.shade();
-    // block "SWAT" lettering stamped straight into the atlas (after shade so
-    // the letters stay crisp) — guarded for stub canvases in the harness.
-    if (wordmarks !== false && ctx && ctx.fillText) {
-      ctx.save();
-      ctx.fillStyle = "#1a1c22";
-      ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      const jy0 = ROWS.jacket[0], jh = ROWS.jacket[1] - ROWS.jacket[0];
-      const f = COLS.front, b = COLS.back;
-      ctx.font = "bold 6px Arial, sans-serif";
-      ctx.fillText("SWAT", f[0] + 0.5 * (f[1] - f[0]), jy0 + 0.09 * jh);
-      ctx.font = "bold 8px Arial, sans-serif";
-      ctx.fillText("SWAT", b[0] + 0.5 * (b[1] - b[0]), jy0 + 0.145 * jh);
-      ctx.restore();
-    }
-    // ---- arms: fatigue sleeves, carrier shoulder cap + subdued patch ----
+    // ---- arms: tactical BDU sleeves with angled bicep pocket, velcro & elbow pad
     A.fill(fc);
-    A.rect("front", 0.14, 0.03, 0.72, 0.2, cc);                     // shoulder cap
-    A.rect("side", 0.14, 0.03, 0.72, 0.2, cc);
-    A.rect("back", 0.14, 0.03, 0.72, 0.2, cc);
-    A.rect("front", 0.26, 0.08, 0.48, 0.11, tone(carr, -0.35));     // subdued unit patch
-    A.rect("front", 0.14, 0.64, 0.72, 0.09, tone(fat, -0.3));       // elbow-pad strap
+    A.rect("side", 0.20, 0.08, 0.60, 0.18, tone(fat, -0.14));       // bicep velcro panel
+    A.rect("side", 0.24, 0.10, 0.52, 0.06, "#2c313a");              // subdued unit patch
+    A.rect("front", 0.14, 0.62, 0.72, 0.11, "#1c1f24");             // elbow-pad reinforcement
+    A.rect("side", 0.14, 0.62, 0.72, 0.11, "#1c1f24");
+    A.rect("front", 0.0, 0.93, 1.0, 0.07, strap);                   // velcro wrist cuff
+    A.rect("side", 0.0, 0.93, 1.0, 0.07, strap);
     A.shade();
-    // ---- legs: subtle camo tone break + cargo pocket + knee pads (the
-    //      holster is the belt kit's; no painted thigh rig beside it) ----
+    // ---- legs: tactical cargo trousers + articulated knee pads
     L.fill(fc);
-    L.rect("front", 0, 0.1, 1, 0.14, tone(fat, 0.08));              // camo-ish tone break
-    L.rect("front", 0.42, 0.26, 0.58, 0.1, tone(fat, -0.14));
-    L.rect("back", 0, 0.14, 1, 0.16, tone(fat, 0.08));
-    L.rect("side", 0, 0.18, 1, 0.12, tone(fat, -0.14));
-    L.rect("side", 0.2, 0.3, 0.6, 0.16, tone(fat, -0.1));           // cargo pocket
-    L.rect("side", 0.2, 0.3, 0.6, 0.03, strap);                     //   its flap
-    L.rect("front", 0.14, 0.46, 0.72, 0.2, "#23262c");              // knee-pad block
-    L.rect("front", 0.22, 0.5, 0.56, 0.11, "#31353d");              //   pad face
-    L.rect("front", 0, 0.92, 1, 0.08, tone(fat, -0.35));            // boot break
-    L.rect("side", 0, 0.92, 1, 0.08, tone(fat, -0.35));
+    L.rect("front", 0, 0.10, 1, 0.12, hi);
+    L.rect("back", 0, 0.14, 1, 0.14, hi);
+    L.rect("side", 0.18, 0.28, 0.64, 0.18, tone(fat, -0.12));       // cargo pocket
+    L.rect("side", 0.18, 0.28, 0.64, 0.035, strap);                 // cargo flap
+    L.rect("front", 0.16, 0.45, 0.68, 0.20, "#1c1f24");             // knee-pad housing
+    L.rect("front", 0.23, 0.49, 0.54, 0.12, "#2a2e35");             // hard knee-pad cap
+    L.rect("front", 0, 0.92, 1, 0.08, strap);                       // boot blouse
+    L.rect("side", 0, 0.92, 1, 0.08, strap);
     L.shade();
-    return { torso: 1, arms: 1, legs: 1, jacket: 1 };
+    return { torso: 1, arms: 1, legs: 1 };
   }
   PAINT.swat = function (P, c) { return paintSwat(P, c, true); };
   // Prison riot responders use Gang City's complete SWAT garment and armor

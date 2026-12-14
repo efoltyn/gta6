@@ -163,24 +163,60 @@
   }
   const cm = (hex) => (CBZ.cmat ? CBZ.cmat(lin(hex)) : new THREE.MeshLambertMaterial({ color: lin(hex) }));
 
-  // ---- the shared material ------------------------------------------------
-  let _mat = null;
+  // ---- the shared PBR Cordura nylon material ------------------------------
+  let _mat = null, _ckBump = null, _ckMap = null;
+  function corduraTex() {
+    if (_ckBump !== null) return { bump: _ckBump || null, map: _ckMap || null };
+    if (typeof document === "undefined" || !document.createElement) { _ckBump = false; _ckMap = false; return { bump: null, map: null }; }
+    const sz = 128;
+    const mk = (isBump) => {
+      const cv = document.createElement("canvas"); cv.width = sz; cv.height = sz;
+      const ctx = cv.getContext && cv.getContext("2d"); if (!ctx) return null;
+      const img = ctx.createImageData(sz, sz), d = img.data;
+      const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+      for (let y = 0; y < sz; y++) for (let x = 0; x < sz; x++) {
+        const bx = (x >> 1) & 1, by = (y >> 1) & 1, weave = (bx ^ by) ? 1 : -1;
+        const rip = (x % 16 === 0 || y % 16 === 0) ? 1 : 0, gr = hash(x, y) - 0.5;
+        const v = isBump ? 128 + weave * 26 + rip * 18 + gr * 24 : 244 + weave * 7 + rip * 5 + gr * 12;
+        const c = Math.max(isBump ? 0 : 208, Math.min(255, v | 0)), idx = (y * sz + x) * 4;
+        d[idx] = d[idx + 1] = d[idx + 2] = c; d[idx + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(cv);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.needsUpdate = true;
+      return tex;
+    };
+    _ckBump = mk(true) || false; _ckMap = mk(false) || false;
+    return { bump: _ckBump || null, map: _ckMap || null };
+  }
   function material() {
     if (_mat) return _mat;
-    _mat = new THREE.MeshPhongMaterial({ color: 0xffffff, vertexColors: true, specular: 0x161616, shininess: 14 });
+    const tx = corduraTex();
+    _mat = new THREE.MeshStandardMaterial({
+      color: 0xffffff, vertexColors: true, roughness: 0.88, metalness: 0.05,
+      bumpMap: tx.bump, bumpScale: tx.bump ? 0.0085 : 0, map: tx.map,
+      envMap: CBZ.ENV || null, envMapIntensity: 0.48,
+    });
     _mat._shared = true;
+    _mat._cbzPbr = true;
     _mat.name = "combat-kit";
+    if (CBZ.pbrTwins) CBZ.pbrTwins.push(_mat);
     return _mat;
   }
 
-  // ---- a small mesh builder (positions / normals / colours / index) --------
-  function Builder() { this.p = []; this.n = []; this.c = []; this.i = []; }
+  // ---- a small mesh builder (positions / normals / colours / uvs / index) --
+  function Builder(uvScale) { this.p = []; this.n = []; this.c = []; this.uv = []; this.i = []; this.uvs = uvScale || 4.0; }
   Builder.prototype.v = function (p, n, hex) {
     hex = lin(hex);
     this.p.push(p[0], p[1], p[2]);
     const l = Math.hypot(n[0], n[1], n[2]) || 1;
-    this.n.push(n[0] / l, n[1] / l, n[2] / l);
+    const nx = n[0] / l, ny = n[1] / l, nz = n[2] / l;
+    this.n.push(nx, ny, nz);
     this.c.push(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255);
+    const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz), s = this.uvs;
+    if (az >= ax && az >= ay) this.uv.push(p[0] * s, p[1] * s);
+    else if (ax >= ay) this.uv.push(p[2] * s, p[1] * s);
+    else this.uv.push(p[0] * s, p[2] * s);
     return this.p.length / 3 - 1;
   };
   Builder.prototype.t = function (a, b, c) { this.i.push(a, b, c); };
@@ -200,6 +236,7 @@
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3));
     g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(N), 3));
     g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(this.c), 3));
+    g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(this.uv), 2));
     const nv = P.length / 3;
     g.setIndex(new THREE.BufferAttribute(nv > 65535 ? new Uint32Array(I) : new Uint16Array(I), 1));
     g.computeBoundingSphere(); g.computeBoundingBox();
@@ -234,10 +271,30 @@
       B.q(i0, i1, i2, i3);
     }
   }
-  // a rounded-ish soft pouch: a box with its front face pushed out (a bulge row)
+  // Beveled pillowed soft pouch: chamfered front edges + gentle center crown + overhanging flap & pull tab
   function pouch(B, F, a, b, w, h, d, hex, flapHex) {
-    box(B, F, a, b, d / 2, w, h, d, hex);
-    if (flapHex != null) box(B, F, a, b + h / 2 - h * 0.14, d + d * 0.06, w * 1.03, h * 0.3, d * 0.12, flapHex);
+    const hw = w / 2, hh = h / 2, bev = Math.min(w, h) * 0.14, dMid = d * 0.78;
+    const sideC = tone(hex, -0.14);
+    const pB = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]];
+    const pF = [[-hw + bev, -hh + bev], [hw - bev, -hh + bev], [hw - bev, hh - bev], [-hw + bev, hh - bev]];
+    const Vb = pB.map((q) => at(F, a + q[0], b + q[1], 0));
+    const Vm = pB.map((q) => at(F, a + q[0], b + q[1], dMid));
+    const Vf = pF.map((q) => at(F, a + q[0], b + q[1], d));
+    const cFr = at(F, a, b, d + Math.min(d * 0.11, bev * 0.45));
+    B.q(B.v(Vb[0], neg(F.n), sideC), B.v(Vb[3], neg(F.n), sideC), B.v(Vb[2], neg(F.n), sideC), B.v(Vb[1], neg(F.n), sideC));
+    const sideN = [neg(F.u), F.t, F.u, neg(F.t)];
+    for (let k = 0; k < 4; k++) {
+      const k2 = (k + 1) % 4, sn = sideN[k];
+      B.q(B.v(Vb[k], sn, sideC), B.v(Vb[k2], sn, sideC), B.v(Vm[k2], sn, sideC), B.v(Vm[k], sn, sideC));
+      const bn = norm(add(sn, F.n, 1.35));
+      B.q(B.v(Vm[k], bn, sideC), B.v(Vm[k2], bn, sideC), B.v(Vf[k2], bn, hex), B.v(Vf[k], bn, hex));
+    }
+    const ci = B.v(cFr, F.n, hex);
+    for (let k = 0; k < 4; k++) B.t(ci, B.v(Vf[k], F.n, hex), B.v(Vf[(k + 1) % 4], F.n, hex));
+    if (flapHex != null) {
+      box(B, F, a, b + hh - h * 0.14, d + d * 0.05, w * 0.96, h * 0.28, d * 0.13, flapHex);
+      box(B, F, a, b + hh - h * 0.28, d + d * 0.11, w * 0.28, h * 0.09, d * 0.08, tone(flapHex, -0.22));
+    }
   }
   // a tube through points (each [x,y,z]), sides-gon, radius r
   function tube(B, pts, r, hex, sides) {
@@ -293,11 +350,11 @@
      the top corners for the arms. */
   function plateSurface(ch, side, hw, yB, yT, clr, cut, NX, NY, m) {
     const f = side > 0 ? ch.torsoFrontZ : ch.torsoBackZ;
-    const G = [];
+    const G = [], rawZ = [];
     for (let j = 0; j < NY; j++) {
       const v = j / (NY - 1), y = lerp(yB, yT, v);
       const w = hw * (cut ? lerp(1, 0.66, sm((v - 0.6) / 0.4)) : lerp(1, 0.9, sm((v - 0.8) / 0.2)));
-      const row = [];
+      const row = [], rrow = [];
       for (let i = 0; i < NX; i++) {
         const x = w * (2 * i / (NX - 1) - 1);
         let zb = -1e9;
@@ -306,18 +363,22 @@
           if (z > zb) zb = z;
         }
         row.push([x, y, zb + clr]);
+        rrow.push(zb + clr);
       }
-      G.push(row);
+      G.push(row); rawZ.push(rrow);
     }
-    // bridge the dips: across (the sternum, between the pecs/bust) and down
+    // Bridge hollows (sternum, between pecs/bust) while capping max float off
+    // the body to a multi-curve SAPI contour (~24 mm) so heavy female rigs
+    // never float 47 mm off the lower chest
+    const maxFloat = 0.022 * m;
     for (let pass = 0; pass < 6; pass++) {
       for (let j = 0; j < NY; j++) for (let i = 1; i < NX - 1; i++) {
         const a = (G[j][i - 1][2] + G[j][i + 1][2]) / 2;
-        if (a > G[j][i][2]) G[j][i][2] = a;
+        if (a > G[j][i][2]) G[j][i][2] = Math.min(a, rawZ[j][i] + maxFloat);
       }
       for (let i = 0; i < NX; i++) for (let j = 1; j < NY - 1; j++) {
         const a = (G[j - 1][i][2] + G[j + 1][i][2]) / 2;
-        if (a > G[j][i][2]) G[j][i][2] = a;
+        if (a > G[j][i][2]) G[j][i][2] = Math.min(a, rawZ[j][i] + maxFloat);
       }
     }
     for (const row of G) for (const p of row) p[2] *= side;
@@ -375,15 +436,17 @@
   // a frame on a plate bag's outer face; t points to the wearer's left on the
   // front (and his right on the back: t = up x out)
   function bagFrame(O, u, v) { return frame(O.P(u, v), O.N(u, v)); }
-  // MOLLE rows: thin webbing strips a hair proud across the bag
+  // 3D thick MOLLE webbing rows with vertical bar-tack stitch ribs
   function molle(B, O, rows, v0, v1, hh, hex, NU) {
+    const tack = tone(hex, -0.22);
     for (let r = 0; r < rows; r++) {
       const v = lerp(v0, v1, rows > 1 ? r / (rows - 1) : 0);
       const top = [], bot = [];
       for (let i = 0; i <= NU; i++) {
-        const u = lerp(0.04, 0.96, i / NU), n = O.N(u, v);
-        const p = add(O.P(u, v), n, 0.0022 * hh.m);
-        top.push(B.v(add(p, [0, 1, 0], hh.h), n, hex)); bot.push(B.v(add(p, [0, 1, 0], -hh.h), n, hex));
+        const u = lerp(0.05, 0.95, i / NU), n = O.N(u, v);
+        const p = add(O.P(u, v), n, 0.0038 * hh.m);
+        const col = (i > 0 && i < NU && i % 2 === 0) ? tack : hex;
+        top.push(B.v(add(p, [0, 1, 0], hh.h), n, col)); bot.push(B.v(add(p, [0, 1, 0], -hh.h), n, col));
       }
       for (let i = 0; i < NU; i++) B.q(bot[i], bot[i + 1], top[i + 1], top[i]);
     }
@@ -563,6 +626,14 @@
       }
       paths[s] = path;
       strap(B, path.pts, path.nrm, sw, sth, kit);
+      if (!chest && !far && path.pts.length >= 16) {
+        // Padded shoulder comfort sleeve + front polymer quick-release buckle
+        const pPts = path.pts.slice(5, 19), pNrm = path.nrm.slice(5, 19);
+        strap(B, pPts.map((p, k) => add(p, pNrm[k], sth * 0.72)), pNrm, sw * 1.25, 0.008 * m, tone(kit, -0.08));
+        const uF = Math.min(0.96, Math.max(0.04, 0.5 + 0.5 * s * xs / (hw * 0.66)));
+        const Fb = bagFrame(F0, uF, 0.88);
+        box(B, Fb, 0, 0, 0.008 * md, sw * 0.78, 0.036 * mp, 0.014 * md, BUCKLE);
+      }
     }
     if (chest) {
       // the chest rig's back: the straps cross into an X down to the band
@@ -666,8 +737,11 @@
     // ---- THE BACK
     if (B0 && L.back === "hydration") {
       const F = bagFrame(B0, 0.4, 0.46);
-      box(B, F, 0, 0, 0.022 * md, 0.2 * mp, 0.25 * mp, 0.044 * md, kit);
+      pouch(B, F, 0, 0, 0.2 * mp, 0.25 * mp, 0.048 * md, kit, far ? null : dk);
       if (!far) {
+        // horizontal compression straps across the hydration carrier
+        box(B, F, 0, 0.04 * mp, 0.050 * md, 0.205 * mp, 0.018 * mp, 0.006 * md, web);
+        box(B, F, 0, -0.05 * mp, 0.050 * md, 0.205 * mp, 0.018 * mp, 0.006 * md, web);
         // the drink tube up over his right shoulder and down the strap
         const rp = paths[-1];
         const top = at(F, 0.06 * mp, 0.13 * mp, 0.03 * mp);
@@ -677,20 +751,21 @@
       }
     } else if (B0 && L.back === "aidbag") {
       const F = bagFrame(B0, 0.5, 0.42);
-      box(B, F, 0, -0.02 * mp, 0.08 * md, 0.3 * mp, 0.36 * mp, 0.16 * md, kit);
-      box(B, F, 0, 0.12 * mp, 0.165 * md, 0.31 * mp, 0.1 * mp, 0.012 * md, dk);
-      box(B, F, 0, -0.03 * mp, 0.1615 * md, 0.11 * mp, 0.11 * mp, 0.003 * md, WHITE);
-      box(B, F, 0, -0.03 * mp, 0.1635 * md, 0.08 * mp, 0.024 * mp, 0.003 * md, RED);
-      box(B, F, 0, -0.03 * mp, 0.1635 * md, 0.024 * mp, 0.08 * mp, 0.003 * md, RED);
+      pouch(B, F, 0, -0.02 * mp, 0.28 * mp, 0.34 * mp, 0.14 * md, kit, far ? null : dk);
+      if (!far) {
+        box(B, F, 0, -0.03 * mp, 0.150 * md, 0.11 * mp, 0.11 * mp, 0.004 * md, WHITE);
+        box(B, F, 0, -0.03 * mp, 0.153 * md, 0.08 * mp, 0.024 * mp, 0.004 * md, RED);
+        box(B, F, 0, -0.03 * mp, 0.153 * md, 0.024 * mp, 0.08 * mp, 0.004 * md, RED);
+      }
     } else if (B0 && L.back === "manpack") {
       const F = bagFrame(B0, 0.5, 0.5);
-      box(B, F, 0, 0, 0.055 * md, 0.22 * mp, 0.27 * mp, 0.1 * md, kit);
-      box(B, F, 0, 0.02 * mp, 0.11 * md, 0.17 * mp, 0.2 * mp, 0.012 * md, RADIO);
+      pouch(B, F, 0, 0, 0.22 * mp, 0.27 * mp, 0.10 * md, kit, far ? null : dk);
+      box(B, F, 0, 0.02 * mp, 0.105 * md, 0.16 * mp, 0.18 * mp, 0.014 * md, RADIO);
       if (!far) {
         tube(B, [at(F, 0.07 * mp, 0.13 * mp, 0.08 * mp), at(F, 0.09 * mp, 0.4 * mp, 0.1 * mp), at(F, 0.12 * mp, 0.95 * mp, 0.16 * mp)], 0.004 * mp, BLACK, 4);
         // the handset clipped to the left strap
         const Fh = bagFrame(F0, 0.16, 0.8);
-        box(B, Fh, 0, 0, 0.018 * md, 0.05 * mp, 0.09 * mp, 0.03 * md, RADIO);
+        pouch(B, Fh, 0, 0, 0.05 * mp, 0.09 * mp, 0.03 * md, RADIO, null);
       }
     }
     const g = B.geometry();
@@ -903,15 +978,25 @@
       { const gk0 = g.userData.combatKit, ym = (gk0.cy0 + gk0.cy1) / 2; g.computeBoundingBox();
         const proud = (g.boundingBox.max.z - ch.torsoFrontZ(0, ym)) / m;
         K.chestDepth = Math.max(0, Math.min(0.3, (proud - 0.015) / 0.4)); }
-      // the arms carry clear of the carrier (the solve the body owns)
+      // the arms carry clear of the carrier (per-height vertex width profile + pouch floor)
       if (CBZ.humanArmClear && g.userData.combatKit && ch.profile) {
         const gk = g.userData.combatKit;
         const base = ch.armOutZ != null ? ch.armOutZ : ch.profile.armOutZ;
         g.computeBoundingBox();
         const hwx = Math.max(Math.abs(g.boundingBox.min.x), Math.abs(g.boundingBox.max.x));
-        // the side pouches stick out further than the band; clear what is at each height
-        const a = CBZ.humanArmClear(ch, function (y) { return y >= gk.cy0 - 0.02 * m && y <= gk.cy1 + 0.04 * m ? hwx : (y <= gk.yT ? hwx * 0.82 : 0); },
-          gk.yT, gk.cy0 - 0.02 * m, 0.008 * m);
+        const pos = g.attributes && g.attributes.position;
+        const bins = new Map();
+        if (pos) for (let k = 0; k < pos.count; k++) {
+          const b = Math.round(pos.getY(k) / 0.02), ax = Math.abs(pos.getX(k));
+          if (!(bins.get(b) >= ax)) bins.set(b, ax);
+        }
+        const wAt = (y) => {
+          const b = Math.round(y / 0.02);
+          const slice = Math.max(bins.get(b) || 0, bins.get(b - 1) || 0, bins.get(b + 1) || 0);
+          const floor = y >= gk.cy0 - 0.02 * m && y <= gk.cy1 + 0.04 * m ? hwx : (y <= gk.yT ? hwx * 0.85 : 0);
+          return Math.max(slice, floor);
+        };
+        const a = CBZ.humanArmClear(ch, wAt, gk.yT, gk.cy0 - 0.02 * m, 0.014 * m);
         if (a != null && a > base) { K.armBase = base; ch.armOutZ = a; ch.armWear = a - base; }
       }
     }
@@ -943,6 +1028,9 @@
       }
     }
     // ---- helmet, eye pro, gloves
+    // Kit and camo are in linear space (three r128 with sRGBEncoding output),
+    // so convert authored sRGB helmet/hat hexes with lin() to match the uniform
+    // and Cordura carrier (matching how N.kit is passed to vertex colours).
     const HW = CBZ.headwear;
     if (HW) {
       try {
