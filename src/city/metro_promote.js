@@ -80,15 +80,45 @@
     return P.bldgs.indexOf(b);
   }
 
-  // metro style -> the facade grammar a Gang City shell wears for it
-  const STYLE = { glass: "intl", deco: "artdeco", concrete: "brutalist", brick: "brick", row: "brick",
-                  stone: "stone", civic: "stone", house: "brickhouse", strip: null, metal: null };
+  function nearHex(hex) {
+    if (CBZ.metroNearHex) return CBZ.metroNearHex(hex);
+    hex = (hex >>> 0) & 0xffffff;
+    const dec = function (c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); };
+    const ch = function (c8) {
+      const T = dec(c8 / 255);
+      let lo = 0, hi = 1;
+      for (let k = 0; k < 18; k++) { const m = (lo + hi) / 2; if (0.82 * dec(m) + 0.18 * m < T) lo = m; else hi = m; }
+      return Math.round((lo + hi) / 2 * 255);
+    };
+    return (ch((hex >> 16) & 255) << 16) | (ch((hex >> 8) & 255) << 8) | ch(hex & 255);
+  }
   const NO_SHELL = { stadium: 1, tank: 1, silo: 1, pavilion: 1, clocktower: 1 };
-  function dressFor(b, storeys) {
-    const id = STYLE[b.style];
-    if (!id || !CBZ.facadeDef) return false;
+  function isRow(b) { return b.type === "row" || ((b.type === "office" || b.type === "apt") && b.style === "row"); }
+  function dressFor(P, b, storeys) {
+    if (!CBZ.facadeDef) return false;
+    const MF = CBZ.metroFabric;
+    let id = MF && MF.kitGrammar ? MF.kitGrammar(P, b) : null;
+    if (!id) {
+      if (b.style === "civic") id = "stone";
+      else if (b.type === "ware" && b.style === "brick") id = "brick";
+      else if (b.type === "house") id = storeys <= 4 ? "brickhouse" : "brick";
+      else if (!MF || !MF.kitGrammar) {
+        const d = P && P.districts && P.districts[b.dist];
+        const g = d && d.look ? d.look.grammar : "";
+        if (isRow(b)) id = (b.v ? b.v.painted : g === "victorian") ? "victorian" : (storeys <= 4 ? "brickhouse" : "brick");
+        else if (b.style === "glass") id = storeys >= 4 ? (g === "hightech" ? "hightech" : "intl") : null;
+        else if (b.style === "panel") id = storeys >= 6 ? "brutalist" : null;
+        else if (b.style === "deco") id = "artdeco";
+        else if (b.style === "stone") id = b.roof === "mansard" ? "victorian" : "stone";
+        else if (b.style === "brick") id = b.roof === "mansard" ? "victorian" : "brick";
+        else if (b.style === "stucco") id = "brick";
+        else if (b.style === "concrete") id = "brutalist";
+      }
+    }
+    if (!id) return false;
     const def = CBZ.facadeDef(id);
-    if (!def || storeys < (def.minStoreys || 0) || storeys > (def.maxStoreys || Infinity)) return false;
+    const minSt = (b.style === "glass" && id === "intl") ? 4 : (def ? (def.minStoreys || 0) : 0);
+    if (!def || storeys < minSt || storeys > (def.maxStoreys || Infinity)) return false;
     return { style: id };
   }
   // axis-aligned footprint, or null if the building stands on a diagonal
@@ -105,9 +135,11 @@
   // building was shattered instead). Returns the entry, or null.
   MP.request = function (rec, cb) {
     if (!CFG.METRO_PROMOTE || !rec || !rec.b || !inCity()) return null;
-    // a building the player walked into is real already (city/metro_walkin.js): the hit is its
+    // a building the player walked into or a live metro house is real already: the hit is its
     const W = CBZ.metroWalkin && CBZ.metroWalkin.of ? CBZ.metroWalkin.of(rec.b) : null;
     if (W && W.lot) { if (cb) { try { cb(W.lot, W); } catch (err) {} } return W; }
+    const H = CBZ.metroHomes && CBZ.metroHomes.of ? CBZ.metroHomes.of(rec.b) : null;
+    if (H && H.lot) { if (cb) { try { cb(H.lot, H); } catch (err) {} } return H; }
     let e = byB.get(rec.b);
     if (e) {
       if (e.state === "live") { if (cb) { try { cb(e.lot, e); } catch (err) {} } }
@@ -123,6 +155,7 @@
     queue.push(e);
     return e;
   };
+  MP.has = function (b) { const e = b && byB.get(b); return !!(e && e.state !== "dead"); };
   MP.lotOf = function (b) { const e = b && byB.get(b); return e && e.state === "live" ? e.lot : null; };
   // the metro building a point is inside of (pad metres of slack)
   const _at = [];
@@ -141,22 +174,25 @@
 
   /* ---- 1. build ---------------------------------------------------------- */
   function build(e) {
-    const b = e.b, root = arenaRoot();
+    const b = e.b, root = arenaRoot(), MF = CBZ.metroFabric;
     if (!root || !CBZ.cityMakeBuilding) return false;
-    const foot = axisFoot(b);
+    const vb = (MF && MF.variants && MF.variants(e.P)[e.i]) || b;
+    const foot = axisFoot(vb);
     // (a grain elevator's headhouse is a steel shaft, not storeys: as a shell
     // it came out a fifteen-storey office, so it shatters like the silos)
-    if (!foot || NO_SHELL[b.type] || b.kind === "elevator-head" || Math.abs(+b.y || 0) > 0.6 || !(b.h > 3)) return false;
-    const fh = b.fh > 2.4 && b.fh < 8 ? +b.fh : 3.2;
-    const storeys = Math.max(1, b.st > 0 ? Math.round(b.st) : Math.round(b.h / fh));
-    const side = b.face === "n" ? 0 : b.face === "s" ? 1 : 1;
-    const opts = { fh: fh, dress: dressFor(b, storeys) };
-    if (b.shop || b.type === "strip" || b.type === "mall") { opts.retail = true; }
-    if (b.type === "office" || b.type === "tower") opts.office = true;
+    if (!foot || NO_SHELL[vb.type] || vb.kind === "elevator-head" || Math.abs(+vb.y || 0) > 0.6 || !(vb.h > 3)) return false;
+    const fh = vb.fh > 2.4 && vb.fh < 8 ? +vb.fh : 3.2;
+    const storeys = Math.max(1, vb.st > 0 ? Math.round(vb.st) : Math.round(vb.h / fh));
+    const side = vb.face === "s" ? 0 : vb.face === "n" ? 1 : vb.face === "w" ? 2 : vb.face === "e" ? 3 : 1;
+    const opts = { fh: fh, dress: dressFor(e.P, vb, storeys) };
+    if (vb.roof === "flat") opts.openRoof = true;
+    if (vb.shop || vb.type === "strip" || vb.type === "mall") { opts.retail = true; }
+    if (vb.type === "office" || vb.type === "tower") opts.office = true;
+    const wall = vb.wall != null ? nearHex(vb.wall) : nearHex(0x8b8f94);
     const shells = root.userData && root.userData.shells;
     const n0 = shells ? shells.length : 0;
     let built = null;
-    try { built = CBZ.cityMakeBuilding(root, b.x, b.z, foot.w, foot.d, storeys, b.wall != null ? b.wall : 0x8b8f94, side, opts); }
+    try { built = CBZ.cityMakeBuilding(root, vb.x, vb.z, foot.w, foot.d, storeys, wall, side, opts); }
     catch (err) { try { console.error("[metro promote] build", err); } catch (e2) {} built = null; }
     // out of the shell registry: metro.js BUILT would give it a far copy
     if (shells && shells.length > n0) shells.splice(n0, shells.length - n0);
@@ -169,7 +205,10 @@
   /* ---- 2. swap ----------------------------------------------------------- */
   function swap(e) {
     const MF = CBZ.metroFabric;
-    if (MF && MF.cutBuilding) { try { MF.cutBuilding(e.P, e.i, true); } catch (err) {} }
+    try {
+      if (CBZ.metroCutAcquire) CBZ.metroCutAcquire(e.P, e.i, "promote");
+      else if (MF && MF.cutBuilding) MF.cutBuilding(e.P, e.i, true);
+    } catch (err) {}
     if (e.built) {
       const b = e.built;
       e.lot = { cx: b.ox, cz: b.oz, w: b.w, d: b.d, building: b, kind: "metro", metro: e.M.id, metroIndex: e.i };
@@ -188,7 +227,8 @@
 
   // the building has no shell form: its own box, in its own colour, as pieces
   function shatter(e) {
-    const b = e.b;
+    const MF = CBZ.metroFabric;
+    const b = (MF && MF.variants && MF.variants(e.P)[e.i]) || e.b;
     if (!CBZ.debris || !CBZ.debris.shatterBox) return;
     const gy = 0.16 + (+b.y || 0);
     const r = +b.rot || 0, ac = Math.abs(Math.cos(r)), as = Math.abs(Math.sin(r));
@@ -242,7 +282,10 @@
     teardown(e.built);
     if (CBZ.debris && CBZ.debris.clear) { try { CBZ.debris.clear("metro:" + e.M.id + ":" + e.i); } catch (err) {} }
     const MF = CBZ.metroFabric;
-    if (MF && MF.cutBuilding && e.P) { try { MF.cutBuilding(e.P, e.i, false); } catch (err) {} }
+    try {
+      if (CBZ.metroCutRelease) CBZ.metroCutRelease(e.P, e.i, "promote");
+      else if (MF && MF.cutBuilding && e.P) MF.cutBuilding(e.P, e.i, false);
+    } catch (err) {}
     e.state = "dead";
     byB.delete(e.b);
     const k = live.indexOf(e); if (k >= 0) live.splice(k, 1);
@@ -256,9 +299,14 @@
   // a world rebuild: the old shells went with the old root; only the plans'
   // cut sets and the ledger's lot list are left to clear
   function forgetWorld() {
-    queue.length = 0;
+    while (queue.length) {
+      const e = queue.pop();
+      if (CBZ.metroCutRelease && e.P) { try { CBZ.metroCutRelease(e.P, e.i, "promote", true); } catch (err) {} }
+      e.state = "dead";
+    }
     for (const e of live) {
-      if (e.P && e.P.__cut) e.P.__cut.clear();
+      if (CBZ.metroCutRelease && e.P) { try { CBZ.metroCutRelease(e.P, e.i, "promote", true); } catch (err) {} }
+      else if (e.P && e.P.__cut) e.P.__cut.delete(e.i);
       const S = CBZ.structure;
       if (S && S.extraLots && e.lot) { const k = S.extraLots.indexOf(e.lot); if (k >= 0) S.extraLots.splice(k, 1); }
       e.state = "dead";
@@ -354,6 +402,16 @@
     const e = queue[0];
     if (!e) return;
     if (e.state === "queued") {
+      // hand off if metroWalkin or metroHomes already made this building live
+      const W = CBZ.metroWalkin && CBZ.metroWalkin.of ? CBZ.metroWalkin.of(e.b) : null;
+      const H = CBZ.metroHomes && CBZ.metroHomes.of ? CBZ.metroHomes.of(e.b) : null;
+      const own = (W && W.lot) ? W : (H && H.lot) ? H : null;
+      if (own) {
+        queue.shift(); e.state = "dead"; byB.delete(e.b);
+        const cbs = e.cbs; e.cbs = [];
+        for (const cb of cbs) { try { cb(own.lot, own); } catch (err) {} }
+        return;
+      }
       // room for one more: the oldest undamaged promotion goes back first
       if (live.length >= MAX_LIVE) {
         let k = -1;

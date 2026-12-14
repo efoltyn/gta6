@@ -1680,8 +1680,37 @@
      SHALLOW COPY of the plan's building with the fabric's fields replaced
      (style, wall, glass, fh, bay, roof, and the variant bits `vbits`). The
      plan's own object is never touched. */
+  function nearHex(hex) {
+    hex = (hex >>> 0) & 0xffffff;
+    const dec = function (c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); };
+    const ch = function (c8) {
+      const T = dec(c8 / 255);
+      let lo = 0, hi = 1;
+      for (let k = 0; k < 18; k++) { const m = (lo + hi) / 2; if (0.82 * dec(m) + 0.18 * m < T) lo = m; else hi = m; }
+      return Math.round((lo + hi) / 2 * 255);
+    };
+    return (ch((hex >> 16) & 255) << 16) | (ch((hex >> 8) & 255) << 8) | ch(hex & 255);
+  }
+  if (!CBZ.metroNearHex) CBZ.metroNearHex = nearHex;
+  const KARVEL_WALL = aged(0x8e8a83, 1968);
   function variantOf(P, b, prev) {
-    if (isUniform(P, b)) return null;
+    if (isUniform(P, b)) {
+      if (P.id === "built" || P.id !== "karvel") return null;
+      if (b.type === "tower" || b.type === "office" || b.type === "apt" || b.type === "row") {
+        return {
+          mat: "concrete",
+          style: "concrete",
+          wall: KARVEL_WALL,
+          bay: 3.0,
+          par: 0.9,
+          vW: 0,
+          vH: 1,
+          vbits: 0,
+          roof: b.roof === "flat" ? "flat" : b.roof,
+        };
+      }
+      return null;
+    }
     const h = function (salt) { return hq(b.x, b.z, salt); };
     const d = P.districts && P.districts[b.dist];
     const g = d && d.look ? d.look.grammar : "";
@@ -1900,8 +1929,9 @@
       roofPlant(b, b.x, b.z, hw - 0.4, hd - 0.4, y1, office ? "office" : "apt");
     }
     if (b.shop && !office) for (let k = 0; k < 4; k++) if (mask & (1 << k)) awning(k, b.x, b.z, hw, hd, GY + Math.min(3.0, fh - 0.2), AWNINGS[(hq(b.x + k, b.z, 812) * AWNINGS.length) | 0]);
-    // a projecting cornice (near only: under a pixel from the far tile)
-    if (!FAR && b.v && b.v.cornice && !mans) corniceRing(b.x, b.z, hw, hd, y1 + par - 0.1, 0.42, 0.45, shade(b.wall, 1.12));
+    // a projecting cornice (near only: under a pixel from the far tile; skip if the kit draws its own)
+    const kg = !FAR ? kitGrammar(P, b) : null;
+    if (!FAR && b.v && b.v.cornice && !mans && !(kg && KIT_CORNICE[kg])) corniceRing(b.x, b.z, hw, hd, y1 + par - 0.1, 0.42, 0.45, shade(b.wall, 1.12));
     aabb(b.x - hw, b.x + hw, b.z - hd, b.z + hd, 0, top);
     return top;
   }
@@ -2050,13 +2080,16 @@
       YARD_RUN.push(ni, COLS ? COLS.length : 0);
     }
     if (FAR) { frame(0, 0, 0); rowCollider(b, rf, top); return top; }
-    // cornice along the front
-    const cy = mansard ? deckY + 0.1 : parTop;
-    const cd = b.v && b.v.cornice ? b.v.cornice + 0.1 : 0.38;
-    plain(b.v && b.v.trim != null ? b.v.trim : painted ? 0xe6e2d8 : shade(b.wall, 0.72));
-    quad(-hw, cy - 0.5, hd + cd, hw, cy - 0.5, hd + cd, hw, cy, hd + cd, -hw, cy, hd + cd, 0, 0, 1, 0, 0, Wd, 0.5);
-    quad(-hw, cy - 0.5, hd, hw, cy - 0.5, hd, hw, cy - 0.5, hd + cd, -hw, cy - 0.5, hd + cd, 0, -1, 0, 0, 0, Wd, cd);
-    quad(-hw, cy, hd, hw, cy, hd, hw, cy, hd + cd, -hw, cy, hd + cd, 0, 1, 0, 0, 0, Wd, cd);
+    // cornice along the front (skip if the facade kit draws its own cornice)
+    const kg = kitGrammar(P, b);
+    if (!(kg && KIT_CORNICE[kg])) {
+      const cy = mansard ? deckY + 0.1 : parTop;
+      const cd = b.v && b.v.cornice ? b.v.cornice + 0.1 : 0.38;
+      plain(b.v && b.v.trim != null ? b.v.trim : painted ? 0xe6e2d8 : shade(b.wall, 0.72));
+      quad(-hw, cy - 0.5, hd + cd, hw, cy - 0.5, hd + cd, hw, cy, hd + cd, -hw, cy, hd + cd, 0, 0, 1, 0, 0, Wd, 0.5);
+      quad(-hw, cy - 0.5, hd, hw, cy - 0.5, hd, hw, cy - 0.5, hd + cd, -hw, cy - 0.5, hd + cd, 0, -1, 0, 0, 0, Wd, cd);
+      quad(-hw, cy, hd, hw, cy, hd, hw, cy, hd + cd, -hw, cy, hd + cd, 0, 1, 0, 0, 0, Wd, cd);
+    }
     // stoop to the door, or an awning over the corner shop
     if (hasDoor) {
       plain(0x9a958a);
@@ -2934,7 +2967,8 @@
      that is kept is the same box, same colour, at every level. */
   const KIT_LOD_R = [0, 40, 110, 180];
   const KIT_PX = 0.0011;          // one pixel, in metres per metre of distance
-  const KIT_FALL = { intl: "hightech", hightech: "brutalist", brickhouse: "brick", victorian: "brick", artdeco: "stone", stone: "brick", brutalist: "brick" };
+  const KIT_FALL = { brickhouse: "brick", victorian: "brick", artdeco: "stone", stone: "brick", brutalist: "brick" };
+  const KIT_CORNICE = { brick: 1, stone: 1, victorian: 1, brickhouse: 1, brutalist: 1 };
   function isRow(b) { return b.type === "row" || ((b.type === "office" || b.type === "apt") && b.style === "row"); }
   function kitGrammar(P, b) {
     if (typeof CBZ.facadeDef !== "function" || typeof CBZ.dressFacade !== "function") return null;
@@ -2953,14 +2987,21 @@
     }
     if (isRow(b)) id = (v ? v.painted : g === "victorian") ? "victorian" : "brickhouse";
     else if (b.type === "tower" || b.type === "office" || b.type === "apt") {
-      id = b.style === "glass" ? (g === "hightech" ? "hightech" : "intl")
-        : b.style === "deco" ? "artdeco" : b.style === "stone" ? (b.roof === "mansard" ? "victorian" : "stone")
-        : b.style === "brick" ? (b.roof === "mansard" ? "victorian" : "brick") : b.style === "stucco" ? "brick"
-        : b.style === "concrete" || b.style === "panel" ? "brutalist" : null;
+      if (b.style === "glass") {
+        if (st < 4) return null;
+        id = g === "hightech" ? "hightech" : "intl";
+      } else if (b.style === "panel" && st < 6) {
+        return null;
+      } else {
+        id = b.style === "deco" ? "artdeco" : b.style === "stone" ? (b.roof === "mansard" ? "victorian" : "stone")
+          : b.style === "brick" ? (b.roof === "mansard" ? "victorian" : "brick") : b.style === "stucco" ? "brick"
+          : b.style === "concrete" || b.style === "panel" ? "brutalist" : null;
+      }
     }
     for (let guard = 0; id && guard < 8; guard++) {
       const d = CBZ.facadeDef(id);
-      if (d && st >= d.minStoreys && st <= d.maxStoreys) return id;
+      const minSt = (b.style === "glass" && id === "intl") ? 4 : (d ? d.minStoreys : 0);
+      if (d && st >= minSt && st <= d.maxStoreys) return id;
       id = KIT_FALL[id] || null;
     }
     return null;
@@ -2991,9 +3032,12 @@
       const fh = b.fh || 3.1, st = b.st || 2;
       const mansard = b.roof === "mansard";
       const deckY = st * fh + 0.25, parTop = Math.max(deckY + 0.5, b.h);
+      const bayW = b.v && b.v.bayWin ? Math.min(2.8, Wd * 0.42) : 0;
+      const bayX = bayW > 1.4 ? (hq(b.x, b.z, 679) < 0.5 ? -1 : 1) * (Wd / 2 - bayW / 2 - 0.35) : 0;
       parts.push({ x: b.x, z: b.z, rot: rf.rot, w: Wd, d: Dp, fh: fh, storeys: st, rTop: st * fh,
         pp: mansard ? 0.25 : parTop - st * fh, wallTop: mansard ? deckY : parTop, base: -1,
         doorSide: 1, noDoor: !!b.shop, doorH: 2.85,
+        bayWin: bayW > 1.4 ? { x0: bayX - bayW / 2 - 0.04, x1: bayX + bayW / 2 + 0.04, y0: 0.50, y1: Math.min(st, 2) * fh - 0.10 } : null,
         // the street front only: a terrace's back faces the block's yards
         grid: kitGrid(2.3, Wd, Dp, b.shop ? -1 : 0), allow: 2, shops: b.shop ? 2 : 0 });
     } else if (b.type === "tower") {
@@ -3083,6 +3127,10 @@
         cuts.push({ x0: x0, x1: x1, y0: -1, y1: top, z0: -hd + 0.7, z1: hd - 0.7 });
       }
     }
+    if (pt.bayWin) {
+      const bw = pt.bayWin;
+      cuts.push({ x0: bw.x0, x1: bw.x1, y0: bw.y0, y1: bw.y1, z0: hd - 0.05, z1: hd + 40 });
+    }
     return cuts;
   }
   function kitKeep(pt, lod) {
@@ -3154,6 +3202,7 @@
       if ((!(allow & 1) && r.z - r.r < -hd - e) || (!(allow & 2) && r.z + r.r > hd + e) ||
           (!(allow & 4) && r.x - r.r < -hw - e) || (!(allow & 8) && r.x + r.r > hw + e)) { KSTAT.face++; continue; }
       if (r.r * 2 < KIT_PX * d0) { KSTAT.lod++; continue; }
+      if (pt.bayWin && r.z + r.r > hd - 0.05 && r.x + r.r > pt.bayWin.x0 && r.x - r.r < pt.bayWin.x1 && yt > pt.bayWin.y0 && yb < pt.bayWin.y1) { KSTAT.face++; continue; }
       rs.push(r);
     }
     KSTAT.kept += out.length;
@@ -3171,7 +3220,7 @@
      curtain wall on a limestone tower) is re-mapped instead: each colour
      becomes the wall colour at that colour's own lightness relative to the
      mean. Glass is not in it (dropped: the shader's glass shows). */
-  function kitGain(parts, wall) {
+  function kitGain(parts, wall, bStyle) {
     let a = 0, mr = 0, mg = 0, mb = 0;
     for (const pt of parts) for (const bx of pt.kept) {
       const ex = bx[1] - bx[0], ey = bx[3] - bx[2], ez = bx[5] - bx[4];
@@ -3182,13 +3231,16 @@
     g.lum = 0;
     if (!(a > 0)) return g;
     const m = [mr / a, mg / a, mb / a];
+    const tight = bStyle === "stucco" || bStyle === "panel";
     let wild = false;
     for (let i = 0; i < 3; i++) {
       const wv = (wall >> (16 - i * 8)) & 255;
-      g[i] = (wv + 3) / (m[i] + 3);
-      if (g[i] < 0.4 || g[i] > 2.5) wild = true;
+      let k = (wv + 3) / (m[i] + 3);
+      if (tight) k = Math.max(0.80, Math.min(1.30, k));
+      else if (k < 0.4 || k > 2.5) wild = true;
+      g[i] = k;
     }
-    if (wild) g.lum = (m[0] * 0.299 + m[1] * 0.587 + m[2] * 0.114) / 255 || 0.01;
+    if (wild && !tight) g.lum = (m[0] * 0.299 + m[1] * 0.587 + m[2] * 0.114) / 255 || 0.01;
     g.wall = wall;
     return g;
   }
@@ -3349,7 +3401,7 @@
       else { kitKeep(pt, S.lod); pt.boxes = pt.rounds = null; S.ph = 0; S.pi++; }
       if (now() >= end) return false;
     }
-    if (!S.g) { S.g = kitGain(parts, S.b.wall); kitColourNote(parts[0].style, parts, S.g, S.b.wall); }
+    if (!S.g) { S.g = kitGain(parts, S.b.wall, S.b.style); kitColourNote(parts[0].style, parts, S.g, S.b.wall); }
     const g = S.g, seed = S.seed;
     while (S.wi < parts.length) {
       const pt = parts[S.wi], K = pt.kept;
@@ -3442,12 +3494,13 @@
       const old = m.geometry;
       m.geometry = new THREE.BufferGeometry();
       if (old) old.dispose();
+      setMaterialOne(m, Array.isArray(m.material) ? m.material[0] : m.material);
       m.position.set(bx, 0, bz);
       m.scale.set(1, 1, 1);
       m.updateMatrix();
       m.visible = false;
     }
-    cell.built = false; cell.chunks = 0;
+    cell.built = false; cell.chunks = 0; cell.kitChunkRngs = null; cell.kitDirty = false;
   }
 
   // ---------------------------------------------------------------------
@@ -3583,7 +3636,7 @@
     if (JOB) runJob(JOB, Infinity);            // a sync caller cut in: finish the one in flight first
     const kit = far === "kit";
     const J = { P: P, tile: tile, far: far === true, kit: kit, ids: far === true && !!P.farIds, lod: kit ? (tile.lod | 0) : 0, anchor: kit ? tile.anchor || null : null,
-      chunks: kit ? [] : null, vbase: 0, k: 0, st: 0, ms: 0, done: false, result: null, marks: null,
+      chunks: kit ? [] : null, chunkRngs: kit ? [] : null, curRng: kit ? [] : null, vbase: 0, k: 0, st: 0, ms: 0, done: false, result: null, marks: null,
       // per building: [index, first index entry, end index entry, first collider, end collider]
       rng: kit ? null : [], vcuts: kit ? null : [] };
     JOB = J;
@@ -3615,12 +3668,16 @@
             if (P.__cut && P.__cut.has(i)) continue;      // promoted (city/metro_promote.js): drawn on its own
             try { J.kb = kitBegin(P, vbOf(P, i), masks[i], J.lod); } catch (e) { J.kb = null; if (typeof console !== "undefined") console.warn("[metro_fabric] facade", B[i] && B[i].id, e); }
             if (!J.kb) continue;
-            J.kb.i = i; J.kb.v0 = J.vbase + nv;
+            J.kb.i = i; J.kb.v0 = J.vbase + nv; J.kb.i0 = ni;
           }
           let done = true;
           try { done = kitStep(J.kb, end, J); } catch (e) { done = true; KI = null; if (typeof console !== "undefined") console.warn("[metro_fabric] facade", J.kb.b && J.kb.b.id, e); }
           frame(0, 0, 0);
-          if (done) { if (J.marks) J.marks.push(J.kb.i, J.kb.v0, J.vbase + nv); J.kb = null; }
+          if (done) {
+            if (ni > J.kb.i0) (J.curRng || (J.curRng = [])).push(J.kb.i, J.kb.i0, ni, 0, 0);
+            if (J.marks) J.marks.push(J.kb.i, J.kb.v0, J.vbase + nv);
+            J.kb = null;
+          }
           if (nv > KIT_FLUSH_V) kitFlush(J);
           if (now() >= end) break;
         }
@@ -3630,7 +3687,7 @@
         const v0 = nv, i0 = ni, c0 = COLS ? COLS.length : 0;
         const vb = vbOf(P, i);
         BVAR = vb.v ? vb.v.vbits | 0 : 0;
-        tY = +vb.y || 0; bId = i; YARD_RUN = null;
+        tY = +vb.y || 0; bId = vb.slot != null ? vb.slot : i; YARD_RUN = null;
         try { emit(P, vb, masks[i]); }
         catch (e) { if (typeof console !== "undefined") console.warn("[metro_fabric] building", B[i] && B[i].id, e); }
         BVAR = 0; tY = 0;
@@ -3790,10 +3847,14 @@
   const KIT_FLUSH_V = 60000;
   function kitFlush(J) {
     if (!nv) return;
+    if (J.kb && ni > J.kb.i0) (J.curRng || (J.curRng = [])).push(J.kb.i, J.kb.i0, ni, 0, 0);
     const w = writtenGeometry(null, true, false, 160);
     J.chunks.push(w);
+    if (J.chunkRngs) J.chunkRngs.push(J.curRng || []);
+    J.curRng = [];
     J.vbase += nv;
     nv = 0; ni = 0;
+    if (J.kb) J.kb.i0 = 0;
   }
   function finish(J) {
     const t0 = now(), tile = J.tile, far = J.far, kit = J.kit;
@@ -3887,6 +3948,8 @@
     let vertices = 0, triangles = 0, bytes = 0;
     const baseX = (cell.ix + 0.5) * KIT_CELL, baseZ = (cell.iz + 0.5) * KIT_CELL;
     const meshes = cell.meshes || (cell.meshes = []);
+    cell.kitChunkRngs = J.chunkRngs || null;
+    const cut = J.P && J.P.__cut;
     for (let k = 0; k < J.chunks.length; k++) {
       const w = J.chunks[k];
       const m = meshes[k] || (meshes[k] = kitMesh(cell, k));
@@ -3894,6 +3957,8 @@
       const old = m.geometry;
       m.geometry = w.g;
       if (old && old !== w.g) old.dispose();
+      const base = Array.isArray(m.material) ? m.material[0] : m.material;
+      applyCutOne(m, cell.kitChunkRngs && cell.kitChunkRngs[k], cut, base);
       m.visible = false;                          // metro.js shows the cell
       vertices += w.vertices; triangles += w.triangles; bytes += w.bytes;
     }
@@ -3902,13 +3967,14 @@
       const old = meshes[k].geometry;
       meshes[k].geometry = new THREE.BufferGeometry();
       if (old) old.dispose();
+      setMaterialOne(meshes[k], Array.isArray(meshes[k].material) ? meshes[k].material[0] : meshes[k].material);
       applyMeshQuant(meshes[k], baseX, baseZ, null);
       meshes[k].visible = false;
     }
     cell.chunks = J.chunks.length;
     cell.built = true;
     cell.lodBuilt = J.lod;
-    J.chunks = null;
+    J.chunks = null; J.chunkRngs = null; J.curRng = null;
     const out = { colliders: [], empty: triangles === 0,
       stats: { ms: J.ms + (now() - t0), vertices: vertices, triangles: triangles, bytes: bytes, buildings: cell.idx.length, far: false, kit: true, chunks: cell.chunks } };
     if (J.marks) out.marks = J.marks;
@@ -4010,8 +4076,7 @@
     const T = P.__mfT || 800;
     return P.__mfByKey.get(Math.floor(b.x / T) + "," + Math.floor(b.z / T)) || null;
   }
-  // cut (on) or restore (off) building i of plan P everywhere it is drawn
-  function cutBuilding(P, i, on) {
+  function applyCutState(P, i, on) {
     const S = P.__cut || (P.__cut = new Set());
     if (on) S.add(i); else S.delete(i);
     const t = tileOfBuilding(P, i);
@@ -4025,8 +4090,70 @@
         else for (const c of cols) if (CBZ.colliders.indexOf(c) < 0) { if (CBZ.colliderAdd) CBZ.colliderAdd(c); else CBZ.colliders.push(c); }
       }
     }
-    for (const c of P.__mfKit || []) if (c.built && c.idx.indexOf(i) >= 0) c.kitDirty = true;
+    for (const c of P.__mfKit || []) {
+      if (c.idx.indexOf(i) < 0) continue;
+      c.kitDirty = true;
+      if (c.built && c.meshes && c.kitChunkRngs) {
+        for (let k = 0; k < (c.chunks | 0); k++) {
+          const m = c.meshes[k];
+          if (m) applyCutOne(m, c.kitChunkRngs[k], S, Array.isArray(m.material) ? m.material[0] : m.material);
+        }
+      }
+    }
     return { tile: t, colliders: cols.length };
+  }
+  function metroCutAcquire(P, i, owner) {
+    if (!P || !(i >= 0)) return 0;
+    const tag = owner == null ? "__direct" : String(owner);
+    const M = P.__cutOwners || (P.__cutOwners = new Map());
+    let os = M.get(i);
+    if (!os) { os = new Set(); M.set(i, os); }
+    const was = !!(P.__cut && P.__cut.has(i));
+    os.add(tag);
+    if (!was) applyCutState(P, i, true);
+    return os.size;
+  }
+  function metroCutRelease(P, i, owner, skipApply) {
+    if (!P || !(i >= 0)) return 0;
+    const tag = owner == null ? "__direct" : String(owner);
+    const M = P.__cutOwners;
+    const os = M && M.get(i);
+    if (os) {
+      os.delete(tag);
+      if (os.size === 0) M.delete(i);
+    }
+    const left = os ? os.size : 0;
+    if (left === 0) {
+      if (skipApply) { if (P.__cut) P.__cut.delete(i); }
+      else if (P.__cut && P.__cut.has(i)) applyCutState(P, i, false);
+    }
+    return left;
+  }
+  function metroCutOwners(P, i) {
+    const M = P && P.__cutOwners;
+    const os = M && M.get(i);
+    return os ? Array.from(os) : [];
+  }
+  // cut (on) or restore (off) building i of plan P everywhere it is drawn
+  function cutBuilding(P, i, on) {
+    if (!P) return { tile: null, colliders: 0 };
+    if (on) {
+      const was = !!(P.__cut && P.__cut.has(i));
+      const M = P.__cutOwners || (P.__cutOwners = new Map());
+      let os = M.get(i); if (!os) { os = new Set(); M.set(i, os); }
+      os.add("__direct");
+      if (!was) return applyCutState(P, i, true);
+      const t = tileOfBuilding(P, i);
+      return { tile: t, colliders: 0 };
+    }
+    const M = P.__cutOwners;
+    const os = M && M.get(i);
+    if (os) {
+      os.delete("__direct");
+      if (os.size === 0) M.delete(i);
+    }
+    if (!os || os.size === 0) return applyCutState(P, i, false);
+    return { tile: tileOfBuilding(P, i), colliders: 0 };
   }
   // a near build's colliders were just registered (city/metro.js fabDone):
   // the cut buildings' go straight back out
@@ -4079,7 +4206,8 @@
   const API = {
     build: build, prepare: prepare, buildTile: buildTile, buildFarTile: buildFarTile, job: job, runJob: runJob,
     disposeTile: disposeTile, trim: trim, material: material, fadeMaterial: fadeMaterial, tick: tick, uniforms: U,
-    cutBuilding: cutBuilding, applyCut: applyCut, afterCols: afterCols, setMaterial: setMaterial, tileOfBuilding: tileOfBuilding,
+    cutBuilding: cutBuilding, cutAcquire: metroCutAcquire, cutRelease: metroCutRelease, cutOwners: metroCutOwners,
+    nearHex: nearHex, applyCut: applyCut, afterCols: afterCols, setMaterial: setMaterial, tileOfBuilding: tileOfBuilding,
     houseParts: houseParts, houseSpec: houseSpec,
     // A private single-house tile for Zillow. Never add it to the streamed
     // tile registry or the collider list, or interrupt a suspended tile job.
@@ -4107,6 +4235,9 @@
     setFreeFar: function (on) { FREE_FAR = !!on; },
     _glsl: { pars: MF_PARS, main: MF_MAIN },
   };
+  CBZ.metroCutAcquire = metroCutAcquire;
+  CBZ.metroCutRelease = metroCutRelease;
+  CBZ.metroCutOwners = metroCutOwners;
   CBZ.metroFabric = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

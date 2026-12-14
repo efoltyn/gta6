@@ -271,7 +271,7 @@
         id: r.id + "-ring", name: r.name, tier: r.tier, biome: r.id,
         cx: (core.minX + core.maxX) / 2, cz: (core.minZ + core.maxZ) / 2, rx: r.rx, rz: r.rz,
         bounds: { minX: core.minX - r.grow, maxX: core.maxX + r.grow, minZ: core.minZ - r.grow, maxZ: core.maxZ + r.grow },
-        cores: [padR(core, 2)], coreKey: r.id,
+        cores: [padR(core, r.corePad || 2)], coreKey: r.id,
       });
     }
     return out;
@@ -1274,10 +1274,10 @@
     const fog = CBZ.scene && CBZ.scene.fog;
     const fogFar = (fog && fog.far) || CBZ.cityFogFar || 1400;
     const SEE = fogFar + 60;
-    // Scale near street-level tile build radius with altitude: above 180 m the
+    // Scale near street-level tile build radius with altitude: above 260 m the
     // player sees the real far HLOD skylines out to 14 km with zero need to churn
     // street curbs/sidewalks/colliders below fighter-jet wings.
-    const airBR = alt > 180 ? 0 : 1200;
+    const airBR = alt > 260 ? 0 : 1200;
     const BR = air ? airBR : Math.min(BUILD_R, _MOB_METRO ? (SEE + 200) : Math.min(BUILD_R, SEE + 450));
     const DR = Math.max(BR + 600, air ? (alt > 450 ? 1400 : 2200) : DROP_R);
     _showR = Math.max(400, BR + 150);
@@ -1359,18 +1359,24 @@
     // camera is as far as the height, and a cell is rebuilt when the eye
     // climbs or drops more than its slack (the kit's height bound)
     const eyeH = Math.max(0, alt - 0.16);
+    const SG = CBZ.sight ? CBZ.sight() : null;
+    let effKitR = KIT_R, effKitDrop = KIT_DROP;
+    if (((SG && SG.airborne) || air) && eyeH > 120) {
+      effKitR = Math.min(effKitR, Math.max(80, _showR - 40));
+      effKitDrop = Math.min(effKitDrop, Math.max(effKitR + 20, _showR - 15));
+    }
     for (const M of STREAMED) {
       const cells = M.fabric && M.fabric.kit;
       if (!cells || !cells.length) continue;
       const Fp = M.plan.stats.footprint;
-      const far = !kitOn || !M.group || !M.group.visible || rectDist({ x0: Fp.minX, z0: Fp.minZ, x1: Fp.maxX, z1: Fp.maxZ }, x, z) > KIT_DROP + 200;
+      const far = !kitOn || !M.group || !M.group.visible || rectDist({ x0: Fp.minX, z0: Fp.minZ, x1: Fp.maxX, z1: Fp.maxZ }, x, z) > effKitDrop + 200;
       if (far && !M.kitLive) continue;
       let live = 0;
       for (const c of cells) {
         const dh = rectDist(c, x, z), d = eyeH > 40 ? Math.hypot(dh, eyeH - 40) : dh;
-        if (far || d > KIT_DROP) { if (c.built || (_cur && _cur.t === c)) kitDrop(c); continue; }
-        if (c.built || d < KIT_R) live++;
-        if (d >= KIT_R) continue;
+        if (far || d > effKitDrop) { if (c.built || (_cur && _cur.t === c)) kitDrop(c); continue; }
+        if (c.built || d < effKitR) live++;
+        if (d >= effKitR) continue;
         const lod = kitLevel(c, d);
         const a = c.built ? c.anchor : null;
         // (kitDirty: a building in it was promoted or restored, metro_promote.js)
@@ -1449,15 +1455,17 @@
     M: null, arena: null, P: null, prep: null, group: null, mat: null, recs: [], grid: new Map(),
     tex: null, data: null, W: 256, H: 0, mapU: { value: null }, sizeU: { value: null }, dirty: false,
     shellsSeen: 0, lotsN: -1, reach: 1400, ramp: new Set(), covered: new WeakMap(), byKey: new Map(),
+    evicted: [],
     src: { shells: 0, plans: 0, replay: 0, lots: 0, late: 0 }, tries: 0,
   };
   const BUILT_READY_S = 0.5;
-  function builtReset() {
+  function builtReset(keepEvicted) {
     try { if (BUILT.group && BUILT.group.parent) BUILT.group.parent.remove(BUILT.group); } catch (e) {}
     if (BUILT.tex) { try { BUILT.tex.dispose(); } catch (e) {} }
     const i = STREAMED.indexOf(BUILT.M); if (i >= 0) STREAMED.splice(i, 1);
     BUILT.M = BUILT.arena = BUILT.P = BUILT.prep = BUILT.group = BUILT.tex = BUILT.data = null;
     BUILT.recs = []; BUILT.grid.clear(); BUILT.ramp.clear(); BUILT.covered = new WeakMap(); BUILT.byKey.clear();
+    if (!keepEvicted) BUILT.evicted.length = 0;
     BUILT.shellsSeen = 0; BUILT.lotsN = -1; BUILT.H = 0; BUILT.tries = 0;
     BUILT.src = { shells: 0, plans: 0, replay: 0, lots: 0, late: 0 };
   }
@@ -1469,6 +1477,33 @@
       if (r && Math.abs(r.x - x) < 3 && Math.abs(r.z - z) < 3) return r;
     }
     return null;
+  }
+  function builtOverlap(e, x, z, w, d) {
+    if (!e || e.held || e.gone || !(e.w > 0) || !(e.d > 0)) return false;
+    return Math.abs(e.x - x) < (e.w + w) * 0.5 - 0.8 && Math.abs(e.z - z) < (e.d + d) * 0.5 - 0.8;
+  }
+  function sizeMatch35(e, bw, bd) {
+    if (!(e.w > 0) || !(e.d > 0) || !(bw > 0) || !(bd > 0)) return false;
+    return Math.abs(e.w - bw) <= Math.max(e.w, bw) * 0.35 && Math.abs(e.d - bd) <= Math.max(e.d, bd) * 0.35;
+  }
+  function builtFindOverlap(x, z, w, d, opts) {
+    const bw = opts && opts.matchW, bd = opts && opts.matchD, skip = opts && opts.skip;
+    let best = null, bestD = Infinity;
+    for (let i = 0; i < BUILT.recs.length; i++) {
+      const e = BUILT.recs[i];
+      if (e === skip || e.grp || !builtOverlap(e, x, z, w, d)) continue;
+      if (bw != null && bd != null && !sizeMatch35(e, bw, bd)) continue;
+      const dist = Math.hypot(e.x - x, e.z - z);
+      if (dist < bestD) { bestD = dist; best = e; }
+    }
+    return best;
+  }
+  function isEvicted(x, z, w, d) {
+    for (let i = 0; i < BUILT.evicted.length; i++) {
+      const ev = BUILT.evicted[i];
+      if (Math.abs(ev.x - x) < (ev.w + w) * 0.5 - 0.8 && Math.abs(ev.z - z) < (ev.d + d) * 0.5 - 0.8) return true;
+    }
+    return false;
   }
   function hexOf(c, dflt) {
     if (c && c.isColor) return c.getHex();
@@ -1494,12 +1529,24 @@
       }
       if (c) { bay = Math.max(1.2, Math.min(8, bs / c)); glaze = gs / c; }
     }
+    const roof = r.roof || r.roofKind || "flat";
+    if (r.isHouse || roof === "gable" || roof === "hip") {
+      const houseMode = r.masonry ? "brick" : "wood";
+      return {
+        type: "house",
+        x: r.x, z: r.z, y: r.y || 0, w: r.w, d: r.d, h: h, st: st, fh: fh,
+        style: r.style || (r.masonry ? "brick" : "house"),
+        wall: hexOf(r.color), glass: 0x46505a, roof: r.roof || r.roofKind || "gable", uniform: true,
+        houseMode: houseMode, trim: 0xd8d5ce,
+        v: { bay: bay, par: r.par > 0.2 && r.par < 3 ? r.par : 0.9, vbits: 0, houseMode: houseMode, trim: 0xd8d5ce },
+      };
+    }
     const style = r.masonry ? (r.facade === "civic" || r.facade === "fortified" ? "stone" : "brick")
       : (glaze >= 0.55 ? "glass" : "concrete");
     return {
       type: (r.facade === "office" || r.facade === "retail") && st >= 4 ? "office" : "apt",
       x: r.x, z: r.z, y: r.y || 0, w: r.w, d: r.d, h: h, st: st, fh: fh,
-      style: style, wall: hexOf(r.color), glass: 0x46505a, roof: "flat", uniform: true,
+      style: style, wall: hexOf(r.color), glass: 0x46505a, roof: roof === "mansard" ? "mansard" : "flat", uniform: true,
       v: { bay: bay, par: r.par > 0.2 && r.par < 3 ? r.par : 0.9, vbits: 0 },
     };
   }
@@ -1518,7 +1565,8 @@
     const g = b.group;
     return { x: Number.isFinite(b.ox) ? b.ox : (lot ? +lot.cx : NaN), z: Number.isFinite(b.oz) ? b.oz : (lot ? +lot.cz : NaN),
       y: g && g.position ? g.position.y : 0, w: +b.w, d: +b.d, h: +b.h, storeys: b.storeys, fh: b.FH,
-      color: b.wallColor, facade: b.facade, masonry: !!b.masonry, pattern: b.facadePattern, par: b.parapetH, grp: g, lot: lot || null };
+      color: (b.skin && b.skin.hex != null) ? b.skin.hex : b.wallColor, facade: b.facade, masonry: !!b.masonry, pattern: b.facadePattern, par: b.parapetH, grp: g, lot: lot || null,
+      isHouse: !!b.isHouse, roof: b.roofKind || b.roof || null, style: b.dressStyle || b.style || null };
   }
   // Use the same distant shell as the streamed world until the full house loads.
   CBZ.cityParcelPortrait = function(lot) {
@@ -1588,7 +1636,9 @@
            filled it with a box no shell ever dissolves: the phantom store in
            front of every town's pumps. */
         if (r.station) { if (!builtFind(r.x, r.z)) BUILT.grid.set(bgk(Math.round(r.x / 4), Math.round(r.z / 4)), { x: r.x, z: r.z, held: true }); continue; }
-        builtPut({ x: r.x, z: r.z, y: 0, w: r.w, d: r.d, storeys: r.storeys, fh: r.fh, color: r.color, facade: r.facade, masonry: r.masonry }, "plans");
+        if (isEvicted(+r.x, +r.z, +r.w || 0, +r.d || 0)) continue;
+        builtPut({ x: r.x, z: r.z, y: 0, w: r.w, d: r.d, storeys: r.storeys, fh: r.fh, color: r.color, facade: r.facade, masonry: r.masonry,
+          isHouse: !!r.isHouse, roof: r.roofKind || r.roof || null, style: r.style || null }, "plans");
       }
     }
     // the manifest's measured records of skipped builders — skip any stale replay
@@ -1596,12 +1646,14 @@
     // orphaned ready=0 ghost boxes sitting on top of houses when layouts shift)
     for (const r of CBZ.farReplay || []) {
       const rx = +r.x, rz = +r.z, rw = +r.w, rd = +r.d;
+      if (isEvicted(rx, rz, rw, rd)) continue;
       let clashes = false;
       for (let k = 0; k < BUILT.recs.length; k++) {
         const e = BUILT.recs[k];
         if (Math.abs(e.x - rx) < (e.w + rw) * 0.5 - 1 && Math.abs(e.z - rz) < (e.d + rd) * 0.5 - 1) { clashes = true; break; }
       }
-      if (!clashes) builtPut({ x: rx, z: rz, y: +r.y || 0, w: rw, d: rd, h: +r.h, storeys: r.storeys, fh: r.fh, color: r.color, facade: r.facade, masonry: !!r.masonry }, "replay");
+      if (!clashes) builtPut({ x: rx, z: rz, y: +r.y || 0, w: rw, d: rd, h: +r.h, storeys: r.storeys, fh: r.fh, color: r.color, facade: r.facade, masonry: !!r.masonry,
+        isHouse: !!r.isHouse, roof: r.roofKind || r.roof || null, style: r.style || null }, "replay");
     }
     // lots: a building some other builder raised (its own numbers), or a
     // shell not built yet (the lot's footprint, height and future colour)
@@ -1616,7 +1668,16 @@
       else {
         const w = +b.w || +lot.w, d = +b.d || +lot.d;
         // a house stands off its lot's centre (city/house_yard.js): its record says where
-        rec = builtPut({ x: b.x != null && isFinite(b.x) ? +b.x : +lot.cx, z: b.z != null && isFinite(b.z) ? +b.z : +lot.cz, y: 0, w: w, d: d, h: +b.h, storeys: b.storeys, color: b.farWall != null ? b.farWall : b.sign, facade: "office" }, "lots");
+        const lx = b.x != null && isFinite(b.x) ? +b.x : +lot.cx;
+        const lz = b.z != null && isFinite(b.z) ? +b.z : +lot.cz;
+        if (!isEvicted(lx, lz, w, d)) {
+          const grade = CBZ.cityGradeHex;
+          const col = b.farWall != null
+            ? (b.farWallGraded ? b.farWall : (grade ? grade(b.farWall) : b.farWall))
+            : (grade && typeof b.sign === "number" ? grade(b.sign) : b.sign);
+          rec = builtPut({ x: lx, z: lz, y: 0, w: w, d: d, h: +b.h, storeys: b.storeys, color: col, facade: "office",
+            isHouse: !!b.isHouse, roof: b.roofKind || b.roof || null, style: b.dressStyle || b.style || null }, "lots");
+        }
       }
       if (rec) rec.lot = lot;
     }
@@ -1633,7 +1694,7 @@
     builtTexture(BUILT.recs.length);
     // Share terrainFogScale(0.10) + aerialHaze with metro cities & continent ground
     // instead of plain fogScale=1.0 (which turned distant downtown towers chalk-white)
-    BUILT.mat = MF.fadeMaterial("far", { raw: true, cover: true, readyMap: { map: BUILT.mapU, size: BUILT.sizeU, attr: "aFarId" } });
+    BUILT.mat = MF.fadeMaterial("far", { raw: true, readyMap: { map: BUILT.mapU, size: BUILT.sizeU, attr: "aFarId" } });
     BUILT.prep = MF.prepare(P, { root: g, tile: TILE, name: "built", noKit: true });
     const M = BUILT.M = { id: "built", name: "Built world", tier: "built", biome: null, plan: P, regions: [], group: g, tiles: [], site: null, lakes: [],
       fabric: BUILT.prep, ground: null, trees: [], built: true };
@@ -1684,9 +1745,52 @@
     return true;
   }
   // Synchronous hook called by core/farcull.js the exact instant it hides or
-  // restores a building or batch-wall: snaps ready=0 on hide (so BUILT stays
-  // 100% solid on the exact same frame with zero blink) and starts the smooth
-  // dissolve ramp when shown again.
+  // restores a building, batch-wall, or batch-inert tile: snaps ready=0 on
+  // hide and ready=1 atomically on show (zero overlap, zero blink).
+  function syncRec(rec, visible, root) {
+    if (!rec || rec.gone) return;
+    const want = visible ? 1 : 0;
+    if (rec.ready === want) return;
+    if (!visible) {
+      rec.ready = 0;
+      BUILT.ramp.delete(rec);
+      texel(rec);
+      return;
+    }
+    if (root && rec.grp && nearVisible(rec.grp, root)) {
+      rec.ready = 1;
+      BUILT.ramp.delete(rec);
+      texel(rec);
+    }
+  }
+  function linkNewShells(root) {
+    if (!root || !BUILT.M) return;
+    const shells = (root.userData && root.userData.shells) || [];
+    if (BUILT.shellsSeen > shells.length) BUILT.shellsSeen = shells.length;
+    for (let i = BUILT.shellsSeen; i < shells.length; i++) {
+      const b = shells[i];
+      if (!b || !b.group || b.park || !Number.isFinite(b.ox) || !Number.isFinite(b.oz)) continue;
+      const bw = +b.w || 4, bd = +b.d || 4;
+      let rec = builtFind(b.ox, b.oz);
+      if (rec && rec.held) continue;                 // a station's spot: no far copy
+      if (rec && rec.grp && rec.grp !== b.group && inScene(rec.grp, root) && !sizeMatch35(rec, bw, bd)) rec = null;
+      if (!rec) rec = builtFindOverlap(b.ox, b.oz, bw, bd, { matchW: bw, matchD: bd });
+      for (let k = 0; k < BUILT.recs.length; k++) {
+        const e = BUILT.recs[k];
+        if (e !== rec && !e.grp && !e.gone && !e.held && builtOverlap(e, b.ox, b.oz, bw, bd)) {
+          e.gone = true;
+          texel(e);
+        }
+      }
+      if (rec) {
+        rec.grp = b.group;
+        BUILT.covered.set(b.group, rec);
+      } else {
+        builtLate(b);
+      }
+    }
+    BUILT.shellsSeen = shells.length;
+  }
   // A fractured shell already has its own replacement at every distance.
   CBZ.metroBuiltCut = function (grp) {
     const rec = BUILT.M && BUILT.covered.get(grp);
@@ -1698,21 +1802,40 @@
   };
   CBZ.metroBuiltSync = function (o, visible) {
     if (!BUILT.M || !o) return;
-    const grp = (o.userData && o.userData._batchTop) || o;
-    const rec = BUILT.covered.get(grp);
-    if (!rec || rec.gone) return;
-    if (!visible) {
-      if (rec.ready !== 0) {
-        rec.ready = 0;
+    const root = BUILT.arena && BUILT.arena.root;
+    const ud = o.userData;
+    const tops = ud && ud._batchTops;
+    if (tops && tops.length) {
+      for (let i = 0; i < tops.length; i++) syncRec(BUILT.covered.get(tops[i]), visible, root);
+      return;
+    }
+    const grp = (ud && ud._batchTop) || o;
+    syncRec(BUILT.covered.get(grp), visible, root);
+  };
+  CBZ.metroBuiltOnAttach = function (o) {
+    if (!BUILT.M || !o) return;
+    const root = BUILT.arena && BUILT.arena.root;
+    if (!root) return;
+    linkNewShells(root);
+    const snap = function (rec) {
+      if (!rec || rec.gone) return;
+      const want = nearVisible(rec.grp, root) ? 1 : 0;
+      if (rec.ready !== want) {
+        rec.ready = want;
         BUILT.ramp.delete(rec);
         texel(rec);
       }
-      return;
-    }
-    const root = BUILT.arena && BUILT.arena.root;
-    if (root && rec.grp && nearVisible(rec.grp, root)) {
-      if (rec.ready < 1) BUILT.ramp.add(rec);
-    }
+    };
+    o.traverse(function (c) {
+      const ud = c.userData;
+      const tops = ud && ud._batchTops;
+      if (tops && tops.length) {
+        for (let i = 0; i < tops.length; i++) snap(BUILT.covered.get(tops[i]));
+        return;
+      }
+      snap(BUILT.covered.get((ud && ud._batchTop) || c));
+    });
+    if (BUILT.dirty && BUILT.tex) { BUILT.tex.needsUpdate = true; BUILT.dirty = false; }
   };
   // Synchronous hook called by core/citystream.js when parking a streamed job:
   // immediately flips every detached building in the subtree back to ready=0 so
@@ -1720,7 +1843,16 @@
   CBZ.metroBuiltOnDetach = function (o) {
     if (!BUILT.M || !o) return;
     o.traverse(function (c) {
-      const rec = BUILT.covered.get(c);
+      const ud = c.userData;
+      const tops = ud && ud._batchTops;
+      if (tops && tops.length) {
+        for (let i = 0; i < tops.length; i++) {
+          const rec = BUILT.covered.get(tops[i]);
+          if (rec && !rec.gone && rec.ready !== 0) { rec.ready = 0; BUILT.ramp.delete(rec); texel(rec); }
+        }
+        return;
+      }
+      const rec = BUILT.covered.get((ud && ud._batchTop) || c);
       if (rec && !rec.gone && rec.ready !== 0) {
         rec.ready = 0;
         BUILT.ramp.delete(rec);
@@ -1728,11 +1860,22 @@
       }
     });
   };
+  CBZ.metroBuiltEvict = function (x, z, w, d) {
+    if (!isFinite(x) || !isFinite(z) || !(w > 0) || !(d > 0)) return;
+    BUILT.evicted.push({ x: +x, z: +z, w: +w, d: +d });
+    for (let i = 0; i < BUILT.recs.length; i++) {
+      const e = BUILT.recs[i];
+      if (!e.grp && !e.held && !e.gone && builtOverlap(e, x, z, w, d)) {
+        e.gone = true;
+        texel(e);
+      }
+    }
+  };
   // 2.5 Hz with the metro sweep: build once, match new shells, the targets
   function builtSweep() {
     const A = CBZ.city && CBZ.city.arena;
     if (!A || !A.root || !CBZ.metroFabric) return;
-    if (BUILT.arena !== A) { builtReset(); BUILT.arena = A; }
+    if (BUILT.arena !== A) { builtReset(!BUILT.arena); BUILT.arena = A; }
     if (!BUILT.M) {
       if (BUILT.tries++ > 3) return;                 // nothing to copy in this world
       if (!builtBuild(A)) return;
@@ -1740,34 +1883,30 @@
     const SG = CBZ.sight ? CBZ.sight() : null;
     BUILT.reach = SG ? Math.max(SG.reach + 60, _MOB_METRO ? 1400 : 3800) : 1400;
     const root = A.root;
-    const shells = (root.userData && root.userData.shells) || [];
-    for (let i = BUILT.shellsSeen; i < shells.length; i++) {
-      const b = shells[i];
-      if (!b || !b.group || b.park || !Number.isFinite(b.ox) || !Number.isFinite(b.oz)) continue;
-      const rec = builtFind(b.ox, b.oz);
-      if (rec && rec.held) continue;                 // a station's spot: no far copy
-      if (rec) { rec.grp = b.group; BUILT.covered.set(b.group, rec); }
-      else builtLate(b);
-    }
-    BUILT.shellsSeen = shells.length;
+    linkNewShells(root);
     // lots come and go with their town's job: link each to its record (demolition reads it)
     const lots = arenaLots(A);
     if (lots.length !== BUILT.lotsN) {
       BUILT.lotsN = lots.length;
       for (const lot of lots) {
         if (!lot || !lot.building || !isFinite(lot.cx)) continue;
-        const rec = builtFind(+lot.cx, +lot.cz);
+        const b = lot.building;
+        const lx = Number.isFinite(b.ox) ? b.ox : (Number.isFinite(b.x) ? b.x : +lot.cx);
+        const lz = Number.isFinite(b.oz) ? b.oz : (Number.isFinite(b.z) ? b.z : +lot.cz);
+        const rec = builtFind(lx, lz) || (b.group && BUILT.covered.get(b.group)) || null;
         if (rec && !rec.held) rec.lot = lot;         // the live record (a re-run job makes a new one)
       }
     }
     for (const rec of BUILT.recs) {
-      // gone: demolished, or the lot turned out to be a filling station (a
+      // gone: demolished, evicted, or the lot turned out to be a filling station (a
       // copy from a source that did not know; the forecourt is never a shell)
-      const gone = !!(rec.grp && rec.grp._cbzCutShell) || !!(rec.lot && (rec.lot.demolished || (rec.lot.building && rec.lot.building.fuelStation)));
+      const gone = !!rec.gone || !!(rec.grp && rec.grp._cbzCutShell) || !!(rec.lot && (rec.lot.demolished || (rec.lot.building && rec.lot.building.fuelStation)));
       const target = !gone && rec.grp && nearVisible(rec.grp, root) ? 1 : 0;
       rec.gone = gone;
-      if (target < 1) { rec.ready = 0; BUILT.ramp.delete(rec); }
-      else if (rec.ready < 1) BUILT.ramp.add(rec);
+      if (rec.ready !== target) {
+        rec.ready = target;
+        BUILT.ramp.delete(rec);
+      }
       texel(rec);
     }
     for (const t of BUILT.M.tiles) builtShow(t);

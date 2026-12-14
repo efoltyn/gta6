@@ -728,9 +728,14 @@
           // the base's own buildings are brick walk-up blocks (city/facades/
           // brick.js, sash windows, no shop front): they were bare glass
           // office shells in a coloured rim
-          return CBZ.cityMakeBuilding(root, CEN_X + lx, CEN_Z + lz, w, d, storeys, color, door,
+          const b = CBZ.cityMakeBuilding(root, CEN_X + lx, CEN_Z + lz, w, d, storeys, color, door,
             { facade: o.facade || "office", dress: o.facade === "brick" ? { style: "brick", walkup: true, noShop: true } : false,
               stairs: storeys > 1, houseNumber: 1 });
+          if (b && b.group && b.group.userData) {
+            b.group.userData.keepFar = true;
+            b.group.userData.landmark = true;
+          }
+          return b;
         } catch (e) { return null; }
       },
     };

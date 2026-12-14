@@ -166,6 +166,56 @@
   function inTown(x, z) {
     return HAS_TOWN && x > TOWN.minX - 6 - TOWN_EDGE && x < TOWN.maxX + 6 + TOWN_EDGE && z > TOWN.minZ - 6 - TOWN_EDGE && z < TOWN.maxZ + 6 + TOWN_EDGE;
   }
+  function townLcg(seed) {
+    let s = seed >>> 0 || 1;
+    return function () { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+  }
+  function townConfig() {
+    const seedX = TOWN_CX - _WOFF.dx, seedZ = TOWN_CZ - _WOFF.dz;
+    const trng = townLcg((Math.abs(seedX) * 73856093) ^ (Math.abs(seedZ) * 19349663) ^ (CBZ.WORLD_SEED != null ? CBZ.WORLD_SEED : 0x53170));
+    return {
+      cx: TOWN_CX, cz: TOWN_CZ, cols: 3, rows: 2,
+      blockW: 64, blockD: 50, roadW: 12,
+      pattern: "mainstreet",
+      density: 0.5,                       // LOW density — big frontier gaps
+      name: "Dry Gulch", district: "desert",
+      rng: trng,
+      region: TOWN,
+      minFrontage: 16, minLotArea: 240,
+      squarePrefab: "well",
+      // the highway runs in at one end of Main Street and out at the other
+      gates: [{ x: TOWN_SPINE_MIN, z: HWY_Z, horiz: true, half: SPINE_HALF }, { x: TOWN_SPINE_MAX, z: HWY_Z, horiz: true, half: SPINE_HALF }],
+      // the motel's and the gas stop's own ground, just up the road each way
+      keepClear: [{ minX: MOTEL_X - 42, maxX: MOTEL_X + 42, minZ: MOTEL_Z - 32, maxZ: MOTEL_Z + 30 }, { minX: GAS_X - 36, maxX: GAS_X + 56, minZ: GAS_Z - 34, maxZ: GAS_Z + 34 }],
+      // sun-bleached wood / dust palette
+      palette: { ground: 0xcdb98a, sidewalk: 0xc2ad7e, wood: 0xa07c4c, accent: 0x6e5436, stone: 0x9a8d72, road: 0x4a4742, line: LINE_PALE, sign: "#f4e7c2", plaza: 0xd2bd8c, lamp: 0xf3d68a },
+      // per-zone weighted prefabs — Old-West retail shells. civic ring gets
+      // the Sheriff + Bank (the law + the money), commercial ring the Saloon
+      // + General Store + boarding house, edges thin out to plain shacks.
+      prefabs: {
+        civic: [
+          { name: "SHERIFF", storeys: 1, color: 0x8a6b44, w: 6, opts: { retail: true }, lotKind: "shop" },
+          { name: "BANK", storeys: 2, color: 0xb7a279, opts: { retail: true }, lotKind: "shop" },
+        ],
+        commercial: [
+          { name: "SALOON", storeys: 2, color: 0x9c6b3e, opts: { retail: true }, lotKind: "shop", w: 3 },
+          { name: "GENERAL STORE", storeys: 1, color: 0xae8a55, opts: { retail: true }, lotKind: "shop", w: 3 },
+          { name: "BOARDING HOUSE", storeys: 2, color: 0xb59a6a, opts: { retail: true }, lotKind: "shop", w: 2 },
+          { name: "ASSAY OFFICE", storeys: 1, color: 0x977148, opts: { retail: true }, lotKind: "shop", w: 1 },
+        ],
+        residential: [
+          { name: "HOMESTEAD", storeys: 1, color: 0xa9895c, opts: { retail: true }, lotKind: "home", w: 2 },
+          { name: "SHACK", storeys: 1, color: 0x8f7146, opts: { retail: true }, lotKind: "home", w: 1 },
+        ],
+        default: [
+          { name: "SHACK", storeys: 1, color: 0x8f7146, opts: { retail: true }, lotKind: "home" },
+        ],
+      },
+    };
+  }
+  (CBZ.farPlans = CBZ.farPlans || []).push(function () {
+    return CBZ.planTown ? CBZ.planTown(townConfig()) : [];
+  });
 
   function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
   function smooth01(v) { v = clamp01(v); return v * v * (3 - 2 * v); }
@@ -1793,6 +1843,7 @@
         try { dinerRec = CBZ.outskirts.diner({ root: root, x: gx + 26, y: 0, z: gz + 2, ry: 0 }); }
         catch (e) { console.error("[desert diner]", e); dinerRec = null; }
       }
+      if (dinerRec && CBZ.metroBuiltEvict) CBZ.metroBuiltEvict(gx + 26, gz + 2, 16, 12);
       if (!dinerRec) mk(root, gx + 26, gz + 2, 16, 12, 1, 0xc94f3a, "north", { retail: true });
       else {
         if (CBZ.makeLabelSprite) {
@@ -1823,6 +1874,7 @@
         try { motelRec = CBZ.outskirts.motel({ root: root, x: mxr, y: 0, z: mzr, ry: 0, sign: { x: -22, z: -10 } }); }
         catch (e) { console.error("[desert motel]", e); motelRec = null; }
       }
+      if (motelRec && CBZ.metroBuiltEvict) CBZ.metroBuiltEvict(mxr, mzr, 48, 26);
       if (!motelRec) mk(root, mxr, mzr, 40, 12, 1, 0xd8b48a, "north", { retail: true });
       CBZ.desertMotel = motelRec;
       if (CBZ.makeLabelSprite) {
@@ -1854,6 +1906,7 @@
         try { mineRec = CBZ.outskirts.mineHead({ root: root, x: ox, y: CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(ox, oz) : 0, z: oz, ry: 0 }); }
         catch (e) { console.error("[desert mine]", e); mineRec = null; }
       }
+      if (mineRec && CBZ.metroBuiltEvict) CBZ.metroBuiltEvict(ox + 6, oz, 32, 14);
       if (!mineRec) mk(root, ox + 14, oz, 10, 9, 1, 0x8a7252, "south", { retail: true });        // ore shed (enterable)
       else if (CBZ.makeLabelSprite) {
         const s = CBZ.makeLabelSprite("SALTLANDS No. 3 MINE", { color: "#f4e7c2" });
@@ -1912,45 +1965,7 @@
       // reserve the existing landmark/road colliders so the generator's
       // placement (when present) never drops a lot on the gas station etc.
       if (CBZ.placement && CBZ.placement.seedFromColliders) { try { CBZ.placement.seedFromColliders(); } catch (e) {} }
-      const town = CBZ.buildTown(root, {
-        cx: TOWN_CX, cz: TOWN_CZ, cols: 3, rows: 2,
-        blockW: 64, blockD: 50, roadW: 12,
-        pattern: "mainstreet",
-        density: 0.5,                       // LOW density — big frontier gaps
-        name: "Dry Gulch", district: "desert",
-        rng: rng,
-        region: TOWN,
-        minFrontage: 16, minLotArea: 240,
-        squarePrefab: "well",
-        // the highway runs in at one end of Main Street and out at the other
-        gates: [{ x: TOWN_SPINE_MIN, z: HWY_Z, horiz: true, half: SPINE_HALF }, { x: TOWN_SPINE_MAX, z: HWY_Z, horiz: true, half: SPINE_HALF }],
-        // the motel's and the gas stop's own ground, just up the road each way
-        keepClear: [{ minX: MOTEL_X - 42, maxX: MOTEL_X + 42, minZ: MOTEL_Z - 32, maxZ: MOTEL_Z + 30 }, { minX: GAS_X - 36, maxX: GAS_X + 56, minZ: GAS_Z - 34, maxZ: GAS_Z + 34 }],
-        // sun-bleached wood / dust palette
-        palette: { ground: 0xcdb98a, sidewalk: 0xc2ad7e, wood: 0xa07c4c, accent: 0x6e5436, stone: 0x9a8d72, road: 0x4a4742, line: LINE_PALE, sign: "#f4e7c2", plaza: 0xd2bd8c, lamp: 0xf3d68a },
-        // per-zone weighted prefabs — Old-West retail shells. civic ring gets
-        // the Sheriff + Bank (the law + the money), commercial ring the Saloon
-        // + General Store + boarding house, edges thin out to plain shacks.
-        prefabs: {
-          civic: [
-            { name: "SHERIFF", storeys: 1, color: 0x8a6b44, w: 6, opts: { retail: true }, lotKind: "shop" },
-            { name: "BANK", storeys: 2, color: 0xb7a279, opts: { retail: true }, lotKind: "shop" },
-          ],
-          commercial: [
-            { name: "SALOON", storeys: 2, color: 0x9c6b3e, opts: { retail: true }, lotKind: "shop", w: 3 },
-            { name: "GENERAL STORE", storeys: 1, color: 0xae8a55, opts: { retail: true }, lotKind: "shop", w: 3 },
-            { name: "BOARDING HOUSE", storeys: 2, color: 0xb59a6a, opts: { retail: true }, lotKind: "shop", w: 2 },
-            { name: "ASSAY OFFICE", storeys: 1, color: 0x977148, opts: { retail: true }, lotKind: "shop", w: 1 },
-          ],
-          residential: [
-            { name: "HOMESTEAD", storeys: 1, color: 0xa9895c, opts: { retail: true }, lotKind: "home", w: 2 },
-            { name: "SHACK", storeys: 1, color: 0x8f7146, opts: { retail: true }, lotKind: "home", w: 1 },
-          ],
-          default: [
-            { name: "SHACK", storeys: 1, color: 0x8f7146, opts: { retail: true }, lotKind: "home" },
-          ],
-        },
-      });
+      const town = CBZ.buildTown(root, townConfig());
 
       // WORK ANCHORS — give town NPCs a reason to be here. A separate jobs
       // agent reads these; feature-detected so the town builds without it.

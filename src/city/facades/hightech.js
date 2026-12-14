@@ -68,10 +68,15 @@
       const faces = F.faces(ctx);
 
       // ---- the frame ------------------------------------------------------
+      const onGrid = !!(ctx && ctx.grid);
       const COLW = 0.4, COL_IN = 0.3;             // standoff: air between glass and steel
       const COLBAY = 5.4;
       const SP_DN = 0.45, SP_UP = 0.55;
       function colLines(f) {
+        if (onGrid) {
+          const n = F.bayCount(f, COLBAY, 1, 30);
+          return F.bayLines(f, n, 0.55);
+        }
         const a = -f.span / 2 + 0.55, b = f.span / 2 - 0.55;
         const n = Math.max(1, Math.round((b - a) / COLBAY));
         const out = [];
@@ -80,19 +85,21 @@
       }
 
       // the services claim one flank (end bay); the stair a second flank
-      const flanks = F.flanks(ctx);
-      const svc = flanks[Math.min(flanks.length - 1, (ctx.hash(0x7e02) * flanks.length) | 0)];
-      const others = flanks.filter((f) => f !== svc);
-      const stairF = ST >= 3 && others.length ? others[Math.min(others.length - 1, (ctx.hash(0x7e03) * others.length) | 0)] : null;
+      // (skipped on ctx.grid: far HLOD has no giant external service pods)
+      const flanks = !onGrid ? F.flanks(ctx) : [];
+      const svc = flanks.length ? flanks[Math.min(flanks.length - 1, (ctx.hash(0x7e02) * flanks.length) | 0)] : null;
+      const others = svc ? flanks.filter((f) => f !== svc) : [];
+      const stairF = !onGrid && ST >= 3 && others.length ? others[Math.min(others.length - 1, (ctx.hash(0x7e03) * others.length) | 0)] : null;
       const side = ctx.hash(0x7e04) < 0.5 ? -1 : 1;
-      const SW = Math.min(3.0, Math.max(2.0, svc.span * 0.2));        // pod tower width
-      const LW = Math.min(2.1, Math.max(1.6, svc.span * 0.14));       // lift shaft width
-      const tSvc = side * (svc.span / 2 - 0.5 - SW / 2);
-      const tLift = tSvc - side * (SW / 2 + 0.25 + LW / 2);
-      const tDuct = tLift - side * (LW / 2 + 0.6);
+      const SW = svc ? Math.min(3.0, Math.max(2.0, svc.span * 0.2)) : 0;        // pod tower width
+      const LW = svc ? Math.min(2.1, Math.max(1.6, svc.span * 0.14)) : 0;       // lift shaft width
+      const tSvc = svc ? side * (svc.span / 2 - 0.5 - SW / 2) : 0;
+      const tLift = svc ? tSvc - side * (SW / 2 + 0.25 + LW / 2) : 0;
+      const tDuct = svc ? tLift - side * (LW / 2 + 0.6) : 0;
       const DEP = 1.45;                                                // max depth off the wall
       // tangent bands on each face the bolt-ons occupy (no frame through them)
       const busy = function (f, t, w) {
+        if (onGrid) return false;
         if (f === svc) return Math.abs(t - tSvc) < SW / 2 + w / 2 + 0.2 || Math.abs(t - tLift) < LW / 2 + w / 2 + 0.2 || Math.abs(t - tDuct) < 0.75 + w / 2;
         if (f === stairF) return Math.abs(t - stairT) < stairW / 2 + w / 2 + 0.2;
         return false;
@@ -129,6 +136,16 @@
           // the column shoe
           if (y0 === 0) F.box(ctx, f, t, 0.3, COLW + 0.2, 0.6, COLW + 0.1, F.shade(FRAME, 0.7), COL_IN - 0.05);
         }
+        if (onGrid) {
+          const nm = F.bayCount(f, 1.8, 2, 40);
+          const ML = F.bayLines(f, nm, 0.55);
+          for (let i = 1; i < ML.length - 1; i++) {
+            const t = ML[i];
+            let nearCol = false;
+            for (let j = 0; j < L.length; j++) if (Math.abs(L[j] - t) < COLW * 0.6) { nearCol = true; break; }
+            if (!nearCol) F.rib(ctx, f, t, FH, H, 0.10, 0.14, F.shade(FRAME, 0.85), 0);
+          }
+        }
         // ONE braced bay per face: a two-storey X every fourth storey
         if (L.length >= 2 && ST >= 2) {
           const bi = f.s % 2 ? 0 : L.length - 2;
@@ -149,7 +166,7 @@
       // ================================================================
       //  3. THE SERVICE TOWER — stacked stainless pods on their own frame
       // ================================================================
-      {
+      if (!onGrid && svc) {
         const f = svc, top = H + FH * 0.9;
         for (const sg of [-1, 1]) for (const dp of [0.1, DEP - 0.2]) {
           F.box(ctx, f, tSvc + sg * (SW / 2 - 0.1), top / 2, 0.2, top, 0.2, FRAME, dp - 0.1 + 0.05);
@@ -175,7 +192,7 @@
       // ================================================================
       //  4. THE GLAZED LIFT — an open steel shaft with a car in it
       // ================================================================
-      {
+      if (!onGrid && svc) {
         const f = svc, top = H + FH * 0.6, D = 1.25;
         F.rib(ctx, f, tLift, 0, top, LW, 0.04, DARK);                         // the shaft's back plate
         for (const sg of [-1, 1]) F.rib(ctx, f, tLift + sg * (LW / 2 - 0.07), 0, top, 0.14, 0.14, LIFT, D - 0.14);
@@ -191,7 +208,7 @@
       // ================================================================
       //  5. DUCTS — a bundle of three, collared, turning onto the roof
       // ================================================================
-      {
+      if (!onGrid && svc) {
         const f = svc;
         for (let i = 0; i < 3; i++) {
           const t = tDuct - side * i * 0.5, dp = 0.12 + (i % 2) * 0.35;

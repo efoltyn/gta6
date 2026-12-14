@@ -347,7 +347,7 @@
           "  float cbzI = floor( vCbzId + 0.5 );\n" +
           "  vec4 cbzR = texture2D( cbzReadyMap, vec2( ( mod( cbzI, cbzReadySize.x ) + 0.5 ) / cbzReadySize.x, ( floor( cbzI / cbzReadySize.x ) + 0.5 ) / cbzReadySize.y ) );\n" +
           "  if ( cbzR.g > 0.5 ) discard;\n" +
-          "  cbzT = max( cbzT, 1.0 - cbzR.r );\n";
+          "  cbzT = 1.0 - cbzR.r;\n";
       }
       // near keeps [t, 1), far keeps [0, t)
       fBody += "  float cbzDn = cbzDither( gl_FragCoord.xy );\n" +

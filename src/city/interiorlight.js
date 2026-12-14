@@ -108,7 +108,11 @@
   var _m = null, _q = null, _v = null, _e = null, _up = null; // scratch (reused)
   var nightApplied = -1;          // last night value we wrote (skip no-op writes)
 
-  function ensureThree() { if (!THREE) THREE = window.THREE; return !!THREE; }
+  function ensureThree() {
+    if (!THREE) THREE = window.THREE;
+    if (THREE && !(U_GLOW_EYE.value instanceof THREE.Vector3)) U_GLOW_EYE.value = new THREE.Vector3();
+    return !!THREE;
+  }
 
   function build() {
     if (built || !ensureThree()) return built;
@@ -124,7 +128,7 @@
       m.userData.uLit = { value: lit ? 1 : 0 };
       m.userData.uWarm = { value: warm ? 1 : 0 };
       m.onBeforeCompile = function (sh, rd) { roomShader.call(m, sh, rd); };
-      m.customProgramCacheKey = function () { return "cityRoomWindow1"; };
+      m.customProgramCacheKey = function () { return "cityRoomWindow2"; };
       return m;
     }
     mats = { coolLit: mk(true, false), warmLit: mk(true, true), coolDark: mk(false, false), warmDark: mk(false, true) };
@@ -249,9 +253,9 @@
     // identity. For today's world that IS city.root (so the mode-visibility
     // toggle still owns these panels and nothing changes), and for any future
     // nesting it is still the correct node by construction.
-    if (!im.parent && parent && parent.add) {
-      var host = identityHost(parent) || parent;
-      host.add(im);
+    if (!im.parent) {
+      var host = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || (parent ? (identityHost(parent) || parent) : null);
+      if (host && host.add) host.add(im);
     }
 
     // force a night re-apply next tick so the new panel gets the right tint
@@ -456,12 +460,26 @@
   }
   function ensureRooms(parent) {
     if (roomIM) {
-      if (!roomIM.parent && parent) { var h0 = identityHost(parent) || parent; if (h0 && h0.add) h0.add(roomIM); }
+      if (!roomIM.parent) {
+        var h0 = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || (parent ? (identityHost(parent) || parent) : CBZ.scene);
+        if (h0 && h0.add) h0.add(roomIM);
+      }
       return true;
     }
     if (!ensureThree()) return false;
     roomGeo = buildRoomGeo();
     roomMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.FrontSide, fog: true });
+    roomMat.customProgramCacheKey = function () { return "cityBrokenWindowRoom1"; };
+    roomMat.onBeforeCompile = function (sh) {
+      sh.uniforms.uGlowEye = U_GLOW_EYE;
+      sh.uniforms.uGlowMaxDist = U_GLOW_MAX_DIST;
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vGlowW;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\n#ifdef USE_INSTANCING\n  vGlowW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;\n#else\n  vGlowW = (modelMatrix * vec4(position, 1.0)).xyz;\n#endif");
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vGlowW;\nuniform vec3 uGlowEye;\nuniform float uGlowMaxDist;")
+        .replace("#include <clipping_planes_fragment>", "if (length(vGlowW.xz - uGlowEye.xz) > uGlowMaxDist || (uGlowEye.y > 70.0 && (uGlowEye.y - vGlowW.y) > uGlowMaxDist)) discard;\n#include <clipping_planes_fragment>");
+    };
     roomIM = new THREE.InstancedMesh(roomGeo, roomMat, ROOM_MAX);
     roomIM.count = 0;
     roomIM.castShadow = false; roomIM.receiveShadow = false;
@@ -470,7 +488,7 @@
     roomIM.frustumCulled = false;
     roomIM.name = "cityBrokenWindowRooms";
     roomIM.userData.worldSpacePool = "cityBrokenWindowRooms";
-    var host = parent ? (identityHost(parent) || parent) : CBZ.scene;
+    var host = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || (parent ? (identityHost(parent) || parent) : CBZ.scene);
     if (host && host.add) host.add(roomIM);
     return true;
   }
@@ -647,8 +665,10 @@
 
   // ---- THE ROOM SHADER -----------------------------------------------------
   var U_GLOW = { value: 0 };      // 0 = daylight through the window .. 1 = night
+  var U_GLOW_EYE = { value: THREE ? new THREE.Vector3() : { x: 0, y: 0, z: 0 } };
+  var U_GLOW_MAX_DIST = { value: 2000 };
   var ROOM_VERT_HEAD = [
-    "varying vec3 vRoomP;", "varying vec3 vRoomV;", "varying vec2 vRoomS;", "varying vec4 vRoomH;",
+    "varying vec3 vRoomP;", "varying vec3 vRoomV;", "varying vec2 vRoomS;", "varying vec4 vRoomH;", "varying vec3 vRoomW;",
   ].join("\n");
   var ROOM_VERT = [
     "{",
@@ -661,6 +681,7 @@
     "  float rSX = max(length(rAX), 1e-4), rSY = max(length(rAY), 1e-4);",
     "  vec3 rUX = rAX / rSX, rUY = rAY / rSY, rUZ = normalize(rAZ);",
     "  vec3 rW = (modelMatrix * rIM * vec4(position, 1.0)).xyz;",
+    "  vRoomW = rW;",
     "  vec3 rD = rW - cameraPosition;",
     "  vRoomV = vec3(dot(rD, rUX), dot(rD, rUY), dot(rD, rUZ));",
     "  vRoomP = vec3(position.x * rSX, position.y * rSY, 0.0);",
@@ -671,8 +692,8 @@
     "}",
   ].join("\n");
   var ROOM_FRAG_HEAD = [
-    "varying vec3 vRoomP;", "varying vec3 vRoomV;", "varying vec2 vRoomS;", "varying vec4 vRoomH;",
-    "uniform float uGlow;", "uniform float uLit;", "uniform float uWarm;",
+    "varying vec3 vRoomP;", "varying vec3 vRoomV;", "varying vec2 vRoomS;", "varying vec4 vRoomH;", "varying vec3 vRoomW;",
+    "uniform float uGlow;", "uniform float uLit;", "uniform float uWarm;", "uniform vec3 uGlowEye;", "uniform float uGlowMaxDist;",
     // ray vs axis-aligned box, entering from outside: t of the near face (or -1)
     "float roomBox(vec3 o, vec3 r, vec3 lo, vec3 hi, out vec3 n) {",
     "  vec3 ir = 1.0 / r;",
@@ -772,12 +793,15 @@
     shader.uniforms.uGlow = U_GLOW;
     shader.uniforms.uLit = m.userData.uLit;
     shader.uniforms.uWarm = m.userData.uWarm;
+    shader.uniforms.uGlowEye = U_GLOW_EYE;
+    shader.uniforms.uGlowMaxDist = U_GLOW_MAX_DIST;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\n" + ROOM_VERT_HEAD)
       .replace("#include <project_vertex>", "#include <project_vertex>\n" + ROOM_VERT);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\n" + ROOM_FRAG_HEAD)
-      .replace("vec4 diffuseColor = vec4( diffuse, opacity );", "vec4 diffuseColor = vec4( roomColor(), 1.0 );");
+      .replace("vec4 diffuseColor = vec4( diffuse, opacity );",
+        "if (length(vRoomW.xz - uGlowEye.xz) > uGlowMaxDist || (uGlowEye.y > 70.0 && (uGlowEye.y - vRoomW.y) > uGlowMaxDist)) discard;\nvec4 diffuseColor = vec4( roomColor(), 1.0 );");
   }
 
   // throttled updater — a few Hz is plenty for a dusk ramp. 0.34 = order slot
@@ -804,6 +828,14 @@
   }
   CBZ.onUpdate(0.34, function () {
     if (!CBZ.game || CBZ.game.mode !== "city") return;
+    if (CBZ.sight) {
+      var SG = CBZ.sight();
+      if (SG) {
+        if (U_GLOW_EYE.value.set) U_GLOW_EYE.value.set(SG.x, SG.y || 0, SG.z);
+        else { U_GLOW_EYE.value.x = SG.x; U_GLOW_EYE.value.y = SG.y || 0; U_GLOW_EYE.value.z = SG.z; }
+        U_GLOW_MAX_DIST.value = (SG.detail || 1000) + 25;
+      }
+    }
     roomsForCamera();
     if (!built) return;
     var n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;

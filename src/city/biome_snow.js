@@ -104,6 +104,27 @@
   // GRADED into the mountain (the same flatRectFactor pads every structure
   // here gets), so the deck lies on the snow, not through it. Authored frame.
   const PINE_ROAD = { x: 470, mainZ: -1230, half: 5.5, grade: 9, feather: 30 };
+  const TOWN_CX = 640 + DX, TOWN_CZ = -1230 + DZ, TOWN_HX = 110, TOWN_HZ = 80;
+  const TOWN = { minX: TOWN_CX - TOWN_HX, maxX: TOWN_CX + TOWN_HX, minZ: TOWN_CZ - TOWN_HZ, maxZ: TOWN_CZ + TOWN_HZ };
+  function townLcg(seed) {
+    let s = seed >>> 0 || 1;
+    return function () { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+  }
+  function townConfig() {
+    if (!(CBZ.CITY_TEMPLATES && CBZ.CITY_TEMPLATES.pinecrest)) return null;
+    const seedX = TOWN_CX - DX, seedZ = TOWN_CZ - DZ;
+    const trng = townLcg((Math.abs(seedX) * 73856093) ^ (Math.abs(seedZ) * 19349663) ^ (CBZ.WORLD_SEED != null ? CBZ.WORLD_SEED : 0x53170));
+    return Object.assign({}, CBZ.CITY_TEMPLATES.pinecrest, {
+      cx: TOWN_CX, cz: TOWN_CZ, region: TOWN, rng: trng,
+      name: "Pinecrest", district: "snow", integratedSkyline: true,
+      // Pinecrest Road (below) comes in at the west end of the main street
+      gates: [{ x: TOWN.minX, z: TOWN_CZ, horiz: true, half: 5.5 }],
+    });
+  }
+  (CBZ.farPlans = CBZ.farPlans || []).push(function () {
+    const cfg = CBZ.planTown ? townConfig() : null;
+    return cfg ? CBZ.planTown(cfg) : [];
+  });
 
   /* ==========================================================================
      THE CAUSEWAY DRIVES THROUGH A CITY, AND IT ALWAYS HAS.
@@ -1641,8 +1662,6 @@
     // via inTown so trees don't grow in the village — gated on HAS_TOWN so the
     // biome is byte-identical if towngen is absent (zero regression).
     const HAS_TOWN = typeof CBZ.buildTown === "function" && !!(CBZ.CITY_TEMPLATES && CBZ.CITY_TEMPLATES.pinecrest);
-    const TOWN_CX = 640 + DX, TOWN_CZ = -1230 + DZ, TOWN_HX = 110, TOWN_HZ = 80;
-    const TOWN = { minX: TOWN_CX - TOWN_HX, maxX: TOWN_CX + TOWN_HX, minZ: TOWN_CZ - TOWN_HZ, maxZ: TOWN_CZ + TOWN_HZ };
     function inTown(x, z) {
       // (the village runs on past its last street: houses, lanes, the chapel,
       // up to 37 m out, city/townplan.js. Its own grid is 8 m inside TOWN in x
@@ -3131,6 +3150,7 @@
         try { cabRec = CBZ.outskirts.logCabin({ root: root, x: cx, y: 0, z: cz, ry: 0, w: cw, d: cd }); }
         catch (e) { console.error("[snow cabin]", e); cabRec = null; }
       }
+      if (cabRec && CBZ.metroBuiltEvict) CBZ.metroBuiltEvict(cx, cz, cw, cd);
       if (!cabRec && CBZ.cityMakeBuilding) {
         try {
           cb = CBZ.cityMakeBuilding(root, cx, cz, cw, cd, 1, COL.timber, 0, { retail: true, glassKind: "clear", facade: "retail" });
@@ -3285,12 +3305,8 @@
     // ============================================================
     if (HAS_TOWN) {
       if (CBZ.placement && CBZ.placement.seedFromColliders) { try { CBZ.placement.seedFromColliders(); } catch (e) {} }
-      const town = CBZ.buildTown(root, Object.assign({}, CBZ.CITY_TEMPLATES.pinecrest, {
-        cx: TOWN_CX, cz: TOWN_CZ, region: TOWN, rng: rng,
-        name: "Pinecrest", district: "snow", integratedSkyline: true,
-        // Pinecrest Road (below) comes in at the west end of the main street
-        gates: [{ x: TOWN.minX, z: TOWN_CZ, horiz: true, half: 5.5 }],
-      }));
+      const tCfg = townConfig();
+      const town = tCfg ? CBZ.buildTown(root, tCfg) : null;
       // PINECREST ROAD: off the causeway's north end, up to the main street.
       // The main street is read off the grid buildTown returned (never typed):
       // the deck stops flush at its west end and the records run on to the

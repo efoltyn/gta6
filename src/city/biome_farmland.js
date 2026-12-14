@@ -969,6 +969,7 @@
         try { rec = CBZ.outskirts.barn({ root: root, x: bx - 4, y: 0, z: bz, ry: 0 }); }
         catch (e) { console.error("[farm barn]", e); rec = null; }
       }
+      if (rec && CBZ.metroBuiltEvict) CBZ.metroBuiltEvict(bx - 4, bz, bw, bd);
       if (!rec && build) b = build(root, bx, bz, bw, bd, 1, 0xa33327, 0);
       if (rec || b) {
         const door = rec ? { x: rec.door.x, z: rec.door.z, nx: 0, nz: 1 } : { x: bx, z: bz - bd / 2 + 1.6, nx: 0, nz: 1 };
@@ -1178,6 +1179,7 @@
       try { standRec = CBZ.outskirts.farmStand({ root: root, x: standX, y: 0, z: standZ, ry: Math.PI / 2, w: 4.4, d: 4.0 }); }
       catch (e) { console.error("[farm stand]", e); standRec = null; }
     }
+    if (standRec && CBZ.metroBuiltEvict) CBZ.metroBuiltEvict(standX, standZ, standW, standD);
     if (standRec && CBZ.makeLabelSprite) {
       const sl = CBZ.makeLabelSprite("FARM STAND", { color: "#f4e7c2", board: "#7a2a22" });
       if (sl) { sl.position.set(standRec.sign.x - 0.03, standRec.sign.y, standRec.sign.z); sl.rotation.y = -Math.PI / 2; sl.scale.set(2.9, 0.48, 1); root.add(sl); }

@@ -89,6 +89,10 @@
       const pod = ST >= 12 ? 2 : 1, yPod = pod * FH;
       const mechK = ST >= 14 ? ST - 2 : -1;
       function lines(f) {
+        if (ctx && ctx.grid) {
+          const n = F.bayCount(f, PITCH, 2, 60);
+          return F.bayLines(f, n, MARG);
+        }
         const a = -f.span / 2 + MARG, b = f.span / 2 - MARG;
         const n = Math.max(2, Math.round((b - a) / PITCH));
         const out = [];
@@ -127,8 +131,9 @@
           if (y1 - y0 > 0.05) F.band(ctx, f, (y0 + y1) / 2, y1 - y0, SP_PROJ, SPAND, SP_PROJ);
         }
         // the louvred mechanical storey: blades over the whole band, deep
-        // enough that the host stamps no window behind them
-        if (mechK > pod) {
+        // enough that the host stamps no window behind them (skip on ctx.grid:
+        // the metro HLOD paints glass across every shaft storey)
+        if (!(ctx && ctx.grid) && mechK > pod) {
           const b0 = mechK * FH + SP_UP, b1 = (mechK + 1) * FH - SP_DN;
           F.band(ctx, f, (b0 + b1) / 2, b1 - b0, 0.04, F.shade(LOUVRE, 0.6), 0.04);
           for (let y = b0 + 0.1; y < b1 - 0.05; y += 0.24) F.box(ctx, f, 0, y, f.span + 0.08, 0.2, 0.30, LOUVRE, 0.07);

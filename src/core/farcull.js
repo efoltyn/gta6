@@ -270,7 +270,9 @@
           // glassPool / masonryPool prototypes are unit boxes (radius ~0.87).
           if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
           const bb = o.geometry.boundingBox;
-          const isUnitPool = !!(o.userData && (o.userData.glassPool || o.userData.masonryPool));
+          const nmP = o.name || "";
+          const isUnitPool = !!((o.userData && (o.userData.glassPool || o.userData.masonryPool)) ||
+            nmP.indexOf("glassPool") === 0 || nmP.indexOf("masonryPool") === 0);
           const rawR = bb
             ? Math.hypot(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) * 0.5
             : 2;
@@ -329,14 +331,44 @@
      as they join (CBZ.farcullAdopt). */
   function restoreAllHid() {
     if (!hidByUs.size) return;
+    const sync = [];
     hidByUs.forEach(function (o) {
       o.visible = true;
       o._cbzFarcullHid = false;
-      if (CBZ.metroBuiltSync) CBZ.metroBuiltSync(o, true);
+      if (CBZ.metroBuiltSync) sync.push(o);
     });
     hidByUs.clear();
+    for (let i = 0; i < sync.length; i++) CBZ.metroBuiltSync(sync[i], true);
+  }
+  function syncBatchWalls(o, vis) {
+    const bw = o.userData && o.userData._batchWalls;
+    if (!bw || !bw.length) return;
+    const now = vis ? performance.now() : 0;
+    for (let i = 0; i < bw.length; i++) {
+      const w = bw[i];
+      if (!w || !w.parent) continue;
+      if (!vis) {
+        if (w.visible) {
+          w.visible = false;
+          w._cbzFarcullHid = true;
+          hidByUs.add(w);
+        }
+      } else {
+        if (evicted.has(w) && CBZ.geoExpandAll) {
+          w.traverse(function (c) { const g = c.geometry; if (g && g._cbzNoDraw) CBZ.geoExpandAll(g); });
+        }
+        if (hidByUs.has(w) && !(w.userData && w.userData.cullLocked)) {
+          w.visible = true;
+          w._cbzFarcullHid = false;
+          hidByUs.delete(w);
+          shownAt.set(w, now);
+        }
+        evicted.delete(w);
+      }
+    }
   }
   function judgeStreamChildren(o, P, covers, RV, RB, budgetObj) {
+    const parentKeepFar = !!(o.userData && (o.userData.keepFar || o.userData.landmark));
     const sch = o.children;
     for (let si = 0; si < sch.length; si++) {
       const ch = sch[si];
@@ -349,7 +381,7 @@
       }
       const cb = boundsFor(ch);
       if (cb.dynamic) continue;
-      judge(ch, cb, P, covers, RV, RB);
+      judge(ch, cb, P, covers, RV, RB, parentKeepFar);
     }
   }
   let primedRoot = null;
@@ -520,12 +552,15 @@
     }
     return false;
   }
-  function judge(o, b, P, covers, RV, RB) {
+  function judge(o, b, P, covers, RV, RB, parentKeepFar) {
     const dx = b.x - P.x, dz = b.z - P.z;
     const nm = o.name || "";
     const isMergedCity = nm === "batch-wall" || nm === "batch-inert";
     const isCovered = !!(covers && o.userData && o.userData.bld && covers(o))
       || !!(isMergedCity && mergedCovered(o, covers));
+    const keepFar = !!(parentKeepFar || (o.userData && (o.userData.landmark || o.userData.keepFar)));
+    const isPoolSector = !!((o.userData && (o.userData.glassPool || o.userData.masonryPool)) ||
+      nm.indexOf("glassPool") === 0 || nm.indexOf("masonryPool") === 0);
     // While airborne, measure true 3D distance above the object's top so cruising
     // at 1,750 m directly above a district uses its metro HLOD instead of drawing
     // ground-level walls, motel interiors, bunker dugouts, and street props.
@@ -539,7 +574,9 @@
     const dd = o.userData && o.userData.drawDist;
     if (dd > 0) {
       R = Math.min(R, dd);
-    } else if (P.air && !isCovered && !(o.userData && (o.userData.landmark || o.userData.keepFar))) {
+    } else if (P.air && isPoolSector) {
+      R = Math.min(R, Math.max(RB + 60, CBZ.cityCullRadius || 0));
+    } else if (P.air && !isCovered && !keepFar) {
       const isTinyOrIndoor = b.r < 22 || nm === "hmRoom" || nm === "cityMotel" ||
         nm === "casino-fixtures" || nm === "harbour-office-fitout" || nm === "breakable-glass" ||
         nm === "house-numbers" || nm.indexOf("bunker-") === 0 || nm.indexOf("stunt-ramp") === 0;
@@ -557,6 +594,7 @@
         o.visible = false;
         o._cbzFarcullHid = true;
         hidByUs.add(o);
+        if (o.userData && o.userData.bld) syncBatchWalls(o, false);
         if (CBZ.metroBuiltSync) CBZ.metroBuiltSync(o, false);
       }
       // Desktop skips GPU eviction + readbacks so Metal/D3D never stalls on
@@ -576,9 +614,12 @@
         o._cbzFarcullHid = false;
         hidByUs.delete(o);
         shownAt.set(o, performance.now());
-        if (CBZ.metroBuiltSync) CBZ.metroBuiltSync(o, true);
       }
+      if (o.visible && o.userData && o.userData.bld && !(o.userData.cullLocked)) syncBatchWalls(o, true);
+      if (o.visible && isCovered && CBZ.metroBuiltSync) CBZ.metroBuiltSync(o, true);
       evicted.delete(o);
+    } else {
+      if (o.visible && isCovered && CBZ.metroBuiltSync) CBZ.metroBuiltSync(o, true);
     }
   }
   /* ADOPT: judge a group the moment it joins the root (a streamed job just

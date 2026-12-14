@@ -1251,7 +1251,9 @@
         // frustum culling and core/farcull can reject the far ones (the old
         // city-wide colour buckets spanned the map and never culled).
         const wc = worldCenterXZ(m);
-        key = "T" + Math.floor(wc.x / TILE) + "," + Math.floor(wc.z / TILE) + "|" + key;
+        const tg0 = topGroupIndex(m);
+        const isBld = !!(tg0.top && tg0.top.userData && tg0.top.userData.bld);
+        key = "T" + Math.floor(wc.x / TILE) + "," + Math.floor(wc.z / TILE) + (isBld ? "|B|" : "|S|") + key;
       }
       // inert deco: removed outright (unchanged) — but remember whose it was,
       // so batchHideGroup can later zero this building's slice of the shared mesh.
@@ -1327,7 +1329,8 @@
         // v2: shared white vertexColors material per lighting class (the source
         // colour was baked into the verts) — the material half of the key sits
         // after the W<gi>|/T<x>,<z>| prefix.
-        const mesh = new THREE.Mesh(merged, v2 ? v2Material(bkey.slice(bkey.indexOf("|") + 1)) : proto.material);
+        const matKey = (bkey.indexOf("|B|") > 0 || bkey.indexOf("|S|") > 0) ? bkey.slice(bkey.indexOf("|") + 3) : bkey.slice(bkey.indexOf("|") + 1);
+        const mesh = new THREE.Mesh(merged, v2 ? v2Material(matKey) : proto.material);
         mesh.name = b.hide ? "batch-wall" : "batch-inert";
         mesh.castShadow = proto.castShadow;         // invisible originals can't cast — merged copy carries it
         mesh.receiveShadow = proto.receiveShadow;

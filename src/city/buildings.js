@@ -440,9 +440,8 @@
       im.frustumCulled = true;
       im.name = "facade-trim";
       im.userData.glassPool = true;              // the pane pools' lifecycle (distance sweep, audits)
-      // Tiny 2 cm window mullions & glazing bars are sub-pixel (<0.4 px) past
-      // 72 m on desktop (58 m on mobile); 64 m sectors let instcull + occlusion drop distant blocks.
-      im.userData.drawDist = CBZ.isMobileDevice ? 58 : 72;
+      // Keep window frames, mullions, sills, lintels, canopies & stoops across street blocks.
+      im.userData.drawDist = CBZ.isMobileDevice ? 85 : 160;
       root.add(im); glassPools.push(im);
     });
   }
@@ -7015,9 +7014,12 @@
 
     const built = { group: bgroup, ox, oz, w, d, h: storeys * FH, storeys, facade: FACADE,
       party: PARTY ? opts.party.slice() : null,      // the faces shared with a neighbour (cityBuildings)
-      // the paint ON SCREEN (gradeHex of the swatch): every breaker, the far
-      // copy (city/metro.js) and the debris read this, so they match the wall
+      // the paint ON SCREEN (gradeHex of the swatch): every breaker, cityIsShellMat,
+      // and the debris read this, so they match the shell wall material (skin.hex
+      // lives on skin.hex and is forwarded to metro.js BUILT HLOD separately).
       wallColor: gradeHex(color), masonry: MASONRY ? (MPAL ? MPAL.id : true) : null,
+      isHouse: !!(opts.house || (dressedId && HOUSE_STYLES[dressedId])),
+      roofKind: dressedId && HOUSE_STYLES[dressedId] ? (dressedId === "adobe" || dressedId === "desertmod" || dressedId === "techhouse" ? "flat" : (dressedId === "ranch" || dressedId === "manor" || dressedId === "spanish" || dressedId === "plantation" ? "hip" : "gable")) : (dressedId === "victorian" ? "mansard" : "flat"),
       skin,                                          // the visible wall skin per face (CBZ.citySkin)   // the FINAL wall colour/colourway (masonry overrides the caller's), so exterior dressers match the shell
       boarded: !!opts.boarded, office: !!opts.office, parapetH: pp, roofCrown: crownRect, roofCrowned, openRoof, crownBoxes: crownBoxesOut, colliders: cols, platforms: plats, windows, losMeshes, doors: doorRecs,
       // interiors furnish through this: their swatches are their own (o.raw), not the shell's grade
@@ -11084,7 +11086,8 @@
           // BUILT draws the block's far copy before the shell exists)
           lot.building = { name: HLOT ? "House" : "Apartments", sign: color, side, door: doorPt, storeys: storeys, h: storeys * FH, w: w, d: d, deferred: true,
             x: HLOT ? HLOT.x : lot.cx, z: HLOT ? HLOT.z : lot.cz,
-            farWall: shellColorway(lot.cx, lot.cz, color, { district: dk, facade: "office" }).color };
+            farWall: gradeHex(shellColorway(lot.cx, lot.cz, color, { district: dk, facade: "office" }).color),
+            farWallGraded: true, isHouse: !!HLOT, roofKind: HLOT ? "gable" : "flat" };
           lot.building.home = {
             tier: tierDef.tier, id: tierDef.id, name: tierDef.name, price: 0, rent: tierDef.rent || 0,
             sqft: tierDef.sqft, beds: tierDef.beds || 1, garage: tierDef.garage, elevator: !!tierDef.elevator,

@@ -306,7 +306,11 @@
       const items = b.arr.slice(b.n);
       (DATA_BUSES[b.name] || DATA_BUSES[b.name.replace(/^arena\./, "")] ? R.data : R.bus).push({ arr: b.arr, items: items });
     }
-    if (root) for (let i = r0; i < root.children.length; i++) R.objs.push({ o: root.children[i], parent: root });
+    if (root) for (let i = r0; i < root.children.length; i++) {
+      const o = root.children[i];
+      if (o.userData && (o.userData.worldSpacePool === "cityInteriorGlow" || o.userData.worldSpacePool === "cityBrokenWindowRooms")) continue;
+      R.objs.push({ o: o, parent: root });
+    }
     if (scene) for (let i = s0; i < scene.children.length; i++) { const o = scene.children[i]; if (o !== root) R.objs.push({ o: o, parent: scene }); }
     R.cols = (CBZ.colliders || []).slice(c0);
     R.plats = (CBZ.platforms || []).slice(p0);
@@ -678,7 +682,9 @@
   // Major aviation & military installations (runways, hangars, shelters, towers,
   // aprons) have no BUILT far-copy representation; keep them streamed & visible
   // from high altitude so Fort Brandt and the airports never vanish until low alt.
-  const AIR_LANDMARK_RE = /island_military|island_airport|airport_capeharbor|airside|airport_kit|airfield/;
+  const AIR_LANDMARK_RE = CBZ.isMobileDevice
+    ? /island_military|island_airport|airport_capeharbor|airside|airport_kit|airfield|airport-tower|airport-forecourt|airport-fence|speedway/
+    : /island_military|island_airport|airport_capeharbor|airside|airport_kit|airfield|airport-tower|airport-forecourt|airport-fence|speedway|gov site/;
   const AIR_LANDMARK_R = CBZ.isMobileDevice ? 1800 : 3400;
   function isAirLandmark(j) { return !!(j && j.name && AIR_LANDMARK_RE.test(j.name)); }
   function airLandmarkInRange(j, ex, ez, ah, lead, pad) {
@@ -732,10 +738,12 @@
        Cape Harbor airfield's 4096 ground, 42 MB, once per drive past it; a
        town's two splats per round trip). A self-painting canvas is never
        READ here (that would paint it just to throw the GPU copy away). */
+    const deadObjs = new Set();
     const texDone = new Set();
     for (const it of job.objs || []) {
       if (it.o.parent) it.o.parent.remove(it.o);
       it.o.traverse(function (c) {
+        deadObjs.add(c);
         const g = c.geometry;
         if (g && g.dispose && !g._shared && !(g.userData && g.userData._shared)) g.dispose();
         const mats = c.material ? (Array.isArray(c.material) ? c.material : [c.material]) : null;
@@ -750,6 +758,19 @@
           }
         }
       });
+    }
+    if (deadObjs.size) {
+      const root = cityRoot();
+      const shells = root && root.userData && root.userData.shells;
+      if (shells && shells.length) {
+        let w = 0;
+        for (let i = 0; i < shells.length; i++) {
+          const b = shells[i];
+          if (b && b.group && deadObjs.has(b.group)) continue;
+          shells[w++] = b;
+        }
+        shells.length = w;
+      }
     }
     for (const b of job.bus || []) dropItems(b.arr, b.items);
     for (const k of job.hooks || []) { try { k.h.drop(k.items); } catch (e) {} }
@@ -795,7 +816,12 @@
       }
       job._needsBatch = false;
     }
-    for (const it of job.objs) { expandTree(it.o); if (it.parent) it.parent.add(it.o); if (CBZ.farcullAdopt) CBZ.farcullAdopt(it.o); }
+    for (const it of job.objs) {
+      expandTree(it.o);
+      if (it.parent) it.parent.add(it.o);
+      if (CBZ.farcullAdopt) CBZ.farcullAdopt(it.o);
+      if (CBZ.metroBuiltOnAttach) CBZ.metroBuiltOnAttach(it.o);
+    }
     const inSync = CBZ.colliderAddMany && CBZ.colliderGridInSync && CBZ.colliderGridInSync();
     // a collider its owner had TAKEN OUT while the job was built (`_out`: an
     // open door, interior_programs.js) stays out: re-attaching all of them
@@ -843,6 +869,7 @@
       try { if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(it.o); } catch (e) {}
       try { if (CBZ.shaderQueue) CBZ.shaderQueue(it.o, { full: true }); } catch (e) {}
       try { if (CBZ.farcullAdopt) CBZ.farcullAdopt(it.o); } catch (e) {}
+      try { if (CBZ.metroBuiltOnAttach) CBZ.metroBuiltOnAttach(it.o); } catch (e) {}
     }
   }
 

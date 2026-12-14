@@ -732,11 +732,13 @@
     // town is built again when the player comes back; its old records stay)
     const ownDistrict = cfg.district || "town", ownLane = cfg.district || cfg.name;
     function ownRoad(r) { return (r.litByTown && r.kit && r.district === ownDistrict) || (r.lane && r.owner === ownLane); }
+    const A_RO = A || cfg.arena || CBZ._settlementArena
+      || (CBZ.city && CBZ.city.arena) || (CBZ.cityState && CBZ.cityState.arena) || null;
     function fringeFree(x0, x1, z0, z1) {
       // ground the caller says is spoken for (cfg.keepClear: a motel's car park, a quay)
       for (const c of cfg.keepClear || []) if (x1 > c.minX && x0 < c.maxX && z1 > c.minZ && z0 < c.maxZ) { fringeNo.place++; return false; }
       // other roads (the town's own streets are inside its rect)
-      const rds = (A && A.roads) || [];
+      const rds = (A_RO && A_RO.roads) || [];
       for (let q = 0; q < rds.length; q++) {
         const r = rds[q];
         if (!r || townRoads.indexOf(r) >= 0 || ownRoad(r) || !isFinite(r.x) || !isFinite(r.len)) continue;
@@ -759,7 +761,7 @@
       }
       for (let q = 0; q < netLegs.length; q++) { const c = netLegs[q]; if (x1 > c.minX && x0 < c.maxX && z1 > c.minZ && z0 < c.maxZ) { fringeNo.net++; return false; } }
       // other places (not the country this town stands in)
-      const regs = (A && A.regions) || [];
+      const regs = (A_RO && A_RO.regions) || [];
       for (let q = 0; q < regs.length; q++) {
         const g = regs[q];
         if (!g || g.underlay) continue;
@@ -794,7 +796,7 @@
         lots.push(lt);
         reserveRect({ minX: lt.cx - lt.w / 2, maxX: lt.cx + lt.w / 2, minZ: lt.cz - lt.d / 2, maxZ: lt.cz + lt.d / 2 });
       }
-      if (!PLAN && cfg.fringe !== false) {
+      if (cfg.fringe !== false) {
         const fl = String((comp && comp.flavor) || "");
         /* A TOWN BUILT AGAIN KEEPS ITS EDGE. A streamed town is freed when
            the player leaves and built again when he comes back; on the
@@ -803,7 +805,7 @@
            Brandt Crossing came back with no edge at all. The edge is planned
            once per world and kept with the world's arena. */
         const fkey = (cfg.name || "town") + "@" + Math.round(cx) + "," + Math.round(cz);
-        const fcache = A ? (A._townFringe = A._townFringe || {}) : null;
+        const fcache = A ? (A._townFringe = A._townFringe || {}) : (A_RO && A_RO._townFringe ? A_RO._townFringe : null);
         if (fcache && fcache[fkey]) FR = fcache[fkey];
         else {
           try {
@@ -811,10 +813,12 @@
               gap: fl === "desert" ? 0.45 : 0.28,
               sites: Object.assign({ church: true, school: cols * rows >= 4, tower: fl !== "snow" && fl !== "port" && cfg.shopDress !== "adobe" }, cfg.sites || null) });
           } catch (e) { FR = null; twarn("fringe " + cfg.name, e); }
-          if (fcache && FR) fcache[fkey] = FR;
+          if (!PLAN && fcache && FR) fcache[fkey] = FR;
         }
-        (CBZ._townEdge = CBZ._townEdge || {})[cfg.name || "town"] = Object.assign({ lots: FR ? FR.lots.length : -1, sites: FR ? FR.sites.map(function (q) { return q.kind + "@" + Math.round(q.x) + "," + Math.round(q.z); }) : [], stubs: FR ? FR.stubs.length : 0 }, fringeNo);
-        (CBZ._townWarn = CBZ._townWarn || []).push("edge " + (cfg.name || "town") + " " + JSON.stringify(CBZ._townEdge[cfg.name || "town"]));
+        if (!PLAN) {
+          (CBZ._townEdge = CBZ._townEdge || {})[cfg.name || "town"] = Object.assign({ lots: FR ? FR.lots.length : -1, sites: FR ? FR.sites.map(function (q) { return q.kind + "@" + Math.round(q.x) + "," + Math.round(q.z); }) : [], stubs: FR ? FR.stubs.length : 0 }, fringeNo);
+          (CBZ._townWarn = CBZ._townWarn || []).push("edge " + (cfg.name || "town") + " " + JSON.stringify(CBZ._townEdge[cfg.name || "town"]));
+        }
         if (FR) for (const lt of FR.lots) {
           lots.push(lt);
           reserveRect({ minX: lt.cx - lt.w / 2, maxX: lt.cx + lt.w / 2, minZ: lt.cz - lt.d / 2, maxZ: lt.cz + lt.d / 2 });
@@ -1210,8 +1214,13 @@
           // the shell this lot will raise, as cityMakeBuilding will raise it
           // (its colour: buildings.js shellColorway, the shell's own answer)
           const cw = CBZ.cityShellColorway ? CBZ.cityShellColorway(bx, bz, shellColor, shellOpts) : null;
-          planned.push({ x: bx, z: bz, w: w, d: d, storeys: storeys, color: cw ? cw.color : shellColor,
-            facade: cw ? cw.facade : "office", masonry: !!(cw && cw.masonry), shop: isShop, fh: (shellOpts && shellOpts.fh > 2.4 && shellOpts.fh < 8) ? +shellOpts.fh : 3.2 });
+          const rawCol = cw ? cw.color : shellColor;
+          const gradedCol = CBZ.cityGradeHex ? CBZ.cityGradeHex(rawCol) : rawCol;
+          const roof = isHouse ? (hStyle === "adobe" || hStyle === "desertmod" || hStyle === "techhouse" ? "flat" : (hStyle === "ranch" || hStyle === "manor" || hStyle === "spanish" || hStyle === "plantation" ? "hip" : "gable")) : "flat";
+          planned.push({ x: bx, z: bz, w: w, d: d, storeys: storeys, color: gradedCol,
+            facade: cw ? cw.facade : "office", masonry: !!(cw && cw.masonry), shop: isShop,
+            isHouse: !!isHouse, roof: roof, style: hStyle || null,
+            fh: (shellOpts && shellOpts.fh > 2.4 && shellOpts.fh < 8) ? +shellOpts.fh : 3.2 });
           continue;
         }
         // is this a commercial lot or a home? (zone default, prefab override)
@@ -1526,11 +1535,15 @@
         filled.push(lotRec);
         lt._rec = lotRec;
       } else if (pick.asset && CBZ.assets && CBZ.assets.has && CBZ.assets.has(pick.asset)) {
-        // a prop's own builder draws from the town rng as it builds: a plan
-        // that does not build it cannot follow the stream past it, so the
-        // plan stops here (every lot before it is exact; village huts are
-        // under a pixel from afar)
-        if (PLAN) return planned;
+        if (PLAN) {
+          // Consume the exact same rng() draws as live build so subsequent
+          // mud-brick shops/houses in villages stay stream-aligned.
+          if (pick.rot == null) rng();
+          const assetDraws = (pick.asset === "hut_round" || pick.asset === "hut_square" || pick.asset === "shack_lean") ? 2
+            : pick.asset === "stall_market" ? 1 : 0;
+          for (let d = 0; d < assetDraws; d++) rng();
+          continue;
+        }
         // X5 FINDING: this used to route through P.placeAsset (respects
         // occupancy) — but step 3 above ALREADY reserved this exact lot's
         // full rect via reserveRect(), so placeAsset's own isFree() check

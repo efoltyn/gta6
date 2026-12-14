@@ -381,6 +381,7 @@
     NEARC.set(hex, v);
     return v;
   }
+  CBZ.metroNearHex = nearHex;
   // the hex a plain material's colour is given (the city's materials take
   // theirs as linear reflectance) so it lands where the tile's paint does:
   // decoded, then 30% toward its grey
@@ -785,6 +786,7 @@
   /* ---- build one --------------------------------------------------------- */
   function build(M, i) {
     const P = M.plan, b = P.bldgs[i], root = arenaRoot();
+    if (CBZ.metroPromote && ((CBZ.metroPromote.has && CBZ.metroPromote.has(b)) || (CBZ.metroPromote.lotOf && CBZ.metroPromote.lotOf(b)))) return null;
     const HK = CBZ.cityHouse, HL = CBZ.houseLot, MF = CBZ.metroFabric;
     if (!root || !HK || !HL || !MF || !MF.houseSpec || !CBZ.cityMakeBuilding || !CBZ.streamOwnJob) return null;
     const tile = MF.tileOfBuilding ? MF.tileOfBuilding(P, i) : null;
@@ -864,7 +866,7 @@
       return null;
     }
     // the tile's copy of it, and that copy's collider, step aside
-    try { MF.cutBuilding(P, i, true); } catch (err) {}
+    try { if (CBZ.metroCutAcquire) CBZ.metroCutAcquire(P, i, "house"); else MF.cutBuilding(P, i, true); } catch (err) {}
     const S = CBZ.structure;
     if (S && S.extraLots) S.extraLots.push(lot);
     byB.set(b, e); live.push(e);
@@ -910,12 +912,21 @@
         if (lot.home) lot.home.door = lot._stub.door;
       }
     }
-    if (worldGone) { if (e.P && e.P.__cut) e.P.__cut.delete(e.i); return; }
+    if (worldGone) {
+      try {
+        if (CBZ.metroCutRelease) CBZ.metroCutRelease(e.P, e.i, "house", true);
+        else if (e.P && e.P.__cut) e.P.__cut.delete(e.i);
+      } catch (err) {}
+      return;
+    }
     // what the job does not know it has: the inside's boxes while you were in
     if (e.inner && e.inner.length && CBZ.colliderRemoveMany) { try { CBZ.colliderRemoveMany(e.inner); } catch (err) {} }
     try { if (e.yardJob) CBZ.streamOwnFree(e.yardJob); } catch (err) { if (window.console) console.warn("[metro house lot free]", err); }
     try { if (e.job) CBZ.streamOwnFree(e.job); } catch (err) { if (window.console) console.warn("[metro house free]", err); }
-    try { if (CBZ.metroFabric && CBZ.metroFabric.cutBuilding) CBZ.metroFabric.cutBuilding(e.P, e.i, false); } catch (err) {}
+    try {
+      if (CBZ.metroCutRelease) CBZ.metroCutRelease(e.P, e.i, "house");
+      else if (CBZ.metroFabric && CBZ.metroFabric.cutBuilding) CBZ.metroFabric.cutBuilding(e.P, e.i, false);
+    } catch (err) {}
     stats.freed++;
   }
   HM.freeAll = function () { for (let i = live.length - 1; i >= 0; i--) free(live[i]); };
@@ -1008,6 +1019,7 @@
     for (const M of plans()) {
       eachNear(M.plan, px, pz, RI + 12, function (i, b) {
         if (byB.has(b) || refused.has(b)) return;
+        if (CBZ.metroPromote && ((CBZ.metroPromote.has && CBZ.metroPromote.has(b)) || (CBZ.metroPromote.lotOf && CBZ.metroPromote.lotOf(b)))) return;
         let d = Math.max(0, Math.hypot(b.x - px, b.z - pz) - Math.min(b.w, b.d) / 2);
         const lot = LOTS.get(keyOf(M, i));
         if (lot && lot.home && lot.home.owned) d -= 30;            // yours first

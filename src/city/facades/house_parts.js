@@ -267,6 +267,7 @@
        limit it, o.margin to grow the holes (a stone surround's rebate). */
     H.skin = function (f, y0, y1, holes, col, proj, o) {
       o = o || {};
+      if (ctx && ctx.grid && !o.keepOnGrid) return;
       if (y1 - y0 < 0.02) return;
       const ext = o.ext != null ? o.ext : (f.horiz ? proj : 0);
       const a0 = o.t0 != null ? o.t0 : -f.span / 2 - ext, a1 = o.t1 != null ? o.t1 : f.span / 2 + ext;

@@ -907,7 +907,9 @@
     if (STAD.built !== STAD.root) {
       if (d > buildR()) return;
       // Don't drop a 355 ms synchronous stadium build while flying overhead in an aircraft
-      if (P._aircraft && (alt > 50 || (CBZ.sight && (CBZ.sight().speed || 0) > 35))) return;
+      const maxAlt = CBZ.isMobileDevice ? 50 : 280;
+      const maxSpd = CBZ.isMobileDevice ? 35 : 90;
+      if (P._aircraft && (alt > maxAlt || (CBZ.sight && (CBZ.sight().speed || 0) > maxSpd))) return;
       if (CBZ.deviceClass === "phone" && ((CBZ.liftPanel && CBZ.liftPanel.isOpen && CBZ.liftPanel.isOpen()) || (P.pos.y > 40 && !P._aircraft))) return;
       buildStadium();
     }
