@@ -901,6 +901,9 @@
       tint: (o.tint || 0) % GLASS_TINTS,
       kind: (allowMirror && o.kind === "reflective") ? "reflective" : "clear",   // pooled-pane glass kind (see-through vs mirror-ish)
       frontageRole: o.role || "",
+      glassStyle: o.laminated ? "laminated" : (o.tempered ? "tempered" : (o.role === "shop" ? "tempered" : "plate")),
+      hp: o.laminated ? 3 : 1,
+      maxHp: o.laminated ? 3 : 1,
       win: o.win || null,   // the window this pane glazes (a facade window), or null
       x: wx, y: wy, z: wz, span: Math.max(pw, pd) * 0.5, hw: pw / 2, hh: ph / 2, hd: pd / 2,
       yaw: yaw, yc: yaw ? Math.cos(yaw) : 1, ys: yaw ? Math.sin(yaw) : 0,
@@ -1014,8 +1017,8 @@
   // sign (`gp.z >= 0`), which put the crack on the far side of the glass for
   // half the map and on the outside of every interior pane — you punched, the
   // only feedback rendered behind the wall, and the swing read as a whiff.
-  function crackPane(gp, hx, hy, hz, bx, bz) {
-    if (gp.shattered || gp.cracked) return;
+  function crackPane(gp, hx, hy, hz, bx, bz, allowMulti) {
+    if (gp.shattered || (gp.cracked && !allowMulti)) return;
     markCracked(gp);                     // state FIRST: a capped decal pool must
                                          // never cost the player a landed hit
     if (crackQuads.length >= crackCap()) {
@@ -1281,8 +1284,13 @@
   CBZ.cityPaneHoleDrop = dropHole;
   // the opening a pane's break leaves: teeth in the frame, a room behind it
   function openHole(gp, hit) {
-    if (gp.mesh) return;                     // the jewelry cases / bank counter: their owners' glass
-    try { addTeeth(gp, hit); } catch (e) {}
+    // Vertical flat framed panes — INCLUDING external panes like bank teller
+    // windows, executive partitions, shelters, and terminals — leave jagged 3D
+    // glass remnants wedged in their frames. Only thick 3D box display cases
+    // (jewelry cubes where both horizontal extents > 0.16m) skip frame teeth.
+    const flatPane = Math.min(gp.hw, gp.hd) <= 0.14;
+    if (flatPane && !gp.noTeeth) { try { addTeeth(gp, hit); } catch (e) {} }
+    if (gp.mesh) return;
     const w = gp.win;
     if (!w) return;
     if (CBZ.cityInteriorBreak) { try { CBZ.cityInteriorBreak(w, gp.pool || gp._grp || CBZ.scene); } catch (e) {} }
@@ -1336,6 +1344,7 @@
       ? Math.max(7, Math.min(12, Math.round(6 + area * 2.4)))
       : Math.max(13, Math.min(26, Math.round(9 + area * 6.2)));
     const pwr = hit && hit.power != null ? hit.power : 0.95;
+    const gStyle = gp.glassStyle || (gp.col && gp.kind === "view" ? "tempered" : "plate");
     if (gp.yaw || gp.rx) {
       _shatP.set(gp.x, gp.y, gp.z);
       _shatE.set(gp.rx || 0, gp.yaw || 0, 0, "YXZ");
@@ -1343,7 +1352,7 @@
       _shatS.set(w, h, d);
       _shatM.compose(_shatP, _shatQ, _shatS);
       CBZ.debris.shatter({ geometry: unitBox(), matrixWorld: _shatM, material: mat }, {
-        kind: "glass", at, dir: { x: dx, y: 0.06, z: dz },
+        kind: "glass", glassStyle: gStyle, at, dir: { x: dx, y: 0.06, z: dz },
         power: pwr, maxPieces: pieces, speed: 2.5,
       });
     } else {
@@ -1351,7 +1360,7 @@
         minX: gp.x - w * 0.5, maxX: gp.x + w * 0.5, minY: gp.y - h * 0.5, maxY: gp.y + h * 0.5,
         minZ: gp.z - d * 0.5, maxZ: gp.z + d * 0.5,
       }, mat, {
-        kind: "glass", at, dir: { x: dx, y: 0.06, z: dz },
+        kind: "glass", glassStyle: gStyle, at, dir: { x: dx, y: 0.06, z: dz },
         power: pwr, maxPieces: pieces, speed: 2.5,
       });
     }
@@ -1522,7 +1531,10 @@
     const lim = maxDist != null ? maxDist : 1e9;
     const back = opts.back > 0 ? Math.min(opts.back, 0.75) : 0;
     CBZ.cityLastShatterDist = -1;
-    let best = null, bestT = lim, bestMid = lim, bestExit = lim;
+    // Collect all intact panes crossed by the ray so bullets break EVERY pane
+    // they actually pass through (bus shelters, glass vestibules, showcases, etc.,
+    // up to 3 panes), while melee still strikes only the single nearest pane.
+    const hits = [];
     for (let i = 0; i < cityGlass.length; i++) {
       const gp = cityGlass[i]; if (gp.shattered) continue;
       let tmin = -1e9, tmax = 1e9;                     // ray-vs-AABB / OBB slab test
@@ -1545,42 +1557,52 @@
       if (Math.abs(rdz) < 1e-8) { if (Math.abs(roz) > gp.hd) continue; }
       else { let a = (-gp.hd - roz) / rdz, b = (gp.hd - roz) / rdz; if (a > b) { const s = a; a = b; b = s; } if (a > tmin) tmin = a; if (b < tmax) tmax = b; }
       if (tmax < tmin) continue;                        // ray misses the box entirely
-      // forward segment the ray spends INSIDE this pane: [tEnter, tExit].
       const tEnter = tmin > -back ? tmin : -back;       // clamp the origin-inside case to the reach-behind
       const tExit = tmax < lim ? tmax : lim;            // bounded by the round's reach
-      if (tExit <= -back + 1e-5 || tExit <= tEnter) continue;   // pane is behind the strike's reach, or no extent → not crossed
-      // SELECT the pane whose forward entry is nearest; when several flush panes
-      // share entry 0 (muzzle inside, point-blank), break the tie on the SHORTER
-      // forward exit — that's the thin pane the round is actually punching out,
-      // not a neighbour the muzzle merely overlaps along its in-plane span.
-      if (tEnter < bestT - 1e-4 || (tEnter <= bestT + 1e-4 && tExit < bestExit)) {
-        bestT = tEnter; bestExit = tExit; best = gp;
-        bestMid = (tEnter + tExit) * 0.5;               // impact point sits INSIDE the glass, never on the muzzle
-        bestHX = ox + dx * bestMid; bestHY = oy + dy * bestMid; bestHZ = oz + dz * bestMid;
+      if (tExit <= -back + 1e-5 || tExit <= tEnter) continue;
+      if (tEnter > lim) continue;
+      const tMid = (tEnter + tExit) * 0.5;
+      hits.push({ gp, tEnter, tExit, hx: ox + dx * tMid, hy: oy + dy * tMid, hz: oz + dz * tMid });
+    }
+    if (!hits.length) return null;
+    if (hits.length > 1) {
+      hits.sort(function (a, b) {
+        if (Math.abs(a.tEnter - b.tEnter) > 1e-4) return a.tEnter - b.tEnter;
+        return a.tExit - b.tExit;
+      });
+    }
+    const maxPanes = force ? Math.min(3, hits.length) : 1;
+    const first = hits[0];
+    bestHX = first.hx; bestHY = first.hy; bestHZ = first.hz;
+    CBZ.cityLastShatterDist = first.tEnter;
+    for (let hi = 0; hi < maxPanes; hi++) {
+      const h = hits[hi], gp = h.gp;
+      if (gp.shattered) continue;
+      // Laminated security glass (e.g. bank teller partitions) absorbs early hits
+      // with progressive spiderweb fractures + glass powder/sliver bursts before blowing out!
+      if (gp.glassStyle === "laminated" && (gp.hp == null ? 1 : gp.hp) > 1 && !opts.blast) {
+        gp.hp = (gp.hp || 3) - (force ? 1 : 0.5);
+        if (gp.hp > 0) {
+          crackPane(gp, h.hx, h.hy, h.hz, -dx, -dz, true);
+          if (CBZ.debris && CBZ.debris.glassSpray) {
+            CBZ.debris.glassSpray(h.hx, h.hy, h.hz, { style: "laminated", dir: { x: dx, y: dy, z: dz }, power: force ? 0.9 : 0.55, spread: 0.14 });
+          } else {
+            spawnGlassChip(h.hx, h.hy, h.hz, -dx, -dz);
+          }
+          if (opts.directPlayer && hi === 0) playPlayerGlass(gp, 0.55);
+          break;                                        // laminated pane holds back further penetration until blown out
+        }
+      }
+      if (force || gp.cracked || gp.col) {
+        burstPane(gp, { x: h.hx, y: h.hy, z: h.hz, dx: dx, dz: dz, power: force ? 1.1 : 0.7 });
+        if (opts.directPlayer && hi === 0) playPlayerGlass(gp);
+      } else {
+        crackPane(gp, h.hx, h.hy, h.hz, -dx, -dz, false);
+        spawnGlassChip(h.hx, h.hy, h.hz, -dx, -dz);
+        if (opts.directPlayer && hi === 0) playPlayerGlass(gp, 0.4);
       }
     }
-    if (best) {
-      // entry distance of the pane we broke, for the wall-pock suppression above
-      CBZ.cityLastShatterDist = bestT;
-      // a bullet (force) or a second hit — or a solid showroom pane — blows it
-      // fully out; otherwise spider-crack it (and chip a shard off the point).
-      if (force || best.cracked || best.col) {
-        burstPane(best, { x: bestHX, y: bestHY, z: bestHZ, dx: dx, dz: dz, power: force ? 1.1 : 0.7 });
-        if (opts.directPlayer) playPlayerGlass(best);
-      }
-      else {
-        // strike direction reversed → the decal lands on the face being hit
-        crackPane(best, bestHX, bestHY, bestHZ, -dx, -dz);
-        spawnGlassChip(bestHX, bestHY, bestHZ, -dx, -dz);
-        // A LANDED HIT MUST BE AUDIBLE. The first swing of the two-stage break
-        // used to make no sound at all, so a punch that genuinely connected was
-        // indistinguishable from one that missed the pane entirely — the other
-        // half of "I can't punch and break it". Quieter than the burst: this is
-        // glass surviving a hit, not glass coming down.
-        if (opts.directPlayer) playPlayerGlass(best, 0.4);
-      }
-    }
-    return best;
+    return first.gp;
   };
   // crisp glass splinters + micro-glints spit off the impact point on a stage-1 crack
   function spawnGlassChip(x, y, z, dx, dz) {
@@ -1658,6 +1680,7 @@
         }
       }
       gp.cracked = false;
+      if (gp.maxHp != null) gp.hp = gp.maxHp;
     }
     crackedPanes.length = 0;   // a re-glazed city holds no half-broken panes
     // every broken window's painted room comes back, every dark room goes,
@@ -1830,6 +1853,9 @@
     const rec = {
       mesh: null, pool: P.im, inst: idx, litPool: null, litId: -1, lit: false,
       tint: 0, kind: o.view ? "view" : "clear", frontageRole: o.role || "",
+      glassStyle: o.laminated ? "laminated" : (o.tempered ? "tempered" : (o.view ? "tempered" : "plate")),
+      hp: o.laminated ? 3 : 1,
+      maxHp: o.laminated ? 3 : 1,
       win: null, _grp: group, _localM: localM,
       x: wx, y: wy, z: wz, span: Math.max(pw, pd) * 0.5, hw: pw / 2, hh: ph / 2, hd: pd / 2,
       yaw: yaw, rx: o.localRx || 0, yc: yaw ? Math.cos(yaw) : 1, ys: yaw ? Math.sin(yaw) : 0,
@@ -1910,7 +1936,7 @@
           const opts = {
             wx: wx, wy: wy, wz: wz, yaw: yaw, localYaw: localYaw, localRx: spec.localRx || 0,
             solid: spec.solid !== false, view: viewStyle, mat: spec.mat || null,
-            role: spec.role || "",
+            role: spec.role || "", tempered: !!spec.tempered, laminated: !!spec.laminated,
           };
           const rec = usePool
             ? addPooledBreakablePane(group, px, py, pz, bw, bh, bd, opts, spec.world ? sectorKey({ x: wx, z: wz }) : "", totalNew)

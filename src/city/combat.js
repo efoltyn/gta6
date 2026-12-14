@@ -751,14 +751,27 @@
     return true;
   }
 
-  // a swing that finds nobody can still find the world: a harvest node, a window
+  // a swing that finds nobody can still find the world: a harvest node, a window, or car glass
   function swingAtWorld(heavy) {
     if (CBZ.resourceHarvestSwing && CBZ.resourceHarvestSwing()) return;   // B7: tree/rock/scrap node
+    const L2 = lookDir();
+    let hitGlass = null;
     if (CBZ.cityShatterRay) {
       // first punch spider-cracks a window, the next blows it out; a heavy goes straight through
       // back: 0.45 lets a punch land reliably even when standing flush against glass!
-      const L2 = lookDir();
-      CBZ.cityShatterRay(P.pos.x, (P.pos.y || 0) + 1.5, P.pos.z, L2.x, 0, L2.z, heavy ? 3.0 : 2.7, !!heavy, { directPlayer: true, back: 0.45 });
+      hitGlass = CBZ.cityShatterRay(P.pos.x, (P.pos.y || 0) + 1.5, P.pos.z, L2.x, 0, L2.z, heavy ? 3.0 : 2.7, !!heavy, { directPlayer: true, back: 0.45 });
+    }
+    if (!hitGlass && CBZ.carGlassMeleeRay && CBZ.carGlass && CBZ.carGlass.hit) {
+      const cg = CBZ.carGlassMeleeRay(P.pos.x, (P.pos.y || 0) + 1.35, P.pos.z, L2.x, -0.15, L2.z, heavy ? 2.8 : 2.4);
+      if (cg) {
+        const res = CBZ.carGlass.hit(cg.car, {
+          pane: cg.pane, point: cg.point, normal: cg.normal, dir: cg.dir,
+          melee: true, heavy: !!(heavy || weaponFeel().name !== "fist"), dist: cg.t, directPlayer: true,
+        });
+        if (res && !res.alreadyBroken && CBZ.cityPoliceUnitHit) {
+          try { CBZ.cityPoliceUnitHit(cg.car, "shot", 2.5); } catch (e) {}
+        }
+      }
     }
   }
 

@@ -1111,7 +1111,12 @@
       if (imp) imp(p, n, { kind: "spark", power: 1.2 });
       if (!s.broken) {
         killLamp(s);
-        if (imp) imp(p, { x: n.x, y: -0.6, z: n.z }, { kind: "chip", power: 1.2, color: 0xdfe9f2 });   // glass rains down
+        if (CBZ.debris && CBZ.debris.glassSpray) {
+          CBZ.debris.glassSpray(p.x, p.y, p.z, { style: "tempered", color: 0xe6f6fc, dir: { x: n.x, y: -0.6, z: n.z }, power: 1.1, spread: 0.25, cascade: true });
+        } else if (imp) {
+          imp(p, { x: n.x, y: -0.6, z: n.z }, { kind: "dust", surface: "glass", glassStyle: "tempered", power: 1.2, color: 0xdfe9f2, cascade: true });
+        }
+        if (CBZ.sfx) { try { CBZ.sfx("glass", { volume: 0.65, pitch: 1.3 + Math.random() * 0.25 }); } catch (e) {} }
       }
     } else if (s.type === "hydrant") {
       if (imp) imp(p, n, { kind: "spark", power: 1 });
@@ -3328,11 +3333,11 @@
       if (CBZ.addBreakableGlass) {
         const bRecs = CBZ.addBreakableGlass(g, {
           x: 0, y: 1.19, z: -0.62, w: 3.42, h: 1.98, d: 0.04,
-          ox: x, oy: y, oz: z, yaw: yaw, solid: true, view: true, maxBayW: 1.8,
+          ox: x, oy: y, oz: z, yaw: yaw, solid: true, view: true, tempered: true, maxBayW: 1.8,
         });
         const eRecs = CBZ.addBreakableGlass(g, {
           x: -1.75, y: 1.19, z: -0.04, w: 0.04, h: 1.98, d: 1.1,
-          ox: x, oy: y, oz: z, yaw: yaw, solid: true, view: true, maxBayW: 1.5,
+          ox: x, oy: y, oz: z, yaw: yaw, solid: true, view: true, tempered: true, maxBayW: 1.5,
         });
         back = bRecs[0] && bRecs[0].mesh;
         endGlass = eRecs[0] && eRecs[0].mesh;

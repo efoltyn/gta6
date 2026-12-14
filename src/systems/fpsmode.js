@@ -3676,7 +3676,12 @@
     for (let k = 0; carHit && k < 3; k++) {
       const gp = CBZ.carGlassRay ? CBZ.carGlassRay(carHit.car, eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, carHit.dist) : null;
       if (!gp || gp.tIn >= maxT) { maxT = Math.max(0.1, carHit.dist - 0.04); panelCar = carHit.car; break; }
-      (carGlass || (carGlass = [])).push({ car: carHit.car, dist: gp.tIn });
+      (carGlass || (carGlass = [])).push({
+        car: carHit.car, dist: gp.tIn,
+        paneIn: gp.paneIn || null, paneOut: gp.paneOut || null,
+        nIn: gp.nIn || null, nOut: gp.nOut || null,
+        brokenIn: !!gp.brokenIn, brokenOut: !!gp.brokenOut,
+      });
       const inEnd = Math.min(gp.tOut, maxT);
       if (!seatHit && CBZ.carSeatRay) {
         const s = CBZ.carSeatRay(carHit.car, eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, gp.tIn, inEnd);
@@ -4440,41 +4445,66 @@
      and the glass ray below means something completely different — how far
      along THIS segment to look for a pane. Left conflated, a 300 m sniper
      round shattered every window within 300 m of where it landed. */
-  /* A CAR WINDOW A ROUND PASSED THROUGH keeps the hole: a spider-web in the
-     pane it actually crossed (gunfx.js snaps the mark back along the round's
-     own path onto the first real mesh of that car — the glass — and draws it
-     in glass), a spray of glass grit, and the crack of it. In and out: a round
-     that crossed the cabin webs the far window too. resolveShot measures from
-     `eye`, which for every caller is the trace's own origin. */
+  /* A CAR WINDOW A ROUND PASSED THROUGH breaks like real auto glass:
+     laminated front windshields spiderweb, craze, spray fine glass into the
+     cabin, and blow out under repeated hits or heavy caliber; tempered side &
+     rear windows explode on contact into safety-glass dice, Fresnel shards,
+     glints, and jagged frame remnants riding the door/body. Already-shattered
+     windows pass rounds through open air silently with zero floating marks. */
   const _cgP = new THREE.Vector3();
-  function stampCarGlass(hit, shotDir, origin, lim) {
+  function stampCarGlass(hit, shotDir, origin, lim, w, cal) {
     const list = hit && hit.carGlass;
-    if (!list || !list.length) return;
+    if (!list || !list.length) return null;
     hit.carGlass = null;                      // once per round
     const nIn = { x: -shotDir.x, y: -shotDir.y, z: -shotDir.z };
+    const cVal = cal != null ? cal : (w ? caliber(w) : 1.0);
+    const resList = [];
     for (let i = 0; i < list.length; i++) {
       const g = list[i], car = g.car;
       if (!car || !car.group) continue;
+      let hitAnyIntact = false;
       for (let e = 0; e < 2; e++) {
         const t = e === 0 ? g.dist : g.out;
         if (t == null || (lim != null && t > lim + 0.05)) continue;
+        if (e === 0 && g.brokenIn) continue;
+        if (e === 1 && g.brokenOut) continue;
         _cgP.copy(origin).addScaledVector(shotDir, t);
-        // the snap fires back along `n` from 1.5 m out: the entry pane is found
-        // from the shooter's side, the exit pane from beyond the car (from
-        // inside, the first mesh would be a seat or the entry glass)
-        const n = e === 0 ? nIn : shotDir;
-        if (CBZ.bulletHole) CBZ.bulletHole(_cgP, n, { size: 0.12, parent: car.group, dist: t, car: true, surface: "glass", noProp: true });
-        if (CBZ.bulletImpact && t < 45) CBZ.bulletImpact(_cgP, e === 0 ? nIn : shotDir, { kind: "dust", material: "glass", power: 0.6, color: 0xcfe0e8 });
+        const n = e === 0 ? (g.nIn || nIn) : (g.nOut || shotDir);
+        const paneId = e === 0 ? g.paneIn : g.paneOut;
+        if (CBZ.carGlass && CBZ.carGlass.hit) {
+          const r = CBZ.carGlass.hit(car, {
+            pane: paneId,
+            point: { x: _cgP.x, y: _cgP.y, z: _cgP.z },
+            normal: n,
+            dir: { x: shotDir.x, y: shotDir.y, z: shotDir.z },
+            cal: cVal,
+            pellets: !!(w && w.pellets),
+            dist: t,
+            directPlayer: true,
+          });
+          if (r && !r.alreadyBroken) { hitAnyIntact = true; resList.push(r); }
+        } else {
+          hitAnyIntact = true;
+          if (CBZ.bulletHole) CBZ.bulletHole(_cgP, n, { size: 0.24, parent: car.group, dist: t, car: true, surface: "glass", noProp: true, dir: shotDir });
+          if (CBZ.bulletImpact && t < 45) CBZ.bulletImpact(_cgP, n, { kind: "dust", surface: "glass", power: 0.9 * cVal, color: 0xdcf2f8, dir: shotDir });
+          if (CBZ.sfx) CBZ.sfx("glass", { volume: 0.65, pitch: 1.1 + rng() * 0.2 });
+        }
       }
-      if (CBZ.sfx) CBZ.sfx("glass", { volume: 0.55, pitch: 1.1 + rng() * 0.2 });
+      // Shooting out a police car's glass (even if the round passes cleanly through
+      // empty cabin air without hitting bodywork/crew) alerts the cruiser's crew!
+      if (hitAnyIntact && CBZ.cityPoliceUnitHit && !(hit.car === car && !hit.carInside)) {
+        try { CBZ.cityPoliceUnitHit(car, "shot", (w && w.pellets ? 1.8 : 4.0) * cVal); } catch (e) {}
+      }
     }
+    return resList;
   }
 
   function landRound(w, hit, shotDir, origin, cal, acc, segReach) {
       // the car windows this round went in (and out) through, then the person
       // in the seat it reached: a blob seat becomes its real body right here,
       // so the round lands on somebody who can bleed and die at the wheel.
-      stampCarGlass(hit, shotDir, origin, segReach != null ? segReach : hit.dist);
+      const cgRes = stampCarGlass(hit, shotDir, origin, segReach != null ? segReach : hit.dist, w, cal);
+      if (cgRes && cgRes.length) hit._carGlassRes = cgRes;
       if (hit.seat && !hit.actor) {
         const who = CBZ.carSeatTake ? CBZ.carSeatTake(hit.seat.car, hit.seat.seat) : null;
         if (who) hit.actor = who;
@@ -4841,7 +4871,7 @@
            window mid-flight and carries on has no landRound call to do it, so
            the pane would survive a rifle round passing through it. Same ray,
            city only, once per segment. */
-        if (hit && hit.carGlass) stampCarGlass(hit, _bDir, _bPrev, seg);
+        if (hit && hit.carGlass) stampCarGlass(hit, _bDir, _bPrev, seg, w, b.cal);
         const segGlass = CBZ.cityShatterRay || (econHands() ? CBZ.islandGlassRay : null);
         if (segGlass) {
           const hitS = segGlass(_bPrev.x, _bPrev.y, _bPrev.z, _bDir.x, _bDir.y, _bDir.z, seg,
@@ -4923,6 +4953,7 @@
                   seat: !!hit.seat, carInside: !!hit.carInside };
     landRound(w, hit, d, o, caliber(w), newLand(), null);
     out.actor = hit.actor ? { dead: !!hit.actor.dead, hp: hit.actor.hp, inCar: !!hit.actor.inCar } : null;
+    if (hit._carGlassRes) out.carGlassHits = hit._carGlassRes;
     return out;
   };
   CBZ.fpsBulletsInFlight = function () {

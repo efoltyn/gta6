@@ -2185,7 +2185,8 @@
     const pm = mk(paintGeos, paint);
     if (pm) pm.userData.paintZone = "door";
     mk(darkGeos, dark, true);
-    mk([D.geos.glass], glass);
+    const gm = mk([D.geos.glass], glass);
+    if (gm) { gm.userData.carGlass = true; gm.userData.carPaneId = "door_" + d.id; }
     g.userData.carDoor = {
       id: d.id, side: side, row: d.row, z0: d.z0, z1: d.z1, len: len,
       hx: hx, hz: hz, y0: D.y0, belt: D.belt, y1: D.y1,
@@ -2221,7 +2222,8 @@
       return m;
     };
     mk(L.geos.paint, paint, "lid");
-    mk(L.geos.glass, glass, null);
+    const lgm = mk(L.geos.glass, glass, null);
+    if (lgm) { lgm.userData.carGlass = true; lgm.userData.carPaneId = "rear"; }
     mk(L.geos.dark, dark, null);
     const C = L.cavity;
     g.userData.carLid = {

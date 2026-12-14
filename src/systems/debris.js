@@ -489,8 +489,15 @@
      Default is concrete — the city is mostly concrete. */
   function kindOf(mat, obj) {
     if (Array.isArray(mat)) mat = mat[0];
+    if (typeof mat === "string") {
+      const s = mat.toLowerCase();
+      if (KINDS[s]) return s;
+      if (/glass|window|pane|windshield|mirror/.test(s)) return "glass";
+      return "concrete";
+    }
     const tagO = obj && obj.userData && obj.userData.debrisKind;
     if (tagO) return tagO;
+    if (obj && obj.userData && obj.userData.carGlass) return "glass";
     if (!mat) return "concrete";
     if (mat.userData && mat.userData.debrisKind) return mat.userData.debrisKind;
     const nm = ((mat.name || "") + " " + ((obj && obj.name) || "")).toLowerCase();
@@ -502,7 +509,7 @@
     if (/metal|steel|iron|chrome|alumin|pole|lamp|sign|rail/.test(nm)) return "metal";
     if (/plastic|cone|bin/.test(nm)) return "plastic";
     if (/rock|stone|boulder/.test(nm)) return "rock";
-    if (mat.transparent && mat.opacity < 0.9) return "glass";
+    if (mat.transmission > 0 || (mat.transparent && mat.opacity < 0.95)) return "glass";
     if (mat.metalness != null && mat.metalness > 0.45) return "metal";
     const c = matColor(mat, _c2), hsl = {};
     c.getHSL(hsl);
@@ -1118,41 +1125,68 @@
       };
       // Central crushed impact shard right at the strike point
       sites.push(to3(hu + rr(-0.015, 0.015) * P.w, hv + rr(-0.015, 0.015) * P.h));
-      // Build irregular radial sectors so adjacent Voronoi bisectors line up into
-      // long, sharp radiating dagger cracks rather than rounded honeycombs.
-      const nSpokes = Math.max(5, Math.min(11, Math.round(Math.sqrt(Math.max(4, n)) * 1.85)));
-      const baseA = rng() * 6.283185;
-      const spokeA = [];
-      let sumW = 0;
-      const weights = [];
-      for (let i = 0; i < nSpokes; i++) { const w = rr(0.55, 1.55); weights.push(w); sumW += w; }
-      let acc = baseA;
-      for (let i = 0; i < nSpokes; i++) { spokeA.push(acc); acc += (weights[i] / sumW) * 6.283185; }
-      const sectors = [];
-      for (let i = 0; i < nSpokes; i++) {
-        const a0 = spokeA[i];
-        const a1 = i + 1 < nSpokes ? spokeA[i + 1] : baseA + 6.283185;
-        sectors.push({ mid: (a0 + a1) * 0.5, span: a1 - a0, bend: rr(-0.045, 0.045) });
-      }
-      const rings = n >= 20 ? [0.15, 0.38, 0.68, 0.90] : n >= 11 ? [0.18, 0.48, 0.82] : [0.24, 0.68];
-      let left = n - 1;
-      for (let ri = 0; ri < rings.length && left > 0; ri++) {
-        const rf = rings[ri];
-        for (let si = 0; si < sectors.length && left > 0; si++) {
-          const sec = sectors[si];
-          // Outer rings fork wide sectors into 2 sub-wedges -> realistic crack branching
-          const fork = ri >= 1 && sec.span > 0.72 && left >= 2 && rng() < 0.65;
-          const subs = fork ? [sec.mid - sec.span * 0.24, sec.mid + sec.span * 0.24] : [sec.mid + sec.bend * ri];
-          for (let fi = 0; fi < subs.length && left > 0; fi++) {
-            const ang = subs[fi] + rr(-0.03, 0.03);
-            const maxR = rayEdge(ang);
-            // Independent radial stagger per sector -> jagged stepped cross-fractures, never circles
-            const rad = Math.min(maxR * 0.94, maxR * rf * rr(0.78, 1.22));
-            if (rad < 0.025 && ri > 0) continue;
-            const u = Math.max(P.u0 + 0.006, Math.min(P.u1 - 0.006, hu + Math.cos(ang) * rad));
-            const v = Math.max(P.v0 + 0.006, Math.min(P.v1 - 0.006, hv + Math.sin(ang) * rad));
-            sites.push(to3(u, v));
+      const gStyle = o && o.glassStyle;
+      if (gStyle === "tempered") {
+        // Tempered safety glass (car side/rear windows, bus shelters, modern glass doors):
+        // internal compressive stress explodes the whole pane into a jittered mosaic of
+        // compact polygonal/diced nuggets, clustered tightly at the bullet entry point.
+        const cols = Math.max(3, Math.round(Math.sqrt(Math.max(4, n - 1) * (P.w / Math.max(0.15, P.h)))));
+        const rows = Math.max(2, Math.ceil((n - 1) / cols));
+        let left = n - 1;
+        for (let r0 = 0; r0 < rows && left > 0; r0++) {
+          for (let c0 = 0; c0 < cols && left > 0; c0++) {
+            let u = P.u0 + ((c0 + rr(0.15, 0.85)) / cols) * P.w;
+            let v = P.v0 + ((r0 + rr(0.15, 0.85)) / rows) * P.h;
+            // Pull ~30% of cells gently toward the impact point for denser central dicing
+            if (at && rng() < 0.35) {
+              const pull = rr(0.18, 0.52);
+              u = u + (hu - u) * pull;
+              v = v + (hv - v) * pull;
+            }
+            sites.push(to3(
+              Math.max(P.u0 + 0.005, Math.min(P.u1 - 0.005, u)),
+              Math.max(P.v0 + 0.005, Math.min(P.v1 - 0.005, v))
+            ));
             left--;
+          }
+        }
+      } else {
+        // Plate / Laminated glass: irregular radial sectors so adjacent Voronoi bisectors
+        // line up into long, sharp radiating dagger cracks rather than rounded honeycombs.
+        const nSpokes = Math.max(5, Math.min(12, Math.round(Math.sqrt(Math.max(4, n)) * (gStyle === "laminated" ? 2.0 : 1.85))));
+        const baseA = rng() * 6.283185;
+        const spokeA = [];
+        let sumW = 0;
+        const weights = [];
+        for (let i = 0; i < nSpokes; i++) { const w = rr(0.55, 1.55); weights.push(w); sumW += w; }
+        let acc = baseA;
+        for (let i = 0; i < nSpokes; i++) { spokeA.push(acc); acc += (weights[i] / sumW) * 6.283185; }
+        const sectors = [];
+        for (let i = 0; i < nSpokes; i++) {
+          const a0 = spokeA[i];
+          const a1 = i + 1 < nSpokes ? spokeA[i + 1] : baseA + 6.283185;
+          sectors.push({ mid: (a0 + a1) * 0.5, span: a1 - a0, bend: rr(-0.045, 0.045) });
+        }
+        const rings = n >= 20 ? [0.15, 0.38, 0.68, 0.90] : n >= 11 ? [0.18, 0.48, 0.82] : [0.24, 0.68];
+        let left = n - 1;
+        for (let ri = 0; ri < rings.length && left > 0; ri++) {
+          const rf = rings[ri];
+          for (let si = 0; si < sectors.length && left > 0; si++) {
+            const sec = sectors[si];
+            // Outer rings fork wide sectors into 2 sub-wedges -> realistic crack branching
+            const fork = ri >= 1 && sec.span > 0.72 && left >= 2 && rng() < 0.65;
+            const subs = fork ? [sec.mid - sec.span * 0.24, sec.mid + sec.span * 0.24] : [sec.mid + sec.bend * ri];
+            for (let fi = 0; fi < subs.length && left > 0; fi++) {
+              const ang = subs[fi] + rr(-0.03, 0.03);
+              const maxR = rayEdge(ang);
+              // Independent radial stagger per sector -> jagged stepped cross-fractures, never circles
+              const rad = Math.min(maxR * 0.94, maxR * rf * rr(0.78, 1.22));
+              if (rad < 0.025 && ri > 0) continue;
+              const u = Math.max(P.u0 + 0.006, Math.min(P.u1 - 0.006, hu + Math.cos(ang) * rad));
+              const v = Math.max(P.v0 + 0.006, Math.min(P.v1 - 0.006, hv + Math.sin(ang) * rad));
+              sites.push(to3(u, v));
+              left--;
+            }
           }
         }
       }
@@ -1691,19 +1725,32 @@
     }
   }
   // Secondary shatter when a falling glass shard slaps concrete/pavement:
-  // kicks out a crisp scatter of tiny splinters and glittering micro-flecks.
+  // kicks out a crisp scatter of tiny splinters, safety-glass dice, glittering
+  // micro-flecks, and a quiet high-pitched tinkle when nearby.
+  let _lastGlassTinkleT = -9;
   function glassLandingFx(b, pt, speed) {
-    if (b.lastFx && nowT - b.lastFx < 0.35) return;
+    if (b.lastFx && nowT - b.lastFx < 0.28) return;
     b.lastFx = nowT;
-    const pwr = Math.max(0.35, Math.min(1.2, (speed - 1.5) * 0.22));
-    const nSpl = PHONE ? 1 : (2 + ((speed > 4.5 ? 2 : 1) * rng() | 0));
+    const pwr = Math.max(0.35, Math.min(1.4, (speed - 1.4) * 0.25));
+    const heavy = speed > 3.6 && b.radius > 0.11;
+    const nSpl = PHONE ? (heavy ? 2 : 1) : (heavy ? (4 + ((rng() * 3) | 0)) : (2 + ((speed > 3.2 ? 2 : 1) * rng() | 0)));
     spawnGrit(pt.x, pt.y + 0.02, pt.z, {
-      kind: "glass", shape: "shard", color: 0xe2f5fa, count: nSpl,
-      power: pwr * 0.75, size: 0.032, spread: 0.14, speed: 0.75, owner: b.owner,
+      kind: "glass", shape: heavy && rng() < 0.5 ? "cube" : "shard", color: 0xe2f5fa, count: nSpl,
+      power: pwr * 0.85, size: heavy ? 0.028 : 0.032, spread: 0.16, speed: 0.85, owner: b.owner,
     });
     spawnGlints(pt.x, pt.y + 0.025, pt.z, {
-      count: PHONE ? 2 : 4, power: pwr * 0.7, spread: 0.16, color: 0xecfbff, owner: b.owner,
+      count: PHONE ? 2 : (heavy ? 7 : 4), power: pwr * 0.8, spread: 0.20, color: 0xecfbff, owner: b.owner,
     });
+    if (heavy && CBZ.sfx && nowT - _lastGlassTinkleT > 0.14) {
+      const cam = CBZ.camera && CBZ.camera.position;
+      if (cam) {
+        const d = Math.hypot(pt.x - cam.x, pt.y - cam.y, pt.z - cam.z);
+        if (d < 18) {
+          _lastGlassTinkleT = nowT;
+          try { CBZ.sfx("glass", { dist: d, volume: Math.max(0.06, (1 - d / 18) * 0.22), pitch: 1.55 + rng() * 0.35 }); } catch (e) {}
+        }
+      }
+    }
   }
 
   /* ================= 4. FREEZE ============================================ */
@@ -2557,6 +2604,46 @@
   }
   let _shardVariantIdx = 0;
   function chipGeo() { return shardGeoVariant(_shardVariantIdx++); }
+  /* Tempered automotive / architectural safety-glass cubelets (diced nuggets):
+     real side/rear car windows and tempered glass doors explode into compact
+     irregular polygonal pebbles & rhomboid dice with gleaming frosted white-jade
+     fractured side walls, NOT flat sheet triangles. */
+  function cubeGeoVariant(idx) {
+    const shapes = [
+      [[-0.36, -0.28], [0.30, -0.34], [0.40, 0.22], [-0.24, 0.36]],
+      [[-0.34, -0.24], [0.18, -0.36], [0.42, -0.02], [0.22, 0.34], [-0.30, 0.26]],
+      [[-0.32, -0.30], [0.36, -0.22], [0.26, 0.34], [-0.38, 0.18]],
+      [[-0.28, -0.34], [0.34, -0.28], [0.38, 0.16], [0.06, 0.38], [-0.34, 0.20]],
+    ];
+    const pts = shapes[idx % shapes.length];
+    const h = 0.18 + (idx % 3) * 0.035;     // chunky tempered dice aspect (thick relative to width)
+    const P = [], C = [];
+    const pushTri = (a, b, c, cr, cg, cb) => {
+      P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      for (let k = 0; k < 3; k++) C.push(cr, cg, cb);
+    };
+    let cx = 0, cz = 0;
+    for (let i = 0; i < pts.length; i++) { cx += pts[i][0]; cz += pts[i][1]; }
+    cx /= pts.length; cz /= pts.length;
+    const skew = ((idx & 1) ? 1 : -1) * 0.06;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[(i + 1) % pts.length];
+      pushTri([cx, h, cz], [q[0] + skew, h, q[1]], [p[0] + skew, h, p[1]], 0.98, 1.04, 1.06);
+      pushTri([cx, -h, cz], [p[0] - skew, -h, p[1]], [q[0] - skew, -h, q[1]], 0.98, 1.04, 1.06);
+      // Bright frosted internal-reflection faces on every cleaved side
+      const pt = [p[0] + skew, h, p[1]], qt = [q[0] + skew, h, q[1]];
+      const pb = [p[0] - skew, -h, p[1]], qb = [q[0] - skew, -h, q[1]];
+      pushTri(pt, qt, qb, 1.50, 1.62, 1.58);
+      pushTri(pt, qb, pb, 1.50, 1.62, 1.58);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3));
+    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(C), 3));
+    g.computeVertexNormals();
+    return normalise(g);
+  }
+  let _cubeVariantIdx = 0;
+  function cubeGeo() { return cubeGeoVariant(_cubeVariantIdx++); }
   // instances per variant; parts are big and few, grit small and many
   const PART_K = PHONE ? 0.4 : TABLET ? 0.65 : 1;
   const FAM = {
@@ -2565,6 +2652,7 @@
     clod:  { n: 4, mat: "stone", make: clodGeo, cap: Math.floor(GRIT_CAP * 0.36 / 4), rest: 0.18, e: 0.1, jit: 1, beta: 0.008 },
     flake: { n: 2, mat: "stone", make: flakeGeo, cap: Math.floor(GRIT_CAP * 0.12 / 2), rest: 0.03, e: 0.05, jit: 1, flat: true, drag: 2.6, beta: 0.1 },
     shard: { n: 6, mat: "glass", make: chipGeo, cap: PHONE ? 24 : TABLET ? 42 : 76, rest: 0.018, e: 0.24, jit: 1, flat: true, drag: 0.32, beta: 0.025 },
+    cube:  { n: 4, mat: "glass", make: cubeGeo, cap: PHONE ? 28 : TABLET ? 52 : 96, rest: 0.045, e: 0.30, jit: [0.65, 1.45], flat: false, drag: 0.16, beta: 0.012 },
     plank: { n: 2, mat: "stone", make: plankGeo, cap: Math.floor(GRIT_CAP * 0.12 / 2), rest: 0.06, e: 0.2, jit: [0.7, 1.3], flat: true, drag: 0.05, beta: 0.012 },
     plate: { n: 4, mat: "metal", make: plateGeo, cap: Math.max(8, Math.round(36 * PART_K)), rest: 0.05, e: 0.3, jit: [0.55, 1.35], flat: true, drag: 0.03, beta: 0.09 },
     link:  { n: 1, mat: "metal", make: linkGeo, cap: Math.max(16, Math.round(90 * PART_K)), rest: 0.07, e: 0.3, jit: [0.97, 1.03], flat: true },
@@ -3383,30 +3471,41 @@
           const cnt = Math.round(n / share * (kd === "foliage" ? 2 : 1));
           if (kd === "glass") {
             const pSpan = Math.min(2.6, Math.max(...c.ext) * 0.45);
-            // 1. Forward impact-cone spray of razor splinters
+            const gStyle = o.glassStyle || "plate";
+            const isTemp = gStyle === "tempered";
+            const isLam = gStyle === "laminated";
+            // 1. Forward impact-cone spray (tempered throws dense safety-glass dice + slivers)
             out.grit += spawnGrit(ax, ay, az, {
-              owner: o.owner, kind: "glass", color: c.gritCol.getHex(),
-              count: Math.max(4, Math.round(cnt * 0.42)), dir: dirV, power: power * 0.9,
-              size: 0.056, speed: 0.85, spread: pSpan * 0.75,
+              owner: o.owner, kind: "glass", shape: isTemp ? "cube" : "shard", color: c.gritCol.getHex(),
+              count: Math.max(6, Math.round(cnt * (isTemp ? 0.85 : 0.44))), dir: dirV, power: power * (isTemp ? 1.05 : 0.9),
+              size: isTemp ? 0.028 : 0.056, speed: isTemp ? 1.0 : 0.85, spread: pSpan * 0.78,
             });
-            // 2. Heavy gravity-drop cascade carpeting the sidewalk right beneath the window!
+            // 2. Heavy gravity-drop cascade carpeting the sill / cabin / sidewalk right beneath the window
             out.grit += spawnGrit(ax, ay, az, {
-              owner: o.owner, kind: "glass", color: c.gritCol.getHex(),
-              count: Math.max(6, Math.round(cnt * 0.44)), dir: dirV, power: power * 0.85,
-              size: 0.048, speed: 0.9, spread: pSpan * 0.95, cascade: true,
+              owner: o.owner, kind: "glass", shape: isTemp ? "cube" : "shard", color: c.gritCol.getHex(),
+              count: Math.max(9, Math.round(cnt * (isTemp ? 0.92 : 0.46))), dir: dirV, power: power * 0.88,
+              size: isTemp ? 0.026 : 0.048, speed: 0.92, spread: pSpan * 0.95, cascade: true,
             });
-            // 3. Fine crisp back-spall ejecting off the impact entry face
-            if (dirV && cnt >= 6) {
+            // Extra mixed jagged slivers on tempered glass so it has both dice & razor chips
+            if (isTemp) {
               out.grit += spawnGrit(ax, ay, az, {
-                owner: o.owner, kind: "glass", color: c.gritCol.getHex(),
-                count: Math.max(3, Math.round(cnt * 0.16)),
-                dir: { x: -dirV.x, y: 0.10, z: -dirV.z },
-                power: power * 0.55, size: 0.036, speed: 0.75, spread: Math.min(0.4, pSpan * 0.35),
+                owner: o.owner, kind: "glass", shape: "shard", color: c.gritCol.getHex(),
+                count: Math.max(5, Math.round(cnt * 0.36)), dir: dirV, power: power * 0.85,
+                size: 0.036, speed: 0.88, spread: pSpan * 0.72,
+              });
+            }
+            // 3. Fine crisp back-spall ejecting off the impact entry face
+            if (dirV && cnt >= 5) {
+              out.grit += spawnGrit(ax, ay, az, {
+                owner: o.owner, kind: "glass", shape: isTemp ? "cube" : "shard", color: c.gritCol.getHex(),
+                count: Math.max(3, Math.round(cnt * (isLam ? 0.28 : 0.22))),
+                dir: { x: -dirV.x, y: 0.12, z: -dirV.z },
+                power: power * 0.60, size: isTemp ? 0.022 : 0.034, speed: 0.78, spread: Math.min(0.4, pSpan * 0.35),
               });
             }
             spawnGlints(ax, ay, az, {
               owner: o.owner, color: c.gritCol.getHex(),
-              count: Math.round(cnt * 1.05), dir: dirV, power: power * 0.75,
+              count: Math.round(cnt * (isTemp ? 1.65 : isLam ? 1.35 : 1.05)), dir: dirV, power: power * 0.82,
               spread: Math.min(1.4, pSpan * 0.75),
             });
           } else {
@@ -3563,6 +3662,53 @@
       dust(x, y, z, { color: o.dustColor != null ? o.dustColor : (color != null ? new THREE.Color(k.dust).lerp(new THREE.Color(color), 0.3).getHex() : k.dust), power: power * 0.7, radius: o.radius || 0.6, dir,
         life: o.dustLife, scale: o.dustScale, grow: o.dustGrow });
     }
+    return got;
+  }
+
+  /* Directional glass impact burst — used when a bullet punches laminated glass
+     (windshield / bank teller glass) or shatters tempered auto glass: throws
+     crisp forward + back-spall glass slivers/cubelets, sparkling diamond glints,
+     and whisper-brief pulverized glass mist (zero brown concrete dust!). */
+  function glassSpray(x, y, z, o) {
+    o = o || {};
+    const style = o.style || "laminated";
+    const color = o.color != null ? o.color : (style === "tempered" ? 0xdcf4fa : 0xeaf9ff);
+    const power = Math.max(0.35, Math.min(2.4, o.power == null ? 1 : o.power));
+    const spread = o.spread != null ? o.spread : (style === "tempered" ? 0.35 : 0.14);
+    const dir = o.dir ? new THREE.Vector3(o.dir.x || 0, o.dir.y || 0, o.dir.z || 0) : null;
+    if (dir && dir.lengthSq() > 1e-6) dir.normalize();
+    const isTemp = style === "tempered";
+    const fwdN = o.count != null ? o.count : (PHONE ? (isTemp ? 12 : 6) : (isTemp ? 24 : 11));
+    let got = 0;
+    // Forward punch cone (into the cabin / room along the bullet)
+    got += spawnGrit(x, y, z, {
+      owner: o.owner, kind: "glass", shape: isTemp ? "cube" : "shard", color,
+      count: fwdN, dir: dir, power: power * (isTemp ? 0.95 : 0.85),
+      size: isTemp ? 0.022 : 0.026, speed: isTemp ? 0.9 : 1.05, spread,
+    });
+    // Back-spall off entry face toward the shooter
+    if (dir) {
+      got += spawnGrit(x, y, z, {
+        owner: o.owner, kind: "glass", shape: isTemp ? "cube" : "shard", color,
+        count: Math.max(3, Math.round(fwdN * 0.42)),
+        dir: { x: -dir.x, y: 0.14 - dir.y * 0.3, z: -dir.z },
+        power: power * 0.55, size: isTemp ? 0.017 : 0.020, speed: 0.72, spread: spread * 0.65,
+      });
+    }
+    // Downward cascade onto sill / hood / pavement
+    if (isTemp || o.cascade) {
+      got += spawnGrit(x, y, z, {
+        owner: o.owner, kind: "glass", shape: isTemp ? "cube" : "shard", color,
+        count: Math.max(5, Math.round(fwdN * 0.65)), dir: dir, power: power * 0.75,
+        size: isTemp ? 0.020 : 0.028, speed: 0.75, spread: spread * 1.15, cascade: true,
+      });
+    }
+    spawnGlints(x, y, z, {
+      owner: o.owner, color: 0xf2fcff,
+      count: Math.max(10, Math.round(fwdN * (isTemp ? 1.5 : 1.6))),
+      dir: dir, power: power * 0.82, spread: Math.max(0.18, spread * 0.95),
+    });
+    if (o.mist !== false) glassMist(x, y, z, power * (isTemp ? 0.65 : 0.85), dir);
     return got;
   }
 
@@ -4077,6 +4223,7 @@
     wreckage,
     dust: (x, y, z, o) => dust(x, y, z, o),
     glints: (x, y, z, o) => spawnGlints(x, y, z, o),
+    glassSpray,
     glassMaterials: { face: glassFaceMat, edge: glassEdgeMat, applyFresnel: applyGlassFresnel, sync: syncGlassUniforms },
     kindOf,
     tag(obj, kind) { if (obj) { if (obj.userData) obj.userData.debrisKind = kind; else if (obj.material) obj.material.userData.debrisKind = kind; } return obj; },

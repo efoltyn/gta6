@@ -281,6 +281,7 @@
     }
     if (e.heads) for (let h = 0; h < e.heads.length; h++) e.heads[h].mesh.material = e.heads[h].mat;
     if (e.glass) for (let gl = 0; gl < e.glass.length; gl++) e.glass[gl].mesh.material = e.glass[gl].mat;
+    if (e.car && CBZ.carGlass && CBZ.carGlass.resetCar) CBZ.carGlass.resetCar(e.car);
   }
 
   function isOccupantSubtree(o) {
@@ -298,6 +299,7 @@
     // a blood decal (gore.js) is not a panel: it rides the dented host and
     // refits itself onto the new surface, so it must never be dented itself
     if (o.userData && o.userData.goreDecal) return;
+    if (o.userData && (o.userData._cbzCarGlassTeeth || o.userData._cbzCarPane || o.userData.carGlass)) return;
     // seated people/corpses inside the cabin must never have their SkinnedMesh
     // bind vertices warped by car-panel denting
     if (isOccupantSubtree(o)) return;
@@ -341,6 +343,7 @@
     if (!m || !m.color) return false;
     if (m._playerCarOwned || m._bodyPaint) return false; // per-car PAINT clones — dark blue fleet coats read "glassy" by hue alone
     if (m.vertexColors) return false;   // a vertex-shaded cabin piece (playercars.js dressCabin) is never a pane
+    if (m.transmission > 0) return true;
     return !!(m.color.b - m.color.r > 0.045 && m.color.b < 0.4 && m.color.r < 0.25);
   }
   function swappedMat(src, cache, tint) {
@@ -421,18 +424,19 @@
     return _crazeTex;
   }
   function frostGlass(e) {
-    if (e.frosted || !e.glass) return;
+    if (e.frosted) return;
     e.frosted = true;
+    if (e.car && CBZ.carGlass && CBZ.carGlass.crash) {
+      try { CBZ.carGlass.crash(e.car, { severity: "crash" }); return; } catch (err) {}
+    }
+    if (!e.glass) return;
     const ct = crazeTex();
     for (let i = 0; i < e.glass.length; i++) {
       const gl = e.glass[i];
       const fm = swappedMat(gl.mat, frostMats, { color: 0xc2d4de, emissive: 0x3b4852, ei: 0.32 });
-      // REAL-GLASS aware: the frost clone inherits the clear pane's transparency
-      // — crazed safety glass reads fractured/translucent, textured with spiderweb crazing.
       if (fm !== gl.mat) {
         if (ct && !fm.map) { fm.map = ct; if ("bumpMap" in fm) { fm.bumpMap = ct; fm.bumpScale = 0.015; } fm.needsUpdate = true; }
         if (fm.transparent && fm.opacity < 0.78) { fm.opacity = 0.82; fm.depthWrite = true; }
-        // car glass (carfx 'autoGlass') is see-through by TRANSMISSION, not opacity
         if (fm.transmission) { fm.transmission = 0.16; fm.opacity = 0.88; fm.roughness = 0.34; }
       }
       gl.mesh.material = fm;
@@ -513,9 +517,12 @@
     return out;
   }
 
-  CBZ.cityCarFrost = function (car) {
+  CBZ.cityCarFrost = function (car, opts) {
     if (car && car._proxy && CBZ.cityWakeCar) CBZ.cityWakeCar(car);   // a proxied car (carinstances.js) takes its dents as its real self
     if (dead || !car || !car.group) return;
+    if (CBZ.carGlass && CBZ.carGlass.blast) {
+      try { CBZ.carGlass.blast(car, opts || {}); return; } catch (err) {}
+    }
     const e = entryFor(car, true);
     if (!e) return;
     const root = (car.group.userData && car.group.userData.carVisual) || car.group;
@@ -550,6 +557,7 @@
     //     has open frames you can see the charred seats through, not frosted
     //     or blackened panes. Lamps die.
     if (e.glass) for (let i = 0; i < e.glass.length; i++) { const gm = e.glass[i].mesh; if (gm) gm.visible = false; }
+    if (CBZ.carGlass && CBZ.carGlass.burnOut) { try { CBZ.carGlass.burnOut(car); } catch (err) {} }
     killHeadlights(e);
     // (2b) the tyres burnt off: every wheel is bare dull steel now (vehicles.js
     //      applyFlatVisual already drops it onto the rim)
@@ -1235,6 +1243,782 @@
     const e = entryFor(car, false);
     if (e) release(e, false);
   };
+  // =========================================================================
+  //  PER-PANE CAR GLASS FRACTURE & SHATTER (CBZ.carGlass)
+  //  Every car keeps 1 intact body-glass draw call + baked shut doors until a
+  //  bullet, melee strike, crash, or blast actually hits its glass. On first
+  //  contact we lazily hydrate per-pane meshes for THAT car only:
+  //    • Front windshield ("windshield"): LAMINATED safety glass — punches
+  //      high-res 512px spiderweb craters + cabin glass spray on hit 1, crazes
+  //      the laminate on hit 2, and blows out completely into 3D Fresnel
+  //      shards + perimeter jagged frame teeth riding the A-pillars & cowl!
+  //    • Side door windows ("door_FL"/"door_FR"/"door_RL"/"door_RR"), rear
+  //      window ("rear"), quarter glass, sunroof: TEMPERED safety glass —
+  //      explosively shatters on bullet impact into diced safety-glass
+  //      cubelets + Fresnel shards + sparkling glints, leaving jagged frosted
+  //      glass remnants clinging in the window sill/frame (riding the swinging
+  //      door!). Subsequent rounds fly cleanly through open air.
+  // =========================================================================
+  const _cgState = new WeakMap();
+  const _cgCrazeMats = new Map();
+  let _cgTeethMat = null, _cgUnitBox = null;
+  let _cgLamTex = null;
+
+  function laminatedCrazeTex() {
+    if (_cgLamTex) return _cgLamTex;
+    try {
+      const S = 512, cv = document.createElement("canvas"); cv.width = cv.height = S;
+      const x = cv.getContext("2d");
+      x.fillStyle = "rgba(182,208,220,0.44)"; x.fillRect(0, 0, S, S);
+      let rs = 44719;
+      const r = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
+      // Fine laminated stress network connecting spiderweb centres
+      for (let i = 0; i < 180; i++) {
+        const px = r() * S, py = r() * S, a = r() * 6.283, l = 24 + r() * 68;
+        x.strokeStyle = r() < 0.65 ? "rgba(244,252,255,0.62)" : "rgba(16,32,42,0.38)";
+        x.lineWidth = 0.9 + r() * 1.1;
+        x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke();
+      }
+      const centers = [[S * 0.32, S * 0.45], [S * 0.68, S * 0.52], [S * 0.50, S * 0.30]];
+      for (let ci = 0; ci < centers.length; ci++) {
+        const cx = centers[ci][0], cy = centers[ci][1], sp = 16;
+        for (let i = 0; i < sp; i++) {
+          const a = (i / sp) * 6.283 + (r() - 0.5) * 0.24, len = 85 + r() * 140;
+          x.strokeStyle = "rgba(12,24,34,0.48)"; x.lineWidth = 2.0;
+          x.beginPath(); x.moveTo(cx + 1.2, cy + 1.2); x.lineTo(cx + Math.cos(a) * len + 1.2, cy + Math.sin(a) * len + 1.2); x.stroke();
+          x.strokeStyle = "rgba(248,254,255,0.92)"; x.lineWidth = 1.55;
+          x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * len, cy + Math.sin(a) * len); x.stroke();
+        }
+        const rings = [18, 38, 66, 102];
+        for (let ri = 0; ri < rings.length; ri++) {
+          const rr = rings[ri];
+          x.strokeStyle = "rgba(242,252,255," + (0.76 - ri * 0.14).toFixed(2) + ")"; x.lineWidth = 1.1;
+          for (let i = 0; i < sp; i++) {
+            const a0 = (i / sp) * 6.283, a1 = ((i + 1) / sp) * 6.283;
+            const r0 = rr * (0.80 + r() * 0.38), r1 = rr * (0.80 + r() * 0.38);
+            x.beginPath(); x.moveTo(cx + Math.cos(a0) * r0, cy + Math.sin(a0) * r0);
+            x.lineTo(cx + Math.cos(a1) * r1, cy + Math.sin(a1) * r1); x.stroke();
+          }
+        }
+        const g0 = x.createRadialGradient(cx, cy, 2, cx, cy, 28);
+        g0.addColorStop(0, "rgba(255,255,255,0.94)"); g0.addColorStop(1, "rgba(220,242,250,0)");
+        x.fillStyle = g0; x.beginPath(); x.arc(cx, cy, 28, 0, 6.283); x.fill();
+      }
+      _cgLamTex = new THREE.CanvasTexture(cv);
+      _cgLamTex.wrapS = _cgLamTex.wrapT = THREE.RepeatWrapping;
+      _cgLamTex.anisotropy = 4;
+    } catch (e) { _cgLamTex = null; }
+    return _cgLamTex;
+  }
+
+  function laminatedCrazeMat(src) {
+    let m = _cgCrazeMats.get(src);
+    if (m) return m;
+    const tex = laminatedCrazeTex();
+    // Translucent crazed laminated safety glass — preserves cabin visibility while
+    // unmistakably showing dense spiderweb crazing across the entire windshield!
+    m = new THREE.MeshStandardMaterial({
+      color: 0xd0e4ee,
+      map: tex || null,
+      bumpMap: tex || null,
+      bumpScale: 0.018,
+      roughness: 0.24,
+      metalness: 0.08,
+      emissive: 0x364a56,
+      emissiveIntensity: 0.28,
+      envMap: CBZ.ENV || null,
+      envMapIntensity: 1.35,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    m._shared = true;
+    m.name = "carLaminatedCraze";
+    m.userData.debrisKind = "glass";
+    _cgCrazeMats.set(src, m);
+    return m;
+  }
+
+  function carTeethMat() {
+    if (_cgTeethMat) return _cgTeethMat;
+    const m = new THREE.MeshStandardMaterial({
+      color: 0xffffff, vertexColors: true,
+      roughness: 0.04, metalness: 0.12,
+      envMap: CBZ.ENV || null, envMapIntensity: 1.85,
+      transparent: true, opacity: 0.22,
+      side: THREE.DoubleSide, depthWrite: false,
+    });
+    if (CBZ.debris && CBZ.debris.glassMaterials && CBZ.debris.glassMaterials.applyFresnel) {
+      CBZ.debris.glassMaterials.applyFresnel(m, { frBoost: 0.78, specK: 2.8, specPow: 140.0 });
+    }
+    m._shared = true;
+    m.name = "carGlassTeeth";
+    m.userData.debrisKind = "glass";
+    _cgTeethMat = m;
+    return m;
+  }
+
+  function cgUnitBox() {
+    if (!_cgUnitBox) { _cgUnitBox = new THREE.BoxGeometry(1, 1, 1); _cgUnitBox._shared = true; }
+    return _cgUnitBox;
+  }
+
+  // Classify a triangle in visual-local space into its window pane ID when a
+  // vehicle didn't come from carbody.js's tagged loft (box rig, semi, bearcat, etc.).
+  function classifyCarTri(cx, cy, cz, nx, ny, nz, midZ, roofY) {
+    if (Math.abs(ny) > 0.82 && cy > roofY - 0.22) return "roof";
+    if (Math.abs(nz) >= Math.abs(nx) * 0.78) return cz >= midZ ? "windshield" : "rear";
+    if (cx >= 0) return cz >= midZ - 0.15 ? "door_FL" : "door_RL";
+    return cz >= midZ - 0.15 ? "door_FR" : "door_RR";
+  }
+
+  function buildSubGeo(srcGeo, triVerts) {
+    const pos = srcGeo.attributes.position, nrm = srcGeo.attributes.normal, uv = srcGeo.attributes.uv;
+    const nv = triVerts.length;
+    if (nv < 3) return null;
+    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3);
+    const U = uv ? new Float32Array(nv * 2) : new Float32Array(nv * 2);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < nv; i++) {
+      const vi = triVerts[i];
+      const px = pos.getX(vi), py = pos.getY(vi), pz = pos.getZ(vi);
+      P[i * 3] = px; P[i * 3 + 1] = py; P[i * 3 + 2] = pz;
+      if (px < x0) x0 = px; if (px > x1) x1 = px;
+      if (py < y0) y0 = py; if (py > y1) y1 = py;
+      if (pz < z0) z0 = pz; if (pz > z1) z1 = pz;
+      if (nrm) { N[i * 3] = nrm.getX(vi); N[i * 3 + 1] = nrm.getY(vi); N[i * 3 + 2] = nrm.getZ(vi); }
+      if (uv) { U[i * 2] = uv.getX(vi); U[i * 2 + 1] = uv.getY(vi); }
+    }
+    // Synthesize planar UVs when the lofted shell carries none, so laminated crazing maps cleanly!
+    if (!uv) {
+      const ex = Math.max(1e-3, x1 - x0), ey = Math.max(1e-3, y1 - y0), ez = Math.max(1e-3, z1 - z0);
+      const wideX = ex >= ez;
+      for (let i = 0; i < nv; i++) {
+        U[i * 2] = wideX ? (P[i * 3] - x0) / ex : (P[i * 3 + 2] - z0) / ez;
+        U[i * 2 + 1] = (P[i * 3 + 1] - y0) / ey;
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(P, 3));
+    if (nrm) g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+    else g.computeVertexNormals();
+    g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    return g;
+  }
+
+  // Ensure planar UVs exist on a single-pane door/lid glass mesh before applying a crazing map
+  function ensurePaneUVs(geo) {
+    if (!geo || !geo.attributes || !geo.attributes.position) return;
+    if (geo.attributes.uv) return;
+    const pos = geo.attributes.position, nv = pos.count;
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const bb = geo.boundingBox;
+    const ex = Math.max(1e-3, bb.max.x - bb.min.x), ey = Math.max(1e-3, bb.max.y - bb.min.y), ez = Math.max(1e-3, bb.max.z - bb.min.z);
+    const wideX = ex >= ez;
+    const U = new Float32Array(nv * 2);
+    for (let i = 0; i < nv; i++) {
+      U[i * 2] = wideX ? (pos.getX(i) - bb.min.x) / ex : (pos.getZ(i) - bb.min.z) / ez;
+      U[i * 2 + 1] = (pos.getY(i) - bb.min.y) / ey;
+    }
+    geo.setAttribute("uv", new THREE.BufferAttribute(U, 2));
+  }
+
+  // Measure the true 3D plane basis (U, V, N), centroid, and extents of a car window mesh in its host's local space.
+  function paneLocalFrame(mesh) {
+    const geo = mesh && mesh.geometry;
+    const pos = geo && geo.attributes && geo.attributes.position;
+    if (!pos || pos.count < 3) return null;
+    const idx = geo.index;
+    const count = idx ? idx.count : pos.count;
+    let cx = 0, cy = 0, cz = 0, nSumX = 0, nSumY = 0, nSumZ = 0, totalA = 0;
+    const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
+    const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3();
+    mesh.updateMatrix();
+    const M = mesh.matrix;
+    for (let k = 0; k + 2 < count; k += 3) {
+      const i0 = idx ? idx.getX(k) : k, i1 = idx ? idx.getX(k + 1) : k + 1, i2 = idx ? idx.getX(k + 2) : k + 2;
+      vA.fromBufferAttribute(pos, i0).applyMatrix4(M);
+      vB.fromBufferAttribute(pos, i1).applyMatrix4(M);
+      vC.fromBufferAttribute(pos, i2).applyMatrix4(M);
+      e1.subVectors(vB, vA); e2.subVectors(vC, vA); fn.crossVectors(e1, e2);
+      const a = fn.length() * 0.5;
+      if (a < 1e-7) continue;
+      // Align all face normals consistently with the first large face so double-sided boxes don't cancel
+      if (totalA > 0 && fn.x * nSumX + fn.y * nSumY + fn.z * nSumZ < 0) fn.negate();
+      nSumX += fn.x; nSumY += fn.y; nSumZ += fn.z;
+      cx += (vA.x + vB.x + vC.x) / 3 * a;
+      cy += (vA.y + vB.y + vC.y) / 3 * a;
+      cz += (vA.z + vB.z + vC.z) / 3 * a;
+      totalA += a;
+    }
+    if (totalA < 1e-5) return null;
+    cx /= totalA; cy /= totalA; cz /= totalA;
+    const nl = Math.hypot(nSumX, nSumY, nSumZ) || 1;
+    let nx = nSumX / nl, ny = nSumY / nl, nz = nSumZ / nl;
+    // Outward normal: point away from cabin interior (0, cy - 0.25, 0)
+    if (nx * cx + ny * 0.35 + nz * cz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+    // Horizontal-ish U axis inside the plane
+    let ux, uy, uz;
+    if (Math.abs(ny) < 0.86) { ux = nz; uy = 0; uz = -nx; }
+    else { ux = 1 - nx * nx; uy = -nx * ny; uz = -nx * nz; }
+    const ul = Math.hypot(ux, uy, uz) || 1;
+    ux /= ul; uy /= ul; uz /= ul;
+    // V = N x U (points "up" along the raked windshield or door pane)
+    let vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux;
+    if (vy < 0 && Math.abs(ny) < 0.86) { vx = -vx; vy = -vy; vz = -vz; ux = -ux; uy = -uy; uz = -uz; }
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity, w0 = Infinity, w1 = -Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      vA.fromBufferAttribute(pos, i).applyMatrix4(M);
+      const rx = vA.x - cx, ry = vA.y - cy, rz = vA.z - cz;
+      const u = rx * ux + ry * uy + rz * uz;
+      const v = rx * vx + ry * vy + rz * vz;
+      const w = rx * nx + ry * ny + rz * nz;
+      if (u < u0) u0 = u; if (u > u1) u1 = u;
+      if (v < v0) v0 = v; if (v > v1) v1 = v;
+      if (w < w0) w0 = w; if (w > w1) w1 = w;
+    }
+    const cu = (u0 + u1) * 0.5, cv = (v0 + v1) * 0.5, cw = (w0 + w1) * 0.5;
+    return {
+      cx: cx + ux * cu + vx * cv + nx * cw,
+      cy: cy + uy * cu + vy * cv + ny * cw,
+      cz: cz + uz * cu + vz * cv + nz * cw,
+      ux, uy, uz, vx, vy, vz, nx, ny, nz,
+      w: Math.max(0.10, u1 - u0), h: Math.max(0.10, v1 - v0), thick: Math.max(0.008, w1 - w0),
+    };
+  }
+
+  // Build real 3D jagged fractured glass remnants ("teeth") directly along the
+  // ACTUAL perimeter boundary edges of the shattered car window (raked A-pillars,
+  // cowl, roof rail, or door window sill), parented to the pane's host so they
+  // ride the moving car and swinging doors!
+  function buildCarPaneTeeth(pane, hitLocal) {
+    const geo = pane.mesh && pane.mesh.geometry;
+    const pos = geo && geo.attributes && geo.attributes.position;
+    if (!pos || pos.count < 3) return null;
+    const F = pane.frame || paneLocalFrame(pane.mesh);
+    if (!F) return null;
+    const idx = geo.index;
+    const count = idx ? idx.count : pos.count;
+    pane.mesh.updateMatrix();
+    const M = pane.mesh.matrix;
+    const vTmp = new THREE.Vector3();
+    // Deduplicate vertices by quantized position so shared interior edges match cleanly
+    const qKey = (x, y, z) => Math.round(x * 200) + "," + Math.round(y * 200) + "," + Math.round(z * 200);
+    const vCoords = new Map();
+    const edgeCounts = new Map();
+    const addEdge = (ka, kb, pa, pb) => {
+      if (ka === kb) return;
+      const k = ka < kb ? ka + "|" + kb : kb + "|" + ka;
+      const rec = edgeCounts.get(k);
+      if (rec) rec.n++;
+      else edgeCounts.set(k, { n: 1, a: pa, b: pb });
+    };
+    const getV = (vi) => {
+      vTmp.fromBufferAttribute(pos, vi).applyMatrix4(M);
+      const k = qKey(vTmp.x, vTmp.y, vTmp.z);
+      let p = vCoords.get(k);
+      if (!p) { p = [vTmp.x, vTmp.y, vTmp.z]; vCoords.set(k, p); }
+      return [k, p];
+    };
+    for (let k = 0; k + 2 < count; k += 3) {
+      const i0 = idx ? idx.getX(k) : k, i1 = idx ? idx.getX(k + 1) : k + 1, i2 = idx ? idx.getX(k + 2) : k + 2;
+      const [k0, p0] = getV(i0), [k1, p1] = getV(i1), [k2, p2] = getV(i2);
+      addEdge(k0, k1, p0, p1);
+      addEdge(k1, k2, p1, p2);
+      addEdge(k2, k0, p2, p0);
+    }
+    const boundary = [];
+    edgeCounts.forEach(function (rec) {
+      if (rec.n === 1) {
+        const len = Math.hypot(rec.b[0] - rec.a[0], rec.b[1] - rec.a[1], rec.b[2] - rec.a[2]);
+        if (len > 0.03) boundary.push({ a: rec.a, b: rec.b, len });
+      }
+    });
+    // Fallback for thin BoxGeometry panes (every edge shared by 2 faces -> use the 4 frame edges of F!)
+    if (boundary.length < 3) {
+      const hw = F.w * 0.49, hh = F.h * 0.49;
+      const pt = (u, v) => [F.cx + F.ux * u + F.vx * v, F.cy + F.uy * u + F.vy * v, F.cz + F.uz * u + F.vz * v];
+      const c0 = pt(-hw, -hh), c1 = pt(hw, -hh), c2 = pt(hw, hh), c3 = pt(-hw, hh);
+      boundary.length = 0;
+      const subdiv = (p0, p1, segs) => {
+        for (let s = 0; s < segs; s++) {
+          const t0 = s / segs, t1 = (s + 1) / segs;
+          const a = [p0[0] + (p1[0] - p0[0]) * t0, p0[1] + (p1[1] - p0[1]) * t0, p0[2] + (p1[2] - p0[2]) * t0];
+          const b = [p0[0] + (p1[0] - p0[0]) * t1, p0[1] + (p1[1] - p0[1]) * t1, p0[2] + (p1[2] - p0[2]) * t1];
+          boundary.push({ a, b, len: Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) });
+        }
+      };
+      subdiv(c0, c1, 4); subdiv(c1, c2, 3); subdiv(c2, c3, 4); subdiv(c3, c0, 3);
+    }
+    // Subdivide long straight perimeter segments into irregular 0.10–0.19 m sub-edges
+    // so broken windshields and door sills show crisp serrated glass collars & corner
+    // wedges rather than oversized uniform triangles.
+    const segs = [];
+    for (let i = 0; i < boundary.length; i++) {
+      const e = boundary[i];
+      const nSub = Math.max(1, Math.min(7, Math.round(e.len / 0.145)));
+      if (nSub === 1) { segs.push(e); continue; }
+      let prev = e.a;
+      for (let s = 1; s <= nSub; s++) {
+        const t = s === nSub ? 1 : Math.min(0.95, Math.max(0.05, (s + (rng() - 0.5) * 0.34) / nSub));
+        const cur = s === nSub ? e.b : [
+          e.a[0] + (e.b[0] - e.a[0]) * t,
+          e.a[1] + (e.b[1] - e.a[1]) * t,
+          e.a[2] + (e.b[2] - e.a[2]) * t,
+        ];
+        const sl = Math.hypot(cur[0] - prev[0], cur[1] - prev[1], cur[2] - prev[2]);
+        if (sl > 0.025) segs.push({ a: prev, b: cur, len: sl });
+        prev = cur;
+      }
+    }
+    const P = [], C = [];
+    const hz = 0.0035;
+    const isLam = pane.type === "laminated" || pane.type === "armored";
+    const baseDepth = Math.min(isLam ? 0.088 : 0.056, Math.min(F.w, F.h) * (isLam ? 0.135 : 0.095));
+    const cornerBoost = Math.min(isLam ? 0.165 : 0.095, Math.min(F.w, F.h) * (isLam ? 0.24 : 0.15));
+    const hwHalf = Math.max(0.15, F.w * 0.5), hhHalf = Math.max(0.15, F.h * 0.5);
+    const tri = (a, b, c, cr, cg, cb) => {
+      P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      for (let k = 0; k < 3; k++) C.push(cr, cg, cb);
+    };
+    const offN = (p, d) => [p[0] + F.nx * d, p[1] + F.ny * d, p[2] + F.nz * d];
+    for (let i = 0; i < segs.length; i++) {
+      const e = segs[i];
+      const mx = (e.a[0] + e.b[0]) * 0.5, my = (e.a[1] + e.b[1]) * 0.5, mz = (e.a[2] + e.b[2]) * 0.5;
+      // Corner proximity in pane coordinates: glass clings deepest in the 4 frame corners
+      const rx0 = mx - F.cx, ry0 = my - F.cy, rz0 = mz - F.cz;
+      const uNorm = Math.min(1, Math.abs(rx0 * F.ux + ry0 * F.uy + rz0 * F.uz) / hwHalf);
+      const vNorm = Math.min(1, Math.abs(rx0 * F.vx + ry0 * F.vy + rz0 * F.vz) / hhHalf);
+      const cornerK = Math.max(0, (uNorm + vNorm - 1.35) / 0.65);   // 0 on straight mids, 1 right in corners
+      let keepP = isLam ? (0.76 + cornerK * 0.22) : (0.64 + cornerK * 0.24);
+      if (hitLocal) {
+        const dH = Math.hypot(mx - hitLocal.x, my - hitLocal.y, mz - hitLocal.z);
+        if (dH < 0.24) keepP *= 0.45;
+      }
+      if (rng() > keepP) continue;
+      // Inward direction from edge midpoint toward pane centroid, projected into the pane plane
+      let ix = F.cx - mx, iy = F.cy - my, iz = F.cz - mz;
+      const inDot = ix * F.nx + iy * F.ny + iz * F.nz;
+      ix -= F.nx * inDot; iy -= F.ny * inDot; iz -= F.nz * inDot;
+      const il = Math.hypot(ix, iy, iz) || 1;
+      ix /= il; iy /= il; iz /= il;
+      const depthCap = baseDepth + (cornerBoost - baseDepth) * cornerK * cornerK;
+      const d1 = depthCap * (0.32 + rng() * 0.72);
+      const d2 = depthCap * (0.12 + rng() * 0.48);
+      const t1 = 0.20 + rng() * 0.26, t2 = 0.56 + rng() * 0.28;
+      const lerpP = (t) => [e.a[0] + (e.b[0] - e.a[0]) * t, e.a[1] + (e.b[1] - e.a[1]) * t, e.a[2] + (e.b[2] - e.a[2]) * t];
+      const b1 = lerpP(t1), b2 = lerpP(t2);
+      const tip1 = [b1[0] + ix * d1, b1[1] + iy * d1, b1[2] + iz * d1];
+      const tip2 = [b2[0] + ix * d2, b2[1] + iy * d2, b2[2] + iz * d2];
+      // Translucent crystal glass faces (front & back) with bright white-jade cut rims
+      const fcR = isLam ? 0.80 : 0.76, fcG = isLam ? 0.94 : 0.90, fcB = isLam ? 0.98 : 0.96;
+      const poly = [e.a, e.b, tip2, tip1];
+      for (let pi = 1; pi + 1 < poly.length; pi++) {
+        tri(offN(poly[0], hz), offN(poly[pi], hz), offN(poly[pi + 1], hz), fcR, fcG, fcB);
+        tri(offN(poly[0], -hz), offN(poly[pi + 1], -hz), offN(poly[pi], -hz), fcR, fcG, fcB);
+      }
+      const rimEdges = [[e.b, tip2], [tip2, tip1], [tip1, e.a]];
+      const ecR = isLam ? 1.80 : 1.66, ecG = isLam ? 1.94 : 1.84, ecB = isLam ? 1.98 : 1.88;
+      for (let ri = 0; ri < rimEdges.length; ri++) {
+        const ra = rimEdges[ri][0], rb = rimEdges[ri][1];
+        const raf = offN(ra, hz), rbf = offN(rb, hz), rab = offN(ra, -hz), rbb = offN(rb, -hz);
+        tri(raf, rbf, rbb, ecR, ecG, ecB);
+        tri(raf, rbb, rab, ecR, ecG, ecB);
+      }
+    }
+    if (P.length < 9) return null;
+    const tg = new THREE.BufferGeometry();
+    tg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3));
+    tg.setAttribute("color", new THREE.BufferAttribute(new Float32Array(C), 3));
+    tg.computeVertexNormals();
+    tg.computeBoundingSphere();
+    const tm = new THREE.Mesh(tg, carTeethMat());
+    tm.castShadow = false; tm.receiveShadow = false; tm.renderOrder = 2;
+    tm.userData._cbzCarGlassTeeth = true;
+    tm.userData.noHit = true; tm.userData.decal = true; tm.userData.transient = true;
+    pane.host.add(tm);
+    return tm;
+  }
+
+  // Hydrate per-pane car glass meshes lazily on the first strike against this car.
+  function ensureCarGlass(car) {
+    if (!car || !car.group) return null;
+    let st = _cgState.get(car);
+    const root = (car.group.userData && car.group.userData.carVisual) || car.group;
+    if (st && st.root === root) return st;
+    if (car._proxy && CBZ.cityWakeCar) { try { CBZ.cityWakeCar(car); } catch (e) {} }
+    const vis = (car.group.userData && car.group.userData.carVisual) || car.group;
+    st = { car, root: vis, panes: new Map(), origBody: [], teeth: [], splitMeshes: [] };
+    const dims = dimsOf(car.group);
+    const ci = CBZ.carCabinInfo ? CBZ.carCabinInfo(car) : null;
+    const midZ = ci ? (ci.zFront + ci.zRear) * 0.5 : 0;
+    const roofY = ci ? ci.roofY : (dims.height || 1.5);
+    const armored = !!(car.bulletproof || car.armoredTruck);
+
+    function registerPane(id, mesh, host, isDoor, isLid) {
+      if (!mesh || !mesh.geometry) return;
+      mesh.userData.carGlass = true;
+      mesh.userData.carPaneId = id;
+      mesh.userData._cbzCarPane = true;
+      const isWind = id === "windshield";
+      const type = armored ? "armored" : (isWind ? "laminated" : "tempered");
+      const hp = armored ? 12.0 : (isWind ? 2.6 : 0.70);
+      const frame = paneLocalFrame(mesh);
+      const rec = {
+        id, type, mesh, host, origMat: mesh.material,
+        hp, maxHp: hp, hits: 0, crazed: false, broken: false,
+        isDoor: !!isDoor, isLid: !!isLid, frame, teethMesh: null,
+      };
+      st.panes.set(id, rec);
+    }
+
+    // 1. Register hinged door & tailgate lid glass (force lazy rig materialization if needed)
+    const rig = vis._cbzDoorRig || car._cbzDoorRig || null;
+    if (rig) {
+      const doors = rig.doors || [];
+      for (let di = 0; di < doors.length; di++) {
+        const dg = doors[di];
+        if (!dg || !dg.userData || !dg.userData.carDoor) continue;
+        const pid = "door_" + dg.userData.carDoor.id;
+        for (let ci0 = 0; ci0 < dg.children.length; ci0++) {
+          const m = dg.children[ci0];
+          if (!m.isMesh || !m.geometry || !m.material || Array.isArray(m.material)) continue;
+          if (m.userData.carGlass || isGlassMat(m.material)) {
+            registerPane(pid, m, dg, true, false);
+            break;
+          }
+        }
+      }
+      if (rig.lid) {
+        for (let ci0 = 0; ci0 < rig.lid.children.length; ci0++) {
+          const m = rig.lid.children[ci0];
+          if (!m.isMesh || !m.geometry || !m.material || Array.isArray(m.material)) continue;
+          if (m.userData.carGlass || isGlassMat(m.material)) {
+            registerPane("rear", m, rig.lid, false, true);
+            break;
+          }
+        }
+      }
+    }
+
+    // 2. Split body glass mesh(es) into individual panes (windshield, rear, roof, quarterL, quarterR, etc.)
+    const bodyGlassMeshes = [];
+    for (let i = 0; i < vis.children.length; i++) {
+      const o = vis.children[i];
+      if (!o || !o.isMesh || !o.geometry || !o.material || Array.isArray(o.material)) continue;
+      if (o.userData && (o.userData.doorsShut || o.userData._cbzCarPane || o.userData._cbzCarGlassTeeth || o.userData.carScreen || o.userData.goreDecal)) continue;
+      if (o.name === "cabin_screens" || o.name === "cabin_room") continue;
+      if (o.userData.carGlass || isGlassMat(o.material)) bodyGlassMeshes.push(o);
+    }
+    for (let bi = 0; bi < bodyGlassMeshes.length; bi++) {
+      const bm = bodyGlassMeshes[bi];
+      let geo = bm.geometry;
+      if (geo._carLodSrc) geo = geo._carLodSrc;
+      const pos = geo.attributes && geo.attributes.position;
+      if (!pos || pos.count < 3) continue;
+      const paneBuckets = Object.create(null);
+      if (geo._cbzGlassPanes) {
+        const ranges = geo._cbzGlassPanes;
+        for (const k in ranges) {
+          const r0 = ranges[k];
+          if (!r0 || r0[1] < 3) continue;
+          const arr = [];
+          for (let v = r0[0]; v < r0[0] + r0[1]; v++) arr.push(v);
+          paneBuckets[k] = arr;
+        }
+      } else {
+        // Generic triangle classification for non-lofted vehicles (semi, box rig, bearcat, firetruck, etc.)
+        bm.updateMatrix();
+        const M = bm.matrix;
+        const idx = geo.index, cnt = idx ? idx.count : pos.count;
+        const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
+        const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3();
+        for (let k = 0; k + 2 < cnt; k += 3) {
+          const i0 = idx ? idx.getX(k) : k, i1 = idx ? idx.getX(k + 1) : k + 1, i2 = idx ? idx.getX(k + 2) : k + 2;
+          vA.fromBufferAttribute(pos, i0).applyMatrix4(M);
+          vB.fromBufferAttribute(pos, i1).applyMatrix4(M);
+          vC.fromBufferAttribute(pos, i2).applyMatrix4(M);
+          e1.subVectors(vB, vA); e2.subVectors(vC, vA); fn.crossVectors(e1, e2).normalize();
+          const pid = classifyCarTri((vA.x + vB.x + vC.x) / 3, (vA.y + vB.y + vC.y) / 3, (vA.z + vB.z + vC.z) / 3, fn.x, fn.y, fn.z, midZ, roofY);
+          if (!paneBuckets[pid]) paneBuckets[pid] = [];
+          paneBuckets[pid].push(i0, i1, i2);
+        }
+      }
+      const keys = Object.keys(paneBuckets);
+      if (!keys.length) continue;
+      st.origBody.push({ mesh: bm, wasVis: bm.visible });
+      bm.visible = false;
+      for (let ki = 0; ki < keys.length; ki++) {
+        const pid = keys[ki];
+        if (st.panes.has(pid)) continue;
+        const subGeo = buildSubGeo(geo, paneBuckets[pid]);
+        if (!subGeo) continue;
+        const subMesh = new THREE.Mesh(subGeo, bm.material);
+        subMesh.position.copy(bm.position);
+        subMesh.quaternion.copy(bm.quaternion);
+        subMesh.scale.copy(bm.scale);
+        subMesh.castShadow = false; subMesh.receiveShadow = false;
+        subMesh.renderOrder = Math.max(1, bm.renderOrder | 0);
+        subMesh.name = "car_pane_" + pid;
+        vis.add(subMesh);
+        st.splitMeshes.push(subMesh);
+        registerPane(pid, subMesh, vis, false, false);
+      }
+    }
+
+    _cgState.set(car, st);
+    return st;
+  }
+
+  function shatterCarPane(car, st, pane, o) {
+    if (!pane || pane.broken) return false;
+    pane.broken = true;
+    pane.hp = 0;
+    if (pane.mesh) {
+      pane.mesh.visible = false;
+      pane.mesh.userData._cbzBroken = true;
+      if (CBZ.bulletHolesClearOnObject) { try { CBZ.bulletHolesClearOnObject(pane.mesh); } catch (e) {} }
+    }
+    if ((pane.isDoor || pane.isLid) && CBZ.carDoorRigSplit) {
+      try { CBZ.carDoorRigSplit(car, true); } catch (e) {}
+    }
+    // Transform hit point into host's local space for tooth gap placement
+    let hitLocal = null;
+    if (o && o.point && pane.host) {
+      pane.host.updateWorldMatrix(true, false);
+      hitLocal = new THREE.Vector3(o.point.x, o.point.y, o.point.z).applyMatrix4(pane.host.matrixWorld.clone().invert());
+    }
+    // Build jagged 3D Fresnel glass remnants flush around the shattered window frame!
+    try {
+      const tm = buildCarPaneTeeth(pane, hitLocal);
+      if (tm) { pane.teethMesh = tm; st.teeth.push(tm); }
+    } catch (e) {}
+
+    // Launch real 3D tumbling Fresnel shards + tempered safety-glass cubelets + glints!
+    const F = pane.frame;
+    if (F && CBZ.debris && pane.host) {
+      pane.host.updateWorldMatrix(true, false);
+      const bM = new THREE.Matrix4().makeBasis(
+        new THREE.Vector3(F.ux * F.w, F.uy * F.w, F.uz * F.w),
+        new THREE.Vector3(F.vx * F.h, F.vy * F.h, F.vz * F.h),
+        new THREE.Vector3(F.nx * Math.max(0.010, F.thick), F.ny * Math.max(0.010, F.thick), F.nz * Math.max(0.010, F.thick))
+      );
+      bM.setPosition(F.cx, F.cy, F.cz);
+      const worldM = new THREE.Matrix4().multiplyMatrices(pane.host.matrixWorld, bM);
+      const wCenter = new THREE.Vector3(F.cx, F.cy, F.cz).applyMatrix4(pane.host.matrixWorld);
+      const at = o && o.point ? { x: o.point.x, y: o.point.y, z: o.point.z } : { x: wCenter.x, y: wCenter.y, z: wCenter.z };
+      const isLam = pane.type === "laminated" || pane.type === "armored";
+      let dir = o && o.dir ? { x: o.dir.x, y: o.dir.y || 0.05, z: o.dir.z } : null;
+      if (!dir) {
+        const wn = new THREE.Vector3(F.nx, F.ny, F.nz).transformDirection(pane.host.matrixWorld).normalize();
+        dir = { x: wn.x, y: wn.y + 0.12, z: wn.z };
+      }
+      const pwr = Math.max(0.65, Math.min(2.2, (o && o.power) || (0.85 + ((o && o.cal) || 1) * 0.25)));
+      const area = F.w * F.h;
+      const pieces = isLam
+        ? Math.max(16, Math.min(26, Math.round(12 + area * 14)))
+        : Math.max(20, Math.min(28, Math.round(16 + area * 22)));
+      try {
+        CBZ.debris.shatter({ geometry: cgUnitBox(), matrixWorld: worldM, material: pane.origMat }, {
+          kind: "glass",
+          glassStyle: isLam ? "laminated" : "tempered",
+          at: at,
+          dir: dir,
+          power: pwr,
+          maxPieces: pieces,
+          grit: isLam ? 1.15 : 1.55,
+          speed: isLam ? 2.4 : 2.9,
+        });
+      } catch (e) {}
+    }
+    if (CBZ.sfx && (!o || o.silent !== true)) {
+      const dist = o && o.dist != null ? o.dist : null;
+      const vol = dist != null ? Math.max(0.18, 0.96 * (1 - Math.max(0, dist - 6) / 55)) : 0.92;
+      const pitch = pane.type === "laminated" ? (0.86 + rng() * 0.14) : (1.04 + rng() * 0.18);
+      try { CBZ.sfx("glass", dist != null ? { dist, volume: vol, pitch } : { volume: vol, pitch }); } catch (e) {}
+    }
+    return true;
+  }
+
+  function nearestIntactPane(st, worldPt) {
+    if (!st || !st.panes.size || !worldPt) return null;
+    const pW = new THREE.Vector3();
+    let best = null, bestD = 1e9;
+    st.panes.forEach(function (pane) {
+      if (pane.broken || !pane.frame || !pane.host) return;
+      pane.host.updateWorldMatrix(true, false);
+      pW.set(pane.frame.cx, pane.frame.cy, pane.frame.cz).applyMatrix4(pane.host.matrixWorld);
+      const d = pW.distanceTo(worldPt);
+      if (d < bestD) { bestD = d; best = pane; }
+    });
+    return best;
+  }
+
+  CBZ.carGlass = {
+    stateOf: function (car) { return (car && _cgState.get(car)) || null; },
+    isBroken: function (car, paneId) {
+      const st = car && _cgState.get(car);
+      if (!st || !paneId) return false;
+      const p = st.panes.get(paneId);
+      return !!(p && p.broken);
+    },
+    paneList: function (car) {
+      const st = car && _cgState.get(car);
+      if (!st) return null;
+      const out = {};
+      st.panes.forEach(function (p, k) {
+        out[k] = { type: p.type, hp: +p.hp.toFixed(2), hits: p.hits, crazed: p.crazed, broken: p.broken, teeth: !!p.teethMesh };
+      });
+      return out;
+    },
+    hit: function (car, o) {
+      if (dead || !car || !car.group) return null;
+      o = o || {};
+      const st = ensureCarGlass(car);
+      if (!st || !st.panes.size) return null;
+      let pane = o.pane ? st.panes.get(o.pane) : null;
+      if (!pane && o.point) pane = nearestIntactPane(st, new THREE.Vector3(o.point.x, o.point.y, o.point.z));
+      if (!pane) return null;
+      if (pane.broken) return { pane: pane.id, type: pane.type, alreadyBroken: true, broken: true, crazed: pane.crazed };
+
+      const cal = Math.max(0.5, o.cal || 1.0);
+      let dmg;
+      if (o.forceShatter) dmg = pane.hp + 1;
+      else if (o.melee) dmg = o.heavy ? 1.55 : 0.45;
+      else if (o.pellets) dmg = 1.65 * cal;
+      else dmg = cal * (cal >= 2.0 ? 1.5 : 1.0);
+      pane.hits++;
+      pane.hp -= dmg;
+
+      const pt = o.point;
+      const dir = o.dir || { x: 0, y: 0, z: 1 };
+      const nrm = o.normal || { x: -dir.x, y: -dir.y, z: -dir.z };
+
+      if (pane.hp <= 0) {
+        shatterCarPane(car, st, pane, o);
+        return { pane: pane.id, type: pane.type, broken: true, shatteredNow: true, crazed: pane.crazed, hits: pane.hits };
+      }
+
+      // Laminated / armored glass survives this hit: punch a crisp 512px spiderweb
+      // crater right on THIS pane mesh + spray glass slivers & crystal glints into the cabin!
+      if ((pane.isDoor || pane.isLid) && CBZ.carDoorRigSplit) {
+        try { CBZ.carDoorRigSplit(car, true); } catch (e) {}
+      }
+      if (pane.mesh && pane.mesh.geometry) ensurePaneUVs(pane.mesh.geometry);
+      if (CBZ.bulletHole && pt && pane.mesh) {
+        const sz = (o.melee ? 0.34 : (0.28 + Math.min(0.16, cal * 0.09))) * (pane.type === "armored" ? 0.85 : 1.0);
+        CBZ.bulletHole(pt, nrm, {
+          parent: car.group, hostMesh: pane.mesh, dir: dir,
+          exactSize: sz, dist: o.dist, car: true, surface: "glass", noProp: true,
+        });
+      }
+      // On hit 2+ (or low HP), craze the laminated windshield sheet while keeping cabin visibility
+      if (!pane.crazed && (pane.hits >= 2 || pane.hp <= pane.maxHp * 0.55)) {
+        pane.crazed = true;
+        if (pane.mesh) pane.mesh.material = laminatedCrazeMat(pane.origMat);
+      }
+      if (CBZ.debris && CBZ.debris.glassSpray && pt) {
+        CBZ.debris.glassSpray(pt.x, pt.y, pt.z, {
+          style: "laminated",
+          color: 0xe8f9ff,
+          dir: dir,
+          power: 0.72 + cal * 0.35,
+          spread: 0.14,
+          cascade: true,
+        });
+      }
+      if (CBZ.sfx && !o.silent) {
+        const dist = o.dist != null ? o.dist : null;
+        const vol = dist != null ? Math.max(0.16, 0.72 * (1 - Math.max(0, dist - 6) / 55)) : 0.68;
+        const pitch = 1.24 + rng() * 0.18;
+        try { CBZ.sfx("glass", dist != null ? { dist, volume: vol, pitch } : { volume: vol, pitch }); } catch (e) {}
+      }
+      return { pane: pane.id, type: pane.type, broken: false, cracked: true, crazed: pane.crazed, hits: pane.hits, hp: pane.hp };
+    },
+    crash: function (car, o) {
+      if (dead || !car || !car.group) return 0;
+      o = o || {};
+      const st = ensureCarGlass(car);
+      if (!st || !st.panes.size) return 0;
+      let n = 0;
+      const severe = !!(o.catastrophic || (o.severity === "catastrophic") || (car.crumple || 0) > 0.65);
+      st.panes.forEach(function (pane) {
+        if (pane.broken) return;
+        if (pane.id === "windshield") {
+          if (severe) {
+            shatterCarPane(car, st, pane, { power: 1.4, silent: true });
+            n++;
+          } else if (!pane.crazed) {
+            pane.crazed = true; pane.hp = Math.min(pane.hp, 1.0);
+            if (pane.mesh) { ensurePaneUVs(pane.mesh.geometry); pane.mesh.material = laminatedCrazeMat(pane.origMat); }
+            n++;
+          }
+        } else if (severe || rng() < 0.55) {
+          shatterCarPane(car, st, pane, { power: severe ? 1.35 : 0.95, silent: true });
+          n++;
+        }
+      });
+      return n;
+    },
+    blast: function (car, o) {
+      if (dead || !car || !car.group) return 0;
+      o = o || {};
+      const st = ensureCarGlass(car);
+      if (!st || !st.panes.size) return 0;
+      let n = 0;
+      st.panes.forEach(function (pane) {
+        if (pane.broken) return;
+        shatterCarPane(car, st, pane, { power: 1.6, dir: o.dir || null, silent: true });
+        n++;
+      });
+      return n;
+    },
+    burnOut: function (car) {
+      const st = car && _cgState.get(car);
+      if (!st) return;
+      st.panes.forEach(function (pane) {
+        pane.broken = true;
+        if (pane.mesh) { pane.mesh.visible = false; pane.mesh.userData._cbzBroken = true; }
+      });
+      for (let i = 0; i < st.teeth.length; i++) {
+        const tm = st.teeth[i];
+        if (tm && tm.parent) tm.parent.remove(tm);
+        if (tm && tm.geometry && tm.geometry.dispose) tm.geometry.dispose();
+      }
+      st.teeth.length = 0;
+    },
+    resetCar: function (car) {
+      const st = car && _cgState.get(car);
+      if (!st) return;
+      st.panes.forEach(function (pane) {
+        if (pane.mesh) {
+          if (CBZ.bulletHolesClearOnObject) { try { CBZ.bulletHolesClearOnObject(pane.mesh); } catch (e) {} }
+          pane.mesh.material = pane.origMat;
+          pane.mesh.visible = true;
+          pane.mesh.userData._cbzBroken = false;
+        }
+      });
+      for (let i = 0; i < st.splitMeshes.length; i++) {
+        const sm = st.splitMeshes[i];
+        if (sm && sm.parent) sm.parent.remove(sm);
+        if (sm && sm.geometry && sm.geometry.dispose) sm.geometry.dispose();
+      }
+      for (let i = 0; i < st.origBody.length; i++) {
+        if (st.origBody[i].mesh) st.origBody[i].mesh.visible = st.origBody[i].wasVis;
+      }
+      for (let i = 0; i < st.teeth.length; i++) {
+        const tm = st.teeth[i];
+        if (tm && tm.parent) tm.parent.remove(tm);
+        if (tm && tm.geometry && tm.geometry.dispose) tm.geometry.dispose();
+      }
+      if (CBZ.carDoorRigSplit) { try { CBZ.carDoorRigSplit(car, false); } catch (e) {} }
+      _cgState.delete(car);
+    },
+  };
+
   // fresh run: forget the whole ledger (vehicles are being rebuilt anyway)
   CBZ.cityCarDeformReset = function () {
     for (let i = damaged.length - 1; i >= 0; i--) release(damaged[i], true);

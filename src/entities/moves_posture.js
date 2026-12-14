@@ -1283,7 +1283,7 @@
     },
     aopen(R, Q, dt) {
       const V = R.V, ch = charOf(R.actor);
-      const u = Math.min(1, Q.t / 0.26);
+      const u = Math.min(1, Q.t / 0.30);
       const sw = cw(V, V.S.x, V.S.y, V.S.z, _c1);
       R.x = sw.x; R.y = sw.y; R.z = sw.z; R.yaw = V.yaw() + (V.yawS || 0);
       R.scale = V.fit; R.lean = 0; R.spd = 0;
@@ -1293,7 +1293,7 @@
     },
     aout(R, Q, dt) {
       const V = R.V, ch = charOf(R.actor);
-      const u = Math.min(1, Q.t / 0.58);
+      const u = Math.min(1, Q.t / 0.64);
       const hb = 1 - smooth((u - 0.16) / 0.70), ty = smooth((u - 0.04) / 0.66);
       const a = cw(V, V.A.x, 0, V.A.z, _c0), sw = cw(V, V.S.x, V.S.y, V.S.z, _c1);
       R.x = mix(a.x, sw.x, hb); R.z = mix(a.z, sw.z, hb); R.y = mix(Q.gy, sw.y, hb);
@@ -1308,7 +1308,7 @@
     },
     astep(R, Q, dt) {
       const V = R.V;
-      const u = Math.min(1, Q.t / 0.34), e = smooth(u);
+      const u = Math.min(1, Q.t / 0.36), e = smooth(u);
       const c = cw(V, V.C.x, 0, V.C.z, _c0);
       glide(R, mix(Q.sx, c.x, e), mix(Q.sz, c.z, e), dt);
       R.y = Q.gy;
@@ -1370,7 +1370,7 @@
       R.x = c.x; R.y = Q.gy; R.z = c.z; R.yaw = V.yaw() + V.yawShut; R.roll = 0;
       R.scale = 1; R.lean = 0; R.feet = null; R.b = null; R.sink = null;
       if (ch) rigStand(ch);
-      if (V.beat) { try { V.beat("shut", 1, R); } catch (e) {} }
+      if (V.beat) { try { V.beat(V.leaveOpen ? "step" : "shut", 1, R); } catch (e) {} }
     }
     apply(R);
     finish(R);
@@ -1412,7 +1412,8 @@
     if (!a || !V || !ch || !groupOf(a) || stale(a) || a.driving) return false;
     const R = recOf(a);
     if (R.seq) abort(R);
-    const Q = { V: V, legs: seatLegs(ch, V.ref, postOf(V.ref), {}), ff: V.fast ? 1.45 : 1 };
+    const ff = V.speed > 0 ? V.speed : (V.fast ? 1.22 : 1);
+    const Q = { V: V, legs: seatLegs(ch, V.ref, postOf(V.ref), {}), ff: ff };
     R.V = V; R.spot = null; R.feet = null;
     R.onDone = opts.onDone || null; R.onAbort = opts.onAbort || null;
     // from the seat THIS frame: never one frame of a full-size man on the kerb
@@ -1422,7 +1423,8 @@
     Q.gy = V.groundY != null ? V.groundY : sw.y - V.S.y;
     R.state = "stand";
     carSeated(R, Q, ch, 1);
-    begin(R, "alight", V.fast ? ["aopen", "aout", "astep"] : ["aopen", "aout", "astep", "ashut"], Q);
+    const phases = (V.fast || V.leaveOpen) ? ["aopen", "aout", "astep"] : ["aopen", "aout", "astep", "ashut"];
+    begin(R, "alight", phases, Q);
     apply(R);
     return true;
   };

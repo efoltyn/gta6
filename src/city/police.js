@@ -2603,26 +2603,35 @@
     if (driver) van.npcDriver = cop;
   }
 
-  function deploySwatTeam(van, forced) {
-    if (!van || van._swatDeployed) return 0;
-    van._swatDeployed = true; van.ai = false; van.v = 0;
-    const team = van._swatTeam || [];
+  function deployOneSwat(van, i) {
+    const team = van && van._swatTeam;
+    if (!team || i < 0 || i >= team.length) return false;
+    const cop = team[i];
+    if (!cop || cop.dead || cop._swatPassenger !== van) return false;
     const h = van.heading || 0;
     const bx = -Math.sin(h), bz = -Math.cos(h);             // rear of van
     const px = Math.cos(h), pz = -Math.sin(h);              // right side
     const L = ((van.dims && van.dims.length) || 6.6) * 0.5;
+    const back = L + 1.0 + (i >> 1) * 1.15;
+    const side = (i & 1 ? 1 : -1) * (0.85 + (i >> 1) * 0.35);
+    const gx = van.pos.x + bx * back + px * side;
+    const gz = van.pos.z + bz * back + pz * side;
+    const gy = CBZ.floorAt ? (+CBZ.floorAt(gx, gz) || 0) : (van.pos.y || 0);
+    cop._swatPassenger = null; cop._swatDriver = false; cop.inCar = false;
+    cop.pos.set(gx, gy, gz); if (CBZ.bodyTeleported) CBZ.bodyTeleported(cop);
+    cop.group.visible = true; cop.state = "fight"; cop.pause = 0.18;
+    cop.shootCD = Math.max(cop.shootCD || 0, 0.30 + rng() * 0.25);
+    cop.curTarget = CBZ.city && CBZ.city.playerActor; cop.sees = false;
+    if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(cop);
+    return true;
+  }
+
+  function deploySwatTeam(van, forced) {
+    if (!van || van._swatDeployed) return 0;
+    van._swatDeployed = true; van.ai = false; van.v = 0;
+    const team = van._swatTeam || [];
     let n = 0;
-    for (let i = 0; i < team.length; i++) {
-      const cop = team[i]; if (!cop || cop.dead) continue;
-      const back = L + 1.0 + (i >> 1) * 1.15;
-      const side = (i & 1 ? 1 : -1) * (0.85 + (i >> 1) * 0.35);
-      cop._swatPassenger = null; cop._swatDriver = false; cop.inCar = false;
-      cop.pos.set(van.pos.x + bx * back + px * side, 0, van.pos.z + bz * back + pz * side); if (CBZ.bodyTeleported) CBZ.bodyTeleported(cop);
-      cop.group.visible = true; cop.state = "fight"; cop.pause = 0;
-      cop.curTarget = CBZ.city && CBZ.city.playerActor; cop.sees = false;
-      if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(cop);
-      n++;
-    }
+    for (let i = 0; i < team.length; i++) if (deployOneSwat(van, i)) n++;
     van.npcDriver = null;
     if (n && !forced && CBZ.city && CBZ.city.note && CBZ.player &&
         Math.hypot(van.pos.x - CBZ.player.pos.x, van.pos.z - CBZ.player.pos.z) < 90) {
@@ -2706,8 +2715,41 @@
       const d = CBZ.player ? Math.hypot(v.pos.x - CBZ.player.pos.x, v.pos.z - CBZ.player.pos.z) : 1e9;
       if (d < 28) { v._swatPhase = "braking"; v.ai = false; }
     } else if (v._swatPhase === "braking") {
-      v.v = Math.max(0, (v.v || 0) - 18 * dt);
-      if (v.v <= 0.4) { v.v = 0; v._swatPhase = "deployed"; deploySwatTeam(v, false); }
+      if (CBZ.carSetBrake) CBZ.carSetBrake(v, true);
+      v.v = Math.max(0, (v.v || 0) - 16 * dt);
+      if (v.v <= 0.4) {
+        v.v = 0;
+        v._swatPhase = "deploying";
+        v._swatDeployIdx = 0;
+        v._swatDeployT = 0.36;    // rear doors unlatch before the entry team files out
+        if (CBZ.city && CBZ.city.note && CBZ.player &&
+            Math.hypot(v.pos.x - CBZ.player.pos.x, v.pos.z - CBZ.player.pos.z) < 90) {
+          CBZ.city.note("A SWAT van arrives, the entry team deploys.", 2.2);
+        }
+      }
+    } else if (v._swatPhase === "deploying") {
+      v.v = 0; v.ai = false;
+      v._swatDeployT = (v._swatDeployT || 0) - dt;
+      if (v._swatDeployT <= 0) {
+        const team = v._swatTeam || [];
+        let exited = false;
+        while (v._swatDeployIdx < team.length) {
+          const idx = v._swatDeployIdx++;
+          if (deployOneSwat(v, idx)) {
+            if (idx === 0 && CBZ.sfxAt) CBZ.sfxAt("door_open", v.pos.x, v.pos.z);
+            exited = true;
+            break;
+          }
+        }
+        if (v._swatDeployIdx >= team.length) {
+          v._swatDeployed = true;
+          v.npcDriver = null;
+          v._swatPhase = "deployed";
+          if (CBZ.carSetBrake) CBZ.carSetBrake(v, false);
+        } else {
+          v._swatDeployT = exited ? (0.30 + rng() * 0.10) : 0.08;
+        }
+      }
     }
   }
   function swatVanReset() { swatVan = null; swatVanCD = 0; svFlashT = 0; }
@@ -2920,6 +2962,13 @@
   // officers still sitting in it. 0 = an empty car: a roadblock unit's men are
   // posted on foot (cityCops, copWitness already asks them), and a unit whose
   // crew got out is a parked car.
+  function forceHolster(c) {
+    if (!c) return;
+    c._beltGun = c.weapon || c._beltGun || (c.swat ? "SMG" : "Pistol");
+    c.armed = false;
+    if (c._weaponProp) c._weaponProp.visible = false;
+    c._weaponPropId = null;
+  }
   function crewIn(car) {
     if (!car || car.dead || car.player) return 0;
     if (car._swatVan) {
@@ -2928,9 +2977,39 @@
       return n;
     }
     if (!car._crewIn) return 0;
+    if (car.occ && car.occ.seats && car.occ.seats.length) {
+      let n = 0;
+      for (let i = 0; i < car.occ.seats.length; i++) {
+        const st = car.occ.seats[i];
+        if (st && !st.gone && !(st.ped && st.ped.dead)) n++;
+      }
+      return n;
+    }
     if (!car.occ || !CBZ.carOccupantCount) return 1;     // no seat record: the driver the car implies
     return CBZ.carOccupantCount(car) | 0;
   }
+  // Promote a patrolling cruiser's seated silhouette into a real police officer
+  // rig inside that exact seat (called when bullets pierce the windshield/side
+  // glass and strike an occupant inside the car).
+  CBZ.cityPoliceSeatPromote = function (car, st) {
+    if (!car || !st || st.gone || !isPoliceCar(car) || !car._crewIn) return null;
+    if (st.ped) return st.ped;
+    const A = arenaW();
+    if (!A || !CBZ.carOccupancySeat) return null;
+    const cop = makeCop(car.pos.x, car.pos.z, false, false);
+    cop._force = true; if (forcePool > 0) forcePool--;
+    cop._unitCar = car;
+    cop._inUnitSeat = car;
+    forceHolster(cop);
+    A.root.add(cop.group);
+    CBZ.cityCops.push(cop);
+    if (!CBZ.carOccupancySeat(car, st.slot, cop, { armed: false })) {
+      const ci = CBZ.cityCops.indexOf(cop); if (ci >= 0) CBZ.cityCops.splice(ci, 1);
+      if (cop.group && cop.group.parent) cop.group.parent.remove(cop.group);
+      return null;
+    }
+    return cop;
+  };
   CBZ.cityPoliceUnits = function () {
     _unitList.length = 0;
     for (let i = 0; i < _patrolCars.length; i++) { const c = _patrolCars[i]; if (crewIn(c) > 0) _unitList.push(c); }
@@ -2992,24 +3071,29 @@
       car._unitShotT = now;                     // a burst is one report
       CBZ.cityCrime(70, { instant: true, law: true, type: "assault-officer", x: P.pos.x, z: P.pos.z });
     }
-    if (!pres) unitRespond(car, seen);
+    if (!pres) unitRespond(car, seen, { kind: kind });
     return true;
   };
 
-  function unitRespond(car, seen) {
+  function unitRespond(car, seen, info) {
     if (!car || car.dead || car.player) return;
     if (car._swatVan) return;                   // the van is already coming for you (maintainSwatVan)
     let r = car._unitResp;
     if (!r) {
-      r = car._unitResp = { phase: "", t: 0, flashT: (car._rbBar && car._rbBar.phase) ? 0.12 : 0, seen: false, at: null, crew: null, lane: false };
+      r = car._unitResp = {
+        phase: "", t: 0, flashT: (car._rbBar && car._rbBar.phase) ? 0.12 : 0,
+        seen: false, at: null, crew: [], lane: false, shotHit: false,
+        reactT: 0, unbuckleT: 0, exitQ: null, exiting: 0,
+      };
       _responding.push(car);
       if (CBZ.cityWakeCar) { try { CBZ.cityWakeCar(car); } catch (e) {} }
       if (CBZ.sfxAt) CBZ.sfxAt("siren", car.pos.x, car.pos.z);
     }
+    if (info && (info.kind === "shot" || info.kind === "blast")) r.shotHit = true;
     r.seen = r.seen || !!seen;
     const P = CBZ.player;
     if (P && P.pos) r.at = { x: P.pos.x, z: P.pos.z };   // where it came from
-    if (r.phase === "out" || crewIn(car) <= 0) return;
+    if (r.phase === "out" || r.phase === "alighting" || r.phase === "unbuckle" || crewIn(car) <= 0) return;
     const pc = P && P.driving && P._vehicle && !P._vehicle.dead ? P._vehicle : null;
     if (pc && r.seen && (g.wanted | 0) >= 1) { if (r.phase !== "pursue") unitPursue(car, pc); }
     else if (r.phase !== "stop") unitStop(car);
@@ -3028,6 +3112,8 @@
     const r = car._unitResp;
     const pi = pursuers.indexOf(car); if (pi >= 0) pursuers.splice(pi, 1);
     r.phase = "stop"; r.t = 0;
+    // Human reaction beat before the brakes lock and officers reach for latches
+    r.reactT = (r.shotHit ? 0.22 : 0.34) + rng() * 0.12;
     car._pursuit = false; car.reckless = false;
     // on its lane the lane AI brakes it like any driver with his foot down
     // (the hold pullout.js uses); off the road after a chase it brakes where
@@ -3038,45 +3124,173 @@
     const i = _responding.indexOf(car); if (i >= 0) _responding.splice(i, 1);
     const pi = pursuers.indexOf(car); if (pi >= 0) pursuers.splice(pi, 1);
     if (car._rbBar && CBZ.emergencyKit) CBZ.emergencyKit.dark(car._rbBar);
+    if (CBZ.carSetBrake) CBZ.carSetBrake(car, false);
     const r = car._unitResp; car._unitResp = null;
-    if (!car.dead && !car.player && r && r.phase !== "out") {
+    if (r && r.crew && (car.dead || car._exploded || car.player)) {
+      for (let k = 0; k < r.crew.length; k++) {
+        const c = r.crew[k];
+        if (!c) continue;
+        if (c._exitingCar) {
+          c._exitingCar = false;
+          if (CBZ.moves && CBZ.moves.carAbort) { try { CBZ.moves.carAbort(c); } catch (e) {} }
+        }
+        if (c._inUnitSeat === car) c._inUnitSeat = null;
+      }
+    }
+    if (!car.dead && !car.player && r && r.phase !== "out" && r.phase !== "alighting") {
       // never got out: back on the beat at the patrol pace, from wherever the chase left it
       car._pursuit = false; car.reckless = false; car.ai = true; car.abandoned = false;
       if (r.phase === "pursue" || !r.lane) car.road = null;     // the lane keeper re-snaps it
       car.baseV = (TRP().cruise ? TRP().cruise[0] : 7) + 2.5;
     }
   }
-  // THE CREW GETS OUT: the seated figures leave the seats and the same number
-  // of officers stand at the doors, drawn from the force like any response.
-  function crewOut(car) {
-    const r = car._unitResp, A = arenaW();
-    const n = Math.max(1, Math.min(4, crewIn(car)));
+  // THE CREW GETS OUT LIKE PEOPLE, NOT TELEPORTERS:
+  // After the car reacts, brakes to a halt, and officers unbuckle, each
+  // surviving officer opens his own real door (staggered ~0.28 s apart),
+  // climbs out over the sill via CBZ.boardingAlight, draws his sidearm once
+  // clear of the doorframe, and leaves the cruiser door swung open behind him.
+  function startCrewExit(car) {
+    const r = car._unitResp;
+    if (!r) return;
     car.v = 0; car.vx = 0; car.vz = 0; car.ai = false; car._pullHoldT = 0; car._pursuit = false;
-    car._crewIn = false;
-    if (CBZ.carOccupancyClear) { try { CBZ.carOccupancyClear(car); } catch (e) {} }
-    // a parked police car now: still the department's (taking it is the 3★
-    // cruiser theft), off the patrol roster so the beat refills, and left where
-    // it stopped (it slides when hit; vehicles.js retires it like any left car)
-    car.police = true; car.abandoned = true;
+    // still the department's (taking it is the 3★ cruiser theft), off the
+    // patrol roster so the beat refills; marked abandoned once the last
+    // officer leaves his seat in stepCrewExit below
+    car.police = true;
     const pi = _patrolCars.indexOf(car); if (pi >= 0) _patrolCars.splice(pi, 1);
     car._patrolCar = false;
-    r.phase = "out"; r.t = 0; r.crew = [];
-    if (!A) return;
+    r.crew = r.crew || [];
+    r.exitQ = [];
+    r.exiting = 0;
+    r.phase = "alighting";
+    r.t = 0;
+    if (car.occ && car.occ.seats && car.occ.seats.length) {
+      let idx = 0;
+      for (let i = 0; i < car.occ.seats.length; i++) {
+        const st = car.occ.seats[i];
+        if (!st || st.gone) continue;
+        if (st.ped && st.ped.dead) continue;           // shot dead in his seat: corpse stays inside
+        const delay = idx === 0 ? 0 : (0.26 * idx + rng() * 0.14);
+        r.exitQ.push({ slot: st.slot, st: st, side: st.side, row: st.row, delay: delay });
+        idx++;
+      }
+    } else {
+      const n = Math.max(1, Math.min(2, crewIn(car)));
+      const slots = ["driver", "shotgun"];
+      for (let k = 0; k < n; k++) {
+        r.exitQ.push({
+          slot: slots[k], st: null,
+          side: k === 0 ? 1 : -1, row: 0,
+          delay: k === 0 ? 0 : (0.26 + rng() * 0.14),
+        });
+      }
+    }
+    if (!r.exitQ.length) {
+      car._crewIn = false;
+      if (CBZ.carSetBrake) CBZ.carSetBrake(car, false);
+      r.phase = "out"; r.t = 0;
+    }
+  }
+  function deployUnitCop(car, r, item) {
+    const A = arenaW();
+    if (!A || !item) return;
+    const st = item.st;
+    // Officer may have been killed through the windshield while waiting his turn
+    if (st && st.ped && st.ped.dead) return;
     const h = car.heading || 0, fx = Math.sin(h), fz = Math.cos(h), rx = Math.cos(h), rz = -Math.sin(h);
-    const hw = ((car.dims && car.dims.width) || 2) * 0.5 + 0.55;
-    const hunt = r.seen && (g.wanted | 0) >= 1;
-    for (let k = 0; k < n; k++) {
-      const side = (k & 1) ? 1 : -1, back = (k >> 1) * 1.1;
-      const x = car.pos.x + rx * side * hw + fx * (0.35 - back), z = car.pos.z + rz * side * hw + fz * (0.35 - back);
-      const cop = makeCop(x, z, false, false);
+    const hw = ((car.dims && car.dims.width) || 2) * 0.5 + 0.62;
+    const side = item.side != null ? item.side : (item.slot === "driver" ? 1 : -1);
+    const back = (item.row || 0) * 0.95;
+    const x = car.pos.x + rx * side * hw + fx * (0.25 - back);
+    const z = car.pos.z + rz * side * hw + fz * (0.25 - back);
+    const gy = CBZ.floorAt ? (+CBZ.floorAt(x, z) || 0) : (car.pos.y || 0);
+    let cop = null;
+    if (st && st.ped && !st.ped.dead) {
+      cop = st.ped;
+      if (CBZ.carSeats && CBZ.carSeats.release) { try { CBZ.carSeats.release(car, item.slot); } catch (e) {} }
+      if (cop._npcAttached && CBZ.cityUnseat) {
+        try { CBZ.cityUnseat(cop, { x: x, z: z, y: gy, state: "walk" }); } catch (e) {}
+      }
+      cop.inCar = null; cop.controlled = false; cop._occCar = null; cop._occSeat = null; cop._inUnitSeat = null;
+      st.ped = null; st.spawned = false; st.frozen = false; st.gone = true;
+      if (st.blob) st.blob.visible = false;
+      if (car.occ) car.occ.rigs = Math.max(0, car.occ.rigs - 1);
+    } else {
+      if (st) {
+        st.gone = true;
+        if (st.blob) st.blob.visible = false;
+      } else {
+        if (item.slot === "driver" && car._occDriver) car._occDriver.visible = false;
+        if (item.slot === "shotgun" && car._occPass) car._occPass.visible = false;
+      }
+      cop = makeCop(x, z, false, false);
       cop._force = true; if (forcePool > 0) forcePool--;
       cop._unitCar = car;
-      if (car.pos.y) cop.pos.y = car.pos.y;
+      if (gy) cop.pos.y = gy;
       A.root.add(cop.group);
       CBZ.cityCops.push(cop);
-      r.crew.push(cop);
+    }
+    if (r.crew.indexOf(cop) < 0) r.crew.push(cop);
+    forceHolster(cop);
+    cop._exitingCar = true;
+    cop._inUnitSeat = null;
+    cop.sees = false; cop.speed = 0; cop.curTarget = null; cop.npcTarget = null; cop.rage = null;
+    r.exiting = (r.exiting || 0) + 1;
+    let finished = false;
+    function finishExit() {
+      if (finished) return;
+      finished = true;
+      r.exiting = Math.max(0, (r.exiting || 0) - 1);
+      cop._exitingCar = false;
+      if (cop.dead) return;
+      drawGun(cop, "unit");
+      cop.shootCD = Math.max(cop.shootCD || 0, 0.28 + rng() * 0.26);
+      const hunt = r.seen && (g.wanted | 0) >= 1;
       if (hunt && CBZ.cityCopSawCrime) CBZ.cityCopSawCrime(cop);
       else if (r.at) goSearch(cop, r.at);
+    }
+    let alighted = false;
+    if (CBZ.boardingAlight) {
+      try {
+        alighted = !!CBZ.boardingAlight(cop, car, item.slot, {
+          fast: false, victim: false, leaveOpen: true,
+          exit: { x: x, z: z, y: gy },
+          onDone: finishExit,
+          onAbort: finishExit,
+        });
+      } catch (e) { alighted = false; }
+    }
+    if (!alighted) {
+      cop.pos.set(x, gy, z);
+      if (cop.group) { cop.group.position.copy(cop.pos); cop.group.visible = true; }
+      if (CBZ.bodyTeleported) CBZ.bodyTeleported(cop);
+      finishExit();
+    }
+  }
+  function stepCrewExit(car, dt) {
+    const r = car._unitResp;
+    if (!r) return;
+    car.v = 0; car.vx = 0; car.vz = 0; car.ai = false; car._pullHoldT = 0;
+    const q = r.exitQ || [];
+    for (let i = 0; i < q.length; i++) q[i].delay -= dt;
+    for (let i = 0; i < q.length; ) {
+      if (q[i].delay <= 0) {
+        const item = q.splice(i, 1)[0];
+        deployUnitCop(car, r, item);
+      } else i++;
+    }
+    if (!q.length) {
+      car._crewIn = false;
+      car.abandoned = true;
+      // Clear any leftover unpromoted blobs if all slots processed
+      if (!car.occ) {
+        if (car._occDriver) car._occDriver.visible = false;
+        if (car._occPass) car._occPass.visible = false;
+      }
+      if ((r.exiting || 0) <= 0) {
+        if (CBZ.carSetBrake) CBZ.carSetBrake(car, false);
+        r.phase = "out"; r.t = 0;
+      }
     }
   }
   // a unit off the lane AI rolling to a stop along its heading, against the
@@ -3111,10 +3325,41 @@
         else { unitStandDown(car); continue; }
       }
       if (r.phase === "stop") {
+        // Brief reaction delay before slamming the brakes / reaching for the latch
+        if (r.reactT > 0) {
+          r.reactT = Math.max(0, r.reactT - dt);
+          if (!r.lane && (car.v || 0) > 0.1) coast(car, dt, 2.5);
+          continue;
+        }
+        if (CBZ.carSetBrake) CBZ.carSetBrake(car, true);
         if (r.lane && r.t > 5) r.lane = false;          // a lane that will not let it stop: brake where it is
         if (r.lane && car.ai && car.road) car._pullHoldT = 0.5;
-        else { car.ai = false; coast(car, dt, 8); }     // ~0.8 g on the brakes
-        if ((car.v || 0) <= 0.4) crewOut(car);
+        else { car.ai = false; coast(car, dt, 8.5); }   // ~0.85 g on the brakes
+        if ((car.v || 0) <= 0.35) {
+          car.v = 0; car.vx = 0; car.vz = 0; car.ai = false; car._pullHoldT = 0;
+          r.phase = "unbuckle";
+          r.t = 0;
+          r.unbuckleT = (r.shotHit ? 0.28 : 0.42) + rng() * 0.14;
+        }
+        continue;
+      }
+      if (r.phase === "unbuckle") {
+        car.v = 0; car.vx = 0; car.vz = 0; car.ai = false; car._pullHoldT = 0;
+        if (CBZ.carSetBrake) CBZ.carSetBrake(car, true);
+        r.unbuckleT -= dt;
+        if (r.unbuckleT <= 0) {
+          if (crewIn(car) <= 0) {
+            car._crewIn = false; car.police = true; car.abandoned = true;
+            if (CBZ.carSetBrake) CBZ.carSetBrake(car, false);
+            r.phase = "out"; r.t = 0;
+          } else {
+            startCrewExit(car);
+          }
+        }
+        continue;
+      }
+      if (r.phase === "alighting") {
+        stepCrewExit(car, dt);
         continue;
       }
       if (r.phase === "out") {
@@ -3666,6 +3911,11 @@
       // ---- AT A CAR DOOR (city/pullout.js): the door beats have his body
       // until whoever was in that seat is out on the pavement
       if (c._pulling) { c.sees = true; c.speed = 0; c.rage = null; continue; }
+      // ---- SEATED IN A CRUISER OR CLIMBING OUT THROUGH ITS DOOR:
+      // vehicles.js / moves_posture.js owns his body until his feet clear the door
+      if (c._inUnitSeat || c._exitingCar || (CBZ.moves && CBZ.moves.carBeat && CBZ.moves.carBeat(c))) {
+        c.sees = false; c.curTarget = null; c.npcTarget = null; c.speed = 0; c.rage = null; continue;
+      }
       // ---- ON THE PAVEMENT (a lunge that missed, a blow that dropped him):
       // STRIKE's fall has the rig and gets him up in its own time
       if (c.ko > 0) { c.speed = 0; if (_near) animChar(c.char, 0, dt); continue; }

@@ -415,8 +415,8 @@
       try {
         const hw = Math.max(rec.hw, 0.008), hh = Math.max(rec.hh, 0.008), hd = Math.max(rec.hd, 0.008);
         CBZ.debris.shatterBox({ minX: rec.x - hw, maxX: rec.x + hw, minY: rec.y - hh, maxY: rec.y + hh, minZ: rec.z - hd, maxZ: rec.z + hd },
-          rec.mesh.material, { kind: "glass", at: hit ? { x: hit.x, y: hit.y, z: hit.z } : { x: rec.x, y: rec.y, z: rec.z },
-            dir: { x: hit ? hit.dx || 0 : 0, y: 0.1, z: hit ? hit.dz || 0 : 0 }, power: 0.9, maxPieces: 15, speed: 2.3 });
+          rec.mesh.material, { kind: "glass", glassStyle: "tempered", at: hit ? { x: hit.x, y: hit.y, z: hit.z } : { x: rec.x, y: rec.y, z: rec.z },
+            dir: { x: hit ? hit.dx || 0 : 0, y: 0.1, z: hit ? hit.dz || 0 : 0 }, power: 0.95, maxPieces: 18, speed: 2.5 });
       } catch (e) {}
     }
     const Pl = P();

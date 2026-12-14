@@ -684,10 +684,21 @@
     }
 
     // ---- THE CITY REACTS to the round itself (props.js: lamps shatter,
-    // hydrants geyser; cityevents.js: a gunshot is a wide sharp scare)
+    // hydrants geyser; cityevents.js: a gunshot is a wide sharp scare;
+    // buildings.js: NPC gunfights shatter windows in their line of fire)
     if (CBZ.game && CBZ.game.mode === "city" && opts.muzzle !== false) {
       if (CBZ.cityShootProp) CBZ.cityShootProp(from, to);
       if (CBZ.cityPostEvent) CBZ.cityPostEvent({ type: "gunshot", pos: from, radius: 40, intensity: 0.9 });
+      if (!mine && CBZ.cityShatterRay) {
+        const cam = CBZ.camera && CBZ.camera.position;
+        if (!cam || (from.x - cam.x) * (from.x - cam.x) + (from.z - cam.z) * (from.z - cam.z) < 85 * 85) {
+          const gdx = to.x - from.x, gdy = to.y - from.y, gdz = to.z - from.z;
+          const gl = Math.hypot(gdx, gdy, gdz);
+          if (gl > 0.3 && gl < 110) {
+            try { CBZ.cityShatterRay(from.x, from.y, from.z, gdx / gl, gdy / gl, gdz / gl, gl, true, { directPlayer: false }); } catch (e) {}
+          }
+        }
+      }
     }
 
     // A MISS IS DRAWN MISSING. A caller whose roll said "missed" but who aims
@@ -862,6 +873,25 @@
     _hp3.x = r.ox + r.dx * r.len; _hp3.y = r.oy + r.dy * r.len; _hp3.z = r.oz + r.dz * r.len;
     _hn3.x = -r.dx; _hn3.y = -r.dy; _hn3.z = -r.dz;
     const pw = Math.min(2, 0.6 + r.mm / 12);
+    // If enemy rounds hit your car's greenhouse glass, crack/shatter the real windshield/windows!
+    if (P.driving && V === P._vehicle && CBZ.carGlassRay && CBZ.carGlass && CBZ.carGlass.hit) {
+      const ox = _hp3.x - r.dx * 3.5, oy = _hp3.y - r.dy * 3.5, oz = _hp3.z - r.dz * 3.5;
+      const gp = CBZ.carGlassRay(V, ox, oy, oz, r.dx, r.dy, r.dz, 0);
+      if (gp) {
+        const gx = ox + r.dx * gp.tIn, gy = oy + r.dy * gp.tIn, gz = oz + r.dz * gp.tIn;
+        CBZ.carGlass.hit(V, {
+          pane: gp.paneIn || null,
+          point: { x: gx, y: gy, z: gz },
+          normal: gp.nIn || _hn3,
+          dir: { x: r.dx, y: r.dy, z: r.dz },
+          cal: Math.max(0.75, r.mm / 9),
+          mm: r.mm,
+          dist: 2,
+          directPlayer: true,
+        });
+        return;
+      }
+    }
     CBZ.bulletImpact(_hp3, _hn3, { kind: "spark", power: pw });
     if (V.color != null) CBZ.bulletImpact(_hp3, _hn3, { kind: "chip", power: pw * 0.8, color: V.color });
     CBZ.bulletHole(_hp3, _hn3, { mm: r.mm, parent: grp, car: true, noProp: true, dir: { x: r.dx, y: r.dy, z: r.dz } });
@@ -1065,15 +1095,34 @@
        settle, never stretched boxes. */
     const D = CBZ.debris;
     if (D) {
-      const mat = opts.material ? (Array.isArray(opts.material) ? opts.material[0] : opts.material) : null;
+      const matRaw = opts.material ? (Array.isArray(opts.material) ? opts.material[0] : opts.material) : null;
+      const mat = typeof matRaw === "string" ? null : matRaw;
       let surf = null;
       if (opts.surface) surf = opts.surface;             // a debris.js kind, stated outright
+      else if (typeof matRaw === "string") surf = D.kindOf(matRaw, opts.object || null);
       else if (mat) surf = D.kindOf(mat, opts.object || null);
       else if (kind === "dust") surf = "dirt";
       else if (kind === "wood") surf = "wood";
       else if (kind === "chip") surf = "paint";
       if (surf && surf !== "metal") {
         const px = pos.x + _vn.x * 0.03, py = pos.y + _vn.y * 0.03, pz = pos.z + _vn.z * 0.03;
+        if (surf === "glass") {
+          if (D.glassSpray) {
+            D.glassSpray(px, py, pz, {
+              style: opts.glassStyle || "laminated",
+              color: opts.color != null ? opts.color : 0xe4f7fc,
+              dir: opts.dir || _vn,
+              power: 0.65 + 0.35 * power,
+              spread: opts.spread || 0.16,
+              cascade: !!opts.cascade,
+            });
+          } else {
+            D.chips(px, py, pz, { kind: "glass", color: opts.color != null ? opts.color : 0xe4f7fc,
+              count: Math.min(12, 5 + Math.round(4 * power)), dir: _vn, power: 0.65 + 0.35 * power,
+              size: 0.024, spread: 0.22, dust: false });
+          }
+          return;
+        }
         if (surf === "paint") {
           D.chips(px, py, pz, { kind: "plastic", color: opts.color, count: Math.min(8, 2 + Math.round(3 * power)),
             dir: _vn, power: 0.6 + 0.3 * power, size: 0.022, spread: 0.2, dust: false });
@@ -1086,7 +1135,7 @@
           D.chips(px, py, pz, { kind: surf, material: mat || undefined,
             color: opts.color != null ? opts.color : (mat ? undefined : (kind === "dust" ? 0xc8b48c : undefined)),
             count: Math.min(8, 3 + Math.round(2.5 * power)), dir: _vn, power: 0.5 + 0.35 * power,
-            size: surf === "glass" ? 0.012 : 0.011, spread: 0.3,
+            size: 0.011, spread: 0.3,
             radius: 0.05 + 0.03 * power, dustLife: 0.32, dustScale: 0.55, dustGrow: 0.45 });
         }
         return;
@@ -1412,10 +1461,146 @@
     return (CBZ.freeCanvasAfterUpload ? CBZ.freeCanvasAfterUpload(tex) : tex);
   }
 
-  let holeMat = null, holeMatMounted = null, holeInst = null, aTileI = null, aClipI = null;
+  let holeMat = null, holeMatMounted = null, holeMatGlass = null, holeInst = null, aTileI = null, aClipI = null;
   const tileGeos = {};          // kind → PlaneGeometry carrying aTile per VERTEX (fallback mounted holes)
   const HOLE_ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
   const _holeNoop = function () {};
+  function paintGlassCraterTex(seed) {
+    // High-resolution 512x512 laminated auto-glass bullet fracture crater:
+    // crushed white Hertzian pulverization cone + jagged dark puncture bore +
+    // high-contrast double-refraction radial cracks (dark internal shadow +
+    // luminous ice-white specular fracture edge) + irregular polygonal rings
+    // + subtle tilted-facet sky sheen.
+    const S = 512, c = document.createElement("canvas");
+    c.width = S; c.height = S;
+    const x = c.getContext("2d");
+    x.clearRect(0, 0, S, S);
+    let rs = (seed * 2654435761 + 1013904223) & 0x7fffffff;
+    const r = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
+    const cx = S * 0.5, cy = S * 0.5, maxR = S * 0.46;
+    const nSpokes = 17 + ((r() * 5) | 0);
+    const wts = []; let sumW = 0;
+    for (let i = 0; i < nSpokes; i++) { const w = 0.52 + r() * 1.15; wts.push(w); sumW += w; }
+    const spokes = [];
+    let acc = r() * Math.PI * 2;
+    for (let i = 0; i < nSpokes; i++) {
+      const a = acc; acc += (wts[i] / sumW) * Math.PI * 2;
+      const len = maxR * (0.46 + r() * 0.48);
+      const pts = [[cx, cy]];
+      let curA = a;
+      for (let st = 1; st <= 5; st++) {
+        curA += (r() - 0.5) * 0.14;
+        const rr = len * (st / 5);
+        pts.push([cx + Math.cos(curA) * rr, cy + Math.sin(curA) * rr]);
+      }
+      spokes.push({ a, len, pts });
+    }
+    const ringFracs = [0.13, 0.24, 0.39, 0.56, 0.74];
+    const ringPts = [];
+    for (let ri = 0; ri < ringFracs.length; ri++) {
+      const arr = [];
+      for (let i = 0; i < nSpokes; i++) {
+        const sp = spokes[i];
+        const dist = sp.len * Math.min(0.92, ringFracs[ri] * (0.76 + r() * 0.48));
+        const f = Math.min(sp.pts.length - 1.001, (dist / sp.len) * (sp.pts.length - 1));
+        const idx = f | 0, t = f - idx, p0 = sp.pts[idx], p1 = sp.pts[idx + 1];
+        arr.push({ x: p0[0] + (p1[0] - p0[0]) * t, y: p0[1] + (p1[1] - p0[1]) * t, ok: dist < sp.len * 0.90 && (ri < 3 || r() < 0.65) });
+      }
+      ringPts.push(arr);
+    }
+    // Tilted laminated glass wedge sheen near core
+    for (let ri = 0; ri < 3; ri++) {
+      for (let i = 0; i < nSpokes; i++) {
+        if (r() > 0.52) continue;
+        const j = (i + 1) % nSpokes;
+        const a0 = ri === 0 ? { x: cx, y: cy, ok: true } : ringPts[ri - 1][i];
+        const b0 = ri === 0 ? { x: cx, y: cy, ok: true } : ringPts[ri - 1][j];
+        const a1 = ringPts[ri][i], b1 = ringPts[ri][j];
+        if (!a1.ok || !b1.ok) continue;
+        const op = ri === 0 ? (0.28 + r() * 0.24) : (0.12 + r() * 0.16);
+        x.fillStyle = r() < 0.35 ? ("rgba(14,32,44," + op.toFixed(3) + ")") : ("rgba(235,250,255," + op.toFixed(3) + ")");
+        x.beginPath(); x.moveTo(a0.x, a0.y); x.lineTo(a1.x, a1.y); x.lineTo(b1.x, b1.y);
+        if (ri > 0) x.lineTo(b0.x, b0.y);
+        x.closePath(); x.fill();
+      }
+    }
+    function strokeCrack(pts, w0, w1, alpha) {
+      x.lineCap = "round"; x.lineJoin = "round";
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const p0 = pts[i], p1 = pts[i + 1], f = i / Math.max(1, pts.length - 1);
+        const w = w0 + (w1 - w0) * f, a = alpha * (1 - f * 0.42);
+        const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dl = Math.hypot(dx, dy) || 1;
+        const ox = -dy / dl * 1.5, oy = dx / dl * 1.5;
+        x.strokeStyle = "rgba(8,20,30," + (a * 0.72).toFixed(3) + ")";
+        x.lineWidth = w * 1.4;
+        x.beginPath(); x.moveTo(p0[0] + ox, p0[1] + oy); x.lineTo(p1[0] + ox, p1[1] + oy); x.stroke();
+        x.strokeStyle = "rgba(248,254,255," + Math.min(1, a * 1.05).toFixed(3) + ")";
+        x.lineWidth = w;
+        x.beginPath(); x.moveTo(p0[0], p0[1]); x.lineTo(p1[0], p1[1]); x.stroke();
+      }
+    }
+    for (let ri = 0; ri < ringPts.length; ri++) {
+      const rp = ringPts[ri];
+      const al = ri === 0 ? 0.96 : ri === 1 ? 0.88 : ri === 2 ? 0.74 : ri === 3 ? 0.56 : 0.36;
+      const w = ri === 0 ? 2.6 : ri === 1 ? 2.0 : ri === 2 ? 1.5 : 1.15;
+      for (let i = 0; i < nSpokes; i++) {
+        const j = (i + 1) % nSpokes;
+        if (!rp[i].ok || !rp[j].ok) continue;
+        if (ri >= 3 && r() < 0.32) continue;
+        const mx = (rp[i].x + rp[j].x) * 0.5 + (r() - 0.5) * (5 + ri * 3.5);
+        const my = (rp[i].y + rp[j].y) * 0.5 + (r() - 0.5) * (5 + ri * 3.5);
+        strokeCrack([[rp[i].x, rp[i].y], [mx, my], [rp[j].x, rp[j].y]], w, w * 0.85, al);
+      }
+    }
+    for (let i = 0; i < nSpokes; i++) {
+      const sp = spokes[i];
+      strokeCrack(sp.pts, 3.2 + r() * 1.2, 0.9, 0.98);
+      if (r() < 0.7 && sp.pts.length >= 4) {
+        const bp = sp.pts[2 + ((r() * 2) | 0)];
+        const ba = sp.a + (r() < 0.5 ? -1 : 1) * (0.24 + r() * 0.32);
+        const blen = sp.len * (0.24 + r() * 0.28);
+        const bend = [bp[0] + Math.cos(ba) * blen, bp[1] + Math.sin(ba) * blen];
+        if (Math.hypot(bend[0] - cx, bend[1] - cy) < maxR * 0.98) {
+          strokeCrack([bp, [bp[0] + Math.cos(ba) * blen * 0.5, bp[1] + Math.sin(ba) * blen * 0.5], bend], 1.8, 0.65, 0.84);
+        }
+      }
+    }
+    // Crushed milky-white laminated PVB Hertzian impact cone
+    const h2 = x.createRadialGradient(cx, cy, 4, cx, cy, 48);
+    h2.addColorStop(0.0, "rgba(255,255,255,0.98)");
+    h2.addColorStop(0.32, "rgba(235,248,254,0.86)");
+    h2.addColorStop(0.62, "rgba(210,236,246,0.34)");
+    h2.addColorStop(1.0, "rgba(200,230,242,0)");
+    x.fillStyle = h2; x.beginPath(); x.arc(cx, cy, 48, 0, Math.PI * 2); x.fill();
+    for (let i = 0; i < 24; i++) {
+      const a = r() * Math.PI * 2, d = 6 + r() * 26, sz = 3 + r() * 7;
+      x.fillStyle = r() < 0.72 ? "rgba(248,254,255,0.94)" : "rgba(180,224,238,0.72)";
+      x.beginPath();
+      x.moveTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d);
+      x.lineTo(cx + Math.cos(a + 0.35) * (d + sz), cy + Math.sin(a + 0.35) * (d + sz));
+      x.lineTo(cx + Math.cos(a - 0.25) * (d + sz * 0.7), cy + Math.sin(a - 0.25) * (d + sz * 0.7));
+      x.closePath(); x.fill();
+    }
+    // Dark jagged through-bore right at the impact center
+    x.fillStyle = "rgba(6,10,14,0.96)";
+    x.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2, rr = 8 + r() * 5.5;
+      const px = cx + Math.cos(a) * rr, py = cy + Math.sin(a) * rr;
+      if (i === 0) x.moveTo(px, py); else x.lineTo(px, py);
+    }
+    x.closePath(); x.fill();
+    // Circular edge mask so quad edges never show
+    x.globalCompositeOperation = "destination-in";
+    const mk = x.createRadialGradient(cx, cy, maxR * 0.72, cx, cy, S * 0.49);
+    mk.addColorStop(0, "rgba(255,255,255,1)"); mk.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = mk; x.fillRect(0, 0, S, S);
+    x.globalCompositeOperation = "source-over";
+    const tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = 4;
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    return (CBZ.freeCanvasAfterUpload ? CBZ.freeCanvasAfterUpload(tex) : tex);
+  }
   function tileOff(kind, out, o) {
     const t = TILE[kind] | 0;
     out[o] = (t % AT_COLS) / AT_COLS;
@@ -1443,6 +1628,19 @@
       polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
     });
     holeMatMounted._shared = true;
+    // Dedicated 512px high-res laminated glass spiderweb crater material (unlit so
+    // bright fractured white lines read crisply even on shaded windshields!)
+    holeMatGlass = [
+      new THREE.MeshBasicMaterial({
+        map: paintGlassCraterTex(19), transparent: true, depthWrite: false, opacity: 0.96, side: THREE.DoubleSide,
+        polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+      }),
+      new THREE.MeshBasicMaterial({
+        map: paintGlassCraterTex(53), transparent: true, depthWrite: false, opacity: 0.96, side: THREE.DoubleSide,
+        polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+      }),
+    ];
+    holeMatGlass[0]._shared = holeMatGlass[1]._shared = true;
     const g = new THREE.PlaneGeometry(1, 1);
     aTileI = new THREE.InstancedBufferAttribute(new Float32Array(HOLE_MAX * 2), 2);
     aTileI.setUsage(THREE.DynamicDrawUsage);
@@ -1781,7 +1979,12 @@
     let bestHit = null;
     if (parent !== scene) {
       if (parent.updateWorldMatrix) parent.updateWorldMatrix(true, true);
-      gatherHoleMeshes(parent, !!opts.car, _hTgt);
+      if (opts.hostMesh && opts.hostMesh.isMesh && opts.hostMesh.visible && opts.hostMesh.geometry) {
+        _hTgt.length = 0;
+        _hTgt.push(opts.hostMesh);
+      } else {
+        gatherHoleMeshes(parent, !!opts.car, _hTgt);
+      }
       if (!_hTgt.length) return null;
       if (opts.dir && (opts.dir.x || opts.dir.y || opts.dir.z)) {
         _hd.set(opts.dir.x, opts.dir.y, opts.dir.z);
@@ -1814,8 +2017,8 @@
     // street-level hit with a wall-style normal → the pock lies FLAT on the
     // asphalt; mounted bodywork is exempt (a rocker-panel hole is vertical).
     if (!opts.exact && pos.y < 0.2 && Math.abs(_hn.y) < 0.5 && parent === scene) _hn.set(0, 1, 0);
-    let s = boreMm(opts) * 0.001 * SPREAD[kind] * (0.85 + rng() * 0.3);
-    if (kind === "glass") s = Math.min(0.32, s);
+    let s = opts.exactSize != null ? opts.exactSize : boreMm(opts) * 0.001 * SPREAD[kind] * (0.85 + rng() * 0.3);
+    if (kind === "glass" && opts.exactSize == null) s = Math.min(0.42, Math.max(0.24, s));
     // FLUSH: a hair along the TRUE normal (never a visible gap edge-on) and
     // polygonOffset wins the depth test.
     const off = Math.max(parent !== scene ? 0.003 : 0.002, Math.min(0.006, s * 0.03));
@@ -1917,6 +2120,8 @@
       }
       const tilePair = [0, 0];
       tileOff(kind, tilePair, 0);
+      const useHiGlass = !!(hitGlass && holeMatGlass && holeMatGlass.length);
+      const matPick = useHiGlass ? holeMatGlass[(seq + ((rng() * holeMatGlass.length) | 0)) % holeMatGlass.length] : holeMatMounted;
       for (let i = 0; i < hosts.length; i++) {
         const host = hosts[i], W = hostW[i], geo = host.geometry;
         if (!geo.boundingSphere) geo.computeBoundingSphere();
@@ -1931,16 +2136,23 @@
         const posArr = new Float32Array(proj.n * 3), nrmArr = new Float32Array(proj.n * 3);
         if (!SD.refit(proj, geo, pOff, posArr, nrmArr)) continue;
         const uvArr = new Float32Array(proj.n * 2);
-        for (let v = 0; v < proj.n; v++) {
-          uvArr[v * 2] = proj.uv[v * 2] * 0.25 + tilePair[0];
-          uvArr[v * 2 + 1] = proj.uv[v * 2 + 1] * 0.5 + tilePair[1];
+        if (useHiGlass) {
+          for (let v = 0; v < proj.n; v++) {
+            uvArr[v * 2] = proj.uv[v * 2];
+            uvArr[v * 2 + 1] = proj.uv[v * 2 + 1];
+          }
+        } else {
+          for (let v = 0; v < proj.n; v++) {
+            uvArr[v * 2] = proj.uv[v * 2] * 0.25 + tilePair[0];
+            uvArr[v * 2 + 1] = proj.uv[v * 2 + 1] * 0.5 + tilePair[1];
+          }
         }
         const pGeo = new THREE.BufferGeometry();
         pGeo.setAttribute("position", new THREE.BufferAttribute(posArr, 3));
         pGeo.setAttribute("normal", new THREE.BufferAttribute(nrmArr, 3));
         pGeo.setAttribute("uv", new THREE.BufferAttribute(uvArr, 2));
         pGeo.computeBoundingSphere();
-        const pm = new THREE.Mesh(pGeo, holeMatMounted);
+        const pm = new THREE.Mesh(pGeo, matPick);
         pm.matrixAutoUpdate = false;
         pm.raycast = _holeNoop;
         pm.castShadow = false;
@@ -2008,6 +2220,23 @@
       }
     }
     if (cleared) holeInst.instanceMatrix.needsUpdate = true;
+    return cleared;
+  };
+  // Remove any mounted bullet holes attached to a specific mesh (e.g. a shattered car window)
+  CBZ.bulletHolesClearOnObject = function (obj) {
+    if (!obj) return 0;
+    let cleared = 0;
+    for (let i = mounted.length - 1; i >= 0; i--) {
+      const r = mounted[i];
+      if (!r || !r.pieces) continue;
+      let match = false;
+      for (let k = 0; k < r.pieces.length; k++) {
+        let h = r.pieces[k].host;
+        while (h) { if (h === obj) { match = true; break; } h = h.parent; }
+        if (match) break;
+      }
+      if (match) { dropMounted(i); cleared++; }
+    }
     return cleared;
   };
   // wipe every pock (new run / world rebuild) — pools survive, marks don't

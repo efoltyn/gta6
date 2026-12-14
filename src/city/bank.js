@@ -805,7 +805,7 @@
       // tellers". It was a picture over the counter; now a pane you can
       // shoot out, and until you do, a wall (the slot under it still passes
       // a hand: physics.js wallBetween lets counter glass above the waist by)
-      if (CBZ.cityRegisterGlass) CBZ.cityRegisterGlass(group, p.x, yC, p.z, pw, hgt, pd, 0, 0, { view: true, solid: true });
+      if (CBZ.cityRegisterGlass) CBZ.cityRegisterGlass(group, p.x, yC, p.z, pw, hgt, pd, 0, 0, { view: true, solid: true, laminated: true });
       else { const gl = box(pw, hgt, pd, mats().glass); gl.position.set(p.x, yC, p.z); group.add(gl); }
     };
 
@@ -1199,7 +1199,7 @@
       // the GLASS partition above the counter — registered as real city glass so
       // a heist round shatters it like any window (the bank's a target, after all).
       if (CBZ.cityRegisterGlass) {
-        CBZ.cityRegisterGlass(group, rc.x + inx * 0.02, 1.75, rc.z + inz * 0.02, rgw - 0.1, 1.1, rgd - 0.1, 0, 0, { solid: true });
+        CBZ.cityRegisterGlass(group, rc.x + inx * 0.02, 1.75, rc.z + inz * 0.02, rgw - 0.1, 1.1, rgd - 0.1, 0, 0, { solid: true, laminated: true });
       } else {
         const gl = box(rgw - 0.1, 1.1, rgd - 0.1, m.glass);
         gl.position.set(rc.x, 1.75, rc.z); group.add(gl);

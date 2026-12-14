@@ -522,6 +522,21 @@
 
     // pass 2: emit body cells by material (door + bed cells skipped)
     const acc = { paint: new Acc(), paintU: new Acc(), glass: new Acc(), trim: new Acc(), under: new Acc() };
+    // Per-pane glass accumulators so intact cars still draw ONE merged glass mesh
+    // while crashdeform.js CBZ.carGlass can split out exact windshield / rear /
+    // quarter / roof panes on the first shot or impact (zero draw-call cost intact).
+    const gPanes = { windshield: new Acc(), rear: new Acc(), roof: new Acc(), quarterL: new Acc(), quarterR: new Acc() };
+    function glassPaneKey(s, b, side) {
+      const zc = (zs[s] + zs[s + 1]) / 2;
+      const gmin = Math.min(secs[s].g, secs[s + 1].g);
+      if (b >= 11) {
+        if (gmin >= 0.999) return "roof";
+        if (zc > zRoofF) return "windshield";
+        if (zc < zRoofR) return "rear";
+        return "roof";
+      }
+      return side > 0 ? "quarterL" : "quarterR";
+    }
     // the lid's own buckets: outer paint, its glass (a tailgate's backlight),
     // and the dark inner skin you see when it stands open
     const lacc = lid ? { paint: new Acc(), glass: new Acc(), dark: new Acc() } : null;
@@ -549,8 +564,9 @@
           // S.flat: faceted on purpose (the stainless wedge truck) — face normals
           const n = S.flat ? [null, null, null, null] : [q[4], q[5], q[6], q[7]].map((ix) => normalAt(ix[0], ix[1], gid, side));
           if (cellLid(s, b)) { lidCell(q, n, m === "paintU" ? "paint" : m); continue; }
-          if (triArea2(q[0], q[1], q[2]) > 1e-9) acc[m].tri(q[0], q[1], q[2], n[0], n[1], n[2]);
-          if (triArea2(q[0], q[2], q[3]) > 1e-9) acc[m].tri(q[0], q[2], q[3], n[0], n[2], n[3]);
+          const dst = m === "glass" ? gPanes[glassPaneKey(s, b, side)] : acc[m];
+          if (triArea2(q[0], q[1], q[2]) > 1e-9) dst.tri(q[0], q[1], q[2], n[0], n[1], n[2]);
+          if (triArea2(q[0], q[2], q[3]) > 1e-9) dst.tri(q[0], q[2], q[3], n[0], n[2], n[3]);
         }
       }
     }
@@ -888,8 +904,22 @@
     // pass 6: PANEL DETAIL — shut lines, cowl, wipers, antenna (trim bucket)
     if (S.details !== false) addDetails(S, SH, acc.trim, doors, zs, lidOut);
 
+    // Assemble body glass contiguously by pane so intact cars keep 1 draw call
+    // while preserving exact [vertexStart, vertexCount] slices per window pane.
+    const glassRanges = {};
+    const gKeys = ["windshield", "rear", "roof", "quarterL", "quarterR"];
+    for (let gi = 0; gi < gKeys.length; gi++) {
+      const k = gKeys[gi], src = gPanes[k];
+      if (!src.p.length) continue;
+      const start = acc.glass.p.length / 3;
+      const count = src.p.length / 3;
+      for (let j = 0; j < src.p.length; j++) { acc.glass.p.push(src.p[j]); acc.glass.n.push(src.n[j]); }
+      glassRanges[k] = [start, count];
+    }
+
     const geos = {};
     for (const k in acc) geos[k] = acc[k].geo();
+    if (geos.glass) geos.glass._cbzGlassPanes = glassRanges;
     const out = { geos: geos, doors: doorOut, lid: lidOut, section: SH.section, shape: SH, stations: zs, secs: secs };
     CBZ.carBody.last = out;          // the most recent loft (node checks / debugging)
     return out;

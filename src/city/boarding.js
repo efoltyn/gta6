@@ -738,7 +738,69 @@
     _posed.length = 0;
   }
 
+  // TACTICAL / BAIL DOORS LEFT OPEN: when an officer or panicked occupant climbs
+  // out of a stopped car without pausing to slam the door behind them, the door
+  // stays swung open naturally instead of snapping shut on frame 1 — and eases
+  // shut cleanly if the car starts rolling, is taken by the player, or someone
+  // else starts using that door.
+  const keptOpenDoors = [];
+  function keepDoorOpen(veh, seat, t) {
+    if (!veh || !seat) return;
+    const leaf = leafFor(veh, seat);
+    if (!leaf) return;
+    const doorId = seat.doorId || seat.id;
+    const openT = t == null ? 0.96 : Math.max(0.1, Math.min(1, t));
+    for (let i = 0; i < keptOpenDoors.length; i++) {
+      const k = keptOpenDoors[i];
+      if (k.veh === veh && k.doorId === doorId) { k.leaf = leaf; k.seat = seat; k.t = openT; k.closing = false; return; }
+    }
+    keptOpenDoors.push({ veh: veh, seat: seat, leaf: leaf, doorId: doorId, t: openT, closing: false });
+  }
+  function releaseKeptDoor(veh, doorId) {
+    for (let i = keptOpenDoors.length - 1; i >= 0; i--) {
+      const k = keptOpenDoors[i];
+      if (k.veh === veh && (!doorId || k.doorId === doorId)) keptOpenDoors.splice(i, 1);
+    }
+  }
+  function stepKeptDoors(dt) {
+    if (!keptOpenDoors.length) return;
+    const MV = CBZ.moves;
+    for (let i = keptOpenDoors.length - 1; i >= 0; i--) {
+      const k = keptOpenDoors[i], v = k.veh;
+      if (!v || v.dead || v._exploded || !v.group || !v.group.parent) { keptOpenDoors.splice(i, 1); continue; }
+      // Hand off cleanly if the player or another alighting/boarding body took this door
+      if (pArc && pArc.car === v && (pArc.seat && (pArc.seat.doorId || pArc.seat.id) === k.doorId)) { keptOpenDoors.splice(i, 1); continue; }
+      let claimed = false;
+      for (let j = 0; j < arcs.length; j++) {
+        const a = arcs[j];
+        if (a && a.veh === v && a.seat && (a.seat.doorId || a.seat.id) === k.doorId) { claimed = true; break; }
+      }
+      if (!claimed && MV && MV.carBeat) {
+        for (let j = 0; j < alighting.length; j++) {
+          const r = alighting[j];
+          if (r && r.car === v && r.doorId === k.doorId && MV.carBeat(r.ped)) { claimed = true; break; }
+        }
+      }
+      if (claimed) { keptOpenDoors.splice(i, 1); continue; }
+      if (v.player || Math.abs(v.v || 0) > 1.2) k.closing = true;
+      if (k.closing) {
+        k.t = Math.max(0, k.t - dt / 0.45);
+        poseLeaf(k.leaf, k.seat, k.t);
+        if (k.t <= 0.002) {
+          keptOpenDoors.splice(i, 1);
+          const cam = CBZ.camera && CBZ.camera.position;
+          if (CBZ.sfx && cam && Math.hypot(v.pos.x - cam.x, v.pos.z - cam.z) < 35) {
+            try { CBZ.sfx("door_close"); } catch (e) {}
+          }
+        }
+      } else {
+        poseLeaf(k.leaf, k.seat, k.t);
+      }
+    }
+  }
+
   CBZ.onUpdate(33.5, function (dt) {
+    stepKeptDoors(dt);
     if (!arcs.length) { if (_leaves.length) sweepLeaves(); return; }
     for (let i = arcs.length - 1; i >= 0; i--) {
       const a = arcs[i];
@@ -1258,6 +1320,7 @@
       doorX: s * halfW, sillY: floorY + 0.06,
       fit: fit, ref: ref,
       run: !!opts.run, fast: !!opts.fast, victim: !!opts.victim,
+      leaveOpen: !!opts.leaveOpen, speed: opts.speed || 0,
       jack: opts.jack || null, clear: opts.clear || null,
       // a pull-out (city/pullout.js): how long the wait at the door may run
       // (a window smashed, the grab) and whether the door is still shut
@@ -1371,7 +1434,17 @@
       }
       else if (name === "swing") { t = Math.max(t, 0.55 + 0.45 * u); hand = u < 0.35 ? "handle" : "frame"; }
       else if (name === "in") { t = 1; if (u < 0.72) hand = "frame"; }
-      else if (name === "open") { t = V.victim ? 1 : Math.max(t, u); if (!V.victim) hand = "inner"; }
+      else if (name === "open") {
+        t = V.victim ? 1 : Math.max(t, u);
+        if (!V.victim) hand = "inner";
+        if (!V._openSfx && u > 0.05 && CBZ.sfx) {
+          V._openSfx = true;
+          const cam = CBZ.camera && CBZ.camera.position;
+          if (!cam || !veh.pos || Math.hypot(veh.pos.x - cam.x, veh.pos.z - cam.z) < 42) {
+            try { CBZ.sfx("door_open"); } catch (e) {}
+          }
+        }
+      }
       else if (name === "out") { t = 1; if (u > 0.12 && u < 0.86) hand = "frame"; }
       else if (name === "step") { t = 1; }
       else if (name === "shut") {
@@ -1480,15 +1553,32 @@
     opts = opts || {};
     if (!carArcOn() || !inCity() || !p || p.dead || !car || car.dead || !CBZ.moves || !CBZ.moves.alight) return false;
     const cam = CBZ.camera && CBZ.camera.position;
-    if (cam) { const dx = car.pos.x - cam.x, dz = car.pos.z - cam.z; if (dx * dx + dz * dz > 70 * 70) return false; }
+    if (cam) { const dx = car.pos.x - cam.x, dz = car.pos.z - cam.z; if (dx * dx + dz * dz > 95 * 95) return false; }
     const seat = seatById(car, slotId || "driver");
     if (!seat || !seat.hinge) return false;
-    const V = carSpec(car, seat, p, { fast: opts.fast !== false, victim: true, alight: true });
+    const doorId = seat.doorId || seat.id;
+    releaseKeptDoor(car, doorId);
+    const leaveOpen = !!opts.leaveOpen;
+    const V = carSpec(car, seat, p, {
+      fast: !!opts.fast,
+      victim: !!opts.victim,
+      leaveOpen: leaveOpen,
+      speed: opts.speed || 0,
+      alight: true,
+    });
     if (!V) return false;
     if (opts.exit && opts.exit.y != null) V.groundY = opts.exit.y;
-    const rec = { ped: p, car: car, doorId: seat.doorId || seat.id };
-    const done = function () { const i = alighting.indexOf(rec); if (i >= 0) alighting.splice(i, 1); };
-    if (!CBZ.moves.alight(p, V, { onDone: done, onAbort: done })) return false;
+    const rec = { ped: p, car: car, doorId: doorId };
+    const finishCb = function (aborted) {
+      const i = alighting.indexOf(rec); if (i >= 0) alighting.splice(i, 1);
+      if (leaveOpen && !car.dead && !car._exploded && !car.player) keepDoorOpen(car, seat, 0.96);
+      const cb = aborted ? opts.onAbort : opts.onDone;
+      if (cb) { try { cb(p, car); } catch (e) {} }
+    };
+    if (!CBZ.moves.alight(p, V, {
+      onDone: function () { finishCb(false); },
+      onAbort: function () { finishCb(true); },
+    })) return false;
     alighting.push(rec);
     return true;
   };

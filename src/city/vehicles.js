@@ -1178,7 +1178,7 @@
   function rigSplit(rig) {
     const vis = rig.shut.length ? rig.shut[0].parent : null;
     if (!vis) return;
-    let any = !!(rig.lid && rig.lid._cbzOpenT > 0.002);
+    let any = !!(rig._glassSplit || (rig.lid && rig.lid._cbzOpenT > 0.002));
     for (let i = 0; !any && i < rig.doors.length; i++) if (rig.doors[i]._cbzOpenT > 0.002) any = true;
     if (any && !rig.split) {
       rig.split = true;
@@ -1192,6 +1192,16 @@
       if (rig.lid) vis.remove(rig.lid);
     }
   }
+  // Keep a car's live door leaves mounted when any door/lid window has shattered
+  // so broken door glass stays open and its jagged frame teeth swing with the door.
+  CBZ.carDoorRigSplit = function (car, hold) {
+    if (hold && car && car._proxy) wakeCar(car);
+    const rig = doorRigOf(car);
+    if (!rig) return false;
+    rig._glassSplit = !!hold;
+    rigSplit(rig);
+    return true;
+  };
   /* THE BOOT LID / TAILGATE (playercars.js loftLid, city/cartrunk.js). The
      spec is the lid group's userData.carLid (kind, hinge, the cut, the trunk
      box under it); null = a body with no lid (a coupe's engine cover, a bike,
@@ -1472,6 +1482,8 @@
       mesh.material = on ? brakeMatFor(mesh._tailMat) : mesh._tailMat;
     }
   }
+
+  CBZ.carSetBrake = setBrake;
 
   // tinted-glass greenhouse: a thin windshield slab + two side-window slabs
   // wrapped around the cabin so the cabin reads as a windowed passenger box.
@@ -2581,7 +2593,7 @@
     for (let i = 0; i < c.occ.seats.length; i++) {
       const st = c.occ.seats[i];
       const p = st.ped; if (!p) continue;
-      if (p.dead || p.hostage || p._dbRole || st.frozen) { left++; continue; }
+      if (p.dead || p.hostage || p._dbRole || p._inUnitSeat || p.kind === "cop" || st.frozen) { left++; continue; }
       try {
         if (st.spawned && CBZ.npcLife.destroyCity) CBZ.npcLife.destroyCity(p);
         else if (CBZ.npcLife.release) CBZ.npcLife.release(p, { state: "walk" });
@@ -4775,7 +4787,14 @@
        out through that door on the shared car beats (boarding.js ->
        CBZ.moves.alight), ending on the same kerb spot. */
     if (wasSeated && !p.dead && CBZ.boardingAlight) {
-      try { CBZ.boardingAlight(p, c, seat.slot, { fast: true, exit: exitAt }); } catch (e) {}
+      try {
+        CBZ.boardingAlight(p, c, seat.slot, {
+          fast: !!opts.fast,
+          victim: !!opts.victim,
+          leaveOpen: opts.leaveOpen !== false,
+          exit: exitAt,
+        });
+      } catch (e) {}
     }
     return p;
   }
@@ -4858,7 +4877,7 @@
     // a body on the pavement can still say what it decided.
     p._occLastReact = kind;
     if (kind === "fight") {
-      occStepOut(c, seat, { state: "walk", stumble: false });
+      occStepOut(c, seat, { state: "walk", stumble: false, victim: isDriver, fast: isDriver });
       occDraw(p);
       p.rage = by || (CBZ.city && CBZ.city.playerActor) || null;
       p.alarmed = Math.max(p.alarmed || 0, 8);
@@ -4867,18 +4886,18 @@
     } else if (kind === "flee") {
       // cityScare's bolt branch has already unseated + aimed him; step-out only
       // moves him to his own door and must not touch the flee target.
-      occStepOut(c, seat, { state: "flee", keepTarget: true });
+      occStepOut(c, seat, { state: "flee", keepTarget: true, victim: isDriver, fast: isDriver });
       p.fear = Math.max(p.fear || 0, 9);
       p.alarmed = Math.max(p.alarmed || 0, 7);
       if (CBZ.cityPanicRaise) CBZ.cityPanicRaise(p.pos.x, p.pos.z, 1);
     } else if (kind === "beg") {
-      occStepOut(c, seat, { state: "walk" });
+      occStepOut(c, seat, { state: "walk", victim: isDriver, fast: isDriver });
       occHandsUp(p, 5.5);
       p.fear = 10;
       if (CBZ.cityPanicRaise) CBZ.cityPanicRaise(p.pos.x, p.pos.z, 0.6);
     } else {                                                   // freeze
       if (isDriver) {                                          // his seat is taken — he goes
-        occStepOut(c, seat, { state: "walk" });
+        occStepOut(c, seat, { state: "walk", victim: true, fast: true });
         occHandsUp(p, 4.0);
         p.fear = Math.max(p.fear || 0, 8);
       } else {
@@ -5046,7 +5065,7 @@
     if (ped._npcAttached && CBZ.cityUnseat) {
       try { CBZ.cityUnseat(ped, { x: spot.x, z: spot.z, y: gy, state: ped.dead ? "dead" : "walk" }); } catch (e) {}
       if (!ped.dead && CBZ.boardingAlight) {
-        try { CBZ.boardingAlight(ped, car, "driver", { fast: true, exit: { x: spot.x, z: spot.z, y: gy } }); } catch (e) {}
+        try { CBZ.boardingAlight(ped, car, "driver", { fast: true, victim: true, leaveOpen: true, exit: { x: spot.x, z: spot.z, y: gy } }); } catch (e) {}
       }
     } else {
       if (ped.group) ped.group.visible = !ped._spawnHidden;
@@ -5151,7 +5170,8 @@
      floor or the roof. The roof and everything under the belt are metal and
      answer null: the panel takes it, as before. */
   const _gInv = new THREE.Matrix4(), _gO = new THREE.Vector3(), _gD = new THREE.Vector3();
-  const _gA = new THREE.Vector3();
+  const _gA = new THREE.Vector3(), _gRay = new THREE.Raycaster(), _gNm = new THREE.Matrix3(), _gN = new THREE.Vector3();
+  const _gMeshes = [];
   function carFrameLocal(c, ox, oy, oz, dx, dy, dz) {
     const grp = c.group;
     const frame = (grp.userData && grp.userData.carVisual) || grp;
@@ -5161,6 +5181,44 @@
     // a point one metre on, mapped the same way: the local step per world metre
     // (any scale on the body folds in, so t stays in world metres)
     _gD.set(ox + dx, oy + dy, oz + dz).applyMatrix4(_gInv).sub(_gO);
+  }
+  // Map a greenhouse surface hit in carVisual-local space to its exact pane ID
+  // (windshield, rear, door_FL/FR/RL/RR, quarterL/R, roof) using the car's own door spans.
+  function paneIdAtLocal(c, axis, lx, ly, lz, zMid) {
+    if (axis === 1) return "roof";
+    if (axis === 2) return lz >= zMid ? "windshield" : "rear";
+    const side = lx >= 0 ? 1 : -1;
+    const doors = CBZ.carDoors ? CBZ.carDoors(c) : null;
+    if (doors && doors.length) {
+      let bestD = null, bestDist = 0.25;
+      for (let i = 0; i < doors.length; i++) {
+        const d = doors[i];
+        if (d.side !== side) continue;
+        if (lz >= d.z0 - 0.04 && lz <= d.z1 + 0.04) return "door_" + d.id;
+        const dc = Math.min(Math.abs(lz - d.z0), Math.abs(lz - d.z1));
+        if (dc < bestDist) { bestDist = dc; bestD = d; }
+      }
+      if (bestD && lz > zMid - 0.5) return "door_" + bestD.id;
+      return side > 0 ? "quarterL" : "quarterR";
+    }
+    return side > 0 ? (lz >= zMid ? "door_FL" : "door_RL") : (lz >= zMid ? "door_FR" : "door_RR");
+  }
+  function gatherCarGlassMeshes(c, out) {
+    out.length = 0;
+    const grp = c && c.group;
+    if (!grp) return out;
+    const vis = (grp.userData && grp.userData.carVisual) || grp;
+    vis.traverse(function (o) {
+      if (!o || !o.isMesh || !o.visible || !o.geometry) return;
+      if (o.userData && (o.userData._cbzCarGlassTeeth || o.userData._cbzBroken || o.userData.goreDecal || o.userData.decal)) return;
+      if (o.name === "cabin_screens" || o.name === "cabin_room") return;
+      const m = o.material;
+      if (!m || Array.isArray(m)) return;
+      if ((o.userData && o.userData.carGlass) || m.transmission > 0 || (m.transparent && m.opacity < 0.92 && !m._bodyPaint && !m._playerCarOwned)) {
+        out.push(o);
+      }
+    });
+    return out;
   }
   CBZ.carGlassRay = function (c, ox, oy, oz, dx, dy, dz, tEntry) {
     if (!c || !c.group || c.dead || c.bulletproof || c.armoredTruck) return null;
@@ -5175,7 +5233,8 @@
     if (!(roof > belt + 0.1) || !(zF > zR)) return null;
     carFrameLocal(c, ox, oy, oz, dx, dy, dz);
     const lo = [_gO.x, _gO.y, _gO.z], ld = [_gD.x, _gD.y, _gD.z];
-    const mn = [-hw, belt, zR], mx = [hw, roof, zF];
+    // Slightly generous Z slack to catch raked windshield cowl / fastback backlight
+    const mn = [-hw - 0.06, belt, zR - 0.28], mx = [hw + 0.06, roof + 0.04, zF + 0.32];
     let t0 = -Infinity, t1 = Infinity, a0 = -1, a1 = -1;
     for (let k = 0; k < 3; k++) {
       if (Math.abs(ld[k]) < 1e-9) { if (lo[k] < mn[k] || lo[k] > mx[k]) return null; continue; }
@@ -5186,8 +5245,98 @@
     }
     if (t0 > t1 || t0 <= 0 || a0 === 1) return null;     // missed, started inside, or the roof/floor
     const te = Math.max(0, Math.min(tEntry == null ? t0 : tEntry, t0));
-    if (lo[1] + ld[1] * te < belt - 0.04) return null;     // came through the door skin first
-    return { tIn: t0, tOut: t1, through: a1 !== 1 };
+    if (lo[1] + ld[1] * te < belt - 0.04) return null;     // came through the door skin / hood first
+    const zMid = (zR + zF) * 0.5;
+    let tIn = t0, tOut = t1;
+    let paneIn = paneIdAtLocal(c, a0, lo[0] + ld[0] * t0, lo[1] + ld[1] * t0, lo[2] + ld[2] * t0, zMid);
+    let paneOut = a1 !== 1 ? paneIdAtLocal(c, a1, lo[0] + ld[0] * t1, lo[1] + ld[1] * t1, lo[2] + ld[2] * t1, zMid) : null;
+    let nIn = null, nOut = null;
+
+    // For cars within 75 m, refine entry/exit against the ACTUAL drawn glass meshes
+    // (gives exact raked windshield surface point, slanted normal, and exact pane ID!).
+    if (t0 < 75 && !c._proxy && c.group.visible) {
+      gatherCarGlassMeshes(c, _gMeshes);
+      if (_gMeshes.length) {
+        c.group.updateWorldMatrix(true, true);
+        _gRay.ray.origin.set(ox, oy, oz);
+        _gRay.ray.direction.set(dx, dy, dz).normalize();
+        _gRay.near = Math.max(0, t0 - 0.5);
+        _gRay.far = t1 + 0.5;
+        let firstH = null, lastH = null;
+        for (let i = 0; i < _gMeshes.length; i++) {
+          let its;
+          try { its = _gRay.intersectObject(_gMeshes[i], false); } catch (e) { continue; }
+          for (let j = 0; j < its.length; j++) {
+            const h = its[j];
+            if (!h.face) continue;
+            if (!firstH || h.distance < firstH.distance) firstH = h;
+            if (!lastH || h.distance > lastH.distance) lastH = h;
+          }
+        }
+        const readHit = (h) => {
+          _gNm.getNormalMatrix(h.object.matrixWorld);
+          _gN.copy(h.face.normal).applyMatrix3(_gNm).normalize();
+          const pid = (h.object.userData && h.object.userData.carPaneId) || null;
+          // Local hit point to classify when body glass is still un-split
+          _gA.copy(h.point).applyMatrix4(_gInv);
+          const lN = _gN.clone().transformDirection(_gInv);
+          const ax = Math.abs(lN.z) >= Math.abs(lN.x) * 0.78 ? 2 : 0;
+          return {
+            t: h.distance,
+            pane: pid || paneIdAtLocal(c, ax, _gA.x, _gA.y, _gA.z, zMid),
+            n: { x: _gN.x, y: _gN.y, z: _gN.z },
+          };
+        };
+        if (firstH) {
+          const r0 = readHit(firstH);
+          // Only adopt firstH as entry if it's on the near half (not the far pane when entry is already broken!)
+          if (r0.t <= (t0 + t1) * 0.52) {
+            tIn = r0.t; paneIn = r0.pane;
+            nIn = r0.n;
+            if (nIn.x * dx + nIn.y * dy + nIn.z * dz > 0) { nIn.x = -nIn.x; nIn.y = -nIn.y; nIn.z = -nIn.z; }
+          }
+        }
+        if (lastH && (!firstH || lastH.distance > firstH.distance + 0.12)) {
+          const r1 = readHit(lastH);
+          if (r1.t >= (t0 + t1) * 0.48) {
+            tOut = r1.t; paneOut = r1.pane;
+            nOut = r1.n;
+            if (nOut.x * dx + nOut.y * dy + nOut.z * dz < 0) { nOut.x = -nOut.x; nOut.y = -nOut.y; nOut.z = -nOut.z; }
+          }
+        }
+        _gMeshes.length = 0;
+      }
+    }
+    const CG = CBZ.carGlass;
+    return {
+      tIn, tOut, through: a1 !== 1,
+      paneIn, paneOut,
+      nIn, nOut,
+      brokenIn: !!(CG && CG.isBroken && CG.isBroken(c, paneIn)),
+      brokenOut: !!(CG && CG.isBroken && paneOut && CG.isBroken(c, paneOut)),
+    };
+  };
+  // Short-range melee ray against nearby cars' glass (punching / batting a car window)
+  CBZ.carGlassMeleeRay = function (ox, oy, oz, dx, dy, dz, maxDist) {
+    const nl = Math.hypot(dx, dy, dz) || 1; dx /= nl; dy /= nl; dz /= nl;
+    const lim = maxDist || 2.8;
+    const cars = CBZ.cityCars || [];
+    let best = null, bestT = lim;
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      if (!c || c.dead || !c.pos || !c.group) continue;
+      if (Math.hypot(c.pos.x - ox, c.pos.z - oz) > lim + 5.5) continue;
+      const gp = CBZ.carGlassRay(c, ox, oy, oz, dx, dy, dz, 0);
+      if (!gp || gp.tIn > bestT || gp.brokenIn) continue;
+      bestT = gp.tIn;
+      best = {
+        car: c, t: gp.tIn, pane: gp.paneIn,
+        point: { x: ox + dx * gp.tIn, y: oy + dy * gp.tIn, z: oz + dz * gp.tIn },
+        normal: gp.nIn || { x: -dx, y: -dy, z: -dz },
+        dir: { x: dx, y: dy, z: dz },
+      };
+    }
+    return best;
   };
   /* carSeatRay: the nearest seated body (the merged blob seats, which are
      what a car past the rig ring shows) the ray crosses between t0 and t1.
@@ -5234,6 +5383,18 @@
     if (occPromoteSeat(c, st)) {
       if (!c._occRigged) { c._occRigged = true; occRigCars++; }
       return st.ped || null;
+    }
+    // Patrol cruiser crew shot through the windshield/window: promote that exact
+    // seat into a real police officer rig seated in the cruiser so bullets wound
+    // or kill them right at the wheel!
+    if (occServiceRole(c) === "police" && CBZ.cityPoliceSeatPromote) {
+      try {
+        const cop = CBZ.cityPoliceSeatPromote(c, st);
+        if (cop) {
+          if (!c._occRigged) { c._occRigged = true; occRigCars++; }
+          return cop;
+        }
+      } catch (e) {}
     }
     if (st.slot === "driver" && c.npcDriver && !c.npcDriver.dead) return c.npcDriver;
     return null;
