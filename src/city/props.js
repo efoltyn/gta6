@@ -580,7 +580,8 @@
     ["town:welcome-sign", "fixed", "the INVERSE fault: an 11 m solid wall filling the gap between two posts"],
     ["gov/military:watchtower-deck-rail", "fixed", "a climbable ladder (world/ladderkit.js + systems/climb.js) and height-gated rail colliders with a gap at its head"],
     // ---- already solid before this pass (spot-checked, not re-listed in full)
-    ["military:perimeter-fence", "solid", "island_military.js col() runs the full 2.4 m edge, split around gates"],
+    ["military:perimeter-fence", "solid", "island_military.js via airport_kit P.fence — solid per-bay colliders, knock-downable"],
+    ["airport:perimeter-fence", "solid", "island_airport.js & airport_capeharbor.js via airport_kit P.fence — solid per-bay colliders, knock-downable"],
     ["venue:perimeter-fence", "solid", "speedway_structures fence() flushes contiguous AABBs; colliderPitch is BOX LENGTH, not spacing"],
     ["gov:perimeter-wall/fence", "solid", "wallRun/wallRunFence collide per span, not per post"],
     ["street:hydrant/mailbox/bin/meter/newsbox/planter/bikerack/propane", "solid", "props.js solidCollider"],
@@ -1520,6 +1521,10 @@
           tipProp(c.b.rec, dir.x, dir.z, 0.15 + c.f * 0.3, 0.4 + c.f * 1.5);
           out.tipped++;
         }
+      }
+      if (CBZ.cityFenceBlast) {
+        const fb = CBZ.cityFenceBlast(x, y, z, R, power, opts);
+        if (fb) out.tipped += fb;
       }
     } catch (e) { /* never into the explosion core */ }
     return out;

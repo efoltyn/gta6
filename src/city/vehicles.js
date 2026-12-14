@@ -7217,6 +7217,15 @@
     const self = car.group;
     const carSpd = Math.max(Math.abs(car.v || 0), Math.hypot(car.vx || 0, car.vz || 0));
     let glassSmashed = false;
+    let fenceKnocked = false;
+    let fenceTouched = false;
+    const isArmor = !!(car._tune || car.kind === "tank" || car.kind === "mlrs" || car.kind === "patriot" || (car.footW && car.footW >= 2.5));
+    const isPlayerVeh = !!(car.player || (CBZ.player && CBZ.player.driving && (CBZ.player._vehicle === car || isArmor)));
+    const nowFenceMs = performance.now();
+    const midFenceBreach = car._fenceBreakAt != null && (nowFenceMs - car._fenceBreakAt) < 600;
+    const fenceMinSpd = isArmor ? 0.35 : (midFenceBreach ? 0.5 : (isPlayerVeh ? 1.6 : 2.8));
+    const fencePushing = isPlayerVeh && (Math.abs(car._throttleCmd || 0) > 0.25 || isArmor) && carSpd >= 0.04;
+    const fencePushReady = fencePushing && car._fencePushAt != null && (nowFenceMs - car._fencePushAt) >= 220;
     for (let i = 0; i < _vcQuery.length; i++) {
       const c = _vcQuery[i];
       if (c.minX == null) continue;
@@ -7233,12 +7242,46 @@
         glassSmashed = true;
         continue;
       }
+      // Knock-downable security fences (military base & airport perimeters):
+      // solid when walked into or nudged gently, knocked flat onto the ground
+      // when driven or pushed through so the vehicle rolls straight over them.
+      if (c.fencePanel && !c.fencePanel.down && CBZ.cityKnockFencePanel &&
+          glassTouch(A, c, anchored, ax, az, ox, oz)) {
+        fenceTouched = true;
+        if (carSpd >= fenceMinSpd || fencePushReady) {
+          const d = carTravelDir(car, _glassDir);
+          CBZ.cityKnockFencePanel(c.fencePanel, {
+            dx: d.x, dz: d.z, fromX: ox, fromZ: oz,
+            speed: Math.max(carSpd, isArmor ? 7 : 5),
+            directPlayer: isPlayerVeh, heavy: isArmor,
+          });
+          fenceKnocked = true;
+          car._fenceBreakAt = nowFenceMs;
+          continue;
+        }
+      }
       _vcCand[n++] = c;
+    }
+    if (fenceTouched && fencePushing && !fenceKnocked) {
+      if (car._fencePushAt == null) car._fencePushAt = nowFenceMs;
+    } else {
+      car._fencePushAt = null;
     }
     if (glassSmashed) {
       // the pane takes some of the car's way with it, whoever is driving
-      car.vx *= 0.88; car.vz *= 0.88; car.v *= 0.88;
+      if (car.vx != null) car.vx *= 0.88;
+      if (car.vz != null) car.vz *= 0.88;
+      if (car.v != null) car.v *= 0.88;
       if (car.player && CBZ.shake) CBZ.shake(0.22);
+    }
+    if (fenceKnocked) {
+      // knocking down chain-link steals a bit of momentum on a road car, barely slows a tank
+      const keep = isArmor ? 0.96 : 0.86;
+      if (car.vx != null) car.vx *= keep;
+      if (car.vz != null) car.vz *= keep;
+      if (car.v != null) car.v *= keep;
+      if (!isArmor && car._susp && CBZ.carDyn) CBZ.carDyn.suspKick(car._susp, -0.35);
+      if (isPlayerVeh && CBZ.shake) CBZ.shake(isArmor ? 0.12 : 0.24);
     }
     // ---- CONTINUOUS (VEH_COLLIDE_FIX) + deepest-first resolve: VC.move.
     const sweepOn = !CBZ.CONFIG || CBZ.CONFIG.VEH_COLLIDE_FIX !== false;
@@ -7474,6 +7517,7 @@
     car.v = S.vx;
     car._yawRate = S.r;
     car._steerInput = S.steer;         // passengerseat/air-roll/water wake read this, -1..1
+    car._throttleCmd = throttle;       // sustained-push detection against knock-downable fences
     car._steerAngle = S.delta;         // road-wheel angle: the front tyres turn on screen
     car._slipAngle = S.beta;           // body slip: the chase camera looks into the drift
     const fwdX = Math.sin(car.heading), fwdZ = Math.cos(car.heading);

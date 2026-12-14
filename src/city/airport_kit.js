@@ -3476,14 +3476,21 @@
     return g;
   };
 
-  /* CHAIN-LINK FENCE. runs: [x0, z0, x1, z1]; opts.center is the secure
-     side, so the barbed-wire outriggers lean AWAY from it. */
+  /* CHAIN-LINK FENCE (unified solid + knock-downable perimeter/airside fence).
+     Shared by Halloran Field, Cape Harbor Regional, and Fort Brandt Military Base.
+     Each run is segmented into ~3.2 m bays drawn with 3 InstancedMeshes (posts
+     with 45 deg barbed-wire outriggers, top/bottom rails + barbed strands, and
+     diamond chain-link fabric) so an entire base or airport perimeter costs 3
+     draw calls. Every intact bay owns one exact oriented world collider; cars,
+     tanks, rolling aircraft, and blasts knock individual bays flat onto the
+     ground (removing their standing colliders so vehicles and people go right
+     over them), while standing bays block walking and gentle bumps. */
   let _chainTex = null;
   function chainTex() {
     if (_chainTex) return _chainTex;
     _chainTex = canvasTex(128, 128, function (x) {
       x.clearRect(0, 0, 128, 128);
-      x.strokeStyle = "rgba(255,255,255,1)"; x.lineWidth = 2.2;
+      x.strokeStyle = "rgba(255,255,255,1)"; x.lineWidth = 2.4;
       const n = 8, s = 128 / n;
       for (let i = -n; i <= n * 2; i++) {
         x.beginPath(); x.moveTo(i * s, 0); x.lineTo(i * s + 128, 128); x.stroke();
@@ -3492,78 +3499,503 @@
     });
     return _chainTex;
   }
+
+  const _fenceGroups = [];   // live fence groups (distance cull + rebuild prune)
+  const _fencePanels = [];   // all knock-downable panels in live groups
+  const _fenceAnim = [];     // panels/posts currently tipping down
+  const _fDummy = new THREE.Object3D();
+  _fDummy.rotation.order = "YXZ";
+  const _fVec = new THREE.Vector3();
+  const _fEx = new THREE.Vector3();
+  const _fEz = new THREE.Vector3();
+  const _fPos = new THREE.Vector3();
+  let _fCullT = 0;
+  let _fSfxT = 0;
+  let _fenceHooksReady = false;
+
+  function _pruneDetachedFences() {
+    let dropped = false;
+    for (let i = _fenceGroups.length - 1; i >= 0; i--) {
+      const fg = _fenceGroups[i];
+      if (!fg.grp || !fg.grp.parent) {
+        fg.dead = true;
+        _fenceGroups.splice(i, 1);
+        dropped = true;
+      }
+    }
+    if (dropped) {
+      for (let i = _fencePanels.length - 1; i >= 0; i--) {
+        if (_fencePanels[i].fg.dead) _fencePanels.splice(i, 1);
+      }
+      for (let i = _fenceAnim.length - 1; i >= 0; i--) {
+        if (_fenceAnim[i].fg.dead) _fenceAnim.splice(i, 1);
+      }
+    }
+  }
+
+  function _writePanelMatrix(p, tilt, slide, yawOff) {
+    const fg = p.fg;
+    const fs = p.fallSign || 1;
+    const lift = slide > 1e-4 ? 0.045 : 0;
+    _fDummy.position.set(p.lmx + p.lnx * fs * slide, p.baseY + lift, p.lmz + p.lnz * fs * slide);
+    _fDummy.rotation.set(tilt, p.lyaw + (yawOff || 0), 0);
+    _fDummy.scale.set(p.segL, 1, 1);
+    _fDummy.updateMatrix();
+    if (fg.railIM) { fg.railIM.setMatrixAt(p.bayIdx, _fDummy.matrix); fg.railIM.instanceMatrix.needsUpdate = true; }
+    if (fg.fabricIM) { fg.fabricIM.setMatrixAt(p.bayIdx, _fDummy.matrix); fg.fabricIM.instanceMatrix.needsUpdate = true; }
+  }
+
+  function _writePostMatrix(post, tilt, slide, yawOff) {
+    const fg = post.fg;
+    const fs = post.fallSign || 1;
+    const lift = slide > 1e-4 ? 0.045 : 0;
+    _fDummy.position.set(post.lx + post.lnx * fs * slide, post.baseY + lift, post.lz + post.lnz * fs * slide);
+    _fDummy.rotation.set(tilt, post.lyaw + (yawOff || 0), 0);
+    _fDummy.scale.set(1, 1, 1);
+    _fDummy.updateMatrix();
+    if (fg.postIM) { fg.postIM.setMatrixAt(post.idx, _fDummy.matrix); fg.postIM.instanceMatrix.needsUpdate = true; }
+  }
+
+  function _removePanelCol(p) {
+    if (!p.col || !p.colActive) return;
+    p.colActive = false;
+    if (CBZ.colliderRemove) {
+      CBZ.colliderRemove(p.col);
+    } else if (CBZ.colliders) {
+      const idx = CBZ.colliders.indexOf(p.col);
+      if (idx >= 0) CBZ.colliders.splice(idx, 1);
+      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    }
+  }
+
+  function _restorePanelCol(p) {
+    if (!p.col || p.colActive) return;
+    p.colActive = true;
+    if (CBZ.colliderAdd) {
+      CBZ.colliderAdd(p.col);
+    } else if (CBZ.colliders) {
+      if (CBZ.colliders.indexOf(p.col) < 0) CBZ.colliders.push(p.col);
+      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    }
+  }
+
+  function _ensureFenceHooks() {
+    if (_fenceHooksReady) return;
+    _fenceHooksReady = true;
+    if (CBZ.onAlways) {
+      // 1) Distance cull for all fence groups (4 Hz)
+      CBZ.onAlways(7.8, function () {
+        if (!_fenceGroups.length || !CBZ.camera) return;
+        const now = performance.now();
+        if (now - _fCullT < 250) return;
+        _fCullT = now;
+        const cp = CBZ.camera.position;
+        for (let i = _fenceGroups.length - 1; i >= 0; i--) {
+          const fg = _fenceGroups[i];
+          if (!fg.grp || !fg.grp.parent) { fg.dead = true; _fenceGroups.splice(i, 1); continue; }
+          _fVec.set(fg.lcx, 1.5, fg.lcz).applyMatrix4(fg.grp.parent.matrixWorld);
+          const dx = _fVec.x - cp.x, dy = _fVec.y - cp.y, dz = _fVec.z - cp.z;
+          const lim = (cp.y > 140 ? 900 : 520) + fg.fr;
+          const vis = (dx * dx + dy * dy + dz * dz) <= lim * lim;
+          if (fg.grp.visible !== vis) fg.grp.visible = vis;
+        }
+      });
+      // 2) Knock-down fall animation (idles to O(1) length check when quiet)
+      CBZ.onAlways(7.85, function (dt) {
+        if (!_fenceAnim.length) return;
+        const step = Math.min(0.05, Math.max(0.001, dt || 0.016));
+        for (let i = _fenceAnim.length - 1; i >= 0; i--) {
+          const a = _fenceAnim[i];
+          if (a.fg.dead) { _fenceAnim.splice(i, 1); continue; }
+          a.t += step;
+          const u = Math.min(1, a.t / a.dur);
+          // Fast hinge-slam flat onto the ground with a subtle bounce settle
+          const e = u < 0.82
+            ? (1 - Math.pow(1 - u / 0.82, 2.2))
+            : (1 - Math.sin(((u - 0.82) / 0.18) * Math.PI) * 0.045);
+          const tilt = a.targetTilt * e;
+          const slide = a.slide * Math.min(1, u * 1.15);
+          const yOff = a.yawJitter * e;
+          if (a.isPost) _writePostMatrix(a, tilt, slide, yOff);
+          else _writePanelMatrix(a, tilt, slide, yOff);
+          if (u >= 1) {
+            if (a.isPost) _writePostMatrix(a, a.targetTilt, a.slide, a.yawJitter);
+            else _writePanelMatrix(a, a.targetTilt, a.slide, a.yawJitter);
+            a.animating = false;
+            _fenceAnim.splice(i, 1);
+          }
+        }
+      });
+    }
+    // Stand knocked fences back up on a fresh city run alongside glass reset
+    if (CBZ.cityGlassReset && !CBZ.cityGlassReset._fenceWrapped) {
+      const origReset = CBZ.cityGlassReset;
+      const wrapped = function () {
+        const res = origReset.apply(this, arguments);
+        if (CBZ.cityFenceReset) { try { CBZ.cityFenceReset(); } catch (e) {} }
+        return res;
+      };
+      wrapped._fenceWrapped = true;
+      CBZ.cityGlassReset = wrapped;
+    }
+  }
+
+  function _playFenceSfx(p, opts) {
+    if (!CBZ.sfx) return;
+    const now = performance.now();
+    if (now - _fSfxT < 90) return;
+    const P0 = CBZ.player && CBZ.player.pos;
+    let dist = null;
+    if (P0) dist = Math.hypot(p.wx - P0.x, (p.wy + 1) - (P0.y || 0), p.wz - P0.z);
+    if (!opts.directPlayer && dist != null && dist > 65) return;
+    _fSfxT = now;
+    const vol = dist == null ? 0.85 : Math.max(0.12, Math.min(1, 1 - Math.max(0, dist - 10) / 55));
+    try { CBZ.sfx("armor_hit", dist == null ? { volume: vol } : { dist: dist, volume: vol }); } catch (e) {}
+  }
+
+  function _knockPost(post, fallSign, targetTilt, slide, dur, yawJitter) {
+    if (!post || post.down) return;
+    post.down = true;
+    post.fallSign = fallSign;
+    post.targetTilt = targetTilt;
+    post.slide = slide * 0.85;
+    post.dur = dur;
+    post.yawJitter = yawJitter * 0.6;
+    post.t = 0;
+    if (!post.animating) {
+      post.animating = true;
+      _fenceAnim.push(post);
+    }
+  }
+
+  // PUBLIC: knock down one fence panel (removes standing collider immediately
+  // and hinges the panel flat onto the ground away from the impact direction).
+  CBZ.cityKnockFencePanel = function (panel, opts) {
+    if (!panel || panel.down || !panel.knockable || (panel.fg && panel.fg.dead)) return false;
+    opts = opts || {};
+    panel.down = true;
+    _removePanelCol(panel);
+
+    let dx = opts.dx, dz = opts.dz;
+    if ((dx == null || dz == null || Math.hypot(dx, dz) < 1e-4) && opts.fromX != null && opts.fromZ != null) {
+      dx = panel.wx - opts.fromX;
+      dz = panel.wz - opts.fromZ;
+    }
+    const dot = (dx != null && dz != null) ? (dx * panel.wnx + dz * panel.wnz) : 1;
+    const fallSign = dot >= 0 ? 1 : -1;
+    panel.fallSign = fallSign;
+
+    const jitter = hash01(panel.wx, panel.wz, 0xf3c3) - 0.5;
+    const spd = Math.max(3, +opts.speed || 8);
+    // ~84-86 deg flat onto the ground; positive tilts outward (+n), negative inward (-n)
+    panel.targetTilt = fallSign * (1.47 + jitter * 0.04);
+    panel.slide = Math.min(0.65, 0.18 + spd * 0.025);
+    panel.yawJitter = jitter * 0.08;
+    panel.dur = opts.instant ? 0.001 : Math.max(0.14, Math.min(0.36, 1.8 / Math.max(4.5, spd)));
+    panel.t = 0;
+
+    if (opts.instant) {
+      _writePanelMatrix(panel, panel.targetTilt, panel.slide, panel.yawJitter);
+    } else if (!panel.animating) {
+      panel.animating = true;
+      _fenceAnim.push(panel);
+    }
+
+    // Any bounding post whose attached bays are all down falls with this panel
+    const posts = [panel.postA, panel.postB];
+    for (let i = 0; i < posts.length; i++) {
+      const post = posts[i];
+      if (!post || post.down) continue;
+      let allDown = true;
+      for (let k = 0; k < post.bays.length; k++) {
+        if (!post.bays[k].down) { allDown = false; break; }
+      }
+      if (allDown) {
+        if (opts.instant) {
+          post.down = true; post.fallSign = fallSign; post.targetTilt = panel.targetTilt;
+          post.slide = panel.slide * 0.85; post.yawJitter = panel.yawJitter * 0.6;
+          _writePostMatrix(post, post.targetTilt, post.slide, post.yawJitter);
+        } else {
+          _knockPost(post, fallSign, panel.targetTilt, panel.slide, panel.dur, panel.yawJitter);
+        }
+      }
+    }
+
+    _playFenceSfx(panel, opts);
+    if (CBZ.cityDriftDust) {
+      try { CBZ.cityDriftDust(panel.wx, panel.wy + 0.35, panel.wz, { amt: 0.75 }); } catch (e) {}
+    }
+    return true;
+  };
+
+  // PUBLIC: blast knockdown for grenades, RPGs, tank shells, C4, airstrikes
+  CBZ.cityFenceBlast = function (x, y, z, R, power, opts) {
+    if (!(R > 0) || !isFinite(x) || !isFinite(z) || !_fencePanels.length) return 0;
+    power = power > 0 ? power : 1;
+    y = isFinite(y) ? y : 0.8;
+    let knocked = 0;
+    for (let i = 0; i < _fencePanels.length; i++) {
+      const p = _fencePanels[i];
+      if (p.down || !p.knockable || p.fg.dead || !p.fg.grp.parent) continue;
+      const reach = R + p.segL * 0.5;
+      const dx = p.wx - x, dz = p.wz - z;
+      if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
+      const dy = Math.max(0, p.wy - y, y - (p.wy + p.h));
+      const d = Math.hypot(dx, dz, dy);
+      if (d >= reach) continue;
+      const f = power * (1 - d / reach);
+      if (f < 0.32) continue;
+      if (CBZ.cityKnockFencePanel(p, {
+        dx: dx, dz: dz, fromX: x, fromZ: z,
+        speed: 10 + f * 7, power: f, byBlast: true,
+        directPlayer: !!(opts && opts.byPlayer),
+      })) knocked++;
+    }
+    return knocked;
+  };
+
+  // PUBLIC: stand every knocked-down fence back up (new run / debug reset)
+  CBZ.cityFenceReset = function () {
+    _pruneDetachedFences();
+    _fenceAnim.length = 0;
+    for (let i = 0; i < _fencePanels.length; i++) {
+      const p = _fencePanels[i];
+      if (!p.down) continue;
+      p.down = false; p.animating = false; p.t = 0;
+      _writePanelMatrix(p, 0, 0, 0);
+      _restorePanelCol(p);
+    }
+    for (let i = 0; i < _fenceGroups.length; i++) {
+      const posts = _fenceGroups[i].posts;
+      for (let k = 0; k < posts.length; k++) {
+        const post = posts[k];
+        if (!post.down) continue;
+        post.down = false; post.animating = false; post.t = 0;
+        _writePostMatrix(post, 0, 0, 0);
+      }
+    }
+  };
+
+  // PUBLIC: diagnostic summary + panel list for automated checks & visual audits
+  CBZ.cityFenceAudit = function () {
+    _pruneDetachedFences();
+    const byId = {};
+    let total = 0, standing = 0, knocked = 0, withCol = 0;
+    for (let i = 0; i < _fencePanels.length; i++) {
+      const p = _fencePanels[i];
+      if (p.fg.dead || !p.fg.grp.parent) continue;
+      total++;
+      if (p.down) knocked++; else standing++;
+      if (p.colActive) withCol++;
+      const k = p.id || "fence";
+      const row = byId[k] || (byId[k] = { total: 0, standing: 0, knocked: 0, withCol: 0 });
+      row.total++;
+      if (p.down) row.knocked++; else row.standing++;
+      if (p.colActive) row.withCol++;
+    }
+    return { total: total, standing: standing, knocked: knocked, withCol: withCol, byId: byId, panels: _fencePanels };
+  };
+
   P.fence = function (parent, runs, opts) {
     opts = opts || {};
-    const H = opts.height || 2.4, STEP = opts.step || 3.0, TILE = 0.5;
+    _pruneDetachedFences();
+    _ensureFenceHooks();
+    const H = opts.height || 2.4, STEP = opts.step || 3.2, TILE = 0.48;
+    const baseY = opts.baseY || 0;
+    const barbed = opts.barbed !== false;
+    const makeSolid = opts.solid !== false;
+    const knockable = opts.knockable !== false;
+    const tagId = opts.id || opts.name || "airfield-fence";
     const cx = opts.center ? opts.center.x : 0, cz = opts.center ? opts.center.z : 0;
-    const postG = mergeGeos([
-      put(new THREE.CylinderGeometry(0.03, 0.03, H, 6, 1, true), 0, H / 2, 0),
-      put(new THREE.CylinderGeometry(0.036, 0.036, 0.05, 6), 0, H + 0.02, 0),
-      member(0, H - 0.02, 0, 0, H + 0.42, 0.40, 0.035, 0.035),
-    ]);
-    const posts = [], wire = [], fabric = [];
-    for (const r of runs) {
+
+    // Extract parent's exact world transform (supports identity city root AND
+    // translated/rotated airfield groups like Cape Harbor Regional).
+    if (parent && parent.parent) parent.parent.updateMatrixWorld(true);
+    if (parent) parent.updateMatrixWorld(true);
+    const mw = parent ? parent.matrixWorld : null;
+    if (mw) {
+      _fPos.setFromMatrixPosition(mw);
+      _fEx.set(1, 0, 0).transformDirection(mw);
+      _fEz.set(0, 0, 1).transformDirection(mw);
+    } else {
+      _fPos.set(0, 0, 0); _fEx.set(1, 0, 0); _fEz.set(0, 0, 1);
+    }
+    const ox = _fPos.x, oy = _fPos.y, oz = _fPos.z;
+    const exx = _fEx.x, exz = _fEx.z, ezx = _fEz.x, ezz = _fEz.z;
+    const toWorld = function (lx, lz) { return { x: ox + lx * exx + lz * ezx, z: oz + lx * exz + lz * ezz }; };
+    const toLocal = function (wx, wz) {
+      const dx = wx - ox, dz = wz - oz;
+      return { x: dx * exx + dz * exz, z: dx * ezx + dz * ezz };
+    };
+
+    // Optional road-gap splitting (world space) so no panel or post stands in a carriageway
+    const cleanRuns = [];
+    for (let ri = 0; ri < runs.length; ri++) {
+      const r = runs[ri];
+      if (!r || r.length < 4) continue;
+      if (opts.roadGap && CBZ.roadGapRun) {
+        const w0 = toWorld(r[0], r[1]), w1 = toWorld(r[2], r[3]);
+        const pieces = CBZ.roadGapRun(w0.x, w0.z, w1.x, w1.z, { id: tagId, thick: 0.4, skip: opts.roadGapSkip });
+        for (let k = 0; k < pieces.length; k++) {
+          const s = pieces[k];
+          const l0 = toLocal(s.x0, s.z0), l1 = toLocal(s.x1, s.z1);
+          cleanRuns.push([l0.x, l0.z, l1.x, l1.z]);
+        }
+      } else {
+        cleanRuns.push(r);
+      }
+    }
+
+    // Build modular unit geometries for this height H (3 draw calls total!)
+    const postParts = [
+      put(new THREE.CylinderGeometry(0.036, 0.036, H, 6, 1, true), 0, H / 2, 0),
+      put(new THREE.CylinderGeometry(0.042, 0.042, 0.05, 6), 0, H + 0.02, 0),
+    ];
+    if (barbed) postParts.push(member(0, H - 0.02, 0, 0, H + 0.42, 0.40, 0.036, 0.036));
+    const postG = mergeGeos(postParts);
+
+    const railParts = [
+      tube(-0.5, H - 0.05, 0, 0.5, H - 0.05, 0, 0.028, 6),
+      tube(-0.5, H * 0.52, 0, 0.5, H * 0.52, 0, 0.009, 4),
+      tube(-0.5, 0.08, 0, 0.5, 0.08, 0, 0.013, 4),
+    ];
+    if (barbed) {
+      for (let s = 1; s <= 3; s++) {
+        const o = 0.12 * s, y = H - 0.02 + o * 1.05;
+        railParts.push(tube(-0.5, y, o, 0.5, y, o, 0.009, 3));
+      }
+    }
+    const railG = mergeGeos(railParts);
+
+    const fabH = Math.max(0.4, H - 0.12);
+    const fabricG = new THREE.PlaneGeometry(1.0, fabH);
+    uvScale(fabricG, STEP / TILE, fabH / TILE);
+    fabricG.translate(0, fabH * 0.5 + 0.08, 0);
+
+    const grp = new THREE.Group();
+    grp.name = opts.name || "airfield-fence";
+    grp.userData.drawDist = 650;
+    grp.userData.dynamic = true;
+    grp.userData.noBatch = true;
+    grp.userData.fenceGroup = true;
+
+    const fg = { grp: grp, id: tagId, postIM: null, railIM: null, fabricIM: null, posts: [], panels: [], lcx: 0, lcz: 0, fr: 50, dead: false };
+    const postRecs = fg.posts;
+    const panelRecs = fg.panels;
+    let fx0 = 1e9, fx1 = -1e9, fz0 = 1e9, fz1 = -1e9;
+
+    for (let ri = 0; ri < cleanRuns.length; ri++) {
+      const r = cleanRuns[ri];
       const x0 = r[0], z0 = r[1], x1 = r[2], z1 = r[3];
       const L = Math.hypot(x1 - x0, z1 - z0);
       if (L < 0.5) continue;
       const ux = (x1 - x0) / L, uz = (z1 - z0) / L;
       let nx = -uz, nz = ux;
-      const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-      if ((mx - cx) * nx + (mz - cz) * nz < 0) { nx = -nx; nz = -nz; }
-      const yaw = Math.atan2(nx, nz);
+      const rmx = (x0 + x1) * 0.5, rmz = (z0 + z1) * 0.5;
+      if ((rmx - cx) * nx + (rmz - cz) * nz < 0) { nx = -nx; nz = -nz; }
+      const lyaw = Math.atan2(nx, nz);
+      const wnx = nx * exx + nz * ezx, wnz = nx * exz + nz * ezz;
+      const wnl = Math.hypot(wnx, wnz) || 1;
+      const wnxf = wnx / wnl, wnzf = wnz / wnl;
+      const wyaw = Math.atan2(wnxf, wnzf);
+
       const n = Math.max(1, Math.round(L / STEP));
-      for (let i = 0; i <= n; i++) posts.push([x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n, "w", 0, yaw]);
-      wire.push(tube(x0, H - 0.05, z0, x1, H - 0.05, z1, 0.021, 5));
-      wire.push(tube(x0, 0.06, z0, x1, 0.06, z1, 0.006, 3));
-      for (let s = 1; s <= 3; s++) {
-        const o = 0.12 * s, y = H - 0.02 + o * 1.05;
-        wire.push(tube(x0 + nx * o, y, z0 + nz * o, x1 + nx * o, y, z1 + nz * o, 0.005, 3));
-      }
-      const pg = new THREE.PlaneGeometry(L, H - 0.1);
-      uvScale(pg, L / TILE, (H - 0.1) / TILE);
-      pg.rotateY(-Math.atan2(z1 - z0, x1 - x0));
-      pg.translate(mx, (H - 0.1) / 2 + 0.05, mz);
-      fabric.push(pg);
-    }
-    const grp = new THREE.Group();
-    grp.name = "airfield-fence";
-    grp.userData.drawDist = 650;
-    if (posts.length && postG) grp.add(instanceAt(postG, P.steelMat(0xa7adb2), posts, 0));
-    addMerged(grp, wire, cmat(0x8e9499), { cast: false });
-    const fm = once("chainlink", function () {
-      return new THREE.MeshLambertMaterial({ color: 0xb9c0c5, map: chainTex(), transparent: true, alphaTest: 0.03, depthWrite: false, side: THREE.DoubleSide });
-    });
-    addMerged(grp, fabric, fm, { cast: false, receive: false, name: "chain-link" });
-    parent.add(grp);
-    // Airfield fences are nested under airfield:* (so farcull never saw their
-    // drawDist=650), pushing 84k chain-link tris from downtown. Track and cull
-    // at 4 Hz by world distance so fences show cleanly approaching the field.
-    if (CBZ.onAlways) {
-      let fx0 = 1e9, fx1 = -1e9, fz0 = 1e9, fz1 = -1e9;
-      for (let i = 0; i < posts.length; i++) {
-        const px = posts[i][0], pz = posts[i][1];
+      const segL = L / n;
+      const runPosts = new Array(n + 1);
+      for (let i = 0; i <= n; i++) {
+        const px = x0 + (x1 - x0) * i / n, pz = z0 + (z1 - z0) * i / n;
         if (px < fx0) fx0 = px; if (px > fx1) fx1 = px;
         if (pz < fz0) fz0 = pz; if (pz > fz1) fz1 = pz;
+        const pr = {
+          isPost: true, fg: fg, idx: postRecs.length,
+          lx: px, lz: pz, baseY: baseY, lyaw: lyaw, lnx: nx, lnz: nz,
+          bays: [], down: false, animating: false, t: 0, dur: 0.25, fallSign: 1, targetTilt: 0, slide: 0, yawJitter: 0,
+        };
+        postRecs.push(pr);
+        runPosts[i] = pr;
       }
-      if (fx1 >= fx0) {
-        const lcx = (fx0 + fx1) * 0.5, lcz = (fz0 + fz1) * 0.5;
-        const fr = Math.hypot(fx1 - fx0, fz1 - fz0) * 0.5 + 10;
-        const _fv = new THREE.Vector3();
-        let _ft = 0;
-        CBZ.onAlways(7.8, function () {
-          if (!grp.parent || !CBZ.camera) return;
-          const now = performance.now();
-          if (now - _ft < 250) return;
-          _ft = now;
-          _fv.set(lcx, 1.5, lcz).applyMatrix4(parent.matrixWorld);
-          const cp = CBZ.camera.position;
-          const dx = _fv.x - cp.x, dy = _fv.y - cp.y, dz = _fv.z - cp.z;
-          const lim = (cp.y > 140 ? 900 : 520) + fr;
-          const vis = (dx * dx + dy * dy + dz * dz) <= lim * lim;
-          if (grp.visible !== vis) grp.visible = vis;
-        });
+
+      for (let i = 0; i < n; i++) {
+        const bx0 = x0 + (x1 - x0) * i / n, bz0 = z0 + (z1 - z0) * i / n;
+        const bx1 = x0 + (x1 - x0) * (i + 1) / n, bz1 = z0 + (z1 - z0) * (i + 1) / n;
+        const lmx = (bx0 + bx1) * 0.5, lmz = (bz0 + bz1) * 0.5;
+        const wp = toWorld(lmx, lmz);
+        const wBaseY = oy + baseY;
+        const panel = {
+          isPost: false, fg: fg, id: tagId, bayIdx: panelRecs.length,
+          lmx: lmx, lmz: lmz, baseY: baseY, segL: segL, h: H, lyaw: lyaw, lnx: nx, lnz: nz,
+          wx: wp.x, wy: wBaseY, wz: wp.z, wyaw: wyaw, wnx: wnxf, wnz: wnzf,
+          postA: runPosts[i], postB: runPosts[i + 1],
+          knockable: knockable, down: false, animating: false,
+          t: 0, dur: 0.25, fallSign: 1, targetTilt: 0, slide: 0, yawJitter: 0,
+          col: null, colActive: false,
+        };
+        runPosts[i].bays.push(panel);
+        runPosts[i + 1].bays.push(panel);
+
+        if (makeSolid && CBZ.colliders) {
+          const hw = segL * 0.5, hd = 0.16;
+          let col;
+          if (CBZ.orientedCollider) {
+            col = CBZ.orientedCollider(wp.x, wp.z, hw, hd, wyaw, wBaseY, wBaseY + H);
+          } else {
+            const co = Math.abs(Math.cos(wyaw)), si = Math.abs(Math.sin(wyaw));
+            const ex = hw * co + hd * si, ez = hw * si + hd * co;
+            col = { minX: wp.x - ex, maxX: wp.x + ex, minZ: wp.z - ez, maxZ: wp.z + ez, y0: wBaseY, y1: wBaseY + H };
+          }
+          col.ref = null;
+          col.isFence = true;
+          col.fencePanel = panel;
+          col.noBreach = true;
+          col.noStep = true;
+          col.noCam = true;
+          col._city = true;
+          panel.col = col;
+          panel.colActive = true;
+          if (CBZ.colliderAdd) CBZ.colliderAdd(col);
+          else CBZ.colliders.push(col);
+        }
+
+        panelRecs.push(panel);
+        _fencePanels.push(panel);
       }
     }
+
+    if (postRecs.length && postG) {
+      const postIM = new THREE.InstancedMesh(postG, P.steelMat(0xa7adb2), postRecs.length);
+      postIM.castShadow = false; postIM.receiveShadow = false; postIM.frustumCulled = false;
+      postIM.name = "fence-posts";
+      fg.postIM = postIM;
+      for (let i = 0; i < postRecs.length; i++) _writePostMatrix(postRecs[i], 0, 0, 0);
+      grp.add(postIM);
+    }
+    if (panelRecs.length && railG) {
+      const railIM = new THREE.InstancedMesh(railG, cmat(0x6e757c), panelRecs.length);
+      railIM.castShadow = false; railIM.receiveShadow = false; railIM.frustumCulled = false;
+      railIM.name = "fence-rails";
+      fg.railIM = railIM;
+      grp.add(railIM);
+    }
+    if (panelRecs.length && fabricG) {
+      const fm = once("chainlink", function () {
+        return new THREE.MeshLambertMaterial({ color: 0xbec5ca, map: chainTex(), transparent: true, alphaTest: 0.06, depthWrite: false, side: THREE.DoubleSide });
+      });
+      const fabricIM = new THREE.InstancedMesh(fabricG, fm, panelRecs.length);
+      fabricIM.castShadow = false; fabricIM.receiveShadow = false; fabricIM.frustumCulled = false;
+      fabricIM.name = "chain-link";
+      fg.fabricIM = fabricIM;
+      grp.add(fabricIM);
+    }
+    for (let i = 0; i < panelRecs.length; i++) _writePanelMatrix(panelRecs[i], 0, 0, 0);
+
+    if (parent) parent.add(grp);
+    if (fx1 >= fx0) {
+      fg.lcx = (fx0 + fx1) * 0.5;
+      fg.lcz = (fz0 + fz1) * 0.5;
+      fg.fr = Math.hypot(fx1 - fx0, fz1 - fz0) * 0.5 + 10;
+      _fenceGroups.push(fg);
+    }
+    grp.userData.fencePanels = panelRecs;
     return grp;
   };
 
@@ -4743,7 +5175,20 @@
     }
 
     // ================= (8) THE FENCE =================
-    if (spec.fence && spec.fence.runs) P.fence(F, spec.fence.runs, { center: spec.fence.center || { x: 0, z: L.taxiZ } });
+    if (spec.fence && spec.fence.runs) {
+      const buildFieldFence = function () {
+        if (!F.parent) return;
+        P.fence(F, spec.fence.runs, {
+          height: spec.fence.height || 2.4,
+          center: spec.fence.center || { x: 0, z: L.taxiZ },
+          id: ap.id + ":fence",
+          solid: true,
+          knockable: true,
+          roadGap: true,
+        });
+      };
+      if (!(CBZ.roadGapAfterRoads && CBZ.roadGapAfterRoads(buildFieldFence))) buildFieldFence();
+    }
 
     // ================= (9) STAFF + SEATED TRAVELLERS (deferred) =================
     if (CBZ.cityStaffVenue) { try { CBZ.cityStaffVenue("airport:" + ap.id, { stations: staffPosts.length, note: "check-in and gates" }); } catch (e) {} }

@@ -2631,10 +2631,11 @@
       const OPEN_X0 = TERM_X0 - 10;                  // one half-bay west of the doors
       const OPEN_X1 = A_MAXX;                        // …east to the corner the perimeter road turns at
       const frontOpen = (x) => (CBZ.CONFIG.AIRPORT_ENTRY_V2 !== false && x > OPEN_X0 && x < OPEN_X1);
-      // The perimeter stays visually fenced but has no world-sized collision
-      // slabs. Those slabs were the repeated "invisible wall outside the
-      // airport" report; gameplay boundaries must come from visible geometry,
-      // terrain and water, never a hundreds-of-metres AABB.
+      // Every visible fence panel below carries its own matched 3.2 m oriented
+      // knock-downable collider (airport_kit.js P.fence) instead of giant
+      // blind perimeter slabs — so there are no invisible walls, walking/gentle
+      // bumps cannot pass through, and vehicles/tanks/blasts knock panels flat
+      // so you can go right over them.
 
       // A SLIPWAY at each seaward gap: a concrete ramp from the island's edge
       // down under the water, with a kerb each side. (It was a flat beige
@@ -2676,11 +2677,11 @@
       if (seaE) slipway(A_MAXX, midZ, 1, 0);          // east slipway
       const PGN = seaN ? PG : 0, PGW = seaW ? PG : 0, PGE = seaE ? PG : 0;
 
-      // THE FENCE (de-slop 2026-09-27): galvanised round posts every 3 m
-      // with 45 degree barbed-wire outriggers leaning out to sea, a top rail,
-      // three barbed strands and a real see-through chain-link fabric
-      // (airport_kit.js). It was square posts every 8 m and panels of the
-      // towers' window GLASS. Same runs, same gaps, still no collider.
+      // THE FENCE: galvanised round posts every ~3.2 m with 45 deg barbed-wire
+      // outriggers leaning outward, top/bottom rails, three barbed strands and
+      // see-through chain-link fabric (airport_kit.js). Deferred through
+      // roadGapAfterRoads so external roads split cleanly out of both the
+      // visible bays and their per-panel knock-downable colliders.
       const runs = [];
       runs.push([A_MINX, A_MAXZ, midX - PGN, A_MAXZ]);
       if (CBZ.CONFIG.AIRPORT_ENTRY_V2 !== false) runs.push([midX + PGN, A_MAXZ, OPEN_X0, A_MAXZ]);
@@ -2705,8 +2706,21 @@
         [AIR_E, AIR_S, AIR_E, AIR_N],
       ];
       if (PARTS) {
-        PARTS.fence(root, runs, { height: H, center: { x: midX, z: midZ } });
-        PARTS.fence(root, secure, { height: 2.9, center: { x: (A_MINX + AIR_E) / 2, z: (AIR_S + AIR_N) / 2 } });
+        const buildAirFences = function () {
+          if (!root.parent) return;
+          PARTS.fence(root, runs, {
+            height: H, step: 3.2, center: { x: midX, z: midZ },
+            id: "halloran:perimeter", name: "airport-fence",
+            solid: true, knockable: true, roadGap: true,
+            roadGapSkip: function (r) { return r && r.district === "airport"; },
+          });
+          PARTS.fence(root, secure, {
+            height: 2.9, step: 3.2, center: { x: (A_MINX + AIR_E) / 2, z: (AIR_S + AIR_N) / 2 },
+            id: "halloran:airside", name: "airport-airside-fence",
+            solid: true, knockable: true,
+          });
+        };
+        if (!(CBZ.roadGapAfterRoads && CBZ.roadGapAfterRoads(buildAirFences))) buildAirFences();
       } else {
         const postGeo = new THREE.BoxGeometry(0.18, H, 0.18);
         const pts = [];

@@ -220,85 +220,26 @@
   }
 
   // ========================================================================
-  //   PERIMETER FENCE — InstancedMesh posts (the draw-call-frugal repeat)
-  //   plus full-height world colliders forming a sealed wall, with a GAP
-  //   at the east causeway gate.
+  //   PERIMETER FENCE — unified solid, knock-downable chain-link security
+  //   fence (airport_kit.js P.fence: galvanised round posts with 45 deg
+  //   barbed-wire outriggers, top/bottom rails, barbed strands, diamond mesh,
+  //   and per-bay oriented colliders). Blocks walking and gentle bumps;
+  //   cars, tanks, aircraft, and blasts knock individual bays flat so you
+  //   can drive or walk straight over them.
   // ========================================================================
   function buildFence(root) {
-    const SPAN = 4;                                       // metres between posts
     // gate gap on the EAST edge, centred on the causeway lane (widened to the
     // 24m highway deck so the road actually passes through).
     const gateMin = CW_CZ - 13, gateMax = CW_CZ + 13;
-    const segs = [];                                      // {a:{x,z}, b:{x,z}, skip?}
-    // four edges as point pairs
-    const edges = [
-      [{ x: MINX, z: MINZ }, { x: MAXX, z: MINZ }],       // north (-Z)
-      [{ x: MAXX, z: MINZ }, { x: MAXX, z: MAXZ }],       // east (+X) — has the gate
-      [{ x: MAXX, z: MAXZ }, { x: MINX, z: MAXZ }],       // south (+Z)
-      [{ x: MINX, z: MAXZ }, { x: MINX, z: MINZ }],       // west (-X)
-    ];
     // PEDESTRIAN water-access gaps on the three SEAWARD edges (N/S/W). ~3m wide
     // — wider than the 0.55 player radius so you can WALK through to the sea
     // (swim.js auto-engages past the shore), narrower than a car so NPC cars
     // (pinned by clampToCity) can't drive into the ocean. The causeway side
     // (east) keeps its full fence + checkpoint gate untouched.
     const PG = 3;                              // pedestrian gap half-span ≈1.5m
-    // gap centres along each seaward edge (mid-edge)
     const gapCN = CEN_X;                       // north/south gap at x = base centre
     const gapCW = CEN_Z;                       // west gap at z = base centre
-    /* ONE WALL RUN, MINUS WHATEVER CARRIAGEWAYS CROSS IT. The authored gate
-       above is kept as the degrade path; this is what makes the perimeter
-       correct for every OTHER road that reaches the reservation, without this
-       file holding a second copy of any road's position. Called from a
-       roadGapAfterRoads step (see the builder), so the road list is complete. */
-    function wallCol(x0, z0, x1, z1) {
-      const pieces = CBZ.roadGapRun
-        ? CBZ.roadGapRun(x0, z0, x1, z1, { id: "military:perimeter", thick: 0.4 })
-        : [{ x0: x0, z0: z0, x1: x1, z1: z1 }];
-      for (let i = 0; i < pieces.length; i++) {
-        const s = pieces[i];
-        const w = Math.abs(s.x1 - s.x0), d = Math.abs(s.z1 - s.z0);
-        if (Math.max(w, d) < 0.5) continue;
-        col((s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2, w < 0.4 ? 0.4 : w, d < 0.4 ? 0.4 : d, 0, 2.4);
-      }
-    }
-    // collect post positions + build collider wall segments
-    const posts = [];
-    edges.forEach(function (e, ei) {
-      const a = e[0], b = e[1];
-      const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
-      const n = Math.max(1, Math.round(L / SPAN));
-      const ux = dx / L, uz = dz / L;
-      const horiz = Math.abs(dx) > Math.abs(dz);
-      for (let i = 0; i <= n; i++) {
-        const px = a.x + ux * (L * i / n), pz = a.z + uz * (L * i / n);
-        // east edge: skip posts inside the gate gap
-        if (ei === 1 && pz > gateMin && pz < gateMax) continue;
-        // seaward edges: skip posts inside the pedestrian water-access gap
-        if (ei !== 1 && horiz && px > gapCN - PG && px < gapCN + PG) continue;   // N/S (along X)
-        if (ei !== 1 && !horiz && pz > gapCW - PG && pz < gapCW + PG) continue;  // W (along Z)
-        // …and inside any CARRIAGEWAY. A post you drive through is the same bug
-        // as a collider you cannot: both are the fence not knowing the road.
-        if (CBZ.roadGapAt && CBZ.roadGapAt(px, pz, 0)) continue;
-        posts.push({ x: px, z: pz });
-      }
-      // collider wall: each edge splits around its gap AND around every road
-      if (ei === 1) {
-        // east: wall from north corner down to gate, and gate to south corner
-        wallCol(MAXX, MINZ, MAXX, gateMin);
-        wallCol(MAXX, gateMax, MAXX, MAXZ);
-      } else if (horiz) {
-        // N/S: split around the centre water-access gap (along X)
-        const z = a.z;
-        wallCol(MINX, z, gapCN - PG, z);
-        wallCol(gapCN + PG, z, MAXX, z);
-      } else {
-        // W: split around the centre water-access gap (along Z)
-        const x = a.x;
-        wallCol(x, MINZ, x, gapCW - PG);
-        wallCol(x, gapCW + PG, x, MAXZ);
-      }
-    });
+
     // decorative sand/ramp APRONS (no collider) at each seaward gap → slipway.
     (function aprons() {
       function apron(x, z, w, d) {
@@ -309,7 +250,45 @@
       apron(gapCN, MAXZ + 4, PG * 2 + 2, 10);   // south slipway
       apron(MINX - 4, gapCW, 10, PG * 2 + 2);   // west slipway
     })();
-    // INSTANCED chain-link posts (one draw call for all of them)
+
+    // Four perimeter edges split around the east gate & pedestrian gaps;
+    // P.fence splits every run further against CBZ.roadGapRun (north Redhollow
+    // road and any other carriageway) so visuals, posts, and colliders agree.
+    const runs = [
+      [MINX, MINZ, gapCN - PG, MINZ], [gapCN + PG, MINZ, MAXX, MINZ], // north (-Z)
+      [MAXX, MINZ, MAXX, gateMin],    [MAXX, gateMax, MAXX, MAXZ],    // east (+X, gate gap)
+      [MAXX, MAXZ, gapCN + PG, MAXZ], [gapCN - PG, MAXZ, MINX, MAXZ], // south (+Z)
+      [MINX, MAXZ, MINX, gapCW + PG], [MINX, gapCW - PG, MINX, MINZ], // west (-X)
+    ];
+
+    if (CBZ.airfieldParts && CBZ.airfieldParts.fence) {
+      CBZ.airfieldParts.fence(root, runs, {
+        height: 2.4, step: 3.2, center: { x: CEN_X, z: CEN_Z },
+        id: "military:perimeter", name: "military-fence",
+        solid: true, knockable: true, roadGap: true, barbed: true,
+      });
+      return;
+    }
+
+    // Degrade fallback only when city/airport_kit.js is absent (standalone page)
+    const SPAN = 4;
+    const posts = [];
+    for (let ri = 0; ri < runs.length; ri++) {
+      const r = runs[ri];
+      const pieces = CBZ.roadGapRun
+        ? CBZ.roadGapRun(r[0], r[1], r[2], r[3], { id: "military:perimeter", thick: 0.4 })
+        : [{ x0: r[0], z0: r[1], x1: r[2], z1: r[3] }];
+      for (let pi = 0; pi < pieces.length; pi++) {
+        const s = pieces[pi];
+        const dx = s.x1 - s.x0, dz = s.z1 - s.z0, L = Math.hypot(dx, dz);
+        if (L < 0.5) continue;
+        const w = Math.abs(dx), d = Math.abs(dz);
+        col((s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2, w < 0.4 ? 0.4 : w, d < 0.4 ? 0.4 : d, 0, 2.4);
+        mkLink(root, (s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2, w < 0.06 ? 0.06 : w, d < 0.06 ? 0.06 : d);
+        const n = Math.max(1, Math.round(L / SPAN));
+        for (let k = 0; k <= n; k++) posts.push({ x: s.x0 + dx * k / n, z: s.z0 + dz * k / n });
+      }
+    }
     const postGeo = bg(0.18, 2.3, 0.18);
     const im = new THREE.InstancedMesh(postGeo, cm(M.fenceP), posts.length);
     im.castShadow = true; im.receiveShadow = true;
@@ -320,39 +299,6 @@
     }
     im.instanceMatrix.needsUpdate = true;
     root.add(im);
-    // a thin translucent "mesh" band between posts so it reads as chain-link,
-    // not floating poles: one merged thin box per edge (cheap, 3 meshes).
-    // the fabric follows the SAME split as the posts and the colliders — three
-    // descriptions of one object, so they go through one law (the lampMast /
-    // ATTACH rule: two constants describing one thing must never be typed apart)
-    function linkRun(x0, z0, x1, z1) {
-      const pieces = CBZ.roadGapRun
-        ? CBZ.roadGapRun(x0, z0, x1, z1, { id: "military:perimeter", thick: 0.4 })
-        : [{ x0: x0, z0: z0, x1: x1, z1: z1 }];
-      for (let i = 0; i < pieces.length; i++) {
-        const s = pieces[i];
-        const w = Math.abs(s.x1 - s.x0), d = Math.abs(s.z1 - s.z0);
-        if (Math.max(w, d) < 0.5) continue;
-        mkLink(root, (s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2, w < 0.06 ? 0.06 : w, d < 0.06 ? 0.06 : d);
-      }
-    }
-    edges.forEach(function (e, ei) {
-      const a = e[0], b = e[1];
-      const dx = b.x - a.x, dz = b.z - a.z;
-      const horiz = Math.abs(dx) > Math.abs(dz);
-      if (ei === 1) {                                     // east split for the gate
-        linkRun(MAXX, MINZ, MAXX, gateMin);
-        linkRun(MAXX, gateMax, MAXX, MAXZ);
-      } else if (horiz) {                                 // N/S split for the water gap
-        const z = a.z;
-        linkRun(MINX, z, gapCN - PG, z);
-        linkRun(gapCN + PG, z, MAXX, z);
-      } else {                                            // W split for the water gap
-        const x = a.x;
-        linkRun(x, MINZ, x, gapCW - PG);
-        linkRun(x, gapCW + PG, x, MAXZ);
-      }
-    });
   }
   // the fabric is real chain-link now (world/basekit.js: one alpha-tested
   // diamond-mesh material for every base fence), under a steel top rail. It

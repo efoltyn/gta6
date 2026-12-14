@@ -2084,6 +2084,14 @@
         const q = segmentBox(_seat0.x, _seat0.y, _seat0.z, _seat1.x, _seat1.y, _seat1.z,
           c.minX - radius, c.maxX + radius, y0 - radius, y1 + radius, c.minZ - radius, c.maxZ + radius);
         if (!q || (best && q.t >= best.t)) continue;
+        // Taxiing/rolling aircraft knock down chain-link security fences instead of detonating on thin wire
+        if (c.fencePanel && !c.fencePanel.down && CBZ.cityKnockFencePanel) {
+          CBZ.cityKnockFencePanel(c.fencePanel, {
+            dx: _seat1.x - _seat0.x, dz: _seat1.z - _seat0.z,
+            fromX: _seat0.x, fromZ: _seat0.z, speed: 14, directPlayer: true, heavy: true,
+          });
+          continue;
+        }
         const px = _seat0.x + (_seat1.x - _seat0.x) * q.t;
         const py = _seat0.y + (_seat1.y - _seat0.y) * q.t;
         const pz = _seat0.z + (_seat1.z - _seat0.z) * q.t;
