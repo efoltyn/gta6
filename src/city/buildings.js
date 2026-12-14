@@ -5586,12 +5586,14 @@
     // in front of the stair core's door on every floor (see cityStairPlan).
     // Unlike a shaft it is floored, so fit-out floor planes still cover it.
     const keepRects = [];
-    function clearFloorPoint(lx, lz, pad) {
+    function clearFloorPoint(lx, lz, pad, level) {
       pad = pad == null ? 0.8 : pad;
-      const dx = lx - localDoor.x, dz = lz - localDoor.z;
-      const inward = dx * localDoor.nx + dz * localDoor.nz;
-      const cross = Math.abs(dx * localDoor.nz - dz * localDoor.nx);
-      if (inward > -0.8 && inward < 4.8 && cross < DOORW / 2 + pad) return false;
+      if (level == null || level === 0) {
+        const dx = lx - localDoor.x, dz = lz - localDoor.z;
+        const inward = dx * localDoor.nx + dz * localDoor.nz;
+        const cross = Math.abs(dx * localDoor.nz - dz * localDoor.nx);
+        if (inward > -0.8 && inward < 4.8 && cross < DOORW / 2 + pad) return false;
+      }
       // RESERVED footprints (building-local rects): the lift chase stamped by
       // CBZ.cityCarveShaft, and the stair core + its landing, reserved the
       // moment the shell is made (cityStairPlan, bottom of makeBuilding) so
@@ -8042,7 +8044,10 @@
     //  file stands the till. This one hung in mid-air at the far end of the gun
     //  shop's hall.)
     const bankPlan = (kind === "bank" && CBZ.bankPlan) ? CBZ.bankPlan(b) : null;
-    const regP = (bankPlan || b.shopPlan) ? null : (pt(2 * halfIn - 2.8, -0.7, 0.4) || pt(2 * halfIn - 2.8, 0, 0.4));
+    // (Casinos build their own cashier cage counter + till in front of their BOH
+    //  partition via storeFixtureKit.till; a generic POS at 2.8 m off the back wall
+    //  would float inside the back-of-house count room.)
+    const regP = (bankPlan || b.shopPlan || kind === "casino") ? null : (pt(2 * halfIn - 2.8, -0.7, 0.4) || pt(2 * halfIn - 2.8, 0, 0.4));
     if (regP) {
       const TOP = (FLAG_COUNTER[kind] ? 1.2 : 1.24) - GF;                          // decor() adds GF back
       decor(regP, TOP + 0.05, 0.42, 0.1, 0.4, 0x2a2d31);                          // cash drawer
@@ -8098,9 +8103,67 @@
     if (backWalled) {
       const WALLH = FHl - 0.05;
       const backDepth = 2 * halfIn - 5.5;            // wall sits ~5.5u in front of the back wall
-      // doorway centred (lat 0) — keep one gap so the back offices are reachable.
+      const pad = 0.14;
+      // Collect reserved rects (stair core, landing, shaftRects) so the BOH
+      // partition never slices through a stair core or shaft.
+      const resRects = [];
+      if (Array.isArray(b.shaftRects)) {
+        for (let ri = 0; ri < b.shaftRects.length; ri++) if (b.shaftRects[ri]) resRects.push(b.shaftRects[ri]);
+      }
+      if (b.stairPlan) {
+        const sp = b.stairPlan;
+        for (const r of [sp.rect, sp.hole, sp.mouth]) if (r) resRects.push(r);
+      }
+      const cuts = [];
+      const depLo = backDepth - PWT / 2 - pad, depHi = backDepth + PWT / 2 + pad;
+      for (let ri = 0; ri < resRects.length; ri++) {
+        const r = resRects[ri];
+        if (r.x0 == null || r.x1 == null || r.z0 == null || r.z1 == null) continue;
+        const dA = r.x0 * inx + r.z0 * inz + halfIn, dB = r.x1 * inx + r.z1 * inz + halfIn;
+        const d0 = Math.min(dA, dB), d1 = Math.max(dA, dB);
+        if (d1 <= depLo || d0 >= depHi) continue;
+        const lA = r.x0 * tx + r.z0 * tz, lB = r.x1 * tx + r.z1 * tz;
+        cuts.push([Math.min(lA, lB) - pad, Math.max(lA, lB) + pad]);
+      }
+      // doorway centred (lat 0) — shift away from a core if the core cuts the center gap
       const gapW = 1.7, segHalf = halfTan;
-      const spans = [[-segHalf, -gapW / 2], [gapW / 2, segHalf]];
+      let gapLat = 0;
+      const gapHits = function (g) {
+        for (let ci = 0; ci < cuts.length; ci++) {
+          if (g + gapW / 2 > cuts[ci][0] && g - gapW / 2 < cuts[ci][1]) return true;
+        }
+        return false;
+      };
+      if (gapHits(gapLat)) {
+        const maxLat = Math.max(0, segHalf - gapW / 2 - 0.4);
+        for (const shift of [2.0, -2.0, 3.5, -3.5, 5.0, -5.0]) {
+          if (Math.abs(shift) <= maxLat && !gapHits(shift)) { gapLat = shift; break; }
+        }
+      }
+      const gapClear = !gapHits(gapLat);
+      let spans = gapClear
+        ? [[-segHalf, gapLat - gapW / 2], [gapLat + gapW / 2, segHalf]]
+        : [[-segHalf, segHalf]];
+      for (let ci = 0; ci < cuts.length; ci++) {
+        const c0 = cuts[ci][0], c1 = cuts[ci][1], next = [];
+        for (let si = 0; si < spans.length; si++) {
+          const s0 = spans[si][0], s1 = spans[si][1];
+          if (s1 <= c0 || s0 >= c1) { next.push(spans[si]); continue; }
+          if (s0 < c0) next.push([s0, c0]);
+          if (s1 > c1) next.push([c1, s1]);
+        }
+        spans = next;
+      }
+      const sh = b.group && b.group.userData && b.group.userData.bld;
+      const pushBOHKeep = function (x0, x1, z0, z1) {
+        const entry = { x0: x0, x1: x1, z0: z0, z1: z1, local: true, pad: 0.22 };
+        const kc = b.keepClear || (b.keepClear = []);
+        kc.push(entry);
+        if (sh && sh !== b) {
+          const skc = sh.keepClear || (sh.keepClear = []);
+          if (skc !== kc) skc.push(entry);
+        }
+      };
       for (let s = 0; s < spans.length; s++) {
         const a0 = spans[s][0], a1 = spans[s][1]; if (a1 - a0 < 0.2) continue;
         const latC = (a0 + a1) / 2, len = a1 - a0;
@@ -8108,10 +8171,15 @@
         const lz = inz * (-halfIn + backDepth) + tz * latC;
         const bw = along ? PWT : len, bd = along ? len : PWT;
         b.lbox(lx, WALLH / 2, lz, bw, WALLH, bd, PCOL, KITWALL);
+        pushBOHKeep(lx - bw / 2, lx + bw / 2, lz - bd / 2, lz + bd / 2);
       }
-      // lintel over the doorway
-      const llx = inx * (-halfIn + backDepth), llz = inz * (-halfIn + backDepth);
-      b.lbox(llx, WALLH - 0.18, llz, along ? PWT : gapW, 0.36, along ? gapW : PWT, PCOL, KITWALL);
+      // lintel over the doorway (only when the doorway itself is clear of any core)
+      if (gapClear) {
+        const llx = inx * (-halfIn + backDepth) + tx * gapLat, llz = inz * (-halfIn + backDepth) + tz * gapLat;
+        const lbw = along ? PWT : gapW, lbd = along ? gapW : PWT;
+        b.lbox(llx, WALLH - 0.18, llz, lbw, 0.36, lbd, PCOL, KITWALL);
+        pushBOHKeep(llx - lbw / 2, llx + lbw / 2, llz - lbd / 2, llz + lbd / 2);
+      }
       // BACK-OFFICE fill behind the wall (setBackroom: one desk + one shelf). The
       // back band runs from the partition (backDepth) to the back wall, across the
       // tangent — convert those IN-frame corners to a building-local axis rect.
@@ -8990,15 +9058,16 @@
     }
     // NEVER dump the front door of a multi-storey residential building straight
     // into someone's personal apartment (bed/sofa/kitchen on floor 0): fall back
-    // to a clean ground-floor entrance lobby instead.
+    // to a clean ground-floor residential lobby (mailbox wall, bench, stairs) instead.
     if ((baseY || 0) < 1 && (b.storeys | 0) >= 2) {
-      const lob = dressFloorWith(b, baseY, "lobby");
+      const lob = dressFloorWith(b, baseY, "lobby", { flavor: "residential" });
       if (lob) return;
     }
     return bounded(b, "apartment", function () { return furnishApartmentFloorBody(b, baseY, idx); });
   }
   function furnishApartmentFloorBody(b, baseY, idx) {
     const W = b.w, D = b.d, Y = baseY || 0;
+    const lvl = floorIdx(b, baseY);
     idx = idx | 0;
     // INTERIORS INTENTIONALITY: one building is ONE design. The plan/palette
     // key stops rotating per storey — every floor of a tower repeats the SAME
@@ -9012,7 +9081,7 @@
     const vacant = doctrine && CBZ.hash01(b.ox || 0, b.oz || 0, 0x0A97) < 0.34;
     if (doctrine) idx = (CBZ.hash01(b.ox || 0, b.oz || 0, 0x0A98) * 4) | 0;
     function put(x, y, z, w, h, d, color, pad) {
-      if (!b.clearFloorPoint || b.clearFloorPoint(x, z, pad)) { b.lbox(x, Y + y, z, w, h, d, color, { cast: false }); return true; }
+      if (!b.clearFloorPoint || b.clearFloorPoint(x, z, pad, lvl)) { b.lbox(x, Y + y, z, w, h, d, color, { cast: false }); return true; }
       return false;
     }
     const LINEN = [0x6b7da0, 0x7a6f8c, 0x5a6f9a, 0x6f8a7a];
@@ -9145,7 +9214,7 @@
     if (!interiorsV2() || !prog) return null;
     const k = roomKit(b, baseY);
     if (k.xHi - k.xLo < 2.4 || k.zHi - k.zLo < 2.4) return null;
-    const o = { door: b.localDoor || null };
+    const o = { door: b.localDoor || null, floor: floorIdx(b, baseY) };
     if (opts) for (const q in opts) o[q] = opts[q];
     return CBZ.interiorProgram(prog, { x0: k.xLo, x1: k.xHi, z0: k.zLo, z1: k.zHi, y: baseY || 0 },
       { b: b, opts: o });
@@ -9159,7 +9228,10 @@
     // interior_programs.js progResidential `unlet`.)
     const prog = CBZ.interiorMix({ kind: kind, where: where || null, archetype: archetype || null,
       floor: floorIdx(b, baseY), floors: floorsOf(b), b: b });
-    return prog ? dressFloorWith(b, baseY, prog) : null;
+    if (!prog) return null;
+    const opts = (prog === "lobby" && CBZ.interiorFamily && CBZ.interiorFamily(kind, where) === "home")
+      ? { flavor: "residential" } : null;
+    return dressFloorWith(b, baseY, prog, opts);
   }
   // ---- WHO IS INSIDE (INTERIOR_LIFE_V1) ------------------------------------
   // peds.js's lazy vendor pass already stands a clerk at every shop counter.
@@ -10124,14 +10196,33 @@
         lot.chain=style==="casino" ? "royale" : "crown";
         b.shop={kind:style,name,sign:color,storeys:st,retail:true,chain:lot.chain};
         signAwning(b,side,w,d,color,name,style);
-        const counter=fitCounter(b,0,0,door.nz*(d/2-2.8),4.5,0.8);
-        b.lbox(counter.ccx,0.6,counter.ccz,counter.cw,1.2,counter.cd,0x574536,{solid:true});
-        b.vendorSpot={x:x+counter.ccx,z:z+counter.ccz+door.nz*1.2,face:Math.atan2(0,-door.nz)};
+        // Banks (city/bank.js) and casinos (city/casino.js) build their own
+        // teller line / cashier cage in front of their strongroom / BOH band;
+        // a generic counter 2.8 m off the back wall stood inside the vault/BOH.
+        const bPlan = (style === "bank" && CBZ.bankPlan) ? CBZ.bankPlan(b) : null;
+        const counter = (bPlan && bPlan.counterBox) ? bPlan.counterBox : fitCounter(b,0,0,door.nz*(d/2-2.8),4.5,0.8);
+        if (style !== "casino" && !(bPlan && bPlan.counterBox)) {
+          b.lbox(counter.ccx,0.6,counter.ccz,counter.cw,1.2,counter.cd,0x574536,{solid:true});
+        }
+        if (bPlan && bPlan.vendor) {
+          b.vendorSpot={x:x+bPlan.vendor.x,z:z+bPlan.vendor.z,face:bPlan.vendor.face!=null?bPlan.vendor.face:Math.atan2(0,-door.nz)};
+        } else {
+          b.vendorSpot={x:x+counter.ccx,z:z+counter.ccz+door.nz*1.2,face:Math.atan2(0,-door.nz)};
+        }
         furnishShop(b,lot,door);
         if (CBZ.fitoutDeclare) CBZ.fitoutDeclare(b,0,"shop",CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b,0):null,
-          {kind:style,name,counter:{x:counter.ccx,z:counter.ccz,w:counter.cw,d:counter.cd},door:b.localDoor,flags:{retail:true}});
+          {kind:style,name,counter:style==="casino"?null:{x:counter.ccx,z:counter.ccz,w:counter.cw,d:counter.cd},door:b.localDoor,flags:{retail:true}});
         furnishApartmentFloor(b,FH,i);
         city.shopLots.push(lot);
+        // cityWorldGeo() runs the order-90 casino/bank landmass dress passes
+        // BEFORE cityOutskirts() runs (world.js:812 vs 815), so outskirts
+        // Royale Casinos and Crown Banks must dress here just like late town shells.
+        if (style === "casino" && CBZ.dressCasino) {
+          try { CBZ.dressCasino(city.root, lot); } catch (e) { console.error("[outskirts casino]", e); }
+        }
+        if (style === "bank" && CBZ.cityBankDress) {
+          try { CBZ.cityBankDress(lot); } catch (e) { console.error("[outskirts bank]", e); }
+        }
       }
       occupied.push(lot); city.lots.push(lot);
     });
@@ -11015,11 +11106,11 @@
             const hbx = hl ? hl.x : lotRef.cx, hbz = hl ? hl.z : lotRef.cz;
             const deferRes = isFarForPhone(hbx, hbz, city, 85);
             if (!houseK && !deferRes) {
-              furnishHome(bb, rng, tierC, topY2, lotRef);
               for (let k = 0; k < stC - 1; k++) {
                 if (k === pool2) furnishPoolFloor(bb, k * FH);
                 else furnishApartmentFloor(bb, k * FH, (lotRef.i | 0) * 5 + (lotRef.j | 0) * 3 + k);
               }
+              furnishHome(bb, rng, tierC, topY2, lotRef);
             }
             resFacade(bb, sideC, wC, dC, bb.wallColor != null ? bb.wallColor : colC, lotRef);
             if (hl) {
@@ -11041,11 +11132,13 @@
                 if (houseK) {
                   try { houseK.furnish(rec, lotRef); } catch (e) { console.warn("[house]", e); }
                 } else {
-                  furnishHome(bb, locRng, tierC, topY2, lotRef);
                   for (let k = 0; k < stC - 1; k++) {
                     if (k === pool2) furnishPoolFloor(bb, k * FH);
                     else furnishApartmentFloor(bb, k * FH, (lotRef.i | 0) * 5 + (lotRef.j | 0) * 3 + k);
                   }
+                  furnishHome(bb, locRng, tierC, topY2, lotRef);
+                  if (bb.unitRects0) rec.unitRects0 = bb.unitRects0;
+                  if (bb.lobbyRect0) rec.lobbyRect0 = bb.lobbyRect0;
                 }
               }, { r: 45 });
             } else if (houseK) {
@@ -11070,18 +11163,22 @@
         if (isFarForPhone(lot.cx, lot.cz, city, 85)) {
           const locRng = makeLocalRng(((lot.cx | 0) * 73856093) ^ ((lot.cz | 0) * 19349663));
           queueLazyInterior(b, lot.cx, lot.cz, function () {
-            furnishHome(b, locRng, tierDef, topY, lot);
             for (let k = 0; k < storeys - 1; k++) {
               if (k === poolStorey) furnishPoolFloor(b, k * FH);
               else furnishApartmentFloor(b, k * FH, (lot.i | 0) * 5 + (lot.j | 0) * 3 + k);
             }
+            furnishHome(b, locRng, tierDef, topY, lot);
+            if (lot.building) {
+              if (b.unitRects0) lot.building.unitRects0 = b.unitRects0;
+              if (b.lobbyRect0) lot.building.lobbyRect0 = b.lobbyRect0;
+            }
           }, { r: 45 });
         } else {
-          furnishHome(b, rng, tierDef, topY, lot);
           for (let k = 0; k < storeys - 1; k++) {
             if (k === poolStorey) furnishPoolFloor(b, k * FH);
             else furnishApartmentFloor(b, k * FH, (lot.i | 0) * 5 + (lot.j | 0) * 3 + k);
           }
+          furnishHome(b, rng, tierDef, topY, lot);
         }
         resFacade(b, side, w, d, b.wallColor != null ? b.wallColor : color, lot);   // residential exterior dressing (b.wallColor = the FINAL shell colour: a brick walk-up's stoop must match its brick, not the discarded tower palette entry)
         lot.kind = "tower";

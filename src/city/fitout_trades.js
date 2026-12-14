@@ -88,6 +88,67 @@
     if (near) return near;
     return CBZ.propRegisterSeat(wx, B.fy, wz, face, kind, null, { cushion: cushion, floorBelow: 0 });
   }
+  function furnSeats(B, r) {
+    const out = [];
+    if (!r || !r.seats || !r.seats.length) return out;
+    for (let i = 0; i < r.seats.length; i++) {
+      const s = r.seats[i];
+      if (!s) continue;
+      const rec = s.rec || (CBZ.propNearestSeat ? CBZ.propNearestSeat(s.x, s.z, 0.25, B.fy) : null);
+      if (!rec) continue;
+      out.push({ x: s.x - B.ox, z: s.z - B.oz, face: s.face != null ? s.face : (s.yaw || 0), rec: rec });
+    }
+    return out;
+  }
+  const PATRON_ARCHS = ["worker", "resident", "professional", "laborer"];
+  function pickFromBucket(B, groups, used, salt, pickedRecs) {
+    const n = groups.length;
+    if (!n || used.size >= n) return null;
+    const start = Math.floor(B.h(salt, n, 0xd1a0) * n) % n;
+    const step = n >= 3 ? 2 : 1;
+    let gi = -1;
+    for (let t = 0; t < n; t++) {
+      const cand = (start + t * step) % n;
+      if (!used.has(cand)) { gi = cand; break; }
+    }
+    if (gi < 0) {
+      for (let t = 0; t < n; t++) {
+        const cand = (start + t) % n;
+        if (!used.has(cand)) { gi = cand; break; }
+      }
+    }
+    if (gi < 0) return null;
+    used.add(gi);
+    const g = groups[gi];
+    if (!g || !g.length) return null;
+    const s0 = Math.floor(B.h(g[0].x, g[0].z, 0xd1b0 + salt + used.size) * g.length) % g.length;
+    for (let k = 0; k < g.length; k++) {
+      const st = g[(s0 + k) % g.length];
+      if (st && st.rec && !pickedRecs.has(st.rec)) {
+        pickedRecs.add(st.rec);
+        return st;
+      }
+    }
+    return null;
+  }
+  function postPatrons(B, picks, salt) {
+    if (!B.person || !picks.length) return 0;
+    let posted = 0;
+    for (let i = 0; i < picks.length; i++) {
+      const st = picks[i];
+      if (!st || !st.rec) continue;
+      if (B.person({
+        x: st.x, z: st.z, face: st.face,
+        job: "patron", seat: st.rec,
+        opts: {
+          archetype: PATRON_ARCHS[i % PATRON_ARCHS.length],
+          wealth: 0.28 + B.h(st.x, st.z, salt + i) * 0.32,
+          aggr: 0.08,
+        },
+      })) posted++;
+    }
+    return posted;
+  }
 
   /* ======================================================================
      THE DINER'S KITCHEN LINE. Units stand with their backs to the back wall
@@ -284,6 +345,8 @@
     const v1 = K ? K.cIn - K.hIn - 1.8 : ctx.Bi - 4;
     if (v1 - v0 < 2.2) return false;
     let nb = 0;
+    const leftBooths = [], rightBooths = [], tableGroups = [];
+    let totalSeats = 0;
     // ---- booths: pitch 1.96 along the wall, the backs shared ----
     for (const s of [-1, 1]) {
       for (let vt = v0 + 0.98; vt + 0.98 <= v1; vt += 1.96) {
@@ -303,6 +366,7 @@
         F.box(B, uW, vt - 0.1, y + 0.745, 0.04, 0.08, 0.04, 0xf2f2f0, { shape: "cyl", seg: 8 });
         F.box(B, uW, vt + 0.1, y + 0.745, 0.04, 0.08, 0.04, 0x3a3a3a, { shape: "cyl", seg: 8 });
         F.box(B, uW, vt + 0.18, y + 0.745, 0.06, 0.1, 0.06, 0xe8e4d8, { shape: "cyl", seg: 8 });
+        const bSeats = [];
         for (const e of [-1, 1]) {
           const vs0 = vt + e * 0.4, vs1 = vt + e * 0.86, vb1 = vt + e * 0.98;
           F.span(B, s * Ti, uE, vs0, vs1, y, 0.36, RED_D, { solid: true });                          // base
@@ -313,7 +377,15 @@
           F.span(B, s * Ti, uE, vs1 - e * 0.01, vb1 + e * 0.01, y + 1.12, 0.03, CHROME);               // cap
           F.span(B, uE, uE + s * 0.03, vs0, vb1, y, 1.12, RED_D);                                    // aisle end panel
           F.span(B, uE - s * 0.005, uE + s * 0.035, vs0, vb1, y + 0.42, 0.025, CHROME);              // its trim
-          for (const k of [0.32, 0.82]) seatAt(B, F.x(s * (Ti - k), vt + e * 0.62), F.z(s * (Ti - k), vt + e * 0.62), F.yaw(0, -e), "booth", 0.46);
+          for (const k of [0.32, 0.82]) {
+            const sx = F.x(s * (Ti - k), vt + e * 0.62), sz = F.z(s * (Ti - k), vt + e * 0.62), face = F.yaw(0, -e);
+            const rec = seatAt(B, sx, sz, face, "booth", 0.46);
+            if (rec) bSeats.push({ x: sx, z: sz, face: face, rec: rec });
+          }
+        }
+        if (bSeats.length) {
+          (s < 0 ? leftBooths : rightBooths).push(bSeats);
+          totalSeats += bSeats.length;
         }
         if (ctx.drop) B.light(F.x(uT, vt), F.z(uT, vt), { kind: "pendant", drop: ctx.drop, r: 3.0, i: 0.5, color: 0xffe2b0, shade: 0xc23a36 });
         nb++;
@@ -333,10 +405,30 @@
           const R = F.rect(u - 0.75, v - 1.05, u + 0.75, v + 1.05);
           if (!ctx.free(R)) continue;
           ctx.take(R);
-          B.furn("table", F.x(u, v), F.z(u, v), F.yaw(0, 1), { len: 1.1, deep: 0.75, seats: 4, frameCol: 0xb9bec4, tone: { wood: LAM, cloth: RED } });
+          const tbl = B.furn("table", F.x(u, v), F.z(u, v), F.yaw(0, 1), { len: 1.1, deep: 0.75, seats: 4, frameCol: 0xb9bec4, tone: { wood: LAM, cloth: RED } });
+          const tSeats = furnSeats(B, tbl);
+          if (tSeats.length) { tableGroups.push(tSeats); totalSeats += tSeats.length; }
           nb++;
         }
       }
+    }
+    // ---- seated patrons spread across booths and tables (majority of seats stay open) ----
+    if (B.person && totalSeats >= 2) {
+      const isPhone = CBZ.deviceClass === "phone";
+      const maxPatrons = Math.min(isPhone ? 2 : 4, Math.floor((totalSeats - 1) / 2));
+      const buckets = [
+        { groups: leftBooths, used: new Set(), salt: 11 },
+        { groups: tableGroups, used: new Set(), salt: 23 },
+        { groups: rightBooths, used: new Set(), salt: 37 },
+      ];
+      const order = [0, 1, 2, 1, 0, 2, 0, 2];
+      const picks = [], pickedRecs = new Set();
+      for (let i = 0; i < order.length && picks.length < maxPatrons; i++) {
+        const bk = buckets[order[i]];
+        const st = pickFromBucket(B, bk.groups, bk.used, bk.salt, pickedRecs);
+        if (st) picks.push(st);
+      }
+      postPatrons(B, picks, 0xd1c0);
     }
     return nb > 0;
   }
@@ -527,11 +619,15 @@
     }
     // ---- foot rail and stools along the customer face, the till end kept clear ----
     const vR = K.cIn - K.hIn - 0.14;
+    const stoolGroups = [], tableGroups = [];
+    let totalSeats = 0;
     F.box(B, K.cLat, vR, y + 0.2, 2 * K.hLat - 0.1, 0.04, 0.04, 0xc9a54a, { shape: "hcyl", seg: 8 });
     for (let u = K.cLat - K.hLat + 0.35; u <= K.cLat + K.hLat - 0.3; u += 0.65) {
       if (Math.abs(u - (K.cLat - 0.7)) < 0.6) continue;
       F.box(B, u, vR + 0.07, y + 0.0, 0.04, 0.2, 0.04, 0xc9a54a);                         // rail bracket
-      B.furn("stool", F.x(u, K.cIn - K.hIn - 0.42), F.z(u, K.cIn - K.hIn - 0.42), F.yaw(0, 1), { tone: { cloth: 0x3a1e1a } });
+      const st = B.furn("stool", F.x(u, K.cIn - K.hIn - 0.42), F.z(u, K.cIn - K.hIn - 0.42), F.yaw(0, 1), { tone: { cloth: 0x3a1e1a } });
+      const sSeats = furnSeats(B, st);
+      if (sSeats.length) { stoolGroups.push(sSeats); totalSeats += sSeats.length; }
     }
     // ---- the room: a pool table, then tables along the walls ----
     const v0 = ctx.wt + 2.0, v1 = K.cIn - K.hIn - 1.8;
@@ -549,9 +645,28 @@
         const R = F.rect(u - 0.9, v - 1.0, u + 0.9, v + 1.0);
         if (!ctx.free(R)) continue;
         ctx.take(R);
-        B.furn("table", F.x(u, v), F.z(u, v), F.yaw(1, 0), { len: 0.9, deep: 0.75, seats: 2, tone: { wood: 0x4a3222, cloth: 0x3a1e1a } });
+        const tbl = B.furn("table", F.x(u, v), F.z(u, v), F.yaw(1, 0), { len: 0.9, deep: 0.75, seats: 2, tone: { wood: 0x4a3222, cloth: 0x3a1e1a } });
+        const tSeats = furnSeats(B, tbl);
+        if (tSeats.length) { tableGroups.push(tSeats); totalSeats += tSeats.length; }
         n++;
       }
+    }
+    // ---- seated bar patrons across spaced stools and tables (majority open) ----
+    if (B.person && totalSeats >= 2) {
+      const isPhone = CBZ.deviceClass === "phone";
+      const maxPatrons = Math.min(isPhone ? 2 : 3, Math.floor((totalSeats - 1) / 2));
+      const buckets = [
+        { groups: stoolGroups, used: new Set(), salt: 53 },
+        { groups: tableGroups, used: new Set(), salt: 71 },
+      ];
+      const order = stoolGroups.length >= 4 ? [0, 1, 0, 1] : [0, 1, 1, 0];
+      const picks = [], pickedRecs = new Set();
+      for (let i = 0; i < order.length && picks.length < maxPatrons; i++) {
+        const bk = buckets[order[i]];
+        const st = pickFromBucket(B, bk.groups, bk.used, bk.salt, pickedRecs);
+        if (st) picks.push(st);
+      }
+      postPatrons(B, picks, 0xba10);
     }
     return n > 0;
   }

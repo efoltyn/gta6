@@ -1180,7 +1180,7 @@
         return true;
       },
       h: function (a, b2, s) { return h01(ox + a * 1.37 + floor.k * 3.1, oz + b2 * 2.11, s | 0); },
-      clear: function (x, z, pad) { return !b.clearFloorPoint || b.clearFloorPoint(x, z, pad == null ? 0.4 : pad); },
+      clear: function (x, z, pad) { return !b.clearFloorPoint || b.clearFloorPoint(x, z, pad == null ? 0.4 : pad, floor.k); },
       loot: function (x, z, kind, o) {
         return CBZ.interiorLootRegister ? CBZ.interiorLootRegister(ox + x, y0, oz + z, kind, o || null) : null;
       },

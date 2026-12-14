@@ -792,6 +792,14 @@
     const yawIn = yawTo(-s * tx, -s * tz);                    // facing away from the stair-side wall (toward -u)
     const yawOut = yawTo(s * tx, s * tz);                     // facing +u
     const W = WP.W;
+    const lfRect = liftRectOf(lot.building);
+    const hitsLift = function (p, hd, hu) {
+      if (!lfRect) return false;
+      const hx = WP.alongX ? hd : hu, hz = WP.alongX ? hu : hd;
+      const lx = p.x - WP.ox, lz = p.z - WP.oz;
+      return lx + hx > lfRect.x0 - 0.25 && lx - hx < lfRect.x1 + 0.25 &&
+             lz + hz > lfRect.z0 - 0.25 && lz - hz < lfRect.z1 + 0.25;
+    };
     // a collider from a frame-aligned footprint (half sizes along depth / across)
     const solid = function (p, hd, hu, y1) {
       if (!CBZ.colliders) return;
@@ -896,6 +904,7 @@
     {
       const au = WP.hT - 0.3;
       const pp = W(WP.wt + 2.3, WP.hT - 0.03);
+      if (!hitsLift(pp, 1.35, 0.55)) {
       k.frame(pp.x, FY, pp.z, yawIn);
       k.box(0, 1.15, 0.03, 2.5, 2.3, 0.06, 0x23262b, "gloss");                         // the surround panel
       k.box(0, 2.18, 0.07, 2.3, 0.2, 0.03, 0x2f6fd6, "glow");
@@ -913,6 +922,7 @@
       sg.position.set(ps.x, FY + 2.18, ps.z);
       sg.rotation.y = yawIn;
       group.add(sg);
+      }
     }
     // ---- THE WAITING SEATS, past the machines: a row on the wall, a row facing it
     if (BK.beamSeat && WP.hall1 - WP.wt > 7.6) {
@@ -926,13 +936,18 @@
         }
       };
       const dC = WP.wt + 5.9;
-      const pa = W(dC, WP.hT - 0.42); seat(pa, yawIn, 4); solid(pa, 1.2, 0.3, 0.5);
-      const pb = W(dC, WP.hT - 3.1); seat(pb, yawOut, 3); solid(pb, 0.9, 0.3, 0.5);
+      const pa = W(dC, WP.hT - 0.42);
+      if (!hitsLift(pa, 1.3, 0.5)) { seat(pa, yawIn, 4); solid(pa, 1.2, 0.3, 0.5); }
+      const pb = W(dC, WP.hT - 3.1);
+      if (!hitsLift(pb, 1.0, 0.5)) { seat(pb, yawOut, 3); solid(pb, 0.9, 0.3, 0.5); }
       const pt = W(dC, WP.hT - 1.75);
-      k.frame(pt.x, FY, pt.z, yawFront + Math.PI / 2);
-      if (BK.lowTable) { BK.lowTable(k); solid(pt, 0.5, 0.3, 0.45); }
+      if (!hitsLift(pt, 0.6, 0.4)) {
+        k.frame(pt.x, FY, pt.z, yawFront + Math.PI / 2);
+        if (BK.lowTable) { BK.lowTable(k); solid(pt, 0.5, 0.3, 0.45); }
+      }
       if (BK.planter) for (const dd of [dC - 1.75, dC + 1.75]) {
         const pl = W(dd, WP.hT - 0.42);
+        if (hitsLift(pl, 0.35, 0.35)) continue;
         k.frame(pl.x, FY, pl.z, 0);
         BK.planter(k);
         solid(pl, 0.27, 0.27, 0.9);
@@ -943,8 +958,11 @@
     // second is a colleague's.
     const cf = yawOut;                                       // the customer side of a desk
     const deskU = -(WP.hT - 2.5);
-    const deskAt = [W(WP.wt + 3.3, deskU)];
-    if (WP.hall1 - WP.wt > 7.4) deskAt.push(W(WP.wt + 6.3, deskU));
+    const deskAt = [];
+    const candDesks = [W(WP.wt + 3.3, deskU)];
+    if (WP.hall1 - WP.wt > 7.4) candDesks.push(W(WP.wt + 6.3, deskU));
+    for (const dp of candDesks) if (!hitsLift(dp, 1.0, 1.1)) deskAt.push(dp);
+    if (!deskAt.length) deskAt.push(W(WP.wt + 3.3, -(WP.hT - 4.2)));
     for (const dp of deskAt) {
       k.frame(dp.x, FY, dp.z, cf);
       loanDesk(k);
@@ -953,6 +971,7 @@
     if (BK.deskScreen) for (const dd of [1.8, 4.8, 7.8]) {
       if (WP.wt + dd > WP.hall1 - 0.6) continue;
       const ps = W(WP.wt + dd, -(WP.hT - 1.5));
+      if (hitsLift(ps, 0.25, 1.45)) continue;
       k.frame(ps.x, FY, ps.z, yawFront);
       BK.deskScreen(k, 2.7);
       solid(ps, 0.06, 1.35, 1.75);
@@ -986,6 +1005,7 @@
     if (BK.workDesk) {
       for (const u of [-(WP.hT - 2.4), -(WP.hT - 5.0)]) {
         const p = W(WP.cB + 2.1, u);
+        if (hitsLift(p, 0.65, 0.9)) continue;
         k.frame(p.x, FY, p.z, yawFront + Math.PI);
         BK.workDesk(k);
         solid(p, 0.4, 0.76, 0.76);
@@ -999,6 +1019,7 @@
         const u = WP.mgrDoorU + 1.9 + g2 * 3.9 + i * 0.92;
         if (u + 0.46 > u1) continue;
         const p = W(dF, u);
+        if (hitsLift(p, 0.4, 0.55)) continue;
         k.frame(p.x, FY, p.z, yawFront);
         BK.fileCabinet(k, 0.9, i === 2 ? 3 : 4);
         solid(p, 0.25, 0.46, 1.3);
@@ -2443,6 +2464,85 @@
     }
     return CBZ.cityInwardOf({ building: b, cx: b.ox || 0, cz: b.oz || 0 });
   }
+  // ---- shared building-local geometry helpers (lift / stair / keepClear) ----
+  function pushKeepClear(b, r) {
+    if (!b || !r) return;
+    const x0 = Math.min(r.x0, r.x1), x1 = Math.max(r.x0, r.x1);
+    const z0 = Math.min(r.z0, r.z1), z1 = Math.max(r.z0, r.z1);
+    if (!(x1 - x0 > 0.01 && z1 - z0 > 0.01)) return;
+    const list = b.keepClear || (b.keepClear = []);
+    for (let i = 0; i < list.length; i++) {
+      const q = list[i];
+      if (q && q.x0 != null && Math.abs(q.x0 - x0) < 0.02 && Math.abs(q.x1 - x1) < 0.02 &&
+          Math.abs(q.z0 - z0) < 0.02 && Math.abs(q.z1 - z1) < 0.02) return;
+    }
+    list.push({ x0: x0, x1: x1, z0: z0, z1: z1, local: true });
+  }
+  function rectsOverlap(a, b, pad) {
+    pad = pad || 0;
+    return a.x0 < b.x1 + pad && a.x1 > b.x0 - pad && a.z0 < b.z1 + pad && a.z1 > b.z0 - pad;
+  }
+  function liftRectOf(b) {
+    if (!b || b.frame) return null;
+    const pk = (CBZ.cityLiftPeek && CBZ.cityLiftPeek(b)) || null;
+    if (pk && pk.f) {
+      const wt = b.wt != null ? b.wt : 0.4;
+      const f = pk.f, V = pk.V || { half: 1.45, dep: 2.2 };
+      const hl = (V.half || 1.45) + 0.15, dep = (V.dep || 2.2) + 0.85;
+      const ax = f.px - f.nx * wt + f.tx * (pk.lat - hl), az = f.pz - f.nz * wt + f.tz * (pk.lat - hl);
+      const cx = f.px - f.nx * (wt + dep) + f.tx * (pk.lat + hl), cz = f.pz - f.nz * (wt + dep) + f.tz * (pk.lat + hl);
+      return { x0: Math.min(ax, cx), x1: Math.max(ax, cx), z0: Math.min(az, cz), z1: Math.max(az, cz) };
+    }
+    const sr = b.shaftRects || [];
+    const spR = b.stairPlan && b.stairPlan.rect;
+    for (let i = 0; i < sr.length; i++) if (sr[i] && sr[i] !== spR) return sr[i];
+    return null;
+  }
+  function reservedRectsOf(b) {
+    const out = [];
+    if (!b || b.frame) return out;
+    const sr = b.shaftRects || [];
+    for (let i = 0; i < sr.length; i++) if (sr[i]) out.push(sr[i]);
+    if (b.stairPlan) {
+      if (b.stairPlan.rect && out.indexOf(b.stairPlan.rect) < 0) out.push(b.stairPlan.rect);
+      if (b.stairPlan.mouth) out.push(b.stairPlan.mouth);
+    }
+    const lr = liftRectOf(b);
+    if (lr && out.indexOf(lr) < 0) out.push(lr);
+    return out;
+  }
+  function vaultHitsReserved(b, plx, plz, inx, inz, rd, rw, dw) {
+    const res = reservedRectsOf(b);
+    if (!res.length) return false;
+    const tx = -inz, tz = inx;
+    const mk = function (d0, d1, l0, l1) {
+      const ax = plx + inx * d0 + tx * l0, az = plz + inz * d0 + tz * l0;
+      const cx = plx + inx * d1 + tx * l1, cz = plz + inz * d1 + tz * l1;
+      return { x0: Math.min(ax, cx), x1: Math.max(ax, cx), z0: Math.min(az, cz), z1: Math.max(az, cz) };
+    };
+    const room = mk(-0.18, rd + 0.1, -(rw / 2 + 0.18), rw / 2 + 0.18);
+    const apron = mk(-1.15, 0.05, -((dw || 2.0) / 2 + 0.2), (dw || 2.0) / 2 + 0.2);
+    for (let i = 0; i < res.length; i++) {
+      if (rectsOverlap(room, res[i], 0.12) || rectsOverlap(apron, res[i], 0.08)) return true;
+    }
+    return false;
+  }
+  function clipIntervals(runs, cuts) {
+    if (!cuts || !cuts.length) return runs;
+    let out = runs.slice();
+    for (let ci = 0; ci < cuts.length; ci++) {
+      const c0 = cuts[ci][0], c1 = cuts[ci][1], next = [];
+      for (let ri = 0; ri < out.length; ri++) {
+        const a = out[ri][0], b2 = out[ri][1];
+        if (c1 <= a || c0 >= b2) { next.push([a, b2]); continue; }
+        if (c0 > a) next.push([a, c0]);
+        if (c1 < b2) next.push([c1, b2]);
+      }
+      out = next;
+    }
+    return out;
+  }
+
   CBZ.bankPlan = function (b) {
     if (!b || b.frame || CBZ.CONFIG.BANK_VAULT_V1 === false || CBZ.CONFIG.BANK_PLAN_V2 === false) return null;
     const w = +b.w, d = +b.d;
@@ -2458,20 +2558,6 @@
     if (hDeep < rd + 2.6 || hT < rw + 0.4) return null;
     const pD = D - wt - rd, avail = pD - wt;         // partition depth; front wall to partition
     const at = function (dd, lat) { return { x: inx * (dd - halfIn) + tx * lat, z: inz * (dd - halfIn) + tz * lat }; };
-    const face = Math.atan2(-inx, -inz);
-    // THE SHORT PLAN, for a shell too small for the rooms: the counter 1.9 m in
-    // front of the strongroom and the clerk at the end of it. What it still
-    // fixes: no shop counter and no clerk inside the strongroom.
-    const short = function (sSide) {
-      const latRoom = Math.max(0, hT - rw / 2 - 0.3);
-      const vLat = Math.max(-latRoom, Math.min(latRoom, -sSide * 2.2));
-      const cLen = Math.max(2.6, 2 * hT - 1.4);
-      const vl = Math.max(-(hT - 0.7), Math.min(hT - 0.7, vLat - (rw / 2 + 1.1)));
-      const vp = at(pD - 1.15, vl), cc = at(pD - 1.9, 0);
-      return { full: false, inx: inx, inz: inz, tx: tx, tz: tz, s: sSide, rd: rd, rw: rw, dw: 0, vLat: vLat, pD: pD, at: at,
-        vendor: { x: vp.x, z: vp.z, face: face },
-        counterBox: { ccx: cc.x, ccz: cc.z, cw: alongX ? 0.7 : cLen, cd: alongX ? cLen : 0.7 } };
-    };
     const rect = function (d0, d1, l0, l1) {
       const p = at(d0, l0), q = at(d1, l1);
       return { x0: Math.min(p.x, q.x), x1: Math.max(p.x, q.x), z0: Math.min(p.z, q.z), z1: Math.max(p.z, q.z) };
@@ -2480,6 +2566,30 @@
       const p = [r.x0 * inx + r.z0 * inz + halfIn, r.x1 * inx + r.z1 * inz + halfIn];
       const q = [r.x0 * tx + r.z0 * tz, r.x1 * tx + r.z1 * tz];
       return { d0: Math.min(p[0], p[1]), d1: Math.max(p[0], p[1]), l0: Math.min(q[0], q[1]), l1: Math.max(q[0], q[1]) };
+    };
+    const stampKeeps = function (P, keeps) {
+      P._keeps = keeps;
+      for (let i = 0; i < keeps.length; i++) pushKeepClear(b, keeps[i]);
+      return P;
+    };
+    const face = Math.atan2(-inx, -inz);
+    // THE SHORT PLAN, for a shell too small for the rooms: the counter 1.9 m in
+    // front of the strongroom and the clerk at the end of it. What it still
+    // fixes: no shop counter and no clerk inside the strongroom.
+    const short = function (sSide) {
+      const latRoom = Math.max(0, hT - rw / 2 - 0.3);
+      const vLat = Math.max(-latRoom, Math.min(latRoom, -sSide * 2.2));
+      const cLen = Math.max(2.6, 2 * hT - 1.4);
+      // stand the clerk on the strongroom's far side away from the stair core
+      const vl = Math.max(-(hT - 0.7), Math.min(hT - 0.7, vLat - sSide * (rw / 2 + 1.1)));
+      const vp = at(pD - 1.15, vl), cc = at(pD - 1.9, 0);
+      const SPlan = { full: false, inx: inx, inz: inz, tx: tx, tz: tz, s: sSide, rd: rd, rw: rw, dw: 0, vLat: vLat, pD: pD, at: at, rect: rect, toFrame: toFrame,
+        vendor: { x: vp.x, z: vp.z, face: face },
+        counterBox: { ccx: cc.x, ccz: cc.z, cw: alongX ? 0.7 : cLen, cd: alongX ? cLen : 0.7 } };
+      return stampKeeps(SPlan, [
+        rect(pD - 0.4, D - wt, vLat - rw / 2 - 0.35, vLat + rw / 2 + 0.35), // strongroom + door swing
+        rect(pD - 2.45, pD, -hT, hT),                                        // teller counter + 1.2 m staff band
+      ]);
     };
     // depths: the lobby takes what the strongroom door needs to swing, the
     // staff side half of what is left over, the hall the rest
@@ -2514,6 +2624,7 @@
       if (n < 2) return null;
       const wins = [];
       for (let i = 0; i < n; i++) wins.push({ u: uW0 + (i + 0.5) * WIN, kind: "teller" });
+      const Ls = function (u) { return sSide * u; };
       const M = {
         full: false, mid: true, inx: inx, inz: inz, tx: tx, tz: tz, alongX: alongX, halfIn: halfIn, halfTan: halfTan, wt: wt, D: D, hT: hT, s: sSide,
         rd: rd, rw: rw, dw: Math.min(2.4, rw - 1.0), vLat: sSide * (m0 + rw / 2), pD: pD,
@@ -2523,14 +2634,20 @@
         staffDoorU: sdU, mgrDoorU: null,
         doorLat: b.localDoor ? (b.localDoor.x * tx + b.localDoor.z * tz) : 0,
         at: at, rect: rect, toFrame: toFrame,
-        L: function (u) { return sSide * u; },
+        L: Ls,
       };
       const vw = at(cB + 0.4, sSide * wins[1].u), cc = at(mcD, sSide * (uW0 + n * WIN / 2));
       M.vendor = { x: vw.x, z: vw.z, face: face };
       M.counterBox = { ccx: cc.x, ccz: cc.z, cw: alongX ? 0.7 : n * WIN, cd: alongX ? n * WIN : 0.7 };
-      return M;
+      return stampKeeps(M, [
+        rect(mcD - 0.4, cB + 0.1, Ls(-hT), Ls(hT)),                 // full-width teller line wall
+        rect(mcD - 0.4, cB + 1.2, Ls(-hT), Ls(uW0 + n * WIN + 0.4)), // teller 1.2 m staff band
+        rect(mcD - 0.2, D - wt, Ls(-hT), Ls(m1 + 0.25)),            // cash room + strongroom
+      ]);
     };
-    if (avail < 12.2 || hT < 9.0) return mid(s) || short(s);
+    // Full plan needs avail >= 13.0 (D >= ~18.4 m) so a lift vestibule beside
+    // the stair core never pinches between the teller wall and the stair mouth.
+    if (avail < 13.0 || hT < 9.0) return mid(s) || short(s);
     const se = sp ? Math.min(Math.abs(sp.l0), Math.abs(sp.l1)) : hT - 3.0;   // the core's inner edge
     const u3 = se - PLAN_WT / 2 - 0.02;              // the wall beside the stair (the cash room's door is in it)
     const vU = -2.2, vU0 = vU - rw / 2, vU1 = vU + rw / 2;      // the strongroom, in u
@@ -2549,6 +2666,7 @@
     const fx = (fxU1 - fxU0 >= 1.6) ? { u0: fxU0, u1: fxU1, u: (fxU0 + fxU1) / 2 } : null;
     const staffDoorU = -(hT - 0.6 - PLAN_DOOR / 2);
     const mgrDoorU = (u4 - hT) / 2;
+    const L = function (u) { return s * u; };
     const P = {
       full: true, inx: inx, inz: inz, tx: tx, tz: tz, alongX: alongX, halfIn: halfIn, halfTan: halfTan, wt: wt, D: D, hT: hT, s: s,
       rd: rd, rw: rw, dw: 2.4, vLat: s * vU, pD: pD,
@@ -2559,13 +2677,17 @@
       doorLat: b.localDoor ? (b.localDoor.x * tx + b.localDoor.z * tz) : 0,
       at: at, rect: rect, toFrame: toFrame,
       // u (stair-side positive) to lat
-      L: function (u) { return s * u; },
+      L: L,
     };
     // where buildings.js stands the clerk: the second window, behind the counter
     const vw = P.at(cB + 0.4, s * wins[1].u), cc = P.at(cD, 0);
     P.vendor = { x: vw.x, z: vw.z, face: face };
     P.counterBox = { ccx: cc.x, ccz: cc.z, cw: alongX ? 0.7 : NWIN * WIN, cd: alongX ? NWIN * WIN : 0.7 };
-    return P;
+    return stampKeeps(P, [
+      rect(cD - 0.4, cB + 0.1, L(-hT), L(hT)),        // full-width teller line wall
+      rect(cD - 0.4, cB + 1.2, L(-hT), L(u3)),        // teller 1.2 m staff band (leaves stair-side lift vestibule clear)
+      rect(w2 - 0.25, D - wt, L(-hT), L(u3 + 0.25)),  // secure wall + manager office + cash room + strongroom
+    ]);
   };
   // the plan of a bank lot, in world terms: where the exchange window and the
   // rooms are (sim/forex.js, city/cctv.js, city/keepers.js)
@@ -2596,8 +2718,21 @@
     const uM1 = uS0 - T, uM0 = uM1 - 5.4;                    // the meeting room
     const uB1 = uM0 - T, uB0 = -P.hT;                        // the staff room, to the far wall
     // the records room: the front corner on the stair's side, short of the lift
-    const dR = Math.min(P.D / 2 - 2.6, 8.4), uR0 = 3.2;
-    if (uB1 - uB0 < 2.6 || dW - P.wt < 7 || dR - P.wt < 4) return false;
+    let dR = Math.min(P.D / 2 - 2.6, 8.4), uR0 = 3.2;
+    let hasRec = dR - P.wt >= 4;
+    const lfRect = liftRectOf(b);
+    if (lfRect) {
+      const lf = P.toFrame(lfRect);
+      const lu0 = Math.min(lf.l0 * P.s, lf.l1 * P.s), lu1 = Math.max(lf.l0 * P.s, lf.l1 * P.s);
+      // if the lift occupies the stair-side front corner, pull dR clear of it or drop the records room
+      if (lu1 > uR0 - 0.3 && lf.d0 < dR + 0.35) {
+        dR = Math.min(dR, lf.d0 - 0.35);
+        if (dR - P.wt < 3.4) hasRec = false;
+      }
+      // if the lift overlaps the back rooms' front wall dW on the far side, abort upper split
+      if (lu0 < P.u3 + 0.3 && lf.d1 > dW - 0.3 && lf.d0 < dW + 0.4) return false;
+    }
+    if (uB1 - uB0 < 2.6 || dW - P.wt < 7) return false;
     const WALL = 0xcfd2d6, SOLID = { solid: true, los: true, cast: false };
     const across = function (dC, u0, u1, y0, y1) {
       if (u1 - u0 < 0.06 || y1 - y0 < 0.06) return;
@@ -2620,17 +2755,21 @@
       deep(uM0 - T / 2, dW, back);
       deep(uS0 - T / 2, dW, back);
       deep(P.u3, dW, P.stair.d0 + 0.05);                     // the security room's corner, up to the stair core
-      // the records room
-      across(dR, uR0, recU - hw, 0, WH); across(dR, recU - hw, recU + hw, DOORH, WH); across(dR, recU + hw, P.hT, 0, WH);
-      deep(uR0, P.wt, dR + T / 2);
+      // the records room (omitted when the lift sits in that front corner)
+      if (hasRec) {
+        across(dR, uR0, recU - hw, 0, WH); across(dR, recU - hw, recU + hw, DOORH, WH); across(dR, recU + hw, P.hT, 0, WH);
+        deep(uR0, P.wt, dR + T / 2);
+      }
       const UD = CBZ.cityUnitDoors;
       if (UD && UD.freeDoor) {
         for (let i = 0; i < doorsU.length; i++) {
           const p = P.at(dW, P.L(doorsU[i]));
           try { UD.freeDoor(b, y, p.x, p.z, !P.alongX, PLAN_DOOR - 0.04, DOORH, i === 2 ? 0x59616b : 0x6b5238, -1, 1, labels[i], "bank" + k); } catch (e) {}
         }
-        const pr = P.at(dR, P.L(recU));
-        try { UD.freeDoor(b, y, pr.x, pr.z, !P.alongX, PLAN_DOOR - 0.04, DOORH, 0x6b5238, -1, 1, "the records room door", "bank" + k); } catch (e) {}
+        if (hasRec) {
+          const pr = P.at(dR, P.L(recU));
+          try { UD.freeDoor(b, y, pr.x, pr.z, !P.alongX, PLAN_DOOR - 0.04, DOORH, 0x6b5238, -1, 1, "the records room door", "bank" + k); } catch (e) {}
+        }
       }
       return 1;
     };
@@ -2643,8 +2782,8 @@
     // the open office: the far side of the floor, front to the back rooms
     run("deskfarm", room(P.wt, dW - T / 2, -P.hT, uR0 - T / 2), b.localDoor || null);
     // the landing between the lift, the stair and the records room: the same floor, nothing on it
-    if (CBZ.interiorShell) { try { CBZ.interiorShell(room(dR + T / 2, dW - T / 2, uR0 - T / 2, P.hT), { b: b }, false); } catch (e) {} }
-    run("storage", room(P.wt, dR - T / 2, uR0 + T / 2, P.hT), doorOf(dR, recU, true));
+    if (CBZ.interiorShell) { try { CBZ.interiorShell(room(hasRec ? dR + T / 2 : P.wt, dW - T / 2, uR0 - T / 2, P.hT), { b: b }, false); } catch (e) {} }
+    if (hasRec) run("storage", room(P.wt, dR - T / 2, uR0 + T / 2, P.hT), doorOf(dR, recU, true));
     run("breakroom", room(dW + T / 2, back, uB0, uB1), doorOf(dW, doorsU[0]));
     run("meeting", room(dW + T / 2, back, uM0, uM1), doorOf(dW, doorsU[1]));
     run("securityroom", room(dW + T / 2, back, uS0, uS1), doorOf(dW, doorsU[2]));
@@ -2671,52 +2810,107 @@
     // entrance, with the teller line facing it. Door point to building centre
     // is the one answer that cannot be wrong.
     const IN = CBZ.cityInwardOf(lot);
-    const inx = IN.inx, inz = IN.inz;
+    const bInx = IN.inx, bInz = IN.inz;
+    const bTx = -bInz, bTz = bInx;
     const hx = w / 2 - wt, hz = d / 2 - wt;
-    const hDeep = Math.abs(inx) * hx + Math.abs(inz) * hz;    // door wall → back wall
-    const hTan = Math.abs(inx) * hz + Math.abs(inz) * hx;     // across
-    // A ROOM YOU CAN STAND IN, OR NO ROOM AT ALL. A 2 m strongroom you clip
-    // through is worse than the set dressing it replaces, so a building that
-    // cannot hold one is REFUSED and counted (the audit's `refused`).
-    let rd = Math.min(spec.tier === "reserve" ? 6.2 : 4.6, Math.max(2.9, hDeep * 0.55));
-    let rw = Math.min(spec.tier === "reserve" ? 8.4 : 6.4, Math.max(3.4, hTan * 0.86));
-    if (b.frame) {
-      /* AN ISLAND BANK MEASURES ITS HALL, NOT ITS HALF. The Gang City test
-         below wants the partition 2.6 m past the building's middle, which
-         refused Port Royal's 16 x 12 m bank by 4 cm while it had an 8 m deep
-         hall in front of the room. What the hall must hold is the door band
-         (2.4), a queue (1.5), the counter and the staff aisle behind it (2.5):
-         6.4 m from the door wall. The room gives up depth, then width, to
-         keep that — and is refused only when even a 2.6 x 3.0 m room can't. */
-      const hall = 6.4;
-      rd = Math.min(rd, 2 * hDeep - hall);
-      rw = Math.min(rw, hTan - 0.4);
-      if (rd < 2.6 || rw < 3.0) { VTALLY.refused++; return null; }
-    } else if (hDeep < rd + 2.6 || hTan < rw + 0.4) { VTALLY.refused++; return null; }
-    // a caller with a plan of its own (CBZ.bankPlan) states the room it planned round
-    if (spec.rd > 2 && spec.rd <= rd) rd = spec.rd;
-    if (spec.rw > 2 && spec.rw <= rw) rw = spec.rw;
+    const hDeep = Math.abs(bInx) * hx + Math.abs(bInz) * hz;    // door wall → back wall
+    const hTan = Math.abs(bInx) * hz + Math.abs(bInz) * hx;     // across
     const tier = spec.tier || "branch";
-    const dw = Math.min(2.4, rw - 1.0, spec.dw > 0.9 ? spec.dw : 9), dh = tier === "reserve" ? 2.5 : 2.3;
-    // the partition plane, in building-local coords: rd back from the far wall.
-    // The lateral offset is CLAMPED to keep the whole room on the plate — a
-    // caller asking for a corner it cannot have gets the nearest one it can,
-    // never a strongroom hanging through the outside wall.
-    const latRoom = Math.max(0, hTan - rw / 2 - 0.3);
-    const lat = Math.max(-latRoom, Math.min(latRoom, spec.lat || 0));
-    const tx = -inz, tz = inx;
-    const plDeep = hDeep - rd;
+    const dh = tier === "reserve" ? 2.5 : 2.3;
+    let inx = bInx, inz = bInz, tx = bTx, tz = bTz;
+    let rd = 0, rw = 0, dw = 0, lat = 0, plx = 0, plz = 0;
+
+    if (spec.face === "side") {
+      // BACK-OF-HOUSE SIDE-FACING ROOM (casinos / screened back corners):
+      // backs onto one side wall AND the building's rear wall, with its steel
+      // door facing ACROSS the BOH corridor perpendicular to the street door.
+      const maxRd = Math.min(4.6, Math.max(2.6, hTan * 0.55));
+      const maxRw = Math.min(4.8, Math.max(2.9, spec.bohD ? (spec.bohD - 0.25) : hDeep * 0.52));
+      rd = spec.rd > 2 ? Math.min(spec.rd, maxRd) : Math.min(4.2, maxRd);
+      rw = spec.rw > 2 ? Math.min(spec.rw, maxRw) : Math.min(4.0, maxRw);
+      if (rd < 2.6 || rw < 2.9 || 2 * hTan - rd < 2.0 || 2 * hDeep - rw < 3.6) { VTALLY.refused++; return null; }
+      dw = Math.min(2.2, rw - 0.85, spec.dw > 0.9 ? spec.dw : 9);
+      const wantSide = (spec.side === -1 || spec.side === 1) ? spec.side : ((spec.lat || 0) < 0 ? -1 : 1);
+      const depC = spec.depCenter != null
+        ? Math.max(-hDeep + rw / 2 + 0.2, Math.min(hDeep - rw / 2 - 0.15, spec.depCenter))
+        : (hDeep - rw / 2 - 0.15);
+      let chosen = 0;
+      for (const sd of [wantSide, -wantSide]) {
+        const vx = sd * bTx, vz = sd * bTz;
+        const ppx = bInx * depC + bTx * (sd * (hTan - rd));
+        const ppz = bInz * depC + bTz * (sd * (hTan - rd));
+        if (!vaultHitsReserved(b, ppx, ppz, vx, vz, rd, rw, dw)) {
+          chosen = sd; inx = vx; inz = vz; tx = -inz; tz = inx;
+          plx = ppx; plz = ppz; lat = sd * (hTan - rd);
+          break;
+        }
+      }
+      if (!chosen) { VTALLY.refused++; return null; }
+    } else {
+      // A ROOM YOU CAN STAND IN, OR NO ROOM AT ALL. A 2 m strongroom you clip
+      // through is worse than the set dressing it replaces, so a building that
+      // cannot hold one is REFUSED and counted (the audit's `refused`).
+      rd = Math.min(tier === "reserve" ? 6.2 : 4.6, Math.max(2.9, hDeep * 0.55));
+      rw = Math.min(tier === "reserve" ? 8.4 : 6.4, Math.max(3.4, hTan * 0.86));
+      if (b.frame) {
+        /* AN ISLAND BANK MEASURES ITS HALL, NOT ITS HALF. The Gang City test
+           below wants the partition 2.6 m past the building's middle, which
+           refused Port Royal's 16 x 12 m bank by 4 cm while it had an 8 m deep
+           hall in front of the room. What the hall must hold is the door band
+           (2.4), a queue (1.5), the counter and the staff aisle behind it (2.5):
+           6.4 m from the door wall. The room gives up depth, then width, to
+           keep that — and is refused only when even a 2.6 x 3.0 m room can't. */
+        const hall = 6.4;
+        rd = Math.min(rd, 2 * hDeep - hall);
+        rw = Math.min(rw, hTan - 0.4);
+        if (rd < 2.6 || rw < 3.0) { VTALLY.refused++; return null; }
+      } else if (hDeep < rd + 2.6 || hTan < rw + 0.4) { VTALLY.refused++; return null; }
+      // a caller with a plan of its own (CBZ.bankPlan) states the room it planned round
+      if (spec.rd > 2 && spec.rd <= rd) rd = spec.rd;
+      if (spec.rw > 2 && spec.rw <= rw) rw = spec.rw;
+      dw = Math.min(2.4, rw - 1.0, spec.dw > 0.9 ? spec.dw : 9);
+      // the partition plane, in building-local coords: rd back from the far wall.
+      // The lateral offset is CLAMPED to keep the whole room on the plate and
+      // clear of any reserved stair core / stair mouth / elevator shaft.
+      const latRoom = Math.max(0, hTan - rw / 2 - 0.3);
+      const clampL = function (v2) { return Math.max(-latRoom, Math.min(latRoom, v2)); };
+      const reqLat = clampL(spec.lat || 0);
+      const plDeep = hDeep - rd;
+      const cands = [reqLat, clampL(-reqLat), -latRoom, latRoom, 0, clampL(-latRoom * 0.5), clampL(latRoom * 0.5)];
+      let picked = null;
+      for (let ci = 0; ci < cands.length; ci++) {
+        const cl = cands[ci];
+        const ppx = inx * plDeep + tx * cl, ppz = inz * plDeep + tz * cl;
+        if (!vaultHitsReserved(b, ppx, ppz, inx, inz, rd, rw, dw)) { picked = cl; break; }
+      }
+      if (picked == null && !b.frame && reservedRectsOf(b).length) { VTALLY.refused++; return null; }
+      lat = picked != null ? picked : reqLat;
+      plx = inx * plDeep + tx * lat;
+      plz = inz * plDeep + tz * lat;
+    }
     const v = {
       id: "vault:" + Math.round(lot.cx) + "," + Math.round(lot.cz),
       lot: lot, tier: tier, kind: spec.kind || "bank",
       name: spec.name || (b.name || "the vault"),
       inx: inx, inz: inz, rw: rw, rd: rd, dw: dw, dh: dh, lat: lat,
-      plx: inx * plDeep + tx * lat, plz: inz * plDeep + tz * lat,
+      plx: plx, plz: plz,
       till: spec.till || { src: lot, point: "vault" },
       hp0: VHP[tier] || VHP.branch, hp: VHP[tier] || VHP.branch,
       open: false, swing: 0, opening: 0, breached: false, bagsOut: false,
       bags: [], y: floorY, glow: 0,
     };
+    {
+      // Record the room's local footprint and keep elevators clear of both
+      // the strongroom shell and its door swing apron.
+      const ax = plx - inx * 0.2 - tx * (rw / 2 + 0.2), az = plz - inz * 0.2 - tz * (rw / 2 + 0.2);
+      const cx = plx + inx * (rd + 0.1) + tx * (rw / 2 + 0.2), cz = plz + inz * (rd + 0.1) + tz * (rw / 2 + 0.2);
+      v.localRect = { x0: Math.min(ax, cx), x1: Math.max(ax, cx), z0: Math.min(az, cz), z1: Math.max(az, cz) };
+      if (!b.frame) {
+        const kx0 = plx - inx * 1.4 - tx * (rw / 2 + 0.25), kz0 = plz - inz * 1.4 - tz * (rw / 2 + 0.25);
+        const kx1 = plx + inx * (rd + 0.1) + tx * (rw / 2 + 0.25), kz1 = plz + inz * (rd + 0.1) + tz * (rw / 2 + 0.25);
+        pushKeepClear(b, { x0: kx0, x1: kx1, z0: kz0, z1: kz1 });
+      }
+    }
     /* AN ISLAND BUILDING HAS ITS OWN FRAME. A Gang City building is axis-
        aligned at (ox, oz); an island one is rotated a quarter turn and its
        furniture lives under its own group (world/island_venue.js). Such a
@@ -3763,13 +3957,22 @@
         const hx = P.alongX ? hd : hu, hz = P.alongX ? hu : hd;
         CBZ.colliders.push({ minX: ox + p.x - hx, maxX: ox + p.x + hx, minZ: oz + p.z - hz, maxZ: oz + p.z + hz, y0: 0, y1: FY + y1 });
       };
+      const lfRect = liftRectOf(b);
+      const hitsLift = function (p, hd, hu) {
+        if (!lfRect) return false;
+        const hx = P.alongX ? hd : hu, hz = P.alongX ? hu : hd;
+        return p.x + hx > lfRect.x0 - 0.25 && p.x - hx < lfRect.x1 + 0.25 &&
+               p.z + hz > lfRect.z0 - 0.25 && p.z - hz < lfRect.z1 + 0.25;
+      };
       // a row of seats on the wall away from the stair
       if (P.hall1 - P.wt > 4.2) {
         const ps = at(P.wt + Math.min(3.0, (P.hall1 - P.wt) / 2), -(P.hT - 0.42));
-        k.frame(ps.x, FY, ps.z, yawOut);
-        const xs = BK.beamSeat(k, 3);
-        solid(ps, 0.9, 0.3, 0.5);
-        if (CBZ.propRegisterSeat) for (const x of xs) { const wq = k.world(x, 0.03); CBZ.propRegisterSeat(ox + wq.x, FY, oz + wq.z, yawOut, "chair", lot, { cushion: 0.46 }); }
+        if (!hitsLift(ps, 1.0, 0.45)) {
+          k.frame(ps.x, FY, ps.z, yawOut);
+          const xs = BK.beamSeat(k, 3);
+          solid(ps, 0.9, 0.3, 0.5);
+          if (CBZ.propRegisterSeat) for (const x of xs) { const wq = k.world(x, 0.03); CBZ.propRegisterSeat(ox + wq.x, FY, oz + wq.z, yawOut, "chair", lot, { cushion: 0.46 }); }
+        }
       }
       // the tellers' side of the middle plan: cabinets on the back wall beside
       // the strongroom, and a work desk
@@ -3779,6 +3982,7 @@
           const u = P.uL + 0.9 + i * 0.95;
           if (u + 0.5 > se - 0.4) break;
           const pc = at(back - 0.25, u);
+          if (hitsLift(pc, 0.35, 0.55)) continue;
           k.frame(pc.x, FY, pc.z, yawFront);
           BK.fileCabinet(k, 0.9, i === 2 ? 3 : 4);
           solid(pc, 0.25, 0.46, 1.3);
@@ -3786,9 +3990,11 @@
         const du = Math.min(P.uL + 2.7, se - 1.7);
         if (du > P.uL + 1.2 && back - P.pD > 3.2) {
           const pd = at(P.pD + 1.6, du);
-          k.frame(pd.x, FY, pd.z, yawFront + Math.PI);
-          BK.workDesk(k);
-          solid(pd, 0.4, 0.76, 0.76);
+          if (!hitsLift(pd, 0.55, 0.85)) {
+            k.frame(pd.x, FY, pd.z, yawFront + Math.PI);
+            BK.workDesk(k);
+            solid(pd, 0.4, 0.76, 0.76);
+          }
         }
       }
       const g2 = new THREE.Group();
@@ -4016,19 +4222,46 @@
     }
     // A BANK ON THE SHORT PLAN (a town's, a small shell) has its teller line
     // 1.9 m in front of the strongroom, with the staff gap in line with its
-    // door (the flagship's is buildDisplays').
+    // door (the flagship's is buildDisplays'). Clipped clear of any reserved
+    // stair core / stair mouth / elevator alcove so the counter never seals
+    // them off or slices into a side-wall shaft.
     if (!planned && !v.framed && typeof bL.lbox === "function" && lot !== PRIMARY_LOT) {
       const hTanL = Math.abs(v.inx) * ((bL.d / 2) - (bL.wt != null ? bL.wt : 0.4)) + Math.abs(v.inz) * ((bL.w / 2) - (bL.wt != null ? bL.wt : 0.4));
       const ttx = -v.inz, ttz = v.inx;
       const dep = (v.plx * v.inx + v.plz * v.inz) - 1.9;
       const cLen = Math.max(2.6, 2 * hTanL - 1.4), GAPW = 1.7, gl = Math.max(-cLen / 2 + GAPW / 2, Math.min(cLen / 2 - GAPW / 2, v.lat || 0));
-      for (const r of [[-cLen / 2, gl - GAPW / 2], [gl + GAPW / 2, cLen / 2]]) {
+      const cuts = [];
+      const res = reservedRectsOf(bL);
+      for (let ri = 0; ri < res.length; ri++) {
+        const q = res[ri];
+        const dA = q.x0 * v.inx + q.z0 * v.inz, dB = q.x1 * v.inx + q.z1 * v.inz;
+        const d0 = Math.min(dA, dB), d1 = Math.max(dA, dB);
+        if (d1 < dep - 0.65 || d0 > dep + 0.65) continue;
+        const lA = q.x0 * ttx + q.z0 * ttz, lB = q.x1 * ttx + q.z1 * ttz;
+        cuts.push([Math.min(lA, lB) - 0.35, Math.max(lA, lB) + 0.35]);
+      }
+      const segs = clipIntervals([[-cLen / 2, gl - GAPW / 2], [gl + GAPW / 2, cLen / 2]], cuts);
+      for (let si = 0; si < segs.length; si++) {
+        const r = segs[si];
         const len = r[1] - r[0];
         if (len < 0.35) continue;
         const lm = (r[0] + r[1]) / 2, cx = v.inx * dep + ttx * lm, cz = v.inz * dep + ttz * lm;
         const cw = Math.abs(ttx) * len + Math.abs(ttz) * 0.7, cd = Math.abs(ttz) * len + Math.abs(ttx) * 0.7;
         const draw = function () { bL.lbox(cx, 0.55, cz, cw, 1.1, cd, 0x5a4636, { solid: true }); return bL.lbox(cx, 1.12, cz, cw + 0.06, 0.05, cd + 0.06, 0xd8d2c4); };
         if (CBZ.interiorBounded) CBZ.interiorBounded(bL, draw, "bank-teller-counter"); else draw();
+      }
+      // Keep elevators out of the short-plan teller line + 1.2 m staff strip
+      const cAx = v.inx * (dep - 0.55) - ttx * hTanL, cAz = v.inz * (dep - 0.55) - ttz * hTanL;
+      const cBx = v.inx * (dep + 1.85) + ttx * hTanL, cBz = v.inz * (dep + 1.85) + ttz * hTanL;
+      pushKeepClear(bL, { x0: cAx, x1: cBx, z0: cAz, z1: cBz });
+    }
+    // Re-stamp plan keepClear on bL (if bL was cloned after bankPlan) and
+    // invalidate any unbuilt cached liftPick that clashes with bank walls.
+    if (plan && plan._keeps) for (let ki = 0; ki < plan._keeps.length; ki++) pushKeepClear(bL, plan._keeps[ki]);
+    if (!bL.lift && bL.group && bL.group.userData && bL.group.userData.liftPick && bL.keepClear && bL.keepClear.length) {
+      const lr = liftRectOf(bL);
+      if (lr && bL.keepClear.some(function (q) { return q && q.x0 != null && rectsOverlap(lr, q, 0.1); })) {
+        delete bL.group.userData.liftPick;
       }
     }
     const ox = bL.ox != null ? bL.ox : lot.cx, oz = bL.oz != null ? bL.oz : lot.cz;
@@ -4116,6 +4349,18 @@
       // office on the full plan, at the end of the teller line on the short one
       let mx = ox + v.plx - v.inx * 1.15 + tx * (v.rw * 0.5 + 1.1);
       let mz = oz + v.plz - v.inz * 1.15 + tz * (v.rw * 0.5 + 1.1);
+      if (!full && !mid && !v.framed) {
+        const hTanM = Math.abs(v.inx) * ((bL.d / 2) - (bL.wt != null ? bL.wt : 0.4)) + Math.abs(v.inz) * ((bL.w / 2) - (bL.wt != null ? bL.wt : 0.4));
+        const resM = reservedRectsOf(bL);
+        const sideTry = [v.lat <= 0 ? 1 : -1, v.lat <= 0 ? -1 : 1];
+        for (let si = 0; si < sideTry.length; si++) {
+          const ml = Math.max(-(hTanM - 0.7), Math.min(hTanM - 0.7, (v.lat || 0) + sideTry[si] * (v.rw * 0.5 + 1.1)));
+          const lx = v.plx - tx * (v.lat || 0) - v.inx * 1.15 + tx * ml;
+          const lz = v.plz - tz * (v.lat || 0) - v.inz * 1.15 + tz * ml;
+          const hit = resM.some(function (r) { return lx > r.x0 - 0.35 && lx < r.x1 + 0.35 && lz > r.z0 - 0.35 && lz < r.z1 + 0.35; });
+          if (!hit) { mx = ox + lx; mz = oz + lz; break; }
+        }
+      }
       let mSeat = null;
       if (full) {
         // (his swivel chair behind the desk buildPlannedHall draws: he sits in it)

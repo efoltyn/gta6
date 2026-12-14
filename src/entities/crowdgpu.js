@@ -154,6 +154,10 @@
     // their impostors are the crouched and the crawling shapes.
     { id: "rifleKneel", gait: false, period: 4.0, n: 6, impOf: "coverHead", soldier: { carry: "high", stance: "crouch" } },
     { id: "rifleProne", gait: false, period: 4.0, n: 6, impOf: "crawl", soldier: { carry: "low", stance: "prone" } },
+    // THE VELVET CLUB (city/club.js): two 128 BPM dance loops (2 beats = 0.9375 s
+    // so left/right sway wraps cleanly across the loop boundary).
+    { id: "dance", gait: false, pose: "dance", period: 0.9375, n: 16, impOf: "cheer" },
+    { id: "danceB", gait: false, pose: "danceB", period: 0.9375, n: 16, impOf: "idle" },
   ];
   const CLIP_IX = Object.create(null);
   let ROWS = 0, IMP_ROWS = 0;

@@ -73,6 +73,8 @@
     lot: null, club: null,       // the flagged lot + its .club data
     bouncer: null,               // the bouncer ped
     line: [],                    // { ped, slot } line-goers (front = index 0)
+    goingIn: [],                 // admitted line-goers walking through the door into the room
+    insideGuests: [],            // admitted guests staying inside (dancing or seated)
     spawnT: 0,                   // cadence to top the line back up
     judgeT: 0,                   // cadence for the bouncer to work the front of the line
     admitted: false,            // player is inside (past the rope) right now
@@ -87,6 +89,22 @@
 
   // ---------- helpers ----------------------------------------------------
   function dist2(ax, az, bx, bz) { const dx = ax - bx, dz = az - bz; return dx * dx + dz * dz; }
+  function isPhone() { return CBZ.deviceClass === "phone"; }
+  function isMobile() { return isPhone() || !!CBZ.isMobileDevice; }
+  function clubIsNight() {
+    if (CBZ.cityNightShift && CBZ.cityNightShift()) return true;
+    if (typeof CBZ.nightAmount === "number" && CBZ.nightAmount > 0.45) return true;
+    return false;
+  }
+  function h01(x, z, salt) {
+    if (CBZ.hash01) return CBZ.hash01(x, z, salt);
+    let h = (Math.imul(((x * 100) | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(((z * 100) | 0) + 0x632be5ab, 0xc2b2ae35)) >>> 0;
+    const str = String(salt || "");
+    for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 0x27d4eb2f) >>> 0;
+    h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d) >>> 0; h ^= h >>> 12;
+    return (h >>> 0) / 4294967296;
+  }
+  function hpick(arr, x, z, salt) { return arr[Math.min(arr.length - 1, (h01(x, z, salt) * arr.length) | 0)]; }
 
   // player drip: prefer Agent A's equipped-outfit score; fall back to the
   // inventory-sum drip (econ.drip) so the gate is never dead.
@@ -163,6 +181,7 @@
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
       if (!p || p.dead || p.vendor || p.companion || p.controlled || p.recruited || p._parked || p.gang) continue;
+      if (p._clubLine || p._clubGoingIn || p._clubInside || p._venueStaff || p.staffPost) continue;
       if (p.kind !== "civilian") continue;
       if (p.npcWanted | 0) continue;
       if (p === S.bouncer) continue;
@@ -232,6 +251,147 @@
     }
   }
 
+  // pick an interior target for an admitted line-goer so they walk cleanly past
+  // the door onto the dance floor (never stopping in the threshold or turning back).
+  function pickAdmitDest(ped) {
+    const c = S.club;
+    const idx = S.insideGuests.length + S.goingIn.length;
+    if (ROOM && ROOM.dfCenter && ROOM.dfRadius > 0.6) {
+      const a = (idx * 2.399963 + h01(ped.pos ? ped.pos.x : idx, ped.pos ? ped.pos.z : idx, "admit")) % (Math.PI * 2);
+      const r = ROOM.dfRadius * (0.35 + 0.45 * h01(idx, a, "admitr"));
+      return { x: ROOM.dfCenter.x + Math.cos(a) * r, z: ROOM.dfCenter.z + Math.sin(a) * r, onFloor: true };
+    }
+    const nx = (c && c.door && c.door.nx) || 0, nz = (c && c.door && c.door.nz) || 0;
+    return { x: c.insideSpot.x + nx * 1.6, z: c.insideSpot.z + nz * 1.6, onFloor: false };
+  }
+
+  function findOpenClubSeat() {
+    if (!ROOM || !ROOM.seatRecs) return null;
+    const pools = [ROOM.seatRecs.booth, ROOM.seatRecs.stool];
+    for (let pi = 0; pi < pools.length; pi++) {
+      const list = pools[pi];
+      for (let i = 0; i < list.length; i++) {
+        const rec = list[i];
+        if (rec && !rec.occupant) return rec;
+      }
+    }
+    return null;
+  }
+
+  function freeInsideGuest(p) {
+    if (!p) return;
+    p._clubInside = false;
+    p._clubGoingIn = 0;
+    p._clubDest = null;
+    if (p._propSeat && CBZ.propStand) { try { CBZ.propStand(p); } catch (e) {} }
+    if (p.char && (p.char.pose === "dance" || p.char.pose === "danceB") && CBZ.setCharPose) {
+      try { CBZ.setCharPose(p.char, "stand"); } catch (e) {}
+    }
+    p.controlled = false;
+  }
+
+  function pedInsideBounds(p) {
+    if (!p || !p.pos || !ROOM || !ROOM.bounds) return false;
+    const B = ROOM.bounds;
+    return p.pos.x >= B.minX && p.pos.x <= B.maxX && p.pos.z >= B.minZ && p.pos.z <= B.maxZ;
+  }
+
+  function tickAdmittedGuests(dt) {
+    const c = S.club; if (!c) return;
+    const vis = !!(ROOM && ROOM.group && ROOM.group.visible);
+    const maxGuests = isPhone() ? 2 : 4;
+    const roster = CBZ.cityPeds || [];
+
+    // 1. Guide admitted line-goers all the way through the door into the club.
+    for (let i = S.goingIn.length - 1; i >= 0; i--) {
+      const p = S.goingIn[i];
+      if (!p || p.dead || (p.ko | 0) > 0 || p.alarmed > 0 || (p.fear || 0) > 0.3 || p.rage || p.companion || p.recruited || roster.indexOf(p) < 0) {
+        if (p) { p._clubGoingIn = 0; p._clubDest = null; p.controlled = false; }
+        S.goingIn.splice(i, 1);
+        continue;
+      }
+      const dest = p._clubDest || c.insideSpot;
+      p.controlled = true; p._clubLine = false;
+      p.state = "walk"; p.path = null; p.pause = 0;
+      if (p.target) p.target.set(dest.x, 0, dest.z);
+      p._clubGoingIn = (p._clubGoingIn || 0) - dt;
+      const arrived = dist2(p.pos.x, p.pos.z, dest.x, dest.z) < 1.15 * 1.15;
+      const inRoom = pedInsideBounds(p) || dist2(p.pos.x, p.pos.z, c.insideSpot.x, c.insideSpot.z) < 2.6 * 2.6;
+      if (arrived || (p._clubGoingIn <= 0 && inRoom)) {
+        S.goingIn.splice(i, 1);
+        p._clubGoingIn = 0; p._clubDest = null;
+        // If the room is hidden behind walls and we already have enough live
+        // guests inside, fold them cleanly into the venue instead of leaking peds.
+        const unseen = !vis && (!CBZ.leave || CBZ.leave.unseen(p.pos));
+        if (unseen && S.insideGuests.length >= maxGuests && CBZ.cityDespawnPed) {
+          try { CBZ.cityDespawnPed(p); } catch (e) {}
+          continue;
+        }
+        // Otherwise they stay inside the club: take an open seat or dance on the floor!
+        const seatRec = (!dest.onFloor || S.insideGuests.length % 2 === 1) ? findOpenClubSeat() : null;
+        let seated = false;
+        if (seatRec && CBZ.propSit) {
+          p.controlled = false;
+          try { seated = !!CBZ.propSit(p, seatRec, { instant: !vis }); } catch (e) { seated = false; }
+        }
+        if (!seated) {
+          p.controlled = true; p.state = "idle"; p.speed = 0;
+          if (p.target) p.target.set(p.pos.x, 0, p.pos.z);
+          if (ROOM && ROOM.dfTopY != null && ROOM.dfCenter && ROOM.dfRadius > 0 &&
+              dist2(p.pos.x, p.pos.z, ROOM.dfCenter.x, ROOM.dfCenter.z) <= (ROOM.dfRadius + 0.35) * (ROOM.dfRadius + 0.35)) {
+            p.pos.y = ROOM.dfTopY;
+          }
+          const facePt = (ROOM && ROOM.djPos) || c.insideSpot;
+          if (facePt && p.group) {
+            const fx = facePt.x - p.pos.x, fz = facePt.z - p.pos.z;
+            if (fx * fx + fz * fz > 0.04) p.group.rotation.y = Math.atan2(fx, fz);
+          }
+          if (p.char && CBZ.setCharPose) {
+            try { CBZ.setCharPose(p.char, (S.insideGuests.length % 2) ? "danceB" : "dance"); } catch (e) {}
+          }
+        }
+        p._clubInside = true;
+        S.insideGuests.push(p);
+        // Keep live guest headcount bounded when the player is outside.
+        while (S.insideGuests.length > maxGuests && !vis) {
+          const old = S.insideGuests.shift();
+          if (old && CBZ.cityDespawnPed && (!CBZ.leave || CBZ.leave.unseen(old.pos))) {
+            if (old._propSeat && CBZ.propStand) { try { CBZ.propStand(old, { instant: true }); } catch (e) {} }
+            try { CBZ.cityDespawnPed(old); } catch (e) {}
+          } else if (old) {
+            freeInsideGuest(old);
+          }
+        }
+      } else if (p._clubGoingIn <= 0) {
+        // Blocked outside the door past timeout: despawn cleanly if unseen, else release
+        S.goingIn.splice(i, 1);
+        p._clubGoingIn = 0; p._clubDest = null;
+        if (!vis && CBZ.cityDespawnPed && (!CBZ.leave || CBZ.leave.unseen(p.pos))) {
+          try { CBZ.cityDespawnPed(p); } catch (e) {}
+        } else {
+          release(p, false);
+        }
+      }
+    }
+
+    // 2. Keep staying guests partying inside until disturbed/injured/left.
+    for (let i = S.insideGuests.length - 1; i >= 0; i--) {
+      const p = S.insideGuests[i];
+      if (!p || p.dead || (p.ko | 0) > 0 || p.alarmed > 0 || (p.fear || 0) > 0.3 || p.rage || p.companion || p.recruited || roster.indexOf(p) < 0) {
+        freeInsideGuest(p);
+        S.insideGuests.splice(i, 1);
+        continue;
+      }
+      if (!p._propSeat) {
+        p.controlled = true; p.state = "idle"; p.speed = 0;
+        if (p.target) p.target.set(p.pos.x, 0, p.pos.z);
+        if (p.char && p.char.pose !== "dance" && p.char.pose !== "danceB" && CBZ.setCharPose) {
+          try { CBZ.setCharPose(p.char, (i % 2) ? "danceB" : "dance"); } catch (e) {}
+        }
+      }
+    }
+  }
+
   // the bouncer barks at whoever's at the FRONT of the line and judges them.
   function workTheLine(dt) {
     if (!S.line.length) return;
@@ -244,12 +404,16 @@
     const d = pedDrip(p);
     const ok = d >= clubDrip();
     if (ok) {
-      // a rare well-dressed one gets waved in — they walk to the door & vanish
-      // inside (we just release them toward the interior so it reads as "in").
-      p.controlled = false; p._clubLine = false;
+      // A well-dressed guest gets waved in — keep them controlled through the
+      // doorway so street AI never turns them back out onto the sidewalk.
+      p.controlled = true; p._clubLine = false;
       p.state = "walk"; p.path = null; p.pause = 0;
-      if (p.target) p.target.set(S.club.insideSpot.x, 0, S.club.insideSpot.z);
-      p._clubGoingIn = 3.0;
+      const dest = pickAdmitDest(p);
+      p._clubDest = dest;
+      if (p.target) p.target.set(dest.x, 0, dest.z);
+      p._clubGoingIn = 9.0;
+      if (S.goingIn.indexOf(p) < 0) S.goingIn.push(p);
+      bouncerSay("Go right in.", 1.4);
     } else {
       // TURNED AWAY — the whole point. Dejected walk-off.
       release(p, true);
@@ -487,9 +651,13 @@
 
   // ---------- reset -----------------------------------------------------
   function softReset() {
-    // release line-goers (don't kill them — they're real city peds)
+    // release line-goers and admitted guests (don't kill them — they're real city peds)
     for (let i = 0; i < S.line.length; i++) { try { release(S.line[i].ped, false); } catch (e) {} }
     S.line.length = 0;
+    for (let i = 0; i < S.goingIn.length; i++) { try { freeInsideGuest(S.goingIn[i]); } catch (e) {} }
+    S.goingIn.length = 0;
+    for (let i = 0; i < S.insideGuests.length; i++) { try { freeInsideGuest(S.insideGuests[i]); } catch (e) {} }
+    S.insideGuests.length = 0;
     // the bouncer is owned by the ped pool; if it's still around, free it
     if (S.bouncer) { S.bouncer._clubBouncer = false; S.bouncer.controlled = false; }
     S.bouncer = null;
@@ -505,10 +673,12 @@
   // EXPORT ONLY (probes): where the rope stands with you
   CBZ.cityClubState = function () {
     return { lot: !!S.lot, admitted: !!S.admitted, vip: !!S.admitted_vip, everIn: !!S.everIn, line: S.line.length,
+      goingIn: S.goingIn.length, insideGuests: S.insideGuests.length,
       bouncer: !!(S.bouncer && !S.bouncer.dead), turnedAway: !!(S.bouncer && S.bouncer._ladder) };
   };
   CBZ.cityClubReset = function () {
     softReset();
+    disposeRoom();
     S.lot = null; S.club = null;
   };
 
@@ -524,18 +694,10 @@
     if (!ensure()) return;
 
     holdBouncer();
+    tickAdmittedGuests(dt);
 
-    // age out "going in" guests (fold them into the club once they reach the door)
-    const peds = CBZ.cityPeds || [];
-    for (let i = 0; i < peds.length; i++) {
-      const p = peds[i];
-      if (!p || !p._clubGoingIn) continue;
-      p._clubGoingIn -= dt;
-      if (p._clubGoingIn <= 0 || dist2(p.pos.x, p.pos.z, S.club.insideSpot.x, S.club.insideSpot.z) < 2.5 * 2.5) {
-        p._clubGoingIn = 0; p.controlled = false; p._clubLine = false; p.state = "walk";
-      }
-    }
     // age dejected slump
+    const peds = CBZ.cityPeds || [];
     for (let i = 0; i < peds.length; i++) { const p = peds[i]; if (p && p._dejectedT > 0) p._dejectedT -= dt; }
 
     refillLine(dt);
@@ -627,7 +789,370 @@
   }
   CBZ.cityVenueFixtures = { backBar: backBar, barStool: barStool, BOTTLES: BOTTLES };
 
-  const ROOM = { built: null, group: null, cols: [], seats: 0, stats: null };
+  const ROOM = {
+    built: null, group: null, fixtureGroup: null, crowdWrap: null,
+    bounds: null, cols: [], seats: 0, seatRecs: { all: [], booth: [], stool: [] },
+    dfCenter: null, dfRadius: 0, dfTopY: null, djPos: null, djFace: 0,
+    ledTiles: null, heads: [], ball: null, speckles: null, accentLight: null, strobeMat: null,
+    crowdG: null, dancerSlots: [], dancerRows: [], dancerRowToSlot: new Map(), dancerShown: 0,
+    disposables: { geos: [], mats: [] },
+    fxTime: 0, ledAcc: 0, crowdAcc: 0, staffCount: 0, stats: null,
+  };
+  const CLUB_BPM = 128;
+  const CLUB_BEAT_RATE = CLUB_BPM / 60;                     // beats per second
+  const CLUB_DANCE_RATE = 1 / 0.9375;                       // cycles/sec matching poses.js DANCE_P (2 beats @ 128 BPM)
+  const CLUB_HEAD_COLS = [0xff38a8, 0x26e2ff, 0xa25eff, 0xffcc48];
+  const CLUB_ACCENT_COLS = [0xe838a8, 0x24dcff, 0x9c54ff, 0xffc84a];
+  const CLUB_SKINS = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0x5c3818, 0xf6d3a6];
+  const CLUB_SHIRTS = [0x141418, 0x8a1834, 0x1a3868, 0x5c1f6e, 0x164a3e, 0xd8dce4, 0x9a6c1c, 0x2a1428, 0x1f2430, 0xb82458];
+  const CLUB_PANTS = [0x121318, 0x1e222b, 0x281e24, 0x1c2838, 0x2e2a26, 0x181820];
+  const CLUB_HAIRS = [0x181412, 0x2c1e16, 0x5c3c22, 0x8c6838, 0xb89a64, 0x3a1824, 0x101014];
+  const CLUB_SHOES = [0x141416, 0x241816, 0xd8d8dc, 0x2a2428];
+  const _ledCol = THREE ? new THREE.Color() : null;
+  const _ledTmp = THREE ? new THREE.Color() : null;
+  const _whiteCol = THREE ? new THREE.Color(0xffffff) : null;
+
+  // ---- DIEGETIC CLUB BEAT AUDIO ---------------------------------------------
+  // Deliberate diegetic venue exception to systems/audio.js's no-global-music
+  // rule: this is localized sound emitted by The Velvet Club's PA system via
+  // CBZ.getAudioCtx() -> CBZ.audioSfxBus() (respecting master compressor, hush,
+  // underwater muffle, and pause). Full modest mix inside the club, muffled
+  // low-passed bass thump outside within 20 m, completely silent/stopped > 22 m.
+  const BEAT = {
+    ctx: null, lpf: null, gain: null, noiseBuf: null,
+    acc: 0, step: 0, active: false,
+  };
+  const BEAT_STEP = 60 / CLUB_BPM / 2;                      // 8th-note grid (0.234375 s)
+  const BASS_SEQ = [55.0, 0, 55.0, 65.41, 0, 55.0, 73.42, 65.41, 55.0, 0, 55.0, 82.41, 0, 73.42, 65.41, 49.0];
+
+  function stopClubBeat() {
+    BEAT.active = false;
+    BEAT.acc = 0;
+    if (BEAT.lpf) { try { BEAT.lpf.disconnect(); } catch (e) {} BEAT.lpf = null; }
+    if (BEAT.gain) { try { BEAT.gain.disconnect(); } catch (e) {} BEAT.gain = null; }
+    BEAT.ctx = null;
+  }
+
+  function ensureBeatNodes(ctx, bus) {
+    if (BEAT.gain && BEAT.ctx === ctx) return true;
+    stopClubBeat();
+    try {
+      const lpf = ctx.createBiquadFilter();
+      lpf.type = "lowpass";
+      lpf.frequency.value = 320;
+      lpf.Q.value = 0.85;
+      const gn = ctx.createGain();
+      gn.gain.value = 0.0001;
+      lpf.connect(gn);
+      gn.connect(bus);
+      if (!BEAT.noiseBuf || BEAT.noiseBuf.sampleRate !== ctx.sampleRate) {
+        const len = Math.max(64, (ctx.sampleRate * 0.08) | 0);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+        BEAT.noiseBuf = buf;
+      }
+      BEAT.ctx = ctx; BEAT.lpf = lpf; BEAT.gain = gn;
+      return true;
+    } catch (e) {
+      stopClubBeat();
+      return false;
+    }
+  }
+
+  function triggerBeatStep(ctx, out, step) {
+    const t = ctx.currentTime + 0.006;
+    try {
+      // 4-on-the-floor punchy kick on every quarter note
+      if ((step & 1) === 0) {
+        const osc = ctx.createOscillator();
+        const gn = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(132, t);
+        osc.frequency.exponentialRampToValueAtTime(46, t + 0.105);
+        gn.gain.setValueAtTime(0.0001, t);
+        gn.gain.linearRampToValueAtTime(0.62, t + 0.006);
+        gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.19);
+        osc.connect(gn); gn.connect(out);
+        osc.start(t); osc.stop(t + 0.21);
+      }
+      // Crisp off-beat hi-hat (naturally filtered out outside the walls by BEAT.lpf)
+      if ((step & 1) === 1 && BEAT.noiseBuf) {
+        const src = ctx.createBufferSource();
+        src.buffer = BEAT.noiseBuf;
+        const hp = ctx.createBiquadFilter();
+        hp.type = "highpass"; hp.frequency.value = 7400;
+        const gn = ctx.createGain();
+        gn.gain.setValueAtTime(0.0001, t);
+        gn.gain.linearRampToValueAtTime(0.14, t + 0.004);
+        gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+        src.connect(hp); hp.connect(gn); gn.connect(out);
+        src.start(t); src.stop(t + 0.065);
+      }
+      // Subtle syncopated A-minor bass pulse
+      const freq = BASS_SEQ[step & 15];
+      if (freq > 0) {
+        const osc = ctx.createOscillator();
+        const gn = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, t);
+        gn.gain.setValueAtTime(0.0001, t);
+        gn.gain.linearRampToValueAtTime(0.24, t + 0.012);
+        gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.19);
+        osc.connect(gn); gn.connect(out);
+        osc.start(t); osc.stop(t + 0.21);
+      }
+    } catch (e) {}
+  }
+
+  function tickClubBeat(dt, P, club, inRoom) {
+    if ((CBZ.CONFIG && CBZ.CONFIG.CLUB_BEAT === false) || !P || !P.pos || !club || !club.door) {
+      stopClubBeat(); return;
+    }
+    const d = Math.hypot(P.pos.x - club.door.x, P.pos.z - club.door.z);
+    if (!inRoom && d > 22) { stopClubBeat(); return; }
+    const ctx = CBZ.getAudioCtx ? CBZ.getAudioCtx() : null;
+    const bus = CBZ.audioSfxBus ? CBZ.audioSfxBus() : null;
+    if (!ctx || !bus || ctx.state !== "running" || (bus.gain && bus.gain.value <= 0.001)) {
+      stopClubBeat(); return;
+    }
+    if (!ensureBeatNodes(ctx, bus)) return;
+    BEAT.active = true;
+    let targetGain, targetCut;
+    if (inRoom) {
+      targetGain = 0.22;
+      targetCut = 11000;
+    } else if (d <= 20) {
+      const k = Math.max(0, 1 - d / 20);
+      targetGain = 0.014 + 0.092 * k * k;
+      targetCut = 185 + 265 * k;
+    } else {
+      targetGain = 0.0001;
+      targetCut = 160;
+    }
+    const now = ctx.currentTime;
+    try {
+      BEAT.gain.gain.setTargetAtTime(targetGain, now, 0.08);
+      BEAT.lpf.frequency.setTargetAtTime(targetCut, now, 0.08);
+    } catch (e) {}
+    BEAT.acc = Math.min(BEAT.acc + dt, BEAT_STEP * 2);
+    if (BEAT.acc >= BEAT_STEP) {
+      BEAT.acc -= BEAT_STEP;
+      triggerBeatStep(ctx, BEAT.lpf, BEAT.step);
+      BEAT.step = (BEAT.step + 1) & 15;
+    }
+  }
+
+  // ---- CLEAN ROOM DISPOSAL --------------------------------------------------
+  function disposeRoom() {
+    stopClubBeat();
+    if (ROOM.crowdG) { try { ROOM.crowdG.dispose(); } catch (e) {} ROOM.crowdG = null; }
+    ROOM.dancerSlots.length = 0;
+    ROOM.dancerRows.length = 0;
+    ROOM.dancerRowToSlot.clear();
+    ROOM.dancerShown = 0;
+    if (CBZ.cityStaffVenue) { try { CBZ.cityStaffVenue("club", { stations: 0 }); } catch (e) {} }
+    if (CBZ.propUnregister && ROOM.seatRecs.all.length) {
+      try { CBZ.propUnregister(ROOM.seatRecs.all); } catch (e) {}
+    }
+    ROOM.seatRecs.all.length = 0; ROOM.seatRecs.booth.length = 0; ROOM.seatRecs.stool.length = 0;
+    if (ROOM.cols.length && CBZ.colliders) {
+      for (let i = 0; i < ROOM.cols.length; i++) {
+        const ci = CBZ.colliders.indexOf(ROOM.cols[i]);
+        if (ci >= 0) CBZ.colliders.splice(ci, 1);
+      }
+      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    }
+    ROOM.cols.length = 0;
+    const seenGeo = new Set(), seenMat = new Set();
+    if (ROOM.group) {
+      if (ROOM.group.parent) ROOM.group.parent.remove(ROOM.group);
+      ROOM.group.traverse(function (o) {
+        if (!o.isMesh) return;
+        if (o.geometry && !o.geometry._shared && !seenGeo.has(o.geometry)) {
+          seenGeo.add(o.geometry);
+          try { o.geometry.dispose(); } catch (e) {}
+        }
+        const m = o.material;
+        if (Array.isArray(m)) {
+          for (let i = 0; i < m.length; i++) {
+            if (m[i] && !m[i]._shared && !seenMat.has(m[i])) { seenMat.add(m[i]); try { m[i].dispose(); } catch (e) {} }
+          }
+        } else if (m && !m._shared && !seenMat.has(m)) {
+          seenMat.add(m);
+          try { m.dispose(); } catch (e) {}
+        }
+      });
+    }
+    for (let i = 0; i < ROOM.disposables.geos.length; i++) {
+      const g0 = ROOM.disposables.geos[i];
+      if (g0 && !g0._shared && !seenGeo.has(g0)) { seenGeo.add(g0); try { g0.dispose(); } catch (e) {} }
+    }
+    for (let i = 0; i < ROOM.disposables.mats.length; i++) {
+      const m0 = ROOM.disposables.mats[i];
+      if (m0 && !m0._shared && !seenMat.has(m0)) { seenMat.add(m0); try { m0.dispose(); } catch (e) {} }
+    }
+    ROOM.disposables.geos.length = 0; ROOM.disposables.mats.length = 0;
+    ROOM.built = null; ROOM.group = null; ROOM.fixtureGroup = null; ROOM.crowdWrap = null;
+    ROOM.bounds = null; ROOM.seats = 0; ROOM.staffCount = 0; ROOM.stats = null;
+    ROOM.dfCenter = null; ROOM.dfRadius = 0; ROOM.dfTopY = null; ROOM.djPos = null; ROOM.djFace = 0;
+    ROOM.ledTiles = null; ROOM.heads = []; ROOM.ball = null; ROOM.speckles = null;
+    ROOM.accentLight = null; ROOM.strobeMat = null;
+    ROOM.fxTime = 0; ROOM.ledAcc = 0; ROOM.crowdAcc = 0;
+  }
+
+  function trackGeo(geo) { if (geo) ROOM.disposables.geos.push(geo); return geo; }
+  function trackMat(mat) { if (mat) ROOM.disposables.mats.push(mat); return mat; }
+
+  // ---- ANIMATED CLUB FX (ONLY RUNS WHILE ROOM.group.visible) ----------------
+  function updateLedTiles(beats, beatPulse) {
+    const L = ROOM.ledTiles;
+    if (!L || !L.mesh || !_ledCol) return;
+    const n = L.n, mid = (n - 1) * 0.5;
+    const step = Math.floor(beats);
+    const pat = Math.floor(beats / 8) & 3;
+    const nightBoost = clubIsNight() ? 1.0 : 0.78;
+    let idx = 0;
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        if (pat === 0) {
+          // Checkerboard beat flip: vibrant magenta & cyan alternating every beat
+          const on = ((i + j + step) & 1) === 0;
+          if (on) {
+            _ledCol.setHex(((i + step) & 1) ? 0xff2a9d : 0x20e4ff);
+            _ledCol.multiplyScalar((0.68 + 0.32 * beatPulse) * nightBoost);
+          } else {
+            _ledCol.setHex(0x180a2a);
+            _ledCol.multiplyScalar((0.75 + 0.25 * beatPulse) * nightBoost);
+          }
+        } else if (pat === 1) {
+          // Radial ripple rings expanding from center on the beat
+          const r = Math.hypot(i - mid, j - mid);
+          const wave = 0.5 + 0.5 * Math.sin(r * 1.5 - beats * 2.5);
+          const ring = Math.floor(r + step * 0.5) & 3;
+          _ledCol.setHex(CLUB_ACCENT_COLS[ring]);
+          _ledCol.multiplyScalar((0.18 + 0.82 * wave * (0.72 + 0.28 * beatPulse)) * nightBoost);
+        } else if (pat === 2) {
+          // Sweeping diagonal neon wave across the dance floor
+          const ph = (i + j) * 0.55 - beats * 1.65;
+          const w1 = 0.5 + 0.5 * Math.sin(ph);
+          const w2 = 0.5 + 0.5 * Math.cos(ph * 0.7 + 1.2);
+          _ledCol.setRGB(
+            (0.14 + 0.86 * w1) * (0.75 + 0.25 * beatPulse) * nightBoost,
+            (0.08 + 0.76 * w2) * (0.75 + 0.25 * beatPulse) * nightBoost,
+            (0.24 + 0.76 * (1 - 0.5 * w1)) * (0.75 + 0.25 * beatPulse) * nightBoost
+          );
+        } else {
+          // Equalizer bars pulsing out from the DJ booth side
+          const colPos = L.djSide > 0 ? (n - 1 - i) : i;
+          const barWave = 0.35 + 0.65 * Math.abs(Math.sin(j * 1.37 + step * 0.85));
+          const lvl = barWave * (0.55 + 0.45 * beatPulse) * n;
+          if (colPos < lvl) {
+            const frac = colPos / Math.max(1, n - 1);
+            _ledCol.setHex(frac > 0.7 ? 0xffcc42 : (frac > 0.35 ? 0xff2c9c : 0x22e6ff));
+            _ledCol.multiplyScalar((0.72 + 0.28 * beatPulse) * nightBoost);
+          } else {
+            _ledCol.setHex(0x0d091c);
+          }
+        }
+        L.mesh.setColorAt(idx++, _ledCol);
+      }
+    }
+    if (L.mesh.instanceColor) L.mesh.instanceColor.needsUpdate = true;
+  }
+
+  function updateHeads(beats, beatPulse) {
+    if (!ROOM.heads.length) return;
+    const nightK = clubIsNight() ? 1.0 : 0.72;
+    for (let i = 0; i < ROOM.heads.length; i++) {
+      const H = ROOM.heads[i];
+      H.panPivot.rotation.y = H.basePan + Math.sin(beats * 0.55 + H.idx * 1.5708) * 0.52;
+      H.tiltPivot.rotation.x = -(0.46 + 0.20 * Math.sin(beats * 1.1 + H.idx * 1.15));
+      if (H.beamMat) H.beamMat.opacity = (0.11 + 0.065 * beatPulse) * nightK;
+      if (H.lensMat && _ledCol && _whiteCol) {
+        _ledCol.setHex(H.baseHex).lerp(_whiteCol, 0.22 * beatPulse);
+        H.lensMat.color.copy(_ledCol);
+      }
+    }
+  }
+
+  function syncDancers(force) {
+    const G = ROOM.crowdG;
+    if (!G || !ROOM.dancerSlots.length) return;
+    const night = clubIsNight();
+    const want = Math.min(ROOM.dancerSlots.length, night ? ROOM.dancerNightN : ROOM.dancerDayN);
+    if (!force && want === ROOM.dancerShown) return;
+    const prev = ROOM.dancerShown;
+    ROOM.dancerShown = want;
+    let changed = false;
+    if (want > prev) {
+      for (let i = prev; i < want; i++) {
+        if (ROOM.dancerRows[i] >= 0) continue;
+        const sl = ROOM.dancerSlots[i];
+        if (!sl || sl.look < 0) continue;
+        const r = G.add(sl.x, sl.y, sl.z, sl.yaw, sl.look, sl.clip, sl.phase, sl.rate, { aff: G.aff });
+        if (r >= 0) { ROOM.dancerRows[i] = r; ROOM.dancerRowToSlot.set(r, i); changed = true; }
+      }
+    } else {
+      for (let i = want; i < prev; i++) {
+        const r = ROOM.dancerRows[i];
+        if (r < 0) continue;
+        ROOM.dancerRows[i] = -1;
+        ROOM.dancerRowToSlot.delete(r);
+        if (CBZ.crowds && CBZ.crowds.life(r) === CBZ.crowds.ALIVE) { G.remove(r); changed = true; }
+      }
+    }
+    if (changed) G.markDirty();
+  }
+
+  function tickClubFx(dt) {
+    ROOM.fxTime += dt;
+    const beats = ROOM.fxTime * CLUB_BEAT_RATE;
+    const beatFloor = Math.floor(beats);
+    const beatFrac = beats - beatFloor;
+    const beatPulse = Math.pow(1 - beatFrac, 2.2);
+    const dropFlash = ((beatFloor & 7) === 0 && beatFrac < 0.24) ? (1 - beatFrac / 0.24) : 0;
+
+    // LED dance floor (throttled to ~12 Hz desktop, ~8 Hz phone)
+    ROOM.ledAcc += dt;
+    const ledInterval = isPhone() ? 0.125 : 0.083;
+    if (ROOM.ledAcc >= ledInterval) {
+      ROOM.ledAcc = 0;
+      updateLedTiles(beats, beatPulse);
+    }
+
+    // Moving-head spotlights & volumetric cones
+    updateHeads(beats, beatPulse);
+
+    // Spinning disco / mirror ball + speckle halo
+    if (ROOM.ball) ROOM.ball.rotation.y += dt * 0.65;
+    if (ROOM.speckles && ROOM.speckles.mesh) {
+      ROOM.speckles.mesh.rotation.y -= dt * 0.48;
+      if (ROOM.speckles.mat) ROOM.speckles.mat.opacity = 0.52 + 0.26 * beatPulse + 0.16 * dropFlash;
+    }
+
+    // Overhead neon accent light + gentle 8th-beat drop sparkle
+    const cIdx = (Math.floor(beats / 4)) & 3;
+    const cNext = (cIdx + 1) & 3;
+    const blend = (beats / 4) - Math.floor(beats / 4);
+    if (_ledCol && _ledTmp) {
+      _ledCol.setHex(CLUB_ACCENT_COLS[cIdx]).lerp(_ledTmp.setHex(CLUB_ACCENT_COLS[cNext]), blend);
+      if (dropFlash > 0 && _whiteCol) _ledCol.lerp(_whiteCol, dropFlash * 0.45);
+      if (ROOM.accentLight) {
+        ROOM.accentLight.color.copy(_ledCol);
+        ROOM.accentLight.intensity = (clubIsNight() ? 1.25 : 0.85) + 0.45 * beatPulse + 0.55 * dropFlash;
+      }
+      if (ROOM.strobeMat) ROOM.strobeMat.color.copy(_ledCol);
+    }
+
+    // Periodically sync day/night dancer density
+    ROOM.crowdAcc += dt;
+    if (ROOM.crowdAcc >= 0.5) {
+      ROOM.crowdAcc = 0;
+      syncDancers(false);
+    }
+  }
+
   function roomBounds(b, ox, oz) {
     const wt = b.wt != null ? b.wt : 0.4;
     return { minX: ox - b.w / 2 + wt - 1.2, maxX: ox + b.w / 2 - wt + 1.2, minZ: oz - b.d / 2 + wt - 1.2, maxZ: oz + b.d / 2 - wt + 1.2 };
@@ -635,7 +1160,8 @@
   function buildRoom(lot) {
     const KIT = CBZ.storeFixtureKit;
     const b = lot.building, c = b.club;
-    if (!KIT || !THREE || !c || !c.door || !b.w || !b.d) return false;
+    const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
+    if (!KIT || !THREE || !root || !c || !c.door || !b.w || !b.d) return false;
     const ox = b.ox != null ? b.ox : lot.cx, oz = b.oz != null ? b.oz : lot.cz;
     const wt = b.wt != null ? b.wt : 0.4;
     const inx = c.door.nx, inz = c.door.nz, tx = -inz, tz = inx;         // INTO the club + the wall tangent
@@ -653,12 +1179,32 @@
     const Tf = halfTan - wt, back = 2 * halfIn - wt;
     const occ = [];
     const take = function (l0, l1, d0, d1) { occ.push([Math.min(l0, l1), Math.max(l0, l1), Math.min(d0, d1), Math.max(d0, d1)]); };
+    // Stamp club fixture footprints into b.keepClear (building-local {x0,x1,z0,z1})
+    // so elevators/late planners know where the bar, dance floor, DJ booth & VIP sit.
+    if (!Array.isArray(b.keepClear)) b.keepClear = [];
+    for (let ki = b.keepClear.length - 1; ki >= 0; ki--) {
+      if (b.keepClear[ki] && b.keepClear[ki].tag === "club") b.keepClear.splice(ki, 1);
+    }
+    const stampKeepClear = function (l0, l1, d0, d1) {
+      const a = W(l0, d0), q = W(l1, d1);
+      b.keepClear.push({
+        x0: Math.min(a.x, q.x) - ox, x1: Math.max(a.x, q.x) - ox,
+        z0: Math.min(a.z, q.z) - oz, z1: Math.max(a.z, q.z) - oz,
+        y0: FF, y1: CEIL, tag: "club",
+      });
+    };
     const free = function (l0, l1, d0, d1) {
       const a0 = Math.min(l0, l1), a1 = Math.max(l0, l1), b0 = Math.min(d0, d1), b1 = Math.max(d0, d1);
       if (a0 < -Tf || a1 > Tf || b0 < wt || b1 > back) return false;
       for (let i = 0; i < occ.length; i++) { const o = occ[i]; if (a1 > o[0] && a0 < o[1] && b1 > o[2] && b0 < o[3]) return false; }
       if (typeof b.clearFloorPoint === "function") {
-        const pts = [[(a0 + a1) / 2, (b0 + b1) / 2], [a0, b0], [a1, b0], [a0, b1], [a1, b1]];
+        // Inset test corners slightly from the room's own inner wall faces (already
+        // bounds-checked above) so wall-hugging fixtures (DJ riser, PA stacks, VIP
+        // banquettes) aren't falsely rejected by clearFloorPoint's wall margin while
+        // still enforcing stair-core, lift, keepRect, and door-aisle avoidance.
+        const c0 = Math.max(-Tf + 0.14, a0), c1 = Math.min(Tf - 0.14, a1);
+        const d0c = Math.max(wt + 0.14, b0), d1c = Math.min(back - 0.14, b1);
+        const pts = [[(c0 + c1) / 2, (d0c + d1c) / 2], [c0, d0c], [c1, d0c], [c0, d1c], [c1, d1c]];
         for (let i = 0; i < pts.length; i++) { const p = W(pts[i][0], pts[i][1]); if (!b.clearFloorPoint(p.x - ox, p.z - oz, 0.1)) return false; }
       }
       return true;
@@ -669,21 +1215,60 @@
       if (CBZ.colliders) { CBZ.colliders.push(r); ROOM.cols.push(r); }
     };
     const seat = function (lat, dep, dLat, dDep, kind, h) {
-      if (!CBZ.propRegisterSeat) return;
+      if (!CBZ.propRegisterSeat) return null;
       const p = W(lat, dep);
-      if (CBZ.propRegisterSeat(p.x, FF, p.z, yawFace(dLat, dDep), kind, lot, { cushion: h, floorBelow: 0 })) ROOM.seats++;
+      const rec = CBZ.propRegisterSeat(p.x, FF, p.z, yawFace(dLat, dDep), kind, lot, { cushion: h, floorBelow: 0 });
+      if (rec) {
+        ROOM.seats++;
+        ROOM.seatRecs.all.push(rec);
+        if (kind === "booth") ROOM.seatRecs.booth.push(rec);
+        else if (kind === "stool") ROOM.seatRecs.stool.push(rec);
+      }
+      return rec;
     };
+    // Keep clear of any already-picked elevator alcove in this shell
+    const liftPick = (CBZ.cityLiftPeek && CBZ.cityLiftPeek(b)) || null;
+    if (liftPick && liftPick.f && liftPick.V) {
+      const lf = liftPick.f, lV = liftPick.V, lLat = liftPick.lat || 0;
+      const hl = lV.half + 0.15, depOut = lV.dep + 0.7;
+      const corners = [
+        [lf.px - lf.nx * wt + lf.tx * (lLat - hl), lf.pz - lf.nz * wt + lf.tz * (lLat - hl)],
+        [lf.px - lf.nx * wt + lf.tx * (lLat + hl), lf.pz - lf.nz * wt + lf.tz * (lLat + hl)],
+        [lf.px - lf.nx * (wt + depOut) + lf.tx * (lLat - hl), lf.pz - lf.nz * (wt + depOut) + lf.tz * (lLat - hl)],
+        [lf.px - lf.nx * (wt + depOut) + lf.tx * (lLat + hl), lf.pz - lf.nz * (wt + depOut) + lf.tz * (lLat + hl)],
+      ];
+      let minL = Infinity, maxL = -Infinity, minD = Infinity, maxD = -Infinity;
+      for (let ci = 0; ci < corners.length; ci++) {
+        const lx = corners[ci][0], lz = corners[ci][1];
+        const lat = lx * tx + lz * tz, dep = lx * inx + lz * inz + halfIn;
+        if (lat < minL) minL = lat; if (lat > maxL) maxL = lat;
+        if (dep < minD) minD = dep; if (dep > maxD) maxD = dep;
+      }
+      take(minL, maxL, minD, maxD);
+    }
     // entry lane + fit-out plant/bin inside the door stay clear
     take(-1.3, 1.3, 0, 2.2);
+
+    const group = new THREE.Group();
+    group.name = "velvet-club-room";
+    group.visible = false;
+    const fixtureGroup = new THREE.Group();
+    fixtureGroup.name = "velvet-club-fixtures";
+    group.add(fixtureGroup);
+    const crowdWrap = new THREE.Group();
+    crowdWrap.name = "velvet-club-crowd";
+    group.add(crowdWrap);
 
     // ---- THE BAR: the fit-out clads the counter; the back bar and stools are ours
     const C = KIT.counterOf(lot);
     let cFront = back - 3.2;
+    let barSpot = null;
     if (C) {
       const cLat = (C.x - ox) * tx + (C.z - oz) * tz, cDep = (C.x - ox) * inx + (C.z - oz) * inz + halfIn;
       const hL = (along ? C.d : C.w) / 2, hD = (along ? C.w : C.d) / 2;
       cFront = cDep - hD;
       take(cLat - hL - 0.3, cLat + hL + 0.3, cFront - 0.2, back);           // counter + staff side
+      stampKeepClear(cLat - hL - 0.3, cLat + hL + 0.3, cFront - 0.9, back);
       const bbL = Math.min(2 * Tf - 0.4, 2 * hL + 1.0);
       at(cLat, back, 0, -1);
       backBar(k, bbL, { seed: Math.round(ox * 3 + oz), h: Math.min(2.5, HROOM - 0.3), led: 0xffc48a });
@@ -697,40 +1282,80 @@
         seat(la, cFront - 0.42, 0, 1, "stool", 0.78);
       }
       take(cLat - hL, cLat + hL, cFront - 0.9, cFront);
+      if (b.vendorSpot) {
+        barSpot = { x: b.vendorSpot.x, z: b.vendorSpot.z, face: b.vendorSpot.face != null ? b.vendorSpot.face : yawFace(0, -1) };
+      } else {
+        const bp = W(cLat, Math.min(back - 0.65, cDep + hD + 0.5));
+        barSpot = { x: bp.x, z: bp.z, face: yawFace(0, -1) };
+      }
+    } else if (b.vendorSpot) {
+      barSpot = { x: b.vendorSpot.x, z: b.vendorSpot.z, face: b.vendorSpot.face != null ? b.vendorSpot.face : yawFace(0, -1) };
     }
 
-    // ---- THE DANCE FLOOR ------------------------------------------------------
-    const s = (CBZ.hash01 ? CBZ.hash01(lot.cx, lot.cz, "clubdj") : 0.3) < 0.5 ? -1 : 1;
+    // ---- THE DANCE FLOOR (animated LED tiles + moving heads + spinning ball) ---
+    const s = h01(lot.cx, lot.cz, "clubdj") < 0.5 ? -1 : 1;
     const dfH = Math.min(2.4, Tf - 2.3, (cFront - 1.2 - 2.6) / 2);
-    let dfD = 0;
+    let dfD = 0, dfInfo = null;
     if (dfH >= 1.2) {
       dfD = Math.max(2.6 + dfH, Math.min(halfIn, cFront - 1.4 - dfH));
       const dfL = -s * 0.4;                                                  // shifted off the DJ wall
       if (free(dfL - dfH, dfL + dfH, dfD - dfH, dfD + dfH)) {
         take(dfL - dfH, dfL + dfH, dfD - dfH, dfD + dfH);
-        at(dfL, dfD, 0, -1);
-        const S2 = dfH * 2, n = Math.max(3, Math.round(S2 / 0.6)), t = S2 / n;
-        k.box(0, 0.04, 0, S2, 0.08, S2, 0x121216, "gloss");                 // riser
-        const PAL = [0x3a1650, 0x14304a, 0x4a1030, 0x1a3a2a];
-        for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-          const x = -dfH + (i + 0.5) * t, z = -dfH + (j + 0.5) * t;
-          const lit = ((i + j) % 3) === 0;
-          k.box(x, 0.082, z, t - 0.03, 0.006, t - 0.03, lit ? PAL[(i * 3 + j) % PAL.length] : 0x0c0c10, lit ? "glow" : "gloss");
-        }
+        stampKeepClear(dfL - dfH, dfL + dfH, dfD - dfH, dfD + dfH);
+        const dfCenter = at(dfL, dfD, 0, -1);
+        const dfYaw = yawFace(0, -1);
+        const S2 = dfH * 2, n = Math.max(4, Math.round(S2 / 0.6)), t = S2 / n;
+        k.box(0, 0.04, 0, S2, 0.08, S2, 0x121216, "gloss");                 // static dark riser
         for (const e of [-1, 1]) {                                          // aluminium nosing
           k.box(e * dfH, 0.045, 0, 0.03, 0.09, S2 + 0.03, 0xb4b8bd, "metal");
           k.box(0, 0.045, e * dfH, S2 + 0.03, 0.09, 0.03, 0xb4b8bd, "metal");
         }
-        // THE TRUSS: a square box truss on four drop rods, moving heads on it,
-        // a faceted mirror ball on a chain in the middle
-        const tY = Math.min(HROOM - 0.45, 3.4), tH = dfH + 0.2, tw = 0.29;
-        if (tY > 2.6) {
+        // Dedicated dance-floor FX group matching at(dfL, dfD, 0, -1)
+        const dfGroup = new THREE.Group();
+        dfGroup.name = "velvet-dancefloor-fx";
+        dfGroup.position.set(dfCenter.x, FF, dfCenter.z);
+        dfGroup.rotation.y = dfYaw;
+        fixtureGroup.add(dfGroup);
+
+        // Animated LED dance floor tiles: own InstancedMesh + own local MeshBasicMaterial
+        const tileGeo = trackGeo(new THREE.BoxGeometry(t - 0.032, 0.006, t - 0.032));
+        const tileMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        const tileN = n * n;
+        const tiles = new THREE.InstancedMesh(tileGeo, tileMat, tileN);
+        tiles.name = "velvet-led-tiles";
+        const tM = new THREE.Matrix4();
+        let ti = 0;
+        for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+          const x = -dfH + (i + 0.5) * t, z = -dfH + (j + 0.5) * t;
+          tM.makeTranslation(x, 0.082, z);
+          tiles.setMatrixAt(ti, tM);
+          tiles.setColorAt(ti, _ledCol.setHex(0x281040));
+          ti++;
+        }
+        tiles.instanceMatrix.needsUpdate = true;
+        if (tiles.instanceColor) tiles.instanceColor.needsUpdate = true;
+        dfGroup.add(tiles);
+        ROOM.ledTiles = { mesh: tiles, n: n, count: tileN, djSide: s };
+        ROOM.dfCenter = dfCenter;
+        ROOM.dfRadius = dfH;
+        ROOM.dfTopY = FF + 0.085;
+        dfInfo = { dfL: dfL, dfD: dfD, dfH: dfH, dfCenter: dfCenter, dfYaw: dfYaw, S2: S2, n: n };
+
+        // THE TRUSS: a square box truss on four drop rods (static kit), with
+        // animated pan/tilt moving heads + volumetric cones + spinning mirror ball.
+        // Adapts cleanly to standard 3.2 m club storeys (HROOM ≈ 2.79 m) as well
+        // as taller 4.6 m shells so Downtown's Velvet Club always gets its full rig.
+        const lowCeil = HROOM < 3.1;
+        const tw = lowCeil ? 0.16 : 0.29;
+        const tY = Math.min(HROOM - (lowCeil ? 0.18 : 0.45), 3.4);
+        const tH = dfH + 0.2;
+        if (tY > 2.15) {
           for (const e of [-1, 1]) for (const side of [0, 1]) {
             for (const cy of [-tw / 2, tw / 2]) for (const cz of [-tw / 2, tw / 2]) {
-              if (side === 0) k.cyl(e * tH + cz, tY + cy, 0, 0.018, 0.018, 2 * tH + tw, 0xc9ced4, "metal", Math.PI / 2, 0, 0, 6);
-              else k.cyl(0, tY + cy, e * tH + cz, 0.018, 0.018, 2 * tH + tw, 0xc9ced4, "metal", 0, 0, Math.PI / 2, 6);
+              if (side === 0) k.cyl(e * tH + cz, tY + cy, 0, 0.016, 0.016, 2 * tH + tw, 0xc9ced4, "metal", Math.PI / 2, 0, 0, 6);
+              else k.cyl(0, tY + cy, e * tH + cz, 0.016, 0.016, 2 * tH + tw, 0xc9ced4, "metal", 0, 0, Math.PI / 2, 6);
             }
-            const segs = Math.round((2 * tH) / tw);
+            const segs = Math.max(4, Math.round((2 * tH) / Math.max(0.24, tw)));
             for (let q = 0; q < segs; q++) {                                 // zig-zag lacing on the two sides
               const u = -tH + (q + 0.5) * (2 * tH / segs), a = (q % 2 ? 1 : -1) * 0.78;
               for (const cz of [-tw / 2, tw / 2]) {
@@ -739,29 +1364,131 @@
               }
             }
           }
-          for (const ex of [-1, 1]) for (const ez of [-1, 1]) k.cyl(ex * tH, (tY + HROOM) / 2, ez * tH, 0.012, 0.012, HROOM - tY, 0x6a6e74, "metal", 0, 0, 0, 6);
+          const rodLen = Math.max(0.04, HROOM - tY);
+          for (const ex of [-1, 1]) for (const ez of [-1, 1]) k.cyl(ex * tH, tY + rodLen / 2, ez * tH, 0.012, 0.012, rodLen, 0x6a6e74, "metal", 0, 0, 0, 6);
+
+          // 4 animated moving-head spotlights with local materials + volumetric beams
           const heads = [[-1, 0], [1, 0], [0, -1], [0, 1]];
-          const lens = [0xff4fa8, 0x4fb8ff, 0xb07cff, 0xffd46a];
-          heads.forEach(function (h, i) {
-            const hx = h[0] * tH, hz = h[1] * tH, yb = tY - tw / 2;
-            k.box(hx, yb - 0.04, hz, 0.24, 0.06, 0.2, 0x1a1b1e, "gloss");                 // base
-            for (const e of [-1, 1]) k.box(hx + e * 0.11, yb - 0.17, hz, 0.03, 0.22, 0.08, 0x1a1b1e, "gloss");   // yoke
-            const tilt = 0.6;
-            k.cyl(hx, yb - 0.24, hz, 0.085, 0.1, 0.26, 0x1a1b1e, "gloss", -h[1] * tilt, 0, h[0] * tilt, 12);
-            k.cyl(hx - h[0] * 0.08, yb - 0.35, hz - h[1] * 0.08, 0.07, 0.07, 0.01, lens[i], "glow", -h[1] * tilt, 0, h[0] * tilt, 12);
-          });
-          k.cyl(0, (tY - 0.25 + HROOM) / 2, 0, 0.004, 0.004, HROOM - tY + 0.25, 0x9aa0a6, "metal", 0, 0, 0, 4);   // ball chain
-          const ball = new THREE.IcosahedronGeometry(0.2, 2);
-          ball.computeVertexNormals();                                                 // flat facets, not a smooth blob
-          k.push(ball, 0xd8dde4, "metal", 0, tY - 0.45, 0);
+          const yb = tY - tw / 2;
+          const phone = isPhone();
+          const yokeH = lowCeil ? 0.16 : 0.22;
+          const headH = lowCeil ? 0.19 : 0.24;
+          const panDrop = lowCeil ? 0.055 : 0.065;
+          const tiltDrop = lowCeil ? 0.135 : 0.175;
+          const lensY = -(headH / 2 + 0.004);
+          const apexY = yb - panDrop - tiltDrop + lensY;
+          const yokeGeo = trackGeo(new THREE.BoxGeometry(0.03, yokeH, 0.08));
+          const headGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.095, headH, 10));
+          const lensGeo = trackGeo(new THREE.CylinderGeometry(0.064, 0.064, 0.014, 10));
+          const beamR = Math.min(lowCeil ? 0.56 : 0.70, dfH * 0.32);
+          const beamLen = Math.min(2.5, Math.max(0.95, (apexY - 0.24 - beamR * 0.62) / 0.97));
+          const beamGeo = trackGeo(new THREE.ConeGeometry(beamR, beamLen, 12, 1, true));
+          beamGeo.translate(0, -beamLen / 2, 0);                            // apex at 0, flares down -Y
+          const headBodyMat = trackMat(new THREE.MeshPhongMaterial({ color: 0x1a1b1e, specular: 0x444444, shininess: 40 }));
+
+          for (let i = 0; i < heads.length; i++) {
+            const h = heads[i], hx = h[0] * tH, hz = h[1] * tH;
+            k.box(hx, yb - 0.03, hz, 0.22, 0.05, 0.18, 0x1a1b1e, "gloss");  // static ceiling mount
+            const panPivot = new THREE.Group();
+            panPivot.name = "velvet-head-pan-" + i;
+            panPivot.position.set(hx, yb - panDrop, hz);
+            const basePan = Math.atan2(-hx, -hz);                           // local +Z aims toward center
+            panPivot.rotation.y = basePan;
+            for (const e of [-1, 1]) {
+              const arm = new THREE.Mesh(yokeGeo, headBodyMat);
+              arm.position.set(e * 0.10, -yokeH / 2, 0);
+              panPivot.add(arm);
+            }
+            const tiltPivot = new THREE.Group();
+            tiltPivot.position.set(0, -tiltDrop, 0);
+            tiltPivot.rotation.x = -0.52;                                   // tilt inward onto floor
+            panPivot.add(tiltPivot);
+            tiltPivot.add(new THREE.Mesh(headGeo, headBodyMat));
+            const lensMat = trackMat(new THREE.MeshBasicMaterial({ color: CLUB_HEAD_COLS[i] }));
+            const lensMesh = new THREE.Mesh(lensGeo, lensMat);
+            lensMesh.position.set(0, lensY, 0);
+            tiltPivot.add(lensMesh);
+            let beamMat = null;
+            if (!phone || i < 2) {
+              beamMat = trackMat(new THREE.MeshBasicMaterial({
+                color: CLUB_HEAD_COLS[i], transparent: true, opacity: 0.14,
+                blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+              }));
+              const beamMesh = new THREE.Mesh(beamGeo, beamMat);
+              beamMesh.position.set(0, lensY - 0.002, 0);
+              beamMesh.name = "velvet-beam-" + i;
+              tiltPivot.add(beamMesh);
+            }
+            dfGroup.add(panPivot);
+            ROOM.heads.push({ panPivot: panPivot, tiltPivot: tiltPivot, basePan: basePan, lensMat: lensMat, beamMat: beamMat, baseHex: CLUB_HEAD_COLS[i], idx: i });
+          }
+
+          // Hanging chain (static) + spinning faceted mirror ball (local material)
+          const ballR = lowCeil ? 0.19 : 0.22;
+          const ballY = lowCeil ? Math.min(tY - 0.16, HROOM - ballR - 0.14) : (tY - 0.46);
+          const chainTop = HROOM, chainBot = Math.min(chainTop - 0.04, ballY + ballR * 0.9);
+          k.cyl(0, (chainTop + chainBot) / 2, 0, 0.004, 0.004, Math.max(0.04, chainTop - chainBot), 0x9aa0a6, "metal", 0, 0, 0, 4);
+          const ballGeo = trackGeo(new THREE.IcosahedronGeometry(ballR, 2));
+          ballGeo.computeVertexNormals();
+          const ballMat = trackMat(new THREE.MeshPhongMaterial({
+            color: 0xe6ecf4, specular: 0xffffff, shininess: 140,
+            emissive: 0x2a1444, emissiveIntensity: 0.45, flatShading: true,
+          }));
+          const ballMesh = new THREE.Mesh(ballGeo, ballMat);
+          ballMesh.name = "velvet-mirror-ball";
+          ballMesh.position.set(0, ballY, 0);
+          dfGroup.add(ballMesh);
+          ROOM.ball = ballMesh;
+
+          // Rotating disco speckle halo hovering inside the dance floor canopy
+          const spN = phone ? 10 : 20;
+          const spGeo = trackGeo(new THREE.OctahedronGeometry(0.036, 0));
+          const spMat = trackMat(new THREE.MeshBasicMaterial({
+            color: 0xffffff, transparent: true, opacity: 0.7,
+            blending: THREE.AdditiveBlending, depthWrite: false,
+          }));
+          const spMesh = new THREE.InstancedMesh(spGeo, spMat, spN);
+          spMesh.name = "velvet-disco-speckles";
+          const spM = new THREE.Matrix4();
+          const spRMax = Math.max(0.7, Math.min(dfH * 0.90, Tf - 0.5));
+          const spYMin = lowCeil ? 0.85 : 0.95;
+          const spYMax = Math.max(spYMin + 0.35, Math.min(yb - 0.22, HROOM - 0.32));
+          for (let i = 0; i < spN; i++) {
+            const ang = (i / spN) * Math.PI * 2 + h01(lot.cx + i, lot.cz, "spang") * 0.3;
+            const rad = spRMax * (0.52 + 0.46 * h01(lot.cx, lot.cz + i, "sprad"));
+            const sy = spYMin + (spYMax - spYMin) * h01(lot.cx + i * 2, lot.cz - i, "spy");
+            spM.makeTranslation(Math.cos(ang) * rad, sy, Math.sin(ang) * rad);
+            spMesh.setMatrixAt(i, spM);
+            spMesh.setColorAt(i, _ledCol.setHex(i % 3 === 0 ? 0xffffff : CLUB_ACCENT_COLS[i & 3]));
+          }
+          spMesh.instanceMatrix.needsUpdate = true;
+          if (spMesh.instanceColor) spMesh.instanceColor.needsUpdate = true;
+          dfGroup.add(spMesh);
+          ROOM.speckles = { mesh: spMesh, mat: spMat };
+
+          // Overhead truss strobe accent bar (clear of mirror ball) + neon PointLight
+          const stGeo = trackGeo(new THREE.BoxGeometry(Math.min(1.4, S2 * 0.32), 0.032, 0.052));
+          const stMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xc878ff }));
+          const stMesh = new THREE.Mesh(stGeo, stMat);
+          stMesh.position.set(0, yb - 0.022, Math.max(0.55, tH - 0.22));
+          dfGroup.add(stMesh);
+          ROOM.strobeMat = stMat;
+          if (!phone) {
+            const pl = new THREE.PointLight(0xe838a8, 1.35, Math.max(9.5, S2 * 2.5), 1.6);
+            pl.position.set(0, Math.max(2.05, ballY - ballR - 0.12), 0);
+            dfGroup.add(pl);
+            ROOM.accentLight = pl;
+          }
         }
       }
     }
 
     // ---- THE DJ RISER + PA -----------------------------------------------------
     const djLat = s * (Tf - 0.75), djDep = dfD || Math.max(3.5, cFront - 2.5);
+    let djInfo = null;
     if (free(djLat - 0.75, djLat + 0.75, djDep - 1.6, djDep + 1.6)) {
       take(djLat - 0.75, djLat + 0.75, djDep - 1.6, djDep + 1.6);
+      stampKeepClear(djLat - 0.75, djLat + 0.75, djDep - 1.6, djDep + 1.6);
       at(djLat, djDep, -s, 0);                                               // faces the floor
       k.box(0, 0.15, 0, 2.0, 0.3, 1.4, 0x141416, "gloss");                    // riser
       k.box(0, 0.62, 0.36, 1.9, 0.64, 0.08, 0x1c1c20, "gloss");              // fascia
@@ -781,7 +1508,13 @@
         k.box(e, 1.16, 0.1, 0.18, 0.28, 0.2, 0x151517, "gloss");
         k.cyl(e, 1.12, 0.205, 0.06, 0.06, 0.01, 0x2a2c30, "metal", Math.PI / 2, 0, 0, 12);
       }
-      collide(djLat - 0.75, djLat + 0.75, djDep - 1.0, djDep + 1.0, 1.1);
+      // Collide the front console/fascia so players cannot walk through the decks,
+      // leaving clean standing space behind the mixer on the 0.30 m riser for the DJ.
+      collide(djLat - s * 0.45, djLat + s * 0.08, djDep - 0.98, djDep + 0.98, 1.1);
+      const djStand = W(djLat + s * 0.38, djDep);
+      djInfo = { x: djStand.x, z: djStand.z, face: yawFace(-s, 0), floorY: FF + 0.30 };
+      ROOM.djPos = djStand;
+      ROOM.djFace = djInfo.face;
       for (const e of [-1.35, 1.35]) {                                       // PA stacks either side of the riser
         const sub = W(djLat, djDep + e);
         k.frame(sub.x, FF, sub.z, yawFace(-s, 0));
@@ -799,6 +1532,7 @@
     for (let d = 2.8; d + 1.0 < cFront - 0.4; d += 2.5) {
       if (!free(vs * (Tf - 0.02), vs * (Tf - 1.9), d - 1.0, d + 1.0)) continue;
       take(vs * (Tf - 0.02), vs * (Tf - 1.9), d - 1.0, d + 1.0);
+      stampKeepClear(vs * (Tf - 0.02), vs * (Tf - 1.9), d - 1.0, d + 1.0);
       at(bLat, d, -vs, 0);                                                  // faces the room
       k.box(0, 0.19, 0, 1.9, 0.38, 0.62, 0x1c1418);                          // plinth
       k.box(0, 0.41, 0.03, 1.86, 0.06, 0.58, 0x6a1622);                      // seat cushion (top 0.44)
@@ -818,6 +1552,22 @@
       collide(bLat - vs * 0.5, bLat - vs * 1.0, d - 0.25, d + 0.25, 0.62);
     }
 
+    // ---- INNER SECURITY GUARD post near VIP / entry ----------------------------
+    let secSpot = null;
+    const secCands = [
+      [vs * Math.max(1.55, Tf - 1.15), 1.95, -vs, -0.5],
+      [s * Math.max(1.55, Tf - 1.15), 1.95, -s, -0.5],
+      [vs * Math.max(1.4, Tf - 1.0), 2.35, -vs, -0.6],
+    ];
+    for (let si = 0; si < secCands.length; si++) {
+      const sc = secCands[si];
+      if (!free(sc[0] - 0.35, sc[0] + 0.35, sc[1] - 0.35, sc[1] + 0.35)) continue;
+      take(sc[0] - 0.35, sc[0] + 0.35, sc[1] - 0.35, sc[1] + 0.35);
+      const sp = W(sc[0], sc[1]);
+      secSpot = { x: sp.x, z: sp.z, face: yawFace(sc[2], sc[3]) };
+      break;
+    }
+
     // ---- HIGH-TOP TABLES by the front ------------------------------------------
     for (const e of [-1, 1]) {
       const hl = e * Math.min(Tf - 1.2, 2.6), hd = 3.0;
@@ -831,42 +1581,246 @@
       collide(hl - 0.25, hl + 0.25, hd - 0.25, hd + 0.25, 1.07);
     }
 
-    const group = new THREE.Group();
-    const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
-    if (!root) return false;
-    k.build(group);
+    k.build(fixtureGroup);
     root.add(group);
     ROOM.group = group;
+    ROOM.fixtureGroup = fixtureGroup;
+    ROOM.crowdWrap = crowdWrap;
     ROOM.bounds = roomBounds(b, ox, oz);
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-    if (CBZ.interiorTrackFixture) CBZ.interiorTrackFixture("velvet-club", b, group);
+    // Track fixtureGroup (every real fixture mesh, LED tile, beam, mirror ball)
+    // while keeping crowdWrap outside the static box audit's ±1.5 m culling pad.
+    if (CBZ.interiorTrackFixture) CBZ.interiorTrackFixture("velvet-club", b, group, { objects: [fixtureGroup] });
+
+    // Initialize frame-0 FX state immediately so instant shots look lit & aimed
+    updateLedTiles(0, 0.85);
+    updateHeads(0, 0.85);
+
+    // ---- DANCE FLOOR CROWD (GPU-instanced dancers, deterministic layout) -------
+    const fallbackDancers = [];
+    if (dfInfo) {
+      const span = Math.max(1.2, 2 * (dfInfo.dfH - 0.30));
+      const cols = Math.max(2, Math.min(5, Math.floor(span / 0.76)));
+      const rows = Math.max(2, Math.min(5, Math.floor(span / 0.76)));
+      const cell = span / cols;
+      const phone = isPhone();
+      const nightCap = phone ? 8 : (CBZ.deviceClass === "tablet" ? 14 : 22);
+      const dayCap = phone ? 4 : (CBZ.deviceClass === "tablet" ? 6 : 8);
+      const facePt = djInfo ? { x: djInfo.x, z: djInfo.z } : (barSpot || W(0, back));
+      const cands = [];
+      for (let ci = 0; ci < cols; ci++) {
+        for (let ri = 0; ri < rows; ri++) {
+          const baseL = -span / 2 + (ci + 0.5) * cell;
+          const baseD = -span / 2 + (ri + 0.5) * cell;
+          const jL = (h01(lot.cx + ci * 3.1, lot.cz + ri * 5.7, "djl") - 0.5) * cell * 0.44;
+          const jD = (h01(lot.cx + ci * 7.3, lot.cz + ri * 2.9, "djd") - 0.5) * cell * 0.44;
+          const lim = dfInfo.dfH - 0.28;
+          const lOff = Math.max(-lim, Math.min(lim, baseL + jL));
+          const dOff = Math.max(-lim, Math.min(lim, baseD + jD));
+          const wp = W(dfInfo.dfL + lOff, dfInfo.dfD + dOff);
+          const dCenter = Math.hypot(lOff, dOff) / Math.max(0.5, dfInfo.dfH);
+          const baseYaw = Math.atan2(facePt.x - wp.x, facePt.z - wp.z);
+          const spread = (h01(wp.x, wp.z, "dyaw") - 0.5) * 1.05;
+          const social = h01(wp.x, wp.z, "dsoc") < 0.2 ? ((ci & 1 ? 1 : -1) * 0.75) : 0;
+          const skin = hpick(CLUB_SKINS, wp.x, wp.z, "dskin");
+          const shirt = hpick(CLUB_SHIRTS, wp.x, wp.z, "dshirt");
+          cands.push({
+            x: wp.x, y: FF + 0.085, z: wp.z, yaw: baseYaw + spread + social,
+            clip: h01(wp.x, wp.z, "dclip") < 0.55 ? "dance" : "danceB",
+            phase: h01(wp.x, wp.z, "dph"),
+            rate: CLUB_DANCE_RATE * (0.96 + h01(wp.x, wp.z, "drate") * 0.08),
+            prio: h01(wp.x, wp.z, "dprio") * 0.65 + dCenter * 0.35,
+            build: h01(wp.x, wp.z, "dbld") < 0.54 ? "f" : "m",
+            skin: skin, shirt: shirt,
+            pants: hpick(CLUB_PANTS, wp.x, wp.z, "dpants"),
+            hair: hpick(CLUB_HAIRS, wp.x, wp.z, "dhair"),
+            shoes: hpick(CLUB_SHOES, wp.x, wp.z, "dshoe"),
+            sleeve: h01(wp.x, wp.z, "dslv") < 0.55 ? skin : shirt,
+            look: -1,
+          });
+        }
+      }
+      cands.sort(function (a, b2) { return a.prio - b2.prio; });
+      const slots = cands.slice(0, Math.min(nightCap, cands.length));
+      const CG = CBZ.crowdGPU;
+      const gpuOk = !!(CBZ.crowds && CG && CG.look && (!CG.ok || CG.ok()));
+      if (gpuOk && slots.length) {
+        for (let i = 0; i < slots.length; i++) {
+          const sl = slots[i];
+          sl.look = CG.look({
+            build: sl.build, skin: sl.skin, shirt: sl.shirt, pants: sl.pants,
+            hair: sl.hair, shoes: sl.shoes, sleeve: sl.sleeve,
+          });
+        }
+        ROOM.dancerSlots = slots;
+        ROOM.dancerNightN = slots.length;
+        ROOM.dancerDayN = Math.min(slots.length, dayCap);
+        ROOM.dancerRows = new Array(slots.length).fill(-1);
+        ROOM.dancerRowToSlot.clear();
+        ROOM.dancerShown = 0;
+        ROOM.crowdG = CBZ.crowds.group({
+          name: "velvet-club", kind: "club", place: "The Velvet Club", who: "clubgoers",
+          parent: crowdWrap, mode: "city", cap: slots.length + 4, maxDraw: 60,
+          aff: { id: "club:velvet", name: "clubgoers" },
+          onLife: function (r) {
+            const idx = ROOM.dancerRowToSlot.get(r);
+            if (idx != null) { ROOM.dancerRows[idx] = -1; ROOM.dancerRowToSlot.delete(r); }
+          },
+        });
+        if (ROOM.crowdG) {
+          ROOM.crowdG.show(false);
+          syncDancers(true);
+        }
+      } else {
+        // Graceful fallback without GPU crowds: a small crew of real cityStaffPost dancers
+        const fbN = Math.min(phone ? 2 : 3, slots.length);
+        for (let i = 0; i < fbN; i++) fallbackDancers.push(slots[i]);
+      }
+    }
+
+    // ---- REAL CLUB STAFF & SEATED PATRONS (venue "club") -----------------------
+    let staffN = 0;
+    if (CBZ.cityStaffPost) {
+      if (CBZ.cityStaffVenue) CBZ.cityStaffVenue("club", { stations: 0, note: "Velvet Club DJ, bartender, inner security, VIP & bar patrons" });
+      const key = Math.round(lot.cx) + "_" + Math.round(lot.cz);
+      const addStaff = function (spec) {
+        if (CBZ.cityStaffPost(spec)) staffN++;
+      };
+      if (djInfo) {
+        addStaff({
+          venue: "club", id: "club:" + key + ":dj", job: "dj", archetype: "professional",
+          x: djInfo.x, z: djInfo.z, face: djInfo.face, pose: "dj",
+          opts: { floorY: djInfo.floorY, wealth: 0.68, outfit: 0x161620, aggr: 0.12 },
+        });
+      }
+      if (barSpot) {
+        // Adopt peds.js's daytime bar vendor when live (zero doubling up), and
+        // mint a night bartender when postVendor closes shop after dark.
+        addStaff({
+          venue: "club", id: "club:" + key + ":bartender", job: "bartender", archetype: "merchant",
+          x: barSpot.x, z: barSpot.z, face: barSpot.face, pose: "table",
+          adopt: function () { return (b.vendor && !b.vendor.dead) ? b.vendor : null; },
+          alive: function (postRec) { return !(postRec.ped && !postRec.adopted && b.vendor && !b.vendor.dead && b.vendor !== postRec.ped); },
+          opts: { wealth: 0.44, outfit: 0x1a1418, aggr: 0.15 },
+        });
+      }
+      if (secSpot) {
+        addStaff({
+          venue: "club", id: "club:" + key + ":security", job: "club security", archetype: "merchant",
+          x: secSpot.x, z: secSpot.z, face: secSpot.face, pose: "foldarms",
+          opts: { wealth: 0.55, outfit: 0x12141a, aggr: 0.45, hp: 180, armed: true, weapon: "Pistol" },
+        });
+      }
+      // VIP booth patrons (spread across booths while leaving open seats for the player)
+      const booths = ROOM.seatRecs.booth;
+      const maxBooth = isPhone() ? 2 : Math.min(4, Math.max(0, booths.length > 2 ? booths.length - 1 : booths.length));
+      const boothOrder = [];
+      for (let i = 0; i < booths.length; i += 2) boothOrder.push(i);
+      for (let i = 1; i < booths.length; i += 2) boothOrder.push(i);
+      for (let i = 0; i < Math.min(maxBooth, boothOrder.length); i++) {
+        const rec = booths[boothOrder[i]];
+        addStaff({
+          venue: "club", id: "club:" + key + ":vip:" + i, job: "vip patron", archetype: "professional",
+          x: rec.x, z: rec.z, face: rec.face, seat: rec,
+          opts: { wealth: 0.78, outfit: hpick(CLUB_SHIRTS, rec.x, rec.z, "vipo"), aggr: 0.1 },
+        });
+      }
+      // Bar stool patrons (spaced apart so open stools remain for the player)
+      const stools = ROOM.seatRecs.stool;
+      const maxStool = isPhone() ? 1 : Math.min(2, Math.max(0, stools.length - 1));
+      for (let i = 0; i < maxStool; i++) {
+        const si = stools.length >= 3 ? Math.min(stools.length - 1, i * 2) : i;
+        const rec = stools[si];
+        if (!rec) continue;
+        addStaff({
+          venue: "club", id: "club:" + key + ":bar:" + i, job: "patron", archetype: "worker",
+          x: rec.x, z: rec.z, face: rec.face, seat: rec,
+          opts: { wealth: 0.52, outfit: hpick(CLUB_SHIRTS, rec.x, rec.z, "baro"), aggr: 0.1 },
+        });
+      }
+      // Fallback live dancers only if GPU crowds were unavailable
+      for (let i = 0; i < fallbackDancers.length; i++) {
+        const sl = fallbackDancers[i];
+        addStaff({
+          venue: "club", id: "club:" + key + ":dancer:" + i, job: "clubgoer", archetype: "resident",
+          x: sl.x, z: sl.z, face: sl.yaw, pose: sl.clip,
+          opts: { floorY: sl.y, wealth: 0.56, outfit: sl.shirt, aggr: 0.1 },
+        });
+      }
+      if (CBZ.cityStaffStations) CBZ.cityStaffStations("club", staffN);
+    }
+    ROOM.staffCount = staffN;
+
     let meshes = 0, verts = 0;
-    group.traverse(function (o) { if (o.isMesh) { meshes++; verts += o.geometry.attributes.position.count; } });
-    ROOM.stats = { meshes: meshes, verts: verts, seats: ROOM.seats, danceFloor: dfD > 0 };
+    fixtureGroup.traverse(function (o) {
+      if (o.isMesh && o.geometry && o.geometry.attributes && o.geometry.attributes.position) {
+        meshes++;
+        verts += o.geometry.attributes.position.count;
+      }
+    });
+    ROOM.stats = {
+      meshes: meshes, verts: verts, seats: ROOM.seats, danceFloor: !!dfInfo,
+      ledTiles: ROOM.ledTiles ? ROOM.ledTiles.count : 0,
+      heads: ROOM.heads.length, ball: !!ROOM.ball,
+      dancerCap: ROOM.dancerSlots.length, staff: staffN,
+    };
     return true;
   }
-  CBZ.onUpdate(36.1, function () {
-    if (!g || g.mode !== "city") { if (ROOM.group) ROOM.group.visible = false; return; }
+
+  CBZ.onUpdate(36.1, function (dt) {
+    if (!g || g.mode !== "city") {
+      if (ROOM.group) ROOM.group.visible = false;
+      if (ROOM.crowdG) ROOM.crowdG.show(false);
+      stopClubBeat();
+      return;
+    }
+    if (g.state && g.state !== "playing") {
+      stopClubBeat();
+      return;
+    }
     const arena = CBZ.city && CBZ.city.arena;
     if (!arena) return;
-    if (ROOM.built && ROOM.built !== arena) { ROOM.built = null; ROOM.group = null; ROOM.cols = []; ROOM.seats = 0; }
+    if (ROOM.built && ROOM.built !== arena) disposeRoom();
     const P = CBZ.player; if (!P || !P.pos) return;
     const lot = arena.clubLot;
     if (!lot || !lot.building || !lot.building.club) return;
+    const c = lot.building.club;
+    const stepDt = Math.min(0.1, Math.max(0, dt || 0.016));
+
     if (!ROOM.built) {
       const dx = P.pos.x - lot.cx, dz = P.pos.z - lot.cz;
-      if (dx * dx + dz * dz > 45 * 45) return;
+      const buildR = isPhone() ? 65 : 110;
+      if (dx * dx + dz * dz > buildR * buildR) {
+        stopClubBeat();
+        return;
+      }
       ROOM.built = arena;
       try { buildRoom(lot); } catch (e) { /* the rope still works without the room */ }
     }
-    // only drawn with you in (or at the door of) the shell: r128 does not cull
-    // a lit truss behind an opaque facade
+
+    // Only drawn while inside or right at the velvet-rope doorway so the truss
+    // never bleeds through opaque side/back facades.
+    let inBounds = false, vis = false;
     if (ROOM.group && ROOM.bounds) {
       const B = ROOM.bounds, x = P.pos.x, z = P.pos.z;
-      const vis = x >= B.minX && x <= B.maxX && z >= B.minZ && z <= B.maxZ;
+      inBounds = x >= B.minX && x <= B.maxX && z >= B.minZ && z <= B.maxZ;
+      const atDoor = c.door && dist2(x, z, c.door.x, c.door.z) < 3.6 * 3.6;
+      vis = inBounds || atDoor;
+      const becameVis = vis && !ROOM.group.visible;
       if (ROOM.group.visible !== vis) ROOM.group.visible = vis;
+      if (ROOM.crowdG) ROOM.crowdG.show(vis);
+      if (becameVis) syncDancers(false);
     }
+
+    if (vis) tickClubFx(stepDt);
+    tickClubBeat(stepDt, P, c, inBounds);
   });
   // EXPORT ONLY (probe/preset): what the room stands
-  CBZ.cityClubRoomAudit = function () { return ROOM.stats ? Object.assign({ built: !!ROOM.group }, ROOM.stats) : null; };
+  CBZ.cityClubRoomAudit = function () {
+    return ROOM.stats ? Object.assign({
+      built: !!ROOM.group, visible: !!(ROOM.group && ROOM.group.visible),
+      dancers: ROOM.dancerShown, beatActive: !!BEAT.active,
+      boothSeats: ROOM.seatRecs.booth.length, stoolSeats: ROOM.seatRecs.stool.length,
+    }, ROOM.stats) : null;
+  };
 })();

@@ -50,6 +50,39 @@
     if (ra) { ra.rotation.x = damp(ra.rotation.x, rx, 12, dt); ra.rotation.z = damp(ra.rotation.z, rz, 12, dt); }
     elbow(J.la, el, dt, 12); elbow(J.ra, er, dt, 12);
   }
+  // rhythmic body weight shift for dance/groove poses: bob (negative = knee dip),
+  // lateral hip/torso sway, forward lean, slight shoulder yaw, and subtle head nod.
+  // Works for both live rigs (animChar calls lockCharacterHips at the end) and
+  // crowdgpu.js bake (snapPose passes dt = 10 right before record()).
+  function crowdWeight(ch, dt, bob, sway, lean, yaw, headNod) {
+    if (!ch || !ch.body) return;
+    const baking = dt >= 1;
+    if (baking) {
+      if (ch._hipCompX) { ch.body.position.x -= ch._hipCompX; ch._hipCompX = 0; }
+      if (ch._hipCompY) { ch.body.position.y -= ch._hipCompY; ch._hipCompY = 0; }
+      if (ch._hipCompZ) { ch.body.position.z -= ch._hipCompZ; ch._hipCompZ = 0; }
+    }
+    ch.bob = damp(ch.bob || 0, bob, 16, dt);
+    ch.sway = damp(ch.sway || 0, sway, 14, dt);
+    ch.lean = damp(ch.lean || 0, lean, 12, dt);
+    ch.body.position.y = ch.bob;
+    ch.body.rotation.z = ch.sway;
+    ch.body.rotation.x = ch.lean;
+    ch.body.rotation.y = damp(ch.body.rotation.y || 0, yaw, 14, dt);
+    if (ch.neck && headNod != null) {
+      ch.neck.rotation.x = damp(ch.neck.rotation.x || 0, headNod, 14, dt);
+    }
+    if (baking && !ch.sitting && !ch.crouch) {
+      const dip = Math.max(0, -ch.bob);
+      const theta = dip > 1e-4 ? Math.min(0.45, Math.sqrt(2 * dip / 0.84)) : 0;
+      const p = ch.parts, J = ch.low || {};
+      if (p && p.ll) p.ll.rotation.x = -theta;
+      if (p && p.rl) p.rl.rotation.x = -theta;
+      if (J.ll) J.ll.rotation.x = theta * 2;
+      if (J.rl) J.rl.rotation.x = theta * 2;
+      if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
+    }
+  }
 
   /* ---- ARMS THAT KNOW WHAT THEY ARE DOING ---------------------------------
      Owner: "people just have no control over their arms, they're being
@@ -117,6 +150,8 @@
   // (elbow joints). Rates sit at/above animChar's arm rate (~14) so the pose
   // dominates the frame it owns.
   const TAU_COVER = (Math.PI * 2) / 4.0;  // one breath per crowdgpu bake loop (4 s)
+  const DANCE_P = 0.9375;                 // 2 beats at 128 BPM so left/right sway wraps cleanly
+  const TAU_DANCE = (Math.PI * 2) / DANCE_P;
   const POSES = {
     // hands low and forward over the felt (table height, not the chest) —
     // dealing / croupier; the right hand works the cards a little
@@ -309,6 +344,41 @@
       // in front of it, each forearm up over the ear to the crown)
       armsTo(ch, dt, 14, -2.5 + s, 0.2, -1.0, -0.8, -2.5 - s, -0.2, 1.0, -0.8);
     },
+    // CLUB DANCE (city/club.js, baked into crowdgpu.js): 128 BPM 2-beat cycle
+    // (0.9375 s). `dance` pumps both hands up on the beat with knee bounce and
+    // hip sway; `danceB` is a cooler chest-height two-step groove with shoulder
+    // twist; `dj` works the decks with the left hand and pumps with the right.
+    dance(ch, dt) {
+      ch._pubT = (ch._pubT || 0) + dt;
+      const w = (ch._pubT + (ch._pubPh || 0)) * TAU_DANCE;
+      const sw = Math.sin(w), beat = 0.5 - 0.5 * Math.cos(w * 2);
+      crowdArms(ch, dt,
+        -1.48 - beat * 0.74 + sw * 0.26, 0.34 + beat * 0.14 + sw * 0.08,
+        -1.48 - beat * 0.74 - sw * 0.26, -0.34 - beat * 0.14 + sw * 0.08,
+        -1.42 + beat * 0.94, -1.42 + beat * 0.94);
+      crowdWeight(ch, dt, -0.055 * beat, sw * 0.10, 0.04 + beat * 0.05, sw * 0.16, 0.04 + beat * 0.08);
+    },
+    danceB(ch, dt) {
+      ch._pubT = (ch._pubT || 0) + dt;
+      const w = (ch._pubT + (ch._pubPh || 0)) * TAU_DANCE;
+      const sw = Math.sin(w), cw = Math.cos(w), beat = 0.5 - 0.5 * Math.cos(w * 2);
+      const lUp = Math.max(0, sw), rUp = Math.max(0, -sw);
+      crowdArms(ch, dt,
+        -0.78 - lUp * 0.44 - beat * 0.18, 0.26 + sw * 0.08,
+        -0.78 - rUp * 0.44 - beat * 0.18, -0.26 + sw * 0.08,
+        -1.48 + lUp * 0.34, -1.48 + rUp * 0.34);
+      crowdWeight(ch, dt, -0.048 * beat, sw * 0.11, 0.05 + beat * 0.04, cw * 0.17, 0.04 + beat * 0.08);
+    },
+    dj(ch, dt) {
+      ch._pubT = (ch._pubT || 0) + dt;
+      const w = (ch._pubT + (ch._pubPh || 0)) * TAU_DANCE;
+      const sw = Math.sin(w), beat = 0.5 - 0.5 * Math.cos(w * 2);
+      crowdArms(ch, dt,
+        -0.82 - sw * 0.08, 0.08,
+        -1.75 - beat * 0.38, -0.34 - sw * 0.08,
+        -0.62 + sw * 0.08, -1.02 + beat * 0.42);
+      crowdWeight(ch, dt, -0.042 * beat, sw * 0.075, 0.06 + beat * 0.035, sw * 0.11, 0.07 + beat * 0.08);
+    },
     // explicit neutral (defensive no-op; setCharPose maps "stand" -> null so the
     // idle gait owns the arms instead of freezing them here).
     stand(ch, dt) {},
@@ -320,6 +390,8 @@
   POSES.handsOnTable = POSES.table;
   POSES.croupier = POSES.deal;
   POSES.dealer = POSES.deal;
+  POSES.clubDance = POSES.dance;
+  POSES.groove = POSES.danceB;
 
   CBZ.charPoses = POSES;
   // where a rig's fist grip is, world (crowdgpu.js measures a held prop's

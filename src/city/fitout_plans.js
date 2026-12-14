@@ -1088,11 +1088,15 @@
       const along = C.alongX;
       const c0 = C.cLo + 0.08, c1 = C.cHi - 0.08;
       const r0 = C.runLo, r1 = C.runHi;
+      const L = (B.k === 0 && info.lobby && info.lobby.x1 > info.lobby.x0 + 0.4 && info.lobby.z1 > info.lobby.z0 + 0.4)
+        ? info.lobby : null;
       const hallMat = B.k === 0 ? "terrazzo" : "carpet";
-      if (along) B.plane(r0, c0, r1, c1, fy, hallMat, B.k === 0 ? 0xffffff : 0xb8a8a0, { cell: 1.2 });
-      else B.plane(c0, r0, c1, r1, fy, hallMat, B.k === 0 ? 0xffffff : 0xb8a8a0, { cell: 1.2 });
-      if (along) B.plane(r0, c0, r1, c1, B.ceil - 0.01, "plaster", 0xf2f0ea, { down: true, cell: 1.2 });
-      else B.plane(c0, r0, c1, r1, B.ceil - 0.01, "plaster", 0xf2f0ea, { down: true, cell: 1.2 });
+      const hallHoles = L ? [L].concat(B.holes()) : B.holes();
+      const hallCeilHoles = L ? [L].concat(B.holes("ceil")) : B.holes("ceil");
+      if (along) B.plane(r0, c0, r1, c1, fy, hallMat, B.k === 0 ? 0xffffff : 0xb8a8a0, { cell: 1.2, holes: hallHoles });
+      else B.plane(c0, r0, c1, r1, fy, hallMat, B.k === 0 ? 0xffffff : 0xb8a8a0, { cell: 1.2, holes: hallHoles });
+      if (along) B.plane(r0, c0, r1, c1, B.ceil - 0.01, "plaster", 0xf2f0ea, { down: true, cell: 1.2, holes: hallCeilHoles });
+      else B.plane(c0, r0, c1, r1, B.ceil - 0.01, "plaster", 0xf2f0ea, { down: true, cell: 1.2, holes: hallCeilHoles });
       const n = Math.max(1, Math.round((r1 - r0) / 4.2));
       for (let i = 0; i < n; i++) {
         const rr = r0 + (i + 0.5) * (r1 - r0) / n, cc = (c0 + c1) / 2;
@@ -1121,17 +1125,81 @@
         if (B.h(dc, i, 0x4A12) < 0.7) B.box(mx, fy + 0.006, mz, ax ? 0.8 : 0.5, 0.012, ax ? 0.5 : 0.8, [0x4a3a2a, 0x3a4a5a, 0x5a2a2a][i % 3], { faces: 4 });
         if (U.house) drawHomeUnit(B, U); else drawUnit(B, U);
       }
-      // ground floor: a mailbox bank by the way in
-      if (B.k === 0 && B.b.localDoor) {
-        const d = B.b.localDoor, tx = -d.nz, tz = d.nx;
-        const mx = d.x + d.nx * 3.0 + tx * 1.35, mz = d.z + d.nz * 3.0 + tz * 1.35;
-        if (B.clear(mx, mz, 0.1)) {
-          const w = 1.2;
-          B.box(mx, fy + 1.15, mz, Math.abs(tx) > 0.5 ? 0.3 : w, 0.9, Math.abs(tx) > 0.5 ? w : 0.3, 0x8a8e92);
-          for (let q = 0; q < 12; q++) {
-            const cx = (q % 4 - 1.5) * 0.28, cy = ((q / 4) | 0) * 0.28 - 0.28;
-            B.box(mx + tx * cx - d.nx * 0.155, fy + 1.15 + cy, mz + tz * cx - d.nz * 0.155,
-              Math.abs(tx) > 0.5 ? 0.01 : 0.24, 0.22, Math.abs(tx) > 0.5 ? 0.24 : 0.01, 0x6a6e72);
+      // ground-floor public foyer: terrazzo floor, plaster ceiling, recessed
+      // ceiling lights, and the mailbox bank cleanly on the foyer side wall
+      // (never inside a flat).
+      if (L) {
+        B.plane(L.x0, L.z0, L.x1, L.z1, fy, "terrazzo", 0xffffff, { cell: 1.2, holes: B.holes() });
+        B.plane(L.x0, L.z0, L.x1, L.z1, B.ceil - 0.01, "plaster", 0xf2f0ea, { down: true, cell: 1.2, holes: B.holes("ceil") });
+        const lx = L.x1 - L.x0, lz = L.z1 - L.z0, lAlong = lx >= lz;
+        const ln = Math.max(1, Math.min(3, Math.round((lAlong ? lx : lz) / 3.6)));
+        for (let i = 0; i < ln; i++) {
+          const t = (i + 0.5) / ln;
+          B.light(lAlong ? L.x0 + lx * t : (L.x0 + L.x1) / 2, lAlong ? (L.z0 + L.z1) / 2 : L.z0 + lz * t,
+            { kind: "can", r: 5.2, i: 0.6, rect: L });
+        }
+        // paint the foyer's interior partition flanks where adjacent flats bound it
+        // (never skin across the open foyer-to-corridor passage)
+        const SH = CBZ.interiorShellRect ? CBZ.interiorShellRect(B.b) : null;
+        if (SH) {
+          const spanGap = function (a0, a1) {
+            return (a0 < c1 - 0.05 && a1 > c0 + 0.05)
+              ? [{ c: (c0 + c1) / 2, w: (c1 - c0) + 0.04, h: B.ceil - B.y0 }] : null;
+          };
+          if (along) {
+            const g = spanGap(L.z0, L.z1);
+            if (L.x0 > SH.x0 + 0.2) B.skin("z", L.x0, L.z0, L.z1, 1, g ? { tint: hallPaint, gaps: g } : { tint: hallPaint });
+            if (L.x1 < SH.x1 - 0.2) B.skin("z", L.x1, L.z0, L.z1, -1, g ? { tint: hallPaint, gaps: g } : { tint: hallPaint });
+          } else {
+            const g = spanGap(L.x0, L.x1);
+            if (L.z0 > SH.z0 + 0.2) B.skin("x", L.z0, L.x0, L.x1, 1, g ? { tint: hallPaint, gaps: g } : { tint: hallPaint });
+            if (L.z1 < SH.z1 - 0.2) B.skin("x", L.z1, L.x0, L.x1, -1, g ? { tint: hallPaint, gaps: g } : { tint: hallPaint });
+          }
+        }
+        // mailbox bank on the foyer side wall
+        let ml = info.lobbyMail || null;
+        if (!ml && B.b && B.b.localDoor && B.b.localDoor.nx != null) {
+          const d = B.b.localDoor, dnx = d.nx, dnz = d.nz, tx = -dnz, tz = dnx;
+          const dProj = function (x, z) { return x * dnx + z * dnz; };
+          const lProj = function (x, z) { return x * tx + z * tz; };
+          const dMin = Math.min(dProj(L.x0, L.z0), dProj(L.x1, L.z1));
+          const dMax = Math.max(dProj(L.x0, L.z0), dProj(L.x1, L.z1));
+          const lMin = Math.min(lProj(L.x0, L.z0), lProj(L.x1, L.z1));
+          const lMax = Math.max(lProj(L.x0, L.z0), lProj(L.x1, L.z1));
+          const fDep = dMax - dMin;
+          if (fDep >= 1.65) {
+            const depMid = Math.max(0.85, Math.min(fDep - 0.85, fDep * 0.45));
+            const mbW = Math.min(1.3, Math.max(0.75, fDep - 0.9));
+            const wallLat = lMin, inS = 1;
+            ml = {
+              x: dnx * (dMin + depMid) + tx * wallLat,
+              z: dnz * (dMin + depMid) + tz * wallLat,
+              nx: tx * inS, nz: tz * inS, w: mbW,
+            };
+          }
+        }
+        if (ml && ml.nx != null) {
+          const mnx = Math.round(ml.nx), mnz = Math.round(ml.nz);
+          const ux = -mnz, uz = mnx;                        // tangent along the side wall
+          const wallAlongX = Math.abs(mnz) > 0.5;
+          const mbW = Math.max(0.75, ml.w || 1.2);
+          const bx = function (u, ly, out, su, hh, sout, col) {
+            const px = ml.x + ux * u + mnx * out;
+            const pz = ml.z + uz * u + mnz * out;
+            B.box(px, fy + ly, pz, wallAlongX ? su : sout, hh, wallAlongX ? sout : su, col);
+          };
+          if (!info.foyerEager) {
+            bx(0, 1.28, 0.09, mbW, 0.88, 0.18, 0x565c62);
+            bx(0, 0.78, 0.11, mbW + 0.04, 0.03, 0.22, 0x7a5a3c);
+          }
+          const faceOut = info.foyerEager ? 0.194 : 0.184;
+          const cols = mbW >= 1.05 ? 4 : 3;
+          const cellW = (mbW - 0.14) / cols;
+          for (let q = 0; q < cols * 3; q++) {
+            const cu = ((q % cols) - (cols - 1) / 2) * cellW;
+            const cy = 1.0 + ((q / cols) | 0) * 0.2;
+            bx(cu, cy, faceOut, cellW - 0.025, 0.155, 0.008, 0x9aa0a6);
+            bx(cu + cellW * 0.28, cy, faceOut + 0.005, 0.02, 0.02, 0.004, 0x2a2d31);
           }
         }
       }

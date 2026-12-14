@@ -513,7 +513,7 @@
       if (inAny(rooms, x, z, 0.35)) return true;
       if (o.skip && o.skip(x, z)) return true;
       return false;
-    }, { r: o.lightR || 5.4, i: o.lightI || 0.5, kind: o.fixture || "panel" });
+    }, { r: o.lightR || 5.4, i: o.lightI || 0.5, kind: o.fixture || "panel", color: o.lightColor });
   }
   // the S rect with the raw x0 (the facade under the stairwell) remembered
   function shellFull(B) {
@@ -748,7 +748,10 @@
   function planLobby(B) {
     if (!B.rect) return;
     const r = B.rect, S = shellFull(B), occ = baseOcc(B, S);
-    const opts = (B.info && B.info.opts) || null;
+    const info = B.info || {};
+    const isRes = info.flavor === "residential";
+    const foyerEager = !!(isRes && info.foyerEager);
+    const opts = info.opts || null;
     const din = (opts && opts.door && opts.door.nx != null) ? opts.door : B.b.localDoor;
     const pend = [];
     let A = null;
@@ -759,20 +762,60 @@
       const depth = along ? (r.x1 - r.x0) : (r.z1 - r.z0);
       const dIn = Math.min(6.0, Math.max(5.2, depth * 0.45));
       const pd = { x: A.x(0, dIn), z: A.z(0, dIn) };
-      const deskLanded = inRect(r, pd.x, pd.z, 1.2) && B.clear(pd.x, pd.z, 0.9);
-      // what the eager lobby stands: desk + chair + band, the bench, the planters
-      if (deskLanded) occ.add(A.rect(-1.8, dIn - 0.8, 1.8, dIn + 2.1));
+      const deskLanded = !isRes && inRect(r, pd.x, pd.z, 1.2) && B.clear(pd.x, pd.z, 0.9);
       const benchD = Math.min(dIn - 0.6, 4.6);
-      occ.add(A.rect(-3.1 - 0.9, benchD - 1.4, -3.1 + 0.9, benchD + 1.4));
-      for (let s = -1; s <= 1; s += 2) occ.add(A.rect(s * 2.6 - 0.5, 1.5, s * 2.6 + 0.5, 2.5));
-      occ.add(A.rect(-1.0, -0.5, 1.0, 5.0));                // the walk to the desk
-      // entrance mat, flat, in the aisle
-      box(B, A.x(0, 1.3), B.fy, A.z(0, 1.3), along ? 1.4 : 2.0, 0.012, along ? 2.0 : 1.4, 0x2b2d31);
+      if (isRes) {
+        occ.add(A.rect(-1.0, -0.5, 1.0, Math.min(4.8, Math.max(1.8, depth - 0.6))));
+        // Reserve eager residential foyer mailbox bank & opposite bench/directory flank
+        const ml = info.lobbyMail || null;
+        if (ml && ml.nx != null) {
+          const mnx = Math.round(ml.nx), mnz = Math.round(ml.nz);
+          const ux = -mnz, uz = mnx;
+          const wallAlongX = Math.abs(mnz) > 0.5;
+          const mbW = Math.max(0.75, ml.w || 1.2);
+          const bx = function (u, ly, out, su, hh, sout, col) {
+            const px = ml.x + ux * u + mnx * out;
+            const pz = ml.z + uz * u + mnz * out;
+            B.box(px, B.fy + ly, pz, wallAlongX ? su : sout, hh, wallAlongX ? sout : su, col);
+          };
+          const mx0 = ml.x - Math.abs(ux) * (mbW / 2 + 0.18), mx1 = ml.x + Math.abs(ux) * (mbW / 2 + 0.18);
+          const mz0 = ml.z - Math.abs(uz) * (mbW / 2 + 0.18), mz1 = ml.z + Math.abs(uz) * (mbW / 2 + 0.18);
+          occ.add({
+            x0: Math.min(mx0, mx0 + mnx * 0.55), x1: Math.max(mx1, mx1 + mnx * 0.55),
+            z0: Math.min(mz0, mz0 + mnz * 0.55), z1: Math.max(mz1, mz1 + mnz * 0.55),
+          });
+          // Brushed-metal mailbox compartment doors & lock slots on the eager cabinet
+          const faceOut = foyerEager ? 0.194 : 0.184;
+          const cols = mbW >= 1.05 ? 4 : 3;
+          const cellW = (mbW - 0.14) / cols;
+          for (let q = 0; q < cols * 3; q++) {
+            const cu = ((q % cols) - (cols - 1) / 2) * cellW;
+            const cy = 1.0 + ((q / cols) | 0) * 0.2;
+            bx(cu, cy, faceOut, cellW - 0.025, 0.155, 0.008, 0x9aa0a6);
+            bx(cu + cellW * 0.28, cy, faceOut + 0.005, 0.02, 0.02, 0.004, 0x2a2d31);
+          }
+        }
+        if (foyerEager) {
+          const oppS = (ml && ml.side) ? -ml.side : 1;
+          const l0 = (r.x0 - din.x) * A.ax + (r.z0 - din.z) * A.az;
+          const l1 = (r.x1 - din.x) * A.ax + (r.z1 - din.z) * A.az;
+          const oppEdge = oppS < 0 ? Math.min(l0, l1) : Math.max(l0, l1);
+          occ.add(A.rect(Math.min(oppEdge, oppEdge - oppS * 0.85), 0, Math.max(oppEdge, oppEdge - oppS * 0.85), depth));
+        }
+      } else {
+        // what the eager lobby stands: desk + chair + band, the bench, the planters
+        if (deskLanded) occ.add(A.rect(-1.8, dIn - 0.8, 1.8, dIn + 2.1));
+        occ.add(A.rect(-3.1 - 0.9, benchD - 1.4, -3.1 + 0.9, benchD + 1.4));
+        for (let s = -1; s <= 1; s += 2) occ.add(A.rect(s * 2.6 - 0.5, 1.5, s * 2.6 + 0.5, 2.5));
+        occ.add(A.rect(-1.0, -0.5, 1.0, 5.0));                // the walk to the desk
+      }
+      // entrance mat, flat, in the aisle (eager residential foyer lays its own)
+      if (!foyerEager) box(B, A.x(0, 1.3), B.fy, A.z(0, 1.3), along ? 1.4 : 2.0, 0.012, along ? 2.0 : 1.4, 0x2b2d31);
       if (deskLanded) {
         // THE FEATURE WALL behind reception: the lit band now hangs on something
         // the eager lobby stands the wall (with its lit band); this is its
         // timber veneer, 4 mm proud of it, and a shadow-line skirting
-        if (B.info && B.info.featureWall) {
+        if (info.featureWall) {
           A.span(B, -1.905, 1.905, dIn + 1.796, dIn + 1.8, B.fy, B.ceil - B.fy - 0.012, C.walnut, { mat: "wood" });
           A.span(B, -1.91, 1.91, dIn + 1.78, dIn + 1.796, B.fy, 0.1, C.dark);
         }
@@ -795,8 +838,8 @@
       const sg = A.rect(2.8, benchD - 1.2, 3.8, benchD + 1.2);
       if (inRect(r, A.x(3.3, benchD), A.z(3.3, benchD), 0.7) && rectFree(B, occ, sg, 0.1)) {
         occ.add(sg);
-        B.furn("armchair", A.x(3.3, benchD - 0.75), A.z(3.3, benchD - 0.75), sy, { tone: "exec" });
-        B.furn("armchair", A.x(3.3, benchD + 0.75), A.z(3.3, benchD + 0.75), sy, { tone: "exec" });
+        B.furn("armchair", A.x(3.3, benchD - 0.75), A.z(3.3, benchD - 0.75), sy, { tone: isRes ? "warm" : "exec" });
+        B.furn("armchair", A.x(3.3, benchD + 0.75), A.z(3.3, benchD + 0.75), sy, { tone: isRes ? "warm" : "exec" });
         // a pedestal side table between them: disc foot, stem, top
         const tx = A.x(3.35, benchD), tz = A.z(3.35, benchD);
         box(B, tx, B.fy, tz, 0.36, 0.02, 0.36, C.dark);
@@ -806,34 +849,38 @@
         box(B, tx + 0.02, B.fy + 0.57, tz + 0.01, 0.24, 0.012, 0.19, 0x7a2e2e);
       }
       // THE DIRECTORY: a plain dark panel on the side wall by the door
-      const sides = sidesOf(S);
-      for (let s = 1; s >= -1; s -= 2) {
-        // the side face the +/- lateral direction runs into
-        const dx = -nz * s, dz = nx * s;
-        const name = Math.abs(dx) > 0.5 ? (dx > 0 ? "x1" : "x0") : (dz > 0 ? "z1" : "z0");
-        const sd = sides[name];
-        if (!sd || sd.open) continue;
-        // where the door's approach line (v = 2.3..3.5 in) meets that wall
-        const pu0 = (A.x(0, 2.3) - sd.F.ox) * sd.F.ax + (A.z(0, 2.3) - sd.F.oz) * sd.F.az;
-        const pu1 = (A.x(0, 3.5) - sd.F.ox) * sd.F.ax + (A.z(0, 3.5) - sd.F.oz) * sd.F.az;
-        const u0 = Math.min(pu0, pu1), u1 = Math.max(pu0, pu1);
-        if (u0 < 0.2 || u1 > sd.len - 0.2) continue;
-        if (winHit(B, sd.F, u0, u1, B.fy + 1.0, B.fy + 2.3)) continue;
-        if (occ.hit(sd.F.rect(u0, 0, u1, 0.6))) continue;
-        const P = sd.F.at(u0, 0);
-        P.span(B, 0, u1 - u0, 0, 0.04, B.fy + 1.05, 1.3, 0x9aa0a6);
-        P.span(B, 0.04, u1 - u0 - 0.04, 0.04, 0.05, B.fy + 1.09, 1.22, 0x14171c);
-        P.span(B, 0.1, u1 - u0 - 0.1, 0.05, 0.055, B.fy + 2.2, 0.03, C.glowWhite, { glow: true });
-        break;
+      if (!foyerEager) {
+        const sides = sidesOf(S);
+        for (let s = 1; s >= -1; s -= 2) {
+          // the side face the +/- lateral direction runs into
+          const dx = -nz * s, dz = nx * s;
+          const name = Math.abs(dx) > 0.5 ? (dx > 0 ? "x1" : "x0") : (dz > 0 ? "z1" : "z0");
+          const sd = sides[name];
+          if (!sd || sd.open) continue;
+          // where the door's approach line (v = 2.3..3.5 in) meets that wall
+          const pu0 = (A.x(0, 2.3) - sd.F.ox) * sd.F.ax + (A.z(0, 2.3) - sd.F.oz) * sd.F.az;
+          const pu1 = (A.x(0, 3.5) - sd.F.ox) * sd.F.ax + (A.z(0, 3.5) - sd.F.oz) * sd.F.az;
+          const u0 = Math.min(pu0, pu1), u1 = Math.max(pu0, pu1);
+          if (u0 < 0.2 || u1 > sd.len - 0.2) continue;
+          if (winHit(B, sd.F, u0, u1, B.fy + 1.0, B.fy + 2.3)) continue;
+          if (occ.hit(sd.F.rect(u0, 0, u1, 0.6))) continue;
+          const P = sd.F.at(u0, 0);
+          P.span(B, 0, u1 - u0, 0, 0.04, B.fy + 1.05, 1.3, 0x9aa0a6);
+          P.span(B, 0.04, u1 - u0 - 0.04, 0.04, 0.05, B.fy + 1.09, 1.22, 0x14171c);
+          P.span(B, 0.1, u1 - u0 - 0.1, 0.05, 0.055, B.fy + 2.2, 0.03, C.glowWhite, { glow: true });
+          break;
+        }
       }
     }
-    const rooms = restroomPair(B, occ, S, restroomOrder(B, S)) || [];
-    wallTV(B, occ, S, 1.2, 1.95, 11);                       // the waiting area's TV
-    officeShell(B, S, "terrazzo", 0xffffff, {
+    const rooms = isRes ? [] : (restroomPair(B, occ, S, restroomOrder(B, S)) || []);
+    if (!isRes) wallTV(B, occ, S, 1.2, 1.95, 11);            // the waiting area's TV
+    officeShell(B, S, "terrazzo", isRes ? 0xf6f1e8 : 0xffffff, isRes ? {
+      rooms: rooms, ceilMat: "plaster", ceilTint: 0xf5efe6, fixture: "can", module: 2.6, lightR: 4.8, lightI: 0.62, lightColor: 0xffe4b5,
+    } : {
       rooms: rooms, ceilMat: "plaster", ceilTint: 0xf4f2ee, fixture: "can", module: 2.4, lightR: 4.2, lightI: 0.5,
       skip: function (x, z) { for (let i = 0; i < pend.length; i++) if (Math.abs(x - pend[i].x) < 1.6 && Math.abs(z - pend[i].z) < 1.6) return true; return false; },
     });
-    officeExtras(B, S, occ, { copier: false, cooler: false, plants: true, maxPlants: 2 });
+    officeExtras(B, S, occ, { copier: false, cooler: false, plants: true, maxPlants: isRes ? 1 : 2 });
   }
 
   function planBreakroom(B) {

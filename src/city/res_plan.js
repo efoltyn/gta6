@@ -98,14 +98,19 @@
   // so the halls are planned round it. Flats over a shop only look: that
   // lift is picked when it is built, with the shop's counter known.
   function liftOf(b, F) {
-    if (!CBZ.cityLiftPick) return null;
+    if (!CBZ.cityLiftPick && !CBZ.cityLiftPeek) return null;
     // the shell handed to a furnisher has no `side` yet; the lot's record does
     const ask = Object.create(b);
     ask.side = F.side;
     if (b.megaDeck && !b.hangar) ask.hangar = {};
+    const want = CBZ.resLiftWant(b);
     let pk = null;
     try {
-      if (b.resBlock || b.megaDeck) pk = CBZ.cityLiftPick(ask, CBZ.resLiftWant(b));
+      // Only pick pre-furnish when the block has a planned back-of-hall lift
+      // (want != null, i.e. >= 10.5 m inside width) or is the flagship megaDeck.
+      // Narrow resPlan blocks (9.0-10.49 m, want == null) stay on cityLiftPeek
+      // so we never carve a phantom sideLift alcove before unitRects0 is stamped.
+      if ((b.megaDeck || (b.resBlock && want)) && CBZ.cityLiftPick) pk = CBZ.cityLiftPick(ask, want);
       else pk = CBZ.cityLiftPeek ? CBZ.cityLiftPeek(b) : null;
     } catch (e) { pk = null; }
     if (!pk || !pk.f) return null;

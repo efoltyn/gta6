@@ -58,16 +58,52 @@
     const ax = Math.abs(P.tx) > 0.5;
     return b.lbox(P.lx(u, v), (y0 + y1) / 2, P.lz(u, v), ax ? du : dv, y1 - y0, ax ? dv : du, col, o || { cast: false });
   }
+  // stamp a building-local keep-clear rect (from plan u/v bounds) onto
+  // b.keepClear (and the shell record if distinct) so elevators.js never seats
+  // a cab or boarding apron across shop partitions, BOH rooms, or stock racks.
+  function pushKeepClear(b, P, u0, u1, v0, v1, pad) {
+    if (!b || !P || typeof P.lx !== "function" || typeof P.lz !== "function") return;
+    const ax = P.lx(u0, v0), az = P.lz(u0, v0);
+    const bx = P.lx(u1, v1), bz = P.lz(u1, v1);
+    const x0 = Math.min(ax, bx), x1 = Math.max(ax, bx);
+    const z0 = Math.min(az, bz), z1 = Math.max(az, bz);
+    if (!(x1 - x0 > 0.01 && z1 - z0 > 0.01)) return;
+    const entry = { x0: x0, x1: x1, z0: z0, z1: z1, local: true, pad: pad != null ? pad : 0.08 };
+    const addTo = function (target) {
+      if (!target) return;
+      const list = target.keepClear || (target.keepClear = []);
+      for (let i = 0; i < list.length; i++) {
+        const q = list[i];
+        if (q && q.x0 != null && Math.abs(q.x0 - x0) < 0.02 && Math.abs(q.x1 - x1) < 0.02 &&
+            Math.abs(q.z0 - z0) < 0.02 && Math.abs(q.z1 - z1) < 0.02) return;
+      }
+      list.push(entry);
+    };
+    addTo(b);
+    const sh = b.group && b.group.userData && b.group.userData.bld;
+    if (sh && sh !== b) addTo(sh);
+  }
   // the shell's reserved rects (stair core, lift, their landings) in the plan's frame
   function cores(b, P) {
     const out = [];
     const add = function (r, keep) {
+      if (!r || r.x0 == null || r.x1 == null || r.z0 == null || r.z1 == null) return;
       const us = [r.x0 * P.tx + r.z0 * P.tz, r.x1 * P.tx + r.z1 * P.tz];
       const vs = [r.x0 * P.inx + r.z0 * P.inz + P.halfIn, r.x1 * P.inx + r.z1 * P.inz + P.halfIn];
       out.push({ u0: Math.min(us[0], us[1]), u1: Math.max(us[0], us[1]), v0: Math.min(vs[0], vs[1]), v1: Math.max(vs[0], vs[1]), keep: !!keep });
     };
     (b.shaftRects || []).forEach(function (r) { add(r, false); });
     (b.keepRects || []).forEach(function (r) { add(r, true); });
+    const pk = (CBZ.cityLiftPeek && CBZ.cityLiftPeek(b)) || null;
+    if (pk && pk.f) {
+      const f = pk.f, V = pk.V || { half: 1.45, dep: 2.2, gdoor: 2.0, frameLat: 1.02 };
+      const wt = b.wt != null ? b.wt : (P.wt != null ? P.wt : 0.4);
+      const hl = Math.max(V.half || 1.45, (V.frameLat || 1.02) + 0.30) + 0.15;
+      const dep = Math.max((V.dep || 2.2) + 0.85, (V.gdoor || 2.0) + 1.25);
+      const ax = f.px - f.nx * wt + f.tx * (pk.lat - hl), az = f.pz - f.nz * wt + f.tz * (pk.lat - hl);
+      const cx = f.px - f.nx * (wt + dep) + f.tx * (pk.lat + hl), cz = f.pz - f.nz * (wt + dep) + f.tz * (pk.lat + hl);
+      add({ x0: Math.min(ax, cx), x1: Math.max(ax, cx), z0: Math.min(az, cz), z1: Math.max(az, cz) }, false);
+    }
     return out;
   }
   function hits(L, u0, u1, v0, v1, pad) {
@@ -114,6 +150,10 @@
       cur = g1;
     }
     seg(cur, s1, L.y0, L.top);
+    if (s1 - s0 > 0.02) {
+      if (alongU) pushKeepClear(b, P, s0, s1, at - T / 2, at + T / 2, 0.22);
+      else pushKeepClear(b, P, at - T / 2, at + T / 2, s0, s1, 0.22);
+    }
   }
 
   function walls(b, P) {
@@ -140,6 +180,8 @@
       ubox(b, P, uu - 0.035, vv - sd.w / 2 + 0.34, 0.03, 0.12, L.y0 + 0.98, L.y0 + 1.01, 0xb4b8bd);
       ubox(b, P, uu - 0.022, vv, 0.004, sd.w - 0.2, L.y0 + 1.45, L.y0 + 1.6, 0xb3342e);
     }
+    // reserve the enclosed back-of-house room (strongroom / cage / stockroom)
+    pushKeepClear(b, P, u0, u1, P.SD, P.vEnd, 0.22);
     return true;
   }
 
@@ -224,10 +266,15 @@
       if (hits(C, u - DEEP - 0.1, u + DEEP + 0.1, v - LEN / 2, v + LEN / 2, 1.3)) continue;
       const lx = P.lx(u, v), lz = P.lz(u, v);
       if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, 0.9)) continue;
+      let placed = 0;
       for (const s of [-1, 1]) {
         const us = u + s * (DEEP / 2 + 0.01);
-        try { F.shelf(P.lx(us, v), L.y0 + 0.012, P.lz(us, v), P.yaw(s, 0), { box: b.lbox, ox: ox, oz: oz, len: LEN, deep: DEEP, h: 2.0 }); } catch (e) { return n; }
+        try { F.shelf(P.lx(us, v), L.y0 + 0.012, P.lz(us, v), P.yaw(s, 0), { box: b.lbox, ox: ox, oz: oz, len: LEN, deep: DEEP, h: 2.0 }); placed++; } catch (e) {
+          if (placed) pushKeepClear(b, P, u - DEEP - 0.01, u + DEEP + 0.01, v - LEN / 2, v + LEN / 2, 0.22);
+          return n;
+        }
       }
+      if (placed) pushKeepClear(b, P, u - DEEP - 0.01, u + DEEP + 0.01, v - LEN / 2, v + LEN / 2, 0.22);
       n++;
     }
     return n;
@@ -235,17 +282,21 @@
 
   // a run of the same shelving against a wall: along u from u0 to u1 at depth
   // v (the units' centre line), their fronts toward dv (+1 or -1)
-  function shelfRun(b, P, L, u0, u1, v, dv) {
+  function shelfRun(b, P, L, u0, u1, v, dv, C) {
     const F = CBZ.furnish;
     if (!F || typeof F.shelf !== "function") return 0;
-    const LEN = 2.2, n = Math.floor((u1 - u0 + 0.15) / (LEN + 0.15));
+    const LEN = 2.2, DEEP = 0.5, n = Math.floor((u1 - u0 + 0.15) / (LEN + 0.15));
     if (n < 1) return 0;
     const step = (u1 - u0 - n * LEN) / n + LEN, ox = b.ox || 0, oz = b.oz || 0;
+    let placed = 0;
     for (let i = 0; i < n; i++) {
       const u = u0 + (i + 0.5) * step;
-      try { F.shelf(P.lx(u, v), L.y0 + 0.012, P.lz(u, v), P.yaw(0, dv), { box: b.lbox, ox: ox, oz: oz, len: LEN, deep: 0.5, h: 2.0 }); } catch (e) { return i; }
+      if (C && hits(C, u - LEN / 2, u + LEN / 2, v - DEEP / 2, v + DEEP / 2, 0.2)) continue;
+      try { F.shelf(P.lx(u, v), L.y0 + 0.012, P.lz(u, v), P.yaw(0, dv), { box: b.lbox, ox: ox, oz: oz, len: LEN, deep: DEEP, h: 2.0 }); } catch (e) { return placed; }
+      pushKeepClear(b, P, u - LEN / 2, u + LEN / 2, v - DEEP / 2, v + DEEP / 2, 0.22);
+      placed++;
     }
-    return n;
+    return placed;
   }
 
   /* ---- THE RANGE'S BOX --------------------------------------------------------
@@ -292,6 +343,7 @@
     // linings inside the shell's side and back walls
     ubox(b, P, -P.Ti + R.LIN / 2, (R.v0 + P.Bi) / 2, R.LIN, P.Bi - R.v0, L.y0, L.top, BLOCK);
     ubox(b, P, (-P.Ti + R.uE) / 2, P.Bi - R.LIN / 2, R.uE + P.Ti, R.LIN, L.y0, L.top, BLOCK);
+    pushKeepClear(b, P, -P.Ti, R.uE + T, R.v0 - T, P.Bi, 0.22);
     return R;
   }
 
@@ -301,6 +353,13 @@
     if (!b || !P || typeof b.lbox !== "function") return null;
     const kind = P.kind, T = P.T, L = levels(b), C = cores(b, P);
     const out = { racks: 0, range: false };
+    const u0 = P.ua - (P.wallA ? T : 0), u1 = P.ub + (P.wallB ? T : 0);
+    // reserve the enclosed back-of-house room (and gun shop partitions built lazily)
+    pushKeepClear(b, P, u0, u1, P.SD, P.vEnd, 0.22);
+    if (kind === "guns") {
+      if (P.wallA) pushKeepClear(b, P, P.ua - T, P.ua, P.wt, P.vEnd, 0.22);
+      if (P.wallB) pushKeepClear(b, P, P.ub, P.ub + T, P.wt, P.vEnd, 0.22);
+    }
     const A = P.wallA ? { u0: -P.Ti + 0.5, u1: P.ua - T - 0.5, v0: P.wt + 1.6, v1: P.vEnd - 0.9 } : null;
     const rearV0 = P.vEnd + 1.5, rearV1 = P.Bi - 0.7;
     if (kind !== "guns") backDoor(b, P, L);
@@ -333,8 +392,8 @@
       // shelving down the rear wall, clear of the safe's corner, and on the
       // partition's own back, clear of the door and its open leaf
       const v0 = P.SD + T, v1 = v0 + P.BD;
-      out.racks += shelfRun(b, P, L, P.ua + (kind === "pawn" ? 1.5 : 0.3), P.ub - 0.3, v1 - 0.27, -1);
-      out.racks += shelfRun(b, P, L, P.ua + 0.3, P.gateU - P.gateW / 2 - 1.3, v0 + 0.27, 1);
+      out.racks += shelfRun(b, P, L, P.ua + (kind === "pawn" ? 1.5 : 0.3), P.ub - 0.3, v1 - 0.27, -1, C);
+      out.racks += shelfRun(b, P, L, P.ua + 0.3, P.gateU - P.gateW / 2 - 1.3, v0 + 0.27, 1, C);
     }
     return out;
   }
@@ -383,14 +442,18 @@
     // lockers down the rear wall, clear of the safe's corner (u near ua)
     const u0 = P.ua + 1.35, u1 = P.ub - 0.3, LW = 4 * 0.42 + 0.04;
     const n = Math.max(0, Math.floor((u1 - u0) / LW));
+    let nLock = 0;
     for (let i = 0; i < n; i++) {
       const u = u0 + LW / 2 + i * LW;
-      try { FU.locker(P.lx(u, v1 - 0.27), L.y0 + 0.012, P.lz(u, v1 - 0.27), P.yaw(0, -1), { box: b.lbox, ox: ox, oz: oz, n: 4 }); } catch (e) { return; }
+      try { FU.locker(P.lx(u, v1 - 0.27), L.y0 + 0.012, P.lz(u, v1 - 0.27), P.yaw(0, -1), { box: b.lbox, ox: ox, oz: oz, n: 4 }); nLock++; } catch (e) { break; }
     }
+    if (nLock > 0) pushKeepClear(b, P, u0, u0 + nLock * LW, v1 - 0.52, v1, 0.22);
     // a steel shelf on the side wall by the safe: the radios in their chargers, the torches
     const sv = P.SD + T + 0.35 + 0.6;
     if (typeof FU.shelf === "function" && v1 - 1.2 > sv + 0.6) {
-      try { FU.shelf(P.lx(P.ua + 0.27, sv), L.y0 + 0.012, P.lz(P.ua + 0.27, sv), P.yaw(1, 0), { box: b.lbox, ox: ox, oz: oz, len: 1.2, deep: 0.45, h: 1.8 }); } catch (e) {}
+      let shOk = false;
+      try { FU.shelf(P.lx(P.ua + 0.27, sv), L.y0 + 0.012, P.lz(P.ua + 0.27, sv), P.yaw(1, 0), { box: b.lbox, ox: ox, oz: oz, len: 1.2, deep: 0.45, h: 1.8 }); shOk = true; } catch (e) {}
+      if (shOk) pushKeepClear(b, P, P.ua + 0.04, P.ua + 0.50, sv - 0.6, sv + 0.6, 0.22);
       for (let i = 0; i < 4; i++) {                                                          // radios standing in a charger
         const v = sv - 0.42 + i * 0.28, yb = L.y0 + 0.012 + 0.3 + (1.8 - 0.35) / 4 * 2 + 0.05;
         ubox(b, P, P.ua + 0.3, v, 0.18, 0.1, yb, yb + 0.05, 0x1c1e22);
@@ -433,6 +496,7 @@
     const DK = 0x24272c, AL = 0xb2b6bb, FELT = 0x1d2b36;
     ubox(b, P, u, v, dep - 0.08, len - 0.08, L.y0, L.y0 + 0.1, 0x111214);                    // the kick
     ubox(b, P, u, v, dep, len, L.y0 + 0.1, top - 0.32, DK, { cast: false, solid: true });    // the cabinet
+    pushKeepClear(b, P, u - dep / 2, u + dep / 2, v - len / 2, v + len / 2, 0.22);
     ubox(b, P, u, v, dep - 0.03, len - 0.03, top - 0.32, top - 0.3, FELT);                   // the felt deck
     for (const a of [-1, 1]) for (const c of [-1, 1])                                         // the corner posts
       ubox(b, P, u + a * (dep / 2 - 0.012), v + c * (len / 2 - 0.012), 0.024, 0.024, top - 0.3, top, AL);
@@ -541,6 +605,7 @@
       ubox(b, P, tu, v1 - 0.3, 0.42, 0.5, y, y + 0.38, 0xc4c8cc, { cast: false, solid: true });
       ubox(b, P, tu, v1 - 0.32, 0.36, 0.42, y + 0.38, y + 0.42, 0x9aa0a6, { cast: false });
     }
+    if (n > 0) pushKeepClear(b, P, P.ua, P.ua + n * CW, vf - 0.06, v1, 0.22);
     return n;
   }
   // the wanted board on the side wall by the door: cork in a frame, the posters pinned to it
@@ -558,6 +623,7 @@
   function gunCabinet(b, P, L) {
     const um = (P.cu0 + P.cu1) / 2, v = P.SD - 0.24, y = L.y0;
     ubox(b, P, um, v, 1.2, 0.45, y, y + 1.9, 0x3b4048, { cast: false, solid: true });
+    pushKeepClear(b, P, um - 0.6, um + 0.6, v - 0.225, v + 0.225, 0.22);
     ubox(b, P, um, v - 0.232, 1.1, 0.012, y + 0.12, y + 1.8, 0x2a3036, { cast: false });
     for (let i = 0; i < 4; i++) ubox(b, P, um - 0.39 + i * 0.26, v - 0.215, 0.06, 0.02, y + 0.3, y + 1.6, 0x24201c, { cast: false });   // the stocks behind the mesh
     ubox(b, P, um + 0.5, v - 0.245, 0.03, 0.02, y + 0.95, y + 1.15, 0xb4b8bd, { cast: false });                              // the handle

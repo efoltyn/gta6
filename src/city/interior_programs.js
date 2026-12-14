@@ -420,18 +420,27 @@
 
   // host accessors — a buildings.js `b` satisfies this natively; other
   // builders pass any object with the same three-to-six fields.
-  function host(ctx) {
+  function host(ctx, r) {
     const b = ctx && ctx.b;
     if (!b || typeof b.lbox !== "function") return null;
-    return {
+    const fh = b.FH != null ? b.FH : 3.2;
+    let fk = (ctx && ctx.floor != null) ? ctx.floor
+      : ((ctx && ctx.opts && ctx.opts.floor != null) ? ctx.opts.floor : null);
+    if (fk == null && r && r.y != null) {
+      fk = r.y > 0.5 ? Math.max(0, Math.round(r.y / (fh || 3.2))) : 0;
+    }
+    const h = {
       b: b,
       ox: b.ox != null ? b.ox : 0,
       oz: b.oz != null ? b.oz : 0,
-      fh: b.FH != null ? b.FH : 3.2,
-      clear: function (x, z, pad) {
-        return !b.clearFloorPoint || b.clearFloorPoint(x, z, pad == null ? 0.7 : pad);
+      fh: fh,
+      floorK: fk,
+      clear: function (x, z, pad, level) {
+        const lv = level !== undefined ? level : h.floorK;
+        return !b.clearFloorPoint || b.clearFloorPoint(x, z, pad == null ? 0.7 : pad, lv);
       },
     };
+    return h;
   }
   function cx(r) { return (r.x0 + r.x1) / 2; }
   function cz(r) { return (r.z0 + r.z1) / 2; }
@@ -2082,16 +2091,250 @@
     return { anchors: [] };
   }
 
+  // Collect all host-local reserved shaft/stair/keepout rects for a floor
+  // (shaftRects ∪ keepRects ∪ stairPlan rect/hole/mouth).
+  function reservedRectsOf(b, floorK) {
+    const out = [];
+    if (!b) return out;
+    const push = function (q) {
+      if (!q || q.x0 == null || q.x1 == null || q.z0 == null || q.z1 == null) return;
+      if (q.levels && floorK != null && q.levels.indexOf(floorK) < 0) return;
+      out.push(q);
+    };
+    if (Array.isArray(b.shaftRects)) for (let i = 0; i < b.shaftRects.length; i++) push(b.shaftRects[i]);
+    if (Array.isArray(b.keepRects)) for (let i = 0; i < b.keepRects.length; i++) push(b.keepRects[i]);
+    const sp = b.stairPlan;
+    if (sp) { push(sp.rect); push(sp.hole); push(sp.mouth); }
+    return out;
+  }
+  function hitsReservedRect(rc, reserved, pad) {
+    pad = pad == null ? 0.3 : pad;
+    for (let i = 0; i < reserved.length; i++) {
+      const q = reserved[i];
+      if (rc.x0 < q.x1 + pad && rc.x1 > q.x0 - pad && rc.z0 < q.z1 + pad && rc.z1 > q.z0 - pad) return true;
+    }
+    return false;
+  }
+  function hitsReservedPt(x, z, reserved, pad) {
+    pad = pad == null ? 0.3 : pad;
+    for (let i = 0; i < reserved.length; i++) {
+      const q = reserved[i];
+      if (x > q.x0 - pad && x < q.x1 + pad && z > q.z0 - pad && z < q.z1 + pad) return true;
+    }
+    return false;
+  }
+
+  // Eager, batch-safe residential foyer/lobby dressing (all lbox using existing
+  // P palette hexes — zero new draw-call buckets, zero Math.random). Places a
+  // mailbox bank on a clear flank wall, a directory board on the opposite wall,
+  // an entry floor mat, a ceiling light (unless skipCeilingLight), and a bench
+  // or potted plant when room allows — always clear of the street door walk
+  // line and stair core / reserved rects.
+  function dressFoyerEager(h, foyer, din, y, opts) {
+    if (!foyer || !din || din.nx == null) return { mail: null };
+    opts = opts || {};
+    const nx = din.nx, nz = din.nz, tx = -nz, tz = nx;
+    const along = Math.abs(nx) > 0.5;
+    const dProj = function (x, z) { return x * nx + z * nz; };
+    const lProj = function (x, z) { return x * tx + z * tz; };
+    const dMin = Math.min(dProj(foyer.x0, foyer.z0), dProj(foyer.x1, foyer.z1));
+    const dMax = Math.max(dProj(foyer.x0, foyer.z0), dProj(foyer.x1, foyer.z1));
+    const lMin = Math.min(lProj(foyer.x0, foyer.z0), lProj(foyer.x1, foyer.z1));
+    const lMax = Math.max(lProj(foyer.x0, foyer.z0), lProj(foyer.x1, foyer.z1));
+    const fDepth = dMax - dMin, fWidth = lMax - lMin;
+    if (fDepth < 1.0 || fWidth < 1.2) return { mail: null };
+    const doorLat = lProj(din.x, din.z);
+    const fPt = function (dep, lat) {
+      return { x: nx * (dMin + dep) + tx * lat, z: nz * (dMin + dep) + tz * lat };
+    };
+    const fRect = function (da, db, la, lb) {
+      const p0 = fPt(da, la), p1 = fPt(db, lb);
+      return { x0: Math.min(p0.x, p1.x), x1: Math.max(p0.x, p1.x), z0: Math.min(p0.z, p1.z), z1: Math.max(p0.z, p1.z) };
+    };
+    const fBox = function (dep, ly, lat, szDep, hh, szLat, col, o) {
+      const p = fPt(dep, lat);
+      return h.b.lbox(p.x, y + ly, p.z, along ? szDep : szLat, hh, along ? szLat : szDep, col, o || { cast: false });
+    };
+    const reserved = reservedRectsOf(h.b, opts.floorK != null ? opts.floorK : 0);
+    const clearOfRes = function (da, db, la, lb, pad) {
+      return !hitsReservedRect(fRect(da, db, la, lb), reserved, pad == null ? 0.35 : pad);
+    };
+
+    // 1. Ceiling light flush under the slab above
+    if (!opts.skipCeilingLight) {
+      const lm = fBox(fDepth / 2, ceilOff(h, y), (lMin + lMax) / 2,
+        Math.min(1.6, Math.max(0.5, fDepth * 0.4)), 0.01,
+        Math.min(1.2, Math.max(0.4, fWidth * 0.35)), P.light,
+        { emissive: P.light, ei: 0.32, cast: false });
+      ceilingStrip(lm);
+    }
+
+    // 2. Entry floor mat just inside the street door
+    if (fDepth >= 1.2 && fWidth >= 1.4) {
+      const matDep = Math.min(1.05, fDepth * 0.34);
+      const szDep = Math.min(1.1, fDepth * 0.38);
+      const szLat = Math.min(1.8, fWidth * 0.55);
+      const matLat = (lMin + szLat / 2 + 0.1 <= lMax - szLat / 2 - 0.1)
+        ? Math.max(lMin + szLat / 2 + 0.1, Math.min(lMax - szLat / 2 - 0.1, doorLat))
+        : (lMin + lMax) / 2;
+      if (clearOfRes(matDep - szDep / 2, matDep + szDep / 2, matLat - szLat / 2, matLat + szLat / 2, 0.15)) {
+        fBox(matDep, FINISH + 0.004, matLat, szDep, 0.008, szLat, P.bezel);
+      }
+    }
+
+    // 3. Mailbox bank mounted on a clear flank wall (prefer -t wall first so
+    //    residential lobbies stay clear of fitout_work's +t wall directory)
+    let mailSide = 0, mailInfo = null;
+    if (fDepth >= 1.65) {
+      const mbW = Math.min(1.4, Math.max(0.75, fDepth - 0.9));
+      const dCands = [
+        Math.max(0.85, Math.min(fDepth - 0.85, fDepth * 0.45)),
+        Math.max(0.85, Math.min(fDepth - 0.85, 2.2)),
+        Math.max(0.85, Math.min(fDepth - 0.85, fDepth - 0.95)),
+      ];
+      for (const sideS of [-1, 1]) {
+        const wallLat = sideS < 0 ? lMin : lMax;
+        const inS = -sideS;
+        if (Math.abs(wallLat - doorLat) < 1.05) continue;
+        for (let ci = 0; ci < dCands.length; ci++) {
+          const depMid = dCands[ci];
+          if (depMid - mbW / 2 < 0.25 || depMid + mbW / 2 > fDepth - 0.25) continue;
+          const la = Math.min(wallLat, wallLat + inS * 0.45);
+          const lb = Math.max(wallLat, wallLat + inS * 0.45);
+          if (!clearOfRes(depMid - mbW / 2 - 0.1, depMid + mbW / 2 + 0.1, la, lb, 0.35)) continue;
+          fBox(depMid, 1.28, wallLat + inS * 0.09, mbW, 0.88, 0.18, P.steel);
+          fBox(depMid, 1.66, wallLat + inS * 0.184, mbW - 0.06, 0.08, 0.012, P.shelf);
+          fBox(depMid, 1.66, wallLat + inS * 0.191, Math.min(0.26, mbW * 0.25), 0.024, 0.006, P.bezel);
+          for (let row = 0; row < 3; row++) {
+            fBox(depMid, 1.0 + row * 0.2, wallLat + inS * 0.183, mbW - 0.1, 0.15, 0.01, P.worktop);
+          }
+          for (let col = -1; col <= 1; col++) {
+            fBox(depMid + col * (mbW * 0.25), 1.2, wallLat + inS * 0.189, 0.014, 0.56, 0.008, P.bezel);
+          }
+          fBox(depMid, 0.78, wallLat + inS * 0.11, mbW + 0.04, 0.03, 0.22, P.wood);
+          const mp = fPt(depMid, wallLat);
+          mailSide = sideS;
+          mailInfo = { x: mp.x, z: mp.z, nx: tx * inS, nz: tz * inS, w: mbW, side: sideS };
+          break;
+        }
+        if (mailSide) break;
+      }
+    }
+    // Fallback for narrow residential lobby where both side walls hit a stair/door: back wall
+    if (!mailSide && opts.allowBackWall && fWidth >= 2.0 && fDepth >= 2.4) {
+      const mbW = Math.min(1.4, Math.max(0.8, fWidth * 0.35));
+      const lMid = (lMin + lMax) / 2;
+      for (const lOff of [0, -1.1, 1.1]) {
+        const lat = lMid + lOff;
+        if (lat - mbW / 2 < lMin + 0.25 || lat + mbW / 2 > lMax - 0.25) continue;
+        if (!clearOfRes(fDepth - 0.5, fDepth, lat - mbW / 2 - 0.1, lat + mbW / 2 + 0.1, 0.4)) continue;
+        fBox(fDepth - 0.09, 1.28, lat, 0.18, 0.88, mbW, P.steel);
+        fBox(fDepth - 0.184, 1.66, lat, 0.012, 0.08, mbW - 0.06, P.shelf);
+        for (let row = 0; row < 3; row++) {
+          fBox(fDepth - 0.183, 1.0 + row * 0.2, lat, 0.01, 0.15, mbW - 0.1, P.worktop);
+        }
+        fBox(fDepth - 0.11, 0.78, lat, 0.22, 0.03, mbW + 0.04, P.wood);
+        const mp = fPt(fDepth, lat);
+        mailInfo = { x: mp.x, z: mp.z, nx: -nx, nz: -nz, w: mbW, side: 0 };
+        break;
+      }
+    }
+
+    // 4. Directory board on the opposite flank wall
+    const oppS = mailSide ? -mailSide : 1;
+    const oppLat = oppS < 0 ? lMin : lMax;
+    const oppIn = -oppS;
+    const dbDep = Math.max(0.85, Math.min(fDepth - 0.85, fDepth * 0.45));
+    const dbW = Math.min(0.82, Math.max(0.55, fDepth * 0.24));
+    if (fDepth >= 1.6 && Math.abs(oppLat - doorLat) >= 1.05 &&
+        dbDep - dbW / 2 >= 0.2 && dbDep + dbW / 2 <= fDepth - 0.2) {
+      const la = Math.min(oppLat, oppLat + oppIn * 0.25);
+      const lb = Math.max(oppLat, oppLat + oppIn * 0.25);
+      if (clearOfRes(dbDep - dbW / 2 - 0.1, dbDep + dbW / 2 + 0.1, la, lb, 0.35)) {
+        fBox(dbDep, 1.54, oppLat + oppIn * 0.015, dbW, 0.9, 0.03, P.gold);
+        fBox(dbDep, 1.54, oppLat + oppIn * 0.032, dbW - 0.08, 0.82, 0.008, P.bezel);
+        fBox(dbDep, 1.86, oppLat + oppIn * 0.038, dbW * 0.55, 0.04, 0.004, P.worktop);
+        for (let q = 0; q < 3; q++) {
+          fBox(dbDep, 1.66 - q * 0.16, oppLat + oppIn * 0.038, dbW * 0.72, 0.035, 0.004, P.worktop);
+        }
+      }
+    }
+
+    // 5. Waiting bench along the directory wall if there is room clear of the door aisle
+    let placedExtra = false;
+    if (fWidth >= 3.2 && fDepth >= 2.6) {
+      const bnLen = Math.min(1.4, fDepth - 1.2);
+      const bnLat = oppLat + oppIn * 0.28;
+      if (bnLen >= 0.9 && Math.abs(bnLat - doorLat) > 1.25 &&
+          dbDep - bnLen / 2 >= 0.35 && dbDep + bnLen / 2 <= fDepth - 0.35) {
+        const la = Math.min(oppLat, oppLat + oppIn * 0.65);
+        const lb = Math.max(oppLat, oppLat + oppIn * 0.65);
+        if (clearOfRes(dbDep - bnLen / 2 - 0.1, dbDep + bnLen / 2 + 0.1, la, lb, 0.4)) {
+          for (const e of [-1, 1]) fBox(dbDep + e * (bnLen / 2 - 0.12), 0.21, bnLat, 0.06, 0.42, 0.38, P.bezel);
+          fBox(dbDep, 0.42, bnLat, bnLen, 0.04, 0.42, P.wood);
+          fBox(dbDep, 0.74, oppLat + oppIn * 0.08, bnLen, 0.18, 0.04, P.wood);
+          const yaw = Math.atan2(tx * oppIn, tz * oppIn);
+          for (const s of [-0.35, 0.35]) {
+            const bp = fPt(dbDep + s, bnLat);
+            seatReg(h, bp.x, y, bp.z, yaw, "waiting", 0.44);
+          }
+          placedExtra = true;
+        }
+      }
+    }
+
+    // 6. Potted plant in a clear inner corner if room allows
+    if (fDepth >= 2.4 && fWidth >= 2.8) {
+      const plDep = fDepth - 0.42;
+      const plLat = oppLat + oppIn * 0.42;
+      if (plDep >= 1.1 && Math.abs(plLat - doorLat) > 1.2 &&
+          clearOfRes(plDep - 0.35, plDep + 0.35, plLat - 0.35, plLat + 0.35, 0.35) &&
+          (!placedExtra || Math.abs(plDep - dbDep) > 0.95)) {
+        fBox(plDep, 0.22, plLat, 0.38, 0.44, 0.38, P.planter);
+        fBox(plDep, 0.68, plLat, 0.46, 0.52, 0.46, P.leaf);
+        fBox(plDep, 1.04, plLat, 0.3, 0.32, 0.3, P.leaf);
+      }
+    }
+    return { mail: mailInfo };
+  }
+
   // ========================================================================
   //  (b) LOBBY — one front desk squarely facing the door, one waiting row,
   //  two planters, a lit name band. The rest of the arrival floor is open.
   //  opts.door = {x,z,nx,nz} (host-local doorway + INWARD normal). Returns
   //  ONE anchor: the receptionist's chair (facing the door).
+  //  opts.flavor === "residential": apartment-building ground lobby (mailbox
+  //  wall, directory board, entry mat, bench/plant — no corporate desk,
+  //  preserving full stair access).
   // ========================================================================
   function progLobby(r, h, opts) {
+    const floorK = floorIndexOf(r, h);
+    if (h.floorK == null) h.floorK = floorK;
     shell(h, r);
     const anchors = [];
-    const din = opts && opts.door;
+    const din = (opts && opts.door && opts.door.nx != null) ? opts.door : (h.b && h.b.localDoor) || null;
+    if (opts && opts.flavor === "residential") {
+      const SH = CBZ.interiorShellRect ? (CBZ.interiorShellRect(h.b) || r) : r;
+      const lobRect = { x0: SH.x0, x1: SH.x1, z0: SH.z0, z1: SH.z1 };
+      if (floorK === 0) {
+        h.b.lobbyRect0 = { x0: lobRect.x0, x1: lobRect.x1, z0: lobRect.z0, z1: lobRect.z1 };
+        if (!Array.isArray(h.b.unitRects0)) h.b.unitRects0 = [];
+      }
+      let dressed = { mail: null };
+      if (din && din.nx != null) {
+        dressed = dressFoyerEager(h, lobRect, din, r.y, { skipCeilingLight: true, allowBackWall: true, floorK: floorK });
+      }
+      return {
+        anchors: anchors,
+        fit: {
+          featureWall: false,
+          flavor: "residential",
+          lobby: lobRect,
+          foyerEager: true,
+          lobbyMail: dressed.mail || null,
+        },
+      };
+    }
     if (!din || din.nx == null) return { anchors: anchors };
     const y = r.y, nx = din.nx, nz = din.nz, tx = -nz, tz = nx;
     const along = Math.abs(nx) > 0.5;                 // door faces ±x → depth runs along x
@@ -2693,6 +2936,7 @@
   function progResidential(r, h, opts) {
     const st = Math.max(1, (h.b.storeys | 0) || 1);
     const k = floorIndexOf(r, h);
+    if (h.floorK == null) h.floorK = k;
     let plan = null;
     if (CFG.INTERIOR_COHERENCE_V1 !== false && CBZ.resPlan && typeof CBZ.fitoutUnitPlan === "function") {
       try {
@@ -2703,18 +2947,28 @@
     if (!plan) {
       // On ground floor (k === 0) of a multi-storey residential block too small
       // for resPlan, NEVER dump the front door straight into a sideways rank
-      // of apartments with no entrance area: give it a real entrance lobby!
-      if (k === 0 && st >= 2) {
-        const lob = progLobby(r, h, opts);
+      // of apartments or a single flat: give it a real residential lobby!
+      if (k === 0 && st >= 2 && CBZ.resPlan) {
+        const lob = progLobby(r, h, Object.assign({}, opts || {}, { flavor: "residential" }));
         if (lob) { lob.fitKind = "lobby"; return lob; }
       }
-      return progResidentialRank(r, h, opts);
+      const rk = progResidentialRank(r, h, opts);
+      if (rk) return rk;
+      if (k === 0 && st >= 2) {
+        const lob = progLobby(r, h, Object.assign({}, opts || {}, { flavor: "residential" }));
+        if (lob) { lob.fitKind = "lobby"; return lob; }
+      }
+      return null;
     }
     shell(h, r, true);
     const y = r.y, wallH = wallHeight(h, y);
     const anchors = [], beds = [], fitUnits = [], rooms = [];
     const addr = "apt:" + Math.round(h.ox) + "_" + Math.round(h.oz) + ":" + k;
     const seed = (Math.round(h.ox) * 401) ^ (Math.round(h.oz) * 733);
+    if (k === 0) {
+      h.b.unitRects0 = [];
+      if (plan.lobby) h.b.lobbyRect0 = { x0: plan.lobby.x0, x1: plan.lobby.x1, z0: plan.lobby.z0, z1: plan.lobby.z1 };
+    }
     // some blocks are half let: a share of their flats stand empty between tenants
     const unlet = CBZ.hash01 && CBZ.hash01(h.ox * 0.37 + 11.3, h.oz * 0.53 - 7.1, 0x0A97) < 0.3 ? 0.4 : 0;
     // ---- the hall's strip light, the read from the street ------------------
@@ -2756,6 +3010,7 @@
       const pu = plan.units[u], w = pu.wall;
       const base = { floor: k, y: y, x0: pu.x0, x1: pu.x1, z0: pu.z0, z1: pu.z1, door: pu.door,
         inX: pu.inX, inZ: pu.inZ, alongX: pu.alongX, partyLo: pu.partyLo, partyHi: pu.partyHi };
+      if (k === 0) h.b.unitRects0.push({ x0: pu.x0, x1: pu.x1, z0: pu.z0, z1: pu.z1 });
       if (pu.kind === "laundry" || pu.kind === "office") {
         // a room of the building's own: anybody may open its door
         const ax = w.axis === "x";
@@ -2800,12 +3055,12 @@
       fitUnits.push(U);
     }
     RES_TALLY.floors++; RES_TALLY.units += live; RES_TALLY.beds += beds.length;
-    const fit = { units: fitUnits, rooms: rooms,
+    const fit = { units: fitUnits, rooms: rooms, lobby: plan.lobby || null,
       plan: { halls: plan.halls, lobby: plan.lobby, landing: plan.landing, liftEnd: plan.liftEnd, stair: plan.stair, walls: plan.walls } };
     if (homeUnit) fit.ceilH = 2.62;
     return { anchors: anchors, beds: beds, units: live, home: homeUnit, fit: fit };
   }
-  // ONE RANK DOWN THE LONG AXIS: the plan for a plate too small for the above
+  // ONE RANK DOWN THE LONG AXIS: the plan for a plate without resPlan
   function progResidentialRank(r, h, opts) {
     const w = r.x1 - r.x0, d = r.z1 - r.z0;
     const alongX = w >= d;                        // corridor runs down the LONG axis
@@ -2818,31 +3073,16 @@
     // how many flats the RUN can hold at the real minimum bay width…
     const room = Math.min(UNIT_CAP, Math.floor(runLen / UNIT_MIN));
     // DECLINE rather than half-build: a plate that cannot hold two flats IS one
-    // flat, and buildings.js's single-dwelling dresser does that better. Nothing
-    // has been drawn yet at this point, so the caller's fallback is clean.
+    // flat (or a residential lobby on storey 0). Nothing has been drawn yet.
     if (unitD < 2.7 || room < 2) return null;
-    // …and the BAY WIDTH is proportioned off the depth the plate actually
-    // leaves, so a shallow shop-house gets true 3 m SRO bays and a deep point
-    // block gets 6 m two-beds instead of a 4 m x 12 m bowling alley. Never below
-    // two flats, never past the floor's mesh budget.
     const ranks = twoSided ? 2 : 1;
     const target = Math.max(3.4, Math.min(6.2, unitD * 0.5));
-    // …and the budget RIDES THE TOWER. A 5-storey walk-up can afford 12 flats a
-    // floor; the 52-storey flagship cannot afford 12 x 49 of them, and its
-    // storeys all get dressed. The cap falls with height and floors at 5, which
-    // on a 27 m plate is a real point block — five doors round a core.
     const st = Math.max(1, (h.b.storeys | 0) || 1);
     const flatCap = Math.max(5, Math.min(FLAT_CAP, Math.round(140 / st)));
     const units = Math.max(2, Math.min(room, Math.ceil(flatCap / ranks),
       Math.max(1, Math.round(runLen / target))));
     const UW = runLen / units;
-    // "EACH WITH A BED THATS IT" is the brief for a 12 m² bay; a 70 m² one can
-    // carry the whole plan. The planner already RANKED its pieces (bed 9,
-    // wardrobe 5, desk 4, lamp 2), so this is a cut, never a choice.
-    const pieceCap = Math.max(2, Math.min(5, Math.round((UW * unitD) / 18) + 1));
 
-    shell(h, r);
-    const anchors = [], beds = [];
     const y = r.y, wallH = wallHeight(h, y);
     const cMid = (crossLo + crossHi) / 2;
     const cLo = cMid - CORR_W / 2, cHi = cMid + CORR_W / 2;
@@ -2850,7 +3090,152 @@
     const P = function (run, cr) { return alongX ? { x: run, z: cr } : { x: cr, z: run }; };
     // WHICH storey this is, so a flat can be called Unit 3B out loud.
     const floorK = floorIndexOf(r, h);
+    if (h.floorK == null) h.floorK = floorK;
+    const clearAt = function (x, z, pad) { return h.clear(x, z, pad, floorK); };
     const addr = "apt:" + Math.round(h.ox) + "_" + Math.round(h.oz) + ":" + floorK;
+    const sides = twoSided ? [-1, 1] : [-1];
+    // the shell's inner faces: a unit runs to the real wall at the facade and
+    // at the ends of the rank, never stopping 0.4 m short of it.
+    const SH = CBZ.interiorShellRect(h.b) || { x0: r.x0 - 0.4, x1: r.x1 + 0.4, z0: r.z0 - 0.4, z1: r.z1 + 0.4 };
+    const shLo = alongX ? SH.x0 : SH.z0, shHi = alongX ? SH.x1 : SH.z1;
+    const shCLo = alongX ? SH.z0 : SH.x0, shCHi = alongX ? SH.z1 : SH.x1;
+    const runFaceLo = Math.max(shLo, runLo - 0.42), runFaceHi = Math.min(shHi, runHi + 0.42);
+    const faceLo = Math.max(shCLo, crossLo - 0.42), faceHi = Math.min(shCHi, crossHi + 0.42);
+
+    // ---- STOREY-0 PUBLIC FOYER BAY GRID -------------------------------------
+    // On storey 0 with a known street door:
+    //  · Long-face door: shift the bay grid so one bay is centred on the door's
+    //    run coordinate (at least ±1.8 m wide), and force that door-rank bay
+    //    (and any bay overlapping door ± 1.8 m) to be dropped regardless of lineOk.
+    //  · Short-face door: drop the first bay on both sides at the door end.
+    const din = (opts && opts.door && opts.door.nx != null) ? opts.door : (h.b && h.b.localDoor) || null;
+    const bayA = [], bayB = [];
+    let isLongDoor = false, isShortDoor = false, doorSide = 0, doorRun = 0, doorInRun = 0, centerIdx = -1;
+    if (floorK === 0 && din && din.nx != null) {
+      doorRun = alongX ? din.x : din.z;
+      doorInRun = alongX ? din.nx : din.nz;
+      const doorInCross = alongX ? din.nz : din.nx;
+      isLongDoor = Math.abs(doorInCross) > 0.5;
+      isShortDoor = !isLongDoor && Math.abs(doorInRun) > 0.5;
+      if (isLongDoor) {
+        doorSide = doorInCross > 0 ? -1 : 1;
+        const fHalf = Math.max(UW / 2, 1.8);
+        let cA = Math.max(runLo, doorRun - fHalf);
+        let cB = Math.min(runHi, doorRun + fHalf);
+        const leftBays = [], rightBays = [];
+        const lLen = cA - runLo, rLen = runHi - cB;
+        if (lLen >= UNIT_MIN) {
+          const nL = Math.max(1, Math.min(Math.floor(lLen / UNIT_MIN), Math.round(lLen / UW)));
+          const lw = lLen / nL;
+          for (let i = 0; i < nL; i++) leftBays.push([runLo + i * lw, runLo + (i + 1) * lw]);
+        } else {
+          cA = runLo;
+        }
+        if (rLen >= UNIT_MIN) {
+          const nR = Math.max(1, Math.min(Math.floor(rLen / UNIT_MIN), Math.round(rLen / UW)));
+          const rw = rLen / nR;
+          for (let i = 0; i < nR; i++) rightBays.push([cB + i * rw, cB + (i + 1) * rw]);
+        } else {
+          cB = runHi;
+        }
+        for (let i = 0; i < leftBays.length; i++) { bayA.push(leftBays[i][0]); bayB.push(leftBays[i][1]); }
+        centerIdx = bayA.length;
+        bayA.push(cA); bayB.push(cB);
+        for (let i = 0; i < rightBays.length; i++) { bayA.push(rightBays[i][0]); bayB.push(rightBays[i][1]); }
+      }
+    }
+    if (!bayA.length) {
+      for (let u = 0; u < units; u++) { bayA.push(runLo + u * UW); bayB.push(runLo + (u + 1) * UW); }
+    }
+    const nBays = bayA.length;
+    const forcedDrop = { "-1": [], "1": [] };
+    if (floorK === 0 && isLongDoor) {
+      const dk = doorSide < 0 ? "-1" : "1";
+      for (let u = 0; u < nBays; u++) {
+        if (u === centerIdx || (bayA[u] < doorRun + 1.8 - 0.01 && bayB[u] > doorRun - 1.8 + 0.01)) {
+          forcedDrop[dk][u] = true;
+        }
+      }
+    } else if (floorK === 0 && isShortDoor) {
+      const dropIdx = doorInRun > 0 ? 0 : (nBays - 1);
+      for (let s = 0; s < sides.length; s++) forcedDrop[sides[s] < 0 ? "-1" : "1"][dropIdx] = true;
+    }
+
+    // ---- RESERVED SHAFT / STAIR-CORE / KEEP-RECT EXCLUSION (ALL FLOORS) -----
+    const reserved = reservedRectsOf(h.b, floorK);
+    const unitRectFor = function (side, u0, u1) {
+      const c0 = side < 0 ? faceLo : cHi + PWT / 2;
+      const c1 = side < 0 ? cLo - PWT / 2 : faceHi;
+      const r0 = u0 === 0 ? runFaceLo : bayA[u0] + PWT / 2;
+      const r1 = u1 === nBays - 1 ? runFaceHi : bayB[u1] - PWT / 2;
+      const lo = P(r0, c0), hi = P(r1, c1);
+      return { x0: Math.min(lo.x, hi.x), x1: Math.max(lo.x, hi.x), z0: Math.min(lo.z, hi.z), z1: Math.max(lo.z, hi.z) };
+    };
+    const lineOk = { "-1": [], "1": [] };
+    for (let s = 0; s < sides.length; s++) {
+      const side = sides[s], key = side < 0 ? "-1" : "1";
+      const c0 = side < 0 ? crossLo + 0.5 : cHi + 0.3, c1 = side < 0 ? cLo - 0.3 : crossHi - 0.5;
+      for (let k = 1; k < nBays; k++) {
+        const at = bayA[k];
+        let ok = true;
+        for (let c = c0; c <= c1 + 1e-6 && ok; c += 0.5) {
+          const q = P(at, c);
+          if (!clearAt(q.x, q.z, 0.1) || hitsReservedPt(q.x, q.z, reserved, 0.1)) ok = false;
+        }
+        lineOk[key][k] = ok;
+      }
+    }
+
+    // ---- PRE-PASS: decide which bays are kept BEFORE drawing anything -------
+    const unitPlanner = CFG.INTERIOR_COHERENCE_V1 !== false && typeof CBZ.fitoutUnitPlan === "function";
+    const wantHome = unitPlanner && opts && opts.home ? Math.max(1, Math.min(nBays, (opts.home.bays | 0) || 1)) : 0;
+    let homeSide = 0, homeU0 = -1, homeN = 0, homeUnit = null;
+    if (wantHome) {
+      const can = function (side, run) { const dp = P(run, side < 0 ? cLo : cHi); return inRect(r, dp.x, dp.z, 0.2) && clearAt(dp.x, dp.z, 0.8); };
+      for (let n = wantHome; n >= 1 && !homeN; n--)
+        for (let s = 0; s < sides.length && !homeN; s++) {
+          const sd = sides[s], key = sd < 0 ? "-1" : "1";
+          for (let u0 = 0; u0 + n <= nBays && !homeN; u0++) {
+            const hMid = (bayA[u0] + bayB[u0 + n - 1]) / 2;
+            let ok = can(sd, hMid) &&
+              (u0 === 0 || lineOk[key][u0]) &&
+              (u0 + n === nBays || lineOk[key][u0 + n]) &&
+              !hitsReservedRect(unitRectFor(sd, u0, u0 + n - 1), reserved, 0.3);
+            for (let q = 0; q < n && ok; q++) {
+              if (forcedDrop[key][u0 + q] || !can(sd, (bayA[u0 + q] + bayB[u0 + q]) / 2)) ok = false;
+            }
+            if (ok) { homeSide = sd; homeU0 = u0; homeN = n; }
+          }
+        }
+    }
+    const willKeep = { "-1": [], "1": [] };
+    let plannedLive = 0;
+    for (let u = 0; u < nBays; u++) {
+      const mid = (bayA[u] + bayB[u]) / 2;
+      for (let s = 0; s < sides.length; s++) {
+        const side = sides[s], key = side < 0 ? "-1" : "1";
+        if (homeN && side === homeSide && u >= homeU0 && u < homeU0 + homeN) {
+          willKeep[key][u] = true;
+          if (u === homeU0) plannedLive++;
+          continue;
+        }
+        const crossAt = side < 0 ? cLo : cHi;
+        const dp = P(mid, crossAt);
+        const uRect = unitRectFor(side, u, u);
+        if (forcedDrop[key][u] || !inRect(r, dp.x, dp.z, 0.2) || !clearAt(dp.x, dp.z, 0.8) ||
+            hitsReservedRect(uRect, reserved, 0.3) ||
+            (u > 0 && !lineOk[key][u]) || (u < nBays - 1 && !lineOk[key][u + 1])) {
+          willKeep[key][u] = false;
+        } else {
+          willKeep[key][u] = true;
+          plannedLive++;
+        }
+      }
+    }
+    if (!plannedLive) return null;
+
+    shell(h, r);
+    const anchors = [], beds = [];
     // a wall RUNNING along the corridor at a fixed cross coordinate
     const wallRun = function (crossAt, a, b2, gap, gapW) {
       if (alongX) wallX(h, y, crossAt, a, b2, gap, gapW, wallH);
@@ -2861,130 +3246,26 @@
       if (alongX) wallZ(h, y, runAt, a, b2, b2 + 1e6, 1.8, wallH);
       else wallX(h, y, runAt, a, b2, b2 + 1e6, 1.8, wallH);
     };
-    const sides = twoSided ? [-1, 1] : [-1];
-    // ---- the PLAN, once per building, one per side --------------------------
-    // (side −1's door is on its +cross wall and side +1's on its −cross wall, so
-    //  the two ranks are mirror images and each needs its own solve.)
     const seed = (Math.round(h.ox) * 401) ^ (Math.round(h.oz) * 733);
-    const uRun0 = runLo + 0.14, uRun1 = runLo + UW - 0.14;
-    function planFor(side) {
-      if (!CBZ.roomPlan || CFG.INTERIOR_COHERENCE_V1 === false) return null;
-      const c0 = side < 0 ? crossLo + 0.14 : cHi + 0.14;
-      const c1 = side < 0 ? cLo - 0.14 : crossHi - 0.14;
-      const a = P(uRun0, c0), b2 = P(uRun1, c1);
-      const door = P((uRun0 + uRun1) / 2, side < 0 ? cLo : cHi);
-      let p = null;
-      try {
-        p = CBZ.roomPlan({ x0: Math.min(a.x, b2.x), x1: Math.max(a.x, b2.x),
-                           z0: Math.min(a.z, b2.z), z1: Math.max(a.z, b2.z), y: y },
-          "bedroom", { seed: seed + (side < 0 ? 0 : 17), door: door, inset: 0.08,
-                       tone: (opts && opts.tone) || "warm" });
-      } catch (e) { p = null; }
-      if (!p || !p.pieces || !p.pieces.length) return null;
-      // the flat is TINY: keep the highest-priority pieces (the bed first — the
-      // planner already ranked them) and let the rest go. Re-ordering the plan's
-      // own array is what lets `max` below mean "the important ones".
-      p.pieces.sort(function (m, q) { return (q.prio | 0) - (m.prio | 0); });
-      return p;
-    }
-    // TWO SOLVES A FLOOR — which is exactly the cost of the two `planSet` calls
-    // (living room + bedroom) this program replaces on every apartment storey,
-    // so the world build pays no more than it already did. The seed is the
-    // BUILDING, so every storey of a tower plans the identical flat: the flats
-    // are identical because they were BUILT identical, which is the monotony
-    // doctrine rather than an economy.
-    // THE FIT-OUT OWNS THE FLAT NOW (city/fitout_plans.js). One pure planner
-    // (CBZ.fitoutUnitPlan) lays out each unit the way a flat is drawn: a
-    // bathroom by the entry, the kitchen run on the other party wall, living
-    // in the middle, the bedroom behind a partition at the window. This eager
-    // pass draws only what must exist while you are across town: the BED (a
-    // resident sleeps in it at night) and the containers' registry rows.
-    // Everything else is built when you walk in and freed when you leave. The
-    // roomPlan replay below is the fallback when that file is gone.
-    const unitPlanner = CFG.INTERIOR_COHERENCE_V1 !== false && typeof CBZ.fitoutUnitPlan === "function";
-    const plans = unitPlanner ? { "-1": null, "1": null }
-      : { "-1": planFor(-1), "1": twoSided ? planFor(1) : null };
-    // the shell's inner faces: a unit runs to the real wall at the facade and
-    // at the ends of the rank, never stopping 0.4 m short of it.
-    const SH = CBZ.interiorShellRect(h.b) || { x0: r.x0 - 0.4, x1: r.x1 + 0.4, z0: r.z0 - 0.4, z1: r.z1 + 0.4 };
-    const shLo = alongX ? SH.x0 : SH.z0, shHi = alongX ? SH.x1 : SH.z1;
-    const shCLo = alongX ? SH.z0 : SH.x0, shCHi = alongX ? SH.z1 : SH.x1;
-    const runFaceLo = Math.max(shLo, runLo - 0.42), runFaceHi = Math.min(shHi, runHi + 0.42);
-    const faceLo = Math.max(shCLo, crossLo - 0.42), faceHi = Math.min(shCHi, crossHi + 0.42);
     const fitUnits = [];
-    // ---- the floor: corridor walls with a door per flat, party walls between.
-    // A flat is only built where its OWN FRONT DOOR is walkable. The ground
-    // storey's entrance aisle, the stair strip and the lift chase therefore
-    // punch a clean hole in the rank instead of a corridor wall standing across
-    // the way in.
     const kept = { "-1": [], "1": [] };
+    if (floorK === 0) h.b.unitRects0 = [];
     let live = 0;
-    /* THE LISTED HOME'S OWN FLAT (opts.home: { bays }, the top storey of a
-       tower on the property ladder): a run of bays on one side thrown into
-       ONE unit behind one front door in the middle of it. The unit planner
-       does not plan it and no tenant's bed stands in it: it is returned as
-       `home`, and city/house_plan.js furnishUnit gives it a house's floor
-       plan (buildings.js furnishHomeFlat). The first run whose doors are all
-       walkable wins; a floor that cannot hold the run gets a shorter one. */
-    const wantHome = unitPlanner && opts && opts.home ? Math.max(1, Math.min(units, (opts.home.bays | 0) || 1)) : 0;
-    let homeSide = 0, homeU0 = -1, homeN = 0, homeUnit = null;
-    if (wantHome) {
-      const can = function (side, run) { const dp = P(run, side < 0 ? cLo : cHi); return inRect(r, dp.x, dp.z, 0.2) && h.clear(dp.x, dp.z, 0.8); };
-      for (let n = wantHome; n >= 1 && !homeN; n--)
-        for (let s = 0; s < sides.length && !homeN; s++)
-          for (let u0 = 0; u0 + n <= units && !homeN; u0++) {
-            let ok = can(sides[s], runLo + (u0 + n / 2) * UW);
-            for (let q = 0; q < n && ok; q++) ok = can(sides[s], runLo + (u0 + q + 0.5) * UW);
-            if (ok) { homeSide = sides[s]; homeU0 = u0; homeN = n; }
-          }
-    }
-    /* A PARTY WALL IS NOT BUILT ACROSS THE WAY IN. A flat is kept where its
-       front door is walkable, but the wall between two kept flats stood
-       wherever the bay boundary fell, and on a plate whose run splits into
-       an even number of bays that boundary is the run's centre: the street
-       door's centre line. The ground storey's lobby then had a partition
-       from the front door to the corridor down the middle of its entrance
-       aisle (measured, the brutalist tower at -78,-570). So a flat is also
-       kept only where the party-wall lines at both its ends are clear of
-       the entrance aisle; the bays either side of a blocked line stay open
-       lobby, and the next flat out is closed off as any other gap is.
-       (A stair core or lift chase on the line is not a reason: the run is
-       clipped round those, as before.) */
-    const shaftHit = function (x, z) {
-      const R = (h.b.shaftRects || []).concat(h.b.keepRects || []);
-      for (let i = 0; i < R.length; i++) { const q = R[i]; if (x > q.x0 - 0.3 && x < q.x1 + 0.3 && z > q.z0 - 0.3 && z < q.z1 + 0.3) return true; }
-      return false;
-    };
-    const lineOk = { "-1": [], "1": [] };
-    for (let s = 0; s < sides.length; s++) {
-      const side = sides[s], key = side < 0 ? "-1" : "1";
-      const c0 = side < 0 ? crossLo + 0.5 : cHi + 0.3, c1 = side < 0 ? cLo - 0.3 : crossHi - 0.5;
-      for (let k = 1; k < units; k++) {
-        const at = runLo + k * UW;
-        let ok = true;
-        for (let c = c0; c <= c1 + 1e-6 && ok; c += 0.5) {
-          const q = P(at, c);
-          if (!h.clear(q.x, q.z, 0.1) && !shaftHit(q.x, q.z)) ok = false;
-        }
-        lineOk[key][k] = ok;
-      }
-    }
-    for (let u = 0; u < units; u++) {
-      const a = runLo + u * UW, b2 = a + UW;
+
+    for (let u = 0; u < nBays; u++) {
+      const a = bayA[u], b2 = bayB[u];
       const mid = (a + b2) / 2;
-      const ra = u === 0 ? runFaceLo : a, rb = u === units - 1 ? runFaceHi : b2;
+      const ra = u === 0 ? runFaceLo : a, rb = u === nBays - 1 ? runFaceHi : b2;
       for (let s = 0; s < sides.length; s++) {
         const side = sides[s], key = side < 0 ? "-1" : "1";
+        if (!willKeep[key][u]) { kept[key][u] = false; continue; }
         const crossAt = side < 0 ? cLo : cHi;
-        const dp = P(mid, crossAt);
-        if (!inRect(r, dp.x, dp.z, 0.2) || !h.clear(dp.x, dp.z, 0.8) ||
-            (!(homeN && side === homeSide && u >= homeU0 && u < homeU0 + homeN) &&
-             ((u > 0 && !lineOk[key][u]) || (u < units - 1 && !lineOk[key][u + 1])))) { kept[key][u] = false; continue; }
-        kept[key][u] = true; live++;
+        kept[key][u] = true;
         if (homeN && side === homeSide && u >= homeU0 && u < homeU0 + homeN) {
           if (u !== homeU0) continue;                                // the run was built with its first bay
-          const hb = runLo + (homeU0 + homeN) * UW, hMid = (a + hb) / 2;
-          const hrb = homeU0 + homeN === units ? runFaceHi : hb;
+          live++;
+          const hb = bayB[homeU0 + homeN - 1], hMid = (a + hb) / 2;
+          const hrb = homeU0 + homeN === nBays ? runFaceHi : hb;
           wallRun(crossAt, ra, hrb, hMid, 1.12);
           const hn = u * sides.length + s;
           const hLabel = "Unit " + (floorK + 1) + String.fromCharCode(65 + (hn % 26));
@@ -2992,51 +3273,40 @@
           if (hdr) hdr.isHomeUnit = true;
           if (u > 0) { if (side < 0) wallCross(a, faceLo, cLo); else wallCross(a, cHi, faceHi); }
           const cIn = side < 0 ? -1 : 1;
-          const c0 = side < 0 ? faceLo : cHi + PWT / 2, c1 = side < 0 ? cLo - PWT / 2 : faceHi;
-          const r0 = (u === 0 ? runFaceLo : a + PWT / 2), r1 = (homeU0 + homeN === units ? runFaceHi : hb - PWT / 2);
-          const lo = P(r0, c0), hi = P(r1, c1);
+          const hRect = unitRectFor(side, homeU0, homeU0 + homeN - 1);
           homeUnit = {
             id: addr + ":" + hn, label: hLabel, n: hn, floor: floorK, y: y, home: true, bays: homeN,
-            x0: Math.min(lo.x, hi.x), x1: Math.max(lo.x, hi.x), z0: Math.min(lo.z, hi.z), z1: Math.max(lo.z, hi.z),
+            x0: hRect.x0, x1: hRect.x1, z0: hRect.z0, z1: hRect.z1,
             door: P(hMid, crossAt + cIn * PWT / 2),
             inX: alongX ? 0 : cIn, inZ: alongX ? cIn : 0,
-            alongX: alongX, partyLo: u > 0, partyHi: homeU0 + homeN < units,
+            alongX: alongX, partyLo: u > 0, partyHi: homeU0 + homeN < nBays,
           };
+          if (floorK === 0) h.b.unitRects0.push({ x0: hRect.x0, x1: hRect.x1, z0: hRect.z0, z1: hRect.z1 });
           fitUnits.push(homeUnit);
-          // (its far party wall is the next flat's low one, or the close below)
           for (let q = 1; q < homeN; q++) kept[key][u + q] = true;
           continue;
         }
+        live++;
         wallRun(crossAt, unitPlanner ? ra : a, unitPlanner ? rb : b2, mid, 1.12);   // the corridor wall...
-        // ...and the flat's own LOCKED front door filling the gap in it. This
-        // is the one interior wall the owner asked for by name: "locked
-        // apartment you have key to that allows interior walls in an apartment
-        // building". The corridor stays public; the flat does not.
         const n = u * sides.length + s;
         const label = "Unit " + (floorK + 1) + String.fromCharCode(65 + (n % 26));
         unitDoor(h, y, alongX ? "x" : "z", crossAt, mid, 1.12, wallH,
           addr + ":" + n, label, side);
-        // PARTY WALL at this flat's low end. Drawn whether or not the flat
-        // before it was built: a flat beside the entrance aisle used to stand
-        // OPEN to it, so its locked door was a door in a wall you could walk
-        // round. (The high end of the last flat before a gap is closed below.)
+        // PARTY WALL at this flat's low end (also closes the foyer's high flank).
         if (u > 0) {
           if (side < 0) wallCross(a, unitPlanner ? faceLo : crossLo, cLo);
           else wallCross(a, cHi, unitPlanner ? faceHi : crossHi);
         }
+        const uRect = unitRectFor(side, u, u);
+        if (floorK === 0) h.b.unitRects0.push({ x0: uRect.x0, x1: uRect.x1, z0: uRect.z0, z1: uRect.z1 });
         if (unitPlanner) {
-          // the unit as a room: building-local rect to the wall faces, the door
-          // on its corridor wall, the inward normal from that door.
           const cIn = side < 0 ? -1 : 1;                    // cross direction into the flat
-          const c0 = side < 0 ? faceLo : cHi + PWT / 2, c1 = side < 0 ? cLo - PWT / 2 : faceHi;
-          const r0 = (u === 0 ? runFaceLo : a + PWT / 2), r1 = (u === units - 1 ? runFaceHi : b2 - PWT / 2);
-          const lo = P(r0, c0), hi = P(r1, c1);
           const U = {
             id: addr + ":" + n, label: label, n: n, floor: floorK, y: y,
-            x0: Math.min(lo.x, hi.x), x1: Math.max(lo.x, hi.x), z0: Math.min(lo.z, hi.z), z1: Math.max(lo.z, hi.z),
+            x0: uRect.x0, x1: uRect.x1, z0: uRect.z0, z1: uRect.z1,
             door: P(mid, crossAt + cIn * PWT / 2),
             inX: alongX ? 0 : cIn, inZ: alongX ? cIn : 0,
-            alongX: alongX, partyLo: u > 0, partyHi: u < units - 1,
+            alongX: alongX, partyLo: u > 0, partyHi: u < nBays - 1,
           };
           const plan = CBZ.fitoutUnitPlan(U, seed ^ (n * 131));
           U.plan = plan;
@@ -3047,36 +3317,72 @@
                 { box: h.b.lbox, ox: h.ox, oz: h.oz, len: plan.bed.len, wide: plan.bed.wide, tone: plan.bed.tone || null });
             } catch (e) { rb2 = null; }
             if (rb2 && rb2.beds) for (let q = 0; q < rb2.beds.length; q++) beds.push(rb2.beds[q]);
-            if (rb2 && rb2.beds && rb2.beds[0]) U.bedRec = rb2.beds[0];   // the fit-out puts the tenant in it at night
+            if (rb2 && rb2.beds && rb2.beds[0]) U.bedRec = rb2.beds[0];
           }
           if (plan && plan.kitchen) lootReg(h.ox + plan.kitchen.x, y, h.oz + plan.kitchen.z, "kitchen");
           fitUnits.push(U);
           continue;
         }
         // KITCHEN RUN against the corridor wall, beside the door (fallback path).
-        const kLen = Math.min(UW / 2 - 0.75, 1.6);
+        const bayW = b2 - a;
+        const kLen = Math.min(bayW / 2 - 0.75, 1.6);
         const kOff = 0.62 + kLen / 2;
         const kIn = side < 0 ? -0.42 : 0.42;
         const kp = P(mid - kOff, crossAt + kIn);
-        if (kLen >= 0.7 && inRect(r, kp.x, kp.z, 0.3) && h.clear(kp.x, kp.z, 0.5)) {
+        if (kLen >= 0.7 && inRect(r, kp.x, kp.z, 0.3) && clearAt(kp.x, kp.z, 0.5)) {
           h.b.lbox(kp.x, y + 0.45, kp.z, alongX ? kLen : 0.62, 0.9, alongX ? 0.62 : kLen, P_KIT.body, { cast: false });
           h.b.lbox(kp.x, y + 0.93, kp.z, alongX ? kLen + 0.06 : 0.68, 0.06, alongX ? 0.68 : kLen + 0.06, P_KIT.top, { cast: false });
           lootReg(h.ox + kp.x, y, h.oz + kp.z, "kitchen");
         }
-        replay(plans[key], (u * UW));
       }
     }
     // close the high end of every flat that has no built neighbour past it
+    // (this also cleanly closes the foyer's low flank with a solid collider wall)
     for (let s = 0; s < sides.length; s++) {
       const side = sides[s], key = side < 0 ? "-1" : "1";
-      for (let u = 0; u < units - 1; u++) {
+      for (let u = 0; u < nBays - 1; u++) {
         if (!kept[key][u] || kept[key][u + 1]) continue;
-        const b2 = runLo + (u + 1) * UW;
+        const b2 = bayB[u];
         if (side < 0) wallCross(b2, unitPlanner ? faceLo : crossLo, cLo);
         else wallCross(b2, cHi, unitPlanner ? faceHi : crossHi);
       }
     }
-    if (!live) return { anchors: anchors, beds: beds, units: 0 };
+    if (!live) return null;
+
+    // ---- STOREY-0 FOYER RECT + EAGER DRESSING --------------------------------
+    let foyerRect = null, foyerDress = null;
+    if (floorK === 0 && din && din.nx != null) {
+      if (isLongDoor) {
+        const dk = doorSide < 0 ? "-1" : "1";
+        if (sides.indexOf(doorSide) >= 0 && centerIdx >= 0) {
+          let dLo = centerIdx, dHi = centerIdx;
+          while (dLo > 0 && !kept[dk][dLo - 1]) dLo--;
+          while (dHi < nBays - 1 && !kept[dk][dHi + 1]) dHi++;
+          const fr0 = dLo === 0 ? runFaceLo : bayA[dLo] + PWT / 2;
+          const fr1 = dHi === nBays - 1 ? runFaceHi : bayB[dHi] - PWT / 2;
+          const fc0 = doorSide < 0 ? faceLo : cHi - PWT / 2;
+          const fc1 = doorSide < 0 ? cLo + PWT / 2 : faceHi;
+          const flo = P(fr0, fc0), fhi = P(fr1, fc1);
+          foyerRect = { x0: Math.min(flo.x, fhi.x), x1: Math.max(flo.x, fhi.x), z0: Math.min(flo.z, fhi.z), z1: Math.max(flo.z, fhi.z) };
+        } else {
+          // single-sided rank on opposite side: the door side is open along the full run
+          const fc0 = doorSide < 0 ? faceLo : cHi - PWT / 2;
+          const fc1 = doorSide < 0 ? cLo + PWT / 2 : faceHi;
+          const flo = P(runFaceLo, fc0), fhi = P(runFaceHi, fc1);
+          foyerRect = { x0: Math.min(flo.x, fhi.x), x1: Math.max(flo.x, fhi.x), z0: Math.min(flo.z, fhi.z), z1: Math.max(flo.z, fhi.z) };
+        }
+      } else if (isShortDoor) {
+        const fr0 = doorInRun > 0 ? runFaceLo : bayA[nBays - 1] + PWT / 2;
+        const fr1 = doorInRun > 0 ? bayB[0] - PWT / 2 : runFaceHi;
+        const flo = P(fr0, faceLo), fhi = P(fr1, faceHi);
+        foyerRect = { x0: Math.min(flo.x, fhi.x), x1: Math.max(flo.x, fhi.x), z0: Math.min(flo.z, fhi.z), z1: Math.max(flo.z, fhi.z) };
+      }
+      if (foyerRect) {
+        h.b.lobbyRect0 = { x0: foyerRect.x0, x1: foyerRect.x1, z0: foyerRect.z0, z1: foyerRect.z1 };
+        foyerDress = dressFoyerEager(h, foyerRect, din, y, { floorK: floorK });
+      }
+    }
+
     // the hall itself: one long strip light, which is the whole read from the
     // stairhead — a lit corridor with doors down it.
     ceilingStrip(h.b.lbox(cx(r), y + ceilOff(h, y), cz(r),
@@ -3084,7 +3390,15 @@
       alongX ? 0.3 : Math.min(runLen - 1.0, 14), P.light,
       { emissive: P.light, ei: 0.26, cast: false }));
     RES_TALLY.floors++; RES_TALLY.units += live; RES_TALLY.beds += beds.length;
-    const fit = { units: fitUnits, corridor: { alongX: alongX, runLo: runFaceLo, runHi: runFaceHi, cLo: cLo, cHi: cHi } };
+    const fit = {
+      units: fitUnits,
+      corridor: { alongX: alongX, runLo: runFaceLo, runHi: runFaceHi, cLo: cLo, cHi: cHi },
+      lobby: foyerRect,
+    };
+    if (foyerRect) {
+      fit.foyerEager = true;
+      if (foyerDress && foyerDress.mail) fit.lobbyMail = foyerDress.mail;
+    }
     // (the home's storey is under the roof: its ceiling hangs at a house's
     // height, clear of the wall head where the sun's shadow map lets go)
     if (homeUnit) fit.ceilH = 2.62;
@@ -9339,7 +9653,7 @@
   const PROG_TALLY = Object.create(null);
   CBZ.interiorProgram = function (name, room, ctx) {
     armReset();                        // see armReset: propuse.js parses AFTER this file
-    const h = host(ctx);
+    const h = host(ctx, room);
     const fn = PROGRAMS[name];
     if (!h || !fn || !room) return null;
     if (!(room.x1 - room.x0 > 2) || !(room.z1 - room.z0 > 2)) return null;   // degenerate plate
@@ -9352,6 +9666,7 @@
     // floor at 0 and keeps it)
     if (r.y < 0.1 && h.b && Array.isArray(h.b.floorTops) && h.b.floorTops[0] != null) r.y = h.b.floorTops[0];
     if (!(r.x1 - r.x0 > 2) || !(r.z1 - r.z0 > 2)) return null;
+    if (h.floorK == null) h.floorK = r && r.y > 0.5 ? Math.max(0, Math.round(r.y / (h.fh || 3.2))) : 0;
     // THE SHELL IS THE LAW — every box this program draws (its own, roombuild's
     // planner pieces, furniture.js's kit) goes through the host's lbox, so one
     // wrap here covers all three and no program has to know the rule exists.

@@ -322,6 +322,83 @@
     void b;
   }
 
+  // ---- building-local keepClear / stair / lift helpers ---------------------
+  function pushKeepClear(b, r) {
+    if (!b || !r) return;
+    const x0 = Math.min(r.x0, r.x1), x1 = Math.max(r.x0, r.x1);
+    const z0 = Math.min(r.z0, r.z1), z1 = Math.max(r.z0, r.z1);
+    if (!(x1 - x0 > 0.01 && z1 - z0 > 0.01)) return;
+    const list = b.keepClear || (b.keepClear = []);
+    for (let i = 0; i < list.length; i++) {
+      const q = list[i];
+      if (q && q.x0 != null && Math.abs(q.x0 - x0) < 0.02 && Math.abs(q.x1 - x1) < 0.02 &&
+          Math.abs(q.z0 - z0) < 0.02 && Math.abs(q.z1 - z1) < 0.02) return;
+    }
+    list.push({ x0: x0, x1: x1, z0: z0, z1: z1, local: true });
+  }
+  function ldToLocalRect(F, l0, l1, d0, d1) {
+    const ax = F.tx * l0 + F.inx * d0, az = F.tz * l0 + F.inz * d0;
+    const bx = F.tx * l1 + F.inx * d1, bz = F.tz * l1 + F.inz * d1;
+    return { x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz) };
+  }
+  function localRectToLD(F, r) {
+    const lA = r.x0 * F.tx + r.z0 * F.tz, lB = r.x1 * F.tx + r.z1 * F.tz;
+    const dA = r.x0 * F.inx + r.z0 * F.inz, dB = r.x1 * F.inx + r.z1 * F.inz;
+    return { l0: Math.min(lA, lB), l1: Math.max(lA, lB), d0: Math.min(dA, dB), d1: Math.max(dA, dB) };
+  }
+  function liftLocalRect(b) {
+    if (!b || b.frame) return null;
+    const pk = (CBZ.cityLiftPeek && CBZ.cityLiftPeek(b)) || null;
+    if (pk && pk.f) {
+      const wt = b.wt != null ? b.wt : 0.4;
+      const f = pk.f, V = pk.V || { half: 1.45, dep: 2.2 };
+      const hl = (V.half || 1.45) + 0.15, dep = (V.dep || 2.2) + 0.85;
+      const ax = f.px - f.nx * wt + f.tx * (pk.lat - hl), az = f.pz - f.nz * wt + f.tz * (pk.lat - hl);
+      const cx = f.px - f.nx * (wt + dep) + f.tx * (pk.lat + hl), cz = f.pz - f.nz * (wt + dep) + f.tz * (pk.lat + hl);
+      return { x0: Math.min(ax, cx), x1: Math.max(ax, cx), z0: Math.min(az, cz), z1: Math.max(az, cz) };
+    }
+    const sr = b.shaftRects || [];
+    const spR = b.stairPlan && b.stairPlan.rect;
+    for (let i = 0; i < sr.length; i++) if (sr[i] && sr[i] !== spR) return sr[i];
+    return null;
+  }
+  // Remove any pre-existing generic brown shop counter (e.g. towngen.js or
+  // buildings.js) standing inside our back-of-house band before building BOH.
+  function clearOldCounter(b, F, bohDep) {
+    if (!b || !Array.isArray(b.colliders)) return 0;
+    let n = 0;
+    for (let i = b.colliders.length - 1; i >= 0; i--) {
+      const c = b.colliders[i];
+      if (!c || c.door || c.grille || c.crown) continue;
+      if (!(c.y0 <= F.slab + 0.25 && c.y1 >= 0.95 && c.y1 <= 1.38)) continue;
+      const cx = (c.minX + c.maxX) / 2, cz = (c.minZ + c.maxZ) / 2;
+      const ld = toLD(F, cx, cz);
+      if (ld.dep < bohDep - 0.55 || ld.dep > F.hDeep - 0.1) continue;
+      b.colliders.splice(i, 1);
+      if (CBZ.colliders) { const ci = CBZ.colliders.indexOf(c); if (ci >= 0) CBZ.colliders.splice(ci, 1); }
+      if (c.ref && c.ref.isMesh) {
+        if (!(CBZ.batchWallHide && CBZ.batchWallHide(c.ref))) c.ref.visible = false;
+      }
+      n++;
+    }
+    if (n && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    return n;
+  }
+  // True iff segment (aLat,aDep)->(bLat,bDep) crosses wallDep strictly inside
+  // one of the solid partition segments [[s0, s1], ...].
+  function segCrossesSolidWall(aLat, aDep, bLat, bDep, wallDep, segs) {
+    const denom = bDep - aDep;
+    if (Math.abs(denom) < 1e-4) return false;
+    const t = (wallDep - aDep) / denom;
+    if (!(t > 0.001 && t < 0.999)) return false;
+    const cLat = aLat + t * (bLat - aLat);
+    for (let i = 0; i < segs.length; i++) {
+      const s0 = segs[i][0], s1 = segs[i][1];
+      if (s1 - s0 > 0.08 && cLat >= s0 + 0.02 && cLat <= s1 - 0.02) return true;
+    }
+    return false;
+  }
+
   // ============================================================
   //  LAYOUT (eager, once per casino): where every table, machine, stool and
   //  counter stands, plus the colliders/seats/staff that must exist while
@@ -332,7 +409,7 @@
     if (!b || !b.w || !b.d) return 0;
     const F = frameOf(lot);
     if (F.hDeep < 4 || F.hTan < 3.5) return 0;
-    const L = { F: F, tables: [], slots: [], stools: [], bar: null, cage: null, lamps: [] };
+    const L = { F: F, tables: [], slots: [], stools: [], bar: null, cage: null, boh: null, lamps: [] };
     const occ = [];
     const take = function (l0, l1, d0, d1) { occ.push([Math.min(l0, l1), Math.max(l0, l1), Math.min(d0, d1), Math.max(d0, d1)]); };
     const free = function (l0, l1, d0, d1) {
@@ -351,52 +428,310 @@
     };
     const seat = function (lat, dep, dLat, dDep, h) {
       const p = W(F, lat, dep);
-      L.stools.push({ x: p.x, z: p.z, yaw: yawOf(F, dLat, dDep), h: h });
-      if (CBZ.propRegisterSeat) CBZ.propRegisterSeat(p.x, F.ff, p.z, yawOf(F, dLat, dDep), "stool", lot, { cushion: h, floorBelow: 0 });
+      const yaw = yawOf(F, dLat, dDep);
+      L.stools.push({ x: p.x, z: p.z, yaw: yaw, h: h });
+      const rec = CBZ.propRegisterSeat ? CBZ.propRegisterSeat(p.x, F.ff, p.z, yaw, "stool", lot, { cushion: h, floorBelow: 0 }) : null;
+      return { x: p.x, z: p.z, yaw: yaw, rec: rec };
     };
+    const tableStools = [], slotStools = [], barStools = [];
     const staff = [];
-    // the entry lane
-    take(-1.4, 1.4, -F.hDeep, -F.hDeep + 3.0);
 
-    // ---- THE COUNT ROOM first: everything else lays out around it ----------
-    if (CBZ.cityVaultRoom && CBZ.CONFIG.CASINO_VAULT_V1 !== false) {
-      try {
-        CBZ.cityVaultRoom(lot, { tier: "count", kind: "casino", name: (b.name || "the house") + " count room",
-          till: { src: lot, point: "vault" }, lat: (h01(lot.cx, lot.cz, "cntlat") < 0.5 ? -1 : 1) * 2.0 });
-      } catch (e) { /* no room for one in this shell */ }
-      const V = lot._vaultRoom;
-      if (V) {
-        // its rect, and the floor in front of its door, in this frame
-        const c0 = W(F, 0, 0);
-        const lx = V.plx + (V.inx || 0) * V.rd / 2, lz = V.plz + (V.inz || 0) * V.rd / 2;
-        const cen = toLD(F, F.ox + lx, F.oz + lz);
-        const alongLat = Math.abs((V.inx || 0) * F.tx + (V.inz || 0) * F.tz) > 0.5;   // does the room run along our lateral?
-        const hl = alongLat ? V.rd / 2 : V.rw / 2, hd = alongLat ? V.rw / 2 : V.rd / 2;
-        take(cen.lat - hl - 0.4, cen.lat + hl + 0.4, cen.dep - hd - 0.4, cen.dep + hd + 0.4);
-        const dr = toLD(F, V.x - (V.inx || 0) * 1.2, V.z - (V.inz || 0) * 1.2);
-        take(dr.lat - 1.3, dr.lat + 1.3, dr.dep - 1.3, dr.dep + 1.3);
-        staff.push({ x: V.rx, z: V.rz, face: Math.atan2(-V.inx, -V.inz), job: "count clerk", pose: "table",
-                     id: "count", wealth: 0.44, outfit: 0x2a2620, vault: V.id });
-        void c0;
+    // Street door lateral position + entry lane
+    const rawDoorLat = b.localDoor ? (b.localDoor.x * F.tx + b.localDoor.z * F.tz)
+      : (b.door && b.door.x != null ? toLD(F, b.door.x, b.door.z).lat : 0);
+    const doorLat = Math.max(-(F.hTan - 1.0), Math.min(F.hTan - 1.0, rawDoorLat || 0));
+    take(doorLat - 1.4, doorLat + 1.4, -F.hDeep, -F.hDeep + 3.0);
+
+    // Reserve any stair core + stair mouth immediately so nothing cuts across them
+    const stR = (b.stairPlan && b.stairPlan.rect) ? localRectToLD(F, b.stairPlan.rect) : null;
+    const stMouth = (b.stairPlan && b.stairPlan.mouth) ? localRectToLD(F, b.stairPlan.mouth) : null;
+    if (stR) take(stR.l0 - 0.15, stR.l1 + 0.15, stR.d0 - 0.15, stR.d1 + 0.15);
+    if (stMouth) take(stMouth.l0 - 0.15, stMouth.l1 + 0.15, stMouth.d0 - 0.15, stMouth.d1 + 0.15);
+    const stSide = stR ? (((stR.l0 + stR.l1) / 2 >= 0) ? 1 : -1) : 0;
+    const stInner = stR ? (stSide > 0 ? stR.l0 : stR.l1) : 0;
+
+    // If a lift is already built on this shell, reserve its footprint up front
+    const preLiftRect = liftLocalRect(b);
+    if (preLiftRect && b.lift) {
+      const lf = localRectToLD(F, preLiftRect);
+      take(lf.l0 - 0.15, lf.l1 + 0.15, lf.d0 - 0.15, lf.d1 + 0.15);
+    }
+
+    // ---- BACK-OF-HOUSE (BOH) BAND + SCREENED COUNT ROOM --------------------
+    // A full-height solid partition separates the public gaming floor from the
+    // back-of-house corridor & count room. When a stair core sits in a back
+    // corner, the BOH partition terminates cleanly against the stair core's
+    // solid inner wall so the stair mouth stays open to the public floor and
+    // the count room sits in the opposite back corner with its vault door
+    // facing sideways across the BOH corridor — ZERO sightline from the street
+    // door to any safe or count-room door.
+    const PT = 0.24, DOOR_W = 1.0, DOOR_H = 2.15;
+    const totalDepth = 2 * F.hDeep;
+    let countSide = stR ? -stSide : (h01(lot.cx, lot.cz, "cntlat") < 0.5 ? -1 : 1);
+    let bohD = totalDepth >= 11.5
+      ? Math.min(4.4, Math.max(3.3, totalDepth - 8.2))
+      : Math.min(3.8, Math.max(3.1, totalDepth * 0.34));
+    if (stR) {
+      // Keep BOH partition behind stR.d0 so it meets the stair shaft wall cleanly
+      const maxToStair = F.hDeep - stR.d0 - 0.05;
+      if (maxToStair >= 3.0) bohD = Math.min(bohD, maxToStair);
+    }
+    const bohDep = F.hDeep - bohD;
+    const computeBoh = function (cSide) {
+      const bL0 = stR ? Math.min(cSide * F.hTan, stInner) : -F.hTan;
+      const bL1 = stR ? Math.max(cSide * F.hTan, stInner) : F.hTan;
+      const bW = bL1 - bL0;
+      const wRw = Math.min(4.0, Math.max(3.0, bohD - 0.32));
+      const wRd = Math.min(4.2, Math.max(2.65, Math.min(bW - 2.25, F.hTan * 0.52)));
+      const vDoorLat = cSide * (F.hTan - wRd);
+      const vDoorDep = F.hDeep - wRw / 2 - 0.15;
+      const farEnd = cSide > 0 ? bL0 : bL1;
+      const corrEdge = vDoorLat - cSide * 0.85;
+      const minD = Math.min(farEnd, corrEdge) + DOOR_W / 2 + 0.18;
+      const maxD = Math.max(farEnd, corrEdge) - DOOR_W / 2 - 0.18;
+      let sdLat = farEnd + cSide * 0.95;
+      if (minD <= maxD) sdLat = Math.max(minD, Math.min(maxD, sdLat));
+      else sdLat = (farEnd + corrEdge) / 2;
+      const makeSegs = function (sl) {
+        const out = [];
+        if (sl - DOOR_W / 2 - bL0 > 0.1) out.push([bL0, sl - DOOR_W / 2]);
+        if (bL1 - (sl + DOOR_W / 2) > 0.1) out.push([sl + DOOR_W / 2, bL1]);
+        return out;
+      };
+      // Pick the staff-door position away from entry sightline that guarantees
+      // the ray (street door -> vault door) strikes solid partition wall.
+      const tryLats = [sdLat];
+      if (minD <= maxD) {
+        tryLats.push(cSide > 0 ? minD : maxD);
+        tryLats.push(cSide > 0 ? maxD : minD);
+        tryLats.push((minD + maxD) / 2);
+      }
+      let bestLat = sdLat, bestSegs = makeSegs(sdLat), bestOk = false;
+      for (let ti = 0; ti < tryLats.length; ti++) {
+        const cl = tryLats[ti], sg = makeSegs(cl);
+        const ok = segCrossesSolidWall(doorLat, -F.hDeep, vDoorLat, vDoorDep, bohDep, sg);
+        if (ok && (!bestOk || Math.abs(cl - doorLat) > Math.abs(bestLat - doorLat))) {
+          bestLat = cl; bestSegs = sg; bestOk = true;
+        }
+      }
+      return { cSide: cSide, bL0: bL0, bL1: bL1, bW: bW, wRw: wRw, wRd: wRd,
+               vDoorLat: vDoorLat, vDoorDep: vDoorDep, sdLat: bestLat, segs: bestSegs, losOk: bestOk };
+    };
+    let BOH = computeBoh(countSide);
+    if (!BOH.losOk && !stR) {
+      const flipped = computeBoh(-countSide);
+      if (flipped.losOk) { countSide = -countSide; BOH = flipped; }
+    }
+    const bohL0 = BOH.bL0, bohL1 = BOH.bL1, bohW = BOH.bW;
+    const staffDoorLat = BOH.sdLat, bohSegs = BOH.segs;
+
+    // Remove any generic back-wall counter sitting inside our BOH zone
+    clearOldCounter(b, F, bohDep);
+
+    // Draw full-height solid BOH partition walls + staff door + rear window liner
+    let bohDoorId = null, cageGateId = null;
+    if (typeof b.lbox === "function") {
+      const topY = (b.floorTops && b.floorTops[1] != null) ? (b.floorTops[1] - 0.04) : (F.slab + (b.FH > 2.4 ? b.FH : 3.2) - 0.04);
+      const BOH_WALL = 0x4a1d22, LINER = 0x3a3e46;
+      const SOLID = { solid: true, los: true, cast: false };
+      const wallBox = function (l0, l1, d0, d1, y0, y1, hex) {
+        if (Math.abs(l1 - l0) < 0.04 || Math.abs(d1 - d0) < 0.04 || y1 - y0 < 0.04) return null;
+        const r = ldToLocalRect(F, l0, l1, d0, d1);
+        return b.lbox((r.x0 + r.x1) / 2, (y0 + y1) / 2, (r.z0 + r.z1) / 2, r.x1 - r.x0, y1 - y0, r.z1 - r.z0, hex, SOLID);
+      };
+      // Front BOH partition (left/right of staff door + header over doorway)
+      for (let si = 0; si < bohSegs.length; si++) {
+        wallBox(bohSegs[si][0], bohSegs[si][1], bohDep - PT / 2, bohDep + PT / 2, F.slab, topY, BOH_WALL);
+      }
+      wallBox(staffDoorLat - DOOR_W / 2, staffDoorLat + DOOR_W / 2, bohDep - PT / 2, bohDep + PT / 2, F.slab + DOOR_H, topY, BOH_WALL);
+      // When abutting a stair core, seal the BOH end wall flush to the stair face
+      if (stR) {
+        wallBox(stInner - stSide * 0.20, stInner, bohDep - PT / 2, F.hDeep, F.slab, topY, BOH_WALL);
+      }
+      // Solid back-wall liner across BOH so street/alley windows never expose the count room
+      wallBox(bohL0, bohL1, F.hDeep - 0.20, F.hDeep, F.slab, topY, LINER);
+      L.boh = { bohDep: bohDep, bohL0: bohL0, bohL1: bohL1, segs: bohSegs, staffDoorLat: staffDoorLat, doorW: DOOR_W, doorH: DOOR_H, pt: PT };
+
+      // Hang the ONE staff-only door (locked to public; keyable or forceable for heists)
+      if (CBZ.cityUnitDoors && CBZ.cityUnitDoors.add) {
+        const dp = W(F, staffDoorLat, bohDep);
+        const runX = Math.abs(F.tx) > 0.5;
+        const dCol = {
+          minX: dp.x - (runX ? DOOR_W / 2 : 0.06), maxX: dp.x + (runX ? DOOR_W / 2 : 0.06),
+          minZ: dp.z - (runX ? 0.06 : DOOR_W / 2), maxZ: dp.z + (runX ? 0.06 : DOOR_W / 2),
+          y0: F.slab, y1: F.slab + DOOR_H, door: true,
+        };
+        if (CBZ.colliderAdd) CBZ.colliderAdd(dCol); else if (CBZ.colliders) CBZ.colliders.push(dCol);
+        const root = (b && b.group && b.group.parent) || (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
+        bohDoorId = "casino-boh:" + Math.round(dp.x * 10) + ":" + Math.round(dp.z * 10);
+        const doorIdRef = bohDoorId;
+        const woodMat = CBZ.cmat ? CBZ.cmat(0x2c1b12) : new THREE.MeshLambertMaterial({ color: 0x2c1b12 });
+        const brassMat = CBZ.cmat ? CBZ.cmat(0xc9a24a) : new THREE.MeshLambertMaterial({ color: 0xc9a24a });
+        const D = CBZ.cityUnitDoors;
+        D.add({
+          id: bohDoorId, label: "Staff Only", x: dp.x, z: dp.z, floorY: F.ff, col: dCol, root: root,
+          runX: runX, w: DOOR_W - 0.04, h: DOOR_H, hex: 0x2c1b12, hinge: -1, side: 1, noForce: false,
+          free: function () { return !!(CBZ.cityKeys && CBZ.cityKeys.has && CBZ.cityKeys.has(doorIdRef)); },
+          leaf: function (Lw, Hh, hf) {
+            const grp = new THREE.Group();
+            const G = D.leafGeometry ? D.leafGeometry(Lw, Hh, hf) : null;
+            if (G) {
+              const wm = new THREE.Mesh(G.wood, woodMat); wm.receiveShadow = true;
+              const bm = new THREE.Mesh(G.brass, brassMat); bm.receiveShadow = true;
+              grp.add(wm, bm);
+            } else {
+              const slab = new THREE.Mesh(new THREE.BoxGeometry(Lw, Hh, 0.05), woodMat);
+              slab.position.set(Lw / 2, Hh / 2, 0); grp.add(slab);
+              const handle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.08), brassMat);
+              handle.position.set(Lw - 0.11, 1.02, 0); grp.add(handle);
+            }
+            const plate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.09, 0.014), brassMat);
+            plate.position.set(Lw / 2, 1.56, -0.032 * hf); grp.add(plate);
+            return grp;
+          },
+        });
       }
     }
 
-    // ---- THE CAGE: the room's own counter (the clerk behind it is the cashier)
-    const KIT = CBZ.storeFixtureKit;
-    const C = KIT ? KIT.counterOf(lot) : null;
-    if (C) {
-      const cc = toLD(F, C.x, C.z);
-      const along = Math.abs(C.tx * F.tx + C.tz * F.tz) > 0.5;
-      const hl = (along ? Math.max(C.w, C.d) : Math.min(C.w, C.d)) / 2, hd = (along ? Math.min(C.w, C.d) : Math.max(C.w, C.d)) / 2;
-      take(cc.lat - hl - 0.4, cc.lat + hl + 0.4, cc.dep - hd - 1.2, F.hDeep);      // counter, queue, clerk side
-      L.cage = { x: C.x, z: C.z, C: C };
-      lot._cageSpot = { x: C.x, z: C.z, y: F.slab };
-      try { cageSolid(lot, F, L.cage, cc, hd); } catch (e) {}
+    // Reserve the entire BOH band + staff door approach so gaming floor stays out
+    take(bohL0 - 0.15, bohL1 + 0.15, bohDep - PT / 2 - 0.25, F.hDeep);
+    take(staffDoorLat - 1.15, staffDoorLat + 1.15, bohDep - 1.5, bohDep + 1.2);
+    pushKeepClear(b, ldToLocalRect(F, bohL0 - 0.1, bohL1 + 0.1, bohDep - PT / 2 - 0.25, F.hDeep));
+    pushKeepClear(b, ldToLocalRect(F, staffDoorLat - 1.0, staffDoorLat + 1.0, bohDep - 1.4, bohDep + 0.4));
+
+    // ---- THE COUNT ROOM INSIDE THE BOH (side-facing, screened from door) ---
+    let vaultRec = null, fallbackSafe = null;
+    if (CBZ.cityVaultRoom && CBZ.CONFIG.CASINO_VAULT_V1 !== false && bohW >= 4.9 && bohD >= 3.2) {
+      try {
+        vaultRec = CBZ.cityVaultRoom(lot, {
+          tier: "count", kind: "casino", face: "side", side: countSide,
+          bohD: bohD, rd: BOH.wRd, rw: BOH.wRw,
+          name: (b.name || "the house") + " count room",
+          till: { src: lot, point: "vault" },
+        });
+      } catch (e) { vaultRec = null; }
+    }
+    if (vaultRec) {
+      const V = vaultRec;
+      // Escort route (keepers.js): gaming floor -> staff door -> BOH corridor -> vault door
+      V.route = function (px, pz) {
+        const cur = toLD(F, px, pz);
+        const way = [];
+        if (cur.dep < bohDep) {
+          way.push(W(F, staffDoorLat, bohDep - 0.95));
+          way.push(W(F, staffDoorLat, bohDep + 0.95));
+        }
+        way.push({ x: V.x - V.inx * 0.85, z: V.z - V.inz * 0.85 });
+        return way;
+      };
+      // Count clerk stationed inside the BOH corridor just outside the vault door
+      const clkX = V.x - V.inx * 1.1, clkZ = V.z - V.inz * 1.1;
+      staff.push({ x: clkX, z: clkZ, face: Math.atan2(-V.inx, -V.inz), job: "count clerk", pose: "table",
+                   id: "count", wealth: 0.44, outfit: 0x2a2620, vault: V.id, keys: [V.id, bohDoorId] });
+    } else if (CBZ.citySafe && b.group) {
+      // Compact shell fallback: real floor/strong safe tucked deep inside the BOH
+      const sfLat = countSide * (F.hTan - 0.72), sfDep = F.hDeep - 0.85;
+      const sfLocal = W(F, sfLat, sfDep);
+      try {
+        fallbackSafe = CBZ.citySafe({
+          parent: b.group, lx: sfLocal.x - F.ox, ly: F.ff, lz: sfLocal.z - F.oz,
+          yaw: yawOf(F, -countSide, 0),
+          toWorld: function (lx, lz) { return { x: F.ox + lx, z: F.oz + lz }; },
+          gy: 0, floorY: F.ff, grade: "strong", of: 18000, refillDays: 3,
+          name: (b.name || "Casino") + " BOH safe", venue: "casino",
+          id: "casino-safe:" + Math.round(lot.cx) + "," + Math.round(lot.cz),
+        });
+      } catch (e) { fallbackSafe = null; }
+    }
+
+    // Dev-only LOS sanity check: street-door centre -> count-room/safe door
+    // MUST intersect a solid segment of the BOH partition.
+    {
+      const tgt = vaultRec ? { x: vaultRec.x, z: vaultRec.z } : (fallbackSafe ? { x: fallbackSafe.x, z: fallbackSafe.z } : null);
+      if (tgt) {
+        const tLD = toLD(F, tgt.x, tgt.z);
+        if (!segCrossesSolidWall(doorLat, -F.hDeep, tLD.lat, tLD.dep, bohDep, bohSegs)) {
+          if (typeof console !== "undefined" && console.warn) {
+            console.warn("[casino BOH] street-door LOS check did not hit solid partition on", b.name || (lot.cx + "," + lot.cz));
+          }
+        }
+      }
+    }
+
+    // ---- THE CASHIER CAGE: on the PUBLIC HALL face of the BOH partition ----
+    // Positioned against the solid partition run away from the staff door,
+    // never overlapping the count room or BOH corridor.
+    {
+      const solidLo = countSide < 0 ? (bohL0 + 0.35) : (staffDoorLat + DOOR_W / 2 + 0.45);
+      const solidHi = countSide < 0 ? (staffDoorLat - DOOR_W / 2 - 0.45) : (bohL1 - 0.35);
+      const solidSpan = solidHi - solidLo;
+      const wallFace = bohDep - PT / 2;
+      const cageD = 0.78;
+      let cageBack = 1.48;                                      // room for cashier + 0.92 m side gate
+      if (wallFace - cageBack - cageD - (-F.hDeep) < 3.2) cageBack = 1.15;
+      const cageDep = wallFace - cageBack - cageD / 2;
+      if (solidSpan >= 2.2 && cageDep - cageD / 2 > -F.hDeep + 2.4) {
+        const cageW = Math.min(4.2, Math.max(2.2, solidSpan - 0.6));
+        const cageLat = (solidLo + solidHi) / 2;
+        const cp = W(F, cageLat, cageDep);
+        const alongX = Math.abs(F.inx) > 0.5;
+        const cw = alongX ? cageD : cageW, cd = alongX ? cageW : cageD;
+        if (typeof b.lbox === "function") {
+          b.lbox(cp.x - F.ox, F.slab + 0.6, cp.z - F.oz, cw, 1.2, cd, 0x2a1c14, { solid: true, cast: false });
+        }
+        const C = { x: cp.x, z: cp.z, w: cw, d: cd, top: F.slab + 1.2, tx: F.tx, tz: F.tz, inx: F.inx, inz: F.inz };
+        const cc = { lat: cageLat, dep: cageDep };
+        const hl = cageW / 2, hd = cageD / 2;
+        take(cageLat - hl - 0.45, cageLat + hl + 0.45, cageDep - hd - 1.25, wallFace + 0.1);
+        pushKeepClear(b, ldToLocalRect(F, cageLat - hl - 0.3, cageLat + hl + 0.3, cageDep - hd - 0.9, wallFace + 0.1));
+        L.cage = { x: C.x, z: C.z, C: C };
+        lot._cageSpot = { x: C.x, z: C.z, y: F.slab };
+        try { cageGateId = cageSolid(lot, F, L.cage, cc, hd, wallFace, -countSide) || null; } catch (e) {}
+        // Move the branch cashier/vendor right behind the new cage counter
+        const vp = W(F, cageLat, cageDep + hd + 0.55);
+        const vFace = yawOf(F, 0, -1);
+        b.vendorSpot = { x: vp.x, z: vp.z, face: vFace };
+        if (b.vendor && !b.vendor.dead && b.vendor.pos) {
+          b.vendor.pos.x = vp.x; b.vendor.pos.z = vp.z;
+          if (b.vendor.group && b.vendor.group.position) {
+            b.vendor.group.position.x = vp.x; b.vendor.group.position.z = vp.z; b.vendor.group.rotation.y = vFace;
+          }
+        }
+        // Keep fitout's pendant lights & counter CCTV aligned with the real cage
+        if (CBZ.fitoutSiteOf) {
+          const site = CBZ.fitoutSiteOf(b);
+          const f0 = site && site.floors && site.floors[0];
+          if (f0 && f0.info) f0.info.counter = { x: cp.x - F.ox, z: cp.z - F.oz, w: cw, d: cd };
+        }
+        // Exact register position on the cage counter for till interactions
+        const rp = W(F, cageLat - hl + 0.55, cageDep);
+        b.registerPos = { x: rp.x, y: F.slab + 1.15, z: rp.z, outX: F.inx, outZ: F.inz, width: 0.44, height: 0.11, depth: 0.34 };
+      }
+    }
+
+    // If an unbuilt liftPick already exists and does NOT clash with BOH/cage,
+    // reserve its footprint so slots/bar/tables avoid it; if it clashes, drop
+    // the stale pick so elevators.js re-picks clear of b.keepClear.
+    if (preLiftRect && !b.lift) {
+      const kList = b.keepClear || [];
+      let clashes = false;
+      for (let ki = 0; ki < kList.length; ki++) {
+        const q = kList[ki];
+        if (q && q.x0 != null && preLiftRect.x0 < q.x1 + 0.1 && preLiftRect.x1 > q.x0 - 0.1 &&
+            preLiftRect.z0 < q.z1 + 0.1 && preLiftRect.z1 > q.z0 - 0.1) { clashes = true; break; }
+      }
+      if (clashes && b.group && b.group.userData && b.group.userData.liftPick !== undefined) {
+        delete b.group.userData.liftPick;
+      } else if (!clashes) {
+        const lf = localRectToLD(F, preLiftRect);
+        take(lf.l0 - 0.15, lf.l1 + 0.15, lf.d0 - 0.15, lf.d1 + 0.15);
+      }
     }
 
     // ---- SLOT BANKS: a wall row, then a back-to-back island if the room is wide
     const s = h01(lot.cx, lot.cz, "slotside") < 0.5 ? -1 : 1;
-    const slotAt = function (lat, dep, dLat) {
+    let slotWallD0 = 1e9, slotWallD1 = -1e9, slotIslD0 = 1e9, slotIslD1 = -1e9;
+    const slotAt = function (lat, dep, dLat, isIsland) {
       if (!free(lat - 0.36, lat + 0.36, dep - 0.34, dep + 0.34)) return false;
       const sl = lat + dLat * 0.75;                              // the stool in front of it
       if (!free(sl - 0.3, sl + 0.3, dep - 0.3, dep + 0.3)) return false;
@@ -405,34 +740,50 @@
       L.slots.push({ x: p.x, z: p.z, yaw: yawOf(F, dLat, 0), hue: L.slots.length });
       CBZ._casinoSlots.push({ x: p.x, y: F.ff != null ? F.ff : F.slab, z: p.z, yaw: yawOf(F, dLat, 0), kind: "sl", lot: lot });
       collide(lat - 0.3, lat + 0.3, dep - 0.3, dep + 0.3, 1.9);
-      seat(sl, dep, -dLat, 0, 0.68);
+      const stRec = seat(sl, dep, -dLat, 0, 0.68);
+      if (stRec) slotStools.push(stRec);
+      if (isIsland) { if (dep < slotIslD0) slotIslD0 = dep; if (dep > slotIslD1) slotIslD1 = dep; }
+      else { if (dep < slotWallD0) slotWallD0 = dep; if (dep > slotWallD1) slotWallD1 = dep; }
       return true;
     };
     const wallLat = s * (F.hTan - 0.38);
-    for (let d = -F.hDeep + 3.2; d <= F.hDeep - 0.5 && L.slots.length < 10; d += 0.74) slotAt(wallLat, d, -s);
+    for (let d = -F.hDeep + 3.2; d <= bohDep - 0.8 && L.slots.length < 10; d += 0.74) slotAt(wallLat, d, -s, false);
+    if (slotWallD0 <= slotWallD1) {
+      pushKeepClear(b, ldToLocalRect(F, s * F.hTan, s * (F.hTan - 1.55), slotWallD0 - 0.4, slotWallD1 + 0.4));
+    }
     if (F.hTan >= 6.2) {
       const iLat = s * (F.hTan - 3.1);
-      const nIsland = Math.min(6, Math.floor((F.hDeep * 2 - 6) / 0.74));
+      const nIsland = Math.min(6, Math.floor((bohDep + F.hDeep - 4.4) / 0.74));
       for (let i = 0; i < nIsland; i++) {
         const d = -F.hDeep + 3.6 + i * 0.74;
+        if (d > bohDep - 1.0) break;
         if (!free(iLat - 0.7, iLat + 0.7, d - 0.35, d + 0.35)) continue;
-        slotAt(iLat + s * 0.37, d, s);                          // faces the wall row across its aisle
-        slotAt(iLat - s * 0.37, d, -s);                         // faces the pit
+        slotAt(iLat + s * 0.37, d, s, true);                     // faces the wall row across its aisle
+        slotAt(iLat - s * 0.37, d, -s, true);                    // faces the pit
+      }
+      if (slotIslD0 <= slotIslD1) {
+        pushKeepClear(b, ldToLocalRect(F, iLat - 1.45, iLat + 1.45, slotIslD0 - 0.4, slotIslD1 + 0.4));
       }
     }
 
     // ---- THE BAR: the other side wall, toward the back ----------------------
-    const bs = -s, BL = Math.min(4.2, F.hDeep * 0.9);
-    for (let d = F.hDeep - 0.8 - BL / 2; d > -F.hDeep + 3.5 + BL / 2 && !L.bar; d -= 0.5) {
+    const bs = -s;
+    const barHallSpan = Math.max(2.4, (bohDep + F.hDeep) - 3.8);
+    const BL = Math.min(4.2, barHallSpan * 0.72);
+    for (let d = bohDep - 0.8 - BL / 2; d > -F.hDeep + 3.0 + BL / 2 && !L.bar; d -= 0.5) {
       const wallL = bs * F.hTan, cLat = bs * (F.hTan - 1.35);
       if (!free(wallL, bs * (F.hTan - 2.4), d - BL / 2 - 0.3, d + BL / 2 + 0.3)) continue;
       take(wallL, bs * (F.hTan - 2.4), d - BL / 2 - 0.3, d + BL / 2 + 0.3);
+      pushKeepClear(b, ldToLocalRect(F, wallL, bs * (F.hTan - 2.4), d - BL / 2 - 0.3, d + BL / 2 + 0.3));
       const bb = W(F, bs * F.hTan, d), ct = W(F, cLat, d);
       L.bar = { bb: bb, ct: ct, len: BL, yaw: yawOf(F, -bs, 0), cLat: cLat, dep: d, bs: bs };
       collide(bs * (F.hTan - 0.5), wallL, d - BL / 2, d + BL / 2, 2.4);                  // back bar
       collide(cLat - 0.3, cLat + 0.3, d - BL / 2, d + BL / 2, 1.1);                        // counter
       const n = Math.floor((BL - 0.4) / 0.65);
-      for (let i = 0; i < n; i++) seat(cLat - bs * 0.72, d - BL / 2 + 0.4 + (i + 0.5) * ((BL - 0.8) / n), bs, 0, 0.78);
+      for (let i = 0; i < n; i++) {
+        const stRec = seat(cLat - bs * 0.72, d - BL / 2 + 0.4 + (i + 0.5) * ((BL - 0.8) / n), bs, 0, 0.78);
+        if (stRec) barStools.push(stRec);
+      }
       const bt = W(F, bs * (F.hTan - 0.75), d);
       staff.push({ x: bt.x, z: bt.z, face: yawOf(F, -bs, 0), job: "bartender", pose: "table", id: "bar", wealth: 0.36, outfit: 0x5a3a22 });
     }
@@ -441,7 +792,7 @@
     const roll = h01(lot.cx, lot.cz, 7734);
     const want = Math.min(6, 2 + Math.floor(roll * 3) + (F.hTan * F.hDeep > 60 ? 2 : 0));
     const cands = [];
-    for (let d = -F.hDeep + 4.4; d <= F.hDeep - 1.8; d += 3.5)
+    for (let d = -F.hDeep + 4.4; d <= bohDep - 1.8; d += 3.5)
       for (let lat = -(F.hTan - 2.2); lat <= F.hTan - 2.2 + 1e-6; lat += 3.4) cands.push([lat, d]);
     cands.sort(function (a, b2) { return (Math.abs(a[0]) + Math.abs(a[1]) * 0.6) - (Math.abs(b2[0]) + Math.abs(b2[1]) * 0.6); });
     for (let i = 0; i < cands.length && L.tables.length < want; i++) {
@@ -458,38 +809,112 @@
       CBZ._casinoTables.push({ x: p.x, y: F.ff != null ? F.ff : F.slab, z: p.z, yaw: T.yaw, kind: roulette ? "rl" : "bj", lot: lot });
       collide(lat - (roulette ? 1.3 : 1.0), lat + (roulette ? 1.3 : 1.0), d - (roulette ? 0.62 : 0.47), d + (roulette ? 0.62 : 0.45), 0.95);
       // stools: an arc on the players' side (blackjack), both long sides (roulette)
+      const thisTableStools = [];
       if (!roulette) {
         for (let j = 0; j < 5; j++) {
           const a = Math.PI * (0.15 + 0.7 * j / 4);
           const sl = lat - Math.cos(a) * 1.42, sd = d + 0.45 - Math.sin(a) * 1.34;
-          seat(sl, sd, lat - sl, d - sd, 0.68);
+          const stRec = seat(sl, sd, lat - sl, d - sd, 0.68);
+          if (stRec) thisTableStools.push(stRec);
         }
       } else {
-        for (let j = 0; j < 4; j++) seat(lat - 0.9 + j * 0.6, d - 1.05, 0, 1, 0.68);
+        for (let j = 0; j < 4; j++) {
+          const stRec = seat(lat - 0.9 + j * 0.6, d - 1.05, 0, 1, 0.68);
+          if (stRec) thisTableStools.push(stRec);
+        }
       }
+      tableStools.push(thisTableStools);
       const dl = W(F, lat, d + (roulette ? 0.95 : 0.85));
       staff.push({ x: dl.x, z: dl.z, face: yawOf(F, 0, -1), job: "croupier", pose: "deal", id: "deal:" + (L.tables.length - 1), wealth: 0.42, outfit: 0x2a2620 });
       L.lamps.push({ x: p.x, z: p.z, yaw: T.yaw, len: roulette ? 2.2 : 1.8 });
     }
     if (L.tables.length) {
       const t0 = toLD(F, L.tables[0].x, L.tables[0].z);
-      const pb = W(F, t0.lat + (t0.lat > 0 ? -1 : 1) * 1.9, t0.dep + 1.9);
-      staff.push({ x: pb.x, z: pb.z, face: yawOf(F, t0.lat > 0 ? 1 : -1, -1), job: "pit boss", pose: "foldarms", id: "pit", wealth: 0.55, outfit: 0x1c1e24 });
+      const pbDep = Math.min(bohDep - 1.2, t0.dep + 1.9);
+      const pbLat = Math.max(-(F.hTan - 1.2), Math.min(F.hTan - 1.2, t0.lat + (t0.lat > 0 ? -1 : 1) * 1.9));
+      const pb = W(F, pbLat, pbDep);
+      const pbKeys = [];
+      if (vaultRec) pbKeys.push(vaultRec.id);
+      if (bohDoorId) pbKeys.push(bohDoorId);
+      if (cageGateId) pbKeys.push(cageGateId);
+      staff.push({ x: pb.x, z: pb.z, face: yawOf(F, t0.lat > 0 ? 1 : -1, -1), job: "pit boss", pose: "foldarms",
+                   id: "pit", wealth: 0.55, outfit: 0x1c1e24, vault: vaultRec ? vaultRec.id : null, keys: pbKeys });
     }
 
     if (CBZ.cityStaffPost) {
       const key = Math.round(lot.cx) + "_" + Math.round(lot.cz);
+      const houseName = b.name || "Casino";
       for (let i = 0; i < staff.length; i++) {
         const p = staff[i];
+        const keys = p.keys && p.keys.length ? p.keys.slice() : null;
         CBZ.cityStaffPost({
           venue: "casino", id: "casino:" + key + ":" + p.id, job: p.job,
           archetype: p.job === "pit boss" ? "professional" : "merchant",
           x: p.x, z: p.z, face: p.face, pose: p.pose,
           opts: { wealth: p.wealth, outfit: p.outfit, aggr: p.job === "pit boss" ? 0.3 : 0.1 },
-          after: p.vault ? (function (id) { return function (ped) { ped._vaultStaff = id; }; })(p.vault) : null,
+          after: (p.vault || keys) ? (function (vid, ks, nm) {
+            return function (ped) {
+              if (vid) ped._vaultStaff = vid;
+              if (ks && CBZ.cityKeys && CBZ.cityKeys.givePed) {
+                for (let ki = 0; ki < ks.length; ki++) {
+                  if (!ks[ki]) continue;
+                  const lbl = ks[ki].indexOf("vault:") === 0 ? ("Count Room Key, " + nm)
+                    : ks[ki].indexOf("casino-boh:") === 0 ? ("Staff Key, " + nm) : ("Cage Key, " + nm);
+                  CBZ.cityKeys.givePed(ped, ks[ki], lbl);
+                }
+              }
+            };
+          })(p.vault, keys, houseName) : null,
         });
       }
       _casinoStations += staff.length;
+
+      // ---- SEATED CASINO PATRONS (gamblers at pit tables, slots, bar) ------
+      // Phone-capped so mobile stays light; deterministic via h01 (no Math.random).
+      const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone");
+      const maxPatrons = phone ? 3 : 6;
+      const patronPicks = [];
+      // 1-2 seated gamblers per table (leaving plenty of open stools for player)
+      for (let ti = 0; ti < tableStools.length && patronPicks.length < Math.max(1, maxPatrons - 2); ti++) {
+        const ts = tableStools[ti];
+        if (!ts || !ts.length) continue;
+        const idxA = Math.floor(h01(lot.cx + ti * 3.1, lot.cz, "patT1") * ts.length) % ts.length;
+        patronPicks.push({ st: ts[idxA], kind: "table" });
+        if (!phone && ts.length >= 4 && patronPicks.length < maxPatrons - 2) {
+          const idxB = (idxA + 2) % ts.length;
+          if (h01(lot.cx + ti * 5.7, lot.cz, "patT2") > 0.35) patronPicks.push({ st: ts[idxB], kind: "table" });
+        }
+      }
+      // 1-2 slot players
+      if (slotStools.length && patronPicks.length < maxPatrons) {
+        const nSl = Math.min(phone ? 1 : 2, maxPatrons - patronPicks.length, slotStools.length);
+        for (let si = 0; si < nSl; si++) {
+          const idx = Math.floor(h01(lot.cx + si * 7.3, lot.cz, "patSl") * slotStools.length) % slotStools.length;
+          const pick = slotStools[(idx + si * 2) % slotStools.length];
+          if (pick && patronPicks.every(function (x) { return x.st !== pick; })) patronPicks.push({ st: pick, kind: "slot" });
+        }
+      }
+      // 1 bar patron
+      if (barStools.length && patronPicks.length < maxPatrons) {
+        const idx = Math.floor(h01(lot.cx, lot.cz + 4.1, "patBar") * barStools.length) % barStools.length;
+        patronPicks.push({ st: barStools[idx], kind: "bar" });
+      }
+      const OUTFITS = [0x2a2434, 0x3b2226, 0x1e2c3a, 0x3a3224, 0x22342c, 0x2e2a28];
+      const ARCHS = ["civilian", "professional", "rich"];
+      for (let pi = 0; pi < patronPicks.length; pi++) {
+        const pk = patronPicks[pi], st = pk.st;
+        const r = h01(lot.cx + pi * 11.3, lot.cz - pi * 4.7, "patR");
+        const hi = pk.kind === "table" && r > 0.58;
+        CBZ.cityStaffPost({
+          venue: "casino", id: "casino:" + key + ":patron:" + pi,
+          job: hi ? "high roller" : "patron",
+          archetype: hi ? "rich" : ARCHS[pi % ARCHS.length],
+          x: st.x, z: st.z, face: st.yaw,
+          seat: st.rec || null, pose: st.rec ? null : "sit",
+          near: phone ? 55 : 90, far: phone ? 95 : 145,
+          opts: { wealth: hi ? 0.82 : (0.35 + r * 0.35), outfit: OUTFITS[pi % OUTFITS.length], aggr: 0.08 },
+        });
+      }
       if (CBZ.cityStaffStations) CBZ.cityStaffStations("casino", _casinoStations);
     }
     lot._casinoTables = L.tables.map(function (t) { return { x: t.x, y: F.slab, z: t.z, lot: lot }; });
@@ -669,9 +1094,9 @@
      with the counter's own colliders, so they stand while the furniture
      comes and goes. */
   const CAGE_H = 2.42;                               // floor to the top rail
-  function cageSolid(lot, F, Cg, cc, hd) {
+  function cageSolid(lot, F, Cg, cc, hd, wallDep, prefGateSide) {
     const K = CBZ.storeFixtureKit, C = Cg.C;
-    if (!K || !CBZ.colliders) return;
+    if (!K || !CBZ.colliders) return null;
     const Lc = Math.max(C.w, C.d), D = Math.min(C.w, C.d);
     const yawC = K.yawOf(C.tx, C.tz);
     const sa = Math.sin(yawC), ca = Math.cos(yawC);
@@ -687,14 +1112,15 @@
     };
     const zf = D / 2 - 0.05;
     wall(-Lc / 2 - 0.04, zf - 0.04, Lc / 2 + 0.04, zf + 0.04, F.slab + 1.0);
-    // the clerk's side: the counter's back edge to the wall behind it, if the
-    // counter faces the room (its customer side toward the street door)
+    // the clerk's side: the counter's back edge to the wall behind it (the BOH
+    // partition when present, else the exterior back wall)
     const inDot = sa * F.inx + ca * F.inz;
-    if (inDot > -0.7) return;
-    const back = F.hDeep - (cc.dep + hd);
-    if (!(back > 0.5)) return;
+    if (inDot > -0.7) return null;
+    const back = (wallDep != null ? wallDep : F.hDeep) - (cc.dep + hd);
+    if (!(back > 0.5)) return null;
     const zb0 = -D / 2, zb1 = -D / 2 - back;
-    const GW = 0.92, gate = back >= GW + 0.5 ? { side: (h01(lot.cx, lot.cz, "cagegate") < 0.5 ? -1 : 1), zc: (zb0 + zb1) / 2 } : null;
+    const gSide = (prefGateSide === -1 || prefGateSide === 1) ? prefGateSide : (h01(lot.cx, lot.cz, "cagegate") < 0.5 ? -1 : 1);
+    const GW = 0.92, gate = back >= GW + 0.5 ? { side: gSide, zc: (zb0 + zb1) / 2 } : null;
     Cg.back = back; Cg.gate = gate;
     for (const sd of [-1, 1]) {
       const x = sd * (Lc / 2 + 0.03);
@@ -703,7 +1129,7 @@
         wall(x - 0.04, zb1, x + 0.04, gate.zc - GW / 2, F.slab);
       } else wall(x - 0.04, zb1, x + 0.04, zb0, F.slab);
     }
-    if (!gate || !CBZ.cityUnitDoors || !CBZ.cityUnitDoors.add) return;
+    if (!gate || !CBZ.cityUnitDoors || !CBZ.cityUnitDoors.add) return null;
     // the gate: a barred leaf hung in the side run, locked to the public
     const x = gate.side * (Lc / 2 + 0.03), p = toW(x, gate.zc);
     const runAlongX = Math.abs(sa) > 0.5;          // the side run goes along the counter's Z: world X when the frame is turned
@@ -711,7 +1137,7 @@
     const col = { minX: p.x - (runAlongX ? GW / 2 : 0.05), maxX: p.x + (runAlongX ? GW / 2 : 0.05),
                   minZ: p.z - (runAlongX ? 0.05 : GW / 2), maxZ: p.z + (runAlongX ? 0.05 : GW / 2), y0: F.slab, y1: F.slab + gh };
     if (CBZ.colliderAdd) CBZ.colliderAdd(col); else CBZ.colliders.push(col);
-    const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
+    const root = (lot && lot.building && lot.building.group && lot.building.group.parent) || (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     const brass = CBZ.cmat ? CBZ.cmat(0xc9a24a) : new THREE.MeshLambertMaterial({ color: 0xc9a24a });
     const id = "casino-cage:" + Math.round(p.x * 10) + ":" + Math.round(p.z * 10);
     CBZ.cityUnitDoors.add({
@@ -732,6 +1158,7 @@
         return g;
       },
     });
+    return id;
   }
   function cage(k, Cg, ff, group) {
     wrapKitPack(k);
@@ -795,7 +1222,7 @@
 
   function build(lot) {
     const L = lot._casinoLay; if (!L || L.group) return;
-    const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
+    const root = (lot.building && lot.building.group && lot.building.group.parent) || (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     const k = kit(); if (!k || !root) return;
     wrapKitPack(k);
     const F = L.F, ff = F.ff;
@@ -805,6 +1232,26 @@
     L.lamps.forEach(function (Lp) { lampOver(k, Lp, ff, F.ceil); });
     const group = new THREE.Group();
     if (L.cage) cage(k, L.cage, ff, group);
+    // Mahogany door casing, brass threshold & baseboard trim on the BOH partition
+    if (L.boh) {
+      const BH = L.boh, dp = W(F, BH.staffDoorLat, BH.bohDep);
+      const yawP = yawOf(F, 0, -1);
+      k.frame(dp.x, ff, dp.z, yawP);
+      const dw = BH.doorW, dh = BH.doorH, pt = BH.pt + 0.04;
+      for (const sd of [-1, 1]) k.box(sd * (dw / 2 + 0.04), dh / 2, 0, 0.08, dh + 0.06, pt, 0x1c1410, "gloss");
+      k.box(0, dh + 0.04, 0, dw + 0.16, 0.08, pt, 0x1c1410, "gloss");
+      k.box(0, 0.008, 0, dw, 0.016, BH.pt, 0xc9a24a, "metal");
+      // Brass dado/wainscot rail along each solid segment of the public BOH wall
+      const segs = BH.segs || [[BH.bohL0, BH.bohL1]];
+      for (let si = 0; si < segs.length; si++) {
+        const s0 = segs[si][0], s1 = segs[si][1], sw = s1 - s0;
+        if (sw < 0.15) continue;
+        const pm = W(F, (s0 + s1) / 2, BH.bohDep - BH.pt / 2 - 0.015);
+        k.frame(pm.x, ff, pm.z, yawP);
+        k.box(0, 0.08, 0, sw, 0.16, 0.025, 0x1c1410, "gloss");
+        k.box(0, 1.05, 0, sw, 0.05, 0.025, 0xc9a24a, "metal");
+      }
+    }
     if (L.bar) {
       const VF = CBZ.cityVenueFixtures, B2 = L.bar;
       k.frame(B2.bb.x, ff, B2.bb.z, B2.yaw);

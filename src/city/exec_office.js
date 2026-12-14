@@ -1054,9 +1054,27 @@
     }
     // corner columns: plaster cladding over the curtain wall's dark end piers
     const corners = [[iX1, iZ1], [iX1, iZ0], [iX0, iZ1], [iX0, iZ0]];
+    const colCores = [];
+    const colSh = b.group && b.group.userData && b.group.userData.bld;
+    for (const src of (colSh && colSh !== b ? [b, colSh] : [b])) {
+      if (src.stairPlan && src.stairPlan.rect) colCores.push(src.stairPlan.rect);
+      if (Array.isArray(src.shaftRects)) {
+        for (let ri = 0; ri < src.shaftRects.length; ri++) if (src.shaftRects[ri]) colCores.push(src.shaftRects[ri]);
+      }
+    }
     for (const c of corners) {
       const sx = Math.sign(c[0]), sz = Math.sign(c[1]);
       const cx = c[0] - sx * 0.31, cz = c[1] - sz * 0.31;
+      const x0 = cx - 0.31, x1 = cx + 0.31, z0 = cz - 0.31, z1 = cz + 0.31;
+      let hitCore = false;
+      for (let ri = 0; ri < colCores.length; ri++) {
+        const r = colCores[ri];
+        if (r.x0 == null || r.x1 == null || r.z0 == null || r.z1 == null) continue;
+        const rx0 = Math.min(r.x0, r.x1), rx1 = Math.max(r.x0, r.x1);
+        const rz0 = Math.min(r.z0, r.z1), rz1 = Math.max(r.z0, r.z1);
+        if (x1 > rx0 - 0.08 && x0 < rx1 + 0.08 && z1 > rz0 - 0.08 && z0 < rz1 + 0.08) { hitCore = true; break; }
+      }
+      if (hitCore) continue;
       K.box(M.paint, cx, CEIL / 2, cz, 0.62, CEIL, 0.62, C.plaster);
       K.box(M.satin, cx - sx * 0.002, 0.05, cz - sz * 0.002, 0.63, 0.1, 0.63, C.base);
       solid(cx, CEIL / 2, cz, 0.62, CEIL, 0.62);

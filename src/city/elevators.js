@@ -285,15 +285,83 @@
 
   // ---- interior keep-clear anchors (the lot.building stamps + the worldgen
   // furnishing conventions) so the lobby alcove never boxes in a clerk, a
-  // counter, the jewelry cases, or a tower flat's big ground-floor pieces.
-  // Solid hazards (shop back counter) are re-derived with the EXACT math
-  // worldgen used to place them; the rest come straight off the stamps.
+  // counter, the jewelry cases, a flat, a vault, or a tower's interior walls.
+  // Hard keepouts (`hard: true`: unitRects0, keepRects, shaftRects, stairPlan,
+  // generic b.keepClear, gunstore.counter) are INVIOLABLE — never relaxed even
+  // in the fallback pass. Soft avoids are relaxed only if strict placement fails.
+  function shellOf(b) {
+    const s = b && b.group && b.group.userData && b.group.userData.bld;
+    return (s && s !== b) ? s : null;
+  }
+  function pushKeepClearEntry(c, ox, oz, w, d, out) {
+    if (!c) return;
+    if (c.x0 != null || c.minX != null) {
+      let x0 = c.x0 != null ? c.x0 : c.minX;
+      let x1 = c.x1 != null ? c.x1 : c.maxX;
+      let z0 = c.z0 != null ? c.z0 : c.minZ;
+      let z1 = c.z1 != null ? c.z1 : c.maxZ;
+      if (x0 == null || x1 == null || z0 == null || z1 == null) return;
+      if (x0 > x1) { const t = x0; x0 = x1; x1 = t; }
+      if (z0 > z1) { const t = z0; z0 = z1; z1 = t; }
+      const inLocal = x0 >= -w - 4 && x1 <= w + 4 && z0 >= -d - 4 && z1 <= d + 4;
+      const inWorld = !inLocal && (x0 - ox >= -w - 4 && x1 - ox <= w + 4 && z0 - oz >= -d - 4 && z1 - oz <= d + 4);
+      if (c.world === true || (c.local !== true && inWorld)) {
+        x0 -= ox; x1 -= ox; z0 -= oz; z1 -= oz;
+      }
+      out.push({ x0: x0, x1: x1, z0: z0, z1: z1, pad: c.pad != null ? c.pad : 0.08, rect: true, hard: true });
+    } else if (c.x != null && c.z != null) {
+      const r = c.r != null ? c.r : 1.8;
+      let wx = c.x, wz = c.z;
+      if (c.local === true) {
+        wx = ox + c.x; wz = oz + c.z;
+      } else if (c.world !== true) {
+        // default world coords (matches execOffice.keepClear); fall back to local if clearly local
+        const distW = Math.hypot(c.x - ox, c.z - oz);
+        const isLocal = Math.abs(c.x) <= w / 2 + 2 && Math.abs(c.z) <= d / 2 + 2;
+        if (distW > Math.hypot(w, d) && isLocal) { wx = ox + c.x; wz = oz + c.z; }
+      }
+      out.push({ x: wx, z: wz, r: r, hard: true });
+    }
+  }
   function interiorAvoids(b) {
-    const a = [], w = b.w, d = b.d, wt = b.wt != null ? b.wt : 0.4;
+    const a = [], w = b.w, d = b.d, ox = b.ox || 0, oz = b.oz || 0;
+    const sh = shellOf(b);
+    const srcs = sh ? [b, sh] : [b];
+    const seenArr = new Set();
+    let hasUnitRects0 = false;
+    const lobbyRect0 = b.lobbyRect0 || (sh && sh.lobbyRect0) || null;
+    const isResBlock = !!(b.resBlock || (sh && sh.resBlock));
+    for (const src of srcs) {
+      const pushRects = function (arr, pad) {
+        if (!Array.isArray(arr) || seenArr.has(arr)) return;
+        seenArr.add(arr);
+        for (let i = 0; i < arr.length; i++) {
+          const r = arr[i];
+          if (!r || r.x0 == null || r.x1 == null || r.z0 == null || r.z1 == null) continue;
+          a.push({ x0: Math.min(r.x0, r.x1), x1: Math.max(r.x0, r.x1), z0: Math.min(r.z0, r.z1), z1: Math.max(r.z0, r.z1), pad: pad, rect: true, hard: true });
+        }
+      };
+      if (Array.isArray(src.unitRects0) && src.unitRects0.length) hasUnitRects0 = true;
+      pushRects(src.unitRects0, 0.08);
+      pushRects(src.keepRects, 0.05);
+      pushRects(src.shaftRects, 0.05);
+      if (src.stairPlan) {
+        const sp = src.stairPlan;
+        for (const r of [sp.rect, sp.hole, sp.mouth]) {
+          if (r && r.x0 != null && r.x1 != null && r.z0 != null && r.z1 != null) {
+            a.push({ x0: Math.min(r.x0, r.x1), x1: Math.max(r.x0, r.x1), z0: Math.min(r.z0, r.z1), z1: Math.max(r.z0, r.z1), pad: 0.05, rect: true, hard: true });
+          }
+        }
+      }
+      if (Array.isArray(src.keepClear) && !seenArr.has(src.keepClear)) {
+        seenArr.add(src.keepClear);
+        for (let i = 0; i < src.keepClear.length; i++) pushKeepClearEntry(src.keepClear[i], ox, oz, w, d, a);
+      }
+    }
     if (b.vendorSpot) a.push({ x: b.vendorSpot.x, z: b.vendorSpot.z, r: 1.8 });
     if (b.gunstore && b.gunstore.counter) {
       const c = b.gunstore.counter;
-      a.push({ x: c.x, z: c.z, r: Math.max(c.w || 1, c.d || 1) / 2 + 1.0 });
+      a.push({ x: c.x, z: c.z, r: Math.max(c.w || 1, c.d || 1) / 2 + 1.0, hard: true });
     }
     if (b.jewelry && b.jewelry.cases) for (const c of b.jewelry.cases) a.push({ x: c.x, z: c.z, r: 1.6 });
     if (b.club && b.club.insideSpot) a.push({ x: b.club.insideSpot.x, z: b.club.insideSpot.z, r: 1.8 });
@@ -309,14 +377,13 @@
       const n = INWARD[doorSideOf(b)];
       const cw = n.x ? 0.8 : Math.min(w - 2, 4.5), cd = n.z ? 0.8 : Math.min(d - 2, 4.5);
       if (b.vendorSpot) a.push({ x: b.vendorSpot.x - n.x * 1.2, z: b.vendorSpot.z - n.z * 1.2, r: Math.max(cw, cd) / 2 + 1.0 });
-      else a.push({ x: b.ox + n.x * (w / 2 - 2.8), z: b.oz + n.z * (d / 2 - 2.8), r: Math.max(cw, cd) / 2 + 1.0 });
-    } else if (b.home && !b.hangar) {
-      // tower ground floors are dressed flats (furnishApartmentFloor at k=0):
-      // bed in the (+x,-z) corner, kitchen run on the +z wall, lamp + living set
-      a.push({ x: b.ox + w / 2 - 2.0, z: b.oz - d / 2 + 2.2, r: 2.2 });   // bed
-      a.push({ x: b.ox + w / 2 - 2.6, z: b.oz + d / 2 - 1.6, r: 2.4 });   // kitchen run
-      a.push({ x: b.ox + w / 2 - 1.2, z: b.oz - 0.6, r: 1.0 });           // floor lamp
-      a.push({ x: b.ox + 1.2, z: b.oz + 0.6, r: 2.2 });                   // living set
+      else a.push({ x: ox + n.x * (w / 2 - 2.8), z: oz + n.z * (d / 2 - 2.8), r: Math.max(cw, cd) / 2 + 1.0 });
+    } else if (b.home && !b.hangar && !isResBlock && !hasUnitRects0 && !lobbyRect0) {
+      // legacy single-flat tower ground floor (only when no foyer/unitRects0 exists)
+      a.push({ x: ox + w / 2 - 2.0, z: oz - d / 2 + 2.2, r: 2.2 });   // bed
+      a.push({ x: ox + w / 2 - 2.6, z: oz + d / 2 - 1.6, r: 2.4 });   // kitchen run
+      a.push({ x: ox + w / 2 - 1.2, z: oz - 0.6, r: 1.0 });           // floor lamp
+      a.push({ x: ox + 1.2, z: oz + 0.6, r: 2.2 });                   // living set
     }
     return a;
   }
@@ -325,11 +392,9 @@
   // door face (the entrance aisle owns it), and the back face — where shop
   // counters / kitchen runs live — only as a last resort. Each slot is
   // sampled through b.clearFloorPoint (door aisle + reserved stair core and
-  // its landing + bounds)
-  // plus the keep-clear anchors above; a second pass relaxes the anchors so
-  // a cramped room still gets its lift rather than none. The sampled
-  // footprint covers the FULL cab room (~2.2 deep into the lobby) plus the
-  // boarding apron in front of the leafs.
+  // its landing + bounds) plus inviolable hard keepouts (unitRects0,
+  // keepRects, shaftRects, stairPlan, generic b.keepClear) and soft avoids.
+  // The relaxed fallback pass relaxes only soft avoids — NEVER hard keepouts.
   // ---- cab SIZE variants. The standard cab is the AAA walk-in room; the
   // COMPACT cab is a tighter shaft (~1.4m interior) so narrow / small towers
   // that can't seat the wide room still get a real lift instead of none.
@@ -344,9 +409,58 @@
      Both records share the shell's group, so the first answer is kept there.
      `want` { side, lat }: the slot the asker would like (the end of the
      hall); a block of flats' own wish is asked for when none is given. */
+  function cabFootprintRect(f, lat, V, wt) {
+    const hwL = Math.max(V.half - 0.05, V.frameLat + 0.30);
+    const depHi = Math.max(V.dep + 0.65, V.gdoor + 1.0);
+    const p0x = f.px - f.nx * wt + f.tx * (lat - hwL);
+    const p0z = f.pz - f.nz * wt + f.tz * (lat - hwL);
+    const p1x = f.px - f.nx * (wt + depHi) + f.tx * (lat + hwL);
+    const p1z = f.pz - f.nz * (wt + depHi) + f.tz * (lat + hwL);
+    return {
+      x0: Math.min(p0x, p1x), x1: Math.max(p0x, p1x),
+      z0: Math.min(p0z, p1z), z1: Math.max(p0z, p1z),
+    };
+  }
+  function pickHitsHardKeepouts(b, pick) {
+    if (!pick || !pick.f || !pick.V) return false;
+    const sh = shellOf(b);
+    const hasU0 = (Array.isArray(b.unitRects0) && b.unitRects0.length) || (sh && Array.isArray(sh.unitRects0) && sh.unitRects0.length);
+    const hasKC = (Array.isArray(b.keepClear) && b.keepClear.length) || (sh && Array.isArray(sh.keepClear) && sh.keepClear.length);
+    if (!hasU0 && !hasKC) return false;
+    const S = slabInfo(b), ox = b.ox || 0, oz = b.oz || 0, w = b.w, d = b.d;
+    const cr = cabFootprintRect(pick.f, pick.lat, pick.V, S.wt);
+    const hard = [];
+    for (const src of (sh ? [b, sh] : [b])) {
+      if (Array.isArray(src.unitRects0)) {
+        for (let i = 0; i < src.unitRects0.length; i++) {
+          const r = src.unitRects0[i];
+          if (r && r.x0 != null) hard.push({ x0: Math.min(r.x0, r.x1), x1: Math.max(r.x0, r.x1), z0: Math.min(r.z0, r.z1), z1: Math.max(r.z0, r.z1), pad: 0.08, rect: true });
+        }
+      }
+      if (Array.isArray(src.keepClear)) {
+        for (let i = 0; i < src.keepClear.length; i++) pushKeepClearEntry(src.keepClear[i], ox, oz, w, d, hard);
+      }
+    }
+    for (let i = 0; i < hard.length; i++) {
+      const h = hard[i];
+      if (h.rect) {
+        const pd = h.pad || 0;
+        if (cr.x0 < h.x1 + pd && cr.x1 > h.x0 - pd && cr.z0 < h.z1 + pd && cr.z1 > h.z0 - pd) return true;
+      } else if (rectCircleDist(cr, h.x - ox, h.z - oz) < h.r) {
+        return true;
+      }
+    }
+    return false;
+  }
   function pickLobby(b, want) {
     const ud = b.group && b.group.userData;
-    if (ud && ud.liftPick !== undefined) return ud.liftPick;
+    if (ud && ud.liftPick !== undefined) {
+      // If an earlier pre-furnish pick (e.g. res_plan.js on a narrow block or
+      // before a venue stamped b.keepClear) ended up overlapping a storey-0
+      // flat/room or keepClear zone, invalidate and re-pick cleanly.
+      if (!pickHitsHardKeepouts(b, ud.liftPick)) return ud.liftPick;
+      delete ud.liftPick;
+    }
     if (!want && b.home && !b.hangar && CBZ.resLiftWant) { try { want = CBZ.resLiftWant(b); } catch (e) { want = null; } }
     const r = pickLobbyFresh(b, want || null);
     if (ud) ud.liftPick = r;
@@ -361,57 +475,88 @@
   CBZ.cityLiftHasRoof = liftHasRoof;
   // the answer already given for this shell, or undefined (never picks)
   CBZ.cityLiftPeek = function (b) { const ud = b && b.group && b.group.userData; return ud ? ud.liftPick : undefined; };
+  function rectCircleDist(rc, cx, cz) {
+    const dx = cx < rc.x0 ? rc.x0 - cx : (cx > rc.x1 ? cx - rc.x1 : 0);
+    const dz = cz < rc.z0 ? rc.z0 - cz : (cz > rc.z1 ? cz - rc.z1 : 0);
+    return Math.hypot(dx, dz);
+  }
   function pickLobbyFresh(b, want) {
     const w = b.w, d = b.d, S = slabInfo(b), ds = doorSideOf(b);
+    const ox = b.ox || 0, oz = b.oz || 0;
+    const sh = shellOf(b);
     const avoid = interiorAvoids(b);
+    const hardRects = [], hardCircles = [], softCircles = [];
+    for (let i = 0; i < avoid.length; i++) {
+      const av = avoid[i];
+      if (av.rect) hardRects.push(av);
+      else if (av.hard) hardCircles.push(av);
+      else softCircles.push(av);
+    }
     const faces = [];
     for (const c of [3, 0, 1]) if (c !== ds && c !== OPP[ds]) faces.push(c);
     if (ds !== 2 && OPP[ds] !== 2) faces.push(2);
     faces.push(OPP[ds]);                                      // back wall: last resort
-    function tryFace(side, strict, V, only) {
-      const f = faceInfo(side, w, d);
-      const CABHALF = V.half;                                 // cab room half-width + a touch of margin (variant-driven)
-      // The walkable LATERAL band on this face, in face-tangent coords centred
-      // on the building origin. On ±z faces `lat` is an X offset, so on a stair
-      // building it MUST stay on the SOLID slab (x ≥ slabMinX) — the old
-      // symmetric `±(span/2-4.4)` clamp could never reach the solid half on a
-      // narrow tower, which is why only the wide mega-tower ever seated a lift.
-      // On ±x faces `lat` is a Z offset bounded by the slab depth. We derive the
-      // real [latLo, latHi] from the slab so an arbitrary qualifying building
-      // gets a valid slot, then bias the search toward the slab centre.
+    function latBounds(side, V) {
+      const CABHALF = V.half;
       let latLo, latHi;
       if (side === 0 || side === 1) {                         // lat == X
-        const xLo = -w / 2 + S.wt;
-        const xHi = S.ixMax;
-        latLo = xLo + CABHALF; latHi = xHi - CABHALF;
+        latLo = -w / 2 + S.wt + CABHALF; latHi = S.ixMax - CABHALF;
       } else {                                                // lat == Z
         latLo = S.izMin + CABHALF; latHi = S.izMax - CABHALF;
       }
       if (latHi < latLo) { const mid = (latLo + latHi) / 2; latLo = latHi = mid; }
-      const latMid = (latLo + latHi) / 2;
-      // candidate offsets: the slab-centre first (always valid), then a spread
-      // toward both edges. The mega-tower deck holds the alcove beside the
-      // central drive-in bay so the hangar roll-out lane stays open.
+      return { lo: latLo, hi: latHi, mid: (latLo + latHi) / 2 };
+    }
+    function tryFace(side, strict, V, only) {
+      const f = faceInfo(side, w, d);
+      const lb = latBounds(side, V), latLo = lb.lo, latHi = lb.hi, latMid = lb.mid;
       let slots;
-      if (only != null) slots = [only];
+      if (Array.isArray(only)) slots = only;
+      else if (only != null) slots = [only];
       else if (b.hangar) {
         slots = [f.span * 0.30, -f.span * 0.30, f.span * 0.38, -f.span * 0.38];
       } else {
-        slots = [latMid, latMid + 1.2, latMid - 1.2, latMid + 2.4, latMid - 2.4, latMid + 3.4, latMid - 3.4];
+        slots = [latMid, latMid + 1.2, latMid - 1.2, latMid + 2.4, latMid - 2.4,
+          latMid + 3.4, latMid - 3.4, latMid + 4.8, latMid - 4.8,
+          latMid + 6.4, latMid - 6.4, latMid + 8.0, latMid - 8.0];
       }
       const hl = V.half - 0.1;                                // footprint lateral half (cab + a hair)
       const apron = V.dep + 0.5;                              // boarding apron just past the leafs
-      for (let lat of slots) {
-        lat = Math.max(latLo, Math.min(latHi, lat));
-        // cab-room footprint (side walls reach dep ~V.dep) + the boarding apron
-        const pts = [[-hl, 0.45], [hl, 0.45], [0, 0.7], [-hl, V.dep - 0.7], [hl, V.dep - 0.7], [-hl + 0.15, V.dep], [hl - 0.15, V.dep], [0, V.dep - 0.2], [0, apron]];
+      const tried = [];
+      for (let rawLat of slots) {
+        const lat = Math.max(latLo, Math.min(latHi, rawLat));
+        if (only != null && !Array.isArray(only) && Math.abs(lat - rawLat) > 0.35) continue;
+        let dup = false;
+        for (let ti = 0; ti < tried.length; ti++) if (Math.abs(tried[ti] - lat) < 0.05) { dup = true; break; }
+        if (dup) continue;
+        tried.push(lat);
+        // exact building-local AABB of cab room + frame cheeks + boarding apron
+        const cabRect = cabFootprintRect(f, lat, V, S.wt);
         let ok = true;
+        // 1) Inviolable hard rect keepouts (unitRects0, keepRects, shaftRects, stairPlan, keepClear rects)
+        for (let i = 0; i < hardRects.length; i++) {
+          const r = hardRects[i], pd = r.pad || 0;
+          if (cabRect.x0 < r.x1 + pd && cabRect.x1 > r.x0 - pd &&
+              cabRect.z0 < r.z1 + pd && cabRect.z1 > r.z0 - pd) { ok = false; break; }
+        }
+        if (!ok) continue;
+        // 2) Inviolable hard circle keepouts (b.keepClear circles, gunstore counter)
+        for (let i = 0; i < hardCircles.length; i++) {
+          const av = hardCircles[i];
+          if (rectCircleDist(cabRect, av.x - ox, av.z - oz) < av.r) { ok = false; break; }
+        }
+        if (!ok) continue;
+        // 3) Cab-room + apron sample points against clearFloorPoint (ground level 0) and soft avoids
+        const pts = [[-hl, 0.45], [hl, 0.45], [0, 0.7], [-hl, V.dep - 0.7], [hl, V.dep - 0.7], [-hl + 0.15, V.dep], [hl - 0.15, V.dep], [0, V.dep - 0.2], [0, apron]];
         for (const q of pts) {
           const lx = f.px - f.nx * (S.wt + q[1]) + f.tx * (lat + q[0]);
           const lz = f.pz - f.nz * (S.wt + q[1]) + f.tz * (lat + q[0]);
-          if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, 0.3)) { ok = false; break; }
+          if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, 0.3, 0)) { ok = false; break; }
           if (strict) {
-            for (const av of avoid) if (Math.hypot(b.ox + lx - av.x, b.oz + lz - av.z) < av.r) { ok = false; break; }
+            for (let i = 0; i < softCircles.length; i++) {
+              const av = softCircles[i];
+              if (Math.hypot(ox + lx - av.x, oz + lz - av.z) < av.r) { ok = false; break; }
+            }
             if (!ok) break;
           }
         }
@@ -419,11 +564,61 @@
       }
       return null;
     }
-    // try the STANDARD walk-in cab first (strict avoids, then relaxed), then
-    // fall back to the COMPACT cab — a tight tower still gets a working lift.
-    // the asked-for slot first (only the shell's own reservations can refuse it)
-    if (want && want.side != null && want.side !== ds)
-      for (const V of [CAB_STD, CAB_CMP]) { const r = tryFace(want.side, false, V, want.lat); if (r) return r; }
+    // 1. The asked-for slot first (e.g. res_plan.js back-of-hall lift), still
+    //    obeying every inviolable hard keepout & clearFloorPoint. Allow small
+    //    lateral nudges (< 0.8 m so res_plan.js still pairs it with the central
+    //    hall landing) to clear a tight adjacent stair core on 11-12 m plates.
+    if (want && want.side != null && want.side !== ds) {
+      const wSlots = want.lat != null
+        ? [want.lat, want.lat - 0.35, want.lat + 0.35, want.lat - 0.65, want.lat + 0.65]
+        : null;
+      for (const V of [CAB_STD, CAB_CMP]) { const r = tryFace(want.side, false, V, wSlots); if (r) return r; }
+    }
+    // 2. Prefer a ground-floor foyer side wall (lobbyRect0) or adjacent to the
+    //    stair-core mouth when available, so residential lifts always open
+    //    into public circulation rather than a flat.
+    const lobbyRect0 = b.lobbyRect0 || (sh && sh.lobbyRect0) || null;
+    const sp = b.stairPlan || (sh && sh.stairPlan) || null;
+    if (!b.hangar && (lobbyRect0 || (sp && sp.mouth))) {
+      for (const V of [CAB_STD, CAB_CMP]) {
+        if (lobbyRect0) {
+          for (const strict of [true, false]) {
+            for (const side of faces) {
+              const f = faceInfo(side, w, d);
+              const wallX = f.px - f.nx * S.wt, wallZ = f.pz - f.nz * S.wt;
+              const touches = Math.abs(f.nx) > 0.5
+                ? (f.nx > 0 ? Math.abs(lobbyRect0.x1 - wallX) < 0.6 : Math.abs(lobbyRect0.x0 - wallX) < 0.6)
+                : (f.nz > 0 ? Math.abs(lobbyRect0.z1 - wallZ) < 0.6 : Math.abs(lobbyRect0.z0 - wallZ) < 0.6);
+              if (!touches) continue;
+              const ovLo = f.tx ? lobbyRect0.x0 : lobbyRect0.z0;
+              const ovHi = f.tx ? lobbyRect0.x1 : lobbyRect0.z1;
+              if (ovHi - ovLo < 2 * V.half - 0.15) continue;
+              const cLo = ovLo + V.half - 0.05, cHi = ovHi - V.half + 0.05;
+              const cMid = (cLo + cHi) / 2;
+              const cands = [cMid, Math.min(cHi, cMid + 0.8), Math.max(cLo, cMid - 0.8),
+                Math.min(cHi, cMid + 1.6), Math.max(cLo, cMid - 1.6)];
+              const r = tryFace(side, strict, V, cands);
+              if (r) return r;
+            }
+          }
+        }
+        if (sp && sp.mouth) {
+          const m = sp.mouth, sr = sp.rect || m;
+          const mCx = (m.x0 + m.x1) / 2, mCz = (m.z0 + m.z1) / 2;
+          for (const side of faces) {
+            const f = faceInfo(side, w, d);
+            const tM = f.tx ? mCx : mCz;
+            const sLo = f.tx ? sr.x0 : sr.z0, sHi = f.tx ? sr.x1 : sr.z1;
+            const shift = V.half + 0.35;
+            const cands = [sLo - shift, sHi + shift, tM - shift, tM + shift];
+            const r = tryFace(side, true, V, cands);
+            if (r) return r;
+          }
+        }
+      }
+    }
+    // 3. Standard search: STANDARD cab (strict, then soft-relaxed), then
+    //    COMPACT cab (strict, then soft-relaxed). Hard keepouts stay inviolable.
     for (const V of [CAB_STD, CAB_CMP]) {
       for (const side of faces) { const r = tryFace(side, true, V); if (r) return r; }
       for (const side of faces) { const r = tryFace(side, false, V); if (r) return r; }
