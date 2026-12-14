@@ -2288,22 +2288,56 @@
     return false;
   }
 
-  function charAircraftWreck(group) {
-    if (!group || (group.userData && group.userData.charred)) return;
-    group.userData.charred = true;
-    group.traverse(function (o) {
-      if (!o.material) return;
-      // a prop/rotor blur disc is air, not skin: a wreck has none
-      if (o.userData && o.userData.mk === "blur") { o.visible = false; return; }
+  const crashWrecks = [];
+  function keepGroundCrashWreck(grp, x, z, heading, pitch, roll, belly) {
+    if (!grp) return;
+    charAircraftWreck(grp);
+    const gy = floorY(x, z);
+    grp.position.set(x, gy + Math.max(0.45, Math.min(1.4, (belly || 0.85) * 0.55)), z);
+    grp.rotation.order = "YXZ";
+    grp.rotation.set(Math.max(-0.32, Math.min(0.32, (pitch || 0) - 0.14)), heading || 0, (roll || 0) + 0.42);
+    grp.visible = true;
+    while (crashWrecks.length >= 4) {
+      const old = crashWrecks.shift();
+      if (old && old.grp) disposeGroup(old.grp);
+    }
+    crashWrecks.push({ grp: grp, x: x, y: gy + 0.55, z: z, age: 0, smokeT: 0 });
+  }
+  function charAircraftWreck(grp) {
+    if (!grp || (grp.userData && grp.userData.charred)) return;
+    if (grp.userData) grp.userData.charred = true;
+    grp.traverse(function (o) {
+      if (!o || !o.isMesh || !o.material) return;
+      const u = o.userData || {};
+      const m0 = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (u.mk === "blur" || u.burn || u.plume || u.navLight ||
+          (m0 && (m0.blending === THREE.AdditiveBlending || m0.depthWrite === false || (m0.transparent && m0.opacity < 0.55)))) {
+        o.visible = false; return;
+      }
       function charOne(src) {
         const m = src && src.clone ? src.clone() : src;
-        if (m && m.color) m.color.multiplyScalar(0.22);
-        if (m && m.emissive) m.emissive.multiplyScalar(0.08);
-        if (m) { m.transparent = false; m.opacity = 1; m.needsUpdate = true; }
+        if (m) {
+          if (m.color && m.color.setRGB) {
+            m.color.setRGB(0.09 + m.color.r * 0.08, 0.085 + m.color.g * 0.07, 0.08 + m.color.b * 0.07);
+          } else if (m.color) m.color.multiplyScalar(0.18);
+          if (m.emissive && m.emissive.setRGB) m.emissive.setRGB(0, 0, 0);
+          else if (m.emissive) m.emissive.multiplyScalar(0.05);
+          if (m.roughness != null) m.roughness = 0.96;
+          if (m.metalness != null) m.metalness = Math.min(m.metalness, 0.15);
+          if (m.clearcoat != null) m.clearcoat = 0;
+          if (m.envMapIntensity != null) m.envMapIntensity = 0.15;
+          if (m.envMap) m.envMap = null;
+          if (m.map) m.map = null;
+          m.transparent = false; m.opacity = 1; m.needsUpdate = true;
+        }
         return m;
       }
       o.material = Array.isArray(o.material) ? o.material.map(charOne) : charOne(o.material);
     });
+    if (grp.userData) {
+      if (grp.userData.burn) grp.userData.burn.visible = false;
+      if (grp.userData.rotorDisc) grp.userData.rotorDisc.visible = false;
+    }
   }
 
   // The fireball ending. An adopted external airframe becomes a persistent,
@@ -2311,7 +2345,8 @@
   // path deliberately restores a pristine parked aircraft and its collider.
   function crashCraft(craft, impact) {
     if (!craft || craft.destroyed) return;
-    const impactSpeed = Math.max(craft.speed || 0, Math.hypot(craft.vx || 0, craft.vy || 0, craft.vz || 0));
+    const preVx = craft.vx || 0, preVy = craft.vy || 0, preVz = craft.vz || 0;
+    const impactSpeed = Math.max(craft.speed || 0, Math.hypot(preVx, preVy, preVz));
     craft.destroyed = true;
     const x = impact && impact.x != null ? impact.x : craft.pos.x;
     const y = impact && impact.y != null ? impact.y : craft.pos.y;
@@ -2382,16 +2417,57 @@
     const P = CBZ.player;
     if (P && P._aircraft === craft) {
       P.driving = false; P._aircraft = null;
-      // Put the pilot beside the impact on the real surface; the blast itself
-      // decides whether they survive. Never bury them in the fuselage/wall.
-      const side = heavy ? 7 : 3.5;
-      const px = craft.pos.x + Math.cos(craft.heading) * side;
-      const pz = craft.pos.z - Math.sin(craft.heading) * side;
+      // NEVER teleport the pilot straight down to the ground standing upright!
+      // Release them at the REAL crash altitude just outside the hull/wall with
+      // physical crash momentum: lethal high-speed crashes launch a real ragdoll
+      // from the crash point, and survivable/invuln crashes throw the character
+      // airborne & tumbling to hit the ground and knock down.
+      let bx = Math.cos(craft.heading), bz = -Math.sin(craft.heading);
+      if (impact && (impact.nx || impact.nz)) {
+        const nl = Math.hypot(impact.nx, impact.nz) || 1;
+        bx = impact.nx / nl; bz = impact.nz / nl;
+      }
+      const side = buildingHit ? 2.4 : (heavy ? 5.0 : 2.8);
+      const px = x + bx * side;
+      const pz = z + bz * side;
       const gy = floorY(px, pz);
-      P.pos.set(px, gy, pz); P.vy = 0; P.grounded = true;
+      const py = Math.max(gy + 0.45, Math.min(craft.pos.y, y) + 0.45);
+      P.pos.set(px, py, pz);
+      P.grounded = false;
+      const flingVx = Math.max(-22, Math.min(22, preVx * 0.25 + bx * (5.5 + Math.min(9.5, impactSpeed * 0.14))));
+      const flingVz = Math.max(-22, Math.min(22, preVz * 0.25 + bz * (5.5 + Math.min(9.5, impactSpeed * 0.14))));
+      const flingVy = Math.max(3.2, Math.min(12.5, 4.2 + Math.min(6.0, impactSpeed * 0.08)));
+      P.vy = flingVy;
+      if (CBZ.bodyTeleported) { try { CBZ.bodyTeleported(P); } catch (e) {} }
       if (CBZ.playerChar && CBZ.playerChar.group) {
-        CBZ.playerChar.group.visible = !P.dead;
+        CBZ.playerChar.group.visible = true;
         CBZ.playerChar.group.position.copy(P.pos);
+      }
+      const crashCause = craft.kind === "heli" ? "helicopter crash" : "plane crash";
+      const crashDmg = (impactSpeed >= 18 || (buildingHit && impactSpeed >= 14))
+        ? 9999 : Math.round(28 + impactSpeed * 2.6);
+      if (CBZ.cityHurtPlayer && !P.dead) {
+        try { CBZ.cityHurtPlayer(crashDmg, x, z, crashCause, false, null, false); } catch (e) {}
+      }
+      if (P.dead) {
+        // Feed real crash velocity into the death ragdoll / fling so the body flies
+        // out of the burning aircraft instead of standing on the sidewalk!
+        if (CBZ.ragdollVelocity && CBZ.city && CBZ.city.playerActor) {
+          try { CBZ.ragdollVelocity(CBZ.city.playerActor, flingVx, flingVy, flingVz); } catch (e) {}
+        }
+        if (P._death && !P._death.landed) {
+          P._death.vx = flingVx; P._death.vy = flingVy; P._death.vz = flingVz;
+        }
+      } else {
+        // Survived (low-speed impact, armor, or invuln): physically throw the
+        // character airborne and tumbling into a knockdown — NEVER standing still!
+        if (!P._phys) P._phys = { air: false, vx: 0, vy: 0, vz: 0, spin: 0, down: 0, kx: 0, kz: 0, fl: 0 };
+        P._phys.air = true;
+        P._phys.vx = flingVx;
+        P._phys.vy = flingVy;
+        P._phys.vz = flingVz;
+        P._phys.spin = 6.5;
+        P._phys.down = Math.max(P._phys.down || 0, 1.8);
       }
     }
 
@@ -2408,10 +2484,6 @@
         const cabin = rec.group.userData.cabin && rec.group.userData.cabin.passengerCabin;
         if (cabin) {
           cabin.state = "destroyed"; cabin.active = false;
-          // PASSENGERS SPILL, NOT VANISH: same shared arc as a shot-down
-          // airliner (island_airport.js citySpillCabin — detach at world
-          // pose, then the normal kill path → tumbling killfeed-logged
-          // bodies). byPlayer: the player crashed the plane they were flying.
           if (CBZ.citySpillCabin) {
             const gp = (rec.group && rec.group.position) || craft.pos || { x: 0, z: 0 };
             try { CBZ.citySpillCabin(cabin, gp.x, gp.z, true); } catch (e) {}
@@ -2419,16 +2491,17 @@
         }
       }
       charAircraftWreck(rec.group || craft.group);
-      // A little final list/roll keeps a dead hull from reading as a pristine
-      // airliner paused in mid-flight while the impact fire burns.
       const wingTorque = impact && impact.part === "left-wing" ? 0.34 : impact && impact.part === "right-wing" ? -0.34 : 0;
       craft.roll += (heavy ? 0.28 : 0.42) + wingTorque;
       craft.pitch -= (heavy ? 0.10 : 0.18) + Math.min(0.18, impactSpeed * 0.002);
       setCraftRotation(craft, craft.pitch, craft.heading, craft.roll);
+      if (!buildingHit && (rec.group || craft.group)) {
+        const wg = rec.group || craft.group;
+        const wgy = floorY(wg.position.x, wg.position.z);
+        wg.position.y = Math.max(wgy + 0.5, Math.min(wg.position.y, wgy + Math.max(0.6, (craft.belly || 1.2) * 0.6)));
+      }
       if (stolenAir === craft) stolenAir = null;
     } else if (craft.worldParked) {
-      // a world-parked flyable (the island's helipad bird) stays where it
-      // fell as a burnt, unboardable wreck: the world that parked it owns it
       charAircraftWreck(craft.group);
       craft.roll += 0.42; craft.pitch -= 0.12;
       setCraftRotation(craft, craft.pitch, craft.heading, craft.roll);
@@ -2437,9 +2510,24 @@
       craft.group.position.copy(craft.pos);
       if (craft.group.userData && craft.group.userData.rotorDisc) craft.group.userData.rotorDisc.visible = false;
       craft.rotorRate = 0;
-    } else if (heli === craft) { disposeGroup(heli.group); heli = null; placeHeli(); }
-    else if (jet === craft) { disposeGroup(jet.group); jet = null; placeJet(); }
-    else { disposeGroup(craft.group); if (stolenAir === craft) stolenAir = null; }
+    } else if (heli === craft) {
+      const wg = heli.group;
+      heli = null;
+      if (!buildingHit && wg && wg.parent) keepGroundCrashWreck(wg, x, z, craft.heading, craft.pitch, craft.roll, craft.belly);
+      else disposeGroup(wg);
+      placeHeli();
+    } else if (jet === craft) {
+      const wg = jet.group;
+      jet = null;
+      if (!buildingHit && wg && wg.parent) keepGroundCrashWreck(wg, x, z, craft.heading, craft.pitch, craft.roll, craft.belly);
+      else disposeGroup(wg);
+      placeJet();
+    } else {
+      const wg = craft.group;
+      if (!buildingHit && wg && wg.parent) keepGroundCrashWreck(wg, x, z, craft.heading, craft.pitch, craft.roll, craft.belly);
+      else disposeGroup(wg);
+      if (stolenAir === craft) stolenAir = null;
+    }
   }
   // Shared crash entry for disasters/tests and other city systems: it always
   // routes through the same persistent-wreck transition as a physical impact.
@@ -3204,8 +3292,29 @@
     if (f.onFail) { try { f.onFail(f, why); } catch (e) {} }
   }
   CBZ.onUpdate(12.7, function (dt) {
-    if (g.mode !== "city") { if (ferries.length) ferries.length = 0; spinDown.length = 0; return; }
+    if (g.mode !== "city") {
+      if (ferries.length) ferries.length = 0;
+      spinDown.length = 0;
+      while (crashWrecks.length) { const old = crashWrecks.pop(); if (old && old.grp) disposeGroup(old.grp); }
+      return;
+    }
     if (g.state !== "playing") return;
+    for (let i = crashWrecks.length - 1; i >= 0; i--) {
+      const w = crashWrecks[i];
+      w.age += dt;
+      if (w.age > 45 || !w.grp || !w.grp.parent) {
+        if (w.grp) disposeGroup(w.grp);
+        crashWrecks.splice(i, 1);
+        continue;
+      }
+      if (w.age < 18 && CBZ.cityCrashSmoke) {
+        w.smokeT -= dt;
+        if (w.smokeT <= 0) {
+          w.smokeT = 0.24;
+          try { CBZ.cityCrashSmoke(w.x, w.y, w.z); } catch (e) {}
+        }
+      }
+    }
     for (let i = ferries.length - 1; i >= 0; i--) {
       const f = ferries[i];
       try { ferryStep(f, dt); } catch (e) { ferryEnd(f, "error"); }

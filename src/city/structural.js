@@ -1543,14 +1543,15 @@
   }
   CBZ.structuralTakeOut = takeOut;
 
-  function hideReal(rec) {
+  function hideReal(rec, isSnap) {
     const b = rec.b;
     try {
       if (CBZ.batchHideGroup) CBZ.batchHideGroup(b.group);
+      if (CBZ.hideBuildingWorldPools) CBZ.hideBuildingWorldPools(b);
       b.group.visible = false;
       const deadCols = new Set(), deadPlats = new Set(), deadLos = new Set();
       for (const gp of b.windows || []) {
-        if (gp.shattered) continue;
+        if (gp.shattered) { if (CBZ.cityPaneHoleDrop) CBZ.cityPaneHoleDrop(gp); continue; }
         gp.shattered = true;
         if (gp.mesh) gp.mesh.visible = false;
         else if (CBZ._paneShow) CBZ._paneShow(gp, false);
@@ -1566,15 +1567,16 @@
       takeOut(deadCols, deadPlats, deadLos);
       b._tornDown = true;              // demolition.destroy() must not pay this again
     } catch (e) {}
-    killInside(rec);
+    // During an animated collapse, NEVER instant-kill the player at swap time (before
+    // anything has fallen!): collapse.js crushes actors physically when falling chunks
+    // actually hit them. Only run instant killInside() when snapping straight to rubble.
+    if (isSnap) killInside(rec);
   }
 
-  // Anyone standing in the footprint when it comes down dies, credited to
-  // whoever condemned the building. EVERY death funnels through the shared
-  // kill bus (CLAUDE.md) — this file never toasts a death itself.
+  // Anyone standing strictly inside the footprint on an instant snap dies.
   function killInside(rec) {
     const b = rec.b;
-    const hx = b.w * 0.55, hz = b.d * 0.55;
+    const hx = b.w * 0.48, hz = b.d * 0.48;
     const cause = "crushed in the collapse";
     try {
       if (CBZ.crowds && CBZ.crowds.crush) CBZ.crowds.crush(b.ox, b.oz, Math.max(hx, hz), { cause: cause, byPlayer: !!rec.byPlayer });
@@ -1600,43 +1602,20 @@
   /* ---- the ground impact + handoff to demolition.js ---------------------- */
   function finishCollapse(rec, snap) {
     const b = rec.b, lot = rec.lot;
-    if (snap) hideReal(rec);                    // the un-animated path still has to clear the block
+    if (snap) hideReal(rec, true);              // the un-animated path still has to clear the block
 
     if (!snap) {
-      // The ground beat — shake, the collapse report, the pall rolling out, the
-      // block's glass — is city/collapse.js's groundImpact, which ran on this
-      // same frame. It used to run here AS WELL: every collapse shook, boomed
-      // and dusted twice.
-      /* THE DEBRIS FIELD. A tower does not land inside its own footprint.
-         killInside() ran at the SWAP, seven seconds ago, and took whoever was
-         standing in the building; this takes the street. Reach scales with
-         HEIGHT, because that is what actually decides how far the pile and the
-         pressure wave throw — a corner shop coming down is a nuisance at 12 m,
-         the 52-storey flagship is lethal out to ~85 m.
-
-         Those seven seconds between the pre-shudder and this are the point:
-         the building tells you, loudly, and then you either moved or you did
-         not. Every death goes through the shared kill bus (CLAUDE.md) — this
-         file never toasts a death itself. */
+      // NPCs/crowds right inside the collapsed footprint are buried; NEVER blind-kill
+      // the player across an invisible 85m circle before physical debris actually hits them!
+      // (collapse.js crushPeople() + debris hazardSweep() handle real 3D physical impacts.)
       try {
-        const reach = rec.controlled ? Math.max(b.w, b.d) * 0.55 + 1 : Math.max(b.w, b.d) * 0.6 + (b.h || 12) * 0.35;
+        const hx = b.w * 0.50, hz = b.d * 0.50;
         const cause = "buried in the collapse";
-        if (CBZ.crowds && CBZ.crowds.crush) CBZ.crowds.crush(b.ox, b.oz, reach, { cause: cause, byPlayer: !!rec.byPlayer });
+        if (CBZ.crowds && CBZ.crowds.crush) CBZ.crowds.crush(b.ox, b.oz, Math.max(hx, hz), { cause: cause, byPlayer: !!rec.byPlayer });
         for (const p of (CBZ.cityPeds || [])) {
           if (!p || p.dead || !p.pos) continue;
-          const d = Math.hypot(p.pos.x - b.ox, p.pos.z - b.oz);
-          if (d > reach) continue;
+          if (Math.abs(p.pos.x - b.ox) > hx || Math.abs(p.pos.z - b.oz) > hz) continue;
           if (CBZ.cityKillPed) CBZ.cityKillPed(p, { fromX: b.ox, fromZ: b.oz, force: 10, fling: 7, byPlayer: !!rec.byPlayer }, cause);
-        }
-        const PL = CBZ.player;
-        if (PL && !PL.dead && PL.pos && CBZ.cityHurtPlayer) {
-          const d = Math.hypot(PL.pos.x - b.ox, PL.pos.z - b.oz);
-          // survivable at the rim, not at the base — the gradient is the
-          // difference between a warning and a cutscene.
-          if (d <= reach) {
-            const dmg = Math.round(190 * (1 - d / reach));
-            if (dmg > 0) CBZ.cityHurtPlayer(dmg, b.ox, b.oz, cause, false, null, false);
-          }
         }
       } catch (e) {}
     }

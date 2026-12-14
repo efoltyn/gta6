@@ -712,8 +712,11 @@
     if (!eligible(lot) || ledger.has(keyOf(lot))) return false;
     const b = lot.building;
 
-    // 1) the batched shell: merged copies off, shared-buffer slices zeroed
+    // 1) the batched shell: merged copies off, shared-buffer slices zeroed,
+    //    and world-space pools (facade-trim window frames/sills, masonry veneer,
+    //    interior glow, glass teeth, rooftop billboards) cleared cleanly
     if (CBZ.batchHideGroup) CBZ.batchHideGroup(b.group);
+    if (CBZ.hideBuildingWorldPools) CBZ.hideBuildingWorldPools(b);
     b.group.visible = false;
     const purge = fastPurge();
     if (purge) {
@@ -839,6 +842,7 @@
     // veneer the cut took over come back with the shell
     if (CBZ.collapse && CBZ.collapse.forget) { try { CBZ.collapse.forget(b); } catch (e) {} }
     if (CBZ.batchShowGroup) CBZ.batchShowGroup(b.group);
+    if (CBZ.showBuildingWorldPools) CBZ.showBuildingWorldPools(b);
     b.group.visible = true;
     /* RE-SEAT (DEMO_FAST_PURGE). The mirror of destroy()'s disease: this used
        to answer "already registered?" with `indexOf(...) === -1` per pane, per

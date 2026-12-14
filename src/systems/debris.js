@@ -1715,17 +1715,20 @@
       if (hardest > 3 && b.mass > 4) { _wp.set(p.x + _cp[0], p.y + _cp[1], p.z + _cp[2]); impactFx(b, _wp, hardest); }
       else if (b.kind === "glass" && hardest > 2.2) { _wp.set(p.x + _cp[0], p.y + _cp[1], p.z + _cp[2]); glassLandingFx(b, _wp, hardest); }
       if (depth > 0) p.y += depth;
-      // Thin glass sheets NEVER balance vertically on their 8 mm edge on flat
-      // pavement: apply realistic gravity overturning torque until lying flat.
-      let glassFlat = true;
+      // Compute XZ contact centroid relative to COM so cantilevered / perched slabs
+      // and thin fragments tip flat under real gravity instead of freezing on one edge.
+      let supRx = 0, supRz = 0;
+      for (let c = 0; c < nC; c++) { supRx += _cp[c * 3]; supRz += _cp[c * 3 + 2]; }
+      const avgRx = supRx / nC, avgRz = supRz / nC;
+      const offLen = Math.hypot(avgRx, avgRz);
+      let flatOk = true;
       if (b.kind === "glass") {
         const ax = b.thinAx;
         const c0 = ax === 0 ? 0 : ax === 1 ? 4 : 8;
         const fnx = E[c0], fny = E[c0 + 1], fnz = E[c0 + 2];
         if (Math.abs(fny) < 0.88) {
-          glassFlat = false;
+          flatOk = false;
           const sg = fny >= 0 ? 1 : -1;
-          // Cross(faceNormal, (0, sg, 0)) = (-fnz * sg, 0, fnx * sg) tips the sheet flat
           let tx = -fnz * sg, tz = fnx * sg;
           const tl = Math.hypot(tx, tz);
           if (tl > 1e-4) {
@@ -1735,14 +1738,43 @@
             b.w.x += 12.0 * dt;
           }
         }
+      } else if (nC < 3 && offLen > b.radius * 0.14) {
+        // Real gravitational overturning torque: support at (avgRx, avgRz) pushes up
+        // while COM (0,0) pulls down -> torque proportional to (avgRz, 0, -avgRx)
+        flatOk = false;
+        const invL = 1 / Math.max(0.08, offLen);
+        const kTip = Math.min(14.0, 4.5 + offLen * 8.0) * dt;
+        b.w.x += (avgRz * invL) * kTip;
+        b.w.z += (-avgRx * invL) * kTip;
+      } else if (b.ext && nC < 3) {
+        const ex = b.ext[0], ey = b.ext[1], ez = b.ext[2];
+        const mn = Math.min(ex, ey, ez), mx = Math.max(ex, ey, ez);
+        if (mx > mn * 2.3) {
+          const ax = mn === ex ? 0 : (mn === ey ? 1 : 2);
+          const c0 = ax === 0 ? 0 : ax === 1 ? 4 : 8;
+          const fnx = E[c0], fny = E[c0 + 1], fnz = E[c0 + 2];
+          if (Math.abs(fny) < 0.78) {
+            flatOk = false;
+            const sg = fny >= 0 ? 1 : -1;
+            const tx = -fnz * sg, tz = fnx * sg, tl = Math.hypot(tx, tz);
+            const kTip = 10.0 * dt / Math.max(0.1, tl);
+            b.w.x += (tl > 1e-4 ? tx * kTip : 6.0 * dt);
+            b.w.z += (tl > 1e-4 ? tz * kTip : 0);
+          }
+        }
       }
-      // rolling resistance: pieces are not balls; more when lying on 3+ points
-      const f = Math.max(0, 1 - (nC >= 3 && glassFlat ? 6 : 2.2) * dt);
+      b._flatOk = flatOk;
+      b._stableSup = nC >= 3 || (flatOk && offLen <= b.radius * 0.30);
+      // rolling resistance: pieces are not balls; more when lying stably on 3+ points
+      const f = Math.max(0, 1 - (nC >= 3 && flatOk ? 6 : 2.0) * dt);
       b.w.multiplyScalar(f);
-      if (nC >= 3 && glassFlat) { const g = Math.max(0, 1 - 1.5 * dt); b.v.x *= g; b.v.z *= g; }
+      if (nC >= 3 && flatOk) { const g = Math.max(0, 1 - 1.5 * dt); b.v.x *= g; b.v.z *= g; }
+    } else {
+      b._flatOk = false;
+      b._stableSup = false;
     }
-    // Check if a glass shard is lying flat before letting it sleep/freeze
-    let canRest = b.contact;
+    // Only allow sleep/freeze once lying flat & stably supported (not balanced on a sharp corner)
+    let canRest = b.contact && (b._stableSup || b.t > b.maxLife * 0.78);
     if (canRest && b.kind === "glass") {
       const ax = b.thinAx;
       const c0 = ax === 0 ? 0 : ax === 1 ? 4 : 8;
@@ -3785,45 +3817,135 @@
         }
       }
       all.sort((a, b) => b.cell.V - a.cell.V);
-      const floorY = o.y != null ? o.y : floorAt(o.x, o.z, 50);
+      // Sample true street/lot ground height (never fromY=50 which can catch high overhangs)
+      const groundAtXZ = (gx, gz) => {
+        if (o.y != null) return o.y;
+        try {
+          const A = CBZ.city && CBZ.city.arena;
+          if (A && A.groundDecalY) { const v = +A.groundDecalY(gx, gz); if (isFinite(v)) return v; }
+        } catch (e) {}
+        return floorAt(gx, gz, 2.5);
+      };
+      const floorY = groundAtXZ(o.x, o.z);
       const root = o.root || CBZ.scene;
+      // Exact settled solid blocks already placed in this mound (no coarse smeared hf cells
+      // propping new chunks up in empty air beside a neighbor!)
+      const placedSolids = [];
+      const surfAt = (wx, wz, baseY) => {
+        let best = baseY;
+        for (let si = 0; si < placedSolids.length; si++) {
+          const s = placedSolids[si];
+          if (wx >= s.minX && wx <= s.maxX && wz >= s.minZ && wz <= s.maxZ && s.topY > best) {
+            best = s.topY;
+          }
+        }
+        return best;
+      };
+      const _pq = new THREE.Quaternion(), _pax = new THREE.Vector3();
       for (const it of all) {
         const piece = buildPiece(it.cell, it.mats, it.coreSlot);
         if (!piece) continue;
         const m = piece.mesh;
-        // random attitude: mostly lying flat, some on edge
-        _e.set(rr(-0.7, 0.7), rng() * 6.283, rr(-0.7, 0.7)); m.quaternion.setFromEuler(_e);
-        // footprint: the big pieces spread, the small fill toward the middle
-        let placed = false;
+        const isGlass = it.kind === "glass";
+        // Start flat for glass, naturally tumbled for concrete/masonry — then settle under gravity!
+        if (isGlass) _e.set(rr(-0.04, 0.04), rng() * 6.283, rr(-0.04, 0.04));
+        else _e.set(rr(-0.34, 0.34), rng() * 6.283, rr(-0.34, 0.34));
+        m.quaternion.setFromEuler(_e);
+        // Pick a valid spot within the mound profile, then run deterministic rigid-body gravity settling
+        let placed = false, baseLocal = floorY;
+        let px = o.x, pz = o.z;
         for (let tries = 0; tries < 6 && !placed; tries++) {
           const a = rng() * 6.283, r = Math.sqrt(rng()) * (tries < 3 ? 1 : 0.6);
-          const px = o.x + Math.cos(a) * r * W / 2, pz = o.z + Math.sin(a) * r * Dd / 2;
-          m.position.set(px, 0, pz);
-          _mm.compose(m.position, m.quaternion, _one);
-          const e = _mm.elements, pts = piece.pts;
-          let low = Infinity, maxContact = -Infinity, sumSupport = 0, cntSupport = 0;
-          const centerS = Math.max(floorY, hfAt(px, pz));
-          for (let i = 0; i < pts.length; i += 3) {
-            const wx = e[0] * pts[i] + e[4] * pts[i + 1] + e[8] * pts[i + 2] + e[12];
-            const wy = e[1] * pts[i] + e[5] * pts[i + 1] + e[9] * pts[i + 2] + e[13];
-            const wz = e[2] * pts[i] + e[6] * pts[i + 1] + e[10] * pts[i + 2] + e[14];
-            if (wy < low) low = wy;
-            const s = Math.max(floorY, hfAt(wx, wz));
-            const need = s - wy;
-            if (need > maxContact) maxContact = need;
-            sumSupport += s; cntSupport++;
+          px = o.x + Math.cos(a) * r * W / 2;
+          pz = o.z + Math.sin(a) * r * Dd / 2;
+          baseLocal = groundAtXZ(px, pz);
+          const cs = surfAt(px, pz, baseLocal);
+          const prof = baseLocal + H * Math.max(0, 1 - r * r) + 0.15;
+          if (cs > prof) continue;
+          // Drop from just above the local support height and settle under gravity + tipping torque
+          const pts = piece.pts;
+          m.position.set(px, cs + piece.radius + 0.25, pz);
+          let vy = 0, angX = 0, angZ = 0;
+          const dt = 0.05;
+          for (let step = 0; step < 22; step++) {
+            vy -= G * dt;
+            m.position.y += vy * dt;
+            const wLen = Math.hypot(angX, angZ);
+            if (wLen > 1e-4) {
+              _pq.setFromAxisAngle(_pax.set(angX / wLen, 0, angZ / wLen), Math.min(0.32, wLen * dt));
+              m.quaternion.premultiply(_pq); m.quaternion.normalize();
+            }
+            _mm.compose(m.position, m.quaternion, _one);
+            const e = _mm.elements;
+            let maxPen = -Infinity, nTouch = 0, supRx = 0, supRz = 0;
+            for (let i = 0; i < pts.length; i += 3) {
+              const lx = pts[i], ly = pts[i + 1], lz = pts[i + 2];
+              const rx = e[0] * lx + e[4] * ly + e[8] * lz;
+              const ry = e[1] * lx + e[5] * ly + e[9] * lz;
+              const rz = e[2] * lx + e[6] * ly + e[10] * lz;
+              const wx = px + rx, wy = m.position.y + ry, wz = pz + rz;
+              const s = surfAt(wx, wz, baseLocal);
+              const pen = s - wy;
+              if (pen > maxPen) maxPen = pen;
+              if (pen > -0.025) { nTouch++; supRx += rx; supRz += rz; }
+            }
+            if (maxPen > 0) {
+              m.position.y += maxPen;
+              vy = 0;
+            }
+            if (nTouch > 0) {
+              const avgRx = supRx / nTouch, avgRz = supRz / nTouch;
+              const offLen = Math.hypot(avgRx, avgRz);
+              if (nTouch < 3 || offLen > piece.radius * 0.22) {
+                const invL = 1 / Math.max(0.06, offLen);
+                const kTip = Math.min(12.0, 4.0 + offLen * 9.0) * dt;
+                angX += (avgRz * invL) * kTip;
+                angZ += (-avgRx * invL) * kTip;
+              } else {
+                angX *= 0.45; angZ *= 0.45;
+              }
+              if (isGlass) { angX *= 0.3; angZ *= 0.3; }
+              angX *= 0.62; angZ *= 0.62;
+              if (nTouch >= 3 && offLen <= piece.radius * 0.28 && Math.hypot(angX, angZ) < 0.16) break;
+            }
           }
-          const avgSupport = cntSupport ? (sumSupport / cntSupport) : centerS;
-          // Seat each block on what actually supports it beneath its vertices & center
-          // (never hoist `max(s) - min(wy)` from opposite ends so chunks levitate in air)
-          const floorNeed = floorY - low;
-          const centerNeed = Math.max(centerS, avgSupport) - low;
-          const posY = Math.max(floorNeed, Math.min(maxContact, centerNeed + 0.35));
-          const seatTop = posY + low;
-          // the mound's own profile caps how high a piece may sit here
-          const prof = floorY + H * Math.max(0, 1 - r * r) + 0.15;
-          if (seatTop > prof) continue;
-          m.position.y = posY - Math.min(0.08, piece.radius * 0.18);
+          // Final contact snap: ensure ZERO floating gap between lowest vertex and real support
+          _mm.compose(m.position, m.quaternion, _one);
+          const ef = _mm.elements;
+          let minGap = Infinity, lowY = Infinity, topY = -Infinity;
+          let bx0 = Infinity, bx1 = -Infinity, bz0 = Infinity, bz1 = -Infinity;
+          for (let i = 0; i < pts.length; i += 3) {
+            const wx = ef[0] * pts[i] + ef[4] * pts[i + 1] + ef[8] * pts[i + 2] + ef[12];
+            const wy = ef[1] * pts[i] + ef[5] * pts[i + 1] + ef[9] * pts[i + 2] + ef[13];
+            const wz = ef[2] * pts[i] + ef[6] * pts[i + 1] + ef[10] * pts[i + 2] + ef[14];
+            if (wx < bx0) bx0 = wx; if (wx > bx1) bx1 = wx;
+            if (wz < bz0) bz0 = wz; if (wz > bz1) bz1 = wz;
+            if (wy < lowY) lowY = wy; if (wy > topY) topY = wy;
+            const g = wy - surfAt(wx, wz, baseLocal);
+            if (g < minGap) minGap = g;
+          }
+          if (isFinite(minGap) && minGap > 0) {
+            m.position.y -= minGap;
+            lowY -= minGap; topY -= minGap;
+          }
+          // If the center of mass has NO solid block underneath it, never let a corner
+          // prop the whole chunk > 0.12 m off the ground — seat it solidly on ground!
+          const cSurf = surfAt(px, pz, baseLocal);
+          if (lowY > cSurf + 0.10) {
+            const drop = lowY - cSurf;
+            m.position.y -= drop;
+            lowY -= drop; topY -= drop;
+          }
+          if (lowY > prof) continue;
+          // Embed slightly into the dust so zero daylight gap shows underneath
+          const sink = Math.min(0.05, piece.radius * 0.12);
+          m.position.y -= sink; lowY -= sink; topY -= sink;
+          if (!isGlass && (bx1 - bx0) > 0.35 && (bz1 - bz0) > 0.35) {
+            // Register inset upper-body footprint so smaller chunks pile ONLY on real solid core
+            const ix = (bx1 - bx0) * 0.16, iz = (bz1 - bz0) * 0.16;
+            const supTop = lowY + (topY - lowY) * 0.72;
+            placedSolids.push({ minX: bx0 + ix, maxX: bx1 - ix, minZ: bz0 + iz, maxZ: bz1 - iz, topY: supTop });
+          }
           placed = true;
         }
         if (!placed) { m.geometry.dispose(); continue; }

@@ -4251,6 +4251,9 @@
           regDynAd(board, pick, bg.position.x, roofY + 3.7, bg.position.z);
           regDynAd(board2, pick2, bg.position.x, roofY + 3.7, bg.position.z);
           adBoards.push({ mesh: board, mesh2: board2, x: bg.position.x, z: bg.position.z, y: roofY, kind: "roof", mat0: adM, mat0b: adM2 });
+          if (b._tornDown || (b.group && b.group.visible === false)) bg.visible = false;
+          if (!b._roofExtras) b._roofExtras = [];
+          b._roofExtras.push(bg);
           root.add(bg);
         };
         if (farPropAt(bx, bz, 200)) {

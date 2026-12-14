@@ -686,7 +686,7 @@
     return v;
   }
   function inFoot(S, lx, ly, lz, pad) {
-    return lx > -S.hw - pad && lx < S.hw + pad && lz > -S.hd - pad && lz < S.hd + pad && ly > -1 && ly < S.h + 4;
+    return lx > -S.hw - pad && lx < S.hw + pad && lz > -S.hd - pad && lz < S.hd + pad && ly > -1 && ly < S.h + 16;
   }
   /* A generator, like the cut it feeds: a tower's group holds thousands of
      meshes and its pools tens of thousands of instances, so reading them
@@ -842,13 +842,30 @@
     if (grp.parent) hosts.add(grp.parent);
     if (CBZ.poolIdentityHost) { try { const h = CBZ.poolIdentityHost(grp); if (h) hosts.add(h); } catch (e) {} }
     const wc = new THREE.Vector3(D.ox, D.gy + D.h / 2, D.oz), wr = Math.hypot(D.w, D.d, D.h) / 2 + 3;
+    const neighbors = [];
+    const allLots = CBZ.city && CBZ.city.arena && CBZ.city.arena.lots;
+    if (allLots && allLots.length) {
+      const limX = S.hw + 28, limZ = S.hd + 28;
+      for (let li = 0; li < allLots.length; li++) {
+        const ob = allLots[li] && allLots[li].building;
+        if (!ob || ob === S.b || allLots[li].demolished || ob._tornDown) continue;
+        if (Math.abs(ob.ox - D.ox) > limX || Math.abs(ob.oz - D.oz) > limZ) continue;
+        const oy = ob.yaw || (ob.group && ob.group.rotation ? ob.group.rotation.y : 0) || 0;
+        neighbors.push({
+          ox: ob.ox, oz: ob.oz,
+          hw: Math.max(0.5, (ob.w || 10) * 0.5) + 0.35,
+          hd: Math.max(0.5, (ob.d || 10) * 0.5) + 0.35,
+          yaw: oy, co: Math.cos(oy), si: Math.sin(oy),
+        });
+      }
+    }
     for (const host of hosts) {
       for (const im of host.children) {
         if (!im.isInstancedMesh || im === grp) continue;
         const ud = im.userData || {};
         if (!ud.glassPool && !ud.masonryPool && ud.litCapacity == null) continue;
         const bs = im.geometry.boundingSphere;
-        if (bs && bs.center.distanceTo(wc) > bs.radius + wr) continue;
+        if (bs && bs.radius > 4.0 && !ud.worldSpacePool && bs.center.distanceTo(wc) > bs.radius + wr) continue;
         const glassPool = !!(im.material && im.material.transparent);
         const lit = ud.litCapacity != null;
         const arr = im.instanceMatrix.array;
@@ -856,8 +873,20 @@
           const o = i * 16;
           if ((++work & 4095) === 0) yield;
           if (arr[o] === 0 && arr[o + 5] === 0 && arr[o + 10] === 0) continue;      // a hidden instance
-          _v3.set(arr[o + 12], arr[o + 13], arr[o + 14]).applyMatrix4(S.Linv);
-          if (!inFoot(S, _v3.x, _v3.y, _v3.z, 1.2)) continue;
+          const wx = arr[o + 12], wy = arr[o + 13], wz = arr[o + 14];
+          _v3.set(wx, wy, wz).applyMatrix4(S.Linv);
+          if (!inFoot(S, _v3.x, _v3.y, _v3.z, 1.85)) continue;
+          if ((Math.abs(_v3.x) > S.hw + 0.38 || Math.abs(_v3.z) > S.hd + 0.38) && neighbors.length) {
+            let onNb = false;
+            for (let ni = 0; ni < neighbors.length; ni++) {
+              const nb = neighbors[ni];
+              const nrx = wx - nb.ox, nrz = wz - nb.oz;
+              const nlx = nb.yaw ? (nrx * nb.co - nrz * nb.si) : nrx;
+              const nlz = nb.yaw ? (nrx * nb.si + nrz * nb.co) : nrz;
+              if (nlx >= -nb.hw && nlx <= nb.hw && nlz >= -nb.hd && nlz <= nb.hd) { onNb = true; break; }
+            }
+            if (onNb) continue;
+          }
           // a pane outside the region keeps drawing from its pool (its record
           // is a live pane: see S.livePanes)
           const fine = fineLevel(S, levelOf(S, _v3.y));
@@ -3125,14 +3154,14 @@
     // contacts
     const pts = B.pts;
     let nC = 0, maxD = 0, latX = 0, latZ = 0, latD = 0, hardest = 0, ownHard = 0;
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, minZ = Infinity, maxZ = -Infinity;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
     const crushSet = [];
     B.ownC.length = 0; B.onBody = false;
     for (let i = 0; i < pts.length; i += 3) {
       const lx = pts[i], ly = pts[i + 1], lz = pts[i + 2];
       const rx = R[0] * lx + R[1] * ly + R[2] * lz, ry = R[3] * lx + R[4] * ly + R[5] * lz, rz = R[6] * lx + R[7] * ly + R[8] * lz;
       const wx = p.x + rx, wy = p.y + ry, wz = p.z + rz;
-      if (wx < minX) minX = wx; if (wx > maxX) maxX = wx; if (wy < minY) minY = wy; if (wz < minZ) minZ = wz; if (wz > maxZ) maxZ = wz;
+      if (wx < minX) minX = wx; if (wx > maxX) maxX = wx; if (wy < minY) minY = wy; if (wy > maxY) maxY = wy; if (wz < minZ) minZ = wz; if (wz > maxZ) maxZ = wz;
       const sp = support(B, wx, wy, wz);
       if (sp.lat && sp.depth > 0.02) {
         if (sp.depth > latD) { latD = sp.depth; latX = sp.nx; latZ = sp.nz; }
@@ -3158,7 +3187,7 @@
         nC++;
       }
     }
-    B.aabb = [minX, maxX, minY, minZ, maxZ];
+    B.aabb = [minX, maxX, minY, minZ, maxZ, maxY];
     // THE PANCAKE: landing on a standing storey at speed crushes it, and the
     // mass keeps what the crush did not take
     let skipOwn = false, skipAll = false;
@@ -3182,7 +3211,11 @@
       hardest = 0;
     }
     B.contact = nC > 0;
+    let nVSup = 0, supRx = 0, supRz = 0;
     if (nC && !skipAll) {
+      for (let k = 0; k < nC; k++) {
+        if (CS[k] !== 2) { supRx += CP[k * 4]; supRz += CP[k * 4 + 2]; nVSup++; }
+      }
       for (let it = 0; it < 5; it++) {
         for (let k = 0; k < nC; k++) {
           if (skipOwn && CS[k] === 1) continue;
@@ -3209,8 +3242,50 @@
       }
       if (maxD > 0.003 && !skipOwn) p.y += Math.min(maxD, 0.5) * 0.85;
       if (latD > 0.02) { p.x += latX * Math.min(latD, 0.5) * 0.8; p.z += latZ * Math.min(latD, 0.5) * 0.8; }
-      // rolling resistance: a slab lying on its face stops rocking
-      if (nC >= 3) { const f = Math.max(0, 1 - 3 * h); w.multiplyScalar(f); }
+      // Real gravitational overturning torque for cantilevered/perched slabs:
+      // if vertical support sits off to one side of the COM (or < 3 contact points
+      // off the ground), gravity tips the unsupported side down and slides it off
+      // the perch instead of freezing a floor/roof slab floating horizontally on one corner.
+      let cantilevered = false;
+      if (nVSup > 0 && B.parts.length < 2) {
+        const avgRx = supRx / nVSup, avgRz = supRz / nVSup;
+        const offX = -avgRx, offZ = -avgRz;          // COM relative to contact centroid
+        const offLen = Math.hypot(offX, offZ);
+        const offGround = minY > B.floorY + 0.22;
+        if ((nVSup < 3 && offLen > 0.16) || (offGround && offLen > Math.max(0.32, B.radius * 0.20))) {
+          cantilevered = true;
+          const invL = 1 / Math.max(0.15, offLen);
+          // Torque tau = (contact - COM) x (0, +mg, 0) = (avgRz, 0, -avgRx)*mg -> (-offZ, 0, offX)
+          const tipK = Math.min(9.5, (2.8 + offLen * 3.2)) * h;
+          w.x += (-offZ * invL) * tipK;
+          w.z += (offX * invL) * tipK;
+          if (offGround) {
+            v.x += (offX * invL) * 1.4 * h;
+            v.z += (offZ * invL) * 1.4 * h;
+          }
+        } else if (B.parts.length === 1 && nVSup < 3) {
+          // Flat thin slab/wall perched on its narrow edge: tip it flat onto a broad face
+          const sx = B.hi.x - B.lo.x, sy = B.hi.y - B.lo.y, sz = B.hi.z - B.lo.z;
+          const mn = Math.min(sx, sy, sz), mx = Math.max(sx, sy, sz);
+          if (mx > mn * 2.4) {
+            const c0 = mn === sx ? 0 : (mn === sy ? 1 : 2);
+            const fnx = R[c0], fny = R[3 + c0], fnz = R[6 + c0];
+            if (Math.abs(fny) < 0.72) {
+              cantilevered = true;
+              const sg = fny >= 0 ? 1 : -1;
+              const tx = -fnz * sg, tz = fnx * sg, tl = Math.hypot(tx, tz);
+              const kTip = 5.5 * h / Math.max(0.1, tl);
+              w.x += (tl > 1e-3 ? tx * kTip : 2.5 * h);
+              w.z += (tl > 1e-3 ? tz * kTip : 0);
+            }
+          }
+        }
+      }
+      B._cantilevered = cantilevered;
+      // rolling resistance: a slab lying broadly on 3+ stable points stops rocking
+      if (nVSup >= 3 && !cantilevered) { const f = Math.max(0, 1 - 3 * h); w.multiplyScalar(f); }
+    } else {
+      B._cantilevered = false;
     }
     /* NOTHING IS LAUNCHED. A long block landing on one end takes the whole
        landing through one corner; the impulse loop answers with a spin and a
@@ -3221,8 +3296,8 @@
     if (v.y > B.maxUp) v.y = B.maxUp;
     { const wl2 = w.length(); if (wl2 > B.maxW) w.multiplyScalar(B.maxW / wl2); }
     if (hardest > B.hard) B.hard = hardest;
-    // rest
-    const still = B.contact && v.lengthSq() < 0.12 && w.lengthSq() < 0.1;
+    // rest: never go calm while cantilevered off a corner in mid-air
+    const still = B.contact && !B._cantilevered && v.lengthSq() < 0.12 && w.lengthSq() < 0.1;
     B.calm = still ? B.calm + h : 0;
   }
   function kEff(B, rx, ry, rz, nx, ny, nz) {
@@ -3315,18 +3390,29 @@
       if (car.group) car.group.scale.y = Math.min(car.group.scale.y, 0.55);
     }
   }
+  // Real 3D physical crush test: only crush people when a falling building section's
+  // actual 3D world bounds physically reach & strike them (never while still 15m up!).
   function crushPeople(B, x, z, r) {
+    const a = B && B.aabb;
+    if (!a || !(B.mass > 1.5)) return;
+    const bx0 = a[0] - 0.35, bx1 = a[1] + 0.35, by0 = a[2], bz0 = a[3] - 0.35, bz1 = a[4] + 0.35;
+    const by1 = a[5] != null ? a[5] : (B.pos.y + B.hi.y);
     const cause = "crushed by the falling building";
     try {
-      if (CBZ.crowds && CBZ.crowds.crush) CBZ.crowds.crush(x, z, r, { cause: cause });
+      if (by0 <= (B.floorY || 0) + 2.2 && CBZ.crowds && CBZ.crowds.crush) {
+        CBZ.crowds.crush((bx0 + bx1) * 0.5, (bz0 + bz1) * 0.5, Math.min(r || 4, Math.max(bx1 - bx0, bz1 - bz0) * 0.5), { cause: cause });
+      }
       for (const pd of (CBZ.cityPeds || [])) {
         if (!pd || pd.dead || !pd.pos) continue;
-        if (Math.hypot(pd.pos.x - x, pd.pos.z - z) > r) continue;
-        if (CBZ.cityKillPed) CBZ.cityKillPed(pd, { fromX: x, fromZ: z, force: 8, fling: 4 }, cause);
+        if (pd.pos.x < bx0 || pd.pos.x > bx1 || pd.pos.z < bz0 || pd.pos.z > bz1) continue;
+        if (by0 > pd.pos.y + 1.85 || by1 < pd.pos.y - 0.2) continue;
+        if (CBZ.cityKillPed) CBZ.cityKillPed(pd, { fromX: B.pos.x, fromZ: B.pos.z, force: 8, fling: 4 }, cause);
       }
       const PL = CBZ.player;
-      if (PL && !PL.dead && PL.pos && CBZ.cityHurtPlayer && Math.hypot(PL.pos.x - x, PL.pos.z - z) < r && PL.pos.y < B.pos.y + B.hi.y) {
-        CBZ.cityHurtPlayer(9999, x, z, cause, false, null, false);
+      if (PL && !PL.dead && PL.pos && CBZ.cityHurtPlayer &&
+          PL.pos.x >= bx0 && PL.pos.x <= bx1 && PL.pos.z >= bz0 && PL.pos.z <= bz1 &&
+          by0 <= PL.pos.y + 1.85 && by1 >= PL.pos.y - 0.15) {
+        CBZ.cityHurtPlayer(9999, B.pos.x, B.pos.z, cause, false, null, false);
       }
     } catch (e) {}
   }
@@ -3492,26 +3578,65 @@
     B.floorY = isFinite(f) ? f : 0;
     B.colsT = nowT;
   }
-  // the smallest gap between the body's hull and what holds it up (< 0: in it)
-  function gapUnder(B) {
+  // Multi-point center-of-mass stability check for settling/kept bodies:
+  // a slab touching a single corner tip while its COM hangs over empty air is NOT
+  // stably held — it tips and drops until its COM sits over real support or ground.
+  function bodySupportState(B) {
     frameOf(B);
     const R = B.R, p = B.pos, pts = B.pts;
     const near = B.near; B.near = null;
-    let gap = Infinity;
+    let minGap = Infinity, minY = Infinity, maxY = -Infinity, minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    let nSup = 0, supX = 0, supZ = 0;
+    const supPts = [];
     for (let i = 0; i < pts.length; i += 3) {
       const lx = pts[i], ly = pts[i + 1], lz = pts[i + 2];
-      const wx = p.x + R[0] * lx + R[1] * ly + R[2] * lz, wy = p.y + R[3] * lx + R[4] * ly + R[5] * lz, wz = p.z + R[6] * lx + R[7] * ly + R[8] * lz;
-      if (wy > p.y) continue;
+      const wx = p.x + R[0] * lx + R[1] * ly + R[2] * lz;
+      const wy = p.y + R[3] * lx + R[4] * ly + R[5] * lz;
+      const wz = p.z + R[6] * lx + R[7] * ly + R[8] * lz;
+      if (wx < minX) minX = wx; if (wx > maxX) maxX = wx;
+      if (wy < minY) minY = wy; if (wy > maxY) maxY = wy;
+      if (wz < minZ) minZ = wz; if (wz > maxZ) maxZ = wz;
+      if (wy > p.y + 0.08) continue;
       const sp = support(B, wx, wy, wz);
       const d = wy - sp.h;
-      if (d < gap) gap = d;
+      if (d < minGap) minGap = d;
+      if (d <= HOLD) {
+        nSup++; supX += wx; supZ += wz;
+        supPts.push([wx, wz]);
+      }
     }
+    const comSp = support(B, p.x, p.y, p.z).h;
     B.near = near;
-    return gap;
+    const hSpan = maxY - minY;
+    const wSpan = Math.max(maxX - minX, maxZ - minZ);
+    // A tall narrow vertical pilaster/wall shard balanced upright on a tiny base
+    // cannot stably stay standing 5-15 m straight up in a rubble pile — tip it!
+    const uprightSpike = hSpan > 3.6 && hSpan > wSpan * 1.35;
+    let offX = 0, offZ = 0, offLen = 0, comSupported = false;
+    if (nSup > 0 && !uprightSpike) {
+      supX /= nSup; supZ /= nSup;
+      offX = p.x - supX; offZ = p.z - supZ;
+      offLen = Math.hypot(offX, offZ);
+      if (nSup >= 3) {
+        const H = hull(supPts);
+        if (H.length >= 3 && insideBy(H, p.x, p.z) >= -0.35) comSupported = true;
+      }
+      if (!comSupported && nSup >= 2 && offLen <= 0.35 && (minY - comSp) <= 0.45) {
+        comSupported = true;
+      }
+      if (!comSupported && (minY - B.floorY) <= 0.25 && offLen <= Math.max(0.55, B.radius * 0.38)) {
+        comSupported = true;
+      }
+    }
+    const stable = minGap <= HOLD && comSupported;
+    return { minGap: minGap, minY: minY, maxY: maxY, hSpan: hSpan, wSpan: wSpan, uprightSpike: uprightSpike, nSup: nSup, offX: offX, offZ: offZ, offLen: offLen, comSp: comSp, stable: stable };
+  }
+  function gapUnder(B) {
+    return bodySupportState(B).minGap;
   }
   function heldAt(B, own) {
     refreshCols(B, own);
-    return gapUnder(B) <= HOLD;
+    return bodySupportState(B).stable;
   }
   const baking = [];                      // settling, waiting for their picture
   const droppers = [];                    // settled where nothing holds them: falling straight down
@@ -3522,7 +3647,7 @@
     // A released storey cannot freeze back into a full-height load-bearing
     // wall on a pile. Break the upright section into its own solids before
     // it can register a new box that would support the next falling floor.
-    if (B.S.direct && B.parts.length === 1 && B.tilt < 0.62 &&
+    if (B.parts.length <= 2 && B.tilt < 0.62 &&
         B.hi.y - B.lo.y > B.S.FH * 0.62 && B.chunks.some(c => c.kind === 0 && c.tris)) {
       shatterBody(B);
       return;
@@ -3542,6 +3667,7 @@
   function drop(B) {
     B.dead = true;
     B.dropV = 0;
+    B.dropT = 0;
     stats.drops++;
     if (droppers.indexOf(B) < 0) droppers.push(B);
   }
@@ -3558,22 +3684,73 @@
       n--;
     }
   }
+  const _dq = HAS3 ? new THREE.Quaternion() : null, _dax = HAS3 ? new THREE.Vector3() : null;
   function stepDroppers(dt) {
     for (let i = droppers.length - 1; i >= 0; i--) {
       const B = droppers[i];
       if (!B.g.parent && B.kept) { droppers.splice(i, 1); continue; }
+      B.dropT = (B.dropT || 0) + dt;
       B.dropV = Math.min(40, B.dropV + G * dt);
-      let dy = B.dropV * dt, landed = false;
-      if (nowT - B.colsT > 0.1) refreshCols(B, null);
-      // in steps no longer than a support may be penetrated by
+      let dy = B.dropV * dt, landed = false, tipping = false;
+      if (nowT - B.colsT > 0.08) refreshCols(B, null);
+      let st = null;
+      // descend in bounded substeps; if a single corner touches with COM overhanging,
+      // tip the body around the hinge axis toward the unsupported side under gravity!
       while (dy > 0) {
-        const st = Math.min(dy, 0.35);
-        const gap = gapUnder(B);
-        if (gap <= st + 0.02) { B.pos.y -= Math.max(0, gap); landed = true; break; }
-        B.pos.y -= st; dy -= st;
+        const sub = Math.min(dy, 0.30);
+        st = bodySupportState(B);
+        if (st.minGap <= sub + 0.02) {
+          B.pos.y -= Math.max(0, st.minGap);
+          st = bodySupportState(B);
+          if (st.stable) { landed = true; break; }
+          tipping = true;
+          B.dropV *= 0.25;
+          break;
+        }
+        B.pos.y -= sub; dy -= sub;
+      }
+      if (tipping && st && !landed) {
+        // Rotate unsupported COM side downward under gravity and slip gently off perch
+        // (NEVER lift B.pos.y upward onto adjacent tall slabs — monotonic descent only!)
+        const prevY = B.pos.y;
+        let ax = -st.offZ, az = st.offX;
+        const al = Math.hypot(ax, az);
+        if (al > 0.04) { ax /= al; az /= al; }
+        else { ax = 1; az = 0; }
+        const ang = Math.min(0.28, (1.8 + st.offLen * 1.1) * dt);
+        _dq.setFromAxisAngle(_dax.set(ax, 0, az), ang);
+        B.q.premultiply(_dq); B.q.normalize();
+        if (al > 0.04) {
+          B.pos.x += (st.offX / al) * Math.min(0.25, 0.9 * dt);
+          B.pos.z += (st.offZ / al) * Math.min(0.25, 0.9 * dt);
+        }
+        st = bodySupportState(B);
+        // Only lift to keep the lowest vertex from sinking below the ground plane
+        if (st.minY < B.floorY) B.pos.y += (B.floorY - st.minY);
+        else if (B.pos.y > prevY) B.pos.y = prevY;
+        if (st.stable) landed = true;
+        else if (B.dropT > 1.8) {
+          // If still awkwardly perched high in mid-air or standing vertically on end
+          // as a slender tall column/pilaster, shatter or lay it flat onto the pile!
+          if ((st.minY > B.floorY + 0.45 || st.uprightSpike) && B.chunks && B.chunks.length <= 4) {
+            droppers.splice(i, 1);
+            shatterBody(B);
+            continue;
+          }
+          if (st.uprightSpike) {
+            _dq.setFromAxisAngle(_dax.set(ax, 0, az), Math.PI * 0.48);
+            B.q.premultiply(_dq); B.q.normalize();
+            st = bodySupportState(B);
+            if (st.minY < B.floorY) B.pos.y += (B.floorY - st.minY);
+            else if (st.minGap > 0) B.pos.y -= Math.min(st.minGap, 3.0);
+          } else if (st.minGap > 0) {
+            B.pos.y -= Math.min(st.minGap, 1.5);
+          }
+          landed = true;
+        }
       }
       if (B.pos.y < -120) { droppers.splice(i, 1); if (B.g.parent) B.g.parent.remove(B.g); B.g.traverse(function (o) { if (o.isMesh && o.geometry) o.geometry.dispose(); }); continue; }
-      B.g.position.copy(B.pos);
+      B.g.position.copy(B.pos); B.g.quaternion.copy(B.q);
       if (!B.g.matrixAutoUpdate) { B.g.updateMatrix(); B.g.updateMatrixWorld(true); }
       if (landed) { droppers.splice(i, 1); keepBody(B); }
     }
@@ -4150,6 +4327,8 @@
         for (const c of B.ownC) { if (!c.S) continue; c.ext = share; c.extT = nowT; c.S.active = Math.max(c.S.active, 1); }
       }
       crushCars(B);
+      // Real-time 3D physical crush check whenever a heavy body is actively falling downward
+      if (B.v.y < -2.2 && B.mass > 1.5 && B.aabb) crushPeople(B, B.pos.x, B.pos.z, Math.max(2, B.radius * 0.7));
       const S = B.S, m = S.m;
       // a hard landing on anything that is not its own stump breaks it
       const multi = B.parts.length > 1 || B.chunks.length > 1;
@@ -4474,6 +4653,33 @@
     // what still stands in the merged meshes goes with the bands (a rebuild
     // puts back all that was taken out of them)
     if (S.swapped) for (const c of S.chunks) if (c.lr && !c.lHid) { try { hideLive(S, c); } catch (e) {} }
+    if (S.swapped && !forRebuild) {
+      // Zero any remaining un-detached world-pool instances (facade-trim sills/mullions,
+      // masonry veneers) and live window panes so NOTHING stays floating in the sky.
+      if (S.liveInst && S.liveInst.length) {
+        const Z = new Float32Array(16), touched = new Set();
+        for (const it of S.liveInst) {
+          if (!it || !it.im || !it.im.instanceMatrix) continue;
+          const arr = it.im.instanceMatrix.array, o = it.i * 16;
+          if (arr[o] !== 0 || arr[o + 5] !== 0 || arr[o + 10] !== 0) {
+            arr.set(Z, o); touched.add(it.im);
+            S.instHide.push({ im: it.im, i: it.i, m: it.m });
+          }
+        }
+        touched.forEach(function (im) { im.instanceMatrix.needsUpdate = true; });
+        S.liveInst.length = 0;
+      }
+      if (S.livePanes && S.livePanes.length) {
+        for (const gp of S.livePanes) {
+          if (!gp) continue;
+          if (CBZ.cityPaneHoleDrop) try { CBZ.cityPaneHoleDrop(gp); } catch (e) {}
+          if (gp.mesh) gp.mesh.visible = false;
+          else if (CBZ._paneShow) try { CBZ._paneShow(gp, false); } catch (e) {}
+        }
+        S.livePanes.length = 0;
+      }
+      if (S.b && CBZ.hideBuildingWorldPools) { try { CBZ.hideBuildingWorldPools(S.b); } catch (e) {} }
+    }
     S.xv = null;
     if (S.swapped && forRebuild) restoreLive(S.triHid, S.wallHid);
     if (S.swapped && !forRebuild && (S.instHide.length || S.triHid.length || S.wallHid.length)) retired.set(S.grp, { inst: S.instHide, tri: S.triHid, walls: S.wallHid });
@@ -4487,24 +4693,68 @@
       for (const gp of S.panes || []) if (gp._cbzWasWhole) gp._cbzWasWhole = false;
     }
   }
-  /* What is left standing becomes rubble where it stands (a condemned
-     building's last stump, handed to the lot's owner key so the calendar
-     carts it off with the rest). */
+  /* What is left standing becomes rubble where it stands — ONLY genuinely
+     ground-connected chunks may remain standing. Floating pieces of roof,
+     upper-storey windowsills, or tiny isolated slivers on a condemned building
+     are NEVER frozen in mid-air: they shatter/fall to the ground under gravity. */
   function bakeStanding(S) {
     const left = S.chunks.filter(function (c) { return c.standing && c.tris; });
     if (!left.length) return 0;
-    for (const c of left) leave(S, c);
+    // Ground-connectivity BFS from real ground-floor chunks (s === 0)
+    const standingSet = new Set(left);
+    const groundedSet = new Set();
+    const q = [];
+    for (const c of left) {
+      if (c.s === 0) { groundedSet.add(c); q.push(c); }
+    }
+    while (q.length) {
+      const a = q.shift();
+      for (const nb of a.above) if (standingSet.has(nb) && !groundedSet.has(nb)) { groundedSet.add(nb); q.push(nb); }
+      for (const nb of a.lat) if (standingSet.has(nb) && !groundedSet.has(nb)) { groundedSet.add(nb); q.push(nb); }
+      for (const nb of a.below) if (standingSet.has(nb) && !groundedSet.has(nb)) { groundedSet.add(nb); q.push(nb); }
+    }
+    const grounded = [], floating = [];
+    let baseCount = 0, maxStorey = 0;
+    for (const c of left) {
+      if (groundedSet.has(c)) {
+        grounded.push(c);
+        if (c.s === 0) baseCount++;
+        if (c.s > maxStorey) maxStorey = c.s;
+      } else {
+        floating.push(c);
+      }
+    }
+    // On a condemned full collapse, never freeze a skinny lone standing pier or
+    // tiny remnant sliver upright: collapse it into falling rubble pieces too.
+    if (S.condemned && grounded.length && (grounded.length <= 10 || (maxStorey >= 1 && baseCount <= 3))) {
+      for (const c of grounded) floating.push(c);
+      grounded.length = 0;
+    }
+    // Drop / shatter every ungrounded piece (floating roof, sills, lintels) under gravity!
+    for (const c of floating) {
+      leave(S, c, true);
+      if (c.tris) {
+        const hold = new THREE.Group();
+        hold.position.set(S.ox, S.gy, S.oz); hold.quaternion.copy(S.q);
+        for (const ms of geoOf(S, [c], { x: 0, y: 0, z: 0 })) hold.add(ms);
+        hold.updateMatrix(); hold.updateMatrixWorld(true);
+        const at = new THREE.Vector3(c.cx, c.cy, c.cz).applyMatrix4(S.L);
+        shatterMeshes(S, hold.children.slice(), hold.matrix, at, null, 0.35, new THREE.Vector3(0, -1.5, 0), c.mass, hold);
+      }
+    }
+    if (!grounded.length) return 0;
+    for (const c of grounded) leave(S, c);
     if (CBZ.debris && CBZ.debris.keep) {
       const g = new THREE.Group();
       g.position.set(S.ox, S.gy, S.oz); g.quaternion.copy(S.q);
-      for (const ms of geoOf(S, left, { x: 0, y: 0, z: 0 })) g.add(ms);
+      for (const ms of geoOf(S, grounded, { x: 0, y: 0, z: 0 })) g.add(ms);
       (S.D.root || CBZ.scene).add(g);
       // Exact visible-triangle colliders for the standing stump so blasted window
       // openings and missing corners never act as invisible floors
       let cols = meshSurfaceCols(g);
       if (!cols || !cols.length) {
         cols = [];
-        for (const c of left) {
+        for (const c of grounded) {
           const gb = c.gb;
           _cw.set((gb[0] + gb[1]) / 2, 0, (gb[4] + gb[5]) / 2).applyMatrix4(S.L);
           if (CBZ.orientedCollider) cols.push(CBZ.orientedCollider(_cw.x, _cw.z, (gb[1] - gb[0]) / 2, (gb[5] - gb[4]) / 2, S.yaw, S.gy + gb[2], S.gy + gb[3]));
@@ -4512,7 +4762,7 @@
       }
       try { CBZ.debris.keep(g, { owner: S.key, cols: cols }); } catch (e) {}
     }
-    return left.length;
+    return grounded.length;
   }
 
   /* ============================================================
@@ -4645,13 +4895,14 @@
         continue;
       }
       if (job.phase === 1) {
-        // the run-down: after the wound has had its say, the margin drains
-        if (job.t > 1.2) S.capMul = Math.max(0.08, S.capMul - dt * (S.capMulRate || 0.22));
+        // the run-down: after the wound has had its say, drain margin all the way down
+        // so unloaded roof edges and isolated corner piers fail cleanly into rubble
+        if (job.t > 1.2) S.capMul = Math.max(job.t > 3.5 ? 0.004 : 0.08, S.capMul - dt * (S.capMulRate || 0.24));
         S.active = Math.max(S.active, 1);
         const standing = S.standingMass / Math.max(1e-6, S.totalMass);
-        // Once the frame is condemned, release the last isolated strips
-        // through the physics solver before the remaining stump is baked.
-        if (S.direct && standing < 0.02 && S.standingCount > 0) {
+        // Once the condemned building has mostly collapsed, release ANY remaining
+        // isolated roof pieces, upper sills, or lone narrow piers through the physics solver!
+        if ((standing < 0.08 || job.t > 6.5) && S.standingCount > 0) {
           detach(S, S.chunks.filter(c => c.standing), true);
           continue;
         }

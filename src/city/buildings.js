@@ -554,6 +554,148 @@
     CBZ.onQualityChange(function (lvl) { masonryTier(lvl); });
   }
 
+  // ---- WORLD-SPACE POOL TEARDOWN / RESTORE FOR DEMOLISHED BUILDINGS ---------
+  // Every window frame/sill/mullion/lintel (`facade-trim` in glassPools),
+  // brick/stone veneer tile (`masonryPools`), glass pane / lit pane pool,
+  // interior glow plane, broken-window tooth, and rooftop attachment sits in
+  // world-space InstancedMeshes on the city root rather than inside `b.group`.
+  // Hide every instance inside `b`'s footprint when `b` comes down (saving its
+  // exact matrix on `b._hiddenWorldInsts` so demolition.js rebuild() puts it
+  // back intact — zero floating windowsills, frames, or roof billboards).
+  const _wZero = new Float32Array(16);
+  CBZ.hideBuildingWorldPools = function (b) {
+    if (!b || !isFinite(b.ox) || !isFinite(b.oz)) return 0;
+    const baseHw = Math.max(0.5, (b.w || 10) * 0.5) + 0.38;
+    const baseHd = Math.max(0.5, (b.d || 10) * 0.5) + 0.38;
+    // Projecting entrance canopies (FO.DOOR.CANOPY = 1.5 m), townhouse stoops
+    // (1.39 m), lobby steps (1.2 m), and facade awnings emit into world-space
+    // trim pools outside the tight wall box. Include them up to +1.85 m while
+    // guarding against touching any neighboring standing building's core wall.
+    const hw = baseHw + 1.55;
+    const hd = baseHd + 1.55;
+    const gy = isFinite(b.gy) ? b.gy : 0;
+    const h = b.h || ((b.storeys || 4) * (b.FH || 3.2)) || 14;
+    const yLo = gy - 0.6, yHi = gy + h + 16;
+    const yaw = b.yaw || (b.group && b.group.rotation ? b.group.rotation.y : 0) || 0;
+    const co = Math.cos(yaw), si = Math.sin(yaw);
+    const wr = Math.hypot(hw, hd, (yHi - yLo) * 0.5) + 3;
+    const wcx = b.ox, wcy = (yLo + yHi) * 0.5, wcz = b.oz;
+
+    // Nearby standing buildings so the +1.55 m canopy margin never clips a neighbor
+    const neighbors = [];
+    const lots = CBZ.city && CBZ.city.arena && CBZ.city.arena.lots;
+    if (lots && lots.length) {
+      const limX = hw + 28, limZ = hd + 28;
+      for (let i = 0; i < lots.length; i++) {
+        const ob = lots[i] && lots[i].building;
+        if (!ob || ob === b || lots[i].demolished || ob._tornDown) continue;
+        if (Math.abs(ob.ox - b.ox) > limX || Math.abs(ob.oz - b.oz) > limZ) continue;
+        const oy = ob.yaw || (ob.group && ob.group.rotation ? ob.group.rotation.y : 0) || 0;
+        neighbors.push({
+          ox: ob.ox, oz: ob.oz,
+          hw: Math.max(0.5, (ob.w || 10) * 0.5) + 0.35,
+          hd: Math.max(0.5, (ob.d || 10) * 0.5) + 0.35,
+          yaw: oy, co: Math.cos(oy), si: Math.sin(oy),
+        });
+      }
+    }
+
+    const pools = new Set();
+    for (let i = 0; i < glassPools.length; i++) if (glassPools[i]) pools.add(glassPools[i]);
+    for (let i = 0; i < masonryPools.length; i++) if (masonryPools[i]) pools.add(masonryPools[i]);
+    const hosts = new Set();
+    if (b.group && b.group.parent) hosts.add(b.group.parent);
+    if (b.group && CBZ.poolIdentityHost) { try { const hh = CBZ.poolIdentityHost(b.group); if (hh) hosts.add(hh); } catch (e) {} }
+    if (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) hosts.add(CBZ.city.arena.root);
+    hosts.forEach(function (host) {
+      if (!host || !host.children) return;
+      for (let i = 0; i < host.children.length; i++) {
+        const ch = host.children[i];
+        if (!ch || !ch.isInstancedMesh) continue;
+        const u = ch.userData || {};
+        if (u.glassPool || u.masonryPool || u.litCapacity != null || u.worldSpacePool) pools.add(ch);
+      }
+    });
+
+    if (!b._hiddenWorldInsts) b._hiddenWorldInsts = [];
+    const saved = b._hiddenWorldInsts;
+    let hidden = 0;
+    pools.forEach(function (im) {
+      if (!im || !im.instanceMatrix) return;
+      const u = im.userData || {};
+      const bs = im.geometry && im.geometry.boundingSphere;
+      // Only use geometry.boundingSphere culling for real sector-sized pools
+      // (radius > 4 m). Unit-primitive world pools like cityInteriorGlow (1x1 plane,
+      // radius 0.707 at origin) span the whole city and must NOT be skipped here!
+      if (bs && bs.radius > 4.0 && !u.worldSpacePool && im.frustumCulled !== false) {
+        const dx = bs.center.x - wcx, dy = bs.center.y - wcy, dz = bs.center.z - wcz;
+        const lim = bs.radius + wr;
+        if (dx * dx + dy * dy + dz * dz > lim * lim) return;
+      }
+      const arr = im.instanceMatrix.array;
+      const cap = Math.min(im.instanceMatrix.count || 0, Math.max(im.count || 0, u.litCapacity || 0));
+      let dirty = false;
+      for (let i = 0; i < cap; i++) {
+        const o = i * 16;
+        // Skip already-zeroed instances (e.g. already hidden by collapse.js or shattered pane)
+        if (arr[o] === 0 && arr[o + 5] === 0 && arr[o + 10] === 0) continue;
+        const py = arr[o + 13];
+        if (py < yLo || py > yHi) continue;
+        const wx = arr[o + 12], wz = arr[o + 14];
+        const rx = wx - b.ox, rz = wz - b.oz;
+        const lx = yaw ? (rx * co - rz * si) : rx;
+        const lz = yaw ? (rx * si + rz * co) : rz;
+        if (lx < -hw || lx > hw || lz < -hd || lz > hd) continue;
+        // If in the outer canopy/stoop margin, never hide trim owned by a neighbor's wall
+        if ((lx < -baseHw || lx > baseHw || lz < -baseHd || lz > baseHd) && neighbors.length) {
+          let onNeighbor = false;
+          for (let ni = 0; ni < neighbors.length; ni++) {
+            const nb = neighbors[ni];
+            const nrx = wx - nb.ox, nrz = wz - nb.oz;
+            const nlx = nb.yaw ? (nrx * nb.co - nrz * nb.si) : nrx;
+            const nlz = nb.yaw ? (nrx * nb.si + nrz * nb.co) : nrz;
+            if (nlx >= -nb.hw && nlx <= nb.hw && nlz >= -nb.hd && nlz <= nb.hd) { onNeighbor = true; break; }
+          }
+          if (onNeighbor) continue;
+        }
+        saved.push({ im: im, i: i, m: arr.slice(o, o + 16) });
+        arr.set(_wZero, o);
+        dirty = true;
+        hidden++;
+      }
+      if (dirty) im.instanceMatrix.needsUpdate = true;
+    });
+    if (b._roofExtras) {
+      for (let i = 0; i < b._roofExtras.length; i++) {
+        if (b._roofExtras[i]) b._roofExtras[i].visible = false;
+      }
+    }
+    return hidden;
+  };
+  CBZ.showBuildingWorldPools = function (b) {
+    if (!b) return 0;
+    let restored = 0;
+    const saved = b._hiddenWorldInsts;
+    if (saved && saved.length) {
+      const touched = new Set();
+      for (let i = 0; i < saved.length; i++) {
+        const r = saved[i];
+        if (!r || !r.im || !r.im.instanceMatrix) continue;
+        r.im.instanceMatrix.array.set(r.m, r.i * 16);
+        touched.add(r.im);
+        restored++;
+      }
+      touched.forEach(function (im) { im.instanceMatrix.needsUpdate = true; });
+      saved.length = 0;
+    }
+    if (b._roofExtras) {
+      for (let i = 0; i < b._roofExtras.length; i++) {
+        if (b._roofExtras[i]) b._roofExtras[i].visible = true;
+      }
+    }
+    return restored;
+  };
+
   /* ==================================================================
      A POOL IN WORLD COORDINATES MUST HANG AT IDENTITY
      ------------------------------------------------------------------

@@ -1010,17 +1010,48 @@
      that loses its fuselage is not a crash, it is a deletion. */
   const _ab = typeof THREE !== "undefined" ? new THREE.Box3() : null;
   const _as = typeof THREE !== "undefined" ? new THREE.Vector3() : null;
+  function isAirFxMesh(o) {
+    if (!o || !o.isMesh || !o.geometry || o.visible === false) return true;
+    const u = o.userData || {};
+    if (u.rotor || u.tailRotor || u.playerWheel || u.mk === "blur" || u.burn || u.plume || u.navLight || u.noDebris) return true;
+    const m = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (m && (m.blending === THREE.AdditiveBlending || m.depthWrite === false || (m.transparent && m.opacity < 0.55))) return true;
+    return false;
+  }
+  function charShearedMesh(mesh) {
+    if (!mesh) return;
+    const charOne = function (src) {
+      if (!src || !src.clone) return src;
+      const cm = src.clone();
+      if (cm.color && cm.color.setRGB) cm.color.setRGB(0.10 + cm.color.r * 0.10, 0.095 + cm.color.g * 0.09, 0.09 + cm.color.b * 0.09);
+      else if (cm.color) cm.color.multiplyScalar(0.22);
+      if (cm.emissive && cm.emissive.setRGB) cm.emissive.setRGB(0, 0, 0);
+      else if (cm.emissive) cm.emissive.multiplyScalar(0.05);
+      if (cm.roughness != null) cm.roughness = 0.95;
+      if (cm.metalness != null) cm.metalness = Math.min(cm.metalness, 0.18);
+      if (cm.clearcoat != null) cm.clearcoat = 0;
+      if (cm.envMapIntensity != null) cm.envMapIntensity = 0.18;
+      if (cm.map) cm.map = null;
+      cm.needsUpdate = true;
+      cm.userData = Object.assign({}, cm.userData || {}, { debrisKind: "metal" });
+      return cm;
+    };
+    mesh.traverse(function (o) {
+      if (!o || !o.isMesh) return;
+      o.material = Array.isArray(o.material) ? o.material.map(charOne) : charOne(o.material);
+    });
+  }
   function partsNear(root, d, point, n) {
     const list = [];
     let biggest = null, bigV = -1;
     root.updateWorldMatrix(true, true);
     root.traverse(function (o) {
-      if (o === root || !o.isMesh || !o.geometry || o.visible === false) return;
-      if (o.userData && (o.userData.rotor || o.userData.tailRotor || o.userData.playerWheel)) return;
+      if (o === root || isAirFxMesh(o)) return;
       _ab.setFromObject(o); _ab.getSize(_as);
+      const maxDim = Math.max(_as.x, _as.y, _as.z);
       const v = _as.x * _as.y * _as.z;
       if (v > bigV) { bigV = v; biggest = o; }
-      if (Math.max(_as.x, _as.y, _as.z) > Math.max(2.5, d.span * 0.4)) return;
+      if (maxDim < 0.35 || maxDim > Math.max(2.5, d.span * 0.4)) return;
       _ab.getCenter(_gp);
       list.push({ o: o, d2: _gp.distanceToSquared(point) });
     });
@@ -1042,10 +1073,7 @@
     root.updateWorldMatrix(true, true);
     _gInv.copy(root.matrixWorld).invert();
     root.traverse(function (o) {
-      if (o === root || !o.isMesh || !o.geometry) return;
-      // rotors/props spin on their own transform every frame — shearing one off
-      // reads as a bug, not as damage. Leave them to the craft controller.
-      if (o.userData && (o.userData.rotor || o.userData.tailRotor || o.userData.playerWheel)) return;
+      if (o === root || isAirFxMesh(o)) return;
       o.getWorldPosition(_gp); _gp.applyMatrix4(_gInv);
       const score = kind === "wing" ? side * _gp.x : -_gp.z;
       if (score > bestScore) { bestScore = score; best = o; }
@@ -1058,6 +1086,7 @@
   function shearOff(root, mesh, baseScale, vx, vy, vz, burning, wopts) {
     if (!mesh) return false;
     try {
+      charShearedMesh(mesh);
       mesh.updateWorldMatrix(true, true);
       // the detached piece keeps its exact world pose AND size — the root (and
       // any nesting group) may carry a non-unit scale
@@ -1186,12 +1215,15 @@
         i === 0, { hazard: point.y > 14, dmg: 45,
           byPlayer: !!opts.byPlayer, by: opts.byPlayer ? CBZ.player : null });
     }
-    if (CBZ.cityChunk) {
+    if (CBZ.debris && CBZ.debris.chips) {
       try {
-        // the rest is chips of the hull's own skin, in its own paint
-        CBZ.cityChunk(point.x, point.y, point.z, {
-          count: Math.max(1, total - torn.parts.length), force: Math.min(15, 6 + energy * 0.12),
-          dirx: wdx, dirz: wdz, material: torn.hull ? torn.hull.material : null,
+        // Scorched metallic airframe scrap & sparks (never generic grey concrete pebbles)
+        CBZ.debris.chips(point.x, point.y, point.z, {
+          kind: "metal", color: 0x363a40,
+          count: Math.min(16, Math.max(3, total - torn.parts.length)),
+          power: Math.min(1.8, 0.7 + energy * 0.018),
+          dir: { x: wdx, y: 0.35, z: wdz }, spread: 0.75,
+          burn: true, burnFrac: 0.4, dust: false,
         });
       } catch (err) {}
     }

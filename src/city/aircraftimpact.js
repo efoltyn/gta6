@@ -505,79 +505,80 @@
      uses, so the two agree about how deep the airframe got.
   ------------------------------------------------------------------------ */
   const LAMBDA = 2.4;
-  function ejectaCone(x, y, z, nx, nz, pen, scale, hot) {
+  function ejectaCone(x, y, z, nx, nz, pen, scale, hot, building) {
     if (!CBZ.cityChunk) return;
-    // chips of the wall that was struck, in its own colour
+    if (!building) {
+      // Open-ground crash: realistic charred metallic/asphalt debris & sparks, NOT fake concrete wall blocks
+      if (CBZ.debris && CBZ.debris.chips) {
+        try {
+          CBZ.debris.chips(x, y + 0.3, z, {
+            kind: "metal", color: 0x353940, count: Math.min(18, qi(6, 14)),
+            dir: { x: nx, y: 0.45, z: nz }, power: Math.min(1.6, 0.7 + scale * 0.4),
+            spread: 0.85, burn: true, burnFrac: 0.45, dust: false,
+          });
+        } catch (e) {}
+      }
+      return;
+    }
+    // Building strike: chips of the actual wall struck, in its own material (restrained, real)
     const wc = wallNear(x, y, z);
     const wm = wc && wc.ref ? wc.ref.material : null;
+    if (!wm) return;
     const depth = LAMBDA * Math.log(1 + Math.max(0.2, pen));
-    const seats = qi(1, 3);
+    const seats = qi(1, 2);
     for (let i = 0; i < seats; i++) {
       const f = seats <= 1 ? 0.25 : i / (seats - 1);
       const dd = depth * f;
       const carried = Math.exp(-dd / LAMBDA);            // energy still moving at this depth
-      const n = qi(3, 9) * Math.min(2, scale) * carried;
+      const n = qi(2, 5) * Math.min(1.5, scale) * carried;
       if (n < 1) continue;
-      // spread the cone: the deeper seats fan wider (the airframe is breaking up)
-      const spread = 0.25 + f * 0.55;
+      const spread = 0.25 + f * 0.45;
       const a = (Math.random() - 0.5) * spread;
       const ca = Math.cos(a), sa = Math.sin(a);
       try {
-        CBZ.cityChunk(x + nx * dd, y + (Math.random() - 0.35) * 1.6, z + nz * dd, {
+        CBZ.cityChunk(x + nx * dd, y + (Math.random() - 0.35) * 1.4, z + nz * dd, {
           count: Math.round(n),
-          force: (6 + 9 * carried) * Math.min(1.8, scale),
+          force: (5 + 7 * carried) * Math.min(1.5, scale),
           dirx: nx * ca - nz * sa, dirz: nx * sa + nz * ca,
-          material: wm, color: wm ? undefined : 0x747b82,
+          material: wm,
         });
       } catch (e) {}
     }
     if (CBZ.cityDustKick) {
-      try { CBZ.cityDustKick(x + nx * depth * 0.5, y, z + nz * depth * 0.5, 1.2 + scale); } catch (e) {}
+      try { CBZ.cityDustKick(x + nx * depth * 0.5, y, z + nz * depth * 0.5, 1.0 + scale * 0.7); } catch (e) {}
     }
   }
 
   /* ---- CONTENTS / PAPER ---------------------------------------------------
-     The research flags this as THE signature read of a real high-floor strike:
-     a slow, wide, long-lived snow of office contents. It is also the cheapest
-     thing in this file.
-
-     NO NEW POOL: these are thin sheets on ONE shared geometry and ONE shared
-     material (they are the building's contents, not invented rubble), handed
-     to CBZ.cityDebrisAdopt, i.e. the shared CBZ.debris rigid-body sim. The
-     material is tagged as a light, high-drag kind so a sheet drifts instead
-     of dropping like a brick, lands, and lies around the block afterwards.
-     Wide + slow is a big lateral kick and almost no vertical one.
-  ------------------------------------------------------------------------ */
+     Only emitted on a genuine HIGH-FLOOR office building strike (building && y >= 10):
+     small varied office sheets drifting out of the facade wound — NEVER giant flat
+     beige cards spawned on ground/street plane crashes. */
   let paperGeo = null, paperMat = null;
   function ensurePaper() {
     if (paperGeo) return true;
     if (!window.THREE) return false;
     try {
-      paperGeo = new THREE.PlaneGeometry(0.34, 0.44);
+      paperGeo = new THREE.PlaneGeometry(0.16, 0.22);
       paperGeo._shared = true;
-      paperMat = new THREE.MeshLambertMaterial({ color: 0xe6e2d6, side: THREE.DoubleSide });
+      paperMat = new THREE.MeshLambertMaterial({ color: 0xded9cb, side: THREE.DoubleSide });
       paperMat._shared = true;
-      // paper has leaf physics (light, all drag), not concrete's
       paperMat.userData.debrisKind = "foliage";
     } catch (e) { paperGeo = null; return false; }
     return true;
   }
-  function contentsFlutter(x, y, z, nx, nz, scale) {
-    if (!CBZ.cityDebrisAdopt || y < 4) return;         // only reads from a height
+  function contentsFlutter(x, y, z, nx, nz, scale, building) {
+    if (!building || !CBZ.cityDebrisAdopt || y < 10) return;
     if (!ensurePaper()) return;
-    // the live-body budget is shared with the building's own pieces
-    const n = qi(2, 10) * Math.min(1.6, scale);
+    const n = qi(2, 6) * Math.min(1.4, scale);
     for (let i = 0; i < n; i++) {
       let m;
       try { m = new THREE.Mesh(paperGeo, paperMat); } catch (e) { return; }
-      m.position.set(x + (Math.random() - 0.5) * 3.4, y + (Math.random() - 0.5) * 4.5, z + (Math.random() - 0.5) * 3.4);
+      m.position.set(x + (Math.random() - 0.5) * 3.0, y + (Math.random() - 0.5) * 3.5, z + (Math.random() - 0.5) * 3.0);
       m.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
-      // wide + sideways, barely any lift: a sheet of paper has no ballistics,
-      // it just gets pushed out of the hole and then wanders down
-      const a = Math.random() * 6.2832, sp = 2.5 + Math.random() * 6;
-      const vx = nx * (3 + Math.random() * 7) + Math.cos(a) * sp;
-      const vz = nz * (3 + Math.random() * 7) + Math.sin(a) * sp;
-      try { CBZ.cityDebrisAdopt(m, vx, 0.4 + Math.random() * 1.6, vz); } catch (e) {}
+      const a = Math.random() * 6.2832, sp = 2.0 + Math.random() * 4.5;
+      const vx = nx * (2.5 + Math.random() * 5) + Math.cos(a) * sp;
+      const vz = nz * (2.5 + Math.random() * 5) + Math.sin(a) * sp;
+      try { CBZ.cityDebrisAdopt(m, vx, 0.3 + Math.random() * 1.2, vz); } catch (e) {}
     }
   }
 
@@ -590,17 +591,13 @@
 
     if (!opts.entryDrawn) drawFireball(x, y, z, row, opts);
     if (opts.noDamage) return;
-    // a foreign caller (a mission scripting a strike) never passes `building`
     const building = opts.building != null ? !!opts.building : !!facadeAt(x, y, z);
 
-    // Glass out for the floors AROUND the wound, not just at it. cityShatter is
-    // an XZ radius over every pane at any height, which is exactly the read we
-    // want: a column of blown windows up and down the struck face.
     if (CBZ.cityShatter) {
       try { CBZ.cityShatter(x, z, (row.radius + 6) * Math.min(1.6, scale)); } catch (e) {}
     }
-    ejectaCone(x, y, z, nx, nz, row.pen, scale, row.fire > 0.3);
-    contentsFlutter(x, y, z, nx, nz, scale);
+    ejectaCone(x, y, z, nx, nz, row.pen, scale, row.fire > 0.3, building);
+    contentsFlutter(x, y, z, nx, nz, scale, building);
     if (building) {
       // the wound normal faces BACK out of the hole, toward where the plane
       // came from — that is the face the avalanche/rubble/rebar hangs off
@@ -797,22 +794,33 @@
      something else is animating.
      ============================================================ */
   const tumbles = [];
-  function addTumble(grp, rx, ry, rz, dur) {
+  function addTumble(grp, rx, ry, rz, dur, vx, vz, belly) {
     if (!CBZ.CONFIG.AIR_IMPACT_TUMBLE || !grp) return;
     if (tumbles.length >= 4) tumbles.shift();
-    tumbles.push({ grp: grp, rx: rx, ry: ry, rz: rz, t: 0, dur: dur });
+    tumbles.push({ grp: grp, rx: rx, ry: ry, rz: rz, vx: vx || 0, vz: vz || 0, belly: Math.max(0.45, belly || 0.75), t: 0, dur: dur, smokeT: 0 });
   }
   function stepTumbles(dt) {
     for (let i = tumbles.length - 1; i >= 0; i--) {
       const q = tumbles[i];
       q.t += dt;
       if (!q.grp || !q.grp.parent || q.t >= q.dur) { tumbles.splice(i, 1); continue; }
-      // exponential angular-momentum decay: k falls off as the hull grinds down
       const k = 1 - q.t / q.dur;
       const d = k * k * dt;
-      q.grp.rotation.x += q.rx * d;
+      // Ground-skid friction + subtle yaw/roll settle (never spinning halfway underground!)
+      q.grp.position.x += q.vx * d;
+      q.grp.position.z += q.vz * d;
+      const gy = floorAt(q.grp.position.x, q.grp.position.z);
+      const targetY = gy + q.belly;
+      if (q.grp.position.y > targetY) q.grp.position.y = Math.max(targetY, q.grp.position.y - 12 * dt);
+      else q.grp.position.y = targetY;
       q.grp.rotation.y += q.ry * d;
-      q.grp.rotation.z += q.rz * d;
+      q.grp.rotation.x = Math.max(-0.35, Math.min(0.35, q.grp.rotation.x + q.rx * d * 0.35));
+      q.grp.rotation.z = Math.max(-0.65, Math.min(0.65, q.grp.rotation.z + q.rz * d * 0.45));
+      q.smokeT -= dt;
+      if (q.smokeT <= 0 && CBZ.cityCrashSmoke) {
+        q.smokeT = 0.14;
+        try { CBZ.cityCrashSmoke(q.grp.position.x, gy + 0.5, q.grp.position.z); } catch (e) {}
+      }
     }
   }
 
@@ -908,9 +916,9 @@
         try { fxAircrash(x, y, z, { id: "crashSmall", power: 2, radius: 10, pen: 6, fire: 0.5, fx: "aircrash" }, { scale: scale, dirx: dx, dirz: dz, entryDrawn: !!blastOpts, building: building, byPlayer: s.byPlayer }); } catch (e) {}
       }
 
-      // FALLING DEBRIS off a wounded high floor. Only from a real height —
-      // debris off a shopfront is just the ejecta cone, already drawn.
-      if (building && y > 12) shedHighDebris(s, x, y, z, dx, dz, scale);
+      // Only synthesize fallback high debris when collapse.js is absent (otherwise
+      // carveSeats() below already shatters real wall geometry from the building itself).
+      if (building && y > 12 && !(CBZ.collapse && CBZ.collapse.damage)) shedHighDebris(s, x, y, z, dx, dz, scale);
 
       // THE BUILDING TAKES THE AIRFRAME (see BUILDING STRIKE below): the
       // collapse system carves the hole the fuselage and wings cut, the fuel
@@ -943,11 +951,13 @@
     // whole hull hanging off a tower was the "toy plane" read.
     if (strike && building && grp) { try { breakUp(s, grp, dx, dz, vImp); } catch (e) {} }
 
-    // The cartwheel is a GROUND-impact beat only.
+    // The ground skid/settle is a GROUND-impact beat only (stays grounded on pavement).
     if (strike && !building && grp) {
       const spinK = Math.min(1, v / 60);
-      addTumble(grp, (Math.random() - 0.5) * 2.4 * spinK, (Math.random() - 0.5) * 3.2 * spinK,
-        (0.8 + Math.random() * 2.2) * spinK, 1.6 + spinK * 1.6);
+      const skidV = Math.min(26, v * 0.35);
+      const belly = Math.max(0.45, Math.min(1.6, (s.dims && s.dims.height ? s.dims.height * 0.28 : 0.75)));
+      addTumble(grp, (Math.random() - 0.5) * 0.9 * spinK, (Math.random() - 0.5) * 1.8 * spinK,
+        (0.4 + Math.random() * 0.9) * spinK, 1.4 + spinK * 1.2, dx * skidV, dz * skidV, belly);
     }
     // `strike` reports whether the speed gate actually passed, i.e. whether we
     // priced this event through the ordnance bus. onBlast needs it to decide
@@ -1333,6 +1343,36 @@
      of bodies), tracked by this file's capped wreck list. */
   function breakUp(s, grp, dx, dz, v) {
     if (!grp || !grp.parent || grp.visible === false || !CBZ.debris || !CBZ.debris.adopt || !window.THREE) return;
+    // Strip VFX/glow/blur/afterburner meshes and char solid airframe parts BEFORE
+    // handing the hull to CBZ.debris so no glowing thruster cones or pristine white
+    // primitive blocks tumble out as fake debris.
+    const toStrip = [];
+    grp.traverse(function (o) {
+      if (!o || !o.isMesh) return;
+      const u = o.userData || {};
+      const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+      const isFx = !!(u.mk === "blur" || u.burn || u.plume || u.navLight || u.noDebris ||
+        (mat && (mat.blending === THREE.AdditiveBlending || mat.depthWrite === false || (mat.transparent && mat.opacity < 0.55))));
+      if (isFx) { o.visible = false; toStrip.push(o); return; }
+      const charMat = function (src) {
+        if (!src || !src.clone) return src;
+        const cm = src.clone();
+        if (cm.color && cm.color.setRGB) cm.color.setRGB(0.10 + cm.color.r * 0.10, 0.095 + cm.color.g * 0.09, 0.09 + cm.color.b * 0.09);
+        else if (cm.color) cm.color.multiplyScalar(0.22);
+        if (cm.emissive && cm.emissive.setRGB) cm.emissive.setRGB(0, 0, 0);
+        else if (cm.emissive) cm.emissive.multiplyScalar(0.05);
+        if (cm.roughness != null) cm.roughness = 0.95;
+        if (cm.metalness != null) cm.metalness = Math.min(cm.metalness, 0.18);
+        if (cm.clearcoat != null) cm.clearcoat = 0;
+        if (cm.envMapIntensity != null) cm.envMapIntensity = 0.18;
+        if (cm.map) cm.map = null;
+        cm.needsUpdate = true;
+        cm.userData = Object.assign({}, cm.userData || {}, { debrisKind: "metal" });
+        return cm;
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(charMat) : charMat(o.material);
+    });
+    for (let i = 0; i < toStrip.length; i++) if (toStrip[i].parent) toStrip[i].parent.remove(toStrip[i]);
     const carry = 0.14;
     const vx = dx * v * carry, vz = dz * v * carry;
     const vy = Math.max(-12, Math.min(4, (s.vy || 0) * carry)) + 1.2;
@@ -1342,7 +1382,7 @@
       r = CBZ.debris.adopt(grp, {
         velocity: new THREE.Vector3(vx, vy, vz),
         angular: new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 3),
-        owner: "wreck", maxPieces: qi(4, 10), maxUp: 5, grit: 0.6,
+        owner: "wreck", maxPieces: qi(4, 9), maxUp: 5, grit: 0.45,
       });
     } catch (e) { r = null; }
     if (!r || !r.bodies) return;
