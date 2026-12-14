@@ -657,21 +657,31 @@
     };
     /* ---------------------------------------------- the emplacement sequence */
     P.stepLauncher = function (dt, v, u) {
-      this.stillT = Math.abs(v) < 0.3 ? this.stillT + dt : 0;
+      this._you = !!(u && u.you);
+      this.stillT = Math.abs(v) < 0.35 ? this.stillT + dt : 0;
       let crewOk = false;
       const seats = u.seats || [];
       for (let i = 0; i < seats.length; i++) if (seats[i].crew && (seats[i].man || seats[i].implicit)) { crewOk = true; break; }
       if (u.vs && u.vs.firepower) crewOk = false;
-      let deploy = crewOk && !this.stowReq && this.stillT > 1.5;
+      const stillWait = this._you ? 0.2 : 1.5;
+      let deploy = crewOk && !this.stowReq && this.stillT > stillWait;
       let k = 1;
       if (u.you && Math.abs(v) > 0.5) { deploy = false; k = 4; }   // you drove off: the crew rushes the march order
+      const mul = this._you ? 5.0 : 1.0;
       if (deploy) {
-        this.mast = toward(this.mast, 1, RATE.mast * dt);
-        if (this.elev < 1e-4 && Math.abs(this.trav) < 1e-3) this.jack = toward(this.jack, 1, RATE.jack * dt);
-        if (this.jack >= 1) this.elev = toward(this.elev, ELEV, RATE.elev * dt);
+        this.mast = toward(this.mast, 1, RATE.mast * mul * dt);
+        // Always finish deploying outriggers first (previous elev/trav guard
+        // could deadlock if jack < 1 while elev > 0).
+        if (this.jack < 1) this.jack = toward(this.jack, 1, RATE.jack * mul * dt);
+        if (this.jack >= 1) this.elev = toward(this.elev, ELEV, RATE.elev * mul * dt);
         if (this.elev >= ELEV - 1e-4) {
           const aiming = this.t - this.lAimT < 1.2;
-          this.trav = toward(this.trav, aiming ? this.travWant : 0, RATE.trav * (aiming ? 1 : 0.4) * dt);
+          if (this._you) {
+            const dTrav = wrap((aiming ? this.travWant : 0) - this.trav);
+            this.trav = wrap(this.trav + clamp(dTrav, -RATE.trav * mul * dt, RATE.trav * mul * dt));
+          } else {
+            this.trav = toward(this.trav, aiming ? this.travWant : 0, RATE.trav * (aiming ? 1 : 0.4) * dt);
+          }
         }
       } else {
         this.trav = toward(this.trav, 0, RATE.trav * k * dt);
@@ -684,14 +694,23 @@
       this.poseLauncher();
     };
     P.ready = function () {
-      return this.jack >= 1 && this.elev >= ELEV - 1e-3 && this.inArc && Math.abs(wrap(this.travWant - this.trav)) < 0.05 && this.left > 0 && this.slant >= 400;
+      const minSlant = this._you ? 25 : 400;
+      const aimTol = this._you ? 0.12 : 0.05;
+      return this.jack >= 1 && this.elev >= ELEV - 1e-3 && this.inArc && Math.abs(wrap(this.travWant - this.trav)) < aimTol && this.left > 0 && this.slant >= minSlant;
     };
     /* ---------------------------------------------- the contract hooks */
     // vehicles.js: rel is the mark's bearing off the TRACTOR's nose
     P.aimLauncher = function (rel, elevMax, dt) {
       const want = wrap(rel - this.phi - PI);
-      this.inArc = Math.abs(want) <= TRAV;
-      this.travWant = clamp(want, -TRAV, TRAV);
+      if (this._you) {
+        // Player-commanded truck traverses a full 360° so any designated map
+        // target can be engaged without U-turning a 16.5 m semi-trailer.
+        this.inArc = true;
+        this.travWant = want;
+      } else {
+        this.inArc = Math.abs(want) <= TRAV;
+        this.travWant = clamp(want, -TRAV, TRAV);
+      }
       this.lAimT = this.t;
     };
     P.canFire = function (shot) {

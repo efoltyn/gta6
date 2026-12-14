@@ -56,12 +56,19 @@
   function mode() { const m = CBZ.game.mode || "escape"; return m === "sharksim" ? "survival" : m; }
   // the two charts you pan and zoom: Gang City's world and the isles
   function panMode(m) { m = m || mode(); return m === "city" || m === "archipelago"; }
-  function patriotContext() {
-    if (mode() !== "city" || (CBZ.CONFIG && CBZ.CONFIG.PATRIOT_V1 === false)) return false;
-    try { const r = CBZ.cityArmorRec && CBZ.cityArmorRec(); return !!(r && r.kind === "patriot"); }
-    catch (e) { return false; }
+  function launcherContext() {
+    if (mode() !== "city" || (CBZ.CONFIG && CBZ.CONFIG.PATRIOT_V1 === false)) return null;
+    try {
+      const fm = CBZ.cityArmorFireMode ? CBZ.cityArmorFireMode() : null;
+      if (fm === "patriot" || fm === "mlrs") return fm;
+      const r = CBZ.cityArmorRec && CBZ.cityArmorRec();
+      if (r && (r.kind === "patriot" || r.kind === "mlrs")) return r.kind;
+      return null;
+    } catch (e) { return null; }
   }
+  function patriotContext() { return !!launcherContext(); }
   map.patriotContext = patriotContext;
+  map.launcherContext = launcherContext;
 
   /* ---- THE TARGET BOARD (CBZ.fullMap.pick) ----------------------------------
      OWNER (President mode): an order to strike "just does it at a random
@@ -354,14 +361,33 @@
   // The footer chip is the clear-waypoint verb itself, not a caption of the
   // Space handler below — that key is what a hand on a keyboard reaches for,
   // and this is what a thumb reaches for. Both land on clearWaypoint().
+  let _fcErr = "", _fcErrUntil = 0;
+  function fireControlLaunch() {
+    if (!patriotContext() || !activeWaypoint("city") || !CBZ.cityArmorFire) return false;
+    let fired = false;
+    try { fired = CBZ.cityArmorFire() !== false; } catch (err) { fired = false; }
+    if (fired) {
+      _fcErr = ""; _fcErrUntil = 0;
+      close();
+      return true;
+    }
+    let why = "Launcher not ready";
+    try {
+      const st = CBZ.cityArmorStatus ? CBZ.cityArmorStatus() : null;
+      if (st && st.reason) why = st.reason;
+      else if (st && st.reloading) why = "Reloading pod (" + st.reloadLeft + "s)";
+      else if (st && st.ammo <= 0) why = "Out of missiles";
+    } catch (e) {}
+    _fcErr = why;
+    _fcErrUntil = performance.now() + 3000;
+    draw();
+    return false;
+  }
   if (clearBtn) clearBtn.addEventListener("click", function (e) { e.preventDefault(); if (PICK) close(); else clearWaypoint(); });
   if (launchBtn) launchBtn.addEventListener("click", function (e) {
     e.preventDefault();
     if (PICK) { pickConfirm(); return; }
-    if (!patriotContext() || !activeWaypoint("city") || !CBZ.cityArmorFire) return;
-    let fired = false;
-    try { fired = CBZ.cityArmorFire() !== false; } catch (err) { fired = false; }
-    if (fired) close();
+    fireControlLaunch();
   });
 
   function nearLabel(x, z, which) {
@@ -445,16 +471,18 @@
     const which = mode(), b = boundsFor(which);
     x = Math.max(b.minX, Math.min(b.maxX, x));
     z = Math.max(b.minZ, Math.min(b.maxZ, z));
-    const fireControl = patriotContext();
+    const launcher = launcherContext();
+    const fireControl = !!launcher;
+    const fcLabel = launcher === "mlrs" ? "Rocket target" : "Patriot target";
     const exact = !!(opts && opts.exact);
     // Fire control and programmatic GPS pins (Zillow, phone) must preserve
     // their exact door coordinates and label instead of snapping to a neighbor.
-    const snapped = fireControl ? { x: x, z: z, label: "Patriot target" }
+    const snapped = fireControl ? { x: x, z: z, label: fcLabel }
       : exact ? { x: x, z: z, label: label || "Waypoint" }
       : nearLabel(x, z, which);
-    const wp = map.points[which] = { x: snapped.x, z: snapped.z, label: fireControl ? "Patriot target" : (label || snapped.label) };
-    if (fireControl) map.routes[which] = null; else rebuildRoute(wp);
-    if (CBZ.flashHint) CBZ.flashHint((fireControl ? "Patriot target - " : "Waypoint set - ") + waypointDistance(wp) + "m", 1.5);
+    const wp = map.points[which] = { x: snapped.x, z: snapped.z, label: fireControl ? fcLabel : (label || snapped.label), fireControl: fireControl };
+    if (fireControl) { map.routes[which] = null; _fcErr = ""; _fcErrUntil = 0; } else rebuildRoute(wp);
+    if (CBZ.flashHint) CBZ.flashHint((fireControl ? fcLabel + " - " : "Waypoint set - ") + waypointDistance(wp) + "m", 1.5);
     updateGuide();
     if (map.active) draw();
     return wp;
@@ -534,6 +562,7 @@
     root.classList.remove("fullmap-picking");
     releasePlates();
     sizeCanvas(false);
+    drag = null; tGesture = null; _fcErr = ""; _fcErrUntil = 0;
     map._cursor = null; map._sel = null; map._hoverKey = "";
     zoomRepeatStop();   // a held zoom chip must never keep repeating past the map
     root.setAttribute("aria-hidden", "true");
@@ -634,21 +663,39 @@
     nuke:   { core: "rgba(255,236,170,.55)", mid: "rgba(255,120,40,.22)", outer: "rgba(255,70,40,.08)", line: "#ffb04a", cross: "#fff3d6" },
     strike: { core: "rgba(255,150,60,.45)", mid: "rgba(255,120,40,.16)", outer: "rgba(255,90,40,.08)", line: "#ff9b3d", cross: "#fff3d6" },
   };
-  function drawPick(p) {
-    if (!PICK || PICK.x == null) return;
-    const T = PICK_TONE[PICK.tone] || PICK_TONE.nuke;
-    const x = p.x(PICK.x), z = p.z(PICK.z);
-    const rs = PICK.rings.slice().sort(function (a, b) { return b.r - a.r; });
+  function drawPickRings(x, z, p, rings, T, alphaMul) {
+    const rs = rings.slice().sort(function (a, b) { return b.r - a.r; });
     for (let i = 0; i < rs.length; i++) {
       const rp = Math.max(2, rs[i].r * p.sc);
+      ctx.save();
+      ctx.globalAlpha = alphaMul;
       ctx.fillStyle = T[rs[i].kind] || T.mid;
       ctx.beginPath(); ctx.arc(x, z, rp, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = T.line; ctx.globalAlpha = rs[i].kind === "outer" ? 0.45 : 0.8;
+      ctx.strokeStyle = T.line; ctx.globalAlpha = (rs[i].kind === "outer" ? 0.45 : 0.8) * alphaMul;
       ctx.lineWidth = rs[i].kind === "core" ? 2 : 1.4;
       if (rs[i].kind === "outer") ctx.setLineDash([6, 5]);
       ctx.beginPath(); ctx.arc(x, z, rp, 0, Math.PI * 2); ctx.stroke();
-      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      ctx.restore();
     }
+  }
+  function drawPick(p) {
+    if (!PICK) return;
+    const T = PICK_TONE[PICK.tone] || PICK_TONE.nuke;
+    // Live hover preview before clicking (desktop): shows exact blast radius
+    // under the cursor so target placement is surgical instead of guesswork.
+    if (!CBZ.touchMode && map._cursor && !drag) {
+      const cx = map._cursor.x, cy = map._cursor.y;
+      drawPickRings(cx, cy, p, PICK.rings, T, PICK.x == null ? 0.55 : 0.25);
+      ctx.save();
+      ctx.globalAlpha = PICK.x == null ? 0.8 : 0.4;
+      ctx.strokeStyle = T.cross; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(cx - 12, cy); ctx.lineTo(cx - 4, cy); ctx.moveTo(cx + 4, cy); ctx.lineTo(cx + 12, cy);
+      ctx.moveTo(cx, cy - 12); ctx.lineTo(cx, cy - 4); ctx.moveTo(cx, cy + 4); ctx.lineTo(cx, cy + 12); ctx.stroke();
+      ctx.restore();
+    }
+    if (PICK.x == null) return;
+    const x = p.x(PICK.x), z = p.z(PICK.z);
+    drawPickRings(x, z, p, PICK.rings, T, 1);
     const k = 9 + Math.sin(performance.now() * 0.008) * 1.5;
     ctx.beginPath(); ctx.moveTo(x - 16, z); ctx.lineTo(x - 5, z); ctx.moveTo(x + 5, z); ctx.lineTo(x + 16, z);
     ctx.moveTo(x, z - 16); ctx.lineTo(x, z - 5); ctx.moveTo(x, z + 5); ctx.lineTo(x, z + 16);
@@ -657,20 +704,72 @@
     ctx.beginPath(); ctx.arc(x, z, k, 0, Math.PI * 2); ctx.stroke();
     if (PICK.label) mapLabel(PICK.label, x, z - 22, { size: 12, fill: "#fff3d6", haloC: "rgba(0,0,0,.85)", force: true });
   }
+  function drawActiveSorties(p) {
+    if (mode() !== "city" || !CBZ.strategicSorties) return;
+    let list = null;
+    try { list = CBZ.strategicSorties(); } catch (e) { list = null; }
+    if (!list || !list.length) return;
+    const pulse = 8 + Math.sin(performance.now() * 0.01) * 2.5;
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      if (!s || !s.pos) continue;
+      const bx = p.x(s.pos.x), bz = p.z(s.pos.z);
+      const isNuke = s.kind === "nuke";
+      const col = isNuke ? "#ffcf5a" : "#ff8c42";
+      if (s.phase !== "egress" && isFinite(s.tx) && isFinite(s.tz)) {
+        const tx = p.x(s.tx), tz = p.z(s.tz);
+        ctx.save();
+        ctx.strokeStyle = isNuke ? "rgba(255,190,70,.65)" : "rgba(255,140,66,.55)";
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath(); ctx.moveTo(bx, bz); ctx.lineTo(tx, tz); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = isNuke ? "#ff5244" : "#ff9b3d";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(tx, tz, pulse, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.translate(bx, bz);
+      ctx.rotate(Math.atan2(s.az || 0, s.ax || 1));
+      ctx.fillStyle = col; ctx.strokeStyle = "rgba(0,0,0,.8)"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(-7, 7); ctx.lineTo(-4, 0); ctx.lineTo(-7, -7); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+      mapLabel(isNuke ? "BOMBER · NUKE" : "BOMBER", bx, bz - 15, { size: 10, fill: col, haloC: "rgba(0,0,0,.85)", force: true });
+    }
+  }
   function drawWaypoint(p) {
     if (PICK) { drawPick(p); return; }
+    const launcher = launcherContext();
+    const fireControl = !!launcher;
+    // Subtle hover reticle in Fire Control so desktop players see exact placement
+    if (fireControl && !CBZ.touchMode && map._cursor && !drag) {
+      const cx = map._cursor.x, cy = map._cursor.y;
+      ctx.save();
+      ctx.globalAlpha = 0.5;
+      ctx.strokeStyle = "#ffb04a"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(cx - 12, cy); ctx.lineTo(cx - 4, cy); ctx.moveTo(cx + 4, cy); ctx.lineTo(cx + 12, cy);
+      ctx.moveTo(cx, cy - 12); ctx.lineTo(cx, cy - 4); ctx.moveTo(cx, cy + 4); ctx.lineTo(cx, cy + 12); ctx.stroke();
+      ctx.restore();
+    }
     const wp = activeWaypoint();
     if (!wp) return;
-    const fireControl = patriotContext();
     if (!fireControl) traceRoute(ctx, p.x, p.z);
     const x = p.x(wp.x), z = p.z(wp.z), pulse = 7 + Math.sin(performance.now() * 0.008) * 2;
+    if (fireControl) {
+      const fcRings = launcher === "mlrs"
+        ? [{ r: 75, kind: "outer" }, { r: 24, kind: "core" }]
+        : [{ r: 45, kind: "outer" }, { r: 16, kind: "core" }];
+      drawPickRings(x, z, p, fcRings, PICK_TONE.strike, 0.9);
+    }
     ctx.strokeStyle = fireControl ? "#ff7a3d" : "#7de7ff"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, z, pulse, 0, Math.PI * 2); ctx.stroke();
     if (fireControl) { ctx.beginPath(); ctx.arc(x, z, pulse + 7, 0, Math.PI * 2); ctx.stroke(); }
     ctx.beginPath(); ctx.moveTo(x - 12, z); ctx.lineTo(x + 12, z); ctx.moveTo(x, z - 12); ctx.lineTo(x, z + 12); ctx.stroke();
     // YOUR OWN DESTINATION KEEPS ITS NAME. It is the one thing on this chart
     // you already chose, so making you hover to re-read it would be a downgrade.
     if (ICONS_V2() && wp.label) {
-      mapLabel(wp.label, x, z - 17, { size: 11, fill: "#bff2ff", haloC: "rgba(0,0,0,.8)", force: true });
+      mapLabel(wp.label, x, z - 17, { size: 11, fill: fireControl ? "#ffe4b8" : "#bff2ff", haloC: "rgba(0,0,0,.8)", force: true });
       pickAdd(x, z, 13, "waypoint", wp.label, waypointDistance(wp) + " m away", wp.x, wp.z);
     }
   }
@@ -3365,15 +3464,30 @@
   function draw() {
     if (!ctx) return;
     const which = mode(), p = map.projection = makeProjection(boundsFor(which));
-    const fireControl = !PICK && patriotContext();
+    const launcher = !PICK ? launcherContext() : null;
+    const fireControl = !!launcher;
     const mapName = which === "archipelago" && CBZ.ARCHIPELAGO_MAP && CBZ.ARCHIPELAGO_MAP.name ? String(CBZ.ARCHIPELAGO_MAP.name).toUpperCase() : null;
-    if (titleEl) titleEl.textContent = PICK ? PICK.title : fireControl ? "PATRIOT FIRE CONTROL" : (mapName || MODE_TITLE[which] || "AREA MAP");
-    if (placeHint && fireControl) placeHint.textContent = CBZ.touchMode ? "Tap the map to designate an impact point" : "Click the map to designate an impact point";
-    if (placeHint && PICK && placeHint.textContent) placeHint.textContent = "";
+    if (titleEl) {
+      titleEl.textContent = PICK ? PICK.title
+        : launcher === "mlrs" ? "HIMARS ROCKET FIRE CONTROL"
+        : fireControl ? "PATRIOT FIRE CONTROL"
+        : (mapName || MODE_TITLE[which] || "AREA MAP");
+    }
+    if (placeHint && fireControl) {
+      placeHint.textContent = CBZ.touchMode
+        ? "Tap the map to pick impact point, then tap Launch"
+        : "Click the map to pick impact point, then click Launch or press Enter";
+    } else if (placeHint && PICK) {
+      placeHint.textContent = PICK.x == null
+        ? (CBZ.touchMode ? "Tap anywhere on the map to pick strike target" : "Click anywhere on the map to pick strike target")
+        : (CBZ.touchMode ? "Tap to move target · tap Launch to confirm" : "Click to move target · Enter or Launch to confirm");
+    }
     if (launchBtn) {
       launchBtn.hidden = !fireControl && !PICK;
       launchBtn.disabled = PICK ? PICK.x == null : !activeWaypoint("city");
-      launchBtn.textContent = PICK ? PICK.confirm : CBZ.touchMode ? "LAUNCH PATRIOT" : "LAUNCH PATRIOT [L-CLICK]";
+      launchBtn.textContent = PICK ? PICK.confirm
+        : launcher === "mlrs" ? "LAUNCH ROCKET SALVO"
+        : "LAUNCH PATRIOT";
     }
     if (clearBtn) {
       if (PICK) { if (clearBtn.textContent !== "Cancel") clearBtn.textContent = "Cancel"; }
@@ -3402,6 +3516,7 @@
     else if (which === "city") drawCity(p);
     else if (which === "archipelago") drawIsles(p);
     else drawEscape(p);
+    drawActiveSorties(p);
     drawWaypoint(p); drawPlayer(p);
     drawVignette();   // soft dark edges pull the eye to the chart, not the frame
     // THE ONE LABEL YOU ASKED FOR, last so nothing can paint over it.
@@ -3419,13 +3534,19 @@
     if (PICK) {
       const pp = CBZ.player && CBZ.player.pos;
       const d = PICK.x != null && pp ? Math.hypot(PICK.x - pp.x, PICK.z - pp.z) : 0;
-      if (readout) readout.textContent = PICK.x == null ? "" : (PICK.label ? PICK.label + " - " : "") + (d >= 1000 ? (d / 1000).toFixed(1) + " km" : Math.round(d) + " m");
+      if (readout) readout.textContent = PICK.x == null ? "Select a target on the map" : (PICK.label ? PICK.label + " - " : "") + (d >= 1000 ? (d / 1000).toFixed(1) + " km" : Math.round(d) + " m");
       if (legend && map._legendHTML !== "") { map._legendHTML = ""; legend.innerHTML = ""; }
       return;
     }
-    if (readout) readout.textContent = wp
-      ? (fireControl ? "Impact point: " : "Route: ") + waypointDistance(wp) + "m - " + wp.label + (!fireControl && route && route.kind === "fallback" ? " (direct)" : "")
-      : (fireControl ? "No impact point designated" : "No waypoint set");
+    if (readout) {
+      if (fireControl && _fcErr && performance.now() < _fcErrUntil) {
+        readout.textContent = _fcErr;
+      } else {
+        readout.textContent = wp
+          ? (fireControl ? "Impact point: " : "Route: ") + waypointDistance(wp) + "m - " + wp.label + (!fireControl && route && route.kind === "fallback" ? " (direct)" : "")
+          : (fireControl ? "No impact point designated" : "No waypoint set");
+      }
+    }
     if (legend) {
       // The legend is rebuilt from scratch on every redraw, which was harmless
       // when it was six colour swatches and is NOT once it carries a dozen
@@ -3561,7 +3682,7 @@
   // dismisses the label and drops a waypoint exactly as it always did.
   // Returns true when the tap was consumed by the icon layer.
   function touchTap(c) {
-    if (PICK || !CBZ.touchMode || !ICONS_V2()) return false;
+    if (PICK || patriotContext() || !CBZ.touchMode || !ICONS_V2()) return false;
     const hit = pickAt(c.x, c.y);
     if (!hit) { if (map._sel) { map._sel = null; draw(); } return false; }
     const same = map._sel && Math.abs(map._sel.wx - hit.wx) < 0.01 && Math.abs(map._sel.wz - hit.wz) < 0.01;
@@ -3584,8 +3705,8 @@
   }
 
   // CITY map gets pan + zoom; every other mode keeps the plain place-on-click.
-  // Drag-vs-click is decided by a 4px threshold so a deliberate click still
-  // drops a waypoint while a drag pans the camera (and never sets a waypoint).
+  // Drag-vs-click uses an 8px threshold so slight mouse jitter during a click
+  // never swallows target placement while a real drag pans the chart cleanly.
   let drag = null;   // { startX, startY, button, ox, oz, moved }
   cv.addEventListener("mousedown", function (e) {
     if (!panMode()) { placeFromEvent(e); return; }
@@ -3602,17 +3723,21 @@
     if (!CBZ.touchMode) {
       const had = map._cursor;
       map._cursor = { x: c.x, y: c.y };
-      if (map.active && !drag && ICONS_V2()) {
-        const now = pickAt(c.x, c.y), was = map._hoverKey || "";
-        const key = now ? now.label + "@" + now.x.toFixed(0) + "," + now.y.toFixed(0) : "";
-        // redraw only when the NAMED thing changes, not on every mouse pixel
-        if (key !== was) { map._hoverKey = key; draw(); }
-        else if (!had) draw();
+      if (map.active && !drag) {
+        if (PICK || patriotContext()) {
+          draw();
+        } else if (ICONS_V2()) {
+          const now = pickAt(c.x, c.y), was = map._hoverKey || "";
+          const key = now ? now.label + "@" + now.x.toFixed(0) + "," + now.y.toFixed(0) : "";
+          // redraw only when the NAMED thing changes, not on every mouse pixel
+          if (key !== was) { map._hoverKey = key; draw(); }
+          else if (!had) draw();
+        }
       }
     } else if (panMode()) map._cursor = { x: c.x, y: c.y };
     if (!drag) return;
     const dx = c.x - drag.startX, dy = c.y - drag.startY;
-    if (!drag.moved && Math.hypot(dx, dy) < 4) return;   // still a potential click
+    if (!drag.moved && Math.hypot(dx, dy) < 8) return;   // still a potential click
     drag.moved = true;
     const p = map.projection; if (!p) return;
     // pan: keep the world point under the press fixed by moving the centre
@@ -3625,7 +3750,7 @@
     if (!drag) return;
     const d = drag; drag = null;
     if (!panMode()) return;
-    if (!d.moved && (e.button === 0 || e.button === 2)) {
+    if (!d.moved && (e.button === 0 || e.button === 2) && e.target === cv) {
       const c = evCanvas(e);
       if (touchTap(c)) return;   // touch: this tap was asking WHAT that icon is
       // a clean click → place the waypoint (left OR right, as before)
@@ -3633,12 +3758,70 @@
       setWaypoint(p.wx(c.x), p.wz(c.y));
     }
   }
-  cv.addEventListener("mouseup", endDrag);
+  window.addEventListener("mouseup", endDrag);
   cv.addEventListener("mouseleave", function () {
-    drag = null;
     // the cursor left the chart, so the one hover label goes with it
     if (map._cursor) { map._cursor = null; map._hoverKey = ""; if (map.active) draw(); }
   });
+  // Native touch pan, two-finger pinch-zoom, and crisp tap-to-pick on #fullMapCanvas
+  let tGesture = null;
+  cv.addEventListener("touchstart", function (e) {
+    if (!map.active || !e.touches || !e.touches.length) return;
+    e.preventDefault();
+    if (e.touches.length === 1) {
+      const c = evCanvas(e.touches[0]);
+      tGesture = { kind: "pan", startX: c.x, startY: c.y, lastX: c.x, lastY: c.y, ox: map.view.ox, oz: map.view.oz, moved: false };
+    } else if (e.touches.length >= 2 && panMode()) {
+      const a = evCanvas(e.touches[0]), b = evCanvas(e.touches[1]);
+      const p = map.projection;
+      const mx = (a.x + b.x) * 0.5, my = (a.y + b.y) * 0.5;
+      tGesture = {
+        kind: "pinch", dist0: Math.max(12, Math.hypot(b.x - a.x, b.y - a.y)), z0: map.view.z,
+        wx: p ? p.wx(mx) : map.view.ox, wz: p ? p.wz(my) : map.view.oz, moved: true,
+      };
+    }
+  }, { passive: false });
+  cv.addEventListener("touchmove", function (e) {
+    if (!tGesture || !map.active || !e.touches || !e.touches.length) return;
+    e.preventDefault();
+    if (tGesture.kind === "pinch" && e.touches.length >= 2 && panMode()) {
+      const a = evCanvas(e.touches[0]), b = evCanvas(e.touches[1]);
+      const mx = (a.x + b.x) * 0.5, my = (a.y + b.y) * 0.5;
+      const d = Math.max(12, Math.hypot(b.x - a.x, b.y - a.y));
+      map.view.z = clampZoom(tGesture.z0 * (d / tGesture.dist0));
+      const np = makeProjection(boundsFor(mode()));
+      map.view.ox += tGesture.wx - np.wx(mx);
+      map.view.oz += tGesture.wz - np.wz(my);
+      clampPan();
+      draw();
+    } else if (tGesture.kind === "pan" && e.touches.length === 1) {
+      const c = evCanvas(e.touches[0]);
+      tGesture.lastX = c.x; tGesture.lastY = c.y;
+      const dx = c.x - tGesture.startX, dy = c.y - tGesture.startY;
+      if (!tGesture.moved && Math.hypot(dx, dy) < 10) return;
+      tGesture.moved = true;
+      if (!panMode()) return;
+      const p = map.projection; if (!p) return;
+      map.view.ox = tGesture.ox - dx / p.sc;
+      map.view.oz = tGesture.oz - dy / p.sc;
+      clampPan();
+      draw();
+    }
+  }, { passive: false });
+  function endTouch(e) {
+    if (!tGesture) return;
+    const g0 = tGesture;
+    if (!e.touches || e.touches.length === 0) tGesture = null;
+    if (e.type === "touchend" && g0.kind === "pan" && !g0.moved && (!e.touches || e.touches.length === 0)) {
+      if (e.cancelable) e.preventDefault();
+      const c = { x: g0.lastX, y: g0.lastY };
+      if (touchTap(c)) return;
+      const p = map.projection || makeProjection(boundsFor(mode()));
+      setWaypoint(p.wx(c.x), p.wz(c.y));
+    }
+  }
+  cv.addEventListener("touchend", endTouch, { passive: false });
+  cv.addEventListener("touchcancel", endTouch, { passive: false });
   cv.addEventListener("contextmenu", function (e) { e.preventDefault(); });
   // ZOOM-TO-CURSOR wheel: keep the world point under the cursor fixed while the
   // zoom changes (the standard map-zoom feel), then re-clamp the pan.
@@ -3777,7 +3960,10 @@
       map.toggle(); e.preventDefault();
     }
     else if (map.active && e.key === "Escape") { close(); e.preventDefault(); }
-    else if (map.active && PICK && e.key === "Enter") { pickConfirm(); e.preventDefault(); }
+    else if (map.active && e.key === "Enter" && (PICK || patriotContext())) {
+      if (PICK) pickConfirm(); else fireControlLaunch();
+      e.preventDefault();
+    }
     else if (map.active && (e.key === "Backspace" || e.key === "Delete")) { clearWaypoint(); e.preventDefault(); }
     else if (map.active && panMode() && k === "f") { setCityView(true); draw(); e.preventDefault(); }   // F = fit the whole world
     else if (map.active && panMode() && (k === "-" || k === "_")) { zoomStep(-1); e.preventDefault(); }
@@ -3800,7 +3986,7 @@
     {
       const wp0 = activeWaypoint(), P = CBZ.player;
       if (wp0 && !map.active && CBZ.game.state === "playing" && P && P.pos && !P.dead &&
-          wp0.label !== "Patriot target" && !(CBZ.mission && CBZ.mission.focus && CBZ.mission.focus())) {
+          wp0.label !== "Patriot target" && !wp0.fireControl && !(CBZ.mission && CBZ.mission.focus && CBZ.mission.focus())) {
         const r = P.driving ? 14 : 6;
         // standing on a roof or an upper floor above a street pin is not arriving
         const A = mode() === "city" && CBZ.city && CBZ.city.arena;

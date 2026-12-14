@@ -518,7 +518,8 @@ body.full-map-open #fullMap{display:flex;}
 .waypoint-mapkey{font-size:10px; color:rgba(223,250,255,.55);}
 body.full-map-open #waypointGuide{display:none;}
 body.full-map-open #crosshair,
-body.full-map-open #interact{display:none !important;}
+body.full-map-open #interact,
+body.full-map-open #cityLauncherHud{display:none !important;}
 
 /* THE SPOKEN-DIALOGUE SURFACE. Nearby speech and authored campaign dialogue
    both adopt this class. It is screen-space language, never a bubble parented

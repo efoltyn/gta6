@@ -1784,17 +1784,18 @@
        Apex now stays proportional to range (roughly a 1:4 climb) up to a real
        ceiling, and the clock is paced off distance so the arc reads at any
        range instead of turning into a tracer. */
-    const rise = Math.max(38, Math.min(240, 26 + dist * 0.23));
+    const rise = Math.max(24, Math.min(220, 18 + dist * 0.22));
     const apex = Math.max(y, ty) + rise;
     const targetPoint = { x: tx, y: ty, z: tz };
     const m = launchMissile(x, y, z, targetPoint, opts.byPlayer !== false, null, opts.munition || MUNITION_BY_SITE[opts.site] || "patriot");
     if (!m) return false;
-    const approach = Math.min(90, Math.max(16, dist * 0.26));
-    const duration = Math.max(2.0, Math.min(9, 1.35 + dist / 135));
+    const lead = Math.min(34, Math.max(10, dist * 0.14));
+    const approach = Math.min(90, Math.max(14, dist * 0.26));
+    const duration = Math.max(1.25, Math.min(8.5, 0.95 + dist / 145));
     m.route = {
       t: 0, duration: duration,
       p0: { x: x, y: y, z: z },
-      p1: { x: x + ux * Math.min(10, dist * 0.06), y: apex, z: z + uz * Math.min(10, dist * 0.06) },
+      p1: { x: x + ux * lead, y: apex, z: z + uz * lead },
       p2: { x: tx - ux * approach, y: apex - rise * 0.08, z: tz - uz * approach },
       p3: targetPoint,
     };

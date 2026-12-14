@@ -423,11 +423,14 @@
       html = pill("tvBrake", "ASTERN", "tv-big tv-warn") + VIEW_BTN;
     } else if (next === "armor") {
       // Only an actually armed hull gets FIRE. Cannon-armed tanks also get a
-      // compact HOMING / MANUAL toggle pill so iPad/touch players can switch
-      // between lock-on homing and pure crosshair firing with one tap.
-      const isCannon = !!(CBZ.cityArmorFireMode && CBZ.cityArmorFireMode() === "cannon");
+      // compact HOMING / MANUAL toggle pill, and Patriot / HIMARS rocket trucks
+      // get a direct TARGET pill to open the fire-control map in one tap.
+      const fm = CBZ.cityArmorFireMode ? CBZ.cityArmorFireMode() : null;
+      const isCannon = fm === "cannon";
+      const isLauncher = fm === "patriot" || fm === "mlrs";
       const homPill = (isCannon && CBZ.lockonHomingSet) ? pill("tvHoming", CBZ.lockonHomingOn && CBZ.lockonHomingOn() ? "HOMING" : "MANUAL", "tv-sm") : "";
-      html = isArmedArmor() ? (homPill + FIRE_BTN) : "";
+      const mapPill = (isLauncher && CBZ.fullMap && CBZ.fullMap.open) ? pill("tvTarget", "TARGET", "tv-sm tv-go") : "";
+      html = isArmedArmor() ? (homPill + mapPill + FIRE_BTN) : "";
     } else if (next === "heli" || next === "wing") {
       // THE FLIGHT DECK. Order here is irrelevant: refreshDeck() places every
       // one of these by the rect touchLayout.flightDeck computes for it.
@@ -481,6 +484,9 @@
         if (CBZ.fpsFire) CBZ.fpsFire(!!down);
       });
       else tapBtn(q("tvFire"), doFire);
+    }
+    if (q("tvTarget")) {
+      tapBtn(q("tvTarget"), () => { if (CBZ.fullMap && CBZ.fullMap.open) CBZ.fullMap.open(); });
     }
     if (q("tvHoming")) {
       const hb = q("tvHoming");
@@ -648,7 +654,7 @@
   function armorRec() { return CBZ.cityArmorRec ? CBZ.cityArmorRec() : null; }
   function isArmedArmor() {
     if (CBZ.cityArmorCanFire) return !!CBZ.cityArmorCanFire();
-    const r = armorRec(); return !!(r && (r.kind === "tank" || r.kind === "patriot") && CBZ.cityArmorFire);
+    const r = armorRec(); return !!(r && (r.kind === "tank" || r.kind === "patriot" || r.kind === "mlrs") && CBZ.cityArmorFire);
   }
 
   function doFire() {

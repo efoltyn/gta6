@@ -609,31 +609,53 @@
       },
       options: [{
         id: "bunkernuke-release", slot: "e", bad: true,
-        canShow: function () { return !!waypoint(); },   // no waypoint: nothing to launch at
-        label: function () { return "Launch"; },
+        canShow: function () { return true; },
+        label: function () { return waypoint() ? "Launch" : "Pick target & launch"; },
         onSelect: function () {
           const L = CBZ.cityLock ? CBZ.cityLock({ id: "bunker-nuke", verb: "vault", label: "The release console", orgs: ["army", "military"], wasOpen: true }) : { open: true };
           if (!L.open) { note(L.line, 3.2); return; }
+          const launchAt = function (tx, tz, lbl) {
+            if (CBZ.strategicEnsureB2) { try { CBZ.strategicEnsureB2(); } catch (e) {} }
+            const res = CBZ.strategicNuclearSortie({ x: tx, z: tz, label: lbl || null, byPlayer: true });
+            if (!res || !res.ok) {
+              if (CBZ.city && CBZ.city.note) {
+                try { CBZ.city.note((res && res.why) || "No sortie available.", 2.8, { from: "Strategic Command", app: "messages" }); } catch (e) {}
+              }
+              return;
+            }
+            // Ordering it is the crime. The detonation bills its own terrorism
+            // charge when the weapon lands; this is the ORDER, and it is on you
+            // from the moment the bomber rolls — the same shape the conventional
+            // strike console already uses.
+            if (CBZ.cityCrime) { try { CBZ.cityCrime(400, { x: tx, z: tz, type: "terrorism", instant: true }); } catch (e) {} }
+            if (CBZ.cityAddStars) { try { CBZ.cityAddStars(5, "Nuclear release authorised"); } catch (e) {} }
+          };
           const wp = waypoint();
-          if (!wp) { note("Open the map and mark the grid.", 2.6); return; }
-          const res = CBZ.strategicNuclearSortie({ x: wp.x, z: wp.z, label: wp.label || null, byPlayer: true });
-          if (!res || !res.ok) { note((res && res.why) || "No sortie available.", 2.6); return; }
-          // Ordering it is the crime. The detonation bills its own terrorism
-          // charge when the weapon lands; this is the ORDER, and it is on you
-          // from the moment the bomber rolls — the same shape the conventional
-          // strike console already uses.
-          if (CBZ.cityCrime) { try { CBZ.cityCrime(400, { x: wp.x, z: wp.z, type: "terrorism", instant: true }); } catch (e) {} }
-          if (CBZ.cityAddStars) { try { CBZ.cityAddStars(5, "Nuclear release authorised"); } catch (e) {} }
+          if (wp) { launchAt(wp.x, wp.z, wp.label || null); return; }
+          if (CBZ.fullMap && CBZ.fullMap.pick) {
+            const R = CBZ.nukeRings ? CBZ.nukeRings() : null;
+            const rings = R ? [{ r: R.psi1, kind: "outer" }, { r: R.psi5, kind: "mid" }, { r: R.fireball, kind: "core" }]
+              : [{ r: 1100, kind: "mid" }, { r: 130, kind: "core" }];
+            CBZ.fullMap.pick({
+              title: "NUCLEAR RELEASE",
+              confirm: "Launch",
+              tone: "nuke",
+              rings: rings,
+              onPick: function (x, z) { launchAt(x, z, null); },
+            });
+            return;
+          }
+          note("Open the map and mark the grid.", 2.6);
         },
       }],
     });
     if (I.describe) I.describe("bunkernuke", function () {
       const st = CBZ.strategicSortieState ? CBZ.strategicSortieState() : null;
       let n;
-      if (st && st.active) n = "A weapon is already airborne";
+      if (st && st.active) n = "Nuclear sortie airborne";
       else if (st && !st.bomber) n = "No bomber on the pad";
       else if (st && !st.crew) n = "No aircrew on the base";
-      else n = waypoint() ? "Tasks the B-2 with one weapon" : "Needs a map waypoint to task";
+      else n = waypoint() ? "Tasks the B-2 with one weapon" : "Opens the target board to task the B-2";
       return { label: "Nuclear Release Console", note: n };
     });
 

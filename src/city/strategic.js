@@ -392,11 +392,11 @@
      wakes (the player within 1.5 km of the pad, or something asking for Fort
      Brandt's machines: the pilot origin, the air response, the war room),
      and the aeroplane parks the frame after it lands. */
-  let b2rec = null, _b2Reg = false, _b2Want = null, _b2T = 0;
+  let b2rec = null, _b2Reg = false, _b2Want = null, _b2T = 0, _b2Forced = false;
   const B2_NEAR = 1500;
   // guarded: see CBZ.milModels in city/unitmodels.js for why
   if (CBZ.addLandmass) CBZ.addLandmass(function (city) {
-    b2rec = null; _b2Reg = false; _b2Want = null;
+    b2rec = null; _b2Reg = false; _b2Want = null; _b2Forced = false;
     if (CBZ.CONFIG.STRAT_B2 === false) return;
     // THE PAD RIDES THE BASE. This was the authored literal (-560, -566):
     // once the layout dial moved Fort Brandt (dx -900, dz -480) that spot was
@@ -410,6 +410,7 @@
   }, 41);
   function b2Wanted() {
     const W = _b2Want; if (!W) return false;
+    if (_b2Forced) return true;
     const F = CBZ.fortBrandtFleet;
     if (F && F.state && F.state() !== "idle") return true;
     const wantPlane = CBZ.cityOriginPlane && CBZ.cityOriginPlane();
@@ -454,6 +455,7 @@
   }
   CBZ.strategicEnsureB2 = function () {
     if (CBZ.CONFIG && CBZ.CONFIG.STRAT_B2 === false) return false;
+    _b2Forced = true;
     if (!b2rec && _b2Want) placeB2();
     if (b2rec && !_b2Reg && CBZ.cityRegisterMilitaryVehicle) {
       CBZ.cityRegisterMilitaryVehicle(b2rec);
@@ -511,10 +513,13 @@
   // so 16 iron + 4 of them swapped for guidance kits.
   const B2_BOMBS = 16, B2_MISSILES = 8, B2_JDAMS = 4, B2_NUKES = 3;
   let _bayT = 0, _bayOpen = 0;
+  function isB2Rec(rec) {
+    return !!(rec && (rec === b2rec || rec.b2 || rec.unitId === "b2_spirit"));
+  }
   function flyingB2() {
     const P = CBZ.player;
     const c = P && P._aircraft;
-    return (c && b2rec && c.sourceRec === b2rec) ? c : null;
+    return (c && c.sourceRec && isB2Rec(c.sourceRec)) ? c : null;
   }
   CBZ.onUpdate(12.35, function (dt) {
     const c = flyingB2();
@@ -542,8 +547,9 @@
     }
     // bay doors ease open around a drop window, then seal; the gear comes up
     // once she is flying and goes down again on a slow, low approach
-    if (b2rec && b2rec.group && b2rec.group.userData.setBay) {
-      const ud = b2rec.group.userData;
+    const activeB2 = (c && c.sourceRec) || b2rec;
+    if (activeB2 && activeB2.group && activeB2.group.userData.setBay) {
+      const ud = activeB2.group.userData;
       const want = _bayT > 0 ? 1 : 0;
       if (_bayT > 0) _bayT -= dt;
       if (_bayOpen !== want || (_bayOpen > 0 && _bayOpen < 1)) {
@@ -551,7 +557,7 @@
         _bayOpen = Math.max(0, Math.min(1, _bayOpen));
         ud.setBay(_bayOpen);
       }
-      if (ud.setGear && !sorties.some(function (q) { return q.rec === b2rec; })) {
+      if (ud.setGear && !sorties.some(function (q) { return q.rec === activeB2; })) {
         let gw = 1;
         if (c && c.pos) {
           const agl = c.pos.y - (CBZ.floorAt ? (CBZ.floorAt(c.pos.x, c.pos.z) || 0) : 0);
@@ -564,7 +570,7 @@
     }
     // engine fire — lit only under a player at the throttle; flicker is
     // runtime FX so Math.random is sanctioned here
-    const pud = b2rec && b2rec.group && b2rec.group.userData;
+    const pud = activeB2 && activeB2.group && activeB2.group.userData;
     if (pud && pud.plumes) {
       const spd = c ? Math.hypot(c.vx || 0, c.vz || 0) : 0;
       const thr = c ? Math.min(1, 0.4 + spd / 46) : 0;
@@ -2362,18 +2368,27 @@
     EGRESS_SPD: 205,   // and what it runs home at once the bay is empty
     RTB: 26,           // s of egress before the airframe is back on its pad
     WARN: 0.9,         // s between engine notes
-    TAKEOFF: 6,        // s of take-off roll from 25 m/s to cruise
-    ROLL: 140,         // m of runway before the wheels leave
-    CLIMB: 30,         // m/s climb once airborne
-    TURN: 0.35,        // rad/s turn rate (a ~470 m radius at cruise)
-    RUN: 900,          // m of straight run-in at height before the mark
+    TAKEOFF: 5.5,      // s of take-off roll from 25 m/s to cruise
+    ROLL: 130,         // m of runway before the wheels leave
+    CLIMB: 38,         // m/s climb once airborne
+    TURN: 0.55,        // rad/s turn rate (~300 m turn radius at cruise)
+    RUN: 820,          // m of straight run-in at height before the mark
     ALT: { nuke: 210, buster: 900, bomb: 240, jdam: 240 },   // pass altitude AGL over the mark
   };
   const sorties = [];
   const _sv = { vx: 0, vy: 0, vz: 0 };
+  const _sortieDrive = { thr: 0, agl: 0, speed: 0, vy: 0 };
+
+  function nuclearActive() {
+    if (nks.length || (armed && armed.length)) return true;
+    for (let i = 0; i < bombs.length; i++) if (bombs[i].kind === "nuke") return true;
+    return false;
+  }
 
   function bomberAvailable(rec) {
-    return !!(rec && rec.group && rec.group.parent && rec.group.visible !== false && !rec.taken && !rec._aiActive && !rec.lost);
+    if (!rec || !rec.group || !rec.group.parent || rec.taken || rec._aiActive || rec.lost) return false;
+    const ud = rec.group.userData;
+    return rec.group.visible !== false || !!(ud && ud.fleetAsleep);
   }
   // A free trooper to fly it, by the same test aircraft.js applies before it
   // scrambles anyone: alive, not already crewing something, not otherwise busy.
@@ -2427,6 +2442,10 @@
       const ud = s.group.userData;
       if (ud.setGear) ud.setGear(1);
       if (ud.setBay) ud.setBay(0);
+      if (CBZ.milAirDrive && ud.unitDrive) {
+        _sortieDrive.thr = 0; _sortieDrive.agl = 0; _sortieDrive.speed = 0; _sortieDrive.vy = 0;
+        CBZ.milAirDrive(s.group, _sortieDrive, 1 / 60);
+      }
     }
     if (s.rec) release(s.rec, crashed);
     // A LOST AIRFRAME MUST NOT BE LEFT IN THE SKY. A destroyed record is never
@@ -2491,9 +2510,9 @@
     if (!g || g.mode !== "city") return { ok: false, why: "Not here." };
     const tx = +opts.x, tz = +opts.z;
     if (!isFinite(tx) || !isFinite(tz)) return { ok: false, why: "Mark a target first." };
-    // The nuclear channel admits one apocalypse at a time and always has —
-    // refuse BEFORE anything is claimed or debited, the way dropPayload does.
-    if (kind === "nuke" && nuclearChannelBusy()) return { ok: false, why: "Nuclear channel busy, one weapon at a time." };
+    // Concurrent nukes are supported by nks[] and nukefx.js; individual bombers
+    // still gate themselves via bomberAvailable(rec).
+    if (!opts.bomber && !b2rec && CBZ.strategicEnsureB2) { try { CBZ.strategicEnsureB2(); } catch (e) {} }
     const rec = opts.bomber || b2rec;
     if (!rec || !rec.group || !rec.group.parent) return { ok: false, why: "There is no bomber." };
     if (!bomberAvailable(rec)) return { ok: false, why: "The bomber is not on its pad." };
@@ -2510,6 +2529,7 @@
     if (!(len > 1)) { dx = 0; dz = 1; len = 1; }      // ordered onto its own pad
     const ax = dx / len, az = dz / len;
     const grp = rec.group;
+    if (grp.userData) grp.userData.fleetAsleep = false;
     grp.visible = true;
     grp.rotation.set(0, Math.atan2(ax, az) + (rec.modelYawOffset || 0), 0);   // models here face +Z at yaw 0
     // PUT THE MAN IN THE SEAT BEFORE THE AEROPLANE MOVES.
@@ -2573,30 +2593,36 @@
     // Kill the man in the seat and the aeroplane is nobody's — it goes down.
     if (s.pilot && s.pilot.dead) { sortieEnd(s, true); return; }
     if (s.phase === "taxi") {
-      // 12 m/s along the base's taxi route, turning on the spot at the corners
+      // 24 m/s along the base's taxi route, turning crisply at the corners
       // (it does not crab sideways), then lined up on the runway heading
       const T = s.taxi, tp = T.points[T.i];
       const ddx = tp.x - s.pos.x, ddz = tp.z - s.pos.z, dd = Math.hypot(ddx, ddz);
       let err = (dd > 0.5 ? Math.atan2(ddx, ddz) : s.hTaxi) - s.hTaxi;
       while (err > Math.PI) err -= 2 * Math.PI;
       while (err < -Math.PI) err += 2 * Math.PI;
-      s.hTaxi += Math.max(-0.9 * dt, Math.min(0.9 * dt, err));
-      const step = Math.abs(err) < 0.35 ? 12 * dt : 0;
-      if (dd <= Math.max(step, 0.5)) {
+      s.hTaxi += Math.max(-1.8 * dt, Math.min(1.8 * dt, err));
+      const taxiSpd = Math.abs(err) < 0.45 ? 24 : 0;
+      const step = taxiSpd * dt;
+      if (dd <= Math.max(step, 0.6)) {
         s.pos.x = tp.x; s.pos.z = tp.z;
         if (++T.i >= T.points.length) {
           // on the threshold: line up, then the roll starts from here
           let e2 = T.heading - s.hTaxi;
           while (e2 > Math.PI) e2 -= 2 * Math.PI;
           while (e2 < -Math.PI) e2 += 2 * Math.PI;
-          if (Math.abs(e2) > 0.05) { s.hTaxi += Math.max(-0.9 * dt, Math.min(0.9 * dt, e2)); T.i = T.points.length - 1; }
+          if (Math.abs(e2) > 0.06) { s.hTaxi += Math.max(-1.8 * dt, Math.min(1.8 * dt, e2)); T.i = T.points.length - 1; }
           else { s.phase = "inbound"; s.h = T.heading; s.t = 0; s.travelled = 0; }
         }
       } else if (step > 0) {
         s.pos.x += ddx / dd * step; s.pos.z += ddz / dd * step;
       }
       s.group.rotation.set(0, s.hTaxi + s.yawOff, 0);
-      s.vx = Math.sin(s.hTaxi) * (step > 0 ? 12 : 0); s.vz = Math.cos(s.hTaxi) * (step > 0 ? 12 : 0); s.vy = 0;
+      s.vx = Math.sin(s.hTaxi) * taxiSpd; s.vz = Math.cos(s.hTaxi) * taxiSpd; s.vy = 0;
+      const tud = s.group.userData;
+      if (CBZ.milAirDrive && tud && tud.unitDrive) {
+        _sortieDrive.thr = 0.35; _sortieDrive.agl = 0; _sortieDrive.speed = taxiSpd; _sortieDrive.vy = 0;
+        CBZ.milAirDrive(s.group, _sortieDrive, dt);
+      }
       return;
     }
     s.t += dt;
@@ -2610,7 +2636,13 @@
     let turn = 0;
     if (s.phase === "inbound" && s.travelled > SORTIE.ROLL && s.wps.length) {
       const w = s.wps[0];
-      if (w.ip && Math.hypot(w.x - s.pos.x, w.z - s.pos.z) < 120) s.wps.shift();
+      if (w.ip) {
+        const dIp = Math.hypot(w.x - s.pos.x, w.z - s.pos.z);
+        if (w.minD == null || dIp < w.minD) w.minD = dIp;
+        // Advance past the IP when close OR once closest approach is passed
+        // so the bomber can never get trapped orbiting an inside-radius IP.
+        if (dIp < 220 || (w.minD < 520 && dIp > w.minD + 25)) s.wps.shift();
+      }
       const wp = s.wps[0];
       let err = Math.atan2(wp.x - s.pos.x, wp.z - s.pos.z) - s.h;
       while (err > Math.PI) err -= 2 * Math.PI;
@@ -2643,16 +2675,23 @@
     if (s.phase === "inbound") {
       // the bay opens only on the run-in: past the initial point, lined up on
       // the mark and at height (or, after two minutes, whatever it has)
-      const onRun = s.wps.length === 1 && Math.abs(s.err || 0) < 0.06 && s.pos.y >= s.cruiseY - 8;
+      const onRun = s.wps.length === 1 && Math.abs(s.err || 0) < 0.12 && s.pos.y >= s.cruiseY - 12;
       if (s.travelled > SORTIE.ROLL && (onRun || s.t > 120)) {
         const sol = predictLanding(s);
         const along = (sol.x - s.tx) * s.ax + (sol.z - s.tz) * s.az;
         const over = (s.pos.x - s.tx) * s.ax + (s.pos.z - s.tz) * s.az;
+        const cross = Math.abs((s.pos.x - s.tx) * s.az - (s.pos.z - s.tz) * s.ax);
         // half a frame of lead: let go on the frame whose landing point is
         // NEAREST the mark, not the first one past it
-        const step = s.prevAlong != null ? along - s.prevAlong : 0;
+        const dAlong = s.prevAlong != null ? along - s.prevAlong : 0;
         s.prevAlong = along;
-        if (along + step * 0.5 >= 0 || over >= 0 || s.t > 120) { s.aimed = { x: sol.x, z: sol.z, t: sol.t, y: s.pos.y }; letGo(s); }
+        const closeEnough = cross < 260;
+        if ((closeEnough && (along + dAlong * 0.5 >= 0 || over >= 0)) || s.t > 120) {
+          s.aimed = { x: sol.x, z: sol.z, t: sol.t, y: s.pos.y };
+          letGo(s);
+        }
+      } else {
+        s.prevAlong = null;
       }
     } else if (s.t > SORTIE.RTB) {
       sortieEnd(s, false);                            // feet dry, back on the pad
@@ -2662,6 +2701,13 @@
     // cycle is ~8 s), bay doors open on the run-in a few kilometres out and
     // shut again two seconds after the stores are gone.
     const ud = s.group.userData;
+    if (CBZ.milAirDrive && ud && ud.unitDrive) {
+      _sortieDrive.thr = 0.95;
+      _sortieDrive.agl = Math.max(0, s.pos.y - s.home.y);
+      _sortieDrive.speed = spd;
+      _sortieDrive.vy = s.vy;
+      CBZ.milAirDrive(s.group, _sortieDrive, dt);
+    }
     if (ud.setGear) {
       const gw = (s.pos.y - s.home.y) > 6 ? 0 : 1, cur = ud.gearDown == null ? 1 : ud.gearDown;
       if (cur !== gw) ud.setGear(cur + Math.sign(gw - cur) * Math.min(Math.abs(gw - cur), dt / 6));
@@ -2686,12 +2732,12 @@
     if (!s) {
       return {
         active: false, bomber: bomberAvailable(b2rec),
-        crew: !!sortieCrew(b2rec), channelBusy: nuclearChannelBusy(),
+        crew: !!sortieCrew(b2rec), channelBusy: nuclearActive(),
       };
     }
     return {
       active: true, phase: s.phase, bomber: false, crew: true, kind: s.kind,
-      channelBusy: nuclearChannelBusy(), count: sorties.length,
+      channelBusy: nuclearActive(), count: sorties.length,
       x: s.pos.x, y: s.pos.y, z: s.pos.z,
       tx: s.tx, tz: s.tz,
       pilot: s.pilot ? (s.pilot.name || "aircrew") : null,

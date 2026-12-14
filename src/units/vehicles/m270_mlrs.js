@@ -504,7 +504,8 @@
       const i = clamp(TUBES.length - this.left, 0, TUBES.length - 1);
       if (this.left > 0) { this.left--; this.capSet(i, false); }
       this.lastFire = this.t;
-      if (this.left <= 0) { this.reT = this.reTot = (shot && shot.w && shot.w.reload) || RELOAD; }
+      const you = !!(this.u && this.u.you);
+      if (this.left <= 0) { this.reT = this.reTot = you ? 8 : ((shot && shot.w && shot.w.reload) || RELOAD); }
       this.recV -= 0.8;
       if (!this.root.parent) return;
       const t = TUBES[i], m = this.pod.matrixWorld.elements;
@@ -622,9 +623,14 @@
       const needSwing = Math.abs(yErr) > 0.02 && (Math.abs(this.yaw) > 0.6 || Math.abs(ty) > 0.6);
       if (needSwing) te = Math.max(te, LAY.clear);
       te = clamp(te, 0, LAY.max);
-      this.el += clamp(te - this.el, -LAY.elev * dt, LAY.elev * dt);
-      if (!needSwing || this.el >= LAY.clear - 0.02) this.yaw = wrap(this.yaw + clamp(yErr, -LAY.trav * dt, LAY.trav * dt));
-      this.laid = engaged && Math.abs(wrap(this.wantYaw - this.yaw)) < 0.035 && Math.abs(this.wantEl - this.el) < 0.03;
+      const you = !!(u && u.you);
+      const layElev = you ? LAY.elev * 4.5 : LAY.elev;
+      const layTrav = you ? LAY.trav * 4.2 : LAY.trav;
+      const tolYaw = you ? 0.09 : 0.035;
+      const tolEl = you ? 0.08 : 0.03;
+      this.el += clamp(te - this.el, -layElev * dt, layElev * dt);
+      if (!needSwing || this.el >= LAY.clear - 0.02) this.yaw = wrap(this.yaw + clamp(yErr, -layTrav * dt, layTrav * dt));
+      this.laid = engaged && Math.abs(wrap(this.wantYaw - this.yaw)) < tolYaw && Math.abs(this.wantEl - this.el) < tolEl;
       if (u && u.tur) u.tur.yaw = wrap(this.yaw - PI);
       // the reload: the booms swing up, the empty pod comes out, the full one goes in
       let boom = 0, lift = 0;

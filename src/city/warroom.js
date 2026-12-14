@@ -72,6 +72,7 @@
 
   let CLOCK = 0;
   const PEND = [];               // ordered nukes in the air: {x,z,attacker,target,label,byPlayer,t}
+  const LAUNCH_Q = [];           // queued bomber orders waiting for lazy-loaded airframes
   const RAID = { t: null, n: 0, foe: null };
   let RET = null;                // {foe, us, at}
   const FB = { ped: null, ch: null, mesh: null, down: null, op: null };   // the football: carrier, his rig, the case, a case set down, the order in hand (THE FOOTBALL below)
@@ -476,19 +477,43 @@
   function nativeBombers(id, type, load) {
     if (id !== "republic") return [];
     let r = null;
-    if (type === "b2") r = CBZ.strategicB2Rec ? CBZ.strategicB2Rec() : null;
-    else if (type === "heavy") {
+    if (type === "b2") {
+      r = CBZ.strategicB2Rec ? CBZ.strategicB2Rec() : null;
+      if (!r && (load || (CBZ.CONFIG && CBZ.CONFIG.WARROOM_FAR_FLEET === false))) {
+        if (CBZ.milModels && CBZ.milModels.load) { try { CBZ.milModels.load(["b2_spirit"]); } catch (e) {} }
+        if (CBZ.strategicEnsureB2) { try { CBZ.strategicEnsureB2(); } catch (e) {} }
+        r = CBZ.strategicB2Rec ? CBZ.strategicB2Rec() : null;
+      }
+    } else if (type === "heavy") {
       // Fort Brandt's B-52H (island_military.js parks the unit on its stand)
       const L = CBZ.cityMilitaryVehicles || [];
       for (let i = 0; i < L.length; i++) if (L[i] && L[i].unitId === "b52" && L[i].stand) { r = L[i]; break; }
       // not on its stand yet: the base fleet loads when the player is near it,
       // or now, because the republic has a bomber to fly
-      if (!r && (load || (CBZ.CONFIG && CBZ.CONFIG.WARROOM_FAR_FLEET === false)) && CBZ.fortBrandtFleet) { try { CBZ.fortBrandtFleet.ensure(); } catch (e) {} }
+      if (!r && (load || (CBZ.CONFIG && CBZ.CONFIG.WARROOM_FAR_FLEET === false))) {
+        if (CBZ.fortBrandtFleet) { try { CBZ.fortBrandtFleet.ensure(); } catch (e) {} }
+        if (CBZ.milModels && CBZ.milModels.load) { try { CBZ.milModels.load(["bomber"]); } catch (e) {} }
+      }
     }
     if (!r) return [];
     r.ownCrew = true;            // the air force has its crews; a trooper on the base still takes the seat
     r.owner = r.owner || "republic";
     return [r];
+  }
+  function ensureCarrierAssets(id, payloadKey) {
+    const T = A(), pl = T && T.payloads[payloadKey];
+    if (!id || !pl || pl.flight === "jets") return;
+    for (let i = 0; i < pl.carriers.length; i++) {
+      const t = pl.carriers[i];
+      if (t === "jet" || count(id, t) <= 0) continue;
+      if (t === "heavy") {
+        if (id === "republic" && CBZ.fortBrandtFleet) { try { CBZ.fortBrandtFleet.ensure(); } catch (e) {} }
+        if (CBZ.milModels && CBZ.milModels.load) { try { CBZ.milModels.load(["bomber"]); } catch (e) {} }
+      } else if (t === "b2") {
+        if (CBZ.milModels && CBZ.milModels.load) { try { CBZ.milModels.load(["b2_spirit"]); } catch (e) {} }
+        if (id === "republic" && CBZ.strategicEnsureB2) { try { CBZ.strategicEnsureB2(); } catch (e) {} }
+      }
+    }
   }
   function makeAirframe(type, id) {
     try {
@@ -595,21 +620,56 @@
     while (P.jet.length > wantJets) dropAirframe(P.jet.pop());
     while (P.jet.length < wantJets) { const r = parkAirframe(id, "jet", P.jet.length); if (!r) break; P.jet.push(r); }
   }
-  function bombersOf(id, type) {
+  function bombersOf(id, type, load) {
     const P = PARK[id];
     const own = P ? P[type] || [] : [];
-    return nativeBombers(id, type, true).concat(own);
+    return nativeBombers(id, type, load !== false).concat(own);
   }
-  function freeCarrier(id, payloadKey) {
+  function activeSortiesFor(id, types) {
+    const L = CBZ.strategicSorties ? CBZ.strategicSorties() : [];
+    let n = 0;
+    for (let i = 0; i < L.length; i++) {
+      const r = L[i] && L[i].rec;
+      if (!r) continue;
+      const b2native = CBZ.strategicB2Rec ? CBZ.strategicB2Rec() : null;
+      const owner = r.owner || ((r === b2native || r.stand) ? "republic" : null);
+      if (owner !== id) continue;
+      const t = r.airType || (r.b2 || r.unitId === "b2_spirit" ? "b2" : "heavy");
+      if (!types || types.indexOf(t) >= 0) n++;
+    }
+    for (let i = 0; i < LAUNCH_Q.length; i++) {
+      const q = LAUNCH_Q[i];
+      if (q.us !== id) continue;
+      if (!types || q.carriers.some(function (t) { return types.indexOf(t) >= 0; })) n++;
+    }
+    return n;
+  }
+  // True when the nation owns a bomber that is NOT in flight, whose 3D model
+  // simply hasn't finished streaming/parking onto its remote base pad yet.
+  function carrierStillLoading(id, payloadKey) {
+    const T = A(), pl = T && T.payloads[payloadKey];
+    if (!pl || pl.flight === "jets") return false;
+    for (let i = 0; i < pl.carriers.length; i++) {
+      const t = pl.carriers[i];
+      if (t === "jet") continue;
+      const owned = count(id, t);
+      if (owned <= 0) continue;
+      const L = bombersOf(id, t, false);
+      if (L.length < owned && activeSortiesFor(id, [t]) < owned) return true;
+    }
+    return false;
+  }
+  function freeCarrier(id, payloadKey, load) {
     const T = A(), pl = T && T.payloads[payloadKey];
     if (!pl) return null;
+    const wantLoad = load !== false;
     for (let i = 0; i < pl.carriers.length; i++) {
       const t = pl.carriers[i];
       if (t === "jet") continue;
       if (count(id, t) <= 0) continue;
       // owned but not standing (the player is far from the station): park now
-      if (!bombersOf(id, t).length) { try { syncFleet(id, true); } catch (e) {} }
-      const L = bombersOf(id, t);
+      if (wantLoad && !bombersOf(id, t, true).length) { try { syncFleet(id, true); } catch (e) {} }
+      const L = bombersOf(id, t, wantLoad);
       for (let k = 0; k < L.length; k++) {
         const ok = CBZ.strategicBomberAvailable ? CBZ.strategicBomberAvailable(L[k]) : !(L[k].taken || L[k]._aiActive);
         if (ok) return { rec: L[k], type: t };
@@ -636,14 +696,17 @@
     if (!pl) return { ok: false, why: "We can't do that." };
     if (carriersOwned(us, payloadKey) <= 0) return { ok: false, why: line("noCarrier", payloadKey) };
     if (pl.store && count(us, pl.store) <= 0) return { ok: false, why: line("noStore", payloadKey) };
-    let carrier = null;
+    let carrier = null, carrierLoading = false;
     if (pl.flight === "jets") {
       if (!CBZ.cityStrikeFlight) return { ok: false, why: line("noCarrier", payloadKey) };
       if ((count(us, "jet") - (OUT[us] | 0)) <= 0) return { ok: false, why: "Our jets are already in the air, sir." };
     } else {
-      carrier = freeCarrier(us, payloadKey);
-      if (!carrier) return { ok: false, why: line("busy") };
-      if (pl.kind === "nuke" && channelBusy()) return { ok: false, why: "One weapon at a time, sir." };
+      carrier = freeCarrier(us, payloadKey, opts.load !== false);
+      if (!carrier) {
+        if (opts.load !== false) ensureCarrierAssets(us, payloadKey);
+        if (carrierStillLoading(us, payloadKey)) carrierLoading = true;
+        else return { ok: false, why: line("busy") };
+      }
     }
     let tgt = null;
     if (payloadKey === "bunker") {
@@ -655,7 +718,7 @@
       tgt = opts.target || target({ nation: us });
       if (!tgt) return { ok: false, why: line("noTarget") };
     }
-    return { ok: true, us: us, pl: pl, carrier: carrier, tgt: tgt };
+    return { ok: true, us: us, pl: pl, carrier: carrier, carrierLoading: carrierLoading, tgt: tgt };
   }
   function hasMeans(payloadKey, id) {
     id = id || nation();
@@ -663,7 +726,11 @@
     if (!id || !pl) return false;
     if (pl.store && count(id, pl.store) <= 0) return false;
     if (pl.flight === "jets") return count(id, "jet") > 0;
-    return !!freeCarrier(id, payloadKey);
+    if (carriersOwned(id, payloadKey) <= 0) return false;
+    // Do NOT trigger 11 MB of remote fleet geometry just to check whether a UI
+    // verb should be shown: check parked carriers passively, and admit when the
+    // nation's owned bombers haven't streamed in yet.
+    return !!freeCarrier(id, payloadKey, false) || carrierStillLoading(id, payloadKey);
   }
   // what a nation that cannot fly a payload is missing, in one line (or "")
   function missingLine(payloadKey, id) {
@@ -675,6 +742,54 @@
     if (hasStore && !hasCarrier) return payloadKey === "nuke" ? "We have warheads and nothing to carry them, sir." : line("noCarrier", payloadKey);
     if (!hasStore && hasCarrier && payloadKey === "nuke") return "The bombers are ready. We have no warheads, sir.";
     return "";
+  }
+
+  function launchBomberSortie(us, payloadKey, pl, tgt, carrier, n, storeDef, byPlayer, m, alreadyDebited) {
+    const r = CBZ.strategicSortie ? CBZ.strategicSortie({
+      x: tgt.x, z: tgt.z, kind: pl.kind, count: n, bomber: carrier.rec, label: tgt.label,
+      by: null, byPlayer: false, stateAct: true,
+      onEnd: function (o) {
+        if (!o.crashed) return;
+        // a bomber that went down is gone from the fleet
+        const def = A().aircraft[carrier.type];
+        if (def && m && m[def.field] > 0) m[def.field]--;
+      },
+    }) : null;
+    if (!r || !r.ok) return { ok: false, why: (r && r.why) || line("noCarrier", payloadKey) };
+    if (storeDef && m && !alreadyDebited) m[storeDef.field] = Math.max(0, (m[storeDef.field] | 0) - n);
+    const carrierName = A().aircraft[carrier.type].name;
+    if (pl.kind === "nuke") {
+      PEND.push({ x: tgt.x, z: tgt.z, attacker: us, target: tgt.nation, label: tgt.label, byPlayer: byPlayer, t: CLOCK });
+      emit("nuke-launched", payload(tgt, us, { byPlayer: byPlayer, carrier: carrierName, text: nameOf(us) + " launches a nuclear weapon at " + (tgt.label || "a target") }));
+      return { ok: true, line: "The " + (carrier.type === "b2" ? "B-2" : "B-52") + " is rolling." };
+    }
+    emit("bunker-strike-ordered", payload(tgt, us, { byPlayer: byPlayer, carrier: carrierName, mops: n, text: nameOf(us) + " sends a B-2 against " + (tgt.label || "a bunker") }));
+    return { ok: true, line: "The B-2 is rolling. " + (n > 1 ? "Two" : "One") + " in the same hole." };
+  }
+  let _qCheckT = 0;
+  function tickLaunchQueue(dt) {
+    if (!LAUNCH_Q.length) return;
+    _qCheckT -= (dt || 0);
+    if (_qCheckT > 0) return;
+    _qCheckT = 0.2;
+    for (let i = LAUNCH_Q.length - 1; i >= 0; i--) {
+      const q = LAUNCH_Q[i];
+      ensureCarrierAssets(q.us, q.payloadKey);
+      const carrier = freeCarrier(q.us, q.payloadKey, true);
+      if (carrier) {
+        LAUNCH_Q.splice(i, 1);
+        const r = launchBomberSortie(q.us, q.payloadKey, q.pl, q.tgt, carrier, q.n, q.storeDef, q.byPlayer, q.m, true);
+        if (!r.ok && q.storeDef && q.m) q.m[q.storeDef.field] = (q.m[q.storeDef.field] | 0) + q.n;
+        continue;
+      }
+      if (CLOCK - q.t > 20) {
+        LAUNCH_Q.splice(i, 1);
+        if (q.storeDef && q.m) q.m[q.storeDef.field] = (q.m[q.storeDef.field] | 0) + q.n;
+        if (CBZ.city && CBZ.city.note) {
+          try { CBZ.city.note("Launch aborted — bomber could not clear the apron.", 3.0, { from: "Strategic Command", app: "messages" }); } catch (e) {}
+        }
+      }
+    }
   }
 
   function order(payloadKey, opts) {
@@ -712,27 +827,17 @@
     } else {
       const storeDef = pl.store ? (A().stores[pl.store]) : null;
       const n = storeDef ? Math.max(1, Math.min(pl.each, m[storeDef.field] | 0)) : pl.each;
-      const carrier = gt.carrier;
-      const r = CBZ.strategicSortie ? CBZ.strategicSortie({
-        x: tgt.x, z: tgt.z, kind: pl.kind, count: n, bomber: carrier.rec, label: tgt.label,
-        by: null, byPlayer: false, stateAct: true,
-        onEnd: function (o) {
-          if (!o.crashed) return;
-          // a bomber that went down is gone from the fleet
-          const def = A().aircraft[carrier.type];
-          if (def && m[def.field] > 0) m[def.field]--;
-        },
-      }) : null;
-      if (!r || !r.ok) return { ok: false, why: (r && r.why) || line("noCarrier", payloadKey) };
-      if (storeDef) m[storeDef.field] = Math.max(0, (m[storeDef.field] | 0) - n);
-      const carrierName = A().aircraft[carrier.type].name;
-      if (pl.kind === "nuke") {
-        PEND.push({ x: tgt.x, z: tgt.z, attacker: us, target: tgt.nation, label: tgt.label, byPlayer: byPlayer, t: CLOCK });
-        emit("nuke-launched", payload(tgt, us, { byPlayer: byPlayer, carrier: carrierName, text: nameOf(us) + " launches a nuclear weapon at " + (tgt.label || "a target") }));
-        res = { line: "The " + (carrier.type === "b2" ? "B-2" : "B-52") + " is rolling." };
+      if (gt.carrier) {
+        const launched = launchBomberSortie(us, payloadKey, pl, tgt, gt.carrier, n, storeDef, byPlayer, m, false);
+        if (!launched.ok) return launched;
+        res = { line: launched.line };
       } else {
-        emit("bunker-strike-ordered", payload(tgt, us, { byPlayer: byPlayer, carrier: carrierName, mops: n, text: nameOf(us) + " sends a B-2 against " + (tgt.label || "a bunker") }));
-        res = { line: "The B-2 is rolling. " + (n > 1 ? "Two" : "One") + " in the same hole." };
+        // Airframe mesh is streaming in asynchronously from Fort Brandt / the
+        // air station: reserve the store now and scramble the moment it lands.
+        if (storeDef && m) m[storeDef.field] = Math.max(0, (m[storeDef.field] | 0) - n);
+        ensureCarrierAssets(us, payloadKey);
+        LAUNCH_Q.push({ us: us, payloadKey: payloadKey, pl: pl, tgt: tgt, n: n, storeDef: storeDef, byPlayer: byPlayer, m: m, carriers: pl.carriers.slice(), t: CLOCK });
+        res = { line: "Aircrew scrambling — " + (pl.kind === "nuke" ? "nuclear strike" : "bunker strike") + " authorized for " + (tgt.label || "the mark") + "." };
       }
     }
     // striking a foreign country you are not at war with IS going to war; and
@@ -1521,6 +1626,7 @@
   function pick(key, o) {
     o = o || {};
     const us = nation();
+    if (us) ensureCarrierAssets(us, key);
     const ready = gate(key, { nation: us, target: { x: 0, z: 0, label: "", nation: null } });
     if (!ready.ok) return ready;
     const FM = CBZ.fullMap;
@@ -1554,6 +1660,8 @@
   function footballNuke(p) {
     if (FB.op || FB.ped !== p || p.dead) return;
     const ch = p.char;
+    const us = nation();
+    if (us) ensureCarrierAssets(us, "nuke");
     // the means, before the case comes up (the refusal is his, in one line)
     const ready = gate("nuke", { target: { x: 0, z: 0, label: "", nation: null } });
     if (!ready.ok) { aideSay(p, { ok: false, why: missingLine("nuke") || ready.why }); return; }
@@ -1669,11 +1777,12 @@
   }
   CBZ.onUpdate && CBZ.onUpdate(46.4, function (dt) {
     if (g.mode !== "city") {
-      if (PEND.length || RET || FB.ped) { PEND.length = 0; RET = null; RAID.t = null; dropFootball(); }
+      if (PEND.length || LAUNCH_Q.length || RET || FB.ped) { PEND.length = 0; LAUNCH_Q.length = 0; RET = null; RAID.t = null; dropFootball(); }
       return;
     }
     if (g.state !== "playing") return;
     CLOCK += dt;
+    if (LAUNCH_Q.length) { try { tickLaunchQueue(dt); } catch (e) {} }
     if (FB.op) { try { tickOp(dt); } catch (e) { FB.op = null; } }
     _acc += dt;
     if (_acc < 1) return;
