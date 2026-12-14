@@ -3617,28 +3617,262 @@
       watchI++;
     }
   }
-  /* The solids a settled body leaves: one box per chunk (one per level group
-     on a big block), fitted to that chunk's own extent in the pose it came to
-     rest in. Upright, an oriented box on the body's own yaw; tilted, the
-     chunk's world bounds — a wall panel's, a slab tile's, never the block's. */
+  /* The solids a settled body (or standing stump) leaves: built directly from
+     the ACTUAL visible non-glass triangles in world space rather than coarse
+     whole-storey/tilted AABBs.
+       - Pass 1 (walkable tops, |ny| >= 0.36): rasterized strictly at 0.50 m
+         grid centers covered by real triangles using exact barycentric Y, so
+         every walkable step has visible geometry directly beneath the player's
+         feet (within ~0.10 m even on sloped fallen slabs).
+       - Pass 2 (upright walls, |ny| < 0.36): tight horizontal blockers split
+         across vertical gaps >= 0.55 m (preserving open windows & arches) and
+         marked `noStep: true` so vertical wall edges never act as mid-air floors. */
   const _cw = HAS3 ? new THREE.Vector3() : null;
+  function meshSurfaceCols(group) {
+    if (!group || !HAS3) return null;
+    group.updateMatrixWorld(true);
+    const CELL = 0.50;
+    const WCELL = 0.45;
+    const OFF = 65536;
+    const walkCells = new Map();
+    const wallCells = new Map();
+    let anyTri = false;
+
+    function addWalk(gx, gz, py) {
+      const key = (gx + OFF) * 131072 + (gz + OFF);
+      let layers = walkCells.get(key);
+      if (!layers) {
+        walkCells.set(key, [{ gx: gx, gz: gz, y: py }]);
+        return;
+      }
+      // Keep distinct overhang layers separated by >= 0.75 m; within a single
+      // slab thickness (< 0.75 m) keep the upper visible face.
+      for (let i = 0; i < layers.length; i++) {
+        if (Math.abs(py - layers[i].y) < 0.75) {
+          if (py > layers[i].y) layers[i].y = py;
+          return;
+        }
+      }
+      if (layers.length < 2) {
+        layers.push({ gx: gx, gz: gz, y: py });
+      } else {
+        const d0 = Math.abs(py - layers[0].y), d1 = Math.abs(py - layers[1].y);
+        const dst = d0 <= d1 ? layers[0] : layers[1];
+        if (py > dst.y) dst.y = py;
+      }
+    }
+
+    function addWallSample(px, py, pz) {
+      const gx = Math.floor(px / WCELL), gz = Math.floor(pz / WCELL);
+      const key = (gx + OFF) * 131072 + (gz + OFF);
+      let segs = wallCells.get(key);
+      if (!segs) {
+        wallCells.set(key, [{ gx: gx, gz: gz, minX: px, maxX: px, minZ: pz, maxZ: pz, minY: py, maxY: py }]);
+        return;
+      }
+      // Split wall bands across vertical openings >= 0.55 m so window holes stay open
+      for (let i = 0; i < segs.length; i++) {
+        const s = segs[i];
+        if (py >= s.minY - 0.55 && py <= s.maxY + 0.55) {
+          if (px < s.minX) s.minX = px; if (px > s.maxX) s.maxX = px;
+          if (pz < s.minZ) s.minZ = pz; if (pz > s.maxZ) s.maxZ = pz;
+          if (py < s.minY) s.minY = py; if (py > s.maxY) s.maxY = py;
+          return;
+        }
+      }
+      if (segs.length < 3) {
+        segs.push({ gx: gx, gz: gz, minX: px, maxX: px, minZ: pz, maxZ: pz, minY: py, maxY: py });
+      }
+    }
+
+    function sampleWallTri(ax, ay, az, bx, by, bz, cx, cy, cz) {
+      // Sample edges & interior of vertical wall triangles every ~0.35 m so tall
+      // solid piers stay contiguous without bridging open window cutouts
+      const e0 = Math.hypot(bx - ax, by - ay, bz - az);
+      const e1 = Math.hypot(cx - bx, cy - by, cz - bz);
+      const e2 = Math.hypot(ax - cx, ay - cy, az - cz);
+      const steps = Math.min(18, Math.max(1, Math.ceil(Math.max(e0, e1, e2) / 0.35)));
+      for (let u = 0; u <= steps; u++) {
+        const fu = u / steps;
+        for (let v = 0; v <= steps - u; v++) {
+          const fv = v / steps, fw = 1 - fu - fv;
+          addWallSample(
+            ax * fu + bx * fv + cx * fw,
+            ay * fu + by * fv + cy * fw,
+            az * fu + bz * fv + cz * fw
+          );
+        }
+      }
+    }
+
+    group.traverse(function (m) {
+      if (!m || !m.isMesh || !m.visible || !m.geometry) return;
+      const mat = Array.isArray(m.material) ? m.material[0] : m.material;
+      // Transparent shattered window glass never acts as a solid walking platform
+      if (mat && mat.transparent && mat.opacity < 0.85) return;
+      if (m.userData && m.userData.isGlass) return;
+      const posAttr = m.geometry.attributes && m.geometry.attributes.position;
+      if (!posAttr || posAttr.count < 3) return;
+      const pa = posAttr.array;
+      const idx = m.geometry.index ? m.geometry.index.array : null;
+      const count = idx ? idx.length : posAttr.count;
+      const e = m.matrixWorld.elements;
+      for (let i = 0; i + 2 < count; i += 3) {
+        const i0 = (idx ? idx[i] : i) * 3;
+        const i1 = (idx ? idx[i + 1] : i + 1) * 3;
+        const i2 = (idx ? idx[i + 2] : i + 2) * 3;
+        const x0 = pa[i0], y0 = pa[i0 + 1], z0 = pa[i0 + 2];
+        const x1 = pa[i1], y1 = pa[i1 + 1], z1 = pa[i1 + 2];
+        const x2 = pa[i2], y2 = pa[i2 + 1], z2 = pa[i2 + 2];
+        const ax = e[0] * x0 + e[4] * y0 + e[8] * z0 + e[12];
+        const ay = e[1] * x0 + e[5] * y0 + e[9] * z0 + e[13];
+        const az = e[2] * x0 + e[6] * y0 + e[10] * z0 + e[14];
+        const bx = e[0] * x1 + e[4] * y1 + e[8] * z1 + e[12];
+        const by = e[1] * x1 + e[5] * y1 + e[9] * z1 + e[13];
+        const bz = e[2] * x1 + e[6] * y1 + e[10] * z1 + e[14];
+        const cx = e[0] * x2 + e[4] * y2 + e[8] * z2 + e[12];
+        const cy = e[1] * x2 + e[5] * y2 + e[9] * z2 + e[13];
+        const cz = e[2] * x2 + e[6] * y2 + e[10] * z2 + e[14];
+        const abx = bx - ax, aby = by - ay, abz = bz - az;
+        const acx = cx - ax, acy = cy - ay, acz = cz - az;
+        const nx = aby * acz - abz * acy, ny = abz * acx - abx * acz, nz = abx * acy - aby * acx;
+        const area2 = Math.hypot(nx, ny, nz);
+        if (area2 < 0.04) continue;                        // skip tiny degenerate slivers
+        anyTri = true;
+        const slope = Math.abs(ny) / area2;
+        const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+        if (slope >= 0.52 && Math.abs(det) > 0.02) {
+          // Walkable horizontal or sloped surface: rasterize STRICTLY inside the triangle in XZ
+          const invDet = 1 / det;
+          const tMinX = Math.min(ax, bx, cx), tMaxX = Math.max(ax, bx, cx);
+          const tMinZ = Math.min(az, bz, cz), tMaxZ = Math.max(az, bz, cz);
+          const tMinY = Math.min(ay, by, cy), tMaxY = Math.max(ay, by, cy);
+          const gx0 = Math.floor(tMinX / CELL), gx1 = Math.floor(tMaxX / CELL);
+          const gz0 = Math.floor(tMinZ / CELL), gz1 = Math.floor(tMaxZ / CELL);
+          if ((gx1 - gx0 + 1) * (gz1 - gz0 + 1) <= 1600) {
+            for (let gx = gx0; gx <= gx1; gx++) {
+              const tx = (gx + 0.5) * CELL;
+              for (let gz = gz0; gz <= gz1; gz++) {
+                const tz = (gz + 0.5) * CELL;
+                const w0 = ((bz - cz) * (tx - cx) + (cx - bx) * (tz - cz)) * invDet;
+                if (w0 < -0.005) continue;
+                const w1 = ((cz - az) * (tx - cx) + (ax - cx) * (tz - cz)) * invDet;
+                if (w1 < -0.005) continue;
+                const w2 = 1 - w0 - w1;
+                if (w2 < -0.005) continue;
+                const ty = Math.max(tMinY, Math.min(tMaxY, w0 * ay + w1 * by + w2 * cy));
+                addWalk(gx, gz, ty);
+              }
+            }
+          }
+        } else if (slope < 0.52) {
+          // Upright broken wall / steep leaning slab: horizontal blocker only (never a mid-air floor)
+          sampleWallTri(ax, ay, az, bx, by, bz, cx, cy, cz);
+        }
+      }
+    });
+    if (!anyTri) return null;
+
+    const out = [];
+    // Emit Pass 1 walkable plates, merged along X where height matches within 10 cm
+    const walkRows = new Map();
+    walkCells.forEach(function (layers) {
+      for (let i = 0; i < layers.length; i++) {
+        const L = layers[i];
+        let row = walkRows.get(L.gz);
+        if (!row) { row = []; walkRows.set(L.gz, row); }
+        row.push({ gx: L.gx, y: L.y });
+      }
+    });
+    walkRows.forEach(function (row, gz) {
+      row.sort(function (a, b) { return a.gx - b.gx; });
+      let cur = null;
+      const z0 = gz * CELL, z1 = z0 + CELL;
+      for (let i = 0; i < row.length; i++) {
+        const r = row[i];
+        if (cur && r.gx === cur.gx1 + 1 && Math.abs(r.y - cur.y) <= 0.10) {
+          cur.gx1 = r.gx;
+          cur.ySum += r.y; cur.n++;
+          cur.y = cur.ySum / cur.n;
+        } else {
+          if (cur) {
+            const y1 = cur.y, y0 = y1 - 0.24;
+            out.push({ minX: cur.gx0 * CELL, maxX: (cur.gx1 + 1) * CELL, minZ: z0, maxZ: z1, y0: y0, y1: y1, noAircraft: y1 < 2.6 });
+          }
+          cur = { gx0: r.gx, gx1: r.gx, y: r.y, ySum: r.y, n: 1 };
+        }
+      }
+      if (cur) {
+        const y1 = cur.y, y0 = y1 - 0.24;
+        out.push({ minX: cur.gx0 * CELL, maxX: (cur.gx1 + 1) * CELL, minZ: z0, maxZ: z1, y0: y0, y1: y1, noAircraft: y1 < 2.6 });
+      }
+    });
+
+    // Emit Pass 2 upright wall blockers (`noStep: true`), merging adjacent vertical slices
+    const wallRows = new Map();
+    wallCells.forEach(function (segs) {
+      // Merge overlapping segments in same cell if sampling filled in the gap
+      segs.sort(function (a, b) { return a.minY - b.minY; });
+      const merged = [];
+      for (let i = 0; i < segs.length; i++) {
+        const s = segs[i];
+        const prev = merged.length ? merged[merged.length - 1] : null;
+        if (prev && s.minY <= prev.maxY + 0.55) {
+          if (s.minX < prev.minX) prev.minX = s.minX; if (s.maxX > prev.maxX) prev.maxX = s.maxX;
+          if (s.minZ < prev.minZ) prev.minZ = s.minZ; if (s.maxZ > prev.maxZ) prev.maxZ = s.maxZ;
+          if (s.maxY > prev.maxY) prev.maxY = s.maxY;
+        } else {
+          merged.push(s);
+        }
+      }
+      for (let i = 0; i < merged.length; i++) {
+        const s = merged[i];
+        if (s.maxY - s.minY < 0.35) continue;
+        let x0 = s.minX, x1 = s.maxX, z0 = s.minZ, z1 = s.maxZ;
+        if (x1 - x0 < 0.20) { const m = (x0 + x1) * 0.5; x0 = m - 0.10; x1 = m + 0.10; }
+        if (z1 - z0 < 0.20) { const m = (z0 + z1) * 0.5; z0 = m - 0.10; z1 = m + 0.10; }
+        let row = wallRows.get(s.gz);
+        if (!row) { row = []; wallRows.set(s.gz, row); }
+        row.push({ x0: x0, x1: x1, z0: z0, z1: z1, y0: s.minY, y1: s.maxY });
+      }
+    });
+    wallRows.forEach(function (row) {
+      row.sort(function (a, b) { return a.x0 - b.x0; });
+      let cur = null;
+      for (let i = 0; i < row.length; i++) {
+        const r = row[i];
+        if (cur && r.x0 <= cur.x1 + 0.08 &&
+            Math.abs(r.z0 - cur.z0) <= 0.12 && Math.abs(r.z1 - cur.z1) <= 0.12 &&
+            Math.abs(r.y0 - cur.y0) <= 0.25 && Math.abs(r.y1 - cur.y1) <= 0.25) {
+          cur.x1 = Math.max(cur.x1, r.x1);
+          cur.z0 = Math.min(cur.z0, r.z0);
+          cur.z1 = Math.max(cur.z1, r.z1);
+          cur.y0 = Math.min(cur.y0, r.y0);
+          cur.y1 = Math.max(cur.y1, r.y1);
+        } else {
+          if (cur) out.push({ minX: cur.x0, maxX: cur.x1, minZ: cur.z0, maxZ: cur.z1, y0: cur.y0, y1: cur.y1, noStep: true, noAircraft: (cur.y1 - cur.y0) < 2.6 });
+          cur = { x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: r.y0, y1: r.y1 };
+        }
+      }
+      if (cur) out.push({ minX: cur.x0, maxX: cur.x1, minZ: cur.z0, maxZ: cur.z1, y0: cur.y0, y1: cur.y1, noStep: true, noAircraft: (cur.y1 - cur.y0) < 2.6 });
+    });
+    return out;
+  }
+
   function bodyCols(B) {
+    // Primary path: exact colliders from the body's real visible solid triangles
+    const exact = meshSurfaceCols(B.g);
+    if (exact && exact.length) return exact;
+    // Headless / no-mesh fallback: tight per-chunk solids (never merge hollow multi-wall parts)
     const out = [];
     const real = B.chunks.filter(function (c) { return c.tris > 0; });
-    const groups = real.length > 64
-      ? B.parts.map(function (p) { return p.chunks.filter(function (c) { return c.tris > 0; }); }).filter(function (a) { return a.length; })
-      : real.map(function (c) { return [c]; });
     const M = new THREE.Matrix4().compose(B.pos, B.q, new THREE.Vector3(1, 1, 1));
     const e = M.elements;
     const upright = B.tilt < 0.2;
     const yaw = Math.atan2(-e[2], e[0]);
-    for (const grp of groups) {
-      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-      for (const c of grp) {
-        const g = c.gb;
-        x0 = Math.min(x0, g[0]); x1 = Math.max(x1, g[1]); y0 = Math.min(y0, g[2]); y1 = Math.max(y1, g[3]); z0 = Math.min(z0, g[4]); z1 = Math.max(z1, g[5]);
-      }
-      x0 -= B.com.x; x1 -= B.com.x; y0 -= B.com.y; y1 -= B.com.y; z0 -= B.com.z; z1 -= B.com.z;
+    for (let i = 0; i < real.length; i++) {
+      const g = real[i].gb;
+      const x0 = g[0] - B.com.x, x1 = g[1] - B.com.x, y0 = g[2] - B.com.y, y1 = g[3] - B.com.y, z0 = g[4] - B.com.z, z1 = g[5] - B.com.z;
       let a = Infinity, b = -Infinity, lo = Infinity, hi = -Infinity, c0 = Infinity, c1 = -Infinity;
       for (const px of [x0, x1]) for (const py of [y0, y1]) for (const pz of [z0, z1]) {
         _cw.set(px, py, pz).applyMatrix4(M);
@@ -3646,18 +3880,16 @@
         if (_cw.y < lo) lo = _cw.y; if (_cw.y > hi) hi = _cw.y;
         if (_cw.z < c0) c0 = _cw.z; if (_cw.z > c1) c1 = _cw.z;
       }
-      if (hi - lo < 0.25) continue;                       // a sheet on the ground: walked over, not into
+      if (hi - lo < 0.25) continue;
       if (upright && CBZ.orientedCollider) {
         _cw.set((x0 + x1) / 2, 0, (z0 + z1) / 2).applyMatrix4(M);
-        out.push(CBZ.orientedCollider(_cw.x, _cw.z, (x1 - x0) / 2, (z1 - z0) / 2, yaw, lo, hi));
+        const col = CBZ.orientedCollider(_cw.x, _cw.z, (x1 - x0) / 2, (z1 - z0) / 2, yaw, lo, hi);
+        col.noAircraft = (hi - lo) < 2.6;
+        out.push(col);
       } else {
-        // a tilted piece's bounds overstate it in every direction (a slab lying
-        // at 40 degrees has an AABB as tall as it is wide): the solid is the
-        // core of them, up to the piece's own middle, so nothing lands on air
-        // above it and nobody under its low edge is lifted
-        const sx = (b - a) * 0.2, sz = (c1 - c0) * 0.2;
+        const sx = (b - a) * 0.24, sz = (c1 - c0) * 0.24;
         _cw.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).applyMatrix4(M);
-        out.push({ minX: a + sx, maxX: b - sx, minZ: c0 + sz, maxZ: c1 - sz, y0: Math.max(lo, _cw.y - 0.6), y1: Math.max(lo + 0.25, _cw.y) });
+        out.push({ minX: a + sx, maxX: b - sx, minZ: c0 + sz, maxZ: c1 - sz, y0: Math.max(lo, _cw.y - 0.5), y1: Math.max(lo + 0.22, _cw.y), noAircraft: true });
       }
     }
     return out;
@@ -4216,12 +4448,20 @@
     const i = structs.indexOf(S); if (i >= 0) structs.splice(i, 1);
     if (byGroup.get(S.grp) === S) byGroup.delete(S.grp);
     for (let k = bodies.length - 1; k >= 0; k--) if (bodies[k].S === S) removeBody(bodies[k], false);
-    // every box this structure put in the world comes out; the originals are
-    // the building's (demolition.js re-seats them on a rebuild)
+    // every box this structure put in the world comes out; discard any pending
+    // sub-colliders/sub-platforms so flushWorld never re-adds dead boxes!
+    S.newCols.length = 0;
+    S.newPlats.length = 0;
     for (const c of S.chunks) {
       for (const sc of c.subCols || []) S.deadCols.push(sc);
       for (const sp of c.subPlats || []) S.deadPlats.push(sp);
       c.subCols = null; c.subPlats = null;
+    }
+    if (!forRebuild) {
+      // Ensure NO original building wall or floor platform survives as an
+      // invisible platform after the building has finished collapsing.
+      for (const oc of S.origCols || []) { if (!oc._cbzGone) { oc._cbzGone = true; S.deadCols.push(oc); } }
+      if (S.b) for (const p of S.b.platforms || []) { if (!p._cbzGone) { p._cbzGone = true; S.deadPlats.push(p); } }
     }
     for (const oc of S.origCols || []) { oc._cbzS = null; oc._cbzCh = null; oc._cbzGone = false; }
     if (S.b) for (const p of S.b.platforms || []) { p._cbzS = null; p._cbzCh = null; p._cbzGone = false; }
@@ -4259,12 +4499,16 @@
       g.position.set(S.ox, S.gy, S.oz); g.quaternion.copy(S.q);
       for (const ms of geoOf(S, left, { x: 0, y: 0, z: 0 })) g.add(ms);
       (S.D.root || CBZ.scene).add(g);
-      // the stump stands as it stood: one upright box per chunk
-      const cols = [];
-      for (const c of left) {
-        const gb = c.gb;
-        _cw.set((gb[0] + gb[1]) / 2, 0, (gb[4] + gb[5]) / 2).applyMatrix4(S.L);
-        if (CBZ.orientedCollider) cols.push(CBZ.orientedCollider(_cw.x, _cw.z, (gb[1] - gb[0]) / 2, (gb[5] - gb[4]) / 2, S.yaw, S.gy + gb[2], S.gy + gb[3]));
+      // Exact visible-triangle colliders for the standing stump so blasted window
+      // openings and missing corners never act as invisible floors
+      let cols = meshSurfaceCols(g);
+      if (!cols || !cols.length) {
+        cols = [];
+        for (const c of left) {
+          const gb = c.gb;
+          _cw.set((gb[0] + gb[1]) / 2, 0, (gb[4] + gb[5]) / 2).applyMatrix4(S.L);
+          if (CBZ.orientedCollider) cols.push(CBZ.orientedCollider(_cw.x, _cw.z, (gb[1] - gb[0]) / 2, (gb[5] - gb[4]) / 2, S.yaw, S.gy + gb[2], S.gy + gb[3]));
+        }
       }
       try { CBZ.debris.keep(g, { owner: S.key, cols: cols }); } catch (e) {}
     }

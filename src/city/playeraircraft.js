@@ -1969,24 +1969,32 @@
   function airframeDims(craft) {
     const rec = craft && craft.sourceRec;
     const d = (rec && rec.aircraftDims) || (craft && craft.group && craft.group.userData && craft.group.userData.aircraftDims);
-    if (d) return {
-      length: Math.max(4, d.length || rec.footL || rec.footW || 8),
-      span: Math.max(3, d.span || rec.footW || rec.footL || 7),
-      height: Math.max(2, d.height || 3),
-      fuselage: Math.max(1.1, d.fuselage || Math.min(3.2, (d.span || 8) * 0.16)),
-    };
+    if (d) {
+      const isHeli = craft && craft.kind === "heli";
+      const rawFus = d.fuselage || (d.bodyW ? (isHeli ? Math.min(2.8, d.bodyW) : d.bodyW) : Math.min(3.2, (d.span || 8) * 0.16));
+      return {
+        length: Math.max(4, d.length || rec && (rec.footL || rec.footW) || 8),
+        span: Math.max(3, d.span || rec && (rec.footW || rec.footL) || 7),
+        height: Math.max(2, d.height || 3),
+        fuselage: Math.max(1.1, rawFus),
+      };
+    }
     if (craft && craft.kind === "heli") return { length: 8.2, span: 8.4, height: 3.0, fuselage: 2.0 };
     return { length: 10.2, span: 8.0, height: 2.5, fuselage: 1.6 };
   }
 
   function recordAirframeDims(rec) {
     const d = rec && (rec.aircraftDims || (rec.group && rec.group.userData && rec.group.userData.aircraftDims));
-    if (d) return {
-      length: Math.max(4, d.length || rec.footL || rec.footW || 8),
-      span: Math.max(3, d.span || rec.footW || rec.footL || 7),
-      height: Math.max(2, d.height || 3),
-      fuselage: Math.max(1.1, d.fuselage || Math.min(3.2, (d.span || 8) * 0.16)),
-    };
+    if (d) {
+      const isHeli = rec && rec.kind === "heli";
+      const rawFus = d.fuselage || (d.bodyW ? (isHeli ? Math.min(2.8, d.bodyW) : d.bodyW) : Math.min(3.2, (d.span || 8) * 0.16));
+      return {
+        length: Math.max(4, d.length || rec.footL || rec.footW || 8),
+        span: Math.max(3, d.span || rec.footW || rec.footL || 7),
+        height: Math.max(2, d.height || 3),
+        fuselage: Math.max(1.1, rawFus),
+      };
+    }
     const fw = Math.max(3, rec.footW || 5), fl = Math.max(4, rec.footL || 8);
     return rec.kind === "heli"
       ? { length: fl, span: Math.max(fw, fl), height: 3, fuselage: Math.min(2.4, fw * 0.55) }
@@ -2031,25 +2039,63 @@
     return { t: Math.max(0, enter), nx: nx, ny: ny, nz: nz };
   }
 
-  // Five real airframe seats: body mass, nose, tail and both wing tips. A
-  // single post-step nose point let fast jets tunnel and let wings ghost right
-  // through buildings; sweeping these seats turns the plane into an airframe.
+  // Five real airframe seats tightly matched to the visible hull: body mass,
+  // nose, tail, and both wingtips (or rotor tips at the real rotor-mast height
+  // for helicopters — never down at the skids/belly!).
   const AIRFRAME_SAMPLES = [
-    { f: 0, r: 0, rad: 0.45, part: "fuselage" },
-    { f: 0.46, r: 0, rad: 0.32, part: "nose" },
-    { f: -0.42, r: 0, rad: 0.28, part: "tail" },
-    { f: -0.04, r: -0.46, rad: 0.20, part: "left-wing" },
-    { f: -0.04, r: 0.46, rad: 0.20, part: "right-wing" },
+    { f: 0, r: 0, u: 0.34, rad: 0.36, maxRad: 1.25, part: "fuselage" },
+    { f: 0.42, r: 0, u: 0.30, rad: 0.24, maxRad: 0.70, part: "nose" },
+    { f: -0.40, r: 0, u: 0.34, rad: 0.22, maxRad: 0.65, part: "tail" },
+    { f: -0.05, r: -0.43, u: 0.30, rad: 0.14, maxRad: 0.38, part: "left-wing" },
+    { f: -0.05, r: 0.43, u: 0.30, rad: 0.14, maxRad: 0.38, part: "right-wing" },
   ];
+  const HELI_SAMPLES = [
+    { f: 0, r: 0, u: 0.34, rad: 0.34, maxRad: 0.95, part: "fuselage" },
+    { f: 0.34, r: 0, u: 0.30, rad: 0.24, maxRad: 0.60, part: "nose" },
+    { f: -0.42, r: 0, u: 0.42, rad: 0.20, maxRad: 0.50, part: "tail" },
+    { f: 0, r: -0.41, u: 0.80, rad: 0.14, maxRad: 0.32, part: "left-wing" },
+    { f: 0, r: 0.41, u: 0.80, rad: 0.14, maxRad: 0.32, part: "right-wing" },
+  ];
+  function samplesFor(craft) { return craft && craft.kind === "heli" ? HELI_SAMPLES : AIRFRAME_SAMPLES; }
+  function seatRadius(dims, spec) {
+    return Math.min(spec.maxRad || 1.2, Math.max(0.22, dims.fuselage * spec.rad));
+  }
 
+  // Exact 3D Euler(-pitch, heading, roll, "YXZ") local-to-world transform
+  // matching setCraftRotation() verbatim: banking steeply past a building
+  // genuinely narrows the horizontal wingspan by cos(roll).
   function sampleSeat(pos, craft, dims, spec, out) {
     const pitch = craft.pitch || 0, roll = craft.roll || 0, h = craft.heading || 0;
-    const f = spec.f * dims.length, r = spec.r * dims.span;
-    const cp = Math.cos(pitch), sh = Math.sin(h), ch = Math.cos(h);
-    out.x = pos.x + sh * cp * f + ch * r;
-    out.z = pos.z + ch * cp * f - sh * r;
-    out.y = pos.y + dims.height * 0.31 + Math.sin(pitch) * f + Math.sin(roll) * r;
+    const lx = spec.r * dims.span;
+    const ly = (spec.u != null ? spec.u : 0.31) * dims.height;
+    const lz = spec.f * dims.length;
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const cr = Math.cos(roll), sr = Math.sin(roll);
+    const ch = Math.cos(h), sh = Math.sin(h);
+    const x1 = lx * cr - ly * sr;
+    const y1 = lx * sr + ly * cr;
+    const y2 = y1 * cp + lz * sp;
+    const z2 = -y1 * sp + lz * cp;
+    out.x = pos.x + x1 * ch + z2 * sh;
+    out.y = pos.y + y2;
+    out.z = pos.z - x1 * sh + z2 * ch;
     return out;
+  }
+
+  // Real architectural obstacles an aircraft can crash into — never unbounded
+  // y1==null sidewalk props (which previously defaulted to an invisible 18m
+  // pillar on every fire hydrant, trash can, tree trunk, and lamppost!) and
+  // never tiny street poles or low street furniture.
+  function airObstacleCollider(c, craft) {
+    if (!c || c.noAircraft || c.carCollider || aircraftColliderRef(c) || c === (craft.sourceRec && craft.sourceRec.collider)) return false;
+    if (c.y1 == null) return false;
+    const y0 = c.y0 != null ? c.y0 : 0;
+    const h = c.y1 - y0;
+    const wx = (c.yaw && c.hw != null) ? c.hw * 2 : (c.maxX - c.minX);
+    const wz = (c.yaw && c.hd != null) ? c.hd * 2 : (c.maxZ - c.minZ);
+    if (h < 2.2 && (wx < 3.0 || wz < 3.0)) return false;        // low curbs, benches, planters, rubble bumps
+    if (wx < 1.3 && wz < 1.3 && h < 12.0) return false;         // thin streetlights, signs, tree trunks, posts
+    return true;
   }
 
   const _seat0 = { x: 0, y: 0, z: 0 }, _seat1 = { x: 0, y: 0, z: 0 };
@@ -2069,20 +2115,34 @@
   }
   function sweepWorld(craft, from, to, dims, best) {
     const cols = sweepCandidates(from, to, dims);
-    for (let s = 0; s < AIRFRAME_SAMPLES.length; s++) {
-      const spec = AIRFRAME_SAMPLES[s];
+    const samples = samplesFor(craft);
+    for (let s = 0; s < samples.length; s++) {
+      const spec = samples[s];
       sampleSeat(from, craft, dims, spec, _seat0); sampleSeat(to, craft, dims, spec, _seat1);
-      const radius = Math.max(0.35, dims.fuselage * spec.rad);
+      const radius = seatRadius(dims, spec);
       for (let i = 0; i < cols.length; i++) {
         const c = cols[i];
-        if (!c || c.noAircraft || aircraftColliderRef(c) || c === (craft.sourceRec && craft.sourceRec.collider)) continue;
-        const y0 = c.y0 != null ? c.y0 : 0, y1 = c.y1 != null ? c.y1 : 18;
-        // Tiny road/kerb slabs stay below an aircraft's body and are already
-        // owned by touchdown/terrain; never turn painted infrastructure into a
-        // mid-air crash wall.
+        if (!airObstacleCollider(c, craft)) continue;
+        const y0 = c.y0 != null ? c.y0 : 0, y1 = c.y1;
+        // Tiny slabs below the aircraft belly are owned by touchdown/terrain
         if (y1 - y0 < 0.7 && y1 < Math.min(_seat0.y, _seat1.y) - radius) continue;
-        const q = segmentBox(_seat0.x, _seat0.y, _seat0.z, _seat1.x, _seat1.y, _seat1.z,
-          c.minX - radius, c.maxX + radius, y0 - radius, y1 + radius, c.minZ - radius, c.maxZ + radius);
+        let q = null, wnx = 0, wnz = 0;
+        if (c.yaw && c.hw != null && c.hd != null) {
+          // Exact oriented-box test for rotated buildings (never test the bloated world AABB corners!)
+          const co = Math.cos(c.yaw), si = Math.sin(c.yaw);
+          const r0x = _seat0.x - c.cx, r0z = _seat0.z - c.cz;
+          const r1x = _seat1.x - c.cx, r1z = _seat1.z - c.cz;
+          q = segmentBox(
+            r0x * co - r0z * si, _seat0.y, r0x * si + r0z * co,
+            r1x * co - r1z * si, _seat1.y, r1x * si + r1z * co,
+            -c.hw - radius, c.hw + radius, y0 - radius, y1 + radius, -c.hd - radius, c.hd + radius
+          );
+          if (q) { wnx = q.nx * co + q.nz * si; wnz = -q.nx * si + q.nz * co; }
+        } else {
+          q = segmentBox(_seat0.x, _seat0.y, _seat0.z, _seat1.x, _seat1.y, _seat1.z,
+            c.minX - radius, c.maxX + radius, y0 - radius, y1 + radius, c.minZ - radius, c.maxZ + radius);
+          if (q) { wnx = q.nx; wnz = q.nz; }
+        }
         if (!q || (best && q.t >= best.t)) continue;
         // Taxiing/rolling aircraft knock down chain-link security fences instead of detonating on thin wire
         if (c.fencePanel && !c.fencePanel.down && CBZ.cityKnockFencePanel) {
@@ -2095,7 +2155,7 @@
         const px = _seat0.x + (_seat1.x - _seat0.x) * q.t;
         const py = _seat0.y + (_seat1.y - _seat0.y) * q.t;
         const pz = _seat0.z + (_seat1.z - _seat0.z) * q.t;
-        best = { t: q.t, x: px, y: py, z: pz, nx: q.nx, ny: q.ny, nz: q.nz, collider: c, part: spec.part };
+        best = { t: q.t, x: px, y: py, z: pz, nx: wnx, ny: q.ny, nz: wnz, collider: c, part: spec.part };
       }
     }
     return best;
@@ -2115,8 +2175,9 @@
       const oh = (rec.group.rotation.y || 0) - (rec.modelYawOffset || 0);
       const osh = Math.sin(oh), och = Math.cos(oh);
       const ocy = od.height * 0.31;
-      for (let s = 0; s < AIRFRAME_SAMPLES.length; s++) {
-        const spec = AIRFRAME_SAMPLES[s];
+      const samples = samplesFor(craft);
+      for (let s = 0; s < samples.length; s++) {
+        const spec = samples[s];
         sampleSeat(from, craft, dims, spec, _seat0); sampleSeat(to, craft, dims, spec, _seat1);
         // Relative-motion sweep: subtract the other plane's previous/current
         // roots before transforming into its OBB. Two fast planes crossing in
@@ -2126,7 +2187,7 @@
         const lx0 = dx0 * och - dz0 * osh, lz0 = dx0 * osh + dz0 * och;
         const lx1 = dx1 * och - dz1 * osh, lz1 = dx1 * osh + dz1 * och;
         const ly0 = _seat0.y - (opy + ocy), ly1 = _seat1.y - (op.y + ocy);
-        const radius = Math.max(0.3, dims.fuselage * spec.rad);
+        const radius = seatRadius(dims, spec);
         const body = segmentBox(lx0, ly0, lz0, lx1, ly1, lz1,
           -od.fuselage * 0.5 - radius, od.fuselage * 0.5 + radius,
           -ocy - radius, od.height - ocy + radius,
@@ -2170,12 +2231,19 @@
      only here: sweepWorld already did the colliders. */
   function sweepFar(craft, from, to, dims, best) {
     const AS = CBZ.airspace;
-    if (!AS || !AS.sweepAirframe || g.mode !== "city") return best;
-    const c0 = { x: from.x, y: from.y + dims.height * 0.31, z: from.z };
-    const c1 = { x: to.x, y: to.y + dims.height * 0.31, z: to.z };
-    const h = AS.sweepAirframe(c0, c1, dims, { colliders: false });
-    if (!h || (best && h.t >= best.t)) return best;
-    return { t: h.t, x: h.x, y: h.y, z: h.z, nx: h.nx, ny: h.ny, nz: h.nz, collider: null, record: h.rec, lot: h.lot, part: h.part || "fuselage" };
+    if (!AS || !AS.sweep || g.mode !== "city") return best;
+    // Sweep the exact same 3D-oriented airframe seats against far building records
+    // so banked passes and helicopter rotor heights match near collisions 1:1.
+    const samples = samplesFor(craft);
+    for (let s = 0; s < samples.length; s++) {
+      const spec = samples[s];
+      sampleSeat(from, craft, dims, spec, _seat0); sampleSeat(to, craft, dims, spec, _seat1);
+      const radius = seatRadius(dims, spec);
+      const h = AS.sweep(_seat0.x, _seat0.y, _seat0.z, _seat1.x, _seat1.y, _seat1.z, radius, { colliders: false });
+      if (!h || (best && h.t >= best.t)) continue;
+      best = { t: h.t, x: h.x, y: h.y, z: h.z, nx: h.nx, ny: h.ny, nz: h.nz, collider: null, record: h.rec, lot: h.lot, part: spec.part };
+    }
+    return best;
   }
   CBZ.cityAircraftSweepProbe = function (craft, from, to) {
     const h = sweptAirframeImpact(craft, from, to);

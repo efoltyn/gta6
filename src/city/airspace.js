@@ -135,7 +135,7 @@
         if (b.roof === "spire" && b.type === "tower") tip = gy + b.h + Math.max(28, 0.2 * b.h) + 11;
         else if (b.type === "clocktower") tip = gy + b.h + 16;
         addRec({ cx: b.x, cz: b.z, hw: b.w / 2, hd: b.d / 2, yaw: +b.rot || 0, y0: gy - 0.5, y1: gy + b.h, tip: tip,
-                 src: "metro", city: M.id, b: b, lot: null, built: null });
+                 src: "metro", city: M.id, M: M, b: b, lot: null, built: null });
       }
     }
     // 2. the built world (Gang City, its estates and annex, towns, compounds,
@@ -305,15 +305,30 @@
   }
   AS.solidForAir = solidForAir;
 
-  // A record is COVERED when the near build has registered real colliders
-  // over its footprint; the colliders then speak for it.
+  // A record is COVERED when the near build has already loaded the real building
+  // and its colliders over this footprint; the real colliders then speak for it
+  // so coarse far-HLOD bounding boxes never invent invisible walls around setbacks,
+  // courtyards, damaged storeys, or rotated near facades.
   const _cov = [];
+  function metroTileBuiltAt(M, x, z) {
+    if (!M || !M.tiles || !M.tiles.length) return false;
+    for (let i = 0; i < M.tiles.length; i++) {
+      const t = M.tiles[i];
+      if (t && t.fabBuilt && x >= t.x0 && x <= t.x1 && z >= t.z0 && z <= t.z1) return true;
+    }
+    return false;
+  }
   function covered(r) {
-    if (r.built && r.built.gone) return true;                      // demolished: nothing there
-    if (r.lot && r.lot.demolished) return true;
+    if (r.built && (r.built.gone || r.built.ready > 0.05)) return true; // demolished OR real near building already loaded
+    if (r.lot) {
+      if (r.lot.demolished) return true;
+      const lb = r.lot.building;
+      if (lb && lb.group && lb.group.visible && lb.colliders && lb.colliders.length > 0) return true;
+    }
+    if (r.M && metroTileBuiltAt(r.M, r.cx, r.cz)) return true;         // near metro tile built with real OBB colliders
     if (!CBZ.queryCollidersNear) return false;
     const cols = CBZ.queryCollidersNear(r.cx, r.cz, Math.min(80, Math.max(r.hw, r.hd)), _cov);
-    const need = r.y0 + (r.y1 - r.y0) * 0.5;
+    const need = r.y0 + (r.y1 - r.y0) * 0.35;
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i];
       if (!solidForAir(c) || c.y1 < need) continue;
@@ -411,14 +426,14 @@
     dims = dims || {};
     const dx = to.x - from.x, dz = to.z - from.z;
     const hl = Math.hypot(dx, dz);
-    const fus = Math.max(0.6, (dims.fuselage || 2) * 0.5);
+    const fus = Math.max(0.45, Math.min(2.2, (dims.fuselage || 2) * 0.42));
     let best = AS.sweep(from.x, from.y, from.z, to.x, to.y, to.z, fus, opts);
     if (best) best.part = "fuselage";
-    const half = (dims.span || 0) * 0.5;
-    if (half > 1 && hl > 1e-4 && Math.min(from.y, to.y) - 0.6 <= Math.max(maxTop, colTop)) {
+    const half = (dims.span || 0) * 0.44;
+    if (half > 1 && hl > 1e-4 && Math.min(from.y, to.y) - 0.35 <= Math.max(maxTop, colTop)) {
       const rx = -dz / hl * half, rz = dx / hl * half;
       for (let k = -1; k <= 1; k += 2) {
-        const h = AS.sweep(from.x + rx * k, from.y, from.z + rz * k, to.x + rx * k, to.y, to.z + rz * k, 0.6, opts);
+        const h = AS.sweep(from.x + rx * k, from.y, from.z + rz * k, to.x + rx * k, to.y, to.z + rz * k, 0.32, opts);
         if (h && (!best || h.t < best.t)) { h.part = k < 0 ? "left-wing" : "right-wing"; best = h; }
       }
     }

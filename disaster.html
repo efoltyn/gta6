@@ -992,7 +992,7 @@ document.body.appendChild(b);}}catch(e){}})();
      its world lazily, so the prison game above is untouched. Must load
      BEFORE loop.js so its frame-work is included in the sort. -->
 <script src="src/systems/fx.js?v=fire1102e"></script>
-<script src="src/systems/debris.js?v=r187a+dc1206b+marks1208+glass1213b"></script>
+<script src="src/systems/debris.js?v=r187a+dc1206b+marks1208+glass1213b+rubblecol1214"></script>
 <!-- REAL LIGHTNING. Registers a `lightning` row + FX composer on the impact
      bus, so a cloud-to-ground strike draws a forked channel with return
      strokes, ground flashover, steam and a burn scar instead of falling
@@ -1456,7 +1456,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carlod.js?v=both1029"></script>
 <script src="src/city/vehicles.js?v=iphone1201b+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214"></script>
 <script src="src/city/carinstances.js?v=stick187+nat3"></script>
-<script src="src/city/playeraircraft.js?v=islesmem1029+assist1212+fences1213"></script>
+<script src="src/city/playeraircraft.js?v=islesmem1029+assist1212+fences1213+aircol1214"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
      spec generator derives ~40 numbers from what already exists, taking the
      eye point from geometry the artists already placed (the modelled captain's
@@ -1550,7 +1550,7 @@ document.body.appendChild(b);}}catch(e){}})();
      hit and a flight can be planned over: CBZ.airspace.topNear / ringTop /
      sweep / sweepAirframe. Read by playeraircraft.js, airtraffic.js and
      systems/airline.js at runtime; needs nothing loaded before it. -->
-<script src="src/city/airspace.js?v=promote1020"></script>
+<script src="src/city/airspace.js?v=promote1020+aircol1214"></script>
 <!-- ambient civilian air traffic (GA prop planes + a light heli orbiting the
      city, banking into their turns) — pure atmosphere, deterministic, gated by
      CBZ.CONFIG.AIR_TRAFFIC_AMBIENT -->
@@ -1571,7 +1571,7 @@ document.body.appendChild(b);}}catch(e){}})();
      skin on buildings that are still standing. Reverts: ?cfg_COLLAPSE_V2=0
      (callers fall back to their snap) · ?cfg_COLLAPSE_FRAGMENTS=0 (chunks
      turn to dust instead of pieces) · ?cfg_COLLAPSE_SKIN=0 (no wound dressing). -->
-<script src="src/city/collapse.js?v=memleak1029b-ph6"></script>
+<script src="src/city/collapse.js?v=memleak1029b-ph6+rubblecol1214"></script>
 <script src="src/systems/strike.js?v=strike1013m"></script>
 <script src="src/city/structural.js?v=fx1029b"></script>
 <!-- CITY TORNADO: Rankine vortex, EF0-EF5, roof-first structural damage,

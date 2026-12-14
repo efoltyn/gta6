@@ -1916,38 +1916,112 @@
     }
     if (rec.parts.length) recs.set(id, rec);
     // the height-field learns this piece's top so the next one piles on it
-    _mm.compose(pos, m.quaternion, _one);
-    const e = _mm.elements, pts = b.pts;
-    let top = -Infinity;
-    for (let i = 0; i < pts.length; i += 3) {
-      const lx = pts[i], ly = pts[i + 1], lz = pts[i + 2];
-      const wx = e[0] * lx + e[4] * ly + e[8] * lz + e[12];
-      const wy = e[1] * lx + e[5] * ly + e[9] * lz + e[13];
-      const wz = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
-      const k = hfKey(wx, wz); const h = hf.get(k); if (b.owner) ownKey(b.owner, k);
-      if (h == null || wy > h) hf.set(k, wy);
-      rec.hfs.push(Math.floor(wx / HF), Math.floor(wz / HF), wy);
-      if (wy > top) top = wy;
-    }
-    // centre column: the top face over the piece's middle
-    { const k = hfKey(pos.x, pos.z), h = hf.get(k); if (b.owner) ownKey(b.owner, k); const mid = (top + pos.y) / 2; if (h == null || mid > h) hf.set(k, mid); rec.hfs.push(Math.floor(pos.x / HF), Math.floor(pos.z / HF), mid); }
-    if (recs.get(id) === rec) {
-      const seen = new Set();
-      for (let i = 0; i < rec.hfs.length; i += 3) {
-        const k = hk(rec.hfs[i], rec.hfs[i + 1]);
-        if (seen.has(k)) continue; seen.add(k);
-        let L = stampIdx.get(k); if (!L) { L = []; stampIdx.set(k, L); }
-        L.push(rec);
+    // (skip thin glass shards — broken window glass should never hoist concrete blocks into mid-air)
+    if (b.kind !== "glass") {
+      _mm.compose(pos, m.quaternion, _one);
+      const e = _mm.elements, pts = b.pts;
+      let top = -Infinity;
+      for (let i = 0; i < pts.length; i += 3) {
+        const lx = pts[i], ly = pts[i + 1], lz = pts[i + 2];
+        const wx = e[0] * lx + e[4] * ly + e[8] * lz + e[12];
+        const wy = e[1] * lx + e[5] * ly + e[9] * lz + e[13];
+        const wz = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
+        const k = hfKey(wx, wz); const h = hf.get(k); if (b.owner) ownKey(b.owner, k);
+        if (h == null || wy > h) hf.set(k, wy);
+        rec.hfs.push(Math.floor(wx / HF), Math.floor(wz / HF), wy);
+        if (wy > top) top = wy;
+      }
+      // centre column: the top face over the piece's middle
+      { const k = hfKey(pos.x, pos.z), h = hf.get(k); if (b.owner) ownKey(b.owner, k); const mid = (top + pos.y) / 2; if (h == null || mid > h) hf.set(k, mid); rec.hfs.push(Math.floor(pos.x / HF), Math.floor(pos.z / HF), mid); }
+      if (recs.get(id) === rec) {
+        const seen = new Set();
+        for (let i = 0; i < rec.hfs.length; i += 3) {
+          const k = hk(rec.hfs[i], rec.hfs[i + 1]);
+          if (seen.has(k)) continue; seen.add(k);
+          let L = stampIdx.get(k); if (!L) { L = []; stampIdx.set(k, L); }
+          L.push(rec);
+        }
       }
     }
-    if (b.solid && CBZ.colliders && top - pos.y > 0.35) {
-      const r = Math.min(b.radius, Math.max(b.ext[0], b.ext[2]));
-      const col = { minX: pos.x - r * 0.7, maxX: pos.x + r * 0.7, minZ: pos.z - r * 0.7, maxZ: pos.z + r * 0.7,
-        y0: pos.y - 0.3, y1: top * 0.9 + pos.y * 0.1, debris: true, noBreach: true, debrisOwner: b.owner, debrisId: id };
-      // indexed in place: a full broadphase rebuild per settling piece was a
-      // steady trickle of 142k-collider rebuilds for seconds after a blast
-      CBZ.colliderAdd(col);
-      colOf.set(id, col);
+    // Fit a tight collider strictly inside the piece's actual world-space mesh
+    // footprint (never a bloated square from max(ext) or a spike tip that makes
+    // the player walk on air beside/above an irregular chunk). Skip glass shards.
+    if (b.solid && b.kind !== "glass" && CBZ.colliders && rec.parts.length) {
+      let vMinY = Infinity;
+      for (let pi = 0; pi < rec.parts.length; pi++) {
+        const pa = rec.parts[pi].q.p;
+        for (let vi = 1; vi < pa.length; vi += 3) if (pa[vi] < vMinY) vMinY = pa[vi];
+      }
+      const lowV = isFinite(vMinY) ? vMinY : rec.low;
+      const rw = rec.maxX - rec.minX, rd = rec.maxZ - rec.minZ, rh = rec.top - lowV;
+      if (rh > 0.32 && rw > 0.28 && rd > 0.28) {
+        // Fit the walkable collider ONLY to the chunk's upper mass (vertices in the
+        // top 55% of its height), so tapered/wedge-shaped skirts never carry a flat
+        // invisible shelf floating above them.
+        const hiCut = lowV + rh * 0.45;
+        let uSumX = 0, uSumZ = 0, uSumY = 0, uCnt = 0;
+        let uMinX = Infinity, uMaxX = -Infinity, uMinZ = Infinity, uMaxZ = -Infinity;
+        for (let pi = 0; pi < rec.parts.length; pi++) {
+          const pa = rec.parts[pi].q.p;
+          for (let vi = 0; vi < pa.length; vi += 3) {
+            const x = pa[vi], y = pa[vi + 1], z = pa[vi + 2];
+            if (y < hiCut) continue;
+            uSumX += x; uSumZ += z; uSumY += y; uCnt++;
+            if (x < uMinX) uMinX = x; if (x > uMaxX) uMaxX = x;
+            if (z < uMinZ) uMinZ = z; if (z > uMaxZ) uMaxZ = z;
+          }
+        }
+        const cx = uCnt ? (uSumX / uCnt) : (rec.minX + rec.maxX) * 0.5;
+        const cz = uCnt ? (uSumZ / uCnt) : (rec.minZ + rec.maxZ) * 0.5;
+        const urw = uCnt ? (uMaxX - uMinX) : rw;
+        const urd = uCnt ? (uMaxZ - uMinZ) : rd;
+        let sxx = 0, szz = 0, sxz = 0;
+        for (let pi = 0; pi < rec.parts.length; pi++) {
+          const pa = rec.parts[pi].q.p;
+          for (let vi = 0; vi < pa.length; vi += 3) {
+            if (pa[vi + 1] < hiCut) continue;
+            const dx = pa[vi] - cx, dz = pa[vi + 2] - cz;
+            sxx += dx * dx; szz += dz * dz; sxz += dx * dz;
+          }
+        }
+        const upperAvg = uCnt ? (uSumY / uCnt) : (rec.top * 0.72 + lowV * 0.28);
+        const walkTop = Math.min(rec.top - 0.04, upperAvg * 0.85 + rec.top * 0.15);
+        const y0 = Math.max(lowV, walkTop - Math.max(0.30, rh * 0.85));
+        const y1 = Math.max(y0 + 0.14, walkTop);
+        let col = null;
+        if (CBZ.orientedCollider && Math.abs(sxz) > 0.02 * (sxx + szz)) {
+          const ang = 0.5 * Math.atan2(2 * sxz, sxx - szz);
+          const ux = Math.cos(ang), uz = Math.sin(ang);
+          let uMin = Infinity, uMax = -Infinity, vMin = Infinity, vMax = -Infinity;
+          for (let pi = 0; pi < rec.parts.length; pi++) {
+            const pa = rec.parts[pi].q.p;
+            for (let vi = 0; vi < pa.length; vi += 3) {
+              if (pa[vi + 1] < hiCut) continue;
+              const dx = pa[vi] - cx, dz = pa[vi + 2] - cz;
+              const pu = dx * ux + dz * uz, pv = -dx * uz + dz * ux;
+              if (pu < uMin) uMin = pu; if (pu > uMax) uMax = pu;
+              if (pv < vMin) vMin = pv; if (pv > vMax) vMax = pv;
+            }
+          }
+          const hw = (uMax - uMin) * 0.40, hd = (vMax - vMin) * 0.40; // 20% inset from irregular corners
+          if (hw > 0.14 && hd > 0.14) {
+            const ocx = cx + ((uMin + uMax) * 0.5) * ux - ((vMin + vMax) * 0.5) * uz;
+            const ocz = cz + ((uMin + uMax) * 0.5) * uz + ((vMin + vMax) * 0.5) * ux;
+            // orientedCollider maps local +X to (cos(yaw), -sin(yaw)), so yaw = atan2(-uz, ux)
+            col = CBZ.orientedCollider(ocx, ocz, hw, hd, Math.atan2(-uz, ux), y0, y1);
+          }
+        }
+        if (!col && urw > 0.28 && urd > 0.28) {
+          const ix = urw * 0.20, iz = urd * 0.20;
+          col = { minX: uMinX + ix, maxX: uMaxX - ix, minZ: uMinZ + iz, maxZ: uMaxZ - iz, y0: y0, y1: y1 };
+        }
+        if (col) {
+          col.debris = true; col.noBreach = true; col.debrisOwner = b.owner; col.debrisId = id;
+          if (y1 - y0 < 2.6) col.noAircraft = true;
+          CBZ.colliderAdd(col);
+          colOf.set(id, col);
+        }
+      }
     }
     staticCount++;
     b.pendingId = id;
@@ -3727,19 +3801,29 @@
           m.position.set(px, 0, pz);
           _mm.compose(m.position, m.quaternion, _one);
           const e = _mm.elements, pts = piece.pts;
-          let low = Infinity, seat = -Infinity;
+          let low = Infinity, maxContact = -Infinity, sumSupport = 0, cntSupport = 0;
+          const centerS = Math.max(floorY, hfAt(px, pz));
           for (let i = 0; i < pts.length; i += 3) {
             const wx = e[0] * pts[i] + e[4] * pts[i + 1] + e[8] * pts[i + 2] + e[12];
             const wy = e[1] * pts[i] + e[5] * pts[i + 1] + e[9] * pts[i + 2] + e[13];
             const wz = e[2] * pts[i] + e[6] * pts[i + 1] + e[10] * pts[i + 2] + e[14];
             if (wy < low) low = wy;
-            const h = hfAt(wx, wz); const s = Math.max(floorY, h);
-            if (s > seat) seat = s;
+            const s = Math.max(floorY, hfAt(wx, wz));
+            const need = s - wy;
+            if (need > maxContact) maxContact = need;
+            sumSupport += s; cntSupport++;
           }
+          const avgSupport = cntSupport ? (sumSupport / cntSupport) : centerS;
+          // Seat each block on what actually supports it beneath its vertices & center
+          // (never hoist `max(s) - min(wy)` from opposite ends so chunks levitate in air)
+          const floorNeed = floorY - low;
+          const centerNeed = Math.max(centerS, avgSupport) - low;
+          const posY = Math.max(floorNeed, Math.min(maxContact, centerNeed + 0.35));
+          const seatTop = posY + low;
           // the mound's own profile caps how high a piece may sit here
           const prof = floorY + H * Math.max(0, 1 - r * r) + 0.15;
-          if (seat > prof) continue;
-          m.position.y = seat - low - Math.min(0.06, piece.radius * 0.15);
+          if (seatTop > prof) continue;
+          m.position.y = posY - Math.min(0.08, piece.radius * 0.18);
           placed = true;
         }
         if (!placed) { m.geometry.dispose(); continue; }

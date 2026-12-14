@@ -1871,7 +1871,7 @@
       if (A) (A._townLampHeads = A._townLampHeads || []).push({ x: sp.x + sp.fx * LM.headZ, z: sp.z + sp.fz * LM.headZ, y: gy0 + LM.headY - 0.08, h: gy0 + LM.headY, ang: sp.ang });
       // A POLE YOU CAN WALK THROUGH IS SCENERY. Slim, matched to the 0.16 butt.
       if (CBZ.colliders) {
-        CBZ.colliders.push({ minX: sp.x - 0.18, maxX: sp.x + 0.18, minZ: sp.z - 0.18, maxZ: sp.z + 0.18, ref: null, noCam: true });
+        CBZ.colliders.push({ minX: sp.x - 0.18, maxX: sp.x + 0.18, minZ: sp.z - 0.18, maxZ: sp.z + 0.18, y0: 0, y1: 4.5, ref: null, noCam: true, noAircraft: true });
       } else if (townLampCensus) townLampCensus.noCollider++;
       if (townLampCensus) {
         townLampCensus.lamps++;

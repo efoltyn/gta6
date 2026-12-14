@@ -2199,7 +2199,7 @@
        gets swept away as a "neighbour" of a real facade carve either. */
     function solidCollider(x, z, r, ref, noCam) {
       if (!CBZ.colliders) return null;
-      const c = { minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r, ref, noCam: noCam !== false, noBreach: true };
+      const c = { minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r, ref, noCam: noCam !== false, noBreach: true, noAircraft: true };
       CBZ.colliders.push(c);
       return c;
     }
