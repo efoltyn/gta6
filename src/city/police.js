@@ -1752,16 +1752,30 @@
     // a phase no gate recognises: the paint/engage/door-gun logic is all
     // orbit-only, so the beam dies and the potshots stop the same frame.
     chopper.phase = "down";
-    chopper.vy = 2.5;                                       // the gunship's sick upward lurch, then it drops
-    chopper.yawRate = (Math.random() < 0.5 ? -1 : 1) * (3.5 + Math.random() * 3);   // tail-rotor-loss death spin
+    chopper.vy = 1.6;                                       // sick upward lurch before gravity wins
+    // Carry real horizontal flight velocity into the spiral dive (clamped so it arcs
+    // visibly across the street instead of dropping straight vertically like a brick)
+    const hSpd = Math.hypot(chopper.vx || 0, chopper.vz || 0);
+    if (hSpd > 14) { chopper.vx = chopper.vx / hSpd * 14; chopper.vz = chopper.vz / hSpd * 14; }
+    else if (hSpd < 3.5) {
+      const hd = chopper.heading || 0;
+      chopper.vx = Math.sin(hd) * 6.5; chopper.vz = Math.cos(hd) * 6.5;
+    }
+    chopper.yawRate = (Math.random() < 0.5 ? -1 : 1) * (3.8 + Math.random() * 2.6);   // tail-rotor-loss death spin
+    chopper.rollDir = Math.random() < 0.5 ? -1 : 1;
+    chopper.fallT = 0;
     if (chopper.searchlight) chopper.searchlight.setVisible(false);
     else { if (chopper.cone) chopper.cone.visible = false; if (chopper.pool) chopper.pool.visible = false; }
+    // Visible mid-air engine / tail-rotor kill detonation + sparks & flying metal bits
+    if (chopper.pos && CBZ.heliShootDownBurst) {
+      try { CBZ.heliShootDownBurst(chopper.pos.x, chopper.pos.y, chopper.pos.z, { scale: 1.0 }); } catch (e) {}
+    }
     if (CBZ.sfx) CBZ.sfx("explosion");
     if (CBZ.shake && chopper && chopper.pos) {
       const cam = CBZ.camera && CBZ.camera.position;
       const cd = cam ? Math.hypot(chopper.pos.x - cam.x, chopper.pos.y - cam.y, chopper.pos.z - cam.z) : 0;
       const att = 1 / (1 + (cd / 90) * (cd / 90));
-      if (att > 0.04) CBZ.shake(0.4 * att);
+      if (att > 0.04) CBZ.shake(0.45 * att);
     }
     // (no banner — the falling fireball IS the message; same rule as aircraft.js)
     if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(40);
@@ -1813,39 +1827,98 @@
       else if (CBZ.cityKillFeed) CBZ.cityKillFeed("You", p.name || "Officer", "helicopter crash");
     }
   }
-  // ballistic wreck ride-down (aircraft.js fallHeli shape): gravity + flat
-  // spin + smoke trail, then a CONTAINED crash fireball ON whatever it lands
-  // on — rooftop or street — never a block-leveling airstrike blast.
+  // ballistic wreck ride-down: carries forward momentum into a burning
+  // tail-rotor-loss spiral, slams into any facade in its path or detonates in
+  // a full aviation-fuel fireball on impact, leaving a charred burning wreck.
+  const _chopPrev = { x: 0, y: 0, z: 0 }, _chopNext = { x: 0, y: 0, z: 0 };
   function fallChopper(dt) {
     const c = chopper;
-    c.vy -= 17 * dt;                                        // gravity takes over
+    c.fallT = (c.fallT || 0) + dt;
+    _chopPrev.x = c.pos.x; _chopPrev.y = c.pos.y; _chopPrev.z = c.pos.z;
+    // Autorotation drag & aerodynamic descent (realistic ~2.5-3.5 s burning spiral)
+    c.vy = Math.max(-28, c.vy - 13.5 * dt);
+    const drag = Math.max(0, 1 - 0.32 * dt);
+    c.vx = (c.vx || 0) * drag + Math.cos(c.fallT * 2.7) * 2.2 * dt;
+    c.vz = (c.vz || 0) * drag + Math.sin(c.fallT * 2.7) * 2.2 * dt;
+    c.pos.x += c.vx * dt;
+    c.pos.z += c.vz * dt;
     c.pos.y += c.vy * dt;
-    c.group.rotation.y += c.yawRate * dt;                   // flat spin
-    c.group.rotation.z += dt * 1.7;                         // roll belly-up as it dies
-    c.group.rotation.x = Math.sin((c.spinT += dt * 4) * 0.6) * 0.45;   // pitch lurch
-    if (c.rotor) c.rotor.rotation.y += dt * 16;             // rotor windmilling down
+    // Accelerating yaw spin + nose-down dive + heavy turbulent banking (never flat robotic belly-up!)
+    c.group.rotation.y += c.yawRate * (1 + Math.min(0.75, c.fallT * 0.25)) * dt;
+    c.group.rotation.x = 0.34 + Math.min(0.42, c.fallT * 0.14) + Math.sin((c.spinT += dt * 5.2)) * 0.16;
+    c.group.rotation.z = (c.rollDir || 1) * (0.48 + Math.min(0.55, c.fallT * 0.16) + Math.sin(c.fallT * 3.6) * 0.24);
+    if (c.rotor) c.rotor.rotation.y += dt * Math.max(8, 24 - c.fallT * 4);
     c.smokeCD -= dt;
     if (c.smokeCD <= 0) {
-      c.smokeCD = 0.045;
-      if (CBZ.cityCrashSmoke) { try { CBZ.cityCrashSmoke(c.pos.x, c.pos.y, c.pos.z); } catch (e) {} }
+      c.smokeCD = 0.055;
+      if (CBZ.heliFallTrail) { try { CBZ.heliFallTrail(c.pos.x, c.pos.y + 0.3, c.pos.z, c.vx, c.vy, c.vz, { scale: 1.0 }); } catch (e) {} }
+      else if (CBZ.cityCrashSmoke) { try { CBZ.cityCrashSmoke(c.pos.x, c.pos.y, c.pos.z, { flame: true }); } catch (e) {} }
+    }
+    // Check building facade collisions along the spiral trajectory so a falling chopper
+    // explodes on the wall it hits rather than clipping inside a skyscraper
+    let wallHit = null;
+    if (CBZ.airspace && CBZ.airspace.sweepAirframe) {
+      _chopNext.x = c.pos.x; _chopNext.y = c.pos.y; _chopNext.z = c.pos.z;
+      try { wallHit = CBZ.airspace.sweepAirframe(_chopPrev, _chopNext, { span: 4.5, fuselage: 2.2 }); } catch (e) { wallHit = null; }
     }
     const ground = groundYForChopper(c.pos.x, c.pos.z);
-    const surf = Math.max(ground, roofYForChopper(c.pos.x, c.pos.z, 1));   // detonate ON the roof it lands on, not the street below it
-    if (c.pos.y > surf + 1.3) return;
-    const ix = c.pos.x, iz = c.pos.z, iy = surf + 1.0;
-    const onRoof = surf > ground + 0.5;
-    if (CBZ.cityExplosion) { try { CBZ.cityExplosion(ix, iz, { power: onRoof ? 1.9 : 1.5, radius: onRoof ? 9 : 7, byPlayer: false, y: iy, kind: "aircraft" }); } catch (e) {} }
-    if (onRoof && CBZ.cityDamageBuilding) { try { CBZ.cityDamageBuilding(ix, iy, iz, 2.2); } catch (e) {} }
-    if (CBZ.cityShatter) { try { CBZ.cityShatter(ix, iz, onRoof ? 12 : 8); } catch (e) {} }
-    if (!onRoof && CBZ.cityScorch) { try { CBZ.cityScorch(ix, iz, 4.5); } catch (e) {} }   // burnt ground under the wreck
-    if (CBZ.cityCrashSmoke) { try { CBZ.cityCrashSmoke(ix, iy, iz); } catch (e) {} }
+    let roof = roofYForChopper(c.pos.x, c.pos.z, 1);
+    if (roof > _chopPrev.y + 1.5) roof = 0; // never teleport up onto a roof we are already below
+    const surf = Math.max(ground, roof);
+    if (!wallHit && c.pos.y > surf + 1.3) return;
+
+    const ix = wallHit ? wallHit.x : c.pos.x;
+    const iz = wallHit ? wallHit.z : c.pos.z;
+    const iy = wallHit ? wallHit.y : (surf + 1.0);
+    const onRoof = !wallHit && surf > ground + 0.5;
+    const hitBld = !!wallHit || onRoof;
+    const nrm = wallHit && (wallHit.nx || wallHit.nz) ? { x: wallHit.nx || 0, y: 0, z: wallHit.nz || 0 } : null;
+    if (CBZ.cityExplosion) {
+      try {
+        CBZ.cityExplosion(ix, iz, {
+          power: hitBld ? 2.3 : 2.05, radius: hitBld ? 10.5 : 9.2,
+          byPlayer: false, y: iy, kind: "aircraft", charge: 16,
+          normal: nrm, surfNormal: nrm,
+        });
+      } catch (e) {}
+    }
+    // Secondary asymmetric fuel lobe slightly forward along crash momentum for authentic fireball chaos
+    if (CBZ.volfx && CBZ.volfx.blast) {
+      const spd = Math.hypot(c.vx || 0, c.vz || 0) || 1;
+      const fx = ix + (c.vx || 0) / spd * 2.0, fz = iz + (c.vz || 0) / spd * 2.0;
+      try {
+        CBZ.volfx.blast(fx, iy + 0.5, fz, {
+          P: 1.75, style: "aircraft", kg: 9, heavy: true, merge: false,
+          floorY: wallHit ? iy - 0.5 : surf, soot: [0.036, 0.033, 0.032], dustOn: false,
+        });
+      } catch (e) {}
+    }
+    if (hitBld && CBZ.cityDamageBuilding) { try { CBZ.cityDamageBuilding(ix, iy, iz, 2.4); } catch (e) {} }
+    if (CBZ.cityShatter) { try { CBZ.cityShatter(ix, iz, hitBld ? 14 : 10); } catch (e) {} }
+    if (!hitBld && CBZ.cityScorch) { try { CBZ.cityScorch(ix, iz, 5.5); } catch (e) {} }
     if (CBZ.shake) {
       const shP = CBZ.player && CBZ.player.pos;
       const shD = shP ? Math.hypot(ix - shP.x, iy - (shP.y || 0), iz - shP.z) : 0;
-      const shS = Math.max(0, 1 - shD / 140);
-      if (shS > 0.04) CBZ.shake(0.6 * shS * shS);
+      const shS = Math.max(0, 1 - shD / 160);
+      if (shS > 0.04) CBZ.shake(1.1 * shS * shS);
     }
-    crashKillPilot(ix, surf, iz);
+    crashKillPilot(ix, wallHit ? ground : surf, iz);
+    // Preserve the charred broken helicopter fuselage on the ground/roof instead of vanishing!
+    const wreckGrp = c.group;
+    if (!wallHit && wreckGrp && CBZ.spawnHeliWreck) {
+      const cn = wreckGrp.userData && wreckGrp.userData._crewNode;
+      if (cn) {
+        for (let i = cn.children.length - 1; i >= 0; i--) {
+          const kid = cn.children[i]; cn.remove(kid);
+          const AW = arenaW(); if (AW && AW.root) AW.root.add(kid);
+        }
+        if (cn.parent) cn.parent.remove(cn);
+        wreckGrp.userData._crewNode = null;
+      }
+      const AW = arenaW();
+      c.group = null; // hand ownership to crashfx wreck pool before despawnChopper()
+      try { CBZ.spawnHeliWreck(wreckGrp, ix, surf, iz, { heading: wreckGrp.rotation.y, parent: AW && AW.root }); } catch (e) {}
+    }
     chopperRebuildT = 45 + Math.random() * 30;   // the force takes a while to field a replacement airframe
     despawnChopper();                            // pilot already detached/dead → release no-ops
   }
@@ -1954,13 +2027,19 @@
       chopper._crewT = (chopper._crewT || 0) - dt;
       if (chopper._crewT <= 0) { chopper._crewT = 2.5; if (chopper.crew && chopper.crew.length) assignChopperPilot(); }
     }
-    // damage-tier smoke: a wounded airframe streams engine smoke long before
-    // it dies, so a glancing blast visibly COUNTS (the parked-plane burn read).
-    if (chopper.hp < chopper.maxHp * 0.45 && chopper.phase !== "idle" && chopper.phase !== "dispatch") {
+    // damage-tier smoke & sparks: a wounded airframe visibly trails engine smoke
+    // and sputters hot sparks after taking a rocket or sustained gunfire
+    if (chopper.hp < chopper.maxHp * 0.65 && chopper.phase !== "idle" && chopper.phase !== "dispatch") {
       chopper.hurtSmokeCD -= dt;
       if (chopper.hurtSmokeCD <= 0) {
-        chopper.hurtSmokeCD = 0.35 + Math.random() * 0.3;
-        if (CBZ.cityCrashSmoke) { try { CBZ.cityCrashSmoke(chopper.pos.x + (Math.random() - 0.5) * 0.8, chopper.pos.y + 0.55, chopper.pos.z - 0.3 + (Math.random() - 0.5) * 0.8); } catch (e) {} }
+        const crit = chopper.hp < chopper.maxHp * 0.35;
+        chopper.hurtSmokeCD = crit ? (0.14 + Math.random() * 0.12) : (0.28 + Math.random() * 0.22);
+        if (CBZ.cityCrashSmoke) {
+          try { CBZ.cityCrashSmoke(chopper.pos.x + (Math.random() - 0.5) * 0.6, chopper.pos.y + 0.55, chopper.pos.z - 0.3 + (Math.random() - 0.5) * 0.6, { count: 2, scale: crit ? 0.85 : 0.6, flame: crit }); } catch (e) {}
+        }
+        if (crit && CBZ.volfx && CBZ.volfx.sparks) {
+          try { CBZ.volfx.sparks(chopper.pos.x, chopper.pos.y + 0.4, chopper.pos.z, 4, { speed: 7, life: 0.35 }); } catch (e) {}
+        }
       }
     }
     const P = CBZ.player;
@@ -2115,7 +2194,11 @@
     const md = Math.hypot(mdx, mdz);
     if (chopper.phase === "inbound") {
       const step = Math.min(md, SPEC.cruise * dt);
-      if (md > 0.01) { chopper.pos.x += mdx / md * step; chopper.pos.z += mdz / md * step; }
+      if (md > 0.01) {
+        const dxS = mdx / md * step, dzS = mdz / md * step;
+        chopper.pos.x += dxS; chopper.pos.z += dzS;
+        if (dt > 1e-4) { chopper.vx = dxS / dt; chopper.vz = dzS / dt; }
+      }
       const vy = Math.max(-SPEC.climb * dt, Math.min(SPEC.climb * dt, ty - chopper.pos.y));
       chopper.pos.y += vy;
       if (md < 44 && Math.abs(chopper.pos.y - ty) < 22) {
@@ -2133,6 +2216,7 @@
       if (sl > maxStep && sl > 1e-4) { sx = sx / sl * maxStep; sz = sz / sl * maxStep; }
       chopper.pos.x += sx;
       chopper.pos.z += sz;
+      if (dt > 1e-4) { chopper.vx = sx / dt; chopper.vz = sz / dt; }
       const dy = ty - chopper.pos.y;
       chopper.pos.y += Math.max(-SPEC.climb * dt, Math.min(SPEC.climb * dt, dy));
     }

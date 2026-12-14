@@ -693,8 +693,12 @@
     t.crashSpd = t.kind === "plane" ? t.speed + 6 : t.speed * 0.4;
     t.vy = t.kind === "plane" ? 1.2 : 2.2;
     t.rollRate = t.kind === "plane" ? (Math.random() < 0.5 ? -1 : 1) * (2.0 + Math.random() * 2) : 0;   // wing-loss death roll
-    t.yawRate = t.kind === "heli" ? (Math.random() < 0.5 ? -1 : 1) * (3.5 + Math.random() * 3) : 0;     // tail-rotor-loss flat spin
-    t.spinT = 0; t.smokeCD = 0;
+    t.yawRate = t.kind === "heli" ? (Math.random() < 0.5 ? -1 : 1) * (3.5 + Math.random() * 3) : 0;     // tail-rotor-loss death spin
+    t.rollDir = t.yawRate >= 0 ? 1 : -1;
+    t.spinT = 0; t.fallT = 0; t.smokeCD = 0;
+    if (!struck && t.kind === "heli" && CBZ.heliShootDownBurst && t.grp) {
+      try { CBZ.heliShootDownBurst(t.grp.position.x, t.grp.position.y, t.grp.position.z, { scale: 0.9 }); } catch (e) {}
+    }
     if (struck) {
       // BLOW UP WHERE IT HIT. The impact grammar is the one fallTraffic
       // already uses when a wreck lands on a roof, fired at the WALL FACE
@@ -762,7 +766,8 @@
   // Returns true once the wreck has impacted (caller removes the craft).
   const _fa = { x: 0, y: 0, z: 0 }, _fb = { x: 0, y: 0, z: 0 };
   function fallTraffic(t, dt) {
-    t.vy -= 17 * dt;                                        // gravity owns it now
+    t.fallT = (t.fallT || 0) + dt;
+    t.vy = Math.max(-28, t.vy - (t.kind === "heli" ? 13.5 : 17) * dt); // gravity + autorotation drag for helis
     const p = t.grp.position;
     _fa.x = p.x; _fa.y = p.y; _fa.z = p.z;
     if (t.kind === "plane") {
@@ -773,11 +778,15 @@
       t.grp.rotation.x += dt * 0.5;                         // nose falls through the horizon
       t.grp.rotation.z += t.rollRate * dt;                  // death roll
     } else {
-      p.x += t.crashDir.x * t.crashSpd * dt;
-      p.z += t.crashDir.z * t.crashSpd * dt;
-      t.grp.rotation.y += t.yawRate * dt;                   // flat spin
-      t.grp.rotation.z += dt * 1.7;                         // roll belly-up as it dies
-      t.grp.rotation.x = Math.sin((t.spinT += dt * 4) * 0.6) * 0.45;   // pitch lurch
+      t.crashSpd *= Math.exp(-0.24 * dt);
+      const spiral = 2.0 * Math.min(1, t.fallT);
+      p.x += (t.crashDir.x * t.crashSpd + Math.cos(t.grp.rotation.y) * spiral) * dt;
+      p.z += (t.crashDir.z * t.crashSpd + Math.sin(t.grp.rotation.y) * spiral) * dt;
+      t.grp.rotation.y += t.yawRate * (1 + Math.min(0.5, t.fallT * 0.2)) * dt;
+      const targetPitch = Math.min(0.72, 0.20 + t.fallT * 0.25) + Math.sin(t.fallT * 5.8) * 0.15;
+      t.grp.rotation.x += (targetPitch - t.grp.rotation.x) * Math.min(1, dt * 4.5);
+      const targetBank = (t.rollDir || 1) * (0.38 + Math.min(0.50, t.fallT * 0.22)) + Math.sin(t.fallT * 7.2) * 0.20;
+      t.grp.rotation.z += (targetBank - t.grp.rotation.z) * Math.min(1, dt * 4.0);
     }
     p.y += t.vy * dt;
     // A FALLING WRECK HITS WHAT IS IN ITS WAY. The ride-down used to test only
@@ -805,8 +814,14 @@
     CBZ.airframes.animate(t.grp, t.afs, dt);
     t.smokeCD -= dt;
     if (t.smokeCD <= 0) {
-      t.smokeCD = 0.05;                                     // black smoke trail down the arc
-      if (CBZ.cityCrashSmoke) { try { CBZ.cityCrashSmoke(p.x, p.y, p.z); } catch (e) {} }
+      t.smokeCD = 0.055;
+      if (t.kind === "heli" && CBZ.heliFallTrail) {
+        try {
+          CBZ.heliFallTrail(p.x, p.y, p.z, t.crashDir.x * t.crashSpd, t.vy, t.crashDir.z * t.crashSpd, { scale: 0.9 });
+        } catch (e) {}
+      } else if (CBZ.cityCrashSmoke) {
+        try { CBZ.cityCrashSmoke(p.x, p.y, p.z); } catch (e) {}
+      }
     }
     const groundRaw = CBZ.floorAt ? +CBZ.floorAt(p.x, p.z) : 0;
     const ground = isFinite(groundRaw) ? groundRaw : 0;
@@ -825,12 +840,23 @@
     // airframe scale) + a scorch where it couples to true ground — never the
     // block-leveling airstrike blast.
     const onRoof = surf > ground + 0.5;
-    if (CBZ.cityExplosion) { try { CBZ.cityExplosion(p.x, p.z, { power: onRoof ? 1.5 : 1.2, radius: onRoof ? 7 : 6, byPlayer: false, y: surf + 1.0, kind: "aircraft" }); } catch (e) {} }
+    if (CBZ.cityExplosion) {
+      try {
+        CBZ.cityExplosion(p.x, p.z, {
+          power: onRoof ? 2.0 : 1.75, radius: onRoof ? 9.5 : 8.2, byPlayer: false,
+          y: surf + 1.0, kind: "aircraft", charge: 12,
+        });
+      } catch (e) {}
+    }
     if (onRoof && CBZ.cityDamageBuilding) { try { CBZ.cityDamageBuilding(p.x, surf + 1.0, p.z, 1.6); } catch (e) {} }
-    if (CBZ.cityShatter) { try { CBZ.cityShatter(p.x, p.z, onRoof ? 9 : 7); } catch (e) {} }
-    if (!onRoof && CBZ.cityScorch) { try { CBZ.cityScorch(p.x, p.z, 4); } catch (e) {} }
+    if (CBZ.cityShatter) { try { CBZ.cityShatter(p.x, p.z, onRoof ? 11 : 9); } catch (e) {} }
+    if (!onRoof && CBZ.cityScorch) { try { CBZ.cityScorch(p.x, p.z, 4.5); } catch (e) {} }
     if (CBZ.cityCrashSmoke) { try { CBZ.cityCrashSmoke(p.x, surf + 1.0, p.z); } catch (e) {} }
-    if (CBZ.shake) CBZ.shake(0.5);
+    if (t.kind === "heli" && CBZ.spawnHeliWreck && t.grp) {
+      const adopted = CBZ.spawnHeliWreck(t.grp, p.x, surf, p.z, { heading: t.grp.rotation.y });
+      if (adopted) t.grp = null;   // ownership handed to persistent wreck LRU; removeTraffic skips dispose
+    }
+    if (CBZ.shake) CBZ.shake(0.55);
     return true;
   }
 

@@ -108,26 +108,29 @@
     decal: 1, light: 1, surface: null,
   }, o)); };
   const KINDS = {
-    blast:    T({ fires: 0, column: 0, tone: [0.18, 0.17, 0.155] }),
-    rpg:      T({ fire: 1.1, smoke: 1.05, tone: [0.17, 0.16, 0.145], dust: 1.35, frag: 1.2, sparks: 1.3, column: 0, fires: 0 }),
-    tank:     T({ fire: 1.45, core: 1.35, fireSize: 1.2, rise: 1.35, smoke: 1.25, tone: [0.20, 0.185, 0.165],
+    blast:    T({ fires: 0, column: 0, tone: [0.16, 0.15, 0.14] }),
+    rpg:      T({ fire: 1.15, core: 1.15, smoke: 1.1, tone: [0.14, 0.132, 0.124], dust: 1.35, frag: 1.25, sparks: 1.45, column: 0, fires: 0, light: 1.25 }),
+    tank:     T({ fire: 1.45, core: 1.35, fireSize: 1.2, rise: 1.35, smoke: 1.25, tone: [0.16, 0.15, 0.138],
                   dust: 1.75, frag: 1.5, sparks: 1.65, embers: 1.1, column: 0, mushroom: true, fires: 0, decal: 1.0, light: 1.55 }),
-    grenade:  T({ fire: 0.45, core: 0.8, fireSize: 0.75, rise: 0.7, smoke: 0.55, tone: [0.22, 0.21, 0.19],
-                  dust: 1.5, frag: 1.7, sparks: 1.6, embers: 0.7, column: 0, fires: 0, decal: 0.7, light: 0.7 }),
-    c4:       T({ fire: 0.95, smoke: 1.15, tone: [0.18, 0.17, 0.155], dust: 1.5, frag: 1.3, sparks: 1.1, dirK: 1, column: 0, fires: 0,
-                  decal: 1.0, light: 1.1 }),
-    car:      T({ fire: 1.6, core: 1.1, fireSize: 1.15, rise: 1.7, smoke: 1.5, tone: [0.09, 0.085, 0.08],
-                  dust: 0.5, frag: 0.35, sparks: 0.8, embers: 1.4, column: 42, fires: 2, fireDur: [28, 52],
-                  decal: 0.85, light: 1.3 }),
-    aircraft: T({ fire: 1.8, core: 1.1, fireSize: 1.2, rise: 1.6, smoke: 1.5, tone: [0.095, 0.09, 0.085],
-                  dust: 0.9, frag: 0.8, embers: 1.5, column: 45, mushroom: true, fires: 3, fireDur: [30, 56],
-                  light: 1.4 }),
-    heavy:    T({ fire: 1.35, smoke: 1.3, tone: [0.19, 0.18, 0.165], dust: 1.6, frag: 1.35, sparks: 1.35, embers: 1.2, rise: 1.3,
+    grenade:  T({ fire: 0.85, core: 1.05, fireSize: 0.86, rise: 0.72, smoke: 0.68, tone: [0.135, 0.135, 0.142],
+                  dust: 1.45, frag: 1.85, sparks: 2.0, embers: 0.85, column: 0, fires: 0, decal: 0.7, light: 0.9 }),
+    c4:       T({ fire: 1.25, core: 1.35, fireSize: 1.08, smoke: 1.2, tone: [0.14, 0.136, 0.132], dust: 1.55, frag: 1.4, sparks: 1.65, dirK: 1.3, column: 0, fires: 0,
+                  decal: 1.0, light: 1.4 }),
+    car:      T({ fire: 1.7, core: 1.2, fireSize: 1.18, rise: 1.75, smoke: 1.55, tone: [0.042, 0.039, 0.037],
+                  dust: 0.35, frag: 0.4, sparks: 1.1, embers: 1.7, column: 40, fires: 2, fireDur: [28, 52],
+                  decal: 0.9, light: 1.35 }),
+    aircraft: T({ fire: 1.95, core: 1.3, fireSize: 1.25, rise: 1.75, smoke: 1.65, tone: [0.038, 0.035, 0.033],
+                  dust: 0.65, frag: 0.95, sparks: 1.5, embers: 2.0, column: 46, mushroom: true, fires: 3, fireDur: [32, 60],
+                  decal: 1.1, light: 1.5 }),
+    fuel:     T({ fire: 2.2, core: 1.45, fireSize: 1.32, rise: 2.0, smoke: 1.8, tone: [0.032, 0.030, 0.029],
+                  dust: 0.35, frag: 0.65, sparks: 1.75, embers: 2.4, column: 48, mushroom: true, fires: 3, fireDur: [34, 62],
+                  decal: 1.25, light: 1.6 }),
+    heavy:    T({ fire: 1.4, core: 1.25, smoke: 1.35, tone: [0.15, 0.142, 0.132], dust: 1.6, frag: 1.4, sparks: 1.5, embers: 1.35, rise: 1.3,
                   column: 0, mushroom: true, fires: 0, decal: 1.1, light: 1.45 }),
-    volcano:  T({ fire: 0.7, core: 0.6, smoke: 1.2, tone: [0.24, 0.22, 0.2], dust: 1.3, frag: 0.8,
-                  sparks: 0.5, embers: 1.5, rise: 0.9, column: 14, fires: 1, decal: 0.8, surface: "rock" }),
-    impact:   T({ fire: 0.35, core: 0.5, fireSize: 0.8, smoke: 0.6, tone: [0.3, 0.27, 0.23], dust: 1.8,
-                  frag: 1.4, sparks: 0.6, embers: 0.6, column: 0, fires: 0, decal: 0.8, light: 0.6 }),
+    volcano:  T({ fire: 0.75, core: 0.65, smoke: 1.2, tone: [0.22, 0.20, 0.18], dust: 1.3, frag: 0.85,
+                  sparks: 0.6, embers: 1.6, rise: 0.95, column: 14, fires: 1, decal: 0.8, surface: "rock" }),
+    impact:   T({ fire: 0.35, core: 0.5, fireSize: 0.8, smoke: 0.6, tone: [0.28, 0.25, 0.21], dust: 1.8,
+                  frag: 1.45, sparks: 0.65, embers: 0.6, column: 0, fires: 0, decal: 0.8, light: 0.6 }),
     ember:    T({ fire: 0.35, core: 0.5, smoke: 0.3, dust: 0, frag: 0, sparks: 0.4, embers: 0.6,
                   column: 0, fires: 0, decal: 0, light: 0.3 }),
   };
@@ -135,6 +138,7 @@
   const ALIAS = {
     carcook: "car", vehicle: "car", truck: "car",
     crashSmall: "aircraft", crashJet: "aircraft", crashAirliner: "aircraft", plane: "aircraft", heli: "aircraft",
+    tanker: "fuel", bleve: "fuel", gasstation: "fuel",
     airstrike: "heavy", missile: "heavy", bomb: "heavy", jdam: "heavy", moab: "heavy",
     tank: "tank", shell: "tank", tankHeat: "tank",
     meteor: "impact", kinetic: "impact", lightning: "impact", tornado: "impact",
@@ -647,7 +651,8 @@
   CBZ.cityBlastPuffAssets = function () {
     if (!puffTex) puffTex = makePuffTexture();
     if (!smokeTex) smokeTex = makeSmokeTexture();
-    return { flame: puffTex, smoke: smokeTex };
+    blastTexReady();
+    return { flame: puffTex, smoke: smokeTex, fireTex: fireTex, smokeB: smokeB };
   };
   function getPuff(additive, smoke, tex) {
     if (!puffTex) puffTex = makePuffTexture();
@@ -820,18 +825,19 @@
     if (CBZ.weatherWind) {
       try { const w = CBZ.weatherWind(); if (w && Number.isFinite(w.x + w.z)) { const l = Math.hypot(w.x, w.z) || 1, sp = Math.max(0.8, Math.min(3, (+w.speed || 0) * 0.3)); wx = w.x / l * sp; wz = w.z / l * sp; } } catch (e) {}
     }
+    blastTexReady();
     for (let i = 0; i < count; i++) {
       const a = rng() * 6.2832, drift = 0.25 + rng() * 0.5;
       spawnPuff(x + (rng() - 0.5) * 1.5 * scale,
         cy + 0.3 + rng() * 0.8 * scale,
         z + (rng() - 0.5) * 1.5 * scale, {
-          additive: false, smoke: true, base: 1.3 * scale,
-          pop: (col ? 6.5 + rng() * 3 : 4.8 + rng() * 2.6) * scale,
-          life: col ? 8 + rng() * 4 : 4.0 + rng() * 2.6, maxOp: col ? 0.62 : 0.44,
-          wx: wx, wz: wz, noHeat: !opts.flame, fin: col ? 0.08 : 0.25,
+          additive: false, smoke: true, tex: smokeB[i % 3] || null, base: 1.15 * scale,
+          pop: (col ? 6.2 + rng() * 3 : 4.2 + rng() * 2.2) * scale,
+          life: col ? 8 + rng() * 4 : 3.6 + rng() * 2.2, maxOp: col ? 0.58 : 0.42,
+          wx: wx, wz: wz, noHeat: !opts.flame, fin: col ? 0.10 : 0.22,
           buoy: col ? 0.35 : undefined, drag: col ? 0.3 : undefined,
           // opts.shade: a caller's own grey (tear gas is near-white, 0.75+)
-          shade: opts.shade != null ? Math.max(0, Math.min(1, +opts.shade)) + rng() * 0.05 : 0.09 + rng() * 0.06, spin: (rng() - 0.5),
+          shade: opts.shade != null ? Math.max(0, Math.min(1, +opts.shade)) + rng() * 0.05 : 0.065 + rng() * 0.045, spin: (rng() - 0.5),
           vx: Math.cos(a) * drift, vy: col ? 2.6 + rng() * 1.2 : 1.2 + rng() * 1.0,
           vz: Math.sin(a) * drift, delay: i * 0.08 + rng() * 0.1,
         });
@@ -1436,6 +1442,7 @@
     const k = function (v) { return Math.max(0.16, Math.min(0.72, (v * 0.6 + m * 0.4) * 0.85 + 0.06)); };
     return [k(r), k(g), k(b)];
   }
+  function clampVis(v, a, b) { return v < a ? a : v > b ? b : v; }
   /* THE PICTURE. (x,cy,z) the seat, gy the ground under it, P the visual power,
      K the kind row. o: {fxq, elevated, airburst, nrm, dir}. */
   function blastVisual(x, gy, cy, z, P, K, o) {
@@ -1467,67 +1474,87 @@
     // airburst instead.
     const airburst = !!o.airburst;
     const isTankRound = K === PURE.KINDS.tank;
-    // 120 mm tank rounds ("shell" / "tank") use the 3-octave volumetric shader
-    // with honest tank-round scale & compact ~7s lifetime (not inflated to a
-    // 27s aerial-bomb mushroom cloud).
-    const volKg = isTankRound ? Math.max(Wkg, 1.35) : Wkg;
-    const heavy = !airburst && (volKg >= 4 || isTankRound);
+    const isAircraft = K === PURE.KINDS.aircraft;
+    const isFuel = K === PURE.KINDS.fuel;
+    const isCar = K === PURE.KINDS.car;
+    const isGrenade = K === PURE.KINDS.grenade;
+    const isC4 = K === PURE.KINDS.c4;
+    const styleName = airburst ? "airburst" : (o.kindName || "blast");
+    // Aviation crashes & hydrocarbon fuel BLEVEs always run the full 3-octave
+    // HEAVY volumetric shader at true fuel-yield scale so they erupt into
+    // towering turbulent orange-gold-and-pitch-black fireballs instead of tiny
+    // short-lived puffs.
+    const volKg = isTankRound ? Math.max(Wkg, 1.35)
+      : (isFuel ? Math.max(Wkg, 42 * Math.pow(Math.max(0.7, P / 2.2), 2.4))
+      : (isAircraft ? Math.max(Wkg, 14 * Math.pow(Math.max(0.75, P / 1.6), 2.0))
+      : Wkg));
+    const heavy = !airburst && (volKg >= 4 || isTankRound || isAircraft || isFuel);
     const nrmV = o.snrm || o.nrm || null;
     const isWallHit = !!(nrmV && Math.abs(nrmV.y) < 0.65 && Math.hypot(nrmV.x || 0, nrmV.z || 0) > 0.5);
-    // up a facade (or against any vertical wall) the dust is concrete/plaster, not road
     const hDust = heavy && (o.elevated || isWallHit) && !o.surf ? DUST_WALL : dustTone;
     const sc = heavy ? (isTankRound ? Math.min(1.45, Math.cbrt(volKg / 0.9)) : Math.cbrt(volKg / 0.9)) : 1, ts = Math.sqrt(sc);
+    const pVol = airburst ? Math.min(1.45, P * 0.72) : P * Math.sqrt(Math.max(0.35, K.fire));
     o.vol = !!(V && V.blast(x, cy, z, {
-      P: airburst ? Math.min(1.45, P * 0.72) : P * Math.sqrt(Math.max(0.3, K.fire)),
+      P: pVol,
+      style: styleName,
+      fireSize: K.fireSize || 1,
       floorY: gy, kg: heavy ? volKg : 0, heavy: heavy, compact: isTankRound,
-      merge: isTankRound ? false : undefined,
-      life: airburst ? 2.4 : undefined,
-      soot: airburst ? [0.20, 0.20, 0.21] : [K.tone[0], K.tone[1], K.tone[2]],
-      dust: heavy ? hDust : dustTone, nrm: nrmV, dustOn: !airburst && !o.elevated && !isWallHit && K.dust > 0,
+      merge: (isTankRound || isFuel || isAircraft) ? false : undefined,
+      life: airburst ? 2.4 : (isAircraft ? Math.max(12, 10 * ts) : (isFuel ? Math.max(16, 12 * ts) : undefined)),
+      soot: airburst ? [0.16, 0.16, 0.17] : [K.tone[0], K.tone[1], K.tone[2]],
+      dust: heavy ? hDust : dustTone, nrm: nrmV,
+      dustOn: !airburst && !o.elevated && !isWallHit && K.dust > 0.45 && !isCar && !isFuel,
     }));
     if (K.light > 0) {
-      if (heavy) flashPool.flash(x, cy + 0.6 + sc * 0.8, z, 3.4 * K.light * Math.min(2.2, P) * Math.min(3, ts), (24 + 12 * Math.min(3, P)) * Math.min(4.5, Math.pow(sc, 0.7)));
-      else flashPool.flash(x, cy + 0.6, z, 3.4 * K.light * Math.min(2.2, P), 24 + 12 * Math.min(3, P));
+      if (heavy) flashPool.flash(x, cy + 0.8 + sc * 0.8, z, 3.6 * K.light * Math.min(2.2, P) * Math.min(2.6, ts), (26 + 12 * Math.min(3, P)) * Math.min(4.2, Math.pow(sc, 0.68)));
+      else flashPool.flash(x, cy + 0.65, z, 3.6 * K.light * Math.min(2.2, P), 24 + 12 * Math.min(3, P));
     }
-    if (heavy && V) {
-      const R0 = (isTankRound ? 1.75 : 1.95) * sc;
-      // the lens: a bloom many fireballs wide, gone with the fireball
-      if (V.glare) V.glare(x, cy + R0 * 0.35, z, { r: R0 * (isTankRound ? 5.2 : 6.5), peak: isTankRound ? 0.8 : 0.9, hold: (isTankRound ? 0.03 : 0.04) * ts, tau: (isTankRound ? 0.09 : 0.12) * ts, col: [1, 0.88, 0.7] });
-      // the ground (or the wall) thrown out: dark streaks fanning out and falling
-      if (V.clods && !o.cutMesh) {
+    if (V && o.vol) {
+      const R0 = heavy ? (isTankRound ? 1.78 : 2.05) * sc * (K.fireSize || 1) : (0.78 + 0.78 * clampVis(pVol, 0.3, 2.6)) * (K.fireSize || 1);
+      // Calibrated lens glare for EVERY explosion class — crisp flash on grenade/C4,
+      // incandescent amber bloom on car/aircraft/fuel/heavy, never blinding flat white.
+      if (V.glare && K.light > 0.35) {
+        const gCol = isC4 ? [0.94, 0.97, 1.0]
+          : (isGrenade ? [1.0, 0.96, 0.84]
+          : ((isCar || isAircraft || isFuel) ? [1.0, 0.82, 0.52] : [1.0, 0.90, 0.72]));
+        const gRad = heavy ? R0 * (isTankRound ? 4.4 : (isFuel ? 4.6 : 5.2))
+          : Math.max(4.8, R0 * (isGrenade ? 4.2 : (isC4 ? 4.8 : 5.0)));
+        const gPeak = isGrenade ? 0.58 : (isC4 ? 0.82 : (isFuel ? 0.88 : (heavy ? 0.82 : 0.72)));
+        const gHold = (isGrenade ? 0.02 : (isC4 ? 0.03 : ((isCar || isAircraft || isFuel) ? 0.055 : 0.035))) * (heavy ? ts : 1);
+        const gTau = (isGrenade ? 0.055 : (isC4 ? 0.075 : ((isCar || isAircraft || isFuel) ? 0.16 : 0.105))) * (heavy ? ts : 1);
+        V.glare(x, cy + R0 * 0.32, z, { r: gRad, peak: gPeak, hold: gHold, tau: gTau, col: gCol });
+      }
+      // Flying 3D clods/grit/burning shards on ALL ground & wall blasts — sells
+      // physical impact & replaces the old fake flat beige dust-sprite pancake!
+      if (V.clods && !o.cutMesh && !airburst && (K.frag > 0.25 || isFuel || isAircraft || isCar)) {
         const L = CBZ.blastLaw;
-        const eR = L && L.ejectaR ? L.ejectaR(volKg) : 2.2 * 0.8 * Math.cbrt(volKg);
-        const n = Math.round(Math.min(90, 18 + 9 * sc) * (0.45 + 0.55 * q));
+        const eR = L && volKg > 0 && L.ejectaR ? L.ejectaR(volKg) : (2.0 + 1.4 * S);
+        const nClod = heavy
+          ? Math.round(Math.min(110, (24 + 12 * sc) * (0.5 + 0.5 * q)))
+          : Math.round(Math.min(54, (14 + 14 * S * Math.max(0.7, K.frag)) * (0.5 + 0.5 * q)));
         const wall = o.snrm || o.nrm;
-        V.clods(x, cy, z, n, {
-          speed: 16 * ts + 0.6 * eR, size: Math.min(0.9, 0.06 * sc + 0.12), col: hDust, floorY: gy,
-          nrm: wall && Math.abs(wall.y) < 0.7 ? wall : null, cone: o.elevated ? 0.2 : 0.65,
+        const isFiery = isFuel || isAircraft || isCar;
+        V.clods(x, cy, z, nClod, {
+          speed: heavy ? (17 * ts + 0.65 * eR) : (isGrenade ? 24 : (isC4 ? 28 : 22 + 5 * S)),
+          size: heavy ? Math.min(0.85, 0.065 * sc + 0.14) : (isGrenade ? 0.13 : (isC4 ? 0.19 : 0.17)),
+          col: isFiery ? [0.14, 0.12, 0.11] : hDust,
+          floorY: gy,
+          nrm: wall && Math.abs(wall.y) < 0.7 ? wall : null,
+          cone: o.elevated ? 0.22 : (isGrenade ? 0.42 : (isFiery ? 0.68 : 0.46)),
+          hot: isFiery ? (isFuel ? 0.72 : 0.58) : (isC4 ? 0.24 : 0.28),
         });
       }
-    }
-    if (o.vol) {
-      // sparks: burning fragments in streaks, thrown off the face
-      if (K.sparks > 0) V.sparks(x, cy, z, Math.max(6, Math.round(34 * S * K.sparks * (0.45 + 0.55 * q) * (heavy ? 1 + 0.12 * sc : 1))), {
-        speed: (11 + 5 * P) * (heavy ? Math.min(3, ts) : 1), nrm: o.snrm || o.nrm || null, floorY: gy,
-        life: heavy ? 0.45 * Math.min(2.5, ts) : undefined,
-      });
-      // the low dust skirt still runs out along the floor in the floor's colour
-      // (a heavy blast's volume carries its own skirt, metres high)
-      if (!heavy && !o.elevated && K.dust > 0) {
-        const nDust = Math.max(2, Math.round(8 * S * K.dust * q));
-        for (let i = 0; i < nDust; i++) {
-          const a = (i / nDust) * 6.2832 + rng() * 0.5, sp = (8 + rng() * 6) * sq;
-          spawnPuff(x + Math.cos(a) * 0.8, gy + 0.3 + rng() * 0.25, z + Math.sin(a) * 0.8, {
-            smoke: true, additive: false, tex: smokeB[i % 3],
-            base: 0.7, pop: (2.6 + rng() * 1.6) * sq * K.dust, life: 1.4 + rng() * 1.0,
-            maxOp: 0.32, tone: dustTone, noHeat: true, spin: (rng() - 0.5),
-            vx: Math.cos(a) * sp, vy: 0.2 + rng() * 0.4, vz: Math.sin(a) * sp,
-            drag: 2.8, buoy: 0.1, wx: wx * 0.5, wz: wz * 0.5, fin: 0.08, delay: 0.02 + rng() * 0.04,
-          });
-        }
+      // Crisp streaking sparks & burning fragments
+      if (K.sparks > 0) {
+        const spCnt = Math.max(10, Math.round(44 * S * K.sparks * (0.5 + 0.5 * q) * (heavy ? 1 + 0.14 * sc : 1)));
+        V.sparks(x, cy, z, spCnt, {
+          speed: (isGrenade ? 20 : (isC4 ? 24 : 13 + 5.5 * P)) * (heavy ? Math.min(2.8, ts) : 1),
+          nrm: o.snrm || o.nrm || null, floorY: gy,
+          life: heavy ? 0.52 * Math.min(2.4, ts) : (isGrenade ? 0.38 : 0.50),
+        });
       }
-      const nE = Math.round(8 * S * K.embers * q);
-      if (nE > 0) V.sparks(x, cy + 0.3, z, nE, { ember: true, floorY: gy });
+      const nE = Math.round((isFuel || isAircraft || isCar ? 18 : 10) * S * K.embers * (0.5 + 0.5 * q));
+      if (nE > 0) V.sparks(x, cy + 0.4, z, nE, { ember: true, floorY: gy });
       return;
     }
     // (1) FLASH: a white-hot core that lives one or two frames, a bright inner
@@ -1643,21 +1670,250 @@
         });
       } catch (e) {}
     }
-    // (c) small fires on the debris
+    // (c) lingering volumetric fires on the debris / charred wreck
     const nF = Math.min(4, Math.round(K.fires * Math.min(1.5, S / 1.4)));
     for (let i = 0; i < nF; i++) {
-      const on = K === PURE.KINDS.car && i === 0;          // the shell itself keeps burning
-      const a = rng() * 6.2832, d = on ? 0 : (0.6 + rng() * 1.6) * Math.min(2, P);
+      const on = (K === PURE.KINDS.car || K === PURE.KINDS.aircraft || K === PURE.KINDS.fuel) && i === 0;
+      const a = rng() * 6.2832, d = on ? 0 : (0.8 + rng() * 1.9) * Math.min(2.2, P);
       const fx = x + Math.cos(a) * d, fz = z + Math.sin(a) * d;
       const dur = K.fireDur[0] + rng() * (K.fireDur[1] - K.fireDur[0]);
-      addFire(fx, floorAt(fx, fz) + (on ? 0.9 : 0.05), fz, dur, on ? 1.3 : 0.6 + rng() * 0.5);
+      const fSize = on ? (K === PURE.KINDS.fuel ? 2.2 : K === PURE.KINDS.aircraft ? 1.85 : 1.35)
+        : (K === PURE.KINDS.fuel ? 1.25 + rng() * 0.7 : 0.75 + rng() * 0.65);
+      addFire(fx, floorAt(fx, fz) + (on ? 0.65 : 0.06), fz, dur, fSize);
     }
-    // (d) the column. With the volume, the smoke ball IS the first seconds of
-    //     it and the fires above carry their own soot columns, so the sprite
-    //     column (a string of camera-facing cards) only stands outdoors, for
-    //     the big long-burning kinds, where it is a far landmark.
-    if (K.column > 0 && (!o.vol || (K.column >= 40 && !(o.W >= 4)))) addColumn(x, gy, z, K.column * (0.75 + 0.15 * Math.min(2, S)), Math.min(2.2, 0.55 + 0.45 * S) * Math.sqrt(K.smoke), K.tone, K.mushroom);
+    // (d) the rising black smoke landmark column for long-burning fuel/vehicle/aircraft wrecks
+    if (K.column > 0 && (!o.vol || K.column >= 40)) addColumn(x, gy, z, K.column * (0.75 + 0.15 * Math.min(2, S)), Math.min(2.2, 0.55 + 0.45 * S) * Math.sqrt(K.smoke), K.tone, K.mushroom);
   }
+
+  /* ============================================================
+     HELICOPTER SHOOT-DOWN BURST, BURNING FALL TRAIL & PERSISTENT WRECKAGE
+     Shared by police.js (Air-1), aircraft.js (Apache gunship) and
+     airtraffic.js (civilian helis) so every downed helicopter gets:
+       1) a visible mid-air tail/engine detonation + hot sparks & fragments,
+       2) a coherent burning flame + thick pitch-black oil-smoke ribbon trail
+          (never flooding PUFF_CAP with 111 giant grey blobs/sec),
+       3) a persistent charred, canted, broken helicopter wreckage hulk on
+          the ground/roof instead of vanishing into thin air on impact.
+     ============================================================ */
+  CBZ.heliShootDownBurst = function (x, y, z, opts) {
+    opts = opts || {};
+    const V = CBZ.volfx;
+    const gy = floorAt(x, z);
+    const scale = opts.scale || 1;
+    if (V) {
+      V.blast(x, y, z, {
+        P: 1.25 * scale, style: "airburst", fireSize: 1.05, floorY: gy, life: 2.3,
+        soot: [0.042, 0.039, 0.037], dust: [0.22, 0.20, 0.18], dustOn: false,
+      });
+      if (V.glare) V.glare(x, y, z, { r: 10.5 * scale, peak: 0.85, hold: 0.04, tau: 0.14, col: [1.0, 0.84, 0.56] });
+      if (V.sparks) {
+        V.sparks(x, y, z, Math.round(38 * scale), { speed: 19 * scale, floorY: gy, life: 0.65 });
+        V.sparks(x, y, z, Math.round(14 * scale), { ember: true, floorY: gy });
+      }
+      if (V.clods) {
+        V.clods(x, y, z, Math.round(22 * scale), {
+          speed: 22 * scale, size: 0.26, col: [0.10, 0.09, 0.09], floorY: gy, cone: 0.25, hot: 0.65,
+        });
+      }
+    }
+    if (CBZ.debris) {
+      try {
+        CBZ.debris.chips(x, y, z, { kind: "metal", color: 0x25272b, count: Math.round(10 * scale), power: 1.35 * scale, spread: 1.8, dust: false });
+      } catch (e) {}
+    }
+  };
+
+  CBZ.heliFallTrail = function (x, y, z, vx, vy, vz, opts) {
+    opts = opts || {};
+    blastTexReady();
+    const scale = opts.scale || 1;
+    const W = windNow();
+    const gy = floorAt(x, z);
+    // 2 tight billowing pitch-black oil-smoke puffs that inherit part of the airframe's
+    // velocity so they form a twisting continuous black ribbon instead of sparse grey dots
+    for (let i = 0; i < 2; i++) {
+      const ox = (rng() - 0.5) * 0.9 * scale, oy = (rng() - 0.5) * 0.6 * scale, oz = (rng() - 0.5) * 0.9 * scale;
+      spawnPuff(x + ox, y + oy, z + oz, {
+        smoke: true, additive: false, tex: smokeB[(rng() * 3) | 0],
+        base: (0.85 + rng() * 0.35) * scale, pop: (3.6 + rng() * 2.2) * scale,
+        life: 3.4 + rng() * 1.8, maxOp: 0.72,
+        tone: [0.045, 0.042, 0.040], noHeat: false, spin: (rng() - 0.5) * 1.4,
+        vx: (vx || 0) * 0.22 + (rng() - 0.5) * 1.4,
+        vy: Math.max(-1.5, (vy || 0) * 0.15) + 0.8 + rng() * 0.8,
+        vz: (vz || 0) * 0.22 + (rng() - 0.5) * 1.4,
+        drag: 0.85, buoy: 0.45, wx: W.x * 0.65, wz: W.z * 0.65, fin: 0.06,
+      });
+    }
+    // Visible orange-gold burning engine flame licking off the spinning fuselage
+    spawnPuff(x + (rng() - 0.5) * 0.5 * scale, y + (rng() - 0.5) * 0.4 * scale, z + (rng() - 0.5) * 0.5 * scale, {
+      body: true, additive: false, tex: fireTex[(rng() * 4) | 0],
+      base: 0.75 * scale, pop: (1.95 + rng() * 0.85) * scale,
+      life: 0.34 + rng() * 0.18, maxOp: 0.94, spin: (rng() - 0.5) * 3.0,
+      vx: (vx || 0) * 0.35 + (rng() - 0.5) * 1.2,
+      vy: (vy || 0) * 0.25 + 1.2,
+      vz: (vz || 0) * 0.35 + (rng() - 0.5) * 1.2,
+      drag: 1.2, buoy: 1.4,
+    });
+    spawnPuff(x + (rng() - 0.5) * 0.35 * scale, y + 0.1, z + (rng() - 0.5) * 0.35 * scale, {
+      additive: true, tex: fireTex[(rng() * 4) | 0],
+      base: 0.45 * scale, pop: (1.25 + rng() * 0.55) * scale,
+      life: 0.20 + rng() * 0.12, maxOp: 0.88, spin: (rng() - 0.5) * 3.6,
+      vx: (vx || 0) * 0.4, vy: (vy || 0) * 0.3 + 0.8, vz: (vz || 0) * 0.4,
+    });
+    // Hot streaking sparks & burning ember bits peeling off the burning engine
+    if (CBZ.volfx && CBZ.volfx.sparks) {
+      CBZ.volfx.sparks(x, y, z, 5, { speed: 9.5, floorY: gy, life: 0.45 });
+      CBZ.volfx.sparks(x, y, z, 3, { ember: true, floorY: gy });
+    }
+  };
+
+  // Persistent charred helicopter wrecks (bounded LRU cap = 4; cleanly disposed on reset)
+  const HELI_WRECK_CAP = 4;
+  const heliWrecks = [];
+  const _wCharCache = new Map();
+  let _wEmberMat = null, _wMetalMat = null;
+  function wreckCharMat(src) {
+    if (!src) {
+      if (!_wMetalMat) { _wMetalMat = new THREE.MeshLambertMaterial({ color: 0x1b1918 }); _wMetalMat._shared = true; }
+      return _wMetalMat;
+    }
+    let out = _wCharCache.get(src);
+    if (out) return out;
+    // Glass / canopy shatters away or turns dark smoky translucent; painted hull chars matte soot/rust
+    if (src.transparent && src.opacity < 0.75) {
+      out = new THREE.MeshLambertMaterial({ color: 0x101112, transparent: true, opacity: 0.32 });
+      out._shared = true;
+      _wCharCache.set(src, out);
+      return out;
+    }
+    out = src.clone ? src.clone() : new THREE.MeshLambertMaterial({ color: 0x1a1816 });
+    const h = (src.uuid || "").split("").reduce(function (a, ch) { return ((a * 31) + ch.charCodeAt(0)) | 0; }, 0);
+    const rust = ((h >>> 0) % 100) < 32;
+    if (out.color && out.color.setRGB) {
+      const br = rust ? 0.18 : 0.072, bg = rust ? 0.095 : 0.068, bb = rust ? 0.055 : 0.064;
+      out.color.setRGB(br + out.color.r * 0.08, bg + out.color.g * 0.08, bb + out.color.b * 0.08);
+    }
+    if (out.emissive && out.emissive.setRGB) out.emissive.setRGB(0, 0, 0);
+    if (out.specular && out.specular.setRGB) out.specular.setRGB(0.02, 0.02, 0.02);
+    if (out.roughness != null) out.roughness = 0.96;
+    if (out.metalness != null) out.metalness = 0.18;
+    out._shared = true;
+    _wCharCache.set(src, out);
+    return out;
+  }
+  function disposeHeliWreck(w) {
+    if (!w) return;
+    if (!w.inPlace && w.group) {
+      if (w.group.parent) w.group.parent.remove(w.group);
+      w.group.traverse(function (o) {
+        if (!o || o.isSprite) return;
+        if (o.geometry && !o.geometry._shared && o.geometry.dispose) { try { o.geometry.dispose(); } catch (e) {} }
+        const m = o.material;
+        if (m && !m._shared && m.dispose) { try { m.dispose(); } catch (e) {} }
+      });
+    }
+    if (w.extra && w.extra.parent) {
+      w.extra.parent.remove(w.extra);
+      w.extra.traverse(function (o) {
+        if (o.geometry && !o.geometry._shared && o.geometry.dispose) { try { o.geometry.dispose(); } catch (e) {} }
+      });
+    }
+  }
+  CBZ.spawnHeliWreck = function (srcGroup, x, surfY, z, opts) {
+    opts = opts || {};
+    if (!srcGroup) return null;
+    while (heliWrecks.length >= HELI_WRECK_CAP) disposeHeliWreck(heliWrecks.shift());
+    const inPlace = !!opts.inPlace;
+    // Strip any leftover crew container or searchlight beams before charring
+    const cn = srcGroup.userData && srcGroup.userData._crewNode;
+    if (cn && cn.parent) cn.parent.remove(cn);
+    // Char all hull/rotor meshes and hide pristine rotor blur discs
+    let rotorBent = 0;
+    srcGroup.traverse(function (o) {
+      if (!o) return;
+      o.userData = o.userData || {};
+      o.userData.heliWreck = true;
+      o.userData.noHit = true;
+      if (!o.isMesh) return;
+      const nm = (o.name || "").toLowerCase();
+      // Hide smooth spinning rotor blur discs — a crashed chopper has snapped metal blades, not spinning blur!
+      if (nm.indexOf("blur") >= 0 || nm.indexOf("disc") >= 0 || (o.geometry && o.geometry.type === "CircleGeometry" && o.material && o.material.transparent && o.material.opacity < 0.45)) {
+        o.visible = false;
+        return;
+      }
+      if (Array.isArray(o.material)) o.material = o.material.map(wreckCharMat);
+      else o.material = wreckCharMat(o.material);
+      // Bend/snap rotor blades and tail elements for crumpled crash silhouette
+      if (nm.indexOf("rotor") >= 0 || nm.indexOf("blade") >= 0 || nm.indexOf("tail") >= 0) {
+        o.rotation.z += (rotorBent++ % 2 ? 1 : -1) * (0.28 + rng() * 0.35);
+        o.rotation.x += (rng() - 0.5) * 0.35;
+      }
+    });
+    // Seat the battered helicopter solidly on the ground/roof at a dramatic crashed cant
+    const yaw = opts.heading != null ? opts.heading : (srcGroup.rotation ? srcGroup.rotation.y : rng() * 6.2832);
+    srcGroup.position.set(x, surfY + 0.62, z);
+    srcGroup.rotation.set(
+      (rng() < 0.5 ? -1 : 1) * (0.14 + rng() * 0.16),
+      yaw,
+      (rng() < 0.5 ? -1 : 1) * (0.38 + rng() * 0.28)
+    );
+    srcGroup.visible = true;
+    srcGroup.userData.heliWreck = true;
+    srcGroup.userData.noHit = true;
+    const parent = opts.parent || (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || scene;
+    if (!srcGroup.parent && parent) parent.add(srcGroup);
+    srcGroup.updateMatrixWorld(true);
+
+    // Scatter a few twisted charred broken rotor/fuselage pieces + glowing coals right at the crash crater
+    if (!_wEmberMat) {
+      _wEmberMat = new THREE.MeshBasicMaterial({ color: 0xff5412 });
+      _wEmberMat._shared = true;
+    }
+    const extra = new THREE.Group();
+    extra.name = "heli-wreck-debris";
+    extra.userData.heliWreck = true;
+    extra.userData.noHit = true;
+    extra.position.set(x, surfY + 0.06, z);
+    const bladeGeo = new THREE.BoxGeometry(2.6, 0.05, 0.24);
+    const shardGeo = new THREE.BoxGeometry(0.85, 0.14, 0.62);
+    for (let i = 0; i < 3; i++) {
+      const a = rng() * 6.2832, d = 1.6 + rng() * 3.2;
+      const bm = new THREE.Mesh(bladeGeo, wreckCharMat(null));
+      bm.position.set(Math.cos(a) * d, 0.06 + rng() * 0.06, Math.sin(a) * d);
+      bm.rotation.set((rng() - 0.5) * 0.22, rng() * 6.2832, (rng() - 0.5) * 0.28);
+      bm.userData.heliWreck = true;
+      extra.add(bm);
+    }
+    for (let i = 0; i < 5; i++) {
+      const a = rng() * 6.2832, d = 0.9 + rng() * 2.6;
+      const sm = new THREE.Mesh(shardGeo, i === 0 ? _wEmberMat : wreckCharMat(null));
+      sm.position.set(Math.cos(a) * d, 0.08, Math.sin(a) * d);
+      sm.rotation.set((rng() - 0.5) * 0.4, rng() * 6.2832, (rng() - 0.5) * 0.4);
+      sm.scale.set(0.6 + rng() * 0.8, 0.7 + rng() * 0.7, 0.6 + rng() * 0.8);
+      sm.userData.heliWreck = true;
+      extra.add(sm);
+    }
+    if (parent) parent.add(extra);
+
+    // Launch real flying metal shards via CBZ.debris so pieces physically bounce across the street
+    if (CBZ.debris) {
+      try {
+        CBZ.debris.chips(x, surfY + 1.1, z, { kind: "metal", color: 0x1d1f23, count: 16, power: 1.5, spread: 2.8, dust: false });
+      } catch (e) {}
+    }
+
+    // Ignite persistent volumetric flames right on the crashed fuselage engine bay
+    if (CBZ.volfx && CBZ.volfx.fire) {
+      try {
+        CBZ.volfx.fire(x, surfY + 0.45, z, { r: 1.15, h: 2.75, life: 45 });
+        CBZ.volfx.fire(x + 1.0, surfY + 0.22, z - 0.75, { r: 0.78, h: 1.9, life: 38 });
+      } catch (e) {}
+    }
+
+    const rec = { group: srcGroup, extra: extra, inPlace: inPlace, x: x, y: surfY, z: z, t: 0, life: 180 };
+    heliWrecks.push(rec);
+    return rec;
+  };
 
   // ---- per-frame: the light, the queued marks, the columns, the fires --------
   function stepAftermath(dt) {
@@ -1676,17 +1932,17 @@
       if (c.t >= c.dur) { columns.splice(i, 1); continue; }
       c.acc -= dt;
       if (c.acc > 0) continue;
-      c.acc = (0.34 + rng() * 0.2) / rate;
+      c.acc = (0.28 + rng() * 0.16) / rate;
       if (camDist(c.x, c.gy, c.z) > 260) continue;
       const cool = 1 - c.t / c.dur, a = rng() * 6.2832;
-      spawnPuff(c.x + Math.cos(a) * 0.6 * c.str, c.gy + 0.8 + rng() * 0.6, c.z + Math.sin(a) * 0.6 * c.str, {
+      spawnPuff(c.x + Math.cos(a) * 0.55 * c.str, c.gy + 0.9 + rng() * 0.6, c.z + Math.sin(a) * 0.55 * c.str, {
         smoke: true, additive: false, tex: smokeB[(rng() * 3) | 0],
-        base: 1.2 * c.str, pop: (4.5 + rng() * 3) * c.str * (0.6 + 0.4 * cool), life: 9 + rng() * 4,
-        maxOp: 0.56 * (0.2 + 0.8 * cool), tone: c.tone, noHeat: c.t > 2.5,
-        spin: (rng() - 0.5) * 0.5,
-        vx: Math.cos(a) * 0.3, vy: 2.4 + rng() * 0.9 * c.str, vz: Math.sin(a) * 0.3,
-        drag: 0.35, buoy: 0.15, capY: c.capY, rx: Math.cos(a), rz: Math.sin(a),
-        wx: W.x, wz: W.z, fin: 0.12,
+        base: 0.95 * c.str, pop: (4.2 + rng() * 2.8) * c.str * (0.65 + 0.35 * cool), life: 8 + rng() * 4,
+        maxOp: 0.52 * (0.25 + 0.75 * cool), tone: c.tone, noHeat: c.t > 1.2,
+        spin: (rng() - 0.5) * 0.65,
+        vx: Math.cos(a) * 0.35, vy: 2.5 + rng() * 1.0 * c.str, vz: Math.sin(a) * 0.35,
+        drag: 0.38, buoy: 0.18, capY: c.capY, rx: Math.cos(a), rz: Math.sin(a),
+        wx: W.x, wz: W.z, fin: 0.14,
       });
     }
     // the fire nearest the lens gets the pooled light, flickering with it
@@ -1784,7 +2040,8 @@
     opts = opts || {};
     const power = opts.power || 1, R = (opts.radius || 6) * power, byPlayer = !!opts.byPlayer;
     const P = Math.min(2.2, power);            // visual scale is clamped so huge blasts stay cheap
-    const K = PURE.blastKind(opts.kind || opts.ordnance);
+    const kindName = PURE.kindName(opts.kind || opts.ordnance);
+    const K = PURE.blastKind(kindName);
     // FX budget rides the perf/quality slider — tier0 sheds ~65% of the
     // particles, Best (tier 4) is the full picture. Sampled ONCE per blast.
     const fxq = CBZ.qScale ? CBZ.qScale(0.35, 1) : 1;
@@ -1801,7 +2058,7 @@
 
     // opts.surface {r,g,b} / [r,g,b]: the colour of what was hit (the dust is
     // THAT); opts.surfNormal: the struck face, so the volume sits off it
-    const vo = { fxq: fxq, elevated: elevated, airburst: !!opts.airburst, nrm: nrm, dir: dir,
+    const vo = { fxq: fxq, elevated: elevated, airburst: !!opts.airburst, nrm: nrm, dir: dir, kindName: kindName,
       surf: surfTone(opts.surface), cutMesh: opts.noWallCarve && opts.surfNormal, snrm: opts.surfNormal || null, vol: false, W: chargeOf(opts) };
     blastVisual(x, gy, cy, z, P, K, vo);
     // street furniture in the blast breaks into itself (city/props.js)
@@ -2000,12 +2257,13 @@
       // shared picture with the "heavy" row (or the caller's own kind: an
       // airliner is "aircraft", a meteor "impact").
       const kn = PURE.kindName(opts.kind || opts.ordnance);
-      const K = PURE.blastKind(kn === "blast" ? "heavy" : kn);
+      const effKn = kn === "blast" ? "heavy" : kn;
+      const K = PURE.blastKind(effKn);
       const fxq = CBZ.qScale ? CBZ.qScale(0.35, 1) : 1;
       const elevated = cy - gy > 6;
       const dir = blastDir(opts);
       const Wc = chargeOf(opts), nrm = blastNormal(opts);
-      const vo = { fxq: fxq, elevated: elevated, airburst: !!opts.airburst, nrm: nrm, dir: dir, W: Wc, vol: false,
+      const vo = { fxq: fxq, elevated: elevated, airburst: !!opts.airburst, nrm: nrm, dir: dir, W: Wc, vol: false, kindName: effKn,
         surf: surfTone(opts.surface), cutMesh: opts.noWallCarve && opts.surfNormal, snrm: opts.surfNormal || null };
       blastVisual(x, gy, cy, z, Math.min(4.2, P), K, vo);
       if (!elevated && !opts.airburst) blastAftermath(x, gy, z, Math.min(4.2, P), K, { fxq: fxq, nrm: nrm, dir: dir, W: Wc, vol: vo.vol });
@@ -2725,6 +2983,7 @@
     sootRing.clear(); sootSplash.clear();
     for (const s of scars) { scene.remove(s.mesh); s.mat.dispose(); }
     scars.length = 0;
+    while (heliWrecks.length) disposeHeliWreck(heliWrecks.shift());
     for (const rf of ruinFrames) if (rf.group && rf.group.parent) rf.group.parent.remove(rf.group);
     ruinFrames.length = 0;
     ruinStats.events = ruinStats.pieces = ruinStats.bars = 0;

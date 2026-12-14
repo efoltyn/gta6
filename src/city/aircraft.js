@@ -2720,7 +2720,7 @@
       pos: grp.position, orbit: rng() * 6.28,
       missileCD: 3.5, gunCD: 1.0, leaveT: 0, spotR: 5.5, climb: 0,
       hp: 140, maxHp: 140, downed: false,           // armoured — ~2 rockets / a sustained burst
-      spin: 0, vy: 0, yawRate: 0, smokeCD: 0,
+      spin: 0, vy: 0, vx: 0, vz: 0, yawRate: 0, rollDir: 1, fallT: 0, smokeCD: 0,
       sourceRec: claim.rec, pilot: claim.pilot, crew: claim.crew || [], home: claim.home,
       // THE CREW HAS TO GET HERE FIRST. "board" precedes "spool" — the rotors
       // do not turn until somebody is in the left seat, which is what makes a
@@ -2773,13 +2773,28 @@
   function downHeli() {
     if (!heli || heli.downed) return;
     heli.downed = true;
-    heli.vy = 2.5;                                          // a sick upward lurch, then it drops
-    heli.yawRate = (rng() < 0.5 ? -1 : 1) * (3.5 + rng() * 3);   // tail-rotor-loss death spin
+    const hSpd = Math.hypot(heli.vx || 0, heli.vz || 0);
+    if (hSpd < 4.0) {
+      const ang = (heli.group && heli.group.rotation ? heli.group.rotation.y : 0) + (rng() - 0.5) * 0.5;
+      const spd = 6.5 + rng() * 5.5;
+      heli.vx = Math.sin(ang) * spd;
+      heli.vz = Math.cos(ang) * spd;
+    } else if (hSpd > 16) {
+      const s = 16 / hSpd;
+      heli.vx *= s; heli.vz *= s;
+    }
+    heli.vy = 1.6;                                          // brief upward tail-loss lurch, then spiraling descent
+    heli.yawRate = (rng() < 0.5 ? -1 : 1) * (3.6 + rng() * 2.8); // tail-rotor-loss death spin
+    heli.rollDir = heli.yawRate >= 0 ? 1 : -1;
+    heli.fallT = 0; heli.smokeCD = 0;
     heli.gunCD = heli.missileCD = 9999;                    // weapons dead
     if (heli.searchlight) heli.searchlight.setVisible(false);
     else { if (heli.cone) heli.cone.visible = false; if (heli.pool) heli.pool.visible = false; }
+    if (heli.pos && CBZ.heliShootDownBurst) {
+      try { CBZ.heliShootDownBurst(heli.pos.x, heli.pos.y, heli.pos.z, { scale: 1.15 }); } catch (e) {}
+    }
     if (CBZ.sfx) CBZ.sfx("explosion");
-    if (heli.pos) shakeNear(heli.pos.x, heli.pos.y, heli.pos.z, 0.4, 140);
+    if (heli.pos) shakeNear(heli.pos.x, heli.pos.y, heli.pos.z, 0.45, 145);
     // (no banner — the falling fireball IS the message)
     if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(50);
     if (CBZ.cityFlavor) CBZ.cityFlavor("You shot down a military helicopter!", "#ff8b6b");
@@ -2803,11 +2818,27 @@
     }
     return null;
   }
-  function wreckImpact(x, y, z, building) {
-    if (CBZ.cityExplosion) CBZ.cityExplosion(x, z, { power: building ? 1.9 : 1.5, radius: building ? 9 : 7, byPlayer: false, y, kind: "aircraft" });
-    else detonate(x, y, z);
+  function wreckImpact(x, y, z, building, vx, vz) {
+    if (CBZ.cityExplosion) {
+      CBZ.cityExplosion(x, z, {
+        power: building ? 2.4 : 2.15, radius: building ? 11 : 9.5, byPlayer: false,
+        y, kind: "aircraft", charge: 18,
+      });
+    } else detonate(x, y, z);
+    // Secondary forward fuel-vapor lobe along the crash momentum vector
+    if (CBZ.volfx && CBZ.volfx.blast) {
+      const sp = Math.hypot(vx || 0, vz || 0);
+      const dx = sp > 0.5 ? (vx / sp) : 0, dz = sp > 0.5 ? (vz / sp) : 0;
+      const gy = CBZ.floorAt ? (+CBZ.floorAt(x, z) || 0) : 0;
+      try {
+        CBZ.volfx.blast(x + dx * 3.2, y + 1.2, z + dz * 3.2, {
+          P: 2.0, style: "aircraft", kg: 14, fireSize: 1.5, floorY: gy, life: 4.8,
+          soot: [0.036, 0.033, 0.031], dust: [0.24, 0.22, 0.20], dustOn: !building, merge: false,
+        });
+      } catch (e) {}
+    }
     if (building && CBZ.cityDamageBuilding) { try { CBZ.cityDamageBuilding(x, y, z, 2.2); } catch (e) {} }
-    if (CBZ.cityShatter) { try { CBZ.cityShatter(x, z, building ? 12 : 8); } catch (e) {} }
+    if (CBZ.cityShatter) { try { CBZ.cityShatter(x, z, building ? 14 : 10); } catch (e) {} }
     if (CBZ.cityCrashSmoke) { try { CBZ.cityCrashSmoke(x, y, z); } catch (e) {} }
   }
   /* THE ROTORS TURN AT THE MACHINE'S OWN RATE. thr 0..1 is the spool (the
@@ -2821,34 +2852,73 @@
     _heliDrive.speed = Math.abs(h.speed || 0); _heliDrive.vy = h.vy || 0;
     CBZ.milAirDrive(h.group, _heliDrive, dt);
   }
+  const _heliFa = { x: 0, y: 0, z: 0 }, _heliFb = { x: 0, y: 0, z: 0 };
   function fallHeli(dt) {
     if (!heli) return;
-    heli.vy -= 17 * dt;                                     // gravity takes over
+    heli.fallT = (heli.fallT || 0) + dt;
+    const prevX = heli.pos.x, prevY = heli.pos.y, prevZ = heli.pos.z;
+    // Autorotation drag + carried forward velocity with helical corkscrew drift
+    const hDrag = Math.exp(-0.22 * dt);
+    heli.vx = (heli.vx || 0) * hDrag;
+    heli.vz = (heli.vz || 0) * hDrag;
+    const spiral = 2.6 * Math.min(1, heli.fallT * 1.1);
+    const spAng = heli.group.rotation.y;
+    heli.pos.x += (heli.vx + Math.cos(spAng) * spiral) * dt;
+    heli.pos.z += (heli.vz + Math.sin(spAng) * spiral) * dt;
+    heli.vy = Math.max(-28, heli.vy - 13.5 * dt);             // terminal descent with windmilling rotor drag
     heli.pos.y += heli.vy * dt;
-    heli.group.rotation.y += heli.yawRate * dt;             // flat spin
-    heli.group.rotation.z += dt * 1.7;                      // roll belly-up as it dies
-    heli.group.rotation.x = Math.sin((heli.spin += dt * 4) * 0.6) * 0.45;   // pitch lurch
-    heliRotors(heli, dt, 0.35);                             // rotor windmilling down
-    // black smoke trail + the odd flame lick
+    // Violent tail-rotor-loss yaw spin + nose-down dive + chaotic bank (never robotic flat belly-up)
+    heli.group.rotation.y += heli.yawRate * (1 + Math.min(0.6, heli.fallT * 0.25)) * dt;
+    const targetPitch = Math.min(0.75, 0.22 + heli.fallT * 0.28) + Math.sin(heli.fallT * 6.0) * 0.16;
+    heli.group.rotation.x += (targetPitch - heli.group.rotation.x) * Math.min(1, dt * 4.5);
+    const targetBank = (heli.rollDir || 1) * (0.42 + Math.min(0.55, heli.fallT * 0.24)) + Math.sin(heli.fallT * 7.8) * 0.22;
+    heli.group.rotation.z += (targetBank - heli.group.rotation.z) * Math.min(1, dt * 4.0);
+    heliRotors(heli, dt, 0.28);                              // rotor windmilling down
+    // Burning engine trail: continuous pitch-black oil smoke ribbon + orange flame licks + streaking sparks
     heli.smokeCD -= dt;
     if (heli.smokeCD <= 0) {
-      heli.smokeCD = 0.045;
-      if (CBZ.cityCrashSmoke) { try { CBZ.cityCrashSmoke(heli.pos.x, heli.pos.y, heli.pos.z); } catch (e) {} }
-      else if (CBZ.cityExplosion && rng() < 0.12) { try { CBZ.cityExplosion(heli.pos.x, heli.pos.z, { power: 0.2, radius: 1.5, byPlayer: false, y: heli.pos.y, noDamage: true, kind: "ember" }); } catch (e) {} }
+      heli.smokeCD = 0.052;
+      if (CBZ.heliFallTrail) {
+        try { CBZ.heliFallTrail(heli.pos.x, heli.pos.y, heli.pos.z, heli.vx, heli.vy, heli.vz, { scale: 1.15 }); } catch (e) {}
+      } else if (CBZ.cityCrashSmoke) {
+        try { CBZ.cityCrashSmoke(heli.pos.x, heli.pos.y, heli.pos.z); } catch (e) {}
+      }
     }
-    // ground / rooftop impact → detonate where it lands (the explode-on-landing the
-    // player asked for: it rides down THEN blows, it doesn't pop in mid-air).
+    // Check swept building facade collision so a spiraling gunship crashes INTO towers instead of clipping them
+    if (CBZ.airspace && CBZ.airspace.sweepAirframe) {
+      _heliFa.x = prevX; _heliFa.y = prevY; _heliFa.z = prevZ;
+      _heliFb.x = heli.pos.x; _heliFb.y = heli.pos.y; _heliFb.z = heli.pos.z;
+      let hit = null;
+      try { hit = CBZ.airspace.sweepAirframe(_heliFa, _heliFb, { span: 7.5, fuselage: 3.0 }); } catch (e) { hit = null; }
+      if (hit) {
+        wreckImpact(hit.x, hit.y, hit.z, true, heli.vx, heli.vz);
+        shakeNear(hit.x, hit.y, hit.z, 0.72, 165);
+        const dropGnd = CBZ.floorAt ? (+CBZ.floorAt(hit.x, hit.z) || 0) : 0;
+        if (CBZ.spawnHeliWreck && heli.group) {
+          const adopted = CBZ.spawnHeliWreck(heli.group, hit.x + (hit.nx || 0) * 1.4, dropGnd, hit.z + (hit.nz || 0) * 1.4, {
+            inPlace: !!heli.sourceRec, heading: heli.group.rotation.y,
+          });
+          if (adopted && !heli.sourceRec) heli.group = null;
+        }
+        despawnHeli(true);
+        return;
+      }
+    }
+    // ground / rooftop impact → detonate where it lands and leave burning charred wreckage
     const ground = CBZ.floorAt ? CBZ.floorAt(heli.pos.x, heli.pos.z) : 0;
-    // detonate on whatever it actually hits — a ROOFTOP it falls onto, or the
-    // street — so a downed heli no longer sinks through a tower to blow up at the kerb.
-    const surf = Math.max(ground, roofTopAt(heli.pos.x, heli.pos.z));
+    let roof = roofTopAt(heli.pos.x, heli.pos.z);
+    if (roof > prevY + 1.5) roof = 0;
+    const surf = Math.max(ground, roof);
     if (heli.pos.y <= surf + 1.3) {
       const ix = heli.pos.x, iz = heli.pos.z, iy = surf + 1.0;
-      // A crashing wreck is a CONTAINED fuel + ordnance fireball — NOT a block-leveling
-      // airstrike. That massive blast (detonate -> cityAirstrikeExplosion, power 3/r16)
-      // is reserved for missiles + called-in airstrikes; a crash is a fraction of it.
-      wreckImpact(ix, iy, iz, surf > ground + 0.5);
-      shakeNear(ix, iy, iz, 0.6, 150);
+      wreckImpact(ix, iy, iz, surf > ground + 0.5, heli.vx, heli.vz);
+      shakeNear(ix, iy, iz, 0.7, 160);
+      if (CBZ.spawnHeliWreck && heli.group) {
+        const adopted = CBZ.spawnHeliWreck(heli.group, ix, surf, iz, {
+          inPlace: !!heli.sourceRec, heading: heli.group.rotation.y,
+        });
+        if (adopted && !heli.sourceRec) heli.group = null;
+      }
       despawnHeli(true);
     }
   }
@@ -3127,7 +3197,9 @@
     }
     heli.pos.x += mx;
     heli.pos.z += mz;
-    heli.speed = dt > 0.0001 ? Math.hypot(mx, mz) / dt : 0;
+    heli.vx = dt > 0.0001 ? mx / dt : 0;
+    heli.vz = dt > 0.0001 ? mz / dt : 0;
+    heli.speed = Math.hypot(heli.vx, heli.vz);
     // vertical rate is a REAL climb/descent rate now, not a proportional snap:
     // an aircraft cannot change 65 m of altitude in a heartbeat.
     {
@@ -3176,6 +3248,18 @@
     const bankT = inbound ? 0 : -heliOrbitBank(vOrb, R);
     heli.group.rotation.z += (bankT - heli.group.rotation.z) * Math.min(1, dt * 2.2);
     heliRotors(heli, dt, 1);
+    // Wounded engine smoke + critical sparks when taking fire before shoot-down
+    if (heli.hp < heli.maxHp * 0.65) {
+      heli.smokeCD = (heli.smokeCD || 0) - dt;
+      if (heli.smokeCD <= 0) {
+        const crit = heli.hp < heli.maxHp * 0.35;
+        heli.smokeCD = crit ? 0.085 : 0.16;
+        if (CBZ.cityCrashSmoke) { try { CBZ.cityCrashSmoke(heli.pos.x, heli.pos.y + 0.4, heli.pos.z); } catch (e) {} }
+        if (crit && CBZ.volfx && CBZ.volfx.sparks) {
+          CBZ.volfx.sparks(heli.pos.x, heli.pos.y + 0.3, heli.pos.z, 4, { speed: 7.5, life: 0.38 });
+        }
+      }
+    }
     if (inbound) {
       if (Math.hypot(heli.pos.x - tx, heli.pos.z - tz) < 38) {
         heli.phase = "orbit";

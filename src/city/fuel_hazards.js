@@ -351,11 +351,15 @@
     }
     opts = opts || {};
     const isSmoke = !!opts.smoke;
+    const assets = CBZ.cityBlastPuffAssets ? CBZ.cityBlastPuffAssets() : null;
+    const tex = isSmoke
+      ? ((assets && assets.smokeB && assets.smokeB.length) ? assets.smokeB[(Math.random() * assets.smokeB.length) | 0] : makeSmokeTex())
+      : ((assets && assets.fireTex && assets.fireTex.length) ? assets.fireTex[(Math.random() * assets.fireTex.length) | 0] : makeFireTex());
     const mat = new THREE.SpriteMaterial({
-      map: isSmoke ? makeSmokeTex() : makeFireTex(),
-      color: opts.color != null ? opts.color : (isSmoke ? 0x161413 : 0xffffff),
+      map: tex,
+      color: opts.color != null ? opts.color : (isSmoke ? 0x161413 : 0xffaa44),
       transparent: true,
-      opacity: opts.opacity != null ? opts.opacity : (isSmoke ? 0.92 : 0.96),
+      opacity: opts.opacity != null ? opts.opacity : (isSmoke ? 0.78 : 0.88),
       depthWrite: false,
       blending: opts.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
@@ -435,6 +439,9 @@
   /* ============================================================
      4. HUGE REALISTIC MULTI-STAGE BLEVE EXPLOSION COMPOSER
         (Boiling Liquid Expanding Vapor Explosion — hydrocarbon)
+        Routes through the real raymarched volumetric blast shader
+        (CBZ.volfx) + shared pooled blast light & physics debris
+        — zero primitive spheres, flat neon rings, or cartoon cards.
      ============================================================ */
   function detonateFuelMassive(x, y, z, opts) {
     opts = opts || {};
@@ -445,20 +452,22 @@
     const gy = floorY(x, z);
     const cy = Math.max(gy + 1.2, y != null ? y : gy + 1.6);
     const byPlayer = !!opts.byPlayer;
+    const charge = Math.round(68 * scale * scale * scale);
 
-    // 1) Engine core blast: physics flinging, building glass shatter, blast damage, wanted heat, sound & camera shake
+    // 1) Engine core blast: volumetric 3-octave HEAVY hydrocarbon BLEVE shader,
+    //    pooled dynamic flash light, lens glare, blast damage, glass shatter, sound & shake
     if (CBZ.cityExplosion) {
       try {
         CBZ.cityExplosion(x, z, {
-          power: 2.8 * scale, radius: 11.5 * scale, y: cy,
-          byPlayer: byPlayer, kind: "heavy", cause: opts.cause || "fuel explosion",
+          power: 2.8 * scale, radius: 12 * scale, y: cy,
+          byPlayer: byPlayer, kind: "fuel", charge: charge, cause: opts.cause || "fuel explosion",
         });
       } catch (e) {}
     } else if (CBZ.cityAirstrikeExplosion) {
       try {
         CBZ.cityAirstrikeExplosion(x, z, {
-          power: 2.8 * scale, radius: 11.5 * scale, y: cy,
-          byPlayer: byPlayer, kind: "heavy", cause: opts.cause || "fuel explosion",
+          power: 2.8 * scale, radius: 12 * scale, y: cy,
+          byPlayer: byPlayer, kind: "fuel", charge: charge, cause: opts.cause || "fuel explosion",
         });
       } catch (e) {}
     }
@@ -467,121 +476,68 @@
       try { CBZ.sfx("explosion", { volume: 1.4, dist: 0 }); } catch (e) {}
       timers.push({ t: 0.22, fn: () => { try { CBZ.sfx("explosion", { volume: 1.15, dist: 15 }); } catch (e) {} } });
     }
-    if (CBZ.shake) { try { CBZ.shake(5.8 * scale); } catch (e) {} }
+    if (CBZ.shake) { try { CBZ.shake(5.2 * scale); } catch (e) {} }
 
-    // 2) Crisp initial thermal flash sphere (fast 0.22 s snap) + dynamic block-illuminating PointLight
-    const flashLight = new THREE.PointLight(0xff8e2b, 26 * scale, 105 * scale, 1.5);
-    flashLight.position.set(x, cy + 6 * scale, z);
-    parent.add(flashLight);
-    const flashMat = new THREE.MeshBasicMaterial({ color: 0xffebb8, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
-    const flashSphere = new THREE.Mesh(_sphereGeo, flashMat);
-    flashSphere.position.set(x, cy + 2.0 * scale, z);
-    flashSphere.scale.setScalar(2.0 * scale);
-    flashSphere.renderOrder = 10;
-    parent.add(flashSphere);
-    flashes.push({ light: flashLight, sphere: flashSphere, mat: flashMat, life: 0, maxLife: 1.35, maxInt: 26 * scale, r1: 8.5 * scale });
-
-    // 3) Subtle crisp Mach condensation shockwave dome + glowing orange-amber ground blast pressure ring
-    const domeMat = new THREE.MeshBasicMaterial({
-      color: 0xf2dfc8, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide,
-    });
-    const domeMesh = new THREE.Mesh(_sphereGeo, domeMat);
-    domeMesh.position.set(x, gy + 0.4, z);
-    domeMesh.scale.set(2.5, 1.8, 2.5);
-    domeMesh.renderOrder = 8;
-    parent.add(domeMesh);
-    domes.push({ mesh: domeMesh, mat: domeMat, life: 0, maxLife: 0.52, r0: 2.5 * scale, r1: 38 * scale });
-
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xffb85c, transparent: true, opacity: 0.68, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    });
-    const ringMesh = new THREE.Mesh(_ringGeo, ringMat);
-    ringMesh.position.set(x, gy + 0.35, z);
-    ringMesh.scale.setScalar(2.4 * scale);
-    ringMesh.renderOrder = 9;
-    parent.add(ringMesh);
-    rings.push({ mesh: ringMesh, mat: ringMat, life: 0, maxLife: 0.68, r0: 2.4 * scale, r1: 42 * scale });
-
-    // 4) Cohesive 56-billow Volumetric Hydrocarbon Mushroom Fireball (seamless base roll + continuous roaring stem + boiling cap!)
-    for (let i = 0; i < 56; i++) {
-      const a = (i / 56) * Math.PI * 2 * 3.1 + Math.random() * 0.55;
-      const tier = i < 16 ? 0 : i < 34 ? 1 : 2;   // 0 = roaring ground roll, 1 = dense continuous vertical stem, 2 = huge rolling mushroom cap
-      const rad = (tier === 0 ? 4.8 : tier === 1 ? 2.4 : 5.8) * scale * (0.25 + Math.random() * 0.78);
-      const oy = (tier === 0 ? (1.2 + Math.random() * 2.4) : tier === 1 ? (3.5 + Math.random() * 6.5) : (8.5 + Math.random() * 6.2)) * scale;
-      const spdOut = (tier === 0 ? 6.2 : tier === 1 ? 2.2 : 5.4) * scale * (0.6 + Math.random() * 0.6);
-      const spdUp = (tier === 0 ? 4.5 : tier === 1 ? 10.5 : 13.5) * scale * (0.75 + Math.random() * 0.45);
-      const col = tier === 2 ? 0xffd07a : tier === 1 ? 0xffae4a : 0xff8a30;
-      spawnPuff(x + Math.cos(a) * rad, gy + oy, z + Math.sin(a) * rad, {
-        color: col,
-        additive: i % 9 === 0,
-        s0: (5.2 + Math.random() * 3.8) * scale,
-        s1: (12.8 + Math.random() * 6.2) * scale,
-        vx: Math.cos(a) * spdOut,
-        vy: spdUp,
-        vz: Math.sin(a) * spdOut,
-        drag: 0.935,
-        maxLife: 2.3 + Math.random() * 1.4,
-        opacity: 0.94,
-      });
-    }
-
-    // 5) Towering Pitch-Black Hydrocarbon Oily Smoke Plume (48 billowing soot clouds curling densely around & above cap)
-    for (let i = 0; i < 48; i++) {
-      const a = (i / 48) * Math.PI * 2 * 2.7 + Math.random() * 0.5;
-      const rad = (2.6 + Math.random() * 8.6) * scale;
-      const immediate = i < 24;
-      const spawnSoot = function () {
-        spawnPuff(x + Math.cos(a) * rad, gy + (immediate ? (5.5 + Math.random() * 12.5) : (4.5 + Math.random() * 10.0)) * scale, z + Math.sin(a) * rad, {
-          smoke: true,
-          color: 0x161413,
-          s0: (5.8 + Math.random() * 4.2) * scale,
-          s1: (17.5 + Math.random() * 9.0) * scale,
-          vx: Math.cos(a) * (3.2 + Math.random() * 4.4) * scale,
-          vy: (8.8 + Math.random() * 7.8) * scale,
-          vz: Math.sin(a) * (3.2 + Math.random() * 4.4) * scale,
-          drag: 0.96,
-          maxLife: 7.5 + Math.random() * 5.5,
-          opacity: 0.92,
+    // 2) Multi-lobe turbulent volumetric hydrocarbon vapor cloud (staggered rising cap +
+    //    secondary ground-level vapor pocket) — gives BLEVEs an unmistakable towering silhouette
+    const V = CBZ.volfx;
+    if (V && V.blast) {
+      const s3 = scale * scale * scale;
+      // Rising upper mushroom head (spatially separated so it sculpts a towering
+      // multi-lobe silhouette with rich black soot folds rather than stacking white cores)
+      try {
+        V.blast(x + 2.1 * scale, cy + 6.4 * scale, z - 1.5 * scale, {
+          P: 2.45 * scale, kg: 34 * s3, style: "fuel", fireSize: 1.42,
+          floorY: gy, life: 6.4 * Math.sqrt(scale),
+          soot: [0.026, 0.024, 0.022], dust: [0.22, 0.20, 0.18], dustOn: false, merge: false,
         });
-      };
-      if (immediate) spawnSoot();
-      else timers.push({ t: 0.14 + (i - 24) * 0.08, fn: spawnSoot });
-    }
-
-    // 6) Flaming Metal Shards & Glowing Debris Shower (36 spinning chunks)
-    const count = Math.min(38, Math.round(28 * scale));
-    for (let i = 0; i < count; i++) {
-      if (chunks.length >= MAX_CHUNKS) {
-        const old = chunks.shift();
-        if (old && old.mesh && old.mesh.parent) old.mesh.parent.remove(old.mesh);
-      }
-      const fiery = i % 3 === 0;
-      const mesh = new THREE.Mesh(_chunkGeo, fiery ? _fieryChunkMat : _charMetalMat);
-      const sx = (0.6 + Math.random() * 1.6) * scale;
-      const sy = (0.25 + Math.random() * 0.65) * scale;
-      const sz = (0.6 + Math.random() * 1.5) * scale;
-      mesh.scale.set(sx, sy, sz);
-      mesh.position.set(x + (Math.random() - 0.5) * 3 * scale, cy + Math.random() * 2.5, z + (Math.random() - 0.5) * 3 * scale);
-      mesh.userData.fuelFx = true;
-      parent.add(mesh);
-      const a = Math.random() * Math.PI * 2;
-      const spd = (9 + Math.random() * 22) * scale;
-      chunks.push({
-        mesh: mesh,
-        vx: Math.cos(a) * spd,
-        vy: (11 + Math.random() * 19) * scale,
-        vz: Math.sin(a) * spd,
-        rx: (Math.random() - 0.5) * 11,
-        ry: (Math.random() - 0.5) * 11,
-        rz: (Math.random() - 0.5) * 11,
-        life: 0, maxLife: 4.5 + Math.random() * 3.5,
-        fiery: fiery, nextSmokeT: 0,
+      } catch (e) {}
+      // Staggered flanking vapor pocket at +0.09s
+      timers.push({
+        t: 0.09,
+        fn: function () {
+          if (!CBZ.volfx || !CBZ.volfx.blast) return;
+          try {
+            CBZ.volfx.blast(x - 3.8 * scale, cy + 1.6 * scale, z + 2.8 * scale, {
+              P: 2.1 * scale, kg: 22 * s3, style: "fuel", fireSize: 1.32,
+              floorY: gy, life: 5.6 * Math.sqrt(scale),
+              soot: [0.028, 0.026, 0.024], dust: [0.22, 0.20, 0.18], dustOn: false, merge: false,
+            });
+          } catch (e) {}
+        },
       });
+      if (V.sparks) {
+        V.sparks(x, cy + 1.0, z, Math.round(75 * scale), { speed: 24 * scale, floorY: gy, life: 0.85 });
+        V.sparks(x, cy + 1.6, z, Math.round(38 * scale), { ember: true, floorY: gy });
+      }
+      if (V.clods) {
+        V.clods(x, cy + 1.0, z, Math.round(68 * scale), {
+          speed: 25 * scale, size: 0.34 * Math.sqrt(scale), col: [0.09, 0.08, 0.08],
+          floorY: gy, cone: 0.48, hot: 0.90,
+        });
+      }
     }
 
-    // 7) Massive Giant Crater Scorch Decal + Persistent Roaring Ground Oil Fire + Secondary Blast Propagation
-    addScorchDecal(x, z, 11.5 * scale);
-    persistentFires.push({ x: x, y: gy + 0.3, z: z, radius: 5.5 * scale, life: 28, nextPuffT: 0 });
+    // 3) Real physical charred steel fragments via unified CBZ.debris (no fake floating boxes)
+    if (CBZ.debris && CBZ.debris.chips) {
+      try {
+        CBZ.debris.chips(x, cy + 0.8, z, {
+          kind: "metal", color: 0x1b1918, count: Math.round(24 * scale),
+          power: 2.1 * scale, spread: 3.4 * scale, dust: false,
+        });
+      } catch (e) {}
+    }
+
+    // 4) Crater scorch decal + real volumetric ground oil fires + secondary chain propagation
+    addScorchDecal(x, z, 11.0 * scale);
+    if (V && V.fire) {
+      try {
+        V.fire(x, gy + 0.1, z, { r: 2.4 * scale, h: 4.8 * scale, life: 28 });
+        V.fire(x + 2.2 * scale, gy + 0.1, z - 1.4 * scale, { r: 1.5 * scale, h: 3.2 * scale, life: 24 });
+        V.fire(x - 1.8 * scale, gy + 0.1, z + 1.8 * scale, { r: 1.3 * scale, h: 2.8 * scale, life: 22 });
+      } catch (e) {}
+    }
+    persistentFires.push({ x: x, y: gy + 0.3, z: z, radius: 5.5 * scale, life: 28, nextPuffT: 0, hasVolFire: !!(V && V.fire) });
     // Ignite any nearby puddles & set off nearby tankers/gas stations!
     igniteAt(x, z, 16 * scale, { byPlayer: byPlayer });
     if (!opts.noChain) {
@@ -758,10 +714,8 @@
         t: d,
         fn: function () {
           if (CBZ.cityExplosion) {
-            try { CBZ.cityExplosion(pm.x, pm.z, { power: 2.1, radius: 9, y: pm.y + 1.2, byPlayer: byPlayer }); } catch (e) {}
+            try { CBZ.cityExplosion(pm.x, pm.z, { power: 2.1, radius: 9, y: pm.y + 1.2, byPlayer: byPlayer, kind: "fuel", charge: 16 }); } catch (e) {}
           }
-          spawnPuff(pm.x, pm.y + 2.2, pm.z, { s0: 3.8, s1: 9.5, vy: 8.5, maxLife: 1.6 });
-          spawnPuff(pm.x, pm.y + 3.0, pm.z, { smoke: true, s0: 3.2, s1: 10.0, vy: 6.0, maxLife: 5.0 });
         },
       });
       delay += 0.28;
@@ -773,9 +727,8 @@
         t: delay,
         fn: function () {
           if (CBZ.cityExplosion) {
-            try { CBZ.cityExplosion(pr.x, pr.z, { power: 2.4, radius: 11, y: pr.y + 1.0, byPlayer: byPlayer }); } catch (e) {}
+            try { CBZ.cityExplosion(pr.x, pr.z, { power: 2.4, radius: 11, y: pr.y + 1.0, byPlayer: byPlayer, kind: "fuel", charge: 24 }); } catch (e) {}
           }
-          spawnPuff(pr.x, pr.y + 2.5, pr.z, { s0: 4.5, s1: 11.5, vy: 11.0, maxLife: 1.8 });
         },
       });
       delay += 0.26;
@@ -820,6 +773,7 @@
 
       // Add charred twisted pump stumps & persistent blazing fires on every pump island!
       const parent = station.group || fxParent();
+      const Vf = CBZ.volfx;
       for (let i = 0; i < pumps.length; i++) {
         const pm = pumps[i];
         const stump = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.72, 1.32), _charMetalMat);
@@ -827,10 +781,12 @@
         stump.rotation.set(0.18, 0.12 * (i ? -1 : 1), 0.22);
         stump.castShadow = true;
         if (parent) parent.add(stump);
-        persistentFires.push({ x: pm.x, y: pm.y + 0.4, z: pm.z, radius: 2.2, life: 36, nextPuffT: 0 });
+        if (Vf && Vf.fire) { try { Vf.fire(pm.x, pm.y + 0.15, pm.z, { r: 1.25, h: 2.9, life: 36 }); } catch (e) {} }
+        persistentFires.push({ x: pm.x, y: pm.y + 0.4, z: pm.z, radius: 2.2, life: 36, nextPuffT: 0, hasVolFire: !!(Vf && Vf.fire) });
       }
       if (station.propane) {
-        persistentFires.push({ x: station.propane.x, y: station.propane.y + 0.2, z: station.propane.z, radius: 1.8, life: 32, nextPuffT: 0 });
+        if (Vf && Vf.fire) { try { Vf.fire(station.propane.x, station.propane.y + 0.1, station.propane.z, { r: 1.1, h: 2.4, life: 32 }); } catch (e) {} }
+        persistentFires.push({ x: station.propane.x, y: station.propane.y + 0.2, z: station.propane.z, radius: 1.8, life: 32, nextPuffT: 0, hasVolFire: !!(Vf && Vf.fire) });
       }
 
       // Fire the MASSIVE Gas Station BLEVE right from the forecourt canopy center!
@@ -1106,18 +1062,20 @@
       f.life -= dt;
       f.nextPuffT -= dt;
       if (f.nextPuffT <= 0) {
-        f.nextPuffT = 0.11 + Math.random() * 0.08;
-        const a = Math.random() * Math.PI * 2, d = Math.random() * f.radius * 0.7;
+        f.nextPuffT = f.hasVolFire ? (0.24 + Math.random() * 0.14) : (0.14 + Math.random() * 0.08);
+        const a = Math.random() * Math.PI * 2, d = Math.random() * f.radius * 0.65;
         const fx = f.x + Math.cos(a) * d, fz = f.z + Math.sin(a) * d;
-        spawnPuff(fx, f.y + 0.8, fz, {
-          s0: 1.6 + f.radius * 0.45, s1: 3.4 + f.radius * 0.85,
-          vy: 3.8 + Math.random() * 2.5, maxLife: 0.75 + Math.random() * 0.45,
-        });
-        if (Math.random() < 0.65) {
-          spawnPuff(fx, f.y + 2.2, fz, {
-            smoke: true, s0: 2.2 + f.radius * 0.5, s1: 6.5 + f.radius * 1.2,
-            vx: (Math.random() - 0.5) * 1.5, vy: 5.2 + Math.random() * 3.0, vz: (Math.random() - 0.5) * 1.5,
-            maxLife: 4.5 + Math.random() * 3.0, opacity: 0.84,
+        if (!f.hasVolFire) {
+          spawnPuff(fx, f.y + 0.65, fz, {
+            s0: 1.2 + f.radius * 0.35, s1: 2.5 + f.radius * 0.65,
+            vy: 3.4 + Math.random() * 2.0, maxLife: 0.65 + Math.random() * 0.35, opacity: 0.82,
+          });
+        }
+        if (Math.random() < 0.72) {
+          spawnPuff(fx, f.y + 2.0, fz, {
+            smoke: true, s0: 1.8 + f.radius * 0.42, s1: 5.5 + f.radius * 1.0,
+            vx: (Math.random() - 0.5) * 1.2, vy: 4.5 + Math.random() * 2.5, vz: (Math.random() - 0.5) * 1.2,
+            maxLife: 4.5 + Math.random() * 2.8, opacity: 0.70,
           });
         }
       }

@@ -5626,31 +5626,41 @@
     _vfxTex = new THREE.Texture(cv); _vfxTex.needsUpdate = true; return _vfxTex;
   }
   const _vparts = [], _vpool = [];
-  function getVPart(additive) {
+  function getVPart(type) {
     let p = _vpool.pop();
     if (!p) {
       const m = new THREE.SpriteMaterial({ map: vfxTex(), depthWrite: false, transparent: true, opacity: 0 });
       p = new THREE.Sprite(m); p.renderOrder = 9; CBZ.scene.add(p);
     }
-    p.material.blending = additive ? THREE.AdditiveBlending : THREE.NormalBlending;
+    // Use crashfx's turbulent fbm flame/smoke textures when available so car hood
+    // fires look like real licking orange flames instead of glowing white radial orbs
+    const assets = CBZ.cityBlastPuffAssets ? CBZ.cityBlastPuffAssets() : null;
+    if (type === "fire" && assets && assets.fireTex && assets.fireTex.length) {
+      p.material.map = assets.fireTex[(Math.random() * assets.fireTex.length) | 0];
+    } else if (type !== "fire" && assets && assets.smokeB && assets.smokeB.length) {
+      p.material.map = assets.smokeB[(Math.random() * assets.smokeB.length) | 0];
+    } else {
+      p.material.map = vfxTex();
+    }
+    p.material.blending = THREE.NormalBlending;
     p.visible = true; return p;
   }
   // emit one smoke / flame / tyre puff. type: "smoke" | "fire" | "tire"
   function spawnVPart(x, y, z, type) {
     if (_vparts.length > 140) return;             // hard cap — never flood the GPU
     const fire = type === "fire";
-    const p = getVPart(fire);
+    const p = getVPart(type);
     p.position.set(x, y, z);
-    const base = type === "tire" ? 0.5 : (fire ? 0.7 : 0.9);
+    const base = type === "tire" ? 0.5 : (fire ? 0.45 : 0.85);
     p.scale.set(base, base, 1); p.material.opacity = 0;
     p.material.rotation = Math.random() * 6.28;
     _vparts.push({
       s: p, age: 0,
-      life: type === "tire" ? 0.5 + Math.random() * 0.3 : (fire ? 0.45 + Math.random() * 0.35 : 1.1 + Math.random() * 0.7),
-      base, pop: type === "tire" ? 1.4 : (fire ? 2.0 + Math.random() : 2.6 + Math.random() * 1.4),
-      vy: type === "tire" ? 0.2 : (fire ? 2.2 + Math.random() * 1.4 : 1.3 + Math.random() * 0.8),
-      vx: (Math.random() - 0.5) * (fire ? 0.5 : 1.0), vz: (Math.random() - 0.5) * (fire ? 0.5 : 1.0),
-      type, maxOp: type === "tire" ? 0.4 : (fire ? 0.95 : 0.42),
+      life: type === "tire" ? 0.5 + Math.random() * 0.3 : (fire ? 0.38 + Math.random() * 0.26 : 1.15 + Math.random() * 0.7),
+      base, pop: type === "tire" ? 1.4 : (fire ? 1.35 + Math.random() * 0.65 : 2.6 + Math.random() * 1.4),
+      vy: type === "tire" ? 0.2 : (fire ? 2.4 + Math.random() * 1.4 : 1.5 + Math.random() * 0.8),
+      vx: (Math.random() - 0.5) * (fire ? 0.45 : 0.9), vz: (Math.random() - 0.5) * (fire ? 0.45 : 0.9),
+      type, maxOp: type === "tire" ? 0.38 : (fire ? 0.82 : 0.48),
     });
   }
   function emitTireSmoke(car, side) {
@@ -5765,10 +5775,10 @@
       p.s.material.opacity = (t < 0.12 ? t / 0.12 : 1 - (t - 0.12) / 0.88) * p.maxOp;
       const col = p.s.material.color;
       if (p.type === "fire") {
-        // white-hot → orange → dark over the puff's short life
-        col.setRGB(1, 0.85 - t * 0.55, 0.25 - t * 0.22);
+        // vivid orange-amber → deep crimson-ember (never clips to a flat white orb)
+        col.setRGB(1.0 - t * 0.22, 0.58 - t * 0.44, 0.14 - t * 0.12);
       } else if (p.type === "tire") col.setRGB(0.82, 0.82, 0.84);   // burnout smoke is WHITE — vaporized rubber, not engine oil
-      else col.setRGB(0.17, 0.21, 0.2);  // grey-ish engine smoke
+      else col.setRGB(0.11, 0.11, 0.11);  // dark oily hood smoke
     }
   });
 

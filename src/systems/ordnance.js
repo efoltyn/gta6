@@ -714,6 +714,31 @@
   }
 
   function spawnFx(x, y, z, R) {
+    // Prefer the real raymarched volumetric blast shader whenever CBZ.volfx is loaded
+    const V = CBZ.volfx;
+    if (V && V.blast) {
+      const P = Math.max(1.0, Math.min(4.2, R / 9.5));
+      const kg = Math.max(3, Math.pow(Math.max(4, R) / 5.4, 3));
+      const heavy = R >= 16;
+      const cy = y + Math.max(0.7, R * 0.05);
+      V.blast(x, cy, z, {
+        P: P, kg: kg, style: heavy ? "heavy" : "blast", fireSize: heavy ? 1.4 : 1.15,
+        floorY: y, life: Math.min(8.0, 2.8 + R * 0.09),
+        soot: [0.050, 0.046, 0.044], dust: [0.35, 0.31, 0.27], dustOn: true,
+      });
+      if (V.glare) V.glare(x, cy + 0.5, z, { r: Math.min(28, 7 + R * 0.55), peak: 0.92, hold: 0.045, tau: 0.14 });
+      if (V.sparks) {
+        V.sparks(x, cy + 0.4, z, Math.min(90, Math.round(24 + R * 1.4)), { speed: Math.min(26, 12 + R * 0.35), floorY: y, life: 0.62 });
+        V.sparks(x, cy + 0.8, z, Math.min(34, Math.round(10 + R * 0.5)), { ember: true, floorY: y });
+      }
+      if (V.clods) {
+        V.clods(x, cy + 0.3, z, Math.min(80, Math.round(22 + R * 1.2)), {
+          speed: Math.min(28, 12 + R * 0.42), size: Math.min(0.45, 0.20 + R * 0.006),
+          col: [0.16, 0.14, 0.13], floorY: y, cone: 0.55, hot: heavy ? 0.55 : 0.30,
+        });
+      }
+      return;
+    }
     let e = null;
     for (let i = 0; i < fx.length; i++) if (fx[i].t < 0) { e = fx[i]; break; }
     if (!e) { e = fx[0]; for (let i = 1; i < fx.length; i++) if (fx[i].t > e.t) e = fx[i]; }

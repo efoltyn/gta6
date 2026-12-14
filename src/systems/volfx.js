@@ -194,7 +194,7 @@
         if (ric) ric(tick, { timeout: 2000 }); else setTimeout(tick, 50);
       }
     };
-    setTimeout(function () { if (ric) ric(tick, { timeout: 2000 }); else tick(null); }, 4000);
+    setTimeout(function () { if (ric) ric(tick, { timeout: 1200 }); else tick(null); }, 250);
   }
   CBZ.volNoise = {
     get done() { return noise.done; },
@@ -236,8 +236,14 @@
     "uniform vec3 uNrm; uniform vec2 uWind; uniform float uCeil;",
     // HEAVY: the stick axis a carpet's merged cloud is drawn along (xyz from
     // uC, 0 for one bomb), the newest fireball's seat, and the heavy look
-    // (dust share of the cloud, fine octave on, time scale, spare)
+    // (dust share of the cloud, fine octave on, time scale, stalk weight)
     "uniform vec3 uSeg; uniform vec3 uFC; uniform vec4 uHv;",
+    // Per-explosion-class visual archetype:
+    //   x: fireBoost  (0.65 grenade .. 1.0 rpg .. 1.65 car/aircraft .. 1.9 fuel BLEVE)
+    //   y: riseStretch (buoyant vertical elongation for fuel/aircraft plumes)
+    //   z: jetPush    (directional outward thrust along uNrm for C4 / wall hits)
+    //   w: dustShare  (0.06 fuel .. 0.45 rpg .. 0.65 grenade/c4/heavy ground burst)
+    "uniform vec4 uStyle;",
     "#ifdef HEAVY",
     "uniform mat4 projectionMatrix;",
     "#endif",
@@ -268,16 +274,21 @@
     "  float b = vn(q * 1.7 + 7.3);",
     "  return vec4(a, b, a * 0.5 + b * 0.5, 1.0);",
     "}",
+    "float smax(float a, float b, float k) { float h = clamp(0.5 + 0.5 * (a - b) / k, 0.0, 1.0); return mix(b, a, h) + k * h * (1.0 - h); }",
+    // Physically calibrated blackbody fire ramp: deep ember crimson -> rich
+    // fiery orange -> luminous amber-gold -> incandescent core only at x > 0.88.
     "vec3 heatCol(float x) {",
-    "  vec3 c = mix(vec3(0.0), vec3(0.55, 0.05, 0.01), smoothstep(0.03, 0.2, x));",
-    "  c = mix(c, vec3(1.0, 0.30, 0.04), smoothstep(0.2, 0.45, x));",
-    "  c = mix(c, vec3(1.0, 0.66, 0.22), smoothstep(0.45, 0.72, x));",
-    "  c = mix(c, vec3(1.0, 0.95, 0.84), smoothstep(0.72, 1.0, x));",
+    "  vec3 c = mix(vec3(0.0), vec3(0.45, 0.025, 0.002), smoothstep(0.02, 0.20, x));",
+    "  c = mix(c, vec3(1.10, 0.20, 0.008), smoothstep(0.20, 0.48, x));",
+    "  c = mix(c, vec3(1.45, 0.56, 0.045), smoothstep(0.48, 0.76, x));",
+    "  c = mix(c, vec3(1.75, 1.08, 0.24), smoothstep(0.76, 0.92, x));",
+    "  c = mix(c, vec3(2.25, 1.95, 1.30), smoothstep(0.92, 1.0, x));",
     "  return c;",
     "}",
     "vec3 smokeCentre() {",
     "  float wallMask = step(0.5, dot(uNrm, uNrm)) * (1.0 - smoothstep(0.5, 0.85, abs(uNrm.y)));",
-    "  float outPush = mix(uBall.x * 0.35, uBall.x * 0.55 + min(uBall.z * 0.45, uBall.x * 1.45), wallMask);",
+    "  float jetOut = uStyle.z * (uBall.x * 0.65 + min(uBall.z * 0.52, uBall.x * 1.65));",
+    "  float outPush = mix(uBall.x * 0.32, uBall.x * 0.55 + min(uBall.z * 0.48, uBall.x * 1.55) + jetOut, wallMask);",
     "  return uNrm * outPush + vec3(uWind.x * uT * 0.28, uBall.w, uWind.y * uT * 0.28);",
     "}",
     // Singularity-free Cartesian Hill-vortex advection: core rises, crown rolls
@@ -287,46 +298,71 @@
     "  float invR = 1.0 / max(rs, 0.5);",
     "  vec3 dn = d * invR;",
     "  float r2 = dot(dn.xz, dn.xz);",
-    "  vec3 adv = vec3(dn.x * dn.y * 0.65, -(0.55 - 0.62 * clamp(r2, 0.0, 1.6)), dn.z * dn.y * 0.65) * rs * rollAmt;",
+    "  vec3 adv = vec3(dn.x * dn.y * 0.72, -(0.58 - 0.66 * clamp(r2, 0.0, 1.6)), dn.z * dn.y * 0.72) * rs * rollAmt;",
     "  return (d - adv + along + windScroll) / eddyScale + seed;",
     "}",
-    // blast envelope: ~1 at the core, 0 at the skin, negative outside; .y = dust share
+    // Multi-lobe asymmetric explosive envelope (~1 at core, 0 at skin, <0 outside; .y = dust surge share)
     "vec2 envBlast(vec3 q) {",
     "  float hs = dot(uSeg, uSeg) > 1e-4 ? clamp(dot(q, uSeg) / dot(uSeg, uSeg), 0.0, 1.0) : 0.0;",
     "  q -= uSeg * hs;",
     "  vec3 sc = smokeCentre();",
-    "  vec3 d = q - sc;",
-    "  d.y /= max(0.35, 1.0 - 0.5 * uSmoke.z); d.xz /= 1.0 + 0.7 * uSmoke.z;",
-    "  float e = 1.0 - length(d) / uBall.z;",
-    // Secondary offset billow lobe seeded per blast so the plume silhouette is organic, not one symmetric sphere
+    "  float rs = uBall.z;",
+    "  float stretchY = 1.0 + uStyle.y * 0.42;",
+    "  float sqY = max(0.35, (1.0 - 0.5 * uSmoke.z) * stretchY);",
+    "  float sqXZ = 1.0 + 0.7 * uSmoke.z;",
+    "  vec3 d0 = q - sc;",
+    "  d0.y /= sqY; d0.xz /= sqXZ;",
+    "  float e = 1.0 - length(d0) / rs;",
+    // Three seeded asymmetric billowing shoulders & turbulent base lobes -> chaotic
+    // multi-lobe explosive silhouette instead of a single symmetric sphere/peanut.
     "  float ang = uSeed * 6.283185;",
-    "  vec3 off2 = vec3(cos(ang) * 0.42, -0.20, sin(ang) * 0.42) * uBall.z;",
-    "  vec3 dL = q - (sc + off2);",
-    "  dL.y /= max(0.4, 1.0 - 0.4 * uSmoke.z);",
-    "  float eL = (1.0 - length(dL) / (uBall.z * 0.78)) - 0.08;",
-    "  e = max(e, eL);",
-    // Optional rising stalk (detaches over time via uHv.w; 0 on vertical facade hits)
+    "  vec3 off1 = vec3(cos(ang) * 0.44, -0.14 + uStyle.y * 0.16, sin(ang) * 0.44) * rs;",
+    "  vec3 d1 = q - (sc + off1);",
+    "  d1.y /= max(0.4, (1.0 - 0.4 * uSmoke.z) * (1.0 + uStyle.y * 0.25));",
+    "  float e1 = (1.0 - length(d1) / (rs * 0.76)) - 0.05;",
+    "  float ang2 = ang + 2.28;",
+    "  vec3 off2 = vec3(cos(ang2) * 0.40, 0.18 + uStyle.y * 0.24, sin(ang2) * 0.40) * rs;",
+    "  vec3 d2 = q - (sc + off2);",
+    "  d2.y /= max(0.45, 1.0 - 0.35 * uSmoke.z);",
+    "  float e2 = (1.0 - length(d2) / (rs * 0.70)) - 0.06;",
+    "  float ang3 = ang + 4.35;",
+    "  vec3 off3 = vec3(cos(ang3) * 0.34, -0.34, sin(ang3) * 0.34) * rs;",
+    "  vec3 d3 = q - (sc + off3);",
+    "  d3.xz /= 1.0 + 0.25 * uSmoke.z;",
+    "  float e3 = (1.0 - length(d3) / (rs * 0.64)) - 0.08;",
+    "  e = smax(e, e1, 0.22);",
+    "  e = smax(e, e2, 0.20);",
+    "  e = smax(e, e3, 0.20);",
+    // Directional outward jet lobe along uNrm (C4 wall breaches & facade hits)
+    "  float wallMask = step(0.5, dot(uNrm, uNrm)) * (1.0 - smoothstep(0.5, 0.85, abs(uNrm.y)));",
+    "  if (wallMask > 0.5 && uStyle.z > 0.05) {",
+    "    vec3 dJet = q - (sc + uNrm * (rs * (0.45 + 0.42 * uStyle.z)));",
+    "    float eJet = (1.0 - length(dJet) / (rs * (0.58 + 0.22 * uStyle.z))) - 0.05;",
+    "    e = smax(e, eJet, 0.22);",
+    "  }",
+    // Buoyant rising stem / fuel chimney (detaches over time via uHv.w; 0 on wall hits)
     "  float stalkW = uHv.w;",
     "  if (stalkW > 0.01) {",
     "    float h = clamp(dot(q, sc) / max(dot(sc, sc), 1e-3), 0.0, 1.0);",
-    "    float es = (1.0 - length(q - sc * h) / (uBall.z * 0.36)) * (0.65 + 0.35 * h);",
-    "    e = max(e, es - 0.35 - (1.0 - stalkW) * 1.15);",
+    "    float stemR = rs * (0.40 + 0.14 * uStyle.y) * (1.18 - 0.32 * h);",
+    "    float es = (1.0 - length(q - sc * h) / stemR) * (0.68 + 0.32 * h);",
+    "    e = smax(e, es - 0.28 - (1.0 - stalkW) * 1.15, 0.18);",
     "  }",
     // Restrain smoke from ballooning deep behind a struck vertical building wall
-    "  float wallMask = step(0.5, dot(uNrm, uNrm)) * (1.0 - smoothstep(0.5, 0.85, abs(uNrm.y)));",
     "  if (wallMask > 0.5) {",
     "    float behind = -dot(q, uNrm);",
-    "    e -= smoothstep(0.65, 2.2, behind) * 1.65;",
+    "    e -= smoothstep(0.55, 2.0, behind) * 1.75;",
     "  }",
+    // Turbulent ground shock-dust rolling torus (NO flat circular flour pancake!)
     "  float dw = 0.0;",
     "  if (uSmoke.w > 0.001) {",
     "    float rho = length(q.xz); float yy = q.y - uHeat.w;",
-    "    vec2 m = vec2((rho - uShock.z) / max(uShock.z * 0.45, 0.4), yy / uShock.w - 0.35);",
-    "    float ring = 1.0 - length(m);",
-    "    float disc = min(1.0 - rho / (uShock.z + 0.2), 1.0 - yy / (uShock.w * 0.7)) * 0.55;",
-    "    float ed = max(ring, disc) - (1.0 - uSmoke.w) * 1.4;",
-    "    if (wallMask > 0.5) ed -= smoothstep(0.5, 1.8, -dot(q, uNrm)) * 1.6;",
-    "    dw = smoothstep(-0.1, 0.25, ed - e);",
+    "    float rTube = max(uShock.z * 0.28, 0.42);",
+    "    vec2 m = vec2((rho - uShock.z) / rTube, (yy - uShock.w * 0.36) / max(uShock.w * 0.62, 0.24));",
+    "    float ring = (1.0 - length(m)) * smoothstep(uShock.z * 0.22, uShock.z * 0.68, rho);",
+    "    float ed = ring - (1.0 - uSmoke.w) * 1.35 - smoothstep(uShock.w * 1.15, uShock.w * 1.9, yy) * 0.9;",
+    "    if (wallMask > 0.5) ed -= smoothstep(0.45, 1.6, -dot(q, uNrm)) * 1.6;",
+    "    dw = smoothstep(-0.08, 0.28, ed - e);",
     "    e = max(e, ed);",
     "  }",
     "  return vec2(e, dw);",
@@ -357,7 +393,7 @@
     // the step is the cloud's scale, not the box's (the box also holds the
     // dust skirt, which is wide and low): fine where the cloud is, skipped
     // fast where it is not
-    "  stepL = min(stepL, uBall.z * 0.13);",
+    "  stepL = min(stepL, uBall.z * 0.11);",
     "  t = t0 + stepL * jit;",
     // ---------------- THE HEAVY BLAST (a bomb, a cruise missile's warhead) ---
     // Same field as the light blast, drawn as a cloud that is metres to tens of
@@ -374,67 +410,80 @@
     "    float cosT = dot(rd, Lk);",
     "    float ph = 0.58 + 1.05 * pow(max(cosT, 0.0), 7.0) + 0.25 * max(-cosT, 0.0);",
     "    float rs = uBall.z;",
-    "    float eddyScale = mix(uBall.x * 2.1, rs * 1.85, 0.48) + 0.55;",
-    "    vec3 windScroll = vec3(-uWind.x, -0.35, -uWind.y) * (uT * 0.16 / ts);",
+    "    float eddyScale = mix(uBall.x * 1.85, rs * 1.65, 0.48) + 0.45;",
+    "    vec3 windScroll = vec3(-uWind.x, -0.45, -uWind.y) * (uT * 0.18 / ts);",
     "    float ageThin = 1.0 - uSmoke.y;",
-    "    float erode = ageThin * 0.56;",
-    "    float fadeK = smoothstep(0.0, 0.16, uSmoke.y) * (0.25 + 0.75 * uSmoke.y);",
+    "    float erode = ageThin * 0.54;",
+    "    float fadeK = smoothstep(0.0, 0.16, uSmoke.y) * (0.28 + 0.72 * uSmoke.y);",
     "    float tW = 0.0; float wSum = 0.0;",
     "    for (int i = 0; i < 96; i++) {",
-    "      if (float(i) >= n * 2.0 || T < 0.02) break;",
+    "      if (float(i) >= n * 2.0 || T < 0.018) break;",
     "      vec3 q = ro + rd * t - uC;",
     "      vec2 ev = envBlast(q);",
-    "      if (ev.x > -0.38) {",
+    "      if (ev.x > -0.42) {",
     "        float hs = dot(uSeg, uSeg) > 1e-4 ? clamp(dot(q, uSeg) / dot(uSeg, uSeg), 0.0, 1.0) : 0.0;",
     "        vec3 along = uSeg * hs;",
     "        vec3 d = q - along - sc;",
     "        vec3 c = smokeCoord(d, along, rs, rollAmt, eddyScale, windScroll, seed);",
     "        vec4 n1 = noise4(c);",
-    "        float base = ev.x + (n1.r - 0.5) * 0.95 + (n1.g - 0.5) * 0.34;",
+    "        float base = ev.x + (n1.r - 0.5) * 1.08 + (n1.g - 0.5) * 0.40;",
+    // Break up the ground dust surge aggressively into churning wisps, never a flat disc
+    "        if (ev.y > 0.15) base -= ev.y * ((0.55 - n1.g) * 0.72 + 0.18);",
     "        if (base - erode > -0.14) {",
-    "          vec4 n2 = noise4(c * 2.8 + vec3(0.37, 0.11 - uT * 0.04 / ts, 0.73));",
-    "          float det = (n2.r - 0.5) * 0.38 + (n2.g - 0.5) * 0.20;",
-    "          if (uHv.y > 0.5 && base < 0.42) { vec4 n3 = noise4(c * 7.5 + vec3(0.71, 0.29 - uT * 0.06 / ts, 0.13)); det += (n3.g - 0.5) * 0.16 + (n3.b - 0.5) * 0.08; }",
-    "          float b2 = base - erode + det * (1.0 - smoothstep(0.18, 0.72, base) * 0.65);",
-    "          float edgeHi = mix(0.24, 0.54, ageThin);",
-    "          float dens = smoothstep(-0.04, edgeHi, b2) * (0.48 + 0.52 * smoothstep(0.08, 0.55, b2)) * fadeK;",
+    "          vec4 n2 = noise4(c * 2.85 + vec3(0.37, 0.11 - uT * 0.05 / ts, 0.73));",
+    "          float det = (n2.r - 0.5) * 0.42 + (n2.g - 0.5) * 0.24;",
+    "          if (uHv.y > 0.5 && base < 0.45) { vec4 n3 = noise4(c * 7.2 + vec3(0.71, 0.29 - uT * 0.07 / ts, 0.13)); det += (n3.g - 0.5) * 0.18 + (n3.b - 0.5) * 0.10; }",
+    "          float b2 = base - erode + det * (1.0 - smoothstep(0.20, 0.75, base) * 0.60);",
+    "          float edgeHi = mix(0.20, 0.52, ageThin);",
+    "          float dens = smoothstep(-0.03, edgeHi, b2) * (0.55 + 0.45 * smoothstep(0.06, 0.52, b2)) * fadeK;",
+    "          if (ev.y > 0.25) dens *= mix(1.0, 0.52 * (0.45 + 0.75 * n2.g), ev.y);",
     "          float a = 1.0 - exp(-dens * uSmoke.x * stepL);",
     "          if (a > 0.002) {",
     // the cloud's own shadow: two envelope taps toward the light
     "            float o1 = envBlast(q + Lk * rs * 0.5).x;",
     "            float o2 = envBlast(q + Lk * rs * 1.25).x;",
-    "            float big = max(o1 + 0.3 - erode, 0.0) * 1.4 + max(o2 + 0.3 - erode, 0.0) * 0.9;",
+    "            float big = max(o1 + 0.32 - erode, 0.0) * 1.45 + max(o2 + 0.30 - erode, 0.0) * 0.95;",
     // the lump's own shadow: the density one short step toward the light
     "            vec3 q2 = q + Lk * rs * 0.15;",
     "            float e2 = envBlast(q2).x;",
     "            float h2 = dot(uSeg, uSeg) > 1e-4 ? clamp(dot(q2, uSeg) / dot(uSeg, uSeg), 0.0, 1.0) : 0.0;",
     "            vec3 d2 = q2 - uSeg * h2 - sc;",
     "            vec4 nl = noise4(smokeCoord(d2, uSeg * h2, rs, rollAmt, eddyScale, windScroll, seed));",
-    "            float bl = e2 - erode + (nl.r - 0.5) * 0.95 + (nl.g - 0.5) * 0.34;",
-    "            float loc = max(bl, 0.0) * 2.1;",
-    "            float Ts = exp(-(big + loc) * 1.55);",
-    // what the multiply-scattered light still carries into the shadow side
-    "            float ms = 0.36 * exp(-(big + loc) * 0.38);",
+    "            float bl = e2 - erode + (nl.r - 0.5) * 1.08 + (nl.g - 0.5) * 0.40;",
+    "            float loc = max(bl, 0.0) * 2.35;",
+    "            float Ts = exp(-(big + loc) * 1.65);",
+    "            float ms = 0.34 * exp(-(big + loc) * 0.40);",
     "            float up = clamp(0.5 + 0.5 * (q.y - sc.y) / rs, 0.0, 1.0);",
-    "            float occ = exp(-max(ev.x, 0.0) * 1.4);",
-    // Spatial separation: darker detonation soot in the turbulent core,
-    // lighter wall/ground masonry dust around the outer billow and wisps.
-    "            float coreDark = smoothstep(0.10, 0.62, base + (n2.r - 0.5) * 0.35) * (1.0 - ev.y) * (1.0 - ageThin * 0.55);",
-    "            float dustFrac = clamp(mix(uHv.x + 0.24, uHv.x * 0.42, coreDark) + ev.y * 0.72 + ageThin * 0.22, 0.0, 1.0);",
+    "            float occ = exp(-max(ev.x, 0.0) * 1.5);",
+    // Spatial separation: pitch-black hydrocarbon soot for fuel blasts, darker
+    // detonation soot in the turbulent core, lighter masonry/earth dust on the
+    // outer billow and ground surge.
+    "            float coreDark = smoothstep(0.08, 0.58, base + (n2.r - 0.5) * 0.35) * (1.0 - ev.y) * (1.0 - ageThin * 0.50);",
+    "            float dustBase = uStyle.w;",
+    "            float dustFrac = clamp(mix(dustBase + 0.18 * (1.0 - clamp(uStyle.x - 1.0, 0.0, 1.0)), dustBase * 0.32, coreDark) + ev.y * 0.85 + ageThin * 0.18 * dustBase, 0.0, 1.0);",
     "            vec3 alb = mix(uSoot, uDust, dustFrac);",
-    "            vec3 amb = mix(uGnd * 1.15, uAmb * 1.08, up) * (0.48 + 0.52 * occ);",
+    "            vec3 amb = mix(uGnd * 1.08, uAmb * 1.05, up) * (0.44 + 0.56 * occ);",
     "            vec3 fq = q - uFC;",
-    "            float fl = uHeat.z / (1.0 + dot(fq, fq) / (uBall.x * uBall.x + 0.3));",
-    "            float powder = 1.0 - exp(-dens * 3.8);",
-    "            vec3 lit = alb * (uKeyCol * (Ts * ph * 2.15 + ms) * (0.62 + 0.38 * powder) + amb + vec3(1.0, 0.42, 0.1) * fl);",
-    // the fireball: turbulent, not a lamp. White-hot cells, orange tongues,
-    // and the detonation soot closing over it in streaks as it cools
-    "            float rf = length(fq) + (n1.r - 0.5) * uBall.x * 0.8;",
-    "            float hot = uBall.y * (1.0 - smoothstep(uBall.x * 0.25, uBall.x * 1.05, rf)) * (0.7 + 0.6 * n2.g);",
-    "            hot = max(hot, uHeat.y * smoothstep(0.3, 0.85, base + (n1.g - 0.5) * 0.6) * (1.0 - ev.y) * exp(-length(fq) / (uBall.x * 1.6 + 1.0)));",
-    "            float sootIn = smoothstep(0.42, 0.62, n2.r * 0.7 + n1.b * 0.3 + 0.55 * (1.0 - uBall.y));",
-    "            hot = clamp(hot * (1.0 - 0.85 * sootIn), 0.0, 1.0);",
-    "            vec3 em = heatCol(hot) * uHeat.x * hot * (0.35 + hot * 1.7);",
+    "            float fDist2 = dot(fq, fq) / (uBall.x * uBall.x + 0.35);",
+    "            float fl = uHeat.z / (1.0 + fDist2 * 0.75);",
+    "            float powder = 1.0 - exp(-dens * 4.0);",
+    "            vec3 lit = alb * (uKeyCol * (Ts * ph * 2.15 + ms) * (0.58 + 0.42 * powder) + amb) + (alb * 0.7 + vec3(0.06)) * vec3(1.0, 0.36, 0.05) * fl;",
+    // Turbulent boiling fireball: incandescent amber-gold crevices & glowing
+    // orange hearts folded inside thick rolling pitch-black hydrocarbon soot!
+    "            vec3 fRel = fq; fRel.y /= 1.0 + uStyle.y * 0.48;",
+    "            float rf = length(fRel) + (n1.r - 0.5) * uBall.x * 0.95 + (n2.g - 0.5) * uBall.x * 0.48;",
+    "            float fireCell = 0.52 + 0.58 * n2.g + 0.28 * n1.r;",
+    "            float hot = uBall.y * (1.0 - smoothstep(uBall.x * 0.16, uBall.x * 1.14, rf)) * fireCell * (0.76 + 0.22 * uStyle.x);",
+    // Glowing interior fissures & crevices inside the rising turbulent cloud
+    "            float crevice = smoothstep(0.28, 0.82, base + (n1.g - 0.5) * 0.68 + (n2.g - 0.5) * 0.44) * (1.0 - ev.y);",
+    "            float fReach = exp(-length(fRel) / (uBall.x * (1.28 + 0.45 * uStyle.x) + 1.0));",
+    "            hot = max(hot, uHeat.y * crevice * fReach * (0.72 + 0.34 * uStyle.x));",
+    // Billowing pitch-black soot shells wrapping around outer cooler lobes — gives
+    // deep photographic contrast instead of a flat white-clipped glowing sphere!
+    "            float outerRim = smoothstep(0.36, 1.02, rf / max(uBall.x, 0.4));",
+    "            float sootIn = smoothstep(0.30, 0.66, n2.r * 0.58 + n1.b * 0.28 + outerRim * 0.34 + (0.58 - 0.14 * clamp(uStyle.x - 1.0, 0.0, 1.0)) * (1.0 - uBall.y));",
+    "            hot = clamp(hot * (1.0 - 0.88 * sootIn), 0.0, 1.0);",
+    "            vec3 em = heatCol(hot) * uHeat.x * hot * (0.52 + hot * 1.05);",
     "            float wgt = T * a;",
     "            acc += wgt * lit; accE += wgt * em;",
     "            tW += wgt * t; wSum += wgt;",
@@ -443,70 +492,96 @@
     "        }",
     "        t += stepL;",
     "      } else {",
-    "        t += stepL * (1.0 + clamp((-ev.x - 0.38) * 4.0, 0.0, 6.0));",
+    "        t += stepL * (1.0 + clamp((-ev.x - 0.42) * 4.2, 0.0, 6.5));",
     "      }",
     "      if (t > t1) break;",
     "    }",
     "    if (wSum > 1e-4) tHit = tW / wSum;",
-    // the pressure wave: a faint pale shell racing out for a few frames
+    // the pressure wave: a crisp subtle refractive condensation shell for the first frames
     "    if (uShock.y > 0.002) {",
     "      vec2 hsh = sphereHit(ro, rd, uC + uFC, uShock.x);",
     "      float th = hsh.x > 0.0 ? hsh.x : hsh.y;",
     "      if (th > t0 && th < t1) {",
     "        vec3 nrm = (ro + rd * th - uC - uFC) / uShock.x;",
     "        float limb = 1.0 - abs(dot(rd, nrm));",
-    "        float sa = uShock.y * limb * limb * limb;",
-    "        acc += T * (uAmb * 1.4 + uKeyCol * 0.4 + uDust * 0.5) * sa;",
+    "        float sa = uShock.y * pow(limb, 3.6);",
+    "        acc += T * (uAmb * 1.25 + uKeyCol * 0.35 + uDust * 0.35) * sa;",
     "        T *= 1.0 - sa;",
     "      }",
     "    }",
     "  }",
     "#else",
     "  if (uMode < 0.5) {",
-    // ---------------- THE BLAST ----------------
+    // ---------------- THE STANDARD VOLUMETRIC BLAST ----------------
+    // Adaptive fine stepping inside the cloud + full 2-octave cauliflower
+    // sculpting + local lump self-shadowing + turbulent soot-veined fireball!
     "    vec3 sc = smokeCentre();",
-    "    vec3 fc = uNrm * uBall.x * 0.25;",
-    "    float rollAmt = 1.05 * (1.0 - exp(-uT / 1.8));",
-    "    float eddyScale = mix(uBall.x * 2.2, uBall.z * 2.0, 0.5) + 0.5;",
-    "    vec3 windScroll = vec3(-uWind.x, -0.35, -uWind.y) * (uT * 0.16);",
+    "    float wallMask = step(0.5, dot(uNrm, uNrm)) * (1.0 - smoothstep(0.5, 0.85, abs(uNrm.y)));",
+    "    vec3 fc = uNrm * (uBall.x * (0.24 + 0.32 * uStyle.z * wallMask)) + vec3(0.0, uBall.w * (0.35 + 0.25 * uStyle.y), 0.0);",
+    "    float rs = uBall.z;",
+    "    stepL = min(stepL, rs * 0.145);",
+    "    t = t0 + stepL * jit;",
+    "    float rollAmt = 1.12 * (1.0 - exp(-uT / 1.65));",
+    "    float eddyScale = mix(uBall.x * 1.75, rs * 1.60, 0.48) + 0.38;",
+    "    vec3 windScroll = vec3(-uWind.x, -0.45, -uWind.y) * (uT * 0.18);",
     "    float ageThin = 1.0 - uSmoke.y;",
     "    float erode = ageThin * 0.52;",
-    "    float fadeK = smoothstep(0.0, 0.16, uSmoke.y) * (0.28 + 0.72 * uSmoke.y);",
-    "    for (int i = 0; i < 40; i++) {",
-    "      if (float(i) >= n || T < 0.03) break;",
+    "    float fadeK = smoothstep(0.0, 0.15, uSmoke.y) * (0.28 + 0.72 * uSmoke.y);",
+    "    vec3 Lk = uKeyDir;",
+    "    float cosT = dot(rd, Lk);",
+    "    float ph = 0.60 + 0.95 * pow(max(cosT, 0.0), 6.0) + 0.22 * max(-cosT, 0.0);",
+    "    for (int i = 0; i < 64; i++) {",
+    "      if (float(i) >= n * 1.8 || T < 0.02) break;",
     "      vec3 q = ro + rd * t - uC;",
     "      vec2 ev = envBlast(q);",
-    "      if (ev.x > -0.32) {",
+    "      if (ev.x > -0.38) {",
     "        vec3 d = q - sc;",
-    "        vec3 c = smokeCoord(d, vec3(0.0), uBall.z, rollAmt, eddyScale, windScroll, seed);",
+    "        vec3 c = smokeCoord(d, vec3(0.0), rs, rollAmt, eddyScale, windScroll, seed);",
     "        vec4 n1 = noise4(c);",
-    "        float base = ev.x + (n1.r - 0.5) * 0.95 + (n1.g - 0.5) * 0.35;",
-    "        if (base - erode > -0.04) {",
-    "          float dens = smoothstep(-0.04, mix(0.32, 0.58, ageThin), base - erode);",
-    "          if (base < 0.45) { vec4 n2 = noise4(c * 3.0 + vec3(0.37, 0.11 - uT * 0.04, 0.73)); dens *= 0.42 + 0.88 * n2.g; }",
-    "          dens *= fadeK;",
+    "        float base = ev.x + (n1.r - 0.5) * 1.05 + (n1.g - 0.5) * 0.38;",
+    "        if (ev.y > 0.15) base -= ev.y * ((0.55 - n1.g) * 0.72 + 0.18);",
+    "        if (base - erode > -0.10) {",
+    "          vec4 n2 = noise4(c * 2.85 + vec3(0.37, 0.11 - uT * 0.05, 0.73));",
+    "          float det = (n2.r - 0.5) * 0.40 + (n2.g - 0.5) * 0.22;",
+    "          float b2 = base - erode + det * (1.0 - smoothstep(0.20, 0.72, base) * 0.58);",
+    "          float dens = smoothstep(-0.03, mix(0.24, 0.54, ageThin), b2) * (0.52 + 0.48 * smoothstep(0.06, 0.50, b2)) * fadeK;",
+    "          if (ev.y > 0.25) dens *= mix(1.0, 0.50 * (0.45 + 0.75 * n2.g), ev.y);",
     "          float a = 1.0 - exp(-dens * uSmoke.x * stepL);",
-    "          if (a > 0.001) {",
-    // the smoke: rich 2-octave sunlit billowing cloud (never a flat dark smudge)
-    "            float o1 = envBlast(q + uKeyDir * uBall.z * 0.55).x;",
-    "            float o2 = envBlast(q + uKeyDir * uBall.z * 1.15).x;",
-    "            float Ts = exp(-(max(o1 + 0.3, 0.0) * 1.9 + max(o2 + 0.25, 0.0) * 0.9 + dens * 0.85));",
-    "            float ms = 0.28 * exp(-max(o1 + 0.3, 0.0) * 0.45);",
-    "            float up = clamp(0.5 + 0.5 * (q.y - sc.y) / uBall.z, 0.0, 1.0);",
-    "            float powder = 1.0 - exp(-dens * 3.5);",
-    "            vec3 sootAlb = max(uSoot, vec3(0.14, 0.132, 0.124));",
-    "            vec3 alb = mix(sootAlb, uDust, clamp(ev.y * 0.85 + 0.18 * (1.0 - dens), 0.0, 1.0));",
-    "            vec3 amb = mix(uGnd * 1.05, uAmb, up) * (0.48 + 0.52 * (1.0 - dens));",
+    "          if (a > 0.002) {",
+    // Two-tap envelope shadow + short local lump self-shadow -> sculptural sunlit crowns & dark crevices
+    "            float o1 = envBlast(q + Lk * rs * 0.50).x;",
+    "            float o2 = envBlast(q + Lk * rs * 1.15).x;",
+    "            float big = max(o1 + 0.30 - erode, 0.0) * 1.45 + max(o2 + 0.28 - erode, 0.0) * 0.90;",
+    "            vec3 q2 = q + Lk * rs * 0.16;",
+    "            float e2 = envBlast(q2).x;",
+    "            vec4 nl = noise4(smokeCoord(q2 - sc, vec3(0.0), rs, rollAmt, eddyScale, windScroll, seed));",
+    "            float loc = max(e2 - erode + (nl.r - 0.5) * 1.05 + (nl.g - 0.5) * 0.38, 0.0) * 2.2;",
+    "            float Ts = exp(-(big + loc) * 1.60);",
+    "            float ms = 0.32 * exp(-(big + loc) * 0.42);",
+    "            float up = clamp(0.5 + 0.5 * (q.y - sc.y) / rs, 0.0, 1.0);",
+    "            float occ = exp(-max(ev.x, 0.0) * 1.45);",
+    "            float powder = 1.0 - exp(-dens * 3.8);",
+    // Respect pitch-black soot for fuel/car/aircraft blasts (no artificial 0.14 grey floor!)
+    "            float coreDark = smoothstep(0.10, 0.58, base + (n2.r - 0.5) * 0.35) * (1.0 - ev.y) * (1.0 - ageThin * 0.50);",
+    "            float dustBase = uStyle.w;",
+    "            float dustFrac = clamp(mix(dustBase + 0.16 * (1.0 - clamp(uStyle.x - 1.0, 0.0, 1.0)), dustBase * 0.32, coreDark) + ev.y * 0.85 + ageThin * 0.16 * dustBase, 0.0, 1.0);",
+    "            vec3 alb = mix(uSoot, uDust, dustFrac);",
+    "            vec3 amb = mix(uGnd * 1.06, uAmb * 1.04, up) * (0.44 + 0.56 * occ);",
     "            vec3 fq = q - fc;",
     "            float fl = uHeat.z / (1.0 + dot(fq, fq) / (uBall.x * uBall.x + 0.3));",
-    "            vec3 lit = alb * (uKeyCol * (Ts * 1.85 + ms) * (0.65 + 0.35 * powder) + amb + vec3(1.0, 0.44, 0.12) * fl);",
-    // the fireball: white-hot, then orange, then gone; afterwards a little
-    // glow left deep in the core, broken up by the soot
-    "            float rf = length(fq) + (n1.r - 0.5) * uBall.x * 0.7;",
-    "            float hot = uBall.y * (1.0 - smoothstep(uBall.x * 0.3, uBall.x * 1.05, rf));",
-    "            hot = max(hot, uHeat.y * smoothstep(0.3, 0.85, base + (n1.g - 0.5) * 0.6) * (1.0 - ev.y));",
-    "            hot = clamp(hot, 0.0, 1.0);",
-    "            vec3 em = heatCol(hot) * uHeat.x * hot * (0.35 + hot * 1.7);",
+    "            vec3 lit = alb * (uKeyCol * (Ts * ph * 2.05 + ms) * (0.60 + 0.40 * powder) + amb) + (alb * 0.65 + vec3(0.06)) * vec3(1.0, 0.36, 0.05) * fl;",
+    // Turbulent boiling fireball with vivid amber-orange crevices & dark soot folds
+    "            vec3 fRel = fq; fRel.y /= 1.0 + uStyle.y * 0.45;",
+    "            float rf = length(fRel) + (n1.r - 0.5) * uBall.x * 0.92 + (n2.g - 0.5) * uBall.x * 0.44;",
+    "            float fireCell = 0.54 + 0.56 * n2.g + 0.26 * n1.r;",
+    "            float hot = uBall.y * (1.0 - smoothstep(uBall.x * 0.16, uBall.x * 1.14, rf)) * fireCell * (0.78 + 0.24 * uStyle.x);",
+    "            float crevice = smoothstep(0.26, 0.80, base + (n1.g - 0.5) * 0.64 + (n2.g - 0.5) * 0.40) * (1.0 - ev.y);",
+    "            float fReach = exp(-length(fRel) / (uBall.x * (1.25 + 0.45 * uStyle.x) + 0.9));",
+    "            hot = max(hot, uHeat.y * crevice * fReach * (0.72 + 0.34 * uStyle.x));",
+    "            float outerRim = smoothstep(0.38, 1.02, rf / max(uBall.x, 0.35));",
+    "            float sootIn = smoothstep(0.32, 0.66, n2.r * 0.58 + n1.b * 0.28 + outerRim * 0.30 + (0.58 - 0.14 * clamp(uStyle.x - 1.0, 0.0, 1.0)) * (1.0 - uBall.y));",
+    "            hot = clamp(hot * (1.0 - 0.86 * sootIn), 0.0, 1.0);",
+    "            vec3 em = heatCol(hot) * uHeat.x * hot * (0.52 + hot * 1.08);",
     "            acc += T * a * lit; accE += T * a * em;",
     "            T *= 1.0 - a;",
     "            if (tHit < 0.0 && T < 0.6) tHit = t;",
@@ -514,68 +589,71 @@
     "        }",
     "        t += stepL;",
     "      } else {",
-    "        t += stepL * (1.0 + clamp((-ev.x - 0.3) * 2.0, 0.0, 2.0));",
+    "        t += stepL * (1.0 + clamp((-ev.x - 0.38) * 3.8, 0.0, 5.5));",
     "      }",
     "      if (t > t1) break;",
     "    }",
-    // the pressure wave: a faint pale shell racing out for a few frames
+    // subtle refractive condensation shock shell
     "    if (uShock.y > 0.002) {",
     "      vec2 hs = sphereHit(ro, rd, uC, uShock.x);",
     "      float th = hs.x > 0.0 ? hs.x : hs.y;",
     "      if (th > t0 && th < t1) {",
     "        vec3 nrm = (ro + rd * th - uC) / uShock.x;",
     "        float limb = 1.0 - abs(dot(rd, nrm));",
-    "        float sa = uShock.y * limb * limb * limb;",
-    "        acc += T * (uAmb * 1.4 + uKeyCol * 0.4 + uDust * 0.5) * sa;",
+    "        float sa = uShock.y * pow(limb, 3.6);",
+    "        acc += T * (uAmb * 1.25 + uKeyCol * 0.35 + uDust * 0.35) * sa;",
     "        T *= 1.0 - sa;",
     "      }",
     "    }",
     "  } else {",
-    // ---------------- THE FIRE ----------------
+    // ---------------- THE FIRE (turbulent curling orange-amber flames + dark oily soot) ----------------
     "    float H = uFire.x, Rb = uFire.y;",
-    "    for (int i = 0; i < 40; i++) {",
-    "      if (float(i) >= n || T < 0.03) break;",
+    "    stepL = min(stepL, max(Rb * 0.28, 0.08));",
+    "    t = t0 + stepL * jit;",
+    "    for (int i = 0; i < 48; i++) {",
+    "      if (float(i) >= n * 1.5 || T < 0.025) break;",
     "      vec3 q = ro + rd * t - uC;",
     "      float u = q.y / H;",
-    "      vec3 ql = q; ql.xz -= uWind * H * 0.3 * u * u;",
+    "      vec3 ql = q; ql.xz -= uWind * H * 0.32 * u * u;",
     "      float rho = length(ql.xz);",
-    // the flame body: wide at the root, narrowing and breaking up at the tips
-    "      float r = Rb * (1.0 - 0.78 * smoothstep(0.0, 1.05, u)) * (0.72 + 0.28 * smoothstep(-0.05, 0.12, u));",
-    "      float ef = min(min(1.0 - rho / max(r, 0.04), (1.08 - u) * 2.4), (u + 0.04) * 12.0);",
-    "      if (ef > -0.6) {",
-    "        vec3 c = vec3(ql.x / (Rb * 2.6), ql.y / (H * 1.15) - uT * 1.3, ql.z / (Rb * 2.6)) + seed;",
+    // wide turbulent base narrowing into dancing split tongues (never a flat clipped white cone)
+    "      float r = Rb * (1.0 - 0.80 * smoothstep(0.0, 1.05, u)) * (0.76 + 0.24 * smoothstep(-0.04, 0.14, u));",
+    "      float ef = min(min(1.0 - rho / max(r, 0.04), (1.06 - u) * 2.2), (u + 0.05) * 10.0);",
+    "      if (ef > -0.65) {",
+    "        vec3 c = vec3(ql.x / (Rb * 2.2), ql.y / (H * 1.05) - uT * 1.55, ql.z / (Rb * 2.2)) + seed;",
     "        vec4 n1 = noise4(c);",
-    "        float df = ef + (n1.r - 0.5) * 1.3 + (n1.b - 0.5) * 0.6 * u;",
-    "        if (df > 0.0) {",
-    "          float dens = clamp(df * 3.0, 0.0, 1.0) * uFire.z;",
-    "          float temp = clamp(1.0 - u * 0.95 + (n1.g - 0.5) * 0.5 + (1.0 - rho / max(r, 0.04)) * 0.3 - 0.1, 0.0, 1.0) * (0.6 + 0.4 * uFire.z);",
-    "          float a = 1.0 - exp(-dens * 7.0 * stepL);",
-    "          vec3 em = heatCol(temp) * uHeat.x * (0.45 + temp * 1.3);",
+    "        vec4 n2 = noise4(c * 2.4 + vec3(0.41, -uT * 0.9, 0.19));",
+    "        float df = ef + (n1.r - 0.5) * 1.35 + (n2.g - 0.5) * 0.72 * (0.35 + u);",
+    "        if (df > 0.02) {",
+    "          float dens = smoothstep(0.02, 0.42, df) * uFire.z;",
+    // Calibrated flame temperature: golden-yellow ONLY deep at fuel root, vivid
+    // saturated orange through the body, deep crimson-red at licking tips!
+    "          float core = 1.0 - clamp(rho / max(r, 0.04), 0.0, 1.0);",
+    "          float temp = clamp(0.76 - u * 0.68 + core * 0.18 + (n2.g - 0.5) * 0.34, 0.06, 0.88) * (0.68 + 0.32 * uFire.z);",
+    "          float a = 1.0 - exp(-dens * 5.2 * stepL);",
+    "          vec3 em = heatCol(temp) * uHeat.x * (0.32 + temp * 0.85);",
     "          accE += T * a * em;",
-    "          T *= 1.0 - a * 0.45;",
-    "          if (tHit < 0.0 && a > 0.2) tHit = t;",
+    "          T *= 1.0 - a * 0.58;",
+    "          if (tHit < 0.0 && a > 0.18) tHit = t;",
     "        }",
     "      }",
-    // the soot off the tips: a column that widens as it climbs, and spreads
-    // flat under a ceiling
+    // dark billowing soot rising immediately off the flame tips, warmly under-lit by the fire
     "      if (uFire.w > 0.001) {",
-    "        float ys = q.y - H * 0.55;",
-    "        if (ys > -0.3) {",
+    "        float ys = q.y - H * 0.45;",
+    "        if (ys > -0.35) {",
     "          float spread = smoothstep(uCeil - 1.2, uCeil, q.y) * (1.2 + H * 0.6);",
-    "          vec2 off = uWind * max(ys, 0.0) * 0.35;",
-    "          float rs = Rb * 0.55 + max(ys, 0.0) * (uCeil > 90.0 ? 0.2 : 0.38) + spread;",
+    "          vec2 off = uWind * max(ys, 0.0) * 0.38;",
+    "          float rs = Rb * 0.65 + max(ys, 0.0) * (uCeil > 90.0 ? 0.24 : 0.40) + spread;",
     "          float es = 1.0 - length(q.xz - off) / rs;",
     "          if (es > -0.5) {",
-    "            vec3 cs = vec3((q.x - off.x) / (rs * 2.0 + 0.6), (q.y - uT * 0.9) / 2.4, (q.z - off.y) / (rs * 2.0 + 0.6)) + seed * 1.31;",
+    "            vec3 cs = vec3((q.x - off.x) / (rs * 1.85 + 0.5), (q.y - uT * 1.1) / 2.2, (q.z - off.y) / (rs * 1.85 + 0.5)) + seed * 1.31;",
     "            vec4 n2 = noise4(cs);",
-    "            float b2 = es + (n2.r - 0.5) * 1.0 + (n2.g - 0.5) * 0.3;",
+    "            float b2 = es + (n2.r - 0.5) * 1.08 + (n2.g - 0.5) * 0.36;",
     "            if (b2 > 0.0) {",
-    // in the open the soot thins as it climbs and is gone before the box ends (it was a
-    // black cone cut off flat); under a ceiling it still pools
-    "              float ds = clamp(b2 * 1.6, 0.0, 1.0) * smoothstep(-0.3, H * 0.5, ys) * uFire.w * (uCeil > 90.0 ? 0.7 * (1.0 - smoothstep(H * 1.2, H * 4.0 + 1.4, q.y)) : 1.0);",
+    "              float ds = smoothstep(0.0, 0.48, b2) * smoothstep(-0.35, H * 0.45, ys) * uFire.w * (uCeil > 90.0 ? 0.82 * (1.0 - smoothstep(H * 1.5, H * 4.2 + 1.4, q.y)) : 1.0);",
     "              float a = 1.0 - exp(-ds * uSmoke.x * stepL);",
-    "              float under = exp(-max(ys, 0.0) / max(H, 0.3));",
-    "              vec3 lit = uSoot * (uAmb + uKeyCol * 0.6 * clamp(0.4 + n2.b, 0.0, 1.0)) + vec3(1.0, 0.4, 0.1) * uFire.z * uHeat.z * under * 0.12;",
+    "              float under = exp(-max(ys, 0.0) / max(H * 0.9, 0.35));",
+    "              vec3 lit = uSoot * (uAmb + uKeyCol * 0.65 * clamp(0.35 + n2.b, 0.0, 1.0)) + vec3(1.0, 0.34, 0.04) * uFire.z * uHeat.z * under * 0.26;",
     "              acc += T * a * lit;",
     "              T *= 1.0 - a;",
     "              if (tHit < 0.0 && T < 0.6) tHit = t;",
@@ -589,19 +667,14 @@
     "  }",
     "#endif",
     "  float alpha = 1.0 - T;",
-    "  if (alpha < 0.004 && dot(accE, accE) < 1e-5) discard;",
-    "  alpha = max(alpha, 1e-3);",
+    "  float eLum = dot(accE, accE);",
+    "  if (alpha < 0.004 && eLum < 1e-5) discard;",
+    "  float aEff = clamp(max(alpha, smoothstep(1e-5, 0.16, eLum) * 0.92), 1e-3, 1.0);",
     "  if (uFogP.x > 0.5) {",
     "    float dist = tHit > 0.0 ? tHit : t0;",
     "    float f = uFogP.x < 1.5 ? smoothstep(uFogP.y, uFogP.z, dist) : 1.0 - exp(-uFogP.y * uFogP.y * dist * dist);",
     "    acc = mix(acc, uFogCol * alpha, f); accE *= 1.0 - f;",
     "  }",
-    // what the smoke scatters is a colour behind an alpha; what the fire
-    // emits is light ADDED on top (premultiplied output may exceed alpha)
-    // HEAVY: the cloud is metres to a hundred metres across and stands among
-    // buildings, so its occlusion is per pixel, at the first dense sample (a
-    // tower in front of the cloud hides it; the cloud in front of a tower is
-    // drawn over it), not the proxy box's face
     "#if defined(HEAVY) && defined(HAS_FRAG_DEPTH)",
     "  {",
     "    float tD = tHit > 0.0 ? tHit : t0;",
@@ -609,23 +682,12 @@
     "    gl_FragDepthEXT = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 0.999999);",
     "  }",
     "#endif",
-  "  if (uTM < 0.5) accE = 1.0 - exp(-accE);",
-  "  gl_FragColor = vec4(acc / alpha, 1.0);",
-  "  #include <tonemapping_fragment>",
-  "  #include <colorspace_fragment>",
-  "  vec3 sC = gl_FragColor.rgb * alpha;",
-  // Only tonemap emission when real fire/flash light is present — running
-  // CustomToneMapping's LIFT on zero accE painted an un-premultiplied
-  // pale cyan-white halo along every smoke outline and proxy box face.
-  "  vec3 eC = vec3(0.0);",
-  "  float eLum = dot(accE, accE);",
-  "  if (eLum > 1e-5) {",
-  "    gl_FragColor = vec4(accE, 1.0);",
-  "    #include <tonemapping_fragment>",
-  "    #include <colorspace_fragment>",
-  "    eC = gl_FragColor.rgb * smoothstep(1e-5, 0.004, eLum);",
-  "  }",
-  "  gl_FragColor = vec4(sC + eC, alpha);",
+    "  vec3 linCol = (acc + accE) / aEff;",
+    "  if (uTM < 0.5) linCol = 1.0 - exp(-linCol);",
+    "  gl_FragColor = vec4(linCol, 1.0);",
+    "  #include <tonemapping_fragment>",
+    "  #include <colorspace_fragment>",
+    "  gl_FragColor = vec4(gl_FragColor.rgb * aEff, alpha);",
     "}",
   ].join("\n");
 
@@ -657,6 +719,7 @@
       uNrm: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector2() }, uCeil: { value: 99 },
       uSoot: { value: new THREE.Vector3(0.08, 0.075, 0.07) }, uDust: { value: new THREE.Vector3(0.4, 0.38, 0.35) },
       uSeg: { value: new THREE.Vector3() }, uFC: { value: new THREE.Vector3() }, uHv: { value: new THREE.Vector4(0, 1, 1, 0) },
+      uStyle: { value: new THREE.Vector4(1.0, 0.15, 0.0, 0.45) },
     };
     const defs = {};
     if (heavy) { defs.HEAVY = 1; if (FRAG_DEPTH) defs.HAS_FRAG_DEPTH = 1; }
@@ -676,7 +739,7 @@
      own program (the HEAVY define above), outdoors-sized boxes that are refit
      every frame as the cloud climbs, and a carpet's stick merges into a few
      long clouds instead of one volume per bomb. A phone keeps fewer. */
-  const BLAST_CAP = 4, FIRE_CAP = 6, HEAVY_CAP = 8, HEAVY_KG = 4;
+  const BLAST_CAP = 8, FIRE_CAP = 10, HEAVY_CAP = 10, HEAVY_KG = 4;
   const slots = [];
   let unitBox = null, built = false, failed = false;
   function buildPools() {
@@ -742,7 +805,7 @@
     m.updateMatrix(); m.updateMatrixWorld(true);
     if (!m.parent) scene.add(m);
   }
-  function heavyCap() { return mobile() ? 4 : Math.max(4, Math.round(4 + 4 * q01())); }
+  function heavyCap() { return mobile() ? 5 : Math.max(6, Math.round(6 + 4 * q01())); }
   function take(kind) {
     let best = null, n = 0;
     const cap = kind === "heavy" ? heavyCap() : 1e9;
@@ -797,8 +860,8 @@
   }
   function stepsFor(kind) {
     const q = q01();
-    if (kind === "blast") return Math.round(Math.min(mobile() ? 18 : 30, 12 + 18 * q));
-    return Math.round(Math.min(mobile() ? 16 : 26, 11 + 15 * q));
+    if (kind === "blast") return Math.round(Math.min(mobile() ? 22 : 36, 18 + 18 * q));
+    return Math.round(Math.min(mobile() ? 18 : 30, 14 + 16 * q));
   }
   function windNow() {
     let wx = 1, wz = 0, sp = 0;
@@ -807,6 +870,25 @@
     }
     const l = Math.hypot(wx, wz) || 1, s = Math.max(0.2, Math.min(3, sp * 0.3));
     return { x: wx / l * s, z: wz / l * s };
+  }
+
+  // Explosion archetype style presets -> [fireBoost, riseStretch, jetPush, dustShare, fireHold, fireTau, glowTau, riseMul, smokeMul]
+  const STYLES = {
+    blast:    { fireBoost: 1.05, riseStretch: 0.18, jetPush: 0.25, dustShare: 0.44, fireHold: 0.09, fireTau: 0.20, glowTau: 0.50, riseMul: 1.02, smokeMul: 1.05 },
+    rpg:      { fireBoost: 1.25, riseStretch: 0.25, jetPush: 0.48, dustShare: 0.42, fireHold: 0.12, fireTau: 0.25, glowTau: 0.65, riseMul: 1.15, smokeMul: 1.18 },
+    tank:     { fireBoost: 1.30, riseStretch: 0.24, jetPush: 0.58, dustShare: 0.48, fireHold: 0.12, fireTau: 0.25, glowTau: 0.68, riseMul: 1.20, smokeMul: 1.18 },
+    grenade:  { fireBoost: 1.15, riseStretch: 0.02, jetPush: 0.15, dustShare: 0.58, fireHold: 0.08, fireTau: 0.15, glowTau: 0.36, riseMul: 0.72, smokeMul: 0.92 },
+    c4:       { fireBoost: 1.38, riseStretch: 0.08, jetPush: 1.35, dustShare: 0.56, fireHold: 0.12, fireTau: 0.24, glowTau: 0.52, riseMul: 0.90, smokeMul: 1.18 },
+    car:      { fireBoost: 1.60, riseStretch: 0.68, jetPush: 0.10, dustShare: 0.06, fireHold: 0.24, fireTau: 0.50, glowTau: 1.45, riseMul: 1.65, smokeMul: 1.32 },
+    aircraft: { fireBoost: 1.65, riseStretch: 0.70, jetPush: 0.15, dustShare: 0.10, fireHold: 0.26, fireTau: 0.54, glowTau: 1.65, riseMul: 1.65, smokeMul: 1.38 },
+    fuel:     { fireBoost: 1.75, riseStretch: 0.84, jetPush: 0.10, dustShare: 0.04, fireHold: 0.34, fireTau: 0.68, glowTau: 2.00, riseMul: 1.85, smokeMul: 1.46 },
+    heavy:    { fireBoost: 1.38, riseStretch: 0.34, jetPush: 0.25, dustShare: 0.40, fireHold: 0.18, fireTau: 0.38, glowTau: 1.22, riseMul: 1.28, smokeMul: 1.30 },
+    volcano:  { fireBoost: 1.18, riseStretch: 0.26, jetPush: 0.10, dustShare: 0.56, fireHold: 0.14, fireTau: 0.30, glowTau: 0.85, riseMul: 1.05, smokeMul: 1.18 },
+    impact:   { fireBoost: 0.75, riseStretch: 0.05, jetPush: 0.15, dustShare: 0.76, fireHold: 0.06, fireTau: 0.12, glowTau: 0.28, riseMul: 0.75, smokeMul: 0.88 },
+    airburst: { fireBoost: 1.22, riseStretch: 0.08, jetPush: 0.10, dustShare: 0.10, fireHold: 0.10, fireTau: 0.20, glowTau: 0.46, riseMul: 0.55, smokeMul: 0.92 },
+  };
+  function styleOf(o) {
+    return (o && o.style && STYLES[o.style]) || STYLES.blast;
   }
 
   /* ============================================================
@@ -818,23 +900,32 @@
     if (o.kg >= HEAVY_KG || o.heavy) return heavyBlast(x, y, z, o);
     const s = take("blast");
     if (!s) return false;
+    const st = styleOf(o);
     const P = clamp(o.P || 1, 0.3, 2.6);
-    const R0 = 0.8 + 0.72 * P;                          // fireball radius: RPG ~2.2 m
-    const life = (o.life || (4.5 + 1.5 * P)) * (mobile() ? 0.8 : 1);
+    const sizeMul = o.fireSize || 1;
+    const R0 = (0.78 + 0.78 * P) * sizeMul;             // fireball radius: grenade ~1.2m, RPG ~2.3m, car ~2.6m
+    const life = (o.life || ((4.4 + 1.6 * P) * (0.75 + 0.25 * st.riseMul))) * (mobile() ? 0.82 : 1);
     const gy = o.floorY != null ? o.floorY : floorAt(x, z, y + 0.5);
     let nx = 0, ny = 0, nz = 0;
     if (o.nrm) { const l = Math.hypot(o.nrm.x || 0, o.nrm.y || 0, o.nrm.z || 0); if (l > 1e-4) { nx = o.nrm.x / l; ny = o.nrm.y / l; nz = o.nrm.z / l; } }
     const wallHit = Math.abs(ny) < 0.65 && Math.hypot(nx, nz) > 0.5;
-    // the visual seat stands a little off the struck face
-    const cx = x + nx * 0.25, cy = Math.max(gy + 0.25, y + ny * 0.25), cz = z + nz * 0.25;
-    const rsMax = R0 * (0.9 + 0.55 * Math.sqrt(life));
-    const riseMax = R0 * 1.4 + 0.45 * life;
+    // Stand well clear of protruding facade pilasters/molding on wall hits so
+    // the BackSide bounding box is never depth-culled behind decorative wall trim!
+    const standOff = wallHit ? 0.82 : 0.28;
+    const cx = x + nx * standOff, cy = Math.max(gy + 0.25, y + ny * 0.25), cz = z + nz * standOff;
+    const rsMax = R0 * (0.95 + 0.52 * Math.sqrt(life));
+    const riseMax = (R0 * 1.35 + 0.45 * life) * st.riseMul;
     const W = windNow();
-    // Cover BOTH the rising smoke ball AND the ground dust ring (uShock.z * 1.45 + noise)
-    // so the dust skirt never clips against the BoxGeometry walls into a square.
-    const hx = Math.max(rsMax * 1.4, R0 * 3.2 * 1.75) + 1.5 + Math.hypot(W.x, W.z) * life * 0.28 + (wallHit ? R0 * 1.6 : 0);
-    const B = fitRoom(cx, cy, cz, hx, riseMax + rsMax * 1.2, gy);
+    const hx = Math.max(rsMax * 1.55, R0 * 2.8 * 1.55) + 1.6 + Math.hypot(W.x, W.z) * life * 0.28 + (wallHit ? R0 * (1.8 + st.jetPush) : 0);
+    const B = fitRoom(cx, cy, cz, hx, riseMax + rsMax * (1.35 + st.riseStretch * 0.4), gy);
+    if (wallHit) {
+      if (nx > 0.5) { B.x0 = Math.max(B.x0, x + 0.46); B.x1 = Math.max(B.x1, B.x0 + Math.max(4.5, hx)); }
+      else if (nx < -0.5) { B.x1 = Math.min(B.x1, x - 0.46); B.x0 = Math.min(B.x0, B.x1 - Math.max(4.5, hx)); }
+      if (nz > 0.5) { B.z0 = Math.max(B.z0, z + 0.46); B.z1 = Math.max(B.z1, B.z0 + Math.max(4.5, hx)); }
+      else if (nz < -0.5) { B.z1 = Math.min(B.z1, z - 0.46); B.z0 = Math.min(B.z0, B.z1 - Math.max(4.5, hx)); }
+    }
     s.live = true; s.t = 0; s.born = performance.now(); s.life = life; s.P = P; s.R0 = R0;
+    s.st = st;
     s.seatY = cy - gy; s.ceilL = B.ceil ? (B.y1 - cy) : 1e9; s.indoor = B.ceil; s.wallHit = wallHit;
     s.rsMax = rsMax;
     const U = s.U;
@@ -844,25 +935,27 @@
     U.uWind.value.set(W.x, W.z);
     U.uSeed.value = rng() * 7.31;
     U.uSteps.value = stepsFor("blast");
-    U.uHeat.value.set(4.2, 0, 0, gy - cy);
+    U.uHeat.value.set(5.4, 0, 0, gy - cy);
     U.uCeil.value = B.ceil ? B.y1 - cy : 99;
     const so = o.soot || [0.075, 0.07, 0.066];
     U.uSoot.value.set(so[0], so[1], so[2]);
     const du = o.dust || [0.42, 0.4, 0.37];
     U.uDust.value.set(du[0], du[1], du[2]);
-    s.dustOn = o.dustOn !== false && !wallHit && (cy - gy) < 3;
+    s.dustOn = o.dustOn !== false && !wallHit && (cy - gy) < 3 && st.dustShare >= 0.14;
+    const dustShare = o.dustShare != null ? o.dustShare : (wallHit ? Math.max(st.dustShare, 0.56) : st.dustShare);
+    U.uStyle.value.set(st.fireBoost, st.riseStretch, wallHit ? st.jetPush : 0, dustShare);
     place(s, B);
     blastUniforms(s, 1 / 60);            // the detonation frame already shows the flash
     s.mesh.visible = true;
     return true;
   }
   function blastUniforms(s, t) {
-    const U = s.U, R0 = s.R0, life = s.life;
+    const U = s.U, R0 = s.R0, life = s.life, st = s.st || STYLES.blast;
     U.uT.value = t;
-    const rf = R0 * (0.35 + 0.65 * (1 - Math.exp(-t / 0.03)));
-    const temp = t < 0.04 ? 1 : Math.exp(-(t - 0.04) / 0.065);
-    let rs = Math.max(rf * 1.02, R0 * (0.9 + 0.55 * Math.sqrt(Math.max(0, t - 0.05))));
-    let rise = R0 * 1.2 * (1 - Math.exp(-t / 0.75)) + 0.38 * t;
+    const rf = R0 * (0.42 + 0.66 * (1 - Math.exp(-t / 0.045)));
+    const temp = t < st.fireHold ? 1 : Math.exp(-(t - st.fireHold) / st.fireTau);
+    let rs = Math.max(rf * 1.04, R0 * (0.90 + 0.52 * Math.sqrt(Math.max(0, t - 0.04))));
+    let rise = (R0 * 1.15 * (1 - Math.exp(-t / 0.72)) + 0.42 * t) * st.riseMul;
     // a ceiling stops the climb and the ball spreads flat under it
     let squash = 0;
     if (s.ceilL < 1e8) {
@@ -872,53 +965,36 @@
         rise = Math.max(0, Math.min(rise, s.ceilL - rs * 0.35));
       }
     }
-    const fadeStart = life * 0.28;
+    const fadeStart = life * 0.30;
     const fade = t > fadeStart ? clamp(1 - (t - fadeStart) / Math.max(0.2, life - fadeStart), 0, 1) : 1;
-    // the same soot spread through a bigger ball is thinner
-    const sig = 2.6 * Math.pow(R0 / rs, 1.55) * (s.indoor ? 1.25 : 1);
+    // bold sculptural optical density that thins naturally as the plume expands
+    const sig = 3.1 * st.smokeMul * Math.pow(R0 / rs, 1.38) * (s.indoor ? 1.25 : 1);
     U.uBall.value.set(rf, temp, rs, rise);
-    U.uSmoke.value.set(sig, fade * fade * (3 - 2 * fade), squash, s.dustOn ? clamp(1 - t / 3.8, 0, 1) : 0);
-    U.uHv.value.w = s.wallHit ? 0 : 0.25 * Math.exp(-t / 1.1);
-    U.uShock.value.set(R0 * 0.6 + 60 * t, t < 0.13 ? 0.22 * (1 - t / 0.13) : 0,
-      R0 * (0.6 + 2.6 * (1 - Math.exp(-t / 0.35))), 0.3 + 0.9 * (1 - Math.exp(-t / 0.6)));
-    U.uHeat.value.x = 4.2;
-    U.uHeat.value.y = 0.5 * Math.exp(-t / 0.4);
-    U.uHeat.value.z = 2.6 * Math.exp(-t / 0.12) + 0.25 * Math.exp(-t / 0.8);
+    U.uSmoke.value.set(sig, fade * fade * (3 - 2 * fade), squash, s.dustOn ? clamp(1 - t / 2.8, 0, 1) * 0.78 : 0);
+    U.uHv.value.w = s.wallHit ? 0 : (0.28 + 0.42 * st.riseStretch) * Math.exp(-t / (1.2 + st.riseStretch * 2.4));
+    U.uShock.value.set(R0 * 0.6 + 68 * t, t < 0.12 ? 0.18 * (1 - t / 0.12) : 0,
+      R0 * (0.55 + 2.0 * (1 - Math.exp(-t / 0.32))), 0.28 + 0.78 * (1 - Math.exp(-t / 0.52)));
+    U.uHeat.value.x = 2.85 * (0.82 + 0.18 * st.fireBoost);
+    U.uHeat.value.y = (0.58 + 0.26 * st.fireBoost) * Math.exp(-t / st.glowTau);
+    U.uHeat.value.z = (3.4 * Math.exp(-t / (st.fireTau * 1.45)) + 0.42 * Math.exp(-t / (st.glowTau * 1.35))) * st.fireBoost;
   }
 
   /* ============================================================
-     THE HEAVY BLAST — a bomb or a missile warhead, sized by its charge.
-
-     Everything scales off the TNT-equivalent charge W the blast law already
-     resolves for the ordnance (systems/breach.js CBZ.blastLaw.CHARGES):
-       lengths   x sc = (W / 0.9 kg)^(1/3)   Hopkinson-Cranz: the RPG is 1
-       times     x ts = sqrt(sc)             a buoyant thermal rises at
-                                             ~sqrt(g R): bigger is slower
-     so the RPG's proportions hold at every size and a Mk-84 (459 kg) is an
-     8x RPG drawn 2.8x slower: a ~32 m fireball that is white for ~0.1 s and
-     orange-gone by ~0.6 s, a brown-grey cloud that climbs ~80 m in 10 s and
-     ~120 m by 30 s, and a dust skirt that runs ~70 m out along the street.
-     The cloud is dust-laden (a bomb digs; it is not a fuel fire), so it is
-     drawn in the struck surface's colour shot through with detonation soot.
-
-     A CARPET MERGES. A bomb that lands within about two fireball radii of
-     the newest end of a young heavy cloud extends that cloud along the
-     stick instead of opening another volume: the cloud's envelope is a
-     capsule (uSeg) and its newest fireball sits at uFC. A 27-bomb stick is a
-     handful of long walls of smoke, which is what a stick looks like.
+     THE HEAVY BLAST — bombs, aircraft crashes, fuel BLEVEs, tank rounds.
      ============================================================ */
   const _hb = { x0: 0, x1: 0, y0: 0, y1: 0, z0: 0, z1: 0, ceil: false };
   function heavyBlast(x, y, z, o) {
+    const st = styleOf(o);
     const kg = Math.max(0.8, +o.kg || 1.35);
     const compact = !!o.compact || kg < HEAVY_KG;
     const sc = compact ? Math.min(1.45, Math.cbrt(kg / 0.9)) : Math.cbrt(kg / 0.9);
     const ts = Math.sqrt(sc);
-    const R0 = (compact ? 1.75 : 1.95) * sc;
+    const R0 = (compact ? 1.78 : 2.05) * sc * (o.fireSize || 1);
     const gy = o.floorY != null ? o.floorY : floorAt(x, z, y + 0.5);
     const cy = Math.max(gy + 0.25, y);
-    // Only merge true carpet-bomb sticks (kg >= 25); individual tank shells and
-    // tactical rockets stay independent puffs instead of fusing into a 70s wall.
-    if (o.merge !== false && !compact && kg >= 25) {
+    // Only merge true carpet-bomb sticks (kg >= 25); individual tank shells,
+    // fuel BLEVE lobes and tactical rockets stay independent billowing plumes.
+    if (o.merge !== false && !compact && kg >= 25 && o.style !== "fuel" && o.style !== "aircraft") {
       for (let i = 0; i < slots.length; i++) {
         const s = slots[i];
         if (s.kind !== "heavy" || !s.live || s.indoor || s.compact) continue;
@@ -926,14 +1002,12 @@
         const ex = s.cx + s.seg.x, ez = s.cz + s.seg.z;
         const near = Math.hypot(x - ex, z - ez);
         if (near > (s.R0 + R0) * 1.15 || near < 0.5) continue;
-        // extend along the stick only while it stays roughly straight
         const sl = Math.hypot(s.seg.x, s.seg.z);
         const nx = x - s.cx, nz = z - s.cz, nl = Math.hypot(nx, nz);
         if (sl > 1 && (s.seg.x * nx + s.seg.z * nz) / (sl * nl) < 0.85) continue;
         if (nl > 260) continue;
         s.seg.x = nx; s.seg.y = cy - s.cy; s.seg.z = nz;
         s.U.uSeg.value.set(s.seg.x, s.seg.y, s.seg.z);
-        // the newest bomb's fireball, on the cloud's own clock
         s.tF = 0; s.fcx = nx; s.fcy = cy - s.cy; s.fcz = nz;
         s.R0 = Math.max(s.R0, R0);
         s.life = Math.min(54, Math.max(s.life, s.t + s.life0 * 0.75));
@@ -943,23 +1017,22 @@
     }
     const s = take("heavy");
     if (!s) return false;
-    const baseLife = compact ? (5.2 * ts + 1.2) : Math.min(48, 10.5 * ts + 4.5);
+    const baseLife = compact ? (5.4 * ts + 1.4) : Math.min(44, 9.5 * ts + 4.5);
     const life = (o.life > 0 ? +o.life : baseLife) * (mobile() ? 0.82 : 1);
     let nx = 0, ny = 0, nz = 0;
     if (o.nrm) { const l = Math.hypot(o.nrm.x || 0, o.nrm.y || 0, o.nrm.z || 0); if (l > 1e-4) { nx = o.nrm.x / l; ny = o.nrm.y / l; nz = o.nrm.z / l; } }
     const wallHit = Math.abs(ny) < 0.65 && Math.hypot(nx, nz) > 0.5;
     const px = x + nx * R0 * (wallHit ? 0.22 : 0.15), py = cy + ny * R0 * 0.15, pz = z + nz * R0 * (wallHit ? 0.22 : 0.15);
-    // indoors (a ceiling close over the seat): the room holds it, as for a rocket
     const cu = probe(px, py + 0.2, pz, 0, 1, 0, R0 * 3);
     const indoor = cu < R0 * 3 - 1e-3;
     s.live = true; s.t = 0; s.tF = 0; s.born = performance.now();
     s.life = s.life0 = life; s.R0 = R0; s.sc = sc; s.ts = ts; s.kg = kg;
-    s.compact = compact; s.wallHit = wallHit;
+    s.compact = compact; s.wallHit = wallHit; s.st = st;
     s.cx = px; s.cy = py; s.cz = pz; s.gy = gy; s.indoor = indoor; s.merged = 0;
     s.seg = s.seg || { x: 0, y: 0, z: 0 }; s.seg.x = s.seg.y = s.seg.z = 0;
     s.fcx = nx * R0 * 0.12; s.fcy = ny * R0 * 0.1; s.fcz = nz * R0 * 0.12;
     s.seatY = py - gy; s.ceilL = indoor ? cu : 1e9;
-    s.dustOn = o.dustOn !== false && !wallHit && (py - gy) < R0 * 0.6;
+    s.dustOn = o.dustOn !== false && !wallHit && (py - gy) < R0 * 0.6 && st.dustShare >= 0.12;
     s.windX = 0; s.windZ = 0;
     const U = s.U;
     U.uMode.value = 0;
@@ -975,30 +1048,31 @@
     U.uSoot.value.set(so[0], so[1], so[2]);
     const du = o.dust || [0.42, 0.4, 0.37];
     U.uDust.value.set(du[0], du[1], du[2]);
-    // Ground bursts & wall impacts carry a high share of pulverized dust mixed
-    // with the dark propellant core; mid-air hits stay smokier.
-    const dustShare = s.dustOn ? 0.62 : (wallHit ? 0.56 : 0.4);
+    const dustShare = o.dustShare != null ? o.dustShare : (wallHit ? Math.max(st.dustShare, 0.52) : st.dustShare);
     U.uHv.value.set(dustShare, q01() > 0.45 && !mobile() ? 1 : 0, ts, 0);
+    U.uStyle.value.set(st.fireBoost, st.riseStretch, wallHit ? st.jetPush : 0, dustShare);
     heavyUniforms(s, 1 / 60);
     s.mesh.visible = true;
     return true;
   }
   function heavySteps() {
     const q = q01();
-    return Math.round(Math.min(mobile() ? 22 : 48, 18 + 30 * q));
+    return Math.round(Math.min(mobile() ? 24 : 52, 22 + 30 * q));
   }
   function heavyUniforms(s, t) {
-    const U = s.U, R0 = s.R0, ts = s.ts, life = s.life;
+    const U = s.U, R0 = s.R0, ts = s.ts, life = s.life, st = s.st || STYLES.heavy;
     U.uT.value = t;
     const tf = s.tF;                                       // the newest fireball's age
-    const rf = R0 * (0.35 + 0.65 * (1 - Math.exp(-tf / (0.03 * ts))));
-    const temp = tf < 0.045 * ts ? 1 : Math.exp(-(tf - 0.045 * ts) / (0.115 * ts));
-    const growK = s.compact ? 0.54 : 0.68;
-    let rs = Math.max(rf * 1.02, R0 * (0.86 + growK * Math.sqrt(Math.max(0, t / ts - 0.04))));
-    let rise = s.compact
+    const rf = R0 * (0.42 + 0.66 * (1 - Math.exp(-tf / (0.045 * ts))));
+    const hold = st.fireHold * ts;
+    const tau = st.fireTau * ts;
+    const temp = tf < hold ? 1 : Math.exp(-(tf - hold) / tau);
+    const growK = s.compact ? 0.54 : 0.66;
+    let rs = Math.max(rf * 1.04, R0 * (0.88 + growK * Math.sqrt(Math.max(0, t / ts - 0.04))));
+    let rise = (s.compact
       ? R0 * (0.72 * (1 - Math.exp(-t / (0.65 * ts))) + 2.0 * (1 - Math.exp(-t / (3.8 * ts))))
-      : R0 * (1.2 * (1 - Math.exp(-t / (0.55 * ts))) + 5.2 * (1 - Math.exp(-t / (5 * ts))));
-    let squash = (s.compact ? 0.1 : 0.18) * (1 - Math.exp(-t / (4 * ts)));
+      : R0 * (1.05 * (1 - Math.exp(-t / (0.58 * ts))) + 4.4 * (1 - Math.exp(-t / (4.8 * ts))))) * (0.8 + 0.2 * st.riseMul);
+    let squash = (s.compact ? 0.10 : 0.18) * (1 - Math.exp(-t / (4 * ts)));
     if (s.indoor) {
       const want = rise + rs * 0.6;
       if (want > s.ceilL) {
@@ -1006,28 +1080,33 @@
         rise = Math.max(0, Math.min(rise, s.ceilL - rs * 0.35));
       }
     }
-    const fadeStart = life * (s.compact ? 0.22 : 0.35);
+    const fadeStart = life * (s.compact ? 0.24 : 0.36);
     const fadeLin = t > fadeStart ? clamp(1 - (t - fadeStart) / Math.max(0.25, life - fadeStart), 0, 1) : 1;
     const fade = fadeLin * fadeLin * (3 - 2 * fadeLin);
-    const sig = (s.compact ? 2.35 : 2.75) * Math.pow(R0 / rs, 1.5) / s.sc * (s.indoor ? 1.25 : 1);
-    const stalkW = s.wallHit ? 0 : (s.compact ? 0.24 * Math.exp(-t / 0.85) : clamp(1 - t / (7 * ts), 0, 1));
+    // Scale density gently with sc^0.45 (not 1/sc) so 500 lb bombs & BLEVEs stay
+    // bold, dense, opaque cauliflower plumes instead of wispy translucent fog!
+    const sig = (s.compact ? 2.65 : 3.15) * st.smokeMul * Math.pow(R0 / rs, 1.32) / Math.pow(s.sc, 0.45) * (s.indoor ? 1.25 : 1);
+    const stalkW = s.wallHit ? 0 : (s.compact ? 0.26 * Math.exp(-t / 0.95) : clamp(1 - t / (7.5 * ts), 0, 1));
     U.uBall.value.set(rf, temp, rs, rise);
-    U.uSmoke.value.set(sig, fade, squash, s.dustOn ? clamp(1 - t / ((s.compact ? 4.2 : 7) * ts), 0, 1) : 0);
+    U.uSmoke.value.set(sig, fade, squash, s.dustOn ? clamp(1 - t / ((s.compact ? 3.5 : 5.5) * ts), 0, 1) * 0.85 : 0);
     U.uHv.value.w = stalkW;
-    const shock = tf < 0.13 * ts ? 0.2 * (1 - tf / (0.13 * ts)) : 0;
+    const shock = tf < 0.13 * ts ? 0.18 * (1 - tf / (0.13 * ts)) : 0;
     U.uShock.value.set(R0 * 0.6 + 340 * tf, shock,
-      R0 * (0.8 + (s.compact ? 3.0 : 4.2) * (1 - Math.exp(-t / (0.55 * ts)))),
-      R0 * (0.20 + (s.compact ? 0.55 : 0.75) * (1 - Math.exp(-t / (1.3 * ts)))));
-    U.uHeat.value.set(4.2, (s.compact ? 0.68 : 0.5) * Math.exp(-tf / (0.4 * ts)), 2.6 * Math.exp(-tf / (0.14 * ts)) + 0.26 * Math.exp(-tf / (0.8 * ts)), s.gy - s.cy);
-    U.uFC.value.set(s.fcx, s.fcy, s.fcz);
-    // the box: the capsule's extent plus the cloud, outward wall push, and secondary lobe
+      R0 * (0.75 + (s.compact ? 2.4 : 3.2) * (1 - Math.exp(-t / (0.50 * ts)))),
+      R0 * (0.20 + (s.compact ? 0.48 : 0.65) * (1 - Math.exp(-t / (1.2 * ts)))));
+    U.uHeat.value.set(2.75 * (0.82 + 0.16 * st.fireBoost), (0.64 + 0.24 * st.fireBoost) * Math.exp(-tf / (st.glowTau * ts)),
+      (3.4 * Math.exp(-tf / (tau * 1.35)) + 0.45 * Math.exp(-tf / (st.glowTau * ts * 1.25))) * st.fireBoost, s.gy - s.cy);
+    // Let the burning fireball core climb gently with the rising hydrocarbon/bomb cloud
+    const fLift = rise * (0.38 + 0.28 * st.riseStretch);
+    U.uFC.value.set(s.fcx, s.fcy + fLift, s.fcz);
+    // the box: the capsule's extent plus the cloud, outward wall push, and secondary lobes
     const sx = s.seg.x, sy = s.seg.y, sz = s.seg.z;
     const wv = U.uWind.value, drift = Math.hypot(wv.x, wv.y) * t * 0.28;
-    const outPush = s.wallHit ? (rf * 0.55 + Math.min(rs * 0.45, rf * 1.45)) : rf * 0.35;
-    const skirt = U.uSmoke.value.w > 0.01 ? U.uShock.value.z * 1.5 : 0;
-    const hx = Math.max(rs * 1.48, skirt) + drift + outPush + 2;
-    const top = Math.max(sy, 0) + rise + rs * 1.32 + 2;
-    const bot = s.dustOn ? (s.gy + 0.01) : Math.max(s.gy + 0.01, s.cy + Math.min(0, sy) + (s.wallHit ? (rise - rs * 1.45 - 1.0) : (Math.min(0, rise - rs * 1.45) - 1.5)));
+    const outPush = s.wallHit ? (rf * 0.55 + Math.min(rs * 0.48, rf * 1.55) + st.jetPush * rs * 0.6) : rf * 0.35;
+    const skirt = U.uSmoke.value.w > 0.01 ? U.uShock.value.z * 1.45 : 0;
+    const hx = Math.max(rs * 1.62, skirt) + drift + outPush + 2.2;
+    const top = Math.max(sy, 0) + rise + rs * (1.42 + st.riseStretch * 0.42) + 2.2;
+    const bot = s.dustOn ? (s.gy + 0.01) : Math.max(s.gy + 0.01, s.cy + Math.min(0, sy) + (s.wallHit ? (rise - rs * 1.5 - 1.0) : (Math.min(0, rise - rs * 1.5) - 1.5)));
     const B = _hb;
     B.x0 = s.cx + Math.min(0, sx) - hx; B.x1 = s.cx + Math.max(0, sx) + hx;
     B.z0 = s.cz + Math.min(0, sz) - hx; B.z1 = s.cz + Math.max(0, sz) + hx;
@@ -1048,13 +1127,13 @@
     const s = take("fire");
     if (!s) return null;
     if (s.live && s.handle) s.handle.alive = false;
-    const size = clamp(o.size || 1, 0.2, 3);
+    const size = clamp(o.size || 1, 0.2, 3.6);
     const dur = Math.max(2, o.dur || 30);
     const gy = y != null ? y : floorAt(x, z);
-    const H = 0.4 + 1.1 * size, Rb = 0.22 + 0.34 * size;
+    const H = 0.55 + 1.25 * size, Rb = 0.26 + 0.38 * size;
     const W = windNow();
-    const up = H * 4.2 + 2;
-    const hx = Rb * 2 + H * 0.9 + Math.hypot(W.x, W.z) * H * 0.5 + 1.2;
+    const up = H * 4.4 + 2.2;
+    const hx = Rb * 2.2 + H * 0.95 + Math.hypot(W.x, W.z) * H * 0.55 + 1.4;
     const B = fitRoom(x, gy + 0.3, z, hx, up, gy);
     s.live = true; s.t = 0; s.born = performance.now(); s.life = dur; s.size = size; s.H = H; s.Rb = Rb;
     s.ph = rng() * 50; s.emb = 0.2 + rng() * 0.3;
@@ -1066,10 +1145,12 @@
     U.uSeed.value = rng() * 7.31;
     U.uSteps.value = stepsFor("fire");
     U.uCeil.value = B.ceil ? B.y1 - gy : 99;
-    const so = o.soot || [0.05, 0.046, 0.043];
+    const so = o.soot || [0.036, 0.033, 0.031];
     U.uSoot.value.set(so[0], so[1], so[2]);
-    U.uSmoke.value.set(1.6, 1, 0, 0);
-    U.uHeat.value.set(3.2, 0, 1, 0);
+    U.uSmoke.value.set(2.1, 1, 0, 0);
+    // Calibrated emission gain (1.85 vs old 3.2): rich fiery orange-amber tongues
+    // with golden core, NEVER clipped solid white paper cones!
+    U.uHeat.value.set(1.85, 0, 1, 0);
     place(s, B);
     s.handle = { alive: true, flicker: 0, x: x, y: gy, z: z, size: size, level: 0 };
     fireUniforms(s, 1 / 60);
@@ -1092,7 +1173,7 @@
   /* ============================================================
      SPARKS: streaks stretched along their own velocity
      ============================================================ */
-  const SPARK_CAP = 192;
+  const SPARK_CAP = 320;
   const sp = {
     n: 0, x: new Float32Array(SPARK_CAP), y: new Float32Array(SPARK_CAP), z: new Float32Array(SPARK_CAP),
     vx: new Float32Array(SPARK_CAP), vy: new Float32Array(SPARK_CAP), vz: new Float32Array(SPARK_CAP),
@@ -1220,11 +1301,11 @@
         sp.y[i] = sp.fl[i] + 0.02; sp.vy[i] *= -0.3; sp.vx[i] *= 0.5; sp.vz[i] *= 0.5;
       }
       const u = sp.age[i] / sp.life[i];
-      const streak = em ? 0.06 : 0.035;
+      const streak = em ? 0.075 : 0.055;
       const tx = sp.x[i] - sp.vx[i] * streak, ty = sp.y[i] - sp.vy[i] * streak, tz = sp.z[i] - sp.vz[i] * streak;
       const hot = sp.heat[i] * (1 - u);
-      const r = 1.0, gg = em ? 0.35 + 0.3 * hot : 0.55 + 0.4 * hot, b = em ? 0.06 : 0.15 + 0.5 * hot * hot;
-      const aH = (em ? 0.9 * (u < 0.1 ? u / 0.1 : 1) * (1 - u) : 1.0 * (1 - u * u)) * (0.85 + 0.15 * Math.sin(sp.age[i] * 40 + i));
+      const r = 2.1, gg = em ? 0.62 + 0.72 * hot : 1.05 + 0.92 * hot, b = em ? 0.08 : 0.24 + 1.15 * hot * hot;
+      const aH = (em ? 0.92 * (u < 0.1 ? u / 0.1 : 1) * (1 - u) : 1.0 * (1 - u * u)) * (0.85 + 0.15 * Math.sin(sp.age[i] * 40 + i));
       const o = i * 12, c = i * 16;
       // verts 0,1 = head (left/right), 2,3 = tail
       pos[o] = sp.x[i]; pos[o + 1] = sp.y[i]; pos[o + 2] = sp.z[i];
@@ -1251,7 +1332,7 @@
     const cv = CBZ.renderer && CBZ.renderer.domElement;
     if (cv) sparkMesh.material.uniforms.uRes.value.set(Math.max(1, cv.width) * 0.5, Math.max(1, cv.height) * 0.5);
     const pr = CBZ.renderer && CBZ.renderer.getPixelRatio ? CBZ.renderer.getPixelRatio() : 1;
-    sparkMesh.material.uniforms.uWidth.value = 1.3 * pr;
+    sparkMesh.material.uniforms.uWidth.value = 2.35 * pr;
   }
 
   /* ============================================================
@@ -1261,7 +1342,7 @@
      sparks (one ribbon mesh, one draw), but alpha-blended (they are dark
      matter, not light) and as wide as the lump really is, in metres.
      ============================================================ */
-  const CLOD_CAP = 320;
+  const CLOD_CAP = 420;
   const cl = {
     n: 0, x: new Float32Array(CLOD_CAP), y: new Float32Array(CLOD_CAP), z: new Float32Array(CLOD_CAP),
     vx: new Float32Array(CLOD_CAP), vy: new Float32Array(CLOD_CAP), vz: new Float32Array(CLOD_CAP),
@@ -1460,7 +1541,7 @@
      depth-tested (a building in front of it hides it), never added as a
      light. city/nukefx.js and the heavy blasts both use it.
      ============================================================ */
-  const GLARE_CAP = 8;
+  const GLARE_CAP = 12;
   const glares = [];
   let glareTex = null;
   function glareTexture() {
