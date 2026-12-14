@@ -275,7 +275,21 @@
     "  c = mix(c, vec3(1.0, 0.95, 0.84), smoothstep(0.72, 1.0, x));",
     "  return c;",
     "}",
-    "vec3 smokeCentre() { return uNrm * uBall.x * 0.35 + vec3(uWind.x * uT * 0.18, uBall.w, uWind.y * uT * 0.18); }",
+    "vec3 smokeCentre() {",
+    "  float wallMask = step(0.5, dot(uNrm, uNrm)) * (1.0 - smoothstep(0.5, 0.85, abs(uNrm.y)));",
+    "  float outPush = mix(uBall.x * 0.35, uBall.x * 0.55 + min(uBall.z * 0.45, uBall.x * 1.45), wallMask);",
+    "  return uNrm * outPush + vec3(uWind.x * uT * 0.28, uBall.w, uWind.y * uT * 0.28);",
+    "}",
+    // Singularity-free Cartesian Hill-vortex advection: core rises, crown rolls
+    // outward, outer rim curls down. Zero division by radial distance rho ->
+    // completely eliminates vertical axis seams, feather-brush stalks and rings.
+    "vec3 smokeCoord(vec3 d, vec3 along, float rs, float rollAmt, float eddyScale, vec3 windScroll, vec3 seed) {",
+    "  float invR = 1.0 / max(rs, 0.5);",
+    "  vec3 dn = d * invR;",
+    "  float r2 = dot(dn.xz, dn.xz);",
+    "  vec3 adv = vec3(dn.x * dn.y * 0.65, -(0.55 - 0.62 * clamp(r2, 0.0, 1.6)), dn.z * dn.y * 0.65) * rs * rollAmt;",
+    "  return (d - adv + along + windScroll) / eddyScale + seed;",
+    "}",
     // blast envelope: ~1 at the core, 0 at the skin, negative outside; .y = dust share
     "vec2 envBlast(vec3 q) {",
     "  float hs = dot(uSeg, uSeg) > 1e-4 ? clamp(dot(q, uSeg) / dot(uSeg, uSeg), 0.0, 1.0) : 0.0;",
@@ -284,10 +298,26 @@
     "  vec3 d = q - sc;",
     "  d.y /= max(0.35, 1.0 - 0.5 * uSmoke.z); d.xz /= 1.0 + 0.7 * uSmoke.z;",
     "  float e = 1.0 - length(d) / uBall.z;",
-    // the debris-laden stalk the ball drags up off the seat
-    "  float h = clamp(dot(q, sc) / max(dot(sc, sc), 1e-3), 0.0, 1.0);",
-    "  float es = 1.0 - length(q - sc * h) / (uBall.z * 0.42);",
-    "  e = max(e, es - 0.3);",
+    // Secondary offset billow lobe seeded per blast so the plume silhouette is organic, not one symmetric sphere
+    "  float ang = uSeed * 6.283185;",
+    "  vec3 off2 = vec3(cos(ang) * 0.42, -0.20, sin(ang) * 0.42) * uBall.z;",
+    "  vec3 dL = q - (sc + off2);",
+    "  dL.y /= max(0.4, 1.0 - 0.4 * uSmoke.z);",
+    "  float eL = (1.0 - length(dL) / (uBall.z * 0.78)) - 0.08;",
+    "  e = max(e, eL);",
+    // Optional rising stalk (detaches over time via uHv.w; 0 on vertical facade hits)
+    "  float stalkW = uHv.w;",
+    "  if (stalkW > 0.01) {",
+    "    float h = clamp(dot(q, sc) / max(dot(sc, sc), 1e-3), 0.0, 1.0);",
+    "    float es = (1.0 - length(q - sc * h) / (uBall.z * 0.36)) * (0.65 + 0.35 * h);",
+    "    e = max(e, es - 0.35 - (1.0 - stalkW) * 1.15);",
+    "  }",
+    // Restrain smoke from ballooning deep behind a struck vertical building wall
+    "  float wallMask = step(0.5, dot(uNrm, uNrm)) * (1.0 - smoothstep(0.5, 0.85, abs(uNrm.y)));",
+    "  if (wallMask > 0.5) {",
+    "    float behind = -dot(q, uNrm);",
+    "    e -= smoothstep(0.65, 2.2, behind) * 1.65;",
+    "  }",
     "  float dw = 0.0;",
     "  if (uSmoke.w > 0.001) {",
     "    float rho = length(q.xz); float yy = q.y - uHeat.w;",
@@ -295,6 +325,7 @@
     "    float ring = 1.0 - length(m);",
     "    float disc = min(1.0 - rho / (uShock.z + 0.2), 1.0 - yy / (uShock.w * 0.7)) * 0.55;",
     "    float ed = max(ring, disc) - (1.0 - uSmoke.w) * 1.4;",
+    "    if (wallMask > 0.5) ed -= smoothstep(0.5, 1.8, -dot(q, uNrm)) * 1.6;",
     "    dw = smoothstep(-0.1, 0.25, ed - e);",
     "    e = max(e, ed);",
     "  }",
@@ -338,61 +369,64 @@
     "  {",
     "    vec3 sc = smokeCentre();",
     "    float ts = max(1.0, uHv.z);",
-    "    float roll = uT * 0.8 / ts;",
-    "    float cr = cos(roll), sr = sin(roll);",
+    "    float rollAmt = 1.15 * (1.0 - exp(-uT / (1.8 * ts)));",
     "    vec3 Lk = uKeyDir;",
     "    float cosT = dot(rd, Lk);",
-    "    float ph = 0.55 + 1.1 * pow(max(cosT, 0.0), 8.0) + 0.25 * max(-cosT, 0.0);",
+    "    float ph = 0.58 + 1.05 * pow(max(cosT, 0.0), 7.0) + 0.25 * max(-cosT, 0.0);",
     "    float rs = uBall.z;",
-    "    float tFirst = -1.0;",
+    "    float eddyScale = mix(uBall.x * 2.1, rs * 1.85, 0.48) + 0.55;",
+    "    vec3 windScroll = vec3(-uWind.x, -0.35, -uWind.y) * (uT * 0.16 / ts);",
+    "    float ageThin = 1.0 - uSmoke.y;",
+    "    float erode = ageThin * 0.56;",
+    "    float fadeK = smoothstep(0.0, 0.16, uSmoke.y) * (0.25 + 0.75 * uSmoke.y);",
+    "    float tW = 0.0; float wSum = 0.0;",
     "    for (int i = 0; i < 96; i++) {",
     "      if (float(i) >= n * 2.0 || T < 0.02) break;",
     "      vec3 q = ro + rd * t - uC;",
     "      vec2 ev = envBlast(q);",
-    "      if (ev.x > -0.35) {",
+    "      if (ev.x > -0.38) {",
     "        float hs = dot(uSeg, uSeg) > 1e-4 ? clamp(dot(q, uSeg) / dot(uSeg, uSeg), 0.0, 1.0) : 0.0;",
     "        vec3 along = uSeg * hs;",
     "        vec3 d = q - along - sc;",
-    "        float rho = length(d.xz); vec2 dir = rho > 1e-3 ? d.xz / rho : vec2(1.0, 0.0);",
-    "        vec2 m = vec2(rho, d.y); m = vec2(cr * m.x - sr * m.y, sr * m.x + cr * m.y);",
-    "        vec3 c = (vec3(dir.x * m.x, m.y, dir.y * m.x) + along) / (rs * 2.1) + seed + vec3(0.0, -uT * 0.03 / ts, 0.0);",
+    "        vec3 c = smokeCoord(d, along, rs, rollAmt, eddyScale, windScroll, seed);",
     "        vec4 n1 = noise4(c);",
-    "        float base = ev.x + (n1.r - 0.5) * 0.9 + (n1.g - 0.5) * 0.3;",
-    "        if (base > -0.06) {",
-    "          vec4 n2 = noise4(c * 2.9 + vec3(0.37, 0.11, 0.73));",
-    "          float det = (n2.r - 0.5) * 0.34 + (n2.g - 0.5) * 0.16;",
-    "          if (uHv.y > 0.5 && base < 0.3) { vec4 n3 = noise4(c * 8.3 + vec3(0.71, 0.29, 0.13)); det += (n3.g - 0.5) * 0.13 + (n3.b - 0.5) * 0.05; }",
-    "          float b2 = base + det * (1.0 - smoothstep(0.15, 0.7, base));",
-    "          float dens = smoothstep(-0.02, 0.2, b2) * (0.55 + 0.45 * smoothstep(0.1, 0.6, b2)) * uSmoke.y;",
+    "        float base = ev.x + (n1.r - 0.5) * 0.95 + (n1.g - 0.5) * 0.34;",
+    "        if (base - erode > -0.14) {",
+    "          vec4 n2 = noise4(c * 2.8 + vec3(0.37, 0.11 - uT * 0.04 / ts, 0.73));",
+    "          float det = (n2.r - 0.5) * 0.38 + (n2.g - 0.5) * 0.20;",
+    "          if (uHv.y > 0.5 && base < 0.42) { vec4 n3 = noise4(c * 7.5 + vec3(0.71, 0.29 - uT * 0.06 / ts, 0.13)); det += (n3.g - 0.5) * 0.16 + (n3.b - 0.5) * 0.08; }",
+    "          float b2 = base - erode + det * (1.0 - smoothstep(0.18, 0.72, base) * 0.65);",
+    "          float edgeHi = mix(0.24, 0.54, ageThin);",
+    "          float dens = smoothstep(-0.04, edgeHi, b2) * (0.48 + 0.52 * smoothstep(0.08, 0.55, b2)) * fadeK;",
     "          float a = 1.0 - exp(-dens * uSmoke.x * stepL);",
     "          if (a > 0.002) {",
-    "            if (tFirst < 0.0) tFirst = t;",
     // the cloud's own shadow: two envelope taps toward the light
     "            float o1 = envBlast(q + Lk * rs * 0.5).x;",
     "            float o2 = envBlast(q + Lk * rs * 1.25).x;",
-    "            float big = max(o1 + 0.3, 0.0) * 1.5 + max(o2 + 0.3, 0.0) * 1.0;",
+    "            float big = max(o1 + 0.3 - erode, 0.0) * 1.4 + max(o2 + 0.3 - erode, 0.0) * 0.9;",
     // the lump's own shadow: the density one short step toward the light
-    "            vec3 q2 = q + Lk * rs * 0.14;",
+    "            vec3 q2 = q + Lk * rs * 0.15;",
     "            float e2 = envBlast(q2).x;",
     "            float h2 = dot(uSeg, uSeg) > 1e-4 ? clamp(dot(q2, uSeg) / dot(uSeg, uSeg), 0.0, 1.0) : 0.0;",
     "            vec3 d2 = q2 - uSeg * h2 - sc;",
-    "            float rho2 = length(d2.xz); vec2 dir2 = rho2 > 1e-3 ? d2.xz / rho2 : vec2(1.0, 0.0);",
-    "            vec2 m2 = vec2(rho2, d2.y); m2 = vec2(cr * m2.x - sr * m2.y, sr * m2.x + cr * m2.y);",
-    "            vec4 nl = noise4((vec3(dir2.x * m2.x, m2.y, dir2.y * m2.x) + uSeg * h2) / (rs * 2.1) + seed + vec3(0.0, -uT * 0.03 / ts, 0.0));",
-    "            float bl = e2 + (nl.r - 0.5) * 0.9 + (nl.g - 0.5) * 0.3;",
-    "            float loc = max(bl, 0.0) * 2.4;",
-    "            float Ts = exp(-(big + loc) * 1.7);",
+    "            vec4 nl = noise4(smokeCoord(d2, uSeg * h2, rs, rollAmt, eddyScale, windScroll, seed));",
+    "            float bl = e2 - erode + (nl.r - 0.5) * 0.95 + (nl.g - 0.5) * 0.34;",
+    "            float loc = max(bl, 0.0) * 2.1;",
+    "            float Ts = exp(-(big + loc) * 1.55);",
     // what the multiply-scattered light still carries into the shadow side
-    "            float ms = 0.32 * exp(-(big + loc) * 0.4);",
+    "            float ms = 0.36 * exp(-(big + loc) * 0.38);",
     "            float up = clamp(0.5 + 0.5 * (q.y - sc.y) / rs, 0.0, 1.0);",
-    "            float occ = exp(-max(ev.x, 0.0) * 1.6);",
-    "            vec3 alb = mix(mix(uSoot, uDust, uHv.x), uDust, ev.y);",
-    "            vec3 amb = mix(uGnd * 1.1, uAmb, up) * (0.42 + 0.58 * occ);",
+    "            float occ = exp(-max(ev.x, 0.0) * 1.4);",
+    // Spatial separation: darker detonation soot in the turbulent core,
+    // lighter wall/ground masonry dust around the outer billow and wisps.
+    "            float coreDark = smoothstep(0.10, 0.62, base + (n2.r - 0.5) * 0.35) * (1.0 - ev.y) * (1.0 - ageThin * 0.55);",
+    "            float dustFrac = clamp(mix(uHv.x + 0.24, uHv.x * 0.42, coreDark) + ev.y * 0.72 + ageThin * 0.22, 0.0, 1.0);",
+    "            vec3 alb = mix(uSoot, uDust, dustFrac);",
+    "            vec3 amb = mix(uGnd * 1.15, uAmb * 1.08, up) * (0.48 + 0.52 * occ);",
     "            vec3 fq = q - uFC;",
     "            float fl = uHeat.z / (1.0 + dot(fq, fq) / (uBall.x * uBall.x + 0.3));",
-    "            float powder = 1.0 - exp(-dens * 4.0);",
-    "            vec3 lit = alb * (uKeyCol * (Ts * ph * 2.1 + ms) * (0.6 + 0.4 * powder) + amb + vec3(1.0, 0.42, 0.1) * fl);",
-    // the fireball: white-hot, then orange, then gone; then a glow in the core
+    "            float powder = 1.0 - exp(-dens * 3.8);",
+    "            vec3 lit = alb * (uKeyCol * (Ts * ph * 2.15 + ms) * (0.62 + 0.38 * powder) + amb + vec3(1.0, 0.42, 0.1) * fl);",
     // the fireball: turbulent, not a lamp. White-hot cells, orange tongues,
     // and the detonation soot closing over it in streaks as it cools
     "            float rf = length(fq) + (n1.r - 0.5) * uBall.x * 0.8;",
@@ -401,18 +435,19 @@
     "            float sootIn = smoothstep(0.42, 0.62, n2.r * 0.7 + n1.b * 0.3 + 0.55 * (1.0 - uBall.y));",
     "            hot = clamp(hot * (1.0 - 0.85 * sootIn), 0.0, 1.0);",
     "            vec3 em = heatCol(hot) * uHeat.x * hot * (0.35 + hot * 1.7);",
-    "            acc += T * a * lit; accE += T * a * em;",
+    "            float wgt = T * a;",
+    "            acc += wgt * lit; accE += wgt * em;",
+    "            tW += wgt * t; wSum += wgt;",
     "            T *= 1.0 - a;",
-    "            if (tHit < 0.0 && T < 0.5) tHit = t;",
     "          }",
     "        }",
     "        t += stepL;",
     "      } else {",
-    "        t += stepL * (1.0 + clamp((-ev.x - 0.35) * 4.0, 0.0, 6.0));",
+    "        t += stepL * (1.0 + clamp((-ev.x - 0.38) * 4.0, 0.0, 6.0));",
     "      }",
     "      if (t > t1) break;",
     "    }",
-    "    if (tHit < 0.0) tHit = tFirst;",
+    "    if (wSum > 1e-4) tHit = tW / wSum;",
     // the pressure wave: a faint pale shell racing out for a few frames
     "    if (uShock.y > 0.002) {",
     "      vec2 hsh = sphereHit(ro, rd, uC + uFC, uShock.x);",
@@ -431,25 +466,25 @@
     // ---------------- THE BLAST ----------------
     "    vec3 sc = smokeCentre();",
     "    vec3 fc = uNrm * uBall.x * 0.25;",
-    "    float roll = uT * 0.8;",
-    "    float cr = cos(roll), sr = sin(roll);",
+    "    float rollAmt = 1.05 * (1.0 - exp(-uT / 1.8));",
+    "    float eddyScale = mix(uBall.x * 2.2, uBall.z * 2.0, 0.5) + 0.5;",
+    "    vec3 windScroll = vec3(-uWind.x, -0.35, -uWind.y) * (uT * 0.16);",
+    "    float ageThin = 1.0 - uSmoke.y;",
+    "    float erode = ageThin * 0.52;",
+    "    float fadeK = smoothstep(0.0, 0.16, uSmoke.y) * (0.28 + 0.72 * uSmoke.y);",
     "    for (int i = 0; i < 40; i++) {",
     "      if (float(i) >= n || T < 0.03) break;",
     "      vec3 q = ro + rd * t - uC;",
     "      vec2 ev = envBlast(q);",
-    "      if (ev.x > -0.3) {",
-    // noise rolls outward-and-up about the ball's centre: the radial/vertical
-    // plane turns over with time (the roll every HE smoke ball shows)
+    "      if (ev.x > -0.32) {",
     "        vec3 d = q - sc;",
-    "        float rho = length(d.xz); vec2 dir = rho > 1e-3 ? d.xz / rho : vec2(1.0, 0.0);",
-    "        vec2 m = vec2(rho, d.y); m = vec2(cr * m.x - sr * m.y, sr * m.x + cr * m.y);",
-    "        vec3 c = vec3(dir.x * m.x, m.y, dir.y * m.x) / (uBall.z * 2.4) + seed + vec3(0.0, -uT * 0.05, 0.0);",
+    "        vec3 c = smokeCoord(d, vec3(0.0), uBall.z, rollAmt, eddyScale, windScroll, seed);",
     "        vec4 n1 = noise4(c);",
     "        float base = ev.x + (n1.r - 0.5) * 0.95 + (n1.g - 0.5) * 0.35;",
-    "        if (base > 0.0) {",
-    "          float dens = clamp(base * 2.2, 0.0, 1.0);",
-    "          if (base < 0.4) { vec4 n2 = noise4(c * 3.1 + vec3(0.37, 0.11, 0.73)); dens *= 0.45 + 0.9 * n2.g; }",
-    "          dens *= uSmoke.y;",
+    "        if (base - erode > -0.04) {",
+    "          float dens = smoothstep(-0.04, mix(0.32, 0.58, ageThin), base - erode);",
+    "          if (base < 0.45) { vec4 n2 = noise4(c * 3.0 + vec3(0.37, 0.11 - uT * 0.04, 0.73)); dens *= 0.42 + 0.88 * n2.g; }",
+    "          dens *= fadeK;",
     "          float a = 1.0 - exp(-dens * uSmoke.x * stepL);",
     "          if (a > 0.001) {",
     // the smoke: rich 2-octave sunlit billowing cloud (never a flat dark smudge)
@@ -718,7 +753,7 @@
       if (!best || s.born < best.born) best = s;
     }
     // full: recycle the oldest, but never a blast still in its first seconds
-    if (best && (kind === "fire" || best.t > (kind === "heavy" ? 6 : 2.5))) return best;
+    if (best && (kind === "fire" || best.t > (kind === "heavy" ? (best.compact ? 2.5 : 6) : 2.5))) return best;
     return null;
   }
 
@@ -780,15 +815,16 @@
   function blast(x, y, z, o) {
     o = o || {};
     if (!buildPools()) return false;
-    if (o.kg >= HEAVY_KG) return heavyBlast(x, y, z, o);
+    if (o.kg >= HEAVY_KG || o.heavy) return heavyBlast(x, y, z, o);
     const s = take("blast");
     if (!s) return false;
     const P = clamp(o.P || 1, 0.3, 2.6);
     const R0 = 0.8 + 0.72 * P;                          // fireball radius: RPG ~2.2 m
-    const life = (o.life || (5.5 + 2.2 * P)) * (mobile() ? 0.8 : 1);
+    const life = (o.life || (4.5 + 1.5 * P)) * (mobile() ? 0.8 : 1);
     const gy = o.floorY != null ? o.floorY : floorAt(x, z, y + 0.5);
     let nx = 0, ny = 0, nz = 0;
     if (o.nrm) { const l = Math.hypot(o.nrm.x || 0, o.nrm.y || 0, o.nrm.z || 0); if (l > 1e-4) { nx = o.nrm.x / l; ny = o.nrm.y / l; nz = o.nrm.z / l; } }
+    const wallHit = Math.abs(ny) < 0.65 && Math.hypot(nx, nz) > 0.5;
     // the visual seat stands a little off the struck face
     const cx = x + nx * 0.25, cy = Math.max(gy + 0.25, y + ny * 0.25), cz = z + nz * 0.25;
     const rsMax = R0 * (0.9 + 0.55 * Math.sqrt(life));
@@ -796,10 +832,10 @@
     const W = windNow();
     // Cover BOTH the rising smoke ball AND the ground dust ring (uShock.z * 1.45 + noise)
     // so the dust skirt never clips against the BoxGeometry walls into a square.
-    const hx = Math.max(rsMax * 1.2, R0 * 3.2 * 1.75) + 1.5 + Math.hypot(W.x, W.z) * life * 0.18;
-    const B = fitRoom(cx, cy, cz, hx, riseMax + rsMax * 1.15, gy);
+    const hx = Math.max(rsMax * 1.4, R0 * 3.2 * 1.75) + 1.5 + Math.hypot(W.x, W.z) * life * 0.28 + (wallHit ? R0 * 1.6 : 0);
+    const B = fitRoom(cx, cy, cz, hx, riseMax + rsMax * 1.2, gy);
     s.live = true; s.t = 0; s.born = performance.now(); s.life = life; s.P = P; s.R0 = R0;
-    s.seatY = cy - gy; s.ceilL = B.ceil ? (B.y1 - cy) : 1e9; s.indoor = B.ceil;
+    s.seatY = cy - gy; s.ceilL = B.ceil ? (B.y1 - cy) : 1e9; s.indoor = B.ceil; s.wallHit = wallHit;
     s.rsMax = rsMax;
     const U = s.U;
     U.uMode.value = 0;
@@ -814,7 +850,7 @@
     U.uSoot.value.set(so[0], so[1], so[2]);
     const du = o.dust || [0.42, 0.4, 0.37];
     U.uDust.value.set(du[0], du[1], du[2]);
-    s.dustOn = o.dustOn !== false && (cy - gy) < 3;
+    s.dustOn = o.dustOn !== false && !wallHit && (cy - gy) < 3;
     place(s, B);
     blastUniforms(s, 1 / 60);            // the detonation frame already shows the flash
     s.mesh.visible = true;
@@ -826,7 +862,7 @@
     const rf = R0 * (0.35 + 0.65 * (1 - Math.exp(-t / 0.03)));
     const temp = t < 0.04 ? 1 : Math.exp(-(t - 0.04) / 0.065);
     let rs = Math.max(rf * 1.02, R0 * (0.9 + 0.55 * Math.sqrt(Math.max(0, t - 0.05))));
-    let rise = R0 * 1.4 * (1 - Math.exp(-t / 0.75)) + 0.45 * t;
+    let rise = R0 * 1.2 * (1 - Math.exp(-t / 0.75)) + 0.38 * t;
     // a ceiling stops the climb and the ball spreads flat under it
     let squash = 0;
     if (s.ceilL < 1e8) {
@@ -836,11 +872,13 @@
         rise = Math.max(0, Math.min(rise, s.ceilL - rs * 0.35));
       }
     }
-    const fade = t > life * 0.5 ? clamp(1 - (t - life * 0.5) / (life * 0.5), 0, 1) : 1;
+    const fadeStart = life * 0.28;
+    const fade = t > fadeStart ? clamp(1 - (t - fadeStart) / Math.max(0.2, life - fadeStart), 0, 1) : 1;
     // the same soot spread through a bigger ball is thinner
-    const sig = 2.8 * Math.pow(R0 / rs, 1.6) * (s.indoor ? 1.25 : 1);
+    const sig = 2.6 * Math.pow(R0 / rs, 1.55) * (s.indoor ? 1.25 : 1);
     U.uBall.value.set(rf, temp, rs, rise);
-    U.uSmoke.value.set(sig, fade * fade * (3 - 2 * fade), squash, s.dustOn ? clamp(1 - t / 4.5, 0, 1) : 0);
+    U.uSmoke.value.set(sig, fade * fade * (3 - 2 * fade), squash, s.dustOn ? clamp(1 - t / 3.8, 0, 1) : 0);
+    U.uHv.value.w = s.wallHit ? 0 : 0.25 * Math.exp(-t / 1.1);
     U.uShock.value.set(R0 * 0.6 + 60 * t, t < 0.13 ? 0.22 * (1 - t / 0.13) : 0,
       R0 * (0.6 + 2.6 * (1 - Math.exp(-t / 0.35))), 0.3 + 0.9 * (1 - Math.exp(-t / 0.6)));
     U.uHeat.value.x = 4.2;
@@ -871,16 +909,19 @@
      ============================================================ */
   const _hb = { x0: 0, x1: 0, y0: 0, y1: 0, z0: 0, z1: 0, ceil: false };
   function heavyBlast(x, y, z, o) {
-    const kg = +o.kg;
-    const sc = Math.cbrt(kg / 0.9), ts = Math.sqrt(sc);
-    const R0 = 2.0 * sc;
+    const kg = Math.max(0.8, +o.kg || 1.35);
+    const compact = !!o.compact || kg < HEAVY_KG;
+    const sc = compact ? Math.min(1.45, Math.cbrt(kg / 0.9)) : Math.cbrt(kg / 0.9);
+    const ts = Math.sqrt(sc);
+    const R0 = (compact ? 1.75 : 1.95) * sc;
     const gy = o.floorY != null ? o.floorY : floorAt(x, z, y + 0.5);
     const cy = Math.max(gy + 0.25, y);
-    // a young cloud whose newest end is near: feed it
-    if (o.merge !== false) {
+    // Only merge true carpet-bomb sticks (kg >= 25); individual tank shells and
+    // tactical rockets stay independent puffs instead of fusing into a 70s wall.
+    if (o.merge !== false && !compact && kg >= 25) {
       for (let i = 0; i < slots.length; i++) {
         const s = slots[i];
-        if (s.kind !== "heavy" || !s.live || s.indoor) continue;
+        if (s.kind !== "heavy" || !s.live || s.indoor || s.compact) continue;
         if (s.t > 5 * s.ts || Math.abs(cy - (s.cy + s.seg.y)) > s.R0 * 1.5) continue;
         const ex = s.cx + s.seg.x, ez = s.cz + s.seg.z;
         const near = Math.hypot(x - ex, z - ez);
@@ -895,27 +936,30 @@
         // the newest bomb's fireball, on the cloud's own clock
         s.tF = 0; s.fcx = nx; s.fcy = cy - s.cy; s.fcz = nz;
         s.R0 = Math.max(s.R0, R0);
-        s.life = Math.min(70, Math.max(s.life, s.t + s.life0 * 0.85));
+        s.life = Math.min(54, Math.max(s.life, s.t + s.life0 * 0.75));
         s.merged++;
         return true;
       }
     }
     const s = take("heavy");
     if (!s) return false;
-    const life = Math.min(70, 14 * ts + 8) * (mobile() ? 0.8 : 1);
+    const baseLife = compact ? (5.2 * ts + 1.2) : Math.min(48, 10.5 * ts + 4.5);
+    const life = (o.life > 0 ? +o.life : baseLife) * (mobile() ? 0.82 : 1);
     let nx = 0, ny = 0, nz = 0;
     if (o.nrm) { const l = Math.hypot(o.nrm.x || 0, o.nrm.y || 0, o.nrm.z || 0); if (l > 1e-4) { nx = o.nrm.x / l; ny = o.nrm.y / l; nz = o.nrm.z / l; } }
-    const px = x + nx * R0 * 0.15, py = cy + ny * R0 * 0.15, pz = z + nz * R0 * 0.15;
+    const wallHit = Math.abs(ny) < 0.65 && Math.hypot(nx, nz) > 0.5;
+    const px = x + nx * R0 * (wallHit ? 0.22 : 0.15), py = cy + ny * R0 * 0.15, pz = z + nz * R0 * (wallHit ? 0.22 : 0.15);
     // indoors (a ceiling close over the seat): the room holds it, as for a rocket
     const cu = probe(px, py + 0.2, pz, 0, 1, 0, R0 * 3);
     const indoor = cu < R0 * 3 - 1e-3;
     s.live = true; s.t = 0; s.tF = 0; s.born = performance.now();
     s.life = s.life0 = life; s.R0 = R0; s.sc = sc; s.ts = ts; s.kg = kg;
+    s.compact = compact; s.wallHit = wallHit;
     s.cx = px; s.cy = py; s.cz = pz; s.gy = gy; s.indoor = indoor; s.merged = 0;
     s.seg = s.seg || { x: 0, y: 0, z: 0 }; s.seg.x = s.seg.y = s.seg.z = 0;
-    s.fcx = nx * R0 * 0.1; s.fcy = ny * R0 * 0.1; s.fcz = nz * R0 * 0.1;
+    s.fcx = nx * R0 * 0.12; s.fcy = ny * R0 * 0.1; s.fcz = nz * R0 * 0.12;
     s.seatY = py - gy; s.ceilL = indoor ? cu : 1e9;
-    s.dustOn = o.dustOn !== false && (py - gy) < R0 * 0.6;
+    s.dustOn = o.dustOn !== false && !wallHit && (py - gy) < R0 * 0.6;
     s.windX = 0; s.windZ = 0;
     const U = s.U;
     U.uMode.value = 0;
@@ -931,9 +975,10 @@
     U.uSoot.value.set(so[0], so[1], so[2]);
     const du = o.dust || [0.42, 0.4, 0.37];
     U.uDust.value.set(du[0], du[1], du[2]);
-    // a ground burst is mostly the ground thrown up; an airburst or a hit up a
-    // facade is mostly its own soot and the wall's dust
-    U.uHv.value.set(s.dustOn ? 0.62 : 0.4, q01() > 0.45 && !mobile() ? 1 : 0, ts, 0);
+    // Ground bursts & wall impacts carry a high share of pulverized dust mixed
+    // with the dark propellant core; mid-air hits stay smokier.
+    const dustShare = s.dustOn ? 0.62 : (wallHit ? 0.56 : 0.4);
+    U.uHv.value.set(dustShare, q01() > 0.45 && !mobile() ? 1 : 0, ts, 0);
     heavyUniforms(s, 1 / 60);
     s.mesh.visible = true;
     return true;
@@ -947,10 +992,13 @@
     U.uT.value = t;
     const tf = s.tF;                                       // the newest fireball's age
     const rf = R0 * (0.35 + 0.65 * (1 - Math.exp(-tf / (0.03 * ts))));
-    const temp = tf < 0.04 * ts ? 1 : Math.exp(-(tf - 0.04 * ts) / (0.1 * ts));
-    let rs = Math.max(rf * 1.02, R0 * (0.9 + 0.72 * Math.sqrt(Math.max(0, t / ts - 0.05))));
-    let rise = R0 * (1.3 * (1 - Math.exp(-t / (0.5 * ts))) + 6.5 * (1 - Math.exp(-t / (5 * ts))));
-    let squash = 0.18 * (1 - Math.exp(-t / (4 * ts)));       // the top spreads as it slows: a dirty mushroom
+    const temp = tf < 0.045 * ts ? 1 : Math.exp(-(tf - 0.045 * ts) / (0.115 * ts));
+    const growK = s.compact ? 0.54 : 0.68;
+    let rs = Math.max(rf * 1.02, R0 * (0.86 + growK * Math.sqrt(Math.max(0, t / ts - 0.04))));
+    let rise = s.compact
+      ? R0 * (0.72 * (1 - Math.exp(-t / (0.65 * ts))) + 2.0 * (1 - Math.exp(-t / (3.8 * ts))))
+      : R0 * (1.2 * (1 - Math.exp(-t / (0.55 * ts))) + 5.2 * (1 - Math.exp(-t / (5 * ts))));
+    let squash = (s.compact ? 0.1 : 0.18) * (1 - Math.exp(-t / (4 * ts)));
     if (s.indoor) {
       const want = rise + rs * 0.6;
       if (want > s.ceilL) {
@@ -958,25 +1006,32 @@
         rise = Math.max(0, Math.min(rise, s.ceilL - rs * 0.35));
       }
     }
-    const fade = t > life * 0.55 ? clamp(1 - (t - life * 0.55) / (life * 0.45), 0, 1) : 1;
-    const sig = 2.8 * Math.pow(R0 / rs, 1.5) / s.sc * (s.indoor ? 1.25 : 1);
+    const fadeStart = life * (s.compact ? 0.22 : 0.35);
+    const fadeLin = t > fadeStart ? clamp(1 - (t - fadeStart) / Math.max(0.25, life - fadeStart), 0, 1) : 1;
+    const fade = fadeLin * fadeLin * (3 - 2 * fadeLin);
+    const sig = (s.compact ? 2.35 : 2.75) * Math.pow(R0 / rs, 1.5) / s.sc * (s.indoor ? 1.25 : 1);
+    const stalkW = s.wallHit ? 0 : (s.compact ? 0.24 * Math.exp(-t / 0.85) : clamp(1 - t / (7 * ts), 0, 1));
     U.uBall.value.set(rf, temp, rs, rise);
-    U.uSmoke.value.set(sig, fade * fade * (3 - 2 * fade), squash, s.dustOn ? clamp(1 - t / (7 * ts), 0, 1) : 0);
+    U.uSmoke.value.set(sig, fade, squash, s.dustOn ? clamp(1 - t / ((s.compact ? 4.2 : 7) * ts), 0, 1) : 0);
+    U.uHv.value.w = stalkW;
     const shock = tf < 0.13 * ts ? 0.2 * (1 - tf / (0.13 * ts)) : 0;
     U.uShock.value.set(R0 * 0.6 + 340 * tf, shock,
-      R0 * (0.8 + 4.2 * (1 - Math.exp(-t / (0.6 * ts)))), R0 * (0.22 + 0.75 * (1 - Math.exp(-t / (1.4 * ts)))));
-    U.uHeat.value.set(4.2, 0.5 * Math.exp(-tf / (0.45 * ts)), 2.6 * Math.exp(-tf / (0.14 * ts)) + 0.3 * Math.exp(-tf / (0.9 * ts)), s.gy - s.cy);
+      R0 * (0.8 + (s.compact ? 3.0 : 4.2) * (1 - Math.exp(-t / (0.55 * ts)))),
+      R0 * (0.20 + (s.compact ? 0.55 : 0.75) * (1 - Math.exp(-t / (1.3 * ts)))));
+    U.uHeat.value.set(4.2, (s.compact ? 0.68 : 0.5) * Math.exp(-tf / (0.4 * ts)), 2.6 * Math.exp(-tf / (0.14 * ts)) + 0.26 * Math.exp(-tf / (0.8 * ts)), s.gy - s.cy);
     U.uFC.value.set(s.fcx, s.fcy, s.fcz);
-    // the box: the capsule's extent plus the cloud, refit as it climbs
+    // the box: the capsule's extent plus the cloud, outward wall push, and secondary lobe
     const sx = s.seg.x, sy = s.seg.y, sz = s.seg.z;
-    const wv = U.uWind.value, drift = Math.hypot(wv.x, wv.y) * t * 0.18;
+    const wv = U.uWind.value, drift = Math.hypot(wv.x, wv.y) * t * 0.28;
+    const outPush = s.wallHit ? (rf * 0.55 + Math.min(rs * 0.45, rf * 1.45)) : rf * 0.35;
     const skirt = U.uSmoke.value.w > 0.01 ? U.uShock.value.z * 1.5 : 0;
-    const hx = Math.max(rs * 1.25, skirt) + drift + 2;
-    const top = Math.max(sy, 0) + rise + rs * 1.15 + 2;
+    const hx = Math.max(rs * 1.48, skirt) + drift + outPush + 2;
+    const top = Math.max(sy, 0) + rise + rs * 1.32 + 2;
+    const bot = s.dustOn ? (s.gy + 0.01) : Math.max(s.gy + 0.01, s.cy + Math.min(0, sy) + (s.wallHit ? (rise - rs * 1.45 - 1.0) : (Math.min(0, rise - rs * 1.45) - 1.5)));
     const B = _hb;
     B.x0 = s.cx + Math.min(0, sx) - hx; B.x1 = s.cx + Math.max(0, sx) + hx;
     B.z0 = s.cz + Math.min(0, sz) - hx; B.z1 = s.cz + Math.max(0, sz) + hx;
-    B.y0 = s.gy + 0.01; B.y1 = s.cy + (s.indoor ? Math.min(top, s.ceilL - 0.04) : top);
+    B.y0 = bot; B.y1 = Math.max(bot + 1.0, s.cy + (s.indoor ? Math.min(top, s.ceilL - 0.04) : top));
     if (s.indoor) {
       const R = fitRoom(s.cx, s.cy, s.cz, hx, s.ceilL, s.gy);
       B.x0 = Math.max(B.x0, R.x0); B.x1 = Math.min(B.x1, R.x1); B.z0 = Math.max(B.z0, R.z0); B.z1 = Math.min(B.z1, R.z1);

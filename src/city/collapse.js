@@ -2734,8 +2734,14 @@
     if (first) work.unshift(job); else work.push(job);
   }
   function pulverise(S, c) {
-    if (S.direct) return dustAt(S, c, 0.5);
     const w = new THREE.Vector3(c.cx, c.cy, c.cz).applyMatrix4(S.L);
+    if (S.direct) {
+      try {
+        if (CBZ.debris && CBZ.debris.dust) CBZ.debris.dust(w.x, w.y, w.z, { color: dustCol(S), power: 0.5, radius: 1.0 });
+        else dustAt(S, c, 0.4);
+      } catch (e) {}
+      return;
+    }
     try {
       if (CBZ.debris && CBZ.debris.chips) CBZ.debris.chips(w.x, w.y, w.z, { color: S.D.wall, count: 8, power: 1, dust: true });
       else dustAt(S, c, 0.8);
@@ -3328,13 +3334,21 @@
   // THE PALL: a ring of the building's own dust rolling out along the ground
   function pall(S, x, y, z, power, R) {
     const dc = dustCol(S);
-    const n = Math.max(3, Math.round(qs(3, 8) * S.m.dust * Math.min(1.5, power)));
+    // Throttle per building so rapid multi-slab impacts emit subtle debris dust
+    // motes instead of stacking 200+ overlapping white billboard cards.
+    if (nowT - (S._lastPallT || -99) < 0.7) {
+      try { if (CBZ.debris && CBZ.debris.dust) CBZ.debris.dust(x, y + 0.4, z, { color: dc, power: Math.min(1.1, power * 0.6), radius: Math.max(1.2, R * 0.6) }); } catch (e) {}
+      return;
+    }
+    S._lastPallT = nowT;
+    const n = Math.max(2, Math.min(5, Math.round(qs(2, 5) * S.m.dust * Math.min(1.2, power))));
+    const kickP = Math.min(1.25, power * S.m.dust);
     try {
       for (let i = 0; i < n; i++) {
-        const a = (i / n) * 6.2832 + rnd() * 0.5, r = (0.5 + rnd() * 0.6) * Math.max(1, R);
+        const a = (i / n) * 6.2832 + rnd() * 0.5, r = (0.45 + rnd() * 0.5) * Math.max(1, Math.min(R, 6));
         const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
-        if (CBZ.cityDustKick) CBZ.cityDustKick(px, y + 0.4, pz, 2.0 * power * S.m.dust, dc, { dirx: Math.cos(a), dirz: Math.sin(a), speed: 2 + power * 2 });
-        else if (CBZ.debris && CBZ.debris.dust) CBZ.debris.dust(px, y + 0.4, pz, { color: dc, power: power, radius: 1.6 + R * 0.15 });
+        if (CBZ.cityDustKick) CBZ.cityDustKick(px, y + 0.4, pz, kickP, dc, { dirx: Math.cos(a), dirz: Math.sin(a), speed: 1.8 + kickP * 1.4 });
+        else if (CBZ.debris && CBZ.debris.dust) CBZ.debris.dust(px, y + 0.4, pz, { color: dc, power: kickP, radius: 1.4 + R * 0.12 });
       }
     } catch (e) {}
   }
@@ -4035,7 +4049,7 @@
       } else weakened++;
     }
     S.active = Math.max(S.active, 4);
-    if (removed) pall(S, p.x, Math.max(S.gy, p.y - 1), p.z, Math.min(2, 0.4 + removed * 0.15), Math.min(R, 6));
+    if (removed) pall(S, p.x, Math.max(S.gy, p.y - 1), p.z, Math.min(1.0, 0.3 + removed * 0.08), Math.min(R, 4.5));
     return { key: S.key, removed: removed, weakened: weakened };
   }
   function applyReq(S, q) {

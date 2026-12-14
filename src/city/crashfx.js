@@ -1422,8 +1422,15 @@
   // a struck surface's colour -> its dust: paler and greyer than the face
   // (pulverised material scatters more), never black, never saturated
   function surfTone(c) {
-    if (!c) return null;
-    const r = c.r != null ? c.r : c[0], g = c.g != null ? c.g : c[1], b = c.b != null ? c.b : c[2];
+    if (c == null) return null;
+    let r, g, b;
+    if (typeof c === "number") {
+      r = ((c >> 16) & 255) / 255; g = ((c >> 8) & 255) / 255; b = (c & 255) / 255;
+      // hex wall colours are sRGB; keep dust tone in the same linear range as DUST_WALL
+      r = Math.pow(r, 2.0); g = Math.pow(g, 2.0); b = Math.pow(b, 2.0);
+    } else {
+      r = c.r != null ? c.r : c[0]; g = c.g != null ? c.g : c[1]; b = c.b != null ? c.b : c[2];
+    }
     if (!(r >= 0 && g >= 0 && b >= 0)) return null;
     const m = (r + g + b) / 3;
     const k = function (v) { return Math.max(0.16, Math.min(0.72, (v * 0.6 + m * 0.4) * 0.85 + 0.06)); };
@@ -1460,33 +1467,36 @@
     // airburst instead.
     const airburst = !!o.airburst;
     const isTankRound = K === PURE.KINDS.tank;
-    // 120 mm tank rounds ("shell" / "tank") earn the full 3-octave volumetric
-    // cauliflower cloud, brief lens flash/glare, and flying clods even though
-    // M830A1 HEAT carries 1.35 kg TNT-eq (< 4 kg bomb cutoff).
-    const heavyKg = isTankRound ? Math.max(Wkg, 5.2) : Wkg;
-    const heavy = !airburst && heavyKg >= 4;
-    // up a facade the dust is the wall's (concrete and plaster), not the road's
-    const hDust = heavy && o.elevated && !o.surf ? DUST_WALL : dustTone;
-    const sc = heavy ? Math.cbrt(heavyKg / 0.9) : 1, ts = Math.sqrt(sc);
+    // 120 mm tank rounds ("shell" / "tank") use the 3-octave volumetric shader
+    // with honest tank-round scale & compact ~7s lifetime (not inflated to a
+    // 27s aerial-bomb mushroom cloud).
+    const volKg = isTankRound ? Math.max(Wkg, 1.35) : Wkg;
+    const heavy = !airburst && (volKg >= 4 || isTankRound);
+    const nrmV = o.snrm || o.nrm || null;
+    const isWallHit = !!(nrmV && Math.abs(nrmV.y) < 0.65 && Math.hypot(nrmV.x || 0, nrmV.z || 0) > 0.5);
+    // up a facade (or against any vertical wall) the dust is concrete/plaster, not road
+    const hDust = heavy && (o.elevated || isWallHit) && !o.surf ? DUST_WALL : dustTone;
+    const sc = heavy ? (isTankRound ? Math.min(1.45, Math.cbrt(volKg / 0.9)) : Math.cbrt(volKg / 0.9)) : 1, ts = Math.sqrt(sc);
     o.vol = !!(V && V.blast(x, cy, z, {
       P: airburst ? Math.min(1.45, P * 0.72) : P * Math.sqrt(Math.max(0.3, K.fire)),
-      floorY: gy, kg: heavy ? heavyKg : 0,
+      floorY: gy, kg: heavy ? volKg : 0, heavy: heavy, compact: isTankRound,
+      merge: isTankRound ? false : undefined,
       life: airburst ? 2.4 : undefined,
       soot: airburst ? [0.20, 0.20, 0.21] : [K.tone[0], K.tone[1], K.tone[2]],
-      dust: heavy ? hDust : dustTone, nrm: o.snrm || o.nrm || null, dustOn: !airburst && !o.elevated && K.dust > 0,
+      dust: heavy ? hDust : dustTone, nrm: nrmV, dustOn: !airburst && !o.elevated && !isWallHit && K.dust > 0,
     }));
     if (K.light > 0) {
       if (heavy) flashPool.flash(x, cy + 0.6 + sc * 0.8, z, 3.4 * K.light * Math.min(2.2, P) * Math.min(3, ts), (24 + 12 * Math.min(3, P)) * Math.min(4.5, Math.pow(sc, 0.7)));
       else flashPool.flash(x, cy + 0.6, z, 3.4 * K.light * Math.min(2.2, P), 24 + 12 * Math.min(3, P));
     }
     if (heavy && V) {
-      const R0 = 2.0 * sc;
+      const R0 = (isTankRound ? 1.75 : 1.95) * sc;
       // the lens: a bloom many fireballs wide, gone with the fireball
-      if (V.glare) V.glare(x, cy + R0 * 0.35, z, { r: R0 * 6.5, peak: 0.9, hold: 0.04 * ts, tau: 0.12 * ts, col: [1, 0.88, 0.7] });
+      if (V.glare) V.glare(x, cy + R0 * 0.35, z, { r: R0 * (isTankRound ? 5.2 : 6.5), peak: isTankRound ? 0.8 : 0.9, hold: (isTankRound ? 0.03 : 0.04) * ts, tau: (isTankRound ? 0.09 : 0.12) * ts, col: [1, 0.88, 0.7] });
       // the ground (or the wall) thrown out: dark streaks fanning out and falling
       if (V.clods && !o.cutMesh) {
         const L = CBZ.blastLaw;
-        const eR = L && L.ejectaR ? L.ejectaR(heavyKg) : 2.2 * 0.8 * Math.cbrt(heavyKg);
+        const eR = L && L.ejectaR ? L.ejectaR(volKg) : 2.2 * 0.8 * Math.cbrt(volKg);
         const n = Math.round(Math.min(90, 18 + 9 * sc) * (0.45 + 0.55 * q));
         const wall = o.snrm || o.nrm;
         V.clods(x, cy, z, n, {
@@ -2130,16 +2140,19 @@
     });
     // pale concrete dust sheeting down the face below the wound, staggered so
     // it visibly CASCADES instead of appearing all at once
+    blastTexReady();
+    const Wf = windNow();
     const drop = Math.min(Math.max(2, y - 0.5), 14);
-    const nd = Math.round(7 + 4 * power);
+    const nd = Math.round(4 + 2.5 * power);
     for (let i = 0; i < nd; i++) {
       const f = i / nd;
       spawnPuff(x + tx * (rng() - 0.5) * 2 + nx * 0.5, y - f * drop, z + tz * (rng() - 0.5) * 2 + nz * 0.5, {
-        additive: false, smoke: true, base: 1.0, pop: 3.2 + rng() * 2.2,
-        life: 1.7 + rng(), maxOp: 0.42, shade: 0.4 + rng() * 0.08,
-        spin: (rng() - 0.5),
-        vx: nx * 0.7 + tx * (rng() - 0.5), vy: -(1.5 + rng() * 2.5), vz: nz * 0.7 + tz * (rng() - 0.5),
-        delay: f * 0.5 + rng() * 0.08,
+        additive: false, smoke: true, tex: smokeB[i % 3], noHeat: true,
+        base: 0.9, pop: 2.6 + rng() * 1.8,
+        life: 1.5 + rng() * 0.8, maxOp: 0.26, tone: DUST_WALL, fin: 0.14,
+        spin: (rng() - 0.5), buoy: -0.08, drag: 0.75, wx: Wf.x * 0.4, wz: Wf.z * 0.4,
+        vx: nx * 0.7 + tx * (rng() - 0.5), vy: -(1.5 + rng() * 2.2), vz: nz * 0.7 + tz * (rng() - 0.5),
+        delay: f * 0.45 + rng() * 0.08,
       });
     }
   }
@@ -2297,28 +2310,33 @@
     woundScorch(x, y, z, nx, 0, nz, width * 1.5 + 1.0);
 
     // (5) a fat CONCRETE DUST CLOUD punching out of the wound + a low billow that
-    //     rolls down to the heap (this is the "dust sheet" the owner asked for)
+    // (5) a concrete DUST CLOUD punching out of the wound + a low billow that
+    //     rolls down to the heap (never glowing orange or floating upward!)
+    blastTexReady();
+    const Wr = windNow();
     pointBurst(x, z, Math.round(22 + 14 * power), 0xa39a8c, 0.5, 3.5 + power * 1.2, 1.2, true, y);
-    for (let i = 0; i < Math.round(5 + power * 3); i++) {
-      const a = rng() * 6.2832, sp = 1.2 + rng() * 1.8;
+    for (let i = 0; i < Math.round(3 + power * 2); i++) {
+      const sp = 1.2 + rng() * 1.6;
       spawnPuff(x + nx * (0.4 + rng() * 0.6), y + (rng() - 0.4) * width * 0.5, z + nz * (0.4 + rng() * 0.6), {
-        additive: false, smoke: true, base: 1.4, pop: (4 + rng() * 3) * power,
-        life: 2.0 + rng() * 1.4, maxOp: 0.4, shade: 0.36 + rng() * 0.08,
-        spin: (rng() - 0.5),
-        vx: nx * sp + (rng() - 0.5), vy: 0.3 + rng() * 0.8, vz: nz * sp + (rng() - 0.5),
-        delay: rng() * 0.25,
+        additive: false, smoke: true, tex: smokeB[i % 3], noHeat: true,
+        base: 1.1, pop: Math.min(5.2, (2.6 + rng() * 1.8) * Math.sqrt(power)),
+        life: 1.7 + rng() * 1.0, maxOp: 0.26, tone: DUST_WALL, fin: 0.14,
+        spin: (rng() - 0.5), buoy: -0.05, drag: 0.8, wx: Wr.x * 0.45, wz: Wr.z * 0.45,
+        vx: nx * sp + (rng() - 0.5), vy: 0.1 + rng() * 0.4, vz: nz * sp + (rng() - 0.5),
+        delay: rng() * 0.2,
       });
     }
     // low dust rolling down the facade to the rubble pile (staggered cascade)
     const drop = Math.min(Math.max(2, top - bottom), 16);
-    for (let i = 0; i < Math.round(5 + power * 2); i++) {
+    for (let i = 0; i < Math.round(3 + power * 1.5); i++) {
       const f = rng();
       spawnPuff(x + (rng() - 0.5) * width + nx * 0.5, top - f * drop, z + (rng() - 0.5) * width + nz * 0.5, {
-        additive: false, smoke: true, base: 1.0, pop: 3.4 + rng() * 2.0,
-        life: 1.6 + rng(), maxOp: 0.4, shade: 0.4 + rng() * 0.08,
-        spin: (rng() - 0.5),
-        vx: nx * 0.5, vy: -(1.5 + rng() * 2.0), vz: nz * 0.5,
-        delay: f * 0.5,
+        additive: false, smoke: true, tex: smokeB[i % 3], noHeat: true,
+        base: 0.9, pop: 2.6 + rng() * 1.6,
+        life: 1.4 + rng() * 0.8, maxOp: 0.25, tone: DUST_WALL, fin: 0.14,
+        spin: (rng() - 0.5), buoy: -0.08, drag: 0.75, wx: Wr.x * 0.4, wz: Wr.z * 0.4,
+        vx: nx * 0.5, vy: -(1.4 + rng() * 1.8), vz: nz * 0.5,
+        delay: f * 0.45,
       });
     }
 
@@ -2341,22 +2359,35 @@
     // NO MODE GATE. Two pooled emitters and nothing else — the most obviously
     // shared verb in the file, and the one fracture.js's debris burst calls
     // on every carve regardless of which scenario is wearing the engine.
-    const P = Math.min(2.6, Math.max(0.4, power || 1));
+    blastTexReady();
+    const P = Math.min(2.4, Math.max(0.35, power || 1));
+    const sqP = Math.sqrt(P);
     const cy = y == null ? 0.4 : y;
-    // a fast pale dust spray + a couple of slow rolling billows that linger
+    // a fast pale dust spray + subtle, grounded rolling billows (never a milky
+    // peach-glowing billboard wall floating 20m up into the sky)
     pointBurst(x, z, Math.round(10 + 10 * P), color != null ? color : 0x9a9082, 0.45, 2.2 + P * 1.2, 1.0, true, cy);
     if (color != null && CBZ.debris) CBZ.debris.dust(x, cy, z, { color: color, power: P * 0.8, radius: 0.9 });
-    const roll = o && (o.dirx || o.dirz) ? (o.speed || 4) : 0;
+    // Cap sprite-puff stacking during multi-chunk collapses so overlapping dust
+    // cards never turn into an opaque white fog sheet across the building.
+    if (puffs.length >= 56) return;
+    const roll = o && (o.dirx || o.dirz) ? (o.speed || 3.5) : 0;
     const rdx = roll ? o.dirx || 0 : 0, rdz = roll ? o.dirz || 0 : 0;
-    for (let i = 0; i < Math.round(2 + P * 2); i++) {
-      const a = rng() * 6.2832, sp = 0.8 + rng() * 1.4;
-      spawnPuff(x + (rng() - 0.5) * 0.8, cy + 0.2 + rng() * 0.6, z + (rng() - 0.5) * 0.8, {
-        additive: false, smoke: true, base: 1.1, pop: (3.2 + rng() * 2.0) * P * (roll ? 1.4 : 1),
-        life: (1.6 + rng() * 1.0) * (roll ? 2.2 : 1), maxOp: 0.34, shade: 0.36 + rng() * 0.08,
-        spin: (rng() - 0.5),
-        vx: Math.cos(a) * sp + rdx * roll * (0.6 + rng() * 0.6), vy: (0.5 + rng() * 0.8) * (roll ? 0.4 : 1),
-        vz: Math.sin(a) * sp + rdz * roll * (0.6 + rng() * 0.6),
-        drag: roll ? 0.35 : undefined,
+    const tone = surfTone(color) || DUST_WALL;
+    const W = windNow();
+    const crowdScale = puffs.length > 28 ? 0.5 : 1;
+    const nP = Math.max(1, Math.round((1.5 + sqP * 1.4) * crowdScale));
+    for (let i = 0; i < nP; i++) {
+      const a = rng() * 6.2832, sp = 0.7 + rng() * 1.2;
+      spawnPuff(x + (rng() - 0.5) * 0.8, cy + 0.15 + rng() * 0.45, z + (rng() - 0.5) * 0.8, {
+        additive: false, smoke: true, tex: smokeB[i % 3], noHeat: true,
+        base: 0.8, pop: Math.min(roll ? 5.6 : 4.2, (1.8 + rng() * 1.3) * sqP * (roll ? 1.25 : 1)),
+        life: (1.2 + rng() * 0.8) * (roll ? 1.45 : 1), maxOp: roll ? 0.22 : 0.20,
+        tone: tone, fin: 0.14, spin: (rng() - 0.5) * 0.7,
+        vx: Math.cos(a) * sp + rdx * roll * (0.55 + rng() * 0.45),
+        vy: (0.2 + rng() * 0.45) * (roll ? 0.35 : 0.8),
+        vz: Math.sin(a) * sp + rdz * roll * (0.55 + rng() * 0.45),
+        buoy: roll ? -0.06 : -0.04, drag: roll ? 0.7 : 0.9,
+        wx: W.x * 0.55, wz: W.z * 0.55,
         delay: rng() * 0.12,
       });
     }
@@ -2393,17 +2424,20 @@
     // Second avalanche tier: invented shards, so it goes with the first (see
     // CONSERVATION OF MATTER). The dust column below is DUST, not debris — a
     // blast really does make it out of nothing you can pick up — and stays.
+    blastTexReady();
+    const Wh = windNow();
     const drop = Math.min(Math.max(3, top - 0.5), 26);   // extend the cascade to the wound HEIGHT
-    const nCol = Math.round(8 + power * 4);
+    const nCol = Math.round(5 + power * 2.5);
     for (let i = 0; i < nCol; i++) {
       const f = i / nCol;                                 // staggered top→bottom
       spawnPuff(x + (rng() - 0.5) * width * 1.2 + nx * 0.5, top - f * drop,
         z + (rng() - 0.5) * width * 1.2 + nz * 0.5, {
-          additive: false, smoke: true, base: 1.2, pop: (4.0 + rng() * 2.6) * power,
-          life: 2.0 + rng() * 1.4, maxOp: 0.44, shade: 0.38 + rng() * 0.08,
-          spin: (rng() - 0.5),
-          vx: nx * 0.6 + (rng() - 0.5), vy: -(1.6 + rng() * 2.6), vz: nz * 0.6 + (rng() - 0.5),
-          delay: f * 0.6 + rng() * 0.08,
+          additive: false, smoke: true, tex: smokeB[i % 3], noHeat: true,
+          base: 1.0, pop: Math.min(5.8, (2.6 + rng() * 1.8) * Math.sqrt(power)),
+          life: 1.6 + rng() * 1.0, maxOp: 0.26, tone: DUST_WALL, fin: 0.14,
+          spin: (rng() - 0.5), buoy: -0.08, drag: 0.75, wx: Wh.x * 0.45, wz: Wh.z * 0.45,
+          vx: nx * 0.6 + (rng() - 0.5), vy: -(1.5 + rng() * 2.2), vz: nz * 0.6 + (rng() - 0.5),
+          delay: f * 0.5 + rng() * 0.08,
         });
     }
     // a tall dust COLUMN boiling up off the wound (the bomb's signature plume)
@@ -2527,28 +2561,32 @@
       }
     }
     if (!carved) rubbleHeap(faceX, faceZ, fnx, fnz, (1.6 + width * 0.4) * 1.2, 1.1 + power * 0.25, Math.round(20 + width * 3), faceMat);
-    // (4) a fat dust PALL rolling off the collapsing section + a tall column
+    // (4) a dust PALL rolling off the collapsing section
+    blastTexReady();
+    const Wc = windNow();
     pointBurst(faceX, faceZ, Math.round(24 + 16 * power), 0xa39a8c, 0.6, 2.4 + power, 1.5, true, woundY);
-    for (let i = 0; i < Math.round(6 + power * 3); i++) {
-      const a = rng() * 6.2832, sp = 1.4 + rng() * 2.2;
+    for (let i = 0; i < Math.round(4 + power * 2); i++) {
+      const sp = 1.4 + rng() * 2.0;
       spawnPuff(faceX + fnx * (0.4 + rng()), woundY + (rng() - 0.3) * width, faceZ + fnz * (0.4 + rng()), {
-        additive: false, smoke: true, base: 1.6, pop: (5 + rng() * 3) * power,
-        life: 3.0 + rng() * 1.8, maxOp: 0.42, shade: 0.34 + rng() * 0.08,
-        spin: (rng() - 0.5),
-        vx: fnx * sp + (rng() - 0.5), vy: 0.6 + rng() * 1.0, vz: fnz * sp + (rng() - 0.5),
-        delay: rng() * 0.3,
+        additive: false, smoke: true, tex: smokeB[i % 3], noHeat: true,
+        base: 1.3, pop: Math.min(6.2, (3.0 + rng() * 2.0) * Math.sqrt(power)),
+        life: 2.2 + rng() * 1.2, maxOp: 0.26, tone: DUST_WALL, fin: 0.14,
+        spin: (rng() - 0.5), buoy: -0.04, drag: 0.75, wx: Wc.x * 0.45, wz: Wc.z * 0.45,
+        vx: fnx * sp + (rng() - 0.5), vy: 0.3 + rng() * 0.6, vz: fnz * sp + (rng() - 0.5),
+        delay: rng() * 0.25,
       });
     }
     // low dust cascading down the whole face to the heap (staggered)
     const drop = Math.min(Math.max(3, top - bottom), 26);
-    for (let i = 0; i < Math.round(7 + power * 3); i++) {
+    for (let i = 0; i < Math.round(5 + power * 2); i++) {
       const f = rng();
       spawnPuff(faceX + (rng() - 0.5) * width + fnx * 0.5, top - f * drop, faceZ + (rng() - 0.5) * width + fnz * 0.5, {
-        additive: false, smoke: true, base: 1.2, pop: 3.6 + rng() * 2.4,
-        life: 1.8 + rng() * 1.2, maxOp: 0.42, shade: 0.4 + rng() * 0.08,
-        spin: (rng() - 0.5),
-        vx: fnx * 0.5, vy: -(1.6 + rng() * 2.4), vz: fnz * 0.5,
-        delay: f * 0.6,
+        additive: false, smoke: true, tex: smokeB[i % 3], noHeat: true,
+        base: 1.0, pop: 2.8 + rng() * 1.8,
+        life: 1.5 + rng() * 0.9, maxOp: 0.25, tone: DUST_WALL, fin: 0.14,
+        spin: (rng() - 0.5), buoy: -0.08, drag: 0.75, wx: Wc.x * 0.4, wz: Wc.z * 0.4,
+        vx: fnx * 0.5, vy: -(1.5 + rng() * 2.0), vz: fnz * 0.5,
+        delay: f * 0.5,
       });
     }
     // (5) the wall plume is PURGED (FX_WALL_WOUNDS); the GROUND scorch ring at
@@ -2876,21 +2914,24 @@
       });
     }
 
-    // ---- (3) pulverised SLAB DUST chasing the jet: pale, directed, lingering
+    // ---- (3) pulverised SLAB DUST chasing the jet: pale, directed
+    blastTexReady();
+    const We = windNow();
     pointBurst(x + ax * 0.8, z + az * 0.8, Math.max(1, Math.round((14 + 12 * P) * fxq)),
       0xa39a8c, 0.46, 3 + P * 1.4, 1.2, true, y0);
-    const nd = Math.round(3 + P * 3);
+    const nd = Math.round(2 + P * 2);
     for (let i = 0; i < nd; i++) {
       const off = (rng() - 0.5) * 2, a = off * spread * 1.3;
       const dx = ax * Math.cos(a) + tx * Math.sin(a);
       const dz = az * Math.cos(a) + tz * Math.sin(a);
-      const sp = 1.6 + rng() * 2.4 * P;
+      const sp = 1.6 + rng() * 2.2 * P;
       spawnPuff(x + dx * (0.8 + rng() * 1.6), y0 + (rng() - 0.35) * 1.4, z + dz * (0.8 + rng() * 1.6), {
-        additive: false, smoke: true, base: 1.2, pop: (3.6 + rng() * 2.6) * P,
-        life: 1.9 + rng() * 1.4, maxOp: 0.42, shade: 0.37 + rng() * 0.08,
-        spin: (rng() - 0.5),
-        vx: dx * sp, vy: 0.3 + rng() * 0.9, vz: dz * sp,
-        delay: rng() * 0.22,
+        additive: false, smoke: true, tex: smokeB[i % 3], noHeat: true,
+        base: 1.0, pop: Math.min(5.2, (2.4 + rng() * 1.8) * Math.sqrt(P)),
+        life: 1.5 + rng() * 1.0, maxOp: 0.25, tone: DUST_WALL, fin: 0.14,
+        spin: (rng() - 0.5), buoy: -0.04, drag: 0.8, wx: We.x * 0.45, wz: We.z * 0.45,
+        vx: dx * sp, vy: 0.15 + rng() * 0.5, vz: dz * sp,
+        delay: rng() * 0.2,
       });
     }
     // (4) the exit mouth used to keep smoking like any other wound — PURGED by
