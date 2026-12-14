@@ -1336,15 +1336,23 @@
     if (hit && (hit.dx || hit.dz)) { dx = hit.dx; dz = hit.dz; }
     const at = hit ? { x: hit.x, y: hit.y, z: hit.z } : { x: gp.x + (Math.random() - 0.5) * gp.hw, y: gp.y + (Math.random() - 0.5) * gp.hh, z: gp.z + (Math.random() - 0.5) * gp.hd };
     const mat = (gp.mesh && gp.mesh.material) || (gp.proxy && gp.proxy.material) || (gp.pool && gp.pool.material) || glassMat();
-    const w = Math.max(gp.hw * 2, 0.011), h = Math.max(gp.hh * 2, 0.011), d = Math.max(gp.hd * 2, 0.011);
+    const gStyle = gp.glassStyle || (gp.col && gp.kind === "view" ? "tempered" : "plate");
+    const realT = gStyle === "tempered" ? 0.005 : (gStyle === "laminated" ? 0.006 : 0.0065);
+    let w = Math.max(gp.hw * 2, realT), h = Math.max(gp.hh * 2, realT), d = Math.max(gp.hd * 2, realT);
+    // Clamp the thin pane axis to true architectural glass thickness (5-6.5 mm)
+    // instead of the 40-120 mm collision/box depth used for wall Z-clearance.
+    if (horiz && d < w * 0.45 && d < h * 0.45) d = realT;
+    else if (!horiz && w < d * 0.45 && w < h * 0.45) w = realT;
     const area = Math.max(w, d) * h;
-    // Detailed 14-26 shard spiderweb for single/few window breaks; trim gently during huge 50-pane blasts
+    // Detailed shard spiderweb / tempered cascade for single window breaks; trim gently during huge blasts
     const massBlast = !!(hit && hit.mass);
     const pieces = massBlast
       ? Math.max(7, Math.min(12, Math.round(6 + area * 2.4)))
-      : Math.max(13, Math.min(26, Math.round(9 + area * 6.2)));
+      : (gStyle === "tempered"
+        ? Math.max(10, Math.min(16, Math.round(8 + area * 3.8)))
+        : Math.max(13, Math.min(24, Math.round(9 + area * 5.6))));
     const pwr = hit && hit.power != null ? hit.power : 0.95;
-    const gStyle = gp.glassStyle || (gp.col && gp.kind === "view" ? "tempered" : "plate");
+    const gritMult = gStyle === "tempered" ? 1.75 : 1.45;
     if (gp.yaw || gp.rx) {
       _shatP.set(gp.x, gp.y, gp.z);
       _shatE.set(gp.rx || 0, gp.yaw || 0, 0, "YXZ");
@@ -1353,7 +1361,7 @@
       _shatM.compose(_shatP, _shatQ, _shatS);
       CBZ.debris.shatter({ geometry: unitBox(), matrixWorld: _shatM, material: mat }, {
         kind: "glass", glassStyle: gStyle, at, dir: { x: dx, y: 0.06, z: dz },
-        power: pwr, maxPieces: pieces, speed: 2.5,
+        power: pwr, maxPieces: pieces, grit: gritMult, speed: 2.5,
       });
     } else {
       CBZ.debris.shatterBox({
@@ -1361,7 +1369,7 @@
         minZ: gp.z - d * 0.5, maxZ: gp.z + d * 0.5,
       }, mat, {
         kind: "glass", glassStyle: gStyle, at, dir: { x: dx, y: 0.06, z: dz },
-        power: pwr, maxPieces: pieces, speed: 2.5,
+        power: pwr, maxPieces: pieces, grit: gritMult, speed: 2.5,
       });
     }
   }

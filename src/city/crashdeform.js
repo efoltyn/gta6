@@ -1575,7 +1575,7 @@
       }
     }
     const P = [], C = [];
-    const hz = 0.0035;
+    const hz = 0.0024;
     const isLam = pane.type === "laminated" || pane.type === "armored";
     const baseDepth = Math.min(isLam ? 0.088 : 0.056, Math.min(F.w, F.h) * (isLam ? 0.135 : 0.095));
     const cornerBoost = Math.min(isLam ? 0.165 : 0.095, Math.min(F.w, F.h) * (isLam ? 0.24 : 0.15));
@@ -1801,16 +1801,20 @@
     const F = pane.frame;
     if (F && CBZ.debris && pane.host) {
       pane.host.updateWorldMatrix(true, false);
+      const isLam = pane.type === "laminated" || pane.type === "armored";
+      // Real automotive glass thickness: 5.5 mm laminated windshield, 4.5 mm tempered
+      // side/rear window — NEVER use F.thick (the 8-14 cm curvature depth of a
+      // bowed windshield or tumblehome door glass), which created thick ice bricks!
+      const glassT = isLam ? 0.0055 : 0.0045;
       const bM = new THREE.Matrix4().makeBasis(
         new THREE.Vector3(F.ux * F.w, F.uy * F.w, F.uz * F.w),
         new THREE.Vector3(F.vx * F.h, F.vy * F.h, F.vz * F.h),
-        new THREE.Vector3(F.nx * Math.max(0.010, F.thick), F.ny * Math.max(0.010, F.thick), F.nz * Math.max(0.010, F.thick))
+        new THREE.Vector3(F.nx * glassT, F.ny * glassT, F.nz * glassT)
       );
       bM.setPosition(F.cx, F.cy, F.cz);
       const worldM = new THREE.Matrix4().multiplyMatrices(pane.host.matrixWorld, bM);
       const wCenter = new THREE.Vector3(F.cx, F.cy, F.cz).applyMatrix4(pane.host.matrixWorld);
       const at = o && o.point ? { x: o.point.x, y: o.point.y, z: o.point.z } : { x: wCenter.x, y: wCenter.y, z: wCenter.z };
-      const isLam = pane.type === "laminated" || pane.type === "armored";
       let dir = o && o.dir ? { x: o.dir.x, y: o.dir.y || 0.05, z: o.dir.z } : null;
       if (!dir) {
         const wn = new THREE.Vector3(F.nx, F.ny, F.nz).transformDirection(pane.host.matrixWorld).normalize();
@@ -1819,8 +1823,8 @@
       const pwr = Math.max(0.65, Math.min(2.2, (o && o.power) || (0.85 + ((o && o.cal) || 1) * 0.25)));
       const area = F.w * F.h;
       const pieces = isLam
-        ? Math.max(16, Math.min(26, Math.round(12 + area * 14)))
-        : Math.max(20, Math.min(28, Math.round(16 + area * 22)));
+        ? Math.max(14, Math.min(22, Math.round(11 + area * 12)))
+        : Math.max(10, Math.min(16, Math.round(8 + area * 12)));
       try {
         CBZ.debris.shatter({ geometry: cgUnitBox(), matrixWorld: worldM, material: pane.origMat }, {
           kind: "glass",
@@ -1829,7 +1833,7 @@
           dir: dir,
           power: pwr,
           maxPieces: pieces,
-          grit: isLam ? 1.15 : 1.55,
+          grit: isLam ? 1.65 : 1.95,
           speed: isLam ? 2.4 : 2.9,
         });
       } catch (e) {}

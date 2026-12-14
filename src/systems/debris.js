@@ -688,13 +688,13 @@
     const tint = new THREE.Color(0xc2dfe6);
     if (srcMat && srcMat.color) tint.copy(srcMat.color).lerp(new THREE.Color(0xcbe6ec), 0.45);
     const srcOp = srcMat && srcMat.opacity != null ? srcMat.opacity : 0.4;
-    const op = Math.max(0.20, Math.min(0.32, 0.18 + srcOp * 0.20));
+    const op = Math.max(0.13, Math.min(0.22, 0.12 + srcOp * 0.14));
     const m = new THREE.MeshStandardMaterial({
       color: tint,
-      roughness: 0.04,
+      roughness: 0.03,
       metalness: 0.10,
       envMap: CBZ.ENV || null,
-      envMapIntensity: 1.55,
+      envMapIntensity: 1.65,
       transparent: true,
       opacity: op,
       depthWrite: false,
@@ -703,7 +703,7 @@
     m.name = "debrisGlassFace";
     m._shared = true;
     m.userData.debrisKind = "glass";
-    applyGlassFresnel(m, { frBoost: 0.62, specK: 2.7, specPow: 155.0 });
+    applyGlassFresnel(m, { frBoost: 0.50, specK: 2.9, specPow: 170.0 });
     if (srcMat) _glassFaceCache.set(srcMat, m);
     else _glassDefaultFace = m;
     return m;
@@ -713,17 +713,17 @@
     if (srcMat && _glassEdgeCache.has(srcMat)) return _glassEdgeCache.get(srcMat);
     if (!srcMat && _glassDefaultEdge) return _glassDefaultEdge;
     // Real tempered/float cut glass rim: pale sea-glass jade-aquamarine with crisp specular flash
-    const tint = new THREE.Color(0xbce8e0);
-    if (srcMat && srcMat.color) tint.lerp(srcMat.color, 0.22);
+    const tint = new THREE.Color(0xc4ebe4);
+    if (srcMat && srcMat.color) tint.lerp(srcMat.color, 0.20);
     const m = new THREE.MeshStandardMaterial({
       color: tint,
       vertexColors: true,
-      roughness: 0.20,
+      roughness: 0.18,
       metalness: 0.06,
       envMap: CBZ.ENV || null,
-      envMapIntensity: 1.3,
+      envMapIntensity: 1.35,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.60,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
@@ -1077,6 +1077,59 @@
     };
   }
 
+  // Flatten oversized glass pane thickness (e.g. curved car windshields whose
+  // bounding depth is 8-14 cm, or architectural window boxes built 4-12 cm thick
+  // for wall clearance) down to real glass thickness (4.5-6.5 mm) so broken
+  // shards NEVER fall off like thick ice bricks! Skips 3D glass cubes/bottles.
+  function flattenGlassPane(t, P, maxThick) {
+    if (!t || !P || P.thick <= maxThick) return false;
+    const minFace = Math.min(P.w, P.h);
+    if (P.thick >= minFace * 0.45) return false;       // 3D display cube / bottle, not a window sheet
+    const k = maxThick / P.thick;
+    const km1 = k - 1;
+    const nx = P.nx, ny = P.ny, nz = P.nz, nMid = P.nMid;
+    for (let i = 0; i < t.length; i += S) {
+      const w = t[i] * nx + t[i + 1] * ny + t[i + 2] * nz - nMid;
+      const dw = w * km1;
+      t[i] += nx * dw;
+      t[i + 1] += ny * dw;
+      t[i + 2] += nz * dw;
+    }
+    P.thick = maxThick;
+    return true;
+  }
+
+  // Cap an individual fractured glass shard's tangent span inside its pane plane
+  // (keeping true 4.5-6.5 mm normal thickness untouched!) so large storefronts,
+  // bus shelters, and car windows break into realistic compact shards & clusters
+  // surrounded by dense pane-wide instanced splinters/dice rather than giant
+  // 35-55 cm dinner-plate slabs.
+  function trimGlassCell(cell, P, maxDia) {
+    if (!cell || !P || !(maxDia > 0)) return;
+    const t = cell.t, cx = cell.cx, cy = cell.cy, cz = cell.cz;
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (let i = 0; i < t.length; i += S) {
+      const rx = t[i] - cx, ry = t[i + 1] - cy, rz = t[i + 2] - cz;
+      const u = rx * P.ux + ry * P.uy + rz * P.uz;
+      const v = rx * P.vx + ry * P.vy + rz * P.vz;
+      if (u < u0) u0 = u; if (u > u1) u1 = u;
+      if (v < v0) v0 = v; if (v > v1) v1 = v;
+    }
+    const span = Math.max(u1 - u0, v1 - v0);
+    if (!(span > maxDia)) return;
+    const k = maxDia / span;
+    const km1 = k - 1;
+    for (let i = 0; i < t.length; i += S) {
+      const rx = t[i] - cx, ry = t[i + 1] - cy, rz = t[i + 2] - cz;
+      const du = (rx * P.ux + ry * P.uy + rz * P.uz) * km1;
+      const dv = (rx * P.vx + ry * P.vy + rz * P.vz) * km1;
+      t[i] += P.ux * du + P.vx * dv;
+      t[i + 1] += P.uy * du + P.vy * dv;
+      t[i + 2] += P.uz * du + P.vz * dv;
+    }
+    cell.V *= k * k;
+  }
+
   /* Voronoi sites for one component. Returned with the anisotropic metric
      (kx,ky,kz) the bisectors are taken in: stretched along a wood grain,
      flattened for brick coursing. For glass: aligned radial wedge sectors with
@@ -1398,7 +1451,7 @@
       floorT: -1, floorY: 0, contact: false, born: nowT,
       // swept-contact radius: the piece's half-thickness (a shard is thin, a
       // block is not). Glass shards stay razor-thin so they settle flush on pavement.
-      pad: Math.max(kind === "glass" ? 0.008 : 0.03, Math.min(0.3, Math.min(ex, ey, ez) * 0.8)),
+      pad: Math.max(kind === "glass" ? 0.003 : 0.03, Math.min(0.3, Math.min(ex, ey, ez) * 0.8)),
       // Smallest local extent axis (0=X,1=Y,2=Z): used to tip thin glass shards flat onto pavement
       thinAx: ex <= ey && ex <= ez ? 0 : (ey <= ez ? 1 : 2),
       calm: 0, asleep: false, sleepT: 0,
@@ -2574,7 +2627,7 @@
       [[-0.42, -0.28], [0.44, -0.18], [0.28, 0.08], [0.02, 0.14], [-0.26, 0.34]],
     ];
     const pts = shapes[idx % shapes.length];
-    const thick = (idx === 4 ? 0.055 : 0.024);
+    const thick = (idx === 4 ? 0.032 : 0.014);
     const h = thick * 0.5;
     const P = [], C = [];
     const pushTri = (a, b, c, cr, cg, cb) => {
@@ -2616,7 +2669,7 @@
       [[-0.28, -0.34], [0.34, -0.28], [0.38, 0.16], [0.06, 0.38], [-0.34, 0.20]],
     ];
     const pts = shapes[idx % shapes.length];
-    const h = 0.18 + (idx % 3) * 0.035;     // chunky tempered dice aspect (thick relative to width)
+    const h = 0.13 + (idx % 3) * 0.025;     // authentic ~4.5-6 mm tempered safety-glass pebble aspect
     const P = [], C = [];
     const pushTri = (a, b, c, cr, cg, cb) => {
       P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
@@ -2651,8 +2704,8 @@
     stone: { n: 4, mat: "stone", make: stoneGeo, cap: Math.floor(GRIT_CAP * 0.32 / 4), rest: 0.3, e: 0.25, jit: 1, beta: 0.006 },
     clod:  { n: 4, mat: "stone", make: clodGeo, cap: Math.floor(GRIT_CAP * 0.36 / 4), rest: 0.18, e: 0.1, jit: 1, beta: 0.008 },
     flake: { n: 2, mat: "stone", make: flakeGeo, cap: Math.floor(GRIT_CAP * 0.12 / 2), rest: 0.03, e: 0.05, jit: 1, flat: true, drag: 2.6, beta: 0.1 },
-    shard: { n: 6, mat: "glass", make: chipGeo, cap: PHONE ? 24 : TABLET ? 42 : 76, rest: 0.018, e: 0.24, jit: 1, flat: true, drag: 0.32, beta: 0.025 },
-    cube:  { n: 4, mat: "glass", make: cubeGeo, cap: PHONE ? 28 : TABLET ? 52 : 96, rest: 0.045, e: 0.30, jit: [0.65, 1.45], flat: false, drag: 0.16, beta: 0.012 },
+    shard: { n: 6, mat: "glass", make: chipGeo, cap: PHONE ? 36 : TABLET ? 72 : 160, rest: 0.012, e: 0.24, jit: 1, flat: true, drag: 0.32, beta: 0.025 },
+    cube:  { n: 4, mat: "glass", make: cubeGeo, cap: PHONE ? 44 : TABLET ? 88 : 200, rest: 0.032, e: 0.28, jit: [0.60, 1.38], flat: false, drag: 0.18, beta: 0.014 },
     plank: { n: 2, mat: "stone", make: plankGeo, cap: Math.floor(GRIT_CAP * 0.12 / 2), rest: 0.06, e: 0.2, jit: [0.7, 1.3], flat: true, drag: 0.05, beta: 0.012 },
     plate: { n: 4, mat: "metal", make: plateGeo, cap: Math.max(8, Math.round(36 * PART_K)), rest: 0.05, e: 0.3, jit: [0.55, 1.35], flat: true, drag: 0.03, beta: 0.09 },
     link:  { n: 1, mat: "metal", make: linkGeo, cap: Math.max(16, Math.round(90 * PART_K)), rest: 0.07, e: 0.3, jit: [0.97, 1.03], flat: true },
@@ -2734,15 +2787,59 @@
       if (slot + 1 > V.hi) { V.hi = slot + 1; V.im.count = V.hi; }
       const s = o.exact ? size * rr(0.88, 1.12) : jitter(F, size);
       const tone = F.mat === "metal" ? 0.88 + rng() * 0.2 : 0.78 + rng() * 0.34;
-      const a = rng() * 6.283, up = o.cascade ? rr(-0.35, 0.25) : rr(0.4, 1.0), sp = rr(o.cascade ? 0.5 : 1.2, o.cascade ? 2.2 : 4.5) * power * (k.leaves ? 0.6 : 1) * (o.speed || 1);
-      let vx = Math.cos(a) * sp * (o.cascade ? 0.55 : 0.7), vz = Math.sin(a) * sp * (o.cascade ? 0.55 : 0.7), vy = up * sp;
-      if (dir) { const dk = o.cascade ? 0.45 : 0.9; vx += dir.x * sp * dk; vy += (dir.y || 0) * sp * dk; vz += dir.z * sp * dk; }
+      const pane = o.pane || null;
+      let px = x + rr(-0.2, 0.2) * (o.spread || 1);
+      let py = y + (k.glass ? rr(-0.16, 0.16) * (o.spread || 1) : 0);
+      let pz = z + rr(-0.2, 0.2) * (o.spread || 1);
+      let vx, vy, vz;
+      if (pane) {
+        // Distribute across the ACTUAL broken window pane (width & height) with
+        // realistic distance-from-impact glass kinematics: central burst punches
+        // forward along the shot, outer pane fragments peel out and cascade down!
+        const hu = pane.hu != null ? pane.hu : (pane.u0 + pane.u1) * 0.5;
+        const hv = pane.hv != null ? pane.hv : (pane.v0 + pane.v1) * 0.5;
+        let u, v;
+        if (rng() < 0.32) {
+          const rad = Math.sqrt(rng()) * Math.min(pane.w, pane.h) * 0.34;
+          const th = rng() * 6.283185;
+          u = Math.max(pane.u0, Math.min(pane.u1, hu + Math.cos(th) * rad));
+          v = Math.max(pane.v0, Math.min(pane.v1, hv + Math.sin(th) * rad));
+        } else {
+          u = rr(pane.u0, pane.u1);
+          v = rr(pane.v0, pane.v1);
+        }
+        const nOff = pane.nMid + rr(-0.008, 0.008);
+        px = u * pane.ux + v * pane.vx + nOff * pane.nx;
+        py = u * pane.uy + v * pane.vy + nOff * pane.ny;
+        pz = u * pane.uz + v * pane.vz + nOff * pane.nz;
+        const dU = u - hu, dV = v - hv;
+        const paneR = Math.max(0.25, Math.max(pane.w, pane.h) * 0.55);
+        const dFrac = Math.min(1.4, Math.hypot(dU, dV) / paneR);
+        const cone = Math.max(0.16, 1.15 - dFrac * 0.80);
+        const baseSp = rr(0.75, 2.45) * power * (o.speed || 1);
+        const dl = Math.hypot(dU, dV) || 1;
+        const rux = (dU / dl) * pane.ux + (dV / dl) * pane.vx;
+        const ruy = (dU / dl) * pane.uy + (dV / dl) * pane.vy;
+        const ruz = (dU / dl) * pane.uz + (dV / dl) * pane.vz;
+        const radSp = baseSp * cone * rr(0.22, 0.58);
+        vx = rux * radSp + rr(-0.35, 0.35);
+        vy = ruy * radSp * 0.55 - (1 - cone) * rr(0.25, 1.15) + (o.cascade ? -rr(0.2, 0.8) : rr(-0.15, 0.35));
+        vz = ruz * radSp + rr(-0.35, 0.35);
+        if (dir) {
+          const dk = (o.cascade ? 0.38 : 0.88) * (0.28 + cone * rr(0.65, 1.25));
+          vx += dir.x * baseSp * dk; vy += (dir.y || 0) * baseSp * dk; vz += dir.z * baseSp * dk;
+        }
+      } else {
+        const a = rng() * 6.283, up = o.cascade ? rr(-0.35, 0.25) : rr(0.4, 1.0), sp = rr(o.cascade ? 0.5 : 1.2, o.cascade ? 2.2 : 4.5) * power * (k.leaves ? 0.6 : 1) * (o.speed || 1);
+        vx = Math.cos(a) * sp * (o.cascade ? 0.55 : 0.7); vz = Math.sin(a) * sp * (o.cascade ? 0.55 : 0.7); vy = up * sp;
+        if (dir) { const dk = o.cascade ? 0.45 : 0.9; vx += dir.x * sp * dk; vy += (dir.y || 0) * sp * dk; vz += dir.z * sp * dk; }
+      }
       // a caller that already knows how the bit leaves (a shingle torn off
       // into a wind) hands its velocity; a little spread keeps a burst a burst
       if (o.vel) { vx = (o.vel.x || 0) + rr(-0.6, 0.6); vy = (o.vel.y || 0) + rr(-0.4, 0.4); vz = (o.vel.z || 0) + rr(-0.6, 0.6); }
       const spin = F.jit === 1 ? 14 : 9;
       const q = {
-        V, slot, x: x + rr(-0.2, 0.2) * (o.spread || 1), y, z: z + rr(-0.2, 0.2) * (o.spread || 1),
+        V, slot, x: px, y: py, z: pz,
         vx, vy, vz, s, ax: stretch, ay: 1, az: 1 / Math.sqrt(stretch),
         rx: rng() * 6.283, ry: rng() * 6.283, rz: rng() * 6.283, sx: rr(-spin, spin), sy: rr(-spin, spin), sz: rr(-spin, spin) * 0.5,
         tx: rr(-0.06, 0.06), tz: rr(-0.06, 0.06),
@@ -3103,17 +3200,25 @@
     const power = Math.max(0.25, Math.min(2.6, o.power == null ? 1 : o.power));
     const spread = o.spread != null ? o.spread : 0.4;
     const dir = o.dir || null;
+    const pane = o.pane || null;
     for (let i = 0; i < count; i++) {
       const idx = S0.next; S0.next = (S0.next + 1) % S0.n;
       const a = rng() * 6.283185;
-      const sp = rr(1.0, 5.2) * power * (o.speed || 1);
+      const sp = rr(0.9, 4.4) * power * (o.speed || 1);
       // 20% gentle back-spall toward the strike side, 80% forward/radial cone
       const back = dir && rng() < 0.22 ? -0.45 : 1.0;
-      let vx = Math.cos(a) * sp * 0.65, vz = Math.sin(a) * sp * 0.65, vy = rr(-0.35, 0.85) * sp * 0.55;
-      if (dir) { vx += dir.x * sp * 0.85 * back; vy += (dir.y || 0) * sp * 0.5 * back; vz += dir.z * sp * 0.85 * back; }
+      let vx = Math.cos(a) * sp * 0.60, vz = Math.sin(a) * sp * 0.60, vy = rr(-0.35, 0.75) * sp * 0.50;
+      if (dir) { vx += dir.x * sp * 0.80 * back; vy += (dir.y || 0) * sp * 0.45 * back; vz += dir.z * sp * 0.80 * back; }
+      let gx = x + rr(-spread, spread), gy = y + rr(-spread * 0.7, spread * 0.7), gz = z + rr(-spread, spread);
+      if (pane) {
+        const u = rr(pane.u0, pane.u1), v = rr(pane.v0, pane.v1);
+        gx = u * pane.ux + v * pane.vx + pane.nMid * pane.nx;
+        gy = u * pane.uy + v * pane.vy + pane.nMid * pane.ny;
+        gz = u * pane.uz + v * pane.vz + pane.nMid * pane.nz;
+      }
       const tone = 0.86 + rng() * 0.24;
       S0.motes[idx] = {
-        x: x + rr(-spread, spread), y: y + rr(-spread * 0.7, spread * 0.7), z: z + rr(-spread, spread),
+        x: gx, y: gy, z: gz,
         vx, vy, vz, t: 0, life: rr(10.0, 18.0), settled: false, floor: null,
         phase: rng() * 6.283, spin: rr(14, 34), rot: rng() * 6.283,
         size: rr(0.022, 0.068), a0: rr(0.68, 0.98),
@@ -3283,7 +3388,13 @@
       const room = LIVE_CAP - live.length;
       if (!o.settle && room < budget) makeRoom(budget - room);
       // volume per component decides who gets the budget
+      const gStyleReq = o.glassStyle || "plate";
+      const glassMaxThick = gStyleReq === "tempered" ? 0.0045 : (gStyleReq === "laminated" ? 0.0055 : 0.0065);
       for (const c of comps) {
+        if (c.kind === "glass" && c.t && c.t.length >= 9) {
+          c.pane = paneBasis(c.t);
+          flattenGlassPane(c.t, c.pane, glassMaxThick);
+        }
         const b = soupBounds(c.t); c.b = b;
         c.ext = [b.maxX - b.minX, b.maxY - b.minY, b.maxZ - b.minZ];
         c.V = volumeOf(c.t).V;
@@ -3349,6 +3460,30 @@
         if (!parts || !parts.length) {
           const v = volumeOf(c.t);
           parts = [{ t: c.t, V: v.V || c.V, cx: v.V ? v.cx : (c.b.minX + c.b.maxX) / 2, cy: v.V ? v.cy : (c.b.minY + c.b.maxY) / 2, cz: v.V ? v.cz : (c.b.minZ + c.b.maxZ) / 2 }];
+        }
+        // Real glass never drops giant 35-55 cm thick dinner plates: trim each
+        // shard's tangent span inside the pane plane (while keeping real 4.5-6.5 mm
+        // glass thickness untouched!) so tempered panes crumble into small fragile
+        // 5-11 cm clusters surrounded by 100+ tiny pane-distributed safety-glass
+        // dice, laminated windshields shed 7-15 cm chunks, and plate windows break
+        // into crisp razor-thin 8-22 cm daggers.
+        if (k.glass && c.pane && parts.length > 1) {
+          if (at) {
+            c.pane.hu = Math.max(c.pane.u0, Math.min(c.pane.u1, at.x * c.pane.ux + at.y * c.pane.uy + at.z * c.pane.uz));
+            c.pane.hv = Math.max(c.pane.v0, Math.min(c.pane.v1, at.x * c.pane.vx + at.y * c.pane.vy + at.z * c.pane.vz));
+          }
+          const isTemp = gStyleReq === "tempered";
+          const isLam = gStyleReq === "laminated";
+          const keptParts = [];
+          for (let pi = 0; pi < parts.length; pi++) {
+            // For tempered glass, drop ~25% of Voronoi cells so the pane reads as
+            // tiny safety-glass pebbles + small fragile clusters instead of a solid wall of slabs
+            if (isTemp && parts.length > 10 && keptParts.length >= 8 && rng() < 0.28) continue;
+            const maxDia = isTemp ? rr(0.055, 0.115) : (isLam ? rr(0.075, 0.160) : rr(0.095, 0.225));
+            trimGlassCell(parts[pi], c.pane, maxDia);
+            keptParts.push(parts[pi]);
+          }
+          if (keptParts.length) parts = keptParts;
         }
         // THE RAGGED EDGE IS SURVIVING MATERIAL: cells on the rim of a wall
         // opening may stay put, welded, so the hole's edge is broken wall and
@@ -3461,7 +3596,8 @@
       if (o.grit !== false && comps.length) {
         const g0 = comps[0];
         const gscale = typeof o.grit === "number" ? o.grit : 1;
-        const n = Math.min(PHONE ? 18 : TABLET ? 32 : 56, Math.round(gritBudget * power * gscale * (PHONE ? 0.5 : TABLET ? 0.72 : 1)));
+        const maxGritN = g0.kind === "glass" ? (PHONE ? 32 : TABLET ? 64 : 115) : (PHONE ? 18 : TABLET ? 32 : 56);
+        const n = Math.min(maxGritN, Math.round(gritBudget * power * gscale * (PHONE ? 0.5 : TABLET ? 0.72 : 1)));
         const ax = at ? at.x : (g0.b.minX + g0.b.maxX) / 2, ay = at ? at.y : (g0.b.minY + g0.b.maxY) / 2, az = at ? at.z : (g0.b.minZ + g0.b.maxZ) / 2;
         // leaves/glass get their own grit even when not the biggest component
         const kinds = new Map();
@@ -3474,39 +3610,38 @@
             const gStyle = o.glassStyle || "plate";
             const isTemp = gStyle === "tempered";
             const isLam = gStyle === "laminated";
-            // 1. Forward impact-cone spray (tempered throws dense safety-glass dice + slivers)
+            const pane = c.pane || null;
+            // 1. Pane-distributed safety-glass dice / fine fragments spanning the ENTIRE window!
             out.grit += spawnGrit(ax, ay, az, {
               owner: o.owner, kind: "glass", shape: isTemp ? "cube" : "shard", color: c.gritCol.getHex(),
-              count: Math.max(6, Math.round(cnt * (isTemp ? 0.85 : 0.44))), dir: dirV, power: power * (isTemp ? 1.05 : 0.9),
-              size: isTemp ? 0.028 : 0.056, speed: isTemp ? 1.0 : 0.85, spread: pSpan * 0.78,
+              count: Math.max(12, Math.round(cnt * (isTemp ? 0.62 : isLam ? 0.48 : 0.62))), dir: dirV, power: power * (isTemp ? 1.0 : 0.92),
+              size: isTemp ? 0.017 : (isLam ? 0.036 : 0.048), speed: isTemp ? 1.02 : 0.90, spread: pSpan * 0.78, pane,
             });
             // 2. Heavy gravity-drop cascade carpeting the sill / cabin / sidewalk right beneath the window
             out.grit += spawnGrit(ax, ay, az, {
-              owner: o.owner, kind: "glass", shape: isTemp ? "cube" : "shard", color: c.gritCol.getHex(),
-              count: Math.max(9, Math.round(cnt * (isTemp ? 0.92 : 0.46))), dir: dirV, power: power * 0.88,
-              size: isTemp ? 0.026 : 0.048, speed: 0.92, spread: pSpan * 0.95, cascade: true,
+              owner: o.owner, kind: "glass", shape: (isTemp || isLam) ? "cube" : "shard", color: c.gritCol.getHex(),
+              count: Math.max(12, Math.round(cnt * (isTemp ? 0.58 : isLam ? 0.44 : 0.36))), dir: dirV, power: power * 0.85,
+              size: isTemp ? 0.015 : (isLam ? 0.015 : 0.034), speed: 0.90, spread: pSpan * 0.95, cascade: true, pane,
             });
-            // Extra mixed jagged slivers on tempered glass so it has both dice & razor chips
-            if (isTemp) {
-              out.grit += spawnGrit(ax, ay, az, {
-                owner: o.owner, kind: "glass", shape: "shard", color: c.gritCol.getHex(),
-                count: Math.max(5, Math.round(cnt * 0.36)), dir: dirV, power: power * 0.85,
-                size: 0.036, speed: 0.88, spread: pSpan * 0.72,
-              });
-            }
-            // 3. Fine crisp back-spall ejecting off the impact entry face
+            // 3. Mixed sharp flakes on tempered glass + fine chips on plate glass
+            out.grit += spawnGrit(ax, ay, az, {
+              owner: o.owner, kind: "glass", shape: isTemp ? "shard" : "cube", color: c.gritCol.getHex(),
+              count: Math.max(6, Math.round(cnt * (isTemp ? 0.34 : 0.22))), dir: dirV, power: power * 0.85,
+              size: isTemp ? 0.034 : 0.014, speed: 0.88, spread: pSpan * 0.72, pane,
+            });
+            // 4. Fine crisp back-spall ejecting off the impact entry point
             if (dirV && cnt >= 5) {
               out.grit += spawnGrit(ax, ay, az, {
-                owner: o.owner, kind: "glass", shape: isTemp ? "cube" : "shard", color: c.gritCol.getHex(),
-                count: Math.max(3, Math.round(cnt * (isLam ? 0.28 : 0.22))),
+                owner: o.owner, kind: "glass", shape: (isTemp || isLam) ? "cube" : "shard", color: c.gritCol.getHex(),
+                count: Math.max(4, Math.round(cnt * (isLam ? 0.24 : 0.18))),
                 dir: { x: -dirV.x, y: 0.12, z: -dirV.z },
-                power: power * 0.60, size: isTemp ? 0.022 : 0.034, speed: 0.78, spread: Math.min(0.4, pSpan * 0.35),
+                power: power * 0.58, size: isTemp ? 0.014 : 0.022, speed: 0.78, spread: Math.min(0.35, pSpan * 0.30),
               });
             }
             spawnGlints(ax, ay, az, {
               owner: o.owner, color: c.gritCol.getHex(),
-              count: Math.round(cnt * (isTemp ? 1.65 : isLam ? 1.35 : 1.05)), dir: dirV, power: power * 0.82,
-              spread: Math.min(1.4, pSpan * 0.75),
+              count: Math.round(cnt * (isTemp ? 1.45 : isLam ? 1.25 : 1.05)), dir: dirV, power: power * 0.82,
+              spread: Math.min(1.4, pSpan * 0.75), pane,
             });
           } else {
             out.grit += spawnGrit(ax, ay, az, { owner: o.owner, kind: kd, color: c.gritCol.getHex(), count: cnt, dir: dirV, power, spread: Math.min(3, Math.max(...c.ext) * 0.5) });
