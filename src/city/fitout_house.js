@@ -232,6 +232,8 @@
       if (r.type === "kitchen" || r.type === "mess") return [T.kitchen, T.kitTint, 0.6];
       if (r.type === "bed" || r.type === "dress" || r.type === "store" || r.type === "guest" || r.type === "cubicle" || r.type === "bunks") return [T.bed, T.bedTint, 1.0];
       if (r.type === "corridor" && plan.use === "inn") return ["carpet", 0x7a6a72, 1.0];
+      if (r.type === "corridor" && plan.use === "flats" && k === 0) return ["terrazzo", 0xf6f3ec, 1.0];
+      if (r.type === "foyer") return [plan.tier === "poor" ? T.floor : T.wet, plan.tier === "poor" ? T.floorTint : T.wetTint, 0.8];
       return [T.floor, T.floorTint, 1.0];
     };
     /* (the ceiling is laid room by room like the floor: each room's lights are
@@ -465,9 +467,31 @@
         : { d0: a - 0.9, d1: a + 0.9, t0: body.t - 0.35, t1: body.t + 0.35 });
     };
 
+    // ENTRY FOYER (narrow townhouses & cottages): mat inside the front door,
+    // coat hooks + shoes on the side wall, a slim console/mirror where clear,
+    // and a warm entry light — so stepping in the front door enters a real foyer.
+    const R_foyer = function (r) {
+      const dc = (r.d0 + r.d1) / 2, tc = (r.t0 + r.t1) / 2;
+      hb(Math.min(0.35, dc), fy + 0.007, clamp(0, r.t0 + 0.5, r.t1 - 0.5), 0.55, 0.014, 0.95, 0x4a3a2a, { faces: 4 });
+      lightAt(r, dc, tc, { kind: "dome", r: 3.6, i: 0.58 });
+      const sideW = r.openSide ? OPP[r.openSide] : (plan.s > 0 ? "hi" : "lo");
+      const cc = FP.COATS[(H(salt, 13, 0xC0A) * FP.COATS.length) | 0];
+      const c2 = FP.COATS[(H(salt, 14, 0xC0A) * FP.COATS.length) | 0];
+      if (r.d1 - r.d0 >= 1.1) {
+        coatRail(r, sideW, clamp(0.7, r.d0 + 0.4, r.d1 - 0.4), fy + 1.72, 0.58, 3,
+          plan.tier === "poor" ? [{ col: cc }] : [{ col: cc }, { col: c2, peg: 2 }]);
+        shoePair(r, sideW, clamp(0.55, r.d0 + 0.3, r.d1 - 0.3), 0.2, 0x2a2420);
+      }
+      if (!r.openSide && r.t1 - r.t0 >= 3.6) {
+        const oppW = OPP[sideW];
+        const P = put(r, oppW, clamp(0.7, r.d0 + 0.45, r.d1 - 0.45), 0.75, 0.3, 0, { gap: 0.02 });
+        if (P) kit("credenza", P, { len: 0.75, h: 0.76, deep: 0.3, n: 2, tone: tone });
+      }
+    };
+
     const R_living = function (r) {
       const outer = outerOf(r), inner = OPP[outer];
-      const sofaLen = Math.min(T.sofa, r.d1 - r.d0 - 1.2);
+      const sofaLen = Math.min(T.sofa, r.d1 - r.d0 - (r.d1 - r.d0 < 3.4 ? 0.75 : 1.2));
       // the television on the hall wall, past the way in; the sofa across the
       // room from it, under the side windows
       const tvD = r.doors.length ? clamp(r.doors[0].a + r.doors[0].w / 2 + 0.25 + T.tv * 0.5 + 0.2, r.d0 + 1.2, r.d1 - T.tv * 0.5 - 0.3) : (r.d0 + r.d1) / 2;
@@ -892,7 +916,18 @@
       const ac = put(r, lSide, r.d0 + (r.d1 - r.d0) * 0.5, 0.95, 0.92, 0.4);
       if (ac && plan.tier !== "poor") kit("armchair", ac, { tone: tone });
       lightAt(r, (r.d0 + r.d1) / 2, lc, { kind: T.light, drop: 0.5, r: 5 });
-      hb(0.32, fy + 0.007, 0, 0.5, 0.014, 0.9, 0x4a3a2a, { faces: 4 });
+      if (r.d0 < 0.1) {
+        // compact cottage with no separate foyer wall: define a clear entry
+        // vestibule zone right inside the front door (mat, tile apron, coats, shoes)
+        hb(0.65, fy + 0.005, 0, 1.25, 0.01, 1.5, 0xd8d3c8, { faces: 4 });
+        hb(0.32, fy + 0.008, 0, 0.5, 0.014, 0.9, 0x4a3a2a, { faces: 4 });
+        const cc = FP.COATS[(H(salt, 13, 0xC0A) * FP.COATS.length) | 0];
+        const hSide = s > 0 ? -0.95 : 0.95;
+        if (r.t0 < hSide - 0.4 && r.t1 > hSide + 0.4) {
+          coatRail(r, "front", hSide, fy + 1.72, 0.56, 3, [{ col: cc }]);
+          shoePair(r, "front", hSide, 0.2, 0x2a2420);
+        }
+      }
       void lSide;
     };
 
@@ -924,7 +959,24 @@
       rug(len / 2 + 0.2, wc, len - 1.0, Math.min(0.9, ww - 0.45), plan.use === "flop" ? shade(look.rug, 0.7) : look.rug);
       const nL = Math.max(2, Math.round(len / 3));
       for (let i = 0; i < nL; i++) lightAt(r, r.d0 + len * (i + 0.5) / nL, wc, { kind: "dome", r: 3.6, i: 0.5 });
-      if (k === 0) hb(0.35, fy + 0.007, 0, 0.55, 0.014, 1.1, 0x3a2e24, { faces: 4 });
+      if (k === 0) {
+        hb(0.35, fy + 0.007, 0, 0.55, 0.014, 1.1, 0x3a2e24, { faces: 4 });
+        // Flat blocks (Dock Row Flats, Quay Flats, etc.): dress the front of the
+        // ground-floor corridor as a real apartment entrance lobby (mailboxes,
+        // door-entry panel, notice board) instead of a bare blank hallway.
+        if (plan.use === "flats" && CBZ.homeProps) {
+          const mbWall = S && S.open > 0 ? "hi" : "lo";
+          const nbWall = OPP[mbWall];
+          const pM = at(r, mbWall, 1.2, 0.02), qM = F.P(pM.d, pM.t), yM = yawOf(mbWall);
+          const pE = at(r, mbWall, 0.34, 0.02), qE = F.P(pE.d, pE.t);
+          try { CBZ.homeProps.mailboxes(B, qM.x, qM.z, yM, 3, 3); } catch (e) {}
+          try { CBZ.homeProps.entryPanel(B, qE.x, qE.z, yM); } catch (e) {}
+          if (!S) {
+            const pN = at(r, nbWall, 1.15, 0.02), qN = F.P(pN.d, pN.t);
+            try { CBZ.homeProps.noticeBoard(B, qN.x, qN.z, yawOf(nbWall), 1.0, 5); } catch (e) {}
+          }
+        }
+      }
       // the number by every door (a brass plate on the corridor side)
       for (const dr of r.doors) {
         if (dr.w > 1.2) continue;
@@ -1181,6 +1233,7 @@
         else if (r.type === "lobby") R_lobby(r);
         else if (r.type === "flatliv") R_flatliv(r, bedIdx++, false);
         else if (r.type === "flatstudio") R_flatliv(r, bedIdx++, true);
+        else if (r.type === "foyer") R_foyer(r);
         else if (r.type === "hall" || r.type === "landing") R_hall(r);
         else if (r.type === "living") R_living(r);
         else if (r.type === "kitchen") R_kitchen(r);

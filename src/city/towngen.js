@@ -1102,17 +1102,17 @@
            level, nudged by what the home rents for). A street with money
            builds two storeys where a poor one builds a bungalow, and each
            wears a house grammar of its own kind. Pure geometry: no rng draw. */
-        const HK = !isShop && !RURAL && CBZ.cityHouse ? CBZ.cityHouse : null;
-        const hWealth = HK ? HK.wealth({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district, wealth: cfg.wealth,
+        const HK = !isShop && CBZ.cityHouse ? CBZ.cityHouse : null;
+        const hWealth = HK && !RURAL ? HK.wealth({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district, wealth: cfg.wealth,
           building: { home: { rent: pick.rent != null ? pick.rent : 90 } } }) : 0.5;
-        const hTier = HK ? HK.tierOf(hWealth) : "mid";
+        const hTier = HK && !RURAL ? HK.tierOf(hWealth) : "mid";
         /* WHAT KIND OF HOME (city/house_plan.js plans it inside): a SHACK is a
            one-room shack on its lot (it was a ten-metre two-bedroom house
            with a hall), a Trailer a double-wide manufactured home
            (city/facades/trailer.js); every other home a house. */
         const homeNm = !isShop ? String(pick.name || "") : "";
         const SHACK = /^shack$/i.test(homeNm), TRAILER = /trailer/i.test(homeNm);
-        const storeys = (SHACK || TRAILER) ? 1 : (HK && hTier === "rich" && storeysBase === 1) ? 2 : storeysBase;
+        const storeys = (SHACK || TRAILER) ? 1 : (!RURAL && HK && hTier === "rich" && storeysBase === 1) ? 2 : storeysBase;
         const color = pick.color != null ? pick.color : WOOD;
         // V2: numeric door side (see SIDE_IDX finding). Homes use the shared
         // clean glass shell; buildings.js deliberately normalizes the removed
@@ -1169,10 +1169,12 @@
           rear: hTier === "rich" && (lt.door.nx ? lt.w : lt.d) >= 24 ? 6.5 : undefined,
         }) : null;
         // a house (not a block that happens to stand on a house lot): its own
-        // stair instead of a service core, a house grammar by who lives there
-        const isHouse = !!(HLOT && HK && storeys <= 4);
-        const hStyle = isHouse && TRAILER && CBZ.facadeDef && CBZ.facadeDef("trailer") ? "trailer"
-          : isHouse && HK.styleFor && !(pick.opts && pick.opts.dress !== undefined)
+        // stair instead of a service core, a house grammar by who lives there.
+        // Rural village homes (<= 2 storeys) ALSO get a real house floor plan
+        // instead of falling into an apartment dresser on floor 0.
+        const isHouse = !!((HLOT || (RURAL && storeys <= 2)) && HK && storeys <= 4);
+        const hStyle = !RURAL && isHouse && TRAILER && CBZ.facadeDef && CBZ.facadeDef("trailer") ? "trailer"
+          : !RURAL && isHouse && HK.styleFor && !(pick.opts && pick.opts.dress !== undefined)
           ? HK.styleFor({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district }, storeys, hWealth) : null;
         /* SHOP FRONTS STAND SIDE BY SIDE. A shop in the row on Main Street
            runs from lot line to lot line less 15 cm a side, so the next

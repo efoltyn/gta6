@@ -71,12 +71,15 @@
     };
     // the hall is on the street door's own line
     const s0 = F.lat(dn.x || 0, dn.z || 0);
-    F.s0 = Math.max(-(F.Hw - 4.2), Math.min(F.Hw - 4.2, isFinite(s0) ? s0 : 0));
+    const sLim = Math.max(0, F.Hw - Math.min(4.2, F.Hw * 0.65));
+    F.s0 = Math.max(-sLim, Math.min(sLim, isFinite(s0) ? s0 : 0));
     return F;
   }
-  // big enough to be a hall with flats both sides and a core at the back
+  // big enough to be a hall with flats (and a real ground-floor entrance
+  // lobby) — down to compact walk-ups (9 m x 9 m inside: 10 m shells, 15 m
+  // deep metro perimeter blocks, East Island annex buildings).
   function fits(b, F) {
-    return !!F && (b.storeys | 0) >= 2 && F.Hw * 2 >= 12 && F.D >= 15;
+    return !!F && (b.storeys | 0) >= 2 && F.Hw * 2 >= 9.0 && F.D >= 9.0;
   }
 
   /* WHERE THE LIFT GOES in a block of flats: on the back wall, at the end of
@@ -84,7 +87,7 @@
      coordinate) } or null when this shell is not planned here. */
   CBZ.resLiftWant = function (b) {
     const F = frameOf(b);
-    if (!fits(b, F) || b.megaDeck || b.hangar) return null;
+    if (!fits(b, F) || F.Hw * 2 < 10.5 || b.megaDeck || b.hangar) return null;
     const p = F.pt(F.D, F.s0);
     return { side: OPP[F.side], lat: F.along ? p.z : p.x };
   };
@@ -141,15 +144,24 @@
     const liftBack = !!(lift && lift.back && Math.abs(lift.lat - s0) < 0.8);
     const ss = sp ? (sp.side > 0 ? 1 : -1) : 0;
     const endOn = !!sp || liftBack;
-    const E0 = sp ? sp.D0 - ARM : (liftBack ? D - 7.2 : D);
+    const arm = sp ? Math.min(ARM, Math.max(1.5, sp.D0 - 3.2)) : ARM;
     const LH = liftBack ? lift.half + 0.05 : SPINE;
     const cabFront = liftBack ? D - lift.front : D;
-    if (endOn && E0 < 7) return null;
+    let E0 = sp ? sp.D0 - arm : (liftBack ? Math.max(3.2, D - Math.min(7.2, D * 0.45)) : D);
+    if (liftBack && E0 > cabFront - 1.4) E0 = cabFront - 1.4;
+    if (endOn && E0 < 3.0) return null;
     // the ground floor's lobby takes the front of the hall
-    // (a shallow block gives its whole front to the lobby and its two rooms:
-    // what is left behind them is a flat if it is wide enough, else hall)
-    const G0 = ground ? Math.min(LOBBY_D, endOn ? E0 : D) : 0;
-    halls.push({ d0: G0, d1: endOn ? E0 : D, l0: s0 - SPINE, l1: s0 + SPINE, kind: "hall" });
+    // (a compact block gives the full front stretch up to the landing/cross-hall
+    // to the lobby + laundry/office so there is never an awkward sliver behind it)
+    const maxG0 = endOn ? E0 : D;
+    let G0 = 0;
+    if (ground) {
+      G0 = Math.min(LOBBY_D, maxG0);
+      if (maxG0 - G0 < 2.8 && maxG0 <= 6.8) G0 = maxG0;
+    }
+    if ((endOn ? E0 : D) - G0 > 0.05) {
+      halls.push({ d0: G0, d1: endOn ? E0 : D, l0: s0 - SPINE, l1: s0 + SPINE, kind: "hall" });
+    }
     let landing = null;
     if (endOn) {
       landing = { d0: E0, d1: cabFront, l0: s0 - LH, l1: s0 + LH, kind: "landing" };
@@ -172,10 +184,17 @@
     }
 
     // ---- the ground floor's way in ----------------------------------------
-    let lobby = null;
+    let lobby = null, hasLobbyRooms = false;
     if (ground) {
-      const hw = Math.min(LOBBY_HW, Hw - 3.4);
-      lobby = { d0: 0, d1: G0, l0: s0 - hw, l1: s0 + hw, kind: "lobby" };
+      const sideSpace = Hw - Math.abs(s0);
+      if (sideSpace >= 4.4 && G0 >= 3.2) {
+        const hw = Math.min(LOBBY_HW, sideSpace - 2.6);
+        lobby = { d0: 0, d1: G0, l0: s0 - hw, l1: s0 + hw, kind: "lobby" };
+        hasLobbyRooms = true;
+      } else {
+        // compact width: wall-to-wall entrance lobby (mailboxes, bench, mat, notice board)
+        lobby = { d0: 0, d1: G0, l0: -Hw, l1: Hw, kind: "lobby" };
+      }
       halls.push(lobby);
     }
 
@@ -220,7 +239,8 @@
     const cap = Math.max(4, opts.cap | 0 || 12);
     const runs = [];           // { sgn, a, b, n }
     for (const sgn of [-1, 1]) {
-      let cuts = [[G0, endOn ? E0 : D]];
+      const len = (endOn ? E0 : D) - G0;
+      let cuts = len > 0.05 ? [[G0, endOn ? E0 : D]] : [];
       if (sideLift && sideLift.sgn === sgn) {
         const next = [];
         for (const c of cuts) {
@@ -279,21 +299,26 @@
           if (l1 - l0 >= 2.8) addUnit("flat", sp.D0, D, l0, l1, { on: "dep", at: sp.D0, c: (l0 + l1) / 2 });
           else halls.push({ d0: sp.D0, d1: D, l0: l0, l1: l1, kind: "cross" });
         } else {
-          // the other corner: one flat off the lift landing
+          // the other corner: one flat off the lift landing (only if roomy enough)
           const outer = sgn * Hw, l0 = Math.min(inner, outer), l1 = Math.max(inner, outer);
-          const dc = E0 + Math.min(1.5, Math.max(0.9, (cabFront - E0) / 2));
-          addUnit("flat", E0, D, l0, l1, { on: "lat", at: inner, c: dc });
+          if (l1 - l0 >= 2.6 && D - E0 >= 2.8 && cabFront - E0 >= 1.3) {
+            const dc = Math.max(E0 + 0.72, Math.min(cabFront - 0.72, E0 + Math.min(1.5, Math.max(0.9, (cabFront - E0) / 2))));
+            addUnit("flat", E0, D, l0, l1, { on: "lat", at: inner, c: dc });
+          } else {
+            halls.push({ d0: E0, d1: D, l0: l0, l1: l1, kind: "cross" });
+          }
         }
       }
     }
     // ---- the rooms either side of the lobby --------------------------------
-    if (ground) {
+    if (ground && hasLobbyRooms) {
       // the stair side takes the laundry (its machines want the plumbing wall)
       const laundrySgn = ss || 1;
+      const doorDep = Math.max(1.2, Math.min(G0 - 0.85, G0 * 0.72));
       for (const sgn of [-1, 1]) {
         const inner = lobby ? (sgn < 0 ? lobby.l0 : lobby.l1) : s0 + sgn * SPINE, outer = sgn * Hw;
         addUnit(sgn === laundrySgn ? "laundry" : "office", 0, G0, Math.min(inner, outer), Math.max(inner, outer),
-          { on: "lat", at: inner, c: G0 * 0.62 });
+          { on: "lat", at: inner, c: doorDep });
       }
     }
 

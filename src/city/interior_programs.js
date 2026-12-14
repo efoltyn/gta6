@@ -454,6 +454,17 @@
   // whose underside is floorTops[k+1] - 0.2. The ground floor's own top is
   // 0.14, not 0, so `h.fh - 0.205` put its strip 14 cm into the slab.
   function ceilOff(h, y) { return (y < 0.5 ? h.fh - y : h.fh) - 0.205; }
+  // PARTITION HEIGHT — flush with the underside of the slab above (never
+  // poking up through floor 1's finished oak as a 4 cm stepless trip-wall!).
+  function wallHeight(h, y) {
+    const b = h && h.b;
+    if (b && Array.isArray(b.floorTops) && b.floorTops.length >= 2) {
+      for (let i = 0; i < b.floorTops.length - 1; i++) {
+        if (Math.abs(b.floorTops[i] - y) < 0.35) return Math.max(2.2, b.floorTops[i + 1] - 0.20 - y);
+      }
+    }
+    return Math.max(2.2, (y < 0.5 ? h.fh - y : h.fh) - 0.20);
+  }
   function shell(h, r, dark) {
     const w = Math.max(1, r.x1 - r.x0), d = Math.max(1, r.z1 - r.z0);
     // r.y is a slab top (interiorProgram lifts a ground room onto the poured
@@ -664,7 +675,8 @@
     const px = leaf.position.x, pz = leaf.position.z, sx = Math.abs(leaf.scale.x), sz = Math.abs(leaf.scale.z);
     const col = { minX: h.ox + px - sx / 2, maxX: h.ox + px + sx / 2, minZ: h.oz + pz - sz / 2, maxZ: h.oz + pz + sz / 2,
       ref: leaf, y0: leaf.position.y - leaf.scale.y / 2, y1: leaf.position.y + leaf.scale.y / 2, door: true };
-    if (CBZ.colliders) CBZ.colliders.push(col);
+    if (CBZ.colliderAdd) CBZ.colliderAdd(col);
+    else if (CBZ.colliders) CBZ.colliders.push(col);
     return { leaf: leaf, col: col };
   }
 
@@ -779,6 +791,7 @@
   }
   function isOwnedHomeDoor(d) {
     if (!d || d.free) return false;
+    if (d.playerTenant) return true;
     const lot = unitLot(d);
     if (!lot) return false;
     const b = lot.building;
@@ -1320,6 +1333,7 @@
   // break-in (city/fitout_plans.js's tenant asks this)
   function unitKeyed(d) {
     if (!d) return false;
+    if (d.playerTenant) return true;
     const lot = unitLot(d);
     // A listed flat in an apartment tower: owning/viewing it unlocks YOUR flat
     // (not every neighbor's apartment on every floor of the tower!).
@@ -2419,7 +2433,7 @@
     shell(h, r);
     const A = approach(r, h, opts);
     const anchors = [];
-    const dep = A.depth, span = A.span, y = r.y, wallH = h.fh - 0.1;
+    const dep = A.depth, span = A.span, y = r.y, wallH = wallHeight(h, y);
     const half = span / 2 - 0.6;
     // COMPACT fallback: a plate too small for two rooms still gets a desk, a
     // sofa and the aquarium — one room, same reading, no divider.
@@ -2686,9 +2700,18 @@
         plan = CBZ.resPlan(h.b, k, { cap: Math.max(8, Math.min(FLAT_CAP, Math.round(140 / st))), home: (opts && opts.home) || null });
       } catch (e) { plan = null; if (window.console) console.warn("[flats] plan failed", e); }
     }
-    if (!plan) return progResidentialRank(r, h, opts);
+    if (!plan) {
+      // On ground floor (k === 0) of a multi-storey residential block too small
+      // for resPlan, NEVER dump the front door straight into a sideways rank
+      // of apartments with no entrance area: give it a real entrance lobby!
+      if (k === 0 && st >= 2) {
+        const lob = progLobby(r, h, opts);
+        if (lob) { lob.fitKind = "lobby"; return lob; }
+      }
+      return progResidentialRank(r, h, opts);
+    }
     shell(h, r, true);
-    const y = r.y, wallH = h.fh - 0.1;
+    const y = r.y, wallH = wallHeight(h, y);
     const anchors = [], beds = [], fitUnits = [], rooms = [];
     const addr = "apt:" + Math.round(h.ox) + "_" + Math.round(h.oz) + ":" + k;
     const seed = (Math.round(h.ox) * 401) ^ (Math.round(h.oz) * 733);
@@ -2702,7 +2725,7 @@
         { emissive: P.light, ei: 0.26, cast: false }));
     }
     // ---- the partitions, with a doorway where a unit's door is -------------
-    const GAPW = 1.0;
+    const GAPW = 1.12;
     for (let i = 0; i < plan.walls.length; i++) {
       const W = plan.walls[i], ax = W.axis === "x";
       const gaps = [];
@@ -2820,7 +2843,7 @@
 
     shell(h, r);
     const anchors = [], beds = [];
-    const y = r.y, wallH = h.fh - 0.1;
+    const y = r.y, wallH = wallHeight(h, y);
     const cMid = (crossLo + crossHi) / 2;
     const cLo = cMid - CORR_W / 2, cHi = cMid + CORR_W / 2;
     // ---- one frame, four rotations (progMeeting's alongX trick) -------------
@@ -2962,10 +2985,10 @@
           if (u !== homeU0) continue;                                // the run was built with its first bay
           const hb = runLo + (homeU0 + homeN) * UW, hMid = (a + hb) / 2;
           const hrb = homeU0 + homeN === units ? runFaceHi : hb;
-          wallRun(crossAt, ra, hrb, hMid, 1.0);
+          wallRun(crossAt, ra, hrb, hMid, 1.12);
           const hn = u * sides.length + s;
           const hLabel = "Unit " + (floorK + 1) + String.fromCharCode(65 + (hn % 26));
-          const hdr = unitDoor(h, y, alongX ? "x" : "z", crossAt, hMid, 1.0, wallH, addr + ":" + hn, hLabel, side);
+          const hdr = unitDoor(h, y, alongX ? "x" : "z", crossAt, hMid, 1.12, wallH, addr + ":" + hn, hLabel, side);
           if (hdr) hdr.isHomeUnit = true;
           if (u > 0) { if (side < 0) wallCross(a, faceLo, cLo); else wallCross(a, cHi, faceHi); }
           const cIn = side < 0 ? -1 : 1;
@@ -2984,14 +3007,14 @@
           for (let q = 1; q < homeN; q++) kept[key][u + q] = true;
           continue;
         }
-        wallRun(crossAt, unitPlanner ? ra : a, unitPlanner ? rb : b2, mid, 1.0);   // the corridor wall...
+        wallRun(crossAt, unitPlanner ? ra : a, unitPlanner ? rb : b2, mid, 1.12);   // the corridor wall...
         // ...and the flat's own LOCKED front door filling the gap in it. This
         // is the one interior wall the owner asked for by name: "locked
         // apartment you have key to that allows interior walls in an apartment
         // building". The corridor stays public; the flat does not.
         const n = u * sides.length + s;
         const label = "Unit " + (floorK + 1) + String.fromCharCode(65 + (n % 26));
-        unitDoor(h, y, alongX ? "x" : "z", crossAt, mid, 1.0, wallH,
+        unitDoor(h, y, alongX ? "x" : "z", crossAt, mid, 1.12, wallH,
           addr + ":" + n, label, side);
         // PARTY WALL at this flat's low end. Drawn whether or not the flat
         // before it was built: a flat beside the entrance aisle used to stand
@@ -3150,7 +3173,7 @@
     const dep0 = A0.depth, span0 = A0.span;
     if (!(dep0 >= SEC_ROOM_D + 5.5 && span0 >= 8.0)) return securityControl(r, h, opts, false);
     shell(h, r);
-    const y = r.y, wallH = h.fh - 0.1;
+    const y = r.y, wallH = wallHeight(h, y);
     const SH = CBZ.interiorShellRect ? CBZ.interiorShellRect(h.b) : null;
     // the walled band: depth [D0, far wall], lateral [-RW/2, RW/2] about the centreline
     const D0 = dep0 - SEC_ROOM_D;
@@ -3232,7 +3255,7 @@
     const partD = 2.0;
     if (hasPart) {
       const dl = Math.max(-(span / 2 - 1.4), Math.min(span / 2 - 1.4, A.gapLat));
-      A.divider(partD, dl, 2.0, h.fh - 0.1);
+      A.divider(partD, dl, 2.0, wallHeight(h, y));
     }
 
     // ---- 1) THE 6-SCREEN (2x3) LIVE CCTV MONITOR WALL on the far wall ----
@@ -9341,7 +9364,7 @@
     // `out.fit` carries whatever the lazy pass needs (the flats' unit list).
     if (out && CBZ.fitoutDeclare) {
       try {
-        CBZ.fitoutDeclare(h.b, r.y, name, { x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y: r.y },
+        CBZ.fitoutDeclare(h.b, r.y, out.fitKind || name, { x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y: r.y },
           Object.assign({ opts: (ctx && ctx.opts) || null }, out.fit || {}));
       } catch (e) {}
     }
@@ -9365,7 +9388,7 @@
     const h = host(ctx);
     if (!h || !spec) return false;
     const y = (room && room.y) || 0;
-    const wallH = spec.h != null ? spec.h : h.fh - 0.1;
+    const wallH = spec.h != null ? spec.h : wallHeight(h, y);
     const gap = spec.gap != null ? spec.gap : (spec.to + 1e6);   // off-run → solid
     if (String(spec.axis) === "x") wallX(h, y, spec.at, spec.from, spec.to, gap, spec.gapW || 1.8, wallH);
     else wallZ(h, y, spec.at, spec.from, spec.to, gap, spec.gapW || 1.8, wallH);

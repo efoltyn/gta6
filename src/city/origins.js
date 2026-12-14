@@ -1350,6 +1350,70 @@
     else if (CBZ.unlockWeapon) CBZ.unlockWeapon("sidearm", { select: true });
     if (CBZ.fpsResetWeapons) CBZ.fpsResetWeapons();
   }
+  // PICK THE TENANT'S OWN APARTMENT UNIT ON `floorY`:
+  // Finds a real residential flat from the floor's fit-out plan, claims it as
+  // the player's own unit (no conflicting NPC tenant/sofa; green YOUR APT
+  // plaque), grants the key to its front door so the player is NEVER trapped
+  // inside someone else's locked apartment, and computes clean interior squat
+  // + standing coordinates with generous sightline and unobstructed doorway.
+  function pickTenantUnit(b, floorY) {
+    if (!b || !CBZ.fitoutSiteOf) return null;
+    const fs = CBZ.fitoutSiteOf(b);
+    if (!fs || !fs.floors) return null;
+    const FH = b.FH || 3.2;
+    const k = Math.max(0, Math.round(floorY / FH));
+    const fl = fs.floors[k];
+    const units = (fl && fl.info && fl.info.units) || [];
+    if (!units.length) return null;
+    // Prefer a roomy onebed/studio unit (not the listed penthouse home)
+    const cands = units.filter(function (u) { return u && !u.home && u.id && u.plan && u.plan.F; });
+    if (!cands.length) return null;
+    cands.sort(function (a, c) {
+      const sa = (a.plan.kind === "onebed" ? 100 : a.plan.kind === "studio" ? 50 : 10) + (a.plan.W * a.plan.D);
+      const sc = (c.plan.kind === "onebed" ? 100 : c.plan.kind === "studio" ? 50 : 10) + (c.plan.W * c.plan.D);
+      return sc - sa;
+    });
+    const U = cands[0];
+    // Clear any prior tenant claim on this floor and claim U for the player
+    for (let i = 0; i < units.length; i++) if (units[i]) units[i].playerTenant = false;
+    U.playerTenant = true;
+    // Grant the key + mark the matching unit door so [E] and walking into it
+    // both open smoothly (and it displays the green YOUR APT plaque).
+    const udoors = CBZ.cityUnitDoorsOn ? CBZ.cityUnitDoorsOn(b, floorY, 1.0) : [];
+    let doorRec = null;
+    for (let i = 0; i < udoors.length; i++) {
+      if (udoors[i] && udoors[i].id === U.id) { doorRec = udoors[i]; break; }
+    }
+    if (doorRec) doorRec.playerTenant = true;
+    if (CBZ.cityKeys && CBZ.cityKeys.grant) {
+      try { CBZ.cityKeys.grant(U.id, (U.label || "Apartment") + " Key"); } catch (e) {}
+    }
+    // If this floor's lazy fitout was already built, rebuild it so the Tenant's
+    // flat drops the rival NPC's sofa/resident cleanly.
+    if (fl.built && CBZ.fitoutRebuild) { try { CBZ.fitoutRebuild(b, k); } catch (e) {} }
+
+    const bx = b.ox || 0, bz = b.oz || 0;
+    const plan = U.plan, F = plan.F;
+    const L = plan.living || { d0: 1.5, d1: Math.max(3.5, plan.D - 1.5) };
+    const tMid = (plan.tLo + plan.tHi) / 2;
+    const livD = Math.max(L.d0 + 1.1, Math.min(L.d1 - 1.1, (L.d0 + L.d1) / 2));
+    // Place the air mattress cleanly against the bath-side party wall (edgeB)
+    // facing into the open living room, clear of bathroom/kitchen/bedroom wall.
+    const sB = plan.sB || 1;
+    const wallT = plan.edgeB - sB * 0.56;               // mattress half-width 0.485 + breathing room
+    const mp = F.P(livD, wallT);
+    const mx = bx + mp.x, mz = bz + mp.z;
+    const myaw = F.yaw(0, -sB);                         // +z of squat faces into the open living room
+    // Stand the player ~1.8 m into the open room from the mattress (towards
+    // opposite wall & doorway) so both player & third-person camera sit in open
+    // air with a clear view of the squat, living space, and exit doorway!
+    const standT = wallT - sB * Math.min(2.1, Math.max(1.5, plan.W * 0.36));
+    const standD = Math.max(L.d0 + 0.65, livD - 0.35);
+    const sp0 = F.P(standD, standT);
+    const sp = clearSpot(b, floorY, bx + sp0.x, bz + sp0.z, 2.2);
+    return { unit: U, door: doorRec, px: sp.x, pz: sp.z, mx: mx, mz: mz, myaw: myaw };
+  }
+
   // SCENE (may fail — no tower unit AND no arena spawn, i.e. the arena never
   // built): places the player + the air-mattress dressing.
   function sceneTenant(game) {
@@ -1360,35 +1424,35 @@
       const b = lot.building;
       floorY = tenantFloorY(lot);
       const bx = (b.ox != null) ? b.ox : lot.cx, bz = (b.oz != null) ? b.oz : lot.cz;
-      // both the standing spot and the mattress get validated OPEN floor
-      // (clearSpot: walls / stair run / shaft / the floor's real furniture
-      // colliders) — a micro-unit floor plate is already furnished, and
-      // spawning the player inside a partition wall reads as a broken game.
-      const sp = clearSpot(b, floorY, bx + 1.2, bz + 0.8);
-      px = sp.x; pz = sp.z;
-      // the squat goes AGAINST the nearest wall, its whole footprint (the
-      // mattress, the crate, the duffel, the blanket spill) on open floor
-      const wl = wallBeside(b, floorY, px, pz, 5.0);
-      if (wl) {
-        const HALF = 0.485 + 0.03;                      // mattress half-width + a finger of air
-        const t0 = wl.alongX ? px : pz;
-        const yaw = Math.atan2(wl.nx, wl.nz);           // local +z = the open floor
-        const cands = [t0, t0 + 1.2, t0 - 1.2, t0 + 2.4, t0 - 2.4];
-        for (const tc of cands) {
-          const t = Math.max(wl.lo + 1.6, Math.min(wl.hi - 1.8, tc));
-          const cx = wl.alongX ? t : wl.face + wl.nx * HALF;
-          const cz = wl.alongX ? wl.face + wl.nz * HALF : t;
-          if (squatFits(b, floorY, cx, cz, yaw)) { mx = cx; mz = cz; myaw = yaw; break; }
-        }
-      }
-      if (myaw == null) {
-        const ms = clearSpot(b, floorY, px - 1.7, pz - 0.4);
-        mx = ms.x; mz = ms.z;
-        if (Math.hypot(mx - px, mz - pz) < 0.9) { mx = px - 1.7; mz = pz - 0.4; }   // never on top of the player
+      const picked = pickTenantUnit(b, floorY);
+      if (picked) {
+        px = picked.px; pz = picked.pz;
+        mx = picked.mx; mz = picked.mz; myaw = picked.myaw;
       } else {
-        // he is on his feet on the open side, a step off the mattress's middle
-        const s = clearSpot(b, floorY, mx + Math.sin(myaw) * 1.45 + Math.cos(myaw) * 0.35, mz + Math.cos(myaw) * 1.45 - Math.sin(myaw) * 0.35, 2.0);
-        px = s.x; pz = s.z;
+        // Fallback when the floor has no resPlan unit list (compact flatBody)
+        const sp = clearSpot(b, floorY, bx + 1.2, bz + 0.8);
+        px = sp.x; pz = sp.z;
+        const wl = wallBeside(b, floorY, px, pz, 5.0);
+        if (wl) {
+          const HALF = 0.485 + 0.03;
+          const t0 = wl.alongX ? px : pz;
+          const yaw = Math.atan2(wl.nx, wl.nz);
+          const cands = [t0, t0 + 1.2, t0 - 1.2, t0 + 2.4, t0 - 2.4];
+          for (const tc of cands) {
+            const t = Math.max(wl.lo + 1.6, Math.min(wl.hi - 1.8, tc));
+            const cx = wl.alongX ? t : wl.face + wl.nx * HALF;
+            const cz = wl.alongX ? wl.face + wl.nz * HALF : t;
+            if (squatFits(b, floorY, cx, cz, yaw)) { mx = cx; mz = cz; myaw = yaw; break; }
+          }
+        }
+        if (myaw == null) {
+          const ms = clearSpot(b, floorY, px - 1.7, pz - 0.4);
+          mx = ms.x; mz = ms.z;
+          if (Math.hypot(mx - px, mz - pz) < 0.9) { mx = px - 1.7; mz = pz - 0.4; }
+        } else {
+          const s = clearSpot(b, floorY, mx + Math.sin(myaw) * 1.45 + Math.cos(myaw) * 0.35, mz + Math.cos(myaw) * 1.45 - Math.sin(myaw) * 0.35, 2.0);
+          px = s.x; pz = s.z;
+        }
       }
     } else if (A && A.spawn) {
       px = A.spawn.x; pz = A.spawn.z; floorY = 0.14;
@@ -2029,8 +2093,14 @@
       // executive floor if the flagship built one, otherwise the ground plate.
       if (comp.where === "tower_top" && b.execOffice && b.execOffice.floorY != null) floorY = b.execOffice.floorY;
       else if (comp.where === "unit" && CBZ.cityFloorUnits) floorY = tenantFloorY(lot);
-      const sp = clearSpot(b, floorY, bx + 1.2, bz + 0.8);
-      px = sp.x; pz = sp.z;
+      const picked = comp.where === "unit" ? pickTenantUnit(b, floorY) : null;
+      if (picked) {
+        px = picked.px; pz = picked.pz;
+        heading = Math.atan2(picked.mx - px, picked.mz - pz);
+      } else {
+        const sp = clearSpot(b, floorY, bx + 1.2, bz + 0.8);
+        px = sp.x; pz = sp.z;
+      }
     } else if (A && A.spawn) {
       px = A.spawn.x; pz = A.spawn.z;
       floorY = CBZ.floorAt ? CBZ.floorAt(px, pz) : 0;

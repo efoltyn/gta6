@@ -64,7 +64,7 @@
   if (!CBZ) return;
 
   const PW = 0.14;                 // partition thickness
-  const DOOR_W = 0.86, BATH_W = 0.78, OPEN_W = 1.5, KIT_W = 0.95, DOOR_H = 2.08;
+  const DOOR_W = 0.98, BATH_W = 0.94, OPEN_W = 1.5, KIT_W = 0.98, DOOR_H = 2.08;
   const LANE_W = 0.95;             // the stair's clear width
   const WALLC = 0xe9e4da;          // a partition before the fit-out paints it
   const LEAFC = 0xf1eee7;          // a painted room door
@@ -355,8 +355,10 @@
     for (const S of sides) {
       S.depth = Math.abs(S.tO - S.tS);
       S.t0 = Math.min(S.tS, S.tO); S.t1 = Math.max(S.tS, S.tO);
-      // where a door may open on this side's corridor wall
-      S.dMin = S.lane ? dT + 0.25 + DOOR_W / 2 : 0.2 + DOOR_W / 2;
+      // where a door may open on this side's corridor wall (leave front entry
+      // lobby clear of flat doors on ground floor of flat blocks)
+      const entryPad = use === "flats" ? 2.1 : 0.2;
+      S.dMin = S.lane ? dT + 0.25 + DOOR_W / 2 : entryPad + DOOR_W / 2;
       S.dMax = D - 0.15 - DOOR_W / 2;
       const cuts = [];
       if (use !== "flats") {
@@ -546,7 +548,7 @@
      bathroom's across from the front door. A shallow shell gets a studio. */
   function flat(plan, k, fl, S, spineW, a, z, cor, lo, hi) {
     const F = plan.F, sd = S.sd, tS = S.tS, tO = S.tO, D = z;
-    const G = plan.g, hallW = 1.15, strip = 2.0;
+    const G = plan.g, hallW = S.depth >= 3.2 ? 1.24 : 1.15, strip = 2.0;
     const tsort = function (p, q) { return [Math.min(p, q), Math.max(p, q)]; };
     const T = tsort(tS, tO), H = tsort(tS, tS + sd * hallW), B = tsort(tS + sd * (hallW + PW), tO);
     let dA = Math.max(D * 0.44, G.dT ? G.dT + 0.05 : 0);
@@ -567,17 +569,18 @@
     cor.doors.push({ wall: sd > 0 ? "hi" : "lo", a: dm, w: DOOR_W });
     lob.doors.push({ wall: S.spine, a: dm, w: DOOR_W, leaf: true });
     const tc = tS + sd * (hallW / 2);
-    fl.walls.push({ across: true, at: dA + PW / 2, from: T[0], to: T[1], gaps: [{ c: tc, w: DOOR_W - 0.06, h: DOOR_H, door: true, hinge: -sd, side: -1, label: studio ? "the room" : "the living room" }] });
-    liv.doors.push({ wall: "back", a: tc, w: DOOR_W, leaf: true });
-    lob.doors.push({ wall: "front", a: tc, w: DOOR_W });
+    const inDoorW = Math.min(DOOR_W - 0.04, hallW - 0.14);
+    fl.walls.push({ across: true, at: dA + PW / 2, from: T[0], to: T[1], gaps: [{ c: tc, w: inDoorW, h: DOOR_H, door: true, hinge: -sd, side: -1, label: studio ? "the room" : "the living room" }] });
+    liv.doors.push({ wall: "back", a: tc, w: inDoorW, leaf: true });
+    lob.doors.push({ wall: "front", a: tc, w: inDoorW });
     fl.walls.push({ across: false, at: tS + sd * (hallW + PW / 2), from: dA + PW, to: dB, gaps: [{ c: dm, w: BATH_W, h: DOOR_H, door: true, hinge: 1, side: sd, label: "the bathroom" }] });
     bath.doors.push({ wall: S.spine, a: dm, w: BATH_W, leaf: true });
     lob.doors.push({ wall: S.wall, a: dm, w: BATH_W });
     if (!studio) {
       const bed = room(plan, k, "bed", dB + PW, D, T[0], T[1], { side: S.wall, sd: sd, flat: nm });
-      fl.walls.push({ across: true, at: dB + PW / 2, from: T[0], to: T[1], gaps: [{ c: tc, w: DOOR_W - 0.06, h: DOOR_H, door: true, hinge: -sd, side: 1, label: "the bedroom" }] });
-      bed.doors.push({ wall: "front", a: tc, w: DOOR_W, leaf: true });
-      lob.doors.push({ wall: "back", a: tc, w: DOOR_W });
+      fl.walls.push({ across: true, at: dB + PW / 2, from: T[0], to: T[1], gaps: [{ c: tc, w: inDoorW, h: DOOR_H, door: true, hinge: -sd, side: 1, label: "the bedroom" }] });
+      bed.doors.push({ wall: "front", a: tc, w: inDoorW, leaf: true });
+      lob.doors.push({ wall: "back", a: tc, w: inDoorW });
     }
     void F;
     return true;
@@ -717,7 +720,23 @@
       // ---- the rooms ----
       const hallR = room(plan, k, ground ? "hall" : "landing", 0, c1, hLo, hHi, { cor: { d0: c0, d1: c1, t0: cLo, t1: cHi } });
       const liv = s > 0 ? [hHi + PW, tHi] : [tLo, hLo - PW], kit = s > 0 ? [tLo, hLo - PW] : [hHi + PW, tHi];
-      const frontA = room(plan, k, ground ? (flatLiving ? "dining" : "living") : "bed", 0, fD, liv[0], liv[1]);
+      // NARROW TOWNHOUSE ENTRANCE FOYER: instead of dumping the front door
+      // straight into the living room, carve a dedicated ground-floor entry
+      // foyer open to the stair hall with a wide cased archway into living.
+      let foyerD = 0;
+      if (narrow && ground && fD >= 3.5) {
+        const wantF = fD >= 4.2 ? 1.55 : 1.35;
+        foyerD = snap(wins, [s > 0 ? "hi" : "lo"], wantF + PW / 2, wantF + PW / 2 - 0.2, wantF + PW / 2 + 0.25, [0]) - PW / 2;
+        foyerD = clamp(foyerD, 1.25, fD - 2.2);
+        if (fD - foyerD - PW < 2.2) foyerD = 0;
+      }
+      let foyerR = null;
+      if (foyerD > 0) {
+        // span cleanly from the stair hall's inner edge to the outer wall
+        const fT0 = s > 0 ? hHi : liv[0], fT1 = s > 0 ? liv[1] : hLo;
+        foyerR = room(plan, k, "foyer", 0, foyerD, fT0, fT1, { openSide: s > 0 ? "lo" : "hi" });
+      }
+      const frontA = room(plan, k, ground ? (flatLiving ? "dining" : "living") : "bed", foyerD > 0 ? foyerD + PW : 0, fD, liv[0], liv[1]);
       const frontB = narrow ? null : room(plan, k, ground ? "kitchen" : "bed", 0, fD, kit[0], kit[1]);
       if (!ground && top) frontA.master = true;
       // the back band: a room either side of the bathroom, each with the
@@ -749,18 +768,29 @@
       const hallLiv = s > 0 ? hHi + PW / 2 : hLo - PW / 2, hallKit = s > 0 ? hLo - PW / 2 : hHi + PW / 2;
       const gapsLiv = [];
       if (ground) {
-        // (by the front door, so the wall past it is long enough for what stands on it)
-        const dO = clamp(1.3, 0.3 + OPEN_W / 2, Math.max(1.05, fD - 1.0 - OPEN_W / 2));
-        gapsLiv.push({ c: dO, w: Math.min(OPEN_W, fD - 0.8), h: 2.2, door: false });
-        frontA.doors.push({ wall: s > 0 ? "lo" : "hi", a: dO, w: OPEN_W });
-        hallR.doors.push({ wall: s > 0 ? "hi" : "lo", a: dO, w: OPEN_W });
+        if (foyerD > 0) {
+          // open directly between entry foyer and stair hall; wide cased
+          // archway from the entry foyer into the living room
+          const fw = Math.min(OPEN_W, (liv[1] - liv[0]) - 0.45);
+          const fc = clamp(0, liv[0] + 0.22 + fw / 2, liv[1] - 0.22 - fw / 2);
+          fl.walls.push({ across: true, at: foyerD + PW / 2, from: s > 0 ? hHi : liv[0], to: s > 0 ? liv[1] : hLo,
+            gaps: [{ c: fc, w: fw, h: 2.2, door: false }] });
+          frontA.doors.push({ wall: "front", a: fc, w: fw });
+          if (foyerR) foyerR.doors.push({ wall: "back", a: fc, w: fw });
+        } else {
+          // (by the front door, so the wall past it is long enough for what stands on it)
+          const dO = clamp(1.3, 0.3 + OPEN_W / 2, Math.max(1.05, fD - 1.0 - OPEN_W / 2));
+          gapsLiv.push({ c: dO, w: Math.min(OPEN_W, fD - 0.8), h: 2.2, door: false });
+          frontA.doors.push({ wall: s > 0 ? "lo" : "hi", a: dO, w: OPEN_W });
+          hallR.doors.push({ wall: s > 0 ? "hi" : "lo", a: dO, w: OPEN_W });
+        }
       } else {
         const dd = fD - 0.14 - DOOR_W / 2;
         gapsLiv.push({ c: dd, w: DOOR_W, h: DOOR_H, door: true, hinge: 1, side: s, label: top ? "the bedroom" : "the room" });
         frontA.doors.push({ wall: s > 0 ? "lo" : "hi", a: dd, w: DOOR_W, leaf: true });
         hallR.doors.push({ wall: s > 0 ? "hi" : "lo", a: dd, w: DOOR_W });
       }
-      fl.walls.push({ across: false, at: hallLiv, from: 0, to: fD + PW, gaps: gapsLiv });
+      fl.walls.push({ across: false, at: hallLiv, from: foyerD > 0 ? foyerD : 0, to: fD + PW, gaps: gapsLiv });
       if (!narrow) fl.walls.push({ across: false, at: hallKit, from: 0, to: fD + PW, gaps: [] });
       // the front rooms' back wall, either side of the hall's mouth
       const kGap = ground ? { c: kd, w: KIT_W, h: 2.2, door: false }
@@ -821,9 +851,26 @@
     let tD = s > 0 ? tLo + bw + PW / 2 : tHi - bw - PW / 2;
     tD = snap(wins, ["back"], tD, tD - 0.5, tD + 0.5, [0]);
     const bathT = s > 0 ? [tLo, tD - PW / 2] : [tD + PW / 2, tHi], bedT = s > 0 ? [tD + PW / 2, tHi] : [tLo, tD - PW / 2];
-    const great = room(plan, 0, "great", 0, fD, tLo, tHi);
+    // COTTAGE ENTRY FOYER: when deep enough (fD >= 4.4), put a clean front
+    // entrance foyer inside the front door with a wide archway into the great room
+    let cFoyerD = 0;
+    if (fD >= 4.4 && F.W >= 5.2) {
+      cFoyerD = snap(wins, ["lo", "hi"], 1.45 + PW / 2, 1.25 + PW / 2, 1.65 + PW / 2, [0]) - PW / 2;
+      cFoyerD = clamp(cFoyerD, 1.25, fD - 2.9);
+      if (fD - cFoyerD - PW < 2.8) cFoyerD = 0;
+    }
+    let cFoyer = null;
+    if (cFoyerD > 0) cFoyer = room(plan, 0, "foyer", 0, cFoyerD, tLo, tHi);
+    const great = room(plan, 0, "great", cFoyerD > 0 ? cFoyerD + PW : 0, fD, tLo, tHi);
     const bed = room(plan, 0, "bed", b0, D, bedT[0], bedT[1], { master: true });
     const bath = room(plan, 0, "bath", b0, D, bathT[0], bathT[1]);
+    if (cFoyerD > 0) {
+      const fw = Math.min(OPEN_W, F.W - 0.8);
+      const fc = clamp(0, tLo + 0.35 + fw / 2, tHi - 0.35 - fw / 2);
+      fl.walls.push({ across: true, at: cFoyerD + PW / 2, from: tLo, to: tHi, gaps: [{ c: fc, w: fw, h: 2.2, door: false }] });
+      great.doors.push({ wall: "front", a: fc, w: fw });
+      cFoyer.doors.push({ wall: "back", a: fc, w: fw });
+    }
     const bd = tD + s * (PW / 2 + 0.12 + DOOR_W / 2);          // the bedroom door, by the bathroom's wall
     fl.walls.push({ across: true, at: dB, from: tLo, to: tHi, gaps: [{ c: bd, w: DOOR_W, h: DOOR_H, door: true, hinge: -s, side: 1, label: "the bedroom" }] });
     great.doors.push({ wall: "back", a: bd, w: DOOR_W });

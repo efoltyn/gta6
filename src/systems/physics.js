@@ -136,7 +136,7 @@
     for (let gx = r[0]; gx <= r[1]; gx++) for (let gz = r[2]; gz <= r[3]; gz++) if (!bucketDrop(gx, gz, c)) ok = false;
     return ok;
   }
-  function gridInSync() { return !colDirty && colCount === CBZ.colliders.length; }
+  function gridInSync() { return !colDirty && colCount === CBZ.colliders.length && (colCount === 0 || CBZ.colliders[colCount - 1] === colTail); }
   // push one collider onto CBZ.colliders and index it
   CBZ.colliderAdd = function (c) {
     const sync = gridInSync();
@@ -153,6 +153,7 @@
     const sync = gridInSync();
     cols.splice(i, 1);
     if (sync) { if (gridRemove(c, cellRange(c))) { colCount--; tailMark(); } else colDirty = true; }
+    else colDirty = true;
     return true;
   };
   /* BULK, FOR THE STREAMER (core/citystream.js). A park took a job's walls
@@ -173,8 +174,11 @@
     let w = 0, n = 0;
     for (let i = 0; i < cols.length; i++) { const c = cols[i]; if (drop.has(c)) { n++; if (sync && !gridRemove(c, cellRange(c))) colDirty = true; } else cols[w++] = c; }
     cols.length = w;
-    if (sync && !colDirty) { colCount = w; tailMark(); }
-    if (n) forgetQueries();
+    if (n) {
+      if (sync && !colDirty) { colCount = w; tailMark(); }
+      else colDirty = true;
+      forgetQueries();
+    }
     return n;
   };
   // colliders APPENDED since the grid last matched `n0` entries (a streamed
@@ -206,7 +210,7 @@
   // a collider's footprint was clipped SMALLER in place; old* = its bounds
   // before the clip. Growth is not a shrink: that takes the full rebuild.
   CBZ.colliderShrunk = function (c, oMinX, oMaxX, oMinZ, oMaxZ) {
-    if (!gridInSync()) return;
+    if (!gridInSync()) { colDirty = true; return; }
     if (c.minX < oMinX || c.maxX > oMaxX || c.minZ < oMinZ || c.maxZ > oMaxZ) { colDirty = true; return; }
     const o = cellRangeInto({ minX: oMinX, maxX: oMaxX, minZ: oMinZ, maxZ: oMaxZ }, _cr0);
     const n = cellRangeInto(c, _cr1);

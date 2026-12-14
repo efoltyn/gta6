@@ -7355,7 +7355,12 @@
   }
   function roomKit(b, baseY) {
     const W = b.w, D = b.d, FHl = b.FH || FH, Y = baseY || 0;
-    const WALLH = FHl - 0.05;
+    let WALLH = (Y < 0.5 ? FHl - Y : FHl) - 0.20;
+    if (Array.isArray(b.floorTops)) {
+      for (let fi = 0; fi < b.floorTops.length - 1; fi++) {
+        if (Math.abs(b.floorTops[fi] - Y) < 0.35) { WALLH = Math.max(2.2, b.floorTops[fi + 1] - 0.20 - Y); break; }
+      }
+    }
     // usable band, clear of the facade walls
     const xLo = -W / 2 + (b.wt || WT) + 0.4;
     const xHi = W / 2 - (b.wt || WT) - 0.4;
@@ -8518,6 +8523,11 @@
   function furnishHome(b, rng, tier, baseY, lot) {
     b.resBlock = true;                 // flats from the ground up (city/res_plan.js plans its halls round its lift)
     const HK = CBZ.cityHouse;
+    if (HK && HK.furnish && (baseY || 0) <= 1 && (b.storeys | 0) <= 1 && interiorsV2() && CBZ.CONFIG.INTERIOR_COHERENCE_V1 !== false) {
+      let hp = null;
+      try { hp = HK.furnish(b, lot || null); } catch (e) { hp = null; }
+      if (hp) return;
+    }
     if (HK && HK.furnishUnit && interiorsV2() && CBZ.CONFIG.INTERIOR_COHERENCE_V1 !== false && baseY > 1) {
       const t = (tier && tier.tier) || 1;
       let res = null;
@@ -8789,7 +8799,7 @@
        which found no flat whose door was clear and left a bare box with a
        strip light. It gets a house's floor plan (city/house_plan.js: a room
        to live and cook in, a bedroom, a bathroom). */
-    if ((baseY || 0) < 1 && (b.storeys | 0) <= 1 && Math.min(b.w || 99, b.d || 99) < 12
+    if ((baseY || 0) < 1 && (b.storeys | 0) <= 1 && Math.min(b.w || 99, b.d || 99) < 14
         && CBZ.cityHouse && CBZ.cityHouse.furnish && interiorsV2() && CBZ.CONFIG.INTERIOR_COHERENCE_V1 !== false) {
       let hp = null;
       try { hp = CBZ.cityHouse.furnish(b, null); } catch (e) { hp = null; if (window.console) console.warn("[cabin]", e); }
@@ -8801,6 +8811,13 @@
     if (res) {
       if (res.beds && res.beds.length) declareResidents(b, res.beds);
       return;
+    }
+    // NEVER dump the front door of a multi-storey residential building straight
+    // into someone's personal apartment (bed/sofa/kitchen on floor 0): fall back
+    // to a clean ground-floor entrance lobby instead.
+    if ((baseY || 0) < 1 && (b.storeys | 0) >= 2) {
+      const lob = dressFloorWith(b, baseY, "lobby");
+      if (lob) return;
     }
     return bounded(b, "apartment", function () { return furnishApartmentFloorBody(b, baseY, idx); });
   }
