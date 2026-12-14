@@ -891,14 +891,20 @@
       if (car.npcDriver && car.npcDriver.pos === pos) continue;
       // Walking ON TOP of a car's exterior (hood -> windshield -> roof -> trunk):
       // its sloped shell is underfoot via carGroundAt, not a wall ahead of you.
-      // Only keep cavity walls active while standing INSIDE a recessed bed or open trunk.
+      // Only keep cavity walls active while actually INSIDE a recessed bed or open trunk
+      // (checking local Z as well as Y so standing on a pickup's front hood never matches the rear bed!).
       if (P && pos === P.pos && P._rideCar === car && P.grounded) {
         const prof = carProfile(car);
         const base = carBaseY(car);
-        const inBed = !!(prof && prof.bed && pos.y < base + prof.bed.wallY - 0.04);
-        const cav = carOpenTrunk(car);
-        const inTrunk = !!(cav && pos.y < base + Math.min(prof.yTail, prof.yDeck) - 0.04);
-        if (!inBed && !inTrunk) continue;
+        let inCavity = false;
+        if (prof && (prof.bed || carOpenTrunk(car))) {
+          const ch = +car.heading || (car.group && car.group.rotation ? car.group.rotation.y : 0) || 0;
+          const lz = (pos.x - car.pos.x) * Math.sin(ch) + (pos.z - car.pos.z) * Math.cos(ch);
+          if (prof.bed && lz <= prof.bed.z1 + 0.05 && pos.y < base + prof.bed.wallY - 0.04) inCavity = true;
+          const cav = !inCavity ? carOpenTrunk(car) : null;
+          if (cav && lz <= cav.z1 + 0.05 && pos.y < base + Math.min(prof.yTail, prof.yDeck) - 0.04) inCavity = true;
+        }
+        if (!inCavity) continue;
       }
       const st = carSolids(car, pos);
       if (!st || !st.count) continue;
@@ -2120,17 +2126,31 @@
     if (!expanded || expanded.enter > reach) return null;
     const raw = rayRect(carFrame.x, carFrame.z, carDir.x, carDir.z,
       -hw, hw, zT, zN, 64);
-    if (!raw || raw.exit <= TRAV_EPS) return null;
-    const span = Math.max(0.04, raw.exit - raw.enter);
+    const hasRaw = !!(raw && raw.exit > TRAV_EPS);
+    // Corner-graze: if the body's collision shell hits the front/side corner of a car
+    // within reach, allow climbing onto the car even when the zero-width center ray misses.
+    if (!hasRaw && (!opts.allowTop || prof.bike || !parkourV2())) return null;
+    const faceT = hasRaw ? raw.enter : Math.max(0, expanded.enter + radius * 0.45);
+    const rawExit = hasRaw ? raw.exit : Math.max(faceT + 0.6, expanded.exit - radius * 0.35);
+    const span = Math.max(0.04, rawExit - faceT);
 
     const toW = (lx, lz) => ({
       x: car.pos.x + lx * carFrame.c + lz * carFrame.s,
       z: car.pos.z - lx * carFrame.s + lz * carFrame.c,
     });
 
-    const inT = Math.min(raw.exit - 0.15, raw.enter + radius + 0.28);
-    const lxIn = carFrame.x + carDir.x * inT;
-    const lzIn = carFrame.z + carDir.z * inT;
+    const inT = hasRaw
+      ? Math.min(rawExit - 0.15, faceT + radius + 0.28)
+      : (faceT + radius + 0.24);
+    const lxFace = clampN(carFrame.x + carDir.x * faceT, -hw, hw);
+    const lzFace = clampN(carFrame.z + carDir.z * faceT, zT, zN);
+    let lxIn = carFrame.x + carDir.x * inT;
+    let lzIn = carFrame.z + carDir.z * inT;
+    // Entering through the front nose of a short-hood vehicle (van/hatch): keep the
+    // landing target squarely on the hood instead of overshooting up into the tall roof.
+    if (lzFace >= zN - 0.14 && carDir.z < -0.25 && (zN - prof.zCowl) >= 0.40) {
+      lzIn = Math.max(prof.zCowl + 0.10, lzIn);
+    }
 
     // 1) PICKUP BED / OPEN SEDAN TRUNK: hop/climb right INSIDE the recessed space!
     if (opts.allowTop && !prof.bike && parkourV2()) {
@@ -2144,12 +2164,12 @@
           const bx = clampN(lxIn, -bd.halfX + padX, bd.halfX - padX);
           const bz = clampN(lzIn, bd.z0 + padZ, bd.z1 - padZ);
           const wp = toW(bx, bz);
-          const endT = Math.max(raw.enter + 0.35, Math.hypot(wp.x - ap.x, wp.z - ap.z));
+          const endT = Math.max(faceT + 0.35, Math.hypot(wp.x - ap.x, wp.z - ap.z));
           return {
             kind: "mantle", car, collider: null, rise: rimRise, top: rimTop, span,
-            landOnTop: true, dropInto: true, rimT: raw.enter + 0.12,
-            enter: expanded.enter, exit: expanded.exit, faceT: raw.enter,
-            contactT: Math.max(0, raw.enter - Math.min(0.48, height * 0.26)),
+            landOnTop: true, dropInto: true, rimT: faceT + 0.12,
+            enter: expanded.enter, exit: expanded.exit, faceT,
+            contactT: Math.max(0, faceT - Math.min(0.48, height * 0.26)),
             endT, endX: wp.x, endZ: wp.z, endY: base + bd.floorY,
           };
         }
@@ -2162,12 +2182,12 @@
           const bx = clampN(lxIn, -cav.halfX + 0.25, cav.halfX - 0.25);
           const bz = clampN(lzIn, cav.z0 + 0.22, cav.z1 - 0.22);
           const wp = toW(bx, bz);
-          const endT = Math.max(raw.enter + 0.30, Math.hypot(wp.x - ap.x, wp.z - ap.z));
+          const endT = Math.max(faceT + 0.30, Math.hypot(wp.x - ap.x, wp.z - ap.z));
           return {
             kind: "mantle", car, collider: null, rise: rimRise, top: rimTop, span,
-            landOnTop: true, dropInto: true, rimT: raw.enter + 0.12,
-            enter: expanded.enter, exit: expanded.exit, faceT: raw.enter,
-            contactT: Math.max(0, raw.enter - Math.min(0.45, height * 0.25)),
+            landOnTop: true, dropInto: true, rimT: faceT + 0.12,
+            enter: expanded.enter, exit: expanded.exit, faceT,
+            contactT: Math.max(0, faceT - Math.min(0.45, height * 0.25)),
             endT, endX: wp.x, endZ: wp.z, endY: base + cav.floorY,
           };
         }
@@ -2175,57 +2195,58 @@
     }
 
     // Measure actual surface height along this crossing (hood vs roof vs trunk!)
-    const midT = (raw.enter + raw.exit) * 0.5;
+    const midT = (faceT + rawExit) * 0.5;
     const lxMid = carFrame.x + carDir.x * midT, lzMid = carFrame.z + carDir.z * midT;
     const surfIn = carSurfaceAt(car, clampN(lxIn, -hw, hw), clampN(lzIn, zT, zN), feet, true);
     const surfMid = carSurfaceAt(car, clampN(lxMid, -hw, hw), clampN(lzMid, zT, zN), feet, true);
     const topIn = (surfIn === surfIn) ? base + surfIn : base + prof.yRoof;
     const topOver = Math.max(topIn, (surfMid === surfMid) ? base + surfMid : base + prof.yRoof);
 
-    // 2) CLIMB / HOP ON TOP OF HOOD, TRUNK OR ROOF (when allowTop=true):
-    //    - Approaching the front (hood) or back (trunk/rear) along the long axis
-    //    - Approaching the side of a roof taller than waist vault height (not sprinting)
-    //    - Walking slowly up to the side of a car (not running fast)
+    // 2) CLIMB / HOP ON TOP OF CAR (hood, roof, trunk) when allowTop=true:
+    //    Clean, unambiguous intent split without losing vault ability:
+    //      • Normal W+Space (no Shift) from ANY angle -> hop/climb ONTO the car!
+    //      • Shift+W+Space (sprint) from front/rear long axis -> fast hop ONTO hood/trunk!
+    //      • Shift+W+Space (sprint) side-on across the car -> athletic lazy/hood-slide VAULT!
     if (opts.allowTop && !prof.bike && parkourV2()) {
-      const longAxis = span > TRAV_VAULT_SPAN + 0.35 || Math.abs(carDir.z) > 0.68;
-      const slowWalk = !opts.sprinting && (opts.speed || 0) <= (((CBZ.TUNE && CBZ.TUNE.walkSpeed) || 2) * 1.35);
-      const tallRoof = !opts.sprinting && (topIn - feet) > TRAV_VAULT_RISE;
-      if (longAxis || slowWalk || tallRoof) {
-        const riseIn = topIn - feet;
-        if (riseIn > TRAV_MIN_RISE && riseIn <= maxRise) {
-          const lxClamp = clampN(lxIn, -hw + 0.24, hw - 0.24);
-          const lzClamp = clampN(lzIn, zT + 0.24, zN - 0.24);
-          const exactH = carSurfaceAt(car, lxClamp, lzClamp, feet, false);
-          if (exactH === exactH) {
+      const longAxis = !hasRaw || span > TRAV_VAULT_SPAN + 0.35 || Math.abs(carDir.z) > 0.55;
+      const wantTop = !opts.sprinting || longAxis;
+      if (wantTop) {
+        const lxClamp = clampN(lxIn, -hw + 0.24, hw - 0.24);
+        const lzClamp = clampN(lzIn, zT + 0.24, zN - 0.24);
+        const exactH = carSurfaceAt(car, lxClamp, lzClamp, feet, false);
+        if (exactH === exactH) {
+          const endY = base + exactH;
+          const riseIn = endY - feet;
+          if (riseIn > 0.22 && riseIn <= maxRise) {
             const wp = toW(lxClamp, lzClamp);
-            const endY = base + exactH;
-            const endT = Math.max(raw.enter + 0.25, Math.hypot(wp.x - ap.x, wp.z - ap.z));
+            const endT = Math.max(faceT + 0.25, Math.hypot(wp.x - ap.x, wp.z - ap.z));
             return {
-              kind: "mantle", car, collider: null, rise: endY - feet, top: endY, span,
+              kind: "mantle", car, collider: null, rise: riseIn, top: endY, span,
               landOnTop: true,
-              enter: expanded.enter, exit: expanded.exit, faceT: raw.enter,
-              contactT: Math.max(0, raw.enter - Math.min(0.52, height * 0.28)),
+              enter: expanded.enter, exit: expanded.exit, faceT,
+              contactT: Math.max(0, faceT - Math.min(0.44, height * 0.24)),
               endT, endX: wp.x, endZ: wp.z, endY,
             };
           }
         }
-        if (longAxis) return null;
+        if (longAxis || !hasRaw) return null;
       }
     }
 
-    // 3) VAULT / LAZY-VAULT OVER THE CAR SIDE-ON (running / sprinting / NPCs)
+    // 3) VAULT / LAZY-VAULT OVER THE CAR SIDE-ON (Shift-sprinting player or NPCs)
+    if (!hasRaw) return null;
     const rise = topOver - feet;
     if (rise <= TRAV_MIN_RISE || rise > maxRise) return null;
     if (span > TRAV_VAULT_SPAN + 0.35) return null;
     const kind = rise <= height + 0.16 ? "vault" : "mantle";
     const contactT = kind === "mantle"
-      ? Math.max(0, raw.enter - Math.min(0.58, height * 0.30))
+      ? Math.max(0, faceT - Math.min(0.58, height * 0.30))
       : Math.max(0, expanded.enter + 0.03);
     const endT = expanded.exit + TRAV_LAND_PAD;
     const ex = ap.x + dirX * endT, ez = ap.z + dirZ * endT;
     return {
       kind, car, collider: null, rise, top: topOver, span, landOnTop: false,
-      enter: expanded.enter, exit: expanded.exit, faceT: raw.enter,
+      enter: expanded.enter, exit: expanded.exit, faceT,
       contactT, endT,
       endY: groundAt(ex, ez, feet),
     };
@@ -2255,7 +2276,7 @@
       for (let i = 0; i < cars.length; i++) {
         const car = cars[i];
         if (!car || car === cand.car || !car.pos || (car.dead && !car._husk)) continue;
-        const dims = car.dims || (car.group && car.group.userData && car.group.userData.vehicleDims);
+        const dims = carDimsOf(car);
         if (!dims) continue;
         carLocal(car, x, z, carFrame);
         if (circleTouchesRect(carFrame.x, carFrame.z, radius,
@@ -2334,6 +2355,25 @@
       }
       return out;
     }
+    if (s.hopUp) {
+      // Athletic hop-onto / step-up onto knee- or waist-high surfaces (car hoods,
+      // trunks, crates, low roofs): smooth forward momentum + crisp parabolic arc,
+      // no awkward outside-bumper cliff-hang stall and zero teleport pop.
+      const ease = smooth01(u);
+      out.x = s.startX + (s.endX - s.startX) * ease;
+      out.z = s.startZ + (s.endZ - s.startZ) * ease;
+      const lift = Math.max(0.10, Math.min(0.20, 0.08 + s.rise * 0.08));
+      const crest = Math.max(s.startY, s.endY) + lift;
+      const peakU = 0.56;
+      if (u <= peakU) {
+        const q = Math.sin(Math.PI * 0.5 * (u / peakU));
+        out.y = s.startY + (crest - s.startY) * q;
+      } else {
+        const q = Math.cos(Math.PI * 0.5 * ((u - peakU) / (1 - peakU)));
+        out.y = s.endY + (crest - s.endY) * q;
+      }
+      return out;
+    }
     if (u < 0.28) {
       const q = smooth01(u / 0.28);
       out.x = s.startX + (s.contactX - s.startX) * q;
@@ -2342,17 +2382,12 @@
     } else if (u < 0.68) {
       const phase = (u - 0.28) / 0.40;
       const q = smooth01(phase);
-      // Rise against the face first, then bring the hips across. Advancing XZ
-      // at the same rate as Y cramped the shoulder directly over the ledge and
-      // forced even a correct IK chain into a folded chicken-wing silhouette.
-      // …and the body only goes ACROSS once it is UP: the old phase-timed cross
-      // (from 12% of the pull) carried the feet 40 cm into the wall below the
-      // lip (tools/traverse-hands-check.mjs). The hands hold the lip, the arms
-      // pull the chest up past it, a knee comes up onto the top (the pose
-      // tucks the lead foot ~0.3 m), and only then do the hips travel over.
+      // Rise against the face first, then bring the hips across. Normalize `cross`
+      // against crestY so out.x/z meets crestX/z continuously at u = 0.68 (no pop).
       out.y = s.hangY + (s.crestY - s.hangY) * q;
+      const crossSpan = Math.max(0.15, s.crestY - (s.top - 0.30));
       const cross = s.top != null
-        ? smooth01((out.y - (s.top - 0.30)) / 0.45)
+        ? smooth01((out.y - (s.top - 0.30)) / crossSpan)
         : smooth01((phase - 0.12) / 0.88);
       out.x = s.contactX + (s.crestX - s.contactX) * cross;
       out.z = s.contactZ + (s.crestZ - s.contactZ) * cross;
@@ -2421,6 +2456,7 @@
     const pathLen = Math.max(0.35, Math.hypot(endX - p.x, endZ - p.z));
     const approach = Math.max(1.6, hit.kind === "through" || hit.kind === "vault"
       ? (opts.speed || 0) : 0);
+    const hopUp = !!(parkourV2() && hit.kind === "mantle" && hit.landOnTop && !hit.dropInto && !hit.caught && hit.rise <= TRAV_VAULT_RISE);
     let duration;
     if (!parkourV2()) {
       // The shipped windows, byte for byte, and sampleTraversal falls back to
@@ -2431,7 +2467,9 @@
             : Math.min(0.92, 0.68 + hit.span * 0.07))
         : Math.min(1.36, 0.96 + hit.rise * 0.15);
     } else if (hit.kind === "mantle") {
-      if (hit.landOnTop && hit.rise <= TRAV_VAULT_RISE) {
+      if (hopUp) {
+        duration = Math.max(0.34, Math.min(0.56, 0.24 + hit.rise * 0.26));
+      } else if (hit.landOnTop && hit.rise <= TRAV_VAULT_RISE) {
         duration = Math.max(0.46, Math.min(0.84, 0.34 + hit.rise * 0.34));
       } else {
         duration = Math.min(1.36, 0.96 + hit.rise * 0.15);
@@ -2453,7 +2491,7 @@
       styleIndex, tangent, pathLen,
       gapStyle: hit.gapStyle || null, ceilRef: hit.ceilRef || null,
       passY: hit.passY, passH: hit.passH, headroom: hit.headroom,
-      landOnTop: hit.landOnTop, dropInto: !!hit.dropInto, top: hit.top, rise: hit.rise, span: hit.span,
+      landOnTop: hit.landOnTop, dropInto: !!hit.dropInto, hopUp, top: hit.top, rise: hit.rise, span: hit.span,
       minX: hit.minX, maxX: hit.maxX, minZ: hit.minZ, maxZ: hit.maxZ,
       startX: p.x, startY: p.y || 0, startZ: p.z,
       endX, endY: hit.endY, endZ,
@@ -2553,12 +2591,12 @@
     const radius = opts.radius || actor.radius || 0.5;
     const height = rigHeight(rig, opts);
     const reach = opts.reach || Math.min(2.25, TRAV_REACH_BASE + Math.max(0, opts.speed || 0) * TRAV_REACH_SPEED);
-    let best = null;
+    const cands = [];
     CBZ.queryCollidersNear(apos.x + dirX * reach * 0.5,
       apos.z + dirZ * reach * 0.5, reach + 1.2, travQuery);
     for (let i = 0; i < travQuery.length; i++) {
       const hit = colliderCandidate(actor, rig, dirX, dirZ, opts, travQuery[i], radius, height, reach);
-      if (hit && (!best || hit.enter < best.enter)) best = hit;
+      if (hit) cands.push(hit);
     }
     const roadCars = traversalCars();
     if (opts.cars !== false && roadCars && roadCars.length) {
@@ -2571,15 +2609,22 @@
       for (let i = 0; i < roadCars.length; i++) {
         const car = roadCars[i];
         if (!car || !car.pos) continue;
-        const cd = car.dims || (car.group && car.group.userData && car.group.userData.vehicleDims);
+        const cd = carDimsOf(car);
         const span = reach + radius + 0.5 + (cd ? Math.max(cd.length || 0, cd.width || 0) * 0.5 : 6);
         const cdx = car.pos.x - ax, cdz = car.pos.z - az;
         if (cdx * cdx + cdz * cdz > span * span) continue;
         const hit = carCandidate(actor, rig, dirX, dirZ, opts, car, radius, height, reach);
-        if (hit && (!best || hit.enter < best.enter)) best = hit;
+        if (hit) cands.push(hit);
       }
     }
-    return best ? buildTraversal(actor, rig, dirX, dirZ, opts, best) : null;
+    if (!cands.length) return null;
+    if (cands.length > 1) cands.sort((a, b) => a.enter - b.enter);
+    const lim = Math.min(cands.length, 6);
+    for (let i = 0; i < lim; i++) {
+      const s = buildTraversal(actor, rig, dirX, dirZ, opts, cands[i]);
+      if (s) return s;
+    }
+    return null;
   }
 
   function startTraversal(actor, rig, dirX, dirZ, opts) {
@@ -2767,6 +2812,7 @@
       }
     }
     if (!best) return null;
+    best.caught = true;
     const s = buildTraversal(actor, rig, dirX, dirZ, opts, best);
     if (!s) return null;
     s.caught = true;
@@ -4206,7 +4252,10 @@
            sill. Airborne, the body keeps the momentum it left with; the stick
            only twists it a little (AIR_STEER), the way a diver's arms do. */
         const airborne = !player.grounded && !player._traversal && !mountedAnimal && !player._swim;
-        const kv = airborne ? 1 - Math.exp(-AIR_STEER * vdt)
+        // Brief jump-takeoff steer lets a standing jump next to a car bumper/crate
+        // lean onto the surface, while real falls keep tight AIR_STEER (0.7).
+        const takeoffSteer = airborne && (player._airT || 0) < 0.45 && have < 2.4 && (player.vy || 0) > -3.5;
+        const kv = airborne ? 1 - Math.exp(-(takeoffSteer ? 4.8 : AIR_STEER) * vdt)
           : 1 - Math.exp(-(want >= have ? 11 : 14) * vdt);
         player._velX = (player._velX || 0) + (desX - (player._velX || 0)) * kv;
         player._velZ = (player._velZ || 0) + (desZ - (player._velZ || 0)) * kv;

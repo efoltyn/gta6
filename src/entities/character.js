@@ -8755,6 +8755,43 @@
             ch.model.position.z = damp(ch.model.position.z, 0, sr, dt);
           }
         }
+      } else if (tp.kind === "mantle" && tp.hopUp) {
+        // Athletic hop-onto / step-up onto a car hood, trunk, or waist-high crate:
+        // crisp lead-knee drive up over the edge, natural outward balance arms
+        // (with a brief stabilizing palm touch on taller ~0.9-1.25 m hoods),
+        // then clean step-down into stance — never a stiff cliff-hang on a bumper.
+        const arc = Math.sin(Math.PI * clamp01(u));
+        const lead = Math.sin(Math.PI * clamp01((u - 0.04) / 0.70));
+        const trail = Math.sin(Math.PI * clamp01((u - 0.24) / 0.70));
+        const settle = smoother01((u - 0.68) / 0.30);
+        const touch = (tp.rise || 0) > 0.88
+          ? smoother01((u - 0.06) / 0.14) * (1 - smoother01((u - 0.48) / 0.18))
+          : 0;
+        ch.body.position.y = damp(ch.body.position.y, -0.05 * Math.sin(Math.PI * clamp01(u / 0.25)) + 0.03 * arc - 0.04 * settle * (1 - settle) * 4, sr, dt);
+        ch.body.rotation.x = damp(ch.body.rotation.x, 0.22 * arc, sr, dt);
+        ch.body.rotation.z = damp(ch.body.rotation.z, 0.04 * (lead - trail), sr, dt);
+        // Outward athletic balance arms (reaching down lightly on tall hoods)
+        limb(ch.parts.la, -0.35 * arc - 0.55 * touch, -0.06, 0.24 + 0.18 * arc, 0.06 * arc);
+        limb(ch.parts.ra, -0.22 * arc - 0.55 * touch, 0.06, -0.24 - 0.18 * arc, 0.06 * arc);
+        setElbow(J.la, -0.34 - 0.36 * arc, sr);
+        setElbow(J.ra, -0.30 - 0.32 * arc, sr);
+        plantW.l = plantW.r = touch;
+        // Lead knee lifts cleanly over the bumper/edge, trail leg tucks and plants beside it
+        limb(ch.parts.ll, -0.10 - 1.18 * lead, 0, -0.08, 0);
+        limb(ch.parts.rl, -0.08 - 0.92 * trail, 0, 0.08, 0);
+        setKnee(J.ll, 0.12 + 1.32 * lead, sr);
+        setKnee(J.rl, 0.10 + 1.18 * trail, sr);
+        if (ch.model) {
+          ch.model.rotation.x = damp(ch.model.rotation.x, 0, sr, dt);
+          ch.model.rotation.y = damp(ch.model.rotation.y, 0, sr, dt);
+          ch.model.rotation.z = damp(ch.model.rotation.z, 0, sr, dt);
+          ch.model.position.x = damp(ch.model.position.x, 0, sr, dt);
+          ch.model.position.z = damp(ch.model.position.z, 0, sr, dt);
+        }
+        if (ch.neck) {
+          ch.neck.rotation.x = damp(ch.neck.rotation.x, -0.14 * arc, sr, dt);
+          ch.neck.rotation.z = damp(ch.neck.rotation.z, 0, sr, dt);
+        }
       } else if (tp.kind === "mantle") {
         // Real two-hand mantle: reach up to lip -> plant & pull chest up ->
         // drive lead knee onto top -> tricep press-out as hips cross -> stand.

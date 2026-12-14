@@ -972,6 +972,130 @@ function probeGap(sillTop, headerBottom, opts, probeOpts) {
     CBZ.markPlatformsDirty();
   }
 
+  // 7) Front-of-car climbing from ANY angle (diagonal, corner-graze, sidewalk fender,
+  //    pickup front hood, low sports car from curb, standstill Space->W), while keeping
+  //    Shift+W+Space side-on car vaulting 100% intact!
+  {
+    const sedanCtx = {
+      w: 1.85, len: 4.69, style: "tesla-3", frontZ: 2.345, rearZ: -2.345,
+      noseTopY: 0.72, tailTopY: 0.96, yCowl: 0.97, yDeck: 1.02, roofY: 1.44,
+      roofW: 1.42, zCowl: 1.065, zRoofF: 0.125, zRoofR: -0.815, zDeck: -1.595, beltY: 0.99,
+      bed: null,
+    };
+    const sedan = {
+      pos: vec3(0, 0, 3.5), heading: Math.PI, v: 0, vx: 0, vz: 0, _bk: "sedan",
+      dims: { width: 1.85, length: 4.69, height: 1.44 },
+      group: {
+        position: vec3(0, 0, 3.5), rotation: { x: 0, y: Math.PI, z: 0 },
+        userData: { bodyKind: "sedan", carStyle: "tesla-3", partCtx: sedanCtx },
+      },
+    };
+    world([], [sedan]);
+
+    // 7a) Diagonal 55-deg approach from sidewalk onto front fender/hood (W+Space, no Shift):
+    //     MUST hop cleanly onto hood (hopUp=true, landOnTop=true), NEVER vault across!
+    resetPlayer(1.45, 0, 1.35, Math.PI * 0.68); // moves roughly (-0.84, +0.54) into front fender/hood
+    CBZ.keys.w = true; CBZ.keys[" "] = true;
+    tick(1);
+    assert.ok(CBZ.player._traversal && CBZ.player._traversal.landOnTop && CBZ.player._traversal.hopUp,
+      `diagonal front-fender W+Space must hop onto hood, not vault (got ${CBZ.player._traversal && CBZ.player._traversal.kind}/${CBZ.player._traversal && CBZ.player._traversal.landOnTop})`);
+    CBZ.keys[" "] = false; CBZ.keys.w = false;
+    finish(CBZ.player, playerRig);
+    assert.ok(CBZ.player.pos.y >= 0.70 && CBZ.player.pos.y <= 1.15 && CBZ.player._rideCar === sedan,
+      `diagonal hood hop must finish standing on hood (y=${CBZ.player.pos.y.toFixed(3)})`);
+
+    // 7b) Front corner-graze: player center is 15 cm outside car width (x=1.08 > hw=0.925),
+    //     shoulder blocked by front headlight corner — must STILL hop onto hood!
+    resetPlayer(1.08, 0, 0.55, Math.PI); // moves straight +Z grazing corner
+    CBZ.keys.w = true; CBZ.keys[" "] = true;
+    tick(1);
+    assert.ok(CBZ.player._traversal && CBZ.player._traversal.landOnTop && CBZ.player._traversal.car === sedan,
+      "front corner-graze W+Space must climb onto hood instead of returning null");
+    CBZ.keys[" "] = false; CBZ.keys.w = false;
+    finish(CBZ.player, playerRig);
+    assert.ok(CBZ.player.pos.y >= 0.70 && CBZ.player._rideCar === sedan);
+
+    // 7c) Side-on car: normal W+Space climbs ONTO the car, Shift+W+Space VAULTS OVER the car!
+    resetPlayer(1.55, 0, 3.5, Math.PI / 2); // yaw=PI/2 => W moves along -X across car width
+    CBZ.keys.w = true; CBZ.keys[" "] = true;
+    tick(1);
+    assert.ok(CBZ.player._traversal && CBZ.player._traversal.landOnTop,
+      "normal W+Space at car side must climb onto car");
+    CBZ.keys[" "] = false; CBZ.keys.w = false;
+    finish(CBZ.player, playerRig);
+    assert.ok(CBZ.player.pos.y >= 1.25 && CBZ.player._rideCar === sedan);
+
+    resetPlayer(1.55, 0, 3.5, Math.PI / 2);
+    CBZ.keys.w = true; CBZ.keys.shift = true; CBZ.keys[" "] = true;
+    tick(1);
+    assert.equal(CBZ.player._traversal && CBZ.player._traversal.kind, "vault",
+      "Shift+W+Space side-on must still VAULT right over the car");
+    assert.equal(CBZ.player._traversal && CBZ.player._traversal.landOnTop, false);
+    CBZ.keys[" "] = false; CBZ.keys.shift = false; CBZ.keys.w = false;
+    finish(CBZ.player, playerRig);
+    assert.ok(CBZ.player.pos.x < -1.1 && Math.abs(CBZ.player.pos.y) < 0.05,
+      `sprint car vault must clear the far side (x=${CBZ.player.pos.x.toFixed(3)}, y=${CBZ.player.pos.y.toFixed(3)})`);
+
+    // 7d) Standstill ballistic jump right at front bumper (vel=0, Space then W mid-air):
+    //     responsive takeoff steer hops cleanly onto the hood!
+    resetPlayer(0, 0, 0.72, Math.PI);
+    CBZ.keys[" "] = true; tick(1); CBZ.keys[" "] = false;
+    CBZ.keys.w = true;
+    for (let i = 0; i < 45; i++) {
+      tick(1);
+      if (CBZ.player.grounded && CBZ.player.pos.y > 0.65) break;
+    }
+    CBZ.keys.w = false; tick(4);
+    assert.ok(CBZ.player.grounded && CBZ.player.pos.y >= 0.70 && CBZ.player._rideCar === sedan,
+      `standstill Space->W at front bumper must land on hood (y=${CBZ.player.pos.y.toFixed(3)}, g=${CBZ.player.grounded})`);
+
+    // 7e) Pickup truck FRONT hood (Bison Rampart, yNose=1.24 < bed.wallY=1.28):
+    //     climbing onto front hood must NOT trigger rear-bed inCavity wall push-out!
+    const frontTruck = makePickup(0, 4.0, Math.PI); // nose faces -Z at z = 4.0 - 2.925 = 1.075
+    world([], [frontTruck]);
+    resetPlayer(0, 0, 0.45, Math.PI);
+    CBZ.keys.w = true; CBZ.keys[" "] = true;
+    tick(1);
+    assert.ok(CBZ.player._traversal && CBZ.player._traversal.landOnTop && CBZ.player._traversal.hopUp,
+      "W+Space at pickup truck front hood must hop onto hood");
+    CBZ.keys[" "] = false; CBZ.keys.w = false;
+    finish(CBZ.player, playerRig);
+    tick(10);
+    assert.ok(CBZ.player.grounded && CBZ.player.pos.y >= 1.20 && CBZ.player._rideCar === frontTruck,
+      `standing on pickup front hood must stay supported, never pushed off by bed walls (y=${CBZ.player.pos.y.toFixed(3)}, g=${CBZ.player.grounded})`);
+    // Walk up windshield onto pickup cab roof (1.93 m)
+    CBZ.keys.w = true;
+    let peakY = 0;
+    for (let i = 0; i < 45; i++) { tick(1); if (CBZ.player.pos.y > peakY) peakY = CBZ.player.pos.y; }
+    CBZ.keys.w = false;
+    assert.ok(peakY >= 1.88, `walking from pickup hood up windshield must reach 1.93m cab roof (peakY=${peakY.toFixed(3)})`);
+
+    // 7f) Low sports car nose (yN=0.50m) approached from a 0.18m sidewalk curb (rise=0.35m < 0.42m):
+    const sportCtx = {
+      w: 1.98, len: 4.61, style: "ferrari", frontZ: 2.305, rearZ: -2.305,
+      noseTopY: 0.50, tailTopY: 0.93, yCowl: 0.85, yDeck: 0.98, roofY: 1.21,
+      roofW: 1.40, zCowl: 0.875, zRoofF: -0.025, zRoofR: -0.505, zDeck: -1.675, beltY: 0.85,
+      bed: null,
+    };
+    const sport = {
+      pos: vec3(0, 0, 3.5), heading: Math.PI, v: 0, vx: 0, vz: 0, _bk: "sports",
+      dims: { width: 1.98, length: 4.61, height: 1.21 },
+      group: {
+        position: vec3(0, 0, 3.5), rotation: { x: 0, y: Math.PI, z: 0 },
+        userData: { bodyKind: "sports", carStyle: "ferrari", partCtx: sportCtx },
+      },
+    };
+    world([], [sport]);
+    resetPlayer(0, 0.18, 0.60, Math.PI); // standing on 18cm sidewalk curb
+    CBZ.keys.w = true; CBZ.keys[" "] = true;
+    tick(1);
+    assert.ok(CBZ.player._traversal && CBZ.player._traversal.landOnTop && CBZ.player._traversal.hopUp,
+      "W+Space from curb onto low sports car nose must hop onto hood");
+    CBZ.keys[" "] = false; CBZ.keys.w = false;
+    finish(CBZ.player, playerRig);
+    assert.ok(CBZ.player.pos.y >= 0.50 && CBZ.player._rideCar === sport);
+  }
+
   Object.assign(CBZ.TUNE, savedTune);
   CBZ.player.radius = savedRadius;
 }
