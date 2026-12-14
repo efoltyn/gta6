@@ -33,7 +33,7 @@ varying float vCbzId;
 `,fBody+=`  float cbzI = floor( vCbzId + 0.5 );
   vec4 cbzR = texture2D( cbzReadyMap, vec2( ( mod( cbzI, cbzReadySize.x ) + 0.5 ) / cbzReadySize.x, ( floor( cbzI / cbzReadySize.x ) + 0.5 ) / cbzReadySize.y ) );
   if ( cbzR.g > 0.5 ) discard;
-  cbzT = max( cbzT, 1.0 - cbzR.r );
+  cbzT = 1.0 - cbzR.r;
 `),fBody+=`  float cbzDn = cbzDither( gl_FragCoord.xy );
 `+(far?`  if ( cbzDn >= cbzT ) discard;
 `:`  if ( cbzDn < cbzT ) discard;

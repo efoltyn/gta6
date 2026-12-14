@@ -1,59 +1,59 @@
 {
   "product": "Play",
   "mode": "portal",
-  "sourceCommit": "c5b0901ddcd7ce7b6179d78f8d1f302b7d14ebba",
-  "createdAt": "2026-12-14T21:13:54.416Z",
+  "sourceCommit": "049bb08c53ac9ee5cee0ef488d413b747f3d1948",
+  "createdAt": "2026-12-14T23:47:41.407Z",
   "fileCount": 1948,
-  "totalBytes": 106434787,
+  "totalBytes": 106453922,
   "slices": {
     "the-isles": {
       "mode": "archipelago",
       "kept": 643,
       "dropped": 207,
-      "keptMB": 37.49,
-      "droppedMB": 14.6
+      "keptMB": 37.5,
+      "droppedMB": 14.62
     },
     "shark-sim": {
       "mode": "sharksim",
       "kept": 380,
       "dropped": 470,
-      "keptMB": 21.52,
-      "droppedMB": 30.57
+      "keptMB": 21.53,
+      "droppedMB": 30.59
     },
     "disaster-survival": {
       "mode": "survival",
       "kept": 292,
       "dropped": 558,
-      "keptMB": 20.02,
-      "droppedMB": 32.07
+      "keptMB": 20.03,
+      "droppedMB": 32.09
     },
     "prison-escape": {
       "mode": "escape",
       "kept": 398,
       "dropped": 452,
-      "keptMB": 24.15,
-      "droppedMB": 27.94
+      "keptMB": 24.16,
+      "droppedMB": 27.96
     },
     "gang-city": {
       "mode": "city",
       "kept": 803,
       "dropped": 47,
-      "keptMB": 48.76,
+      "keptMB": 48.79,
       "droppedMB": 3.33
     },
     "stick-city": {
       "mode": "city",
       "kept": 803,
       "dropped": 47,
-      "keptMB": 48.76,
+      "keptMB": 48.79,
       "droppedMB": 3.33
     },
     "gun-game": {
       "mode": "gungame",
       "kept": 425,
       "dropped": 425,
-      "keptMB": 23.44,
-      "droppedMB": 28.65
+      "keptMB": 23.45,
+      "droppedMB": 28.67
     }
   },
   "files": [
@@ -574,13 +574,13 @@
     },
     {
       "file": "src/city/biome_desert.js",
-      "bytes": 49325,
-      "sha256": "54f1924b95560305f2369272893bcb4d9a1868c86159ab47209c3dab5e1b3f12"
+      "bytes": 49944,
+      "sha256": "bcfd9b933dcb73c37193f30b0cb97e1e5261a06f6d44fc76350e2248bcc9d6a1"
     },
     {
       "file": "src/city/biome_farmland.js",
-      "bytes": 37443,
-      "sha256": "129f2ebd5976ef1516a1b00cfdfbf453dfc81265532fbc4b1aa497d152042235"
+      "bytes": 37584,
+      "sha256": "9c151af7c89d5fa7c23495e46a0aa12b6caea111ad84545ec56ab6ce364da3fc"
     },
     {
       "file": "src/city/biome_forest.js",
@@ -589,8 +589,8 @@
     },
     {
       "file": "src/city/biome_snow.js",
-      "bytes": 81585,
-      "sha256": "e12fc8bba97b9b18322a80cd1bdb86920bdef06e6038cee0bdf9d40e81ea5654"
+      "bytes": 82171,
+      "sha256": "e300104a538a7e4926a6a891673aa35a447915cd7a4a308ded6c49e848f3862e"
     },
     {
       "file": "src/city/births.js",
@@ -639,8 +639,8 @@
     },
     {
       "file": "src/city/buildings.js",
-      "bytes": 292447,
-      "sha256": "65324566b86646b0db1d2fbf686044f7bba64621721e1da72e9c3b0565525de2"
+      "bytes": 292844,
+      "sha256": "9c9bbda556e6e0081b4ccc135e3c5fe2e685d60911f10f286173e3929e611883"
     },
     {
       "file": "src/city/buildings_civic.js",
@@ -1124,18 +1124,18 @@
     },
     {
       "file": "src/city/facades/hightech.js",
-      "bytes": 5438,
-      "sha256": "cdaed47549507c6735b1e1dc7450c52fee8fcf9fe4a53df498357279ebfbfe8b"
+      "bytes": 5928,
+      "sha256": "13032ab3f077dcdee0ef6b95e34b684ffd96aff85544d91080da7eb2b5c4c317"
     },
     {
       "file": "src/city/facades/house_parts.js",
-      "bytes": 22266,
-      "sha256": "2393d8ca32d8fd32aff82abe490bd856a71ff0c3e98625472737b6bfc5ec8679"
+      "bytes": 22296,
+      "sha256": "2615ff5f3890b48954095a87af9423cd2949eb19d23890f41be7ddb12039f50f"
     },
     {
       "file": "src/city/facades/intl.js",
-      "bytes": 2861,
-      "sha256": "e5e7aafca8b8aa22e8ee1ba4617cf5f7dd3066c9903a79f2569df6f81bce6d7b"
+      "bytes": 2960,
+      "sha256": "c840464fd29c7a27a8b4dc7b87dfbd2c25bf60d5b3e65fff93bfd528f88b25ac"
     },
     {
       "file": "src/city/facades/machiya.js",
@@ -1459,8 +1459,8 @@
     },
     {
       "file": "src/city/house_metro.js",
-      "bytes": 31847,
-      "sha256": "bf639382149b9e53f6bee0c8a783b17f14d6b62697266bdf8d961d289d7295bf"
+      "bytes": 32309,
+      "sha256": "c3f620537981a8ac323d2c7364e6e55ef26a74213de3cffded386ed4e0c5fb66"
     },
     {
       "file": "src/city/house_plan.js",
@@ -1524,8 +1524,8 @@
     },
     {
       "file": "src/city/interiorlight.js",
-      "bytes": 18334,
-      "sha256": "5dac09ad40dd8aa87d0e6d4cd929a86021ca87d7ddeaad59fae50b15c29128d9"
+      "bytes": 20093,
+      "sha256": "8ebed2aeda97eeed3a5c2f8e3d6791bc78a67d251a57cf39d5397913e30cc278"
     },
     {
       "file": "src/city/inventory.js",
@@ -1539,13 +1539,13 @@
     },
     {
       "file": "src/city/island_military.js",
-      "bytes": 24104,
-      "sha256": "b8b5957d7093b84aa94f4562762d536ffa08f264688dfe01cbde58fb7f9d9aaa"
+      "bytes": 24203,
+      "sha256": "30ee216a753062850f391b00622190fb17d4d0a99424eeb8934629d3c13f2717"
     },
     {
       "file": "src/city/island_speedway.js",
-      "bytes": 36602,
-      "sha256": "c51be9c3848ff573b363d1fdfabaa39c071d38235b89cd03d445d09aac32da80"
+      "bytes": 36690,
+      "sha256": "3e36663cadbb5a485c90d2f65a8a15ee653fc744941db38dfec3d3e70c874b25"
     },
     {
       "file": "src/city/islandmoney.js",
@@ -1654,13 +1654,13 @@
     },
     {
       "file": "src/city/metro.js",
-      "bytes": 50628,
-      "sha256": "5e820856438b72da01a6275101c86f4c318165c35869142c86cea32472b697b4"
+      "bytes": 54740,
+      "sha256": "d2d6ca9dd0d74635087838800f3d7ac287fba8857ea31c5f4d8f0a7942077359"
     },
     {
       "file": "src/city/metro_fabric.js",
-      "bytes": 130814,
-      "sha256": "49b648b0a8a2de5bb2c71e2d7f5c260d558dcdcd5a17773b0f0670efe4d0fbdb"
+      "bytes": 134496,
+      "sha256": "c3d773c1c83f7ba733c9711c60ef75aba21f376877ece823941f4d9683f96401"
     },
     {
       "file": "src/city/metro_ground.js",
@@ -1669,8 +1669,8 @@
     },
     {
       "file": "src/city/metro_promote.js",
-      "bytes": 9432,
-      "sha256": "2782ae9d44071d61c9aede2c3af415a2bf4822e028e795e46414f0ef5ac83088"
+      "bytes": 11613,
+      "sha256": "5739332fa60e9973a80b07acfe2d3f8c442df99b6272df41268c561b69b3f7da"
     },
     {
       "file": "src/city/metro_structs.js",
@@ -1679,8 +1679,8 @@
     },
     {
       "file": "src/city/metro_walkin.js",
-      "bytes": 14329,
-      "sha256": "fcf4ab68b6073fd5ac8fe59333c176824637c423cd9a39769d5dcd16f3778e7f"
+      "bytes": 15925,
+      "sha256": "b548bb6ae9e63d04353cd1d349eb70b8f5632c5282b63b1c82853bd6d0d31b73"
     },
     {
       "file": "src/city/metroplan.js",
@@ -2289,8 +2289,8 @@
     },
     {
       "file": "src/city/towngen.js",
-      "bytes": 54592,
-      "sha256": "8b68acbe0732f81f723804dcd6b2b8f11552de26b8e531b50e7497cf64b0e95d"
+      "bytes": 55246,
+      "sha256": "50afdbc64f13ae21741d3297b26bef295142975a4a47c311205e4a0d767c9050"
     },
     {
       "file": "src/city/townkit.js",
@@ -2544,13 +2544,13 @@
     },
     {
       "file": "src/core/batch.js",
-      "bytes": 63001,
-      "sha256": "978fce85d9edd32de0750f4765c1480db6ae77c90d9357758b552cb1dc05dc26"
+      "bytes": 63187,
+      "sha256": "201db2648814a051f7c9de886f54be1188f8bb6a0ed4797557cc004ff62febfe"
     },
     {
       "file": "src/core/citystream.js",
-      "bytes": 33172,
-      "sha256": "6481b3d574cf16a4f04fc16e918054d4c19e6ac10bcc4307de2eeee6678247fb"
+      "bytes": 33907,
+      "sha256": "240ca553ac6f000ec329a7fa8cce4dd528c852b5d2b13bc59556ea88d37b7366"
     },
     {
       "file": "src/core/clusterlights.js",
@@ -2569,8 +2569,8 @@
     },
     {
       "file": "src/core/farcull.js",
-      "bytes": 23997,
-      "sha256": "3d4a03949ee5cdc6b73d157494e164a430f2feba3d4326ea02ff9db9aa0f6bed"
+      "bytes": 25229,
+      "sha256": "36927e5fbbc7bdcf5b19668b1485de2023b33e75b0a1b6fb662e1f881c91d281"
     },
     {
       "file": "src/core/fxwarm.js",
@@ -2689,8 +2689,8 @@
     },
     {
       "file": "src/core/sight.js",
-      "bytes": 7954,
-      "sha256": "d44d927a9b6b150ab5253d5dc767e17b5256d858cbc2b357d2fd30230d7c5240"
+      "bytes": 7941,
+      "sha256": "0cb53df0ae146b71afbd2c5535deb0a12efa166305345697d11bb7ae3e6fa1ee"
     },
     {
       "file": "src/core/sky.js",
