@@ -2511,7 +2511,10 @@
       headY: lerpN(faceBot(secN), noseTop, 0.72), tailY: lerpN(faceBot(secT), tailTop, 0.68),
       noseTopY: noseTop, tailTopY: tailTop, bodyY: S.yB, baseH: Math.max(noseTop, tailTop) - S.yB,
       roofY: S.yRoof, roofZ: (S.zRoofF + S.zRoofR) / 2, roofW: midCab.xG0 * S.tumble * 2, roofLen: S.zRoofF - S.zRoofR,
+      zRoofF: S.zRoofF, zRoofR: S.zRoofR,
       zCowl: S.zCowl, zDeck: S.zDeck, beltY: midCab.yEdge,
+      yCowl: +B.section(S.zCowl).pts[P.RC][1].toFixed(3),
+      yDeck: +B.section(Math.max(-b.L / 2 + 0.02, Math.min(b.L / 2 - 0.02, S.zDeck))).pts[P.RC][1].toFixed(3),
       // fine grids (4-5 cm): the lamps and intakes are LAID ON these, so a
       // coarse grid's chord error would sink them into the curved corners
       fz: CBZ.carBody.faceGrid(B, 1, 25, 19), rz: CBZ.carBody.faceGrid(B, -1, 25, 19),
@@ -2523,9 +2526,10 @@
       // either sit under it or be happy to lift with it
       lidKind: B.lid ? B.lid.kind : null, lidCutY: B.lid ? B.lid.cutY : null,
       lidHingeZ: B.lid ? B.lid.hinge.z : null, lidHalfX: B.lid ? B.lid.halfX : null,
-      // a pickup's open bed (city/cartrunk.js lays a body in it)
+      // a pickup's open bed (city/cartrunk.js lays a body in it; physics.js makes it jumpable/walkable)
       bed: S.bed ? { z0: S.bed.z0, z1: S.bed.z1, floorY: S.bed.floorY,
-        halfX: B.section((S.bed.z0 + S.bed.z1) / 2).pts[P.G0][0] - 0.07 } : null,
+        halfX: B.section((S.bed.z0 + S.bed.z1) / 2).pts[P.G0][0] - 0.07,
+        wallY: +B.section((S.bed.z0 + S.bed.z1) / 2).yEdge.toFixed(3) } : null,
       paint: paint,
     };
   }

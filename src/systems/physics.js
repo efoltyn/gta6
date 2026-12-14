@@ -88,7 +88,7 @@
     CBZ.colliderBroadphaseStats = { colliders: colCount, buckets: colBuckets.size };
   }
 
-  CBZ.markCollidersDirty = function () { colDirty = true; };
+  CBZ.markCollidersDirty = function () { colDirty = true; carStale = true; };
 
   /* INCREMENTAL EDITS. The city holds ~142k colliders; a full rebuild costs
      tens of ms, and it used to run once per EDIT whenever a query landed
@@ -556,9 +556,197 @@
   const _carUsed = [];
   let carStale = true, _carGridGen = 0, _carTickN = 0;
   const _carNear = [];
+  let _lastGroundCar = null;              // the car that supported the most recent carGroundAt hit
   // CAR_PAD = 3 m covers 2 frames (33 ms) of car travel, halving broadphase rebuilds.
   CBZ.onUpdate(0.02, function () { if ((++_carTickN & 1) === 0 || !_carUsed.length) carStale = true; });
-  function carDimsOf(car) { return car._visualDims || car.dims || null; }
+  function carDimsOf(car) { return car._visualDims || car.dims || (car.group && car.group.userData && car.group.userData.vehicleDims) || null; }
+  function carBaseY(car) { return (car.group && car.group.position ? car.group.position.y : (car.pos ? car.pos.y : 0)) || 0; }
+  function carBodyKind(car) {
+    const ud = car && car.group && car.group.userData;
+    const vis = ud && ud.carVisual;
+    const st = String((vis && vis.userData && vis.userData.partCtx && vis.userData.partCtx.style) || (ud && ud.carStyle) || "").toLowerCase();
+    if (/motorcycle|bike/.test(st)) return "bike";
+    if (/pickup/.test(st)) return "pickup";
+    if (/cybertruck/.test(st)) return "cybertruck";
+    if (/van|ambulance|firetruck|bearcat/.test(st)) return "van";
+    if (/semi/.test(st)) return "semi";
+    const bk = String((car && car._bk) || (ud && ud.bodyKind) || (car && car.model && car.model.body) || "").toLowerCase();
+    if (bk) return bk;
+    const nm = String((car && car.model && car.model.name) || "").toLowerCase();
+    if (/\b(pickup|truck|f-?150|hilux|raptor|ram)\b/.test(nm)) return "pickup";
+    if (/\b(suv|tahoe|rover|explorer|escalade|interceptor)\b/.test(nm)) return "suv";
+    if (/\b(van|ambulance|fire|swat|bearcat)\b/.test(nm)) return "van";
+    if (/\b(semi|tractor|trailer)\b/.test(nm)) return "semi";
+    if (/\b(bike|moto|ducati|ninja)\b/.test(nm)) return "bike";
+    return "sedan";
+  }
+  function carPartCtx(car) {
+    const ud = car && car.group && car.group.userData;
+    if (!ud) return null;
+    const vis = ud.carVisual;
+    return (vis && vis.userData && vis.userData.partCtx) || ud.partCtx || null;
+  }
+  function clampN(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  // Real contoured surface & collision profile of a road car in its local frame
+  // (+Z nose, -Z tail, +X left, Y up from ground). Reads playercars.js's exact
+  // loft partCtx when present; falls back to per-bodyKind proportions fitted to
+  // vehicleDims so box bodies, proxies and headless tests behave identically.
+  function carProfile(car) {
+    const d = carDimsOf(car);
+    if (!d) return null;
+    const ctx = carPartCtx(car);
+    const kind = carBodyKind(car);
+    const w = Math.max(0.6, +d.width || 2), l = Math.max(1.2, +d.length || 4.4), h = Math.max(0.6, +d.height || 1.5);
+    const p = car._surfProf;
+    if (p && p._d === d && p._ctx === ctx && p._w === w && p._l === l && p._h === h && p._kind === kind) return p;
+    const hw = w * 0.5, hl = l * 0.5;
+    let zN = hl, zT = -hl, zCowl, zRoofF, zRoofR, zDeck;
+    let yNose, yCowl, yRoof = h, yDeck, yTail, roofHw = hw * 0.84;
+    let bed = null;
+    const bike = kind === "bike" || kind === "motorcycle";
+    if (ctx && !bike) {
+      if (ctx.frontZ != null) zN = +ctx.frontZ;
+      if (ctx.rearZ != null) zT = +ctx.rearZ;
+      if (ctx.roofY != null && ctx.roofY > 0.5) yRoof = +ctx.roofY;
+      zCowl = clampN(ctx.zCowl != null ? +ctx.zCowl : hl * 0.42, zT, zN);
+      const rfRaw = ctx.zRoofF != null ? +ctx.zRoofF : (ctx.roofZ != null && ctx.roofLen != null ? +ctx.roofZ + (+ctx.roofLen) * 0.5 : zCowl - 0.6);
+      const rrRaw = ctx.zRoofR != null ? +ctx.zRoofR : (ctx.roofZ != null && ctx.roofLen != null ? +ctx.roofZ - (+ctx.roofLen) * 0.5 : -hl * 0.4);
+      zRoofF = clampN(rfRaw, zT, zCowl);
+      zRoofR = clampN(rrRaw, zT, zRoofF);
+      zDeck = clampN(ctx.zDeck != null ? +ctx.zDeck : zRoofR - 0.3, zT, zRoofR);
+      yNose = ctx.noseTopY != null ? +ctx.noseTopY : yRoof * 0.58;
+      yCowl = ctx.yCowl != null ? +ctx.yCowl : (ctx.beltY != null ? +ctx.beltY + 0.03 : yRoof * 0.68);
+      yDeck = ctx.yDeck != null ? +ctx.yDeck : (ctx.beltY != null ? +ctx.beltY + 0.03 : yCowl);
+      yTail = ctx.tailTopY != null ? +ctx.tailTopY : yDeck;
+      if (ctx.roofW != null && ctx.roofW > 0.3) roofHw = Math.min(hw, +ctx.roofW * 0.5);
+      if (ctx.bed && ctx.bed.z1 > ctx.bed.z0) {
+        const wy = ctx.bed.wallY != null ? +ctx.bed.wallY : Math.max(yDeck, yTail);
+        bed = {
+          z0: +ctx.bed.z0, z1: +ctx.bed.z1,
+          floorY: +ctx.bed.floorY,
+          halfX: Math.max(0.4, Math.min(hw - 0.06, +ctx.bed.halfX || (hw - 0.14))),
+          wallY: Math.max(+ctx.bed.floorY + 0.22, wy),
+        };
+      }
+    } else if (kind === "pickup") {
+      zCowl = hl * 0.44; zRoofF = hl * 0.24; zRoofR = -hl * 0.22; zDeck = -hl * 0.25;
+      yNose = h * 0.64; yCowl = h * 0.67; yDeck = h * 0.66; yTail = h * 0.66;
+      roofHw = hw * 0.88;
+      bed = { z0: -hl + 0.08, z1: -hl * 0.27, floorY: h * 0.48, halfX: Math.max(0.45, hw - 0.14), wallY: h * 0.66 };
+    } else if (kind === "cybertruck") {
+      zCowl = hl * 0.52; zRoofF = hl * 0.08; zRoofR = hl * 0.04; zDeck = -hl * 0.94;
+      yNose = h * 0.57; yCowl = h * 0.74; yDeck = h * 0.73; yTail = h * 0.72;
+      roofHw = hw * 0.78;
+    } else if (kind === "van" || kind === "semi" || kind === "ambulance" || kind === "firetruck" || kind === "bearcat") {
+      zCowl = hl * 0.78; zRoofF = hl * 0.62; zRoofR = zT; zDeck = zT;
+      yNose = h * 0.48; yCowl = h * 0.58; yDeck = h; yTail = h;
+      roofHw = hw * 0.94;
+    } else if (kind === "suv" || kind === "hatch") {
+      zCowl = hl * 0.46; zRoofF = hl * 0.20; zRoofR = -hl * 0.78; zDeck = -hl * 0.88;
+      yNose = h * 0.56; yCowl = h * 0.65; yDeck = h * 0.65; yTail = h * 0.63;
+      roofHw = hw * 0.86;
+    } else if (kind === "coupe" || kind === "sports") {
+      zCowl = hl * 0.36; zRoofF = hl * 0.04; zRoofR = -hl * 0.28; zDeck = -hl * 0.72;
+      yNose = h * 0.44; yCowl = h * 0.68; yDeck = h * 0.78; yTail = h * 0.74;
+      roofHw = hw * 0.76;
+    } else if (bike) {
+      zCowl = hl * 0.3; zRoofF = 0; zRoofR = -hl * 0.5; zDeck = -hl;
+      yNose = h * 0.75; yCowl = h; yDeck = h * 0.85; yTail = h * 0.8;
+      roofHw = hw;
+    } else {
+      // sedan / muscle / lowrider / police cruiser
+      zCowl = hl * 0.42; zRoofF = hl * 0.12; zRoofR = -hl * 0.36; zDeck = -hl * 0.68;
+      yNose = h * 0.50; yCowl = h * 0.67; yDeck = h * 0.70; yTail = h * 0.67;
+      roofHw = hw * 0.82;
+    }
+    const out = {
+      _d: d, _ctx: ctx, _w: w, _l: l, _h: h, _kind: kind,
+      hw, hl, H: h, zN, zT, zCowl, zRoofF, zRoofR, zDeck,
+      yNose, yCowl, yRoof, yDeck, yTail, roofHw, bed, bike, kind,
+    };
+    car._surfProf = out;
+    return out;
+  }
+  function carOpenTrunk(car) {
+    if (!car || !CBZ.carTrunk || !CBZ.carTrunk.lidOpen || !CBZ.carLid) return null;
+    if (!(CBZ.carTrunk.lidOpen(car) > 0.65)) return null;
+    const L = CBZ.carLid(car);
+    if (!L || L.kind !== "boot" || !L.cavity) return null;
+    return L.cavity;
+  }
+  function carOpenHold(car, pos) {
+    const h = car && car.hold;
+    if (!h || h.inert || !h._hold || !h._hold.floor) return null;
+    const H = h._hold;
+    const open = (H.rampT > 0.15) || H.phase !== "closed" ||
+      (pos && h.contains && h.contains(pos.x, (pos.y || 0) + 0.5, pos.z));
+    if (!open) return null;
+    const f = H.floor;
+    return { z0: f.z - f.d * 0.5, z1: f.z + f.d * 0.5, floorY: f.top, roofY: H.roof, halfX: f.w * 0.5 };
+  }
+  // Exact local walkable height above carBaseY(car) at local (lx, lz), or NaN
+  // where there is no standable surface (outside hull, bike, hold interior
+  // owned by movingPlatform, or a narrow pickup bed rail unless allowRim=true).
+  function carSurfaceAt(car, lx, lz, fromY, allowRim) {
+    const P = carProfile(car);
+    if (!P || P.bike) return NaN;
+    if (lx < -P.hw - 0.002 || lx > P.hw + 0.002 || lz < P.zT - 0.002 || lz > P.zN + 0.002) return NaN;
+    const base = carBaseY(car);
+    const hold = carOpenHold(car, null);
+    const rawHold = !hold && car.hold && !car.hold.inert && car.hold._hold && car.hold._hold.floor ? car.hold._hold : null;
+    if ((hold || rawHold) && fromY != null) {
+      const hz0 = hold ? hold.z0 : rawHold.floor.z - rawHold.floor.d * 0.5;
+      const hz1 = hold ? hold.z1 : rawHold.floor.z + rawHold.floor.d * 0.5;
+      const hRoof = hold ? hold.roofY : rawHold.roof;
+      // Inside a van/semi hold, platforms_moving owns the floor; only expose the roof up top
+      if (lz <= hz1 && lz >= hz0 - 0.1 && (fromY - base) < hRoof - 0.35) return NaN;
+    }
+    if (P.bed && lz < P.bed.z1) {
+      if (lz >= P.bed.z0 && Math.abs(lx) <= P.bed.halfX) return P.bed.floorY;
+      return allowRim ? P.bed.wallY : NaN;
+    }
+    const cav = carOpenTrunk(car);
+    if (cav && lz >= cav.z0 && lz <= cav.z1 && Math.abs(lx) <= cav.halfX) {
+      return cav.floorY;
+    }
+    let y;
+    if (lz >= P.zCowl) {
+      const span = P.zN - P.zCowl;
+      const t = span > 0.02 ? clampN((lz - P.zCowl) / span, 0, 1) : 0;
+      y = P.yCowl + (P.yNose - P.yCowl) * t;
+    } else if (lz >= P.zRoofF) {
+      const span = P.zCowl - P.zRoofF;
+      const t = span > 0.08 ? clampN((P.zCowl - lz) / span, 0, 1) : 1;
+      y = P.yCowl + (P.yRoof - P.yCowl) * t;
+    } else if (lz >= P.zRoofR) {
+      const edge = P.hw > 0.1 ? Math.min(1, Math.abs(lx) / P.hw) : 0;
+      y = P.yRoof - 0.03 * edge * edge;
+    } else if (lz >= P.zDeck) {
+      const span = P.zRoofR - P.zDeck;
+      const t = span > 0.14 ? clampN((lz - P.zDeck) / span, 0, 1) : 0;
+      y = P.yDeck + (P.yRoof - P.yDeck) * t;
+    } else {
+      const span = P.zDeck - P.zT;
+      const t = span > 0.02 ? clampN((lz - P.zT) / span, 0, 1) : 1;
+      y = P.yTail + (P.yDeck - P.yTail) * t;
+    }
+    // Slight hill pitch/roll compensation so feet stay flush with tilted bodies
+    const g = car.group;
+    if (g && g.rotation) {
+      if (g.rotation.x) y -= lz * Math.sin(g.rotation.x);
+      if (g.rotation.z) y += lx * Math.sin(g.rotation.z);
+    }
+    return y;
+  }
+  CBZ.carSurfaceAt = function (car, wx, wz, fromY) {
+    if (!car || !car.pos) return NaN;
+    const h = +car.heading || (car.group && car.group.rotation ? car.group.rotation.y : 0) || 0;
+    const c = Math.cos(h), s = Math.sin(h);
+    const dx = wx - car.pos.x, dz = wz - car.pos.z;
+    const lx = dx * c - dz * s, lz = dx * s + dz * c;
+    const sy = carSurfaceAt(car, lx, lz, fromY, false);
+    return sy === sy ? carBaseY(car) + sy : NaN;
+  };
   const _carBucketPool = [];              // a parked street rebuilds this every frame: no fresh arrays
   function rebuildCarGrid() {
     carStale = false;
@@ -583,7 +771,7 @@
       const g = car.group;
       // despawned / parked out of the scene (a car carinstances.js draws in a
       // pool has its own group hidden, and is every bit as solid)
-      if (g && (!g.parent || (g.visible === false && !car._proxy))) continue;
+      if (g && g.isObject3D && (!g.parent || (g.visible === false && !car._proxy))) continue;
       if (car._roadBody == null) car._roadBody = isTraversalRoadCar(car);
       if (!car._roadBody) continue;                              // boats + aircraft have their own hulls
       const d = carDimsOf(car);
@@ -599,27 +787,96 @@
       }
     }
   }
-  // the car's solid, rewritten in place from its LIVE pose (it may have moved
-  // since the bucket was filed) in the record shape pushOut already reads
-  function carSolid(car) {
-    let r = car._solid;
-    if (!r) r = car._solid = { minX: 0, maxX: 0, minZ: 0, maxZ: 0, cx: 0, cz: 0, hw: 1, hd: 2, yaw: 0, y0: 0, y1: 1.5, ref: null, _car: car, noStep: true };
-    const d = carDimsOf(car);
-    const yaw = +car.heading || 0;
-    const x = car.pos.x, z = car.pos.z, base = +car.pos.y || 0;
-    if (r._d === d && r.yaw === yaw && r.cx === x && r.cz === z && r._base === base &&
-        r._w === d.width && r._l === d.length) return r;    // unmoved since last ask
-    r._d = d; r._base = base; r._w = d.width; r._l = d.length;
-    const hw = Math.max(0.3, (+d.width || 2) * 0.5), hd = Math.max(hw, (+d.length || 4.4) * 0.5);
-    const co = Math.abs(Math.cos(yaw)), si = Math.abs(Math.sin(yaw));
-    const ex = hw * co + hd * si, ez = hw * si + hd * co;
-    r.cx = x; r.cz = z; r.hw = hw; r.hd = hd; r.yaw = yaw;
-    r.minX = x - ex; r.maxX = x + ex; r.minZ = z - ez; r.maxZ = z + ez;
-    const h = +d.height;
-    r.y0 = base + 0.18;                                     // a body lying under the sill is the strike's business
-    r.y1 = base + (h > 0.6 ? h : 1.5);
-    r.ref = car.group || null;
-    return r;
+  // Write one local-frame sub-box of a car into a reusable oriented collider slot
+  function setCarBox(pool, idx, car, carX, carZ, base, yaw, co, si, ac, as, x0, x1, z0, z1, y0, y1, bedWall) {
+    const shw = (x1 - x0) * 0.5, shd = (z1 - z0) * 0.5;
+    if (!(shw > 0.015 && shd > 0.015 && y1 > y0 + 0.01)) return idx;
+    let r = pool[idx];
+    if (!r) r = pool[idx] = { minX: 0, maxX: 0, minZ: 0, maxZ: 0, cx: 0, cz: 0, hw: 1, hd: 1, yaw: 0, y0: 0, y1: 1, ref: null, _car: car, noStep: true, _carBedWall: false };
+    const ox = (x0 + x1) * 0.5, oz = (z0 + z1) * 0.5;
+    const wx = carX + ox * co + oz * si;
+    const wz = carZ - ox * si + oz * co;
+    const ex = shw * ac + shd * as, ez = shw * as + shd * ac;
+    r.cx = wx; r.cz = wz; r.hw = shw; r.hd = shd;
+    r.yaw = (as > 1e-4 && ac > 1e-4) ? yaw : 0;
+    r.minX = wx - ex; r.maxX = wx + ex; r.minZ = wz - ez; r.maxZ = wz + ez;
+    r.y0 = base + y0; r.y1 = base + y1;
+    r._base = base;
+    r.ref = car.group || null; r._car = car; r._carBedWall = !!bedWall;
+    return idx + 1;
+  }
+  // Real multi-zone car solids: hood, lower cabin, upper roof, rear deck, hollow
+  // pickup bed (with real side walls & tailgate), open sedan trunk, open hold.
+  // Invariant: at every walkable (lx, lz) no solid sub-box exceeds carSurfaceAt.
+  function carSolids(car, pos) {
+    const P = carProfile(car);
+    if (!P) return null;
+    let st = car._solids;
+    if (!st) st = car._solids = { boxes: [], count: 0, minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
+    const yaw = +car.heading || (car.group && car.group.rotation ? car.group.rotation.y : 0) || 0;
+    const x = car.pos.x, z = car.pos.z, base = carBaseY(car);
+    const cav = carOpenTrunk(car);
+    const hold = carOpenHold(car, pos);
+    const modeKey = (cav ? 2 : 0) | (hold ? 4 : 0);
+    if (st._P === P && st._yaw === yaw && st._x === x && st._z === z && st._base === base && st._mk === modeKey) {
+      return st;
+    }
+    st._P = P; st._yaw = yaw; st._x = x; st._z = z; st._base = base; st._mk = modeKey;
+    const co = Math.cos(yaw), si = Math.sin(yaw);
+    const ac = co < 0 ? -co : co, as = si < 0 ? -si : si;
+    const oex = P.hw * ac + P.hl * as, oez = P.hw * as + P.hl * ac;
+    st.minX = x - oex; st.maxX = x + oex; st.minZ = z - oez; st.maxZ = z + oez;
+    const B = st.boxes;
+    let n = 0;
+    const hw = P.hw, zN = P.zN, zT = P.zT;
+    const roofW = Math.min(hw, P.roofHw + 0.08);
+    if (P.bike) {
+      n = setCarBox(B, n, car, x, z, base, yaw, co, si, ac, as, -hw, hw, zT, zN, 0.18, P.yRoof, false);
+    } else if (hold) {
+      // Open van/semi cargo hold: under-floor chassis + cab ahead of hold; hold's movingPlatform owns the room walls
+      n = setCarBox(B, n, car, x, z, base, yaw, co, si, ac, as, -hw, hw, zT, zN, 0.18, Math.max(0.28, hold.floorY), false);
+      n = setCarBox(B, n, car, x, z, base, yaw, co, si, ac, as, -hw, hw, hold.z1, zN, hold.floorY, P.yRoof - 0.02, false);
+    } else if (P.bed) {
+      const bd = P.bed;
+      const frontY = Math.max(bd.floorY + 0.05, Math.min(P.yNose, P.yCowl));
+      // Lower chassis under the bed floor (full footprint)
+      n = setCarBox(B, n, car, x, z, base, yaw, co, si, ac, as, -hw, hw, zT, zN, 0.18, bd.floorY, false);
+      // Front hood + lower cab (ahead of the bed bulkhead)
+      n = setCarBox(B, n, car, x, z, base, yaw, co, si, ac, as, -hw, hw, bd.z1, zN, bd.floorY, frontY, false);
+      // Upper cab / roof (vertical bulkhead at bed.z1 up to windshield top zRoofF)
+      n = setCarBox(B, n, car, x, z, base, yaw, co, si, ac, as, -roofW, roofW, bd.z1, P.zRoofF, frontY, P.yRoof - 0.02, false);
+      // Left bed side wall, right bed side wall, and rear tailgate (hollow bed interior!)
+      n = setCarBox(B, n, car, x, z, base, yaw, co, si, ac, as, bd.halfX, hw, bd.z0, bd.z1, bd.floorY, bd.wallY, true);
+      n = setCarBox(B, n, car, x, z, base, yaw, co, si, ac, as, -hw, -bd.halfX, bd.z0, bd.z1, bd.floorY, bd.wallY, true);
+      n = setCarBox(B, n, car, x, z, base, yaw, co, si, ac, as, -hw, hw, zT, bd.z0, bd.floorY, bd.wallY, true);
+    } else {
+      const hoodY = Math.max(0.32, Math.min(P.yNose, P.yCowl));
+      const beltY = Math.max(0.36, Math.min(P.yCowl, P.yDeck));
+      // Front hood
+      n = setCarBox(B, n, car, x, z, base, yaw, co, si, ac, as, -hw, hw, P.zCowl, zN, 0.18, hoodY, false);
+      // Mid cabin lower body (below belt/windshield base)
+      n = setCarBox(B, n, car, x, z, base, yaw, co, si, ac, as, -hw, hw, P.zDeck, P.zCowl, 0.18, beltY, false);
+      // Upper cabin / roof (starts behind windshield rake so walking up windshield never snags)
+      if (P.zRoofF - P.zRoofR > 0.08 && P.yRoof - beltY > 0.08) {
+        n = setCarBox(B, n, car, x, z, base, yaw, co, si, ac, as, -roofW, roofW, P.zRoofR, P.zRoofF, beltY, P.yRoof - 0.02, false);
+      }
+      // Rear deck / trunk (hollow when boot lid is open!)
+      if (P.zDeck - zT > 0.05) {
+        if (cav && cav.z1 > cav.z0) {
+          const fl = Math.max(0.28, cav.floorY);
+          const rearY = Math.max(fl + 0.05, Math.min(P.yTail, P.yDeck));
+          n = setCarBox(B, n, car, x, z, base, yaw, co, si, ac, as, -hw, hw, zT, P.zDeck, 0.18, fl, false);
+          n = setCarBox(B, n, car, x, z, base, yaw, co, si, ac, as, cav.halfX, hw, cav.z0, cav.z1, fl, rearY, true);
+          n = setCarBox(B, n, car, x, z, base, yaw, co, si, ac, as, -hw, -cav.halfX, cav.z0, cav.z1, fl, rearY, true);
+          n = setCarBox(B, n, car, x, z, base, yaw, co, si, ac, as, -hw, hw, zT, cav.z0, fl, rearY, true);
+        } else {
+          const rearY = Math.max(0.32, Math.min(P.yTail, P.yDeck));
+          n = setCarBox(B, n, car, x, z, base, yaw, co, si, ac, as, -hw, hw, zT, P.zDeck, 0.18, rearY, false);
+        }
+      }
+    }
+    st.count = n;
+    return st;
   }
   function carsNear(pos, x, z, reach, skipCar) {
     if (carStale) rebuildCarGrid();
@@ -632,9 +889,25 @@
       const car = b[i];
       if (car === own || car === skipCar || car.pos === pos || (pos && pos.skipCar && (pos.skipCar === car || pos.skipCar === car.group))) continue;
       if (car.npcDriver && car.npcDriver.pos === pos) continue;
-      const c = carSolid(car);
-      if (x < c.minX - reach || x > c.maxX + reach || z < c.minZ - reach || z > c.maxZ + reach) continue;
-      _carNear.push(c);
+      // Walking ON TOP of a car's exterior (hood -> windshield -> roof -> trunk):
+      // its sloped shell is underfoot via carGroundAt, not a wall ahead of you.
+      // Only keep cavity walls active while standing INSIDE a recessed bed or open trunk.
+      if (P && pos === P.pos && P._rideCar === car && P.grounded) {
+        const prof = carProfile(car);
+        const base = carBaseY(car);
+        const inBed = !!(prof && prof.bed && pos.y < base + prof.bed.wallY - 0.04);
+        const cav = carOpenTrunk(car);
+        const inTrunk = !!(cav && pos.y < base + Math.min(prof.yTail, prof.yDeck) - 0.04);
+        if (!inBed && !inTrunk) continue;
+      }
+      const st = carSolids(car, pos);
+      if (!st || !st.count) continue;
+      if (x < st.minX - reach || x > st.maxX + reach || z < st.minZ - reach || z > st.maxZ + reach) continue;
+      for (let k = 0; k < st.count; k++) {
+        const c = st.boxes[k];
+        if (x < c.minX - reach || x > c.maxX + reach || z < c.minZ - reach || z > c.maxZ + reach) continue;
+        _carNear.push(c);
+      }
     }
     return _carNear.length;
   }
@@ -649,6 +922,110 @@
     _carNear.length = 0;
     return out;
   };
+  // Highest walkable car surface under (x, z) reachable from fromY.
+  // When walking on the street, cars are noStep (only standable once feet are
+  // on/above them); when already riding `ridingCar`, slope step-up (STEP_UP)
+  // lets you walk smoothly up the hood and raked windshield onto the roof;
+  // when airborne, `extraReach` (knee-tuck) catches hoods, trunks, roofs & beds.
+  function carGroundAt(x, z, fromY, footPad, extraReach, ridingCar) {
+    _lastGroundCar = null;
+    const cityOn = !CBZ.game || CBZ.game.mode === "city" || !!(CBZ.vehicleModeOn && CBZ.vehicleModeOn());
+    if (!cityOn || !CBZ.cityCars || !CBZ.cityCars.length) return -Infinity;
+    if (carStale) rebuildCarGrid();
+    if (!carBuckets.size) return -Infinity;
+    const b = carBuckets.get(colKey(Math.floor(x / CAR_CELL), Math.floor(z / CAR_CELL)));
+    if (!b) return -Infinity;
+    const P = CBZ.player, own = P && P.driving ? P._vehicle : null;
+    const pad = footPad || 0, air = extraReach || 0;
+    let best = -Infinity, winCar = null;
+    for (let i = 0; i < b.length; i++) {
+      const car = b[i];
+      if (!car || car === own || !car.pos) continue;
+      const prof = carProfile(car);
+      if (!prof || prof.bike) continue;
+      const h = +car.heading || (car.group && car.group.rotation ? car.group.rotation.y : 0) || 0;
+      const co = Math.cos(h), si = Math.sin(h);
+      const dx = x - car.pos.x, dz = z - car.pos.z;
+      const lx = dx * co - dz * si, lz = dx * si + dz * co;
+      if (lx < -prof.hw - pad || lx > prof.hw + pad || lz < prof.zT - pad || lz > prof.zN + pad) continue;
+      // Query exact point first; only clamp to the outer hull edge when outside it
+      // (so walking near a pickup bed wall never clamps up onto the bed rail!)
+      let sy;
+      if (lx >= -prof.hw && lx <= prof.hw && lz >= prof.zT && lz <= prof.zN) {
+        sy = carSurfaceAt(car, lx, lz, fromY, false);
+      } else {
+        const clx = clampN(lx, -prof.hw, prof.hw), clz = clampN(lz, prof.zT, prof.zN);
+        sy = carSurfaceAt(car, clx, clz, fromY, false);
+      }
+      if (!(sy === sy)) continue;
+      const top = carBaseY(car) + sy;
+      if (top <= best) continue;
+      const reach = fromY + (air > 0 ? Math.max(ON_TOP_EPS, air) : (car === ridingCar ? STEP_UP : ON_TOP_EPS));
+      if (top <= reach) { best = top; winCar = car; }
+    }
+    _lastGroundCar = winCar;
+    return best;
+  }
+
+  const _carRide = { car: null, x: 0, y: 0, z: 0, h: 0, vx: 0, vz: 0, vy: 0, launchVx: 0, launchVz: 0, launchT: 0 };
+  function snapCarRide(car) {
+    if (!car || !car.pos) { _carRide.car = null; return; }
+    _carRide.car = car;
+    _carRide.x = car.pos.x; _carRide.y = carBaseY(car); _carRide.z = car.pos.z;
+    _carRide.h = +car.heading || (car.group && car.group.rotation ? car.group.rotation.y : 0) || 0;
+  }
+  function clearCarRide(keepLaunch) {
+    if (player) player._rideCar = null;
+    _carRide.car = null;
+    _carRide.vx = _carRide.vz = _carRide.vy = 0;
+    if (!keepLaunch) { _carRide.launchVx = _carRide.launchVz = 0; _carRide.launchT = 0; }
+  }
+  function carryOnCar(dt) {
+    const car = player && player._rideCar;
+    if (!car || _carRide.car !== car || !player.grounded || player.dead || player.driving ||
+        player._traversal || player._swim || player._aircraft || player._doorArc || (player.ko > 0)) {
+      if (_carRide.car && (!player || !player._rideCar)) _carRide.car = null;
+      return;
+    }
+    if (!car.pos || (car.dead && !car._husk) || (car.group && car.group.isObject3D && !car.group.parent)) {
+      clearCarRide(false);
+      return;
+    }
+    if (!(dt > 0)) dt = 1 / 60;
+    const nx = car.pos.x, ny = carBaseY(car), nz = car.pos.z;
+    const nh = +car.heading || (car.group && car.group.rotation ? car.group.rotation.y : 0) || 0;
+    const rx = _carRide.x, ry = _carRide.y, rz = _carRide.z, rh = _carRide.h;
+    let dh = nh - rh;
+    while (dh > Math.PI) dh -= Math.PI * 2;
+    while (dh < -Math.PI) dh += Math.PI * 2;
+    if (Math.abs(nx - rx) < 1e-6 && Math.abs(ny - ry) < 1e-6 && Math.abs(nz - rz) < 1e-6 && Math.abs(dh) < 1e-6) {
+      _carRide.vx *= 0.5; _carRide.vz *= 0.5; _carRide.vy = 0;
+      return;
+    }
+    const c0 = Math.cos(rh), s0 = Math.sin(rh);
+    const dx0 = player.pos.x - rx, dz0 = player.pos.z - rz;
+    const lx = dx0 * c0 - dz0 * s0, lz = dx0 * s0 + dz0 * c0;
+    const c1 = Math.cos(nh), s1 = Math.sin(nh);
+    const wx = nx + lx * c1 + lz * s1, wz = nz - lx * s1 + lz * c1;
+    const ddx = wx - player.pos.x, ddz = wz - player.pos.z, ddy = ny - ry;
+    if (Math.abs(ddx) > 6 || Math.abs(ddz) > 6 || Math.abs(ddy) > 4 || Math.abs(dh) > 1.0) {
+      clearCarRide(false);
+      return;
+    }
+    player.pos.x += ddx; player.pos.z += ddz; player.pos.y += ddy;
+    const sy = carSurfaceAt(car, lx, lz, player.pos.y, false);
+    if (sy === sy && Math.abs(player.pos.y - (ny + sy)) < 0.35) player.pos.y = ny + sy;
+    if (playerChar && playerChar.group) {
+      playerChar.group.position.x += ddx;
+      playerChar.group.position.z += ddz;
+      playerChar.group.position.y += ddy;
+      if (dh) playerChar.group.rotation.y += dh;
+    }
+    player._velPx = player.pos.x; player._velPz = player.pos.z;
+    _carRide.vx = ddx / dt; _carRide.vz = ddz / dt; _carRide.vy = ddy / dt;
+    _carRide.x = nx; _carRide.y = ny; _carRide.z = nz; _carRide.h = nh;
+  }
+  CBZ.onUpdate(38.5, carryOnCar);
 
   /* A BLADE IS NOT A STEP. feetY is the body's feet raised by STEP_SOLID
      (0.42 m) so a stair tread is strode onto, and a jump's apex is 0.96 m
@@ -659,12 +1036,12 @@
      edge of a 3 cm pane: a box thinner than a foot (< 0.2 m) and taller
      than a step is cleared only by the real feet. Low thin strips (a
      threshold, a kerb edge) keep the stride. */
-  function stepless(c) {
-    if (c.noStep) return true;
-    if (c.y0 == null || c.y1 - c.y0 < 0.5) return false;
+  function thinBlade(c) {
+    if (c._carBedWall || c.y0 == null || c.y1 - c.y0 < 0.5) return false;
     if (c.yaw != null && c.hd != null) return (c.hw < c.hd ? c.hw : c.hd) < 0.1;
     return (c.maxX - c.minX) < 0.2 || (c.maxZ - c.minZ) < 0.2;
   }
+  function stepless(c) { return c.noStep || thinBlade(c); }
   const MAX_PASSES = 4;
   const CT_MAX = 16, NEAR_MAX = 32;
   const PEN_EPS = 1e-4;                  // 0.1 mm: below this a contact is resolved
@@ -672,6 +1049,8 @@
   const _ctX = new Float64Array(CT_MAX), _ctZ = new Float64Array(CT_MAX);   // each contact's push
   const _near = new Array(NEAR_MAX);
   function collide(pos, radius, feetY, headY, opts) {
+    const tuck = typeof opts === "number" ? (opts > 0 ? opts : 0) : (opts && opts.airTuck > 0 ? opts.airTuck : 0);
+    const colOpts = (opts && typeof opts === "object") ? opts : null;
     // city-owned colliders (stamped by city/mode.js's build) are only solid in
     // city mode: the airport/military rects overlap the prison's coordinate
     // space, and their hidden geometry must not wall off jail rooms.
@@ -688,8 +1067,8 @@
     // Cars are solid to upright bodies AND to lying corpses / ragdolls when
     // opts.cars is set (parked & stopped cars — excluding any car actively
     // engaged in carstrike via opts.skipCar).
-    const forceCars = !!(opts && opts.cars);
-    const skipCar = opts && opts.skipCar || null;
+    const forceCars = !!(colOpts && colOpts.cars);
+    const skipCar = colOpts && colOpts.skipCar || null;
     const carsOn = (cityOn || !!(CBZ.vehicleModeOn && CBZ.vehicleModeOn())) && radius <= CAR_BODY_R && (forceCars || !(headY - feetY < 1.0)) && !!CBZ.cityCars;
     let carN = carsOn ? carsNear(pos, gx, gz, reach, skipCar) : 0;
     let nearN = -1;                         // -1: scan the whole gathered list
@@ -709,11 +1088,16 @@
         for (let i = 0, N = nCol + carN; i < N; i++) {
           const c = i < nCol ? cols[i] : _carNear[i - nCol];
           if ((c._city && !cityOn) || (c._prison && !prisonOn)) continue;
-          // body clears this box. An object (noStep) is measured from the
-          // body's real feet: the step line does not stride over furniture.
+          // body clears this box. Thin blades (glass panes, bars, open doors)
+          // clear only on real feet; standable objects & pickup bed walls clear
+          // on real feet while walking and real feet + knee-tuck while jumping.
           // Lying corpses with forceCars collide down to tyre/bumper height (+0.04).
           const cY0 = (forceCars && c._car) ? Math.min(c.y0, (c._base || 0) + 0.04) : c.y0;
-          if (cY0 != null && (headY <= cY0 || (stepless(c) ? feetY - STEP_SOLID : feetY) >= c.y1)) continue;
+          if (cY0 != null) {
+            const effFeet = thinBlade(c) ? (feetY - STEP_SOLID)
+              : (c.noStep ? (feetY - STEP_SOLID + tuck) : feetY);
+            if (headY <= cY0 || effFeet >= c.y1) continue;
+          }
           if (!(x >= c.minX - reach && x <= c.maxX + reach && z >= c.minZ - reach && z <= c.maxZ + reach)) continue;
           if (nn < NEAR_MAX) _near[nn++] = c; else over = true;
           if (!(x >= c.minX - radius && x <= c.maxX + radius && z >= c.minZ - radius && z <= c.maxZ + radius)) continue;
@@ -1566,7 +1950,7 @@
     const fast = opts.running === true ||
       (opts.speed || 0) > (((CBZ.TUNE && CBZ.TUNE.walkSpeed) || 2) * 0.82);
 
-    // ---- PLAN A: OVER THE TOP (the move this file has always made) --------
+    // ---- PLAN A: OVER THE TOP / ON TOP ------------------------------------
     let kind = rise <= TRAV_VAULT_RISE && span <= TRAV_VAULT_SPAN && fast ? "vault" : "mantle";
     let landOnTop = false;
     let overOK = true;
@@ -1577,6 +1961,16 @@
       // so it may be crossed when thin but never used as a sticky top surface.
       if (!opts.allowTop || bandAuthored === false) overOK = false;
       else { landOnTop = true; kind = "mantle"; }
+    } else if (opts.allowTop && bandAuthored !== false && parkourV2()) {
+      // Wide standable solids (crates, dumpsters, tables, containers, ledges)
+      // land you ON TOP when mantling or approaching without a sprint, while
+      // thin walls/fences (<= 1.25 m) and Shift-sprints still vault right over.
+      if (kind === "mantle" && span >= 0.85) {
+        landOnTop = true;
+      } else if (kind === "vault" && !opts.sprinting && span > 1.25) {
+        landOnTop = true;
+        kind = "mantle";
+      }
     }
 
     /* ---- IS THERE A ROOF ON THIS THING? ----------------------------------
@@ -1678,30 +2072,150 @@
     if (!isTraversalRoadCar(car) || !car.pos || car.player || (car.dead && !car._husk)) return null;
     const speed = Math.max(Math.abs(car.v || 0), Math.hypot(car.vx || 0, car.vz || 0));
     if (speed > TRAV_CAR_SPEED) return null;
-    const dims = car.dims || (car.group && car.group.userData && car.group.userData.vehicleDims);
+    const dims = carDimsOf(car);
     if (!dims || !(dims.width > 0) || !(dims.length > 0) || !(dims.height > 0)) return null;
     const ap = travPos(actor);
     if (!ap) return null;
+    const prof = carProfile(car);
+    if (!prof) return null;
     const feet = ap.y || 0;
-    const top = (car.group ? car.group.position.y : car.pos.y || 0) + dims.height;
-    const rise = top - feet;
+    const base = carBaseY(car);
     const maxRise = height + Math.max(0.48, Math.min(0.72, height * 0.34));
-    if (rise <= TRAV_MIN_RISE || rise > maxRise) return null;
 
     carLocal(car, ap.x, ap.z, carFrame);
     // Transform the world heading into the car's local frame.
     carDir.x = dirX * carFrame.c - dirZ * carFrame.s;
     carDir.z = dirX * carFrame.s + dirZ * carFrame.c;
-    const hw = dims.width * 0.5, hl = dims.length * 0.5;
+    const hw = prof.hw, zT = prof.zT, zN = prof.zN;
+
+    // Already ON/INSIDE this car (e.g. standing in a pickup bed or on a hood):
+    // allow climbing up onto the cab roof ahead, or return null so Space hops
+    // cleanly out of the bed / off the roof instead of re-vaulting the car.
+    const onThisCar = Math.abs(carFrame.x) <= hw + 0.12 && carFrame.z >= zT - 0.12 && carFrame.z <= zN + 0.12 && feet >= base + 0.35;
+    if (onThisCar) {
+      if (!opts.allowTop || prof.bike) return null;
+      const cabRise = base + prof.yRoof - feet;
+      if (cabRise <= TRAV_MIN_RISE || cabRise > maxRise) return null;
+      const zCab0 = prof.bed ? prof.bed.z1 : prof.zRoofR;
+      const zCab1 = prof.zRoofF;
+      if (!(zCab1 > zCab0 + 0.1)) return null;
+      const cabExp = rayRect(carFrame.x, carFrame.z, carDir.x, carDir.z,
+        -prof.roofHw - radius, prof.roofHw + radius, zCab0 - radius, zCab1 + radius, 64);
+      const cabRaw = rayRect(carFrame.x, carFrame.z, carDir.x, carDir.z,
+        -prof.roofHw, prof.roofHw, zCab0, zCab1, 64);
+      if (!cabExp || cabExp.enter > reach || !cabRaw || cabRaw.exit <= TRAV_EPS || cabRaw.enter <= 0.02) return null;
+      const endT = Math.min(cabRaw.exit - 0.15, cabRaw.enter + radius + 0.25);
+      if (endT <= cabRaw.enter + 0.05) return null;
+      return {
+        kind: "mantle", car, collider: null, rise: cabRise, top: base + prof.yRoof,
+        span: cabRaw.exit - cabRaw.enter, landOnTop: true,
+        enter: cabExp.enter, exit: cabExp.exit, faceT: cabRaw.enter,
+        contactT: Math.max(0, cabRaw.enter - Math.min(0.48, height * 0.26)),
+        endT, endY: base + prof.yRoof,
+      };
+    }
+
     const expanded = rayRect(carFrame.x, carFrame.z, carDir.x, carDir.z,
-      -hw - radius, hw + radius, -hl - radius, hl + radius, 64);
+      -hw - radius, hw + radius, zT - radius, zN + radius, 64);
     if (!expanded || expanded.enter > reach) return null;
     const raw = rayRect(carFrame.x, carFrame.z, carDir.x, carDir.z,
-      -hw, hw, -hl, hl, 64);
+      -hw, hw, zT, zN, 64);
     if (!raw || raw.exit <= TRAV_EPS) return null;
     const span = Math.max(0.04, raw.exit - raw.enter);
-    // A car is vaultable across its width. Approaching the long axis means go
-    // around it: a five-metre superhero glide is not a character jump.
+
+    const toW = (lx, lz) => ({
+      x: car.pos.x + lx * carFrame.c + lz * carFrame.s,
+      z: car.pos.z - lx * carFrame.s + lz * carFrame.c,
+    });
+
+    const inT = Math.min(raw.exit - 0.15, raw.enter + radius + 0.28);
+    const lxIn = carFrame.x + carDir.x * inT;
+    const lzIn = carFrame.z + carDir.z * inT;
+
+    // 1) PICKUP BED / OPEN SEDAN TRUNK: hop/climb right INSIDE the recessed space!
+    if (opts.allowTop && !prof.bike && parkourV2()) {
+      const bd = prof.bed;
+      if (bd && lzIn <= bd.z1 + 0.12 && lzIn >= zT - 0.05 && (!opts.sprinting || span > TRAV_VAULT_SPAN)) {
+        const rimTop = base + bd.wallY;
+        const rimRise = rimTop - feet;
+        if (rimRise > TRAV_MIN_RISE && rimRise <= maxRise) {
+          const padX = Math.min(bd.halfX - 0.05, radius + 0.04);
+          const padZ = Math.min((bd.z1 - bd.z0) * 0.45, radius + 0.06);
+          const bx = clampN(lxIn, -bd.halfX + padX, bd.halfX - padX);
+          const bz = clampN(lzIn, bd.z0 + padZ, bd.z1 - padZ);
+          const wp = toW(bx, bz);
+          const endT = Math.max(raw.enter + 0.35, Math.hypot(wp.x - ap.x, wp.z - ap.z));
+          return {
+            kind: "mantle", car, collider: null, rise: rimRise, top: rimTop, span,
+            landOnTop: true, dropInto: true, rimT: raw.enter + 0.12,
+            enter: expanded.enter, exit: expanded.exit, faceT: raw.enter,
+            contactT: Math.max(0, raw.enter - Math.min(0.48, height * 0.26)),
+            endT, endX: wp.x, endZ: wp.z, endY: base + bd.floorY,
+          };
+        }
+      }
+      const cav = carOpenTrunk(car);
+      if (cav && lzIn <= cav.z1 + 0.12 && lzIn >= zT - 0.05 && (!opts.sprinting || span > TRAV_VAULT_SPAN)) {
+        const rimTop = base + Math.max(prof.yTail, prof.yDeck);
+        const rimRise = rimTop - feet;
+        if (rimRise > TRAV_MIN_RISE && rimRise <= maxRise) {
+          const bx = clampN(lxIn, -cav.halfX + 0.25, cav.halfX - 0.25);
+          const bz = clampN(lzIn, cav.z0 + 0.22, cav.z1 - 0.22);
+          const wp = toW(bx, bz);
+          const endT = Math.max(raw.enter + 0.30, Math.hypot(wp.x - ap.x, wp.z - ap.z));
+          return {
+            kind: "mantle", car, collider: null, rise: rimRise, top: rimTop, span,
+            landOnTop: true, dropInto: true, rimT: raw.enter + 0.12,
+            enter: expanded.enter, exit: expanded.exit, faceT: raw.enter,
+            contactT: Math.max(0, raw.enter - Math.min(0.45, height * 0.25)),
+            endT, endX: wp.x, endZ: wp.z, endY: base + cav.floorY,
+          };
+        }
+      }
+    }
+
+    // Measure actual surface height along this crossing (hood vs roof vs trunk!)
+    const midT = (raw.enter + raw.exit) * 0.5;
+    const lxMid = carFrame.x + carDir.x * midT, lzMid = carFrame.z + carDir.z * midT;
+    const surfIn = carSurfaceAt(car, clampN(lxIn, -hw, hw), clampN(lzIn, zT, zN), feet, true);
+    const surfMid = carSurfaceAt(car, clampN(lxMid, -hw, hw), clampN(lzMid, zT, zN), feet, true);
+    const topIn = (surfIn === surfIn) ? base + surfIn : base + prof.yRoof;
+    const topOver = Math.max(topIn, (surfMid === surfMid) ? base + surfMid : base + prof.yRoof);
+
+    // 2) CLIMB / HOP ON TOP OF HOOD, TRUNK OR ROOF (when allowTop=true):
+    //    - Approaching the front (hood) or back (trunk/rear) along the long axis
+    //    - Approaching the side of a roof taller than waist vault height (not sprinting)
+    //    - Walking slowly up to the side of a car (not running fast)
+    if (opts.allowTop && !prof.bike && parkourV2()) {
+      const longAxis = span > TRAV_VAULT_SPAN + 0.35 || Math.abs(carDir.z) > 0.68;
+      const slowWalk = !opts.sprinting && (opts.speed || 0) <= (((CBZ.TUNE && CBZ.TUNE.walkSpeed) || 2) * 1.35);
+      const tallRoof = !opts.sprinting && (topIn - feet) > TRAV_VAULT_RISE;
+      if (longAxis || slowWalk || tallRoof) {
+        const riseIn = topIn - feet;
+        if (riseIn > TRAV_MIN_RISE && riseIn <= maxRise) {
+          const lxClamp = clampN(lxIn, -hw + 0.24, hw - 0.24);
+          const lzClamp = clampN(lzIn, zT + 0.24, zN - 0.24);
+          const exactH = carSurfaceAt(car, lxClamp, lzClamp, feet, false);
+          if (exactH === exactH) {
+            const wp = toW(lxClamp, lzClamp);
+            const endY = base + exactH;
+            const endT = Math.max(raw.enter + 0.25, Math.hypot(wp.x - ap.x, wp.z - ap.z));
+            return {
+              kind: "mantle", car, collider: null, rise: endY - feet, top: endY, span,
+              landOnTop: true,
+              enter: expanded.enter, exit: expanded.exit, faceT: raw.enter,
+              contactT: Math.max(0, raw.enter - Math.min(0.52, height * 0.28)),
+              endT, endX: wp.x, endZ: wp.z, endY,
+            };
+          }
+        }
+        if (longAxis) return null;
+      }
+    }
+
+    // 3) VAULT / LAZY-VAULT OVER THE CAR SIDE-ON (running / sprinting / NPCs)
+    const rise = topOver - feet;
+    if (rise <= TRAV_MIN_RISE || rise > maxRise) return null;
     if (span > TRAV_VAULT_SPAN + 0.35) return null;
     const kind = rise <= height + 0.16 ? "vault" : "mantle";
     const contactT = kind === "mantle"
@@ -1710,7 +2224,7 @@
     const endT = expanded.exit + TRAV_LAND_PAD;
     const ex = ap.x + dirX * endT, ez = ap.z + dirZ * endT;
     return {
-      kind, car, collider: null, rise, top, span, landOnTop: false,
+      kind, car, collider: null, rise, top: topOver, span, landOnTop: false,
       enter: expanded.enter, exit: expanded.exit, faceT: raw.enter,
       contactT, endT,
       endY: groundAt(ex, ez, feet),
@@ -1853,16 +2367,21 @@
 
   function buildTraversal(actor, rig, dirX, dirZ, opts, hit) {
     const p = travPos(actor), height = rigHeight(rig, opts), radius = opts.radius || actor.radius || 0.5;
-    const endX = p.x + dirX * hit.endT, endZ = p.z + dirZ * hit.endT;
+    const endX = hit.endX != null ? hit.endX : p.x + dirX * hit.endT;
+    const endZ = hit.endZ != null ? hit.endZ : p.z + dirZ * hit.endT;
     const contactX = p.x + dirX * hit.contactT, contactZ = p.z + dirZ * hit.contactT;
     // The animator targets this actual near/top edge with both wrists. Keeping
     // the ledge point in world space lets a short/young rig solve its own arm
     // chain instead of inheriting one adult "arms up" angle.
     const faceT = hit.faceT != null ? hit.faceT : hit.enter + radius;
     const ledgeX = p.x + dirX * faceT, ledgeZ = p.z + dirZ * faceT;
-    const crestT = hit.landOnTop
-      ? hit.endT
-      : Math.max(hit.contactT, Math.min(hit.endT, (hit.enter + hit.exit) * 0.5));
+    const crestT = hit.dropInto
+      ? (hit.rimT != null ? hit.rimT : faceT + 0.12)
+      : (hit.landOnTop
+        ? hit.endT
+        : Math.max(hit.contactT, Math.min(hit.endT, (hit.enter + hit.exit) * 0.5)));
+    const crestX = (hit.landOnTop && !hit.dropInto && hit.endX != null) ? endX : (p.x + dirX * crestT);
+    const crestZ = (hit.landOnTop && !hit.dropInto && hit.endZ != null) ? endZ : (p.z + dirZ * crestT);
     let style = "climb";
     let styleIndex = -1;
     if (hit.kind === "through") {
@@ -1912,7 +2431,11 @@
             : Math.min(0.92, 0.68 + hit.span * 0.07))
         : Math.min(1.36, 0.96 + hit.rise * 0.15);
     } else if (hit.kind === "mantle") {
-      duration = Math.min(1.36, 0.96 + hit.rise * 0.15);
+      if (hit.landOnTop && hit.rise <= TRAV_VAULT_RISE) {
+        duration = Math.max(0.46, Math.min(0.84, 0.34 + hit.rise * 0.34));
+      } else {
+        duration = Math.min(1.36, 0.96 + hit.rise * 0.15);
+      }
     } else if (style === "lazy") {
       // Two-beat lazy / hood-slide vault carries sprint momentum across wide
       // cars and barriers briskly (~0.48-0.82 s) instead of a 1.3 s slow-mo float.
@@ -1930,12 +2453,12 @@
       styleIndex, tangent, pathLen,
       gapStyle: hit.gapStyle || null, ceilRef: hit.ceilRef || null,
       passY: hit.passY, passH: hit.passH, headroom: hit.headroom,
-      landOnTop: hit.landOnTop, top: hit.top, rise: hit.rise, span: hit.span,
+      landOnTop: hit.landOnTop, dropInto: !!hit.dropInto, top: hit.top, rise: hit.rise, span: hit.span,
       minX: hit.minX, maxX: hit.maxX, minZ: hit.minZ, maxZ: hit.maxZ,
       startX: p.x, startY: p.y || 0, startZ: p.z,
       endX, endY: hit.endY, endZ,
       contactX, contactZ, ledgeX, ledgeZ,
-      crestX: p.x + dirX * crestT, crestZ: p.z + dirZ * crestT,
+      crestX, crestZ,
       hangY: Math.max(p.y + 0.12, hit.top - height * 0.70),
       crestY: hit.top + (hit.landOnTop ? 0.04 : 0.20),
       dirX, dirZ, yaw: Math.atan2(dirX, dirZ),
@@ -2134,6 +2657,8 @@
       // The top has to be able to RECEIVE a body — a 20 cm parapet cap is a
       // handhold with nowhere to go, and pulling onto it would leave the
       // actor standing on air the moment traversalSurfaceY stops matching.
+      if (c.yaw ? (c.hw < STAND_MIN / 2 || c.hd < STAND_MIN / 2)
+        : (c.maxX - c.minX < STAND_MIN || c.maxZ - c.minZ < STAND_MIN)) continue;
       const endT = Math.min(raw.exit - 0.10, hitRect.enter + radius + TRAV_TOP_INSET);
       if (endT <= raw.enter + 0.05) continue;
       if (hitRect.enter >= bestD) continue;
@@ -2145,6 +2670,101 @@
         endT, endY: c.y1,
         minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ,
       };
+    }
+    // Also catch stationary road-vehicle edges (car roofs, hoods, trunks, pickup beds)
+    const roadCars = traversalCars();
+    if (opts.cars !== false && roadCars && roadCars.length) {
+      for (let i = 0; i < roadCars.length; i++) {
+        const car = roadCars[i];
+        if (!car || !car.pos || car.player || (car.dead && !car._husk) || !isTraversalRoadCar(car)) continue;
+        const speed = Math.max(Math.abs(car.v || 0), Math.hypot(car.vx || 0, car.vz || 0));
+        if (speed > TRAV_CAR_SPEED) continue;
+        const prof = carProfile(car);
+        if (!prof || prof.bike) continue;
+        const spanCheck = reach + radius + 0.5 + Math.max(prof.hl, prof.hw);
+        const cdx = car.pos.x - ap.x, cdz = car.pos.z - ap.z;
+        if (cdx * cdx + cdz * cdz > spanCheck * spanCheck) continue;
+        carLocal(car, ap.x, ap.z, carFrame);
+        carDir.x = dirX * carFrame.c - dirZ * carFrame.s;
+        carDir.z = dirX * carFrame.s + dirZ * carFrame.c;
+        const hw = prof.hw, zT = prof.zT, zN = prof.zN, base = carBaseY(car);
+        const hitRect = rayRect(carFrame.x, carFrame.z, carDir.x, carDir.z,
+          -hw - radius, hw + radius, zT - radius, zN + radius, 64);
+        if (!hitRect || hitRect.enter > reach || hitRect.enter >= bestD) continue;
+        const raw = rayRect(carFrame.x, carFrame.z, carDir.x, carDir.z, -hw, hw, zT, zN, 64);
+        if (!raw || raw.exit <= TRAV_EPS) continue;
+        const inT = Math.min(raw.exit - 0.15, raw.enter + radius + 0.28);
+        const lxIn = carFrame.x + carDir.x * inT, lzIn = carFrame.z + carDir.z * inT;
+        const bd = prof.bed;
+        if (bd && lzIn <= bd.z1 + 0.12 && lzIn >= zT - 0.05) {
+          const lip = base + bd.wallY - feet;
+          if (lip >= TRAV_CATCH_LOW && lip <= height * 0.98) {
+            const padX = Math.min(bd.halfX - 0.05, radius + 0.04);
+            const padZ = Math.min((bd.z1 - bd.z0) * 0.45, radius + 0.06);
+            const bx = clampN(lxIn, -bd.halfX + padX, bd.halfX - padX);
+            const bz = clampN(lzIn, bd.z0 + padZ, bd.z1 - padZ);
+            const wx = car.pos.x + bx * carFrame.c + bz * carFrame.s;
+            const wz = car.pos.z - bx * carFrame.s + bz * carFrame.c;
+            bestD = hitRect.enter;
+            best = {
+              kind: "mantle", car, collider: null, rise: lip, top: base + bd.wallY,
+              span: raw.exit - raw.enter, landOnTop: true, dropInto: true, rimT: raw.enter + 0.12,
+              enter: hitRect.enter, exit: hitRect.exit, faceT: raw.enter,
+              contactT: Math.max(0, raw.enter - Math.min(0.48, height * 0.26)),
+              endT: Math.max(raw.enter + 0.35, Math.hypot(wx - ap.x, wz - ap.z)),
+              endX: wx, endZ: wz, endY: base + bd.floorY,
+            };
+          }
+        } else {
+          const lxClamp = clampN(lxIn, -hw + 0.24, hw - 0.24);
+          const lzClamp = clampN(lzIn, zT + 0.24, zN - 0.24);
+          const sy = carSurfaceAt(car, lxClamp, lzClamp, feet, false);
+          if (sy === sy) {
+            const topY = base + sy;
+            const lip = topY - feet;
+            if (lip >= TRAV_CATCH_LOW && lip <= height * 0.98) {
+              const wx = car.pos.x + lxClamp * carFrame.c + lzClamp * carFrame.s;
+              const wz = car.pos.z - lxClamp * carFrame.s + lzClamp * carFrame.c;
+              bestD = hitRect.enter;
+              best = {
+                kind: "mantle", car, collider: null, rise: lip, top: topY,
+                span: raw.exit - raw.enter, landOnTop: true,
+                enter: hitRect.enter, exit: hitRect.exit, faceT: raw.enter,
+                contactT: Math.max(0, raw.enter - Math.min(0.52, height * 0.28)),
+                endT: Math.max(raw.enter + 0.25, Math.hypot(wx - ap.x, wz - ap.z)),
+                endX: wx, endZ: wz, endY: topY,
+              };
+            }
+          }
+        }
+      }
+    }
+    // Also catch static platform ledges (balconies, roofs, porches, loading docks, walkTop props)
+    if (CBZ.platforms && CBZ.platforms.length) {
+      const cand = platsAt(ap.x + dirX * reach * 0.5, ap.z + dirZ * reach * 0.5);
+      for (let i = 0; i < cand.length; i++) {
+        const pl = cand[i];
+        if (!pl || pl.ramp || pl.obb || !isFinite(pl.top)) continue;
+        if (pl.maxX - pl.minX < STAND_MIN || pl.maxZ - pl.minZ < STAND_MIN) continue;
+        const lip = pl.top - feet;
+        if (lip < TRAV_CATCH_LOW || lip > height * 0.95) continue;
+        const hitRect = rayRect(ap.x, ap.z, dirX, dirZ,
+          pl.minX - radius, pl.maxX + radius, pl.minZ - radius, pl.maxZ + radius, 64);
+        if (!hitRect || hitRect.enter > reach || hitRect.enter >= bestD) continue;
+        const raw = rayRect(ap.x, ap.z, dirX, dirZ, pl.minX, pl.maxX, pl.minZ, pl.maxZ, 64);
+        if (!raw || raw.exit <= TRAV_EPS || raw.enter <= 0.02) continue;
+        const endT = Math.min(raw.exit - 0.10, hitRect.enter + radius + TRAV_TOP_INSET);
+        if (endT <= raw.enter + 0.05) continue;
+        bestD = hitRect.enter;
+        best = {
+          kind: "mantle", car: null, collider: null, rise: lip, top: pl.top,
+          span: raw.exit - raw.enter, landOnTop: true,
+          enter: hitRect.enter, exit: hitRect.exit, faceT: raw.enter,
+          contactT: Math.max(0, raw.enter - Math.min(0.58, height * 0.30)),
+          endT, endY: pl.top,
+          minX: pl.minX, maxX: pl.maxX, minZ: pl.minZ, maxZ: pl.maxZ,
+        };
+      }
     }
     if (!best) return null;
     const s = buildTraversal(actor, rig, dirX, dirZ, opts, best);
@@ -2298,6 +2918,10 @@
         minX: s.minX, maxX: s.maxX, minZ: s.minZ, maxZ: s.maxZ,
         radius: s.radius,
       };
+    }
+    if (s.landOnTop && s.car) {
+      actor._rideCar = s.car;
+      if (actor === player) snapCarRide(s.car);
     }
     actor._traversal = null;
     clearTraversalPose(rig);
@@ -2754,36 +3378,71 @@
      blockers that are too narrow to stand on; their tops are no longer a
      floor (STAND_MIN). A step, a kerb, a tread mass, a seat or a crate is
      wider than that and is still stood on. lab kit stair-drop reproduces it. */
-  function stepTopAt(x, z, feetY) {
+  const AIR_TUCK_MAX = 0.34;     // knee-tuck clearance near jump apex/descent (clears 1.28 m pickup tailgates & hoods)
+  const FOOT_PAD_AIR = 0.12;     // half-foot overhang forgiveness when landing on a wide-enough surface
+  const FOOT_PAD_WALK = 0.12;    // matching shoe-edge support while standing/walking (no visual float, no slip-off)
+  const WALK_SNAP_DOWN = 0.42;   // drops taller than knee height enter gravity instead of snapping down in 1 frame
+
+  function stepTopAt(x, z, feetY, airTuck, footPad) {
     gridFresh();
     const b = colBuckets.get(colKey(Math.floor(x / COL_CELL), Math.floor(z / COL_CELL)));
     if (!b) return -Infinity;
     const cityOn = !CBZ.game || CBZ.game.mode === "city";
     const prisonOn = !CBZ.prisonRoot || CBZ.prisonRoot.visible !== false;
-    const hi = feetY + STEP_UP, onTop = feetY + ON_TOP_EPS, base = feetY + 0.1;
+    const air = airTuck > 0 ? airTuck : 0;
+    const pad = footPad > 0 ? footPad : 0;
+    const hi = feetY + Math.max(STEP_UP, air);
+    const onTop = feetY + (air > 0 ? Math.max(ON_TOP_EPS, air) : ON_TOP_EPS);
+    const base = feetY + 0.1;
     let best = -Infinity;
     for (let i = 0; i < b.length; i++) {
       const c = b[i];
-      if (c.y0 == null || c.y0 > base || c.y1 <= best || c.y1 > (c.noStep ? onTop : hi)) continue;
+      if (c.y0 == null || c.y1 == null || c.y1 <= best || c.y1 > (c.noStep ? onTop : hi)) continue;
+      if (!air && c.y0 > base) continue;
       if ((c._city && !cityOn) || (c._prison && !prisonOn)) continue;
-      if (x < c.minX || x > c.maxX || z < c.minZ || z > c.maxZ) continue;
-      if (c.yaw ? (c.hw < STAND_MIN / 2 || c.hd < STAND_MIN / 2)
-        : (c.maxX - c.minX < STAND_MIN || c.maxZ - c.minZ < STAND_MIN)) continue;   // a rail: blocker, never floor
+      const bw = c.yaw ? c.hw * 2 : (c.maxX - c.minX);
+      const bd = c.yaw ? c.hd * 2 : (c.maxZ - c.minZ);
+      if (bw < STAND_MIN || bd < STAND_MIN) continue;   // a rail: blocker, never floor
+      const p = pad > 0 ? Math.min(pad, Math.min(bw, bd) * 0.35) : 0;
+      if (x < c.minX - p || x > c.maxX + p || z < c.minZ - p || z > c.maxZ + p) continue;
       if (c.yaw) {
-        const co = Math.cos(c.yaw), si = Math.sin(c.yaw), rx = x - c.cx, rz = z - c.cz;
-        const lx = rx * co - rz * si, lz = rx * si + rz * co;
-        if (lx < -c.hw || lx > c.hw || lz < -c.hd || lz > c.hd) continue;
+        oriTrig(c);
+        const rx = x - c.cx, rz = z - c.cz;
+        const lx = rx * c._co - rz * c._si, lz = rx * c._si + rz * c._co;
+        if (lx < -c.hw - p || lx > c.hw + p || lz < -c.hd - p || lz > c.hd + p) continue;
       }
       best = c.y1;
     }
     return best;
   }
-  // the one ground a WALKING body reads: platforms + terrain + solid steps
+  function hasHeadroomAt(x, z, surfaceY, r, bodyH) {
+    const cl = CBZ.ceilingOver(x, z, surfaceY, surfaceY + bodyH);
+    if (cl < surfaceY + bodyH) return false;
+    gridFresh();
+    const b = colBuckets.get(colKey(Math.floor(x / COL_CELL), Math.floor(z / COL_CELL)));
+    if (!b) return true;
+    const cityOn = !CBZ.game || CBZ.game.mode === "city";
+    const prisonOn = !CBZ.prisonRoot || CBZ.prisonRoot.visible !== false;
+    const lo = surfaceY + 0.14, hi = surfaceY + bodyH;
+    const rr = r * r;
+    for (let i = 0; i < b.length; i++) {
+      const c = b[i];
+      if ((c._city && !cityOn) || (c._prison && !prisonOn)) continue;
+      if (c.y0 != null && (c.y1 <= lo || c.y0 >= hi)) continue;
+      if (x < c.minX - r || x > c.maxX + r || z < c.minZ - r || z > c.maxZ + r) continue;
+      if (pushOut(x, z, r, rr, c)) return false;
+    }
+    return true;
+  }
+  // the one ground a WALKING body reads: platforms + terrain + solid steps + cars
   function walkGroundAt(x, z, fromY) {
-    const g = groundAt(x, z, fromY);
-    if (fromY == null) return g;
-    const s = stepTopAt(x, z, fromY);
-    return s > g ? s : g;
+    let best = groundAt(x, z, fromY);
+    if (fromY == null) return best;
+    const s = stepTopAt(x, z, fromY, 0, 0);
+    if (s > best) best = s;
+    const c = carGroundAt(x, z, fromY, 0, 0, null);
+    if (c > best) best = c;
+    return best;
   }
   CBZ.walkGroundAt = walkGroundAt;
 
@@ -2826,7 +3485,10 @@
     _surfCols.length = 0;
     return best;
   };
-  function resolveCollisions() { collide(player.pos, player.radius, player.pos.y + STEP_SOLID, player.pos.y + playerBodyH()); }
+  function resolveCollisions(airTuck) {
+    const tuck = airTuck > 0 ? airTuck : 0;
+    collide(player.pos, player.radius, player.pos.y + STEP_SOLID, player.pos.y + playerBodyH(), tuck);
+  }
 
   // ---- FEEL: local wall-clock player motion (slow-mo-under-load fix) --------
   // loop.js clamps the WORLD dt to ~0.05s so the 27ms sim can't spiral on the
@@ -3191,6 +3853,7 @@
     //      The city vehicle controller (city/vehicles.js) moves player.pos and
     //      the (hidden) character rig, so we bail out of on-foot physics. ----
     if (player.driving) {
+      if (player._rideCar || _carRide.car) clearCarRide(false);
       if (player._traversal || player._traverseSurface) cancelTraversal(player, playerChar, false);
       if (st.mode !== "stand" || st.slideT >= 0 || player.prone) stanceReset();
       return;
@@ -3201,6 +3864,7 @@
     // input must not fight the guided walk for the ~1-2s beat. A live slide is
     // surrendered to the guided walk (a held crouch/prone stance survives it).
     if (player._doorArc) {
+      if (player._rideCar || _carRide.car) clearCarRide(false);
       if (player._traversal || player._traverseSurface) cancelTraversal(player, playerChar, false);
       if (st.slideT >= 0) { st.slideT = -1; st.cd = SLIDE_CD; }
       return;
@@ -3208,6 +3872,7 @@
 
     // ON A LADDER (systems/climb.js): the climb owns the transform and the pose.
     if (CBZ.climb && CBZ.climb.playerStep(dt)) {
+      if (player._rideCar || _carRide.car) clearCarRide(false);
       if (player._traversal || player._traverseSurface) cancelTraversal(player, playerChar, false);
       if (st.mode !== "stand" || st.slideT >= 0 || player.prone) stanceReset();
       return;
@@ -3215,13 +3880,17 @@
 
     // A strapped-in snowboard owns the player transform just like a vehicle.
     // The controller is installed by city/snowboard.js after this module.
-    if (CBZ.citySnowboardStep && CBZ.citySnowboardStep(dt)) return;
+    if (CBZ.citySnowboardStep && CBZ.citySnowboardStep(dt)) {
+      if (player._rideCar || _carRide.car) clearCarRide(false);
+      return;
+    }
 
     // An aquatic animal is another physical vehicle, except its hull is a live
     // creature and its road is the water column. wildlife_tame.js integrates
     // the shared player/animal root through waterField; on-foot gravity and the
     // ocean's phantom y=0 floor must not move that root a second time.
     if (CBZ.cityAquaticMountStep && CBZ.cityAquaticMountStep(dt)) {
+      if (player._rideCar || _carRide.car) clearCarRide(false);
       if (st.mode !== "stand" || st.slideT >= 0 || player.prone) stanceReset();
       return;
     }
@@ -3598,6 +4267,12 @@
         // gravity path, but its impulse belongs to the animal. tame.js
         // publishes a species-scaled value and carries animal+rider on this
         // same physical root; the avatar never performs a human vault.
+        if (player._rideCar && _carRide.car === player._rideCar) {
+          _carRide.launchVx = clampN(_carRide.vx, -25, 25);
+          _carRide.launchVz = clampN(_carRide.vz, -25, 25);
+          _carRide.launchT = (Math.hypot(_carRide.launchVx, _carRide.launchVz) > 0.25) ? 2.0 : 0;
+          clearCarRide(true);
+        }
         player.vy = mountedAnimal && player._rideJump > 0 ? player._rideJump : T.jumpVel;
         player.grounded = false; CBZ.sfx("jump");
       }
@@ -3615,48 +4290,61 @@
     const fdt = (CBZ.feelDt != null ? CBZ.feelDt : dt);
     const nSub = (fdt !== dt) ? feelSubsteps(fdt, player.speed, player.vy) : 1;
     const subDt = fdt / nSub;
+    let supportedCar = null;
     for (let s = 0; s < nSub; s++) {
-      const px0 = player.pos.x, pz0 = player.pos.z;   // pre-move XZ for the stair seam probe
-      player.pos.x += velX * subDt;
-      player.pos.z += velZ * subDt;
+      const px0 = player.pos.x, pz0 = player.pos.z, prevY = player.pos.y;
+      let lvx = 0, lvz = 0;
+      if (_carRide.launchT > 0) {
+        if (player.grounded || player._swim || player.driving || player.dead) {
+          _carRide.launchT = 0; _carRide.launchVx = _carRide.launchVz = 0;
+        } else {
+          lvx = _carRide.launchVx; lvz = _carRide.launchVz;
+          _carRide.launchT -= subDt;
+          if (_carRide.launchT <= 0) { _carRide.launchT = 0; _carRide.launchVx = _carRide.launchVz = 0; }
+        }
+      }
+      player.pos.x += (velX + lvx) * subDt;
+      player.pos.z += (velZ + lvz) * subDt;
 
-      // gravity + ground following (terrain, stairs, floors, roofs)
-      let support = traversalSurfaceY(
-        player, player.pos.x, player.pos.z,
-        walkGroundAt(player.pos.x, player.pos.z, player.pos.y));
-      // ANTI-FALL-THROUGH (belt-and-braces): with the CONTINUOUS ramp collider
-      // (buildings.js) groundAt can no longer hit a seam, so the seam-bridge is
-      // now redundant — but we keep a GUARDED version so nothing regresses if a
-      // future building rig reintroduces a gap. It only fires on the city
-      // building-climb when support drops past step-down reach while grounded.
-      if (player.grounded && support < player.pos.y - STEP_DOWN) {
-        support = stairSupport(support, px0, pz0, player.pos.x, player.pos.z, player.pos.y);
+      // Airborne knee-tuck clearance near jump apex/descent lets a real jump
+      // land cleanly onto car hoods/trunks, pickup beds, crates, tables & ledges
+      // while walking into furniture/cars on foot still blocks at shin height.
+      let airTuck = 0;
+      if (!player.grounded) {
+        if (player.vy <= 1.2) airTuck = AIR_TUCK_MAX;
+        else if (player.vy < 3.0) airTuck = AIR_TUCK_MAX * (3.0 - player.vy) / 1.8;
+      }
+      const footPad = player.grounded ? FOOT_PAD_WALK : FOOT_PAD_AIR;
+      const ridingNow = player.grounded ? player._rideCar : null;
+
+      // gravity + ground following (terrain, stairs, floors, roofs, colliders, cars)
+      let support = groundAt(player.pos.x, player.pos.z, prevY);
+      let winCar = null;
+      const stepY = stepTopAt(player.pos.x, player.pos.z, prevY, airTuck, footPad);
+      if (stepY > support) support = stepY;
+      const carY = carGroundAt(player.pos.x, player.pos.z, prevY, footPad, airTuck, ridingNow);
+      if (carY > support) { support = carY; winCar = _lastGroundCar; }
+      const travY = traversalSurfaceY(player, player.pos.x, player.pos.z, support);
+      if (travY > support) { support = travY; winCar = null; }
+      // Never knee-tuck UP into a low ceiling or overhang (allow crouch-height duckable counters)
+      if (!player.grounded && airTuck > 0 && support > prevY + 0.04 &&
+          !hasHeadroomAt(player.pos.x, player.pos.z, support, player.radius * 0.65, Math.min(playerBodyH(), CROUCH_BODY_H))) {
+        support = groundAt(player.pos.x, player.pos.z, prevY);
+        winCar = null;
+        const s0 = stepTopAt(player.pos.x, player.pos.z, prevY, 0, footPad);
+        if (s0 > support) support = s0;
+        const c0 = carGroundAt(player.pos.x, player.pos.z, prevY, footPad, 0, null);
+        if (c0 > support) { support = c0; winCar = _lastGroundCar; }
+      }
+
+      // ANTI-FALL-THROUGH (belt-and-braces): keep stair seam bridging on city stairs.
+      if (player.grounded && support < prevY - WALK_SNAP_DOWN) {
+        const bridged = stairSupport(support, px0, pz0, player.pos.x, player.pos.z, prevY);
+        if (bridged > support) { support = bridged; winCar = null; }
       }
       if (player.grounded) {
-        // GROUND-SNAP: glue the feet to the surface under us when it's within
-        // climb (STEP_UP) above OR snap-down (SNAP_DOWN ≈ one riser + margin)
-        // below — this kills the "briefly airborne off each nosing → fall" bug
-        // and the descend-bounce: walking DOWN a ramp/stair you stay glued. A
-        // larger but still in-reach step-down (SNAP_DOWN..STEP_DOWN) also sticks
-        // so short curbs don't launch you. A real ledge (drop > STEP_DOWN) falls.
-        if (support <= player.pos.y + STEP_UP && support >= player.pos.y - STEP_DOWN) {
-          // close enough to the surface under us — stick to it. This follows
-          // slopes DOWN, climbs a stair tread UP, and steps down a short ledge,
-          // all without a hover or a bounce. (SNAP_DOWN is the tight band that
-          // makes the continuous ramp un-fall-through-able; STEP_DOWN extends it
-          // for forgiving curb/landing step-downs.)
-          // A STEP DOWN IS NOT A DROP: on a step down (a stepped flight's
-          // tread, a kerb) the body keeps its old height and eases down, so
-          // descending a stair is a glide and not a 17 cm drop per tread.
-          // _stepLag < 0 = the rig is drawn above the feet, easing down.
-          // ONLY THE STEP DOWN IS PAID OUT. The step up used to be eased
-          // too (a + lag: the rig drawn BELOW the feet), so for ~0.1 s at
-          // every kerb, stylobate and stair riser the body stood in the
-          // surface it had just stepped onto — the owner's "feet look like
-          // they're underground". The camera already follows player.pos (the
-          // snapped height), so a rise is taken the frame it happens; a rig
-          // still gliding down from a step it left snaps up with it.
-          const dUp = support - player.pos.y;
+        if (support <= prevY + STEP_UP && support >= prevY - WALK_SNAP_DOWN) {
+          const dUp = support - prevY;
           const stepGate = Math.hypot(velX, velZ) * subDt * 1.2;
           if (dUp > 0) {
             if (player._stepLag < 0) player._stepLag = Math.min(0, player._stepLag + dUp);
@@ -3664,23 +4352,56 @@
             player._stepLag = Math.max(-0.5, (player._stepLag || 0) + dUp);
           }
           player.pos.y = support; player.vy = 0; player._fallPeak = 0;
+          supportedCar = winCar;
         } else {
-          // walked off an edge taller than a stair (a roof rim, a balcony) —
-          // hand off to gravity so you actually fall instead of snapping down.
+          // walked off an edge taller than a stair (a table, hood, pickup bed, roof rim) —
+          // hand off to gravity so you drop naturally instead of snapping down in 1 frame.
+          if (player._rideCar && _carRide.car === player._rideCar) {
+            _carRide.launchVx = clampN(_carRide.vx, -25, 25);
+            _carRide.launchVz = clampN(_carRide.vz, -25, 25);
+            _carRide.launchT = (Math.hypot(_carRide.launchVx, _carRide.launchVz) > 0.25) ? 2.0 : 0;
+            clearCarRide(true);
+          }
+          supportedCar = null;
           player.grounded = false;
           airFall(player, subDt);
           player.pos.y += player.vy * subDt; clampCeiling(player);
           if (player.vy < 0 && -player.vy > (player._fallPeak || 0)) player._fallPeak = -player.vy;
-          if (player.pos.y <= support) { player.pos.y = support; const ims = -player.vy; player.vy = 0; player.grounded = true; player._impVx = velX; player._impVz = velZ; cityFallLand(ims); }
+          if (player.pos.y <= support) {
+            player.pos.y = support; const ims = -player.vy; player.vy = 0; player.grounded = true;
+            supportedCar = winCar; player._impVx = velX + lvx; player._impVz = velZ + lvz; cityFallLand(ims);
+          }
         }
       } else {
         airFall(player, subDt);
         player.pos.y += player.vy * subDt; clampCeiling(player);
-        if (player.vy < 0 && -player.vy > (player._fallPeak || 0)) player._fallPeak = -player.vy;   // track peak downward speed this fall
-        if (player.pos.y <= support && player.vy <= 0) { player.pos.y = support; const ims = -player.vy; player.vy = 0; player.grounded = true; player._impVx = velX; player._impVz = velZ; cityFallLand(ims); } // landed
+        if (player.vy < 0 && -player.vy > (player._fallPeak || 0)) player._fallPeak = -player.vy;
+        // Land when descending onto support, OR cresting with tucked feet cleanly onto a surface
+        const crestTuck = airTuck > 0 && player.vy <= 0.9 && support > prevY + 0.02 && player.pos.y < support;
+        if ((player.pos.y <= support && player.vy <= 0) || crestTuck) {
+          const tuckLift = Math.max(0, support - prevY);
+          player.pos.y = support;
+          const ims = Math.max(0, -player.vy);
+          player.vy = 0; player.grounded = true;
+          supportedCar = winCar;
+          player._impVx = velX + lvx; player._impVz = velZ + lvz;
+          cityFallLand(ims);
+          // Knee-tuck touchdown: fold knees cleanly to absorb the lift so the head never pops
+          if (tuckLift > 0.04 && (!playerChar.landPose || playerChar.landPose.hard < tuckLift * 1.5)) {
+            armLanding(playerChar, Math.max(ims, LAND_SOFT + tuckLift * 14), player.speed, { noRoll: true, force: true });
+          }
+        } else {
+          supportedCar = null;
+        }
       }
 
-      resolveCollisions();
+      resolveCollisions(player.grounded ? 0 : airTuck);
+    }
+    if (player.grounded && supportedCar) {
+      player._rideCar = supportedCar;
+      snapCarRide(supportedCar);
+    } else if (player._rideCar) {
+      clearCarRide(!player.grounded);
     }
 
     /* ---- CATCHING YOURSELF --------------------------------------------------

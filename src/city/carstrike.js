@@ -660,13 +660,22 @@
   const _hit = {};
   CS.hit = function (car, actor, vmag) {
     if (!car || !actor || !actor.pos) return null;
+    // A body riding ON TOP of this car (hood, roof) or INSIDE its pickup bed
+    // is a passenger/surfer, never a pedestrian being struck by the bumper.
+    if (actor._rideCar === car) return null;
+    if (CBZ.player && actor.pos === CBZ.player.pos && CBZ.player._rideCar === car) return null;
     const S = quickShape(car);                     // detection never pays for mesh sampling
     poseOf(car, _hp, 0);
+    const ay = actor.pos.y || 0;
+    if (ay - _hp.y > 0.28 && CBZ.carSurfaceAt) {
+      const sy = CBZ.carSurfaceAt(car, actor.pos.x, actor.pos.z, ay);
+      if (sy === sy && ay >= sy - 0.16) return null;
+    }
     const dt = Math.min(0.05, CBZ.feelDt || 1 / 60);
     const sgn = (car.v || 0) < 0 ? -1 : 1;
     const travel = sgn * Math.max(Math.abs(vmag || 0), Math.hypot(_hp.vx, _hp.vz)) * dt;
     const r = actor.radius || 0.3;
-    if (!CORE.sweptHit(S, _hp, actor.pos.x, actor.pos.y || 0, actor.pos.z, r, travel, _hit)) return null;
+    if (!CORE.sweptHit(S, _hp, actor.pos.x, ay, actor.pos.z, r, travel, _hit)) return null;
     return { x: _hit.x, y: _hit.y, z: _hit.z, lx: _hit.lx, ly: _hit.ly, lz: _hit.lz, end: _hit.end };   // a hit is rare: it gets its own record
   };
 

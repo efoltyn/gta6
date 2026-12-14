@@ -8473,7 +8473,7 @@
     // the road: a unit speeding to the call through that car is a crash, never
     // a run-over that kills him on the back bench, city/wanted.js ride)
     const caged = !!(CBZ.cityArrestSeated && CBZ.cityArrestSeated());
-    if (!car.player && !P.dead && !P.driving && !caged && !(car.playerHitCD > 0)) {
+    if (!car.player && !P.dead && !P.driving && !caged && P._rideCar !== car && !(car.playerHitCD > 0)) {
       const pdx = P.pos.x - car.pos.x, pdz = P.pos.z - car.pos.z;
       // YOU ARE HIT BY THE CAR'S SHAPE, like everybody else (carstrike.js:
       // the footprint swept over this frame's travel; a 1.9 m circle round

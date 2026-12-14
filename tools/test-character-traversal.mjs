@@ -32,7 +32,7 @@ function rotation() {
 function rig(height = 1.82) {
   return {
     metric: { height },
-    group: { position: vec3(), rotation: rotation() },
+    group: { position: vec3(), rotation: rotation(), scale: vec3(1, 1, 1) },
     model: { rotation: rotation() },
   };
 }
@@ -655,6 +655,327 @@ function probeGap(sillTop, headerBottom, opts, probeOpts) {
   assert.equal(probeGap(0.90, 2.30).state.kind, "through");
 }
 
+/* ---- SURFACE JUMPING: BOXES, PICKUP TRUCK BEDS, CAR HOODS/ROOFS, RIDING --- */
+{
+  const stepPlayer = updates.find((u) => u.order === 10).fn;
+  const carryCar = updates.find((u) => u.order === 38.5).fn;
+  assert.ok(typeof carryCar === "function", "moving-car rider carry must register at order 38.5");
+
+  // Save/restore real Gang City jump tune (jumpVel=6.5, gravity=22, radius=0.38)
+  const savedTune = { ...CBZ.TUNE };
+  const savedRadius = CBZ.player.radius;
+  CBZ.TUNE.walkSpeed = 2.0;
+  CBZ.TUNE.runSpeed = 5.0;
+  CBZ.TUNE.jumpVel = 6.5;
+  CBZ.TUNE.gravity = 22;
+  CBZ.player.radius = 0.38;
+
+  function resetPlayer(x, y, z, yaw = Math.PI) {
+    CBZ.player._traversal = null;
+    CBZ.player._traverseSurface = null;
+    CBZ.player._rideCar = null;
+    CBZ.player._velX = 0; CBZ.player._velZ = 0;
+    CBZ.player._velPx = x; CBZ.player._velPz = z;
+    CBZ.player._velAt = CBZ.now;
+    CBZ.player._noGrabT = 0;
+    CBZ.player._stepLag = 0;
+    CBZ.player._ceilDuck = false;
+    CBZ.player.pos.set(x, y, z);
+    CBZ.player.vy = 0;
+    CBZ.player.grounded = true;
+    CBZ.player.speed = 0;
+    CBZ.player.dead = false;
+    CBZ.player.driving = false;
+    CBZ.player.ko = 0;
+    CBZ.player.crouch = false;
+    CBZ.player.prone = false;
+    CBZ.player.stamina = 100;
+    playerRig.group.position.copy(CBZ.player.pos);
+    playerRig.traversePose = null;
+    playerRig.landPose = null;
+    playerRig.airPose = null;
+    CBZ.cam.yaw = yaw; // yaw = Math.PI => W moves along +Z
+    CBZ.keys.w = CBZ.keys.s = CBZ.keys.a = CBZ.keys.d = CBZ.keys.shift = CBZ.keys[" "] = false;
+  }
+  function tick(frames, dt = 1 / 60) {
+    for (let i = 0; i < frames; i++) {
+      CBZ.now += dt * 1000;
+      CBZ.feelDt = dt;
+      stepPlayer(dt);
+      carryCar(dt);
+    }
+  }
+
+  // 1) Ballistic jump onto a noStep crate/table (1.05 m tall) with real jumpVel=6.5:
+  //    walking into it blocks; jumping onto it lands cleanly on top; walking off drops under gravity.
+  {
+    const table = { minX: -1.5, maxX: 1.5, minZ: 1.0, maxZ: 3.0, y0: 0, y1: 1.05, noStep: true, _city: true };
+    world([table]);
+    resetPlayer(0, 0, 0.2);
+    CBZ.keys.w = true;
+    tick(25);
+    assert.ok(CBZ.player.pos.y < 0.05 && CBZ.player.pos.z <= 1.0 - CBZ.player.radius + 0.02,
+      `walking into a noStep table must stop at its face (y=${CBZ.player.pos.y}, z=${CBZ.player.pos.z})`);
+
+    // 1a) Ballistic jump with approach momentum onto a 1.05m noStep surface (NO traversal needed)
+    resetPlayer(0, 0, 0.45);
+    CBZ.player._velZ = 3.0;
+    CBZ.keys[" "] = true;
+    tick(1);
+    CBZ.keys[" "] = false;
+    CBZ.keys.w = true;
+    for (let i = 0; i < 45; i++) {
+      tick(1);
+      if (CBZ.player.grounded) break;
+    }
+    CBZ.keys.w = false;
+    tick(5);
+    assert.equal(CBZ.player._traversal, null, "ballistic jump onto 1.05m table lands directly without hanging in traversal");
+    assert.ok(CBZ.player.grounded && Math.abs(CBZ.player.pos.y - 1.05) < 0.02,
+      `ballistic jump must land cleanly onto 1.05m noStep surface (y=${CBZ.player.pos.y.toFixed(3)}, z=${CBZ.player.pos.z.toFixed(3)}, grounded=${CBZ.player.grounded})`);
+    assert.ok(CBZ.player.pos.z > 1.0 && CBZ.player.pos.z < 3.0, "player must stand on the table surface");
+
+    // 1b) Standstill vertical jump (vel=0, Space then W mid-air): edge catch saves it onto the 1.05m table
+    resetPlayer(0, 0, 0.45);
+    CBZ.keys[" "] = true; tick(1); CBZ.keys[" "] = false;
+    CBZ.keys.w = true;
+    for (let i = 0; i < 90; i++) {
+      tick(1);
+      if (CBZ.player.grounded && !CBZ.player._traversal) break;
+    }
+    CBZ.keys.w = false;
+    tick(4);
+    assert.ok(CBZ.player.grounded && Math.abs(CBZ.player.pos.y - 1.05) < 0.02,
+      `standstill jump + mid-air W must still land/mantle cleanly onto 1.05m table (y=${CBZ.player.pos.y.toFixed(3)}, grounded=${CBZ.player.grounded})`);
+
+    // Walking off the edge enters gravity (does NOT snap 1.05 m down in one frame)
+    CBZ.keys.w = true;
+    let sawAir = false;
+    for (let i = 0; i < 60; i++) {
+      tick(1);
+      if (!CBZ.player.grounded && CBZ.player.pos.y > 0.2 && CBZ.player.pos.y < 1.03) sawAir = true;
+    }
+    assert.ok(sawAir, "walking off a 1.05m surface must fall naturally under gravity");
+    assert.ok(CBZ.player.grounded && Math.abs(CBZ.player.pos.y) < 0.02, "and land back on the ground");
+  }
+
+  // 2) Thin rail (< STAND_MIN 0.25 m) stays a blocker, never a floor you land on;
+  //    thin teller glass / cage blade (< 0.20 m) is NEVER tucked over in mid-air.
+  {
+    const rail = { minX: -3, maxX: 3, minZ: 1.0, maxZ: 1.18, y0: 0, y1: 1.0, noStep: true, _city: true };
+    world([rail]);
+    resetPlayer(0, 0, 0.5);
+    CBZ.keys[" "] = true; tick(1); CBZ.keys[" "] = false;
+    CBZ.keys.w = true; tick(55);
+    assert.ok(CBZ.player.pos.y < 0.05, `jumping over an 18cm rail must never land on the rail (y=${CBZ.player.pos.y})`);
+
+    const glass = { minX: -3, maxX: 3, minZ: 1.0, maxZ: 1.04, y0: 0, y1: 1.22, _city: true };
+    world([glass]);
+    resetPlayer(0, 0, 0.45);
+    CBZ.player._velZ = 4.5;
+    CBZ.keys[" "] = true; tick(1); CBZ.keys[" "] = false;
+    CBZ.keys.w = true; tick(45);
+    assert.ok(CBZ.player.pos.z < 1.0,
+      `thin 4cm glass blade taller than jump apex (1.22m > 0.96m) must block mid-air without airTuck (z=${CBZ.player.pos.z.toFixed(3)})`);
+  }
+
+  // 3) Pickup truck: real hollow bed (floor 0.92 m, walls 1.28 m, cab roof 1.93 m).
+  function makePickup(x, z, heading = 0) {
+    const partCtx = {
+      w: 2.03, len: 5.85, style: "pickup", frontZ: 2.925, rearZ: -2.925,
+      noseTopY: 1.24, tailTopY: 1.28, yCowl: 1.29, yDeck: 1.28, roofY: 1.93,
+      roofW: 1.65, zCowl: 1.305, zRoofF: 0.705, zRoofR: -0.635, zDeck: -0.715, beltY: 1.28,
+      bed: { z0: -2.855, z1: -0.775, floorY: 0.92, halfX: 0.875, wallY: 1.28 },
+    };
+    return {
+      pos: vec3(x, 0, z), heading, v: 0, vx: 0, vz: 0, _bk: "pickup",
+      dims: { width: 2.03, length: 5.85, height: 1.93 },
+      group: {
+        position: vec3(x, 0, z), rotation: { x: 0, y: heading, z: 0 },
+        userData: { bodyKind: "pickup", carStyle: "pickup", partCtx },
+      },
+    };
+  }
+  {
+    // 3a) Ballistic jump from behind the tailgate straight INTO the pickup bed!
+    const truck = makePickup(0, 4.0, 0); // tail at z = 4.0 - 2.925 = 1.075, bed z in [1.145, 3.225]
+    world([], [truck]);
+    resetPlayer(0, 0, 0.55);
+    CBZ.player._velZ = 3.2; // short running approach into tailgate jump
+    CBZ.keys[" "] = true; tick(1); CBZ.keys[" "] = false;
+    CBZ.keys.w = true; tick(42);
+    CBZ.keys.w = false; tick(8);
+    assert.ok(CBZ.player.grounded && Math.abs(CBZ.player.pos.y - 0.92) < 0.03,
+      `ballistic jump over pickup tailgate must land IN the bed at y=0.92 (got y=${CBZ.player.pos.y.toFixed(3)}, z=${CBZ.player.pos.z.toFixed(3)})`);
+    assert.ok(CBZ.player.pos.z > 1.15 && CBZ.player.pos.z < 3.22,
+      `player must be inside the bed Z bounds (z=${CBZ.player.pos.z.toFixed(3)})`);
+    assert.equal(CBZ.player._rideCar, truck, "standing in pickup bed must latch _rideCar");
+
+    // 3b) Bed side walls keep the player inside the bed while walking sideways
+    CBZ.keys.d = true; tick(35); CBZ.keys.d = false;
+    assert.ok(Math.abs(CBZ.player.pos.x) <= 0.875 - CBZ.player.radius + 0.03,
+      `bed side wall must contain player inside bed (x=${CBZ.player.pos.x.toFixed(3)})`);
+    assert.ok(Math.abs(CBZ.player.pos.y - 0.92) < 0.03, "still standing on bed floor");
+
+    // 3c) Moving pickup truck carries the player smoothly inside the bed!
+    const beforeLocalX = CBZ.player.pos.x - truck.pos.x;
+    const beforeLocalZ = CBZ.player.pos.z - truck.pos.z;
+    for (let i = 0; i < 20; i++) {
+      CBZ.now += 16.67;
+      CBZ.feelDt = 1 / 60;
+      stepPlayer(1 / 60);
+      truck.pos.z += 0.25;
+      truck.group.position.z = truck.pos.z;
+      truck.heading += 0.02;
+      truck.group.rotation.y = truck.heading;
+      carryCar(1 / 60);
+    }
+    const dx = CBZ.player.pos.x - truck.pos.x, dz = CBZ.player.pos.z - truck.pos.z;
+    const c = Math.cos(truck.heading), s = Math.sin(truck.heading);
+    const afterLocalX = dx * c - dz * s, afterLocalZ = dx * s + dz * c;
+    assert.ok(Math.abs(afterLocalX - beforeLocalX) < 0.05 && Math.abs(afterLocalZ - beforeLocalZ) < 0.05,
+      `moving/turning pickup must carry rider in bed (dLocal=${(afterLocalX - beforeLocalX).toFixed(3)}, ${(afterLocalZ - beforeLocalZ).toFixed(3)})`);
+    assert.ok(Math.abs(CBZ.player.pos.y - 0.92) < 0.03, "rider stays on bed floor while truck moves");
+
+    // 3d) W+Space from behind the pickup tailgate climbs directly INTO the bed
+    const truck2 = makePickup(0, 4.0, 0);
+    world([], [truck2]);
+    resetPlayer(0, 0, 0.35);
+    CBZ.keys.w = true; CBZ.keys[" "] = true;
+    tick(1);
+    assert.ok(CBZ.player._traversal && CBZ.player._traversal.dropInto && CBZ.player._traversal.landOnTop,
+      "W+Space at pickup tailgate must enter dropInto climb into bed");
+    CBZ.keys[" "] = false; CBZ.keys.w = false;
+    finish(CBZ.player, playerRig);
+    assert.ok(Math.abs(CBZ.player.pos.y - 0.92) < 0.03,
+      `W+Space climb into pickup bed must finish on bed floor (y=${CBZ.player.pos.y.toFixed(3)})`);
+    assert.equal(CBZ.player._rideCar, truck2);
+
+    // 3e) From inside the pickup bed, W+Space toward the cab climbs UP onto the cab roof (1.93 m)!
+    CBZ.player.pos.set(0, 0.92, 2.75);
+    playerRig.group.position.copy(CBZ.player.pos);
+    CBZ.keys.w = true; CBZ.keys[" "] = true;
+    tick(1);
+    assert.ok(CBZ.player._traversal && CBZ.player._traversal.landOnTop,
+      "W+Space inside pickup bed facing cab must climb onto cab roof");
+    CBZ.keys[" "] = false; CBZ.keys.w = false;
+    finish(CBZ.player, playerRig);
+    assert.ok(Math.abs(CBZ.player.pos.y - 1.93) < 0.05,
+      `climbing from pickup bed to cab must finish on cab roof (y=${CBZ.player.pos.y.toFixed(3)})`);
+
+    // 3f) From inside the pickup bed, jumping sideways hops cleanly OUT over the 1.28 m bed wall onto the street!
+    resetPlayer(0, 0.92, 2.0);
+    CBZ.player._rideCar = truck2;
+    CBZ.player._velX = -3.0;
+    CBZ.keys[" "] = true; tick(1); CBZ.keys[" "] = false;
+    CBZ.keys.d = true; tick(45);
+    CBZ.keys.d = false; tick(5);
+    assert.ok(CBZ.player.grounded && CBZ.player.pos.y < 0.05 && Math.abs(CBZ.player.pos.x) > 1.0,
+      `jumping sideways out of pickup bed must clear bed wall and land on street (x=${CBZ.player.pos.x.toFixed(3)}, y=${CBZ.player.pos.y.toFixed(3)})`);
+
+    // 3g) W+Space from the SIDE of the pickup bed (no Shift) hops right INTO the bed!
+    resetPlayer(-1.55, 0, 2.2, -Math.PI / 2); // yaw=-PI/2 => W moves along +X into bed side
+    CBZ.keys.w = true; CBZ.keys[" "] = true;
+    tick(1);
+    assert.ok(CBZ.player._traversal && CBZ.player._traversal.dropInto && CBZ.player._traversal.landOnTop,
+      "W+Space at pickup bed side (without Shift) must climb into the bed");
+    CBZ.keys[" "] = false; CBZ.keys.w = false;
+    finish(CBZ.player, playerRig);
+    assert.ok(Math.abs(CBZ.player.pos.y - 0.92) < 0.03 && Math.abs(CBZ.player.pos.x) < 0.875,
+      `side climb into pickup bed must finish inside bed (x=${CBZ.player.pos.x.toFixed(3)}, y=${CBZ.player.pos.y.toFixed(3)})`);
+  }
+
+  // 4) Sedan: jump onto hood -> walk right up the windshield onto the roof!
+  {
+    const sedanCtx = {
+      w: 1.85, len: 4.69, style: "tesla-3", frontZ: 2.345, rearZ: -2.345,
+      noseTopY: 0.72, tailTopY: 0.96, yCowl: 0.97, yDeck: 1.02, roofY: 1.44,
+      roofW: 1.42, zCowl: 1.065, zRoofF: 0.125, zRoofR: -0.815, zDeck: -1.595, beltY: 0.99,
+      bed: null,
+    };
+    const sedan = {
+      pos: vec3(0, 0, 3.5), heading: Math.PI, v: 0, vx: 0, vz: 0, _bk: "sedan",
+      dims: { width: 1.85, length: 4.69, height: 1.44 },
+      group: {
+        position: vec3(0, 0, 3.5), rotation: { x: 0, y: Math.PI, z: 0 },
+        userData: { bodyKind: "sedan", carStyle: "tesla-3", partCtx: sedanCtx },
+      },
+    }; // heading=PI => nose faces -Z (toward player at z=0.55, nose at z=1.155)
+    world([], [sedan]);
+    resetPlayer(0, 0, 0.55);
+    CBZ.player._velZ = 3.2;
+    CBZ.keys[" "] = true; tick(1); CBZ.keys[" "] = false;
+    CBZ.keys.w = true; tick(32);
+    CBZ.keys.w = false; tick(4);
+    assert.ok(CBZ.player.grounded && CBZ.player.pos.y > 0.65 && CBZ.player.pos.y < 1.15,
+      `ballistic jump from front of sedan must land on hood (y=${CBZ.player.pos.y.toFixed(3)}, grounded=${CBZ.player.grounded})`);
+    assert.equal(CBZ.player._rideCar, sedan);
+
+    // Walk straight along +Z up the windshield onto the roof!
+    CBZ.keys.w = true;
+    let maxY = 0;
+    for (let i = 0; i < 45; i++) {
+      tick(1);
+      if (CBZ.player.pos.y > maxY) maxY = CBZ.player.pos.y;
+    }
+    CBZ.keys.w = false;
+    assert.ok(maxY >= 1.40,
+      `walking from sedan hood up windshield must reach the 1.44m roof smoothly (maxY=${maxY.toFixed(3)})`);
+  }
+
+  // 5) catchLedge catches BOTH a tall SUV roof AND a static platform balcony!
+  {
+    const suv = {
+      pos: vec3(0, 0, 2.2), heading: Math.PI / 2, v: 0, vx: 0, vz: 0, _bk: "suv",
+      dims: { width: 2.04, length: 5.20, height: 1.88 },
+      group: { position: vec3(0, 0, 2.2), rotation: { x: 0, y: Math.PI / 2, z: 0 }, userData: { bodyKind: "suv" } },
+    };
+    world([], [suv]);
+    const a = actor(0, 0.72), r = rig();
+    a.pos.y = 1.15; a.grounded = false; a.vy = -1.5;
+    const caughtCar = CBZ.characterTraversal.catchLedge(a, r, 0, 1, { radius: 0.38 });
+    assert.ok(caughtCar && caughtCar.car === suv && caughtCar.landOnTop,
+      "falling next to a tall SUV roof must catch the roof edge");
+    finish(a, r);
+    assert.ok(a.pos.y >= 1.80, `catching SUV roof must land on top (y=${a.pos.y.toFixed(3)})`);
+
+    // Static platform balcony catch
+    world([]);
+    CBZ.platforms.splice(0, CBZ.platforms.length, { minX: -3, maxX: 3, minZ: 1.4, maxZ: 5.0, top: 2.4 });
+    CBZ.markPlatformsDirty();
+    const pa = actor(0, 0.55), pr = rig();
+    pa.pos.y = 1.65; pa.grounded = false; pa.vy = -2.0;
+    const caughtPlat = CBZ.characterTraversal.catchLedge(pa, pr, 0, 1, { radius: 0.38 });
+    assert.ok(caughtPlat && caughtPlat.landOnTop && Math.abs(caughtPlat.endY - 2.4) < 0.02,
+      "falling next to a static platform ledge must catch and mantle onto it");
+    finish(pa, pr);
+    assert.ok(Math.abs(pa.pos.y - 2.4) < 0.02);
+    CBZ.platforms.length = 0;
+    CBZ.markPlatformsDirty();
+  }
+
+  // 6) Bank counter under a 2.8m room ceiling: still jumpable via knee-tuck AND auto-ducks under ceiling
+  {
+    const counter = { minX: -2, maxX: 2, minZ: 1.0, maxZ: 2.6, y0: 0, y1: 1.10, noStep: true, _city: true };
+    world([counter]);
+    CBZ.platforms.splice(0, CBZ.platforms.length, { minX: -5, maxX: 5, minZ: -5, maxZ: 5, top: 3.04, thick: 0.24 });
+    CBZ.markPlatformsDirty();
+    resetPlayer(0, 0, 0.50);
+    CBZ.player._velZ = 3.0;
+    CBZ.keys[" "] = true; tick(1); CBZ.keys[" "] = false;
+    CBZ.keys.w = true; tick(35);
+    CBZ.keys.w = false; tick(5);
+    assert.ok(CBZ.player.grounded && Math.abs(CBZ.player.pos.y - 1.10) < 0.03,
+      `jumping onto 1.10m counter under 2.8m ceiling must land on counter (y=${CBZ.player.pos.y.toFixed(3)})`);
+    assert.equal(CBZ.player._ceilDuck, true, "landing on counter under 2.8m ceiling must auto-duck");
+    CBZ.platforms.length = 0;
+    CBZ.markPlatformsDirty();
+  }
+
+  Object.assign(CBZ.TUNE, savedTune);
+  CBZ.player.radius = savedRadius;
+}
+
 const stats = CBZ.characterTraversal.stats();
 assert.ok(stats.vaults >= 2 && stats.mantles >= 2 && stats.cars >= 1);
 assert.ok(stats.throughs >= 1 && stats.dives >= 1, "the aperture move must be counted");
@@ -663,4 +984,5 @@ assert.ok(stats.gapRefused >= 3, "and every refused aperture must be counted too
 assert.equal(stats.completed, stats.vaults + stats.mantles + stats.throughs);
 
 console.log("PASS character traversal: vault, mantle, aperture dive, edge catch, " +
-  "landing budget, continuous root motion, top support, reach, and parked-car rules");
+  "landing budget, continuous root motion, top support, parked-car rules, " +
+  "surface jumping, pickup bed entry/riding, sedan hood-to-roof, ceiling duck, and platform catches");
