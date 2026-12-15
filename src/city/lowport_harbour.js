@@ -231,13 +231,13 @@
     // ---- the harbour road, the town's main street run on to the quay
     const ROAD_W = 9;
     if (CBZ.buildHighway) {
-      CBZ.buildHighway(root, { path: [{ x: eastX, z: RZ }, { x: bx + 1, z: RZ }], width: ROAD_W, lanesPerDir: 1, median: false,
+      CBZ.buildHighway(root, { path: [{ x: eastX, z: RZ }, { x: bx, z: RZ }], width: ROAD_W, lanesPerDir: 1, median: false,
         laneW: 3.6, theme: "asphalt", registerRoads: false, owner: "lowportharbour", guardrail: false });
     }
-    if (city.roads) city.roads.push({ x: (eastC + bx + 1) / 2, z: RZ, vertical: false, len: bx + 1 - eastC, district: "lowport",
+    if (city.roads) city.roads.push({ x: (eastC + bx) / 2, z: RZ, vertical: false, len: bx - eastC, district: "lowport",
       w: ROAD_W, lanesPerDir: 1, laneW: 3.6, owner: "lowportharbour", name: "Harbour Road" });
     CBZ.registerCityRegion(city, { name: "Harbour Road", subtitle: "Lowport", kind: "rect", road: true,
-      minX: eastX, maxX: bx + 2, minZ: RZ - ROAD_W / 2 - 1, maxZ: RZ + ROAD_W / 2 + 1, pad: 1 });
+      minX: eastX, maxX: bx + 1, minZ: RZ - ROAD_W / 2 - 1, maxZ: RZ + ROAD_W / 2 + 1, pad: 1 });
 
     // ---- the fish market: an open shed on the quay south of the road, its
     //      slab counters and boxes under the roof, a closed back wall

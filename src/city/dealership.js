@@ -237,6 +237,22 @@
     say(v, "Signed. " + fmt$(o.payment) + " a cycle to the bank. She's out front.");
   }
 
+  function isDealerDown(lot, b) {
+    const bb = b || (lot && lot.building) || null;
+    const g0 = bb && bb.group;
+    const rb = g0 && g0.userData && g0.userData.bld;
+    if (CBZ.isBuildingDown) {
+      if (CBZ.isBuildingDown(lot, bb)) return true;
+      if (rb && rb !== bb && CBZ.isBuildingDown(lot, rb)) return true;
+    }
+    if (lot && lot.demolished) return true;
+    if (bb && (bb._tornDown || bb.fallen)) return true;
+    if (rb && (rb._tornDown || rb.fallen)) return true;
+    if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
+    if (g0 && !g0.visible && !g0._cbzFarcullHid) return true;
+    return false;
+  }
+
   // the dealer you are at (its door within range)
   function lotNear(P) {
     const A = CBZ.cityArenaLive ? CBZ.cityArenaLive() : (CBZ.city && CBZ.city.arena);
@@ -245,7 +261,7 @@
     let best = null, bd = NEAR * NEAR;
     for (let i = 0; i < lots.length; i++) {
       const lot = lots[i], b = lot && lot.building;
-      if (!b || lot.kind !== "carlot" || lot.demolished || !b.group || !b.door) continue;
+      if (!b || lot.kind !== "carlot" || isDealerDown(lot, b) || !b.group || !b.door) continue;
       const dx = b.door.x - P.pos.x, dz = b.door.z - P.pos.z, dd = dx * dx + dz * dz;
       if (dd < bd) { bd = dd; best = lot; }
     }
@@ -255,6 +271,7 @@
   CBZ.onUpdate(38.7, function (dt) {
     if (!g || g.mode !== "city" || g.state !== "playing") { if (LIVE) drop(); return; }
     wire();
+    if (LIVE && isDealerDown(LIVE.lot, LIVE.lot && LIVE.lot.building)) drop();
     if (LIVE) for (const rec of LIVE.cars) if (rec.soldT > 0) { rec.soldT -= dt; if (rec.soldT <= 0) { rec.soldT = 0; redraw(rec); } }
     scanT -= dt;
     if (scanT > 0) return;
@@ -264,6 +281,12 @@
     const lot = lotNear(P);
     if (LIVE && LIVE.lot !== lot) drop();
     if (lot && !LIVE) LIVE = stand(lot);
+  });
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
+    if (!LIVE) return;
+    const lb = LIVE.lot && LIVE.lot.building;
+    const sameB = function (b1, b2) { return b1 && b2 && (b1 === b2 || (Math.abs((b1.ox || 0) - (b2.ox || 0)) < 0.05 && Math.abs((b1.oz || 0) - (b2.oz || 0)) < 0.05)); };
+    if ((lot && LIVE.lot === lot) || (lb && (sameB(lb, b) || sameB(lb, realB))) || isDealerDown(LIVE.lot, lb)) drop();
   });
 
   let wired = false;

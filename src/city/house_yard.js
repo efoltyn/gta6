@@ -294,7 +294,7 @@
     if (col) { pl.mesh.setColorAt(i, CL.setRGB(col[0], col[1], col[2])); pl.mesh.instanceColor.needsUpdate = true; }
   }
   // is this lot's mesh in the world right now (not parked, not freed)?
-  function attached(rec) { let o = rec.mesh, n = 0; while (o && n++ < 8) { if (o === CBZ.scene) return true; o = o.parent; } return false; }
+  function attached(rec) { if (rec.down) return false; let o = rec.mesh || rec.garageMesh, n = 0; while (o && n++ < 8) { if (o === CBZ.scene) return true; o = o.parent; } return false; }
   const GATE_OPEN = 1.32;
   function poseGate(rec) {
     const g = rec.gate;
@@ -329,6 +329,41 @@
     if (rec.gate) for (const lf of rec.gate.leaves) if (lf.inst >= 0) { leafGive(rec.gate.kind, lf.inst); lf.inst = -1; }
     if (rec.doors) for (const d of rec.doors) if (d.inst >= 0) { leafGive("garage", d.inst); d.inst = -1; }
   }
+  function yardDown(rec) {
+    if (!rec || rec.down) return;
+    rec.down = true;
+    recOff(rec);
+    if (rec.garageMesh) rec.garageMesh.visible = false;
+    if (rec.garageCols && rec.garageCols.length) {
+      if (CBZ.colliderRemoveMany) {
+        try { CBZ.colliderRemoveMany(new Set(rec.garageCols)); } catch (e) {}
+      } else if (CBZ.colliders) {
+        for (const c of rec.garageCols) {
+          if (CBZ.colliderRemove) { try { CBZ.colliderRemove(c); } catch (e) {} }
+          else { const idx = CBZ.colliders.indexOf(c); if (idx >= 0) CBZ.colliders.splice(idx, 1); }
+        }
+        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      }
+    }
+    if (rec.doors) doorSolid(rec, false);
+    const ni = NEAR.indexOf(rec);
+    if (ni >= 0) NEAR.splice(ni, 1);
+  }
+  let _downHooked = false;
+  function hookDown() {
+    if (_downHooked || !CBZ.onBuildingDown) return;
+    _downHooked = true;
+    CBZ.onBuildingDown(function (lot, b) {
+      const yr = (lot && lot._yard) || (b && b._yard);
+      if (yr && yr.rec) { yardDown(yr.rec); return; }
+      if (!lot && !b) return;
+      for (let i = 0; i < RECS.length; i++) {
+        const r = RECS[i];
+        if ((lot && r.lot === lot) || (b && r.lot && r.lot.building === b)) yardDown(r);
+      }
+    });
+  }
+  hookDown();
   /* ---- the resident's car ---- */
   let CARS_BY_TIER = null;
   function carsFor(tier) {
@@ -401,7 +436,7 @@
   }
   function garageOf(px, pz, r) {
     let best = null, bd = r * r;
-    for (const rec of NEAR) { if (!rec.doors || !rec.on) continue; const q = (rec.gx - px) * (rec.gx - px) + (rec.gz - pz) * (rec.gz - pz); if (q < bd) { bd = q; best = rec; } }
+    for (const rec of NEAR) { if (!rec.doors || !rec.on || rec.down) continue; const q = (rec.gx - px) * (rec.gx - px) + (rec.gz - pz) * (rec.gz - pz); if (q < bd) { bd = q; best = rec; } }
     return best;
   }
   function holdsKey(rec) { return !!(rec.lot && CBZ.cityHomeKey && CBZ.cityHomeKey(rec.lot)); }
@@ -455,6 +490,7 @@
     });
   }
   function moversTick(dt) {
+    hookDown();
     if (!RECS.length) return;
     const P = CBZ.player;
     if (!P || !P.pos || !CBZ.scene) return;
@@ -470,6 +506,12 @@
       const carCap = CBZ.qScale ? Math.round(CBZ.qScale(5, 16)) : 16;
       for (let i = 0; i < RECS.length; i++) {
         const rec = RECS[i];
+        const b = rec.lot && rec.lot.building;
+        const isDown = rec.down || (rec.lot && (rec.lot.demolished || (b && b._tornDown) || (CBZ.isBuildingDown && CBZ.isBuildingDown(rec.lot, b))));
+        if (isDown) {
+          if (!rec.down) yardDown(rec);
+          continue;
+        }
         const d = Math.hypot(rec.cx - px, rec.cz - pz);
         const here = d < LEAF_R + (rec.on ? 15 : 0) && attached(rec);
         if (here && !rec.on && (rec.gate || rec.doors)) recOn(rec);
@@ -480,7 +522,7 @@
     }
     for (let i = 0; i < NEAR.length; i++) {
       const rec = NEAR[i];
-      if (!rec.on) continue;
+      if (!rec.on || rec.down) continue;
       const g = rec.gate;
       if (g) {
         const ax = (px - g.x) * g.nx + (pz - g.z) * g.nz, al = (px - g.x) * g.tx + (pz - g.z) * g.tz;
@@ -509,7 +551,10 @@
   let _mat = null;
   function yardMat() {
     if (_mat) return _mat;
-    _mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    _mat = new THREE.MeshLambertMaterial({
+      vertexColors: true,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+    });
     _mat._shared = true;
     _mat.name = "house-lot";
     return _mat;
@@ -518,6 +563,7 @@
   function lin(hex) { _col.setHex(hex >>> 0); return [_col.r, _col.g, _col.b]; }
 
   HL.dress = function (root, p) {
+    hookDown();
     if (!root || !p) return null;
     const ID = CBZ.islandDressing;
     if (!ID || !ID.build) return null;
@@ -671,6 +717,9 @@
     // ---- THE GARAGE WING, or (a poor street) a carport over the drive ---------------
     let garageRect = null, garageDoors = null, gateRec = null;
     let gFront = hA1;                                               // where the drive ends
+    const gSnap = Object.create(null);
+    for (const k in A) gSnap[k] = A[k].p.length;
+    const gc0 = K.out.colliders.length;
     if (G) {
       const g0 = G.t - G.w / 2, g1 = G.t + G.w / 2;
       gFront = hA1 - 0.3;
@@ -758,6 +807,19 @@
       bx(A.paint, c0t - 0.25, c1t + 0.25, y0 + 2.3, y0 + 2.38, ca0 - 0.2, ca1 + 0.3, COL.roofTin, {});
       bx(A.paint, c0t - 0.25, c1t + 0.25, y0 + 2.2, y0 + 2.3, ca1 + 0.22, ca1 + 0.3, K.shade(COL.roofTin, 0.7), {});
     }
+    const garageRawCols = K.out.colliders.slice(gc0);
+    const gBuf = { p: [], n: [], c: [] };
+    for (const k in A) {
+      const a = A[k], s = gSnap[k] || 0;
+      if (a.p.length > s) {
+        for (let vi = s; vi < a.p.length; vi++) {
+          gBuf.p.push(a.p[vi]);
+          gBuf.n.push(a.n[vi]);
+          gBuf.c.push(a.c[vi]);
+        }
+        a.p.length = s; a.n.length = s; a.c.length = s;
+      }
+    }
 
     // ---- THE DRIVE: a poured slab from the street to the garage door ----------------
     // (drawn 2 cm proud of the lot: extends across metro verge so it reaches the kerb cleanly)
@@ -776,15 +838,19 @@
         }
       };
       if (verge > 0.04) {
-        drawDriveRun(d0, halfA, y0 + 0.045, 0);
-        drawDriveRun(halfA - 0.01, d1, p.padDriveRise ? 0.19 : y0 + 0.045, 17);
+        if (p.padDriveRise) {
+          drawDriveRun(d0, halfA, y0 + 0.045, 0);
+          drawDriveRun(halfA + 0.005, d1, 0.19, 17);
+        } else {
+          drawDriveRun(d0, d1, y0 + 0.045, 0);
+        }
       } else {
         drawDriveRun(d0, halfA - 0.02, y0 + 0.045, 0);
       }
       if (tier === "poor") {
         // an oil stain, a crack line
-        bx(A.asph, dC - 0.45, dC + 0.25, y0 + 0.045, y0 + 0.049, gFront + 1.5, gFront + 2.4, COL.asphalt, {});
-        bx(A.asph, dC - driveHalf + 0.2, dC + driveHalf - 0.5, y0 + 0.045, y0 + 0.048, (d0 + halfA) / 2, (d0 + halfA) / 2 + 0.03, K.shade(COL.concrete, 0.45), {});
+        bx(A.asph, dC - 0.45, dC + 0.25, y0 + 0.047, y0 + 0.056, gFront + 1.5, gFront + 2.4, COL.asphalt, {});
+        bx(A.asph, dC - driveHalf + 0.2, dC + driveHalf - 0.5, y0 + 0.047, y0 + 0.055, (d0 + halfA) / 2, (d0 + halfA) / 2 + 0.03, K.shade(COL.concrete, 0.45), {});
       }
     }
 
@@ -894,8 +960,8 @@
       }
       // bare earth where feet and tyres go
       const ya = (hA1 + fa) / 2;
-      bx(A.soil, doorT + side * 1.4 - 1.3, doorT + side * 1.4 + 1.3, y0 - 0.02, y0 + 0.012, ya - 0.9, ya + 0.8, COL.soil, {});
-      bx(A.soil, dC - driveHalf - 0.5, dC + driveHalf + 0.5, y0 - 0.02, y0 + 0.01, hA1 + 0.2, hA1 + 1.4, K.shade(COL.soil, 1.15), {});
+      bx(A.soil, doorT + side * 1.4 - 1.3, doorT + side * 1.4 + 1.3, y0 - 0.02, y0 + 0.026, ya - 0.9, ya + 0.8, COL.soil, {});
+      bx(A.soil, dC - driveHalf - 0.5, dC + driveHalf + 0.5, y0 - 0.02, y0 + 0.020, hA1 + 0.2, hA1 + 1.4, K.shade(COL.soil, 1.15), {});
       // what lives in the front yard: an old sofa against the house, a tyre in the grass
       const st2 = doorT + side * Math.min(2.8, Math.max(1.9, (hT1 - hT0) / 2 - 1.6)), sa = hA1 + 0.62;
       if (Math.abs(st2 - dC) > driveHalf + 1.2 && Math.abs(st2) < halfT - 1.2 && fa - hA1 > 2.2) {
@@ -1024,7 +1090,7 @@
         K.addCol(q[0] - 0.35, q[0] + 0.35, q[1] - 0.35, q[1] + 0.35, y0, y0 + 0.4, "junk");
         K.addCol(r[0] - 0.3, r[0] + 0.3, r[1] - 0.3, r[1] + 0.3, y0, y0 + 0.86, "junk");
         // bare earth where the grass gave up
-        bx(A.soil, jt - 2.2, jt + 2.0, y0 - 0.02, y0 + 0.012, ja - 0.9, ja + 1.0, COL.soil, {});
+        bx(A.soil, jt - 2.2, jt + 2.0, y0 - 0.02, y0 + 0.022, ja - 0.9, ja + 1.0, COL.soil, {});
       }
     }
 
@@ -1053,33 +1119,65 @@
 
     // ---- WHAT IS SOLID: the fence as runs, the walls, the shed; not the small things ---
     const cols = solidPass(K.out.colliders.slice(c0));
+    const colSet = new Set(cols);
+    const garageCols = garageRawCols.filter(function (c) { return colSet.has(c); });
 
-    // ---- ONE MESH ------------------------------------------------------------------------
+    // ---- SEPARATE ATTACHED GARAGE/CARPORT MESH + YARD MESH --------------------------
+    let garageMesh = null;
+    if (gBuf.p.length) {
+      const gGeo = new THREE.BufferGeometry();
+      gGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(gBuf.p), 3));
+      gGeo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(gBuf.n), 3));
+      gGeo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(gBuf.c), 3));
+      gGeo.computeBoundingSphere();
+      garageMesh = new THREE.Mesh(gGeo, yardMat());
+      garageMesh.castShadow = true; garageMesh.receiveShadow = true;
+      garageMesh.matrixAutoUpdate = false; garageMesh.updateMatrix();
+      garageMesh.name = "house-lot-garage";
+      root.add(garageMesh);
+      for (const c of garageCols) if (c.dressing !== "fence") c.ref = garageMesh;
+    }
+
     let nv = 0;
     for (const k in A) nv += A[k].p.length;
-    if (!nv) return { mesh: null, colliders: cols, garageRect: garageRect, stand: stands[0] };
-    let rec = null;
-    const P = new Float32Array(nv), N = new Float32Array(nv), C = new Float32Array(nv);
-    let o = 0;
-    for (const k in A) { const a = A[k]; P.set(a.p, o); N.set(a.n, o); C.set(a.c, o); o += a.p.length; }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(P, 3));
-    geo.setAttribute("normal", new THREE.BufferAttribute(N, 3));
-    geo.setAttribute("color", new THREE.BufferAttribute(C, 3));
-    geo.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geo, yardMat());
-    mesh.castShadow = true; mesh.receiveShadow = true;
-    mesh.matrixAutoUpdate = false; mesh.updateMatrix();
-    mesh.name = "house-lot";
-    root.add(mesh);
-    for (const c of cols) if (c.dressing !== "fence") c.ref = mesh;
+    let mesh = null;
+    if (nv) {
+      const P = new Float32Array(nv), N = new Float32Array(nv), C = new Float32Array(nv);
+      let o = 0;
+      for (const k in A) { const a = A[k]; P.set(a.p, o); N.set(a.n, o); C.set(a.c, o); o += a.p.length; }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(P, 3));
+      geo.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+      geo.setAttribute("color", new THREE.BufferAttribute(C, 3));
+      geo.computeBoundingSphere();
+      mesh = new THREE.Mesh(geo, yardMat());
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+      mesh.name = "house-lot";
+      root.add(mesh);
+      const gcSet = new Set(garageCols);
+      for (const c of cols) if (c.dressing !== "fence" && !gcSet.has(c)) c.ref = mesh;
+    }
+    if (!mesh && !garageMesh) {
+      const emptyRes = { mesh: null, garageMesh: null, colliders: cols, garageCols: garageCols, garageRect: garageRect, stand: stands[0] };
+      if (p.lot) p.lot._yard = emptyRes;
+      if (b) b._yard = emptyRes;
+      return emptyRes;
+    }
     // what moves here: the gate's leaves, the garage doors, a resident's car
-    rec = { seq: ++RSEQ, mesh: mesh, lot: p.lot || null, cx: p.cx, cz: p.cz, y0: y0, tier: tier, nx: nx, nz: nz,
+    const rec = { seq: ++RSEQ, mesh: mesh, garageMesh: garageMesh, garageCols: garageCols, down: false,
+      lot: p.lot || null, cx: p.cx, cz: p.cz, y0: y0, tier: tier, nx: nx, nz: nz,
       gate: gateRec, doors: garageDoors, open: 0, want: 0, forced: false, on: false,
       stand: stands[0] || null, car: null, carDone: false };
     if (garageDoors) { const a = W(G.t, gFront + 0.6); rec.gx = a[0]; rec.gz = a[1]; }
     RECS.push(rec);
-    return { mesh: mesh, colliders: cols, garageRect: garageRect, stand: stands[0], rec: rec };
+    const res = { mesh: mesh, garageMesh: garageMesh, colliders: cols, garageCols: garageCols, garageRect: garageRect, stand: stands[0], rec: rec };
+    if (p.lot) p.lot._yard = res;
+    if (b) b._yard = res;
+    if (p.lot && (p.lot.demolished || (b && b._tornDown) || (CBZ.isBuildingDown && CBZ.isBuildingDown(p.lot, b)))) {
+      yardDown(rec);
+    }
+    return res;
   };
 
   /* A LOT IS A FEW BOXES. The fence came as one collider a bay (a hedge is

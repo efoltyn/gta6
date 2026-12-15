@@ -633,6 +633,45 @@
       numPools.push(mesh);
     });
   };
+  CBZ.facadeNumbersHideInBox = function (x0, x1, y0, y1, z0, z1) {
+    let hidden = 0;
+    for (let i = numPending.length - 1; i >= 0; i--) {
+      const r = numPending[i];
+      if (r.x >= x0 && r.x <= x1 && r.y >= y0 && r.y <= y1 && r.z >= z0 && r.z <= z1) {
+        numPending.splice(i, 1);
+        hidden++;
+      }
+    }
+    for (let mi = 0; mi < numPools.length; mi++) {
+      const mesh = numPools[mi];
+      if (!mesh || !mesh.geometry) continue;
+      const posAttr = mesh.geometry.attributes && mesh.geometry.attributes.position;
+      if (!posAttr || !posAttr.array) continue;
+      const bs = mesh.geometry.boundingSphere;
+      if (bs) {
+        const cx = Math.max(x0, Math.min(x1, bs.center.x));
+        const cy = Math.max(y0, Math.min(y1, bs.center.y));
+        const cz = Math.max(z0, Math.min(z1, bs.center.z));
+        const dx = bs.center.x - cx, dy = bs.center.y - cy, dz = bs.center.z - cz;
+        if (dx * dx + dy * dy + dz * dz > bs.radius * bs.radius + 1) continue;
+      }
+      const arr = posAttr.array;
+      let dirty = false;
+      for (let p = 0; p + 17 < arr.length; p += 18) {
+        const ax = arr[p], ay = arr[p + 1], az = arr[p + 2];
+        const bx = arr[p + 6], by = arr[p + 7], bz = arr[p + 8];
+        if (ax === 0 && ay === 0 && az === 0 && bx === 0 && by === 0 && bz === 0) continue;
+        const qx = (ax + bx) * 0.5, qy = (ay + by) * 0.5, qz = (az + bz) * 0.5;
+        if (qx >= x0 && qx <= x1 && qy >= y0 && qy <= y1 && qz >= z0 && qz <= z1) {
+          arr.fill(0, p, p + 18);
+          dirty = true;
+          hidden++;
+        }
+      }
+      if (dirty) posAttr.needsUpdate = true;
+    }
+    return hidden;
+  };
   CBZ.facadeNumberStats = function () { let n = 0; for (const p of numPools) n += (p.userData && p.userData.digitCount) || p.count || 0; return { pools: numPools.length, digits: n, pending: numPending.length }; };
 
   /* ---- WHERE A GRAMMAR LEFT THE WALL OPEN -------------------------------------

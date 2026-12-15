@@ -144,8 +144,10 @@
     const g = new THREE.PlaneGeometry(w, d);
     g.rotateX(-Math.PI / 2);
     g.translate(cx, y == null ? 0.02 : y, cz);
-    let mt = cmat(color);
-    if (step) { mt = mt.clone(); mt.polygonOffset = true; mt.polygonOffsetFactor = -step; mt.polygonOffsetUnits = -2 * step; }
+    const mt = cmat(color).clone();
+    mt.polygonOffset = true;
+    if (step) { mt.polygonOffsetFactor = -step; mt.polygonOffsetUnits = -2 * step; }
+    else { mt.polygonOffsetFactor = 0.25; mt.polygonOffsetUnits = 1; }
     const m = new THREE.Mesh(g, mt);
     m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
     m.userData.terrain = true;

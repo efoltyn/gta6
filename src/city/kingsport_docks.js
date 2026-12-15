@@ -130,7 +130,7 @@
       top.push([[ia.x, QUAY_Y, ia.z], [a.x, QUAY_Y, a.z], [b.x, QUAY_Y, b.z], [ib.x, QUAY_Y, ib.z]]);
       face.push([[a.x, QUAY_Y, a.z], [a.x, -4.2, a.z], [b.x, -4.2, b.z], [b.x, QUAY_Y, b.z]]);
       // the cope: the edge stone, a lighter strip along the face
-      cope.push([[a.x - sea.x * 0.6, QUAY_Y + 0.012, a.z - sea.z * 0.6], [a.x, QUAY_Y + 0.012, a.z], [b.x, QUAY_Y + 0.012, b.z], [b.x - sea.x * 0.6, QUAY_Y + 0.012, b.z - sea.z * 0.6]]);
+      cope.push([[a.x - sea.x * 0.6, QUAY_Y + 0.025, a.z - sea.z * 0.6], [a.x, QUAY_Y + 0.025, a.z], [b.x, QUAY_Y + 0.025, b.z], [b.x - sea.x * 0.6, QUAY_Y + 0.025, b.z - sea.z * 0.6]]);
       // the fender line, just above the water, square to the face
       const L = Math.hypot(b.x - a.x, b.z - a.z), ang = Math.atan2(b.z - a.z, b.x - a.x);
       H.box(QCOL.fender, (a.x + b.x) / 2 + sea.x * 0.15, -0.2, (a.z + b.z) / 2 + sea.z * 0.15, L - 1, 0.6, 0.3, -ang);
@@ -419,11 +419,29 @@
       CBZ._kingsportStacks = { blocks: stackSets.length, boxes: stackSets.reduce(function (n, S) { return n + S.boxes.length; }, 0) };
     }
     if (!LITE) {
-      const PY = QUAY_Y + 0.015;
+      const slotGeos = [];
+      const PY1 = QUAY_Y + 0.016, PY2 = QUAY_Y + 0.032;
+      const addFlatLine = function (x, y, z, w, d) {
+        const g = new THREE.PlaneGeometry(w, d);
+        g.rotateX(-Math.PI / 2); g.translate(x, y, z);
+        slotGeos.push(g);
+      };
       for (const b of blocks) {
-        // the slot lines: one between every row, the bay ends across them
-        for (let z = b.z0 - 0.2; z <= b.z1 + 0.01; z += 3.2) box(COL.white, (b.x0 + b.x1) / 2, PY, z, b.x1 - b.x0 + 0.6, 0.03, 0.14);
-        for (let c = 0; c <= 6; c++) box(COL.white, b.x0 + c * 13 - 0.35, PY, (b.z0 + b.z1) / 2 - 0.2, 0.14, 0.03, b.z1 - b.z0);
+        // the slot lines: one between every row, the bay ends across them (16 mm step prevents intersection z-fighting)
+        for (let z = b.z0 - 0.2; z <= b.z1 + 0.01; z += 3.2) addFlatLine((b.x0 + b.x1) / 2, PY1, z, b.x1 - b.x0 + 0.6, 0.14);
+        for (let c = 0; c <= 6; c++) addFlatLine(b.x0 + c * 13 - 0.35, PY2, (b.z0 + b.z1) / 2 - 0.2, 0.14, b.z1 - b.z0);
+      }
+      if (slotGeos.length) {
+        const merge = BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries);
+        const sg = merge ? merge(slotGeos) : null;
+        if (sg) {
+          const sm = cmat(COL.white).clone();
+          sm.polygonOffset = true; sm.polygonOffsetFactor = -1; sm.polygonOffsetUnits = -4;
+          const m = new THREE.Mesh(sg, sm);
+          m.castShadow = false; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
+          m.name = "kingsport-slot-lines"; root.add(m);
+          for (const g of slotGeos) g.dispose();
+        }
       }
       // the masts: one at each gap between the blocks and one at each end
       const mx = [];
@@ -476,7 +494,7 @@
           }
         }
         pen.box("roofU", s.w - 0.4, 0.05, D - 0.4, s.x, Y + WH - 0.05, zc);                   // the roof's underside
-        pen.box("conc", s.w - 0.5, 0.02, D - 0.5, s.x, Y + 0.012, zc);                        // the slab
+        pen.box("conc", s.w - 0.5, 0.02, D - 0.5, s.x, Y + 0.025, zc);                        // the slab (top Y+0.035)
         // the portal frames: a column each side every 6 m and the rafter across
         for (let x = -s.w / 2 + 6; x < s.w / 2 - 1; x += 6) {
           for (const zz of [z0 + 0.5, z1 - 0.5]) { pen.box("frame", 0.4, WH - 0.2, 0.3, s.x + x, Y + (WH - 0.2) / 2, zz); ctx.solid(s.x + x, zz, 0.45, 0.35, Y, Y + WH); }
@@ -510,8 +528,11 @@
             ctx.solid((x0 + x1) / 2, rz, x1 - x0, 1.3, Y, Y + 6.3);
           }
           // the aisle lines on the slab
-          for (const rz of rowZ) for (const dz of [-1.4, 1.4]) pen.box("yellow", s.w - 6, 0.01, 0.1, s.x, Y + 0.03, rz + dz);
+          for (const rz of rowZ) for (const dz of [-1.4, 1.4]) pen.box("yellow", s.w - 6, 0.01, 0.1, s.x, Y + 0.055, rz + dz);
         }
+        const ym = cmat(0xc9a020).clone();
+        ym.polygonOffset = true; ym.polygonOffsetFactor = -1; ym.polygonOffsetUnits = -4;
+        SJ.mat("yellow", ym);
         SJ.mat("orange", cmat(0xc0561c)); SJ.mat("cardboard", cmat(0x9b7a4e)); SJ.mat("wrap", cmat(0xb9c1c4));
         SJ.flush("kingsport-shed");
         box(COL.shedRoof, s.x, QUAY_Y + 10.4, zc, s.w + 1, 0.8, D + 1);
@@ -556,10 +577,29 @@
       box(GL.yellow, gx, QUAY_Y + 0.1, zc - ZL / 2 + 0.6, 2.25, 0.2, 0.5);
       box(GL.yellow, gx, QUAY_Y + 0.1, zc + ZL / 2 - 0.6, 2.25, 0.2, 0.5);
       solid(gx - 1.1, zc - ZL / 2 + 1, gx + 1.1, zc + ZL / 2 - 1, 0.18);
-      // lane lines and stop bars
-      for (const sx of [GX0 + 0.3, GX1 - 0.3]) box(GL.paint, sx, QUAY_Y + 0.012, zc, 0.15, 0.02, ZL);
-      box(GL.paint, (GX0 + gx - 1.1) / 2, QUAY_Y + 0.012, zc - 3.2, gx - 1.1 - GX0, 0.02, 0.4);
-      box(GL.paint, (gx + 1.1 + GX1) / 2, QUAY_Y + 0.012, zc + 3.2, GX1 - gx - 1.1, 0.02, 0.4);
+      // lane lines and stop bars (trimmed clear of edge lines, polygonOffset decal)
+      {
+        const gatePaint = [];
+        const gp = function (x, z, w, d) {
+          const g = new THREE.PlaneGeometry(w, d);
+          g.rotateX(-Math.PI / 2); g.translate(x, QUAY_Y + 0.016, z);
+          gatePaint.push(g);
+        };
+        for (const sx of [GX0 + 0.3, GX1 - 0.3]) gp(sx, zc, 0.15, ZL);
+        const wIn = (gx - 1.1) - (GX0 + 0.375), wOut = (GX1 - 0.375) - (gx + 1.1);
+        gp(GX0 + 0.375 + wIn / 2, zc - 3.2, wIn, 0.4);
+        gp(gx + 1.1 + wOut / 2, zc + 3.2, wOut, 0.4);
+        const merge = BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries);
+        const gg = merge ? merge(gatePaint) : null;
+        if (gg) {
+          const gm = cmat(GL.paint).clone();
+          gm.polygonOffset = true; gm.polygonOffsetFactor = -1; gm.polygonOffsetUnits = -4;
+          const m = new THREE.Mesh(gg, gm);
+          m.castShadow = false; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
+          m.name = "kingsport-gate-lines"; root.add(m);
+          for (const g of gatePaint) g.dispose();
+        }
+      }
       // the canopy: four columns on the lane edges, two deep beams, a deck and a fascia
       const CH = 6.2;
       for (const cx of [GX0 - 0.4, GX1 + 0.4]) for (const cz of [zc - 5.5, zc + 5.5]) {
@@ -718,7 +758,7 @@
     const bedAt = function (p) {
       if (Math.abs(p.x - BR.XB) < 1 && p.tx === 0) {
         const d = Math.abs(p.z - BR.CROSS_Z) - BR.CROSS_HW;
-        const low = roadY - RT + 0.005;
+        const low = roadY - RT + 0.035;
         if (d < 0) return low;
         if (d < 10) return low + (BED - low) * (d / 10);
       }
@@ -760,12 +800,13 @@
       }
     }
     // the yard's ballast slab under all three tracks, and the crossing's panels
+    const CM = new RS.Mesher();
     {
       const x0 = BR.XW - 4, x1 = BR.XB - BR.RB + 2, z0 = BR.ZY - 2 * BR.SP - 2.7, z1 = BR.ZY + 2.7;
       M.box(x0, x1, 0.0, BED, z0, z1, C.ballast, "b");
       const zc0 = BR.CROSS_Z - BR.CROSS_HW, zc1 = BR.CROSS_Z + BR.CROSS_HW;
       for (const [xa, xb] of [[BR.XB - 1.6, BR.XB - GA / 2 - 0.06], [BR.XB - GA / 2 + 0.06, BR.XB + GA / 2 - 0.06], [BR.XB + GA / 2 + 0.06, BR.XB + 1.6]]) {
-        M.box(xa, xb, roadY - 0.02, roadY + 0.012, zc0, zc1, C.panel, "b");
+        CM.box(xa, xb, roadY - 0.02, roadY + 0.020, zc0, zc1, C.panel, "b");
       }
     }
     const trackMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
@@ -774,6 +815,12 @@
     trackMesh.name = "kingsport-rail-branch"; trackMesh.receiveShadow = true;
     trackMesh.matrixAutoUpdate = false; trackMesh.updateMatrix();
     root.add(trackMesh);
+    const crossMat = trackMat.clone();
+    crossMat.polygonOffset = true; crossMat.polygonOffsetFactor = -1; crossMat.polygonOffsetUnits = -3;
+    const crossMesh = new THREE.Mesh(CM.geometry(), crossMat);
+    crossMesh.name = "kingsport-rail-crossing"; crossMesh.castShadow = false; crossMesh.receiveShadow = true;
+    crossMesh.matrixAutoUpdate = false; crossMesh.updateMatrix();
+    root.add(crossMesh);
     // sleepers: instanced, in ~150 m chunks so a chunk out of view is not drawn
     {
       const chunks = [];

@@ -93,9 +93,9 @@
         box(e - 0.1, e + 0.1, 1.1, 1.16, 0.53, 0.74, DARK);
       }
       // the bay's lines carried out across the apron to the footway
-      for (const e of [t0 + 0.08, t1 - 0.08]) box(e - 0.06, e + 0.06, 0.13, 0.138, 0.02, reach - 0.15, YEL);
+      for (const e of [t0 + 0.08, t1 - 0.08]) box(e - 0.06, e + 0.06, 0.145, 0.155, 0.02, reach - 0.15, YEL);
       // and a red keep-clear bar at the apron's outer edge
-      box(t0 + 0.2, t1 - 0.2, 0.13, 0.138, reach - 0.75, reach - 0.25, RED);
+      box(t0 + 0.2, t1 - 0.2, 0.145, 0.155, reach - 0.75, reach - 0.25, RED);
     }
   };
 

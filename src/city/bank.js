@@ -1125,6 +1125,7 @@
   // ATM by the entry, the loan desk on the open side, the vault in a back corner.
   function buildDisplays() {
     const m = mats(), bk = S.bk, lot = S.lot;
+    S.cols = S.cols || [];
     const group = new THREE.Group();
     S.group = group;
     const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
@@ -1216,7 +1217,11 @@
         group.add(counter);
       }
       // keep the counter solid so you walk UP to it, never through (height-gated)
-      if (CBZ.colliders) CBZ.colliders.push({ minX: rc.x - rgw / 2, maxX: rc.x + rgw / 2, minZ: rc.z - rgd / 2, maxZ: rc.z + rgd / 2, y0: 0, y1: 1.15 });
+      if (CBZ.colliders) {
+        const ccCol = { minX: rc.x - rgw / 2, maxX: rc.x + rgw / 2, minZ: rc.z - rgd / 2, maxZ: rc.z + rgd / 2, y0: 0, y1: 1.15 };
+        CBZ.colliders.push(ccCol);
+        S.cols.push(ccCol);
+      }
       // the GLASS partition above the counter — registered as real city glass so
       // a heist round shatters it like any window (the bank's a target, after all).
       if (CBZ.cityRegisterGlass) {
@@ -1238,7 +1243,11 @@
       atm.position.set(atmPos.x, 0.8, atmPos.z);
       group.add(atm);
     }
-    if (CBZ.colliders) CBZ.colliders.push({ minX: atmPos.x - 0.45, maxX: atmPos.x + 0.45, minZ: atmPos.z - 0.45, maxZ: atmPos.z + 0.45, y0: 0, y1: 1.6 });
+    if (CBZ.colliders) {
+      const atmCol = { minX: atmPos.x - 0.45, maxX: atmPos.x + 0.45, minZ: atmPos.z - 0.45, maxZ: atmPos.z + 0.45, y0: 0, y1: 1.6 };
+      CBZ.colliders.push(atmCol);
+      S.cols.push(atmCol);
+    }
     S.stations.push({ kind: "atm", x: atmPos.x, z: atmPos.z, reach: REACH });
 
     // ---- THE LOAN-OFFICER DESK on the open side (the apply-for-a-loan pod).
@@ -1251,7 +1260,11 @@
       group.add(desk);
     }
     if (k) k.build(group);
-    if (CBZ.colliders) CBZ.colliders.push({ minX: deskPos.x - 0.78, maxX: deskPos.x + 0.78, minZ: deskPos.z - 0.5, maxZ: deskPos.z + 0.5, y0: 0, y1: 0.82 });
+    if (CBZ.colliders) {
+      const dkCol = { minX: deskPos.x - 0.78, maxX: deskPos.x + 0.78, minZ: deskPos.z - 0.5, maxZ: deskPos.z + 0.5, y0: 0, y1: 0.82 };
+      CBZ.colliders.push(dkCol);
+      S.cols.push(dkCol);
+    }
     // THE LOAN OFFICER AND HIS CLIENT. The desk's two chairs are seats (the
     // officer's swivel on the counter side, the client's facing him), and the
     // officer is a posted member of staff who sits in his: a whole person on
@@ -1705,14 +1718,67 @@
     });
   }
 
+  function isBankHostDown(lot, b, grp) {
+    const bb = b || (lot && lot.building) || null;
+    const g0 = (bb && bb.group) || grp || null;
+    const rb = g0 && g0.userData && g0.userData.bld;
+    if (CBZ.isBuildingDown) {
+      if (CBZ.isBuildingDown(lot, bb)) return true;
+      if (rb && rb !== bb && CBZ.isBuildingDown(lot, rb)) return true;
+    }
+    if (lot && lot.demolished) return true;
+    if (bb && (bb._tornDown || bb.fallen)) return true;
+    if (rb && (rb._tornDown || rb.fallen)) return true;
+    if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
+    if (g0 && !g0.visible && !g0._cbzFarcullHid) return true;
+    return false;
+  }
+  function matchLotHost(tgtLot, lot, b, realB) {
+    if (!tgtLot) return false;
+    if (lot && tgtLot === lot) return true;
+    const tb = tgtLot.building;
+    const same = function (b1, b2) {
+      if (!b1 || !b2) return false;
+      if (b1 === b2) return true;
+      return Math.abs((b1.ox || 0) - (b2.ox || 0)) < 0.05 && Math.abs((b1.oz || 0) - (b2.oz || 0)) < 0.05;
+    };
+    if (tb && ((b && same(tb, b)) || (realB && same(tb, realB)))) return true;
+    const refB = realB || b || (lot && lot.building);
+    if (refB && tgtLot.cx != null && tgtLot.cz != null) {
+      const ox = refB.ox != null ? refB.ox : (lot ? lot.cx : null);
+      const oz = refB.oz != null ? refB.oz : (lot ? lot.cz : null);
+      if (ox != null && oz != null && Math.abs(tgtLot.cx - ox) <= (refB.w || 16) * 0.5 + 2 && Math.abs(tgtLot.cz - oz) <= (refB.d || 16) * 0.5 + 2) return true;
+    }
+    return false;
+  }
+  function dropBankLobby() {
+    if (S.group) {
+      if (S.group.parent) S.group.parent.remove(S.group);
+      S.group.traverse(function (o) { if (o.isMesh && o.geometry && !o.geometry._shared) { try { o.geometry.dispose(); } catch (e) {} } });
+    }
+    if (S.cols && S.cols.length && CBZ.colliders) {
+      const set = new Set(S.cols);
+      if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(set);
+      else {
+        const C = CBZ.colliders; let w = 0;
+        for (let i = 0; i < C.length; i++) if (!set.has(C[i])) C[w++] = C[i];
+        C.length = w;
+        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      }
+      S.cols.length = 0;
+    }
+    S.built = false; S.group = null; S.stations = []; S.near = false; S.lot = null; S.bk = null;
+    S.officer = null; S.officerPost = null; S.clientSeat = null; S.deskSeat = null; S._atmBox = null;
+  }
+
   // ---- find the bank lot + build once (self-healing, gunstore pattern) -------
   function ensure() {
     const arena = CBZ.city && CBZ.city.arena;
     if (S.built) {
-      if (S.arena === arena) return true;
-      // arena rebuilt (new run) — the old group died with the old root
-      S.built = false; S.group = null; S.stations = []; S.near = false; S.lot = null; S.bk = null;
-      S.officer = null; S.officerPost = null; S.clientSeat = null; S.deskSeat = null; S._atmBox = null;
+      if (S.arena === arena && !isBankHostDown(S.lot, S.lot && S.lot.building, S.group)) return true;
+      // arena rebuilt (new run) or building down — the old group died with the old root
+      dropBankLobby();
+      if (S.arena === arena) return false;
     }
     if (!arena) return false;
     if (S.noLotArena === arena) return false;
@@ -1726,7 +1792,7 @@
       }
       if (!lot && lots.length) { S.noLotArena = arena; return false; }
     }
-    if (!lot) return false;
+    if (!lot || isBankHostDown(lot, lot.building)) return false;
     // derive the walkable bounds the prompts gate on (no buildings.js anchor).
     const w = num(lot.building.w, 10), d = num(lot.building.d, 10), WT = 0.4;
     S.lot = lot;
@@ -1755,6 +1821,7 @@
       return;
     }
     if (!ensure()) return;
+    if (isBankHostDown(S.lot, S.lot && S.lot.building)) { dropBankLobby(); if (paperUp()) paperDown(); return; }
     const dx = P.pos.x - S.cx, dz = P.pos.z - S.cz;
     const near = (dx * dx + dz * dz) < VIS_R * VIS_R;
     if (S.group && S.group.visible !== near) S.group.visible = near;
@@ -3722,7 +3789,7 @@
     _siteNext = tn + 500;
     for (let i = STORE_SITES.length - 1; i >= 0; i--) {
       const st = STORE_SITES[i];
-      if (!attached(st.parent) || (st.lot && st.lot.demolished)) {
+      if (!attached(st.parent) || isBankHostDown(st.lot, st.lot && st.lot.building, st.parent)) {
         if (st.sf) CBZ.citySafeDrop(st.sf);
         if (st.lot && st.lot._realSafe === st.sf) st.lot._realSafe = null;
         if (st.lot && st.lot._safeSite === st) st.lot._safeSite = null;
@@ -3955,7 +4022,9 @@
       const solid = function (p, hd, hu, y1) {
         if (!CBZ.colliders) return;
         const hx = P.alongX ? hd : hu, hz = P.alongX ? hu : hd;
-        CBZ.colliders.push({ minX: ox + p.x - hx, maxX: ox + p.x + hx, minZ: oz + p.z - hz, maxZ: oz + p.z + hz, y0: 0, y1: FY + y1 });
+        const sc = { minX: ox + p.x - hx, maxX: ox + p.x + hx, minZ: oz + p.z - hz, maxZ: oz + p.z + hz, y0: 0, y1: FY + y1 };
+        CBZ.colliders.push(sc);
+        (S.cols = S.cols || []).push(sc);
       };
       const lfRect = liftRectOf(b);
       const hitsLift = function (p, hd, hu) {
@@ -4452,7 +4521,7 @@
       if (!arr) continue;
       for (let i = 0; i < arr.length; i++) {
         const lot = arr[i];
-        if (!lot || lot.kind !== "bank" || lot.demolished) continue;
+        if (!lot || lot.kind !== "bank" || isBankHostDown(lot, lot.building)) continue;
         const b = lot.building;
         if (!b || typeof b.lbox !== "function" || !b.group || lot._bankTried === b.group) continue;
         if (lot._vaultRoom && (!lot._vaultRoom.group || attached(lot._vaultRoom.group))) continue;
@@ -4474,8 +4543,12 @@
     if (!g || !econOn()) return;
     const P = CBZ.player;
     const px = P ? P.pos.x : 0, pz = P ? P.pos.z : 0;
-    for (let i = 0; i < VAULTS.length; i++) {
+    for (let i = VAULTS.length - 1; i >= 0; i--) {
       const v = VAULTS[i];
+      if (isBankHostDown(v.lot, v.lot && v.lot.building, v.group)) {
+        CBZ.cityVaultDrop(v);
+        continue;
+      }
       const near = Math.abs(v.x - px) < 70 && Math.abs(v.z - pz) < 70;
       if (v.group && v.group.visible !== near) v.group.visible = near;
       if (!near) continue;
@@ -4509,6 +4582,33 @@
       if (sf.swing >= SSWING) sf.opening = 0;
     }
     if (SAFES.length) safeRelock(px, pz);
+  });
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
+    if (S.built && (matchLotHost(S.lot, lot, b, realB) || isBankHostDown(S.lot, S.lot && S.lot.building, S.group))) {
+      dropBankLobby();
+      if (paperUp()) paperDown();
+    }
+    for (let i = VAULTS.length - 1; i >= 0; i--) {
+      const v = VAULTS[i];
+      if (matchLotHost(v.lot, lot, b, realB) || isBankHostDown(v.lot, v.lot && v.lot.building, v.group)) {
+        CBZ.cityVaultDrop(v);
+      }
+    }
+    for (let i = SAFES.length - 1; i >= 0; i--) {
+      const sf = SAFES[i];
+      if (matchLotHost(sf.lot, lot, b, realB) || isBankHostDown(sf.lot, sf.lot && sf.lot.building, sf.group)) {
+        CBZ.citySafeDrop(sf);
+      }
+    }
+    for (let i = STORE_SITES.length - 1; i >= 0; i--) {
+      const st = STORE_SITES[i];
+      if (matchLotHost(st.lot, lot, b, realB) || isBankHostDown(st.lot, st.lot && st.lot.building, st.parent)) {
+        if (st.sf) CBZ.citySafeDrop(st.sf);
+        if (st.lot && st.lot._realSafe === st.sf) st.lot._realSafe = null;
+        if (st.lot && st.lot._safeSite === st) st.lot._safeSite = null;
+        st.sf = null; STORE_SITES.splice(i, 1);
+      }
+    }
   });
 
   /* THE RATCHET (CLAUDE.md BLOCK LAW #5). `refused` is the honest failure of a

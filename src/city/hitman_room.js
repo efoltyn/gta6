@@ -203,8 +203,9 @@
     // headrail
     mesh(boxGeo(w + 0.1, 0.04, 0.05), MM.baseboard, B.group, cx, WIN.y1 + 0.005, HZ - 0.04);
     // the sun through the slats, laid on the carpet and the table's front
-    const st = mesh(new THREE.PlaneGeometry(w * 0.95, 1.7), MM.sunStripes.clone(), B.group, cx + 0.15, 0.012, HZ - 1.0, -Math.PI / 2, 0, 0.12);
+    const st = mesh(new THREE.PlaneGeometry(w * 0.95, 1.7), MM.sunStripes.clone(), B.group, cx + 0.15, 0.024, HZ - 1.0, -Math.PI / 2, 0, 0.12);
     st.material.map = MM.sunStripes.map;
+    st.material.polygonOffset = true; st.material.polygonOffsetFactor = -2; st.material.polygonOffsetUnits = -4;
     B.ownMats.push(st.material);
     st.renderOrder = 2;
     B.sunStripes = st;
@@ -351,7 +352,7 @@
     const binAt = { x: Math.min(half - 0.085, pX + fP[0] / 2 + 0.11), z: zTop - 0.075 };
     // foam cutouts (the recess each gun leaves when it is out)
     const cut = function (w, d, x, z) {
-      S.add(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), "foamCut", x, CASE.foam + 0.0015, z);
+      S.add(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), "foamCut", x, CASE.foam + 0.005, z);
     };
     for (let i = 0; i < LOADOUT.length; i++) {
       const it = LOADOUT[i], f = guns[it.key].userData.foot;
@@ -441,10 +442,10 @@
     pg.rotation.y = 0.5;
     B.group.add(pg);
     mesh(roundBox(0.07, 0.011, 0.145, 0.0045, 2), mats().black, pg, 0, 0, 0);
-    const scr = new THREE.MeshBasicMaterial({ color: 0x222222 });
+    const scr = new THREE.MeshBasicMaterial({ color: 0x222222, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     scr.toneMapped = false;
     B.ownMats.push(scr);
-    const sm = mesh(new THREE.PlaneGeometry(0.062, 0.128), scr, pg, 0, 0.0058, 0, -Math.PI / 2, 0, 0);
+    const sm = mesh(new THREE.PlaneGeometry(0.062, 0.128), scr, pg, 0, 0.0075, 0, -Math.PI / 2, 0, 0);
     sm.receiveShadow = false;
     B.phone = { g: pg, scr: scr, tex: null, ringing: false, from: "", onAnswer: null, t: 0, base: { x: PHONE_AT.x, z: PHONE_AT.z, ry: 0.5 } };
     phoneScreen("idle");
@@ -489,10 +490,10 @@
   /* ---------------- the TV --------------------------------------------------- */
   function buildTV() {
     const dcx = (DRESSER.x0 + DRESSER.x1) / 2;
-    const scr = new THREE.MeshBasicMaterial({ color: 0xdadada });
+    const scr = new THREE.MeshBasicMaterial({ color: 0xdadada, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     scr.toneMapped = false;
     B.ownMats.push(scr);
-    const m = mesh(new THREE.PlaneGeometry(0.7, 0.394), scr, B.group, dcx + 0.002, DRESSER.top + 0.34, TV_Z, 0, -Math.PI / 2, 0);   // 3 mm proud of the bezel (dcx + 0.005)
+    const m = mesh(new THREE.PlaneGeometry(0.7, 0.394), scr, B.group, dcx - 0.001, DRESSER.top + 0.34, TV_Z, 0, -Math.PI / 2, 0);   // proud of the bezel
     m.receiveShadow = false;
     B.tv = { mesh: m, scr: scr, tex: null, canvas: null, own: true };
     tvIdle();
@@ -697,7 +698,7 @@
       const z = 0.0015 + 0.0012 * i;
       top = z;
       const tex = paperTex(it.canvas);
-      const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, side: THREE.FrontSide });
+      const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -(i + 1), polygonOffsetUnits: -2 });
       const pm = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
       pm.position.set(it.x || 0, it.y || 0, z);
       pm.rotation.z = it.rot || 0;
@@ -791,16 +792,16 @@
     }
     const grp = new THREE.Group();
     const tex = paperTex(c, true);
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 });
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     B.ownMats.push(mat);
     B.ownTex.push(tex);
     if (kind === "paper") {
       // folded in half: a newsprint slab, the top half of the front page up
       mesh(boxGeo(0.3, 0.012, 0.4), mats().newsprint, grp, 0, 0.006, 0);
-      mesh(new THREE.PlaneGeometry(0.29, 0.39), mat, grp, 0, 0.0125, 0, -Math.PI / 2, 0, 0);
+      mesh(new THREE.PlaneGeometry(0.29, 0.39), mat, grp, 0, 0.016, 0, -Math.PI / 2, 0, 0);
     } else {
       mesh(boxGeo(0.22, 0.004, 0.1375), mats().newsprint, grp, 0, 0.002, 0);
-      mesh(new THREE.PlaneGeometry(0.22, 0.1375), mat, grp, 0, 0.0045, 0, -Math.PI / 2, 0, 0);
+      mesh(new THREE.PlaneGeometry(0.22, 0.1375), mat, grp, 0, 0.008, 0, -Math.PI / 2, 0, 0);
     }
     grp.traverse(function (o) { o.receiveShadow = true; o.castShadow = false; });
     return { g: grp, canvas: c };
@@ -916,8 +917,24 @@
     };
     return B.room;
   }
+  function isMotelDown(lot, b) {
+    const bb = b || (lot && lot.building) || null;
+    const g0 = bb && bb.group;
+    const rb = g0 && g0.userData && g0.userData.bld;
+    if (CBZ.isBuildingDown) {
+      if (CBZ.isBuildingDown(lot, bb)) return true;
+      if (rb && rb !== bb && CBZ.isBuildingDown(lot, rb)) return true;
+    }
+    if (lot && lot.demolished) return true;
+    if (bb && (bb._tornDown || bb.fallen)) return true;
+    if (rb && (rb._tornDown || rb.fallen)) return true;
+    if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
+    if (g0 && !g0.visible && !g0._cbzFarcullHid) return true;
+    return false;
+  }
   function ensure3D() {
     if (!ensureAnchor() || !B) return null;
+    if (isMotelDown(B.lot, B.lot && B.lot.building)) return null;
     if (B.built3D) return B.room;
     const A = arena();
     if (!A || A.root !== B.root) return null;
@@ -1438,12 +1455,17 @@
   function tick(dt) {
     if (!playing()) return;
     const curRoot = arena() && arena().root;
+    if (B && isMotelDown(B.lot, B.lot && B.lot.building)) {
+      if (B.built3D) disposeBuilt();
+      else if (B.group) B.group.visible = false;
+      return;
+    }
     if (!B || B.root !== curRoot || !B.built3D) {
       if (CBZ.isMobileDevice) {
         if ((_waitT -= (dt || 0.016)) > 0) return;
         _waitT = 0.5;
         if (!B || B.root !== curRoot) ensureAnchor();
-        if (!B) return;
+        if (!B || isMotelDown(B.lot, B.lot && B.lot.building)) return;
         if (!isHitmanOrigin() && !nearMotel(B.ox, B.gy, B.oz)) return;
         ensure3D();
       } else {
@@ -1451,12 +1473,13 @@
         if (S && S.stream && (_waitT -= (dt || 0.016)) > 0) return;       // checked twice a second
         _waitT = 0.5;
         const lot = S && S.stream && S.keepR ? motelLot() : null, pl0 = P();
+        if (lot && isMotelDown(lot, lot.building)) return;
         const door = lot && lot.building && lot.building.door;
         if (door && pl0 && pl0.pos && Math.hypot(pl0.pos.x - door.x, pl0.pos.z - door.z) > S.keepR()) return;
         ensure3D();
       }
     }
-    if (!B || !B.built3D) return;
+    if (!B || !B.built3D || isMotelDown(B.lot, B.lot && B.lot.building)) return;
     regVerbs();
     dt = Math.min(0.1, dt || 0.016);
     const pl = P();
@@ -1510,7 +1533,7 @@
       if (d.t >= d.dur) continue;
       d.t = Math.min(d.dur, d.t + dt);
       const e = ease(d.t / d.dur);
-      d.g.position.set(d.from.x + (d.to.x - d.from.x) * e, 0.006, d.from.z + (d.to.z - d.from.z) * e);
+      d.g.position.set(d.from.x + (d.to.x - d.from.x) * e, 0.014, d.from.z + (d.to.z - d.from.z) * e);
       d.g.rotation.y = d.ry0 + (d.ry1 - d.ry0) * e;
       if (d.t >= d.dur && CBZ.sfx) { try { CBZ.sfx("whoosh"); } catch (e2) {} }
     }
@@ -1556,6 +1579,16 @@
     if (B.syncT <= 0) { B.syncT = 0.5; syncCase(); syncCloset(); }
   }
   if (CBZ.onUpdate) CBZ.onUpdate(39.4, tick);
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
+    if (!B) return;
+    const refB = realB || b || (lot && lot.building);
+    const sameB = function (b1, b2) { return b1 && b2 && (b1 === b2 || (Math.abs((b1.ox || 0) - (b2.ox || 0)) < 0.05 && Math.abs((b1.oz || 0) - (b2.oz || 0)) < 0.05)); };
+    const hit = (lot && B.lot === lot) || (B.lot && B.lot.building && (sameB(B.lot.building, b) || sameB(B.lot.building, realB))) ||
+      (refB && Math.abs(B.ox - (refB.ox != null ? refB.ox : (lot ? lot.cx : 0))) <= (refB.w || 30) * 0.5 + 2 &&
+        Math.abs(B.oz - (refB.oz != null ? refB.oz : (lot ? lot.cz : 0))) <= (refB.d || 30) * 0.5 + 2) ||
+      isMotelDown(B.lot, B.lot && B.lot.building);
+    if (hit) disposeBuilt();
+  });
 
   /* ================================================================
      THE PUBLIC FACE

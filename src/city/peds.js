@@ -3658,6 +3658,34 @@
       if (i >= 0) sleepPed(p, i, REC_CLS_AMBIENT);
     }
   });
+  function isVendorHostDown(lot, b) {
+    const bb = b || (lot && lot.building) || null;
+    const g0 = bb && bb.group;
+    const rb = g0 && g0.userData && g0.userData.bld;
+    if (CBZ.isBuildingDown) {
+      if (CBZ.isBuildingDown(lot, bb)) return true;
+      if (rb && rb !== bb && CBZ.isBuildingDown(lot, rb)) return true;
+    }
+    if (lot && lot.demolished) return true;
+    if (bb && (bb._tornDown || bb.fallen)) return true;
+    if (rb && (rb._tornDown || rb.fallen)) return true;
+    if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
+    if (g0 && !g0.visible && !g0._cbzFarcullHid) return true;
+    return false;
+  }
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
+    const A = pedArena();
+    const shops = A && A.shopLots;
+    if (!shops || !shops.length) return;
+    const sameB = function (b1, b2) { return b1 && b2 && (b1 === b2 || (Math.abs((b1.ox || 0) - (b2.ox || 0)) < 0.05 && Math.abs((b1.oz || 0) - (b2.oz || 0)) < 0.05)); };
+    for (let i = 0; i < shops.length; i++) {
+      const sl = shops[i], sb = sl && sl.building;
+      if (!sl || !sb) continue;
+      if ((lot && sl === lot) || sameB(sb, b) || sameB(sb, realB) || isVendorHostDown(sl, sb)) {
+        if (sb.vendor && !sb.vendor.dead) { removeVendor(sb.vendor); sb.vendor = null; }
+      }
+    }
+  });
   CBZ.onUpdate(35.4, function () {
     if (!CBZ.CONFIG.LAZY_VENDORS) return;
     if (CBZ.game && CBZ.game.mode !== "city") return;
@@ -3674,7 +3702,11 @@
     const SCAN = Math.min(n, 64);
     for (let k = 0; k < SCAN; k++) {
       const lot = shops[(_vendScan + k) % n];
-      const b = lot && lot.building; if (!b || !b.vendorSpot || lot.demolished) continue;
+      const b = lot && lot.building; if (!b || !b.vendorSpot) continue;
+      if (isVendorHostDown(lot, b)) {
+        if (b.vendor && !b.vendor.dead) { removeVendor(b.vendor); b.vendor = null; }
+        continue;
+      }
       const vs = b.vendorSpot;
       const dx = vs.x - P.pos.x, dz = vs.z - P.pos.z, d2 = dx * dx + dz * dz;
       // (the pumps and a boarding house's front desk never shut)

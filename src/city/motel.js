@@ -602,6 +602,9 @@
     for (const k of ["machines", "signMotel", "signVacancy", "signBoard", "signOffice", "signIce"]) M[k].emissiveMap = M[k].map;
     // paint lies on the ground: pulled forward so it never fights the asphalt from a distance
     M.paintLine.polygonOffset = true; M.paintLine.polygonOffsetFactor = -2; M.paintLine.polygonOffsetUnits = -4;
+    for (const k of ["carpet", "bathFloor", "vinyl", "plaques", "machines", "signMotel", "signVacancy", "signBoard", "signOffice", "signIce", "tvOff", "dresserFace", "print", "foamCut"]) {
+      if (M[k]) { M[k].polygonOffset = true; M[k].polygonOffsetFactor = -1; M[k].polygonOffsetUnits = -2; }
+    }
     M.blinds.map.repeat.set(1, 1);
     M.string._shared = M.glass._shared = M.sunStripes._shared = true;
     return M;
@@ -891,11 +894,11 @@
   function unitShell(S) {
     const HX = U.HX, HZ = U.HZ, IH = U.IH, PZ = U.PZ, PT = U.PT, BX = U.BX, AX = U.AX, WT = U.WT;
     const D = U.DOOR, W = U.WIN, BD = U.BDOOR;
-    // floors
-    S.add(flatGeo(-HX, HX, PZ, HZ), "carpet", 0, 0.004, 0);
-    S.add(flatGeo(AX, HX, -HZ, PZ), "carpet", 0, 0.004, 0);
-    S.add(flatGeo(-HX, BX, -HZ, PZ - PT), "bathFloor", 0, 0.004, 0);
-    S.box("steel", PT + 0.02, 0.008, BD.z1 - BD.z0, BX + PT / 2, 0.006, (BD.z0 + BD.z1) / 2);        // the bathroom threshold
+    // floors (>= 12 mm over concrete slab to prevent z-fighting)
+    S.add(flatGeo(-HX, HX, PZ, HZ), "carpet", 0, 0.012, 0);
+    S.add(flatGeo(AX, HX, -HZ, PZ), "carpet", 0, 0.012, 0);
+    S.add(flatGeo(-HX, BX, -HZ, PZ - PT), "bathFloor", 0, 0.012, 0);
+    S.box("steel", PT + 0.02, 0.008, BD.z1 - BD.z0, BX + PT / 2, 0.014, (BD.z0 + BD.z1) / 2);        // the bathroom threshold
     // ceiling
     S.add(flatGeo(-HX, HX, -HZ, HZ, true), "ceiling", 0, IH, 0);
     // the bedroom's paper
@@ -1135,11 +1138,11 @@
     const dcx = (DR.x0 + DR.x1) / 2, dcz = (DR.z0 + DR.z1) / 2, dl = DR.z1 - DR.z0;
     S.rbox("walnut", DR.x1 - DR.x0, DR.top - 0.06, dl, 0.012, dcx, (DR.top - 0.06) / 2 + 0.06, dcz);
     S.box("black", 0.44, 0.06, dl - 0.06, dcx + 0.02, 0.03, dcz);
-    S.add(planeGeo(dl - 0.04, DR.top - 0.1), "dresserFace", DR.x0 - 0.001, (DR.top - 0.1) / 2 + 0.07, dcz, 0, -Math.PI / 2, 0);
+    S.add(planeGeo(dl - 0.04, DR.top - 0.1), "dresserFace", DR.x0 - 0.005, (DR.top - 0.1) / 2 + 0.07, dcz, 0, -Math.PI / 2, 0);
     S.box("black", 0.2, 0.012, 0.28, dcx, DR.top + 0.006, LAY.TV_Z);
     S.box("black", 0.04, 0.12, 0.05, dcx + 0.02, DR.top + 0.06, LAY.TV_Z);
     S.rbox("black", 0.05, 0.44, 0.76, 0.012, dcx + 0.03, DR.top + 0.34, LAY.TV_Z);
-    if (!o.story) S.add(new THREE.PlaneGeometry(0.7, 0.394), "tvOff", dcx + 0.002, DR.top + 0.34, LAY.TV_Z, 0, -Math.PI / 2, 0);
+    if (!o.story) S.add(new THREE.PlaneGeometry(0.7, 0.394), "tvOff", dcx - 0.001, DR.top + 0.34, LAY.TV_Z, 0, -Math.PI / 2, 0);
     // ---- the table under the window and its chair ----
     S.rbox("oak", TB.w, 0.035, TB.d, 0.01, TB.x, TB.top - 0.018, TB.z);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
@@ -1202,7 +1205,7 @@
     const u0 = c[0] / 4, u1 = (c[0] + span) / 4, v1 = 1 - c[1] / 8, v0 = 1 - (c[1] + 1) / 8;
     const co = Math.cos(ry || 0), si = Math.sin(ry || 0);
     S.box("black", w + 0.012, h + 0.012, 0.008, x, y, z, 0, ry || 0, 0);
-    S.add(panelGeo(w, h, u0, v0, u1, v1), "plaques", x + si * 0.0055, y, z + co * 0.0055, 0, ry || 0, 0);
+    S.add(panelGeo(w, h, u0, v0, u1, v1), "plaques", x + si * 0.01, y, z + co * 0.01, 0, ry || 0, 0);
   }
   /* A room door's leaf, drawn round its hinge: the origin is the hinge line
      at the floor, the leaf runs to -x, its outside face looks +z. The slab,
@@ -1503,7 +1506,7 @@
       wsolid(cx0, d1, ax0, OZ, -0.4, H + 0.3);
       // the hanging sign across the opening
       S.box("post", 1.5, 0.34, 0.06, mid, H - 0.3, OZ - 0.1);
-      S.add(panelGeo(1.42, 0.28, 0, 0, 1, 1), "signIce", mid, H - 0.3, OZ - 0.068);
+      S.add(panelGeo(1.42, 0.28, 0, 0, 1, 1), "signIce", mid, H - 0.3, OZ - 0.058);
       for (const s of [-1, 1]) S.box("steel", 0.02, 0.14, 0.02, mid + s * 0.6, H - 0.07, OZ - 0.1);
       // the laundry's door in the side wall: real framed opening + hinged swinging leaf
       S.box("trim", WT + 0.03, 2.1, 0.07, cx0 + WT / 2, 1.05, d0 - 0.035); S.box("trim", WT + 0.03, 2.1, 0.07, cx0 + WT / 2, 1.05, d1 + 0.035);
@@ -1520,14 +1523,14 @@
         S.rbox("iceWhite", 0.54, 0.7, 0.05, 0.015, ix + s * 0.29, 0.75, iz + 0.385, -0.1, 0, 0);
         S.box("steel", 0.03, 0.22, 0.03, ix + s * 0.08, 0.8, iz + 0.43);
       }
-      S.add(panelGeo(1.0, 0.5, 320 / 512, 1 - 290 / 512, 1, 1), "machines", ix, 1.38, iz + 0.372);
+      S.add(panelGeo(1.0, 0.5, 320 / 512, 1 - 290 / 512, 1, 1), "machines", ix, 1.38, iz + 0.382);
       S.box("grille", 1.1, 0.14, 0.02, ix, 1.78, iz + 0.36);
       wsolid(ix - 0.6, iz - 0.37, ix + 0.6, iz + 0.42, 0, 1.75, { noStep: true });
       // the soda machine: a cabinet, the lit front, the coin plate, the chute
       const sx = cx1 - 0.6, sz = back + 0.44;
       S.rbox("machineRed", 0.92, 1.83, 0.8, 0.025, sx, 0.94, sz);
       S.box("black", 0.8, 0.05, 0.7, sx, 0.025, sz);
-      S.add(panelGeo(0.8, 1.42, 0, 0, 192 / 512, 1), "machines", sx - 0.03, 1.06, sz + 0.402);
+      S.add(panelGeo(0.8, 1.42, 0, 0, 192 / 512, 1), "machines", sx - 0.03, 1.06, sz + 0.412);
       S.box("black", 0.5, 0.16, 0.03, sx - 0.05, 0.22, sz + 0.4);
       S.box("steel", 0.09, 0.3, 0.02, sx + 0.38, 1.1, sz + 0.405);
       wsolid(sx - 0.46, sz - 0.4, sx + 0.46, sz + 0.42, 0, 1.85, { noStep: true });
@@ -1581,9 +1584,9 @@
       osolid(DO.x1 - 0.06, hz - lw, DO.x1 + 0.02, hz, 0, DO.h);
       // the sign over the door, the hours on the glass
       S.box("fascia", 1.5, 0.42, 0.1, (DO.x0 + DO.x1) / 2, 2.42, ez + 0.06);
-      S.add(panelGeo(1.44, 0.36, 0, 0, 1, 1), "signOffice", (DO.x0 + DO.x1) / 2, 2.42, ez + 0.112);
+      S.add(panelGeo(1.44, 0.36, 0, 0, 1, 1), "signOffice", (DO.x0 + DO.x1) / 2, 2.42, ez + 0.122);
       S.box("black", 0.7, 0.2, 0.05, swx, 2.0, ez - 0.09);
-      S.add(panelGeo(0.66, 0.165, 0, 0, 1, 1), "signVacancy", swx, 2.0, ez - 0.063);
+      S.add(panelGeo(0.66, 0.165, 0, 0, 1, 1), "signVacancy", swx, 2.0, ez - 0.053);
       // the court wall (the night window) and the wall on the side street (a window)
       const NW = o.row ? null : { z0: -2.25, z1: -0.95, y0: 1.0, y1: 2.0 }, RW = { z0: 0.5, z1: 2.1, y0: 0.95, y1: 2.05 };
       const cx = ex - T / 2, rx = -ex + T / 2;
@@ -1607,7 +1610,7 @@
       else S.box("plaster", 2 * hx, H, WT - 0.02, 0, H / 2, -hz - WT / 2);
       osolid(-ex, -ez, ex, -hz, -0.4, H + 0.3);
       // ---- inside ----
-      S.add(flatGeo(-hx, hx, -hz, hz), "vinyl", 0, 0.004, 0);
+      S.add(flatGeo(-hx, hx, -hz, hz), "vinyl", 0, 0.012, 0);
       S.add(flatGeo(-hx, hx, -hz, hz, true), "ceiling", 0, OH, 0);
       wz(S, "officePaint", -hx, hx, 0, OH, -hz, 1);
       wx(S, "officePaint", -hz, RW.z0, 0, OH, -hx, 1); wx(S, "officePaint", RW.z0, RW.z1, 0, RW.y0, -hx, 1); wx(S, "officePaint", RW.z0, RW.z1, RW.y1, OH, -hx, 1); wx(S, "officePaint", RW.z1, hz, 0, OH, -hx, 1);
@@ -1789,9 +1792,9 @@
       S.rbox("black", 0.3, 0.5, 2.0, 0.03, 0, 4.36, 0);
       S.rbox("post", 0.22, 1.2, 2.6, 0.03, 0, 3.4, 0);
       for (const s of [-1, 1]) {
-        S.add(panelGeo(3.1, 1.42, 0, 0, 1, 1), "signMotel", s * 0.185, 5.5, 0, 0, s * Math.PI / 2, 0);
-        S.add(panelGeo(1.86, 0.4, 0, 0, 1, 1), "signVacancy", s * 0.155, 4.36, 0, 0, s * Math.PI / 2, 0);
-        S.add(panelGeo(2.44, 1.08, 0, 0, 1, 1), "signBoard", s * 0.115, 3.4, 0, 0, s * Math.PI / 2, 0);
+        S.add(panelGeo(3.1, 1.42, 0, 0, 1, 1), "signMotel", s * 0.192, 5.5, 0, 0, s * Math.PI / 2, 0);
+        S.add(panelGeo(1.86, 0.4, 0, 0, 1, 1), "signVacancy", s * 0.162, 4.36, 0, 0, s * Math.PI / 2, 0);
+        S.add(panelGeo(2.44, 1.08, 0, 0, 1, 1), "signBoard", s * 0.122, 3.4, 0, 0, s * Math.PI / 2, 0);
       }
       // the arrow: a bent band of sheet metal over the cabinet, a bulb every 30 cm
       const pts = [[-1.9, 0.5], [0.6, 0.5], [0.6, 0.85], [1.9, 0.0], [0.6, -0.85], [0.6, -0.5], [-1.9, -0.5]];
@@ -2285,12 +2288,48 @@
   // the hitman's room is in its bay (true) or gone from it (false)
   CBZ.cityMotelRoom = function (built) { if (MOTEL) standIn(MOTEL, !built); };
 
+  function isMotelHostDown(M) {
+    if (!M) return false;
+    const lot = M.lot || null;
+    const b = lot && lot.building;
+    const g0 = b && b.group;
+    const rb = g0 && g0.userData && g0.userData.bld;
+    if (CBZ.isBuildingDown) {
+      if (CBZ.isBuildingDown(lot, b)) return true;
+      if (rb && rb !== b && CBZ.isBuildingDown(lot, rb)) return true;
+    }
+    if (lot && lot.demolished) return true;
+    if (b && (b._tornDown || b.fallen)) return true;
+    if (rb && (rb._tornDown || rb.fallen)) return true;
+    if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
+    if (M.group && M.group.userData && M.group.userData._cbzDown) return true;
+    return false;
+  }
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
+    const M = MOTEL;
+    if (!M) return;
+    const mb = M.lot && M.lot.building;
+    const sameB = function (b1, b2) { return b1 && b2 && (b1 === b2 || (Math.abs((b1.ox || 0) - (b2.ox || 0)) < 0.05 && Math.abs((b1.oz || 0) - (b2.oz || 0)) < 0.05)); };
+    const refB = realB || b || (lot && lot.building);
+    const hit = (lot && M.lot === lot) || (mb && (sameB(mb, b) || sameB(mb, realB))) ||
+      (refB && Math.abs(M.x - (refB.ox != null ? refB.ox : (lot ? lot.cx : 0))) <= (refB.w || 30) * 0.5 + 2 &&
+        Math.abs(M.z - (refB.oz != null ? refB.oz : (lot ? lot.cz : 0))) <= (refB.d || 30) * 0.5 + 2) ||
+      isMotelHostDown(M);
+    if (hit) unbuild();
+  });
+
   /* Somebody is staying here: a few cars in the bays, once the city's own
      kerbs are parked (city/vehicles.js). They are the game's cars, parked. */
   let parkT = 0;
   if (CBZ.onUpdate) CBZ.onUpdate(39.3, function (dt) {
     const M = MOTEL;
     if (!M) return;
+    if (isMotelHostDown(M)) {
+      if (M.group) M.group.visible = false;
+      if (M.inside) M.inside.visible = false;
+      unbuild();
+      return;
+    }
     // the rooms next door are furnished, and drawn only when somebody could see into one
     const pl = CBZ.player;
     if (M.inside && pl && pl.pos) M.inside.visible = (pl.pos.y || 0) < 30 && Math.hypot(pl.pos.x - M.x, pl.pos.z - M.z) < 85;

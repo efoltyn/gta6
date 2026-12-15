@@ -1911,8 +1911,51 @@
     }
   }
 
+  function isHostDown(lot, b) {
+    const bb = b || (lot && lot.building) || null;
+    const g0 = bb && bb.group;
+    const rb = g0 && g0.userData && g0.userData.bld;
+    if (CBZ.isBuildingDown) {
+      if (CBZ.isBuildingDown(lot, bb)) return true;
+      if (rb && rb !== bb && CBZ.isBuildingDown(lot, rb)) return true;
+    }
+    if (lot && lot.demolished) return true;
+    if (bb && (bb._tornDown || bb.fallen)) return true;
+    if (rb && (rb._tornDown || rb.fallen)) return true;
+    if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
+    if (g0 && !g0.visible && !g0._cbzFarcullHid) return true;
+    return false;
+  }
+  const _regHostCache = new WeakMap();
+  function findRegHostLot(r) {
+    if (!r) return null;
+    if (r.lot) return r.lot;
+    if (_regHostCache.has(r)) return _regHostCache.get(r);
+    const A = CBZ.city && CBZ.city.arena;
+    let hit = null;
+    if (A) {
+      for (const arr of [A.shopLots, A.lots]) {
+        if (!arr || hit) continue;
+        for (let i = 0; i < arr.length; i++) {
+          const L = arr[i], b = L && L.building;
+          if (!L || !b) continue;
+          const cx = b.ox != null ? b.ox : L.cx, cz = b.oz != null ? b.oz : L.cz;
+          const hw = (b.w || L.w || 14) * 0.5 + 1.5, hd = (b.d || L.d || 14) * 0.5 + 1.5;
+          if (Math.abs(r.x - cx) <= hw && Math.abs(r.z - cz) <= hd) { hit = L; break; }
+        }
+      }
+    }
+    if (hit) _regHostCache.set(r, hit);
+    return hit;
+  }
+  function isRegDown(r) {
+    if (!r) return true;
+    const hl = findRegHostLot(r);
+    return !!(hl && isHostDown(hl, hl.building));
+  }
+
   function popRegister(rec, fromShot) {
-    if (!rec) return false;
+    if (!rec || isRegDown(rec)) return false;
     if (!rec.mesh && window.THREE) {
       const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
       if (root) {
@@ -1980,7 +2023,7 @@
     if (A && A.shopLots) {
       for (let i = 0; i < A.shopLots.length; i++) {
         const lot = A.shopLots[i], b = lot && lot.building;
-        if (!b || lot.demolished || !canRobTill(lot.kind)) continue;
+        if (!b || isHostDown(lot, b) || !canRobTill(lot.kind)) continue;
         const cx = b.ox != null ? b.ox : lot.cx, cz = b.oz != null ? b.oz : lot.cz;
         const hw = (b.w || lot.w || 14) / 2 + 2.5, hd = (b.d || lot.d || 14) / 2 + 2.5;
         if (Math.abs(x - cx) > hw || Math.abs(z - cz) > hd) continue;
@@ -2091,7 +2134,7 @@
     if (A.shopLots) {
       for (let i = 0; i < A.shopLots.length; i++) {
         const lot = A.shopLots[i];
-        if (!lot || lot.demolished || !canRobTill(lot.kind)) continue;
+        if (!lot || isHostDown(lot, lot.building) || !canRobTill(lot.kind)) continue;
         const dx = (lot.cx || 0) - px, dz = (lot.cz || 0) - pz;
         if (dx * dx + dz * dz < (REG_IN + 12) * (REG_IN + 12)) resolveLotRegister(lot);
       }
@@ -2110,13 +2153,31 @@
     }
     for (let i = REG_SITES.length - 1; i >= 0; i--) {
       const r = REG_SITES[i];
-      if (r.lot && r.lot.demolished) { disposeRegMesh(r); REG_SITES.splice(i, 1); continue; }
+      if (isRegDown(r)) { disposeRegMesh(r); if (r.lot && r.lot._regSite === r) r.lot._regSite = null; REG_SITES.splice(i, 1); continue; }
       const dx = r.x - px, dz = r.z - pz, d2 = dx * dx + dz * dz;
       if (!r.mesh && d2 < REG_IN * REG_IN && root && window.THREE) {
         buildDrawerRig(r);
         if (r.mesh) { root.add(r.mesh); syncRegVisual(r); }
       } else if (r.mesh && d2 > REG_OUT * REG_OUT) {
         disposeRegMesh(r);
+      }
+    }
+  });
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
+    const refB = realB || b || (lot && lot.building);
+    const sameB = function (b1, b2) { return b1 && b2 && (b1 === b2 || (Math.abs((b1.ox || 0) - (b2.ox || 0)) < 0.05 && Math.abs((b1.oz || 0) - (b2.oz || 0)) < 0.05)); };
+    for (let i = REG_SITES.length - 1; i >= 0; i--) {
+      const r = REG_SITES[i];
+      const hl = findRegHostLot(r);
+      const hb = hl && hl.building;
+      const match = (lot && hl === lot) || (hb && (sameB(hb, b) || sameB(hb, realB))) ||
+        (refB && Math.abs(r.x - (refB.ox != null ? refB.ox : (lot ? lot.cx : 0))) <= (refB.w || 16) * 0.5 + 2 &&
+          Math.abs(r.z - (refB.oz != null ? refB.oz : (lot ? lot.cz : 0))) <= (refB.d || 16) * 0.5 + 2) ||
+        isRegDown(r);
+      if (match) {
+        disposeRegMesh(r);
+        if (r.lot && r.lot._regSite === r) r.lot._regSite = null;
+        REG_SITES.splice(i, 1);
       }
     }
   });

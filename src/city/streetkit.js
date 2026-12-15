@@ -730,29 +730,29 @@
   function look(THREE) {
     if (_look) return _look;
     const footTex = texOf(THREE, footwayCanvas());
-    const footMat = new THREE.MeshLambertMaterial({ map: footTex, vertexColors: true });
+    const footMat = new THREE.MeshLambertMaterial({ map: footTex, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 });
     const kerbTex = texOf(THREE, kerbCanvas());
     const kerbMat = new THREE.MeshLambertMaterial({ map: kerbTex, vertexColors: true });
     const tactTex = texOf(THREE, tactileCanvas());
-    const tactMat = new THREE.MeshLambertMaterial({ map: tactTex, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 });
+    const tactMat = new THREE.MeshLambertMaterial({ map: tactTex, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
     // the 6 m footway canvas repeats its stains; city/cityground.js lays
     // world-space blots, gum and a 13/41 m mottle over it (and rain)
     if (CBZ.cityGround && CBZ.cityGround.dressPaving) CBZ.cityGround.dressPaving(footMat);
     function paintMat(r, g, b) {
-      const m = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+      const m = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -5 });
       m.color.setRGB(r, g, b);                   // LINEAR paint albedo, set explicitly
       if (CBZ.roadPaintWear) CBZ.roadPaintWear(m);
       return m;
     }
     const white = paintMat(0.60, 0.61, 0.60), yellow = paintMat(0.62, 0.40, 0.05);
     const ironTex = texOf(THREE, ironCanvas(), false);
-    const ironMat = new THREE.MeshLambertMaterial({ map: ironTex, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -5 });
+    const ironMat = new THREE.MeshLambertMaterial({ map: ironTex, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 });
     const grimeTex = texOf(THREE, grimeCanvas(), false);
     const grimeMat = new THREE.MeshBasicMaterial({ map: grimeTex, fog: false, toneMapped: false, depthWrite: false,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor,
       // keep the canvas's own alpha, or the grime shows the page through as a pale patch
       blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 });
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -7 });
     [footMat, kerbMat, tactMat, white, yellow, ironMat].forEach(function (m) { if (CBZ.terrainFogScale) CBZ.terrainFogScale(m, 0.10); });
     _look = { footMat, kerbMat, kerbTex, tactMat, white, yellow, ironMat, grimeMat };
     return _look;
@@ -1618,7 +1618,7 @@
       }
       const g = red.geo(THREE, true);
       if (!g) return null;
-      const m = new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+      const m = new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -5 });
       m.color.setRGB(0.42, 0.035, 0.03);
       return finish(tag + "-red-kerb", g, m, { decal: true, order: 1 });
     }

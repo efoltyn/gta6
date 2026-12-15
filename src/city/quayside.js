@@ -122,6 +122,8 @@
       A.box(p[0], y, p[1], horiz ? l : t, h, horiz ? t : l, col);
     };
     const ext = opt.ext || 0;
+    const ext0 = opt.ext0 != null ? opt.ext0 : ext;
+    const ext1 = opt.ext1 != null ? opt.ext1 : ext;
     // REACH: the ground the continent draws at the water's edge is a sand
     // slope that runs a few metres past the field's waterline before it goes
     // under. A quay does not stand behind a beach: its deck runs out over
@@ -142,8 +144,8 @@
     // the coping course on the water's edge (covers the apron's last metre)
     {
       const c0 = wq - out * 0.6, c1 = wq + out * (1.1 + reach);
-      const n = Math.max(1, Math.round((len + 2 * ext) / 1.6));
-      const b0 = a0 - ext, L = len + 2 * ext;
+      const b0 = a0 - ext0, L = len + ext0 + ext1;
+      const n = Math.max(1, Math.round(L / 1.6));
       for (let k = 0; k < n; k++) {
         const s0 = b0 + k * L / n, s1 = b0 + (k + 1) * L / n;
         B((s0 + s1) / 2, 0.0, (c0 + c1) / 2, s1 - s0 - 0.02, 0.2, Math.abs(c1 - c0), (k % 3) ? PAL.cope2 : PAL.cope);
@@ -246,12 +248,15 @@
       let out;
       if (horiz) out = Math.abs(r.z0 - S.ES) < 0.5 ? -1 : 1;
       else out = Math.abs(r.x0 - S.EW) < 0.5 ? -1 : 1;
-      // the four corner runs reach the corner: let the coping close it
+      // the four corner runs reach the corner: horizontal runs close the corner
+      // square, vertical runs butt cleanly against them without overlapping
       const a0 = horiz ? Math.min(r.x0, r.x1) : Math.min(r.z0, r.z1);
       const a1 = horiz ? Math.max(r.x0, r.x1) : Math.max(r.z0, r.z1);
-      const atCorner = horiz ? (Math.abs(a0 - S.EW) < 1 || Math.abs(a1 - S.EE) < 1) : (Math.abs(a0 - S.ES) < 1 || Math.abs(a1 - S.EN) < 1);
-      const ext = atCorner ? 7.1 : 0;
-      quayEdge(A, r, out, { parapet: true, waterOff: WOFF, reach: REACH, bollard: 16, ladder: 52, ext: ext, plats: plats });
+      const at0 = horiz ? Math.abs(a0 - S.EW) < 1 : Math.abs(a0 - S.ES) < 1;
+      const at1 = horiz ? Math.abs(a1 - S.EE) < 1 : Math.abs(a1 - S.EN) < 1;
+      const eLen = horiz ? (WOFF + 1.1 + REACH) : (WOFF - 0.6);
+      const ext0 = at0 ? eLen : 0, ext1 = at1 ? eLen : 0;
+      quayEdge(A, r, out, { parapet: true, waterOff: WOFF, reach: REACH, bollard: 16, ladder: 52, ext0: ext0, ext1: ext1, plats: plats });
       // the deck from just inside the water line to the face, and the face
       const line = horiz ? r.z0 : r.x0, wq = line + out * WOFF;
       const d0 = wq - out * 0.5, d1 = wq + out * (1.0 + REACH);          // deck band, across
@@ -260,8 +265,8 @@
       // every deck test allows round a deck, in the water
       const f0 = wq + out * (0.1 + REACH), f1 = wq + out * (1.3 + REACH);
       const lo = Math.min(d0, d1), hi = Math.max(d0, d1), flo = Math.min(f0, f1), fhi = Math.max(f0, f1);
-      if (horiz) { deckLink(city, a0 - ext, a1 + ext, lo, hi, "Downtown Quay Link"); faceSolid(a0 - ext, a1 + ext, flo, fhi); }
-      else { deckLink(city, lo, hi, a0 - ext, a1 + ext, "Downtown Quay Link"); faceSolid(flo, fhi, a0 - ext, a1 + ext); }
+      if (horiz) { deckLink(city, a0 - ext0, a1 + ext1, lo, hi, "Downtown Quay Link"); faceSolid(a0 - ext0, a1 + ext1, flo, fhi); }
+      else { deckLink(city, lo, hi, a0 - ext0, a1 + ext1, "Downtown Quay Link"); faceSolid(flo, fhi, a0 - ext0, a1 + ext1); }
     }
     // ---- 2) the annex quay, promenade and kerb -------------------------------
     const AX = city.annex, QX = isFinite(CBZ.cityAnnexQuayX) ? CBZ.cityAnnexQuayX : (city.maxX + 73);
@@ -309,13 +314,18 @@
           }
         }
       }
-      // the kerb round the rest of the district's edge
+      // the kerb round the rest of the district's edge (trimmed between vertex posts)
       const O = CBZ.annexOutline();
+      const kerbCaps = new Set();
       for (let i = 0; i < O.length; i++) {
         const a = O[i], b = O[(i + 1) % O.length];
         if (Math.abs(a[0] - QX) < 0.5 && Math.abs(b[0] - QX) < 0.5) continue;   // the quay side
         const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
-        A.box((a[0] + b[0]) / 2, 0.06, (a[1] + b[1]) / 2, L + 0.3, 0.16, 0.3, PAL.kerb, -Math.atan2(dz, dx));
+        if (L > 0.32) A.box((a[0] + b[0]) / 2, 0.06, (a[1] + b[1]) / 2, L - 0.3, 0.16, 0.3, PAL.kerb, -Math.atan2(dz, dx));
+        for (const p of [a, b]) {
+          const k = Math.round(p[0] * 100) + "," + Math.round(p[1] * 100);
+          if (!kerbCaps.has(k)) { kerbCaps.add(k); A.cyl(p[0], -0.02, p[1], 0.15, 0.15, 0.16, 8, PAL.kerb); }
+        }
         if (L > 1e-6) {
           const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, ux = dx / L, uz = dz / L, hl = L / 2 + 0.15, hw = 0.15;
           const ex = Math.abs(ux) * hl + Math.abs(uz) * hw, ez = Math.abs(uz) * hl + Math.abs(ux) * hw;

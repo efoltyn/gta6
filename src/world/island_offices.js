@@ -197,9 +197,17 @@
       CBZ.gpuOnlyAttrs(m.geometry, ["normal", "color"]);
     }
   }
+  function isIslandBldDown(b) {
+    if (!b) return false;
+    if (b.fallen || b._tornDown) return true;
+    if (CBZ.isBuildingDown && CBZ.isBuildingDown(null, b)) return true;
+    const g0 = b.group;
+    if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
+    return false;
+  }
   function buildLazyFloor(rec, k) {
-    const b = rec.b, IV = CBZ.islandVenue, FIT = CBZ.islandFit;
-    if (!rec || rec.disposed || rec.built.has(k) || k < 1 || k >= rec.n || !b || b.fallen || !b.group || !IV || !FIT) return false;
+    const b = rec && rec.b, IV = CBZ.islandVenue, FIT = CBZ.islandFit;
+    if (!rec || rec.disposed || rec.built.has(k) || k < 1 || k >= rec.n || !b || isIslandBldDown(b) || !b.group || !IV || !FIT) return false;
     rec.built.add(k);
     try { IV.clear(b, k); } catch (e) {}
     const c0 = CBZ.colliders ? CBZ.colliders.length : 0;
@@ -352,7 +360,7 @@
     const elevs = (A && A.elevators) || [];
     for (let i = 0; i < lazyOffices.length; i++) {
       const rec = lazyOffices[i], b = rec.b;
-      if (rec.disposed || !b || b.fallen || rec.built.size >= rec.n) continue;
+      if (rec.disposed || !b || isIslandBldDown(b) || rec.built.size >= rec.n) continue;
       const dx = Math.max(0, Math.abs(px - b.x) - (b.w || 12) / 2);
       const dz = Math.max(0, Math.abs(pz - b.z) - (b.d || 12) / 2);
       const d = Math.hypot(dx, dz);
@@ -381,5 +389,13 @@
   });
 
   if (CBZ.islandVenue && CBZ.islandVenue.on) CBZ.islandVenue.on("office", fitOffice);
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (_lot, b, realB) {
+    const sameB = function (b1, b2) { return b1 && b2 && (b1 === b2 || (Math.abs((b1.ox || 0) - (b2.ox || 0)) < 0.05 && Math.abs((b1.oz || 0) - (b2.oz || 0)) < 0.05)); };
+    for (let i = lazyOffices.length - 1; i >= 0; i--) {
+      const rec = lazyOffices[i];
+      if (!rec || rec.disposed) continue;
+      if (sameB(rec.b, b) || sameB(rec.b, realB) || isIslandBldDown(rec.b)) dropLazy(rec);
+    }
+  });
   CBZ.islandOffices = { firms: FIRMS };
 })();

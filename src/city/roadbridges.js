@@ -159,7 +159,7 @@
     if (!K || !BR || !BR.spans.length) return;
     const S = ctx.spec, half = ctx.half, at = ctx.at;
     const rural = S.lanesPerDir < 2;
-    const A = new K.Acc(false);
+    const A = new K.Acc(false), J = new K.Acc(false);
     const CONC = K.col(0xa9a79f), CONC_D = K.col(0x8f8d86), CONC_L = K.col(0xb9b7ae), STEEL = K.col(0x7d858c), STEEL_D = K.col(0x5a6066);
     // (the fill and the girders are lit like the road furniture, which
     //  renders about 2.7 times its colour in daylight, not by the terrain's
@@ -260,8 +260,8 @@
               ramp: { dir: true, ox: o[0], oz: o[1], dx: ux, dz: uz, len: 2 * hl, y0: yTop0, y1: yTop1 } });
           }
         }
-        // the expansion joint across the lanes
-        { const c = W(s0 + land * 0.1, 0); A.box(c[0], Y + 0.012, c[1], tx, tz, 0.16, 0.006, S.trav + 0.3, JOINT, true); }
+        // the expansion joint across the lanes (own decal layer so highway asphalt does not beat it)
+        { const c = W(s0 + land * 0.1, 0); J.box(c[0], Y + 0.020, c[1], tx, tz, 0.16, 0.005, S.trav + 0.3, JOINT, true); }
       }
       // ---- the edge: kerb + railing (country road), parapet + top rail (freeway), landing to landing
       for (const side of [-1, 1]) {
@@ -325,6 +325,10 @@
     }
     const mesh = A.mesh(K.mats().furn);
     if (mesh) { mesh.castShadow = true; mesh.receiveShadow = true; mesh.name = "road-bridge"; rec.group.add(mesh); }
+    const jMat = K.mats().furn.clone();
+    jMat.polygonOffset = true; jMat.polygonOffsetFactor = -4; jMat.polygonOffsetUnits = -8;
+    const jMesh = J.mesh(jMat);
+    if (jMesh) { jMesh.castShadow = false; jMesh.receiveShadow = true; jMesh.name = "road-bridge-joints"; rec.group.add(jMesh); }
     if (CBZ.colliders) for (const c of cols) CBZ.colliders.push(c);
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     if (CBZ.platformAddMany) CBZ.platformAddMany(plats); else if (CBZ.platforms) for (const p of plats) CBZ.platforms.push(p);

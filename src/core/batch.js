@@ -504,6 +504,7 @@
   function shellDown(top, down) { if (CBZ.cityShellDown && top) { try { CBZ.cityShellDown(top, down); } catch (e) {} } }
   CBZ.batchHideGroup = function (top, keep) {
     shellDown(top, true);
+    if (top && !keep && top.userData) top.userData._cbzGroupHidden = true;
     const arr = groupRanges.get(top);
     if (!arr) return 0;
     let n = 0;
@@ -523,6 +524,7 @@
   CBZ.batchRangesOf = function (top) { return groupRanges.get(top) || null; };
   CBZ.batchShowGroup = function (top) {
     shellDown(top, false);
+    if (top && top.userData) top.userData._cbzGroupHidden = false;
     const arr = groupRanges.get(top);
     if (!arr) return 0;
     let n = 0;
@@ -1351,6 +1353,7 @@
           mesh.castShadow = false;
           const ib = b.interior.b;
           mesh._cbzInterior = glazing(ib, ib.ox != null ? ib.ox : b.interior.g.matrixWorld.elements[12], ib.oz != null ? ib.oz : b.interior.g.matrixWorld.elements[14]);
+          mesh._cbzInteriorBld = ib;
           mesh.visible = false;                     // shown by the updater when somebody is near
           interiorsGroup(target).add(mesh);
           if (recipe) {
@@ -1722,6 +1725,21 @@
     }
     return g;
   }
+  function isInteriorHostDown(m) {
+    const ib = m && m._cbzInteriorBld;
+    if (!ib) return false;
+    const g = ib.group;
+    const rb = g && g.userData && g.userData.bld;
+    if (CBZ.isBuildingDown) {
+      if (CBZ.isBuildingDown(null, ib)) return true;
+      if (rb && rb !== ib && CBZ.isBuildingDown(null, rb)) return true;
+    }
+    if (ib._tornDown || ib.fallen) return true;
+    if (rb && (rb._tornDown || rb.fallen)) return true;
+    if (g && g.userData && (g.userData._cbzDown || g.userData._cbzGroupHidden)) return true;
+    if (g && !g.visible && !g._cbzFarcullHid) return true;
+    return false;
+  }
   let _intT = 0;
   function interiorTick(dt) {
     _intT -= dt || 0.016;
@@ -1742,6 +1760,11 @@
       const it = interiorMeshes[i], m = it.deref ? it.deref() : it;
       if (!m || m._cbzDead) continue;                              // its geometry was disposed / its job freed and collected
       interiorMeshes[w++] = it;
+      if (isInteriorHostDown(m)) {
+        if (m._want) { m._want = false; evictRoom(m); }
+        m.visible = false;
+        continue;
+      }
       const I = m._cbzInterior;
       const dxI = Math.abs(P.x - I.x), dzI = Math.abs(P.z - I.z);
       const d2d = Math.max(0, Math.hypot(dxI, dzI) - I.r);
@@ -1802,7 +1825,10 @@
     const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
     for (let i = 0; i < interiorMeshes.length; i++) {
       const it = interiorMeshes[i], m = it.deref ? it.deref() : it;
-      if (!m || !m._want || m._cbzDead) continue;
+      if (!m || !m._want || m._cbzDead || isInteriorHostDown(m)) {
+        if (m && isInteriorHostDown(m)) { m._want = false; m.visible = false; }
+        continue;
+      }
       if (!m._cbzPacked) {
         // Also occlusion-cull already-expanded outdoor interior rooms behind skyscrapers
         if (occOn && !shFrame && m.geometry && m.geometry.boundingSphere) {

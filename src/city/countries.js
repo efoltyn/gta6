@@ -388,7 +388,9 @@
     const g = new THREE.PlaneGeometry(w, d);
     g.rotateX(-Math.PI / 2);
     g.translate(cx, y == null ? 0.02 : y, cz);
-    const m = new THREE.Mesh(g, cmat(color));
+    const mt = cmat(color).clone();
+    mt.polygonOffset = true; mt.polygonOffsetFactor = 0.25; mt.polygonOffsetUnits = 1;
+    const m = new THREE.Mesh(g, mt);
     m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
     m.userData.terrain = true;
     m.userData.worldSurface = true;

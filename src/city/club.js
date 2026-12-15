@@ -1767,6 +1767,32 @@
     return true;
   }
 
+  function isClubDown(lot) {
+    const b = lot && lot.building;
+    const g0 = b && b.group;
+    const rb = g0 && g0.userData && g0.userData.bld;
+    if (CBZ.isBuildingDown) {
+      if (CBZ.isBuildingDown(lot, b)) return true;
+      if (rb && rb !== b && CBZ.isBuildingDown(lot, rb)) return true;
+    }
+    if (lot && lot.demolished) return true;
+    if (b && (b._tornDown || b.fallen)) return true;
+    if (rb && (rb._tornDown || rb.fallen)) return true;
+    if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
+    if (g0 && !g0.visible && !g0._cbzFarcullHid) return true;
+    return false;
+  }
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
+    if (!ROOM.built) return;
+    const arena = CBZ.city && CBZ.city.arena;
+    const cl = arena && arena.clubLot;
+    if (!cl) return;
+    const cb = cl.building;
+    const same = (lot && cl === lot) || (cb && ((b && Math.abs((cb.ox || cl.cx || 0) - (b.ox || 0)) < 0.05 && Math.abs((cb.oz || cl.cz || 0) - (b.oz || 0)) < 0.05) ||
+      (realB && Math.abs((cb.ox || cl.cx || 0) - (realB.ox || 0)) < 0.05 && Math.abs((cb.oz || cl.cz || 0) - (realB.oz || 0)) < 0.05)));
+    if (same || isClubDown(cl)) disposeRoom();
+  });
+
   CBZ.onUpdate(36.1, function (dt) {
     if (!g || g.mode !== "city") {
       if (ROOM.group) ROOM.group.visible = false;
@@ -1784,6 +1810,11 @@
     const P = CBZ.player; if (!P || !P.pos) return;
     const lot = arena.clubLot;
     if (!lot || !lot.building || !lot.building.club) return;
+    if (isClubDown(lot)) {
+      if (ROOM.built) disposeRoom();
+      else stopClubBeat();
+      return;
+    }
     const c = lot.building.club;
     const stepDt = Math.min(0.1, Math.max(0, dt || 0.016));
 

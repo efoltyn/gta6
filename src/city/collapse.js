@@ -470,7 +470,8 @@
   }
   function norm(x) {
     if (!x) return null;
-    if (x.building && x.building.group) x = x.building;           // a lot
+    let lot = null;
+    if (x.building && x.building.group) { lot = x; x = x.building; }           // a lot
     const grp = x.group;
     if (!grp || !grp.isObject3D) return null;
     const ud = grp.userData || {};
@@ -482,12 +483,12 @@
     const storeys = Math.max(1, Math.round(x.storeys || B.storeys || ((x.h || B.h || 3.2) / (x.FH || B.FH || 3.2))) || 1);
     const FH = x.FH || B.FH || ((x.h || B.h) ? (x.h || B.h) / storeys : 3.2);
     let key = x.key || (b && b._cbzKey) || null;
-    if (!key && b) {
+    if ((!key || !lot) && b) {
       const lots = arenaLots();
-      if (lots) for (let i = 0; i < lots.length; i++) if (lots[i].building === b) { key = Math.round(lots[i].cx) + "," + Math.round(lots[i].cz); break; }
+      if (lots) for (let i = 0; i < lots.length; i++) if (lots[i].building === b) { lot = lot || lots[i]; if (!key) key = Math.round(lots[i].cx) + "," + Math.round(lots[i].cz); break; }
     }
     return {
-      grp: grp, b: b, ox: ox, oz: oz, gy: x.gy != null ? x.gy : (B.gy || 0),
+      grp: grp, b: b, lot: lot, ox: ox, oz: oz, gy: x.gy != null ? x.gy : (B.gy || 0),
       w: Math.max(1, x.w || B.w || 10), d: Math.max(1, x.d || B.d || 10),
       h: Math.max(2, x.h || B.h || storeys * FH), storeys: storeys, FH: FH,
       key: key || (Math.round(ox) + "," + Math.round(oz)),
@@ -599,7 +600,7 @@
     const L = new THREE.Matrix4().makeRotationY(yaw).setPosition(D.ox, D.gy, D.oz);
     const Linv = new THREE.Matrix4().copy(L).invert();
     const S = {
-      D: D, key: D.key, b: D.b, grp: D.grp, prof: P, m: m, material: P.material,
+      D: D, key: D.key, b: D.b, lot: D.lot || null, grp: D.grp, prof: P, m: m, material: P.material,
       ox: D.ox, oz: D.oz, gy: D.gy, yaw: yaw, cos: Math.cos(yaw), sin: Math.sin(yaw),
       L: L, Linv: Linv, q: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw),
       w: D.w, d: D.d, hw: D.w / 2, hd: D.d / 2, h: D.h, FH: FH, ns: ns, xs: xs, zs: zs, nx: nx, nz: nz,
@@ -869,13 +870,14 @@
         const glassPool = !!(im.material && im.material.transparent);
         const lit = ud.litCapacity != null;
         const arr = im.instanceMatrix.array;
-        for (let i = 0; i < im.count; i++) {
+        const cap = Math.min(im.instanceMatrix.count || 0, Math.max(im.count || 0, ud.litCapacity || 0));
+        for (let i = 0; i < cap; i++) {
           const o = i * 16;
           if ((++work & 4095) === 0) yield;
           if (arr[o] === 0 && arr[o + 5] === 0 && arr[o + 10] === 0) continue;      // a hidden instance
           const wx = arr[o + 12], wy = arr[o + 13], wz = arr[o + 14];
           _v3.set(wx, wy, wz).applyMatrix4(S.Linv);
-          if (!inFoot(S, _v3.x, _v3.y, _v3.z, 1.85)) continue;
+          if (!inFoot(S, _v3.x, _v3.y, _v3.z, 2.5)) continue;
           if ((Math.abs(_v3.x) > S.hw + 0.38 || Math.abs(_v3.z) > S.hd + 0.38) && neighbors.length) {
             let onNb = false;
             for (let ni = 0; ni < neighbors.length; ni++) {
@@ -2233,6 +2235,11 @@
     S.stats.born = nowT;
     const D = S.D, grp = S.grp;
     (D.root || CBZ.scene).add(S.root);
+    const pad = 0.5;
+    const hx = S.yaw ? Math.abs(S.cos) * (S.hw + pad) + Math.abs(S.sin) * (S.hd + pad) : (S.hw + pad);
+    const hz = S.yaw ? Math.abs(S.sin) * (S.hw + pad) + Math.abs(S.cos) * (S.hd + pad) : (S.hd + pad);
+    const box = [S.ox - hx, S.ox + hx, S.gy - 0.5, S.gy + D.h + 0.5, S.oz - hz, S.oz + hz];
+    const clearY1 = S.gy + D.h + 4.0;
     if (D.b && D.panes) {
       for (const gp of D.panes) {
         if (!gp || gp.mesh) continue;
@@ -2240,11 +2247,18 @@
         if (gp.shattered && CBZ.cityPaneHoleDrop) CBZ.cityPaneHoleDrop(gp);
       }
       if (CBZ.cityInteriorGlowHideBox && !hiddenInteriors.has(S.key)) {
-        const box = [S.ox-S.hw-0.5, S.ox+S.hw+0.5, S.gy-0.5, S.gy+D.h+0.5, S.oz-S.hd-0.5, S.oz+S.hd+0.5];
         CBZ.cityInteriorGlowHideBox(...box, true);
         hiddenInteriors.set(S.key, box);
       }
     }
+    if (CBZ.facadeNumbersHideInBox) CBZ.facadeNumbersHideInBox(box[0], box[1], box[2], clearY1, box[4], box[5]);
+    if (CBZ.sootClearInBox) CBZ.sootClearInBox(box[0], box[1], box[2], clearY1, box[4], box[5]);
+    if (CBZ.crackClearInBox) CBZ.crackClearInBox(box[0], box[1], box[2], clearY1, box[4], box[5]);
+    if (CBZ.bulletHolesClearInBox) CBZ.bulletHolesClearInBox(box[0], box[1], box[2], clearY1, box[4], box[5]);
+    if (S.b && S.b._roofExtras) {
+      for (let i = 0; i < S.b._roofExtras.length; i++) if (S.b._roofExtras[i]) S.b._roofExtras[i].visible = false;
+    }
+    if (CBZ.markBuildingDown) CBZ.markBuildingDown(S.lot, S.b);
     // the merged meshes the coarse storeys go on drawing from stay up; what
     // the cut took out of them goes (LIVE)
     const keep = new Set();
@@ -2487,9 +2501,10 @@
       const los = new Set(S.deadLos || []);
       S.deadLos = null;
       // the settled pieces lying on what just went are checked first
-      if (cols.size && CBZ.debris && CBZ.debris.disturb) {
+      if ((cols.size || plats.size) && CBZ.debris && CBZ.debris.disturb) {
         let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
         cols.forEach(function (c) { if (c.minX < x0) x0 = c.minX; if (c.maxX > x1) x1 = c.maxX; if (c.minZ < z0) z0 = c.minZ; if (c.maxZ > z1) z1 = c.maxZ; });
+        plats.forEach(function (p) { if (p.minX < x0) x0 = p.minX; if (p.maxX > x1) x1 = p.maxX; if (p.minZ < z0) z0 = p.minZ; if (p.maxZ > z1) z1 = p.maxZ; });
         if (isFinite(x0)) { try { CBZ.debris.disturb(x0, x1, z0, z1); } catch (e) {} }
       }
       try {
@@ -2554,8 +2569,8 @@
         if (!c.standing) continue;
         if (s === 0) c.direct = !c.undermined;
         else if (c.anchor) {
-          for (const b of c.below) if (b.standing) { c.direct = true; break; }
-          if (!c.direct) for (const b of c.lat) if (b.standing) { c.direct = true; break; }
+          for (const b of c.below) if (b.standing && b.held) { c.direct = true; break; }
+          if (!c.direct) for (const b of c.lat) if (b.standing && b.held) { c.direct = true; break; }
         } else for (const b of c.below) if (b.standing && b.held) { c.direct = true; break; }
         c.held = c.direct;
         if (c.direct) ord.push(c);
@@ -3737,7 +3752,7 @@
         if (st.stable) landed = true;
         else if (B.dropT > 1.8) {
           // If still awkwardly perched high in mid-air or standing vertically on end
-          // as a slender tall column/pilaster, shatter or lay it flat onto the pile!
+          // as a slender tall column/pilaster, shatter or lay it flat onto support!
           if ((st.minY > B.floorY + 0.45 || st.uprightSpike) && B.chunks && B.chunks.length <= 4) {
             droppers.splice(i, 1);
             shatterBody(B);
@@ -3748,9 +3763,17 @@
             B.q.premultiply(_dq); B.q.normalize();
             st = bodySupportState(B);
             if (st.minY < B.floorY) B.pos.y += (B.floorY - st.minY);
-            else if (st.minGap > 0) B.pos.y -= Math.min(st.minGap, 3.0);
-          } else if (st.minGap > 0) {
-            B.pos.y -= Math.min(st.minGap, 1.5);
+          }
+          if (st.minGap > 0) {
+            B.pos.y -= st.minGap;
+            st = bodySupportState(B);
+            if (st.minY < B.floorY) B.pos.y += (B.floorY - st.minY);
+            st = bodySupportState(B);
+          }
+          if (st.minGap > 0.25 || !st.stable) {
+            droppers.splice(i, 1);
+            shatterBody(B);
+            continue;
           }
           landed = true;
         }
@@ -4619,6 +4642,21 @@
      between calls; a chunk holds its structure, so one stale reference held
      a whole disposed building's cut alive. They let go with the structure. */
   function dropScratch() { _sup.ch = null; _sup.lch = null; _col.c = null; }
+  function stripStructureColliders(S, forRebuild) {
+    S.newCols.length = 0;
+    S.newPlats.length = 0;
+    for (const c of S.chunks) {
+      for (const sc of c.subCols || []) S.deadCols.push(sc);
+      for (const sp of c.subPlats || []) S.deadPlats.push(sp);
+      c.subCols = null; c.subPlats = null;
+    }
+    if (!forRebuild) {
+      // Ensure NO original building wall or floor platform survives as an
+      // invisible platform after the building has finished collapsing.
+      for (const oc of S.origCols || []) { if (!oc._cbzGone) { oc._cbzGone = true; S.deadCols.push(oc); } }
+      if (S.b) for (const p of S.b.platforms || []) { if (!p._cbzGone) { p._cbzGone = true; S.deadPlats.push(p); } }
+    }
+  }
   function dispose(S, forRebuild) {
     if (forRebuild) delete S.grp._cbzCutShell;
     if (S.disposed) return;
@@ -4635,22 +4673,21 @@
     for (let k = bodies.length - 1; k >= 0; k--) if (bodies[k].S === S) removeBody(bodies[k], false);
     // every box this structure put in the world comes out; discard any pending
     // sub-colliders/sub-platforms so flushWorld never re-adds dead boxes!
-    S.newCols.length = 0;
-    S.newPlats.length = 0;
-    for (const c of S.chunks) {
-      for (const sc of c.subCols || []) S.deadCols.push(sc);
-      for (const sp of c.subPlats || []) S.deadPlats.push(sp);
-      c.subCols = null; c.subPlats = null;
-    }
-    if (!forRebuild) {
-      // Ensure NO original building wall or floor platform survives as an
-      // invisible platform after the building has finished collapsing.
-      for (const oc of S.origCols || []) { if (!oc._cbzGone) { oc._cbzGone = true; S.deadCols.push(oc); } }
-      if (S.b) for (const p of S.b.platforms || []) { if (!p._cbzGone) { p._cbzGone = true; S.deadPlats.push(p); } }
-    }
+    stripStructureColliders(S, forRebuild);
     for (const oc of S.origCols || []) { oc._cbzS = null; oc._cbzCh = null; oc._cbzGone = false; }
     if (S.b) for (const p of S.b.platforms || []) { p._cbzS = null; p._cbzCh = null; p._cbzGone = false; }
     flushWorld(S, true);
+    if (!forRebuild) {
+      if (CBZ.markBuildingDown) CBZ.markBuildingDown(S.lot, S.b);
+      if (S.standingReal <= 0 && S.lot && !S.lot.demolished) {
+        if (CBZ.cityDemolition && CBZ.cityDemolition.destroy &&
+            (!CBZ.cityDemolition.eligible || CBZ.cityDemolition.eligible(S.lot)) &&
+            (!CBZ.cityDemolition.has || !CBZ.cityDemolition.has(S.lot))) {
+          try { CBZ.cityDemolition.destroy(S.lot, { quiet: true, silent: true }); } catch (e) {}
+        }
+        S.lot.demolished = true;
+      }
+    }
     if (S.root) {
       if (S.root.parent) S.root.parent.remove(S.root);
       for (const ms of S.meshes) ms.geometry.dispose();
@@ -4706,18 +4743,43 @@
   function bakeStanding(S) {
     const left = S.chunks.filter(function (c) { return c.standing && c.tris; });
     if (!left.length) return 0;
-    // Ground-connectivity BFS from real ground-floor chunks (s === 0)
+    // Level-by-level vertical support path from non-undermined ground-floor chunks (s === 0).
+    // Never walk unboundedly through lat/below so hovering/cantilevered upper slabs whose
+    // supporting bays beneath are gone are NEVER baked into permanent static colliders.
     const standingSet = new Set(left);
     const groundedSet = new Set();
-    const q = [];
-    for (const c of left) {
-      if (c.s === 0) { groundedSet.add(c); q.push(c); }
-    }
-    while (q.length) {
-      const a = q.shift();
-      for (const nb of a.above) if (standingSet.has(nb) && !groundedSet.has(nb)) { groundedSet.add(nb); q.push(nb); }
-      for (const nb of a.lat) if (standingSet.has(nb) && !groundedSet.has(nb)) { groundedSet.add(nb); q.push(nb); }
-      for (const nb of a.below) if (standingSet.has(nb) && !groundedSet.has(nb)) { groundedSet.add(nb); q.push(nb); }
+    for (let s = 0; s <= S.ns; s++) {
+      const lv = S.levels[s];
+      if (s === 0) {
+        for (const c of lv) if (standingSet.has(c) && !c.undermined) groundedSet.add(c);
+        continue;
+      }
+      for (const c of lv) {
+        if (!standingSet.has(c)) continue;
+        for (let k = 0; k < c.below.length; k++) {
+          if (groundedSet.has(c.below[k])) { groundedSet.add(c); break; }
+        }
+      }
+      // Non-frame interior slab tiles have no c.below; only keep them if spanned (grounded on
+      // opposite sides along X or along Z on this same storey), never cantilevered over empty bays.
+      if (!S.frame) {
+        let changed = true;
+        while (changed) {
+          changed = false;
+          for (const c of lv) {
+            if (!standingSet.has(c) || groundedSet.has(c) || c.kind !== 1 || c.below.length) continue;
+            let gxN = false, gxP = false, gzN = false, gzP = false;
+            for (const nb of c.lat) {
+              if (nb.s !== s || !groundedSet.has(nb)) continue;
+              if (nb.cx < c.cx - 0.1) gxN = true;
+              else if (nb.cx > c.cx + 0.1) gxP = true;
+              if (nb.cz < c.cz - 0.1) gzN = true;
+              else if (nb.cz > c.cz + 0.1) gzP = true;
+            }
+            if ((gxN && gxP) || (gzN && gzP)) { groundedSet.add(c); changed = true; }
+          }
+        }
+      }
     }
     const grounded = [], floating = [];
     let baseCount = 0, maxStorey = 0;
@@ -4921,6 +4983,11 @@
         }
         const waiting = baking.some(function (b) { return b.S === S; });
         if ((standing < 0.02 && !mine && !waiting) || job.t > 30) {
+          // Strip remaining building colliders & platforms BEFORE settling bodies/standing
+          // rubble so falling debris never settles onto disappearing upper-floor colliders.
+          runSurgery(S, Infinity);
+          stripStructureColliders(S, false);
+          flushWorld(S, true);
           // anything still moving settles where it is, the lowest first (so
           // what lies on it finds its rubble), and only where something holds
           // it (bake() drops the rest); what still waits on its picture is
@@ -4931,7 +4998,7 @@
           for (const b of baking.slice()) if (b.S === S) { buildAll(b); baking.splice(baking.indexOf(b), 1); settleNow(b); }
           bakeStanding(S);
           if (!job.grounded) { job.grounded = true; try { if (job.onGround) job.onGround(job); } catch (e) {} }
-          flushWorld(S);
+          flushWorld(S, true);
           dispose(S, false);
           job.phase = 2; job.t = 0;
         }

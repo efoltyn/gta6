@@ -1912,11 +1912,11 @@
       const Y = 0.06;
       // the slab: the two bay rows and the aisle, and the throat to the road
       slab.push(new THREE.PlaneGeometry(MOD, len + 6).rotateX(-Math.PI / 2).translate(xa + MOD / 2, Y, zc));
-      slab.push(new THREE.PlaneGeometry(xa - best.e + 1, AISLE + 2).rotateX(-Math.PI / 2).translate((best.e - 1 + xa) / 2, Y, zc));
+      slab.push(new THREE.PlaneGeometry(xa - best.e, AISLE + 2).rotateX(-Math.PI / 2).translate((best.e + xa) / 2, Y, zc));
       for (let k = 0; k <= n; k++) {
         const z = zs + k * BAY_W;
-        line.push(new THREE.BoxGeometry(BAY_L - 0.3, 0.02, 0.12).translate(xa + BAY_L / 2, Y + 0.01, z));
-        line.push(new THREE.BoxGeometry(BAY_L - 0.3, 0.02, 0.12).translate(xa + MOD - BAY_L / 2, Y + 0.01, z));
+        line.push(new THREE.BoxGeometry(BAY_L - 0.3, 0.015, 0.12).translate(xa + BAY_L / 2, Y + 0.0225, z));
+        line.push(new THREE.BoxGeometry(BAY_L - 0.3, 0.015, 0.12).translate(xa + MOD - BAY_L / 2, Y + 0.0225, z));
       }
       // kerbs: the quay side, the two ends, and the road side either side of the throat
       const kb = (cx, cz, sx, sz) => kerb.push(new THREE.BoxGeometry(sx, 0.15, sz).translate(cx, 0.075, cz));
@@ -1925,15 +1925,17 @@
       kb(xa + MOD / 2, zc + len / 2 + 3, MOD, 0.3);
       kb(xa - 0.15, (zc - len / 2 - 3 + zc - AISLE / 2 - 1) / 2, 0.3, len / 2 + 3 - AISLE / 2 - 1);
       kb(xa - 0.15, (zc + len / 2 + 3 + zc + AISLE / 2 + 1) / 2, 0.3, len / 2 + 3 - AISLE / 2 - 1);
-      const add = (geos, mt) => {
+      const add = (geos, mt, noCast) => {
         const mesh = new THREE.Mesh(BGU.mergeBufferGeometries(geos), mt);
-        mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+        mesh.receiveShadow = true; mesh.castShadow = !noCast; mesh.matrixAutoUpdate = false; mesh.updateMatrix();
         mesh.name = "marina-car-park"; root.add(mesh);
         for (const g of geos) g.dispose();
       };
       const lm = CBZ.mat || cmat;
-      add(slab, lm(0x3e4146));
-      add(line, lm(0xe4e4e0));
+      const lineMat = lm(0xe4e4e0).clone();
+      lineMat.polygonOffset = true; lineMat.polygonOffsetFactor = -1; lineMat.polygonOffsetUnits = -4;
+      add(slab, lm(0x3e4146), true);
+      add(line, lineMat, true);
       add(kerb, lm(0xb6b2a8));
       const slots = [];
       for (let k = 0; k < n; k++) {
@@ -2023,12 +2025,12 @@
       for (const sx of [-1, 1]) for (let k = 0; k < 2; k++) {
         const bx = xr + sx * (5.3 + 1.8 + k * 3.6);
         bays.push({ x: bx, z: e0 + 1 + 6.5 });
-        for (const lx of [bx - 1.8, bx + 1.8]) line.push(new THREE.BoxGeometry(0.12, 0.02, 13).translate(lx, Y + 0.01, e0 + 1 + 6.5));
+        for (const lx of [bx - 1.8, bx + 1.8]) line.push(new THREE.BoxGeometry(0.12, 0.015, 13).translate(lx, Y + 0.0225, e0 + 1 + 6.5));
       }
-      line.push(new THREE.BoxGeometry(RW, 0.02, 0.3).translate(xr, Y + 0.01, rz0));                 // the head of the ramp
+      line.push(new THREE.BoxGeometry(RW, 0.015, 0.3).translate(xr, Y + 0.0225, rz0));                 // the head of the ramp
       // the jetty on piles beside the ramp, out over the water
       const jx = xr + RW / 2 + 2.2, jz0 = zs - 1.5, jz1 = zs + 17, JY = 0.45;
-      timber.push(new THREE.BoxGeometry(2.2, 0.16, jz1 - jz0).translate(jx, JY - 0.08, (jz0 + jz1) / 2));
+      timber.push(new THREE.BoxGeometry(2.0, 0.16, jz1 - jz0 - 0.04).translate(jx, JY - 0.095, (jz0 + jz1) / 2));
       for (let z = jz0 + 0.12; z < jz1; z += 0.3) timber.push(new THREE.BoxGeometry(2.2, 0.02, 0.22).translate(jx, JY + 0.01, z));
       for (let z = jz0 + 1; z <= jz1 + 0.01; z += 3) for (const sx of [-1, 1]) {
         pile.push(new THREE.CylinderGeometry(0.14, 0.14, 3.8, 8).translate(jx + sx * 1.05, JY - 2.0, z));
@@ -2042,14 +2044,16 @@
       const add = function (geos, mt, name) {
         if (!geos.length) return null;
         const mesh = new THREE.Mesh(BGU.mergeBufferGeometries(geos), mt);
-        mesh.receiveShadow = true; mesh.castShadow = name !== "groove"; mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+        mesh.receiveShadow = true; mesh.castShadow = name !== "groove" && name !== "line"; mesh.matrixAutoUpdate = false; mesh.updateMatrix();
         mesh.name = "marina-slipway"; root.add(mesh);
         for (const g of geos) g.dispose();
         return mesh;
       };
       const lm = CBZ.mat || cmat;
+      const slipLineMat = lm(0xe4e4e0).clone();
+      slipLineMat.polygonOffset = true; slipLineMat.polygonOffsetFactor = -1; slipLineMat.polygonOffsetUnits = -4;
       add(conc, lm(0x6e6b64));
-      add(line, lm(0xe4e4e0));
+      add(line, slipLineMat, "line");
       add(groove, lm(0x45433f), "groove");
       add(timber, lm(0x6b4a2e));
       add(pile, lm(0x3f3428));

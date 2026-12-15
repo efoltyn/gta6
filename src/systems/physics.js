@@ -3708,6 +3708,7 @@
       if (player.dead && playerChar) playerChar.landPose = null;
     }
   }
+  CBZ.cityFallLand = cityFallLand;
 
   // Cheap NPC fall damage: a ped that lands hard from height splats too. We only
   // reach here if the existing ped physics already handed us a clean impact speed
@@ -4082,7 +4083,8 @@
     const overview = !!(CBZ.simView && CBZ.simView.active);
     const mapOpen = !!(CBZ.fullMap && CBZ.fullMap.active);
     const cine = !!(CBZ.cineActive && CBZ.cineActive());  // scripted scene owns the body
-    if (overview || mapOpen || cine) { mx = 0; mz = 0; } // WASD belongs to the active overlay instead
+    const chute = CBZ.cityChuteState ? CBZ.cityChuteState() : null;
+    if (overview || mapOpen || cine || chute) { mx = 0; mz = 0; } // WASD belongs to the active overlay/chute instead
 
     // stunned (baton / taser): no input this frame, gravity still applies
     if (player.stun > 0) { player.stun -= dt; mx = mz = 0; }
@@ -4157,7 +4159,7 @@
     if (stanceOn) {
       sliding = updateStance(dt, {
         len, mx, mz, sneakHeld, stunned, staminaReady,
-        overlay: overview || mapOpen || cine,   // scripted scenes freeze stance input too
+        overlay: overview || mapOpen || cine || !!chute,   // scripted scenes & chute freeze stance input too
         wound: (player._moveScale != null ? player._moveScale : 1) * (player._rideScale || 1),
       });
       player.crouch = sliding || st.mode !== "stand";
@@ -4234,7 +4236,11 @@
        that foot where it stands), and the walk resumes when the foot is down. */
     if (!sliding && playerChar && playerChar.kickT > 0) { desX = 0; desZ = 0; }
     let velX = desX, velZ = desZ;
-    {
+    if (chute) {
+      player._velX = 0; player._velZ = 0;
+      player.speed = 0; player.moveX = 0; player.moveZ = 0;
+      velX = 0; velZ = 0;
+    } else {
       const nowMs = CBZ.now || 0;
       // not stepped lately, or put somewhere else (a cell, a respawn): from rest
       const jumped = player._velPx != null && Math.hypot(player.pos.x - player._velPx, player.pos.z - player._velPz) > 1.5;
@@ -4276,7 +4282,7 @@
     // held key is latched so standing doesn't chain into a jump); jump from a
     // crouch or mid-slide clears the stance and jumps normally.
     // (bent under a ceiling there is no room to straighten the legs: no jump)
-    if (!overview && !mapOpen && !stunned && keys[" "] && player.grounded && !player._ceilDuck) {
+    if (!overview && !mapOpen && !stunned && !chute && keys[" "] && player.grounded && !player._ceilDuck) {
       if (stanceOn && player.prone) {
         if (!st.spaceLatch) { st.spaceLatch = true; st.mode = "stand"; player.prone = false; player.crouch = false; }
       } else if (!stanceOn || !st.spaceLatch) {
@@ -4413,16 +4419,18 @@
           }
           supportedCar = null;
           player.grounded = false;
-          airFall(player, subDt);
+          if (!(chute && chute.phase === "canopy")) airFall(player, subDt);
           player.pos.y += player.vy * subDt; clampCeiling(player);
           if (player.vy < 0 && -player.vy > (player._fallPeak || 0)) player._fallPeak = -player.vy;
           if (player.pos.y <= support) {
             player.pos.y = support; const ims = -player.vy; player.vy = 0; player.grounded = true;
-            supportedCar = winCar; player._impVx = velX + lvx; player._impVz = velZ + lvz; cityFallLand(ims);
+            supportedCar = winCar; player._impVx = velX + lvx; player._impVz = velZ + lvz;
+            if (chute) player._chuteTouchVy = Math.max(player._chuteTouchVy || 0, ims, player._fallPeak || 0);
+            else cityFallLand(ims);
           }
         }
       } else {
-        airFall(player, subDt);
+        if (!(chute && chute.phase === "canopy")) airFall(player, subDt);
         player.pos.y += player.vy * subDt; clampCeiling(player);
         if (player.vy < 0 && -player.vy > (player._fallPeak || 0)) player._fallPeak = -player.vy;
         // Land when descending onto support, OR cresting with tucked feet cleanly onto a surface
@@ -4434,10 +4442,14 @@
           player.vy = 0; player.grounded = true;
           supportedCar = winCar;
           player._impVx = velX + lvx; player._impVz = velZ + lvz;
-          cityFallLand(ims);
-          // Knee-tuck touchdown: fold knees cleanly to absorb the lift so the head never pops
-          if (tuckLift > 0.04 && (!playerChar.landPose || playerChar.landPose.hard < tuckLift * 1.5)) {
-            armLanding(playerChar, Math.max(ims, LAND_SOFT + tuckLift * 14), player.speed, { noRoll: true, force: true });
+          if (chute) {
+            player._chuteTouchVy = Math.max(player._chuteTouchVy || 0, ims, player._fallPeak || 0);
+          } else {
+            cityFallLand(ims);
+            // Knee-tuck touchdown: fold knees cleanly to absorb the lift so the head never pops
+            if (tuckLift > 0.04 && (!playerChar.landPose || playerChar.landPose.hard < tuckLift * 1.5)) {
+              armLanding(playerChar, Math.max(ims, LAND_SOFT + tuckLift * 14), player.speed, { noRoll: true, force: true });
+            }
           }
         } else {
           supportedCar = null;
@@ -4469,7 +4481,7 @@
          a ledge does not immediately re-grab the same ledge.
        The move it produces is the ordinary landOnTop mantle, so the surface
        you arrive on is one the collider resolver already understands. */
-    if (!player.grounded && !player._traversal && !player.prone && !mountedAnimal &&
+    if (!chute && !player.grounded && !player._traversal && !player.prone && !mountedAnimal &&
         !player._swim && !overview && !mapOpen && !cine &&
         (player._noGrabT || 0) <= 0 && len > 0.15) {
       catchLedge(player, playerChar, mx, mz, {

@@ -553,6 +553,161 @@
     CBZ.onQualityChange(function (lvl) { masonryTier(lvl); });
   }
 
+  // ---- BUILDING-DOWN STATE & HOOKS -----------------------------------------
+  // Canonical source of truth for collapsed / demolished buildings. Shallow
+  // copies (`lot.building = { ...b }`) share `group.userData.bld` (`realB`), so
+  // queries and mutations synchronize across `lot`, `b`, `realB`, and `grp`.
+  const _downBuildings = new WeakSet();
+  const _downLots = new WeakSet();
+  const _downNotified = new WeakSet();
+  const _downListeners = [];
+
+  function resolveDownPair(lot, b) {
+    const bld = b || (lot && lot.building) || null;
+    const grp = bld && bld.group;
+    const realB = (grp && grp.userData && grp.userData.bld) || null;
+    return { lot: lot || null, b: bld, grp: grp || null, realB: realB };
+  }
+
+  function isBuildingDown(lot, b) {
+    if (lot && (lot.demolished || _downLots.has(lot))) return true;
+    const r = resolveDownPair(lot, b);
+    if (r.b && (r.b._tornDown || r.b._down || _downBuildings.has(r.b))) return true;
+    if (r.realB && r.realB !== r.b && (r.realB._tornDown || r.realB._down || _downBuildings.has(r.realB))) return true;
+    if (r.grp && r.grp.userData && r.grp.userData._cbzDown) return true;
+    return false;
+  }
+
+  function clearBuildingBreaches(b, realB) {
+    const targets = [];
+    if (b) targets.push(b);
+    if (realB && realB !== b) targets.push(realB);
+    const remCols = [];
+    for (let ti = 0; ti < targets.length; ti++) {
+      const t = targets[ti];
+      if (Array.isArray(t._breachKeys) && t._breachKeys.length) {
+        if (CBZ.debris && CBZ.debris.clear) {
+          for (let i = 0; i < t._breachKeys.length; i++) {
+            try { CBZ.debris.clear(t._breachKeys[i]); } catch (e) {}
+          }
+        }
+        t._breachKeys.length = 0;
+      }
+      if (Array.isArray(t._remnCols) && t._remnCols.length) {
+        for (let i = 0; i < t._remnCols.length; i++) remCols.push(t._remnCols[i]);
+        t._remnCols.length = 0;
+      }
+    }
+    let clipDirty = false;
+    if (typeof cityBreaches !== "undefined" && cityBreaches.length) {
+      for (let bi = cityBreaches.length - 1; bi >= 0; bi--) {
+        const rec = cityBreaches[bi];
+        if (!rec) continue;
+        const rb = rec.bld || (rec.gap && rec.gap.parent && rec.gap.parent.userData && rec.gap.parent.userData.bld) || null;
+        if (!rb || (rb !== b && rb !== realB)) continue;
+        cityBreaches.splice(bi, 1);
+        if (rec.extras) {
+          for (let ei = 0; ei < rec.extras.length; ei++) {
+            const m = rec.extras[ei];
+            if (!m) continue;
+            if (m.parent) m.parent.remove(m); else if (CBZ.scene) CBZ.scene.remove(m);
+            if (m.geometry) { try { m.geometry.dispose(); } catch (e) {} }
+            if (CBZ.losBlockers) { const li = CBZ.losBlockers.indexOf(m); if (li >= 0) CBZ.losBlockers.splice(li, 1); }
+          }
+        }
+        if (rec.remnCols) {
+          for (let ri = 0; ri < rec.remnCols.length; ri++) remCols.push(rec.remnCols[ri]);
+        }
+        if (rec.clippedCols) {
+          for (let ci = 0; ci < rec.clippedCols.length; ci++) {
+            const q = rec.clippedCols[ci];
+            if (!q || !q.c) continue;
+            q.c.minX = q.minX; q.c.maxX = q.maxX; q.c.minZ = q.minZ; q.c.maxZ = q.maxZ;
+            clipDirty = true;
+          }
+        }
+        if (rec.debrisKey && CBZ.debris && CBZ.debris.clear) {
+          try { CBZ.debris.clear(rec.debrisKey); } catch (e) {}
+        }
+        if (rec.hidRefs) {
+          for (let hi = 0; hi < rec.hidRefs.length; hi++) if (rec.hidRefs[hi]) rec.hidRefs[hi].visible = true;
+        }
+        if (rec.wall) {
+          if (!(CBZ.batchWallShow && CBZ.batchWallShow(rec.wall))) rec.wall.visible = true;
+          rec.wall._breached = false;
+          if (rec.wallWasLos) {
+            for (let ti = 0; ti < targets.length; ti++) {
+              const lm = targets[ti].losMeshes;
+              if (lm && lm.indexOf(rec.wall) < 0) lm.push(rec.wall);
+            }
+          }
+        }
+      }
+    }
+    if (remCols.length) {
+      const remSet = new Set(remCols);
+      if (CBZ.colliderRemoveMany) {
+        try { CBZ.colliderRemoveMany(remSet); } catch (e) {}
+      } else if (CBZ.colliders) {
+        let w = 0;
+        for (let i = 0; i < CBZ.colliders.length; i++) {
+          const c = CBZ.colliders[i];
+          if (!remSet.has(c)) CBZ.colliders[w++] = c;
+        }
+        CBZ.colliders.length = w;
+        clipDirty = true;
+      }
+      for (let ti = 0; ti < targets.length; ti++) {
+        const bc = targets[ti].colliders;
+        if (!Array.isArray(bc) || !bc.length) continue;
+        let w = 0;
+        for (let i = 0; i < bc.length; i++) if (!remSet.has(bc[i])) bc[w++] = bc[i];
+        bc.length = w;
+      }
+    }
+    if (clipDirty && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+  }
+
+  function markBuildingDown(lot, b) {
+    const r = resolveDownPair(lot, b);
+    const key = r.realB || r.b || r.lot;
+    const already = key ? _downNotified.has(key) : false;
+    if (r.lot) { r.lot.demolished = true; _downLots.add(r.lot); }
+    if (r.b) { r.b._tornDown = true; r.b._down = true; _downBuildings.add(r.b); }
+    if (r.realB && r.realB !== r.b) {
+      r.realB._tornDown = true; r.realB._down = true; _downBuildings.add(r.realB);
+    }
+    if (r.grp && r.grp.userData) r.grp.userData._cbzDown = true;
+    clearBuildingBreaches(r.b, r.realB);
+    if (!already && key) {
+      _downNotified.add(key);
+      if (r.b && r.b !== key) _downNotified.add(r.b);
+      if (r.lot && r.lot !== key) _downNotified.add(r.lot);
+      for (let i = 0; i < _downListeners.length; i++) {
+        try { _downListeners[i](r.lot, r.realB || r.b); } catch (e) {}
+      }
+    }
+  }
+
+  function clearBuildingDown(lot, b) {
+    const r = resolveDownPair(lot, b);
+    if (r.lot) { r.lot.demolished = false; _downLots.delete(r.lot); _downNotified.delete(r.lot); }
+    if (r.b) { r.b._tornDown = false; r.b._down = false; _downBuildings.delete(r.b); _downNotified.delete(r.b); }
+    if (r.realB && r.realB !== r.b) {
+      r.realB._tornDown = false; r.realB._down = false; _downBuildings.delete(r.realB); _downNotified.delete(r.realB);
+    }
+    if (r.grp && r.grp.userData) delete r.grp.userData._cbzDown;
+  }
+
+  function onBuildingDown(fn) {
+    if (typeof fn === "function" && _downListeners.indexOf(fn) < 0) _downListeners.push(fn);
+  }
+
+  CBZ.isBuildingDown = isBuildingDown;
+  CBZ.markBuildingDown = markBuildingDown;
+  CBZ.clearBuildingDown = clearBuildingDown;
+  CBZ.onBuildingDown = onBuildingDown;
+
   // ---- WORLD-SPACE POOL TEARDOWN / RESTORE FOR DEMOLISHED BUILDINGS ---------
   // Every window frame/sill/mullion/lintel (`facade-trim` in glassPools),
   // brick/stone veneer tile (`masonryPools`), glass pane / lit pane pool,
@@ -567,11 +722,11 @@
     const baseHw = Math.max(0.5, (b.w || 10) * 0.5) + 0.38;
     const baseHd = Math.max(0.5, (b.d || 10) * 0.5) + 0.38;
     // Projecting entrance canopies (FO.DOOR.CANOPY = 1.5 m), townhouse stoops
-    // (1.39 m), lobby steps (1.2 m), and facade awnings emit into world-space
-    // trim pools outside the tight wall box. Include them up to +1.85 m while
-    // guarding against touching any neighboring standing building's core wall.
-    const hw = baseHw + 1.55;
-    const hd = baseHd + 1.55;
+    // (1.39 m), lobby steps (1.2 m), adobe village portals (2.0-2.30 m), and
+    // facade awnings emit into world-space trim pools outside the tight wall box.
+    // Include them up to +2.5 m while guarding against touching any neighbor's core wall.
+    const hw = Math.max(0.5, (b.w || 10) * 0.5) + 2.5;
+    const hd = Math.max(0.5, (b.d || 10) * 0.5) + 2.5;
     const gy = isFinite(b.gy) ? b.gy : 0;
     const h = b.h || ((b.storeys || 4) * (b.FH || 3.2)) || 14;
     const yLo = gy - 0.6, yHi = gy + h + 16;
@@ -580,22 +735,30 @@
     const wr = Math.hypot(hw, hd, (yHi - yLo) * 0.5) + 3;
     const wcx = b.ox, wcy = (yLo + yHi) * 0.5, wcz = b.oz;
 
-    // Nearby standing buildings so the +1.55 m canopy margin never clips a neighbor
+    // Nearby standing buildings so the +2.5 m canopy/portal margin never clips a neighbor
     const neighbors = [];
-    const lots = CBZ.city && CBZ.city.arena && CBZ.city.arena.lots;
-    if (lots && lots.length) {
+    const arena = CBZ.city && CBZ.city.arena;
+    const lotLists = [];
+    if (arena && arena.lots && arena.lots.length) lotLists.push(arena.lots);
+    if (arena && arena.annex && arena.annex.lots && arena.annex.lots.length) lotLists.push(arena.annex.lots);
+    if (CBZ.structure && CBZ.structure.extraLots && CBZ.structure.extraLots.length) lotLists.push(CBZ.structure.extraLots);
+    if (lotLists.length) {
       const limX = hw + 28, limZ = hd + 28;
-      for (let i = 0; i < lots.length; i++) {
-        const ob = lots[i] && lots[i].building;
-        if (!ob || ob === b || lots[i].demolished || ob._tornDown) continue;
-        if (Math.abs(ob.ox - b.ox) > limX || Math.abs(ob.oz - b.oz) > limZ) continue;
-        const oy = ob.yaw || (ob.group && ob.group.rotation ? ob.group.rotation.y : 0) || 0;
-        neighbors.push({
-          ox: ob.ox, oz: ob.oz,
-          hw: Math.max(0.5, (ob.w || 10) * 0.5) + 0.35,
-          hd: Math.max(0.5, (ob.d || 10) * 0.5) + 0.35,
-          yaw: oy, co: Math.cos(oy), si: Math.sin(oy),
-        });
+      for (let li = 0; li < lotLists.length; li++) {
+        const lots = lotLists[li];
+        for (let i = 0; i < lots.length; i++) {
+          const lot = lots[i], ob = lot && lot.building;
+          if (!ob || ob === b || lot.demolished || ob._tornDown || isBuildingDown(lot, ob)) continue;
+          if (!isFinite(ob.ox) || !isFinite(ob.oz)) continue;
+          if (Math.abs(ob.ox - b.ox) > limX || Math.abs(ob.oz - b.oz) > limZ) continue;
+          const oy = ob.yaw || (ob.group && ob.group.rotation ? ob.group.rotation.y : 0) || 0;
+          neighbors.push({
+            ox: ob.ox, oz: ob.oz,
+            hw: Math.max(0.5, (ob.w || 10) * 0.5) + 0.35,
+            hd: Math.max(0.5, (ob.d || 10) * 0.5) + 0.35,
+            yaw: oy, co: Math.cos(oy), si: Math.sin(oy),
+          });
+        }
       }
     }
 
@@ -668,6 +831,15 @@
       for (let i = 0; i < b._roofExtras.length; i++) {
         if (b._roofExtras[i]) b._roofExtras[i].visible = false;
       }
+    }
+    {
+      const ex = yaw ? (Math.abs(co) * hw + Math.abs(si) * hd) : hw;
+      const ez = yaw ? (Math.abs(si) * hw + Math.abs(co) * hd) : hd;
+      const bx0 = b.ox - ex, bx1 = b.ox + ex, bz0 = b.oz - ez, bz1 = b.oz + ez;
+      if (CBZ.facadeNumbersHideInBox) { try { CBZ.facadeNumbersHideInBox(bx0, bx1, yLo, yHi, bz0, bz1); } catch (e) {} }
+      if (CBZ.sootClearInBox) { try { CBZ.sootClearInBox(bx0, bx1, yLo, yHi, bz0, bz1); } catch (e) {} }
+      if (CBZ.crackClearInBox) { try { CBZ.crackClearInBox(bx0, bx1, yLo, yHi, bz0, bz1); } catch (e) {} }
+      if (CBZ.bulletHolesClearInBox) { try { CBZ.bulletHolesClearInBox(bx0, bx1, yLo, yHi, bz0, bz1); } catch (e) {} }
     }
     return hidden;
   };
@@ -2588,11 +2760,13 @@
     let best = null, bestD = 1e9, sr2 = 6.25;   // 2.5m search
     for (let i = 0; i < CBZ.colliders.length; i++) {
       const c = CBZ.colliders[i];
-      if (c.y1 == null || !c.ref) continue;
+      if (c.y1 == null || !c.ref || !c.ref.isMesh) continue;
       if (y < c.y0 - 0.3 || y > c.y1 + 0.3) continue;
       if (c.y1 - c.y0 < 1.6) continue;
       if (Math.min(c.maxX - c.minX, c.maxZ - c.minZ) > 0.9) continue;
       const mt = c.ref.material; if (mt && mt.transparent) continue;
+      const bld = shellOf(c);
+      if (bld && isBuildingDown(null, bld)) continue;
       const px = Math.max(c.minX, Math.min(c.maxX, x)), pz = Math.max(c.minZ, Math.min(c.maxZ, z));
       const dx = x - px, dz = z - pz, dd = dx * dx + dz * dz;
       if (dd > sr2 || dd >= bestD) continue;
@@ -2615,6 +2789,34 @@
     CBZ._cityWoundWallRec(best, ssx, ssy, ssz, power || 0.4, onx, onz);
   };
 
+  CBZ.crackClearInBox = function (x0, x1, y0, y1, z0, z1) {
+    const minX = Math.min(x0, x1), maxX = Math.max(x0, x1);
+    const minY = Math.min(y0, y1), maxY = Math.max(y0, y1);
+    const minZ = Math.min(z0, z1), maxZ = Math.max(z0, z1);
+    let cleared = 0;
+    for (let i = crackQuads.length - 1; i >= 0; i--) {
+      const cq = crackQuads[i];
+      const p = cq && cq.mesh && cq.mesh.position;
+      if (!p) continue;
+      if (p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY && p.z >= minZ && p.z <= maxZ) {
+        if (CBZ.scene) CBZ.scene.remove(cq.mesh);
+        if (cq.mesh.geometry) cq.mesh.geometry.dispose();
+        crackQuads.splice(i, 1);
+        cleared++;
+      }
+    }
+    for (let i = 0; i < crackPool.length; i++) {
+      const cm = crackPool[i];
+      if (!cm || !cm.visible) continue;
+      const p = cm.position;
+      if (p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY && p.z >= minZ && p.z <= maxZ) {
+        cm.visible = false;
+        cleared++;
+      }
+    }
+    return cleared;
+  };
+
   CBZ.cityDamageReset = function () {
     if (CBZ.bulletHolesReset) CBZ.bulletHolesReset();
     if (crackPool) { for (const m of crackPool) m.visible = false; crackIdx = 0; }
@@ -2633,6 +2835,7 @@
   // rubble blown inward + nearby panes burst. Every created mesh/collider is
   // tracked so a new run fully undoes the breach (wall restored, flanks removed).
   const cityBreaches = [];   // [{wall, col, remnCols:[], extras:[], wallWasLos}]
+  CBZ.cityBreaches = cityBreaches;
   function resetBreaches() {
     if (!cityBreaches.length) return;
     let dirty = false;
@@ -2641,6 +2844,12 @@
     // disposed mesh/collider to the live sets.
     for (let bi = cityBreaches.length - 1; bi >= 0; bi--) {
       const b = cityBreaches[bi];
+      const ob = b.bld || null;
+      const realOb = (ob && ob.group && ob.group.userData && ob.group.userData.bld) || null;
+      if (ob && ob._breachKeys) ob._breachKeys.length = 0;
+      if (realOb && realOb._breachKeys) realOb._breachKeys.length = 0;
+      if (ob && ob._remnCols) ob._remnCols.length = 0;
+      if (realOb && realOb._remnCols) realOb._remnCols.length = 0;
       // remove the dressing meshes (remnant flanks, backing quad, etc.)
       for (const m of b.extras) {
         if (m.parent) m.parent.remove(m); else CBZ.scene.remove(m);
@@ -2648,7 +2857,11 @@
         if (CBZ.losBlockers) { const li = CBZ.losBlockers.indexOf(m); if (li >= 0) CBZ.losBlockers.splice(li, 1); }   // drop any remnant LOS ref
       }
       // pull every remnant collider back out of the broadphase
-      for (const rc of b.remnCols) { const i = CBZ.colliders.indexOf(rc); if (i >= 0) { CBZ.colliders.splice(i, 1); dirty = true; } }
+      for (const rc of b.remnCols) {
+        const i = CBZ.colliders.indexOf(rc); if (i >= 0) { CBZ.colliders.splice(i, 1); dirty = true; }
+        if (ob && ob.colliders) { const j = ob.colliders.indexOf(rc); if (j >= 0) ob.colliders.splice(j, 1); }
+        if (realOb && realOb !== ob && realOb.colliders) { const j = realOb.colliders.indexOf(rc); if (j >= 0) realOb.colliders.splice(j, 1); }
+      }
       // put the OPENING back: colliders lifted out of the hole return, clipped
       // ones get their original extents, hidden neighbours are drawn again.
       // (See "CLEAR THE OPENING" in carveHole — without this a new run would
@@ -2741,6 +2954,16 @@
     return (p && p.userData && p.userData.bld) || null;
   }
   function wallBandOf(c) {
+    if (!c) return null;
+    if (c.ref) {
+      let bld = null;
+      for (let p = c.ref.parent; p; p = p.parent) {
+        if (p.name === "cbz-hidden-bin") continue;
+        if (p.visible === false) return null;
+        if (!bld && p.userData && p.userData.bld) bld = p.userData.bld;
+      }
+      if (bld && isBuildingDown(null, bld)) return null;
+    }
     if (c.y0 != null && c.y1 != null && isFinite(c.y0) && isFinite(c.y1)) return c;   // zero-alloc hot path
     if (!c.ref || c.ref.visible === false || !carveBounds) return null;
     try {
@@ -3088,8 +3311,21 @@
     if (!freeStanding && Math.abs(cOff) > 0.6) outS = cOff >= 0 ? 1 : -1;
     else { const off = horiz ? (z - fixed) : (x - fixed); outS = off >= 0 ? 1 : -1; }
 
+    let ownerBld = shellOf(c);
+    for (let a = parent; a && !ownerBld; a = a.parent) ownerBld = (a.userData && a.userData.bld) || null;
+    const ownerRealB = (ownerBld && ownerBld.group && ownerBld.group.userData && ownerBld.group.userData.bld) || null;
+    const trackRemnCol = function (rc) {
+      if (!rc || !ownerBld) return;
+      (ownerBld._remnCols || (ownerBld._remnCols = [])).push(rc);
+      if (ownerBld.colliders) ownerBld.colliders.push(rc);
+      if (ownerRealB && ownerRealB !== ownerBld) {
+        (ownerRealB._remnCols || (ownerRealB._remnCols = [])).push(rc);
+        if (ownerRealB.colliders) ownerRealB.colliders.push(rc);
+      }
+    };
+
     const wmat = wall.material;
-    const rec = { wall, col: c, remnCols: [], extras: [], wallWasLos: false, curtain: curtain,
+    const rec = { wall, col: c, bld: ownerRealB || ownerBld, remnCols: [], extras: [], wallWasLos: false, curtain: curtain,
       lawR: lawHole ? lawHole.r : 0, rect: !!opts.storey,
       gap: { horiz, fixed, thick, u0, u1, v0, v1, y0, y1, px, pz, outS, parent, minU, maxU } };
 
@@ -3126,7 +3362,7 @@
       if (parent) parent.add(m); else CBZ.scene.add(m);
       rec.extras.push(m);
       const col = { minX: wx - bw / 2, maxX: wx + bw / 2, minZ: wz - bd / 2, maxZ: wz + bd / 2, ref: m, y0: ry0, y1: ry1 };
-      CBZ.colliderAdd(col); rec.remnCols.push(col);
+      CBZ.colliderAdd(col); rec.remnCols.push(col); trackRemnCol(col);
       if (rec.wallWasLos && CBZ.losBlockers) { if (CBZ.losAdd) CBZ.losAdd(m); else CBZ.losBlockers.push(m); }
     }
     /* The neighbour form of addRemnant: hide a course that runs past the
@@ -3311,7 +3547,7 @@
           if (o.noBreach) cp.noBreach = true;
           if (o.noStep) cp.noStep = true;
           if (horiz) { cp.minX = u1; cp.maxX = oU1; } else { cp.minZ = u1; cp.maxZ = oU1; }
-          CBZ.colliderAdd(cp); rec.remnCols.push(cp);
+          CBZ.colliderAdd(cp); rec.remnCols.push(cp); trackRemnCol(cp);
         }
       } else if (horiz) o.minX = u1; else o.minZ = u1;          // only the far side survives
       { const q = rec.clippedCols[rec.clippedCols.length - 1]; CBZ.colliderShrunk(o, q.minX, q.maxX, q.minZ, q.maxZ); }
@@ -3380,8 +3616,9 @@
        bounded whatever the ordnance was. Glass dices finer than concrete
        because glass breaks smaller. */
     rec.debrisKey = "hole" + (++holeDebrisSeq);
-    let shedBld = null;
-    for (let a = parent; a && !shedBld; a = a.parent) shedBld = (a.userData && a.userData.bld) || null;
+    const shedBld = ownerRealB || ownerBld;
+    if (ownerBld) (ownerBld._breachKeys || (ownerBld._breachKeys = [])).push(rec.debrisKey);
+    if (ownerRealB && ownerRealB !== ownerBld) (ownerRealB._breachKeys || (ownerRealB._breachKeys = [])).push(rec.debrisKey);
     const shedFacade = shedBld ? shedBld.facade : null;
     if (CBZ.debris && rec.shed.length) {
       let vol = 0;
@@ -5211,7 +5448,7 @@
      Returns { w, d, setback, need }. Pure: no rng, no scene graph. */
   // WHAT KIND OF STREET DOOR a shell gets (facade_openings FO.door kinds)
   const TOWNHOUSE_STYLES = { brickhouse: 1, queenanne: 1, victorian: 1 };
-  const HOUSE_STYLES = { manor: 1, ranch: 1, techhouse: 1, plantation: 1, greekrev: 1, spanish: 1, romanvilla: 1, machiya: 1, desertmod: 1, adobe: 1 };
+  const HOUSE_STYLES = { manor: 1, ranch: 1, techhouse: 1, plantation: 1, greekrev: 1, spanish: 1, romanvilla: 1, machiya: 1, desertmod: 1, adobe: 1, metrohouse: 1, trailer: 1 };
   function shellDoorKind(opts, dressDef, storeys, FACADE) {
     if (opts.garageGround) return "deck";          // the drive-in bays on every face are its entrances
     if (opts.showroom || opts.retail || opts.storefront) return "shop";
@@ -5230,13 +5467,15 @@
   const ENCLOSED_CROWN_STYLES = { pagoda: 1, mosque: 1, garage: 1 };
   function shellOpenRoof(storeys, dress, opts) {
     if (opts && opts.openRoof != null) return !!opts.openRoof;
-    if (opts && (opts.garageGround || (dress && dress.helideck))) return true;
+    if (dress && dress.helideck) return true;
+    const st = dress && dress.style;
+    if (st && ENCLOSED_CROWN_STYLES[st]) return false;
+    if (opts && opts.garageGround) return true;
     const civicCrown = !!(opts && opts.civic && opts.civic.crown !== "none");
     if (civicCrown) return false;
-    if (storeys >= 5) return !(dress && dress.style && (dress.style === "pagoda" || dress.style === "mosque"));
+    if (storeys >= 5) return true;
     if (storeys < 2 || (opts && opts.abandoned)) return false;
-    const st = dress && dress.style;
-    if (st && (HOUSE_STYLES[st] || (TOWNHOUSE_STYLES[st] && storeys <= 4) || ENCLOSED_CROWN_STYLES[st])) return false;
+    if (st && (HOUSE_STYLES[st] || (TOWNHOUSE_STYLES[st] && storeys <= 4))) return false;
     return true;
   }
   const FIT_MIN_FRAC = 0.55;
@@ -9988,7 +10227,7 @@
       root: _lazyRoot,
     };
     if (b) b._ensureInterior = function () {
-      if (rec.done) return;
+      if (rec.done || isBuildingDown(null, b)) return;
       rec.done = true;
       try { rec.fn(); } catch (e) { console.error("[lazy interior]", e); }
       if (b.group) b.group.updateMatrixWorld(true);
@@ -10059,7 +10298,7 @@
       for (let i = _lazyInteriors.length - 1; i >= 0; i--) {
         const rec = _lazyInteriors[i];
         if (!rec || rec.done || (rec.root && curRoot && rec.root !== curRoot)) { _lazyInteriors.splice(i, 1); continue; }
-        if (!rec.b || !rec.b.group || !rec.b.group.parent) continue;
+        if (!rec.b || !rec.b.group || !rec.b.group.parent || isBuildingDown(null, rec.b)) continue;
         const r2 = rec.r * rec.r;
         const dp2 = (px - rec.ox) * (px - rec.ox) + (pz - rec.oz) * (pz - rec.oz);
         const dc2 = (cx - rec.ox) * (cx - rec.ox) + (cz - rec.oz) * (cz - rec.oz);
@@ -10394,7 +10633,10 @@
       if (!c) homeCells.set(k, c = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity, fns: [] });
       c.minX = Math.min(c.minX, lot.cx - lot.w / 2); c.maxX = Math.max(c.maxX, lot.cx + lot.w / 2);
       c.minZ = Math.min(c.minZ, lot.cz - lot.d / 2); c.maxZ = Math.max(c.maxZ, lot.cz + lot.d / 2);
-      c.fns.push(fn);
+      c.fns.push(function () {
+        if (isBuildingDown(lot, lot && lot.building)) return;
+        fn();
+      });
     }
 
     /* WHAT STANDS ON EACH PARCEL IS THE PLAN'S (city/downtown_plan.js:
@@ -11155,7 +11397,7 @@
           };
           const lotRef = lot, stC = storeys, colC = color, sideC = side, dkC = dk, sbC = setback, wC = w, dC = d, tierC = tierDef, partyC = HLOT ? null : party;
           homeCell(lot, function () {
-            if (lotRef.kind !== "tower") return;   // the parcel was taken after the loop (city/motel.js)
+            if (lotRef.kind !== "tower" || isBuildingDown(lotRef, lotRef.building)) return;   // the parcel was taken or demolished
             const hl = HLOT;
             // A HOUSE ON A HOUSE LOT IS A HOUSE INSIDE TOO (city/house_plan.js):
             // its own stair instead of a block's service core, and below, in

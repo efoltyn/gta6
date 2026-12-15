@@ -257,10 +257,18 @@
     K.lbox(PX - 0.05, y + 1.0, dz1 - 0.15, 0.08, 0.04, 0.12, 0xb08d4a);
     K.lbox(PX - 0.07, y + 1.6, dz1 + 0.25, 0.02, 0.14, 0.2, 0xb08d4a);
   }
+  function isIslandBldDown(b) {
+    if (!b) return false;
+    if (b.fallen || b._tornDown) return true;
+    if (CBZ.isBuildingDown && CBZ.isBuildingDown(null, b)) return true;
+    const g0 = b.group;
+    if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
+    return false;
+  }
   function ensureFlatBuilt(F) {
     const Z = F && F._lazy;
     const b = F && F.b, IV = CBZ.islandVenue, FIT = CBZ.islandFit;
-    if (!Z || Z.built || Z.disposed || !b || b.fallen || !b.group || !IV || !FIT) return false;
+    if (!Z || Z.built || Z.disposed || !b || isIslandBldDown(b) || !b.group || !IV || !FIT) return false;
     Z.built = true;
     try { IV.clear(b, Z.top); } catch (e) {}
     const c0 = CBZ.colliders ? CBZ.colliders.length : 0;
@@ -504,7 +512,7 @@
         const px = P.pos.x, pz = P.pos.z;
         for (let i = 0; i < flats.length; i++) {
           const F = flats[i], b = F.b;
-          if (!F._lazy || F._lazy.built || F._lazy.disposed || !b || b.fallen) continue;
+          if (!F._lazy || F._lazy.built || F._lazy.disposed || !b || isIslandBldDown(b)) continue;
           const dx = Math.max(0, Math.abs(px - b.x) - (b.w || 10) / 2);
           const dz = Math.max(0, Math.abs(pz - b.z) - (b.d || 10) / 2);
           const lim = mine(F) ? 60 : 25;
@@ -514,6 +522,14 @@
     }
     accR += dt || 0;
     if (accR >= 2) { accR = 0; rentTick(); }
+  });
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (_lot, b, realB) {
+    const sameB = function (b1, b2) { return b1 && b2 && (b1 === b2 || (Math.abs((b1.ox || 0) - (b2.ox || 0)) < 0.05 && Math.abs((b1.oz || 0) - (b2.oz || 0)) < 0.05)); };
+    for (let i = 0; i < flats.length; i++) {
+      const F = flats[i];
+      if (!F || !F._lazy || F._lazy.disposed) continue;
+      if (sameB(F.b, b) || sameB(F.b, realB) || isIslandBldDown(F.b)) dropLazyFlat(F);
+    }
   });
 
   CBZ.islandHomes = { flats: function () { return flats.slice(); }, homes: homes, mine: mine };

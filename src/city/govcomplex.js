@@ -242,32 +242,92 @@
      layer in this file picks one of these four rungs, and each rung is 4 cm
      clear of the last, which is the separation the shipped runway markings
      already use and are known to hold at flight distance. */
-  const YP = 0.02;    // the complex's own ground pad
-  const YG = 0.06;    // ground cover ON the pad — lawn, gravel, dirt, tarmac
-  const YS = 0.10;    // hard surfacing over ground cover — paving, plaza, court
-  const YM = 0.14;    // paint, markings, water
+  const YP = 0.02;    // the complex's own ground pad (Tier 0)
+  const YG = 0.06;    // ground cover ON the pad — lawn, gravel, dirt, tarmac (Tier 1)
+  const YS = 0.10;    // hard surfacing over ground cover — paving, plaza, court (Tier 2)
+  const YM = 0.14;    // water surface height (markings sit flush at surfaceY + 0.012 on Tier 3)
+  const TIER_OFFSET = [
+    { factor: 1, units: 2 },     // Tier 0: base pads (still in front of continent plate's +1/+8)
+    { factor: -1, units: -2 },   // Tier 1: asphalt drives, lots, yards, aprons
+    { factor: -2, units: -4 },   // Tier 2: plazas, flagstone walks, raised kerbed pads
+    { factor: -3, units: -6 },   // Tier 3: paint stripes, helipad markings, crosswalks
+  ];
+  function tierForY(y) {
+    if (y == null) return 1;
+    if (y <= YP + 0.015) return 0;
+    if (y <= YG + 0.02) return 1;
+    if (y <= YS + 0.02) return 2;
+    return 3;
+  }
+  function applyTierOffset(mat, tier) {
+    if (!mat || tier == null) return mat;
+    const t = TIER_OFFSET[Math.max(0, Math.min(TIER_OFFSET.length - 1, tier | 0))];
+    mat.polygonOffset = true;
+    mat.polygonOffsetFactor = t.factor;
+    mat.polygonOffsetUnits = t.units;
+    return mat;
+  }
   function cm(hex, o) { return CBZ.cmat ? CBZ.cmat(hex, o) : (CBZ.mat ? CBZ.mat(hex, o) : new THREE.MeshLambertMaterial({ color: hex })); }
   // GROUND is decoded (CBZ.groundLinear): the lawns, forecourts, aprons and
   // pools every complex lays flat are seen from the air beside the continent
   // plate, which reads its colours as real reflectance. Taken as linear a
   // 0x4f7445 lawn reflected 45% (pale lime) and a 0x9a9a94 forecourt 32%
-  // (chalk). One shared material per colour, so core/batch.js still merges.
+  // (chalk). Cached per (hex, tier) with tiered polygonOffset so ground layers
+  // never z-fight at flight distance.
   const GMAT = {};
-  function gm(hex) {
+  const PMAT = {};
+  const HEX_TO_SURF = {};
+  HEX_TO_SURF[M.concrete] = "concrete";
+  HEX_TO_SURF[M.concreteD] = "concreteD";
+  HEX_TO_SURF[M.asphalt] = "asphalt";
+  HEX_TO_SURF[M.paving] = "flag";
+  HEX_TO_SURF[M.stone] = "flag";
+  HEX_TO_SURF[M.stoneD] = "settD";
+  HEX_TO_SURF[M.gravel] = "gravel";
+  HEX_TO_SURF[M.lawn] = "lawn";
+  HEX_TO_SURF[M.lawnD] = "lawnD";
+  HEX_TO_SURF[M.dirt] = "dirt";
+  function gmFlat(hex, tier) {
+    const key = tier != null ? hex + "@t" + tier : String(hex);
+    if (GMAT[key]) return GMAT[key];
+    const col = CBZ.groundLinear ? CBZ.groundLinear(hex) : hex;
+    const m = new THREE.MeshLambertMaterial({ color: col });
+    if (tier != null) applyTierOffset(m, tier);
+    m._shared = true;
+    return (GMAT[key] = m);
+  }
+  function gm(hex, tier) {
     // POOLS AND FOUNTAIN BASINS ARE WATER: the shared pool surface (clear,
     // the sky on top, the tiled floor and its caustic web through it) from
     // world/water_spec.js, not a flat turquoise card.
     if (hex === 0x3fa4c8 && CBZ.waterPoolMaterial) return CBZ.waterPoolMaterial();
-    if (!CBZ.groundLinear) return cm(hex);
-    if (GMAT[hex]) return GMAT[hex];
+    if (HEX_TO_SURF[hex]) return estateMat(HEX_TO_SURF[hex], tier);
+    if (!CBZ.groundLinear && tier == null) return cm(hex);
+    const key = tier != null ? hex + "@t" + tier : String(hex);
+    if (GMAT[key]) return GMAT[key];
     // a GREEN pad is a lawn: it wears the one ground skin (the turf), not a
     // flat colour (City Hall's and the Capitol's lawns were one flat green)
     const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
     if (CBZ.groundSkin && g > r * 1.1 && g > b * 1.2) {
-      GMAT[hex] = CBZ.groundSkin({ name: "gov-lawn", srgb: true, far: 300, sandY: [-9, -8], wear: 0.15, extra: { vertexColors: false, color: hex } });
-      return GMAT[hex];
+      const extra = { vertexColors: false, color: hex };
+      if (tier != null) {
+        const t = TIER_OFFSET[Math.max(0, Math.min(TIER_OFFSET.length - 1, tier | 0))];
+        extra.polygonOffset = true; extra.polygonOffsetFactor = t.factor; extra.polygonOffsetUnits = t.units;
+      }
+      GMAT[key] = CBZ.groundSkin({ name: "gov-lawn", srgb: true, far: 300, sandY: [-9, -8], wear: 0.15, extra: extra });
+      return GMAT[key];
     }
-    return (GMAT[hex] = new THREE.MeshLambertMaterial({ color: CBZ.groundLinear(hex) }));
+    return gmFlat(hex, tier);
+  }
+  function paintMat(hex) {
+    const h = hex == null ? M.paint : hex;
+    if (PMAT[h]) return PMAT[h];
+    const col = CBZ.groundLinear ? CBZ.groundLinear(h) : h;
+    const m = new THREE.MeshLambertMaterial({ color: col });
+    applyTierOffset(m, 3);
+    m._shared = true;
+    m.name = "gov-paint";
+    return (PMAT[h] = m);
   }
   function bg(w, h, d) { return CBZ.boxGeom ? CBZ.boxGeom(w, h, d) : new THREE.BoxGeometry(w, h, d); }
   function h01(x, z, salt) { return CBZ.hash01 ? CBZ.hash01(x, z, salt) : 0.5; }
@@ -303,22 +363,57 @@
     m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; root.add(m);
     return m;
   }
+  // Active per-complex ground batcher & ground height ledger during def.build()
+  let _curGround = null;
+  let _curEG = null;
+  function recordGroundRect(x, z, w, d, y) {
+    if (!_curEG || !(y < 0.5)) return;
+    _curEG.rects.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y: y });
+  }
+  function recordGroundDisc(x, z, r, y) {
+    if (!_curEG || !(y < 0.5)) return;
+    _curEG.discs.push({ x: x, z: z, r: r, y: y });
+  }
   // flat ground decoration (lawn, paving inlay, pool, apron). Never a collider.
   function slab(root, x, z, w, d, hex, y) {
+    const yy = y == null ? 0.05 : y;
+    const tier = tierForY(yy);
+    if (hex !== M.pool) recordGroundRect(x, z, w, d, yy);
+    if (_curGround && hex !== M.pool) {
+      _curGround.quad(HEX_TO_SURF[hex] || hex, tier, x - w / 2, z - d / 2, x + w / 2, z + d / 2, yy);
+      return null;
+    }
     const g = new THREE.PlaneGeometry(w, d);
     g.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(g, gm(hex));
-    m.position.set(x, y == null ? 0.05 : y, z);
+    const sk = HEX_TO_SURF[hex];
+    if (sk && SURF[sk] && SURF[sk].tile) {
+      const P = g.attributes.position, U = g.attributes.uv, t = SURF[sk].tile;
+      for (let i = 0; i < P.count; i++) U.setXY(i, (P.getX(i) + x) / t, -(P.getZ(i) + z) / t);
+    }
+    const m = new THREE.Mesh(g, gm(hex, hex === M.pool ? null : tier));
+    m.position.set(x, yy, z);
     m.receiveShadow = true; m.castShadow = false;
     m.matrixAutoUpdate = false; m.updateMatrix();
     root.add(m);
     return m;
   }
   function disc(root, x, z, r, hex, y, seg) {
+    const yy = y == null ? 0.06 : y;
+    const tier = tierForY(yy);
+    if (hex !== M.pool) recordGroundDisc(x, z, r, yy);
+    if (_curGround && hex !== M.pool) {
+      _curGround.disc(HEX_TO_SURF[hex] || hex, tier, x, z, r, yy, seg);
+      return null;
+    }
     const g = new THREE.CircleGeometry(r, seg || 24);
     g.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(g, gm(hex));
-    m.position.set(x, y == null ? 0.06 : y, z);
+    const sk = HEX_TO_SURF[hex];
+    if (sk && SURF[sk] && SURF[sk].tile) {
+      const P = g.attributes.position, U = g.attributes.uv, t = SURF[sk].tile;
+      for (let i = 0; i < P.count; i++) U.setXY(i, (P.getX(i) + x) / t, -(P.getZ(i) + z) / t);
+    }
+    const m = new THREE.Mesh(g, gm(hex, hex === M.pool ? null : tier));
+    m.position.set(x, yy, z);
     m.receiveShadow = true; m.castShadow = false;
     m.matrixAutoUpdate = false; m.updateMatrix();
     // deliberately NO userData: a disc is ordinary decorative floor, and an
@@ -327,6 +422,21 @@
     // `worldSurface`, and the only mesh here that carries that tag is pad().)
     root.add(m);
     return m;
+  }
+  // flush non-shadow-casting Tier 3 paint markings (stall stripes, lane lines, crosswalks)
+  function markings(root, geo, hex, pts, yFn, rotFn) {
+    if (!pts.length) return null;
+    const im = new THREE.InstancedMesh(geo, paintMat(hex), pts.length);
+    im.castShadow = false; im.receiveShadow = true;
+    const d = new THREE.Object3D();
+    for (let i = 0; i < pts.length; i++) {
+      d.position.set(pts[i].x, yFn ? yFn(pts[i], i) : (pts[i].y || 0), pts[i].z);
+      d.rotation.set(0, rotFn ? rotFn(pts[i], i) : (pts[i].r || 0), 0);
+      d.updateMatrix(); im.setMatrixAt(i, d.matrix);
+    }
+    im.instanceMatrix.needsUpdate = true;
+    root.add(im);
+    return im;
   }
   // one InstancedMesh for a repeat. The single most effective draw-call tool
   // in this engine and the reason a 400-post fence costs one call.
@@ -377,18 +487,19 @@
   // runs continuously under every path and bed laid on it.
   function pad(root, rect, hex, name, surf) {
     const w = rect.maxX - rect.minX, d = rect.maxZ - rect.minZ;
-    const g = new THREE.PlaneGeometry(w, d, surf ? 8 : 1, surf ? 8 : 1);
+    const sk = surf || HEX_TO_SURF[hex] || null;
+    const g = new THREE.PlaneGeometry(w, d, sk ? 8 : 1, sk ? 8 : 1);
     g.rotateX(-Math.PI / 2);
-    if (surf && SURF[surf] && SURF[surf].tile) {
-      const P = g.attributes.position, U = g.attributes.uv, t = SURF[surf].tile;
+    if (sk && SURF[sk] && SURF[sk].tile) {
+      const P = g.attributes.position, U = g.attributes.uv, t = SURF[sk].tile;
       const ox = (rect.minX + rect.maxX) / 2, oz = (rect.minZ + rect.maxZ) / 2;
       for (let i = 0; i < P.count; i++) U.setXY(i, (P.getX(i) + ox) / t, -(P.getZ(i) + oz) / t);
     }
     // a plain pad is GROUND: its display hex decoded to real reflectance
     // (CBZ.groundLinear), as the plate round it is. Taken as linear, a 0x9a9a92
     // forecourt reflected 32% and read chalk white from the air.
-    const m = new THREE.Mesh(g, surf ? estateMat(surf) : gm(hex));
-    m.position.set((rect.minX + rect.maxX) / 2, 0.02, (rect.minZ + rect.maxZ) / 2);
+    const m = new THREE.Mesh(g, sk ? estateMat(sk, 0) : gm(hex, 0));
+    m.position.set((rect.minX + rect.maxX) / 2, YP, (rect.minZ + rect.maxZ) / 2);
     m.receiveShadow = true; m.castShadow = false;
     m.matrixAutoUpdate = false; m.updateMatrix();
     m.userData.terrain = true;
@@ -954,7 +1065,7 @@
     const dcx = axis === "x" ? fx + dir * deckD / 2 : fx;
     const dcz = axis === "x" ? fz : fz + dir * deckD / 2;
     const dw = axis === "x" ? deckD : w, dd = axis === "x" ? w : deckD;
-    const mass = o.deck ? PERRON_TOP - 0.01 : PERRON_TOP;
+    const mass = o.deck ? PERRON_TOP - 0.02 : PERRON_TOP;
     box(root, dcx, mass / 2, dcz, dw, mass, dd, hex, { cast: false });
     plat(dcx, dcz, dw, dd, PERRON_TOP);
     if (o.deck) o.deck({ minX: dcx - dw / 2, maxX: dcx + dw / 2, minZ: dcz - dd / 2, maxZ: dcz + dd / 2 }, PERRON_TOP);
@@ -1009,8 +1120,49 @@
      a way in from the road rather than cars materialising inside the grid. */
   const P_STALL_W = 2.74, P_STALL_D = 5.49, P_AISLE = 7.32;
   const P_MODULE = P_STALL_D * 2 + P_AISLE;             // 18.30 m, double-loaded
-  function parkingSea(root, cx, cz, w, d, hex) {
+  function parkingSea(root, cx, cz, w, d, hex, opts) {
+    opts = opts || {};
     slab(root, cx, cz, w, d, M.asphalt, YG);
+    // Perimeter granite kerb (0.22 m wide x 0.16 m tall), leaving clean gaps at entrance mouths
+    if (!opts.noKerb) {
+      const KW = 0.22, KH = 0.16;
+      const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
+      let mouths = Array.isArray(opts.mouths) ? opts.mouths.slice() : [];
+      if (!mouths.length && (opts.gateX != null || opts.gateZ != null)) {
+        const gx = opts.gateX != null ? opts.gateX : cx;
+        const gz = opts.gateZ != null ? opts.gateZ : cz;
+        const dN = Math.abs(gz - z0), dS = Math.abs(gz - z1), dW = Math.abs(gx - x0), dE = Math.abs(gx - x1);
+        const m = Math.min(dN, dS, dW, dE);
+        if (m === dN) mouths.push({ edge: "n", c: gx, w: opts.mouthW || 12 });
+        else if (m === dS) mouths.push({ edge: "s", c: gx, w: opts.mouthW || 12 });
+        else if (m === dW) mouths.push({ edge: "w", c: gz, w: opts.mouthW || 12 });
+        else mouths.push({ edge: "e", c: gz, w: opts.mouthW || 12 });
+      }
+      const runKerbEdge = function (edge, a0, a1, fixed, alongX) {
+        const cuts = mouths
+          .filter(function (g) { return g && (g.edge === edge || g.side === edge); })
+          .map(function (g) { return [g.c - (g.w || 12) / 2, g.c + (g.w || 12) / 2]; })
+          .sort(function (p, q) { return p[0] - q[0]; });
+        let a = a0;
+        const emit = function (s0, s1) {
+          const len = s1 - s0;
+          if (len < 0.2) return;
+          const mid = (s0 + s1) / 2;
+          const kx = alongX ? mid : fixed, kz = alongX ? fixed : mid;
+          box(root, kx, KH / 2, kz, alongX ? len : KW, KH, alongX ? KW : len, EST.kerb, { cast: false });
+          recordGroundRect(kx, kz, alongX ? len : KW, alongX ? KW : len, KH);
+        };
+        for (let i = 0; i < cuts.length; i++) {
+          if (cuts[i][0] > a) emit(a, Math.min(a1, cuts[i][0]));
+          a = Math.max(a, cuts[i][1]);
+        }
+        if (a < a1) emit(a, a1);
+      };
+      runKerbEdge("n", x0 - KW, x1 + KW, z0 - KW / 2, true);
+      runKerbEdge("s", x0 - KW, x1 + KW, z1 + KW / 2, true);
+      runKerbEdge("w", z0, z1, x0 - KW / 2, false);
+      runKerbEdge("e", z0, z1, x1 + KW / 2, false);
+    }
     // THE PERIMETER DRIVE. A sea of stalls with no lane around it is a sea
     // you can only enter by driving over the painted rows. 6 m off each edge
     // (a one-way lane plus a door's clearance) is taken out of the depth
@@ -1021,7 +1173,8 @@
     const grid = rows * P_MODULE;
     const nStall = Math.max(1, Math.floor((w - 4) / P_STALL_W));
     const gx0 = cx - (nStall * P_STALL_W) / 2;
-    const stripes = [], slots = [];
+    const stripes = [], slots = [], islandTrees = [];
+    const islandLen = nStall * P_STALL_W, islandW = 1.2, ikW = 0.18, ikH = 0.18;
     for (let r = 0; r < rows; r++) {
       const z0 = cz - grid / 2 + P_MODULE * (r + 0.5);    // module centreline
       const bayZ = [z0 - P_AISLE / 2 - P_STALL_D / 2, z0 + P_AISLE / 2 + P_STALL_D / 2];
@@ -1032,17 +1185,35 @@
         // the stall BETWEEN this stripe and the next one along
         if (i < nStall) for (let k = 0; k < 2; k++) slots.push({ x: x0 + P_STALL_W / 2, z: bayZ[k] });
       }
+      // Real 3D kerbed planting island down each aisle centerline (leaving 3.06 m driving lanes each side)
+      if (islandLen > 1.2) {
+        box(root, cx, ikH / 2, z0 - (islandW / 2 - ikW / 2), islandLen, ikH, ikW, EST.kerb, { cast: false });
+        box(root, cx, ikH / 2, z0 + (islandW / 2 - ikW / 2), islandLen, ikH, ikW, EST.kerb, { cast: false });
+        box(root, cx - (islandLen / 2 - ikW / 2), ikH / 2, z0, ikW, ikH, islandW - 2 * ikW, EST.kerb, { cast: false });
+        box(root, cx + (islandLen / 2 - ikW / 2), ikH / 2, z0, ikW, ikH, islandW - 2 * ikW, EST.kerb, { cast: false });
+        const turfW = islandLen - 2 * ikW, turfD = islandW - 2 * ikW;
+        if (_curGround) {
+          _curGround.quad("lawn", 2, cx - turfW / 2, z0 - turfD / 2, cx + turfW / 2, z0 + turfD / 2, 0.16);
+          recordGroundRect(cx, z0, islandLen, islandW, 0.16);
+        } else {
+          slab(root, cx, z0, turfW, turfD, M.lawn, 0.16);
+        }
+        const span = islandLen - 6;
+        if (span >= 12) {
+          const nt = Math.max(2, Math.round(span / 20) + 1);
+          for (let ti = 0; ti < nt; ti++) {
+            islandTrees.push([cx - span / 2 + span * (ti / (nt - 1)), z0]);
+          }
+        } else if (islandLen >= 8) {
+          islandTrees.push([cx, z0]);
+        }
+      }
     }
-    // kerbed planting islands down the middle of each row — the thing that
-    // stops a car park reading as one flat rectangle of tarmac. Laid BEFORE
-    // the stripes so the paint is the topmost rung. They sit in the AISLE
-    // centreline, which is where a real lot's island is; the old ones sat on
-    // top of the stall rows the cars were meant to be parked in.
-    for (let r = 0; r < rows; r++) {
-      const z0 = cz - grid / 2 + P_MODULE * (r + 0.5);
-      slab(root, cx, z0, nStall * P_STALL_W, 1.2, M.lawnD, YS);
+    if (islandTrees.length) {
+      trees({ root: root, p: function (px, pz) { return { x: px, z: pz }; } }, islandTrees, false, { y: 0.14, noFoot: true });
     }
-    repeat(root, bg(0.16, 0.02, P_STALL_D), hex || M.paint, stripes, function () { return YM; });
+    // Flush, non-shadow-casting Tier 3 stall stripes centered at YG + 0.012
+    markings(root, bg(0.16, 0.008, P_STALL_D), hex || M.paint, stripes, function () { return YG + 0.012; });
     if (_curSite) _bays.push({ site: _curSite, slots: slots, stalls: slots.length });
   }
 
@@ -1327,6 +1498,36 @@
         }
       }
     },
+    // brushed poured concrete with 4x4 expansion joints (4.8 m tile)
+    concrete: function (c, h, N) {
+      c.fillStyle = "#91938f"; c.fillRect(0, 0, N, N);
+      h.fillStyle = "#b8b8b8"; h.fillRect(0, 0, N, N);
+      // subtle broom-finish streaks
+      for (let i = 0; i < 4800; i++) {
+        const x = hsh(i, 81) * N, y = hsh(i, 82) * N, l = 6 + hsh(i, 83) * 18, t = hsh(i, 84);
+        c.fillStyle = t < 0.5 ? "rgba(48,50,48,0.05)" : "rgba(235,235,230,0.05)";
+        c.fillRect(x, y, l, 1.2);
+        if (x + l > N) c.fillRect(x - N, y, l, 1.2);
+      }
+      // aggregate grit & weathering mottles (wrapped seamlessly)
+      for (let i = 0; i < 1800; i++) {
+        const x = hsh(i, 85) * N, y = hsh(i, 86) * N, r = 1.5 + hsh(i, 87) * 4.5, t = hsh(i, 88);
+        c.fillStyle = t < 0.5 ? "rgba(65,67,64,0.06)" : "rgba(220,220,214,0.05)";
+        for (const ox of [0, -N, N]) for (const oy of [0, -N, N]) {
+          if (x + ox < -6 || x + ox > N + 6 || y + oy < -6 || y + oy > N + 6) continue;
+          c.fillRect(x + ox, y + oy, r, r);
+        }
+      }
+      // recessed expansion joints (4x4 slabs)
+      const divs = 4, step = N / divs;
+      c.fillStyle = "rgba(44,46,44,0.34)";
+      h.fillStyle = "#2a2a2a";
+      for (let k = 0; k < divs; k++) {
+        const p = Math.round(k * step);
+        c.fillRect(p, 0, 2.5, N); c.fillRect(0, p, N, 2.5);
+        h.fillRect(p, 0, 3, N); h.fillRect(0, p, N, 3);
+      }
+    },
     // the helipad deck: NOT a tile. One square of brushed concrete with its
     // expansion joints, the white perimeter, the yellow touchdown circle and
     // the H, painted at 1024 so the markings are crisp from the approach.
@@ -1427,22 +1628,28 @@
   const SURF = {
     // (decoded: a mown lawn ~0.09/0.14/0.05 and its lighter mowing stripe;
     // 0x587f45/0x6a9651 were lime even once decoded, g/b 3.6)
-    lawn:    { lib: "grass", tint: 0x586a42, tile: 3.2, flat: 0x586a42 },
-    lawnB:   { lib: "grass", tint: 0x62744a, tile: 3.2, flat: 0x62744a },
-    asphalt: { lib: "asphalt", tint: 0x3d4043, tile: 5.0, flat: 0x33373b },
-    sett:    { paint: "sett", tint: 0xffffff, tile: 3.2, flat: 0x8f8b82 },
-    settD:   { paint: "sett", tint: 0x9a968e, tile: 3.2, flat: 0x6c6962 },
-    flag:    { paint: "flag", tint: 0xffffff, tile: 3.2, flat: 0xb8b0a0 },
-    gravel:  { paint: "gravel", tint: 0xffffff, tile: 2.0, flat: 0xa99d82 },
-    bed:     { paint: "bed", tint: 0xffffff, tile: 2.4, flat: 0x43362a },
-    heli:    { paint: "helipad", tint: 0xffffff, tile: 0, flat: 0x6f7274 },
+    lawn:      { lib: "grass", tint: 0x586a42, tile: 3.2, flat: 0x586a42 },
+    lawnB:     { lib: "grass", tint: 0x62744a, tile: 3.2, flat: 0x62744a },
+    lawnD:     { lib: "grass", tint: 0x46583a, tile: 3.2, flat: 0x46583a },
+    asphalt:   { lib: "asphalt", tint: 0x3d4043, tile: 5.0, flat: 0x33373b },
+    concrete:  { paint: "concrete", tint: 0xffffff, tile: 4.8, flat: M.concrete },
+    concreteD: { paint: "concrete", tint: 0xc2c4c6, tile: 4.8, flat: M.concreteD },
+    dirt:      { lib: "dirt", tint: 0x8c7758, tile: 3.6, flat: M.dirt },
+    sett:      { paint: "sett", tint: 0xffffff, tile: 3.2, flat: 0x8f8b82 },
+    settD:     { paint: "sett", tint: 0x9a968e, tile: 3.2, flat: 0x6c6962 },
+    flag:      { paint: "flag", tint: 0xffffff, tile: 3.2, flat: 0xb8b0a0 },
+    gravel:    { paint: "gravel", tint: 0xffffff, tile: 2.0, flat: 0xa99d82 },
+    bed:       { paint: "bed", tint: 0xffffff, tile: 2.4, flat: 0x43362a },
+    heli:      { paint: "helipad", tint: 0xffffff, tile: 0, flat: 0x6f7274 },
     // wall and roof skins (box-mapped in world metres by Kit, below)
-    ashlar:  { paint: "ashlar", tint: 0xffffff, tile: 3.6, flat: 0xcdc6b6 },
-    slate:   { paint: "slate", tint: 0xffffff, tile: 2.4, flat: 0x464b53 },
+    ashlar:    { paint: "ashlar", tint: 0xffffff, tile: 3.6, flat: 0xcdc6b6 },
+    slate:     { paint: "slate", tint: 0xffffff, tile: 2.4, flat: 0x464b53 },
   };
   const EMAT = {};
-  function estateMat(kind) {
-    if (EMAT[kind]) return EMAT[kind];
+  function estateMat(kind, tier) {
+    const useTier = tier != null ? tier : (kind === "heli" ? 3 : null);
+    const key = useTier != null ? kind + "@t" + useTier : kind;
+    if (EMAT[key]) return EMAT[key];
     const d = SURF[kind];
     let m = null;
     // A LAWN IS THE ONE GROUND. Was the 3.2 m grass map tiled on a flat
@@ -1452,9 +1659,14 @@
     // round the estate wears, on every quality tier. lawnB keeps its
     // lighter tint, so the mowing stripes stay.
     if (d.lib === "grass" && CBZ.groundSkin) {
-      m = CBZ.groundSkin({ name: "estate-" + kind, srgb: true, far: 300, sandY: [-9, -8], wear: 0.15, extra: { vertexColors: false, color: d.tint } });
+      const extra = { vertexColors: false, color: d.tint };
+      if (useTier != null) {
+        const t = TIER_OFFSET[Math.max(0, Math.min(TIER_OFFSET.length - 1, useTier | 0))];
+        extra.polygonOffset = true; extra.polygonOffsetFactor = t.factor; extra.polygonOffsetUnits = t.units;
+      }
+      m = CBZ.groundSkin({ name: "estate-" + key, srgb: true, far: 300, sandY: [-9, -8], wear: 0.15, extra: extra });
       m._shared = true;
-      EMAT[kind] = m;
+      EMAT[key] = m;
       return m;
     }
     try {
@@ -1484,12 +1696,13 @@
           ? new THREE.MeshStandardMaterial({ color: tint, map: map, normalMap: normal, roughnessMap: rough, roughness: 0.94, metalness: 0, envMap: CBZ.ENV || null })
           : new THREE.MeshLambertMaterial({ color: tint, map: map });
         if (pbr && normal && m.normalScale) m.normalScale.set(0.8, 0.8);
+        if (useTier != null) applyTierOffset(m, useTier);
         m._shared = true;
-        m.name = "estate-" + kind;
+        m.name = "estate-" + key;
       }
     } catch (e) { m = null; }
-    if (!m) m = gm(d.flat);
-    EMAT[kind] = m;
+    if (!m) m = gmFlat(d.flat, useTier);
+    EMAT[key] = m;
     return m;
   }
 
@@ -1499,7 +1712,12 @@
      the whole ground of a head of state's estate is a handful of draws. UVs
      are world metres / tile, so a path and the forecourt it joins share one
      continuous pattern. Every triangle is wound to face up. */
-  function Sheet(kind) { this.kind = kind; this.pos = []; this.uv = []; this.idx = []; this.n = 0; this.tile = SURF[kind].tile; }
+  function Sheet(kind, tier) {
+    this.kind = kind;
+    this.tier = tier;
+    this.pos = []; this.uv = []; this.idx = []; this.n = 0;
+    this.tile = (typeof kind === "string" && SURF[kind]) ? SURF[kind].tile : 0;
+  }
   Sheet.prototype.v = function (x, y, z, u, w) {
     this.pos.push(x, y, z);
     if (u != null) this.uv.push(u, w);
@@ -1586,13 +1804,42 @@
     g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
     g.setIndex(this.idx);
     g.computeBoundingSphere(); g.computeBoundingBox();
-    const m = new THREE.Mesh(g, estateMat(this.kind));
+    const mat = typeof this.kind === "number"
+      ? (this.tier === 3 ? paintMat(this.kind) : gm(this.kind, this.tier))
+      : estateMat(this.kind, this.tier);
+    const m = new THREE.Mesh(g, mat);
     m.receiveShadow = true; m.castShadow = false;
     m.matrixAutoUpdate = false; m.updateMatrix();
     m.name = name || ("estate-" + this.kind);
     root.add(m);
     return m;
-  }
+  };
+
+  // Per-complex ground batcher: core/batch.js skips polygonOffset meshes, so
+  // accumulate all slabs/discs/markings by (surfaceOrHex, tier) into Sheets.
+  function GroundBatch() { this.map = new Map(); }
+  GroundBatch.prototype.sheet = function (kindOrHex, tier) {
+    const t = tier == null ? 1 : tier;
+    const k = kindOrHex + "@t" + t;
+    let s = this.map.get(k);
+    if (!s) { s = new Sheet(kindOrHex, t); this.map.set(k, s); }
+    return s;
+  };
+  GroundBatch.prototype.quad = function (kindOrHex, tier, x0, z0, x1, z1, y) {
+    this.sheet(kindOrHex, tier).quad(x0, z0, x1, z1, y);
+  };
+  GroundBatch.prototype.disc = function (kindOrHex, tier, cx, cz, r, y, seg) {
+    this.sheet(kindOrHex, tier).disc(cx, cz, r, y, seg);
+  };
+  GroundBatch.prototype.ring = function (kindOrHex, tier, cx, cz, r0, r1, y, seg) {
+    this.sheet(kindOrHex, tier).ring(cx, cz, r0, r1, y, seg);
+  };
+  GroundBatch.prototype.flush = function (root, prefix) {
+    this.map.forEach(function (s, k) {
+      s.finish(root, (prefix || "ground") + "-" + k);
+    });
+    this.map.clear();
+  };
 
   /* A KIT: every box of ONE object (a lodge, a garage wall, a house's
      dressing), merged per material into one mesh when the object is done.
@@ -1850,9 +2097,11 @@
     box(root, x, HELI_TOP / 2, z, S + 0.5, HELI_TOP, S + 0.5, 0x8c8e8d, { cast: false });
     box(root, x, 0.02, z, S + 1.1, 0.04, S + 1.1, M.concreteD, { cast: false });   // the mowing strip round it
     plat(x, z, S + 0.5, S + 0.5, HELI_TOP);
-    const deck = new Sheet("heli");
-    const a = deck.v(x - r, HELI_TOP + 0.004, z - r, 0, 1), b = deck.v(x + r, HELI_TOP + 0.004, z - r, 1, 1);
-    const c = deck.v(x + r, HELI_TOP + 0.004, z + r, 1, 0), d = deck.v(x - r, HELI_TOP + 0.004, z + r, 0, 0);
+    recordGroundRect(x, z, S + 0.5, S + 0.5, HELI_TOP);
+    const yDeck = HELI_TOP + 0.015;
+    const deck = new Sheet("heli", 3);
+    const a = deck.v(x - r, yDeck, z - r, 0, 1), b = deck.v(x + r, yDeck, z - r, 1, 1);
+    const c = deck.v(x + r, yDeck, z + r, 1, 0), d = deck.v(x - r, yDeck, z + r, 0, 0);
     deck.tri(a, b, c); deck.tri(a, c, d);
     deck.finish(root, "helipad-deck");
     if (!_heliLightG) {
@@ -1913,6 +2162,64 @@
      approximated by a chain of sub-boxes along its own tangent — coarser on
      the inner rings, which you can only reach through the outer one anyway.
      -------------------------------------------------------------------- */
+  // Mitred 5-sided concentric ring prism: 5 trapezoidal wings meet cleanly at
+  // the 36-degree corner mitre planes so zero corners overlap or z-fight.
+  function pentRingGeo(cx, cz, apoOut, apoIn, y0, y1, rot0) {
+    const SIDES = 5, STEP_A = Math.PI * 2 / SIDES, HALF_A = Math.PI / SIDES;
+    const cosH = Math.cos(HALF_A), rOut = apoOut / cosH, rIn = apoIn / cosH;
+    const pos = [], nor = [], uv = [], idx = [];
+    function v(x, y, z, nx, ny, nz, u, w) {
+      const id = pos.length / 3;
+      pos.push(x, y, z); nor.push(nx, ny, nz); uv.push(u, w);
+      return id;
+    }
+    function quad(a, b, c, d, flip) {
+      if (flip) { idx.push(a, c, b, a, d, c); } else { idx.push(a, b, c, a, c, d); }
+    }
+    function quadUp(ax, az, bx, bz, cx2, cz2, dx, dz, y, ny) {
+      const a = v(ax, y, az, 0, ny, 0, ax * 0.25, az * 0.25);
+      const b = v(bx, y, bz, 0, ny, 0, bx * 0.25, bz * 0.25);
+      const c = v(cx2, y, cz2, 0, ny, 0, cx2 * 0.25, cz2 * 0.25);
+      const d = v(dx, y, dz, 0, ny, 0, dx * 0.25, dz * 0.25);
+      const ux = bx - ax, uz = bz - az, wx = cx2 - ax, wz = cz2 - az;
+      const ccwUp = (uz * wx - ux * wz) >= 0;
+      const wantUp = ny > 0;
+      quad(a, b, c, d, ccwUp !== wantUp);
+    }
+    for (let s = 0; s < SIDES; s++) {
+      const a = rot0 + s * STEP_A, a0 = a - HALF_A, a1 = a + HALF_A;
+      const nx = Math.cos(a), nz = Math.sin(a);
+      const ox0 = cx + Math.cos(a0) * rOut, oz0 = cz + Math.sin(a0) * rOut;
+      const ox1 = cx + Math.cos(a1) * rOut, oz1 = cz + Math.sin(a1) * rOut;
+      const ix1 = cx + Math.cos(a1) * rIn, iz1 = cz + Math.sin(a1) * rIn;
+      const ix0 = cx + Math.cos(a0) * rIn, iz0 = cz + Math.sin(a0) * rIn;
+      // Top & bottom caps
+      quadUp(ix0, iz0, ox0, oz0, ox1, oz1, ix1, iz1, y1, 1);
+      quadUp(ix0, iz0, ox0, oz0, ox1, oz1, ix1, iz1, y0, -1);
+      // Outer wall (normal +n)
+      const oLen = Math.hypot(ox1 - ox0, oz1 - oz0);
+      const oa = v(ox0, y0, oz0, nx, 0, nz, 0, y0 * 0.25);
+      const ob = v(ox0, y1, oz0, nx, 0, nz, 0, y1 * 0.25);
+      const oc = v(ox1, y1, oz1, nx, 0, nz, oLen * 0.25, y1 * 0.25);
+      const od = v(ox1, y0, oz1, nx, 0, nz, oLen * 0.25, y0 * 0.25);
+      quad(oa, ob, oc, od, false);
+      // Inner wall (normal -n)
+      const iLen = Math.hypot(ix1 - ix0, iz1 - iz0);
+      const ia = v(ix0, y0, iz0, -nx, 0, -nz, 0, y0 * 0.25);
+      const ib = v(ix1, y0, iz1, -nx, 0, -nz, iLen * 0.25, y0 * 0.25);
+      const ic = v(ix1, y1, iz1, -nx, 0, -nz, iLen * 0.25, y1 * 0.25);
+      const id = v(ix0, y1, iz0, -nx, 0, -nz, 0, y1 * 0.25);
+      quad(ia, ib, ic, id, false);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeBoundingSphere(); g.computeBoundingBox();
+    return g;
+  }
+
   function ringHQ(root, cx, cz, o) {
     o = o || {};
     const RINGS = o.rings == null ? 5 : o.rings;
@@ -1925,26 +2232,41 @@
     const roof = o.roof == null ? M.concreteD : o.roof;
     const SIDES = 5, TAN = Math.tan(Math.PI / SIDES);
     const rot0 = o.rot == null ? -Math.PI / 2 : o.rot;   // flat side facing north
+    const ROOF_TOP = H + 0.7;
+    const plats = CBZ.platforms = CBZ.platforms || [];
     let inner = 0;
     for (let k = 0; k < RINGS; k++) {
       const apo = A - k * (RD + G);
       if (apo <= RD + 6) break;
       inner = apo - RD;
-      const len = 2 * apo * TAN + RD;          // + RD closes the corner mitre
+      // Clean mitred walls, roof slab, and string courses (zero corner overlap)
+      const wm = new THREE.Mesh(pentRingGeo(cx, cz, apo, apo - RD, 0, H, rot0), cm(wall));
+      wm.castShadow = true; wm.receiveShadow = true; wm.matrixAutoUpdate = false; wm.updateMatrix();
+      root.add(wm);
+      const rm = new THREE.Mesh(pentRingGeo(cx, cz, apo + 0.45, apo - RD - 0.45, H, ROOF_TOP, rot0), cm(roof));
+      rm.castShadow = true; rm.receiveShadow = true; rm.matrixAutoUpdate = false; rm.updateMatrix();
+      root.add(rm);
+      for (let f = 1; f < ST; f++) {
+        const sm = new THREE.Mesh(pentRingGeo(cx, cz, apo + 0.25, apo - RD - 0.25, f * FH - 0.11, f * FH + 0.11, rot0), cm(roof));
+        sm.castShadow = false; sm.receiveShadow = true; sm.matrixAutoUpdate = false; sm.updateMatrix();
+        root.add(sm);
+      }
+      const len = 2 * apo * TAN + RD;
       const rad = apo - RD / 2;
+      const roofHl = (apo + 0.45) * TAN, roofHw = (RD + 0.9) / 2;
       for (let s = 0; s < SIDES; s++) {
         const a = rot0 + s * (Math.PI * 2 / SIDES);
         const nx = Math.cos(a), nz = Math.sin(a);
         const tx = -Math.sin(a), tz = Math.cos(a);
         const x = cx + nx * rad, z = cz + nz * rad;
-        const yaw = -(a + Math.PI / 2);
-        // the storey band, its roof slab and a string course at each floor
-        box(root, x, H / 2, z, len, H, RD, wall, { rotY: yaw });
-        box(root, x, H + 0.35, z, len + 0.9, 0.7, RD + 0.9, roof, { rotY: yaw });
-        for (let f = 1; f < ST; f++) {
-          box(root, x, f * FH, z, len + 0.5, 0.22, RD + 0.5, roof, { rotY: yaw, cast: false });
-        }
-        // AABB collider chain along the slab's own tangent
+        // Walkable oriented roof platform aligned to the visual roof slab top (H + 0.7)
+        const ex = Math.abs(tx) * roofHl + Math.abs(nx) * roofHw;
+        const ez = Math.abs(tz) * roofHl + Math.abs(nz) * roofHw;
+        plats.push({
+          minX: x - ex, maxX: x + ex, minZ: z - ez, maxZ: z + ez, top: ROOF_TOP,
+          obb: { cx: x, cz: z, ux: tx, uz: tz, hl: roofHl, hw: roofHw },
+        });
+        // AABB collider chain along the slab's own tangent, aligned to ROOF_TOP (H + 0.7)
         const segs = Math.max(3, Math.ceil(len / (k === 0 ? 24 : 40)));
         const segLen = len / segs;
         for (let i = 0; i < segs; i++) {
@@ -1952,11 +2274,11 @@
           const sx = x + tx * t * len, sz = z + tz * t * len;
           const cw = Math.abs(tx) * segLen + Math.abs(nx) * RD;
           const cd = Math.abs(tz) * segLen + Math.abs(nz) * RD;
-          col(sx, sz, cw, cd, 0, H);
+          col(sx, sz, cw, cd, 0, ROOF_TOP);
         }
       }
     }
-    return { inner: inner, height: H, apothem: A, rot0: rot0, FH: FH, storeys: ST, innerFace: inner };
+    return { inner: inner, height: H, roofTop: ROOF_TOP, apothem: A, rot0: rot0, FH: FH, storeys: ST, innerFace: inner };
   }
 
   /* --------------------------------------------------------------------
@@ -2368,8 +2690,9 @@
   }
   // TREES from the shared vegetation kit (leaf-card crowns, painted bark) —
   // the same trees the streets use, instanced, each with a trunk collider.
-  function trees(F, pts, big) {
+  function trees(F, pts, big, opts) {
     if (!pts.length || !CBZ.treeTrunkGeo || !CBZ.treeCrownGeo) return 0;
+    opts = opts || {};
     const VK = CBZ.vegetationKit;
     let trunk = null, crown = null;
     try {
@@ -2379,20 +2702,20 @@
     if (!trunk || !crown) return 0;
     const tm = VK ? VK.material("wood", 0x8c6a48) : cm(EST.bark);
     const crm = VK ? VK.material("foliage", 0x5a8a45) : cm(0x3f6e38);
-    const ti = [], ci = [], feet = [], base = big ? 3.6 : 2.7;
+    const ti = [], ci = [], feet = [], base = big ? 3.6 : 2.7, baseY = opts.y != null ? opts.y : YP;
     for (const p of pts) {
       const q = F.p(p[0], p[1]);
       const sc = 0.92 + h01(q.x, q.z, 0x7e5) * 0.22, ry = h01(q.x, q.z, 0x7e6) * 6.283;
       // the base sits on the PAD (YP) and the lawn (YG) covers its foot: seated 4 cm
-      ti.push({ x: q.x, y: YP, z: q.z, ry: ry, sx: sc, sy: sc, sz: sc });
-      ci.push({ x: q.x, y: base * sc, z: q.z, ry: ry, sx: sc, sy: sc, sz: sc });
-      col(q.x, q.z, 0.5, 0.5, 0, 3.0);
+      ti.push({ x: q.x, y: baseY, z: q.z, ry: ry, sx: sc, sy: sc, sz: sc });
+      ci.push({ x: q.x, y: baseY + base * sc, z: q.z, ry: ry, sx: sc, sy: sc, sz: sc });
+      col(q.x, q.z, 0.5, 0.5, 0, baseY + 3.0);
       // a groundskeeper's mulch ring, and the crown's shade on the lawn
-      feet.push(q.x, YG, q.z, (big ? 3.1 : 2.3) * sc, (big ? 1.2 : 0.95) * sc);
+      if (!opts.noFoot) feet.push(q.x, YG, q.z, (big ? 3.1 : 2.3) * sc, (big ? 1.2 : 0.95) * sc);
     }
     const a = instances(F.root, trunk, tm, ti);
     const b = instances(F.root, crown, crm, ci);
-    if (CBZ.treeFoot) CBZ.treeFoot.add(F.root, feet, { name: "estate-trees" });
+    if (!opts.noFoot && CBZ.treeFoot && feet.length) CBZ.treeFoot.add(F.root, feet, { name: "estate-trees" });
     if (VK && VK.depthMaterial && b) { const dm = VK.depthMaterial("foliage"); if (dm) b.customDepthMaterial = dm; }
     return ti.length;
   }
@@ -3192,11 +3515,14 @@
     for (let k = 0; k < 5; k++) { const dq = at(faceLen / 4, nBk + 0.53); kb.box(0x2a2c30, dq.x, FL + 0.2 + k * 0.2, dq.z, alongX ? 0.8 : 0.02, 0.02, alongX ? 0.02 : 0.8); }
     C(faceLen / 4, nBk + 0.27, 0.9, 0.5, 0, FL + 1.1);
     kb.flush(root, "garage-back");
-    // bay lines on the floor
+    // bay lines on the floor (flush Tier 3, >= 15 mm above FL, non-shadow-casting)
+    const bayPts = [];
     for (let i = 0; i <= nb; i++) {
       const t = -faceLen / 2 + pier / 2 + i * (pier + bayW);
-      B(t, FL + 0.005, 0, 0.1, 0.01, 2 * halfN - 2 * T - 1.2, M.paint, { cast: false });
+      const q = at(t, 0);
+      bayPts.push({ x: q.x, z: q.z, r: alongX ? 0 : Math.PI / 2 });
     }
+    markings(root, bg(0.1, 0.008, 2 * halfN - 2 * T - 1.2), M.paint, bayPts, function () { return FL + 0.015; });
     return { rect: R, face: F.sideOf(toHouse, 0), doors: doors, floor: FL, bays: nb, bayW: bayW, doorN: nf };
   }
 
@@ -3222,16 +3548,21 @@
     const F = estateFrame(c, spec.gateSide != null ? spec.gateSide : ((c.site && c.site.def && c.site.def.gateSide != null) ? c.site.def.gateSide : 1));
     const hu = F.hu, hv = F.hv;
     const SH = {};
-    const sheet = function (k) { return SH[k] || (SH[k] = new Sheet(k)); };
+    const sheet = function (k, tier) {
+      const t = tier != null ? tier : 2;
+      const key = k + "@" + t;
+      return SH[key] || (SH[key] = new Sheet(k, t));
+    };
     // THE GROUND YOU STAND ON IS THE GROUND YOU SEE. Every drawn surface
     // enters this estate's height record at the height it is drawn, and the
     // one provider below (§1c) answers CBZ.cityGroundHeightAt from it — the
     // query the player, the peds, the cars and the projectiles all read.
     const EG = { rect: c.rect, base: YG, rects: [], discs: [] };
     ESTATE_GROUND.push(EG);
+    _curEG = EG;
     F.eg = EG;
     const hard = function (k, u0, v0, u1, v1, y) {
-      F.fill(sheet(k), u0, v0, u1, v1, y);
+      F.fill(sheet(k, tierForY(y)), u0, v0, u1, v1, y);
       const r = F.wr(Math.min(u0, u1), Math.min(v0, v1), Math.max(u0, u1), Math.max(v0, v1));
       r.y = y; EG.rects.push(r);
     };
@@ -3244,7 +3575,7 @@
     if (spec.stripes !== false) {
       const SW = 6.0;
       for (let u = -hu, i = 0; u < hu - 0.5; u += SW, i++) {
-        if (i % 2) F.fill(sheet("lawnB"), u, -hv + 0.6, Math.min(hu - 0.6, u + SW), hv - 0.6, YG);
+        if (i % 2) F.fill(sheet("lawnB", 1), u, -hv + 0.6, Math.min(hu - 0.6, u + SW), hv - 0.6, YG);
       }
     }
 
@@ -3269,7 +3600,7 @@
       // platform's own height
       perron(root, fp.x, fp.z, H.w, perronD, M.stone, dir, axis, {
         base: YS,
-        deck: function (r, top) { sheet("flag").rect(r, top); r.y = top; EG.rects.push(r); },
+        deck: function (r, top) { sheet("flag", 3).rect(r, top); r.y = top; EG.rects.push(r); },
       });
     }
     layout.house = { u: H.u || 0, v: H.v, w: H.w, d: H.d, facadeV: facadeV, facade: F.p(H.u || 0, facadeV), perronD: perronD };
@@ -3310,8 +3641,11 @@
       if (W.colonnade && b) {
         const doorU = W.u + toHouse * W.w / 2, cv = W.v;
         const nearU = (H.u || 0) - toHouse * (H.w / 2 + 2.0);
+        const flankOutU = (H.u || 0) - toHouse * (H.w / 2 + 4.0);
         colonnade(F, [doorU + toHouse * (terr ? 2.95 : 0.6), cv], [nearU, cv], 3.6);
-        hard("sett", Math.min(doorU, nearU), cv - 1.8, Math.max(doorU, nearU), cv + 1.8, YS);
+        if ((toHouse > 0 && flankOutU > doorU) || (toHouse < 0 && doorU > flankOutU)) {
+          hard("sett", Math.min(doorU, flankOutU), cv - 1.8, Math.max(doorU, flankOutU), cv + 1.8, YS);
+        }
       }
     }
 
@@ -3320,7 +3654,7 @@
     const islandV = FC.islandV != null ? FC.islandV : (FC.v0 + FC.v1) / 2 - 1.5;
     const ic = F.p(0, islandV);
     const fieldR = F.wr(-FC.hw + FC.band, FC.v0, FC.hw - FC.band, FC.v1 - FC.band);
-    sheet("sett").rectHole(fieldR, ic.x, ic.z, FC.island, YS, 72);
+    sheet("sett", 2).rectHole(fieldR, ic.x, ic.z, FC.island, YS, 72);
     { const r = F.wr(-FC.hw, FC.v0, FC.hw, FC.v1); r.y = YS; EG.rects.push(r); }
     EG.discs.push({ x: ic.x, z: ic.z, r: FC.island, y: 0.24, r0: FC.island - 0.32, y0: 0.17 });
     // the darker border band on the three open sides
@@ -3335,9 +3669,9 @@
       const km = new THREE.Mesh(mergeGeos([ringOuter, ringTop, ringIn]), cm(EST.kerb));
       km.material = cm(EST.kerb); km.position.set(ic.x, 0, ic.z); km.receiveShadow = true; km.castShadow = false;
       km.matrixAutoUpdate = false; km.updateMatrix(); root.add(km);
-      sheet("lawn").disc(ic.x, ic.z, FC.island - 0.3, 0.17, 64);
+      sheet("lawn", 2).disc(ic.x, ic.z, FC.island - 0.3, 0.17, 64);
       if (FC.island > 8) {
-        sheet("bed").ring(ic.x, ic.z, 4.9, 6.3, 0.2, 56);
+        sheet("bed", 3).ring(ic.x, ic.z, 4.9, 6.3, 0.2, 56);
         EG.discs.push({ x: ic.x, z: ic.z, r: 6.3, y: 0.2, r0: 4.9, y0: 0.17 });
       }
       layout.fountain = FC.fountain ? fountain(root, ic.x, ic.z) : null;
@@ -3361,7 +3695,7 @@
     // ---- THE DRIVE ---------------------------------------------------------
     const DW = spec.driveW || 11;
     const dv0 = FC.v1, dv1 = hv - 0.4;
-    hard("asphalt", -DW / 2, dv0, DW / 2, dv1, YS);
+    hard("asphalt", -DW / 2, dv0, DW / 2, hv - 9.5, YS);
     for (const s of [-1, 1]) hard("settD", s > 0 ? DW / 2 : -DW / 2 - 0.45, dv0, s > 0 ? DW / 2 + 0.45 : -DW / 2, dv1 - 9.5, YS);
     const gw = T.gateW;
     // the gate apron: the drive opens out to the gate, the pedestrian lane
@@ -3380,7 +3714,7 @@
     // ---- FLANK WALKS, REAR TERRACE, CENTRAL WALK, RONDEL --------------------
     const backV = H.v - H.d / 2;
     const flank0 = H.w / 2 + 1.2, flank1 = H.w / 2 + 4.0;
-    for (const s of [-1, 1]) hard("sett", s > 0 ? flank0 : -flank1, backV, s > 0 ? flank1 : -flank0, FC.v0 + 0.01, YS);
+    for (const s of [-1, 1]) hard("sett", s > 0 ? flank0 : -flank1, backV, s > 0 ? flank1 : -flank0, FC.v0, YS);
     hard("flag", -flank1, backV - 7, flank1, backV, YS);
     const flankC = (flank0 + flank1) / 2, flankW = flank1 - flank0 + 0.1;
     kerbRect(F, -flank1, backV - 7, flank1, backV, [{ edge: "s", c: 0, w: 5.2 }, { edge: "s", c: -flankC, w: flankW }, { edge: "s", c: flankC, w: flankW }], ["n", "e", "w"]);
@@ -3391,10 +3725,20 @@
       return P.u - P.w / 2 > 8.6 || P.u + P.w / 2 < -8.6 || P.v - P.d / 2 > backV - 7 || P.v + P.d / 2 < rondelV - 8.6;
     });
     if (rearClear && rondelV < backV - 16) {
-      hard("gravel", -2.4, rondelV + 8, 2.4, backV - 7, YS);
+      const RR = 8.2;
+      hard("gravel", -2.4, rondelV + RR, 2.4, backV - 7, YS);
+      // Fill the exact cusp between the circle (r = 8.2) and walk start (rondelV + 8.2) with zero overlap
+      const gsh = sheet("gravel", 2), stepsArc = 6;
+      for (let i = 0; i < stepsArc; i++) {
+        const uA = -2.4 + 4.8 * (i / stepsArc), uB = -2.4 + 4.8 * ((i + 1) / stepsArc);
+        const vA = rondelV + Math.sqrt(RR * RR - uA * uA), vB = rondelV + Math.sqrt(RR * RR - uB * uB);
+        const p0 = F.p(uA, vA), p1 = F.p(uB, vB), p2 = F.p(uB, rondelV + RR), p3 = F.p(uA, rondelV + RR);
+        const va = gsh.v(p0.x, YS, p0.z), vb = gsh.v(p1.x, YS, p1.z), vc = gsh.v(p2.x, YS, p2.z), vd = gsh.v(p3.x, YS, p3.z);
+        gsh.tri(va, vb, vc); gsh.tri(va, vc, vd);
+      }
       const rc = F.p(0, rondelV);
-      sheet("gravel").disc(rc.x, rc.z, 8.2, YS, 48);
-      EG.discs.push({ x: rc.x, z: rc.z, r: 8.2, y: YS });
+      gsh.disc(rc.x, rc.z, RR, YS, 48);
+      EG.discs.push({ x: rc.x, z: rc.z, r: RR, y: YS });
       // a low round basin in the rondel, one stone ring and its water
       const basin = new THREE.Mesh(lathe([[2.6, 0.5], [3.0, 0.5], [3.0, 0.05], [3.1, 0], [2.4, 0], [2.4, 0.42], [2.6, 0.42]], 36), cm(M.stone));
       basin.position.set(rc.x, 0, rc.z); basin.matrixAutoUpdate = false; basin.updateMatrix(); root.add(basin);
@@ -3445,12 +3789,14 @@
       const HP = spec.helipad, hc = F.p(HP.u, HP.v);
       const sock = F.p(HP.u + HP.r + 7, HP.v + HP.r + 3);
       helipad(root, hc.x, hc.z, HP.r, { sock: { x: sock.x, z: sock.z, yaw: F.rot + 0.6 } });
-      { const r = { minX: hc.x - HP.r - 0.25, maxX: hc.x + HP.r + 0.25, minZ: hc.z - HP.r - 0.25, maxZ: hc.z + HP.r + 0.25, y: HELI_TOP }; EG.rects.push(r); }
-      // the walk from the court to the pad: along the court's side, then out
+      // the walk from the court to the pad: along the court's side, then out (butted cleanly at pv +- 1.4)
       const s = Math.sign(HP.u) || 1, pv = Math.min(FC.v1 - 6, Math.max(FC.v0 + 6, HP.v));
       hard("sett", s > 0 ? FC.hw : HP.u - 1.4, pv - 1.4, s > 0 ? HP.u + 1.4 : -FC.hw, pv + 1.4, YS);
       const edgeV = HP.v > pv ? HP.v - HP.r - 0.6 : HP.v + HP.r + 0.6;
-      hard("sett", HP.u - 1.4, Math.min(pv, edgeV), HP.u + 1.4, Math.max(pv, edgeV), YS);
+      const startV = edgeV > pv ? pv + 1.4 : pv - 1.4;
+      if (Math.abs(edgeV - startV) > 0.05) {
+        hard("sett", HP.u - 1.4, Math.min(startV, edgeV), HP.u + 1.4, Math.max(startV, edgeV), YS);
+      }
       const hh = F.p(H.u || 0, H.v);
       layout.helipad = { x: hc.x, z: hc.z, r: HP.r, top: HELI_TOP, yaw: Math.atan2(hh.x - hc.x, hh.z - hc.z), pathV: pv };
     }
@@ -3476,7 +3822,7 @@
         const q = F.p(gu0 + i * SWd, rowV[r]); stripes.push(q);
         if (i < n) { const m = F.p(gu0 + (i + 0.5) * SWd, rowV[r]); slots.push({ x: m.x, z: m.z, heading: F.rot + (r ? Math.PI : 0) }); }
       }
-      repeat(root, bg(0.14, 0.02, SD), M.paint, stripes, function () { return YM; }, function () { return F.rot; });
+      markings(root, bg(0.14, 0.008, SD), M.paint, stripes, function () { return YS + 0.012; }, function () { return F.rot; });
       if (_curSite) _bays.push({ site: _curSite, slots: slots, stalls: slots.length });
       layout.parking = { rect: F.wr(u0, v0, u1, v1), stalls: slots.length };
     }
@@ -4381,7 +4727,7 @@
     garage: { u: -54, v: 2, w: 12, d: 14.2, bays: 3, open: [0] },
     forecourt: { v1: 40, hw: 25, island: 9 },
     driveW: 9,
-    parterres: [{ u: -36, v: -62, w: 26, d: 20 }, { u: 36, v: -62, w: 26, d: 20 }],
+    parterres: [{ u: -39, v: -62, w: 26, d: 20 }, { u: 39, v: -62, w: 26, d: 20 }],
     rear: { rondelV: -74 },
     trees: [[-60, 60], [60, 60], [-70, -20], [70, -20], [-40, 76], [40, 76]],
   };
@@ -4627,7 +4973,7 @@
     const axis = Math.abs(ox) > 0.5 ? "x" : null, dir = axis ? ox : oz;
     const tx = -oz, tz = ox;                               // along the facade
     const W = o.w || 16, R = o.reach || 7.2;
-    perron(root, fx, fz, W - 2, R - 1.2, M.stone, dir, axis);
+    perron(root, fx, fz, W - 2, R - 1.2, M.stone, dir, axis, o.base != null ? { base: o.base } : undefined);
     // the canopy: a flat plate cantilevered out, its soffit dark, a fascia lip
     const y0 = o.soffit || 3.3, th = 0.34;
     const cx0 = fx + ox * R / 2, cz0 = fz + oz * R / 2;
@@ -4773,13 +5119,12 @@
   function civicGround(c) {
     const EG = { rect: c.rect, base: YP, rects: [], discs: [] };
     ESTATE_GROUND.push(EG);
+    _curEG = EG;
     return {
       eg: EG,
       slab: function (root, x, z, w, d, hex, y) {
         slab(root, x, z, w, d, hex, y);
-        const r = { minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y: y };
-        EG.rects.push(r);
-        return r;
+        return { minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y: y };
       },
       // building-local rects {x0,x1,z0,z1,y} a shell's own kit drew
       file: function (b, list) {
@@ -4869,9 +5214,13 @@
         const F = estateFrame(c, 1);                 // u = x, v = z from the centre (v toward the road)
         F.eg = G.eg;
         const SH = {};
-        const sheet = function (k) { return SH[k] || (SH[k] = new Sheet(k)); };
+        const sheet = function (k, tier) {
+          const t = tier != null ? tier : 2;
+          const key = k + "@" + t;
+          return SH[key] || (SH[key] = new Sheet(k, t));
+        };
         const hard = function (k, u0, v0, u1, v1, y) {
-          F.fill(sheet(k), u0, v0, u1, v1, y);
+          F.fill(sheet(k, tierForY(y)), u0, v0, u1, v1, y);
           const r = F.wr(Math.min(u0, u1), Math.min(v0, v1), Math.max(u0, u1), Math.max(v0, v1));
           r.y = y; G.eg.rects.push(r);
         };
@@ -4907,7 +5256,7 @@
         // a broken centre line on the drive, clear of the junction
         { const dash = [];
           for (let u = -82; u <= 82; u += 6) if (Math.abs(u) > 13) dash.push({ x: cx + u, z: cz + (DRV0 + DRV1) / 2 });
-          repeat(root, bg(2.6, 0.02, 0.14), M.paint, dash, function () { return YM; }); }
+          markings(root, bg(2.6, 0.008, 0.14), M.paint, dash, function () { return YG + 0.012; }); }
         // the walks: car park to terrace along each lawn's outer edge, and across the lawns to the mall
         for (const s of [-1, 1]) {
           hard("flag", s > 0 ? 83 : -86.7, 3, s > 0 ? 86.7 : -83, DRV0 - 0.3, YS);
@@ -4949,10 +5298,8 @@
         bollardLine(root, cx, cz + 30, 21.6, new THREE.CylinderGeometry(0.24, 0.28, 1.0, 8), 0.28, 1.0);
         // VISITOR PARKING, one lot per flank, off the ceremonial axis and 2 m
         // clear of the lawns' outer edges at x +/-87.
-        parkingSea(root, cx - 108, cz + 64, 42, 90);               // x -129..-87, z +19..+109
-        parkingSea(root, cx + 108, cz + 64, 42, 90);               // x  +87..+129, z +19..+109
-        G.eg.rects.push({ minX: cx - 129, maxX: cx - 87, minZ: cz + 19, maxZ: cz + 109, y: YG });
-        G.eg.rects.push({ minX: cx + 129 - 42, maxX: cx + 129, minZ: cz + 19, maxZ: cz + 109, y: YG });
+        parkingSea(root, cx - 108, cz + 64, 42, 90, null, { noKerb: true }); // x -129..-87, z +19..+109
+        parkingSea(root, cx + 108, cz + 64, 42, 90, null, { noKerb: true }); // x  +87..+129, z +19..+109
         // kerbs round each lot; the mouth is on the cross drive (and, on the west lot, the service lane's)
         for (const s of [-1, 1]) {
           const u0 = s > 0 ? 87 : -129, u1 = s > 0 ? 129 : -87;
@@ -5063,7 +5410,8 @@
       },
       build: function (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
-        pad(root, R, M.concrete, "agency");
+        const G = civicGround(c);
+        pad(root, R, M.lawn, "agency", "lawn");
         // chain link, not masonry: this place is WATCHED, not walled
         perimeter(root, R, { style: "fence", h: 3.4, hex: M.fence, gate: 3, gateW: 20, barbed: true });
         // (the booth 0.8 m further off the 12 m drive than a state gate's, so the barrier cabinets stand on its kerbs)
@@ -5077,17 +5425,62 @@
         // operations annex behind the slab, x -68..+28, z -103..-81, across a
         // 20 m service yard from the slab's back wall
         const annex = civic(root, cx - 20, cz - 92, 96, 22, 2, M.blankD, 1, null, "Bureau Annex", { fh: 4.2 });
-        if (main) { fedFrame(root, main, { gap: 17 }); fedEntrance(root, main, { w: 18, reach: 7.4 }); fedRoof(root, main, { mast: 16 }); }
-        if (wing) { fedFrame(root, wing, { gap: 8.2, pitch: 2.6 }); fedEntrance(root, wing, { w: 9, reach: 4.6 }); fedRoof(root, wing, { mast: false, penthouse: 12 }); }
-        if (annex) { fedFrame(root, annex, { gap: 8.2, pitch: 3.6 }); fedEntrance(root, annex, { w: 9, reach: 4.6 }); fedRoof(root, annex, { mast: 10 }); }
+        if (main) { fedFrame(root, main, { gap: 17 }); fedEntrance(root, main, { w: 18, reach: 7.4, base: YS }); fedRoof(root, main, { mast: 16 }); }
+        if (wing) { fedFrame(root, wing, { gap: 8.2, pitch: 2.6 }); fedEntrance(root, wing, { w: 9, reach: 4.6, base: YS }); fedRoof(root, wing, { mast: false, penthouse: 12 }); }
+        if (annex) { fedFrame(root, annex, { gap: 8.2, pitch: 3.6 }); fedEntrance(root, annex, { w: 9, reach: 4.6, base: YG }); fedRoof(root, annex, { mast: 10 }); }
         // ---- THE GROUND, gate inwards -------------------------------------
-        // the approach drive: the east gate to the plaza, z -6..+6
+        // Brushed-concrete equipment aprons under the west dish farm & NE plant
+        slab(root, cx - 122, cz - 112, 52, 16, M.concrete, YG);
+        slab(root, cx + 115, cz - 98, 34, 40, M.concrete, YG);
+        // Approach drive: east gate to west turnaround, z -6..+6
         slab(root, cx + 27, cz, 254, 12, M.asphalt, YG);                 // x -100..+154
-        for (const s of [-1, 1]) slab(root, cx + 27, cz + s * 6.2, 254, 0.25, M.paint, YM);   // edge lines
-        // the plaza in front of both doors, z -21..-7, and the service yard
-        slab(root, cx + 19, cz - 14, 162, 14, M.paving, YS);              // x -62..+100
+        // Flagstone arrival plaza spanning Main Slab and seamlessly connected
+        // to the East Wing south perron/entrance (z -30..-21) with zero gap
+        slab(root, cx + 19, cz - 14, 162, 14, M.paving, YS);              // x -62..+100, z -21..-7
+        slab(root, cx - 20, cz - 24, 28, 6, M.paving, YS);                // Main Slab entrance apron, z -27..-21
+        slab(root, cx + 76, cz - 25.5, 40, 9, M.paving, YS);              // East Wing connector, z -30..-21
+        slab(root, cx - 20, cz - 6.5, 6, 1, M.paving, YS);                // Crosswalk landing at north kerb
+        // Service yard & shortened service lane (butts cleanly at z -61 and z -6)
         slab(root, cx - 34, cz - 71, 124, 20, M.asphalt, YG);             // x -96..+28, z -81..-61 (the yard)
-        slab(root, cx - 90, cz - 43.5, 12, 75, M.asphalt, YG);            // x -96..-84: the yard's lane to the drive
+        slab(root, cx - 90, cz - 33.5, 12, 55, M.asphalt, YG);            // x -96..-84, z -61..-6 (the lane)
+        // Drive granite kerbs, broken cleanly at service lane, crosswalk, and lot mouths
+        const wF = {
+          root: root, eg: G.eg,
+          p: function (u, v) { return { x: cx + u, z: cz + v }; },
+          wr: function (u0, v0, u1, v1) { return { minX: cx + Math.min(u0, u1), maxX: cx + Math.max(u0, u1), minZ: cz + Math.min(v0, v1), maxZ: cz + Math.max(v0, v1) }; },
+          box: function (u, y, v, wu, h, wv, hx, o) { return box(root, cx + u, y, cz + v, wu, h, wv, hx, o); },
+          col: function (u, v, wu, wv, y0, y1) { return col(cx + u, cz + v, wu, wv, y0, y1); },
+        };
+        kerb(wF, -100, -6.15, -96, -6.15);
+        kerb(wF, -84, -6.15, -23, -6.15);
+        kerb(wF, -17, -6.15, 146, -6.15);
+        kerb(wF, -100, 6.15, -30, 6.15);
+        kerb(wF, -18, 6.15, 74, 6.15);
+        kerb(wF, 86, 6.15, 146, 6.15);
+        kerb(wF, -100.15, -6.3, -100.15, 6.3);
+        kerb(wF, -96.15, -61, -96.15, -6.15);
+        kerb(wF, -83.85, -61, -83.85, -6.15);
+        for (const mu of [-30.15, -17.85, 73.85, 86.15]) kerb(wF, mu, 6.15, mu, 14);
+        // Aligned white edge lines inside the 12 m drive (z = cz +- 5.65), dashed
+        // centerline, and crosswalk stripes (flush Tier 3, non-shadow-casting)
+        {
+          const edgeSegs = [
+            [-99.5, -96, -5.65], [-84, 153, -5.65],
+            [-99.5, -30, 5.65], [-18, 74, 5.65], [86, 153, 5.65],
+          ];
+          for (const es of edgeSegs) {
+            if (_curGround) _curGround.quad(M.paint, 3, cx + es[0], cz + es[2] - 0.11, cx + es[1], cz + es[2] + 0.11, YG + 0.012);
+          }
+          const cDash = [];
+          for (let u = -80; u <= 140; u += 8) {
+            if (Math.abs(u + 20) < 4.5) continue;
+            cDash.push({ x: cx + u, z: cz });
+          }
+          markings(root, bg(3.0, 0.008, 0.14), M.paint, cDash, function () { return YG + 0.012; });
+          const xwalk = [];
+          for (let z = -4.2; z <= 4.21; z += 1.2) xwalk.push({ x: cx - 20, z: cz + z });
+          markings(root, bg(3.2, 0.008, 0.45), M.paint, xwalk, function () { return YG + 0.012; });
+        }
         // three flags on the plaza, the middle one taller
         flagpole(root, cx - 46, cz - 12, 13);
         flagpole(root, cx - 40, cz - 12, 15);
@@ -5096,10 +5489,24 @@
         bollardLine(root, cx + 19, cz - 7.2, 80, new THREE.CylinderGeometry(0.2, 0.24, 0.95, 8), 0.24, 0.95);
         // THE PARKING SEAS, off the drive and clear of it by a verge: the
         // aerial photograph of every real one of these is mostly car park
-        parkingSea(root, cx - 53, cz + 68, 184, 108);                     // x -145..+39, z +14..+122
-        parkingSea(root, cx + 88, cz + 68, 78, 108);                      // x  +49..+127, z +14..+122
-        slab(root, cx - 24, cz + 10, 12, 8, M.asphalt, YG);                // the lots' two mouths
+        parkingSea(root, cx - 53, cz + 68, 184, 108, null, { mouths: [{ edge: "n", c: cx - 24, w: 12 }] }); // x -145..+39, z +14..+122
+        parkingSea(root, cx + 88, cz + 68, 78, 108, null, { mouths: [{ edge: "n", c: cx + 80, w: 12 }] });  // x  +49..+127, z +14..+122
+        slab(root, cx - 24, cz + 10, 12, 8, M.asphalt, YG);                // the lots' two mouths (z +6..+14)
         slab(root, cx + 80, cz + 10, 12, 8, M.asphalt, YG);
+        // Clipped hedges along the boulevard entrance & plaza flanks, plus campus shade trees
+        hedgeRuns(wF, [
+          { u0: -136, v0: 10.6, u1: -34, v1: 10.6, h: 0.9, w: 0.75 },
+          { u0: -14, v0: 10.6, u1: 70, v1: 10.6, h: 0.9, w: 0.75 },
+          { u0: 90, v0: 10.6, u1: 138, v1: 10.6, h: 0.9, w: 0.75 },
+          { u0: -64.5, v0: -20, u1: -64.5, v1: -10, h: 0.9, w: 0.75 },
+          { u0: 102.5, v0: -20, u1: 102.5, v1: -10, h: 0.9, w: 0.75 },
+        ], EST.hedge);
+        trees(wF, [
+          [-72, -16], [-72, -28], [110, -16], [110, -32], [126, -16], [138, -28],
+          [-114, -18], [-132, -18], [-132, -46], [-132, -74], [-114, -74],
+          [136, -54], [142, -80],
+          [-150, 42], [-150, 68], [-150, 94], [44, 42], [44, 68], [44, 94], [138, 36], [138, 64], [138, 92],
+        ], true);
         // the antenna farm along the north fence, west of the annex: three
         // dishes on pedestals, each turned to its own satellite
         const plant = new Kit();
@@ -5163,18 +5570,24 @@
       interiors: { main: ["securitylobby", "opscenter", "briefingroom", "directorsuite"] },
       build: function (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
-        pad(root, R, M.concrete, "defence");
+        civicGround(c);
+        pad(root, R, M.concrete, "defence", "concrete");
         perimeter(root, R, { style: "fence", h: 3.6, hex: M.fence, gate: 0, gateW: 22, barbed: true });
         gatehouse(root, cx, R.minZ + 6, true, M.concreteD, { gateHalf: 11 });
         // THE RINGS, in limestone, and their windows
         const ring = ringHQ(root, cx, cz, { apothem: 146, rings: 5, depth: 18, well: 9, storeys: 5, wall: M.stone, roof: M.concreteD });
         ringWindows(root, cx, cz, ring);
-        // THE COURTYARD — lawn, a path cross, trees, and a pavilion you can
+        // THE COURTYARD — lawn, a non-overlapping path cross, trees, and a pavilion you can
         // stand under (its roof clears 3 m; its posts are solid)
         const ci = Math.max(8, ring.inner - 2);
+        const arm = Math.max(4, Math.sqrt(Math.max(0, ci * ci - 6.25)));
         disc(root, cx, cz, ci, M.lawn, YG, 26);
-        slab(root, cx, cz, 5.0, ci * 2, M.paving, YS);
-        slab(root, cx, cz, ci * 2, 5.0, M.paving, YS);
+        slab(root, cx, cz, 5.0, arm * 2, M.paving, YS);
+        if (arm > 2.55) {
+          const sideLen = arm - 2.5;
+          slab(root, cx - 2.5 - sideLen / 2, cz, sideLen, 5.0, M.paving, YS);
+          slab(root, cx + 2.5 + sideLen / 2, cz, sideLen, 5.0, M.paving, YS);
+        }
         /* THE COURTYARD PAVILION. It was a slab on four sticks with two
            planks under it. A garden pavilion: a stone floor one step up, four
            columns with bases and capitals, an architrave and a cornice, a
@@ -5245,10 +5658,10 @@
         // inner edge x=110 the ring reaches only z=+105, and a lot starting at
         // z=+112 clears it along its whole width. Two more sit in the NORTH
         // strip either side of the forecourt, north of the flat face at cz-150.
-        parkingSea(root, cx - 150, cz + 151, 80, 78);              // x -190..-110, z +112..+190
-        parkingSea(root, cx + 150, cz + 151, 80, 78);              // x +110..+190, z +112..+190
-        parkingSea(root, cx - 156, cz - 170, 68, 40);              // x -190..-122, z -190..-150
-        parkingSea(root, cx + 156, cz - 170, 68, 40);              // x +122..+190, z -190..-150
+        parkingSea(root, cx - 150, cz + 151, 80, 78, null, { mouths: [{ edge: "n", c: cx - 150, w: 12 }] }); // x -190..-110, z +112..+190
+        parkingSea(root, cx + 150, cz + 151, 80, 78, null, { mouths: [{ edge: "n", c: cx + 150, w: 12 }] }); // x +110..+190, z +112..+190
+        parkingSea(root, cx - 156, cz - 170, 68, 40, null, { mouths: [{ edge: "e", c: cz - 170, w: 12 }] }); // x -190..-122, z -190..-150
+        parkingSea(root, cx + 156, cz - 170, 68, 40, null, { mouths: [{ edge: "w", c: cz - 170, w: 12 }] }); // x +122..+190, z -190..-150
         floodMast(root, cx - 193, cz + 110, 10);
         floodMast(root, cx + 193, cz + 110, 10);
         floodMast(root, cx - 120, cz - 188, 10);
@@ -5298,7 +5711,8 @@
         F.eg = G.eg;
         const SH = {};
         const hard = function (k, u0, v0, u1, v1, y) {
-          const sh = SH[k] || (SH[k] = new Sheet(k));
+          const t = tierForY(y), key = k + "@" + t;
+          const sh = SH[key] || (SH[key] = new Sheet(k, t));
           F.fill(sh, u0, v0, u1, v1, y);
           const r = F.wr(Math.min(u0, u1), Math.min(v0, v1), Math.max(u0, u1), Math.max(v0, v1));
           r.y = y; G.eg.rects.push(r);
@@ -5322,11 +5736,9 @@
         // R.maxZ = cz+68 its south), staying inside the ceremonial lamp
         // columns at x +/-28, and TWO more sit on the strip south of the two
         // lawns, which end at cz+36 and left 28 m of empty pad behind them.
-        parkingSea(root, cx, cz + 42, 52, 50);                     // x -26..+26, z +17..+67
-        parkingSea(root, cx - 50, cz + 52, 40, 28);                // x -70..-30, z +38..+66
-        parkingSea(root, cx + 50, cz + 52, 40, 28);                // x +30..+70, z +38..+66
-        for (const q of [[cx, cz + 42, 52, 50], [cx - 50, cz + 52, 40, 28], [cx + 50, cz + 52, 40, 28]])
-          G.eg.rects.push({ minX: q[0] - q[2] / 2, maxX: q[0] + q[2] / 2, minZ: q[1] - q[3] / 2, maxZ: q[1] + q[3] / 2, y: YG });
+        parkingSea(root, cx, cz + 42, 52, 50, null, { noKerb: true });      // x -26..+26, z +17..+67
+        parkingSea(root, cx - 50, cz + 52, 40, 28, null, { noKerb: true }); // x -70..-30, z +38..+66
+        parkingSea(root, cx + 50, cz + 52, 40, 28, null, { noKerb: true }); // x +30..+70, z +38..+66
         // the road's throat into the centre lot, a link from it to each side
         // lot, kerbs round all three with the mouths left open, and a flag
         // walk from each side lot up to the plaza
@@ -5379,7 +5791,8 @@
       ],
       build: function (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
-        pad(root, R, M.gravel, "compound");
+        civicGround(c);
+        pad(root, R, M.gravel, "compound", "gravel");
         perimeter(root, R, { style: "wall", h: 3.6, thick: 0.6, hex: M.concreteD, gate: 2, gateW: 16 });
         gatehouse(root, R.minX + 6, cz, false, M.concreteD, { gateHalf: 8 });
         const main = civic(root, cx + 14, cz - 28, 34, 24, 2, M.brick, 1, null, "The House");
@@ -5423,13 +5836,16 @@
       ],
       build: function (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
-        pad(root, R, M.dirt, "finca");
+        civicGround(c);
+        pad(root, R, M.dirt, "finca", "dirt");
         perimeter(root, R, { style: "wall", h: 3.0, thick: 0.55, hex: M.adobe, gate: 2, gateW: 16 });
         gatehouse(root, R.minX + 6, cz, false, M.adobe, { gateHalf: 8 });
         // the hacienda: a main house with two wings round a walled courtyard
         const main = civic(root, cx + 8, cz - 34, 44, 26, 2, M.adobe, 1, null, "La Casa Grande");
         c.main = main;
-        box(root, cx + 8, 9.6, cz - 34, 47, 0.7, 29, M.tileRoof, { cast: false });
+        const wallTop = main && main.b ? main.b.storeys * main.b.FH : 6.4;
+        const roofH = (main && main.b && main.b.parapetH ? main.b.parapetH : 0.7) + 0.35;
+        box(root, cx + 8, wallTop + roofH / 2, cz - 34, 47, roofH, 29, M.tileRoof, { cast: false });
         // (adobe: thick rounded stucco, vigas, a portal on log posts; the
         // default brick walk-up made the courtyard two tenements)
         block(root, cx - 30, cz - 2, 20, 32, 1, M.adobe, 3, { facade: "brick", dress: { style: "adobe" } });
@@ -5448,7 +5864,7 @@
         slab(root, cx, cz + 74, 190, 22, M.asphalt, YG);           // z +63..+85
         const dash = [];
         for (let i = 0; i < 9; i++) dash.push({ x: cx - 80 + i * 20, z: cz + 74 });
-        repeat(root, bg(9, 0.02, 0.6), M.paint, dash, function () { return YM; });
+        markings(root, bg(9, 0.008, 0.6), M.paint, dash, function () { return YG + 0.012; });
         cyl(root, cx - 96, 4.0, cz + 58, 0.12, 0.16, 8.0, M.steel, 8);
         box(root, cx - 93, 7.4, cz + 58, 4.4, 1.1, 0.06, M.warn, { cast: false });
         watchtower(root, R.minX + 16, R.minZ + 16, M.timber, cx);
@@ -5481,7 +5897,8 @@
       ],
       build: function (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
-        pad(root, R, M.stoneD, "cliffhouse");
+        civicGround(c);
+        pad(root, R, M.stoneD, "cliffhouse", "flag");
         // THE CLIFF IS BUILT, NOT SCULPTED: three broad stone platforms you
         // can walk down, stepping away from the house toward the view, shifted
         // slightly east so the west-side access drive passes completely clear.
@@ -5684,10 +6101,12 @@
         const STRIP_Z = Z(-66), STRIP_L = 172, STRIP_W = 26;
         const APRON_Z = Z(-44);
 
-        pad(root, R, M.gravel, "freeport");
-        // the yard is hardstanding, not lawn: one big asphalt apron inside
-        // the fence, with the gravel pad showing at the margins.
-        slab(root, cx, Z(6), 178, 96, M.asphalt, YG);
+        civicGround(c);
+        pad(root, R, M.gravel, "freeport", "gravel");
+        // the yard is hardstanding, not lawn: split cleanly around the east
+        // staff car park (x +50..+82, Z +6..+58) so zero asphalt overlaps.
+        slab(root, cx, Z(-18), 178, 48, M.asphalt, YG);               // x -89..+89, Z -42..+6
+        slab(root, cx - 19.5, Z(30), 139, 48, M.asphalt, YG);         // x -89..+50, Z +6..+54
 
         // ---- THE SHED. One call to the same shell factory the Capitol is
         // made of: real walls, a real roof, real colliders, floor plates and
@@ -5717,8 +6136,8 @@
         // the flight's height is DOCK_H, not a second number that agrees with
         // it by luck: one author, two consumers (the deck and its stair).
         steps(root, DOCK_X + DOCK_W / 2 + 3.0, DOCK_Z, DOCK_D - 2, 6.0, DOCK_H, M.concreteD, 1, "x", DOCK_H);
-        // the yellow safety line along the dock lip
-        slab(root, DOCK_X, BFZ + GZ * (DOCK_D - 0.6), DOCK_W, 0.5, M.warn, DOCK_H + 0.02);
+        // the yellow safety line along the dock lip (flush Tier 3)
+        slab(root, DOCK_X, BFZ + GZ * (DOCK_D - 0.6), DOCK_W, 0.5, M.warn, DOCK_H + 0.012);
 
         /* ---- THE RACKING — and this is the point of the whole complex.
            OWNER: the pile IS the bank statement. Every slot below is a real
@@ -5783,10 +6202,15 @@
         slab(root, cx, STRIP_Z, STRIP_L, STRIP_W, M.asphalt, YG);
         const dash = [];
         for (let i = 0; i < 11; i++) dash.push({ x: cx - 72 + i * 14.4, z: STRIP_Z });
-        repeat(root, bg(9.0, 0.02, 0.7), M.paint, dash, function () { return YM; });
-        slab(root, cx + 34, APRON_Z, 62, 30, M.asphalt, YG);               // the apron
-        disc(root, cx + 34, APRON_Z, 11, M.paint, YM, 20);
-        disc(root, cx + 34, APRON_Z, 9.4, M.asphalt, YM + 0.02, 20);
+        markings(root, bg(9.0, 0.008, 0.7), M.paint, dash, function () { return YG + 0.012; });
+        // Apron fits cleanly between the cargo strip (Z -53) and main yard (Z -42)
+        slab(root, cx + 34, Z(-47.5), 62, 11, M.asphalt, YG);
+        if (_curGround) {
+          _curGround.ring(M.paint, 3, cx + 34, APRON_Z, 9.4, 11, YG + 0.012, 24);
+        } else {
+          disc(root, cx + 34, APRON_Z, 11, M.paint, YG + 0.012, 20);
+          disc(root, cx + 34, APRON_Z, 9.4, M.asphalt, YG + 0.025, 20);
+        }
         // windsock at the west threshold — the tell that this is live
         cyl(root, cx - 82, 4.0, Z(-82), 0.12, 0.16, 8.0, M.steel, 8);
         box(root, cx - 79, 7.4, Z(-82), 4.4, 1.1, 0.06, M.warn, { cast: false });
@@ -5805,7 +6229,7 @@
         lampRow(root, lamps);
         // staff + collection parking down the east flank. A bonded yard runs
         // shifts; 22 x 30 held one module and a fraction of a row.
-        parkingSea(root, R.maxX - 30, Z(32), 32, 52);
+        parkingSea(root, R.maxX - 30, Z(32), 32, 52, null, { mouths: [{ edge: "w", c: Z(32), w: 12 }] });
 
         /* ---- WHAT city/cashstore.js IS HANDED. Every number here is one
            this builder already committed to; cashstore.js re-derives none of
@@ -6768,6 +7192,7 @@
   function floorPart(bld, k, name, ledgerHost, vaultOf, st) {
     return function () {
       if (!name || name === "none") return;
+      if (CBZ.isBuildingDown && (CBZ.isBuildingDown(null, bld) || (ledgerHost && CBZ.isBuildingDown(null, ledgerHost)))) return;
       if (ledgerHost && ledgerHost._occupyProgrammed && ledgerHost._occupyProgrammed[k]) return;
       let anchors = null;
       try { anchors = dressFloor(bld, k, name, vaultOf ? vaultOf() : null); } catch (e) { anchors = null; }
@@ -6809,9 +7234,10 @@
     // on THAT object or the two files will not agree about which floors are
     // dressed. Both share every closure (lbox, clearFloorPoint) and the
     // shaftRects array by reference, so drawing through either is identical.
-    if (mainB && plan.main) {
+    if (mainB && plan.main && !(CBZ.isBuildingDown && CBZ.isBuildingDown(null, mainB))) {
       let vault = null;
       T.push(function () {
+        if (CBZ.isBuildingDown && CBZ.isBuildingDown(null, mainB)) return null;
         if (CFG.OCCUPY_STAIRS !== false && CBZ.cityStairCore) {
           try { CBZ.cityStairCore(site.lot, site.def.stairSide ? { side: site.def.stairSide } : undefined); } catch (e) {}
         }
@@ -6831,10 +7257,12 @@
       const s = _shells[i];
       if (s.site !== site.id) continue;
       if (site.lot && s.b === site.lot._rawMain) continue;   // the main hall, already done
+      if (CBZ.isBuildingDown && CBZ.isBuildingDown(null, s.b)) continue;
       if (!plan.aux) { T.push(function () { AUDIT.govBare++; }); continue; }
       // an annex has no lot and nothing will ever occupy it, so it carries no
       // ledger — it is dressed once and that is the whole of its life.
       T.push(function () {
+        if (CBZ.isBuildingDown && CBZ.isBuildingDown(null, s.b)) return null;
         if (CFG.OCCUPY_STAIRS !== false && CBZ.cityStairCore) {
           try { CBZ.cityStairCore({ building: s.b }); } catch (e) {}
         }
@@ -7397,6 +7825,11 @@
     // a rebuild re-runs this builder; start from an empty ledger so stale
     // records can never be counted by the audit or re-staffed by the tick.
     SITES.length = 0; _bays.length = 0; _shells.length = 0; ESTATE_GROUND.length = 0;
+    if (Array.isArray(city._authoredSurfaceBounds)) {
+      city._authoredSurfaceBounds = city._authoredSurfaceBounds.filter(function (b) { return b && !b.govOwner; });
+    } else {
+      city._authoredSurfaceBounds = [];
+    }
     registerEstateGround();
     // …and the same rule for the two ledgers this wave added: a stale flight or
     // a strongroom whose building left the scene must never be measured, and a
@@ -7457,6 +7890,16 @@
         pad: 8, terrainGrade: true,
       });
       if (reg) { reg._govOwner = def.id; site.regions.push(reg); }
+      // Eagerly register footprint before continent.js (order 97) builds so
+      // streamed complexes still carve the continent plate cleanly.
+      city._authoredSurfaceBounds.push({
+        name: "gov-" + def.id + "-surface",
+        geometry: "PlaneGeometry",
+        minX: site.rect.minX, maxX: site.rect.maxX,
+        minZ: site.rect.minZ, maxZ: site.rect.maxZ,
+        seamInset: 1.5,
+        govOwner: def.id,
+      });
       if (CBZ.worldLayout && CBZ.worldLayout.mapReserve) {
         try {
           CBZ.worldLayout.mapReserve("gov:" + def.id, site.rect, { owner: "gov:" + def.id, kind: "region", peer: true });
@@ -7515,12 +7958,17 @@
         // ---- draw it -------------------------------------------------------
         let out = null;
         _curSite = def.id;                 // parkingSea() files its bays under this
+        _curGround = new GroundBatch();
+        _curEG = null;
         try {
           // `city` rides along so a row can ask the SAME questions §6 asks (the
           // Freeport asks which way the nearest road junction is, because that
           // is what decides which edge its gate has to be on).
           out = def.build({ root: root, rect: site.rect, cx: site.cx, cz: site.cz, site: site, city: city });
+          _curGround.flush(root, "gov-" + def.id + "-ground");
         } catch (e) { console.error("[govcomplex] build " + def.id, e); }
+        _curGround = null;
+        _curEG = null;
         _curSite = null;
         site.gate = (out && out.gate) || { x: site.cx, z: site.rect.maxZ };
         const main = (out && out.seat) || null;
@@ -7666,16 +8114,21 @@
         if (!s.rect) continue;
         // Wake deferred mobile downtown gov interiors on approach (within 65 m of site rect)
         if (s._pendingDress && P && P.pos) {
-          const cam = CBZ.camera;
-          const dpx = Math.max(s.rect.minX - P.pos.x, 0, P.pos.x - s.rect.maxX);
-          const dpz = Math.max(s.rect.minZ - P.pos.z, 0, P.pos.z - s.rect.maxZ);
-          const dcx = cam && cam.position ? Math.max(s.rect.minX - cam.position.x, 0, cam.position.x - s.rect.maxX) : 1e9;
-          const dcz = cam && cam.position ? Math.max(s.rect.minZ - cam.position.z, 0, cam.position.z - s.rect.maxZ) : 1e9;
-          if (dpx * dpx + dpz * dpz < 65 * 65 || dcx * dcx + dcz * dcz < 65 * 65) {
-            const fn = s._pendingDress;
+          const bMain = s.lot && s.lot.building;
+          if (bMain && CBZ.isBuildingDown && CBZ.isBuildingDown(null, bMain)) {
             s._pendingDress = null;
-            fn();
-            if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+          } else {
+            const cam = CBZ.camera;
+            const dpx = Math.max(s.rect.minX - P.pos.x, 0, P.pos.x - s.rect.maxX);
+            const dpz = Math.max(s.rect.minZ - P.pos.z, 0, P.pos.z - s.rect.maxZ);
+            const dcx = cam && cam.position ? Math.max(s.rect.minX - cam.position.x, 0, cam.position.x - s.rect.maxX) : 1e9;
+            const dcz = cam && cam.position ? Math.max(s.rect.minZ - cam.position.z, 0, cam.position.z - s.rect.maxZ) : 1e9;
+            if (dpx * dpx + dpz * dpz < 65 * 65 || dcx * dcx + dcz * dcz < 65 * 65) {
+              const fn = s._pendingDress;
+              s._pendingDress = null;
+              fn();
+              if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+            }
           }
         }
         if (s.job && s.job.state === "queued" && s.built) s.built = false;

@@ -747,8 +747,16 @@
     return true;
   }
 
+  function isIslandBldDown(b) {
+    if (!b) return false;
+    if (b.fallen || b._tornDown) return true;
+    if (CBZ.isBuildingDown && CBZ.isBuildingDown(null, b)) return true;
+    const g0 = b.group;
+    if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
+    return false;
+  }
   function ensureHotelRoom(room) {
-    if (!room || !room._roomPending || !room.b || room.b.fallen || !room.own || room.own.done) return false;
+    if (!room || !room._roomPending || !room.b || isIslandBldDown(room.b) || !room.own || room.own.done) return false;
     room._roomPending = false;
     const c0 = room.own.cols.length, m0 = room.own.meshes.length;
     try { buildHotelFloors(room, room.own); } catch (e) { console.error("[island lodging lazy]", e); }
@@ -775,7 +783,7 @@
   /* ---- FIT A VENUE ------------------------------------------------------- */
   function fit(b, A) {
     const use = useOf(b);
-    if (!b || (use !== "hotel" && use !== "motel") || S.fitted.has(b) || b.fallen || !b.group) return null;
+    if (!b || (use !== "hotel" && use !== "motel") || S.fitted.has(b) || isIslandBldDown(b) || !b.group) return null;
     S.fitted.add(b);
     const room = { b: b, A: A || null, use: use, seed: (h01(b.ox, b.oz, 0x1d9) * 997) | 0, beds: [], door: null,
       post: null, postL: null, posts: null, front: null, own: new Own(b.group), price: 0, site: null, _roomPending: false };
@@ -961,13 +969,20 @@
     });
   }
 
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (_lot, b, realB) {
+    const sameB = function (b1, b2) { return b1 && b2 && (b1 === b2 || (Math.abs((b1.ox || 0) - (b2.ox || 0)) < 0.05 && Math.abs((b1.oz || 0) - (b2.oz || 0)) < 0.05)); };
+    for (let i = S.rooms.length - 1; i >= 0; i--) {
+      const room = S.rooms[i];
+      if (sameB(room.b, b) || sameB(room.b, realB) || isIslandBldDown(room.b)) drop(room);
+    }
+  });
   // a motel whose beds were not in the registry when it was fitted finds
   // them now; a venue that came down is nobody's room
   function upkeep() {
     const P = CBZ.player && CBZ.player.pos;
     for (let i = S.rooms.length - 1; i >= 0; i--) {
       const room = S.rooms[i];
-      if (room.b.fallen) { drop(room); continue; }
+      if (isIslandBldDown(room.b)) { drop(room); continue; }
       if (room._roomPending && P) {
         const b = room.b;
         const dx = Math.max(0, Math.abs(P.x - b.x) - (b.w || 12) / 2);

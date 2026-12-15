@@ -1403,13 +1403,42 @@
      trolley), a second lift with a car up on it, a scrap skip, heavy racking
      of doors, bumpers, bonnets and seats, stacked tyres and leaning doors.
      ========================================================================== */
-  const GAR = { built: null, group: null, bounds: null, stats: null };
+  const GAR = { built: null, group: null, bounds: null, stats: null, cols: null };
+  function isModHostDown(lot, b) {
+    const bb = b || (lot && lot.building);
+    const g0 = bb && bb.group;
+    const rb = g0 && g0.userData && g0.userData.bld;
+    if (CBZ.isBuildingDown) {
+      if (CBZ.isBuildingDown(lot, bb)) return true;
+      if (rb && rb !== bb && CBZ.isBuildingDown(lot, rb)) return true;
+    }
+    if (lot && lot.demolished) return true;
+    if (bb && (bb._tornDown || bb.fallen)) return true;
+    if (rb && (rb._tornDown || rb.fallen)) return true;
+    if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
+    if (g0 && !g0.visible && !g0._cbzFarcullHid) return true;
+    return false;
+  }
+  function dropGarCols(cols) {
+    if (!cols || !cols.length || !CBZ.colliders) return;
+    const set = new Set(cols);
+    if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(set);
+    else {
+      const C = CBZ.colliders;
+      let w = 0;
+      for (let i = 0; i < C.length; i++) if (!set.has(C[i])) C[w++] = C[i];
+      C.length = w;
+      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    }
+    cols.length = 0;
+  }
   function tyre(k, x, y, z, ry) {
     k.torus(x, y, z, 0.26, 0.085, 0x141414, "solid", 0, ry, 0, null, 16);
     k.cyl(x, y, z, 0.2, 0.2, 0.16, 0x1c1c1c, "solid", 0, ry - Math.PI / 2, Math.PI / 2, 12);     // sidewall/bead face
   }
   function buildGarage(lot, out) {
     out = out || GAR;
+    if (isModHostDown(lot, lot && lot.building)) return false;
     const KIT = CBZ.storeFixtureKit;
     const b = lot.building;
     const dr = b.localDoor || b.door;
@@ -1427,7 +1456,7 @@
     const k = KIT.create();
     const at = function (lat, dep, dLat, dDep) { const p = W(lat, dep); k.frame(p.x, FF, p.z, yawF(dLat, dDep)); };
     const Tf = halfTan - wt, back = 2 * halfIn - wt;
-    const cols = [];
+    const cols = out.cols = [];
     const collide = function (l0, l1, d0, d1, y1) {
       const a = W(l0, d0), q = W(l1, d1);
       const r = { minX: Math.min(a.x, q.x), maxX: Math.max(a.x, q.x), minZ: Math.min(a.z, q.z), maxZ: Math.max(a.z, q.z), y0: 0, y1: FF + y1 };
@@ -1824,6 +1853,7 @@
       (out.cars = out.cars || []).push(v);                 // (a car's geometry is the car cache's: never disposed here)
     }
     out.bounds = { minX: ox - b.w / 2 - 3, maxX: ox + b.w / 2 + 3, minZ: oz - b.d / 2 - 3, maxZ: oz + b.d / 2 + 3 };
+    out.lot = lot;
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     if (CBZ.interiorTrackFixture) { try { CBZ.interiorTrackFixture("mod-garage", b, group); } catch (e) {} }
     let meshes = 0, verts = 0;
@@ -1835,9 +1865,15 @@
     if (g.mode !== "city") { if (GAR.group) GAR.group.visible = false; return; }
     const A = CBZ.city && CBZ.city.arena;
     if (!A) return;
-    if (GAR.built && GAR.built !== A) { GAR.built = null; GAR.group = null; GAR.bounds = null; }
+    if (GAR.built && GAR.built !== A) { freeGarage(GAR); dropGarCols(GAR.cols); GAR.built = null; GAR.bounds = null; GAR.lot = null; }
     const lot = A.chopShop, P = CBZ.player;
     if (!lot || !lot.building || !P || !P.pos) return;
+    if (isModHostDown(lot, lot.building)) {
+      if (GAR.group || (GAR.cols && GAR.cols.length)) {
+        freeGarage(GAR); dropGarCols(GAR.cols); GAR.built = null; GAR.bounds = null; GAR.lot = null;
+      }
+      return;
+    }
     if (!GAR.built) {
       const dx = P.pos.x - lot.cx, dz = P.pos.z - lot.cz;
       if (dx * dx + dz * dz > 50 * 50) return;
@@ -1867,6 +1903,7 @@
     if (tgarArena !== A) { TGAR.forEach(freeGarage); TGAR.clear(); tgarArena = A; }
     TGAR.forEach(function (R, lot) {
       if (!R.group || !R.bounds) return;
+      if (isModHostDown(lot, lot.building)) { R.group.visible = false; return; }
       const B = R.bounds, x = P.pos.x, z = P.pos.z;
       const vis = x >= B.minX && x <= B.maxX && z >= B.minZ && z <= B.maxZ;
       if (R.group.visible !== vis) R.group.visible = vis;
@@ -1875,10 +1912,10 @@
     if (tgarT > 0) return;
     tgarT = 0.7;
     TGAR.forEach(function (R, lot) {
-      const b = lot.building, gone = !b || !b.group || !b.group.parent;
+      const b = lot.building, gone = !b || !b.group || !b.group.parent || isModHostDown(lot, b);
       if (gone || Math.hypot(P.pos.x - lot.cx, P.pos.z - lot.cz) > 140) {
         freeGarage(R);
-        if (CBZ.colliderRemoveMany && R.cols) CBZ.colliderRemoveMany(R.cols);
+        dropGarCols(R.cols);
         TGAR.delete(lot);
       }
     });
@@ -1887,14 +1924,28 @@
       const L = lots[i];
       if (!L || !L.town || L === A.chopShop || TGAR.has(L) || L.kind !== "chop") continue;
       const b = L.building;
-      if (!b || !b.group || !b.group.parent || !b.w) continue;
+      if (!b || !b.group || !b.group.parent || !b.w || isModHostDown(L, b)) continue;
       if (Math.hypot(P.pos.x - L.cx, P.pos.z - L.cz) > 50) continue;
       const R = { group: null, bounds: null, stats: null, cols: null };
       TGAR.set(L, R);
-      const n0 = CBZ.colliders ? CBZ.colliders.length : 0;
       try { buildGarage(L, R); } catch (e) { /* the shell still stands */ }
-      R.cols = CBZ.colliders ? CBZ.colliders.slice(n0) : null;
     }
+  });
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
+    const matchB = function (lb, bx, bz) {
+      return (b && (lb === b || (Math.abs((lb.ox != null ? lb.ox : bx) - (b.ox || 0)) < 0.05 && Math.abs((lb.oz != null ? lb.oz : bz) - (b.oz || 0)) < 0.05))) ||
+        (realB && (lb === realB || (Math.abs((lb.ox != null ? lb.ox : bx) - (realB.ox || 0)) < 0.05 && Math.abs((lb.oz != null ? lb.oz : bz) - (realB.oz || 0)) < 0.05)));
+    };
+    const A = CBZ.city && CBZ.city.arena;
+    const cl = GAR.lot || (A && A.chopShop);
+    if (GAR.built && cl && ((lot && cl === lot) || (cl.building && matchB(cl.building, cl.cx, cl.cz)) || isModHostDown(cl, cl.building))) {
+      freeGarage(GAR); dropGarCols(GAR.cols); GAR.built = null; GAR.bounds = null; GAR.lot = null;
+    }
+    TGAR.forEach(function (R, tl) {
+      if ((lot && tl === lot) || (tl.building && matchB(tl.building, tl.cx, tl.cz)) || isModHostDown(tl, tl.building)) {
+        freeGarage(R); dropGarCols(R.cols); TGAR.delete(tl);
+      }
+    });
   });
   CBZ.cityModGarageAudit = function () { return GAR.stats ? Object.assign({ built: !!GAR.group }, GAR.stats) : null; };
 

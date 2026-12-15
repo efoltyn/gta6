@@ -35,11 +35,25 @@
     return _steelMat;
   }
   const NORMAL = [[0, -1], [0, 1], [-1, 0], [1, 0]];     // face index -> outward normal (0 -z, 1 +z, 2 -x, 3 +x)
+  const hostBoards = new WeakMap();
+  let _downHooked = false;
+  function hookDown() {
+    if (_downHooked || !CBZ.onBuildingDown) return;
+    _downHooked = true;
+    CBZ.onBuildingDown(function (lot, b) {
+      const target = b || (lot && lot.building);
+      if (!target) return;
+      const list = hostBoards.get(target);
+      if (list) for (let i = 0; i < list.length; i++) if (list[i]) list[i].visible = false;
+    });
+  }
+  hookDown();
 
   /* api (city/props.js, the billboard section): { adBoards, nightAds,
      pickAd(x, z, opts) -> {ad}, adMatFor(ad) -> material,
      regDynAd(mesh, pick, x, y, z) }. Returns how many boards it hung. */
   CBZ.cityWallAds = function (city, api) {
+    hookDown();
     if (!city || !city.root || !api || !api.adBoards || !api.adMatFor || !api.pickAd) return 0;
     const st = city.street;
     const shells = [];
@@ -48,14 +62,14 @@
       if (!b || !b.party || !(b.h > 0) || b.ox == null) continue;
       shells.push({ lot: l, b: b });
     }
-    const parts = [], _c = new THREE.Color();
-    function part(g, hex) {
+    const _c = new THREE.Color();
+    function addPart(list, g, hex) {
       _c.setHex(hex);
       const n = g.attributes.position.count, a = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { a[i * 3] = _c.r; a[i * 3 + 1] = _c.g; a[i * 3 + 2] = _c.b; }
       g.setAttribute("color", new THREE.BufferAttribute(a, 3));
       if (g.attributes.uv) g.deleteAttribute("uv");
-      parts.push(g.index ? g.toNonIndexed() : g);
+      list.push(g.index ? g.toNonIndexed() : g);
     }
     let made = 0;
     for (const S of shells) {
@@ -88,13 +102,14 @@
         if (W < 6) continue;
         const along = (a0 + a1) / 2, y0 = bottom + Math.max(0, (avail - H) * 0.35), yc = y0 + H / 2;
         // board-space -> world: u along the wall, n out from it
-        const ux = alongX ? 1 : 0, uz = alongX ? 0 : 1, nx = n[0], nz = n[1];
+        const nx = n[0], nz = n[1];
         const P = function (u, off) { return { x: (alongX ? along + u : lineC + nx * off), z: (alongX ? lineC + nz * off : along + u) }; };
+        const boardParts = [];
         const box = function (u, off, y, du, dn, dy, hex) {
           const q = P(u, off);
           const g = new THREE.BoxGeometry(alongX ? du : dn, dy, alongX ? dn : du);
           g.translate(q.x, y, q.z);
-          part(g, hex);
+          addPart(boardParts, g, hex);
         };
         const OFF = 0.55;                               // the face's stand-off from the wall
         // back panel and frame
@@ -126,6 +141,10 @@
           box(u, OFF + 0.45, y0 + H + 0.3, 0.05, 0.9, 0.05, STEEL);
           box(u, OFF + 0.95, y0 + H + 0.22, 0.32, 0.24, 0.14, LAMP);
         }
+        const down = !!(b._tornDown || (b.group && b.group.visible === false) || (CBZ.isBuildingDown && CBZ.isBuildingDown(S.lot, b)));
+        if (!b._roofExtras) b._roofExtras = [];
+        let tracked = hostBoards.get(b);
+        if (!tracked) { tracked = []; hostBoards.set(b, tracked); }
         // THE FACE: a market surface
         const fc = P(0, OFF + 0.012);
         const pick = api.pickAd(fc.x, fc.z, { allowWanted: true });
@@ -135,7 +154,36 @@
         face.rotation.y = Math.atan2(nx, nz);
         face.userData.adBoard = true; face.userData.dynamic = true;
         face.castShadow = false; face.receiveShadow = true;
+        if (down) face.visible = false;
+        b._roofExtras.push(face);
+        tracked.push(face);
         city.root.add(face);
+        if (boardParts.length) {
+          if (THREE.BufferGeometryUtils && THREE.BufferGeometryUtils.mergeBufferGeometries) {
+            const fg = THREE.BufferGeometryUtils.mergeBufferGeometries(boardParts, false);
+            for (const p of boardParts) p.dispose();
+            if (fg) {
+              fg.computeBoundingSphere();
+              const frameMesh = new THREE.Mesh(fg, steelMat());
+              frameMesh.name = "wall-billboard"; frameMesh.castShadow = true; frameMesh.receiveShadow = true;
+              frameMesh.matrixAutoUpdate = false; frameMesh.updateMatrix();
+              if (down) frameMesh.visible = false;
+              b._roofExtras.push(frameMesh);
+              tracked.push(frameMesh);
+              city.root.add(frameMesh);
+            }
+          } else {
+            for (const p of boardParts) {
+              const pm = new THREE.Mesh(p, steelMat());
+              pm.name = "wall-billboard"; pm.castShadow = true; pm.receiveShadow = true;
+              pm.matrixAutoUpdate = false; pm.updateMatrix();
+              if (down) pm.visible = false;
+              b._roofExtras.push(pm);
+              tracked.push(pm);
+              city.root.add(pm);
+            }
+          }
+        }
         if (api.nightAds) api.nightAds.push(m);
         if (api.regDynAd) api.regDynAd(face, pick, fc.x, yc, fc.z);
         // WHERE YOU RENT IT: on the footway where the party line meets a
@@ -154,17 +202,6 @@
           wall: { x: fc.x, y: yc, z: fc.z, w: W, h: H, nx: nx, nz: nz } });
         (city._wallAds = city._wallAds || []).push({ x: fc.x, y: yc, z: fc.z, w: W, h: H, nx: nx, nz: nz, walk: walk, over: nb.h });
         made++;
-      }
-    }
-    if (parts.length && THREE.BufferGeometryUtils && THREE.BufferGeometryUtils.mergeBufferGeometries) {
-      const g = THREE.BufferGeometryUtils.mergeBufferGeometries(parts, false);
-      for (const p of parts) p.dispose();
-      if (g) {
-        g.computeBoundingSphere();
-        const mesh = new THREE.Mesh(g, steelMat());
-        mesh.name = "wall-billboards"; mesh.castShadow = true; mesh.receiveShadow = true;
-        mesh.matrixAutoUpdate = false; mesh.updateMatrix();
-        city.root.add(mesh);
       }
     }
     return made;

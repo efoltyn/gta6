@@ -848,6 +848,20 @@
   // =========================================================================
   //  THE FURNISHER (lazy on-approach on mobile so Floor 52 costs 0 MB at boot)
   // =========================================================================
+  function isExecHostDown(b, lot) {
+    const g0 = b && b.group;
+    const rb = g0 && g0.userData && g0.userData.bld;
+    if (CBZ.isBuildingDown) {
+      if (CBZ.isBuildingDown(lot, b)) return true;
+      if (rb && rb !== b && CBZ.isBuildingDown(lot, rb)) return true;
+    }
+    if (lot && lot.demolished) return true;
+    if (b && (b._tornDown || b.fallen)) return true;
+    if (rb && (rb._tornDown || rb.fallen)) return true;
+    if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
+    if (g0 && !g0.visible && !g0._cbzFarcullHid) return true;
+    return false;
+  }
   const _pendingExec = [];
   let _execHooked = false;
   function hookExecTrigger() {
@@ -862,7 +876,7 @@
       const px = P.pos.x, py = P.pos.y, pz = P.pos.z;
       for (let i = _pendingExec.length - 1; i >= 0; i--) {
         const rec = _pendingExec[i];
-        if (rec.done || !rec.b || !rec.b.group || !rec.b.group.parent) { _pendingExec.splice(i, 1); continue; }
+        if (rec.done || !rec.b || !rec.b.group || !rec.b.group.parent || isExecHostDown(rec.b, rec.lot)) { _pendingExec.splice(i, 1); continue; }
         const hdP = Math.hypot(px - rec.ox, pz - rec.oz);
         if (py > 45 && hdP < 120) {
           _pendingExec.splice(i, 1);
@@ -871,8 +885,18 @@
       }
     });
   }
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
+    const sameB = function (b1, b2) { return b1 && b2 && (b1 === b2 || (Math.abs((b1.ox || 0) - (b2.ox || 0)) < 0.05 && Math.abs((b1.oz || 0) - (b2.oz || 0)) < 0.05)); };
+    for (let i = _pendingExec.length - 1; i >= 0; i--) {
+      const rec = _pendingExec[i];
+      if ((lot && rec.lot === lot) || sameB(rec.b, b) || sameB(rec.b, realB) || isExecHostDown(rec.b, rec.lot)) {
+        _pendingExec.splice(i, 1);
+      }
+    }
+  });
 
   CBZ.cityFurnishExecOffice = function (b, baseY, lot) {
+    if (isExecHostDown(b, lot)) return null;
     const W = b.w, D = b.d, Y = baseY || 0;
     const wt = b.wt != null ? b.wt : 0.4;
     const ox = b.ox != null ? b.ox : (lot ? lot.cx : 0);
@@ -1632,11 +1656,11 @@
       // the walnut core as a stop of the tower's lift (city/elevators.js)
       liftLanding: liftLanding,
       keepClear: keep,
-      ensure: function () { buildExecBody(true); },
+      ensure: function () { if (!isExecHostDown(b, lot)) buildExecBody(true); },
     };
 
     if (CBZ.isMobileDevice) {
-      const recPending = { b: b, ox: ox, oz: oz, W: W, D: D, Y: Y, done: false, build: function () { recPending.done = true; buildExecBody(true); } };
+      const recPending = { b: b, lot: lot, ox: ox, oz: oz, W: W, D: D, Y: Y, done: false, build: function () { if (isExecHostDown(b, lot)) return; recPending.done = true; buildExecBody(true); } };
       _pendingExec.push(recPending);
       hookExecTrigger();
     } else {

@@ -57,8 +57,35 @@
   const refused = new WeakSet();   // records that cannot be a real house (tried once)
   const IDX = new WeakMap();       // plan -> { cells }
   const LOT = new WeakMap();       // plan -> Map(i -> lot read, or null)
+  const DEMOLISHED = new WeakMap();// plan -> Set(i) of demolished metro houses
   const stats = { built: 0, freed: 0, refused: 0, lastMs: 0, maxMs: 0, diag: 0, farMs: 0, farN: 0 };
-  let rootRef = null, scanT = 0;
+  let rootRef = null, scanT = 0, downHooked = false;
+
+  function demolishedKeys(P) {
+    if (!P) return null;
+    let s = DEMOLISHED.get(P);
+    if (!s) { s = new Set(); DEMOLISHED.set(P, s); }
+    return s;
+  }
+  function isDemolished(P, i) { const s = P && DEMOLISHED.get(P); return !!(s && s.has(i)); }
+  function markDemolished(P, i) { const s = demolishedKeys(P); if (s) s.add(i); }
+  function hookBuildingDown() {
+    if (downHooked || !CBZ.onBuildingDown) return;
+    downHooked = true;
+    CBZ.onBuildingDown(function (lot, b) {
+      const realB = (b && b.group && b.group.userData && b.group.userData.bld) || null;
+      for (const e of live) {
+        const match = (b && (e.built === b || e.built === realB)) || (lot && e.lot === lot);
+        if (!match) continue;
+        markDemolished(e.P, e.i);
+        if (e.lot) e.lot.demolished = true;
+        if (e.inner && e.inner.length && CBZ.colliderRemoveMany) {
+          try { CBZ.colliderRemoveMany(e.inner); } catch (err) {}
+        }
+      }
+    });
+  }
+  hookBuildingDown();
 
   function q(lo, hi) { return CBZ.qScale ? CBZ.qScale(lo, hi) : hi; }
   // THE SWAP DISTANCE. The far house and the real one are the same house, so
@@ -887,6 +914,7 @@
   /* ---- build one --------------------------------------------------------- */
   function build(M, i) {
     const P = M.plan, b = P.bldgs[i], root = arenaRoot();
+    if (isDemolished(P, i)) return null;
     if (CBZ.metroPromote && ((CBZ.metroPromote.has && CBZ.metroPromote.has(b)) || (CBZ.metroPromote.lotOf && CBZ.metroPromote.lotOf(b)))) return null;
     const HK = CBZ.cityHouse, HL = CBZ.houseLot, MF = CBZ.metroFabric;
     if (!root || !HK || !HL || !MF || !MF.houseSpec || !CBZ.cityMakeBuilding || !CBZ.streamOwnJob) return null;
@@ -928,7 +956,7 @@
     e.job = CBZ.streamOwnJob(e.rect, function () {
       const m = marks(root);
       const shells = root.userData && root.userData.shells, n0 = shells ? shells.length : 0;
-      const opts = { stairs: false, dress: { style: "metrohouse", house: Sp, toShell: toShell } };
+      const opts = { stairs: false, house: true, openRoof: false, dress: { style: "metrohouse", house: Sp, toShell: toShell } };
       const built = CBZ.cityMakeBuilding(root, Q.x, Q.z, wS, dS, Sp.st, Sp.wall, side, opts);
       // out of the shell registry: metro.js would give it a far copy (the tile has one)
       if (shells && shells.length > n0) shells.splice(n0, shells.length - n0);
@@ -986,6 +1014,7 @@
     const root = arenaRoot(), HL = CBZ.houseLot, args = e.yardArgs;
     e.yardArgs = null;
     if (!root || !HL || !args || !e.lot) return;
+    if (isDemolished(e.P, e.i) || (CBZ.isBuildingDown && CBZ.isBuildingDown(e.lot, e.built))) return;
     const t0 = performance.now();
     e.yardJob = CBZ.streamOwnJob(e.rect, function () {
       const m = marks(root);
@@ -1030,10 +1059,15 @@
     if (e.inner && e.inner.length && CBZ.colliderRemoveMany) { try { CBZ.colliderRemoveMany(e.inner); } catch (err) {} }
     try { if (e.yardJob) CBZ.streamOwnFree(e.yardJob); } catch (err) { if (window.console) console.warn("[metro house lot free]", err); }
     try { if (e.job) CBZ.streamOwnFree(e.job); } catch (err) { if (window.console) console.warn("[metro house free]", err); }
-    try {
-      if (CBZ.metroCutRelease) CBZ.metroCutRelease(e.P, e.i, "house");
-      else if (CBZ.metroFabric && CBZ.metroFabric.cutBuilding) CBZ.metroFabric.cutBuilding(e.P, e.i, false);
-    } catch (err) {}
+    const wasDown = isDemolished(e.P, e.i) || !!(CBZ.isBuildingDown && CBZ.isBuildingDown(lot, e.built));
+    if (wasDown) {
+      markDemolished(e.P, e.i);
+    } else {
+      try {
+        if (CBZ.metroCutRelease) CBZ.metroCutRelease(e.P, e.i, "house");
+        else if (CBZ.metroFabric && CBZ.metroFabric.cutBuilding) CBZ.metroFabric.cutBuilding(e.P, e.i, false);
+      } catch (err) {}
+    }
     stats.freed++;
   }
   HM.freeAll = function () { for (let i = live.length - 1; i >= 0; i--) free(live[i]); };
@@ -1043,6 +1077,7 @@
     let dirty = false;
     for (const e of live) {
       if (!e.X || !e.built) continue;
+      if (isDemolished(e.P, e.i) || (CBZ.isBuildingDown && CBZ.isBuildingDown(e.lot, e.built))) continue;
       const s = CBZ.fitoutSiteOf ? CBZ.fitoutSiteOf(e.built) : null;
       if (!s || !s.live) continue;
       for (const k in s.live) {
@@ -1067,7 +1102,9 @@
     const out = [], back = [];
     const C = CBZ.colliders;
     for (const e of live) {
-      if (!e.built) continue;
+      const b = e.built;
+      if (!b) continue;
+      if (isDemolished(e.P, e.i) || (CBZ.isBuildingDown && CBZ.isBuildingDown(e.lot, b))) continue;
       const inside = insideHouse(e, px, pz, py);
       if (e.inner && inside !== !!e.inIn) {
         e.inIn = inside;
@@ -1096,6 +1133,7 @@
   function inRect(r, x, z, pad) { return x > r.minX - pad && x < r.maxX + pad && z > r.minZ - pad && z < r.maxZ + pad; }
   function ownedHere(e) { return !!(e.lot && e.lot.home && e.lot.home.owned); }
   function tick(dt) {
+    hookBuildingDown();
     const root = arenaRoot();
     if (root !== rootRef) { for (let i = live.length - 1; i >= 0; i--) free(live[i], !!rootRef); rootRef = root; regDone = false; }
     if (!root) return;
@@ -1125,7 +1163,7 @@
     let best = null, bd = RI;
     for (const M of plans()) {
       eachNear(M.plan, px, pz, RI + 12, function (i, b) {
-        if (byB.has(b) || refused.has(b)) return;
+        if (byB.has(b) || refused.has(b) || isDemolished(M.plan, i)) return;
         if (CBZ.metroPromote && ((CBZ.metroPromote.has && CBZ.metroPromote.has(b)) || (CBZ.metroPromote.lotOf && CBZ.metroPromote.lotOf(b)))) return;
         let d = Math.max(0, Math.hypot(b.x - px, b.z - pz) - Math.min(b.w, b.d) / 2);
         const lot = LOTS.get(keyOf(M, i));
@@ -1155,7 +1193,7 @@
   HM.rIn = rIn;
   // (tools and presets) make house i of plan M real now, whoever stands where
   HM.buildNow = function (M, i) {
-    const b = M && M.plan && M.plan.bldgs[i]; if (!b) return null;
+    const b = M && M.plan && M.plan.bldgs[i]; if (!b || isDemolished(M.plan, i)) return null;
     const e = byB.get(b) || build(M, i);
     if (e && e.yardArgs) buildYard(e);
     return e;

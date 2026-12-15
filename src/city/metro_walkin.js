@@ -60,8 +60,32 @@
   const PHONE = !!CBZ.isMobileDevice;
   const TALL = PHONE ? 14 : 80;            // storeys: a taller shell stays tile on this device
   const live = [], byB = new Map(), refused = new WeakSet(), IDX = new WeakMap(), SIDES = new WeakMap(), SH = new WeakMap();
+  const DEMOLISHED = new WeakMap();
   const stats = { built: 0, freed: 0, refused: 0, lastMs: 0, maxMs: 0, byType: {} };
-  let rootRef = null, scanT = 0, pending = null;
+  let rootRef = null, scanT = 0, pending = null, downHooked = false;
+
+  function demolishedKeys(P) {
+    if (!P) return null;
+    let s = DEMOLISHED.get(P);
+    if (!s) { s = new Set(); DEMOLISHED.set(P, s); }
+    return s;
+  }
+  function isDemolished(P, i) { const s = P && DEMOLISHED.get(P); return !!(s && s.has(i)); }
+  function markDemolished(P, i) { const s = demolishedKeys(P); if (s) s.add(i); }
+  function hookBuildingDown() {
+    if (downHooked || !CBZ.onBuildingDown) return;
+    downHooked = true;
+    CBZ.onBuildingDown(function (lot, b) {
+      const realB = (b && b.group && b.group.userData && b.group.userData.bld) || null;
+      for (const e of live) {
+        const match = (b && (e.built === b || e.built === realB)) || (lot && e.lot === lot);
+        if (!match) continue;
+        markDemolished(e.P, e.i);
+        if (e.lot) e.lot.demolished = true;
+      }
+    });
+  }
+  hookBuildingDown();
   // what has no inside to walk into (house_metro.js owns the houses).
   // HARNESS TRAP: a multi-storey car park (metro_fabric.js garage(): open
   // decks) has no shell form in buildings.js; raised as an ordinary shell it
@@ -359,6 +383,7 @@
   function build(M, i) {
     const P = M.plan, b = P.bldgs[i], root = arenaRoot(), MF = CBZ.metroFabric;
     if (!root || !MF || !MF.cutBuilding || !CBZ.cityMakeBuilding || !CBZ.streamOwnJob) return null;
+    if (isDemolished(P, i)) return null;
     if (CBZ.metroPromote && ((CBZ.metroPromote.has && CBZ.metroPromote.has(b)) || (CBZ.metroPromote.lotOf && CBZ.metroPromote.lotOf(b)))) return null;
     const tile = MF.tileOfBuilding ? MF.tileOfBuilding(P, i) : null;
     if (!tile || !tile.built) return null;                              // its street is not drawn yet
@@ -375,6 +400,7 @@
     const prog = programOf(vb);
     const opts = { fh: fh, dress: dressFor(P, vb, storeys) };
     if (vb.roof === "flat") opts.openRoof = true;
+    else if (vb.roof === "mansard") opts.openRoof = false;
     if (vb.shop || vb.type === "strip" || vb.type === "mall" || prog === "shop" || prog === "cornershop") opts.retail = true;
     if (prog === "office" || prog === "hall") opts.office = true;
     const wall = vb.wall != null ? nearHex(vb.wall) : nearHex(0x8b8f94);
@@ -450,10 +476,15 @@
       return;
     }
     try { if (e.job) CBZ.streamOwnFree(e.job); } catch (err) { if (window.console) console.warn("[metro walk-in free]", err); }
-    try {
-      if (CBZ.metroCutRelease) CBZ.metroCutRelease(e.P, e.i, "walkin");
-      else if (CBZ.metroFabric && CBZ.metroFabric.cutBuilding) CBZ.metroFabric.cutBuilding(e.P, e.i, false);
-    } catch (err) {}
+    const wasDown = isDemolished(e.P, e.i) || !!(CBZ.isBuildingDown && CBZ.isBuildingDown(e.lot, e.built));
+    if (wasDown) {
+      markDemolished(e.P, e.i);
+    } else {
+      try {
+        if (CBZ.metroCutRelease) CBZ.metroCutRelease(e.P, e.i, "walkin");
+        else if (CBZ.metroFabric && CBZ.metroFabric.cutBuilding) CBZ.metroFabric.cutBuilding(e.P, e.i, false);
+      } catch (err) {}
+    }
     stats.freed++;
   }
   WI.freeAll = function () { for (let i = live.length - 1; i >= 0; i--) free(live[i]); };
@@ -483,6 +514,7 @@
     return Math.hypot(dx, dz);
   }
   function tick(dt) {
+    hookBuildingDown();
     const root = arenaRoot();
     if (root !== rootRef) { for (let i = live.length - 1; i >= 0; i--) free(live[i], !!rootRef); rootRef = root; }
     if (!root) return;
@@ -506,7 +538,7 @@
     let best = null, bd = DOOR_R;
     for (const M of plans()) {
       eachNear(M.plan, px, pz, DOOR_R + 20, function (i, b) {
-        if (byB.has(b) || refused.has(b)) return;
+        if (byB.has(b) || refused.has(b) || isDemolished(M.plan, i)) return;
         if (CBZ.metroPromote && ((CBZ.metroPromote.has && CBZ.metroPromote.has(b)) || (CBZ.metroPromote.lotOf && CBZ.metroPromote.lotOf(b)))) return;   // already real or queued (a hit promoted it)
         const dr = doorOf(M.plan, b); if (!dr) return;
         const d = Math.hypot(px - dr.x, pz - dr.z);
@@ -537,7 +569,7 @@
   WI.programOf = programOf;
   // (tools and presets) make building i of plan M real now, whoever stands where
   WI.buildNow = function (M, i) {
-    const b = M && M.plan && M.plan.bldgs[i]; if (!b) return null;
+    const b = M && M.plan && M.plan.bldgs[i]; if (!b || isDemolished(M.plan, i)) return null;
     return byB.get(b) || build(M, i);
   };
   WI.free = function (e) { if (e && live.indexOf(e) >= 0) free(e); };

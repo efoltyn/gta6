@@ -462,6 +462,23 @@
     // carved country out of the wrong part of the map beside the speedway.
     // Resolve the complete hierarchy once before collecting world footprints.
     city.root.updateMatrixWorld(true);
+    const seenAsb = Object.create(null);
+    function pushAsb(rec) {
+      if (!rec || ![rec.minX, rec.maxX, rec.minZ, rec.maxZ].every(Number.isFinite)) return;
+      const key = (rec.name || "") + "|" + Math.round(rec.minX) + "," + Math.round(rec.maxX) + "," + Math.round(rec.minZ) + "," + Math.round(rec.maxZ);
+      if (seenAsb[key]) {
+        if (rec.seamInset != null && seenAsb[key].seamInset == null) seenAsb[key].seamInset = rec.seamInset;
+        return;
+      }
+      const entry = {
+        name: rec.name || "(unnamed)", geometry: rec.geometry || "",
+        minX: rec.minX, maxX: rec.maxX,
+        minZ: rec.minZ, maxZ: rec.maxZ,
+      };
+      if (rec.seamInset != null) entry.seamInset = rec.seamInset;
+      seenAsb[key] = entry;
+      authoredSurfaceBounds.push(entry);
+    }
     city.root.traverse(function (o) {
       if (!o || !o.isMesh || !o.userData || !o.userData.worldSurface) return;
       // Circle/Ring bounds are rectangles, not coverage. Treating those AABBs
@@ -472,15 +489,32 @@
       if (o.userData.sparseTerrain || o.userData.nonRectSurface || gt === "CircleGeometry" || gt === "RingGeometry") return;
       try {
         surfaceBox.setFromObject(o);
-        if ([surfaceBox.min.x, surfaceBox.max.x, surfaceBox.min.z, surfaceBox.max.z].every(Number.isFinite)) {
-          authoredSurfaceBounds.push({
-            name: o.name || "(unnamed)", geometry: gt || "",
-            minX: surfaceBox.min.x, maxX: surfaceBox.max.x,
-            minZ: surfaceBox.min.z, maxZ: surfaceBox.max.z,
-          });
-        }
+        const nm = o.name || "(unnamed)";
+        const isAuthRectPad = o.userData.surfaceOwner === "govcomplex" ||
+          /^(gov-.*-surface|mini-city-surface|country-settlement-surface)$/.test(nm);
+        pushAsb({
+          name: nm, geometry: gt || "",
+          minX: surfaceBox.min.x, maxX: surfaceBox.max.x,
+          minZ: surfaceBox.min.z, maxZ: surfaceBox.max.z,
+          seamInset: isAuthRectPad ? 1.5 : null,
+        });
       } catch (e) {}
     });
+    // Eagerly registered authored pads (e.g. streamed govcomplex sites whose
+    // worldSurface meshes haven't streamed in yet at boot).
+    if (Array.isArray(city._authoredSurfaceBounds)) {
+      for (const b of city._authoredSurfaceBounds) {
+        pushAsb(Object.assign({ seamInset: 1.5 }, b));
+      }
+    }
+    for (const r of regs) {
+      if (!r || !r._govOwner || r.road || r.kind !== "rect") continue;
+      pushAsb({
+        name: "gov-" + r._govOwner + "-surface", geometry: "PlaneGeometry",
+        minX: r.minX, maxX: r.maxX, minZ: r.minZ, maxZ: r.maxZ,
+        seamInset: 1.5,
+      });
+    }
     function insideAuthoredSurface(x, z, margin) {
       margin = margin || 0;
       // Only actual rendered surfaces may carve geometry. Region records are
@@ -492,8 +526,9 @@
       if (annex && Number.isFinite(annex.cx) && Number.isFinite(annex.cz) && Number.isFinite(annex.radius) &&
           Math.hypot(x - annex.cx, z - annex.cz) <= annex.radius + 2 + margin) return true;
       for (const b of authoredSurfaceBounds) {
-        if (x >= b.minX - margin && x <= b.maxX + margin &&
-            z >= b.minZ - margin && z <= b.maxZ + margin) return true;
+        const m = (margin < 0 && b.seamInset != null) ? -b.seamInset : margin;
+        if (x >= b.minX - m && x <= b.maxX + m &&
+            z >= b.minZ - m && z <= b.maxZ + m) return true;
       }
       return false;
     }

@@ -125,8 +125,65 @@
       charge: +opts.charge || 0, contact: !!opts.contact, standoff: +opts.standoff || 0, shaped: !!opts.shaped, jetPen: +opts.jetPen || 0,
       r: +opts.r || 0, gapW: opts.gapW, v0: opts.v0, v1: opts.v1, byPlayer: !!opts.byPlayer, storey: !!opts.storey,
     };
-    if (!opts.now && !opts.quiet) { enqueueDefer(job); return null; }
+    if (!opts.now && !opts.quiet) {
+      if (isTargetBuildingDown(job)) return null;
+      enqueueDefer(job);
+      return null;
+    }
+    if (!opts.quiet && isTargetBuildingDown(job)) return null;
     return carveNow(job, !!opts.quiet);
+  }
+
+  function isTargetBuildingDown(j) {
+    if (!j) return false;
+    const r = Math.max(1.2, j.search || 4);
+    let best = null, bestD = r * r;
+    if (CBZ.queryCollidersNear) {
+      try {
+        const cols = CBZ.queryCollidersNear(j.x, j.z, r, []);
+        for (let i = 0; i < cols.length; i++) {
+          const c = cols[i];
+          if (!c || !c.ref || c.minX == null) continue;
+          const mt = c.ref.material;
+          if (mt && mt.transparent) continue;
+          const y0 = c.y0 != null ? c.y0 : -1e9, y1 = c.y1 != null ? c.y1 : 1e9;
+          if (j.y < y0 - 0.6 || j.y > y1 + 0.6) continue;
+          const sx = Math.max(c.minX, Math.min(c.maxX, j.x));
+          const sz = Math.max(c.minZ, Math.min(c.maxZ, j.z));
+          const dd = (j.x - sx) * (j.x - sx) + (j.z - sz) * (j.z - sz);
+          if (dd <= bestD) { bestD = dd; best = c; }
+        }
+      } catch (e) {}
+    }
+    if (best && best.ref) {
+      let p = best.ref.parent;
+      while (p && p.name === "cbz-hidden-bin") p = p.parent;
+      const b = p && p.userData && p.userData.bld;
+      if (b) return !!((CBZ.isBuildingDown && CBZ.isBuildingDown(null, b)) || (b.group && !b.group.visible));
+    }
+    const lots = (CBZ.structure && CBZ.structure.allLots) ? CBZ.structure.allLots()
+      : (CBZ.city && CBZ.city.arena && CBZ.city.arena.lots);
+    if (lots && lots.length) {
+      const pad = Math.min(2.0, r);
+      for (let i = 0; i < lots.length; i++) {
+        const lot = lots[i], b = lot && lot.building;
+        if (!b) continue;
+        const ox = b.ox != null ? b.ox : lot.cx, oz = b.oz != null ? b.oz : lot.cz;
+        if (!isFinite(ox) || !isFinite(oz)) continue;
+        const gy = b.gy || 0, h = b.h || 30;
+        if (j.y < gy - 1 || j.y > gy + h + 2) continue;
+        const hw = (b.w || lot.w || 10) * 0.5 + pad, hd = (b.d || lot.d || 10) * 0.5 + pad;
+        const dx = j.x - ox, dz = j.z - oz;
+        if (Math.abs(dx) > hw + hd || Math.abs(dz) > hw + hd) continue;
+        const yaw = b.yaw || (b.group && b.group.rotation ? b.group.rotation.y : 0) || 0;
+        const lx = yaw ? (dx * Math.cos(yaw) - dz * Math.sin(yaw)) : dx;
+        const lz = yaw ? (dx * Math.sin(yaw) + dz * Math.cos(yaw)) : dz;
+        if (Math.abs(lx) <= hw && Math.abs(lz) <= hd) {
+          if ((CBZ.isBuildingDown && CBZ.isBuildingDown(lot, b)) || (b.group && !b.group.visible)) return true;
+        }
+      }
+    }
+    return false;
   }
 
   function carveNow(j, quiet) {
@@ -147,6 +204,7 @@
   }
 
   function enqueueDefer(j) {
+    if (isTargetBuildingDown(j)) return;
     if (!deferQ.length) storeyFx = 3;      // a fresh event: its first gut bays pour dust
     for (let i = 0; i < deferQ.length; i++) {
       const d = deferQ[i];
@@ -174,7 +232,10 @@
     const t0 = performance.now();
     let k = 0;
     while (k < deferQ.length) {
-      try { carveNow(deferQ[k], false); } catch (e) {}
+      const job = deferQ[k];
+      if (!isTargetBuildingDown(job)) {
+        try { carveNow(job, false); } catch (e) {}
+      }
       k++;
       if (performance.now() - t0 > DEFER_BUDGET_MS) break;
     }

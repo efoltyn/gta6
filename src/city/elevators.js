@@ -202,9 +202,15 @@
     L.im.setMatrixAt(L.ii, _lm4.compose(L.m.position, _lq.setFromEuler(L.m.rotation), L.m.scale));
     L.im.instanceMatrix.needsUpdate = true;
   }
-  function solid(y0, y1, minX, maxX, minZ, maxZ, ref) {
+  function solid(y0, y1, minX, maxX, minZ, maxZ, ref, b) {
     const c = { minX, maxX, minZ, maxZ, y0, y1, ref: ref || null };
-    CBZ.colliders.push(c); return c;
+    CBZ.colliders.push(c);
+    if (b) {
+      if (b.colliders) b.colliders.push(c);
+      const rb = b.group && b.group.userData && b.group.userData.bld;
+      if (rb && rb !== b && rb.colliders) rb.colliders.push(c);
+    }
+    return c;
   }
   function camSolid(y0, y1, minX, maxX, minZ, maxZ) {
     const c = { minX, maxX, minZ, maxZ, y0, y1, mode: "city" };
@@ -217,10 +223,16 @@
     if (b && b.losMeshes) b.losMeshes.push(m);
     return m;
   }
-  function plat(minX, maxX, minZ, maxZ, top, ramp) {
+  function plat(minX, maxX, minZ, maxZ, top, ramp, b) {
     const p = { minX, maxX, minZ, maxZ, top };
     if (ramp) p.ramp = ramp;
-    CBZ.platforms.push(p); return p;
+    CBZ.platforms.push(p);
+    if (b) {
+      if (b.platforms) b.platforms.push(p);
+      const rb = b.group && b.group.userData && b.group.userData.bld;
+      if (rb && rb !== b && rb.platforms) rb.platforms.push(p);
+    }
+    return p;
   }
 
   // shared swap-materials for the call button + hall lantern (never mutated —
@@ -649,7 +661,7 @@
         try {
           CBZ.cityTowerLobby(lot, el0.stops[0], {
             box: function (x, y, z, w, hh, d, hex, o) { return box(lb.group, x, y, z, w, hh, d, hex, o || null); },
-            solid: solid,
+            solid: function (y0, y1, minX, maxX, minZ, maxZ, ref) { return solid(y0, y1, minX, maxX, minZ, maxZ, ref, lb); },
             los: function (m) { return addLos(lb, m); },
           });
         } catch (e) { console.error("[tower lobby]", e); }
@@ -722,7 +734,7 @@
     const CABDEP = V.dep;                               // cab interior depth (side-wall length)
 
     function solidAt(p, sz, y0, y1, ref) {
-      return solid(y0, y1, ox + p.x - sz.w / 2, ox + p.x + sz.w / 2, oz + p.z - sz.d / 2, oz + p.z + sz.d / 2, ref);
+      return solid(y0, y1, ox + p.x - sz.w / 2, ox + p.x + sz.w / 2, oz + p.z - sz.d / 2, oz + p.z + sz.d / 2, ref, b);
     }
 
     const CD = CABDEP / 2;                              // cab depth half (centre of side walls / floor / ceiling)
@@ -766,13 +778,16 @@
         const cw = roof ? sz.w + 0.4 : sz.w, cd = roof ? sz.d + 0.4 : sz.d;
         camSolid(RBASE + CAB_H - 0.06, RBASE + CAB_H + 0.24,
           ox + p.x - cw / 2, ox + p.x + cw / 2, oz + p.z - cd / 2, oz + p.z + cd / 2);
+        if (roof) {
+          plat(ox + p.x - cw / 2, ox + p.x + cw / 2, oz + p.z - cd / 2, oz + p.z + cd / 2, RBASE + CAB_H + 0.20, null, b);
+        }
         box(grp, p.x, RBASE + CAB_H - 0.04, p.z, ls.w, 0.07, ls.d, 0xe8ddc2, { emissive: 0xfff1cd, ei: 0.95 });
       }
       { // cab floor slab (its top is the EXACT arrival height = RBASE + 0.16)
         const p = P(0, CD + 0.07), sz = tn(IW, CABDEP + 0.2);
         const fm = box(grp, p.x, RBASE + 0.08, p.z, sz.w, 0.16, sz.d, CABFLOOR);
         addLos(b, fm);
-        plat(ox + p.x - sz.w / 2, ox + p.x + sz.w / 2, oz + p.z - sz.d / 2, oz + p.z + sz.d / 2, RBASE + 0.16);
+        plat(ox + p.x - sz.w / 2, ox + p.x + sz.w / 2, oz + p.z - sz.d / 2, oz + p.z + sz.d / 2, RBASE + 0.16, null, b);
       }
       for (const s of [-1, 1]) {  // door frame cheeks (the roof end: the penthouse front wall)
         const p = P(s * FRAMELAT, GDOOR + 0.04), sz = tn(0.6, 0.55);
@@ -803,7 +818,7 @@
         const pA = P(-DHW, GDOOR - 0.07), pB = P(DHW, GDOOR + 0.07);
         rig.col = solid(RBASE, RBASE + 2.4,
           ox + Math.min(pA.x, pB.x), ox + Math.max(pA.x, pB.x),
-          oz + Math.min(pA.z, pB.z), oz + Math.max(pA.z, pB.z));
+          oz + Math.min(pA.z, pB.z), oz + Math.max(pA.z, pB.z), null, b);
         rig.cy0 = RBASE; rig.cy1 = RBASE + 2.4; rig.solid = true;
       }
       // call panel + the button (lit while the lift answers) + hall lantern
@@ -934,19 +949,20 @@
       for (const s of [-1, 1]) {                          // side walls
         const l0 = s > 0 ? LI : -LO, l1 = s > 0 ? LO : -LI;
         const r = pb(l0, l1, DB, DF, 0, TOP, PH_RENDER);
-        solid(RBASE, RBASE + TOP, ox + r.c.x - r.sz.w / 2, ox + r.c.x + r.sz.w / 2, oz + r.c.z - r.sz.d / 2, oz + r.c.z + r.sz.d / 2);
+        solid(RBASE, RBASE + TOP, ox + r.c.x - r.sz.w / 2, ox + r.c.x + r.sz.w / 2, oz + r.c.z - r.sz.d / 2, oz + r.c.z + r.sz.d / 2, null, b);
       }
       { // back wall: solid so neither player nor camera can leave the rooftop penthouse out its rear
         const rb = pb(-LO, LO, DB, 0.02, 0, TOP, PH_RENDER);
-        solid(RBASE, RBASE + TOP, ox + rb.c.x - rb.sz.w / 2, ox + rb.c.x + rb.sz.w / 2, oz + rb.c.z - rb.sz.d / 2, oz + rb.c.z + rb.sz.d / 2);
+        solid(RBASE, RBASE + TOP, ox + rb.c.x - rb.sz.w / 2, ox + rb.c.x + rb.sz.w / 2, oz + rb.c.z - rb.sz.d / 2, oz + rb.c.z + rb.sz.d / 2, null, b);
       }
       {
         const rf = pb(-LO, LO, DF, DFF, 3.24, TOP, PH_RENDER);        // front wall above the header
-        solid(RBASE + 3.24, RBASE + TOP, ox + rf.c.x - rf.sz.w / 2, ox + rf.c.x + rf.sz.w / 2, oz + rf.c.z - rf.sz.d / 2, oz + rf.c.z + rf.sz.d / 2);
+        solid(RBASE + 3.24, RBASE + TOP, ox + rf.c.x - rf.sz.w / 2, ox + rf.c.x + rf.sz.w / 2, oz + rf.c.z - rf.sz.d / 2, oz + rf.c.z + rf.sz.d / 2, null, b);
       }
       {
         const rr = pb(-LO - 0.05, LO + 0.05, DB - 0.02, DFF + 0.05, TOP, TOP + 0.16, PH_RENDER);        // roof slab
         camSolid(RBASE + TOP - 0.04, RBASE + TOP + 0.24, ox + rr.c.x - rr.sz.w / 2, ox + rr.c.x + rr.sz.w / 2, oz + rr.c.z - rr.sz.d / 2, oz + rr.c.z + rr.sz.d / 2);
+        plat(ox + rr.c.x - rr.sz.w / 2, ox + rr.c.x + rr.sz.w / 2, oz + rr.c.z - rr.sz.d / 2, oz + rr.c.z + rr.sz.d / 2, RBASE + TOP + 0.16, null, b);
       }
       pb(-LO - 0.1, LO + 0.1, DB - 0.05, DFF + 0.1, TOP + 0.16, TOP + 0.22, PH_COPING);   // coping
       pb(-LO - 0.1, LO + 0.1, DFF + 0.04, DFF + 0.1, TOP + 0.02, TOP + 0.22, PH_COPING);  // coping drip, door face
@@ -1337,15 +1353,15 @@
   function addParapets(lot, gap) {
     const b = lot.building, ox = b.ox, oz = b.oz, w = b.w, d = b.d, h = b.h;
     const S = slabInfo(b), y0 = h, y1 = h + PAR_H;
-    solid(y0, y1, ox + S.slabMinX, ox + S.ixMax, oz + d / 2 - S.wt, oz + d / 2);     // +z rim
-    solid(y0, y1, ox + S.slabMinX, ox + S.ixMax, oz - d / 2, oz - d / 2 + S.wt);     // -z rim
+    solid(y0, y1, ox + S.slabMinX, ox + S.ixMax, oz + d / 2 - S.wt, oz + d / 2, null, b);     // +z rim
+    solid(y0, y1, ox + S.slabMinX, ox + S.ixMax, oz - d / 2, oz - d / 2 + S.wt, null, b);     // -z rim
     for (const sx of [1, -1]) {                                                      // ±x rims
       const x0 = sx > 0 ? ox + w / 2 - S.wt : ox - w / 2, x1 = sx > 0 ? ox + w / 2 : ox - w / 2 + S.wt;
       if (gap && (gap.side || 1) === sx) {                                           // split at the bridge
-        if (gap.z0 > oz + S.izMin) solid(y0, y1, x0, x1, oz + S.izMin, gap.z0);
-        if (gap.z1 < oz + S.izMax) solid(y0, y1, x0, x1, gap.z1, oz + S.izMax);
+        if (gap.z0 > oz + S.izMin) solid(y0, y1, x0, x1, oz + S.izMin, gap.z0, null, b);
+        if (gap.z1 < oz + S.izMax) solid(y0, y1, x0, x1, gap.z1, oz + S.izMax, null, b);
       } else {
-        solid(y0, y1, x0, x1, oz + S.izMin, oz + S.izMax);
+        solid(y0, y1, x0, x1, oz + S.izMin, oz + S.izMax, null, b);
       }
     }
   }
@@ -1471,6 +1487,7 @@
     if (!P) return null;
     let best = null;
     for (const el of elevators) {
+      if (CBZ.isBuildingDown && CBZ.isBuildingDown(el.lot, el.b)) continue;
       for (let i = 0; i < el.stops.length; i++) {
         const s = el.stops[i];
         if (Math.abs(P.pos.y - s.base) > 1.6) continue;
@@ -2005,6 +2022,13 @@
       for (let ei = 0; ei < elevators.length; ei++) {
         const el = elevators[ei], lm = el._liftMeshes, b = el.b;
         if (!lm || !b) continue;
+        if (CBZ.isBuildingDown && CBZ.isBuildingDown(el.lot, b)) {
+          if (el._liftVis !== false) {
+            el._liftVis = false;
+            for (let k = 0; k < lm.length; k++) if (lm[k]) lm[k].visible = false;
+          }
+          continue;
+        }
         let want = false;
         if (!flying) {
           if ((el.m && el.m.st !== "idle") || el.rider) want = true;
@@ -2022,11 +2046,13 @@
     }
     // door animation + collider gate (cheap: only moves while a target differs)
     for (const el of elevators) {
+      if (CBZ.isBuildingDown && CBZ.isBuildingDown(el.lot, el.b)) continue;
       for (const s of el.stops) { animRig(s.rig, dt); gateDoor(s.rig); }
     }
 
     motorTick();
     for (const el of elevators) {
+      if (CBZ.isBuildingDown && CBZ.isBuildingDown(el.lot, el.b)) continue;
       const m = el.m;
       if (el.rider) riderTick(el, dt, P);
       if (m.st === "idle") {
@@ -2353,6 +2379,7 @@
     opts = opts || {};
     const b = lot && lot.building;
     if (!b || !b.group || b.w == null || b.d == null) return null;
+    if (CBZ.isBuildingDown && CBZ.isBuildingDown(lot, b)) return null;
     const had = coreOf(b);
     if (had) { b._stairCore = had; return had; }
     if (b._stairCoreFailed) return null;
@@ -2501,6 +2528,7 @@
       }
       try { stairHut(b, P, hutRuns, { roofY: roofY, top: wallTop, D0: D0, D1: D1 + ow, L0: L0 - side * 0.09, L1: L1 + side * ow, latMid: latMid, side: side }); }
       catch (e) { console.warn("[stair hut]", e); }
+      addPlat(D0 - 0.09, D1 + ow, L0 - side * 0.09, L1 + side * ow, wallTop + 0.02);
     }
 
     // ---- THE WALK SURFACE --------------------------------------------------
@@ -2636,6 +2664,7 @@
             const e = list[i];
             if (!e.m || !e.m.parent) continue;
             list[w++] = e;
+            if (e.b && CBZ.isBuildingDown && CBZ.isBuildingDown(null, e.b)) { if (e.m.visible) e.m.visible = false; continue; }
             if (highAir) { if (e.m.visible) e.m.visible = false; continue; }
             const dpx = e.ox - px, dpz = e.oz - pz;
             const dcx = e.ox - cx, dcz = e.oz - cz;
@@ -2781,7 +2810,7 @@
       const a = coreGrid.get((gx + i) + "," + (gz + j));
       if (!a) continue;
       for (const b of a) {
-        if (b._stairCore || b._stairCoreFailed || !b.group || !b.group.parent) continue;
+        if (b._stairCore || b._stairCoreFailed || !b.group || !b.group.parent || (CBZ.isBuildingDown && CBZ.isBuildingDown(null, b))) continue;
         const dx = Math.max(0, Math.abs(px - b.ox) - b.w / 2), dz = Math.max(0, Math.abs(pz - b.oz) - b.d / 2);
         const d = Math.hypot(dx, dz);
         if (d < bd) { bd = d; best = b; }
@@ -2805,7 +2834,8 @@
     for (const list of [A.shopLots || [], A.lots || []]) {
       for (const l of list) {
         const b = l && l.building;
-        if (!b || !b.group || !b.group.parent || b.lift || liftTried.has(b.group)) continue;
+        if (!b || !b.group || b.group.parent == null || b.lift || liftTried.has(b.group)) continue;
+        if (CBZ.isBuildingDown && CBZ.isBuildingDown(l, b)) continue;
         if (b.park || b.abandoned || b.hangar || b.fuelStation || b.w == null || b.d == null) continue;
         if (!Array.isArray(b.floorTops) || b.floorTops.length - 1 < LIFT_MIN) continue;
         const dx = Math.max(0, Math.abs(px - b.ox) - b.w / 2), dz = Math.max(0, Math.abs(pz - b.oz) - b.d / 2);
@@ -2950,4 +2980,60 @@
       + out.missingLift + out.misalignedEnds + out.badCabs + out.blockedRoof;
     return out;
   };
+
+  if (CBZ.onBuildingDown) {
+    CBZ.onBuildingDown(function (lot, b) {
+      const realB = (b && b.group && b.group.userData && b.group.userData.bld) || null;
+      const matches = function (x) {
+        if (!x) return false;
+        if (b && (x === b || x === realB)) return true;
+        const xr = x.group && x.group.userData && x.group.userData.bld;
+        return !!(xr && (xr === b || xr === realB));
+      };
+      const dropCols = [];
+      for (let i = 0; i < elevators.length; i++) {
+        const el = elevators[i];
+        if (!(matches(el.b) || (lot && el.lot === lot))) continue;
+        el._liftVis = false;
+        el.rider = null;
+        if (el.m) { el.m.st = "idle"; el.m.queued = -1; }
+        if (el._liftMeshes) {
+          for (let k = 0; k < el._liftMeshes.length; k++) if (el._liftMeshes[k]) el._liftMeshes[k].visible = false;
+        }
+        for (const im of [el.leafIM, el.btnIM, el.lampIM]) if (im) im.visible = false;
+        if (el.b && el.b.group && el.b.group.children) {
+          for (let k = 0; k < el.b.group.children.length; k++) {
+            const ch = el.b.group.children[k];
+            if (ch && (ch.name === "lift-penthouse" || ch.name === "lift-roof-leafs" || ch.name === "stair-hut" || ch.name === "stair-hut-fittings" || ch.name === "stair-core" || ch.name === "fire-escape" || (ch.userData && ch.userData.liftRoof))) {
+              ch.visible = false;
+            }
+          }
+        }
+        for (const s of el.stops || []) {
+          if (s.rig && s.rig.col) dropCols.push(s.rig.col);
+        }
+      }
+      if (dropCols.length) {
+        if (CBZ.colliderRemoveMany) { try { CBZ.colliderRemoveMany(dropCols); } catch (e) {} }
+        else if (CBZ.colliders) {
+          const ds = new Set(dropCols);
+          let w = 0;
+          for (let i = 0; i < CBZ.colliders.length; i++) if (!ds.has(CBZ.colliders[i])) CBZ.colliders[w++] = CBZ.colliders[i];
+          CBZ.colliders.length = w;
+          if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+        }
+      }
+      const scList = CBZ._stairCoreMeshes;
+      if (scList && scList.length) {
+        for (let i = 0; i < scList.length; i++) {
+          const e = scList[i];
+          if (e && e.m && matches(e.b)) e.m.visible = false;
+        }
+      }
+      if (CBZ.stairs && CBZ.stairs.setOwnerActive) {
+        if (b) { try { CBZ.stairs.setOwnerActive(b, false); } catch (e) {} }
+        if (realB && realB !== b) { try { CBZ.stairs.setOwnerActive(realB, false); } catch (e) {} }
+      }
+    });
+  }
 })();

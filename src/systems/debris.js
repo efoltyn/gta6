@@ -2506,6 +2506,22 @@
     const c = CBZ.camera && CBZ.camera.position; if (!c) return 0;
     return (x - c.x) ** 2 + (z - c.z) ** 2;
   }
+  function evictRecs(drop) {
+    const cells = new Map();
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const id of drop) {
+      const rec = recs.get(id);
+      if (rec) {
+        if (rec.minX < x0) x0 = rec.minX; if (rec.maxX > x1) x1 = rec.maxX;
+        if (rec.minZ < z0) z0 = rec.minZ; if (rec.maxZ > z1) z1 = rec.maxZ;
+        for (let i = 0; i < rec.hfs.length; i += 3) cells.set(hk(rec.hfs[i], rec.hfs[i + 1]), [rec.hfs[i], rec.hfs[i + 1]]);
+      }
+      forgetRec(id);
+    }
+    dropCols(drop, true);
+    if (cells.size) restampCells(cells);
+    if (isFinite(x0)) disturb(x0 - 0.3, x1 + 0.3, z0 - 0.3, z1 + 0.3);
+  }
   // Too much frozen rubble: drop the oldest, preferring pieces out of view.
   function evictStatic() {
     if (staticCount <= STATIC_CAP) return;
@@ -2524,11 +2540,10 @@
       if (bk.parts.length !== before && !bk.dirty) { bk.dirty = true; dirtyQ.push(bk); }
     }
     staticCount = Math.max(0, staticCount - drop.size);
-    for (const id of drop) forgetRec(id);
     // An evicted piece is gone from the picture; its solid box used to stay in
-    // CBZ.colliders for the rest of the session (an invisible kerb where the
-    // rubble had been, and one more box on every city-wide collider walk).
-    dropCols(drop, true);
+    // CBZ.colliders for the rest of the session, and its heightfield stamp propped
+    // upper pieces in mid-air. Restamp surviving rubble and disturb upper chunks.
+    evictRecs(drop);
   }
 
   function retire(b) {
@@ -3852,7 +3867,7 @@
         else _e.set(rr(-0.34, 0.34), rng() * 6.283, rr(-0.34, 0.34));
         m.quaternion.setFromEuler(_e);
         // Pick a valid spot within the mound profile, then run deterministic rigid-body gravity settling
-        let placed = false, baseLocal = floorY;
+        let placed = false, baseLocal = floorY, finalLowY = floorY;
         let px = o.x, pz = o.z;
         for (let tries = 0; tries < 6 && !placed; tries++) {
           const a = rng() * 6.283, r = Math.sqrt(rng()) * (tries < 3 ? 1 : 0.6);
@@ -3947,12 +3962,13 @@
             placedSolids.push({ minX: bx0 + ix, maxX: bx1 - ix, minZ: bz0 + iz, maxZ: bz1 - iz, topY: supTop });
           }
           placed = true;
+          finalLowY = lowY;
         }
         if (!placed) { m.geometry.dispose(); continue; }
         root.add(m);
         const k = K(it.kind);
         const fake = { mesh: m, pts: piece.pts, radius: piece.radius, ext: piece.ext, owner: o.owner || null,
-          solid: !!o.solid, anchored: true, kind: it.kind, mass: 1, e: k.e, permanent: !!o.permanent };
+          solid: !!o.solid, anchored: finalLowY <= baseLocal + 0.15, kind: it.kind, mass: 1, e: k.e, permanent: !!o.permanent };
         freeze(fake); frozenPending.push(fake);
         res.pieces++;
       }
@@ -3970,9 +3986,9 @@
       const b = order[i];
       const idx = live.indexOf(b); if (idx < 0) continue;
       live.splice(idx, 1);
-      // only a piece lying on something becomes rubble; one still in the air
+      // only a piece genuinely supported becomes rubble; one still in the air
       // goes as the dust it would have made, never frozen in mid-air
-      if (b.contact) { freeze(b); frozenPending.push(b); }
+      if (b.contact && held(bodyRec(b))) { freeze(b); frozenPending.push(b); }
       else retire(b);
       n--;
     }
@@ -4197,6 +4213,22 @@
   }
 
   function clear(owner) {
+    const clearCells = owner != null ? new Map() : null;
+    let cx0 = Infinity, cx1 = -Infinity, cz0 = Infinity, cz1 = -Infinity;
+    if (owner != null) {
+      for (let i = 0; i < kept.length; i++) {
+        const r = kept[i];
+        if (r.owner !== owner) continue;
+        for (const c of r.cols) {
+          if (c.minX < cx0) cx0 = c.minX; if (c.maxX > cx1) cx1 = c.maxX;
+          if (c.minZ < cz0) cz0 = c.minZ; if (c.maxZ > cz1) cz1 = c.maxZ;
+          if (c.y1 != null && isFinite(c.y1)) {
+            for (let gx = Math.floor(c.minX / HF); gx <= Math.floor(c.maxX / HF); gx++)
+              for (let gz = Math.floor(c.minZ / HF); gz <= Math.floor(c.maxZ / HF); gz++) clearCells.set(hk(gx, gz), [gx, gz]);
+          }
+        }
+      }
+    }
     dropKept(function (r) { return owner == null || r.owner === owner; });
     for (let i = live.length - 1; i >= 0; i--) {
       const b = live[i];
@@ -4215,16 +4247,37 @@
       bk.parts.length = 0; rebuildBucket(bk);
       const qi = dirtyQ.indexOf(bk); if (qi >= 0) dirtyQ.splice(qi, 1);
     }
-    if (owner != null) { const ks = hfOwned.get(owner); if (ks) { for (const k of ks) hf.delete(k); hfOwned.delete(owner); gritDisturb(-Infinity, Infinity, -Infinity, Infinity); } }
-    else hfOwned.clear();
     staticCount = Math.max(0, staticCount - gone.size);
-    for (const id of gone) forgetRec(id);
+    for (const id of gone) {
+      if (clearCells) {
+        const rec = recs.get(id);
+        if (rec) {
+          if (rec.minX < cx0) cx0 = rec.minX; if (rec.maxX > cx1) cx1 = rec.maxX;
+          if (rec.minZ < cz0) cz0 = rec.minZ; if (rec.maxZ > cz1) cz1 = rec.maxZ;
+          for (let i = 0; i < rec.hfs.length; i += 3) clearCells.set(hk(rec.hfs[i], rec.hfs[i + 1]), [rec.hfs[i], rec.hfs[i + 1]]);
+        }
+      }
+      forgetRec(id);
+    }
     {
       // every solid box this owner's pieces registered (colOf), out in place
       const ids = new Set();
       colOf.forEach(function (c, id) { if (owner == null || c.debrisOwner === owner) ids.add(id); });
       dropCols(ids);
     }
+    if (owner != null) {
+      const ks = hfOwned.get(owner);
+      if (ks) {
+        for (const k of ks) {
+          const gx = (k >> 15) << 17 >> 17, gz = (k & 0x7fff) << 17 >> 17;
+          clearCells.set(k, [gx, gz]);
+        }
+        hfOwned.delete(owner);
+      }
+      if (clearCells.size) restampCells(clearCells);
+      if (isFinite(cx0)) disturb(cx0 - 0.3, cx1 + 0.3, cz0 - 0.3, cz1 + 0.3);
+      else if (clearCells.size) gritDisturb(-Infinity, Infinity, -Infinity, Infinity);
+    } else hfOwned.clear();
     if (owner != null && grit) {
       const zero = new THREE.Matrix4().makeScale(0, 0, 0);
       for (const v of grit.variants) {
@@ -4332,8 +4385,7 @@
       if (bk.parts.length !== before && !bk.dirty) { bk.dirty = true; dirtyQ.push(bk); }
     }
     staticCount = Math.max(0, staticCount - drop.size);
-    for (const id of drop) forgetRec(id);
-    dropCols(drop, true);
+    evictRecs(drop);
     return drop.size;
   }
   // a fresh scene (mode switch) drops the old pools: they belong to its scene

@@ -314,7 +314,7 @@
        bakeSig), so a later visit takes last visit's arrays. Everything with a
        side effect (colliders, seats, platforms, the rng stream) still runs. */
     const BSIG = (CBZ.bakeSig && CBZ.bakeGet && CBZ._plateSig && shoreAt)
-      ? CBZ.bakeSig("beach_clean2|" + CBZ._plateSig + "|" + CBZ.bakeHash({ AX0: AX0, AX1: AX1, X0: X0, X1: X1, minX: minX, minZ: minZ, ES: ES, cx: cx, cz: cz, SEA: SEA, WSTEP: WSTEP, WN: WN, B: B }))
+      ? CBZ.bakeSig("beach_clean3|" + CBZ._plateSig + "|" + CBZ.bakeHash({ AX0: AX0, AX1: AX1, X0: X0, X1: X1, minX: minX, minZ: minZ, ES: ES, cx: cx, cz: cz, SEA: SEA, WSTEP: WSTEP, WN: WN, B: B }))
       : null;
     let BAKE = null;
     try { BAKE = BSIG ? CBZ.bakeGet("city-beach", BSIG) : null; } catch (e) { BAKE = null; }
@@ -448,7 +448,7 @@
     };
 
     const A = new Acc(BAKE ? { p: BAKE.sp, n: BAKE.sn, c: BAKE.sc, i: BAKE.si, s: BAKE.ss } : null);   // the one static structure mesh
-    const structMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+    const structMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 });
     structMat.name = "beach-structures";
     let structMesh = null;                        // assigned at the end; colliders ref a proxy until then
     let sandGeo = null;
@@ -1092,7 +1092,7 @@
     function towel(x, d, yaw, hex) {
       const ys = sandYd(x, d), z = zOf(d), c = lin(hex), c2 = h01(x, d, 0x70e) > 0.5 ? C.white : mul(c, 0.55);
       const L = 1.75, Wd = 0.9, ca = Math.cos(yaw), sa = Math.sin(yaw);
-      const P = function (u, v, dy) { return [x + ca * u - sa * v, ys + 0.012 + (dy || 0), z - sa * u - ca * v]; };
+      const P = function (u, v, dy) { return [x + ca * u - sa * v, ys + 0.020 + (dy || 0), z - sa * u - ca * v]; };
       // three bands across the long axis, the ends in the stripe colour
       const bands = [[-L / 2, -L / 2 + 0.22, c2], [-L / 2 + 0.22, L / 2 - 0.22, c], [L / 2 - 0.22, L / 2, c2]];
       for (const b of bands) A.quad(P(b[0], -Wd / 2), P(b[1], -Wd / 2), P(b[1], Wd / 2), P(b[0], Wd / 2), b[2]);
@@ -1169,7 +1169,7 @@
         const n = Math.max(1, Math.round(Math.hypot(xb - xa, db - da) / 2));
         for (let k = 0; k < n; k++) {
           const x1 = xa + (xb - xa) * k / n, d1 = da + (db - da) * k / n, x2 = xa + (xb - xa) * (k + 1) / n, d2 = da + (db - da) * (k + 1) / n;
-          const y = (sandYd(x1, d1) + sandYd(x2, d2)) / 2 + 0.012;
+          const y = (sandYd(x1, d1) + sandYd(x2, d2)) / 2 + 0.025;
           A.box((x1 + x2) / 2, y, zOf((d1 + d2) / 2), Math.abs(x2 - x1) + 0.05, 0.02, Math.abs(d2 - d1) + 0.05, C.rope);
         }
       };

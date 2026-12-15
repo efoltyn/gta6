@@ -1875,13 +1875,16 @@
       return gg;
     }
     const sects = [[0, L * 0.58, 2.7, TH], [L * 0.5, L, 3.0, TH + 0.25]];
-    for (const sc of sects) {
+    for (let si = 0; si < sects.length; si++) {
+      const sc = sects[si];
       const s0 = sc[0], s1 = sc[1], w = sc[2], h = sc[3], len = s1 - s0, sm = (s0 + s1) / 2;
-      skin.push(tun(boxM(w, 0.22, len, 1), sm, 0, -0.11));
+      const yStep = si === 0 ? 0.015 : 0;
+      skin.push(tun(boxM(w, 0.22, len, 1), sm, 0, -0.11 + yStep));
       skin.push(tun(boxM(w + 0.1, 0.18, len, 1), sm, 0, h - 0.09));
       // ribbed rubber underfoot with its cross ribs, a handrail down each side on brackets, lights overhead
-      rubber.push(tun(new THREE.BoxGeometry(w - 0.3, 0.02, len), sm, 0, 0.012));
-      for (let s = s0 + 0.4; s < s1 - 0.2; s += 0.8) rubber.push(tun(new THREE.BoxGeometry(w - 0.34, 0.012, 0.05), s, 0, 0.026));
+      const sR0 = si === 1 ? sects[0][1] : s0, rLen = Math.max(0.1, s1 - sR0), rMid = (sR0 + s1) / 2;
+      rubber.push(tun(new THREE.BoxGeometry(w - 0.3, 0.02, rLen), rMid, 0, 0.012 + yStep));
+      for (let s = sR0 + 0.4; s < s1 - 0.2; s += 0.8) rubber.push(tun(new THREE.BoxGeometry(w - 0.34, 0.012, 0.05), s, 0, 0.026 + yStep));
       lights.push(tun(new THREE.BoxGeometry(0.3, 0.03, len - 0.8), sm, 0, h - 0.2));
       for (const sg of [-1, 1]) {
         rail.push(tun(new THREE.BoxGeometry(0.045, 0.045, len - 0.3), sm, sg * (w / 2 - 0.13), 0.98));
@@ -2106,7 +2109,7 @@
     }
     // the floor: sealed concrete with a painted aircraft centreline
     floor.push(put(boxM(W - 0.6, 0.06, D - 0.6, 1), 0, 0.03, 0));
-    yellow.push(put(new THREE.BoxGeometry(0.2, 0.01, D - 4), 0, 0.065, 0));
+    yellow.push(put(new THREE.BoxGeometry(0.2, 0.01, D - 4), 0, 0.080, 0));
     // walked on where drawn: the floor slab and the door track across the front
     const hplats = [[0, 0, W - 0.6, D - 0.6, 0.06], [0, zF + 0.6, W + 6, 1.6, 0.12]];
     // the airframe in for maintenance (built by the dressing pass), and the
@@ -2261,8 +2264,8 @@
         pen.pop();
       }
       // --- the walkway round the floor, and the keep-clear at the doors
-      for (const sg of [-1, 1]) pen.box("yellow", 0.12, 0.01, D - 9, sg * (W / 2 - 2.4), 0.012, 1.5);
-      pen.box("yellow", W - 4.8, 0.01, 0.12, 0, 0.012, zB + 6.2 + bd * 0);
+      for (const sg of [-1, 1]) pen.box("yellow", 0.12, 0.01, D - 9, sg * (W / 2 - 2.4), 0.020, 1.5);
+      pen.box("yellow", W - 4.92, 0.01, 0.12, 0, 0.020, zB + 6.2 + bd * 0);
       pen.pop();
       const HM = { wall: P.plasterMat(0x848078), steel: P.steelMat(0x8c9298), frame: cmat(0x2b3037), glass: P.glassMat(0.4), wood: P.woodMat(0xa68461),
         door: cmat(0x34506b), shell: cmat(0x4b535b), red: cmat(0x8f1f18), yellow: cmat(0xe0b020), rubber: cmat(0x17191c), screen: mat(0x8fc4e8, { emissive: 0x8fc4e8, ei: 0.5 }), lit: mat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.6 }) };
@@ -2400,7 +2403,7 @@
     // the slab, and the lanes on it
     pen.tbox("slab", W - 0.5, 0.06, D - 0.5, 0, 0.03, 0);
     plats.push([0, 0, W - 0.5, D - 0.5, 0.06]);
-    for (const z of [zL + 6.6, zA - 9.6]) pen.box("yellow", W - 1.2, 0.012, 0.12, 0, 0.066, z);
+    for (const z of [zL + 6.6, zA - 9.6]) pen.box("yellow", W - 1.2, 0.012, 0.12, 0, 0.081, z);
     // the portal frames: a column at each long wall and the rafters to the ridge, every ~7 m
     const nf = Math.max(3, Math.round(W / 7));
     for (let i = 1; i < nf; i++) {
@@ -2421,7 +2424,7 @@
     if (dd.length) {
       const DH = 1.2, DZ = 5.0, x0 = dd[0] - 2.4, x1 = dd[dd.length - 1] + 2.4, rampL = 9.6;
       pen.tbox("conc", x1 - x0, DH, DZ, (x0 + x1) / 2, DH / 2, zL + DZ / 2);
-      pen.box("yellow", x1 - x0, 0.02, 0.15, (x0 + x1) / 2, DH + 0.01, zL + DZ - 0.1);
+      pen.box("yellow", x1 - x0, 0.02, 0.15, (x0 + x1) / 2, DH + 0.025, zL + DZ - 0.1);
       for (const x of dd) {
         pen.box("steel", S.ddW - 0.1, 0.04, 2.2, x, DH + 0.02, zL + 1.1);           // the leveller plate
         pen.box("rubber", 0.25, 0.3, 0.12, x - S.ddW / 2 - 0.2, DH - 0.4, zL + DZ + 0.06);
@@ -2989,7 +2992,7 @@
     const bays = function (y) {
       for (let x = x0 + 1.2; x < x1 - 1; x += 2.5) for (const sg of [-1, 1]) {
         if (Math.abs(x) < bayClear) continue;
-        white.push(put(new THREE.BoxGeometry(0.1, 0.01, 5), x, y + 0.006, sg * (D / 2 - 3)));
+        white.push(put(new THREE.BoxGeometry(0.1, 0.01, 5), x, y + 0.020, sg * (D / 2 - 3)));
         if (Math.abs(x + 1.25) >= bayClear && x + 1.25 < x1 - 1) yellow.push(put(new THREE.BoxGeometry(1.6, 0.12, 0.2), x + 1.25, y + 0.06, sg * (D / 2 - 1.1)));
       }
     };
@@ -3008,13 +3011,13 @@
         conc.push(put(boxM(RL, 1.05, 0.2, 1), 0, y + 0.52, z));
         cols.push([0, z, RL, 0.25, 0, y - 0.3, y + 1.1]);
       }
-      conc.push(put(boxM(0.2, 1.05, RWd, 1), lowX, y + 0.52, r.z));
+      conc.push(put(boxM(0.2, 1.05, RWd - 0.2, 1), lowX, y + 0.52, r.z));
       cols.push([lowX, r.z, 0.25, RWd, 0, y - 0.3, y + 1.1]);
       // spandrel upstands (1.1 m) on the long sides, and across the short ends clear of the cores
       for (const sg of [-1, 1]) {
         conc.push(put(boxM(x1 - x0, 1.05, 0.25, 1), (x0 + x1) / 2, y + 0.52, sg * (D / 2 - 0.12)));
         cols.push([(x0 + x1) / 2, sg * (D / 2 - 0.12), x1 - x0, 0.3, 0, y - 0.3, y + 1.1]);
-        const ez0 = -D / 2 + 4.0, ez1 = D / 2;
+        const ez0 = -D / 2 + 4.0, ez1 = D / 2 - 0.245;
         conc.push(put(boxM(0.25, 1.05, ez1 - ez0, 1), sg * (W / 2 - coreW - 0.12), y + 0.52, (ez0 + ez1) / 2));
         cols.push([sg * (W / 2 - coreW - 0.12), (ez0 + ez1) / 2, 0.3, ez1 - ez0, 0, y - 0.3, y + 1.1]);
       }
@@ -3038,7 +3041,7 @@
       }
       for (let i = 0; i < 6; i++) {                          // the centre line up it
         const t = (i + 0.5) / 6, w = put(new THREE.BoxGeometry(1.6, 0.012, 0.12), 0, 0, 0, 0, 0, ang);
-        w.translate(r.dir * (-RL / 2 + RL * t), yA + FH * t + 0.012, r.z);
+        w.translate(r.dir * (-RL / 2 + RL * t), yA + FH * t + 0.021, r.z);
         white.push(w);
       }
       // the slab's top runs yA..yA + FH (to 2 mm); the kerbs stand 0.245 on it
@@ -3190,7 +3193,9 @@
     addMerged(g, dark, cmat(0x3a3f45), { cast: true });
     addMerged(g, steel, P.steelMat(0x8c9298), { cast: true });
     addMerged(g, glassG, P.glassMat(0.4), { cast: false, receive: false });
-    addMerged(g, white, cmat(0xe6e9ec), {});
+    const cpLineMat = cmat(0xe6e9ec).clone();
+    cpLineMat.polygonOffset = true; cpLineMat.polygonOffsetFactor = -1; cpLineMat.polygonOffsetUnits = -4;
+    addMerged(g, white, cpLineMat, { cast: false });
     addMerged(g, yellow, cmat(0xe0b020), {});
     addMerged(g, red, cmat(0xb02a20), {});
     addMerged(g, lit, lamp(0xfff0d8, 0.15, 1.3, root), {});

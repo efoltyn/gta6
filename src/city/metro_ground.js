@@ -61,7 +61,7 @@
 
   // ---- THE CROSS-SECTION (metres). streetkit.js table P + what a metro adds.
   const Y = {
-    road: 0.05, walk: 0.18, lot: 0.12, lawn: 0.12, padRoad: 0.18, side: 0.135, drive: 0.142, path: 0.135,
+    road: 0.05, walk: 0.18, lot: 0.12, lawn: 0.12, padRoad: 0.18, side: 0.135, drive: 0.15, path: 0.135,
     field: 0.04, bed: 0.12, plat: 1.10, deck: 7.6, deckDepth: 1.65, fw: 0.085, soffitClear: 5.95,
   };
   const KT = 0.30;          // granite kerb top band
@@ -697,7 +697,7 @@
       if (d <= sl.plateau) g = 1;
       else if (d >= sl.plateau + sl.L) g = 0;
       else { const t = (d - sl.plateau) / sl.L; g = 1 - t * t * (3 - 2 * t); }
-      return Y.fw + 0.004 + (top - Y.fw - 0.004) * g;
+      return Y.fw + 0.022 + (top - Y.fw - 0.022) * g;
     }
     function deckOn(ov, a) { const d = Math.min(a - ov.lo, ov.hi - a); return d <= 0 ? 0 : Y.deck * Math.min(1, d / RAMP_LEN); }
     S.slipY = slipY;
@@ -1587,7 +1587,8 @@
   const SPECS = {
     roadA: { uv: true, lane: true }, roadL: { uv: true, lane: true },
     foot: { uv: true, col: true }, kerb: { uv: true, col: true }, paint: { col: true },
-    ground: { col: true, gk: true }, struct: { col: true, gk: true },
+    ground: { col: true, gk: true }, ground1: { col: true, gk: true }, ground2: { col: true, gk: true },
+    ground3: { col: true, gk: true }, ground4: { col: true, gk: true }, struct: { col: true, gk: true },
   };
 
   /* ==================================================================
@@ -1610,7 +1611,8 @@
 
   function emitters(S, B, lampM, sleeperM) {
     const P = S.P;
-    const RA = B.roadA, RL = B.roadL, FO = B.foot, KE = B.kerb, PA = B.paint, GR = B.ground, ST = B.struct;
+    const RA = B.roadA, RL = B.roadL, FO = B.foot, KE = B.kerb, PA = B.paint, GR = B.ground,
+      G1 = B.ground1, G2 = B.ground2, G3 = B.ground3, G4 = B.ground4, ST = B.struct;
 
     // ---------- paint helpers ----------
     function paintQuad(p0, p1, p2, p3, y, c, tone) {
@@ -1916,7 +1918,7 @@
             const x0 = side ? b.x1 - i1 : b.x0 + i0, x1 = side ? b.x1 - i0 : b.x0 + i1;
             q = [[x0, b.z0 + b.sw + 2], [x1, b.z0 + b.sw + 2], [x1, b.z1 - b.sw - 2], [x0, b.z1 - b.sw - 2]];
           }
-          const ids = q.map(function (p) { return FO.v(p[0], Y.lot + 0.012, p[1], p[0] / 6, p[1] / 1.5); });
+          const ids = q.map(function (p) { return FO.v(p[0], Y.lot + 0.015, p[1], p[0] / 6, p[1] / 1.5); });
           FO.q(ids[0], ids[1], ids[2], ids[3]);
         }
         // the service alley down the middle (metroplan.js rowBlock), open
@@ -1941,7 +1943,7 @@
           [b.x0 + i0, b.x0 + i1, b.z0 + i1, b.z1 - i1], [b.x1 - i1, b.x1 - i0, b.z0 + i1, b.z1 - i1],
         ];
         for (const r of strips) {
-          const ids = [[r[0], r[2]], [r[1], r[2]], [r[1], r[3]], [r[0], r[3]]].map(function (p) { return FO.v(p[0], Y.lot + 0.012, p[1], p[0] / 6, p[1] / 1.5); });
+          const ids = [[r[0], r[2]], [r[1], r[2]], [r[1], r[3]], [r[0], r[3]]].map(function (p) { return FO.v(p[0], Y.lot + 0.015, p[1], p[0] / 6, p[1] / 1.5); });
           FO.q(ids[0], ids[1], ids[2], ids[3]);
         }
       }
@@ -1996,10 +1998,11 @@
       }
       lawnStrips(p);
     }
-    function dryIntervals(p, z, x0, x1) {
+    function dryIntervals(p, z, x0, x1, holes) {
       // x-intervals of [x0,x1] at row z that are not excluded
       const cuts = [];
       for (const r of S.excl) if (z >= r.minZ && z <= r.maxZ) cuts.push([r.minX, r.maxX]);
+      for (const h of holes || []) if (z >= h.z0 && z <= h.z1) cuts.push([h.x0, h.x1]);
       for (const r of P.rail || []) if (r.axis === "z" && z > r.a0 && z < r.a1) cuts.push([r.at - r.half, r.at + r.half]);
       if (P.river) {
         const H = P.river.half + BANK;
@@ -2043,10 +2046,12 @@
     }
     function lawnStrips(p) {
       const x0 = p.x0 + PAD_SW, x1 = p.x1 - PAD_SW, z0 = p.z0 + PAD_SW, z1 = p.z1 - PAD_SW;
+      const holes = S.lots.filter(function (l) { return l.x0 < x1 && l.x1 > x0 && l.z0 < z1 && l.z1 > z0; });
       const zs = [];
       for (let z = z0; z < z1; z += 8) zs.push(z);
       zs.push(z1);
       for (const r of S.excl) { if (r.minZ > z0 && r.minZ < z1) zs.push(r.minZ); if (r.maxZ > z0 && r.maxZ < z1) zs.push(r.maxZ); }
+      for (const h of holes) { if (h.z0 > z0 && h.z0 < z1) zs.push(h.z0); if (h.z1 > z0 && h.z1 < z1) zs.push(h.z1); }
       for (const r of P.rail || []) if (r.axis === "x") for (const e of [r.at - r.half, r.at + r.half]) if (e > z0 && e < z1) zs.push(e);
       zs.sort(function (a, b) { return a - b; });
       for (let i = 0; i < zs.length - 1; i++) {
@@ -2056,14 +2061,14 @@
         let railRow = false;
         for (const r of P.rail || []) if (r.axis === "x" && Math.abs(zm - r.at) < r.half) railRow = true;
         if (railRow) continue;
-        const ia = dryIntervals(p, za + 0.01, x0, x1), ib = dryIntervals(p, zb - 0.01, x0, x1);
+        const ia = dryIntervals(p, za + 0.01, x0, x1, holes), ib = dryIntervals(p, zb - 0.01, x0, x1, holes);
         if (ia.length === ib.length) {
           for (let k = 0; k < ia.length; k++) {
             const A = GR.v(ia[k][0], Y.lawn, za), Bv = GR.v(ia[k][1], Y.lawn, za), C = GR.v(ib[k][1], Y.lawn, zb), D = GR.v(ib[k][0], Y.lawn, zb);
             GR.q(A, Bv, C, D);
           }
         } else {
-          for (const iv of dryIntervals(p, zm, x0, x1)) {
+          for (const iv of dryIntervals(p, zm, x0, x1, holes)) {
             const A = GR.v(iv[0], Y.lawn, za), Bv = GR.v(iv[1], Y.lawn, za), C = GR.v(iv[1], Y.lawn, zb), D = GR.v(iv[0], Y.lawn, zb);
             GR.q(A, Bv, C, D);
           }
@@ -2298,16 +2303,16 @@
         prev = row;
         wallRows.push(R);
       }
-      // merge apron to the freeway shoulder
+      // merge apron to the freeway shoulder (follows slipY at the ramp join)
       {
         const Fa = sl.fw + sl.sx * sl.half, Fb = sl.Fin;
-        const Ra = sl.R0 + sl.sz * (sl.plateau + sl.L - 6), Rb = sl.R0 + sl.sz * total;
-        const y = Y.fw + 0.004;
+        const Ra = sl.R0 + sl.sz * (sl.plateau + sl.L - 6), Rm = sl.R0 + sl.sz * (sl.plateau + sl.L), Rb = sl.R0 + sl.sz * total;
+        const ya = S.slipY(sl, Fb, Ra), yb = Y.fw + 0.022;
         RA.N(0, 1, 0).L(0, 99, 0);
-        const p0 = pt(Fa, Ra), p1 = pt(Fb, Ra), p2 = pt(Fb, Rb), p3 = pt(Fa, Rb);
-        const A = RA.v(p0[0], y, p0[1], p0[0] * 0.25, p0[1] * 0.25), Bv = RA.v(p1[0], y, p1[1], p1[0] * 0.25, p1[1] * 0.25);
-        const C = RA.v(p2[0], y, p2[1], p2[0] * 0.25, p2[1] * 0.25), D = RA.v(p3[0], y, p3[1], p3[0] * 0.25, p3[1] * 0.25);
-        RA.q(A, Bv, C, D);
+        const mk = function (F, R, y) { const p = pt(F, R); return RA.v(p[0], y, p[1], p[0] * 0.25, p[1] * 0.25); };
+        const A0 = mk(Fa, Ra, ya), B0 = mk(Fb, Ra, ya), A1 = mk(Fa, Rm, yb), B1 = mk(Fb, Rm, yb), A2 = mk(Fa, Rb, yb), B2 = mk(Fb, Rb, yb);
+        RA.q(A0, B0, B1, A1);
+        RA.q(A1, B1, B2, A2);
       }
       // walls + parapets both sides, edge lines
       ST.K(GK.concrete).C(COL.concrete);
@@ -2585,11 +2590,11 @@
       }
     }
     function xing(d) {
-      const R = d.R, x = d.x, hw = x.h + 0.5, y = x.y + 0.025;
+      const R = d.R, x = d.x, hw = x.h + 0.5, y = x.y + 0.020;
       const RP = function (a, l) { return R.axis === "x" ? [a, R.at + l] : [R.at + l, a]; };
-      GR.K(GK.rubber).C(COL.rubber).N(0, 1, 0);
+      G4.K(GK.rubber).C(COL.rubber).N(0, 1, 0);
       const p0 = RP(x.pos - hw, -3.9), p1 = RP(x.pos + hw, -3.9), p2 = RP(x.pos + hw, 3.9), p3 = RP(x.pos - hw, 3.9);
-      GR.q(GR.v(p0[0], y, p0[1]), GR.v(p1[0], y, p1[1]), GR.v(p2[0], y, p2[1]), GR.v(p3[0], y, p3[1]));
+      G4.q(G4.v(p0[0], y, p0[1]), G4.v(p1[0], y, p1[1]), G4.v(p2[0], y, p2[1]), G4.v(p3[0], y, p3[1]));
       // stop lines on the street approaches (straight streets only)
       const s = x.s;
       if (!s) return;
@@ -2637,39 +2642,39 @@
     }
     function ballfield(f) {
       // lawn over the whole rect, the skinned infield, mound, foul lines
-      GR.N(0, 1, 0).K(GK.lawn, 0).C(COL.lawnPark);
-      const yl = Y.lawn + 0.004;
-      GR.q(GR.v(f.x0, yl, f.z0), GR.v(f.x1, yl, f.z0), GR.v(f.x1, yl, f.z1), GR.v(f.x0, yl, f.z1));
+      G1.N(0, 1, 0).K(GK.lawn, 0).C(COL.lawnPark);
+      const yl = Y.lawn + 0.018;
+      G1.q(G1.v(f.x0, yl, f.z0), G1.v(f.x1, yl, f.z0), G1.v(f.x1, yl, f.z1), G1.v(f.x0, yl, f.z1));
       const hx = f.x0 + 6, hz = f.z0 + 6;             // home plate; fair territory toward +x/+z
-      GR.K(GK.dirt).C(COL.dirt);
-      const yd = yl + 0.02;
-      const c = GR.v(hx, yd, hz);
+      G2.N(0, 1, 0).K(GK.dirt).C(COL.dirt);
+      const yd = yl + 0.018;
+      const c = G2.v(hx, yd, hz);
       const R = 29;
       let prev = null;
       for (let k = 0; k <= 12; k++) {
         const t = k / 12 * Math.PI / 2;
-        const i = GR.v(hx + Math.cos(t) * R, yd, hz + Math.sin(t) * R);
-        if (prev != null) GR.t(c, prev, i);
+        const i = G2.v(hx + Math.cos(t) * R, yd, hz + Math.sin(t) * R);
+        if (prev != null) G2.t(c, prev, i);
         prev = i;
       }
       // grass infield diamond inside the base paths
-      GR.K(GK.lawn, 255).C(COL.lawnPark);
-      const yg = yd + 0.012, g = 25.6, o = 1.3;
-      const dA = GR.v(hx + o * 1.4, yg, hz + o * 1.4), dB = GR.v(hx + g, yg, hz + o), dC = GR.v(hx + g, yg, hz + g), dD = GR.v(hx + o, yg, hz + g);
-      GR.q(dA, dB, dC, dD);
-      GR.K(GK.dirt).C(COL.mound);
-      const mx = hx + 13.0, mz = hz + 13.0, ym = yg + 0.02;
-      const mc = GR.v(mx, ym + 0.2, mz);
+      G3.N(0, 1, 0).K(GK.lawn, 255).C(COL.lawnPark);
+      const yg = yd + 0.018, g = 25.6, o = 1.3;
+      const dA = G3.v(hx + o * 1.4, yg, hz + o * 1.4), dB = G3.v(hx + g, yg, hz + o), dC = G3.v(hx + g, yg, hz + g), dD = G3.v(hx + o, yg, hz + g);
+      G3.q(dA, dB, dC, dD);
+      G4.N(0, 1, 0).K(GK.dirt).C(COL.mound);
+      const mx = hx + 13.0, mz = hz + 13.0, ym = yg + 0.018;
+      const mc = G4.v(mx, ym + 0.2, mz);
       let pm = null, fm = null;
       for (let k = 0; k <= 12; k++) {
         const t = k / 12 * Math.PI * 2;
-        const i = GR.v(mx + Math.cos(t) * 2.7, ym, mz + Math.sin(t) * 2.7);
-        if (pm != null) GR.t(mc, pm, i);
+        const i = G4.v(mx + Math.cos(t) * 2.7, ym, mz + Math.sin(t) * 2.7);
+        if (pm != null) G4.t(mc, pm, i);
         if (fm == null) fm = i;
         pm = i;
       }
       PA.N(0, 1, 0).C(WHITE, 0.95);
-      const yp = yd + 0.02;
+      const yp = yg + 0.015;
       PA.q(PA.v(hx, yp, hz - 0.05), PA.v(f.x1 - 2, yp, hz - 0.05), PA.v(f.x1 - 2, yp, hz + 0.05), PA.v(hx, yp, hz + 0.05));
       PA.q(PA.v(hx - 0.05, yp, hz), PA.v(hx + 0.05, yp, hz), PA.v(hx + 0.05, yp, f.z1 - 2), PA.v(hx - 0.05, yp, f.z1 - 2));
     }
@@ -2757,7 +2762,7 @@
         // the walk to the doors, across every aisle and island: concrete
         // flush with the asphalt (cars cross it)
         if (walk) {
-          const a = pt(walk[0], S0 + 0.3), b = pt(walk[1], S1 - 0.3), yw = y + 0.008;
+          const a = pt(walk[0], S0 + 0.3), b = pt(walk[1], S1 - 0.3), yw = y + 0.015;
           const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), z0 = Math.min(a[1], b[1]), z1 = Math.max(a[1], b[1]);
           FO.N(0, 1, 0).T(0.95);
           FO.q(FO.v(x0, yw, z0, x0 / 6, z0 / 1.5), FO.v(x1, yw, z0, x1 / 6, z0 / 1.5), FO.v(x1, yw, z1, x1 / 6, z1 / 1.5), FO.v(x0, yw, z1, x0 / 6, z1 / 1.5));
@@ -2902,11 +2907,12 @@
     "  }",
     "  return col * t; }",
   ].join("\n");
-  function groundMaterial(THREE, offset) {
+  function groundMaterial(THREE, factor, units) {
     const m = new THREE.MeshLambertMaterial({ vertexColors: true });
     // continent-ground uses (+1, +8), so a slight positive offset keeps lawns cleanly
     // above the continent underlay without pulling grass forward over driveways/walks/floors
-    if (offset) { m.polygonOffset = true; m.polygonOffsetFactor = 0.25; m.polygonOffsetUnits = 1; }
+    if (factor === true) { factor = 0.25; units = 1; }
+    if (factor || units) { m.polygonOffset = true; m.polygonOffsetFactor = factor; m.polygonOffsetUnits = units; }
     m.onBeforeCompile = function (sh) {
       sh.uniforms.uMgNight = NIGHT;
       if (CBZ && CBZ.grassGrain && CBZ.GRASS_GRAIN_GLSL) sh.uniforms.uGrassGrain = { value: CBZ.grassGrain() };
@@ -2928,14 +2934,20 @@
     if (_mats) return _mats;
     const kit = CBZ && CBZ.streetKit;
     const L = kit && kit.look ? kit.look() : null;
-    const fb = function (c) { return new THREE.MeshLambertMaterial({ color: c, vertexColors: true }); };
+    const fb = function (c, pf, pu) {
+      const m = new THREE.MeshLambertMaterial({ color: c, vertexColors: true });
+      if (pf || pu) { m.polygonOffset = true; m.polygonOffsetFactor = pf; m.polygonOffsetUnits = pu; }
+      return m;
+    };
     let roadA = kit && kit.sharedAsphalt ? kit.sharedAsphalt(3.6, 2) : null;
     let roadL = kit && kit.sharedAsphalt ? kit.sharedAsphalt(3.6, 1) : null;
     if (!roadA) { roadA = new THREE.MeshLambertMaterial({ color: 0x2a2a2c, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); roadL = roadA; }
     _mats = {
       roadA: roadA, roadL: roadL,
-      foot: L ? L.footMat : fb(0x9a968e), kerb: L ? L.kerbMat : fb(0xaaa8a0), paint: L ? L.white : fb(0xdddddd),
-      ground: groundMaterial(THREE, true), struct: groundMaterial(THREE, false),
+      foot: L ? L.footMat : fb(0x9a968e, -1, -3), kerb: L ? L.kerbMat : fb(0xaaa8a0), paint: L ? L.white : fb(0xdddddd, -1, -5),
+      ground: groundMaterial(THREE, 0.25, 1), ground1: groundMaterial(THREE, 0, 0),
+      ground2: groundMaterial(THREE, -0.25, -1), ground3: groundMaterial(THREE, -0.5, -2),
+      ground4: groundMaterial(THREE, -1, -3), struct: groundMaterial(THREE, 0, 0),
     };
     return _mats;
   }
@@ -3093,7 +3105,7 @@
     if (!THREE) { out.ms = +(now() - T0).toFixed(2); tile.built = true; return { stats: out, arrays: A }; }
     const mats = materials(THREE);
     const root = S.opts.root;
-    const order = { roadA: 0, roadL: 0, foot: 0, kerb: 0, ground: 0, struct: 0, paint: 1 };
+    const order = { roadA: 0, roadL: 0, foot: 0, kerb: 0, ground: 0, ground1: 0, ground2: 0, ground3: 0, ground4: 0, struct: 0, paint: 1 };
     const dropPos = !!(CBZ && (CBZ.isMobileDevice || (CBZ.slice && CBZ.slice.stream)));
     for (const k in A.bufs) {
       const b = A.bufs[k];

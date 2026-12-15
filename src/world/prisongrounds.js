@@ -172,27 +172,28 @@
     const surf = new THREE.ShapeGeometry(bandShape(Ro, Ri), 1);
     surf.rotateX(-Math.PI / 2);
     const asphaltRed = K.skin("concrete", 0x9a5a48);
+    if (CBZ.groundLayer) CBZ.groundLayer(asphaltRed, 0.03);
     stat(surf, asphaltRed, cx, 0.03, cz, { uv: 2, cast: false });
-    const white = new THREE.MeshLambertMaterial({ color: 0xf0efe8 });
+    const white = new THREE.MeshLambertMaterial({ color: 0xf0efe8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
     for (let k = 0; k <= lanes; k++) {
       const R = Ri + k * lw;
       const g = new THREE.ShapeGeometry(bandShape(R + 0.03, R - 0.03), 1);
-      g.rotateX(-Math.PI / 2); g.translate(cx, 0.045, cz);
-      const m = new THREE.Mesh(g, white); m.userData.paint = true; ROOT.add(m);
+      g.rotateX(-Math.PI / 2); g.translate(cx, 0.046, cz);
+      const m = new THREE.Mesh(g, white); m.castShadow = false; m.receiveShadow = true; m.userData.paint = true; ROOT.add(m);
     }
     // start/finish
-    paint(cx + Ro - lanes * lw / 2, cz - L / 2 + 2, lanes * lw, 0.08, 0xe9e9e4, 0.036);   // on the track, not under it
+    paint(cx + Ro - lanes * lw / 2, cz - L / 2 + 2, lanes * lw, 0.08, 0xe9e9e4, 0.061);   // on the track, >= 15 mm over lanes
   })();
   // two full courts on the east side: a painted court surface, the
   // boundary, and both halves' FIBA markings (world/prisonkit.js courtHalf),
   // a gooseneck hoop behind each baseline
   function court(cx, cz) {
-    const w = 15, d = 28, ln = 0.05, PY = 0.034;
+    const w = 15, d = 28, ln = 0.05, PY = 0.048;
     ground(cx, cz, w + 2, d + 3, "asphalt", { y: 0.03, a: "#3f5f4f", b: "#3a5849" });
     const line = (x, z, ww, dd) => paint(x, z, ww, dd, 0xe9e9e4, PY);
-    line(cx, cz - d / 2, w, ln); line(cx, cz + d / 2, w, ln); line(cx - w / 2, cz, ln, d); line(cx + w / 2, cz, ln, d);
-    K.courtHalf(cx, cz - d / 2, 1, { halfLine: true, keyFill: 0x6b3a30 });
-    K.courtHalf(cx, cz + d / 2, -1, { keyFill: 0x6b3a30 });
+    line(cx, cz - d / 2, w, ln); line(cx, cz + d / 2, w, ln); line(cx - w / 2, cz, ln, d - ln); line(cx + w / 2, cz, ln, d - ln);
+    K.courtHalf(cx, cz - d / 2, 1, { halfLine: true, keyFill: 0x6b3a30, y: PY });
+    K.courtHalf(cx, cz + d / 2, -1, { keyFill: 0x6b3a30, y: PY });
     for (const s of [-1, 1]) {
       const pz = cz + s * (d / 2 + 0.6);
       K.hoop(cx, pz, 0, -s, { reach: 1.8 });
@@ -246,7 +247,7 @@
     K.skinBox(m, "concrete", 0xb2b6ba);
     stat(new THREE.BoxGeometry(20.3, 0.2, 0.6), K.skin("concrete", 0x9ea3a8), -90, 6.1, -97.6, { cast: false });   // coping
     ground(-90, -93.5, 20, 7.5, "concrete", { y: 0.03 });
-    paint(-90, -93.5, 0.06, 7.5, 0xe9e9e4, 0.034); paint(-90, -89.8, 20, 0.06, 0xe9e9e4, 0.034);
+    paint(-90, -93.53, 0.06, 7.44, 0xe9e9e4, 0.048); paint(-90, -89.8, 20, 0.06, 0xe9e9e4, 0.048);
   })();
   // picnic tables by the gate: galvanised walk-through tables, bolted down
   function picnic(x, z) {

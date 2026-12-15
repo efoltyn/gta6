@@ -81,11 +81,27 @@
   const OPEN_SHOCK = 0.55;     // seconds of deceleration when it blooms
   const CANOPY_HANG = 6.15;    // player root -> ram-air canopy centre
 
-  function floorAt(x, z) {
+  function terrainFloorAt(x, z) {
     if (CBZ.cityCraftFloorY) { try { return CBZ.cityCraftFloorY(x, z); } catch (e) {} }
-    if (CBZ.groundAt) { try { return CBZ.groundAt(x, z); } catch (e) {} }
     if (CBZ.floorAt) { try { return CBZ.floorAt(x, z); } catch (e) {} }
     return 0;
+  }
+
+  function surfaceAt(x, z, fromY) {
+    const P = CBZ.player;
+    const fy = fromY != null ? fromY : (P && P.pos ? P.pos.y + 0.45 : undefined);
+    const terr = terrainFloorAt(x, z);
+    let surf = -Infinity;
+    if (CBZ.walkGroundAt) { try { surf = CBZ.walkGroundAt(x, z, fy); } catch (e) {} }
+    else if (CBZ.groundAt) { try { surf = CBZ.groundAt(x, z, fy); } catch (e) {} }
+    if (!(surf === surf) || surf === -Infinity) return terr;
+    const overWater = !!(CBZ.cityWaterAt && CBZ.cityWaterAt(x, z));
+    if (overWater) {
+      const built = CBZ.builtTopAt ? CBZ.builtTopAt(x, z, fy) : -Infinity;
+      if (built > terr && isFinite(built)) return Math.max(surf, built);
+      return surf > Math.max(terr + 0.5, 0.25) ? surf : terr;
+    }
+    return Math.max(surf, terr);
   }
 
   /* ================= THE FALLING BODY ================= */
@@ -488,12 +504,14 @@
     F.opening = 0; F.flare = 0;
     F.yaw = fromCraft ? (fromCraft.heading || 0) : 0;
     P.grounded = false;
+    P._chuteTouchVy = 0;
     // Inherit the aircraft's momentum — you do not stop dead in the air.
     if (fromCraft) {
       P.vy = Math.min(0, (fromCraft.vy || 0) * 0.5);
       F.driftX = (fromCraft.vx || 0) * 0.55;
       F.driftZ = (fromCraft.vz || 0) * 0.55;
     } else { P.vy = 0; F.driftX = F.driftZ = 0; }
+    P._fallPeak = Math.max(0, -(P.vy || 0));
     if (CBZ.playerChar && CBZ.playerChar.group) {
       const ch = CBZ.playerChar;
       ch.group.visible = true;
@@ -560,7 +578,7 @@
 
   function aglNow() {
     const P = CBZ.player; if (!P) return 0;
-    return Math.max(0, P.pos.y - floorAt(P.pos.x, P.pos.z));
+    return Math.max(0, P.pos.y - surfaceAt(P.pos.x, P.pos.z, P.pos.y + 1));
   }
 
   function endFall(landed) {
@@ -573,7 +591,10 @@
       setHarnessVisible(CBZ.playerChar, false);
     }
     const P = CBZ.player;
-    if (landed && P) { P.grounded = true; P.vy = 0; }
+    if (P) {
+      P._chuteTouchVy = 0;
+      if (landed) { P.grounded = true; P.vy = 0; }
+    }
   }
 
   /* ================= THE PILOTLESS MACHINE ================= */
@@ -611,7 +632,7 @@
     const c = G.craft;
     if (!c || !c.group) return false;
     G.t += dt;
-    const gy = floorAt(c.pos.x, c.pos.z);
+    const gy = Math.max(terrainFloorAt(c.pos.x, c.pos.z), CBZ.surfaceTopAt ? CBZ.surfaceTopAt(c.pos.x, c.pos.z) : -1e9);
 
     if (G.recovered) {
       // Levels out over a couple of seconds and flies on. It is somebody
@@ -695,7 +716,7 @@
      it in flight. Returns true when this file has taken ownership. */
   CBZ.cityBailOut = function (craft) {
     if (!on() || !craft || !craft.pos) return false;
-    const gy = floorAt(craft.pos.x, craft.pos.z);
+    const gy = surfaceAt(craft.pos.x, craft.pos.z, craft.pos.y + 1);
     const agl = craft.pos.y - gy;
     if (!(agl > CBZ.CONFIG.BAILOUT_MIN_AGL)) return false;   // parked/landing: normal exit
     if (craft.onGround) return false;
@@ -739,6 +760,55 @@
     if (!P || P.dead) { endFall(false); return; }
     F.t += dt;
     const k = CBZ.keys || {};
+    const prevVy = P.vy || 0;
+
+    // Check splashdown / solid roof+ground touchdown BEFORE applying horizontal
+    // drift and clearing P.grounded — otherwise physics.js's roof landing gets
+    // wiped and the body drifts off the edge under canopy.
+    const overWater = !!(CBZ.cityWaterAt && CBZ.cityWaterAt(P.pos.x, P.pos.z));
+    const seaY = overWater
+      ? (CBZ.citySeaHeightAt ? CBZ.citySeaHeightAt(P.pos.x, P.pos.z) : (CBZ.waterSeaY ? CBZ.waterSeaY() : -0.48))
+      : -0.48;
+    const surfY = surfaceAt(P.pos.x, P.pos.z, P.pos.y + 0.45);
+    const openWater = overWater && surfY <= Math.max(seaY + 0.5, 0.25);
+
+    if (CBZ.CONFIG.BAILOUT_WATER_LANDING !== false && openWater && P.pos.y <= Math.max(seaY + 0.45, 0.12)) {
+      const sink = Math.min(prevVy || -(P._chuteTouchVy || 0) || 0, -2.5);
+      endFall(false);
+      P.grounded = false;
+      P.vy = sink;
+      return;
+    }
+
+    const groundedSolid = P.grounded && !(openWater && P.pos.y <= 0.15);
+    if (F.t > 0.15 && (groundedSolid || (!openWater && P.pos.y <= surfY + 0.08))) {
+      const wasCanopy = (F.phase === "canopy");
+      const impactSpeed = Math.max(-(prevVy || 0), P._chuteTouchVy || 0, P._fallPeak || 0);
+      P.pos.y = (P.pos.y > surfY && P.pos.y <= surfY + 0.1) ? Math.max(P.pos.y, surfY) : surfY;
+      P.vy = 0;
+      P.grounded = true;
+      endFall(true);
+      const safeLimit = wasCanopy ? 13.5 : 11.0;
+      if (impactSpeed > safeLimit) {
+        const other = CBZ.game && CBZ.game.mode !== "city" && CBZ.hurtWorldPlayer;
+        if (other) {
+          const dmg = impactSpeed >= 24 ? 9999 : Math.max(8, ((impactSpeed - 11.0) / 13.0) * 120);
+          try { CBZ.hurtWorldPlayer(dmg, P.pos.x, P.pos.z, "fell without a parachute"); } catch (e) {}
+        } else if (CBZ.cityFallLand) {
+          try { CBZ.cityFallLand(impactSpeed); } catch (e) {}
+          if (impactSpeed >= 24 && !P.dead && CBZ.cityHurtPlayer) {
+            try { CBZ.cityHurtPlayer(9999, P.pos.x, P.pos.z, "fell", false, null, false); } catch (e) {}
+          }
+        } else if (CBZ.cityHurtPlayer) {
+          const dmg = impactSpeed >= 24 ? 9999 : (0.95 * (impactSpeed - 11.0) * (impactSpeed - 11.0) + 2.0 * (impactSpeed - 11.0));
+          try { CBZ.cityHurtPlayer(dmg, P.pos.x, P.pos.z, "fell", false, null, false); } catch (e) {}
+        }
+      } else {
+        P._fallPeak = 0;
+        if (CBZ.sfx) { try { CBZ.sfx("land"); } catch (e) {} }
+      }
+      return;
+    }
 
     if (F.phase === "freefall") {
       // after a cut-away the pull key must come UP once before it pulls again
@@ -767,25 +837,15 @@
       F.driftZ = Math.cos(F.yaw) * CANOPY_FWD * driveMul;
       if (k["s"]) P.vy += dt * 1.6;      // flaring also arrests the sink briefly
 
-      // THE CANOPY DISCARDS THE FALL. systems/physics.js scores a landing on
-      // player._fallPeak — the fastest you fell at ANY point — not on the speed
-      // you actually touch down at. Freefall pins that at terminal (58 m/s), so
-      // before this line a parachute could not save you: you decelerated to a
-      // 5.4 m/s sink and the game still judged the landing at 58 and killed you
-      // every single time, however well you flew it.
-      //
-      // Clamping the peak to the CURRENT sink rate is not a special case, it is
-      // the physics: a canopy's entire job is to shed the energy you built up,
-      // and once it is open and flying, how fast you were falling a moment ago
-      // is no longer stored anywhere in your body. A late pull still hurts —
-      // you are still fast when the ground arrives, so the peak is still high.
-      // No second damage path; the existing ladder just gets an honest number.
       const sink = -(P.vy || 0);
       if (P._fallPeak == null || P._fallPeak > sink) P._fallPeak = Math.max(0, sink);
     }
 
     P.pos.x += F.driftX * dt;
     P.pos.z += F.driftZ * dt;
+    if (CBZ.collide) {
+      try { CBZ.collide(P.pos, P.radius || 0.38, P.pos.y + 0.15, P.pos.y + 1.75); } catch (e) {}
+    }
     P.grounded = false;
 
     if (F.canopy) {
@@ -811,48 +871,6 @@
       poseFirstPersonRig(fp, ch && ch.skydiving ? ch.skydiving : {
         phase: F.phase, t: F.t, opening: F.opening, flare: F.flare,
       });
-    }
-
-    // SPLASHDOWN. Over open water the ground test below is unreachable by
-    // construction: physics holds the body on the phantom y=0 floor while
-    // cityCraftFloorY says the ground is the sea surface at -0.48 — so before
-    // this branch existed the canopy simply never came off at sea. End the
-    // jump at the live wave surface, keep the body FALLING and UN-grounded,
-    // and get out of the way: swim.js's pre-physics fall-catcher (order 9.9,
-    // the same path that owns a bridge dive) then claims the entry next tick —
-    // splash, plunge momentum, breath, the lot. No second water-entry path.
-    // The 0.12 floor on the threshold matters: in a calm trough the surface
-    // sits below the phantom floor, so a body riding y=0 must still count as
-    // "at the water" or it hovers there forever, which was the whole bug.
-    if (CBZ.CONFIG.BAILOUT_WATER_LANDING !== false &&
-        CBZ.cityWaterAt && CBZ.cityWaterAt(P.pos.x, P.pos.z)) {
-      const surf = CBZ.citySeaHeightAt ? CBZ.citySeaHeightAt(P.pos.x, P.pos.z)
-        : (CBZ.waterSeaY ? CBZ.waterSeaY() : -0.48);
-      if (P.pos.y <= Math.max(surf + 0.45, 0.12)) {
-        const sink = Math.min(P.vy || 0, -2.5);   // never arrive rising: the
-        endFall(false);                           // catcher requires vy < 0
-        P.grounded = false;
-        P.vy = sink;
-        return;
-      }
-    }
-
-    // Landing. Under canopy this is a walk-away; in freefall we simply hand the
-    // body back with its real vertical speed and let the EXISTING fall-damage
-    // ladder in systems/physics.js decide — adding a second damage path here
-    // would be exactly the duplication this codebase is trying to stop.
-    const gy = floorAt(P.pos.x, P.pos.z);
-    if (P.pos.y <= gy + 0.05) {
-      P.pos.y = gy;
-      const hard = (F.phase !== "canopy");
-      endFall(true);
-      // outside Gang City the island's own player funnel (modecaps.js)
-      const other = CBZ.game && CBZ.game.mode !== "city" && CBZ.hurtWorldPlayer;
-      if (hard && other) {
-        try { CBZ.hurtWorldPlayer(9999, P.pos.x, P.pos.z, "fell without a parachute"); } catch (e) {}
-      } else if (hard && CBZ.cityHurtPlayer) {
-        try { CBZ.cityHurtPlayer(9999, P.pos.x, P.pos.z, "fell", false, null, false); } catch (e) {}
-      } else if (CBZ.sfx) { try { CBZ.sfx("land"); } catch (e) {} }
     }
   });
 

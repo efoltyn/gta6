@@ -329,10 +329,25 @@
      with no budget; from then on everything is a cached bound and the sweep
      is the flat distance test it was meant to be. Streamed jobs are judged
      as they join (CBZ.farcullAdopt). */
+  function isCullDown(o) {
+    if (!o) return false;
+    const ud = o.userData;
+    if (ud) {
+      if (ud.cullLocked || ud._cbzDown || ud._cbzGroupHidden) return true;
+      const b = ud.bld;
+      if (b) {
+        if (b._tornDown || b.fallen) return true;
+        if (CBZ.isBuildingDown && CBZ.isBuildingDown(null, b)) return true;
+      }
+      if (ud._batchTop && ud._batchTop !== o && isCullDown(ud._batchTop)) return true;
+    }
+    return false;
+  }
   function restoreAllHid() {
     if (!hidByUs.size) return;
     const sync = [];
     hidByUs.forEach(function (o) {
+      if (isCullDown(o)) { o._cbzFarcullHid = false; return; }
       o.visible = true;
       o._cbzFarcullHid = false;
       if (CBZ.metroBuiltSync) sync.push(o);
@@ -344,6 +359,7 @@
     const bw = o.userData && o.userData._batchWalls;
     if (!bw || !bw.length) return;
     const now = vis ? performance.now() : 0;
+    const oDown = vis && isCullDown(o);
     for (let i = 0; i < bw.length; i++) {
       const w = bw[i];
       if (!w || !w.parent) continue;
@@ -354,10 +370,16 @@
           hidByUs.add(w);
         }
       } else {
+        if (oDown || isCullDown(w)) {
+          hidByUs.delete(w);
+          w._cbzFarcullHid = false;
+          evicted.delete(w);
+          continue;
+        }
         if (evicted.has(w) && CBZ.geoExpandAll) {
           w.traverse(function (c) { const g = c.geometry; if (g && g._cbzNoDraw) CBZ.geoExpandAll(g); });
         }
-        if (hidByUs.has(w) && !(w.userData && w.userData.cullLocked)) {
+        if (hidByUs.has(w)) {
           w.visible = true;
           w._cbzFarcullHid = false;
           hidByUs.delete(w);
@@ -553,6 +575,12 @@
     return false;
   }
   function judge(o, b, P, covers, RV, RB, parentKeepFar) {
+    if (isCullDown(o)) {
+      hidByUs.delete(o);
+      o._cbzFarcullHid = false;
+      evicted.delete(o);
+      return;
+    }
     const dx = b.x - P.x, dz = b.z - P.z;
     const nm = o.name || "";
     const isMergedCity = nm === "batch-wall" || nm === "batch-inert";
@@ -609,17 +637,17 @@
         // a packed eviction comes back to full size before it can draw
         o.traverse(function (c) { const g = c.geometry; if (g && g._cbzNoDraw) CBZ.geoExpandAll(g); });
       }
-      if (hidByUs.has(o) && !(o.userData && o.userData.cullLocked)) {
+      if (hidByUs.has(o) && !isCullDown(o)) {
         o.visible = true;
         o._cbzFarcullHid = false;
         hidByUs.delete(o);
         shownAt.set(o, performance.now());
       }
-      if (o.visible && o.userData && o.userData.bld && !(o.userData.cullLocked)) syncBatchWalls(o, true);
-      if (o.visible && isCovered && CBZ.metroBuiltSync) CBZ.metroBuiltSync(o, true);
+      if (o.visible && o.userData && o.userData.bld && !isCullDown(o)) syncBatchWalls(o, true);
+      if (o.visible && isCovered && CBZ.metroBuiltSync && !isCullDown(o)) CBZ.metroBuiltSync(o, true);
       evicted.delete(o);
     } else {
-      if (o.visible && isCovered && CBZ.metroBuiltSync) CBZ.metroBuiltSync(o, true);
+      if (o.visible && isCovered && CBZ.metroBuiltSync && !isCullDown(o)) CBZ.metroBuiltSync(o, true);
     }
   }
   /* ADOPT: judge a group the moment it joins the root (a streamed job just

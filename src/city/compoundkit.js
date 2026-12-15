@@ -633,8 +633,8 @@
     root: [function () {   // the cabin parapet (concrete): bullets land here
       return worldUV(merge([
         box(3.1, 1.1, 0.16, 0, DECK + 0.55, -1.47),
-        box(0.16, 1.1, 3.1, -1.47, DECK + 0.55, 0), box(0.16, 1.1, 3.1, 1.47, DECK + 0.55, 0),
-        box(1.72, 1.1, 0.16, -0.66, DECK + 0.55, 1.47), box(0.3, 1.1, 0.16, 1.35, DECK + 0.55, 1.47),
+        box(0.16, 1.1, 2.78, -1.47, DECK + 0.55, 0), box(0.16, 1.1, 2.78, 1.47, DECK + 0.55, 0),
+        box(1.75, 1.1, 0.16, -0.675, DECK + 0.55, 1.47), box(0.35, 1.1, 0.16, 1.375, DECK + 0.55, 1.47),
       ]), 3, 3, 1.5, -DECK);
     }, "panel"],
     parts: [
@@ -802,7 +802,7 @@
         return worldUV(merge([
           box(GA_W + 0.3, 0.22, GA_D + 0.3, 0, GA_H + 0.11, 0),
           box(GA_W + 0.34, 0.3, 0.18, 0, GA_H + 0.37, -hz - 0.06), box(GA_W + 0.34, 0.3, 0.18, 0, GA_H + 0.37, hz + 0.06),
-          box(0.18, 0.3, GA_D + 0.3, -hx - 0.06, GA_H + 0.37, 0), box(0.18, 0.3, GA_D + 0.3, hx + 0.06, GA_H + 0.37, 0),
+          box(0.18, 0.3, GA_D - 0.06, -hx - 0.06, GA_H + 0.37, 0), box(0.18, 0.3, GA_D - 0.06, hx + 0.06, GA_H + 0.37, 0),
           box(GA_W - 0.1, 0.08, GA_D - 0.1, 0, 0.04, 0),
           box(DOOR_W + 0.3, 0.16, 0.36, 0, DOOR_H + 0.08, -hz + 0.02),
           box(0.16, DOOR_H, 0.36, -DOOR_W / 2 - 0.08, DOOR_H / 2, -hz + 0.02), box(0.16, DOOR_H, 0.36, DOOR_W / 2 + 0.08, DOOR_H / 2, -hz + 0.02),
@@ -896,9 +896,11 @@
       }, "steel", { shadow: true }],
       [function () {       // painted yellow taxi centreline + threshold safety stripe on apron
         const hz = HG_D / 2;
+        const thrW = (HDOOR_W - 0.4) / 2 - 0.12;
         return merge([
-          box(0.24, 0.015, HG_D + 1.6, 0, 0.128, -0.8),
-          box(HDOOR_W - 0.4, 0.015, 0.32, 0, 0.128, -hz - 0.5),
+          box(0.24, 0.015, HG_D + 1.6, 0, 0.143, -0.8),
+          box(thrW, 0.015, 0.32, -(0.12 + thrW / 2), 0.143, -hz - 0.5),
+          box(thrW, 0.015, 0.32, 0.12 + thrW / 2, 0.143, -hz - 0.5),
           box(HG_W + 0.12, 0.36, 0.08, 0, HG_H - 0.35, -hz - 0.06),                   // fascia accent bar
         ]);
       }, "orange", {}],

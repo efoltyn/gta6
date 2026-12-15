@@ -1130,17 +1130,52 @@
     return out;
   }
 
+  function isHostDown(lot, b) {
+    const bb = b || (lot && lot.building) || null;
+    const g0 = bb && bb.group;
+    const rb = g0 && g0.userData && g0.userData.bld;
+    if (CBZ.isBuildingDown) {
+      if (CBZ.isBuildingDown(lot, bb)) return true;
+      if (rb && rb !== bb && CBZ.isBuildingDown(lot, rb)) return true;
+    }
+    if (lot && lot.demolished) return true;
+    if (bb && (bb._tornDown || bb.fallen)) return true;
+    if (rb && (rb._tornDown || rb.fallen)) return true;
+    if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
+    if (g0 && !g0.visible && !g0._cbzFarcullHid) return true;
+    return false;
+  }
+  function sameSite(b1, b2) {
+    if (!b1 || !b2) return false;
+    if (b1 === b2) return true;
+    return Math.abs((b1.ox || 0) - (b2.ox || 0)) < 0.05 && Math.abs((b1.oz || 0) - (b2.oz || 0)) < 0.05;
+  }
+  function matchStoreHost(S, lot, b, realB) {
+    if (!S) return false;
+    const sb = S.lot && S.lot.building;
+    if (lot && S.lot === lot) return true;
+    if (sb && ((b && sameSite(sb, b)) || (realB && sameSite(sb, realB)))) return true;
+    const refB = realB || b || (lot && lot.building);
+    if (refB && S.cx != null && S.cz != null) {
+      const ox = refB.ox != null ? refB.ox : (lot ? lot.cx : null);
+      const oz = refB.oz != null ? refB.oz : (lot ? lot.cz : null);
+      if (ox != null && oz != null && Math.abs(S.cx - ox) <= (refB.w || 16) * 0.5 + 2 && Math.abs(S.cz - oz) <= (refB.d || 16) * 0.5 + 2) return true;
+    }
+    return false;
+  }
+
   // ---- Gang City's store: find the lot + frame it (self-healing) -------------
   const CITY = newStore();
   function ensureCity() {
     const S = CITY;
     const arena = CBZ.city && CBZ.city.arena;
     if (S.built) {
-      if (S.arena === arena) return true;
+      if (S.arena === arena && !isHostDown(S.lot, S.lot && S.lot.building)) return true;
       undress(S);
       if (HELD.store === S) dropAll(false);
       S.built = false; S.lot = null; S.cs = null; S.tux = null; S.ledger = null;
       const i = STORES.indexOf(S); if (i >= 0) STORES.splice(i, 1);
+      if (S.arena === arena) return false;
     }
     if (!arena || !econ() || !CBZ.cityComposableSpec) return false;
     if (S.noLotArena === arena) return false;
@@ -1154,7 +1189,7 @@
       }
       if (!lot && lots.length) { S.noLotArena = arena; return false; }
     }
-    if (!lot) return false;
+    if (!lot || isHostDown(lot, lot.building)) return false;
     frameStore(S, lot);
     S.arena = arena;
     // THE FLOOR IS DRESSED WHEN YOU COME DOWN THE STREET, not at the city
@@ -1236,7 +1271,7 @@
     if (!arena || !P || !econ() || !CBZ.cityComposableSpec) return;
     if (townArena !== arena) { TOWN.forEach(dropTown); townArena = arena; }   // a new run: a new city
     TOWN.forEach(function (S, lot) {
-      const b = lot.building, gone = !b || !b.group || !b.group.parent;
+      const b = lot.building, gone = !b || !b.group || !b.group.parent || isHostDown(lot, b);
       if (gone || Math.hypot(P.pos.x - lot.cx, P.pos.z - lot.cz) > TOWN_FREE_R) {
         if (!gone && HELD.store === S) return;           // goods in your hands: keep it
         dropTown(S, lot);
@@ -1247,7 +1282,7 @@
       const L = lots[i];
       if (!L || !L.town || TOWN.has(L) || CITY.lot === L) continue;
       const b = L.building;
-      if (!b || !b.shop || b.shop.kind !== "clothing" || !b.shopPlan || !b.group || !b.group.parent) continue;
+      if (!b || !b.shop || b.shop.kind !== "clothing" || !b.shopPlan || !b.group || !b.group.parent || isHostDown(L, b)) continue;
       if (Math.hypot(P.pos.x - L.cx, P.pos.z - L.cz) > TOWN_MAKE_R) continue;
       try {
         const S = newStore({ arena: arena });
@@ -1262,7 +1297,7 @@
   const DRESS_R = PHONE ? 30 : 80;     // past the window's 26 m read, with room to build it unseen
   const UNDRESS_R = PHONE ? 45 : 0;    // phone: release 6.4 MB racks after leaving the high street
   function dress(S) {
-    if (!S.built || S.dressed) return;
+    if (!S.built || S.dressed || isHostDown(S.lot, S.lot && S.lot.building)) return;
     S.dressed = true;
     buildDisplays(S);
   }
@@ -1312,9 +1347,20 @@
     if (!STORES.length) return;
     wireFixtures();
     const P = CBZ.player;
-    for (const S of STORES) {
-      const live = S.island || cityOn;
-      if (!live) { if (S.group) S.group.visible = false; if (S.winGroup) S.winGroup.visible = false; S.near = false; continue; }
+    for (let si = STORES.length - 1; si >= 0; si--) {
+      const S = STORES[si];
+      const down = isHostDown(S.lot, S.lot && S.lot.building);
+      const live = !down && (S.island || cityOn);
+      if (!live) {
+        if (S.group) S.group.visible = false;
+        if (S.winGroup) S.winGroup.visible = false;
+        S.near = false;
+        if (down) {
+          if (HELD.store === S) dropAll(false);
+          if (S.dressed || (S.cols && S.cols.length)) undress(S);
+        }
+        continue;
+      }
       const dx = P.pos.x - S.cx, dz = P.pos.z - S.cz;
       const d2 = dx * dx + dz * dz;
       const skipDress = !!(P._aircraft || P.pos.y > 25 || (P.driving && Math.abs(P.speed || 0) > 14));
@@ -1351,6 +1397,18 @@
     }
     // the island clerks keep their own time (out in the doorway, back again)
     for (const S of STORES) if (S.ledger && S.ledger.clerk && S.near) S.ledger.clerk.tick(dt);
+  });
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
+    for (let i = STORES.length - 1; i >= 0; i--) {
+      const S = STORES[i];
+      if (!matchStoreHost(S, lot, b, realB)) continue;
+      if (HELD.store === S) dropAll(false);
+      undress(S);
+      S.built = false;
+      if (S === CITY) { S.lot = null; S.cs = null; S.tux = null; S.ledger = null; }
+      if (S.lot && TOWN.get(S.lot) === S) TOWN.delete(S.lot);
+      const idx = STORES.indexOf(S); if (idx >= 0) STORES.splice(idx, 1);
+    }
   });
 
   // ---- public hooks (interact/shops feature-detect; harness drives) ----------

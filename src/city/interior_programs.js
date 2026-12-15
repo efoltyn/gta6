@@ -457,8 +457,19 @@
   // marble 17-21 cm over it, so every body stood inside the floor.
   // `dark` drops the ceiling strip: an UNLIT storey in a lit tower, which is a
   // deliberate read from the street and the one variant that must be per-FLOOR.
-  const FINISH = 0.008;
+  const FINISH = 0.012;
   CBZ.INTERIOR_FINISH = FINISH;
+  const SHELL_FLOOR_MATS = new Map();
+  function shellFloorMat(hex) {
+    const k = hex >>> 0;
+    let m = SHELL_FLOOR_MATS.get(k);
+    if (!m && window.THREE) {
+      m = new THREE.MeshLambertMaterial({ color: k, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+      m._shared = true;
+      SHELL_FLOOR_MATS.set(k, m);
+    }
+    return m || null;
+  }
   // a ceiling strip's height over a floor at y: flush under the slab above,
   // whose underside is floorTops[k+1] - 0.2. The ground floor's own top is
   // 0.14, not 0, so `h.fh - 0.205` put its strip 14 cm into the slab.
@@ -480,7 +491,7 @@
     // slab); a slabless host at grade keeps its covering over the lot's
     // 0.10 yard pad (there is no slab to be flush with)
     const top = r.y < 0.1 ? r.y + 0.15 : r.y + FINISH;
-    h.b.lbox(cx(r), top - 0.02, cz(r), w, 0.04, d, P.floor, { cast: false });
+    h.b.lbox(cx(r), top - 0.02, cz(r), w, 0.04, d, P.floor, { cast: false, mat: shellFloorMat(P.floor) });
     if (dark) return;
     // FLUSH with the slab's underside (fh - 0.20), 1 cm deep: from the street
     // it is the lit ceiling of the floor; walked into, the fit-out's finished
@@ -1113,7 +1124,34 @@
     if (on) { if (!(CBZ.batchWallShow && CBZ.batchWallShow(d.mesh))) d.mesh.visible = true; }
     else if (!(CBZ.batchWallHide && CBZ.batchWallHide(d.mesh))) d.mesh.visible = false;
   }
+  function isDoorHostDown(d) {
+    if (!d) return true;
+    const b = d.b;
+    const g = b && b.group;
+    const rb = g && g.userData && g.userData.bld;
+    const lot = d._lot || null;
+    if (CBZ.isBuildingDown) {
+      if (CBZ.isBuildingDown(lot, b)) return true;
+      if (rb && rb !== b && CBZ.isBuildingDown(lot, rb)) return true;
+    }
+    if (lot && lot.demolished) return true;
+    if (b && (b._tornDown || b.fallen)) return true;
+    if (rb && (rb._tornDown || rb.fallen)) return true;
+    if (g && g.userData && (g.userData._cbzDown || g.userData._cbzGroupHidden)) return true;
+    if (g && !g.visible && !g._cbzFarcullHid) return true;
+    if (d.root && d.root.userData && (d.root.userData._cbzDown || d.root.userData._cbzGroupHidden)) return true;
+    return false;
+  }
+  function dropDownDoor(d) {
+    if (!d) return;
+    d.open = false; d.pendingShut = false; d.dressed = false;
+    if (d.pivot) { if (d.pivot.parent) d.pivot.parent.remove(d.pivot); d.pivot = undefined; }
+    if (d.col) colIn(d, false);
+    const si = SWINGING.indexOf(d); if (si >= 0) SWINGING.splice(si, 1);
+    const di = DRESSED.indexOf(d); if (di >= 0) DRESSED.splice(di, 1);
+  }
   function dress(d, on) {
+    if (isDoorHostDown(d)) { if (!on) dropDownDoor(d); return; }
     if (!!d.dressed === !!on) return;
     if (on) {
       const pv = swingPivot(d);
@@ -1180,7 +1218,7 @@
   // it, systems/bodydoors.js), else the player's own [E]. who: the body
   // opening it (the player when by is "push" or E).
   function unitSetOpen(d, open, by, who) {
-    if (!d || !(d.mesh || d.leaf) || !!d.open === !!open) return false;
+    if (!d || !(d.mesh || d.leaf) || !!d.open === !!open || isDoorHostDown(d)) return false;
     d.open = !!open;
     // a door a body opened on its route shuts behind it (bodydoors' rule);
     // one the PLAYER opened, by walking into it or with E, is his and stays
@@ -1228,6 +1266,7 @@
     return true;
   }
   function shutNow(d) {
+    if (isDoorHostDown(d)) { dropDownDoor(d); return; }
     d.pendingShut = false;
     // a dressed door stays its leaf, shut; an undressed one is the slab again
     if (!d.dressed || !d.pivot) { slabShow(d, true); if (d.pivot) d.pivot.visible = false; }
@@ -1257,17 +1296,20 @@
           const d = a[i];
           if (!d.kit || py < d.floorY - 1.5 || py > d.floorY + 3.2) continue;
           if ((d.x - px) * (d.x - px) + (d.z - pz) * (d.z - pz) > DRESS_R * DRESS_R) continue;
+          if (isDoorHostDown(d)) continue;
           want.add(d);
         }
       }
     }
     for (let i = DRESSED.length - 1; i >= 0; i--) {
       const d = DRESSED[i];
+      if (isDoorHostDown(d)) { dropDownDoor(d); continue; }
       if (want.has(d)) continue;
       dress(d, false);
       if (!d.dressed) DRESSED.splice(i, 1);
     }
     want.forEach(function (d) {
+      if (isDoorHostDown(d)) return;
       if (!d.dressed) { dress(d, true); if (d.dressed) DRESSED.push(d); }
       else {
         if (DRESSED.indexOf(d) < 0) DRESSED.push(d);
@@ -1286,6 +1328,7 @@
     const k = Math.min(1, (dt || 0.016) * 7);
     for (let i = SWINGING.length - 1; i >= 0; i--) {
       const d = SWINGING[i];
+      if (isDoorHostDown(d)) { dropDownDoor(d); continue; }
       const pv = d.pivot;
       if (!pv) { SWINGING.splice(i, 1); continue; }
       const target = d.open ? 1 : 0;
@@ -1375,6 +1418,7 @@
       if (!a) continue;
       for (let i = 0; i < a.length; i++) {
         const d = a[i];
+        if (isDoorHostDown(d)) continue;
         // the floor you are STANDING on. (The old window ran from 1.2 m under
         // the door's floor to 0.6 m over its CEILING, so on every storey of a
         // stacked plan E found the door directly UNDER your feet: upstairs in
@@ -1495,6 +1539,16 @@
     mark: function () { return UNIT_SEQ; },
     since: function (m) { const out = []; for (let i = 0; i < UNIT_DOORS.length; i++) if (UNIT_DOORS[i]._seq > m) out.push(UNIT_DOORS[i]); return out; },
     drop: function (items) { for (let i = 0; i < items.length; i++) unitDrop(items[i]); },
+  });
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
+    for (let i = UNIT_DOORS.length - 1; i >= 0; i--) {
+      const d = UNIT_DOORS[i];
+      if (!d) continue;
+      if ((lot && d._lot === lot) || (b && sameSite(d.b, b)) || (realB && sameSite(d.b, realB)) || isDoorHostDown(d)) {
+        dropDownDoor(d);
+        slabShow(d, false);
+      }
+    }
   });
 
   // [E] ON THE DOOR. Registered lazily: city/interactions.js parses AFTER this

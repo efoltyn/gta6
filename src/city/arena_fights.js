@@ -984,7 +984,7 @@ CBZ.addLandmass(function(city){
         n=Math.max(1,Math.round(Math.abs(a1-a0)/pitch)); step=(a1-a0)/n;
         for(i=0;i<n;i++){
           k=a0+step*(i+0.5);
-          cb(CX+(nx?fix:k),CZ+(nx?k:fix),Math.atan2(nx,nz),Math.abs(step));
+          cb(CX+(nx?fix:k),CZ+(nx?k:fix),Math.atan2(nx,nz),Math.abs(step),false,i);
         }
         // the corner arc that follows this straight
         var ox=CX+((side===0||side===3)?CORE_A:-CORE_A);
@@ -993,7 +993,7 @@ CBZ.addLandmass(function(city){
         step=(Math.PI/2)/n;
         for(i=0;i<n;i++){
           a=a2+step*(i+0.5);
-          cb(ox+Math.cos(a)*d,oz+Math.sin(a)*d,Math.atan2(Math.cos(a),Math.sin(a)),d*step);
+          cb(ox+Math.cos(a)*d,oz+Math.sin(a)*d,Math.atan2(Math.cos(a),Math.sin(a)),d*step,true,i);
         }
       }
     }
@@ -1004,23 +1004,25 @@ CBZ.addLandmass(function(city){
     // service gate are all on that side, and it is the only side arena_venue.js
     // has not already filled with a marquee and two ticket booths.
     var RING_IN=FACE_D+1.0, RING_W=6.1, RING_D=RING_IN+RING_W/2;
-    ringWalk(RING_D,5.0,function(lx,lz,lyaw,llen){
+    ringWalk(RING_D,5.0,function(lx,lz,lyaw,llen,corner,idx){
       // the loading dock stands in the road here, which is what a dock IS —
       // the carriageway breaks for it and the aerial apron outboard carries on.
       if(lx>CX+CORE_A&&Math.abs(lz-CZ)<7.0)return;
-      dark.push({x:lx,y:PY+0.03,z:lz,sx:llen+0.06,sy:0.06,sz:RING_W,ry:lyaw});
-      white.push({x:lx,y:PY+0.065,z:lz,sx:llen*0.62,sy:0.03,sz:0.14,ry:lyaw});   // edge line
+      var dy=corner?((idx&1)?0.004:0.002):0;
+      dark.push({x:lx,y:PY+0.03+dy,z:lz,sx:llen,sy:0.06,sz:RING_W,ry:lyaw});
+      white.push({x:lx,y:PY+0.068+dy,z:lz,sx:llen*0.62,sy:0.025,sz:0.14,ry:lyaw});   // edge line
     });
-    ringWalk(RING_IN+RING_W+0.35,7.0,function(lx,lz,lyaw,llen){
-      dark.push({x:lx,y:PY+0.09,z:lz,sx:llen+0.06,sy:0.18,sz:0.3,ry:lyaw});      // outer kerb
+    ringWalk(RING_IN+RING_W+0.35,7.0,function(lx,lz,lyaw,llen,corner,idx){
+      var dy=corner?((idx&1)?0.004:0.002):0;
+      dark.push({x:lx,y:PY+0.09+dy,z:lz,sx:llen,sy:0.18,sz:0.3,ry:lyaw});      // outer kerb
     });
     // the aerial widening: from the ring's outer edge out to the far side of
     // the 7.92 m band, so the whole 4.6 -> 12.52 zone D105.3 asks for is one
     // unobstructed hardstanding. Everything the yard puts down now starts past
     // its outer edge.
     var AER_IN=CORE_A+RING_IN+RING_W, AER_OUT=CORE_A+FACE_D+FIRE_STANDOFF+FIRE_LANE;
-    dark.push({x:CX+(AER_IN+AER_OUT)/2,y:PY+0.03,z:CZ,
-               sx:AER_OUT-AER_IN,sy:0.06,sz:CORE_B*2+8});
+    dark.push({x:CX+(AER_IN+AER_OUT)/2,y:PY+0.028,z:CZ,
+               sx:AER_OUT-AER_IN,sy:0.056,sz:CORE_B*2+8});
     for(var fl=-1;fl<=1;fl+=2){
       white.push({x:CX+(AER_IN+AER_OUT)/2,y:PY+0.065,z:CZ+fl*(CORE_B+3.6),
                   sx:AER_OUT-AER_IN-1.2,sy:0.03,sz:0.14});
@@ -1090,12 +1092,12 @@ CBZ.addLandmass(function(city){
           if(claimed(LX0-4,LX1,Math.min(a,b),Math.max(a,b)))break;
           var z0=Math.min(a,b), zc=(a+b)/2;
           slab.push(P(LX1-LX0,MOD,(LX0+LX1)/2,zc));
-          // the module's aisle runs out west to the feeder lane
-          slab.push(P(LX0-FX1+0.5,AISLE_W,(LX0+FX1)/2,z0+STALL_D+AISLE_W/2));
+          // the module's aisle butts cleanly between feeder lane FX1 and LX0
+          slab.push(P(LX0-FX1,AISLE_W,(LX0+FX1)/2,z0+STALL_D+AISLE_W/2));
           for(var c=0;c<=cols;c++){
             var x=LX0+c*STALL_W;
-            line.push(new THREE.BoxGeometry(0.12,0.02,STALL_D-0.3).translate(x,Y+0.01,z0+STALL_D/2));
-            line.push(new THREE.BoxGeometry(0.12,0.02,STALL_D-0.3).translate(x,Y+0.01,z0+MOD-STALL_D/2));
+            line.push(new THREE.BoxGeometry(0.12,0.015,STALL_D-0.3).translate(x,Y+0.0225,z0+STALL_D/2));
+            line.push(new THREE.BoxGeometry(0.12,0.015,STALL_D-0.3).translate(x,Y+0.0225,z0+MOD-STALL_D/2));
           }
           for(c=0;c<cols;c++){
             var sx=LX0+(c+0.5)*STALL_W;
@@ -1125,7 +1127,7 @@ CBZ.addLandmass(function(city){
         plat(LX0,zk-0.15,LX1,zk+0.15,0.15);
         // the walk from the lot to the venue's apron, on the arena's axis
         var wz0=zEdge-side*1, wz1=CZ+side*(R-2);
-        walk.push(P(5,Math.abs(wz1-wz0),CX,(wz0+wz1)/2,Y+0.005));
+        walk.push(P(5,Math.abs(wz1-wz0),CX,(wz0+wz1)/2,Y+0.02));
         if(CBZ.terrainFlattenUnder)CBZ.terrainFlattenUnder({name:"Ironjaw car park",minX:ROAD_X0+10,maxX:LX1+4,minZ:zlo-STRIP-2,maxZ:zhi+STRIP+2});
       }
       if(!slab.length)return;
@@ -1137,9 +1139,14 @@ CBZ.addLandmass(function(city){
         root.add(mesh);
         for(var i=0;i<geos.length;i++)geos[i].dispose();
       }
+      function decalMat(hex,factor,units){
+        var m=lm(hex).clone();
+        m.polygonOffset=true; m.polygonOffsetFactor=factor; m.polygonOffsetUnits=units;
+        return m;
+      }
       add(slab,lm(0x3c3f44));
-      add(line,lm(0xe2e2de));
-      add(walk,lm(0xa9a7a0));
+      add(line,decalMat(0xe2e2de,-1,-4),false);
+      add(walk,decalMat(0xa9a7a0,-1,-3),false);
       add(kerb,lm(0xb6b2a8));
       add(grass,lm(0x4e6a38));
       add(pole,lm(0x7d8186),true);

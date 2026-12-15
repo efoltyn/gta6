@@ -442,7 +442,7 @@
     // ---- THE SLAB, THE KERB, THE GATE -----------------------------------
     // (the walk surface is the slab's top; the asphalt mesh lies on it)
     K.lbox(0, (TOP - 0.35) / 2, 0, W, TOP + 0.35, D, 0, { plat: true, noVis: true });
-    K.lbox(0, (TOP - 0.012 - 0.35) / 2, 0, W, TOP - 0.012 + 0.35, D, EDGE, { nb: true });
+    K.lbox(0, (TOP - 0.02 - 0.35) / 2, 0, W, TOP - 0.02 + 0.35, D, EDGE, { nb: true });
     const KB = 0.2, KH = 0.12;
     const kerbU = function (u0, u1, z) { if (u1 - u0 > 0.02) ubox((u0 + u1) / 2, TOP + KH / 2, z, u1 - u0, KH, KB, KERB, { nb: true }); };
     kerbU(-W / 2, ex0 - 0.45, zf + KB / 2);
@@ -450,10 +450,10 @@
     kerbU(-W / 2, W / 2, zb - KB / 2);
     for (const s of [-1, 1]) ubox(s * (W / 2 - KB / 2), TOP + KH / 2, 0, KB, KH, D - 2 * KB, KERB, { nb: true });
     // the kerb dropped at the gate: its ends ramp down to the apron
-    for (const e of [ex0 - 0.225, ex1 + 0.225]) ubox(e, TOP + 0.03, zf + KB / 2, 0.45, 0.06, KB, KERB, { nb: true });
+    for (const e of [ex0 - 0.225, ex1 + 0.225]) ubox(e, TOP + 0.04, zf + KB / 2, 0.45, 0.05, KB, KERB, { nb: true });
     // the apron: concrete from the footway over the verge into the lot
     const apZ1 = zf + 0.9;
-    ubox((ex0 + ex1) / 2, (TOP - 0.25) / 2 + 0.002, (zLine + apZ1) / 2, ex1 - ex0 + 0.9, TOP + 0.25, apZ1 - zLine, PAVE, { plat: true, nb: true });
+    ubox((ex0 + ex1) / 2, (TOP + 0.015 - 0.25) / 2, (zLine + apZ1) / 2, ex1 - ex0 + 0.9, TOP + 0.015 + 0.25, apZ1 - zLine, PAVE, { plat: true, nb: true });
 
     // ---- THE PLAN OF IT ----------------------------------------------------
     const BW = 2.75, BD = 5.8, AISLE = 6.5, GAP = 0.6;
@@ -491,33 +491,33 @@
       }
     }
     if (late()) yield 0;
-    const PY = TOP + 0.008, LW = 0.1;
+    const PY = TOP + 0.016, LW = 0.1;
     const lineU = function (u, z0, z1, rgb) { SF.quad(Math.min(X(u - LW / 2), X(u + LW / 2)), Math.max(X(u - LW / 2), X(u + LW / 2)), z0, z1, PY, rgb || LINE); };
     const lineZ = function (u0, u1, z, rgb) { SF.quad(Math.min(X(u0), X(u1)), Math.max(X(u0), X(u1)), z - LW / 2, z + LW / 2, PY, rgb || LINE); };
     const stops = [];
     // the display row: the display line along its head, a line between bays
     if (nF) {
       lineZ(fStart, fStart + nF * BW, zF0);
-      for (let i = 0; i <= nF; i++) lineU(fStart + i * BW, zF0, zF1 - 0.5);
+      for (let i = 0; i <= nF; i++) lineU(fStart + i * BW, zF0 + LW / 2, zF1 - 0.5);
       for (let i = 0; i < nF; i++) stops.push([fStart + (i + 0.5) * BW, zF0 + 0.35]);
     }
     if (backRow) {
       if (nB) {
         lineZ(bStart, bStart + nB * BW, zB1);
-        for (let i = 0; i <= nB; i++) lineU(bStart + i * BW, zB0 + 0.5, zB1);
+        for (let i = 0; i <= nB; i++) lineU(bStart + i * BW, zB0 + 0.5, zB1 - LW / 2);
         for (let i = 0; i < nB; i++) stops.push([bStart + (i + 0.5) * BW, zB1 - 0.35]);
       }
       // the customer bays, in yellow
       lineZ(cust0, cust1, zB1, LINE_Y);
-      for (let i = 0; i <= 2; i++) lineU(cust0 + i * BW, zB0 + 0.5, zB1, LINE_Y);
+      for (let i = 0; i <= 2; i++) lineU(cust0 + i * BW, zB0 + 0.5, zB1 - LW / 2, LINE_Y);
       for (let i = 0; i < 2; i++) stops.push([cust0 + (i + 0.5) * BW, zB1 - 0.35]);
     }
     // the way in: two arrows down the gate lane, in and out
     const gu = (ex0 + ex1) / 2;
     for (const s of [-1, 1]) {
       const uc = gu + s * (ex1 - ex0) / 4, z0 = zf + 1.6, z1 = zf + 3.6;
-      lineU(uc, z0, z1);
       const tip = s > 0 ? z1 : z0;
+      lineU(uc, s > 0 ? z0 : z0 + 0.12, s > 0 ? z1 - 0.12 : z1);
       SF.quad(Math.min(X(uc - 0.35), X(uc + 0.35)), Math.max(X(uc - 0.35), X(uc + 0.35)), tip - (s > 0 ? 0.12 : 0), tip + (s > 0 ? 0 : 0.12), PY, LINE);
     }
     for (const st of stops) ubox(st[0], TOP + 0.06, st[1], 1.7, 0.12, 0.15, KERB, { nb: true });

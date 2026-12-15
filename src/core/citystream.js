@@ -790,6 +790,60 @@
     const L = CBZ.streamStats.adds || (CBZ.streamStats.adds = []);
     if (L.length < 60) L.push([how, Math.round(d), job.name || "?"]);
   }
+  function isBldDown(b) {
+    if (!b) return false;
+    const g = b.group;
+    const rb = g && g.userData && g.userData.bld;
+    if (CBZ.isBuildingDown) {
+      if (CBZ.isBuildingDown(null, b)) return true;
+      if (rb && rb !== b && CBZ.isBuildingDown(null, rb)) return true;
+    }
+    if (b._tornDown || b.fallen) return true;
+    if (rb && (rb._tornDown || rb.fallen)) return true;
+    if (g && g.userData && (g.userData._cbzDown || g.userData._cbzGroupHidden)) return true;
+    if (g && !g.visible && !g._cbzFarcullHid) return true;
+    return false;
+  }
+  function bldFromRef(ref) {
+    for (let p = ref, n = 0; p && n < 8; p = p.parent, n++) {
+      const ud = p.userData;
+      if (!ud) continue;
+      if (ud._cbzDown || ud._cbzGroupHidden) return { _tornDown: true };
+      if (ud.bld) return ud.bld;
+    }
+    return null;
+  }
+  function isStreamObjDown(o) {
+    if (!o) return false;
+    const ud = o.userData;
+    if (ud) {
+      if (ud._cbzDown || ud._cbzGroupHidden) return true;
+      if (ud.bld && isBldDown(ud.bld)) return true;
+    }
+    return false;
+  }
+  function collectDownFromObj(o, deadCols, deadPlats, deadLos) {
+    const addB = function (b) {
+      if (!b) return;
+      for (const c of b.colliders || []) deadCols.add(c);
+      for (const p of b.platforms || []) deadPlats.add(p);
+      for (const m of b.losMeshes || []) deadLos.add(m);
+      for (const gp of b.windows || []) if (gp && gp.col) deadCols.add(gp.col);
+      for (const dr of b.doors || []) if (dr && dr.col) deadCols.add(dr.col);
+    };
+    const visit = function (node) {
+      if (!node) return;
+      if (isStreamObjDown(node)) {
+        node.visible = false;
+        if (CBZ.batchHideGroup) { try { CBZ.batchHideGroup(node); } catch (e) {} }
+        if (node.userData && node.userData.bld) addB(node.userData.bld);
+        return;
+      }
+      const ch = node.children;
+      if (ch && ch.length) for (let i = 0; i < ch.length; i++) visit(ch[i]);
+    };
+    visit(o);
+  }
   function unpark(job) {
     noteAdd(job, "unpark");
     // A boot-pruned cell unparked before afterBoot's streamCompactParked ran
@@ -816,22 +870,38 @@
       }
       job._needsBatch = false;
     }
+    const deadCols = new Set(), deadPlats = new Set(), deadLos = new Set();
     for (const it of job.objs) {
       expandTree(it.o);
       if (it.parent) it.parent.add(it.o);
-      if (CBZ.farcullAdopt) CBZ.farcullAdopt(it.o);
-      if (CBZ.metroBuiltOnAttach) CBZ.metroBuiltOnAttach(it.o);
+      collectDownFromObj(it.o, deadCols, deadPlats, deadLos);
+      if (CBZ.farcullAdopt && !isStreamObjDown(it.o)) CBZ.farcullAdopt(it.o);
+      if (CBZ.metroBuiltOnAttach && !isStreamObjDown(it.o)) CBZ.metroBuiltOnAttach(it.o);
     }
     const inSync = CBZ.colliderAddMany && CBZ.colliderGridInSync && CBZ.colliderGridInSync();
     // a collider its owner had TAKEN OUT while the job was built (`_out`: an
-    // open door, interior_programs.js) stays out: re-attaching all of them
-    // put a solid body back in every doorway left open when the player left
-    const cols = job.cols.filter(function (c) { return !c._out; });
+    // open door, interior_programs.js) stays out, and any collider belonging to
+    // a demolished/down building stays out.
+    const cols = job.cols.filter(function (c) {
+      if (!c || c._out || deadCols.has(c)) return false;
+      if (c.ref) { const rb = bldFromRef(c.ref); if (rb && isBldDown(rb)) return false; }
+      return true;
+    });
     if (inSync) CBZ.colliderAddMany(cols); else for (const c of cols) CBZ.colliders.push(c);
-    for (const p of job.plats) (CBZ.platforms = CBZ.platforms || []).push(p);
+    for (const p of job.plats) {
+      if (!p || deadPlats.has(p)) continue;
+      if (p.ref) { const rb = bldFromRef(p.ref); if (rb && isBldDown(rb)) continue; }
+      (CBZ.platforms = CBZ.platforms || []).push(p);
+    }
     if (job.los && CBZ.losBlockers) {
-      if (CBZ.losAdd) { for (const m of job.los) CBZ.losAdd(m); }
-      else { for (const m of job.los) CBZ.losBlockers.push(m); }
+      const keepLos = function (m) {
+        if (!m || deadLos.has(m) || isStreamObjDown(m)) return false;
+        const rb = bldFromRef(m);
+        if (rb && isBldDown(rb)) return false;
+        return true;
+      };
+      if (CBZ.losAdd) { for (const m of job.los) if (keepLos(m)) CBZ.losAdd(m); }
+      else { for (const m of job.los) if (keepLos(m)) CBZ.losBlockers.push(m); }
       job.los = null;
     }
     job.state = "built";

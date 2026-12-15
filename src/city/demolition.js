@@ -787,6 +787,13 @@
     }
     // 4) the lot's obligations pause while it's a hole in the ground
     lot.demolished = true;
+    b._tornDown = true;
+    const realB = b.group && b.group.userData && b.group.userData.bld;
+    if (realB && realB !== b) realB._tornDown = true;
+    if (CBZ.markBuildingDown) {
+      CBZ.markBuildingDown(lot, b);
+      if (realB && realB !== b) CBZ.markBuildingDown(lot, realB);
+    }
     if (CBZ.stairs) CBZ.stairs.setOwnerActive(b, false);   // no AI routes up a building that is rubble
     suspendAir(b);             // the pad/hangar go with the building (see DEMO_LANDMARKS)
     if (b.home) { b.home._demoListed = b.home.listed; b.home.listed = false; }
@@ -836,6 +843,12 @@
     if (CBZ.debris) { try { CBZ.debris.clear(rec.k); } catch (e) {} }
     lot.demolished = false;
     b._tornDown = false;             // its colliders/platforms/LOS are re-seated below
+    const realB = b.group && b.group.userData && b.group.userData.bld;
+    if (realB && realB !== b) realB._tornDown = false;
+    if (CBZ.clearBuildingDown) {
+      CBZ.clearBuildingDown(lot, b);
+      if (realB && realB !== b) CBZ.clearBuildingDown(lot, realB);
+    }
     if (CBZ.stairs) CBZ.stairs.setOwnerActive(b, true);
     restoreAir(b);             // the rebuild calendar gives the pad/hangar back
     // whatever of the cut building still stood goes, and the pooled trim and

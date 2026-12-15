@@ -4219,6 +4219,10 @@
         const bx = rcx + onx * Math.min(maxOff, Math.max(1.0, (Math.abs(onx) > 0.5 ? slabHW : slabHD) * 0.45));
         const bz = rcz + onz * Math.min(maxOff, Math.max(1.0, (Math.abs(onz) > 0.5 ? slabHD : slabHW) * 0.45));
         const buildRoofBoard = function () {
+          const rb = b && b.group && b.group.userData && b.group.userData.bld;
+          if ((CBZ.isBuildingDown && (CBZ.isBuildingDown(lot, b) || (rb && rb !== b && CBZ.isBuildingDown(lot, rb)))) ||
+              (lot && lot.demolished) || (b && (b._tornDown || b.fallen)) || (rb && (rb._tornDown || rb.fallen)) ||
+              (b && b.group && ((b.group.userData && b.group.userData._cbzDown) || (!b.group.visible && !b.group._cbzFarcullHid)))) return;
           const bg = new THREE.Group();
           bg.position.set(bx, roofY, bz);
           bg.rotation.y = Math.atan2(onx, onz);
@@ -4852,4 +4856,12 @@
       return 0xffe0a0;
     }
   };
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (_lot, b, realB) {
+    for (const bb of [b, realB]) {
+      if (!bb || !bb._roofExtras) continue;
+      for (let i = 0; i < bb._roofExtras.length; i++) {
+        if (bb._roofExtras[i]) bb._roofExtras[i].visible = false;
+      }
+    }
+  });
 })();

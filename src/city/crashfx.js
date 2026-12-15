@@ -1310,6 +1310,64 @@
       bounds: { horiz: g.horiz, minU: g.minU != null ? g.minU : -1e9, maxU: g.maxU != null ? g.maxU : 1e9, top: g.y1 },
     });
   };
+  CBZ.sootClearInBox = function (x0, x1, y0, y1, z0, z1) {
+    let cleared = 0;
+    if (sootMeshes) {
+      const pairs = [[sootRing, sootMeshes[0]], [sootSplash, sootMeshes[1]]];
+      for (let pi = 0; pi < pairs.length; pi++) {
+        const L = pairs[pi][0], im = pairs[pi][1];
+        if (!L || !im) continue;
+        let dirty = false;
+        for (let i = L.live.length - 1; i >= 0; i--) {
+          const s = L.live[i];
+          if (s.x >= x0 && s.x <= x1 && s.y >= y0 && s.y <= y1 && s.z >= z0 && s.z <= z1) {
+            im.setMatrixAt(s.slot, ZERO_M);
+            dirty = true;
+            L.remove(s);
+            cleared++;
+          }
+        }
+        if (dirty) im.instanceMatrix.needsUpdate = true;
+      }
+    }
+    for (let i = scars.length - 1; i >= 0; i--) {
+      const sc = scars[i], p = sc && sc.mesh && sc.mesh.position;
+      if (p && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1 && p.z >= z0 && p.z <= z1) {
+        scene.remove(sc.mesh);
+        if (sc.mat) sc.mat.dispose();
+        scars.splice(i, 1);
+        cleared++;
+      }
+    }
+    for (let i = wounds.length - 1; i >= 0; i--) {
+      const w = wounds[i];
+      if (w && w.x >= x0 && w.x <= x1 && w.y >= y0 && w.y <= y1 && w.z >= z0 && w.z <= z1) {
+        wounds.splice(i, 1);
+        cleared++;
+      }
+    }
+    if (markMeshes) {
+      for (let i = marks.live.length - 1; i >= 0; i--) {
+        const m = marks.live[i];
+        if (m && m.gy > y0 + 1.0 && m.gy <= y1 && m.x >= x0 && m.x <= x1 && m.z >= z0 && m.z <= z1) {
+          const im = markMeshes[m.variant & 3];
+          if (im) { im.setMatrixAt(m.slot, ZERO_M); im.instanceMatrix.needsUpdate = true; }
+          marks.remove(m);
+          cleared++;
+        }
+      }
+    }
+    for (let i = scorches.length - 1; i >= 0; i--) {
+      const sc = scorches[i], p = sc && sc.mesh && sc.mesh.position;
+      if (p && p.y > y0 + 1.0 && p.y <= y1 && p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1) {
+        scene.remove(sc.mesh);
+        if (sc.mat) sc.mat.dispose();
+        scorches.splice(i, 1);
+        cleared++;
+      }
+    }
+    return cleared;
+  };
 
   /* CBZ.blastSurfaceMark(hit, dir, power) — what a rocket leaves on the face it
      burst against and that HELD: a soot splash (variant 1 of the soot sheet,
@@ -2466,6 +2524,10 @@
     if (!box || !mat || !CBZ.debris) return { pieces: 0, kept: 0, volume: 0 };
     const w = box.maxX - box.minX, h = box.maxY - box.minY, d = box.maxZ - box.minZ;
     if (!(w > 0.02 && h > 0.02 && d > 0.005)) return { pieces: 0, kept: 0, volume: 0 };
+    const bx0 = box.minX - 0.15, bx1 = box.maxX + 0.15, by0 = box.minY - 0.15, by1 = box.maxY + 0.15, bz0 = box.minZ - 0.15, bz1 = box.maxZ + 0.15;
+    if (CBZ.sootClearInBox) CBZ.sootClearInBox(bx0, bx1, by0, by1, bz0, bz1);
+    if (CBZ.bulletHolesClearInBox) CBZ.bulletHolesClearInBox(bx0, bx1, by0, by1, bz0, bz1);
+    if (CBZ.crackClearInBox) CBZ.crackClearInBox(bx0, bx1, by0, by1, bz0, bz1);
     const r = CBZ.debris.shatterBox(box, mat, {
       at: o.at || null, dir: { x: o.nx || 0, y: 0.15, z: o.nz || 0 },
       power: Math.max(0.6, Math.min(3, o.power || 1.4)),

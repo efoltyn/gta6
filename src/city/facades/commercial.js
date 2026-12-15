@@ -174,7 +174,9 @@
       // ---- 3. the roof ---------------------------------------------------
       for (const f of F.flanks(ctx)) F.box(ctx, f, 0, (rTop + parTop) / 2, f.span + 0.24, parTop - rTop, 0.3, PANEL, -0.15);
       for (const f of F.faces(ctx)) F.box(ctx, f, 0, parTop + 0.05, f.span + 0.4, 0.1, 0.46, ALU, -0.2);
-      for (const p of roofSpots(ctx)) rtu(ctx, F, p.x, p.z, rTop, p.alongX, 0xb9bcbf);
+      if (!ctx.openRoof) {
+        for (const p of roofSpots(ctx)) rtu(ctx, F, p.x, p.z, rTop, p.alongX, 0xb9bcbf);
+      }
       // the corners finished in a dark aluminium angle, grade to coping
       F.corners(ctx, (parTop + BASEH) / 2, parTop - BASEH, 0.18, 0.1, DARK);
     },
@@ -305,7 +307,7 @@
          raised MONITOR along its length, glazed both sides (steel sash
          between posts), a flat steel cap over it. An upblast fan for the
          spray booth and the exhaust stack stand clear of it. */
-      {
+      if (!ctx.openRoof) {
         const R = F.roof(ctx), y0 = rTop;
         const alongX = R.w >= R.d;
         const ML = (alongX ? R.w : R.d) * 0.62, MW = Math.min(3.2, (alongX ? R.d : R.w) * 0.2), MH = 1.25;

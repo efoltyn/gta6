@@ -168,6 +168,10 @@
       deck: function (t) { return K.deckMat(t); },
       glass: function () { return K.glassMat(0.38); },
       paint: function (hex) { return lam("p" + hex, hex); },
+      decal: function (hex, factor, units) {
+        const f = factor == null ? -1 : factor, u = units == null ? -4 : units;
+        return lam("d" + hex + "|" + f + "|" + u, hex, { polygonOffset: true, polygonOffsetFactor: f, polygonOffsetUnits: u });
+      },
       glow: function (hex, ei) { return lam("g" + hex + "|" + ei, hex, { emissive: hex, emissiveIntensity: ei == null ? 0.6 : ei }); },
     };
   }
@@ -276,9 +280,9 @@
     const body = o.body || 0xe8d3b0, trimC = o.trim || 0x8a4a2e, doorC = o.door || 0x2f6a6e;
     const yS = SLAB;
 
-    // slab + the walkway in front of it
+    // slab + the walkway in front of it (butted cleanly between slab and kerb)
     F.box("conc", (XO0 + XR1) / 2, SLAB / 2, (ZF + ZB) / 2, XR1 - XO0 + 0.3, SLAB, ZB - ZF + 0.3);
-    F.box("conc", (XO0 + XR1) / 2, SLAB / 2, ZF - 1.25, XR1 - XO0 + 0.3, SLAB, 2.5);
+    F.box("conc", (XO0 + XR1) / 2, SLAB / 2, ZF - 1.315, XR1 - XO0 + 0.3, SLAB, 2.33);
     F.box("concDk", (XO0 + XR1) / 2, 0.075, ZF - 2.55, XR1 - XO0 + 0.4, 0.15, 0.14);      // kerb edge
     F.plat(XO0 - 0.15, XR1 + 0.15, ZF - 2.5, ZB + 0.15, SLAB);
 
@@ -304,7 +308,7 @@
       for (const xx of [XO0 + 0.6, XO0 + 2.25, XO0 + 3.9, XO0 + 6.0, (XO0 + 6.0 + XO1 - 0.6) / 2, XO1 - 0.6]) F.box("trim", xx, yS + 1.525, ZF - 0.04, 0.08, 1.75, 0.12);
       F.box("trim", (XO0 + XO1) / 2, yS + 2.38, ZF - 0.04, XO1 - XO0 - 1.0, 0.08, 0.12);
       F.box("trim", (XO0 + XO1) / 2, yS + 0.68, ZF - 0.08, XO1 - XO0 - 1.0, 0.06, 0.2);
-      F.box("tileF", (XO0 + XO1) / 2, yS + 0.006, (ZF + ZB) / 2, XO1 - XO0 - 0.2, 0.012, ZB - ZF - 0.2);
+      F.box("tileF", (XO0 + XO1) / 2, yS + 0.02, (ZF + ZB) / 2, XO1 - XO0 - 0.2, 0.01, ZB - ZF - 0.2);
       // a glazed office door, propped open
       doorX(F, XO0 + 4.4, ZF, 1.1, 2.25, 1.35, 1, "door", "trim", "metal", yS);
       // reception counter across the room, with a flap at the end
@@ -410,8 +414,8 @@
       F.box("cover" + (i % 3), wx1 - 0.55, yS + 0.72, ZF + 0.95, 0.55, 0.55, 0.08);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) F.box("woodDk", wx1 - 0.55 + sx * 0.23, yS + 0.19, ZF + 0.7 + sz * 0.23, 0.04, 0.38, 0.04);
       // carpet in the room, tile in the bathroom
-      F.box("carpet" + (i % 2), mx, yS + 0.006, (ZF + bz) / 2, RW - 0.16, 0.012, bz - ZF - 0.12);
-      F.box("tileF", mx, yS + 0.006, (bz + ZB) / 2, RW - 0.16, 0.012, ZB - bz - 0.12);
+      F.box("carpet" + (i % 2), mx, yS + 0.02, (ZF + bz) / 2, RW - 0.16, 0.01, bz - ZF - 0.12);
+      F.box("tileF", mx, yS + 0.02, (bz + ZB) / 2, RW - 0.16, 0.01, ZB - bz - 0.12);
       // the ceiling light
       F.cyl("bulb", mx, yS + WH - 0.05, (ZF + bz) / 2, 0.18, 0.18, 0.05, 12);
       beds.push(F.wp(bedX, yS, bedZ));
@@ -475,7 +479,7 @@
       F.box("asphalt", (XO0 + XR1) / 2, 0.02, (pz0 + pz1) / 2, XR1 - XO0 + 4, 0.04, pz1 - pz0);
       for (let i = 0; i <= ROOMS + 2; i++) {
         const x = XO0 + 0.2 + i * (XR1 - XO0 - 0.2) / (ROOMS + 2);
-        F.box("line", x, 0.045, pz1 - 2.8, 0.12, 0.01, 5.4);
+        F.box("line", x, 0.060, pz1 - 2.8, 0.12, 0.01, 5.4);
       }
       for (let i = 0; i < ROOMS + 2; i++) {
         const x = XO0 + 0.2 + (i + 0.5) * (XR1 - XO0 - 0.2) / (ROOMS + 2);
@@ -506,12 +510,12 @@
 
     const mats = {
       wall: L.plaster(body), wallIn: L.plaster(0xd9d2c2), trim: L.paint(trimC), door: L.paint(doorC),
-      conc: L.conc(0x9a958c), concDk: L.conc(0x7d786f), asphalt: L.paint(0x3d3c3a), line: L.paint(0xe9e4d4),
+      conc: L.conc(0x9a958c), concDk: L.conc(0x7d786f), asphalt: L.decal(0x3d3c3a, -1, -2), line: L.decal(0xe9e4d4, -1, -4),
       glass: L.glass(), frost: L.lam("frost", 0xc9d4d6, { transparent: true, opacity: 0.85 }),
       metal: L.steel(0xb8bcbf), steelLt: L.steel(0xd8dadb), dark: L.paint(0x26282a), brass: L.paint(0xb08d3c),
       wood: L.wood(0x8a6440), woodDk: L.wood(0x4f3a28), top: L.paint(0xc9b99a),
       china: L.paint(0xf1f0ea), water: L.lam("water", 0x8fb7c2), mirror: L.paint(0x9fb1b8),
-      carpet0: L.paint(0x6b5a48), carpet1: L.paint(0x5a6250), tileF: L.paint(0xcfc8b8),
+      carpet0: L.decal(0x6b5a48, -1, -3), carpet1: L.decal(0x5a6250, -1, -3), tileF: L.decal(0xcfc8b8, -1, -3),
       sheet: L.paint(0xf2efe7), cover0: L.paint(0x8a3b34), cover1: L.paint(0x2f5a6b), cover2: L.paint(0x6b6a3a),
       curtain0: L.paint(0xb8743c), curtain1: L.paint(0x5d7f86), curtain2: L.paint(0x9b8a4f), curtain3: L.paint(0xe4e0d6),
       shade: L.lam("shade", 0xf0e2c4, { side: THREE.DoubleSide, emissive: 0x6b5a3a, emissiveIntensity: 0.4 }),
@@ -732,8 +736,8 @@
       F.box("steelDk", -7.3, yS + 1.07, ZK + 0.4, 0.8, 2.1, 0.05, 1.2);              // its door, ajar
     }
     // ---- floor: a checker tile on the public side, quarry tile in the kitchen
-    F.box("checker", 0, yS + 0.005, (-HD + ZK) / 2, HW * 2 - 0.3, 0.01, ZK + HD - 0.2);
-    F.box("quarry", 0, yS + 0.005, (ZK + HD) / 2, HW * 2 - 0.3, 0.01, HD - ZK - 0.2);
+    F.box("checker", 0, yS + 0.02, (-HD + ZK) / 2, HW * 2 - 0.3, 0.01, ZK + HD - 0.2);
+    F.box("quarry", 0, yS + 0.02, (ZK + HD) / 2, HW * 2 - 0.3, 0.01, HD - ZK - 0.2);
     // ceiling, pendant lights over the counter
     F.box("ceiling", 0, yS + WH - 0.02, 0, HW * 2, 0.04, HD * 2);
     for (let k = 0; k < 5; k++) {
@@ -762,17 +766,17 @@
     }
     // ---- out front: a short car park
     F.box("asphalt", 0, 0.02, -HD - 5.0, HW * 2 + 6, 0.04, 7);
-    for (let k = 0; k <= 8; k++) { if (k === 4) continue; F.box("line", -HW - 2 + k * (HW * 2 + 4) / 8, 0.045, -HD - 6.3, 0.12, 0.01, 4.2); }
+    for (let k = 0; k <= 8; k++) { if (k === 4) continue; F.box("line", -HW - 2 + k * (HW * 2 + 4) / 8, 0.060, -HD - 6.3, 0.12, 0.01, 4.2); }
     const mats = {
       steel: L.steel(0xc7ccd0), steelDk: L.steel(0x7b8186), chrome: L.steel(0xe4e7ea), red: L.paint(0xb8272b),
       glass: L.glass(), glassC: L.lam("glassC", 0xcfe0e6, { transparent: true, opacity: 0.35 }),
-      conc: L.conc(0x9a958c), tile: L.paint(0xe8e2d2), checker: L.paint(0xd9d4c8), quarry: L.paint(0x8e4a36),
+      conc: L.conc(0x9a958c), tile: L.paint(0xe8e2d2), checker: L.decal(0xd9d4c8, -1, -3), quarry: L.decal(0x8e4a36, -1, -3),
       formica: L.paint(0xd5ccb4), counter: L.paint(0x8a2f2e), vinyl: L.paint(0xb8282c), vinylDk: L.paint(0x5d1b1d),
       dark: L.paint(0x24262a), menuTxt: L.paint(0xe9e4cf), paper: L.paint(0xf4f1e6), coffee: L.paint(0x3b2416),
       pie: L.paint(0xc68a45), mirror: L.paint(0x9fb1b8), oil: L.paint(0xb88a2c), china: L.paint(0xf1f0ea), wood: L.wood(0x9a7048),
       box1: L.paint(0xb39467), box2: L.paint(0x8b6b46), ceiling: L.paint(0xf0ebde),
       glowW: L.glow(0xfff0cf, 0.7), roof: L.steel(0xaeb4b8), signBox: L.paint(0x2a2c30), glowR: L.glow(0xe94c3c, 0.5),
-      asphalt: L.paint(0x3d3c3a), line: L.paint(0xe9e4d4),
+      asphalt: L.decal(0x3d3c3a, -1, -2), line: L.decal(0xe9e4d4, -1, -4),
     };
     const grp = F.finish(mats, { glass: false, glassC: false, line: false, asphalt: false, checker: false, quarry: false, ceiling: false });
     return {

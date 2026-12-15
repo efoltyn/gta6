@@ -343,7 +343,9 @@
       const R = R_CITY * 0.95;
       const geo = new THREE.CircleGeometry(R, 72);
       geo.rotateX(-Math.PI / 2);
-      const m = new THREE.Mesh(geo, cm(0x35383d));
+      const roadMat = cm(0x35383d).clone();
+      roadMat.polygonOffset = true; roadMat.polygonOffsetFactor = 0.25; roadMat.polygonOffsetUnits = 1;
+      const m = new THREE.Mesh(geo, roadMat);
       m.position.y = 0.04;
       m.receiveShadow = true;
       root.add(m);
@@ -351,10 +353,12 @@
 
       // lane paint: one instanced strip per avenue, both axes, 1 draw call
       const nx = GRID_N + 1;
-      const im = new THREE.InstancedMesh(
-        bg(1.4, 0.04, PITCH * GRID_N),
-        cm(0xd8cfa8, { emissive: 0x2a2413, ei: 0.4 }),
-        nx * 2);
+      const pGeo = new THREE.PlaneGeometry(1.4, PITCH * GRID_N);
+      pGeo.rotateX(-Math.PI / 2);
+      const pMat = cm(0xd8cfa8, { emissive: 0x2a2413, ei: 0.4 }).clone();
+      pMat.polygonOffset = true; pMat.polygonOffsetFactor = -1; pMat.polygonOffsetUnits = -3;
+      const im = new THREE.InstancedMesh(pGeo, pMat, nx * 2);
+      im.castShadow = false;
       const mtx = new THREE.Matrix4();
       const qI = new THREE.Quaternion();
       const qR = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
@@ -373,8 +377,8 @@
         // drawn on the desert, visible from the air.
         const half = off ? 0 : Math.sqrt(Math.max(0, R * R - p * p));
         s.set(1, 1, (half * 2) / FULL);
-        mtx.compose(off ? away : v.set(p, 0.08, 0), qI, s); im.setMatrixAt(k++, mtx);
-        mtx.compose(off ? away : v.set(0, 0.08, p), qR, s); im.setMatrixAt(k++, mtx);
+        mtx.compose(off ? away : v.set(p, 0.06, 0), qI, s); im.setMatrixAt(k++, mtx);
+        mtx.compose(off ? away : v.set(0, 0.075, p), qR, s); im.setMatrixAt(k++, mtx);
       }
       im.instanceMatrix.needsUpdate = true;
       im.frustumCulled = false;
@@ -470,7 +474,9 @@
     (function buildPark() {
       const g = new THREE.CircleGeometry(park.r, 56);
       g.rotateX(-Math.PI / 2);
-      const disc = new THREE.Mesh(g, cm(0x4e6b38));
+      const discMat = cm(0x4e6b38).clone();
+      discMat.polygonOffset = true; discMat.polygonOffsetFactor = 0.25; discMat.polygonOffsetUnits = 1;
+      const disc = new THREE.Mesh(g, discMat);
       disc.position.set(park.x, 0.12, park.z);
       disc.receiveShadow = true;
       root.add(disc);
@@ -480,6 +486,7 @@
       pg.rotateX(-Math.PI / 2);
       const pond = new THREE.Mesh(pg, new THREE.MeshLambertMaterial({
         color: 0x2f6f86, transparent: true, opacity: 0.9, emissive: 0x102a33, emissiveIntensity: 0.5,
+        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
       }));
       pond.position.set(park.x + park.r * 0.22, 0.16, park.z - park.r * 0.18);
       root.add(pond);
@@ -488,8 +495,11 @@
       // path ring
       const ring = new THREE.RingGeometry(park.r * 0.62, park.r * 0.68, 48, 1);
       ring.rotateX(-Math.PI / 2);
-      const path = new THREE.Mesh(ring, cm(0xa8977a));
-      path.position.set(park.x, 0.17, park.z);
+      const pathMat = cm(0xa8977a).clone();
+      pathMat.polygonOffset = true; pathMat.polygonOffsetFactor = -1; pathMat.polygonOffsetUnits = -3;
+      const path = new THREE.Mesh(ring, pathMat);
+      path.position.set(park.x, 0.18, park.z);
+      path.castShadow = false; path.receiveShadow = true;
       root.add(path);
 
       /* ---- TREES. The engine's own, when the engine's own are loaded.

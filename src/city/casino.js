@@ -404,12 +404,41 @@
   //  counter stands, plus the colliders/seats/staff that must exist while
   //  you are elsewhere. Nothing is drawn here.
   // ============================================================
+  function isCasinoDown(lot) {
+    if (!lot) return false;
+    const b = lot.building;
+    const g0 = b && b.group;
+    const rb = g0 && g0.userData && g0.userData.bld;
+    if (CBZ.isBuildingDown) {
+      if (CBZ.isBuildingDown(lot, b)) return true;
+      if (rb && rb !== b && CBZ.isBuildingDown(lot, rb)) return true;
+    }
+    if (lot.demolished) return true;
+    if (b && (b._tornDown || b.fallen)) return true;
+    if (rb && (rb._tornDown || rb.fallen)) return true;
+    if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
+    if (g0 && !g0.visible && !g0._cbzFarcullHid) return true;
+    return false;
+  }
+  function dropCasinoCols(cols) {
+    if (!cols || !cols.length || !CBZ.colliders) return;
+    const set = new Set(cols);
+    if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(set);
+    else {
+      const C = CBZ.colliders;
+      let w = 0;
+      for (let i = 0; i < C.length; i++) if (!set.has(C[i])) C[w++] = C[i];
+      C.length = w;
+      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    }
+    cols.length = 0;
+  }
   function layoutInterior(lot) {
     const b = lot.building;
-    if (!b || !b.w || !b.d) return 0;
+    if (!b || !b.w || !b.d || isCasinoDown(lot)) return 0;
     const F = frameOf(lot);
     if (F.hDeep < 4 || F.hTan < 3.5) return 0;
-    const L = { F: F, tables: [], slots: [], stools: [], bar: null, cage: null, boh: null, lamps: [] };
+    const L = { F: F, tables: [], slots: [], stools: [], bar: null, cage: null, boh: null, lamps: [], cols: [] };
     const occ = [];
     const take = function (l0, l1, d0, d1) { occ.push([Math.min(l0, l1), Math.max(l0, l1), Math.min(d0, d1), Math.max(d0, d1)]); };
     const free = function (l0, l1, d0, d1) {
@@ -424,7 +453,9 @@
     };
     const collide = function (l0, l1, d0, d1, y1) {
       const a = W(F, l0, d0), q = W(F, l1, d1);
-      if (CBZ.colliders) CBZ.colliders.push({ minX: Math.min(a.x, q.x), maxX: Math.max(a.x, q.x), minZ: Math.min(a.z, q.z), maxZ: Math.max(a.z, q.z), y0: 0, y1: F.ff + y1 });
+      const c = { minX: Math.min(a.x, q.x), maxX: Math.max(a.x, q.x), minZ: Math.min(a.z, q.z), maxZ: Math.max(a.z, q.z), y0: 0, y1: F.ff + y1 };
+      L.cols.push(c);
+      if (CBZ.colliders) CBZ.colliders.push(c);
     };
     const seat = function (lat, dep, dLat, dDep, h) {
       const p = W(F, lat, dep);
@@ -562,6 +593,7 @@
           y0: F.slab, y1: F.slab + DOOR_H, door: true,
         };
         if (CBZ.colliderAdd) CBZ.colliderAdd(dCol); else if (CBZ.colliders) CBZ.colliders.push(dCol);
+        L.cols.push(dCol);
         const root = (b && b.group && b.group.parent) || (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
         bohDoorId = "casino-boh:" + Math.round(dp.x * 10) + ":" + Math.round(dp.z * 10);
         const doorIdRef = bohDoorId;
@@ -1108,6 +1140,8 @@
       const c = { minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minZ: Math.min(a.z, b.z), maxZ: Math.max(a.z, b.z), y0: y0, y1: yT, grille: true, noStep: true };
       if (extra) Object.assign(c, extra);
       if (CBZ.colliderAdd) CBZ.colliderAdd(c); else CBZ.colliders.push(c);
+      if (lot._casinoLay && lot._casinoLay.cols) lot._casinoLay.cols.push(c);
+      else (lot._casinoCols || (lot._casinoCols = [])).push(c);
       return c;
     };
     const zf = D / 2 - 0.05;
@@ -1137,6 +1171,8 @@
     const col = { minX: p.x - (runAlongX ? GW / 2 : 0.05), maxX: p.x + (runAlongX ? GW / 2 : 0.05),
                   minZ: p.z - (runAlongX ? 0.05 : GW / 2), maxZ: p.z + (runAlongX ? 0.05 : GW / 2), y0: F.slab, y1: F.slab + gh };
     if (CBZ.colliderAdd) CBZ.colliderAdd(col); else CBZ.colliders.push(col);
+    if (lot._casinoLay && lot._casinoLay.cols) lot._casinoLay.cols.push(col);
+    else (lot._casinoCols || (lot._casinoCols = [])).push(col);
     const root = (lot && lot.building && lot.building.group && lot.building.group.parent) || (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     const brass = CBZ.cmat ? CBZ.cmat(0xc9a24a) : new THREE.MeshLambertMaterial({ color: 0xc9a24a });
     const id = "casino-cage:" + Math.round(p.x * 10) + ":" + Math.round(p.z * 10);
@@ -1221,7 +1257,7 @@
   }
 
   function build(lot) {
-    const L = lot._casinoLay; if (!L || L.group) return;
+    const L = lot._casinoLay; if (!L || L.group || isCasinoDown(lot)) return;
     const root = (lot.building && lot.building.group && lot.building.group.parent) || (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     const k = kit(); if (!k || !root) return;
     wrapKitPack(k);
@@ -1276,7 +1312,7 @@
     L.group = null;
   }
   function runLayout(lot) {
-    if (!lot || !lot.building || lot._gamePkg || lot._casinoLay) return;
+    if (!lot || !lot.building || lot._gamePkg || lot._casinoLay || isCasinoDown(lot)) return;
     try {
       if (CBZ.interiorBounded) CBZ.interiorBounded(lot.building, function () { return layoutInterior(lot); }, "casino-floor");
       else layoutInterior(lot);
@@ -1290,7 +1326,7 @@
     if (PENDING_LAY.length) {
       for (let i = PENDING_LAY.length - 1; i >= 0; i--) {
         const lot = PENDING_LAY[i];
-        if (!lot || !lot.building || lot._casinoLay) { PENDING_LAY.splice(i, 1); continue; }
+        if (!lot || !lot.building || lot._casinoLay || isCasinoDown(lot)) { PENDING_LAY.splice(i, 1); continue; }
         const tops = lot.building.floorTops;
         const slabY = (tops && tops[0] != null) ? tops[0] : 0;
         if (mob && Math.abs(py - slabY) > VERT_BUILD_R) continue;
@@ -1304,6 +1340,12 @@
     }
     for (let i = 0; i < LOTS.length; i++) {
       const lot = LOTS[i], L = lot._casinoLay; if (!L) continue;
+      if (isCasinoDown(lot)) {
+        if (L.group) free(lot);
+        dropCasinoCols(L.cols);
+        dropCasinoCols(lot._casinoCols);
+        continue;
+      }
       const slabY = L.F ? L.F.slab : 0;
       const dy = Math.abs(py - slabY);
       const dx = P.pos.x - lot.cx, dz = P.pos.z - lot.cz, d2 = dx * dx + dz * dz;
@@ -1314,9 +1356,31 @@
       }
     }
   });
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
+    const matchB = function (lb, bx, bz) {
+      return (b && (lb === b || (Math.abs((lb.ox != null ? lb.ox : bx) - (b.ox || 0)) < 0.05 && Math.abs((lb.oz != null ? lb.oz : bz) - (b.oz || 0)) < 0.05))) ||
+        (realB && (lb === realB || (Math.abs((lb.ox != null ? lb.ox : bx) - (realB.ox || 0)) < 0.05 && Math.abs((lb.oz != null ? lb.oz : bz) - (realB.oz || 0)) < 0.05)));
+    };
+    for (let i = LOTS.length - 1; i >= 0; i--) {
+      const L0 = LOTS[i];
+      if (!L0) continue;
+      if ((lot && L0 === lot) || (L0.building && matchB(L0.building, L0.cx, L0.cz)) || isCasinoDown(L0)) {
+        free(L0);
+        if (L0._casinoLay) dropCasinoCols(L0._casinoLay.cols);
+        dropCasinoCols(L0._casinoCols);
+        L0._casinoLay = null;
+        L0._casinoDressed = false;
+        LOTS.splice(i, 1);
+      }
+    }
+    for (let i = PENDING_LAY.length - 1; i >= 0; i--) {
+      const L0 = PENDING_LAY[i];
+      if (!L0 || (lot && L0 === lot) || (L0.building && matchB(L0.building, L0.cx, L0.cz)) || isCasinoDown(L0)) PENDING_LAY.splice(i, 1);
+    }
+  });
 
   function dressCasino(root, lot) {
-    if (!lot || !lot.building || lot._casinoDressed) return;
+    if (!lot || !lot.building || lot._casinoDressed || isCasinoDown(lot)) return;
     // a town parcel's record exists before its shell (city/towngen.js builds
     // the shell as a slice job): no size yet = nothing to dress against (the
     // frame came out NaN). The shell dresses it when it lands.

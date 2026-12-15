@@ -2365,11 +2365,46 @@
   // per-frame updater, so a city with no gun-store lot must not rescan forever.
   // An arena REBUILD (new run) also invalidates a previously-built wall: the old
   // display group died with the old root, so tear down and rebuild on the new one.
+  function isHostDown(lot, b) {
+    const bb = b || (lot && lot.building) || null;
+    const g0 = bb && bb.group;
+    const rb = g0 && g0.userData && g0.userData.bld;
+    if (CBZ.isBuildingDown) {
+      if (CBZ.isBuildingDown(lot, bb)) return true;
+      if (rb && rb !== bb && CBZ.isBuildingDown(lot, rb)) return true;
+    }
+    if (lot && lot.demolished) return true;
+    if (bb && (bb._tornDown || bb.fallen)) return true;
+    if (rb && (rb._tornDown || rb.fallen)) return true;
+    if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
+    if (g0 && !g0.visible && !g0._cbzFarcullHid) return true;
+    return false;
+  }
+  function sameSite(b1, b2) {
+    if (!b1 || !b2) return false;
+    if (b1 === b2) return true;
+    return Math.abs((b1.ox || 0) - (b2.ox || 0)) < 0.05 && Math.abs((b1.oz || 0) - (b2.oz || 0)) < 0.05;
+  }
+  function matchStoreHost(S, lot, b, realB) {
+    if (!S) return false;
+    if (lot && S.lot === lot) return true;
+    const sb = S.lot && S.lot.building;
+    if (sb && ((b && sameSite(sb, b)) || (realB && sameSite(sb, realB)))) return true;
+    const refB = realB || b || (lot && lot.building);
+    if (refB && S.cx != null && S.cz != null) {
+      const ox = refB.ox != null ? refB.ox : (lot ? lot.cx : null);
+      const oz = refB.oz != null ? refB.oz : (lot ? lot.cz : null);
+      if (ox != null && oz != null && Math.abs(S.cx - ox) <= (refB.w || 16) * 0.5 + 2 && Math.abs(S.cz - oz) <= (refB.d || 16) * 0.5 + 2) return true;
+    }
+    return false;
+  }
+
   function ensureCity() {
     const arena = CBZ.city && CBZ.city.arena;
     if (cityStore) {
-      if (CITY.arena === arena) return cityStore;
+      if (CITY.arena === arena && !isHostDown(cityStore.lot, cityStore.lot && cityStore.lot.building)) return cityStore;
       disposeStore(cityStore); cityStore = null;
+      if (CITY.arena === arena) return null;
     }
     if (!arena || !econ() || !CBZ.buildActorWeapon) return null;
     if (CITY.noLotArena === arena) return null;          // this city has no gun wall — answered once
@@ -2380,7 +2415,7 @@
       for (let i = 0; i < lots.length; i++) { const L = lots[i]; if (L && L.building && L.building.gunstore) { lot = L; break; } }
       if (!lot && lots.length) { CITY.noLotArena = arena; return null; }
     }
-    if (!lot) return null;
+    if (!lot || isHostDown(lot, lot.building)) return null;
     CITY.arena = arena;
     cityStore = storeOfLot(lot, arena);
     return cityStore;
@@ -2427,7 +2462,7 @@
     if (!arena || !P || !econ() || !CBZ.buildActorWeapon) return;
     if (townArena !== arena) { TOWN.forEach(disposeStore); TOWN.clear(); townArena = arena; }   // a new run: a new city
     TOWN.forEach(function (S, lot) {
-      const b = lot.building, gone = !b || !b.group || !b.group.parent;
+      const b = lot.building, gone = !b || !b.group || !b.group.parent || isHostDown(lot, b);
       if (!S.dead && !gone && Math.hypot(P.pos.x - lot.cx, P.pos.z - lot.cz) <= TOWN_FREE_R) return;
       if (!S.dead && !gone && S.till && S.till.held.length) return;          // a piece in your hands: keep it
       disposeStore(S);
@@ -2438,13 +2473,13 @@
       const L = lots[i];
       if (!L || !L.town || TOWN.has(L) || (cityStore && cityStore.lot === L)) continue;
       const b = L.building;
-      if (!b || !b.gunstore || !b.group || !b.group.parent) continue;
+      if (!b || !b.gunstore || !b.group || !b.group.parent || isHostDown(L, b)) continue;
       if (Math.hypot(P.pos.x - L.cx, P.pos.z - L.cz) > TOWN_MAKE_R) continue;
       try { TOWN.set(L, storeOfLot(L, arena)); } catch (e) { console.error("[town gun shop]", e); }
     }
   }
   function dress(S) {
-    if (!S || S.dressed || S.dead) return;
+    if (!S || S.dressed || S.dead || isHostDown(S.lot, S.lot && S.lot.building)) return;
     S.dressed = true;
     buildDisplays(S);
   }
@@ -2504,9 +2539,15 @@
   // ---- per-frame --------------------------------------------------------------
   function tickStore(S, dt, live) {
     const P = CBZ.player;
-    if (!live || !P) {
+    const down = isHostDown(S.lot, S.lot && S.lot.building);
+    if (!live || !P || down) {
       if (S.group && S.group.visible) S.group.visible = false;
       S.near = false;
+      if (down && !S.dead) {
+        disposeStore(S);
+        if (S === cityStore) cityStore = null;
+        if (S.lot && TOWN.get(S.lot) === S) TOWN.delete(S.lot);
+      }
       return;
     }
     // restock timers keep ticking — the street keeps moving while you're away
@@ -2578,6 +2619,15 @@
     for (let i = STORES.length - 1; i >= 0; i--) {
       const S = STORES[i];
       tickStore(S, dt, S.kind === "city" ? cityLive : (econMode && g.mode !== "city"));
+    }
+  });
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
+    for (let i = STORES.length - 1; i >= 0; i--) {
+      const S = STORES[i];
+      if (!matchStoreHost(S, lot, b, realB)) continue;
+      disposeStore(S);
+      if (S === cityStore) cityStore = null;
+      if (S.lot && TOWN.get(S.lot) === S) TOWN.delete(S.lot);
     }
   });
 

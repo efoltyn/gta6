@@ -6957,6 +6957,7 @@
             for (const c of b.colliders) if (CBZ.colliders.indexOf(c) === -1) CBZ.colliders.push(c);
             for (const p of b.platforms) if (CBZ.platforms.indexOf(p) === -1) CBZ.platforms.push(p);
             b.fallen = false;
+            if (CBZ.clearBuildingDown) CBZ.clearBuildingDown(null, b);
           }
         }
         for (const t of flammable) {
@@ -7137,8 +7138,30 @@
       while (!r.done) r = gen.next();
       return r.value;
     }
+    function isArenaBldDown(b) {
+      if (!b) return false;
+      if (b.fallen || b._tornDown) return true;
+      if (CBZ.isBuildingDown && CBZ.isBuildingDown(null, b)) return true;
+      const ud = b.group && b.group.userData;
+      if (ud && ud._cbzDown) return true;
+      return false;
+    }
+    function hideBuildingRooms(b) {
+      const ud = b && b.group && b.group.userData;
+      if (!ud) return;
+      ud.roomsOn = false;
+      if (ud.rooms && ud.rooms.length) {
+        for (let j = 0; j < ud.rooms.length; j++) ud.rooms[j].visible = false;
+      }
+    }
+    if (CBZ.onBuildingDown) {
+      CBZ.onBuildingDown(function (_lot, b, realB) {
+        if (b) hideBuildingRooms(b);
+        if (realB && realB !== b) hideBuildingRooms(realB);
+      });
+    }
     function buildLazyInterior(b) {
-      if (!b || b._houseIntBuilt || b.fallen || !b.group || (!b._lazyHouseInt && !b._lazyTowerInt)) return false;
+      if (!b || b._houseIntBuilt || isArenaBldDown(b) || !b.group || (!b._lazyHouseInt && !b._lazyTowerInt)) return false;
       const ud = b.group.userData;
       const skip = b._clearedFloors || (b._clearedFloors = new Set());
       const furnArr = b.interior && b.interior.furn ? b.interior.furn : [];
@@ -7315,14 +7338,19 @@
           const dp = Math.sqrt(px * px + pz * pz + py * py * 0.25) - rad;
           if (dp < d) d = dp;
         }
+        const bDown = isArenaBldDown(b);
+        if (bDown) {
+          if (b.fallen && CBZ.markBuildingDown && !(ud && ud._cbzDown)) CBZ.markBuildingDown(null, b);
+          hideBuildingRooms(b);
+        }
         if (hasLazy) {
-          if (!b._houseIntBuilt && !b.fallen && d < LAZY_BUILD_D) {
+          if (!b._houseIntBuilt && !bDown && d < LAZY_BUILD_D) {
             toBuild.push({ b: b, d: d });
-          } else if (b._houseIntBuilt && d > LAZY_EVICT_D) {
+          } else if (b._houseIntBuilt && !bDown && d > LAZY_EVICT_D) {
             evictLazyInterior(b);
           }
         }
-        if (rooms && rooms.length) {
+        if (!bDown && rooms && rooms.length) {
           const want = ud.roomsOn === false ? d < ROOM_NEAR : d < ROOM_FAR;
           if (want !== (ud.roomsOn !== false)) {
             ud.roomsOn = want;

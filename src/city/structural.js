@@ -1545,6 +1545,7 @@
 
   function hideReal(rec, isSnap) {
     const b = rec.b;
+    const lot = rec.lot || null;
     try {
       if (CBZ.batchHideGroup) CBZ.batchHideGroup(b.group);
       if (CBZ.hideBuildingWorldPools) CBZ.hideBuildingWorldPools(b);
@@ -1566,6 +1567,12 @@
       }
       takeOut(deadCols, deadPlats, deadLos);
       b._tornDown = true;              // demolition.destroy() must not pay this again
+      const realB = b.group && b.group.userData && b.group.userData.bld;
+      if (realB && realB !== b) realB._tornDown = true;
+      if (CBZ.markBuildingDown) {
+        CBZ.markBuildingDown(lot, b);
+        if (realB && realB !== b) CBZ.markBuildingDown(lot, realB);
+      }
     } catch (e) {}
     // During an animated collapse, NEVER instant-kill the player at swap time (before
     // anything has fallen!): collapse.js crushes actors physically when falling chunks

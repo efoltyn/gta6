@@ -1080,8 +1080,25 @@
     return out;
   }
 
+  function isPlanDown(plan) {
+    if (!plan) return false;
+    const lot = plan.lot || null;
+    const b = lot && lot.building;
+    const g0 = b && b.group;
+    const rb = g0 && g0.userData && g0.userData.bld;
+    if (CBZ.isBuildingDown) {
+      if (CBZ.isBuildingDown(lot, b)) return true;
+      if (rb && rb !== b && CBZ.isBuildingDown(lot, rb)) return true;
+    }
+    if (lot && lot.demolished) return true;
+    if (b && (b._tornDown || b.fallen)) return true;
+    if (rb && (rb._tornDown || rb.fallen)) return true;
+    if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
+    if (g0 && !g0.visible && !g0._cbzFarcullHid) return true;
+    return false;
+  }
   function buildPlan(plan) {
-    if (plan.built) return;
+    if (plan.built || isPlanDown(plan)) return;
     if (!plan.livedOnce) { plan.livedOnce = true; refreshWorld(plan); }
     const root = (plan.lot.building && plan.lot.building.group) ||
                  (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
@@ -1162,6 +1179,7 @@
     for (let i = 0; i < PLANS.length; i++) {
       const p = PLANS[i];
       if (!p._island && !cityOn) continue;
+      if (isPlanDown(p)) continue;
       const d = Math.hypot(p.cx - px, p.cz - pz);
       if (d <= LIVE_R) near.push([d, p]);
     }
@@ -1174,7 +1192,7 @@
     const day = today();
     for (let i = 0; i < PLANS.length; i++) {
       const p = PLANS[i];
-      if (want.indexOf(p) < 0) { if (p.built) teardownPlan(p); continue; }
+      if (isPlanDown(p) || want.indexOf(p) < 0) { if (p.built) teardownPlan(p); continue; }
       // ONE store built per scan: a store is a thousand units of stock
       if (!p.built) { if (builtThisTick) continue; buildPlan(p); builtThisTick = true; }
       else {
@@ -1193,6 +1211,22 @@
       if (p.goodsGroup) p.goodsGroup.visible = want[0] === p && (dOf.get(p) || 0) < SHOW_R;
     }
     S.live = want;
+  });
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
+    const sameB = function (b1, b2) { return b1 && b2 && (b1 === b2 || (Math.abs((b1.ox || 0) - (b2.ox || 0)) < 0.05 && Math.abs((b1.oz || 0) - (b2.oz || 0)) < 0.05)); };
+    const refB = realB || b || (lot && lot.building);
+    for (let i = 0; i < PLANS.length; i++) {
+      const p = PLANS[i];
+      const pb = p.lot && p.lot.building;
+      const match = (lot && p.lot === lot) || (pb && (sameB(pb, b) || sameB(pb, realB))) ||
+        (refB && Math.abs(p.cx - (refB.ox != null ? refB.ox : (lot ? lot.cx : 0))) <= (refB.w || 16) * 0.5 + 2 &&
+          Math.abs(p.cz - (refB.oz != null ? refB.oz : (lot ? lot.cz : 0))) <= (refB.d || 16) * 0.5 + 2) ||
+        isPlanDown(p);
+      if (match) {
+        if (p.built) teardownPlan(p);
+        const li = S.live.indexOf(p); if (li >= 0) S.live.splice(li, 1);
+      }
+    }
   });
 
   /* ---- AN ISLAND SHOP'S SHELVES ---------------------------------------------

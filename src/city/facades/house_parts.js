@@ -549,6 +549,18 @@
     }
     H.stack = stack;
     H.roof = function (o) {
+      if (H.ctx && H.ctx.openRoof) {
+        const base = (o && o.base != null) ? o.base : H.rTop;
+        const step = (o && o.step) || 0.15, pitch = (o && o.pitch) || 0.6;
+        const eave = (o && o.eave != null) ? o.eave : 0.45;
+        if (F && F.parapet && (!o || !o.rect) && !H._openParapet) {
+          H._openParapet = true;
+          const wall = (o && o.core != null) ? o.core : H.base;
+          const cap = (o && (o.fascia != null ? o.fascia : o.ridge)) != null ? (o.fascia != null ? o.fascia : o.ridge) : shade(wall, 0.8);
+          F.parapet(H.ctx, Math.max(0.6, H.PP || 0.75), 0.3, wall, cap);
+        }
+        return { base: base, run: step / pitch, eave: eave, top: base, hv: function () { return 0; }, uo: 0, huTop: 0, hvTop: 0 };
+      }
       const R0 = o.rect || { x0: -H.W / 2, x1: H.W / 2, z0: -H.D / 2, z1: H.D / 2 };
       const ax = o.axis || "x";
       let put, R;
@@ -578,6 +590,10 @@
        centre and width along the face; it runs `back` metres into the house
        (where the main roof swallows it). Same options as H.roof. */
     H.crossGable = function (f, tc, wg, back, o) {
+      if (H.ctx && H.ctx.openRoof) {
+        const base = (o && o.base != null) ? o.base : H.rTop;
+        return { base: base, run: 0.2, eave: 0.2, top: base, hv: function () { return 0; }, uo: 0 };
+      }
       const put = function (u0, u1, v0, v1, y0, y1, col) { H.fb(f, v0, v1, y0, y1, u0, u1, col); };
       return stack(put, { u0: -back, u1: 0, v0: tc - wg / 2, v1: tc + wg / 2 }, Object.assign({ kind: "gable" }, o));
     };
@@ -596,6 +612,7 @@
        `set` metres inside the wall line; its own little gable ridges run
        back into the main slope. */
     H.dormer = function (r, axis, side, u, w, h, cols, o) {
+      if (H.ctx && H.ctx.openRoof) return { ySill: H.rTop, yTop: H.rTop };
       o = o || {};
       // C: the wall line's distance from the ridge on this slope; vc: where the
       // ridge line is (a roof over a gallery is not centred on the house)
@@ -645,6 +662,7 @@
        roof). top: the cap's top (keep it 0.6-0.9 m over the ridge).
        cols { brick, cap, pot }.                                            */
     H.chimney = function (o) {
+      if (!o.f && H.ctx && H.ctx.openRoof) return;
       const w = o.w || 0.9, dp = o.dp || 0.6, top = o.top, brick = o.brick, cap = o.cap != null ? o.cap : shade(brick, 1.12);
       const pot = o.pot != null ? o.pot : 0x7a4a36;
       let box;

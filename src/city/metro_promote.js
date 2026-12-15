@@ -186,6 +186,7 @@
     const side = vb.face === "s" ? 0 : vb.face === "n" ? 1 : vb.face === "w" ? 2 : vb.face === "e" ? 3 : 1;
     const opts = { fh: fh, dress: dressFor(e.P, vb, storeys) };
     if (vb.roof === "flat") opts.openRoof = true;
+    else if (vb.roof === "mansard") opts.openRoof = false;
     if (vb.shop || vb.type === "strip" || vb.type === "mall") { opts.retail = true; }
     if (vb.type === "office" || vb.type === "tower") opts.office = true;
     const wall = vb.wall != null ? nearHex(vb.wall) : nearHex(0x8b8f94);
@@ -250,7 +251,13 @@
     try { if (CBZ.collapse && CBZ.collapse.forget) CBZ.collapse.forget(b); } catch (err) {}
     const cols = new Set(), plats = new Set(), los = new Set();
     for (const gp of b.windows || []) {
-      if (!gp.shattered) { gp.shattered = true; if (gp.mesh) gp.mesh.visible = false; else if (CBZ._paneShow) { try { CBZ._paneShow(gp, false); } catch (err) {} } }
+      if (gp.shattered) {
+        if (CBZ.cityPaneHoleDrop) { try { CBZ.cityPaneHoleDrop(gp); } catch (err) {} }
+      } else {
+        gp.shattered = true;
+        if (gp.mesh) gp.mesh.visible = false;
+        else if (CBZ._paneShow) { try { CBZ._paneShow(gp, false); } catch (err) {} }
+      }
       if (gp.col) cols.add(gp.col);
     }
     for (const c of b.colliders || []) cols.add(c);
@@ -260,6 +267,14 @@
     if (CBZ.structuralTakeOut) CBZ.structuralTakeOut(cols, plats, los);
     else if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(cols);
     if (CBZ.stairs && CBZ.stairs.setOwnerActive) { try { CBZ.stairs.setOwnerActive(b, false); } catch (err) {} }
+    if (CBZ.hideBuildingWorldPools) { try { CBZ.hideBuildingWorldPools(b); } catch (err) {} }
+    if (CBZ.cityInteriorGlowHideBox && isFinite(b.ox) && isFinite(b.oz)) {
+      const hw = Math.max(0.5, (b.w || 10) * 0.5) + 0.5;
+      const hd = Math.max(0.5, (b.d || 10) * 0.5) + 0.5;
+      const gy = isFinite(b.gy) ? b.gy : 0;
+      const h = b.h || ((b.storeys || 4) * (b.FH || 3.2)) || 14;
+      try { CBZ.cityInteriorGlowHideBox(b.ox - hw, b.ox + hw, gy - 0.6, gy + h + 4, b.oz - hd, b.oz + hd, true); } catch (err) {}
+    }
     if (CBZ.batchHideGroup) { try { CBZ.batchHideGroup(b.group); } catch (err) {} }
     const g = b.group;
     if (g) {

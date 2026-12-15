@@ -991,7 +991,7 @@
       if (soffitGeo.length) mergeAdd(root, soffitGeo.splice(0), cmat(0xfff0d2, { emissive: 0xfff0d2, ei: 0.5 }), {});
     }
     function frontBox(list, x, y, z, w, h, d) { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); list.push(g); }
-    function shopCanopy(lt, bw, bd, trade) {
+    function shopCanopy(lt, bw, bd, trade, b) {
       const f = frontOf(lt, bw, bd), er = trade === "hospital";
       if (!er) return;
       const W = Math.min(f.span - 1.0, 7.0);
@@ -1004,14 +1004,41 @@
       const y0 = CANOPY_TOP - th;
       const cx0 = f.x + f.nx * D / 2, cz0 = f.z + f.nz * D / 2;
       const sx = f.alongZ ? D : W, sz = f.alongZ ? W : D;
-      frontBox(canopyGeo, cx0, y0 + th / 2, cz0, sx, th, sz);
-      frontBox(soffitGeo, cx0, y0 - 0.012, cz0, sx - 0.3, 0.02, sz - 0.3);
-      if (!er) return;
-      // the entrance canopy stands on two posts at its outer corners (solid)
-      for (const sg of [-1, 1]) {
-        const px = f.x + f.nx * (D - 0.3) + f.tx * sg * (W / 2 - 0.3), pz = f.z + f.nz * (D - 0.3) + f.tz * sg * (W / 2 - 0.3);
-        frontBox(postGeo, px, y0 / 2, pz, 0.26, y0, 0.26);
-        solid(px, pz, 0.32, 0.32, y0);
+      const grp = b && b.group;
+      const gx = grp ? grp.position.x : 0, gy = grp ? grp.position.y : 0, gz = grp ? grp.position.z : 0;
+      const yaw = grp ? (b.yaw || (grp.rotation ? grp.rotation.y : 0) || 0) : 0;
+      const co = yaw ? Math.cos(yaw) : 1, si = yaw ? Math.sin(yaw) : 0;
+      const addPart = function (list, wx, wy, wz, w, h, d) {
+        if (!grp) { frontBox(list, wx, wy, wz, w, h, d); return; }
+        const g = new THREE.BoxGeometry(w, h, d);
+        if (yaw) g.rotateY(-yaw);
+        const dx = wx - gx, dz = wz - gz;
+        const lx = yaw ? (dx * co - dz * si) : dx;
+        const lz = yaw ? (dx * si + dz * co) : dz;
+        g.translate(lx, wy - gy, lz);
+        list.push(g);
+      };
+      const cList = grp ? [] : canopyGeo, sList = grp ? [] : soffitGeo, pList = grp ? [] : postGeo;
+      addPart(cList, cx0, y0 + th / 2, cz0, sx, th, sz);
+      addPart(sList, cx0, y0 - 0.012, cz0, sx - 0.3, 0.02, sz - 0.3);
+      if (er) {
+        // the entrance canopy stands on two posts at its outer corners (solid)
+        for (const sg of [-1, 1]) {
+          const px = f.x + f.nx * (D - 0.3) + f.tx * sg * (W / 2 - 0.3), pz = f.z + f.nz * (D - 0.3) + f.tz * sg * (W / 2 - 0.3);
+          addPart(pList, px, y0 / 2, pz, 0.26, y0, 0.26);
+          const col = { minX: px - 0.16, maxX: px + 0.16, minZ: pz - 0.16, maxZ: pz + 0.16, y0: 0, y1: y0 };
+          if (CBZ.colliders) CBZ.colliders.push(col);
+          if (b && b.colliders) b.colliders.push(col);
+        }
+      }
+      if (grp) {
+        const CANOPY = cfg.canopyColor != null ? cfg.canopyColor : (kit ? 0x3a3d42 : WOOD);
+        const childStart = grp.children.length;
+        if (cList.length) mergeAdd(grp, cList, cmat(CANOPY), { cast: true });
+        if (pList.length) mergeAdd(grp, pList, cmat(CANOPY), { cast: true });
+        if (sList.length) mergeAdd(grp, sList, cmat(0xfff0d2, { emissive: 0xfff0d2, ei: 0.5 }), {});
+        if (!b._roofExtras) b._roofExtras = [];
+        for (let ci = childStart; ci < grp.children.length; ci++) b._roofExtras.push(grp.children[ci]);
       }
     }
     let pendingBank = null;                                 // a bank whose shell could not hold a vault, waiting for one that can
@@ -1293,6 +1320,7 @@
           stampHomeOwner(bb, storeys);
         }
         const buildShell = function (late) {
+          if (lotRec.demolished || (CBZ.isBuildingDown && CBZ.isBuildingDown(lotRec, bb))) return;
           const ltY = lt.fringe ? 0.03 : LOT_Y;
           let b = null;
           // A TOWN'S FUEL SHOP IS A FILLING STATION (world/fuel_station.js, the
@@ -1472,12 +1500,12 @@
           }
           // the house's land: garage wing, walk, front hedge or fence, back
           // fence, shrubs, mailbox (city/house_yard.js)
-          if (HLOT) { try { CBZ.houseLot.dress(root, Object.assign({}, HLOT, { y: ltY, storeys: bb.storeys, tier: hTier, wealth: hWealth, lot: lotRec })); } catch (e) { if (window.console) console.warn("[house lot]", e); } }
+          if (HLOT) { try { const yr = CBZ.houseLot.dress(root, Object.assign({}, HLOT, { y: ltY, storeys: bb.storeys, tier: hTier, wealth: hWealth, lot: lotRec })); if (yr) { lotRec._yard = yr; bb._yard = yr; } } catch (e) { if (window.console) console.warn("[house lot]", e); } }
           // the shop's front: fascia, painted name, awning (one maker, the mainland's)
           // (a building of state wears its own grammar's entrance: no shop
           // fascia, no canvas awning on a parliament)
           if (isShop && pick.name && CBZ.cityShopFront && !pick.civic) CBZ.cityShopFront(b, sideArg, w, d, color, pick.name, sk);
-          if (isShop && !pick.civic) shopCanopy(lt, w, d, sk);
+          if (isShop && !pick.civic) shopCanopy(lt, w, d, sk, b);
           // a late parcel's canopy is merged with it (the town's merge ran long
           // ago). A shop's shelves are planned when its shell stands
           // (city/storegoods.js): a late one, and one that stood after the

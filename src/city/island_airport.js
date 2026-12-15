@@ -2746,9 +2746,13 @@
         if (!seaN) {
           // the paving from the field's edge out to the wall (the road deck,
           // 0.085 up, lies over its north half east of the forecourt)
-          const fw = new THREE.Mesh(new THREE.PlaneGeometry(OPEN_X1 - OPEN_X0, WALL_Z - A_MAXZ), mat(0xa9a7a0));
+          const fwMat = mat(0xa9a7a0).clone();
+          fwMat.polygonOffset = true; fwMat.polygonOffsetFactor = 0.25; fwMat.polygonOffsetUnits = 1;
+          const fw = new THREE.Mesh(new THREE.PlaneGeometry(OPEN_X1 - OPEN_X0, WALL_Z - A_MAXZ), fwMat);
           fw.rotation.x = -Math.PI / 2; fw.position.set((OPEN_X0 + OPEN_X1) / 2, 0.05, (A_MAXZ + WALL_Z) / 2);
-          fw.receiveShadow = true; fw.matrixAutoUpdate = false; fw.updateMatrix(); root.add(fw);
+          fw.receiveShadow = true; fw.matrixAutoUpdate = false; fw.updateMatrix();
+          fw.userData.terrain = true; fw.userData.worldSurface = true;
+          root.add(fw);
         }
         const wallG = [], copeG = [];
         for (let x = OPEN_X0; x < OPEN_X1; x += seg) {

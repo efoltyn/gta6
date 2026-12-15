@@ -564,6 +564,16 @@
     // one shared uniform the tick raises with CBZ.nightAmount. Same program
     // for every fit-out material, so it compiles once.
     if (key !== "glow") m.onBeforeCompile = fitShader;
+    if (key !== "glass") {
+      m.polygonOffset = true;
+      // Floor coverings sit over eager interior_programs shells (-1, -2); pull
+      // fit-out surfaces slightly closer so 12 mm overlays never z-fight at range.
+      const isFloor = key === "wood" || key === "carpet" || key === "tile" || key === "vinyl" ||
+        key === "checker" || key === "concrete" || key === "terrazzo" || key === "marble" ||
+        key === "parquet" || key === "rug" || key === "ceiling";
+      m.polygonOffsetFactor = isFloor ? -2 : -1;
+      m.polygonOffsetUnits = isFloor ? -4 : -2;
+    }
     m.name = "fitout:" + key;
     m._shared = true;
     MATS[key] = m;
@@ -634,10 +644,9 @@
     const ceil = (floor.info && floor.info.ceilH > 1.8) ? y0 + floor.info.ceilH
       : (floor.k + 1 < (Array.isArray(b.floorTops) ? b.floorTops.length : (b.storeys | 0) + 1))
       ? nextTop - 0.2 : y0 + FH - 0.2;                // underside of the slab above
-    // finished floor top: 4 mm over the eager covering (CBZ.INTERIOR_FINISH,
-    // itself 8 mm over the slab), so the floor you see is the floor you stand
-    // on (it was 5-6 cm proud of the slab: feet in the oak on every floor)
-    const fy = y0 + (CBZ.INTERIOR_FINISH != null ? CBZ.INTERIOR_FINISH : 0.008) + 0.004;
+    // finished floor top: >= 12 mm over the eager covering (CBZ.INTERIOR_FINISH,
+    // itself 8-12 mm over the slab) so the floor overlay never z-fights at range
+    const fy = y0 + (CBZ.INTERIOR_FINISH != null ? CBZ.INTERIOR_FINISH : 0.008) + 0.012;
     // THE CORE IS SACRED: the lift chase, the stair core (reserved by every
     // multi-storey shell at birth, whether or not it is built yet) and the
     // landing in front of the stair door (b.keepRects) take nothing a planner
@@ -894,6 +903,7 @@
     function plane(x0, z0, x1, z1, y, matKey, tint, o) {
       o = o || {};
       const down = !!o.down;
+      if (!down && y > fy && y < fy + 0.012) y = fy + 0.012;
       const pcs = cutRects(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), o.holes || (down ? CEIL_HOLES : HOLES));
       for (let i = 0; i < pcs.length; i++) {
         const p = pcs[i];
@@ -1044,13 +1054,13 @@
     function fixture(x, z, kind, o, col) {
       o = o || {};
       if (kind === "panel") {                          // 600x600 LED lay-in panel in the T-bar grid
-        box(x, ceil - 0.01, z, 0.62, 0.02, 0.62, 0xd2d4d2);
-        box(x, ceil - 0.024, z, 0.56, 0.008, 0.56, 0xf8f8f3, { glow: true, faces: 8 });
+        box(x, ceil - 0.024, z, 0.62, 0.02, 0.62, 0xd2d4d2);
+        box(x, ceil - 0.038, z, 0.56, 0.008, 0.56, 0xf8f8f3, { glow: true, faces: 8 });
       } else if (kind === "strip") {                   // surface batten: housing + opal diffuser
         const L = o.len || 1.2, ax = o.axis === "z";
-        box(x, ceil - 0.035, z, ax ? 0.12 : L, 0.07, ax ? L : 0.12, 0xdadcdb);
-        box(x, ceil - 0.075, z, ax ? 0.07 : L - 0.06, 0.016, ax ? L - 0.06 : 0.07, 0xfdfcf6, { glow: true });
-        box(x, ceil - 0.009, z, ax ? 0.14 : L + 0.02, 0.018, ax ? L + 0.02 : 0.14, 0xc9cbca);
+        box(x, ceil - 0.048, z, ax ? 0.12 : L, 0.07, ax ? L : 0.12, 0xdadcdb);
+        box(x, ceil - 0.088, z, ax ? 0.07 : L - 0.06, 0.016, ax ? L - 0.06 : 0.07, 0xfdfcf6, { glow: true });
+        box(x, ceil - 0.022, z, ax ? 0.14 : L + 0.02, 0.018, ax ? L + 0.02 : 0.14, 0xc9cbca);
       } else if (kind === "pendant") {                 // canopy, cord, a drum shade lit from inside
         const dy = o.drop || 0.7, sh = o.shade == null ? 0x2b2e33 : o.shade;
         box(x, ceil - 0.015, z, 0.12, 0.03, 0.12, 0xe6e4de);                         // canopy
@@ -1466,9 +1476,25 @@
     const dz = Math.max(0, Math.abs(pz - s.wz) - s.b.d / 2);
     return Math.sqrt(dx * dx + dz * dz);
   }
+  function isSiteDown(s) {
+    if (!s) return false;
+    const b = s.b;
+    const rb = b && b.group && b.group.userData && b.group.userData.bld;
+    if (CBZ.isBuildingDown) {
+      if (CBZ.isBuildingDown(s.lot, b)) return true;
+      if (rb && rb !== b && CBZ.isBuildingDown(s.lot, rb)) return true;
+    }
+    if (s.lot && s.lot.demolished) return true;
+    if (b && (b._tornDown || b.fallen)) return true;
+    if (rb && (rb._tornDown || rb.fallen)) return true;
+    const g = b && b.group;
+    if (g && g.userData && (g.userData._cbzDown || g.userData._cbzGroupHidden)) return true;
+    if (g && !g.visible && !g._cbzFarcullHid) return true;
+    return false;
+  }
   function buildFloor(s, k) {
     const f = s.floors[k];
-    if (!f || s.live[k]) return false;
+    if (!f || s.live[k] || isSiteDown(s)) return false;
     if (!f.rect && CBZ.interiorFloorRoom) f.rect = CBZ.interiorFloorRoom(s.b, k);
     if (!f.rect) { s.live[k] = { empty: true }; return false; }
     const t0 = performance.now();
@@ -1544,7 +1570,7 @@
     if (L.empty) return;
     if (L.beds && CBZ.propUnregister) CBZ.propUnregister(L.beds);
     L.live = false;
-    if (L.glowBox && CBZ.cityInteriorGlowHideBox) {
+    if (L.glowBox && CBZ.cityInteriorGlowHideBox && !isSiteDown(s)) {
       const hb = L.glowBox;
       try { CBZ.cityInteriorGlowHideBox(hb.x0, hb.x1, hb.y0, hb.y1, hb.z0, hb.z1, false); } catch (e) {}
     }
@@ -1639,7 +1665,7 @@
       if (!a) continue;
       for (let q = 0; q < a.length; q++) {
         const s = a[q];
-        if (s.lot && s.lot.demolished) continue;
+        if (isSiteDown(s)) continue;
         s.dist = footDist(s, px, pz);
         if (s.dist < (s.live && LIVE.indexOf(s) >= 0 ? R_OUT : R_IN)) _fitCand.push(s);
       }
@@ -1670,6 +1696,11 @@
     }
     let n = 0; for (let i = 0; i < LIVE.length; i++) for (const kk in LIVE[i].live) n++;
     STATS.floorsLive = n;
+  });
+
+  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (_lot, b, realB) {
+    if (b) CBZ.fitoutForget(b);
+    if (realB && realB !== b) CBZ.fitoutForget(realB);
   });
 
   // a rebuilt city: every plan from the last arena is void

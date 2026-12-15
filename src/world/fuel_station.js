@@ -422,8 +422,8 @@
     M = {
       solid: sh(new THREE.MeshLambertMaterial({ vertexColors: true }), "fuel-solid"),
       glow: sh(new THREE.MeshBasicMaterial({ vertexColors: true }), "fuel-glow"),
-      sign: sh(new THREE.MeshBasicMaterial({ vertexColors: true, map: atlas }), "fuel-sign"),
-      label: sh(new THREE.MeshLambertMaterial({ vertexColors: true, map: atlas }), "fuel-label"),
+      sign: sh(new THREE.MeshBasicMaterial({ vertexColors: true, map: atlas, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), "fuel-sign"),
+      label: sh(new THREE.MeshLambertMaterial({ vertexColors: true, map: atlas, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), "fuel-label"),
       decal: sh(new THREE.MeshLambertMaterial({ vertexColors: true, map: atlas, transparent: true, depthWrite: false,
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), "fuel-decal"),
       slab: sh(new THREE.MeshLambertMaterial({ vertexColors: true, map: slab }), "fuel-slab"),
@@ -609,7 +609,7 @@
       // raised border curbs down both sides and the back (not the frontage)
       bx("solid", -W2 + 0.12, deck + 0.075, 0.4, 0.24, 0.15, D2 * 2 - 0.8, C.curb);
       bx("solid", W2 - 0.12, deck + 0.075, 0.4, 0.24, 0.15, D2 * 2 - 0.8, C.curb);
-      bx("solid", 0, deck + 0.075, D2 - 0.12, W2 * 2, 0.15, 0.24, C.curb);
+      bx("solid", 0, deck + 0.075, D2 - 0.12, W2 * 2 - 0.48, 0.15, 0.24, C.curb);
       pad(-W2, W2, -D2, D2, oy + deck);
       // the curbs are stepped onto, not stood in
       pad(-W2, -W2 + 0.24, -D2 + 0.8, D2, oy + deck + 0.15);
@@ -650,8 +650,8 @@
     quad("canopyGlow", ccx, deck + CH - 0.02, ccz, cw - 0.06, cd - 0.06, "dn", C.soffit);
     for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) {
       const lx = CX0 + 1.6 + i * (cw - 3.2) / 4, lz = CZ0 + 1.4 + j * (cd - 2.8) / 2;
-      quad("canopyGlow", lx, deck + CH - 0.036, lz, 0.75, 0.75, "dn", C.led);
-      bx("canopy", lx, deck + CH - 0.025, lz, 0.9, 0.01, 0.9, C.bezel);
+      quad("canopyGlow", lx, deck + CH - 0.050, lz, 0.75, 0.75, "dn", C.led);
+      bx("canopy", lx, deck + CH - 0.015, lz, 0.9, 0.04, 0.9, C.bezel);
     }
     solid(CX0, CX1, CZ0, CZ1, deck + CH, deck + CH + FH);
 
@@ -687,11 +687,11 @@
       for (let si = 0; si < 2; si++) {
         const sd = si ? 1 : -1;
         if (late()) yield 0;
-        const fx = ix + sd * 0.332, face = sd > 0 ? "px" : "nx";
-        quad("pumpsSign", fx + sd * 0.004, IY + 1.62, dz - 0.16, 0.40, 0.28, face, [1, 1, 1], uvRect(R.lcd));
-        quad("pumpsSign", fx + sd * 0.004, IY + 1.3, dz - 0.16, 0.42, 0.13, face, [1, 1, 1], uvRect(R.buttons));
-        bx("pumps", fx, IY + 1.45, dz + 0.24, 0.02, 0.36, 0.24, C.bezel);              // card reader
-        quad("pumpsSign", fx + sd * 0.004, IY + 1.84, dz + 0.24, 0.16, 0.16, face, [1, 1, 1],
+        const fx = ix + sd * 0.33, face = sd > 0 ? "px" : "nx";
+        quad("pumpsSign", fx + sd * 0.016, IY + 1.62, dz - 0.16, 0.40, 0.28, face, [1, 1, 1], uvRect(R.lcd));
+        quad("pumpsSign", fx + sd * 0.016, IY + 1.3, dz - 0.16, 0.42, 0.13, face, [1, 1, 1], uvRect(R.buttons));
+        bx("pumps", fx + sd * 0.005, IY + 1.45, dz + 0.24, 0.03, 0.36, 0.24, C.bezel);              // card reader
+        quad("pumpsSign", fx + sd * 0.016, IY + 1.84, dz + 0.24, 0.16, 0.16, face, [1, 1, 1],
           uvRect(R.num, [((k * 2 + si) % 4) / 4, 0, 0.25, 1]));
         // two nozzles in their boots, tucked onto the outer cabinet cheeks (±0.56) clear of screens/buttons/numbers
         for (let ni = 0; ni < 2; ni++) {
@@ -731,8 +731,8 @@
       bx("solid", sxc, deck + rise / 2, SZ0 - 0.7, sw + 1.2, rise, 1.4, C.curb);
       pad(SX0 - 0.6, SX1 + 0.6, SZ0 - 1.4, SZ1, oy + fy);
     }
-    // walls (back, sides) and the parapet
-    bx("solid", sxc, fy + PAR / 2 - rise / 2, SZ1 - WALL / 2, sw, PAR + rise, WALL, C.stucco);
+    // walls (back, sides) and the parapet (back wall butts between side walls)
+    bx("solid", sxc, fy + PAR / 2 - rise / 2, SZ1 - WALL / 2, sw - 2 * WALL, PAR + rise, WALL, C.stucco);
     bx("solid", SX0 + WALL / 2, fy + PAR / 2 - rise / 2, szc, WALL, PAR + rise, sd, C.stucco);
     bx("solid", SX1 - WALL / 2, fy + PAR / 2 - rise / 2, szc, WALL, PAR + rise, sd, C.stucco);
     bx("solid", sxc, fy + PAR - 0.06, szc, sw + 0.1, 0.12, sd + 0.1, C.stuccoDk);      // coping
@@ -761,7 +761,7 @@
     bx("solid", sxc, GY0 - 0.02, SZ0 + 0.1, sw - 0.5, 0.05, 0.16, C.alum);
     bx("solid", DOOR0, (fy + GY1) / 2, SZ0 + 0.1, 0.1, GY1 - fy, 0.16, C.alum);   // door jambs
     bx("solid", DOOR1, (fy + GY1) / 2, SZ0 + 0.1, 0.1, GY1 - fy, 0.16, C.alum);
-    bx("solid", sxc, (GY1 + 0.08 + fy + PAR) / 2, SZ0 + WALL / 2, sw, fy + PAR - GY1 - 0.08, WALL, C.stucco);  // sign band wall
+    bx("solid", sxc, (GY1 + 0.08 + fy + PAR) / 2, SZ0 + WALL / 2, sw - 2 * WALL, fy + PAR - GY1 - 0.08, WALL, C.stucco);  // sign band wall
     // glass: unified breakable Executive-grade panes in city mode, fallback merged mesh for islands
     const gl = [];
     if (realBreakGlass) {
@@ -786,7 +786,7 @@
     bx("solid", sxc, fy + 3.25, SZ0 - 0.75, sw + 0.4, 0.35, 1.5, C.stripe);
     bx("solid", sxc, fy + 3.25 + 0.2, SZ0 - 0.75, sw + 0.42, 0.05, 1.52, C.fascia);
     quad("glow", sxc, fy + 3.06, SZ0 - 0.75, sw + 0.3, 1.4, "dn", C.soffit);
-    for (let i = 0; i < 6; i++) quad("glow", SX0 + 1.2 + i * (sw - 2.4) / 5, fy + 3.055, SZ0 - 0.75, 0.3, 0.3, "dn", C.ledWarm);
+    for (let i = 0; i < 6; i++) quad("glow", SX0 + 1.2 + i * (sw - 2.4) / 5, fy + 3.04, SZ0 - 0.75, 0.3, 0.3, "dn", C.ledWarm);
     // OPEN + 24 HOURS mounted cleanly on the exterior glass face (proud of mullions at SZ0 + 0.03)
     quad("sign", DOOR0 - 1.7, fy + 2.2, SZ0 + 0.022, 0.9, 0.34, "nz", [1, 1, 1], uvRect(R.open));
     quad("label", DOOR1 + 1.3, fy + 2.35, SZ0 + 0.022, 0.7, 0.36, "nz", [1, 1, 1], uvRect(R.hours));
@@ -797,13 +797,13 @@
     const IX0 = SX0 + WALL + 0.01, IX1 = SX1 - WALL - 0.01, IZ1 = SZ1 - WALL - 0.01, IZ0 = SZ0 + 0.2;
     const ixc = (IX0 + IX1) / 2, izc = (IZ0 + IZ1) / 2, iw = IX1 - IX0, id = IZ1 - IZ0, CEIL = fy + 3.2;
     if (rise > 0) bx("solid", ixc, deck + rise / 2, izc, iw, rise, id, C.concrete);
-    quad("glow", ixc, fy + 0.006, izc, iw, id, "up", C.inFloor);
+    quad("glow", ixc, fy + 0.015, izc, iw, id, "up", C.inFloor);
     quad("glow", ixc, CEIL, izc, iw, id, "dn", C.inCeil);
     quad("glow", ixc, (fy + CEIL) / 2, IZ1, iw, CEIL - fy, "nz", C.inWall);
     quad("glow", IX0, (fy + CEIL) / 2, izc, id, CEIL - fy, "px", C.inWall);
     quad("glow", IX1, (fy + CEIL) / 2, izc, id, CEIL - fy, "nx", C.inWall);
     for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++)
-      quad("glow", IX0 + 1.6 + i * (iw - 3.2) / 3, CEIL - 0.01, IZ0 + 1.3 + j * 2.4, 1.2, 0.3, "dn", C.panel);
+      quad("glow", IX0 + 1.6 + i * (iw - 3.2) / 3, CEIL - 0.02, IZ0 + 1.3 + j * 2.4, 1.2, 0.3, "dn", C.panel);
     // THE STORE'S FLOOR. In Gang City (opts.realGoods) the coolers, the
     // gondolas and everything on them are city/storegoods.js's: real catalog
     // items you can take off the shelf, pay for at this counter or walk out
@@ -839,7 +839,7 @@
     bx("glow", CTX + 0.02, CTOP + 0.103, RZ, 0.3, 0.006, 0.36, lin(0x3a3e44, 0.55));       // drawer lid seam
     bx("glow", CTX + 0.15, CTOP + 0.19, RZ, 0.05, 0.18, 0.05, lin(0x3a3e44, 0.55));       // stem
     bx("glow", CTX + 0.15, CTOP + 0.38, RZ, 0.035, 0.25, 0.36, lin(0x1d1f22, 0.55));      // screen housing
-    quad("glow", CTX + 0.17, CTOP + 0.38, RZ, 0.31, 0.2, "px", [0.38, 0.58, 0.66]);        // the screen, to the clerk
+    bx("glow", CTX + 0.168, CTOP + 0.38, RZ, 0.016, 0.2, 0.31, [0.38, 0.58, 0.66]);        // the screen, to the clerk
     bx("glow", CTX + 0.08, CTOP + 0.065, RZ + 0.34, 0.2, 0.13, 0.15, lin(0x34383e, 0.55));  // receipt printer
     bx("glow", CTX + 0.0, CTOP + 0.132, RZ + 0.34, 0.06, 0.004, 0.08, lin(0xf4f2ea, 0.62)); // paper curl
     // the back bar behind the clerk: bare boards (nothing painted on them)

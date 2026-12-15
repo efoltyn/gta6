@@ -339,7 +339,8 @@
       const road = kind === "road" && _kit && _kit.sharedAsphalt;
       // one strip of quads per 2 m station; the road splits on its centreline
       // so asphaltLane.y (distance to kerb) runs 0 -> hw -> 0
-      const bands = road ? [[z0, cz, -d / 2, 0], [cz, z1, 0, d / 2]] : [[z0, z1, 0, 0]];
+      const bands = road ? [[z0, cz, -d / 2, 0], [cz, z1, 0, d / 2]]
+        : (kind === "foot" && d > ROADW ? [[z0, cz - ROADW / 2, 0, 0], [cz + ROADW / 2, z1, 0, 0]] : [[z0, z1, 0, 0]]);
       for (let i = 0; i + 1 < deckXs.length; i++) {
         const xa = deckXs[i], xb = deckXs[i + 1], ya = y + deckY(xa), yb = y + deckY(xb);
         for (const bd of bands) {
@@ -867,8 +868,8 @@
     // where the end is a port (the bridge, a causeway) instead of a junction
     for (const S of STREETS) S.span = { a: S.a - HWR, b: S.b + HWR, aJ: true, bJ: true };
     const streetNamed = function (n) { for (const S of STREETS) if (S.name === n) return S; return null; };
-    // PORT: the bridge from downtown lands on Bridge Street's west end
-    const bridgeT = bridgeEnd - cx - 4;      // 4 m onto the bridge deck
+    // PORT: the bridge from downtown lands on Bridge Street's west end (butt cleanly at bridgeEnd)
+    const bridgeT = bridgeEnd - cx;
     { const L = streetNamed("Bridge Street").span; if (bridgeT < L.a) { L.a = bridgeT; L.aJ = false; } }
     // PORTS from other builders' causeways (parse-time lanes, see header).
     // A lane landing on the north/south shore stretches that edge street
@@ -893,8 +894,8 @@
       const base = vertical ? cz : cx;
       const len = L.b - L.a, mid = (L.a + L.b) / 2;
       const x = vertical ? fixed : base + mid, z = vertical ? base + mid : fixed;
-      // THE TWO AXES SIT 2 mm APART, so a crossing is never two coplanar planes.
-      const rY = vertical ? 0.050 : 0.052, kY = vertical ? 0.042 : 0.044;
+      // THE TWO AXES SIT 15 mm APART, so crossings are never coplanar.
+      const rY = vertical ? 0.050 : 0.065, kY = vertical ? 0.042 : 0.057;
       // the shoulders wrap a junction end (closes the outer corner), never a port
       const s0 = base + L.a - (L.aJ ? KERB : 0), s1 = base + L.b + (L.bJ ? KERB : 0);
       const r0 = base + L.a, r1 = base + L.b;
@@ -906,15 +907,33 @@
         if (O.v === vertical || !O.span) continue;
         if (S.at >= O.span.a && S.at <= O.span.b && O.at >= L.a && O.at <= L.b) crossT.push(O.at);
       }
+      function footSpans(sg) {
+        const lat = S.at + sg * (HWR + KERB * 0.5);
+        const cuts = [];
+        for (const O of STREETS) {
+          if (O.v === vertical || !O.span) continue;
+          if (O.span.a < lat && O.span.b > lat) cuts.push([base + O.at - HWR, base + O.at + HWR]);
+        }
+        cuts.sort(function (a, b) { return a[0] - b[0]; });
+        const out = []; let a = s0;
+        for (const c of cuts) {
+          if (c[1] <= a) continue;
+          if (c[0] > a + 0.05) out.push([a, Math.min(c[0], s1)]);
+          a = Math.max(a, c[1]);
+          if (a >= s1) break;
+        }
+        if (s1 > a + 0.05) out.push([a, s1]);
+        return out;
+      }
       if (vertical) {
-        surfQuad(kbP, kbN, kbU, fixed - HWR - KERB, fixed - HWR, s0, s1, kY, kbC);
-        surfQuad(kbP, kbN, kbU, fixed + HWR, fixed + HWR + KERB, s0, s1, kY, kbC);
+        for (const sp of footSpans(-1)) surfQuad(kbP, kbN, kbU, fixed - HWR - KERB, fixed - HWR, sp[0], sp[1], kY, kbC);
+        for (const sp of footSpans(1)) surfQuad(kbP, kbN, kbU, fixed + HWR, fixed + HWR + KERB, sp[0], sp[1], kY, kbC);
         // Split road along centreline so asphaltLane.y (kerb distance) interpolates 0 -> HWR -> 0
         surfQuad(rdP, rdN, rdU, fixed - HWR, fixed, r0, r1, rY, null, rdL, true, fixed, HWR);
         surfQuad(rdP, rdN, rdU, fixed, fixed + HWR, r0, r1, rY, null, rdL, true, fixed, HWR);
       } else {
-        surfQuad(kbP, kbN, kbU, s0, s1, fixed - HWR - KERB, fixed - HWR, kY, kbC);
-        surfQuad(kbP, kbN, kbU, s0, s1, fixed + HWR, fixed + HWR + KERB, kY, kbC);
+        for (const sp of footSpans(-1)) surfQuad(kbP, kbN, kbU, sp[0], sp[1], fixed - HWR - KERB, fixed - HWR, kY, kbC);
+        for (const sp of footSpans(1)) surfQuad(kbP, kbN, kbU, sp[0], sp[1], fixed + HWR, fixed + HWR + KERB, kY, kbC);
         surfQuad(rdP, rdN, rdU, r0, r1, fixed - HWR, fixed, rY, null, rdL, false, fixed, HWR);
         surfQuad(rdP, rdN, rdU, r0, r1, fixed, fixed + HWR, rY, null, rdL, false, fixed, HWR);
       }
@@ -938,7 +957,7 @@
         }
       }
       const dashes = Math.max(1, Math.floor(len / 6));
-      const dashY = 0.065;   // paint-thin over the 0.05 road; polygonOffset does the rest
+      const dashY = rY + 0.015;
       for (let i = 0; i < dashes; i++) {
         const tt = L.a + (i + 0.5) * (len / dashes);
         if (tt < L.a + 2 || tt > L.b - 2) continue;

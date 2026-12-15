@@ -371,6 +371,17 @@
         } else {
           if (!sv) continue;
           if (sv[12] < minX || sv[12] > maxX || sv[14] < minZ || sv[14] > maxZ || sv[13] < y0 || sv[13] > y1) continue;
+          var keepHidden = false;
+          for (var hr2 = 0; hr2 < HIDE_REGIONS.length; hr2++) {
+            var q2 = HIDE_REGIONS[hr2];
+            if (sv[12] >= q2[0] && sv[12] <= q2[1] && sv[13] >= q2[2] && sv[13] <= q2[3] && sv[14] >= q2[4] && sv[14] <= q2[5]) { keepHidden = true; break; }
+          }
+          if (keepHidden) continue;
+          for (var rr2 = 0; rr2 < REAL_REGIONS.length; rr2++) {
+            var q3 = REAL_REGIONS[rr2];
+            if (sv[12] >= q3[0] && sv[12] <= q3[1] && sv[13] >= q3[2] && sv[13] <= q3[3] && sv[14] >= q3[4] && sv[14] <= q3[5]) { keepHidden = true; break; }
+          }
+          if (keepHidden) { delete HIDDEN[id]; continue; }
           __clearM.fromArray(sv);
           im.setMatrixAt(i, __clearM);
           delete HIDDEN[id];
