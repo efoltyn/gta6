@@ -174,7 +174,7 @@
   }
 
   // ---- build the static registry once, memoised on the arena -----------------
-  CBZ.cityClearParcel = function (A, lots, landLots, cx, cz, w, d) {
+  CBZ.cityClearParcel = function (A, lots, landLots, cx, cz, w, d, skipRoad) {
       const hw = w / 2 + 4, hd = d / 2 + 4;
       if (CBZ.cityWaterAt) {
         try {
@@ -194,6 +194,7 @@
         } catch (e) {}
       }
       for (const r of A.roads || []) {
+        if (r === skipRoad) continue;
         const rhx = r.vertical ? (r.w || 14) / 2 + 3 : (r.len || 100) / 2 + 3;
         const rhz = r.vertical ? (r.len || 100) / 2 + 3 : (r.w || 14) / 2 + 3;
         if (Math.abs(cx - r.x) < hw + rhx && Math.abs(cz - r.z) < hd + rhz) return false;
@@ -330,14 +331,15 @@
     // suburb parcels) so players can buy raw land and immediately build a hangar,
     // garage, helipad, or full compound with zero demolition needed.
     const landLots = [];
-    const landOk = (cx,cz,w,d) => CBZ.cityClearParcel(A,lots,landLots,cx,cz,w,d);
-    const addLandParcel = function (idKey, name, addr, cx, cz, w, d, price, blurb) {
+    const landOk = (cx,cz,w,d,skipRoad) => CBZ.cityClearParcel(A,lots,landLots,cx,cz,w,d,skipRoad);
+    const addLandParcel = function (idKey, name, addr, cx, cz, w, d, price, blurb, side) {
       if (byId[idKey]) return;
       const lot = {
         cx: Math.round(cx), cz: Math.round(cz), w: w, d: d,
         kind: "land", isLandParcel: true, demolished: true, district: "land",
         building: { name: name, kind: "land", park: true, ox: Math.round(cx), oz: Math.round(cz), w: w, d: d },
       };
+      if (side != null) { lot.side = side; lot.building.side = side; }
       const rec = {
         id: idKey, lot: lot, idx: -1, district: "land",
         kind: "land", category: "land", legal: true,
@@ -375,10 +377,72 @@
       { id: "land_harbor_strip", name: "Portside Logistics Parcel", addr: "640 Docklands Way", w: 36, d: 36, price: 92000,
         cx: center.x - 240, cz: center.z + 280, blurb: "Flat 36x36m portside lot — fast access to roads and runways." },
     ];
+    function roadDist(r, px, pz) {
+      const hl = r.len / 2;
+      const dx = r.vertical ? Math.abs(px - r.x) : Math.max(0, Math.abs(px - r.x) - hl);
+      const dz = r.vertical ? Math.max(0, Math.abs(pz - r.z) - hl) : Math.abs(pz - r.z);
+      return Math.hypot(dx, dz);
+    }
+    function roadSideSpot(sp) {
+      const minLen = Math.max(sp.w, sp.d) + 18;
+      const cands = (A.roads || []).filter(function (r) {
+        return r && isFinite(r.x) && isFinite(r.z) && isFinite(r.len) &&
+          r.len >= minLen && !r.elevated && !r.ramp && !r.bridge && !r.median &&
+          roadDist(r, sp.cx, sp.cz) <= 950;
+      }).sort(function (a, b) {
+        return roadDist(a, sp.cx, sp.cz) - roadDist(b, sp.cx, sp.cz) ||
+          Math.hypot(a.x - sp.cx, a.z - sp.cz) - Math.hypot(b.x - sp.cx, b.z - sp.cz);
+      });
+      const metros = (CBZ.metroCities || []).concat(CBZ.metroCountryside || []);
+      for (let i = 0; i < cands.length; i++) {
+        const r = cands[i];
+        const limit = r.len / 2 - Math.max(sp.w, sp.d) / 2 - 9;
+        if (limit < 0) continue;
+        const offset = (r.w || 10) / 2 + 3.5 + (r.vertical ? sp.w : sp.d) / 2;
+        const proj = r.vertical ? sp.cz - r.z : sp.cx - r.x;
+        const base = Math.max(-limit, Math.min(limit, Math.round(proj / 12) * 12));
+        for (let t = 0; t <= limit * 2; t += 12) {
+          const offs = t === 0 ? [0] : [t, -t];
+          for (let oi = 0; oi < offs.length; oi++) {
+            const along = base + offs[oi];
+            if (along < -limit || along > limit) continue;
+            for (const sign of [-1, 1]) {
+              const tx = r.vertical ? r.x + sign * offset : r.x + along;
+              const tz = r.vertical ? r.z + along : r.z + sign * offset;
+              if (!landOk(tx, tz, sp.w, sp.d, r)) continue;
+              if (CBZ.cityGroundHeightAt) {
+                let flat = true;
+                for (const ux of [-0.4, 0, 0.4]) for (const uz of [-0.4, 0, 0.4]) {
+                  if (Math.abs(+CBZ.cityGroundHeightAt(tx + ux * sp.w, tz + uz * sp.d) || 0) > 0.25) flat = false;
+                }
+                if (!flat) continue;
+              }
+              if (CBZ.metroPointOpen && metros.length) {
+                let open = true;
+                for (const m of metros) {
+                  const b = m && m.plan && m.plan.bounds;
+                  if (b && (tx + sp.w / 2 < b.minX - 4 || tx - sp.w / 2 > b.maxX + 4 || tz + sp.d / 2 < b.minZ - 4 || tz - sp.d / 2 > b.maxZ + 4)) continue;
+                  for (const ux of [-0.45, 0, 0.45]) for (const uz of [-0.45, 0, 0.45]) {
+                    if (!CBZ.metroPointOpen(m, tx + ux * sp.w, tz + uz * sp.d, 2)) { open = false; break; }
+                  }
+                  if (!open) break;
+                }
+                if (!open) continue;
+              }
+              if ((CBZ.colliders || []).some(c => c.maxX > tx - sp.w / 2 && c.minX < tx + sp.w / 2 && c.maxZ > tz - sp.d / 2 && c.minZ < tz + sp.d / 2)) continue;
+              return { x: tx, z: tz, side: r.vertical ? (sign > 0 ? 2 : 3) : (sign > 0 ? 0 : 1) };
+            }
+          }
+        }
+      }
+      return null;
+    }
     for (let s = 0; s < seedSpecs.length; s++) {
       const sp = seedSpecs[s];
-      let fx = null, fz = null;
-      // Spiral outward from the target anchor in 28 m steps until dry flat open ground is found
+      const spot = roadSideSpot(sp);
+      let fx = spot ? spot.x : null, fz = spot ? spot.z : null;
+      const side = spot ? spot.side : null;
+      // Spiral outward from the target anchor in 28 m steps as fallback if no roadside spot fits
       for (let rad = 0; rad <= 420 && fx == null; rad += 28) {
         const steps = rad === 0 ? 1 : 12;
         for (let k = 0; k < steps; k++) {
@@ -387,7 +451,7 @@
           if (landOk(tx, tz, sp.w, sp.d)) { fx = tx; fz = tz; break; }
         }
       }
-      if (fx != null) addLandParcel(sp.id, sp.name, sp.addr, fx, fz, sp.w, sp.d, sp.price, sp.blurb);
+      if (fx != null) addLandParcel(sp.id, sp.name, sp.addr, fx, fz, sp.w, sp.d, sp.price, sp.blurb, side);
     }
 
     // lot -> listing, so "is this lot mine" is O(1) for the map, the build

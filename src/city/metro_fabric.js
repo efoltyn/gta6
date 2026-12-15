@@ -2386,7 +2386,7 @@
     // has no ground solve: its yards lie on the plate, so the lot goes there.
     const CS = CBZ.metroCountryside;
     let dy = 0;
-    if (far && CS && CS.plan === P && CBZ.floorAt) { const f = CBZ.floorAt(b.x, b.z); if (isFinite(f)) dy = f - GY; }
+    if (far && CS && CS.plan === P && CBZ.floorAt) { const f = CBZ.floorAt(b.x, b.z); if (isFinite(f)) dy = f - (far.y0 != null ? far.y0 : GY); }
     if (far) for (const q of far) {
       plain(q[6], M_KIT);
       box((q[0] + q[1]) / 2, (q[2] + q[3]) / 2, (q[1] - q[0]) / 2, (q[3] - q[2]) / 2, q[4] + dy, q[5] + dy, q[7]);

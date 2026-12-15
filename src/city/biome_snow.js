@@ -746,6 +746,7 @@
       const zS = MAXZ - DZ, zN = PINE_ROAD.mainZ;                    // shore -> main street
       h *= flatRectFactor(x, z, PINE_ROAD.x, (zS + zN) / 2, PINE_ROAD.grade, Math.abs(zS - zN) / 2 + PINE_ROAD.grade, PINE_ROAD.feather);
       h *= flatRectFactor(x, z, (PINE_ROAD.x + 530) / 2, zN, (530 - PINE_ROAD.x) / 2 + PINE_ROAD.grade, PINE_ROAD.grade, PINE_ROAD.feather);
+      h *= flatRectFactor(x, z, (360 + PINE_ROAD.x) / 2, zN, (PINE_ROAD.x - 360) / 2 + 8, 10, 24); // lodge spur bed
     }
     h *= flatRectFactor(x, z, CABIN_A.x, CABIN_A.z, 18, 15, 24);     // hunter's cabin pad
     h *= flatRectFactor(x, z, 300, -1275, 26, 22, 28);               // lift base
@@ -1701,6 +1702,8 @@
       layout.reserve("snow:causeway", { minX: CW_CX - CW_HW, maxX: CW_CX + CW_HW, minZ: MAXZ, maxZ: CAUSEWAY_MAXZ }, { pad: 3 });
       layout.reserve("snow:pinecrest-road", { minX: PINE_ROAD.x + DX - PINE_ROAD.half, maxX: PINE_ROAD.x + DX + PINE_ROAD.half, minZ: PINE_ROAD.mainZ + DZ - PINE_ROAD.half, maxZ: MAXZ }, { pad: 4 });
       layout.reserve("snow:pinecrest-road-2", { minX: PINE_ROAD.x + DX, maxX: 530 + DX, minZ: PINE_ROAD.mainZ + DZ - PINE_ROAD.half, maxZ: PINE_ROAD.mainZ + DZ + PINE_ROAD.half }, { pad: 4 });
+      layout.reserve("snow:lodge-road", { minX: 354 + DX, maxX: PINE_ROAD.x + DX, minZ: -1244 + DZ, maxZ: -1224 + DZ }, { pad: 4 });
+      layout.reserve("snow:cabin-track", { minX: CABIN_A.x + DX - 5, maxX: CABIN_A.x + DX + 5, minZ: CABIN_A.z + DZ + 2, maxZ: TOWN.minZ }, { pad: 3 });
       for (let i = 0; i < GREAT_MAJOR.length; i++) {
         const m = GREAT_MAJOR[i], scaled = Math.pow(m.s, 0.62);
         layout.reserveCircle("snow:massif-family:" + i, m.x + DX, m.z + DZ,
@@ -3130,6 +3133,26 @@
           building: Object.assign({}, b, { name: "Alpine Ski Lodge",
             door: { x: lx, z: lz - d / 2 + 1.6, nx: 0, nz: 1 } }) });
       }
+      // Ski Lodge Access Spur: 9 m concrete road from PINE_ROAD corner (CW_CX, -1230+DZ)
+      // west to the lodge and north to (360+DX, -1240+DZ) in front of the lodge.
+      if (CBZ.buildHighway) {
+        CBZ.buildHighway(root, {
+          path: [
+            { x: CW_CX, z: -1230 + DZ },
+            { x: lx, z: -1230 + DZ },
+            { x: lx, z: -1240 + DZ },
+          ],
+          smooth: true, filletRadius: 8, filletStep: 3,
+          width: 9, lanesPerDir: 1, median: false, laneW: 3.6, theme: "concrete",
+          guardrail: false, elevated: false, rng: rng, registerRoads: false,
+          heightAt: snowTerrainHeightAt,
+        });
+      }
+      if (city.roads) {
+        const lBase = { district: "highway", w: 9, lanesPerDir: 1, laneW: 3.6, rural: true, owner: "snow" };
+        city.roads.push(Object.assign({ x: (CW_CX + lx) / 2, z: -1230 + DZ, vertical: false, len: Math.abs(CW_CX - lx) }, lBase));
+        city.roads.push(Object.assign({ x: lx, z: -1235 + DZ, vertical: true, len: 10 }, lBase));
+      }
       // (its name used to hang in the air 4 m over the roof on a board)
     })();
 
@@ -3147,38 +3170,66 @@
       // front with a FOR SALE board under a floating white slab.
       let cb = null, cabRec = null;
       if (CBZ.outskirts && CBZ.outskirts.logCabin && CBZ.airfieldParts) {
-        try { cabRec = CBZ.outskirts.logCabin({ root: root, x: cx, y: 0, z: cz, ry: 0, w: cw, d: cd }); }
+        try { cabRec = CBZ.outskirts.logCabin({ root: root, x: cx, y: 0, z: cz, ry: Math.PI, w: cw, d: cd }); }
         catch (e) { console.error("[snow cabin]", e); cabRec = null; }
       }
       if (cabRec && CBZ.metroBuiltEvict) CBZ.metroBuiltEvict(cx, cz, cw, cd);
       if (!cabRec && CBZ.cityMakeBuilding) {
         try {
-          cb = CBZ.cityMakeBuilding(root, cx, cz, cw, cd, 1, COL.timber, 0, { retail: true, glassKind: "clear", facade: "retail" });
+          cb = CBZ.cityMakeBuilding(root, cx, cz, cw, cd, 1, COL.timber, 1, { retail: true, glassKind: "clear", facade: "retail" });
           if (cb && CBZ.cityFurnishApartment) CBZ.cityFurnishApartment(cb, 0, (cx | 0) + (cz | 0));
         } catch (e) { cb = null; }   // never let a rejected opt sink the biome
       }
       if (!cb && !cabRec) box(cx, 2, cz, cw, 4, cd, mTimber, true);   // headless fallback: old sealed shell
       if (!cabRec) {
         box(cx, 4.6, cz, cw + 1.4, 1.6, cd + 1.4, new THREE.MeshLambertMaterial({ color: COL.roofSnow }), false);
-        box(cx + 3, 5.4, cz - 2, 1, 2, 1, mTimberDk, false);  // chimney
+        box(cx - 3, 5.4, cz + 2, 1, 2, 1, mTimberDk, false);  // chimney
       }
       const cabL = new THREE.PointLight(0xffd9a0, 0.4, 14, 2);
-      cabL.position.set(cabRec ? cabRec.hearth.x : cx, 1.4, cabRec ? cabRec.hearth.z : cz - 3.2); root.add(cabL);
+      cabL.position.set(cabRec ? cabRec.hearth.x : cx, 1.4, cabRec ? cabRec.hearth.z : cz + 3.2); root.add(cabL);
       if (city.lots && (cb || cabRec)) {
         city.lots.push({ cx, cz, w: cw, d: cd, kind: "cabin", district: "snow",
+          street: { footway: 0, yLot: 0.03, rural: true },
           // (the kit's cabin is not a makeBuilding shell, but everything that
           //  walks the lot list reads where a building stands and how big it is:
           //  a record with no ox/oz put the before/after camera at NaN)
           building: Object.assign({}, cb || { w: cw, d: cd, group: cabRec.group, ox: cx, oz: cz, storeys: 1, FH: 3.2, wt: 0.3,
-            floorTops: [0.14], localDoor: { x: 0, z: -cd / 2, nx: 0, nz: 1 } }, { name: "Hunter's Cabin",
-            door: { x: cx, z: cz - cd / 2 + 1.6, nx: 0, nz: 1 } }) });
+            floorTops: [0.14], localDoor: { x: 0, z: cd / 2, nx: 0, nz: -1 } }, { name: "Hunter's Cabin",
+            door: { x: cx, z: cz + cd / 2 - 1.6, nx: 0, nz: -1 } }) });
+      }
+      // 5.5 m gravel/dirt track south from the cabin front to Pinecrest's north edge
+      {
+        const tz0 = cz + 4, tz1 = TOWN_CZ - TOWN_HZ;
+        const tLen = Math.max(2, tz1 - tz0);
+        const segZ = 24;
+        const trkGeo = new THREE.PlaneGeometry(5.5, tLen, 2, segZ);
+        trkGeo.rotateX(-Math.PI / 2);
+        const pa = trkGeo.attributes.position;
+        for (let i = 0; i < pa.count; i++) {
+          const wx = cx + pa.getX(i);
+          const wz = (tz0 + tz1) / 2 + pa.getZ(i);
+          pa.setXYZ(i, wx, snowTerrainHeightAt(wx, wz) + 0.08, wz);
+        }
+        pa.needsUpdate = true; trkGeo.computeVertexNormals(); trkGeo.computeBoundingSphere();
+        const trkMat = new THREE.MeshLambertMaterial({
+          color: 0x73634c, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+        });
+        const trkMesh = new THREE.Mesh(trkGeo, trkMat);
+        trkMesh.name = "snow-cabin-track";
+        trkMesh.receiveShadow = true;
+        root.add(trkMesh);
+        if (city.roads) {
+          const tBase = { district: "snow", w: 5.5, lanesPerDir: 1, laneW: 2.75, rural: true, track: true, lane: true, noTraffic: true, owner: "snow" };
+          city.roads.push(Object.assign({ x: cx, z: (tz0 + tz1) / 2, vertical: true, len: tLen }, tBase));
+          city.roads.push(Object.assign({ x: cx, z: cz + 9, vertical: false, len: 10 }, tBase));
+        }
       }
       // ---- REST/WARM-UP interaction: a small zone at the fireplace corner ----
       // a hunter ducking out of the cold gets a small HP top-up (mirrors the
       // hospital's healFull idiom in shops.js, just free + tiny + on a cooldown
       // so it reads as "resting by a fire", not a full-heal battery).
       if (CBZ.interactions && CBZ.interactions.registerZone) {
-        const warmSpot = cabRec ? { x: cabRec.hearth.x, z: cabRec.hearth.z, kind: "cabin-hearth" } : { x: cx - cw / 2 + 1.5, z: cz - cd / 2 + 1.2, kind: "cabin-hearth" };
+        const warmSpot = cabRec ? { x: cabRec.hearth.x, z: cabRec.hearth.z, kind: "cabin-hearth" } : { x: cx + cw / 2 - 1.5, z: cz + cd / 2 - 1.2, kind: "cabin-hearth" };
         let nextWarmT = 0;
         CBZ.interactions.registerZone({
           id: "snow-cabin-hearth", kind: "cabin-hearth", radius: 3.2,
@@ -3333,7 +3384,7 @@
             city.roads.push(Object.assign({ x: (rx + jx) / 2, z: mz, vertical: false, len: Math.abs(jx - rx) }, base));
           }
           CBZ.registerCityRegion(city, { name: "Pinecrest Road Link", subtitle: "Mount Mercy", kind: "rect", road: true,
-            minX: rx - 6, maxX: rx + 6, minZ: mz - 6, maxZ: MAXZ, pad: 1 });
+            minX: 355 + DX, maxX: 540 + DX, minZ: -1255 + DZ, maxZ: MAXZ, pad: 1 });
         }
       }
       // WORK-ANCHORS at the lodge + outfitter so the resort staffs up (same

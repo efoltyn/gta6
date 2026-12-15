@@ -516,9 +516,12 @@
     }
     function addSeg(pad, r, a, b) {
       const hw = r.h + ROLL;
-      const sg = { ax: a.x, az: a.z, bx: b.x, bz: b.z, hw: hw, rib: r };
-      for (let ix = Math.floor((Math.min(a.x, b.x) - hw) / 16); ix <= Math.floor((Math.max(a.x, b.x) + hw) / 16); ix++)
-        for (let iz = Math.floor((Math.min(a.z, b.z) - hw) / 16); iz <= Math.floor((Math.max(a.z, b.z) + hw) / 16); iz++) {
+      const isCol = r.k === "col";
+      const swMin = isCol ? r.h + 2.1 : 0, swMax = isCol ? r.h + 3.6 : hw;
+      const reach = Math.max(hw, swMax);
+      const sg = { ax: a.x, az: a.z, bx: b.x, bz: b.z, hw: hw, swMin: swMin, swMax: swMax, rib: r };
+      for (let ix = Math.floor((Math.min(a.x, b.x) - reach) / 16); ix <= Math.floor((Math.max(a.x, b.x) + reach) / 16); ix++)
+        for (let iz = Math.floor((Math.min(a.z, b.z) - reach) / 16); iz <= Math.floor((Math.max(a.z, b.z) + reach) / 16); iz++) {
           const k = ix * 65536 + iz; let l = pad.segGrid.get(k); if (!l) pad.segGrid.set(k, l = []);
           l.push(sg);
         }
@@ -932,6 +935,7 @@
         const l = sg ? sg.get(Math.floor(x / 16) * 65536 + Math.floor(z / 16)) : null;
         if (l) {
           let bd = 1e18, bx = 0, bz = 0, br = null;
+          let swD2 = 1e18, swG = null, swX = 0, swZ = 0;
           for (let i = 0; i < l.length; i++) {
             const g = l[i];
             if (g.c) {
@@ -944,6 +948,9 @@
             const qx = g.ax + dx * t, qz = g.az + dz * t;
             const d2 = (x - qx) * (x - qx) + (z - qz) * (z - qz);
             if (d2 <= g.hw * g.hw && d2 < bd) { bd = d2; bx = qx; bz = qz; br = g.rib; }
+            else if (g.swMax > g.hw && d2 < swD2 && d2 >= g.swMin * g.swMin && d2 <= g.swMax * g.swMax) {
+              swD2 = d2; swG = g; swX = qx; swZ = qz;
+            }
           }
           if (br) {
             // the ramp over the pad's kerb follows the nearest CENTRELINE
@@ -952,6 +959,12 @@
             K = FK.padRoad; RIB = br;
             const e = Math.min(bx - pad.x0, pad.x1 - bx, bz - pad.z0, pad.z1 - bz);
             return e < PAD_SW ? Y.road + (Y.padRoad - Y.road) * clamp(e / PAD_SW, 0, 1) : Y.padRoad;
+          }
+          if (swG) {
+            const pe = Math.min(swX - pad.x0, pad.x1 - swX, swZ - pad.z0, pad.z1 - swZ);
+            if (pe > PAD_SW + 3.6 && rectKerb(pad, x, z) >= PAD_SW && !inRailBand(x, z, 0) && !inExcl(x, z) && !wet(x, z, BANK)) {
+              K = FK.walk; return Y.side;
+            }
           }
         }
         if (pad.rail && inRailBand(x, z, 0)) return undefined;

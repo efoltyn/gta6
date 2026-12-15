@@ -61,7 +61,7 @@
   const PLACEMENTS = [
     // FINANCE — south-central plains, WEST of the (now much larger) desert.
     // Moved off its old SE spot (760,430), which the enlarged desert swallowed.
-    { id: "goldspire",  ax: 150,   az: 470,  cx: 150 + _OG.dx,   cz: 470 + _OG.dz,  hx: 118, hz: 120, road: { x: 340, z: 470 } },
+    { id: "goldspire",  ax: 150,   az: 470,  cx: 150 + _OG.dx,   cz: 470 + _OG.dz,  hx: 118, hz: 120, road: { x: 340, z: 470 + _OG.dz } },
     // PORT — down the gulf's west shore. road "network": it docks on the
     // Gulf Freeway, which the plan runs past its north side.
     { id: "capeharbor", ax: 430,   az: 175,  cx: 430 + _OC.dx,   cz: 175 + _OC.dz,  hx: 120, hz: 120, road: "network", fallbackRoad: { x: 430 + _OC.dx, z: 175 + _OC.dz - 430 } },
@@ -290,12 +290,28 @@
     const seedX = place.ax != null ? place.ax : cx;
     const seedZ = place.az != null ? place.az : cz;
     const rng = lcg((Math.abs(seedX) * 73856093) ^ (Math.abs(seedZ) * 19349663) ^ (CBZ.WORLD_SEED != null ? CBZ.WORLD_SEED : 0x53170));
-    // where its link arrives: along the town's own centreline, from the plug
+    // where its link arrives: projected onto the town rect edge facing the plug
     const plug = resolvePlug(place);
-    const gates = !plug ? [] : Math.abs(plug.x - cx) >= Math.abs(plug.z - cz)
-      ? [{ x: plug.x, z: cz, horiz: true, half: LINK_HALF }] : [{ x: cx, z: plug.z, horiz: false, half: LINK_HALF }];
+    const horiz = plug ? Math.abs(plug.x - cx) >= Math.abs(plug.z - cz) : false;
+    const sgn = plug ? (horiz ? (plug.x < cx ? -1 : 1) : (plug.z < cz ? -1 : 1)) : 1;
+    const gates = !plug ? [] : horiz
+      ? [{ x: cx + sgn * hx, z: cz, horiz: true, half: LINK_HALF }]
+      : [{ x: cx, z: cz + sgn * hz, horiz: false, half: LINK_HALF }];
+    const gridHx = ((tpl.cols || 3) * ((tpl.blockW || 36) + (tpl.roadW || 12)) + (tpl.roadW || 12)) / 2;
+    const gridHz = ((tpl.rows || 3) * ((tpl.blockD || 36) + (tpl.roadW || 12)) + (tpl.roadW || 12)) / 2;
+    const keepClear = !plug ? [] : horiz
+      ? [{
+          minX: sgn > 0 ? Math.min(cx + gridHx, cx + hx) - 1 : cx - Math.max(gridHx, hx) - 45,
+          maxX: sgn > 0 ? cx + Math.max(gridHx, hx) + 45 : Math.max(cx - gridHx, cx - hx) + 1,
+          minZ: cz - (LINK_HALF + 6), maxZ: cz + (LINK_HALF + 6),
+        }]
+      : [{
+          minX: cx - (LINK_HALF + 6), maxX: cx + (LINK_HALF + 6),
+          minZ: sgn > 0 ? Math.min(cz + gridHz, cz + hz) - 1 : cz - Math.max(gridHz, hz) - 45,
+          maxZ: sgn > 0 ? cz + Math.max(gridHz, hz) + 45 : Math.max(cz - gridHz, cz - hz) + 1,
+        }];
     return { tpl: tpl, rect: rect, cfg: Object.assign({}, tpl, {
-      cx: cx, cz: cz, rng: rng, region: rect, gates: gates,
+      cx: cx, cz: cz, rng: rng, region: rect, gates: gates, keepClear: keepClear,
       name: tpl.name, district: place.id,
       // SIZE GRADIENT: a fresh skyline block (never a mutation of the shared
       // template — CITY_TEMPLATES is pure data every other consumer reads).
@@ -431,10 +447,14 @@
     // where the link from the big road arrives (towngen.js: that street is
     // Main Street): a road along x reaches the town from the north or south
     const vert = T.side === "E" || T.side === "W";
-    const gate = vert ? { x: T.roadAt, z: T.cz, horiz: true, half: GRAIN_HALF } : { x: T.cx, z: T.roadAt, horiz: false, half: GRAIN_HALF };
+    const sgn = vert ? (T.roadAt < T.cx ? -1 : 1) : (T.roadAt < T.cz ? -1 : 1);
+    const gate = vert ? { x: T.cx + sgn * hx, z: T.cz, horiz: true, half: GRAIN_HALF } : { x: T.cx, z: T.cz + sgn * hz, horiz: false, half: GRAIN_HALF };
+    const keepClear = vert
+      ? [{ minX: sgn > 0 ? T.cx + hx - 1 : T.cx - hx - 45, maxX: sgn > 0 ? T.cx + hx + 45 : T.cx - hx + 1, minZ: T.cz - (GRAIN_HALF + 5), maxZ: T.cz + (GRAIN_HALF + 5) }]
+      : [{ minX: T.cx - (GRAIN_HALF + 5), maxX: T.cx + (GRAIN_HALF + 5), minZ: sgn > 0 ? T.cz + hz - 1 : T.cz - hz - 45, maxZ: sgn > 0 ? T.cz + hz + 45 : T.cz - hz + 1 }];
     return { tpl: tpl, rect: rect, cfg: Object.assign({}, tpl, {
       cx: T.cx, cz: T.cz, rng: rng, region: rect, name: tpl.name, district: T.id,
-      skyline: tpl.skyline, integratedSkyline: true, gates: [gate],
+      skyline: tpl.skyline, integratedSkyline: true, gates: [gate], keepClear: keepClear,
     }) };
   }
   (CBZ.farPlans = CBZ.farPlans || []).push(function () {

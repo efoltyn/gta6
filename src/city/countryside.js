@@ -82,29 +82,88 @@
       roads.push(r.vertical ? { minX: r.x - hw, maxX: r.x + hw, minZ: r.z - h, maxZ: r.z + h } : { minX: r.x - h, maxX: r.x + h, minZ: r.z - hw, maxZ: r.z + hw });
     }
     const table = CBZ.highwayNetTable ? CBZ.highwayNetTable() : [];
+    // tangent distance along each leg consumed by the corner fillet at pts[i]
+    function cornerT(pts, i, radius) {
+      const p0 = pts[i - 1], p1 = pts[i], p2 = pts[i + 1];
+      const ax = p1.x - p0.x, az = p1.z - p0.z, bx = p2.x - p1.x, bz = p2.z - p1.z;
+      const la = Math.hypot(ax, az) || 1e-6, lb = Math.hypot(bx, bz) || 1e-6;
+      const dot = clamp((ax * bx + az * bz) / (la * lb), -1, 1);
+      const turn = Math.acos(dot);
+      if (turn < 0.02) return 0;
+      const rad = p1.r || radius || 60;
+      return Math.min(rad * Math.tan(turn / 2), la * 0.45, lb * 0.45);
+    }
     for (const route of table) {
       const hw = route.width / 2 + (route.rural ? 1 : 4);
-      for (let i = 0; i + 1 < route.pts.length; i++) {
-        const a = route.pts[i], b = route.pts[i + 1];
-        // a slanted leg (a bend's run, the Saltlands Highway's diagonals) is
+      let sp = null;
+      if (CBZ.highwaySmoothPath && route.pts.length >= 2) {
+        try { sp = CBZ.highwaySmoothPath(route.pts, route.fillet, 9); } catch (e) { sp = null; }
+      }
+      const pts = sp && sp.length >= 2 ? sp : route.pts;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const a = pts[i], b = pts[i + 1];
+        // a slanted leg (a bend's run, a fillet arc, the Saltlands Highway's diagonals) is
         // kept clear along itself in 40 m pieces: its whole bounding box was
         // a square kilometre of nobody's land beside a diagonal road
         const n = Math.abs(a.x - b.x) > 0.5 && Math.abs(a.z - b.z) > 0.5 ? Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 40)) : 1;
         for (let k = 0; k < n; k++) {
           const x0 = a.x + (b.x - a.x) * k / n, z0 = a.z + (b.z - a.z) * k / n, x1 = a.x + (b.x - a.x) * (k + 1) / n, z1 = a.z + (b.z - a.z) * (k + 1) / n;
-          roads.push({ minX: Math.min(x0, x1) - hw, maxX: Math.max(x0, x1) + hw, minZ: Math.min(z0, z1) - hw, maxZ: Math.max(z0, z1) + hw });
+          roads.push({ minX: Math.min(x0, x1) - hw, maxX: Math.max(x0, x1) + hw, minZ: Math.min(z0, z1) - hw, maxZ: Math.max(z0, z1) + hw, ax: x0, az: z0, bx: x1, bz: z1, hw: hw });
         }
       }
-      // a corner's fillet arc cuts inside the corner: keep its square clear
-      const F = (route.fillet || 0) + hw;
-      for (let i = 1; i + 1 < route.pts.length; i++) {
-        const c = route.pts[i];
-        roads.push({ minX: c.x - F, maxX: c.x + F, minZ: c.z - F, maxZ: c.z + F });
+      if (!sp) {
+        // a corner's fillet arc cuts inside the corner: keep its square clear using exact tangent length
+        for (let i = 1; i + 1 < route.pts.length; i++) {
+          const c = route.pts[i];
+          const F = Math.max(route.fillet || 0, cornerT(route.pts, i, route.fillet || 60)) + hw;
+          roads.push({ minX: c.x - F, maxX: c.x + F, minZ: c.z - F, maxZ: c.z + F });
+        }
       }
     }
     const taken = [];
-    function hits(list, x0, z0, x1, z1) {
-      for (const r of list) if (x1 > r.minX && x0 < r.maxX && z1 > r.minZ && z0 < r.maxZ) return true;
+    function segHitsLocalBox(u0, v0, u1, v1, hu, hv) {
+      let t0 = 0, t1 = 1;
+      const du = u1 - u0, dv = v1 - v0;
+      const clip = function (p, q) {
+        if (Math.abs(p) < 1e-9) return q >= 0;
+        const r = q / p;
+        if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+        else { if (r < t0) return false; if (r < t1) t1 = r; }
+        return true;
+      };
+      return clip(-du, u0 + hu) && clip(du, hu - u0) && clip(-dv, v0 + hv) && clip(dv, hv - v0) && t0 <= t1;
+    }
+    function rectHitsObb(r, obb) {
+      if (r.ax != null) {
+        const dx0 = r.ax - obb.cx, dz0 = r.az - obb.cz, dx1 = r.bx - obb.cx, dz1 = r.bz - obb.cz;
+        return segHitsLocalBox(dx0 * obb.tx + dz0 * obb.tz, dx0 * obb.nx + dz0 * obb.nz,
+          dx1 * obb.tx + dz1 * obb.tz, dx1 * obb.nx + dz1 * obb.nz, obb.hu + r.hw, obb.hv + r.hw);
+      }
+      if (r.hu != null) {
+        const corners = [[-r.hu, -r.hv], [r.hu, -r.hv], [-r.hu, r.hv], [r.hu, r.hv]];
+        let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+        for (const c of corners) {
+          const wx = r.cx + r.tx * c[0] + r.nx * c[1] - obb.cx;
+          const wz = r.cz + r.tz * c[0] + r.nz * c[1] - obb.cz;
+          const u = wx * obb.tx + wz * obb.tz, v = wx * obb.nx + wz * obb.nz;
+          if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+        }
+        return u1 > -obb.hu && u0 < obb.hu && v1 > -obb.hv && v0 < obb.hv;
+      }
+      const rcx = (r.minX + r.maxX) * 0.5, rcz = (r.minZ + r.maxZ) * 0.5;
+      const rhx = (r.maxX - r.minX) * 0.5, rhz = (r.maxZ - r.minZ) * 0.5;
+      const dx = rcx - obb.cx, dz = rcz - obb.cz;
+      if (Math.abs(dx * obb.tx + dz * obb.tz) >= obb.hu + Math.abs(obb.tx) * rhx + Math.abs(obb.tz) * rhz) return false;
+      if (Math.abs(dx * obb.nx + dz * obb.nz) >= obb.hv + Math.abs(obb.nx) * rhx + Math.abs(obb.nz) * rhz) return false;
+      return true;
+    }
+    function hits(list, x0, z0, x1, z1, obb) {
+      for (const r of list) {
+        if (!(x1 > r.minX && x0 < r.maxX && z1 > r.minZ && z0 < r.maxZ)) continue;
+        if (obb && !rectHitsObb(r, obb)) continue;
+        if (!obb && r.hu != null && !rectHitsObb({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 }, r)) continue;
+        return true;
+      }
       return false;
     }
     // A HOME stands 70 m back from a freeway's edge (the owner: "houses too
@@ -113,13 +172,13 @@
     // and a house on a country road that tees off a freeway, or beside a
     // 3+3 causeway a place built for itself, used to stand 30 m off it.
     const HOME_SETBACK = 72;
-    function free(x0, z0, x1, z1, setback) {
-      if (hits(places, x0, z0, x1, z1) || hits(roads, x0, z0, x1, z1) || hits(taken, x0, z0, x1, z1)) return false;
+    function free(x0, z0, x1, z1, setback, obb) {
+      if (hits(places, x0, z0, x1, z1, obb) || hits(roads, x0, z0, x1, z1, obb) || hits(taken, x0, z0, x1, z1, obb)) return false;
       // protected land (bases, airfields, bunkers + their clear buffer): the
       // whole footprint, not a few sample points
       if (Z.protectedHit ? Z.protectedHit(x0, z0, x1, z1) : Z.protectedAt((x0 + x1) / 2, (z0 + z1) / 2)) return false;
       // the freeway buffer, sampled at the corners + centre
-      const pts = [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]];
+      const pts = obb && obb.pts ? obb.pts : [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]];
       const buf = setback == null ? Z.BUFFER : setback;
       for (const p of pts) if (Z.freewayEdge(p[0], p[1]) < buf) return false;
       // THE GEOGRAPHY (the world plan): a farm stands on land, back from the
@@ -134,18 +193,24 @@
       }
       return true;
     }
-    function take(x0, z0, x1, z1, pad) {
-      taken.push({ minX: x0 - pad, maxX: x1 + pad, minZ: z0 - pad, maxZ: z1 + pad });
+    function take(x0, z0, x1, z1, pad, obb) {
+      const rec = { minX: x0 - pad, maxX: x1 + pad, minZ: z0 - pad, maxZ: z1 + pad };
+      if (obb) { rec.cx = obb.cx; rec.cz = obb.cz; rec.tx = obb.tx; rec.tz = obb.tz; rec.nx = obb.nx; rec.nz = obb.nz; rec.hu = obb.hu + pad; rec.hv = obb.hv + pad; }
+      taken.push(rec);
       P.pads.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 });
     }
     function bld(b) { b.x = r2(b.x); b.z = r2(b.z); b.id = P.bldgs.length; P.bldgs.push(b); return b; }
     function tree(x, z, k) { P.trees.push({ x: r2(x), z: r2(z), s: r2(lerp(0.85, 1.25, h01(x, z, 41))), k: k }); }
 
-    // ---- the frontage roads: axis-aligned legs of every country road
+    // ---- the frontage roads: straight legs of every country road (trimmed at filleted corners)
     const legs = [];
     for (const route of table) {
       if (!route.rural) continue;
-      for (let i = 0; i + 1 < route.pts.length; i++) legs.push({ a: route.pts[i], b: route.pts[i + 1], half: route.width / 2, name: route.name });
+      for (let i = 0; i + 1 < route.pts.length; i++) {
+        const trimA = i > 0 ? cornerT(route.pts, i, route.fillet || 60) : 0;
+        const trimB = i + 1 < route.pts.length - 1 ? cornerT(route.pts, i + 1, route.fillet || 60) : 0;
+        legs.push({ a: route.pts[i], b: route.pts[i + 1], half: route.width / 2, name: route.name, trimA: trimA, trimB: trimB });
+      }
     }
     for (const r of city.roads || []) {
       if (!r || !r.rural || r.metro || r.district !== "highway" || !isFinite(r.x)) continue;
@@ -164,27 +229,31 @@
     //        shed   u -26..-6   v 52..64
     //        windbreak along v 77, the yard tree behind the house
     function farmstead(px, pz, nx, nz, half) {
-      const ax = Math.abs(nx) > 0.5;                       // the road runs along z
-      const toW = function (u, v) { return ax ? { x: px + nx * (half + v), z: pz + u } : { x: px + u, z: pz + nz * (half + v) }; };
-      const ext = function (eu, ev) { return ax ? { w: ev, d: eu } : { w: eu, d: ev }; };
-      const A = toW(-36, 12), B = toW(36, 80);
-      const x0 = Math.min(A.x, B.x), x1 = Math.max(A.x, B.x), z0 = Math.min(A.z, B.z), z1 = Math.max(A.z, B.z);
-      if (!free(x0, z0, x1, z1, HOME_SETBACK)) return false;
-      take(x0, z0, x1, z1, 6);
+      const tx = -nz, tz = nx;
+      const toW = function (u, v) { return { x: px + tx * u + nx * (half + v), z: pz + tz * u + nz * (half + v) }; };
+      const c0 = toW(-36, 10), c1 = toW(36, 10), c2 = toW(-36, 78), c3 = toW(36, 78), mid = toW(0, 44);
+      const x0 = Math.min(c0.x, c1.x, c2.x, c3.x), x1 = Math.max(c0.x, c1.x, c2.x, c3.x);
+      const z0 = Math.min(c0.z, c1.z, c2.z, c3.z), z1 = Math.max(c0.z, c1.z, c2.z, c3.z);
+      const obb = { cx: mid.x, cz: mid.z, tx: tx, tz: tz, nx: nx, nz: nz, hu: 36, hv: 34,
+        pts: [[c0.x, c0.z], [c1.x, c1.z], [c2.x, c2.z], [c3.x, c3.z], [mid.x, mid.z]] };
+      if (!free(x0, z0, x1, z1, HOME_SETBACK, obb)) return false;
+      take(x0, z0, x1, z1, 6, obb);
       const f = h01(px, pz, 11) < 0.5 ? 1 : -1;             // mirror the yard
       const lk = SUB[(h01(px, pz, 12) * SUB.length) | 0];
-      const H = toW(-20 * f, 26);
-      bld({ x: H.x, z: H.z, w: 14, d: 11, rot: r2(Math.atan2(-nx, -nz)), h: 6, st: 2, fh: 3, type: "house", style: "house",
+      const rot = r2(Math.atan2(-nx, -nz));
+      const H = toW(-20 * f, 20);
+      bld({ x: H.x, z: H.z, w: 14, d: 11, rot: rot, h: 6, st: 2, fh: 3, type: "house", style: "house",
         wall: lk.walls[(h01(px, pz, 13) * lk.walls.length) | 0], roofCol: lk.roofs[(h01(px, pz, 14) * lk.roofs.length) | 0],
-        roof: "gable", garage: false, face: "rot", farm: true });
-      const Bn = toW(14 * f, 50), be = ext(18, 26);
-      bld({ x: Bn.x, z: Bn.z, w: be.w, d: be.d, rot: 0, h: 9, st: 1, fh: 9, type: "barn", style: "barn",
+        roof: "gable", garage: false, face: "rot", farm: true, country: true, roadEdge: 14.5,
+        drive: { x: r2(px + tx * (-20 * f) + nx * (half + 2)), z: r2(pz + tz * (-20 * f) + nz * (half + 2)) } });
+      const Bn = toW(14 * f, 50);
+      bld({ x: Bn.x, z: Bn.z, w: 18, d: 26, rot: rot, h: 9, st: 1, fh: 9, type: "barn", style: "barn",
         wall: h01(px, pz, 15) < 0.7 ? 0x8a2e22 : 0x9a8a72, roofCol: 0x55565a, roof: "gambrel" });
       const S = toW(30 * f, 44);
       bld({ x: S.x, z: S.z, w: 7, d: 7, rot: 0, h: r2(lerp(13, 18, h01(px, pz, 16))), st: 1, fh: 16, type: "silo", style: "metal", wall: 0xc9cbc8, roof: "dome" });
       if (h01(px, pz, 17) < 0.6) {
-        const M = toW(-16 * f, 58), me = ext(20, 12);
-        bld({ x: M.x, z: M.z, w: me.w, d: me.d, rot: 0, h: 6, st: 1, fh: 6, type: "ware", style: "metal", wall: 0x8c9296, roof: "flat" });
+        const M = toW(-16 * f, 58);
+        bld({ x: M.x, z: M.z, w: 20, d: 12, rot: rot, h: 6, st: 1, fh: 6, type: "ware", style: "metal", wall: 0x8c9296, roof: "flat" });
       }
       for (let u = -32; u <= 32; u += 8) { const T = toW(u, 77); tree(T.x, T.z, "hedge"); }
       const T2 = toW(-20 * f, 40); tree(T2.x, T2.z, "yard");
@@ -204,6 +273,7 @@
       bld({ x: x, z: z, w: w, d: d, rot: r2(Math.atan2(-nx, -nz)), h: st * 3.0, st: st, fh: 3.0, type: "house", style: "house",
         wall: lk.walls[(h01(px, pz, 26) * lk.walls.length) | 0], roofCol: lk.roofs[(h01(px, pz, 27) * lk.roofs.length) | 0],
         roof: h01(px, pz, 28) < 0.6 ? "gable" : "hip", garage: h01(px, pz, 29) < 0.7, face: "rot",
+        country: true, roadEdge: r2(setback),
         drive: { x: px + nx * (half + 2), z: pz + nz * (half + 2) } });
       if (h01(x, z, 30) < 0.8) tree(x - nx * (d / 2 + 6) + (nz !== 0 ? 5 : 0), z - nz * (d / 2 + 6) + (nx !== 0 ? 5 : 0), "yard");
       return true;
@@ -316,8 +386,11 @@
       const dx = g.b.x - g.a.x, dz = g.b.z - g.a.z, Lg = Math.hypot(dx, dz);
       if (Lg < 60) continue;
       const tx = dx / Lg, tz = dz / Lg, nx = -tz, nz = tx;
-      let t = 40 + h01(g.a.x, g.a.z, 31) * 60;
-      while (t < Lg - 40) {
+      const sMin = Math.max(40, g.trimA ? g.trimA + 12 : 0);
+      const sMax = Lg - Math.max(40, g.trimB ? g.trimB + 12 : 0);
+      if (sMax <= sMin) continue;
+      let t = sMin + h01(g.a.x, g.a.z, 31) * Math.min(60, sMax - sMin);
+      while (t < sMax) {
         const px = g.a.x + tx * t, pz = g.a.z + tz * t;
         const I = Z.intensityAt(px, pz);
         const side = h01(px, pz, 32) < 0.5 ? 1 : -1;

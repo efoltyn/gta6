@@ -5391,6 +5391,13 @@
         // sash windows read as a tenement in a truck yard)
         block(root, cx - 30, cz + 28, 36, 22, 1, M.concreteD, 3, { facade: "office", showroom: true, fh: 5.0, dress: { style: "garage", accent: M.steelD } });
         slab(root, cx + 18, cz + 24, 48, 32, M.asphalt, YG);
+        // internal asphalt drive: west gate -> house front -> service hardstanding
+        {
+          const jx = cx + 10;
+          slab(root, (R.minX + jx) / 2, cz, jx - R.minX, 8, M.asphalt, YG);
+          slab(root, cx + 14, cz - 4, 8, 24, M.asphalt, YG);
+          slab(root, cx + 22, cz - 12, 8, 8, M.asphalt, YG);
+        }
         for (const p of [[R.minX + 14, R.minZ + 14], [R.maxX - 14, R.minZ + 14], [R.minX + 14, R.maxZ - 14], [R.maxX - 14, R.maxZ - 14]]) {
           floodMast(root, p[0], p[1], 9.0);
         }
@@ -5428,6 +5435,14 @@
         block(root, cx - 30, cz - 2, 20, 32, 1, M.adobe, 3, { facade: "brick", dress: { style: "adobe" } });
         block(root, cx + 46, cz - 2, 20, 32, 1, M.adobe, 2, { facade: "brick", dress: { style: "adobe" } });
         slab(root, cx + 8, cz - 2, 52, 32, M.paving, YS);
+        // courtyard access drive: west gate -> south of west adobe wing -> courtyard entrance
+        {
+          const wx0 = cx - 58, wx1 = cx - 50;
+          slab(root, (R.minX + wx1) / 2, cz, wx1 - R.minX, 8, M.asphalt, YG);
+          slab(root, (wx0 + wx1) / 2, cz + 15.5, wx1 - wx0, 23, M.asphalt, YG);
+          slab(root, (wx1 + cx + 12) / 2, cz + 23, cx + 12 - wx1, 8, M.asphalt, YG);
+          slab(root, cx + 8, cz + 16.5, 8, 5, M.asphalt, YG);
+        }
         CBZ.cityPools.add(root,"courtyard",cx+8,YM,cz-2,14,14,2.4,true);
         // the airstrip, along the southern boundary
         slab(root, cx, cz + 74, 190, 22, M.asphalt, YG);           // z +63..+85
@@ -5468,14 +5483,35 @@
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
         pad(root, R, M.stoneD, "cliffhouse");
         // THE CLIFF IS BUILT, NOT SCULPTED: three broad stone platforms you
-        // can walk down, stepping away from the house toward the view.
+        // can walk down, stepping away from the house toward the view, shifted
+        // slightly east so the west-side access drive passes completely clear.
         // Heights 1.8 / 1.2 / 0.6 — never zero, never negative.
         for (let i = 0; i < 3; i++) {
-          const w = 140 - i * 28, d = 34, hgt = 1.8 - i * 0.6;
+          const w = 100 - i * 16, d = 34, hgt = 1.8 - i * 0.6;
           const z0 = cz + 4 + i * 22;                              // z +4 / +26 / +48
-          box(root, cx, hgt / 2, z0, w, hgt, d, M.stone, { cast: false });
-          plat(cx, z0, w, d, hgt);
+          box(root, cx + 5, hgt / 2, z0, w, hgt, d, M.stone, { cast: false });
+          plat(cx + 5, z0, w, d, hgt);
         }
+        // Central 8 m-wide stone stair steps (0.15 m rises) connecting ground -> 0.6 -> 1.2 -> 1.8
+        for (const flt of [
+          { yBase: 0,   zStart: cz + 66.8, dz: -0.45 },
+          { yBase: 0.6, zStart: cz + 44.8, dz: -0.45 },
+          { yBase: 1.2, zStart: cz + 22.8, dz: -0.45 },
+        ]) {
+          for (let s = 0; s < 4; s++) {
+            const top = flt.yBase + (s + 1) * 0.15;
+            const sz = flt.zStart + (s + 0.5) * flt.dz;
+            box(root, cx, top / 2, sz, 8, top, Math.abs(flt.dz), M.stone, { cast: false });
+            plat(cx, sz, 8, Math.abs(flt.dz), top);
+          }
+        }
+        // West-side concrete access drive (7 m wide at x = cx - 58):
+        // south gate apron -> round terrace west ends -> desertmod garage & house motor court
+        slab(root, cx, cz + 72.5, 16, 11, M.concrete, YG);
+        slab(root, cx - 34.75, cz + 70.5, 53.5, 7, M.concrete, YG);
+        slab(root, cx - 58, cz + 23.25, 7, 87.5, M.concrete, YG);
+        slab(root, cx - 18.25, cz - 17, 72.5, 7, M.concrete, YG);
+        slab(root, cx - 29, cz - 28.25, 14, 15.5, M.concrete, YG);
         const main = civic(root, cx, cz - 32, 46, 22, 2, M.glassSteel, 1, null, "The Cliff House");
         c.main = main;
         // the garage in the house's own modern grammar (a deep fascia, glass,

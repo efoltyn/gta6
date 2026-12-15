@@ -764,24 +764,35 @@
     {
       const verge = p.verge || 0;
       const d0 = gFront + 0.02, d1 = halfA - 0.02 + verge;
-      const n = Math.max(1, Math.round((d1 - d0) / 2.6));
       const base = tier === "poor" ? K.shade(COL.concrete, 0.82) : COL.concrete;
-      for (let i = 0; i < n; i++) {
-        const a = d0 + (d1 - d0) * i / n, b = d0 + (d1 - d0) * (i + 1) / n - 0.035;
-        bx(A.mason, dC - driveHalf, dC + driveHalf, y0 - 0.05, y0 + 0.045, a, b, K.vary(base, h01(p.cx + i, p.cz, 0x7e3), 0.07), {});
+      const drawDriveRun = function (a0, a1, yTop, saltOff) {
+        const span = a1 - a0;
+        if (span <= 0.04) return;
+        const n = Math.max(1, Math.round(span / 2.6));
+        const gap = span > 0.08 ? 0.035 : 0;
+        for (let i = 0; i < n; i++) {
+          const a = a0 + span * i / n, b = a0 + span * (i + 1) / n - (i + 1 < n ? 0.035 : gap);
+          bx(A.mason, dC - driveHalf, dC + driveHalf, y0 - 0.05, yTop, a, b, K.vary(base, h01(p.cx + i + saltOff, p.cz, 0x7e3), 0.07), {});
+        }
+      };
+      if (verge > 0.04) {
+        drawDriveRun(d0, halfA, y0 + 0.045, 0);
+        drawDriveRun(halfA - 0.01, d1, p.padDriveRise ? 0.19 : y0 + 0.045, 17);
+      } else {
+        drawDriveRun(d0, halfA - 0.02, y0 + 0.045, 0);
       }
       if (tier === "poor") {
         // an oil stain, a crack line
         bx(A.asph, dC - 0.45, dC + 0.25, y0 + 0.045, y0 + 0.049, gFront + 1.5, gFront + 2.4, COL.asphalt, {});
-        bx(A.asph, dC - driveHalf + 0.2, dC + driveHalf - 0.5, y0 + 0.045, y0 + 0.048, (d0 + d1) / 2, (d0 + d1) / 2 + 0.03, K.shade(COL.concrete, 0.45), {});
+        bx(A.asph, dC - driveHalf + 0.2, dC + driveHalf - 0.5, y0 + 0.045, y0 + 0.048, (d0 + halfA) / 2, (d0 + halfA) / 2 + 0.03, K.shade(COL.concrete, 0.45), {});
       }
     }
 
     // ---- THE FRONT WALK: door to the street, in poured bays (the island's path) ------
     const walkHits = Math.abs(doorT - dC) < driveHalf + 0.6;     // the door is on the drive: the drive is the walk
     if (!walkHits && halfA - hA1 > 1.0) {
-      const verge = p.verge || 0;
-      const P = W(doorT, hA1 + 0.45), Q = W(doorT, halfA - 0.05 + verge);
+      const walkVerge = p.walkVerge != null ? p.walkVerge : (p.verge || 0);
+      const P = W(doorT, hA1 + 0.45), Q = W(doorT, halfA - 0.05 + walkVerge);
       K.pathSeg(P[0], P[1], Q[0], Q[1], tier === "rich" ? 1.5 : 1.2);
       // a leg along the house front to the drive, so the drive also reaches the door
       const dEdge = dC + Math.sign(doorT - dC) * (driveHalf - 0.05);

@@ -547,6 +547,7 @@
     for (const z of eastTracks) tracks.push({ x0: SPINE_X, z0: z, x1: fieldArea.maxX - 14, z1: z });
     // the farmyard drive: off the lower east track, down into the yard
     const DRIVE_X = YARD.minX + 30;
+    const SPUR_Z = HS_Z - 2;
     tracks.push({ x0: DRIVE_X, z0: eastTracks[1], x1: DRIVE_X, z1: YARD.minZ + 6 });
 
     // blocks between tracks; side flags say what bounds each side ("t" track, "e" county edge)
@@ -709,6 +710,14 @@
       // the farmyard: rolled gravel round the buildings
       rect((YARD.minX + YARD.maxX) / 2, (YARD.minZ + YARD.maxZ) / 2, YARD.maxX - YARD.minX - 8, YARD.maxZ - YARD.minZ - 8, 0x7d7564);
       rect((YARD.minX + YARD.maxX) / 2, (YARD.minZ + YARD.maxZ) / 2, YARD.maxX - YARD.minX - 14, YARD.maxZ - YARD.minZ - 14, 0x8a8170);
+      // gravel yard drive spur connecting DRIVE_X safely past the barn & silos to the farmhouse north door
+      const yardSpur = [
+        { x0: DRIVE_X, z0: YARD.minZ + 6, x1: DRIVE_X, z1: SPUR_Z },
+        { x0: DRIVE_X, z0: SPUR_Z, x1: HS_X + 33, z1: SPUR_Z },
+        { x0: HS_X + 29, z0: SPUR_Z, x1: HS_X + 29, z1: HS_Z + 2.5 },
+      ];
+      for (const s of yardSpur) seg(s, 0x756c5b, 5.4);
+      for (const s of yardSpur) seg(s, 0x9c927e, 4.0);
       // the tracks: packed earth, a grass crown between the wheel ruts
       for (const t of tracks) seg(t, 0x6f604a, TRACK + 1.5);
       for (const t of tracks) seg(t, 0x7c6b52, TRACK);
@@ -1029,8 +1038,17 @@
       // that stood through the house's own roof.
       const fb = build(root, fx, fz, fw, fd, 2, 0xe7ddc9, 0, { stairs: true, dress: { style: "queenanne" } });
       const door = { x: fx, z: fz - fd / 2 + 1.6, nx: 0, nz: 1 };
-      const farmLot = { cx: fx, cz: fz, w: fw, d: fd, kind: "house", district: "farmland", building: { ...(fb || {}), name: "Farmhouse", door } };
+      const farmLot = {
+        cx: fx, cz: fz, w: fw, d: fd, kind: "house", district: "farmland",
+        street: { footway: 0, yLot: 0.03, rural: true },
+        building: {
+          ...(fb || {}), name: "Farmhouse", door,
+          home: { id: "farmland-farmhouse", name: "Farmhouse", floorY: 0, beds: 3, sqft: Math.round(fw * fd * 2 * 10.76), door },
+        },
+      };
       lots.push(farmLot);
+      const homeLots = city.homeLots;
+      if (homeLots) homeLots.push(farmLot);
       // A FARMHOUSE IS A HOUSE (city/house_plan.js: the hall and its stair,
       // the living room, the kitchen, the dining room and the study, the
       // bedrooms and the bathroom upstairs). Both storeys used to be dressed
@@ -1307,8 +1325,13 @@
       const town = CBZ.buildTown(root, Object.assign({}, CBZ.CITY_TEMPLATES.harvestmarket, {
         cx: TOWN_CX, cz: TOWN_CZ, region: TOWN, rng: rng,
         name: "Harvest Market", district: "farmland", integratedSkyline: true,
-        // the causeway (below) comes up to the town's south street
-        gates: [{ x: ROAD_X, z: TOWN.maxZ, horiz: false, half: 12 }],
+        // the causeway (below) comes up to the town's south street and the
+        // farm spine track meets its north edge
+        gates: [
+          { x: ROAD_X, z: TOWN.maxZ, horiz: false, half: 12 },
+          { x: SPINE_X, z: TOWN.minZ, horiz: false, half: 3.5 },
+        ],
+        keepClear: [{ minX: ROAD_X - 18, maxX: ROAD_X + 18, minZ: TOWN.maxZ - 2, maxZ: TOWN.maxZ + 48 }],
       }));
       // (a planned town: Main Street runs out of its south edge on the
       // causeway's line, and the causeway meets it end on)
@@ -1455,9 +1478,17 @@
     CBZ.registerCityRegion(city, { name: "Coyle Valley", subtitle: "Farm County", biome: "farmland", kind: "rect", minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ, pad: 8 });
     // causeway widened to the 24m highway deck (x-span ±12 about the centreline)
     CBZ.registerCityRegion(city, { name: "Coyle Road Link", subtitle: "Farm County", kind: "rect", road: true, minX: ROAD_X - 12, maxX: ROAD_X + 12, minZ: causewayDeckZ, maxZ: ROAD_MAXZ, pad: 1 });
-    // give traffic a road down the causeway (runs along Z → vertical)
+    // give traffic a road down the causeway (runs along Z → vertical) and
+    // register the internal farm tracks for approach/navigation continuity
     if (city.roads) {
       city.roads.push({ x: ROAD_X, z: (causewayRecZ + ROAD_REC_MAXZ) / 2, vertical: true, len: ROAD_REC_MAXZ - causewayRecZ, district: "highway", w: 24, lanesPerDir: 2, laneW: 3.6, rural: true, owner: "farmland" });
+      const trkBase = { district: "farmland", rural: true, track: true, lane: true, noTraffic: true, owner: "farmland" };
+      const spineZ0 = tracks[0].z0, spineZ1 = tracks[0].z1;
+      city.roads.push(Object.assign({ x: SPINE_X, z: (spineZ0 + spineZ1) / 2, vertical: true, len: Math.abs(spineZ1 - spineZ0), w: TRACK, lanesPerDir: 1, laneW: 3.5 }, trkBase));
+      const etX0 = SPINE_X, etX1 = fieldArea.maxX - 14;
+      city.roads.push(Object.assign({ x: (etX0 + etX1) / 2, z: eastTracks[1], vertical: false, len: Math.abs(etX1 - etX0), w: TRACK, lanesPerDir: 1, laneW: 3.5 }, trkBase));
+      city.roads.push(Object.assign({ x: DRIVE_X, z: (eastTracks[1] + SPUR_Z) / 2, vertical: true, len: Math.abs(SPUR_Z - eastTracks[1]), w: 5.0, lanesPerDir: 1, laneW: 2.5 }, trkBase));
+      city.roads.push(Object.assign({ x: (DRIVE_X + HS_X + 35) / 2, z: SPUR_Z, vertical: false, len: Math.abs(HS_X + 35 - DRIVE_X), w: 4.0, lanesPerDir: 1, laneW: 2.0 }, trkBase));
     }
   }, 33);
 })();

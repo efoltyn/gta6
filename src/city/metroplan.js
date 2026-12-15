@@ -1020,18 +1020,48 @@
       return best - r;
     }
     // the street whose EDGE is nearest (x,z) within `reach` metres, or null
-    function frontStreet(x, z, reach) {
+    function frontStreet(x, z, reach, opts) {
       let best = reach, who = null;
       const ix0 = Math.floor((x - reach) / SH), ix1 = Math.floor((x + reach) / SH), iz0 = Math.floor((z - reach) / SH), iz1 = Math.floor((z + reach) / SH);
       for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
         const l = sHash.get(ix * 100003 + iz); if (!l) continue;
         for (let k = 0; k < l.length; k++) {
           const e = l[k];
-          const d = segDist(x, z, e[1].x, e[1].z, e[2].x, e[2].z) - e[0].w / 2;
+          if (opts && opts.expectAxis) {
+            const segHoriz = Math.abs(e[2].x - e[1].x) >= Math.abs(e[2].z - e[1].z);
+            if (segHoriz !== (opts.expectAxis === "z")) continue;
+          }
+          const dx = e[2].x - e[1].x, dz = e[2].z - e[1].z, L2 = dx * dx + dz * dz, L = Math.sqrt(L2);
+          const tRaw = L2 > 0 ? ((x - e[1].x) * dx + (z - e[1].z) * dz) / L2 : 0;
+          const along = tRaw * L;
+          if (opts && L > 1 && (along < 0.5 || along > L - 0.5)) continue;
+          const t = tRaw < 0 ? 0 : tRaw > 1 ? 1 : tRaw;
+          const qx = e[1].x + dx * t, qz = e[1].z + dz * t;
+          if (opts && (opts.outX != null || opts.outZ != null)) {
+            if ((qx - x) * (opts.outX || 0) + (qz - z) * (opts.outZ || 0) <= 0.25) continue;
+          }
+          if (P.overpasses.length) {
+            let onOvp = false;
+            for (let oi = 0; oi < P.overpasses.length; oi++) {
+              const o = P.overpasses[oi];
+              if (o.street !== e[0].id) continue;
+              const coord = e[0].axis === "x" ? qz : qx;
+              if (coord >= o.a0 - 92 && coord <= o.a1 + 92) { onOvp = true; break; }
+            }
+            if (onOvp) continue;
+          }
+          const d = Math.hypot(x - qx, z - qz) - e[0].w / 2;
           if (d <= best) { best = d; who = e[0]; }
         }
       }
       return who;
+    }
+    function anyFrontStreet(x0, z0, x1, z1, reach) {
+      const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+      return frontStreet(mx, z0, reach, { expectAxis: "z", outX: 0, outZ: -1 })
+        || frontStreet(mx, z1, reach, { expectAxis: "z", outX: 0, outZ: 1 })
+        || frontStreet(x0, mz, reach, { expectAxis: "x", outX: -1, outZ: 0 })
+        || frontStreet(x1, mz, reach, { expectAxis: "x", outX: 1, outZ: 0 });
     }
     P.bulbs = [];
     function hashStreet(s) { for (let i = 0; i < s.pts.length - 1; i++) hashSeg(s, s.pts[i], s.pts[i + 1]); }
@@ -1515,13 +1545,15 @@
         roof: crown, tiers: tiers, shop: true, dist: c.dist });
       occupy(gx, gz, Math.hypot(W, D) / 2);
     }
-    function slab(p, st, c, type, fh, shop, g) {
+    function slab(p, st, c, type, fh, shop, g, streetId) {
       g = g || p;
       const W = g.x1 - g.x0, D = g.z1 - g.z0, x = (p.x0 + p.x1) / 2, z = (p.z0 + p.z1) / 2;
       const gx = (g.x0 + g.x1) / 2, gz = (g.z0 + g.z1) / 2;
       const lk = look(c);
-      addBldg({ x: gx, z: gz, w: W, d: D, rot: 0, h: st * fh, st: st, fh: fh, type: type, style: styleOf(lk),
-        wall: wallOf(c, 321, x, z), glass: lk.glass, roof: "flat", shop: !!shop, dist: c.dist });
+      const rec = { x: gx, z: gz, w: W, d: D, rot: 0, h: st * fh, st: st, fh: fh, type: type, style: styleOf(lk),
+        wall: wallOf(c, 321, x, z), glass: lk.glass, roof: "flat", shop: !!shop, dist: c.dist };
+      if (streetId != null) rec.street = streetId;
+      addBldg(rec);
       occupy(gx, gz, Math.hypot(W, D) / 2);
     }
     function styleOf(lk) {
@@ -1541,12 +1573,17 @@
       const depth = 15;
       const W = x1 - x0, D = z1 - z0;
       const front = frontOf(x0, z0, x1, z1);   // every street wall behind its front strip
-      if (W < 40 || D < 40) { const p0 = { x0: x0, z0: z0, x1: x1, z1: z1 }; slab(p0, storeysFor("inner", blk.L, x0, z0), c, type, 3.2, true, front(p0)); return; }
+      if (W < 40 || D < 40) {
+        const p0 = { x0: x0, z0: z0, x1: x1, z1: z1 };
+        const fs = anyFrontStreet(x0, z0, x1, z1, blk.sw + 4.5);
+        if (fs) slab(p0, storeysFor("inner", blk.L, x0, z0), c, type, 3.2, true, front(p0), fs.id);
+        return;
+      }
       const faces = [
-        { x0: x0, x1: x1, z0: z0, z1: z0 + depth, run: "x" },              // south face (full width incl. corners)
-        { x0: x0, x1: x1, z0: z1 - depth, z1: z1, run: "x" },              // north face
-        { x0: x0, x1: x0 + depth, z0: z0 + depth + 1, z1: z1 - depth - 1, run: "z" },   // west
-        { x0: x1 - depth, x1: x1, z0: z0 + depth + 1, z1: z1 - depth - 1, run: "z" },   // east
+        { x0: x0, x1: x1, z0: z0, z1: z0 + depth, run: "x", side: 0 },              // south face (full width incl. corners)
+        { x0: x0, x1: x1, z0: z1 - depth, z1: z1, run: "x", side: 1 },              // north face
+        { x0: x0, x1: x0 + depth, z0: z0 + depth + 1, z1: z1 - depth - 1, run: "z", side: 2 },   // west
+        { x0: x1 - depth, x1: x1, z0: z0 + depth + 1, z1: z1 - depth - 1, run: "z", side: 3 },   // east
       ];
       for (const f of faces) {
         const len = f.run === "x" ? f.x1 - f.x0 : f.z1 - f.z0;
@@ -1557,8 +1594,16 @@
           const p = f.run === "x" ? { x0: f.x0 + k * step, x1: f.x0 + (k + 1) * step - g, z0: f.z0, z1: f.z1 }
                                   : { x0: f.x0, x1: f.x1, z0: f.z0 + k * step, z1: f.z0 + (k + 1) * step - g };
           const px = (p.x0 + p.x1) / 2, pz = (p.z0 + p.z1) / 2;
+          const fx = f.side === 2 ? f.x0 : f.side === 3 ? f.x1 : px;
+          const fz = f.side === 0 ? f.z0 : f.side === 1 ? f.z1 : pz;
+          const fs = frontStreet(fx, fz, blk.sw + 4.5, {
+            expectAxis: f.run === "x" ? "z" : "x",
+            outX: f.side === 2 ? -1 : f.side === 3 ? 1 : 0,
+            outZ: f.side === 0 ? -1 : f.side === 1 ? 1 : 0,
+          });
+          if (!fs) continue;
           const st = storeysFor("inner", blk.L, px, pz);
-          slab(p, st, c, type, 3.2, h01(seed, px, pz, 332) < 0.45, front(p));
+          slab(p, st, c, type, 3.2, h01(seed, px, pz, 332) < 0.45, front(p), fs.id);
         }
       }
       // the courtyard gets trees
@@ -1571,7 +1616,12 @@
       const alongX = W >= D;
       const len = alongX ? W : D, depth = Math.min(13, (alongX ? D : W) / 2 - 6);
       // too shallow for terraces: one walk-up, behind its front strip
-      if (depth < 8) { const p0 = { x0: x0, z0: z0, x1: x1, z1: z1 }; slab(p0, 3, c, "apt", 3.1, true, frontOf(x0, z0, x1, z1)(p0)); return; }
+      if (depth < 8) {
+        const p0 = { x0: x0, z0: z0, x1: x1, z1: z1 };
+        const fs = anyFrontStreet(x0, z0, x1, z1, blk.sw + 4.5);
+        if (fs) slab(p0, 3, c, "apt", 3.1, true, frontOf(x0, z0, x1, z1)(p0), fs.id);
+        return;
+      }
       const lk = look(c);
       /* THE BACK OF A TERRACE BLOCK (layout sweep, 2026-12). The block's
          middle was one open lawn, 30-40 m wide and the length of the block:
@@ -1598,7 +1648,7 @@
         const at = function (a, b) { return alongX ? { x: x0 + a, z: fz + b } : { x: fz + b, z: z0 + a }; };
         const t = at(tw / 2, tw / 2), n = at(tw + 0.6 + nl / 2, nd / 2);
         const lead = { x: x0 + (alongX ? tw / 2 : 1.5 + tw / 2), z: z0 + (alongX ? 1.5 + tw / 2 : tw / 2) };
-        if (frontStreet(alongX ? t.x : x0, alongX ? z0 : t.z, 1.5 + blk.sw + 2)) {
+        if (frontStreet(alongX ? t.x : x0, alongX ? z0 : t.z, 1.5 + blk.sw + 2, { expectAxis: alongX ? "z" : "x", outX: alongX ? 0 : -1, outZ: alongX ? -1 : 0 })) {
           addBldg({ x: t.x, z: t.z, w: tw, d: tw, rot: 0, h: 26, st: 1, fh: 26, type: "clocktower", style: stone ? "stone" : "brick", wall: cwall, roof: "spire", roofCol: 0x3c4a44, dist: c.dist, kind: "church", name: nm });
           addBldg({ x: n.x, z: n.z, w: alongX ? nl : nd, d: alongX ? nd : nl, rot: 0, h: 9.5, st: 1, fh: 9.5, type: "civic", style: stone ? "stone" : "brick", wall: cwall, glass: 0x3a3550,
             roof: "gable", roofCol: 0x4a4f55, dist: c.dist, kind: "church", name: nm });
@@ -1629,7 +1679,11 @@
           // so if the street is later pruned (step 11: not connected to the
           // city) the houses on it go with it.
           const fx = alongX ? px : (side === 0 ? p.x0 : p.x1), fz = alongX ? (side === 0 ? p.z0 : p.z1) : pz;
-          const front = frontStreet(fx, fz, 1.5 + blk.sw + 2);
+          const front = frontStreet(fx, fz, 1.5 + blk.sw + 2, {
+            expectAxis: alongX ? "z" : "x",
+            outX: alongX ? 0 : (side === 0 ? -1 : 1),
+            outZ: alongX ? (side === 0 ? -1 : 1) : 0,
+          });
           if (!front) { a = a1; continue; }
           // a terrace's height runs in STRETCHES: the same builder did five
           // or six houses at once, then the next one did his
@@ -1957,7 +2011,8 @@
         placeHouse(b.x, b.z, nx, nz, b.r, c, lk, b.street);
       }
     }
-    function placeHouse(px, pz, nx, nz, half, c, lk, sid) {
+    function placeHouse(px, pz, nx, nz, half, c, lk, sid, extraOpts) {
+      const exurb = !!(extraOpts && extraOpts.exurb);
       const hx = h01(seed, px * 1.3 + nx, pz * 1.3 + nz, 571);
       const two = hx < (c.L > 0.2 ? 0.45 : 0.3);
       const w = lerp(11, 16, h01(seed, px, pz, 572)), d = lerp(9, 12, h01(seed, pz, px, 573));
@@ -1968,7 +2023,8 @@
       // clear of every street edge, the bulbs, the arterial verge and the pad edge
       if (roadClear(x, z, Math.hypot(w, d) / 2 + 3) < 0) return;
       if (occupied(x, z, rad)) return;
-      const cx0 = c.x0 + artHalf + 8, cx1 = c.x1 - artHalf - 8, cz0 = c.z0 + artHalf + 8, cz1 = c.z1 - artHalf - 8;
+      const margin = exurb ? 6 : artHalf + 8;
+      const cx0 = c.x0 + margin, cx1 = c.x1 - margin, cz0 = c.z0 + margin, cz1 = c.z1 - margin;
       if (x - rad < cx0 || x + rad > cx1 || z - rad < cz0 || z + rad > cz1) return;
       if (blocked(x - rad, z - rad, x + rad, z + rad, 2)) return;
       if (nearFw(x, z, rad)) { freewayVerge(x, z); return; }
@@ -1976,10 +2032,15 @@
       const rot = Math.atan2(-nx, -nz);               // the front faces the street
       const walls = lk.walls, roofs = lk.roofs || [0x444040];
       const st = two ? 2 : 1;
-      addBldg({ x: x, z: z, w: w, d: d, rot: r2(rot), h: st * 3.0, st: st, fh: 3.0, type: "house", style: "house",
+      const b = { x: x, z: z, w: w, d: d, rot: r2(rot), h: st * 3.0, st: st, fh: 3.0, type: "house", style: "house",
         wall: walls[(h01(seed, x, z, 575) * walls.length) | 0], roofCol: roofs[(h01(seed, x, z, 576) * roofs.length) | 0],
         roof: h01(seed, x, z, 577) < 0.6 ? "gable" : "hip", garage: h01(seed, x, z, 578) < 0.7, face: "rot", dist: c.dist,
-        drive: { x: px + nx * (half + setback * 0.5), z: pz + nz * (half + setback * 0.5) }, street: sid });
+        drive: { x: px + nx * (half + setback * 0.5), z: pz + nz * (half + setback * 0.5) }, street: sid };
+      if (exurb) {
+        b.exurb = true;
+        b.roadEdge = r2(off - d / 2 - (extraOpts.realHalf != null ? extraOpts.realHalf : half));
+      }
+      addBldg(b);
       occupy(x, z, rad);
       // one back-yard tree, sometimes two
       const bx = x - nx * (d / 2 + 6), bz = z - nz * (d / 2 + 6);
@@ -2015,17 +2076,19 @@
         else if (side === 1) { px = lerp(c.x0, c.x1, t); pz = c.z1; nx = 0; nz = -1; }
         else if (side === 2) { px = c.x0; pz = lerp(c.z0, c.z1, t); nx = 1; nz = 0; }
         else { px = c.x1; pz = lerp(c.z0, c.z1, t); nx = -1; nz = 0; }
-        if (!streetOnLine(side < 2 ? "z" : "x", side < 2 ? pz : px, side < 2 ? px : pz)) continue;
-        placeHouse(px, pz, nx, nz, tier.rurW / 2 + 12, c, lk);
+        const s = streetOnLine(side < 2 ? "z" : "x", side < 2 ? pz : px, side < 2 ? px : pz);
+        if (!s) continue;
+        const sh = (s.w || tier.rurW) / 2;
+        placeHouse(px, pz, nx, nz, sh + 3, c, lk, s.id, { exurb: true, realHalf: sh });
       }
       if (h01(seed, c.i, c.j, 605) < 0.45) farmstead(c);
     }
     function streetOnLine(axis, at, a) {
       for (const s of P.streets) {
         if ((s.k !== "art" && s.k !== "rural") || s.axis !== (axis === "z" ? "z" : "x")) continue;
-        if (Math.abs(s.at - at) < 0.5 && a >= s.a0 && a <= s.a1) return true;
+        if (Math.abs(s.at - at) < 0.5 && a >= s.a0 && a <= s.a1) return s;
       }
-      return false;
+      return null;
     }
     function fieldsIn(c, x0, z0, x1, z1) {
       // strip fields, alternating crops, split by hedgerows (trees along the
@@ -2045,13 +2108,55 @@
       }
     }
     function farmstead(c) {
-      const x = lerp(c.x0, c.x1, 0.25 + 0.5 * h01(seed, c.i, c.j, 621)), z = c.z0 + 40;
-      if (roadClear(x + 18, z + 4, 36) < 0 || occupied(x + 18, z + 4, 36) || blocked(x - 30, z - 30, x + 60, z + 40, 0)) return;
-      addBldg({ x: x, z: z, w: 14, d: 11, rot: 0, h: 6, st: 2, fh: 3, type: "house", style: "house", wall: 0xe8e2d4, roofCol: 0x5a3a2c, roof: "gable", dist: c.dist });
-      addBldg({ x: x + 26, z: z + 8, w: 18, d: 26, rot: 0, h: 9, st: 1, fh: 9, type: "barn", style: "barn", wall: 0x8a2e22, roofCol: 0x55565a, roof: "gambrel", dist: c.dist });
-      addBldg({ x: x + 42, z: z - 4, w: 7, d: 7, rot: 0, h: 16, st: 1, fh: 16, type: "silo", style: "metal", wall: 0xc9cbc8, roof: "dome", dist: c.dist });
-      occupy(x + 18, z + 4, 34);
-      treesAlong(x - 14, z - 14, x + 50, z - 14, 10, "hedge");
+      const edges = [0, 1, 2, 3].sort(function (a, b) { return h01(seed, c.i, c.j, 620 + a) - h01(seed, c.i, c.j, 620 + b); });
+      const t0 = 0.25 + 0.5 * h01(seed, c.i, c.j, 621);
+      let pick = null;
+      for (const e of edges) {
+        for (const t of [t0, 0.5]) {
+          let px, pz, nx, nz;
+          if (e === 0) { px = lerp(c.x0, c.x1, t); pz = c.z0; nx = 0; nz = 1; }
+          else if (e === 1) { px = lerp(c.x0, c.x1, t); pz = c.z1; nx = 0; nz = -1; }
+          else if (e === 2) { px = c.x0; pz = lerp(c.z0, c.z1, t); nx = 1; nz = 0; }
+          else { px = c.x1; pz = lerp(c.z0, c.z1, t); nx = -1; nz = 0; }
+          const s = streetOnLine(e < 2 ? "z" : "x", e < 2 ? pz : px, e < 2 ? px : pz);
+          if (s) { pick = { px: px, pz: pz, nx: nx, nz: nz, s: s }; break; }
+        }
+        if (pick) break;
+      }
+      if (!pick) return;
+      const px = pick.px, pz = pick.pz, nx = pick.nx, nz = pick.nz, s = pick.s;
+      const tx = -nz, tz = nx, sh = (s.w || tier.rurW) / 2;
+      const rot = r2(Math.atan2(-nx, -nz));
+      const farmId = c.i + "," + c.j;
+      const fitOK = function (x, z, rad) {
+        return x - rad >= c.x0 + 4 && x + rad <= c.x1 - 4 && z - rad >= c.z0 + 4 && z + rad <= c.z1 - 4
+          && roadClear(x, z, rad + 2) >= 0 && !occupied(x, z, rad + 2)
+          && !blocked(x - rad, z - rad, x + rad, z + rad, 0) && !nearFw(x, z, rad + 4);
+      };
+      const hx = px + nx * (sh + 12 + 5.5), hz = pz + nz * (sh + 12 + 5.5);
+      const hRad = Math.hypot(14, 11) / 2 + 1.5;
+      const bw = Math.abs(nx) > 0.5 ? 26 : 18, bd = Math.abs(nx) > 0.5 ? 18 : 26;
+      const bx = px + tx * 24 + nx * (sh + 34), bz = pz + tz * 24 + nz * (sh + 34);
+      const bRad = Math.hypot(bw, bd) / 2;
+      if (!fitOK(hx, hz, hRad) || !fitOK(bx, bz, bRad)) return;
+      const sx = px + tx * 40 + nx * (sh + 28), sz = pz + tz * 40 + nz * (sh + 28);
+      const sRad = Math.hypot(7, 7) / 2;
+      const siloOK = fitOK(sx, sz, sRad);
+      addBldg({ x: hx, z: hz, w: 14, d: 11, rot: rot, h: 6, st: 2, fh: 3, type: "house", style: "house",
+        wall: 0xe8e2d4, roofCol: 0x5a3a2c, roof: "gable", face: "rot", dist: c.dist,
+        street: s.id, exurb: true, farm: true, roadEdge: 12.0,
+        drive: { x: r2(px + nx * (sh + 6)), z: r2(pz + nz * (sh + 6)) }, farmId: farmId });
+      occupy(hx, hz, hRad);
+      addBldg({ x: bx, z: bz, w: bw, d: bd, rot: 0, h: 9, st: 1, fh: 9, type: "barn", style: "barn",
+        wall: 0x8a2e22, roofCol: 0x55565a, roof: "gambrel", dist: c.dist, street: s.id, farmId: farmId });
+      occupy(bx, bz, bRad);
+      if (siloOK) {
+        addBldg({ x: sx, z: sz, w: 7, d: 7, rot: 0, h: 16, st: 1, fh: 16, type: "silo", style: "metal",
+          wall: 0xc9cbc8, roof: "dome", dist: c.dist, street: s.id, farmId: farmId });
+        occupy(sx, sz, sRad);
+      }
+      treesAlong(px - tx * 14 + nx * (sh + 54), pz - tz * 14 + nz * (sh + 54),
+                 px + tx * 50 + nx * (sh + 54), pz + tz * 50 + nz * (sh + 54), 10, "hedge");
     }
 
     // --- landmark cells -----------------------------------------------------
@@ -2199,7 +2304,11 @@
     function crossed(c) {
       const x0 = c.x0 + 2, x1 = c.x1 - 2, z0 = c.z0 + 2, z1 = c.z1 - 2;
       const fw = corridors.some(function (cr) {
-        if (cr.grade) return false;
+        if (cr.grade) {
+          return cr.ax === "x"
+            ? (cr.at > c.x0 + 18 && cr.at < c.x1 - 18 && z1 > cr.a0 && z0 < cr.a1)
+            : (cr.at > c.z0 + 18 && cr.at < c.z1 - 18 && x1 > cr.a0 && x0 < cr.a1);
+        }
         const p = cr.half + 30;
         return cr.ax === "x" ? (x1 > cr.at - p && x0 < cr.at + p && z1 > cr.a0 - p && z0 < cr.a1 + p)
                              : (z1 > cr.at - p && z0 < cr.at + p && x1 > cr.a0 - p && x0 < cr.a1 + p);
@@ -2855,6 +2964,34 @@
         }
       }
     })();
+    // Remove rowhouses / apartments whose front midpoint sits against an overpass ramp
+    if (P.overpasses.length) {
+      const ovByStreet = new Map();
+      for (const o of P.overpasses) {
+        let l = ovByStreet.get(o.street);
+        if (!l) ovByStreet.set(o.street, l = []);
+        l.push(o);
+      }
+      P.bldgs = P.bldgs.filter(function (b) {
+        if ((b.type !== "row" && b.type !== "apt") || b.street == null) return true;
+        const ovs = ovByStreet.get(b.street);
+        if (!ovs) return true;
+        for (const o of ovs) {
+          let fx = b.x, fz = b.z;
+          if (b.face === "s") fz = b.z - b.d / 2;
+          else if (b.face === "n") fz = b.z + b.d / 2;
+          else if (b.face === "w") fx = b.x - b.w / 2;
+          else if (b.face === "e") fx = b.x + b.w / 2;
+          else if (o.axis === "x") fx = b.x < o.at ? b.x + b.w / 2 : b.x - b.w / 2;
+          else fz = b.z < o.at ? b.z + b.d / 2 : b.z - b.d / 2;
+          const d = o.axis === "x"
+            ? segDist(fx, fz, o.at, o.a0 - 92, o.at, o.a1 + 92)
+            : segDist(fx, fz, o.a0 - 92, o.at, o.a1 + 92, o.at);
+          if (d <= 18) return false;
+        }
+        return true;
+      });
+    }
     // THE DETROIT PLAN (4): who built what, and when (plan data the facade
     // pass reads: kind, era, vacant) — and the riverfront glass cluster,
     // whose tallest tower is the skyline's crown
@@ -2939,16 +3076,21 @@
       const HOME = { house: 1, row: 1, apt: 1 };
       let cut = 0;
       const keep = [];
+      const cutFarms = new Set();
       for (const b of P.bldgs) {
         if ((HOME[b.type] || b.kind === "mainstreet") && fwEdge(b.x, b.z) - Math.max(b.w, b.d) / 2 < FREEWAY_BUF) {
           cut++;
+          if (b.farmId) cutFarms.add(b.farmId);
           // (its own plot: still in the occupancy hash, so not treeOK's test)
           if (roadClear(b.x, b.z, 2) >= 0 && !corridorHit(b.x - 2, b.z - 2, b.x + 2, b.z + 2, 4)) addTree(b.x, b.z, "park");
           continue;
         }
         keep.push(b);
       }
-      if (cut) { P.bldgs = keep; P.verge = cut; }
+      if (cut) {
+        P.bldgs = cutFarms.size ? keep.filter(function (b) { return !b.farmId || !cutFarms.has(b.farmId); }) : keep;
+        P.verge = cut;
+      }
     }
     // ---------------------------------------------------------------
     // 13. NO STREET TO NOWHERE. A short local or country stub with one end
@@ -2966,16 +3108,19 @@
         for (const b of P.bulbs) if (b.street === s.id && Math.hypot(b.x - e.x, b.z - e.z) < (b.r || 12) + 4) return true;
         return false;
       };
+      const usedStreets = new Set();
+      for (const b of P.bldgs) if (b.street != null) usedStreets.add(b.street);
       const gone = new Set();
       for (const s of P.streets) {
         if ((s.k !== "loc" && s.k !== "rural") || s.pts.length !== 2 || s.mouth || s.closed) continue;
+        if (usedStreets.has(s.id)) continue;
         const a = s.pts[0], b = s.pts[1], L = Math.hypot(b.x - a.x, b.z - a.z);
         if (L > 150) continue;
         if (touches(s, a) && touches(s, b)) continue;
         let served = false;
         for (let t = 0; t <= L && !served; t += 8) {
           const f = L ? t / L : 0, x = lerp(a.x, b.x, f), z = lerp(a.z, b.z, f);
-          if (occupied(x, z, s.w / 2 + 16)) served = true;
+          if (occupied(x, z, s.w / 2 + 24)) served = true;
         }
         if (served) continue;
         gone.add(s.id); s._stub = true;

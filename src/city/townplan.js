@@ -722,6 +722,7 @@
     for (const e of S.ends) {
       if (!e.gate) continue;
       const g = S.gates.find(function (q) { return Math.hypot(q.x - e.x, q.z - e.z) < 40; });
+      if (g && g.half > 8) continue;
       const half = (g && g.half ? g.half : 5.5) + 1.2;
       const L = { e: e, half: half, len: FRINGE_MAX - 1 };
       for (const sg of [-1, 1]) for (let q = 0; q < 2; q++) {
@@ -949,8 +950,8 @@
     // ---- the way in: where a road arrives, else the middle of the south side
     const g = (o.gates || [])[0] || null;
     let E, d0, side;
-    if (g && g.horiz) { const w = g.x < cx; E = [w ? R.minX : R.maxX, clamp(g.z, R.minZ + 14, R.maxZ - 14)]; d0 = [w ? 1 : -1, 0]; side = w ? "west" : "east"; }
-    else if (g) { const n = g.z < cz; E = [clamp(g.x, R.minX + 14, R.maxX - 14), n ? R.minZ : R.maxZ]; d0 = [0, n ? 1 : -1]; side = n ? "north" : "south"; }
+    if (g && g.horiz) { const w = g.x < cx; E = [w ? R.minX : R.maxX, clamp(g.z, R.minZ + 4, R.maxZ - 4)]; d0 = [w ? 1 : -1, 0]; side = w ? "west" : "east"; }
+    else if (g) { const n = g.z < cz; E = [clamp(g.x, R.minX + 4, R.maxX - 4), n ? R.minZ : R.maxZ]; d0 = [0, n ? 1 : -1]; side = n ? "north" : "south"; }
     else { E = [cx + (H(cx, cz, 1) - 0.5) * 20, R.maxZ]; d0 = [0, -1]; side = "south"; }
     const lat = [-d0[1], d0[0]];
     const spanIn = d0[0] ? R.maxX - R.minX : R.maxZ - R.minZ, spanLat = d0[0] ? R.maxZ - R.minZ : R.maxX - R.minX;
@@ -966,12 +967,12 @@
     let g2far = null, g2side = null;
     const entries = [];
     for (const q of (o.gates || []).slice(1)) {
-      const P2 = q.horiz ? [q.x < cx ? R.minX : R.maxX, clamp(q.z, R.minZ + 14, R.maxZ - 14)] : [clamp(q.x, R.minX + 14, R.maxX - 14), q.z < cz ? R.minZ : R.maxZ];
+      const P2 = q.horiz ? [q.x < cx ? R.minX : R.maxX, clamp(q.z, R.minZ + 4, R.maxZ - 4)] : [clamp(q.x, R.minX + 4, R.maxX - 4), q.z < cz ? R.minZ : R.maxZ];
       const n2 = q.horiz ? [q.x < cx ? 1 : -1, 0] : [0, q.z < cz ? 1 : -1];
       if (Math.hypot(P2[0] - E[0], P2[1] - E[1]) > 12 && entries.length < 1) entries.push({ x: P2[0], z: P2[1], nx: n2[0], nz: n2[1], half: q.half || 5.5 });
       const u2 = (P2[0] - E[0]) * d0[0] + (P2[1] - E[1]) * d0[1], v2 = (P2[0] - E[0]) * lat[0] + (P2[1] - E[1]) * lat[1];
-      if (u2 > spanIn - 2 && !g2far) g2far = { u: u2, v: v2 };
-      else if (u2 > 2 && u2 < spanIn - 2 && !g2side) g2side = { u: u2, v: v2 };
+      if (u2 > spanIn - 2 && !g2far) g2far = { u: u2, v: v2, p: P2 };
+      else if (u2 > 2 && u2 < spanIn - 2 && !g2side) g2side = { u: u2, v: v2, p: P2 };
     }
     // ---- the main track: in from the road, bending to the meeting ground,
     //      on through to the far edge at its own place (or the far road's)
@@ -1000,15 +1001,55 @@
       return out;
     };
     const lanes = [{ pts: smooth(main), half: HALF, main: true }];
-    if (room > 20) lanes.push({ pts: smooth(branch), half: HALF * 0.85, main: false });
-    // ---- distance from a point to the tracks (and to which point)
-    const nearest = function (x, z) {
-      let best = { d: 1e9, p: null, L: null };
-      for (const L of lanes) for (const p of L.pts) { const d = Math.hypot(p[0] - x, p[1] - z); if (d < best.d) best = { d: d, p: p, L: L }; }
+    if (room > 20 || g2side) lanes.push({ pts: smooth(branch), half: HALF * 0.85, main: false });
+    // ensure every secondary gate in entries connects directly to the track network
+    for (const en of entries) {
+      let md = 1e9;
+      for (const L of lanes) for (const p of L.pts) md = Math.min(md, Math.hypot(p[0] - en.x, p[1] - en.z));
+      if (md > 1.5) {
+        const mid = [(C[0] + en.x) / 2, (C[1] + en.z) / 2];
+        lanes.push({ pts: smooth([C, mid, [en.x, en.z]]), half: HALF * 0.85, main: false });
+      }
+    }
+    // ---- exact closest point on any track segment + straight-footpath clearance
+    const nearestSegPt = function (x, z) {
+      let best = { d: 1e9, pt: null, L: null };
+      for (const L of lanes) {
+        const P = L.pts;
+        for (let i = 0; i + 1 < P.length; i++) {
+          const ax = P[i][0], az = P[i][1], bx = P[i + 1][0], bz = P[i + 1][1];
+          const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+          const t = l2 > 0 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0;
+          const qx = ax + dx * t, qz = az + dz * t;
+          const d = Math.hypot(x - qx, z - qz);
+          if (d < best.d) best = { d: d, pt: [qx, qz], L: L };
+        }
+      }
       return best;
     };
+    const segHitsRect = function (ax, az, bx, bz, r) {
+      const x0 = r.minX - 0.2, x1 = r.maxX + 0.2, z0 = r.minZ - 0.2, z1 = r.maxZ + 0.2;
+      const dx = bx - ax, dz = bz - az;
+      let t0 = 0, t1 = 1;
+      const clip = function (p0, q0) {
+        if (Math.abs(p0) < 1e-9) return q0 >= 0;
+        const t = q0 / p0;
+        if (p0 < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+        else { if (t < t0) return false; if (t < t1) t1 = t; }
+        return true;
+      };
+      return clip(-dx, ax - x0) && clip(dx, x1 - ax) && clip(-dz, az - z0) && clip(dz, z1 - az);
+    };
+    const placed = [];
+    const pathClear = function (ax, az, bx, bz, ownIdx) {
+      for (let i = 0; i < placed.length; i++) {
+        if (i === ownIdx) continue;
+        if (segHitsRect(ax, az, bx, bz, placed[i])) return false;
+      }
+      return true;
+    };
     // ---- the compounds, where they fall along the tracks
-    const lots = [], placed = [];
+    const lots = [];
     const fits = function (r) {
       if (r.minX < R.minX + 1 || r.maxX > R.maxX - 1 || r.minZ < R.minZ + 1 || r.maxZ > R.maxZ - 1) return false;
       for (const q of placed) if (r.maxX + 1.6 > q.minX && r.minX - 1.6 < q.maxX && r.maxZ + 1.6 > q.minZ && r.minZ - 1.6 < q.maxZ) return false;
@@ -1037,17 +1078,21 @@
             const ccx = P[i][0] + nx * sg * off, ccz = P[i][1] + nz * sg * off;
             const r = { minX: ccx - w / 2, maxX: ccx + w / 2, minZ: ccz - d / 2, maxZ: ccz + d / 2 };
             if (!fits(r)) continue;
-            placed.push(r);
             // its door faces the nearest track, on the dominant axis
-            const nb = nearest(ccx, ccz);
-            const dx = nb.p[0] - ccx, dz = nb.p[1] - ccz;
+            const nb = nearestSegPt(ccx, ccz);
+            const dx = nb.pt[0] - ccx, dz = nb.pt[1] - ccz;
             const dnx = Math.abs(dx) >= Math.abs(dz) ? Math.sign(dx) || 1 : 0, dnz = dnx ? 0 : Math.sign(dz) || 1;
             const lt = { cx: ccx, cz: ccz, w: w, d: d };
             lt.door = { x: ccx + dnx * w / 2, z: ccz + dnz * d / 2, nx: dnx, nz: dnz };
             lt.doorSide = sideName(dnx, dnz);
+            const tgt = nearestSegPt(lt.door.x, lt.door.z);
+            const target = tgt.pt;
+            if (!pathClear(lt.door.x, lt.door.z, target[0], target[1], -1)) continue;
+            placed.push(r);
             const nearSq = Math.hypot(ccx - C[0], ccz - C[1]) < sqR + 18;
             lt.zone = nearSq ? "commercial" : "residential"; lt.ring = nearSq ? 0 : 1;
-            lt.laneGap = Math.max(0.5, (dnx ? Math.abs(dx) - w / 2 : Math.abs(dz) - d / 2) - nb.L.half + 0.6);
+            lt.laneTarget = { x: target[0], z: target[1] };
+            lt.laneGap = Math.hypot(target[0] - lt.door.x, target[1] - lt.door.z);
             lots.push(lt);
             break;
           }
@@ -1065,12 +1110,15 @@
       const ccx = C[0] + ux * off, ccz = C[1] + uz * off;
       const r = { minX: ccx - w / 2, maxX: ccx + w / 2, minZ: ccz - d / 2, maxZ: ccz + d / 2 };
       if (!fits(r)) continue;
-      placed.push(r);
       const dnx = Math.abs(ux) >= Math.abs(uz) ? -Math.sign(ux) : 0, dnz = dnx ? 0 : -Math.sign(uz);
       const lt = { cx: ccx, cz: ccz, w: w, d: d, zone: "commercial", ring: 0 };
       lt.door = { x: ccx + dnx * w / 2, z: ccz + dnz * d / 2, nx: dnx, nz: dnz };
       lt.doorSide = sideName(dnx, dnz);
-      lt.laneGap = 2.5;
+      const target = [C[0] + ux * sqR, C[1] + uz * sqR];
+      if (!pathClear(lt.door.x, lt.door.z, target[0], target[1], -1)) continue;
+      placed.push(r);
+      lt.laneTarget = { x: target[0], z: target[1] };
+      lt.laneGap = Math.hypot(target[0] - lt.door.x, target[1] - lt.door.z);
       lots.push(lt);
     }
     // ---- and behind them, compounds on a footpath of their own: wherever
@@ -1079,19 +1127,23 @@
       const jx = gx + (H(gx, gz, 17) - 0.5) * 6, jz = gz + (H(gz, gx, 18) - 0.5) * 6;
       const w = 10 + 4 * H(jx, jz, 19), d = 10 + 4 * H(jz, jx, 20);
       const r = { minX: jx - w / 2, maxX: jx + w / 2, minZ: jz - d / 2, maxZ: jz + d / 2 };
-      const nb = nearest(jx, jz);
-      if (nb.d > 26 || !fits(r)) continue;
-      placed.push(r);
-      const dx = nb.p[0] - jx, dz = nb.p[1] - jz;
+      const nb = nearestSegPt(jx, jz);
+      if (nb.d > 16 || !fits(r)) continue;
+      const dx = nb.pt[0] - jx, dz = nb.pt[1] - jz;
       const dnx = Math.abs(dx) >= Math.abs(dz) ? Math.sign(dx) || 1 : 0, dnz = dnx ? 0 : Math.sign(dz) || 1;
       const lt = { cx: jx, cz: jz, w: w, d: d, zone: "residential", ring: 1 };
       lt.door = { x: jx + dnx * w / 2, z: jz + dnz * d / 2, nx: dnx, nz: dnz };
       lt.doorSide = sideName(dnx, dnz);
-      lt.laneGap = Math.max(0.5, (dnx ? Math.abs(dx) - w / 2 : Math.abs(dz) - d / 2) - nb.L.half + 0.6);
+      const target = nearestSegPt(lt.door.x, lt.door.z).pt;
+      if (!pathClear(lt.door.x, lt.door.z, target[0], target[1], -1)) continue;
+      placed.push(r);
+      lt.laneTarget = { x: target[0], z: target[1] };
+      lt.laneGap = Math.hypot(target[0] - lt.door.x, target[1] - lt.door.z);
       lots.push(lt);
     }
     // ---- the tracks as straight stretches (the world's road records are
-    //      straight: each stretch runs where the track mostly runs)
+    //      straight: each stretch runs where the track mostly runs, split at
+    //      22 m length or 3.5 m lateral chord deviation)
     const records = [];
     for (const L of lanes) {
       const P = L.pts;
@@ -1099,7 +1151,22 @@
       while (k0 < P.length - 1) {
         const horiz = Math.abs(P[k0 + 1][0] - P[k0][0]) >= Math.abs(P[k0 + 1][1] - P[k0][1]);
         let k1 = k0 + 1;
-        while (k1 + 1 < P.length && (Math.abs(P[k1 + 1][0] - P[k1][0]) >= Math.abs(P[k1 + 1][1] - P[k1][1])) === horiz) k1++;
+        while (k1 + 1 < P.length) {
+          const nk = k1 + 1;
+          if ((Math.abs(P[nk][0] - P[k1][0]) >= Math.abs(P[nk][1] - P[k1][1])) !== horiz) break;
+          const ax = P[k0][0], az = P[k0][1], bx = P[nk][0], bz = P[nk][1];
+          const clen = Math.hypot(bx - ax, bz - az);
+          if (clen > 22) break;
+          let maxDev = 0;
+          if (clen > 1e-4) {
+            for (let k = k0 + 1; k < nk; k++) {
+              const dev = Math.abs((P[k][0] - ax) * (bz - az) - (P[k][1] - az) * (bx - ax)) / clen;
+              if (dev > maxDev) maxDev = dev;
+            }
+          }
+          if (maxDev > 3.5) break;
+          k1 = nk;
+        }
         const a = P[k0], b = P[k1];
         if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 4) {
           let sum = 0; for (let k = k0; k <= k1; k++) sum += horiz ? P[k][1] : P[k][0];

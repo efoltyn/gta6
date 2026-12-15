@@ -98,6 +98,10 @@
     // give traffic a road down the causeway (runs along Z → vertical)
     if (city.roads) {
       city.roads.push({ x: _cwCX, z: (CW_MINZ + CW_MAXZ) / 2, vertical: true, len: CW_MAXZ - CW_MINZ, district: "highway", w: 24, lanesPerDir: 2, laneW: 3.6 });
+      const _cabX = CX + 260, _cabZ = CZ + 170, _trkZ = _cabZ + 11;
+      const _trkBase = { district: "forest", w: 4.0, lanesPerDir: 1, laneW: 2.0, rural: true, track: true, lane: true, noTraffic: true, owner: "forest" };
+      city.roads.push(Object.assign({ x: (_cwCX + _cabX + 2) / 2, z: _trkZ, vertical: false, len: Math.abs(_cabX + 2 - _cwCX) }, _trkBase));
+      city.roads.push(Object.assign({ x: _cwCX, z: (_trkZ + CW_MINZ) / 2, vertical: true, len: Math.abs(CW_MINZ - _trkZ) }, _trkBase));
     }
     // Register biome edge blend eagerly (data-only in continent mode) so the
     // continent plate stays identical even when Redhollow 3D geometry streams.
@@ -319,6 +323,7 @@
       trail(lakeX + dx * inv * (lakeR + 5), lakeZ + dz * inv * (lakeR + 5), tx, tz, 4.0, 30);
     })();
     trail(CX - 260, CZ - 150, CX + 200, CZ + 50, 3.6, 28);
+    trail(CX + 200, CZ + 50, CX + 260, CZ + 176, 4.0, 14);
     if (trailPos.length) {
       const tg = new THREE.BufferGeometry();
       tg.setAttribute("position", new THREE.Float32BufferAttribute(trailPos, 3));
@@ -356,7 +361,7 @@
       { x: lakeX, z: lakeZ, r: lakeR + 18 },     // the lake
       { x: CW_CX, z: MAXZ - 60, r: 34 },         // causeway mouth landing
       { x: CX + 260, z: CZ + 170, r: 40 },       // cabin clearing
-      { x: CX - 140, z: CZ + 100, r: 30 },       // campsite clearing
+      { x: lakeX + lakeR + 32, z: lakeZ - 24, r: 26 }, // dry eastern lakeshore campsite clearing
       { x: CX + 100, z: CZ - 210, r: 36 },       // deep-woods vista
     ];
     if (layout) {
@@ -1334,12 +1339,22 @@
     const cabX = CX + 260, cabZ = CZ + 170;
     if (CBZ.cityMakeBuilding) {
       try {
-        const cab = CBZ.cityMakeBuilding(root, cabX, cabZ, 16, 12, 1, 0x6e5436, "south",
+        const cab = CBZ.cityMakeBuilding(root, cabX, cabZ, 16, 12, 1, 0x6e5436, 1,
           { retail: true, glassKind: "clear", facade: "retail", label: "RANGER STATION" });
         // its name on its own fascia over the door, read on approach (the
         // city's one shop-front maker). It was a board hanging in the air
         // 2 m over the BACK wall's parapet.
-        if (cab && CBZ.cityShopFront) CBZ.cityShopFront(cab, "south", 16, 12, 0x3f5a3a, "Ranger Station", "ranger");
+        if (cab && CBZ.cityShopFront) CBZ.cityShopFront(cab, 1, 16, 12, 0x3f5a3a, "Ranger Station", "ranger");
+        if (cab && city.lots) {
+          city.lots.push({
+            cx: cabX, cz: cabZ, w: 16, d: 12, kind: "cabin", district: "forest",
+            street: { footway: 0, yLot: 0.03, rural: true },
+            building: Object.assign({}, cab, {
+              name: "Ranger Station",
+              door: { x: cabX, z: cabZ + 6 - 1.6, nx: 0, nz: -1 },
+            }),
+          });
+        }
       } catch (e) { /* keep biome alive if building gen rejects opts */ }
     }
 
@@ -1503,7 +1518,7 @@
     // ================================================================
     //  CAMPSITE — tents + fire ring. Hikers stop here (gives peds a why).
     // ================================================================
-    const campX = CX - 140, campZ = CZ + 100;
+    const campX = lakeX + lakeR + 32, campZ = lakeZ - 24;
     function tent(x, z, col) {
       // Pitched ridge A-frame camp tent with timber ridge pole & dark doorway flap
       const g = new THREE.Group();

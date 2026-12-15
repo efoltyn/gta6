@@ -547,21 +547,30 @@
   // ------------------------------------------------------------------
   function roadRecords(P, id) {
     const out = [];
-    const ov = {};
-    for (const o of P.overpasses) (ov[o.street] = ov[o.street] || []).push(o);
+    const ov = {}, br = {};
+    for (const o of P.overpasses || []) (ov[o.street] = ov[o.street] || []).push(o);
+    for (const b of P.bridges || []) (br[b.street] = br[b.street] || []).push(b);
     for (const s of P.streets) {
       if (s.k !== "art" && s.k !== "rural") continue;
       const lanes = s.k === "art" ? 2 : 1;
+      const ovSpans = (ov[s.id] || []).map(function (o) { return [Math.max(s.a0, o.a0 - 90), Math.min(s.a1, o.a1 + 90)]; }).filter(function (sp) { return sp[1] > sp[0] + 1; });
+      const brSpans = (br[s.id] || []).map(function (b) { return [Math.max(s.a0, b.a0), Math.min(s.a1, b.a1)]; }).filter(function (sp) { return sp[1] > sp[0] + 1; });
+      const pts = [s.a0, s.a1];
+      for (const sp of ovSpans) pts.push(sp[0], sp[1]);
+      for (const sp of brSpans) pts.push(sp[0], sp[1]);
+      pts.sort(function (a, b) { return a - b; });
+      const uniq = [];
+      for (const v of pts) if (!uniq.length || v - uniq[uniq.length - 1] > 1e-3) uniq.push(v);
       const pieces = [];
-      const spans = (ov[s.id] || []).map(function (o) { return [o.a0 - 90, o.a1 + 90]; }).sort(function (a, b) { return a[0] - b[0]; });
-      let a = s.a0;
-      for (const sp of spans) {
-        const e0 = Math.max(s.a0, sp[0]), e1 = Math.min(s.a1, sp[1]);
-        if (e0 > a + 8) pieces.push({ a0: a, a1: e0, elevated: false });
-        pieces.push({ a0: e0, a1: e1, elevated: true });
-        a = e1;
+      for (let i = 0; i + 1 < uniq.length; i++) {
+        const a0 = uniq[i], a1 = uniq[i + 1], mid = (a0 + a1) / 2;
+        const elevated = ovSpans.some(function (sp) { return mid >= sp[0] && mid <= sp[1]; });
+        const bridge = brSpans.some(function (sp) { return mid >= sp[0] && mid <= sp[1]; });
+        if (!elevated && !bridge && a1 - a0 <= 8) continue;
+        const prev = pieces[pieces.length - 1];
+        if (prev && prev.elevated === elevated && prev.bridge === bridge && Math.abs(prev.a1 - a0) < 1e-2) prev.a1 = a1;
+        else pieces.push({ a0: a0, a1: a1, elevated: elevated, bridge: bridge });
       }
-      if (s.a1 > a + 8) pieces.push({ a0: a, a1: s.a1, elevated: false });
       for (const p of pieces) {
         const len = p.a1 - p.a0, mid = (p.a0 + p.a1) / 2;
         const rec = {
@@ -576,6 +585,7 @@
         // the piece over a freeway carries its 90 m approach ramps
         // (CBZ.roadDeckY reads y/ramp: flat at y, straight ramps at the ends)
         if (p.elevated) { rec.elevated = true; rec.y = 7.6; rec.ramp = 90; }
+        if (p.bridge) rec.bridge = true;
         out.push(rec);
       }
     }

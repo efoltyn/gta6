@@ -766,6 +766,7 @@
       layout.reserve("desert:gas-and-diner", { minX: GAS_X - 10, maxX: GAS_X + 36, minZ: HWY_Z + 4, maxZ: HWY_Z + 36 }, { pad: 5 });
       layout.reserve("desert:motel", { minX: MOTEL_X - 26, maxX: MOTEL_X + 26, minZ: MOTEL_Z - 16, maxZ: MOTEL_Z + 16 }, { pad: 6 });
       layout.reserve("desert:mine", { minX: CX - 245, maxX: CX - 185, minZ: CZ + 38, maxZ: CZ + 82 }, { pad: 8 });
+      layout.reserve("desert:mine-track", { minX: CX - 234, maxX: CX - 226, minZ: HWY_Z + 4, maxZ: CZ + 56 }, { pad: 4 });
     }
     function claimNature(x, z, radius) {
       return !layout || layout.claimNature(x, z, radius, { pad: 0.35 });
@@ -1868,6 +1869,20 @@
       // bed, TV and bathroom, a stall in front of every door, the pylon sign.
       // It used to be one 40 x 12 m glass shop box with nothing inside.
       const mxr = MOTEL_X, mzr = MOTEL_Z;
+      // Paved asphalt entry aprons connecting highway edge (HWY_Z + 5.5) into
+      // Saltlands Fuel, Saltlands Diner, and both Roadside Motel driveway mouths
+      {
+        const edgeZ = HWY_Z + 5.5;
+        const apronMat = cmat(0x3d3c3a).clone();
+        apronMat.polygonOffset = true; apronMat.polygonOffsetFactor = -1; apronMat.polygonOffsetUnits = -2;
+        const apronGeoms = [
+          plane(gx, (edgeZ + (edgeZ + 2.7)) / 2, 16, 2.7, 0.045),
+          plane(gx + 26, (edgeZ + (edgeZ + 5.8)) / 2, 12, 5.8, 0.045),
+          plane(mxr - 12, (edgeZ + (edgeZ + 10.5)) / 2, 9, 10.5, 0.045),
+          plane(mxr + 12, (edgeZ + (edgeZ + 10.5)) / 2, 9, 10.5, 0.045),
+        ];
+        mergeAdd(apronGeoms, apronMat, { cast: false, receive: true });
+      }
       const OK = CBZ.outskirts && CBZ.outskirts.motel && CBZ.airfieldParts;
       let motelRec = null;
       if (OK) {
@@ -1877,6 +1892,15 @@
       if (motelRec && CBZ.metroBuiltEvict) CBZ.metroBuiltEvict(mxr, mzr, 48, 26);
       if (!motelRec) mk(root, mxr, mzr, 40, 12, 1, 0xd8b48a, "north", { retail: true });
       CBZ.desertMotel = motelRec;
+      if (city && city.lots) {
+        city.lots.push({
+          cx: mxr, cz: mzr, w: 48, d: 26, kind: "motel", district: "desert",
+          building: {
+            name: "Saltlands Motel",
+            door: motelRec && motelRec.office && motelRec.office.door ? motelRec.office.door : { x: mxr - 20, z: mzr + 3.2, nx: 0, nz: 1 },
+          },
+        });
+      }
       if (CBZ.makeLabelSprite) {
         const sH = 7.2;
         const s1 = CBZ.makeLabelSprite("MOTEL", { color: "#ffd87a" });
@@ -1911,6 +1935,34 @@
       else if (CBZ.makeLabelSprite) {
         const s = CBZ.makeLabelSprite("SALTLANDS No. 3 MINE", { color: "#f4e7c2" });
         if (s) { s.position.set(ox, mineRec.sign.y, oz - 1.0); s.rotation.y = Math.PI; s.scale.set(4.6, 1.1, 1); root.add(s); }
+      }
+      // 5.5 m desert dirt track from HWY_Z + 5.5 south to the Abandoned Mining Outpost
+      {
+        const tz0 = HWY_Z + 5.5, tz1 = CZ + 54;
+        const tLen = Math.max(2, tz1 - tz0);
+        const trkGeo = new THREE.PlaneGeometry(5.5, tLen, 2, 24);
+        trkGeo.rotateX(-Math.PI / 2);
+        const pa = trkGeo.attributes.position;
+        for (let i = 0; i < pa.count; i++) {
+          const wx = ox + pa.getX(i);
+          const wz = (tz0 + tz1) / 2 + pa.getZ(i);
+          const gy = CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(wx, wz) : 0;
+          pa.setXYZ(i, wx, gy + 0.08, wz);
+        }
+        pa.needsUpdate = true; trkGeo.computeVertexNormals(); trkGeo.computeBoundingSphere();
+        const trkMat = cmat(0x9b8258).clone();
+        trkMat.polygonOffset = true; trkMat.polygonOffsetFactor = -2; trkMat.polygonOffsetUnits = -2;
+        const trkMesh = new THREE.Mesh(trkGeo, trkMat);
+        trkMesh.name = "desert-mine-track";
+        trkMesh.receiveShadow = true;
+        root.add(trkMesh);
+        if (city && city.roads) {
+          city.roads.push({
+            x: ox, z: (tz0 + tz1) / 2, vertical: true, len: tLen,
+            district: "desert", w: 5.5, lanesPerDir: 1, laneW: 2.75,
+            rural: true, track: true, lane: true, noTraffic: true, owner: "desert",
+          });
+        }
       }
       if (CFG.DESERT_PROP_SCATTER === true && !mineRec) {
       const hf = 9;                                                                 // headframe height

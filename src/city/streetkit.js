@@ -1672,7 +1672,7 @@
     if (ctx.register !== false) {
       const sk = G.skirt;
       surfaces.push({ name: tag, minX: G.minX - sk, maxX: G.maxX + sk, minZ: G.minZ - sk, maxZ: G.maxZ + sk,
-        heightAt: G.heightAt, regionAt: G.regionAt, solve: G });
+        heightAt: G.heightAt, regionAt: G.regionAt, solve: G, stats: stats });
     }
 
     /* THE LAID STREETS' SCRATCH GOES. Every accumulator above is a geometry by

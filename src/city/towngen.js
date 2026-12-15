@@ -534,57 +534,20 @@
     }
 
     // =====================================================================
-    //  2) THE STREET SURFACE
+    //  2) THE STREET SURFACE (prepared before lots; built right after Phase 1
+    //     so every kerbed town house registers its dropped-kerb driveway)
     // =====================================================================
+    const HAS_KIT = !RURAL && !PLAN;
     let kit = null;
-    if (!RURAL && !PLAN) {
-      const baseV = townRoads.find(function (r) { return r.vertical && !r.main; }) || townRoads.find(function (r) { return r.vertical; }) || townRoads[0];
-      const baseH = townRoads.find(function (r) { return !r.vertical && !r.main; }) || townRoads.find(function (r) { return !r.vertical; }) || townRoads[0];
-      try {
-        kit = CBZ.streetKit.build({
-          root, name: "town", surfaceName: "town-street-surface",
-          // (the base street: a planned town's is its residential street)
-          xLines, zLines, ROAD: SP ? SP.SIDE_W : ROAD, xWidths: xW, zWidths: zW,
-          // (a planned town's streets stop part way: the kit draws only these)
-          xSeg: SP ? SP.xSeg : undefined, zSeg: SP ? SP.zSeg : undefined,
-          xLanes: xW.map(lanesFor), zLanes: zW.map(lanesFor),
-          laneW: 3.6, lanesPerDir: lanesFor(SP ? SP.SIDE_W : ROAD), footway: FOOTWAY,
-          cornerR: CBZ.roadCornerRadius ? CBZ.roadCornerRadius(baseV, baseH, FOOTWAY) : 4.5,
-          apron: 0,                        // the road edge eases into the town's ground
-          sharedMaterial: true, driveways: [],
-        });
-      } catch (e) { try { console.error("[towngen] street kit", cfg.name, e); } catch (e2) {} kit = null; }
-    }
-    if (!kit && !PLAN) {
-      // RURAL LANES: tracks worn into the land, no kerb and no paint. The
-      // wheels keep a 7.5 m band bare (both 3.6 m lanes of the record) and its
-      // edge wanders; a fringe of thin, trodden grass runs either side. They
-      // were full-width rectangles laid on a sand plate the size of the town.
-      const LITE = CBZ.facadeLite ? CBZ.facadeLite() : false, STEP = LITE ? 5 : 2.5;
-      // (flat ground takes the whole sun and sky: a palette tone written for
-      // walls reads as pale sand on it, so the ground's are taken down)
-      const DIRT = mixHex(pal.road != null ? pal.road : 0x5a4f3e, 0, 0.45);
-      const trackG = [], fringeG = [];
-      if (VP) for (const L of VP.lanes) {
-        trackG.push(polyTrackGeo(L.pts, L.half, 0.05, 0x71a));
-        fringeG.push(polyTrackGeo(L.pts, L.half + 1.3, 0.04, 0x71b));
-      }
-      else for (const s of townRoads) {
-        const half = Math.min(s.w / 2, 3.75);
-        trackG.push(trackGeo(s, half, 0.05, 0x71a, STEP));
-        fringeG.push(trackGeo(s, half + 1.3, 0.04, 0x71b, STEP));
-      }
-      mergeAdd(root, fringeG, layerMat(mixHex(DIRT, 0x3d4622, 0.55), 1), { receive: true });
-      mergeAdd(root, trackG, layerMat(DIRT, 2), { receive: true });
-      for (const s of townRoads) { s.footway = 0; s.rural = true; }
-    }
     // the ground under a point of this town: the kit's surface (road 0.05,
     // footway 0.18, lot pad 0.125), else the dirt floor
     function gy(x, z) {
       if (kit) { const y = kit.heightAt(x, z); if (y != null) return y; }
       return 0.03;
     }
-    const LOT_Y = kit ? kit.profile.yLot : 0.03;
+    let LOT_Y = HAS_KIT && CBZ.streetKit && CBZ.streetKit.profile ? CBZ.streetKit.profile.yLot : 0.03;
+    const townDriveways = [];
+    const plannedLots = [];
 
     // =====================================================================
     //  3) LOTS — subdivide each block (inside its footway) into non-overlapping
@@ -753,7 +716,7 @@
         netLegs = [];
         try {
           for (const route of (CBZ.highwayNetTable ? CBZ.highwayNetTable() : [])) {
-            const h = (route.width || 11) / 2 + (route.rural ? 4 : 8), pts = route.pts || [], F = (route.fillet || 0) + h;
+            const h = (route.width || 11) / 2 + (route.rural ? 3.0 : 8), pts = route.pts || [], F = (route.fillet || 0) + h;
             for (let q = 0; q + 1 < pts.length; q++) netLegs.push({ minX: Math.min(pts[q].x, pts[q + 1].x) - h, maxX: Math.max(pts[q].x, pts[q + 1].x) + h, minZ: Math.min(pts[q].z, pts[q + 1].z) - h, maxZ: Math.max(pts[q].z, pts[q + 1].z) + h });
             for (let q = 1; q + 1 < pts.length; q++) netLegs.push({ minX: pts[q].x - F, maxX: pts[q].x + F, minZ: pts[q].z - F, maxZ: pts[q].z + F });   // a corner's sweep
           }
@@ -1094,7 +1057,6 @@
         pick = Object.assign({}, pick, { name: "Trailer", color: 0xd8d2c0, rent: 45 });
       // the ground this lot stands on: the kit's lot pad, or the land itself
       // (a village, a lot at the edge of town past the last kerb)
-      const ltY = lt.fringe ? 0.03 : LOT_Y;
       // building shell?  (kind:'building' or no explicit asset key)
       const isBuilding = !pick.asset || pick.building || pick.kind === "building";
       if (isBuilding && mk) {
@@ -1275,8 +1237,22 @@
           // the street this parcel fronts, as drawn: approach.js reads it to
           // stop its crossing at the footway (the kit owns the kerb) and to
           // leave the driveway to the painted lot ground
-          street: kit && !lt.fringe ? { footway: FOOTWAY, yLot: LOT_Y, ground: true } : { footway: 0, yLot: 0.03, rural: true },
+          street: HAS_KIT && !lt.fringe ? { footway: FOOTWAY, yLot: LOT_Y, ground: true } : { footway: 0, yLot: 0.03, rural: true },
         };
+        if (HAS_KIT && !lt.fringe && HLOT && lt.door) {
+          let bi = 0;
+          while (bi + 1 < NXL && lt.cx > xLines[bi + 1]) bi++;
+          let bj = 0;
+          while (bj + 1 < NZL && lt.cz > zLines[bj + 1]) bj++;
+          const tx = -lt.door.nz, tz = lt.door.nx;
+          const dAt = isFinite(HLOT.driveAt) ? HLOT.driveAt : 0;
+          const face = lt.door.nx ? (lt.door.nx > 0 ? "x+" : "x-") : (lt.door.nz > 0 ? "z+" : "z-");
+          const at = lt.door.nx ? (lt.cz + tz * dAt) : (lt.cx + tx * dAt);
+          const key = bi * NZL + bj;
+          (townDriveways[key] || (townDriveways[key] = [])).push({
+            face: face, at: at, half: HLOT.driveHalf || 1.6, flare: 1.1,
+          });
+        }
         if (lt.fringe) lotRec.fringe = true;
         // the parcel the house stands on (the record's w, d are the shell's),
         // and who lives there
@@ -1317,6 +1293,7 @@
           stampHomeOwner(bb, storeys);
         }
         const buildShell = function (late) {
+          const ltY = lt.fringe ? 0.03 : LOT_Y;
           let b = null;
           // A TOWN'S FUEL SHOP IS A FILLING STATION (world/fuel_station.js, the
           // one builder every forecourt in the game comes from, laid out to this
@@ -1518,12 +1495,7 @@
           // a bank shell that landed after the order-90 pass: its strongroom, teller line and staff (city/bank.js)
           if (late && kind === "bank" && CBZ.cityBankDress) CBZ.cityBankDress(lotRec);
         };
-        let lateShell = false;
-        if (CBZ.sliceAt) {
-          const hw = w / 2 + 6, hd = d / 2 + 6;
-          CBZ.sliceAt({ minX: lt.cx - hw, maxX: lt.cx + hw, minZ: lt.cz - hd, maxZ: lt.cz + hd }, function () { buildShell(lateShell); }, { name: "town lot " + (cfg.name || "") });
-        } else buildShell(false);
-        lateShell = true;
+        plannedLots.push({ lt: lt, lotRec: lotRec, w: w, d: d, buildShell: buildShell });
         // T1 — expose to the REAL arena arrays so Zillow/shops/careers/vendor
         // staffing/minimap all see the town's lots (guarded; A may be null in a
         // headless build, in which case the descriptor still returns the lot).
@@ -1591,6 +1563,52 @@
       }
     }
     if (PLAN) return planned;
+    if (HAS_KIT) {
+      const baseV = townRoads.find(function (r) { return r.vertical && !r.main; }) || townRoads.find(function (r) { return r.vertical; }) || townRoads[0];
+      const baseH = townRoads.find(function (r) { return !r.vertical && !r.main; }) || townRoads.find(function (r) { return !r.vertical; }) || townRoads[0];
+      try {
+        kit = CBZ.streetKit.build({
+          root, name: "town", surfaceName: "town-street-surface",
+          xLines, zLines, ROAD: SP ? SP.SIDE_W : ROAD, xWidths: xW, zWidths: zW,
+          xSeg: SP ? SP.xSeg : undefined, zSeg: SP ? SP.zSeg : undefined,
+          xLanes: xW.map(lanesFor), zLanes: zW.map(lanesFor),
+          laneW: 3.6, lanesPerDir: lanesFor(SP ? SP.SIDE_W : ROAD), footway: FOOTWAY,
+          cornerR: CBZ.roadCornerRadius ? CBZ.roadCornerRadius(baseV, baseH, FOOTWAY) : 4.5,
+          apron: 0,
+          sharedMaterial: true, driveways: townDriveways,
+        });
+      } catch (e) { try { console.error("[towngen] street kit", cfg.name, e); } catch (e2) {} kit = null; }
+    }
+    if (!kit && !PLAN) {
+      const LITE = CBZ.facadeLite ? CBZ.facadeLite() : false, STEP = LITE ? 5 : 2.5;
+      const DIRT = mixHex(pal.road != null ? pal.road : 0x5a4f3e, 0, 0.45);
+      const trackG = [], fringeG = [];
+      if (VP) for (const L of VP.lanes) {
+        trackG.push(polyTrackGeo(L.pts, L.half, 0.05, 0x71a));
+        fringeG.push(polyTrackGeo(L.pts, L.half + 1.3, 0.04, 0x71b));
+      }
+      else for (const s of townRoads) {
+        const half = Math.min(s.w / 2, 3.75);
+        trackG.push(trackGeo(s, half, 0.05, 0x71a, STEP));
+        fringeG.push(trackGeo(s, half + 1.3, 0.04, 0x71b, STEP));
+      }
+      mergeAdd(root, fringeG, layerMat(mixHex(DIRT, 0x3d4622, 0.55), 1), { receive: true });
+      mergeAdd(root, trackG, layerMat(DIRT, 2), { receive: true });
+      for (const s of townRoads) { s.footway = 0; s.rural = true; }
+    }
+    LOT_Y = kit ? kit.profile.yLot : 0.03;
+    for (const pl of plannedLots) {
+      if (kit && !pl.lt.fringe) pl.lotRec.street = { footway: FOOTWAY, yLot: LOT_Y, ground: true };
+      else if (!kit) pl.lotRec.street = { footway: 0, yLot: 0.03, rural: true };
+    }
+    for (const pl of plannedLots) {
+      pl.lateShell = false;
+      if (CBZ.sliceAt) {
+        const hw = pl.w / 2 + 6, hd = pl.d / 2 + 6;
+        CBZ.sliceAt({ minX: pl.lt.cx - hw, maxX: pl.lt.cx + hw, minZ: pl.lt.cz - hd, maxZ: pl.lt.cz + hd }, function () { pl.buildShell(pl.lateShell); }, { name: "town lot " + (cfg.name || "") });
+      } else pl.buildShell(false);
+      pl.lateShell = true;
+    }
     flushCanopies();
 
     // =====================================================================
@@ -1718,10 +1736,25 @@
         yardG.push(blobGeo(lt.cx, lt.cz, lt.w / 2 - 0.3, lt.d / 2 - 0.3, 0.035, 0x71d, n));
         const dr = lt.door;
         if (!dr) continue;
-        // the lane's worn band starts (ROAD/2 - 3.75) past the plot line
-        // (to the track: a village compound knows how far its track is)
-        const run = (lt.laneGap != null ? lt.laneGap : Math.max(1, ROAD / 2 - 3.75)) + 1.6, mx = dr.x + dr.nx * (run / 2 - 0.8), mz = dr.z + dr.nz * (run / 2 - 0.8);
-        yardG.push(planeGeo(mx, mz, dr.nx ? run : 1.4, dr.nx ? 1.4 : run, 0.035));
+        if (lt.laneTarget) {
+          const dx = lt.laneTarget.x - dr.x, dz = lt.laneTarget.z - dr.z;
+          const dist = Math.hypot(dx, dz);
+          const ux = dist > 1e-4 ? dx / dist : dr.nx, uz = dist > 1e-4 ? dz / dist : dr.nz;
+          const sx = dr.x - ux * 0.6, sz = dr.z - uz * 0.6;
+          const ex = lt.laneTarget.x + ux * 0.8, ez = lt.laneTarget.z + uz * 0.8;
+          const hw = 0.7, px = -uz * hw, pz = ux * hw;
+          yardG.push(flatGeo([
+            sx - px, 0.035, sz - pz,
+            sx + px, 0.035, sz + pz,
+            ex - px, 0.035, ez - pz,
+            ex + px, 0.035, ez + pz,
+          ], [0, 1, 2, 1, 3, 2]));
+        } else {
+          // the lane's worn band starts (ROAD/2 - 3.75) past the plot line
+          // (to the track: a village compound knows how far its track is)
+          const run = (lt.laneGap != null ? lt.laneGap : Math.max(1, ROAD / 2 - 3.75)) + 1.6, mx = dr.x + dr.nx * (run / 2 - 0.8), mz = dr.z + dr.nz * (run / 2 - 0.8);
+          yardG.push(planeGeo(mx, mz, dr.nx ? run : 1.4, dr.nx ? 1.4 : run, 0.035));
+        }
       }
       if (yardG.length) mergeAdd(root, yardG, layerMat(mixHex(GROUND, 0, 0.4), 1), { receive: true });
     }
@@ -2013,7 +2046,7 @@
       const driveG = [];
       for (const dr of fringeDrives) {
         const n = dr.lt.door, tx = -n.nz, tz = n.nx;
-        const reach = TP.VERGE + 1.0, len = reach + dr.front + (dr.garage ? 0.5 : 2.5);
+        const reach = dr.lt.onRoad ? (TP.VERGE + 1.4) : (TP.VERGE + 1.0), len = reach + dr.front + (dr.garage ? 0.5 : 2.5);
         const mx = n.x + tx * dr.at + n.nx * (reach - len / 2), mz = n.z + tz * dr.at + n.nz * (reach - len / 2);
         driveG.push(drape(planeGeo(mx, mz, n.nx ? len : dr.half * 2, n.nx ? dr.half * 2 : len, 0.045)));
       }

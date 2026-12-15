@@ -141,12 +141,12 @@
      the front line where the lawn ends at the street (the metro ground's own
      kindAt), every corner on lawn. null where no real house can stand. */
   function lotLocal(M, i) {
-    const P = M.plan;
+    const P = M.plan, b = P && P.bldgs && P.bldgs[i];
     let C = LOT.get(P); if (!C) { C = new Map(); LOT.set(P, C); }
     if (C.has(i)) return C.get(i);
     const out = readLot(M, i);
-    const S = M.ground && M.ground.solve;
-    if (out || (S && S.kindAt)) C.set(i, out);          // (not cached before the ground exists)
+    const S = (M && M.ground && M.ground.solve) || (M && M.solve) || null;
+    if (out || (S && S.kindAt) || M.id === "countryside" || (b && b.country)) C.set(i, out);
     return out;
   }
   function readLot(M, i) {
@@ -157,14 +157,28 @@
     const Sp = MF.houseSpec(P, i);
     if (!Sp) return null;
     const r = +b.rot || 0, co = Math.cos(r), si = Math.sin(r);
-    const S = M.ground && M.ground.solve;
-    const lawn = function (lx, lz) {
-      if (!S || !S.kindAt) return true;
+    const S = (M && M.ground && M.ground.solve) || (M && M.solve) || null;
+    const isCountry = (M.id === "countryside") || !!b.country;
+    const dKind = P.districts && P.districts[b.dist] && P.districts[b.dist].kind;
+    const isExurb = !!b.exurb || dKind === "exurb" || dKind === "farm";
+    let lotY = GY;
+    if (isCountry) {
+      lotY = 0.03;
+    } else if (isExurb) {
+      let sy = null;
+      if (S && S.heightAt) { try { sy = S.heightAt(b.x, b.z); } catch (e) { sy = null; } }
+      lotY = (sy != null && isFinite(sy)) ? Math.max(0.03, sy) : 0.04;
+    } else if (S && S.heightAt) {
+      let y = null;
+      try { y = S.heightAt(b.x, b.z); } catch (e) {}
+      if (y != null && Math.abs(y - GY) > 0.25) return null;
+    }
+    const kind = function (lx, lz) {
+      if (!S || !S.kindAt) return 4;
       const w = L2W(b, lx, lz);
-      let kd = 0; try { kd = S.kindAt(w[0], w[1]); } catch (e) { return false; }
-      return kd === 4 || kd === 3;
+      try { return S.kindAt(w[0], w[1]); } catch (e) { return 0; }
     };
-    if (S && S.heightAt) { let y = null; try { y = S.heightAt(b.x, b.z); } catch (e) {} if (y != null && Math.abs(y - GY) > 0.25) return null; }
+    const lawn = function (lx, lz) { const kd = kind(lx, lz); return kd === 4 || kd === 3; };
     // local axes in the world
     const ax = co, az = -si, nx = si, nz = co;
     let gPX = 1e9, gNX = 1e9, gBack = 1e9;
@@ -179,17 +193,6 @@
     });
     let sPX = gPX > 1e8 ? 2.8 : clamp(gPX / 2, 1.0, 4.5), sNX = gNX > 1e8 ? 2.8 : clamp(gNX / 2, 1.0, 4.5);
     let rear = gBack > 1e8 ? 6.5 : clamp(gBack / 2, 2.4, 9);
-    let fy = 0;
-    for (let t = 0.5; t <= 16; t += 0.5) { if (!lawn(0, b.d / 2 + t)) break; fy = t; }
-    const front = fy - 1.0;                                      // a metre of verge at the kerb
-    if (front < 2.6) return null;
-    const ok = function (lx, lz) { return lawn(lx, lz); };
-    const zF = b.d / 2 + front;
-    for (let n = 0; n < 8 && sPX > 1.0 && !(ok(b.w / 2 + sPX, zF) && ok(b.w / 2 + sPX, 0) && ok(b.w / 2 + sPX, -b.d / 2 - rear)); n++) sPX = Math.max(1.0, sPX - 0.5);
-    for (let n = 0; n < 8 && sNX > 1.0 && !(ok(-b.w / 2 - sNX, zF) && ok(-b.w / 2 - sNX, 0) && ok(-b.w / 2 - sNX, -b.d / 2 - rear)); n++) sNX = Math.max(1.0, sNX - 0.5);
-    for (let n = 0; n < 12 && rear > 2.4 && !(ok(0, -b.d / 2 - rear) && ok(b.w / 2 + sPX, -b.d / 2 - rear) && ok(-b.w / 2 - sNX, -b.d / 2 - rear)); n++) rear = Math.max(2.4, rear - 0.5);
-    const lcx = (sPX - sNX) / 2, lcz = (front - rear) / 2;
-    const lotW = b.w + sNX + sPX, lotD = b.d + rear + front;
     const G = Sp.garage;
     let driveX, driveHalf;
     if (G) { driveX = G.cx; driveHalf = G.hw * 2 > 5 ? 2.7 : 1.6; }
@@ -198,6 +201,90 @@
       // a front too narrow to leave the door clear of the drive: the drive on the side line
       if (Math.abs(Sp.driveOff - Sp.body.cx) < 2.6) driveX = Sp.gs * (b.w / 2 - 1.7);
     }
+    let front, driveVerge, walkVerge, padDriveRise;
+    if (isCountry || isExurb) {
+      let dRoad = null;
+      if (b.roadEdge != null && isFinite(+b.roadEdge)) {
+        dRoad = +b.roadEdge;
+      } else if (S && S.kindAt) {
+        for (let t = 0.25; t <= 30; t += 0.25) {
+          const kd = kind(0, b.d / 2 + t);
+          if (kd === 1 || kd === 5) { dRoad = t + (kd === 5 ? 0.6 : 0); break; }
+        }
+      } else if (b.drive && isFinite(b.drive.x) && isFinite(b.drive.z)) {
+        dRoad = (b.drive.x - b.x) * nx + (b.drive.z - b.z) * nz - b.d / 2 + 2.0;
+      }
+      if (!(dRoad >= 4.0)) return null;
+      driveVerge = 1.2;
+      walkVerge = 1.2;
+      front = clamp(dRoad - driveVerge, 2.6, 22.0);
+      padDriveRise = false;
+      if (S && S.kindAt) {
+        const clearA = function (lx, lz) { const kd = kind(lx, lz); return kd !== 1 && kd !== 5 && kd !== 9; };
+        const zF = b.d / 2 + front;
+        for (let n = 0; n < 8 && sPX > 1.0 && !(clearA(b.w / 2 + sPX, zF) && clearA(b.w / 2 + sPX, 0) && clearA(b.w / 2 + sPX, -b.d / 2 - rear)); n++) sPX = Math.max(1.0, sPX - 0.5);
+        for (let n = 0; n < 8 && sNX > 1.0 && !(clearA(-b.w / 2 - sNX, zF) && clearA(-b.w / 2 - sNX, 0) && clearA(-b.w / 2 - sNX, -b.d / 2 - rear)); n++) sNX = Math.max(1.0, sNX - 0.5);
+        for (let n = 0; n < 12 && rear > 2.4 && !(clearA(0, -b.d / 2 - rear) && clearA(b.w / 2 + sPX, -b.d / 2 - rear) && clearA(-b.w / 2 - sNX, -b.d / 2 - rear)); n++) rear = Math.max(2.4, rear - 0.5);
+      }
+    } else {
+      const scanLawn = function (lx) {
+        let fy = 0, stopKd = 0;
+        for (let t = 0.25; t <= 20.0; t += 0.25) {
+          const kd = kind(lx, b.d / 2 + t);
+          if (kd === 4 || kd === 3) fy = t;
+          else { stopKd = kd; break; }
+        }
+        return { fy: fy, stopKd: stopKd };
+      };
+      const scanToRoad = function (lx) {
+        for (let t = 0.25; t <= 24.0; t += 0.25) {
+          const kd = kind(lx, b.d / 2 + t);
+          if (kd === 9) break;
+          if (kd === 5 || kd === 1) return { dEdge: t + (kd === 5 ? 0.6 : 0), kd: kd };
+        }
+        return { dEdge: Infinity, kd: 0 };
+      };
+      const cRes = scanLawn(0), dRes = scanLawn(driveX);
+      const dAsphLim = scanToRoad(driveX).dEdge - 0.90;
+      const mC = cRes.stopKd === 2 ? 0.35 : 0.90;
+      const mD = dRes.stopKd === 2 ? 0.35 : 0.90;
+      const minFront = (cRes.stopKd === 2 || dRes.stopKd === 2) ? 1.5 : 2.2;
+      front = Math.min(cRes.fy - mC, dRes.stopKd === 2 ? Math.max(dRes.fy - mD, Math.min(cRes.fy - mC, dAsphLim)) : (dRes.fy - mD));
+      if (front < minFront) return null;
+      const ok = function (lx, lz) { return lawn(lx, lz); };
+      const notRoad = function (lx, lz) { const kd = kind(lx, lz); return kd === 4 || kd === 3 || kd === 2; };
+      let zF = b.d / 2 + front;
+      for (let n = 0; n < 10 && sPX > 0.35 && !(ok(b.w / 2 + sPX, zF) && ok(b.w / 2 + sPX, 0) && ok(b.w / 2 + sPX, -b.d / 2 - rear)); n++) sPX = Math.max(0.35, sPX - 0.5);
+      for (let n = 0; n < 10 && sNX > 0.35 && !(ok(-b.w / 2 - sNX, zF) && ok(-b.w / 2 - sNX, 0) && ok(-b.w / 2 - sNX, -b.d / 2 - rear)); n++) sNX = Math.max(0.35, sNX - 0.5);
+      // Pull front back on a curved kerb/bulb so front fence corners avoid road asphalt (and avoidable sidewalks),
+      // without refusing a house whose fixed side boundary merely runs beside a perpendicular perimeter footway.
+      const frontCornerClear = function (fr) {
+        const zC = b.d / 2 + fr - 0.25;
+        const okR = ok(b.w / 2 + sPX, zC) || (!ok(b.w / 2 + sPX, b.d / 2 + minFront) && notRoad(b.w / 2 + sPX, zC));
+        const okL = ok(-b.w / 2 - sNX, zC) || (!ok(-b.w / 2 - sNX, b.d / 2 + minFront) && notRoad(-b.w / 2 - sNX, zC));
+        return okR && okL;
+      };
+      while (front >= minFront && !frontCornerClear(front)) front -= 0.25;
+      if (front < minFront) return null;
+      for (let n = 0; n < 12 && rear > 2.4 && !(ok(0, -b.d / 2 - rear) && ok(b.w / 2 + sPX, -b.d / 2 - rear) && ok(-b.w / 2 - sNX, -b.d / 2 - rear)); n++) rear = Math.max(2.4, rear - 0.5);
+      const rMid = scanToRoad(driveX).dEdge;
+      const rL = scanToRoad(driveX - driveHalf * 0.5).dEdge;
+      const rR = scanToRoad(driveX + driveHalf * 0.5).dEdge;
+      const roadDrive = isFinite(rMid) ? Math.min(rMid, Math.min(rL, rR) + 1.0) : Math.min(rL, rR);
+      const roadCenter = scanToRoad(0).dEdge;
+      if (!isFinite(roadDrive) || roadDrive > 24) {
+        driveVerge = 1.0;
+        walkVerge = 1.0;
+      } else {
+        driveVerge = clamp(roadDrive - front, 0.25, 8.0);
+        walkVerge = cRes.stopKd === 2
+          ? clamp(cRes.fy - front + 0.35, 0.2, 4.5)
+          : clamp(isFinite(roadCenter) ? roadCenter - front : driveVerge, 0.25, 8.0);
+      }
+      padDriveRise = true;
+    }
+    const lcx = (sPX - sNX) / 2, lcz = (front - rear) / 2;
+    const lotW = b.w + sNX + sPX, lotD = b.d + rear + front;
     // who lives here, and how their lot is kept (house_yard.js's own rule,
     // hashed on the lot's centre in the WORLD so a lot on a skewed street
     // keeps its own whatever frame it is built in)
@@ -210,6 +297,7 @@
     // back line drawn by the lot whose street side faces +x/+z in the world
     return {
       lcx: lcx, lcz: lcz, lotW: lotW, lotD: lotD, front: front, rear: rear, sPX: sPX, sNX: sNX,
+      lotY: lotY, driveVerge: driveVerge, walkVerge: walkVerge, padDriveRise: padDriveRise,
       driveX: driveX, driveHalf: driveHalf, wcx: lc[0], wcz: lc[1],
       wealth: wealth, tier: tier, style: style, carport: carport,
       open: { lo: gPX > 1e8 || gPX > 9.5, back: gBack > 1e8 || gBack > 18 },
@@ -255,9 +343,13 @@
     const MF = CBZ.metroFabric;
     const Lt = M && b && b.type === "house" ? lotLocal(M, i) : null;
     const Sp = Lt && MF && MF.houseSpec ? MF.houseSpec(P, i) : null;
-    if (!Lt || !Sp) { if (M && M.ground && M.ground.solve) C.set(i, null); return null; }
+    if (!Lt || !Sp) {
+      const S = (M && M.ground && M.ground.solve) || (M && M.solve) || null;
+      if ((S && S.kindAt) || (M && M.id === "countryside") || (b && b.country)) C.set(i, null);
+      return null;
+    }
     const out = [];
-    const y0 = GY;
+    const y0 = Lt.lotY != null ? Lt.lotY : GY;
     // (t, a) of the lot frame -> the record's x, z
     const X = function (t) { return Lt.lcx - t; }, Z = function (a) { return Lt.lcz + a; };
     const run = function (t0, t1, a, spec, gaps) {
@@ -283,20 +375,28 @@
       const st = -Math.sign(dC || 1) * (halfT - 0.3);
       if (hA1 + 0.4 < fa - 0.5) runA(st, hA1 + 0.4, fa, F);
     }
-    // the driveway: exact same slab house_yard.js lays, extending across the 1 m verge to the kerb
+    // the driveway: exact same slab house_yard.js lays, extending across the verge to the road/sidewalk
     // so driveways never appear as grass from afar and pop in only up close
     {
       const gFront = Sp.garage ? hA1 - 0.3 : hA1;
-      const d0 = gFront + 0.02, d1 = halfA + 0.98;
+      const driveVerge = Lt.driveVerge != null ? Lt.driveVerge : 1.0;
+      const d0 = gFront + 0.02, d1 = halfA + driveVerge - 0.02;
       if (d1 - d0 > 0.6) {
         const dCol = Lt.tier === "poor" ? 0xa39e94 : 0xc2beb5;
-        out.push([X(dC + dH), X(dC - dH), Z(d0), Z(d1), y0 - 0.02, y0 + 0.045, dCol, false]);
+        if (Lt.padDriveRise && d1 > halfA + 0.04) {
+          if (halfA - d0 > 0.2) out.push([X(dC + dH), X(dC - dH), Z(d0), Z(halfA), y0 - 0.02, y0 + 0.045, dCol, false]);
+          out.push([X(dC + dH), X(dC - dH), Z(halfA), Z(d1), y0 - 0.02, 0.19, dCol, false]);
+        } else {
+          out.push([X(dC + dH), X(dC - dH), Z(d0), Z(d1), y0 - 0.02, y0 + 0.045, dCol, false]);
+        }
       }
     }
-    // the walk, door to the street (across the verge to the kerb)
+    // the walk, door to the street (across the verge to the sidewalk/kerb)
     if (!walkHits && halfA - hA1 > 1.0) {
+      const walkVerge = Lt.walkVerge != null ? Lt.walkVerge : 1.0;
       const w2 = Lt.tier === "rich" ? 0.75 : 0.6;
-      out.push([X(tH) - w2, X(tH) + w2, Z(hA1 + 0.45), Z(halfA + 0.98), y0 - 0.02, y0 + 0.048, 0xb9b4a8, false]);
+      const w1 = halfA + walkVerge - 0.02;
+      out.push([X(tH) - w2, X(tH) + w2, Z(hA1 + 0.45), Z(w1), y0 - 0.02, y0 + 0.048, 0xb9b4a8, false]);
     }
     // rear patio slab (matches house_yard.js back patio so yard doesn't look bare from afar)
     if (Lt.rear > 3.2) {
@@ -328,6 +428,7 @@
       out.push([X(c1 + 0.25), X(c0 - 0.25), Z(a0 - 0.2), Z(a1 + 0.3), y0 + 2.3, y0 + 2.38, 0x8a8f8c, false]);
       for (const tt of [c0, c1]) for (const aa of [a0 + 0.1, a1 - 0.1]) out.push([X(tt) - 0.05, X(tt) + 0.05, Z(aa) - 0.05, Z(aa) + 0.05, y0, y0 + 2.3, 0x9aa0a2, true]);
     }
+    out.y0 = y0;
     C.set(i, out);
     return out;
   }
@@ -858,7 +959,13 @@
       e.inner = inner;
     }, "metro-house");
     // (its yard is the next decision's work: two short builds, not one long one)
-    e.yardArgs = Object.assign({}, yard, { y: GY, verge: 1.0, storeys: Sp.st, tier: tier, wealth: wealth });
+    e.yardArgs = Object.assign({}, yard, {
+      y: Lt.lotY != null ? Lt.lotY : GY,
+      verge: Lt.driveVerge != null ? Lt.driveVerge : 1.0,
+      walkVerge: Lt.walkVerge != null ? Lt.walkVerge : 1.0,
+      padDriveRise: !!Lt.padDriveRise,
+      storeys: Sp.st, tier: tier, wealth: wealth,
+    });
     if (!e.built) {
       if (e.job) CBZ.streamOwnFree(e.job);
       lot.building = lot._stub;

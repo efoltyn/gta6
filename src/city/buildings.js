@@ -10093,15 +10093,29 @@
     // Reserve the entire garden against a flat street. The lot normal points
     // out to the curb, opposite the inward-facing interaction normal.
     const streets = city.roads.filter(r => (r.metro || r.grid || r.district === "island") &&
-      r.len >= 60 && !r.elevated && !r.ramp && !r.median);
+      r.len >= 60 && !r.elevated && !r.ramp && !r.bridge && !r.median);
     const range = r => Math.hypot(r.x-city.center.x, r.z-city.center.z);
     const terrain=city.mapTerrain;
     const shore=terrain && terrain.shoreAt;
     const coast=shore && CBZ.CONFIG.CONTINENT_COAST!==false;
     const verge=3.25;
     streets.sort((a,b) => range(a)-range(b));
-    function estateSite(width,depth) {
-      const frontage=width+14, length=depth+20;
+    function segHitsBox(ax, az, bx, bz, x0, x1, z0, z1) {
+      const dx = bx - ax, dz = bz - az;
+      let t0 = 0, t1 = 1;
+      const clip = (p, q) => {
+        if (Math.abs(p) < 1e-9) return q >= 0;
+        const t = q / p;
+        if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+        else { if (t < t0) return false; if (t < t1) t1 = t; }
+        return true;
+      };
+      return clip(-dx, ax - x0) && clip(dx, x1 - ax) && clip(-dz, az - z0) && clip(dz, z1 - az);
+    }
+    function estateSite(width,depth,opts) {
+      const minDist=(opts && opts.minDist) || 460;
+      const commercial=!!(opts && opts.commercial);
+      const frontage=commercial ? width+10 : width+14, length=commercial ? depth+12 : depth+20;
       for (const r of streets) {
         const w=r.vertical?length:frontage, d=r.vertical?frontage:length;
         const offset=r.w/2+verge+length/2;
@@ -10111,9 +10125,13 @@
           const cx=r.x+(r.vertical?0:along)-nx*offset;
           const cz=r.z+(r.vertical?along:0)-nz*offset;
           const distance=Math.hypot(cx-city.center.x,cz-city.center.z);
-          if (distance<460 || distance>2400) continue;
+          if (distance<minDist || distance>2400) continue;
           // cityClearParcel adds four metres on each edge and a 3 m road buffer.
           if (!CBZ.cityClearParcel(city,occupied,[],cx,cz,w-8,d-8)) continue;
+          const yLot=city.groundHeightAt ? Math.max(0.03,+city.groundHeightAt(cx,cz) || 0) : 0.03;
+          if (yLot>0.20) continue;
+          const vx0=cx-w/2+(nx<0?-verge:0), vx1=cx+w/2+(nx>0?verge:0);
+          const vz0=cz-d/2+(nz<0?-verge:0), vz1=cz+d/2+(nz>0?verge:0);
           const rx=cx+nx*offset, rz=cz+nz*offset;
           if ((city.intersections || []).some(j=>Math.abs(j.x-rx)<w/2+9 && Math.abs(j.z-rz)<d/2+9)) continue;
           const near=metros.filter(m=>{
@@ -10125,11 +10143,22 @@
           // Keep the entire frontage out of those junctions, too.
           let clear=true;
           if (CBZ.metroEach) for (const m of near) {
-            CBZ.metroEach(m,"bldgs",cx-w/2-6,cx+w/2+6,cz-d/2-6,cz+d/2+6,b=>{
+            CBZ.metroEach(m,"bldgs",vx0-6,vx1+6,vz0-6,vz1+6,b=>{
               const radius=Math.hypot(b.w,b.d)/2;
-              if (Math.abs(b.x-cx)<w/2+radius+6 && Math.abs(b.z-cz)<d/2+radius+6) clear=false;
+              if (b.x+radius+3>vx0-3 && b.x-radius-3<vx1+3 && b.z+radius+3>vz0-3 && b.z-radius-3<vz1+3) clear=false;
             });
-            CBZ.metroEach(m,"streets",rx-w/2-12,rx+w/2+12,rz-d/2-12,rz+d/2+12,s=>{
+            CBZ.metroEach(m,"streets",Math.min(vx0,rx-w/2)-12,Math.max(vx1,rx+w/2)+12,Math.min(vz0,rz-d/2)-12,Math.max(vz1,rz+d/2)+12,s=>{
+              if (!s.axis && s.pts && s.pts.length>1) {
+                const sw=(s.w || 10)/2+3;
+                for (let k=0;k+1<s.pts.length;k++) {
+                  const p0=s.pts[k], p1=s.pts[k+1];
+                  if (segHitsBox(p0.x,p0.z,p1.x,p1.z,vx0-sw,vx1+sw,vz0-sw,vz1+sw)) { clear=false; return; }
+                  const dx=p1.x-p0.x, dz=p1.z-p0.z, l2=dx*dx+dz*dz;
+                  const u=l2>0 ? Math.max(0,Math.min(1,((rx-p0.x)*dx+(rz-p0.z)*dz)/l2)) : 0;
+                  if (Math.hypot(rx-(p0.x+dx*u),rz-(p0.z+dz*u))<frontage/2+sw) { clear=false; return; }
+                }
+                return;
+              }
               if ((s.axis==="x")===r.vertical) return;
               const cross=r.vertical?rz:rx, along=r.vertical?rx:rz;
               if (Math.abs(s.at-cross)<frontage/2+s.w/2+3 &&
@@ -10137,25 +10166,35 @@
             });
           }
           for (let u=0;u<=6 && clear;u++) for (let v=0;v<=6;v++) {
-            const x=cx+(u-3)*w/6, z=cz+(v-3)*d/6;
+            const x=vx0+(vx1-vx0)*(u/6), z=vz0+(vz1-vz0)*(v/6);
+            const inLot=x>=cx-w/2-0.01 && x<=cx+w/2+0.01 && z>=cz-d/2-0.01 && z<=cz+d/2+0.01;
+            const gh=city.groundHeightAt ? (+city.groundHeightAt(x,z) || 0) : 0;
             if ((coast && shore(x,z)<10) ||
-                (city.groundHeightAt && Math.abs(city.groundHeightAt(x,z))>0.12) ||
+                Math.abs(gh-yLot)>0.08 ||
                 (CBZ.cityWaterAt && CBZ.cityWaterAt(x,z)) ||
-                (CBZ.metroPointOpen && near.some(m=>!CBZ.metroPointOpen(m,x,z,3)))) {
+                (CBZ.metroPointOpen && near.some(m=>!CBZ.metroPointOpen(m,x,z,inLot?3:0)))) {
               clear=false; break;
             }
           }
-          if (!clear || (CBZ.colliders || []).some(c=>c.maxX>cx-w/2 && c.minX<cx+w/2 &&
-              c.maxZ>cz-d/2 && c.minZ<cz+d/2)) continue;
+          if (!clear || (CBZ.colliders || []).some(c=>c.maxX>vx0 && c.minX<vx1 &&
+              c.maxZ>vz0 && c.minZ<vz1)) continue;
+          if (CBZ.terrainFlattenUnder) {
+            CBZ.terrainFlattenUnder({minX:vx0,maxX:vx1,minZ:vz0,maxZ:vz1,pad:2,name:"outskirts "+(commercial?"shop":"estate")});
+          }
+          const side=nx?(nx<0?2:3):(nz<0?0:1);
+          if (commercial) {
+            const bw=r.vertical?depth:width, bd=r.vertical?width:depth;
+            return {cx,cz,w,d,bw,bd,side,y:yLot,nx,nz,verge,streetFront:true};
+          }
           const yard=CBZ.houseLot.plan({cx,cz,w,d,nx,nz,want:{w:width,d:depth},
             minW:width,minD:depth,front:10,rear:8,garageW:6});
-          return {cx,cz,w,d,yard,side:nx?(nx<0?2:3):(nz<0?0:1)};
+          return {cx,cz,w,d,yard,side,y:yLot};
         }
       }
     }
     specs.forEach(function ([name,style,color,w,d,st,price,address],i) {
-      let lot=price ? estateSite(w,d) : null;
-      if (!price) for (let radius=210; radius<=1050 && !lot; radius+=32) {
+      let lot=estateSite(w,d,price ? null : {commercial:true,minDist:210});
+      if (!price && !lot) for (let radius=210; radius<=1050 && !lot; radius+=32) {
         for (let k=0;k<36;k++) {
           const a=(i*5 + (k%2 ? -1 : 1)*Math.ceil(k/2))*Math.PI/18;
           const x=Math.round(city.center.x+radius*Math.sin(a)), z=Math.round(city.center.z-radius*Math.cos(a));
@@ -10179,6 +10218,7 @@
       const {yard,side}=lot;
       const x=yard?yard.x:lot.cx,z=yard?yard.z:lot.cz;
       if (yard) { w=yard.w; d=yard.d; }
+      else if (lot.bw && lot.bd) { w=lot.bw; d=lot.bd; }
       const door=doorInfo(x,z,w,d,side);
       const dress={style:price?style:style==="bank"?"stone":"artdeco"};
       const b=CBZ.cityMakeBuilding(city.root,x,z,w,d,st,price?color:0xd4cabc,side,
@@ -10192,24 +10232,44 @@
         b.home={id:lot.outskirtsId,name,price,tier:5,listed:true,owned:false,door:b.door,
           floorY:0,beds:4,sqft:Math.round(w*d*st*10.76),blurb:name+" · Private estate with "+st+" furnished floors."};
         if (CBZ.cityHouse) CBZ.cityHouse.furnish(b,lot);
-        CBZ.houseLot.dress(city.root,{...yard,verge,y:0.03,storeys:st,wealth:1,tier:"rich",lot});
+        CBZ.houseLot.dress(city.root,{...yard,verge,y:lot.y!=null?lot.y:0.03,storeys:st,wealth:1,tier:"rich",lot});
         city.homeLots.push(lot);
       } else {
         lot.chain=style==="casino" ? "royale" : "crown";
         b.shop={kind:style,name,sign:color,storeys:st,retail:true,chain:lot.chain};
         signAwning(b,side,w,d,color,name,style);
+        if (lot.streetFront && city.root && THREE) {
+          const onx=-door.nx, onz=-door.nz;
+          const frontGap=((onx ? lot.w-w : lot.d-d)/2) || 6;
+          const apronLen=frontGap+(lot.verge!=null?lot.verge:verge);
+          const apronSpan=(onx?d:w)+4;
+          const fx=x+onx*(w/2), fz=z+onz*(d/2);
+          const yA=lot.y!=null?lot.y:0.03;
+          const matFn=CBZ.cmat || CBZ.mat || (c=>new THREE.MeshLambertMaterial({color:c}));
+          const apron=new THREE.Mesh(
+            new THREE.BoxGeometry(onx?apronLen:apronSpan,0.09,onx?apronSpan:apronLen),
+            matFn(0x9a9790)
+          );
+          apron.position.set(fx+onx*(apronLen/2),yA,fz+onz*(apronLen/2));
+          apron.receiveShadow=true; apron.castShadow=false;
+          apron.matrixAutoUpdate=false; apron.updateMatrix();
+          apron.name="outskirts-forecourt";
+          city.root.add(apron);
+        }
         // Banks (city/bank.js) and casinos (city/casino.js) build their own
         // teller line / cashier cage in front of their strongroom / BOH band;
         // a generic counter 2.8 m off the back wall stood inside the vault/BOH.
         const bPlan = (style === "bank" && CBZ.bankPlan) ? CBZ.bankPlan(b) : null;
-        const counter = (bPlan && bPlan.counterBox) ? bPlan.counterBox : fitCounter(b,0,0,door.nz*(d/2-2.8),4.5,0.8);
+        const inx = door.nx, inz = door.nz;
+        const counter = (bPlan && bPlan.counterBox) ? bPlan.counterBox
+          : fitCounter(b,inx,inx*(w/2-2.8),inz*(d/2-2.8),inx?0.8:4.5,inz?0.8:4.5);
         if (style !== "casino" && !(bPlan && bPlan.counterBox)) {
           b.lbox(counter.ccx,0.6,counter.ccz,counter.cw,1.2,counter.cd,0x574536,{solid:true});
         }
         if (bPlan && bPlan.vendor) {
-          b.vendorSpot={x:x+bPlan.vendor.x,z:z+bPlan.vendor.z,face:bPlan.vendor.face!=null?bPlan.vendor.face:Math.atan2(0,-door.nz)};
+          b.vendorSpot={x:x+bPlan.vendor.x,z:z+bPlan.vendor.z,face:bPlan.vendor.face!=null?bPlan.vendor.face:Math.atan2(-inx,-inz)};
         } else {
-          b.vendorSpot={x:x+counter.ccx,z:z+counter.ccz+door.nz*1.2,face:Math.atan2(0,-door.nz)};
+          b.vendorSpot={x:x+counter.ccx+inx*1.2,z:z+counter.ccz+inz*1.2,face:Math.atan2(-inx,-inz)};
         }
         furnishShop(b,lot,door);
         if (CBZ.fitoutDeclare) CBZ.fitoutDeclare(b,0,"shop",CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b,0):null,
@@ -11118,7 +11178,7 @@
             resFacade(bb, sideC, wC, dC, bb.wallColor != null ? bb.wallColor : colC, lotRef);
             if (hl) {
               const hw = houseK ? houseK.wealth(lotRef) : 0.5;
-              try { CBZ.houseLot.dress(root, Object.assign({}, hl, { y: city.street && city.street.yLot != null ? city.street.yLot : 0.03, storeys: stC, wealth: hw, tier: houseK ? houseK.tierOf(hw) : "mid", lot: lotRef })); } catch (e) {}
+              try { CBZ.houseLot.dress(root, Object.assign({}, hl, { y: city.street && city.street.yLot != null ? city.street.yLot : 0.03, verge: (lotRef.plan && lotRef.plan.drive) ? 0 : (city.street && city.street.footway ? city.street.footway : 2.0), storeys: stC, wealth: hw, tier: houseK ? houseK.tierOf(hw) : "mid", lot: lotRef })); } catch (e) {}
             }
             // the record keeps what it said (door, home, owner...); the shell's fields join it
             // (the data keys are the ones it had before its first shell: a re-run
