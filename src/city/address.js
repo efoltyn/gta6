@@ -880,6 +880,15 @@
     if (typeof c === "string" && /^#?[0-9a-f]{6}$/i.test(c)) return parseInt(c.replace("#", ""), 16);
     return 0xb3262c;
   }
+  let _mansionPenUsers = 0;
+  function openMansionPen() {
+    _mansionPenUsers++;
+    if (CBZ.perimeter && CBZ.perimeter.openPen) CBZ.perimeter.openPen("execmansion", "address");
+  }
+  function closeMansionPen() {
+    if (_mansionPenUsers > 0) _mansionPenUsers--;
+    if (_mansionPenUsers === 0 && CBZ.perimeter && CBZ.perimeter.closePen) CBZ.perimeter.closePen("execmansion", "address");
+  }
   function rally(placeId, o) {
     o = o || {};
     if (!CBZ.mob || !CBZ.mob.form) return null;
@@ -890,21 +899,29 @@
     const stolen = !!o.stolen || !!(CBZ.transfer && CBZ.transfer.state && /refused|session/.test(CBZ.transfer.state().phase || ""));
     const size = crowdSize(loyalGroups(), stolen);
     // if protesters already hold the Mansion pen, post loyalists across the
-    // avenue facing them so two rival crowds clash outside the gate instead of
-    // stacking on top of each other
+    // avenue outside z >= gz + 10 facing -Z so two rival crowds clash cleanly
+    // without spilling into the gate or facing into the east fence
     let at = { x: P.at.x, z: P.at.z }, face = P.face;
+    if (P.id === "mansion") openMansionPen();
     if (P.id === "mansion" && CBZ.presidentPublic && CBZ.presidentPublic.protests && CBZ.presidentPublic.protests().length) {
       const pen = CBZ.perimeter ? CBZ.perimeter.pen("execmansion") : null;
       if (pen && pen.along && pen.out) {
-        at = { x: pen.at.x + pen.along.x * 20 + pen.out.x * 2, z: pen.at.z + pen.along.z * 20 + pen.out.z * 2 };
-        face = Math.atan2(-pen.along.x, -pen.along.z);
+        const gz = pen.gate ? pen.gate.z : (P.at.z - 8.2);
+        at = {
+          x: pen.at.x + pen.along.x * 20 + pen.out.x * 2,
+          z: Math.max(gz + 10, pen.at.z + pen.along.z * 20 + pen.out.z * 2),
+        };
+        face = pen.out.z > 0 ? Math.PI : pen.face;
       }
     }
     const id = CBZ.mob.form({ at: at, face: face, size: size, side: "supporters", groups: G, slogans: slogansFor(stolen, "supporters"),
       flag: CBZ.flags && CBZ.flags.home ? CBZ.flags.home() : null, violent: stolen ? 0.55 : 0.18, anger: stolen ? 0.65 : 0.42,
       kind: stolen ? "march" : "rally", place: P.name,
       width: P.id === "capitol" ? 22 : 16 });
-    if (!id) return null;
+    if (!id) {
+      if (P.id === "mansion") closeMansionPen();
+      return null;
+    }
     S().lastRally = { id: id, place: P.id, day: day(), size: size };
     if (CBZ.transfer && CBZ.transfer.onRally) { try { CBZ.transfer.onRally(id, P.id, size); } catch (e) {} }
     else if (P.route) CBZ.mob.march(id, P.route, false);
@@ -913,6 +930,7 @@
       const T = CBZ.transfer && CBZ.transfer.state ? CBZ.transfer.state() : null;
       if (T && T.mob === id && !/done|idle/.test(T.phase)) return;
       if (CBZ.mob && CBZ.mob.stage(id) && CBZ.mob.stage(id) !== "breach" && CBZ.mob.stage(id) !== "inside") CBZ.mob.disperse(id, false);
+      if (P.id === "mansion") closeMansionPen();
     });
     return id;
   }
@@ -926,10 +944,15 @@
     const size = Math.round(clamp((100 - approval()) * 300, 600, 60000));
     const sl = slogansFor(false, "opposition");
     if (why === "ban" && partyName) sl.unshift(("UNBAN THE " + polName(partyName).toUpperCase()).slice(0, 22));
+    openMansionPen();
     const id = CBZ.mob.form({ at: P.at, face: P.face, size: size, side: "opposition", groups: G.length ? G : [{ color: colorOf(rv), share: 1 }], slogans: sl,
       violent: 0.08, anger: 0.55, kind: "protest", place: "the Mansion", hold: true });
     // a night of it, then home (a few minutes of play)
-    if (id) later(220, function () { if (CBZ.mob && CBZ.mob.stage(id)) CBZ.mob.disperse(id, false); });
+    if (id) later(220, function () {
+      if (CBZ.mob && CBZ.mob.stage(id)) CBZ.mob.disperse(id, false);
+      closeMansionPen();
+    });
+    else closeMansionPen();
     return id;
   }
 

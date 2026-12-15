@@ -98,6 +98,7 @@
 
   // ---- PENS ---------------------------------------------------------------
   const PENS = Object.create(null);   // siteId -> { who: {key:true} }
+  const BREACHED = Object.create(null); // siteId -> true while gate pen is overrun
   function gateHalf(s) {
     // the estate tier's gate gap (govcomplex.js EST_TIER: 14..26 m) plus
     // the gate piers; a site without an estate layout gets the widest
@@ -134,22 +135,52 @@
     const a0 = P(-half - 0.4, 0), a1 = P(half + 0.4, BARRICADE_D + 0.6);
     const apron = { minX: Math.min(a0.x, a1.x), maxX: Math.max(a0.x, a1.x), minZ: Math.min(a0.z, a1.z), maxZ: Math.max(a0.z, a1.z) };
     return {
-      id: s.id, gate: g, out: o, along: { x: ax, z: az }, at: P(0, FRONT_D), face: face, half: half,
-      barricadeD: BARRICADE_D, frontD: FRONT_D, barricades: barricades, officers: officers, apron: apron,
+      id: s.id, rect: s.rect, gate: g, out: o, along: { x: ax, z: az }, at: P(0, FRONT_D), face: face, half: half,
+      barricadeD: BARRICADE_D, frontD: FRONT_D, barricades: barricades, officers: officers, apron: apron, breached: !!BREACHED[s.id],
     };
   }
   const _penCache = { at: null, list: [] };
   function openPens() {
     // pens change a few times a game-hour: rebuild the open list on demand
     const L = [];
-    for (const id in PENS) { const W = PENS[id]; let on = false; for (const k in W) if (W[k]) { on = true; break; } if (on) { const p = pen(id); if (p) L.push(p); } }
+    for (const id in PENS) {
+      if (BREACHED[id]) continue;
+      const W = PENS[id]; let on = false; for (const k in W) if (W[k]) { on = true; break; }
+      if (on) { const p = pen(id); if (p) L.push(p); }
+    }
     return L;
   }
   let _pensDirty = true;
   function pens() { if (_pensDirty) { _penCache.list = openPens(); _pensDirty = false; } return _penCache.list; }
-  function openPen(siteId, who) { const id = siteId || "execmansion"; (PENS[id] || (PENS[id] = {}))[who || "any"] = true; _pensDirty = true; return pen(id); }
-  function closePen(siteId, who) { const W = PENS[siteId || "execmansion"]; if (W) delete W[who || "any"]; _pensDirty = true; }
+  function openPen(siteId, who) { const id = siteId || "execmansion"; (PENS[id] || (PENS[id] = {}))[who || "any"] = true; BREACHED[id] = false; _pensDirty = true; return pen(id); }
+  function closePen(siteId, who) { const id = siteId || "execmansion"; const W = PENS[id]; if (W) delete W[who || "any"]; if (!penOpen(id) || who === "protest") BREACHED[id] = false; _pensDirty = true; }
   function penOpen(siteId) { const W = PENS[siteId || "execmansion"]; if (!W) return false; for (const k in W) if (W[k]) return true; return false; }
+  function breachPen(siteId) {
+    const id = siteId || "execmansion";
+    BREACHED[id] = true;
+    _pensDirty = true;
+    const PU = CBZ.pushables;
+    if (PU && Array.isArray(PU.props)) {
+      const p = pen(id), gp = p ? p.gate : null, o = p ? p.out : { x: 0, z: 1 }, al = p ? p.along : { x: 1, z: 0 }, half = p ? p.half : 17;
+      const ownerKey = id === "execmansion" ? "mansion-pen" : (id + "-pen");
+      const toRemove = [], toTip = [];
+      for (let i = 0; i < PU.props.length; i++) {
+        const r = PU.props[i];
+        if (!r || (r.owner !== ownerKey && r.owner !== "mansion-pen")) continue;
+        const along = gp ? (r.x - gp.x) * al.x + (r.z - gp.z) * al.z : 0;
+        if (Math.abs(along) < half * 0.45) toRemove.push(r);
+        else toTip.push({ r: r, sgn: along >= 0 ? 1 : -1 });
+      }
+      for (let i = 0; i < toTip.length; i++) {
+        const t = toTip[i];
+        if (PU.tip) { try { PU.tip(t.r, -o.x + al.x * t.sgn * 0.55, -o.z + al.z * t.sgn * 0.55); } catch (e) {} }
+      }
+      for (let i = 0; i < toRemove.length; i++) {
+        if (PU.remove) { try { PU.remove(toRemove[i]); } catch (e) {} }
+      }
+    }
+    return true;
+  }
 
   // ---- THE CLAMP -------------------------------------------------------------
   // the secured grounds out of every complex (a mob asks this for each
@@ -176,13 +207,23 @@
     }
     const PL = pens();
     for (let i = 0; i < PL.length; i++) {
-      const A = PL[i].apron;
+      const q = PL[i], A = q.apron, R = q.rect;
       if (inRect(A, o.x, o.z, 0.3)) {
         // out of the apron goes OUT, toward the pen, never in through the gate
-        const q = PL[i];
         if (q.out.z > 0) o.z = A.maxZ + 0.3; else if (q.out.z < 0) o.z = A.minZ - 0.3;
         else if (q.out.x > 0) o.x = A.maxX + 0.3; else o.x = A.minX - 0.3;
         o.moved = true;
+      }
+      if (R) {
+        if (q.out.z > 0 && o.x >= R.minX - PAD && o.x <= R.maxX + PAD && o.z >= q.gate.z - 0.5 && o.z < q.gate.z + 7.4) {
+          o.z = q.gate.z + 7.4; o.moved = true;
+        } else if (q.out.z < 0 && o.x >= R.minX - PAD && o.x <= R.maxX + PAD && o.z <= q.gate.z + 0.5 && o.z > q.gate.z - 7.4) {
+          o.z = q.gate.z - 7.4; o.moved = true;
+        } else if (q.out.x > 0 && o.z >= R.minZ - PAD && o.z <= R.maxZ + PAD && o.x >= q.gate.x - 0.5 && o.x < q.gate.x + 7.4) {
+          o.x = q.gate.x + 7.4; o.moved = true;
+        } else if (q.out.x < 0 && o.z >= R.minZ - PAD && o.z <= R.maxZ + PAD && o.x <= q.gate.x + 0.5 && o.x > q.gate.x - 7.4) {
+          o.x = q.gate.x - 7.4; o.moved = true;
+        }
       }
     }
     return o;
@@ -207,6 +248,8 @@
     openPen: openPen,
     closePen: closePen,
     penOpen: penOpen,
+    breachPen: breachPen,
+    penBreached: function (siteId) { return !!BREACHED[siteId || "execmansion"]; },
     PAD: PAD,
   };
 })();

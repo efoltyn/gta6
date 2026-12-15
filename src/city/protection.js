@@ -255,6 +255,9 @@
   // ============================================================
   function reset() {
     g.protection = { details: {}, attempts: {}, nextId: 1 };
+    MS.overrun = false;
+    MS.challenge = null;
+    MS.gateHostile = null;
   }
   function state() {
     if (!g.protection) reset();
@@ -1169,7 +1172,7 @@
   const MS = {
     site: null, sec: null, units: [], live: false, hostiles: [], hostileT: 0,
     challenge: null, gateHostile: null, gateHostileT: 0, pSide: 1, lampT: 0, gateLineT: 0,
-    lock: false, pen: false, scanT: 0, gateT: 0, snipeT: 0,
+    lock: false, pen: false, overrun: false, scanT: 0, gateT: 0, snipeT: 0,
   };
   function unitSpec(id, role, x, y, z, face, extra) {
     const u = { id: id, role: role, x: x, y: y || 0, z: z, face: face || 0, ped: null, lost: false, waitT: 0,
@@ -1182,7 +1185,7 @@
     const sec = site && site.security;
     if (site === MS.site && sec === MS.sec) return !!sec;
     releasePosts();
-    MS.site = site; MS.sec = sec || null; MS.units.length = 0; MS.challenge = null; MS.gateHostile = null;
+    MS.site = site; MS.sec = sec || null; MS.units.length = 0; MS.challenge = null; MS.gateHostile = null; MS.overrun = false;
     if (!sec) return false;
     const gp = sec.gatePosts || [];
     for (let i = 0; i < gp.length; i++) {
@@ -1473,21 +1476,70 @@
     if (isPlayerBody(p)) return !!(CBZ.cityHasGun && CBZ.cityHasGun());
     return !!(p.armed && (p.state === "fight" || p.rage || p.rampage));
   }
+  function setGateOverrun(active) {
+    MS.overrun = !!active;
+    if (MS.overrun && MS.challenge && !MS.challenge.hostile) MS.challenge = null;
+    const G = MS.sec && MS.sec.gate;
+    if (G) {
+      if (MS.overrun) {
+        G.setArm(true, true); G.setBollards(false, true); G.setLamp("alarm");
+      } else {
+        G.setArm(false); G.setBollards(true);
+        if (G.lamp === "alarm" && !MS.lock && !MS.challenge) G.setLamp("idle");
+      }
+    }
+    return MS.overrun;
+  }
+  function gateDefenseCount() {
+    const G = MS.sec && MS.sec.gate;
+    const gx = G ? G.x : (MS.site ? MS.site.cx : 0);
+    const gz = G ? G.z : (MS.site && MS.site.rect ? MS.site.rect.maxZ : 0);
+    let gateAndPenAlive = 0, total = 0;
+    const list = [];
+    for (let i = 0; i < MS.units.length; i++) {
+      const u = MS.units[i];
+      if (!u || (u.role !== "gate" && u.role !== "pen" && u.role !== "patrol")) continue;
+      const living = !!(u.ped && !u.ped.dead);
+      if (u.role === "gate" || u.role === "pen") {
+        if (onDuty(u) || living) total++;
+        if (living) {
+          gateAndPenAlive++;
+          list.push({ ped: u.ped, d: hyp(u.ped.pos.x, u.ped.pos.z, gx, gz) });
+        }
+      } else if (u.role === "patrol" && living) {
+        const d = hyp(u.ped.pos.x, u.ped.pos.z, gx, gz);
+        if (d <= 45) {
+          total++;
+          list.push({ ped: u.ped, d: d });
+        }
+      }
+    }
+    list.sort(function (a, b) { return a.d - b.d; });
+    const guards = list.map(function (it) { return it.ped; });
+    return { alive: guards.length, gateAlive: gateAndPenAlive, total: total, guards: guards, overrun: MS.overrun, live: MS.live };
+  }
   function crossCheck(G, p, sideNow, sidePrev, playerIsPres) {
     if (!(sidePrev > 0 && sideNow < 0)) return;              // inbound across the screening line only
-    if (p.pos.x < G.x - 12.6 || p.pos.x > G.x + 12.6) return;
+    if (p.pos.x < G.x - 13.0 || p.pos.x > G.x + 13.0) return;
     if (isPlayerBody(p) && CBZ.player && (CBZ.player.driving || CBZ.player._vehicle)) return;
+    if (MS.overrun) return;
     if (exemptAtGate(p, playerIsPres)) {
       if (isPlayerBody(p)) { G.setLamp("pass"); MS.lampT = 0.9; gateSay(G, "Mr. President.", true); }
       return;
     }
     const inLane = p.pos.x >= G.lane.minX - 0.3 && p.pos.x <= G.lane.maxX;
     const armed = carries(p);
-    if (inLane && !armed) { G.setLamp("pass"); MS.lampT = 0.8; return; }
+    const badged = !!(p._govPass || p._badged || p._pressPass);
+    const protestClosed = !!(MS.pen && !MS.overrun && (p._mob || p._pubRole === "pro" || !badged));
+    if (inLane && !armed && !protestClosed) { G.setLamp("pass"); MS.lampT = 0.8; return; }
     if (armed) {
       G.setLamp("alarm"); MS.lampT = 0;
       if (CBZ.sfxAt) { try { CBZ.sfxAt("click", G.arch.x, G.arch.z, { vol: 0.9 }); } catch (e) {} }
       gateSay(G, "Sir, step back. Hands where I can see them.", true);
+    } else if (protestClosed) {
+      G.setLamp("deny"); MS.lampT = 1.2;
+      if (CBZ.sfxAt) { try { CBZ.sfxAt("click", G.arch.x, G.arch.z, { vol: 0.7 }); } catch (e) {} }
+      gateSay(G, "Grounds are closed. Step back from the arch.", true);
     } else {
       gateSay(G, "Sir! Through the arch, please.", true);
     }
@@ -1508,6 +1560,7 @@
     }
     if (!wantOpen && playerIsPres && P && (P.driving || P._vehicle) && hyp(P.pos.x, P.pos.z, G.barrier.x, G.barrier.z) < 26) wantOpen = true;
     if (MS.lock && !mc) wantOpen = false;
+    if (MS.overrun) wantOpen = true;
     G.setArm(wantOpen); G.setBollards(!wantOpen);
 
     // -- the arch: everybody crossing the screening line inbound
@@ -1555,7 +1608,7 @@
     }
     if (MS.lampT > 0) { MS.lampT -= dtScan; if (MS.lampT <= 0 && !MS.challenge) G.setLamp("idle"); }
     if (MS.lock && !MS.challenge && G.lamp === "idle") G.setLamp("alarm");
-    if (!MS.lock && !MS.challenge && G.lamp === "alarm" && MS.lampT <= 0) G.setLamp("idle");
+    if (!MS.lock && !MS.challenge && (G.lamp === "alarm" || G.lamp === "deny") && MS.lampT <= 0) G.setLamp("idle");
   }
   function refreshHostiles(site) {
     const H = MS.hostiles; H.length = 0;
@@ -1564,7 +1617,7 @@
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
       if (!p || p.dead || friendly(p)) continue;
-      if (!(p.rampage || p.organization === "cell" || (p.armed && p.rage && (p.rage._protUnit || p.rage._powerOf || p.rage === PRESBODY.b)))) continue;
+      if (!(p._stormer || p.rampage || p.organization === "cell" || (p.armed && p.rage && (p.rage._protUnit || p.rage._powerOf || p.rage === PRESBODY.b)))) continue;
       if (hyp(p.pos.x, p.pos.z, cx, cz) > 420) continue;
       H.push(p);
       if (H.length >= 24) break;
@@ -1634,9 +1687,9 @@
       if (d < 5 && !p._protUnit && !p._powerOf) crowd++;
       if (friendly(p)) continue;
       const atHim = p.rage === body || (p.rage && (p.rage._protUnit === det || p.rage._powerOf));
-      if (p.rampage || p.organization === "cell" || atHim) {
+      if (p._stormer || p.rampage || p.organization === "cell" || atHim) {
         if (p.armed) raise(ps, d < 30 ? 2 : 1, "armed attacker", p.pos.x, p.pos.z, p, true);
-        else if (d < 8) raise(ps, 1, "attacker", p.pos.x, p.pos.z, p, true);
+        else if (d < 14 || p._stormer) raise(ps, 1, p._stormer ? "gate breach" : "attacker", p.pos.x, p.pos.z, p, true);
       } else if (p.armed && d < DRAWN_R && (p.state === "fight" || p.state === "confront")) {
         raise(ps, 1, "drawn weapon", p.pos.x, p.pos.z, p, false);
       }
@@ -2719,6 +2772,8 @@
     // brain's 46 m (tracer, report, a real hit or a miss): the roof men of
     // any detail, not only the Mansion's
     longShot: longShot,
+    setGateOverrun: setGateOverrun,
+    gateDefenseCount: gateDefenseCount,
     _presidential: presidentialProbe,
     serialize: function () {
       const S = state();

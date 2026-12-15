@@ -690,6 +690,7 @@
   // think()'s threatened branch: src/x/z = the threat. Returns true when the
   // brain handled the tick.
   function threat(p, src, x, z, armed, aiming, kind) {
+    if (!p || p._stormer) return false;
     if (!adopt(p)) return false;
     const t = now();
     // a fresh threat (new source, or a stale one) waits out a reaction delay
@@ -766,7 +767,7 @@
   const _wth = { x: 0, z: 0, src: null, armed: false };
   function think(p, dt, ctx) {
     const b = BR();
-    if (!b || p.dead) return false;
+    if (!b || p.dead || p._stormer) return false;
     if (!adopt(p)) return false;
     if (p._brain && p._brain.leave && leaving(p, b, dt)) return true;
     const t = now();
@@ -1137,6 +1138,7 @@
   const _gth = { source: null, x: 0, z: 0, armed: true, aimingAtMe: false, distance: 0, kind: "armed", authority: false,
     weapon: "gun", reloading: false, yaw: null };
   function gunGate(p) {
+    if (p && p._stormer) return false;
     const r = p && p.rage;
     if (!r || r.dead || p.dead) return false;
     const b = BR();

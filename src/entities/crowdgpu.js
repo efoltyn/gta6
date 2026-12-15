@@ -54,7 +54,12 @@
    render target, not a canvas, so the iOS canvas cap never sees it).
    Uniforms added: 6. Two shared materials for everything (mesh + impostor).
 
-   PUBLIC  CBZ.crowdGPU = {
+   PUBLIC  CBZ.crowdImpostorDist = function (cam) {
+    const C = cam && cam.isCamera ? cam : CBZ.camera;
+    const zoomK = (C && C.fov > 0 && C.fov < 50) ? Math.min(3.5, 60 / C.fov) : 1.0;
+    return TIER.d2 * zoomK;
+  };
+  CBZ.crowdGPU = {
      ok(), bake(), clip(id) -> {id, index, n, period, radPerM, phase0},
      look({build, skin, shirt, pants, hair, shoes, sleeve}) -> look id,
      layer({name, cap, parent}) -> L: L.begin(); L.add(x,y,z,yaw,look,clip,
@@ -108,10 +113,10 @@
     { id: "run", gait: true, speed: 3.6, n: 20, imp: 8 },
     { id: "cheer", gait: false, pose: "pubCheer", period: CHEER_P, n: 12, imp: 4 },
     { id: "fist", gait: false, pose: "pubFist", period: FIST_P, n: 12, imp: 4 },
-    { id: "sign", gait: false, pose: "pubPlacard", period: SIGN_P, n: 12, imp: 2 },
-    { id: "signWalk", gait: true, speed: 1.15, overlay: "pubPlacard", n: 24, imp: 8 },
-    { id: "flag", gait: false, pose: "pubFlag", period: FLAG_P, n: 12, imp: 4 },
-    { id: "flagWalk", gait: true, speed: 1.15, overlay: "pubFlag", n: 24, imp: 8 },
+    { id: "sign", gait: false, pose: "pubPlacard", period: SIGN_P, n: 12, imp: 2, grip: "l" },
+    { id: "signWalk", gait: true, speed: 1.15, overlay: "pubPlacard", n: 24, imp: 8, grip: "l" },
+    { id: "flag", gait: false, pose: "pubFlag", period: FLAG_P, n: 12, imp: 4, grip: "r" },
+    { id: "flagWalk", gait: true, speed: 1.15, overlay: "pubFlag", n: 24, imp: 8, grip: "r" },
     { id: "sit", gait: false, sit: true, period: 4.0, n: 8, imp: 2 },
     { id: "sitCheer", gait: false, sit: true, pose: "pubCheer", period: CHEER_P, n: 12, imp: 4 },
     { id: "down", gait: false, down: true, period: 4.0, n: 4, imp: 1 },
@@ -347,10 +352,23 @@
         data[o + 8] = e[2]; data[o + 9] = e[6]; data[o + 10] = e[10]; data[o + 11] = e[14];
       }
     }
-    function snapPose(ch, pose, t) {
+    function snapPose(ch, pose, t, speed) {
       const f = POSES[pose]; if (!f) return;
       ch._pubT = t - 10; ch._pubHype = 0; ch._pubPh = 0; ch._pubProp = null;
-      f(ch, 10);                       // a 10 s step: every damp lands exactly on the pose at time t
+      f(ch, 10, speed || 0);           // a 10 s step: every damp lands exactly on the pose at time t
+    }
+    function recordGrip(C, ch, b) {
+      if (!C.grip || !CBZ.charGripAt) return;
+      ch.group.updateMatrixWorld(true);
+      const gp = CBZ.charGripAt(ch, C.grip, new THREE.Vector3());
+      if (!gp) return;
+      ch.group.worldToLocal(gp);
+      const rec = { x: gp.x, y: gp.y, z: gp.z };
+      if (C.id === "sign" || C.id === "signWalk") {
+        const gpr = CBZ.charGripAt(ch, "r", new THREE.Vector3());
+        if (gpr) { ch.group.worldToLocal(gpr); rec.r = { x: gpr.x, y: gpr.y, z: gpr.z }; }
+      }
+      (C.gripAt || (C.gripAt = []))[b] = rec;
     }
     for (let b = 0; b < rigs.length; b++) {
       const R = rigs[b], ch = R.ch;
@@ -370,8 +388,8 @@
         const dt0 = 1 / 60;
         for (let w = 0; w < 60; w++) {         // 1 s: every damp (rate >= 9) settles into the cycle
           CBZ.animChar(ch, speed, dt0);
-          if (C.overlay) snapPose(ch, C.overlay, ch._pubT + dt0);
-          if (C.sit && C.pose) snapPose(ch, C.pose, ch._pubT + dt0);
+          if (C.overlay) snapPose(ch, C.overlay, ch._pubT + dt0, speed);
+          if (C.sit && C.pose) snapPose(ch, C.pose, ch._pubT + dt0, 0);
         }
         if (C.gait) {
           // one frame = exactly 1/n of a stride cycle
@@ -382,7 +400,7 @@
           C.period = dtF * C.n;
           C.radPerM = TAU / (C.period * speed);
           ch.phase = 0;
-          for (let w = 0; w < C.n; w++) CBZ.animChar(ch, speed, dtF);   // re-settle at the bake step
+          for (let w = 0; w < C.n; w++) { CBZ.animChar(ch, speed, dtF); if (C.overlay) snapPose(ch, C.overlay, ch._pubT + dtF, speed); }   // re-settle at the bake step
           // start the record where the phase wraps (within half a frame of 0
           // mod 2pi): frame k <-> rig phase phase0 + 2pi*k/n
           const half = (TAU / C.n) * 0.5;
@@ -390,24 +408,22 @@
             const ph = ((ch.phase % TAU) + TAU) % TAU;
             if (ph < half || ph > TAU - half) break;
             CBZ.animChar(ch, speed, dtF);
+            if (C.overlay) snapPose(ch, C.overlay, ch._pubT + dtF, speed);
           }
           const ph0 = ((ch.phase % TAU) + TAU) % TAU;
           C.phase0 = ph0 > Math.PI ? ph0 - TAU : ph0;
           for (let k = 0; k < C.n; k++) {
-            if (C.overlay) snapPose(ch, C.overlay, k * dtF);
+            if (C.overlay) snapPose(ch, C.overlay, k * dtF, speed);
+            if (k === 0) recordGrip(C, ch, b);
             record(R, row0 + k, C.prone ? PRONE : null);
             CBZ.animChar(ch, speed, dtF);
           }
         } else {
           const dtF = C.period / C.n;
-          for (let w = 0; w < C.n; w++) { CBZ.animChar(ch, 0, dtF); if (C.sit && C.pose) snapPose(ch, C.pose, w * dtF); }
+          for (let w = 0; w < C.n; w++) { CBZ.animChar(ch, 0, dtF); if (C.sit && C.pose) snapPose(ch, C.pose, w * dtF, 0); }
           for (let k = 0; k < C.n; k++) {
-            if (C.pose) snapPose(ch, C.pose, k * dtF);
-            if (C.grip && k === 0 && CBZ.charGripAt) {
-              ch.group.updateMatrixWorld(true);
-              const gp = CBZ.charGripAt(ch, C.grip, new THREE.Vector3());
-              if (gp) { ch.group.worldToLocal(gp); (C.gripAt || (C.gripAt = []))[b] = { x: gp.x, y: gp.y, z: gp.z }; }
-            }
+            if (C.pose) snapPose(ch, C.pose, k * dtF, 0);
+            if (k === 0) recordGrip(C, ch, b);
             record(R, row0 + k, C.down ? DOWN : null);
             CBZ.animChar(ch, 0, dtF);
           }
@@ -912,6 +928,11 @@
     return true;
   }
 
+  CBZ.crowdImpostorDist = function (cam) {
+    const C = cam && cam.isCamera ? cam : CBZ.camera;
+    const zoomK = (C && C.fov > 0 && C.fov < 50) ? Math.min(3.5, 60 / C.fov) : 1.0;
+    return TIER.d2 * zoomK;
+  };
   CBZ.crowdGPU = {
     ok: function () { return initGPU(); },
     bake: bake,

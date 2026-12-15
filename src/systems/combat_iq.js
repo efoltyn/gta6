@@ -1185,6 +1185,7 @@
     const posOn = C.NPC_IQ_POSITIONS !== false && cityMode() && !!CBZ.queryCollidersNear;
     const fy = (a.pos && a.pos.y) || 0;
     const orderedKill = !!(a._order && a._order.kind === "attack");
+    const directHunt = !!(a && (a._stormer || a.huntPlayer > 0));
     const threatArmed = armedThreat(tgt);
     const navAvail = !!(cityMode() && CBZ.pedNav && CBZ.pedNav.on && CBZ.pedNav.on());
 
@@ -1201,26 +1202,27 @@
       if (sees && fireBlockedNow && dist < 8) { sees = false; a.sees = false; }
       // Never wander into random 12 m search sweeps when carrying an explicit
       // Kill order or pursuing a nearby unarmed/fleeing target.
-      if (los.justLost && !(a.searchT > 0) && !orderedKill && (threatArmed || dist > 26)) {
+      if (los.justLost && !(a.searchT > 0) && !orderedKill && !directHunt && (threatArmed || dist > 26)) {
         AT.searchStart(a, { x: a.lkx, z: a.lkz }, { dur: 4 + rng() * 3, rng: rng });
       }
-      if ((sees || orderedKill) && a.searchT > 0) { a.searchT = 0; a.searchGoal = null; a._sweepGoal = null; }
+      if ((sees || orderedKill || directHunt) && a.searchT > 0) { a.searchT = 0; a.searchGoal = null; a._sweepGoal = null; }
       if (a.searchT > 0) {
         const step = AT.searchTick(a, dt, { sweepRadMin: 5, sweepRadMax: 12, reachR: 3, rng: rng });
         if (step) { a._iqPos = null; a._iqPlant = false; a.target.set(a.pos.x + step.x, a.target.y || 0, a.pos.z + step.z); return "search"; }
         a.searchT = 0;
       }
-      if (!sees && dist < 48) {
+      const pursuitCap = directHunt ? 160 : 48;
+      if (!sees && dist < pursuitCap) {
         // A COMMITTED POSITION SURVIVES A BLINK (1.2 s) so a pole or parked car
         // doesn't churn positions — except when a closed door or partition sits
         // right in front of an ordered pursuit.
-        if (posOn && a._iqPos && (a._iqPos.cls === "cover" || a._iqPos.cls === "hide" || ((a.lostT || 0) < 1.2 && !orderedKill))) {
+        if (posOn && a._iqPos && (a._iqPos.cls === "cover" || a._iqPos.cls === "hide" || ((a.lostT || 0) < 1.2 && !orderedKill && !directHunt))) {
           const cls = a._iqPos.cls;
           driveToPos(a, a._iqPos.x, a._iqPos.z, tgt, cls);
           return cls === "hide" ? "hide" : (cls === "cover" ? "cover" : "fire");
         }
         a._iqPos = null; a._iqPlant = false;   // no eyes, no held position — route to target
-        if (navAvail || orderedKill || !threatArmed) {
+        if (navAvail || orderedKill || directHunt || !threatArmed) {
           // Route cleanly AROUND walls and THROUGH passable doors!
           // If pedNav (0.4 m A* + carved doorways) already owns a route for this
           // body, keep feeding steady (tx, tz) so navGrid stays locked onto its

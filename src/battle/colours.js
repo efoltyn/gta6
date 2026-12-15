@@ -58,7 +58,7 @@ COLOURS.begin = function () {
       g.add(pole);
       g.add(new THREE.Mesh(COLOURS.tipGeo, COLOURS.tipMat));
       // the cloth, hoist on the staff, fly downwind (+x of the group)
-      const cloth = CBZ.flags.hand(g, { id: S.nation, fly: 1.15, top: 2.46, x: 0.016 });
+      const cloth = CBZ.flags.hand(g, { id: S.nation, fly: 1.15, top: 2.46, x: 0.004 });
       if (cloth) cloth.castShadow = true;
       g.visible = false;
       COLOURS.root.add(g);
@@ -100,6 +100,13 @@ function coloursResolve() {
   }
 }
 const _cw = { x: 1, z: 0 };
+let _cvP = null, _cvW = null, _cvU = null, _cvX = null, _cvZ = null, _cvM = null;
+function ensureCv() {
+  if (_cvP || typeof THREE === "undefined") return !!_cvP;
+  _cvP = new THREE.Vector3(); _cvW = new THREE.Vector3(); _cvU = new THREE.Vector3();
+  _cvX = new THREE.Vector3(); _cvZ = new THREE.Vector3(); _cvM = new THREE.Matrix4();
+  return true;
+}
 COLOURS.frame = function (dt) {
   if (!COLOURS.root) return;
   coloursResolve();
@@ -110,19 +117,34 @@ COLOURS.frame = function (dt) {
   const B = COLOURS.bearers, C = STORE ? STORE.cols : null;
   for (let k = 0; k < B.length; k++) {
     const b = B[k];
-    let x, y, z, h, dead, live = false;
+    let x, y, z, h, dead = false, live = false, m = null, post = 0, spd = 0, routed = false;
     if (MASS.on && C && b.row >= 0) {
       const r = b.row;
+      const life = C.life[r];
+      m = (STORE.ref && STORE.ref[r]) || null;
       x = C.x[r]; y = C.y[r]; z = C.z[r]; h = C.heading[r];
-      dead = C.life[r] === 4 || C.life[r] === 3; live = C.life[r] !== 0;
+      dead = life === 4 || !!(m && m.dead);
+      const fled = life === 3 || !!(m && m.fled);
+      live = life !== 0 && !fled;
+      routed = life === 2 || !!(m && m.routed);
+      post = (C.down && C.down[r]) ? 2 : (C.post ? (C.postT && C.postT[r] > 0 ? C.postTo[r] : C.post[r]) : 0);
+      spd = (C.vx && C.vz) ? Math.hypot(C.vx[r], C.vz[r]) : 0;
       // a FULL man's group is where he really stands (crouch, ragdoll)
-      const m = STORE.ref && STORE.ref[r];
-      if (m && m.group) { x = m.group.position.x; y = m.group.position.y; z = m.group.position.z; h = m.group.rotation.y; }
+      if (m) {
+        if (m.group) { x = m.group.position.x; y = m.group.position.y; z = m.group.position.z; h = m.group.rotation.y; }
+        if (m.boarded || m.inVehicle) live = false;
+        if (m.stance === "prone" || m.downed) post = 2;
+        else if (m.stance === "crouch") post = 1;
+        if (m.speed != null) spd = m.speed;
+      }
     } else if (b.man) {
-      const m = b.man;
+      m = b.man;
       x = m.group.position.x; y = m.group.position.y; z = m.group.position.z; h = m.group.rotation.y;
-      dead = !!(m.dead || m.fled); live = true;
-      if (m.boarded || m.inVehicle) live = false;
+      dead = !!m.dead;
+      live = !m.fled && !m.boarded && !m.inVehicle;
+      routed = !!m.routed;
+      post = (m.stance === "prone" || m.downed) ? 2 : (m.stance === "crouch") ? 1 : 0;
+      spd = m.speed || 0;
     }
     if (!live) { b.g.visible = false; continue; }
     const g = b.g;
@@ -136,10 +158,42 @@ COLOURS.frame = function (dt) {
       g.rotation.set(0, b.downYaw, -e * 1.45);
       continue;
     }
-    // strapped up his back: behind the shoulders, a touch to the left
+    // strapped up his back: track live body posture (stand, sprint, crouch, prone)
     const fx = Math.sin(h), fz = Math.cos(h);
-    g.position.set(x - fx * 0.2 + fz * 0.1, y + 0.95, z - fz * 0.2 - fx * 0.1);
-    g.rotation.set(0, windYaw, 0);
+    const ch = m && m.char;
+    if (ch && ch.crouch && post === 0) post = 1;
+    if (ch && ch.pronePose) post = 2;
+    const runK = Math.max(routed ? 0.8 : 0, Math.min(1, (spd - 1.6) / 2.2));
+    if (ch && ch.body && ensureCv()) {
+      ch.body.updateWorldMatrix(true, false);
+      if (post === 2) _cvP.set(0.14, 1.15, -0.35);
+      else _cvP.set(0.14, 1.36, -0.28);
+      ch.body.localToWorld(_cvP);
+      if (post === 2) _cvP.y = Math.max(_cvP.y + 0.16, y + 0.25);
+      g.position.copy(_cvP);
+    } else if (post === 2) {
+      g.position.set(x + fx * 0.22 + fz * 0.1, y + 0.25, z + fz * 0.22 - fx * 0.1);
+    } else if (post === 1) {
+      g.position.set(x - fx * 0.12 + fz * 0.1, y + 0.68, z - fz * 0.12 - fx * 0.1);
+    } else {
+      g.position.set(x - fx * (0.20 - 0.06 * runK) + fz * 0.1, y + 0.95 - 0.06 * runK, z - fz * (0.20 - 0.06 * runK) - fx * 0.1);
+    }
+    const bodyLean = ch && typeof ch.lean === "number" ? Math.max(0, ch.lean) : 0;
+    const tilt = post === 2 ? 0.92 : post === 1 ? (0.22 + 0.10 * runK) : (0.04 + Math.max(0.28 * runK, bodyLean * 0.8));
+    if (tilt > 0.001 && ensureCv()) {
+      const st = Math.sin(tilt), ct = Math.cos(tilt);
+      _cvU.set(-fx * st, ct, -fz * st).normalize();
+      const wl = Math.hypot(_cw.x, _cw.z) || 1;
+      _cvW.set(_cw.x / wl, 0, _cw.z / wl);
+      _cvZ.crossVectors(_cvW, _cvU);
+      if (_cvZ.lengthSq() < 1e-8) _cvZ.set(fx, 0, fz).cross(_cvU);
+      _cvZ.normalize();
+      _cvX.crossVectors(_cvU, _cvZ).normalize();
+      _cvM.makeBasis(_cvX, _cvU, _cvZ);
+      g.quaternion.setFromRotationMatrix(_cvM);
+    } else {
+      g.rotation.set(0, windYaw, 0);
+    }
   }
   COLOURS.tallyT -= dt;
   if (COLOURS.tallyT <= 0) { COLOURS.tallyT = 0.25; COLOURS.tally(false); }

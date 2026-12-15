@@ -4400,6 +4400,7 @@
 
   function removeDrop(i) {
     const d = CBZ.cityDrops[i];
+    if (d) d._claimedBy = null;
     if (d && d._weaponBody && CBZ.weaponPhysics && CBZ.weaponPhysics.release) {
       CBZ.weaponPhysics.release(d._weaponBody);
     }
@@ -4826,30 +4827,48 @@
   }
 
   // grab the nearest dropped gun (for an unarmed aggressive ped)
-  function nearestDrop(x, z, maxd) {
+  function nearestDrop(x, z, maxd, opts) {
     let best = -1, bd = maxd * maxd;
-    for (let i = 0; i < CBZ.cityDrops.length; i++) { const d = CBZ.cityDrops[i]; if (d._taking) continue; const dd = (d.x - x) * (d.x - x) + (d.z - z) * (d.z - z); if (dd < bd) { bd = dd; best = i; } }
+    const hasY = !!(opts && opts.y != null);
+    const y0 = hasY ? opts.y : 0;
+    const claimer = opts && opts.ped;
+    for (let i = 0; i < CBZ.cityDrops.length; i++) {
+      const d = CBZ.cityDrops[i];
+      if (!d || d._taking) continue;
+      if (d._claimedBy && !d._claimedBy.dead && (!claimer || d._claimedBy !== claimer)) continue;
+      if (hasY && Math.abs((d.y || 0) - y0) >= 3.0) continue;
+      const dd = (d.x - x) * (d.x - x) + (d.z - z) * (d.z - z);
+      if (dd <= bd && (best < 0 || dd < bd)) { bd = dd; best = i; }
+    }
     return best;
   }
+  CBZ.cityNearestDrop = nearestDrop;
   // A PED PICKS UP A DROPPED GUN WITH HIS HAND (systems/verbs_pickup.js): he
   // bends to it, the gun leaves the ground in his hand, and he is armed on the
   // grab frame. The drop is claimed at once so nobody else goes for it.
-  function pedTakeDrop(ped, di) {
+  function pedTakeDrop(ped, di, onTaken) {
     const d = CBZ.cityDrops[di];
-    if (!d || d._taking) return;
+    if (!d || d._taking || !ped || ped.dead) return false;
     d._taking = true;
+    d._claimedBy = ped;
     ped._pickingUp = true;
     const took = function () {
       ped._pickingUp = false;
+      d._claimedBy = null;
       const j = CBZ.cityDrops.indexOf(d);
       if (j >= 0) removeDrop(j);
       if (ped.dead) return;
-      ped.armed = true; ped.weapon = d.weapon; ped.ammo = d.ammo;
+      ped.armed = true; ped.weapon = d.weapon; ped.ammo = Math.max(d.ammo || 30, 30);
+      ped._holstered = false; ped._gunLowered = false; ped._gunHidden = false;
       if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(ped);
+      if (CBZ.gunDiscipline && CBZ.gunDiscipline.trigger) CBZ.gunDiscipline.trigger(ped, "fired", 3);
+      if (typeof onTaken === "function") onTaken(ped);
     };
     if (CBZ.verbs && CBZ.verbs.pickup) CBZ.verbs.pickup(ped, d.mesh || { x: d.x, y: d.y, z: d.z, kind: "gun" }, { pose: "grip", keep: true, onTaken: took });
     else took();
+    return true;
   }
+  CBZ.cityPedTakeDrop = pedTakeDrop;
 
   // ---- nearestActor predicates, at MODULE scope --------------------------
   // These were inline arrows at the call sites, so every rate-gated brain tick
@@ -6393,7 +6412,7 @@
         // fallback branch) and keeps fighting; only one with nowhere to go runs.
         // The old line sent every wounded body sprinting into the open street,
         // which is most of "they dont make a good effort at staying alive".
-        const _hurtBail = ped.hp < ped.maxHp * 0.3 && ped.aggr < (B.violent || 0.88);
+        const _hurtBail = !ped._stormer && ped.hp < ped.maxHp * 0.3 && ped.aggr < (B.violent || 0.88);
         if (_hurtBail && !(_iqOn && ped.armed && CBZ.combatIQ.cover && CBZ.combatIQ.cover(ped, ped.rage.pos.x, ped.rage.pos.z))) {
           ped.rage = null; ped.state = "flee"; fleeFrom(ped, ped.pos.x + ddx, ped.pos.z + ddz);
         }
@@ -7856,7 +7875,7 @@
 
     // loot pickup (tied hands can't scoop a gun off the pavement)
     if (st === "loot" && !ped.restraint) {
-      const di = nearestDrop(ped.pos.x, ped.pos.z, 1.6);
+      const di = nearestDrop(ped.pos.x, ped.pos.z, 1.85, { ped: ped, y: ped.pos.y });
       if (di >= 0) { pedTakeDrop(ped, di); ped.state = "walk"; }
     }
 

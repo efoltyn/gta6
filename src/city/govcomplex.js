@@ -4288,12 +4288,12 @@
   function gateCheckpoint(root, cx, gz) {
     // ---- the vehicle lane's west edge: a planter from the wall to the lane
     const planterZ = gz - 2.0;
-    box(root, cx - 9.05, 0.45, planterZ, 6.5, 0.9, 0.8, M.stoneD);
-    box(root, cx - 9.05, 0.93, planterZ, 6.3, 0.08, 0.6, M.hedge, { cast: false });
-    col(cx - 9.05, planterZ, 6.5, 0.8, 0, 0.95);
-    // the return to the wall, so the planter's end is not a doorway
-    box(root, cx - 12.3, 0.45, gz - 1.2, 0.8, 0.9, 1.6, M.stoneD);
-    col(cx - 12.3, gz - 1.2, 0.8, 1.6, 0, 0.95);
+    box(root, cx - 9.4, 0.45, planterZ, 7.2, 0.9, 0.8, M.stoneD);
+    box(root, cx - 9.4, 0.93, planterZ, 7.0, 0.08, 0.6, M.hedge, { cast: false });
+    col(cx - 9.4, planterZ, 7.2, 0.8, 0, 0.95);
+    // the return to the wall, flush to the west pier so the planter's end is not a doorway
+    box(root, cx - 12.6, 0.45, gz - 1.0, 0.8, 0.9, 2.0, M.stoneD);
+    col(cx - 12.6, gz - 1.0, 0.8, 2.0, 0, 0.95);
 
     // ---- the lane divider: a steel rail between cars and people
     const divX = cx + 6.3;
@@ -4336,9 +4336,9 @@
       col((x0 + x1) / 2, z, Math.abs(x1 - x0), 0.2, 0, 1.0);
     }
     stanchions(divX + 0.1, ax - 0.78, az);
-    stanchions(ax + 0.78, cx + 12.4, az);
-    box(root, cx + 12.4, 0.5, gz - 1.45, 0.2, 1.0, 2.3, M.steelD);
-    col(cx + 12.4, gz - 1.45, 0.2, 2.3, 0, 1.0);
+    stanchions(ax + 0.78, cx + 13.0, az);
+    box(root, cx + 12.9, 0.5, gz - 1.3, 0.2, 1.0, 2.6, M.steelD);
+    col(cx + 12.9, gz - 1.3, 0.2, 2.6, 0, 1.0);
 
     // ---- the X-ray unit, outside the arch, where you put your bag down: a
     // roller bed in and out, the tunnel cabinet over the belt with a lead
@@ -4473,18 +4473,35 @@
       return true;
     }
 
-    const LAMP = { idle: [0x1f8f3a, 0.55], pass: [0x2bd65a, 1.3], alarm: [0xff2a1a, 1.8], off: [0x2a2a2a, 0.0] };
+    const LAMP = { idle: [0x1f8f3a, 0.55], pass: [0x2bd65a, 1.3], deny: [0xff7a1a, 1.5], alarm: [0xff2a1a, 1.8], off: [0x2a2a2a, 0.0] };
     const G = {
       x: cx, z: gz, outX: 0, outZ: 1,
       arch: { x: ax, y: 0, z: az, halfW: 0.55 },
-      lane: { minX: divX + 0.1, maxX: cx + 12.4 },          // the pedestrian lane
+      lane: { minX: divX + 0.1, maxX: cx + 12.8 },          // the pedestrian lane
       vehicle: { minX: cx - 5.8, maxX: divX, z: armZ },     // the vehicle lane
       barrier: { x: cx, z: armZ },
       bollards: { x: cx, z: bolZ },
       lineZ: az,                                            // the screening line
       arm: arm, armT: 0, armWant: 0, bolT: 1, bolWant: 1, lamp: "idle",
-      setArm: function (up) { G.armWant = up ? 1 : 0; },
-      setBollards: function (up) { G.bolWant = up ? 1 : 0; },
+      setArm: function (up, fast) {
+        G.armWant = up ? 1 : 0;
+        if (fast) {
+          G.armT = G.armWant;
+          arm.rotation.z = -G.armT * 1.45;
+          if (colOn(armCol, G.armT < 0.35) && CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
+        }
+      },
+      setBollards: function (up, fast) {
+        G.bolWant = up ? 1 : 0;
+        if (fast) {
+          G.bolT = G.bolWant;
+          placeBollards(G.bolT);
+          let dirty = false;
+          const bUp = G.bolT > 0.4;
+          for (let i = 0; i < bolCols.length; i++) dirty = colOn(bolCols[i], bUp) || dirty;
+          if (dirty && CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
+        }
+      },
       setLamp: function (k) {
         if (G.lamp === k || !LAMP[k]) return;
         G.lamp = k;

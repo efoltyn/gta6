@@ -711,7 +711,15 @@
             if (neck && r.cowerLean > 0.002) r.nkOff -= r.cowerLean * 0.65;
             setFearFace(a, 1);
           } else {
-            const animOwnsArms = (!surr && gunPosed) || !!(a.char && (a.char.handsUp || a.char.surrender || (a.char.pose && CBZ.charPoses && CBZ.charPoses[a.char.pose] && CBZ.charPoses[a.char.pose].crouch)));
+            if (a._pubProp && CBZ.dropHeldProp) {
+              try { CBZ.dropHeldProp(a, null); } catch (e) {}
+            }
+            const chPose = a.char && a.char.pose;
+            const poseObj = chPose && CBZ.charPoses && CBZ.charPoses[chPose];
+            const poseOwnsArms = !!(poseObj && (poseObj.crouch ||
+              ((chPose === "pubPlacard" || chPose === "pubFlag" || chPose === "pubFlagCarry") &&
+               (a._pubProp || (a.char && a.char._pubProp)))));
+            const animOwnsArms = (!surr && gunPosed) || !!(a.char && (a.char.handsUp || a.char.surrender || poseOwnsArms));
             if (!animOwnsArms) {
               armWant = 1; armRate = 12;
               const armT = surr ? SURRENDER_ARM : (isCity ? CITY_COWER_ARM : COWER_ARM);

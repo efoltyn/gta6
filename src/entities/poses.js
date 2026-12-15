@@ -105,13 +105,16 @@
   function bodyPt(ch, x, y, z, out) { return ch.body.localToWorld(out.set(x, y, z)); }
   function bodyDir(ch, x, y, z, out) { ch.body.getWorldQuaternion(_ikQ); return out.set(x, y, z).normalize().applyQuaternion(_ikQ); }
   function sideOf(ch, arm) { const p = ch.parts && ch.parts[arm === "l" ? "la" : "ra"]; return p && p.position.x >= 0 ? 1 : -1; }
-  // a fist round a pole at body-local (x, y, z): the bar's axis vertical
-  function gripPole(ch, arm, x, y, z, rate, dt) {
+  // a fist round a pole at body-local (x, y, z): defaults to upright stick with
+  // natural palm/finger vectors so elbows sit below shoulders
+  function gripPole(ch, arm, x, y, z, rate, dt, nx, ny, nz, fx, fy, fz) {
     const A = CBZ.charArmTo;
     if (!A || !A.plant || !ch.body) return false;
     ch.body.updateWorldMatrix(true, false);
     const s = sideOf(ch, arm);
-    const r = A.plant(ch, bodyPt(ch, x, y, z, _ikW), arm, bodyDir(ch, s * 0.6, 0, 1, _ikN), bodyDir(ch, -s, 0, -0.35, _ikF), 1 - Math.exp(-(rate || 10) * dt), "grip");
+    if (nx == null) { nx = 0.65 * s; ny = 0; nz = 1.0; }
+    if (fx == null) { fx = -1.0 * s; fy = 0; fz = 0.25; }
+    const r = A.plant(ch, bodyPt(ch, x, y, z, _ikW), arm, bodyDir(ch, nx, ny, nz, _ikN), bodyDir(ch, fx, fy, fz, _ikF), 1 - Math.exp(-(rate || 10) * dt), "grip");
     ch._ikPose = ch.pose || ch._ikPose || "grip";
     return r != null;
   }
@@ -134,9 +137,8 @@
     return !!cap.localToWorld(out.set(pc[0] * (cap.userData.side < 0 ? -1 : 1), pc[1], pc[2]));
   }
   // the placard's grip in the body frame (rig units): the stick a forearm out
-  // in front of the chest, the left fist just over the shoulder line, the
-  // right one above it; `pump` is the chant's lift, `bob` the idle one
-  const PLACARD = { z: 0.50, lo: 0.10, hi: 0.36, pump: 0.16, bob: 0.025 };
+  // in front of the chest, the left fist below shoulder line, the right above it
+  const PLACARD = { z: 0.50, lo: -0.32, hi: -0.04 };
   const _plA = new THREE.Quaternion(), _plB = new THREE.Quaternion(), _Z = new THREE.Vector3(0, 0, 1);
   // the body's own measures (rig units, body frame)
   function M(ch) {
@@ -202,51 +204,78 @@
     // little. Both fists are SOLVED onto the stick (charArmTo grip), and the
     // prop (president_public.js giveSign: its origin is the lower grip, its
     // +y the stick) is placed on that same line every frame.
-    pubPlacard(ch, dt) {
+    // THE PLACARD (standing & marching). Both fists are SOLVED onto the stick
+    // (charArmTo grip); character.js:syncPubProp aligns the prop after hip-lock.
+    pubPlacard(ch, dt, speed) {
       ch._pubT = (ch._pubT || 0) + dt;
       const hype = (ch._pubHype || 0) > 0;
       if (hype) ch._pubHype -= dt;
-      const t = ch._pubT, ph = ch._pubPh || 0;
-      const lift = hype ? PLACARD.pump * Math.max(0, Math.sin(t * 4.6 + ph)) : PLACARD.bob * Math.sin(t * 1.4 + ph);
-      const sway = hype ? 0.07 * Math.sin(t * 2.3 + ph) : 0.035 * Math.sin(t * 0.7 + ph * 1.7);
       const m = M(ch);
       if (!m || !ch.body) {
         // a rig without its measures: arms up, nothing placed
         crowdArms(ch, dt, -2.4, -0.25, -2.4, 0.25, -0.6, -0.6);
         return;
       }
-      const y0 = m.sh + PLACARD.lo + lift, gap = PLACARD.hi - PLACARD.lo, gz = PLACARD.z;
-      // the stick leans with the sway: the upper fist rides off the line
-      gripPole(ch, "l", 0, y0, gz, 14, dt);
-      gripPole(ch, "r", Math.sin(sway) * gap, y0 + Math.cos(sway) * gap, gz, 14, dt);
-      const pr = ch._pubProp;
-      if (pr && pr.parent) {
-        ch.body.updateWorldMatrix(true, false);
-        pr.parent.updateWorldMatrix(true, false);
-        bodyPt(ch, 0, y0, gz, _ikW);
-        pr.position.copy(pr.parent.worldToLocal(_ikW));
-        ch.body.getWorldQuaternion(_plA); pr.parent.getWorldQuaternion(_plB);
-        pr.quaternion.copy(_plB.invert().multiply(_plA));
-        pr.quaternion.multiply(_plA.setFromAxisAngle(_Z, -sway));
+      const t = ch._pubT, ph = ch._pubPh || 0;
+      let y0, sway, z, gap;
+      if (speed > 0.2) {
+        y0 = m.sh - 0.34 + 0.015 * Math.sin((ch.phase || 0) * 2);
+        sway = Math.sin(ch.phase || 0) * 0.025;
+        z = 0.52;
+        gap = 0.28;
+      } else {
+        const lift = hype ? 0.14 * Math.max(0, Math.sin(t * 4.6 + ph)) : 0.02 * Math.sin(t * 1.4 + ph);
+        sway = hype ? 0.06 * Math.sin(t * 2.3 + ph) : 0.03 * Math.sin(t * 0.7 + ph * 1.7);
+        y0 = m.sh + PLACARD.lo + lift;
+        z = PLACARD.z;
+        gap = PLACARD.hi - PLACARD.lo;
       }
+      // the stick leans with the sway: the upper fist rides off the line
+      gripPole(ch, "l", 0, y0, z, 14, dt);
+      gripPole(ch, "r", Math.sin(sway) * gap, y0 + Math.cos(sway) * gap, z, 14, dt);
     },
-    // a little flag on a stick in the right hand, held up at the side of the
-    // head and waved from the wrist; the other arm easy at the side
-    pubFlag(ch, dt) {
+    // a little flag on a stick in the right hand: waved when standing, carried
+    // steadily when walking, tucked back at a natural rake when running;
+    // character.js:syncPubProp aligns the prop after hip-lock.
+    pubFlag(ch, dt, speed) {
       ch._pubT = (ch._pubT || 0) + dt;
       const hype = (ch._pubHype || 0) > 0;
       if (hype) ch._pubHype -= dt;
-      const w = Math.sin(ch._pubT * (hype ? 8 : 2.2) + (ch._pubPh || 0));
       const m = M(ch);
-      if (!m) return;
+      if (!m || !ch.body) return;
+      const t = ch._pubT, ph = ch._pubPh || 0, s = sideOf(ch, "r");
+      if (speed > 2.6) {
+        gripPole(ch, "r", s * 0.34, m.sh - 0.22, 0.44, 14, dt,
+          0.95 * s, 0.15, 0.25, -0.20 * s, 0.42, 0.88);
+      } else if (speed > 0.2) {
+        gripPole(ch, "r", s * 0.34, m.sh - 0.02 + 0.02 * Math.sin((ch.phase || 0) * 2), 0.52, 12, dt,
+          0.95 * s, 0.08, 0.28, -0.26 * s, 0.14, 0.95);
+      } else {
+        const w = Math.sin(t * (hype ? 7.0 : 2.2) + ph) * (hype ? 0.22 : 0.08);
+        const gx = s * (0.34 - w * 0.12);
+        const gy = m.sh + 0.08 + (hype ? 0.08 * Math.abs(Math.sin(t * 7.0 + ph)) : 0);
+        gripPole(ch, "r", gx, gy, 0.52, 12, dt,
+          0.95 * s * Math.cos(w) - 0.08 * Math.sin(w),
+          0.08 * Math.cos(w) + 0.95 * s * Math.sin(w),
+          0.28, -0.26 * s, 0.16, 0.95);
+        const la = ch.parts && ch.parts.la, J = ch.low || {};
+        if (la) { la.rotation.x = damp(la.rotation.x, -0.1, 10, dt); la.rotation.z = damp(la.rotation.z, ch.armOutZ != null ? ch.armOutZ : 0.105, 10, dt); la.rotation.y = damp(la.rotation.y, 0, 10, dt); }
+        elbow(J.la, -0.25, dt, 10);
+      }
+    },
+    // lowered walk carry of a hand flag at the side (replaces lowerProp)
+    pubFlagCarry(ch, dt, speed) {
+      ch._pubT = (ch._pubT || 0) + dt;
+      const m = M(ch);
+      if (!m || !ch.body) return;
       const s = sideOf(ch, "r");
-      const gx = s * 0.40, gy = m.sh + 0.42 + (hype ? 0.06 * Math.abs(w) : 0), gz = 0.30;
-      gripPole(ch, "r", gx, gy, gz, 12, dt);
-      const la = ch.parts && ch.parts.la, J = ch.low || {};
-      if (la) { la.rotation.x = damp(la.rotation.x, -0.1, 10, dt); la.rotation.z = damp(la.rotation.z, ch.armOutZ != null ? ch.armOutZ : 0.105, 10, dt); la.rotation.y = damp(la.rotation.y, 0, 10, dt); }
-      elbow(J.la, -0.25, dt, 10);
-      const pr = ch._pubProp;
-      if (pr && pr.parent && gripAt(ch, "r", _ikW)) { pr.position.copy(pr.parent.worldToLocal(_ikW)); pr.rotation.z = w * (hype ? 0.35 : 0.1); }
+      gripPole(ch, "r", s * 0.36, m.sh - 0.62, 0.24, 12, dt,
+        0.96 * s, 0.05, 0.25, -0.22 * s, -0.45, 0.86);
+      if (!(speed > 0.2)) {
+        const la = ch.parts && ch.parts.la, J = ch.low || {};
+        if (la) { la.rotation.x = damp(la.rotation.x, -0.1, 10, dt); la.rotation.z = damp(la.rotation.z, ch.armOutZ != null ? ch.armOutZ : 0.105, 10, dt); la.rotation.y = damp(la.rotation.y, 0, 10, dt); }
+        elbow(J.la, -0.25, dt, 10);
+      }
     },
     // both arms up in a V, pumping
     pubCheer(ch, dt) {
@@ -265,14 +294,17 @@
     // the handle at the mouth, the horn out in front of the face; the free
     // arm punches the beat of the chant. The prop (president_public.js
     // giveBullhorn: origin = the grip, +z = the horn's mouth) rides the fist.
-    pubBullhorn(ch, dt) {
+    pubBullhorn(ch, dt, speed) {
       ch._pubT = (ch._pubT || 0) + dt;
       const m = M(ch);
       const b0 = Math.max(0, Math.sin(ch._pubT * 5 + (ch._pubPh || 0)));
       const beat = b0 * b0 * (3 - 2 * b0);
-      const la = ch.parts && ch.parts.la, J = ch.low || {};
-      if (la) { la.rotation.x = damp(la.rotation.x, -1.55 - beat * 0.75, 12, dt); la.rotation.z = damp(la.rotation.z, 0.14, 12, dt); la.rotation.y = damp(la.rotation.y, 0, 12, dt); }
-      elbow(J.la, -1.0 + beat * 0.8, dt, 12);
+      const J = ch.low || {};
+      if (!(speed > 0.2)) {
+        const la = ch.parts && ch.parts.la;
+        if (la) { la.rotation.x = damp(la.rotation.x, -1.55 - beat * 0.75, 12, dt); la.rotation.z = damp(la.rotation.z, 0.14, 12, dt); la.rotation.y = damp(la.rotation.y, 0, 12, dt); }
+        elbow(J.la, -1.0 + beat * 0.8, dt, 12);
+      }
       if (!m || !ch.body) { const ra = ch.parts && ch.parts.ra; if (ra) { ra.rotation.x = damp(ra.rotation.x, -1.5, 12, dt); ra.rotation.z = damp(ra.rotation.z, -0.35, 12, dt); } elbow(J.ra, -2.0, dt, 12); return; }
       gripPole(ch, "r", sideOf(ch, "r") * 0.05, m.sh + 0.24, 0.30, 14, dt);
       const pr = ch._pubProp;
@@ -386,6 +418,17 @@
   POSES.coverHead.crouch = true;         // the legs fold under him (character.js reads it)
   POSES.coverHead.twist = true;          // owns shoulder twist (held level at 0)
   POSES.foldarms.twist = true;           // owns shoulder twist (animChar leaves rotation.y to it)
+  POSES.pubPlacard.twist = true;
+  POSES.pubPlacard.carry = true;
+  POSES.pubFlag.twist = true;
+  POSES.pubFlag.carry = true;
+  POSES.pubFlag.oneArm = "r";
+  POSES.pubFlagCarry.twist = true;
+  POSES.pubFlagCarry.carry = true;
+  POSES.pubFlagCarry.oneArm = "r";
+  POSES.pubBullhorn.twist = true;
+  POSES.pubBullhorn.carry = true;
+  POSES.pubBullhorn.oneArm = "r";
   // contract-vocabulary aliases so packages/ped brains can name poses naturally
   POSES.handsOnTable = POSES.table;
   POSES.croupier = POSES.deal;

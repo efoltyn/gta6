@@ -705,6 +705,8 @@
       const m = hs[i];
       if (!m || !m.userData.fit || m.userData.handPose === pose) continue;
       m.userData.handPose = pose;
+      m.userData._planted = false;
+      m.userData._plantedPose = null;
       m.geometry = H.bodyHandGeometry(m.userData.side, pose, m.userData.handLod);
       placeBodyHand(m);
       const fore = foreOf(rig, m);
@@ -6573,6 +6575,7 @@
     _awQ.setFromRotationMatrix(_awM);
     const e = -Math.acos(Math.max(-1, Math.min(1, _awU.dot(_awF))));
     if (!Number.isFinite(e) || !qOk(_awQ)) return null;
+    ch._ikUsed = true;
     if (blend >= 1) part.quaternion.copy(_awQ);
     else part.quaternion.slerp(_awQ, blend);
     low.rotation.set(low.rotation.x + (e - low.rotation.x) * blend,
@@ -6718,11 +6721,16 @@
     low.updateWorldMatrix(true, false);
     low.getWorldQuaternion(_plLQ);
     _plR.copy(_plLQ).invert().multiply(_plQ);
-    placeBodyHand(hand);                               // the rest frame (and the crease position)
+    if (!hand.userData._planted || hand.userData._plantedPose !== pose) {
+      placeBodyHand(hand);                             // the rest frame on entry transition
+      hand.userData._planted = true;
+      hand.userData._plantedPose = pose;
+    }
     // a gun hold slides its hand down the wrist onto a socket; a touch keeps
     // the hand ON its crease (the wrist solve above put the crease there)
     hand.position.set(0, hand.userData.fit.wristY, 0);
     if (w >= 1) hand.quaternion.copy(_plR); else hand.quaternion.slerp(_plR, w);
+    ch._ikUsed = true;
     wristTwist(ch, arm);
     // residual: the palm's contact point where it actually is
     hand.updateMatrixWorld(true);
@@ -6735,6 +6743,8 @@
     for (let i = 0; i < hs.length; i++) {
       const m = hs[i];
       if (m && m.userData.handPose === "plant") {
+        m.userData._planted = false;
+        m.userData._plantedPose = null;
         setBodyHandPose(ch, m.userData.side < 0 ? "l" : "r", "relaxed");
       }
     }
@@ -6747,6 +6757,8 @@
       const m = hs[i];
       if (!m || !m.userData.fit) continue;
       const side = m.userData.side < 0 ? "l" : "r";
+      m.userData._planted = false;
+      m.userData._plantedPose = null;
       setBodyHandPose(ch, side, pose || "relaxed");
       placeBodyHand(m);
       const fore = foreOf(ch, m);
@@ -7815,6 +7827,7 @@
   }
   const _gaitBody = {};
   function animChar(ch, speed, dt) {
+    ch._ikUsed = false;
     if (ch.feet) for (let i = 0; i < 2; i++) {
       const foot = i ? ch.feet.rl : ch.feet.ll;
       const fix = foot?.userData?.contact;
@@ -7857,13 +7870,19 @@
     // writer has put the pelvis where it goes (entities/gait.js)
     if (CBZ.gait) CBZ.gait.post(ch, dt);
     // a held pose that closed a hand ON something (poses.js gripPole: the
-    // flag) lets go the frame the pose ends
-    if (ch._ikPose && ch._ikPose !== ch.pose) { charArmTo.contactRelease(ch, "both"); ch._ikPose = null; }
+    // flag) lets go the frame the pose stops driving IK
+    if (ch._ikPose && !ch._ikUsed) { charArmTo.contactRelease(ch, "both"); ch._ikPose = null; }
+    else if (ch._ikPose && ch._ikPose !== ch.pose) {
+      const pf = ch.pose && CBZ.charPoses && CBZ.charPoses[ch.pose];
+      if (pf && pf.oneArm === "r") charArmTo.contactRelease(ch, "l");
+      ch._ikPose = ch.pose || ch._ikPose;
+    }
     if (ch._jacketMesh) jacketPosture(ch);
     ankleSolve(ch, dt, false);
     if (ch.fall?.on && !ch.fall.dead) CBZ.gait?.settlePose?.(ch);
     if (ch._mounts) slingPose(ch);     // after every pose branch: see "A SLING GIVES"
     if (ch.handCarry) handCarryFrame(ch, dt);   // after every pose writer: CBZ.handCarry
+    syncPubProp(ch);
   }
 
   /* ---- CBZ.handCarry — A CASE CARRIED BY ITS HANDLE ------------------------
@@ -8020,6 +8039,59 @@
     }
   }
   CBZ.handCarry = handCarry;
+  const _spL = new THREE.Vector3(), _spR = new THREE.Vector3(), _spU = new THREE.Vector3();
+  const _spFwd = new THREE.Vector3(), _spX = new THREE.Vector3(), _spZ = new THREE.Vector3();
+  const _spQ = new THREE.Quaternion(), _spPQ = new THREE.Quaternion(), _spM = new THREE.Matrix4();
+  // Sync held protest props (placard / flag) to the solved fist(s) AFTER
+  // gait.post and lockCharacterHips so hip-compensation never lags behind.
+  function syncPubProp(ch) {
+    const pr = ch && ch._pubProp;
+    if (!pr || !pr.parent || !pr.visible) return;
+    const kind = ch._pubPropKind || (ch.pose === "pubPlacard" ? "sign" : (ch.pose === "pubFlag" || ch.pose === "pubFlagCarry") ? "flag" : null);
+    if (!kind) return;
+    if (ch.group) ch.group.updateMatrixWorld(true);
+    else if (ch.body) ch.body.updateWorldMatrix(true, true);
+    if (pr.parent !== ch.group) pr.parent.updateWorldMatrix(true, false);
+    const ref = ch.body || ch.group;
+    if (!ref || !CBZ.charGripAt) return;
+    pr.parent.getWorldQuaternion(_spPQ).invert();
+    ref.getWorldQuaternion(_spQ);
+    _spFwd.set(0, 0, 1).applyQuaternion(_spQ).applyQuaternion(_spPQ).normalize();
+    if (kind === "sign") {
+      const gL = CBZ.charGripAt(ch, "l", _spL), gR = CBZ.charGripAt(ch, "r", _spR);
+      if (!gL || !gR) return;
+      pr.parent.worldToLocal(gL);
+      pr.parent.worldToLocal(gR);
+      pr.position.copy(gL);
+      _spU.subVectors(gR, gL);
+      if (_spU.lengthSq() < 1e-8) return;
+      _spU.normalize();
+    } else if (kind === "flag") {
+      const gR = CBZ.charGripAt(ch, "r", _spR);
+      const handR = ch.parts && ch.parts.ra && ch.parts.ra.userData && ch.parts.ra.userData.cap;
+      if (!gR || !handR) return;
+      pr.parent.worldToLocal(gR);
+      pr.position.copy(gR);
+      const side = handR.userData.side < 0 ? -1 : 1;
+      handR.getWorldQuaternion(_spQ);
+      _spU.set(-side, 0, 0).applyQuaternion(_spQ).applyQuaternion(_spPQ);
+      if (_spU.lengthSq() < 1e-8) return;
+      _spU.normalize();
+    } else {
+      return;
+    }
+    _spZ.copy(_spFwd).addScaledVector(_spU, -_spFwd.dot(_spU));
+    if (_spZ.lengthSq() < 1e-8) {
+      _spZ.set(0, 0, 1).addScaledVector(_spU, -_spU.z);
+      if (_spZ.lengthSq() < 1e-8) _spZ.set(1, 0, 0).addScaledVector(_spU, -_spU.x);
+    }
+    _spZ.normalize();
+    _spX.crossVectors(_spU, _spZ).normalize();
+    _spZ.crossVectors(_spX, _spU).normalize();
+    _spM.makeBasis(_spX, _spU, _spZ);
+    pr.quaternion.setFromRotationMatrix(_spM);
+  }
+  CBZ.syncPubProp = syncPubProp;
   function animCharBody(ch, speed, dt) {
     if (ch._legRootsMoved) legRootsHome(ch);           // back on its feet: the leg roots go home
     // BODY LOD for every rig nobody manages (prison, warlord, disasters...):
@@ -9476,6 +9548,36 @@
     }
 
     // ---- arms ----
+    const poseFn = ch.pose && CBZ.charPoses && CBZ.charPoses[ch.pose];
+    let poseRan = false;
+    function swingLeftArm() {
+      const mvL = smooth01((speed - 0.08) / 0.38);
+      const wRunL = GT && ch._gv && ch._gv.M ? ch._gv.M.wRun : run2;
+      const vrL = (GT && ch._gv && ch._gv.M && ch._gv.M.vr != null) ? ch._gv.M.vr : speed;
+      const sprintKL = smooth01((vrL - 4.8) / 2.2);
+      const walkPaceL = smooth01((vrL - 0.2) / 1.8);
+      const latL = GT && ch._gv ? (ch._gv.lat || 0) : 0;
+      const backL = GT && ch._gv ? (ch._gv.back || 0) : 0;
+      const dirScaleL = (1 - 0.45 * latL - 0.35 * backL) * (1 - 0.38 * cb);
+      const fwdAmpL = (0.36 * walkPaceL * (1 - wRunL) + (0.58 + 0.20 * sprintKL) * wRunL) * GA.armAmp * dirScaleL;
+      const bwdAmpL = (0.26 * walkPaceL * (1 - wRunL) + (0.50 + 0.18 * sprintKL) * wRunL) * GA.armAmp * dirScaleL;
+      const rawL = sinP < 0 ? sinP * fwdAmpL : sinP * bwdAmpL;
+      const basePitchL = -0.04 - 0.18 * cb - 0.10 * latL - 0.08 * backL;
+      const laTarget = basePitchL + rawL * mvL + (1 - mvL) * Math.sin(ch.breath * 1.9) * 0.014;
+      const carryZL = ch.armOutZ != null ? ch.armOutZ : 0.105;
+      const laZ = carryZL + 0.02 * walkPaceL * mvL + (0.055 + 0.03 * sprintKL) * wRunL * mvL +
+        0.085 * cb + 0.06 * (latL + backL * 0.5) * mvL + Math.max(0, rawL) * mvL * (0.04 + 0.04 * wRunL);
+      const laY = -0.07 - 0.07 * cb - mvL * Math.max(0, -rawL) * (0.26 + 0.16 * wRunL);
+      ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, laTarget, armRate, dt);
+      ch.parts.la.rotation.y = damp(ch.parts.la.rotation.y, laY, 12, dt);
+      ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, laZ, 12, dt);
+      const idleElbL = 0.22 + Math.sin(ch.breath * 1.9) * 0.016 + 0.44 * cb;
+      const walkElbL = 0.24 + 0.15 * walkPaceL + 0.34 * cb;
+      const runElbL = 1.14 + 0.16 * sprintKL;
+      const elbBaseL = idleElbL * (1 - mvL) + (walkElbL * (1 - wRunL) + runElbL * wRunL) * mvL;
+      const foldL = mvL * (Math.max(0, -rawL) * (0.38 + 0.14 * wRunL) - Math.max(0, rawL) * 0.14 * wRunL);
+      setElbow(J.la, -(elbBaseL + foldL), armRate);
+    }
     if (ch.aimingPose) {
       ch._aa = "aiming";
       // present-weapon: gun arm out along the crosshair, support arm on the
@@ -9635,44 +9737,17 @@
         ch.parts.la.position.z = damp(ch.parts.la.position.z, 0.18 + hsupC * 0.5, cr, dt);
         setElbow(J.la, -0.82 + 0.52 * hvC, cr);
       } else {
-        const mvL = smooth01((speed - 0.08) / 0.38);
-        const wRunL = GT && ch._gv && ch._gv.M ? ch._gv.M.wRun : run2;
-        const vrL = (GT && ch._gv && ch._gv.M && ch._gv.M.vr != null) ? ch._gv.M.vr : speed;
-        const sprintKL = smooth01((vrL - 4.8) / 2.2);
-        const walkPaceL = smooth01((vrL - 0.2) / 1.8);
-        const latL = GT && ch._gv ? (ch._gv.lat || 0) : 0;
-        const backL = GT && ch._gv ? (ch._gv.back || 0) : 0;
-        const dirScaleL = (1 - 0.45 * latL - 0.35 * backL) * (1 - 0.38 * cb);
-        const fwdAmpL = (0.36 * walkPaceL * (1 - wRunL) + (0.58 + 0.20 * sprintKL) * wRunL) * GA.armAmp * dirScaleL;
-        const bwdAmpL = (0.26 * walkPaceL * (1 - wRunL) + (0.50 + 0.18 * sprintKL) * wRunL) * GA.armAmp * dirScaleL;
-        const rawL = sinP < 0 ? sinP * fwdAmpL : sinP * bwdAmpL;
-        const basePitchL = -0.04 - 0.18 * cb - 0.10 * latL - 0.08 * backL;
-        const laTarget = basePitchL + rawL * mvL + (1 - mvL) * Math.sin(ch.breath * 1.9) * 0.014;
-        const carryZL = ch.armOutZ != null ? ch.armOutZ : 0.105;
-        const laZ = carryZL + 0.02 * walkPaceL * mvL + (0.055 + 0.03 * sprintKL) * wRunL * mvL +
-          0.085 * cb + 0.06 * (latL + backL * 0.5) * mvL + Math.max(0, rawL) * mvL * (0.04 + 0.04 * wRunL);
-        const laY = -0.07 - 0.07 * cb - mvL * Math.max(0, -rawL) * (0.26 + 0.16 * wRunL);
-        ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, laTarget, armRate, dt);
-        ch.parts.la.rotation.y = damp(ch.parts.la.rotation.y, laY, 12, dt);
-        ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, laZ, 12, dt);
-        const idleElbL = 0.22 + Math.sin(ch.breath * 1.9) * 0.016 + 0.44 * cb;
-        const walkElbL = 0.24 + 0.15 * walkPaceL + 0.34 * cb;
-        const runElbL = 1.14 + 0.16 * sprintKL;
-        const elbBaseL = idleElbL * (1 - mvL) + (walkElbL * (1 - wRunL) + runElbL * wRunL) * mvL;
-        const foldL = mvL * (Math.max(0, -rawL) * (0.38 + 0.14 * wRunL) - Math.max(0, rawL) * 0.14 * wRunL);
-        setElbow(J.la, -(elbBaseL + foldL), armRate);
+        swingLeftArm();
       }
-    } else if (ch.pose && !moving && CBZ.charPoses && CBZ.charPoses[ch.pose]) {
+    } else if (poseFn && (!moving || poseFn.carry)) {
       ch._aa = "held pose";
+      poseRan = true;
       // ---- HELD POSE (shared registry — entities/poses.js) ----
-      // A planted actor's static pose: a dealer's hands over the felt, folded
-      // arms, hands resting on the table. ONLY when idle — a walk falls through
-      // to the counter-swing below (walk/panic override the pose), and
-      // aiming/cuffed/surrender/carry above all outrank it (HANDS-UP wins). The
-      // pose OWNS the arms this frame, so it reaches its target instead of
-      // equilibrating half-way against the idle damp. ONE system shared by the
-      // ped brain (peds.js sets ch.pose) and game packages (packages.js ctx.npc).
-      CBZ.charPoses[ch.pose](ch, dt);
+      // A planted actor's static pose, or a carried pose (`poseFn.carry`, e.g.
+      // placards, flags, bullhorns). For one-arm carried poses (`oneArm === "r"`),
+      // the left arm keeps natural gait locomotion while moving.
+      if (moving && poseFn.oneArm === "r") swingLeftArm();
+      poseFn(ch, dt, speed);
     } else {
       /* INTENTIONAL BIOMECHANICAL ARM LOCOMOTION (idle -> walk -> run -> sprint).
          Smooth speed blend (no 0.2 m/s twitch), asymmetric human pendulum
@@ -9747,20 +9822,24 @@
       setElbow(J[side], -(0.05 + 0.10 * run2), armRate);
     }
     // a held pose that turns the humerus (poses.js `twist: true`, folded
-    // arms) or the natural locomotion branch above owns rotation.y; other
-    // branches recover rotation.y and protraction (position.z) cleanly.
-    const poseTwist = !moving && ch.pose && CBZ.charPoses && CBZ.charPoses[ch.pose] && CBZ.charPoses[ch.pose].twist;
+    // arms, carried grips) or the natural locomotion branch above owns
+    // rotation.y; other branches recover rotation.y and protraction (position.z) cleanly.
+    const keepTwistL = !!(poseRan && poseFn.twist && poseFn.oneArm !== "r");
+    const keepTwistR = !!(poseRan && poseFn.twist);
     const locoOwnsLaY = !ch.aimingPose && !ch.cuffed && !ch.surrender && !ch.handsUp &&
-      !(ch.pose && !moving && CBZ.charPoses && CBZ.charPoses[ch.pose]) &&
+      !(poseRan && !(moving && poseFn.oneArm === "r")) &&
       !(ch.carryPose && ch.aimLong === true && CBZ.CONFIG.CHAR_PORT_ARMS_CARRY === false);
-    const locoOwnsRaY = locoOwnsLaY && !ch.carryPose;
-    if (!ch.aimingPose && !poseTwist) {
-      if (!(ch.carryPose && ch.aimLong === true && CBZ.CONFIG.CHAR_PORT_ARMS_CARRY === false)) {
+    const locoOwnsRaY = !ch.aimingPose && !ch.cuffed && !ch.surrender && !ch.handsUp &&
+      !poseRan && !ch.carryPose;
+    if (!ch.aimingPose) {
+      if (!keepTwistL && !(ch.carryPose && ch.aimLong === true && CBZ.CONFIG.CHAR_PORT_ARMS_CARRY === false)) {
         if (!locoOwnsLaY) ch.parts.la.rotation.y = damp(ch.parts.la.rotation.y, 0, 12, dt);
         ch.parts.la.position.z = damp(ch.parts.la.position.z, 0, 14, dt);
       }
-      if (!locoOwnsRaY) ch.parts.ra.rotation.y = damp(ch.parts.ra.rotation.y, 0, 12, dt);
-      ch.parts.ra.position.z = damp(ch.parts.ra.position.z, 0, 14, dt);
+      if (!keepTwistR) {
+        if (!locoOwnsRaY) ch.parts.ra.rotation.y = damp(ch.parts.ra.rotation.y, 0, 12, dt);
+        ch.parts.ra.position.z = damp(ch.parts.ra.position.z, 0, 14, dt);
+      }
     }
 
     // ---- body: bob (2× stride), side sway, forward lean, counter-rotation --
