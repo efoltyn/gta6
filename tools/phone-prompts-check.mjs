@@ -3,7 +3,7 @@
    on emulated phones, end to end.
 
      node tools/phone-prompts-check.mjs           # standalone pages, Android, desktop, iPad (~30 s)
-     node tools/phone-prompts-check.mjs --hub     # + boots Gang Life: title upright, play, pause (~3 min)
+     node tools/phone-prompts-check.mjs --hub     # + boots Gang Life (no card upright) and Shark Sim (card, pause) (~4 min)
      node tools/phone-prompts-check.mjs --out <dir>   # screenshots (default: $TMPDIR/phone-prompts)
 
    Emulation note: Playwright's setViewportSize also rewrites screen.*, and the
@@ -87,20 +87,30 @@ try {
     ok("NOT NOW: card gone, page locked", !(await vis(p2, "ppSwipe")) && !(await scrollOn(p2)));
     await p2.reload({ waitUntil: "domcontentloaded" });
     await sleep(1500);
-    ok("NOT NOW holds for the session", !(await vis(p2, "ppSwipe")));
+    ok("NOT NOW holds", !(await vis(p2, "ppSwipe")));
     await c2.close();
+  }
+
+  // A2. games built for upright get no sideways card
+  for (const g of ["warlord", "president"]) {
+    const c = await ctx(browser, IPHONE, 390, 664, IPHONE_SCREEN);
+    const p = await c.newPage();
+    await p.goto(BASE + "games/" + g + ".html", { waitUntil: "domcontentloaded" });
+    await sleep(2500);
+    ok(g + " upright: no card (it has a portrait layout)", !(await vis(p, "ppRotate")));
+    await c.close();
   }
 
   // B. Android: Auto-rotate wording, PLAY FULL SCREEN, never a swipe card
   {
     const c = await ctx(browser, ANDROID, 412, 839, { width: 412, height: 915 });
     const p = await c.newPage();
-    await p.goto(BASE + "games/warlord.html", { waitUntil: "domcontentloaded" });
+    await p.goto(BASE + "games/race.html", { waitUntil: "domcontentloaded" });
     await sleep(2500);
     ok("Android upright: sideways card", await vis(p, "ppRotate"));
     ok("Android hint says Auto-rotate", /Auto-rotate/.test(await p.evaluate(() => document.querySelector("#ppRotate .pp-hint").textContent)));
     ok("Android: PLAY FULL SCREEN", await p.evaluate(() => !!document.querySelector("#ppRotate .pp-go")));
-    await shot(p, "android-sideways-warlord.png");
+    await shot(p, "android-sideways-bullring.png");
     await p.setViewportSize({ width: 915, height: 340 });
     await sleep(600);
     ok("Android landscape: no swipe card", !(await vis(p, "ppSwipe")));
@@ -123,7 +133,8 @@ try {
     await c2.close();
   }
 
-  // D. the hub (boots the real game): title upright is fine, play is not
+  // D. the hub (boots the real game). Gang Life plays upright: no card, ever.
+  // Shark Sim can't: the card comes with play and pauses it.
   if (HUB) {
     const c = await ctx(browser, IPHONE, 390, 664, IPHONE_SCREEN);
     const p = await c.newPage();
@@ -152,14 +163,27 @@ try {
     ok("playing sideways: no cards", !(await vis(p, "ppRotate")) && !(await vis(p, "ppSwipe")));
     await p.setViewportSize({ width: 390, height: 664 });
     await sleep(1500);
-    ok("playing upright: sideways card", await vis(p, "ppRotate"));
-    ok("game paused under it", (await p.evaluate(() => CBZ.game.state)) === "paused");
-    ok("hub wordmark is the game's own", /GANG/.test(await p.evaluate(() => document.querySelector("#ppRotate .pp-mark").textContent)));
-    await shot(p, "iphone-sideways-gang-life.png");
-    await p.setViewportSize({ width: 844, height: 390 });
-    await sleep(800);
-    ok("turned back: card gone, pause card waiting", !(await vis(p, "ppRotate")) && (await p.evaluate(() => CBZ.game.state)) === "paused");
+    ok("Gang Life playing upright: no card", !(await vis(p, "ppRotate")));
+    ok("Gang Life keeps playing upright", (await p.evaluate(() => CBZ.game.state)) === "playing");
     await c.close();
+
+    const c2 = await ctx(browser, IPHONE, 390, 664, IPHONE_SCREEN);
+    const p2 = await c2.newPage();
+    p2.on("pageerror", (e) => { fails++; lines.push("FAIL pageerror: " + e.message); });
+    await p2.goto(BASE + "index.html?mode=sharksim", { waitUntil: "domcontentloaded", timeout: 180000 });
+    // Shark Sim has no title tap: it launches straight into play off its boot
+    // screen (modes/shark_title.js), so the card arrives with the first frame
+    await p2.waitForFunction(() => window.CBZ && CBZ.bootComplete && /^(playing|paused)$/.test(CBZ.game.state), null, { timeout: 300000 });
+    await sleep(2500);
+    ok("Shark Sim playing upright: sideways card", await vis(p2, "ppRotate"));
+    ok("game paused under it", (await p2.evaluate(() => CBZ.game.state)) === "paused", await p2.evaluate(() => CBZ.game.state));
+    const mark = await p2.evaluate(() => document.querySelector("#ppRotate .pp-mark").textContent);
+    ok("hub wordmark is the game's own", /SHARK/.test(mark), mark);
+    await shot(p2, "iphone-sideways-shark-sim.png");
+    await p2.setViewportSize({ width: 844, height: 390 });
+    await sleep(800);
+    ok("turned: card gone, pause card waiting", !(await vis(p2, "ppRotate")) && (await p2.evaluate(() => CBZ.game.state)) === "paused");
+    await c2.close();
   }
 } finally {
   await browser.close();

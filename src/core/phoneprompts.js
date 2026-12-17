@@ -1,15 +1,26 @@
 /* core/phoneprompts.js — the two things a phone has to be told.
 
-   1. TURN YOUR PHONE SIDEWAYS. Every game here is a landscape game; held
-      upright a phone shows a letterbox of world and a thumb-width HUD. On a
-      phone in portrait, while a game is running, a full-screen card asks for
+   1. TURN YOUR PHONE SIDEWAYS — ONLY FOR THE GAMES THAT NEED IT. Most of
+      them don't: Gang Life, the prison, Disaster, Gun Game and The Isles share
+      a touch layer laid out for an upright phone (systems/touch.js,
+      fpsmode.js's portrait rules), and Warlord and President have their own
+      portrait layouts. Each was played upright on an emulated iPhone before
+      this list was written. The ones that do need it break upright:
+        Shark Sim     the shark is a long, sideways animal; upright its head
+                      is off the screen and you can't see where you swim
+        Bomb Survivor the flight controls stack over the view
+        Bullring      a race seen through a letterbox: no corner ahead
+        Dead Water    the dive HUD panels run into each other
+        NPC War       the battle shrinks to a strip of dots under the buttons
+      A hub mode opts in through SIDEWAYS below; a games/*.html page opts in
+      with data-sideways on this script's tag.
+      On such a game, held upright while it runs, a full-screen card asks for
       the turn: the game's own wordmark, a phone outline holding the game's key
       art sideways that rotates itself upright, and the fix for the one reason
       a turn does nothing (rotation lock; the iOS and Android wording differ).
       The game is paused under it, so turning the phone never costs a life.
-      The hub TITLE is exempt: it has a real portrait layout
-      (css/title_hub.css), so the menu reads upright and the card arrives
-      with PLAY. Pages without the hub (games/*.html) ask whenever upright.
+      The hub TITLE is exempt (it has a real portrait layout, css/title_hub.css),
+      so the menu reads upright and the card arrives with PLAY.
       On Android the card also offers PLAY FULL SCREEN, which goes full screen
       and locks landscape, so even a locked phone just plays.
 
@@ -22,9 +33,9 @@
       gestures back. For good: Share, then Add to Home Screen. The pages carry
       the apple-mobile-web-app tags, so the home-screen icon opens with no
       browser chrome at all, and this card never shows there. NOT NOW
-      dismisses it for the session. It asks once on arrival; if the bars come
-      back later it never interrupts play, it waits for the pause card or the
-      title.
+      dismisses it for good on that phone. It asks once on arrival; if the bars
+      come back later it never interrupts play, it waits for the pause card or
+      the title.
 
    Neither card ever shows on a desktop or a tablet, and the swipe card never
    shows in the App Store shells (Capacitor) or a home-screen launch.
@@ -32,8 +43,9 @@
    One <script> per page, straight after core/nozoom.js in <head>; no
    dependencies. It finds its stylesheet (css/phone_prompts.css) and the key
    art relative to its own URL, so games/*.html use the same tag with ../.
-   A page outside the hub names its art and wordmark on the tag:
-     <script src="../src/core/phoneprompts.js" data-art="../assets/keyart/x.jpg" data-name="Bomb Survivor"> */
+   A page outside the hub names its art and wordmark on the tag, and says
+   whether it needs to be played sideways:
+     <script src="../src/core/phoneprompts.js" data-art="../assets/keyart/x.jpg" data-name="Bomb Survivor" data-sideways> */
 (function () {
   "use strict";
   if (window.__phonePrompts) return;
@@ -71,8 +83,8 @@
     screen.orientation && screen.orientation.lock);
 
   const store = {
-    get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
-    set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} },
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
   };
 
   // ---- stylesheet, beside the script ----
@@ -88,7 +100,10 @@
     gungame: "assets/keyart/gungame.jpg", sharksim: "assets/keyart/sharksim.jpg",
   };
   const ICON = { escape: "escape", city: "ganglife", survival: "disaster", gungame: "gungame", sharksim: "sharksim" };
+  // the hub modes that can't be played upright (see the header)
+  const SIDEWAYS = { sharksim: true };
   const HUB = attr("data-art") === null;
+  const sideways = () => (HUB ? !!SIDEWAYS[mode()] : attr("data-sideways") !== null);
   function mode() {
     const g = window.CBZ && window.CBZ.game;
     if (g && g.mode) return g.mode;
@@ -213,7 +228,7 @@
     }
 
     // 1. sideways
-    const wantRotate = portrait && !(HUB && titleUp());
+    const wantRotate = portrait && sideways() && !(HUB && titleUp());
     if (show(rotate, wantRotate) && wantRotate) {
       dress();
       if (window.CBZ && window.CBZ.pauseGame) { try { window.CBZ.pauseGame(); } catch (e) {} }

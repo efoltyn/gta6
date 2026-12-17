@@ -1,47 +1,57 @@
 # Phone prompts: "Turn your phone sideways" and "Swipe up"
 
-![every card](sheet.jpg)
+![every card, and every game played upright](sheet.jpg)
 
-Two full-screen cards for phones, in `src/core/phoneprompts.js` and `css/phone_prompts.css`. Each page loads them with one `<script>` tag, placed right after `core/nozoom.js`. They are on `index.html`, on `disaster.html` (generated from `index.html`), and on the six standalone games in `games/`.
+Two full-screen cards for phones, in `src/core/phoneprompts.js` and `css/phone_prompts.css`. Each page loads them with one `<script>` tag, placed right after `core/nozoom.js`.
 
-## Turn your phone sideways
-- **When it shows:** on a phone held upright while a game is running.
-  - The hub title is exempt, because it already has a real portrait layout. The card appears when you press PLAY.
-  - The standalone games in `games/` show it any time the phone is upright.
-- **The game pauses underneath it** (`CBZ.pauseGame`). When the phone turns, the pause card is waiting.
-- **What it shows:**
-  - the game's own wordmark (the hub's `.logo` for the selected mode);
-  - a phone outline in the game's accent colour, holding the game's key art on its side;
-  - the phone turns itself so the art comes upright.
-- **Rotation-lock help:**
-  - iOS: swipe down from the top right corner and tap the **lock**.
-  - Android: turn on **Auto-rotate**. Android also gets **PLAY FULL SCREEN**, which goes full screen and locks landscape, so a locked phone just plays.
+## Turn your phone sideways: only on games that break upright
+Every game was played upright on an emulated iPhone. The middle row of the sheet shows each one.
 
-## Swipe up (iPhone browser, landscape, not installed)
-- **When it shows:** Safari's bars are up, i.e. the window is more than 40 px shorter than the screen's short side.
-- **How the swipe works:**
-  - The page is normally locked against scrolling.
-  - While the card is up it becomes scrollable (`html.pp-scroll`), so the swipe collapses Safari's bars.
-  - The card notices `innerHeight` growing, takes itself down, and locks the page again.
-- **For good:** Share, then **Add to Home Screen**. Every page carries the `apple-mobile-web-app` tags, so the home-screen icon opens with no browser chrome.
-- **Home-screen icon:** each game gets its own, from `assets/app/`. On the hub it follows the selected mode.
-- **NOT NOW** dismisses the card for the browser session.
-- **Never interrupts play:** it asks once on arrival. If the bars come back mid-game, it waits for the pause card or the title.
-- **Never shows** on a desktop, on a tablet, in the App Store shells (Capacitor), or in a home-screen launch.
+| Card | Why |
+|---|---|
+| **Shark Sim** | The shark is long and sideways; upright, its head is off the screen. |
+| **Bomb Survivor** | The flight controls stack over the view. |
+| **Bullring** | A race through a letterbox: you can't see the corner ahead. |
+| **Dead Water** | The dive HUD panels run into each other. |
+| **NPC War** | The battle shrinks to a strip of dots under the buttons. |
 
-## Colour
-The per-game accent moved from `#title` onto `body` in `css/title_hub.css`. That makes it one palette for the whole page: orange for the prison, gold for Gang Life, red for Disaster, blue for Shark Sim, green for Gun Game. Pages outside the hub use Gang Life gold.
+**No card:**
+- **Gang Life, Cell Block Z, Disaster, Gun Game and The Isles** share a touch layout built for an upright phone.
+- **Warlord and President** have their own portrait layouts.
+
+**How a game opts in:**
+- A hub mode: `SIDEWAYS` in `phoneprompts.js`.
+- A `games/*.html` page: `data-sideways` on its script tag.
+
+**When the card shows on one of those games:**
+- It shows while the game runs, on a phone held upright, and the game pauses underneath.
+- The hub title is exempt, because it has a portrait layout. Shark Sim has no title tap: it launches straight into play, so its card arrives with the first frame.
+
+**Rotation-lock help:**
+- iOS: tap the **lock** in Control Center.
+- Android: turn on **Auto-rotate**. Android also gets **PLAY FULL SCREEN**, which locks landscape.
+
+## Swipe up (iPhone Safari, phone sideways, bars showing)
+- **Why:** Safari's bars take about 28% of a sideways phone; that's measured from the SKRAP reference screenshot.
+- **How the swipe works:** while the card is up, the page can scroll. The swipe collapses the bars, then the card removes itself and locks the page again.
+- **For good:** Share, then **Add to Home Screen**. The pages carry the `apple-mobile-web-app` tags and a per-game icon, so the home-screen launch opens with no browser bar.
+- **NOT NOW** is remembered on that phone permanently, so a player who doesn't care is asked once.
+- **Never shows:**
+  - upright;
+  - mid-game (it asks once on arrival);
+  - on desktop or tablet;
+  - in the App Store apps;
+  - in a home-screen launch.
 
 ## Verified
-`node tools/phone-prompts-check.mjs --hub` runs 31 checks on emulated iPhone, Android, iPad and desktop. All 31 pass. The `--hub` run boots Gang Life, plays, turns the phone upright, and confirms the pause. The run checks:
-- the cards themselves;
-- that the swipe card scrolls the page and then gives the gestures back;
-- NOT NOW persistence;
-- the per-game icons, wordmarks and accents.
+`node tools/phone-prompts-check.mjs --hub` runs 35 checks, and all pass. They cover:
+- the cards on the games that need them, and their absence on Warlord, President and Gang Life upright, with Gang Life still playing;
+- Shark Sim's card and the pause under it;
+- the swipe card's scroll and release;
+- NOT NOW;
+- Android;
+- iPad and desktop.
 
-Three builds were also tested:
-- **App Store bundle** (`tools/build-ios.mjs`): it now ships the stylesheet. Before this change it only copied CSS that a `<link>` names.
-- **Minified web release** (`tools/build-web-release.mjs`): Shark Sim's card shows in its blue.
-- **`disaster.html`**: regenerated, and `--check` passes.
+The App Store bundle (`tools/build-ios.mjs`) and the minified web release were built and checked.
 
-Real iOS Safari was not available here. The bar collapse is tested by resizing the viewport the way Safari does.
+Real iOS Safari was not available here; the bar collapse is tested by resizing the viewport the way Safari does.
