@@ -24,9 +24,28 @@
    door (css/shark_title.css hides .card-box and makes #title transparent).
 ============================================================ */
 
-/* ---- per-game art + accent. Escape is the no-class default (state.js sets
-   no body class for it). Order matters: sharksim bodies ALSO carry
-   mode-survival, so the survival rule is guarded. ---- */
+/* ---- the selected game's ACCENT. Escape is the no-class default (state.js
+   sets no body class for it). Order matters: sharksim bodies ALSO carry
+   mode-survival, so the survival rule is guarded. It lives on BODY, not
+   #title, so everything outside the title (the phone prompts in
+   css/phone_prompts.css) wears the same colour without a second palette. */
+body{
+  --accent:#ff8a1f; --accent-ink:#1d1206; --accent-soft:rgba(255,138,31,.16); --accent-glow:rgba(255,138,31,.55);
+}
+body.mode-city{
+  --accent:#ffc62e; --accent-ink:#1c1604; --accent-soft:rgba(255,198,46,.15); --accent-glow:rgba(255,198,46,.5);
+}
+body.mode-survival:not(.mode-sharksim){
+  --accent:#ff5b3a; --accent-ink:#1e0904; --accent-soft:rgba(255,91,58,.16); --accent-glow:rgba(255,91,58,.55);
+}
+body.mode-gungame{
+  --accent:#c6f23a; --accent-ink:#141a04; --accent-soft:rgba(198,242,58,.14); --accent-glow:rgba(198,242,58,.45);
+}
+body.mode-sharksim{
+  --accent:#3fc7ff; --accent-ink:#04161f; --accent-soft:rgba(63,199,255,.16); --accent-glow:rgba(63,199,255,.5);
+}
+
+/* ---- per-game art ---- */
 #title{
   --hub-ink:#f3f5f8;
   --hub-mute:rgba(226,232,242,.70);
@@ -36,25 +55,12 @@
   --hub-line:rgba(255,255,255,.14);
   --hub-display:"Oswald","Arial Narrow","Helvetica Neue",Arial,sans-serif;
   --hub-text:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  --accent:#ff8a1f; --accent-ink:#1d1206; --accent-soft:rgba(255,138,31,.16); --accent-glow:rgba(255,138,31,.55);
   --hero:url("../assets/keyart/escape.jpg");
 }
-body.mode-city #title{
-  --accent:#ffc62e; --accent-ink:#1c1604; --accent-soft:rgba(255,198,46,.15); --accent-glow:rgba(255,198,46,.5);
-  --hero:url("../assets/keyart/city.jpg");
-}
-body.mode-survival:not(.mode-sharksim) #title{
-  --accent:#ff5b3a; --accent-ink:#1e0904; --accent-soft:rgba(255,91,58,.16); --accent-glow:rgba(255,91,58,.55);
-  --hero:url("../assets/keyart/survival.jpg");
-}
-body.mode-gungame #title{
-  --accent:#c6f23a; --accent-ink:#141a04; --accent-soft:rgba(198,242,58,.14); --accent-glow:rgba(198,242,58,.45);
-  --hero:url("../assets/keyart/gungame.jpg");
-}
-body.mode-sharksim #title{
-  --accent:#3fc7ff; --accent-ink:#04161f; --accent-soft:rgba(63,199,255,.16); --accent-glow:rgba(63,199,255,.5);
-  --hero:url("../assets/keyart/sharksim.jpg");
-}
+body.mode-city #title{ --hero:url("../assets/keyart/city.jpg"); }
+body.mode-survival:not(.mode-sharksim) #title{ --hero:url("../assets/keyart/survival.jpg"); }
+body.mode-gungame #title{ --hero:url("../assets/keyart/gungame.jpg"); }
+body.mode-sharksim #title{ --hero:url("../assets/keyart/sharksim.jpg"); }
 
 /* ---- the screen: art, then the scrims that make type readable on it ---- */
 #title{

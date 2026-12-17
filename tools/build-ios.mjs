@@ -189,6 +189,9 @@ const copy = new Set(cssFiles);
 for (const w of wanted) {
   const seg = w.split("/");
   if (seg[0] === "assets") { copy.add(seg.slice(0, Math.min(2, seg.length)).join("/")); continue; }
+  // a stylesheet a script links at run time (core/phoneprompts.js adds
+  // css/phone_prompts.css) is fetched like any asset; <link>ed ones are above
+  if (seg[0] === "css") { if (/\.css$/.test(w)) copy.add(w); continue; }
   if (seg[0] !== "src") continue;
   if (seg[1] === "workers") copy.add("src/workers");
   else if (seg[1] === "vendor" && seg[2] === "draco") copy.add("src/vendor/draco");

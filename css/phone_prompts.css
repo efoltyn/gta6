@@ -1,0 +1,145 @@
+/* ============================================================
+   phone_prompts.css — the two phone cards (src/core/phoneprompts.js):
+   #ppRotate "turn your phone sideways" and #ppSwipe "swipe up".
+
+   The colour is the selected game's accent (body --accent, set in
+   css/title_hub.css); pages outside the hub fall back to Gang Life gold.
+   Type is the hub's: Oswald for the shout, the system face for the help.
+   games/*.html don't link the bundled faces, so this sheet pulls them in
+   (on the hub it is the same, already-cached file).
+============================================================ */
+@import url("fonts.css");
+.pp{
+  --pp-accent:var(--accent, #ffc62e);
+  --pp-glow:var(--accent-glow, rgba(255,198,46,.5));
+  position:fixed; inset:0; z-index:2147483600;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  text-align:center; color:#fff;
+  padding:max(18px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+          max(18px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  font:500 16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent;
+  -webkit-text-size-adjust:100%;
+}
+.pp[hidden]{display:none;}
+.pp-h{
+  margin:0; font:700 clamp(34px, 10vw, 50px)/.94 "Oswald","Arial Narrow","Helvetica Neue",Arial,sans-serif;
+  text-transform:uppercase; letter-spacing:.035em; color:#fff;
+  transform:skewX(-8deg);
+  text-shadow:0 3px 0 rgba(0,0,0,.45), 0 14px 40px rgba(0,0,0,.6);
+  text-wrap:balance;
+}
+.pp-btn{
+  margin-top:clamp(14px, 4vh, 24px); min-height:46px; padding:0 30px;
+  border:1.5px solid rgba(255,255,255,.34); border-radius:14px;
+  background:rgba(255,255,255,.06); color:#fff; cursor:pointer;
+  font:600 15px/1 "Oswald","Arial Narrow",Arial,sans-serif; letter-spacing:.2em; text-transform:uppercase;
+  touch-action:manipulation;
+}
+.pp-btn:active{background:rgba(255,255,255,.16);}
+
+/* ---- 1. TURN YOUR PHONE SIDEWAYS ---- */
+#ppRotate{
+  /* the paused game shows through, blurred, the way it was left */
+  background:radial-gradient(120% 70% at 50% 38%, rgba(16,21,31,.66), rgba(5,7,11,.92) 72%);
+  -webkit-backdrop-filter:blur(10px) saturate(.8); backdrop-filter:blur(10px) saturate(.8);
+  touch-action:none;
+}
+.pp-mark{
+  font:700 clamp(24px, 7.4vw, 32px)/.9 "Oswald","Arial Narrow",Arial,sans-serif;
+  text-transform:uppercase; letter-spacing:.02em; color:#fff;
+  text-shadow:0 2px 0 rgba(0,0,0,.35), 0 10px 30px rgba(0,0,0,.5);
+}
+.pp-mark .z{color:var(--pp-accent);}
+/* the phone: --ph is its height; everything else follows from it */
+.pp-stage{
+  --ph:clamp(132px, 25vh, 200px); --pw:calc(var(--ph) * .52); --bd:calc(var(--ph) * .028 + 1px);
+  position:relative; width:calc(var(--ph) * 1.25); height:calc(var(--ph) * 1.12);
+  margin:clamp(16px, 4.4vh, 36px) 0 clamp(14px, 3.6vh, 30px);
+}
+.pp-phone{
+  position:absolute; left:50%; top:50%;
+  width:var(--pw); height:var(--ph); margin:calc(var(--ph) / -2) 0 0 calc(var(--pw) / -2);
+  border:var(--bd) solid var(--pp-accent); border-radius:calc(var(--ph) * .13);
+  background:#05070b; overflow:hidden;
+  box-shadow:0 0 0 1px rgba(0,0,0,.5), 0 0 calc(var(--ph) * .22) var(--pp-glow), inset 0 0 0 1px rgba(0,0,0,.6);
+  animation:pp-turn 3.4s cubic-bezier(.6,0,.3,1) infinite;
+}
+/* the game, lying on its side — upright once the phone has turned */
+.pp-art{
+  position:absolute; left:50%; top:50%;
+  width:calc(var(--ph) - var(--bd) * 2); height:calc(var(--pw) - var(--bd) * 2);
+  transform:translate(-50%, -50%) rotate(-90deg);
+  background:linear-gradient(135deg, #1c2533, #0b0f16) center / cover no-repeat;
+  background-size:cover; background-position:center;
+}
+.pp-island{
+  position:absolute; left:50%; top:calc(var(--ph) * .035); width:30%; height:calc(var(--ph) * .035);
+  transform:translateX(-50%); border-radius:99px; background:var(--pp-accent);
+  animation:pp-island 3.4s cubic-bezier(.6,0,.3,1) infinite;
+}
+.pp-arrow{
+  position:absolute; width:calc(var(--ph) * .42); height:calc(var(--ph) * .42);
+  left:calc(50% + var(--pw) * .42); top:calc(var(--ph) * -.04);
+  color:var(--pp-accent); filter:drop-shadow(0 4px 10px rgba(0,0,0,.45));
+  animation:pp-arrow 3.4s ease-in-out infinite;
+}
+.pp-rule{
+  width:min(78vw, 340px); height:1px; margin:clamp(14px, 3.4vh, 26px) 0; border:0;
+  background:linear-gradient(90deg, transparent, rgba(255,255,255,.22), transparent);
+}
+.pp-hint{
+  max-width:20em; margin:0; color:rgba(226,232,242,.78);
+  font-size:clamp(15px, 4.2vw, 17px); line-height:1.45; text-wrap:balance;
+}
+.pp-hint b{color:#fff; font-weight:700; white-space:nowrap;}
+.pp-go{
+  border-color:transparent; background:var(--pp-accent); color:var(--accent-ink, #1c1604);
+  box-shadow:0 8px 26px var(--pp-glow);
+}
+.pp-go:active{background:var(--pp-accent); filter:brightness(1.1);}
+@keyframes pp-turn{
+  0%, 30%   { transform:rotate(0deg); }
+  48%, 82%  { transform:rotate(90deg); }
+  100%      { transform:rotate(0deg); }
+}
+@keyframes pp-island{
+  0%, 30%, 100% { opacity:1; }
+  40%, 88%      { opacity:0; }
+}
+@keyframes pp-arrow{
+  0%, 22%   { opacity:1; transform:none; }
+  34%, 90%  { opacity:0; transform:rotate(24deg) scale(.9); }
+  100%      { opacity:1; transform:none; }
+}
+
+/* ---- 2. SWIPE UP (iPhone browser, landscape) ---- */
+#ppSwipe{
+  background:radial-gradient(90% 120% at 50% 50%, rgba(8,11,17,.86), rgba(4,6,10,.94));
+  -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);
+  touch-action:pan-y;           /* the whole card is the thing you swipe */
+}
+#ppSwipe .pp-h{font-size:clamp(40px, 15vh, 66px);}
+.pp-chev{
+  width:clamp(40px, 12vh, 60px); height:auto; margin-bottom:clamp(8px, 3vh, 18px);
+  color:var(--pp-accent); filter:drop-shadow(0 4px 14px var(--pp-glow));
+  animation:pp-nudge 1.4s ease-in-out infinite;
+}
+.pp-sub{margin:clamp(8px, 2.6vh, 14px) 0 0; font-size:clamp(15px, 4.6vh, 19px); color:rgba(232,238,246,.86);}
+.pp-a2hs{margin:clamp(8px, 3vh, 18px) 0 0; font-size:clamp(14px, 4.2vh, 17px); color:rgba(226,232,242,.72);}
+.pp-a2hs b{color:var(--pp-accent); font-weight:700; white-space:nowrap;}
+.pp-share{width:.9em; height:1.08em; vertical-align:-.12em; margin:0 .12em; color:#fff;}
+@keyframes pp-nudge{
+  0%, 100% { transform:translateY(0); }
+  50%      { transform:translateY(-9px); }
+}
+/* While the card is up the page has to scroll, or a swipe has nothing to
+   move and Safari keeps its bars: base.css/mobile.css lock html and body
+   (height 100%, overflow hidden, touch-action none) for the game. The game
+   canvas is position:fixed, so the scroll moves nothing you can see. */
+html.pp-scroll, html.pp-scroll body{height:auto; overflow:visible; touch-action:pan-y;}
+html.pp-scroll body{min-height:calc(100vh + 180px);}
+
+@media (prefers-reduced-motion: reduce){
+  .pp-phone, .pp-island, .pp-arrow, .pp-chev{animation:none;}
+}
