@@ -1819,8 +1819,12 @@
     const stepDt = Math.min(0.1, Math.max(0, dt || 0.016));
 
     if (!ROOM.built) {
+      if (P._aircraft || P.driving) {
+        stopClubBeat();
+        return;
+      }
       const dx = P.pos.x - lot.cx, dz = P.pos.z - lot.cz;
-      const buildR = isPhone() ? 65 : 110;
+      const buildR = isPhone() ? 24 : 110;
       if (dx * dx + dz * dz > buildR * buildR) {
         stopClubBeat();
         return;

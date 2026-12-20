@@ -786,11 +786,11 @@
   function pumpLimits() {
     const mobile = !!CBZ.isMobileDevice;
     return KHR
-      ? { issue: mobile ? 1 : 4, flight: mobile ? 3 : 8, touch: mobile ? 1 : 2, every: 1, wait: 0, bytes: mobile ? 1e6 : 4e6 }
+      ? { issue: mobile ? 2 : 4, flight: mobile ? 4 : 8, touch: mobile ? 2 : 2, every: 1, wait: 0, bytes: mobile ? 1e6 : 4e6 }
       : { issue: 1, flight: 4, touch: 1, every: mobile ? 4 : 2, wait: 45, bytes: mobile ? 1e6 : 4e6 };
   }
   CBZ.shaderWarmLimits = pumpLimits;
-  const START_FRAMES = 30;        // playing frames between the world's own prewarm and the first set
+  const START_FRAMES = 10;        // playing frames between the world's own prewarm and the first set
   function adoptSets() {
     const list = CBZ.warmSets;
     if (!list || PUMP.adopted >= list.length) return;
@@ -815,6 +815,10 @@
     return ok;
   }
   function nextSet() {
+    for (let i = 0; i < PUMP.sets.length; i++) {
+      const s = PUMP.sets[i];
+      if (s.state === "wait" && s.runs === 0 && setReady(s)) return s;
+    }
     for (let i = 0; i < PUMP.sets.length; i++) {
       const s = PUMP.sets[i];
       if (s.state === "done" && typeof s.def.live === "function" && s.checkAt <= frameNo) {

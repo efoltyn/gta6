@@ -58,6 +58,7 @@
   const COL_SPAN = 32000;
   const EMPTY_COLS = [];
   const colBuckets = new Map();
+  const _bucketPool = [];
   let colCount = -1, colDirty = true;
   // the collider object at index colCount - 1 when the grid last matched the
   // array: a plain push leaves it where it was (see gridFresh)
@@ -75,6 +76,7 @@
   // CBZ.collidersNearOrdered): stamped as it is filed, always in array order
   let ordSeq = 0;
   function rebuildColliderGrid() {
+    colBuckets.forEach(function (b) { b.length = 0; if (_bucketPool.length < 32768) _bucketPool.push(b); });
     colBuckets.clear();
     const cols = CBZ.colliders;
     gridWork.rebuilds++; gridWork.rebuiltBoxes += cols.length;
@@ -89,7 +91,7 @@
       for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
         const key = colKey(gx, gz);
         let bucket = colBuckets.get(key);
-        if (!bucket) { bucket = []; colBuckets.set(key, bucket); }
+        if (!bucket) { bucket = _bucketPool.length ? _bucketPool.pop() : []; colBuckets.set(key, bucket); }
         bucket.push(c);
       }
     }
@@ -130,7 +132,7 @@
     for (let gx = r[0]; gx <= r[1]; gx++) for (let gz = r[2]; gz <= r[3]; gz++) {
       const key = colKey(gx, gz);
       let bucket = colBuckets.get(key);
-      if (!bucket) { bucket = []; colBuckets.set(key, bucket); }
+      if (!bucket) { bucket = _bucketPool.length ? _bucketPool.pop() : []; colBuckets.set(key, bucket); }
       bucket.push(c);
     }
   }
@@ -139,7 +141,7 @@
     const i = bucket ? bucket.indexOf(c) : -1;
     if (i < 0) return false;
     bucket.splice(i, 1);
-    if (!bucket.length) colBuckets.delete(key);
+    if (!bucket.length) { colBuckets.delete(key); if (_bucketPool.length < 32768) _bucketPool.push(bucket); }
     return true;
   }
   // `r` = the cell range the box was indexed under (its bounds at index time)

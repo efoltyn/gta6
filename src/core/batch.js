@@ -271,7 +271,7 @@
      it (polled, never waited on) is ONE geometry read back per frame, timed.
      A mesh shown again before its turn simply keeps its GPU buffers. */
   const evictQ = [];
-  let fence = null;
+  let fence = null, fenceFlushed = false;
   const RB = { queued: 0, done: 0, skipped: 0, ms: 0, maxMs: 0, avgMs: 0 };
   CBZ.readbackStats = RB;
   CBZ.batchQueueEvict = function (g, stillHidden, done) {
@@ -315,11 +315,12 @@
       }
       return;
     }
-    // Mobile: poll/arm a fresh fenceSync before every chunk (never call gl.flush() mid-frame)
-    if (!fence) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); return; }
-    const st = gl.clientWaitSync(fence, 0, 0);
+    // Mobile: poll/arm a fresh fenceSync before every chunk
+    if (!fence) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); fenceFlushed = false; return; }
+    const st = gl.clientWaitSync(fence, fenceFlushed ? 0 : gl.SYNC_FLUSH_COMMANDS_BIT, 0);
+    fenceFlushed = true;
     if (st !== gl.ALREADY_SIGNALED && st !== gl.CONDITION_SATISFIED) return;   // not yet: next frame
-    gl.deleteSync(fence); fence = null;
+    gl.deleteSync(fence); fence = null; fenceFlushed = false;
     if (!cur) {
       while (evictQ.length && !cur) {
         const it = evictQ.shift(), g = it.g;
@@ -328,7 +329,7 @@
         cur = startItem(it, gl);
         if (!cur) RB.skipped++;
       }
-      if (cur) fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (cur) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); fenceFlushed = false; }
       return;
     }
     // a chunk of the current item
@@ -361,6 +362,7 @@
     } else {
       // arm a fresh fenceSync between chunks (end-of-frame swap flushes GPU queue)
       fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      fenceFlushed = false;
     }
   }
   if (CBZ.onUpdate) CBZ.onUpdate(99.95, evictPump);
@@ -419,13 +421,14 @@
     attr.needsUpdate = true;
     attr._cbzRV = attr.version;
   }
-  function rangeSet(attr, start, count, hidden, holder, geo) {
+  function rangeSet(attr, start, count, hidden, holder, geo, permanent) {
     const i0 = start * 3, n = count * 3;
     if (hidden ? holder._stash : !holder._stash) return true;       // already there
     const Q = !attr.array && attr._cbzQ;
     if (Q) {
       if (hidden) {
-        holder._stash = Q.q.slice(i0, i0 + n); holder._stashQ = { o: Q.o.slice(), s: Q.s.slice() };
+        if (permanent) { holder._stash = PERM_HIDDEN; holder._stashQ = null; }
+        else { holder._stash = Q.q.slice(i0, i0 + n); holder._stashQ = { o: Q.o.slice(), s: Q.s.slice() }; }
         Q.q.fill(0, i0, i0 + n);
       } else {
         const P = holder._stashQ;
@@ -442,14 +445,23 @@
       return true;
     }
     if (attr.array) {
-      if (hidden) { holder._stash = attr.array.slice(i0, i0 + n); holder._stashQ = null; attr.array.fill(0, i0, i0 + n); }
-      else { attr.array.set(stashFloats(holder), i0); holder._stash = null; holder._stashQ = null; }
+      if (hidden) {
+        if (permanent) { holder._stash = PERM_HIDDEN; holder._stashQ = null; }
+        else { holder._stash = attr.array.slice(i0, i0 + n); holder._stashQ = null; }
+        attr.array.fill(0, i0, i0 + n);
+      } else { attr.array.set(stashFloats(holder), i0); holder._stash = null; holder._stashQ = null; }
       uploadRange(attr, i0, n);
       return true;
     }
     const g = gpuBuffer(attr);
     if (!g) return false;
     const gl = g.gl, i16 = g.type === 5122, bpe = i16 ? 2 : 4;
+    if (hidden && permanent) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, g.buf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, i0 * bpe, i16 ? zeros16(n) : zeros(n));
+      holder._stash = PERM_HIDDEN; holder._stashQ = null;
+      return true;
+    }
     /* GPU TO GPU, NO READBACK. The slice used to be read back to JS with
        getBufferSubData before it was zeroed, and that call cannot return until
        the GPU has finished every command already queued: a full pipeline
@@ -494,6 +506,7 @@
   // a room recipe that is not built has no vertices to zero: the hide is a
   // mark, applied when the room is built (buildRoom)
   const ROOM_HIDDEN = { room: true };
+  const PERM_HIDDEN = { perm: true };
   function roomUnbuilt(e) { const R = e.mesh._cbzRoom; return !!(R && !R.built); }
   /* keep (optional): a Set of this group's entries left as they are — the
      ones city/collapse.js goes on drawing a struck building's coarse storeys
@@ -502,7 +515,7 @@
      swap, a restore) says so through these two: city/buildings.js keeps a far
      shell's unbuilt storeys from coming back into a building that is down. */
   function shellDown(top, down) { if (CBZ.cityShellDown && top) { try { CBZ.cityShellDown(top, down); } catch (e) {} } }
-  CBZ.batchHideGroup = function (top, keep) {
+  CBZ.batchHideGroup = function (top, keep, permanent) {
     shellDown(top, true);
     if (top && !keep && top.userData) top.userData._cbzGroupHidden = true;
     const arr = groupRanges.get(top);
@@ -513,7 +526,7 @@
       if (e.whole) { if (e.mesh.visible) { e.mesh.visible = false; n++; } continue; }
       if (e._stash) continue;                       // already hidden
       if (roomUnbuilt(e)) { e._stash = ROOM_HIDDEN; n++; continue; }
-      if (rangeSet(e.mesh.geometry.attributes.position, e.start, e.count, true, e, e.mesh.geometry)) n++;
+      if (rangeSet(e.mesh.geometry.attributes.position, e.start, e.count, true, e, e.mesh.geometry, !!permanent)) n++;
     }
     return n;
   };
@@ -530,7 +543,7 @@
     let n = 0;
     for (const e of arr) {
       if (e.whole) { if (!e.mesh.visible) { e.mesh.visible = true; n++; } continue; }
-      if (!e._stash) continue;
+      if (!e._stash || e._stash === PERM_HIDDEN) continue;
       if (roomUnbuilt(e) || e._stash === ROOM_HIDDEN) { e._stash = null; e._stashQ = null; n++; continue; }
       if (rangeSet(e.mesh.geometry.attributes.position, e.start, e.count, false, e, e.mesh.geometry)) n++;
     }
@@ -581,7 +594,10 @@
       for (let i = evictQ.length - 1; i >= 0; i--) {
         if (evictQ[i] && deadGeos.has(evictQ[i].g)) evictQ.splice(i, 1);
       }
-      if (cur && cur.it && deadGeos.has(cur.it.g)) cur = null;
+      if (cur && cur.it && deadGeos.has(cur.it.g)) {
+        cur = null;
+        if (fence) { if (gl) try { gl.deleteSync(fence); } catch (e) {} fence = null; fenceFlushed = false; }
+      }
     }
     return dead.size;
   };
@@ -2071,6 +2087,8 @@
     if (!lazyQueue.length && !lazyLoose.length) return;
     const gm = CBZ.game;
     if (!gm || gm.mode !== "city") return;
+    const P0 = CBZ.player;
+    if (P0 && (P0._aircraft || P0.driving)) return;
     lazyT += dt || 0.016;
     if (lazyT < 0.15) return;
     lazyT = 0;

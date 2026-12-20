@@ -20,14 +20,19 @@ const ok = (c, m) => { if (!c) { fails++; console.log("FAIL  " + m); } else cons
 const eq = (a, b, m) => ok(a === b, m + " (" + a + (a === b ? "" : ", wanted " + b) + ")");
 
 class MockWebGL2 {
-  constructor() { this.deletedBuffers = []; }
+  constructor() { this.deletedBuffers = []; this.waitFlags = []; }
   deleteBuffer(b) { this.deletedBuffers.push(b); }
   fenceSync() { return {}; }
-  clientWaitSync() { return 37146; }
+  clientWaitSync(s, flags) { this.waitFlags.push(flags); return 37146; }
   deleteSync() {}
   bindBuffer() {}
   getBufferSubData() {}
 }
+MockWebGL2.prototype.SYNC_GPU_COMMANDS_COMPLETE = 37143;
+MockWebGL2.prototype.SYNC_FLUSH_COMMANDS_BIT = 1;
+MockWebGL2.prototype.ALREADY_SIGNALED = 37146;
+MockWebGL2.prototype.CONDITION_SATISFIED = 37148;
+MockWebGL2.prototype.COPY_READ_BUFFER = 36662;
 
 function makeWorld(opts = {}) {
   const deviceClass = opts.deviceClass || "phone";
@@ -170,6 +175,18 @@ console.log("-- 1. batchForgetUnder & READ_TTL");
   const evPump = w.ups.find((u) => Math.abs(u.order - 99.95) < 1e-4);
   if (evPump) evPump.fn(1 / 60);
   eq(C.readbackStats.skipped, rbBefore, "evictQ pruned on forget so no skipped readback on freed geometry");
+
+  // Eviction pump arms fence + polls with SYNC_FLUSH_COMMANDS_BIT and completes eviction
+  const liveEvGeo = new T.BoxGeometry(1, 1, 1);
+  liveEvGeo.attributes.position._cbzUploaded = true;
+  C.gpuOnlyAttrs(liveEvGeo, ["normal"]);
+  const nrmLive = liveEvGeo.attributes.normal;
+  map.set(nrmLive, { buffer: {}, type: 5126, version: nrmLive.version });
+  let evDone = 0;
+  C.batchQueueEvict(liveEvGeo, () => true, () => { evDone++; });
+  if (evPump) { evPump.fn(1 / 60); evPump.fn(1 / 60); evPump.fn(1 / 60); }
+  ok(w.gl.waitFlags.includes(1), "evictPump polls fence with SYNC_FLUSH_COMMANDS_BIT");
+  ok(evDone >= 1, "evictPump finishes queued eviction after signaled fence");
 }
 
 /* ---- 2. farcullForget ---------------------------------------------------- */
@@ -221,14 +238,15 @@ console.log("-- 3. citystream freeStaticArrays, freeJob & FREE_DIST");
 
   const freedN = C.freeStaticArrays(box);
   ok(freedN > 0, "freeStaticArrays processed streamed phone static meshes (" + freedN + " attrs)");
-  ok(propMesh.geometry.attributes.position._cbzGO === true, "plain static prop marks position gpuOnlyAttrs");
+  ok(!propMesh.geometry.attributes.position._cbzGO, "plain static prop keeps position CPU-readable (zero readback stall)");
   ok(propMesh.geometry.attributes.normal._cbzGO === true, "plain static prop marks normal gpuOnlyAttrs");
   eq(propMesh.geometry._cbzFreed, undefined, "gpuOnlyAttrs-only mesh does NOT falsely set _cbzFreed");
   ok(!losMesh.geometry.attributes.position._cbzGO && losMesh.geometry.attributes.normal._cbzGO === true,
     "LOS mesh keeps position CPU-readable while marking normal gpuOnlyAttrs");
   ok(!colMesh.geometry.attributes.position._cbzGO && colMesh.geometry.attributes.normal._cbzGO === true,
     "collider ref keeps position CPU-readable while marking normal gpuOnlyAttrs");
-  ok(!sharedGeo.attributes.normal._cbzGO, "_shared geometry skipped by freeStaticArrays");
+  ok(!sharedGeo.attributes.position._cbzGO && sharedGeo.attributes.normal._cbzGO === true,
+    "_shared static geometry keeps position while marking normal gpuOnlyAttrs");
   ok(!carveMesh.geometry.attributes.normal._cbzGO, "carveable geometry skipped by freeStaticArrays");
   ok(!dynMesh.geometry.attributes.normal._cbzGO, "dynamic subtree skipped by freeStaticArrays");
 
@@ -319,6 +337,7 @@ console.log("-- 6. island_military.js FORT_INTERIORS deferral");
     build: [{ kind: "tower", id: "t1", x: 0, z: 0 }, { kind: "hangar", id: "h1", x: 40, z: 0, w: 20, d: 20 }],
     stands: [], marks: {}, anchors: { hq: { x: 0, z: 0 }, armory: { x: 0, z: 6 }, flag: { x: 0, z: 10 }, parade: { x: 0, z: 20 }, barracks: { x: 0, z: -20 }, motorPool: { x: 20, z: 0 } },
     keepOut: { x0: -20, x1: 20, z0: -20, z1: 20 }, apron: { x0: 10, x1: 50, z0: -20, z1: 20 },
+    runway: { x: 0, z: 0, len: 100, w: 20 }, taxi: [],
     hx: 200, hz: 200,
   });
   w.ctx.CBZ.baseKit = {

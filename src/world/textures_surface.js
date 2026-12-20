@@ -940,7 +940,7 @@
   let _grainTex = null;
   CBZ.grassGrain = function () {
     if (_grainTex) return _grainTex;
-    const N = 512, t = new THREE.DataTexture(CBZ.grassGrainBytes(N), N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
+    const N = CBZ.deviceClass === "phone" ? 256 : 512, t = new THREE.DataTexture(CBZ.grassGrainBytes(N), N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
     // grazing angles are where a lawn is seen: at least 4x anisotropic
@@ -949,6 +949,7 @@
     t.anisotropy = Math.max(anisoCap(), Math.min(4, gpuMax));
     t.name = "grass-grain";
     t.needsUpdate = true;
+    if (CBZ.deviceClass === "phone" && CBZ.freeDataAfterUpload) CBZ.freeDataAfterUpload(t);
     return (_grainTex = t);
   };
   /* grassGrain(xz, dist) -> vec3( brightness x (mean 1), blade height, hue

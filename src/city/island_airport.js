@@ -358,10 +358,13 @@
   function detachCivilCollider(rec) {
     const col = rec && rec.collider;
     if (!col || rec._colliderDetached) return;
-    const i = CBZ.colliders ? CBZ.colliders.indexOf(col) : -1;
-    if (i >= 0) CBZ.colliders.splice(i, 1);
+    if (CBZ.colliderRemove) CBZ.colliderRemove(col);
+    else {
+      const i = CBZ.colliders ? CBZ.colliders.indexOf(col) : -1;
+      if (i >= 0) CBZ.colliders.splice(i, 1);
+      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    }
     rec._colliderDetached = true;
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }
 
   function charAircraft(group) {
@@ -1176,8 +1179,11 @@
   // destroyed, or the player leaves the cabin.
   function cockpitDoorDetach(cab) {
     if (cab._cockpitCol && CBZ.colliders) {
-      const i = CBZ.colliders.indexOf(cab._cockpitCol);
-      if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+      if (CBZ.colliderRemove) CBZ.colliderRemove(cab._cockpitCol);
+      else {
+        const i = CBZ.colliders.indexOf(cab._cockpitCol);
+        if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+      }
     }
     cab._cockpitColOn = false;
   }
@@ -1204,9 +1210,11 @@
     }
     const col = cab._cockpitCol;
     if (!cab._cockpitColOn) {
-      if (CBZ.colliders && CBZ.colliders.indexOf(col) < 0) CBZ.colliders.push(col);
+      if (CBZ.colliders && CBZ.colliders.indexOf(col) < 0) {
+        if (CBZ.colliderAdd) CBZ.colliderAdd(col);
+        else { CBZ.colliders.push(col); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+      }
       cab._cockpitColOn = true;
-      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     }
     // door-arc owns the solid state: >half-shut leaf is solid, an opened leaf
     // parks the collider's y-band above everyone (matches the soft-clamp gate).

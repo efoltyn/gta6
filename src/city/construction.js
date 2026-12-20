@@ -121,11 +121,15 @@
   function arenaRoot() { const A = CBZ.city && CBZ.city.arena; return (A && A.root) || null; }
   function teardown() {
     if (LIVE.group && LIVE.group.parent) LIVE.group.parent.remove(LIVE.group);
-    for (let i = 0; i < LIVE.cols.length; i++) {
-      const k = CBZ.colliders ? CBZ.colliders.indexOf(LIVE.cols[i]) : -1;
-      if (k >= 0) CBZ.colliders.splice(k, 1);
+    if (LIVE.cols.length && CBZ.colliderRemoveMany) {
+      CBZ.colliderRemoveMany(LIVE.cols);
+    } else {
+      for (let i = 0; i < LIVE.cols.length; i++) {
+        const k = CBZ.colliders ? CBZ.colliders.indexOf(LIVE.cols[i]) : -1;
+        if (k >= 0) CBZ.colliders.splice(k, 1);
+      }
+      if (CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
     }
-    if (CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
     LIVE.group = null; LIVE.meshes = []; LIVE.cols = []; LIVE.posts = []; LIVE.builtFor = null;
     if (CBZ.debris) CBZ.debris.clear("border-wall");     // a rebuild re-lays the breached rubble
   }
@@ -152,7 +156,7 @@
       grp.add(rib);
     }
     const col = { minX: P.x - SEG_T / 2, maxX: P.x + SEG_T / 2, minZ: seg.z - (SEG_LEN - 0.4) / 2, maxZ: seg.z + (SEG_LEN - 0.4) / 2, y0: floorY, y1: floorY + h, ref: m };
-    CBZ.colliders.push(col);
+    if (CBZ.colliderAdd) CBZ.colliderAdd(col); else CBZ.colliders.push(col);
     LIVE.cols.push(col);
     return { i: i, mesh: m, cap: cap, col: col, hp: SEG_HP, z: seg.z, floorY: floorY, h: h };
   }
@@ -201,6 +205,7 @@
       root.add(LIVE.group);
       LIVE.builtFor = root;
     }
+    const addedCols = LIVE.meshes.length;
     for (let i = LIVE.meshes.length; i < S.built && i < P.segs.length; i++) {
       const rec = segMesh(i, P.segs[i]);
       if (rec) {
@@ -217,7 +222,7 @@
         if (!have) manGap(k, P.gaps[k]);
       }
     }
-    if (CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
+    if (LIVE.meshes.length > addedCols && !CBZ.colliderAdd && CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
   }
   function applyBreach(rec, blast) {
     // THE WALL BREAKS INTO ITS OWN CONCRETE. The top 70% of the section (and
@@ -245,8 +250,11 @@
     rec.mesh.scale.y = 0.3;
     rec.mesh.position.y = rec.floorY + (rec.h * 0.3) / 2;
     if (rec.cap) rec.cap.visible = false;
-    const k = CBZ.colliders ? CBZ.colliders.indexOf(rec.col) : -1;
-    if (k >= 0) CBZ.colliders.splice(k, 1);
+    if (CBZ.colliderRemove) CBZ.colliderRemove(rec.col);
+    else {
+      const k = CBZ.colliders ? CBZ.colliders.indexOf(rec.col) : -1;
+      if (k >= 0) CBZ.colliders.splice(k, 1);
+    }
     rec.hp = 0;
   }
   function repairSeg(rec) {
@@ -258,7 +266,10 @@
     rec.mesh.scale.y = 1;
     rec.mesh.position.y = rec.floorY + rec.h / 2;
     if (rec.cap) rec.cap.visible = true;
-    if (CBZ.colliders && CBZ.colliders.indexOf(rec.col) < 0) CBZ.colliders.push(rec.col);
+    if (CBZ.colliders && CBZ.colliders.indexOf(rec.col) < 0) {
+      if (CBZ.colliderAdd) CBZ.colliderAdd(rec.col);
+      else CBZ.colliders.push(rec.col);
+    }
     rec.hp = SEG_HP;
   }
 
@@ -294,7 +305,7 @@
       if (rec.hp <= 0) {
         S.breached[rec.i] = 1;
         applyBreach(rec, { x: x, z: z });
-        if (CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
+        if (!CBZ.colliderRemove && CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
         news("A section of the border wall is blown open in the Saltlands.");
       }
     }

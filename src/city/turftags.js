@@ -113,33 +113,41 @@
   // Gather visible rendered solid meshes under arena root (including instanced &
   // batched dressed pilasters, storefront surrounds, and masonry cladding) whose
   // bounds can overlap this building's front face.
-  function gatherFacadeMeshes(root, f) {
+  function gatherFacadeMeshes(root, f, b) {
     const out = [];
     if (!root) return out;
     const rad = f.half + 3.0;
+    const bGrp = b && b.group;
     _tagPt.set(f.mx, 2.0, f.mz);
-    // Only the city near this wall is walked: a top-level group whose cached
-    // world sphere (core/viewscope.js CBZ.subtreeSphere) lies wholly past the
-    // facade's reach is skipped whole (the rays start 1.45 m out and end 1.25 m
-    // in, so nothing there can be hit). A group with instanced pools or
-    // never-culled meshes in it (loose: its sphere does not bound them), or
-    // one too big or too unsettled to measure (dyn), is walked as before.
+    // Walk only relevant candidates near this building's front face: skip terrain,
+    // vegetation/scenery, crowd, cars, glassPool, and unrelated buildings.
     const kids = root.children, sph = CBZ.subtreeSphere;
     for (let i = 0; i < kids.length; i++) {
-      const k = kids[i], s = sph ? sph(k) : null;
-      if (s && !s.dyn && !s.loose && Math.hypot(s.x - f.mx, s.z - f.mz) > s.r + rad + 1) continue;
+      const k = kids[i], ku = k.userData;
+      if (ku && (ku.terrain || ku.underlay || ku.vegetationLayer || ku.forestBelt || ku.sceneryScale ||
+          ku.waterSurface || ku.debrisRubble || ku.debrisGrit || ku.glassPool)) continue;
+      const kn = k.name || "";
+      if (kn === "city-crowd" || kn === "car-instances" || kn === "world-sea" ||
+          kn.indexOf("continent") === 0 || kn.indexOf("metro-") === 0 || kn.indexOf("highway") === 0) continue;
+      if (ku && ku.bld && b && ku.bld !== b) continue;
+      const s = sph ? sph(k) : null;
+      if (s && !s.dyn && (!s.loose || k !== bGrp) && s.r < 1e6 && Math.hypot(s.x - f.mx, s.z - f.mz) > s.r + rad + 1) continue;
       k.traverse(visit);
     }
     return out;
     function visit(o) {
       if (!o || !o.isMesh || !o.visible || o._bulletHole) return;
       const u = o.userData;
-      if (u && (u.decal || u.goreDecal || u.noHit || u.transient || u.fx || u.roadPaint || u.worldSpacePool === "cityGlassTeeth" || u.worldSpacePool === "houseNumbers")) return;
+      if (u && (u.decal || u.goreDecal || u.noHit || u.transient || u.fx || u.roadPaint ||
+          u.terrain || u.underlay || u.vegetationLayer || u.forestBelt || u.sceneryScale ||
+          u.waterSurface || u.debrisRubble || u.debrisGrit || u.glassPool ||
+          u.worldSpacePool === "cityGlassTeeth" || u.worldSpacePool === "houseNumbers")) return;
+      if (u && u.bld && b && u.bld !== b) return;
       const geo = o.geometry;
       if (!geo || !geo.attributes || !geo.attributes.position) return;
       if (o.isInstancedMesh) {
-        // InstancedMesh geometry boundingSphere is only the unit proto at origin;
-        // use instance boundingSphere if computed, otherwise include so raycast checks instances.
+        const nm = o.name || "";
+        if (!(u && (u.masonryPool || u.localInst)) && nm.indexOf("masonryPool") !== 0 && nm.indexOf("localinst") !== 0) return;
         if (o.boundingSphere && o.boundingSphere.center.distanceTo(_tagPt) > o.boundingSphere.radius + rad) return;
       } else {
         if (!geo.boundingSphere) geo.computeBoundingSphere();
@@ -171,12 +179,12 @@
     for (let k = 0; k < groups.length; k++) { const G = groups[k]; if (i >= G.start && i < G.start + G.count) return G.materialIndex || 0; }
     return 0;
   }
-  function facadeTris(root, f) {
+  function facadeTris(root, f, b) {
     const ex = Math.abs(f.tx) * (f.half + 3) + Math.abs(f.ox) * 3.2;
     const ez = Math.abs(f.tz) * (f.half + 3) + Math.abs(f.oz) * 3.2;
     _fb.x0 = f.mx - ex; _fb.x1 = f.mx + ex; _fb.z0 = f.mz - ez; _fb.z1 = f.mz + ez; _fb.y0 = -3; _fb.y1 = 10;
     const T = { p: [], o: [], mi: [], side: [] };
-    const meshes = gatherFacadeMeshes(root, f);
+    const meshes = gatherFacadeMeshes(root, f, b);
     for (let mi = 0; mi < meshes.length; mi++) {
       const o = meshes[mi], g = o.geometry, pos = g.attributes.position, idx = g.index;
       try {
@@ -186,9 +194,17 @@
         const n = idx ? idx.count : pos.count;
         if (pos.isInterleavedBufferAttribute ? !pos.data || !pos.data.array.length : !pos.array || pos.array.length < pos.count * pos.itemSize) continue;
         const reps = o.isInstancedMesh ? o.count : 1;
+        const imArr = o.isInstancedMesh && o.instanceMatrix && o.instanceMatrix.array;
+        const wme = o.matrixWorld && o.matrixWorld.elements;
         if (o.isInstancedMesh && !g.boundingSphere) g.computeBoundingSphere();
+        const protoR = o.isInstancedMesh && g.boundingSphere ? g.boundingSphere.radius + 8 : 16;
         for (let k = 0; k < reps; k++) {
           if (o.isInstancedMesh) {
+            if (imArr && wme) {
+              const q = k * 16;
+              const ix = imArr[q + 12] + wme[12], iz = imArr[q + 14] + wme[14];
+              if (ix + protoR < _fb.x0 || ix - protoR > _fb.x1 || iz + protoR < _fb.z0 || iz - protoR > _fb.z1) continue;
+            }
             o.getMatrixAt(k, _tagIM); _fm.multiplyMatrices(o.matrixWorld, _tagIM);
             if (g.boundingSphere) {
               _tagSph.copy(g.boundingSphere).applyMatrix4(_fm);
@@ -298,7 +314,7 @@
   }
 
   function findSolidSpot(root, b, f, key) {
-    const tris = facadeTris(root, f);
+    const tris = facadeTris(root, f, b);
     const side = (hash(key) & 1) ? 1 : -1;
     const scales = [1.0, 0.74, 0.56];
     const door = b && b.door;
@@ -431,6 +447,7 @@
     t -= dt || 0;
     const P = CBZ.player;
     if (!P || !P.pos) return;
+    if (P._aircraft || (P.driving && P._vehicle && Math.hypot(P._vehicle.vx || 0, P._vehicle.vz || 0) > 15)) return;
     const moved = Math.hypot(P.pos.x - lastX, P.pos.z - lastZ) > 8;
     if (!dirty && !moved && t > 0) return;
     if (!dirty && !moved) { t = 2; refresh(); return; }

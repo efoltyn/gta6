@@ -1363,7 +1363,7 @@
       }
       const dx = P.pos.x - S.cx, dz = P.pos.z - S.cz;
       const d2 = dx * dx + dz * dz;
-      const skipDress = !!(P._aircraft || P.pos.y > 25 || (P.driving && Math.abs(P.speed || 0) > 14));
+      const skipDress = !!(P._aircraft || P.driving || P.pos.y > 25);
       if (!S.dressed && !skipDress && d2 < DRESS_R * DRESS_R && (CBZ.storeFixtureKit && CBZ.cityComposableSpec && econ())) dress(S);
       else if (UNDRESS_R && S.dressed && d2 > UNDRESS_R * UNDRESS_R && HELD.store !== S) undress(S);
       // The racks may ONLY render when the player is actually INSIDE the store

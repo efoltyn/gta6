@@ -107,9 +107,9 @@
   // Live rigid bodies at once. Pieces freeze fast, so this is a burst budget.
   const LIVE_CAP = PHONE ? 36 : TABLET ? 64 : 140;
   // Frozen pieces kept as merged rubble (oldest, farthest evicted first).
-  const STATIC_CAP = PHONE ? 500 : TABLET ? 900 : 2400;
-  const GRIT_CAP = PHONE ? 200 : TABLET ? 340 : 680;      // chips, all variants
-  const DUST_CAP = PHONE ? 260 : TABLET ? 420 : 800;       // dust motes
+  const STATIC_CAP = PHONE ? 180 : TABLET ? 900 : 2400;
+  const GRIT_CAP = PHONE ? 140 : TABLET ? 340 : 680;      // chips, all variants
+  const DUST_CAP = PHONE ? 160 : TABLET ? 420 : 800;       // dust motes
   const GLINT_CAP = PHONE ? 140 : TABLET ? 240 : 420;      // sparkling glass micro-glints
   const PER_CALL_CAP = PHONE ? 14 : TABLET ? 24 : 44;      // pieces per shatter
   /* ---- ONE SET OF GRAVITIES (CBZ.PHYS) -----------------------------------
@@ -2825,8 +2825,8 @@
     stone: { n: 4, mat: "stone", make: stoneGeo, cap: Math.floor(GRIT_CAP * 0.32 / 4), rest: 0.3, e: 0.25, jit: 1, beta: 0.006 },
     clod:  { n: 4, mat: "stone", make: clodGeo, cap: Math.floor(GRIT_CAP * 0.36 / 4), rest: 0.18, e: 0.1, jit: 1, beta: 0.008 },
     flake: { n: 2, mat: "stone", make: flakeGeo, cap: Math.floor(GRIT_CAP * 0.12 / 2), rest: 0.03, e: 0.05, jit: 1, flat: true, drag: 2.6, beta: 0.1 },
-    shard: { n: 6, mat: "glass", make: chipGeo, cap: PHONE ? 36 : TABLET ? 72 : 160, rest: 0.012, e: 0.24, jit: 1, flat: true, drag: 0.32, beta: 0.025 },
-    cube:  { n: 4, mat: "glass", make: cubeGeo, cap: PHONE ? 44 : TABLET ? 88 : 200, rest: 0.032, e: 0.28, jit: [0.60, 1.38], flat: false, drag: 0.18, beta: 0.014 },
+    shard: { n: 6, mat: "glass", make: chipGeo, cap: PHONE ? 24 : TABLET ? 72 : 160, rest: 0.012, e: 0.24, jit: 1, flat: true, drag: 0.32, beta: 0.025 },
+    cube:  { n: 4, mat: "glass", make: cubeGeo, cap: PHONE ? 28 : TABLET ? 88 : 200, rest: 0.032, e: 0.28, jit: [0.60, 1.38], flat: false, drag: 0.18, beta: 0.014 },
     plank: { n: 2, mat: "stone", make: plankGeo, cap: Math.floor(GRIT_CAP * 0.12 / 2), rest: 0.06, e: 0.2, jit: [0.7, 1.3], flat: true, drag: 0.05, beta: 0.012 },
     plate: { n: 4, mat: "metal", make: plateGeo, cap: Math.max(8, Math.round(36 * PART_K)), rest: 0.05, e: 0.3, jit: [0.55, 1.35], flat: true, drag: 0.03, beta: 0.09 },
     link:  { n: 1, mat: "metal", make: linkGeo, cap: Math.max(16, Math.round(90 * PART_K)), rest: 0.07, e: 0.3, jit: [0.97, 1.03], flat: true },

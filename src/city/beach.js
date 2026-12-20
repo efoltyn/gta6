@@ -848,8 +848,11 @@
           const pool = pools[p.pool];
           pool.t.setMatrixAt(p.slot, zero); pool.c.setMatrixAt(p.slot, zero);
           pool.t.instanceMatrix.needsUpdate = pool.c.instanceMatrix.needsUpdate = true;
-          const ci = CBZ.colliders.indexOf(p.col);
-          if (ci >= 0) { CBZ.colliders.splice(ci, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+          if (CBZ.colliderRemove) CBZ.colliderRemove(p.col);
+          else {
+            const ci = CBZ.colliders.indexOf(p.col);
+            if (ci >= 0) { CBZ.colliders.splice(ci, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+          }
           const M = palmMatrices(p, pool.tg);
           const mid = p.y - 0.3 + (p.h + 0.3) / 2;
           const grp = new THREE.Group();

@@ -63,6 +63,7 @@
   let exSeen = null;               // Uint8Array — has this entry ever been measured
   const exList = [];               // per-call survivors handed to the real raycast
   let cells = new Map();           // cellKey -> int[] blocker indices
+  const _cellPool = [];
   let stamps = null;               // Uint32Array dedupe stamps
   let stamp = 0;
   let gx0 = 0, gz0 = 0;            // grid origin (cell coords offset)
@@ -129,7 +130,7 @@
       for (let cz = cz0; cz <= cz1; cz++) {
         const k = cx * 100003 + cz;
         let arr = cells.get(k);
-        if (!arr) { arr = []; cells.set(k, arr); }
+        if (!arr) { arr = _cellPool.length ? _cellPool.pop() : []; cells.set(k, arr); }
         arr.push(j);
       }
     }
@@ -171,15 +172,37 @@
   // whole-grid rebuild.
   const SPARE = 1024;
   let capN = 0;
+  function ensureCap(need) {
+    if (need <= capN) return;
+    const cap = need + SPARE;
+    const grow = function (src, Ctor) {
+      const dst = new Ctor(cap);
+      if (src) dst.set(src.subarray(0, n));
+      return dst;
+    };
+    minX = grow(minX, Float64Array); minY = grow(minY, Float64Array); minZ = grow(minZ, Float64Array);
+    maxX = grow(maxX, Float64Array); maxY = grow(maxY, Float64Array); maxZ = grow(maxZ, Float64Array);
+    stamps = grow(stamps, Uint32Array);
+    capN = cap;
+  }
+  function recycleCells() {
+    if (cells.size) {
+      cells.forEach(function (a) { a.length = 0; if (_cellPool.length < 16384) _cellPool.push(a); });
+      cells.clear();
+    }
+  }
   function build(blk) {
-    builtFor = blk; builtLen = blk.length; dirty = false; buildId++;
-    n = 0; objs.length = 0; exact.length = 0; cells = new Map();
+    builtFor = blk; builtLen = blk.length; builtTail = builtLen > 0 ? blk[builtLen - 1] : null; dirty = false; buildId++;
+    n = 0; objs.length = 0; exact.length = 0; recycleCells();
     let need = 0;
     for (let i = 0; i < blk.length; i++) need += boxCount(blk[i]);
-    const cap = need + SPARE;
-    capN = cap;
-    minX = new Float64Array(cap); minY = new Float64Array(cap); minZ = new Float64Array(cap);
-    maxX = new Float64Array(cap); maxY = new Float64Array(cap); maxZ = new Float64Array(cap);
+    if (need > capN || !minX) {
+      const cap = need + SPARE;
+      capN = cap;
+      minX = new Float64Array(cap); minY = new Float64Array(cap); minZ = new Float64Array(cap);
+      maxX = new Float64Array(cap); maxY = new Float64Array(cap); maxZ = new Float64Array(cap);
+      stamps = new Uint32Array(cap);
+    }
     for (let i = 0; i < blk.length; i++) {
       const m = blk[i];
       if (!m || !m.geometry) continue;
@@ -188,11 +211,38 @@
       if (!gridOk(m)) { exact.push(m); continue; }
       fileGrid(m);
     }
-    stamps = new Uint32Array(cap);
     stamp = 0;
-    exAabb = new Float64Array(exact.length * 6);
-    exMat = new Float64Array(exact.length * 16);
-    exSeen = new Uint8Array(exact.length);
+    if (!exAabb || exAabb.length < exact.length * 6) exAabb = new Float64Array(Math.max(exact.length, 64) * 6);
+    if (!exMat || exMat.length < exact.length * 16) exMat = new Float64Array(Math.max(exact.length, 64) * 16);
+    if (!exSeen || exSeen.length < exact.length) exSeen = new Uint8Array(Math.max(exact.length, 64));
+    else exSeen.fill(0, 0, exact.length);
+    CBZ.losGridStats = { blockers: blk.length, gridded: n, exact: exact.length, cells: cells.size };
+  }
+  let builtTail = null;
+  function appendTail(blk) {
+    let extra = 0;
+    for (let i = builtLen; i < blk.length; i++) extra += boxCount(blk[i]);
+    ensureCap(n + extra);
+    const prevEx = exact.length;
+    for (let i = builtLen; i < blk.length; i++) {
+      const m = blk[i];
+      if (!m || !m.geometry) continue;
+      if (m._losBoxes) { fileBoxes(m); continue; }
+      m.updateWorldMatrix(true, false);
+      if (!gridOk(m)) { exact.push(m); continue; }
+      fileGrid(m);
+    }
+    if (exact.length > prevEx) {
+      if (!exAabb || exAabb.length < exact.length * 6) {
+        const na = new Float64Array(exact.length * 6); if (exAabb) na.set(exAabb.subarray(0, prevEx * 6)); exAabb = na;
+        const nm = new Float64Array(exact.length * 16); if (exMat) nm.set(exMat.subarray(0, prevEx * 16)); exMat = nm;
+        const ns = new Uint8Array(exact.length); if (exSeen) ns.set(exSeen.subarray(0, prevEx)); exSeen = ns;
+      } else {
+        exSeen.fill(0, prevEx, exact.length);
+      }
+    }
+    builtLen = blk.length;
+    builtTail = builtLen > 0 ? blk[builtLen - 1] : null;
     CBZ.losGridStats = { blockers: blk.length, gridded: n, exact: exact.length, cells: cells.size };
   }
 
@@ -363,7 +413,11 @@
     if (!(CBZ.CONFIG && CBZ.CONFIG.LOS_GRID) || blk !== CBZ.losBlockers) {
       return raycaster.intersectObjects(blk, false);
     }
-    if (dirty || blk !== builtFor || blk.length !== builtLen) build(blk);
+    if (dirty || blk !== builtFor) build(blk);
+    else if (blk.length !== builtLen) {
+      if (blk.length > builtLen && (builtLen === 0 || blk[builtLen - 1] === builtTail)) appendTail(blk);
+      else build(blk);
+    }
     const o = raycaster.ray.origin, d = raycaster.ray.direction;
     const near = raycaster.near || 0;
     const far = (raycaster.far == null || raycaster.far === Infinity) ? 1e6 : raycaster.far;
@@ -430,8 +484,8 @@
      (memscope --isles --travel --in-jet: ~130 MB). A teardown that took a
      batch of blockers out calls this; the next cast rebuilds, as dirty did. */
   CBZ.losGridRelease = function () {
-    dirty = true; builtFor = null; builtLen = 0;
-    n = 0; objs.length = 0; exact.length = 0; cells = new Map();
+    dirty = true; builtFor = null; builtLen = 0; builtTail = null;
+    n = 0; objs.length = 0; exact.length = 0; recycleCells();
   };
 
   /* REMOVE IN PLACE. A building teardown (city/structural.js hideReal,

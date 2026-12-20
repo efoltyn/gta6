@@ -2675,10 +2675,11 @@ CBZ.addLandmass(function(city){
 CBZ.onUpdate(38.8,function(){
   var P=CBZ.player, g=CBZ.game;
   if(!P||!P.pos||!g||g.mode!=="city"||!CLUBS.length)return;
+  var skipBuild=!!(P._aircraft||P.driving||P.pos.y>25);
   for(var i=0;i<CLUBS.length;i++){
     var lot=CLUBS[i], L=lot._coliseum; if(!L)continue;
     var dx=P.pos.x-lot.cx, dz=P.pos.z-lot.cz, d2=dx*dx+dz*dz;
-    if(!L.group&&!L.failed&&d2<BUILD_R*BUILD_R){ try{build(lot);}catch(e){L.failed=true;} }
+    if(!L.group&&!L.failed&&!skipBuild&&d2<BUILD_R*BUILD_R){ try{build(lot);}catch(e){L.failed=true;} }
     else if(L.group&&d2>FREE_R*FREE_R)free(lot);
   }
 });

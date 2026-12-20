@@ -92,10 +92,14 @@ console.log("-- 1. texfree.js liveCanvas, reuploadable, texDispose");
   eq(cv.width, 1, "texDispose shrunk unshared CanvasTexture width to 1");
   eq(cv.height, 1, "texDispose shrunk unshared CanvasTexture height to 1");
 
-  // MAX_DIM=512 caps 1024x1024 unless _cbzKeepSize=true
+  // MAX_AREA=256*256 & MAX_DIM=512 on phone: caps 1024x1024 -> 256x256 while preserving 512x128 banners and _cbzKeepSize
   const big = e.ctx.document.createElement("canvas"); big.width = 1024; big.height = 1024;
   new e.T.CanvasTexture(big);
-  eq(big.width, 512, "phone MAX_DIM caps 1024x1024 to 512");
+  eq(big.width, 256, "phone MAX_AREA caps 1024x1024 to 256");
+  const banner = e.ctx.document.createElement("canvas"); banner.width = 512; banner.height = 128;
+  new e.T.CanvasTexture(banner);
+  eq(banner.width, 512, "phone preserves 512x128 banner width");
+  eq(banner.height, 128, "phone preserves 512x128 banner height");
   const hero = e.ctx.document.createElement("canvas"); hero.width = 2048; hero.height = 1024; hero._cbzKeepSize = true;
   new e.T.CanvasTexture(hero);
   eq(hero.width, 2048, "_cbzKeepSize preserves hero texture width on phone");

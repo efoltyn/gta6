@@ -3158,9 +3158,12 @@
     // the leaf is free — drop the collider on the very frame it starts to move,
     // so the swing can never trap the player inside its own arc.
     if (v.col && CBZ.colliders) {
-      const i = CBZ.colliders.indexOf(v.col);
-      if (i >= 0) CBZ.colliders.splice(i, 1);
-      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      if (CBZ.colliderRemove) CBZ.colliderRemove(v.col);
+      else {
+        const i = CBZ.colliders.indexOf(v.col);
+        if (i >= 0) CBZ.colliders.splice(i, 1);
+        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      }
     }
     // THE MONEY LEAVES THE LEDGER AND LANDS ON THE FLOOR. take() is the ONE
     // transfer; cashBags.payout() is the ONE physicalisation. This file mints
@@ -3405,12 +3408,15 @@
     if (v._breachReg && CBZ.unregisterBreachTarget) { try { CBZ.unregisterBreachTarget(v._breachReg); } catch (e) {} }
     v._breachReg = null;
     if (v.col && CBZ.colliders) {
-      const k = CBZ.colliders.indexOf(v.col);
-      if (k >= 0) { CBZ.colliders.splice(k, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+      if (CBZ.colliderRemove) CBZ.colliderRemove(v.col);
+      else { const k = CBZ.colliders.indexOf(v.col); if (k >= 0) { CBZ.colliders.splice(k, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
     }
     if (v.jambCols && CBZ.colliders) {
-      for (const jc of v.jambCols) { const k = CBZ.colliders.indexOf(jc); if (k >= 0) CBZ.colliders.splice(k, 1); }
-      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(v.jambCols);
+      else {
+        for (const jc of v.jambCols) { const k = CBZ.colliders.indexOf(jc); if (k >= 0) CBZ.colliders.splice(k, 1); }
+        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      }
     }
     if (v.group && v.group.parent) v.group.parent.remove(v.group);
     if (v.lot && v.lot._vaultRoom === v) v.lot._vaultRoom = null;
@@ -3584,8 +3590,8 @@
     if (sf._breachReg && CBZ.unregisterBreachTarget) { try { CBZ.unregisterBreachTarget(sf._breachReg); } catch (e) {} }
     sf._breachReg = null;
     if (sf.col && CBZ.colliders) {
-      const k = CBZ.colliders.indexOf(sf.col);
-      if (k >= 0) { CBZ.colliders.splice(k, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+      if (CBZ.colliderRemove) CBZ.colliderRemove(sf.col);
+      else { const k = CBZ.colliders.indexOf(sf.col); if (k >= 0) { CBZ.colliders.splice(k, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
     }
     if (sf.group && sf.group.parent) sf.group.parent.remove(sf.group);
     return true;

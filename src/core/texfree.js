@@ -36,18 +36,31 @@
   const MIN_PX = CBZ.deviceClass === "phone" ? 128 * 128 : (MOBILE ? 256 * 256 : 512 * 512);
   const SWEEP_S = MOBILE ? 2 : 3;
   const MAX_DIM = CBZ.deviceClass === "phone" ? 512 : (CBZ.deviceClass === "tablet" ? 2048 : 4096);
+  const MAX_AREA = CBZ.deviceClass === "phone" ? 256 * 256 : Infinity;
   const okWR = typeof WeakRef === "function";
   const tracked = [];                 // WeakRef<CanvasTexture>
   const A = { tracked: 0, freed: 0, freedMB: 0, repaintedAfterFree: 0, names: [], lazyPainted: 0, lazyReleased: 0, capped: 0 };
 
   function giveBack(c) { if (c && !c.isConnected && c.width * c.height > 1) { c.width = 1; c.height = 1; } }
 
+  function cappedDims(w, h, keepSize) {
+    if (keepSize || !(w > 0 && h > 0)) return [w, h];
+    let s = (w > MAX_DIM || h > MAX_DIM) ? (MAX_DIM / Math.max(w, h)) : 1;
+    let dw = Math.max(1, Math.round(w * s)), dh = Math.max(1, Math.round(h * s));
+    if (dw * dh > MAX_AREA) {
+      const as = Math.sqrt(MAX_AREA / (w * h));
+      s = Math.min(s, as);
+      dw = Math.max(1, Math.round(w * s));
+      dh = Math.max(1, Math.round(h * s));
+    }
+    return [dw, dh];
+  }
+
   function capCanvasInPlace(c) {
     if (!c || typeof c.getContext !== "function" || c.isConnected || c._cbzKeepSize) return c;
     const w = c.width | 0, h = c.height | 0;
-    if (w <= MAX_DIM && h <= MAX_DIM) return c;
-    const s = MAX_DIM / Math.max(w, h);
-    const dw = Math.max(1, Math.round(w * s)), dh = Math.max(1, Math.round(h * s));
+    const dims = cappedDims(w, h, false), dw = dims[0], dh = dims[1];
+    if (dw === w && dh === h) return c;
     try {
       const tmp = document.createElement("canvas");
       tmp.width = dw; tmp.height = dh;
@@ -287,9 +300,8 @@
     opts = opts || {};
     const t = new Orig(undefined);          // not Watched: this one frees itself
     t._cbzOwner = CBZ._texOwner || null;
-    const capScale = (!opts.keepSize && (w > MAX_DIM || h > MAX_DIM)) ? (MAX_DIM / Math.max(w, h)) : 1;
-    const dw = capScale < 1 ? Math.max(1, Math.round(w * capScale)) : w;
-    const dh = capScale < 1 ? Math.max(1, Math.round(h * capScale)) : h;
+    const dims = cappedDims(w, h, !!opts.keepSize), dw = dims[0], dh = dims[1];
+    const isCapped = dw < w || dh < h;
     let cv = null, job = null;
     /* A PAINTER MAY BE A GENERATOR (yield between its passes): read .image
        and it runs to the end, as always; t._cbzPaintSteps() is the same
@@ -314,7 +326,7 @@
     };
     const end = function () {
       let c = job.c; job = null;
-      if (capScale < 1 && c && (c.width > dw || c.height > dh)) {
+      if (isCapped && c && (c.width > dw || c.height > dh)) {
         try {
           const out = document.createElement("canvas");
           out.width = dw; out.height = dh;

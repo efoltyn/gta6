@@ -335,6 +335,7 @@
     // a re-run: its last run's world data comes out first (it registers it again)
     if (job.data) { for (const d of job.data) dropItems(d.arr, d.items); job.data = null; }
     if (job.stepI != null) { while (!stepJob(job)) {} return; }                // one in flight: finish it
+    if (job._settleStep != null) return;                                       // steps already finished; caller runs settle(job)
     adoptCapture(job, capture(job, job.fn));
   }
   /* A JOB IN STEPS (CBZ.sliceAt with an array of fns: a cell of apartment
@@ -869,6 +870,7 @@
       if (it && it.return) { try { it.return(); } catch (e) {} }               // (a resumable builder: its `finally`s run)
       adoptCapture(job, A);
     }
+    job._settleStep = null; job._settleG = null;
     // its children first (built ones are freed; queued ones simply leave: the
     // parent's next run queues them again)
     const kids = childrenOf(job);
@@ -1058,7 +1060,10 @@
     job.state = "built";
     if (!inSync && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }
-  function settle(job) {
+  function holdSettle(job) {
+    for (const it of job.objs || []) if (it.parent && it.o && it.o.parent === it.parent) it.parent.remove(it.o);
+  }
+  function settleGroup(job) {
     // LATE CONTENT IS BATCHED LIKE BOOT CONTENT. What the job added under the
     // city root moves into one identity group, and that group gets the same
     // passes the boot world got (core/batch.js merge, local instancing): a
@@ -1067,20 +1072,26 @@
     // that runs during the build is batched with everything else).
     const root = cityRoot();
     if (root && root.userData && root.userData._batched && job.objs && job.objs.length && CBZ.batchStaticUnder && window.THREE) {
-      const mine = job.objs.filter(function (it) { return it.parent === root && it.o.parent === root; });
+      const mine = job.objs.filter(function (it) { return it.parent === root && (!it.o.parent || it.o.parent === root); });
       if (mine.length) {
         const G = new window.THREE.Group();
         G.name = "stream-job"; G.userData.streamJob = true;
         if (isAirLandmark(job)) G.userData.keepFar = true;
-        root.add(G);
-        for (const it of mine) { root.remove(it.o); G.add(it.o); }
-        try { CBZ.batchStaticUnder(G); } catch (e) { console.error("[stream batch " + (job.name || "?") + "]", e); }
-        try { if (CBZ.instanceStaticUnder) CBZ.instanceStaticUnder(G); } catch (e) {}
+        for (const it of mine) { if (it.o.parent) it.o.parent.remove(it.o); G.add(it.o); }
+        job._settleG = G;
         job.objs = job.objs.filter(function (it) { return mine.indexOf(it) < 0; });
         job.objs.push({ o: G, parent: root });
+        try { CBZ.batchStaticUnder(G); } catch (e) { console.error("[stream batch " + (job.name || "?") + "]", e); }
       }
     }
+  }
+  function settleInstAndSpill(job) {
+    const G = job._settleG;
+    job._settleG = null;
+    if (G) { try { if (CBZ.instanceStaticUnder) CBZ.instanceStaticUnder(G); } catch (e) {} }
     if (job.spill == null) { try { measureSpill(job); } catch (e) {} }
+  }
+  function settleFreeze(job) {
     for (const it of job.objs || []) {
       // a builder's cached geometry may have been packed away with a job
       // parked earlier (packing only sees what the scene draws at the time):
@@ -1088,10 +1099,34 @@
       try { expandTree(it.o); } catch (e) {}
       try { CBZ.freeStaticArrays(it.o); } catch (e) {}
       try { if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(it.o); } catch (e) {}
+    }
+  }
+  function settleAttach(job) {
+    for (const it of job.objs || []) {
+      if (it.parent && it.o && !it.o.parent) it.parent.add(it.o);
       try { if (CBZ.shaderQueue) CBZ.shaderQueue(it.o, { full: true }); } catch (e) {}
       try { if (CBZ.farcullAdopt) CBZ.farcullAdopt(it.o); } catch (e) {}
       try { if (CBZ.metroBuiltOnAttach) CBZ.metroBuiltOnAttach(it.o); } catch (e) {}
     }
+    job._settleStep = null;
+    job._settleG = null;
+    job.state = "built";
+  }
+  function settleStep(job) {
+    const s = job._settleStep | 0;
+    job.state = "building";
+    if (s === 0) { settleGroup(job); job._settleStep = 1; return false; }
+    if (s === 1) { settleInstAndSpill(job); job._settleStep = 2; return false; }
+    if (s === 2) { settleFreeze(job); job._settleStep = 3; return false; }
+    settleAttach(job);
+    return true;
+  }
+  function settle(job) {
+    const s = job._settleStep != null ? (job._settleStep | 0) : 0;
+    if (s <= 0) settleGroup(job);
+    if (s <= 1) settleInstAndSpill(job);
+    if (s <= 2) settleFreeze(job);
+    settleAttach(job);
   }
 
   /* ---- ONE COPY OF STATIC GEOMETRY, NOT TWO -------------------------------
@@ -1155,7 +1190,7 @@
               n++;
             }
           }
-        } else if (cands && !subDyn && !mv && !u.carveable && !g._shared && !(g.userData && g.userData._shared) &&
+        } else if (cands && !subDyn && !mv && !u.carveable &&
                    !g._cbzRoom && !o._cbzInterior && !g._cbzNoDraw && !g._cbzFreed &&
                    !(g.morphAttributes && Object.keys(g.morphAttributes).length)) {
           cands.push(o);
@@ -1166,20 +1201,11 @@
     }
     visit(root, false, false);
     if (cands && cands.length) {
-      const losSet = new Set(CBZ.losBlockers || []);
-      const refSet = new Set();
-      const cols = CBZ.colliders;
-      if (cols) for (let i = 0; i < cols.length; i++) { const c = cols[i]; if (c && c.ref) refSet.add(c.ref); }
       for (let i = 0; i < cands.length; i++) {
-        const o = cands[i], g = o.geometry, u = o.userData || {};
+        const o = cands[i], g = o.geometry;
         if (!g.boundingBox) try { g.computeBoundingBox(); } catch (e) {}
         if (!g.boundingSphere) try { g.computeBoundingSphere(); } catch (e) {}
-        const keepPosIdx = o.visible === false || o._cbzBatchHidden || (geoRefs.get(g) || 0) > 1 ||
-          losSet.has(o) || refSet.has(o) || !!(u.bld || u._batchTop || u.terrain || u.worldSurface ||
-          u.roadSurface || u.runway || u.platform || u.collider);
-        n += CBZ.gpuOnlyAttrs(g, keepPosIdx
-          ? ["normal", "color", "uv", "uv2"]
-          : ["position", "index", "normal", "color", "uv", "uv2"]);
+        n += CBZ.gpuOnlyAttrs(g, ["normal", "color", "uv", "uv2"]);
       }
     }
     return n;
@@ -1339,8 +1365,8 @@
      done at once, whatever the budget: nothing may assemble itself in view.
      A job always finishes once started (builders are not resumable), so a
      frame starts a second job only while it is under its share. */
-  const HYST = 250;                 // park only this far past the keep circle
-  const FREE_DIST = CBZ.deviceClass === "phone" ? 400 : 700;            // ... and free it outright this far past it
+  const HYST = CBZ.deviceClass === "phone" ? 160 : 250;                 // park only this far past the keep circle
+  const FREE_DIST = CBZ.deviceClass === "phone" ? 280 : 700;            // ... and free it outright this far past it
   // (the old tick's own throughput, 6 / 16 ms ten times a second: content
   // arrives when it always did, only no longer in one frame of six. 200 ms/s
   // built ~25% more per second and drew ~29% more calls from the phone's
@@ -1385,14 +1411,25 @@
     const t0 = performance.now();
     if (j.state === "parked") { unpark(j); const ms = performance.now() - t0; CBZ.streamStats.ms.unpark += ms; slowNote(j, "unpark", ms); return true; }
     if (inSteps(j) && !urgent) {
-      // a job in steps: one step now, the rest on the next frames
-      const done = stepJob(j);
-      if (done) { settle(j); noteAdd(j, "build"); }
+      if (j._settleStep != null) {
+        const done = settleStep(j);
+        if (done) noteAdd(j, "build");
+        const ms = performance.now() - t0;
+        CBZ.streamStats.ms.build += ms; slowNote(j, done ? "settle-end" : "settle", ms);
+        if (!done) return false;
+        CBZ.streamStats.lastJobMs = Math.round(j.ms); CBZ.streamStats.maxJobMs = Math.max(CBZ.streamStats.maxJobMs, Math.round(j.ms));
+        return true;
+      }
+      // a job in steps: one step now, then settle in steps on subsequent frames
+      const doneStep = stepJob(j);
       const ms = performance.now() - t0;
-      CBZ.streamStats.ms.build += ms; slowNote(j, done ? "step+settle" : "step", ms);
-      if (!done) return false;
-      CBZ.streamStats.lastJobMs = Math.round(j.ms); CBZ.streamStats.maxJobMs = Math.max(CBZ.streamStats.maxJobMs, Math.round(j.ms));
-      return true;
+      CBZ.streamStats.ms.build += ms; slowNote(j, "step", ms);
+      if (doneStep) {
+        holdSettle(j);
+        j._settleStep = 0;
+        j.state = "building";
+      }
+      return false;
     }
     runCaptured(j); settle(j); noteAdd(j, urgent ? "build!" : "build");
     const ms = performance.now() - t0;
@@ -1481,24 +1518,30 @@
       if (j.state === "built") continue;           // a parent's run built it inline
       if (force) { while (!bringIn(j, false)) {} continue; }
       const sp = spillOf(j), Vs = (VIEW + sp) * (VIEW + sp), Ss = (SOON + sp) * (SOON + sp);
-      if (VIEW > 0 && !EYE.airborne && !inAircraft && (jobDist(j, EYE.x, EYE.z) < Vs || jobDist(j, P.pos.x, P.pos.z) < Vs)) {
+      const isHold = held(j);
+      if (!isHold && VIEW > 0 && !EYE.airborne && !inAircraft && (jobDist(j, EYE.x, EYE.z) < Vs || jobDist(j, P.pos.x, P.pos.z) < Vs)) {
+        if (inSteps(j) && CFG.STREAM_URGENT_STEPS !== false) {
+          if (!stepping || stepping === j) {
+            if (urgentDone === 0 || performance.now() - urgentStart < URGENT_BUDGET_MS) {
+              j._urgent = true;
+              let done = false;
+              do done = bringIn(j, false); while (!done && performance.now() - urgentStart < URGENT_BUDGET_MS);
+              stepping = done ? null : j;
+              if (!done) soon = true;
+              CBZ.streamStats.urgentSteps = (CBZ.streamStats.urgentSteps || 0) + 1;
+              urgentDone++;
+            } else {
+              urgentOverflow.push(j);
+              soon = true;
+            }
+          } else {
+            urgentOverflow.push(j);
+            soon = true;
+          }
+          continue;
+        }
         if (urgentDone === 0 || performance.now() - urgentStart < URGENT_BUDGET_MS) {
-          /* IN VIEW, AND IN STEPS: it starts now and takes every frame's whole
-             share until it stands, and it is held out of the scene until it
-             does, so what the player sees is the same block arriving whole a
-             few frames later instead of the game stopping for all of it
-             ("build!" homes 0,-4: 107 ms in one frame on the phone profile).
-             Only one job can be in steps: with another in flight this one is
-             built at once, as every in-view job used to be.
-             CONFIG.STREAM_URGENT_STEPS = false is that old rule for all. */
-          if (inSteps(j) && (!stepping || stepping === j) && CFG.STREAM_URGENT_STEPS !== false) {
-            j._urgent = true;
-            let done = false;
-            do done = bringIn(j, false); while (!done && performance.now() - urgentStart < URGENT_BUDGET_MS);
-            stepping = done ? null : j;
-            if (!done) soon = true;
-            CBZ.streamStats.urgentSteps = (CBZ.streamStats.urgentSteps || 0) + 1;
-          } else bringIn(j, true);
+          bringIn(j, true);
           urgentDone++;
         } else {
           urgentOverflow.push(j);

@@ -702,7 +702,7 @@
   //   streamer empties when it frees the job (CBZ.streamBus).
   // ========================================================================
   if (CBZ.CONFIG && CBZ.CONFIG.FORT_TROOP_PACE == null) CBZ.CONFIG.FORT_TROOP_PACE = true;
-  const GAR = { root: null, troops: [], specs: [], next: -1, token: null };
+  const GAR = { root: null, base: null, troops: [], specs: [], next: -1, token: null };
   const STANDING = [];
   const FORT_INTERIORS = [];
   if (CBZ.streamBus) {
@@ -746,7 +746,7 @@
       if (CBZ.cityDespawnPed) { try { CBZ.cityDespawnPed(t); } catch (e) {} }
     }
     garrisonWork.left += T.length;
-    T.length = 0; GAR.specs = []; GAR.next = -1; GAR.token = null;
+    T.length = 0; GAR.specs = []; GAR.next = -1; GAR.token = null; GAR.base = null;
     FORT_INTERIORS.length = 0;
   }
   const garrisonWork = { spawned: 0, left: 0, ticks: 0 };
@@ -755,6 +755,11 @@
     if (g && g.mode !== "city") return;
     if (!GAR.token) return;
     if (!fortStands()) { garrisonLeave(); return; }
+    if (GAR.base && GAR.root) {
+      let p = GAR.base;
+      while (p && p !== GAR.root) p = p.parent;
+      if (!p) return;
+    }
     if (FORT_INTERIORS.length) {
       const PL0 = CBZ.player;
       if (PL0 && PL0.pos && Math.hypot(PL0.pos.x - CEN_X, PL0.pos.z - CEN_Z) < 220) {
@@ -1128,7 +1133,7 @@
     //   rest of the parade rank by rank.
     // ========================================================================
     if (GAR.token) { const k = STANDING.indexOf(GAR.token); if (k >= 0) STANDING.splice(k, 1); }
-    GAR.root = root; GAR.troops = []; GAR.specs = []; GAR.next = -1;
+    GAR.root = root; GAR.base = BASE; GAR.troops = []; GAR.specs = []; GAR.next = -1;
     GAR.token = { build: FLEET.gen };
     STANDING.push(GAR.token);
     CBZ.cityMilitaryPersonnel = GAR.troops;

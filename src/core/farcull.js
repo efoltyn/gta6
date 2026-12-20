@@ -54,9 +54,9 @@
      radius, inside the fog). Only geometry marked _evictable (core/batch.js's
      merged meshes: each owned by exactly one mesh) and only while its CPU
      arrays are there to bring it back. */
-  const EVICT = 220;
+  const EVICT = CBZ.deviceClass === "phone" ? 80 : 220;
   const evicted = new WeakSet();
-  const _evStats = { groups: 0, geos: 0 };
+  const _evStats = { groups: 0, geos: 0, compacted: 0 };
   CBZ.farcullEvictStats = _evStats;
   function evict(o) {
     evicted.add(o); _evStats.groups++;
@@ -64,7 +64,13 @@
       if (!c.isMesh || c.isInstancedMesh) return;
       const g = c.geometry;
       if (!g || !g._evictable || !g.attributes || !g.attributes.position) return;
-      if (!g.attributes.position._cbzUploaded) return;          // never on the GPU
+      if (!g.attributes.position._cbzUploaded) {
+        if (CBZ.isMobileDevice && CBZ.geoReuploadable && CBZ.geoReuploadable(g) && CBZ.geoCompactOwned) {
+          CBZ.geoCompactOwned(g);
+          _evStats.compacted++;
+        }
+        return;
+      }
       if (CBZ.geoReuploadable && !CBZ.geoReuploadable(g)) {
         // GPU-ONLY (its arrays were dropped after upload): read back ASYNC
         // (core/batch.js: fenced, one per frame), packed, then released.
@@ -635,7 +641,14 @@
       // is still fine — hidden is hidden.
       if (evicted.has(o) && CBZ.geoExpandAll) {
         // a packed eviction comes back to full size before it can draw
-        o.traverse(function (c) { const g = c.geometry; if (g && g._cbzNoDraw) CBZ.geoExpandAll(g); });
+        o.traverse(function (c) {
+          const g = c.geometry;
+          if (!g) return;
+          const a = g.attributes;
+          if (g._cbzNoDraw || (a && ((a.position && a.position._cbzQ) || (a.normal && a.normal._cbzQn)))) {
+            CBZ.geoExpandAll(g);
+          }
+        });
       }
       if (hidByUs.has(o) && !isCullDown(o)) {
         o.visible = true;

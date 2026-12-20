@@ -1036,7 +1036,7 @@
       if (shoreAt && city.mapTerrain && city.mapTerrain.bounds) {
         const mb = city.mapTerrain.bounds;
         seaLandBounds.set(mb.minX, mb.minZ, mb.maxX, mb.maxZ);
-        const MS = 640;
+        const MS = CBZ.deviceClass === "phone" ? 384 : 640;
         const mask = new Uint8Array(MS * MS * 4);
         const sgn = new Float32Array(MS * MS);
         for (let mz = 0; mz < MS; mz++) {
@@ -1105,6 +1105,7 @@
         seaLandMaskTex.magFilter = seaLandMaskTex.minFilter = THREE.LinearFilter;
         seaLandMaskTex.generateMipmaps = false;
         seaLandMaskTex.needsUpdate = true;
+        if (CBZ.deviceClass === "phone" && CBZ.freeDataAfterUpload) CBZ.freeDataAfterUpload(seaLandMaskTex);
         CBZ.citySeaFieldTexture = seaLandMaskTex;
         CBZ.citySeaFieldBounds = seaLandBounds;
       }
