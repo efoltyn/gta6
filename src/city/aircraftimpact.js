@@ -427,8 +427,13 @@
     }
     return false;
   }
+  // (both searches below walked every collider in the city per call; they
+  // read the grid cells round the point instead, in the array's own order, so
+  // the first box that qualifies is the same box: systems/physics.js
+  // collidersNearOrdered, tools/impact-scan-check.mjs)
+  const _scanCols = [];
   function facadeAt(x, y, z) {
-    const cols = CBZ.colliders || [];
+    const cols = CBZ.collidersNearOrdered ? CBZ.collidersNearOrdered(x, z, 0.01, _scanCols) : (CBZ.colliders || []);
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i];
       if (x < c.minX || x > c.maxX || z < c.minZ || z > c.maxZ) continue;
@@ -935,7 +940,11 @@
       // burns the struck floors, the people on them die.
       if (building) {
         if (hit && hit.isle) { try { isleStrike(s, x, y, z, dx, dz, vImp, mass, hit.isle); } catch (e) {} }
-        else if (city) { try { buildingStrike(s, x, y, z, dx, dz, vImp, mass, hit); } catch (e) {} }
+        else if (city) {
+          const tB = performance.now();
+          try { buildingStrike(s, x, y, z, dx, dz, vImp, mass, hit); } catch (e) {}
+          if (CBZ.impact && CBZ.impact.stage) CBZ.impact.stage("air.buildingStrike", tB);   // (CBZ.impact.stageMs: where the strike's frame went)
+        }
       }
       else { try { killZone(x, y, z, Math.max(6, s.dims.span * 0.6), s, "plane crash"); } catch (e) {} }
     }
@@ -959,7 +968,11 @@
     // rigid-body sim as pieces of itself, carrying what is left of the
     // airframe's momentum on into the wound and down the face. A lodged,
     // whole hull hanging off a tower was the "toy plane" read.
-    if (strike && building && grp) { try { breakUp(s, grp, dx, dz, vImp); } catch (e) {} }
+    if (strike && building && grp) {
+      const tU = performance.now();
+      try { breakUp(s, grp, dx, dz, vImp); } catch (e) {}
+      if (CBZ.impact && CBZ.impact.stage) CBZ.impact.stage("air.breakUp", tU);
+    }
 
     // The ground skid/settle is a GROUND-impact beat only (stays grounded on pavement).
     if (strike && !building && grp) {
@@ -1025,7 +1038,7 @@
   function wallNear(x, y, z) {
     const c0 = facadeAt(x, y, z);
     if (c0 && c0.ref && c0.ref.material && !c0.ref.material.transparent) return c0;
-    const cols = CBZ.colliders || [];
+    const cols = CBZ.collidersNearOrdered ? CBZ.collidersNearOrdered(x, z, 3, _scanCols) : (CBZ.colliders || []);
     let best = null, bd = 9;
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i];
@@ -1430,7 +1443,10 @@
       heading: info.heading || 0, byPlayer: !!info.byPlayer,
       handled: false, idle: 0, stale: 0, seen: 1, hit: hit,
     };
-    return impactFrom(s, hit.x, hit.y, hit.z, info.entryDrawn ? {} : null);
+    const tA = performance.now();
+    const out = impactFrom(s, hit.x, hit.y, hit.z, info.entryDrawn ? {} : null);
+    if (CBZ.impact && CBZ.impact.stage) CBZ.impact.stage("air.strike", tA);
+    return out;
   };
 
   /* PUBLIC: run the catastrophe at a point without a tracked airframe (a

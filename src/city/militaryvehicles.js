@@ -249,10 +249,15 @@
       rec._colliderHeight = col.y1 - col.y0;
       rec._colliderY0Offset = col.y0 - (rec.pos.y || 0);
     }
-    const i = CBZ.colliders ? CBZ.colliders.indexOf(col) : -1;
-    if (i >= 0) CBZ.colliders.splice(i, 1);
+    // (out of the grid in place, systems/physics.js: a splice + markCollidersDirty
+    // cost the next query a rebuild of every box in the city)
+    if (CBZ.colliderRemove) CBZ.colliderRemove(col);
+    else {
+      const i = CBZ.colliders ? CBZ.colliders.indexOf(col) : -1;
+      if (i >= 0) CBZ.colliders.splice(i, 1);
+      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    }
     rec._colliderDetached = true;
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }
   // re-park the solid wherever the hull now rests (abandoned armor stays a
   // real obstacle, not a ghost you walk through). Oriented footprint → AABB.
@@ -277,9 +282,14 @@
       col.y1 = col.y0 + rec._colliderHeight;
     }
     col._city = true;   // base hardware is a city-world object; never solid in the prison space
-    if (CBZ.colliders && CBZ.colliders.indexOf(col) < 0) CBZ.colliders.push(col);
+    // filed in place when it comes back; a box still in the array had its
+    // bounds moved under the grid, and only that takes the rebuild
+    if (CBZ.colliders && CBZ.colliders.indexOf(col) < 0 && CBZ.colliderAdd) CBZ.colliderAdd(col);
+    else {
+      if (CBZ.colliders && CBZ.colliders.indexOf(col) < 0) CBZ.colliders.push(col);
+      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    }
     rec._colliderDetached = false;
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }
 
   // AI dispatch uses the exact same ownership/collider protocol as theft.  A

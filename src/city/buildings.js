@@ -2573,6 +2573,7 @@
   //   3) BURSTS every window pane within blast radius (spider-cracks → out),
   //   4) accumulates real structural damage toward a carved opening.
   // Pooled + capped throughout. `power` ~0.5 (light) … 3 (heavy ordnance).
+  const _wallScan = [];      // scratch for the two nearest-wall searches below
   CBZ.cityDamageBuilding = function (x, y, z, power, opts) {
     power = power || 1;
     if (y == null) y = (CBZ.floorAt ? CBZ.floorAt(x, z) : 0) + 1.4;
@@ -2580,8 +2581,12 @@
     // surface point for debris and structural damage at the actual facade.
     let best = null, bestD = 1e9, bnx = 0, bnz = 1, bsx = x, bsz = z, bsy = y;
     const searchR2 = 36;   // 6m: a wall right at the impact
-    for (let i = 0; i < CBZ.colliders.length; i++) {
-      const c = CBZ.colliders[i]; if (c.y1 == null || c.y1 < y - 1.2) continue;
+    // (the boxes within those 6 m, in the array's own order: the walk of every
+    // collider in the city this was, cut to the grid cells it can find one in.
+    // systems/physics.js collidersNearOrdered; same wall, tools/impact-scan-check.mjs)
+    const near = CBZ.collidersNearOrdered ? CBZ.collidersNearOrdered(x, z, 6, _wallScan) : CBZ.colliders;
+    for (let i = 0; i < near.length; i++) {
+      const c = near[i]; if (c.y1 == null || c.y1 < y - 1.2) continue;
       const cx = (c.minX + c.maxX) / 2, cz = (c.minZ + c.maxZ) / 2;
       const sx = Math.max(c.minX, Math.min(c.maxX, x)), sz = Math.max(c.minZ, Math.min(c.maxZ, z));
       const dx = x - sx, dz = z - sz, dd = dx * dx + dz * dz;
@@ -2758,8 +2763,9 @@
     // reuse carveHole's nearest-opaque-wall selection (y-span contains hit,
     // height>=1.6, thin face, opaque material).
     let best = null, bestD = 1e9, sr2 = 6.25;   // 2.5m search
-    for (let i = 0; i < CBZ.colliders.length; i++) {
-      const c = CBZ.colliders[i];
+    const near = CBZ.collidersNearOrdered ? CBZ.collidersNearOrdered(x, z, 2.5, _wallScan) : CBZ.colliders;   // (see cityDamageBuilding)
+    for (let i = 0; i < near.length; i++) {
+      const c = near[i];
       if (c.y1 == null || !c.ref || !c.ref.isMesh) continue;
       if (y < c.y0 - 0.3 || y > c.y1 + 0.3) continue;
       if (c.y1 - c.y0 < 1.6) continue;
