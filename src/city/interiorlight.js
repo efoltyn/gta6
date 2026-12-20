@@ -149,6 +149,7 @@
       layers[k] = im;
       counts[k] = 0;
     });
+    LAYER_KEYS = Object.keys(layers);
     _m = new THREE.Matrix4();
     _q = new THREE.Quaternion();
     _v = new THREE.Vector3();
@@ -175,6 +176,70 @@
     var lit = !opts || opts.lit !== false;
     var hot = warm >= 0.5;
     return (hot ? "warm" : "cool") + (lit ? "Lit" : "Dark");
+  }
+
+  /* WHERE EACH PANEL STANDS, BY CELL (the panel index).
+     Three callers ask "which panels have their centre in this box": a window
+     that broke (breakPanels), a wall a blast opened (ClearBox) and the fit-out
+     or the collapse engine hiding a storey's paintings (HideBox). Each one
+     used to read EVERY panel in the city to find its one or two: every
+     instance matrix copied out, and for two of them a "layer:index" string
+     made and looked up per panel. With ~10,000 panels on a phone at the spawn
+     (20,000 is the cap) that was 2.7-5.4 ms for ONE broken window, and a
+     blast breaks eight in its frame and eight more in each frame after:
+     the larger half of what a bomb's frame cost.
+     A panel never moves: it is appended once at a world position and from
+     then on its matrix is that position, or zero (cleared, hidden, broken),
+     or that position again (shown, mended). So it is filed once, by the
+     position its matrix holds, in an 8 m cell, and a box reads only the
+     cells it covers, in the same order the full scan visited them (layer
+     by layer, index rising). Same panels, same order, same writes:
+     tools/interior-panel-check.mjs runs both against each other.
+     CONFIG.INTERIOR_PANEL_INDEX = false reads every panel as before. */
+  if (CBZ.CONFIG && CBZ.CONFIG.INTERIOR_PANEL_INDEX == null) CBZ.CONFIG.INTERIOR_PANEL_INDEX = true;
+  var PCELL = 8, PPACK = 8192;            // (PPACK > LAYER_MAX: packed = layer number * PPACK + index)
+  var LAYER_KEYS = null;                  // Object.keys(layers), the scan's layer order
+  var pgrid = new Map();                  // cell -> [packed, ...]
+  var _pc = [];                           // one query's candidates
+  var panelWork = { queries: 0, read: 0, full: 0 };
+  CBZ.cityInteriorPanelWork = panelWork;
+  function panelFile(key, idx, im) {
+    var a = im.instanceMatrix.array, o = idx * 16;
+    var ck = Math.floor(a[o + 12] / PCELL) * 100003 + Math.floor(a[o + 14] / PCELL);
+    var list = pgrid.get(ck);
+    if (!list) { list = []; pgrid.set(ck, list); }
+    list.push(LAYER_KEYS.indexOf(key) * PPACK + idx);
+  }
+  function byNum(a, b) { return a - b; }
+  /* fn(key, im, i) for every panel that can have its centre in the box, in
+     the full scan's order. Never fewer than the full scan would accept (a
+     cell holds every panel whose stored x,z fall in it); the caller's own
+     tests decide, exactly as they did. */
+  function eachPanelIn(minX, maxX, minZ, maxZ, fn) {
+    panelWork.queries++;
+    var cx0 = Math.floor(minX / PCELL), cx1 = Math.floor(maxX / PCELL), cz0 = Math.floor(minZ / PCELL), cz1 = Math.floor(maxZ / PCELL);
+    var cells = (cx1 - cx0 + 1) * (cz1 - cz0 + 1);
+    if (!(CBZ.CONFIG && CBZ.CONFIG.INTERIOR_PANEL_INDEX !== false) || !(cells > 0) || cells > 4096) {
+      panelWork.full++;
+      for (var li = 0; li < LAYER_KEYS.length; li++) {
+        var k = LAYER_KEYS[li], im = layers[k], cnt = counts[k];
+        panelWork.read += cnt;
+        for (var i = 0; i < cnt; i++) fn(k, im, i);
+      }
+      return;
+    }
+    var n = 0;
+    for (var cx = cx0; cx <= cx1; cx++) for (var cz = cz0; cz <= cz1; cz++) {
+      var list = pgrid.get(cx * 100003 + cz);
+      if (list) for (var q = 0; q < list.length; q++) _pc[n++] = list[q];
+    }
+    _pc.length = n;
+    if (n > 1) _pc.sort(byNum);
+    panelWork.read += n;
+    for (var j = 0; j < n; j++) {
+      var pk = _pc[j], l2 = (pk / PPACK) | 0, k2 = LAYER_KEYS[l2], ix = pk - l2 * PPACK;
+      if (ix < counts[k2]) fn(k2, layers[k2], ix);
+    }
   }
 
   /* PUBLIC: add a readability panel for one opening. Pooled by default. */
@@ -206,6 +271,12 @@
     _q.setFromUnitVectors(_AXIS_Z(), _v);
     _m.compose(_e.set(px, py, pz), _q, _scale(w * 1.04, h * 1.04));
     im.setMatrixAt(idx, _m);
+    panelFile(key, idx, im);
+    /* the dark-room pool a broken window uses is made with the first panel,
+       not by the first break: empty (count 0, 64 KB), in the scene before
+       play so its program ("cityBrokenWindowRoom1") is compiled by the
+       warm-up and not inside the first explosion's frame */
+    if (!roomIM) { try { ensureRooms(parent); } catch (e) {} }
 
     counts[key] = idx + 1;
     if (idx + 1 > im.count) im.count = idx + 1;
@@ -311,20 +382,17 @@
       delete BROKEN[bid];
     }
     if (roomIM) roomsInBox(minX, maxX, y0, y1, minZ, maxZ, function (r, i) { r.dead = true; r.hidden = true; roomShow(r); rooms.splice(i, 1); });
-    Object.keys(layers).forEach(function (k) {
-      var im = layers[k], n = counts[k];
-      for (var i = 0; i < n; i++) {
-        im.getMatrixAt(i, __clearM);
-        __clearP.setFromMatrixPosition(__clearM);
-        if (__clearP.x < minX || __clearP.x > maxX) continue;
-        if (__clearP.z < minZ || __clearP.z > maxZ) continue;
-        if (__clearP.y < y0 || __clearP.y > y1) continue;
-        if (__clearM.elements[0] === 0 && __clearM.elements[5] === 0) continue;   // already cleared
-        __clearM.makeScale(0, 0, 0);
-        im.setMatrixAt(i, __clearM);
-        cleared++;
-      }
-      if (cleared) im.instanceMatrix.needsUpdate = true;
+    eachPanelIn(minX, maxX, minZ, maxZ, function (k, im, i) {
+      im.getMatrixAt(i, __clearM);
+      __clearP.setFromMatrixPosition(__clearM);
+      if (__clearP.x < minX || __clearP.x > maxX) return;
+      if (__clearP.z < minZ || __clearP.z > maxZ) return;
+      if (__clearP.y < y0 || __clearP.y > y1) return;
+      if (__clearM.elements[0] === 0 && __clearM.elements[5] === 0) return;   // already cleared
+      __clearM.makeScale(0, 0, 0);
+      im.setMatrixAt(i, __clearM);
+      im.instanceMatrix.needsUpdate = true;
+      cleared++;
     });
     return cleared;
   };
@@ -354,41 +422,37 @@
     });
     if (!built || !ensureThree()) return n2;
     if (!__clearM) { __clearM = new THREE.Matrix4(); __clearP = new THREE.Vector3(); }
-    Object.keys(layers).forEach(function (k) {
-      var im = layers[k], n = counts[k], touched = false;
-      for (var i = 0; i < n; i++) {
-        var id = k + ":" + i, sv = HIDDEN[id];
-        if (BROKEN[id]) continue;
-        if (hide) {
-          if (sv) continue;
-          im.getMatrixAt(i, __clearM);
-          var e = __clearM.elements;
-          if (e[0] === 0 && e[5] === 0) continue;                 // blasted / cleared
-          if (e[12] < minX || e[12] > maxX || e[14] < minZ || e[14] > maxZ || e[13] < y0 || e[13] > y1) continue;
-          HIDDEN[id] = e.slice();
-          __clearM.makeScale(0, 0, 0);
-          im.setMatrixAt(i, __clearM);
-        } else {
-          if (!sv) continue;
-          if (sv[12] < minX || sv[12] > maxX || sv[14] < minZ || sv[14] > maxZ || sv[13] < y0 || sv[13] > y1) continue;
-          var keepHidden = false;
-          for (var hr2 = 0; hr2 < HIDE_REGIONS.length; hr2++) {
-            var q2 = HIDE_REGIONS[hr2];
-            if (sv[12] >= q2[0] && sv[12] <= q2[1] && sv[13] >= q2[2] && sv[13] <= q2[3] && sv[14] >= q2[4] && sv[14] <= q2[5]) { keepHidden = true; break; }
-          }
-          if (keepHidden) continue;
-          for (var rr2 = 0; rr2 < REAL_REGIONS.length; rr2++) {
-            var q3 = REAL_REGIONS[rr2];
-            if (sv[12] >= q3[0] && sv[12] <= q3[1] && sv[13] >= q3[2] && sv[13] <= q3[3] && sv[14] >= q3[4] && sv[14] <= q3[5]) { keepHidden = true; break; }
-          }
-          if (keepHidden) { delete HIDDEN[id]; continue; }
-          __clearM.fromArray(sv);
-          im.setMatrixAt(i, __clearM);
-          delete HIDDEN[id];
+    eachPanelIn(minX, maxX, minZ, maxZ, function (k, im, i) {
+      var id = k + ":" + i, sv = HIDDEN[id];
+      if (BROKEN[id]) return;
+      if (hide) {
+        if (sv) return;
+        im.getMatrixAt(i, __clearM);
+        var e = __clearM.elements;
+        if (e[0] === 0 && e[5] === 0) return;                 // blasted / cleared
+        if (e[12] < minX || e[12] > maxX || e[14] < minZ || e[14] > maxZ || e[13] < y0 || e[13] > y1) return;
+        HIDDEN[id] = e.slice();
+        __clearM.makeScale(0, 0, 0);
+        im.setMatrixAt(i, __clearM);
+      } else {
+        if (!sv) return;
+        if (sv[12] < minX || sv[12] > maxX || sv[14] < minZ || sv[14] > maxZ || sv[13] < y0 || sv[13] > y1) return;
+        var keepHidden = false;
+        for (var hr2 = 0; hr2 < HIDE_REGIONS.length; hr2++) {
+          var q2 = HIDE_REGIONS[hr2];
+          if (sv[12] >= q2[0] && sv[12] <= q2[1] && sv[13] >= q2[2] && sv[13] <= q2[3] && sv[14] >= q2[4] && sv[14] <= q2[5]) { keepHidden = true; break; }
         }
-        touched = true; n2++;
+        if (keepHidden) return;
+        for (var rr2 = 0; rr2 < REAL_REGIONS.length; rr2++) {
+          var q3 = REAL_REGIONS[rr2];
+          if (sv[12] >= q3[0] && sv[12] <= q3[1] && sv[13] >= q3[2] && sv[13] <= q3[3] && sv[14] >= q3[4] && sv[14] <= q3[5]) { keepHidden = true; break; }
+        }
+        if (keepHidden) { delete HIDDEN[id]; return; }
+        __clearM.fromArray(sv);
+        im.setMatrixAt(i, __clearM);
+        delete HIDDEN[id];
       }
-      if (touched) im.instanceMatrix.needsUpdate = true;
+      im.instanceMatrix.needsUpdate = true; n2++;
     });
     return n2;
   };
@@ -546,23 +610,19 @@
     if (!built) return 0;
     if (!__clearM) { __clearM = new THREE.Matrix4(); __clearP = new THREE.Vector3(); }
     var n = 0;
-    Object.keys(layers).forEach(function (k) {
-      var im = layers[k], cnt = counts[k], touched = false;
-      for (var i = 0; i < cnt; i++) {
-        var id = k + ":" + i;
-        if (BROKEN[id]) continue;
-        var sv = HIDDEN[id];
-        var e;
-        if (sv) e = sv;                              // the fit-out hid it: the break owns it now
-        else { im.getMatrixAt(i, __clearM); e = __clearM.elements; if (e[0] === 0 && e[5] === 0) continue; }
-        if (e[12] < minX || e[12] > maxX || e[14] < minZ || e[14] > maxZ || e[13] < y0 || e[13] > y1) continue;
-        BROKEN[id] = e.slice();
-        if (sv) { delete HIDDEN[id]; continue; }
-        __clearM.makeScale(0, 0, 0);
-        im.setMatrixAt(i, __clearM);
-        touched = true; n++;
-      }
-      if (touched) im.instanceMatrix.needsUpdate = true;
+    eachPanelIn(minX, maxX, minZ, maxZ, function (k, im, i) {
+      var id = k + ":" + i;
+      if (BROKEN[id]) return;
+      var sv = HIDDEN[id];
+      var e;
+      if (sv) e = sv;                              // the fit-out hid it: the break owns it now
+      else { im.getMatrixAt(i, __clearM); e = __clearM.elements; if (e[0] === 0 && e[5] === 0) return; }
+      if (e[12] < minX || e[12] > maxX || e[14] < minZ || e[14] > maxZ || e[13] < y0 || e[13] > y1) return;
+      BROKEN[id] = e.slice();
+      if (sv) { delete HIDDEN[id]; return; }
+      __clearM.makeScale(0, 0, 0);
+      im.setMatrixAt(i, __clearM);
+      im.instanceMatrix.needsUpdate = true; n++;
     });
     return n;
   }
@@ -664,6 +724,7 @@
       if (im.parent) im.parent.remove(im);   // re-added on next register
     });
     total = 0;
+    pgrid.clear();
     HIDDEN = {};
     CBZ.cityInteriorMend();
     BROKEN = {};

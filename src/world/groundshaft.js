@@ -1524,9 +1524,13 @@
       keepInside: !!opts.keepInside,
     };
     h.cracks = opts.cracks !== false;
+    // the ordnance bus's stage clock (systems/impactbus.js loads after this file): shaft.survey / build / clear / mask
+    const st = CBZ.impact && CBZ.impact.stage;
+    let tS = performance.now();
     /* WHAT IS THERE, ROUND THE WHOLE EDGE, before anything is built: the
        cut the mask makes, the face, the cover the wall is a section of */
     h.rim = surveyRim(h);
+    if (st) { st("shaft.survey", tS); tS = performance.now(); }
     h.cover = h.rim.cover;
     if (CBZ.CONFIG.SHAFT_ESCAPE !== false && !h.bowl) {
       h.stepN = Math.max(6, Math.min(34, Math.round(depth / 1.3)));
@@ -1557,9 +1561,12 @@
     live.push(h);
     if (pub.indexOf(h) < 0) pub.push(h);
     stats.cut++;
+    if (st) { st("shaft.build", tS); tS = performance.now(); }
     if (!h.keepInside) clearInside(h);
+    if (st) { st("shaft.clear", tS); tS = performance.now(); }
     syncMask();
     attachCarving(h);
+    if (st) st("shaft.mask", tS);
     return h;
   };
 
@@ -1572,18 +1579,22 @@
      the island centre, and hiding "the mesh under the hole" without that test
      would delete the island the first time a shaft opened near the middle. */
   function clearInside(h) {
-    const skip = [];
+    /* (the actors' rigs are a SET: this walk visits every node of the scene,
+       35,000 in the city, and it compared each one against a list of every
+       rig, 210 of them: 7 million comparisons, 8 ms a crater. Same nodes
+       skipped, same meshes hidden.) */
+    const skip = new Set();
     const bots = CBZ.bots || [];
-    for (let i = 0; i < bots.length; i++) if (bots[i].group) skip.push(bots[i].group);
+    for (let i = 0; i < bots.length; i++) if (bots[i].group) skip.add(bots[i].group);
     const peds = CBZ.cityPeds || [];
-    for (let i = 0; i < peds.length; i++) if (peds[i].group) skip.push(peds[i].group);
-    if (CBZ.playerChar && CBZ.playerChar.group) skip.push(CBZ.playerChar.group);
+    for (let i = 0; i < peds.length; i++) if (peds[i].group) skip.add(peds[i].group);
+    if (CBZ.playerChar && CBZ.playerChar.group) skip.add(CBZ.playerChar.group);
     h.hidden = [];
     const R2 = (h.mouth * 0.97) * (h.mouth * 0.97);
     const box = new THREE.Box3();
     (function walk(o) {
       if (!o || o.userData && o.userData.groundShaft) return;
-      for (let i = 0; i < skip.length; i++) if (skip[i] === o) return;
+      if (skip.has(o)) return;
       if (o.isMesh && o.visible && o.geometry) {
         const m = o.matrixWorld.elements;
         const dx = m[12] - h.x, dz = m[14] - h.z;

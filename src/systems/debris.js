@@ -3452,10 +3452,103 @@
     if (n && mat && mat.vertexColors) { _c.r *= r / n; _c.g *= g / n; _c.b *= b / n; }
     return _c;
   }
+  /* PIECES ARE MADE WHERE THEY CAN BE SEEN AND WHERE THEY CAN LIVE.
+     A break is a real fracture of the source into rigid pieces: 3.8 ms for one
+     window pane on the phone profile (the clipper, a geometry and a hull a
+     piece). Two things made most of that work for nothing when a blast broke
+     many things at once:
+       - nobody could see it. A bomb from 320 m, a shell across the district:
+         a glass shard is 10-20 cm, under one pixel past ~100 m on a phone;
+       - it could not live. A phone holds LIVE_CAP = 36 pieces. A blast broke
+         8 panes and 6 props in its frame, ~140 pieces, and each new source's
+         makeRoom threw away the pieces made a moment before, still in the
+         air (retire: no rubble either). The last sources won, by array order.
+     So a caller whose pieces are a DRESSING on a break that happens anyway
+     (the pane is gone, the lamp is down) says `optional`, and the pieces are
+     made only when a piece of this kind would cover a pixel from the camera
+     (real FOV and buffer height: a scope sees further), and when there is
+     room for them without throwing away pieces younger than YOUNG_S that are
+     still flying. Refused, the source is still taken (hidden, cut from its
+     shell) exactly as if it had broken, and a near one throws its grit.
+     First come keeps: callers order their breaks nearest the camera first.
+     A settle, a snapped stump, a wall carve never say optional: unchanged.
+     CONFIG.DEBRIS_WORTH = false makes every piece as before.
+     CBZ.debris.worth counts {made, unseen, full}. */
+  if (CBZ.CONFIG && CBZ.CONFIG.DEBRIS_WORTH == null) CBZ.CONFIG.DEBRIS_WORTH = true;
+  const YOUNG_S = 1.2, WORTH_PX = 1.0, WORTH_ROOM = 3;
+  const worthStat = { made: 0, unseen: 0, full: 0 };
+  const _wsrc = new THREE.Vector3();
+  /* would a piece `size` metres across at (x, y, z) cover WORTH_PX pixels?
+     (no camera, no canvas: a node check or a dedicated server: yes) */
+  function seen(x, y, z, size) {
+    const cam = CBZ.camera;
+    if (!cam || !cam.position || !(cam.fov > 0)) return true;
+    const dx = x - cam.position.x, dy = y - cam.position.y, dz = z - cam.position.z;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const el = CBZ.renderer && CBZ.renderer.domElement;
+    const H = (el && el.height) || (typeof window !== "undefined" && window.innerHeight) || 720;
+    const span = 2 * Math.max(0.5, d) * Math.tan(cam.fov * Math.PI / 360) / (cam.zoom > 0 ? cam.zoom : 1);
+    return size * H / span >= WORTH_PX;
+  }
+  // room for `need` new pieces without retiring one that is young and flying
+  function roomFor(need) {
+    let free = LIVE_CAP - live.length;
+    if (free >= need) return true;
+    for (let i = 0; i < live.length && free < need; i++) { const b = live[i]; if (b.contact || b.t > YOUNG_S) free++; }
+    return free >= need;
+  }
+  function sourceAt(source, out) {
+    if (source.box) { const b = source.box; return out.set((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2); }
+    if (source.isObject3D) { source.updateWorldMatrix(true, false); return out.setFromMatrixPosition(source.matrixWorld); }
+    if (source.matrixWorld) return out.setFromMatrixPosition(source.matrixWorld);
+    return null;
+  }
+  // "" when the pieces are worth making, else why not
+  function notWorth(source, o) {
+    const p = sourceAt(source, _wsrc);
+    if (!p || !isFinite(p.x + p.y + p.z)) return "";
+    const k = K(o.kind || "concrete");
+    if (!seen(p.x, p.y, p.z, o.seeSize > 0 ? o.seeSize : k.size)) return "unseen";
+    if (!roomFor(Math.min(WORTH_ROOM, o.maxPieces || WORTH_ROOM))) return "full";
+    return "";
+  }
+  // the source leaves the world as it does when its pieces take its place
+  function takeSource(source, o) {
+    if (!source.isObject3D || o.hide === false) return;
+    source.visible = false;
+    source.userData.debrisTaken = true;     // its pieces draw it now (the island's torn-wall pass leaves it hidden)
+    /* A PART OF A MERGED SHELL LEAVES IT. A building drawn as one merged
+       mesh (world/disaster_arena.js bakeShell) keeps its originals hidden
+       as records; each carries userData.shellCut, which folds its own
+       triangles out of the merged copy. Without it the part flew off as a
+       body AND stayed drawn where it stood. */
+    source.traverse(function (m) {
+      const cut = m.userData && m.userData.shellCut;
+      if (typeof cut === "function") { try { cut(); } catch (e) {} }
+    });
+  }
   function shatter(source, o) {
     o = o || {};
     const out = { pieces: 0, grit: 0, bodies: [], live: [] };
     if (!source || !CBZ.scene) return out;
+    if (o.optional && !o.settle && (!CBZ.CONFIG || CBZ.CONFIG.DEBRIS_WORTH !== false)) {
+      let why = "";
+      try { why = notWorth(source, o); } catch (e) { why = ""; }
+      if (why) {
+        worthStat[why]++;
+        out.skipped = why;
+        try {
+          takeSource(source, o);
+          // near enough to see but no room: the break still throws its grit
+          if (why === "full" && o.grit !== false) {
+            const k = o.kind || "concrete";
+            out.grit = chips(_wsrc.x, _wsrc.y, _wsrc.z, { kind: k, count: K(k).glass ? 10 : 6, power: o.power, dir: o.dir, owner: o.owner, dust: o.dust }) || 0;
+          }
+        } catch (e) {}
+        return out;
+      }
+      worthStat.made++;
+    }
     try {
       const mats = [];
       const slotMap = new Map();
@@ -3705,19 +3798,7 @@
         out.live.push(body);
       }
       // hide the source now that its pieces stand in its place
-      if (source.isObject3D && o.hide !== false) {
-        source.visible = false;
-        source.userData.debrisTaken = true;     // its pieces draw it now (the island's torn-wall pass leaves it hidden)
-        /* A PART OF A MERGED SHELL LEAVES IT. A building drawn as one merged
-           mesh (world/disaster_arena.js bakeShell) keeps its originals hidden
-           as records; each carries userData.shellCut, which folds its own
-           triangles out of the merged copy. Without it the part flew off as a
-           body AND stayed drawn where it stood. */
-        source.traverse(function (m) {
-          const cut = m.userData && m.userData.shellCut;
-          if (typeof cut === "function") { try { cut(); } catch (e) {} }
-        });
-      }
+      takeSource(source, o);
       // grit + glints + dust in the source's colours
       if (o.grit !== false && comps.length) {
         const g0 = comps[0];
@@ -4658,6 +4739,8 @@
     KINDS,
     keep, unkeep, disturb,
     unsupported,
+    // would a piece this size cover a pixel from the camera? / what `optional` breaks came to
+    seen, worth: worthStat,
     stats() {
       let tris = 0; for (const bk of buckets.values()) for (const q of bk.parts) tris += q.p.length / 9;
       let gritLive = 0; if (grit) for (const v of grit.variants) for (const s of v.slots) if (s) gritLive++;

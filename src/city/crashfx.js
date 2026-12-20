@@ -2084,6 +2084,16 @@
     return _dirS;
   }
 
+  /* WHERE A BLAST'S FRAME WENT: the ordnance bus keeps the stage clock
+     (systems/impactbus.js CBZ.impact.stageMs, which loads after this file).
+     stg() adds the time since t0 under `name` and returns the clock, so the
+     next stage starts where this one ended. */
+  function stg(name, t0) {
+    const B = CBZ.impact;
+    if (B && B.stage) B.stage(name, t0);
+    return performance.now();
+  }
+
   /* THE ONE EXPLOSION. Every ordnance in the game ends here: the RPG, the
      grenade, C4 (systems/breach.js), a car cook-off, aircraft, the ordnance
      bus's "blast" composer, and outside the city CBZ.cityBlastCore (the same
@@ -2119,14 +2129,18 @@
     // THAT); opts.surfNormal: the struck face, so the volume sits off it
     const vo = { fxq: fxq, elevated: elevated, airburst: !!opts.airburst, nrm: nrm, dir: dir, kindName: kindName,
       surf: surfTone(opts.surface), cutMesh: opts.noWallCarve && opts.surfNormal, snrm: opts.surfNormal || null, vol: false, W: chargeOf(opts) };
+    let tS = performance.now();
     blastVisual(x, gy, cy, z, P, K, vo);
+    tS = stg("fx.visual", tS);
     // street furniture in the blast breaks into itself (city/props.js)
-    if (!opts.noDamage && CBZ.cityPropsBlast) { try { CBZ.cityPropsBlast(x, cy, z, R, power, { byPlayer: !!opts.byPlayer, cause: opts.cause || null }); } catch (e) {} }
+    if (!opts.noDamage && CBZ.cityPropsBlast) { try { CBZ.cityPropsBlast(x, cy, z, R, power, { byPlayer: !!opts.byPlayer, cause: opts.cause || null, blast: true }); } catch (e) {} }
+    tS = stg("fx.props", tS);
     // what stays: crater scorch, torn ground, fires, the column. An airburst
     // (a rocket caught an aircraft) and a hit high on a facade leave none of it
     // on the street. A charge ON a wall still scorches the ground at its foot.
     if (!opts.airburst && power >= 0.5 && (!elevated || (nrm && Math.abs(nrm.y) < 0.6 && hAbove < 4.5))) {
       blastAftermath(x, gy, z, P, K, { fxq: fxq, nrm: nrm, dir: dir, W: chargeOf(opts), vol: vo.vol });
+      stg("fx.aftermath", tS);
     }
     // ---- IMPACT FEEDBACK: sound, shake, slow-mo, screen flash, by DISTANCE
     // to the lens. The shake falls off as 1/(1+(d/(1.5R+4))^2): full at your
@@ -2153,19 +2167,24 @@
       if (gR > 0.4) {
         const cause = opts.cause ||
           (opts.ordnance === "nuke" ? "nuclear blast" : "explosion");
+        tS = performance.now();
         applyBlastDamage(x, z, gR, power, byPlayer, null, null, cause);
+        stg("fx.damage", tS);
       }
     }
     // The world-state ledger (city/worldstate.js) is the CITY's persistent
     // truth — panic, damage, repair debt, insurance. A rocket fired in the
     // prison yard or on the disaster island must not write into it.
+    tS = performance.now();
     if (CBZ.cityEvent && (!CBZ.game || CBZ.game.mode === "city")) CBZ.cityEvent("explosion", { x: x, z: z, panic: 10 * power, damage: 8 * power }, { silent: true, noWanted: true });
+    tS = stg("fx.event", tS);
 
     // ---- WHAT IT DOES TO BUILDINGS: glass, doors, the wall, the ledger — all
     // from the charge, through the one law (buildings.js blastBuildings ->
     // systems/breach.js). Every mode: the prison's walls open by the same law.
     if (!opts.noDamage && CBZ.blastBuildings) {
       try { CBZ.blastBuildings(x, cy, z, opts); } catch (e) {}
+      stg("fx.buildings", tS);
     }
   }
   CBZ.cityExplosion = cityExplosionCore;
@@ -2219,9 +2238,11 @@
     // its own falloff (the same 0.55R lethal core), sends the survivors
     // running and counts the dead for the news. Its groups carry their own
     // world, so this is safe in every mode.
+    let tD = performance.now();
     if (CBZ.crowds) { try { CBZ.crowds.blast(x, z, R, power, { cause: cause, byPlayer: byPlayer }); } catch (e) {} }
+    tD = stg("dmg.crowds", tD);
     // THE WAR (city/army.js): the battle sim's own blast on its soldiers, hulls and rows
-    if (CBZ.army && CBZ.army.ready) { try { CBZ.army.blast(x, z, R, power, { cause: cause, byPlayer: byPlayer }); } catch (e) {} }
+    if (CBZ.army && CBZ.army.ready) { try { CBZ.army.blast(x, z, R, power, { cause: cause, byPlayer: byPlayer }); } catch (e) {} tD = stg("dmg.army", tD); }
     const LR = R * 0.55, LR2 = LR * LR;
     // CITY ROSTERS ONLY. The prison arena overlaps the city's coordinate space
     // around the origin — the same overlap city/mode.js stamps `_city` on its
@@ -2234,15 +2255,19 @@
       // THE DEAD FIRST: every body already lying within R is thrown by the
       // ragdoll (city/ragdoll.js), falling off with distance. Before the kill
       // sweep, so the men this blast kills are launched once, by their kill.
+      tD = performance.now();
       if (CBZ.ragdollBlast) { try { CBZ.ragdollBlast(x, z, R, power); } catch (e) {} }
+      tD = stg("dmg.ragdoll", tD);
       // a phone keeps far people as records off the roster (city/peds.js THE
       // FAR RECORD): the ones this blast reaches are made whole first, so a
       // rocket into a far crowd kills it (a city-sized blast is not: it
       // would build hundreds of rigs in one frame)
-      if (CBZ.cityRecordsWakeNear && LR <= 60) { try { CBZ.cityRecordsWakeNear(x, z, LR, "blast"); } catch (e) {} }
+      if (CBZ.cityRecordsWakeNear && LR <= 60 && !recordsLater(x, z, LR, force, fling, byPlayer, cause)) { try { CBZ.cityRecordsWakeNear(x, z, LR, "blast"); } catch (e) {} }
+      tD = stg("dmg.wake", tD);
       for (const p of (CBZ.cityPeds || [])) { if (p.dead) continue; const dx = p.pos.x - x, dz = p.pos.z - z; if (dx * dx + dz * dz <= LR2 && CBZ.cityKillPed) CBZ.cityKillPed(p, { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer }, cause); }
       for (const m of (CBZ.cityMedics || [])) { if (!m || m.dead) continue; const dx = m.pos.x - x, dz = m.pos.z - z; if (dx * dx + dz * dz <= LR2 && CBZ.cityKillPed) CBZ.cityKillPed(m, { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer }, cause); }
       for (const c of (CBZ.cityCops || [])) { if (c.dead) continue; const dx = c.pos.x - x, dz = c.pos.z - z; if (dx * dx + dz * dz <= LR2 && CBZ.cityHurtCop) CBZ.cityHurtCop(c, 9999, { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer }); }
+      tD = stg("dmg.kills", tD);
       const PL = CBZ.player;
       // the player's law is systems/modecaps.js blastPlayerDamage (one law, every mode)
       if (PL && !PL.dead) {
@@ -2266,6 +2291,7 @@
     // tier explosive mult 4.0) one-shots a full-hp (250) wood wall at close
     // range: 70 * 1.4 * 4.0 = 392 ≥ 250.
     if (CBZ.structDamage && CBZ.queryCollidersNear && CBZ.pieces) {
+      tD = performance.now();
       const near = CBZ.queryCollidersNear(x, z, R, blastPieceScratch);
       blastPieceSeen.clear();
       for (let i = 0; i < near.length; i++) {
@@ -2279,7 +2305,47 @@
         const amt = 70 * power * (1 - d / R);
         if (amt > 0) CBZ.structDamage.hit(c.pieceId, amt, "explosive");
       }
+      stg("dmg.pieces", tD);
     }
+  }
+
+  /* THE FAR PEOPLE A BLAST REACHES DIE OVER THE NEXT FRAMES, NOT IN ITS OWN.
+     A record (city/peds.js THE FAR RECORD) is a person the phone keeps as a
+     row of numbers because he is out past the drawn band: no rig, off the
+     roster. To kill him he has to be whole, and a rig is 1-2 ms to build on a
+     phone, then the kill dresses a body. A bomb on a street reaches a dozen
+     of them, so the blast's frame built a dozen rigs to throw them: seen by
+     nobody, because a record is by definition somebody not being drawn.
+     Now the blast leaves the ordnance bus a job (CBZ.impact.later): each run
+     makes ONE of the records still in reach whole, kills him by the same
+     call with the same force, and queues itself again while there was one.
+     The same people die of the same blast; the last of them a few frames
+     after the flash. Whoever is ON the roster (everyone near enough to draw)
+     still dies in the blast's own frame, in the loop above.
+     CONFIG.BLAST_RECORD_PACE = false wakes them all at once as before. */
+  if (CBZ.CONFIG && CBZ.CONFIG.BLAST_RECORD_PACE == null) CBZ.CONFIG.BLAST_RECORD_PACE = true;
+  const REC_JOBS_MAX = 96;                 // one blast's far dead, at most (a 60 m core in a packed street)
+  function recordsLater(x, z, LR, force, fling, byPlayer, cause) {
+    const B = CBZ.impact;
+    if (!B || !B.later || !CBZ.CONFIG || CBZ.CONFIG.BLAST_RECORD_PACE === false) return false;
+    const LR2 = LR * LR;
+    let left = REC_JOBS_MAX;
+    const job = function () {
+      const L = CBZ.cityPeds;
+      if (!L || !CBZ.cityRecordsWakeNear) return;
+      const n0 = L.length;
+      let n = 0;
+      try { n = CBZ.cityRecordsWakeNear(x, z, LR, "blast", 1); } catch (e) { n = 0; }
+      // (a woken person is pushed on the end of the roster: those are his)
+      for (let i = n0; i < L.length; i++) {
+        const p = L[i];
+        if (!p || p.dead || !p.pos) continue;
+        const dx = p.pos.x - x, dz = p.pos.z - z;
+        if (dx * dx + dz * dz <= LR2 && CBZ.cityKillPed) { try { CBZ.cityKillPed(p, { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer }, cause); } catch (e) {} }
+      }
+      if (n > 0 && --left > 0) B.later("records", job);
+    };
+    return B.later("records", job);
   }
 
   // ============================================================
@@ -2325,10 +2391,14 @@
       const Wc = chargeOf(opts), nrm = blastNormal(opts);
       const vo = { fxq: fxq, elevated: elevated, airburst: !!opts.airburst, nrm: nrm, dir: dir, W: Wc, vol: false, kindName: effKn,
         surf: surfTone(opts.surface), cutMesh: opts.noWallCarve && opts.surfNormal, snrm: opts.surfNormal || null };
+      let tV = performance.now();
       blastVisual(x, gy, cy, z, Math.min(4.2, P), K, vo);
-      if (!elevated && !opts.airburst) blastAftermath(x, gy, z, Math.min(4.2, P), K, { fxq: fxq, nrm: nrm, dir: dir, W: Wc, vol: vo.vol });
+      tV = stg("fx.visual", tV);
+      if (!elevated && !opts.airburst) { blastAftermath(x, gy, z, Math.min(4.2, P), K, { fxq: fxq, nrm: nrm, dir: dir, W: Wc, vol: vo.vol }); stg("fx.aftermath", tV); }
     }
-    if (!opts.noDamage && CBZ.cityPropsBlast) { try { CBZ.cityPropsBlast(x, cy, z, R, power, { byPlayer: byPlayer, cause: opts.cause || "airstrike" }); } catch (e) {} }
+    let tS = performance.now();
+    if (!opts.noDamage && CBZ.cityPropsBlast) { try { CBZ.cityPropsBlast(x, cy, z, R, power, { byPlayer: byPlayer, cause: opts.cause || "airstrike", blast: true }); } catch (e) {} }
+    stg("fx.props", tS);
 
     // ---- IMPACT FEEDBACK: bigger boom, harder shake, screen flash, all by
     // DISTANCE to the lens, exactly like cityExplosion above. Heavy ordnance
@@ -2352,15 +2422,19 @@
     // blast damage — SAME shared path as cityExplosion, just flings bodies harder
     const cause = opts.cause ||
       (opts.ordnance === "nuke" ? "nuclear blast" : "explosion");
+    tS = performance.now();
     applyBlastDamage(x, z, R, power, byPlayer, 14, 10, cause);
+    tS = stg("fx.damage", tS);
     // (airstrike/ordnance ride along so the news can tell a bomb from a gas tank)
     if (CBZ.cityEvent) CBZ.cityEvent("explosion", { x: x, z: z, panic: 14 * power, damage: 10 * power, airstrike: true, ordnance: opts.ordnance || null }, { silent: true, noWanted: true });
+    tS = stg("fx.event", tS);
 
     // WHAT IT DOES TO BUILDINGS — the same one call as cityExplosion. The wall
     // is asked at the real hit height (opts.y), not the raised fireball seat.
     if (!opts.noDamage && CBZ.blastBuildings) {
       const hy = opts.y != null ? Math.max(gy + 1.0, +opts.y) : gy + 1.2;
       try { CBZ.blastBuildings(x, hy, z, opts); } catch (e) {}
+      stg("fx.buildings", tS);
     }
   };
 

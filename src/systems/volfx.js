@@ -88,7 +88,7 @@
      synchronously (the nuke does that behind its whiteout).
      ============================================================ */
   const NS = 64, TILE = NS + 2, ATL = TILE * 8;
-  const noise = { data: null, tex: null, z: 0, done: false };
+  const noise = { data: null, tex: null, z: 0, row: 0, done: false };
   const readyFns = [];
   function ihash(x, y, z, s) {
     let h = (x * 374761393 + y * 668265263 + z * 2147483647 + s * 1274126177) | 0;
@@ -97,58 +97,116 @@
     return (h >>> 0) / 4294967296;
   }
   function wrapi(i, p) { i %= p; return i < 0 ? i + p : i; }
-  function perlin(x, y, z, P, s) {
+  /* THE LATTICE IS WORKED OUT ONCE, NOT ONCE A VOXEL.
+     The atlas is 262,144 voxels and every voxel reads 40 perlin corners and
+     108 worley cells. A corner's gradient was two hashes, an acos and five
+     sin/cos, made again for every voxel that touched it, though there are
+     only 41,536 corners and 15,832 cells in all the lattices together. That
+     was 16 ms a slice on a desktop and 1.07 s for the atlas: 64 slow tasks in
+     the first seconds of play, and whatever was not built yet when a nuke
+     went off was finished inside the detonation (measured: 150 to 754 ms of
+     "nuke detonation step", by how many slices were still owed).
+     Each lattice point is now made the first time it is read and kept until
+     the atlas is done: the same numbers in the same arithmetic, so the same
+     bytes (tools/volnoise-check.mjs builds both and compares all 1,115,136).
+     A point is three numbers; NaN means not made yet. 1.4 MB while building,
+     dropped with the last slice. */
+  let latG = {}, latF = {};
+  function lattice(store, P, s) {
+    const k = s * 64 + P;
+    return store[k] || (store[k] = new Float64Array(P * P * P * 3).fill(NaN));
+  }
+  function perlin(x, y, z, P, s, T) {
     const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
     const xf = x - xi, yf = y - yi, zf = z - zi;
     const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10);
     const v = yf * yf * yf * (yf * (yf * 6 - 15) + 10);
     const w = zf * zf * zf * (zf * (zf * 6 - 15) + 10);
+    const X0 = wrapi(xi, P), X1 = wrapi(xi + 1, P), Y0 = wrapi(yi, P), Y1 = wrapi(yi + 1, P), Z0 = wrapi(zi, P), Z1 = wrapi(zi + 1, P);
     let acc = 0;
     for (let c = 0; c < 8; c++) {
       const dx = c & 1, dy = (c >> 1) & 1, dz = (c >> 2) & 1;
-      const gx = wrapi(xi + dx, P), gy = wrapi(yi + dy, P), gz = wrapi(zi + dz, P);
-      const th = ihash(gx, gy, gz, s) * 6.2831853, ph = Math.acos(ihash(gx, gy, gz, s + 7) * 2 - 1);
-      const g0 = Math.sin(ph) * Math.cos(th), g1 = Math.sin(ph) * Math.sin(th), g2 = Math.cos(ph);
-      const d = g0 * (xf - dx) + g1 * (yf - dy) + g2 * (zf - dz);
+      const gx = dx ? X1 : X0, gy = dy ? Y1 : Y0, gz = dz ? Z1 : Z0;
+      const o = ((gz * P + gy) * P + gx) * 3;
+      let g0 = T[o];
+      if (g0 !== g0) {
+        const th = ihash(gx, gy, gz, s) * 6.2831853, ph = Math.acos(ihash(gx, gy, gz, s + 7) * 2 - 1);
+        g0 = T[o] = Math.sin(ph) * Math.cos(th); T[o + 1] = Math.sin(ph) * Math.sin(th); T[o + 2] = Math.cos(ph);
+      }
+      const d = g0 * (xf - dx) + T[o + 1] * (yf - dy) + T[o + 2] * (zf - dz);
       acc += d * (dx ? u : 1 - u) * (dy ? v : 1 - v) * (dz ? w : 1 - w);
     }
     return acc;
   }
-  function worley(x, y, z, P, s) {
+  // squared distance from (x, y, z) to the feature point of lattice cell (cx, cy, cz)
+  function wcell(T, P, s, cx, cy, cz, wx, wy, wz, x, y, z) {
+    const o = ((wz * P + wy) * P + wx) * 3;
+    let h0 = T[o];
+    if (h0 !== h0) { h0 = T[o] = ihash(wx, wy, wz, s); T[o + 1] = ihash(wx, wy, wz, s + 1); T[o + 2] = ihash(wx, wy, wz, s + 2); }
+    const fx = cx + h0 - x;
+    const fy = cy + T[o + 1] - y;
+    const fz = cz + T[o + 2] - z;
+    return fx * fx + fy * fy + fz * fz;
+  }
+  /* The nearest feature point of the 27 cells around the voxel. The voxel's
+     own cell is read first, and a neighbour is read only if a point in it
+     COULD be nearer than the nearest so far: a cell one step down an axis
+     has no point closer than the voxel's offset along it. The minimum is
+     over the same distances either way (a cell passed over could not have
+     lowered it; WSAFE keeps rounding out of that claim). */
+  const WSAFE = 1 - 1e-12;
+  function worley(x, y, z, P, s, T) {
     const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
-    let best = 9;
-    for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const cx = xi + dx, cy = yi + dy, cz = zi + dz;
-      const wx = wrapi(cx, P), wy = wrapi(cy, P), wz = wrapi(cz, P);
-      const fx = cx + ihash(wx, wy, wz, s) - x;
-      const fy = cy + ihash(wx, wy, wz, s + 1) - y;
-      const fz = cz + ihash(wx, wy, wz, s + 2) - z;
-      const d = fx * fx + fy * fy + fz * fz;
-      if (d < best) best = d;
+    const xf = x - xi, yf = y - yi, zf = z - zi;
+    const lx0 = xf * xf, lx2 = (1 - xf) * (1 - xf), ly0 = yf * yf, ly2 = (1 - yf) * (1 - yf), lz0 = zf * zf, lz2 = (1 - zf) * (1 - zf);
+    let best = wcell(T, P, s, xi, yi, zi, wrapi(xi, P), wrapi(yi, P), wrapi(zi, P), x, y, z);
+    if (best > 9) best = 9;
+    for (let dz = -1; dz <= 1; dz++) {
+      const lz = dz < 0 ? lz0 : dz > 0 ? lz2 : 0;
+      if (lz * WSAFE >= best) continue;
+      const cz = zi + dz, wz = wrapi(cz, P);
+      for (let dy = -1; dy <= 1; dy++) {
+        const lzy = lz + (dy < 0 ? ly0 : dy > 0 ? ly2 : 0);
+        if (lzy * WSAFE >= best) continue;
+        const cy = yi + dy, wy = wrapi(cy, P);
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy && !dz) continue;
+          if ((lzy + (dx < 0 ? lx0 : dx > 0 ? lx2 : 0)) * WSAFE >= best) continue;
+          const cx = xi + dx;
+          const d = wcell(T, P, s, cx, cy, cz, wrapi(cx, P), wy, wz, x, y, z);
+          if (d < best) best = d;
+        }
+      }
     }
     return Math.min(1, Math.sqrt(best));
   }
   const _vox = new Uint8Array(NS * NS * 4);
-  function buildSlice(z) {
+  // rows y0..y1 of slice z into the slice buffer
+  function buildRows(z, y0, y1) {
     const f = 1 / NS;
-    for (let y = 0; y < NS; y++) for (let x = 0; x < NS; x++) {
+    const G4 = lattice(latG, 4, 11), G8 = lattice(latG, 8, 12), G16 = lattice(latG, 16, 13), G16b = lattice(latG, 16, 41), G32 = lattice(latG, 32, 42);
+    const F4 = lattice(latF, 4, 21), F6 = lattice(latF, 6, 31), F12 = lattice(latF, 12, 32), F24 = lattice(latF, 24, 33);
+    for (let y = y0; y < y1; y++) for (let x = 0; x < NS; x++) {
       const px = x * f, py = y * f, pz = z * f;
-      const pf = perlin(px * 4, py * 4, pz * 4, 4, 11) * 0.62 +
-                 perlin(px * 8, py * 8, pz * 8, 8, 12) * 0.28 +
-                 perlin(px * 16, py * 16, pz * 16, 16, 13) * 0.10;
-      const w1 = 1 - worley(px * 4, py * 4, pz * 4, 4, 21);
+      const pf = perlin(px * 4, py * 4, pz * 4, 4, 11, G4) * 0.62 +
+                 perlin(px * 8, py * 8, pz * 8, 8, 12, G8) * 0.28 +
+                 perlin(px * 16, py * 16, pz * 16, 16, 13, G16) * 0.10;
+      const w1 = 1 - worley(px * 4, py * 4, pz * 4, 4, 21, F4);
       const p01 = clamp(pf * 0.9 + 0.5, 0, 1);
       const billow = clamp((p01 - (1 - w1)) / (1 - (1 - w1) * 0.999), 0, 1) * 0.55 + w1 * 0.45;
-      const wg = (1 - worley(px * 6, py * 6, pz * 6, 6, 31)) * 0.62 +
-                 (1 - worley(px * 12, py * 12, pz * 12, 12, 32)) * 0.26 +
-                 (1 - worley(px * 24, py * 24, pz * 24, 24, 33)) * 0.12;
-      const pb = perlin(px * 16, py * 16, pz * 16, 16, 41) * 0.66 + perlin(px * 32, py * 32, pz * 32, 32, 42) * 0.34;
+      const wg = (1 - worley(px * 6, py * 6, pz * 6, 6, 31, F6)) * 0.62 +
+                 (1 - worley(px * 12, py * 12, pz * 12, 12, 32, F12)) * 0.26 +
+                 (1 - worley(px * 24, py * 24, pz * 24, 24, 33, F24)) * 0.12;
+      const pb = perlin(px * 16, py * 16, pz * 16, 16, 41, G16b) * 0.66 + perlin(px * 32, py * 32, pz * 32, 32, 42, G32) * 0.34;
       const o = (y * NS + x) * 4;
       _vox[o] = Math.round(clamp(billow, 0, 1) * 255);
       _vox[o + 1] = Math.round(clamp(wg, 0, 1) * 255);
       _vox[o + 2] = Math.round(clamp(pb * 0.9 + 0.5, 0, 1) * 255);
       _vox[o + 3] = 255;
     }
+  }
+  // the finished slice buffer into its atlas tile, with the 1-texel wrap border
+  function storeSlice(z) {
     const tx = (z % 8) * TILE, ty = Math.floor(z / 8) * TILE;
     const D = noise.data;
     for (let j = 0; j < TILE; j++) {
@@ -160,14 +218,28 @@
       }
     }
   }
+  /* A STEP IS A FEW ROWS, NOT A SLICE, so a budget is kept to within a third
+     of a millisecond (a step used to be one whole slice at the least: 16 ms).
+     noiseWork says how the atlas got built: `steps` and `ms` in all, and
+     `forced` / `forcedMs` for what a caller made it finish at once
+     (step(null): the nuke, when it goes off before the atlas is done). */
+  const NOISE_ROWS = 8;
+  const noiseWork = { steps: 0, ms: 0, maxStepMs: 0, forced: 0, forcedMs: 0 };
   function noiseStep(budgetMs) {
     if (noise.done) return true;
     if (!noise.data) noise.data = new Uint8Array(ATL * ATL * 4);
     const t0 = performance.now();
     while (noise.z < NS) {
-      buildSlice(noise.z++);
+      const y1 = Math.min(NS, noise.row + NOISE_ROWS);
+      buildRows(noise.z, noise.row, y1);
+      noise.row = y1;
+      if (y1 >= NS) { storeSlice(noise.z++); noise.row = 0; }
       if (budgetMs != null && performance.now() - t0 > budgetMs) break;
     }
+    const ms = performance.now() - t0;
+    noiseWork.steps++; noiseWork.ms = +(noiseWork.ms + ms).toFixed(2);
+    if (budgetMs == null) { noiseWork.forced++; noiseWork.forcedMs = +(noiseWork.forcedMs + ms).toFixed(1); }
+    else if (ms > noiseWork.maxStepMs) noiseWork.maxStepMs = +ms.toFixed(2);
     if (noise.z >= NS) {
       noise.tex = new THREE.DataTexture(noise.data, ATL, ATL, THREE.RGBAFormat);
       noise.tex.magFilter = THREE.LinearFilter;
@@ -176,6 +248,7 @@
       noise.tex.wrapS = noise.tex.wrapT = THREE.ClampToEdgeWrapping;
       noise.tex.needsUpdate = true;
       noise.done = true;
+      latG = latF = null;                       // the lattices are spent
       for (let i = 0; i < readyFns.length; i++) { try { readyFns[i](noise.tex); } catch (e) {} }
       readyFns.length = 0;
     }
@@ -201,6 +274,7 @@
     get tex() { return noise.tex; },
     get z() { return noise.z; },
     step: noiseStep,
+    work: noiseWork,
     finish: function () { return noiseStep(null); },
     arm: armIdleBuild,
     onReady: function (fn) { if (noise.done) { try { fn(noise.tex); } catch (e) {} } else readyFns.push(fn); },
@@ -1636,8 +1710,23 @@
      rocket updater (52) whose detonation spawns a blast already posed for
      its first frame.
      ============================================================ */
+  /* THE ATLAS IS BUILT BY THE FRAMES, FROM THE FIRST ONE. It used to wait for
+     a game to be playing and then for idle time, a slice an idle callback:
+     a busy game has no idle time (the callback's 2 s timeout gave one slice
+     every two seconds, two minutes for the atlas), and Safari has no idle
+     callback at all. A few rows a frame instead: 4 ms a frame before play
+     (the menu, the loading screen), 1.5 ms once playing, so it is done
+     within a couple of seconds of the page opening (0.27 s of work in all on
+     a desktop) and nothing is left for a detonation to finish.
+     CONFIG.VOL_NOISE_FRAME_BUILD = false: idle slices once playing, as
+     before. CBZ.volNoise.work counts. */
+  if (CBZ.CONFIG && CBZ.CONFIG.VOL_NOISE_FRAME_BUILD == null) CBZ.CONFIG.VOL_NOISE_FRAME_BUILD = true;
   function frame(dt) {
-    if (!noise.done && CBZ.game && CBZ.game.state === "playing") armIdleBuild();
+    if (!noise.done) {
+      const playing = !!CBZ.game && CBZ.game.state === "playing";
+      if (CBZ.CONFIG && CBZ.CONFIG.VOL_NOISE_FRAME_BUILD !== false) noiseStep(playing ? 1.5 : 4);
+      else if (playing) armIdleBuild();
+    }
     if (!built) return;
     const d = dt > 0.1 ? 0.1 : (dt > 0 ? dt : 0);
     let any = false;

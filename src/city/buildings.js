@@ -1516,8 +1516,11 @@
     ids.push([kind, idx]);
   }
 
+  function teethHost(gp) {
+    return gp.pool ? (CBZ.poolIdentityHost(gp.pool) || gp.pool.parent) : (gp._grp ? CBZ.poolIdentityHost(gp._grp) : null) || CBZ.scene;
+  }
   function addTeeth(gp, hit) {
-    const host = gp.pool ? (CBZ.poolIdentityHost(gp.pool) || gp.pool.parent) : (gp._grp ? CBZ.poolIdentityHost(gp._grp) : null) || CBZ.scene;
+    const host = teethHost(gp);
     const pools = teethPoolList(host);
     if (!pools) return;
     const horiz = gp.hd <= gp.hw;
@@ -1670,6 +1673,11 @@
     const area = Math.max(w, d) * h;
     // Detailed shard spiderweb / tempered cascade for single window breaks; trim gently during huge blasts
     const massBlast = !!(hit && hit.mass);
+    /* one of many panes a pressure wave took (a blast, a collapse landing, a
+       tornado): the pane is gone either way, and its shards are made only
+       where they can be seen and can live (systems/debris.js PIECES ARE MADE
+       WHERE...). A pane somebody shot, hit or drove through always shards. */
+    const wave = !!(hit && (hit.mass || hit.wave));
     const pieces = massBlast
       ? Math.max(7, Math.min(12, Math.round(6 + area * 2.4)))
       : (gStyle === "tempered"
@@ -1685,7 +1693,7 @@
       _shatM.compose(_shatP, _shatQ, _shatS);
       CBZ.debris.shatter({ geometry: unitBox(), matrixWorld: _shatM, material: mat }, {
         kind: "glass", glassStyle: gStyle, at, dir: { x: dx, y: 0.06, z: dz },
-        power: pwr, maxPieces: pieces, grit: gritMult, speed: 2.5,
+        power: pwr, maxPieces: pieces, grit: gritMult, speed: 2.5, optional: wave,
       });
     } else {
       CBZ.debris.shatterBox({
@@ -1693,7 +1701,7 @@
         minZ: gp.z - d * 0.5, maxZ: gp.z + d * 0.5,
       }, mat, {
         kind: "glass", glassStyle: gStyle, at, dir: { x: dx, y: 0.06, z: dz },
-        power: pwr, maxPieces: pieces, grit: gritMult, speed: 2.5,
+        power: pwr, maxPieces: pieces, grit: gritMult, speed: 2.5, optional: wave,
       });
     }
   }
@@ -1726,33 +1734,81 @@
      so 51 fractures used to run inside one frame. The first BURST_NOW break
      on the call (every small event is exactly as before); the rest queue and
      break within the next frames under a time budget, in the same order. */
-  const BURST_NOW = 8, BURST_BUDGET_MS = 3;
+  /* THE QUEUE HAD A FLOOR OF EIGHT A FRAME, AND A BLAST BROKE EIGHT IN ITS OWN.
+     One pane's break is the pane hidden, its teeth, its room, and its
+     fracture: 3.8 ms of fracture alone on the phone profile. So the first
+     BURST_NOW of a blast were ~30 ms inside the explosion's frame (the
+     larger part of what a bomb cost: measured 33 ms a blast), and the drain's
+     test was "stop once EIGHT are done and the budget is spent", so every
+     following frame broke at least eight more: 30 ms frames for as long as
+     the queue lasted (the 61 ms buildings.js frames of a bombing run).
+     Two changes, a flag each:
+       GLASS_BURST_BUDGET  the drain stops when BURST_BUDGET_MS is spent,
+                           with a floor of ONE pane a frame, not eight.
+       BLAST_GLASS_PACE    an explosion (blastBuildings) breaks none in its
+                           own frame: all its panes queue, nearest the camera
+                           first, and break from the next frame on. The flash
+                           is on screen first; a pressure wave is not instant.
+     Small events are as they were: a car through a storefront, a shot, a
+     melee break still break their first panes in the call.
+     CBZ.cityGlassBurstWork counts; the drain's time is stage `glass.drain`. */
+  if (CBZ.CONFIG.GLASS_BURST_BUDGET == null) CBZ.CONFIG.GLASS_BURST_BUDGET = true;
+  if (CBZ.CONFIG.BLAST_GLASS_PACE == null) CBZ.CONFIG.BLAST_GLASS_PACE = true;
+  const BURST_NOW = 8, BURST_BUDGET_MS = CBZ.isMobileDevice ? 2 : 3;
   const burstQ = [];
+  let burstQi = 0;
+  const burstWork = { queued: 0, drained: 0, frames: 0, maxFrameMs: 0, maxPending: 0 };
+  CBZ.cityGlassBurstWork = burstWork;
   function drainBursts() {
     const t0 = performance.now();
+    const floor = CBZ.CONFIG.GLASS_BURST_BUDGET !== false ? 1 : BURST_NOW;
     let k = 0;
-    while (k < burstQ.length) {
-      const it = burstQ[k++];
+    while (burstQi < burstQ.length) {
+      const it = burstQ[burstQi]; burstQ[burstQi++] = null; k++;
       it.gp._burstQ = false;
       try { burstPane(it.gp, it.hit); } catch (e) {}
-      if (k >= BURST_NOW && performance.now() - t0 > BURST_BUDGET_MS) break;
+      if (k >= floor && performance.now() - t0 > BURST_BUDGET_MS) break;
     }
-    burstQ.splice(0, k);
+    if (burstQi >= burstQ.length) { burstQ.length = 0; burstQi = 0; }
+    const ms = performance.now() - t0;
+    burstWork.drained += k; burstWork.frames++;
+    if (ms > burstWork.maxFrameMs) burstWork.maxFrameMs = +ms.toFixed(1);
+    if (CBZ.impact && CBZ.impact.stage) CBZ.impact.stage("glass.drain", t0);
   }
-  function dropBursts() { for (const it of burstQ) it.gp._burstQ = false; burstQ.length = 0; }
+  function dropBursts() { for (let i = burstQi; i < burstQ.length; i++) burstQ[i].gp._burstQ = false; burstQ.length = 0; burstQi = 0; }
+  function queueBurst(gp, hit) {
+    gp._burstQ = true; burstQ.push({ gp: gp, hit: hit });
+    burstWork.queued++;
+    const pend = burstQ.length - burstQi;
+    if (pend > burstWork.maxPending) burstWork.maxPending = pend;
+  }
+  const _waveHits = [];
+  function byCamD(a, b) { return a.cd - b.cd; }
   CBZ.cityShatter = function (x, z, r, opts) {
     opts = opts || {};
     const r2 = r * r; let n = 0, near = null, nearD = 1e9;
+    // an explosion's panes all wait for the next frames (see the note above)
+    const paced = !!opts.blast && CBZ.CONFIG.BLAST_GLASS_PACE !== false && !!CBZ.game && CBZ.game.mode === "city" && CBZ.game.state === "playing";
+    const cam = paced && CBZ.camera ? CBZ.camera.position : null;
     for (let i = 0; i < cityGlass.length; i++) {
       const gp = cityGlass[i]; if (gp.shattered || gp._burstQ) continue;
       const dx = gp.x - x, dz = gp.z - z, dd = dx * dx + dz * dz;
       if (dd <= r2) {
         { const d = Math.sqrt(dd) || 1, fall = Math.max(0.35, 1.6 - d / Math.max(1, r));
-          const hit = { x: gp.x, y: gp.y, z: gp.z, dx: (gp.x - x) / d, dz: (gp.z - z) / d, power: Math.min(2.2, fall * (opts.power || 1.2)), mass: n >= 4 };
-          if (n < BURST_NOW) burstPane(gp, hit);
-          else { gp._burstQ = true; burstQ.push({ gp: gp, hit: hit }); } }
+          const hit = { x: gp.x, y: gp.y, z: gp.z, dx: (gp.x - x) / d, dz: (gp.z - z) / d, power: Math.min(2.2, fall * (opts.power || 1.2)), mass: n >= 4, wave: !!opts.blast };
+          if (paced) {
+            const cx = cam ? gp.x - cam.x : 0, cy = cam ? gp.y - cam.y : 0, cz = cam ? gp.z - cam.z : 0;
+            gp._burstQ = true; _waveHits.push({ gp: gp, hit: hit, cd: cx * cx + cy * cy + cz * cz });
+          } else if (n < BURST_NOW) burstPane(gp, hit);
+          else queueBurst(gp, hit); }
         if (dd < nearD) { nearD = dd; near = gp; } if (++n > 50) break;
       }
+    }
+    if (_waveHits.length) {
+      // nearest the camera first: those are the ones whose shards get made
+      if (_waveHits.length > 1) _waveHits.sort(byCamD);
+      for (let i = 0; i < _waveHits.length; i++) queueBurst(_waveHits[i].gp, _waveHits[i].hit);
+      _waveHits.length = 0;
     }
     if (n > 0 && opts.directPlayer && near) playPlayerGlass(near);
     // a hard impact (big radius shatter = a car ploughing a storefront) also
@@ -1809,7 +1865,7 @@
         power: Math.min(2.2, opts.power || 1.2) };
       const hl2 = Math.hypot(hit.dx, hit.dz) || 1; hit.dx /= hl2; hit.dz /= hl2;
       if (n < BURST_NOW) burstPane(gp, hit);
-      else { gp._burstQ = true; burstQ.push({ gp: gp, hit: hit }); }
+      else queueBurst(gp, hit);
       const dd = dx * dx + dz * dz;
       if (dd < nearD) { nearD = dd; near = gp; }
       if (++n > 50) break;
@@ -2067,7 +2123,7 @@
     const n = drop(cityGlass);
     drop(crackedPanes);
     shatteredPanes = Math.max(0, shatteredPanes - drop(shatteredList));
-    for (let i = burstQ.length - 1; i >= 0; i--) if (dead.has(burstQ[i].gp)) burstQ.splice(i, 1);
+    for (let i = burstQ.length - 1; i >= burstQi; i--) if (dead.has(burstQ[i].gp)) burstQ.splice(i, 1);
     for (let i = crackQuads.length - 1; i >= 0; i--) {
       if (!dead.has(crackQuads[i].gp)) continue;
       CBZ.scene.remove(crackQuads[i].mesh);
@@ -4556,11 +4612,14 @@
     const shaped = opts.shaped != null ? !!opts.shaped : !!(ref && ref.shaped);
     const jetPen = opts.jetPen > 0 ? +opts.jetPen : (ref && ref.jetPen) || 0;
     const out = { W: W, glassR: L.glassR(W), target: null };
+    const B = CBZ.impact, st = B && B.stage;          // the blast's stage clock (systems/impactbus.js)
+    let tS = performance.now();
     try {
       if (!CBZ.game || CBZ.game.mode === "city") {
-        CBZ.cityShatter(x, z, out.glassR, { power: Math.min(2.2, 0.8 + 0.45 * L.cbrt(W)) });
+        CBZ.cityShatter(x, z, out.glassR, { power: Math.min(2.2, 0.8 + 0.45 * L.cbrt(W)), blast: true });
       } else if (CBZ.shatterGlass) CBZ.shatterGlass(x, z, out.glassR);
     } catch (e) {}
+    if (st) { st("bld.glass", tS); tS = performance.now(); }
     const dup = L.recent(x, y, z);
     if (!dup && (!CBZ.modeHas || CBZ.modeHas("breach"))) {
       let t = null;
@@ -4568,12 +4627,14 @@
         try { t = CBZ.breachTargetStrike(x, y, z, W, !!opts.contact, opts); } catch (e) { t = null; }
       }
       out.target = t;
+      if (st) { st("bld.target", tS); tS = performance.now(); }
       if (!t && !opts.noWallCarve && !opts.airburst && CBZ.cityFracture && CBZ.cityFracture.blastAt) {
         try {
           CBZ.cityFracture.blastAt({ x: x, y: y, z: z }, {
             charge: W, contact: !!opts.contact, shaped: shaped, jetPen: jetPen, byPlayer: !!opts.byPlayer,
           });
         } catch (e) {}
+        if (st) { st("bld.wall", tS); tS = performance.now(); }
       }
     }
     L.stamp(x, y, z);
@@ -4586,6 +4647,7 @@
         CBZ.structure.charge(x, y, z, W, { kind: opts.ordnance || opts.kind || "explosion",
           byPlayer: !!opts.byPlayer, fire: opts.fire || 0 });
       } catch (e) {}
+      if (st) st("bld.ledger", tS);
     }
     return out;
   };
@@ -4608,6 +4670,16 @@
       if (pendingTrim.length) buildTrimPools();
       if (pendingMasonry.length) buildMasonryPools();
       if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush();
+    }
+    /* THE TEETH POOLS EXIST BEFORE THE FIRST PANE BREAKS. They were made by
+       the first break: three instanced pools and a glass material whose
+       program (MeshStandardMaterial + fresnel, instanced, vertex colours) was
+       then compiled inside the first explosion's frame. Made here, empty, as
+       soon as the city has glass and its environment map (the material reads
+       CBZ.ENV when it is made), they are in the scene for core/fxwarm.js to
+       compile with everything else. Same pools, same material, 310 KB. */
+    if (!teethPools && cityGlass.length && (CBZ.ENV || CBZ.game.state === "playing")) {
+      try { teethPoolList(teethHost(cityGlass[0])); } catch (e) {}
     }
     if (burstQ.length) drainBursts();          // the wide shatters' remaining panes
     // the dusk/dawn LIT-PANE flip — the same hysteresis thresholds as

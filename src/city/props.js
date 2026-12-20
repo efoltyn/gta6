@@ -1262,6 +1262,9 @@
   const DK_CAR = {};
   for (const k in DK_BREAK) if (DK_BREAK[k].carBreak) DK_CAR[k] = true;
   const BLAST_MAX_PROPS = 6;              // nearest N props per blast actually break
+  if (CBZ.CONFIG.BLAST_PROP_PACE == null) CBZ.CONFIG.BLAST_PROP_PACE = true;
+  const propWork = { paced: 0, unseen: 0 };  // breaks handed to later frames / broken with no pieces (out of sight)
+  CBZ.cityPropBlastWork = propWork;
   const CAR_BREAK_V = 14;                 // m/s: below this a bumper tips, above it breaks
 
   let breakables = [];                    // {type, x, z, g, parts, cols, rec, smashed}
@@ -1423,8 +1426,21 @@
     const push = { x: dir.x / dl, y: dir.y != null ? dir.y : 0.3, z: dir.z / dl };
     const hitY = Math.max(0.35, Math.min(2.6, at.y != null ? at.y : 0.8));
     const pt = { x: at.x, y: hitY, z: at.z };
+    /* A PROP A BLAST BREAKS OUT OF SIGHT BREAKS WITHOUT PIECES. From a bomber
+       at 320 m a half-metre piece of a bench is a pixel; the pieces of six
+       props a bomb, each a geometry baked and fractured, were made for
+       nobody (and a phone keeps 36 live pieces in all). The prop is down
+       either way: its lamp out, its instances zeroed, its colliders gone.
+       Its pieces are made when a quarter-metre piece would cover a pixel
+       from the camera (systems/debris.js seen: real FOV, a scope sees
+       further). Only for a blast: a car or a bullet breaks what it touches
+       in front of whoever did it. CONFIG.DEBRIS_WORTH = false: always. */
+    const wave = !!o.blast && CBZ.CONFIG.DEBRIS_WORTH !== false;
+    const pieces = !(wave && D.seen && !D.seen(b.x, b.g.position.y + 1, b.z, 0.25));
+    if (!pieces) propWork.unseen++;
     try {
-      if (T0.whole) {
+      if (!pieces) { /* nothing to make */ }
+      else if (T0.whole) {
         // heavy iron: it shears off its bolts in one piece, thrown along the blast
         const T = tempOf(b, "main"), W = T && wholeSource(T);
         const sp = Math.min(9, 2.5 + f * 3.5);
@@ -1434,7 +1450,7 @@
         const snap = tempOf(b, "snap");
         if (snap) D.shatter(snap, { at: pt, dir: push, power, owner, snap: true, maxPieces: Math.max(2, Math.round(budget * 0.35)) });
         const main = tempOf(b, "main");
-        if (main) D.shatter(main, { at: pt, dir: push, power, owner, maxPieces: snap ? Math.max(3, budget - Math.round(budget * 0.35)) : budget });
+        if (main) D.shatter(main, { at: pt, dir: push, power, owner, maxPieces: snap ? Math.max(3, budget - Math.round(budget * 0.35)) : budget, optional: wave });
         const keep = tempOf(b, "keep"), KW = keep && wholeSource(keep);   // a planter / a lamp's foot: stays where it stood
         if (KW) D.adopt(KW, { owner });
       }
@@ -1515,6 +1531,11 @@
       }
       cand.sort((a, b) => a.d - b.d);
       const cap = opts.maxProps || BLAST_MAX_PROPS;
+      /* an explosion's props break over the next frames, nearest first, one
+         job each on the ordnance bus's queue (systems/impactbus.js
+         CBZ.impact.later): the blast's own frame only decides which. */
+      const Bus = CBZ.impact;
+      const paced = !!opts.blast && CBZ.CONFIG.BLAST_PROP_PACE !== false && !!(Bus && Bus.later);
       for (const c of cand) {
         const T0 = c.T0;
         const px = c.b ? c.b.x : c.dk.item.x, pz = c.b ? c.b.z : c.dk.item.z;
@@ -1529,6 +1550,13 @@
             if (s && !s.exploded && !s.queued) { s.queued = true; cookQ.push({ s, t: 0.15 + Math.random() * 0.25, byPlayer: !!opts.byPlayer }); out.broken++; }
             continue;
           }
+          if (paced && c.b && !c.b.smashed && !c.b._smashQ) {
+            const b = c.b, f = c.f;
+            b._smashQ = true;
+            if (Bus.later("prop", function () { b._smashQ = false; smashProp(b, { x, y, z }, dir, f, opts); })) { propWork.paced++; out.broken++; continue; }
+            b._smashQ = false;
+          }
+          if (c.b && c.b._smashQ) continue;                   // already going, by an earlier blast
           if (c.b ? smashProp(c.b, { x, y, z }, dir, c.f, opts) : smashInstance(c.dk, { x, y, z }, dir, c.f, T0, opts)) out.broken++;
           continue;
         }
