@@ -542,7 +542,20 @@ var ANGLE = window.ANGLEInstancedArrays; if (ANGLE) { hook(ANGLE.prototype, "dra
    (M.cv, refreshed every sample, at most every 100 ms: the walk is not free). */
 var M = S.mem = { buf: 0, tex: 0, rb: 0, db: 0, cv: 0, cvAt: -1e9, peak: { buf: 0, tex: 0, rb: 0, gpu: 0, heap: 0, heapTotal: 0, phone: 0, cv2d: 0 },
   win: null, nBuf: 0, nTex: 0, nRb: 0, subBytes: 0, samples: 0, lastHeapAt: 0, heap: 0, heapTotal: 0 };
-var OBJ = new WeakMap(), cv2d = [];
+var OBJ = new WeakMap(), cv2d = [], liveObjs = [];
+function originOf(){
+  try {
+    var st = (new Error()).stack || "", ln = st.split("\n"), out = [];
+    for (var i = 0; i < ln.length && out.length < 4; i++) {
+      var s = ln[i].trim();
+      if (!s || s === "Error" || s.indexOf("originOf") >= 0 || s.indexOf("setObj") >= 0) continue;
+      if (out.length === 0 && (s.indexOf("texImage") >= 0 || s.indexOf("bufferData") >= 0 || s.indexOf("texStorage") >= 0 || s.indexOf("renderbuffer") >= 0 || s.indexOf("getContext") >= 0)) continue;
+      s = s.replace(/https?:\/\/[^/]+\//g, "").replace(/\?v=[^:)]+/g, "").replace(/^at\s+/, "");
+      out.push(s);
+    }
+    return out.join(" <- ") || "?";
+  } catch (_) { return "?"; }
+}
 var BIND = { 34962: 34964, 34963: 34965, 35345: 35368, 36662: 36662, 36663: 36663, 35051: 35053, 35052: 35055, 35982: 35983 };
 var TEXB = { 3553: 32873, 32879: 32874, 35866: 35869, 34067: 34068 };
 function texBinding(t){ return (t >= 34069 && t <= 34074) ? 34068 : TEXB[t]; }
@@ -566,44 +579,85 @@ function bump(){ var P = M.peak, gpu = M.buf + M.tex + M.rb + M.db, ph = gpu + M
   var W = M.win; if (W) { if (gpu > W.gpu) W.gpu = gpu; if (M.heap > W.heap) W.heap = M.heap; if (ph > W.phone) W.phone = ph; } }
 S.cv2dNow = function(){ return cv2dBytes(); };
 S.memSample = function(force){ heapNow(force !== false); M.db = dbBytes(); var t = now(); if (t - M.cvAt >= 100) { M.cvAt = t; M.cv = cv2dBytes(); } bump(); };
-function setObj(o, kind, key, bytes){ if (!o) return; var r = OBJ.get(o); if (!r) { r = { kind: kind, total: 0, parts: {} }; OBJ.set(o, r); if (kind === "buf") M.nBuf++; else if (kind === "tex") M.nTex++; else M.nRb++; }
-  var old = r.parts[key] || 0; r.parts[key] = bytes; r.total += bytes - old; M[kind] += bytes - old; heapNow(false); bump(); }
-function freeObj(o){ var r = o && OBJ.get(o); if (!r) return; M[r.kind] -= r.total; if (r.kind === "buf") M.nBuf--; else if (r.kind === "tex") M.nTex--; else M.nRb--; OBJ.delete(o); }
+function setObj(o, kind, key, bytes, w, h, ifmt){ if (!o) return; var r = OBJ.get(o); if (!r) { r = { kind: kind, total: 0, parts: {}, alive: true, w: 0, h: 0, ifmt: 0, origin: "" }; OBJ.set(o, r); liveObjs.push(r); if (kind === "buf") M.nBuf++; else if (kind === "tex") M.nTex++; else M.nRb++; }
+  var old = r.parts[key] || 0; r.parts[key] = bytes; r.total += bytes - old;
+  if (w > 0 && (!r.w || key !== "mips")) { r.w = w; r.h = h || 0; r.ifmt = ifmt || r.ifmt; }
+  if (!r.origin && bytes >= 16384) r.origin = originOf();
+  M[kind] += bytes - old; heapNow(false); bump(); }
+function freeObj(o){ var r = o && OBJ.get(o); if (!r) return; r.alive = false; M[r.kind] -= r.total; if (r.kind === "buf") M.nBuf--; else if (r.kind === "tex") M.nTex--; else M.nRb--; OBJ.delete(o); }
 function wrapGL(p, name, fn){ var f = p[name]; if (!f) return; p[name] = function(){ var r = f.apply(this, arguments); try { fn.call(this, arguments); } catch (_) {} return r; }; }
 [window.WebGLRenderingContext, window.WebGL2RenderingContext].forEach(function(C){ if (!C) return; var p = C.prototype;
   wrapGL(p, "bufferData", function(a){ var t = a[0], b = this.getParameter(BIND[t] || 34964), d = a[1], n = 0;
     if (typeof d === "number") n = d; else if (d && d.byteLength != null) { var bpe = d.BYTES_PER_ELEMENT || 1, off = a[3] || 0; n = a[4] ? a[4] * bpe : d.byteLength - off * bpe; }
-    setObj(b, "buf", "d", n); });
+    setObj(b, "buf", "d", n, n, t, 0); });
   wrapGL(p, "bufferSubData", function(a){ var d = a[2]; if (d && d.byteLength != null) M.subBytes += a[4] ? a[4] * (d.BYTES_PER_ELEMENT || 1) : d.byteLength; });
   wrapGL(p, "deleteBuffer", function(a){ freeObj(a[0]); });
   wrapGL(p, "texImage2D", function(a){ var t = a[0], tex = this.getParameter(texBinding(t)), w, h, bp;
     if (a.length >= 8 && typeof a[5] === "number") { w = a[3]; h = a[4]; bp = bpp(a[2], a[7]); }
     else { var wh = srcWH(a[5]); w = wh[0]; h = wh[1]; bp = bpp(a[2], a[4]); }
-    setObj(tex, "tex", t + ":" + a[1], w * h * bp); });
-  wrapGL(p, "texImage3D", function(a){ var tex = this.getParameter(texBinding(a[0])); setObj(tex, "tex", a[0] + ":" + a[1], a[3] * a[4] * a[5] * bpp(a[2], a[8])); });
-  wrapGL(p, "copyTexImage2D", function(a){ var tex = this.getParameter(texBinding(a[0])); setObj(tex, "tex", a[0] + ":" + a[1], a[5] * a[6] * bpp(a[2], 5121)); });
+    setObj(tex, "tex", t + ":" + a[1], w * h * bp, w, h, a[2]); });
+  wrapGL(p, "texImage3D", function(a){ var tex = this.getParameter(texBinding(a[0])); setObj(tex, "tex", a[0] + ":" + a[1], a[3] * a[4] * a[5] * bpp(a[2], a[8]), a[3], a[4], a[2]); });
+  wrapGL(p, "copyTexImage2D", function(a){ var tex = this.getParameter(texBinding(a[0])); setObj(tex, "tex", a[0] + ":" + a[1], a[5] * a[6] * bpp(a[2], 5121), a[5], a[6], a[2]); });
   wrapGL(p, "compressedTexImage2D", function(a){ var tex = this.getParameter(texBinding(a[0])), d = a[6]; var n = typeof d === "number" ? d : (a[8] ? a[8] * (d.BYTES_PER_ELEMENT || 1) : d ? d.byteLength : 0);
-    setObj(tex, "tex", a[0] + ":" + a[1], n); });
+    setObj(tex, "tex", a[0] + ":" + a[1], n, a[3], a[4], a[2]); });
   wrapGL(p, "texStorage2D", function(a){ var tex = this.getParameter(texBinding(a[0])), faces = a[0] === 34067 ? 6 : 1, w = a[3], h = a[4], n = 0;
-    for (var l = 0; l < a[1]; l++) { n += Math.max(1, w >> l) * Math.max(1, h >> l) * bpp(a[2], 0); } setObj(tex, "tex", "storage", n * faces); });
+    for (var l = 0; l < a[1]; l++) { n += Math.max(1, w >> l) * Math.max(1, h >> l) * bpp(a[2], 0); } setObj(tex, "tex", "storage", n * faces, w, h, a[2]); });
   wrapGL(p, "texStorage3D", function(a){ var tex = this.getParameter(texBinding(a[0])), n = 0;
-    for (var l = 0; l < a[1]; l++) n += Math.max(1, a[3] >> l) * Math.max(1, a[4] >> l) * (a[0] === 32879 ? Math.max(1, a[5] >> l) : a[5]) * bpp(a[2], 0); setObj(tex, "tex", "storage", n); });
+    for (var l = 0; l < a[1]; l++) n += Math.max(1, a[3] >> l) * Math.max(1, a[4] >> l) * (a[0] === 32879 ? Math.max(1, a[5] >> l) : a[5]) * bpp(a[2], 0); setObj(tex, "tex", "storage", n, a[3], a[4], a[2]); });
   wrapGL(p, "generateMipmap", function(a){ var tex = this.getParameter(texBinding(a[0])), r = tex && OBJ.get(tex); if (!r || r.parts.storage) return;
     var base = 0; for (var k in r.parts) if (/:0$/.test(k)) base += r.parts[k]; setObj(tex, "tex", "mips", Math.round(base / 3)); });
   wrapGL(p, "deleteTexture", function(a){ freeObj(a[0]); });
-  wrapGL(p, "renderbufferStorage", function(a){ var rb = this.getParameter(36007); setObj(rb, "rb", "s", a[2] * a[3] * (a[1] === 34041 ? 4 : bpp(a[1], 5121))); });
-  wrapGL(p, "renderbufferStorageMultisample", function(a){ var rb = this.getParameter(36007); setObj(rb, "rb", "s", Math.max(1, a[1]) * a[3] * a[4] * (a[2] === 34041 ? 4 : bpp(a[2], 5121))); });
+  wrapGL(p, "renderbufferStorage", function(a){ var rb = this.getParameter(36007); setObj(rb, "rb", "s", a[2] * a[3] * (a[1] === 34041 ? 4 : bpp(a[1], 5121)), a[2], a[3], a[1]); });
+  wrapGL(p, "renderbufferStorageMultisample", function(a){ var rb = this.getParameter(36007); setObj(rb, "rb", "s", Math.max(1, a[1]) * a[3] * a[4] * (a[2] === 34041 ? 4 : bpp(a[2], 5121)), a[3], a[4], a[2]); });
   wrapGL(p, "deleteRenderbuffer", function(a){ freeObj(a[0]); });
 });
 /* 2D canvases: iOS caps total canvas memory too (a past bug). Live = still referenced. */
 [window.HTMLCanvasElement, window.OffscreenCanvas].forEach(function(K){ if (!K) return; var g2 = K.prototype.getContext;
-  K.prototype.getContext = function(type){ var c = g2.apply(this, arguments); if (c && type === "2d" && !this.__cbz2d) { this.__cbz2d = 1; cv2d.push(window.WeakRef ? new WeakRef(this) : this); } return c; }; });
+  K.prototype.getContext = function(type){ var c = g2.apply(this, arguments); if (c && type === "2d" && !this.__cbz2d) { this.__cbz2d = 1; this.__cbzOrigin = originOf(); cv2d.push(window.WeakRef ? new WeakRef(this) : this); } return c; }; });
 S.memWin = function(){ S.memSample(); M.win = { gpu: M.buf + M.tex + M.rb + M.db, heap: M.heap, phone: M.buf + M.tex + M.rb + M.db + M.heap + M.cv }; };
 S.memRead = function(){ M.cvAt = -1e9; S.memSample(); var c2 = M.cv; var MB = function(x){ return +(x / 1048576).toFixed(1); }, P = M.peak, W = M.win;
   return { heap: MB(M.heap), heapTotal: MB(M.heapTotal), gpu: MB(M.buf + M.tex + M.rb + M.db), buf: MB(M.buf), tex: MB(M.tex), rb: MB(M.rb), db: MB(M.db),
     phone: MB(M.buf + M.tex + M.rb + M.db + M.heap + c2), cv2d: MB(c2), nBuf: M.nBuf, nTex: M.nTex, nRb: M.nRb, subMB: MB(M.subBytes), samples: M.samples, precise: !!(performance.memory && performance.memory.usedJSHeapSize % 4096),
     peak: { heap: MB(P.heap), heapTotal: MB(P.heapTotal), gpu: MB(P.gpu), buf: MB(P.buf), tex: MB(P.tex), rb: MB(P.rb), phone: MB(P.phone), cv2d: MB(P.cv2d) },
     win: W ? { heap: MB(W.heap), gpu: MB(W.gpu), phone: MB(W.phone) } : null }; };
+S.memDetail = function(){
+  var MB = function(x){ return +(x / 1048576).toFixed(2); };
+  var keepO = [], bufs = [], texs = [], rbs = [], byO = { buf: {}, tex: {}, rb: {}, cv: {} };
+  function addO(kind, key, bytes){ var m = byO[kind]; var e = m[key] || (m[key] = { origin: key, count: 0, bytes: 0 }); e.count++; e.bytes += bytes; }
+  for (var i = 0; i < liveObjs.length; i++) {
+    var r = liveObjs[i]; if (!r || !r.alive) continue;
+    keepO.push(r);
+    var rec = { mb: MB(r.total), bytes: r.total, w: r.w, h: r.h, ifmt: r.ifmt, origin: r.origin || "?" };
+    if (r.kind === "buf") { bufs.push(rec); addO("buf", rec.origin, r.total); }
+    else if (r.kind === "tex") { texs.push(rec); addO("tex", rec.origin, r.total); }
+    else { rbs.push(rec); addO("rb", rec.origin, r.total); }
+  }
+  liveObjs = keepO;
+  var cvs = [], keepC = [];
+  for (var i = 0; i < cv2d.length; i++) {
+    var c = cv2d[i].deref ? cv2d[i].deref() : cv2d[i]; if (!c) continue;
+    keepC.push(cv2d[i]);
+    var b = (c.width || 0) * (c.height || 0) * 4;
+    var o = c.__cbzOrigin || "?";
+    cvs.push({ mb: MB(b), bytes: b, w: c.width || 0, h: c.height || 0, origin: o });
+    addO("cv", o, b);
+  }
+  cv2d = keepC;
+  var sortD = function(a, b){ return b.bytes - a.bytes; };
+  bufs.sort(sortD); texs.sort(sortD); rbs.sort(sortD); cvs.sort(sortD);
+  var packO = function(m){ return Object.keys(m).map(function(k){ return { origin: k, count: m[k].count, mb: MB(m[k].bytes) }; }).sort(function(a, b){ return b.mb - a.mb; }).slice(0, 20); };
+  var fmtRow = function(x){ return { mb: x.mb, w: x.w, h: x.h, ifmt: x.ifmt, origin: x.origin }; };
+  return {
+    summary: { bufMB: MB(M.buf), texMB: MB(M.tex), rbMB: MB(M.rb), dbMB: MB(M.db), cvMB: MB(M.cv), nBuf: bufs.length, nTex: texs.length, nRb: rbs.length, nCv: cvs.length },
+    topTex: texs.slice(0, 30).map(fmtRow),
+    topBuf: bufs.slice(0, 30).map(fmtRow),
+    topRb: rbs.slice(0, 15).map(fmtRow),
+    topCv: cvs.slice(0, 30).map(fmtRow),
+    texByOrigin: packO(byO.tex),
+    bufByOrigin: packO(byO.buf),
+    cvByOrigin: packO(byO.cv),
+  };
+};
 setInterval(function(){ S.memSample(); }, 100);
 /* COLD SHADERS: rename main() with this run's nonce and call it from a new
    main(). Same GPU code after the driver inlines it, but new source text, so
