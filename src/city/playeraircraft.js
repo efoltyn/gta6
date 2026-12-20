@@ -715,10 +715,15 @@
       rec._colliderHeight = col.y1 - col.y0;
       rec._colliderY0Offset = col.y0 - (rec.pos.y || 0);
     }
-    const i = CBZ.colliders ? CBZ.colliders.indexOf(col) : -1;
-    if (i >= 0) CBZ.colliders.splice(i, 1);
+    // (out of the grid in place, systems/physics.js: a splice + markCollidersDirty
+    // cost the next query a rebuild of every box in the city)
+    if (CBZ.colliderRemove) CBZ.colliderRemove(col);
+    else {
+      const i = CBZ.colliders ? CBZ.colliders.indexOf(col) : -1;
+      if (i >= 0) CBZ.colliders.splice(i, 1);
+      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    }
     rec._colliderDetached = true;
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }
 
   function restorePropCollider(rec) {
@@ -738,9 +743,14 @@
       col.y1 = col.y0 + rec._colliderHeight;
     }
     col._city = true;   // aircraft are city-world objects; never solid in the prison space
-    if (CBZ.colliders && CBZ.colliders.indexOf(col) < 0) CBZ.colliders.push(col);
+    // filed in place when it comes back; a box still in the array had its
+    // bounds moved under the grid, and only that takes the rebuild
+    if (CBZ.colliders && CBZ.colliders.indexOf(col) < 0 && CBZ.colliderAdd) CBZ.colliderAdd(col);
+    else {
+      if (CBZ.colliders && CBZ.colliders.indexOf(col) < 0) CBZ.colliders.push(col);
+      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    }
     rec._colliderDetached = false;
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }
 
   function parkExternalCraft(craft) {
@@ -972,12 +982,17 @@
     c.minX = craft.pos.x - ex; c.maxX = craft.pos.x + ex;
     c.minZ = craft.pos.z - ez; c.maxZ = craft.pos.z + ez;
     c.y0 = base + 0.25; c.y1 = base + ht;
-    if (CBZ.colliders && CBZ.colliders.indexOf(c) < 0) CBZ.colliders.push(c);
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    if (CBZ.colliders && CBZ.colliders.indexOf(c) < 0 && CBZ.colliderAdd) CBZ.colliderAdd(c);   // (in place: see detachPropCollider)
+    else {
+      if (CBZ.colliders && CBZ.colliders.indexOf(c) < 0) CBZ.colliders.push(c);
+      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    }
   }
   function unparkCollider(craft) {
     const c = craft && craft._parkCol;
-    const i = c && CBZ.colliders ? CBZ.colliders.indexOf(c) : -1;
+    if (!c || !CBZ.colliders) return;
+    if (CBZ.colliderRemove) { CBZ.colliderRemove(c); return; }
+    const i = CBZ.colliders.indexOf(c);
     if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
   }
   function parkFlyable(o) {

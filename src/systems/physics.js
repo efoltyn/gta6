@@ -66,11 +66,22 @@
 
   function colKey(gx, gz) { return ((gx + COL_OFF) * COL_SPAN + (gz + COL_OFF)) | 0; }   // (int32: a small-integer Map key, never a boxed double)
 
+  /* WHAT THE GRID COST, for the tools: every full rebuild and how many boxes
+     it filed (CBZ.colliderGridWork). A rebuild is the price of ONE edit that
+     did not go through colliderAdd / colliderRemove / colliderRemoveMany. */
+  const gridWork = { rebuilds: 0, rebuiltBoxes: 0, dirtied: 0 };
+  CBZ.colliderGridWork = gridWork;
+  // a box's place in CBZ.colliders relative to every other indexed box (see
+  // CBZ.collidersNearOrdered): stamped as it is filed, always in array order
+  let ordSeq = 0;
   function rebuildColliderGrid() {
     colBuckets.clear();
     const cols = CBZ.colliders;
+    gridWork.rebuilds++; gridWork.rebuiltBoxes += cols.length;
+    ordSeq = cols.length;
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i];
+      c._ord = i;
       const x0 = Math.floor((c.minX - COL_PAD) / COL_CELL);
       const x1 = Math.floor((c.maxX + COL_PAD) / COL_CELL);
       const z0 = Math.floor((c.minZ - COL_PAD) / COL_CELL);
@@ -88,7 +99,7 @@
     CBZ.colliderBroadphaseStats = { colliders: colCount, buckets: colBuckets.size };
   }
 
-  CBZ.markCollidersDirty = function () { colDirty = true; carStale = true; };
+  CBZ.markCollidersDirty = function () { colDirty = true; carStale = true; gridWork.dirtied++; };
 
   /* INCREMENTAL EDITS. The city holds ~142k colliders; a full rebuild costs
      tens of ms, and it used to run once per EDIT whenever a query landed
@@ -114,6 +125,7 @@
   }
   function cellRange(c) { return cellRangeInto(c, _cr0); }
   function gridInsert(c) {
+    c._ord = ordSeq++;                 // (only ever called for a box appended to the array)
     const r = cellRangeInto(c, _cr0);
     for (let gx = r[0]; gx <= r[1]; gx++) for (let gz = r[2]; gz <= r[3]; gz++) {
       const key = colKey(gx, gz);
@@ -321,6 +333,42 @@
     out = out || [];
     out.length = queryInto(x, z, radius, out);
     if (out.length && !queryOuts.has(out) && queryOuts.size < 64) queryOuts.add(out);
+    return out;
+  };
+  /* THE BOXES A WALK OF THE WHOLE ARRAY WOULD MEET NEAR A POINT, IN THE ORDER
+     IT WOULD MEET THEM. Half a dozen impact paths (city/buildings.js
+     cityDamageBuilding, city/aircraftimpact.js facadeAt + wallNear,
+     systems/impactbus.js facadeAt) answer "which wall is this point on" by
+     walking all of CBZ.colliders (~49k boxes on a phone, ~145k on a desktop)
+     and keeping the FIRST box that qualifies, or the first of the nearest:
+     the array's order is part of their answer, which is why they never moved
+     to queryCollidersNear (bucket order). This is that walk cut down to the
+     cells the point's square reaches: every box whose bounds touch
+     [x-r, x+r] x [z-r, z+r] (and some that only come near), each once,
+     sorted by its place in the array (_ord, stamped as a box is filed). No
+     mode gate: a whole-array walk has none, and the answer has to be the same
+     one. tools/impact-scan-check.mjs proves both. */
+  function byOrd(a, b) { return a._ord - b._ord; }
+  CBZ.collidersNearOrdered = function (x, z, radius, out) {
+    gridFresh();
+    out = out || [];
+    let n = 0;
+    const qid = ++colQueryId;
+    const gx0 = Math.floor((x - radius) / COL_CELL), gx1 = Math.floor((x + radius) / COL_CELL);
+    const gz0 = Math.floor((z - radius) / COL_CELL), gz1 = Math.floor((z + radius) / COL_CELL);
+    for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
+      const bucket = colBuckets.get(colKey(gx, gz));
+      if (!bucket) continue;
+      for (let i = 0; i < bucket.length; i++) {
+        const c = bucket[i];
+        if (c._qSeen === qid) continue;
+        c._qSeen = qid;
+        out[n++] = c;
+      }
+    }
+    out.length = n;
+    if (n > 1) out.sort(byOrd);
+    if (n && !queryOuts.has(out) && queryOuts.size < 64) queryOuts.add(out);
     return out;
   };
   /* CBZ.wallBetween(ax, az, bx, bz, y, opts) -> the collider standing between

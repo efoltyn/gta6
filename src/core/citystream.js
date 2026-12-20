@@ -711,6 +711,39 @@
     if (ah && lead > 20 && jobDist(j, ah.x, ah.z) <= r2) return true;
     return false;
   }
+  /* A LANDMARK SOMEBODY NEEDS WHILE THE PLAYER IS NOWHERE NEAR IT. The
+     five-star air response flies real airframes, crewed by real soldiers, off
+     Fort Brandt (city/aircraft.js claimMilitary), so the base has to be in the
+     world for a scramble wherever the player is: 3.6 km away, on a phone,
+     after a bomb on downtown. It used to say so with CBZ.streamEnsurePoint:
+     every job within 650 m built to the end inside ONE call (1,215 ms in one
+     frame on the phone profile, 0.6 s after a nuke raised five stars), after
+     which the next plan found the base past the keep circle and listed it to
+     be parked and freed, soldiers and all: nothing kept it.
+     A HOLD is the same wish made of the plan. While it lasts, the air
+     landmarks within r of the point are wanted like anything else (the frames
+     build them under the frame's share, after what is near the player) and
+     are not parked or freed. It lapses by itself `seconds` of play after it
+     was last asked for. CBZ.streamStats.holds counts them. */
+  const holds = [];                 // { x, z, r2, t: seconds of play left }
+  const HOLD_KEY = 400;             // a held landmark queues as if it stood this far away
+  CBZ.streamHoldLandmark = function (x, z, r, seconds) {
+    if (!isFinite(x) || !isFinite(z)) return false;
+    const rad = Math.max(100, Number(r) || 400), t = Math.max(1, Number(seconds) || 10);
+    for (const h of holds) if (h.x === x && h.z === z) { h.r2 = rad * rad; if (t > h.t) h.t = t; return true; }
+    holds.push({ x: x, z: z, r2: rad * rad, t: t });
+    CBZ.streamStats.holds = holds.length; CBZ.streamStats.holdsAsked = (CBZ.streamStats.holdsAsked || 0) + 1;
+    return true;
+  };
+  function held(j) {
+    if (!holds.length || !isAirLandmark(j)) return false;
+    for (let i = 0; i < holds.length; i++) if (jobDist(j, holds[i].x, holds[i].z) <= holds[i].r2) return true;
+    return false;
+  }
+  function holdsTick(dt) {
+    for (let i = holds.length - 1; i >= 0; i--) if ((holds[i].t -= dt) <= 0) holds.splice(i, 1);
+    CBZ.streamStats.holds = holds.length;
+  }
   function park(job) {
     for (const k of childrenOf(job)) if (k.state === "built" && k.objs) park(k);
     takeLos(job);
@@ -1245,6 +1278,7 @@
     return true;
   }
   function takeOut(j) {
+    if (held(j)) return;                              // (asked for after the plan listed it)
     const t0 = performance.now();
     if (j.state === "built" && j.objs && !rectKeeps(j.rect, HYST + (j.spill || 0))) { park(j); const ms = performance.now() - t0; CBZ.streamStats.ms.park += ms; slowNote(j, "park", ms); }
     const t1 = performance.now();
@@ -1283,7 +1317,8 @@
       const j = jobs[i];
       if (j.state === "built") continue;
       if (((VIEW > 0 || force) && jobKeeps(j, spillOf(j))) ||
-          (airLM && isAirLandmark(j) && airLandmarkInRange(j, EYE.x, EYE.z, AH, lead, spillOf(j)))) {
+          (airLM && isAirLandmark(j) && airLandmarkInRange(j, EYE.x, EYE.z, AH, lead, spillOf(j))) ||
+          held(j)) {
         want.push(j);
       }
     }
@@ -1297,6 +1332,7 @@
       const cx = (r.minX + r.maxX) / 2 - P.pos.x, cz = (r.minZ + r.maxZ) / 2 - P.pos.z;
       j._key = d - 0.5 * Math.max(0, cx * hx + cz * hz) * (d > 0 ? Math.min(1, 400 / (d + 1)) : 1);
     }
+    if (holds.length) for (const j of want) if (j._key > HOLD_KEY && held(j)) j._key = HOLD_KEY;
     want.sort(function (a, b) { return a._key - b._key; });
     // A job the player could already SEE (its rect inside the view distance
     // of the eye or the body) is done NOW: a build there is a pop (counted in
@@ -1339,7 +1375,7 @@
     plan.wi = 0; plan.soon = soon;
     const out = [];
     for (const j of jobs) {
-      const keepAirLM = airLM && isAirLandmark(j) && airLandmarkInRange(j, EYE.x, EYE.z, AH, lead, HYST + (j.spill || 0));
+      const keepAirLM = (airLM && isAirLandmark(j) && airLandmarkInRange(j, EYE.x, EYE.z, AH, lead, HYST + (j.spill || 0))) || held(j);
       if (j.state === "built" && j.objs && !keepAirLM && !rectKeeps(j.rect, HYST + (j.spill || 0))) out.push(j);
       // a parked job this far out is freed outright (it re-runs if the player
       // comes back); pruned boot content has no fn and stays parked
@@ -1361,6 +1397,7 @@
   function workFrame(dt) {
     const s = CBZ.slice; if (!s || !s.stream) return;
     const t0 = performance.now();
+    if (holds.length) holdsTick(dt || 1 / 60);
     const P0 = CBZ.player;
     const inAir = !!(P0 && P0._aircraft && P0.pos && P0.pos.y > 80);
     const rawShare = Math.max(FRAME_MIN_MS, Math.min(FRAME_MAX_MS, (plan.soon ? RATE_SOON_MS : RATE_MS) * Math.max(0.001, dt || 1 / 60)));
@@ -1377,7 +1414,7 @@
       const j = plan.want[plan.wi++];
       const lm = isAirLandmark(j);
       if (j.state === "built") continue;
-      if (!jobKeeps(j, spillOf(j))) {
+      if (!jobKeeps(j, spillOf(j)) && !held(j)) {
         const EYE2 = CBZ.sight();
         if (!(lm && (EYE2.airborne || (P0 && P0._aircraft)) && airLandmarkInRange(j, EYE2.x, EYE2.z, null, 0, spillOf(j)))) continue;
       }

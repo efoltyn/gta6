@@ -674,14 +674,38 @@
     const s = Math.max(0, 1 - d / md);
     if (s > 0.04) CBZ.shake(strength * s * s);
   }
+  /* THE SCRAMBLE HOLDS FORT BRANDT IN THE WORLD; IT DOES NOT BUILD IT.
+     A fighter is a real airframe on the base's stands and its pilot a real
+     soldier within PILOT_REACH of it (claimMilitary), so a response from
+     3.6 km away needs the base streamed. This used to call
+     CBZ.streamEnsurePoint: every job within 650 m built to the end inside
+     this updater, in one frame (1,215 ms on the phone profile, 35 frames
+     after a nuke raised five stars: jetCD 0.6 s), and the next plan listed
+     the base to be freed, troops included, because nothing kept it. Now
+     the streamer is ASKED (core/citystream.js CBZ.streamHoldLandmark): it
+     builds the base under its own frame share and keeps it while the response
+     lasts (asked again every frame at five stars; it lapses FORT_HOLD_S later).
+     makeJet already waits for the machines (jetCD 1.0 / 2.5 s retry).
+     CONFIG.AIR_FORT_STREAM_HOLD = false is the old one-call build. */
+  if (CBZ.CONFIG.AIR_FORT_STREAM_HOLD == null) CBZ.CONFIG.AIR_FORT_STREAM_HOLD = true;
+  const FORT_HOLD_S = 15;
+  let _fortAt = null;                   // (asked every frame at five stars: worked out once)
+  function fortBrandtAt() {
+    if (_fortAt) return _fortAt;
+    const sl = CBZ.cityStreamLandmarks && CBZ.cityStreamLandmarks["fort-brandt"];
+    const woff = (CBZ.worldOff && CBZ.worldOff("military")) || { dx: 0, dz: 0 };
+    return (_fortAt = { x: sl ? sl.x : (-620 + woff.dx), z: sl ? sl.z : (-700 + woff.dz) });
+  }
+  function holdFortBrandt() {
+    if (CBZ.CONFIG.AIR_FORT_STREAM_HOLD === false || !CBZ.streamHoldLandmark) return false;
+    const f = fortBrandtAt();
+    try { return !!CBZ.streamHoldLandmark(f.x, f.z, 650, FORT_HOLD_S); } catch (e) { return false; }
+  }
   function ensureFortBrandtAir() {
-    if (!_fortStreamEnsured && CBZ.streamEnsurePoint) {
+    if (!holdFortBrandt() && !_fortStreamEnsured && CBZ.streamEnsurePoint) {
       _fortStreamEnsured = true;
-      const sl = CBZ.cityStreamLandmarks && CBZ.cityStreamLandmarks["fort-brandt"];
-      const woff = (CBZ.worldOff && CBZ.worldOff("military")) || { dx: 0, dz: 0 };
-      const fx = sl ? sl.x : (-620 + woff.dx);
-      const fz = sl ? sl.z : (-700 + woff.dz);
-      try { CBZ.streamEnsurePoint(fx, fz, 650); } catch (e) {}
+      const f = fortBrandtAt();
+      try { CBZ.streamEnsurePoint(f.x, f.z, 650); } catch (e) {}
     }
     if (CBZ.fortBrandtFleet) {
       try { CBZ.fortBrandtFleet.ensure({ airOnly: true }); } catch (e) {}
@@ -830,7 +854,9 @@
     // near it, or now, because the response has asked for a machine
     if (!bestRec) {
       if (kind === "plane") ensureFortBrandtAir();
-      else if (CBZ.fortBrandtFleet) { try { CBZ.fortBrandtFleet.ensure(); } catch (e) {} }
+      // (airOnly: the helicopters park ahead of the ground hulls, which wait
+      // for a player near enough to see them: island_military.js fleetWaits)
+      else if (CBZ.fortBrandtFleet) { try { CBZ.fortBrandtFleet.ensure({ airOnly: true }); } catch (e) {} }
     }
     return bestRec;
   }
@@ -3984,6 +4010,7 @@
     // is airborne, stream Fort Brandt + prioritize fighters so interceptors
     // scramble promptly from anywhere over the city and engage up to 3-strong.
     if (stars >= JET_STAR && playing) {
+      holdFortBrandt();                 // the base stays streamed while the response lasts (see ensureFortBrandtAir)
       const P0 = player();
       const airTarget = !!(P0 && P0._aircraft && !P0._aircraft.destroyed && !P0._aircraft.onGround);
       const jetCap = airTarget ? MAX_JETS_AIR : MAX_JETS;
