@@ -85,11 +85,21 @@
   }
   wrapDemolition();
 
-  CBZ.instanceStaticUnder = function (root) {
+  /* `late` = { tops: [Object3D], only: Set<Object3D> }: content built under a
+     root this pass has ALREADY run on (a phone's deferred interior, core/
+     batch.js THE FAR INTERIOR, which hands the same record to the merge
+     first). Only the tops' subtrees are walked and only the objects in
+     `only` are candidates; their pools join the root's pool container. */
+  CBZ.instanceStaticUnder = function (root, late) {
     if (!CBZ.CONFIG || !CBZ.CONFIG.LOCAL_INSTANCING) return null;
-    if (!root || (root.userData && root.userData._localInstanced)) return null;
+    if (!root) return null;
     if (!root.userData) root.userData = {};
-    root.userData._localInstanced = true;
+    if (late) { if (!root.userData._localInstanced || !late.tops || !late.only) return null; }
+    else {
+      if (root.userData._localInstanced) return null;
+      root.userData._localInstanced = true;
+    }
+    const only = late ? late.only : null;
     wrapDemolition();   // batch.js may have defined the hooks after our module loaded
 
     // reference sets — never touch a mesh some system reads (LOS raycasts,
@@ -106,6 +116,7 @@
     }
     function isCandidate(m) {
       if (!m.isMesh || m.isInstancedMesh) return false;
+      if (only && !only.has(m)) return false;
       if (m.userData && (m.userData._localInst || m.userData.adBoard || m.userData.dynamic)) return false;
       if (m.name === "batch-inert" || m.name === "batch-wall") return false;
       const mat = m.material;
@@ -137,7 +148,7 @@
       const kids = o.children ? o.children.slice() : [];
       for (let i = 0; i < kids.length; i++) walk(kids[i]);
     }
-    for (const c of root.children.slice()) walk(c);
+    for (const c of (late ? late.tops : root.children.slice())) walk(c);
 
     // All pools live under ONE container child of the root. core/farcull sweeps
     // root.children and would fight our per-pool visibility if the pools were
@@ -146,8 +157,19 @@
     // measured the container by its pools' prototypes at the world origin
     // until it measured a pool by its instances, and so hid every pool a
     // fog's length from the origin: most of downtown on a phone's Fast tier.)
-    let poolRoot = root.getObjectByName ? root.getObjectByName("local-inst-pools") : null;
-    if (!poolRoot) { poolRoot = new THREE.Group(); poolRoot.name = "local-inst-pools"; root.add(poolRoot); }
+    // (a direct child, found among them: getObjectByName walks the whole city
+    // depth-first before it reaches the last child of the root)
+    /* A LATE CALL'S POOLS GET A CONTAINER OF THEIR OWN. core/farcull.js
+       measures a container once, by its pools' instances, and keeps that
+       box: pools added to the boot container afterwards, outside the box,
+       would be hidden with it whenever the player stood far from the BOOT
+       pools, however near the new ones. A fresh container is measured as
+       what it is. Made only when there is a pool to put in it. */
+    let poolRoot = null;
+    if (!late) {
+      for (let i = root.children.length - 1; i >= 0 && !poolRoot; i--) if (root.children[i].name === "local-inst-pools") poolRoot = root.children[i];
+      if (!poolRoot) { poolRoot = new THREE.Group(); poolRoot.name = "local-inst-pools"; root.add(poolRoot); }
+    }
     const pools = CBZ.__localInstPools = CBZ.__localInstPools || [];
 
     let poolCount = 0, collapsed = 0;
@@ -199,6 +221,7 @@
       pools.push({ im: im, cx: _c.x, cy: _c.y, cz: _c.z, r: _s.length() * 0.5 + 1, fogged: fogPlain(b.mat),
         minX: b.box.min.x, minY: b.box.min.y, minZ: b.box.min.z,
         maxX: b.box.max.x, maxY: b.box.max.y, maxZ: b.box.max.z });
+      if (!poolRoot) { poolRoot = new THREE.Group(); poolRoot.name = "local-inst-pools-late"; root.add(poolRoot); }
       poolRoot.add(im);
       poolCount++;
     });

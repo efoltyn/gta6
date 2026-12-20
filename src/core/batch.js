@@ -1070,8 +1070,17 @@
   // so the top-level load-time pass below never reached them). Merged meshes are
   // baked to WORLD space and re-parented to `target`, so they inherit its
   // mode-visibility toggle (A.root.visible) while costing one draw call apiece.
-  function run(target, recurse) {
+  //
+  // `late` (CBZ.batchStaticUnder's second argument): content built under a
+  // target this pass has ALREADY run on. Only the subtrees in late.tops are
+  // walked and only the objects in late.only (a Set: what the late build
+  // made) are candidates, so nothing the first pass or anybody else merged
+  // is ever merged twice. Everything else is the pass as it always was: the
+  // same buckets, the same ledgers appended to (groupRanges, wallSlices,
+  // _batchWalls), the same rooms group.
+  function run(target, recurse, late) {
     target = target || scene;
+    const only = late ? late.only : null;
     const isPrison = !!(CBZ.prisonRoot && target === CBZ.prisonRoot);
     const v2 = !!(CBZ.CONFIG && CBZ.CONFIG.BATCH_V2);
     const wallBatch = !!CBZ.wallBatch && recurse;   // only the recursive city pass walls-batches
@@ -1205,6 +1214,7 @@
 
     function consider(m) {
       if (!m.isMesh || m.isInstancedMesh) return;
+      if (only && !only.has(m)) return;
       // A MESH THAT DOES NOT DRAW MUST NOT BE BAKED INTO ONE THAT DOES. Every
       // collider in the game that wants a body without a picture hangs an
       // invisible proxy box (visible=false) as its c.ref; the wall pass below
@@ -1288,11 +1298,17 @@
     // spine were the owner's "weird red line in the middle". updateWorldMatrix
     // is the unpatched path (matrixskip.js says so) and composes the whole
     // subtree whether or not anybody can see it yet.
-    target.updateWorldMatrix(true, true);
-    if (recurse) { for (const c of target.children.slice()) walk(c); }
-    else { for (const m of target.children.slice()) consider(m); }
+    if (late) {
+      // (the tops alone: the whole root's matrices are 100k+ nodes, and current)
+      for (const t of late.tops) { t.updateWorldMatrix(true, true); walk(t); }
+    } else {
+      target.updateWorldMatrix(true, true);
+      if (recurse) { for (const c of target.children.slice()) walk(c); }
+      else { for (const m of target.children.slice()) consider(m); }
+    }
 
     let mergedMeshes = 0, removed = 0, wallMerged = 0, wallHidden = 0;
+    const made = [];                // every merged mesh this pass added
     // Merged-away meshes are detached in ONE filter per parent after the loop.
     // Object3D.remove() is indexOf + splice on the parent's children array,
     // and a building group holds hundreds of props — 100k removes was 0.46 s
@@ -1342,6 +1358,7 @@
           mesh.updateMatrix();
         }
         mesh.matrixAutoUpdate = false;              // static — skip per-frame matrix work
+        made.push(mesh);
         // a merged-per-building shell (or per-tile bucket) needs a bounding
         // sphere or frustum culling can't reject it.
         if (!recipe) merged.computeBoundingSphere();
@@ -1480,7 +1497,7 @@
       wallMerged: (prev.wallMerged || 0) + wallMerged,     // merged structural shells added
       wallHidden: (prev.wallHidden || 0) + wallHidden,     // originals hidden (kept for LOS/collision)
     };
-    return { mergedMeshes, removed, wallMerged, wallHidden };
+    return { mergedMeshes, removed, wallMerged, wallHidden, made };
   }
 
   // Collapse the static geometry under a freshly-built root (the city). Call
@@ -1740,6 +1757,11 @@
     if (g && !g.visible && !g._cbzFarcullHid) return true;
     return false;
   }
+  // in an aircraft with the eye over the roofs: no room can be seen into
+  function planeHigh() {
+    const pl = CBZ.player, cam = CBZ.camera;
+    return !!(pl && pl._aircraft && (cam ? cam.position.y : (pl.pos ? pl.pos.y || 0 : 0)) > 45);
+  }
   let _intT = 0;
   function interiorTick(dt) {
     _intT -= dt || 0.016;
@@ -1752,7 +1774,7 @@
     const fastDrive = !!(pl && pl.driving && Math.abs(pl.speed || 0) > 10);
     const glassR = Math.min(fogEnd, fastDrive ? 28 : (CBZ.isMobileDevice ? 30 : 38));
     const py = P.y || 0;
-    const inPlaneHigh = !!(pl && pl._aircraft && (CBZ.camera ? CBZ.camera.position.y : py) > 45);
+    const inPlaneHigh = planeHigh();
     const breaches = CBZ.cityBreaches;
     const hasBreaches = !!(breaches && breaches.length);
     let w = 0;
@@ -1817,7 +1839,7 @@
     // Flying an aircraft above rooftops: building interior rooms are invisible
     // from outside — never stall flight expanding indoor furniture meshes.
     const pl = CBZ.player;
-    if (pl && pl._aircraft && cam.position.y > 45) return;
+    if (planeHigh()) return;
     const fastDrive = !!(pl && pl.driving && Math.abs(pl.speed || 0) > 10);
     const occOn = !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());
     const shFrame = !!(occOn && CBZ.viewOcclusionShadowFrame && CBZ.viewOcclusionShadowFrame());
@@ -1873,6 +1895,177 @@
   }
   if (CBZ.onUpdate) CBZ.onUpdate(99.9, roomFrame);
   CBZ.batchInteriorAudit = function () { let on = 0, built = 0; for (const it of interiorMeshes) { const m = it.deref ? it.deref() : it; if (!m) continue; if (m.visible) on++; if (m._cbzRoom && m._cbzRoom.built) built++; } return { meshes: interiorMeshes.length, shown: on, built: built, R: INTERIOR_R }; };
+
+  /* ---- THE FAR INTERIOR: NOT BUILT UNTIL SOMEBODY CAN USE IT, THEN BATCHED
+     LIKE THE REST ---------------------------------------------------------
+     A phone does not furnish a building that stands more than 85 m from the
+     eye at world build: city/buildings.js and city/expansion.js queue the
+     furnishing here instead (the Spire's upper floors alone are ~11,000
+     boxes), and it runs when somebody comes near.
+
+     MEASURED 2026-12-20 (phone profile, the player pinned 150 m up and 350 m
+     from the core, looking at it): 20,654 draw calls and 2.76 M triangles
+     in one frame, against 1,977 standing in a downtown street. 20,217 of
+     them were single boxes and cylinders standing loose in six building
+     groups, each with a live matrix: the Spire (11,180), whose 50th floor
+     is the campaign's spawn, and the five lots at its foot, every one of
+     them inside the plan reach of a player standing 125 m over its roof.
+     So a phone built all six in the first second of every session. The
+     late furnishing ran after the root's batch pass, whose guard made every
+     later call a no-op, so nothing ever merged what it built: a chair
+     stayed a draw call of its own for the rest of the session, and only its
+     own frustum test stood between it and the GPU. In the street the lens
+     and the buildings in front (core/viewscope.js) take most of them; from
+     a low pass nothing does. And since the rule that started a build was
+     plan distance alone, an aircraft crossing downtown at any height
+     furnished every building under its track, two a tick.
+
+     Two rules now (CBZ.CONFIG.LAZY_INTERIOR_MERGE, read every tick):
+
+       1. WHAT A LATE BUILD MAKES GOES THROUGH THE WORLD'S OWN PASSES, in the
+          tick that built it, so none of it is ever drawn loose: this file's
+          merge (CBZ.batchStaticUnder's late form: furniture becomes room
+          recipes in the near-only group, shown by interiorTick exactly like
+          a boot-built room; solid pieces join the building's merged shell,
+          their slices ledgered for a carve or a demolition), then
+          city/localinst.js's pools for the lamps and screens a merge cannot
+          take, then core/staticfreeze.js. Only the objects that build made
+          are offered (late.only): nothing is merged twice, and the fit-out's
+          or an occupation's own merged meshes are never touched.
+       2. THE HEIGHT COUNTS. A viewer more than LAZY_ABOVE over the roof, or
+          flying (planeHigh: the very test that hides every room), can
+          neither see in nor walk in, so the building waits. One building a
+          tick, the nearest first.
+
+     Off (false): the old behaviour, exactly (plan distance, two a tick,
+     loose meshes). Turned on again, the buildings furnished while it was
+     off are batched on the following ticks, one a tick, so both can be
+     measured in one world. The furnishing itself is still one synchronous
+     call per building. CBZ.lazyInteriorAudit() counts, and times both halves. */
+  function LAZY_MERGE() { return !(CBZ.CONFIG && CBZ.CONFIG.LAZY_INTERIOR_MERGE === false); }
+  const LAZY_ABOVE = 24;          // m over the roof from which a viewer still starts the build
+  const lazyQueue = [];           // queued, not furnished
+  const lazyLoose = [];           // furnished, its meshes still loose (the flag was off, or its root's pass had not run)
+  let lazyRoot = null, lazyT = 0;
+  const LZ = CBZ.lazyInteriorStats = { furnished: 0, batched: 0, minted: 0, removed: 0, walls: 0, merged: 0, pooled: 0,
+    furnishMs: 0, furnishMaxMs: 0, batchMs: 0, batchMaxMs: 0 };
+  function lazyTime(key, t0) { const ms = performance.now() - t0; LZ[key + "Ms"] += ms; if (ms > LZ[key + "MaxMs"]) LZ[key + "MaxMs"] = ms; }
+  CBZ.cityLazyInteriorReset = function (root) { lazyQueue.length = 0; lazyLoose.length = 0; lazyRoot = root || null; };
+  // fn furnishes building b (centre ox, oz); opts.r: plan reach (45 m), opts.minY: not below this height
+  CBZ.cityQueueLazyInterior = function (b, ox, oz, fn, opts) {
+    opts = opts || {};
+    const rec = { b: b, ox: ox, oz: oz, fn: fn, done: false, r: opts.r != null ? opts.r : 45,
+      minY: opts.minY != null ? opts.minY : null, root: lazyRoot, minted: null };
+    lazyQueue.push(rec);
+    return rec;
+  };
+  /* IS IT DUE. (px, py, pz) the body, (cx, cy, cz) the eye, `top` the roof's
+     height. strict false is the old rule: inside the plan reach of either,
+     and (minY) one of them at that height or over it. */
+  function lazyDue(rec, top, px, py, pz, cx, cy, cz, flying, strict) {
+    const r2 = rec.r * rec.r;
+    const pIn = (px - rec.ox) * (px - rec.ox) + (pz - rec.oz) * (pz - rec.oz) <= r2;
+    const cIn = (cx - rec.ox) * (cx - rec.ox) + (cz - rec.oz) * (cz - rec.oz) <= r2;
+    if (!pIn && !cIn) return false;
+    if (rec.minY != null && py < rec.minY && cy < rec.minY) return false;
+    if (!strict) return true;
+    if (flying) return false;
+    return (pIn && py <= top + LAZY_ABOVE) || (cIn && cy <= top + LAZY_ABOVE);
+  }
+  CBZ.lazyInteriorDue = lazyDue;
+  function lazyTop(b) { const g = b.group; return ((g && g.position.y) || 0) + (b.h || 0); }
+  function lazyDown(b) { return !!(CBZ.isBuildingDown && CBZ.isBuildingDown(null, b)); }
+  // furnish, and write down exactly what that made
+  function lazyFurnish(rec) {
+    const g = rec.b.group, had = new Set(), minted = new Set(), t0 = performance.now();
+    rec.done = true;
+    g.traverse(function (o) { had.add(o); });
+    try { rec.fn(); } catch (e) { console.error("[lazy interior]", e); }
+    rec.fn = null;                                 // (its closure holds the lot, the door and the planner)
+    g.updateMatrixWorld(true);
+    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    g.traverse(function (o) { if (!had.has(o)) minted.add(o); });
+    LZ.furnished++; LZ.minted += minted.size;
+    lazyTime("furnish", t0);
+    if (minted.size) { rec.minted = minted; lazyLoose.push(rec); }
+  }
+  // in the scene now (a parked stream job's objects are detached whole: core/citystream.js park)
+  function lazyStands(o) { let r = o; while (r.parent) r = r.parent; return !!r.isScene; }
+  // the batched container a group stands in: the city root, or its stream job's group
+  function batchedHome(o) {
+    for (let a = o.parent; a; a = a.parent) if (a.userData && a.userData._batched) return a;
+    return null;
+  }
+  /* the passes, over what the build made. False: the container's own pass has
+     not run yet (a stream job still building): that pass takes these with the
+     rest of the job, and the next tick finds nothing left to do. */
+  function lazyBatch(rec) {
+    const g = rec.b.group, home = batchedHome(g);
+    if (!home) return false;
+    const late = { tops: [g], only: rec.minted }, t0 = performance.now();
+    rec.minted = null;
+    let res = null, inst = null;
+    try { res = CBZ.batchStaticUnder(home, late); } catch (e) { console.error("[lazy interior] batch", e); }
+    try { if (CBZ.instanceStaticUnder) inst = CBZ.instanceStaticUnder(home, late); } catch (e) { console.error("[lazy interior] pools", e); }
+    try { if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(g, late.only); } catch (e) { console.error("[lazy interior] freeze", e); }
+    const made = (res && res.made) || [];
+    for (let i = 0; i < made.length; i++) {
+      // one copy of a merged buffer (the GPU's), and judged by the far cull before a frame draws it
+      try { if (CBZ.freeStaticArrays) CBZ.freeStaticArrays(made[i]); } catch (e) {}
+      try { if (CBZ.farcullAdopt) CBZ.farcullAdopt(made[i]); } catch (e) {}
+    }
+    LZ.batched++; LZ.merged += made.length;
+    if (res) { LZ.removed += res.removed; LZ.walls += res.wallHidden; }
+    if (inst) LZ.pooled += inst.collapsed;
+    lazyTime("batch", t0);
+    return true;
+  }
+  function lazyTick(dt) {
+    if (!lazyQueue.length && !lazyLoose.length) return;
+    const gm = CBZ.game;
+    if (!gm || gm.mode !== "city") return;
+    lazyT += dt || 0.016;
+    if (lazyT < 0.15) return;
+    lazyT = 0;
+    const merge = LAZY_MERGE();
+    const A = CBZ.city && CBZ.city.arena, curRoot = A && A.root;
+    if (lazyQueue.length) {
+      const P = CBZ.player, cam = CBZ.camera;
+      const px = P && P.pos ? P.pos.x : 1e9, py = P && P.pos ? P.pos.y : 0, pz = P && P.pos ? P.pos.z : 1e9;
+      const cx = cam && cam.position ? cam.position.x : px, cy = cam && cam.position ? cam.position.y : py, cz = cam && cam.position ? cam.position.z : pz;
+      const flying = planeHigh();
+      let best = null, bestD = Infinity, built = 0;
+      for (let i = lazyQueue.length - 1; i >= 0; i--) {
+        const rec = lazyQueue[i], b = rec.b;
+        if (rec.done || (rec.root && curRoot && rec.root !== curRoot)) { lazyQueue.splice(i, 1); continue; }
+        if (!b || !b.group || !b.group.parent || lazyDown(b)) continue;
+        if (!lazyDue(rec, lazyTop(b), px, py, pz, cx, cy, cz, flying, merge)) continue;
+        if (merge) {
+          const d = Math.min((px - rec.ox) * (px - rec.ox) + (pz - rec.oz) * (pz - rec.oz), (cx - rec.ox) * (cx - rec.ox) + (cz - rec.oz) * (cz - rec.oz));
+          if (d < bestD) { bestD = d; best = rec; }
+          continue;
+        }
+        lazyQueue.splice(i, 1);
+        lazyFurnish(rec);
+        if (++built >= 2) break;
+      }
+      if (best) { lazyQueue.splice(lazyQueue.indexOf(best), 1); lazyFurnish(best); }
+    }
+    if (merge) {
+      for (let i = 0; i < lazyLoose.length; i++) {
+        const rec = lazyLoose[i], b = rec.b;
+        if (!rec.minted || (rec.root && curRoot && rec.root !== curRoot)) { lazyLoose.splice(i--, 1); continue; }
+        if (!lazyStands(b.group) || lazyDown(b)) continue;           // parked with its job, or torn down: as it stands
+        if (lazyBatch(rec)) { lazyLoose.splice(i, 1); break; }       // one building a tick
+      }
+    }
+  }
+  if (CBZ.onUpdate) CBZ.onUpdate(38.1, lazyTick);
+  CBZ.lazyInteriorAudit = function () {
+    let looseMeshes = 0;
+    for (const rec of lazyLoose) if (rec.minted) rec.minted.forEach(function (o) { if (o.isMesh && o.parent && o.visible !== false) looseMeshes++; });
+    return Object.assign({ on: LAZY_MERGE(), queued: lazyQueue.length, loose: lazyLoose.length, looseMeshes: looseMeshes }, LZ);
+  };
 
   // TIER-1 REUSABLE VERTEX-COLOR STATIC SUBTREE MERGER:
   // Collapses unbatched static opaque MeshLambert/MeshStandard leaf meshes of
@@ -2024,8 +2217,29 @@
     } catch (e) { return 0; }
   };
 
-  CBZ.batchStaticUnder = function (root) {
-    if (!root || root.userData._batched) return null;
+  /* LATE CONTENT (the second argument). What is built under a root AFTER its
+     pass ran used to have no way in: the guard below made every later call
+     a no-op, so a phone's deferred interiors (THE FAR INTERIOR, further
+     down) stayed one draw call a box for the rest of the session.
+     `late = { tops: [Object3D], only: Set<Object3D> }` runs the same pass
+     over just the tops' subtrees and just the objects the late build made
+     (see run). It needs a root the pass has already run on, and returns
+     what run returns (`made`: the merged meshes it added). */
+  CBZ.batchStaticUnder = function (root, late) {
+    if (!root) return null;
+    if (late) {
+      if (!root.userData._batched || !late.tops || !late.only) return null;
+      // (a geometry packed away with a parked job comes back before it is read: core/citystream.js expandTree)
+      if (CBZ.geoExpandAll) late.only.forEach(function (o) {
+        const g = o.geometry, A = g && g.attributes;
+        if (A && ((A.position && A.position._cbzQ) || (A.normal && A.normal._cbzQn))) CBZ.geoExpandAll(g);
+      });
+      if (CBZ.goreNoteStatics) { try { for (const t of late.tops) CBZ.goreNoteStatics(t); } catch (e) { console.error("[gore statics]", e); } }
+      // (no follow-up VC merge: mergeStaticSubtree walks a whole shell and
+      // would take the fit-out's and the occupation's own merged meshes with it)
+      return run(root, true, late);
+    }
+    if (root.userData._batched) return null;
     root.userData._batched = true;
     // the drawn boxes no collider stands for (door frames, sills, rails) are
     // written down for the blood's sweep BEFORE they merge into buffers that

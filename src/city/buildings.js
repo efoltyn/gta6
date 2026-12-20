@@ -10197,9 +10197,6 @@
     },
   });
   // ---- PHONE LAZY BUILDING INTERIORS + SURFACE/ROOFPLANT MEMORY PASSES ----
-  const _lazyInteriors = [];
-  let _lazyRoot = null;
-  let _lazyTimer = 0;
   function makeLocalRng(seed) {
     let s = (seed | 0) || 1337;
     return function () { s = (s * 1664525 + 1013904223) | 0; return ((s >>> 0) % 100000) / 100000; };
@@ -10218,25 +10215,15 @@
     const lim = dist != null ? dist : 85;
     return dx * dx + dz * dz > lim * lim;
   }
+  /* The queue, the rule that starts a build and what becomes of what it
+     builds are core/batch.js's (THE FAR INTERIOR: a late interior goes
+     through the same merge, pools and freeze as a boot one, the tick it is
+     built). A page without that file furnishes now. */
   function queueLazyInterior(b, ox, oz, fn, opts) {
-    opts = opts || {};
-    const rec = {
-      b: b, ox: ox, oz: oz, fn: fn, done: false,
-      r: opts.r != null ? opts.r : 45,
-      minY: opts.minY != null ? opts.minY : null,
-      root: _lazyRoot,
-    };
-    if (b) b._ensureInterior = function () {
-      if (rec.done || isBuildingDown(null, b)) return;
-      rec.done = true;
-      try { rec.fn(); } catch (e) { console.error("[lazy interior]", e); }
-      if (b.group) b.group.updateMatrixWorld(true);
-      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-    };
-    _lazyInteriors.push(rec);
-    return rec;
+    if (CBZ.cityQueueLazyInterior) return CBZ.cityQueueLazyInterior(b, ox, oz, fn, opts);
+    fn();
+    return null;
   }
-  CBZ.cityQueueLazyInterior = queueLazyInterior;
 
   function optimizeCitySurfaces(root) {
     if (!root || !CBZ.gpuOnlyAttrs) return;
@@ -10281,36 +10268,6 @@
       _postOptRoot = A.root;
       optimizeCitySurfaces(A.root);
       dedupRoofPlantPools(A.root);
-    });
-    CBZ.onUpdate(38.1, function (dt) {
-      if (!_lazyInteriors.length) return;
-      const gm = CBZ.game;
-      if (!gm || gm.mode !== "city") return;
-      _lazyTimer += dt || 0.016;
-      if (_lazyTimer < 0.15) return;
-      _lazyTimer = 0;
-      const P = CBZ.player, cam = CBZ.camera;
-      const A = CBZ.city && CBZ.city.arena;
-      const curRoot = A && A.root;
-      const px = P && P.pos ? P.pos.x : 1e9, py = P && P.pos ? P.pos.y : 0, pz = P && P.pos ? P.pos.z : 1e9;
-      const cx = cam && cam.position ? cam.position.x : px, cy = cam && cam.position ? cam.position.y : py, cz = cam && cam.position ? cam.position.z : pz;
-      let built = 0;
-      for (let i = _lazyInteriors.length - 1; i >= 0; i--) {
-        const rec = _lazyInteriors[i];
-        if (!rec || rec.done || (rec.root && curRoot && rec.root !== curRoot)) { _lazyInteriors.splice(i, 1); continue; }
-        if (!rec.b || !rec.b.group || !rec.b.group.parent || isBuildingDown(null, rec.b)) continue;
-        const r2 = rec.r * rec.r;
-        const dp2 = (px - rec.ox) * (px - rec.ox) + (pz - rec.oz) * (pz - rec.oz);
-        const dc2 = (cx - rec.ox) * (cx - rec.ox) + (cz - rec.oz) * (cz - rec.oz);
-        if (dp2 > r2 && dc2 > r2) continue;
-        if (rec.minY != null && py < rec.minY && cy < rec.minY) continue;
-        rec.done = true;
-        _lazyInteriors.splice(i, 1);
-        try { rec.fn(); } catch (e) { console.error("[lazy interior]", e); }
-        if (rec.b.group) rec.b.group.updateMatrixWorld(true);
-        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-        if (++built >= 2) break;
-      }
     });
   }
 
@@ -10531,8 +10488,7 @@
 
   CBZ.cityBuildings = function (city) {
     const root = city.root, rng = city.rng;
-    _lazyInteriors.length = 0;
-    _lazyRoot = root;
+    if (CBZ.cityLazyInteriorReset) CBZ.cityLazyInteriorReset(root);
     _postOptRoot = null;
     optimizeCitySurfaces(root);
     const C = CBZ.CITY;

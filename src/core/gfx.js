@@ -333,13 +333,18 @@
      merge set and on the draw-call count: exactly zero. */
   const _origBatchUnder = CBZ.batchStaticUnder;
   if (typeof _origBatchUnder === "function") {
-    CBZ.batchStaticUnder = function (root) {
-      swapTree(root, false);
+    // (late: core/batch.js's late form. The same protocol over the subtrees
+    // it walks and the merged meshes it returns, not over the whole root: a
+    // late call's root is the city.)
+    CBZ.batchStaticUnder = function (root, late) {
+      const walked = late && late.tops ? late.tops : [root];
+      for (let i = 0; i < walked.length; i++) swapTree(walked[i], false);
       let r = null;
       try { r = _origBatchUnder.apply(this, arguments); }
       finally {
-        promoteMerged(root, worldPbrOn());
-        swapTree(root, wantTwins());
+        if (!late) promoteMerged(root, worldPbrOn());
+        else if (worldPbrOn() && r && r.made) for (let i = 0; i < r.made.length; i++) promoteMerged(r.made[i], true);
+        for (let i = 0; i < walked.length; i++) swapTree(walked[i], wantTwins());
       }
       return r;
     };
