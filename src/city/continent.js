@@ -168,6 +168,135 @@
     return out;
   };
   /* ==================================================================
+     CBZ.plateCarve — WHAT MAY CUT A HOLE IN THE COUNTRY, AND HOW FAR.
+
+     The plate is an UNDERLAY. Under a big authored floor (the downtown
+     slab, a runway apron, a compound's lawn) its triangles are taken out,
+     so they can neither win the depth test against the floor from an
+     aircraft nor be drawn twice. A triangle taken out is a HOLE, and the
+     only thing in the hole is that floor. So:
+
+       THE LAW: the plate is cut only under a floor that is in the scene
+       now and stays for as long as the plate does, and only where that
+       floor covers the whole triangle.
+
+     Both halves were broken on 2026-12-14 (4b11f5b6), and the owner's
+     iPhone showed it from the B-2 as "white geometric chunks":
+       • a compound that had not streamed in was cut out of the plate from
+         a DECLARED rectangle, so until its pad was built, and again every
+         time the streamer parked or freed it, the whole site was a hole
+         with the sky's fog colour in it and the plate's triangles for an
+         edge. In the air a phone never builds a compound at all (core/
+         citystream.js: `gov site` is an air landmark on the desktop only),
+         so from a plane all nine were white slabs: the Bureau
+         Headquarters, 120 triangles, 336 x 289 m, beside Fort Brandt;
+       • the pads were cut to 1.5 m from their edge by a triangle's CENTRE,
+         and a 38 m triangle reaches 28 m from its centre: teeth of hole
+         stood out past the lawn on two sides of every pad, on every device
+         (City Hall, 7 of its 25).
+     Read off the phone world's own index buffers before this: 1354
+     triangles cut, 724 of them with nothing over them.
+
+     A declared footprint still does everything else a built place needs of
+     the land (flat ground, no trees, its shelter belt, its land use):
+     `footprints` lists them all and marks `carve` only where the law
+     allows. A pad that streams lies ON the plate, which is flat and 8 cm
+     under it there (the built-ground gate; read off the phone world: -0.06
+     under all ten pads and a cell round them) and pushed back in depth
+     (polygonOffset 1/8 against the pad's 1/2), exactly as the outer band
+     of every other floor always has.
+       node tools/terrain-carve-check.mjs      the law, on the real numbers
+  ================================================================== */
+  CBZ.plateCarve = {
+    /* How far inside a footprint a triangle's CENTRE has to be for the whole
+       triangle to be inside it: never less than the centre's distance to its
+       farthest corner. (It was min(32, diagonal + 2), which is 32 m against
+       a 28.3 m reach on today's 38 m cell, and silently short of the reach
+       for any cell over 48 m.) */
+    inset: function (cellX, cellZ) {
+      const reach = Math.max(Math.hypot(2 * cellX, cellZ), Math.hypot(cellX, 2 * cellZ)) / 3;
+      return Math.max(Math.min(32, Math.hypot(cellX, cellZ) + 2), reach);
+    },
+    /* Every built footprint the plate has to know about:
+         { name, geometry, minX, maxX, minZ, maxZ, carve }
+       from the rectangular `worldSurface` floors standing under city.root,
+       the pads their builders declared ahead of themselves
+       (city._authoredSurfaceBounds: a compound that streams in later) and
+       the compounds' region records. `carve` is true only for a floor that
+       is a mesh in the scene now and that no stream job holds
+       (CBZ.streamHeld): the others are land that is built on, not land that
+       may be cut. */
+    footprints: function (city, regs) {
+      const out = [], seen = Object.create(null);
+      function push(rec, carve) {
+        if (!rec || ![rec.minX, rec.maxX, rec.minZ, rec.maxZ].every(Number.isFinite)) return;
+        const key = (rec.name || "") + "|" + Math.round(rec.minX) + "," + Math.round(rec.maxX) + "," + Math.round(rec.minZ) + "," + Math.round(rec.maxZ);
+        if (seen[key]) { if (carve) seen[key].carve = true; return; }
+        out.push(seen[key] = {
+          name: rec.name || "(unnamed)", geometry: rec.geometry || "",
+          minX: rec.minX, maxX: rec.maxX, minZ: rec.minZ, maxZ: rec.maxZ,
+          carve: !!carve,
+        });
+      }
+      // Most biome builders position a parent group after creating its local
+      // floor. Box3.setFromObject updates the mesh itself but does not
+      // guarantee a stale ancestor chain is refreshed: translated floors
+      // (most visibly Saltlands) were recorded at the local origin. Resolve
+      // the complete hierarchy once before collecting world footprints.
+      city.root.updateMatrixWorld(true);
+      const box = new THREE.Box3();
+      const held = CBZ.streamHeld ? CBZ.streamHeld() : null;
+      city.root.traverse(function (o) {
+        if (!o || !o.isMesh || !o.userData || !o.userData.worldSurface) return;
+        // Circle/Ring bounds are rectangles, not coverage. Treating those
+        // AABBs as filled floors carved four clear-colour corners around
+        // every round island. Sparse heightfields likewise own only their
+        // indexed mountain faces; their unused rectangular attribute extent
+        // is not land cover.
+        const gt = o.geometry && o.geometry.type;
+        if (o.userData.sparseTerrain || o.userData.nonRectSurface || gt === "CircleGeometry" || gt === "RingGeometry") return;
+        try {
+          box.setFromObject(o);
+          push({ name: o.name || "(unnamed)", geometry: gt || "", minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z },
+            !(held && held(o)));
+        } catch (e) {}
+      });
+      if (Array.isArray(city._authoredSurfaceBounds)) for (const b of city._authoredSurfaceBounds) push(b, false);
+      for (const r of regs || []) {
+        if (!r || !r._govOwner || r.road || r.kind !== "rect") continue;
+        push({ name: "gov-" + r._govOwner + "-surface", geometry: "PlaneGeometry", minX: r.minX, maxX: r.maxX, minZ: r.minZ, maxZ: r.maxZ }, false);
+      }
+      return out;
+    },
+    /* THE CUT. `index` is the plate's whole triangle list over `pos` (plate
+       -local; ox, oz its world origin). A triangle goes when its centre is
+       `inset` inside a footprint marked `carve`, or inside the Commerce
+       Annex's round island. Returns what stays, as an index array and as one
+       bit per triangle (the bake's record of the cut), and how many went.
+       (Typed arrays throughout: a plain array of ~1.2 M indices was several
+       MB of boxed garbage on the boot peak.) */
+    cut: function (pos, index, ox, oz, bounds, annex, inset) {
+      const R = [];
+      for (const b of bounds) if (b.carve) R.push(b.minX + inset, b.maxX - inset, b.minZ + inset, b.maxZ - inset);
+      const round = !!(annex && Number.isFinite(annex.cx) && Number.isFinite(annex.cz) && Number.isFinite(annex.radius));
+      const ar = round ? annex.radius + 2 - inset : 0;
+      const kept = new Uint32Array(index.length), mask = new Uint8Array(Math.ceil(index.length / 3 / 8));
+      let nk = 0, carved = 0;
+      for (let i = 0; i < index.length; i += 3) {
+        const ia = index[i], ib = index[i + 1], ic = index[i + 2];
+        const x = (pos.getX(ia) + pos.getX(ib) + pos.getX(ic)) / 3 + ox;
+        const z = (pos.getZ(ia) + pos.getZ(ib) + pos.getZ(ic)) / 3 + oz;
+        let gone = round && Math.hypot(x - annex.cx, z - annex.cz) <= ar;
+        for (let k = 0; !gone && k < R.length; k += 4) gone = x >= R[k] && x <= R[k + 1] && z >= R[k + 2] && z <= R[k + 3];
+        if (gone) { carved++; continue; }
+        kept[nk++] = ia; kept[nk++] = ib; kept[nk++] = ic;
+        const t = i / 3;
+        mask[t >> 3] |= 1 << (t & 7);
+      }
+      return { index: kept.slice(0, nk), mask: mask, carved: carved };
+    },
+  };
+  /* ==================================================================
      CBZ.worldLayoutAudit() — THE WORLD LAYOUT AS NUMBERS.
 
      The owner's complaint ("the cities and mountains … are much too
@@ -451,84 +580,22 @@
     // authored place. At aircraft distances the 0.06u height gap is smaller
     // than one depth-buffer step (camera far expands to 2200), so the plate's
     // green triangles used to win randomly over runways, roads and biome pads.
-    // Collect the already-built authored surface footprints now; the terrain
-    // backdrop is intentionally built after this pass and cannot enter the set.
-    const authoredSurfaceBounds = [];
-    const surfaceBox = new THREE.Box3();
-    // Most biome builders position a parent group after creating its local
-    // floor. Box3.setFromObject updates the mesh itself but does not guarantee
-    // a stale ancestor chain is refreshed. The former ordering therefore
-    // recorded translated floors (most visibly Saltlands) at local origin and
-    // carved country out of the wrong part of the map beside the speedway.
-    // Resolve the complete hierarchy once before collecting world footprints.
-    city.root.updateMatrixWorld(true);
-    const seenAsb = Object.create(null);
-    function pushAsb(rec) {
-      if (!rec || ![rec.minX, rec.maxX, rec.minZ, rec.maxZ].every(Number.isFinite)) return;
-      const key = (rec.name || "") + "|" + Math.round(rec.minX) + "," + Math.round(rec.maxX) + "," + Math.round(rec.minZ) + "," + Math.round(rec.maxZ);
-      if (seenAsb[key]) {
-        if (rec.seamInset != null && seenAsb[key].seamInset == null) seenAsb[key].seamInset = rec.seamInset;
-        return;
-      }
-      const entry = {
-        name: rec.name || "(unnamed)", geometry: rec.geometry || "",
-        minX: rec.minX, maxX: rec.maxX,
-        minZ: rec.minZ, maxZ: rec.maxZ,
-      };
-      if (rec.seamInset != null) entry.seamInset = rec.seamInset;
-      seenAsb[key] = entry;
-      authoredSurfaceBounds.push(entry);
-    }
-    city.root.traverse(function (o) {
-      if (!o || !o.isMesh || !o.userData || !o.userData.worldSurface) return;
-      // Circle/Ring bounds are rectangles, not coverage. Treating those AABBs
-      // as filled floors carved four clear-colour corners around every round
-      // island. Sparse heightfields likewise own only their indexed mountain
-      // faces; their unused rectangular attribute extent is not land cover.
-      const gt = o.geometry && o.geometry.type;
-      if (o.userData.sparseTerrain || o.userData.nonRectSurface || gt === "CircleGeometry" || gt === "RingGeometry") return;
-      try {
-        surfaceBox.setFromObject(o);
-        const nm = o.name || "(unnamed)";
-        const isAuthRectPad = o.userData.surfaceOwner === "govcomplex" ||
-          /^(gov-.*-surface|mini-city-surface|country-settlement-surface)$/.test(nm);
-        pushAsb({
-          name: nm, geometry: gt || "",
-          minX: surfaceBox.min.x, maxX: surfaceBox.max.x,
-          minZ: surfaceBox.min.z, maxZ: surfaceBox.max.z,
-          seamInset: isAuthRectPad ? 1.5 : null,
-        });
-      } catch (e) {}
-    });
-    // Eagerly registered authored pads (e.g. streamed govcomplex sites whose
-    // worldSurface meshes haven't streamed in yet at boot).
-    if (Array.isArray(city._authoredSurfaceBounds)) {
-      for (const b of city._authoredSurfaceBounds) {
-        pushAsb(Object.assign({ seamInset: 1.5 }, b));
-      }
-    }
-    for (const r of regs) {
-      if (!r || !r._govOwner || r.road || r.kind !== "rect") continue;
-      pushAsb({
-        name: "gov-" + r._govOwner + "-surface", geometry: "PlaneGeometry",
-        minX: r.minX, maxX: r.maxX, minZ: r.minZ, maxZ: r.maxZ,
-        seamInset: 1.5,
-      });
-    }
+    // Collect the built footprints now (CBZ.plateCarve.footprints, at the top
+    // of this file: which of them may CUT the plate is decided there); the
+    // terrain backdrop is intentionally built after this pass and cannot
+    // enter the set.
+    const authoredSurfaceBounds = CBZ.plateCarve.footprints(city, regs);
+    // IS THIS BUILT GROUND? Every footprint counts, cut or not (the tree and
+    // grass passes, the flat band's old boolean form). The mainland plane is
+    // in with its real 29u apron, so no synthetic city AABB is needed.
     function insideAuthoredSurface(x, z, margin) {
       margin = margin || 0;
-      // Only actual rendered surfaces may carve geometry. Region records are
-      // gameplay/label bounds and are often deliberately broader than their
-      // floor mesh; using them here created dry-land holes where the ocean then
-      // correctly discarded itself. The mainland plane is already captured
-      // below with its real 29u apron, so no synthetic city AABB is needed.
       const annex = city.annex;
       if (annex && Number.isFinite(annex.cx) && Number.isFinite(annex.cz) && Number.isFinite(annex.radius) &&
           Math.hypot(x - annex.cx, z - annex.cz) <= annex.radius + 2 + margin) return true;
       for (const b of authoredSurfaceBounds) {
-        const m = (margin < 0 && b.seamInset != null) ? -b.seamInset : margin;
-        if (x >= b.minX - m && x <= b.maxX + m &&
-            z >= b.minZ - m && z <= b.maxZ + m) return true;
+        if (x >= b.minX - margin && x <= b.maxX + margin &&
+            z >= b.minZ - margin && z <= b.maxZ + margin) return true;
       }
       return false;
     }
@@ -1768,8 +1835,11 @@
     CBZ._plateSig = null;
     if (CBZ.bakeSig && CBZ.bakeGet) {
       try {
-        // (plate2: the record holds the FINISHED plate only, see the put below)
-        PLATE_SIG = CBZ.bakeSig("plate2|" + PLAN.signature() + "|" + CBZ.bakeHash({ W: W, D: D, SEG: SEG, cx0: cx0, cz0: cz0, COAST: COAST, HARBOR: HARBOR,
+        // (plate2: the record holds the FINISHED plate only, see the put below;
+        //  plate3: the cut is CBZ.plateCarve's, and each footprint in `asb`
+        //  carries whether it may cut, so a pad that streams and the same pad
+        //  built at boot are different plates)
+        PLATE_SIG = CBZ.bakeSig("plate3|" + PLAN.signature() + "|" + CBZ.bakeHash({ W: W, D: D, SEG: SEG, cx0: cx0, cz0: cz0, COAST: COAST, HARBOR: HARBOR,
           regs: regs, water: waterBodies, blends: CBZ._biomeBlendSpecs || null, asb: authoredSurfaceBounds, gr: gradedRegs.slice(0, gradedN),
           annex: city.annex ? { cx: city.annex.cx, cz: city.annex.cz, r: city.annex.radius } : null, cfg: CFG }) + "|" + CBZ.bakeHashArr(dgHas) + CBZ.bakeHashArr(dgBox));
         CBZ._plateSig = PLATE_SIG;            // the backdrop's inputs start here
@@ -2023,36 +2093,22 @@
     }
     if (!FIN) geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 
-    // Physically remove the underlay triangles whose centres sit below an
-    // authored floor. Border triangles stay as a continuous seam and receive
-    // a GPU depth bias below; the large interiors no longer overdraw at all.
-    // A triangle is removed only when its *entire footprint* is safely under
-    // an authored surface.  The old centroid-only test carved right up to a
-    // region boundary.  On this ~17m grid a removed triangle can extend over
-    // 20m beyond its centre, so circular pads (most visibly Diamond Speedway)
-    // were left with a saw-toothed ring containing neither country nor ocean:
-    // the sea shader correctly discarded "land" there and the clear/fog colour
-    // showed through as fake blue water.  Keep one grid diagonal of underlay
-    // beneath every authored edge; its lower Y + polygon offset make the real
+    // Physically remove the underlay triangles that lie wholly under a floor
+    // that stays (CBZ.plateCarve, at the top of this file: which footprints
+    // may cut, and why a declared or streamed one may not). Border triangles
+    // stay as a continuous seam and receive a GPU depth bias below; the large
+    // interiors no longer overdraw at all. One centre-to-corner reach of
+    // underlay is kept beneath every authored edge: a triangle taken by its
+    // centre alone reaches 28 m past it, and left a saw-toothed ring with
+    // neither country nor ocean in it (the sea discards "land" there, so the
+    // fog colour showed through). Its lower Y + polygon offset make the real
     // pad win while guaranteeing continuous earth at the seam.
-    const CARVE_SEAM_INSET = Math.min(32, Math.hypot(W / SEG, D / SEG) + 2);
+    const CARVE_SEAM_INSET = CBZ.plateCarve.inset(W / SEG, D / SEG);
     let keptMask = null;      // one bit per grid triangle, set = kept (the bake's record of the carve)
     if (!FIN && geo.index) {
-      // (kept in a typed array: a plain array of ~1.2 M indices was several
-      // MB of boxed garbage on the boot peak; the same Uint32 index results)
-      const src = geo.index.array, kept = new Uint32Array(src.length);
-      keptMask = new Uint8Array(Math.ceil(src.length / 3 / 8));
-      let nk = 0;
-      for (let i = 0; i < src.length; i += 3) {
-        const ia = src[i], ib = src[i + 1], ic = src[i + 2];
-        const tx = (pos.getX(ia) + pos.getX(ib) + pos.getX(ic)) / 3 + cx0;
-        const tz = (pos.getZ(ia) + pos.getZ(ib) + pos.getZ(ic)) / 3 + cz0;
-        if (insideAuthoredSurface(tx, tz, -CARVE_SEAM_INSET)) { carvedTriangles++; continue; }
-        kept[nk++] = ia; kept[nk++] = ib; kept[nk++] = ic;
-        const t = i / 3;
-        keptMask[t >> 3] |= 1 << (t & 7);
-      }
-      geo.setIndex(pos.count > 65535 ? new THREE.BufferAttribute(kept.slice(0, nk), 1) : new THREE.BufferAttribute(Uint16Array.from(kept.subarray(0, nk)), 1));
+      const cut = CBZ.plateCarve.cut(pos, geo.index.array, cx0, cz0, authoredSurfaceBounds, city.annex, CARVE_SEAM_INSET);
+      keptMask = cut.mask; carvedTriangles = cut.carved;
+      geo.setIndex(new THREE.BufferAttribute(pos.count > 65535 ? cut.index : Uint16Array.from(cut.index), 1));
     }
     if (!FIN && (COAST || CFG.CONTINENT_RELIEF_V1 !== false)) geo.computeVertexNormals(); // coast + country slopes want real shading
     if (!FIN && PLATE_SIG && CBZ.bakePut && geo.index && keptMask) {
@@ -2280,7 +2336,7 @@
     // official assets replace their loading shell asynchronously; recording
     // the exact carve inputs makes those transient bounds diagnosable later.
     plate.userData.authoredSurfaceBounds = authoredSurfaceBounds.map(function (b) {
-      return { name: b.name, geometry: b.geometry, minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ };
+      return { name: b.name, geometry: b.geometry, minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, carve: b.carve };
     });
     city.root.add(plate);
 

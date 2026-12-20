@@ -223,7 +223,11 @@ function auditGovAndContinent() {
   // Run landbuilder callback if registered or verify eager _authoredSurfaceBounds hook
   assert("T3", /_authoredSurfaceBounds/.test(govSrc), "govcomplex.js missing eager _authoredSurfaceBounds registration");
   const contSrc = readSrc("src/city/continent.js");
-  assert("T3", /seamInset/.test(contSrc) && /_authoredSurfaceBounds/.test(contSrc), "continent.js missing per-bound seamInset / _authoredSurfaceBounds merge");
+  // The declared pads are still BUILT GROUND to the plate (flat, no trees), but a
+  // declaration no longer cuts it and no pad is cut to 1.5 m of its edge: both left
+  // holes with the fog colour in them (tools/terrain-carve-check.mjs has the numbers).
+  assert("T3", /_authoredSurfaceBounds/.test(contSrc) && /CBZ\.plateCarve\.cut\(/.test(contSrc), "continent.js missing the _authoredSurfaceBounds merge / the CBZ.plateCarve cut");
+  assert("T3", !/seamInset/.test(contSrc) && !/seamInset/.test(govSrc), "a per-pad seamInset is back: a pad cut to its edge leaves teeth of hole past it");
 
   // Verify zero coplanar ΔY=0 regressions in govcomplex source idioms
   assert("T2", !/slab\(root,\s*cx\s*-\s*90,\s*cz\s*-\s*43\.5,\s*12,\s*75/.test(govSrc), "Bureau HQ still has overlapping 75m service lane!");
