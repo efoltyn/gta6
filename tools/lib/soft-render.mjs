@@ -3,7 +3,13 @@
    visible mesh under a root, z-buffered, smooth Lambert + a rim, material
    colour (or a mid grey for a textured material), written as a PNG.
 
-     renderViews(THREE, root, [{yaw, pitch}], {w, h, file, span}) */
+     renderViews(THREE, root, [{yaw, pitch}], {w, h, file, span})
+
+   opts.vertexColors: a mesh whose material has vertexColors is multiplied by
+   its colour attribute, and the picture is worked in linear light (texels
+   decoded from sRGB, the result encoded back), as the game's renderer does:
+   for comparing a textured build with a vertex-coloured stand-in of it
+   (tools/speedway-far-check.mjs). Without it nothing changes. */
 import { writeFileSync } from "node:fs";
 import zlib from "node:zlib";
 
@@ -31,7 +37,7 @@ export function writePNG(file, w, h, rgb) {
 }
 
 // collect world-space triangles (with smooth normals) of every visible mesh
-function collect(THREE, root) {
+function collect(THREE, root, vcOn) {
   root.updateMatrixWorld(true);
   const tris = [];
   const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3();
@@ -47,6 +53,8 @@ function collect(THREE, root) {
     const img = m && m.map && m.map.image && typeof m.map.image._data === "function" ? m.map.image : null;   // tools/lib/fake-canvas.mjs
     const tint = m && m.color ? [m.color.r, m.color.g, m.color.b] : [1, 1, 1];
     const uvA = g.attributes.uv;
+    const vcA = vcOn && m && m.vertexColors && g.attributes.color ? g.attributes.color : null;
+    if (vcOn && m && m.color && !m.map) col = [m.color.r, m.color.g, m.color.b];
     nm.getNormalMatrix(o.matrixWorld);
     const W = [], N = [];
     for (let i = 0; i < pos.count; i++) {
@@ -57,14 +65,18 @@ function collect(THREE, root) {
     for (let t = 0; t < cnt; t += 3) {
       const a = idx ? idx[t] : t, b = idx ? idx[t + 1] : t + 1, c = idx ? idx[t + 2] : t + 2;
       tris.push({ p: [a, b, c].map((i) => [W[i * 3], W[i * 3 + 1], W[i * 3 + 2]]), n: [a, b, c].map((i) => [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]]), col, ds: !!(m && m.side === 2),
-        img, tint, at: (m && m.alphaTest) || 0, flip: !(m && m.map && m.map.flipY === false), uv: img && uvA ? [a, b, c].map((i) => [uvA.getX(i), uvA.getY(i)]) : null });
+        img, tint, at: (m && m.alphaTest) || 0, flip: !(m && m.map && m.map.flipY === false), uv: img && uvA ? [a, b, c].map((i) => [uvA.getX(i), uvA.getY(i)]) : null,
+        vc: vcA ? [a, b, c].map((i) => [vcA.getX(i), vcA.getY(i), vcA.getZ(i)]) : null, unlit: !!(vcOn && m && m.isMeshBasicMaterial) });
     }
   });
   return tris;
 }
 
 export function renderViews(THREE, root, views, opts) {
-  const tris = collect(THREE, root);
+  const lin = !!opts.vertexColors;
+  const tris = collect(THREE, root, lin);
+  const toLin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+  const toS = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(Math.min(1, v), 1 / 2.4) - 0.055);
   const w = opts.w || 320, h = opts.h || 520, pad = 6;
   let y0 = Infinity, y1 = -Infinity, r = 0, cx = 0, cz = 0, cnt = 0;
   for (const t of tris) for (const p of t.p) { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); cx += p[0]; cz += p[2]; cnt++; }
@@ -107,16 +119,19 @@ export function renderViews(THREE, root, views, opts) {
           const I = t.img, tx = Math.min(I.width - 1, Math.max(0, Math.floor(u * I.width))), ty = Math.min(I.height - 1, Math.max(0, Math.floor((t.flip ? 1 - v : v) * I.height)));
           const d = I._data(), o4 = (ty * I.width + tx) * 4;
           if (d[o4 + 3] / 255 < t.at) continue;
-          col = [d[o4] / 255 * t.tint[0], d[o4 + 1] / 255 * t.tint[1], d[o4 + 2] / 255 * t.tint[2]];
+          col = lin ? [toLin(d[o4] / 255) * t.tint[0], toLin(d[o4 + 1] / 255) * t.tint[1], toLin(d[o4 + 2] / 255) * t.tint[2]]
+            : [d[o4] / 255 * t.tint[0], d[o4 + 1] / 255 * t.tint[1], d[o4 + 2] / 255 * t.tint[2]];
         }
+        if (t.vc) col = [0, 1, 2].map((k) => col[k] * (w0 * t.vc[0][k] + w1 * t.vc[1][k] + w2 * t.vc[2][k]));
         zb[k] = z;
         let nx = w0 * Nn[0][0] + w1 * Nn[1][0] + w2 * Nn[2][0], ny = w0 * Nn[0][1] + w1 * Nn[1][1] + w2 * Nn[2][1], nz = w0 * Nn[0][2] + w1 * Nn[1][2] + w2 * Nn[2][2];
         const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
         const dif = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
         const rim = Math.pow(1 - Math.abs(nz), 3) * 0.15;
-        const sh = 0.30 + 0.72 * dif + rim;
+        const sh = t.unlit ? 1 : 0.30 + 0.72 * dif + rim;
         const o = (py * W + vi * w + px) * 3;
-        rgb[o] = Math.min(255, col[0] * sh * 255); rgb[o + 1] = Math.min(255, col[1] * sh * 255); rgb[o + 2] = Math.min(255, col[2] * sh * 255);
+        if (lin) { rgb[o] = Math.min(255, toS(col[0] * sh) * 255); rgb[o + 1] = Math.min(255, toS(col[1] * sh) * 255); rgb[o + 2] = Math.min(255, toS(col[2] * sh) * 255); }
+        else { rgb[o] = Math.min(255, col[0] * sh * 255); rgb[o + 1] = Math.min(255, col[1] * sh * 255); rgb[o + 2] = Math.min(255, col[2] * sh * 255); }
       }
     }
   });
