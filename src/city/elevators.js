@@ -2801,6 +2801,7 @@
     const A = CBZ.city && CBZ.city.arena, P = CBZ.player;
     const shells = A && A.root && A.root.userData && A.root.userData.shells;
     if (!shells || !P || !P.pos) return;
+    if (CBZ.isMobileDevice && (P._aircraft || P.driving || P.pos.y > 30)) return;
     if (coreGridOf !== shells || coreGridN !== shells.length) coreGridBuild(shells);
     const px = P.pos.x, pz = P.pos.z;
     try { if (!liftJob) lazyLift(A, px, pz); } catch (e) { console.warn("[elevator, lazy]", e); }

@@ -103,15 +103,26 @@
     CBZ.scene.add(mesh);
   }
 
+  const MOBILE_BLOB = CBZ.deviceClass === "phone";
+  const lastX = MOBILE_BLOB ? new Float32Array(CAP).fill(NaN) : null;
+  const lastZ = MOBILE_BLOB ? new Float32Array(CAP).fill(NaN) : null;
+  const lastY = MOBILE_BLOB ? new Float32Array(CAP).fill(NaN) : null;
+  let _blobFrame = 0;
+
   function release(s) {
     owner[s] = null;
+    if (MOBILE_BLOB) { lastX[s] = NaN; lastZ[s] = NaN; lastY[s] = NaN; }
     mesh.setMatrixAt(s, HIDE);
     free[freeTop++] = s;
   }
   function freeAll() {
     if (!mesh) return;
     freeTop = 0;
-    for (let s = 0; s < CAP; s++) { owner[s] = null; mesh.setMatrixAt(s, HIDE); free[freeTop++] = s; }
+    for (let s = 0; s < CAP; s++) {
+      owner[s] = null;
+      if (MOBILE_BLOB) { lastX[s] = NaN; lastZ[s] = NaN; lastY[s] = NaN; }
+      mesh.setMatrixAt(s, HIDE); free[freeTop++] = s;
+    }
     mesh.instanceMatrix.needsUpdate = true;
   }
   // does this record already hold a slot? (stale _blobSlot stamps are fine —
@@ -208,12 +219,19 @@
   // every held slot recomposes its quad each frame (position/yaw/scale only —
   // one Object3D compose per slot, the same cost peds/cars already pay per part).
   function updateSlots(ppx, ppz) {
+    _blobFrame++;
     for (let s = 0; s < CAP; s++) {
       const o = owner[s]; if (!o) continue;
       if (kind[s] === 2 ? !carAlive(o) : !pedAlive(o)) { release(s); continue; }
       let x = o.pos.x, z = o.pos.z, oy = o.pos.y || 0;
       const dx = x - ppx, dz = z - ppz;
-      if (dx * dx + dz * dz > DROP2) { release(s); continue; }   // recycle by distance
+      const d2 = dx * dx + dz * dz;
+      if (d2 > DROP2) { release(s); continue; }   // recycle by distance
+      if (MOBILE_BLOB) {
+        if (d2 > 30 * 30 && ((_blobFrame ^ s) & 1) === 1) continue;
+        if (Math.abs(x - lastX[s]) < 0.05 && Math.abs(z - lastZ[s]) < 0.05 && lastY[s] === lastY[s]) continue;
+        lastX[s] = x; lastZ[s] = z; lastY[s] = oy;
+      }
 
       if (kind[s] === 2) {
         const surfY = blobGroundY(x, z, oy);

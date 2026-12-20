@@ -1129,14 +1129,26 @@
     // banked (a far knockdown still runs out, a far fall still lands)
     const nearL = CBZ.cityPedsNear && CBZ.cityPedsNear();
     if (nearL) {
-      for (let i = 0; i < nearL.length; i++) { const a = nearL[i]; a._grNear = physFrame; ensureFall(a); step(a, dt); }
+      for (let i = 0; i < nearL.length; i++) {
+        const a = nearL[i]; a._grNear = physFrame;
+        if (!a._phys && !a.dead && !a._fallSeen) continue;
+        ensureFall(a); step(a, dt);
+      }
       _grFarDt += dt;
       if ((physFrame & 3) === 0) {
         const fdt = Math.min(_grFarDt, 0.3); _grFarDt = 0;
         const L = CBZ.cityPeds;
-        for (let i = 0; i < L.length; i++) { const a = L[i]; if (a._grNear === physFrame) continue; ensureFall(a); step(a, fdt); }
+        for (let i = 0; i < L.length; i++) {
+          const a = L[i]; if (a._grNear === physFrame) continue;
+          if (!a._phys && !a.dead && !a._fallSeen) continue;
+          ensureFall(a); step(a, fdt);
+        }
       }
-    } else if (CBZ.cityPeds) for (let i = 0; i < CBZ.cityPeds.length; i++) { ensureFall(CBZ.cityPeds[i]); step(CBZ.cityPeds[i], dt); }
+    } else if (CBZ.cityPeds) for (let i = 0; i < CBZ.cityPeds.length; i++) {
+      const a = CBZ.cityPeds[i];
+      if (!a._phys && !a.dead && !a._fallSeen) continue;
+      ensureFall(a); step(a, dt);
+    }
     if (CBZ.cityCops) for (let i = 0; i < CBZ.cityCops.length; i++) { ensureFall(CBZ.cityCops[i]); step(CBZ.cityCops[i], dt); }
     if (CBZ.cityMedics) for (let i = 0; i < CBZ.cityMedics.length; i++) { ensureFall(CBZ.cityMedics[i]); step(CBZ.cityMedics[i], dt); }
 

@@ -423,8 +423,8 @@
   const DEVICE = CBZ.deviceClass || "desktop";
   const PHONE = DEVICE === "phone", TABLET = DEVICE === "tablet";
   const BODY_CAP = PHONE ? 14 : TABLET ? 24 : 48;     // structural bodies awake at once
-  const BAY_TARGET = PHONE ? 4.2 : 3.4;                // m: one structural bay (never finer than the building's own)
-  const MAX_BAYS = PHONE ? 8 : 12;                     // per axis
+  const BAY_TARGET = PHONE ? 5.5 : 3.4;                // m: one structural bay (never finer than the building's own)
+  const MAX_BAYS = PHONE ? 5 : 12;                     // per axis
   const BANDS = PHONE ? 6 : 10;                        // standing draw bands (storey groups)
   const SLICE_MS = PHONE ? 3 : 6;                      // cutting budget per frame
   const CUT_STEP = PHONE ? 511 : 1023;                 // triangles between yields (a slice must fit a phone frame)
@@ -546,7 +546,24 @@
   /* THE BUDGET: what every standing cut building holds in arrays (its bands
      and their pristine copy; the GPU holds the bands again). Past it, a new
      cut keeps to the struck storey and one either side. */
-  const CUT_BUDGET = (PHONE ? 16 : TABLET ? 32 : 96) * 1048576;
+  const CUT_BUDGET = (PHONE ? 8 : TABLET ? 32 : 96) * 1048576;
+  const PHONE_MAX_STRUCTS = 8;
+  function packNrmI8(v, out, idx) {
+    const q = Math.round(v * 127);
+    out[idx] = q < -127 ? -127 : (q > 127 ? 127 : q);
+  }
+  function packColU8(v, out, idx) {
+    const q = Math.round(v * 255);
+    out[idx] = q < 0 ? 0 : (q > 255 ? 255 : q);
+  }
+  function attrScale(a, arr) {
+    if (!a || !a.normalized || !arr || arr instanceof Float32Array) return 1;
+    if (arr instanceof Int8Array) return 1 / 127;
+    if (arr instanceof Uint8Array) return 1 / 255;
+    if (arr instanceof Int16Array) return 1 / 32767;
+    if (arr instanceof Uint16Array) return 1 / 65535;
+    return 1;
+  }
   function bandBytes(S) {
     let b = 0;
     for (const ms of S.meshes) { const A = ms.geometry.attributes; for (const k in A) if (A[k].array) b += A[k].array.byteLength; }
@@ -587,9 +604,9 @@
     }
     // Finer horizontal cells for direct hits. Bound total graph size on towers.
     const direct = hint && hint.direct;
-    const limit = direct ? Math.max(MAX_BAYS, Math.min(PHONE ? 10 : 18,
-      Math.floor(Math.sqrt((PHONE ? 900 : 3200) / (ns + 1))))) : MAX_BAYS;
-    const pitch = direct ? (PHONE ? 2.4 : 1.55) : BAY_TARGET;
+    const limit = direct ? Math.max(MAX_BAYS, Math.min(PHONE ? 6 : 18,
+      Math.floor(Math.sqrt((PHONE ? 320 : 3200) / (ns + 1))))) : MAX_BAYS;
+    const pitch = direct ? (PHONE ? 3.6 : 1.55) : BAY_TARGET;
     const xs = bayLines(D.w, ivX, pitch, limit);
     const zs = bayLines(D.d, ivZ, pitch, limit);
     const nx = xs.length - 1, nz = zs.length - 1;
@@ -1227,13 +1244,14 @@
           const mesh = S.meshes[rg[r]], st = rg[r + 1], n = rg[r + 2];
           if (!mesh) continue;
           const Aa = mesh.geometry.attributes, pp = S.pristine[rg[r]], nn = Aa.normal.array, uu = Aa.uv.array, cc = Aa.color ? Aa.color.array : null;
+          const nsA = attrScale(Aa.normal, nn), csA = cc ? attrScale(Aa.color, cc) : 1;
           for (let t = 0; t + 2 < n; t += 3) {
             for (let j = 0; j < 3; j++) {
               const q = st + t + j, v = P[j];
               v[0] = pp[q * 3]; v[1] = pp[q * 3 + 1]; v[2] = pp[q * 3 + 2];
-              v[3] = nn[q * 3]; v[4] = nn[q * 3 + 1]; v[5] = nn[q * 3 + 2];
+              v[3] = nn[q * 3] * nsA; v[4] = nn[q * 3 + 1] * nsA; v[5] = nn[q * 3 + 2] * nsA;
               v[6] = uu[q * 2]; v[7] = uu[q * 2 + 1];
-              if (cc) { v[8] = cc[q * 3]; v[9] = cc[q * 3 + 1]; v[10] = cc[q * 3 + 2]; } else { v[8] = 1; v[9] = 1; v[10] = 1; }
+              if (cc) { v[8] = cc[q * 3] * csA; v[9] = cc[q * 3 + 1] * csA; v[10] = cc[q * 3 + 2] * csA; } else { v[8] = 1; v[9] = 1; v[10] = 1; }
             }
             clipEmit(S, P, mesh.material, sp.glass, 0);
           }
@@ -1309,9 +1327,11 @@
         P = new Float32Array(q.length);
         for (let i = 0; i < q.length; i += 3) { P[i] = Q.o[0] + q[i] * Q.s[0]; P[i + 1] = Q.o[1] + q[i + 1] * Q.s[1]; P[i + 2] = Q.o[2] + q[i + 2] * Q.s[2]; }
       }
+      const Nn = na ? (na.array || na._cbzQn || null) : null;
       const C = ca && ca.array;
-      if (ok && P) v = { P: P, N: na ? (na.array || na._cbzQn || null) : null, U: ua ? ua.array : null, C: C || null, I: g.index ? g.index.array : null,
-        cs: C && ca.normalized && !(C instanceof Float32Array) ? 1 / (C instanceof Int8Array ? 127 : C instanceof Uint16Array ? 65535 : C instanceof Int16Array ? 32767 : 255) : 1 };
+      if (ok && P) v = { P: P, N: Nn, U: ua ? ua.array : null, C: C || null, I: g.index ? g.index.array : null,
+        ns: (na && na._cbzQn && !(na.array)) ? 1 / 32767 : attrScale(na, Nn),
+        cs: attrScale(ca, C) };
       for (const a of back) a.array = null;
     }
     (S.xv || (S.xv = new Map())).set(key, v);
@@ -1325,7 +1345,7 @@
       const e = src.M.elements, q = _lm3.getNormalMatrix(src.M).elements;
       const mt = src.mat;
       let B = byMat.get(mt); if (!B) { B = new Buf(); byMat.set(mt, B); }
-      const Pp = vw.P, N = vw.N, U = vw.U, Cc = vw.C, cs = vw.cs;
+      const Pp = vw.P, N = vw.N, U = vw.U, Cc = vw.C, ns = vw.ns || 1, cs = vw.cs;
       B.need(Math.max(0, k1 - k0) * ST);
       for (let k = k0; k + 2 < k1; k += 3) {
         for (let j = 0; j < 3; j++) {
@@ -1335,7 +1355,7 @@
           A[o + 1] = e[1] * px + e[5] * py + e[9] * pz + e[13];
           A[o + 2] = e[2] * px + e[6] * py + e[10] * pz + e[14];
           if (N) {
-            const a = N[i * 3], b = N[i * 3 + 1], d = N[i * 3 + 2];
+            const a = N[i * 3] * ns, b = N[i * 3 + 1] * ns, d = N[i * 3 + 2] * ns;
             let x = q[0] * a + q[3] * b + q[6] * d, y = q[1] * a + q[4] * b + q[7] * d, z = q[2] * a + q[5] * b + q[8] * d;
             const l = Math.hypot(x, y, z) || 1;
             A[o + 3] = x / l; A[o + 4] = y / l; A[o + 5] = z / l;
@@ -1365,20 +1385,21 @@
       const nv = B.n / ST;
       if (!nv || !mt) return;
       const vc = !!mt.vertexColors, A = B.a;
-      const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), Cc = vc ? new Float32Array(nv * 3) : null;
+      const P = new Float32Array(nv * 3), N = new Int8Array(nv * 3), U = new Float32Array(nv * 2), Cc = vc ? new Uint8Array(nv * 3) : null;
       for (let v = 0; v < nv; v++) {
         const s = v * ST;
         P[v * 3] = A[s] - off.x; P[v * 3 + 1] = A[s + 1] - off.y; P[v * 3 + 2] = A[s + 2] - off.z;
-        N[v * 3] = A[s + 3]; N[v * 3 + 1] = A[s + 4]; N[v * 3 + 2] = A[s + 5];
+        packNrmI8(A[s + 3], N, v * 3); packNrmI8(A[s + 4], N, v * 3 + 1); packNrmI8(A[s + 5], N, v * 3 + 2);
         U[v * 2] = A[s + 6]; U[v * 2 + 1] = A[s + 7];
-        if (Cc) { Cc[v * 3] = A[s + 8]; Cc[v * 3 + 1] = A[s + 9]; Cc[v * 3 + 2] = A[s + 10]; }
+        if (Cc) { packColU8(A[s + 8], Cc, v * 3); packColU8(A[s + 9], Cc, v * 3 + 1); packColU8(A[s + 10], Cc, v * 3 + 2); }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(P, 3));
-      g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+      g.setAttribute("normal", new THREE.BufferAttribute(N, 3, true));
       g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
-      if (Cc) g.setAttribute("color", new THREE.BufferAttribute(Cc, 3));
+      if (Cc) g.setAttribute("color", new THREE.BufferAttribute(Cc, 3, true));
       g.computeBoundingSphere();
+      if (PHONE && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, ["normal", "color", "uv"]);
       out.push(glassDraw(new THREE.Mesh(g, mt)));
     });
     return out;
@@ -1911,7 +1932,7 @@
       // a vertex colour only a vertex-coloured material reads: everywhere
       // else it was 12 bytes a vertex in JS and 12 more on the GPU, unread
       const vc = !!(mt && mt.vertexColors);
-      const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), Cc = vc ? new Float32Array(nv * 3) : null;
+      const P = new Float32Array(nv * 3), N = new Int8Array(nv * 3), U = new Float32Array(nv * 2), Cc = vc ? new Uint8Array(nv * 3) : null;
       const mi = S.meshes.length;
       let o = 0;
       for (const it of L) {
@@ -1920,18 +1941,18 @@
         for (let v = 0; v < n; v++, o++) {
           const s = v * ST;
           P[o * 3] = A[s]; P[o * 3 + 1] = A[s + 1]; P[o * 3 + 2] = A[s + 2];
-          N[o * 3] = A[s + 3]; N[o * 3 + 1] = A[s + 4]; N[o * 3 + 2] = A[s + 5];
+          packNrmI8(A[s + 3], N, o * 3); packNrmI8(A[s + 4], N, o * 3 + 1); packNrmI8(A[s + 5], N, o * 3 + 2);
           U[o * 2] = A[s + 6]; U[o * 2 + 1] = A[s + 7];
-          if (Cc) { Cc[o * 3] = A[s + 8]; Cc[o * 3 + 1] = A[s + 9]; Cc[o * 3 + 2] = A[s + 10]; }
+          if (Cc) { packColU8(A[s + 8], Cc, o * 3); packColU8(A[s + 9], Cc, o * 3 + 1); packColU8(A[s + 10], Cc, o * 3 + 2); }
         }
       }
       const g = new THREE.BufferGeometry();
       const pa = new THREE.BufferAttribute(P, 3);
       pa.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute("position", pa);
-      g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+      g.setAttribute("normal", new THREE.BufferAttribute(N, 3, true));
       g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
-      if (Cc) g.setAttribute("color", new THREE.BufferAttribute(Cc, 3));
+      if (Cc) g.setAttribute("color", new THREE.BufferAttribute(Cc, 3, true));
       g.computeBoundingSphere();
       const mesh = new THREE.Mesh(g, mt);
       mesh.castShadow = !PHONE; mesh.receiveShadow = true;
@@ -1968,8 +1989,11 @@
     }
     if (nv >= A.position.count * 0.9) return;
     const vc = !!A.color;
-    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), Cc = vc ? new Float32Array(nv * 3) : null, PR = new Float32Array(nv * 3);
-    const op = A.position.array, on = A.normal.array, ou = A.uv.array, oc = vc ? A.color.array : null;
+    const on = A.normal.array, ou = A.uv.array, oc = vc ? A.color.array : null;
+    const NrmCtor = on.constructor || Float32Array;
+    const ColCtor = oc ? (oc.constructor || Float32Array) : null;
+    const P = new Float32Array(nv * 3), N = new NrmCtor(nv * 3), U = new Float32Array(nv * 2), Cc = vc ? new ColCtor(nv * 3) : null, PR = new Float32Array(nv * 3);
+    const op = A.position.array;
     let o = 0;
     for (let i = 0; i < keep.length; i += 2) {
       const rg = keep[i].rg, k = keep[i + 1], st = rg[k + 1], n = rg[k + 2];
@@ -1985,9 +2009,9 @@
     const pa = new THREE.BufferAttribute(P, 3);
     pa.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute("position", pa);
-    g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(N, 3, !!A.normal.normalized));
     g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
-    if (Cc) g.setAttribute("color", new THREE.BufferAttribute(Cc, 3));
+    if (Cc) g.setAttribute("color", new THREE.BufferAttribute(Cc, 3, !!A.color.normalized));
     g.computeBoundingSphere();
     mesh.geometry = g;
     old.dispose();
@@ -2024,15 +2048,16 @@
           if (!mesh) continue;
           const A = mesh.geometry.attributes, pp = S.pristine[mi];
           const nn = A.normal.array, uu = A.uv.array, cc = A.color ? A.color.array : null;
+          const nsA = attrScale(A.normal, nn), csA = cc ? attrScale(A.color, cc) : 1;
           let B = byMat.get(mesh.material); if (!B) { B = new Buf(); byMat.set(mesh.material, B); }
           B.need(n * ST);
           const F = B.a;
           for (let v = 0; v < n; v++) {
             const q = st + v, o = B.n + v * ST;
             F[o] = pp[q * 3]; F[o + 1] = pp[q * 3 + 1]; F[o + 2] = pp[q * 3 + 2];
-            F[o + 3] = nn[q * 3]; F[o + 4] = nn[q * 3 + 1]; F[o + 5] = nn[q * 3 + 2];
+            F[o + 3] = nn[q * 3] * nsA; F[o + 4] = nn[q * 3 + 1] * nsA; F[o + 5] = nn[q * 3 + 2] * nsA;
             F[o + 6] = uu[q * 2]; F[o + 7] = uu[q * 2 + 1];
-            if (cc) { F[o + 8] = cc[q * 3]; F[o + 9] = cc[q * 3 + 1]; F[o + 10] = cc[q * 3 + 2]; }
+            if (cc) { F[o + 8] = cc[q * 3] * csA; F[o + 9] = cc[q * 3 + 1] * csA; F[o + 10] = cc[q * 3 + 2] * csA; }
             else { F[o + 8] = 1; F[o + 9] = 1; F[o + 10] = 1; }
           }
           B.n += n * ST;
@@ -2106,29 +2131,31 @@
       for (let k = 0; k < L.length; k += 3) nv += L[k + 2];
       if (!nv) return;
       const vc = !!S.meshes[L[0]].geometry.attributes.color;
-      const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), Cc = vc ? new Float32Array(nv * 3) : null;
+      const P = new Float32Array(nv * 3), N = new Int8Array(nv * 3), U = new Float32Array(nv * 2), Cc = vc ? new Uint8Array(nv * 3) : null;
       let o = 0;
       for (let k = 0; k < L.length; k += 3) {
         const mi = L[k], st = L[k + 1], n = L[k + 2];
         const src = S.meshes[mi].geometry.attributes, pp = S.pristine[mi];
         const nn = src.normal.array, uu = src.uv.array, cc = src.color ? src.color.array : null;
+        const nsA = attrScale(src.normal, nn), csA = cc ? attrScale(src.color, cc) : 1;
         for (let v = 0; v < n; v++, o++) {
           const s = st + v;
           P[o * 3] = pp[s * 3] - off.x; P[o * 3 + 1] = pp[s * 3 + 1] - off.y; P[o * 3 + 2] = pp[s * 3 + 2] - off.z;
-          N[o * 3] = nn[s * 3]; N[o * 3 + 1] = nn[s * 3 + 1]; N[o * 3 + 2] = nn[s * 3 + 2];
+          packNrmI8(nn[s * 3] * nsA, N, o * 3); packNrmI8(nn[s * 3 + 1] * nsA, N, o * 3 + 1); packNrmI8(nn[s * 3 + 2] * nsA, N, o * 3 + 2);
           U[o * 2] = uu[s * 2]; U[o * 2 + 1] = uu[s * 2 + 1];
           if (Cc) {
-            if (cc) { Cc[o * 3] = cc[s * 3]; Cc[o * 3 + 1] = cc[s * 3 + 1]; Cc[o * 3 + 2] = cc[s * 3 + 2]; }
-            else { Cc[o * 3] = 1; Cc[o * 3 + 1] = 1; Cc[o * 3 + 2] = 1; }
+            if (cc) { packColU8(cc[s * 3] * csA, Cc, o * 3); packColU8(cc[s * 3 + 1] * csA, Cc, o * 3 + 1); packColU8(cc[s * 3 + 2] * csA, Cc, o * 3 + 2); }
+            else { Cc[o * 3] = 255; Cc[o * 3 + 1] = 255; Cc[o * 3 + 2] = 255; }
           }
         }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(P, 3));
-      g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+      g.setAttribute("normal", new THREE.BufferAttribute(N, 3, true));
       g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
-      if (Cc) g.setAttribute("color", new THREE.BufferAttribute(Cc, 3));
+      if (Cc) g.setAttribute("color", new THREE.BufferAttribute(Cc, 3, true));
       g.computeBoundingSphere();
+      if (PHONE && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, ["normal", "color", "uv"]);
       out.push(new THREE.Mesh(g, mt));
     });
     // the glass of a piece outside the region was never cut: it is still
@@ -2875,7 +2902,7 @@
      tower's storeys crushed in one tick) is worked off the front as dust and
      grit, so no chunk waits seconds to break. */
   const workHi = [], work = [], workIdle = [];   // (idle: tidying, when nothing else waits)
-  const WORK_MS = PHONE ? 3 : TABLET ? 4 : 6;
+  const WORK_MS = PHONE ? 2 : TABLET ? 4 : 6;
   const BACKLOG = PHONE ? 16 : TABLET ? 28 : 48;
   function runWork(budget) {
     const t0 = performance.now();
@@ -4415,6 +4442,26 @@
     owners.add(S.key);
     byGroup.set(D.grp, S);
     structs.push(S);
+    if (PHONE && (structs.length > PHONE_MAX_STRUCTS || C.liveBytes() > 24 * 1048576)) {
+      const cam = CBZ.camera && CBZ.camera.position;
+      while (structs.length > PHONE_MAX_STRUCTS || (structs.length > 2 && C.liveBytes() > 24 * 1048576)) {
+        let best = null, bestRestore = false, bestScore = -Infinity;
+        for (let i = 0; i < structs.length; i++) {
+          const v = structs[i];
+          if (!v || v === S || v.disposed || v.job || bodies.some(function (b) { return b.S === v; })) continue;
+          const d2 = cam ? ((v.ox - cam.x) * (v.ox - cam.x) + (v.oz - cam.z) * (v.oz - cam.z)) : 0;
+          if (v.standingReal <= 0) {
+            const sc = 1e9 + d2;
+            if (sc > bestScore) { bestScore = sc; best = v; bestRestore = false; }
+          } else if (v.ready && v.totalMass > 0 && v.standingMass >= v.totalMass * 0.95 && d2 > 160 * 160) {
+            const sc = d2;
+            if (sc > bestScore) { bestScore = sc; best = v; bestRestore = true; }
+          }
+        }
+        if (!best) break;
+        dispose(best, bestRestore);
+      }
+    }
     return S;
   }
   // run the cutters within the frame's budget (the lab and a tool may pass

@@ -8139,13 +8139,10 @@
           const bMain = s.lot && s.lot.building;
           if (bMain && CBZ.isBuildingDown && CBZ.isBuildingDown(null, bMain)) {
             s._pendingDress = null;
-          } else {
-            const cam = CBZ.camera;
+          } else if (!(CBZ.isMobileDevice && (P._aircraft || P.driving || P.pos.y > 30))) {
             const dpx = Math.max(s.rect.minX - P.pos.x, 0, P.pos.x - s.rect.maxX);
             const dpz = Math.max(s.rect.minZ - P.pos.z, 0, P.pos.z - s.rect.maxZ);
-            const dcx = cam && cam.position ? Math.max(s.rect.minX - cam.position.x, 0, cam.position.x - s.rect.maxX) : 1e9;
-            const dcz = cam && cam.position ? Math.max(s.rect.minZ - cam.position.z, 0, cam.position.z - s.rect.maxZ) : 1e9;
-            if (dpx * dpx + dpz * dpz < 65 * 65 || dcx * dcx + dcz * dcz < 65 * 65) {
+            if (dpx * dpx + dpz * dpz < 65 * 65) {
               const fn = s._pendingDress;
               s._pendingDress = null;
               fn();

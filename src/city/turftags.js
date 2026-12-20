@@ -379,6 +379,8 @@
     let budget = 1;
     ensurePool(A.root);
     const hasLos = !!(CBZ.losRaycast && CBZ.losBlockers && CBZ.losBlockers.length);
+    const isPhone = CBZ.deviceClass === "phone";
+    const t0 = isPhone ? performance.now() : 0;
     const cands = [];
     for (const lot of allLots(A)) {
       const b = lot.building;
@@ -399,17 +401,10 @@
       if (s.key !== key || !s.hasSpot) {
         const f = CBZ.cityLotFront(lot);
         if (!f) { s.mesh.visible = false; s.lot = null; s.key = ""; s.hasSpot = false; continue; }
-        // a wall's spot is worked out once (the cache), and one new wall a
-        // refresh: the slots re-deal lots as you walk, which used to work the
-        // same walls out again and again, all of them in the same frame
-        // (a wall with no solid spot is asked again after 20 s: it may only
-        // have been half streamed in)
         let spot = null;
         const known = spotOf.get(key), nowMs = performance.now();
         if (known !== undefined && !(known && known.retryAt && nowMs > known.retryAt)) spot = known && known.retryAt ? null : known;
-        else if (!hasLos || budget <= 0) {
-          // Geometry not streamed into losBlockers yet, or this refresh has
-          // already worked out its wall: retry next tick, stay hidden
+        else if (!hasLos || budget <= 0 || (isPhone && nowMs - t0 > 3)) {
           s.mesh.visible = false; s.lot = null; s.key = ""; s.hasSpot = false;
           dirty = true;
           continue;

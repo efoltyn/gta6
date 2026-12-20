@@ -8333,7 +8333,7 @@
   // a phone's CPU is ~2-3x slower than the desktop this was tuned on, and the
   // crowd's decisions were ~6 ms of its frame at the spawn: its deadline is 3 ms
   // (on-screen bodies within ANIM_D2 are never deferred, see below)
-  if (CBZ.CONFIG.PED_SIM_BUDGET_MS == null) CBZ.CONFIG.PED_SIM_BUDGET_MS = CBZ.deviceClass === "phone" ? 2.0 : 2.2;
+  if (CBZ.CONFIG.PED_SIM_BUDGET_MS == null) CBZ.CONFIG.PED_SIM_BUDGET_MS = CBZ.deviceClass === "phone" ? 1.2 : 2.2;
   // performance.now with a Date.now fallback — the headless harnesses that
   // drive CBZ.stepSim (tools/*-node.mjs) do not always inject `performance`,
   // and a budget that throws is strictly worse than no budget. Same shape as
@@ -8369,7 +8369,7 @@
   // and it caps a 500-body sweep at ~63 frames (~1 s) in that pathological
   // case while costing nothing at all in the normal one, where the deadline
   // buys far more than eight.
-  const SIM_MIN_THINKS = 8;
+  const SIM_MIN_THINKS = CBZ.deviceClass === "phone" ? 4 : 8;
   const MOBILE_STAGGER = !!CBZ.isMobileDevice;
   const FAR_STAGGER_D2 = 160 * 160;
   /* THE LEAN FAR RECORD (phone; ?cfg_PHONE_PED_LEAN=0 turns it off).
@@ -8798,7 +8798,8 @@
       // invisible ped ever sleeps past their off-screen pre-reveal window.
       const stagMinD2 = MOBILE_STAGGER ? VIS_D2 : preVisD2;
       if (CBZ.CONFIG.PED_BRAIN_STAGGER && d2 > stagMinD2 && (quiet || farHot)) {
-        const every = farHot ? (d2 > FAR_STAGGER_D2 ? 4 : 2) : (d2 > leanMinD2 ? 8 : 3);
+        const farD2 = (CBZ.deviceClass === "phone" && P && P.driving) ? 80 * 80 : FAR_STAGGER_D2;
+        const every = farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? 8 : 3);
         if (((i + frame) % every) !== 0) { p._dtBank = (p._dtBank || 0) + dt; continue; }
         if (p._dtBank) { dt += p._dtBank; p._dtBank = 0; }
         staggerEvery = every;

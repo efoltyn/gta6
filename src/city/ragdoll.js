@@ -47,6 +47,7 @@
   // quality tier (pause-menu slider): ~7 at tier 0 up to ~28 at tier 4
   // (mid-tier ≈ the old 14, sized for a sprint/burst through the
   // 1000-strong street). Read at use time — never snapshot the tier.
+  const PHONE = CBZ.deviceClass === "phone";
   function MAX_ACTIVE() {
     // A SPECTATOR PAGE IS NOT THE CITY. games/battle.html watches two armies
     // from a flying camera: whole ranks go down in the same second and every
@@ -54,6 +55,7 @@
     // CEILING; the number stays derived from the live quality tier otherwise.
     const c = CBZ.CONFIG.RAGDOLL_ACTIVE;
     if (c > 0) return c | 0;
+    if (PHONE) return 4;
     return CBZ.qScale ? CBZ.qScale(7, 28) : 14;
   }
   // total slots incl. frozen corpses still holding pose. Grown lazily (see
@@ -70,9 +72,9 @@
     return ((r > 0) ? +r : 60) ** 2;
   }
   const SLEEP_V = 0.22;       // u/s — under this the body counts as still
-  const SLEEP_T = 0.6;        // s of stillness before the pose freezes
-  const MAX_LIFE = 7;         // hard cap on solve time (safety)
-  const ITER = 3;             // constraint relaxation passes per substep
+  const SLEEP_T = PHONE ? 0.35 : 0.6;   // s of stillness before the pose freezes
+  const MAX_LIFE = PHONE ? 3.5 : 7;     // hard cap on solve time (safety)
+  const ITER = PHONE ? 2 : 3;           // constraint relaxation passes per substep
   const KICK_DT = 1 / 120, VK = 0.52;   // velocities live per-SUBSTEP (two substeps/frame)
   // people fall at the tuned gameplay rate; the one definition is CBZ.PHYS
   // (systems/debris.js), read at runtime with the same default
@@ -432,6 +434,9 @@
     // seed the points from the rig's CURRENT root transform — canonical joint
     // offsets through the group quaternion, so an already-toppled body works too.
     const grp = target.group;
+    if (PHONE && grp) {
+      grp.traverse(function (o) { if (o.isMesh && o.castShadow) o.castShadow = false; });
+    }
     /* THE SKELETON IS THIS BODY'S SIZE. OFF is authored for the legacy 2.60 u
        rig, but every rig renders at humanScale (0.70): the solver was
        simulating a man 1.43x taller than the one on screen, so the drawn
@@ -1264,9 +1269,16 @@
      a page arguing with itself. A page that owns a clock sets
      CBZ.ragdollDriven = true and calls this with its own dt; the city keeps
      the updater below and never knows this exists. */
+  let _ragCursor = 0;
   CBZ.ragdollStep = function (dt) {
     const live = allowed();
-    for (let i = 0; i < slots.length; i++) {
+    const nSlots = slots.length;
+    if (!nSlots) return;
+    const t0 = PHONE ? performance.now() : 0;
+    const budget = PHONE ? 2.5 : Infinity;
+    for (let k = 0; k < nSlots; k++) {
+      if (PHONE && k > 0 && (performance.now() - t0) >= budget) { _ragCursor = (_ragCursor + k) % nSlots; break; }
+      const i = PHONE ? (_ragCursor + k) % nSlots : k;
       const s = slots[i];
       if (!s.used) continue;
       if (!live && !s.anyMode) { releaseSlot(s); continue; }
@@ -1292,6 +1304,7 @@
       writePose(s);
       // the death cam orbits player.pos — follow the pelvis down the stairs
       if (s.isPlayer && CBZ.player && CBZ.player.pos) CBZ.player.pos.set(s.cx, s.cy, s.cz);
+      if (PHONE && k === nSlots - 1) _ragCursor = (_ragCursor + nSlots) % nSlots;
     }
   };
 
@@ -1595,7 +1608,10 @@
   const _wp = { x: 0, y: 0, z: 0 };
   function stampWound(target, point, dir, o) {
     if (!CBZ.bodyWound) return;
-    const grp = target.group; if (!grp) return;
+    const grp = target.group;
+    if (PHONE && grp) {
+      grp.traverse(function (o) { if (o.isMesh && o.castShadow) o.castShadow = false; });
+    } if (!grp) return;
     if (point && point.x != null) { _wp.x = point.x; _wp.y = point.y != null ? point.y : grp.position.y + 0.35; _wp.z = point.z; }
     else { _wp.x = grp.position.x; _wp.y = grp.position.y + 0.35; _wp.z = grp.position.z; }
     const hasDir = !!(dir && (dir.x || dir.y || dir.z));

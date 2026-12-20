@@ -8248,8 +8248,21 @@
     if (CBZ.cityCarImpact) {
       const px = cpx != null ? cpx : (a.pos.x + b.pos.x) / 2, pz = cpz != null ? cpz : (a.pos.z + b.pos.z) / 2;
       const py = Math.min(vehicleDims(a).height || 1.5, vehicleDims(b).height || 1.5) * 0.4;
-      CBZ.cityCarImpact(a, { x: px, y: py, z: pz }, { x: -nx, y: 0, z: -nz }, severity * (aRammer ? 0.75 : 1));
-      CBZ.cityCarImpact(b, { x: px, y: py, z: pz }, { x: nx, y: 0, z: nz }, severity * (aRammer ? 1 : 0.75));
+      const first = b.player && !a.player ? b : a, second = first === a ? b : a;
+      const fnx = first === a ? -nx : nx, fnz = first === a ? -nz : nz;
+      const fsev = severity * (first === a ? (aRammer ? 0.75 : 1) : (aRammer ? 1 : 0.75));
+      const snx = -fnx, snz = -fnz;
+      const ssev = severity * (second === a ? (aRammer ? 0.75 : 1) : (aRammer ? 1 : 0.75));
+      CBZ.cityCarImpact(first, { x: px, y: py, z: pz }, { x: fnx, y: 0, z: fnz }, fsev);
+      if (CBZ.isMobileDevice && CBZ.impact && CBZ.impact.later) {
+        CBZ.impact.later(function () {
+          if (second && !second.dead && second.group && second.group.parent) {
+            try { CBZ.cityCarImpact(second, { x: px, y: py, z: pz }, { x: snx, y: 0, z: snz }, ssev); } catch (e) {}
+          }
+        }, "car.deform");
+      } else {
+        CBZ.cityCarImpact(second, { x: px, y: py, z: pz }, { x: snx, y: 0, z: snz }, ssev);
+      }
     }
     // engine HP: a collision guts the motor on a SPEED-SCALED curve, the rammed
     // car taking the worst of it. A low-speed fender-bender (severity below
@@ -9682,7 +9695,7 @@
   // simulation the instant it matters (turning, wrecked, wanted, fleeing, or
   // back on screen). This is the single biggest CPU saving in the traffic loop.
   let _vframe = 0, _vslice = 0;
-  const FARCAR_D2 = 150 * 150;
+  const FARCAR_D2 = CBZ.deviceClass === "phone" ? (55 * 55) : (150 * 150);
   /* ONLY THE TRAFFIC AROUND YOU IS WHOLE MESHES. A moving car past
      carInstances.MOVE_R (45 m from the EYE, in 3D: from a helicopter the
      street below is not 0 m away) is drawn by city/carinstances.js's shared
@@ -9994,24 +10007,25 @@
   const PROXY_IN2 = 26 * 26;            // == carinstances.js PROXY_IN (it re-checks the band itself)
   const PHONE_DEF_WAKE2 = 60 * 60;
   const PHONE_DEF_NEAR2 = 24 * 24;
-  const PHONE_MAX_ACTIVE = 20;
+  const PHONE_MAX_ACTIVE = CBZ.deviceClass === "phone" ? 14 : 20;
   function pumpPhoneDeferred(camx, camz) {
-    if (!_phoneDeferred.length || g.mode !== "city") return;
+    if (!_phoneDeferred.length || g.mode !== "city") return 0;
     const P = CBZ.player;
     const px = P && P.pos ? P.pos.x : camx, pz = P && P.pos ? P.pos.z : camz, py = P && P.pos ? (P.pos.y || 0) : 0;
     // Standing high inside a tower (e.g. Executive Floor 50 at y=160 m): never
     // materialize street-level deferred cars 50 floors underneath the floor slab.
-    if (P && !P._aircraft && py > 25) return;
+    if (P && !P._aircraft && py > 25) return 0;
     let active = 0;
     const all = CBZ.cityCars || [];
     for (let i = 0; i < all.length; i++) {
       const cc = all[i];
       if (cc && !cc._deferred && !cc._shed && !cc.dead) active++;
     }
+    const maxBuilds = CBZ.deviceClass === "phone" ? 1 : 2;
     const n = Math.min(24, _phoneDeferred.length);
     let builds = 0;
     for (let k = 0; k < n; k++) {
-      if (!_phoneDeferred.length) return;
+      if (!_phoneDeferred.length) return builds;
       if (_phoneDefCursor >= _phoneDeferred.length) _phoneDefCursor = 0;
       const c = _phoneDeferred[_phoneDefCursor];
       if (!c || c.dead || !c._deferred || !c.group || !c.group.parent) {
@@ -10024,7 +10038,8 @@
       const d2 = Math.min(dcx * dcx + dcz * dcz, dpx * dpx + dpz * dpz);
       const dy = Math.abs((c.pos.y || 0) - py);
       if (d2 < PHONE_DEF_WAKE2 && dy < 20 && (active < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
-        if (++builds > 2) { _phoneDefCursor++; continue; }
+        if (builds >= maxBuilds) { _phoneDefCursor++; continue; }
+        builds++;
         _phoneDeferred[_phoneDefCursor] = _phoneDeferred[_phoneDeferred.length - 1];
         _phoneDeferred.pop();
         materializeCar(c);
@@ -10033,12 +10048,13 @@
         _phoneDefCursor++;
       }
     }
+    return builds;
   }
   function wakeSlice(camx, camz) {
-    pumpPhoneDeferred(camx, camz);
+    let builds = pumpPhoneDeferred(camx, camz) || 0;
     sleepRing();                        // the fog can change with the quality tier / weather
+    const maxBuilds = CBZ.deviceClass === "phone" ? 1 : 2;
     const n = Math.min(WAKE_SLICE, sleepers.length);
-    let builds = 0;
     const P = CBZ.player;
     const highIndoorPhone = CBZ.deviceClass === "phone" && P && P.pos && P.pos.y > 25 && !P._aircraft;
     for (let k = 0; k < n; k++) {
@@ -10049,9 +10065,12 @@
       const dx = c.pos.x - camx, dz = c.pos.z - camz;
       const cy = CBZ.camera && CBZ.camera.position ? CBZ.camera.position.y : (P && P.pos ? P.pos.y : 0);
       const dy = (c.group && c.group.position ? c.group.position.y : (c.pos.y || 0)) - cy;
-      // (a shed body is built again on waking: two a frame, the rest next frame)
+      // (a shed body is built again on waking: share frame build cap on phone)
       if (c.dead || !sleepable(c) || (dx * dx + dy * dy + dz * dz < WAKE_D2 && !(highIndoorPhone && c._shed && Math.abs((c.pos.y || 0) - P.pos.y) > 25))) {
-        if (c._shed && !c.dead && sleepable(c) && ++builds > 2) { _wakeCursor++; continue; }
+        if (c._shed && !c.dead && sleepable(c)) {
+          if (builds >= maxBuilds) { _wakeCursor++; continue; }
+          builds++;
+        }
         wakeCar(c);   // swap-remove: this index now holds another sleeper
       }
       else _wakeCursor++;

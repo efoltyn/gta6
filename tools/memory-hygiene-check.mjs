@@ -189,7 +189,7 @@ console.log("-- 1. batchForgetUnder & READ_TTL");
   ok(evDone >= 1, "evictPump finishes queued eviction after signaled fence");
 
   // Persistent TIMEOUT_EXPIRED (e.g., synchronous S.step loop without IPC yield):
-  // evictPump falls back cleanly after fenceAge >= 6 ticks and still drains eviction.
+  // evictPump falls back cleanly after fenceAge >= 16 ticks and still drains eviction.
   const prevWait = w.gl.clientWaitSync;
   w.gl.clientWaitSync = function (s, flags) { this.waitFlags.push(flags); return 37147; };
   const liveEvGeo2 = new T.BoxGeometry(1, 1, 1);
@@ -199,7 +199,7 @@ console.log("-- 1. batchForgetUnder & READ_TTL");
   map.set(nrmLive2, { buffer: {}, type: 5126, version: nrmLive2.version });
   const doneBeforeTimeout = evDone;
   C.batchQueueEvict(liveEvGeo2, () => true, () => { evDone++; });
-  if (evPump) for (let i = 0; i < 16; i++) evPump.fn(1 / 60);
+  if (evPump) for (let i = 0; i < 40; i++) evPump.fn(1 / 60);
   w.gl.clientWaitSync = prevWait;
   ok(evDone > doneBeforeTimeout, "evictPump drains queued eviction via bounded fenceAge fallback when clientWaitSync stays TIMEOUT_EXPIRED");
 }
@@ -317,27 +317,40 @@ console.log("-- 4. surfacehit.js gpuOnlyAttrs safety");
   eq(getterRead, 0, "surfaceHit never touches .array getter when _cbzGO && !_cbzArr");
 }
 
-/* ---- 5. waterfield.js uses Float32Array tiles ----------------------------- */
-console.log("-- 5. waterfield.js Float32Array coast tiles");
+/* ---- 5. waterfield.js uses Int16Array(256) on phone & Float32Array(64) on desktop --- */
+console.log("-- 5. waterfield.js Int16Array / Float32Array coast tiles");
 {
-  const w = makeWorld({ deviceClass: "phone" });
-  let seenFloat32 = false;
+  const wMob = makeWorld({ deviceClass: "phone" });
+  let seenInt16_256 = false;
   let seenFloat64_64 = false;
-  const OrigF32 = w.ctx.Float32Array;
-  const OrigF64 = w.ctx.Float64Array;
-  w.ctx.Float32Array = function (n) {
+  const OrigI16 = wMob.ctx.Int16Array;
+  const OrigF64M = wMob.ctx.Float64Array;
+  wMob.ctx.Int16Array = function (n) {
+    if (n === 256) seenInt16_256 = true;
+    return new OrigI16(n);
+  };
+  wMob.ctx.Float64Array = function (n) {
+    if (n === 64) seenFloat64_64 = true;
+    return new OrigF64M(n);
+  };
+  wMob.run("src/city/waterfield.js");
+  wMob.ctx.CBZ.city.arena.mapTerrain = { shoreAt: (x, z) => x * 0.1 + z * 0.1 };
+  const sM = wMob.ctx.CBZ.waterField.shoreAt(12, 20);
+  ok(Number.isFinite(sM), "phone waterField.shoreAt returns finite value (" + sM.toFixed(3) + ")");
+  ok(seenInt16_256 && !seenFloat64_64, "phone coastTile allocates Int16Array(256) instead of Float64Array(64)");
+
+  const wDesk = makeWorld({ deviceClass: "desktop" });
+  let seenFloat32 = false;
+  const OrigF32 = wDesk.ctx.Float32Array;
+  wDesk.ctx.Float32Array = function (n) {
     if (n === 64) seenFloat32 = true;
     return new OrigF32(n);
   };
-  w.ctx.Float64Array = function (n) {
-    if (n === 64) seenFloat64_64 = true;
-    return new OrigF64(n);
-  };
-  w.run("src/city/waterfield.js");
-  w.ctx.CBZ.city.arena.mapTerrain = { shoreAt: (x, z) => x * 0.1 + z * 0.1 };
-  const s = w.ctx.CBZ.waterField.shoreAt(12, 20);
-  ok(Number.isFinite(s), "waterField.shoreAt returns finite value (" + s.toFixed(3) + ")");
-  ok(seenFloat32 && !seenFloat64_64, "coastTile allocates Float32Array(64) instead of Float64Array(64)");
+  wDesk.run("src/city/waterfield.js");
+  wDesk.ctx.CBZ.city.arena.mapTerrain = { shoreAt: (x, z) => x * 0.1 + z * 0.1 };
+  const sD = wDesk.ctx.CBZ.waterField.shoreAt(12, 20);
+  ok(Number.isFinite(sD), "desktop waterField.shoreAt returns finite value (" + sD.toFixed(3) + ")");
+  ok(seenFloat32, "desktop coastTile allocates Float32Array(64)");
 }
 
 /* ---- 6. island_military.js FORT_INTERIORS phone deferral ------------------ */

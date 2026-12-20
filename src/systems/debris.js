@@ -107,7 +107,7 @@
   // Live rigid bodies at once. Pieces freeze fast, so this is a burst budget.
   const LIVE_CAP = PHONE ? 36 : TABLET ? 64 : 140;
   // Frozen pieces kept as merged rubble (oldest, farthest evicted first).
-  const STATIC_CAP = PHONE ? 180 : TABLET ? 900 : 2400;
+  const STATIC_CAP = PHONE ? 120 : TABLET ? 900 : 2400;
   const GRIT_CAP = PHONE ? 140 : TABLET ? 340 : 680;      // chips, all variants
   const DUST_CAP = PHONE ? 160 : TABLET ? 420 : 800;       // dust motes
   const GLINT_CAP = PHONE ? 140 : TABLET ? 240 : 420;      // sparkling glass micro-glints
@@ -128,7 +128,7 @@
     };
   }
   const G = CBZ.PHYS.G_REAL;
-  const CELL = 16;                                         // static bucket size (m)
+  const CELL = PHONE ? 64 : 16;                                         // static bucket size (m)
   const HF = 0.3;                                          // rubble height-field cell (m)
 
   /* ---- THE LIMITS EVERY LOOSE PIECE OBEYS (2026-10-15) ------------------

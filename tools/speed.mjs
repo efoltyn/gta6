@@ -733,7 +733,8 @@ S.armBuild = function(){
   (C._landmassBuilders || []).forEach(function(b, i){ if (b.__sp) return; b.__sp = 1; var f = b.fn;
     var name = String(b.bootKey || b.file || (f && f.name) || ("builder#" + i)).replace(/^lm:/, "").replace(/^.*\//, "");
     b.fn = function(){ var st = S.steps[S.steps.length - 1]; if (st && st[0] === "?") st[0] = "lm:" + name;
-      var s = now(); try { return f.apply(this, arguments); } finally { S.builders.push([name, now() - s]); S.memSample(); } }; });
+      var s = now(); try { return f.apply(this, arguments); } finally { S.builders.push([name, now() - s]); S.memSample(); } };
+    if (f && typeof f.steps === "function") b.fn.steps = f.steps; });
 };
 /* ---- per-frame accounting ---- */
 function keyOf(e, kind){ return kind + "@" + e.order + " " + (e.__src || e.source || (e.fn && e.fn.name) || "?"); }

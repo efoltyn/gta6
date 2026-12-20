@@ -793,15 +793,17 @@
     const breachedNow = brN !== lastShadowBreachN;
     const cx = p && p.pos ? p.pos.x : 0, cz = p && p.pos ? p.pos.z : 0;
     const playerShift = !Number.isFinite(lastShadowCamX) || Math.hypot(cx - lastShadowCamX, cz - lastShadowCamZ) > 0.8;
+    const jumped = !Number.isFinite(lastShadowCamX) || Math.hypot(cx - lastShadowCamX, cz - lastShadowCamZ) > 12;
     let hz;
-    if (mob) hz = moving ? 6 : 1.5;
+    if (CBZ.deviceClass === "phone") hz = moving ? 3 : 1;
+    else if (mob) hz = moving ? 6 : 1.5;
     else if (!lowGpu && q >= 4) hz = moving ? 8 : 2.0;
     else if (q >= 3) hz = moving ? 7 : 1.8;
     else hz = moving ? 6 : 1.5;
-    const minGap = q >= 3 ? 4 : 5;
+    const minGap = CBZ.deviceClass === "phone" ? 10 : (q >= 3 ? 4 : 5);
     const interval = 1000 / hz;
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-    if (!shadowForce && !breachedNow && (now - lastShadowMs < interval || (shadowFrame - lastShadowFrame) < minGap)) return;
+    if (!shadowForce && !breachedNow && !jumped && (now - lastShadowMs < interval || (shadowFrame - lastShadowFrame) < minGap)) return;
     const sunPos = CBZ.sun.position;
     const sunAng = Number.isFinite(CBZ.sunAngle) ? CBZ.sunAngle : 0;
     const sunMoved = !Number.isFinite(lastShadowSunX) ||

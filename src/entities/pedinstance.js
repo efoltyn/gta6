@@ -1974,7 +1974,7 @@
     // uploaded during earlier PAGE_MS-deferred fallback frames and are now
     // drawn strictly from pedinst-page slots.
     if (pageDeferred > defBefore) _pageHadDefers = true;
-    if ((_pageHadDefers && _pageNew === 0 && pageDeferred === defBefore) || (stamp & 7) === 0) {
+    if ((_pageHadDefers && _pageNew === 0 && pageDeferred === defBefore) || (slotOf.size > 0 && (stamp & 31) === 0)) {
       if (_pageNew === 0 && pageDeferred === defBefore) _pageHadDefers = false;
       slotOf.forEach(function (s) {
         if (s && s.tex && s.tex._cbzLazy && !_fallbackTexs.has(s.tex)) releaseDuplicateSourceGpu(s.tex);
@@ -2090,6 +2090,7 @@
 
   CBZ.rigFadeIn = function (a) {
     if (!a || !a.group || a.isPlayer || a === CBZ.player) return false;
+    if (CBZ.deviceClass === "phone") return false;
     if (a._pedFade) return true;
     const g = a.group;
     let cold = false;

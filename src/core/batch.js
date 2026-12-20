@@ -272,6 +272,7 @@
      A mesh shown again before its turn simply keeps its GPU buffers. */
   const evictQ = [];
   let fence = null, fenceFlushed = false, fenceAge = 0;
+  let _evCamX = NaN, _evCamZ = NaN, _evCooldown = 0;
   const RB = { queued: 0, done: 0, skipped: 0, ms: 0, maxMs: 0, avgMs: 0 };
   CBZ.readbackStats = RB;
   CBZ.batchQueueEvict = function (g, stillHidden, done) {
@@ -282,6 +283,7 @@
      of the current item, into its destination arrays, and the item is
      finished (packed, released) when its last chunk lands. */
   const CHUNK = 256 * 1024;
+  const FALLBACK_CHUNK = 64 * 1024;
   let cur = null;
   function startItem(it, gl) {
     const g = it.g, parts = [];
@@ -298,8 +300,20 @@
     if (g.index && !add(g.index)) return null;
     return { it: it, parts: parts, p: 0 };
   }
-  function evictPump() {
+  function evictPump(dt) {
+    const cam = CBZ.camera && CBZ.camera.position;
+    if (cam && CBZ.isMobileDevice) {
+      if (_evCamX === _evCamX) {
+        const dx = cam.x - _evCamX, dz = cam.z - _evCamZ;
+        if (dx * dx + dz * dz > 80 * 80) _evCooldown = 15;
+      }
+      _evCamX = cam.x; _evCamZ = cam.z;
+    }
     if (!evictQ.length && !cur) return;
+    if (CBZ.isMobileDevice) {
+      if (_evCooldown > 0) { _evCooldown--; return; }
+      if (dt > 0.04) return;
+    }
     const R = CBZ.renderer, gl = R && R.getContext && R.getContext();
     if (!gl || typeof WebGL2RenderingContext === "undefined" || !(gl instanceof WebGL2RenderingContext)) { evictQ.length = 0; cur = null; return; }
     // Desktop has plenty of VRAM — skip GPU eviction readbacks completely to avoid stalls
@@ -319,8 +333,10 @@
     if (!fence) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); fenceFlushed = false; fenceAge = 0; return; }
     const st = gl.clientWaitSync(fence, fenceFlushed ? 0 : gl.SYNC_FLUSH_COMMANDS_BIT, 0);
     fenceFlushed = true;
+    let fallback = false;
     if (st !== gl.ALREADY_SIGNALED && st !== gl.CONDITION_SATISFIED) {
-      if (++fenceAge < 6) return;   // wait up to 6 frames for async signal; bounded fallback drains inside sync S.step loops
+      if (++fenceAge < 16) return;   // wait up to 16 frames for async signal; bounded fallback drains inside sync S.step loops
+      fallback = true;
     }
     gl.deleteSync(fence); fence = null; fenceFlushed = false; fenceAge = 0;
     if (!cur) {
@@ -338,7 +354,7 @@
     const it = cur.it;
     if (!it.g.attributes.position._cbzUploaded || (it.hidden && !it.hidden())) { cur = null; RB.skipped++; return; }
     const t0 = performance.now();
-    let budget = CHUNK;
+    let budget = fallback ? FALLBACK_CHUNK : CHUNK;
     try {
       gl.bindBuffer(gl.COPY_READ_BUFFER, null);
       while (budget > 0 && cur.p < cur.parts.length) {

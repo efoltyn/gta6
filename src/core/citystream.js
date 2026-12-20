@@ -1150,9 +1150,101 @@
      view at the start) added its GPU copy on top: the climb a phone dies of
      mid-run. Called by core/batch.js ensurePrisonBatched. */
   const MERGED_NAMES = { "batch-inert": 1, "batch-wall": 1, "batch-tex": 1 };
+  const QSTATS = CBZ.quantizeStats || (CBZ.quantizeStats = { geos: 0, attrs: 0, savedMB: 0 });
+  function dropOldGLAttr(oldAttr, refCount) {
+    if (!oldAttr || !oldAttr._cbzUploaded || refCount !== 1) return;
+    const R = CBZ.renderer, gl = R && R.getContext && R.getContext();
+    const M = self.__cbzGLAttr, K = gl && M && M.get(gl);
+    const rec = K && K.get(oldAttr);
+    if (rec && rec.buffer) {
+      try { gl.deleteBuffer(rec.buffer); } catch (e) {}
+      K.delete(oldAttr);
+    }
+  }
+  CBZ.quantizeStaticAttrs = function (root) {
+    if (!root || !CBZ.isMobileDevice || (CFG && CFG.PHONE_QUANTIZE_STATIC === false) || !window.THREE) return 0;
+    const T = window.THREE;
+    const seen = new WeakSet();
+    const cands = [];
+    const attrRefs = new Map();
+    function walk(o, skip) {
+      const u = o.userData || {};
+      const dyn = skip || !!u.dynamic || !!u.mover || !!u.carveable;
+      if (o.isMesh && o.geometry && o.geometry.attributes) {
+        const g = o.geometry;
+        const na = g.attributes.normal, ca = g.attributes.color;
+        if (na) attrRefs.set(na, (attrRefs.get(na) || 0) + 1);
+        if (ca) attrRefs.set(ca, (attrRefs.get(ca) || 0) + 1);
+        if (!dyn && !o.isInstancedMesh && !o.isSkinnedMesh && !o._cbzInterior &&
+            !g._shared && !(g.userData && g.userData._shared) && !g._cbzNoQuant &&
+            !g._cbzQuantized && !g._cbzKeepFloat && !g._cbzBoxSource && !g._cbzNoDraw && !g._cbzRoom &&
+            !(g.morphAttributes && Object.keys(g.morphAttributes).length) &&
+            g.attributes.position && g.attributes.position.count > 24 && !seen.has(g)) {
+          seen.add(g);
+          cands.push(g);
+        }
+      }
+      const ch = o.children;
+      if (ch) for (let i = 0; i < ch.length; i++) walk(ch[i], dyn);
+    }
+    walk(root, false);
+    let savedBytes = 0, attrsChanged = 0;
+    for (let i = 0; i < cands.length; i++) {
+      const g = cands[i];
+      g._cbzQuantized = true;
+      let geoTouched = false;
+      const na = g.attributes.normal;
+      if (na && !na._cbzGO && !na._cbzQn && !na._cbzKeep && !na.isInterleavedBufferAttribute &&
+          !na.isInstancedBufferAttribute && !na.normalized && na.itemSize === 3 && na.usage === 35044) {
+        const nd = Object.getOwnPropertyDescriptor(na, "array");
+        const arr = nd && !nd.get ? nd.value : null;
+        if (arr instanceof Float32Array && arr.length > 0) {
+          const qN = new Int8Array(arr.length);
+          for (let k = 0; k < arr.length; k++) {
+            const q = Math.round(arr[k] * 127);
+            qN[k] = q < -127 ? -127 : (q > 127 ? 127 : q);
+          }
+          dropOldGLAttr(na, attrRefs.get(na) || 0);
+          const ba = new T.BufferAttribute(qN, 3, true);
+          ba._cbzUploaded = false;
+          ba.needsUpdate = true;
+          g.setAttribute("normal", ba);
+          savedBytes += arr.byteLength - qN.byteLength;
+          attrsChanged++; geoTouched = true;
+        }
+      }
+      const ca = g.attributes.color;
+      if (ca && !ca._cbzGO && !ca._cbzKeep && !ca.isInterleavedBufferAttribute &&
+          !ca.isInstancedBufferAttribute && !ca.normalized && ca.itemSize === 3 && ca.usage === 35044) {
+        const cd = Object.getOwnPropertyDescriptor(ca, "array");
+        const arr = cd && !cd.get ? cd.value : null;
+        if (arr instanceof Float32Array && arr.length > 0) {
+          const qC = new Uint8Array(arr.length);
+          for (let k = 0; k < arr.length; k++) {
+            const q = Math.round(arr[k] * 255);
+            qC[k] = q < 0 ? 0 : (q > 255 ? 255 : q);
+          }
+          dropOldGLAttr(ca, attrRefs.get(ca) || 0);
+          const ba = new T.BufferAttribute(qC, 3, true);
+          ba._cbzUploaded = false;
+          ba.needsUpdate = true;
+          g.setAttribute("color", ba);
+          savedBytes += arr.byteLength - qC.byteLength;
+          attrsChanged++; geoTouched = true;
+        }
+      }
+      if (geoTouched) QSTATS.geos++;
+    }
+    if (attrsChanged) {
+      QSTATS.attrs += attrsChanged;
+      QSTATS.savedMB = +((QSTATS.savedMB || 0) + savedBytes / 1048576).toFixed(2);
+    }
+    return attrsChanged;
+  };
   CBZ.freeStaticArrays = function (root, opts) {
     if (!root || (CBZ.CONFIG && CBZ.CONFIG.FREE_STATIC_ARRAYS === false)) return 0;
     const allMerged = !!(opts && opts.merged);
+    if (!allMerged && CBZ.isMobileDevice) CBZ.quantizeStaticAttrs(root);
     const phoneGO = !allMerged && CBZ.isMobileDevice && CFG.CITY_STREAM === true &&
       CFG.PHONE_FREE_ALL_STATIC !== false && typeof CBZ.gpuOnlyAttrs === "function";
     let n = 0;

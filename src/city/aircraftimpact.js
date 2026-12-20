@@ -969,9 +969,15 @@
     // airframe's momentum on into the wound and down the face. A lodged,
     // whole hull hanging off a tower was the "toy plane" read.
     if (strike && building && grp) {
-      const tU = performance.now();
-      try { breakUp(s, grp, dx, dz, vImp); } catch (e) {}
-      if (CBZ.impact && CBZ.impact.stage) CBZ.impact.stage("air.breakUp", tU);
+      if (CBZ.isMobileDevice && CBZ.impact && CBZ.impact.later) {
+        CBZ.impact.later(function () {
+          try { breakUp(s, grp, dx, dz, vImp); } catch (e) {}
+        }, "air.breakUp");
+      } else {
+        const tU = performance.now();
+        try { breakUp(s, grp, dx, dz, vImp); } catch (e) {}
+        if (CBZ.impact && CBZ.impact.stage) CBZ.impact.stage("air.breakUp", tU);
+      }
     }
 
     // The ground skid/settle is a GROUND-impact beat only (stays grounded on pavement).
@@ -1133,11 +1139,17 @@
     const dir = { x: dx, y: -0.1, z: dz };
     // [depth into the face, offset across it, radius, share of E]
     const seats = [[0.6, 0, Rc, 0.38], [0.6, wing, Rw, 0.16], [0.6, -wing, Rw, 0.16], [Math.max(1.2, depth), 0, Rc * 0.85, 0.30]];
+    const deferLater = CBZ.isMobileDevice && CBZ.impact && CBZ.impact.later;
     for (let i = 0; i < seats.length; i++) {
       const q = seats[i];
       if (q[1] && Math.abs(q[1]) < 1.2) continue;           // a light single's wings are the fuselage seat
       const p = { x: x + dx * q[0] + rx * q[1], y: y - (q[1] ? 0.3 : 0), z: z + dz * q[0] + rz * q[1] };
-      try { if (CBZ.collapse.damage(bld, p, q[2], E * q[3], dir)) carved++; } catch (e) {}
+      if (deferLater && i > 0) {
+        const rad = q[2], eShare = E * q[3];
+        CBZ.impact.later(function () { try { CBZ.collapse.damage(bld, p, rad, eShare, dir); } catch (e) {} }, "air.carve");
+      } else {
+        try { if (CBZ.collapse.damage(bld, p, q[2], E * q[3], dir)) carved++; } catch (e) {}
+      }
     }
     return carved;
   }
@@ -1188,7 +1200,13 @@
       fuelBall(x - dx * 2.5, y + 1.5, z - dz * 2.5, R * 0.6, Math.min(3.2, 1.2 + R / 18), s.byPlayer);
       // a big airframe's fuel goes THROUGH: the far-side fireball
       if (cls !== "small" && through > 0 && through < 70) {
-        fuelBall(x + dx * (through + 3), y + 2, z + dz * (through + 3), R * 0.45, Math.min(2.6, 1 + R / 22), s.byPlayer);
+        const exX = x + dx * (through + 3), exY = y + 2, exZ = z + dz * (through + 3);
+        const exR = R * 0.45, exP = Math.min(2.6, 1 + R / 22), exBy = s.byPlayer;
+        if (CBZ.isMobileDevice && CBZ.impact && CBZ.impact.later) {
+          CBZ.impact.later(function () { try { fuelBall(exX, exY, exZ, exR, exP, exBy); } catch (e) {} }, "air.fuelExit");
+        } else {
+          fuelBall(exX, exY, exZ, exR, exP, exBy);
+        }
       }
     }
     // ---- the people on those floors
@@ -1372,12 +1390,19 @@
      wound and fall down the face, burning, and kill what they land on.
      Budget: the sim's own per-call and live caps (a phone gets a handful
      of bodies), tracked by this file's capped wreck list. */
+  let _phoneCharMat = null;
   function breakUp(s, grp, dx, dz, v) {
     if (!grp || !grp.parent || grp.visible === false || !CBZ.debris || !CBZ.debris.adopt || !window.THREE) return;
     // Strip VFX/glow/blur/afterburner meshes and char solid airframe parts BEFORE
     // handing the hull to CBZ.debris so no glowing thruster cones or pristine white
     // primitive blocks tumble out as fake debris.
     const toStrip = [];
+    const mob = !!CBZ.isMobileDevice;
+    if (mob && !_phoneCharMat) {
+      _phoneCharMat = new THREE.MeshLambertMaterial({ color: 0x262422 });
+      _phoneCharMat._shared = true;
+      _phoneCharMat.userData = { debrisKind: "metal" };
+    }
     grp.traverse(function (o) {
       if (!o || !o.isMesh) return;
       const u = o.userData || {};
@@ -1385,6 +1410,10 @@
       const isFx = !!(u.mk === "blur" || u.burn || u.plume || u.navLight || u.noDebris ||
         (mat && (mat.blending === THREE.AdditiveBlending || mat.depthWrite === false || (mat.transparent && mat.opacity < 0.55))));
       if (isFx) { o.visible = false; toStrip.push(o); return; }
+      if (mob) {
+        o.material = Array.isArray(o.material) ? o.material.map(function () { return _phoneCharMat; }) : _phoneCharMat;
+        return;
+      }
       const charMat = function (src) {
         if (!src || !src.clone) return src;
         const cm = src.clone();

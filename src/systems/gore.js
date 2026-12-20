@@ -3082,8 +3082,14 @@
   const LIE_H = 0.4;                    // m: a wound this close to the floor under it is lying on it
   const DRIP_ML = 0.05;                 // a drop that lets go of a chin or a fingertip
   const WOUNDS = [];
-  function woundCap() { return Math.round(CBZ.qScale ? CBZ.qScale(48, 96) : 64); }
-  function dropBudget() { return Math.round(CBZ.qScale ? CBZ.qScale(32, 84) : 52); }
+  function woundCap() {
+    const cap = Math.round(CBZ.qScale ? CBZ.qScale(48, 96) : 64);
+    return CBZ.deviceClass === "phone" ? Math.min(24, cap) : cap;
+  }
+  function dropBudget() {
+    const bud = Math.round(CBZ.qScale ? CBZ.qScale(32, 84) : 52);
+    return CBZ.deviceClass === "phone" ? Math.min(16, bud) : bud;
+  }
   const WOUND_AUDIT = { opened: 0, ended: 0, outMl: 0, internalMl: 0, dripMl: 0, spurtMl: 0, pouredMl: 0,
     unseenMl: 0, wetMl: 0, beats: 0, smears: 0, flungMl: 0, castOffMl: 0, takenMl: 0 };
   const _bw = new THREE.Vector3(), _bn = new THREE.Vector3(), _bd = new THREE.Vector3();
@@ -3295,10 +3301,23 @@
     if (w.floorT <= 0) { w.floorT = 0.12; w.floorY = decalFloorAt(w.x, w.z, w.y, false); }
     return w.floorY;
   }
-  function updateWounds(dt) {
+  let _woundFrame = 0;
+  function updateWounds(frameDt) {
+    _woundFrame++;
+    const _wPhone = CBZ.deviceClass === "phone";
+    const _wCam = _wPhone && CBZ.camera && CBZ.camera.position;
     dropsLeft = dropBudget();
     for (let i = WOUNDS.length - 1; i >= 0; i--) {
       const w = WOUNDS[i], a = w.actor;
+      let dt = frameDt;
+      if (_wCam && (((_woundFrame ^ i) & 1) === 1)) {
+        const wdx = w.x - _wCam.x, wdz = w.z - _wCam.z;
+        if (wdx * wdx + wdz * wdz > 35 * 35) {
+          w._stagDt = (w._stagDt || 0) + dt;
+          continue;
+        }
+      }
+      if (w._stagDt) { dt = Math.min(0.25, dt + w._stagDt); w._stagDt = 0; }
       if (woundGone(w) || !woundPoint(w)) { endWound(w); WOUNDS.splice(i, 1); continue; }
       w.t += dt;
       const dead = !w.mouth && bodyDead(a);

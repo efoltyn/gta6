@@ -1385,7 +1385,7 @@
      so the slack is invisible. NUKE_DRAIN_BUDGET_MS = 0 restores the pure
      item-count behaviour (and tools/test-nuke-freeze-node.mjs's stubbed
      applies never reach the budget, so its contract is unchanged). */
-  if (CBZ.CONFIG.NUKE_DRAIN_BUDGET_MS == null) CBZ.CONFIG.NUKE_DRAIN_BUDGET_MS = 5;
+  if (CBZ.CONFIG.NUKE_DRAIN_BUDGET_MS == null) CBZ.CONFIG.NUKE_DRAIN_BUDGET_MS = CBZ.isMobileDevice ? 2.5 : 5;
   /* THE SAME LAW FOR THE ORDINARY RING WAVES. Everything above was written for
      the nuke and applied only to it, but the cost it bounds is not nuclear:
      stepWaves() sweeps EVERY live wave every frame, and one sweepRing() call is
@@ -1471,17 +1471,18 @@
     // permanently starve whichever drain happens to be listed last.
     const budgetMs = Number(CBZ.CONFIG.NUKE_DRAIN_BUDGET_MS) || 0;
     drainDeadline = budgetMs > 0 ? drainNow() + budgetMs : 0;
+    const mob = !!CBZ.isMobileDevice;
     const DRAINS = [
       // thermal also marks the structural ledger, so it lives under the same
       // eight-per-frame law as the pressure hits below.
-      () => drainNuclearThermal(8),
-      () => drainNuclearJobs("peds", "pedHead", 32, applyNuclearPed),
-      () => drainNuclearJobs("cars", "carHead", 24, applyNuclearCar),
+      () => drainNuclearThermal(mob ? 2 : 8),
+      () => drainNuclearJobs("peds", "pedHead", mob ? 8 : 32, applyNuclearPed),
+      () => drainNuclearJobs("cars", "carHead", mob ? 4 : 24, applyNuclearCar),
       // 8, not 16: the doctrine's "maximum eight structural hits per frame"
       // law — tools/test-nuke-freeze-node.mjs measures the ledger delta and
       // this drain marks damage at admission, so its budget IS the burst.
-      () => drainNuclearJobs("structures", "structHead", 8, applyNuclearStructure),
-      () => drainNuclearJobs("glass", "glassHead", 2, applyNuclearGlass),
+      () => drainNuclearJobs("structures", "structHead", mob ? 2 : 8, applyNuclearStructure),
+      () => drainNuclearJobs("glass", "glassHead", mob ? 1 : 2, applyNuclearGlass),
     ];
     const start = frameNo % DRAINS.length;
     for (let i = 0; i < DRAINS.length; i++) DRAINS[(start + i) % DRAINS.length]();
@@ -2028,7 +2029,7 @@
      later. CONFIG.BLAST_CAR_PACE = false bills everything in the blast's
      frame as before. CBZ.impact.carBills counts what happened. */
   if (CBZ.CONFIG.BLAST_CAR_PACE == null) CBZ.CONFIG.BLAST_CAR_PACE = true;
-  const BILL_MS = CBZ.isMobileDevice ? 4 : 12;
+  const BILL_MS = CBZ.isMobileDevice ? 2 : 12;
   const billQ = [], billLate = [];      // waiting: cars with a body / cars with none
   let billQi = 0, billLi = 0, billFrame = -1, billSpent = 0;
   const billStat = { now: 0, queued: 0, merged: 0, late: 0, dropped: 0, wokeBody: 0, pending: 0, maxPending: 0, maxBillMs: 0, maxDrainMs: 0 };
@@ -2101,7 +2102,7 @@
      BLAST_RECORD_PACE); with a flag off its work runs in the blast's frame as
      before. later() answers false when the job must run now (another world:
      its lists are not this tick's to hold). CBZ.impact.work counts. */
-  const WORK_MS = CBZ.isMobileDevice ? 3 : 8;
+  const WORK_MS = CBZ.isMobileDevice ? 2 : 8;
   const laterQ = [];
   let laterQi = 0;
   const workStat = { queued: 0, ran: 0, dropped: 0, pending: 0, maxPending: 0, maxJobMs: 0, maxJob: "", maxDrainMs: 0 };

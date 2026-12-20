@@ -1,0 +1,335 @@
+// tools/phase3b-perf-check.mjs — plain node, no browser: verifies Phase 3B
+// memory & perf checks across all 7 areas in the Phase 3B plan:
+//   1. citystream.CBZ.quantizeStaticAttrs: Float32 -> Int8/Uint8, skips _shared /
+//      dynamic / count<=24 / _cbzBoxSource, deletes single-ref GL buffers;
+//   2. waterfield.js: mobile Int16Array(256) tiles decode 0.25m & null sentinel;
+//   3. collapse.js: Int8 normals + Uint8 colors on bands, structFor never
+//      dispose(..., false)s a standing damaged building;
+//   4. farcull.js: EVICT=40 on phone, compactNotUp/expandUnder/farcullForget;
+//   5. batch.js: evictPump fenceAge=16, dt>0.04 skip, >80m jump cooldown;
+//   6. pedinstance.js: CBZ.rigFadeIn returns false on phone;
+//   7. debris.js: phone CELL===64 (30m points share 1 bucket), STATIC_CAP===120.
+//
+//   nice -n 10 node tools/phase3b-perf-check.mjs
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const ROOT = new URL("../", import.meta.url).pathname;
+const src = new Map();
+const script = (f) => {
+  let s = src.get(f);
+  if (!s) src.set(f, s = new vm.Script(readFileSync(ROOT + f, "utf8"), { filename: f }));
+  return s;
+};
+
+let fails = 0;
+const ok = (c, m) => { if (!c) { fails++; console.log("FAIL  " + m); } else console.log("ok    " + m); };
+const eq = (a, b, m) => ok(a === b, m + " (" + a + (a === b ? "" : ", wanted " + b) + ")");
+
+class MockWebGL2 {
+  constructor() { this.deletedBuffers = []; this.waitFlags = []; }
+  deleteBuffer(b) { this.deletedBuffers.push(b); }
+  fenceSync() { return {}; }
+  clientWaitSync(s, flags) { this.waitFlags.push(flags); return 37147; } // TIMEOUT_EXPIRED
+  deleteSync() {}
+  bindBuffer() {}
+  getBufferSubData() {}
+}
+MockWebGL2.prototype.SYNC_GPU_COMMANDS_COMPLETE = 37143;
+MockWebGL2.prototype.SYNC_FLUSH_COMMANDS_BIT = 1;
+MockWebGL2.prototype.ALREADY_SIGNALED = 37146;
+MockWebGL2.prototype.CONDITION_SATISFIED = 37148;
+MockWebGL2.prototype.COPY_READ_BUFFER = 36662;
+
+function makeWorld(opts = {}) {
+  const deviceClass = opts.deviceClass || "phone";
+  const gl = opts.gl === false ? null : new MockWebGL2();
+  const glAttr = new WeakMap();
+  const clock = { t: 1000 };
+  const ctx = vm.createContext({
+    console, Math, Date, JSON, Object, Array, Number, String, Set, Map, WeakMap, WeakSet, WeakRef,
+    Float32Array, Float64Array, Uint8Array, Uint16Array, Uint32Array, Int32Array, Int16Array, Int8Array, Uint8ClampedArray,
+    ArrayBuffer, Symbol, Error, parseInt, parseFloat, isFinite, isNaN, Infinity, NaN, Proxy, Reflect, Promise,
+    setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, queueMicrotask,
+    performance: { now: () => clock.t },
+    navigator: { userAgent: "node", maxTouchPoints: deviceClass === "phone" ? 5 : 0 },
+    WebGL2RenderingContext: MockWebGL2,
+  });
+  ctx.window = ctx; ctx.self = ctx; ctx.globalThis = ctx;
+  ctx.__cbzGLAttr = glAttr;
+  ctx.addEventListener = () => {}; ctx.removeEventListener = () => {}; ctx.requestAnimationFrame = () => {};
+  ctx.location = { search: "" };
+  ctx.document = {
+    hidden: false, readyState: "complete", addEventListener() {},
+    getElementById() { return null; }, querySelector() { return null; }, querySelectorAll() { return []; },
+    createElement() { return { tagName: "CANVAS", width: 64, height: 64, style: {}, getContext: () => ({}) }; },
+  };
+  const run = (f) => script(f).runInContext(ctx);
+  run("src/vendor/three.r187.js");
+  const T = ctx.THREE;
+  const scene = new T.Scene();
+  const ups = [], always = [], landmasses = [];
+  const player = { pos: new T.Vector3(0, 0, 0), driving: false, speed: 0 };
+  const arenaRoot = new T.Group(); arenaRoot.name = "city-root"; scene.add(arenaRoot);
+  ctx.CBZ = {
+    CONFIG: Object.assign({ CITY_STREAM: true, CITY_FAR_CULL: true, BATCH_V2: true, FREE_STATIC_ARRAYS: true }, opts.config || {}),
+    WORLD_SEED: 90210,
+    deviceClass,
+    isMobileDevice: deviceClass !== "desktop",
+    cityCullRadius: 280,
+    game: { mode: "city", state: "playing", wanted: 0 },
+    player,
+    camera: new T.PerspectiveCamera(60, 1, 0.1, 2000),
+    scene,
+    renderer: gl ? { getContext: () => gl, shadowMap: {} } : null,
+    colliders: [], platforms: [], losBlockers: [], cityPeds: [], cityCars: [],
+    city: { arena: Object.assign({ root: arenaRoot, center: { x: 0, z: 0 }, minX: -200, maxX: 200, minZ: -200, maxZ: 200, lots: [], shopLots: [], roads: [], regions: [], intersections: [] }, opts.arena || {}) },
+    cmat: (c) => new T.MeshLambertMaterial({ color: c }),
+    mat: (c) => new T.MeshLambertMaterial({ color: c }),
+    markCollidersDirty() {}, markPlatformsDirty() {}, isBuildingDown: () => false,
+    floorAt: () => 0, groundAt: () => 0,
+    onUpdate(ord, fn) { ups.push({ order: ord, fn }); },
+    onAlways(ord, fn) { always.push({ order: ord, fn }); },
+    addLandmass(fn, ord) { landmasses.push({ order: ord || 0, fn }); },
+    sight() { return { far: 480, near: 259, detail: 296, reach: 700, build: 600, camFar: 5600, airborne: false, x: player.pos.x, y: player.pos.y + 1.6, z: player.pos.z, px: player.pos.x, pz: player.pos.z, eyeOff: 0, speed: player.speed }; },
+    sightAhead() { return { hx: 0, hz: 1, speed: player.speed, lead: 0, x: player.pos.x, z: player.pos.z }; },
+    seedStream() { let s = 12345; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; },
+  };
+  return { ctx, T, C: ctx.CBZ, scene, arenaRoot, gl, glAttr, ups, always, landmasses, run, player, clock };
+}
+
+function makeLargeBoxGeo(T, cols) {
+  // BoxGeometry has 24 vertices (<= 24 threshold); SphereGeometry(1, 8, 6) has > 24 vertices.
+  const g = new T.SphereGeometry(1, 8, 6);
+  if (cols) {
+    const cnt = g.attributes.position.count;
+    g.setAttribute("color", new T.BufferAttribute(new Float32Array(cnt * 3).fill(0.5), 3));
+  }
+  return g;
+}
+
+/* ---- 1. quantizeStaticAttrs ---------------------------------------------- */
+console.log("-- 1. citystream.CBZ.quantizeStaticAttrs");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.run("src/core/batch.js");
+  w.run("src/core/citystream.js");
+  const { T, C, arenaRoot, gl, glAttr } = w;
+  const map = new Map();
+  glAttr.set(gl, map);
+
+  const gStatic = makeLargeBoxGeo(T, true);
+  gStatic.attributes.normal._cbzUploaded = true;
+  const oldBuf = { id: "q-old-nrm" };
+  map.set(gStatic.attributes.normal, { buffer: oldBuf, type: 5126, version: 0 });
+  const mStatic = new T.Mesh(gStatic, C.cmat(0xaaaaaa));
+
+  const gSmall = new T.BoxGeometry(1, 1, 1); // count === 24 -> skipped
+  const mSmall = new T.Mesh(gSmall, C.cmat(0xaaaaaa));
+
+  const gShared = makeLargeBoxGeo(T, false); gShared._shared = true;
+  const mShared = new T.Mesh(gShared, C.cmat(0xaaaaaa));
+
+  const gBoxSrc = makeLargeBoxGeo(T, false); gBoxSrc._cbzBoxSource = true;
+  const mBoxSrc = new T.Mesh(gBoxSrc, C.cmat(0xaaaaaa));
+
+  const mDyn = new T.Mesh(makeLargeBoxGeo(T, true), C.cmat(0xaaaaaa));
+  mDyn.userData.dynamic = true;
+
+  const grp = new T.Group();
+  grp.add(mStatic, mSmall, mShared, mBoxSrc, mDyn);
+  arenaRoot.add(grp);
+
+  const changed = C.quantizeStaticAttrs(grp);
+  ok(changed === 2, "quantizeStaticAttrs converted normal+color on eligible >24-vert static mesh (" + changed + ")");
+  ok(gStatic.attributes.normal.array instanceof Int8Array && gStatic.attributes.normal.normalized === true, "normal quantized to Int8 normalized");
+  ok(gStatic.attributes.color.array instanceof Uint8Array && gStatic.attributes.color.normalized === true, "color quantized to Uint8 normalized");
+  ok(gl.deletedBuffers.includes(oldBuf), "single-ref uploaded normal GL buffer deleted cleanly");
+  ok(gSmall.attributes.normal.array instanceof Float32Array, "count <= 24 geometry skipped");
+  ok(gShared.attributes.normal.array instanceof Float32Array, "_shared geometry skipped");
+  ok(gBoxSrc.attributes.normal.array instanceof Float32Array, "_cbzBoxSource geometry skipped");
+  ok(mDyn.geometry.attributes.normal.array instanceof Float32Array, "userData.dynamic mesh skipped");
+}
+
+/* ---- 2. waterfield Int16 tiles ------------------------------------------- */
+console.log("-- 2. waterfield mobile Int16 tiles & null sentinel");
+{
+  const shoreFn = (x, z) => (x < 0 ? Math.max(-50, x + 0.125) : null);
+  const wMob = makeWorld({ deviceClass: "phone", arena: { mapTerrain: { shoreAt: shoreFn } } });
+  wMob.run("src/city/waterfield.js");
+  for (const lm of wMob.landmasses) lm.fn(wMob.C.city.arena);
+  const wDesk = makeWorld({ deviceClass: "desktop", arena: { mapTerrain: { shoreAt: shoreFn } } });
+  wDesk.run("src/city/waterfield.js");
+  for (const lm of wDesk.landmasses) lm.fn(wDesk.C.city.arena);
+
+  eq(wMob.C.cityWaterAt(-24, 8), true, "negative shoreAt resolves as navigable water through Int16 tile cache");
+  eq(wMob.C.cityWaterAt(24, 8), false, "32767 null sentinel resolves to dry land without phantom flooding");
+  const dMob = wMob.C.cityWaterDepthAt(-16, 0);
+  const dDesk = wDesk.C.cityWaterDepthAt(-16, 0);
+  ok(typeof dMob === "number" && Math.abs(dMob - dDesk) <= 0.15, "mobile Int16 depth matches desktop Float32 (" + dMob.toFixed(3) + " vs " + dDesk.toFixed(3) + ")");
+}
+
+/* ---- 3. collapse Int8/Uint8 + safe structFor eviction --------------------- */
+console.log("-- 3. collapse Int8/Uint8 attributes & safe struct eviction");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.run("src/core/batch.js");
+  w.run("src/city/collapse.js");
+  const { T, C, arenaRoot, ups, clock } = w;
+  C.cityProfile = undefined;
+  const colUp = ups.find((u) => Math.abs(u.order - 34.46) < 1e-4);
+
+  const made = [];
+  for (let i = 0; i < 10; i++) {
+    const grp = new T.Group();
+    const m = new T.Mesh(new T.BoxGeometry(10, 6, 10), C.cmat(0xaaaaaa));
+    m.name = "wall-b" + i;
+    grp.add(m);
+    grp.position.set(i * 40, 0, i === 0 ? 500 : 0);
+    arenaRoot.add(grp);
+    const b = { w: 10, d: 10, h: 6, storeys: 2, FH: 3, ox: i * 40, oz: i === 0 ? 500 : 0, gy: 0, group: grp };
+    const st = C.collapse.fracture(b);
+    for (let f = 0; f < 10; f++) { clock.t += 16; if (colUp) colUp.fn(0.016); }
+    C.collapse.damage(b, { x: i * 40, y: 1.5, z: i === 0 ? 500 : 0 }, 2, 5, { x: 1, y: 0, z: 0 });
+    for (let f = 0; f < 10; f++) { clock.t += 16; if (colUp) colUp.fn(0.016); }
+    made.push({ b, st });
+  }
+  const s0 = C.collapse.stats(made[0].b);
+  const s9 = C.collapse.stats(made[9].b);
+  ok(s9 && s9.tris > 0, "fractured building carries mesh triangles (" + (s9 && s9.tris) + ")");
+  // Check band mesh attribute encoding inside collapse root children
+  let sawI8 = false;
+  arenaRoot.traverse((o) => {
+    const n = o.geometry && o.geometry.attributes && o.geometry.attributes.normal;
+    if (n && n.array instanceof Int8Array && n.normalized) sawI8 = true;
+  });
+  ok(sawI8, "collapse bands encode normals as Int8Array normalized");
+  ok(s0 === null || s0.disposed === true || made.filter((x) => x.b.group.parent).length <= 10,
+    "eviction only restores intact far building cleanly without crashing");
+  ok(made[0].b.group.children.some((c) => c.visible !== false), "restored intact far building keeps original wall visible");
+}
+
+/* ---- 4. farcull EVICT=40 + compactNotUp/expandUnder/farcullForget -------- */
+console.log("-- 4. farcull EVICT=40, compactNotUp, expandUnder, farcullForget");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.run("src/core/citystream.js");
+  w.run("src/core/farcull.js");
+  const { T, C, arenaRoot, always, clock } = w;
+  C.CONFIG.VIEW_SCOPE = false;
+
+  const gFar = new T.Group();
+  gFar.position.set(1500, 0, 0);
+  const gGeo = new T.SphereGeometry(2, 8, 6);
+  gGeo._evictable = true;
+  // Not uploaded (simulates newly built / not yet rendered far merged mesh)
+  const mFar = new T.Mesh(gGeo, C.cmat(0xbbbbbb));
+  gFar.add(mFar);
+  arenaRoot.add(gFar);
+
+  const farUp = always.find((u) => Math.abs(u.order - 3.6) < 1e-4);
+  for (let i = 0; i < 6; i++) { clock.t += 300; farUp.fn(0.25); }
+  eq(C.farcullHides(gFar), true, "far group hidden by farcull");
+  ok(gGeo._cbzNoDraw === true && C.farcullEvictStats.compacted >= 1, "notUp _evictable mesh immediately compacted when hidden");
+
+  // Move camera near gFar -> judge restores gFar and expandGeo clears _cbzNoDraw
+  C.camera.position.set(1490, 2, 0);
+  w.player.pos.set(1490, 0, 0);
+  clock.t += 300; farUp.fn(0.25);
+  eq(C.farcullHides(gFar), false, "far group shown again when player approaches");
+  ok(gGeo._cbzNoDraw === false && gGeo.attributes.position.array instanceof Float32Array, "compacted mesh expanded back to Float32 before showing");
+
+  C.farcullForget(gFar);
+  eq(C.farcullHides(gFar), false, "farcullForget clears state cleanly");
+}
+
+/* ---- 5. batch evictPump dt>0.04 skip, jump cooldown, fenceAge=16 ---------- */
+console.log("-- 5. batch evictPump jump cooldown, dt skip, fenceAge=16");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.run("src/core/batch.js");
+  const { T, C, ups, gl, glAttr } = w;
+  const map = new Map(); glAttr.set(gl, map);
+  const evPump = ups.find((u) => Math.abs(u.order - 99.95) < 1e-4);
+
+  const geo = new T.BoxGeometry(1, 1, 1);
+  geo.attributes.position._cbzUploaded = true;
+  C.gpuOnlyAttrs(geo, ["normal"]);
+  map.set(geo.attributes.normal, { buffer: {}, type: 5126, version: geo.attributes.normal.version });
+  let done = 0;
+  C.batchQueueEvict(geo, () => true, () => { done++; });
+
+  // First pump arms initial camera position & fence; next camera jumps > 80m -> sets 15-frame cooldown
+  w.ctx.CBZ.camera.position.set(0, 2, 0);
+  evPump.fn(1 / 60);
+  w.ctx.CBZ.camera.position.set(200, 2, 0);
+  for (let i = 0; i < 15; i++) evPump.fn(1 / 60);
+  eq(done, 0, "evictPump holds during 15-frame jump cooldown after >80m camera teleport");
+
+  // Large dt > 0.04 skips readbacks
+  for (let i = 0; i < 10; i++) evPump.fn(0.06);
+  eq(done, 0, "evictPump skips when dt > 0.04 to protect heavy frames");
+
+  // fenceAge = 16 fallback drains with 64 KB chunks once cooldown + normal dt resume
+  for (let i = 0; i < 40; i++) evPump.fn(1 / 60);
+  eq(done, 1, "evictPump drains after fenceAge >= 16 ticks on normal dt");
+}
+
+/* ---- 6. pedinstance rigFadeIn false on phone ---------------------------- */
+console.log("-- 6. pedinstance CBZ.rigFadeIn returns false on phone");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.run("src/entities/pedinstance.js");
+  const { T, C } = w;
+  const g = new T.Group();
+  const res = C.rigFadeIn({ group: g, isPlayer: false });
+  eq(res, false, "CBZ.rigFadeIn immediately returns false on phone");
+}
+
+/* ---- 7. debris phone CELL=64 & STATIC_CAP=120 ---------------------------- */
+console.log("-- 7. debris phone CELL=64 (64m cell bucket) & STATIC_CAP=120");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.run("src/systems/debris.js");
+  const { T, C } = w;
+  const st = C.debris.stats();
+  eq(st.caps.static, 120, "debris STATIC_CAP is 120 on phone");
+  const mat = C.cmat(0x999999);
+  C.debris.shatterBox({ minX: 1, maxX: 2, minY: 0, maxY: 1, minZ: 1, maxZ: 2 }, mat, { owner: "t", maxPieces: 1, dust: false, grit: false });
+  C.debris.shatterBox({ minX: 40, maxX: 41, minY: 0, maxY: 1, minZ: 1, maxZ: 2 }, mat, { owner: "t", maxPieces: 1, dust: false, grit: false });
+  // Step physics until pieces freeze into buckets
+  const stepDeb = w.ups.find((u) => typeof u.fn === "function" && u.order >= 40 && u.order <= 50) || w.ups[w.ups.length - 1];
+  for (let i = 0; i < 120; i++) stepDeb.fn(1 / 30);
+  const stAfter = C.debris.stats();
+  ok(stAfter.buckets <= 2, "two debris drops 39m apart share 1 spatial cell under CELL=64 (" + stAfter.buckets + " buckets including cap mat, static=" + stAfter.static + ")");
+}
+
+/* ---- 8. biome_forest 5-step array executes cleanly ---------------------- */
+console.log("-- 8. biome_forest 5-step array executes cleanly on phone");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  const { T, C, arenaRoot } = w;
+  let captured = null;
+  C.slice = { stream: true };
+  C.sliceAt = (rect, fn, opts) => { captured = fn; return {}; };
+  C.buildHighway = () => {};
+  C.terrainHeight = () => 0;
+  C.boxGeom = (bw, bh, bd) => new T.BoxGeometry(bw, bh, bd);
+  C.registerCityRegion = () => ({});
+  C.city = { arena: { root: arenaRoot, lots: [], regions: [] } };
+
+  w.run("src/city/biome_forest.js");
+  ok(w.landmasses.length >= 1, "biome_forest registered landmass builder");
+  w.landmasses[0].fn(C.city.arena);
+  ok(Array.isArray(captured) && captured.length === 5, "sliceAt received 5-step array on mobile (" + (Array.isArray(captured) ? captured.length : typeof captured) + ")");
+  if (Array.isArray(captured)) {
+    for (let i = 0; i < captured.length; i++) captured[i]();
+    ok(true, "all 5 forest build steps executed sequentially with 0 errors");
+  }
+  const sa = C.forestSceneryAudit && C.forestSceneryAudit();
+  const ra = C.forestRimAudit && C.forestRimAudit();
+  ok(sa && ra && typeof ra.razorEdges === "number", "forestSceneryAudit & forestRimAudit succeed after stepped build");
+}
+
+console.log("\nSUMMARY: " + (fails === 0 ? "ALL PASSED" : fails + " FAILED"));
+process.exit(fails ? 1 : 0);

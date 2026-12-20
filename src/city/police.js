@@ -3938,10 +3938,10 @@
   };
 
   // ---- per-frame update --------------------------------------------------
-  CBZ.onUpdate(35, function (dt) {
+  CBZ.onUpdate(35, function (frameDt) {
     if (!econ()) return;
     if (CBZ.net && CBZ.net.noSim()) return;   // multiplayer guest: cops are host-synced puppets
-    if (g.state === "playing") maintain(dt);
+    if (g.state === "playing") maintain(frameDt);
     frame++;
     // prune dead/lost car suspects
     for (let i = carSuspects.length - 1; i >= 0; i--) { const c = carSuspects[i]; if (!c || c.dead || c.pullover !== 4) carSuspects.splice(i, 1); }
@@ -3953,6 +3953,7 @@
     const cops = CBZ.cityCops;
     for (let i = cops.length - 1; i >= 0; i--) {
       const c = cops[i];
+      let dt = frameDt;
       if (c.dead) {
         if (c._lawReg) LAW.discharge(c);
         if (c.tag) c.tag.visible = false;
@@ -4005,6 +4006,15 @@
       if (c._inUnitSeat || c._exitingCar || (CBZ.moves && CBZ.moves.carBeat && CBZ.moves.carBeat(c))) {
         c.sees = false; c.curTarget = null; c.npcTarget = null; c.speed = 0; c.rage = null; continue;
       }
+      if (CBZ.deviceClass === "phone" && !c.sees && !c.gunstop && !c._post && !c._exitPt && !(c._radioT > 0) &&
+          !c._seizing && !c._arresting && !c._custodyJob && !c._pulling && !c.curTarget) {
+        const cdx = c.pos.x - camx, cdz = c.pos.z - camz;
+        if (cdx * cdx + cdz * cdz > 65 * 65 && ((frame + i) % 3) !== 0) {
+          c._stagDt = (c._stagDt || 0) + dt;
+          continue;
+        }
+      }
+      if (c._stagDt) { dt = Math.min(0.15, dt + c._stagDt); c._stagDt = 0; }
       // ---- ON THE PAVEMENT (a lunge that missed, a blow that dropped him):
       // STRIKE's fall has the rig and gets him up in its own time
       if (c.ko > 0) { c.speed = 0; if (_near) animChar(c.char, 0, dt); continue; }

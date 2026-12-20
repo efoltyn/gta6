@@ -69,7 +69,7 @@
      linked list in two Int32Arrays (cell entry -> next entry, -> id).
      A dropped id is reused (free list). reserve() returns the id; snapshot()
      still hands tools the same plain rectangles. */
-  var R = new Float64Array(6 * 1024), FL = new Uint8Array(1024), ZN = new Uint16Array(1024), cap = 1024, top = 0, liveN = 0;
+  var R = new Float32Array(6 * 1024), FL = new Uint8Array(1024), ZN = new Uint16Array(1024), cap = 1024, top = 0, liveN = 0;
   var freeIds = [];
   var EXTRA = new Map();
   var zones = [null], zoneIx = new Map();
@@ -91,7 +91,7 @@
     return k;
   }
   function growIds() {
-    var c = cap * 2, r2 = new Float64Array(6 * c), f2 = new Uint8Array(c), z2 = new Uint16Array(c);
+    var c = cap * 2, r2 = new Float32Array(6 * c), f2 = new Uint8Array(c), z2 = new Uint16Array(c);
     r2.set(R); f2.set(FL); z2.set(ZN);
     R = r2; FL = f2; ZN = z2; cap = c;
   }

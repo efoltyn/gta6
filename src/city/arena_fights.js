@@ -2391,7 +2391,7 @@ CBZ.onUpdate(40,function(dt){
   var dist=Math.hypot(pp.x-CX,pp.z-CZ);
   if(pendingArenaBuild){
     if(dist>520)return;
-    if(CBZ.deviceClass==="phone"&&((CBZ.liftPanel&&CBZ.liftPanel.isOpen&&CBZ.liftPanel.isOpen())||(pp.y>40&&!CBZ.player._aircraft)))return;
+    if(CBZ.deviceClass==="phone"&&(CBZ.player._aircraft||CBZ.player.driving||pp.y>40||(CBZ.liftPanel&&CBZ.liftPanel.isOpen&&CBZ.liftPanel.isOpen())))return;
     ensureArenaBuilt();
   }
   if(!promptsWired)wirePrompts();

@@ -998,6 +998,22 @@
     sets.push({ id: "car-pools", order: 41, upload: false, ready: cars, live: count, make: from("carInstancesWarmObjects") });
     sets.push({ id: "water-fx", order: 60, upload: false, ready: city, make: from("waterFxWarmObjects") });
     sets.push({ id: "fitout", order: 61, upload: false, ready: city, make: from("fitoutWarmObjects") });
+    sets.push({ id: "phone-combat-extras", order: 62, upload: false, ready: city, make: function () {
+      const mats = [
+        new THREE.MeshPhysicalMaterial({ color: 0x888888, clearcoat: 0.5, roughness: 0.3 }),
+        new THREE.MeshPhysicalMaterial({ color: 0xcccccc, transmission: 0.5, transparent: true, roughness: 0.1 }),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.6 }),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false }),
+        new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }),
+        new THREE.MeshPhongMaterial({ color: 0xffffff, flatShading: true, side: THREE.DoubleSide }),
+      ];
+      return mats.map(function (m) {
+        const g = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+        const cnt = g.attributes.position.count;
+        g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(cnt * 3).fill(1), 3));
+        return warmStandIn(g, m);
+      }).filter(Boolean);
+    } });
   })();
 
   /* THE AUDIT (read only). What the coordinator reads after a scenario:

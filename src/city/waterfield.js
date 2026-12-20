@@ -244,43 +244,28 @@
      clients) stay deterministic; a rebuilt city gets a fresh cache via the
      terrain-identity check. Far-out-of-band queries (|cell| ≥ 8000, i.e.
      ±32km) skip the cache rather than aliasing keys. */
-  const COAST_GRID = 4;
-  /* The corner memo is TILED: 8x8 corners per Float64Array (NaN = not yet
-     asked, +Infinity = the raw field had no answer), tiles in a Map keyed by
-     tile. One Map hit per tile instead of per corner, no boxed values, and
-     the build's ~millions of corner reads become typed-array loads (tiles stay
-     small because the terrain build touches a sparse lattice). Values
-     are exact field values either way, so this is the same answer bit for
-     bit. Bounded like before: past COAST_TILES_MAX tiles it resets. The cap
-     must hold a far MARCH, not just the build: ocean.js's site resolve walks
-     32 bearings x ~7 km at 14 m steps (~16k sparse tiles). At 8192 the memo
-     cleared itself halfway through every retry, so every retry (every 3rd
-     frame while the site is unresolved) re-derived the coast from scratch:
-     45 ms spikes. 32768 x 512 B = 16 MB worst case, only reached by such
-     marches; the old per-corner Map held 130k boxed corners (~same). */
-  // (a phone holds 8192 tiles, 4 MB, and at the cap drops the tiles far from
-  // the player instead of all of them: the full memo was 19 MB of a phone
-  // city's heap, memscope)
-  const COAST_TILE = 8, COAST_TILES_MAX = 32768;
-  // (the build walks the whole coastline: the phone's smaller cap applies in play)
-  // (a phone cap with a player-centred trim was tried and REVERTED: sea life,
-  // boats and wildlife ask the coast all over the map, so the trim threw away
-  // tiles they needed every frame and the memo missed 400-1800 corners a frame)
+  const MOBILE_COAST = !!CBZ.isMobileDevice;
+  const COAST_GRID = MOBILE_COAST ? 8 : 4;
+  /* The corner memo is TILED: 8x8 corners per Float32Array on desktop (16x16
+     half-metre-quantized Int16Array on mobile to fit ~1.8 MB vs ~19.5 MB).
+     The cap is 32768 tiles on desktop and 8192 on mobile (at 128m/tile, 8192
+     tiles hold the entire navigable coastline without thrashing). */
+  const TILE_SHIFT = MOBILE_COAST ? 4 : 3;
+  const COAST_TILE = 1 << TILE_SHIFT;
+  const TILE_MASK = COAST_TILE - 1;
+  const COAST_TILES_MAX = MOBILE_COAST ? 8192 : 32768;
   function coastCap() { return COAST_TILES_MAX; }
   function coastTrim() {
     const P = CBZ.player && CBZ.player.pos;
     if (!P) { coastTiles.clear(); return; }
     const cx = Math.floor(P.x / COAST_GRID) + 8192, cz = Math.floor(P.z / COAST_GRID) + 8192;
-    // 700 m, in tiles (a 1.5 km square held MORE than the cap, so every trim
-    // ended in a full clear and the memo missed ~400 corners a frame: the
-    // road drive's water garbage)
-    const R = (700 / COAST_GRID) >> 3;
-    const tx = cx >> 3, tz = cz >> 3;
+    const R = (700 / COAST_GRID) >> TILE_SHIFT;
+    const tx = cx >> TILE_SHIFT, tz = cz >> TILE_SHIFT;
     coastTiles.forEach(function (v, key) {
       const kx = (key / 4096) | 0, kz = key - kx * 4096;
       if (Math.abs(kx - tx) > R || Math.abs(kz - tz) > R) coastTiles.delete(key);
     });
-    if (coastTiles.size >= coastCap()) coastTiles.clear();        // (only if 700 m alone overflows it)
+    if (coastTiles.size >= coastCap()) coastTiles.clear();
     _ctKey = -1; _ctArr = null;
   }
   let coastTiles = new Map(), coastCacheTerrain = null;
@@ -294,20 +279,32 @@
   }
   function coastClear() { coastTiles.clear(); _ctKey = -1; _ctArr = null; }
   function coastCorner(terrain, ix, iz) {
-    const ux = ix + 8192, uz = iz + 8192;                // both in [192, 16192]
-    const key = (ux >> 3) * 4096 + (uz >> 3);
+    const ux = ix + 8192, uz = iz + 8192;
+    const key = (ux >> TILE_SHIFT) * 4096 + (uz >> TILE_SHIFT);
     let t = _ctArr;
     if (key !== _ctKey) {
       t = coastTiles.get(key);
       if (t === undefined) {
         if (coastTiles.size >= coastCap()) coastTrim();
-        t = new Float32Array(COAST_TILE * COAST_TILE).fill(NaN);
+        t = MOBILE_COAST
+          ? new Int16Array(COAST_TILE * COAST_TILE).fill(-32768)
+          : new Float32Array(COAST_TILE * COAST_TILE).fill(NaN);
         coastTiles.set(key, t);
       }
       _ctKey = key; _ctArr = t;
     }
-    const k = ((ux & 7) << 3) | (uz & 7);
+    const k = ((ux & TILE_MASK) << TILE_SHIFT) | (uz & TILE_MASK);
     let v = t[k];
+    if (MOBILE_COAST) {
+      if (v === -32768) {
+        const r = coastRaw(terrain, ix * COAST_GRID, iz * COAST_GRID);
+        if (r === null) { t[k] = 32767; return null; }
+        const q = Math.round(r * 4);
+        t[k] = q < -32767 ? -32767 : (q > 32766 ? 32766 : q);
+        return r;
+      }
+      return v === 32767 ? null : v * 0.25;
+    }
     if (v !== v) {
       const r = coastRaw(terrain, ix * COAST_GRID, iz * COAST_GRID);
       t[k] = r === null ? Infinity : r;

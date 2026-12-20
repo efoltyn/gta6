@@ -54,10 +54,37 @@
      radius, inside the fog). Only geometry marked _evictable (core/batch.js's
      merged meshes: each owned by exactly one mesh) and only while its CPU
      arrays are there to bring it back. */
-  const EVICT = CBZ.deviceClass === "phone" ? 80 : 220;
+  const EVICT = CBZ.deviceClass === "phone" ? 40 : 220;
   const evicted = new WeakSet();
+  const compacted = new WeakSet();
   const _evStats = { groups: 0, geos: 0, compacted: 0 };
   CBZ.farcullEvictStats = _evStats;
+  function compactNotUp(o) {
+    if (!CBZ.isMobileDevice || !CBZ.geoReuploadable || !CBZ.geoCompactOwned) return;
+    let did = false;
+    o.traverse(function (c) {
+      if (!c.isMesh || c.isInstancedMesh) return;
+      const g = c.geometry;
+      if (!g || !g._evictable || !g.attributes || !g.attributes.position || g.attributes.position._cbzUploaded || g._cbzNoDraw) return;
+      if (CBZ.geoReuploadable(g)) {
+        CBZ.geoCompactOwned(g);
+        _evStats.compacted++;
+        did = true;
+      }
+    });
+    if (did) compacted.add(o);
+  }
+  function expandUnder(o) {
+    if (!CBZ.geoExpandAll) return;
+    o.traverse(function (c) {
+      const g = c.geometry;
+      if (!g) return;
+      const a = g.attributes;
+      if (g._cbzNoDraw || (a && ((a.position && a.position._cbzQ) || (a.normal && a.normal._cbzQn)))) {
+        CBZ.geoExpandAll(g);
+      }
+    });
+  }
   function evict(o) {
     evicted.add(o); _evStats.groups++;
     o.traverse(function (c) {
@@ -382,8 +409,9 @@
           evicted.delete(w);
           continue;
         }
-        if (evicted.has(w) && CBZ.geoExpandAll) {
-          w.traverse(function (c) { const g = c.geometry; if (g && g._cbzNoDraw) CBZ.geoExpandAll(g); });
+        if (evicted.has(w) || compacted.has(w)) {
+          expandUnder(w);
+          compacted.delete(w);
         }
         if (hidByUs.has(w)) {
           w.visible = true;
@@ -630,6 +658,7 @@
         hidByUs.add(o);
         if (o.userData && o.userData.bld) syncBatchWalls(o, false);
         if (CBZ.metroBuiltSync) CBZ.metroBuiltSync(o, false);
+        if (CBZ.isMobileDevice) compactNotUp(o);
       }
       // Desktop skips GPU eviction + readbacks so Metal/D3D never stalls on
       // getBufferSubData; mobile evicts far city buffers to stay under VRAM cap.
@@ -639,16 +668,9 @@
       // quality tier" (city/buildings.js's masonry veneer is dropped whole at
       // tier 0). Re-showing on approach would override that owner. Culling it
       // is still fine — hidden is hidden.
-      if (evicted.has(o) && CBZ.geoExpandAll) {
+      if (evicted.has(o) || compacted.has(o)) {
         // a packed eviction comes back to full size before it can draw
-        o.traverse(function (c) {
-          const g = c.geometry;
-          if (!g) return;
-          const a = g.attributes;
-          if (g._cbzNoDraw || (a && ((a.position && a.position._cbzQ) || (a.normal && a.normal._cbzQn)))) {
-            CBZ.geoExpandAll(g);
-          }
-        });
+        expandUnder(o);
       }
       if (hidByUs.has(o) && !isCullDown(o)) {
         o.visible = true;
@@ -659,6 +681,7 @@
       if (o.visible && o.userData && o.userData.bld && !isCullDown(o)) syncBatchWalls(o, true);
       if (o.visible && isCovered && CBZ.metroBuiltSync && !isCullDown(o)) CBZ.metroBuiltSync(o, true);
       evicted.delete(o);
+      compacted.delete(o);
     } else {
       if (o.visible && isCovered && CBZ.metroBuiltSync && !isCullDown(o)) CBZ.metroBuiltSync(o, true);
     }
@@ -1025,6 +1048,7 @@
       hidByUs.delete(c);
       bounds.delete(c);
       evicted.delete(c);
+      compacted.delete(c);
       shownAt.delete(c);
       splitPools.delete(c);
     });

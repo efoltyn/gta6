@@ -744,7 +744,7 @@
 
   const RESTOCK = 150;       // seconds a SOLD slot stays a gap (the truck's coming)
   const VIS_R = 55;          // display group draws only when you're near the shop
-  const DRESS_R = 45;        // past the draw gate, with room to build it unseen without mid-drive spikes
+  const DRESS_R = CBZ.isMobileDevice ? 26 : 45;        // past the draw gate, with room to build it unseen without mid-drive spikes
   const RACK_REACH = 6.0;    // long guns come ACROSS the counter (real gun-store style)
   const CASE_REACH = 3.0;    // counter glass / ammo shelf: walk right up
   const RACK_DOT = 0.60;     // look-cone for the wall (farther away, more central)
@@ -854,7 +854,7 @@
     const FY = S.FY;
     const R0 = CBZ.storeFixtureKit.rng(Math.round(S.cx * 13) ^ Math.round(S.cz * 7));
     S.bank = new Bank();
-    S.sheet = new Sheet(2048);
+    S.sheet = new Sheet(CBZ.isMobileDevice ? 1024 : 2048);
     // the shop's REAL stock, by where it is shown: anything with a stock stands
     // in a rack, a handgun lies under glass
     S.longNames = []; S.pistolNames = [];
@@ -2557,7 +2557,7 @@
       if (s.restockT <= 0) setSold(s, false);
     }
     const dx = P.pos.x - S.cx, dz = P.pos.z - S.cz, d2 = dx * dx + dz * dz;
-    const skipDress = !!(P._aircraft && P.pos.y > 25) || !!(P.driving && Math.abs(P.speed || 0) > 8);
+    const skipDress = !!(P._aircraft || P.driving || (CBZ.isMobileDevice && P.pos.y > 25));
     if (!S.dressed && !skipDress && d2 < DRESS_R * DRESS_R) dress(S);
     const near = d2 < VIS_R * VIS_R;
     if (S.group && S.group.visible !== near) S.group.visible = near;

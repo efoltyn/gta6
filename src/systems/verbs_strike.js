@@ -860,8 +860,9 @@
   const falls = [];     // fallen actors whose ko timer the rig's get-up follows
   function update(dt) {
     frameN++;
-    decayConds(dt);
     clock += dt;
+    if (!conds.length && !shotQ.length && !live.length && !moves.length && !falls.length && !reels.length && !mounts.length) return;
+    decayConds(dt);
     const MP = MPf();
     if (!MP) return;
     for (let i = 0; i < shotQ.length; i++) resolveShot(shotQ[i], MP);
