@@ -174,16 +174,17 @@
         [o0[0] + o1[0], o0[1] + o1[1], o0[2] + o1[2]]);
     }
   };
-  Mesher.prototype.geometry = function (THREE) {
+  /* (o.noUV: a mesh whose material has no map carries no uv) */
+  Mesher.prototype.geometry = function (THREE, o) {
     const CB = typeof window !== "undefined" ? window.CBZ : null;
-    const mob = !!(CB && CB.isMobileDevice);
+    const mob = !!(CB && CB.isMobileDevice), uv = !(o && o.noUV);
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.P, 3));
     if (mob) {
       const nArr = new Int8Array(this.N.length);
       for (let i = 0; i < this.N.length; i++) nArr[i] = Math.max(-127, Math.min(127, Math.round(this.N[i] * 127)));
       g.setAttribute("normal", new THREE.BufferAttribute(nArr, 3, true));
-      g.setAttribute("uv", new THREE.Float32BufferAttribute(this.UV, 2));
+      if (uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(this.UV, 2));
       const cArr = new Uint8Array(this.C.length);
       for (let i = 0; i < this.C.length; i++) cArr[i] = Math.max(0, Math.min(255, Math.round(this.C[i] * 255)));
       g.setAttribute("color", new THREE.BufferAttribute(cArr, 3, true));
@@ -191,29 +192,36 @@
       g.setIndex(new THREE.BufferAttribute(idx, 1));
     } else {
       g.setAttribute("normal", new THREE.Float32BufferAttribute(this.N, 3));
-      g.setAttribute("uv", new THREE.Float32BufferAttribute(this.UV, 2));
+      if (uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(this.UV, 2));
       g.setAttribute("color", new THREE.Float32BufferAttribute(this.C, 3));
       g.setIndex(this.I);
     }
     g.computeBoundingSphere();
     g.computeBoundingBox();
-    if (mob && CB && CB.gpuOnlyAttrs) CB.gpuOnlyAttrs(g, ["normal", "uv", "color"]);
+    if (mob && CB && CB.gpuOnlyAttrs) CB.gpuOnlyAttrs(g, uv ? ["normal", "uv", "color"] : ["normal", "color"]);
     return g;
   };
 
   /* Buckets: one Mesher per material key ('struct', 'struct#2' = chunk 2) */
   function Buckets(opts) { this.m = {}; this.opts = opts || {}; }
   Buckets.prototype.get = function (key, opts) { return this.m[key] || (this.m[key] = new Mesher(Object.assign({}, this.opts, opts || {}))); };
-  Buckets.prototype.emit = function (THREE, group, mats) {
+  Buckets.prototype.emitSteps = function* (THREE, group, mats) {      // a mesh a step
     for (const key in this.m) {
       const me = this.m[key]; if (!me.nv) continue;
       const mat = mats[key.split("#")[0]];
       const mesh = new THREE.Mesh(me.geometry(THREE), mat);
       mesh.name = key; mesh.matrixAutoUpdate = false; mesh.updateMatrix();
       group.add(mesh);
+      yield;
     }
     this.m = {};
   };
+  Buckets.prototype.emit = function (THREE, group, mats) { drain(this.emitSteps(THREE, group, mats)); };
+  /* A BUILD IN STEPS. build() is a third of a second of one thread; a host
+     with a frame to keep (Gang City) runs buildSteps() a few milliseconds a
+     frame instead and gets the same thing at the end. drain() is the other
+     way to run one: all of it, now. */
+  function drain(it) { let r = it.next(); while (!r.done) r = it.next(); return r.value; }
   /* quadrant chunk of a world point (for per-quadrant culling of the big meshes) */
   function chunk(x, z) { return ((Math.floor((Math.atan2(z, x) / (Math.PI * 2) + 1) * 4)) % 4 + 4) % 4; }
 
@@ -325,7 +333,37 @@
   /* arc length along the offset line u (for texture U that doesn't stretch) */
   function arcAt(core, s, u, f) { return s + u * (core.frame(s, f).heading - core.T.H[0]); }
 
-  const kit = { rng, canvas, tex, ltex, rgb, css, Mesher, Buckets, chunk, STAND, standSection, SUITES, inSuites, tunnelSpec, towerSpots, lightField, arcAt };
+  /* THE PLAN NUMBERS TWO BUILDERS READ. build() below draws the track from
+     them and race_venue's far() draws its stand-in from the same ones, so the
+     two cannot come apart: where the surface is concrete (the turns, well into
+     the spirals, never the tri-oval dogleg), where pit road runs and how wide
+     (it tapers into the apron past the boxes), where the catch fence stands,
+     and the flat paints. */
+  const _fk = {};
+  function isConcrete(core, s) { const D = core.DIMS; return Math.abs(core.frame(s, _fk).k) > 0.6 / D.R_TURN && Math.abs(core.ds(0, s)) > D.DOGLEG_HALF + 2; }
+  function surfaceSeams(core) {                              // every s where the surface changes
+    const out = [];
+    let prev = isConcrete(core, 0);
+    for (let s = 0.5; s <= core.DIMS.L; s += 0.5) { const c = isConcrete(core, s); if (c !== prev) out.push(s - 0.25); prev = c; }
+    return out;
+  }
+  function pitLane(core, s) {                                // [centre offset, width] of pit road at s
+    const D = core.DIMS, PIT = core.PIT, a = Math.abs(core.ds(0, s));
+    if (a <= PIT.s1) return [PIT.u, PIT.w];
+    const f = Math.min(1, (a - PIT.s1) / (PIT.outS - PIT.s1)), e = f * f * (3 - 2 * f);
+    return [PIT.u + (D.APRON_IN + 2.2 - PIT.u) * e, PIT.w + (5 - PIT.w) * e];
+  }
+  function pitY(core, s, u) { return Math.max(0, core.surfaceY(s, u)) + 0.035; }
+  const PIT_STALL_W = 8;           // metres of concrete stall along the pit wall (the rest is the asphalt fast lane)
+  const PIT_WALL = { h: 1.05, t: 0.3 };
+  function fenceSpec(core) {
+    const D = core.DIMS;
+    return { UP: D.WALL_U + 0.4, LEAN: 1.25, VERT: D.FENCE_H - 1.5, REP: 0.9, top: (s) => core.surfaceY(s, D.WALL_U) + D.WALL_H + 0.05 };
+  }
+  const PAINT = { apron: rgb(0xa4a39d), pitAsphalt: rgb(0x3a3b3d), pitBox: rgb(0x8e8d88), pitWall: rgb(0xd9d7d0), wallConc: rgb(0xc8c6be), foam: rgb(0x8d8f93) };
+
+  const kit = { rng, canvas, tex, ltex, rgb, css, Mesher, Buckets, chunk, STAND, standSection, SUITES, inSuites, tunnelSpec, towerSpots, lightField, arcAt,
+    isConcrete, surfaceSeams, pitLane, pitY, PIT_STALL_W, PIT_WALL, fenceSpec, PAINT, drain };
 
   // =====================================================================
   // TEXTURES
@@ -416,6 +454,27 @@
     g.stroke();
     return tex(THREE, cv, true);
   }
+  function linkMat(THREE, map) { return new THREE.MeshLambertMaterial({ map: map, color: 0x5a6066, transparent: false, alphaTest: 0.35, side: THREE.DoubleSide }); }
+  /* WHAT THE PAINTED TEXTURES AVERAGE TO, in linear light: what a mipmap makes
+     of them from the air. race_venue's far() has no textures (it is a few
+     hundred KB that stays in memory for good), so it bakes these into its
+     vertex colours instead. noise and grass are whole-texture means; the two
+     racing surfaces are means per band across the track, [u0, u1, r, g, b]
+     (the yellow line, the rubbered-in groove, the marbles, the white line, the
+     shoulder). tools/speedway-far-check.mjs paints the real textures and holds
+     every number here to them: repaint a texture and the check says so. */
+  const FAR_TINT = {
+    noise: [0.726, 0.726, 0.726],
+    grass: [0.036, 0.121, 0.022],
+    safer: [0.731, 0.725, 0.691],
+    // the sign atlas's eight sponsor boards and its four wide ones (their grounds: the lettering is a few per cent of a board)
+    sponsors: [[0.606, 0.072, 0.092], [0.032, 0.021, 0.006], [0.056, 0.097, 0.321], [0.868, 0.154, 0.015], [0.933, 0.94, 0.936], [0.971, 0.611, 0.001], [0.024, 0.039, 0.052], [0.032, 0.171, 0.105]],
+    sponsorsWide: [[0.292, 0.005, 0.016], [0.45, 0.103, 0.149], [1, 0.822, 0.5], [0.012, 0.084, 0.052]],
+    concrete: [[-9, -8, 0.395, 0.336, 0.239], [-8, -7, 0.184, 0.184, 0.175], [-7, 0, 0.049, 0.049, 0.047], [0, 1, 0.119, 0.119, 0.114],
+      [1, 8, 0.261, 0.261, 0.247], [8, 9, 0.388, 0.386, 0.362], [9, 10, 0.198, 0.196, 0.181]],
+    asphalt: [[-9, -8, 0.163, 0.105, 0.024], [-8, -6, 0.022, 0.023, 0.025], [-6, 2, 0.006, 0.006, 0.006],
+      [2, 8, 0.020, 0.021, 0.023], [8, 9, 0.141, 0.139, 0.132], [9, 10, 0.026, 0.026, 0.026]],
+  };
   /* the markings atlas: white, yellow, red, black, grey seam + a checker band */
   const MK = { white: [0, 0, 64, 64], yellow: [64, 0, 64, 64], red: [128, 0, 64, 64], black: [192, 0, 64, 64], seam: [0, 64, 64, 64], chk: [0, 128, 256, 128] };
   function markTex(THREE) {
@@ -450,7 +509,7 @@
   // =====================================================================
   // BUILD
   // =====================================================================
-  function build(THREE, core, opts) {
+  function* buildSteps(THREE, core, opts) {
     opts = opts || {};
     const hi = opts.quality !== "low";
     const D = core.DIMS, L = D.L, PIT = core.PIT;
@@ -472,7 +531,7 @@
       grass: new THREE.MeshLambertMaterial({ map: T.grass, vertexColors: true }),
       struct: new THREE.MeshLambertMaterial({ map: T.noise, vertexColors: true }),
       mark: new THREE.MeshLambertMaterial({ map: T.mark, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }),
-      link: new THREE.MeshLambertMaterial({ map: T.link, color: 0x5a6066, transparent: false, alphaTest: 0.35, side: THREE.DoubleSide }),
+      link: linkMat(THREE, T.link),
       signs: null,
     };
     const signs = signAtlas(THREE);
@@ -488,6 +547,7 @@
     const up = [0, 1, 0];
     const white = [1, 1, 1];
 
+    yield;
     // ---- sample lists ------------------------------------------------------------
     const TURN_K = 0.6 / D.R_TURN;
     function samples(stepStraight, stepTurn, extra) {
@@ -502,11 +562,10 @@
       return clean;
     }
     // concrete / asphalt seams
-    // concrete = the turns: well into the spirals, never the tri-oval dogleg
-    const isConcrete = (s) => Math.abs(core.frame(s, F).k) > 0.6 / D.R_TURN && Math.abs(core.ds(0, s)) > D.DOGLEG_HALF + 2;
-    const seams = [];
-    { let prev = isConcrete(0); for (let s = 0.5; s <= L; s += 0.5) { const c = isConcrete(s); if (c !== prev) seams.push(s - 0.25); prev = c; } }
+    const isConcrete = (s) => kit.isConcrete(core, s);
+    const seams = surfaceSeams(core);
 
+    yield;
     // ---- the racing surface ----------------------------------------------------------
     const US = hi ? [-9, -8, -6.5, -5, -3, -1, 1, 3, 5, 7, 8.2, 9, 10] : [-9, -7, -4, -1, 2, 5, 8, 9, 10];
     const sS = samples(hi ? 3 : 6, hi ? 1.6 : 3.2, seams);
@@ -524,9 +583,10 @@
       }
     }
 
+    yield;
     // ---- apron -----------------------------------------------------------------------
     {
-      const me = B.get("struct"), col = rgb(0xa4a39d), step = samples(hi ? 4 : 8, hi ? 2.5 : 5);
+      const me = B.get("struct"), col = PAINT.apron, step = samples(hi ? 4 : 8, hi ? 2.5 : 5);
       const UA = [D.APRON_IN, D.INNER - 1.2, D.INNER];
       for (let i = 0; i < step.length - 1; i++) {
         const s0 = step[i], s1 = step[i + 1];
@@ -534,6 +594,7 @@
       }
     }
 
+    yield;
     // ---- infield grass: the inner apron edge, less the stairwell of the drivers' tunnel ----
     {
       const me = B.get("grass", { uvScale: 16 }), ol = core.outline(D.APRON_IN, hi ? 4 : 8);
@@ -553,21 +614,17 @@
       }
     }
 
+    yield;
     // ---- pit road (asphalt fast lane, concrete boxes) + pit wall ---------------------------
-    const pitU = (s) => {                                    // centre offset + width along the pit road
-      const d = core.ds(0, s), a = Math.abs(d);
-      if (a <= PIT.s1) return [PIT.u, PIT.w];
-      const f = Math.min(1, (a - PIT.s1) / (PIT.outS - PIT.s1)), e = f * f * (3 - 2 * f);
-      return [PIT.u + (D.APRON_IN + 2.2 - PIT.u) * e, PIT.w + (5 - PIT.w) * e];
-    };
-    const pitY = (s, u) => Math.max(0, core.surfaceY(s, u)) + 0.035;
+    const pitU = (s) => pitLane(core, s);                    // centre offset + width along the pit road
+    const pitY = (s, u) => kit.pitY(core, s, u);
     {
-      const me = B.get("struct"), asp = rgb(0x3a3b3d), conc = rgb(0x8e8d88);
+      const me = B.get("struct"), asp = PAINT.pitAsphalt, conc = PAINT.pitBox;
       for (let s = PIT.inS; s < PIT.outS - 0.01; s += hi ? 2 : 4) {
         const s1 = Math.min(PIT.outS, s + (hi ? 2 : 4));
         const [c0, w0] = pitU(s), [c1, w1] = pitU(s1);
         const boxes0 = Math.abs(core.ds(0, s)) < PIT.s1 && Math.abs(core.ds(0, s1)) <= PIT.s1 + 0.01;
-        const lanes = boxes0 ? [[-0.5, 0.5 - 8 / PIT.w, asp], [0.5 - 8 / PIT.w, 0.5, conc]] : [[-0.5, 0.5, asp]];   // the stalls (concrete) along the pit wall
+        const lanes = boxes0 ? [[-0.5, 0.5 - PIT_STALL_W / PIT.w, asp], [0.5 - PIT_STALL_W / PIT.w, 0.5, conc]] : [[-0.5, 0.5, asp]];   // the stalls (concrete) along the pit wall
         for (const [fa, fb, col] of lanes) {
           const ua0 = c0 + w0 * fa, ub0 = c0 + w0 * fb, ua1 = c1 + w1 * fa, ub1 = c1 + w1 * fb;
           // split at APRON_IN: the infield is flat and the apron climbs from
@@ -581,7 +638,7 @@
         }
       }
       // pit wall: a concrete wall between the grass strip and the pit road
-      const wc = rgb(0xd9d7d0), h = 1.05, t = 0.3;
+      const wc = PAINT.pitWall, h = PIT_WALL.h, t = PIT_WALL.t;
       /* a crew gap in front of the tunnel's pass-through bay: the way from the
          garages over to the grid on foot (PIT_GAP_HW each side of the bay) */
       const TU = tunnelSpec(core), g0 = TU.bayS - PIT_GAP_HW, g1 = TU.bayS + PIT_GAP_HW;
@@ -606,6 +663,7 @@
       }
     }
 
+    yield;
     // ---- markings (one atlas mesh) ------------------------------------------------------------
     const mk = B.get("mark");
     /* paint a patch from s0..s1, u0..u1 in atlas region r; y follows the ground under it */
@@ -671,11 +729,12 @@
       patch(PIT.outS - 0.25, PIT.outS + 0.25, D.APRON_IN, D.INNER, MK.white);
     }
 
+    yield;
     // ---- SAFER barrier on its concrete wall -------------------------------------------------
     const wS = samples(hi ? 3 : 6, hi ? 2 : 4);
     const gates = [L * 0.14, L * 0.36, L * 0.64, L * 0.86];
     {
-      const face = B.get("signs"), st = B.get("struct"), conc = rgb(0xc8c6be), foam = rgb(0x8d8f93);
+      const face = B.get("signs"), st = B.get("struct"), conc = PAINT.wallConc, foam = PAINT.foam;
       // sponsor panels every ~48 m on the SAFER face, the plain steel face elsewhere
       const panels = [];
       for (let s = 20; s < L - 30; s += 48) panels.push([s, s + 12, (panels.length) % signs.sponsors.length]);
@@ -706,11 +765,11 @@
       }
     }
 
+    yield;
     // ---- catch fence ---------------------------------------------------------------------
     {
       const st = B.get("struct"), ln = B.get("link"), steel = rgb(0x8a9097), gateCol = rgb(0xd8b020);
-      const UP = D.WALL_U + 0.4, LEAN = 1.25, VERT = D.FENCE_H - 1.5;
-      const top = (s) => core.surfaceY(s, D.WALL_U) + D.WALL_H + 0.05;
+      const { UP, LEAN, VERT, REP: LREP, top } = fenceSpec(core);
       // posts
       const postStep = hi ? 4.5 : 9;
       const pS = samples(postStep, postStep * 0.75);
@@ -730,9 +789,9 @@
       // chain-link: a vertical sheet and the inward-leaning top
       for (let i = 0; i < wS.length - 1; i++) {
         const s0 = wS[i], s1 = wS[i + 1], ya = top(s0), yb = top(s1);
-        const U0 = s0 / 0.9, U1 = s1 / 0.9;
-        ln.quad(W3(s0, UP, ya), W3(s1, UP, yb), W3(s1, UP, yb + VERT), W3(s0, UP, ya + VERT), white, null, [U0, 0, U1, 0, U1, VERT / 0.9, U0, VERT / 0.9]);
-        const lh = Math.hypot(LEAN, D.FENCE_H - VERT) / 0.9;
+        const U0 = s0 / LREP, U1 = s1 / LREP;
+        ln.quad(W3(s0, UP, ya), W3(s1, UP, yb), W3(s1, UP, yb + VERT), W3(s0, UP, ya + VERT), white, null, [U0, 0, U1, 0, U1, VERT / LREP, U0, VERT / LREP]);
+        const lh = Math.hypot(LEAN, D.FENCE_H - VERT) / LREP;
         ln.quad(W3(s0, UP, ya + VERT), W3(s1, UP, yb + VERT), W3(s1, UP - LEAN, yb + D.FENCE_H), W3(s0, UP - LEAN, ya + D.FENCE_H), white, null, [U0, 0, U1, 0, U1, lh, U0, lh]);
         // cables on the track side + the top rail
         for (const h of [1.3, 2.7, 4.1]) st.beam(W3(s0, UP - 0.12, ya + h), W3(s1, UP - 0.12, yb + h), 0.035, steel, 3);
@@ -740,6 +799,7 @@
       }
     }
 
+    yield;
     // ---- tyre marks: baked streaks + the live ring buffer, ONE draw -------------------------
     const PERM = hi ? 360 : 180, RING = hi ? 1400 : 600, NQ = PERM + RING;
     const tPos = new Float32Array(NQ * 12), tUV = new Float32Array(NQ * 8), tFade = new Float32Array(NQ * 12);
@@ -843,8 +903,9 @@
       dirtyLo = Infinity; dirtyHi = -1;
     }
 
+    yield;
     // ---- emit -------------------------------------------------------------------------------
-    B.emit(THREE, group, M);
+    yield* B.emitSteps(THREE, group, M);
     group.add(rubber);
     group.traverse((o) => { if (o.isMesh && o.name === "grass") o.renderOrder = -1; });
 
@@ -859,6 +920,7 @@
     }
     return { group, update, skid, dispose, seams: seams.slice(), spots };
   }
+  function build(THREE, core, opts) { return drain(buildSteps(THREE, core, opts)); }
 
   /* THE SIGN ATLAS (1024x1024): the SAFER steel face, eight invented
      sponsors, a flag, flat colour chips. Shared by the venue. */
@@ -942,9 +1004,10 @@
     return out;
   }
   kit.signAtlas = signAtlas;
+  kit.linkTex = linkTex; kit.linkMat = linkMat; kit.FAR_TINT = FAR_TINT;
   kit.SPONSORS = SPONSORS;
 
-  const api = { build, kit };
+  const api = { build, buildSteps, kit };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (root) {
     const CBZ = root.CBZ = root.CBZ || {};

@@ -709,6 +709,12 @@
       buildCarvings();
       if (PARKS) buildParkParts(root, PARKS);
       buildSiteFence(root, PARKS, Math.min(E.doorX - 30, CX - 60));
+      // THE BOWL'S FAR FORM IS PART OF THE SITE: made here, with the ground it
+      // stands on, so wherever the site is drawn (this job on a phone, the
+      // builder itself elsewhere) the bowl is on it, and where the streamer
+      // has put the site away the bowl is away with it. (Not for a one-shot
+      // studio page: that one stands the building itself, below.)
+      if (!CBZ.addLandmass._studioCollector) buildFar(root);
     };
     if (CBZ.deviceClass === "phone" && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt) {
       const sJob = CBZ.sliceAt(
@@ -840,27 +846,88 @@
   };
 
   // ====================================================================== //
-  //  THE STADIUM (built when you come near, hidden when you are far)        //
+  //  THE STADIUM: ITS FAR FORM ALWAYS, THE BUILDING WHEN YOU COME NEAR       //
   // ====================================================================== //
-  const STAD = { root: null, built: null, group: null, track: null, venue: null, shown: false, infieldCols: [] };
-  function buildStadium() {
-    // a world rebuild made a new root: the old bowl goes with the old world
-    if (STAD.group) {
-      if (STAD.group.parent) STAD.group.parent.remove(STAD.group);
-      STAD.track.dispose(); STAD.venue.dispose();
-    }
+  /* TWO FORMS OF ONE BUILDING (core/sight.js: anything in sight must already
+     exist in some form that looks like itself).
+
+     The stadium is ~92k triangles on a phone and ~159k on a desktop, 8..15 MB
+     of geometry and a crowd; it is stood when you come near and, on a phone,
+     given back when you leave. Until it stood there was NOTHING: from an
+     aircraft a phone showed the speedway as its car park, a flat grey oval,
+     because the phone (rightly) does not stand the building for a pass
+     overhead. Every other gate here was a patch on that hole.
+
+     So the bowl has a far form (race/race_venue.js far(): the same plan and
+     paints, ~6k triangles, 4 draw calls, a quarter of a megabyte on a phone,
+     vertex colour in place of every painted surface), built with the site's
+     ground and kept as long as that is. It is drawn whenever the site is and
+     the building is not, at any distance and altitude. The building
+     comes up BEHIND it:
+       - built in steps, a few ms a frame (buildSteps), never one long call
+       - its programs queued and its buffers uploaded while still hidden
+         (core/fxwarm.js shaderQueue / uploadSteps)
+       - then the two dissolve into each other over FADE_S (core/sight.js
+         sightFade: the far form's `ready` uniform), and back when it leaves.
+     Nothing in play stands it in one call any more, not even a body dropped
+     INSIDE the bowl with no building (a spawn at the gate, a bail-out over the
+     infield): that only doubles the frame's share until it is whole.
+
+     ?cfg_SPEEDWAY_FAR=0 (read every frame): no far form, the building pops in
+     as it used to. */
+  if (CBZ.CONFIG.SPEEDWAY_FAR == null) CBZ.CONFIG.SPEEDWAY_FAR = true;
+  const STAD = { root: null, built: null, group: null, track: null, venue: null, shown: false, infieldCols: [],
+    far: null, job: null, warm: null, cover: false, failedAt: -1e9 };
+  const READY = { value: 0 };               // sightFade: 0 = the far form whole, 1 = wholly the building's
+  const SWAP_NEVER = { value: 1e7 };        // (the far form has no distance swap: `ready` alone decides)
+  const FADE_S = 0.5;
+  const FAR_LIFT = 0.07;                    // the far form rides 7 cm up: clear of the site pad (0.04) at any angle
+  const DROP_R = 750;                       // a phone gives the building back past this (its far form takes over)
+  // a frame's share of the build, measured (world/archipelago.js's numbers:
+  // 4 ms on a phone or tablet, 6 on a desktop; twice that for a body already inside)
+  const STEP_MS = CBZ.isMobileDevice ? 4 : 6;
+
+  function buildFar(root) {
+    if (STAD.far) { STAD.far.dispose(); STAD.far = null; }
+    if (!RC || !RACE.venue || !RACE.venue.far || !root) return;
+    const F = RACE.venue.far(THREE, RC, { quality: QUALITY }), grp = F.group;
+    grp.name = "bullring-far";
+    grp.position.set(VX, FAR_LIFT, VZ); grp.rotation.y = Math.PI;
+    grp.matrixAutoUpdate = false; grp.updateMatrix();
+    grp.userData.dynamic = true;             // batch, farcull, the slice prune and the freeze leave it whole
+    if (CBZ.sightFade) for (const m of F.materials) CBZ.sightFade(m, "far", { anchor: "object", swap: SWAP_NEVER, ready: READY });
+    for (const m of grp.children) m.raycast = function () {};      // a picture: nothing aims at it or stands on it
+    root.add(grp);
+    STAD.far = F; STAD.cover = false;
+    READY.value = 0;
+  }
+  // the far form wins its ties with the building while the two dissolve into each other
+  function cover(on) {
+    if (STAD.cover === on || !STAD.far) return;
+    STAD.cover = on;
+    for (const m of STAD.far.materials) { m.polygonOffset = on; m.polygonOffsetFactor = on ? -1 : 0; m.polygonOffsetUnits = on ? -4 : 0; }
+  }
+
+  /* the building, in steps: the track, then the venue (without the race page's
+     own car park and skyline: Gang City is what is around it here) */
+  function* stadiumSteps() {
+    const track = yield* RACE.track.buildSteps(THREE, RC, { quality: QUALITY });
+    let venue = null;
+    try { venue = yield* RACE.venue.buildSteps(THREE, RC, { quality: QUALITY, surroundings: false }); }
+    finally { if (!venue) track.dispose(); }      // (given up half way: the track goes back)
+    return { track: track, venue: venue };
+  }
+  function standStadium(S) {
     const grp = new THREE.Group(); grp.name = "bullring";
     grp.position.set(VX, 0, VZ); grp.rotation.y = Math.PI;
-    STAD.track = RACE.track.build(THREE, RC, { quality: QUALITY });
-    STAD.venue = RACE.venue.build(THREE, RC, { quality: QUALITY });
+    STAD.track = S.track; STAD.venue = S.venue;
     grp.add(STAD.track.group); grp.add(STAD.venue.group);
-    // the race page's own parking lot and far skyline band are for a page
-    // with nothing around it; Gang City is what is around it here
     const sur = STAD.venue.surroundings;
     if (sur && sur.parent) sur.parent.remove(sur);
     grp.userData.dynamic = true;             // core/batch.js never bakes the bowl (it animates, and it is torn down)
+    grp.visible = false;                     // the frame decides (below): warmed and faded in, or at once
     STAD.root.add(grp);
-    STAD.group = grp; STAD.built = STAD.root;
+    STAD.group = grp; STAD.built = STAD.root; STAD.shown = false;
     STAD.venue.setLights(0, false);
     // the infield buildings are solid once they exist (the garage block has its own walls).
     // Each is drawn as a straight box square to the circuit at its s, so it is
@@ -883,6 +950,24 @@
     }
     STAD.infieldCols = myCols.slice(n0);
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    // its programs and buffers go up while it is still hidden behind the far form
+    STAD.warm = (function* () {
+      try { if (CBZ.shaderQueue) CBZ.shaderQueue(grp, { full: true }); } catch (e) {}
+      yield;
+      if (CBZ.uploadSteps) { try { yield* CBZ.uploadSteps(grp, { bytes: CBZ.isMobileDevice ? 1.5e6 : 4e6 }); } catch (e) { console.error("[speedway upload]", e); } }
+    })();
+  }
+  /* all of it, now, in one call: a studio page raising the island (no frames,
+     no player, no far form) */
+  function buildStadium() {
+    if (STAD.group) disposeStadium();        // a world rebuild made a new root: the old bowl goes with the old world
+    const it = STAD.job || stadiumSteps();
+    STAD.job = null;
+    standStadium(KIT.drain(it));
+    // (and on show now: nobody is looking at a far form from in here)
+    STAD.warm = null; READY.value = 1;
+    STAD.group.visible = true; STAD.shown = true;
+    if (STAD.far) STAD.far.group.visible = false;
   }
   function disposeStadium() {
     if (!STAD.group) return;
@@ -896,7 +981,19 @@
       if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     }
     STAD.group = null; STAD.track = null; STAD.venue = null; STAD.built = null;
-    STAD.shown = false; STAD.infieldCols = [];
+    STAD.shown = false; STAD.infieldCols = []; STAD.warm = null;
+  }
+  /* MAY THE BUILDING BE STOOD? One rule. Inside the build ring, and on a
+     phone or tablet not for an aircraft that is high or fast (a pass overhead
+     is what the far form is for: the building's megabytes and its crowd are
+     not worth it), nor from a lift or a rooftop. A desktop has no such veto:
+     the build no longer stalls anything, so it stands whenever it is in reach. */
+  function mayBuild(P, d, alt) {
+    if (d > buildR()) return false;
+    if (!CBZ.isMobileDevice) return true;
+    if (P._aircraft && (alt > 50 || (CBZ.sight && (CBZ.sight().speed || 0) > 35))) return false;
+    if (CBZ.deviceClass === "phone" && ((CBZ.liftPanel && CBZ.liftPanel.isOpen && CBZ.liftPanel.isOpen()) || (P.pos.y > 40 && !P._aircraft))) return false;
+    return true;
   }
   CBZ.onUpdate(55.5, function (dt) {
     if (!g || g.mode !== "city" || !STAD.root || !RC) return;
@@ -904,21 +1001,53 @@
     const dh = Math.min(Math.hypot(P.pos.x - VX, P.pos.z - VZ), eyeD());
     const alt = Math.max(0, (CBZ.camera ? CBZ.camera.position.y : (P.pos.y || 0)) - 60);
     const d = alt > 40 ? Math.hypot(dh, alt) : dh;
-    if (STAD.built !== STAD.root) {
-      if (d > buildR()) return;
-      // Don't drop a 355 ms synchronous stadium build while flying overhead in an aircraft
-      const maxAlt = CBZ.isMobileDevice ? 50 : 280;
-      const maxSpd = CBZ.isMobileDevice ? 35 : 90;
-      if (P._aircraft && (alt > maxAlt || (CBZ.sight && (CBZ.sight().speed || 0) > maxSpd))) return;
-      if (CBZ.deviceClass === "phone" && ((CBZ.liftPanel && CBZ.liftPanel.isOpen && CBZ.liftPanel.isOpen()) || (P.pos.y > 40 && !P._aircraft))) return;
-      buildStadium();
+    // (the far form counts only while it hangs in the world: the streamer puts it away with the site)
+    const farOn = CBZ.CONFIG.SPEEDWAY_FAR !== false && !!(STAD.far && STAD.far.group.parent);
+    const inside = dh < BUILT_R && alt < 40;       // a body in or at the bowl
+    if (STAD.group && STAD.built !== STAD.root) disposeStadium();
+    // ---- the building: stood in steps while it may be -----------------------------------
+    if (!STAD.group) {
+      if (!mayBuild(P, d, alt)) {
+        // a build in hand waits (a lift, a rooftop, a step back over the ring's edge); it is
+        // given up, and its arrays with it, only for a flight or well outside the ring
+        if (STAD.job && (P._aircraft || d > buildR() + 150)) { STAD.job.return(); STAD.job = null; }
+      } else if (!(performance.now() - STAD.failedAt < 10000)) {
+        if (!STAD.job) STAD.job = stadiumSteps();
+        const until = performance.now() + (inside ? STEP_MS * 2 : STEP_MS);
+        try {
+          let r = STAD.job.next();
+          while (!r.done && performance.now() < until) r = STAD.job.next();
+          if (r.done) { STAD.job = null; standStadium(r.value); }
+        } catch (e) {
+          // (a build that threw is over: the far form stays, and it is tried again in ten seconds, not every frame)
+          console.error("[speedway build]", e);
+          STAD.job = null; STAD.failedAt = performance.now();
+        }
+      }
     }
-    if (CBZ.deviceClass === "phone" && STAD.group && d > 750) {
-      const rs = CBZ.speedwayRaceState ? CBZ.speedwayRaceState() : null;
-      if (!rs || !rs.active) { disposeStadium(); return; }
+    // ---- which form is drawn ---------------------------------------------------------------
+    let show = false;
+    if (STAD.group) {
+      const rs = CBZ.speedwayRaceState ? CBZ.speedwayRaceState() : null, racing = !!(rs && rs.active);
+      const drop = CBZ.deviceClass === "phone" && d > DROP_R && !racing;
+      const keep = d < showR() && !drop;
+      if (STAD.warm) {
+        if (!farOn || !keep) STAD.warm = null;
+        else { let w; try { w = STAD.warm.next(); } catch (e) { w = { done: true }; } if (w.done) STAD.warm = null; }
+      }
+      const target = keep && !STAD.warm ? 1 : 0;
+      if (!farOn) READY.value = target;
+      else READY.value = Math.max(0, Math.min(1, READY.value + (target ? dt : -dt) / FADE_S));
+      if (drop && READY.value <= 0) disposeStadium();
+      else show = target === 1 || READY.value > 0;
+    } else READY.value = 0;
+    if (STAD.far) {
+      const fv = farOn && READY.value < 1;
+      if (STAD.far.group.visible !== fv) STAD.far.group.visible = fv;
+      cover(fv && show);
     }
-    const show = d < showR();
     STAD.shown = show;
+    if (!STAD.group) return;
     if (STAD.group.visible !== show) STAD.group.visible = show;
     if (!show) return;
     if (P._aircraft && d > 350) return;
@@ -933,6 +1062,14 @@
     VX, VZ, CX, CZ, toCity, toCore, yawToCity, QUALITY, SHOW_R, spec: VENUE_SPEC, tunnel: TU,
     stadium: STAD, noSpawnZone,
     ready: function () { return !!(STAD.group && STAD.built === STAD.root); },
+    /* which form is on screen, for a probe: the far form and the building, the
+       crossfade between them, the build and the warm-up in hand */
+    form: function () {
+      const F = STAD.far;
+      return { far: !!(F && F.group.visible && F.group.parent), farInWorld: !!(F && F.group.parent), building: !!STAD.shown,
+        ready: +READY.value.toFixed(2), stepping: !!STAD.job, warming: !!STAD.warm, cover: STAD.cover,
+        farStats: F ? { draws: F.stats.draws, tris: F.stats.tris, towers: F.stats.towers } : null };
+    },
     distance: function (x, z) { return Math.hypot(x - VX, z - VZ); },
     /* where a grid box is in the city: the racer's origin stands you beside yours */
     gridPose: function (slot) {

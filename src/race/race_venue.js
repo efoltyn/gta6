@@ -34,10 +34,18 @@
   const K = TR.kit;
   const { rng, canvas, tex, ltex, rgb, Mesher, Buckets, chunk, STAND, standSection, SUITES, inSuites, tunnelSpec, towerSpots, lightField, arcAt, signAtlas } = K;
 
-  const CANOPY = { back: 8.0, front: 6.2, reach: 9.0 };           // heights above the concourse; reach inward of uTop
-  const SUITE_H = 0.9 + 3.2 + 0.6 + 3.2 + 0.8;                     // fascia, glass, slab, glass, roof fascia
+  const CANOPY = { back: 8.0, front: 6.2, reach: 9.0, gap: 3 };   // heights above the concourse; reach inward of uTop; the gap left at a tower
+  const SUITE_BANDS = [[0.9, "sign"], [3.2, "glass"], [0.6, "slab"], [3.2, "glass"], [0.8, "slab"]];   // fascia, glass, slab, glass, roof fascia
+  const SUITE_H = SUITE_BANDS.reduce((a, b) => a + b[0], 0);
+  const SUITE_LEAN = 0.6;                                          // the glass leans in this much over SUITE_H
   const MAST = { stand: 20, suite: 12 };                           // mast height above the deck it stands on
   const GATE = { hw: 6, h: 6.2 };                                  // the main gate opening in the back of the main stand
+  const AISLE = { pitch: 24, hw: 0.65 };                           // a stair aisle every 24 m of mid-bowl arc
+  const LAMP = { HW: 3.6, HH: 1.9 };                               // a lamp bank's half-width and half-height
+  const HAULER = { TL: 16.2, TW: 1.3, Y0: 1.25, Y1: 4.1, gap: 3.5 };   // a transporter's trailer; the lane between it and its garage
+  const PYLON_BACK = 14;                                           // the scoring pylon stands this far behind the garages
+  const BOARD = { Y: 27, Hh: 4.6, Ww: 8.2 };                       // the video board over the infield
+  const CARE = { s: -118, u: -40 }, MEDIA = { s: 120, u: -42 };    // the care centre and the media centre
 
   /* spec: the building's outside, a pure function of core (no THREE, no DOM).
      build() draws from the same numbers. */
@@ -54,6 +62,84 @@
   }
 
   const TEAM = [0xd4202b, 0xf2b705, 0x1b4fd8, 0x111111, 0xf26a1b, 0x0f8a4a, 0xe8e8e8, 0x6a2bbd, 0x14b3c8, 0xa81b5c, 0x5a6470, 0x8bc21f].map(rgb);
+
+  /* THE BOWL'S PAINT AND ITS PLAN, read by build() and by far(): one set of
+     numbers, so the building and its stand-in cannot come apart. */
+  const NAVY = [0.13, 0.2, 0.44], RED = [0.52, 0.09, 0.09], SLATE = [0.24, 0.27, 0.32], CONC = [0.66, 0.66, 0.63], FASCIA = [0.16, 0.19, 0.25], DARK = [0.035, 0.035, 0.04];
+  function seatColour(core, s, tier) {                             // seat colours by stand
+    const f = core.wrapS(s) / core.DIMS.L;
+    if (f < 0.12 || f > 0.88) return NAVY;
+    if (f > 0.38 && f < 0.62) return tier ? NAVY : SLATE;
+    return tier ? NAVY : RED;
+  }
+  const PAINT = {
+    outer: [0.55, 0.55, 0.53],
+    suiteGlass: [[0.7, 0.57, 0.38], [0.62, 0.54, 0.41]], suiteSlab: [0.86, 0.86, 0.84], suiteRoof: [0.5, 0.5, 0.5], suiteEnd: [0.8, 0.8, 0.78],
+    canopyTop: [0.62, 0.63, 0.65], canopyUnder: [0.3, 0.31, 0.33], canopyFront: [0.85, 0.85, 0.84], canopyBack: [0.5, 0.5, 0.5],
+    mast: [0.5, 0.52, 0.55], bank: [0.16, 0.17, 0.19], lamp: [1, 0.97, 0.9],
+    gateWarm: [0.95, 0.8, 0.55], gateSlab: [0.85, 0.85, 0.83], gatePier: [0.82, 0.82, 0.8],
+    garageRoof: [0.55, 0.56, 0.58], garageBack: [0.7, 0.7, 0.68], garageFront: [0.84, 0.84, 0.82], garageAwning: [0.8, 0.8, 0.8],
+    pitStrip: [0.58, 0.58, 0.56], haulerLane: [0.22, 0.22, 0.23], haulerRoof: [0.86, 0.86, 0.85],
+    pylon: [0.08, 0.08, 0.09], pylonCrown: [0.86, 0.86, 0.84], pylonCap: [0.85, 0.12, 0.12],
+    boardMast: [0.3, 0.31, 0.33], board: [0.07, 0.07, 0.08],
+    careWall: [0.9, 0.9, 0.88], careBand: [0.75, 0.1, 0.1], careCoping: [0.8, 0.8, 0.78],
+    media: [0.62, 0.64, 0.68], mediaRoof: [0.45, 0.47, 0.5], mediaGlass: [[0.7, 0.62, 0.48], [0.55, 0.62, 0.72]],
+  };
+  /* the sponsor boards on the fascia over the fence: [s, length along s, index] */
+  function fasciaBoards(core) {
+    const L = core.DIMS.L, F = {}, n = Math.floor((L + STAND.U0 * Math.PI * 2) / 13.5), th0 = core.T.H[0], out = [];
+    let k = 0;
+    for (let s = 3; s < L - 6; s += 0.5) {
+      const arc = s + STAND.U0 * (core.frame(s, F).heading - th0);
+      if (arc < k * ((L + STAND.U0 * Math.PI * 2) / n) + 3) continue;
+      const k1 = 1 + STAND.U0 * Math.abs(core.frame(s, F).k);
+      out.push([s, 9.2 / k1, k]);
+      k++;
+    }
+    return out;
+  }
+  /* the canopies: one between each pair of towers, a gap at each tower, none over the suites: [s0, s1] */
+  function canopySpans(core, spots) {
+    const L = core.DIMS.L, F = {}, sorted = spots.map((p) => p.s).sort((a, b) => a - b), out = [];
+    for (let i = 0; i < sorted.length; i++) {
+      const a = sorted[i], b = i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + L;
+      const gapA = CANOPY.gap / (1 + STAND.uBack * core.frame(a, F).k), gapB = CANOPY.gap / (1 + STAND.uBack * core.frame(b, F).k);
+      const s0 = a + gapA, s1 = b - gapB;
+      if (inSuites(core, s0) || inSuites(core, s1) || inSuites(core, (s0 + s1) / 2)) continue;
+      out.push([s0, s1]);
+    }
+    return out;
+  }
+  /* a light tower: where its mast stands and ends, and its lamp bank's centre
+     and axes (X along the stand, Z at the aim point on the track, Y = Z x X) */
+  function towerPose(core, sp) {
+    const SEC = standSection(core, sp.s, {}), F = {}, suite = inSuites(core, sp.s);
+    const W3 = (u, y) => { core.toWorld(sp.s, u, y, F); return [F.x, F.y, F.z]; };
+    const base = suite ? SEC.yConc + SUITES.lift + SUITE_H : SEC.yConc + STAND.PARA;
+    const top = suite ? base + MAST.suite : SEC.yConc + MAST.stand;
+    const p0 = W3(sp.u, base), p1 = W3(sp.u, top);
+    const aim = W3(-1, core.surfaceY(sp.s, -1));
+    const c = W3(sp.u - 2.2, top + 1.2), neck = W3(sp.u - 2.2, top + 0.2);
+    let zx = aim[0] - c[0], zy = aim[1] - c[1], zz = aim[2] - c[2]; const zl = Math.hypot(zx, zy, zz); zx /= zl; zy /= zl; zz /= zl;
+    core.frame(sp.s, F); const xx = F.tx, xz = F.tz;
+    let yx = zy * xz - zz * 0, yy = zz * xx - zx * xz, yz = zx * 0 - zy * xx; const yl = Math.hypot(yx, yy, yz); yx /= yl; yy /= yl; yz /= yl;
+    return { base, top, p0, p1, neck, c, X: [xx, 0, xz], Y: [yx, yy, yz], Z: [zx, zy, zz] };
+  }
+  /* its 18 lamps and its halo, as quads on those axes */
+  function bankFace(TP) {
+    const c = TP.c, xx = TP.X[0], xz = TP.X[2], yx = TP.Y[0], yy = TP.Y[1], yz = TP.Y[2], zx = TP.Z[0], zy = TP.Z[1], zz = TP.Z[2];
+    const HW = LAMP.HW, HH = LAMP.HH, lamps = [];
+    const fc = [c[0] + zx * 0.32, c[1] + zy * 0.32, c[2] + zz * 0.32];
+    for (let a = 0; a < 6; a++) for (let b = 0; b < 3; b++) {
+      const ox = -HW + 0.5 + a * (2 * HW - 1) / 5, oy = -HH + 0.45 + b * (2 * HH - 0.9) / 2, r = 0.42;
+      const P = (dx, dy) => [fc[0] + xx * (ox + dx) + yx * (oy + dy), fc[1] + yy * (oy + dy), fc[2] + xz * (ox + dx) + yz * (oy + dy)];
+      lamps.push([P(-r, -r), P(r, -r), P(r, r), P(-r, r)]);
+    }
+    const hc = [fc[0] + zx * 0.6, fc[1] + zy * 0.6, fc[2] + zz * 0.6], HX = 8, HY = 4.5;
+    const Q = (dx, dy) => [hc[0] + xx * dx + yx * dy, hc[1] + yy * dy, hc[2] + xz * dx + yz * dy];
+    return { lamps, halo: [Q(-HX, -HY), Q(HX, -HY), Q(HX, HY), Q(-HX, HY)] };
+  }
+  function garageSpan(core) { const PIT = core.PIT; return [PIT.boxS(0) - PIT.boxLen / 2 - 3, PIT.boxS(PIT.boxes - 1) + PIT.boxLen / 2 + 3]; }
 
   // ---- canvases ---------------------------------------------------------------------
   function haloTex(THREE) {
@@ -100,7 +186,7 @@
   function screenCanvas(w, h) { const cv = canvas(w, h); return cv; }
 
   // =====================================================================
-  function build(THREE, core, opts) {
+  function* buildSteps(THREE, core, opts) {
     opts = opts || {};
     const hi = opts.quality !== "low";
     const D = core.DIMS, L = D.L, PIT = core.PIT;
@@ -342,7 +428,7 @@
        grille, bumper, lamps, mirrors). Local frame: x from the trailer's rear
        (x = 0, at the garage) toward the cab, z across. */
     function hauler(me, gl, sgn, f, tc, sponsor) {
-      const roof = [0.86, 0.86, 0.85], body = tc, trim = shade(tc, 0.55), TL = 16.2, TW = 1.3, Y0 = 1.25, Y1 = 4.1;
+      const roof = PAINT.haulerRoof, body = tc, trim = shade(tc, 0.55), TL = HAULER.TL, TW = HAULER.TW, Y0 = HAULER.Y0, Y1 = HAULER.Y1;
       // trailer box, roof cap, the front nose cap a shade darker
       f.box(me, TL / 2, 0, Y0, TL, 2 * TW, Y1 - Y0 - 0.06, body);
       f.box(me, TL / 2, 0, Y1 - 0.06, TL + 0.04, 2 * TW + 0.04, 0.06, roof);
@@ -438,16 +524,20 @@
     };
     const _cbzV = typeof window !== "undefined" ? window.CBZ : null;
     if (_cbzV && _cbzV.terrainFogScale) {
-      for (const mk of ["struct", "signs", "flag"]) {
+      /* the lit things too (the suites' glass, the lamps, the boards): left on
+         the plain fog they turned the fog's colour at a few hundred metres on
+         a wall that was still standing clear (a phone's fog ends at 480 m) */
+      for (const mk of ["struct", "signs", "flag", "glow", "lamps", "pylon", "jumbo"]) {
         if (M[mk]) _cbzV.terrainFogScale(M[mk], 0.10);
       }
     }
     M.lot = M.struct;
 
+    yield;
     // ---- stand samples: regular steps + aisle bands every 24 m of mid-bowl arc ------------------
     const UMID = 28, aisles = [];
-    { let arc = 0, next = 12; for (let s = 0; s < L; s += 0.5) { arc += 0.5 * (1 + UMID * core.frame(s, F).k); if (arc >= next) { aisles.push(s); next += 24; } } }
-    const aisleHalf = (s) => 0.65 / (1 + UMID * core.frame(s, F).k);
+    { let arc = 0, next = 12; for (let s = 0; s < L; s += 0.5) { arc += 0.5 * (1 + UMID * core.frame(s, F).k); if (arc >= next) { aisles.push(s); next += AISLE.pitch; } } }
+    const aisleHalf = (s) => AISLE.hw / (1 + UMID * core.frame(s, F).k);
     const pts = [];
     {
       const base = hi ? 5 : 10;
@@ -466,15 +556,9 @@
     }
     sam.push(L + sam[0]);
 
-    // seat colours by stand
-    const NAVY = [0.13, 0.2, 0.44], RED = [0.52, 0.09, 0.09], SLATE = [0.24, 0.27, 0.32], CONC = [0.66, 0.66, 0.63], FASCIA = [0.16, 0.19, 0.25], DARK = [0.035, 0.035, 0.04];
-    const seatCol = (s, tier) => {
-      const f = core.wrapS(s) / L;
-      if (f < 0.12 || f > 0.88) return NAVY;
-      if (f > 0.38 && f < 0.62) return tier ? NAVY : SLATE;
-      return tier ? NAVY : RED;
-    };
+    const seatCol = (s, tier) => seatColour(core, s, tier);
 
+    yield;
     // ---- the bowl ------------------------------------------------------------------------
     const T1 = STAND.T1, T2 = STAND.T2, TRD = STAND.TREAD, RS = STAND.RISER;
     const crowd = { x: [], y: [], z: [], yaw: [], stand: [], ph: [], look: [] };
@@ -555,7 +639,7 @@
         flat(STAND.uTop, STAND.uBack - 0.25, (c) => c.yConc, CONC);
         wall(STAND.uBack - 0.25, (c) => c.yConc, (c) => c.yConc + STAND.PARA, CONC, iw);
         flat(STAND.uBack - 0.25, STAND.uBack, (c) => c.yConc + STAND.PARA, CONC);
-        wall(STAND.uBack, () => 0, (c) => c.yConc + STAND.PARA, [0.55, 0.55, 0.53], ow);
+        wall(STAND.uBack, () => 0, (c) => c.yConc + STAND.PARA, PAINT.outer, ow);
       } else {
         const uB = STAND.uBack + SUITES.depth, uF = STAND.uTop - SUITES.overhang;
         const yF = (c) => c.yConc + SUITES.lift;
@@ -563,50 +647,47 @@
         me.quad(W3(s0, uF, yF(secA)), W3(s1, uF, yF(secB)), W3(s1, uB, yF(secB)), W3(s0, uB, yF(secA)), [0.4, 0.4, 0.42], [0, -1, 0]);   // soffit
         // glass storeys (lit rooms) with the slab between and the roof fascia
         const gl = B.get("glow"), sg = B.get("signs");
-        let y = 0; const lean = 0.6;
+        let y = 0; const lean = SUITE_LEAN;
         const band = (h, kind) => {
           const ya = (c) => yF(c) + y, yb = (c) => yF(c) + y + h, la = lean * y / SUITE_H, lb = lean * (y + h) / SUITE_H;
           const off = kind === "sign" ? 0.09 : 0;
           const a = W3(s0, uF - la - off, ya(secA)), b = W3(s1, uF - la - off, ya(secB)), c = W3(s1, uF - lb - off, yb(secB)), d = W3(s0, uF - lb - off, yb(secA));
-          if (kind === "glass") gl.quad(a, b, c, d, y < 3 ? [0.7, 0.57, 0.38] : [0.62, 0.54, 0.41], iw);
+          if (kind === "glass") gl.quad(a, b, c, d, PAINT.suiteGlass[y < 3 ? 0 : 1], iw);
           else if (kind === "sign") { const r = signs.sponsorsWide[(Math.floor(core.wrapS(sm + 400) / 26)) % 4], f0 = ((core.wrapS(s0 + 400)) % 26) / 26, f1 = f0 + (s1 - s0) / 26; sg.quad(a, b, c, d, white, iw, signs.uvBL(r, 1 - f0, Math.max(0, 1 - f1))); }
-          else me.quad(a, b, c, d, [0.86, 0.86, 0.84], iw);
+          else me.quad(a, b, c, d, PAINT.suiteSlab, iw);
           y += h;
         };
-        band(0.9, "sign"); band(3.2, "glass"); band(0.6, "slab"); band(3.2, "glass"); band(0.8, "slab");
+        for (const bd of SUITE_BANDS) band(bd[0], bd[1]);
         const yR = (c) => yF(c) + SUITE_H;
-        me.quad(W3(s0, uF - lean, yR(secA)), W3(s1, uF - lean, yR(secB)), W3(s1, uB, yR(secB)), W3(s0, uB, yR(secA)), [0.5, 0.5, 0.5], up);
-        wall(uB, Math.abs(core.ds(0, sm)) < GATE.hw ? () => GATE.h : () => 0, yR, [0.55, 0.55, 0.53], ow);
+        me.quad(W3(s0, uF - lean, yR(secA)), W3(s1, uF - lean, yR(secB)), W3(s1, uB, yR(secB)), W3(s0, uB, yR(secA)), PAINT.suiteRoof, up);
+        wall(uB, Math.abs(core.ds(0, sm)) < GATE.hw ? () => GATE.h : () => 0, yR, PAINT.outer, ow);
         // mullions at the segment edges
         if (hi) me.beam(W3(s0, uF - 0.05, yF(secA) + 0.9), W3(s0, uF - lean - 0.05, yR(secA) - 0.8), 0.06, [0.2, 0.21, 0.23]);
       }
+      if ((i & 7) === 7) yield;
     }
     // suite block ends
     for (const se of [SUITES.s0, SUITES.s1]) {
       standSection(core, se, SEC); const t = tan(se), sg = se < 0 ? -1 : 1, me = Sat(se, 40);
       const face = [t[0] * sg, 0, t[2] * sg], uB = STAND.uBack + SUITES.depth, uF = STAND.uTop - SUITES.overhang;
       const yF = SEC.yConc + SUITES.lift, yR = yF + SUITE_H;
-      me.quad(W3(se, uF, yF), W3(se, uB, yF), W3(se, uB, yR), W3(se, uF - 0.6, yR), [0.8, 0.8, 0.78], face);
-      me.quad(W3(se, STAND.uBack, 0), W3(se, uB, 0), W3(se, uB, SEC.yConc), W3(se, STAND.uBack, SEC.yConc), [0.55, 0.55, 0.53], face);
+      me.quad(W3(se, uF, yF), W3(se, uB, yF), W3(se, uB, yR), W3(se, uF - SUITE_LEAN, yR), PAINT.suiteEnd, face);
+      me.quad(W3(se, STAND.uBack, 0), W3(se, uB, 0), W3(se, uB, SEC.yConc), W3(se, STAND.uBack, SEC.yConc), PAINT.outer, face);
     }
 
+    yield;
     // ---- fascia sponsor band over the fence, vomitories -------------------------------------------
     {
-      const sg = B.get("signs"), n = Math.floor((L + STAND.U0 * Math.PI * 2) / 13.5);
-      const th0 = core.T.H[0];
-      let k = 0;
-      for (let s = 3; s < L - 6; s += 0.5) {
-        const arc = s + STAND.U0 * (core.frame(s, F).heading - th0);
-        if (arc < k * ((L + STAND.U0 * Math.PI * 2) / n) + 3) continue;
+      const sg = B.get("signs");
+      for (const [s, len, k] of fasciaBoards(core)) {
         // a 9.2 m board starting at s, in 3 pieces so it follows the curve
-        const k1 = 1 + STAND.U0 * Math.abs(core.frame(s, F).k), len = 9.2 / k1, r = signs.sponsors[k % 8];
+        const r = signs.sponsors[k % 8];
         for (let j = 0; j < 3; j++) {
           const a = s + len * j / 3, b = s + len * (j + 1) / 3;
           standSection(core, a, secA); standSection(core, b, secB);
           const u = STAND.U0 - 0.27;
           sg.quad(W3(a, u, secA.wallTop + 0.7), W3(b, u, secB.wallTop + 0.7), W3(b, u, secB.wallTop + 3.0), W3(a, u, secA.wallTop + 3.0), white, inw((a + b) / 2), signs.uvBL(r, 1 - j / 3, 1 - (j + 1) / 3));
         }
-        k++;
       }
       // voms: dark portals in the vom wall, midway between every other pair of aisles
       for (let i = 0; i < aisles.length; i += 2) {
@@ -618,14 +699,10 @@
       }
     }
 
+    yield;
     // ---- canopies between the towers (not over the suites) --------------------------------------
     {
-      const sorted = spots.map((p) => p.s).sort((a, b) => a - b);
-      for (let i = 0; i < sorted.length; i++) {
-        const a = sorted[i], b = i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + L;
-        const gapA = 3 / (1 + STAND.uBack * core.frame(a, F).k), gapB = 3 / (1 + STAND.uBack * core.frame(b, F).k);
-        const s0 = a + gapA, s1 = b - gapB;
-        if (inSuites(core, s0) || inSuites(core, s1) || inSuites(core, (s0 + s1) / 2)) continue;
+      for (const [s0, s1] of canopySpans(core, spots)) {
         const n = Math.max(2, Math.ceil((s1 - s0) / (hi ? 4 : 8)));
         const uB = STAND.uBack - 0.1, uF = STAND.uTop - CANOPY.reach;
         for (let j = 0; j < n; j++) {
@@ -633,10 +710,10 @@
           standSection(core, sa, secA); standSection(core, sb, secB);
           const me = Sat((sa + sb) / 2, 30);
           const bA = secA.yConc + CANOPY.back, bB = secB.yConc + CANOPY.back, fA = secA.yConc + CANOPY.front, fB = secB.yConc + CANOPY.front;
-          me.quad(W3(sa, uF, fA + 0.35), W3(sb, uF, fB + 0.35), W3(sb, uB, bB + 0.35), W3(sa, uB, bA + 0.35), [0.62, 0.63, 0.65], up);
-          me.quad(W3(sa, uF, fA), W3(sb, uF, fB), W3(sb, uB, bB), W3(sa, uB, bA), [0.3, 0.31, 0.33], [0, -1, 0]);
-          me.quad(W3(sa, uF, fA), W3(sb, uF, fB), W3(sb, uF, fB + 0.35), W3(sa, uF, fA + 0.35), [0.85, 0.85, 0.84], inw(sa));
-          me.quad(W3(sa, uB, bA), W3(sb, uB, bB), W3(sb, uB, bB + 0.35), W3(sa, uB, bA + 0.35), [0.5, 0.5, 0.5], nrm(sa));
+          me.quad(W3(sa, uF, fA + 0.35), W3(sb, uF, fB + 0.35), W3(sb, uB, bB + 0.35), W3(sa, uB, bA + 0.35), PAINT.canopyTop, up);
+          me.quad(W3(sa, uF, fA), W3(sb, uF, fB), W3(sb, uB, bB), W3(sa, uB, bA), PAINT.canopyUnder, [0, -1, 0]);
+          me.quad(W3(sa, uF, fA), W3(sb, uF, fB), W3(sb, uF, fB + 0.35), W3(sa, uF, fA + 0.35), PAINT.canopyFront, inw(sa));
+          me.quad(W3(sa, uB, bA), W3(sb, uB, bB), W3(sb, uB, bB + 0.35), W3(sa, uB, bA + 0.35), PAINT.canopyBack, nrm(sa));
           // a rear column + a cantilever rafter every other piece
           if (j % 2 === 0) {
             me.beam(W3(sa, STAND.uBack - 0.5, secA.yConc + STAND.PARA), W3(sa, STAND.uBack - 0.5, bA), 0.18, [0.45, 0.47, 0.5]);
@@ -646,56 +723,41 @@
       }
     }
 
+    yield;
     // ---- light towers: masts, lamp banks, halos --------------------------------------------------
     const gl = B.get("glow"), halo = B.get("halo");
     for (const sp of spots) {
-      standSection(core, sp.s, SEC);
-      const suite = inSuites(core, sp.s);
-      const base = suite ? SEC.yConc + SUITES.lift + SUITE_H : SEC.yConc + STAND.PARA;
-      const top = suite ? base + MAST.suite : SEC.yConc + MAST.stand;
-      const p0 = W3(sp.s, sp.u, base), p1 = W3(sp.s, sp.u, top), me = S(p0[0], p0[2]);
-      me.beam(p0, p1, 0.42, [0.5, 0.52, 0.55]);
-      if (hi) { const q = W3(sp.s, sp.u - 1.4, base); me.beam(q, W3(sp.s, sp.u, base + (top - base) * 0.45), 0.12, [0.5, 0.52, 0.55]); }
+      const TP = towerPose(core, sp), base = TP.base, top = TP.top, p0 = TP.p0, p1 = TP.p1, me = S(p0[0], p0[2]);
+      me.beam(p0, p1, 0.42, PAINT.mast);
+      if (hi) { const q = W3(sp.s, sp.u - 1.4, base); me.beam(q, W3(sp.s, sp.u, base + (top - base) * 0.45), 0.12, PAINT.mast); }
       // the bank: faces the aim point on the track
-      const aim = W3(sp.s, -1, core.surfaceY(sp.s, -1));
-      const c = W3(sp.s, sp.u - 2.2, top + 1.2);
-      me.beam(p1, W3(sp.s, sp.u - 2.2, top + 0.2), 0.2, [0.5, 0.52, 0.55]);
-      let zx = aim[0] - c[0], zy = aim[1] - c[1], zz = aim[2] - c[2]; const zl = Math.hypot(zx, zy, zz); zx /= zl; zy /= zl; zz /= zl;
-      const t = tan(sp.s); let xx = t[0], xz = t[2];
-      // Y = Z x X
-      let yx = zy * xz - zz * 0, yy = zz * xx - zx * xz, yz = zx * 0 - zy * xx; const yl = Math.hypot(yx, yy, yz); yx /= yl; yy /= yl; yz /= yl;
-      const HW = 3.6, HH = 1.9;
-      me.boxv(c, [xx * HW, 0, xz * HW], [yx * HH, yy * HH, yz * HH], [zx * 0.3, zy * 0.3, zz * 0.3], [0.16, 0.17, 0.19]);
-      const fc = [c[0] + zx * 0.32, c[1] + zy * 0.32, c[2] + zz * 0.32];
-      const face = [zx, zy, zz];
-      for (let a = 0; a < 6; a++) for (let b = 0; b < 3; b++) {
-        const ox = -HW + 0.5 + a * (2 * HW - 1) / 5, oy = -HH + 0.45 + b * (2 * HH - 0.9) / 2, r = 0.42;
-        const P = (dx, dy) => [fc[0] + xx * (ox + dx) + yx * (oy + dy), fc[1] + yy * (oy + dy), fc[2] + xz * (ox + dx) + yz * (oy + dy)];
-        gl.quad(P(-r, -r), P(r, -r), P(r, r), P(-r, r), [1, 0.97, 0.9], face);
-      }
-      const hc = [fc[0] + zx * 0.6, fc[1] + zy * 0.6, fc[2] + zz * 0.6], HX = 8, HY = 4.5;
-      const Q = (dx, dy) => [hc[0] + xx * dx + yx * dy, hc[1] + yy * dy, hc[2] + xz * dx + yz * dy];
-      halo.quad(Q(-HX, -HY), Q(HX, -HY), Q(HX, HY), Q(-HX, HY), white, face, [0, 0, 1, 0, 1, 1, 0, 1]);
+      me.beam(p1, TP.neck, 0.2, PAINT.mast);
+      const HW = LAMP.HW, HH = LAMP.HH, X = TP.X, Y = TP.Y, Z = TP.Z;
+      me.boxv(TP.c, [X[0] * HW, 0, X[2] * HW], [Y[0] * HH, Y[1] * HH, Y[2] * HH], [Z[0] * 0.3, Z[1] * 0.3, Z[2] * 0.3], PAINT.bank);
+      const BF = bankFace(TP);
+      for (const q of BF.lamps) gl.quad(q[0], q[1], q[2], q[3], PAINT.lamp, Z);
+      halo.quad(BF.halo[0], BF.halo[1], BF.halo[2], BF.halo[3], white, Z, [0, 0, 1, 0, 1, 1, 0, 1]);
     }
 
+    yield;
     // ---- main gate: a lit portal in the back of the main grandstand --------------------------------
     {
       const s = 0, uO = SP.outerU(0), me = Sat(0, uO), ow = nrm(0), t = tan(0);
       const Wd = GATE.hw * 2, Hd = GATE.h, off = (ds, du, y) => { core.frame(s, F2); return [F2.x + F2.tx * ds + F2.nx * du, y, F2.z + F2.tz * ds + F2.nz * du]; };
       // recess back (warm light) round the mouth of the drivers' tunnel, side jambs, lintel
       {
-        const TU = SP.tunnel, m0 = TU.x - TU.hw, m1 = TU.x + TU.hw, mh = TU.clear, warm = [0.95, 0.8, 0.55];
+        const TU = SP.tunnel, m0 = TU.x - TU.hw, m1 = TU.x + TU.hw, mh = TU.clear, warm = PAINT.gateWarm;
         gl.quad(off(-Wd / 2, uO - 1.5, 0.02), off(m0, uO - 1.5, 0.02), off(m0, uO - 1.5, Hd), off(-Wd / 2, uO - 1.5, Hd), warm, ow);
         gl.quad(off(m1, uO - 1.5, 0.02), off(Wd / 2, uO - 1.5, 0.02), off(Wd / 2, uO - 1.5, Hd), off(m1, uO - 1.5, Hd), warm, ow);
         gl.quad(off(m0, uO - 1.5, mh), off(m1, uO - 1.5, mh), off(m1, uO - 1.5, Hd), off(m0, uO - 1.5, Hd), warm, ow);
       }
       for (const sg of [-1, 1]) {
         me.quad(off(sg * Wd / 2, uO - 1.5, 0), off(sg * Wd / 2, uO + 0.05, 0), off(sg * Wd / 2, uO + 0.05, Hd), off(sg * Wd / 2, uO - 1.5, Hd), [0.3, 0.3, 0.32], [-t[0] * sg, 0, -t[2] * sg]);
-        me.box(...off(sg * (Wd / 2 + 0.7), uO + 0.5, 0), 1.4, Hd + 2.4, 1.2, core.frame(0, F2).yaw, [0.82, 0.82, 0.8]);
+        me.box(...off(sg * (Wd / 2 + 0.7), uO + 0.5, 0), 1.4, Hd + 2.4, 1.2, core.frame(0, F2).yaw, PAINT.gatePier);
       }
       me.quad(off(-Wd / 2, uO - 1.5, Hd), off(Wd / 2, uO - 1.5, Hd), off(Wd / 2, uO + 0.05, Hd), off(-Wd / 2, uO + 0.05, Hd), [0.3, 0.3, 0.32], [0, -1, 0]);
       // a canopy slab out over the plaza with a light strip under it
-      me.box(...off(0, uO + 3.2, Hd + 0.3), 6.4, 0.6, Wd + 5, core.frame(0, F2).yaw, [0.85, 0.85, 0.83]);
+      me.box(...off(0, uO + 3.2, Hd + 0.3), 6.4, 0.6, Wd + 5, core.frame(0, F2).yaw, PAINT.gateSlab);
       gl.quad(off(-Wd / 2, uO + 0.6, Hd + 0.28), off(Wd / 2, uO + 0.6, Hd + 0.28), off(Wd / 2, uO + 5.8, Hd + 0.28), off(-Wd / 2, uO + 5.8, Hd + 0.28), [1, 0.93, 0.8], [0, -1, 0]);
       // turnstile posts (none across the tunnel mouth: that lane is the way in)
       for (let i = 0; i < 8; i++) {
@@ -708,6 +770,7 @@
       pz.quad(off(-22, uO, 0.03), off(22, uO, 0.03), off(22, uO + 24, 0.03), off(-22, uO + 24, 0.03), [0.62, 0.61, 0.58], up);
     }
 
+    yield;
     // ---- the drivers' tunnel: gate → ramp → under the track → stairs up into garage bay 7 --------------
     {
       const TU = SP.tunnel, me = B.get("struct#tun", { lit: null }), gl = B.get("glow"), hw = TU.hw;
@@ -759,6 +822,7 @@
       post(0, u0 + 0.05);
     }
 
+    yield;
     // ---- start/finish gantry + start lights + flag stand ----------------------------------------------
     const lampQuads = [];
     const lampMe = new Mesher({});
@@ -817,24 +881,25 @@
       group.add(flagMesh);
     }
 
+    yield;
     // ---- infield: garages, war wagons, haulers, pylon, video board, care + media, flag poles --------------
     const infield = []; let bays = 0;                                          // footprints for the check: [s, u, halfLenS, halfW]
     {
-      const g0 = PIT.boxS(0) - PIT.boxLen / 2 - 3, g1 = PIT.boxS(PIT.boxes - 1) + PIT.boxLen / 2 + 3;
-      const uF = PIT.u - PIT.w / 2 - 0.6, uB = uF - 9, H = 5.2;
+      const GS = garageSpan(core), g0 = GS[0], g1 = GS[1];
+      const uF = SP.tunnel.garage.uF, uB = SP.tunnel.garage.uB, H = SP.tunnel.garage.H;
       infield.push([(g0 + g1) / 2, (uF + uB) / 2, (g1 - g0) / 2, (uF - uB) / 2]);
       const step = 3;
       for (let s = g0; s < g1 - 0.01; s += step) {
         const s1 = Math.min(g1, s + step), me = Sat(s, uF);
-        me.quad(W3(s, uB, H), W3(s1, uB, H), W3(s1, uF, H), W3(s, uF, H), [0.55, 0.56, 0.58], up);
-        me.quad(W3(s, uB, 0), W3(s1, uB, 0), W3(s1, uB, H), W3(s, uB, H), [0.7, 0.7, 0.68], inw(s));
+        me.quad(W3(s, uB, H), W3(s1, uB, H), W3(s1, uF, H), W3(s, uF, H), PAINT.garageRoof, up);
+        me.quad(W3(s, uB, 0), W3(s1, uB, 0), W3(s1, uB, H), W3(s, uB, H), PAINT.garageBack, inw(s));
         me.quad(W3(s, uF, H - 1.2), W3(s1, uF, H - 1.2), W3(s1, uF, H), W3(s, uF, H), [0.88, 0.88, 0.86], nrm(s));
         // the pit-side canopy
-        me.quad(W3(s, uF, H - 0.9), W3(s1, uF, H - 0.9), W3(s1, uF + 2.6, H - 0.7), W3(s, uF + 2.6, H - 0.7), [0.8, 0.8, 0.8], up);
+        me.quad(W3(s, uF, H - 0.9), W3(s1, uF, H - 0.9), W3(s1, uF + 2.6, H - 0.7), W3(s, uF + 2.6, H - 0.7), PAINT.garageAwning, up);
         me.quad(W3(s, uF, H - 0.95), W3(s1, uF, H - 0.95), W3(s1, uF + 2.6, H - 0.75), W3(s, uF + 2.6, H - 0.75), [0.35, 0.35, 0.36], [0, -1, 0]);
       }
-      for (const se of [g0, g1]) { const sg = se < 0 ? -1 : 1, t = tan(se); Sat(se, uF).quad(W3(se, uB, 0), W3(se, uF, 0), W3(se, uF, H), W3(se, uB, H), [0.7, 0.7, 0.68], [t[0] * sg, 0, t[2] * sg]); }
-      for (const [a, b] of [[g0, PIT.boxS(0) - PIT.boxLen / 2], [PIT.boxS(PIT.boxes - 1) + PIT.boxLen / 2, g1]]) Sat(a, uF).quad(W3(a, uF, 0), W3(b, uF, 0), W3(b, uF, 4.0), W3(a, uF, 4.0), [0.84, 0.84, 0.82], nrm(a));
+      for (const se of [g0, g1]) { const sg = se < 0 ? -1 : 1, t = tan(se); Sat(se, uF).quad(W3(se, uB, 0), W3(se, uF, 0), W3(se, uF, H), W3(se, uB, H), PAINT.garageBack, [t[0] * sg, 0, t[2] * sg]); }
+      for (const [a, b] of [[g0, PIT.boxS(0) - PIT.boxLen / 2], [PIT.boxS(PIT.boxes - 1) + PIT.boxLen / 2, g1]]) Sat(a, uF).quad(W3(a, uF, 0), W3(b, uF, 0), W3(b, uF, 4.0), W3(a, uF, 4.0), PAINT.garageFront, nrm(a));
       /* bays: every pit box has its garage stall behind it, a real room seen
          through the open roller door: floor, walls, ceiling and lamps, the
          rolled-up door on its drum and guide rails, the team's tool chests,
@@ -854,11 +919,12 @@
         warWagon(Sat(s, wu), gl, B.get("signs"), LFs(s, wu), tc, signs.sponsors[b % 8]);
         infield.push([s, wu, 1.75, 0.7]);
         bays++;
+        yield;
       }
       // the paved strip behind the pit wall the wagons stand on
       for (let s0 = PIT.s0 - 6; s0 < PIT.s1 + 6 - 0.01; s0 += 3) {
         const s1 = Math.min(PIT.s1 + 6, s0 + 3), u0 = PIT.wallU + 0.3, u1 = D.APRON_IN - 0.05;
-        Sat(s0, u0).quad(W3(s0, u0, 0.025), W3(s1, u0, 0.025), W3(s1, u1, 0.025), W3(s0, u1, 0.025), [0.58, 0.58, 0.56], up);
+        Sat(s0, u0).quad(W3(s0, u0, 0.025), W3(s1, u0, 0.025), W3(s1, u1, 0.025), W3(s0, u1, 0.025), PAINT.pitStrip, up);
       }
       /* THE PASS-THROUGH BAY: where the drivers' tunnel comes up. A lit room the
          depth of the block: concrete floor with the stairwell cut out of it,
@@ -897,23 +963,24 @@
          behind the pass-through bay: the scoring pylon stands there. */
       for (let b = 0; b < PIT.boxes; b++) {
         if (b === SP.tunnel.bay) continue;
-        const s = PIT.boxS(b), u0 = uB - 3.5, tc = TEAM[b % TEAM.length];
+        const s = PIT.boxS(b), u0 = uB - HAULER.gap, tc = TEAM[b % TEAM.length];
         core.frame(s, F2); const X = [-F2.nx, 0, -F2.nz], Z = [F2.tx, 0, F2.tz];
         core.toWorld(s, u0, 0, F);
         hauler(Sat(s, u0 - 10), gl, B.get("signs"), LF([F.x, 0, F.z], X, Z), tc, signs.sponsors[b % 8]);
         infield.push([s, u0 - 11.3, 1.45, 11.45]);
+        yield;
       }
       // the hauler lane behind the garages: asphalt
       for (let s0 = PIT.boxS(0) - 9; s0 < PIT.boxS(PIT.boxes - 1) + 9 - 0.01; s0 += 4) {
         const s1 = Math.min(PIT.boxS(PIT.boxes - 1) + 9, s0 + 4);
-        Sat(s0, uB - 10).quad(W3(s0, uB - 0.05, 0.015), W3(s1, uB - 0.05, 0.015), W3(s1, uB - 27.5, 0.015), W3(s0, uB - 27.5, 0.015), [0.22, 0.22, 0.23], up);
+        Sat(s0, uB - 10).quad(W3(s0, uB - 0.05, 0.015), W3(s1, uB - 0.05, 0.015), W3(s1, uB - 27.5, 0.015), W3(s0, uB - 27.5, 0.015), PAINT.haulerLane, up);
       }
       /* the scoring pylon, behind the pass-through bay where it reads from every
          seat: a concrete plinth with a service door, an open steel base frame
          with a caged ladder, the screen cabinet with framed faces, a crown with
          the sponsor and a red cap, an aircraft light on top */
       {
-        const s = PIT.boxS(SP.tunnel.bay), u = uB - 14, p = W3(s, u, 0), n = nrm(s), t = tan(s);
+        const s = PIT.boxS(SP.tunnel.bay), u = uB - PYLON_BACK, p = W3(s, u, 0), n = nrm(s), t = tan(s);
         const f = LFs(s, u), me = S(p[0], p[2]), CON = [0.62, 0.62, 0.6];
         f.box(me, 0, 0, 0, 5.0, 2.6, 1.2, CON);
         f.box(me, 0, -1.31, 0.05, 0.9, 0.03, 1.0, STEEL);
@@ -925,14 +992,14 @@
         for (let y = 1.5; y < 7.6; y += 0.6) f.beam(me, -0.25, -0.85, y, 0.25, -0.85, y, 0.018, ALU);
         if (hi) for (let y = 3.0; y < 7.6; y += 1.2) { f.beam(me, -0.4, -0.85, y, -0.4, -1.35, y, 0.02, ALU); f.beam(me, 0.4, -0.85, y, 0.4, -1.35, y, 0.02, ALU); f.beam(me, -0.4, -1.35, y, 0.4, -1.35, y, 0.02, ALU); }
         // the cabinet and the frames round its two screens
-        f.box(me, 0, 0, 7.5, 4.2, 1.4, 25, [0.08, 0.08, 0.09]);
+        f.box(me, 0, 0, 7.5, 4.2, 1.4, 25, PAINT.pylon);
         for (const z of [-0.74, 0.74]) {
           f.box(me, -1.92, z, 7.85, 0.12, 0.08, 24.3, ALU); f.box(me, 1.92, z, 7.85, 0.12, 0.08, 24.3, ALU);
           f.box(me, 0, z, 7.85, 3.96, 0.08, 0.12, ALU); f.box(me, 0, z, 32.03, 3.96, 0.08, 0.12, ALU);
         }
         // crown: a deeper box with the sponsor both ways, the red cap, the light
-        f.box(me, 0, 0, 32.5, 4.6, 1.8, 2.2, [0.86, 0.86, 0.84]);
-        f.box(me, 0, 0, 34.7, 4.8, 2.0, 0.3, [0.85, 0.12, 0.12]);
+        f.box(me, 0, 0, 32.5, 4.6, 1.8, 2.2, PAINT.pylonCrown);
+        f.box(me, 0, 0, 34.7, 4.8, 2.0, 0.3, PAINT.pylonCap);
         const sgm = B.get("signs"), r = signs.sponsorsWide[2] || signs.sponsorsWide[0];
         for (const z of [-1, 1]) f.quad(sgm, [-2.2, z * 0.905, 32.7], [2.2, z * 0.905, 32.7], [2.2, z * 0.905, 34.5], [-2.2, z * 0.905, 34.5], white, [0, 0, z], z > 0 ? signs.uvBL(r, 1, 0) : signs.uvBL(r));
         f.beam(me, 0, 0, 35, 0, 0, 36.2, 0.05, STEEL);
@@ -948,10 +1015,10 @@
       }
       // the video board: four-sided, hung high on a mast at the infield centre
       {
-        const me = S(0, 0), jm = new Mesher({}), Y = 27, Hh = 4.6, Ww = 8.2;
-        me.beam([0, 0, 0], [0, Y - Hh, 0], 0.9, [0.3, 0.31, 0.33]);
+        const me = S(0, 0), jm = new Mesher({}), Y = BOARD.Y, Hh = BOARD.Hh, Ww = BOARD.Ww;
+        me.beam([0, 0, 0], [0, Y - Hh, 0], 0.9, PAINT.boardMast);
         me.box(0, 0, 0, 3.4, 0.6, 3.4, 0, [0.5, 0.5, 0.5]);
-        me.box(0, Y - Hh - 0.3, 0, 2 * Ww + 0.6, 2 * Hh + 1.1, 2 * Ww + 0.6, 0, [0.07, 0.07, 0.08]);
+        me.box(0, Y - Hh - 0.3, 0, 2 * Ww + 0.6, 2 * Hh + 1.1, 2 * Ww + 0.6, 0, PAINT.board);
         for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const c = [d[0] * (Ww + 0.32), Y, d[1] * (Ww + 0.32)], r = [-d[1], 0, d[0]];
           const rr = [-r[0], 0, -r[2]];                             // right as seen by the viewer = up x d
@@ -965,11 +1032,11 @@
          the red cross, roof plant behind a parapet; the ambulance parked
          nose-out at the bay, ready for the track */
       {
-        const s = -118, u = -40, f = LFs(s, u), me = Sat(s, u), WH = [0.9, 0.9, 0.88], RED = [0.75, 0.1, 0.1], GLS = [0.12, 0.16, 0.2];
+        const s = CARE.s, u = CARE.u, f = LFs(s, u), me = Sat(s, u), WH = PAINT.careWall, RED = PAINT.careBand, GLS = [0.12, 0.16, 0.2];
         f.box(me, 0, 0, 0, 20.4, 10.4, 0.25, [0.6, 0.6, 0.58]);                                    // slab
         f.box(me, 0, 0, 0.25, 20, 10, 3.75, WH);
         f.box(me, 0, 0, 4.0, 20.1, 10.1, 0.5, RED);                                                  // red band / parapet
-        f.box(me, 0, 0, 4.5, 20.1, 10.1, 0.12, [0.8, 0.8, 0.78]);                                    // coping
+        f.box(me, 0, 0, 4.5, 20.1, 10.1, 0.12, PAINT.careCoping);                                    // coping
         // a window band on the front and the back: glass set in, sill, head, mullions
         for (const zs of [-1, 1]) for (let k = 0; k < 4; k++) {
           const x = -8 + k * 2.6 + (zs > 0 ? 6.6 : 0); if (zs > 0 && x > 8.5) continue;
@@ -1006,13 +1073,13 @@
          an outside stair to the roof, an entrance canopy, satellite dishes on
          the roof behind a rail; the flag poles out front */
       {
-        const s = 120, u = -42, f = LFs(s, u), me = Sat(s, u), CL = [0.62, 0.64, 0.68], MUL = [0.28, 0.3, 0.33];
+        const s = MEDIA.s, u = MEDIA.u, f = LFs(s, u), me = Sat(s, u), CL = PAINT.media, MUL = [0.28, 0.3, 0.33];
         f.box(me, 0, 0, 0, 26.4, 11.4, 0.25, [0.6, 0.6, 0.58]);
         f.box(me, 0, -0.4, 0.25, 26, 10.2, 7.35, CL);
-        f.box(me, 0, 0, 7.6, 26.3, 11.3, 0.5, [0.45, 0.47, 0.5]);                                  // roof slab + fascia
+        f.box(me, 0, 0, 7.6, 26.3, 11.3, 0.5, PAINT.mediaRoof);                                  // roof slab + fascia
         // curtain wall: lit glass per floor, mullions every 1.6 m, a spandrel band between
         for (const [y0, y1] of [[0.55, 3.45], [4.35, 7.35]]) {
-          gl.quad(f.P(-12.8, 4.71, y0), f.P(12.8, 4.71, y0), f.P(12.8, 4.71, y1), f.P(-12.8, 4.71, y1), y0 < 1 ? [0.7, 0.62, 0.48] : [0.55, 0.62, 0.72], f.V(0, 0, 1));
+          gl.quad(f.P(-12.8, 4.71, y0), f.P(12.8, 4.71, y0), f.P(12.8, 4.71, y1), f.P(-12.8, 4.71, y1), PAINT.mediaGlass[y0 < 1 ? 0 : 1], f.V(0, 0, 1));
           for (let x = -12.8; x <= 12.81; x += 1.6) f.box(me, x, 4.78, y0, 0.08, 0.14, y1 - y0, MUL);
           f.box(me, 0, 4.78, y0 - 0.06, 25.8, 0.16, 0.08, MUL); f.box(me, 0, 4.78, y1, 25.8, 0.16, 0.08, MUL);
         }
@@ -1054,9 +1121,10 @@
       }
     }
 
+    yield;
     // ---- surroundings: the lot ring, parked cars, lamp posts, the far skyline ------------------------
     let bbox = null;
-    {
+    if (opts.surroundings !== false) {
       const lot = BO.get("lot"), n = hi ? 180 : 90, XR = 205, ZR = 182;
       const ring = [], asph = [0.19, 0.19, 0.2];
       for (let i = 0; i < n; i++) {
@@ -1121,6 +1189,7 @@
       surroundings.add(sky);
     }
 
+    yield;
     // ---- the crowd: a group of the one crowd store (entities/crowdstore.js) under the venue group
     // every fan in the stands is a row: drawn by the store (re-cut on camera
     // moves, the GPU animates between), hit and counted by its damage path.
@@ -1164,15 +1233,17 @@
       crowdG.markDirty();
     }
 
+    yield;
     // ---- emit the merged meshes ------------------------------------------------------------------
-    B.emit(THREE, group, M);
-    BO.emit(THREE, surroundings, M);
+    yield* B.emitSteps(THREE, group, M);
+    yield* BO.emitSteps(THREE, surroundings, M);
     const lampGeo = lampMe.geometry(THREE);
     lampGeo.attributes.color.setUsage(THREE.DynamicDrawUsage);
     const lampMesh = new THREE.Mesh(lampGeo, M.lamps); lampMesh.name = "startlights"; lampMesh.matrixAutoUpdate = false; lampMesh.updateMatrix();
     group.add(lampMesh);
     group.traverse((o) => { if (o.name === "halo") o.renderOrder = 3; });
 
+    yield;
     // ---- the live bits ---------------------------------------------------------------------------
     const L_OFF = [0.07, 0.015, 0.015], L_RED = [1.0, 0.07, 0.04], L_GREEN = [0.12, 1.0, 0.25];
     function setLights(n, green) {
@@ -1242,6 +1313,7 @@
       if (!jumboManual && state.leaderNumber != null && state.leaderNumber !== leaderKey) { leaderKey = state.leaderNumber; drawJumbo(state.leaderNumber ? String(state.leaderNumber) : ""); }
     }
 
+    yield;
     // ---- anchors (camera spots) ------------------------------------------------------------------
     const anchors = [];
     const A = (name, s, u, y, ls, lu, ly) => { const p = W3(s, u, y), q = W3(ls, lu, ly); anchors.push({ name, x: p[0], y: p[1], z: p[2], lookAt: { x: q[0], y: q[1], z: q[2] } }); };
@@ -1261,6 +1333,7 @@
       anchors.push({ name: "blimp", x: 0, y: 190, z: 250, lookAt: { x: 0, y: 0, z: -10 } });
     }
 
+    yield;
     // ---- bbox (without the horizon band) ------------------------------------------------------------
     {
       const b = new THREE.Box3(), tmp = new THREE.Box3();
@@ -1298,7 +1371,299 @@
     };
   }
 
-  const api = { build, spec, CANOPY, SUITE_H };
+  function build(THREE, core, opts) { return K.drain(buildSteps(THREE, core, opts)); }
+
+  // =====================================================================
+  // FAR: the whole place in a few thousand triangles
+  // =====================================================================
+  /* far(THREE, core, {quality}) -> { group, materials, stats, dispose }.
+
+     THE STADIUM FROM A LONG WAY OFF. build() is 158k..347k triangles, 13k..38k
+     fans and a third of a second of one thread, so a host that streams (Gang
+     City on a phone) cannot keep it standing, and until it stood there was
+     nothing at all: from an aircraft the speedway was its own car park.
+
+     far() is the same building from the same numbers: standSection, STAND,
+     SUITES, CANOPY, the tower spots and their baked light, the pit and garage
+     plan, the paints above. It draws what an eye a few hundred metres off can
+     resolve: the banked surface in its bands, the SAFER wall and the catch
+     fence, both tiers as coarse steps in their seat colours, the canopies, the
+     suites' lit glass, every mast and lamp bank with its halo, the infield's
+     buildings and the transporters. No fans, no signs, no small parts.
+
+     It carries no painted texture (it stays in memory for good): what the
+     surfaces' textures average to goes into its vertex colours (K.FAR_TINT,
+     NOISE_MEAN). Its two tiny textures are the halo and the chain link, and
+     its materials are build()'s recipes, so a lamp or a wall reads the same
+     in either form. 4 draw calls, ~7k triangles, under half a megabyte.
+
+     The host shows it whenever build()'s output is not standing, and hands
+     over with core/sight.js's crossfade (city/island_speedway.js). */
+  const NOISE_MEAN = [0.769, 0.769, 0.769];       // what build()'s "race-venue-noise" averages to (linear); the check paints it
+  const FAR = { step: 16, canopy: 12, t1: 5, t2: 6 };   // metres between stations on a straight / along a canopy; rows per coarse step
+  function far(THREE, core, opts) {
+    opts = opts || {};
+    const hi = opts.quality !== "low";
+    const D = core.DIMS, L = D.L, PIT = core.PIT, SP = spec(core), TINT = K.FAR_TINT, FN = K.fenceSpec(core);
+    const spots = towerSpots(core, hi ? 18 : 12);
+    const lit = lightField(core, spots);
+    const st = new Mesher({ lit }), gl = new Mesher({}), halo = new Mesher({}), ln = new Mesher({});
+    const F = {}, F2 = {}, secA = {}, secB = {}, SEC = {};
+    const up = [0, 1, 0], white = [1, 1, 1];
+    const W3 = (s, u, y) => { core.toWorld(s, u, y, F); return [F.x, F.y, F.z]; };
+    const nrm = (s) => { core.frame(s, F2); return [F2.nx, 0, F2.nz]; };
+    const inw = (s) => { core.frame(s, F2); return [-F2.nx, 0, -F2.nz]; };
+    const tan = (s) => { core.frame(s, F2); return [F2.tx, 0, F2.tz]; };
+    const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+    const V = (c) => [c[0] * NOISE_MEAN[0], c[1] * NOISE_MEAN[1], c[2] * NOISE_MEAN[2]];          // a venue paint under its noise
+    const TK = (c) => [c[0] * TINT.noise[0], c[1] * TINT.noise[1], c[2] * TINT.noise[2]];           // a track paint under the track's
+    /* a rigid frame at (s, u) like build()'s: x along the stand, z outward */
+    const LFs = (s, u) => {
+      core.frame(s, F2); const X = [F2.tx, 0, F2.tz], Z = [F2.nx, 0, F2.nz]; core.toWorld(s, u, 0, F); const o = [F.x, 0, F.z];
+      const P = (x, z, y) => [o[0] + X[0] * x + Z[0] * z, y, o[2] + X[2] * x + Z[2] * z];
+      return {
+        P, Z,
+        // centre (x, z), bottom y, sizes w (along x), d (along z), h; an optional paint for the top
+        box(x, z, y, w, d, h, col, top) { st.boxv(P(x, z, y + h / 2), [X[0] * w / 2, 0, X[2] * w / 2], [0, h / 2, 0], [Z[0] * d / 2, 0, Z[2] * d / 2], col, { noBottom: true, cols: top ? [0, 0, 0, top] : null }); },
+      };
+    };
+
+    // ---- stations round the lap: FAR.step on the straights, closer in the turns, and every place the section changes
+    const sam = [];
+    {
+      const hard = [SUITES.s0, SUITES.s1, -GATE.hw, GATE.hw].map((e) => core.wrapS(e)).concat(K.surfaceSeams(core));
+      for (let s = 0; s < L;) { if (!hard.some((h) => Math.abs(s - h) < FAR.step * 0.3)) sam.push(s); s += FAR.step / (1 + 30 * Math.abs(core.frame(s, F2).k)); }
+      for (const h of hard) sam.push(h);
+      sam.sort((a, b) => a - b);
+      sam.push(L + sam[0]);
+    }
+
+    // ---- the infield grass first: every overlay on it is drawn after it, and wins its ties
+    {
+      const contour = [];
+      for (let i = 0; i < sam.length - 1; i++) { core.toWorld(sam[i], D.APRON_IN, 0, F); contour.push(new THREE.Vector2(F.x, F.z)); }
+      if (THREE.ShapeUtils.isClockWise(contour)) contour.reverse();
+      for (const f of THREE.ShapeUtils.triangulateShape(contour, [])) {
+        const a = contour[f[0]], b = contour[f[1]], c = contour[f[2]];
+        st.tri([a.x, -0.02, a.y], [b.x, -0.02, b.y], [c.x, -0.02, c.y], TINT.grass, up);
+      }
+    }
+
+    // ---- the bowl, station to station ---------------------------------------------------------
+    const TRD = STAND.TREAD, RS = STAND.RISER;
+    // a tread of the far tier is concrete strip + seat, less the stair aisles; its riser is the seat backs where build() draws them
+    const seatShare = (TRD - 0.3) / TRD * (1 - 2 * AISLE.hw / AISLE.pitch), backShare = hi ? 0.44 / RS : 0;
+    for (let i = 0; i < sam.length - 1; i++) {
+      const s0 = sam[i], s1 = sam[i + 1], sm = (s0 + s1) / 2;
+      standSection(core, s0, secA); standSection(core, s1, secB);
+      const iw = inw(sm), ow = nrm(sm);
+      const flat = (u0, u1, fa, col) => st.quad(W3(s0, u0, fa(secA)), W3(s1, u0, fa(secB)), W3(s1, u1, fa(secB)), W3(s0, u1, fa(secA)), col, up);
+      const wall = (u, f0, f1, col, face) => st.quad(W3(s0, u, f0(secA)), W3(s1, u, f0(secB)), W3(s1, u, f1(secB)), W3(s0, u, f1(secA)), col, face);
+      // the racing surface in its bands, the apron
+      for (const b of (K.isConcrete(core, sm) ? TINT.concrete : TINT.asphalt)) st.quad(W3(s0, b[0]), W3(s1, b[0]), W3(s1, b[1]), W3(s0, b[1]), [b[2], b[3], b[4]], up);
+      st.quad(W3(s0, D.APRON_IN), W3(s1, D.APRON_IN), W3(s1, D.INNER), W3(s0, D.INNER), TK(K.PAINT.apron), up);
+      // the SAFER wall's face, its top and the walkway, the fascia wall
+      wall(D.WALL_U, (c) => c.wallTop - D.WALL_H, (c) => c.wallTop, TINT.safer, iw);
+      flat(D.WALL_U, STAND.U0 - 0.25, (c) => c.wallTop, V(CONC));
+      wall(STAND.U0 - 0.25, (c) => c.wallTop, (c) => c.y0 + 0.95, V(FASCIA), iw);
+      // a tier as coarse steps: each tread at the mean height of the rows it stands for
+      const tier = (n, per, uStart, yOf, yEnd, seat) => {
+        const tread = V(mix(CONC, seat, seatShare)), riser = V(mix(CONC, [seat[0] * 0.8, seat[1] * 0.8, seat[2] * 0.8], backShare));
+        for (let r = 0; r < n; r += per) {
+          const g = Math.min(per, n - r), lift = (r + (g - 1) / 2) * RS, r2 = r + g;
+          const yf = (c) => yOf(c) + lift;
+          flat(uStart + r * TRD, uStart + r2 * TRD, yf, tread);
+          if (r2 < n) { const l2 = (r2 + (Math.min(per, n - r2) - 1) / 2) * RS; wall(uStart + r2 * TRD, yf, (c) => yOf(c) + l2, riser, iw); }
+          else wall(uStart + r2 * TRD, yf, yEnd, riser, iw);
+        }
+      };
+      tier(STAND.T1, FAR.t1, STAND.U0, (c) => c.y0, (c) => c.yX, seatColour(core, sm, 0));
+      flat(STAND.uC0, STAND.uC1, (c) => c.yX, V(CONC));                                  // cross-aisle
+      wall(STAND.uC1, (c) => c.yX, (c) => c.y2, V(FASCIA), iw);                            // vom wall
+      tier(STAND.T2, FAR.t2, STAND.uC1, (c) => c.y2, (c) => c.yConc, seatColour(core, sm, 1));
+      // top: concourse and the outer wall, or the suites
+      if (!inSuites(core, sm)) {
+        flat(STAND.uTop, STAND.uBack, (c) => c.yConc, V(CONC));
+        wall(STAND.uBack, () => 0, (c) => c.yConc + STAND.PARA, V(PAINT.outer), ow);
+      } else {
+        const uB = STAND.uBack + SUITES.depth, uF = STAND.uTop - SUITES.overhang;
+        const yF = (c) => c.yConc + SUITES.lift, yR = (c) => yF(c) + SUITE_H;
+        flat(STAND.uTop, uB, (c) => c.yConc, V(CONC));
+        let y = 0;
+        for (const bd of SUITE_BANDS) {
+          const h = bd[0], la = SUITE_LEAN * y / SUITE_H, lb = SUITE_LEAN * (y + h) / SUITE_H;
+          const a = W3(s0, uF - la, yF(secA) + y), b = W3(s1, uF - la, yF(secB) + y), c = W3(s1, uF - lb, yF(secB) + y + h), d = W3(s0, uF - lb, yF(secA) + y + h);
+          if (bd[1] === "glass") gl.quad(a, b, c, d, PAINT.suiteGlass[y < 3 ? 0 : 1], iw);
+          else st.quad(a, b, c, d, bd[1] === "sign" ? TINT.sponsorsWide[(Math.floor(core.wrapS(sm + 400) / 26)) % 4] : V(PAINT.suiteSlab), iw);
+          y += h;
+        }
+        st.quad(W3(s0, uF - SUITE_LEAN, yR(secA)), W3(s1, uF - SUITE_LEAN, yR(secB)), W3(s1, uB, yR(secB)), W3(s0, uB, yR(secA)), V(PAINT.suiteRoof), up);
+        wall(uB, Math.abs(core.ds(0, sm)) < GATE.hw ? () => GATE.h : () => 0, yR, V(PAINT.outer), ow);
+      }
+      // the catch fence's chain link: the vertical sheet and the inward-leaning top
+      {
+        const ya = FN.top(s0), yb = FN.top(s1), U0 = s0 / FN.REP, U1 = s1 / FN.REP, lh = Math.hypot(FN.LEAN, D.FENCE_H - FN.VERT) / FN.REP;
+        ln.quad(W3(s0, FN.UP, ya), W3(s1, FN.UP, yb), W3(s1, FN.UP, yb + FN.VERT), W3(s0, FN.UP, ya + FN.VERT), white, null, [U0, 0, U1, 0, U1, FN.VERT / FN.REP, U0, FN.VERT / FN.REP]);
+        ln.quad(W3(s0, FN.UP, ya + FN.VERT), W3(s1, FN.UP, yb + FN.VERT), W3(s1, FN.UP - FN.LEAN, yb + D.FENCE_H), W3(s0, FN.UP - FN.LEAN, ya + D.FENCE_H), white, null, [U0, 0, U1, 0, U1, lh, U0, lh]);
+      }
+    }
+    // suite block ends
+    for (const se of [SUITES.s0, SUITES.s1]) {
+      standSection(core, se, SEC); const t = tan(se), sg = se < 0 ? -1 : 1;
+      const face = [t[0] * sg, 0, t[2] * sg], uB = STAND.uBack + SUITES.depth, uF = STAND.uTop - SUITES.overhang;
+      const yF = SEC.yConc + SUITES.lift, yR = yF + SUITE_H;
+      st.quad(W3(se, uF, yF), W3(se, uB, yF), W3(se, uB, yR), W3(se, uF - SUITE_LEAN, yR), V(PAINT.suiteEnd), face);
+      st.quad(W3(se, STAND.uBack, 0), W3(se, uB, 0), W3(se, uB, SEC.yConc), W3(se, STAND.uBack, SEC.yConc), V(PAINT.outer), face);
+    }
+    // the sponsor boards on the fascia, each in its ground colour
+    for (const [s, len, k] of fasciaBoards(core)) {
+      standSection(core, s, secA); standSection(core, s + len, secB);
+      const u = STAND.U0 - 0.27;
+      st.quad(W3(s, u, secA.wallTop + 0.7), W3(s + len, u, secB.wallTop + 0.7), W3(s + len, u, secB.wallTop + 3.0), W3(s, u, secA.wallTop + 3.0), TINT.sponsors[k % 8], inw(s + len / 2));
+    }
+
+    // ---- canopies between the towers ------------------------------------------------------------
+    for (const [s0, s1] of canopySpans(core, spots)) {
+      const n = Math.max(2, Math.ceil((s1 - s0) / FAR.canopy)), uB = STAND.uBack - 0.1, uF = STAND.uTop - CANOPY.reach;
+      for (let j = 0; j < n; j++) {
+        const sa = s0 + (s1 - s0) * j / n, sb = s0 + (s1 - s0) * (j + 1) / n;
+        standSection(core, sa, secA); standSection(core, sb, secB);
+        const bA = secA.yConc + CANOPY.back, bB = secB.yConc + CANOPY.back, fA = secA.yConc + CANOPY.front, fB = secB.yConc + CANOPY.front;
+        st.quad(W3(sa, uF, fA + 0.35), W3(sb, uF, fB + 0.35), W3(sb, uB, bB + 0.35), W3(sa, uB, bA + 0.35), V(PAINT.canopyTop), up);
+        st.quad(W3(sa, uF, fA), W3(sb, uF, fB), W3(sb, uB, bB), W3(sa, uB, bA), V(PAINT.canopyUnder), [0, -1, 0]);
+        st.quad(W3(sa, uF, fA), W3(sb, uF, fB), W3(sb, uF, fB + 0.35), W3(sa, uF, fA + 0.35), V(PAINT.canopyFront), inw(sa));
+        st.quad(W3(sa, uB, bA), W3(sb, uB, bB), W3(sb, uB, bB + 0.35), W3(sa, uB, bA + 0.35), V(PAINT.canopyBack), nrm(sa));
+      }
+    }
+
+    // ---- light towers: the mast, the bank, its lamps and its halo, as build() draws them ---------
+    for (const sp of spots) {
+      const TP = towerPose(core, sp), HW = LAMP.HW, HH = LAMP.HH, X = TP.X, Y = TP.Y, Z = TP.Z;
+      st.beam(TP.p0, TP.p1, 0.42, V(PAINT.mast));
+      st.beam(TP.p1, TP.neck, 0.2, V(PAINT.mast), 3);
+      st.boxv(TP.c, [X[0] * HW, 0, X[2] * HW], [Y[0] * HH, Y[1] * HH, Y[2] * HH], [Z[0] * 0.3, Z[1] * 0.3, Z[2] * 0.3], V(PAINT.bank));
+      const BF = bankFace(TP);
+      for (const q of BF.lamps) gl.quad(q[0], q[1], q[2], q[3], PAINT.lamp, Z);
+      halo.quad(BF.halo[0], BF.halo[1], BF.halo[2], BF.halo[3], white, Z, [0, 0, 1, 0, 1, 1, 0, 1]);
+    }
+
+    // ---- the main gate: the lit recess, its piers and the slab over the plaza -----------------------
+    {
+      const uO = SP.outerU(0), Wd = GATE.hw * 2, Hd = GATE.h, f = LFs(0, 0), yaw = core.frame(0, F2).yaw;
+      gl.quad(f.P(-Wd / 2, uO - 1.5, 0.02), f.P(Wd / 2, uO - 1.5, 0.02), f.P(Wd / 2, uO - 1.5, Hd), f.P(-Wd / 2, uO - 1.5, Hd), PAINT.gateWarm, f.Z);
+      for (const sg of [-1, 1]) { const p = f.P(sg * (Wd / 2 + 0.7), uO + 0.5, 0); st.box(p[0], p[1], p[2], 1.4, Hd + 2.4, 1.2, yaw, V(PAINT.gatePier)); }
+      const p = f.P(0, uO + 3.2, Hd + 0.3); st.box(p[0], p[1], p[2], 6.4, 0.6, Wd + 5, yaw, V(PAINT.gateSlab));
+    }
+
+    // ---- the infield -------------------------------------------------------------------------------
+    {
+      const G = SP.tunnel.garage, GS = garageSpan(core), g0 = GS[0], g1 = GS[1];
+      const cut = (a, b, step) => { const n = Math.max(1, Math.ceil((b - a) / step)), out = []; for (let j = 0; j <= n; j++) out.push(a + (b - a) * j / n); return out; };
+      // the strip between the pit wall and the apron, the hauler lane behind the garages
+      { const c = cut(PIT.s0 - 6, PIT.s1 + 6, FAR.step), u0 = PIT.wallU + 0.3, u1 = D.APRON_IN - 0.05;
+        for (let j = 0; j < c.length - 1; j++) st.quad(W3(c[j], u0, 0.025), W3(c[j + 1], u0, 0.025), W3(c[j + 1], u1, 0.025), W3(c[j], u1, 0.025), V(PAINT.pitStrip), up); }
+      { const c = cut(PIT.boxS(0) - 9, PIT.boxS(PIT.boxes - 1) + 9, FAR.step);
+        for (let j = 0; j < c.length - 1; j++) st.quad(W3(c[j], G.uB - 0.05, 0.015), W3(c[j + 1], G.uB - 0.05, 0.015), W3(c[j + 1], G.uB - 27.5, 0.015), W3(c[j], G.uB - 27.5, 0.015), V(PAINT.haulerLane), up); }
+      // pit road: the asphalt fast lane and the concrete stalls, split at the apron's crease as build() splits it
+      {
+        const c = cut(PIT.inS, PIT.s0, FAR.step).concat(cut(PIT.s0, PIT.s1, FAR.step).slice(1), cut(PIT.s1, PIT.outS, FAR.step).slice(1));
+        const asp = TK(K.PAINT.pitAsphalt), conc = TK(K.PAINT.pitBox), pY = (s, u) => K.pitY(core, s, u);
+        for (let j = 0; j < c.length - 1; j++) {
+          const s = c[j], s1 = c[j + 1], A = K.pitLane(core, s), B = K.pitLane(core, s1);
+          const boxes = Math.abs(core.ds(0, s)) < PIT.s1 + 0.01 && Math.abs(core.ds(0, s1)) <= PIT.s1 + 0.01 && Math.abs(core.ds(0, (s + s1) / 2)) < PIT.s1;
+          const lanes = boxes ? [[-0.5, 0.5 - K.PIT_STALL_W / PIT.w, asp], [0.5 - K.PIT_STALL_W / PIT.w, 0.5, conc]] : [[-0.5, 0.5, asp]];
+          for (const [fa, fb, col] of lanes) {
+            const ua0 = A[0] + A[1] * fa, ub0 = A[0] + A[1] * fb, ua1 = B[0] + B[1] * fa, ub1 = B[0] + B[1] * fb;
+            for (const [lo, hiU] of [[-Infinity, D.APRON_IN], [D.APRON_IN, Infinity]]) {
+              const cl = (u) => Math.min(hiU, Math.max(lo, u));
+              const a0 = cl(ua0), b0 = cl(ub0), a1 = cl(ua1), b1 = cl(ub1);
+              if (b0 - a0 < 1e-4 && b1 - a1 < 1e-4) continue;
+              st.quad(W3(s, a0, pY(s, a0)), W3(s1, a1, pY(s1, a1)), W3(s1, b1, pY(s1, b1)), W3(s, b0, pY(s, b0)), col, up);
+            }
+          }
+        }
+      }
+      // the pit wall
+      { const c = cut(PIT.s0 - 6, PIT.s1 + 6, FAR.step), wc = TK(K.PAINT.pitWall), h = K.PIT_WALL.h, ui = PIT.wallU - K.PIT_WALL.t, uo = PIT.wallU + K.PIT_WALL.t;
+        for (let j = 0; j < c.length - 1; j++) {
+          const s = c[j], s1 = c[j + 1];
+          st.quad(W3(s, ui, 0), W3(s1, ui, 0), W3(s1, ui, h), W3(s, ui, h), wc, inw(s));
+          st.quad(W3(s, uo, 0), W3(s1, uo, 0), W3(s1, uo, h), W3(s, uo, h), wc, nrm(s));
+          st.quad(W3(s, ui, h), W3(s1, ui, h), W3(s1, uo, h), W3(s, uo, h), wc, up);
+        } }
+      // the garage block: roof, back, front, the awning over pit road, the two ends
+      { const c = cut(g0, g1, FAR.step * 2);
+        for (let j = 0; j < c.length - 1; j++) {
+          const s = c[j], s1 = c[j + 1];
+          st.quad(W3(s, G.uB, G.H), W3(s1, G.uB, G.H), W3(s1, G.uF, G.H), W3(s, G.uF, G.H), V(PAINT.garageRoof), up);
+          st.quad(W3(s, G.uB, 0), W3(s1, G.uB, 0), W3(s1, G.uB, G.H), W3(s, G.uB, G.H), V(PAINT.garageBack), inw(s));
+          st.quad(W3(s, G.uF, 0), W3(s1, G.uF, 0), W3(s1, G.uF, G.H), W3(s, G.uF, G.H), V(PAINT.garageFront), nrm(s));
+          st.quad(W3(s, G.uF, G.H - 0.9), W3(s1, G.uF, G.H - 0.9), W3(s1, G.uF + 2.6, G.H - 0.7), W3(s, G.uF + 2.6, G.H - 0.7), V(PAINT.garageAwning), up);
+        }
+        for (const se of [g0, g1]) { const sg = se < 0 ? -1 : 1, t = tan(se); st.quad(W3(se, G.uB, 0), W3(se, G.uF, 0), W3(se, G.uF, G.H), W3(se, G.uB, G.H), V(PAINT.garageBack), [t[0] * sg, 0, t[2] * sg]); } }
+      // the transporters, each in its team's colour behind its own stall: the trailer, the tractor
+      for (let b = 0; b < PIT.boxes; b++) {
+        if (b === SP.tunnel.bay) continue;
+        const f = LFs(PIT.boxS(b), G.uB - HAULER.gap), tc = V(TEAM[b % TEAM.length]);
+        f.box(0, -HAULER.TL / 2, HAULER.Y0, 2 * HAULER.TW, HAULER.TL, HAULER.Y1 - HAULER.Y0, tc, V(PAINT.haulerRoof));
+        f.box(0, -18.55, 1.15, 2.44, 4.3, 2.4, tc);
+        f.box(0, -21.55, 1.0, 1.7, 1.7, 1.15, tc);
+      }
+      // the scoring pylon: plinth, frame, the screen cabinet, the crown and its red cap
+      { const f = LFs(PIT.boxS(SP.tunnel.bay), G.uB - PYLON_BACK);
+        f.box(0, 0, 0, 5.0, 2.6, 1.2, V([0.62, 0.62, 0.6]));
+        f.box(0, 0, 1.2, 3.9, 1.2, 6.3, V([0.17, 0.18, 0.2]));
+        f.box(0, 0, 7.5, 4.2, 1.4, 25, V(PAINT.pylon));
+        f.box(0, 0, 32.5, 4.6, 1.8, 2.2, V(PAINT.pylonCrown), V(PAINT.pylonCap)); }
+      // the video board on its mast
+      st.beam([0, 0, 0], [0, BOARD.Y - BOARD.Hh, 0], 0.9, V(PAINT.boardMast));
+      st.box(0, BOARD.Y - BOARD.Hh - 0.3, 0, 2 * BOARD.Ww + 0.6, 2 * BOARD.Hh + 1.1, 2 * BOARD.Ww + 0.6, 0, V(PAINT.board));
+      // the care centre (white, the red band) and the media centre (its lit curtain wall onto the track)
+      { const f = LFs(CARE.s, CARE.u);
+        f.box(0, 0, 0.25, 20, 10, 3.75, V(PAINT.careWall));
+        f.box(0, 0, 4.0, 20.1, 10.1, 0.62, V(PAINT.careBand), V(PAINT.careCoping)); }
+      { const f = LFs(MEDIA.s, MEDIA.u);
+        f.box(0, -0.4, 0.25, 26, 10.2, 7.35, V(PAINT.media));
+        f.box(0, 0, 7.6, 26.3, 11.3, 0.5, V(PAINT.mediaRoof));
+        for (const [y0, y1] of [[0.55, 3.45], [4.35, 7.35]]) gl.quad(f.P(-12.8, 4.71, y0), f.P(12.8, 4.71, y0), f.P(12.8, 4.71, y1), f.P(-12.8, 4.71, y1), PAINT.mediaGlass[y0 < 1 ? 0 : 1], f.Z); }
+    }
+
+    // ---- emit: four meshes --------------------------------------------------------------------------
+    const group = new THREE.Group(); group.name = "race_venue_far";
+    const T = { halo: haloTex(THREE), link: K.linkTex(THREE) };
+    if (T.link) T.link.anisotropy = 1;
+    const M = {
+      struct: new THREE.MeshLambertMaterial({ vertexColors: true }),
+      link: K.linkMat(THREE, T.link),
+      glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
+      // (no fog on the halo: it is light added to the picture, and fog would add the fog's colour instead)
+      halo: new THREE.MeshBasicMaterial({ map: T.halo, color: 0xfff0d8, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }),
+    };
+    const _cbzF = typeof window !== "undefined" ? window.CBZ : null;
+    if (_cbzF && _cbzF.terrainFogScale) for (const mk of ["struct", "link", "glow"]) _cbzF.terrainFogScale(M[mk], 0.10);
+    const stats = { draws: 0, tris: 0, verts: 0, towers: spots.length, stations: sam.length - 1, bbox: null };
+    const box = new THREE.Box3();
+    for (const [key, me] of [["struct", st], ["link", ln], ["glow", gl], ["halo", halo]]) {
+      if (!me.nv) continue;
+      M[key].name = "race-far-" + key;
+      const mesh = new THREE.Mesh(me.geometry(THREE, { noUV: key === "struct" || key === "glow" }), M[key]);
+      mesh.name = key; mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+      if (key === "halo") mesh.renderOrder = 3;
+      group.add(mesh);
+      stats.draws++; stats.tris += me.I.length / 3; stats.verts += me.nv;
+      box.union(mesh.geometry.boundingBox);
+    }
+    stats.bbox = { x0: box.min.x, x1: box.max.x, y0: box.min.y, y1: box.max.y, z0: box.min.z, z1: box.max.z };
+    function dispose() {
+      group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+      for (const k in M) M[k].dispose();
+      for (const k in T) if (T[k]) T[k].dispose();
+      if (group.parent) group.parent.remove(group);
+    }
+    return { group, materials: [M.struct, M.link, M.glow, M.halo], stats, dispose };
+  }
+
+  const api = { build, buildSteps, far, spec, CANOPY, SUITE_H, NOISE_MEAN, FAR };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (root) {
     const CBZ = root.CBZ = root.CBZ || {};
