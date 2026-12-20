@@ -271,7 +271,7 @@
      it (polled, never waited on) is ONE geometry read back per frame, timed.
      A mesh shown again before its turn simply keeps its GPU buffers. */
   const evictQ = [];
-  let fence = null, fenceFlushed = false;
+  let fence = null, fenceFlushed = false, fenceAge = 0;
   const RB = { queued: 0, done: 0, skipped: 0, ms: 0, maxMs: 0, avgMs: 0 };
   CBZ.readbackStats = RB;
   CBZ.batchQueueEvict = function (g, stillHidden, done) {
@@ -316,11 +316,13 @@
       return;
     }
     // Mobile: poll/arm a fresh fenceSync before every chunk
-    if (!fence) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); fenceFlushed = false; return; }
+    if (!fence) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); fenceFlushed = false; fenceAge = 0; return; }
     const st = gl.clientWaitSync(fence, fenceFlushed ? 0 : gl.SYNC_FLUSH_COMMANDS_BIT, 0);
     fenceFlushed = true;
-    if (st !== gl.ALREADY_SIGNALED && st !== gl.CONDITION_SATISFIED) return;   // not yet: next frame
-    gl.deleteSync(fence); fence = null; fenceFlushed = false;
+    if (st !== gl.ALREADY_SIGNALED && st !== gl.CONDITION_SATISFIED) {
+      if (++fenceAge < 6) return;   // wait up to 6 frames for async signal; bounded fallback drains inside sync S.step loops
+    }
+    gl.deleteSync(fence); fence = null; fenceFlushed = false; fenceAge = 0;
     if (!cur) {
       while (evictQ.length && !cur) {
         const it = evictQ.shift(), g = it.g;
@@ -329,7 +331,7 @@
         cur = startItem(it, gl);
         if (!cur) RB.skipped++;
       }
-      if (cur) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); fenceFlushed = false; }
+      if (cur) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); fenceFlushed = false; fenceAge = 0; }
       return;
     }
     // a chunk of the current item
@@ -362,7 +364,7 @@
     } else {
       // arm a fresh fenceSync between chunks (end-of-frame swap flushes GPU queue)
       fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      fenceFlushed = false;
+      fenceFlushed = false; fenceAge = 0;
     }
   }
   if (CBZ.onUpdate) CBZ.onUpdate(99.95, evictPump);
@@ -596,7 +598,7 @@
       }
       if (cur && cur.it && deadGeos.has(cur.it.g)) {
         cur = null;
-        if (fence) { if (gl) try { gl.deleteSync(fence); } catch (e) {} fence = null; fenceFlushed = false; }
+        if (fence) { if (gl) try { gl.deleteSync(fence); } catch (e) {} fence = null; fenceFlushed = false; fenceAge = 0; }
       }
     }
     return dead.size;

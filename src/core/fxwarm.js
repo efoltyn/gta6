@@ -592,7 +592,7 @@
       if (o !== root && !o.visible && !all) continue;
       for (let c = o.children.length - 1; c >= 0; c--) stack.push(o.children[c]);
       const g = o.geometry;
-      if (g && g.isBufferGeometry && g.attributes && g.attributes.position && (shared || !g._shared) && !UP.done.has(g)) { UP.done.add(g); geos.push(g); }
+      if (g && g.isBufferGeometry && g.attributes && g.attributes.position && !g._cbzNoDraw && (shared || !g._shared) && !UP.done.has(g)) { UP.done.add(g); geos.push(g); }
       const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : null;
       if (ms) for (const m of ms) {
         if (!m) continue;

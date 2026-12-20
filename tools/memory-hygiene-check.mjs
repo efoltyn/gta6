@@ -187,6 +187,21 @@ console.log("-- 1. batchForgetUnder & READ_TTL");
   if (evPump) { evPump.fn(1 / 60); evPump.fn(1 / 60); evPump.fn(1 / 60); }
   ok(w.gl.waitFlags.includes(1), "evictPump polls fence with SYNC_FLUSH_COMMANDS_BIT");
   ok(evDone >= 1, "evictPump finishes queued eviction after signaled fence");
+
+  // Persistent TIMEOUT_EXPIRED (e.g., synchronous S.step loop without IPC yield):
+  // evictPump falls back cleanly after fenceAge >= 6 ticks and still drains eviction.
+  const prevWait = w.gl.clientWaitSync;
+  w.gl.clientWaitSync = function (s, flags) { this.waitFlags.push(flags); return 37147; };
+  const liveEvGeo2 = new T.BoxGeometry(1, 1, 1);
+  liveEvGeo2.attributes.position._cbzUploaded = true;
+  C.gpuOnlyAttrs(liveEvGeo2, ["normal"]);
+  const nrmLive2 = liveEvGeo2.attributes.normal;
+  map.set(nrmLive2, { buffer: {}, type: 5126, version: nrmLive2.version });
+  const doneBeforeTimeout = evDone;
+  C.batchQueueEvict(liveEvGeo2, () => true, () => { evDone++; });
+  if (evPump) for (let i = 0; i < 16; i++) evPump.fn(1 / 60);
+  w.gl.clientWaitSync = prevWait;
+  ok(evDone > doneBeforeTimeout, "evictPump drains queued eviction via bounded fenceAge fallback when clientWaitSync stays TIMEOUT_EXPIRED");
 }
 
 /* ---- 2. farcullForget ---------------------------------------------------- */
@@ -226,12 +241,15 @@ console.log("-- 3. citystream freeStaticArrays, freeJob & FREE_DIST");
   const colMesh = new T.Mesh(new T.BoxGeometry(1, 1, 1), C.cmat(0xcccccc));
   const sharedGeo = new T.BoxGeometry(1, 1, 1); sharedGeo._shared = true;
   const sharedMesh = new T.Mesh(sharedGeo, C.cmat(0xcccccc));
+  const dupGeo = new T.BoxGeometry(1, 1, 1);
+  const dupMesh1 = new T.Mesh(dupGeo, C.cmat(0xcccccc));
+  const dupMesh2 = new T.Mesh(dupGeo, C.cmat(0xcccccc));
   const carveMesh = new T.Mesh(new T.BoxGeometry(1, 1, 1), C.cmat(0xcccccc));
   carveMesh.userData.carveable = true;
   const dynGroup = new T.Group(); dynGroup.userData.dynamic = true;
   const dynMesh = new T.Mesh(new T.BoxGeometry(1, 1, 1), C.cmat(0xcccccc));
   dynGroup.add(dynMesh);
-  box.add(propMesh, losMesh, colMesh, sharedMesh, carveMesh, dynGroup);
+  box.add(propMesh, losMesh, colMesh, sharedMesh, dupMesh1, dupMesh2, carveMesh, dynGroup);
   arenaRoot.add(box);
   C.losBlockers.push(losMesh);
   C.colliders.push({ minX: 0, maxX: 1, minZ: 0, maxZ: 1, ref: colMesh });
@@ -245,8 +263,8 @@ console.log("-- 3. citystream freeStaticArrays, freeJob & FREE_DIST");
     "LOS mesh keeps position CPU-readable while marking normal gpuOnlyAttrs");
   ok(!colMesh.geometry.attributes.position._cbzGO && colMesh.geometry.attributes.normal._cbzGO === true,
     "collider ref keeps position CPU-readable while marking normal gpuOnlyAttrs");
-  ok(!sharedGeo.attributes.position._cbzGO && sharedGeo.attributes.normal._cbzGO === true,
-    "_shared static geometry keeps position while marking normal gpuOnlyAttrs");
+  ok(!sharedGeo.attributes.normal._cbzGO, "_shared static geometry skipped by freeStaticArrays");
+  ok(!dupGeo.attributes.normal._cbzGO, "unflagged geometry referenced by >=2 meshes skipped by freeStaticArrays");
   ok(!carveMesh.geometry.attributes.normal._cbzGO, "carveable geometry skipped by freeStaticArrays");
   ok(!dynMesh.geometry.attributes.normal._cbzGO, "dynamic subtree skipped by freeStaticArrays");
 

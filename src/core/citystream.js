@@ -592,7 +592,7 @@
       // Never dispose a geometry whose CPU arrays were already freed (unpark would
       // crash WebGL reading null.byteLength); when disposing, clear _cbzUploaded so
       // freeStaticArrays / gpuOnlyAttrs know the buffer must upload before dropping.
-      if (!g || !g.dispose || !g.attributes || g._cbzFreed || !reuploadable(g)) return;
+      if (!g || !g.dispose || !g.attributes || g._cbzFreed || g._shared || (g.userData && g.userData._shared) || !reuploadable(g)) return;
       g.dispose();
       for (const k in g.attributes) if (g.attributes[k]) g.attributes[k]._cbzUploaded = false;
       if (g.index) g.index._cbzUploaded = false;
@@ -1191,6 +1191,7 @@
             }
           }
         } else if (cands && !subDyn && !mv && !u.carveable &&
+                   !g._shared && !(g.userData && g.userData._shared) &&
                    !g._cbzRoom && !o._cbzInterior && !g._cbzNoDraw && !g._cbzFreed &&
                    !(g.morphAttributes && Object.keys(g.morphAttributes).length)) {
           cands.push(o);
@@ -1203,6 +1204,7 @@
     if (cands && cands.length) {
       for (let i = 0; i < cands.length; i++) {
         const o = cands[i], g = o.geometry;
+        if (geoRefs && geoRefs.get(g) !== 1) continue;
         if (!g.boundingBox) try { g.computeBoundingBox(); } catch (e) {}
         if (!g.boundingSphere) try { g.computeBoundingSphere(); } catch (e) {}
         n += CBZ.gpuOnlyAttrs(g, ["normal", "color", "uv", "uv2"]);
