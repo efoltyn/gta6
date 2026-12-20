@@ -194,6 +194,24 @@
     if (K && K.need) return K.need(ids).then(function () { return ids.filter(function (id) { return K.has(id); }); });
     return Promise.resolve([]);
   }
+  /* A MACHINE THE PLAYER CAN CALL UP IN THE FIRST MINUTES is declared to the
+     shader warm-up (core/fxwarm.js, THE DECLARED WARM SETS): a tank spawned
+     beside the player linked every one of its programs on the frame it
+     appeared (616 ms on the phone profile). One is built off-scene once its
+     unit file is on the page and handed over for its programs only: the
+     materials come from the shared palette (CBZ.cmat) and the unit's own
+     caches, so the tank that is really spawned draws with programs that are
+     already linked. Never added to a scene, never drawn, nothing uploaded.
+     The bomber is declared by city/strategic.js, which dresses it. */
+  const WARM_UNITS = ["m1_abrams"];
+  WARM_UNITS.forEach(function (id, i) {
+    (CBZ.warmSets || (CBZ.warmSets = [])).push({
+      id: "unit:" + id, order: 70 + i, upload: false,
+      ready: function () { const K = CBZ.unitKit; return !!(CBZ.game && CBZ.game.mode === "city" && K && K.has && K.has(id)); },
+      make: function () { const made = unitBuild(id, { seed: 1 }); return made && made.group ? [made.group] : []; },
+    });
+  });
+
   let _milSeed = 0;
   CBZ.milModels = {};
   Object.keys(MODEL_UNIT).forEach(function (k) {

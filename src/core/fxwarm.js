@@ -1,49 +1,82 @@
 /* ============================================================
-   core/fxwarm.js — SHADER PROGRAMS: queue them early, use them late.
+   core/fxwarm.js — SHADER PROGRAMS: link them early, never wait for one.
 
-   Two jobs, one walker.
+   three r187 builds a material's GLSL program the first time something asks
+   for it (renderer.compile, or the first draw) and the driver links it on its
+   own threads (KHR_parallel_shader_compile). Nothing waits UNTIL the first
+   draw that uses it asks for its uniforms: that question blocks until the
+   link is done, and the frame with it. Measured in the phone profile on an
+   M1 (an iPhone's driver is slower): 0.3 to 0.8 s on the frame a tank, a
+   blast, a collapse or a car first shows; in a 15.9 s CPU profile,
+   getProgramParameter 625 ms and getUniforms 646 ms inside render.
 
-   1. PLAY-START PREWARM (the first-rocket freeze). three.js r128 compiles a
-      material's GLSL program the FIRST time an object using it is drawn, and
-      every combat-FX pool (muzzle flashes, tracers, rocket smoke, explosion
-      bursts, fireball sprites) sits parked visible=false until the first
-      shot — so their programs used to compile mid-fight, a multi-hundred-ms
-      freeze on iPad. Once per mode entry, on the first playing frame, every
-      material in the ACTIVE world (hidden pools included) is compiled.
+   Everything about WHEN a program is built lives here. Four jobs, one walker
+   (queue) and one ledger (the list of every program and who asked for it):
 
-   2. BUILD-TIME QUEUE (CBZ.shaderQueue). The vendored three.r128.min.js is
-      patched (see its header, THREE.CBZ_LAZY_PROGRAMS) so initMaterial no
-      longer asks the driver about a program the instant it links it. With
-      renderer.debug.checkShaderErrors=false, compile() now issues
-      compileShader/linkProgram and RETURNS; Chrome's GPU process compiles
-      while the main thread keeps building the city. The city calls this
-      after every landmass builder and after the batch pass, so by the first
-      frame most of Gang City's ~290 programs are already linked and the
-      first draw only reads them back. Same shaders, same pixels: only WHEN
-      the compile happens moved (UE's PSO precaching, in 30 lines).
-      Measured 2026-09-28 (tools/speed.mjs, real GPU): first frame + settle
-      were 5.8 s of the city's 22 s load, 2.8 s of it getProgramParameter.
+   1. BUILD-TIME QUEUE (CBZ.shaderQueue, CBZ.shaderQueueWorld). The city
+      calls these after every landmass builder, after the batch pass, when a
+      stream job settles and when a rig is spawned: the programs link on the
+      GPU while the main thread keeps building.
 
-   WHAT GETS WALKED. Not `renderer.compile(scene, camera)` any more:
-     • it walked the whole scene, so a CITY start compiled the hidden
-       prison's and island's programs too (68 + dozens) and, with the queue
-       above, would have put them AHEAD of the city's in the GPU's line;
-     • it keyed nothing, so every call re-derived a program key for all
+   2. PLAY-START PREWARM. On the first playing frames every material in the
+      ACTIVE world, the effect pools parked hidden in the scene included, is
+      queued (six a frame on a phone).
+
+   3. THE DECLARED WARM SETS (CBZ.warmSets, flag CBZ.CONFIG.SHADER_WARM).
+      Jobs 1 and 2 only see what is IN THE SCENE. What an effect builds on
+      its first use (debris, glass teeth, the glare sprite, a tank, a
+      bomber) was linked on the frame it first drew. A module that builds
+      something late DECLARES it:
+
+        (CBZ.warmSets || (CBZ.warmSets = [])).push({
+          id: "debris",                 // unique; one owner per effect
+          order: 20,                    // lower is sooner (default 50)
+          make: function () { return [object3d, ...]; },   // what it will draw
+          ready: function () { return true; },             // optional: not yet
+          live: function () { return n; },                 // optional: make again when this changes
+          upload: true });              // also send its buffers and textures (default true)
+
+      make() returns the real pool objects (then their buffers are uploaded
+      ahead too) or stand-ins that carry the real materials on geometry with
+      the same attributes (a program is keyed by material, object kind and
+      which attributes the geometry has, never by the object itself). Once
+      the world's own programs are queued and the player is standing in the
+      first second of play, the pump works through the sets in the
+      background: a bounded number of programs a frame, a bounded number in
+      flight on the driver, each one asked for its uniforms only after the
+      driver reports it linked (so the first real draw finds everything
+      there), then the set's buffers and textures in slices (CBZ.uploadSteps).
+      Nothing is ever waited for; nothing runs before the first frame.
+
+   4. NEVER WAIT FOR A LINK (flag CBZ.CONFIG.SHADER_DEFER). Whatever job 3
+      does not know about still must not freeze the game: with
+      renderer.cbzDeferUnlinked (a patch in tools/three/build.mjs) an object
+      drawn to the screen whose program is still linking is left out of that
+      pass and drawn the first frame the driver is done. A streamed block or
+      an undeclared effect appears a few frames late; no frame stalls. The
+      first playing frames, CBZ.renderFrame (a photograph) and every render
+      target still wait, so a picture or a bake is always complete.
+
+   CBZ.shaderWarmAudit() is the ratchet: programs at boot, programs warmed,
+   and every program first built by a DRAW during play (a miss), with its
+   material type and name, the frame, and an object that uses it. The goal
+   is an empty miss list after the bombing, tank and plane scenarios.
+
+   WHAT GETS WALKED. Not `renderer.compile(scene, camera)`:
+     • it walks the whole scene, so a CITY start would compile the hidden
+       prison's and island's programs too and put them AHEAD of the city's
+       in the GPU's line;
+     • it keys nothing, so every call re-derives a program key for all
        ~160k meshes.
    The walker skips the roots of worlds the current mode is not showing,
-   visits each (material, object kind) pair once per material version, and
-   hands compile() a stand-in scene that carries the real fog, environment
-   and lights but "contains" only the new representatives.
+   visits each (material, object kind, geometry layout) once per material
+   version, and hands compile() a stand-in scene that carries the real fog,
+   environment and lights but "contains" only the new representatives.
 
    ANTIFRAGILE, KEPT. `renderer.compile` looks every material up in a
    WeakMap; a mesh whose `.material` is a raw colour integer throws and used
    to abort the walk for everything after it. The walker never hands such a
    mesh to three; it counts it and says so once.
-
-   r128 NOTE: `compileAsync` / KHR_parallel_shader_compile do not exist here
-   (r158+). Without the vendor patch this file still works: compile() just
-   blocks, exactly as it always did, and the build-time queue stays off
-   (blocking there would only move the wait, not hide it).
 ============================================================ */
 (function () {
   "use strict";
@@ -51,6 +84,17 @@
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;
   const LAZY = !!THREE.CBZ_LAZY_PROGRAMS;
+
+  // ---- the clock every job here reads ------------------------------------
+  // frameNo: loop frames since load. playFrames: playing frames begun in
+  // this stretch of play (1 while the first one is being drawn). asking: the
+  // walker is inside its compile call (a program built now is not a draw's).
+  let frameNo = 0, playFrames = 0, asking = 0;
+  CBZ.onAlways(1.19, function () {
+    frameNo++;
+    const g = CBZ.game;
+    if (g && g.state === "playing") playFrames++; else playFrames = 0;
+  });
 
   let warmed = "";                 // mode we last compiled for ("" = never)
   let warmMobileKey = "", warmMobileFrames = 0;
@@ -81,16 +125,37 @@
   });
 
   // ---- the walker ---------------------------------------------------------
-  // material -> { v: material.version, l: light signature, f: bitmask of
-  // object kinds queued }. A program key carries the light COUNTS, so a
-  // material queued under a different light set is queued again.
+  // material -> { v: material.version, l: light signature, f: the variant
+  // queued, more: a Set of further variants (made only for a material drawn
+  // by more than one kind of object) }. A program key carries the light
+  // COUNTS, so a material queued under a different light set is queued again.
   const seen = new WeakMap();
   let lightSig = "";
-  function kindBits(o) {
-    return (o.isInstancedMesh ? 1 : 0) | (o.isSkinnedMesh ? 2 : 0) | (o.isPoints ? 4 : 0) |
+  /* THE VARIANT: everything about the OBJECT that picks a program. three keys
+     a program on the material, on the object's kind, and on which attributes
+     its geometry has: no normals is another program (and a flat-shaded one on
+     a lit material), a four-component colour is another, tangents, a point
+     cloud with uvs, a morph count. Two objects that share a material but not
+     this number draw with two programs. The walker used to key on the kind
+     alone, so the second layout of a material was never queued and linked on
+     its first draw (the bomber's inlet, positions only, beside every other
+     unlit mesh in the world). */
+  function variantOf(o) {
+    let v = (o.isInstancedMesh ? 1 : 0) | (o.isSkinnedMesh ? 2 : 0) | (o.isPoints ? 4 : 0) |
       (o.isLine ? 8 : 0) | (o.isSprite ? 16 : 0) |
-      (o.geometry && o.geometry.morphAttributes && o.geometry.morphAttributes.position ? 32 : 0) |
-      (o.isInstancedMesh && o.instanceColor ? 64 : 0);   // instancingColor is its own program
+      (o.isInstancedMesh && o.instanceColor ? 64 : 0) |    // instancingColor is its own program
+      (o.isBatchedMesh ? 128 : 0);
+    const g = o.geometry, a = g && g.attributes;
+    if (a) {
+      const c = a.color, ma = g.morphAttributes;
+      v |= (a.normal ? 0 : 256) | (c ? (c.itemSize === 4 ? 1024 : 512) : 0) | (a.tangent ? 2048 : 0) |
+        (a.uv ? 4096 : 0) | (a.position ? 0 : 8192);
+      if (ma) {
+        const mp = ma.position || ma.normal || ma.color;
+        if (mp) v |= 32 | (ma.normal ? 16384 : 0) | (ma.color ? 32768 : 0) | ((mp.length & 255) << 16);
+      }
+    }
+    return v;
   }
   /* ONE REPRESENTATIVE PER PROGRAM, NOT PER MATERIAL. The city has ~17k
      materials (a colour each) behind a few hundred programs, and compile()
@@ -100,13 +165,14 @@
      compile time. A material whose program-shaping signature was already
      compiled under this light set is skipped; the renderer makes its own
      small state the first time it is really drawn (the program exists). The
-     signature is the fields that pick an r128 program (type, maps and their
-     encodings, vertex colours, fog, side, blending, alpha test / alpha hash
-     (pedinstance.js's fade-in variants differ from their base by that alone), flat shading,
-     defines, a custom cache key / onBeforeCompile). */
+     signature is the fields that pick a program (type, the object's variant,
+     maps and their encodings and uv channels, vertex colours, fog, side,
+     blending, alpha test / alpha hash (pedinstance.js's fade-in variants
+     differ from their base by that alone), flat shading, defines, a custom
+     cache key / onBeforeCompile). */
   const sigSeen = new Set();
   let sigLight = null;
-  function texSig(t) { return t ? "T" + (t.colorSpace || "") + (t.isCubeTexture ? "c" : "") + (t.mapping | 0) : "-"; }
+  function texSig(t) { return t ? "T" + (t.colorSpace || "") + (t.isCubeTexture ? "c" : "") + (t.mapping | 0) + (t.channel ? "u" + t.channel : "") : "-"; }
   function progSig(m, bits) {
     let k = m.type + "|" + bits + "|" + (m.vertexColors ? 1 : 0) + (m.fog ? 1 : 0) + (m.flatShading ? 1 : 0) + (m.transparent ? 1 : 0) +
       (m.alphaTest > 0 ? 1 : 0) + (m.alphaHash ? 1 : 0) + (m.dithering ? 1 : 0) + (m.premultipliedAlpha ? 1 : 0) + (m.toneMapped === false ? 0 : 1) +
@@ -121,18 +187,18 @@
     if (m.onBeforeCompile && m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) k += "|B" + String(m.onBeforeCompile).length + ":" + String(m.onBeforeCompile).slice(0, 64);
     return k;
   }
-  function freshProgram(m, bits) {
+  function freshProgram(m, variant) {
     if (sigLight !== lightSig) { sigSeen.clear(); sigLight = lightSig; }
-    const k = progSig(m, bits);
+    const k = progSig(m, variant);
     if (sigSeen.has(k)) return false;
     sigSeen.add(k);
     return true;
   }
-  function fresh(m, bits) {
+  function fresh(m, variant) {
     const s = seen.get(m);
-    if (!s || s.v !== m.version || s.l !== lightSig) { seen.set(m, { v: m.version, l: lightSig, f: bits }); return true; }
-    if ((s.f & bits) === bits) return false;
-    s.f |= bits;
+    if (!s || s.v !== m.version || s.l !== lightSig) { seen.set(m, { v: m.version, l: lightSig, f: variant, more: null }); return true; }
+    if (s.f === variant || (s.more && s.more.has(variant))) return false;
+    (s.more || (s.more = new Set())).add(variant);
     return true;
   }
 
@@ -265,6 +331,12 @@
   // opts.skip(o) → true prunes o's subtree for this call (it will be picked
   // up by a later call once it is ready).
   function queue(roots, opts) {
+    // (the ledger files every program built inside this call as queued, not
+    // as a draw's: see THE LEDGER)
+    asking++;
+    try { return queueNow(roots, opts); } finally { asking--; }
+  }
+  function queueNow(roots, opts) {
     const r = CBZ.renderer, sc = CBZ.scene, cam = CBZ.camera;
     const rep = { objects: 0, programsBefore: 0, programs: 0, badMaterials: 0, threw: false };
     if (!r || typeof r.compile !== "function" || !sc || !cam) return rep;
@@ -310,15 +382,15 @@
         if (d) casters.push([o, d]);
       }
       if (m) {
-        const bits = kindBits(o);
+        const variant = variantOf(o);
         if (Array.isArray(m)) {
           let ok = true, want = false;
           for (let i = 0; i < m.length; i++) { if (!m[i] || !m[i].isMaterial) { ok = false; break; } }
           if (!ok) bad++;
-          else for (let i = 0; i < m.length; i++) if (fresh(m[i], bits)) want = true;
+          else for (let i = 0; i < m.length; i++) if (fresh(m[i], variant)) want = true;
           if (want) reps.push(o);
         } else if (!m.isMaterial) bad++;
-        else if (fresh(m, bits) && freshProgram(m, bits)) reps.push(o);
+        else if (fresh(m, variant) && freshProgram(m, variant)) reps.push(o);
       }
       const k = o.children;
       for (let i = 0; i < k.length; i++) visit(k[i]);
@@ -469,6 +541,28 @@
     UP.rt = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, stencilBuffer: false });
     return UP;
   }
+  /* THE RIG'S OWN PROGRAMS. Its stand-in material draws geometry that has
+     normals and geometry that has none: two programs, keyed for a render
+     target, and a render target always waits for a link. The pump asks for
+     both ahead and sends its first slice only once they are linked; a stream
+     job that uploads before the pump got here finds them as it always did. */
+  function upAsk() {
+    const r = CBZ.renderer, U = upRig();
+    if (U.asked) return false;
+    U.asked = true;
+    const g0 = new THREE.BufferGeometry(), g1 = new THREE.BufferGeometry();
+    g0.setAttribute("position", new THREE.BufferAttribute(new Float32Array(9), 3));
+    g1.setAttribute("position", g0.attributes.position);
+    g1.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(9), 3));
+    const a = new THREE.Mesh(g0, U.mat), b = new THREE.Mesh(g1, U.mat);
+    const prev = r.getRenderTarget();
+    U.scene.add(a, b);
+    asking++;
+    try { r.setRenderTarget(U.rt); r.compile(U.scene, U.cam); }
+    catch (e) {}
+    finally { asking--; r.setRenderTarget(prev); U.scene.remove(a, b); }
+    return true;
+  }
   function geoBytes(g) {
     let n = 0;
     // (a GPU-only attribute, core/batch.js gpuOnlyAttrs, is sized by its count: reading .array would read it back)
@@ -484,18 +578,29 @@
     const U = upRig();
     // what the root draws (the shared ones were drawn long ago)
     const geos = [], texs = [], seenT = new Set();
-    const stack = [root];
+    const stack = Array.isArray(root) ? root.slice().reverse() : [root];
     let walked = 0;
+    // opts.all: a parked effect pool IS hidden until its first shot, and is
+    // exactly what must be uploaded ahead (the warm sets); opts.shared: a
+    // geometry flagged _shared is skipped for a streamed island because the
+    // spawn island already drew it, but an effect's shared template has never
+    // been drawn by anyone.
+    const all = !!(opts && opts.all), shared = !!(opts && opts.shared);
+    const takeT = function (t) { if (t && t.isTexture && !t.isRenderTargetTexture && !seenT.has(t) && !UP.done.has(t)) { seenT.add(t); UP.done.add(t); texs.push(t); } };
     while (stack.length) {
       const o = stack.pop();
-      if (o !== root && !o.visible) continue;
+      if (o !== root && !o.visible && !all) continue;
       for (let c = o.children.length - 1; c >= 0; c--) stack.push(o.children[c]);
       const g = o.geometry;
-      if (g && g.isBufferGeometry && g.attributes && g.attributes.position && !g._shared && !UP.done.has(g)) { UP.done.add(g); geos.push(g); }
+      if (g && g.isBufferGeometry && g.attributes && g.attributes.position && (shared || !g._shared) && !UP.done.has(g)) { UP.done.add(g); geos.push(g); }
       const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : null;
       if (ms) for (const m of ms) {
         if (!m) continue;
-        for (const k in m) { const t = m[k]; if (t && t.isTexture && !t.isRenderTargetTexture && !seenT.has(t) && !UP.done.has(t)) { seenT.add(t); UP.done.add(t); texs.push(t); } }
+        for (const k in m) takeT(m[k]);
+        // (a ShaderMaterial samples what its uniforms hold: the noise atlas
+        // every explosion volume marches, a glare's gradient)
+        const U = m.uniforms;
+        if (U) for (const k in U) { const u = U[k]; if (u) takeT(u.value); }
       }
       if ((++walked & 1023) === 1023 && late()) yield 0;
     }
@@ -576,64 +681,392 @@
     return queue(CBZ.scene, { depth: true, async: !!(r && typeof r.compileAsync === "function") });
   };
 
-  /* THE CAR-ENTRY SET. Getting into a car compiled ~14 programs in its first
-     frames (measured: the car bodies' own materials, drawn close for the
-     first time, and the water spray/wake shaders): a hitch at the worst
-     moment on a phone. Once the city has settled, in idle time, the built
-     car templates and the (empty) water FX are queued through the same
-     non-blocking compile as everything else. */
-  let drivingWarmed = false;
-  CBZ.warmDrivingSet = function () {
-    if (drivingWarmed || !CBZ.scene || !CBZ.renderer) return null;
-    drivingWarmed = true;
-    // On phones never bulk-upload all car templates + interior fitouts (~680 geos,
-    // ~60 textures) 3-5 s into play: that GPU surge hits right when players open/close
-    // the phone and pushes iOS Safari over the Jetsam ceiling.
-    if (CBZ.deviceClass === "phone") return null;
-    const objs = [];
-    try { if (CBZ.cityCarTemplates) CBZ.cityCarTemplates().forEach(function (t) { if (t) objs.push(t); }); } catch (e) {}
-    try { if (CBZ.waterFxWarmObjects) CBZ.waterFxWarmObjects().forEach(function (o) { objs.push(o); }); } catch (e) {}
-    try { if (CBZ.fitoutWarmObjects) CBZ.fitoutWarmObjects().forEach(function (o) { objs.push(o); }); } catch (e) {}
-    try { if (CBZ.carInstancesWarmObjects) CBZ.carInstancesWarmObjects().forEach(function (o) { objs.push(o); }); } catch (e) {}
-    if (!objs.length) return null;
-    const rep = queue(objs, { full: true });
-    CBZ.drivingWarmReport = { at: Math.round(performance.now()), objs: objs.length, rep: rep };
-    return rep;
-  };
-  (function armDrivingWarm() {
-    let t = 0;
-    const tick = function () {
-      const g = CBZ.game;
-      if (drivingWarmed) return;
-      if (g && g.state === "playing" && g.mode === "city") {
-        if ((t += 1) >= 6) {                            // ~3 s into play: the boot's first frames are done
-          const go = function () { try { CBZ.warmDrivingSet(); } catch (e) {} };
-          if (typeof requestIdleCallback === "function") requestIdleCallback(go, { timeout: 2000 }); else go();
-          return;
-        }
-      } else t = 0;
-      setTimeout(tick, 500);
-    };
-    setTimeout(tick, 500);
-  })();
+  /* ====================================================================
+     THE LEDGER: every program, when it was built and who asked.
 
-  /* ?cfg_PROGRAM_LOG=1 — every new GL program with the light counts in its
-     key and who asked for it. The tool for "why did this material compile
-     twice": read CBZ.programLog after a boot. Off by default, zero cost. */
-  if (CBZ.CONFIG && CBZ.CONFIG.PROGRAM_LOG && CBZ.renderer && CBZ.renderer.info && CBZ.renderer.info.programs) {
-    const arr = CBZ.renderer.info.programs, push = arr.push;
-    const log = CBZ.programLog = [];
+     three pushes each new program onto renderer.info.programs; that push is
+     the one place every build passes, whoever asked. A program is filed as
+       boot  built before the first playing frame was drawn;
+       warm  built during play by the walker (a stream job settling, a rig
+             queued a frame early, a declared warm set), so no draw waited;
+       draw  built during play by a DRAW: a miss. With SHADER_DEFER and the
+             driver's parallel link the frame did not stall for it (held:
+             the object was left out until the link was done); otherwise
+             that frame waited for the whole link.
+     Kept: the program (for "what draws with it"), the frame, the time and
+     the warm set that asked. ?cfg_PROGRAM_LOG=1 also keeps who called (a
+     stack per program: the tool for "why did this material compile twice").
+     ==================================================================== */
+  const LEDGER = { list: [], boot: 0, warm: 0, draw: 0, other: 0 };
+  let pumpSet = null;             // the declared set the pump is compiling for
+  let everPlayed = false;
+  const KHR = (function () {
+    const r = CBZ.renderer;
+    try { return !!(r && r.extensions && r.extensions.has && r.extensions.has("KHR_parallel_shader_compile")); } catch (e) { return false; }
+  })();
+  (function watchPrograms() {
+    const r = CBZ.renderer, arr = r && r.info && r.info.programs;
+    if (!arr || arr._cbzLedger) return;
+    arr._cbzLedger = true;
+    const push = arr.push, stacks = !!(CBZ.CONFIG && CBZ.CONFIG.PROGRAM_LOG);
+    if (stacks) CBZ.programLog = LEDGER.list;
     arr.push = function (p) {
       try {
-        const k = String(p && p.cacheKey || "").split(",");
-        const st = String(new Error().stack || "").split("\n").slice(2, 9)
-          .map(function (l) { const m = l.match(/(src\/[^:?)]+\.js)(?:\?[^:)]*)?:(\d+)/); return m ? m[1].replace("src/", "") + ":" + m[2] : ""; })
-          .filter(Boolean).filter(function (s) { return s.indexOf("vendor/") < 0; }).slice(0, 3).join(" < ");
-        log.push({ t: Math.round(performance.now()), type: k[0], dir: +k[51], point: +k[52], spot: +k[53], inst: k[5], enc: k[4], by: st, state: CBZ.game && CBZ.game.state });
+        // (the first playing frame is the boot's: it draws complete and waits
+        // for what it needs, as it always has)
+        const g = CBZ.game, playing = !!(g && g.state === "playing"), inPlay = playing && playFrames > 1;
+        const ph = inPlay ? (asking ? "warm" : "draw") : playing || !everPlayed ? "boot" : "other";
+        if (inPlay) everPlayed = true;
+        LEDGER[ph]++;
+        const e = { p: p, ph: ph, frame: frameNo, t: Math.round(performance.now()), set: asking && pumpSet ? pumpSet.id : "",
+          held: ph === "draw" && KHR && r.cbzDeferUnlinked === true && r.getRenderTarget() === null };
+        if (stacks) {
+          e.by = String(new Error().stack || "").split("\n").slice(2, 9)
+            .map(function (l) { const m = l.match(/(src\/[^:?)]+\.js)(?:\?[^:)]*)?:(\d+)/); return m ? m[1].replace("src/", "") + ":" + m[2] : ""; })
+            .filter(Boolean).filter(function (x) { return x.indexOf("vendor/") < 0; }).slice(0, 3).join(" < ");
+        }
+        LEDGER.list.push(e);
+        if (pumpSet && asking) { pumpSet.programs++; PUMP.flight.push({ p: p, at: frameNo }); }
       } catch (e) {}
       return push.apply(this, arguments);
     };
+  })();
+  /* What a program's key says about the object that needed it (the two flag
+     words three ends its key with): the short way to tell two programs of
+     one material apart in the audit. Diagnostic only. */
+  const KEY_M1 = ["inst", "instColor", "instMorph", "matcap", "env", "nmObj", "nmTan", "clearcoat", "irid", "alphaTest", "vColor", "vAlpha", "uv1", "uv2", "uv3", "tangent", "aniso", "alphaHash", "batch", "disp", "batchColor", "gradient", "packedNm", "normals"];
+  const KEY_M2 = ["", "fog", "flat", "", "", "skin", "morph", "morphN", "morphC", "premult", "shadows", "double", "back", "", "dither", "transmission", "sheen", "opaque", "pointUv"];
+  function keyNote(p) {
+    try {
+      const a = String(p.cacheKey || "").split(",");
+      let i = -1;
+      for (let k = 0; k < a.length && k < 64; k++) if (a[k] === "highp" || a[k] === "mediump" || a[k] === "lowp") { i = k; break; }
+      if (i < 0) return "raw";
+      const m1 = +a[i + 53], m2 = +a[i + 54], out = [];
+      for (let b = 0; b < KEY_M1.length; b++) if (m1 & (1 << b)) out.push(KEY_M1[b]);
+      for (let b = 0; b < KEY_M2.length; b++) if (KEY_M2[b] && (m2 & (1 << b))) out.push(KEY_M2[b]);
+      return out.join("+") + " L" + a[i + 35] + a[i + 36] + a[i + 37] + a[i + 39] + (a[i + 49] === "0" ? " noTone" : "");
+    } catch (e) { return "?"; }
   }
+
+  /* ====================================================================
+     THE DECLARED WARM SETS (job 3 in the header): the pump.
+
+     One step a frame, every number bounded, nothing waited for:
+       poll   every program in flight is asked (without blocking) whether
+              the driver has linked it; never more than `flight` of them;
+       touch  a linked program is asked for its uniforms and attributes, the
+              question its first draw would otherwise ask (free on a linked
+              program in Chrome; a round trip per uniform on WebKit), at most
+              `touch` a frame;
+       issue  the current set's next `issue` programs are handed to the
+              walker, as long as fewer than `flight` are still linking;
+       send   when the set has nothing left to issue, its geometry and
+              textures go up in slices of `bytes` (CBZ.uploadSteps);
+       make   with no set in hand, the next ready set's make() is called:
+              one a frame, never in a frame that issued.
+     A frame that ran long (dt over 50 ms: the streamer or a builder is busy)
+     only polls and touches; every fourth such frame works anyway, so a
+     device that is always slow still finishes.
+
+     Without KHR_parallel_shader_compile the driver cannot be asked: a
+     program counts as linked `wait` frames after it was issued, one is
+     issued every `every` frames, and the touch then costs what is left of
+     its link, off the frame that needed it. */
+  if (CBZ.CONFIG) {
+    if (CBZ.CONFIG.SHADER_WARM == null) CBZ.CONFIG.SHADER_WARM = true;
+    if (CBZ.CONFIG.SHADER_DEFER == null) CBZ.CONFIG.SHADER_DEFER = true;
+  }
+  const PUMP = {
+    sets: [], byId: new Map(), dupes: [], adopted: 0,
+    cur: null, flight: [], touch: [], slowRun: 0, startAt: -1, lastIssue: -99, lit: false,
+    cost: { make: 0, compile: 0, poll: 0, touch: 0, upload: 0, frames: 0, steps: 0 },
+    peak: { issue: 0, flight: 0, touch: 0, make: 0 },
+  };
+  function pumpLimits() {
+    const mobile = !!CBZ.isMobileDevice;
+    return KHR
+      ? { issue: mobile ? 1 : 4, flight: mobile ? 3 : 8, touch: mobile ? 1 : 2, every: 1, wait: 0, bytes: mobile ? 1e6 : 4e6 }
+      : { issue: 1, flight: 4, touch: 1, every: mobile ? 4 : 2, wait: 45, bytes: mobile ? 1e6 : 4e6 };
+  }
+  CBZ.shaderWarmLimits = pumpLimits;
+  const START_FRAMES = 30;        // playing frames between the world's own prewarm and the first set
+  function adoptSets() {
+    const list = CBZ.warmSets;
+    if (!list || PUMP.adopted >= list.length) return;
+    for (; PUMP.adopted < list.length; PUMP.adopted++) {
+      const d = list[PUMP.adopted];
+      if (!d || !d.id || typeof d.make !== "function") continue;
+      if (PUMP.byId.has(d.id)) { PUMP.dupes.push(d.id); continue; }   // one owner per effect
+      const s = { id: String(d.id), def: d, order: d.order == null ? 50 : +d.order, seq: PUMP.sets.length,
+        state: "wait", objs: null, objects: 0, reps: 0, programs: 0, bytes: 0, liveKey: undefined, up: null,
+        from: -1, to: -1, ms: { make: 0, compile: 0, upload: 0 }, error: "", checkAt: 0, runs: 0 };
+      PUMP.byId.set(s.id, s);
+      PUMP.sets.push(s);
+    }
+    PUMP.sets.sort(function (a, b) { return a.order - b.order || a.seq - b.seq; });
+  }
+  function setReady(s) {
+    if (s.checkAt > frameNo) return false;
+    const d = s.def;
+    let ok = true;
+    if (typeof d.ready === "function") { try { ok = !!d.ready(); } catch (e) { ok = false; } }
+    if (!ok) s.checkAt = frameNo + 30;      // asked again half a second on, not every frame
+    return ok;
+  }
+  function nextSet() {
+    for (let i = 0; i < PUMP.sets.length; i++) {
+      const s = PUMP.sets[i];
+      if (s.state === "done" && typeof s.def.live === "function" && s.checkAt <= frameNo) {
+        // (a set that grows: the car bodies built so far, a unit file that arrived)
+        let k; try { k = s.def.live(); } catch (e) { k = s.liveKey; }
+        s.checkAt = frameNo + 120;
+        if (k !== s.liveKey) s.state = "wait";
+      }
+      if (s.state === "wait" && setReady(s)) return s;
+    }
+    return null;
+  }
+  function makeSet(s) {
+    const t0 = performance.now();
+    let out = null;
+    try {
+      if (typeof s.def.live === "function") s.liveKey = s.def.live();
+      out = s.def.make();
+    } catch (e) { s.error = String(e && e.message || e); out = null; }
+    const objs = [];
+    (Array.isArray(out) ? out : out ? [out] : []).forEach(function (o) { if (o && o.isObject3D) objs.push(o); });
+    s.objs = objs; s.objects = objs.length; s.runs++;
+    s.from = frameNo; s.up = null;
+    s.state = objs.length ? "compile" : s.error ? "error" : "done";
+    if (s.state !== "compile") s.to = frameNo;
+    const ms = performance.now() - t0;
+    s.ms.make += ms; PUMP.cost.make += ms;
+  }
+  function pumpStep(dt) {
+    const r = CBZ.renderer, L = pumpLimits(), C = PUMP.cost;
+    let t0 = performance.now(), n = 0;
+    // poll: what the driver has finished
+    for (let i = PUMP.flight.length - 1; i >= 0; i--) {
+      const f = PUMP.flight[i];
+      let done = false;
+      if (KHR) { try { done = f.p.isReady() === true; } catch (e) { done = true; } }
+      else done = frameNo - f.at >= L.wait;
+      if (done) { PUMP.flight.splice(i, 1); PUMP.touch.push(f.p); }
+    }
+    let t1 = performance.now(); C.poll += t1 - t0;
+    // touch: the first-use questions, asked of a program that is already linked
+    for (n = 0; n < L.touch && PUMP.touch.length; n++) {
+      const p = PUMP.touch.shift();
+      try { p.getUniforms(); if (p.getAttributes) p.getAttributes(); p.cbzLinked = true; } catch (e) {}
+    }
+    if (n > PUMP.peak.touch) PUMP.peak.touch = n;
+    t0 = performance.now(); C.touch += t0 - t1;
+    // a long frame is somebody else's: stay out of it (but never for ever)
+    if (dt > 0.05 && ++PUMP.slowRun % 4) return;
+    let s = PUMP.cur;
+    if (!s) {
+      s = nextSet();
+      if (!s) return;
+      PUMP.cur = s;
+      makeSet(s);
+      if (PUMP.peak.make < 1) PUMP.peak.make = 1;
+      if (s.state !== "compile") PUMP.cur = null;
+      C.steps++;
+      return;                                  // (one make a frame, and never beside an issue)
+    }
+    if (s.state === "compile") {
+      if (PUMP.flight.length >= L.flight || frameNo - PUMP.lastIssue < L.every) return;
+      pumpSet = s;
+      let rep = null;
+      // (the frame's lights are gathered once per stretch of play, not per
+      // set or per step: a program key carries their counts, lightpin holds
+      // those steady, and the walk that counts them is a walk of the scene)
+      const first = !PUMP.lit; PUMP.lit = true;
+      try { rep = queue(s.objs, { full: first, limit: Math.min(L.issue, L.flight - PUMP.flight.length) }); }
+      catch (e) { s.error = String(e && e.message || e); }
+      finally { pumpSet = null; }
+      const got = rep ? rep.objects | 0 : 0;
+      s.reps += got;
+      if (got > PUMP.peak.issue) PUMP.peak.issue = got;
+      if (PUMP.flight.length > PUMP.peak.flight) PUMP.peak.flight = PUMP.flight.length;
+      if (got) PUMP.lastIssue = frameNo;
+      else s.state = s.def.upload === false || !CBZ.uploadSteps ? "done" : "upload";
+      t1 = performance.now(); s.ms.compile += t1 - t0; C.compile += t1 - t0; C.steps++;
+    } else if (s.state === "upload") {
+      // (a slice draws to a render target, which waits for a link: the rig's
+      // own two programs are asked for first, and a slice goes only when the
+      // driver holds nothing of ours)
+      pumpSet = s;
+      let asked = false;
+      try { asked = upAsk(); } finally { pumpSet = null; }
+      if (asked || PUMP.flight.length || PUMP.touch.length) return;
+      let step = null;
+      try {
+        if (!s.up) s.up = CBZ.uploadSteps(s.objs, { bytes: L.bytes, all: true, shared: true });
+        step = s.up.next();
+      } catch (e) { s.error = String(e && e.message || e); step = { done: true, value: 0 }; }
+      if (step.done) { s.bytes += step.value | 0; s.up = null; s.state = "done"; }
+      t1 = performance.now(); s.ms.upload += t1 - t0; C.upload += t1 - t0; C.steps++;
+    }
+    if (s.state === "done" || s.state === "error") {
+      s.to = frameNo;
+      // (a stand-in list is the set's to keep or drop: the materials stay
+      // alive with their module, and with them their programs)
+      if (s.def.keep !== true) s.objs = null;
+      s.checkAt = frameNo + 120;
+      PUMP.cur = null;
+    }
+  }
+  CBZ.onAlways(1.3, function (dt) {
+    const g = CBZ.game, r = CBZ.renderer, cfg = CBZ.CONFIG || {};
+    const playing = !!(g && g.state === "playing");
+    if (!playing) { PUMP.startAt = -1; PUMP.lit = false; if (r) r.cbzDeferUnlinked = false; return; }
+    // NEVER WAIT FOR A LINK, from the third playing frame on: the first
+    // frames of a run draw complete, as they always have
+    // (CBZ.shaderDeferHold: a tool is about to photograph this frame)
+    if (r) r.cbzDeferUnlinked = cfg.SHADER_DEFER !== false && cfg.RENDER_FRAMES !== false && playFrames > 2 && CBZ.shaderDeferHold !== true;
+    if (cfg.SHADER_WARM === false || cfg.RENDER_FRAMES === false || !r || typeof r.compile !== "function" || !r.isWebGLRenderer) return;
+    if (warmed !== (g.mode || "?")) { PUMP.startAt = -1; return; }       // the world's own programs first
+    if (PUMP.startAt < 0) PUMP.startAt = frameNo + START_FRAMES;
+    if (frameNo < PUMP.startAt) return;
+    adoptSets();
+    PUMP.cost.frames++;
+    try { pumpStep(dt); } catch (e) { if (PUMP.cur) { PUMP.cur.error = String(e && e.message || e); PUMP.cur.state = "error"; PUMP.cur = null; } }
+  });
+
+  /* A STAND-IN for a set whose real objects do not exist until the effect
+     fires (a fragment cut from the wall that was hit, a sprite made per
+     flash): the REAL material on a one-triangle geometry that has the same
+     attributes, as the same kind of object. Never added to a scene, never
+     drawn. attrs: any of "n" normal, "u" uv, "c" colour, "C" colour with
+     alpha, "t" tangent (position is always there). kind: "" a mesh, "i"
+     instanced, "I" instanced with instance colours, "p" points, "l" line
+     segments, "s" a sprite. Get the layout wrong and the program that is
+     linked is not the one the effect draws with: the audit then lists the
+     effect's real program as a miss, which is how a wrong guess is found. */
+  const standGeo = new Map();
+  CBZ.warmStandIn = function (mat, attrs, kind) {
+    if (!mat) return null;
+    if (kind === "s") return new THREE.Sprite(mat);
+    const a = attrs || "";
+    let g = standGeo.get(a);
+    if (!g) {
+      g = new THREE.BufferGeometry();
+      const f = function (n) { return new THREE.BufferAttribute(new Float32Array(3 * n), n); };
+      g.setAttribute("position", f(3));
+      if (a.indexOf("n") >= 0) g.setAttribute("normal", f(3));
+      if (a.indexOf("u") >= 0) g.setAttribute("uv", f(2));
+      if (a.indexOf("c") >= 0) g.setAttribute("color", f(3));
+      if (a.indexOf("C") >= 0) g.setAttribute("color", f(4));
+      if (a.indexOf("t") >= 0) g.setAttribute("tangent", f(4));
+      standGeo.set(a, g);
+    }
+    let o;
+    if (kind === "i" || kind === "I") {
+      o = new THREE.InstancedMesh(g, mat, 1);
+      if (kind === "I") o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
+    } else if (kind === "p") o = new THREE.Points(g, mat);
+    else if (kind === "l") o = new THREE.LineSegments(g, mat);
+    else o = new THREE.Mesh(g, mat);
+    o.frustumCulled = false;
+    o.name = "warm-stand-in";
+    return o;
+  };
+
+  /* THE SETS THIS FILE OWNS: the driving set (getting into a car compiled
+     ~14 programs in its first frames: the car bodies' own materials drawn
+     close for the first time, the instanced pool variants, the water spray
+     and wake, the first fitted room). Their providers live with the modules
+     that build them; this used to be a one-shot of its own (warmDrivingSet,
+     ~3 s into play, skipped altogether on a phone for fear of an upload
+     surge it could not cause: the walker links programs and sends nothing).
+     Now they are warm sets like every other, programs only (upload:false,
+     as before: a car's buffers go up when a car is really near). `live`
+     makes the bodies built later count too. */
+  (function declareDrivingSets() {
+    const sets = CBZ.warmSets || (CBZ.warmSets = []);
+    const from = function (name) { return function () { const f = CBZ[name]; return typeof f === "function" ? (f() || []).filter(Boolean) : []; }; };
+    const count = function () { try { return CBZ.cityCarTemplates ? CBZ.cityCarTemplates().length : 0; } catch (e) { return 0; } };
+    const city = function () { return !!(CBZ.game && CBZ.game.mode === "city"); };
+    const cars = function () { return city() && count() > 0; };
+    sets.push({ id: "car-bodies", order: 40, upload: false, ready: cars, live: count, make: from("cityCarTemplates") });
+    sets.push({ id: "car-pools", order: 41, upload: false, ready: cars, live: count, make: from("carInstancesWarmObjects") });
+    sets.push({ id: "water-fx", order: 60, upload: false, ready: city, make: from("waterFxWarmObjects") });
+    sets.push({ id: "fitout", order: 61, upload: false, ready: city, make: from("fitoutWarmObjects") });
+  })();
+
+  /* THE AUDIT (read only). What the coordinator reads after a scenario:
+       boot / warmed / misses.length   programs by how they came to be built
+       misses[]   every program a DRAW built during play: material type and
+                  name, the frame and time, what its key says about the
+                  object (instanced, no normals, ...), whether the frame was
+                  spared (held), and an object in the scene that draws with it
+       sets[]     each declared set: state, objects, programs it built,
+                  bytes sent, frames it took, main-thread ms by stage
+       pending    what is still to do: sets in hand or ready, sets waiting
+                  on their ready() (by id), programs with the driver
+       cost       the pump's whole main-thread bill, by stage
+       peak       the most it ever did in one frame (the bounds, observed)
+     opts.owners === false skips the scene walk; opts.all lists the warmed
+     programs too. */
+  CBZ.shaderWarmAudit = function (opts) {
+    const r = CBZ.renderer, cfg = CBZ.CONFIG || {}, o = opts || {};
+    const round = function (v) { return Math.round(v * 10) / 10; };
+    const out = {
+      on: cfg.SHADER_WARM !== false, khr: KHR, frame: frameNo, playFrames: playFrames,
+      defer: { on: cfg.SHADER_DEFER !== false, active: !!(r && r.cbzDeferUnlinked === true), drawsHeld: r ? r.cbzDeferred | 0 : 0 },
+      programs: (r && r.info && r.info.programs && r.info.programs.length) || 0,
+      boot: LEDGER.boot, warmed: LEDGER.warm, other: LEDGER.other,
+      misses: [], sets: [], dupes: PUMP.dupes.slice(),
+      pending: { sets: 0, notReady: [], flight: PUMP.flight.length, touch: PUMP.touch.length },
+      limits: pumpLimits(), peak: Object.assign({}, PUMP.peak),
+      cost: { frames: PUMP.cost.frames, steps: PUMP.cost.steps, makeMs: round(PUMP.cost.make), compileMs: round(PUMP.cost.compile), pollMs: round(PUMP.cost.poll),
+        touchMs: round(PUMP.cost.touch), uploadMs: round(PUMP.cost.upload),
+        totalMs: round(PUMP.cost.make + PUMP.cost.compile + PUMP.cost.poll + PUMP.cost.touch + PUMP.cost.upload) },
+    };
+    const row = function (e, i) { return { n: i, type: e.p.type || "", name: e.p.name || "", frame: e.frame, ms: e.t, key: keyNote(e.p), set: e.set || undefined, by: e.by }; };
+    const missOf = new Map();
+    for (let i = 0; i < LEDGER.list.length; i++) {
+      const e = LEDGER.list[i];
+      if (e.ph === "draw") { const m = row(e, i); m.held = !!e.held; m.owner = ""; out.misses.push(m); missOf.set(e.p, m); }
+      else if (o.all && e.ph === "warm") (out.warmedList || (out.warmedList = [])).push(row(e, i));
+    }
+    for (let i = 0; i < PUMP.sets.length; i++) {
+      const s = PUMP.sets[i];
+      // (a set whose ready() still says no is not work in hand: a unit file
+      // that never arrives, a mode that has no cars)
+      if (s.state === "compile" || s.state === "upload") out.pending.sets++;
+      else if (s.state === "wait") {
+        let rdy = true;
+        if (typeof s.def.ready === "function") { try { rdy = !!s.def.ready(); } catch (e) { rdy = false; } }
+        if (rdy) out.pending.sets++; else out.pending.notReady.push(s.id);
+      }
+      out.sets.push({ id: s.id, state: s.state, objects: s.objects, queued: s.reps, programs: s.programs, bytes: s.bytes, frames: s.to >= 0 ? s.to - s.from : -1,
+        ms: round(s.ms.make + s.ms.compile + s.ms.upload), makeMs: round(s.ms.make), error: s.error || undefined });
+    }
+    // who draws with a missed program: one walk of the scene, read only
+    if (missOf.size && o.owners !== false && r && r.properties && CBZ.scene) {
+      const path = function (ob) { const a = []; for (let k = 0; ob && k < 5; k++, ob = ob.parent) a.push((ob.name || ob.type || "?") + (ob.visible === false ? "(hidden)" : "")); return a.join(" < "); };
+      let left = missOf.size;
+      (function visit(ob) {
+        if (!left) return;
+        const m = ob.material;
+        if (m) {
+          const list = Array.isArray(m) ? m : [m];
+          for (let k = 0; k < list.length; k++) {
+            const mm = list[k];
+            if (!mm || !mm.isMaterial || !r.properties.has(mm)) continue;
+            const pr = r.properties.get(mm).programs;
+            if (pr) pr.forEach(function (pg) { const rec = missOf.get(pg); if (rec && !rec.owner) { rec.owner = path(ob); left--; } });
+          }
+        }
+        const c = ob.children;
+        for (let k = 0; k < c.length; k++) visit(c[k]);
+      })(CBZ.scene);
+    }
+    return out;
+  };
 
   /* THE RATCHET. A material that was actually compiled has a non-empty
      `programs` set on its property record — so "how much of the scene never
