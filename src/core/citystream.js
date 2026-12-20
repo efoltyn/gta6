@@ -40,7 +40,9 @@
        colliders/platforms). Runs NOW when there is no slice or the rect is in
        range; is QUEUED when streaming; is DROPPED in a tool slice. opts:
        { name, pure: true when fn only adds objects + colliders/platforms
-         and nothing else holds what it made (then it can be freed and re-run) }.
+         and nothing else holds what it made (then it can be freed and re-run),
+         defer: true for a job wider than a lot (a district): it is never
+         run inside the world build, the streamer builds it (see sliceAt) }.
        Nothing may depend synchronously on fn having run.
 
    ?stream=1 streams (opt-in for now, see CFG.CITY_STREAM below); without it
@@ -398,7 +400,16 @@
     if (!s) { fn(); return null; }
     if (s.stream && capturing && rectKeeps(rect)) { fn(); return null; }
     const job = { rect: rect, fn: fn, steps: steps && steps.length > 1 ? steps : null, name: (opts && opts.name) || "", pure: !!(opts && opts.pure), state: "queued", parent: s.stream ? capturing : null };
-    if (rectKeeps(rect)) {
+    /* opts.defer: A DISTRICT IS NEVER BUILT INSIDE THE WORLD BUILD. A job
+       whose rect is wider than a lot can touch the keep circle without lying
+       inside it, and what the world build makes beyond that circle the prune
+       takes (core/slice.js slicePrune; on a phone it is disposed, with no
+       builder to bring it back). Such a job waits for the streamer instead:
+       the load's first tick (city/mode.js streamTick(true), before the first
+       frame, after the prune and the world's batch pass) builds it if it can
+       be seen, whole, as one batched unit that parks as one; anywhere else
+       it arrives in its steps as the player nears. */
+    if (rectKeeps(rect) && !(s.stream && !capturing && opts && opts.defer)) {
       if (s.stream) { jobs.push(job); runCaptured(job); } else fn();
       return job;
     }
