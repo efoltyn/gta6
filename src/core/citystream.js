@@ -282,9 +282,16 @@
   // run body under capture: what it adds at the top of the city root and the
   // scene, every collider/platform it pushes and every list it grows
   function capture(job, body, opt) {
-    // a job in steps is finished before anything else captures: its panes
-    // wait unflushed between steps, and another job's flush would take them
-    if (stepping && stepping !== job && stepping.state === "building") { const st = stepping; while (!stepJob(st)) {} settle(st); stepping = null; }
+    // a job in steps has panes waiting unflushed between its steps, and
+    // another job's flush would take them: they are pooled as its own first
+    // (checkpoint below). It used to be FINISHED here, every step it had
+    // left and its settle in this one call: whatever was near enough to be
+    // built at once paid for the rest of a town, or of Fort Brandt 3.6 km
+    // away, in its own frame.
+    if (stepping && stepping !== job && stepping.state === "building") {
+      if (CFG.STREAM_STEP_CHECKPOINT === false) { const st = stepping; while (!stepJob(st)) {} settle(st); stepping = null; }
+      else checkpoint(stepping);
+    }
     const root = cityRoot(), scene = CBZ.scene;
     // what is already pending pools up now, so the job's pools hold only its own panes
     if (!(opt && opt.noPre) && CBZ.cityFlushPools) { try { CBZ.cityFlushPools(); } catch (e) {} }
@@ -327,7 +334,7 @@
   function runCaptured(job) {
     // a re-run: its last run's world data comes out first (it registers it again)
     if (job.data) { for (const d of job.data) dropItems(d.arr, d.items); job.data = null; }
-    if (job.steps && job.stepI != null) { while (!stepJob(job)) {} return; }   // one in flight: finish it
+    if (job.stepI != null) { while (!stepJob(job)) {} return; }                // one in flight: finish it
     adoptCapture(job, capture(job, job.fn));
   }
   /* A JOB IN STEPS (CBZ.sliceAt with an array of fns: a cell of apartment
@@ -337,49 +344,100 @@
      of the scene (it is past the fog anyway) until the last step, when the
      job joins the scene and settles (batch, freeze) as one unit, exactly as
      a one-piece job does. The 200 ms cell became twenty 10 ms steps.
+
+     A BUILDER THAT IS RESUMABLE (job.gen: a generator, CBZ.streamQueueBuilder
+     gives a landmass builder that publishes `steps` one) is the same job with
+     its parts not known ahead: each call runs it to its next yield. Its parts
+     are NOT independent (a later one adds to a group an earlier one made), so
+     what is held is every top it has made so far, and a blocker under any of
+     them waits with it. When the generator ends, one closing capture with an
+     empty body does what an array job's last step does around its body: the
+     held tops rejoin, the pools flush once.
      Returns true when the job is built. */
-  function stepJob(job) {
-    if (job.stepI == null) {
-      if (job.data) { for (const d of job.data) dropItems(d.arr, d.items); job.data = null; }
-      job.stepI = 0; job.state = "building"; job.ms = 0;
-      job._acc = { ms: 0, bus: [], data: [], hooks: [], objs: [], cols: [], plats: [], los: [] };
+  function stepBegin(job) {
+    if (job.data) { for (const d of job.data) dropItems(d.arr, d.items); job.data = null; }
+    job.stepI = 0; job.state = "building"; job.ms = 0;
+    job._acc = { ms: 0, bus: [], data: [], hooks: [], objs: [], cols: [], plats: [], los: [], tops: new Set() };
+    job._it = null;
+    if (job.gen && !job.steps) { try { job._it = job.gen(); } catch (e) { console.error("[stream job " + (job.name || "?") + "]", e); job._it = null; } }
+  }
+  function stepAdd(A, R) {
+    A.ms += R.ms;
+    for (const k of ["bus", "data", "hooks", "objs", "cols", "plats"]) for (const it of R[k]) A[k].push(it);
+    for (const it of R.objs) A.tops.add(it.o);
+  }
+  // the held tops back under their parents, their blockers back in the list
+  function stepRejoin(A) {
+    for (const it of A.objs) if (it.parent && !it.o.parent) it.parent.add(it.o);
+    if (A.los.length && CBZ.losBlockers) for (const m of A.los) CBZ.losBlockers.push(m);
+    A.los.length = 0;
+  }
+  // ... and out again: held out of the scene until the job is whole
+  function stepHold(A, l0) {
+    for (const it of A.objs) if (it.parent && it.o.parent === it.parent) it.parent.remove(it.o);
+    /* ... and out of the LOS list: a held part's world matrices were never
+       computed (it has not been under the scene for a render), so a ray
+       (a bullet, the camera boom, AI sight) tested it at identity, its
+       walls standing at their LOCAL coordinates round the world origin */
+    const L = CBZ.losBlockers;
+    if (!L || L.length <= l0 || !A.tops.size) return;
+    let w = l0;
+    for (let i = l0; i < L.length; i++) {
+      const m = L[i]; let p = m, mine = false;
+      while (p) { if (A.tops.has(p)) { mine = true; break; } p = p.parent; }
+      if (mine) A.los.push(m); else L[w++] = m;
     }
+    L.length = w;
+  }
+  function stepEnd(job) {
     const A = job._acc;
-    const first = job.stepI === 0, last = job.stepI === job.steps.length - 1;
+    job.stepI = null; job._acc = null; job._it = null; job._urgent = false;
+    A.tops = null;
+    job.ms = A.ms;
+    adoptCapture(job, A);
+    return true;
+  }
+  function stepJob(job) {
+    if (job.stepI == null) stepBegin(job);
+    const A = job._acc;
+    const L = CBZ.losBlockers, l0 = L ? L.length : 0;
+    const first = job.stepI === 0;
+    if (!job.steps) {
+      // a resumable builder: on to its next yield
+      let done = true;
+      const it = job._it;
+      const R = capture(job, function () { done = !it || !!it.next().done; }, { noPre: !first, noPost: true });
+      job.stepI++;
+      stepAdd(A, R); job.ms = A.ms;
+      if (!done) { stepHold(A, l0); return false; }
+      stepRejoin(A);
+      stepAdd(A, capture(job, function () {}, { noPre: true }));
+      return stepEnd(job);
+    }
+    const last = job.stepI === job.steps.length - 1;
     // the last step: the held parts rejoin the scene first, so the one pool
     // flush at its end (glass, deco, trim, masonry for every part: one set of
     // pools for the job, as a one-piece job gets) finds them under the root
-    if (last) {
-      for (const it of A.objs) if (it.parent && !it.o.parent) it.parent.add(it.o);
-      if (A.los.length && CBZ.losBlockers) for (const m of A.los) CBZ.losBlockers.push(m);
-      A.los.length = 0;
-    }
-    const L = CBZ.losBlockers, l0 = L ? L.length : 0;
+    if (last) stepRejoin(A);
+    const l1 = L ? L.length : 0;
     const R = capture(job, job.steps[job.stepI++], { noPre: !first, noPost: !last });
-    A.ms += R.ms; job.ms = A.ms;
-    for (const k of ["bus", "data", "hooks", "objs", "cols", "plats"]) for (const it of R[k]) A[k].push(it);
-    if (!last) {
-      // held out of the scene until the job is whole
-      for (const it of R.objs) if (it.o.parent === it.parent) it.parent.remove(it.o);
-      /* ... and out of the LOS list: a held part's world matrices were never
-         computed (it has not been under the scene for a render), so a ray
-         (a bullet, the camera boom, AI sight) tested it at identity, its
-         walls standing at their LOCAL coordinates round the world origin */
-      if (L && L.length > l0 && R.objs.length) {
-        const tops = new Set(); for (const it of R.objs) tops.add(it.o);
-        let w = l0;
-        for (let i = l0; i < L.length; i++) {
-          const m = L[i]; let p = m, mine = false;
-          while (p) { if (tops.has(p)) { mine = true; break; } p = p.parent; }
-          if (mine) A.los.push(m); else L[w++] = m;
-        }
-        L.length = w;
-      }
-      return false;
-    }
-    job.stepI = null; job._acc = null;
-    adoptCapture(job, A);
-    return true;
+    stepAdd(A, R); job.ms = A.ms;
+    if (!last) { stepHold(A, l1); return false; }
+    return stepEnd(job);
+  }
+  /* A CHECKPOINT: the panes a job in steps has pending become ITS pools now
+     (its held tops rejoin for the flush, which finds a pane's root through
+     its building's parent, and are held again), because something else is
+     about to build and flush. A job checkpointed once has two sets of pools
+     where an undisturbed one has one. */
+  function checkpoint(job) {
+    const A = job._acc; if (!A) return;
+    const L = CBZ.losBlockers, l0 = L ? L.length : 0;
+    stepRejoin(A);
+    stepAdd(A, capture(job, function () {}, { noPre: true }));
+    job.ms = A.ms;
+    stepHold(A, l0);
+    CBZ.streamStats.checkpoints = (CBZ.streamStats.checkpoints || 0) + 1;
   }
 
   /* NESTED JOBS. A job's builder may itself defer parts (a town defers each
@@ -458,19 +516,22 @@
       minZ = Math.min(minZ, c[1] * cell); maxZ = Math.max(maxZ, (c[1] + 1) * cell);
     }
     const cellRects = rec.cells.map(function (c) { return { minX: c[0] * cell, maxX: (c[0] + 1) * cell, minZ: c[1] * cell, maxZ: (c[1] + 1) * cell }; });
-    jobs.push({
+    // the real builder registers the real records: the replayed copies come out first
+    const unreplay = function (city) {
+      if (replayed) for (const k in replayed) {
+        const arr = k === "biomeBlends" ? CBZ._biomeBlendSpecs : city[k];
+        if (!arr) continue;
+        const drop = new Set(replayed[k]);
+        let w = 0; for (let i = 0; i < arr.length; i++) if (!drop.has(arr[i])) arr[w++] = arr[i];
+        arr.length = w;
+      }
+    };
+    const job = {
       rect: { minX, maxX, minZ, maxZ }, cells: cellRects.length > 1 ? cellRects : null, name: key, pure: false, state: "queued", builder: true,
       fn: function () {
         const city = CBZ.city && CBZ.city.arena;
         if (!city) return;
-        // the real builder registers the real records: take the replayed copies out first
-        if (replayed) for (const k in replayed) {
-          const arr = k === "biomeBlends" ? CBZ._biomeBlendSpecs : city[k];
-          if (!arr) continue;
-          const drop = new Set(replayed[k]);
-          let w = 0; for (let i = 0; i < arr.length; i++) if (!drop.has(arr[i])) arr[w++] = arr[i];
-          arr.length = w;
-        }
+        unreplay(city);
         /* THE FOG SWEEP COVERS WHAT THIS BUILDER ADDED, not the whole city
            root: a full traverse of the root (every building, prop and pool
            of the world) ran inside every streamed landmass job, and was most
@@ -482,7 +543,28 @@
         fn(city);
         if (CBZ.cityWorldFogSweep) for (let i = n0; i < city.root.children.length; i++) CBZ.cityWorldFogSweep(city.root.children[i]);
       },
-    });
+    };
+    /* A BUILDER THAT PUBLISHES ITS STEPS (fn.steps: a generator over the same
+       build, city/island_military.js) arrives a step a frame, held out of the
+       scene until it is whole (stepJob). Fort Brandt was 453 to 628 ms in the
+       one frame that built it. What each resume adds under the city root is
+       noted before the streamer holds it out, for the fog sweep at the end.
+       CONFIG.STREAM_BUILDER_STEPS = false builds it in one call again. */
+    if (typeof fn.steps === "function") job.gen = function* () {
+      const city = CBZ.city && CBZ.city.arena;
+      if (!city) return;
+      unreplay(city);
+      const it = fn.steps(city), mine = [];
+      for (;;) {
+        const n0 = city.root.children.length;
+        const r = it.next();
+        for (let i = n0; i < city.root.children.length; i++) mine.push(city.root.children[i]);
+        if (r.done) break;
+        yield;
+      }
+      if (CBZ.cityWorldFogSweep) for (const o of mine) CBZ.cityWorldFogSweep(o);
+    };
+    jobs.push(job);
   };
 
   /* ---- park / unpark ------------------------------------------------------ */
@@ -781,7 +863,12 @@
   function childrenOf(job) { const out = []; for (const j of jobs) if (j.parent === job) out.push(j); return out; }
   function freeJob(job) {
     // a job in steps caught half-built: what it made so far is its to free
-    if (job.state === "building" && job._acc) { const A = job._acc; job.stepI = null; job._acc = null; A.los = null; adoptCapture(job, A); }
+    if (job.state === "building" && job._acc) {
+      const A = job._acc, it = job._it;
+      job.stepI = null; job._acc = null; job._it = null; job._urgent = false; A.los = null; A.tops = null;
+      if (it && it.return) { try { it.return(); } catch (e) {} }               // (a resumable builder: its `finally`s run)
+      adoptCapture(job, A);
+    }
     // its children first (built ones are freed; queued ones simply leave: the
     // parent's next run queues them again)
     const kids = childrenOf(job);
@@ -1268,10 +1355,12 @@
     const W = CBZ.streamStats.worst || (CBZ.streamStats.worst = []);
     if (W.length < 8 || ms > W[W.length - 1][2]) { W.push(e); W.sort(function (a, b) { return b[2] - a[2]; }); if (W.length > 8) W.length = 8; }
   }
+  // does this job arrive a step a frame?
+  function inSteps(j) { return !!(j.steps || (j.gen && (j.stepI != null || CFG.STREAM_BUILDER_STEPS !== false))); }
   function bringIn(j, urgent) {
     const t0 = performance.now();
     if (j.state === "parked") { unpark(j); const ms = performance.now() - t0; CBZ.streamStats.ms.unpark += ms; slowNote(j, "unpark", ms); return true; }
-    if (j.steps && !urgent) {
+    if (inSteps(j) && !urgent) {
       // a job in steps: one step now, the rest on the next frames
       const done = stepJob(j);
       if (done) { settle(j); noteAdd(j, "build"); }
@@ -1370,7 +1459,22 @@
       const sp = spillOf(j), Vs = (VIEW + sp) * (VIEW + sp), Ss = (SOON + sp) * (SOON + sp);
       if (VIEW > 0 && !EYE.airborne && !inAircraft && (jobDist(j, EYE.x, EYE.z) < Vs || jobDist(j, P.pos.x, P.pos.z) < Vs)) {
         if (urgentDone === 0 || performance.now() - urgentStart < URGENT_BUDGET_MS) {
-          bringIn(j, true);
+          /* IN VIEW, AND IN STEPS: it starts now and takes every frame's whole
+             share until it stands, and it is held out of the scene until it
+             does, so what the player sees is the same block arriving whole a
+             few frames later instead of the game stopping for all of it
+             ("build!" homes 0,-4: 107 ms in one frame on the phone profile).
+             Only one job can be in steps: with another in flight this one is
+             built at once, as every in-view job used to be.
+             CONFIG.STREAM_URGENT_STEPS = false is that old rule for all. */
+          if (inSteps(j) && (!stepping || stepping === j) && CFG.STREAM_URGENT_STEPS !== false) {
+            j._urgent = true;
+            let done = false;
+            do done = bringIn(j, false); while (!done && performance.now() - urgentStart < URGENT_BUDGET_MS);
+            stepping = done ? null : j;
+            if (!done) soon = true;
+            CBZ.streamStats.urgentSteps = (CBZ.streamStats.urgentSteps || 0) + 1;
+          } else bringIn(j, true);
           urgentDone++;
         } else {
           urgentOverflow.push(j);
@@ -1400,6 +1504,13 @@
     }
     const pms = performance.now() - t0;
     CBZ.streamStats.ms.plan += pms; slowNote({ name: force ? "(forced plan)" : "(plan)" }, "plan", pms);
+    /* WHEN A FORCED PLAN RAN. It builds everything in range to the end in
+       one call, and its only caller in the game is the load's first tick
+       (city/mode.js reset, before the first frame): [frames of play before
+       it, ms, jobs it brought in]. A second row, or a first number that is
+       not 0, is a forced plan somebody ran during play (a tool's teleport:
+       tools/speed.mjs settle). */
+    if (force) { const F = CBZ.streamStats.forced || (CBZ.streamStats.forced = []); if (F.length < 8) F.push([playFrames, Math.round(pms), want.length]); }
     let b = 0, p = 0, qd = 0;
     for (const j of jobs) { if (j.state === "built") b++; else if (j.state === "parked") p++; else qd++; }
     CBZ.streamStats.built = b; CBZ.streamStats.parked = p; CBZ.streamStats.queued = qd;
@@ -1412,7 +1523,7 @@
     const P0 = CBZ.player;
     const inAir = !!(P0 && P0._aircraft && P0.pos && P0.pos.y > 80);
     const rawShare = Math.max(FRAME_MIN_MS, Math.min(FRAME_MAX_MS, (plan.soon ? RATE_SOON_MS : RATE_MS) * Math.max(0.001, dt || 1 / 60)));
-    const share = inAir ? Math.min(rawShare, 2.5) : rawShare;
+    const share = (stepping && stepping._urgent) ? FRAME_MAX_MS : inAir ? Math.min(rawShare, 2.5) : rawShare;
     let did = false;
     // a job in steps keeps going until it is whole (its parts are held out
     // of the scene meanwhile), wherever the player went
@@ -1437,7 +1548,7 @@
       if (inAir && P0.pos.y > 140 && !lm) {
         if (j.state === "queued" || j.state === "parked") continue;
       }
-      if (inAir && !lm && !j.steps && j.state === "queued") continue;
+      if (inAir && !lm && !inSteps(j) && j.state === "queued") continue;
       if (!bringIn(j, false)) stepping = j;
       did = true;
       while (stepping && performance.now() - t0 < share) { if (bringIn(stepping, false)) stepping = null; }
@@ -1498,13 +1609,14 @@
   }
   // registered when the first streamed city builds (the loop exists by then;
   // this file loads right after config.js, before core/)
-  let ticking = false;
+  let ticking = false, playFrames = 0;
   function armTicker() {
     if (ticking || !CBZ.onUpdate) return;
     ticking = true;
     CBZ.onUpdate(0.05, function (dt) {
       if (!CBZ.slice || !CBZ.slice.stream || !CBZ.game || CBZ.game.mode !== "city") return;
       const _inAirP = !!(CBZ.player && CBZ.player._aircraft && CBZ.player.pos && CBZ.player.pos.y > 100);
+      playFrames++;
       acc += dt || 0;
       if (acc >= (_inAirP ? 0.35 : 0.1)) {
         acc = 0;
