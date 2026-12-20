@@ -25,7 +25,9 @@
 //      fog at any height to 13 km (phone, level camera or lower), where the old rule
 //      had it melting from 917 m and fog colour from 1118 m; at the two probe views the
 //      share of the ground that is fog colour falls from 40% / 84% to 14%, the band
-//      under the horizon that is the sky's colour on every device;
+//      under the horizon that is the sky's colour on every device; and the dome the
+//      probe saw under the horizon with the fog pushed away (21%) was the 7 km far
+//      plane, which now only ever cuts ground that is already the sky's colour;
 //   7. a desktop above 2200 m is never more fogged than it was, and keeps its nearest
 //      ground to 9 km where the 11 km law lost it at 6350 m.
 // It prints the table the numbers come from: fog factor at the ground under the nose
@@ -321,6 +323,29 @@ console.log("");
     "probe views, new rule: under 16% at both heights, the same picture at each");
   ok(out.every((o) => o.on.back === 0 && o.on.ramp >= 20 && o.on.ramp >= o.ref.ramp && o.on.step <= o.ref.step + 1e-9),
     "probe views, new rule: the fog only rises toward the horizon, over 20 rows or more, as many and no steeper per row than the fade every other device has there");
+}
+
+// 6d. the world's end. With the fog pushed away the probe saw the dome in 21% of the frame under the horizon at
+// 1301 m: that was the camera's far plane (7000 m on a phone then) cutting ground that was not yet fog colour.
+// The plane now stands 900 m past the air's end, so every row it cuts is already the sky's colour: no skirt needed.
+{
+  const p = 16.04 * Math.PI / 180;
+  const cutShare = (h, plane, S) => {
+    let below = 0, cut = 0, bare = 0;
+    for (let i = 0; i < SCREEN_ROWS; i++) {
+      const z = rowDepth(h, p, TV * (1 - 2 * (i + 0.5) / SCREEN_ROWS));
+      if (!isFinite(z)) break;
+      below++;
+      if (z > plane) { cut++; if (S && fogAt(S, h, z, 0.08) < 0.99) bare++; }
+    }
+    return { share: cut / below, bare };
+  };
+  const probe = cutShare(1301, 7000, null);
+  ok(near(probe.share, 0.21, 0.015), "the probe's 21% of sky under the horizon at 1301 m is a 7000 m far plane (model: " + (probe.share * 100).toFixed(1) + "%)");
+  let bare = 0;
+  for (const h of [1014, 1301, 1750, 2500, 5000, 10000]) { const S = SIGHT.phone(h, undefined, true); bare += cutShare(h, S.camFar, S).bare; }
+  ok(bare === 0, "phone, new rule: from 1014 m up every ground row the far plane cuts is fog colour to 1% (" + bare + " are not)");
+  console.log("the world's end: the probe's 21% of dome under the horizon at 1301 m is the old 7000 m far plane (model " + (probe.share * 100).toFixed(1) + "%); rows the new plane cuts short of fog colour: " + bare);
 }
 
 /* ---- 7. a desktop above 2200 m ------------------------------------------------------ */
