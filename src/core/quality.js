@@ -17,10 +17,10 @@
   const CBZ = window.CBZ;
   const renderer = CBZ.renderer, sun = CBZ.sun;
 
-  // With MSAA now handling edge aliasing (see core/renderer.js), a lower
-  // device-pixel-ratio looks nearly identical to brute-force supersampling
-  // but renders far fewer pixels — so the top tiers are capped lower than
-  // before. That's a net win: comparable sharpness, noticeably smoother.
+  // With MSAA handling edge aliasing (config.js pixelPlan decides it per
+  // machine), a lower pixel ratio looks nearly identical to brute-force
+  // supersampling but renders far fewer pixels, so the top tiers are capped
+  // lower than the screen. Comparable sharpness, noticeably smoother.
   // Each tier also carries a ped LOD ({ vis, shadow } in world units). The city
   // is DRAW-CALL bound, not pixel bound (full rigs are ~16 calls each), so the
   // single most effective thing a weak tier can do is render FEWER full rigs —
@@ -84,20 +84,17 @@
     // submission/shadow work, so crushing DPR to 0.28 blurred the image without
     // reliably moving the bottleneck. Emergency instead disables the sun pass
     // and trims render distance/actors while keeping a sane resolution floor.
-    { pr: 0.90, shadow: 512,  crowd: 180,  ped: { vis: 52,  shadow: 0  }, sunShadow: false, fog: 480,  cull: 260 },  // 0 — Fast preset: crisp, clean horizon
-    { pr: 0.95, shadow: 1024, crowd: 360,  ped: { vis: 66,  shadow: 28 }, fog: 680,  cull: 340 },  // 1
-    { pr: 1.0,  shadow: 1024, crowd: 520,  ped: { vis: 82,  shadow: 38 }, fog: 920,  cull: 420 },  // 2
+    // (a tier's pixel ratio is not in this table: config.js pixelPlan has it, per kind of machine)
+    { shadow: 512,  crowd: 180,  ped: { vis: 52,  shadow: 0  }, sunShadow: false, fog: 480,  cull: 260 },  // 0 — Fast preset: crisp, clean horizon
+    { shadow: 1024, crowd: 360,  ped: { vis: 66,  shadow: 28 }, fog: 680,  cull: 340 },  // 1
+    { shadow: 1024, crowd: 520,  ped: { vis: 82,  shadow: 38 }, fog: 920,  cull: 420 },  // 2
     // The actor visibility leak used to spend ~2.3k calls before the scenery
     // was considered. With that fixed, High/Best can show the real skyline and
     // landforms while farcull still rejects geometry only after it is fogged.
     // Aircraft use a wider full-detail bubble and the same measured proxies.
-    { pr: Math.min(devicePixelRatio, 1.5),  shadow: 2048,         crowd: 720,  ped: { vis: 98,  shadow: 42 }, fog: 1250, cull: 440 },  // 3
-    { pr: Math.min(devicePixelRatio, 2.0),  shadow: TIER4_SHADOW, crowd: 1000, ped: { vis: 115, shadow: 50 }, fog: 1650, cull: 520 },  // 4 — full world
+    { shadow: 2048,         crowd: 720,  ped: { vis: 98,  shadow: 42 }, fog: 1250, cull: 440 },  // 3
+    { shadow: TIER4_SHADOW, crowd: 1000, ped: { vis: 115, shadow: 50 }, fog: 1650, cull: 520 },  // 4 — full world
   ];
-  const MOBILE_PR = DEVICE === "phone"
-    ? [1.25, 1.4, 1.55, 1.75, 2.0]
-    : [1.25, 1.4, 1.55, 1.75, 2.0];
-  if (MOBILE) for (let i = 0; i < QUALITY.length; i++) QUALITY[i].pr = Math.min(devicePixelRatio || 1, CBZ.safeBoot ? 1 : MOBILE_PR[i]);
   // Auto-quality ceilings. The player can still pick Best by hand; the
   // governor just never climbs a tablet past Balanced or a phone past Fast.
   const AUTO_TOP = DEVICE === "phone" ? 1 : (DEVICE === "tablet" ? 2 : (LOW_GPU ? 3 : 4));
@@ -204,7 +201,7 @@
       localStorage.setItem("cbz_qualityDevice", DEVICE);
     } catch (e) {}
     CBZ.qualityDeviceAuto = false;
-    dynRes = 1;
+    dynRes = 1; resNoShed = 0; resNoGive = 0; resShedFails = 0; resGiveFails = 0; resUnbought = 0;
     applyQuality();
     return qLevel;
   }
@@ -334,28 +331,84 @@
 
   // ---- DYNAMIC RESOLUTION ---------------------------------------------------
   // dynRes multiplies the tier's pixel ratio. The governor in sampleFPS moves
-  // it in small steps (fill-rate relief with no shader recompile, no rebuilt
-  // shadow map, no change to what is in the world) BEFORE it may drop a whole
-  // tier. Only ever <= 1: it sheds pixels under load and returns them when
-  // there is headroom; it never supersamples past the tier.
+  // it (fill-rate relief with no shader recompile, no rebuilt shadow map, no
+  // change to what is in the world) BEFORE it may drop a whole tier. Only ever
+  // <= 1: it sheds pixels under load and returns them when there is headroom;
+  // it never supersamples past the tier. What a tier's ratio is, the cap on
+  // pixels and the floor the governor may reach are config.js pixelPlan's.
   let dynRes = 1;
-  // floor only takes the edge off a spike; the owner's rule: no blur to save frames
-  const DYN_MIN = DEVICE === "phone" ? 0.8 : 0.9;
-  const MAX_MOBILE_PX = DEVICE === "phone" ? 1150000 : 2000000;
-  const MAX_DESKTOP_PX = 4500000;
+  const PLAN = CBZ.pixelPlan;
+  const DPR = devicePixelRatio || 1;   // read once, as the tier table always did
+  function machine() { return PLAN.machine({ dpr: DPR }); }
   function setRenderScale() {
-    const q = QUALITY[qLevel];
-    let pr = q.pr * dynRes;
-    const cssPx = Math.max(1, (typeof innerWidth === "number" ? innerWidth : 1280) * (typeof innerHeight === "number" ? innerHeight : 720));
-    const maxPx = MOBILE ? MAX_MOBILE_PX : MAX_DESKTOP_PX;
-    pr = Math.min(pr, Math.sqrt(maxPx / cssPx));
-    pr = Math.max(0.45, Math.round(pr * 100) / 100);
+    const m = machine();
+    // (PHONE_HD or a tier can move the floor under a scale already shed)
+    dynRes = Math.max(dynRes, PLAN.scaleFloor(m, qLevel));
+    const pr = PLAN.ratio(m, qLevel, dynRes);
     CBZ.dynResScale = dynRes;
     // Only reallocate the WebGL drawing buffer (setPixelRatio calls setSize
     // internally in Three r187) when the ratio genuinely moves enough to matter.
     if (Math.abs(renderer.getPixelRatio() - pr) >= 0.04) renderer.setPixelRatio(pr);
   }
   CBZ.refreshRenderScale = setRenderScale;
+
+  /* ---- THE PIXEL GOVERNOR -------------------------------------------------
+     Pixels are shed first and given back first, on every machine. On a phone
+     under PHONE_HD (config.js pixelPlan) the governor also CHECKS ITS WORK,
+     because a phone downtown is usually waiting on its main thread, not its
+     GPU, and the old governor could not tell: it shed to the floor for no
+     frames gained and then waited for a frame rate that never came to give
+     them back, so the owner looked at the floor (pixel ratio 1.0, stretched 3x).
+       shed    below RES_DOWN, or short of RES_UP while the main thread is not
+               the limit: in ONE step sized to the shortfall (to 75% of the
+               scale at most), so a phone that cannot carry the ceiling is off
+               it in the first window.
+       verdict the next full window. If the rate did not rise 6% and the main
+               thread is pressed, pixels are not what is slow: they go back
+               and shedding stops (20 s, doubling to 5 min; sooner if the rate
+               falls a fifth further, the thread eases, or the rate recovers).
+               With the thread NOT pressed one such step proves nothing (the
+               load may have grown meanwhile) and it stands; two running mean
+               the GPU's time is not in its pixels (geometry), and both go
+               back: the tier is the lever then, not the picture.
+       a steady 30 is the display's cap, EXCEPT when the main thread sat idle a
+               whole refresh in every frame: then the GPU may be what holds it
+               at 30, and only the floor can say. One step to the floor; still
+               30 means a real cap, and everything comes back for a minute or
+               more.
+       give    with headroom (RES_UP), under a 30 cap, or while the main thread
+               is what a frame waits for (more pixels are then free): a tenth
+               at a time after two good windows. Each step is judged too: a
+               rate that fell 6% takes it back and waits (12 s, doubling to
+               a minute: short, because the wait is also how long a passing
+               load keeps the pixels down after it has gone).
+     The rate all of this reads is the window's WITHOUT its two longest
+     frames: this game stalls on streaming, and a stall is not fill rate.
+     Two readings of the main thread, both from core/loop.js's CBZ.frameWorkMs
+     against the time between frames: `pressed` (it worked two thirds of the
+     time: the thread is the limit) and `idle` (a mean 16 ms unspent, a whole
+     60 Hz refresh: a frame at 30 was not waiting for the thread). Neither
+     is trusted alone; every step they prompt is judged by the frame rate
+     that follows it. */
+  // (declared here, above the first applyQuality(): it clears resPend)
+  const RES_DOWN = MOBILE ? 45 : 52;
+  const RES_UP = MOBILE ? 54 : 58;     // (a desktop's is V_FPS_UP, the rate a tier needs too)
+  const RES_SPARE_MS = 16, RES_BUSY = 0.65;
+  const RES_SETTLE = 500;      // ms of frames ignored after a step under PHONE_HD (the reallocation's own hitch); 1500 elsewhere, as it was
+  let _work = 0, _workN = 0;   // main-thread ms this window, and the frames that reported it
+  let resPend = null;          // the step just taken: { shed, from, rate, capped, at }
+  let resNoShed = 0, resNoShedRate = 0, resNoShedEases = false, resShedFails = 0;   // "pixels are not what is slow here": until, at what rate, ends when the thread eases, times running
+  let resUnbought = 0, resUnboughtFrom = 1;   // sheds running that bought nothing with the thread not pressed, and the scale before the first
+  let resNoGive = 0, resGiveFails = 0;                     // "that was too many pixels": until, times running
+  const resLog = [];           // the last steps, for CBZ.pixelState()
+  function resStep(to, now, settleMs, rate, why) {
+    const from = dynRes, r3 = function (v) { return Math.round(v * 1000) / 1000; };
+    dynRes = to;
+    setRenderScale();
+    qualitySettlingUntil = now + settleMs;
+    resLog.push({ t: Math.round(now / 100) / 10, from: r3(from), to: r3(dynRes), pr: renderer.getPixelRatio(), fps: Math.round(rate * 10) / 10, why: why });
+    if (resLog.length > 16) resLog.shift();
+  }
 
   function applyQuality() {
     const q = QUALITY[qLevel];
@@ -400,15 +453,13 @@
     if (CBZ.requestShadowUpdate) CBZ.requestShadowUpdate(true);
     else renderer.shadowMap.needsUpdate = true;
     // per-tier draw distance: city fog range + the farcull radius. Published
-    // as plain numbers; city/mode.js reads cityFogFar on reset and
-    // core/farcull.js reads cityCullRadius every sweep. Survival/prison fog
-    // is owned per-frame by their own overrides — only the city consumes these.
+    // as plain numbers: core/sight.js turns cityFogFar into the fog the city
+    // draws (city/mode.js writes scene.fog from it every frame, so nothing is
+    // written to the fog here) and core/farcull.js reads cityCullRadius every
+    // sweep. Survival/prison fog is owned per-frame by their own overrides.
     CBZ.cityFogFar = q.fog;
     CBZ.cityCullRadius = q.cull;
-    if (CBZ.game && CBZ.game.mode === "city" && CBZ.scene && CBZ.scene.fog) {
-      CBZ.scene.fog.far = q.fog;
-      CBZ.scene.fog.near = Math.max(90, Math.round(q.fog * 0.16));
-    }
+    resPend = null;   // (the next window's frame rate is the new tier's, not a pixel step's)
     for (const fn of qListeners) { try { fn(qLevel); } catch (e) { console.error("[quality listener]", e); } }
     const stamp = typeof performance !== "undefined" ? performance.now() : Date.now();
     qualitySettlingUntil = stamp + 800;
@@ -437,7 +488,7 @@
   let _accum = 0, _frames = 0, _window = 0, _good = 0, _warmup = WARMUP_S, _wasPlaying = false;
   CBZ.resetQualityWarmup = function (sec) {
     _warmup = Math.max(_warmup, sec != null ? +sec : WARMUP_S);
-    _accum = 0; _frames = 0; _window = 0; _good = 0;
+    _accum = 0; _frames = 0; _window = 0; _good = 0; _work = 0; _workN = 0; resPend = null;
     _vWorst = 0; _v2nd = 0; _vBadRun = 0; _vSpikeRun = 0; _vLongRun = 0; _vEmergencyRun = 0; _vPrev = 0;
   };
 
@@ -464,8 +515,9 @@
   let _vLongRun = 0;          // consecutive visible >250ms frames (real severe load)
 
   function resetVWindow(resetPrev) {
-    _accum = 0; _frames = 0; _window = 0; _vWorst = 0; _v2nd = 0;
-    if (resetPrev) _vPrev = 0;
+    _accum = 0; _frames = 0; _window = 0; _vWorst = 0; _v2nd = 0; _work = 0; _workN = 0;
+    // (a pause, a hidden tab: a pixel step taken before it cannot be judged after it)
+    if (resetPrev) { _vPrev = 0; resPend = null; }
   }
   if (typeof document !== "undefined" && document.addEventListener) {
     document.addEventListener("visibilitychange", function () {
@@ -557,6 +609,8 @@
     _vLongRun = 0;
 
     _accum += trueDt; _frames++; _window += trueDt;
+    const workMs = +CBZ.frameWorkMs;   // the frame that just ended (core/loop.js)
+    if (workMs >= 0) { _work += Math.min(workMs, trueMs); _workN++; }
     // track worst + 2nd-worst frame this window for a cheap p95 (no array)
     if (trueMs > _vWorst) { _v2nd = _vWorst; _vWorst = trueMs; }
     else if (trueMs > _v2nd) { _v2nd = trueMs; }
@@ -566,10 +620,16 @@
     const p95 = (_frames >= 4) ? _v2nd : 0;  // need a few frames for p95 to mean
                                              // anything; else don't spike-trigger
     const top = topTier();                   // host-aware eligible ceiling (live)
+    // the main thread's share of the window, known only if every frame reported
+    const timed = _workN === _frames;
+    const spare = timed ? (_accum * 1000 - _work) / _frames : -1;
+    const busy = timed ? _work / (_accum * 1000) : -1;
+    // the rate of the window without its two longest frames: a stall is not fill rate
+    const coreFps = _frames > 6 ? (_frames - 2) / (_accum - (_vWorst + _v2nd) / 1000) : fps;
     // window done — reset accumulators
-    _accum = 0; _frames = 0; _window = 0; _vWorst = 0; _v2nd = 0;
+    _accum = 0; _frames = 0; _window = 0; _vWorst = 0; _v2nd = 0; _work = 0; _workN = 0;
     if (_vCool > 0) _vCool--;
-    CBZ.qualityAutoStats = { fps, p95, level: qLevel, badWindows: _vBadRun, emergencyWindows: _vEmergencyRun };
+    CBZ.qualityAutoStats = { fps, p95, level: qLevel, badWindows: _vBadRun, emergencyWindows: _vEmergencyRun, res: dynRes, spare, busy };
 
     // SPIKY? p95 frame time too high → the session reads as stutter even if the
     // mean is acceptable. Require it to persist (V_SPIKE_NEED) so a lone hitch
@@ -588,23 +648,83 @@
     if (fps < downFps && !capped30) _vBadRun++; else _vBadRun = 0;
     if (fps < 22) _vEmergencyRun++; else _vEmergencyRun = 0;
 
-    // 1b) DYNAMIC RESOLUTION FIRST. Below ~45fps (52 on desktop) shed 10% of
-    // the resolution per window, down to DYN_MIN, before any tier is touched:
-    // the cheapest relief there is, and invisible at a glance on a retina
-    // panel. Given back 10% at a time after three smooth windows.
-    if (!capped30 && fps < (MOBILE ? 45 : 52) && dynRes > DYN_MIN + 1e-3) {
-      dynRes = Math.max(DYN_MIN, Math.round((dynRes - 0.1) * 100) / 100);
-      setRenderScale();
-      qualitySettlingUntil = now + 1500;
+    // 1b) PIXELS FIRST (THE PIXEL GOVERNOR, above). Off a phone: below ~45fps
+    // (52 on desktop) shed 10% of the resolution per window down to the floor
+    // before any tier is touched, and give it back 10% at a time after four
+    // smooth windows.
+    const M = machine(), V = PLAN.hd(M), dynMin = PLAN.scaleFloor(M, qLevel);
+    const idle = spare >= RES_SPARE_MS, pressed = busy >= RES_BUSY;
+    // (under PHONE_HD pixels are judged on the core rate: this game stalls on streaming, and a
+    // window with a stall in it says nothing about how many pixels the GPU can carry)
+    const rate = V ? coreFps : fps;
+    // (and "below" reaches up to RES_UP unless the main thread is the limit: a GPU that makes 49
+    // is dropping every fifth refresh, and one step of pixels makes it a steady 60)
+    const below = rate < RES_DOWN || (V && rate < RES_UP && busy >= 0 && !pressed);
+    if (resPend) {
+      const pd = resPend;
+      resPend = null;
+      if (V && now - pd.at < 8000) {
+        if (pd.shed) {
+          const bought = rate >= pd.rate * 1.06 || rate >= RES_UP;
+          let failed = false, back = pd.from, why = "shedding bought no frames and the main thread is the limit: pixels back";
+          if (pd.capped) { failed = capped30; why = "still a steady 30 at the floor: the display's cap, pixels back"; }
+          else if (bought) resUnbought = 0;
+          else if (pressed) failed = true;
+          else if (busy < 0) { failed = true; why = "shedding bought no frames: pixels back"; }   // (thread timing unknown: the rate alone decides)
+          else {
+            // the rate did not rise, yet the thread is not what is slow. Once proves nothing (the
+            // load may have grown in the meantime). Twice running, the GPU's time is not in its
+            // pixels (geometry, most likely): both steps back, and the tier is the lever.
+            if (resUnbought++ === 0) resUnboughtFrom = pd.from;
+            if (resUnbought >= 2) { failed = true; back = resUnboughtFrom; why = "two sheds bought no frames: the GPU's time is not in its pixels, pixels back"; }
+          }
+          if (failed) {
+            resShedFails++; resUnbought = 0;
+            resNoShed = now + Math.min(300000, (pd.capped ? 60000 : 20000) * Math.pow(2, resShedFails - 1));
+            resNoShedRate = rate; resNoShedEases = !pd.capped && pressed;
+            resStep(back, now, RES_SETTLE, rate, why);
+            return;
+          }
+          if (bought) resShedFails = 0;
+        } else if (rate < RES_UP && (rate < pd.rate * 0.94 || (pd.rate >= RES_DOWN && below && !capped30))) {
+          resGiveFails++;
+          resNoGive = now + Math.min(60000, 12000 * Math.pow(2, resGiveFails - 1));
+          _good = 0; _vCool = Math.max(_vCool, 3);
+          resStep(pd.from, now, RES_SETTLE, rate, "that was too many pixels: one step back");
+          return;
+        } else resGiveFails = 0;
+      }
+    }
+    let held = false;
+    if (V && now < resNoShed) {
+      if (rate >= RES_UP) { resNoShed = 0; resShedFails = 0; }
+      // (what it was learned from no longer holds: the rate fell a fifth further, or it was
+      // learned from a pressed thread and the thread has eased)
+      else if (rate < resNoShedRate * 0.8 || (resNoShedEases && busy >= 0 && !pressed)) resNoShed = 0;
+      else held = true;
+    }
+    const atFloor = dynRes <= dynMin + (V ? 0.05 : 1e-3);
+    const probe30 = V && capped30 && idle;
+    if (!atFloor && !held && below && (!capped30 || probe30)) {
+      let next;
+      if (!V) next = Math.max(dynMin, Math.round((dynRes - 0.1) * 100) / 100);
+      else if (probe30) next = dynMin;
+      else {
+        next = Math.round(dynRes * Math.max(0.75, Math.min(0.92, Math.sqrt(rate / (RES_UP + 4)))) * 100) / 100;
+        if (next < dynMin + 0.05) next = dynMin;
+      }
+      if (V) resPend = { shed: true, from: dynRes, rate: rate, capped: probe30, at: now };
       _good = 0; _vCool = Math.max(_vCool, 3);
+      resStep(next, now, V ? RES_SETTLE : 1500, rate, probe30 ? "a steady 30 with the main thread idle: to the floor, to see" : (rate < RES_DOWN ? "below " + RES_DOWN : "short of " + RES_UP + " and the main thread is not the limit") + ": shed");
       return;
     }
-    if (fps >= (MOBILE ? 54 : V_FPS_UP) && !spiky && _vCool === 0 && dynRes < 1) {
-      if (++_good >= 4) {
-        dynRes = Math.min(1, Math.round((dynRes + 0.1) * 100) / 100);
-        setRenderScale();
-        qualitySettlingUntil = now + 1500;
+    if (dynRes < 1 && (rate >= RES_UP || (V && (capped30 || pressed))) && !spiky && _vCool === 0 && !(V && now < resNoGive)) {
+      if (++_good >= (V ? 2 : 4)) {
+        let next = Math.min(1, Math.round((dynRes + 0.1) * 100) / 100);
+        if (V && next > 0.95) next = 1;
+        if (V) resPend = { shed: false, from: dynRes, rate: rate, at: now };
         _good = 0;
+        resStep(next, now, V ? RES_SETTLE : 1500, rate, rate >= RES_UP ? "headroom: pixels back" : (capped30 ? "a steady 30: pixels back" : "the main thread is the limit: pixels back"));
       }
       return;
     }
@@ -619,7 +739,8 @@
     if (!MOBILE && !LOW_GPU) autoFloor = (fps < 16 && _vEmergencyRun >= 8) ? 1 : 2;
     if (MOBILE) autoFloor = fps < 30 ? 0 : 1;
     if ((MOBILE || LOW_GPU) && fps < 22 && _vEmergencyRun >= 4) autoFloor = 0;
-    const resSpent = dynRes <= DYN_MIN + 1e-3 || fps < 20;
+    // (pixels are spent at the floor, and also where they were shown not to be what is slow)
+    const resSpent = atFloor || fps < 20 || held;
     if (_vBadRun >= 2 && qLevel > autoFloor && resSpent) {
       // The lighter tier frees headroom, so hand back part of the shed
       // resolution with it; the governor re-trims from there.
@@ -634,15 +755,42 @@
     }
 
     // 4) headroom → step UP, but only when smooth (mean high AND not spiky),
-    //    not during the post-down cooldown, never above the host-aware ceiling.
+    //    not during the post-down cooldown, never above the host-aware ceiling,
+    //    and never ahead of the pixels: a machine that cannot have all of this
+    //    tier's does not get the next tier's world.
     if (fps >= V_FPS_UP && !spiky && _vCool === 0) {
-      if (++_good >= V_GOOD_NEED && qLevel < top) { qLevel++; applyQuality(); _good = 0; }
+      if (++_good >= V_GOOD_NEED && qLevel < top && dynRes >= 1) { qLevel++; applyQuality(); _good = 0; }
     } else {
       _good = 0;
     }
   }
 
   CBZ.sampleFPS = sampleFPS;
+
+  /* What is being drawn and why, in one read-only call: the real drawing
+     buffer and its sample count, the megabytes those come to, this tier's
+     ceiling and floor, and where the pixel governor stands. */
+  CBZ.pixelState = function () {
+    const m = machine(), cv = renderer.domElement || {}, now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    let samples = 0, antialias = null;
+    try { const gl = renderer.getContext(); samples = gl.getParameter(gl.SAMPLES) | 0; antialias = !!gl.getContextAttributes().antialias; } catch (e) {}
+    const w = cv.width | 0, h = cv.height | 0, floor = PLAN.scaleFloor(m, qLevel), st = CBZ.qualityAutoStats || {};
+    const r1 = function (v) { return Math.round(v * 10) / 10; };
+    return {
+      device: DEVICE, dpr: DPR, css: [m.w, m.h], hd: PLAN.hd(m), tier: qLevel, auto: !!CBZ.qualityAuto && !CBZ.qualityLocked,
+      pixelRatio: renderer.getPixelRatio(), buffer: [w, h], megapixels: Math.round(w * h / 1000) / 1000,
+      samples: samples, antialias: antialias, bootAA: CBZ.bootAA || null, bufferMB: r1(PLAN.bytes(w * h, samples) / 1048576),
+      ceiling: PLAN.ratio(m, qLevel, 1), floor: PLAN.ratio(m, qLevel, floor), scale: Math.round(dynRes * 1000) / 1000, scaleFloor: Math.round(floor * 1000) / 1000,
+      governor: {
+        fps: st.fps != null ? r1(st.fps) : null, p95: st.p95 != null ? r1(st.p95) : null,
+        spareMs: st.spare >= 0 ? r1(st.spare) : null, busy: st.busy >= 0 ? Math.round(st.busy * 100) / 100 : null,
+        judging: resPend ? (resPend.shed ? "a shed" : "a give") : null,
+        noShedForS: Math.max(0, Math.round((resNoShed - now) / 1000)), shedFails: resShedFails,
+        noGiveForS: Math.max(0, Math.round((resNoGive - now) / 1000)), giveFails: resGiveFails,
+        steps: resLog.slice(-8),
+      },
+    };
+  };
 
   // The pause-card quality slider was removed — systems/settings.js's panel is
   // the single performance surface and drives setQualityLevel directly.

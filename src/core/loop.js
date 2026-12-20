@@ -131,6 +131,10 @@
        rAF no longer stops anything. This flag stops the loop whatever pumps
        it. Flip it back off and live time resumes mid-run. */
     if (CBZ.loopHold) { last = t; schedule(); return; }
+    // how long this frame keeps the main thread (CBZ.frameWorkMs, set at the
+    // foot). Against the time between frames it tells the pixel governor
+    // (core/quality.js) whether the thread or the GPU is what a frame waits for.
+    const work0 = performance.now();
     /* WHO OWNS THE CLOCK. Under the variable step, CBZ.now IS the rAF
        timestamp — unchanged, and right for a single player. Under the fixed
        step it is advanced one whole tick at a time down in the update block,
@@ -268,6 +272,7 @@
         if (!renderErrSeen[m]) { renderErrSeen[m] = true; console.error("[render] " + m + "\n" + (err && err.stack || "")); }
       }
     }
+    CBZ.frameWorkMs = performance.now() - work0;
     schedule();
   }
 
