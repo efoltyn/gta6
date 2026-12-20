@@ -781,6 +781,116 @@
   CBZ.phonePool = function () {
     return CBZ.CONFIG.PHONE_POP_POOL !== false && CBZ.deviceClass === "phone" && !!CBZ.game && CBZ.game.mode === "city";
   };
+  /* THE PIXELS A MACHINE DRAWS. One table, three readers: core/renderer.js asks
+     it at boot whether the context is multisampled, core/quality.js asks it
+     what pixel ratio a tier and the governor's scale come to, and
+     tools/phone-pixels-check.mjs prints it for every kind of machine.
+
+     WHY A PHONE HAS ROWS OF ITS OWN (owner, 2026-12-20: the picture on an
+     iPhone is blocky and jagged). An iPhone is 390x844 CSS pixels at device
+     pixel ratio 3. It was drawn at pixel ratio 1.25 (487x1055, half a
+     megapixel, stretched 2.4 times to the glass) with NO multisampling,
+     because the test for that read the device pixel ratio ("a DPR-3 screen
+     hides the stairs") while the game never drew anywhere near DPR 3. Every
+     edge was a stair 2.4 screen pixels deep. And a pixel ratio above 1.25 came
+     only with the next quality tier (sun shadows, a longer view), so headroom
+     bought a heavier world before it bought a sharper one.
+       PHONE_MSAA     boot only (a context's antialias cannot change later;
+                      ?cfg_PHONE_MSAA=0): 4x multisampling, decided on the BYTES
+                      of the largest buffer this phone can come to
+                      (PHONE_MSAA_MB), not on its device pixel ratio.
+       PHONE_HD       live. Every tier a phone runs by itself has the same
+                      megapixel ceiling, so headroom is spent on pixels before
+                      a tier, and the governor checks that shedding pixels
+                      bought frames (core/quality.js). false is the old table
+                      and the old governor.
+       PHONE_MAX_PX   live. That ceiling, in pixels of drawing buffer. 645,000
+                      is pixel ratio 1.4 on a 390x844 phone: what the next
+                      tier up used to give, which the owner's phone was seen
+                      to reach in flight. Memory is this game's crash on a
+                      phone, and each megapixel multisampled is 34 MB.
+       PHONE_MIN_PX   live. The least the governor may leave (pixel ratio 1.0
+                      on that phone, the old floor).
+       PHONE_ANISO    texture build time. Anisotropic filtering for the street's
+                      own textures (city/streetkit.js; it was 1 on a phone).
+     THE BYTES. A context's buffers are RGBA8 and 32-bit depth: 8 bytes a pixel
+     plain, 36 multisampled (four colour samples, four depth samples, the
+     resolved colour). The old half megapixel plain was 3.9 MB, and 17.6
+     multisampled; the ceiling here (0.645 megapixels) is 22.1 MB, and the
+     governor's floor (0.33) 11.3 MB. */
+  if (CBZ.CONFIG.PHONE_HD == null) CBZ.CONFIG.PHONE_HD = true;
+  if (CBZ.CONFIG.PHONE_MSAA == null) CBZ.CONFIG.PHONE_MSAA = true;
+  if (CBZ.CONFIG.PHONE_MAX_PX == null) CBZ.CONFIG.PHONE_MAX_PX = 645000;
+  if (CBZ.CONFIG.PHONE_MIN_PX == null) CBZ.CONFIG.PHONE_MIN_PX = 330000;
+  if (CBZ.CONFIG.PHONE_MSAA_MB == null) CBZ.CONFIG.PHONE_MSAA_MB = 48;
+  if (CBZ.CONFIG.PHONE_ANISO == null) CBZ.CONFIG.PHONE_ANISO = 4;
+  CBZ.pixelPlan = (function () {
+    // the pixel ratio each quality tier asks for; a desktop's two top tiers and
+    // every mobile tier stop at the screen's own ratio
+    const TIER_PR = { desktop: [0.90, 0.95, 1.0, 1.5, 2.0], mobile: [1.25, 1.4, 1.55, 1.75, 2.0] };
+    // no tier and no setting draws more pixels than this
+    const CAP_PX = { desktop: 4500000, tablet: 2000000, phone: 1150000 };
+    // (a ?cfg_ number arrives as a string)
+    const num = function (v, d) { v = +v; return Number.isFinite(v) && v > 0 ? v : d; };
+    // what the plan is asked about: this page by default, any machine in a check
+    function machine(over) {
+      const m = {
+        device: CBZ.deviceClass || "desktop",
+        dpr: (typeof devicePixelRatio === "number" && devicePixelRatio) || 1,
+        w: typeof innerWidth === "number" ? innerWidth : 1280,
+        h: typeof innerHeight === "number" ? innerHeight : 720,
+        safeBoot: !!CBZ.safeBoot,
+        cfg: CBZ.CONFIG,
+      };
+      if (over) for (const k in over) m[k] = over[k];
+      return m;
+    }
+    const cssPx = function (m) { return Math.max(1, m.w * m.h); };
+    function hd(m) { return m.device === "phone" && !m.safeBoot && m.cfg.PHONE_HD !== false; }
+    function tierRatio(m, tier) {
+      if (m.device === "desktop") return tier >= 3 ? Math.min(m.dpr, TIER_PR.desktop[tier]) : TIER_PR.desktop[tier];
+      let pr = m.safeBoot ? 1 : TIER_PR.mobile[tier];
+      if (hd(m)) pr = Math.max(pr, Math.sqrt(num(m.cfg.PHONE_MAX_PX, 645000) / cssPx(m)));
+      return Math.min(m.dpr, pr);
+    }
+    // THE pixel ratio: a tier's, times the governor's scale (1 = all of it)
+    function ratio(m, tier, scale) {
+      let pr = tierRatio(m, tier) * (scale == null ? 1 : scale);
+      pr = Math.min(pr, Math.sqrt(CAP_PX[m.device] / cssPx(m)));
+      return Math.max(0.45, Math.round(pr * 100) / 100);
+    }
+    // the least scale the governor may set
+    function scaleFloor(m, tier) {
+      if (!hd(m)) return m.device === "phone" ? 0.8 : 0.9;
+      const least = Math.sqrt(num(m.cfg.PHONE_MIN_PX, 330000) / cssPx(m));
+      return Math.max(0.5, Math.min(0.8, least / tierRatio(m, tier)));
+    }
+    // the drawing buffer three makes of a pixel ratio (WebGLRenderer.setSize floors)
+    function buffer(m, pr) { const w = Math.floor(m.w * pr), h = Math.floor(m.h * pr); return { w: w, h: h, px: w * h }; }
+    function bytes(px, samples) { return samples > 1 ? px * (8 * samples + 4) : px * 8; }
+    // multisampled or not, for the life of the context
+    function antialias(m) {
+      if (m.safeBoot) return { on: false, why: "safe boot: this tab lost its context once" };
+      if (m.device === "desktop") return { on: true, why: "desktop" };
+      if (m.device === "tablet") return { on: m.dpr < 1.75, why: "tablet: by device pixel ratio, 1.75 and over goes without" };
+      if (m.cfg.PHONE_MSAA === false) return { on: false, why: "PHONE_MSAA is off" };
+      let px = 0;
+      for (let t = 0; t < TIER_PR.mobile.length; t++) px = Math.max(px, buffer(m, ratio(m, t, 1)).px);
+      const mb = bytes(px, 4) / 1048576, budget = num(m.cfg.PHONE_MSAA_MB, 48);
+      return { on: mb <= budget, px: px, mb: Math.round(mb * 10) / 10, budget: budget,
+        why: mb <= budget ? "phone: the largest buffer it can come to fits the budget" : "phone: the largest buffer it can come to is over the budget" };
+    }
+    // every tier of one machine: what it draws at the ceiling and at the governor's floor
+    function table(m) {
+      const samples = antialias(m).on ? 4 : 0, rows = [], mb = function (px) { return Math.round(bytes(px, samples) / 104857.6) / 10; };
+      for (let t = 0; t < TIER_PR.mobile.length; t++) {
+        const pr = ratio(m, t, 1), lo = ratio(m, t, scaleFloor(m, t)), b = buffer(m, pr), f = buffer(m, lo);
+        rows.push({ tier: t, pr: pr, w: b.w, h: b.h, px: b.px, samples: samples, mb: mb(b.px), floorPr: lo, floorW: f.w, floorH: f.h, floorMb: mb(f.px) });
+      }
+      return rows;
+    }
+    return { machine: machine, hd: hd, ratio: ratio, scaleFloor: scaleFloor, buffer: buffer, bytes: bytes, antialias: antialias, table: table };
+  })();
   // ---- PERF LEVERS (owner-facing, feel-testable via URL) ----------------------
   // Round-3 teardown (tools/perf-ab/LOG.md) named the three biggest costs and
   // gave each its own reversible switch so the owner can flip it and PLAY the

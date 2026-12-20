@@ -566,7 +566,8 @@
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = wrap === false ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
     if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;      // authored sRGB: decode it
-    try { if (CBZ.renderer && CBZ.renderer.capabilities) t.anisotropy = CBZ.deviceClass === "phone" ? 1 : Math.min(8, CBZ.renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
+    // a phone: PHONE_ANISO (config.js; it was 1, and the footway, read at a grazing angle from head height, smeared two metres out)
+    try { if (CBZ.renderer && CBZ.renderer.capabilities) t.anisotropy = Math.min(CBZ.deviceClass === "phone" ? Math.max(1, +CBZ.CONFIG.PHONE_ANISO || 1) : 8, CBZ.renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
     return t;
   }
   function lcg(seed) { let s = seed >>> 0; return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }

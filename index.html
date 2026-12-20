@@ -449,7 +449,7 @@ document.body.appendChild(b);}}catch(e){}})();
 ============================================================ -->
 
 <!-- 0. namespace + constants -->
-<script src="src/config.js?v=c1122-pop1+pop1209+debug1212"></script>
+<script src="src/config.js?v=c1122-pop1+pop1209+debug1212+hd1220"></script>
 <!-- CITY SLICES (?slice=name|x,z,r): one piece of Gang City booted as its own world.
      Parses the URL only; with no slice every helper answers "keep". -->
 <script src="src/core/texfree.js?v=r187a"></script>
@@ -522,7 +522,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 1. core engine -->
 <script src="src/core/scene.js?v=neutralhaze1"></script>
 <script src="src/core/prisonlazy.js?v=isleleak1022"></script>
-<script src="src/core/renderer.js?v=day1122-ph7"></script>
+<script src="src/core/renderer.js?v=day1122-ph7+hd1220"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
@@ -1253,7 +1253,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/tsunami_flow.js?v=tsu1130"></script>
 <script src="src/world/tsunami_scene.js?v=tsu1130"></script>
 <!-- the grid street layer (road, kerbs, footways, markings) world.js builds -->
-<script src="src/city/streetkit.js?v=iphone1201c+dts3"></script>
+<script src="src/city/streetkit.js?v=iphone1201c+dts3+hd1220"></script>
 <script src="src/city/downtown_plan.js?v=plan1205+civ3b"></script>
 <script src="src/city/world.js?v=plan1205+dts3+gnd1209+city1213"></script>
 <!-- ONE FLAG SYSTEM (city/flags.js): every nation's design, the cloth shader, poles, staffs, banners, the President's flag designer. Before every file that hangs a flag. -->
@@ -2886,7 +2886,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/newlife.js?v=islesave1022"></script>
 
 <!-- 5. quality + loop + boot -->
-<script src="src/core/quality.js?v=shot1029"></script>
+<script src="src/core/quality.js?v=shot1029+hd1220"></script>
 
 <!-- REAL BOATS. Four hulls with real numbers replace one mesh wearing three
      name aliases: a 4.5m RIB, the 6.2m runabout (mesh untouched — zero art
@@ -2978,7 +2978,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/profile.js?v=street1009"></script>
 <script src="src/core/fxwarm.js?v=warm1220"></script>
 <script src="src/city/cctv.js?v=r187d"></script>
-<script src="src/core/loop.js?v=warm1220"></script>
+<script src="src/core/loop.js?v=warm1220+hd1220"></script>
 <script src="src/main.js?v=sharkmode1"></script>
 </body>
 </html>

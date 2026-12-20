@@ -523,8 +523,13 @@
   // THE renderer switch (tools/three/entry.js): WebGLRenderer, or the
   // WebGPURenderer behind ?gpu=webgpu
   const MOBILE = !!CBZ.isMobileDevice;
+  // Multisampled or not is fixed for the life of the context, so it is decided
+  // here, on the buffer this machine will really draw (config.js pixelPlan: a
+  // phone by the megabytes of its largest buffer, not by its device pixel
+  // ratio, which it never draws at). CBZ.bootAA says what was asked and why.
+  const AA = CBZ.bootAA = CBZ.pixelPlan.antialias(CBZ.pixelPlan.machine());
   const renderer = THREE.createRenderer({
-    antialias: !SAFE_BOOT && !(MOBILE && (window.devicePixelRatio || 1) >= 1.75), // skip 4x MSAA on high-DPI mobile (saves 37-140 MB VRAM)
+    antialias: AA.on,
     powerPreference: MOBILE ? "default" : "high-performance",
     stencil: false,                  // we never use the stencil buffer
   });
