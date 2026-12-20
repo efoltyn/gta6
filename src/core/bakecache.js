@@ -132,7 +132,9 @@
     STATIC_MATRIX_FREEZE: 1, MATRIX_SKIP_HIDDEN: 1,
     // the phone memory policy's runtime switches (core/sight.js `build` and the releases)
     PHONE_BUILD_REACH: 1, PHONE_AIRFRAME_RELEASE: 1, PHONE_HULL_WEAK: 1, PHONE_CAR_TEMPLATE_IDLE: 1,
-    PHONE_SEA_LAZY_BODY: 1, PHONE_ARENA_POOL_RECORDS: 1, BUILD_SCRATCH_DROP: 1 };
+    PHONE_SEA_LAZY_BODY: 1, PHONE_ARENA_POOL_RECORDS: 1, BUILD_SCRATCH_DROP: 1,
+    // where the air ends for a flying eye (core/sight.js `horizon`): fog only, flipped live for A/Bs
+    AIR_HORIZON: 1 };
   // a compact, order-sensitive fingerprint of plain data (regions, bodies)
   CBZ.bakeHash = function (v) {
     let h = 2166136261 >>> 0;

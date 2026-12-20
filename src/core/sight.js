@@ -33,8 +33,26 @@
              world/treelod.js's mid copies and impostors) that crossfades to
              the near form.
 
+   THE AIR AND THE THINGS (2026-12-20). `far` is one number wherever the
+   device can stand everything inside it, which is everywhere but a phone
+   in the air: there `far` stops at 1800 m (memory: what a group, a pool
+   or a builder may keep) while the air has to stay open, or a pilot looks
+   at a sheet of fog colour. So the air has its own distance:
+
+     horizon where the scene fog closes for this eye (fog.far; the fog
+             starts at `near`). Equal to `far` except on a phone in the
+             air, where it opens with the eye's height (THE AIR FROM A
+             HEIGHT, below).
+             Only what is ALREADY a far form may be drawn out to it: the
+             terrain plate and the sea (never culled), the metro far tiles
+             and the built world's far copies (city/metro.js), the tree
+             impostors (world/treelod.js). They ask `horizon` and
+             `horizonReach`. Everything else keeps asking far / reach /
+             build, so a farther horizon builds nothing and keeps nothing.
+
    A system asks:
-     CBZ.sight()                     -> { far, near, detail, reach, build, camFar,
+     CBZ.sight()                     -> { far, horizon, near, detail, reach,
+                                          horizonReach, build, camFar,
                                           airborne, x, y, z (eye), px, pz
                                           (player), eyeOff }
      CBZ.sightSees(x, z, r)          could a thing of radius r at x,z still be
@@ -69,7 +87,62 @@
   }
   CBZ.sightAirFar = airFar;
 
-  const S = { far: 1000, near: 160, detail: 1036, reach: 1400, build: 1400, camFar: 1400, airborne: false, x: 0, y: 0, z: 0, px: 0, pz: 0, eyeOff: 0 };
+  /* ---- THE AIR FROM A HEIGHT (CBZ.CONFIG.AIR_HORIZON, read on every call) --
+     Owner, 2026-12-20, iPhone, from the B-2: the picture is "mostly flat
+     white" at ALT 614 and ALT 1286. Measured in the phone world, near-white
+     share of the frame below the horizon: 32% at 614 m, 63% at 1286 m, and
+     7% / 21% with the fog pushed away. The fog is by VIEW DEPTH and the
+     aerial melt (core/renderer.js) takes everything in the last 23% of the
+     fog slab to fog colour once the eye is up, so a fog that ends at a
+     fixed distance is a ceiling on the eye: the nearest ground a level
+     camera has in its frame is 1.5 eye-heights of depth away, so from half
+     the fog's end up even that ground is melting, and from two thirds up
+     there is none. Two fixed ends did that:
+
+       the phone's 1800 m (commit 69892964). It was put on `far` to stop a
+       raised camera building the continent; `build` and the streamer's own
+       airborne rules have bounded building since, and what `far` still
+       bounds is what a phone DRAWS as itself (farcull's ring, the pools'
+       reach). That stays. The air no longer ends there.
+
+       every device's 11 km above 760 m: the same sheet from 5.2 km of
+       height up (all of it by 6.4 km), and the aircraft has no ceiling.
+
+     THE RULE. The air closes a fixed number of EYE-HEIGHTS out, so the
+     picture is the same at every height: with the end at N heights the
+     ground melts between about asin(1 / 0.77 N) and asin(1 / N) under the
+     horizon and is fog colour, which is the dome's colour, above that.
+       a phone       its AIR ends 8 heights out (AIR_HORIZON), never nearer
+                     than the 1800 m it had: unchanged up to 225 m of
+                     height, then clear from 9.3 deg under the horizon and
+                     sky colour from 7.2 deg, at every height. Up to 300 m
+                     the melt still starts inside the 1830 m ring where a
+                     phone's groups stop (0.77 x 8 x 297 m), so low flight
+                     looks as it did; from there up the far forms are the
+                     picture. `far`, `reach` and `build` do not move.
+       the others    `far` is still the one number, the 11 km law, but never
+                     nearer than 5 heights (AIR_FLOOR): untouched up to
+                     2200 m of height, and no longer a ceiling above it.
+       all of them   the air ends where the sea does. The sea is a disc of
+                     CBZ.SEA_DISC_R (32 km) round the camera (world/
+                     water_spec.js), and a pixel of its rim is never nearer
+                     than R / k of view depth (k: the lens's corner), so
+                     with the air closed by then the rim is fog colour in
+                     every frame: 26 km on a portrait phone, 20 km at 16:9.
+                     That is the one ceiling left: a level camera keeps its
+                     nearest ground out of the melt up to 13 km of height on
+                     the phone, 9 km at 16:9.
+     CBZ.CONFIG.AIR_HORIZON: absent / true = this rule; a number = the
+     phone's heights (A/B 5, 8, 12 in a running world); false or 0 = the
+     rule it replaced, exactly. tools/air-horizon-check.mjs is the proof. */
+  const PHONE_AIR_FAR = 1800, AIR_FLOOR = 5, AIR_HORIZON = 8;
+  function airHeights() {
+    const v = CBZ.CONFIG ? CBZ.CONFIG.AIR_HORIZON : null;
+    if (v === false || v === 0 || v === "0") return 0;
+    return +v > 1 ? +v : AIR_HORIZON;
+  }
+
+  const S = { far: 1000, horizon: 1000, near: 160, detail: 1036, reach: 1400, horizonReach: 1400, build: 1400, camFar: 1400, airborne: false, x: 0, y: 0, z: 0, px: 0, pz: 0, eyeOff: 0 };
   let _airSince = 0;
 
   CBZ.sight = function () {
@@ -103,27 +176,38 @@
     const g = groundFar();
     const eyeY = Math.max(ey, pos ? pos.y : 0);
     const isPhone = CBZ.deviceClass === "phone";
-    S.far = S.airborne ? Math.max(g, isPhone ? Math.min(1800, airFar(eyeY)) : airFar(eyeY)) : g;
-    // Start scene fog at 54% of fogFar so mid-distance architecture and avenues
-    // stay crisp with deep clarity while still saturating cleanly onto fog.color at fogFar.
-    S.near = Math.max(140, Math.round(S.far * 0.54));
-    const cull = +CBZ.cityCullRadius;
-    S.detail = (cull > 0 ? Math.min(g, cull) : g) + 36;
     // THE FOG IS PLANAR, A DISTANCE TEST IS RADIAL. r128 fogs by view depth
     // (-mvPosition.z), so a thing in the corner of the frame is as hazy as
     // its depth, not its range: it reaches `far` depth at far / cos(the
-    // half-diagonal of the lens). `reach` is that range: the farthest a pixel
-    // still short of full fog can stand. Drop-past tests use it.
+    // half-diagonal of the lens), which is far x k.
     let k = 1.4;
     if (cam && cam.isPerspectiveCamera) {
       const tv = Math.tan((cam.fov || 60) * Math.PI / 360), th = tv * (cam.aspect || 1.5);
       k = Math.sqrt(1 + tv * tv + th * th);
     }
+    // THE AIR FROM A HEIGHT (above): the sea's rim, what a device that
+    // stands everything it sees is given, what a phone stands, and its air
+    const heights = airHeights();
+    const rim = Math.max(11000, (+CBZ.SEA_DISC_R || 0) / k);
+    const open = S.airborne ? Math.max(g, heights ? Math.min(rim, Math.max(airFar(eyeY), AIR_FLOOR * eyeY)) : airFar(eyeY)) : g;
+    S.far = S.airborne && isPhone ? Math.max(g, Math.min(PHONE_AIR_FAR, open)) : open;
+    S.horizon = S.airborne && isPhone && heights ? Math.max(S.far, Math.min(rim, heights * eyeY)) : S.far;
+    // Start scene fog at 54% of fogFar so mid-distance architecture and avenues
+    // stay crisp with deep clarity while still saturating cleanly onto fog.color at fogFar.
+    S.near = Math.max(140, Math.round(S.horizon * 0.54));
+    const cull = +CBZ.cityCullRadius;
+    S.detail = (cull > 0 ? Math.min(g, cull) : g) + 36;
+    // `reach` is the range of the fog's end through the lens's corner (k,
+    // above): the farthest a pixel still short of full fog can stand.
+    // Drop-past tests use it.
     // A raised eye (a roof, a hill road) also thins the height fog along the
     // line of sight (core/renderer.js cbzHaze), so past `far` a pool keeps a
     // trace of contrast that grows with the eye's height: 2 m of range per
     // metre of eye height (the phone reach pass's measured margin).
     S.reach = S.far * k + Math.max(0, ey) * 2;
+    // the same range for the air's end: how far a FAR FORM can stand and
+    // still be a pixel short of fog colour
+    S.horizonReach = S.reach + (S.horizon - S.far) * k;
     /* WHAT WE BUILD (memory & frame-budget policy). `reach` keeps the raised
        eye's haze margin, and while airborne `far` stretches 4-11 km so terrain
        and far HLOD skylines stay crisp to the horizon. Streamed near-detail
@@ -138,7 +222,7 @@
     }
     // distant landmarks / metro HLOD may ask for projection room past the fog
     const landmarkFar = Math.max(CBZ.cityDistantLandmarkFar || 0, CBZ.metroViewFar || 0);
-    S.camFar = S.airborne ? Math.max(7000, S.far + 900, landmarkFar) : Math.max(1400, S.far + 180, landmarkFar);
+    S.camFar = S.airborne ? Math.max(7000, S.horizon + 900, landmarkFar) : Math.max(1400, S.horizon + 180, landmarkFar);
     return S;
   };
 
