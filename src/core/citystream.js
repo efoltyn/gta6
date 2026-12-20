@@ -419,6 +419,24 @@
   };
   CBZ.streamOwnFree = function (job) { if (job && job.own && job.state !== "queued") freeJob(job); };
 
+  /* WHAT THE STREAMER MAY TAKE AWAY. Everything a listed job made (the tops
+     it added under the city root and the scene) leaves the scene when the job
+     is parked, and for good when it is freed. Whoever is about to decide
+     something PERMANENT from "this object is in the scene" asks here first:
+     city/continent.js cuts the country plate away under a floor only if the
+     floor stays (CBZ.plateCarve), because a floor that parks leaves the cut
+     open. Returns a test over the jobs as they stand now: (object) -> the job
+     that holds it, or null when nothing listed does and it stands for as long
+     as the world. One pass over the job list, then a walk up the parents. */
+  CBZ.streamHeld = function () {
+    const tops = new Map();
+    for (const j of jobs) if (j.objs) for (const it of j.objs) if (it.o) tops.set(it.o, j);
+    return function (o) {
+      for (let p = o; p; p = p.parent) { const j = tops.get(p); if (j) return j; }
+      return null;
+    };
+  };
+
   // a whole landmass builder the boot skipped (city/worldmap.js)
   CBZ.streamQueueBuilder = function (key, rec, fn, replayed) {
     if (!CBZ.slice || !CBZ.slice.stream) return;

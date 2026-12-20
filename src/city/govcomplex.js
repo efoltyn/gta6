@@ -478,10 +478,12 @@
      lines of one-off geometry.
      ==================================================================== */
 
-  // GROUND PAD. Tagged `worldSurface` so continent.js carves its plate out
-  // from under us instead of z-fighting through, and `terrain` so the far-
-  // distance culler never disposes the floor a player is standing on. This
-  // is the ONE mesh per complex that deliberately carries userData.
+  // GROUND PAD. Tagged `worldSurface` so continent.js knows it for a floor
+  // (it flattens the land under it, and cuts its plate out from under a pad
+  // that is built at boot and stays; a pad that streams lies on the plate),
+  // and `terrain` so the far-distance culler never disposes the floor a
+  // player is standing on. This is the ONE mesh per complex that deliberately
+  // carries userData.
   // `surf` (optional): an estate surface kind (§1b) — the pad then wears
   // that textured material with its UVs in world metres, so the lawn's grain
   // runs continuously under every path and bed laid on it.
@@ -7907,14 +7909,17 @@
         pad: 8, terrainGrade: true,
       });
       if (reg) { reg._govOwner = def.id; site.regions.push(reg); }
-      // Eagerly register footprint before continent.js (order 97) builds so
-      // streamed complexes still carve the continent plate cleanly.
+      // Declare the footprint before continent.js (order 97) builds, so the
+      // land knows a compound that has not streamed in yet is BUILT GROUND
+      // (its shelter belt, no country trees on the lawn). A declaration never
+      // cuts the plate: only the pad itself, standing in the scene and not
+      // held by a stream job, may (continent.js CBZ.plateCarve). The pad of a
+      // site that streams lies on the plate, which is flat under it.
       city._authoredSurfaceBounds.push({
         name: "gov-" + def.id + "-surface",
         geometry: "PlaneGeometry",
         minX: site.rect.minX, maxX: site.rect.maxX,
         minZ: site.rect.minZ, maxZ: site.rect.maxZ,
-        seamInset: 1.5,
         govOwner: def.id,
       });
       if (CBZ.worldLayout && CBZ.worldLayout.mapReserve) {
