@@ -589,6 +589,7 @@
       try {
         const made = CBZ.milModels.build(q.id, { seed: q.n });
         if (made) placeUnit(FLEET.root, made, q.s, q.x, q.z);
+        fleetWork.parked++;
       } catch (e) { console.warn("[fort] could not park " + q.id, e); }
       q.done = true;
     }
@@ -597,11 +598,36 @@
       if (CBZ._militaryBase) CBZ._militaryBase.boardable = placed.length;
     }
   }
+  /* A HULL NOBODY IS NEAR ENOUGH TO SEE WAITS. The five-star air response asks
+     for the fleet from wherever the player is (city/aircraft.js holds the base
+     streamed and calls ensure({ airOnly: true })): the fighters and helicopters
+     it will fly park at once, at the head of the queue. The thirty-odd ground
+     hulls behind them used to park too, one a frame, each a first build of its
+     type (48-105 ms a hull on the phone profile, measured after a plane hit a
+     tower 3.6 km from the base) for an apron nobody could see. They wait now
+     until the player is within sight of the base; a pilot already had this
+     rule, it only never applied on foot. CONFIG.FORT_FLEET_FAR_WAITS = false
+     is the old rule (only an airborne player's fleet waits). */
+  if (CBZ.CONFIG && CBZ.CONFIG.FORT_FLEET_FAR_WAITS == null) CBZ.CONFIG.FORT_FLEET_FAR_WAITS = true;
+  const fleetWork = { parked: 0, waits: 0 };
+  function fleetWaits() {
+    if (FLEET.airUrgent && FLEET.queue.length && isAirStand(FLEET.queue[0])) return false;
+    const P = CBZ.player, B = CBZ._militaryBase;
+    if (!P || !P.pos || !B) return false;
+    // (on foot: Gang City only. A page that raised the island alone, NPC War's map, parks it all at once.)
+    if (!P._aircraft && (!CBZ.army || (CBZ.CONFIG && CBZ.CONFIG.FORT_FLEET_FAR_WAITS === false))) return false;
+    const keepDist = CBZ.isMobileDevice ? 1400 : 2400;
+    const bdx = Math.max(B.minX - P.pos.x, 0, P.pos.x - B.maxX);
+    const bdz = Math.max(B.minZ - P.pos.z, 0, P.pos.z - B.maxZ);
+    if (bdx * bdx + bdz * bdz <= keepDist * keepDist) return false;
+    fleetWork.waits++;
+    return true;
+  }
   function fleetIdle(deadline, gen) {
     FLEET.idleAsked = false;
     if (gen !== FLEET.gen || FLEET.state !== "building") return;
     do fleetPark();
-    while (FLEET.state === "building" && deadline && !deadline.didTimeout && deadline.timeRemaining() > 6);
+    while (FLEET.state === "building" && !fleetWaits() && deadline && !deadline.didTimeout && deadline.timeRemaining() > 6);
   }
   CBZ.fortBrandtFleet = {
     ensure: fleetEnsure,
@@ -615,6 +641,8 @@
       return n;
     },
     records: function () { return placed.slice(); },
+    // hulls built so far, hulls still queued, and how often the queue was held for distance
+    work: function () { return { state: FLEET.state, parked: fleetWork.parked, queued: (FLEET.queue || []).length, waits: fleetWork.waits }; },
   };
   if (CBZ.onUpdate) {
     CBZ.onUpdate(55.1, function (dt) {
@@ -635,15 +663,10 @@
       }
       if (FLEET.state === "ready") { fleetSleep(dt); return; }
       if (FLEET.state !== "building") return;
-      const P2 = CBZ.player, B2 = CBZ._militaryBase;
+      const P2 = CBZ.player;
       const headAir = !!(FLEET.airUrgent && FLEET.queue.length && isAirStand(FLEET.queue[0]));
       const highAir = !!(P2 && P2._aircraft && P2.pos && P2.pos.y > 260);
-      if (!headAir && P2 && P2._aircraft && P2.pos && B2) {
-        const keepDist = CBZ.isMobileDevice ? 1400 : 2400;
-        const bdx = Math.max(B2.minX - P2.pos.x, 0, P2.pos.x - B2.maxX);
-        const bdz = Math.max(B2.minZ - P2.pos.z, 0, P2.pos.z - B2.maxZ);
-        if (bdx * bdx + bdz * bdz > keepDist * keepDist) return;
-      }
+      if (fleetWaits()) return;
       // between frames when the page can (see fleetIdle). A page without
       // idle callbacks, or a page too busy to have finished in 1.5 s (a jet
       // covers the 900 m in ~4 s), parks one hull at a time (paced at 3-frame
