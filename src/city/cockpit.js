@@ -733,6 +733,7 @@
     const size = CBZ.cockpitLayoutSize ? CBZ.cockpitLayoutSize(layout) : { w: 1024, h: 384 };
     c = document.createElement("canvas");
     c.width = size.w; c.height = size.h;
+    c._cbzKeepSize = true;
     const ctx = c.getContext("2d");
     if (!ctx) return null;
     CBZ.cockpitPaintBase(ctx, size.w, size.h, palFor(pal), layout);
@@ -808,6 +809,7 @@
       const size = CBZ.cockpitLayoutSize ? CBZ.cockpitLayoutSize(spec.layout) : { w: 1024, h: 384 };
       const c = document.createElement("canvas");
       c.width = size.w; c.height = size.h;
+      c._cbzKeepSize = true;
       const ctx = c.getContext("2d");
       if (ctx) {
         rec.canvas = c; rec.ctx = ctx; rec.W = size.w; rec.H = size.h;

@@ -399,6 +399,7 @@
     const t = new THREE.CanvasTexture(c);
     if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
+    if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
     t._shared = true;
     ATLAS = t;
     return t;

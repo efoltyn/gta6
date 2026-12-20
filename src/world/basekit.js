@@ -646,6 +646,7 @@
   };
   function paintGround(P, res, opt) {
     opt = opt || {};
+    if (CBZ.deviceClass === "phone") res = Math.min(res || 1024, 512);
     const cv = document.createElement("canvas");
     const W = 2 * P.hx, D = 2 * P.hz;
     // power-of-two on both sides (WebGL1 mipmaps), each axis its own scale
@@ -1263,6 +1264,7 @@
     if (host.ground !== false && typeof document !== "undefined") {
       const cv = paintGround(P, host.res || 2048, { dirt: host.dirt });
       const tex = new THREE.CanvasTexture(cv);
+      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);
       tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true;
       tex.anisotropy = Math.min(8, CBZ.renderer && CBZ.renderer.capabilities ? CBZ.renderer.capabilities.getMaxAnisotropy() : 1);
       if (THREE.SRGBColorSpace && host.srgb) tex.colorSpace = THREE.SRGBColorSpace;

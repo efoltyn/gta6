@@ -154,6 +154,7 @@
   let envStarted = false;
   function startEnvironment() {
     if (envStarted || !THREE.HDRLoader || !CBZ.renderer || !CBZ.scene) return;
+    if (CBZ.deviceClass === "phone") { envStarted = true; state.environment = "ready"; return; }
     envStarted = true; state.environment = "loading";
     new THREE.HDRLoader().load("assets/official/sky/blouberg_sunrise_2_1k.hdr", function (tex) {
       try {
@@ -161,6 +162,10 @@
         const PM = CBZ.renderer.isWebGPURenderer ? THREE.WebGPU.PMREMGenerator : THREE.PMREMGenerator;
         const pmrem = new PM(CBZ.renderer);
         const rt = pmrem.fromEquirectangular(tex);
+        if (CBZ._carfxEnvRT && CBZ._carfxEnvRT !== rt && CBZ._carfxEnvRT.dispose) {
+          try { CBZ._carfxEnvRT.dispose(); } catch (_) {}
+          CBZ._carfxEnvRT = null;
+        }
         CBZ.scene.environment = rt.texture;
         CBZ.cityEnvironmentTarget = rt;
         tex.dispose(); pmrem.dispose();

@@ -241,6 +241,11 @@
   }
   function jewelEnv() {
     if (_env) return _env;
+    if (CBZ.deviceClass === "phone" && CBZ.ENV) {
+      _env = CBZ.ENV;
+      for (let i = 0; i < _allMats.length; i++) { _allMats[i].envMap = _env; _allMats[i].needsUpdate = true; }
+      return _env;
+    }
     if (typeof document === "undefined" || !THREE.CanvasTexture || _envTried > 3) return null;
     _envTried++;
     try {

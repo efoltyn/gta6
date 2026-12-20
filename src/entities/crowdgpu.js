@@ -182,7 +182,7 @@
   // palette slots (aPart.y)
   const S_SKIN = 0, S_SHIRT = 1, S_PANTS = 2, S_HAIR = 3, S_SHOES = 4, S_SLEEVE = 5, S_FIXED = 6, S_LIPS = 7;
   // impostor atlas cells
-  const ANG = 8, CW = 24, CH = 48, FRAME_W = 1.3, FRAME_H = 2.6;
+  const ANG = 8, CW = DEVICE === "phone" ? 16 : 24, CH = DEVICE === "phone" ? 32 : 48, FRAME_W = 1.3, FRAME_H = 2.6;
 
   // ---------------------------------------------------------------- palette
   const PAL_N = 256;
@@ -510,6 +510,7 @@
     if (B.width > lim || B.height > lim) { GPU.why = "bone texture " + B.width + "x" + B.height + " over " + lim; return false; }
     const bt = new THREE.DataTexture(B.data, B.width, B.height, THREE.RGBAFormat, THREE.FloatType);
     bt.magFilter = bt.minFilter = THREE.NearestFilter; bt.generateMipmaps = false; bt.flipY = false; bt.needsUpdate = true;
+    if (CBZ.freeDataAfterUpload) CBZ.freeDataAfterUpload(bt);
     GPU.boneTex = bt;
     palData = new Uint8Array(PAL_N * 4);
     for (let i = 0; i < palHex.length; i++) { const h = palHex[i]; palData[i * 4] = (h >> 16) & 255; palData[i * 4 + 1] = (h >> 8) & 255; palData[i * 4 + 2] = h & 255; palData[i * 4 + 3] = 255; }
@@ -689,6 +690,20 @@
       if (R.shadowMap) R.shadowMap.autoUpdate = prevShadow;
     }
     bm.dispose();
+    if (DEVICE === "phone" && typeof R.readRenderTargetPixels === "function") {
+      try {
+        const px = new Uint8Array(AW * AH * 4);
+        R.readRenderTargetPixels(rt, 0, 0, AW, AH, px);
+        const tex = new THREE.DataTexture(px, AW, AH, THREE.RGBAFormat);
+        tex.minFilter = THREE.NearestFilter; tex.magFilter = THREE.NearestFilter;
+        tex.generateMipmaps = false; tex.needsUpdate = true;
+        if (CBZ.freeDataAfterUpload) CBZ.freeDataAfterUpload(tex);
+        rt.dispose();
+        GPU.atlas = { texture: tex, width: AW, height: AH, dispose: function () { tex.dispose(); } };
+        U.uAtlas.value = tex;
+        return true;
+      } catch (e2) {}
+    }
     GPU.atlas = rt;
     U.uAtlas.value = rt.texture;
     return true;

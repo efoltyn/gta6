@@ -32,10 +32,10 @@
   // often read again as SOURCES (entities/pedinstance.js paints a ped's skin
   // into its atlas page from them), unless flagged _cbzFreeSmall = true.
   const MOBILE = !!CBZ.isMobileDevice;
-  const STABLE_S = MOBILE ? 3 : 18;
-  const MIN_PX = MOBILE ? 256 * 256 : 512 * 512;
+  const STABLE_S = MOBILE ? 2 : 18;
+  const MIN_PX = CBZ.deviceClass === "phone" ? 128 * 128 : (MOBILE ? 256 * 256 : 512 * 512);
   const SWEEP_S = MOBILE ? 2 : 3;
-  const MAX_DIM = CBZ.deviceClass === "phone" ? 1024 : (CBZ.deviceClass === "tablet" ? 2048 : 4096);
+  const MAX_DIM = CBZ.deviceClass === "phone" ? 512 : (CBZ.deviceClass === "tablet" ? 2048 : 4096);
   const okWR = typeof WeakRef === "function";
   const tracked = [];                 // WeakRef<CanvasTexture>
   const A = { tracked: 0, freed: 0, freedMB: 0, repaintedAfterFree: 0, names: [], lazyPainted: 0, lazyReleased: 0, capped: 0 };
@@ -118,7 +118,7 @@
      opts.shared: a _shared one that can come back may go too (the streamer
      takes a far job's shared canvases off the GPU; they upload again). */
   function reuploadable(t) {
-    if (t._cbzLazy) return true;
+    if (t._cbzLazy || t._cbzLive) return true;
     const im = t.image;
     if (!im) return false;
     if (t.isCanvasTexture) return typeof im.getContext === "function" && im.width > 1 && !t._cbzFreed;
@@ -136,7 +136,14 @@
   // ... and the dispose itself (a self-painting canvas also hands its canvas back)
   CBZ.texDispose = function (t) {
     t.dispose();
-    if (t._cbzLazy && t._cbzRelease) t._cbzRelease();
+    if ((t._cbzLazy || t._cbzLive) && t._cbzRelease) t._cbzRelease();
+    else if (t.isCanvasTexture && !t._shared && !t._cbzFreed) {
+      const d = Object.getOwnPropertyDescriptor(t, "image");
+      if (!(d && d.get)) {
+        const im = t.image;
+        if (im && typeof im.getContext === "function") { giveBack(im); t._cbzFreed = true; }
+      }
+    }
   };
 
   // a repaint after the canvas went: say so (the texture now uploads 1x1)
@@ -376,6 +383,8 @@
     let cv = null, cc = null, painter = null, inPaint = false, dirty = false, painted = false;
     const make = function () { if (!cv) { cv = document.createElement("canvas"); cv.width = w; cv.height = h; painted = false; } return cv; };
     const tex = new Orig(undefined);        // not Watched: a live board is never swept
+    tex._cbzLive = true;
+    tex._cbzRelease = function () { if (cv) giveBack(cv); cv = null; cc = null; painted = false; };
     Object.defineProperty(tex, "image", {
       configurable: true, enumerable: true,
       get: function () {

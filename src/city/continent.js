@@ -1029,9 +1029,11 @@
     // million-triangle plate.
     //   the plan's sheet: max(18350, 17650)/38 = 483 -> 488, capped at 480
     //   (cells 38.2 x 36.8 m, 481^2 = 231k verts).
-    const PLATE_CELL = 38;
+    const PLATE_CELL = CBZ.deviceClass === "phone" ? 58 : 38;
+    const PLATE_MIN = CBZ.deviceClass === "phone" ? 240 : 320;
+    const PLATE_MAX = CBZ.deviceClass === "phone" ? 320 : 480;
     const PLATE_SEG = COAST
-      ? Math.max(320, Math.min(480, Math.ceil(Math.max(W, D) / PLATE_CELL / 8) * 8))
+      ? Math.max(PLATE_MIN, Math.min(PLATE_MAX, Math.ceil(Math.max(W, D) / PLATE_CELL / 8) * 8))
       : 72;
     const BUILT_FLAT = Math.hypot(W / PLATE_SEG, D / PLATE_SEG) + 6;
     const BUILT_FADE = 110;    // then the country rises back over ~one block

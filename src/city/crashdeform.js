@@ -1339,6 +1339,7 @@
       _cgLamTex = new THREE.CanvasTexture(cv);
       _cgLamTex.wrapS = _cgLamTex.wrapT = THREE.RepeatWrapping;
       _cgLamTex.anisotropy = 4;
+      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(_cgLamTex);
     } catch (e) { _cgLamTex = null; }
     return _cgLamTex;
   }

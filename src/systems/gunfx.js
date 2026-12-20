@@ -1471,9 +1471,10 @@
     // high-contrast double-refraction radial cracks (dark internal shadow +
     // luminous ice-white specular fracture edge) + irregular polygonal rings
     // + subtle tilted-facet sky sheen.
-    const S = 512, c = document.createElement("canvas");
-    c.width = S; c.height = S;
+    const S = 512, PX = CBZ.deviceClass === "phone" ? 256 : 512, c = document.createElement("canvas");
+    c.width = PX; c.height = PX;
     const x = c.getContext("2d");
+    if (PX !== S) x.scale(PX / S, PX / S);
     x.clearRect(0, 0, S, S);
     let rs = (seed * 2654435761 + 1013904223) & 0x7fffffff;
     const r = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };

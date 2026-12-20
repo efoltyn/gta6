@@ -301,7 +301,7 @@
       t = coastTiles.get(key);
       if (t === undefined) {
         if (coastTiles.size >= coastCap()) coastTrim();
-        t = new Float64Array(COAST_TILE * COAST_TILE).fill(NaN);
+        t = new Float32Array(COAST_TILE * COAST_TILE).fill(NaN);
         coastTiles.set(key, t);
       }
       _ctKey = key; _ctArr = t;

@@ -209,6 +209,7 @@
   let SKY_H = SKY_W >> 1, HORIZON_Y = SKY_H * 0.5; // v=0.5 = y-0 horizon
   const skyCanvas = document.createElement("canvas");
   skyCanvas.width = SKY_W; skyCanvas.height = SKY_H;
+  skyCanvas._cbzKeepSize = true;
   const skyCtx = skyCanvas.getContext("2d");
   function makeSkyTex() {
     const t = new THREE.CanvasTexture(skyCanvas);

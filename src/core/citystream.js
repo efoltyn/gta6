@@ -890,6 +890,8 @@
     const deadObjs = new Set();
     const texDone = new Set();
     for (const it of job.objs || []) {
+      if (CBZ.farcullForget) { try { CBZ.farcullForget(it.o); } catch (e) {} }
+      if (CBZ.batchForgetUnder) { try { CBZ.batchForgetUnder(it.o); } catch (e) {} }
       if (it.o.parent) it.o.parent.remove(it.o);
       it.o.traverse(function (c) {
         deadObjs.add(c);
@@ -1116,48 +1118,70 @@
   CBZ.freeStaticArrays = function (root, opts) {
     if (!root || (CBZ.CONFIG && CBZ.CONFIG.FREE_STATIC_ARRAYS === false)) return 0;
     const allMerged = !!(opts && opts.merged);
+    const phoneGO = !allMerged && CBZ.isMobileDevice && CFG.CITY_STREAM === true &&
+      CFG.PHONE_FREE_ALL_STATIC !== false && typeof CBZ.gpuOnlyAttrs === "function";
     let n = 0;
-    root.traverse(function (o) {
-      if (!o.isMesh || o.isInstancedMesh || !o.geometry) return;
+    const cands = phoneGO ? [] : null;
+    const geoRefs = phoneGO ? new Map() : null;
+    function visit(o, skipSub, inMover) {
       const u = o.userData || {};
-      // Batch-merged meshes: on the desktop they keep theirs (core/farcull.js
-      // evicts them from the GPU when far and three re-uploads from these
-      // arrays). In the streamed (phone) city the streamer frees far content
-      // anyway, so one copy wins: normals + colours go (the wall / group hide
-      // writes position only), and the mesh is no longer evictable.
-      const g = o.geometry;
-      const merged = allMerged
-        ? !!(MERGED_NAMES[o.name] && !o._cbzRoom && !o._cbzInterior && !g._cbzNoDraw)
-        : !!(g._evictable && CFG.CITY_STREAM === true);
-      if (allMerged ? !merged : !(u.terrain || u.worldSurface || merged)) return;
-      // (still evictable: core/farcull.js reads a GPU-only merged buffer back,
-      // packed, before it leaves the GPU; the GPU used to keep everything a
-      // drive had seen: +220 MB of GL after a tour, memscope)
-      if (merged && !(CBZ.batchGpuSliceable && CBZ.batchGpuSliceable())) g._evictable = false;
-      if (g._cbzFreed) return;
-      g._cbzFreed = true;
-      /* GPU-ONLY MERGED GEOMETRY. A merged render copy is never a raycast
-         target (LOS, bullets and the camera test the hidden originals and the
-         blocker lists), and its slice hides go to the GPU buffer directly
-         (core/batch.js rangeSet, WebGL2). So once uploaded it keeps NO CPU
-         copy at all: positions and index go too. */
-      const gpuOnly = merged && CBZ.batchGpuSliceable && CBZ.batchGpuSliceable();
-      if (gpuOnly) {
-        if (!g.boundingSphere) g.computeBoundingSphere();
-        if (!g.boundingBox) g.computeBoundingBox();
-        g.computeBoundingSphere = g.computeBoundingBox = function () {};
-        o.raycast = function () {};
-        const ix = g.index;
-        if (ix && !ix._cbzGO && ix.array) { if (ix._cbzUploaded) { ix.array = null; CBZ.freedStaticArrays = true; } else ix.onUpload(dropArray); }
+      const subDyn = skipSub || !!u.dynamic;
+      const mv = inMover || !!u.mover;
+      if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.geometry) {
+        const g = o.geometry;
+        if (geoRefs) geoRefs.set(g, (geoRefs.get(g) || 0) + 1);
+        const merged = allMerged
+          ? !!(MERGED_NAMES[o.name] && !o._cbzRoom && !o._cbzInterior && !g._cbzNoDraw)
+          : !!(g._evictable && CFG.CITY_STREAM === true);
+        const prim = allMerged ? merged : !!(u.terrain || u.worldSurface || merged);
+        if (prim) {
+          if (merged && !(CBZ.batchGpuSliceable && CBZ.batchGpuSliceable())) g._evictable = false;
+          if (!g._cbzFreed) {
+            g._cbzFreed = true;
+            const gpuOnly = merged && CBZ.batchGpuSliceable && CBZ.batchGpuSliceable();
+            if (gpuOnly) {
+              if (!g.boundingSphere) g.computeBoundingSphere();
+              if (!g.boundingBox) g.computeBoundingBox();
+              g.computeBoundingSphere = g.computeBoundingBox = function () {};
+              o.raycast = function () {};
+              const ix = g.index;
+              if (ix && !ix._cbzGO && ix.array) { if (ix._cbzUploaded) { ix.array = null; CBZ.freedStaticArrays = true; } else ix.onUpload(dropArray); }
+            }
+            for (const k in g.attributes) {
+              if (KEEP[k] && !gpuOnly) continue;
+              const a = g.attributes[k];
+              if (!a || a._cbzGO || a._cbzKeep || a.isInterleavedBufferAttribute || !a.array) continue;
+              if (a._cbzUploaded) { a.array = null; CBZ.freedStaticArrays = true; } else a.onUpload(dropArray);
+              n++;
+            }
+          }
+        } else if (cands && !subDyn && !mv && !u.carveable && !g._shared && !(g.userData && g.userData._shared) &&
+                   !g._cbzRoom && !o._cbzInterior && !g._cbzNoDraw && !g._cbzFreed &&
+                   !(g.morphAttributes && Object.keys(g.morphAttributes).length)) {
+          cands.push(o);
+        }
       }
-      for (const k in g.attributes) {
-        if (KEEP[k] && !gpuOnly) continue;
-        const a = g.attributes[k];
-        if (!a || a._cbzGO || a._cbzKeep || a.isInterleavedBufferAttribute || !a.array) continue;
-        if (a._cbzUploaded) { a.array = null; CBZ.freedStaticArrays = true; } else a.onUpload(dropArray);
-        n++;
+      const ch = o.children;
+      if (ch) for (let i = 0; i < ch.length; i++) visit(ch[i], subDyn, mv);
+    }
+    visit(root, false, false);
+    if (cands && cands.length) {
+      const losSet = new Set(CBZ.losBlockers || []);
+      const refSet = new Set();
+      const cols = CBZ.colliders;
+      if (cols) for (let i = 0; i < cols.length; i++) { const c = cols[i]; if (c && c.ref) refSet.add(c.ref); }
+      for (let i = 0; i < cands.length; i++) {
+        const o = cands[i], g = o.geometry, u = o.userData || {};
+        if (!g.boundingBox) try { g.computeBoundingBox(); } catch (e) {}
+        if (!g.boundingSphere) try { g.computeBoundingSphere(); } catch (e) {}
+        const keepPosIdx = o.visible === false || o._cbzBatchHidden || (geoRefs.get(g) || 0) > 1 ||
+          losSet.has(o) || refSet.has(o) || !!(u.bld || u._batchTop || u.terrain || u.worldSurface ||
+          u.roadSurface || u.runway || u.platform || u.collider);
+        n += CBZ.gpuOnlyAttrs(g, keepPosIdx
+          ? ["normal", "color", "uv", "uv2"]
+          : ["position", "index", "normal", "color", "uv", "uv2"]);
       }
-    });
+    }
     return n;
   };
 
@@ -1316,7 +1340,7 @@
      A job always finishes once started (builders are not resumable), so a
      frame starts a second job only while it is under its share. */
   const HYST = 250;                 // park only this far past the keep circle
-  const FREE_DIST = 700;            // ... and free it outright this far past it
+  const FREE_DIST = CBZ.deviceClass === "phone" ? 400 : 700;            // ... and free it outright this far past it
   // (the old tick's own throughput, 6 / 16 ms ten times a second: content
   // arrives when it always did, only no longer in one frame of six. 200 ms/s
   // built ~25% more per second and drew ~29% more calls from the phone's

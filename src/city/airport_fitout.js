@@ -83,7 +83,7 @@
   /* ---- SIGNS: every worded board in the terminal on one small atlas ---- */
   const SIGN_COLS = 2, SIGN_ROWS = 24, SIGN_W = 512, SIGN_H = 64;
   function Signs() {
-    const cells = [], index = new Map();
+    const cells = [], index = new Map(), placed = [];
     return {
       cells: cells,
       // a board `w` metres wide (8:1) facing the prop's +z after `ry`
@@ -96,24 +96,39 @@
         const h = tall || w / 8, f = Math.min(1, (w / h) / 8);
         const g = new THREE.PlaneGeometry(w, h);
         const uv = g.attributes.uv, col = i % SIGN_COLS, row = (i / SIGN_COLS) | 0;
-        for (let k = 0; k < uv.count; k++) uv.setXY(k, (col + 0.5 + (uv.getX(k) - 0.5) * f) / SIGN_COLS, 1 - (row + 1 - uv.getY(k)) / SIGN_ROWS);
+        const baseV = [];
+        for (let k = 0; k < uv.count; k++) {
+          const vy = uv.getY(k);
+          baseV.push(vy);
+          uv.setXY(k, (col + 0.5 + (uv.getX(k) - 0.5) * f) / SIGN_COLS, 1 - (row + 1 - vy) / SIGN_ROWS);
+        }
+        placed.push({ g: g, row: row, baseV: baseV });
         g.translate(0, 0, 0.022);
         pen.add("sign", g, x, y, z, ry || 0);
         if (!noBack) pen.box("frame", w + 0.08, h + 0.08, 0.04, x, y, z, ry || 0);
       },
       texture: function () {
-        return P.canvasTex(SIGN_W * SIGN_COLS, SIGN_H * SIGN_ROWS, function (c) {
-          c.fillStyle = "#14171c"; c.fillRect(0, 0, SIGN_W * SIGN_COLS, SIGN_H * SIGN_ROWS);
+        const rows = Math.max(1, Math.ceil(cells.length / SIGN_COLS));
+        for (let p = 0; p < placed.length; p++) {
+          const it = placed[p], uv = it.g.attributes.uv;
+          for (let k = 0; k < uv.count; k++) uv.setY(k, 1 - (it.row + 1 - it.baseV[k]) / rows);
+          uv.needsUpdate = true;
+        }
+        const phone = CBZ.deviceClass === "phone";
+        const sw = phone ? 256 : SIGN_W, sh = phone ? 32 : SIGN_H, s = sh / SIGN_H;
+        return P.canvasTex(sw * SIGN_COLS, sh * rows, function (c) {
+          c.fillStyle = "#14171c"; c.fillRect(0, 0, sw * SIGN_COLS, sh * rows);
           c.textAlign = "center"; c.textBaseline = "middle";
           for (let i = 0; i < cells.length; i++) {
-            const x = (i % SIGN_COLS) * SIGN_W, y = ((i / SIGN_COLS) | 0) * SIGN_H;
-            c.fillStyle = "#14171c"; c.fillRect(x, y, SIGN_W, SIGN_H);
+            const x = (i % SIGN_COLS) * sw, y = ((i / SIGN_COLS) | 0) * sh;
+            c.fillStyle = "#14171c"; c.fillRect(x, y, sw, sh);
             c.fillStyle = "#ffd451";
-            let px = 44;
+            let px = Math.round(44 * s);
             c.font = "700 " + px + "px Arial Narrow, Arial, sans-serif";
             const tw = c.measureText(cells[i]).width;
-            if (tw > SIGN_W - 36) { px = Math.max(18, Math.floor(px * (SIGN_W - 36) / tw)); c.font = "700 " + px + "px Arial Narrow, Arial, sans-serif"; }
-            c.fillText(cells[i], x + SIGN_W / 2, y + SIGN_H / 2 + 2);
+            const pad = Math.round(36 * s);
+            if (tw > sw - pad) { px = Math.max(Math.round(18 * s), Math.floor(px * (sw - pad) / tw)); c.font = "700 " + px + "px Arial Narrow, Arial, sans-serif"; }
+            c.fillText(cells[i], x + sw / 2, y + sh / 2 + Math.max(1, Math.round(2 * s)));
           }
         }, true);
       },

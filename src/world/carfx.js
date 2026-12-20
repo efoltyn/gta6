@@ -318,6 +318,11 @@
   function buildVehicleEnv() {
     if (envTex) return envTex; // idempotent
     if (envBuilding) return null;
+    if (CBZ.deviceClass === "phone" && CBZ.scene && CBZ.scene.environment) {
+      envTex = CBZ.scene.environment;
+      backfillEnv();
+      return envTex;
+    }
     if (!THREE || !CBZ.renderer || typeof document === "undefined") return null; // defer — no live renderer yet
     if (!THREE.PMREMGenerator || !THREE.CanvasTexture) return null;
     envBuilding = true;
@@ -331,6 +336,7 @@
       if (pmrem.compileEquirectangularShader) pmrem.compileEquirectangularShader();
       const rt = pmrem.fromEquirectangular(tex); // r128: returns a WebGLRenderTarget
       envTex = rt.texture;
+      CBZ._carfxEnvRT = rt;
       tex.dispose();
       cv.width = 1; cv.height = 1;
       pmrem.dispose();

@@ -942,6 +942,7 @@
     x.fillStyle = "rgba(40,36,30,0.85)"; x.fillText(text, 256, 48);
     t = new THREE.CanvasTexture(c);
     if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+    if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
     plaqueCache.set(key, t); return t;
   };
   const sealCache = new Map();
@@ -984,6 +985,7 @@
     }
     t = new THREE.CanvasTexture(c);
     if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+    if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
     sealCache.set(kind, t); return t;
   };
   let clockDialTex = null;

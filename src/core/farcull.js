@@ -1004,6 +1004,25 @@
      runs it first writes the numbers into CLAUDE.md (do not repeat the
      propUseAudit mistake of pinning a guess).
   ================================================================== */
+  CBZ.farcullForget = function (root) {
+    if (!root) return 0;
+    const dead = new Set();
+    root.traverse(function (c) {
+      dead.add(c);
+      hidByUs.delete(c);
+      bounds.delete(c);
+      evicted.delete(c);
+      shownAt.delete(c);
+      splitPools.delete(c);
+    });
+    if (queue.length) {
+      let w = 0;
+      for (let i = 0; i < queue.length; i++) if (!dead.has(queue[i])) queue[w++] = queue[i];
+      queue.length = w;
+    }
+    return dead.size;
+  };
+
   CBZ.farcullAudit = function () {
     const A = CBZ.city && CBZ.city.arena;
     const root = A && A.root;

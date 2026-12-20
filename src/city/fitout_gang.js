@@ -2989,6 +2989,7 @@
     const t = new window.THREE.CanvasTexture(c);
     t.colorSpace = window.THREE.SRGBColorSpace;
     t.generateMipmaps = true;
+    if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
     CBZ.fitoutDecalTex(id, t);
     return id;
   }
@@ -3544,6 +3545,7 @@
     const t = new window.THREE.CanvasTexture(c);
     t.colorSpace = window.THREE.SRGBColorSpace;
     t.generateMipmaps = true;
+    if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
     PAINT.atlas = t;
     return t;
   }

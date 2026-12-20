@@ -3628,7 +3628,8 @@
   function scheduleTrim() {
     if (typeof setTimeout !== "function") return;
     if (_trimTimer) clearTimeout(_trimTimer);
-    _trimTimer = setTimeout(function () { _trimTimer = 0; if (!JOB) trim(); }, 250);
+    const delay = CBZ.deviceClass === "phone" ? 50 : 250;
+    _trimTimer = setTimeout(function () { _trimTimer = 0; if (!JOB) trim(); }, delay);
   }
   // far: false = the near tile, true = the far HLOD, "kit" = a facade cell
   function job(P, tile, far) {
@@ -3713,6 +3714,10 @@
     J.done = true;
     J.result = finish(J);
     JOB = null;
+    if (CBZ.deviceClass === "phone" && _varPlans.size) {
+      _varPlans.forEach(function (P2) { if (P2 && P2.__mfVar) delete P2.__mfVar; });
+      _varPlans.clear();
+    }
     scheduleTrim();
     return J.result;
   }

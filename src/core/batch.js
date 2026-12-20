@@ -194,7 +194,7 @@
      no readback: there nothing is dropped. A lost context reloads the page
      (CBZ.freedStaticArrays, systems/glcontext.js), as for the city's. */
   const GO = { live: new Set(), tick: 0, dropped: 0, droppedMB: 0, reads: 0, readMB: 0, readMs: 0 };
-  const READ_TTL = 480;
+  const READ_TTL = CBZ.isMobileDevice ? 120 : 480;
   CBZ.gpuOnlyStats = GO;
   function goGL() {
     const R = CBZ.renderer, gl = R && R.getContext && R.getContext();
@@ -536,8 +536,55 @@
     }
     return n;
   };
-
-  // mergeableKey decides the visually-identical bucket. `allowColored` opens
+  CBZ.batchForgetUnder = function (root) {
+    if (!root) return 0;
+    const dead = new Set(), deadGeos = new Set();
+    const R = CBZ.renderer, gl = R && R.getContext && R.getContext();
+    const delGL = function (st) {
+      if (gl && st && st.glBuf && typeof gl.deleteBuffer === "function") {
+        try { gl.deleteBuffer(st.glBuf); } catch (e) {}
+        st.glBuf = null;
+      }
+    };
+    root.traverse(function (c) {
+      dead.add(c);
+      if (c.isMesh) {
+        c._cbzDead = true;
+        if (c.geometry) deadGeos.add(c.geometry);
+      }
+      const arr = groupRanges.get(c);
+      if (arr) {
+        for (let i = 0; i < arr.length; i++) delGL(arr[i] && arr[i]._stash);
+        groupRanges.delete(c);
+      }
+      const ws = wallSlices.get(c);
+      if (ws) { delGL(ws._stash); wallSlices.delete(c); }
+    });
+    if (interiorMeshes.length) {
+      let w = 0;
+      for (let i = 0; i < interiorMeshes.length; i++) {
+        const it = interiorMeshes[i], m = it && it.deref ? it.deref() : it;
+        if (!m || m._cbzDead || dead.has(m)) continue;
+        interiorMeshes[w++] = it;
+      }
+      interiorMeshes.length = w;
+    }
+    for (let i = lazyQueue.length - 1; i >= 0; i--) {
+      const rec = lazyQueue[i], g = rec && rec.b && rec.b.group;
+      if (g && dead.has(g)) { rec.fn = null; rec.minted = null; lazyQueue.splice(i, 1); }
+    }
+    for (let i = lazyLoose.length - 1; i >= 0; i--) {
+      const rec = lazyLoose[i], g = rec && rec.b && rec.b.group;
+      if (g && dead.has(g)) { rec.fn = null; rec.minted = null; lazyLoose.splice(i, 1); }
+    }
+    if (deadGeos.size) {
+      for (let i = evictQ.length - 1; i >= 0; i--) {
+        if (evictQ[i] && deadGeos.has(evictQ[i].g)) evictQ.splice(i, 1);
+      }
+      if (cur && cur.it && deadGeos.has(cur.it.g)) cur = null;
+    }
+    return dead.size;
+  };
   // it up for the wall pass: structural LOS boxes carry a fake-AO `color`
   // vertex attribute (vertexColors:true) — historically the reason the
   // batcher SPARED them (the old hand-rolled merge dropped `color`, so a

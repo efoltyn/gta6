@@ -545,7 +545,8 @@
     else if (key === "glow") m = new THREE.MeshBasicMaterial({ vertexColors: true });
     else if (key === "glass") m = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.28, depthWrite: false });
     else {
-      const c = canvas(TEX_SIZE[key] || 256);
+      const baseSz = TEX_SIZE[key] || 256;
+      const c = canvas(CBZ.deviceClass === "phone" ? Math.min(256, baseSz) : baseSz);
       const x = c.getContext("2d");
       (PAINT[key] || PAINT.plaster)(x, c.width);
       const t = new THREE.CanvasTexture(c);
@@ -555,6 +556,7 @@
       t.minFilter = THREE.LinearMipmapLinearFilter;
       t.magFilter = THREE.LinearFilter;
       try { const R = CBZ.renderer; if (R && R.capabilities) t.anisotropy = Math.min(8, R.capabilities.getMaxAnisotropy()); } catch (e) {}
+      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
       m = new THREE.MeshLambertMaterial({ map: t, vertexColors: true });
     }
     // THE LIGHTS ARE ON AT NIGHT. The baked pools live in the vertex colour,

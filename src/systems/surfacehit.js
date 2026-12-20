@@ -287,7 +287,7 @@
       // (a geometry emptied or disposed since it was indexed has no position:
       // it threw here and every grid of the rebuild went unqueued)
       const pos = g.attributes && g.attributes.position;
-      if (!pos) return;
+      if (!pos || (pos._cbzGO && !pos._cbzArr) || (g.index && g.index._cbzGO && !g.index._cbzArr)) return;
       const nt = g.index ? (g.index.count / 3) | 0 : (pos.count / 3) | 0;
       if (nt > 4000) q.push(g);
     };
@@ -318,6 +318,8 @@
   let RX = null, RS = 3, RI = null, RIL = 0, TA = 0, TB = 0, TC = 0;
   function bindGeo(g) {
     const pos = g.attributes.position;
+    if (!pos || (pos._cbzGO && !pos._cbzArr)) return false;
+    if (g.index && g.index._cbzGO && !g.index._cbzArr) return false;
     if (pos.isInterleavedBufferAttribute) { RX = pos.data.array; RS = pos.data.stride; RIL = pos.offset | 0; }
     else { RX = pos.array; RS = pos.itemSize || 3; RIL = 0; }
     RI = g.index ? g.index.array : null;

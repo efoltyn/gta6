@@ -72,7 +72,7 @@
   const CBZ = window.CBZ;
   if (!CBZ) return;
 
-  const TEX = 512;              // detail map edge (POT: repeat + mipmaps)
+  const TEX = CBZ.deviceClass === "phone" ? 256 : 512;              // detail map edge (POT: repeat + mipmaps)
   /* THE LAWN'S COLOURS (sRGB display hexes, decoded to linear below).
      WAS 0x5f7e37 / 0x958a52: decoded, the lawn reflected (0.114, 0.209,
      0.038) — 21 % green at a green/blue ratio of 5.5, so every downtown yard
@@ -85,7 +85,7 @@
      shaded green for the lush patches, so one lawn is one colour at every
      distance and across every ground system. */
   const GRASS_HEX = 0x566a3c, DRY_HEX = 0x857a57, LUSH_HEX = 0x445a30;
-  const SPLAT = 1024;           // splat edge over the grid (POT: mipmaps from the air)
+  const SPLAT = CBZ.deviceClass === "phone" ? 512 : 1024;           // splat edge over the grid (POT: mipmaps from the air)
   const stats = { bakeMs: 0, paintMs: 0, paints: 0, lots: 0 };
 
   /* ==================================================================
@@ -811,11 +811,19 @@
   function material(ctx) {
     const THREE = window.THREE;
     if (!_detail) _detail = bakeDetail(TEX);
-    if (!detailTex) detailTex = {
-      T1: dataTex(THREE, _detail.T1, TEX, true, true),
-      T2: dataTex(THREE, _detail.T2, TEX, true, true),
-      T3: dataTex(THREE, _detail.T3, TEX, true, true),
-    };
+    if (!detailTex) {
+      detailTex = {
+        T1: dataTex(THREE, _detail.T1, TEX, true, true),
+        T2: dataTex(THREE, _detail.T2, TEX, true, true),
+        T3: dataTex(THREE, _detail.T3, TEX, true, true),
+      };
+      if (CBZ.freeDataAfterUpload) {
+        CBZ.freeDataAfterUpload(detailTex.T1);
+        CBZ.freeDataAfterUpload(detailTex.T2);
+        CBZ.freeDataAfterUpload(detailTex.T3);
+      }
+      _detail = null;
+    }
     const xL = ctx.xLines, zL = ctx.zLines;
     const x0 = xL[0], z0 = zL[0];
     const span = Math.max(xL[xL.length - 1] - x0, zL[zL.length - 1] - z0, 1);

@@ -704,7 +704,11 @@
   if (CBZ.CONFIG && CBZ.CONFIG.FORT_TROOP_PACE == null) CBZ.CONFIG.FORT_TROOP_PACE = true;
   const GAR = { root: null, troops: [], specs: [], next: -1, token: null };
   const STANDING = [];
-  if (CBZ.streamBus) CBZ.streamBus(STANDING, "fortBrandtStanding");
+  const FORT_INTERIORS = [];
+  if (CBZ.streamBus) {
+    CBZ.streamBus(STANDING, "fortBrandtStanding");
+    CBZ.streamBus(FORT_INTERIORS, "fortBrandtInteriors");
+  }
   function fortStands() { return !!GAR.token && STANDING.indexOf(GAR.token) >= 0; }
   function spawnTrooper(spec) {
     if (!CBZ.cityMakePed) return null;
@@ -743,6 +747,7 @@
     }
     garrisonWork.left += T.length;
     T.length = 0; GAR.specs = []; GAR.next = -1; GAR.token = null;
+    FORT_INTERIORS.length = 0;
   }
   const garrisonWork = { spawned: 0, left: 0, ticks: 0 };
   function garrisonTick(dt) {
@@ -750,6 +755,13 @@
     if (g && g.mode !== "city") return;
     if (!GAR.token) return;
     if (!fortStands()) { garrisonLeave(); return; }
+    if (FORT_INTERIORS.length) {
+      const PL0 = CBZ.player;
+      if (PL0 && PL0.pos && Math.hypot(PL0.pos.x - CEN_X, PL0.pos.z - CEN_Z) < 220) {
+        const fn = FORT_INTERIORS.shift();
+        if (typeof fn === "function") { try { fn(); } catch (e) {} }
+      }
+    }
     const troops = GAR.troops;
     // clearCityPeds removes the bodies but the authored formation persists.
     // Detect that reset boundary and stand the SAME specs up again.
@@ -991,12 +1003,21 @@
     // the ops block, the guardhouse desk, the tower cab and the hangars' kit.
     // Every shell was an empty hall before.
     if (CBZ.baseFitout && PLAN) {
+      FORT_INTERIORS.length = 0;
+      const P0 = CBZ.player;
+      const deferFit = !whole && CBZ.deviceClass === "phone" &&
+        !(P0 && P0.pos && Math.hypot(P0.pos.x - CEN_X, P0.pos.z - CEN_Z) < 220);
       const ids = Object.keys(KIT.buildings || {});
       for (let i = 0; i < ids.length; i++) {
         const id = ids[i];
-        if (!KIT.buildings[id]) continue;
-        CBZ.baseFitout.shell(KIT.buildings[id], id);
-        yield "fit:" + id;
+        const bldg = KIT.buildings[id];
+        if (!bldg) continue;
+        if (deferFit) {
+          FORT_INTERIORS.push(function () { if (BASE.parent) CBZ.baseFitout.shell(bldg, id); });
+        } else {
+          CBZ.baseFitout.shell(bldg, id);
+          yield "fit:" + id;
+        }
       }
       const toW = function (x, z) { return { x: CEN_X + x, y: 0, z: CEN_Z + z }; };
       for (let i = 0; i < PLAN.build.length; i++) {
@@ -1005,16 +1026,27 @@
           // world/basekit.js tower(): the cab it built (its floor, the stair's well in it)
           const cab = KIT.tower && KIT.tower.cab;
           if (!cab) continue;
-          CBZ.baseFitout.towerCab(BASE, toW, cab.x, cab.y, cab.z, cab.r, cab.well);
+          if (deferFit) {
+            FORT_INTERIORS.push(function () { if (BASE.parent) CBZ.baseFitout.towerCab(BASE, toW, cab.x, cab.y, cab.z, cab.r, cab.well); });
+          } else {
+            CBZ.baseFitout.towerCab(BASE, toW, cab.x, cab.y, cab.z, cab.r, cab.well);
+          }
         } else if (b.kind === "shed") {
-          const sg = new THREE.Group(); sg.position.set(b.x, 0, b.z); sg.rotation.y = b.yaw || 0; BASE.add(sg);
-          CBZ.baseFitout.shed(sg, function (x, z) { return { x: CEN_X + b.x + x, y: 0, z: CEN_Z + b.z + z }; }, b.w - 0.6, b.d);
+          const runShed = function () {
+            const sg = new THREE.Group(); sg.position.set(b.x, 0, b.z); sg.rotation.y = b.yaw || 0; BASE.add(sg);
+            CBZ.baseFitout.shed(sg, function (x, z) { return { x: CEN_X + b.x + x, y: 0, z: CEN_Z + b.z + z }; }, b.w - 0.6, b.d);
+          };
+          if (deferFit) FORT_INTERIORS.push(function () { if (BASE.parent) runShed(); }); else runShed();
         } else if (b.kind === "hangar") {
-          const hg = new THREE.Group(); hg.position.set(b.x, 0, b.z); hg.rotation.y = b.yaw || 0; BASE.add(hg);
-          CBZ.baseFitout.hangar(hg, function (x, z) { return { x: CEN_X + b.x + x, y: 0, z: CEN_Z + b.z + z }; }, b.w - 1, b.d - 1, b.x);
+          const runHangar = function () {
+            const hg = new THREE.Group(); hg.position.set(b.x, 0, b.z); hg.rotation.y = b.yaw || 0; BASE.add(hg);
+            CBZ.baseFitout.hangar(hg, function (x, z) { return { x: CEN_X + b.x + x, y: 0, z: CEN_Z + b.z + z }; }, b.w - 1, b.d - 1, b.x);
+          };
+          if (deferFit) FORT_INTERIORS.push(function () { if (BASE.parent) runHangar(); }); else runHangar();
         } else continue;
-        yield "fit:" + b.kind + ":" + (b.id || i);
+        if (!deferFit) yield "fit:" + b.kind + ":" + (b.id || i);
       }
+      if (deferFit) yield "fit:defer";
     }
     // the crash-rescue station's engines, in their bays (the parked-car system
     // is ready only once the city runs, so they are parked on the first tick)

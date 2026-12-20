@@ -87,6 +87,7 @@
     const tex = new THREE.CanvasTexture(c);
     tex.anisotropy = 4;
     if ("colorSpace" in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);
     texes[key] = tex;
     return tex;
   }

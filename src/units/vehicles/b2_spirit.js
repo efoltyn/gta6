@@ -706,6 +706,7 @@
     if (typeof document === "undefined" || !document.createElement) return null;
     const W = 2048, H = 1024, cv = document.createElement("canvas");
     cv.width = W; cv.height = H;
+    cv._cbzKeepSize = true;
     const c = cv.getContext && cv.getContext("2d");
     if (!c) return null;
     function hex(h) { return "#" + h.toString(16).padStart(6, "0"); }
@@ -1014,6 +1015,7 @@
 
     // ---- materials ----
     const tex = skinTexture();
+    if (tex && CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);
     const M = {};
     M.skin = new THREE.MeshPhongMaterial({ color: tex ? 0xffffff : colour(C.skin), map: tex || null, shininess: 14, specular: 0x23272c });
     M.skin2 = M.skin.clone(); M.skin2.side = THREE.DoubleSide;

@@ -241,7 +241,7 @@
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = Math.min(8, CBZ.renderer && CBZ.renderer.capabilities ? CBZ.renderer.capabilities.getMaxAnisotropy() : 1);
     if (srgb !== false && THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
-    return t;
+    return CBZ.freeCanvasAfterUpload ? CBZ.freeCanvasAfterUpload(t) : t;
   }
   P.canvasTex = canvasTex;
   P.deckMat = function (tint) {

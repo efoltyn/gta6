@@ -252,6 +252,7 @@
           const tex = new THREE.CanvasTexture(cv);
           if (THREE.SRGBColorSpace != null) tex.colorSpace = THREE.SRGBColorSpace;
           tex.anisotropy = 4;
+          if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);
           m = new THREE.MeshLambertMaterial({
             map: tex, emissiveMap: tex, emissive: 0x262626, emissiveIntensity: 1,
             alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
