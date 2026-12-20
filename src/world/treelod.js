@@ -622,7 +622,11 @@
   CBZ.onAlways && CBZ.onAlways(97.3, function () {
     const SG = CBZ.sight ? CBZ.sight() : null;
     if (!SG) return;
-    U.cbzLodD.value.w = SG.reach + 60;
+    // an impostor is a far form: it stands to the air's end (core/sight.js
+    // `horizonReach`, which is `reach` except on a phone in the air). The
+    // near and mid bands end hundreds of metres short of either.
+    const seen = SG.horizonReach || SG.reach;
+    U.cbzLodD.value.w = seen + 60;
     if (!tracked.length) return;
     const e = { x: SG.x, y: SG.y, z: SG.z };
     const now = performance.now();
@@ -640,7 +644,7 @@
         continue;
       }
       t.seen = now;
-      const rg = bandRange(m.userData.cbzLodBand, SG.reach);
+      const rg = bandRange(m.userData.cbzLodBand, seen);
       const cells = m.userData.cells;
       if (cells && cells.length) {
         if (!m.visible) m.visible = true;

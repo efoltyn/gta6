@@ -426,9 +426,12 @@
     // built, shown or swapped inside the picture (owner 2026-10-11: "I don't
     // like things spawning in view"). sightPublish also refreshes the shared
     // near/far hand-over uniforms for this frame.
+    // The fog is the AIR: it ends at sight's `horizon`, which is `far` except
+    // on a phone in the air, where `far` (what the phone stands as itself)
+    // stops at 1800 m and the air opens with the eye's height (core/sight.js).
     const SG = CBZ.sightPublish();
     const airborne = SG.airborne;
-    if (CBZ.scene.fog) { CBZ.scene.fog.near = SG.near; CBZ.scene.fog.far = SG.far; }
+    if (CBZ.scene.fog) { CBZ.scene.fog.near = SG.near; CBZ.scene.fog.far = SG.horizon; }
     if (CBZ.camera) {
       // Distant landmarks (Mount Mercy, the metro HLOD tiles) get projection
       // room past the fog through SG.camFar; precision stays with the near

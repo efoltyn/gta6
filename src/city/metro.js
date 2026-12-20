@@ -1890,8 +1890,10 @@
       if (BUILT.tries++ > 3) return;                 // nothing to copy in this world
       if (!builtBuild(A)) return;
     }
+    // a far copy is a far form: it stands to the air's end (core/sight.js
+    // `horizonReach`, which is `reach` except on a phone in the air)
     const SG = CBZ.sight ? CBZ.sight() : null;
-    BUILT.reach = SG ? Math.max(SG.reach + 60, _MOB_METRO ? 1400 : 3800) : 1400;
+    BUILT.reach = SG ? Math.max((SG.horizonReach || SG.reach) + 60, _MOB_METRO ? 1400 : 3800) : 1400;
     const root = A.root;
     linkNewShells(root);
     // lots come and go with their town's job: link each to its record (demolition reads it)

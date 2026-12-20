@@ -1898,8 +1898,11 @@
   // core/quality.js tiers pick the sector count; the ring count follows.
   const TIER_SECTORS = [72, 96, 128, 160, 192];
   const INNER_R = 0.5;
-  // past the flight fog at any lens the game uses
+  // past the flight fog at any lens the game uses: core/sight.js ends the
+  // air inside this radius (CBZ.SEA_DISC_R / the lens's corner), so the
+  // disc's rim is fog colour in every frame
   const OUTER_R = 32000;
+  CBZ.SEA_DISC_R = OUTER_R;
   CBZ.waterTierParams = function (tier) {
     if (!Number.isFinite(tier)) tier = CBZ.qualityLevel != null ? CBZ.qualityLevel : 2;
     tier = Math.max(0, Math.min(TIER_SECTORS.length - 1, tier | 0));
