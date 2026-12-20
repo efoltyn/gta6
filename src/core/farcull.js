@@ -1087,7 +1087,12 @@
      picture is exactly the old one; phones and tablets keep the rule they
      shipped with (every scenery pool: a tree's foot decal and mulch go with
      the tree, which the fog has already taken, and the far street-light
-     pools with them). */
+     pools with them).
+     A PHONE IN THE AIR (2026-12-20) is the one eye whose `reach` is not its
+     fog: its air goes on to sight's `horizon` (core/sight.js, THE AIR FROM
+     A HEIGHT) while `reach` stays what a phone can stand as itself. There a
+     pool past `reach` is held back as that budget, in clear air, and the
+     far forms (plate, far tiles, far copies, impostors) are the picture. */
   function reachSafe(o) {
     if (CBZ.isMobileDevice) return true;
     // Small ground clutter (rocks, bushes, scrub) is sub-pixel past 620 m even
