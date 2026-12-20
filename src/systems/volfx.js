@@ -1565,15 +1565,38 @@
     glareTex.colorSpace = THREE.SRGBColorSpace;
     return glareTex;
   }
+  function glareMat() {
+    return new THREE.SpriteMaterial({ map: glareTexture(), color: 0xffffff, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
+  }
+  /* A glare sprite is made by the first flash that needs one, so its program
+     (an additive, fogless, untoned sprite: no other in the game) linked on
+     the frame of the first heavy blast, and the noise atlas every volume
+     marches went to the GPU on the frame of the first volume. Declared, so
+     both are there before (core/fxwarm.js, THE DECLARED WARM SETS). The
+     volumes' own programs are in the scene from load and need no telling;
+     one of each is listed for the textures its uniforms hold. */
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({
+    id: "volfx", order: 12,
+    ready: function () { return typeof document !== "undefined" && !!CBZ.volNoise && CBZ.volNoise.done; },
+    make: function () {
+      const out = [];
+      if (CBZ.warmStandIn) out.push(CBZ.warmStandIn(glareMat(), "", "s"));
+      const one = {};
+      for (let i = 0; i < scene.children.length; i++) {
+        const o = scene.children[i], n = o.name;
+        if ((n === "volfx" || n === "volfxHeavy" || n === "volfxSparks" || n === "volfxClods") && !one[n]) { one[n] = true; out.push(o); }
+      }
+      return out;
+    },
+  });
   function glare(x, y, z, o) {
     o = o || {};
     if (typeof document === "undefined") return null;
     let g = null;
     for (let i = 0; i < glares.length; i++) if (!glares[i].live) { g = glares[i]; break; }
     if (!g && glares.length < GLARE_CAP) {
-      const m = new THREE.SpriteMaterial({ map: glareTexture(), color: 0xffffff, transparent: true, opacity: 0,
-        blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, fog: false, toneMapped: false });
-      const sp = new THREE.Sprite(m);
+      const sp = new THREE.Sprite(glareMat());
       sp.name = "volfxGlare"; sp.renderOrder = 70; sp.frustumCulled = false;
       sp.userData.noHit = true; sp.userData.transient = true; sp.raycast = function () {};
       scene.add(sp);

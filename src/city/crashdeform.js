@@ -1391,6 +1391,18 @@
     return m;
   }
 
+  /* The crazed windscreen and the glass left in a car's frames are made by
+     the first crash, so their two programs linked (and the craze texture
+     went up) on the frame of the first hit. Declared to the warm-up
+     (core/fxwarm.js, THE DECLARED WARM SETS): the real materials on
+     stand-ins with the attributes the cut panes carry. */
+  const _cgWarmSrc = {};
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({
+    id: "car-glass", order: 42,
+    ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && CBZ.warmStandIn); },
+    make: function () { return [CBZ.warmStandIn(laminatedCrazeMat(_cgWarmSrc), "nu"), CBZ.warmStandIn(carTeethMat(), "nc")]; },
+  });
+
   function cgUnitBox() {
     if (!_cgUnitBox) { _cgUnitBox = new THREE.BoxGeometry(1, 1, 1); _cgUnitBox._shared = true; }
     return _cgUnitBox;

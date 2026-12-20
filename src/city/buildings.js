@@ -1440,6 +1440,17 @@
     return g;
   }
 
+  /* The glass left standing in a broken frame is three instanced pools built
+     by the first pane that breaks: their program (instanced, instance
+     colours, the glass fresnel: no other object has that key) linked on the
+     frame of the first shot or blast near a window. Declared so it is built
+     and linked ahead (core/fxwarm.js, THE DECLARED WARM SETS). Built with no
+     host: teethPoolList parents a pool that has none when it is first used. */
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({
+    id: "glass-teeth", order: 13,
+    ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && CBZ.scene); },
+    make: function () { const p = teethPoolList(null) || []; return p.map(function (q) { return q.im; }); },
+  });
   function teethPoolList(host) {
     if (teethPools) {
       for (let i = 0; i < teethPools.length; i++) {

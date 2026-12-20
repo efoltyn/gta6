@@ -295,8 +295,14 @@
   // Draw exactly one frame, whatever RENDER_FRAMES says. The seam a probe or
   // a screenshot tool uses on a page that is otherwise not drawing.
   CBZ.renderFrame = function () {
-    try { CBZ.renderer.render(CBZ.scene, CBZ.camera); return true; }
+    // A PHOTOGRAPH IS COMPLETE: the game's own frames leave out an object
+    // whose program the driver is still linking (core/fxwarm.js, NEVER WAIT
+    // FOR A LINK); a picture waits for it, as every frame used to.
+    const r = CBZ.renderer, held = r.cbzDeferUnlinked;
+    r.cbzDeferUnlinked = false;
+    try { r.render(CBZ.scene, CBZ.camera); return true; }
     catch (e) { console.error("[renderFrame]", e); return false; }
+    finally { r.cbzDeferUnlinked = held; }
   };
 
   CBZ.startLoop = function () { last = performance.now(); schedule(); };

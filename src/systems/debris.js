@@ -2879,6 +2879,9 @@
       im.count = 0;                                   // drawn up to the high-water mark only
       im.frustumCulled = false; im.castShadow = F.mat === "metal"; im.receiveShadow = F.mat !== "glass";
       im.userData.debrisGrit = true; im.name = "debris-" + name;
+      // (hidden until its first chip: an empty pool is walked and bound by
+      // every frame it is shown in, and the warm set builds all 29 ahead)
+      im.visible = false;
       CBZ.scene.add(im);
       const V = { im, fam: name, F, glass: F.mat === "glass", slots: new Array(F.cap).fill(null), next: 0, hi: 0 };
       pool.push(V); G0.variants.push(V);
@@ -2905,7 +2908,7 @@
     for (let i = 0; i < n; i++) {
       const V = pool[(rng() * pool.length) | 0];
       const slot = V.next; V.next = (V.next + 1) % V.slots.length;
-      if (slot + 1 > V.hi) { V.hi = slot + 1; V.im.count = V.hi; }
+      if (slot + 1 > V.hi) { V.hi = slot + 1; V.im.count = V.hi; V.im.visible = true; }
       const s = o.exact ? size * rr(0.88, 1.12) : jitter(F, size);
       const tone = F.mat === "metal" ? 0.88 + rng() * 0.2 : 0.78 + rng() * 0.34;
       const pane = o.pane || null;
@@ -3021,7 +3024,7 @@
   }
   // one rising smoke mote in the shared dust pool
   function smokeMote(x, y, z, big) {
-    const D = ensureDust(); if (!D) return;
+    const D = ensureDust(); if (!D) return; D.pts.visible = true;
     const s = D.next; D.next = (D.next + 1) % D.n;
     const v = 0.1 + rng() * 0.06;
     D.motes[s] = {
@@ -3190,13 +3193,14 @@
     });
     const pts = new THREE.Points(g, mat);
     pts.frustumCulled = false; pts.renderOrder = 2; pts.userData.debrisDust = true;
+    pts.visible = false;             // (shown by its first mote: see famPool)
     CBZ.scene.add(pts);
     dustSys = { pts, g, pos, col, size, alpha, n, next: 0, motes: new Array(n).fill(null), liveN: 0 };
     return dustSys;
   }
   function dust(x, y, z, o) {
     o = o || {};
-    const D = ensureDust(); if (!D) return;
+    const D = ensureDust(); if (!D) return; D.pts.visible = true;
     const k = K(o.kind);
     const color = new THREE.Color(o.color != null ? o.color : (k.dust != null ? k.dust : 0xa09a90));
     const P = Math.max(0.15, Math.min(3, o.power == null ? 1 : o.power));
@@ -3308,13 +3312,14 @@
     });
     const pts = new THREE.Points(g, mat);
     pts.frustumCulled = false; pts.renderOrder = 3; pts.userData.debrisDust = true; pts.name = "debris-glass-glints";
+    pts.visible = false;             // (shown by its first glint: see famPool)
     CBZ.scene.add(pts);
     glintSys = { pts, g, pos, col, size, alpha, rot, norm, n, next: 0, motes: new Array(n).fill(null) };
     return glintSys;
   }
   function spawnGlints(x, y, z, o) {
     o = o || {};
-    const S0 = ensureGlints(); if (!S0) return 0;
+    const S0 = ensureGlints(); if (!S0) return 0; S0.pts.visible = true;
     const count = Math.min(PHONE ? 16 : TABLET ? 28 : 48, Math.round(o.count != null ? o.count : 24));
     if (!(count > 0)) return 0;
     const col = new THREE.Color(o.color != null ? o.color : 0xeafaff);
@@ -3421,7 +3426,7 @@
   }
   // Brief subtle pulverized-glass impact mist (NOT a big flour-bomb smoke cloud)
   function glassMist(x, y, z, power, dirV) {
-    const D = ensureDust(); if (!D) return;
+    const D = ensureDust(); if (!D) return; D.pts.visible = true;
     const n = PHONE ? 2 : 4;
     const P = Math.max(0.3, Math.min(1.6, power || 1));
     for (let i = 0; i < n; i++) {
@@ -4392,6 +4397,7 @@
   function hardReset() {
     clear();
     recs.clear(); stampIdx.clear(); recIt = null; disturbed.length = 0;
+    warmGen++;                       // (the pools are gone: the warm set builds them again)
     if (grit) { for (const v of grit.variants) { if (v.im.parent) v.im.parent.remove(v.im); v.im.geometry.dispose(); } grit = null; }
     if (dustSys) { if (dustSys.pts.parent) dustSys.pts.parent.remove(dustSys.pts); dustSys.g.dispose(); dustSys = null; }
     if (glintSys) { if (glintSys.pts.parent) glintSys.pts.parent.remove(glintSys.pts); glintSys.g.dispose(); glintSys = null; }
@@ -4565,6 +4571,32 @@
     rep.floating += rep.roofHover;
     return rep;
   };
+
+  /* WHAT THIS MODULE FIRST DRAWS WHEN SOMETHING BREAKS (core/fxwarm.js, THE
+     DECLARED WARM SETS). Every pool here is built by its first chip, mote or
+     glint, so its program was linked, and its buffers sent, on the frame of
+     the first shot, crash or blast: on the phone, the instanced glass
+     (Phong, its own fresnel), the stone and metal chips, the dust points,
+     the glints, and the face / edge / core materials a broken pane or wall
+     is cut into. The pools are built here ahead of that (hidden until
+     used); the cut pieces are stood in for (position, normal, uv, colour:
+     what cutMesh writes). */
+  let warmGen = 0;
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({
+    id: "debris", order: 10,
+    ready: function () { return !!CBZ.scene; },
+    live: function () { return warmGen; },
+    make: function () {
+      const out = [];
+      for (const name in FAM) { const pool = famPool(name); if (pool) for (let i = 0; i < pool.length; i++) out.push(pool[i].im); }
+      const D = ensureDust(), S0 = ensureGlints();
+      if (D) out.push(D.pts);
+      if (S0) out.push(S0.pts);
+      const stand = CBZ.warmStandIn;
+      if (stand) out.push(stand(glassFaceMat(null), "nuc"), stand(glassEdgeMat(null), "nuc"), stand(coreMat(), "nuc"));
+      return out;
+    },
+  });
 
   CBZ.debris = {
     medium(id, fn) { if (typeof fn === "function") media.set(id, fn); else media.delete(id); return media.size; },

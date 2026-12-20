@@ -744,6 +744,9 @@ S.step = function(n, o){
   for (var i = 0; i < n; i++) {
     if (o.path) o.path(i, n);
     S.fixFov = (o.grab && i === n - 1 && S.shotFov !== 0) ? (S.shotFov || 60) : 0;
+    // (the grabbed frame is a photograph: it waits for a program that is
+    // still linking instead of leaving its object out; core/fxwarm.js)
+    CBZ.shaderDeferHold = !!(o.grab && i === n - 1);
     if (!o.frozen) S.t += 1000 / 60;   /* frozen: dt = 0, the world stands still (the look guard's A/B shots) */
     if (useTq) { S.tq.frame++; S.tq.on = true; S.tqPush("frame"); }
     if (!S.q.length && !S.kicked && C && C.startLoop) { S.kicked = 1; C.startLoop(); }   // loop not pending: restart it into the hold queue

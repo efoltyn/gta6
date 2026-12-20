@@ -246,6 +246,28 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
     "\t\t\tif ( ( object.castShadow || ( object.receiveShadow && type === VSMShadowMap ) ) && ( ! object.frustumCulled || object.intersectsFrustum( _frustum ) ) && ! ( object.geometry && object.geometry._cbzNoDraw ) ) {",
     1, "shadow pass: _cbzNoDraw"],
 
+  // ---- a program still linking is not waited for (renderer.cbzDeferUnlinked) --
+  // r187 links a program on the driver's own threads when the context has
+  // KHR_parallel_shader_compile, but the first DRAW that uses it then asks for
+  // its uniforms, and that question waits for the link: the whole frame stalls
+  // for as long as the driver needs (measured in the phone profile on an M1:
+  // 0.3 to 0.8 s on the frame a tank, a blast or a streamed block first shows;
+  // an iPhone's driver is slower). With renderer.cbzDeferUnlinked === true, an
+  // object drawn to the SCREEN whose program is not linked yet is left out of
+  // that pass and drawn on the first frame the driver says it is ready: it
+  // appears a few frames late instead of freezing the game. One readiness
+  // question per program per frame (the answer is a round trip to the GPU
+  // process; hundreds of objects can share one program). Render targets are
+  // never deferred: a bake that is drawn once must be complete. Without the
+  // extension isReady() is true at once and nothing changes. core/fxwarm.js
+  // owns the switch (CBZ.CONFIG.SHADER_DEFER) and counts cbzDeferred.
+  ["build/three.module.js",
+    "\t\t\tlet refreshProgram = false;\n\t\t\tlet refreshMaterial = false;\n\t\t\tlet refreshLights = false;\n\n\t\t\tconst p_uniforms = program.getUniforms(),",
+    "\t\t\tif ( _this.cbzDeferUnlinked === true && program.cbzLinked !== true && _currentRenderTarget === null ) { // CBZ: never wait for a link (tools/three/build.mjs)\n\n\t\t\t\tconst _cbzF = info.render.frame;\n\n\t\t\t\tif ( program.cbzPollFrame === _cbzF || program.isReady() !== true ) {\n\n\t\t\t\t\tprogram.cbzPollFrame = _cbzF;\n\t\t\t\t\t_this.cbzDeferred = ( _this.cbzDeferred | 0 ) + 1;\n\t\t\t\t\treturn null;\n\n\t\t\t\t}\n\n\t\t\t\tprogram.cbzLinked = true;\n\n\t\t\t}\n\n\t\t\tlet refreshProgram = false;\n\t\t\tlet refreshMaterial = false;\n\t\t\tlet refreshLights = false;\n\n\t\t\tconst p_uniforms = program.getUniforms(),", 1, "setProgram: defer an unlinked program"],
+  ["build/three.module.js",
+    "\t\t\tconst program = setProgram( camera, scene, geometry, material, object );\n\n\t\t\tstate.setMaterial( material, frontFaceCW );",
+    "\t\t\tconst program = setProgram( camera, scene, geometry, material, object );\n\n\t\t\tif ( program === null ) return; // CBZ: still linking; drawn when the driver is done (cbzDeferUnlinked)\n\n\t\t\tstate.setMaterial( material, frontFaceCW );", 1, "renderBufferDirect: skip a deferred program"],
+
   // ---- DRACOLoader's default decoder URLs, made at module load ------------
   // `new URL(.., import.meta.url)` at top level throws in the node vm checks
   // (no URL there) and means nothing in a classic script; the game always
