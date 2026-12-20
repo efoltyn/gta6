@@ -1652,6 +1652,27 @@
   const _occCol = new THREE.Color(), _occCol2 = new THREE.Color();
   const _occPrims = Object.create(null);
   function occPrim(key, mk) { return _occPrims[key] || (_occPrims[key] = mk()); }
+  // the scratch one seated body is written into (occGeo): grown by doubling, kept
+  let _occSP = new Float32Array(3 * 8192), _occSN = new Float32Array(3 * 8192), _occSC = new Float32Array(3 * 8192);
+  let _occSI = new Uint32Array(3 * 8192), _occNV = 0, _occNI = 0;
+  // what the seated bodies hold (CBZ.cityOccGeoStats): geometries cached, their vertices, triangles and bytes of arrays
+  const OCC_STATS = CBZ.cityOccGeoStats = { geos: 0, vertices: 0, triangles: 0, bytes: 0 };
+  function occGrowF(a, n) { const b = new Float32Array(Math.max(a.length * 2, n)); b.set(a.subarray(0, _occNV * 3)); return b; }
+  // room for nv more vertices and ni more indices
+  function occRoom(nv, ni) {
+    const needV = (_occNV + nv) * 3;
+    if (needV > _occSP.length) { _occSP = occGrowF(_occSP, needV); _occSN = occGrowF(_occSN, needV); _occSC = occGrowF(_occSC, needV); }
+    if (_occNI + ni > _occSI.length) { const b = new Uint32Array(Math.max(_occSI.length * 2, _occNI + ni)); b.set(_occSI.subarray(0, _occNI)); _occSI = b; }
+  }
+  // one vertex: where, its normal, and its colour under the upward-hemisphere form shade
+  // (gently deepens under-chin / under-arm crevices)
+  function occVert(x, y, z, nx, ny, nz, r0, g0, b0, ao) {
+    const o = _occNV * 3, kShade = 1 - ao + ao * (0.5 + 0.5 * ny);
+    _occSP[o] = x; _occSP[o + 1] = y; _occSP[o + 2] = z;
+    _occSN[o] = nx; _occSN[o + 1] = ny; _occSN[o + 2] = nz;
+    _occSC[o] = r0 * kShade; _occSC[o + 1] = g0 * kShade; _occSC[o + 2] = b0 * kShade;
+    _occNV++;
+  }
   function occMixHex(a, b, t) {
     _occCol.setHex(a); _occCol2.setHex(b);
     _occCol.lerp(_occCol2, t);
@@ -1704,7 +1725,24 @@
     const gloveHex = prof.glove != null ? prof.glove : null;
     const outKind = prof.out || "jacket";
 
-    const P = [], N = [], C = [];
+    /* WRITTEN ONCE, INTO SCRATCH, WITH THE SOURCE'S OWN TRIANGLES. A seated
+       body is ~4,450 triangles of lofts, spheres, cylinders and the real
+       head. It was pushed corner by corner into three plain arrays (40,000
+       numbers each, grown by doubling, then copied into float arrays) with
+       a small array made for every triangle: 470 KB kept for each body, one
+       per profile and pose, and 9.5 MB of garbage to make it (measured in
+       V8 under Node, this builder alone). Measured 2026-12-20 in the phone
+       world: 41 of them built during one bombing run, 19.2 MB kept, the
+       largest thing the run's cars added.
+       A corner's position, normal and shade are functions of its source
+       vertex alone, so a source with normals goes in vertex by vertex with
+       its own index: the same triangles, in the same order, with the same
+       numbers at every corner (tools/occ-geo-check.mjs: all 135 bodies, bit
+       for bit), 153 KB a body and 1.8 MB of garbage (what is left is the
+       lofts' and limbs' own source geometry).
+       CBZ.CONFIG.OCC_GEO_INDEXED === false: the old corner-by-corner layout. */
+    const indexed = !(CBZ.CONFIG && CBZ.CONFIG.OCC_GEO_INDEXED === false);
+    _occNV = 0; _occNI = 0;
     // Push any indexed or non-indexed BufferGeometry transformed by m4, with
     // subtle normal-based micro-AO so recessed creases and under-chin read 3D.
     function pushGeo(src, m4, hex, aoStrength) {
@@ -1716,11 +1754,30 @@
       _occCol.setHex(hex);
       const r0 = _occCol.r, g0 = _occCol.g, b0 = _occCol.b;
       const ao = aoStrength == null ? 0.10 : aoStrength;
-      for (let k = 0; k < count; k += 3) {
+      if (indexed && na) {
+        const nv = pa.count, base = _occNV;
+        occRoom(nv, count);
+        for (let vi = 0; vi < nv; vi++) {
+          _occV.fromBufferAttribute(pa, vi);
+          if (m4) _occV.applyMatrix4(m4);
+          _occV2.fromBufferAttribute(na, vi);
+          if (m4) _occV2.applyMatrix3(_occM3).normalize();
+          occVert(_occV.x, _occV.y, _occV.z, _occV2.x, _occV2.y, _occV2.z, r0, g0, b0, ao);
+        }
+        for (let k = 0; k + 2 < count; k += 3) {
+          const a1 = k + (flip ? 2 : 1), a2 = k + (flip ? 1 : 2);
+          _occSI[_occNI++] = base + (ix ? ix.getX(k) : k);
+          _occSI[_occNI++] = base + (ix ? ix.getX(a1) : a1);
+          _occSI[_occNI++] = base + (ix ? ix.getX(a2) : a2);
+        }
+        return;
+      }
+      // corner by corner: a source with no normals takes its face's, and the old layout
+      occRoom(count, count);
+      for (let k = 0; k + 2 < count; k += 3) {
         const i0 = ix ? ix.getX(k) : k;
         const i1 = ix ? ix.getX(k + (flip ? 2 : 1)) : k + (flip ? 2 : 1);
         const i2 = ix ? ix.getX(k + (flip ? 1 : 2)) : k + (flip ? 1 : 2);
-        const ids = [i0, i1, i2];
         // fallback face normal if geometry lacks normals
         let fnx = 0, fny = 1, fnz = 0;
         if (!na) {
@@ -1733,10 +1790,9 @@
           fnx = _occV2.x; fny = _occV2.y; fnz = _occV2.z;
         }
         for (let t = 0; t < 3; t++) {
-          const vi = ids[t];
+          const vi = t === 0 ? i0 : t === 1 ? i1 : i2;
           _occV.fromBufferAttribute(pa, vi);
           if (m4) _occV.applyMatrix4(m4);
-          P.push(_occV.x, _occV.y, _occV.z);
           let nx, ny, nz;
           if (na) {
             _occV2.fromBufferAttribute(na, vi);
@@ -1745,10 +1801,8 @@
           } else {
             nx = fnx; ny = fny; nz = fnz;
           }
-          N.push(nx, ny, nz);
-          // subtle upward-hemisphere form shade: gently deepens under-chin/under-arm crevices
-          const kShade = 1 - ao + ao * (0.5 + 0.5 * ny);
-          C.push(r0 * kShade, g0 * kShade, b0 * kShade);
+          if (indexed) _occSI[_occNI++] = _occNV;
+          occVert(_occV.x, _occV.y, _occV.z, nx, ny, nz, r0, g0, b0, ao);
         }
       }
     }
@@ -2201,9 +2255,12 @@
     }
 
     geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
-    geo.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
-    geo.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+    geo.setAttribute("position", new THREE.BufferAttribute(_occSP.slice(0, _occNV * 3), 3));
+    geo.setAttribute("normal", new THREE.BufferAttribute(_occSN.slice(0, _occNV * 3), 3));
+    geo.setAttribute("color", new THREE.BufferAttribute(_occSC.slice(0, _occNV * 3), 3));
+    if (indexed) geo.setIndex(new THREE.BufferAttribute(_occNV > 65535 ? _occSI.slice(0, _occNI) : Uint16Array.from(_occSI.subarray(0, _occNI)), 1));
+    OCC_STATS.geos++; OCC_STATS.vertices += _occNV; OCC_STATS.triangles += (indexed ? _occNI : _occNV) / 3;
+    OCC_STATS.bytes += _occNV * 36 + (indexed ? _occNI * (_occNV > 65535 ? 4 : 2) : 0);
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
     geo._occEyeY = neckY + 0.34 * hs;

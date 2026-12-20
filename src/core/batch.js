@@ -2076,6 +2076,62 @@
   // animated, or custom-shader meshes. Zero visual change.
   const _msMatCache = new Map();
   const _msCol = new THREE.Color();
+  /* A RUN OF ONE GEOMETRY IS DRAWN FROM THAT GEOMETRY, NOT COPIED N TIMES.
+     The per-material merge below writes every source out in full, so a
+     hundred meshes that share ONE geometry became a hundred copies of it.
+     Measured 2026-12-20 in the phone world: three bank vaults' shelves of
+     cash (city/bank.js cashBrick: 91 to 103 bricks each, every one the same
+     1,944-vertex baked brick with the note atlas) were three merged meshes of
+     177k to 200k vertices at 44 B a vertex, 24.1 MB of the 25.5 MB this
+     function held at spawn, a second time on the GPU once a vault had been
+     in view. The pass that follows this one (city/localinst.js) draws such
+     a run as one pool from the one geometry, 64 B a brick, and bank.js
+     already clears those bricks' userData so that it will: but this merge
+     ran first and took them.
+     So when the caller says the pools follow (opts.pools), a run that pass
+     will pool (its own rule: CBZ.localInstRule) and that the merge would
+     write more than POOL_RUN_VERTS extra vertices for is left where it is.
+     A light run still merges: it costs little here and would be one more
+     draw as a pool. CBZ.CONFIG.MERGE_LEAVES_POOL_RUNS === false: merge all. */
+  const POOL_RUN_VERTS = 4096;
+  // what was left to the pools (CBZ.mergePoolRuns): runs, their meshes, the vertices not written
+  const RUNS = CBZ.mergePoolRuns = { runs: 0, meshes: 0, vertices: 0 };
+  function lessPoolRuns(list) {
+    const R = CBZ.localInstRule;
+    if (!R) return list;
+    // the bucket is one material already: a family is one geometry
+    const fam = new Map();
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i];
+      if (!R.poolable(o)) continue;
+      const run = fam.get(o.geometry);
+      if (run) run.push(o); else fam.set(o.geometry, [o]);
+    }
+    const min = R.min();
+    let left = null, plats = null;
+    fam.forEach(function (run, g) {
+      const v = g.attributes.position.count;
+      if (run.length < min || (run.length - 1) * v < POOL_RUN_VERTS) return;
+      // a platform's own mesh keeps its identity there too (the walk above already left out collider and LOS refs)
+      if (!plats) { plats = new Set(); const P = CBZ.platforms; if (P) for (let i = 0; i < P.length; i++) if (P[i] && P[i].ref) plats.add(P[i].ref); }
+      if (plats.size) { run = run.filter(function (o) { return !plats.has(o); }); if (run.length < min || (run.length - 1) * v < POOL_RUN_VERTS) return; }
+      // pooled a building at a time (city/localinst.js A HEAVY RUN), so asked for by that key
+      const by = new Map();
+      for (let i = 0; i < run.length; i++) {
+        const o = run[i]; R.tight.add(o);
+        const k = R.key(o), sub = by.get(k);
+        if (sub) sub.push(o); else by.set(k, [o]);
+      }
+      by.forEach(function (sub) {
+        // too few on this side of a tile line to make a pool: they merge, as before
+        if (sub.length < min) { for (let i = 0; i < sub.length; i++) R.tight.delete(sub[i]); return; }
+        if (!left) left = new Set();
+        for (let i = 0; i < sub.length; i++) left.add(sub[i]);
+        RUNS.runs++; RUNS.meshes += sub.length; RUNS.vertices += (sub.length - 1) * v;
+      });
+    });
+    return left ? list.filter(function (o) { return !left.has(o); }) : list;
+  }
   CBZ.mergeStaticSubtree = function (root, label, opts) {
     const BGU = THREE.BufferGeometryUtils;
     if (!root || !BGU || !BGU.mergeBufferGeometries) return 0;
@@ -2193,6 +2249,7 @@
         mergedCalls += bk.list.length - 1;
       });
       exactBuckets.forEach(function (bk) {
+        if (opts.pools) bk.list = lessPoolRuns(bk.list);
         if (bk.list.length < 2) return;
         const geos = [];
         for (let i = 0; i < bk.list.length; i++) {
@@ -2255,6 +2312,11 @@
       if (cols) for (let i = 0; i < cols.length; i++) if (cols[i] && cols[i].ref) refSet.add(cols[i].ref);
       const los = CBZ.losBlockers;
       if (los) for (let i = 0; i < los.length; i++) if (los[i]) refSet.add(los[i]);
+      // the pools follow this pass on every root that carries these groups
+      // (city/mode.js, core/citystream.js: batch, then CBZ.instanceStaticUnder),
+      // unless they are off or have already been over this root
+      const LR = CBZ.localInstRule;
+      const pools = !!(LR && LR.on() && !root.userData._localInstanced && !(CBZ.CONFIG && CBZ.CONFIG.MERGE_LEAVES_POOL_RUNS === false));
       const kids = root.children;
       for (let i = 0; i < kids.length; i++) {
         const ch = kids[i];
@@ -2262,7 +2324,7 @@
         const ud = ch.userData;
         if (!ud || (!ud.bld && !ud._builder)) continue;
         if (ud.dynamic || ud.mover) continue;
-        CBZ.mergeStaticSubtree(ch, ud.bld ? "bld-vc-merge" : "landmark-vc-merge", { refSet: refSet });
+        CBZ.mergeStaticSubtree(ch, ud.bld ? "bld-vc-merge" : "landmark-vc-merge", { refSet: refSet, pools: pools });
       }
     } catch (e) {}
     return res;
