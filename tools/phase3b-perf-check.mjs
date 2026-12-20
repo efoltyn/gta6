@@ -340,5 +340,71 @@ console.log("-- 8. biome_forest 5-step array executes cleanly on phone");
   ok(sa && ra && typeof ra.razorEdges === "number", "forestSceneryAudit & forestRimAudit succeed after stepped build");
 }
 
+/* ---- 9. mergeStaticSubtree with mixed Int8/Uint8 and Float32 attrs ---- */
+console.log("-- 9. mergeStaticSubtree mixed Int8/Uint8 + Float32 attributes");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.run("src/core/batch.js");
+  w.run("src/core/citystream.js");
+  const { T, C, ctx } = w;
+  const origErr = console.error;
+  const bguErrs = [];
+  ctx.console = Object.assign({}, console, { error: (...a) => bguErrs.push(a.join(" ")) });
+
+  // Case A: vcBuckets (flat color material, Int8 normal + Float32 normal)
+  const vcRoot = new T.Group();
+  const matFlat = C.cmat(0x8899aa);
+  const gA = new T.BoxGeometry(2, 2, 2);
+  gA.deleteAttribute("uv");
+  const nA = gA.attributes.normal.array;
+  const qA = new Int8Array(nA.length);
+  for (let i = 0; i < nA.length; i++) qA[i] = Math.round(nA[i] * 127);
+  gA.setAttribute("normal", new T.BufferAttribute(qA, 3, true));
+  const gB = new T.BoxGeometry(2, 2, 2);
+  gB.deleteAttribute("uv");
+  const mA = new T.Mesh(gA, matFlat);
+  const mB = new T.Mesh(gB, matFlat);
+  mB.position.set(5, 0, 0);
+  vcRoot.add(mA, mB);
+
+  const vcMerged = C.mergeStaticSubtree(vcRoot, "test-mixed-vc");
+  eq(vcMerged, 1, "vcBuckets merged 2 meshes with mixed Int8/Float32 normals");
+  const vcOut = vcRoot.children.find((c) => c.name === "test-mixed-vc");
+  ok(vcOut && vcOut.geometry && vcOut.geometry.attributes.normal.array instanceof Float32Array,
+    "vcBuckets merged normal is Float32Array");
+  ok(vcOut && Math.hypot(vcOut.geometry.attributes.normal.array[0], vcOut.geometry.attributes.normal.array[1], vcOut.geometry.attributes.normal.array[2]) > 0.9,
+    "vcBuckets merged normal preserved unit length (" + (vcOut && vcOut.geometry.attributes.normal.array.slice(0, 3).join(",")) + ")");
+
+  // Case B: exactBuckets (textured material, Int8 normal + Uint8 color vs Float32 normal + Float32 color)
+  const exRoot = new T.Group();
+  const tex = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  const matTex = new T.MeshLambertMaterial({ map: tex, vertexColors: true });
+  const gC = new T.BoxGeometry(2, 2, 2);
+  const cntC = gC.attributes.position.count;
+  const qNC = new Int8Array(cntC * 3);
+  for (let i = 0; i < cntC * 3; i++) qNC[i] = Math.round(gC.attributes.normal.array[i] * 127);
+  gC.setAttribute("normal", new T.BufferAttribute(qNC, 3, true));
+  const qCC = new Uint8Array(cntC * 3).fill(200);
+  gC.setAttribute("color", new T.BufferAttribute(qCC, 3, true));
+
+  const gD = new T.BoxGeometry(2, 2, 2);
+  const cntD = gD.attributes.position.count;
+  gD.setAttribute("color", new T.BufferAttribute(new Float32Array(cntD * 3).fill(0.8), 3));
+  const mC = new T.Mesh(gC, matTex);
+  const mD = new T.Mesh(gD, matTex);
+  mD.position.set(5, 0, 0);
+  exRoot.add(mC, mD);
+
+  const exMerged = C.mergeStaticSubtree(exRoot, "test-mixed-exact");
+  eq(exMerged, 1, "exactBuckets merged 2 meshes with mixed Int8/Uint8 + Float32 attrs");
+  const exOut = exRoot.children.find((c) => c.name === "test-mixed-exact");
+  ok(exOut && exOut.geometry && exOut.geometry.attributes.normal.array instanceof Float32Array &&
+     exOut.geometry.attributes.color.array instanceof Float32Array,
+    "exactBuckets merged normal & color are Float32Array");
+  eq(bguErrs.length, 0, "no mergeAttributes errors logged");
+  ctx.console = console;
+  void origErr;
+}
+
 console.log("\nSUMMARY: " + (fails === 0 ? "ALL PASSED" : fails + " FAILED"));
 process.exit(fails ? 1 : 0);

@@ -2241,7 +2241,7 @@
           if (o.renderOrder || (o.layers && o.layers.mask !== 1) || o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender || o.frustumCulled === false) return;
           if (o.matrixWorld && o.matrixWorld.determinant() <= 0) return;
           const m = o.material, g = o.geometry;
-          if (m && !Array.isArray(m) && !m._afNight && !m._ad && g && g.isBufferGeometry && g.attributes && g.attributes.position &&
+          if (m && !Array.isArray(m) && !m._afNight && !m._ad && g && g.isBufferGeometry && !g._cbzFreed && g.attributes && g.attributes.position &&
               !(g.morphAttributes && g.morphAttributes.position && g.morphAttributes.position.length)) {
             const udKeys = o.userData ? Object.keys(o.userData) : null;
             const udClean = !udKeys || udKeys.length === 0 ||
@@ -2274,6 +2274,22 @@
       };
       walkM(root);
       const rel = new THREE.Matrix4();
+      const toFloat32Attr = function (g, name) {
+        const a = g.attributes && g.attributes[name];
+        if (!a || !a.array || a.array instanceof Float32Array) return;
+        const src = a.array, n = src.length;
+        const dst = new Float32Array(n);
+        if (a.normalized) {
+          const inv = src instanceof Int8Array ? (1 / 127)
+            : src instanceof Uint8Array ? (1 / 255)
+            : src instanceof Int16Array ? (1 / 32767)
+            : src instanceof Uint16Array ? (1 / 65535) : 1;
+          for (let k = 0; k < n; k++) dst[k] = src[k] * inv;
+        } else {
+          for (let k = 0; k < n; k++) dst[k] = src[k];
+        }
+        g.setAttribute(name, new THREE.BufferAttribute(dst, a.itemSize, false));
+      };
       let mergedCalls = 0;
       vcBuckets.forEach(function (bk) {
         if (bk.list.length < 2) return;
@@ -2283,6 +2299,8 @@
           const g0 = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
           if (g0.attributes.uv) g0.deleteAttribute("uv");
           if (g0.attributes.uv2) g0.deleteAttribute("uv2");
+          toFloat32Attr(g0, "position");
+          toFloat32Attr(g0, "normal");
           rel.multiplyMatrices(invR, o.matrixWorld);
           g0.applyMatrix4(rel);
           if (!g0.attributes.normal) g0.computeVertexNormals();
@@ -2338,6 +2356,7 @@
         for (let i = 0; i < bk.list.length; i++) {
           const o = bk.list[i];
           const g0 = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+          for (const an in g0.attributes) toFloat32Attr(g0, an);
           rel.multiplyMatrices(invR, o.matrixWorld);
           g0.applyMatrix4(rel);
           geos.push(g0);
