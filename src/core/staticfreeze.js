@@ -46,7 +46,11 @@
   if (!CBZ || !window.THREE) return;
   if (CBZ.CONFIG && CBZ.CONFIG.MATRIX_FREEZE == null) CBZ.CONFIG.MATRIX_FREEZE = true;
 
-  CBZ.freezeStaticUnder = function (root) {
+  // `only` (a Set, optional): freeze just those objects under root, by the
+  // same rules. A building furnished after its root was frozen (core/batch.js
+  // THE FAR INTERIOR) freezes what that made, and nothing that joined the
+  // building since and moves (a lift's leaves, a body, debris).
+  CBZ.freezeStaticUnder = function (root, only) {
     if (!root || !(CBZ.CONFIG && CBZ.CONFIG.MATRIX_FREEZE)) return null;
     // groups a collider points at = things gameplay may shove around later
     const liveGroups = new Set();
@@ -61,7 +65,7 @@
         (ud && ud.mover) ||                                  // tagged mover (door pivots)
         liveGroups.has(o) ||                                 // knockable prop groups
         o.isLight || o.isSprite || o.isCamera;               // few, some animate — not worth reasoning about
-      if (!self) {
+      if (!self && (!only || only.has(o))) {
         o.updateMatrix();                                    // bake the final local matrix once
         o.matrixAutoUpdate = false;
         frozen++;

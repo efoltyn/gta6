@@ -2533,17 +2533,17 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/farcull.js?v=cardraws1020+bld1122f+nat3"></script>
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
 <script src="src/core/viewscope.js?v=merge1014c+regbag1208"></script>
-<script src="src/core/staticfreeze.js?v=sf1"></script>
+<script src="src/core/staticfreeze.js?v=sf1+lazyint1220"></script>
 <script src="src/systems/settings.js?v=nodash1+debug1212"></script>
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=debug1212"></script>
-<script src="src/core/batch.js?v=drops1124-ph7"></script>
+<script src="src/core/batch.js?v=drops1124-ph7+lazyint1220"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
-<script src="src/core/gfx.js?v=day1122"></script>
+<script src="src/core/gfx.js?v=day1122+lazyint1220"></script>
 <script src="src/core/loop.js?v=order1209"></script>
 <script src="src/main.js?v=sharkmode1"></script>
 </body>
