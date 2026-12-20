@@ -5,9 +5,10 @@
 // Loads the REAL three r187, entities/character.js and entities/headwear.js
 // (the head, hair, brows, beard and hats a seated body is built from) and the
 // occupant block of city/vehicles.js, cut out by its two markers, in a vm
-// context. Builds EVERY body there is (each profile of each list, as driver
-// and as either passenger) twice: with the flag as shipped, and with
-// CBZ.CONFIG.OCC_GEO_INDEXED = false (the old corner-by-corner layout).
+// context. Builds every second profile of every list as a driver, and every
+// sixth as either passenger (--all: every one, all 135 bodies there are),
+// twice: with CBZ.CONFIG.OCC_GEO_INDEXED = false (the old corner-by-corner
+// layout), then with the flag as shipped.
 // It asserts:
 //   1. every body's triangles are the same triangles in the same order: each
 //      corner's position, normal and colour bit for bit the old layout's;
@@ -21,7 +22,8 @@
 //   5. a source with no normals (never met today) still gets its face's
 //      normal at each corner, as before.
 //
-//   nice -n 10 node tools/occ-geo-check.mjs
+//   nice -n 10 node tools/occ-geo-check.mjs            (a sample of the bodies)
+//   nice -n 10 node tools/occ-geo-check.mjs --all      (all 135 bodies)
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
@@ -49,13 +51,16 @@ function world(cfg) {
     "\nwindow.OCC = { geo: occGeo, cache: OCC_GEOS, civ: OCC_CIV_PROFILES, svc: OCC_SVC_PROFILES }; })();", ctx, { filename: "city/vehicles.js (occupants)" });
   return ctx;
 }
-// every body there is: [role, hint, variant, isDriver, side]
+const ALL = process.argv.includes("--all");
+// the bodies: [name, role, hint, variant, isDriver, side]
 function everyBody(ctx) {
   const O = ctx.OCC, out = [];
   const lists = [["civ", null, null, O.civ.length]];
   for (const r in O.svc) lists.push([r, r, null, O.svc[r].length]);
   for (const [name, role, hint, n] of lists) for (let i = 0; i < n; i++) {
+    if (!ALL && i % 2) continue;
     out.push([name + ":" + i + ":D", role, hint, i, true, 1]);
+    if (!ALL && i % 6) continue;
     out.push([name + ":" + i + ":PL", role, hint, i, false, 1]);
     out.push([name + ":" + i + ":PR", role, hint, i, false, -1]);
   }
@@ -64,13 +69,20 @@ function everyBody(ctx) {
 const bytesOf = (g) => { let n = g.index ? g.index.array.byteLength : 0; for (const k in g.attributes) n += g.attributes[k].array.byteLength; return n; };
 
 const t0 = performance.now();
-const on = world({}), off = world({ OCC_GEO_INDEXED: false });
+// ONE world: the flag is read each time a body is built, so the old layout is
+// built first (flag off), kept, the cache emptied, and the flag put back
+const on = world({}), off = on;
 ok(!!(on.CBZ.human && on.CBZ.human.geometry && on.CBZ.human.geometry.head && on.CBZ.headwear && on.CBZ.headwear.geometry), "the real head, hair and headwear geometry are loaded (entities/character.js, headwear.js)");
 
 const bodies = everyBody(on);
+on.CBZ.CONFIG.OCC_GEO_INDEXED = false;
+const old = bodies.map(([, role, hint, variant, drv, side]) => on.OCC.geo(variant, role, drv, side, hint));
+on.OCC.cache.clear(); delete on.CBZ.CONFIG.OCC_GEO_INDEXED;
+const S0 = Object.assign({}, on.CBZ.cityOccGeoStats);
 let badCorner = 0, badBound = 0, badLayout = 0, tris = 0, vOn = 0, bOn = 0, bOff = 0, firstBad = "";
-for (const [name, role, hint, variant, drv, side] of bodies) {
-  const A = on.OCC.geo(variant, role, drv, side, hint), B = off.OCC.geo(variant, role, drv, side, hint);
+for (let bi = 0; bi < bodies.length; bi++) {
+  const [name, role, hint, variant, drv, side] = bodies[bi];
+  const A = on.OCC.geo(variant, role, drv, side, hint), B = old[bi];
   if (!A.index || B.index) badLayout++;
   const n = A.index ? A.index.count : A.attributes.position.count;
   if (n !== B.attributes.position.count) { badCorner++; firstBad = firstBad || name + " corner count " + n + " against " + B.attributes.position.count; continue; }
@@ -94,9 +106,9 @@ eq(badCorner, 0, "bodies with a corner whose position, normal or colour differs 
 eq(badBound, 0, "bodies whose box, sphere, eye height or crown height differ");
 
 // one body, one geometry
-const S = on.CBZ.cityOccGeoStats, built = S.geos;
+const S1 = on.CBZ.cityOccGeoStats, S = { geos: S1.geos - S0.geos, bytes: S1.bytes - S0.bytes, triangles: S1.triangles - S0.triangles }, built = S.geos;
 eq(built, on.OCC.cache.size, "geometries built = bodies cached");
-eq(on.OCC.cache.size, bodies.length, "bodies cached = bodies there are");
+eq(on.OCC.cache.size, bodies.length, "bodies cached = bodies asked for" + (ALL ? " = every body there is" : ""));
 const first = bodies.map(([, role, hint, variant, drv, side]) => on.OCC.geo(variant, role, drv, side, hint));
 let same = true;
 // (a car hashes its variant anywhere up the number line: the same profile, the same body)
@@ -105,7 +117,7 @@ for (let lap = 1; lap <= 3; lap++) bodies.forEach(([name, role, hint, variant, d
   if (on.OCC.geo(variant + lap * n, role, drv, side, hint) !== first[i]) same = false;
 });
 ok(same, "asked again (3 laps over every body, other variants of the same profile): the same geometry objects");
-eq(S.geos, built, "geometries built after asking again");
+eq(S1.geos - S0.geos, built, "geometries built after asking again");
 eq(S.bytes, bOn, "bytes the game counts (CBZ.cityOccGeoStats.bytes) = bytes of the arrays");
 eq(S.triangles, tris, "triangles the game counts = triangles there are");
 
@@ -126,7 +138,9 @@ ok(bOn < bOff * 0.5, "the bodies hold under half the bytes: " + mb(bOff) + " -> 
     for (let c = 0; c < n; c++) { const i = ix ? ix.getX(c) : c; out.push([new T.Vector3().fromBufferAttribute(P, i), new T.Vector3().fromBufferAttribute(N, i)]); }
     return out;
   };
-  for (const ctx of [on, off]) {
+  for (const flag of [true, false]) {
+    const ctx = on;
+    if (flag) delete ctx.CBZ.CONFIG.OCC_GEO_INDEXED; else ctx.CBZ.CONFIG.OCC_GEO_INDEXED = false;
     const HG = ctx.CBZ.human.geometry, head0 = HG.head;
     const body = (head) => { HG.head = () => head; ctx.OCC.cache.clear(); const g = ctx.OCC.geo(0, null, true, 1, null); HG.head = head0; return cornersOf(g); };
     const bare = body(null), two = body(tri);
@@ -138,7 +152,7 @@ ok(bOn < bOff * 0.5, "the bodies hold under half the bytes: " + mb(bOff) + " -> 
       const fn = c[1][0].clone().sub(c[0][0]).cross(c[2][0].clone().sub(c[0][0])).normalize();
       if (c.every((x) => x[1].distanceTo(fn) < 1e-5)) flat++;
     }
-    ok(two.length === bare.length + 6 && flat === 2, "a source with no normals (" + (ctx === on ? "flag on" : "flag off") + "): its 2 triangles are 6 corners more, each with its face's normal (" + flat + " of 2)");
+    ok(two.length === bare.length + 6 && flat === 2, "a source with no normals (" + (flag ? "flag on" : "flag off") + "): its 2 triangles are 6 corners more, each with its face's normal (" + flat + " of 2)");
   }
 }
 console.log((fails ? "occ-geo-check: " + fails + " FAILED" : "occ-geo-check: all passed") + " (" + Math.round(performance.now() - t0) + " ms)");

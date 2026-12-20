@@ -1726,16 +1726,20 @@
     const outKind = prof.out || "jacket";
 
     /* WRITTEN ONCE, INTO SCRATCH, WITH THE SOURCE'S OWN TRIANGLES. A seated
-       body is ~4,300 triangles of spheres, cylinders and boxes. It was pushed
-       corner by corner into three plain arrays (38,700 numbers each, grown
-       by doubling, then copied into float arrays): about 2 MB of garbage a
-       body, and 465 KB kept for each of them, one per profile and pose.
-       Measured 2026-12-20 in the phone world: 47 of them after a short drive,
-       22 MB, the second largest thing a drive added. A corner's position,
-       normal and shade are functions of its source vertex alone, so a source
-       with normals goes in vertex by vertex with its own index: the same
-       triangles, in the same order, with the same numbers at every corner,
-       in about a third of the bytes and no garbage.
+       body is ~4,450 triangles of lofts, spheres, cylinders and the real
+       head. It was pushed corner by corner into three plain arrays (40,000
+       numbers each, grown by doubling, then copied into float arrays) with
+       a small array made for every triangle: 470 KB kept for each body, one
+       per profile and pose, and 9.5 MB of garbage to make it (measured in
+       V8 under Node, this builder alone). Measured 2026-12-20 in the phone
+       world: 41 of them built during one bombing run, 19.2 MB kept, the
+       largest thing the run's cars added.
+       A corner's position, normal and shade are functions of its source
+       vertex alone, so a source with normals goes in vertex by vertex with
+       its own index: the same triangles, in the same order, with the same
+       numbers at every corner (tools/occ-geo-check.mjs: all 135 bodies, bit
+       for bit), 153 KB a body and 1.8 MB of garbage (what is left is the
+       lofts' and limbs' own source geometry).
        CBZ.CONFIG.OCC_GEO_INDEXED === false: the old corner-by-corner layout. */
     const indexed = !(CBZ.CONFIG && CBZ.CONFIG.OCC_GEO_INDEXED === false);
     _occNV = 0; _occNI = 0;
