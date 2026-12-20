@@ -6,7 +6,8 @@
 // city/localinst.js in one vm context, stands a bank under a city root (walls
 // with colliders and LOS, flat-colour trim, and a vault's shelves: 101 meshes
 // over one 1,944-vertex textured geometry and one material, the way
-// city/bank.js cashBrick makes them), runs the boot passes in city/mode.js's
+// city/bank.js cashBrick makes them) and two more banks' shelves beside it,
+// runs the boot passes in city/mode.js's
 // order (batch, pools, freeze) and counts. Three worlds:
 //   on   : the flag as shipped
 //   off  : CBZ.CONFIG.MERGE_LEAVES_POOL_RUNS = false (the old merge)
@@ -26,7 +27,11 @@
 //      instances with it, bringing it back restores them;
 //   7. with the pools off nothing is left loose: the merge takes it all, as
 //      before;
-//   8. a direct caller of CBZ.mergeStaticSubtree (no opts.pools) is unchanged.
+//   8. a direct caller of CBZ.mergeStaticSubtree (no opts.pools) is unchanged;
+//   9. a heavy run is pooled a building at a time: a second bank 276 m off,
+//      inside the same 672 m pool tile, is a pool of its own with a box of
+//      its own, not one district-wide pool; and bricks too few to pool on
+//      their side of a tile line merge as before rather than stand loose.
 //
 //   nice -n 10 node tools/pool-run-check.mjs
 import { readFileSync } from "node:fs";
@@ -41,6 +46,8 @@ const eq = (a, b, m) => ok(a === b, m + " (" + a + (a === b ? "" : ", wanted " +
 
 const BRICKS = 101, BRICK_BOXES = 54;          // 54 boxes x 36 corners = 1,944 vertices, as measured
 const LIGHT = 12;                              // a run too light to be worth a pool: 12 x 24 vertices
+const FAR = 91;                                // the second bank's bricks
+const EDGE = 18, OVER = 2;                     // the third's: 18 on one side of a 112 m tile line, 2 over it
 
 function world(cfg, direct) {
   const ctx = vm.createContext({ console, performance, queueMicrotask });
@@ -108,14 +115,20 @@ function world(cfg, direct) {
   const stood = new T.Mesh(brick, paper); stood.position.set(5.5, 0.1, 2); stood.castShadow = false; stood.receiveShadow = true; g.add(stood);
   C.platforms.push({ ref: stood, y: 0.2 });
   const tagged = new T.Mesh(brick, paper); tagged.position.set(5.5, 0.1, 3); tagged.castShadow = false; tagged.receiveShadow = true; tagged.userData._cbzStatic = true; g.add(tagged);
+  // a second bank 276 m away, in the same 672 m tile: only bricks
+  const g2 = new T.Group(); g2.position.set(28.3, 0, -725); g2.userData.bld = { name: "Reserve", group: g2 }; root.add(g2);
+  for (let i = 0; i < FAR; i++) { const m = new T.Mesh(brick, paper); m.position.set(12 + (i % 7) * 0.24, 0.47 + ((i / 21) | 0) * 0.62, (i % 5) * 0.9); m.castShadow = false; m.receiveShadow = true; m.userData = {}; g2.add(m); }
+  // a third whose shelf crosses the tile line at x = 448: 18 bricks short of it, 2 over
+  const g3 = new T.Group(); g3.position.set(442, 0, -500); g3.userData.bld = { name: "Branch", group: g3 }; root.add(g3);
+  for (let i = 0; i < EDGE + OVER; i++) { const m = new T.Mesh(brick, paper); m.position.set(i < EDGE ? 5 : 6.5, 0.47 + (i % 6) * 0.3, (i % 3) * 0.4); m.castShadow = false; m.receiveShadow = true; m.userData = {}; g3.add(m); }
   root.updateMatrixWorld(true);
   const worldOf = bricks.map((m) => m.matrixWorld.clone());
 
-  if (direct) { const n = C.mergeStaticSubtree(g, "direct"); return { T, C, root, g, brick, paper, bricks, worldOf, n }; }
+  if (direct) { const n = C.mergeStaticSubtree(g, "direct"); return { T, C, root, g, g2, g3, brick, paper, bricks, worldOf, n }; }
   // the boot passes (city/mode.js)
   C.batchStaticUnder(root); if (C.instanceStaticUnder) C.instanceStaticUnder(root); C.freezeStaticUnder(root);
   root.updateMatrixWorld(true);
-  return { T, C, root, g, brick, paper, bricks, worldOf, light, stood, tagged };
+  return { T, C, root, g, g2, g3, brick, paper, bricks, worldOf, light, stood, tagged };
 }
 
 // every mesh the renderer would be handed with everything in front of the lens
@@ -137,7 +150,7 @@ function bytes(W) {
 function samePicture(off, on) {
   const T = on.T, v = new T.Vector3(), w = new T.Vector3(), M = new T.Matrix4();
   const paperOf = (W) => drawn(W).filter((o) => o.material === W.paper);
-  const mo = paperOf(off)[0], pool = paperOf(on).find((o) => o.isInstancedMesh), rest = paperOf(on).find((o) => !o.isInstancedMesh);
+  const mo = paperOf(off).find((o) => o.parent === off.g), pool = paperOf(on).find((o) => o.isInstancedMesh && o.count === BRICKS), rest = paperOf(on).find((o) => !o.isInstancedMesh && o.parent === on.g);
   const out = { place: Infinity, attr: Infinity, tail: false };
   if (!mo || !pool || !rest) return out;
   const A = mo.geometry.attributes, B = on.brick.attributes;
@@ -170,27 +183,30 @@ const bare = world({ LOCAL_INSTANCING: false });
 console.log("-- off (the old merge)");
 {
   const paperDraws = drawn(off).filter((o) => o.material === off.paper);
-  eq(paperDraws.length, 1, "meshes drawn with the note material");
-  eq(paperDraws[0].geometry.attributes.position.count, (BRICKS + 2) * VB + LIGHT * 36, "its vertices: every brick written out in full, and the light run");
+  eq(paperDraws.length, 3, "meshes drawn with the note material: one a bank");
+  const m1 = paperDraws.find((o) => o.parent === off.g);
+  eq(m1 && m1.geometry.attributes.position.count, (BRICKS + 2) * VB + LIGHT * 36, "the first bank's vertices: every brick written out in full, and the light run");
+  eq(paperDraws.reduce((n, o) => n + o.geometry.attributes.position.count, 0), (BRICKS + 2 + FAR + EDGE + OVER) * VB + LIGHT * 36, "vertices in all three");
   eq(off.C.mergePoolRuns.runs, 0, "runs left to the pools");
 }
 console.log("-- on");
 {
   const paperDraws = drawn(on).filter((o) => o.material === on.paper);
-  const pool = paperDraws.filter((o) => o.isInstancedMesh), merged = paperDraws.filter((o) => !o.isInstancedMesh);
-  eq(pool.length, 1, "pools drawn with the note material");
-  eq(pool[0] && pool[0].count, BRICKS, "its instances: one a brick");
+  const pools = paperDraws.filter((o) => o.isInstancedMesh), mergedAll = paperDraws.filter((o) => !o.isInstancedMesh);
+  eq(pools.length, 3, "pools drawn with the note material: one a bank");
+  const pool = pools.filter((o) => o.count === BRICKS), merged = mergedAll.filter((o) => o.parent === on.g);
+  eq(pool[0] && pool[0].count, BRICKS, "the first bank's pool: one instance a brick");
   ok(pool[0] && pool[0].geometry === on.brick, "the pool draws the bricks' OWN geometry object: not a vertex was copied");
   eq(pool[0] && pool[0].castShadow, false, "the pool casts as the bricks did (not)");
   eq(pool[0] && pool[0].receiveShadow, true, "the pool receives as the bricks did");
   let worst = 0; const M = new on.T.Matrix4();
   for (let i = 0; i < BRICKS; i++) { pool[0].getMatrixAt(i, M); M.premultiply(pool[0].matrixWorld); for (let k = 0; k < 16; k++) worst = Math.max(worst, Math.abs(M.elements[k] - on.worldOf[i].elements[k])); }
   ok(worst < 1e-4, "each instance's matrix is its brick's world matrix, as float32 (worst element difference " + worst.toExponential(1) + ")");
-  eq(merged.length, 1, "merged meshes with the note material (the rest of the bucket)");
+  eq(merged.length, 1, "merged meshes with the note material in the first bank (the rest of the bucket)");
   eq(merged[0] && merged[0].geometry.attributes.position.count, 2 * VB + LIGHT * 36, "its vertices: the light run and the two bricks that keep their identity");
-  eq(on.C.mergePoolRuns.runs, 1, "runs left to the pools");
-  eq(on.C.mergePoolRuns.meshes, BRICKS, "their meshes");
-  eq(on.C.mergePoolRuns.vertices, (BRICKS - 1) * VB, "vertices the merge did not write");
+  eq(on.C.mergePoolRuns.runs, 3, "runs left to the pools");
+  eq(on.C.mergePoolRuns.meshes, BRICKS + FAR + EDGE, "their meshes");
+  eq(on.C.mergePoolRuns.vertices, (BRICKS - 1 + FAR - 1 + EDGE - 1) * VB, "vertices the merge did not write");
   ok(on.bricks.every((m) => m.visible === false && m.parent && m.parent.name === "cbz-hidden-bin"), "the bricks themselves are the pool's hidden originals");
   ok(!on.stood.parent && !on.tagged.parent, "the platform's brick and the tagged brick went into the merge");
 }
@@ -203,9 +219,24 @@ console.log("-- the same picture");
   ok(r.attr === 0, "with exactly the same uv and colour");
   ok(r.tail, "the rest of the bucket: bit for bit the old merged mesh's tail (position, normal, uv, colour)");
   const da = drawn(off).length, db = drawn(on).length;
-  ok(db <= da + 1, "meshes drawn: " + da + " -> " + db + " (no more than one more)");
+  ok(db <= da + 2, "meshes drawn: " + da + " -> " + db + " (a pool, and where a bucket has more in it, what is left of it)");
   const ba = bytes(off), bb = bytes(on);
   ok(bb < ba * 0.1, "vertex data held: " + (ba / 1048576).toFixed(2) + " MB -> " + (bb / 1048576).toFixed(2) + " MB");
+}
+console.log("-- a building at a time");
+{
+  const P = (on.C.__localInstPools || []).filter((p) => p.im.material === on.paper);
+  eq(P.length, 3, "pools of bricks");
+  const far = P.find((p) => p.im.count === FAR), near = P.find((p) => p.im.count === BRICKS), edge = P.find((p) => p.im.count === EDGE);
+  ok(!!far && !!near, "the bank 276 m away, inside the same 672 m pool tile, is a pool of its own (" + FAR + " and " + BRICKS + " instances)");
+  const wide = Math.max(...P.map((p) => Math.max(p.maxX - p.minX, p.maxZ - p.minZ)));
+  ok(wide < 20, "the widest pool's box: " + wide.toFixed(1) + " m (one building's shelves, not the 280 m between the banks)");
+  ok(!!edge, "the shelf across a tile line: its " + EDGE + " bricks on the near side are a pool");
+  const over = drawn(on).filter((o) => o.material === on.paper && !o.isInstancedMesh && o.parent === on.g3);
+  eq(over.length, 1, "its " + OVER + " bricks over the line: too few to pool, one merged mesh, as before");
+  eq(over[0] && over[0].geometry.attributes.position.count, OVER * VB, "that mesh's vertices");
+  let loose = 0; on.C.scene.traverseVisible((o) => { if (o.isMesh && !o.isInstancedMesh && o.geometry === on.brick) loose++; });
+  eq(loose, 0, "bricks left standing loose (one draw each)");
 }
 console.log("-- the building comes down, and back");
 {
@@ -219,16 +250,17 @@ console.log("-- the building comes down, and back");
 console.log("-- the pools off (CBZ.CONFIG.LOCAL_INSTANCING = false)");
 {
   const paperDraws = drawn(bare).filter((o) => o.material === bare.paper);
-  eq(paperDraws.length, 1, "meshes drawn with the note material: nothing left loose");
-  eq(paperDraws[0].geometry.attributes.position.count, (BRICKS + 2) * VB + LIGHT * 36, "its vertices: the old merge");
+  eq(paperDraws.length, 3, "meshes drawn with the note material: one a bank, nothing left loose");
+  eq(paperDraws.reduce((n, o) => n + o.geometry.attributes.position.count, 0), (BRICKS + 2 + FAR + EDGE + OVER) * VB + LIGHT * 36, "their vertices: the old merge");
   eq(bare.C.mergePoolRuns.runs, 0, "runs left to pools that will not come");
 }
 console.log("-- a direct caller (no opts.pools)");
 {
   const d = world({}, true);
   const paperDraws = drawn(d).filter((o) => o.material === d.paper);
-  eq(paperDraws.length, 1, "meshes drawn with the note material");
-  eq(paperDraws[0].geometry.attributes.position.count, (BRICKS + 2) * VB + LIGHT * 36, "its vertices: merged whole, as before");
+  const mine = paperDraws.filter((o) => o.parent === d.g);
+  eq(mine.length, 1, "merged meshes with the note material in the bank it was called on");
+  eq(mine[0] && mine[0].geometry.attributes.position.count, (BRICKS + 2) * VB + LIGHT * 36, "its vertices: merged whole, as before");
 }
 console.log((fails ? "pool-run-check: " + fails + " FAILED" : "pool-run-check: all passed") + " (" + Math.round(performance.now() - t0) + " ms)");
 process.exit(fails ? 1 : 0);

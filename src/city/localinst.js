@@ -102,15 +102,26 @@
     const g = m.geometry;
     return !!(g && g.attributes && g.attributes.position);
   }
+  /* A HEAVY RUN IS POOLED A BUILDING AT A TIME (`tight`). The 672 m tile is
+     right for what this pass was made for, trim of a few dozen triangles:
+     one draw for a district's worth, and the pool's box is the district.
+     A run the merge leaves here is the opposite, thousands of triangles an
+     instance (a vault's cash: 648 a brick, a hundred bricks): pooled by
+     that tile, three banks 280 m apart were one pool of 191,000 triangles
+     drawn whenever any corner of its box was in view. Those meshes are
+     named by the asker (rule.tight) and keyed by core/batch.js's own 112 m
+     tile, so the pool's box is its building's and it is culled as one. */
+  const TIGHT_TILE = 112;
+  const tight = new WeakSet();
   // one pool: a tile, a geometry, a material (m.matrixWorld must be fresh)
   function poolKey(m) {
-    const e = m.matrixWorld.elements;
-    const T = TILE_SIZE(); const tx = Math.floor(e[12] / T), tz = Math.floor(e[14] / T);
-    return tx + "," + tz + "|" + (m.geometry.uuid || m.geometry.id) + "|" + (m.material.uuid || m.material.id);
+    const e = m.matrixWorld.elements, tg = tight.has(m);
+    const T = tg ? TIGHT_TILE : TILE_SIZE(); const tx = Math.floor(e[12] / T), tz = Math.floor(e[14] / T);
+    return (tg ? "t" : "") + tx + "," + tz + "|" + (m.geometry.uuid || m.geometry.id) + "|" + (m.material.uuid || m.material.id);
   }
   CBZ.localInstRule = {
     on: function () { return !!(CBZ.CONFIG && CBZ.CONFIG.LOCAL_INSTANCING); },
-    min: MIN_POOL, poolable: poolable, key: poolKey,
+    min: MIN_POOL, poolable: poolable, key: poolKey, tight: tight,
   };
 
   /* `late` = { tops: [Object3D], only: Set<Object3D> }: content built under a

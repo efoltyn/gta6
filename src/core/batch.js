@@ -2099,24 +2099,36 @@
   function lessPoolRuns(list) {
     const R = CBZ.localInstRule;
     if (!R) return list;
-    const by = new Map();
+    // the bucket is one material already: a family is one geometry
+    const fam = new Map();
     for (let i = 0; i < list.length; i++) {
       const o = list[i];
       if (!R.poolable(o)) continue;
-      const k = R.key(o), run = by.get(k);
-      if (run) run.push(o); else by.set(k, [o]);
+      const run = fam.get(o.geometry);
+      if (run) run.push(o); else fam.set(o.geometry, [o]);
     }
     const min = R.min();
     let left = null, plats = null;
-    by.forEach(function (run) {
-      const v = run[0].geometry.attributes.position.count;
+    fam.forEach(function (run, g) {
+      const v = g.attributes.position.count;
       if (run.length < min || (run.length - 1) * v < POOL_RUN_VERTS) return;
       // a platform's own mesh keeps its identity there too (the walk above already left out collider and LOS refs)
       if (!plats) { plats = new Set(); const P = CBZ.platforms; if (P) for (let i = 0; i < P.length; i++) if (P[i] && P[i].ref) plats.add(P[i].ref); }
       if (plats.size) { run = run.filter(function (o) { return !plats.has(o); }); if (run.length < min || (run.length - 1) * v < POOL_RUN_VERTS) return; }
-      if (!left) left = new Set();
-      for (let i = 0; i < run.length; i++) left.add(run[i]);
-      RUNS.runs++; RUNS.meshes += run.length; RUNS.vertices += (run.length - 1) * v;
+      // pooled a building at a time (city/localinst.js A HEAVY RUN), so asked for by that key
+      const by = new Map();
+      for (let i = 0; i < run.length; i++) {
+        const o = run[i]; R.tight.add(o);
+        const k = R.key(o), sub = by.get(k);
+        if (sub) sub.push(o); else by.set(k, [o]);
+      }
+      by.forEach(function (sub) {
+        // too few on this side of a tile line to make a pool: they merge, as before
+        if (sub.length < min) { for (let i = 0; i < sub.length; i++) R.tight.delete(sub[i]); return; }
+        if (!left) left = new Set();
+        for (let i = 0; i < sub.length; i++) left.add(sub[i]);
+        RUNS.runs++; RUNS.meshes += sub.length; RUNS.vertices += (sub.length - 1) * v;
+      });
     });
     return left ? list.filter(function (o) { return !left.has(o); }) : list;
   }
