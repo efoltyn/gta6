@@ -85,6 +85,34 @@
   }
   wrapDemolition();
 
+  /* WHAT THIS PASS POOLS, as a rule another pass can ask BEFORE this one runs
+     (CBZ.localInstRule). core/batch.js's follow-up merge runs first and used
+     to write a geometry out once per mesh that shared it; it now leaves a
+     heavy run of one geometry to this pass, and it asks with the SAME test
+     and the SAME key this pass uses, so "will be pooled" cannot drift from
+     "is pooled". The reference sets (LOS, colliders, platforms) are not part
+     of the rule: they are the asker's to check, as they are this pass's. */
+  function poolable(m) {
+    if (!m.isMesh || m.isInstancedMesh) return false;
+    if (m.userData && (m.userData._localInst || m.userData.adBoard || m.userData.dynamic)) return false;
+    if (m.name === "batch-inert" || m.name === "batch-wall") return false;
+    const mat = m.material;
+    if (!mat || Array.isArray(mat) || mat._ad) return false;       // never freeze ad-board faces
+    if (m.userData && Object.keys(m.userData).length > 0) return false; // interactive/mover/door
+    const g = m.geometry;
+    return !!(g && g.attributes && g.attributes.position);
+  }
+  // one pool: a tile, a geometry, a material (m.matrixWorld must be fresh)
+  function poolKey(m) {
+    const e = m.matrixWorld.elements;
+    const T = TILE_SIZE(); const tx = Math.floor(e[12] / T), tz = Math.floor(e[14] / T);
+    return tx + "," + tz + "|" + (m.geometry.uuid || m.geometry.id) + "|" + (m.material.uuid || m.material.id);
+  }
+  CBZ.localInstRule = {
+    on: function () { return !!(CBZ.CONFIG && CBZ.CONFIG.LOCAL_INSTANCING); },
+    min: MIN_POOL, poolable: poolable, key: poolKey,
+  };
+
   /* `late` = { tops: [Object3D], only: Set<Object3D> }: content built under a
      root this pass has ALREADY run on (a phone's deferred interior, core/
      batch.js THE FAR INTERIOR, which hands the same record to the merge
@@ -115,25 +143,15 @@
       return (o && o.parent === root) ? o : prev;   // direct child of root == demolition's b.group
     }
     function isCandidate(m) {
-      if (!m.isMesh || m.isInstancedMesh) return false;
       if (only && !only.has(m)) return false;
-      if (m.userData && (m.userData._localInst || m.userData.adBoard || m.userData.dynamic)) return false;
-      if (m.name === "batch-inert" || m.name === "batch-wall") return false;
-      const mat = m.material;
-      if (!mat || Array.isArray(mat) || mat._ad) return false;       // never freeze ad-board faces
-      if (m.userData && Object.keys(m.userData).length > 0) return false; // interactive/mover/door
-      if (losSet.has(m) || refSet.has(m)) return false;              // referenced — keep identity
-      const g = m.geometry;
-      if (!g || !g.attributes || !g.attributes.position) return false;
-      return true;
+      if (!poolable(m)) return false;
+      return !(losSet.has(m) || refSet.has(m));                      // referenced — keep identity
     }
 
     const buckets = new Map();   // key -> { geo, mat, proto, items:[{mesh,mat4,top}], box }
     function collect(m) {
       m.updateWorldMatrix(true, false);
-      const e = m.matrixWorld.elements;
-      const T = TILE_SIZE(); const tx = Math.floor(e[12] / T), tz = Math.floor(e[14] / T);
-      const key = tx + "," + tz + "|" + (m.geometry.uuid || m.geometry.id) + "|" + (m.material.uuid || m.material.id);
+      const key = poolKey(m);
       let b = buckets.get(key);
       if (!b) { b = { geo: m.geometry, mat: m.material, proto: m, items: [], box: new THREE.Box3() }; buckets.set(key, b); }
       b.items.push({ mesh: m, mat4: m.matrixWorld.clone(), top: topGroupOf(m) });
