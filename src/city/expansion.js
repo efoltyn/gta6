@@ -77,11 +77,27 @@
   // seeded from CBZ.WORLD_SEED via the named-stream registry (core/seed.js)
   // — one world-seed knob instead of a per-file magic literal. rng() is
   // re-armed at build entry so a rebuild replays the identical stream.
-  let rng = null;
-  function armRng() { rng = CBZ.seedStream ? CBZ.seedStream('expansion') : (function () { let s = 60601; return function () { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; })(); }
+  // (the draws are counted: the district's buildings can be built again from
+  // the very draw they first began at, THE DISTRICT'S BUILDINGS below)
+  let rng = null, rngDraws = 0;
+  function armRng() {
+    const next = CBZ.seedStream ? CBZ.seedStream('expansion') : (function () { let s = 60601; return function () { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; })();
+    rngDraws = 0;
+    rng = function () { rngDraws++; return next(); };
+  }
   armRng();
 
   let annexCarHook = null, _trafWrapped = false;
+  /* THE DISTRICT'S SHELLS, FOR THE FAR WORLD (city/metro.js BUILT). A phone
+     does not hold the district's buildings until it is near them, and never
+     builds them in flight; without a plan the far world did not know they
+     existed, and the district was bare streets from the air and from across
+     the water. Each shell as cityMakeBuilding will raise it, the same record
+     a town's plan gives (city/towngen.js planTown). Where the shell already
+     stands, the far world has its exact numbers and this one is passed over
+     (first wins). */
+  let annexPlan = null;
+  (CBZ.farPlans = CBZ.farPlans || []).push(function () { return annexPlan ? annexPlan() : []; });
   // the island's parking refills right after every traffic respawn —
   // spawnCityTraffic clears cityCars at the start of each run, which used to
   // leave the island carless (and is why it had its own prop cars at all)
@@ -609,9 +625,26 @@
     const GAS_AT = { x: -60, z: 80 - SB - 13, rot: Math.PI };      // its forecourt on South Street
     // the square behind the south-middle block's Bridge Street row
     const SQUARE = { x0: -30, x1: 4, z0: 28, z1: 56 };
-    function buildAnnexTowers() {
-      for (const t of PLAN_TOWERS) tower(cx + t.x, cz + t.z, t.w, t.d, t.s, t.c, t.name, t.side);
-    }
+    // the showroom's shell (its builder and the far plan read the same numbers)
+    const SHOWROOM_W = 18, SHOWROOM_D = 13;
+    const showroomOpts = function () { return { showroom: true, retail: true, fh: 5.0, glassKind: "clear", dress: { style: "showroom", accent: 0x12a24c } }; };
+    // the houses along the streets: shops and flats, two to four storeys,
+    // each at the back of its footway with its door on the street
+    const HOUSE_PALETTE = [0xb9a58a, 0x9c5a44, 0xd8cfbf, 0x8e8a83, 0xa8704f, 0xc9b79a, 0x6f6a63, 0xbfa48a];
+    const houseColor = function (i) { return HOUSE_PALETTE[(i * 5 + 3) % HOUSE_PALETTE.length]; };
+    annexPlan = function () {
+      const out = [];
+      const put = function (x, z, w, d, storeys, color, opts) {
+        const cw = CBZ.cityShellColorway ? CBZ.cityShellColorway(x, z, color, opts) : null;
+        const raw = cw ? cw.color : color;
+        out.push({ x: x, z: z, w: w, d: d, storeys: storeys, color: CBZ.cityGradeHex ? CBZ.cityGradeHex(raw) : raw,
+          facade: cw ? cw.facade : "office", masonry: !!(cw && cw.masonry), fh: (opts && opts.fh) || 3.2 });
+      };
+      for (const t of PLAN_TOWERS) put(cx + t.x, cz + t.z, t.w, t.d, t.s, t.c);
+      put(cx + SHOWROOM_AT.x, cz + SHOWROOM_AT.z, SHOWROOM_W, SHOWROOM_D, 1, 0x8c9096, showroomOpts());
+      for (let i = 0; i < PLAN_HOUSES.length; i++) { const h = PLAN_HOUSES[i]; put(cx + h.x, cz + h.z, h.w, h.d, h.s, houseColor(i)); }
+      return out;
+    };
 
     // ---- service station: world/fuel_station.js, the SAME builder the
     //      disaster island uses (canopy, dispensers, lit store you can walk
@@ -658,7 +691,9 @@
     function parkedCar(x, z, vertical, color, rare) {
       carSpots.push({ x, z, vertical, rare: !!rare });
     }
+    let carFills = 0;
     function spawnAnnexCars() {
+      carFills++;
       if (!CBZ.cityMakeCar || !CBZ.city || !CBZ.city.arena) return;
       const econ = CBZ.cityEcon;
       for (const s of carSpots) {
@@ -678,12 +713,11 @@
        roof slab, two posts and a green bar, with a name-and-price board
        floating over every car. */
     function showroom(x, z, side) {
-      const W = 18, D = 13;
+      const W = SHOWROOM_W, D = SHOWROOM_D;
       // f: +1 when the glass faces south (side 1), -1 when it faces north
       const f = side === 1 ? 1 : -1;
       addPlaced(x, z, W, D);
-      const b = build(root, x, z, W, D, 1, 0x8c9096, side === 1 ? 1 : 0,
-        { showroom: true, retail: true, fh: 5.0, glassKind: "clear", dress: { style: "showroom", accent: 0x12a24c } });
+      const b = build(root, x, z, W, D, 1, 0x8c9096, side === 1 ? 1 : 0, showroomOpts());
       lots.push({ cx: x, cz: z, w: W, d: D, kind: "carlot", district: "island",
         building: { name: "Island Auto Showroom", group: b && b.group, door: { x: x, z: z + f * (D / 2 + 1.6), nx: 0, nz: f } } });
       // the name on the brand wall (the city's one shop-front maker); the
@@ -704,17 +738,6 @@
       }
     }
 
-    function buildAnnexLowRise() {
-      gasStation(cx + GAS_AT.x, cz + GAS_AT.z, GAS_AT.rot);
-      showroom(cx + SHOWROOM_AT.x, cz + SHOWROOM_AT.z, SHOWROOM_AT.side);
-      // the houses along the streets: shops and flats, two to four storeys,
-      // each at the back of its footway with its door on the street
-      const PALETTE = [0xb9a58a, 0x9c5a44, 0xd8cfbf, 0x8e8a83, 0xa8704f, 0xc9b79a, 0x6f6a63, 0xbfa48a];
-      for (let i = 0; i < PLAN_HOUSES.length; i++) {
-        const h = PLAN_HOUSES[i];
-        registerBuilding(cx + h.x, cz + h.z, h.w, h.d, h.s, PALETTE[(i * 5 + 3) % PALETTE.length], "Island Apartments", "tower", h.side);
-      }
-    }
     // is a point on a street or its footway (trees, cars and the kerbside
     // must keep off the carriageway)
     function nearRoad(x, z, w, d) {
@@ -1235,48 +1258,89 @@
         }
       }
     }
-    let _annex3DBuilt = false;
-    function buildAnnex3D(isLate) {
-      if (_annex3DBuilt) return;
-      _annex3DBuilt = true;
-      buildAnnexTowers();
-      buildAnnexLowRise();
-      islandTrees();
-      buildAnnexCars();
-      if (isLate) {
-        if (CBZ.cityFlushPools) try { CBZ.cityFlushPools(); } catch (e) {}
-        try { spawnAnnexCars(); } catch (e) {}
-        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    /* THE DISTRICT'S BUILDINGS, PART BY PART. One shell is one part (the five
+       towers, the service station, the showroom, the twenty-eight houses),
+       then the trees and the kerbside parking, which read where the shells
+       and their doors are. A desktop runs the parts here, inside the world
+       build, as it always did.
+
+       A PHONE BUILT THEM ALL IN ONE FRAME OF PLAY. To keep the district out
+       of its boot, a phone that started more than 350 m away registered an
+       updater (order 38.4) that waited for the player or the camera to come
+       within 310 m of the centre, at any height, and then ran the whole
+       build at once: 818 ms in the frame a B-2 crossed the district at
+       320 m, 958 ms in the first frames of a drive out of downtown (the
+       phone profile, 2026-12-20). What it made (some 8,000 meshes, 1.6
+       million vertices) arrived after the city's batch pass and was never
+       merged: 6,960 draw calls in the next frame against 370, and a draw a
+       mesh for the rest of the session. Until then the district was bare
+       streets, 350 m from the downtown spawn and inside the view distance.
+
+       On a phone the district is ONE STREAM JOB IN STEPS (core/
+       citystream.js), as every other place a phone does not hold whole is,
+       and a deferred one (sliceAt opts.defer): never built inside the world
+       build. Where it can be seen from the spawn, the load's first stream
+       tick builds it before the first frame; anywhere else it arrives a part
+       a frame as the player nears, held out of the scene until it is whole,
+       and not at all from a craft flying high or fast (the streamer's rules;
+       its far copies stand meanwhile, annexPlan above). Either way it
+       settles as one batched unit (439 draws) and parks as one. noFree:
+       parked, not freed, as it was. tools/annex-stream-check.mjs. */
+    const build3D = { parts: 0, ran: 0, runs: 0, streamed: false, ms: 0, maxMs: 0, maxPart: "" };   // annex.build, for the tools
+    // where a run starts from: the plan's lists and the stream as the first
+    // run found them. A run the streamer threw away half made (a job in steps
+    // is freed if the mode changes while it arrives) starts over from here.
+    let mark = null;
+    function begin3D() {
+      if (!mark) mark = { lots: lots.length, placed: placed.length, towers: towers.length, cars: carSpots.length, draws: rngDraws };
+      else {
+        lots.length = mark.lots; placed.length = mark.placed; towers.length = mark.towers; carSpots.length = mark.cars;
+        armRng(); while (rngDraws < mark.draws) rng();
       }
+      build3D.runs++; build3D.ran = 0;
     }
-    const _phoneAnnex = CBZ.deviceClass === "phone";
-    const _sAnnex = CBZ.slice;
-    const _spX = (_sAnnex && _sAnnex.stream && _sAnnex.x != null) ? _sAnnex.x : ((city.center && city.center.x) || 0);
-    const _spZ = (_sAnnex && _sAnnex.stream && _sAnnex.z != null) ? _sAnnex.z : ((city.center && city.center.z) || 0);
-    const _annexRect = { minX: cx - R, maxX: cx + R, minZ: cz - R, maxZ: cz + R };
-    if (_phoneAnnex && _sAnnex && _sAnnex.stream && CBZ.sliceAt && CBZ.sliceKeepsRect &&
-        !CBZ.sliceKeepsRect(_annexRect.minX, _annexRect.maxX, _annexRect.minZ, _annexRect.maxZ)) {
-      const aJob = CBZ.sliceAt(_annexRect, function () { buildAnnex3D(true); }, { name: "annex-3d" });
-      if (aJob) aJob.noFree = true;
-    } else if (_phoneAnnex && Math.hypot(_spX - cx, _spZ - cz) > 350 && CBZ.onUpdate) {
-      let _annexWatchDone = false;
-      const _watchRoot = root;
-      CBZ.onUpdate(38.4, function () {
-        if (_annexWatchDone) return;
-        const gm = CBZ.game;
-        if (gm && gm.mode !== "city") return;
-        const curRoot = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
-        if (curRoot && curRoot !== _watchRoot) { _annexWatchDone = true; return; }
-        const P = CBZ.player, cam = CBZ.camera;
-        const px = P && P.pos ? P.pos.x : 1e9, pz = P && P.pos ? P.pos.z : 1e9;
-        const ex = cam && cam.position ? cam.position.x : px, ez = cam && cam.position ? cam.position.z : pz;
-        if (Math.hypot(px - cx, pz - cz) < 310 || Math.hypot(ex - cx, ez - cz) < 310) {
-          _annexWatchDone = true;
-          buildAnnex3D(true);
-        }
+    const parts3D = [];
+    const part = function (name, fn) {
+      const first = !parts3D.length;
+      parts3D.push(function () {
+        const t0 = performance.now();
+        if (first) begin3D();
+        fn();
+        const ms = performance.now() - t0;
+        build3D.ran++; build3D.ms += ms;
+        if (ms > build3D.maxMs) { build3D.maxMs = ms; build3D.maxPart = name; }
       });
+    };
+    for (const t of PLAN_TOWERS) part(t.name, function () { tower(cx + t.x, cz + t.z, t.w, t.d, t.s, t.c, t.name, t.side); });
+    part("service station", function () { gasStation(cx + GAS_AT.x, cz + GAS_AT.z, GAS_AT.rot); });
+    part("showroom", function () { showroom(cx + SHOWROOM_AT.x, cz + SHOWROOM_AT.z, SHOWROOM_AT.side); });
+    for (let i = 0; i < PLAN_HOUSES.length; i++) {
+      const h = PLAN_HOUSES[i];
+      part("house " + i, function () { registerBuilding(cx + h.x, cz + h.z, h.w, h.d, h.s, houseColor(i), "Island Apartments", "tower", h.side); });
+    }
+    part("trees", islandTrees);
+    part("parking", function () {
+      buildAnnexCars();
+      /* A district that arrives after the traffic was dealt fills its own
+         kerbs, once the job that built it is done. (The fill ran inside the
+         job: a car made there is the job's, and left the street with the
+         district when it parked, driven away or not.) Not if the traffic was
+         dealt meanwhile: that fill is this one. */
+      if (!build3D.streamed) return;
+      const n = carFills;
+      Promise.resolve().then(function () {
+        if (carFills !== n) return;
+        try { spawnAnnexCars(); } catch (e) { console.error("[annex cars]", e); }
+      });
+    });
+    build3D.parts = parts3D.length;
+    const _sAnnex = CBZ.slice;
+    if (CBZ.deviceClass === "phone" && _sAnnex && _sAnnex.stream && CBZ.sliceAt) {
+      build3D.streamed = true;
+      const aJob = CBZ.sliceAt({ minX: cx - R, maxX: cx + R, minZ: cz - R, maxZ: cz + R }, parts3D, { name: "annex-3d", defer: true });
+      if (aJob) aJob.noFree = true;
     } else {
-      buildAnnex3D(false);
+      for (const f of parts3D) f();
     }
 
     // The two shore streets a causeway docks onto: centreline z, half width,
@@ -1338,6 +1402,7 @@
     walks.push({ x0: city.maxX + 3, x1: cx - 100, z0: cz - 7.5, z1: cz + 7.5, hw: 1.0, kind: "residential", leisure: true });
     const annex = {
       cx, cz, radius: R, lots, towers, roads: roadSegs, walks,
+      build: build3D,
       xLines: islandXLines, zLines: islandZLines,
       center: { x: cx, z: cz },
       streets: { ROADW: ROADW, north: edgeStreet("North Street"), south: edgeStreet("South Street"),

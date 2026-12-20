@@ -90,6 +90,21 @@
   // `!== false`, i.e. the bus. Git is the undo.)
 
   const I = (CBZ.impact = {});
+  /* WHERE A DETONATION'S FRAME WENT. Each stage of CBZ.detonate (and the car
+     sweep inside the composer) adds its milliseconds here: calls, total and
+     the worst single one, per stage. Read CBZ.impact.stageMs after a bombing
+     run to see which stage held the frame; CBZ.impact.stageReset() zeroes it.
+     (Five clock reads a blast.) */
+  const stageMs = {};
+  I.stageMs = stageMs;
+  I.stageReset = function () { for (const k in stageMs) delete stageMs[k]; };
+  function stage(name, t0) {
+    const ms = performance.now() - t0;
+    const e = stageMs[name] || (stageMs[name] = { n: 0, ms: 0, max: 0 });
+    e.n++; e.ms = +(e.ms + ms).toFixed(2); if (ms > e.max) e.max = +ms.toFixed(1);
+    return ms;
+  }
+  I.stage = stage;                       // (the aircraft strike and the collapse engine's first cut of a building add theirs)
 
   // Re-entrancy depths (not booleans — blasts nest, and a boolean would be
   // cleared by the inner one). See the BLAST SCOPE block further down for the
@@ -751,7 +766,9 @@
     let surface = null;
     if (!opts.noDamage && !opts.airburst && !opts.noWallCarve && W > 0 && row.charge > 0 &&
         row.pen > 0 && row.struct >= 6 && row.id !== "nuke" && CBZ.structure && CBZ.structure.impactSurface) {
+      const tS = performance.now();
       surface = CBZ.structure.impactSurface(x, y, z, W, opts);
+      stage("surface", tS);
       if (surface) {
         fxOpts.cutMesh = true;
         fxOpts.surfNormal = surface.normal;
@@ -780,8 +797,10 @@
     // when several detonations coexist.
     fxOpts._carBlastId = opts._carBlastId;
     busDepth++;
+    const tC = performance.now();
     try { composer(x, y, z, row, fxOpts); } catch (e) {}
     finally { busDepth--; if (busDepth < 0) busDepth = 0; pendingCarId = 0; }
+    stage("composer", tC);
 
     // ---- 2) FEEL. Shake / rumble / flash, scaled by camera distance so a
     //        strike across the map rumbles instead of slapping the lens. The
@@ -829,6 +848,7 @@
     //        number (struct x power, scaled by THE KINETIC LAW) and the
     //        airframe's geometric sever.
     let structResult = 0;
+    const tK = performance.now();
     if (!opts.noDamage && row.id !== "nuke" && CBZ.structure) {
       try {
         const pen = row.pen * (kin ? Math.min(2.2, kin.pow) : 1);
@@ -860,11 +880,14 @@
     //          from the wound — the same collider-AABB scan cityBlastWall runs
     //          (facadeAt), skipped in open air so nothing floats off a building.
     const heavy = W >= 20 || row.struct >= 8;
+    stage("structure", tK);
     if (!surface && !opts.noDamage && heavy && row.id !== "nuke" && CBZ.cityBlastWall) {
+      const tF = performance.now();
       const face = facadeAt(x, y, z, 1.6);
       if (face) {
         try { CBZ.cityBlastWall(face, face.n, { power: row.power * fxScale }); } catch (e) {}
       }
+      stage("facade", tF);
     }
 
     // ---- 4) WAVE. Big ordnance arrives over TIME. The ring below applies
@@ -879,7 +902,9 @@
     //        resolver's hardware half (systems/strike.js) answers them by the
     //        same charge, so they are wrecked in the city as in NPC War.
     if (!opts.noDamage && W > 0 && CBZ.strike && CBZ.strike.hardware) {
+      const tH = performance.now();
       try { CBZ.strike.hardware({ x: x, y: y, z: z }, W, CBZ.strike.numbers(row.id, { W: W }), opts); } catch (e) {}
+      stage("hardware", tH);
     }
 
     // Return a SUMMARY, never the ledger's own record — handing callers a live
@@ -993,9 +1018,13 @@
      it. Boxes shorter than a storey are furniture, not facades.
      ------------------------------------------------------------------ */
   const _facePt = { x: 0, y: 0, z: 0, n: { x: 0, y: 0, z: 0 } };
+  const _faceCols = [];
   function facadeAt(x, y, z, pad) {
-    const cols = CBZ.colliders;
-    if (!cols || !cols.length) return null;
+    if (!CBZ.colliders || !CBZ.colliders.length) return null;
+    // the boxes within `pad` of the point, in the array's own order (it was a
+    // pass over every collider in the city per heavy blast): systems/physics.js
+    // collidersNearOrdered; same face, tools/impact-scan-check.mjs
+    const cols = CBZ.collidersNearOrdered ? CBZ.collidersNearOrdered(x, z, pad, _faceCols) : CBZ.colliders;
     let best = null, bestPen = Infinity;
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i];
@@ -1948,14 +1977,95 @@
      `.hp -=` — so armour (armored.js), mods (modshop.js), the smoke/fire/cook
      ladder and the kill bus for whoever is inside all still apply. */
   let carSweepDepth = 0;
+  /* A BLAST'S CARS ARE BILLED UNDER A BUDGET, NOT ALL IN ITS FRAME.
+     One bill is a dent (crashdeform un-shares and deforms the body), crazed
+     glass, the engine ladder and maybe a fire, and for a car whose body is
+     not built (vehicles.js: a phone's parked car past the fog has SHED it; a
+     car placed out of sight never had one) cityDamageCar's wakeCar first
+     builds the whole body and seats its occupants: tens of ms each on the
+     phone profile. A sweep bills up to CAR_CAP of them, so a bomb among
+     parked cars held its updater for 90-230 ms a blast (strategic.js, bombs
+     from 320 m: every car under a B-2 is asleep and shed) and a tank shell
+     among cars for 339 ms (aircraft.js's missile pool carries the shell).
+     Now a frame spends BILL_MS on bills: cars that have a body are billed at
+     once until that is spent; the rest queue and are billed by the tick
+     below, bodies first, under the same budget (always at least one a frame).
+     A car with no body always queues: nothing was drawn there to see it wait.
+     A queued car billed again (the next bomb of the stick) takes both in one
+     bill, so the queue is never longer than the cars there are. Same damage,
+     same fires, same kills; the far side of a big sweep lands a few frames
+     later. CONFIG.BLAST_CAR_PACE = false bills everything in the blast's
+     frame as before. CBZ.impact.carBills counts what happened. */
+  if (CBZ.CONFIG.BLAST_CAR_PACE == null) CBZ.CONFIG.BLAST_CAR_PACE = true;
+  const BILL_MS = CBZ.isMobileDevice ? 4 : 12;
+  const billQ = [], billLate = [];      // waiting: cars with a body / cars with none
+  let billQi = 0, billLi = 0, billFrame = -1, billSpent = 0;
+  const billStat = { now: 0, queued: 0, merged: 0, late: 0, dropped: 0, wokeBody: 0, pending: 0, maxPending: 0, maxBillMs: 0, maxDrainMs: 0 };
+  const _drainBudget = { n: 0 };
+  I.carBills = billStat;
+  function billApply(cv, amount, o) {
+    const t0 = performance.now(), noBody = !!cv._deferred;
+    carSweepDepth++;
+    try { billCarInner(cv, amount, o); }
+    finally { carSweepDepth--; if (carSweepDepth < 0) carSweepDepth = 0; }
+    const ms = performance.now() - t0;
+    billSpent += ms;
+    if (ms > billStat.maxBillMs) billStat.maxBillMs = +ms.toFixed(1);
+    if (noBody) billStat.wokeBody++;
+  }
+  function billQueue(cv, amount, o) {
+    const e = cv._billWait;
+    if (e) {                              // already waiting: one bill for both blasts, the harder one's bearing
+      e.amount += amount; billStat.merged++;
+      if (o.sev > e.o.sev) { e.o.sev = o.sev; e.o.x = o.x; e.o.y = o.y; e.o.z = o.z; e.o.cause = o.cause; }
+      if (o.ignite > e.o.ignite) e.o.ignite = o.ignite;
+      if (o.byPlayer) e.o.byPlayer = true;
+      return;
+    }
+    const q = { cv: cv, amount: amount, o: { x: o.x, y: o.y, z: o.z, byPlayer: !!o.byPlayer, sev: o.sev, ignite: o.ignite, budget: _drainBudget, cause: o.cause } };
+    cv._billWait = q;
+    (cv._deferred ? billLate : billQ).push(q);
+    billStat.queued++;
+    billStat.pending = (billQ.length - billQi) + (billLate.length - billLi);
+    if (billStat.pending > billStat.maxPending) billStat.maxPending = billStat.pending;
+  }
+  function billDrain() {
+    if (billQi >= billQ.length && billLi >= billLate.length) return;
+    const t0 = performance.now();
+    let n = 0;
+    if (billFrame !== frameNo) { billFrame = frameNo; billSpent = 0; }     // (what this spends, a blast later in the frame does not spend again)
+    _drainBudget.n = Math.max(0, CAR_FUSE_CAP - carsCooking());
+    for (;;) {
+      if (n && performance.now() - t0 >= BILL_MS) break;
+      const q = billQi < billQ.length ? billQ[billQi++] : (billLi < billLate.length ? billLate[billLi++] : null);
+      if (!q) break;
+      const cv = q.cv;
+      cv._billWait = null;
+      // gone since the blast (burnt out, scrapped, streamed away): nothing to bill
+      if (cv.dead || cv._exploded || cv._husk || !cv.pos || !cv.group || !cv.group.parent) { billStat.dropped++; continue; }
+      billApply(cv, q.amount, q.o); billStat.late++; n++;
+    }
+    if (billQi >= billQ.length) { billQ.length = 0; billQi = 0; }
+    if (billLi >= billLate.length) { billLate.length = 0; billLi = 0; }
+    billStat.pending = (billQ.length - billQi) + (billLate.length - billLi);
+    const ms = performance.now() - t0;
+    if (ms > billStat.maxDrainMs) billStat.maxDrainMs = +ms.toFixed(1);
+  }
+  function billForget() {
+    for (let i = billQi; i < billQ.length; i++) billQ[i].cv._billWait = null;
+    for (let i = billLi; i < billLate.length; i++) billLate[i].cv._billWait = null;
+    billQ.length = billLate.length = 0; billQi = billLi = 0; billStat.pending = 0;
+  }
   function billCar(cv, blastId, amount, o) {
     if (!cv || cv.dead || cv._exploded || cv._husk || !cv.pos) return false;
     if (!CBZ.cityDamageCar) return false;
     if (blastId && cv._carBlastId === blastId) return false;     // already billed by this detonation
     if (blastId) cv._carBlastId = blastId;
-    carSweepDepth++;
-    try { billCarInner(cv, amount, o); }
-    finally { carSweepDepth--; if (carSweepDepth < 0) carSweepDepth = 0; }
+    if (CBZ.CONFIG.BLAST_CAR_PACE !== false) {
+      if (billFrame !== frameNo) { billFrame = frameNo; billSpent = 0; }
+      if (cv._billWait || cv._deferred || billSpent >= BILL_MS) { billQueue(cv, amount, o); return true; }
+    }
+    billApply(cv, amount, o); billStat.now++;
     return true;
   }
   // THE DEPTH LIVES ON billCar, not on the sweep, so BOTH entries are covered:
@@ -2075,7 +2185,9 @@
           // Counted, not refused — see CBZ.blastAudit().unrowed.
           if (!(opts && opts.ordnance) && unrowedBlasts < 1e9) unrowedBlasts++;
           const y = opts && opts.y != null ? opts.y : 1.0;
+          const tV = performance.now();
           carSweep(x, y, z, opts || {}, defRadius, pendingCarId || (++carBlastSeq));
+          stage("carSweep", tV);
         }
       } catch (e) { /* a coupling failure must never break the shared blast chain */ }
       return r;
@@ -2110,6 +2222,8 @@
     // fireball itself used.
     wrapCarBlast("cityExplosion", 6);
     wrapCarBlast("cityAirstrikeExplosion", 12);
+    // the cars the last blasts left waiting (see billCar); another world's cars are not billed here
+    if (billQ.length || billLate.length) { if (!CBZ.game || CBZ.game.mode === "city") billDrain(); else billForget(); }
     if (!waves.length && !nuclearFields.length && !rumble) return;
     const d = dt > 0.25 ? 0.25 : dt;      // spike-cap: a stalled frame must not teleport the front
     stepWaves(d);

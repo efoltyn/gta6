@@ -4408,7 +4408,9 @@
     let S = byGroup.get(D.grp);
     if (S && !S.disposed) return S;
     if (!start) return null;
+    const tM = performance.now();
     S = makeStruct(D, hint);
+    if (CBZ.impact && CBZ.impact.stage) CBZ.impact.stage("collapse.makeStruct", tM);   // a building's first hit: its shell woken (phone) + its chunk grid, all in the hit's frame
     S.gen = cutGen(S);
     owners.add(S.key);
     byGroup.set(D.grp, S);
