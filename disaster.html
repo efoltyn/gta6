@@ -419,7 +419,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the GLTF/DRACO/RGBE/3MF loaders, BufferGeometryUtils, the meshlet
      pipeline). Built by tools/three/build.mjs from tools/three/entry.js; the
      r128 build and its separate loader scripts are gone. -->
-<script src="src/vendor/three.r187.js?v=fire1102+nat3"></script>
+<script src="src/vendor/three.r187.js?v=warm1220"></script>
 <!-- real frustum culling for InstancedMesh pools (every camera, shadow pass included); must precede every InstancedMesh -->
 <script src="src/core/instcull.js?v=ph1122"></script>
 <!-- procedural backdrop terrain: noise (public-domain simplex/perlin) then
@@ -466,7 +466,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=r187a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=ph1122b+house1122r2-ph2+nat3+held1220"></script>
+<script src="src/core/citystream.js?v=ph1122b+house1122r2-ph2+nat3+held1220+impact1220+defer1220"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -867,7 +867,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/input.js?v=haskbd1014"></script>
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
 <script src="src/systems/camera.js?v=bedcam1209+ceil1210+duck1210"></script>
-<script src="src/systems/physics.js?v=winfall1203+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213"></script>
+<script src="src/systems/physics.js?v=winfall1203+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
@@ -1000,7 +1000,7 @@ document.body.appendChild(b);}}catch(e){}})();
      its world lazily, so the prison game above is untouched. Must load
      BEFORE loop.js so its frame-work is included in the sort. -->
 <script src="src/systems/fx.js?v=fire1102e"></script>
-<script src="src/systems/debris.js?v=r187a+dc1206b+marks1208+glass1213b+rubblecol1214+rubblephys1214"></script>
+<script src="src/systems/debris.js?v=warm1220"></script>
 <!-- REAL LIGHTNING. Registers a `lightning` row + FX composer on the impact
      bus, so a cloud-to-ground strike draws a forked channel with return
      strokes, ground flashover, steam and a burn scar instead of falling
@@ -1328,7 +1328,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
 <script src="src/city/army.js?v=inf1028f"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
-<script src="src/city/unitmodels.js?v=f35one1022"></script>
+<script src="src/city/unitmodels.js?v=warm1220"></script>
 <!-- STRATEGIC LAYER part 1 — hardened bunkers (Fort Brandt command shelter
      w/ the nuclear vault + mountain/desert finds). Landmass order 40: after
      the military island (22) and both biome height fields (30/31). -->
@@ -1453,7 +1453,7 @@ document.body.appendChild(b);}}catch(e){}})();
      fitted to the room) + spark streaks, and THE shared 3D noise atlas
      (CBZ.volNoise) that city/nukefx.js also marches. Before crashfx (its
      blasts and fires draw through it) and nukefx (reads the atlas). -->
-<script src="src/city/crashdeform.js?v=cardraws1020+glass1213b+rubblephys1214"></script>
+<script src="src/city/crashdeform.js?v=warm1220"></script>
 <script src="src/city/emergencykit.js?v=r187a"></script>
 <script src="src/city/fueltanker.js"></script>
 <script src="src/city/fuel_hazards.js?v=blasts1214"></script>
@@ -1464,7 +1464,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carlod.js?v=both1029"></script>
 <script src="src/city/vehicles.js?v=iphone1201b+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214"></script>
 <script src="src/city/carinstances.js?v=stick187+nat3"></script>
-<script src="src/city/playeraircraft.js?v=islesmem1029+assist1212+fences1213+aircol1214+rubblephys1214"></script>
+<script src="src/city/playeraircraft.js?v=islesmem1029+assist1212+fences1213+aircol1214+rubblephys1214+impact1220"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
      spec generator derives ~40 numbers from what already exists, taking the
      eye point from geometry the artists already placed (the modelled captain's
@@ -1567,7 +1567,7 @@ document.body.appendChild(b);}}catch(e){}})();
      building damage ledger (INTACT→SCARRED→WOUNDED→BURNING→CRITICAL→COLLAPSING→
      RUBBLE). nukefx + aircraftimpact register FX/consumers by name.
      MUST precede strategic.js, which now routes its B-2/nuke through the bus. -->
-<script src="src/systems/impactbus.js?v=strike1013m"></script>
+<script src="src/systems/impactbus.js?v=strike1013m+impact1220"></script>
 <!-- HOW BUILDINGS BREAK. The ONE structural model for every building in
      every game: the first hit cuts the building (lazily, in frame slices)
      along its own storey lines and window piers into chunks of its real
@@ -1579,7 +1579,7 @@ document.body.appendChild(b);}}catch(e){}})();
      skin on buildings that are still standing. Reverts: ?cfg_COLLAPSE_V2=0
      (callers fall back to their snap) · ?cfg_COLLAPSE_FRAGMENTS=0 (chunks
      turn to dust instead of pieces) · ?cfg_COLLAPSE_SKIN=0 (no wound dressing). -->
-<script src="src/city/collapse.js?v=memleak1029b-ph6+rubblecol1214+rubblephys1214+fix1214"></script>
+<script src="src/city/collapse.js?v=memleak1029b-ph6+rubblecol1214+rubblephys1214+fix1214+impact1220"></script>
 <script src="src/systems/strike.js?v=strike1013m"></script>
 <script src="src/city/structural.js?v=fx1029b+rubblephys1214"></script>
 <!-- CITY TORNADO: Rankine vortex, EF0-EF5, roof-first structural damage,
@@ -1588,7 +1588,7 @@ document.body.appendChild(b);}}catch(e){}})();
      was deleted and migrated onto this file — WITHOUT THIS TAG the survival
      tornado is a silent no-op. Only needs config.js; no other ordering. -->
 <script src="src/systems/tornado.js?v=fx1121+dc1206"></script>
-<script src="src/city/aircraftimpact.js?v=jetbound1022+rubblephys1214+fix1214"></script>
+<script src="src/city/aircraftimpact.js?v=jetbound1022+rubblephys1214+fix1214+impact1220"></script>
 <script src="src/city/metro_promote.js?v=mrg10200048+bld1122g+l3d3m"></script>
 <script src="src/city/house_metro.js?v=iphone1201+l3d3m"></script>
 <script src="src/city/metro_walkin.js?v=walkin1206b"></script>
@@ -2544,7 +2544,7 @@ document.body.appendChild(b);}}catch(e){}})();
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
 <script src="src/core/gfx.js?v=day1122+lazyint1220"></script>
-<script src="src/core/loop.js?v=order1209"></script>
+<script src="src/core/loop.js?v=warm1220"></script>
 <script src="src/main.js?v=sharkmode1"></script>
 </body>
 </html>

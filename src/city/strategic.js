@@ -3354,6 +3354,17 @@
   // beat instead of a mid-fight freeze (the fxwarm doctrine). The cloud
   // materials that used to be parked here left with the cloud — city/nukefx.js
   // owns that spectacle and its own prewarm now.
+  /* THE BOMBER is built when a sortie is called, so its programs (the bay
+     doors' two-sided skin, the inlet mouths that carry no normals, the wheel
+     wells) linked on the frame it first drew, over the target. Declared to
+     the warm-up instead (core/fxwarm.js, THE DECLARED WARM SETS): one is
+     built off-scene as soon as the unit file is on the page, for its
+     programs only. */
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({
+    id: "unit:b2_spirit", order: 72, upload: false,
+    ready: function () { const M = CBZ.milModels; return !!(CBZ.game && CBZ.game.mode === "city" && M && M.has && M.has("b2_spirit")); },
+    make: function () { const gp = makeB2({}); return gp ? [gp] : []; },
+  });
   let _warmed = false;
   CBZ.onAlways(1.1, function () {
     if (_warmed || !CBZ.scene) return;

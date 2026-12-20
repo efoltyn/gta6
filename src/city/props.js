@@ -1382,13 +1382,24 @@
     for (const sp of spans) geo.addGroup(sp[0], sp[1], sp[2]);
     return { geometry: geo, matrixWorld: new THREE.Matrix4(), material: mats };
   }
+  /* A BROKEN PROP'S BOXES LEAVE THE GRID IN PLACE (systems/physics.js
+     colliderRemoveMany: one pass of the array for all of them, and only the
+     cells they stood in are edited). This used to splice each one out
+     (an indexOf over the whole array apiece) and mark the grid dirty, so the
+     NEXT collider query (the next prop's debris being born, a few lines
+     on in the same blast) rebuilt the whole grid: up to BLAST_MAX_PROPS full
+     rebuilds of ~50k boxes inside one explosion, and one for every post a car
+     knocked over. Same array, same grid, same answers: tools/impact-scan-check.mjs. */
   function dropCols(b) {
     const cs = CBZ.colliders;
     if (!cs || !b.cols || !b.cols.length) return;
-    let hit = false;
-    for (const c of b.cols) { const i = c ? cs.indexOf(c) : -1; if (i >= 0) { cs.splice(i, 1); hit = true; } }
+    if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(b.cols);
+    else {
+      let hit = false;
+      for (const c of b.cols) { const i = c ? cs.indexOf(c) : -1; if (i >= 0) { cs.splice(i, 1); hit = true; } }
+      if (hit && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    }
     b.cols.length = 0;
-    if (hit && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }
   /* BREAK ONE PROP. at = impact point, dir = push (x,z; y lifts), f = the
      effective force at the prop (already over its need). Returns true when it

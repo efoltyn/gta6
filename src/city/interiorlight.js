@@ -469,6 +469,15 @@
     g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
     return g;
   }
+  /* The room behind a broken window is one instanced pool built by the first
+     pane that breaks: its program (an unlit instanced box with its own
+     distance cut) linked on that frame. Declared so it is built and linked
+     while the player stands at spawn (core/fxwarm.js, THE DECLARED WARM SETS). */
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({
+    id: "broken-window-rooms", order: 14,
+    ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && CBZ.scene); },
+    make: function () { return ensureRooms(null) ? [roomIM] : []; },
+  });
   function ensureRooms(parent) {
     if (roomIM) {
       if (!roomIM.parent) {
@@ -499,6 +508,7 @@
     roomIM.frustumCulled = false;
     roomIM.name = "cityBrokenWindowRooms";
     roomIM.userData.worldSpacePool = "cityBrokenWindowRooms";
+    roomIM.visible = false;          // (shown by its first room: an empty pool is still walked and bound)
     var host = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || (parent ? (identityHost(parent) || parent) : CBZ.scene);
     if (host && host.add) host.add(roomIM);
     return true;
@@ -577,6 +587,7 @@
       }
     }
     if (!ensureRooms(parent)) return null;
+    roomIM.visible = true;
     var y0 = (w.fy0 != null ? w.fy0 : w.y0 - 0.9) + 0.015, y1 = w.fy1 != null ? w.fy1 : w.y1 + 0.4;   // floor a hair over the slab: never coplanar
     var u0 = w.u0 - ROOM_SIDE, u1 = w.u1 + ROOM_SIDE;
     // a room already open on this storey of this face, touching this window: widen it
