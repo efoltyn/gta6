@@ -90,21 +90,49 @@
   // `!== false`, i.e. the bus. Git is the undo.)
 
   const I = (CBZ.impact = {});
-  /* WHERE A DETONATION'S FRAME WENT. Each stage of CBZ.detonate (and the car
-     sweep inside the composer) adds its milliseconds here: calls, total and
-     the worst single one, per stage. Read CBZ.impact.stageMs after a bombing
-     run to see which stage held the frame; CBZ.impact.stageReset() zeroes it.
-     (Five clock reads a blast.) */
+  /* WHERE A DETONATION'S FRAME WENT. Each stage of CBZ.detonate adds its
+     milliseconds here: calls, total and the worst single one, per stage. Read
+     CBZ.impact.stageMs after a bombing run to see which stage held the frame;
+     CBZ.impact.stageReset() zeroes it.
+
+     THE COMPOSER IS SPLIT. `composer` is the whole blast chain (the picture,
+     the props, the people, the glass and walls, the crater, the cars), and
+     that one number was 33 ms a blast on the phone profile. Its direct parts
+     are the `fx.*` stages (and `carSweep`), timed where they run:
+       fx.visual     the fireball, flash, sparks, clods (crashfx blastVisual)
+       fx.aftermath  scorch, grit, fires, the column (crashfx blastAftermath)
+       fx.props      street furniture breaking (props.js cityPropsBlast)
+       fx.damage     crowds, army, bodies, people (crashfx applyBlastDamage);
+                     its own parts are dmg.crowds / dmg.army / dmg.ragdoll /
+                     dmg.wake (far records made whole) / dmg.kills / dmg.pieces
+       fx.event      the world-state ledger and its listeners
+       fx.buildings  glass, a declared target, the wall (buildings.js
+                     blastBuildings); its parts are bld.glass / bld.target /
+                     bld.wall / bld.ledger
+       fx.crater     the hole in the ground (systems/craters.js); the shaft's
+                     parts are shaft.survey / shaft.build / shaft.clear /
+                     shaft.mask
+       carSweep      the cars in reach, billed
+     `composer.rest` is what is left of the composer when those are taken
+     out: every wrapper on the chain that has no timer of its own. So one
+     probe run names what still costs. Work a blast hands to later frames is
+     `later.*` (the queue below) and `glass.drain` (buildings.js).
+     (A clock read a stage; nothing else.) */
   const stageMs = {};
   I.stageMs = stageMs;
   I.stageReset = function () { for (const k in stageMs) delete stageMs[k]; };
-  function stage(name, t0) {
-    const ms = performance.now() - t0;
+  let kidMs = 0, compDepth = 0;          // the composer's timed parts, summed while one runs
+  function stageAdd(name, ms) {
     const e = stageMs[name] || (stageMs[name] = { n: 0, ms: 0, max: 0 });
     e.n++; e.ms = +(e.ms + ms).toFixed(2); if (ms > e.max) e.max = +ms.toFixed(1);
+  }
+  function stage(name, t0) {
+    const ms = performance.now() - t0;
+    stageAdd(name, ms);
+    if (compDepth > 0 && (name === "carSweep" || (name.charCodeAt(0) === 102 && name.charCodeAt(1) === 120 && name.charCodeAt(2) === 46))) kidMs += ms;   // "fx."
     return ms;
   }
-  I.stage = stage;                       // (the aircraft strike and the collapse engine's first cut of a building add theirs)
+  I.stage = stage;                       // (crashfx, buildings, props, craters, the shaft, the aircraft strike and the collapse engine add theirs)
 
   // Re-entrancy depths (not booleans — blasts nest, and a boolean would be
   // cleared by the inner one). See the BLAST SCOPE block further down for the
@@ -797,10 +825,13 @@
     // when several detonations coexist.
     fxOpts._carBlastId = opts._carBlastId;
     busDepth++;
+    const kid0 = kidMs; kidMs = 0; compDepth++;
     const tC = performance.now();
     try { composer(x, y, z, row, fxOpts); } catch (e) {}
-    finally { busDepth--; if (busDepth < 0) busDepth = 0; pendingCarId = 0; }
-    stage("composer", tC);
+    finally { busDepth--; if (busDepth < 0) busDepth = 0; pendingCarId = 0; compDepth--; if (compDepth < 0) compDepth = 0; }
+    const cMs = stage("composer", tC);
+    stageAdd("composer.rest", Math.max(0, cMs - kidMs));
+    kidMs = compDepth > 0 ? kid0 + cMs : 0;   // (a detonation inside a blast is a part of that blast)
 
     // ---- 2) FEEL. Shake / rumble / flash, scaled by camera distance so a
     //        strike across the map rumbles instead of slapping the lens. The
@@ -2056,6 +2087,56 @@
     for (let i = billLi; i < billLate.length; i++) billLate[i].cv._billWait = null;
     billQ.length = billLate.length = 0; billQi = billLi = 0; billStat.pending = 0;
   }
+  /* WHAT A BLAST LEAVES TO THE NEXT FRAMES (CBZ.impact.later).
+     A blast's own frame draws the flash and settles who it hurt. What it
+     BUILDS is not owed in that frame: the hole in the ground (a shaft's wall,
+     rim and dish are five new geometries and a sweep of the scene), the street
+     furniture breaking into pieces, the far people it reaches being made
+     whole to die. Each of those hands its work here as a named job and the
+     tick below runs them in order under WORK_MS a frame, always at least one,
+     so a stick of thirty bombs is thirty frames of one hole each instead of
+     one frame of five. Nothing is skipped: the same holes, pieces and deaths,
+     a frame or a few later, behind the fireball that is already on screen.
+     Each consumer has its own flag (BLAST_CRATER_PACE, BLAST_PROP_PACE,
+     BLAST_RECORD_PACE); with a flag off its work runs in the blast's frame as
+     before. later() answers false when the job must run now (another world:
+     its lists are not this tick's to hold). CBZ.impact.work counts. */
+  const WORK_MS = CBZ.isMobileDevice ? 3 : 8;
+  const laterQ = [];
+  let laterQi = 0;
+  const workStat = { queued: 0, ran: 0, dropped: 0, pending: 0, maxPending: 0, maxJobMs: 0, maxJob: "", maxDrainMs: 0 };
+  I.work = workStat;
+  I.later = function (name, fn) {
+    if (typeof fn !== "function") return false;
+    if (CBZ.game && CBZ.game.mode !== "city") return false;
+    laterQ.push(name, fn);
+    workStat.queued++;
+    workStat.pending = (laterQ.length - laterQi) >> 1;
+    if (workStat.pending > workStat.maxPending) workStat.maxPending = workStat.pending;
+    return true;
+  };
+  function laterDrain() {
+    const t0 = performance.now();
+    let n = 0;
+    while (laterQi < laterQ.length) {
+      if (n && performance.now() - t0 >= WORK_MS) break;
+      const name = laterQ[laterQi], fn = laterQ[laterQi + 1];
+      laterQ[laterQi] = laterQ[laterQi + 1] = null; laterQi += 2;
+      const tj = performance.now();
+      try { fn(); } catch (e) { /* a job never breaks the tick */ }
+      const ms = stage("later." + name, tj);
+      if (ms > workStat.maxJobMs) { workStat.maxJobMs = +ms.toFixed(1); workStat.maxJob = name; }
+      workStat.ran++; n++;
+    }
+    if (laterQi >= laterQ.length) { laterQ.length = 0; laterQi = 0; }
+    workStat.pending = (laterQ.length - laterQi) >> 1;
+    const ms = performance.now() - t0;
+    if (ms > workStat.maxDrainMs) workStat.maxDrainMs = +ms.toFixed(1);
+  }
+  function laterForget() {
+    workStat.dropped += (laterQ.length - laterQi) >> 1;
+    laterQ.length = 0; laterQi = 0; workStat.pending = 0;
+  }
   function billCar(cv, blastId, amount, o) {
     if (!cv || cv.dead || cv._exploded || cv._husk || !cv.pos) return false;
     if (!CBZ.cityDamageCar) return false;
@@ -2224,6 +2305,8 @@
     wrapCarBlast("cityAirstrikeExplosion", 12);
     // the cars the last blasts left waiting (see billCar); another world's cars are not billed here
     if (billQ.length || billLate.length) { if (!CBZ.game || CBZ.game.mode === "city") billDrain(); else billForget(); }
+    // the work the last blasts left for later frames (see CBZ.impact.later)
+    if (laterQ.length) { if (!CBZ.game || CBZ.game.mode === "city") laterDrain(); else laterForget(); }
     if (!waves.length && !nuclearFields.length && !rumble) return;
     const d = dt > 0.25 ? 0.25 : dt;      // spike-cap: a stalled frame must not teleport the front
     stepWaves(d);

@@ -169,6 +169,7 @@
      wraps them for structural damage: idempotent, additive, and covering BOTH
      the ground blast and the air blast, because it was the air blast (planes,
      the B-2, airstrikes) that this exists for. ---- */
+  if (CBZ.CONFIG.BLAST_CRATER_PACE == null) CBZ.CONFIG.BLAST_CRATER_PACE = true;
   function wrap(name) {
     const orig = CBZ[name];
     if (typeof orig !== "function" || orig._craterWrapped) return false;
@@ -192,8 +193,23 @@
               const cr = L.craterR(W);
               co = cr >= 1.5 ? { force: true, r: Math.min(18, cr), depth: Math.min(6, cr * 0.45) } : null;
             }
-            const dug = co ? CBZ.groundCrater(x, z, co) : null;
-            CBZ.craterPenetrate(x, z, +o.power || 0, dug ? dug.r : null);
+            /* THE HOLE IS DUG A FRAME AFTER THE BLAST THAT MADE IT. Digging
+               is a survey of the rim, eight meshes built, a walk of the
+               whole scene and a ground-mask sync; in the blast's own frame
+               it sat on top of the explosion, and a stick of ten bombs dug
+               ten in a row. As a job on the ordnance bus's queue
+               (systems/impactbus.js CBZ.impact.later) the fireball is on
+               screen first and the holes open one a frame behind it.
+               CONFIG.BLAST_CRATER_PACE = false digs inside the blast. */
+            const power = +o.power || 0;
+            const dig = function () {
+              const t0 = performance.now();
+              const dug = co ? CBZ.groundCrater(x, z, co) : null;
+              CBZ.craterPenetrate(x, z, power, dug ? dug.r : null);
+              if (CBZ.impact && CBZ.impact.stage) CBZ.impact.stage("fx.crater", t0);
+            };
+            const Bus = CBZ.impact;
+            if (!(CBZ.CONFIG.BLAST_CRATER_PACE !== false && Bus && Bus.later && Bus.later("crater", dig))) dig();
           }
         }
       } catch (e) {}
