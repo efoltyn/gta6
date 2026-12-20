@@ -1250,7 +1250,14 @@
   /* ======================================================================
      RAISE — the whole plan into host.root.
   ====================================================================== */
-  function raise(P, host) {
+  /* THE SAME RAISE, A PIECE AT A TIME. raiseSteps is a generator over the
+     one sequence there is: the ground skin, the field lights, each entry of
+     P.build (one structure), the HESCO runs, the merge. It yields after each
+     piece (the value names it), so a host that streams a base in (city/
+     island_military.js, one piece a frame through core/citystream.js) never
+     carries the whole raise in one frame: Fort Brandt's was most of a 453 to
+     628 ms frame on the phone profile. raise() runs it to the end. */
+  function* raiseSteps(P, host) {
     const THREE = T();
     const K = { root: host.root, plan: P, out: { hangars: [], towers: [], tower: null, buildings: {} } };
     if (host.ground !== false && typeof document !== "undefined") {
@@ -1266,10 +1273,13 @@
       plane.name = host.groundName || "base-surface";
       K.root.add(plane);
       K.out.ground = plane;
+      yield "ground";
     }
     fieldLights(K, host, P);
+    yield "lights";
     const runs = P.hesco.slice();
-    P.build.forEach(function (b) {
+    for (let i = 0; i < P.build.length; i++) {
+      const b = P.build[i];
       try {
         switch (b.kind) {
           case "hangar": K.out.hangars.push({ b: b, g: hangar(K, host, b) }); break;
@@ -1299,10 +1309,18 @@
           }
         }
       } catch (e) { if (G.console) console.warn("[basekit] " + b.kind + " " + b.id + " failed:", e); }
-    });
+      if (b.kind !== "revetment") yield b.kind + ":" + (b.id || i);      // (a revetment only lists its runs: no work to hand over)
+    }
     hescoRuns(K, host, runs);
+    yield "hesco";
     if (host.merge !== false) K.out.drawCalls = mergeStatic(K.root, K.out.ground);
     return K.out;
+  }
+  function raise(P, host) {
+    const it = raiseSteps(P, host);
+    let r = it.next();
+    while (!r.done) r = it.next();
+    return r.value;
   }
   /* ONE MESH PER MATERIAL FOR THE WHOLE BASE. Every structure flushed its own
      few meshes; a base is one place, seen whole or not at all, so its static
@@ -1330,6 +1348,7 @@
   }
   CBZ.baseKit.mergeStatic = mergeStatic;
   CBZ.baseKit.raise = raise;
+  CBZ.baseKit.raiseSteps = raiseSteps;
   CBZ.baseKit.revetmentRuns = revetmentRuns;
 
   if (typeof module !== "undefined" && module.exports) module.exports = { basePlan: basePlan, auditPlan: auditPlan, taxiPath: taxiPath };

@@ -682,6 +682,209 @@
   }
 
   // ========================================================================
+  //   THE GARRISON — live soldiers via cityMakePed: armed, olive patrol cap
+  //   (the peds.js "soldier" job paints the cap). The city ped brain drives
+  //   their roaming; because the region is registered as walkable,
+  //   clampToCity keeps them inside the wire. A few are STATIONED idle at
+  //   posts (gate, parade) by parking their target on the spot.
+  //
+  //   THE BUILDER AUTHORS WHO STANDS WHERE; THIS TICK STANDS THEM THERE.
+  //   The troops, their specs, the respawn cursor and the tick that drives
+  //   them all lived inside the builder: one more tick was registered every
+  //   time the base was built, each holding the troops of ITS build. On a
+  //   phone the base is a stream job (core/citystream.js) that is freed and
+  //   built again (the pilot start, then a five-star air response: twice in
+  //   one bombing run), and every freed build's tick found none of its men
+  //   on the roster, took that for a cleared city and stood all 44 up again
+  //   on a base that was no longer there, where nothing would ever take them
+  //   away. One tick now, one garrison, and it leaves when the base does:
+  //   STANDING holds a token for the build that stands, on a list the
+  //   streamer empties when it frees the job (CBZ.streamBus).
+  // ========================================================================
+  if (CBZ.CONFIG && CBZ.CONFIG.FORT_TROOP_PACE == null) CBZ.CONFIG.FORT_TROOP_PACE = true;
+  const GAR = { root: null, troops: [], specs: [], next: -1, token: null };
+  const STANDING = [];
+  if (CBZ.streamBus) CBZ.streamBus(STANDING, "fortBrandtStanding");
+  function fortStands() { return !!GAR.token && STANDING.indexOf(GAR.token) >= 0; }
+  function spawnTrooper(spec) {
+    if (!CBZ.cityMakePed) return null;
+    const root = GAR.root, opts = spec.opts || {};
+    const actorOpts = Object.assign({
+      job: "soldier", kind: "civilian", armed: true, weapon: "AK-47",
+      aggr: 0.45, hp: 140,
+    }, opts);
+    const p = CBZ.npcLife
+      ? CBZ.npcLife.spawnCity(spec.profile || "militarySoldier", { x: spec.x, z: spec.z, parent: root, rng: rng }, actorOpts)
+      : CBZ.cityMakePed(spec.x, spec.z, rng, actorOpts);
+    if (p && !CBZ.npcLife) { root.add(p.group); CBZ.cityPeds.push(p); }
+    if (p) {
+      p.organization = "military";
+      p.organizationLoyalty = 100;
+      GAR.troops.push(p);
+      if (spec.setup) spec.setup(p);
+    }
+    return p;
+  }
+  // the next `budget` men of the roster take their places
+  function garrisonSpawn(budget) {
+    let n = 0;
+    while (GAR.next >= 0 && GAR.next < GAR.specs.length && n < budget) { spawnTrooper(GAR.specs[GAR.next++]); n++; }
+    if (GAR.next >= GAR.specs.length) GAR.next = -1;
+    return n;
+  }
+  // the base is gone (its stream job was freed): so are its men. One seated
+  // in an airframe that is up is aircraft.js's until he lands.
+  function garrisonLeave() {
+    const T = GAR.troops;
+    for (let i = 0; i < T.length; i++) {
+      const t = T[i];
+      if (!t || (t._milPilot && t._npcAttached)) continue;
+      if (CBZ.cityDespawnPed) { try { CBZ.cityDespawnPed(t); } catch (e) {} }
+    }
+    garrisonWork.left += T.length;
+    T.length = 0; GAR.specs = []; GAR.next = -1; GAR.token = null;
+  }
+  const garrisonWork = { spawned: 0, left: 0, ticks: 0 };
+  function garrisonTick(dt) {
+    const g = window.CBZ.game || window.g;
+    if (g && g.mode !== "city") return;
+    if (!GAR.token) return;
+    if (!fortStands()) { garrisonLeave(); return; }
+    const troops = GAR.troops;
+    // clearCityPeds removes the bodies but the authored formation persists.
+    // Detect that reset boundary and stand the SAME specs up again.
+    if (troops.length && GAR.specs.length) {
+      const roster = CBZ.cityPeds || [];
+      let live = false;
+      for (let i = 0; i < troops.length && !live; i++) live = roster.indexOf(troops[i]) >= 0;
+      if (!live) { troops.length = 0; GAR.next = 0; }
+    }
+    // one man a frame (it was two: a soldier is a whole character and his
+    // kit, and the frame that stands two up pays for both).
+    // CONFIG.FORT_TROOP_PACE = false is two again.
+    if (!CBZ.citySpawnDraining && GAR.next >= 0) garrisonWork.spawned += garrisonSpawn(CBZ.CONFIG && CBZ.CONFIG.FORT_TROOP_PACE === false ? 2 : 1);
+    garrisonWork.ticks++;
+    for (let i = 0; i < troops.length; i++) {
+      const t = troops[i];
+      if (!t || t.dead) continue;
+      // AIRCREW: a soldier flying one of this base's aircraft is off the
+      // parade tick. He used to be force-HIDDEN every frame, which was
+      // correct while the "crew" was an invisible bookkeeping entry — but
+      // aircraft.js now SEATS these bodies in the airframe (npclife anchor,
+      // visible through the canopy, shootable). An attached rig owns its own
+      // visibility (attach() shows it, peds.js re-applies distance LOD), so
+      // hiding it here would erase the crew the owner asked for. Only an
+      // UNSEATED aircrew — the legacy bookkeeping case — still hides.
+      if (t._milPilot) {
+        // HE IS RUNNING TO THE AIRCRAFT, NOT SITTING IN IT.
+        // city/aircraft.js's AIR_CREW_BOARD beat claims a man BEFORE he has
+        // crossed the apron (that is the whole point: the owner wants to
+        // SEE the scramble), and the two lines below — speed 0, and hide
+        // any unseated aircrew — would have made him an invisible statue
+        // for the entire walk. `_milBoarding` is set only for that window
+        // and cleared the moment he is in the seat or the sortie is given
+        // up, after which everything here behaves exactly as it did.
+        if (t._milBoarding) continue;
+        t.speed = 0;
+        if (!t._npcAttached) t.group.visible = false;
+        else {
+          // SEATED AIRCREW carry their own render LOD here, because the
+          // `continue` below skips every other visibility pass they would
+          // normally get — without it three character rigs draw from any
+          // distance forever. 120 m is past peds.js's 95 m street cutoff on
+          // purpose: these bodies are ~95 m UP, and the slant range to a
+          // gunship overhead is most of that budget.
+          const PL = CBZ.player;
+          t.group.visible = !PL || !PL.pos ? true
+            : ((t.pos.x - PL.pos.x) * (t.pos.x - PL.pos.x) +
+               (t.pos.y - (PL.pos.y || 0)) * (t.pos.y - (PL.pos.y || 0)) +
+               (t.pos.z - PL.pos.z) * (t.pos.z - PL.pos.z)) < 120 * 120;
+        }
+        continue;
+      }
+      const combat = !!(t.rage || t.npcWanted || t.state === "fight" || t.state === "flee" || t.state === "shoot");
+      if (combat) { t.pause = 0; t.activityState = t.state; continue; }
+      if (t._stationed) {
+        // THE SHARED BRAIN OWNS THE NON-DRILL POSTS. A body carrying a
+        // garrison.js record gets the full stationed arc there (scare,
+        // abandon, return, the order gate, combatIQ posture with a leash)
+        // and this loop must not fight it for the same transform. The DRILL
+        // ranks keep the branch below on purpose: the salute beat and the
+        // 0.4 m parade tolerance are this file's own choreography, and
+        // handing them to a generic sentry brain would delete them.
+        if (t._post && !t._drill && CBZ.cityPostTick) { CBZ.cityPostTick(t, dt); continue; }
+        const dx = t._stationed.x - t.pos.x, dz = t._stationed.z - t.pos.z;
+        const postRadius2 = t._drill ? 0.16 : 9;
+        if (dx * dx + dz * dz > postRadius2) {          // wandered/shoved off post
+          if (t.target && t.target.set) t.target.set(t._stationed.x, 0, t._stationed.z);
+          t.state = "walk"; t.pause = 0; t.activityState = "return-to-post";
+        } else {
+          t.state = "idle"; t.pause = Math.max(t.pause, 2);
+          t.group.rotation.y = CBZ.lerpAngle ? CBZ.lerpAngle(t.group.rotation.y, t._stationed.yaw || 0, 0.14) : (t._stationed.yaw || 0);
+          t.activityState = t._drill ? "drill" : "stand";
+          // One rank at a time moves through a short inspection/salute
+          // beat. The rest remain at attention; legs never run in place.
+          if (t._drill && t.char && t.char.parts) {
+            t._drill.phase += (dt || 0) * 0.75;
+            const salute = ((t._drill.phase + t._drill.row * 0.7) % 6) < 1.2;
+            const ra = t.char.parts.ra, la = t.char.parts.la;
+            if (ra) { ra.rotation.x = salute ? -1.45 : 0; ra.rotation.z = salute ? -0.28 : 0; }
+            if (la) { la.rotation.x = 0; la.rotation.z = 0; }
+          }
+        }
+      }
+    }
+
+    // ================================================================
+    //  THE ORDER NOBODY COULD OBEY — DELETED 2026-08-09.
+    //
+    //  What stood here handed up to eight riflemen `rage = playerActor`
+    //  the moment the meter hit 5★, wherever the player was. MEASURED
+    //  (seed 90210, 5★ pinned, live world): the base centre is 1520 m west
+    //  and 480 m north of the arena centre, the nearest trooper starts
+    //  1332 m from the city, and `combat_iq.posture` — the only thing
+    //  steering a body in state "fight" — is LOCAL tactical positioning
+    //  that explicitly nulls `ped.path`. There is no route across the sea.
+    //  After twenty seconds: nine men ordered, nearest still 1086 m away,
+    //  ZERO on the causeway, three grinding against the east wire, one had
+    //  moved 1.1 m. After eighty seconds the gunship had flown out,
+    //  orbited and come home and both fighters were on final — and not one
+    //  rifleman had left the island.
+    //
+    //  An order that cannot be obeyed does not read as an order. It reads
+    //  as stupidity, which is exactly the word the owner used.
+    //
+    //  city/fortresponse.js owns the answer now, and it is the honest one:
+    //  trouble ON the reservation is converged on and fought; a manhunt a
+    //  kilometre away puts the base on STAND-TO (the wire manned, weapons
+    //  out) and lets the air response — whose crews now RUN to their
+    //  airframes, city/aircraft.js AIR_CREW_BOARD — prosecute it. Getting
+    //  infantry off the island needs a road convoy down the causeway; that
+    //  is declared, unimplemented and named in fortresponse.js's header
+    //  and in `CBZ.fortAudit().convoy`, not quietly faked here.
+    //
+    //  `_milResponding` is still CLEARED below, and deliberately: a body
+    //  carrying it from a save, a hot-reload or an older build must be let
+    //  go rather than left holding a target forever.
+    // ================================================================
+    const playerActor = CBZ.city && CBZ.city.playerActor;
+    for (let i = 0; i < troops.length; i++) {
+      const t = troops[i];
+      if (!t || !t._milResponding) continue;
+      t._milResponding = false;
+      if (t.rage === playerActor) t.rage = null;
+      if (t.targetActor === playerActor) t.targetActor = null;
+      if (!t.dead) { t.state = t._stationed ? "walk" : "idle"; t.pause = 0; }
+    }
+  }
+  // registered ONCE, with the file (never by a build)
+  if (CBZ.onUpdate) CBZ.onUpdate(38.7, garrisonTick);
+  // the roster as it stands: authored, standing, still to stand, and how many left with a freed base
+  CBZ.fortBrandtGarrison = function () {
+    return { stands: fortStands(), authored: GAR.specs.length, standing: GAR.troops.length, toStand: GAR.next < 0 ? 0 : GAR.specs.length - GAR.next, spawned: garrisonWork.spawned, left: garrisonWork.left };
+  };
+
+  // ========================================================================
   //   MAIN BUILDER
   // ========================================================================
   // GUARDED, because a page may want the hardware without the archipelago.
@@ -690,7 +893,17 @@
   // unguarded, a missing addLandmass throws at LOAD and takes the model
   // factories above down with it — the module is lost for the sake of a
   // registration nobody asked for.
-  if (CBZ.addLandmass) CBZ.addLandmass(function (city) {
+  /* THE BUILD IS A SEQUENCE, AND IT CAN STOP BETWEEN ANY TWO PIECES.
+     fortSteps is the builder as a generator: the wire, the gate road, then
+     world/basekit.js's raise piece by piece (the ground skin, the lights,
+     one structure per plan entry, the HESCO, the merge), then one building's
+     fit-out at a time, then the records. It yields after each (the value
+     names the piece). Run to the end (fortBuild: the world build, a tool, a
+     desktop) it is the build it always was. A phone streams the base in
+     (core/citystream.js runs a builder that publishes `steps` one piece a
+     frame, held out of the scene until it is whole): the whole build was one
+     frame of 453 to 628 ms, 0.6 s after a nuke raised five stars. */
+  function* fortSteps(city, whole) {
     const root = city.root || (CBZ.scene);
 
     // a city rebuild re-runs this whole builder → fresh prop groups. Clear the
@@ -712,7 +925,9 @@
     // player comes near, comes long after that late pass: roadrules.js runs
     // a step handed to it then at once, the roads being final.)
     if (!(CBZ.roadGapAfterRoads && CBZ.roadGapAfterRoads(function () { buildFence(root); }))) buildFence(root);
+    yield "fence";
     const cw = buildCauseway(root);
+    yield "causeway";
 
     /* ======================================================================
        THE BASE, LAID OUT. world/basekit.js plans it (the one base planner:
@@ -762,7 +977,8 @@
         } catch (e) { return null; }
       },
     };
-    const KIT = (CBZ.baseKit && CBZ.baseKit.raise && PLAN) ? CBZ.baseKit.raise(PLAN, host) : { towers: [], hangars: [], buildings: {} };
+    const KIT = (CBZ.baseKit && CBZ.baseKit.raiseSteps && PLAN) ? yield* CBZ.baseKit.raiseSteps(PLAN, host) : { towers: [], hangars: [], buildings: {} };
+    yield "merge";
     if (KIT.ground) {
       const gnd = KIT.ground;
       gnd.userData.terrain = true; gnd.userData.worldSurface = true;
@@ -775,21 +991,30 @@
     // the ops block, the guardhouse desk, the tower cab and the hangars' kit.
     // Every shell was an empty hall before.
     if (CBZ.baseFitout && PLAN) {
-      Object.keys(KIT.buildings || {}).forEach(function (id) { if (KIT.buildings[id]) CBZ.baseFitout.shell(KIT.buildings[id], id); });
+      const ids = Object.keys(KIT.buildings || {});
+      for (let i = 0; i < ids.length; i++) {
+        const id = ids[i];
+        if (!KIT.buildings[id]) continue;
+        CBZ.baseFitout.shell(KIT.buildings[id], id);
+        yield "fit:" + id;
+      }
       const toW = function (x, z) { return { x: CEN_X + x, y: 0, z: CEN_Z + z }; };
-      PLAN.build.forEach(function (b) {
+      for (let i = 0; i < PLAN.build.length; i++) {
+        const b = PLAN.build[i];
         if (b.kind === "tower") {
           // world/basekit.js tower(): the cab it built (its floor, the stair's well in it)
           const cab = KIT.tower && KIT.tower.cab;
-          if (cab) CBZ.baseFitout.towerCab(BASE, toW, cab.x, cab.y, cab.z, cab.r, cab.well);
+          if (!cab) continue;
+          CBZ.baseFitout.towerCab(BASE, toW, cab.x, cab.y, cab.z, cab.r, cab.well);
         } else if (b.kind === "shed") {
           const sg = new THREE.Group(); sg.position.set(b.x, 0, b.z); sg.rotation.y = b.yaw || 0; BASE.add(sg);
           CBZ.baseFitout.shed(sg, function (x, z) { return { x: CEN_X + b.x + x, y: 0, z: CEN_Z + b.z + z }; }, b.w - 0.6, b.d);
         } else if (b.kind === "hangar") {
           const hg = new THREE.Group(); hg.position.set(b.x, 0, b.z); hg.rotation.y = b.yaw || 0; BASE.add(hg);
           CBZ.baseFitout.hangar(hg, function (x, z) { return { x: CEN_X + b.x + x, y: 0, z: CEN_Z + b.z + z }; }, b.w - 1, b.d - 1, b.x);
-        }
-      });
+        } else continue;
+        yield "fit:" + b.kind + ":" + (b.id || i);
+      }
     }
     // the crash-rescue station's engines, in their bays (the parked-car system
     // is ready only once the city runs, so they are parked on the first tick)
@@ -856,6 +1081,7 @@
       CBZ.baseKit.sandbags({ root: BASE }, host, PLAN.hx - 26, -19);
       if (PLAN.anchors.northGate) CBZ.baseKit.sandbags({ root: BASE }, host, PLAN.anchors.northGate.x - 14, -PLAN.hz + 10);
     }
+    yield "stands";
 
     // ---- PARADE GROUND — anchors are filled by real troops below ----
     const parW = PLAN ? W(PLAN.anchors.parade) : { x: CEN_X - 110, z: CEN_Z - 46 };
@@ -864,60 +1090,33 @@
     const mpW = PLAN ? W(PLAN.anchors.motorPool) : { x: CEN_X + 140, z: CEN_Z - 56 };
 
     // ========================================================================
-    //   TROOPS — live soldiers via cityMakePed: armed, olive patrol cap (the
-    //   peds.js "soldier" job paints the cap). The city ped brain drives their
-    //   roaming; because this region is registered as walkable, clampToCity
-    //   keeps them inside the wire. A few are STATIONED idle at posts (gate,
-    //   towers) by parking their target on the spot and idling them.
+    //   THE ROSTER: who stands where (THE GARRISON, above, stands them there).
+    //   Authored here in the order they take their places: the first two of
+    //   the parade (the post is established), the gate, the patrols, then the
+    //   rest of the parade rank by rank.
     // ========================================================================
-    const troops = [], troopSpecs = [];
-    CBZ.cityMilitaryPersonnel = troops;
-    let troopRespawn = -1;
-    function spawnTrooper(spec) {
-      if (!CBZ.cityMakePed) return null;
-      const opts = spec.opts || {};
-      const actorOpts = Object.assign({
-        job: "soldier", kind: "civilian", armed: true, weapon: "AK-47",
-        aggr: 0.45, hp: 140,
-      }, opts);
-      const p = CBZ.npcLife
-        ? CBZ.npcLife.spawnCity(spec.profile || "militarySoldier", { x: spec.x, z: spec.z, parent: root, rng: rng }, actorOpts)
-        : CBZ.cityMakePed(spec.x, spec.z, rng, actorOpts);
-      if (p && !CBZ.npcLife) { root.add(p.group); CBZ.cityPeds.push(p); }
-      if (p) {
-        p.organization = "military";
-        p.organizationLoyalty = 100;
-        troops.push(p);
-        if (spec.setup) spec.setup(p);
-      }
-      return p;
-    }
-    function trooper(x, z, opts, profile, setup) {
-      const spec = { x: x, z: z, opts: opts || {}, profile: profile || "militarySoldier", setup: setup || null };
-      troopSpecs.push(spec);
-      return spawnTrooper(spec);
-    }
-    // Every former proxy slot is now an ordinary live soldier. The formation
+    if (GAR.token) { const k = STANDING.indexOf(GAR.token); if (k >= 0) STANDING.splice(k, 1); }
+    GAR.root = root; GAR.troops = []; GAR.specs = []; GAR.next = -1;
+    GAR.token = { build: FLEET.gen };
+    STANDING.push(GAR.token);
+    CBZ.cityMilitaryPersonnel = GAR.troops;
+    const trooper = function (x, z, opts, profile, setup) {
+      GAR.specs.push({ x: x, z: z, opts: opts || {}, profile: profile || "militarySoldier", setup: setup || null });
+    };
+    // Every former proxy slot is an ordinary live soldier. The formation
     // metadata controls only the post/drill; normal ped combat and damage can
     // interrupt it, after which a survivor returns to the same reusable anchor.
-    let paradeCursor = 0;
-    function fillParade(budget) {
-      let made = 0;
-      while (paradeCursor < paradeAnchors.length && made < budget) {
-        const i = paradeCursor++, a = paradeAnchors[i];
-        const p = trooper(a.x, a.z, { aggr: 0.35 }, "militaryDrill", function (p) {
-          p.group.rotation.y = a.yaw;
-          p.state = "idle"; p.pause = 2;
-          p._stationed = { x: a.x, z: a.z, yaw: a.yaw };
-          p._drill = { index: i, row: a.row, column: a.column, phase: (i % 8) * 0.35 };
-          p.activityState = "stand";
-        });
-        if (!p) continue;
-        made++;
-      }
-      return made;
-    }
-    fillParade(2);                       // establish the post; finish incrementally
+    const drill = function (i) {
+      const a = paradeAnchors[i];
+      trooper(a.x, a.z, { aggr: 0.35 }, "militaryDrill", function (p) {
+        p.group.rotation.y = a.yaw;
+        p.state = "idle"; p.pause = 2;
+        p._stationed = { x: a.x, z: a.z, yaw: a.yaw };
+        p._drill = { index: i, row: a.row, column: a.column, phase: (i % 8) * 0.35 };
+        p.activityState = "stand";
+      });
+    };
+    drill(0); drill(1);
     // GATE GUARDS — the fourth "a body is stationed here" record shape in this
     // repo (`_stationed`), and the one this file authored for itself. It now
     // ALSO declares the shared post (city/garrison.js), which is what buys the
@@ -966,143 +1165,8 @@
       const pts = CBZ.cityScatterInRegion(reg, 10, rng, 24);
       pts.forEach(function (pt) { trooper(pt.x, pt.z); });
     }
-
-    // light patrol nudge: stationed guards drift back to their post if shoved.
-    if (CBZ.onUpdate) {
-      CBZ.onUpdate(38.7, function (dt) {
-        const g = window.CBZ.game || window.g;
-        if (g && g.mode !== "city") return;
-        // clearCityPeds removes the bodies but the authored formation persists.
-        // Detect that reset boundary and refill the SAME specs incrementally;
-        // the updater is registered once with this landmass, so it never stacks.
-        const roster = CBZ.cityPeds || [];
-        let liveOwned = 0;
-        for (let i = 0; i < troops.length; i++) if (roster.indexOf(troops[i]) >= 0) liveOwned++;
-        if (troops.length && liveOwned === 0 && troopSpecs.length) { troops.length = 0; troopRespawn = 0; }
-        if (!CBZ.citySpawnDraining && troopRespawn >= 0) {
-          let budget = 2;
-          while (troopRespawn < troopSpecs.length && budget-- > 0) spawnTrooper(troopSpecs[troopRespawn++]);
-          if (troopRespawn >= troopSpecs.length) troopRespawn = -1;
-        }
-        // Finish replaying the already-authored specs before authoring the
-        // remaining parade rows. Otherwise a reset during incremental build
-        // lets the replay cursor chase newly appended specs and spawn each new
-        // drill soldier twice.
-        if (!CBZ.citySpawnDraining && troopRespawn < 0 && paradeCursor < paradeAnchors.length) fillParade(2);
-        for (let i = 0; i < troops.length; i++) {
-          const t = troops[i];
-          if (!t || t.dead) continue;
-          // AIRCREW: a soldier flying one of this base's aircraft is off the
-          // parade tick. He used to be force-HIDDEN every frame, which was
-          // correct while the "crew" was an invisible bookkeeping entry — but
-          // aircraft.js now SEATS these bodies in the airframe (npclife anchor,
-          // visible through the canopy, shootable). An attached rig owns its own
-          // visibility (attach() shows it, peds.js re-applies distance LOD), so
-          // hiding it here would erase the crew the owner asked for. Only an
-          // UNSEATED aircrew — the legacy bookkeeping case — still hides.
-          if (t._milPilot) {
-            // HE IS RUNNING TO THE AIRCRAFT, NOT SITTING IN IT.
-            // city/aircraft.js's AIR_CREW_BOARD beat claims a man BEFORE he has
-            // crossed the apron (that is the whole point: the owner wants to
-            // SEE the scramble), and the two lines below — speed 0, and hide
-            // any unseated aircrew — would have made him an invisible statue
-            // for the entire walk. `_milBoarding` is set only for that window
-            // and cleared the moment he is in the seat or the sortie is given
-            // up, after which everything here behaves exactly as it did.
-            if (t._milBoarding) continue;
-            t.speed = 0;
-            if (!t._npcAttached) t.group.visible = false;
-            else {
-              // SEATED AIRCREW carry their own render LOD here, because the
-              // `continue` below skips every other visibility pass they would
-              // normally get — without it three character rigs draw from any
-              // distance forever. 120 m is past peds.js's 95 m street cutoff on
-              // purpose: these bodies are ~95 m UP, and the slant range to a
-              // gunship overhead is most of that budget.
-              const PL = CBZ.player;
-              t.group.visible = !PL || !PL.pos ? true
-                : ((t.pos.x - PL.pos.x) * (t.pos.x - PL.pos.x) +
-                   (t.pos.y - (PL.pos.y || 0)) * (t.pos.y - (PL.pos.y || 0)) +
-                   (t.pos.z - PL.pos.z) * (t.pos.z - PL.pos.z)) < 120 * 120;
-            }
-            continue;
-          }
-          const combat = !!(t.rage || t.npcWanted || t.state === "fight" || t.state === "flee" || t.state === "shoot");
-          if (combat) { t.pause = 0; t.activityState = t.state; continue; }
-          if (t._stationed) {
-            // THE SHARED BRAIN OWNS THE NON-DRILL POSTS. A body carrying a
-            // garrison.js record gets the full stationed arc there (scare,
-            // abandon, return, the order gate, combatIQ posture with a leash)
-            // and this loop must not fight it for the same transform. The DRILL
-            // ranks keep the branch below on purpose: the salute beat and the
-            // 0.4 m parade tolerance are this file's own choreography, and
-            // handing them to a generic sentry brain would delete them.
-            if (t._post && !t._drill && CBZ.cityPostTick) { CBZ.cityPostTick(t, dt); continue; }
-            const dx = t._stationed.x - t.pos.x, dz = t._stationed.z - t.pos.z;
-            const postRadius2 = t._drill ? 0.16 : 9;
-            if (dx * dx + dz * dz > postRadius2) {          // wandered/shoved off post
-              if (t.target && t.target.set) t.target.set(t._stationed.x, 0, t._stationed.z);
-              t.state = "walk"; t.pause = 0; t.activityState = "return-to-post";
-            } else {
-              t.state = "idle"; t.pause = Math.max(t.pause, 2);
-              t.group.rotation.y = CBZ.lerpAngle ? CBZ.lerpAngle(t.group.rotation.y, t._stationed.yaw || 0, 0.14) : (t._stationed.yaw || 0);
-              t.activityState = t._drill ? "drill" : "stand";
-              // One rank at a time moves through a short inspection/salute
-              // beat. The rest remain at attention; legs never run in place.
-              if (t._drill && t.char && t.char.parts) {
-                t._drill.phase += (dt || 0) * 0.75;
-                const salute = ((t._drill.phase + t._drill.row * 0.7) % 6) < 1.2;
-                const ra = t.char.parts.ra, la = t.char.parts.la;
-                if (ra) { ra.rotation.x = salute ? -1.45 : 0; ra.rotation.z = salute ? -0.28 : 0; }
-                if (la) { la.rotation.x = 0; la.rotation.z = 0; }
-              }
-            }
-          }
-        }
-
-        // ================================================================
-        //  THE ORDER NOBODY COULD OBEY — DELETED 2026-08-09.
-        //
-        //  What stood here handed up to eight riflemen `rage = playerActor`
-        //  the moment the meter hit 5★, wherever the player was. MEASURED
-        //  (seed 90210, 5★ pinned, live world): the base centre is 1520 m west
-        //  and 480 m north of the arena centre, the nearest trooper starts
-        //  1332 m from the city, and `combat_iq.posture` — the only thing
-        //  steering a body in state "fight" — is LOCAL tactical positioning
-        //  that explicitly nulls `ped.path`. There is no route across the sea.
-        //  After twenty seconds: nine men ordered, nearest still 1086 m away,
-        //  ZERO on the causeway, three grinding against the east wire, one had
-        //  moved 1.1 m. After eighty seconds the gunship had flown out,
-        //  orbited and come home and both fighters were on final — and not one
-        //  rifleman had left the island.
-        //
-        //  An order that cannot be obeyed does not read as an order. It reads
-        //  as stupidity, which is exactly the word the owner used.
-        //
-        //  city/fortresponse.js owns the answer now, and it is the honest one:
-        //  trouble ON the reservation is converged on and fought; a manhunt a
-        //  kilometre away puts the base on STAND-TO (the wire manned, weapons
-        //  out) and lets the air response — whose crews now RUN to their
-        //  airframes, city/aircraft.js AIR_CREW_BOARD — prosecute it. Getting
-        //  infantry off the island needs a road convoy down the causeway; that
-        //  is declared, unimplemented and named in fortresponse.js's header
-        //  and in `CBZ.fortAudit().convoy`, not quietly faked here.
-        //
-        //  `_milResponding` is still CLEARED below, and deliberately: a body
-        //  carrying it from a save, a hot-reload or an older build must be let
-        //  go rather than left holding a target forever.
-        // ================================================================
-        const playerActor = CBZ.city && CBZ.city.playerActor;
-        for (let i = 0; i < troops.length; i++) {
-          const t = troops[i];
-          if (!t || !t._milResponding) continue;
-          t._milResponding = false;
-          if (t.rage === playerActor) t.rage = null;
-          if (t.targetActor === playerActor) t.targetActor = null;
-          if (!t.dead) { t.state = t._stationed ? "walk" : "idle"; t.pause = 0; }
-        }
-      });
-    }
+    for (let i = 2; i < paradeAnchors.length; i++) drill(i);
+    yield "roster";
 
     // ========================================================================
     //   WORK-ANCHOR — the soldier's beat: the gate + a patrol ring of posts
@@ -1184,5 +1248,21 @@
         };
       },
     };
-  }, 22);
+    /* THE GARRISON TAKES ITS PLACES. A build run to the end (the world
+       build: a start at the base) stands the post, the gate and the patrols
+       before it returns, as it always did, and the tick finishes the parade;
+       a build that arrived in pieces was not in sight, and the tick stands
+       every man, one a frame, from the frame after the base is whole. */
+    GAR.next = 0;
+    if (whole) garrisonSpawn(GARRISON_AT_ONCE);
+    return "records";
+  }
+  const GARRISON_AT_ONCE = 14;
+  function fortBuild(city) {
+    const it = fortSteps(city, true);
+    let r = it.next();
+    while (!r.done) r = it.next();
+  }
+  fortBuild.steps = function (city) { return fortSteps(city, false); };
+  if (CBZ.addLandmass) CBZ.addLandmass(fortBuild, 22);
 })();
