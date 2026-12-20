@@ -406,5 +406,32 @@ console.log("-- 9. mergeStaticSubtree mixed Int8/Uint8 + Float32 attributes");
   void origErr;
 }
 
+/* ---- 10. worldstate.js coalesces hot burst combat saves ----------------- */
+console.log("-- 10. worldstate.js hot combat save coalescing");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  const store = {};
+  let setCalls = 0;
+  w.ctx.localStorage = {
+    getItem: (k) => (k in store ? store[k] : null),
+    setItem: (k, v) => { setCalls++; store[k] = String(v); },
+    removeItem: (k) => { delete store[k]; },
+  };
+  w.run("src/city/worldstate.js");
+  const { C, clock, ups } = w;
+  for (let i = 0; i < 100; i++) {
+    C.cityEvent("explosion", { panic: 1, damage: 1 }, { silent: true });
+  }
+  eq(setCalls, 1, "100 burst explosion events coalesce to 1 immediate save (rest deferred)");
+
+  const wsUp = ups.find((u) => Math.abs(u.order - 32.4) < 1e-4);
+  clock.t += 1600;
+  wsUp.fn(1.6);
+  eq(setCalls, 2, "dirty save flushes on 1.5s tick");
+
+  C.cityEvent("arrest", {}, { silent: true });
+  eq(setCalls, 3, "non-hot progression event (arrest) still saves immediately");
+}
+
 console.log("\nSUMMARY: " + (fails === 0 ? "ALL PASSED" : fails + " FAILED"));
 process.exit(fails ? 1 : 0);

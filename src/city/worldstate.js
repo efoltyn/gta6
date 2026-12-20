@@ -172,6 +172,11 @@
     if (!cutSaid) { cutSaid = true; console.error("[worldstate] the ledger held something that cannot be saved; left out: " + bad.join(", ")); }
     return out;
   }
+  const HOT_SAVE_EVENTS = { explosion: 1, crime: 1, "crime-reported": 1, crash: 1, "bullet-impact": 1, war: 1, disaster: 1 };
+  let saveDirty = false;
+  let lastSaveAt = -1e9;
+  function saveNowMs() { return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now(); }
+
   function save(w) {
     if (!w) return;
     // PERMADEATH (city/death.js): once the run is declared over and the slot
@@ -208,6 +213,8 @@
     } catch (e) {
       if (usingSqlite && sqlite.warnMirrorSkipOnce) sqlite.warnMirrorSkipOnce(e);
     }
+    saveDirty = false;
+    lastSaveAt = saveNowMs();
   }
 
   /* THE SAVE STORE COMES UP BEFORE THE RUN DOES. sqlite (src/net/sqlitedb.js)
@@ -633,7 +640,11 @@
     w.respect = g.respect || w.respect || 0;
     if (!opts.silent && CBZ.city && CBZ.city.note && data.message) CBZ.city.note(data.message, 2.2);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-    save(w);
+    if (HOT_SAVE_EVENTS[type] && (saveNowMs() - lastSaveAt) < 1500) {
+      saveDirty = true;
+    } else {
+      save(w);
+    }
     for (let i = 0; i < eventSubs.length; i++) { try { eventSubs[i](type, data, opts); } catch (e) {} }
     return w;
   };
@@ -685,6 +696,15 @@
     w.transport.delays = Math.max(0, (w.transport.delays || 0) - dt * 0.03);
     w.economy.confidence = clamp((w.economy.confidence || 100) + dt * 0.02, 0, 100);
     saveT += dt;
-    if (saveT > 5) { saveT = 0; commit(); }
+    if (saveT > 5 || (saveDirty && saveT >= 1.5)) { saveT = 0; saveDirty = false; commit(); }
   });
+  if (typeof window !== "undefined" && window.addEventListener) {
+    const flushDirty = function () {
+      if (saveDirty && g.cityWorld && !g._cityGameOver && !g._citySaveBlocked) save(g.cityWorld);
+    };
+    window.addEventListener("pagehide", flushDirty);
+    if (typeof document !== "undefined" && document.addEventListener) {
+      document.addEventListener("visibilitychange", function () { if (document.hidden) flushDirty(); });
+    }
+  }
 })();
