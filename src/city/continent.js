@@ -2315,7 +2315,7 @@
         // wore a second, ghost road bed round every corner)
         CBZ.groundRoadField.build(rect, (city.roads || []).filter(function (r) { return r && !r.metro && !r.track && !(r.rural && r.kit) && !r.route; }),
           hw.map(function (s) { return { x0: s.x0, z0: s.z0, x1: s.x1, z1: s.z1, half: Math.max(1, s.half - 2) }; }),
-          CBZ.deviceClass === "phone" ? 1024 : 2048);
+          CBZ.deviceClass === "phone" ? 512 : 2048);
       };
       CBZ.groundRoadField.follow(true);
       if (!CBZ.groundRoadField.hooked && CBZ.onAlways) {

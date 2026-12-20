@@ -98,9 +98,9 @@ function makeWorld(opts = {}) {
   return { ctx, T, C: ctx.CBZ, scene, arenaRoot, gl, glAttr, ups, always, landmasses, run, player, clock };
 }
 
-function makeLargeBoxGeo(T, cols) {
-  // BoxGeometry has 24 vertices (<= 24 threshold); SphereGeometry(1, 8, 6) has > 24 vertices.
-  const g = new T.SphereGeometry(1, 8, 6);
+function makeLargeBoxGeo(T, cols, segW, segH) {
+  // SphereGeometry(1, 48, 36) has ~1813 verts (>= 1500 threshold); SphereGeometry(1, 8, 6) has ~63.
+  const g = new T.SphereGeometry(1, segW || 48, segH || 36);
   if (cols) {
     const cnt = g.attributes.position.count;
     g.setAttribute("color", new T.BufferAttribute(new Float32Array(cnt * 3).fill(0.5), 3));
@@ -118,22 +118,22 @@ console.log("-- 1. citystream.CBZ.quantizeStaticAttrs");
   const map = new Map();
   glAttr.set(gl, map);
 
-  const gStatic = makeLargeBoxGeo(T, true);
+  const gStatic = makeLargeBoxGeo(T, true, 48, 36);
   gStatic.attributes.normal._cbzUploaded = true;
   const oldBuf = { id: "q-old-nrm" };
   map.set(gStatic.attributes.normal, { buffer: oldBuf, type: 5126, version: 0 });
   const mStatic = new T.Mesh(gStatic, C.cmat(0xaaaaaa));
 
-  const gSmall = new T.BoxGeometry(1, 1, 1); // count === 24 -> skipped
+  const gSmall = makeLargeBoxGeo(T, false, 8, 6); // count < 1500 -> skipped to preserve mergeBufferGeometries consistency
   const mSmall = new T.Mesh(gSmall, C.cmat(0xaaaaaa));
 
-  const gShared = makeLargeBoxGeo(T, false); gShared._shared = true;
+  const gShared = makeLargeBoxGeo(T, false, 48, 36); gShared._shared = true;
   const mShared = new T.Mesh(gShared, C.cmat(0xaaaaaa));
 
-  const gBoxSrc = makeLargeBoxGeo(T, false); gBoxSrc._cbzBoxSource = true;
+  const gBoxSrc = makeLargeBoxGeo(T, false, 48, 36); gBoxSrc._cbzBoxSource = true;
   const mBoxSrc = new T.Mesh(gBoxSrc, C.cmat(0xaaaaaa));
 
-  const mDyn = new T.Mesh(makeLargeBoxGeo(T, true), C.cmat(0xaaaaaa));
+  const mDyn = new T.Mesh(makeLargeBoxGeo(T, true, 48, 36), C.cmat(0xaaaaaa));
   mDyn.userData.dynamic = true;
 
   const grp = new T.Group();
@@ -141,14 +141,23 @@ console.log("-- 1. citystream.CBZ.quantizeStaticAttrs");
   arenaRoot.add(grp);
 
   const changed = C.quantizeStaticAttrs(grp);
-  ok(changed === 2, "quantizeStaticAttrs converted normal+color on eligible >24-vert static mesh (" + changed + ")");
+  ok(changed === 2, "quantizeStaticAttrs converted normal+color on eligible >=1500-vert static mesh (" + changed + ")");
   ok(gStatic.attributes.normal.array instanceof Int8Array && gStatic.attributes.normal.normalized === true, "normal quantized to Int8 normalized");
   ok(gStatic.attributes.color.array instanceof Uint8Array && gStatic.attributes.color.normalized === true, "color quantized to Uint8 normalized");
   ok(gl.deletedBuffers.includes(oldBuf), "single-ref uploaded normal GL buffer deleted cleanly");
-  ok(gSmall.attributes.normal.array instanceof Float32Array, "count <= 24 geometry skipped");
+  ok(gSmall.attributes.normal.array instanceof Float32Array, "count < 1500 geometry skipped");
   ok(gShared.attributes.normal.array instanceof Float32Array, "_shared geometry skipped");
   ok(gBoxSrc.attributes.normal.array instanceof Float32Array, "_cbzBoxSource geometry skipped");
   ok(mDyn.geometry.attributes.normal.array instanceof Float32Array, "userData.dynamic mesh skipped");
+
+  // Also verify geoCompactOwned + geoExpandAll work on gpuOnlyAttrs-wrapped Float32Array position
+  const gGO = makeLargeBoxGeo(T, false, 8, 6);
+  C.gpuOnlyAttrs(gGO, ["position", "normal"]);
+  ok(gGO.attributes.position._cbzGO === true, "position wrapped by gpuOnlyAttrs");
+  const compSaved = C.geoCompactOwned(gGO);
+  ok(compSaved > 0 && gGO._cbzNoDraw === true && gGO.attributes.position._cbzArr === null, "geoCompactOwned packed gpuOnlyAttrs-wrapped Float32Array position");
+  C.geoExpandAll(gGO);
+  ok(gGO._cbzNoDraw === false && gGO.attributes.position._cbzArr instanceof Float32Array, "geoExpandAll restored gpuOnlyAttrs-wrapped position array");
 }
 
 /* ---- 2. waterfield Int16 tiles ------------------------------------------- */

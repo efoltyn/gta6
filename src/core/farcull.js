@@ -658,8 +658,8 @@
         hidByUs.add(o);
         if (o.userData && o.userData.bld) syncBatchWalls(o, false);
         if (CBZ.metroBuiltSync) CBZ.metroBuiltSync(o, false);
-        if (CBZ.isMobileDevice) compactNotUp(o);
       }
+      if (CBZ.isMobileDevice && !compacted.has(o)) compactNotUp(o);
       // Desktop skips GPU eviction + readbacks so Metal/D3D never stalls on
       // getBufferSubData; mobile evicts far city buffers to stay under VRAM cap.
       if (CBZ.isMobileDevice && d > R + H + EVICT && hidByUs.has(o) && !evicted.has(o)) evict(o);

@@ -831,7 +831,7 @@
     // program; its own splat over its own grid, smaller (a town spans ~300 m,
     // so 512 texels is ~0.6 m each), painted from the parcels it was handed.
     const main = ctx.main !== false;
-    const NS = main ? SPLAT : Math.max(128, Math.min(SPLAT, ctx.splat || 512));
+    const NS = main ? SPLAT : Math.max(128, Math.min(CBZ.deviceClass === "phone" ? 256 : SPLAT, ctx.splat || 512));
     const cell = span / NS;
     const S = dataTex(THREE, new Uint8Array(NS * NS * 4), NS, false, true);
     const M = dataTex(THREE, new Uint8Array(NS * NS * 4), NS, false, true);

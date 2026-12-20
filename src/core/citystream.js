@@ -680,21 +680,30 @@
      positions as 16-bit steps across their own box (<= 2 mm on a 112 m tile)
      while nobody can see them, and are expanded back to floats before they
      rejoin the scene. Normals and colour are already 8-bit there. */
-  function ownArray(a) { const d = Object.getOwnPropertyDescriptor(a, "array"); return !!(d && !d.get && d.value instanceof Float32Array); }
+  function rawFloatArray(a) {
+    if (!a) return null;
+    if (a._cbzGO) return a._cbzArr instanceof Float32Array ? a._cbzArr : null;
+    const d = Object.getOwnPropertyDescriptor(a, "array");
+    return (d && !d.get && d.value instanceof Float32Array) ? d.value : null;
+  }
+  function ownArray(a) { return !!rawFloatArray(a); }
   // normals: 16-bit (a 1/32767 step: no visible difference in shading)
   function compactNormals(g) {
     const a = g.attributes.normal;
-    if (!a || a._cbzQn || !ownArray(a) || a.itemSize !== 3 || a.isInterleavedBufferAttribute) return 0;
-    const N = a.array, q = new Int16Array(N.length);
+    const N = rawFloatArray(a);
+    if (!a || a._cbzQn || !N || a.itemSize !== 3 || a.isInterleavedBufferAttribute) return 0;
+    const q = new Int16Array(N.length);
     for (let i = 0; i < N.length; i++) q[i] = Math.round(Math.max(-1, Math.min(1, N[i])) * 32767);
-    a._cbzQn = q; a.array = null;
+    a._cbzQn = q;
+    if (a._cbzGO) { a._cbzArr = null; a._cbzGone = true; } else a.array = null;
     return N.byteLength - q.byteLength;
   }
   function compactGeo(g, owned) {
     const a = g && g.attributes && g.attributes.position;
-    if (!a || a._cbzQ || !ownArray(a) || a.itemSize !== 3 || a.isInterleavedBufferAttribute || g._shared || (g.userData && g.userData._shared)) return 0;
+    const P = rawFloatArray(a);
+    if (!a || a._cbzQ || !P || a.itemSize !== 3 || a.isInterleavedBufferAttribute || g._shared || (g.userData && g.userData._shared)) return 0;
     if (!owned && inUse && inUse.has(g)) return 0;   // also drawn by something still in the scene
-    const P = a.array, n = P.length / 3;
+    const n = P.length / 3;
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < P.length; i += 3) {
       const x = P[i], y = P[i + 1], z = P[i + 2];
@@ -707,7 +716,7 @@
       q[i] = Math.round((P[i] - x0) / sx); q[i + 1] = Math.round((P[i + 1] - y0) / sy); q[i + 2] = Math.round((P[i + 2] - z0) / sz);
     }
     a._cbzQ = { q: q, o: [x0, y0, z0], s: [sx, sy, sz] };
-    a.array = null;
+    if (a._cbzGO) { a._cbzArr = null; a._cbzGone = true; } else a.array = null;
     // THE RENDERER WILL NOT DRAW IT (vendor three.r128 projectObject checks
     // _cbzNoDraw): a packed geometry reaching a frame by any path is skipped,
     // not uploaded from a null array (the a19b4eb4 render stop)
@@ -720,13 +729,19 @@
     for (let i = 0; i < q.length; i += 3) {
       P[i] = Q.o[0] + q[i] * Q.s[0]; P[i + 1] = Q.o[1] + q[i + 1] * Q.s[1]; P[i + 2] = Q.o[2] + q[i + 2] * Q.s[2];
     }
-    a.array = P; a._cbzQ = null; a.needsUpdate = true;
+    if (a._cbzGO) { a._cbzArr = P; a._cbzGone = false; } else a.array = P;
+    a._cbzQ = null; a.needsUpdate = true;
   }
   function expandGeo(g) {
     const a = g.attributes.position; if (a && a._cbzQ) expandAttr(a);
     g._cbzNoDraw = false;
     const n = g.attributes.normal;
-    if (n && n._cbzQn) { const q = n._cbzQn, N = new Float32Array(q.length); for (let i = 0; i < q.length; i++) N[i] = q[i] / 32767; n.array = N; n._cbzQn = null; n.needsUpdate = true; }
+    if (n && n._cbzQn) {
+      const q = n._cbzQn, N = new Float32Array(q.length);
+      for (let i = 0; i < q.length; i++) N[i] = q[i] / 32767;
+      if (n._cbzGO) { n._cbzArr = N; n._cbzGone = false; } else n.array = N;
+      n._cbzQn = null; n.needsUpdate = true;
+    }
   }
   CBZ.geoExpand = function (attr) { expandAttr(attr); };
   CBZ.geoExpandAll = expandGeo;
@@ -1179,7 +1194,7 @@
             !g._shared && !(g.userData && g.userData._shared) && !g._cbzNoQuant &&
             !g._cbzQuantized && !g._cbzKeepFloat && !g._cbzBoxSource && !g._cbzNoDraw && !g._cbzRoom &&
             !(g.morphAttributes && Object.keys(g.morphAttributes).length) &&
-            g.attributes.position && g.attributes.position.count > 24 && !seen.has(g)) {
+            g.attributes.position && g.attributes.position.count >= 1500 && !seen.has(g)) {
           seen.add(g);
           cands.push(g);
         }
@@ -1293,13 +1308,26 @@
       if (ch) for (let i = 0; i < ch.length; i++) visit(ch[i], subDyn, mv);
     }
     visit(root, false, false);
+    const DECOR_RE = /^(downtown-quayside|street-footway|street-kerb|beach-structures|casino-fixtures|base-fixtures|interchange|highway|lift-penthouse|lift-still|exec-office|cityMotel|stair-core|fitout:)/;
+    const _noopRaycast = function () {};
+    let losSet = null, colRefSet = null;
     if (cands && cands.length) {
+      const L = CBZ.losBlockers || [], C = CBZ.colliders || [];
+      if (L.length) { losSet = new Set(); for (let i = 0; i < L.length; i++) if (L[i]) losSet.add(L[i]); }
+      if (C.length) { colRefSet = new Set(); for (let i = 0; i < C.length; i++) if (C[i] && C[i].ref) colRefSet.add(C[i].ref); }
       for (let i = 0; i < cands.length; i++) {
         const o = cands[i], g = o.geometry;
         if (geoRefs && geoRefs.get(g) !== 1) continue;
         if (!g.boundingBox) try { g.computeBoundingBox(); } catch (e) {}
         if (!g.boundingSphere) try { g.computeBoundingSphere(); } catch (e) {}
-        n += CBZ.gpuOnlyAttrs(g, ["normal", "color", "uv", "uv2"]);
+        const u = o.userData || {}, pu = (o.parent && o.parent.userData) || {};
+        const nm = o.name || (o.parent && o.parent.name) || "";
+        if (!u.terrain && !u.bld && !pu.bld && !(losSet && losSet.has(o)) && !(colRefSet && colRefSet.has(o)) && DECOR_RE.test(nm)) {
+          o.raycast = _noopRaycast;
+          n += CBZ.gpuOnlyAttrs(g, ["position", "normal", "color", "uv", "uv2", "index"]);
+        } else {
+          n += CBZ.gpuOnlyAttrs(g, ["normal", "color", "uv", "uv2"]);
+        }
       }
     }
     return n;

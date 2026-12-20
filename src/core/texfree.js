@@ -33,7 +33,7 @@
   // into its atlas page from them), unless flagged _cbzFreeSmall = true.
   const MOBILE = !!CBZ.isMobileDevice;
   const STABLE_S = MOBILE ? 2 : 18;
-  const MIN_PX = CBZ.deviceClass === "phone" ? 128 * 128 : (MOBILE ? 256 * 256 : 512 * 512);
+  const MIN_PX = CBZ.deviceClass === "phone" ? 64 * 64 : (MOBILE ? 256 * 256 : 512 * 512);
   const SWEEP_S = MOBILE ? 2 : 3;
   const MAX_DIM = CBZ.deviceClass === "phone" ? 512 : (CBZ.deviceClass === "tablet" ? 2048 : 4096);
   const MAX_AREA = CBZ.deviceClass === "phone" ? 256 * 256 : Infinity;

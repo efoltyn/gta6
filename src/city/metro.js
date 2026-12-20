@@ -107,9 +107,10 @@
 
   const TILE = 800;
   const _MOB_METRO = !!CBZ.isMobileDevice;
+  const _PHONE_METRO = CBZ.deviceClass === "phone";
   // streaming radii (metres from the camera to a tile's rect)
-  const BUILD_R = _MOB_METRO ? 1500 : 2200, DROP_R = _MOB_METRO ? 2600 : 3400;          // on the ground
-  const BUILD_R_AIR = 2800, DROP_R_AIR = 4200;  // above ~120 m
+  const BUILD_R = _PHONE_METRO ? 560 : (_MOB_METRO ? 1500 : 2200), DROP_R = _PHONE_METRO ? 800 : (_MOB_METRO ? 2600 : 3400);          // on the ground
+  const BUILD_R_AIR = _PHONE_METRO ? 850 : 2800, DROP_R_AIR = _PHONE_METRO ? 1200 : 4200;  // above ~120 m
   // the city's haze completes where the ground's does: fog.far / its scale
   // (metro_fabric.js FOG_SCALE == metro_ground.js's 0.10). Capped so the far
   // plane never runs past what depth precision can order.
@@ -123,7 +124,7 @@
   // with KIT_HYST of hysteresis so a cell on a level edge does not flip.
   // Only cells up to level 1 (~110 m) cast shadows: the sun's shadow
   // frustum is ~70 m round the player anyway. ?cfg_METRO_FACADES=0 = off.
-  const KIT_R = _MOB_METRO ? 250 : 380, KIT_DROP = _MOB_METRO ? 300 : 460, KIT_HYST = 15, KIT_SHADOW_LOD = 1;
+  const KIT_R = _PHONE_METRO ? 180 : (_MOB_METRO ? 250 : 380), KIT_DROP = _PHONE_METRO ? 230 : (_MOB_METRO ? 300 : 460), KIT_HYST = 15, KIT_SHADOW_LOD = 1;
 
   CBZ.metroCities = [];
   // EVERYTHING THE STREAMER DRIVES: the planned cities, then the countryside
@@ -1262,7 +1263,7 @@
     const cam = CBZ.camera, P = CBZ.player;
     const x = cam ? cam.position.x : (P ? P.x : 0), z = cam ? cam.position.z : (P ? P.z : 0);
     const alt = cam ? cam.position.y : 2;
-    const air = !!(alt > 120 && (!CBZ.sight || CBZ.sight().airborne));
+    const air = _PHONE_METRO ? !!(P && P._aircraft && alt > 120) : !!(alt > 120 && (!CBZ.sight || CBZ.sight().airborne));
     _cx = x; _cz = z;
     // Camera horizontal forward vector so ahead tiles & facade cells always build first
     let fwdX = 0, fwdZ = 0;
@@ -1287,9 +1288,9 @@
     // Scale near street-level tile build radius with altitude: above 260 m the
     // player sees the real far HLOD skylines out to 14 km with zero need to churn
     // street curbs/sidewalks/colliders below fighter-jet wings.
-    const airBR = alt > 260 ? 0 : 1200;
-    const BR = air ? airBR : Math.min(BUILD_R, _MOB_METRO ? (SEE + 200) : Math.min(BUILD_R, SEE + 450));
-    const DR = Math.max(BR + 600, air ? (alt > 450 ? 1400 : 2200) : DROP_R);
+    const airBR = alt > (_PHONE_METRO ? 200 : 260) ? 0 : (_PHONE_METRO ? 750 : 1200);
+    const BR = air ? airBR : Math.min(BUILD_R, _PHONE_METRO ? (SEE + 60) : (_MOB_METRO ? (SEE + 200) : Math.min(BUILD_R, SEE + 450)));
+    const DR = _PHONE_METRO ? Math.max(BR + 220, air ? (alt > 300 ? 950 : DROP_R_AIR) : DROP_R) : Math.max(BR + 600, air ? (alt > 450 ? 1400 : 2200) : DROP_R);
     _showR = Math.max(400, BR + 150);
     SWAP_U.value = _showR;
     _viewR = Math.min(VIEW_MAX, fogFar / HAZE_SCALE);
