@@ -4570,15 +4570,15 @@
       stepTo(c, c.patrolGoal.x - c.pos.x, c.patrolGoal.z - c.pos.z, c.baseSpeed * 0.6, dt, near);
     }
 
-    updateChopper(dt);
-    updatePursuers(dt);
-    updateUnits(dt);
-    rbUpdate(dt);
-    updateSwatVan(dt);
-    updateGunStop(dt);
-    copClock += dt;
-    if (barkCD > 0) barkCD -= dt;
-    scanDuty(dt);
+    updateChopper(frameDt);
+    updatePursuers(frameDt);
+    updateUnits(frameDt);
+    rbUpdate(frameDt);
+    updateSwatVan(frameDt);
+    updateGunStop(frameDt);
+    copClock += frameDt;
+    if (barkCD > 0) barkCD -= frameDt;
+    scanDuty(frameDt);
   });
 
   // enter SEARCH mode aimed at the last-known position (GTA "?" investigate).

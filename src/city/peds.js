@@ -8798,7 +8798,8 @@
       // invisible ped ever sleeps past their off-screen pre-reveal window.
       const stagMinD2 = MOBILE_STAGGER ? VIS_D2 : preVisD2;
       if (CBZ.CONFIG.PED_BRAIN_STAGGER && d2 > stagMinD2 && (quiet || farHot)) {
-        const farD2 = (CBZ.deviceClass === "phone" && P && P.driving) ? 80 * 80 : FAR_STAGGER_D2;
+        const _pl = CBZ.player;
+        const farD2 = (CBZ.deviceClass === "phone" && _pl && _pl.driving) ? 80 * 80 : FAR_STAGGER_D2;
         const every = farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? 8 : 3);
         if (((i + frame) % every) !== 0) { p._dtBank = (p._dtBank || 0) + dt; continue; }
         if (p._dtBank) { dt += p._dtBank; p._dtBank = 0; }
