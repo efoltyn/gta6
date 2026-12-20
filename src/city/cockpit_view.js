@@ -204,6 +204,13 @@
     // you are inside the pilot's head — do not also draw him in front of you
     const pilot = r.craft && r.craft.group && r.craft.group.userData && r.craft.group.userData.pilot;
     if (pilot) { r._pilotWas = pilot.visible; pilot.visible = false; }
+    // ... nor the liner an airframe hangs behind its own panes
+    // (userData.cabinShell, units/vehicles/b2_spirit.js). It is there for
+    // eyes OUTSIDE, so a look in through the glass ends on a dark cabin and
+    // not on the sky beyond the hull; from the seat it would be a wall
+    // between you and everything the canopy frame lets you see.
+    const shell = r.craft && r.craft.group && r.craft.group.userData && r.craft.group.userData.cabinShell;
+    if (shell) { if (r._shellWas == null) r._shellWas = shell.visible; shell.visible = false; }
   }
   function unmount(r) {
     if (!r || !r.root) return;
@@ -212,6 +219,8 @@
     if (r.anchor && r.root.parent !== r.anchor) r.anchor.add(r.root);
     const pilot = r.craft && r.craft.group && r.craft.group.userData && r.craft.group.userData.pilot;
     if (pilot && r._pilotWas != null) { pilot.visible = r._pilotWas; r._pilotWas = null; }
+    const shell = r.craft && r.craft.group && r.craft.group.userData && r.craft.group.userData.cabinShell;
+    if (shell && r._shellWas != null) { shell.visible = r._shellWas; r._shellWas = null; }
   }
 
   // ---- activation --------------------------------------------------------

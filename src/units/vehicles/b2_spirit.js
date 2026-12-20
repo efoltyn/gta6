@@ -29,6 +29,24 @@
      with the serrated (W) lip and a boundary-layer splitter ahead of it,
      and exhausts into a recessed deck of heat tiles on TOP of the wing that
      runs to the trailing edge, so nothing below can see the hot metal.
+     THE SKIN IS ONE CLOSED SURFACE AND EVERYTHING ON IT IS PART OF IT. The
+     windscreen panes, the inlet faces with their lip teeth and the nozzle
+     slots are CELLS OF THE LOFT handed to another material (the same
+     vertices as the skin beside them: no gap, no overlap, nothing for a
+     depth buffer to fight over at any range); what lies flat on the skin
+     (seams, doors, the splitter, the tiles) is paint; what stands on it
+     (the windscreen frame) is built along the loft's own knots. Nothing is
+     a sheet laid over the loft: a sheet does not share the loft's vertices,
+     so it sinks into the skin where the skin bulges and hovers where it
+     dips, which is what the inlets, the nozzles, the splitter plates and
+     the frame posts all used to do (up to 13 cm under and 13 cm over).
+     AND BEHIND EVERY OPENING THERE IS A LINER, hung from the opening's own
+     knots: the flight deck behind the panes, the bay behind its doors. The
+     skin is drawn from outside only, so without one a look through a pane
+     runs on through the far side of the hull to the sky or the ground.
+     The flight deck's liner is a mesh of its own (group.userData.cabinShell)
+     because it is for eyes OUTSIDE: a host that puts the camera in the seat
+     hides it, as it hides the crew figure (city/cockpit_view.js).
      THE CONTROL SURFACES are real hinged parts cut out of the trailing
      edge: the beaver tail (the gust-load-alleviation surface) at the centre,
      three elevons a side, and the SPLIT DRAG RUDDERS outboard (upper and
@@ -45,6 +63,15 @@
      planform-mapped canvas (per page). The nation's flag goes on as a
      LOW-VISIBILITY insignia (grey on grey), upper port and lower starboard
      wing, the USAF convention.
+     ONE COLOUR SPACE. Every colour in this file is typed as the sRGB hex it
+     should look like. The canvas is an sRGB texture, so the skin always
+     was; a hex handed straight to a material or a vertex colour is NOT
+     (the game runs three with colour management off: such a number is
+     taken as linear light and comes out about twice as bright). So the
+     fittings go through lin() on their way in. Before that the "dark"
+     glass (0x1b2633) drew LIGHTER than the skin it sits in and the cabin
+     behind it lighter still: from a chase camera the nose looked like an
+     open box with a pale blue room in it.
 
    THE RIG (every moving part, on the battle clock, animate -> tick):
      bank          the airframe banks to the coordinated-turn angle,
@@ -130,9 +157,13 @@
     const w = t < 0.2 ? 0.12 : 0.26;
     return Math.exp(-Math.pow(x / 3.2, 2)) * Math.exp(-Math.pow((t - 0.2) / w, 2)) * Math.min(1, t / 0.08) * 0.9;
   }
-  // the nacelles: swells in the wing, inlet face at t 0.17 -> 0.215
-  const ENG_X = 4.9, ENG_W = 1.35;
+  // the nacelles: swells in the wing, inlet face at t 0.17 -> 0.215. ENG_X
+  // and the two half-widths are on loft stations (every 0.5 m here), and the
+  // four t's are loft rows: the openings are whole cells of the loft.
+  const ENG_X = 5.0, ENG_W = 1.35;
   const IN_T0 = 0.17, IN_T1 = 0.215, EX_T0 = 0.60, EX_T1 = 0.66;
+  const IN_X = 1.5, EX_X = 1.0;         // half-width of the inlet face / the nozzle slot
+  const LIP_T = 0.24, LIP_PITCH = 1.0;  // the lip's teeth: one loft row deep, two stations wide
   function engX(x) { return Math.exp(-Math.pow((Math.abs(x) - ENG_X) / ENG_W, 2)); }
   function hump(x, t) { return t > 0 ? 0.6 * engX(x) * sm(IN_T0, IN_T1, t) * (1 - sm(0.36, 0.70, t)) : 0; }
   // the exhaust deck: aft of the engines the top skin steps DOWN into a trough
@@ -177,9 +208,33 @@
     if (ax <= GLASS_X + 1e-6) return t0 >= 0.095 - 1e-6 && t1 <= 0.19 + 1e-6;
     return false;
   }
+  /* The engine openings, in the same space. 0: skin. 1: the whole cell is an
+     opening (the inlet face from its foot to the crest of the swell, the
+     nozzle slot down the step into the exhaust deck). 2 / 3: half the cell,
+     a lip tooth: the lip is a sawtooth (the W), its teeth one row deep and
+     LIP_PITCH wide, the point on the station between two valleys; 2 has the
+     point on the cell's xb side, 3 on its xa side. */
+  function mouthCell(xa, xb, t0, t1) {
+    if (xa * xb < 0) return 0;
+    const lo = Math.min(Math.abs(xa), Math.abs(xb)), hi = Math.max(Math.abs(xa), Math.abs(xb));
+    if (lo >= ENG_X - EX_X - 1e-6 && hi <= ENG_X + EX_X + 1e-6 && t0 >= EX_T0 - 1e-6 && t1 <= EX_T1 + 1e-6) return 1;
+    if (lo < ENG_X - IN_X - 1e-6 || hi > ENG_X + IN_X + 1e-6) return 0;
+    if (t0 >= IN_T0 - 1e-6 && t1 <= IN_T1 + 1e-6) return 1;
+    if (Math.abs(t0 - IN_T1) > 1e-6 || Math.abs(t1 - LIP_T) > 1e-6) return 0;
+    // which end of the cell is a tooth's point (an odd half-pitch from the inlet's edge)
+    const ka = (Math.abs(xa) - (ENG_X - IN_X)) / (LIP_PITCH / 2), kb = (Math.abs(xb) - (ENG_X - IN_X)) / (LIP_PITCH / 2);
+    const ia = Math.round(ka), ib = Math.round(kb);
+    if (Math.abs(ka - ia) > 1e-6 || Math.abs(kb - ib) > 1e-6 || Math.abs(ia - ib) !== 1) return 0;
+    return ib & 1 ? 2 : 3;
+  }
   // bays + gear
   const BAY_D0 = 6.9, BAY_D1 = 13.3, BAY_XI = 0.12, BAY_XO = 2.12;
   const BAY_ZM = APEX - (BAY_D0 + BAY_D1) / 2, BAY_L = BAY_D1 - BAY_D0;
+  // is the loft cell between two stations a column of a bay opening?
+  function inBay(xa, xc) {
+    const a = Math.abs(xa), c = Math.abs(xc);
+    return xa * xc >= 0 && a >= BAY_XI - 1e-6 && a <= BAY_XO + 1e-6 && c >= BAY_XI - 1e-6 && c <= BAY_XO + 1e-6;
+  }
   const MAIN_X = 6.1, MAIN_D = 10.75, NOSE_D = 4.2;
   const RLA_R = 0.66;
   const OUTER_X = 17.5;                 // the outer panel joint (the outer notch)
@@ -211,15 +266,24 @@
   // =====================================================================
   //  THE TEMPLATE: every geometry and material built once per page
   // =====================================================================
+  /* sRGB, as it should look on the airframe (see ONE COLOUR SPACE above).
+     `frame` is the windscreen frame: body colour, a shade under the paint
+     (typed near black it drew as a mid grey; this is that grey, a little
+     darker). `glow` is light, not paint: the displays behind tinted glass,
+     as bright as they always drew. */
   const C = {
-    skin: 0x4b5158, belly: 0x464b51, dark: 0x2a2e33, frame: 0x16191d, deck: 0x1a1d21,
-    glow: 0x2f6f6a, gear: 0x9aa0a6, hub: 0xb0b5bb, tire: 0x151618, well: 0x24272b,
+    skin: 0x4b5158, belly: 0x464b51, dark: 0x2a2e33, frame: 0x40454c, glass: 0x1b2633, mouth: 0x050607,
+    glow: 0x78b0ad, gear: 0x9aa0a6, hub: 0xb0b5bb, tire: 0x151618, well: 0x24272b,
     mk84: 0x4d5434, blu: 0x5a5f4a, jdam: 0x7c8081, band: 0xc9a227, rla: 0x3a3e42,
     suit: 0x5d6150, helmet: 0x3f434a, visor: 0x2b2416, skinT: 0xa47d62, seat: 0x23262a,
   };
   let TPL = null;
 
-  function rgb(hex) { return [(hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255]; }
+  // an sRGB hex as the linear light a material or a vertex colour is taken as
+  function lin(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+  function rgb(hex) { return [lin((hex >> 16 & 255) / 255), lin((hex >> 8 & 255) / 255), lin((hex & 255) / 255)]; }
+  // the same for a material: setRGB stores linear as given, colour management on or off
+  function colour(hex) { const c = rgb(hex); return new window.THREE.Color().setRGB(c[0], c[1], c[2]); }
   function paintG(g, col) {
     const THREE = window.THREE;
     if (g.index) g = g.toNonIndexed();
@@ -327,13 +391,11 @@
       }
       top.push(rt); bot.push(rb);
     }
-    function inBay(xa, xc) {
-      const a = Math.abs(xa), c = Math.abs(xc);
-      return xa * xc >= 0 && a >= BAY_XI - 1e-6 && a <= BAY_XO + 1e-6 && c >= BAY_XI - 1e-6 && c <= BAY_XO + 1e-6;
-    }
-    // one piece of the wing between station indices i0..i1
-    function piece(i0, i1, glass) {
-      const P = [], U = [], I = [], IG = [];
+    // one piece of the wing between station indices i0..i1. `centre`: this is
+    // the piece with the windscreen and the engines in it; their cells go to
+    // their own index lists instead of the skin's.
+    function piece(i0, i1, centre) {
+      const P = [], U = [], I = [], IG = [], IM = [];
       function v(p, belly) { P.push(p[0], p[1], p[2]); const uv = uvOf(p[0], p[2], belly); U.push(uv[0], uv[1]); return P.length / 3 - 1; }
       const T0 = [], B0 = [];
       for (let s = i0; s <= i1; s++) {
@@ -346,7 +408,12 @@
           const flat = top[s][k][3] === top[s][k + 1][3] && top[s + 1][k][3] === top[s + 1][k + 1][3];
           if (!flat) {
             const a = T0[j][k], b = T0[j][k + 1], c = T0[j + 1][k], d = T0[j + 1][k + 1];
-            (glass && isGlass(S[s], S[s + 1], TS[k], TS[k + 1]) ? IG : I).push(a, c, b, b, c, d);
+            const m = centre ? mouthCell(S[s], S[s + 1], TS[k], TS[k + 1]) : 0;
+            if (centre && isGlass(S[s], S[s + 1], TS[k], TS[k + 1])) IG.push(a, c, b, b, c, d);
+            else if (m === 1) IM.push(a, c, b, b, c, d);
+            else if (m === 2) { IM.push(a, c, d); I.push(a, d, b); }       // a tooth, its point at d
+            else if (m === 3) { IM.push(a, c, b); I.push(b, c, d); }       // a tooth, its point at b
+            else I.push(a, c, b, b, c, d);
           }
           const flatB = bot[s][k][3] === bot[s][k + 1][3] && bot[s + 1][k][3] === bot[s + 1][k + 1][3];
           if (flatB) continue;
@@ -358,21 +425,52 @@
         if (tH[s] < 0.999 && tH[s + 1] < 0.999) {
           const p0 = v(top[s][NC], false), p1 = v(top[s + 1][NC], false), p2 = v(bot[s + 1][NC], true), p3 = v(bot[s][NC], true);
           I.push(p0, p1, p2, p0, p2, p3);
+        } else if ((tH[s] < 0.999) !== (tH[s + 1] < 0.999)) {
+          // ... and the wall's end, where the cut-out starts: from the hinge
+          // line's last station round to the trailing edge of the next
+          const h = tH[s] < 0.999 ? s : s + 1, f = h === s ? s + 1 : s;
+          const p0 = v(top[h][NC], false), p1 = v(bot[h][NC], true), p2 = v(top[f][NC], false);
+          if (S[h] > S[f]) I.push(p0, p1, p2); else I.push(p0, p2, p1);
         }
       }
-      function mk(idx, lift) {
-        if (!idx.length) return null;
-        let arr = P;
-        if (lift) { arr = P.slice(); for (let i = 1; i < arr.length; i += 3) arr[i] += lift; }
+      // ONE set of normals for the whole surface (skin, panes and openings
+      // together), so the light runs unbroken across a pane's edge
+      const NRM = (function () {
         const g = new THREE.BufferGeometry();
-        g.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3));
-        g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
-        g.setIndex(idx);
+        g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+        g.setIndex(I.concat(IG, IM));
         g.computeVertexNormals();
+        return g.attributes.normal.array;
+      })();
+      const skin = new THREE.BufferGeometry();
+      skin.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+      skin.setAttribute("normal", new THREE.Float32BufferAttribute(NRM, 3));
+      skin.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
+      skin.setIndex(I);
+      skin.computeBoundingSphere();
+      // a part of the surface on its own few vertices: the skin's positions
+      // (to the bit) and normals, so it meets the skin without a step or a crease
+      function part(idx, lit) {
+        if (!idx.length) return null;
+        const at = new Map(), p = [], n = [], ix = [];
+        for (let i = 0; i < idx.length; i++) {
+          const v0 = idx[i];
+          let j = at.get(v0);
+          if (j === undefined) {
+            j = p.length / 3; at.set(v0, j);
+            p.push(P[v0 * 3], P[v0 * 3 + 1], P[v0 * 3 + 2]);
+            if (lit) n.push(NRM[v0 * 3], NRM[v0 * 3 + 1], NRM[v0 * 3 + 2]);
+          }
+          ix.push(j);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+        if (lit) g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3));
+        g.setIndex(ix);
         g.computeBoundingSphere();
         return g;
       }
-      return { skin: mk(I, 0), glass: glass ? mk(IG, 0.012) : null };
+      return { skin: skin, glass: part(IG, true), mouth: part(IM, false) };
     }
     let iL = 0, iR = NS - 1;
     for (let s = 0; s < NS; s++) if (Math.abs(S[s] + OUTER_X) < 1e-6) iL = s;
@@ -381,7 +479,9 @@
       centre: piece(iL, iR, true),
       port: piece(iR, NS - 1, false).skin,         // +X outer panel
       stbd: piece(0, iL, false).skin,              // -X outer panel
-      S: S,
+      // the knots themselves, for whatever is built ON the surface: frames
+      // along its lines, the liners behind its openings
+      S: S, top: top, bot: bot, kF: kF, kB: kB,
     };
   }
 
@@ -475,6 +575,91 @@
     g.computeVertexNormals();
     g.computeBoundingSphere();
     return { geo: g, pos: [xh, yh, BAY_ZM], open: xf2 < xh ? 1 : -1 };
+  }
+
+  /* ---- what is behind an opening in the skin ----------------------------------------------
+     The skin is drawn from outside only, so a hole in it shows the WORLD
+     through the far side of the hull unless something closes it from behind.
+     A liner is that something: a shell that starts on the opening's own
+     knots (the skin's, to the bit, so there is no crack to see daylight
+     through) and stays inside the hull. Every triangle is wound to face
+     `eye`, a point inside it. */
+  function liner(eye) {
+    const P = [];
+    function tri(a, b, c) {
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      const f = (uy * vz - uz * vy) * (eye[0] - a[0]) + (uz * vx - ux * vz) * (eye[1] - a[1]) + (ux * vy - uy * vx) * (eye[2] - a[2]);
+      if (f < 0) { const t = b; b = c; c = t; }
+      P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    }
+    return {
+      tri: tri,
+      quad: function (a, b, c, d) { tri(a, b, c); tri(b, d, c); },      // a-b over c-d
+      geo: function () {
+        const g = new window.THREE.BufferGeometry();
+        g.setAttribute("position", new window.THREE.Float32BufferAttribute(P, 3));
+        return g;
+      },
+    };
+  }
+
+  /* A bay's inside. Its walls stand on the edge of the opening and its roof
+     follows the upper skin a hand's width down, because the bay is as deep
+     as the wing is there. It used to be a box 2.1 m tall: the wing is under
+     1.8 m deep at the bay's aft corners, so the box stood 36 cm PROUD of the
+     upper skin there and 14 cm below the belly at both ends whenever the
+     doors opened. */
+  function buildBay(side, L) {
+    const cx = side * (BAY_XI + BAY_XO) / 2;
+    const sh = liner([cx, (botY(cx, BAY_ZM) + topY(cx, BAY_ZM)) / 2, BAY_ZM]);
+    function roof(p) { return [p[0], topY(p[0], p[2]) - 0.1, p[2]]; }
+    for (let s = 1; s < L.S.length - 2; s++) {
+      if (!inBay(L.S[s], L.S[s + 1]) || (L.S[s] + L.S[s + 1]) * side < 0) continue;
+      const first = !inBay(L.S[s - 1], L.S[s]), last = !inBay(L.S[s + 1], L.S[s + 2]);
+      for (let k = L.kF; k < L.kB; k++) {
+        const a = L.bot[s][k], b = L.bot[s][k + 1], c = L.bot[s + 1][k], d = L.bot[s + 1][k + 1];
+        sh.quad(roof(a), roof(b), roof(c), roof(d));
+        if (first) sh.quad(a, b, roof(a), roof(b));
+        if (last) sh.quad(c, d, roof(c), roof(d));
+        if (k === L.kF) sh.quad(a, c, roof(a), roof(c));
+        if (k === L.kB - 1) sh.quad(b, d, roof(b), roof(d));
+      }
+    }
+    return sh.geo();
+  }
+
+  /* The flight deck's inside: a headliner a hand's width under the roof, the
+     walls, the floor at height D. A knot on a pane's edge is the skin's own
+     knot, so the liner hangs from the windscreen frame itself. The deck used
+     to be a floor, a bulkhead and two low walls with nothing ahead of them or
+     over them: through the panes, from behind and from the side, the eye went
+     past the seats and out through the nose. */
+  const CABIN_T0 = 0.07, CABIN_T1 = 0.27;
+  function buildCabin(L, D) {
+    const k0 = TS.indexOf(CABIN_T0), k1 = TS.indexOf(CABIN_T1);
+    let s0 = 0, s1 = 0;
+    for (let s = 0; s < L.S.length; s++) {
+      if (Math.abs(L.S[s] + GLASS_X) < 1e-6) s0 = s;
+      if (Math.abs(L.S[s] - GLASS_X) < 1e-6) s1 = s;
+    }
+    function pane(s, k) { return s >= s0 && s < s1 && k >= k0 && k < k1 && isGlass(L.S[s], L.S[s + 1], TS[k], TS[k + 1]); }
+    function knot(s, k) {
+      const p = L.top[s][k];
+      return pane(s - 1, k - 1) || pane(s - 1, k) || pane(s, k - 1) || pane(s, k) ? p : [p[0], p[1] - 0.1, p[2]];
+    }
+    function foot(p) { return [p[0], D, p[2]]; }
+    const zc = zOf(0, (CABIN_T0 + CABIN_T1) / 2), hub = [0, D, zc];
+    const sh = liner([0, D + 0.15, zc]);
+    function wall(a, b) { sh.quad(a, b, foot(a), foot(b)); sh.tri(foot(a), foot(b), hub); }   // and its slice of the floor
+    for (let s = s0; s < s1; s++) for (let k = k0; k < k1; k++) {
+      const a = knot(s, k), b = knot(s, k + 1), c = knot(s + 1, k), d = knot(s + 1, k + 1);
+      if (!pane(s, k)) sh.quad(a, b, c, d);
+      if (s === s0) wall(a, b);
+      if (s === s1 - 1) wall(c, d);
+      if (k === k0) wall(a, c);
+      if (k === k1 - 1) wall(b, d);
+    }
+    return sh.geo();
   }
 
   // ---- a 2,000 lb JDAM (nose +Z, centred on its lugs) ------------------------------------
@@ -599,6 +784,10 @@
           path(zig(ex - 1.9, ex + 1.9, dOf(ex, 0.24), dOf(ex, 0.56), 3), false); c.stroke();
           path(zig(ex - 0.6, ex + 0.6, dOf(ex, 0.235), dOf(ex, 0.28), 2), false); c.stroke();
           path(zig(ex - 0.7, ex + 0.7, dOf(ex, 0.10), dOf(ex, 0.13), 2), false); c.stroke();
+          // the boundary-layer splitter ahead of the inlet: a dark slot across
+          // the nacelle, flat on the skin and swept with it
+          path([[ex - 1.2, dOf(ex - 1.2, 0.128)], [ex + 1.2, dOf(ex + 1.2, 0.128)], [ex + 1.2, dOf(ex + 1.2, 0.143)], [ex - 1.2, dOf(ex - 1.2, 0.143)]], false);
+          c.closePath(); c.fillStyle = "rgba(9,10,12,0.78)"; c.fill();
           // THE EXHAUST DECK: heat tiles (lighter, gridded), soot fanning aft
           const d0 = dOf(ex, EX_T0 + 0.01), d1 = teD(ex) - 0.05;
           const pa = P(ex - 1.05, d0, false), pb = P(ex + 1.05, d1, false);
@@ -637,7 +826,8 @@
     return tex;
   }
 
-  // ---- a seated crewman in a flight suit and an HGU-55 helmet (sitting at x, floor y, seat back z) ----
+  // ---- a seated crewman in a flight suit and an HGU-55 helmet (at x, his feet on the floor y,
+  // the seat back at z; the seat he sits on is 0.35 over that floor, his eye 1.1) ----
   function crewman(parts, x, y, z) {
     const THREE = window.THREE;
     function add(g, col) { parts.push(paintG(g, col)); }
@@ -659,7 +849,7 @@
     const THREE = window.THREE;
     if (!THREE || !THREE.BufferGeometry) return null;
     const L = buildLoft();
-    const G = { centre: L.centre.skin, glass: L.centre.glass, port: L.port, stbd: L.stbd };
+    const G = { centre: L.centre.skin, glass: L.centre.glass, mouth: L.centre.mouth, port: L.port, stbd: L.stbd };
     // ---- control surfaces ----
     G.surf = [];
     const bt = buildSurface(-BT_X, BT_X, "full", L.S);
@@ -671,70 +861,50 @@
         G.surf.push({ id: s.id, side: side, roll: s.roll, outer: !!s.outer, split: !!s.split, parts: parts });
       });
     });
-    // ---- inlets (the serrated slit) and nozzle slots: dark sheets on the loft ----
-    {
-      const P = [], I = [];
-      function strip(rowA, rowB) {
-        const base = P.length / 3;
-        for (let i = 0; i < rowA.length; i++) { P.push(rowA[i][0], rowA[i][1], rowA[i][2]); P.push(rowB[i][0], rowB[i][1], rowB[i][2]); }
-        for (let i = 0; i < rowA.length - 1; i++) { const a = base + i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-      }
-      [-1, 1].forEach(function (s) {
-        const A = [], B = [], NA = 16;
-        for (let i = 0; i <= NA; i++) {
-          const x = s * ENG_X + (i / NA - 0.5) * 3.5;
-          const zig = (i % 2 ? 1 : -1) * 0.22 * engX(x);
-          const tb = IN_T0 - 0.004, zl = zOf(x, IN_T1 + 0.004) + zig;
-          A.push([x, topAt(x, tb) + 0.012, zOf(x, tb)]);
-          B.push([x, topY(x, zl) + 0.03, zl]);
-        }
-        strip(A, B);
-        const A2 = [], B2 = [], NB = 10;
-        for (let i = 0; i <= NB; i++) {
-          const x = s * ENG_X + (i / NB - 0.5) * 2.0;
-          A2.push([x, topAt(x, EX_T1) + 0.012, zOf(x, EX_T1)]);
-          B2.push([x, topAt(x, EX_T0 - 0.004) + 0.012, zOf(x, EX_T0 - 0.004)]);
-        }
-        strip(A2, B2);
-      });
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
-      g.setIndex(I); g.computeVertexNormals(); g.computeBoundingSphere();
-      G.mouth = g;
-    }
     // ---- the airframe's fittings (vertex-coloured, one draw) ----
     {
       const parts = [], crewParts = [];
       function add(g, col) { parts.push(paintG(g, col)); }
       [-1, 1].forEach(function (s) {
-        // the boundary-layer splitter plate ahead of each inlet
-        const ex = s * ENG_X;
-        add(bar(onTop(ex - 1.2, zOf(ex, 0.13), 0.03), onTop(ex + 1.2, zOf(ex, 0.13), 0.03), 0.4, 0.04), C.dark);
-        // blade antennas under the centrebody, the static ports, the pitot-free nose
+        // blade antennas under the centrebody (the splitter ahead of each
+        // inlet lies flat on the skin: it is paint, skinTexture)
         add(xf(new THREE.BoxGeometry(0.03, 0.22, 0.32), s * 1.6, botY(s * 1.6, APEX - 15.5) - 0.11, APEX - 15.5), C.dark);
       });
-      // the flight deck interior: floor, bulkhead, side walls, panel, consoles, seats
+      // the flight deck: its liner, then the panel, the consoles, the seats
       const D = topY(0, APEX - 6.0) - 1.55;      // the cabin floor
       const deck = function (x, y, z, w, h, d, col, rx) { add(xf(new THREE.BoxGeometry(w, h, d), x, D + y, APEX - z, rx || 0), col); };
-      deck(0, -0.03, 4.25, 2.9, 0.12, 3.4, C.dark);                 // floor
-      deck(0, 0.6, 5.9, 2.9, 1.2, 0.14, C.dark);                    // rear bulkhead
-      deck(1.44, 0.4, 4.6, 0.12, 0.8, 2.5, C.dark); deck(-1.44, 0.4, 4.6, 0.12, 0.8, 2.5, C.dark);
+      G.cabin = mergeG([paintG(buildCabin(L, D), C.dark)]);
       deck(0, 0.82, 3.05, 1.8, 0.13, 0.46, C.dark, 0.42);           // glareshield
       deck(0, 0.24, 4.2, 0.4, 0.3, 1.3, C.dark);                    // centre console
       [-0.62, 0.62].forEach(function (x) {
         deck(x, 0.2, 4.45, 0.6, 0.16, 0.62, C.seat);                // ACES II seat pan
         deck(x, 0.66, 4.82, 0.6, 0.94, 0.14, C.seat, -0.14);        // seat back
         deck(x, 1.16, 4.88, 0.34, 0.22, 0.16, C.seat);              // headbox
-        crewman(crewParts, x, D + 0.28, APEX - 4.45);
+        // feet on the floor: stood on the seat pan's height he sat 28 cm
+        // over the seat, his helmet 8 cm through the pane above him
+        crewman(crewParts, x, D, APEX - 4.45);
       });
-      // the four-pane frame: posts and cross frames seated on the skin
-      const F = function (x0, t0, x1, t1, w) { add(bar(onTop(x0, zOf(x0, t0), 0.03), onTop(x1, zOf(x1, t1), 0.03), w || 0.08, 0.06), C.frame); };
-      F(0, 0.215, 0, 0.07, 0.09);
+      /* The four-pane frame: posts and cross frames seated on the skin. Every
+         one runs along a line of the loft (a station or a row), so it is laid
+         knot to knot along that line and bends where the skin bends. One
+         straight bar from end to end cut the corner of the blister: the
+         centre post ran 23 cm under the glass at its middle. */
+      const F = function (x0, t0, x1, t1, w) {
+        const k = [];
+        if (x0 === x1) { for (let i = 0; i < TS.length; i++) if (TS[i] >= Math.min(t0, t1) - 1e-6 && TS[i] <= Math.max(t0, t1) + 1e-6) k.push([x0, TS[i]]); }
+        else { for (let i = 0; i < L.S.length; i++) if (L.S[i] >= Math.min(x0, x1) - 1e-6 && L.S[i] <= Math.max(x0, x1) + 1e-6) k.push([L.S[i], t0]); }
+        for (let i = 1; i < k.length; i++) {
+          const p0 = onTop(k[i - 1][0], zOf(k[i - 1][0], k[i - 1][1]), 0.03), p1 = onTop(k[i][0], zOf(k[i][0], k[i][1]), 0.03);
+          // a hair long at each end, so two lengths close over the knot between them
+          const d = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]], e = 0.015 / Math.hypot(d[0], d[1], d[2]);
+          add(bar([p0[0] - d[0] * e, p0[1] - d[1] * e, p0[2] - d[2] * e], [p1[0] + d[0] * e, p1[1] + d[1] * e, p1[2] + d[2] * e], w || 0.08, 0.06), C.frame);
+        }
+      };
+      F(0, 0.07, 0, 0.215, 0.09);
       [-1, 1].forEach(function (s) {
         const xc = s * GLASS_XC, xo = s * GLASS_X;
-        F(xc, 0.215, xc, 0.07, 0.1); F(xo, 0.19, xo, 0.095, 0.1);
+        F(xc, 0.07, xc, 0.215, 0.1); F(xo, 0.095, xo, 0.19, 0.1);
         F(0, 0.07, xc, 0.07); F(0, 0.215, xc, 0.215); F(xc, 0.095, xo, 0.095); F(xc, 0.19, xo, 0.19);
-        F(xc, 0.07, xc, 0.095); F(xc, 0.215, xc, 0.19);
       });
       G.parts = mergeG(parts);
       // the two crew are their own mesh: a host empties a parked B-2
@@ -744,10 +914,12 @@
       gl(0, 0.52, 3.2, 1.72, 0.5, 0.09, 0.42);                      // the main panel (four MFDs)
       gl(-0.52, 0.56, 3.3, 0.32, 0.26, 0.06, 0.42); gl(0.52, 0.56, 3.3, 0.32, 0.26, 0.06, 0.42);
       gl(0, 0.44, 3.78, 0.3, 0.1, 0.34, 0.25);                      // throttle quadrant lights
-      gl(0, 1.38, 4.6, 1.2, 0.1, 0.76, -0.2);                       // overhead panel
+      gl(0, 1.25, 5.12, 0.56, 0.1, 0.64, -0.2);                     // overhead panel, on the roof behind the panes
       G.glow = mergeG(glow);
     }
     // ---- the gear (own group: it retracts) ----
+    // (the open wells are dark sheets that follow the belly, like the insignia:
+    // a flat plane under a curved belly hung 26 cm clear of it at its edges)
     {
       const parts = [], holes = [];
       function add(g, col) { parts.push(paintG(g, col)); }
@@ -763,7 +935,7 @@
         add(rod([-0.32, 0.45, z], [0.32, 0.45, z], 0.07), C.gear);
         wheel(-0.36, z, 0.45, 0.3); wheel(0.36, z, 0.45, 0.3);
         [-1, 1].forEach(function (s) { add(xf(new THREE.BoxGeometry(0.05, 0.9, 2.6), s * 0.58, yb - 0.45, z + 0.2), C.belly); });
-        const wg = new THREE.PlaneGeometry(1.1, 3.0); wg.rotateX(PI / 2); xf(wg, 0, yb - 0.012, z + 0.1); holes.push(paintG(wg, C.well));
+        holes.push(paintG(patch(0, NOSE_D - 0.1, 1.1, 3.0, true), C.well));
       }
       [-1, 1].forEach(function (s) {
         const x = s * MAIN_X, z = APEX - MAIN_D, yb = botY(x, z);
@@ -775,7 +947,7 @@
         // the big main door hangs vertical outboard of the leg
         const dg = new THREE.BoxGeometry(0.06, 1.9, 4.2);
         add(xf(dg, x + s * 1.15, yb - 0.97, z), C.belly);
-        const wg = new THREE.PlaneGeometry(1.9, 4.3); wg.rotateX(PI / 2); xf(wg, x, yb - 0.012, z); holes.push(paintG(wg, C.well));
+        holes.push(paintG(patch(x, MAIN_D, 1.9, 4.3, true), C.well));
       });
       G.gear = mergeG(parts);
       G.wells = mergeG(holes);
@@ -785,11 +957,8 @@
       const walls = [];
       G.doors = [];
       [-1, 1].forEach(function (s) {
-        const cx = s * (BAY_XI + BAY_XO) / 2, yb = botY(cx, BAY_ZM);
-        const h = 2.1;
-        const box = new THREE.BoxGeometry(BAY_XO - BAY_XI - 0.04, h, BAY_L - 0.06);
-        xf(box, cx, yb + h / 2 - 0.02, BAY_ZM);
-        walls.push(paintG(box, C.well));
+        const cx = s * (BAY_XI + BAY_XO) / 2;
+        walls.push(paintG(buildBay(s, L), C.well));
         G.doors.push(buildDoor(s * BAY_XO, cx));
         G.doors.push(buildDoor(s * BAY_XI, cx));
       });
@@ -819,7 +988,8 @@
       L2.push(paintG(xf(new THREE.SphereGeometry(0.12, 8, 6), 0, topY(0, APEX - 18.5) + 0.06, APEX - 18.5), 0xf2f4ff));
       G.lamps = mergeG(L2);
     }
-    // ---- the insignia patches: conforming grids on the upper port / lower starboard wing ----
+    // ---- a sheet that follows the skin, 15 mm off it: the insignia (upper port /
+    // lower starboard wing) and the open gear wells ----
     function patch(xc, dc, w, h, belly) {
       const NX = 6, NZ = 4, P = [], U = [], I = [];
       for (let i = 0; i <= NX; i++) for (let j = 0; j <= NZ; j++) {
@@ -845,15 +1015,24 @@
     // ---- materials ----
     const tex = skinTexture();
     const M = {};
-    M.skin = new THREE.MeshPhongMaterial({ color: tex ? 0xffffff : C.skin, map: tex || null, shininess: 14, specular: 0x23272c });
+    M.skin = new THREE.MeshPhongMaterial({ color: tex ? 0xffffff : colour(C.skin), map: tex || null, shininess: 14, specular: 0x23272c });
     M.skin2 = M.skin.clone(); M.skin2.side = THREE.DoubleSide;
     M.vc = new THREE.MeshLambertMaterial({ vertexColors: true });
     M.glow = new THREE.MeshBasicMaterial({ vertexColors: true });
-    M.glass = new THREE.MeshPhongMaterial({ color: 0x1b2633, specular: 0xc8b070, shininess: 90, transparent: true, opacity: 0.58, depthWrite: false });
-    M.mouth = new THREE.MeshBasicMaterial({ color: 0x050607, side: THREE.DoubleSide });
-    M.hole = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    M.bay = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.BackSide });
+    // tinted glass, darker than the skin it is set in: the crew are shapes
+    // behind it, and the gold glint is the pane itself. (Under 0.9 on purpose:
+    // city/cockpit.js's sightline audit takes anything from 0.9 up for a wall.)
+    M.glass = new THREE.MeshPhongMaterial({ color: colour(C.glass), specular: 0xc8b070, shininess: 90, transparent: true, opacity: 0.8, depthWrite: false });
+    M.mouth = new THREE.MeshBasicMaterial({ color: colour(C.mouth) });
+    M.hole = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     for (const k in M) M[k]._shared = true;
+    // and so is every geometry: a host that disposes one airframe (a crash)
+    // must not free the buffers of every other B-2 on the page
+    (function share(o) {
+      if (!o || typeof o !== "object") return;
+      if (o.isBufferGeometry) { o._shared = true; return; }
+      for (const k in o) share(o[k]);
+    })(G);
     TPL = { G: G, M: M };
     return TPL;
   }
@@ -893,19 +1072,21 @@
     const THREE = window.THREE, G = TP.G, M = TP.M;
     const root = new THREE.Group(); root.name = "b2-spirit";
     const lean = new THREE.Group(); lean.name = "b2-lean"; root.add(lean);
-    function mesh(geo, mat, parent, shadow) {
+    function mesh(geo, mat, parent, shadow, name) {
       if (!geo) return null;
       const m = new THREE.Mesh(geo, mat);
+      if (name) m.name = name;
       m.castShadow = shadow !== false; m.receiveShadow = shadow !== false;
       parent.add(m); return m;
     }
     const skins = [];
-    skins.push(mesh(G.centre, M.skin, lean));
-    mesh(G.glass, M.glass, lean, false);
-    mesh(G.mouth, M.mouth, lean, false);
-    mesh(G.parts, M.vc, lean);
-    const crewMesh = mesh(G.crew, M.vc, lean, false);
-    mesh(G.glow, M.glow, lean, false);
+    skins.push(mesh(G.centre, M.skin, lean, true, "b2-skin"));
+    mesh(G.glass, M.glass, lean, false, "b2-glass");
+    mesh(G.mouth, M.mouth, lean, false, "b2-mouth");
+    mesh(G.parts, M.vc, lean, true, "b2-fittings");
+    const crewMesh = mesh(G.crew, M.vc, lean, false, "b2-crew");
+    mesh(G.glow, M.glow, lean, false, "b2-glow");
+    const cabin = mesh(G.cabin, M.vc, lean, false, "b2-cabin");
     // the outer panels hang off the outer notch so a kill can tear one away
     const wings = {};
     [1, -1].forEach(function (s) {
@@ -913,7 +1094,7 @@
       const pv = new THREE.Group(); pv.name = "b2-wing" + (s > 0 ? "P" : "S");
       pv.position.set(s * OUTER_X, CY, z0); lean.add(pv);
       const inner = new THREE.Group(); inner.position.set(-s * OUTER_X, -CY, -z0); pv.add(inner);
-      skins.push(mesh(s > 0 ? G.port : G.stbd, M.skin, inner));
+      skins.push(mesh(s > 0 ? G.port : G.stbd, M.skin, inner, true, "b2-skin"));
       wings[s] = { pivot: pv, inner: inner };
     });
     // control surfaces: pivot on the hinge line, a flap that rotates about it
@@ -926,25 +1107,25 @@
         const part = S.parts[p];
         const pv = new THREE.Group(); pv.position.copy(part.pos); pv.quaternion.copy(part.quat); parent.add(pv);
         const flap = new THREE.Group(); pv.add(flap);
-        skins.push(mesh(part.geo, M.skin, flap));
+        skins.push(mesh(part.geo, M.skin, flap, true, "b2-skin"));
         flaps.push({ node: flap, sgn: part.sgn });
       }
       surfs.push({ id: S.id, side: S.side, roll: S.roll, split: S.split, flaps: flaps, d: 0, o: 0 });
     }
     // insignia
-    const ins = [mesh(G.insTop, M.vc, wings[1].inner, false), mesh(G.insBot, M.vc, wings[-1].inner, false)];
+    const ins = [mesh(G.insTop, M.vc, wings[1].inner, false, "b2-insignia"), mesh(G.insBot, M.vc, wings[-1].inner, false, "b2-insignia")];
     ins[0].visible = ins[1].visible = false;
     // gear
     const gear = new THREE.Group(); gear.name = "gear"; lean.add(gear);
-    mesh(G.gear, M.vc, gear); mesh(G.wells, M.hole, gear, false);
+    mesh(G.gear, M.vc, gear, true, "b2-gear"); mesh(G.wells, M.hole, gear, false, "b2-wells");
     // bays
-    const bayWalls = mesh(G.bayWalls, M.bay, lean, false);
+    const bayWalls = mesh(G.bayWalls, M.vc, lean, false, "b2-bay");
     bayWalls.visible = false;
     const doors = [];
     for (let i = 0; i < G.doors.length; i++) {
       const D = G.doors[i];
       const pv = new THREE.Group(); pv.position.set(D.pos[0], D.pos[1], D.pos[2]); lean.add(pv);
-      skins.push(mesh(D.geo, M.skin2, pv));
+      skins.push(mesh(D.geo, M.skin2, pv, true, "b2-door"));
       doors.push({ node: pv, open: D.open, bay: D.pos[0] > 0 ? 0 : 1 });
     }
     const bays = [];
@@ -952,17 +1133,17 @@
       const cx = s * (BAY_XI + BAY_XO) / 2, ringY = botY(cx, BAY_ZM) + RLA_R + 0.3;
       const rla = new THREE.Group(); rla.name = "b2-rla" + bi;
       rla.position.set(cx, ringY, BAY_ZM); lean.add(rla);
-      mesh(G.rla, M.vc, rla, false);
+      mesh(G.rla, M.vc, rla, false, "b2-launcher");
       const bombs = [];
       for (let i = 0; i < 8; i++) {
         const a = -PI / 2 + i * PI / 4;
-        const b = mesh(G.bomb[bi], M.vc, rla);
+        const b = mesh(G.bomb[bi], M.vc, rla, true, "b2-store");
         b.position.set(Math.cos(a) * RLA_R, Math.sin(a) * RLA_R, 0);
         bombs.push({ mesh: b, slot: i, home: b.position.clone() });
       }
       bays.push({ rla: rla, bombs: bombs, next: 0, rot: 0, open: 0, req: -1e9, hold: 0 });
     });
-    const lamps = mesh(G.lamps, M.glow, lean, false);
+    const lamps = mesh(G.lamps, M.glow, lean, false, "b2-lamps");
 
     const R = {
       group: root, lean: lean, wings: wings, surfs: surfs, gear: gear, doors: doors, bays: bays, bayWalls: bayWalls,
@@ -997,6 +1178,10 @@
     // a host shows when somebody flies it, and the cockpit view's eye (the
     // pilot's, the left seat)
     if (crewMesh) { crewMesh.userData.crewFigure = true; root.userData.pilot = crewMesh; }
+    // ... and the flight deck's liner, which a host hides while the camera
+    // sits in that seat: from there it is not in the way of anything (so a
+    // sightline audit is told it does not stop the pilot's light)
+    if (cabin) { cabin.userData.seeThrough = true; root.userData.cabinShell = cabin; }
     root.userData.cockpit = { eye: { x: 0.62, y: topY(0, APEX - 6.0) - 1.27 + 0.84, z: APEX - 4.32 } };
     root.userData.crewSeats = [
       { job: "Pilot", x: 0.62, y: topY(0, APEX - 6.0) - 1.27, z: APEX - 4.5, yaw: 0, cushionH: 0.45, floorBelow: 0.28 },
@@ -1120,6 +1305,9 @@
       D.node.rotation.z = D.open * e * 1.5;
     }
     R.bayWalls.visible = R.bays[0].open > 0.01 || R.bays[1].open > 0.01;
+    // behind shut doors a launcher and its eight weapons are nine draws and
+    // 3,700 triangles nobody can see, on every frame of the cruise
+    for (let i = 0; i < R.bays.length; i++) R.bays[i].rla.visible = R.bays[i].open > 0.01;
   }
 
   function scorch(R) {
