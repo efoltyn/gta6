@@ -23,7 +23,9 @@
   // The Pilot's flight begins south of Rivergate, nose north up the main road
   // toward Juniper and the Frostback Range (city/origins.js tryAirborne).
   const fleet={phone:28,tablet:40}[C.deviceClass]||60;
-  Object.assign(C.CITY,{peds:level>=2?42:0,traffic:level>=2?fleet:0,playerSpawn:null,airStart:{x:0,z:1200,heading:Math.PI}});
+  // trafficIsBubble: this count is the stock round the player, so the phone's
+  // streamed boot (core/slice.js sliceTrafficCount) keeps all of it.
+  Object.assign(C.CITY,{peds:level>=2?42:0,traffic:level>=2?fleet:0,trafficIsBubble:true,playerSpawn:null,airStart:{x:0,z:1200,heading:Math.PI}});
   C.CONFIG.FACADE_KIT_CITY=false;
   F.places=[
     ["Juniper",0,-700,null],["Salt Flats",2400,-700,"foundry"],

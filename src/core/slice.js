@@ -327,6 +327,11 @@
   // the city's traffic count, scaled to the share of road length the slice holds
   CBZ.sliceTrafficCount = function (A, n) {
     if (!CBZ.slice || !A || !A.roads) return n;
+    // A world whose fleet is a STOCK kept round the player (city/traffic.js
+    // recycles it out of sight ahead of you) declares so: its count is
+    // already the bubble's, not a share of the map's road (Frontier: 28 on a
+    // phone, which this share cut to 10 for ~40 km of highway).
+    if (CBZ.CITY && CBZ.CITY.trafficIsBubble) return n;
     wrapRoadPick();
     let all = 0, mine = 0;
     const s = CBZ.slice;
