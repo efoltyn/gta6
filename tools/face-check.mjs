@@ -81,7 +81,8 @@ for (const id of IDS) for (const b of forms) for (const shape of [0, 1, 2]) {
     const ex = s * R.eyeX, ball = s < 0 ? f.eyeL : f.eyeR;
     check(hitFirst(rig, frame, [ex, R.eyeY, 3], [ex, R.eyeY, R.eyeZ]) === ball, `${tag} open eye visible from the front`);
     const front = R.eyeZ + eyeRad;
-    check(front <= 0.306 && front >= 0.29, `${tag} eyeball front flush with the face plane (${front.toFixed(3)})`);
+    const HS = CBZ.charHeadSurface(rig), skin = HS.hit([Math.abs(ex), R.eyeY, 0], [0, 0, 1], { p: [0, 0, 0], n: [0, 0, 0] }).p[2];
+    check(front <= skin + 0.020 && front >= skin - 0.002, `${tag} eyeball front flush with the face there (${front.toFixed(3)}, skin ${skin.toFixed(3)})`);
     const side = [ex + s * 3 * Math.sin(1.4), R.eyeY, R.eyeZ + 3 * Math.cos(1.4)];
     check(hitFirst(rig, frame, side, [ex, R.eyeY, R.eyeZ]) !== ball, `${tag} eye sunk in its socket (side ray blocked)`);
   }
@@ -115,8 +116,9 @@ for (const id of IDS) for (const b of forms) for (const shape of [0, 1, 2]) {
     check(!M.cavity.visible && !M.teethUp.visible && !M.teethLow.visible, `${tag} shut mouth (${ex}) hides cavity + teeth`);
     let bad = 0;
     for (let i = -6; i <= 6; i++) {
-      const x = i / 6 * 0.055 * R.lipSx, t = x / (0.08 * R.lipSx);
-      const seamY = R.mouthY + (ex === "smile" ? 0.020 : ex === "fear" ? -0.010 : 0) * t * t * R.lipSy;
+      // (the seam lipGeometry draws: half of LIP_W 0.172 times the expression's width, 3/4 of its lift)
+      const x = i / 6 * 0.055 * R.lipSx, t = x / (0.086 * (ex === "smile" ? 1.10 : ex === "fear" ? 1.08 : 1) * R.lipSx);
+      const seamY = R.mouthY + (ex === "smile" ? 0.015 : ex === "fear" ? -0.0075 : R.form === "f" ? 0.0125 : 0.005) * t * t * R.lipSy;
       for (const dy of [-0.002, 0, 0.002]) {
         const o = hitFirst(rig, rig.face.mouth.parent, [x, seamY + dy, 3], [x, seamY + dy, 0.25]);
         if (!lips.has(o)) bad++;

@@ -70,7 +70,7 @@ const failList = [];
 function check(ok, msg) { checks++; if (!ok) { fails++; failList.push(msg); } }
 
 const STEP_BARE = 1.30, STEP_CLOTH = 1.65;
-const POKE_TOL_BODY = 0.0020, POKE_TOL_FP = 0.0015, DOME_TOL = 0.0025;
+const POKE_TOL_BODY = 0.0020, POKE_TOL_FP = 0.0015, DOME_TOL = 0.0045;      // (2026-12-21: the stub lost the flared collar that hid the end of the arm and drew a ring round every wrist; what shows is the arm rounding over into the heel)
 const FOLD_OUT = 0.006, FOLD_H = 0.008, FOLD_OUT_FP = 0.003;
 const LOFT_FLAT = Math.cos(Math.PI / 12);        // a 12-around loft's flats sit this far inside its ellipse
 const BEND_MAX = 0.70;                           // CBZ.gunHold.BEND_MAX (systems/actorweapons.js)

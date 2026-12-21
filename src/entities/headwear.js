@@ -99,7 +99,10 @@
   }
   // character.js headGeometry's sculpt, inverted point-wise (base lift, jaw
   // taper, chin, forehead lean), then the rounded-box skull it started from.
+  // (character.js publishes the skull itself since 2026-12-21, HEAD_ROWS; the
+  // box below stands in on a page without it)
   function skullSdf(F, x, y, z) {
+    if (F.sdf) return F.sdf(x, y, z);
     let u = y;
     const back = cl01(-z / 0.30), B = back * back;
     if (u < 0.24 && B > 0) u = (u - 0.12 * B) / (1 - 0.5 * B);
@@ -116,9 +119,10 @@
   // both turns, then a rounded slab round the ear's relief (w 0..0.035*ear)
   function earSdf(F, x, y, z) {
     const s = F.ear || 1, ca = 0.9394, sa = 0.3429, cb = 0.9801, sb = 0.1987;
-    const w2 = Math.abs(x) - 0.290, db2 = z + 0.035 - 0.040 * s;
+    const E = CBZ.human && CBZ.human.earSpot && F.sdf ? CBZ.human.earSpot(F) : null, ex = E ? E.x0 : 0.290, ey = E ? E.yc : 0.305;      // (each head's ears stand where its side is)
+    const w2 = Math.abs(x) - ex, db2 = z + 0.035 - 0.040 * s;
     const db = db2 * ca - w2 * sa, w = db2 * sa + w2 * ca;
-    const b1 = db + 0.040 * s, a1 = y - 0.305;
+    const b1 = db + 0.040 * s, a1 = y - ey;
     const b = b1 * cb + a1 * sb, a = a1 * cb - b1 * sb;
     const r = 0.012;
     return boxSdf(w - 0.0175 * s, a, b, 0.0192 * s - r, 0.076 * s - r, 0.0540 * s - r, r);
@@ -1652,14 +1656,14 @@
     // the ear to a polymer slider buckle at the jaw angle, then under the jaw
     // to a contoured padded chin cup
     const Hs = Head(H.form, { neck: true, ears: true });
-    const J = (s) => Hs.project([s * 0.3, 0.13, 0.02], 0.006);
-    const cup = Hs.project([0, -0.015, 0.215], 0.006);
+    const J = (s) => Hs.project([s * 0.3, 0.125, 0.02], 0.008);
+    const cup = Hs.project([0, 0.008, 0.225], 0.006);
     for (const s of [-1, 1]) {
       const legs = [];
       const aF = s * (o && o.frontA || 1.3), aR = s * 2.25;
       legs.push([Hs.project(H.hitAE(aF, H.bandE(aF, rim(aF) + 0.012)), 0.006), Hs.project([s * 0.33, 0.27, 0.08], 0.006), J(s)]);
       if (!o || !o.single) legs.push([Hs.project(H.hitAE(aR, H.bandE(aR, rim(aR) + 0.012)), 0.006), Hs.project([s * 0.27, 0.17, -0.1], 0.006), J(s)]);
-      legs.push([J(s), Hs.project([s * 0.24, 0.03, 0.13], 0.006), Hs.project([s * 0.1, -0.012, 0.2], 0.006), cup]);
+      legs.push([J(s), Hs.project([s * 0.21, 0.055, 0.12], 0.008), Hs.project([s * 0.1, 0.004, 0.2], 0.008), cup]);
       for (const L of legs) {
         const pts = [], nr = [];
         const steps = lod ? 4 : 8;
@@ -1676,7 +1680,7 @@
         boxPart(P("hard"), j.p, j.n, [0, 1, 0], 0.034, 0.030, 0.011);
       }
     }
-    if (!lod) ellipsoidPart(P("strap"), V.add(cup.p, V.mul(cup.n, 0.008)), cup.n, [1, 0, 0], 0.052, 0.032, 0.011, 8);
+    if (!lod) ellipsoidPart(P("strap"), V.add(cup.p, V.mul(cup.n, 0.008)), cup.n, [1, 0, 0], 0.050, 0.027, 0.011, 8);
   }
   function buildBallistic(lod, form, v) {
     // Ops-Core FAST / ACH / SWAT high-cut ballistic helmet: TRUE rounded ovoid
@@ -2028,7 +2032,7 @@
   function geometry(kind, form, variant, lod, beardGeo) {
     const k = canon(kind);
     if (!k) return null;
-    const f = form === "f" || form === "c" ? form : "m";
+    const f = form === "f" || form === "c" || form === "t" ? form : "m";
     const bg = STRAPPED[k] && beardGeo && beardGeo.attributes ? beardGeo : null;
     const key = k + "|" + f + "|" + (variant || "") + "|" + (lod ? 1 : 0) + (bg ? "|" + bg.uuid : "");
     let c = CACHE[key];

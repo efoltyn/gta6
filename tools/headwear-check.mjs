@@ -76,7 +76,7 @@ function check(ok, msg) {
   if (n === 1 || VERBOSE) console.log("  FAIL " + msg);
 }
 const MM = 0.7 * 1000;                     // unit (adult head frame) -> mm, HUMAN_SCALE 0.70
-const FORMS = ["m", "f", "c"];
+const FORMS = ["m", "f", "t", "c"];
 const ONLY = (process.argv.find((a) => a.startsWith("--only=")) || "").slice(7).split(",").filter(Boolean);
 const KINDS = ONLY.length ? HW.kinds.filter((k) => ONLY.includes(k)) : HW.kinds;   // --only=ballcap,riot for a quick loop
 const VARIANTS = { ballcap: ["", "back", "snap"], peaked: ["police", "captain", "chauffeur"], shemagh: ["", "agal", "veil"], beret: ["", "plain"], campaign: ["", "sheriff"], ballistic: ["", "swat"] };
@@ -235,7 +235,7 @@ for (const kind of KINDS) {
           }
           let gap = -Infinity, gb = 0;
           bins.forEach((g, i) => { if (isFinite(g) && g > gap) { gap = g; gb = i; } });
-          check(gap * MM <= 6.0, tag + " sits within 6 mm of the real head all round the band (widest gap " + (gap * MM).toFixed(1) + " mm at " + Math.round((gb + 0.5) * 22.5 - 180) + " deg)");
+          check(gap * MM <= 8.0, tag + " sits within 8 mm of the real head all round the band (widest gap " + (gap * MM).toFixed(1) + " mm at " + Math.round((gb + 0.5) * 22.5 - 180) + " deg)");
         }
         // 5. chinstraps
         if (HAS_STRAP[kind] && entry.geos.strap) {

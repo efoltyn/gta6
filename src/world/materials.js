@@ -96,12 +96,124 @@
     "\treturn c * ( 0.1091 + c * ( 2.0307 + c * ( -6.4759 + c * ( 9.4101 - 4.0739 * c ) ) ) );\n" +
     "}\n" +
     "#endif\n";
+  /* ---- SKIN AND CLOTH HAVE A SURFACE (2026-12-21, owner: "everything realer")
+     A person was one flat colour per part, lit. The same marked materials now
+     read one small per-vertex record, `bodyFx` (entities/character.js bakes it
+     into the shared body geometry, bytes, no texture, no draw call):
+       x  how deep in a crease this is: between the muscles, under the chest and
+          the jaw, in the armpit, the sockets, the ear, the grooves of the hair.
+          A crease on skin is not grey, it is a darker, REDDER skin: the colour
+          is raised to a power (which deepens and saturates any tone, fair or
+          dark) as well as dimmed.
+       y  blush: cheeks, nose, ears, lips' edge, knuckles, elbows, knees.
+       z  cloth that folds here: the inside of the elbow, the armpit, the waist,
+          behind the knee, over the shoe. Folds are a bump computed per pixel in
+          the body's own metres, faded out by 14 m.
+     and a faint unevenness of tone over all of it, and the soft edge light skin
+     and cloth both have (a Lambert ball has none, which is what reads as
+     plastic). w is 0.5 on every vertex that has the record: a hat or a holster
+     drawn with this material has no such array, and reads whatever constant
+     GL last left in that slot, always with w = 1. That is "no record".
+     w also carries a gloss, 0.5 none .. 0.75 full: the bridge of the nose, the
+     cheekbones, the lower lip.
+     HAIR has a material of its own (hairMat, the define CBZ_HAIR: it may drop
+     pixels, and nothing else on a body should pay for that) and writes in z
+     which edge of its lock a vertex is on, in y how near the end it is: the
+     strands are drawn between the two, long noise down the lock, light and dark
+     and in relief, so a lock is a thousand hairs and not a ribbon.
+     CBZ.bodyDetailJS is the same arithmetic for tools/rig-render.mjs. */
+  const FX_VPARS = "\n#ifdef CBZ_LOOK\n\tattribute vec4 bodyFx;\n\tvarying vec4 vBodyFx;\n\tvarying vec3 vBodyP;\n#endif\n";
+  // position in metres in the part's own axes, whatever scale it is drawn at
+  // (a pooled limb is a unit shape under its instance matrix)
+  const FX_VERT = "\n#ifdef CBZ_LOOK\n" +
+    "\tvBodyFx = bodyFx.w > 0.25 && bodyFx.w < 0.76 ? vec4( bodyFx.xyz, ( bodyFx.w - 0.502 ) * 4.0 ) : vec4( 0.0 );\n" +
+    "\tvec3 cbzS = vec3( length( modelMatrix[ 0 ].xyz ), length( modelMatrix[ 1 ].xyz ), length( modelMatrix[ 2 ].xyz ) );\n" +
+    "\t#ifdef USE_INSTANCING\n\t\tcbzS *= vec3( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ), length( instanceMatrix[ 2 ].xyz ) );\n\t#endif\n" +
+    "\tvBodyP = position * cbzS;\n#endif\n";
+  const FX_FPARS = "\n#ifdef CBZ_LOOK\n" +
+    "varying vec4 vBodyFx;\nvarying vec3 vBodyP;\nfloat cbzFold = 0.0;\n" +
+    // (warped sines, no lattice: a hash of floor() cells is only continuous if
+    // floor and fract agree to the last bit, and where Metal's fast maths had
+    // them disagree a pixel at a cell's edge drew the wrong cell, dashed lines
+    // round every chest)
+    "float cbzNoise( vec3 p ) { vec3 q = p + 1.3 * sin( p.yzx * 1.31 + vec3( 1.7, 4.1, 2.3 ) ); return 0.5 + 0.1667 * ( sin( q.x * 2.3 ) + sin( q.y * 2.7 + 1.3 ) + sin( q.z * 2.1 + 2.9 ) ); }\n" +
+    "vec3 cbzSurface( vec3 c, float dist ) {\n" +
+    "\tfloat near = 1.0 - smoothstep( 7.0, 14.0, dist );\n" +
+    "\tif ( near > 0.0 ) {\n" +
+    "\t\t#ifdef CBZ_HAIR\n" +
+    "\t\tfloat q = ( vBodyP.x + vBodyP.z ) * 14.0, s = cbzNoise( vec3( vBodyFx.z * 9.0, vBodyP.y * 14.0, q ) ), t = cbzNoise( vec3( vBodyFx.z * 26.0 + 7.0, vBodyP.y * 22.0, q * 1.7 ) );\n" +
+    // (the hairline and the ends of a lock are strands, not an edge)
+    "\t\tif ( vBodyFx.y > 0.02 && vBodyFx.y > 0.16 + 1.05 * cbzNoise( vec3( vBodyFx.z * 34.0, vBodyP.y * 9.0, q * 4.3 ) ) ) discard;\n" +
+    // (fair hair is fine and lets the light through: at a dark head's contrast
+    // blonde and red read as straw)
+    "\t\tfloat fair = 1.0 - 0.55 * smoothstep( 0.035, 0.16, dot( c, vec3( 0.30, 0.59, 0.11 ) ) );\n" +
+    "\t\tc *= mix( 1.0, 1.02 + fair * ( 0.40 * s + 0.24 * t - 0.32 ), near );\n\t\tcbzFold = ( 0.55 * s + 0.45 * t ) * 0.30 * near * fair;\n" +
+    "\t\t#else\n" +
+    "\t\tc *= 1.0 + near * 0.030 * ( cbzNoise( vBodyP * 62.0 ) - 0.5 );\n" +
+    "\t\tfloat a = vBodyP.y * 135.0 + ( vBodyP.x - vBodyP.z ) * 46.0 + 11.0 * cbzNoise( vBodyP * vec3( 11.0, 14.0, 11.0 ) + 3.7 );\n" +
+    "\t\tfloat r = 0.5 + 0.5 * sin( a ); r *= r;\n" +
+    "\t\tfloat m = smoothstep( 0.30, 0.72, cbzNoise( vBodyP * 7.0 + 11.0 ) ) * vBodyFx.z * near;\n" +
+    "\t\tcbzFold = r * m;\n\t\tc *= 1.0 - 0.11 * ( m - cbzFold );\n" +
+    "\t\t#endif\n\t}\n" +
+    "\tc = pow( max( c, vec3( 0.0 ) ), vec3( 1.0 + 0.60 * vBodyFx.x ) ) * ( 1.0 - 0.40 * vBodyFx.x );\n" +
+    "\t#ifdef CBZ_HAIR\n\treturn c;\n\t#else\n\treturn c * mix( vec3( 1.0 ), vec3( 1.05, 0.80, 0.77 ), clamp( vBodyFx.y, 0.0, 1.0 ) );\n\t#endif\n}\n" +
+    "#endif\n";
+  const FX_NORMAL = "\n#if defined( CBZ_LOOK ) && ! defined( FLAT_SHADED )\n\t{\n" +      // (no branch: a derivative taken inside one is undefined along its edge)
+    "\t\tfloat h = cbzFold * 0.0036;\n" +
+    "\t\tvec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition ), r1 = cross( sy, normal ), r2 = cross( normal, sx );\n" +
+    "\t\tfloat det = dot( sx, r1 );\n" +
+    // (a pixel seen edge on has no area to divide by: the tilt is capped)
+    "\t\tvec3 g = ( dFdx( h ) * r1 + dFdy( h ) * r2 ) * ( sign( det ) / max( abs( det ), 1.0e-9 ) );\n" +
+    "\t\tnormal = normalize( normal - g * min( 1.0, 1.2 / max( length( g ), 1.0e-4 ) ) );\n\t}\n#endif\n";
+  const FX_OUT = "\n#if defined( CBZ_LOOK ) && ( defined( LAMBERT ) || defined( STANDARD ) )\n" +
+    "\t{\n\t\tvec3 cV = normalize( vViewPosition ), cH = normalize( cV + vec3( 0.0, 0.75, 0.35 ) );\n" +
+    "\t\tfloat e = 1.0 - saturate( dot( normal, cV ) ); e *= e; float k = 0.55 * e * e;\n" +
+    // the light a face has: a soft gloss from over the lens on the bridge of the
+    // nose, the cheekbones, the lower lip (bodyFx.w); on hair a band across the
+    // strands, broken up by them
+    "\t\t#ifdef CBZ_HAIR\n" +
+    "\t\tvec3 cT = normalize( vec3( 0.0, 1.0, 0.0 ) - normal * normal.y + 1.0e-4 ); float d = dot( cT, cH ) + 0.35 * ( cbzFold - 0.12 );\n" +
+    "\t\tk += 0.85 * pow( max( 0.0, 1.0 - d * d ), 14.0 ) * saturate( normal.z + 0.2 );\n" +
+    "\t\t#else\n" +
+    "\t\tk += clamp( vBodyFx.w, 0.0, 1.0 ) * 0.55 * pow( saturate( dot( normal, cH ) ), 14.0 );\n" +
+    "\t\t#endif\n\t\toutgoingLight *= 1.0 + k;\n\t}\n#endif\n";
+  (function () {                                      // the same arithmetic, for a picture without a GPU
+    const mx = (a, b, t) => a + (b - a) * t, ss = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
+    const noise = (x, y, z) => { const S = Math.sin, a = x + 1.3 * S(y * 1.31 + 1.7), b = y + 1.3 * S(z * 1.31 + 4.1), c = z + 1.3 * S(x * 1.31 + 2.3); return 0.5 + 0.1667 * (S(a * 2.3) + S(b * 2.7 + 1.3) + S(c * 2.1 + 2.9)); };
+    const foldAt = (p) => { const r = 0.5 + 0.5 * Math.sin(p[1] * 135 + (p[0] - p[2]) * 46 + 11 * noise(p[0] * 11 + 3.7, p[1] * 14 + 3.7, p[2] * 11 + 3.7)), m = ss(0.30, 0.72, noise(p[0] * 7 + 11, p[1] * 7 + 11, p[2] * 7 + 11)); return [r * r * m, m]; };
+    const cut = (e, z, p) => e > 0.02 && e > 0.16 + 1.05 * noise(z * 34, p[1] * 9, (p[0] + p[2]) * 60.2);      // the hair's feathered edge
+    CBZ.bodyDetailJS = function (s) {
+      const fx = s.fx, p = s.O;
+      const VU = s.up || [0, 1, 0], H = [0, 1, 2].map((a) => s.V[a] + 0.75 * VU[a] + 0.35 * (s.toCam || s.V)[a]), hl = Math.hypot(H[0], H[1], H[2]), dt = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      if (s.hair) {
+        const q = (p[0] + p[2]) * 14, a = noise(fx[2] * 9, p[1] * 14, q), b = noise(fx[2] * 26 + 7, p[1] * 22, q * 1.7), fair = 1 - 0.55 * ss(0.035, 0.16, 0.30 * s.col[0] + 0.59 * s.col[1] + 0.11 * s.col[2]), k = 1.02 + fair * (0.40 * a + 0.24 * b - 0.32);
+        const e = 1 - Math.max(0, Math.min(1, dt(s.N, s.V))), ny = dt(s.N, VU), T = VU.map((v, i) => v - s.N[i] * ny), tl = Math.hypot(T[0], T[1], T[2]) || 1;
+        const d = dt(T, H) / tl / hl + 0.35 * ((0.55 * a + 0.45 * b) * 0.30 * fair - 0.12);
+        return { col: s.col.map((c) => Math.pow(Math.max(0, c * k), 1 + 0.6 * fx[0]) * (1 - 0.4 * fx[0])), N: null, rim: 1 + 0.55 * e * e * e * e + 0.85 * Math.pow(Math.max(0, 1 - d * d), 14) * Math.max(0, Math.min(1, dt(s.N, s.toCam || s.V) + 0.2)) };
+      }
+      let k = 1 + 0.030 * (noise(p[0] * 62, p[1] * 62, p[2] * 62) - 0.5), N = null;
+      if (fx[2] > 0.02) {
+        const F = foldAt(p), f = F[0] * fx[2];
+        k *= 1 - 0.11 * (F[1] * fx[2] - f);
+        const e = 0.002, g = [0, 1, 2].map((a) => { const q = p.slice(); q[a] += e; return (foldAt(q)[0] * fx[2] - f) * 0.0036 / e; });   // (object axes: near enough for a standing body)
+        if (s.axes) { const w = [0, 1, 2].map((a) => g[0] * s.axes[0][a] + g[1] * s.axes[1][a] + g[2] * s.axes[2][a]), d = w[0] * s.N[0] + w[1] * s.N[1] + w[2] * s.N[2]; N = s.N.map((n, a) => n - (w[a] - d * n)); const l = Math.hypot(N[0], N[1], N[2]); N = N.map((v) => v / l); }
+      }
+      const b = [1.05, 0.80, 0.77], col = s.col.map((c, a) => Math.pow(Math.max(0, c * k), 1 + 0.6 * fx[0]) * (1 - 0.4 * fx[0]) * mx(1, b[a], fx[1]));
+      const n = N || s.N, e = 1 - Math.max(0, Math.min(1, n[0] * s.V[0] + n[1] * s.V[1] + n[2] * s.V[2]));
+      return { col, N, rim: 1 + 0.55 * e * e * e * e + Math.max(0, Math.min(1, (fx[3] - 0.502) * 4)) * (fx[3] < 0.76 && fx[3] > 0.25 ? 1 : 0) * 0.55 * Math.pow(Math.max(0, dt(n, H) / hl), 14) };
+    };
+    CBZ.bodyDetailJS.cut = cut;
+  })();
   const lookOn = (function installLook() {
     const SC = THREE.ShaderChunk;
     if (!SC || typeof SC.color_pars_fragment !== "string" || typeof SC.color_fragment !== "string") return false;
     if (SC.color_pars_fragment.indexOf("cbzLook") < 0) {
-      SC.color_pars_fragment += "\n" + LOOK_GLSL;
-      SC.color_fragment += "\n#ifdef CBZ_LOOK\n\tdiffuseColor.rgb = cbzLook( diffuseColor.rgb );\n#endif";
+      SC.color_pars_fragment += "\n" + LOOK_GLSL + FX_FPARS;
+      SC.color_fragment += "\n#ifdef CBZ_LOOK\n\t#if defined( LAMBERT ) || defined( STANDARD )\n\t\tdiffuseColor.rgb = cbzSurface( diffuseColor.rgb, length( vViewPosition ) );\n\t#endif\n\tdiffuseColor.rgb = cbzLook( diffuseColor.rgb );\n#endif";
+      SC.color_pars_vertex += FX_VPARS;
+      SC.color_vertex += FX_VERT;
+      SC.normal_fragment_maps += FX_NORMAL;
+      SC.opaque_fragment = FX_OUT + SC.opaque_fragment;
       // The whole lit world runs it too while CBZ.setWorldLook(1) is on
       // (core/renderer.js): the disaster island. At the LAST point before
       // lighting, because the ground, the roads and the mountains mix their
@@ -116,6 +228,7 @@
     const clone = THREE.Material.prototype.clone;
     THREE.Material.prototype.clone = function () {
       const c = clone.call(this);
+      if (this._cbzHair) hairMat(c);
       return this._cbzLook ? lookMat(c) : c;
     };
     return true;
@@ -136,6 +249,14 @@
     col.r += (look1(col.r) - col.r) * k; col.g += (look1(col.g) - col.g) * k; col.b += (look1(col.b) - col.b) * k;
     return col;
   };
+  // hair: the look mark plus strands, a feathered edge and a sheen band
+  function hairMat(m) {
+    if (!m || m._cbzHair || !lookOn || m.isShaderMaterial) return m;
+    m.defines = Object.assign({}, m.defines, { CBZ_HAIR: "" });
+    m._cbzHair = true;
+    m.needsUpdate = true;
+    return lookMat(m);
+  }
 
   // basic lambert material with optional emissive glow. FRESH every call —
   // for a material its owner will mutate in place. To RECOLOUR something use
@@ -210,15 +331,19 @@
     // opts.look: skin or cloth on a person (see the look curve above); its
     // own cache entry, never the world's material of the same hex
     const look = !!opts.look;
-    const k = color + "|" + em + "|" + ei + (vc ? "|vc" : "") + (look ? "|look" : "");
+    const k = color + "|" + em + "|" + ei + (vc ? "|vc" : "") + (look ? "|look" : "") + (opts.hair ? "|hair" : "");
     let m = matCache.get(k);
     if (!m) {
       m = new THREE.MeshLambertMaterial({ color: color, emissive: em, emissiveIntensity: ei, vertexColors: vc });
       if (look) lookMat(m);
+      if (opts.hair) hairMat(m);
       m._shared = true;
       matCache.set(k, m);
     }
-    if (!pbrWanted()) return m;
+    // (skin and cloth are ONE material on every quality tier: the twin's extra
+    // environment light sat on the arms and not on the head, whose material is
+    // a tint of its own, and every bare neck was a paler ring under the face)
+    if (look || !pbrWanted()) return m;
     return m._cbzTwin || makeTwin(m, color, em, ei);
   }
 
@@ -226,7 +351,7 @@
   const LOOK_OPTS = { look: true };
   function bodyMat(color, opts) {
     if (!opts) return cmat(color, LOOK_OPTS);
-    return cmat(color, { emissive: opts.emissive, ei: opts.ei, vc: opts.vc, look: true });
+    return cmat(color, { emissive: opts.emissive, ei: opts.ei, vc: opts.vc, look: true, hair: opts.hair });
   }
   CBZ.bodyMat = bodyMat;
 
@@ -257,7 +382,7 @@
       "|" + src.side + "|" + src.alphaTest + "|" + src.blending + "|" + src.colorWrite +
       "|" + (src.polygonOffset ? src.polygonOffsetFactor + "," + src.polygonOffsetUnits : "") +
       "|" + (src.roughness != null ? src.roughness : "") + "|" + (src.metalness != null ? src.metalness : "") +
-      "|" + (src.envMapIntensity != null ? src.envMapIntensity : "") + "|" + src.name + (src._cbzLook ? "|look" : "");
+      "|" + (src.envMapIntensity != null ? src.envMapIntensity : "") + "|" + src.name + (src._cbzLook ? "|look" : "") + (src._cbzHair ? "|hair" : "");
     for (let i = 0; i < TINT_MAPS.length; i++) { const t = src[TINT_MAPS[i]]; if (t) k += "|" + TINT_MAPS[i] + ":" + t.uuid; }
     return k;
   }

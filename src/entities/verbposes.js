@@ -654,7 +654,10 @@
      own reach: the shoulders retract (back and in, the scapulae pinching the
      way they do in real cuffs), the wrists sit just off the back surface, as
      low as a nearly straight arm allows. Body-local, model units. */
-  const CUFF_IN = 0.10, CUFF_BACK = 0.08;   // scapular retraction (model units)
+  // scapular retraction (model units). Half what it was (0.10 / 0.08) since the
+  // chest runs out onto the shoulder: a joint pulled 5 cm in from under its own
+  // armhole left the rim standing open.
+  const CUFF_IN = 0.05, CUFF_BACK = 0.045;
   /* THE CUFFS SIT SIDE BY SIDE. The two rings are steel: the wrists cannot be
      closer than one ring's outside diameter plus a finger of air, and the
      chain (entities/handcuffs.js, 5.5 cm) spans the rest. verbs.js measures
