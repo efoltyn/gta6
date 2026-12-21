@@ -1587,7 +1587,8 @@
     const cause = "crushed in the collapse";
     try {
       if (CBZ.crowds && CBZ.crowds.crush) CBZ.crowds.crush(b.ox, b.oz, Math.max(hx, hz), { cause: cause, byPlayer: !!rec.byPlayer });
-      for (const p of (CBZ.cityPeds || [])) {
+      const peds0 = (CBZ.cityPeds || []).slice();
+      for (const p of peds0) {
         if (!p || p.dead || !p.pos) continue;
         if (Math.abs(p.pos.x - b.ox) > hx || Math.abs(p.pos.z - b.oz) > hz) continue;
         if (CBZ.cityKillPed) CBZ.cityKillPed(p, { fromX: b.ox, fromZ: b.oz, force: 8, fling: 5, byPlayer: !!rec.byPlayer }, cause);
@@ -1619,7 +1620,8 @@
         const hx = b.w * 0.50, hz = b.d * 0.50;
         const cause = "buried in the collapse";
         if (CBZ.crowds && CBZ.crowds.crush) CBZ.crowds.crush(b.ox, b.oz, Math.max(hx, hz), { cause: cause, byPlayer: !!rec.byPlayer });
-        for (const p of (CBZ.cityPeds || [])) {
+        const peds0 = (CBZ.cityPeds || []).slice();
+        for (const p of peds0) {
           if (!p || p.dead || !p.pos) continue;
           if (Math.abs(p.pos.x - b.ox) > hx || Math.abs(p.pos.z - b.oz) > hz) continue;
           if (CBZ.cityKillPed) CBZ.cityKillPed(p, { fromX: b.ox, fromZ: b.oz, force: 10, fling: 7, byPlayer: !!rec.byPlayer }, cause);

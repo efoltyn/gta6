@@ -274,6 +274,10 @@
       // over the firm (mirrors gangs.js's "no live members" leaderless branch,
       // but a company without ANY staff just hires a new owner rather than
       // folding, since it still owns real, valuable real estate).
+      if (co.hq && (co.hq.demolished || (co.hq.building && co.hq.building._tornDown))) {
+        co.owner = null; co._needOwner = true;
+        return;
+      }
       const fresh = spawnOwner(co, A);
       co.owner = fresh;
       if (fresh) announce("" + co.name + " names a new owner after the old one was killed.");
@@ -318,7 +322,13 @@
   function sweepOwners() {
     for (let i = 0; i < companies.length; i++) {
       const co = companies[i], owner = co.owner;
-      if (!owner) continue;
+      if (!owner) {
+        if (co._needOwner && co.hq && !co.hq.demolished && !(co.hq.building && co.hq.building._tornDown)) {
+          co._needOwner = false;
+          co.owner = spawnOwner(co, CBZ.city && CBZ.city.arena);
+        }
+        continue;
+      }
       if (owner.dead) {
         if (CBZ.cityIdentities && CBZ.cityIdentities.markDead && owner._identityId) {
           const before = CBZ.cityIdentities.get(owner._identityId);

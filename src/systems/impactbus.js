@@ -1749,7 +1749,8 @@
       const killOpt = { fromX: w.x, fromZ: w.z, force: 14 * frac, fling: 10 * frac, byPlayer: w.byPlayer };
       let syncKilled = 0;
       const late = paceKill ? [] : null;
-      for (let i = 0; i < peds.length; i++) {
+      const nPeds = peds.length;
+      for (let i = 0; i < nPeds; i++) {
         const p = peds[i];
         if (!p || p.dead || !p.pos) continue;
         const d = Math.hypot(p.pos.x - w.x, p.pos.z - w.z);

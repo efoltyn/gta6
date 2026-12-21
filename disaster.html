@@ -1567,7 +1567,7 @@ document.body.appendChild(b);}}catch(e){}})();
      building damage ledger (INTACT→SCARRED→WOUNDED→BURNING→CRITICAL→COLLAPSING→
      RUBBLE). nukefx + aircraftimpact register FX/consumers by name.
      MUST precede strategic.js, which now routes its B-2/nuke through the bus. -->
-<script src="src/systems/impactbus.js?v=strike1013m+impact1220+mem1220e+mem1220i+mem1220j+mem1220l"></script>
+<script src="src/systems/impactbus.js?v=strike1013m+impact1220+mem1220e+mem1220i+mem1220j+mem1220l+mem1220n"></script>
 <!-- HOW BUILDINGS BREAK. The ONE structural model for every building in
      every game: the first hit cuts the building (lazily, in frame slices)
      along its own storey lines and window piers into chunks of its real
@@ -1579,9 +1579,9 @@ document.body.appendChild(b);}}catch(e){}})();
      skin on buildings that are still standing. Reverts: ?cfg_COLLAPSE_V2=0
      (callers fall back to their snap) · ?cfg_COLLAPSE_FRAGMENTS=0 (chunks
      turn to dust instead of pieces) · ?cfg_COLLAPSE_SKIN=0 (no wound dressing). -->
-<script src="src/city/collapse.js?v=memleak1029b-ph6+rubblecol1214+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+mem1220j"></script>
+<script src="src/city/collapse.js?v=memleak1029b-ph6+rubblecol1214+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+mem1220j+mem1220n"></script>
 <script src="src/systems/strike.js?v=strike1013m"></script>
-<script src="src/city/structural.js?v=fx1029b+rubblephys1214+mem1220i+mem1220m"></script>
+<script src="src/city/structural.js?v=fx1029b+rubblephys1214+mem1220i+mem1220m+mem1220n"></script>
 <!-- CITY TORNADO: Rankine vortex, EF0-EF5, roof-first structural damage,
      thrown vehicles priced through the impact bus's kinetic row. Spawns from
      severe weather, deterministic per in-game day. The survival-mode duplicate

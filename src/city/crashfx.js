@@ -2266,7 +2266,7 @@
       tD = stg("dmg.wake", tD);
       const mob = !!(CBZ.isMobileDevice && CBZ.impact && CBZ.impact.later);
       if (!mob) {
-        for (const p of (CBZ.cityPeds || [])) { if (p.dead) continue; const dx = p.pos.x - x, dz = p.pos.z - z; if (dx * dx + dz * dz <= LR2 && CBZ.cityKillPed) CBZ.cityKillPed(p, { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer }, cause); }
+        for (const p of (CBZ.cityPeds || []).slice()) { if (p.dead) continue; const dx = p.pos.x - x, dz = p.pos.z - z; if (dx * dx + dz * dz <= LR2 && CBZ.cityKillPed) CBZ.cityKillPed(p, { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer }, cause); }
         for (const m of (CBZ.cityMedics || [])) { if (!m || m.dead) continue; const dx = m.pos.x - x, dz = m.pos.z - z; if (dx * dx + dz * dz <= LR2 && CBZ.cityKillPed) CBZ.cityKillPed(m, { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer }, cause); }
         for (const c of (CBZ.cityCops || [])) { if (c.dead) continue; const dx = c.pos.x - x, dz = c.pos.z - z; if (dx * dx + dz * dz <= LR2 && CBZ.cityHurtCop) CBZ.cityHurtCop(c, 9999, { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer }); }
       } else {
@@ -2358,7 +2358,8 @@
       let n = 0;
       try { n = CBZ.cityRecordsWakeNear(x, z, LR, "blast", 1); } catch (e) { n = 0; }
       // (a woken person is pushed on the end of the roster: those are his)
-      for (let i = n0; i < L.length; i++) {
+      const n1 = L.length;
+      for (let i = n0; i < n1; i++) {
         const p = L[i];
         if (!p || p.dead || !p.pos) continue;
         const dx = p.pos.x - x, dz = p.pos.z - z;

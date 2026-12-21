@@ -3443,7 +3443,8 @@
       if (by0 <= (B.floorY || 0) + 2.2 && CBZ.crowds && CBZ.crowds.crush) {
         CBZ.crowds.crush((bx0 + bx1) * 0.5, (bz0 + bz1) * 0.5, Math.min(r || 4, Math.max(bx1 - bx0, bz1 - bz0) * 0.5), { cause: cause });
       }
-      for (const pd of (CBZ.cityPeds || [])) {
+      const peds0 = (CBZ.cityPeds || []).slice();
+      for (const pd of peds0) {
         if (!pd || pd.dead || !pd.pos) continue;
         if (pd.pos.x < bx0 || pd.pos.x > bx1 || pd.pos.z < bz0 || pd.pos.z > bz1) continue;
         if (by0 > pd.pos.y + 1.85 || by1 < pd.pos.y - 0.2) continue;

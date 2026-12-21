@@ -1673,7 +1673,7 @@ document.body.appendChild(b);}}catch(e){}})();
      (CBZ.volNoise) that city/nukefx.js also marches. Before crashfx (its
      blasts and fires draw through it) and nukefx (reads the atlas). -->
 <script src="src/systems/volfx.js?v=warm1220+impact1220b"></script>
-<script src="src/city/crashfx.js?v=winfall1203+blasts1214+fix1214+impact1220b+mem1220j+mem1220k"></script>
+<script src="src/city/crashfx.js?v=winfall1203+blasts1214+fix1214+impact1220b+mem1220j+mem1220k+mem1220n"></script>
 <script src="src/city/crashdeform.js?v=warm1220+mem1220b+mem1220j"></script>
 <script src="src/city/emergencykit.js?v=r187a+mem1220b"></script>
 <script src="src/city/fueltanker.js"></script>
@@ -1805,7 +1805,7 @@ document.body.appendChild(b);}}catch(e){}})();
      building damage ledger (INTACT→SCARRED→WOUNDED→BURNING→CRITICAL→COLLAPSING→
      RUBBLE). nukefx + aircraftimpact register FX/consumers by name.
      MUST precede strategic.js, which now routes its B-2/nuke through the bus. -->
-<script src="src/systems/impactbus.js?v=strike1013m+impact1220b+mem1220e+mem1220i+mem1220j+mem1220l"></script>
+<script src="src/systems/impactbus.js?v=strike1013m+impact1220b+mem1220e+mem1220i+mem1220j+mem1220l+mem1220n"></script>
 <!-- HOW BUILDINGS BREAK. The ONE structural model for every building in
      every game: the first hit cuts the building (lazily, in frame slices)
      along its own storey lines and window piers into chunks of its real
@@ -1817,9 +1817,9 @@ document.body.appendChild(b);}}catch(e){}})();
      skin on buildings that are still standing. Reverts: ?cfg_COLLAPSE_V2=0
      (callers fall back to their snap) · ?cfg_COLLAPSE_FRAGMENTS=0 (chunks
      turn to dust instead of pieces) · ?cfg_COLLAPSE_SKIN=0 (no wound dressing). -->
-<script src="src/city/collapse.js?v=memleak1029b-ph6+rubblecol1214+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+mem1220j"></script>
+<script src="src/city/collapse.js?v=memleak1029b-ph6+rubblecol1214+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+mem1220j+mem1220n"></script>
 <script src="src/systems/strike.js?v=strike1013m"></script>
-<script src="src/city/structural.js?v=fx1029b+rubblephys1214+mem1220i+mem1220m"></script>
+<script src="src/city/structural.js?v=fx1029b+rubblephys1214+mem1220i+mem1220m+mem1220n"></script>
 <script src="src/city/nukefx.js?v=r187a+multinuke3"></script>
 <!-- CITY TORNADO: Rankine vortex, EF0-EF5, roof-first structural damage,
      thrown vehicles priced through the impact bus's kinetic row. Spawns from
@@ -2065,7 +2065,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/tsunami.js?v=c1122"></script>
 <script src="src/city/empire.js?v=nopanel1122"></script>
 <script src="src/city/construction.js?v=news0930+mem1220c"></script>
-<script src="src/city/companies.js?v=fallstay1-ph7+city1213"></script>
+<script src="src/city/companies.js?v=fallstay1-ph7+city1213+mem1220n"></script>
 <script src="src/city/citystaff.js?v=keep1122d-ph2+fixB2+pop1209"></script>
 <script src="src/city/playergang.js?v=c1122c"></script>
 <!-- WHO HOLDS A BLOCK, SPRAYED ON ITS WALL (city/turftags.js): the set's letters in

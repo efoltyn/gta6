@@ -1068,5 +1068,74 @@ console.log("-- 30. structural.js phone drainCondemned budget=1 vs desktop=3");
   eq(runDrain("desktop"), 3, "desktop drainCondemned still drains up to qScale(1,3)=3 per frame");
 }
 
+/* ---- 31. structural + companies stop infinite CEO-respawn loop -------- */
+console.log("-- 31. structural killInside snapshot + companies tornDown succession");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.C.CONFIG.CITY_DEMOLITION = true;
+  w.C.CONFIG.COLLAPSE_V2 = true;
+  w.C.collapse = { play() { return {}; } };
+  w.run("src/city/structural.js");
+  w.run("src/city/companies.js");
+  const { T, C, arenaRoot, ups, clock } = w;
+  C.qScale = (lo) => lo;
+  C.cityDemolition = { destroy() {} };
+  const p0 = { dead: false, pos: new T.Vector3(40, 0, 0), group: new T.Group() };
+  C.cityPeds = [p0];
+  let killCalls = 0;
+  C.cityKillPed = (ped) => {
+    killCalls++;
+    ped.dead = true;
+    // Simulate synchronous replacement pushed onto cityPeds at exact same spot
+    C.cityPeds.push({ dead: false, pos: new T.Vector3(40, 0, 0), group: new T.Group() });
+  };
+  const structUp = ups.find((u) => Math.abs(u.order - 34.45) < 1e-4);
+  for (let i = 0; i < 2; i++) {
+    const grp = new T.Group();
+    grp.position.set(i * 40, 0, 0);
+    arenaRoot.add(grp);
+    const b = { w: 10, d: 10, h: 6, storeys: 2, FH: 3, ox: i * 40, oz: 0, gy: 0, group: grp, colliders: [{}] };
+    const lot = { cx: i * 40, cz: 0, w: 12, d: 12, building: b };
+    b.lot = lot;
+    C.structure.hit(i * 40, 1, 0, 1e9, { lot });
+  }
+  clock.t += 16;
+  structUp.fn(1 / 60);
+  eq(killCalls, 1, "killInside snapshot stops synchronous cityPeds.push respawn loop at 1 kill");
+  eq(C.cityPeds.length, 2, "replacement ped stays alive on cityPeds without re-killing");
+
+  // Also verify companies.js citySucceedCompanyOwner defers owner spawn on demolished HQ
+  let spawns = 0;
+  C.cityMakePed = (x, z) => {
+    spawns++;
+    return { dead: false, pos: new T.Vector3(x, 0, z), group: new T.Group(), _identityId: "id-" + spawns };
+  };
+  const lots = [];
+  for (let i = 0; i < 6; i++) {
+    const b = { w: 10, d: 10, storeys: 2, ox: i * 30, oz: 0, group: new T.Group(), owner: { type: "business", name: "Co" + i } };
+    lots.push({ cx: i * 30, cz: 0, w: 12, d: 12, building: b });
+  }
+  C.city.arena.lots = lots;
+  C.city.arena.root = arenaRoot;
+  const coUp = ups.find((u) => Math.abs(u.order - 41.7) < 1e-4);
+  if (coUp) coUp.fn(1.0);
+  const cos = C.cityCompanies ? C.cityCompanies.list() : [];
+  ok(cos.length >= 1, "companies roster initialized (" + cos.length + ")");
+  const co = cos[0];
+  const initialSpawns = spawns;
+  co.hq.demolished = true;
+  co.hq.building._tornDown = true;
+  co.owner.dead = true;
+  C.citySucceedCompanyOwner(co);
+  eq(spawns, initialSpawns, "citySucceedCompanyOwner does not spawn owner into demolished HQ");
+  eq(co.owner, null, "collapsed HQ leaves co.owner=null until rebuilt");
+  // Once HQ rebuilds, sweepOwners restores owner
+  co.hq.demolished = false;
+  co.hq.building._tornDown = false;
+  C.game.mode = "city";
+  for (let i = 0; i < 12; i++) if (coUp) coUp.fn(0.5);
+  ok(spawns > initialSpawns && co.owner && !co.owner.dead, "sweepOwners spawns replacement owner once HQ rebuilds");
+}
+
 console.log("\nSUMMARY: " + (fails === 0 ? "ALL PASSED" : fails + " FAILED"));
 process.exit(fails ? 1 : 0);
