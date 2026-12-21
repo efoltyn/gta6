@@ -1,0 +1,161 @@
+(function(C){
+  "use strict";
+  const F=C.frontier;
+  if(!F)return;
+  const store="CBZ_FRONTIER_SURVEY_1";
+  let data;
+  try{data=JSON.parse(localStorage.getItem(store))}catch(_){}
+  if(!data || !Array.isArray(data.names)||!Array.isArray(data.deeds))data={names:[],deeds:[]};
+  F.data=data;
+  F.save=()=>localStorage.setItem(store,JSON.stringify(data));
+  const name=i=>data.names[i]||F.places[i][0];
+  F.name=name;
+  const box=new THREE.BoxGeometry();
+  const mats=new Map();
+  function block(parent,x,y,z,w,h,d,color){
+    if(!mats.has(color))mats.set(color,new THREE.MeshLambertMaterial({color}));
+    const m=new THREE.Mesh(box,mats.get(color));m.position.set(x,y,z);m.scale.set(w,h,d);
+    parent.add(m);return m;
+  }
+  function sign(A,x,z,yaw,title,sub,w=6){
+    const group=new THREE.Group();
+    group.position.set(x,F.height(x,z),z);group.rotation.y=yaw;A.root.add(group);
+    for(const dx of [-.37,.37])block(group,w*dx,1.57,0,.105,3.14,.105,0x738386);
+    const cv=document.createElement("canvas");cv.width=512;cv.height=160;
+    const ct=cv.getContext("2d"),tex=new THREE.CanvasTexture(cv);
+    tex.colorSpace=THREE.SRGBColorSpace;
+    const board=new THREE.Mesh(new THREE.BoxGeometry(w,w*.3125,.12),new THREE.MeshBasicMaterial({map:tex}));
+    board.position.y=2.8;group.add(board);
+    const draw=()=>{
+      ct.fillStyle="#094a42";ct.fillRect(0,0,512,160);
+      ct.strokeStyle="#f8f6db";ct.lineWidth=4;ct.strokeRect(6,6,500,148);
+      ct.textAlign="center";ct.fillStyle="#f5ca70";ct.font="bold 27px Arial";ct.fillText(sub(),256,48,466);
+      ct.fillStyle="white";ct.font="bold 62px Arial";ct.fillText(title(),256,122,470);tex.needsUpdate=true;
+    };
+    F.signs.push(draw);draw();
+  }
+  F.roads=A=>{
+    const rng=C.seedStream("frontier-asphalt");
+    for(const [x,z,u,v] of F.routes){
+      const axis=x===u;
+      const a=axis?z:x,b=axis?v:u,c=axis?x:z;
+      let start=Math.min(a,b),end=Math.max(a,b);
+      const pos=t=>axis?{x:c,z:t}:{x:t,z:c};
+      const run=(s,e)=>{
+        if(e<=s)return;
+        C.buildHighway(A.root,{path:[pos(s),pos(e)],cityRoads:A.roads,owner:"frontier",
+          lanesPerDir:2,width:22,median:false,laneW:3.6,markings:true,theme:"asphalt",
+          elevated:!axis&&z===1900&&s>2400,guardrail:!axis&&z===1900&&s>2400,rng});
+      };
+      const cuts=[];
+      F.places.forEach(([,cx,cz],i)=>{
+        if((axis?cx:cz)!==c)return;
+        const at=axis?cz:cx;
+        if(at<start||at>end)return;
+        const rad=i?54:axis?111:163;
+        cuts.push([at-rad,at+rad]);
+        for(const k of [-1,1]){
+          if(at+k*(rad+75)<start||at+k*(rad+75)>end)continue;
+          const p=pos(at+k*(rad+75));
+          sign(A,p.x+(axis?k*15:0),p.z+(axis?0:-k*15),axis?(k<0?Math.PI:0):k*Math.PI/2,
+            ()=>name(i),()=>i===5?"OUTER ISLES":"TOWN LIMITS");
+        }
+      });
+      for(const [l,r] of cuts.sort((p,q)=>p[0]-q[0])){run(start,l);start=r;}
+      run(start,end);
+    }
+    // The island crossing is a road above open water.
+    C.registerCityRegion(A,{name:"Lantern Strait Bridge",kind:"rect",road:true,bridge:true,minX:3400,maxX:4690,minZ:1890,maxZ:1910});
+    sign(A,-2420,-2325,0,()=>"Fort Brandt",()=>"←   MILITARY ROAD");
+    sign(A,2650,1884,Math.PI/2,()=>name(5),()=>"EAST    •    2.4 KM");
+    sign(A,16,-980,0,()=>name(2),()=>"NORTH   •   1.9 KM");
+    sign(A,-17,-400,Math.PI,()=>name(4),()=>"SOUTH   •   2.3 KM");
+  };
+  function register(i){
+    const [,x,z]=F.places[i];
+    const rec=C.polity?.registerCity({id:"frontier"+i,name:name(i),rect:{cx:x,cz:z,hx:i?132:180,hz:132}});
+    if(rec)rec.name=name(i);
+    return rec;
+  }
+  F.settlements=A=>{
+    F.places.forEach(([,x,z,recipe],i)=>{
+      const town={id:i,x,z,seat:register(i),name:name(i)};
+      F.towns.push(town);
+      if(!i)return;
+      const cfg=Object.assign({},C.CITY_TEMPLATES[recipe],{arena:A,cx:x,cz:z,name:name(i),id:"frontier"+i,
+        district:"frontier"+i,pattern:"grid",plan:"grid",streetStyle:"town",cols:2,rows:2,
+        blockW:34,blockD:34,roadW:14,density:i>7?.62:.84,fringe:i<8,integratedSkyline:false,skyline:{townMax:2},
+        rng:C.seedStream("frontier-town-"+i),gates:[{x:x+55,z,horiz:true,half:10},{x:x-55,z,horiz:true,half:10},
+          {x,z:z+55,horiz:false,half:10},{x,z:z-55,horiz:false,half:10}]});
+      const n=A.shopLots.length;
+      town.site=C.buildTown(A.root,cfg);
+      town.shops=A.shopLots.slice(n);
+      town.region=C.registerCityRegion(A,{name:name(i),biome:cfg.biome,kind:"rect",minX:x-76,maxX:x+76,minZ:z-76,maxZ:z+76});
+    });
+  };
+  F.estates=A=>{
+    const sites=[[-850,-667,"Maple Farm"],[1170,-732,"Meadow House"],[2432,135,"Dry Creek"],
+      [-2368,-1680,"Alder Lodge"],[34,-3430,"Winter Cabin"],[4100,1000,"Glass Key"],[4600,2700,"Heron Point"],
+      [-4400,1500,"West Sound"],[6100,-900,"Dawn Palace"],[5500,300,"Sail House"],[-4900,500,"Plover Cottage"]];
+    sites.forEach(([x,z,title],i)=>{
+      const rich=[1,5,7,8].includes(i),w=rich?22:13,d=rich?18:11,st=rich?2:1;
+      const side=z===-667?0:z===-732?1:(x>0?2:3);
+      const b=C.cityMakeBuilding(A.root,x,z,w,d,st,rich?0xe9e3d6:0xb57650,side,{facade:"house",stairs:rich});
+      const nx=[0,0,1,-1][side],nz=[1,-1,0,0][side];
+      const lot={cx:x,cz:z,i:500+i,j:0,w:w+10,d:d+10,wealth:rich?1:.4,building:b,kind:"home",outskirtsId:"frontier-house-"+i};
+      b.name=title;b.side=side;b.door={x:x-nx*(w/2-1.6),z:z-nz*(d/2-1.6),nx,nz};
+      b.home={id:lot.outskirtsId,name:title,price:rich?85000:6800,tier:rich?5:2,listed:true,owned:false,
+        door:b.door,floorY:0,beds:rich?5:2,sqft:Math.round(w*d*st*10.76),blurb:rich?"Private estate":"Country home"};
+      A.homeLots.push(lot);A.lots.push(lot);F.homes.push(lot);
+      C.cityHouse?.furnish(b,lot);
+      if(rich){
+        for(let j=-1;j<=1;j+=2)block(A.root,x+j*6,1.75,z+d/2+1,.42,3.5,.42,0xe6dac7);
+        block(A.root,x,3.6,z+d/2+1,14,.28,3.2,0xfff5e4);
+      }
+    });
+  };
+  F.wildlife=A=>{
+    const rng=C.seedStream("frontier-wildlife");
+    C.cityWildlifeStock(A,{populate(){
+      for(const [id,x,z,n] of [["polar_bear",230,-3260,4],["gray_wolf",-440,-2860,6],["moose",-1900,-3170,6],
+        ["mountain_goat",970,-2580,5],["elk",-610,-1160,9],["gray_wolf",-1420,-1150,4],["bison",690,590,9],
+        ["coyote",2040,-320,6],["black_bear",-2300,220,3]]){
+        for(let j=0;j<n;j++)C.cityWildlifeSpawnAt(id,x+(rng()-.5)*230,z+(rng()-.5)*230);
+      }
+    }});
+  };
+  F.landmarks=A=>{
+    const kit=C.townKit;
+    if(!kit)return;
+    for(const t of F.towns){
+      const x=t.x,z=t.z,i=t.id,root=A.root;
+      const north=z<=-2000;
+      const fringe={root,x:x-90,z:z+86,nx:0,nz:-1,w:28,d:35,name:t.name};
+      if([1,3,9,11,13].includes(i))kit.waterTower(fringe);
+      if([2,6,7,12,15].includes(i))kit.church({...fringe,style:north?"chapel":i===7?"mission":"spire"});
+      if([8,10,14].includes(i))kit.school(fringe);
+      const list=[];
+      for(const sign of [-1,1])for(const side of [-1,1]){
+        for(let k=0;k<5;k++){
+          const dx=(i?66:175)+k%2*3, dz=(i?65:125)+k%2*4,offset=21+k*9;
+          list.push({x:x+dx*sign,z:z+side*offset,s:1.35+k*.1});
+          list.push({x:x+sign*offset,z:z+side*dz,s:1.55+k*.12});
+        }
+      }
+      const before=root.children.length;
+      kit.trees({root,list,conifer:north});
+      for(const m of root.children.slice(before))if(m.isInstancedMesh){
+        m.frustumCulled=true;
+        m.computeBoundingSphere?.();
+      }
+    }
+  };
+  F.finish=A=>{
+    // Named facilities win the biome lookup inside their own grounds.
+    const broad=A.regions.filter(r=>["Frostback Range","Amber Desert","High Meadow"].includes(r.name));
+    for(const region of broad){A.regions.splice(A.regions.indexOf(region),1);A.regions.push(region);}
+    F.sign=sign;
+    if(F.level>=3)F.land?.(A);
+    if(F.level>=2)F.life?.(A);
+  };
+})(window.CBZ);

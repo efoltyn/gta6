@@ -298,7 +298,7 @@
   let animT = 0;
   function makeCtx(def, venue) {
     let lights = 0;
-    const stateKey = "cbzPkg:" + def.id;
+    const stateKey = (CBZ.FRONTIER ? "frontierPkg:" : "cbzPkg:") + def.id;
     let bag = null;
     const ctx = {
       THREE, mat, pmat, emat, box, cyl, canvasTex, canvasTexLive, rig,
@@ -666,6 +666,8 @@
     for (let i = live.length - 1; i >= 0; i--) if (!live[i].venue.group.parent) live.splice(i, 1);
     let lateMounts = 0;
     for (const def of defs) {
+      if (CBZ.frontier && (CBZ.frontier.level<2 || !["police","government","military","casino"].includes(def.id)
+          || (def.id==="military" && CBZ.frontier.level<5) || (def.id==="government" && CBZ.frontier.level<6))) continue;
       if (CBZ.CONFIG["PKG_" + def.id.toUpperCase()] === false) continue;
       if (live.some((L) => L.def === def)) continue;      // already mounted this build
       if (def.venue && def.venue.lotKind) {

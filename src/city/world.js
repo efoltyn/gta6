@@ -75,7 +75,7 @@
        width and lanes, and two to six parcels on each block between them.
        (The even grid it replaced is deleted, fallback and all.) */
     if (!CBZ.downtownPlan) throw new Error("[city] city/downtown_plan.js did not load before city/world.js");
-    const PLAN = CBZ.downtownPlan(cx, cz);
+    const PLAN = CBZ.frontier ? CBZ.frontier.plan(cx, cz) : CBZ.downtownPlan(cx, cz);
     const xLines = PLAN.xLines.slice(), zLines = PLAN.zLines.slice();
     const xWidths = PLAN.xWidths.slice(), zWidths = PLAN.zWidths.slice();
     const xLanesN = PLAN.xLanes.slice(), zLanesN = PLAN.zLanes.slice();
@@ -317,7 +317,7 @@
     // same kit laid) leave the floor registry before this one's are laid
     if (CBZ.streetKit && CBZ.streetKit.reset) CBZ.streetKit.reset();
     const street = CBZ.streetKit ? CBZ.streetKit.build({
-      root, xLines, zLines, ROAD, BLK, lotHalf: LOT_HALF, footway: FOOTWAY, cornerR, cornerRAt,
+      root, xLines, zLines, ROAD, BLK, apron: CBZ.frontier ? 2 : undefined, lotHalf: LOT_HALF, footway: FOOTWAY, cornerR, cornerRAt,
       junctionControl: function (i, j) { return CONTROL[i * (NZ + 1) + j]; },
       // the bays wait for the bus stops (finishRed, below the props pass)
       deferBays: true,
@@ -452,6 +452,7 @@
        exists, and draws exactly the pieces this file would have drawn. */
     const EW = minX - 26, EE = maxX + 26, ES = minZ - 26, EN = maxZ + 26, T = 1.4;
     function gapWall(x, z, w, d) {
+      if (CBZ.frontier) return;
       if (!CBZ.roadGapDefer) return wall(x, z, w, d);
       const horiz = w >= d;
       const x0 = horiz ? x - w / 2 : x, x1 = horiz ? x + w / 2 : x;
@@ -803,18 +804,19 @@
     // every builder below registers its own real lights into it
     if (CBZ.lodLights) CBZ.lodLights.reset(city);
     if (CBZ.bootStep) CBZ.bootStep("city:buildings");
-    if (CBZ.cityBuildings) try { CBZ.cityBuildings(city); } catch (e) { console.error("[city buildings]", e); }
+    if (CBZ.cityBuildings && (!CBZ.frontier || CBZ.frontier.level>=2)) try { CBZ.cityBuildings(city); } catch (e) { console.error("[city buildings]", e); }
     if (CBZ.bootStep) CBZ.bootStep("city:expansion");
-    if (CBZ.cityExpansion) try { CBZ.cityExpansion(city); } catch (e) { console.error("[city expansion]", e); }
+    if (!CBZ.frontier && CBZ.cityExpansion) try { CBZ.cityExpansion(city); } catch (e) { console.error("[city expansion]", e); }
     // worldmap.js: 3 new islands (speedway/airport/military) + 4 biome
     // landmasses (desert/forest/farmland/snow). Runs AFTER the original island
     // so it can read city.maxX/annex and register its own walkable regions.
+    if (CBZ.frontier) CBZ.frontier.prepare(city);
     if (CBZ.cityWorldGeo) try { CBZ.cityWorldGeo(city); } catch (e) { console.error("[city worldgeo]", e); }
     // No procedural horizon/backdrop terrain is built. Elevation must be owned
     // by a reachable registered landmass and its shared ground-height oracle.
-    if (CBZ.cityOutskirts) CBZ.cityOutskirts(city);
+    if (!CBZ.frontier && CBZ.cityOutskirts) CBZ.cityOutskirts(city);
     if (CBZ.bootStep) CBZ.bootStep("city:props");
-    if (CBZ.cityProps) try { CBZ.cityProps(city); } catch (e) { console.error("[city props]", e); }
+    if (CBZ.cityProps && (!CBZ.frontier || CBZ.frontier.level>=2)) try { CBZ.cityProps(city); } catch (e) { console.error("[city props]", e); }
 
     // ---- RED CURBS at hydrants (props.js just placed them): paint the curb
     //      beside every other hydrant — the fire lane explains itself and
@@ -932,13 +934,13 @@
     // only sets CBZ.city.arena AFTER this buildCity() call returns, and
     // cityMakeCar needs it — the first real spawn happens when mode.js calls
     // CBZ.spawnCityTraffic() right after, same as expansion.js's annex cars.
-    wrapHarborBoatSpawn();
+    if (!CBZ.frontier) wrapHarborBoatSpawn();
 
     // ---- THE WATERFRONT WITH A PURPOSE (city/beach.js): sand beach +
     //      boardwalk + pier in the south seawall gap and a painted parking
     //      apron. Runs last, after the seawall and landmass builders. ----
     if (CBZ.bootStep) CBZ.bootStep("city:beach");
-    if (CBZ.cityBuildBeach) try { CBZ.cityBuildBeach(city); } catch (e) { console.error("[city beach]", e); }
+    if (!CBZ.frontier && CBZ.cityBuildBeach) try { CBZ.cityBuildBeach(city); } catch (e) { console.error("[city beach]", e); }
     if (CBZ.bootStep) CBZ.bootStep("city:finish");
 
     // =====================================================================

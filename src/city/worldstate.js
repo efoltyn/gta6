@@ -17,7 +17,7 @@
   const CBZ = window.CBZ;
   if (!CBZ) return;
   const g = CBZ.game;
-  const STORE_KEY = "CBZ_CITY_WORLD_V2";
+  const STORE_KEY = (CBZ.FRONTIER ? "CBZ_FRONTIER_WORLD_V2" : "CBZ_CITY_WORLD_V2");
   const LOG_MAX = 24;
   let saveT = 0;
   const lastEmit = {};

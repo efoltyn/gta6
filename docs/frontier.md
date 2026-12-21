@@ -1,0 +1,19 @@
+# Frontier
+
+Open `index.html?mode=city&frontier=1` on the development server or launch Frontier from the games portal. On desktop press U or open Atlas. On touch use the Atlas button at the top. Choose a destination for a waypoint. Drive to a survey sign and open Atlas within 46 metres to buy the lot through the city property market. Open it again to choose a cabin, apartments or a 24-storey tower. Approach a town centre to edit its name.
+
+## World and saves
+
+The new survey in `src/frontier/world.js` supplies a new street plan, coastline, elevation mesh, physics sampler, mountain ridges and an explicit set of city builders. The original city mode provides the avatar, vehicle, NPC, commerce, jail and combat systems. The survey includes 16 towns and seven islands. The maps share the runtime and art. Original city prologues and multiplayer synchronization of the new survey are outside this build.
+
+`places.js` connects the highway and town kits and registers homes, wildlife and landmarks. `life.js` adds the survey parcels, mayors, construction and Atlas. Land ownership uses the Frontier instance of the city market. A local survey record stores names and building choices. Clear it with the game's new-life control. Selling a plot transfers the land while the constructed building remains. The new towers have a physical shell, stairs and a lift. Automatic rental businesses and elections are outside the construction and mayor features.
+
+## Cost and validation
+
+Run `bash tools/frontier-bench.sh /tmp/frontier-results`, then `node tools/frontier-report.mjs /tmp/frontier-results`. Each stage starts a fresh phone-profile browser with seed 90210, settles, steps 120 frames, then collects garbage. Layer 0 includes shared city runtime, avatar, ambient simulation and the central street solver. Add highways at 1, towns at 2, estates at 3, wildlife at 4, military at 5, government at 6 and landmarks at 7. Use `&layer=6&towns=8` against `&layer=6` for the smaller survey. Compare like runs, never sum overlapping cuts. A negative delta is possible with different upload and simulation timings. These are estimates from Chrome, not iOS process metrics.
+
+The travel contract buys a plot, checks rejected builds, funds a test tower, visits every town, bridge, military base and mansion by moving the player directly, loads the fleet and verifies the deed, tower and town name in a fresh page in the same profile. This is a stress run. It does not measure continuous driving, battery life or thermal throttling. Use the `frontier` visual preset for matched views with the public Gang City page.
+
+## Packaging
+
+Use `node tools/build-web-release.mjs --mode frontier --capacitor --out /tmp/frontier-www` to produce the standalone web payload for an iPhone and iPad wrapper. The existing iOS project has a separate app identity. This command does not sign or install an application. The portal build uses the usual `--portal` path.

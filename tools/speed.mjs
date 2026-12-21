@@ -1177,6 +1177,24 @@ async function measureLoad(B, P, url, out, prof) {
   const sn3 = await cpuSnap(B, P);
   /* MEMORY: peak over the whole load (script eval, build, first frames:
      sampled in-page through all of it), and the steady value after settle */
+  if (process.env.FRONTIER_PROBE) {
+    out.frontier = await P.ev(fs.readFileSync(process.env.FRONTIER_PROBE,"utf8"),300000);
+    if (process.env.FRONTIER_RELOAD) {
+      out.frontier.firstErrors=await P.ev("__speed.errs");
+      await P.s("Page.navigate",{url:"about:blank"});
+      await waitFor(P.ev, "location.href==='about:blank'", 15, "leave");
+      await P.s("Page.navigate",{url});
+      await waitFor(P.ev,"!!(window.CBZ && CBZ.bootComplete && CBZ.startRun && window.__speed && document.readyState === 'complete')",240,"reload");
+      await P.ev(PAGE_LIB);
+      out.frontier.reloaded = await P.ev(`(()=>{
+        __speed.armBuild();__speed.hold_();CBZ.startRun();__speed.wrapRender();__speed.wrapUpdaters();__speed.step(60);
+        const p=CBZ.frontier.plots[0];
+        return {owned:CBZ.cityZillow.isOwned(p.id),height:p.building?.storeys,lift:!!p.building?.lift,
+          name:CBZ.frontier.name(0),cash:CBZ.game.cash,errors:__speed.errs};
+      })()`,300000);
+    }
+    await P.s("HeapProfiler.collectGarbage",{},60000);
+  }
   const ms = await memSnap(P);
   if (HEAP_SITES) { try { const { profile } = await P.s("HeapProfiler.getSamplingProfile", {}, 300000); await P.s("HeapProfiler.stopSampling", {}, 120000); out.heapSites = heapSites(profile); } catch (e) { out.heapSites = { err: String(e).slice(0, 200) }; } }
   if (ms) out.mem = { boot: ms.peak, steady: { heap: ms.heap, heapTotal: ms.heapTotal, gpu: ms.gpu, buf: ms.buf, tex: ms.tex, rb: ms.rb, db: ms.db, phone: ms.phone, cv2d: ms.cv2d, cdpHeap: ms.cdpHeap, cdpHeapTotal: ms.cdpHeapTotal, arrayBuffers: ms.arrayBuffers, liveHeap: ms.liveHeap, liveCv2d: ms.liveCv2d, liveV8: ms.liveV8, liveArrayBuffers: ms.liveArrayBuffers, livePhone: ms.livePhone, cdpRaw: ms.cdpRaw, cdpMetrics: ms.cdpMetrics },

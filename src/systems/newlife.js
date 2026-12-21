@@ -20,7 +20,8 @@
   let busy = false;
 
   function clearLocalProgress() {
-    const keys = ["CBZ_CITY_WORLD_V2", "CBZ_CITY_CHARS_V1"];
+    const keys = [(CBZ.FRONTIER ? "CBZ_FRONTIER_WORLD_V2" : "CBZ_CITY_WORLD_V2"), (CBZ.FRONTIER ? "CBZ_FRONTIER_CHARS_V1" : "CBZ_CITY_CHARS_V1")];
+    if (CBZ.FRONTIER) keys.push("CBZ_FRONTIER_SURVEY_1");
     try {
       const store = window.localStorage;
       if (!store) return;
@@ -28,7 +29,7 @@
       // removeItem, which otherwise skips every other package bag.
       for (let i = 0; i < store.length; i++) {
         const key = store.key(i);
-        if (key && key.indexOf("cbzPkg:") === 0) keys.push(key);
+        if (key && key.indexOf(CBZ.FRONTIER ? "frontierPkg:" : "cbzPkg:") === 0) keys.push(key);
       }
       for (let i = 0; i < keys.length; i++) store.removeItem(keys[i]);
     } catch (e) {

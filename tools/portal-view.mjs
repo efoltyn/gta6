@@ -7,6 +7,7 @@ export const GAMES=[
   {slug:'disaster-survival',mode:'survival', name:'Disaster Survival',  hook:'100 on an island. One disaster. Last one alive.', desc:'A hundred survivors on a procedurally generated island. A tsunami, a volcano, a quake, a wildfire or a nuke. Be the last one standing.'},
   {slug:'prison-escape',    mode:'escape',   name:'Prison Escape',      hook:'Get the key, slip past the guards and escape Cell Block Z.', desc:'Inmate or cop in a working prison: cells, yard, corridors, contraband, guards with tasers. Escape, or keep them in.'},
   {slug:'gang-city',        mode:'city',     name:'Gang City',          hook:'Work the streets, get behind the wheel and take over turf.', desc:'An open city with gangs, cops, cars, planes and boats. Pick a story and take over.', heavy:true},
+  {slug:'frontier', mode:'city', cbz:{FRONTIER:true}, name:'Frontier', hook:'Buy land. Build the skyline. Drive across a country.', desc:'From alpine passes to desert towns and offshore estates. Live, trade, steal or build your own tower in an open world.', heavy:true},
   {slug:'stick-city',       mode:'city', cbz:{STICK_LOOK:true}, name:'Stick City', hook:'Everyone is a stickman. The hat is who you are.', desc:'Gang City as black stick figures: the gangs wear their colours, the cops wear the cap, the general wears the braid. Knock a hat off and wear it.', heavy:true},
   {slug:'gun-game',        mode:'gungame',  name:'Gun Game',           hook:'Every kill climbs the ladder. The last rung is fists.', desc:'Weapon-ladder deathmatch on picked maps. Every kill climbs the ladder; the final rung is bare fists.'},
   {slug:'npc-war',          page:'games/battle.html',        name:'NPC War',        hook:'Build two armies, watch them clash or take control of a fighter.', desc:'Two armies of any size fight with the city\'s own combat brain while you fly the camera and run the clock.'},
@@ -20,7 +21,7 @@ export const GAMES=[
 // share each game's photograph so switching between them costs no extra bytes.
 const genres = {
   'the-isles': 'Open world', 'shark-sim': 'Survival', 'disaster-survival': 'Survival',
-  'prison-escape': 'Action', 'gang-city': 'Open world', 'stick-city': 'Open world',
+  'prison-escape': 'Action', 'gang-city': 'Open world', 'frontier': 'Open world', 'stick-city': 'Open world',
   'gun-game': 'Action', 'npc-war': 'Strategy', 'bomb-survivor': 'Action',
   'desert-warlord': 'Strategy', president: 'Strategy', bullring: 'Racing',
 };
