@@ -379,7 +379,7 @@
             vec2 fp = dkC.xz / ( max( dkC.y, 0.02 ) + ${DECK_CURVE.toFixed(3)} );
             float fd = length( p - fp );
             float core = exp( -fd * fd * 0.22 ), wide = exp( -fd * 0.28 );
-            c += dkB.w * vec3( 0.66, 0.76, 1.0 ) * ( core * ( 0.35 + 1.5 * h ) + wide * 0.22 * ( 0.4 + mid ) + 0.03 );
+            c += dkB.w * vec3( 0.66, 0.76, 1.0 ) * ( core * ( 0.22 + 0.95 * h ) + wide * 0.13 * ( 0.4 + mid ) + 0.02 );
           }
           diffuseColor.rgb = mix( diffuseColor.rgb, c, cov );
         }
@@ -402,7 +402,7 @@
         "vec3 cbzLookSky( vec3 c ) { c = clamp( c, 0.0, 1.0 ); return c * ( 0.1091 + c * ( 2.0307 + c * ( -6.4759 + c * ( 9.4101 - 4.0739 * c ) ) ) ); }")
         .replace("#include <color_fragment>", "#include <color_fragment>\n" + DECK_FRAG);
     };
-    dome.material.customProgramCacheKey = function () { return "cbz-sky-deck-2"; };
+    dome.material.customProgramCacheKey = function () { return "cbz-sky-deck-3"; };
     dome.material.needsUpdate = true;
   }
 

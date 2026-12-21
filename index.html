@@ -540,7 +540,7 @@ document.body.appendChild(b);}}catch(e){}})();
      TSL compute smoke, dust, fire, sparks, ash and tumbling 3D rocks on a
      baked height field, one draw a look. Every fire/smoke/explosion system
      emits into it under WebGPU; inert (on === false) under WebGL. -->
-<script src="src/systems/gpufx.js?v=fire1102e+real786424"></script>
+<script src="src/systems/gpufx.js?v=fire1102e+real786af0"></script>
 <!-- THE GROUND IS A SOLID: base field minus carvings. Owns CBZ.floorAt, so it
      must load before any mode registers its base (city/mode.js, modes/*). -->
 <script src="src/systems/solidground.js?v=ric0929"></script>
@@ -555,7 +555,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- GROUND YOU CAN TAKE AWAY A BUCKET AT A TIME (bare ground only). -->
 <script src="src/systems/digsite.js?v=dig1"></script>
 <script src="src/core/lights.js?v=flicker1009b"></script>
-<script src="src/core/sky.js?v=day1122+mem1220b+real785e88"></script>
+<script src="src/core/sky.js?v=day1122+mem1220b+real786a66"></script>
 <script src="src/core/daynight.js?v=day1122"></script>
 
 <!-- 2. world geometry -->
@@ -1006,7 +1006,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/reactions.js?v=anim1125-pop1+floors1209+fix1214"></script>
 <script src="src/systems/facial.js?v=anatomy1122+fix1214"></script>
 <script src="src/systems/ambient.js"></script>
-<script src="src/systems/weather.js?v=c1122+real78638c"></script>
+<script src="src/systems/weather.js?v=c1122+real786a66"></script>
 <script src="src/systems/compass.js"></script>
 <script src="src/systems/combat.js?v=wound1125e"></script>
 <script src="src/systems/killstreaks.js?v=jailv1001"></script>
@@ -1108,7 +1108,7 @@ document.body.appendChild(b);}}catch(e){}})();
      orange fireball with a debris cone. REQUIRED by systems/disasters.js (the
      old fireball fallback was deleted 2026-09-28). Needs only config.js +
      scene; it wires itself to the bus lazily, in any script order. -->
-<script src="src/systems/lightningfx.js?v=fx1121"></script>
+<script src="src/systems/lightningfx.js?v=fx1121+real786a66"></script>
 <!-- THE DISASTER ISLAND: the plan (world/island_plan.js: terrain, harbour,
      streets, lots, cars, boats as data, node-checkable by tools/island-check.mjs),
      the street kit it lays with, the instanced draw of the island's trees and
@@ -1244,7 +1244,7 @@ document.body.appendChild(b);}}catch(e){}})();
      camera-centred radial sea geometry, the shared ripple normal map and the
      shared water shading chunks. MUST load before city/world.js (its buildSea
      reads this) and before city/waterfield.js (its surfaceY delegates here). -->
-<script src="src/world/water_spec.js?v=tsu1130+nat1206+city1213+airhz1220+real7861a8"></script>
+<script src="src/world/water_spec.js?v=tsu1130+nat1206+city1213+airhz1220+real786ab0"></script>
 <!-- the tsunami kit shared by the island and the city: the run-up (the flood on the land as a shallow-water flow), the entrained debris, the flood hitting buildings, the drawdown seabed and the aftermath mud -->
 <script src="src/world/tsunami_runup.js?v=tsu1130"></script>
 <!-- where the water is brown: the silt the run-up scoured off the land, carried out to sea by the backwash, spread and settled (the sea shader's turbidity mask), and CBZ.waterTurbidAt, the one turbidity + current query the underwater medium and the swimmer read -->

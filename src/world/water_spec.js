@@ -1376,7 +1376,10 @@
     // pulverized organics), NOT bright milk-chocolate: dark reflective body lets
     // glossy sky Fresnel, specular ripples and crisp white foam POP like Miyako 2011.
     "  vec3 ab = vec3(0.35, 0.045, 0.02) + turb * vec3(2.35, 2.55, 3.05);",
-    "  vec3 bb = vec3(0.0035, 0.0045, 0.0055) + turb * vec3(0.34, 0.30, 0.27) + aer * vec3(0.32);",
+    // (2026-12-21: dark, not black. At 0.34 the body sent back 4% of the light and
+    // a flooded lawn under a storm was a sheet of tar; at 0.8 it is the brown of
+    // a river in spate, still far darker than the sky it mirrors.)
+    "  vec3 bb = vec3(0.0035, 0.0045, 0.0055) + turb * vec3(0.80, 0.65, 0.48) + aer * vec3(0.32);",
     "  vec3 ext = ab + vec3(0.02) + turb * vec3(9.5) + aer * vec3(0.65);",
     "  vec3 Rinf = 0.33 * bb / (ab + bb);",
     "  vec3 L = uKeyDir;",
@@ -2366,7 +2369,7 @@
       // the drying front: thin film and the rises first, the thick lows last
       "  float dk = clamp(dry * 1.75 - th * 0.8 - (n2 - 0.5) * 0.34 - (n3 - 0.5) * 0.12, 0.0, 1.0);",
       "  float d = smoothstep(0.22, 0.52, dk);",
-      "  vec3 wetC = mix(vec3(0.030, 0.026, 0.020), vec3(0.050, 0.043, 0.033), n2);",
+      "  vec3 wetC = mix(vec3(0.085, 0.068, 0.046), vec3(0.150, 0.120, 0.082), n2);",
       // dried silt and sand: a pale warm tan, browner where it lies thick
       "  vec3 dryC = mix(vec3(0.20, 0.172, 0.130), vec3(0.27, 0.235, 0.180), n2 * 0.6 + n3 * 0.4);",
       "  dryC *= mix(vec3(1.0), vec3(0.88, 0.82, 0.72), th);",
@@ -2384,7 +2387,7 @@
       "  a *= mix(1.0, 0.3, d * (1.0 - smoothstep(0.3, 0.7, th)));",
       // water still standing in the deepest pockets
       "  float pud = smoothstep(0.74, 0.82, th + n3 * 0.06) * (1.0 - smoothstep(0.12, 0.5, dry * 1.3));",
-      "  col = mix(col, vec3(0.028, 0.024, 0.019), pud);",
+      "  col = mix(col, vec3(0.074, 0.060, 0.043), pud);",
       "  a = max(a, pud);",
       // the wrack: what the water carried, dropped where it stopped
       "  float clump = smoothstep(0.55, 0.78, cbzRsN(p * 1.9 + 11.0) * 0.6 + n3 * 0.4);",
@@ -2403,7 +2406,7 @@
       "  if (b < 0.0) return vec4(0.0);",
       "  float drip = smoothstep(0.32, 0.78, cbzRsN(vec2(along * 2.1, y * 0.14)));",
       "  float mott = cbzRsN(vec2(along * 0.65, y * 0.55));",
-      "  vec3 mud = mix(vec3(0.14, 0.125, 0.100), vec3(0.045, 0.039, 0.030), wet);",
+      "  vec3 mud = mix(vec3(0.20, 0.172, 0.130), vec3(0.105, 0.086, 0.060), wet);",
       // the film is heaviest low down, where the water stood longest
       "  float a = mix(0.42, 0.76, smoothstep(0.08, 1.5, b)) * (0.78 + 0.28 * drip + 0.14 * mott);",
       "  a *= smoothstep(0.015, 0.08, b);",

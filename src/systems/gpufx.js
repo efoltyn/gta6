@@ -282,11 +282,11 @@
       void main() {
         vec4 t = texture2D( uTex, vUv );
         #ifdef STREAK
-          vec2 lq = fract( vUv * 2.0 ) * 2.0 - 1.0;
+          vec2 lq = fract( vUv * 2.0 ) * 2.0 - 1.0, fA = vec2( 0.0 );
           if ( vK.w > 0.5 ) {
             float a = smoothstep( 1.0, 0.1, length( lq ) ) * vC.a * ( 1.0 - vK.x );
             if ( a < 0.004 ) discard;
-            gl_FragColor = vec4( bb( 1.0 - vK.x * 0.6 ) * vC.rgb * a * 1.6, 0.0 );
+            fA = vec2( a, 0.0 ); gl_FragColor = vec4( bb( 1.0 - vK.x * 0.6 ) * vC.rgb * 1.6, 1.0 );
           } else {
             // ONE LICKING TONGUE: rooted low, closing to a tip, torn open by
             // noise that climbs through it faster than it rises; pale at the
@@ -303,7 +303,7 @@
             if ( a < 0.006 ) discard;
             // each sheet hides most of what burns behind it, so a deep fire goes
             // orange and structured instead of adding up to a white wall
-            gl_FragColor = vec4( bb( T ) * vC.rgb * a * 0.86, a * 0.90 );
+            fA = vec2( a, a * 0.90 ); gl_FragColor = vec4( bb( T ) * vC.rgb * 0.86, 1.0 );
           }
         #else
           float er = vK.x * vK.x * 0.62;
@@ -324,13 +324,14 @@
           gl_FragColor = vec4( c, a );
         #endif
         #ifdef STREAK
+          // coloured first, thinned after: a flame's faint edge encoded as if
+          // it were a faint colour came out violet
           #ifdef USE_FOG
-            gl_FragColor *= 1.0 - 0.85 * smoothstep( fogNear, fogFar, vFogDepth );
+            fA *= 1.0 - 0.85 * smoothstep( fogNear, fogFar, vFogDepth );
           #endif
-          float ga = gl_FragColor.a;
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
-          gl_FragColor.a = ga;
+          gl_FragColor = vec4( gl_FragColor.rgb * fA.x, fA.y );
         #else
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

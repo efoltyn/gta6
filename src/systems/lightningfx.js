@@ -144,11 +144,23 @@
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(cap * 12 * 3), 3));
     geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(cap * 12 * 3), 3));
+    // which side of the strip a vertex is on: -1..1 across it
+    const ax = new Float32Array(cap * 12);
+    for (let i = 0; i < ax.length; i += 6) { ax[i] = -1; ax[i + 1] = 1; ax[i + 2] = 1; ax[i + 3] = -1; ax[i + 4] = 1; ax[i + 5] = -1; }
+    geo.setAttribute("aX", new THREE.BufferAttribute(ax, 1));
     geo.setDrawRange(0, 0);
     const mat = new THREE.MeshBasicMaterial({
       color: color, vertexColors: true, transparent: true, opacity: opacity,
-      depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
     });
+    // LIGHT HAS NO EDGE. The strip was flat across, so the channel was a white
+    // wire inside a pale blue tape; it falls off from its middle now: the core
+    // a hard hot line, the sheath a wide soft bloom.
+    mat.onBeforeCompile = function (sh) {
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aX;\nvarying float vX;").replace("#include <begin_vertex>", "#include <begin_vertex>\n  vX = aX;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vX;").replace("#include <color_fragment>", "#include <color_fragment>\n  { float f = 1.0 - abs(vX); diffuseColor.a *= f * f * (3.0 - 2.0 * f); }");
+    };
+    mat.customProgramCacheKey = function () { return "lightning-soft"; };
     const m = new THREE.Mesh(geo, mat);
     m.frustumCulled = false;   // positions are rewritten every stroke
     m.renderOrder = 9;
@@ -447,9 +459,18 @@
     // re-jitter the FINE detail; the anchors stay, because a return stroke
     // reuses the channel the leader already ionised
     const paths = buildPaths(r, r.rnd);
-    bake(r.core, paths, 1, 1);
-    bake(r.glow, paths, 2.8, 0.42);
+    // seen from further off the channel does not thin to a hair: its light
+    // blooms in the eye by the same angle near or far
+    const far = Math.max(1, Math.min(4, (r.dist || 0) / 75));
+    bake(r.core, paths, 1.25 * far, 1);
+    bake(r.glow, paths, 12 * Math.sqrt(far), 0.6);
     r.core.visible = r.glow.visible = true;
+    // and the cloud it came out of lights up THERE (core/sky.js)
+    const cam = CBZ.camera && CBZ.camera.position;
+    if (cam) {
+      const dx = r.x - cam.x, dy = 170 - cam.y, dz = r.z - cam.z, m = Math.hypot(dx, dy, dz) || 1;
+      CBZ.skyFlashDir = { x: dx / m, y: dy / m, z: dz / m, at: CBZ.now };
+    }
     audit.strokes++;
     // THE WORLD LIGHTS UP, not the bolt. Both the screen wash (survival's
     // additive flash plate) and the scene's own hemi/sun bump in

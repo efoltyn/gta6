@@ -837,7 +837,8 @@
        those give back the sky at a glancing angle and nothing straight down.
        Rings from the drops run across them. */
     "if (uCbzWetK > 0.001) {\n" +
-    "  gl_FragColor.rgb *= 1.0 - 0.46 * uCbzWetK * cbzUp;\n" +
+    // (what is dark already, wet turf, wet tar, cannot soak much darker)
+    "  gl_FragColor.rgb *= 1.0 - 0.46 * uCbzWetK * cbzUp * smoothstep(0.0, 0.16, dot(gl_FragColor.rgb, vec3(0.333)));\n" +
     "  if (vCbzUp > 0.86) {\n" +
     "    vec2 cbzPq = vCbzWP.xz;\n" +
     "    float cbzPn = cbzCn(cbzPq * 0.21) * 0.55 + cbzCn(cbzPq * 0.63 + 7.0) * 0.30 + cbzCn(cbzPq * 2.1 + 3.0) * 0.15;\n" +
@@ -849,7 +850,7 @@
     "    float cbzRt = fract(uCbzSky.w * 1.35 + cbzRh);\n" +
     "    float cbzRing = smoothstep(0.055, 0.0, abs(length(cbzRf + (cbzRh - 0.5) * 0.5) - cbzRt * 0.42)) * (1.0 - cbzRt) * (1.0 - smoothstep(9.0, 22.0, cbzWd));\n" +
     "    float cbzWm = (0.10 + 0.90 * cbzPud) * uCbzWetK;\n" +
-    "    gl_FragColor.rgb = mix(gl_FragColor.rgb * (1.0 - 0.35 * cbzPud * uCbzWetK), uCbzSky.rgb, clamp(cbzWm * (0.03 + 0.72 * cbzWf) + cbzRing * cbzPud * 0.22 * uCbzWetK, 0.0, 0.8));\n" +
+    "    gl_FragColor.rgb = mix(gl_FragColor.rgb * (1.0 - 0.22 * cbzPud * uCbzWetK), uCbzSky.rgb, clamp(cbzWm * (0.03 + 0.72 * cbzWf) + cbzRing * cbzPud * 0.22 * uCbzWetK, 0.0, 0.8));\n" +
     "  }\n" +
     "}\n" +
     "if (uCbzPool.w > 0.0) {\n" +
@@ -864,7 +865,8 @@
     "    vec3 cbzV = normalize(cameraPosition - vCbzWP);\n" +
     "    float cbzFres = pow(1.0 - clamp(cbzV.y, 0.0, 1.0), 3.0);\n" +
     "    float cbzRip = 0.5 + 0.5 * sin(vCbzWP.x * 2.3 + uCbzSky.w * 2.6) * sin(vCbzWP.z * 1.7 - uCbzSky.w * 2.1);\n" +
-    "    vec3 cbzDeep = mix(gl_FragColor.rgb * 0.18, vec3(0.026, 0.048, 0.058), min(1.0, cbzD * 1.4));\n" +
+    // standing rainwater has the ground in it: brown, and lit by the sky it lies under
+    "    vec3 cbzDeep = mix(gl_FragColor.rgb * 0.55, vec3(0.200, 0.160, 0.112) * (0.25 + 1.6 * dot(uCbzSky.rgb, vec3(0.333))), min(1.0, cbzD * 2.0));\n" +
     // the sky term is CAPPED well under 1: water read at a grazing angle really
     // is mostly sky, but letting it get there makes a flooded street read as a
     // pale sheet against pale asphalt — the flood has to stay unmistakably
