@@ -399,6 +399,14 @@
       let gy = o.ground;
       if (gy == null) { try { gy = CBZ.floorAt ? CBZ.floorAt(o.x, o.z) : 0; } catch (e) { gy = 0; } }
       if (!Number.isFinite(gy)) gy = -1e4;
+      // over a hole the floor is the bottom of the shaft, and a cloud bigger
+      // than the mouth spreads over the ground beside it: cut where it meets
+      // THAT, or the street slices it off in a straight line
+      const HS = CBZ.survHoles;
+      if (HS) for (let h = 0; h < HS.length; h++) {
+        const S = HS[h];
+        if (gy < S.gy - 1 && size + grow > S.r * 0.35 && (o.x - S.x) * (o.x - S.x) + (o.z - S.z) * (o.z - S.z) < S.r * S.r * 1.3) { gy = S.gy; break; }
+      }
       const flat = o.up != null ? +o.up : 1, spark = look === "spark" ? 1 : 0;
       if (P.head + n > P.n) { P.wrap = true; }
       const a = P.data;
@@ -422,6 +430,11 @@
       P.emitted += n;
       return n;
     };
+    // both pools are built and linked while the player stands at spawn
+    // (core/fxwarm.js, THE DECLARED WARM SETS): the first blast of a game has
+    // its smoke on the frame it goes off
+    (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "gpufx", order: 11, ready: function () { return !!CBZ.scene; },
+      make: function () { return ["puff", "glow"].map(pool).filter(Boolean).map(function (q) { return q.m; }); } });
     GP.clear = function () {
       for (const k in pools) { const P = pools[k]; for (let i = 0; i < P.n; i++) P.data[i * F + 7] = -1; P.head = P.hi = 0; P.until = -1; P.wrap = true; P.g.instanceCount = 0; P.m.visible = false; }
     };

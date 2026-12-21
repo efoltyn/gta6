@@ -478,6 +478,11 @@
       #include <colorspace_fragment>
       gl_FragColor = vec4( clamp( gl_FragColor.rgb, 0.0, 1.0 ) * alpha, alpha );
     }`;
+  // linked while the match is still calm: the frame it touches down on is not
+  // the frame to build a raymarcher (core/fxwarm.js, THE DECLARED WARM SETS)
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "tornado", order: 55,
+    ready: function () { return !!CBZ.warmStandIn && !!CBZ.game && CBZ.game.mode === "survival"; },
+    make: function () { return [CBZ.warmStandIn(funnelMat(), "nu")]; } });
   function funnelMat() {
     const phone = CBZ.deviceClass === "phone", tab = CBZ.deviceClass === "tablet";
     const V3 = function (x, y, z) { return { value: new THREE.Vector3(x || 0, y || 0, z || 0) }; };

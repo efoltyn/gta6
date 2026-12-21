@@ -161,6 +161,8 @@
      (the wind bearing is not known before). */
   const uK = { value: 0 };
   let driftMesh = null, driftMat = null;
+  const onIsland = function () { return !!CBZ.warmStandIn && !!CBZ.game && CBZ.game.mode === "survival"; };
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "blizzard", order: 60, ready: onIsland, make: function () { const o = CBZ.warmStandIn(driftMaterial(), "n"); o.receiveShadow = true; return [o]; } });
   function driftMaterial() {
     if (driftMat) return driftMat;
     driftMat = new THREE.MeshLambertMaterial({ color: 0xeef3fa });

@@ -1153,6 +1153,17 @@
     }
   }
 
+  /* THE HOLE'S OWN PROGRAMS, LINKED BEFORE ANY HOLE (core/fxwarm.js, THE
+     DECLARED WARM SETS). The mask cuts the ground on the frame a hole opens,
+     and a wall whose program is still linking is left out of that frame: the
+     street opened onto the sky until the driver was done. */
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "groundshaft", order: 30,
+    ready: function () { return !!CBZ.warmStandIn && !!CBZ.scene; },
+    make: function () {
+      mats(); rimMats();
+      return [wallMat, rockMat, lipMat, capMat, undMat].map(function (m) { return CBZ.warmStandIn(m, "nc"); }).concat(CBZ.warmStandIn(rimCrackMat(), ""));
+    } });
+
   function buildRim(h) {
     mats(); rimMats();
     const R = h.rim, N = R.N, dA = R.dA;
