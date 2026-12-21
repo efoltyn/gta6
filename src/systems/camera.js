@@ -2390,6 +2390,11 @@
     // V2 boom a slight breath; default stays the decisive 0.02s.
     const breathe = TP && CBZ.CONFIG.CAM_TP_V2 && CBZ.CONFIG.CAM_TP_BREATHE;
     const posS = TP ? (CBZ.CONFIG.CAM_TP_V2 ? (breathe ? 0.07 : 0.02) : (tpPresent ? 0.07 : TP.DAMP_POS)) : 0.085;
+    if (maulCut) {
+      camera.position.set(dx, dy, dz);
+      look.set(ltx, lty, ltz);
+      camV.x.v = camV.y.v = camV.z.v = lookV.x.v = lookV.y.v = lookV.z.v = 0;
+    }
     camera.position.x = smoothDamp(camera.position.x, dx, camV.x, posS, fdt);
     camera.position.y = smoothDamp(camera.position.y, dy, camV.y, TP ? (CBZ.CONFIG.CAM_TP_V2 ? (breathe ? 0.075 : 0.025) : (tpPresent ? 0.08 : TP.DAMP_POS * 1.1)) : 0.10, fdt);
     camera.position.z = smoothDamp(camera.position.z, dz, camV.z, posS, fdt);
@@ -2590,8 +2595,33 @@
     const eyeH = P.prone ? 0.55 : P.crouch ? 1.18 : 1.65;     // fpsmode's own eye
     return out.set(P.pos.x, carEye != null ? carEye : P.pos.y + eyeH, P.pos.z);
   }
+  // A connected swipe can end without a sustained seize. Show that impact
+  // briefly too. Never change viewHold (the player's requested view).
+  let maulTime = 0, maulCut = false, mauling = false;
+  CBZ.cameraMaulHit = function () { maulTime = 0.65; };
   function handsDrive(dt) {
+    const attacked = CBZ.game?.mode === "city" && CBZ.game.state === "playing" &&
+      (maulTime > 0 || CBZ.predatorSeized?.(player, true));
+    // An early attack ends the spawn fly-in on the usual handoff. Leave
+    // the death, scripted and vehicle cameras to their own controllers.
+    if (attacked && introT > 0 && !player.dead && !player.driving) {
+      introT = 0;
+      introOpts = null;
+      CBZ.onIntroComplete?.();
+    }
     const want = CBZ.viewForHands ? CBZ.viewForHands() : null;
+    const show = want !== null && attacked;
+    maulTime = want === null ? 0 : Math.max(0, maulTime - dt);
+    maulCut = show && (!mauling || fpOn() || hb.k > 0);
+    mauling = show;
+    if (show) {
+      if (fpOn()) CBZ.fpsApplyView(false);
+      hb.owned = true;
+      CBZ.camHandsSnap();
+      hb.pUp = 0;
+      if (maulCut && CBZ.playerChar?.group) CBZ.playerChar.group.visible = true;
+      return;
+    }
     if (want === null) {
       // somebody else's lens: keep the motion parked on whatever is live
       hb.owned = false;

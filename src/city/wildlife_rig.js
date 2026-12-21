@@ -42,6 +42,17 @@
   }
   CBZ.faceAnimalHeading = faceAnimalHeading;
 
+  // One velocity integrator for wild, following and domestic quadrupeds.
+  // Commands to plant (bite, sit or stop) must not overshoot the contact.
+  CBZ.animalPace = function (a, speed, error, dt) {
+    const scale = a.species?.scale || 1;
+    // Headings accumulate through complete turns. Cosine must stay periodic.
+    const target = speed * Math.max(0, Math.cos(error));
+    const v = a._pace || 0;
+    const dv = dt * (target > v ? 8 : 16) / Math.max(0.6, scale);
+    return a._pace = speed > 0 ? Math.max(0, v + Math.max(-dv, Math.min(dv, target - v))) : 0;
+  };
+
   // ============================================================
   //  BEHAVIOR CLASSES — every species maps to ONE class that fixes its gait
   //  read and its temperament numbers. Derived (not hand-listed) so new
@@ -236,7 +247,16 @@
     // stride rate rides distance moved, but is CAPPED per class (a sprinting
     // animal lengthens its stride, it doesn't blur its legs): elephants top
     // out ~1.6 strides/s, rabbits ~3.5.
-    if (walking) gt.step += Math.min(Math.min(moved, 1.5) * gt.freq, dt * (cls.stepCap || 15));
+    const bear = /_bear$/.test(sp.id);
+    const scale = grp.scale?.x || sp.scale || 1;
+    const speed = moved / Math.max(0.001, dt);
+    if (bear && walking) {
+      // Four-beat walk into a bounding run. Shorter stance with increasing
+      // speed keeps the support paw moving backwards at ground speed.
+      gt.run = (gt.run || 0) + (Math.min(1, Math.max(0, (speed - 1.6) / 2)) - (gt.run || 0)) * Math.min(1, dt * 7);
+      gt.stride = Math.max(1.12 * scale, speed / 2.25);
+      gt.step += Math.min(moved / gt.stride, dt * 2.25) * 2 * Math.PI;
+    } else if (walking) gt.step += Math.min(Math.min(moved, 1.5) * gt.freq, dt * (cls.stepCap || 15));
     // TERRAIN SLOPE: pitch the body to the ground it actually walks over —
     // read from the rise along the path (zero extra floorAt calls). At this
     // point grp.position.y is still the CLEAN ground height (flourishes are
@@ -253,10 +273,20 @@
       const sw = Math.sin(gt.step) * gt.amp * gt.k;
       const lift = gt.amp * 0.35 * gt.k;
       for (let c = 0; c < gt.cols.length; c++) {
-        const col = gt.cols[c], s = sw * col.diag;
-        const up = Math.max(0, Math.sin(gt.step + (col.diag > 0 ? 0 : Math.PI))) * lift;
-        // rotate about the column top: the foot travels `s`, the hip stays put
-        const an = s / col.len, ca = Math.cos(an), sa = Math.sin(an);
+        const col = gt.cols[c];
+        let s = sw * col.diag, up = Math.max(0, Math.sin(gt.step + (col.diag > 0 ? 0 : Math.PI))) * lift;
+        if (bear && gt.stride) {
+          const run = gt.run, stance = 0.61 - run * 0.26;
+          const phase = (gt.step / (2 * Math.PI) + (col.x > 0 ? 0.25 + run * 0.23 : 0)
+                         + (col.z > 0 ? 0.5 - run * 0.39 : 0)) % 1;
+          const t = Math.max(0, (phase - stance) / (1 - stance));
+          const travel = phase < stance ? 0.5 - phase / stance : t*t*(3-2*t) - 0.5;
+          s = travel * stance * gt.stride / scale * gt.k;
+          up = Math.sin(Math.PI * t) * (0.085 + run * 0.11) * gt.k;
+        }
+        const an = bear ? Math.asin(Math.max(-0.9, Math.min(0.9, s / col.len))) : s / col.len;
+        const ca = Math.cos(an), sa = Math.sin(an);
+        if (bear) up -= col.len * (1 - ca);
         for (let p = 0; p < col.parts.length; p++) {
           const pt = col.parts[p];
           const rx = pt.bx - col.x, ry = pt.by - col.top;

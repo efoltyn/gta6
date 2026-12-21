@@ -114,14 +114,56 @@
       }
     });
   };
+  // Sample separate stretches of each habitat so a lucky valley cannot
+  // claim the whole population. One shared herd per band, solitary bears.
   F.wildlife=A=>{
     const rng=C.seedStream("frontier-wildlife");
-    C.cityWildlifeStock(A,{populate(){
-      for(const [id,x,z,n] of [["polar_bear",230,-3260,4],["gray_wolf",-440,-2860,6],["moose",-1900,-3170,6],
-        ["mountain_goat",970,-2580,5],["elk",-610,-1160,9],["gray_wolf",-1420,-1150,4],["bison",690,590,9],
-        ["coyote",2040,-320,6],["black_bear",-2300,220,3]]){
-        for(let j=0;j<n;j++)C.cityWildlifeSpawnAt(id,x+(rng()-.5)*230,z+(rng()-.5)*230);
+    const between=(lo,hi)=>lo+(hi-lo)*rng();
+    function safe(x,z,shore,grade) {
+      const edge=F.coast(x,z);
+      if(edge<23 || edge>shore || F.clearance(x,z)<18)return false;
+      const y=F.height(x,z);
+      return Math.abs(F.height(x+6,z)-y)<grade && Math.abs(F.height(x,z+6)-y)<grade;
+    }
+    const ranges={};
+    function bands(id,n,size,left,right,top,bottom,shore=Infinity,grade=2.2,near){
+      const centers=ranges[id]=[];
+      const width=(right-left)/n;
+      for(let i=0;i<n;i++){
+        for(let attempt=0;attempt<80;attempt++){
+          // Some prey forage a short chase from a predator. Prefer the
+          // margins of routes and clearings where travellers can see them.
+          const other=near && ranges[near][Math.floor((i+0.5)*ranges[near].length/n)];
+          let x=left+(i+rng())*width,z=between(top,bottom);
+          if(other && attempt<32){
+            const angle=rng()*Math.PI*2, radius=between(40,63);
+            x=other.x+Math.cos(angle)*radius;
+            z=other.z+Math.sin(angle)*radius;
+          }else if(i%2===0 && attempt<24 && F.clearance(x,z)>130)continue;
+          if(!safe(x,z,shore,grade))continue;
+          const points=[{x,z}];
+          for(let j=0;j<32 && points.length<size;j++){
+            const p={x:x+between(-13,13),z:z+between(-13,13)};
+            if(safe(p.x,p.z,shore,grade) && points.every(q=>Math.hypot(q.x-p.x,q.z-p.z)>4))points.push(p);
+          }
+          if(points.length<size)continue;
+          centers.push(points[0]);
+          C.cityWildlifeSpawnHerd(id,points);
+          break;
+        }
       }
+    }
+    C.cityWildlifeStock(A,{populate(){
+      bands("polar_bear",7,1,-3500,3500,-4320,-3520,275);
+      bands("caribou",3,4,-3300,3300,-3770,-3220,Infinity,2.2,"polar_bear");
+      bands("gray_wolf",3,3,-3150,1150,-3240,-2120);
+      bands("moose",4,2,-3350,1300,-3350,-2080);
+      bands("mountain_goat",3,3,-1850,2450,-2700,-2160,Infinity,4,"gray_wolf");
+      bands("elk",3,4,-3300,850,-1950,-850);
+      bands("black_bear",3,1,-3330,-520,-1520,2050);
+      bands("whitetail_deer",3,4,-3310,-300,-450,2680,Infinity,2.2,"black_bear");
+      bands("bison",3,6,-920,1820,-380,2620);
+      bands("coyote",4,2,920,3390,-1630,2620);
     }});
   };
   F.landmarks=A=>{

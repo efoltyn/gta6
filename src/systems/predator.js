@@ -1082,10 +1082,10 @@
     return (CBZ.city && CBZ.city.playerActor) || CBZ.playerWoundActor || (CBZ.playerChar ? _pwa : null);
   }
 
-  function predatorSeized(victim) {
+  function predatorSeized(victim, maulOnly) {
     if (!victim) return false;
     if (isPlayerActor(victim)) {
-      for (let i = 0; i < SEIZES.length; i++) if (SEIZES[i].isPlayer) return true;
+      for (let i = 0; i < SEIZES.length; i++) if (SEIZES[i].isPlayer && (!maulOnly || !SEIZES[i].nonLethal)) return true;
       return false;
     }
     return !!victim._seizedBy;
@@ -1272,7 +1272,10 @@
     // gated at each of the four call sites. (Trauma, hit-stop and shake are
     // deliberately KEPT: a tackle is still a physical event.)
     if (h.nonLethal) return;
-    const _jaw = h.jaw;
+    // The held limb can trail the mouth during a slam. Apply the blood
+    // and tooth marks to the same moving point the limb solver is holding.
+    const _jaw = h.land ? _lC : h.jaw;
+    if (h.land) landPartWorld(h, _jaw);
     const ap = actorPos(h.attacker);
     let dx = 0, dz = 0;
     if (ap) { dx = _jaw.x - ap.x; dz = _jaw.z - ap.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; }
@@ -1300,8 +1303,9 @@
       const el = Math.hypot(ex, ey, ez);
       if (el > 1e-3) { tx = ex / el; ty = ey / el; tz = ez / el; }
     }
-    const cnRig = att && att._cnA && att._cnA.rig;
+    const cnRig = h.land?.rig || att?._cnA?.rig || (att?.kind === "dog" && att.rig);
     const jawR = h.marine && CBZ.marineJawRadius ? CBZ.marineJawRadius(att.group)
+      : h.land?.jawW > 0 ? h.land.jawW
       : (cnRig && CBZ.canid && CBZ.canid.jawRadius) ? CBZ.canid.jawRadius(cnRig)
       : 0.10 + (actorScale(att) || 1) * 0.16;
     if (target && (target.char && target.char.skinSlots) && (CBZ.bodyBite || CBZ.bodyWound)) {
@@ -1335,8 +1339,7 @@
       try {
         CBZ.creatureBiteChunk(target, _woundP, {
           // bounded by the body being worried: a cut is a hole IN something
-          jaw: (typeof CBZ.creatureWoundR === "function")
-            ? CBZ.creatureWoundR(h.marine ? jawR : 0.28 + amount * 0.5, target) : (h.marine ? jawR : 0.28 + amount * 0.5),
+          jaw: CBZ.creatureWoundR ? CBZ.creatureWoundR(jawR, target) : jawR,
           sev: Math.min(1, 0.4 + amount * 0.5),
           dir: _woundDir, by: sid, byActor: h.attacker || null, bleedS: 14,
         });
@@ -2134,6 +2137,9 @@
     L.side = lx > 0.15 ? 1 : (lx < -0.15 ? -1 : (Math.random() < 0.5 ? 1 : -1));
     const P = CBZ.player;
     const down0 = h.isPlayer ? !!(P && ((P.ko > 0) || (P._phys && P._phys.down > 0))) : !!(h.victim && (h.victim.ko > 0 || (ch.fall && ch.fall.on)));
+    // Capture approach momentum once, before the first bracing step.
+    // Heavier bodies shorten the fall and a planted victim resists a light dog.
+    L.drive = clamp(Math.pow(Lp.mass / 80, 0.2) * (1 + Math.min(8, a._pace || 0) * 0.035), 0.72, 1.65);
     L.down = down0 ? 1 : 0; L.fall = down0 ? 1 : 0;
     L.t = 0; L.ct = 0; L.pullT = 0; L.shakeT = 0; L.twist = 0; L.twistV = 0; L.lean = 0; L.gap = 1; L.latM = null; L.sl = 0; L.pOk = false;
     L.bx = null; L.bz = null; L.feet = null;
@@ -2185,7 +2191,7 @@
       if (L.pullT >= cyc) L.pullT -= cyc;
       const mk = Math.pow(Lp.mass / 40, 0.25);
       v = L.pullT < P.pullOn ? P.pull * mk * Math.sin(Math.PI * L.pullT / P.pullOn) : 0;
-      v *= 0.25 + 0.75 * L.down;
+      v *= (0.25 + 0.75 * L.down) * L.drive;
       if (h.phase === "carry") v *= 0.6;
     }
     if (Lp.kind === "beast") {
@@ -2254,7 +2260,8 @@
         h.styT += dt;
         if (h.styT >= per) { h.styT -= per; h.styN++; h.styBeat = -1; }
         p = h.styT / per;
-        if (p >= MAUL_REAR_END && p < MAUL_SLAM_END && h.styBeat !== h.styN && (p - MAUL_REAR_END) / (MAUL_SLAM_END - MAUL_REAR_END) > 0.55) {
+        // A slow frame may cross the entire slam window. Latch once per cycle.
+        if (h.styBeat !== h.styN && p >= MAUL_REAR_END + 0.55 * (MAUL_SLAM_END - MAUL_REAR_END)) {
           h.styBeat = h.styN; h.beatHit = 1;
           predatorTrauma(0.8);
           if (CBZ.doHitstop) { try { CBZ.doHitstop(0.05); } catch (e) {} }
@@ -2667,7 +2674,7 @@
     //      once by a leg: nobody stands on a leg an animal is hauling on)
     if (h.phase !== "wind") L.ct = (L.ct || 0) + dt;
     if (L.fall < 1 && (lunge || (h.phase !== "wind" && L.ct >= (L.part === "leg" ? 0 : h.land.P.fallAt)))) {
-      L.fall = Math.min(1, L.fall + dt / h.land.P.fallT);
+      L.fall = Math.min(1, L.fall + dt * L.drive / h.land.P.fallT);
     }
     L.down = smooth(L.fall);
     // the trunk: hauled forward on a pull, braced back between; the shake

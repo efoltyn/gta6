@@ -3133,6 +3133,7 @@
     let ct = null;
     try { ct = contactOn(body, mouth, info.loc); } catch (e) { ct = null; }
     if (!ct) return null;
+    if (info.maxGap != null && hypot(ct.x-mouth.x, ct.y-mouth.y, ct.z-mouth.z) > info.maxGap) return null;
     // the jaw's travel at contact: from the head pivot through the teeth to the flesh
     const hp = boneWorld(rig, BN.head, { x: 0, y: 0, z: 0 });
     let dx = ct.x - hp.x, dy = ct.y - hp.y, dz = ct.z - hp.z;

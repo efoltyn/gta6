@@ -1338,6 +1338,7 @@
       killAnimal(a, hit, w);
       return { head: !!(hit && hit.head), down: true, dmg: dmg };
     }
+    if (a.tamed && !a.ridden && !a.species.aquatic && LIVE() && !a.snake && CBZ.creatureFlinch) CBZ.creatureFlinch(a);
     // WOUNDED — predators charge, prey bolts. (A TAMED animal never turns on
     // its owner: it just takes the hit — shooting your own pet is on you.)
     if (a.tamed) return { head: !!(hit && hit.head), down: false, dmg: dmg };
@@ -1391,7 +1392,8 @@
         // A moose that turns on a wolf is defending, not shopping, and its
         // target lives on `_defendOn`; writing `_prey` for it would put a wolf
         // on a herbivore's menu and hand it a carcass to feed at.
-        a._prey = (foe && foe.animal && predSpecies(a.species)) ? foe : null;
+        releasePrey(a);
+        if (foe && foe.animal && !foe.tamed && predSpecies(a.species)) a._prey = foe;
         // ..UNTIL IT HAS TAKEN ENOUGH. A defender under a third of its health
         // stops defending and RUNS, which is the honest break-off the whole
         // mechanic needs to avoid being a fight to the death every time.
@@ -1729,6 +1731,7 @@
     if (!a || !P || !P.pos || P.dead) return;
     const sp = a.species || {};
     DEF.connects++;
+    if (style === "maul") CBZ.cameraMaulHit?.();
     if (CBZ.cityHurtPlayer) {
       try {
         const label = (sp.name || sp.id || "animal").toLowerCase();
@@ -2040,13 +2043,9 @@
   function licenceDefend(a, kind, threat, secs, force) {
     if (!defendEligible(a)) return false;
     if (!force && !defendsSpecies(a.species)) return false;
-    // A REAL PREDATOR NEEDS NO LICENCE — it owns the shared brain permanently,
-    // and handing it a timer would mean that timer's expiry could break off an
-    // ordinary bear's ordinary hunt. It gets the provocation and nothing else,
-    // and it must not be left holding a `_defendOn` reference either (huntTick
-    // picks a hunter's target for itself, and a stale pointer to a dead deer is
-    // just something for the GC to trip over).
-    if (!huntsSpecies(a.species)) {
+    // A pet intercepting a hunter gets its attention even inside the
+    // player's scent radius. The same defence timer releases the target.
+    if (!huntsSpecies(a.species) || threat?.tamed) {
       // WHO IT IS FIGHTING, sanitised to something the hunt can actually
       // target. A car, a blast or an unknown `by` resolves to the player;
       // another ANIMAL is kept, which is what lets a cornered deer kick the
@@ -2242,6 +2241,7 @@
     const trMax = ((panicTurn ? 6.5 : 3.0) / (1 + SZ(a) * 0.3)) * dt;
     if (fd > trMax) fd = trMax; else if (fd < -trMax) fd = -trMax;
     a.faceH += fd;
+    if (CBZ.animalPace) speed = CBZ.animalPace(a, speed, a.heading - a.faceH, dt);
     // integrate ALONG THE FACING + the home fence. A COMMITTED hunter (state
     // "charge", which predatorHunt sets for bump/rush/seize) ignores the fence
     // and follows you out of its biome; anything else arcs back inside rather
@@ -2252,8 +2252,13 @@
     if (speed > 0) {
       const nx = grp.position.x + Math.cos(a.faceH) * speed * dt;
       const nz = grp.position.z + Math.sin(a.faceH) * speed * dt;
-      const reg = CBZ.cityNearestRegion && CBZ.cityNearestRegion(ARENA(), nx, nz, 40);
-      const onHome = reg && (reg.biome === sp.biome) && CBZ.cityRegionHit(reg, nx, nz, 6);
+      const frontier = CBZ.frontier;
+      const reg = !frontier && CBZ.cityNearestRegion && CBZ.cityNearestRegion(ARENA(), nx, nz, 40);
+      // Frontier habitat crosses the coarse city region rectangles. Allow
+      // return from a long chase even if already outside the home radius.
+      const range = frontier && Math.hypot(nx - a.home.x, nz - a.home.z);
+      const onHome = frontier ? range < 175 || range < Math.hypot(grp.position.x - a.home.x, grp.position.z - a.home.z)
+                              : reg && reg.biome === sp.biome && CBZ.cityRegionHit(reg, nx, nz, 6);
       /* A STARVING PREDATOR HUNTS OUTSIDE ITS RANGE. The fence is what stops a
          biome slowly draining of its wolves over a long session, and it stays
          exactly as it was for every animal that is not both hungry AND
@@ -2267,7 +2272,7 @@
          frame the hunt ends the fence closes again and the steer-home line
          below carries it back. No timer, nothing to leak. */
       const starvedOut = !onHome && (a._prey || a._feedOn) && DRIVE(a).hunt > 0.55;
-      if (!onHome && a.state !== "charge" && !starvedOut) {
+      if ((frontier && frontier.coast(nx,nz) < 3) || (!onHome && a.state !== "charge" && !starvedOut)) {
         a.heading = Math.atan2(a.home.z - grp.position.z, a.home.x - grp.position.x) + (Math.random() - 0.5) * 0.6;
       } else {
         grp.position.x = nx; grp.position.z = nz; moved = true;
@@ -2524,9 +2529,12 @@
       const o = animals[i];
       if (!preyOk(a, hsp, o)) continue;
       const dx = o.pos.x - hx, dz = o.pos.z - hz, d2 = dx * dx + dz * dz;
-      // never two hunters on one animal — that is what predatorPack is for when
-      // they are a pack, and a free-for-all when they are not.
-      if (d2 < bd && !(o._huntedBy && o._huntedBy !== a && !o._huntedBy.dead)) { bd = d2; best = o; }
+      // Share a packmate's quarry. predatorPack still meters actual rushes.
+      const lead = o._huntedBy;
+      if (lead && lead !== a && !lead.dead) {
+        if (!a.herd || lead.herd !== a.herd || !CBZ.predatorPack) continue;
+        if (d2 < R * R) { best = o; break; }
+      } else if (d2 < bd) { bd = d2; best = o; }
     }
     // A PERSON IS THE RARE ONE. Only looked for when no animal prey was found
     // (a wolf with a deer in front of it does not walk past it to reach a
@@ -2544,7 +2552,7 @@
       }
       best = bp;
     }
-    if (best) { best._huntedBy = a; a._prey = best; }
+    if (best) { if (!best._huntedBy || best._huntedBy.dead) best._huntedBy = a; a._prey = best; }
     return best;
   }
 
@@ -2692,6 +2700,15 @@
     if (v && v._huntedBy === a) v._huntedBy = null;
     a._prey = null;
   }
+
+  CBZ.wildlifeCalm = function (a) {
+    CBZ.predatorRelease?.(a, "fed");
+    CBZ.predatorDisengage?.(a, 5);
+    releasePrey(a);
+    a._defendOn = null; a._defendT = a.alarm = a._feedT = 0;
+    a._feedOn = null;
+    a.state = "wander"; a.stateT = 5; a._satT = Math.max(5, a._satT || 0);
+  };
 
   /* ---- THE MEAL. ONE function, and it is the only place in the game hunger
      ever goes DOWN by eating -------------------------------------------------
@@ -2916,8 +2933,8 @@
     // two states fight over one body. The target is therefore decided HERE, and
     // only ever while the machine is idle — once it has committed to something
     // it keeps it until the states unwind on their own.
-    //   * The PLAYER always outranks lunch when he is inside sense range: this
-    //     file's whole existing behaviour is the branch below, unchanged.
+    //   * A close player interrupts a hunt. A distant observer can watch
+    //     the pack finish a chase already in progress.
     //   * Otherwise a hungry predator looks for an animal it can take, and very
     //     rarely for a person on their own.
     const o0 = huntOpts(a);
@@ -2947,7 +2964,7 @@
       // which is the only safe answer. (Both bundles come from the same
       // predatorKit call, so in practice they are null together.)
       target = dv; preyMode = true; o = preyOpts(a);
-    } else if (!(dpl < senseR * 1.6)) {
+    } else if (dpl >= senseR * 1.6 || (!a.species.aquatic && a._prey && dpl > 12 && !a._prey.dead)) {
       // a claim on prey is not forever. Drop it the moment the quarry is gone,
       // protected, or simply too far to be worth walking to — otherwise the
       // FIRST animal a predator ever noticed becomes the only one it will ever
@@ -4503,7 +4520,11 @@
       // (their position is set elsewhere; the gait layer keys off distance
       //  actually moved, so their legs animate for free.)
       if (a.ridden) { if (LIVE()) { if (a.swim) animateSwim(a, dt); else gaitAnimate(a, dt); } continue; }   // glued under the rider
-      if (a.tamed && !sp.aquatic) {
+      if (a.tamed && !sp.aquatic && !a._seizedBy && !a._jawHeld) {
+        if (a._flinchT > 0 && !a.companionBusy && CBZ.creatureAnimateFlinch) {
+          CBZ.creatureAnimateFlinch(a, dt);
+          continue;
+        }
         if (CBZ.cityTameFollow) CBZ.cityTameFollow(a, dt);
         if (a.snake) { a.moving = true; snakeAnimate(a, dt); }
         else if (LIVE()) gaitAnimate(a, dt);

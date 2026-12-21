@@ -42,7 +42,6 @@
   var OUTSCALE_RATIO = 1.7;   // predator threat this much bigger => don't suicide
   var FLEE_SPEED_MUL = 1.6;   // skittish bolt multiplier
   var SAFE_RESUME    = 34;    // skittish considers itself safe past this distance
-  var RETURN_DMG_PERIOD = 0.9; // how often a melee-range threat hurts the companion
 
   var noteCooldown = 0;
 
@@ -58,7 +57,8 @@
     // driving it INTO one. Two writers, one transform, opposite directions.
     if (s.id === "dog" || s.id === "stray_dog" || a.kind === "dog") return "guardian";
     var danger = +s.danger || 0, bite = +s.bite || 0, scale = +s.scale || 1;
-    if (danger >= GUARDIAN_DANGER && bite >= GUARDIAN_BITE && scale >= GUARDIAN_MIN_SCALE)
+    if (danger >= GUARDIAN_DANGER && bite >= GUARDIAN_BITE && scale >= GUARDIAN_MIN_SCALE &&
+        (!CBZ.predatorEats || CBZ.predatorEats(s)))
       return "guardian"; // bears, big cats, wolves...
     if (danger < SKITTISH_DANGER)
       return "skittish"; // horse, deer, rabbit, sheep, zebra, giraffe...
@@ -137,6 +137,10 @@
   function drive(a, dirX, dirZ, speed, dt) {
     var len = Math.sqrt(dirX * dirX + dirZ * dirZ);
     if (len < 1e-4) return;
+    if (CBZ.petStepHeading) {
+      CBZ.petStepHeading(a, Math.atan2(dirZ, dirX), speed, dt, true);
+      return;
+    }
     dirX /= len; dirZ /= len;
     a.heading = Math.atan2(dirZ, dirX);
     a.pos.x += dirX * speed * dt;
@@ -163,7 +167,7 @@
     if (!t || t.dead) return;
     var fx = a.pos.x, fz = a.pos.z;
     if (t.species) { // an animal threat
-      if (CBZ.cityWildlifeHit) CBZ.cityWildlifeHit(t, { head: false, point: null }, { damage: dmg });
+      if (CBZ.cityWildlifeHit) CBZ.cityWildlifeHit(t, { head: false, point: null }, { damage: dmg, by: a });
       else t.hp = (t.hp == null ? (t.maxHp || 50) : t.hp) - dmg;
       return;
     }
@@ -178,32 +182,16 @@
         t.state = "fight";
       }
     }
-    if (CBZ.body && CBZ.body.hit) CBZ.body.hit(t, { fromX: fx, fromZ: fz, force: 4 });
+    if (CBZ.body && CBZ.body.hit) CBZ.body.hit(t, { fromX: fx, fromZ: fz, force: Math.min(8, 2 + dmg / 6), knockdown: dmg >= 20 });
   }
 
-  // Realistic return damage: a threat in melee range chews on the companion.
-  function takeReturnDamage(a, t, dt) {
-    var pp = actorPos(t);
-    if (!pp) return;
-    var reach = 2.4 + ((t.species && t.species.scale) || 1) * 0.8;
-    if (dist2(pp.x, pp.z, a.pos.x, a.pos.z) > reach * reach) { a.companionHurtT = 0; return; }
-    a.companionHurtT = (a.companionHurtT || 0) + dt;
-    if (a.companionHurtT < RETURN_DMG_PERIOD) return;
-    a.companionHurtT = 0;
-    var dmg = t.species ? Math.max(3, ((+t.species.bite) || 10) * 0.6) : 4;
-    if (CBZ.cityWildlifeHit) {
-      CBZ.cityWildlifeHit(a, { head: false, point: null }, { damage: dmg });
-    } else {
-      a.hp = (a.hp == null ? (a.maxHp || 50) : a.hp) - dmg;
-      if (a.hp <= 0) a.dead = true;
-    }
-    if (CBZ.creatureFlinch) CBZ.creatureFlinch(a);
-  }
-
+  // Counterattacks belong to the wounded actor. Passing the real attacker
+  // above lets wildlife target it without a second, proximity-only damage tick.
   /* ------------------------------- behaviors ------------------------------- */
   function fightOpts(a, t) {
     var sp = a.species || {};
     return {
+      move: function (actor, dx, dz, step, dt) { if (dt > 0) drive(actor, dx, dz, step / dt, dt); },
       dmg: Math.max(4, (+sp.bite) || 8),
       onHit: function (dmg) { hurtThreat(a, t, dmg == null ? Math.max(4, (+sp.bite) || 8) : dmg); },
       onDown: function () {
@@ -257,7 +245,6 @@
     a.companionBusy = true;
     if (CBZ.creatureFight) CBZ.creatureFight(a, t, dt, fightOpts(a, t));
     faceHeading(a);
-    takeReturnDamage(a, t, dt);
   }
 
   function skittishTick(a, t, ownerPos, dt) {
@@ -312,7 +299,6 @@
       opts.rate = 0.8;
       if (CBZ.creatureFight) CBZ.creatureFight(a, t, dt, opts);
       faceHeading(a);
-      takeReturnDamage(a, t, dt);
       return;
     }
     // Defensive: wheel to face the threat from the owner's side, don't chase.
@@ -368,7 +354,7 @@
       // second half of the tamed-dog bug above.
       if (a.external) continue;
       if (a.dead || a.hp <= 0) { if (a.companionBusy) a.companionBusy = false; continue; }
-      if (a.stay || a.ridden || a.mounted || a.beingRidden) { if (a.companionBusy) release(a); continue; }
+      if (a.stay || a.ridden || a.mounted || a.beingRidden || a._seizedBy || a._jawHeld) { if (a.companionBusy) release(a); continue; }
       var sp = a.species;
       if (a.aquatic || (sp.biome && /water|ocean|sea|river|lake/i.test(String(sp.biome)))) continue;
 

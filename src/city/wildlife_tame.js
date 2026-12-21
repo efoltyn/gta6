@@ -352,7 +352,9 @@
   // ============================================================
   //  FEEDING / TAMING — predators take hunted MEAT, herbivores any food.
   // ============================================================
-  function isPredator(sp) { return (sp.danger || 0) >= 0.3; }
+  function isPredator(sp) {
+    return CBZ.predatorEats ? CBZ.predatorEats(sp) : (sp.danger || 0) >= 0.3;
+  }
   function feedItemFor(sp) {
     const econ = CBZ.cityEcon, inv = g.cityInv || {};
     if (!econ || !econ.ITEMS) return null;
@@ -364,16 +366,19 @@
     return null;
   }
   function feedsNeeded(sp) {
+    if (sp.id === "polar_bear") return 10;
     if (sp.rarity === "legendary") return 7;                        // earn it
     return 2 + Math.round((sp.danger || 0) * 3) + ((sp.scale || 1) >= 1.2 ? 1 : 0);
   }
+  CBZ.wildlifeFeedsNeeded = feedsNeeded;
   function tameFeed(a) {
+    if (a.dead || a.tamed || a._seizing || a._seizedBy) return;
     const sp = a.species, item = feedItemFor(sp);
     if (!item) { note(isPredator(sp) ? "It only wants MEAT, hunt some first." : "You need food to offer.", 2); return; }
     const econ = CBZ.cityEcon;
     if (econ && econ.take) econ.take(item, 1);
     a.feeds = (a.feeds || 0) + 1;
-    a.state = "wander"; a.alarm = 0;                                // food calms it
+    CBZ.wildlifeCalm(a);
     if (CBZ.wildlifeTraits && CBZ.wildlifeTraits.feed) { try { CBZ.wildlifeTraits.feed(a, 0.25); } catch (e) {} }
     const need = feedsNeeded(sp);
     if (a.feeds >= need) {
@@ -409,7 +414,13 @@
     if (a._petWildAt && now - a._petWildAt < 3500) return;
     a._petWildAt = now;
     a.state = "wander"; a.alarm = 0;
-    a.feeds += 0.4;
+    // A predator still needs real meals. Stroking alone cannot finish it.
+    if (isPredator(sp)) {
+      a._petCheckIn = 1;
+      note(sp.name + " wants more meat.", 1.6);
+      return;
+    }
+    a.feeds = Math.round((a.feeds + 0.4) * 10) / 10;
     if (a.feeds >= feedsNeeded(sp)) {
       a.tamed = true; a.petName = NAMES[(Math.random() * NAMES.length) | 0];
       a.stay = false; a.sitCmd = false;
@@ -434,6 +445,7 @@
     const mx = ((panic ? 7 : 4.2) / (1 + (sp.scale || 1) * 0.25)) * dt;
     if (fd > mx) fd = mx; else if (fd < -mx) fd = -mx;
     a.faceH += fd; a.heading = a.faceH;
+    if (!a.snake && CBZ.animalPace) spd = CBZ.animalPace(a, spd, heading - a.faceH, dt);
     if (spd > 0) {
       grp.position.x += Math.cos(a.faceH) * spd * dt;
       grp.position.z += Math.sin(a.faceH) * spd * dt;
@@ -442,6 +454,7 @@
     if (CBZ.faceAnimalHeading) CBZ.faceAnimalHeading(a, a.faceH);
     else grp.rotation.y = -a.faceH;
   }
+  CBZ.petStepHeading = stepHeading;
   function steppedMove(a, tx, tz, spd, dt, panic) {
     stepHeading(a, Math.atan2(tz - a.group.position.z, tx - a.group.position.x), spd, dt, panic);
   }
@@ -4511,8 +4524,13 @@
     const danger = Math.max(0, Math.min(1, a.species.danger || 0));
     const size = Math.max(0.7, liveScale(a));
     const chance = Math.max(0.035, Math.min(0.42, 0.13 + level * 0.004 - danger * 0.16 - Math.max(0, size - 1.3) * 0.055));
+    if (a.species.id === "polar_bear" && !(a.feeds >= feedsNeeded(a.species) - 1)) {
+      note("Earn its trust with meat first.", 2);
+      return false;
+    }
     if (Math.random() <= chance) {
       a.tamed = true;
+      CBZ.wildlifeCalm(a);
       a.petName = a.petName || NAMES[(Math.random() * NAMES.length) | 0];
       a.stay = false;
       note("You hold on. " + a.petName + " accepts you, for now.", 2.5, { urgent: true });
@@ -4907,8 +4925,8 @@
     // FEED & TAME (wild) / FEED (tamed heal) — hold E
     I.register("animal", {
       id: "animal-tame", slot: "e", hold: true, prio: 20,
-      canShow: function (a) { return !a.ridden && !a.tamed && !a.dead && !!feedItemFor(a.species); },
-      label: "Feed",
+      canShow: function (a) { return !a.ridden && !a.tamed && !a.dead && !a._seizing && !a._seizedBy && !!feedItemFor(a.species); },
+      label: a => "Feed " + Math.floor(a.feeds || 0) + "/" + feedsNeeded(a.species),
       onSelect: function (a) { tameFeed(a); },
     });
     // PET a WILD one: only an animal that has eaten from your hand lets you

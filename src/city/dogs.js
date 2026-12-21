@@ -205,11 +205,12 @@
     }
   }
   function spawnStrays() {
-    const spots = CBZ.frontier ? [[13,-667],[-45,-713],[80,-687],[8,-2940],[2420,-708],[-2408,-670],[15,1908]] : [[20, -640], [-60, -700], [90, -560], [-120, -600], [40, -760], [140, -680], [-40, -520], [-160, -740]];
+    const spots = CBZ.frontier ? [[13,-667],[-45,-713],[80,-687],
+      ...CBZ.frontier.places.slice(1).map(([,x,z]) => [x+14,z+24])] : [[20, -640], [-60, -700], [90, -560], [-120, -600], [40, -760], [140, -680], [-40, -520], [-160, -740]];
     for (let i = 0; i < spots.length; i++) queueOrSpawnDog({ x: spots[i][0], z: spots[i][1], role: "stray" });
     const A = ARENA(), regs = (A && A.regions) || [];
     for (let i = 0; i < regs.length; i++) {
-      if (regs[i].biome === "forest") {
+      if (!CBZ.frontier && regs[i].biome === "forest") {
         queueOrSpawnDog({ x: regs[i].minX + 30, z: regs[i].maxZ - 30, role: "stray", breed: "mutt" });
         queueOrSpawnDog({ x: regs[i].maxX - 40, z: regs[i].minZ + 40, role: "stray", breed: "mutt" });
         break;
@@ -277,10 +278,12 @@
   // ============================================================
   //  FOOD, TRUST, ADOPTION
   // ============================================================
-  function feedItems() { return ["Bone", "Dog Treat", "Venison", "Beef", "Pork", "Mutton", "Chicken", "Bear Meat", "Game Meat", "Rabbit Meat", "Elk Meat", "Moose Meat"]; }
   function haveFeed() {
-    const inv = g.cityInv || {}, list = feedItems();
-    for (let i = 0; i < list.length; i++) if ((inv[list[i]] | 0) > 0) return list[i];
+    const inv = g.cityInv || {}, items = CBZ.cityEcon?.ITEMS;
+    for (const k of ["Dog Treat", "Bone", "Beef Jerky", "Burger", "Hotdog"]) {
+      if (inv[k] > 0) return k;
+    }
+    for (const k in inv) if (inv[k] > 0 && items?.[k]?.meat) return k;
     return null;
   }
   function consumeFeed() {
@@ -308,6 +311,7 @@
     d.name = d.name || NAMES[(rng() * NAMES.length) | 0];
     d.hp = d.maxHp; d.aggro = false; d.state = "wander"; d.home = null;
     DM.collar(d.rig, COLLARS[(rng() * COLLARS.length) | 0]);
+    CBZ.city?.note?.(d.name + " joined you. Use Call to bring them back.", 3);
     d.wagBoost = 3; d._petCheckIn = 1; d._beatT = 0;
     if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(1);
   }
@@ -323,7 +327,7 @@
     const now = nowMs();
     if (d._petAt && now - d._petAt < 3000) return;
     d._petAt = now;
-    d.trust = Math.min(1, (d.trust || 0) + 0.1);
+    d.trust = Math.min(1, (d.trust || 0) + (d.hurtByYou ? 0.1 : 0.35));
     d.wagBoost = 1 + d.trust * 2; d.petT = 1.4;
   }
   function registerTreats() {
@@ -368,11 +372,11 @@
   function hostile(d) { return !!(d.aggro || d.dead || d.role === "k9" || (d.role === "guard" && d.intrudeT > 0.3)); }
   function fighting(d) { return !!(d._fight || (d._order && d._order.kind === "attack")); }
   function nearestDog(px, pz) {
-    let best = null, bd = 4.2 * 4.2;
+    let best = null, bd = 55 * 55;
     for (let i = 0; i < dogs.length; i++) {
       const d = dogs[i]; if (d.dead) continue;
       const q = (d.pos.x - px) * (d.pos.x - px) + (d.pos.z - pz) * (d.pos.z - pz);
-      if (q < bd) { bd = q; best = d; }
+      if (q < bd && (q <= 4.2 * 4.2 || d.tamed)) { bd = q; best = d; }
     }
     return best ? { d: best, dist: Math.sqrt(bd) } : null;
   }
@@ -385,9 +389,23 @@
     const I = CBZ.interactions; if (!I) return false;
     I.registerSource({
       id: "src-dog", kind: "dog", layers: ["dog"], prio: 9, driving: false,
-      find: function (px, pz, ctx, push) { const h = nearestDog(px, pz); if (h) push(h.d, h.dist); },
+      find: function (px, pz, ctx, push) { const h = nearestDog(px, pz); if (h) {
+        const far = h.dist > 4.2;
+        push(h.d, h.dist, far ? {layers:["dog-call"]} : undefined);
+      } },
     });
-    I.describe && I.describe("dog", function (d) { return { label: d.tamed ? d.name : "" }; });
+    I.describe && I.describe("dog", function (d) {
+      return { label: d.name || d.breed || "Dog", note: d.role === "stray" ?
+        (d.trust >= 1 ? "Ready to adopt" : d.trust ? "Trust " + Math.round(d.trust * 100) + "% · Pet or feed" : "Offer meat, a burger or a treat") : "" };
+    });
+    I.register("dog-call", { id:"dog-call", slot:"e", prio:25, label:"Call",
+      canShow: dog => !dog.dead && dog.tamed,
+      onSelect: dog => {
+        order(dog, "standdown");
+        give(dog, "follow");
+        dog.eatT = 0; dog.wagBoost = 2;
+        sfxDog("bark", dog);
+      } });
     const mine = function (d) { return !!(d && d.tamed && !d.dead); };
     I.register("dog", { id: "dog-pet", slot: "e", prio: 20, canShow: function (d) { return mine(d) && !fighting(d); }, label: "Pet", onSelect: pet });
     // SIT -> STAY -> FOLLOW (the same three words wildlife_tame.js gives every
@@ -428,15 +446,21 @@
   function teeth(d, a, sev, loc) {
     if (!CBZ.canid || !d.rig || !a) return null;
     let ct = null;
-    try { ct = CBZ.canid.bite(d, d.rig, a, { sev: sev, loc: loc }); } catch (e) { ct = null; }
+    try { ct = CBZ.canid.bite(d, d.rig, a, { sev: sev, loc: loc, maxGap: a === PA() || a === CBZ.player ? undefined : 0.35 * d.dims.K }); } catch (e) { ct = null; }
     d._grip = ct;
     return ct;
   }
   function dogBite(d, a, why) {
+    // Do not bill a turn-in-place, or a bite through a floor. The canid
+    // contact solver checks the actual limb surface before applying wounds.
+    if (Math.abs(wrapPi(d.heading - d.faceH)) > 0.56) return false;
+    const impact = Math.min(1, d.species.bite / 21 + (d._impactSpeed || 0) * 0.035);
+    const ct = teeth(d, a, impact);
+    if (!ct) return false;
     const dmg = d.species.bite * (0.8 + rng() * 0.45);
     d.bite = true; d.shakeT = 0.5;
     sfxDog("growl", d);
-    teeth(d, a, 0.5, undefined);
+    CBZ.gore?.spray?.(ct, impact * 0.55, ct.facts.dir);
     // the player is responsible for what his dog does unprovoked
     const yours = d.owner === "player";
     if (yours && why !== "defend" && !a._dogBilled) {
@@ -451,7 +475,7 @@
     else {
       a.hp = (a.hp == null ? (a.maxHp || 100) : a.hp) - dmg;
       if (a.hp <= 0 && CBZ.cityKillPed) { try { CBZ.cityKillPed(a, { fromX: d.pos.x, fromZ: d.pos.z, force: 4, attacker: d, byPlayer: false }, "mauled"); } catch (e) {} return; }
-      if (CBZ.body && CBZ.body.hit) { try { CBZ.body.hit(a, { fromX: d.pos.x, fromZ: d.pos.z, force: 3 }); } catch (e) {} }
+      if (CBZ.body && CBZ.body.hit) { try { CBZ.body.hit(a, { fromX: d.pos.x, fromZ: d.pos.z, force: 2 + impact * 3, knockdown: impact > 0.85 }); } catch (e) {} }
     }
     // HE ANSWERS IT: fight the dog or run (peds.js struck, sizeup.js)
     if (!a.dead && CBZ.cityStruck) { try { CBZ.cityStruck(d, a, false); } catch (e) {} }
@@ -567,8 +591,7 @@
     if (fd > mx) fd = mx; else if (fd < -mx) fd = -mx;
     d.faceH += fd;
     // a dog slows into a tight turn instead of skating round it
-    const turnK = 1 - Math.min(0.55, Math.abs(wrapPi(d.heading - d.faceH)) * 0.5);
-    const s = spd * turnK;
+    const s = CBZ.animalPace ? CBZ.animalPace(d, spd, wrapPi(d.heading - d.faceH), dt) : spd;
     if (s > 0) { grp.position.x += Math.cos(d.faceH) * s * dt; grp.position.z += Math.sin(d.faceH) * s * dt; }
     grp.position.y = groundY(grp.position.x, grp.position.z);
     if (s > 0 && CBZ.collideSlide && PL.has && hyp(grp.position.x, grp.position.z, PL.x, PL.z) < COLLIDE_R) {
@@ -605,13 +628,18 @@
     d.look = tp;
     const dist = hyp(tp.x, tp.z, d.pos.x, d.pos.z);
     const reach = 0.85 + 0.35 * d.dims.K + (t.kind === "dog" ? 0.25 : 0.3);
-    if (dist > reach) {
+    if (dist > reach || (d._closeBite && dist > 0.7 * d.dims.K)) {
+      d._impactSpeed = d.speed;
       d.heading = Math.atan2(tp.z - d.pos.z, tp.x - d.pos.x);
       dogMove(d, dist > 5 ? RUN : TROT + 0.8, dt, true);
       if (d.barkCD <= 0 && dist > 8) { d.bark = true; d.barkCD = 1.4 + rng(); sfxDog("bark", d); }
     } else {
       faceTo(d, tp.x, tp.z, dt);
-      if (d.biteCD <= 0) { dogBite(d, t, why); d.biteCD = 0.8 + rng() * 0.5; }
+      if (d.biteCD <= 0) {
+        d._closeBite = dogBite(d, t, why) === false;
+        d.biteCD = d._closeBite ? 0.1 : 0.8 + rng() * 0.5;
+        if (!d._closeBite) d._impactSpeed = 0;
+      }
     }
     return true;
   }
@@ -643,6 +671,7 @@
       medium: "air", style: "maul", move: dogHuntMove,
       canReach: function () { return d._packRole !== "flank" && d._packRole !== "hold"; },
       onHit: function (dm) {
+        CBZ.cameraMaulHit?.();
         d.bite = true; d.shakeT = 0.6;
         // a police dog is trained onto the arm; anything else takes what it reaches
         teeth(d, PA() || CBZ.player, 0.6, d.role === "k9" ? "arm" : undefined);
@@ -680,6 +709,7 @@
       CBZ.creatureFight(d, DTGT, dt, d._atkOpts || (d._atkOpts = {
         reach: 1.7, rate: 0.95, dmg: d.species.bite, speed: RUN, style: "maul",
         onHit: function (dm) {
+          CBZ.cameraMaulHit?.();
           teeth(d, PA() || CBZ.player, 0.55, d.role === "k9" ? "arm" : undefined);
           if (CBZ.cityHurtPlayer) { try { CBZ.cityHurtPlayer(dm, d.pos.x, d.pos.z, d.role === "k9" ? "taken down by a police dog" : "mauled by a dog", false, d, false); } catch (e) {} }
         },
@@ -998,6 +1028,7 @@
         if (d.barkCD <= 0 && d.hp < d.maxHp * 0.5) { sfxDog("whine", d); d.barkCD = 1.5 + rng(); }
         animateDog(d, dt, P); continue;
       }
+      if (d._seizedBy || d._jawHeld) { animateDog(d, dt, P); continue; }
       if (d.role === "pet") petBrain(d, dt);
       else if (d.role === "k9") k9Brain(d, dt);
       else if (d.role === "guard") guardBrain(d, dt);

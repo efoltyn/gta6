@@ -40,8 +40,8 @@
   // ============================================================
   S({
     id: "polar_bear", name: "Polar Bear", biome: "snow", rarity: "rare",
-    hp: 240, fur: "Polar Bear Pelt", furValue: 320, meat: "Bear Meat",
-    meatValue: 24, meatYield: 3, packs: 2, spd: 2.2, danger: 0.75, bite: 24,
+    hp: 310, fur: "Polar Bear Pelt", furValue: 320, meat: "Bear Meat",
+    meatValue: 24, meatYield: 3, packs: 2, spd: 2.2, danger: 0.85, bite: 32,
     scale: 1.45, color: 0xeae6d8,
     build: function (ctx) { return CBZ.beastBodies ? CBZ.beastBodies.build("polar_bear", ctx) : null; },
   });

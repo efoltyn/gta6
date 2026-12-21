@@ -44,8 +44,8 @@
     STAY_DEFEND_R: 10,   // a staying dog breaks its stay only this close
     GUARD_R: 7,          // m around a guarded spot
     WARN_R: 32,          // m: cops / men squaring up
-    FEED_GAP: 12000,     // ms between meals a dog will take
-    FEED_STEP: 0.34,     // trust per meal (three meals)
+    FEED_GAP: 3200,      // ms between meals a dog will take
+    FEED_STEP: 0.65,     // two meals, or a meal and a friendly hand
     SKITTISH_R: 2.6,     // an untrusting stray will not let you closer
     RUN_AT_R: 7,         // a man running at it inside this sends it off
   };
