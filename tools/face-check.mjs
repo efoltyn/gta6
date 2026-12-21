@@ -81,7 +81,8 @@ for (const id of IDS) for (const b of forms) for (const shape of [0, 1, 2]) {
     const ex = s * R.eyeX, ball = s < 0 ? f.eyeL : f.eyeR;
     check(hitFirst(rig, frame, [ex, R.eyeY, 3], [ex, R.eyeY, R.eyeZ]) === ball, `${tag} open eye visible from the front`);
     const front = R.eyeZ + eyeRad;
-    check(front <= 0.306 && front >= 0.29, `${tag} eyeball front flush with the face plane (${front.toFixed(3)})`);
+    const HS = CBZ.charHeadSurface(rig), skin = HS.hit([Math.abs(ex), R.eyeY, 0], [0, 0, 1], { p: [0, 0, 0], n: [0, 0, 0] }).p[2];
+    check(front <= skin + 0.020 && front >= skin - 0.002, `${tag} eyeball front flush with the face there (${front.toFixed(3)}, skin ${skin.toFixed(3)})`);
     const side = [ex + s * 3 * Math.sin(1.4), R.eyeY, R.eyeZ + 3 * Math.cos(1.4)];
     check(hitFirst(rig, frame, side, [ex, R.eyeY, R.eyeZ]) !== ball, `${tag} eye sunk in its socket (side ray blocked)`);
   }

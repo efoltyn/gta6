@@ -28,14 +28,10 @@ const ctx = vm.createContext({ console, Math, Map, Set, Float32Array, Float64Arr
 ctx.window = ctx; ctx.self = ctx;
 ctx.CBZ = { CONFIG: {} };
 vm.runInContext(read("src/vendor/three.r187.js"), ctx, { filename: "three" });
-// materials.js needs a page; its three calls are stubbed with the same caching contract
-vm.runInContext(`
-  (function(){
-    const gc = new Map(), mc = new Map();
-    CBZ.mat = (c) => new THREE.MeshLambertMaterial({ color: c });
-    CBZ.cmat = (c) => { let m = mc.get(c); if (!m) { m = new THREE.MeshLambertMaterial({ color: c }); m._shared = true; mc.set(c, m); } return m; };
-    CBZ.boxGeom = (w, h, d) => { const k = w + "," + h + "," + d; let g = gc.get(k); if (!g) { g = new THREE.BoxGeometry(w, h, d); g._shared = true; gc.set(k, g); } return g; };
-  })();`, ctx);
+// the REAL materials.js (it runs without a page since it feature-detects one);
+// the stub below was three calls behind it and every build threw
+ctx.CBZ.onAlways = ctx.CBZ.onUpdate = ctx.CBZ.on = () => {};
+vm.runInContext(read("src/world/materials.js"), ctx, { filename: "src/world/materials.js" });
 for (const f of ["src/systems/fphands.js", "src/entities/footwear.js", "src/entities/character.js", "src/entities/heritage.js"]) {
   try { vm.runInContext(read(f), ctx, { filename: f }); }
   catch (e) { if (f.includes("fphands")) console.log("  (fphands.js not loadable here: " + e.message + ")"); else throw e; }
@@ -91,8 +87,8 @@ for (const id of ids) for (const b of bodies) for (const seed of ["a", "b"]) {
   check(f.eyeL.parent.scale.y === f.brow.parent.scale.y && f.eyeL.parent.position.y === f.brow.parent.position.y, `${id}/${b.tag} eye node and face node share one frame (outfits.js faceLine)`);
   check(f.lashes.parent === f.lidUp, `${id}/${b.tag} lashes ride the upper lid`);
   check(rig.mouthIn && !rig.mouthIn.cavity.visible && !rig.mouthIn.teethUp.visible && !rig.mouthIn.teethLow.visible, `${id}/${b.tag} mouth built shut`);
-  check(rig.faceRest && rig.faceRest.v2 && rig.faceRest.eyeY === 0.34 && rig.faceRest.mouthY === 0.16, `${id}/${b.tag} faceRest`);
-  check(rig.head.material && !rig.head.material._shared, `${id}/${b.tag} head material is its own`);
+  check(rig.faceRest && rig.faceRest.v2 && rig.faceRest.eyeY > 0.27 && rig.faceRest.eyeY < 0.32 && rig.faceRest.mouthY > 0.10 && rig.faceRest.mouthY < 0.14, `${id}/${b.tag} faceRest`);
+  check(rig.head.material && (rig.head.material._shared ? !!rig.head.material._cbzTint : true), `${id}/${b.tag} head wears its skin tone's shared tint, or a material of its own`);
   check(rig.skinSlots.shoes.length === 2 && rig.skinSlots.torso[0] && rig.skinSlots.arms.length === 2 && rig.skinSlots.legs.length === 2, `${id}/${b.tag} slot shapes`);
   // box parts that clothes.js paints stay true boxes with their tags
   // (limb segments are LOFTS now — entities/character.js LIMBS; tools/limb-check.mjs
@@ -140,7 +136,7 @@ for (const id of ids) for (const b of bodies) for (const seed of ["a", "b"]) {
   check(fresh.length === 0, `every geometry is a shared cache entry (${fresh.length} fresh: ${fresh.map((g) => g.type).join(",")})`);
   // different people of one form still share the head geometry (nose variant aside)
   const m1 = CBZ.human.build({ torso: 1, arms: 1, legs: 1, skin: 0x6b4a32, hair: 0x111111, nose: 1, shoes: 1, footwear: "sneaker" }), m2 = CBZ.human.build({ torso: 1, arms: 1, legs: 1, skin: 0xf0c39a, hair: 0x7a4a2e, nose: 1, shoes: 1, footwear: "sneaker" });
-  check(m1.head.geometry === m2.head.geometry, "two men with one nose variant share one head geometry");
+  check(m1.head.geometry === m2.head.geometry || m1.faceRest.shade !== m2.faceRest.shade, "two men with one nose variant (and one shave) share one head geometry");
   check(m1.head.material !== m2.head.material, "…but not one head material");
   check(m1.skinSlots.shoes[0].geometry === m2.skinSlots.shoes[0].geometry, "one shoe geometry per style, shared by everyone");
 }

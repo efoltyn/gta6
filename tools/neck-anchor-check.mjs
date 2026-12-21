@@ -18,8 +18,8 @@ for (const build of ["m", "f"]) for (const age of [7, 25, 70]) {
       rig.group.updateMatrixWorld(true);
       head.getVertexPosition(cap, p);
       p.applyMatrix4(head.matrix).applyMatrix4(neck.matrix).sub(neck.position).divideScalar(neck.scale.y * head.scale.y);
-      // The authored base sits 0.04 behind and 0.28 below the pivot.
-      assert(Math.hypot(p.x, p.z) < 0.045 && p.y < -0.27,
+      // The authored base sits 0.04 behind and 0.24 below the pivot (character.js NECK_BOT).
+      assert(Math.hypot(p.x, p.z) < 0.045 && p.y < -0.23,
         JSON.stringify({ build, age, near, x, y, z, cap: p.toArray() }));
       samples++;
     }

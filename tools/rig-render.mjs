@@ -168,6 +168,7 @@ export function draw(THREE, scene, cam, o) {
   const M = gather(THREE, scene, o.clay);
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], nrm = (a) => { const l = Math.hypot(...a) || 1; return a.map((x) => x / l); };
   const crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const DET = o.detail && localDetail(o.detail), cutHair = DET && DET.cut;                          // world/materials.js CBZ.bodyDetailJS: the shader's surface detail, in js
   const amb = o.amb != null ? o.amb : 0.36;
   const LTS = o.lights || [[nrm([1.8, 4, 5]), 0.50, [1, 1, 1]], [nrm([-2.5, 2.5, -2]), 0.20, [0.75, 0.83, 1]]];
   const raster = (view, W, H, z, id, b1, b2) => {
@@ -195,6 +196,10 @@ export function draw(THREE, scene, cam, o) {
             if (m.img && m.at > 0) {
               const s2 = 1 - pu - pv, uu = pu * m.uv.getX(a) + pv * m.uv.getX(b) + s2 * m.uv.getX(c), vv = pu * m.uv.getY(a) + pv * m.uv.getY(b) + s2 * m.uv.getY(c);
               if (tex(m, uu, vv)[3] < m.at) continue;
+            }
+            if (cutHair && m.mat._cbzHair && m.fx) {
+              const s2 = 1 - pu - pv, A = m.fx.array, at = (j) => (pu * A[a * 4 + j] + pv * A[b * 4 + j] + s2 * A[c * 4 + j]) / 255, e = at(1);
+              if (e > 0.02 && cutHair(e, at(2), [0, 1, 2].map((j) => pu * m.O[a * 3 + j] + pv * m.O[b * 3 + j] + s2 * m.O[c * 3 + j]))) continue;
             }
             id[k] = mi * 2097152 + t / 3 + 1; b1[k] = pu; b2[k] = pv;
           }
@@ -231,7 +236,6 @@ export function draw(THREE, scene, cam, o) {
     let s = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const a = Math.round(x + i * 2), b = Math.round(y + j * 2); s += a < 0 || b < 0 || a >= SM || b >= SM || sz[b * SM + a] <= d ? 1 : 0; }
     return s / 9;
   };
-  const DET = o.detail && localDetail(o.detail);                          // world/materials.js CBZ.bodyDetailJS: the shader's surface detail, in js
   const acc = new Float32Array(o.w * o.h * 3), bg = o.bg || [0.73, 0.735, 0.75];
   for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
     const k = py * w + px, q = id[k]; let c;
@@ -247,7 +251,7 @@ export function draw(THREE, scene, cam, o) {
       let sheen = 1;
       if (DET && (m.look || m.clay)) {
         const fx = m.fx ? [0, 1, 2, 3].map((j) => { const g = (i) => m.fx.array[i * m.fx.itemSize + j] / (m.fx.normalized ? 255 : 1); return u * g(a) + v * g(b) + s * g(cc); }) : [0, 0, 0, 0];
-        const O = [ip(m.O, 0), ip(m.O, 1), ip(m.O, 2)], r = DET({ col, fx, O, N, V, axes: m.axes });
+        const O = [ip(m.O, 0), ip(m.O, 1), ip(m.O, 2)], r = DET({ col, fx, O, N, V, axes: m.axes, hair: !!m.mat._cbzHair, up: Up, toCam: F.map((x) => -x) });
         col = r.col; if (r.N) N = r.N; sheen = r.rim || 1;
       }
       if (m.look || m.clay) col = col.map(look);
