@@ -99,7 +99,10 @@
   }
   // character.js headGeometry's sculpt, inverted point-wise (base lift, jaw
   // taper, chin, forehead lean), then the rounded-box skull it started from.
+  // (character.js publishes the skull itself since 2026-12-21, HEAD_ROWS; the
+  // box below stands in on a page without it)
   function skullSdf(F, x, y, z) {
+    if (F.sdf) return F.sdf(x, y, z);
     let u = y;
     const back = cl01(-z / 0.30), B = back * back;
     if (u < 0.24 && B > 0) u = (u - 0.12 * B) / (1 - 0.5 * B);
@@ -116,9 +119,10 @@
   // both turns, then a rounded slab round the ear's relief (w 0..0.035*ear)
   function earSdf(F, x, y, z) {
     const s = F.ear || 1, ca = 0.9394, sa = 0.3429, cb = 0.9801, sb = 0.1987;
-    const w2 = Math.abs(x) - 0.290, db2 = z + 0.035 - 0.040 * s;
+    const E = CBZ.human && CBZ.human.earSpot && F.sdf ? CBZ.human.earSpot(F) : null, ex = E ? E.x0 : 0.290, ey = E ? E.yc : 0.305;      // (each head's ears stand where its side is)
+    const w2 = Math.abs(x) - ex, db2 = z + 0.035 - 0.040 * s;
     const db = db2 * ca - w2 * sa, w = db2 * sa + w2 * ca;
-    const b1 = db + 0.040 * s, a1 = y - 0.305;
+    const b1 = db + 0.040 * s, a1 = y - ey;
     const b = b1 * cb + a1 * sb, a = a1 * cb - b1 * sb;
     const r = 0.012;
     return boxSdf(w - 0.0175 * s, a, b, 0.0192 * s - r, 0.076 * s - r, 0.0540 * s - r, r);

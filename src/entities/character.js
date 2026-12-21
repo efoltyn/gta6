@@ -144,10 +144,10 @@
     [0.47, 0.10, 0.10, 90, 0.42, -0.015, -0.075],
     [0.64, 0.17, 0.14, 0, 0.60, 0.040, 0.130], [0.42, 0.16, 0.19, 150, 0.44, 0.030, 0.115], [0.62, 0.10, 0.14, 128, 0.30, 0.010, 0.050],
     [0.80, 0.12, 0.10, 180, 0.42, 0.000, -0.045], [0.66, 0.18, 0.18, 93, 0.26, -0.005, -0.055],
-    [0.90, 0.05, 0.08, 0, 0.45, 0.000, -0.030], [1.00, 0.06, 0.10, 180, 0.34, 0.045, 0.010]];
+    [0.90, 0.05, 0.08, 0, 0.45, 0.000, -0.030], [1.00, 0.07, 0.10, 180, 0.40, 0.030, 0.006]];
   const ARM_LO_MUS = [
-    [0.00, 0.10, 0.06, 180, 0.34, 0.050, 0.010], [0.17, 0.12, 0.20, 50, 0.42, 0.025, 0.085], [0.27, 0.14, 0.20, 142, 0.44, 0.020, 0.075],
-    [0.03, 0.06, 0.08, 0, 0.34, -0.015, -0.030], [0.55, 0.16, 0.20, 96, 0.30, 0.000, -0.030], [0.74, 0.14, 0.12, 0, 0.24, -0.010, -0.020]];
+    [0.00, 0.10, 0.08, 180, 0.40, 0.0333, 0.0067], [0.20, 0.09, 0.19, 50, 0.44, 0.025, 0.085], [0.28, 0.12, 0.20, 142, 0.44, 0.020, 0.075],
+    [0.08, 0.035, 0.06, 0, 0.40, -0.010, -0.020], [0.55, 0.16, 0.20, 96, 0.30, 0.000, -0.030], [0.74, 0.14, 0.12, 0, 0.24, -0.010, -0.020]];
   const LEG_UP_MUS = [
     [0.42, 0.24, 0.24, 64, 0.46, 0.015, 0.070], [0.40, 0.20, 0.24, 0, 0.34, 0.012, 0.055], [0.84, 0.09, 0.07, 40, 0.36, 0.018, 0.075],
     [0.90, 0.07, 0.06, 0, 0.26, -0.010, -0.045], [0.56, 0.24, 0.20, 154, 0.40, 0.020, 0.065], [0.56, 0.26, 0.24, 103, 0.22, -0.008, -0.045],
@@ -169,7 +169,7 @@
     armUp: {
       bare: { top: 1, bot: 1, mus: ARM_UP_MUS, rows: [
         [0.00, 0.95, 0.95, 0.00], [0.10, 0.92, 0.95, 0.00], [0.22, 0.85, 0.89, 0.00], [0.36, 0.75, 0.80, 0.00],
-        [0.50, 0.68, 0.74, 0.01], [0.66, 0.64, 0.71, 0.02], [0.80, 0.605, 0.655, 0.02], [0.92, 0.59, 0.60, 0.00], [1.00, 0.594, 0.594, 0.00]] },
+        [0.50, 0.68, 0.74, 0.01], [0.66, 0.64, 0.71, 0.02], [0.80, 0.605, 0.655, 0.02], [0.92, 0.592, 0.60, 0.00], [1.00, 0.594, 0.594, 0.00]] },
       cloth: { top: 1, bot: 1, mus: ARM_UP_MUS, musK: 0.55, rows: [
         [0.00, 0.95, 0.95, 0.00], [0.10, 0.935, 0.955, 0.00], [0.24, 0.885, 0.92, 0.00], [0.45, 0.80, 0.86, 0.01], [0.65, 0.75, 0.81, 0.02],
         [0.82, 0.71, 0.75, 0.01], [1.00, 0.70, 0.71, 0.00]] },
@@ -181,7 +181,7 @@
     // edge. tools/wrist-seam-check.mjs measures the fit in every hand pose.
     armLo: {   // the elbow (t 0) .. the wrist crease (t 1), where the hand's stub enters
       bare: { top: 1, bot: 0.20, mus: ARM_LO_MUS, rows: [
-        [0.00, 0.66, 0.66, 0.00], [0.05, 0.668, 0.666, 0.00], [0.13, 0.705, 0.69, 0.01], [0.24, 0.71, 0.71, 0.01], [0.42, 0.63, 0.66, 0.01],
+        [0.00, 0.66, 0.66, 0.00], [0.05, 0.662, 0.661, 0.00], [0.14, 0.692, 0.682, 0.01], [0.24, 0.71, 0.71, 0.01], [0.42, 0.63, 0.66, 0.01],
         [0.62, 0.52, 0.60, 0.00], [0.82, 0.415, 0.55, 0.00], [0.94, 0.36, 0.52, 0.00], [1.00, 0.348, 0.508, 0.00]] },
       cloth: { top: 1, bot: 0.22, rows: [
         [0.00, 0.778, 0.789, 0.00], [0.22, 0.80, 0.82, 0.01], [0.60, 0.68, 0.74, 0.00],
@@ -407,19 +407,20 @@
         let occ = Math.max(0, avg - m) * (cloth ? 5 : 9), red = 0, fold = 0;
         if (kind === "armUp") {
           occ += 0.30 * gss(t - 0.22, 0.16) * side * (P[i * 3] !== 0 ? 0.5 : 0);                          // toward the ribs
-          red = cloth ? 0 : 0.30 * sm01((t - 0.86) / 0.14) * sm01(-back);
+          occ = lerpN(occ, 0.05 * sm01(back), gss(t - 1, 0.10));
+          red = cloth ? 0 : 0.16 * gss(t - 1, 0.10) * sm01(-back);
           fold = cloth ? 0.75 * gss(t - 0.95, 0.20) + 0.35 * gss(t - 0.14, 0.14) + 0.03 : 0;
         } else if (kind === "armLo") {
-          occ += cloth ? 0 : 0.16 * gss(t - 0.02, 0.05) * sm01(back);
-          red = cloth ? 0 : 0.30 * gss(t, 0.10) * sm01(-back) + 0.10 * sm01((t - 0.9) / 0.1);
+          occ = lerpN(occ, 0.05 * sm01(back), gss(t, 0.12));
+          red = cloth ? 0 : 0.16 * gss(t, 0.12) * sm01(-back) + 0.06 * sm01((t - 0.9) / 0.1);
           fold = cloth ? 0.85 * gss(t - 0.04, 0.20) + 0.40 * gss(t - 0.92, 0.09) + 0.03 : 0;
         } else if (kind === "legUp") {
-          occ += 0.22 * gss(t - 0.06, 0.10) + (cloth ? 0 : 0.10 * gss(t - 0.97, 0.05) * sm01(-back));
-          red = cloth ? 0 : 0.18 * sm01((t - 0.9) / 0.1) * sm01(back);
+          occ = lerpN(occ + 0.22 * gss(t - 0.06, 0.10), 0.07 * sm01(-back), gss(t - 1, 0.08));
+          red = cloth ? 0 : 0.13 * gss(t - 1, 0.09) * sm01(back);
           fold = cloth ? (/horts/.test(variant) ? 0.25 : 0.70) * gss(t - 0.98, 0.17) + 0.60 * gss(t - 0.02, 0.10) + 0.03 : 0;
         } else {
-          occ += cloth ? 0 : 0.14 * gss(t - 0.03, 0.05) * sm01(-back);
-          red = cloth ? 0 : 0.26 * gss(t - 0.02, 0.07) * sm01(back) + 0.12 * sm01((t - 0.88) / 0.1);
+          occ = lerpN(occ, 0.07 * sm01(-back), gss(t, 0.08));
+          red = cloth ? 0 : 0.13 * gss(t, 0.09) * sm01(back) + 0.06 * sm01((t - 0.88) / 0.1);
           fold = cloth ? 0.80 * gss(t - 0.03, 0.17) + 0.95 * gss(t - 0.93, 0.13) + 0.03 : 0;
         }
         D[i * 4] = by(Math.min(0.7, occ)); D[i * 4 + 1] = by(red); D[i * 4 + 2] = by(fold); D[i * 4 + 3] = 128;
@@ -645,7 +646,7 @@
      0.68 puts the adult at ~6.4 heads (a 28 cm head with its hair on a
      1.82 m man): still a touch heroic, so a face reads at 30 m, but no
      longer a caricature. Revert: ?cfg_CHAR_HEAD_DRAW=1 (and LEG_* back). */
-  const HEAD_DRAW = (CBZ.CONFIG && CBZ.CONFIG.CHAR_HEAD_DRAW > 0) ? +CBZ.CONFIG.CHAR_HEAD_DRAW : 0.58;
+  const HEAD_DRAW = (CBZ.CONFIG && CBZ.CONFIG.CHAR_HEAD_DRAW > 0) ? +CBZ.CONFIG.CHAR_HEAD_DRAW : 0.62;
   /* THE HEAD IS NOT A CUBE. It is authored in a 0.60 cube (the face, the hair,
      every hat and pair of glasses are fitted to that skull), so drawn as built
      it is as wide and as deep as it is tall; a real head is 2/3 as wide as it
@@ -658,7 +659,7 @@
      neck comes out the other side of the squeeze. */
   // (0.76 x 0.90 while the skull was a rounded box as wide at the temple as at
   // the cheek: 18.5 cm across. It has a head's own sections now, HEAD_ROWS.)
-  const HEAD_SX = 0.70, HEAD_SZ = 0.87;
+  const HEAD_SX = 0.74, HEAD_SZ = 0.87;
 
   /* ==== HANDS — EVERY BODY WEARS THE FIRST-PERSON HAND ====================
      Owner: "The FP hands are really real, but on the third-person models
@@ -1128,6 +1129,9 @@
     const nk = p.headSize > 0 ? Math.max(0, Math.min(1, 1 - p.neckDrop / (p.headSize * 0.17))) : 1;
     return p.legUp + p.legLo - 0.02 + p.torsoH * (1 + NECK_LEN * nk * (p.headK || 1) * (p.neckK || 1) / 0.95) - 0.6 * p.neckDrop + p.headSize * (p.headK || 1);
   }
+  // how big a head is drawn (HEAD_DRAW), through childhood: a child's was never
+  // too small on him, so he grows into the grown one's
+  function headKAt(age) { return HEAD_DRAW * lerpN(0.95, 1, cl01((age - 10) / 8)); }
   function childProfile(build, age) {
     const G = growthAt(age);
     const fem = build === "f";
@@ -1151,8 +1155,8 @@
        shape, so 17.9 and 18 are the same height. */
     {
       const adult = crownOf(ADULT_M) * (1 + (ADULT_F.statureMul - 1) * fb);
-      const neckUp = 1 + NECK_LEN * G.nk * HEAD_DRAW * (1 + (ADULT_F.neckK - 1) * fb) / 0.95;
-      const f = (G.h * adult + 0.02 - headSize * HEAD_DRAW + 0.6 * neckDrop) / (legLen + torsoTotal * neckUp);
+      const neckUp = 1 + NECK_LEN * G.nk * headKAt(age) * (1 + (ADULT_F.neckK - 1) * fb) / 0.95;
+      const f = (G.h * adult + 0.02 - headSize * headKAt(age) + 0.6 * neckDrop) / (legLen + torsoTotal * neckUp);
       legLen *= f; torsoTotal *= f;
     }
 
@@ -1204,6 +1208,7 @@
     p.headSize = headSize;
     // A young child has no neck: the head sits straight on the shoulders.
     p.neckDrop = neckDrop;
+    p.headK = headKAt(age);
     // ...and a rounder head: the skull narrows to the adult's through childhood
     // (in step with headForm: the lids are built for the form's)
     if (age < 12) { p.headX = EYE_HX.c; p.headZ = 0.94; }
@@ -1584,9 +1589,9 @@
     // by pages that load entities/headwear.js without this file's skull.
     // neck: authored wide, the column is squeezed with the skull (HEAD_SX):
     // 12 cm on a man, a slim 10 on a woman.
-    m: { jaw: 0.60, brow: 0.026, round: 0.150, neck: [0.186, 0.204], nose: 1.00, ear: 0.94, chin: 0.012 },
-    f: { jaw: 0.46, cheek: 0.355, brow: 0.012, round: 0.170, neck: [0.146, 0.166], nose: 0.82, ear: 0.82, chin: 0.004 },
-    t: { jaw: 0.58, cheek: 0.34, brow: 0.010, round: 0.175, neck: [0.158, 0.178], nose: 0.84, ear: 0.90, chin: 0.004 },
+    m: { jaw: 0.60, brow: 0.026, round: 0.150, neck: [0.188, 0.207], nose: 1.00, ear: 0.94, chin: 0.012 },
+    f: { jaw: 0.46, cheek: 0.355, brow: 0.012, round: 0.170, neck: [0.140, 0.158], nose: 0.82, ear: 0.82, chin: 0.004 },
+    t: { jaw: 0.58, cheek: 0.34, brow: 0.010, round: 0.175, neck: [0.150, 0.168], nose: 0.84, ear: 0.90, chin: 0.004 },
     c: { jaw: 0.72, brow: 0.004, round: 0.195, neck: [0.165, 0.180], nose: 0.70, ear: 0.95, chin: 0.000 },
   };
   /* ==== THE SKULL (2026-12-21, owner: "make the actual player characters look
@@ -1615,32 +1620,32 @@
               under it, mouth mound, chin boss, its squareness, the fold beside
               the mouth */
   const HEAD_ROWS = {
-    m: [[0.000, 0.120, 0.040, 0.262, -0.120, 2.1], [0.045, 0.158, 0.010, 0.282, -0.180, 2.05], [0.090, 0.188, -0.010, 0.274, -0.215, 2.1],
-        [0.130, 0.202, -0.020, 0.282, -0.240, 2.1], [0.185, 0.216, -0.010, 0.286, -0.268, 2.15], [0.240, 0.232, 0.010, 0.284, -0.288, 2.25],
-        [0.285, 0.241, 0.015, 0.282, -0.298, 2.35], [0.335, 0.245, -0.005, 0.286, -0.304, 2.45], [0.380, 0.252, -0.030, 0.290, -0.306, 2.45],
-        [0.420, 0.258, -0.045, 0.286, -0.304, 2.35], [0.600, 0.258, -0.045, 0.270, -0.300, 2.3]],
-    f: [[0.000, 0.084, 0.060, 0.258, -0.120, 2.0], [0.045, 0.132, 0.030, 0.272, -0.175, 2.0], [0.090, 0.169, 0.005, 0.266, -0.210, 2.05],
-        [0.130, 0.189, -0.010, 0.274, -0.235, 2.1], [0.185, 0.209, -0.005, 0.279, -0.262, 2.15], [0.240, 0.226, 0.015, 0.280, -0.280, 2.2],
-        [0.285, 0.231, 0.015, 0.280, -0.290, 2.3], [0.335, 0.234, -0.005, 0.283, -0.297, 2.35], [0.380, 0.241, -0.030, 0.287, -0.300, 2.35],
-        [0.420, 0.246, -0.045, 0.285, -0.298, 2.3], [0.600, 0.246, -0.045, 0.274, -0.296, 2.25]],
-    t: [[0.000, 0.100, 0.055, 0.258, -0.120, 2.0], [0.045, 0.144, 0.022, 0.272, -0.178, 2.0], [0.090, 0.176, 0.000, 0.268, -0.213, 2.05],
-        [0.130, 0.195, -0.012, 0.277, -0.238, 2.1], [0.185, 0.213, -0.005, 0.281, -0.266, 2.15], [0.240, 0.230, 0.010, 0.281, -0.286, 2.25],
-        [0.285, 0.238, 0.012, 0.281, -0.297, 2.35], [0.335, 0.241, -0.005, 0.284, -0.303, 2.4], [0.380, 0.250, -0.030, 0.288, -0.306, 2.4],
-        [0.420, 0.256, -0.045, 0.287, -0.304, 2.35], [0.600, 0.256, -0.045, 0.276, -0.300, 2.3]],
-    c: [[0.000, 0.110, 0.060, 0.250, -0.120, 2.0], [0.045, 0.165, 0.030, 0.268, -0.185, 2.05], [0.090, 0.202, 0.005, 0.274, -0.222, 2.1],
-        [0.130, 0.224, -0.005, 0.280, -0.248, 2.15], [0.185, 0.240, -0.005, 0.284, -0.275, 2.25], [0.240, 0.250, 0.005, 0.284, -0.293, 2.35],
-        [0.285, 0.256, 0.005, 0.284, -0.302, 2.45], [0.335, 0.262, -0.010, 0.288, -0.307, 2.5], [0.380, 0.270, -0.030, 0.293, -0.309, 2.45],
-        [0.420, 0.274, -0.040, 0.292, -0.307, 2.4], [0.600, 0.274, -0.040, 0.282, -0.303, 2.35]],
+    m: [[0.000, 0.128, 0.040, 0.262, -0.120, 2.15], [0.045, 0.170, 0.010, 0.281, -0.180, 2.1], [0.090, 0.203, -0.010, 0.273, -0.215, 2.15],
+        [0.130, 0.217, -0.015, 0.280, -0.240, 2.15], [0.185, 0.229, -0.005, 0.284, -0.268, 2.2], [0.240, 0.240, 0.010, 0.283, -0.288, 2.3],
+        [0.285, 0.246, 0.012, 0.282, -0.298, 2.4], [0.335, 0.249, -0.005, 0.286, -0.304, 2.45], [0.380, 0.256, -0.030, 0.290, -0.306, 2.45],
+        [0.420, 0.262, -0.045, 0.286, -0.304, 2.35], [0.600, 0.262, -0.045, 0.270, -0.300, 2.3]],
+    f: [[0.000, 0.094, 0.060, 0.254, -0.120, 2.0], [0.045, 0.141, 0.030, 0.269, -0.175, 2.0], [0.090, 0.184, 0.008, 0.266, -0.210, 2.1],
+        [0.130, 0.207, 0.000, 0.272, -0.235, 2.15], [0.185, 0.227, 0.005, 0.277, -0.262, 2.2], [0.240, 0.239, 0.015, 0.280, -0.280, 2.25],
+        [0.285, 0.241, 0.012, 0.281, -0.290, 2.3], [0.335, 0.242, -0.005, 0.284, -0.297, 2.35], [0.380, 0.249, -0.030, 0.288, -0.300, 2.35],
+        [0.420, 0.255, -0.045, 0.286, -0.298, 2.3], [0.600, 0.255, -0.045, 0.275, -0.296, 2.25]],
+    t: [[0.000, 0.102, 0.055, 0.254, -0.120, 2.0], [0.045, 0.152, 0.025, 0.269, -0.178, 2.05], [0.090, 0.192, 0.004, 0.268, -0.213, 2.1],
+        [0.130, 0.213, -0.004, 0.275, -0.238, 2.15], [0.185, 0.231, 0.000, 0.279, -0.266, 2.2], [0.240, 0.243, 0.010, 0.281, -0.286, 2.3],
+        [0.285, 0.247, 0.010, 0.282, -0.297, 2.35], [0.335, 0.250, -0.007, 0.286, -0.303, 2.4], [0.380, 0.258, -0.030, 0.290, -0.306, 2.4],
+        [0.420, 0.263, -0.045, 0.289, -0.304, 2.35], [0.600, 0.263, -0.045, 0.278, -0.300, 2.3]],
+    c: [[0.000, 0.116, 0.060, 0.248, -0.120, 2.0], [0.045, 0.178, 0.030, 0.267, -0.185, 2.1], [0.090, 0.220, 0.010, 0.275, -0.222, 2.2],
+        [0.130, 0.243, 0.004, 0.281, -0.248, 2.25], [0.185, 0.258, 0.004, 0.284, -0.275, 2.3], [0.240, 0.264, 0.008, 0.284, -0.293, 2.35],
+        [0.285, 0.266, 0.004, 0.285, -0.302, 2.4], [0.335, 0.269, -0.012, 0.290, -0.307, 2.45], [0.380, 0.275, -0.030, 0.295, -0.309, 2.4],
+        [0.420, 0.278, -0.040, 0.294, -0.307, 2.35], [0.600, 0.278, -0.040, 0.284, -0.303, 2.3]],
   };
   const FACE = {
-    m: { eye: { x: 0.121, y: 0.312, r: 0.0490, dz: 0.004 }, mouth: 0.127, nose: [0.186, 0.338, 0.060, 0.0370], ear: 0.268,
-         w: { ridge: 0.0135, socket: 0.014, cheek: 0.011, hollow: 0.012, mound: 0.007, chin: 0.013, square: 0.030, fold: 0.0045 } },
-    f: { eye: { x: 0.121, y: 0.307, r: 0.0545, dz: 0.000 }, mouth: 0.133, nose: [0.195, 0.334, 0.045, 0.0290], ear: 0.264,
-         w: { ridge: 0.0020, socket: 0.007, cheek: 0.012, hollow: 0.0025, mound: 0.005, chin: 0.012, square: 0.006, fold: 0.0012 } },
-    t: { eye: { x: 0.123, y: 0.308, r: 0.0510, dz: 0.002 }, mouth: 0.130, nose: [0.190, 0.334, 0.046, 0.0330], ear: 0.264,
-         w: { ridge: 0.0040, socket: 0.009, cheek: 0.008, hollow: 0.003, mound: 0.010, chin: 0.009, square: 0.012, fold: 0.0010 } },
-    c: { eye: { x: 0.128, y: 0.296, r: 0.0540, dz: 0.000 }, mouth: 0.140, nose: [0.192, 0.318, 0.031, 0.0330], ear: 0.258,
-         w: { ridge: 0.0000, socket: 0.006, cheek: 0.006, hollow: -0.004, mound: 0.009, chin: 0.006, square: 0.000, fold: 0.0000 } },
+    m: { eye: { x: 0.119, y: 0.300, r: 0.0505, dz: 0.003 }, mouth: 0.118, nose: [0.174, 0.326, 0.056, 0.0350], ear: 0.258,
+         w: { ridge: 0.0100, socket: 0.010, cheek: 0.008, hollow: 0.003, mound: 0.006, chin: 0.013, square: 0.032, fold: 0.0028 } },
+    f: { eye: { x: 0.118, y: 0.293, r: 0.0590, dz: -0.002 }, mouth: 0.117, nose: [0.174, 0.318, 0.041, 0.0270], ear: 0.250,
+         w: { ridge: 0.0010, socket: 0.005, cheek: 0.013, hollow: -0.003, mound: 0.004, chin: 0.009, square: 0.004, fold: 0.0006 } },
+    t: { eye: { x: 0.120, y: 0.293, r: 0.0565, dz: 0.000 }, mouth: 0.119, nose: [0.173, 0.316, 0.042, 0.0300], ear: 0.250,
+         w: { ridge: 0.0020, socket: 0.006, cheek: 0.008, hollow: -0.003, mound: 0.006, chin: 0.007, square: 0.010, fold: 0.0000 } },
+    c: { eye: { x: 0.126, y: 0.281, r: 0.0620, dz: -0.003 }, mouth: 0.121, nose: [0.167, 0.292, 0.027, 0.0310], ear: 0.244,
+         w: { ridge: 0.0000, socket: 0.003, cheek: 0.010, hollow: -0.008, mound: 0.007, chin: 0.004, square: 0.000, fold: 0.0000 } },
   };
   const faceOf = (form) => FACE[form] || FACE.m;
   const HEAD_TOP0 = 0.42, HEAD_TOP = 0.18, HEAD_BOT = 0.055, HEAD_JAW = 0.27;    // where the crown's dome starts and its height; the chin's; where the jaw's slope ends
@@ -1866,7 +1871,7 @@
   ];
   function lidShape(si, fk) {
     const S = EYE_SHAPES[si] || EYE_SHAPES[1];
-    const b = fk === "f" ? 0.075 : (fk === "c" ? 0.08 : fk === "t" ? 0.045 : 0);
+    const b = fk === "f" ? 0.095 : (fk === "c" ? 0.13 : fk === "t" ? 0.075 : 0.015);
     return { eU: S.eU + b, eL: S.eL - b * 0.4, tilt: S.tilt + (fk === "f" ? 0.05 : 0), azc: S.azc };
   }
   // how far (rad) the upper lid rotates to meet the lower one, with overlap
@@ -1946,7 +1951,7 @@
     g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(P.length), 3));
     g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(P.length / 3 * 2), 2));
     g.setIndex(I);
-    bakeFx(finishGeo(g), 3.0, function (i, x, y, z, o) { o[1] = 0.34; });       // (an ear is thin and full of blood)
+    bakeFx(finishGeo(g), 3.0, function (i, x, y, z, o) { o[1] = 0.16; });       // (an ear is thin and full of blood)
     return flatUV(g, PLAIN_U, PLAIN_V);
   }
 
@@ -2001,10 +2006,10 @@
   function eyeShade(fk, ax, u, lid) {
     const E = FACE[fk].eye, dy = u - E.y - 0.004;
     const e = Math.pow((ax - E.x) / 0.078, 2) + Math.pow(dy / (dy > 0 ? 0.046 : 0.036), 2);
-    _es[0] = 0.23 * Math.exp(-e * e * 0.8) + 0.14 * gss(ax - E.x + 0.062, 0.020) * gss(u - E.y - 0.012, 0.022);
+    _es[0] = (fk === "m" ? 0.21 : 0.15) * Math.exp(-e * e * 0.8) + (fk === "m" ? 0.10 : 0.05) * gss(ax - E.x + 0.062, 0.020) * gss(u - E.y - 0.012, 0.022);
     // the fold over the upper lid
     if (!lid) _es[0] += 0.13 * gss(dy - E.r * 0.86 * Math.sqrt(Math.max(0, 1 - Math.pow((ax - E.x) / 0.082, 2))) + 0.002, 0.0055) * sm01((0.078 - Math.abs(ax - E.x)) / 0.02);
-    _es[1] = 0.18 * Math.exp(-e * 0.8);
+    _es[1] = 0.07 * Math.exp(-e * 0.8);
     return _es;
   }
   function skullGeometry(F, ni, far) {
@@ -2064,21 +2069,21 @@
     // the surface record: sockets, nostrils, the wings of the nose, the corners
     // of the mouth, under the lip and the jaw; the blood in the cheeks, the
     // nose, round the eyes
-    const T = FACE[F.id], E = T.eye, N = T.nose, soft = F.id === "f" ? 1.25 : F.id === "m" ? 0.8 : 1;
-    return bakeFx(g, 2.6, function (i, x, y, z, o) {
+    const T = FACE[F.id], E = T.eye, N = T.nose, soft = F.id === "f" ? 1.25 : F.id === "m" ? 0.8 : 0.7;
+    return bakeFx(g, F.id === "m" ? 2.2 : 1.3, function (i, x, y, z, o) {
       const u = y + 0.30, ax = Math.abs(x);
       if (z > 0.05) {
         const S = eyeShade(F.id, ax, u), near = sm01(1.6 - Math.pow((ax - E.x) / 0.082, 2) - Math.pow((u - E.y) / 0.046, 2));
         o[0] = Math.min(o[0], 0.5) * (1 - near) + S[0];                                      // (the funnel's own facets are not creases)
-        if (!far) o[0] += (F.id === "m" ? 0.95 : 0.60) * gss(ax - N[3] * 0.50, N[3] * 0.32) * gss(u - N[0] - 0.0035, 0.0065);                    // the nostrils
-        o[0] += 0.22 * gss(ax, 0.045) * gss(u - N[0] + 0.004, 0.012);                                                    // under the nose
-        o[0] += 0.30 * gss(ax - 0.078, 0.014) * gss(u - T.mouth, 0.012) + 0.20 * gss(ax, 0.055) * gss(u - T.mouth + 0.034, 0.009);
-        o[1] = soft * (0.26 * gss(ax - 0.150, 0.060) * gss(u - 0.225, 0.045) + 0.34 * gss(ax, 0.034) * gss(u - N[0] - 0.022, 0.026)
-          + S[1] + 0.12 * gss(ax, 0.05) * gss(u - 0.045, 0.03) + 0.22 * gss(ax, 0.09) * gss(u - T.mouth, 0.030));
+        if (!far) o[0] += (F.id === "m" ? 0.80 : 0.50) * gss(ax - N[3] * 0.50, N[3] * 0.32) * gss(u - N[0] - 0.0035, 0.0065);                    // the nostrils
+        o[0] += (F.id === "m" ? 0.20 : 0.10) * gss(ax, 0.045) * gss(u - N[0] + 0.004, 0.012);                                                    // under the nose
+        o[0] += 0.16 * gss(ax - 0.078, 0.014) * gss(u - T.mouth - 0.002, 0.012) + 0.14 * gss(ax, 0.055) * gss(u - T.mouth + 0.034, 0.009);
+        o[1] = soft * (0.095 * gss(ax - 0.150, 0.070) * gss(u - 0.215, 0.052) + 0.10 * gss(ax, 0.036) * gss(u - N[0] - 0.022, 0.028)
+          + S[1] + 0.04 * gss(ax, 0.05) * gss(u - 0.045, 0.03) + 0.07 * gss(ax, 0.09) * gss(u - T.mouth, 0.030));
       }
       // the scalp's own tone, starting a finger's breadth outside the hairline:
       // the roots show through the skin there, and a shaved head wears it whole
-      if (F.id !== "c") o[0] += 0.22 * sm01((u - hairKeys(HAIRLINES[F.id === "m" ? "m" : "f"], Math.abs(Math.atan2(x, z))) + 0.016) / 0.030);
+      if (F.id === "m" || F.id === "f") o[0] += 0.18 * sm01((u - hairKeys(HAIRLINES[F.id === "m" ? "m" : "f"], Math.abs(Math.atan2(x, z))) + 0.016) / 0.030);
       o[0] += 0.45 * sm01((jawLift(z) + 0.022 - u) / 0.05);                                                             // under the jaw
     });
   }
@@ -2128,10 +2133,10 @@
      -> tail, v across, for the stroke texture (faceHairMat "brow"). Built in
      the face frame, shifted so the mesh origin is (0, BROW_REST_Y, 0.303). */
   const BROW_FORM = {
-    m: { xi: 0.040, xt: 0.186, y0: 0.354, arch: 0.011, drop: 0.014, wi: 0.0215, wt: 0.007, th: 0.0050 },
-    f: { xi: 0.048, xt: 0.190, y0: 0.361, arch: 0.011, drop: 0.014, wi: 0.0145, wt: 0.004, th: 0.0030 },
-    t: { xi: 0.044, xt: 0.182, y0: 0.356, arch: 0.011, drop: 0.012, wi: 0.0160, wt: 0.005, th: 0.0032 },
-    c: { xi: 0.050, xt: 0.182, y0: 0.346, arch: 0.010, drop: 0.010, wi: 0.0150, wt: 0.005, th: 0.0030 },
+    m: { xi: 0.040, xt: 0.188, y0: 0.347, arch: 0.009, drop: 0.013, wi: 0.0225, wt: 0.007, th: 0.0050 },
+    f: { xi: 0.046, xt: 0.192, y0: 0.350, arch: 0.013, drop: 0.015, wi: 0.0150, wt: 0.004, th: 0.0030 },
+    t: { xi: 0.046, xt: 0.186, y0: 0.347, arch: 0.007, drop: 0.012, wi: 0.0150, wt: 0.005, th: 0.0030 },
+    c: { xi: 0.054, xt: 0.184, y0: 0.342, arch: 0.005, drop: 0.012, wi: 0.0130, wt: 0.005, th: 0.0026 },
   };
   function browGeometry(form, expr) {
     const fk = BROW_FORM[form] ? form : "m";
@@ -2143,7 +2148,7 @@
         const base = P.length / 3;
         for (let i = 0; i <= NT; i++) {
           const t = i / NT, inner = (1 - t) * (1 - t);
-          let yc = B.y0 + B.arch * sm01(t / 0.62) - B.drop * sm01((t - 0.62) / 0.38) + (fk === "f" ? 0.002 : 0.006) * inner;
+          let yc = B.y0 + B.arch * sm01(t / 0.62) - B.drop * sm01((t - 0.62) / 0.38) + (fk === "m" ? 0.003 : fk === "f" ? 0.004 : 0.007) * inner;
           let x = B.xi + (B.xt - B.xi) * t, lift = 0;
           if (ek === "a") { yc -= 0.020 * inner - 0.004 * t; x -= 0.006 * inner; lift = 0.004 * inner; }   // knit: down, in, bunched
           else if (ek === "f") yc += 0.016 * inner - 0.003 * t;
@@ -2454,7 +2459,7 @@
   };
   // (a mouth 4.8 cm wide with lips 1.6 cm tall on a man, fuller on a woman: they
   // were 2.3 cm tall on everyone, a sticker of a mouth)
-  const LIP_W = 0.166, LIP_H = { m: [0.0165, 0.0215], f: [0.0205, 0.0255], t: [0.0175, 0.0220], c: [0.0165, 0.0200] };
+  const LIP_W = 0.172, LIP_H = { m: [0.0165, 0.0215], f: [0.0215, 0.0270], t: [0.0175, 0.0220], c: [0.0160, 0.0195] };
   const TEETH_W = 0.100, TEETH_H = 0.012, TEETH_DZ = 0.0125, CAVITY_DZ = 0.0065;     // in front of the lips' own line (lipLine)
   const lipLine = (form) => faceZ(form, 0, faceOf(form).mouth) - 0.0055;
   function lipGeometry(which, expr, form, far) {
@@ -2470,7 +2475,7 @@
         const dz = (up ? 0.0090 : 0.0115) * (fk === "f" ? 1.15 : 1) * (0.22 + 0.78 * Math.pow(Math.max(0, 1 - a * a), 0.7));
         // (the mouth is laid round the face it is on, and its corners sink in)
         const zc = Math.min(z0, faceZ(fk, t * LIP_W / 2 * E.wide, my) - 0.0055) - 0.004 * sm01((a - 0.7) / 0.3) - E.back;
-        let seam = (softRest ? 0.0085 : E.lift * 0.75) * t * t - (ek === "n" ? 0.0015 * gss(a, 0.25) : 0);
+        let seam = (softRest ? 0.0125 : ek === "n" ? 0.0050 : E.lift * 0.75) * t * t - (ek === "n" ? 0.0015 * gss(a, 0.25) : 0);
         if (up) seam += E.sn * Math.exp(-((t - 0.3) / 0.32) * ((t - 0.3) / 0.32));
         // cupid's bow: a dip at the middle of the upper border, peaks either side
         const bow = up ? (-0.0040 * gss(t, 0.13) + 0.0016 * gss(a - 0.27, 0.15)) : 0;
@@ -2885,10 +2890,10 @@
      y 0.38: every line goes to a sideburn in front of it, OVER it, and down
      behind it. "m": temples recede (the M); "f": a rounded front. */
   const HAIRLINES = {
-    m: [[0, 0.490], [0.30, 0.497], [0.55, 0.524], [0.78, 0.508], [0.96, 0.470], [1.08, 0.425], [1.18, 0.365], [1.27, 0.295], [1.38, 0.226],
-        [1.46, 0.280], [1.54, 0.372], [1.70, 0.386], [1.86, 0.366], [1.97, 0.225], [2.15, 0.140], [2.50, 0.098], [Math.PI, 0.086]],
-    f: [[0, 0.492], [0.35, 0.496], [0.70, 0.482], [0.95, 0.452], [1.10, 0.408], [1.20, 0.355], [1.29, 0.296], [1.38, 0.250],
-        [1.46, 0.290], [1.54, 0.376], [1.70, 0.388], [1.86, 0.368], [1.97, 0.226], [2.15, 0.136], [2.50, 0.092], [Math.PI, 0.080]],
+    m: [[0, 0.480], [0.30, 0.486], [0.55, 0.508], [0.78, 0.494], [0.96, 0.458], [1.08, 0.414], [1.18, 0.354], [1.27, 0.284], [1.38, 0.216],
+        [1.46, 0.270], [1.54, 0.360], [1.70, 0.374], [1.86, 0.354], [1.97, 0.216], [2.15, 0.136], [2.50, 0.098], [Math.PI, 0.086]],
+    f: [[0, 0.474], [0.35, 0.477], [0.70, 0.462], [0.95, 0.434], [1.10, 0.392], [1.20, 0.340], [1.29, 0.280], [1.38, 0.234],
+        [1.46, 0.274], [1.54, 0.358], [1.70, 0.370], [1.86, 0.350], [1.97, 0.214], [2.15, 0.130], [2.50, 0.092], [Math.PI, 0.080]],
   };
   // the skull direction where the hairline crosses azimuth a
   function hairlineDir(a, yh) {
@@ -3943,13 +3948,14 @@
   // joint 8 cm under the neck root, so the trapezius slopes ~22 degrees from
   // the neck to the shoulder point; they were 0.09 / 0.10 under a bigger head)
   // (2026-12-21: the jaw rises to its angle now, which showed 11 cm of neck
-  // under the chin; 2.4 cm of it went into the chest, 0.034 of torsoH)
-  const NECK_LEN = 0.077;          // the head rides this far above the column top (adult, x vs x headK)
+  // under the chin; 2.4 cm of it went into the chest, 0.034 of torsoH,
+  // and a centimetre and a half into a bigger head, HEAD_DRAW 0.58 -> 0.62)
+  const NECK_LEN = 0.045;          // the head rides this far above the column top (adult, x vs x headK)
   // (the shoulders come DOWN off the neck, 2026-12-21: at 0.119 the top of the
   // deltoid stood level with the neck's root, a coat hanger. A grown man's
   // acromion is ~4 cm under it, and that drop is what the trapezius slopes
   // down. A small child's shoulders do sit up by his neck: he keeps 0.119.)
-  const SHOULDER_DROP = 0.119, SHOULDER_DROP_ADULT = 0.166;    // the arm pivot sits this far below the column top
+  const SHOULDER_DROP = 0.128, SHOULDER_DROP_ADULT = 0.196;    // the arm pivot sits this far below the column top
   const TORSO_SPECS = Object.create(null), TORSO_GEO = Object.create(null);
   const SQH = Math.SQRT1_2;
   const TORSO_FACE = ["front", "side", "back", "side", "cap"];
@@ -4001,8 +4007,12 @@
     // (a head drawn at HEAD_DRAW carries a neck column that much shorter, so
     // the chin rides that much lower over the column top: same buried depth)
     const pivotY = neckY + NECK_LEN * vs * nk * (P.headK || 1) * (P.neckK || 1) - 0.6 * P.neckDrop;
-    const drop = P.child ? lerpN(SHOULDER_DROP, SHOULDER_DROP_ADULT, cl01((P.ageYears - 11) / 7)) : SHOULDER_DROP_ADULT;
-    const shoulderY = Math.min(neckY - drop * vs * (0.4 + 0.6 * nk), pivotY - 0.075 * vs - 0.43 * R);
+    const drop = P.child ? lerpN(SHOULDER_DROP, SHOULDER_DROP_ADULT, cl01((P.ageYears - 1) / 12)) : SHOULDER_DROP_ADULT;
+    const shoulderY = Math.min(neckY - drop * vs * (0.4 + 0.6 * nk), pivotY - 0.075 * vs - 0.43 * R,
+      // (and never so high that the ball at the end of the arm stands level
+      // with the neck's root: a small child's thick little arms did, and his
+      // shoulders were a shelf under his ears)
+      Math.min(neckY, pivotY - 0.07 * vs * (P.headK || 1)) - 0.95 * R - 0.034 * vs);
     const ph = PHYSIQUE[P.physique] || PHYSIQUE.average;
     const fem = P.fem ? (P.child ? cl01((P.ageYears - 11) / 5) : 1) : 0;
     const man = P.fem ? 0 : (P.child ? cl01((P.ageYears - 12) / 6) : 1);
@@ -4114,9 +4124,9 @@
       [0.62, ribs, lerpN(0.93, 0.85, fem), 0.92, 2.55],        // (a woman's ribs stand back under the bust)
       [0.74, 1.00 + 0.03 * lat, chestZ, 0.97, 2.6],
       [0.83, 0.985 + 0.03 * lat, chestZ - 0.02, 0.99, 2.55],
-      [0.90, lerpN(0.985, aTip, 0.35), 0.84, 0.94, 2.35],
-      [0.96, lerpN(0.985, aTip, 0.8), 0.76, 0.86, 2.1],
-      [1.00, aTip, 0.70, 0.78, 1.95],
+      [0.90, lerpN(0.985, aTip, 0.35), lerpN(0.905, 0.835, fem), 0.975, 2.4],        // (from the chest to the neck the front leans back in ONE slope)
+      [0.96, lerpN(0.985, aTip, 0.8), lerpN(0.855, 0.80, fem), 0.935, 2.2],
+      [1.00, aTip, lerpN(0.81, 0.77, fem), 0.90, 2.05],
     ];
     // THE SHOULDER END LIVES INSIDE THE DELTOID. The top rows' depth was
     // authored in D units against an arm whose radius was 0.6 D; a slimmer arm
@@ -4145,18 +4155,21 @@
     // (the shoulder point: 0.62 R over the pivot, 0.54 R inside it — under the
     // arm's dome in every arm pose, and level with it when the arm hangs: the
     // dome there stands 0.58 R, its top 0.75 R)
-    // (…and since the shoulder is a ball, it lands on the ball: at the armhole
-    // the ball stands sqrt(0.95^2 - 0.25^2) R over the pivot and falls away at
-    // 15 degrees, which is the slope the shoulder line comes in at)
-    const yT0 = shoulderY + 0.9175 * R, aT0 = AX - HOLE_C * R, trap = man * (ph.trap || 0) * kidK;
+    // (…and since the shoulder is a ball, it lands on the ball just past its top,
+    // where the ball has begun to fall away as the shoulder line is falling)
+    const yT0 = shoulderY + Math.sqrt(0.9025 - HOLE_C * HOLE_C) * R, aT0 = AX - HOLE_C * R, trap = man * (ph.trap || 0) * kidK;
     // the front of the neck ring (the collarbone notch) sits lower than its
     // sides, but never lower than the shoulder line allows (no fold)
     const tf = Math.min(0.07 * vs * (0.4 + 0.6 * nk), 0.8 * (yN - yT0));
-    for (const u of [0, 0.25, 0.5, 0.75, 1]) {
+    // (a straight fall with the neck's flare on top of it: it still falls at
+    // the point of the shoulder. A pure power of u ran out level to a corner, a
+    // coat hanger. A thick trapezius carries more of it straight.)
+    const str = lerpN(0.58, 0.72, trap);
+    for (const u of [0, 0.2, 0.4, 0.6, 0.8, 1]) {
       rows.push({
-        y: yT0 + (yN - yT0) * Math.pow(u, lerpN(1.4, 1.75 - 0.6 * trap, kidK)),   // (concave: it steepens into the neck, less so on a thick one)
-        a: lerpN(aT0, nRx + 0.001 * vs, Math.pow(u, 0.8)),
-        zf: lerpN(0.64 * D * shK, nRz + 0.001 * vs, u), zb: lerpN(0.72 * D * shK, nRz + 0.002 * vs, u),
+        y: yT0 + (yN - yT0) * (str * u + (1 - str) * u * u * u),
+        a: lerpN(aT0, nRx + 0.001 * vs, u),
+        zf: lerpN(0.70 * D * shK, nRz + 0.001 * vs, u), zb: lerpN(0.83 * D * shK, nRz + 0.002 * vs, u),
         zc: lerpN(0, nZc, u), n: lerpN(1.9, 2.0, u), tw: u * u,
       });
     }
@@ -4334,22 +4347,22 @@
      front and back are the smooth union of the barrel and the ball (one fillet
      GIRDLE_K wide: the chest into the front of the shoulder, the back over the
      blade), the trapezius comes down the neck and lands on the ball at its own
-     slope (a line coming down outward touches a ball on its OUTER side, 15
-     degrees past the top: stopping short of the top left a notch in every
-     shoulder), and it all ends at an ARMHOLE: a clean edge a cloth's thickness
+     slope (a line coming down outward touches a ball on its OUTER side: stopping
+     short of the top left a notch in every shoulder; running on to where the
+     slopes match exactly, 15 degrees past it, left a point like a cap sleeve), and it all ends at an ARMHOLE: a clean edge a cloth's thickness
      proud of the arm, from the point of the shoulder in down the front of it
      and under the arm, with the rim tucked under. A sleeveless shirt has its armhole there; on a tee
      or bare skin both sides are one colour with one slope, and there is no
      line. A ball is the same ball however the arm is turned, so the join
      holds from arms down to overhead with nothing to animate. */
-  const GIRDLE_K = 0.075, GIRDLE_BALL = 0.95, HOLE_C = -0.25, HOLE_LIP = 0.0022;   // the fillet (x vs), the ball (x R), the hole's top (x R medial of the pivot: it is OUT over the point of the shoulder), the lip
+  const GIRDLE_K = 0.075, GIRDLE_BALL = 0.95, HOLE_C = -0.08, HOLE_LIP = 0.0022, HOLE_TOP = Math.sqrt(GIRDLE_BALL * GIRDLE_BALL - HOLE_C * HOLE_C);   // the fillet (x vs), the ball (x R), the hole's top (x R medial of the pivot: it is OUT over the point of the shoulder), the lip
   // the armhole at body height y: {x: how far out the front runs, w: 0 (below
   // the arm) .. 1}, or null where the section is the plain one
   const _hole = { x: 0, w: 0 };
   function armhole(S, y) {
     const d = (y - S.shoulderY) / S.R;
-    if (d < -1.55 || d > 0.925) return null;
-    _hole.x = S.AX - (d > 0 ? lerpN(0.40, HOLE_C, Math.pow(d / 0.917, 1.5)) : lerpN(0.40, 0.86, sm01(-d / 1.2))) * S.R;
+    if (d < -1.55 || d > HOLE_TOP + 0.006) return null;
+    _hole.x = S.AX - (d > 0 ? lerpN(0.40, HOLE_C, Math.pow(d / HOLE_TOP, 1.8)) : lerpN(0.40, 0.86, sm01(-d / 1.2))) * S.R;
     _hole.w = sm01((d + 1.55) / 0.55);
     return _hole;
   }
@@ -4805,14 +4818,14 @@ const r = [mk(S.yN + 0.022 * S.vs, 0, 0.95, 1), mk(S.yN + 0.006 * S.vs, 0.005 * 
     const relief = function (y) { const k = (y - S.base) / S.sp; return featZ(S, k, 0.42, 1) - featZ(S, k, 0.42, -1); };
     let ys = sampleYs(ringAt, relief, y0, y1, n);
     if (part === "chest") {                                       // the shoulder band has its own ring heights
-      const lo = S.shoulderY - (far ? 1.0 : 1.4) * S.R, hi = S.shoulderY + 0.917 * S.R;
+      const lo = S.shoulderY - (far ? 1.0 : 1.4) * S.R, hi = S.shoulderY + HOLE_TOP * S.R;
       ys = ys.filter((y) => y < lo - 0.10 * S.R || y > hi + 0.05 * S.R);
       if (!far && S.def > 0.3) {                                 // and the abs have rings on their bands
         const ks = [];
         for (let j = 0; j < 3; j++) for (const e of [-0.026, -0.009, 0.009, 0.026]) ks.push(S.base + (0.405 + 0.098 * j + e) * S.sp);
         ys = ys.filter((y) => y < ks[0] - 0.012 * S.vs || y > ks[11] + 0.012 * S.vs).concat(ks.filter((y) => y > y0 + 0.01 * S.vs), [0.049, 0.147].map((e) => S.base + (0.405 + e) * S.sp).filter((y) => y > y0));
       }
-      for (const d of far ? [-1, -0.4, 0.3, 0.75, 0.917] : [-1.4, -1.2, -1, -0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.58, 0.72, 0.82, 0.88, 0.917]) ys.push(S.shoulderY + d * S.R);
+      for (const d of far ? [-1, -0.4, 0.3, 0.75, HOLE_TOP] : [-1.4, -1.2, -1, -0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.58, 0.72, 0.82, 0.89, HOLE_TOP]) ys.push(S.shoulderY + d * S.R);
       ys.sort((a, b) => a - b);
     }
     if ((part === "chest" || part === "waist") && y0 < S.pTop + 0.005 * S.vs) {
@@ -5001,6 +5014,10 @@ const r = [mk(S.yN + 0.022 * S.vs, 0, 0.95, 1), mk(S.yN + 0.006 * S.vs, 0.005 * 
         }
         else if (part !== "collar") {
           z += featZ(S, R.k, p.xn, p.c, skinK) * shellRelief;
+          if (part === "chest" && y > S.shoulderY) {                // over the armhole: the shoulder's ball stays under the cloth
+            const dx = Math.abs(x) - S.AX, dy = y - S.shoulderY, rb = GIRDLE_BALL * S.R + 0.004 * S.vs, d2 = rb * rb - dx * dx - dy * dy;
+            if (d2 > 0 && Math.abs(z) < Math.sqrt(d2)) z = (z < 0 ? -1 : 1) * Math.sqrt(d2);
+          }
           // Keep the tucked shirt/waist skirt strictly inside the pelvis across
           // standing rest, gluteal cleft indentation, running pelvis yaw
           // (±0.25 rad), and pelvisFollowMorphs hip articulation.
@@ -5142,8 +5159,8 @@ const r = [mk(S.yN + 0.022 * S.vs, 0, 0.95, 1), mk(S.yN + 0.006 * S.vs, 0.005 * 
         }
         // the armpit and the flank the arm hangs against; under the chest or the bust
         const da = Math.hypot(ax - (S.AX - 0.80 * R), 0.8 * (Y - (S.shoulderY - 1.55 * R)));
-        out[0] += 0.40 * gss(da, 0.55 * R) + 0.20 * sm01((ax - 0.80 * S.W) / (0.2 * S.W)) * sm01((S.shoulderY - 1.2 * R - Y) / 0.05) * sm01((k - 0.25) / 0.2);
-        if (z > 0) out[0] += (S.bust > 0.5 ? 0.24 : 0.16 * Math.min(1.4, S.pec)) * gss(k - (S.bust > 0.5 ? S.bustK - 0.115 : 0.70), 0.028) * sm01((0.88 * S.W - ax) / 0.08) * sm01((ax - 0.02) / 0.05);
+        out[0] += 0.24 * gss(da, 0.60 * R) + 0.20 * sm01((ax - 0.80 * S.W) / (0.2 * S.W)) * sm01((S.shoulderY - 1.2 * R - Y) / 0.05) * sm01((k - 0.25) / 0.2);
+        if (z > 0) out[0] += (S.bust > 0.5 ? 0.10 : 0.12 * Math.min(1.4, S.pec)) * gss(k - (S.bust > 0.5 ? S.bustK - 0.115 : 0.70), 0.028) * sm01((0.88 * S.W - ax) / 0.08) * sm01((ax - 0.02) / 0.05);
         if (bareSkin) { out[0] += 0.35 * gss(x, 0.012) * gss(k - 0.375, 0.012) * (z > 0 ? 1 : 0); out[1] = 0.10 * gss(k - 1.1, 0.2); }
         else if (cloth) out[2] = Math.min(1, 0.75 * gss(k - 0.20, 0.12) * (0.35 + 0.65 * sm01(ax / S.W)) + 0.60 * gss(Math.hypot(ax - (S.AX - 0.7 * R), Y - (S.shoulderY - 1.0 * R)), 0.85 * R) + 0.02) * (S.bust > 0.5 ? 0.7 : 1);
       });
@@ -5518,11 +5535,11 @@ const r = [mk(S.yN + 0.022 * S.vs, 0, 0.95, 1), mk(S.yN + 0.006 * S.vs, 0.005 * 
      down to -0.58 so its end is buried under the notch at every head pose.
      NECK_NOTCH / NECK_BOT are that notch and that end; torsoSpec and the hair
      read them.) */
-  const NECK_NOTCH = -0.51, NECK_BOT = -0.58;
+  const NECK_NOTCH = -0.48, NECK_BOT = -0.54;
   // (under the notch the column TAPERS: buried, it only has to stay inside the
   // body while the head nods, and a full-width end swung out through the chest)
   const NECK_RINGS = [[-0.11, 0.88, -0.012], [-0.17, 0.90, -0.016], [-0.24, 0.91, -0.020], [-0.31, 0.93, -0.025],
-    [-0.38, 0.96, -0.030], [-0.45, 0.99, -0.033], [-0.51, 0.98, -0.036], [-0.55, 0.86, -0.038], [NECK_BOT, 0.64, -0.040]];
+    [-0.37, 0.96, -0.030], [-0.43, 0.99, -0.033], [-0.48, 0.98, -0.036], [-0.515, 0.86, -0.038], [NECK_BOT, 0.64, -0.040]];
   const NECK_RELIEF = { m: [0.011, 0.018, 0.009], f: [0.007, 0.004, 0.008], c: [0.004, 0, 0.004] };  // scm, adam's apple, notch
   function neckColumnGeometry(F, fk, far) {
     const rows = far ? [NECK_RINGS[0], NECK_RINGS[2], NECK_RINGS[4], NECK_RINGS[6], NECK_RINGS[7], NECK_RINGS[8]] : NECK_RINGS;
@@ -5880,7 +5897,7 @@ const r = [mk(S.yN + 0.022 * S.vs, 0, 0.95, 1), mk(S.yN + 0.006 * S.vs, 0.005 * 
     // heritage.js rolls it), closed; the inside + teeth only exist when open
     // (a woman's lips: fuller, and a rose over the skin's own lip tone)
     const lipM = cmat(c.lip != null ? c.lip : lipTone(skinHex, form));
-    const lipSx = form === "c" ? 0.80 : (form === "f" ? 0.93 : (form === "t" ? 0.90 : 1));
+    const lipSx = form === "c" ? 0.80 : (form === "f" ? 0.96 : (form === "t" ? 0.90 : 1));
     const lipSy = c.lips ? 1.25 : 1;
     const mouth = new THREE.Mesh(lipGeometry("U", "n", form), lipM);
     const lipLow = new THREE.Mesh(lipGeometry("L", "n", form), lipM);
@@ -12295,7 +12312,8 @@ const r = [mk(S.yN + 0.022 * S.vs, 0, 0.95, 1), mk(S.yN + 0.006 * S.vs, 0.005 * 
     phoneHold: phoneHold,
     phoneSeat: phoneSeat,
     // the skull entities/headwear.js fits every hat to (read live, not copied)
-    headForms: HEAD_FORMS,
+    headForms: HEAD_FORMS,             // (each with sdf(x, u, z), its skull as a distance)
+    earSpot: earSpot,                  // (form record) -> where that head's ears are
     jawMul: jawMul,
     eyeColours: EYE_COLOURS,
     // shared-geometry builders, for tools and previews (all cached)
