@@ -95,12 +95,103 @@
     "\treturn c * ( 0.1091 + c * ( 2.0307 + c * ( -6.4759 + c * ( 9.4101 - 4.0739 * c ) ) ) );\n" +
     "}\n" +
     "#endif\n";
+  /* ---- SKIN AND CLOTH HAVE A SURFACE (2026-12-21, owner: "everything realer")
+     A person was one flat colour per part, lit. The same marked materials now
+     read one small per-vertex record, `bodyFx` (entities/character.js bakes it
+     into the shared body geometry, bytes, no texture, no draw call):
+       x  how deep in a crease this is: between the muscles, under the chest and
+          the jaw, in the armpit, the sockets, the ear, the grooves of the hair.
+          A crease on skin is not grey, it is a darker, REDDER skin: the colour
+          is raised to a power (which deepens and saturates any tone, fair or
+          dark) as well as dimmed.
+       y  blush: cheeks, nose, ears, lips' edge, knuckles, elbows, knees.
+       z  cloth that folds here: the inside of the elbow, the armpit, the waist,
+          behind the knee, over the shoe. Folds are a bump computed per pixel in
+          the body's own metres, faded out by 14 m.
+     and a faint unevenness of tone over all of it, and the soft edge light skin
+     and cloth both have (a Lambert ball has none, which is what reads as
+     plastic). w is 0.5 on every vertex that has the record: a hat or a holster
+     drawn with this material has no such array, and reads whatever constant
+     GL last left in that slot, always with w = 1. That is "no record".
+     HAIR writes w 0.35 and, in z, which edge of its lock a vertex is on: the
+     strands are drawn between the two, long noise down the lock, light and dark
+     and in relief, so a lock is a thousand hairs and not a ribbon.
+     CBZ.bodyDetailJS is the same arithmetic for tools/rig-render.mjs. */
+  const FX_VPARS = "\n#ifdef CBZ_LOOK\n\tattribute vec4 bodyFx;\n\tvarying vec3 vBodyFx;\n\tvarying vec3 vBodyP;\n#endif\n";
+  // position in metres in the part's own axes, whatever scale it is drawn at
+  // (a pooled limb is a unit shape under its instance matrix)
+  const FX_VERT = "\n#ifdef CBZ_LOOK\n" +
+    "\tvBodyFx = bodyFx.w > 0.25 && bodyFx.w < 0.75 ? bodyFx.xyz : vec3( 0.0 );\n" +
+    "\tif ( bodyFx.w > 0.25 && bodyFx.w < 0.42 ) vBodyFx.y = - 1.0;\n" +
+    "\tvec3 cbzS = vec3( length( modelMatrix[ 0 ].xyz ), length( modelMatrix[ 1 ].xyz ), length( modelMatrix[ 2 ].xyz ) );\n" +
+    "\t#ifdef USE_INSTANCING\n\t\tcbzS *= vec3( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ), length( instanceMatrix[ 2 ].xyz ) );\n\t#endif\n" +
+    "\tvBodyP = position * cbzS;\n#endif\n";
+  const FX_FPARS = "\n#ifdef CBZ_LOOK\n" +
+    "varying vec3 vBodyFx;\nvarying vec3 vBodyP;\nfloat cbzFold = 0.0;\n" +
+    "float cbzHash( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }\n" +
+    "float cbzNoise( vec3 x ) {\n" +
+    "\tvec3 i = floor( x ), f = fract( x ); f = f * f * ( 3.0 - 2.0 * f );\n" +
+    "\treturn mix( mix( mix( cbzHash( i ), cbzHash( i + vec3( 1.0, 0.0, 0.0 ) ), f.x ), mix( cbzHash( i + vec3( 0.0, 1.0, 0.0 ) ), cbzHash( i + vec3( 1.0, 1.0, 0.0 ) ), f.x ), f.y ),\n" +
+    "\t\tmix( mix( cbzHash( i + vec3( 0.0, 0.0, 1.0 ) ), cbzHash( i + vec3( 1.0, 0.0, 1.0 ) ), f.x ), mix( cbzHash( i + vec3( 0.0, 1.0, 1.0 ) ), cbzHash( i + vec3( 1.0 ) ), f.x ), f.y ), f.z );\n}\n" +
+    "vec3 cbzSurface( vec3 c, float dist ) {\n" +
+    "\tfloat near = 1.0 - smoothstep( 7.0, 14.0, dist );\n" +
+    "\tif ( near > 0.0 ) {\n" +
+    "\t\tif ( vBodyFx.y < 0.0 ) {\n" +
+    "\t\t\tfloat q = ( vBodyP.x + vBodyP.z ) * 14.0, s = cbzNoise( vec3( vBodyFx.z * 9.0, vBodyP.y * 14.0, q ) ), t = cbzNoise( vec3( vBodyFx.z * 26.0 + 7.0, vBodyP.y * 22.0, q * 1.7 ) );\n" +
+    "\t\t\tc *= mix( 1.0, 0.66 + 0.46 * s + 0.30 * t, near );\n\t\t\tcbzFold = ( 0.55 * s + 0.45 * t ) * 0.34 * near;\n" +
+    "\t\t} else {\n" +
+    "\t\tc *= 1.0 + near * 0.045 * ( cbzNoise( vBodyP * 90.0 ) - 0.5 );\n" +
+    "\t\tif ( vBodyFx.z > 0.02 ) {\n" +
+    "\t\t\tfloat a = vBodyP.y * 150.0 + vBodyP.x * 34.0 + 9.0 * cbzNoise( vBodyP * vec3( 13.0, 17.0, 13.0 ) + 3.7 );\n" +
+    "\t\t\tfloat r = 0.5 + 0.5 * sin( a ); r *= r;\n" +
+    "\t\t\tcbzFold = r * smoothstep( 0.22, 0.62, cbzNoise( vBodyP * 9.0 + 11.0 ) ) * vBodyFx.z * near;\n" +
+    "\t\t\tc *= 1.0 - 0.16 * ( vBodyFx.z * near - cbzFold );\n" +
+    "\t\t}\n\t\t}\n\t}\n" +
+    "\tc = pow( max( c, vec3( 0.0 ) ), vec3( 1.0 + 0.60 * vBodyFx.x ) ) * ( 1.0 - 0.40 * vBodyFx.x );\n" +
+    "\treturn c * mix( vec3( 1.0 ), vec3( 1.05, 0.80, 0.77 ), max( vBodyFx.y, 0.0 ) );\n}\n" +
+    "#endif\n";
+  const FX_NORMAL = "\n#if defined( CBZ_LOOK ) && ! defined( FLAT_SHADED )\n\tif ( cbzFold > 0.0 ) {\n" +
+    "\t\tfloat h = cbzFold * 0.0042;\n" +
+    "\t\tvec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition ), r1 = cross( sy, normal ), r2 = cross( normal, sx );\n" +
+    "\t\tfloat det = dot( sx, r1 );\n" +
+    "\t\tnormal = normalize( abs( det ) * normal - sign( det ) * ( dFdx( h ) * r1 + dFdy( h ) * r2 ) );\n\t}\n#endif\n";
+  const FX_OUT = "\n#if defined( CBZ_LOOK ) && ( defined( LAMBERT ) || defined( STANDARD ) )\n" +
+    "\t{ float e = 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ); e *= e; outgoingLight += outgoingLight * 0.55 * e * e; }\n#endif\n";
+  (function () {                                      // the same arithmetic, for a picture without a GPU
+    const fr = (v) => v - Math.floor(v), mx = (a, b, t) => a + (b - a) * t, ss = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
+    const hash = (x, y, z) => { x = fr(x * 0.3183099 + 0.1) * 17; y = fr(y * 0.3183099 + 0.1) * 17; z = fr(z * 0.3183099 + 0.1) * 17; return fr(x * y * z * (x + y + z)); };
+    const noise = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); let u = x - i, v = y - j, w = z - k; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); w = w * w * (3 - 2 * w);
+      return mx(mx(mx(hash(i, j, k), hash(i + 1, j, k), u), mx(hash(i, j + 1, k), hash(i + 1, j + 1, k), u), v), mx(mx(hash(i, j, k + 1), hash(i + 1, j, k + 1), u), mx(hash(i, j + 1, k + 1), hash(i + 1, j + 1, k + 1), u), v), w); };
+    const foldAt = (p) => { const r = 0.5 + 0.5 * Math.sin(p[1] * 150 + p[0] * 34 + 9 * noise(p[0] * 13 + 3.7, p[1] * 17 + 3.7, p[2] * 13 + 3.7)); return r * r * ss(0.22, 0.62, noise(p[0] * 9 + 11, p[1] * 9 + 11, p[2] * 9 + 11)); };
+    CBZ.bodyDetailJS = function (s) {
+      const fx = s.fx, p = s.O;
+      if (fx[3] > 0.25 && fx[3] < 0.42) {
+        const q = (p[0] + p[2]) * 14, a = noise(fx[2] * 9, p[1] * 14, q), b = noise(fx[2] * 26 + 7, p[1] * 22, q * 1.7), k = 0.66 + 0.46 * a + 0.30 * b;
+        const e = 1 - Math.max(0, Math.min(1, s.N[0] * s.V[0] + s.N[1] * s.V[1] + s.N[2] * s.V[2]));
+        return { col: s.col.map((c) => Math.pow(Math.max(0, c * k), 1 + 0.6 * fx[0]) * (1 - 0.4 * fx[0])), N: null, rim: 1 + 0.55 * e * e * e * e };
+      }
+      let k = 1 + 0.045 * (noise(p[0] * 90, p[1] * 90, p[2] * 90) - 0.5), N = null;
+      if (fx[2] > 0.02) {
+        const f = foldAt(p) * fx[2];
+        k *= 1 - 0.16 * (fx[2] - f);
+        const e = 0.002, g = [0, 1, 2].map((a) => { const q = p.slice(); q[a] += e; return (foldAt(q) * fx[2] - f) * 0.0042 / e; });   // (object axes: near enough for a standing body)
+        if (s.axes) { const w = [0, 1, 2].map((a) => g[0] * s.axes[0][a] + g[1] * s.axes[1][a] + g[2] * s.axes[2][a]), d = w[0] * s.N[0] + w[1] * s.N[1] + w[2] * s.N[2]; N = s.N.map((n, a) => n - (w[a] - d * n)); const l = Math.hypot(N[0], N[1], N[2]); N = N.map((v) => v / l); }
+      }
+      const b = [1.05, 0.80, 0.77], col = s.col.map((c, a) => Math.pow(Math.max(0, c * k), 1 + 0.6 * fx[0]) * (1 - 0.4 * fx[0]) * mx(1, b[a], fx[1]));
+      const n = N || s.N, e = 1 - Math.max(0, Math.min(1, n[0] * s.V[0] + n[1] * s.V[1] + n[2] * s.V[2]));
+      return { col, N, rim: 1 + 0.55 * e * e * e * e };
+    };
+  })();
   const lookOn = (function installLook() {
     const SC = THREE.ShaderChunk;
     if (!SC || typeof SC.color_pars_fragment !== "string" || typeof SC.color_fragment !== "string") return false;
     if (SC.color_pars_fragment.indexOf("cbzLook") < 0) {
-      SC.color_pars_fragment += "\n" + LOOK_GLSL;
-      SC.color_fragment += "\n#ifdef CBZ_LOOK\n\tdiffuseColor.rgb = cbzLook( diffuseColor.rgb );\n#endif";
+      SC.color_pars_fragment += "\n" + LOOK_GLSL + FX_FPARS;
+      SC.color_fragment += "\n#ifdef CBZ_LOOK\n\t#if defined( LAMBERT ) || defined( STANDARD )\n\t\tdiffuseColor.rgb = cbzSurface( diffuseColor.rgb, length( vViewPosition ) );\n\t#endif\n\tdiffuseColor.rgb = cbzLook( diffuseColor.rgb );\n#endif";
+      SC.color_pars_vertex += FX_VPARS;
+      SC.color_vertex += FX_VERT;
+      SC.normal_fragment_maps += FX_NORMAL;
+      SC.opaque_fragment = FX_OUT + SC.opaque_fragment;
     }
     const clone = THREE.Material.prototype.clone;
     THREE.Material.prototype.clone = function () {
@@ -199,7 +290,10 @@
       m._shared = true;
       matCache.set(k, m);
     }
-    if (!pbrWanted()) return m;
+    // (skin and cloth are ONE material on every quality tier: the twin's extra
+    // environment light sat on the arms and not on the head, whose material is
+    // a tint of its own, and every bare neck was a paler ring under the face)
+    if (look || !pbrWanted()) return m;
     return m._cbzTwin || makeTwin(m, color, em, ei);
   }
 

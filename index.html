@@ -564,7 +564,7 @@ document.body.appendChild(b);}}catch(e){}})();
      Needs core/seed.js for CBZ.hashN; bakes lazily on first request, so it only
      has to precede its first consumer — world/materials.js. -->
 <script src="src/world/textures_surface.js?v=r187d+grass1206+mem1220c"></script>
-<script src="src/world/materials.js?v=look1123"></script>
+<script src="src/world/materials.js?v=people1221"></script>
 <script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e+safe1203+regbag1208+gnd1209"></script>
 <script src="src/world/prisonkit.js?v=left1123"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
@@ -631,12 +631,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 3. entities -->
   <!-- the ONE hand: first person (gun kit hands, fists, car wheel, bailout) AND
        every body's hand (character.js builds it) — so it loads before bodies -->
-  <script src="src/systems/fphands.js?v=look1123"></script>
+  <script src="src/systems/fphands.js?v=people1221"></script>
   <!-- ink in skin: tattoo charts for arms / hands / head, profiles, the FP sync; before character.js (its arm UVs read the chart split) -->
   <script src="src/entities/tattoo.js?v=iphone1201"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=look1123"></script>
-  <script src="src/entities/character.js?v=skin1203+arms1208b+slump1209+debug1212+hipblend1212+neck1213+waisttuck1213+mem1220k"></script>
+  <script src="src/entities/character.js?v=people1221"></script>
   <script src="src/entities/headwear.js?v=armourhats1213"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
   <script src="src/entities/jewelry_kit.js?v=r187a+mem1220b"></script>

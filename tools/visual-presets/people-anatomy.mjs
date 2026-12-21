@@ -242,6 +242,12 @@ export async function stagePeople(input) {
       render() {
         try {
           const r = CBZ.renderer;
+          // EVERY PROGRAM IS LINKED BEFORE THIS FRAME IS A PICTURE. In play a
+          // mesh whose shader is still linking is skipped (core/fxwarm.js:
+          // renderer.cbzDeferUnlinked), so the first studio pages came out
+          // blank or as bare heads: the studio's lights make every material a
+          // new program, and nothing here draws a second frame to catch up.
+          CBZ.shaderDeferHold = true; r.cbzDeferUnlinked = false;
           r.setSize(r.domElement.clientWidth || r.domElement.width, r.domElement.clientHeight || r.domElement.height, false);
           const aspect = r.domElement.width / r.domElement.height;
           if (S.mode === "studio") { S.cam.aspect = aspect; S.cam.updateProjectionMatrix(); r.render(S.studio, S.cam); }

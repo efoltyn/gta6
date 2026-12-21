@@ -128,8 +128,9 @@ function gather(THREE, root, clay) {
     const cnt = pos.count, W = new Float32Array(cnt * 3), N = new Float32Array(cnt * 3), O = new Float32Array(cnt * 3);
     const inf = o.morphTargetInfluences, mp = g.morphAttributes && g.morphAttributes.position, mn = g.morphAttributes && g.morphAttributes.normal;
     nm.getNormalMatrix(o.matrixWorld);
+    const e = o.matrixWorld.elements, sc = [0, 4, 8].map((k) => Math.hypot(e[k], e[k + 1], e[k + 2])), axes = [0, 4, 8].map((k, j) => [e[k] / sc[j], e[k + 1] / sc[j], e[k + 2] / sc[j]]);
     for (let i = 0; i < cnt; i++) {
-      v.fromBufferAttribute(pos, i); O[i * 3] = v.x; O[i * 3 + 1] = v.y; O[i * 3 + 2] = v.z;
+      v.fromBufferAttribute(pos, i); O[i * 3] = v.x * sc[0]; O[i * 3 + 1] = v.y * sc[1]; O[i * 3 + 2] = v.z * sc[2];
       if (A.normal) n.fromBufferAttribute(A.normal, i); else n.set(0, 0, 1);
       if (inf && mp) for (let k = 0; k < mp.length; k++) if (inf[k]) {
         v.x += mp[k].getX(i) * inf[k]; v.y += mp[k].getY(i) * inf[k]; v.z += mp[k].getZ(i) * inf[k];
@@ -141,11 +142,23 @@ function gather(THREE, root, clay) {
     const idx = g.index ? g.index.array : null, nI = idx ? idx.length : cnt;
     const I = new Uint32Array(nI); for (let i = 0; i < nI; i++) I[i] = idx ? idx[i] : i;
     const img = m.map && m.map.image && typeof m.map.image._data === "function" ? m.map.image : null;
-    out.push({ W, N, O, I, name: o.name, col: clay ? [0.72, 0.70, 0.68] : m.color ? [m.color.r, m.color.g, m.color.b] : [1, 1, 1], img: clay && !(m.alphaTest > 0) ? null : img, clay,
+    out.push({ W, N, O, I, axes, name: o.name, col: clay ? [0.72, 0.70, 0.68] : m.color ? [m.color.r, m.color.g, m.color.b] : [1, 1, 1], img: clay && !(m.alphaTest > 0) ? null : img, clay,
       uv: A.uv, fx: A.bodyFx || null, vc: m.vertexColors ? A.color : null, at: m.alphaTest || 0, ds: m.side === 2, look: !!m._cbzLook, mat: m,
       spec: m.isMeshPhongMaterial ? [m.specular.r, m.shininess] : null, flip: !(m.map && m.map.flipY === false), cast: o.castShadow });
   });
   return out;
+}
+
+// (the vm's globals sit behind an interceptor, and this runs a million times a
+// picture: rebuild the function out here, from its own source)
+let _det = null, _detSrc = null;
+function localDetail(fn) {
+  if (_detSrc === fn) return _det;
+  const src = read("src/world/materials.js"), a = src.indexOf("  (function () {                                      // the same arithmetic"), b = src.indexOf("  })();", a);
+  const CBZ = {};
+  try { new Function("CBZ", src.slice(a, b + 7))(CBZ); } catch (_) {}
+  _detSrc = fn;
+  return (_det = CBZ.bodyDetailJS || fn);
 }
 
 /* draw(THREE, scene, cam, {w, h, ss, clay, shadow}) -> Buffer (rgb).
@@ -218,7 +231,7 @@ export function draw(THREE, scene, cam, o) {
     let s = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const a = Math.round(x + i * 2), b = Math.round(y + j * 2); s += a < 0 || b < 0 || a >= SM || b >= SM || sz[b * SM + a] <= d ? 1 : 0; }
     return s / 9;
   };
-  const DET = o.detail;                          // world/materials.js CBZ.bodyDetailJS: the shader's surface detail, in js
+  const DET = o.detail && localDetail(o.detail);                          // world/materials.js CBZ.bodyDetailJS: the shader's surface detail, in js
   const acc = new Float32Array(o.w * o.h * 3), bg = o.bg || [0.73, 0.735, 0.75];
   for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
     const k = py * w + px, q = id[k]; let c;
@@ -231,17 +244,17 @@ export function draw(THREE, scene, cam, o) {
       let col = m.col.slice();
       if (m.img) { const T = tex(m, u * m.uv.getX(a) + v * m.uv.getX(b) + s * m.uv.getX(cc), u * m.uv.getY(a) + v * m.uv.getY(b) + s * m.uv.getY(cc)); for (let j = 0; j < 3; j++) col[j] *= T[j]; }
       if (m.vc) { const g = (i, j) => (j === 0 ? m.vc.getX(i) : j === 1 ? m.vc.getY(i) : m.vc.getZ(i)); for (let j = 0; j < 3; j++) col[j] *= u * g(a, j) + v * g(b, j) + s * g(cc, j); }
-      let sheen = 0;
+      let sheen = 1;
       if (DET && (m.look || m.clay)) {
         const fx = m.fx ? [0, 1, 2, 3].map((j) => { const g = (i) => m.fx.array[i * m.fx.itemSize + j] / (m.fx.normalized ? 255 : 1); return u * g(a) + v * g(b) + s * g(cc); }) : [0, 0, 0, 0];
-        const O = [ip(m.O, 0), ip(m.O, 1), ip(m.O, 2)], r = DET({ col, fx, O, N, V, P, clay: m.clay });
-        col = r.col; if (r.N) N = r.N; sheen = r.sheen || 0;
+        const O = [ip(m.O, 0), ip(m.O, 1), ip(m.O, 2)], r = DET({ col, fx, O, N, V, axes: m.axes });
+        col = r.col; if (r.N) N = r.N; sheen = r.rim || 1;
       }
       if (m.look || m.clay) col = col.map(look);
       const L = [amb, amb, amb]; let sp = 0;
       LTS.forEach((lt, li) => { const d = Math.max(0, dot(N, lt[0])) * lt[1] * (li === 0 ? lit(P, N) : 1); for (let j = 0; j < 3; j++) L[j] += d * lt[2][j];
         if (m.spec && d > 0) { const H = nrm([V[0] + lt[0][0], V[1] + lt[0][1], V[2] + lt[0][2]]); sp += m.spec[0] * Math.pow(Math.max(0, dot(N, H)), m.spec[1]) * (m.spec[1] + 2) / 8 * d; } });
-      c = [0, 1, 2].map((j) => show(col[j] * L[j] + sp + sheen * L[j]));
+      c = [0, 1, 2].map((j) => show(col[j] * L[j] * sheen + sp));
     }
     const ok = ((py / ss | 0) * o.w + (px / ss | 0)) * 3, f = 1 / (ss * ss);
     acc[ok] += c[0] * f; acc[ok + 1] += c[1] * f; acc[ok + 2] += c[2] * f;
@@ -253,7 +266,7 @@ export function draw(THREE, scene, cam, o) {
 const YAW = { front: 0, threeq: -0.70, threeql: 0.70, side: -Math.PI / 2, threeqback: Math.PI - 0.75, back: Math.PI };
 const FRAME = {        // [gap between people, camera y, look y, distance, fov, head-height alignment or null]
   body: [0.86, 1.02, 0.92, 4.4, 30, null], figure: [0.82, 1.20, 1.15, 3.2, 30, null], chest: [0.86, 1.46, 1.36, 2.3, 30, 1.62], arm: [0.7, 1.30, 1.22, 1.5, 30, 1.62],
-  face: [0.42, 1.60, 1.585, 1.25, 30, 1.60], head: [0.40, 1.60, 1.60, 0.85, 30, 1.60], hips: [0.78, 0.98, 0.86, 2.4, 30, null], play: [1.2, 1.95, 1.05, 4.6, 45, null],
+  face: [0.42, 1.60, 1.585, 1.25, 30, 1.60], head: [0.40, 1.60, 1.60, 0.85, 30, 1.60], hips: [0.78, 0.98, 0.86, 2.4, 30, null], play: [0.95, 1.95, 1.05, 3.6, 42, null],
 };
 /* page(P, {who, views, frame, fit, pose, w, h, ...}) -> rgb of the stacked views */
 export function page(P, o) {

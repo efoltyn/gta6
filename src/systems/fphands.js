@@ -132,7 +132,7 @@
      directions (right-hand frame), and how much the palm cups. `wrap` = the
      radius of what the hand closes round; `trigger` lays the index along a
      frame onto a trigger instead of round the grip. */
-  const T_REST = [[-0.50, -0.42, -0.76], [-0.34, -0.48, -0.81], [-0.24, -0.48, -0.84]];
+  const T_REST = [[-0.40, -0.46, -0.79], [-0.20, -0.50, -0.84], [-0.08, -0.46, -0.88]];
   const T_OPEN = [[-0.72, -0.22, -0.66], [-0.58, -0.14, -0.80], [-0.48, -0.08, -0.87]];
   const T_FIST = [[-0.36, -0.62, -0.70], [0.55, -0.50, -0.67], [0.95, -0.15, -0.25]];
   const T_WRAP = [[-0.34, -0.66, -0.67], [-0.12, -0.96, -0.24], [0.18, -0.62, -0.76]];
@@ -351,12 +351,12 @@
   const DOME_BODY = [[0.50, 0.70, 0.866]];
   // [sides, phase]: the body's hexagon stands a vertex on the thickness axis
   // (its flats go to the width, which the palm's heel covers)
-  const STUB_LATHE = { fp: [12, 0], body: [6, 0] };
+  const STUB_LATHE = { fp: [12, 0], body: [10, 0] };
   function stubRings(back, fine) {
     const W = WRIST, cy = W.cy;
     const r = fine
       ? [[-W.heel, 0, 0, cy], [-0.025, W.hw * 0.72, W.ht * 0.70, cy], [-0.013, W.hw * 0.93, W.ht * 0.93, cy], [0, W.hw, W.ht, cy]]
-      : [[-W.heel * 0.85, 0, 0, cy], [-0.005, W.hw * 1.20, W.ht * 1.20, cy], [0, W.hw, W.ht, cy]];
+      : [[-W.heel * 0.85, 0, 0, cy], [-0.021, W.hw * 0.95, W.ht * 0.86, cy], [-0.010, W.hw * 1.02, W.ht * 1.0, cy], [0, W.hw, W.ht, cy]];
     if (back > W.dome) {
       // a long stub: straight on up inside the forearm, then shut
       r.push([back, W.hw * 1.15, W.ht * 1.15, cy], [back + 0.010, 0, 0, cy]);
@@ -384,7 +384,7 @@
   function palmGeo(cup, segs) {
     segs = segs || [18, 12];
     const g = new THREE.SphereGeometry(1, segs[0], segs[1], segs[0] <= 4 ? Math.PI / 4 : 0);
-    const pos = g.attributes.position, E = 0.30;
+    const pos = g.attributes.position, E = 0.42;
     const hx = PALM.hw, hy = PALM.th / 2, hz = PALM.len / 2;
     const sq = function (v) { return Math.sign(v) * Math.pow(Math.abs(v), E); };
     for (let i = 0; i < pos.count; i++) {
@@ -394,6 +394,10 @@
       const xn = x / hx;
       // narrower at the heel, thinner on the little-finger side
       x *= 0.80 + 0.20 * u;
+      // (…and its last fifth rounds in to the wrist, or the heel's corners
+      // stand out either side of it like the end of a plank)
+      const hk = Math.max(0, (zn - 0.76) / 0.24);
+      x *= 1 - 0.12 * hk * hk; y *= 1 + 0.10 * hk;
       if (x > 0) y *= 1 - 0.18 * (x / hx);
       // the palm cups: its centre rises away from what it holds
       if (y < 0) y += cup * (1 - xn * xn) * Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
@@ -638,7 +642,7 @@
   function buildBodyHandGeo(side, pose, lod) {
     const p = resolvePose(pose);
     const far = lod >= 2, fine = lod <= 0;
-    const parts = [palmGeo(p.cup || 0.004, far ? [4, 3] : fine ? [18, 12] : [6, 4])];
+    const parts = [palmGeo(p.cup || 0.004, far ? [4, 3] : fine ? [18, 12] : [12, 8])];
     if (far) {
       // THE FAR WRIST. The far hand had no stub at all, so past ~30 m the
       // palm's heel stopped ~3 cm short of the forearm's crease and every
@@ -649,7 +653,7 @@
       // corners ON the round stub's section so they cannot poke out of the
       // far 8-sided forearm loft.
       const back = p.stub != null ? p.stub : 0.070;
-      const rings = stubRings(back, false).filter(function (r, i) { return i !== 1; })
+      const rings = stubRings(back, false).filter(function (r, i) { return i !== 1 && i !== 2; })
         .map(function (r) { const k = r[0] > 0 ? 1 : 1.2; return [r[0], r[1] * k, r[2] * k, r[3]]; });
       lathe(parts, rings, 4, Math.PI / 4);
     } else {
@@ -678,7 +682,14 @@
         // its flats at 0.94 r) is round at that distance, and a ring that is
         // a touch fatter at each joint than the bone either side is the
         // knuckle line a hand is recognised by.
-        if (fine) {
+        // (2026-12-21: the BODY hand wears the same rings, eight-sided and one
+        // ring a joint: the hexagons read as sticks on your own body too)
+        if (!fine) {
+          tube(parts, [root, pts[0], [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2, (pts[0][2] + pts[1][2]) / 2], pts[1], pts[2], pts[3]],
+            [1.06, 1.10, 1.00, 1.03, 0.95, 0.78].map(function (k) { const r = f.r * k; return [r, r * 0.94]; }), 8, 0, f.r * 0.72, { col: i, a: [-0.08, 0, 1 / 6, 1 / 3, 2 / 3, 1] });
+          return;
+        }
+        {
           // lod 0: a ring mid-way along each phalanx a little slimmer than the
           // joints either side, so the knuckles read; a little flattened on
           // the palm side (a finger is not a round pipe), ten-sided
@@ -689,8 +700,6 @@
           tube(parts, P8, K8.map(function (kk) { const r = f.r * kk; return [r, r * 0.92]; }), 10, 0, f.r * 0.72, { col: i, a: A8 });
           return;
         }
-        const rs = [1.10, 1.07, 0.97, 0.90, 0.74].map(function (k) { const r = f.r * k * 1.08; return [r, r]; });
-        tube(parts, [root].concat(pts), rs, 6, Math.PI / 6, f.r * 0.70, { col: i, a: [-0.08, 0, 1 / 3, 2 / 3, 1] });
       });
     } else {
       // THE MITTEN: the averaged chain, index..little wide, a finger thick.
@@ -722,7 +731,7 @@
       return [r * k, r * k];
     });
     if (far) tube(parts, [tpts[0], tpts[1], tpts[3]], [trs[0], trs[1], trs[3]], 3, Math.PI / 2, THUMB.r[2] * 0.6);
-    else if (fine) {
+    else {
       // the thumb grows out of the thenar web (a soft mass between it and the
       // palm), one tube, its joints a touch full
       const m01 = [(tpts[0][0] + tpts[1][0]) / 2, (tpts[0][1] + tpts[1][1]) / 2, (tpts[0][2] + tpts[1][2]) / 2];
@@ -731,10 +740,10 @@
       const R0 = THUMB.r[0] * 1.30, R1 = THUMB.r[1], R2 = THUMB.r[2];
       tube(parts, [tpts[0], m01, tpts[1], m12, tpts[2], m23, tpts[3]],
         [[R0, R0], [R0 * 0.90, R0 * 0.88], [R1 * 1.04, R1], [R1 * 0.94, R1 * 0.90], [R2 * 1.02, R2 * 0.96], [R2 * 0.92, R2 * 0.86], [R2 * 0.84, R2 * 0.78]],
-        10, 0, R2 * 0.75);
+        fine ? 10 : 8, 0, R2 * 0.75);
       const web = [(tpts[0][0] + tpts[1][0]) / 2 + 0.006, (tpts[0][1] + tpts[1][1]) / 2 + 0.003, (tpts[0][2] + tpts[1][2]) / 2 - 0.004];
       ball(parts, web, 0.016, 1.0, 0.72, 1.35);
-    } else tube(parts, tpts, trs, 6, Math.PI / 6, THUMB.r[2] * 0.7);
+    }
     const geo = mergeParts(parts);
     if (side < 0) mirrorX(geo);
     geo.computeBoundingSphere();
