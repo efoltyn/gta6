@@ -1731,7 +1731,7 @@
   // the deleted hand-rolled nuke loop used.
   function drainCondemned() {
     if (!condemned.length) return;
-    let budget = Math.max(1, Math.round(CBZ.qScale ? CBZ.qScale(1, 3) : 2));
+    let budget = CBZ.deviceClass === "phone" ? 1 : Math.max(1, Math.round(CBZ.qScale ? CBZ.qScale(1, 3) : 2));
     const mob = !!CBZ.isMobileDevice;
     const t0 = mob ? performance.now() : 0;
     let done = 0;

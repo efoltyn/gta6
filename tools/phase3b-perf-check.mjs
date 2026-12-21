@@ -1004,5 +1004,69 @@ console.log("-- 28. citystream phone keepR <= 350 & occupy packing");
   ok(C.slice.keepR() <= 350, "phone street keepR tightened <= 350m (" + C.slice.keepR() + ")");
 }
 
+/* ---- 29. worldstate cityWorldMarkDirty + mode addCash/addRespect burst ---- */
+console.log("-- 29. worldstate cityWorldMarkDirty coalesces combat reward commits");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  const store = {};
+  let setCalls = 0;
+  w.ctx.localStorage = {
+    getItem: (k) => (k in store ? store[k] : null),
+    setItem: (k, v) => { setCalls++; store[k] = String(v); },
+    removeItem: (k) => { delete store[k]; },
+  };
+  w.C.registerMode = () => {};
+  w.run("src/city/worldstate.js");
+  w.run("src/city/mode.js");
+  const { C, clock, ups } = w;
+  for (let i = 0; i < 25; i++) {
+    C.city.addCash(10);
+    C.city.addRespect(2);
+  }
+  eq(setCalls, 1, "50 addCash/addRespect calls inside 1500ms coalesce to 1 immediate save");
+
+  const wsUp = ups.find((u) => Math.abs(u.order - 32.4) < 1e-4);
+  wsUp.fn(1.6);
+  eq(setCalls, 1, "dirty save does not flush before 1500ms real-time cooldown even when sim dt >= 1.5");
+
+  clock.t += 1600;
+  wsUp.fn(1.6);
+  eq(setCalls, 2, "dirty save flushes once after 1500ms real-time cooldown and sim dt >= 1.5");
+
+  C.city.spend(10);
+  eq(setCalls, 3, "city.spend still commits immediately");
+}
+
+/* ---- 30. structural.js phone drainCondemned capped at 1 per frame -------- */
+console.log("-- 30. structural.js phone drainCondemned budget=1 vs desktop=3");
+{
+  function runDrain(deviceClass) {
+    const w = makeWorld({ deviceClass });
+    w.C.CONFIG.CITY_DEMOLITION = true;
+    w.C.CONFIG.COLLAPSE_V2 = true;
+    w.C.collapse = { play() { return {}; } };
+    w.run("src/city/structural.js");
+    const { T, C, arenaRoot, ups, clock } = w;
+    C.qScale = (lo, hi) => (deviceClass === "phone" ? lo : hi);
+    let destroyed = 0;
+    C.cityDemolition = { destroy() { destroyed++; } };
+    const structUp = ups.find((u) => Math.abs(u.order - 34.45) < 1e-4);
+    for (let i = 0; i < 8; i++) {
+      const grp = new T.Group();
+      grp.position.set(i * 40, 0, 0);
+      arenaRoot.add(grp);
+      const b = { w: 10, d: 10, h: 6, storeys: 2, FH: 3, ox: i * 40, oz: 0, gy: 0, group: grp, colliders: [{}] };
+      const lot = { cx: i * 40, cz: 0, w: 12, d: 12, building: b };
+      b.lot = lot;
+      C.structure.hit(i * 40, 1, 0, 1e9, { lot });
+    }
+    clock.t += 16;
+    structUp.fn(1 / 60);
+    return destroyed;
+  }
+  eq(runDrain("phone"), 1, "phone drainCondemned collapses at most 1 condemned building per frame");
+  eq(runDrain("desktop"), 3, "desktop drainCondemned still drains up to qScale(1,3)=3 per frame");
+}
+
 console.log("\nSUMMARY: " + (fails === 0 ? "ALL PASSED" : fails + " FAILED"));
 process.exit(fails ? 1 : 0);

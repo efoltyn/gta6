@@ -166,12 +166,12 @@
     floorAt(x, z) { return (g.mode === "city" && city.arena) ? city.arena.groundHeightAt(x, z) : 0; },
 
     // ---- money ----
-    addCash(n) { g.cash = Math.max(0, (g.cash || 0) + n); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); if (CBZ.cityWorldCommit) CBZ.cityWorldCommit(); return g.cash; },
+    addCash(n) { g.cash = Math.max(0, (g.cash || 0) + n); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); if (CBZ.cityWorldMarkDirty) CBZ.cityWorldMarkDirty(); else if (CBZ.cityWorldCommit) CBZ.cityWorldCommit(); return g.cash; },
     canAfford(n) { return (g.cash || 0) >= n; },
     spend(n) { if ((g.cash || 0) < n) return false; g.cash -= n; if (CBZ.cityHudDirty) CBZ.cityHudDirty(); if (CBZ.cityWorldCommit) CBZ.cityWorldCommit(); return true; },
 
     // ---- respect (street cred) ----
-    addRespect(n) { g.respect = Math.max(0, (g.respect || 0) + n); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); if (CBZ.cityWorldCommit) CBZ.cityWorldCommit(); },
+    addRespect(n) { g.respect = Math.max(0, (g.respect || 0) + n); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); if (CBZ.cityWorldMarkDirty) CBZ.cityWorldMarkDirty(); else if (CBZ.cityWorldCommit) CBZ.cityWorldCommit(); },
 
     // ---- kills (leaderboard) ----
     // Respect is earned UP the ladder (sizeup.js): pass the victim and the

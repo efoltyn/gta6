@@ -172,7 +172,7 @@
     if (!cutSaid) { cutSaid = true; console.error("[worldstate] the ledger held something that cannot be saved; left out: " + bad.join(", ")); }
     return out;
   }
-  const HOT_SAVE_EVENTS = { explosion: 1, crime: 1, "crime-reported": 1, crash: 1, "bullet-impact": 1, war: 1, disaster: 1 };
+  const HOT_SAVE_EVENTS = { explosion: 1, assassination: 1, crime: 1, "crime-reported": 1, crash: 1, "bullet-impact": 1, war: 1, disaster: 1 };
   let saveDirty = false;
   let lastSaveAt = -1e9;
   function saveNowMs() { return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now(); }
@@ -387,6 +387,14 @@
     return w;
   }
   CBZ.cityWorldCommit = commit;
+  CBZ.cityWorldMarkDirty = function () {
+    if ((saveNowMs() - lastSaveAt) >= 1500) {
+      if (CBZ.cityWorldCommit) CBZ.cityWorldCommit();
+      else commit();
+    } else {
+      saveDirty = true;
+    }
+  };
 
   function applyToGame() {
     runBegun = true;
@@ -696,7 +704,7 @@
     w.transport.delays = Math.max(0, (w.transport.delays || 0) - dt * 0.03);
     w.economy.confidence = clamp((w.economy.confidence || 100) + dt * 0.02, 0, 100);
     saveT += dt;
-    if (saveT > 5 || (saveDirty && saveT >= 1.5)) { saveT = 0; saveDirty = false; commit(); }
+    if (saveT > 5 || (saveDirty && saveT >= 1.5 && (saveNowMs() - lastSaveAt) >= 1500)) { saveT = 0; saveDirty = false; commit(); }
   });
   if (typeof window !== "undefined" && window.addEventListener) {
     const flushDirty = function () {

@@ -1770,7 +1770,7 @@
       if (plan.oi >= plan.out.length) return;
       const t1 = performance.now();
       const outBudget = inAir ? 1.5 : OUT_MS;
-      const maxOut = inAir ? 4 : 99;
+      const maxOut = inAir ? 2 : 99;
       let outDone = 0;
       beginParkBatch();
       try {
