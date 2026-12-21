@@ -259,11 +259,12 @@ async function stageBlizzard(input) {
     // rank drifts by crest height and take the TALLEST one whose open
     // downwind side actually has room to stand a camera in — the first pass
     // of this preset shot the inside of a neighbouring shell for want of it
+    // (a drift is a record {x, z, hMax} on one draped mesh; older builds gave each its own .mesh)
     const dl = ((CBZ.blizzard && CBZ.blizzard.drifts && CBZ.blizzard.drifts()) || [])
-      .filter((d) => d.mesh.parent && d.mesh.scale.y > 0.05)
-      .sort((a, b) => b.mesh.scale.y - a.mesh.scale.y);
-    const cands = dl.map((d) => ({ x: d.mesh.position.x, y: d.mesh.position.y, z: d.mesh.position.z,
-      note: "tallest clear drift, crest " + d.mesh.scale.y.toFixed(2) + " m" }));
+      .map((d) => d.mesh ? { x: d.mesh.position.x, z: d.mesh.position.z, h: d.mesh.parent ? d.mesh.scale.y : 0 } : { x: d.x, z: d.z, h: d.hMax })
+      .filter((d) => d.h > 0.05)
+      .sort((a, b) => b.h - a.h);
+    const cands = dl.map((d) => ({ x: d.x, y: gy(d.x, d.z), z: d.z, note: "tallest clear drift, crest " + d.h.toFixed(2) + " m" }));
     if (!cands.length && standing.length) {
       // before-build fallback: where the drift WOULD be, widest walls first
       const byGirth = standing.slice().sort((a, b) => Math.max(b.w, b.d) - Math.max(a.w, a.d));
