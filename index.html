@@ -463,7 +463,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=r187a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=ph1122b+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j"></script>
+<script src="src/core/citystream.js?v=ph1122b+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j+mem1220k"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -634,7 +634,7 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/tattoo.js?v=iphone1201"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=look1123"></script>
-  <script src="src/entities/character.js?v=skin1203+arms1208b+slump1209+debug1212+hipblend1212+neck1213+waisttuck1213"></script>
+  <script src="src/entities/character.js?v=skin1203+arms1208b+slump1209+debug1212+hipblend1212+neck1213+waisttuck1213+mem1220k"></script>
   <script src="src/entities/headwear.js?v=armourhats1213"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
   <script src="src/entities/jewelry_kit.js?v=r187a+mem1220b"></script>
@@ -677,7 +677,7 @@ document.body.appendChild(b);}}catch(e){}})();
      body; and what the kit stops (systems/armour.js, CBZ.armour.resolve). -->
 <script src="src/warlord/camo.js?v=r187a"></script>
 <script src="src/systems/armour.js?v=inf1028c"></script>
-<script src="src/entities/combatkit.js?v=armourhats1213"></script>
+<script src="src/entities/combatkit.js?v=armourhats1213+mem1220k"></script>
 <!-- NPC War's country table (pure data, no DOM): with it combatKit.nation(id)
      answers for every real army's issue kit, so a city character can wear any
      of them (city/hitman_m_army.js dresses a private army in one). -->
@@ -692,7 +692,7 @@ document.body.appendChild(b);}}catch(e){}})();
      of typed arrays (position, clip, look, affiliation, alive/hurt/dead). It
      draws through crowdgpu.js, takes every blast, round, car and nuke through
      one damage path, and counts the dead for the news. After crowdgpu. -->
-<script src="src/entities/crowdstore.js?v=wound1125e+lane1212+mem1220j"></script>
+<script src="src/entities/crowdstore.js?v=wound1125e+lane1212+mem1220j+mem1220k"></script>
 <!-- CBZ.verbs: THE ONE library of what two people do to each other with their
      hands, for every game: grab, carry, throw, shove, tackle, cuff, frisk,
      drag, escort, choke, shield, mug (verbs.js), the bodies both of them wear
@@ -1276,7 +1276,7 @@ document.body.appendChild(b);}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=r187a+house1122"></script>
-<script src="src/city/buildings.js?v=warm1220+impact1220b"></script>
+<script src="src/city/buildings.js?v=warm1220+impact1220b+mem1220k"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1345,7 +1345,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/citynav.js?v=people1022+l3d3tw"></script>
 <script src="src/city/fracture.js?v=nukecost1013-ph7"></script>
 <script src="src/city/demolition.js?v=collapse1014b+rubblecol1214+rubblephys1214"></script>
-<script src="src/city/elevators.js?v=liftride1122+l3dh+dts3+roof1206+aptflow1209+bagbody1210+mem1220e"></script>
+<script src="src/city/elevators.js?v=liftride1122+l3dh+dts3+roof1206+aptflow1209+bagbody1210+mem1220e+mem1220k"></script>
 <!-- the Spire's residents' lobby round its ground lift landing (elevators.js calls it) -->
 <script src="src/city/tower_lobby.js?v=l3d1205"></script>
 <script src="src/city/exec_office.js?v=winfall1203+city1213"></script>
@@ -1469,7 +1469,7 @@ document.body.appendChild(b);}}catch(e){}})();
      dressing through the city streamer. island_airport.js (Halloran) and
      airport_capeharbor.js are specs; both builders run at worldgen, after
      this file has parsed. -->
-<script src="src/city/airport_kit.js?v=r187a-ph6+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b"></script>
+<script src="src/city/airport_kit.js?v=r187a-ph6+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k"></script>
 <!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
 <script src="src/city/outskirts_kit.js?v=l3d1205+gnd1209"></script>
 <!-- WHAT STANDS AT THE EDGE OF A TOWN (city/townkit.js): the church, the school, the water tower, garden sheds, field gates, a village's gateway and compound fences. Needs outskirts_kit above; called by towngen.js at worldgen. -->
@@ -1673,7 +1673,7 @@ document.body.appendChild(b);}}catch(e){}})();
      (CBZ.volNoise) that city/nukefx.js also marches. Before crashfx (its
      blasts and fires draw through it) and nukefx (reads the atlas). -->
 <script src="src/systems/volfx.js?v=warm1220+impact1220b"></script>
-<script src="src/city/crashfx.js?v=winfall1203+blasts1214+fix1214+impact1220b+mem1220j"></script>
+<script src="src/city/crashfx.js?v=winfall1203+blasts1214+fix1214+impact1220b+mem1220j+mem1220k"></script>
 <script src="src/city/crashdeform.js?v=warm1220+mem1220b+mem1220j"></script>
 <script src="src/city/emergencykit.js?v=r187a+mem1220b"></script>
 <script src="src/city/fueltanker.js"></script>
@@ -1685,7 +1685,7 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=iphone1201b+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j"></script>
+<script src="src/city/vehicles.js?v=iphone1201b+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k"></script>
 <script src="src/city/carinstances.js?v=stick187+nat3"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=fx1029"></script>
@@ -2309,7 +2309,7 @@ document.body.appendChild(b);}}catch(e){}})();
      to walk at curfew was a body pressed into geometry. This sits between the
      brain and the mover and answers HOW to get there — and it owns the one
      walkability grid + A* that navigation.js's escapeRoute now delegates to. -->
-<script src="src/systems/navgrid.js?v=fixA1122c-ph6-ph8"></script>
+<script src="src/systems/navgrid.js?v=fixA1122c-ph6-ph8+mem1220k"></script>
 <script src="src/systems/prisonnav.js?v=nav2-st1"></script>
 <!-- THE CITY'S SIDE OF THE SAME GRID. Measured on a calm street: 56% of every
      metre 683 pedestrians tried to walk went into geometry, 37 of them grinding
@@ -2567,7 +2567,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/river.js?v=plan1122"></script>
 <!-- THE CONTINENT: runs after every landmass builder (order 97) and fills the
      ocean between POIs with walkable backcountry — one world, not circles. -->
-<script src="src/city/continent.js?v=iphone1201+nat1206+nat3b+groundro1+carve1220+mem1220b+mem1220f"></script>
+<script src="src/city/continent.js?v=iphone1201+nat1206+nat3b+groundro1+carve1220+mem1220b+mem1220f+mem1220k"></script>
 <script src="src/city/demographics.js?v=world1"></script>
 <!-- X6: the affinity matrix (country/state/city relations) — after
      countries.js (CBZ.COUNTRIES) and officials.js/polity.js (both already
@@ -2967,7 +2967,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/settings.js?v=nodash1+debug1212"></script>
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=debug1212"></script>
-<script src="src/core/batch.js?v=drops1124-ph7+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g"></script>
+<script src="src/core/batch.js?v=drops1124-ph7+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder

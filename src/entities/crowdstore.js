@@ -794,7 +794,7 @@
     if (real.length) {
       real.sort(function (a, b) { return a[2] - b[2]; });
       const B = DEVICE === "phone" && CBZ.impact && CBZ.impact.later ? CBZ.impact : null;
-      const syncLim = B ? 1 : REAL_MAX;
+      const syncLim = B ? 0 : REAL_MAX;
       for (let k = 0; k < real.length; k++) {
         const r = real[k][0], to = real[k][1];
         if (k < syncLim) {

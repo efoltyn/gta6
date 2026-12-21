@@ -466,7 +466,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=r187a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=ph1122b+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j"></script>
+<script src="src/core/citystream.js?v=ph1122b+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j+mem1220k"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -620,7 +620,7 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/tattoo.js?v=iphone1201"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=look1123"></script>
-  <script src="src/entities/character.js?v=skin1203+arms1208b+slump1209+debug1212+hipblend1212+neck1213+waisttuck1213"></script>
+  <script src="src/entities/character.js?v=skin1203+arms1208b+slump1209+debug1212+hipblend1212+neck1213+waisttuck1213+mem1220k"></script>
   <script src="src/entities/headwear.js?v=armourhats1213"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
   <script src="src/entities/jewelry_kit.js?v=r187a+mem1220b"></script>
@@ -661,7 +661,7 @@ document.body.appendChild(b);}}catch(e){}})();
      body; and what the kit stops (systems/armour.js, CBZ.armour.resolve). -->
 <script src="src/warlord/camo.js?v=r187a"></script>
 <script src="src/systems/armour.js?v=inf1028c"></script>
-<script src="src/entities/combatkit.js?v=armourhats1213"></script>
+<script src="src/entities/combatkit.js?v=armourhats1213+mem1220k"></script>
 <!-- NPC War's country table (pure data, no DOM): with it combatKit.nation(id)
      answers for every real army's issue kit, so a city character can wear any
      of them (city/hitman_m_army.js dresses a private army in one). -->
@@ -676,7 +676,7 @@ document.body.appendChild(b);}}catch(e){}})();
      of typed arrays (position, clip, look, affiliation, alive/hurt/dead). It
      draws through crowdgpu.js, takes every blast, round, car and nuke through
      one damage path, and counts the dead for the news. After crowdgpu. -->
-<script src="src/entities/crowdstore.js?v=wound1125e+lane1212+mem1220j"></script>
+<script src="src/entities/crowdstore.js?v=wound1125e+lane1212+mem1220j+mem1220k"></script>
 <!-- CBZ.verbs: THE ONE library of what two people do to each other with their
      hands, for every game: grab, carry, throw, shove, tackle, cuff, frisk,
      drag, escort, choke, shield, mug (verbs.js), the bodies both of them wear
@@ -1462,7 +1462,7 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=iphone1201b+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j"></script>
+<script src="src/city/vehicles.js?v=iphone1201b+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k"></script>
 <script src="src/city/carinstances.js?v=stick187+nat3"></script>
 <script src="src/city/playeraircraft.js?v=islesmem1029+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
@@ -2537,7 +2537,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/settings.js?v=nodash1+debug1212"></script>
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=debug1212"></script>
-<script src="src/core/batch.js?v=drops1124-ph7+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g"></script>
+<script src="src/core/batch.js?v=drops1124-ph7+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder

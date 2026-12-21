@@ -778,7 +778,7 @@ console.log("-- 19. core/citystream.js phone shared/Instanced & isCharRig");
   arenaRoot.add(im, rig, m24);
   const changed = C.quantizeStaticAttrs(arenaRoot);
   ok(changed === 2, "quantizeStaticAttrs converted normal+color on shared InstancedMesh >=64 verts (" + changed + ")");
-  ok(gl.deletedBuffers.includes(oldInstNrm), "deleted old GL buffer for single-geo shared attribute");
+  ok(!gl.deletedBuffers.includes(oldInstNrm), "protected GL buffer for _shared geometry (never deleted cross-chunk)");
   ok(gRig.attributes.normal.array instanceof Float32Array, "character-model subtree skipped");
   ok(box24.attributes.normal.array instanceof Float32Array, "24-vert BoxGeometry skipped");
 
@@ -811,12 +811,84 @@ console.log("-- 20. blast kill pacing on mobile");
   }
   C.cityKillPed = (p) => { p.dead = true; kills.push(p); };
   C.cityExplosion(0, 0, { radius: 20, power: 1.5, byPlayer: true });
-  eq(kills.length, 2, "blast synchronously kills at most 2 peds on mobile (" + kills.length + ")");
+  eq(kills.length, 1, "blast synchronously kills at most 1 ped on phone (" + kills.length + ")");
   ok(C.impact.work.pending >= 2, "remaining peds queued via CBZ.impact.later (" + C.impact.work.pending + ")");
   const busUp = ups.find((u) => Math.abs(u.order - 34.4) < 1e-4);
   for (let f = 0; f < 10; f++) { w.clock.t += 16; busUp.fn(0.016); }
   eq(kills.length, 6, "all 6 peds killed cleanly across subsequent frames with 0 double-kills");
   eq(C.impact.work.pending, 0, "impact work queue drained completely");
+}
+
+/* ---- 21. buildings.js mergedBoxGeometry lazyAttr & Int8 normals --------- */
+console.log("-- 21. buildings.js mergedBoxGeometry non-detonation & Int8 normals");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.run("src/core/batch.js");
+  w.run("src/core/citystream.js");
+  w.run("src/city/facade_openings.js");
+  w.run("src/city/buildings.js");
+  const { C, arenaRoot } = w;
+  C.hash01 = (x, z, s) => ((Math.sin((x || 0) * 12.9898 + (z || 0) * 78.233 + (s || 0)) * 43758.5453) % 1 + 1) % 1;
+  const b = C.cityMakeBuilding(arenaRoot, 0, 0, 14, 14, 3, 0xaabbcc, 0, { city: C.city.arena });
+  let boxSrcMesh = null;
+  b.group.traverse((o) => { if (o.isMesh && o.geometry && o.geometry._cbzBoxSource) boxSrcMesh = o; });
+  ok(!!boxSrcMesh, "cityMakeBuilding created mergedBoxGeometry trim mesh");
+  eq(boxSrcMesh.geometry._cbzBoxSource.built(), false, "built() stays false after construction");
+  C.freeStaticArrays(b.group);
+  eq(boxSrcMesh.geometry._cbzBoxSource.built(), false, "freeStaticArrays/gpuOnlyAttrs never detonated lazyAttr before draw");
+  const nArr = boxSrcMesh.geometry.attributes.normal.array;
+  ok(nArr instanceof Int8Array && boxSrcMesh.geometry.attributes.normal.normalized === true, "phone mergedBoxGeometry normal realizes as Int8Array normalized");
+}
+
+/* ---- 22. combatkit.js phone Int8/Uint8 & gpuOnlyAttrs ------------------ */
+console.log("-- 22. combatkit.js phone Int8/Uint8 & gpuOnlyAttrs");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.run("src/core/batch.js");
+  w.run("src/entities/combatkit.js");
+  w.C.humanLimbHalfAt = () => ({ hx: 0.08, hz: 0.08, cz: 0 });
+  const limbG = new w.T.BoxGeometry(0.16, 0.4, 0.16);
+  limbG.userData = { limb: { y0: 0, sy: 0.4, sx: 0.08, sz: 0.08 } };
+  const g = w.C.combatKit.kneeGeometry(limbG, 0x556644, 1);
+  ok(!!g, "combatKit.kneeGeometry produced kit geometry");
+  ok(g.attributes.normal.array instanceof Int8Array && g.attributes.normal.normalized === true, "kit normal is Int8 normalized");
+  ok(g.attributes.color.array instanceof Uint8Array && g.attributes.color.normalized === true, "kit color is Uint8 normalized");
+  eq(g.attributes.normal._cbzGO, true, "kit normal registered with gpuOnlyAttrs");
+  eq(g.attributes.color._cbzGO, true, "kit color registered with gpuOnlyAttrs");
+}
+
+/* ---- 23. citystream.js freeStaticArrays skips non-_shared InstancedMesh - */
+console.log("-- 23. citystream.js freeStaticArrays non-_shared InstancedMesh guard");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.run("src/core/batch.js");
+  w.run("src/core/citystream.js");
+  const { T, C, arenaRoot } = w;
+  const gNoShare = makeLargeBoxGeo(T, true, 10, 10);
+  const imNoShare = new T.InstancedMesh(gNoShare, C.cmat(0x886644), 4);
+  const gShare = makeLargeBoxGeo(T, true, 10, 10);
+  gShare._shared = true;
+  const imShare = new T.InstancedMesh(gShare, C.cmat(0x448844), 4);
+  arenaRoot.add(imNoShare, imShare);
+  C.freeStaticArrays(arenaRoot);
+  ok(gNoShare.attributes.normal._cbzGO !== true, "non-_shared InstancedMesh skipped by freeStaticArrays gpuOnlyAttrs");
+  eq(gShare.attributes.normal._cbzGO, true, "_shared InstancedMesh >=64 verts marked gpuOnlyAttrs");
+}
+
+/* ---- 24. navgrid.js phone idle scratch release & rebuild --------------- */
+console.log("-- 24. navgrid.js phone idle scratch release");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.run("src/systems/navgrid.js");
+  const { C, clock } = w;
+  for (let i = 0; i < 64 && !C.navGrid.ready(); i++) C.navGrid.focus(0, 0, 16);
+  ok(C.navGrid.ready(), "navGrid window ready");
+  const p1 = C.navGrid.plan({ x: -6, z: -6 }, { x: 6, z: 6 });
+  ok(Array.isArray(p1) && p1.length > 0, "navGrid planned initial route");
+  clock.t += 12000;
+  C.navGrid.idle();
+  const p2 = C.navGrid.plan({ x: -6, z: 6 }, { x: 6, z: -6 });
+  ok(Array.isArray(p2) && p2.length > 0, "navGrid seamlessly re-allocates scratch after idle release");
 }
 
 console.log("\nSUMMARY: " + (fails === 0 ? "ALL PASSED" : fails + " FAILED"));

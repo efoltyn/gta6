@@ -711,6 +711,7 @@
   function planCore(from, to, opts) {
     if (!blocked) return null;
     const t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    lastPlanAt = t0;
     // WHICH TIER. Short asks get the fine grid (it threads doorways); anything
     // past a block gets the coarse one, whose legs are then string-pulled back
     // against the fine grid below, so the answer is never coarser than the
@@ -885,12 +886,24 @@
      the grid. The plan budget is SHARED by the whole cast: a search is a few
      tenths of a millisecond and a city has hundreds of bodies, so the cap is
      what keeps a busy moment from turning into a spike. */
+  let lastPlanAt = 0;
+  function releaseScratchIfIdle(now) {
+    if (gScore && CBZ.deviceClass === "phone" && now - lastPlanAt > 10000) {
+      gScore = parent = seen = null;
+      heapId = heapScore = null;
+      stamp = 0;
+    }
+  }
   function frame(plansPerFrame, msPerFrame) {
     budget = plansPerFrame > 0 ? plansPerFrame : 0;
     msBudget = msPerFrame > 0 ? msPerFrame : 2.5;
     spent = 0; followers = 0; slides = 0;
+    releaseScratchIfIdle((window.performance && performance.now) ? performance.now() : Date.now());
   }
-  function idle() { budget = -1; }
+  function idle() {
+    budget = -1;
+    releaseScratchIfIdle((window.performance && performance.now) ? performance.now() : Date.now());
+  }
 
   function follow(a, p, t, dt, o) {
     const S = navOf(a);

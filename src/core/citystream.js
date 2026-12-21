@@ -1237,7 +1237,9 @@
             const q = Math.round(arr[k] * 127);
             qN[k] = q < -127 ? -127 : (q > 127 ? 127 : q);
           }
-          dropOldGLAttr(na, (attrGeos.get(na) && attrGeos.get(na).size) || 0);
+          if (!(g._shared || (g.userData && g.userData._shared))) {
+            dropOldGLAttr(na, (attrGeos.get(na) && attrGeos.get(na).size) || 0);
+          }
           const ba = new T.BufferAttribute(qN, 3, true);
           ba._cbzUploaded = false;
           ba.needsUpdate = true;
@@ -1257,7 +1259,9 @@
             const q = Math.round(arr[k] * 255);
             qC[k] = q < 0 ? 0 : (q > 255 ? 255 : q);
           }
-          dropOldGLAttr(ca, (attrGeos.get(ca) && attrGeos.get(ca).size) || 0);
+          if (!(g._shared || (g.userData && g.userData._shared))) {
+            dropOldGLAttr(ca, (attrGeos.get(ca) && attrGeos.get(ca).size) || 0);
+          }
           const ba = new T.BufferAttribute(qC, 3, true);
           ba._cbzUploaded = false;
           ba.needsUpdate = true;
@@ -1320,11 +1324,12 @@
               }
             }
           } else if (cands && !subDyn && !mv && !u.carveable &&
-                     !g._shared && !(g.userData && g.userData._shared) &&
+                     !g._shared && !(g.userData && g.userData._shared) && !g._cbzBoxSource &&
                      !g._cbzRoom && !o._cbzInterior && !g._cbzNoDraw && !g._cbzFreed &&
                      !(g.morphAttributes && Object.keys(g.morphAttributes).length)) {
             cands.push(o);
           } else if (sharedCands && !subDyn && !mv && !u.carveable && !isCharRig(o) &&
+                     (g._shared || (g.userData && g.userData._shared)) && !g._cbzBoxSource &&
                      !g._cbzRoom && !o._cbzInterior && !g._cbzNoDraw && !g._cbzFreed && !g._cbzGOSharedDone &&
                      !(g.morphAttributes && Object.keys(g.morphAttributes).length) &&
                      g.attributes && g.attributes.position && g.attributes.position.count >= 64 &&
@@ -1333,6 +1338,7 @@
             sharedCands.push(g);
           }
         } else if (sharedCands && !subDyn && !mv && !u.carveable && !isCharRig(o) &&
+                   (g._shared || (g.userData && g.userData._shared)) && !g._cbzBoxSource &&
                    !g._cbzRoom && !o._cbzInterior && !g._cbzNoDraw && !g._cbzFreed && !g._cbzGOSharedDone &&
                    !(g.morphAttributes && Object.keys(g.morphAttributes).length) &&
                    g.attributes && g.attributes.position && g.attributes.position.count >= 64 &&

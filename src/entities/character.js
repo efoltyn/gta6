@@ -4633,7 +4633,7 @@
         hipNormal(g.attributes.normal, i, dx / S.thighF, y / S.thighF, Pp[i * 3 + 2] / S.thighF, 1);
       }
     }
-    if (part === "pelvis" && lod === 1 && CBZ.CONFIG.CHAR_PELVIS_FOLLOW !== false) {
+    if (part === "pelvis" && lod === 1 && CBZ.deviceClass !== "phone" && CBZ.CONFIG.CHAR_PELVIS_FOLLOW !== false) {
       pelvisFollowMorphs(g, S, oy);
     }
     g.computeBoundingBox(); g.computeBoundingSphere();

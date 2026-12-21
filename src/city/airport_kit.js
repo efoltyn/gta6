@@ -122,6 +122,18 @@
     opts = opts || {};
     const g = mergeGeos(geos);
     if (g) {
+      if (CBZ.deviceClass === "phone") {
+        const na = g.attributes && g.attributes.normal;
+        if (na && na.array instanceof Float32Array && na.itemSize === 3 && !na.normalized) {
+          const srcN = na.array, qn = new Int8Array(srcN.length);
+          for (let qi = 0; qi < srcN.length; qi++) {
+            const q = Math.round(srcN[qi] * 127);
+            qn[qi] = q < -127 ? -127 : (q > 127 ? 127 : q);
+          }
+          g.setAttribute("normal", new THREE.BufferAttribute(qn, 3, true));
+        }
+        if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, ["normal", "uv"]);
+      }
       const m = new THREE.Mesh(g, material);
       m.castShadow = !!opts.cast; m.receiveShadow = opts.receive !== false;
       m.matrixAutoUpdate = false; m.updateMatrix();

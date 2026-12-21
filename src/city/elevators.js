@@ -2641,7 +2641,21 @@
         if (BGU && BGU.mergeBufferGeometries) {
           const g = BGU.mergeBufferGeometries(list, false);
           for (const q of list) q.dispose();
-          if (g) regCore(new THREE.Mesh(g, mat));
+          if (g) {
+            if (CBZ.deviceClass === "phone") {
+              const na = g.attributes && g.attributes.normal;
+              if (na && na.array instanceof Float32Array && na.itemSize === 3 && !na.normalized) {
+                const srcN = na.array, qn = new Int8Array(srcN.length);
+                for (let qi = 0; qi < srcN.length; qi++) {
+                  const q = Math.round(srcN[qi] * 127);
+                  qn[qi] = q < -127 ? -127 : (q > 127 ? 127 : q);
+                }
+                g.setAttribute("normal", new THREE.BufferAttribute(qn, 3, true));
+              }
+              if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, ["normal", "uv"]);
+            }
+            regCore(new THREE.Mesh(g, mat));
+          }
         } else for (const q of list) regCore(new THREE.Mesh(q, mat));
       });
       if (!CBZ._stairCoreCullArmed && CBZ.onUpdate) {

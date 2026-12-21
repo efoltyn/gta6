@@ -233,14 +233,30 @@
       if (d < 0) { const s = I[k + 1]; I[k + 1] = I[k + 2]; I[k + 2] = s; }
     }
     const g = new THREE.BufferGeometry();
+    const phone = CBZ.deviceClass === "phone";
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3));
-    g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(N), 3));
-    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(this.c), 3));
+    if (phone) {
+      const qn = new Int8Array(N.length), qc = new Uint8Array(this.c.length);
+      for (let k = 0; k < N.length; k++) {
+        const vn = Math.round(N[k] * 127);
+        qn[k] = vn < -127 ? -127 : (vn > 127 ? 127 : vn);
+      }
+      for (let k = 0; k < this.c.length; k++) {
+        const vc = Math.round(this.c[k] * 255);
+        qc[k] = vc < 0 ? 0 : (vc > 255 ? 255 : vc);
+      }
+      g.setAttribute("normal", new THREE.BufferAttribute(qn, 3, true));
+      g.setAttribute("color", new THREE.BufferAttribute(qc, 3, true));
+    } else {
+      g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(N), 3));
+      g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(this.c), 3));
+    }
     g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(this.uv), 2));
     const nv = P.length / 3;
     g.setIndex(new THREE.BufferAttribute(nv > 65535 ? new Uint32Array(I) : new Uint16Array(I), 1));
     g.computeBoundingSphere(); g.computeBoundingBox();
     g._shared = true;
+    if (phone && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, ["normal", "color", "uv", "index"]);
     return g;
   };
   const add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];

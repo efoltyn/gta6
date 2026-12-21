@@ -2281,7 +2281,7 @@
           if (it[0] === 0) { if (CBZ.cityKillPed) CBZ.cityKillPed(v, hitOpt, cause); }
           else { if (CBZ.cityHurtCop) CBZ.cityHurtCop(v, 9999, hitOpt); }
         };
-        const syncN = Math.min(2, vic.length);
+        const syncN = Math.min(CBZ.deviceClass === "phone" ? 1 : 2, vic.length);
         for (let k = 0; k < syncN; k++) applyVic(vic[k]);
         for (let k = syncN; k < vic.length; k += 2) {
           const a = vic[k], b = k + 1 < vic.length ? vic[k + 1] : null;

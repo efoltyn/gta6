@@ -5326,21 +5326,24 @@
   // ~800 bytes of vertices) and each attribute's `array` is an accessor that
   // runs the same arithmetic as before, once, on first read. Bounds are the
   // boxes' own, so pruning and culling never trigger it.
-  function lazyAttr(Ctor, itemSize, count, get) {
-    const a = new THREE.BufferAttribute(new Ctor(0), itemSize, false);
+  function lazyAttr(Ctor, itemSize, count, get, normalized) {
+    const a = new THREE.BufferAttribute(new Ctor(0), itemSize, !!normalized);
     a.count = count;
-    let arr = null, done = false;
+    a._cbzLazyAttr = true;
+    a._cbzLazyDone = false;
+    let arr = null;
     Object.defineProperty(a, "array", { configurable: true, enumerable: true,
-      get: function () { if (!done) { arr = get(); done = true; } return arr; },
-      set: function (v) { arr = v; done = true; } });
+      get: function () { if (!a._cbzLazyDone) { arr = get(); a._cbzLazyDone = true; } return arr; },
+      set: function (v) { arr = v; a._cbzLazyDone = true; } });
     return a;
   }
   function mergedBoxGeometry(boxes, n) {
-    const BX = Float64Array.from(boxes.length === n * 6 ? boxes : boxes.slice(0, n * 6));
+    const mob = !!CBZ.isMobileDevice;
+    const BX = (mob ? Float32Array : Float64Array).from(boxes.length === n * 6 ? boxes : boxes.slice(0, n * 6));
     let built = null;
     function build() {
       if (built) return built;
-      const P = new Float32Array(n * 72), N = new Float32Array(n * 72), U = new Float32Array(n * 48);
+      const P = new Float32Array(n * 72), N = mob ? new Int8Array(n * 72) : new Float32Array(n * 72), U = new Float32Array(n * 48);
       const I = n * 24 - 1 > 65535 ? new Uint32Array(n * 36) : new Uint16Array(n * 36);
       boxTemplate(BX[3], BX[4], BX[5]);
       const tu = _boxUv, ti = _boxIdx;
@@ -5364,13 +5367,29 @@
           P[i + 1] = (0 * x + 1 * y + 0 * z + ly) * w;
           P[i + 2] = (0 * x + 0 * y + 1 * z + lz) * w;
         }
-        N.set(boxTemplate(bw, bh, bd), o0);
+        const tn = boxTemplate(bw, bh, bd);
+        if (mob) {
+          for (let j = 0; j < 72; j++) {
+            const q = Math.round(tn[j] * 127);
+            N[o0 + j] = q < -127 ? -127 : (q > 127 ? 127 : q);
+          }
+        } else {
+          N.set(tn, o0);
+        }
         U.set(tu, b * 48);
         const io = b * 36, vo = b * 24;
         for (let j = 0; j < 36; j++) I[io + j] = ti[j] + vo;
       }
       built = { P: P, N: N, U: U, I: I };
       return built;
+    }
+    let builtLeft = 4;
+    function take(k) {
+      const b = build();
+      const v = b[k];
+      b[k] = null;
+      if (--builtLeft <= 0) built = null;
+      return v;
     }
     const g = new THREE.BufferGeometry();
     const nv = n * 24;
@@ -5380,7 +5399,7 @@
        its own arrays at all (they were ~285 MB of build garbage citywide). */
     g._cbzBoxSource = {
       n: n, idx: null,
-      built: function () { return built !== null; },
+      built: function () { return built !== null || builtLeft < 4; },
       box: function (b, P, N) {
         if (!_boxUv) boxTemplate(BX[3], BX[4], BX[5]);
         const k = b * 6, lx = BX[k], ly = BX[k + 1], lz = BX[k + 2];
@@ -5403,10 +5422,21 @@
         return _boxIdx;
       },
     };
-    g.setIndex(lazyAttr(nv - 1 > 65535 ? Uint32Array : Uint16Array, 1, n * 36, function () { return build().I; }));
-    g.setAttribute("position", lazyAttr(Float32Array, 3, nv, function () { return build().P; }));
-    g.setAttribute("normal", lazyAttr(Float32Array, 3, nv, function () { return build().N; }));
-    g.setAttribute("uv", lazyAttr(Float32Array, 2, nv, function () { return build().U; }));
+    const nAttr = lazyAttr(mob ? Int8Array : Float32Array, 3, nv, function () { return take("N"); }, mob);
+    const uAttr = lazyAttr(Float32Array, 2, nv, function () { return take("U"); }, false);
+    g.setIndex(lazyAttr(nv - 1 > 65535 ? Uint32Array : Uint16Array, 1, n * 36, function () { return take("I"); }, false));
+    g.setAttribute("position", lazyAttr(Float32Array, 3, nv, function () { return take("P"); }, false));
+    g.setAttribute("normal", nAttr);
+    g.setAttribute("uv", uAttr);
+    if (CBZ.deviceClass === "phone") {
+      const hookGo = function (name, attr) {
+        attr.onUpload(function () {
+          if (CBZ.gpuOnlyAttrs && !attr._cbzGO && attr._cbzLazyDone) CBZ.gpuOnlyAttrs(g, [name]);
+        });
+      };
+      hookGo("normal", nAttr);
+      hookGo("uv", uAttr);
+    }
     // bounds from the boxes themselves (what computeBoundingBox would find)
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let b = 0; b < n; b++) {

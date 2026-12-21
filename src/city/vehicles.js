@@ -2265,18 +2265,32 @@
       if (av) pushGeo(box, faceMat(0, 0.394, 0.326, 0, 0, 0, 0.23, 0.011, 0.012), frameCol, 0.04); // aviator double brow bar
     }
 
+    const phoneOcc = CBZ.deviceClass === "phone";
     geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(_occSP.slice(0, _occNV * 3), 3));
-    geo.setAttribute("normal", new THREE.BufferAttribute(_occSN.slice(0, _occNV * 3), 3));
-    geo.setAttribute("color", new THREE.BufferAttribute(_occSC.slice(0, _occNV * 3), 3));
+    if (phoneOcc) {
+      const qn = new Int8Array(_occNV * 3), qc = new Uint8Array(_occNV * 3);
+      for (let i = 0; i < _occNV * 3; i++) {
+        const vn = Math.round(_occSN[i] * 127);
+        qn[i] = vn < -127 ? -127 : (vn > 127 ? 127 : vn);
+        const vc = Math.round(_occSC[i] * 255);
+        qc[i] = vc < 0 ? 0 : (vc > 255 ? 255 : vc);
+      }
+      geo.setAttribute("normal", new THREE.BufferAttribute(qn, 3, true));
+      geo.setAttribute("color", new THREE.BufferAttribute(qc, 3, true));
+    } else {
+      geo.setAttribute("normal", new THREE.BufferAttribute(_occSN.slice(0, _occNV * 3), 3));
+      geo.setAttribute("color", new THREE.BufferAttribute(_occSC.slice(0, _occNV * 3), 3));
+    }
     if (indexed) geo.setIndex(new THREE.BufferAttribute(_occNV > 65535 ? _occSI.slice(0, _occNI) : Uint16Array.from(_occSI.subarray(0, _occNI)), 1));
     OCC_STATS.geos++; OCC_STATS.vertices += _occNV; OCC_STATS.triangles += (indexed ? _occNI : _occNV) / 3;
-    OCC_STATS.bytes += _occNV * 36 + (indexed ? _occNI * (_occNV > 65535 ? 4 : 2) : 0);
+    OCC_STATS.bytes += _occNV * (phoneOcc ? 18 : 36) + (indexed ? _occNI * (_occNV > 65535 ? 4 : 2) : 0);
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
     geo._occEyeY = neckY + 0.34 * hs;
     geo._occCrownY = geo.boundingBox ? Math.max(0.94, geo.boundingBox.max.y) : 0.96;
     geo._shared = true;
+    if (phoneOcc && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["position", "normal", "color", "index"]);
     OCC_GEOS.set(key, geo);
     return geo;
   }

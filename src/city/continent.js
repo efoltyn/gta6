@@ -3342,6 +3342,8 @@
         : { color: 0x3f7a3f });
       const rockMat = new THREE.MeshLambertMaterial(V2 ? { color: 0xffffff, flatShading: true, vertexColors: !!rockG.attributes.color } : { color: 0x8b8f96 });
       if (CBZ.terrainFogScale) CBZ.terrainFogScale(rockMat, 0.10);
+      if (trunkG) trunkG._shared = true;
+      if (canopyG) canopyG._shared = true;
       const trunks = new THREE.InstancedMesh(trunkG, trunkMat, Math.max(1, CARPET ? 1 : nTree));
       const canopies = new THREE.InstancedMesh(canopyG, canopyMat, Math.max(1, CARPET ? 1 : nTree));
       const rocks = new THREE.InstancedMesh(rockG, rockMat, nRock);
@@ -3357,6 +3359,9 @@
       const scrubG = CARPET && VKIT ? VKIT.geometry("krummholz") : null;
       const sbb = spireG && TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(spireG) : null;
       const cTrunkG = CARPET && VKIT && spireG ? VKIT.geometry("conifer-wood") : null;
+      if (spireG) spireG._shared = true;
+      if (scrubG) scrubG._shared = true;
+      if (cTrunkG) cTrunkG._shared = true;
       const cTrunkMat = cTrunkG ? VKIT.material("conifer-wood") : null;
       const ctbb = cTrunkG && TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(cTrunkG) : null;
 
@@ -3801,7 +3806,9 @@
             // variants did this site actually draw".
             if (VKIT.noteUse) VKIT.noteUse("continent", kind, v, 1);
             if (!v) return base;
-            return VKIT.geometry(kind, v) || base;
+            const out = VKIT.geometry(kind, v) || base;
+            if (out) out._shared = true;
+            return out;
           }
           const splitBole = !!(cone && spireG && cTrunkG);
           const nBroadBole = splitBole ? broad : nT;

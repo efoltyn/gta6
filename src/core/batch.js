@@ -245,7 +245,7 @@
     let n = 0;
     for (const k of names) {
       const a = k === "index" ? g.index : g.attributes[k];
-      if (!a || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a._cbzGO || !a.array || a.usage !== 35044) continue;
+      if (!a || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a._cbzGO || (a._cbzLazyAttr && !a._cbzLazyDone) || !a.array || a.usage !== 35044) continue;
       a._cbzGO = true;
       const arr = a.array;
       Object.defineProperty(a, "array", GO_ARRAY);
