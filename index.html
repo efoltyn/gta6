@@ -111,14 +111,16 @@ document.body.appendChild(b);}}catch(e){}})();
 <div id="fade"></div>
 
 
-<!-- shared full-screen navigation map (systems/fullmap.js) -->
+<!-- shared full-screen navigation map (systems/fullmap.js). The canvas IS the
+     map and fills the shell; the title, Close, zoom, Key and route controls
+     float over it inside the safe area, so no screen can push one off it. -->
 <div id="fullMap" aria-hidden="true">
   <div class="fullmap-shell panel">
+    <canvas id="fullMapCanvas" width="960" height="620"></canvas>
     <div class="fullmap-head">
-      <div><b id="fullMapTitle">AREA MAP</b><span id="fullMapPlaceHint">Click or right-click to place a waypoint</span></div>
+      <div class="fullmap-titlechip"><b id="fullMapTitle">AREA MAP</b><span id="fullMapPlaceHint">Click or right-click to place a waypoint</span></div>
       <button id="fullMapClose" type="button" aria-label="Close map">Close [M]</button>
     </div>
-    <canvas id="fullMapCanvas" width="960" height="620"></canvas>
     <!-- touch-only zoom chips (fullmap.js): iPad has no wheel/F key -->
     <div id="fullMapZoom">
       <button id="fullMapZoomIn" type="button" aria-label="Zoom in">+</button>
@@ -128,7 +130,7 @@ document.body.appendChild(b);}}catch(e){}})();
     <!-- The clear-waypoint affordance is a BUTTON, not a key legend: an iPad has
          no Space bar, so the only documented way to drop a waypoint did not
          exist there at all. fullmap.js relabels it "Clear waypoint" on touch. -->
-    <div class="fullmap-foot"><span id="fullMapReadout">No waypoint set</span><div class="fullmap-actions"><button id="fullMapLaunch" type="button" class="fullmap-launch" hidden>Launch Patriot</button><button id="fullMapClear" type="button" class="fullmap-clear">[Space] clear waypoint</button></div></div>
+    <div class="fullmap-foot"><button id="fullMapKeyBtn" type="button" class="fullmap-keybtn" aria-expanded="false" aria-controls="fullMapLegend">Key</button><span id="fullMapReadout" hidden>No waypoint set</span><div class="fullmap-actions"><button id="fullMapLaunch" type="button" class="fullmap-launch" hidden>Launch Patriot</button><button id="fullMapClear" type="button" class="fullmap-clear" hidden>[Space] clear waypoint</button></div></div>
   </div>
 </div>
 <div id="waypointGuide" class="panel">

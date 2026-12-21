@@ -610,21 +610,22 @@ body.tveh-on #cityFlightHud { display: none !important; }
    DOM controls; the click handlers these panels already use fire on tap. */
 @media (pointer: coarse) {
   .btn, .mode-btn, .role-btn, .origin-btn, .iopt, summary,
-  [data-act], #fullMapClose, #fullMapClear, #fullMapLaunch, #fullMapLegend > * {
+  [data-act], #fullMapClose, #fullMapKeyBtn, #fullMapClear, #fullMapLaunch, #fullMapLegend .fmGangChip {
     touch-action: manipulation; -webkit-tap-highlight-color: transparent;
   }
   .btn { min-height: 52px; }
   .mode-btn, .role-btn, .origin-btn { min-height: 48px; }
   #interactOpts .iopt { min-height: 44px; padding: 10px 8px; }
-  #fullMapClose { min-height: 44px; padding: 8px 14px; }
+  #fullMapClose, #fullMapKeyBtn { min-height: 44px; padding: 8px 14px; }
   /* NO KEYBOARD ⇒ NO KEY LEGEND. The footer's "[Space] clear waypoint" was the
      only clear affordance in the game and a Space bar does not exist here, so
      fullmap.js retitles it "Clear waypoint" and it becomes a real tap target. */
   #fullMapClear, #fullMapLaunch {
-    min-height: 44px; padding: 8px 14px; border-radius: 8px;
-    border: 1px solid rgba(125,231,255,.5); background: rgba(31,67,82,.72);
+    min-height: 44px; padding: 8px 14px; border-radius: 10px;
+    border: 1px solid rgba(125,231,255,.5); background: rgba(8,16,26,.84);
     color: #dffaff; font: 700 12px Fredoka, system-ui, sans-serif;
   }
+  #fullMapReadout { line-height: 28px; }
 }
 /* THE PRISON BRIEFING's keyboard/touch swap lives in css/title_hub.css, next
    to the Controls block it switches. */

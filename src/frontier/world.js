@@ -103,6 +103,29 @@
     const hills=4+30*noise(x,z,480)+5*noise(x,z,110);
     return k*(smooth((reach-25)/430)*rock+mix(hills,dune,smooth((x-1050)/600)));
   }
+  // The survey's land cover, ONE function for the ground mesh (below) and the
+  // full map (systems/fullmap.js reads A.mapTerrain.colorAt): forest, meadow,
+  // gold grass, dunes, alpine snow, rock and beach, by place, height and noise.
+  let LAND=null;
+  function landTint(col,x,z,y,n){
+    const L=LAND||(LAND={snow:new THREE.Color(0xd3e3ee),rock:new THREE.Color(0x555d66),sand:new THREE.Color(0xeeb459),
+      gold:new THREE.Color(0xb36e35),pine:new THREE.Color(0x1d5534),grass:new THREE.Color(0x80ac4b)});
+    const alpine=smooth((-z-1730+230*n)/590);
+    return col.copy(L.pine).lerp(L.grass,smooth(n)).lerp(L.gold,smooth((x-1150+240*n)/460))
+      .lerp(L.sand,smooth((x-1650)/380)*n).lerp(L.snow,alpine)
+      .lerp(L.rock,smooth((y-80)/180)).lerp(L.snow,smooth((y-260-120*n)/95))
+      .lerp(L.sand,1-smooth(coast(x,z)/70));
+  }
+  // The map's sample, in sRGB 0..1: the same cover, but its mottle is quieter
+  // and turned off the axes. Seen from above at map scale the mesh's 185 m
+  // value-noise cells read as a chequerboard; the zones are what a map shows.
+  let mapCol=null;const mapRGB={r:0,g:0,b:0};
+  F.colorAt=function(x,z,y){
+    mapCol||=new THREE.Color();
+    const n=.5+(noise(x*.8-z*.6,x*.6+z*.8,300)-.5)*.5+(noise(x*.28+z*.96,z*.28-x*.96,130)-.5)*.2;
+    landTint(mapCol,x,z,y==null?F.height(x,z):y,n).getRGB(mapRGB,THREE.SRGBColorSpace);
+    return mapRGB;
+  };
   function vertex(i,j){
     const key=i+1024*j;
     if(!heights.has(key))heights.set(key,elevation(i*step,j*step));
@@ -115,7 +138,7 @@
     return max(0,u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v));
   };
   function ground(A) {
-    A.mapTerrain={shoreAt:coast,heightAt:F.height,bounds:{minX:-5500,maxX:6800,minZ:-4400,maxZ:3500}};
+    A.mapTerrain={shoreAt:coast,heightAt:F.height,colorAt:F.colorAt,bounds:{minX:-5500,maxX:6800,minZ:-4400,maxZ:3500}};
     C.registerCityGroundHeight(F.height);
     const surf=document.createElement("canvas");surf.width=surf.height=256;
     const ctx=surf.getContext("2d"),pix=ctx.createImageData(256,256);
@@ -128,8 +151,7 @@
     const mat=new THREE.MeshLambertMaterial({vertexColors:true,map:tex,flatShading:false});
     // Shade gullies and dune faces at the survey resolution. No grass meshes.
     const slope=(u,v)=>(vertex(u-1,v)-vertex(u+1,v)+vertex(u,v-1)-vertex(u,v+1))/40;
-    const col=new THREE.Color(), snow=new THREE.Color(0xd3e3ee), rock=new THREE.Color(0x555d66),
-      sand=new THREE.Color(0xeeb459), gold=new THREE.Color(0xb36e35),pine=new THREE.Color(0x1d5534),grass=new THREE.Color(0x80ac4b);
+    const col=new THREE.Color(), snow=new THREE.Color(0xd3e3ee), rock=new THREE.Color(0x555d66);
     const ix=[];
     for(let i=0;i<20;i++)for(let j=0;j<20;j++){const a=21*j+i;ix.push(a,a+21,a+1,a+1,a+21,a+22);}
     for(let bx=-280;bx<340;bx+=20)for(let bz=-220;bz<180;bz+=20){
@@ -138,11 +160,7 @@
       for(let j=0;j<=20;j++)for(let i=0;i<=20;i++){
         const u=bx+i,v=bz+j,x=u*step,z=v*step,y=vertex(u,v);
         const n=noise(x,z,185)*.62+noise(x,z,54)*.28+seed(u,v)*.1;
-        const alpine=smooth((-z-1730+230*n)/590);
-        col.copy(pine).lerp(grass,smooth(n)).lerp(gold,smooth((x-1150+240*n)/460))
-          .lerp(sand,smooth((x-1650)/380)*n).lerp(snow,alpine)
-          .lerp(rock,smooth((y-80)/180)).lerp(snow,smooth((y-260-120*n)/95))
-          .lerp(sand,1-smooth(coast(x,z)/70)).multiplyScalar(.45+.28*n);
+        landTint(col,x,z,y,n).multiplyScalar(.45+.28*n);
         const light=.5+.5*Math.tanh(slope(u,v));
         if(y>85 && C.mtnSnowCover){
           const grade=Math.min(1,Math.hypot(vertex(u-1,v)-vertex(u+1,v),vertex(u,v-1)-vertex(u,v+1))/64);

@@ -457,56 +457,119 @@ body.sim-view #interact{display:none !important;}
    exclusive (fullmap.open() stows the phone; phone open() closes the map). */
 #fullMap{
   display:none; position:fixed; inset:0; z-index:60; align-items:center; justify-content:center;
-  padding:18px; box-sizing:border-box; background:rgba(3,8,15,.78); backdrop-filter:blur(6px);
+  padding:max(18px, env(safe-area-inset-top, 0px)) max(18px, env(safe-area-inset-right, 0px))
+    max(18px, env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px));
+  box-sizing:border-box; background:rgba(3,8,15,.78); backdrop-filter:blur(6px);
 }
 body.full-map-open #fullMap{display:flex;}
-.fullmap-shell{width:min(1040px,96vw); padding:14px; box-sizing:border-box; background:rgba(13,23,36,.96); position:relative;}
-.fullmap-head,.fullmap-foot{display:flex; align-items:center; justify-content:space-between; gap:14px;}
-.fullmap-actions{display:flex; align-items:center; gap:10px;}
-.fullmap-head{padding:0 2px 11px;}
-.fullmap-head b{display:block; color:#7de7ff; font-size:18px; letter-spacing:2px;}
-.fullmap-head span,.fullmap-foot{color:rgba(235,245,255,.7); font-size:12px; letter-spacing:.4px;}
-#fullMapClose{
-  border:1px solid rgba(125,231,255,.5); border-radius:8px; padding:7px 10px; cursor:pointer;
-  color:#dffaff; background:rgba(31,67,82,.72); font:700 12px Fredoka,system-ui,sans-serif;
+#fullMap [hidden]{display:none !important;}
+/* THE SHELL IS THE CHART. A framed panel on a desk; edge to edge on a phone
+   (below). --fm-* are where the floating controls sit: inside the frame here,
+   inside the notch and home bar there. */
+.fullmap-shell{
+  --fm-t:12px; --fm-r:12px; --fm-b:12px; --fm-l:12px;
+  position:relative; width:min(1280px,100%); height:min(820px,100%); padding:0; overflow:hidden;
+  box-sizing:border-box; background:#0f2e4a; border-radius:14px;
 }
 #fullMapCanvas{
-  display:block; width:100%; height:min(72vh,620px); border:1px solid rgba(125,231,255,.25);
-  border-radius:9px; box-sizing:border-box; cursor:crosshair; background:#08111d; touch-action:none;
+  position:absolute; inset:0; display:block; width:100%; height:100%;
+  cursor:crosshair; background:#0f2e4a; touch-action:none;
 }
+.fullmap-head{
+  position:absolute; z-index:3; top:var(--fm-t); left:var(--fm-l); right:var(--fm-r);
+  display:flex; align-items:flex-start; justify-content:space-between; gap:10px; pointer-events:none;
+}
+.fullmap-head > *, .fullmap-foot > *{pointer-events:auto;}
+.fullmap-titlechip{
+  display:flex; flex-direction:column; gap:2px; min-width:0; max-width:min(60vw,420px);
+  padding:7px 12px; border-radius:10px; background:rgba(8,16,26,.72); backdrop-filter:blur(4px);
+  border:1px solid rgba(125,231,255,.18);
+}
+#fullMapTitle{display:block; color:#7de7ff; font-size:14px; letter-spacing:2px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+#fullMapPlaceHint{
+  color:rgba(235,245,255,.72); font-size:11px; letter-spacing:.3px; line-height:1.3; max-height:3em; overflow:hidden;
+  transition:opacity .6s ease, max-height .6s ease;
+}
+#fullMap.hint-faded:not(.hint-keep) #fullMapPlaceHint{opacity:0; max-height:0;}
+#fullMapClose{
+  flex:0 0 auto; border:1px solid rgba(125,231,255,.55); border-radius:10px; padding:8px 13px; cursor:pointer;
+  color:#dffaff; background:rgba(8,16,26,.82); font:700 13px Fredoka,system-ui,sans-serif; white-space:nowrap;
+}
+#fullMapClose:hover{background:rgba(31,67,82,.92);}
 /* touch zoom chips (fullmap.js): the map's only zoom inputs were the wheel and
    the F key — neither exists on an iPad. Hidden here; body.touch reveals them
-   (mobile.css). Mid-right over the canvas: clear of the close chip (head, top)
-   and the legend/foot (bottom), padded past the safe-area notch/corner. */
+   (mobile.css). Mid-right over the chart, inside the safe area. */
 #fullMapZoom{
-  display:none; position:absolute; right:calc(22px + env(safe-area-inset-right, 0px));
-  top:50%; transform:translateY(-50%); flex-direction:column; gap:10px; z-index:2;
+  display:none; position:absolute; z-index:3; right:var(--fm-r); top:50%; transform:translateY(-50%);
+  flex-direction:column; gap:10px;
 }
 #fullMapZoom button{
-  width:54px; height:54px; border:1px solid rgba(125,231,255,.5); border-radius:10px;
-  color:#dffaff; background:rgba(31,67,82,.72); font:700 30px/1 Fredoka,system-ui,sans-serif;
+  width:48px; height:48px; border:1px solid rgba(125,231,255,.5); border-radius:12px;
+  color:#dffaff; background:rgba(8,16,26,.78); font:700 28px/1 Fredoka,system-ui,sans-serif;
   cursor:pointer; touch-action:none; -webkit-tap-highlight-color:transparent;
 }
 #fullMapZoom button.on,#fullMapZoom button:active{background:rgba(55,110,134,.9); border-color:rgba(125,231,255,.85);}
-.fullmap-legend{display:flex; flex-wrap:wrap; gap:8px 15px; padding:9px 2px 0; color:rgba(235,245,255,.72); font-size:11px;}
-.fullmap-legend span{display:inline-flex; align-items:center; gap:5px;}
-.fullmap-legend i{display:inline-block; width:9px; height:9px; border-radius:50%; box-shadow:0 0 7px rgba(255,255,255,.28);}
-.fullmap-foot{padding:10px 2px 0;}
-#fullMapReadout{color:#dffaff;}
-/* Reads as the plain footer legend it has always been on a mouse; mobile.css
-   promotes it to a real 44px chip on touch, where it is the ONLY way to clear. */
+.fullmap-foot{
+  position:absolute; z-index:3; left:var(--fm-l); right:var(--fm-r); bottom:var(--fm-b);
+  display:flex; align-items:flex-end; gap:8px; pointer-events:none;
+  color:rgba(235,245,255,.75); font-size:12px; letter-spacing:.3px;
+}
+.fullmap-keybtn,#fullMapReadout{
+  border:1px solid rgba(125,231,255,.3); border-radius:10px; padding:7px 12px;
+  background:rgba(8,16,26,.78); backdrop-filter:blur(4px); color:#dffaff;
+}
+.fullmap-keybtn{flex:0 0 auto; cursor:pointer; font:700 12px Fredoka,system-ui,sans-serif; letter-spacing:.6px;}
+#fullMap.key-open .fullmap-keybtn{background:rgba(31,67,82,.92); border-color:rgba(125,231,255,.7);}
+#fullMapReadout{flex:0 1 auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600;}
+.fullmap-actions{display:flex; align-items:center; gap:8px; margin-left:auto; flex:0 0 auto;}
+/* THE KEY: a compact panel over the chart's corner, folded behind the Key
+   chip until asked for (fullmap.js opens it by default on a desk). */
+.fullmap-legend{
+  display:none; position:absolute; z-index:3; left:var(--fm-l); bottom:calc(var(--fm-b) + 50px);
+  width:max-content; max-width:min(440px, calc(100% - var(--fm-l) - var(--fm-r) - 64px));
+  max-height:calc(100% - var(--fm-t) - var(--fm-b) - 118px); overflow:auto; box-sizing:border-box;
+  padding:9px 12px; border-radius:12px; background:rgba(8,16,26,.86); backdrop-filter:blur(4px);
+  border:1px solid rgba(125,231,255,.2); color:rgba(235,245,255,.82); font-size:11px;
+}
+#fullMap.key-open .fullmap-legend{display:block;}
+.fullmap-legend .kg{display:flex; flex-wrap:wrap; gap:5px 12px; align-items:center; padding:3px 0;}
+.fullmap-legend .kg + .kg{border-top:1px solid rgba(125,231,255,.1); margin-top:3px; padding-top:6px;}
+.fullmap-legend .kg b{flex:0 0 100%; font-size:9.5px; letter-spacing:1px; text-transform:uppercase; color:rgba(125,231,255,.6);}
+.fullmap-legend span{display:inline-flex; align-items:center; gap:5px; white-space:nowrap;}
+.fullmap-legend i{display:inline-block; width:9px; height:9px; border-radius:50%;}
+.fullmap-legend i.ki{width:15px; height:15px; border-radius:3px; background:center/contain no-repeat;}
+.fullmap-legend i.bar{width:16px; height:4px; border-radius:2px;}
+.fullmap-legend i.sq{width:9px; height:9px; border-radius:1px;}
+.fullmap-legend .fmGangChip{cursor:pointer;}
+/* Reads as a plain chip on a mouse; mobile.css makes it a 44px tap target
+   on touch, where it is the ONLY way to clear. Shown only with a waypoint. */
 .fullmap-clear{
-  background:none; border:0; padding:0; margin:0; color:inherit; font:inherit;
-  letter-spacing:inherit; cursor:pointer;
+  border:1px solid rgba(125,231,255,.4); border-radius:10px; padding:7px 12px; margin:0;
+  background:rgba(8,16,26,.82); color:rgba(235,245,255,.85); font:600 12px Fredoka,system-ui,sans-serif;
+  letter-spacing:.3px; cursor:pointer;
 }
 .fullmap-clear:hover{color:#dffaff;}
 .fullmap-launch{
-  border:1px solid rgba(255,150,72,.8); border-radius:8px; padding:8px 13px;
-  color:#fff4df; background:rgba(142,55,21,.86); font:800 12px Fredoka,system-ui,sans-serif;
+  border:1px solid rgba(255,150,72,.8); border-radius:10px; padding:8px 13px;
+  color:#fff4df; background:rgba(142,55,21,.9); font:800 12px Fredoka,system-ui,sans-serif;
   letter-spacing:.7px; cursor:pointer; box-shadow:0 0 18px rgba(255,105,34,.18);
 }
 .fullmap-launch:hover:not(:disabled){background:rgba(188,70,22,.95); border-color:#ffb15f;}
 .fullmap-launch:disabled{opacity:.38; cursor:default; box-shadow:none;}
+/* A PHONE (or any short screen): the chart goes edge to edge and the controls
+   step inside the notch and the home bar. */
+@media (max-width: 900px), (max-height: 560px) {
+  #fullMap{padding:0;}
+  .fullmap-shell{
+    width:100%; height:100%; border:0; border-radius:0;
+    --fm-t:calc(8px + env(safe-area-inset-top, 0px)); --fm-r:calc(8px + env(safe-area-inset-right, 0px));
+    --fm-b:calc(8px + env(safe-area-inset-bottom, 0px)); --fm-l:calc(8px + env(safe-area-inset-left, 0px));
+  }
+  .fullmap-titlechip{padding:6px 10px;}
+  #fullMapTitle{font-size:13px; letter-spacing:1.6px;}
+  #fullMapZoom{gap:8px;}
+  #fullMapZoom button{width:44px; height:44px; font-size:26px;}
+}
 #waypointGuide{
   display:none; position:fixed; left:50%; bottom:22px; z-index:48; transform:translateX(-50%);
   align-items:center; gap:9px; padding:9px 12px; color:#dffaff; pointer-events:none;

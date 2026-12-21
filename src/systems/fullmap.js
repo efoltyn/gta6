@@ -10,8 +10,17 @@
    and cops; dark = deals and body dumps), climb points (▲ lift lobbies, fire
    stairs) for roof routes, and the ad boards YOU rent printed in gold — so
    "where do I rob / dump / climb / flex" is answered before you commit.
-   Static city layers render ONCE per open to offscreen plates and composite
-   as drawImage calls, so the live redraw cost stays flat.
+   THE SCREEN (owner, iPhone, Frontier: "unclosable on mobile, buttons off
+   screen, the map just looks terrible"): the canvas IS the map and is the
+   size it is shown at, backed at the device's pixel ratio, so nothing is
+   stretched; the title, Close, zoom, route and Key float over it inside the
+   safe area, so a short screen can never push a control off it. The ground
+   is the world's own coast, height and land cover sampled into rasters drawn
+   SMOOTHED at the view's scale (a coarse world pass, then the view sharpened
+   once it stops moving); roads, coastline and every building that exists
+   are vector ink re-drawn for the settled view. Frontier draws Frontier:
+   its towns, survey lots, landmarks and homes, and none of Gang City's
+   countries, crews or geography.
 ============================================================ */
 (function () {
   "use strict";
@@ -20,13 +29,90 @@
   const cv = document.getElementById("fullMapCanvas");
   if (!CBZ || !root || !cv) return;
 
-  let ctx = cv.getContext("2d");   // let: helpers retarget onto the offscreen plates
-  const _phoneScale = CBZ.deviceClass === "phone" ? 0.7 : 1;
-  const W = Math.round(cv.width * _phoneScale), H = Math.round(cv.height * _phoneScale), PAD = Math.round(26 * _phoneScale);
-  // the map's own canvas holds pixels only while the map is open, like its
-  // plates below (960x620 = 2.3 MB of canvas the phone held for the session)
-  function sizeCanvas(open) { const w = open ? W : 1, h = open ? H : 1; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } }
-  sizeCanvas(false);
+  let ctx = cv.getContext("2d");   // let: helpers retarget onto the offscreen ink plate
+  const PHONE = CBZ.deviceClass === "phone";
+  // W x H are the canvas in CSS pixels (every drawing below is in these
+  // units); S is the backing scale. Measured on open and on every resize.
+  let W = 960, H = 620, S = 1, PAD = 26;
+  let LAY = null;          // mapLayout(): chrome bands + furniture anchors
+  /* FULLMAP-LAYOUT:BEGIN — pure: tools/fullmap-layout-check.mjs runs this block */
+  // rect: the canvas's CSS box; vw/vh: the viewport; safe: env(safe-area-inset-*)
+  // {t,r,b,l}; chrome: the measured title/close bar bottom and the footer top
+  // inside the canvas ({t,b} px from each edge, or null); dpr; phone.
+  function mapLayout(rect, vw, vh, safe, chrome, dpr, phone) {
+    const W = Math.max(200, Math.round(rect.width)), H = Math.max(160, Math.round(rect.height));
+    // backing pixels: a phone holds one sharp canvas and one ink plate of it
+    const budget = phone ? 1.05e6 : 3.6e6;
+    let S = Math.min(Math.max(1, dpr || 1), 2);
+    if (W * H * S * S > budget) S = Math.max(1, Math.sqrt(budget / (W * H)));
+    safe = safe || {};
+    // the unsafe bands that fall INSIDE the canvas (none where it stops short of the screen edge)
+    const inset = {
+      t: Math.max(0, (safe.t || 0) - rect.top), l: Math.max(0, (safe.l || 0) - rect.left),
+      r: Math.max(0, (safe.r || 0) - (vw - rect.left - rect.width)),
+      b: Math.max(0, (safe.b || 0) - (vh - rect.top - rect.height)),
+    };
+    // what the floating chrome covers: canvas furniture and tooltips stay out of it
+    const ui = {
+      t: Math.max(inset.t + 56, chrome && chrome.t > 0 ? chrome.t + 6 : 0),
+      b: Math.max(inset.b + 58, chrome && chrome.b > 0 ? chrome.b + 6 : 0),
+      l: inset.l + 10, r: inset.r + 10,
+    };
+    return {
+      W: W, H: H, S: S, bw: Math.round(W * S), bh: Math.round(H * S), inset: inset, ui: ui,
+      compass: { x: W - ui.r - 24, y: ui.t + 26, r: 18 },
+      // the scale bar ends at this point (bottom right: the Key opens bottom left)
+      scale: { x: W - ui.r - 8, y: H - ui.b - 10 },
+      stars: { x: W / 2, y: ui.t + 12 },
+      where: { x: ui.l, y: ui.t + 2 },
+    };
+  }
+  /* FULLMAP-LAYOUT:END */
+  // env(safe-area-inset-*) as numbers: a probe element that pads itself by them
+  const safeProbe = document.createElement("div");
+  safeProbe.setAttribute("aria-hidden", "true");
+  safeProbe.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;" +
+    "padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)";
+  (document.body || document.documentElement).appendChild(safeProbe);
+  function safeInsets() {
+    const cs = getComputedStyle(safeProbe);
+    return { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
+  }
+  // the map's own canvas holds pixels only while the map is open, like the
+  // ink plate below (a phone never pays for a map it is not looking at)
+  function sizeCanvas(open) {
+    if (!open) { if (cv.width !== 1 || cv.height !== 1) { cv.width = 1; cv.height = 1; } return; }
+    const r = cv.getBoundingClientRect();
+    const head = root.querySelector(".fullmap-head"), foot = root.querySelector(".fullmap-foot");
+    const hr = head && head.getBoundingClientRect(), fr = foot && foot.getBoundingClientRect();
+    const chrome = { t: hr && hr.height ? hr.bottom - r.top : 0, b: fr && fr.height ? r.bottom - fr.top : 0 };
+    LAY = mapLayout({ left: r.left, top: r.top, width: r.width || 960, height: r.height || 620 },
+      window.innerWidth || r.width, window.innerHeight || r.height, safeInsets(), chrome, window.devicePixelRatio || 1, PHONE);
+    W = LAY.W; H = LAY.H; S = LAY.S;
+    PAD = Math.round(Math.min(W, H) * 0.03 + 8);
+    if (cv.width !== LAY.bw || cv.height !== LAY.bh) { cv.width = LAY.bw; cv.height = LAY.bh; }
+    ink.key = "";   // a new size is a new ink plate
+    measureChrome();
+  }
+  // the controls over the chart, as boxes in canvas pixels (re-measured when
+  // one of them appears, goes or the Key opens; never per frame)
+  function measureChrome() {
+    if (!LAY || !map.active) return;
+    const r = cv.getBoundingClientRect(), out = [];
+    const sel = ".fullmap-titlechip, #fullMapClose, #fullMapZoom, #fullMapKeyBtn, #fullMapReadout, .fullmap-actions, #fullMapLegend";
+    root.querySelectorAll(sel).forEach(function (el) {
+      if (el.hidden || !el.offsetParent && getComputedStyle(el).position !== "fixed") return;
+      const b = el.getBoundingClientRect();
+      if (!(b.width > 0 && b.height > 0)) return;
+      out.push({ x0: b.left - r.left - 4, y0: b.top - r.top - 4, x1: b.right - r.left + 4, y1: b.bottom - r.top + 4 });
+    });
+    LAY.chrome = out;
+    map._chromeKey = chromeState();
+  }
+  function chromeState() {
+    return (map._keyOpen ? "k" : "") + (readout && !readout.hidden ? "r" + Math.round(readout.textContent.length / 6) : "") +
+      (clearBtn && !clearBtn.hidden ? "c" : "") + (launchBtn && !launchBtn.hidden ? "l" : "");
+  }
   const closeBtn = document.getElementById("fullMapClose");
   const titleEl = document.getElementById("fullMapTitle");
   const readout = document.getElementById("fullMapReadout");
@@ -34,6 +120,7 @@
   const clearBtn = document.getElementById("fullMapClear");
   const launchBtn = document.getElementById("fullMapLaunch");
   const legend = document.getElementById("fullMapLegend");
+  const keyBtn = document.getElementById("fullMapKeyBtn");
   const zoomWrap = document.getElementById("fullMapZoom");
   const zoomInBtn = document.getElementById("fullMapZoomIn");
   const zoomOutBtn = document.getElementById("fullMapZoomOut");
@@ -43,6 +130,10 @@
   const distEl = document.getElementById("waypointDist");
   const labelEl = document.getElementById("waypointLabel");
   const MODE_TITLE = { escape: "PRISON MAP", survival: "ISLAND MAP", city: "WORLD MAP", archipelago: "THE ISLES" };
+  sizeCanvas(false);
+  // FRONTIER: the city runtime on its own survey (src/frontier/*). The map
+  // draws that survey, and none of Gang City's countries, crews or geography.
+  function frontier() { return !!(CBZ.FRONTIER && CBZ.frontier) && mode() === "city"; }
 
   const map = {
     active: false,
@@ -197,19 +288,31 @@
   // z = zoom multiplier over the base fit. fitted=false means "re-centre on the
   // player next open" (so M drops you where you stand, GTA-style).
   map.view = { z: 1, ox: 0, oz: 0, fitted: false };
+  // The chart's frame: the canvas inside the safe area (a phone's notch and
+  // home bar are not map), less a margin. The whole-world fit fills it and a
+  // panned view is centred in it.
+  function fitRect() {
+    const i = LAY ? LAY.inset : { t: 0, r: 0, b: 0, l: 0 };
+    return { x0: i.l + PAD, x1: W - i.r - PAD, y0: i.t + PAD, y1: H - i.b - PAD };
+  }
+  function fitScale(b) {
+    const f = fitRect();
+    return Math.max(1e-6, Math.min((f.x1 - f.x0) / (b.maxX - b.minX), (f.y1 - f.y0) / (b.maxZ - b.minZ)));
+  }
   function makeProjection(bounds) {
     const sw = bounds.maxX - bounds.minX, sh = bounds.maxZ - bounds.minZ;
-    const sc0 = Math.min((W - PAD * 2) / sw, (H - PAD * 2) / sh);
+    const f = fitRect(), cx = (f.x0 + f.x1) / 2, cy = (f.y0 + f.y1) / 2;
+    const sc0 = fitScale(bounds);
     const useView = panMode();
     const z = useView ? map.view.z : 1;
     const sc = sc0 * z;
     let left, top;
     if (useView) {
-      // centre the canvas on the view's world point (ox,oz) at the zoomed scale
-      left = W / 2 - (map.view.ox - bounds.minX) * sc;
-      top = H / 2 - (map.view.oz - bounds.minZ) * sc;
+      // centre the frame on the view's world point (ox,oz) at the zoomed scale
+      left = cx - (map.view.ox - bounds.minX) * sc;
+      top = cy - (map.view.oz - bounds.minZ) * sc;
     } else {
-      left = (W - sw * sc) * 0.5; top = (H - sh * sc) * 0.5;
+      left = cx - sw * sc * 0.5; top = cy - sh * sc * 0.5;
     }
     return {
       bounds, sc, sc0, left, top,
@@ -219,22 +322,15 @@
       wz(mz) { return bounds.minZ + (mz - top) / sc; },
     };
   }
-  // the base (un-panned, un-zoomed) projection used to BAKE the static plates,
-  // so the live composite can re-scale them with a single canvas transform.
-  function baseProjection(bounds) {
-    const sw = bounds.maxX - bounds.minX, sh = bounds.maxZ - bounds.minZ;
-    const sc = Math.min((W - PAD * 2) / sw, (H - PAD * 2) / sh);
-    const left = (W - sw * sc) * 0.5, top = (H - sh * sc) * 0.5;
-    return {
-      bounds, sc, sc0: sc, left, top,
-      x(wx) { return left + (wx - bounds.minX) * sc; },
-      z(wz) { return top + (wz - bounds.minZ) * sc; },
-      wx(mx) { return bounds.minX + (mx - left) / sc; },
-      wz(mz) { return bounds.minZ + (mz - top) / sc; },
-    };
+  // The isles are 15 km of sea round islands 500 m across: they need the
+  // deeper zoom. The world chart zooms in until a street block is legible on
+  // THIS screen (1.4 px a metre), so a phone's smaller fit does not stop it short.
+  function clampZoom(z) {
+    const m = mode();
+    let hi = m === "archipelago" ? 30 : 12;
+    if (m === "city") hi = Math.max(hi, 1.4 / fitScale(boundsFor("city")));
+    return Math.max(0.6, Math.min(hi, z));
   }
-  // the isles are 15 km of sea round islands 500 m across: they need the deeper zoom
-  function clampZoom(z) { return Math.max(0.6, Math.min(mode() === "archipelago" ? 30 : 12, z)); }
   // keep the panned centre within the bounds (+ a margin) so you can never
   // scroll the land off into the void.
   function clampPan() {
@@ -247,8 +343,7 @@
   function pickFrame() {
     if (!PICK) return;
     const b = boundsFor("city"), pos = CBZ.player && CBZ.player.pos;
-    const sw = b.maxX - b.minX, sh = b.maxZ - b.minZ;
-    const sc0 = Math.min((W - PAD * 2) / sw, (H - PAD * 2) / sh);
+    const sc0 = fitScale(b), f = fitRect();
     let R = 0;
     for (let i = 0; i < PICK.rings.length; i++) R = Math.max(R, PICK.rings[i].r || 0);
     const cx = PICK.x != null ? PICK.x : (pos ? pos.x : (b.minX + b.maxX) / 2);
@@ -256,7 +351,7 @@
     let span = Math.max(260, R * 2.6);
     if (pos && PICK.x != null) span = Math.max(span, Math.hypot(pos.x - cx, pos.z - cz) * 2.3);
     map.view.ox = cx; map.view.oz = cz;
-    map.view.z = clampZoom(((H - PAD * 2) / span) / sc0);
+    map.view.z = clampZoom(((f.y1 - f.y0) / span) / sc0);
     map.view.fitted = true;
     clampPan();
   }
@@ -272,8 +367,7 @@
     }
     const pos = CBZ.player && CBZ.player.pos;
     const wp = mode() === "city" ? activeWaypoint("city") : null;
-    const sw = b.maxX - b.minX, sh = b.maxZ - b.minZ;
-    const sc0 = Math.min((W - PAD * 2) / sw, (H - PAD * 2) / sh);
+    const sc0 = fitScale(b), f = fitRect(), fw = f.x1 - f.x0, fh = f.y1 - f.y0;
     // When a city GPS waypoint is active within regional range, frame the
     // route (player + destination) at street-readable zoom so you can read
     // directions immediately on opening [M].
@@ -283,7 +377,7 @@
         map.view.ox = (pos.x + wp.x) * 0.5;
         map.view.oz = (pos.z + wp.z) * 0.5;
         const span = Math.max(520, Math.min(3600, dist * 2.5 + 220));
-        const wantSc = Math.min(W - PAD * 2, H - PAD * 2) / span;
+        const wantSc = Math.min(fw, fh) / span;
         map.view.z = clampZoom(wantSc / sc0);
         map.view.fitted = true;
         clampPan();
@@ -296,11 +390,14 @@
     // are: in Gang City the country round you (its name, its borders, the
     // neighbours), on the isles your island and the water round it. Zoom in
     // for the streets, out (or F) for the whole world.
-    const wantSc = (W - PAD * 2) / (mode() === "archipelago" ? 1500 : 4200);
+    const wantSc = mode() === "archipelago" ? fw / 1500 : Math.min(fw / 5200, fh / 3000);
     map.view.z = clampZoom(wantSc / sc0);
     map.view.fitted = true;
     clampPan();
   }
+
+  // the whole world in view (as the F key does; for anything that looks at the whole chart)
+  map.fit = function () { if (!panMode()) return false; setCityView(true); if (map.active) draw(); return true; };
 
   function activeWaypoint(which) { return map.points[which || mode()] || null; }
   function activeRoute(which) { return map.routes[which || mode()] || null; }
@@ -392,6 +489,12 @@
 
   function nearLabel(x, z, which) {
     if (which === "city") {
+      // FRONTIER: a town, a survey lot, a landmark or a home by the click is the place meant
+      // (an icon under the finger routes before this: tapAt)
+      if (frontier()) {
+        const d = frontierNear(x, z, 30);
+        if (d) return { x: d.gx, z: d.gz, label: d.label };
+      }
       const A = CBZ.city && CBZ.city.arena;
       let best = null, bd = 17;
       const lots = A ? (A.lots || []).concat(A.annex ? A.annex.lots || [] : []) : [];
@@ -403,7 +506,7 @@
       // each non-player gang's HQ is also a snap candidate, so clicking near a
       // rival block auto-labels it "<Gang> HQ" (same snap radius as POIs).
       let bestGang = null, gd = 17;
-      for (const gang of CBZ.cityGangs || []) {
+      for (const gang of frontier() ? [] : CBZ.cityGangs || []) {
         if (!gang || gang.isPlayer || gang.absorbed) continue;
         const c = gang.center; if (!c || (!c.x && !c.z)) continue;
         const d = Math.hypot(c.x - x, c.z - z);
@@ -534,22 +637,27 @@
     }
     if (CBZ.cityClosePhone) { try { CBZ.cityClosePhone(); } catch (e) {} }
     clearMoveKeys();
-    plates.a = null;   // re-render the static city plates fresh each open (ownership/renovations may have moved)
-    if (panMode()) setCityView(false);   // drop the view on the player
+    ink.key = "";      // re-ink fresh each open (ownership/renovations may have moved)
     map._cursor = null; map._sel = null; map._hoverKey = "";
     root.setAttribute("aria-hidden", "false");
     document.body.classList.add("full-map-open");
     keycaps();   // touch: no M key, no Space bar, no right-click — see KEYCAPS
+    setKeyOpen(map._keyOpen, true);
     // touch zoom chips: only the city map runs the pan/zoom view (other modes
     // ignore map.view entirely), so the chips hide with it. Desktop never sees
     // them regardless — CSS only reveals the stack under body.touch.
     if (zoomWrap) zoomWrap.style.display = (panMode() && (!CBZ.CONFIG || CBZ.CONFIG.MAP_ZOOM_BUTTONS !== false)) ? "" : "none";
+    // the one how-to line shows for a moment, then gets out of the way
+    root.classList.remove("hint-faded");
+    clearTimeout(map._hintT);
+    map._hintT = setTimeout(function () { root.classList.add("hint-faded"); setTimeout(measureChrome, 700); }, 3500);
+    sizeCanvas(true);                    // measured now that it is laid out
+    if (panMode()) setCityView(false);   // drop the view on the player
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
     // Refresh the active GPS route on map open so street directions always
     // start from where the player is right now.
     const curWp = activeWaypoint();
     if (curWp && !patriotContext()) rebuildRoute(curWp);
-    sizeCanvas(true);
     draw();
     updateGuide();
     return true;
@@ -560,7 +668,7 @@
     map.active = false;
     if (PICK) { const P = PICK; PICK = null; if (P.onCancel) { try { P.onCancel(); } catch (e) {} } }
     root.classList.remove("fullmap-picking");
-    releasePlates();
+    releaseInk();
     sizeCanvas(false);
     drag = null; tGesture = null; _fcErr = ""; _fcErrUntil = 0;
     map._cursor = null; map._sel = null; map._hoverKey = "";
@@ -651,10 +759,13 @@
     const cone = ctx.createRadialGradient(0, 0, 2, 0, 0, 46);
     cone.addColorStop(0, "rgba(255,176,80,.35)"); cone.addColorStop(1, "rgba(255,176,80,0)");
     ctx.fillStyle = cone; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 46, -0.5, 0.5); ctx.closePath(); ctx.fill();
-    // bold facing chevron with a dark outline
-    ctx.fillStyle = "#ff9b3d"; ctx.strokeStyle = "rgba(0,0,0,.65)"; ctx.lineWidth = 1.5;
+    // bold facing chevron, ringed white over a dark edge so it reads on gold
+    // road, orange desert and white snow alike
     ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(-7, 6.5); ctx.lineTo(-4, 0); ctx.lineTo(-7, -6.5); ctx.closePath();
-    ctx.fill(); ctx.stroke();
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = 4.2; ctx.stroke();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.fillStyle = "#ff9b3d"; ctx.fill();
     ctx.restore();
   }
 
@@ -842,67 +953,83 @@
   // r.avenue. We draw the ACTUAL segments (not the coarse xLines/zLines grid)
   // as a GTA-style two-pass ribbon: dark casing under a lighter fill, round
   // caps so junctions merge. Highways read gold + wider so arterials dominate.
-  // Baked into the base plate, so the 12fps composite pays nothing per frame.
+  // Drawn onto the ink plate for the settled view (inkLayer), so the 12 fps
+  // redraw pays one drawImage for it.
   function roadSpan(r) {
     const half = (r.len || 0) / 2;
     return r.vertical ? [r.x, r.z - half, r.x, r.z + half] : [r.x - half, r.z, r.x + half, r.z];
   }
-  function drawArenaRoads(A, p) {
-    const roads = A.roads || [];
-    if (!roads.length) { drawRoads(A, p); return; }
-    ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
-    const ROAD = A.ROAD || 18;
-    // A NETWORK ROUTE IS DRAWN WHERE ITS DECK RUNS (city/highwaynet.js): its
-    // records are axis-aligned legs that meet at square corners, and a bend's
-    // two graph records are an L beside the road. The deck sweeps the corner
-    // and runs the slant: that centreline is what the map shows.
+  // Highways and avenues at every scale; streets once one is a couple of
+  // pixels wide. Casing under fill in two global passes so crossings knit.
+  const ROAD_CASE = "rgba(12,16,22,.78)", ROAD_HWY = "rgba(246,200,92,.96)", ROAD_ST = "rgba(236,238,242,.9)";
+  const netCache = new WeakMap();
+  function netPathsFor(A) {
     const net = (CBZ.cityHighwayNet && CBZ.cityHighwayNet()) || [];
-    const netPaths = [];
+    const hit = netCache.get(A);
+    if (hit && hit.n === net.length) return hit.paths;
+    const paths = [];
     if (CBZ.highwaySmoothPath) for (const rt of net) {
       if (!rt || !rt.pts || rt.pts.length < 2) continue;
       let sp = null;
       try { sp = CBZ.highwaySmoothPath(rt.pts, rt.fillet, 18); } catch (e) { sp = null; }
-      if (sp && sp.length > 1) netPaths.push({ id: rt.id, w: rt.width || 11, sp: sp });
+      if (!sp || sp.length < 2) continue;
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const q of sp) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); }
+      paths.push({ id: rt.id, w: rt.width || 11, sp: sp, x0: x0, x1: x1, z0: z0, z1: z1 });
     }
+    netCache.set(A, { n: net.length, paths: paths });
+    return paths;
+  }
+  function drawArenaRoads(A, p, box) {
+    const roads = A.roads || [];
+    if (!roads.length) { drawRoads(A, p); return; }
+    box = box || viewBox(p);
+    ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    const ROAD = A.ROAD || 18, streets = p.sc >= 0.16, m = 40;
+    // A NETWORK ROUTE IS DRAWN WHERE ITS DECK RUNS (city/highwaynet.js): its
+    // records are axis-aligned legs that meet at square corners, and a bend's
+    // two graph records are an L beside the road. The deck sweeps the corner
+    // and runs the slant: that centreline is what the map shows.
+    const netPaths = netPathsFor(A).filter(function (q) { return !(q.x1 < box.x0 - m || q.x0 > box.x1 + m || q.z1 < box.z0 - m || q.z0 > box.z1 + m); });
     const drawn = {};
-    for (const q of netPaths) drawn[q.id] = true;
+    for (const q of netPathsFor(A)) drawn[q.id] = true;
     const trace = function (sp) { ctx.beginPath(); ctx.moveTo(p.x(sp[0].x), p.z(sp[0].z)); for (let i = 1; i < sp.length; i++) ctx.lineTo(p.x(sp[i].x), p.z(sp[i].z)); ctx.stroke(); };
-    // two global passes (all casings, then all fills) so crossings knit cleanly
+    const vis = [];
+    for (const r of roads) {
+      if (!r || (r.route && drawn[r.route])) continue;
+      const hwy = r.district === "highway" || r.avenue;
+      if (!hwy && !streets) continue;
+      const sp = roadSpan(r);
+      if (Math.max(sp[0], sp[2]) < box.x0 - m || Math.min(sp[0], sp[2]) > box.x1 + m || Math.max(sp[1], sp[3]) < box.z0 - m || Math.min(sp[1], sp[3]) > box.z1 + m) continue;
+      const wWorld = (r.w != null ? r.w : ROAD) * (hwy ? 1 : 0.82);
+      vis.push({ sp: sp, hwy: hwy, wpx: Math.max(hwy ? 2.6 : 1.4, wWorld * p.sc) });
+    }
+    vis.sort(function (a, b) { return (a.hwy ? 1 : 0) - (b.hwy ? 1 : 0); });   // streets under highways
     for (const pass of [0, 1]) {
+      for (const r of vis) {
+        if (pass === 0) { ctx.strokeStyle = ROAD_CASE; ctx.lineWidth = r.wpx + Math.max(1.6, r.wpx * 0.3); }
+        else { ctx.strokeStyle = r.hwy ? ROAD_HWY : ROAD_ST; ctx.lineWidth = r.wpx; }
+        ctx.beginPath(); ctx.moveTo(p.x(r.sp[0]), p.z(r.sp[1])); ctx.lineTo(p.x(r.sp[2]), p.z(r.sp[3])); ctx.stroke();
+      }
       for (const q of netPaths) {
-        const wpx = Math.max(3, q.w * p.sc);
-        if (pass === 0) { ctx.strokeStyle = "rgba(11,16,21,.82)"; ctx.lineWidth = wpx + Math.max(2, wpx * 0.28); }
-        else { ctx.strokeStyle = "rgba(201,164,77,.82)"; ctx.lineWidth = wpx; }
+        const wpx = Math.max(2.6, q.w * p.sc);
+        if (pass === 0) { ctx.strokeStyle = ROAD_CASE; ctx.lineWidth = wpx + Math.max(1.6, wpx * 0.3); }
+        else { ctx.strokeStyle = ROAD_HWY; ctx.lineWidth = wpx; }
         trace(q.sp);
       }
-      for (const r of roads) {
-        if (r.route && drawn[r.route]) continue;
-        const hwy = r.district === "highway" || r.avenue;
-        const wWorld = (r.w != null ? r.w : ROAD) * (hwy ? 1 : 0.82);
-        const wpx = Math.max(hwy ? 3 : 1.6, wWorld * p.sc);
-        const [x1, z1, x2, z2] = roadSpan(r);
-        if (pass === 0) { ctx.strokeStyle = "rgba(11,16,21,.82)"; ctx.lineWidth = wpx + Math.max(2, wpx * 0.28); }
-        else { ctx.strokeStyle = hwy ? "rgba(201,164,77,.82)" : "rgba(150,161,177,.72)"; ctx.lineWidth = wpx; }
-        ctx.beginPath(); ctx.moveTo(p.x(x1), p.z(z1)); ctx.lineTo(p.x(x2), p.z(z2)); ctx.stroke();
-      }
     }
-    // dashed centreline on the wider arterials only (skip the tight streets)
-    ctx.strokeStyle = "rgba(240,214,110,.4)"; ctx.setLineDash([5, 6]);
+    // a dashed centreline once a highway is wide enough to carry one
+    ctx.strokeStyle = "rgba(120,84,20,.55)"; ctx.setLineDash([5, 6]);
     for (const q of netPaths) {
-      const wpx = Math.max(3, q.w * p.sc);
+      const wpx = Math.max(2.6, q.w * p.sc);
       if (wpx < 8) continue;
-      ctx.lineWidth = Math.max(1, wpx * 0.05);
+      ctx.lineWidth = Math.max(1, wpx * 0.06);
       trace(q.sp);
     }
-    for (const r of roads) {
-      const hwy = r.district === "highway" || r.avenue;
-      if (!hwy) continue;
-      if (r.route && drawn[r.route]) continue;
-      const wpx = Math.max(3, (r.w != null ? r.w : ROAD) * p.sc);
-      if (wpx < 8) continue;
-      ctx.lineWidth = Math.max(1, wpx * 0.05);
-      const [x1, z1, x2, z2] = roadSpan(r);
-      ctx.beginPath(); ctx.moveTo(p.x(x1), p.z(z1)); ctx.lineTo(p.x(x2), p.z(z2)); ctx.stroke();
+    for (const r of vis) {
+      if (!r.hwy || r.wpx < 8) continue;
+      ctx.lineWidth = Math.max(1, r.wpx * 0.06);
+      ctx.beginPath(); ctx.moveTo(p.x(r.sp[0]), p.z(r.sp[1])); ctx.lineTo(p.x(r.sp[2]), p.z(r.sp[3])); ctx.stroke();
     }
     ctx.setLineDash([]); ctx.restore();
   }
@@ -913,6 +1040,7 @@
   // desert" is legible. A casino town gets a gold pip. Drawn LIVE at fixed
   // size so the marker never balloons at zoom.
   function drawSettlementsLive(p) {
+    if (frontier()) return;   // Frontier's towns are lettered from the survey (drawFrontier)
     // Larger, more important settlements get first claim on label space.  The
     // source registry is build-order data, not cartographic priority, so using
     // it verbatim made tiny hamlets hide actual cities at the fit view.
@@ -923,10 +1051,9 @@
     });
     if (!list.length) return;
     const A = CBZ.city && CBZ.city.arena;
-    // LEGACY ONLY: with MAP_ICONS_V2 off the region names are baked onto the
-    // zoom-scaled plate, so their live footprint has to be re-derived here or a
-    // town name lands on "Redhollow Woods". With the flag on, region names are
-    // live and share the one box list, which is what makes this unnecessary.
+    // LEGACY ONLY (MAP_ICONS_V2 off): the region names are reserved up front,
+    // as the old baked plate did, so a town name never lands on "Redhollow
+    // Woods". With the flag on they share the one box list in label order.
     if (!ICONS_V2() && A) {
       const known = settlementNameSet();
       for (const rg of A.regions || []) {
@@ -976,7 +1103,7 @@
   // ---- WANTED STARS on the chart (MAP_V2): only ever shown when > 0. --------
   function drawWantedStars(wanted) {
     if (!(wanted > 0)) return;
-    const n = 5, gap = 19, x0 = W / 2 - ((n - 1) * gap) / 2, y = 26;
+    const n = 5, gap = 19, x0 = W / 2 - ((n - 1) * gap) / 2, y = LAY ? LAY.stars.y : 26;
     const pulse = 0.6 + 0.4 * Math.sin(performance.now() * 0.006);
     for (let i = 0; i < n; i++) {
       const lit = i < wanted;
@@ -1005,12 +1132,11 @@
   // ---- THE PLANNED CITIES (city/metro.js -> CBZ.metroCities) ----------------
   // A metro is kilometres of streets and thousands of buildings that are NOT
   // lots and mostly NOT road records (only its arterials are). They draw from
-  // the plan itself: river, parks and streets onto the BASE plate (a street
-  // grid is geography — it shows at every zoom), building footprints onto the
-  // LOTS plate (tactical detail, like the downtown's lots). Both bake once per
-  // arena at the fit projection. Zoomed in, the same layers redraw LIVE over
-  // the plates for just the view (via the 200 m plan index, CBZ.metroEach) so
-  // a street is a crisp line at 12x instead of a stretched bake.
+  // the plan itself, onto the ink plate for the settled view (inkLayer): the
+  // river, parks and streets (a street grid is geography: every zoom), then
+  // the building footprints with every other building. Only what is in view
+  // is visited (the 200 m plan index, CBZ.metroEach), so a street is a crisp
+  // line at any zoom.
   function metroCities() {
     const L = CBZ.metroCities;
     return (L && L.length) ? L.filter(function (mc) { return mc && mc.plan && mc.plan.bounds; }) : [];
@@ -1075,13 +1201,13 @@
     }
     ctx.restore();
   }
-  const METRO_BLDG_FILL = { tower: "rgba(96,110,130,.85)", ware: "rgba(122,114,104,.78)", tank: "rgba(140,140,136,.78)" };
+  const METRO_BLDG_FILL = { tower: "rgba(178,186,198,.95)", ware: "rgba(198,186,166,.92)", tank: "rgba(204,204,198,.9)" };
   function drawMetroBuildings(p, box) {
     for (const mc of metroCities()) {
       if (!mInBox(mc.plan.bounds, box)) continue;
       mEach(mc, "bldgs", box, function (b) {
         if (!mOk(b) || !(b.w > 0) || !(b.d > 0)) return;
-        ctx.fillStyle = METRO_BLDG_FILL[b.type] || "rgba(112,127,147,.72)";
+        ctx.fillStyle = METRO_BLDG_FILL[b.type] || "rgba(214,209,198,.96)";
         const w = Math.max(0.7, b.w * p.sc), d = Math.max(0.7, b.d * p.sc), x = p.x(b.x), y = p.z(b.z);
         const rot = b.rot || 0;
         if (Math.abs(rot) < 1e-3 || w < 2.5) { ctx.fillRect(x - w / 2, y - d / 2, w, d); return; }
@@ -1295,10 +1421,14 @@
   // The land borders are ONE Path2D in world metres per partition version
   // (normal and at-war apart), stroked through the view transform: one
   // stroke a frame at any zoom, crisp, never a magnified baked line. The
-  // wash under them is baked into the base plate (drawTerrainBasemap).
+  // wash under them is sampled into the ground raster (terrainSampler).
   let borderPaths = null;
+  // Gang City's nations (city/polity.js + borders.js). Frontier registers its
+  // towns with the same polity runtime, which hands every one of them to the
+  // default "Republic of Liberty": that is bookkeeping, not geography it has.
+  function countriesShown() { return !frontier() && !!CBZ.countryList; }
   function countryPaths() {
-    if (!CBZ.countryBorders || !CBZ.countryVersion) return null;
+    if (!countriesShown() || !CBZ.countryBorders || !CBZ.countryVersion) return null;
     let list;
     try { list = CBZ.countryBorders(); } catch (e) { return null; }
     let key = CBZ.countryVersion() + ":";
@@ -1321,7 +1451,7 @@
   // the country you are standing in, named in the chart's corner
   function drawWhereChip() {
     const pos = CBZ.player && CBZ.player.pos;
-    if (!pos || !CBZ.countryRecAt) return;
+    if (!pos || !CBZ.countryRecAt || !countriesShown()) return;
     let rec = null;
     try { rec = CBZ.countryRecAt(pos.x, pos.z); } catch (e) { rec = null; }
     if (!rec) return;
@@ -1330,7 +1460,7 @@
     const nm = String(rec.name || rec.id);
     ctx.save();
     ctx.font = "800 12px Fredoka, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-    const w = ctx.measureText(nm).width + 34, x0 = 14, y0 = 14;
+    const w = ctx.measureText(nm).width + 34, x0 = LAY ? LAY.where.x : 14, y0 = LAY ? LAY.where.y : 14;
     ctx.fillStyle = "rgba(8,14,22,.72)"; rrect(ctx, x0, y0, w, 24, 7); ctx.fill();
     ctx.fillStyle = col; ctx.fillRect(x0 + 9, y0 + 7, 12, 10);
     ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 1; ctx.strokeRect(x0 + 9, y0 + 7, 12, 10);
@@ -1362,7 +1492,7 @@
   // country names, lettered across the land at country scale: biggest on the
   // world view, gone by the time you are reading streets
   function drawCountryNames(p) {
-    if (!CBZ.countryList) return;
+    if (!countriesShown()) return;
     const spanM = W / p.sc;   // metres across the chart
     const fade = Math.max(0, Math.min(1, (spanM - 1400) / 1600));
     if (fade <= 0.02) return;
@@ -1385,21 +1515,13 @@
         size: size, weight: 800,
         fill: c.home ? "rgba(255,224,146,.92)" : foe ? "rgba(255,150,132,.9)" : "rgba(244,238,224,.8)",
         haloC: "rgba(8,10,14,.6)", haloW: 3.4,
-        sub: c.home ? "Your country" : foe ? "At war" : null,
-        subFill: c.home ? "rgba(255,224,146,.7)" : "rgba(255,150,132,.75)",
+        // (no "Your country" / "At war" captions: owner, "YOUR COUNTRY text is
+        // so dumb". Home is the gold name, an enemy the red one, the front the red border.)
         boxes: own, force: true,
       });
       if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
     }
     ctx.globalAlpha = prevA;
-  }
-
-  function drawLots(lots, p) {
-    for (const lot of lots || []) {
-      ctx.fillStyle = lot.kind === "park" ? "rgba(76,153,82,.62)" : (lot.kind === "abandoned" ? "rgba(146,77,67,.75)" : "rgba(112,127,147,.72)");
-      const w = Math.max(3, (lot.w || 18) * p.sc * 0.7), d = Math.max(3, (lot.d || lot.w || 18) * p.sc * 0.7);
-      ctx.fillRect(p.x(lot.cx) - w * 0.5, p.z(lot.cz) - d * 0.5, w, d);
-    }
   }
 
   // ============================================================
@@ -1505,6 +1627,12 @@
     hatch: function (g) { g.strokeRect(-6.4, -6.4, 12.8, 12.8); strokes(g, [[-6.4, -2.2, 6.4, -2.2], [-6.4, 2.2, 6.4, 2.2]]); },
     exit: function (g) { strokes(g, [[-7.4, -6.6, -7.4, 6.6], [-7.4, -6.6, 0, -6.6], [-7.4, 6.6, 0, 6.6]]); g.lineWidth = 2.6; strokes(g, [[-1.4, 0, 6.6, 0]]); poly(g, [8.4, 0, 3.6, -3.6, 3.6, 3.6]); },
     pin: function (g) { disc(g, 0, -1.4, 4.4, false); strokes(g, [[0, 3, 0, 8]]); },
+    // FRONTIER'S SURVEY: a board on a post is land for sale; a fenced plot is
+    // land you hold; a key is a house you can buy; a crenellated keep is a fort.
+    sign: function (g) { bars(g, [[-1.3, -1.6, 2.6, 9.6]]); rrect(g, -8, -8.4, 16, 8, 1.6); g.fill(); },
+    fence: function (g) { bars(g, [[-7.6, -6, 2.8, 13], [-1.4, -6, 2.8, 13], [4.8, -6, 2.8, 13], [-8, -3, 16, 2.2], [-8, 2.4, 16, 2.2]]); },
+    key: function (g) { g.lineWidth = 2.8; disc(g, -3.8, -3.4, 3.6, false); strokes(g, [[-1.2, -0.8, 6.6, 7], [3.4, 3.8, 1.2, 6], [5.6, 6, 3.4, 8.2]]); },
+    turret: function (g) { bars(g, [[-7, -7.4, 3.2, 3.2], [-1.6, -7.4, 3.2, 3.2], [3.8, -7.4, 3.2, 3.2], [-7, -4.6, 14, 12.4]]); g.fillStyle = "rgba(255,255,255,.7)"; bars(g, [[-1.8, 2.4, 3.6, 5.4]]); },
   };
 
   // kind → {c colour, r rank, n name, g glyph, poi: is a shop trade}
@@ -1519,6 +1647,10 @@
     sealed:    { c: "#ff5a4c", r: 93,  n: "Bridge",            g: GLYPH.barrier },
     seen:      { c: "#ff6a5a", r: 91,  n: "Last known position", g: GLYPH.eye },
     town:      { c: "#e6c069", r: 88,  n: "Settlement",        g: GLYPH.town },
+    lot:       { c: "#f0b44c", r: 86,  n: "Land for sale",     g: GLYPH.sign },
+    land:      { c: "#39ff88", r: 98,  n: "Your land",         g: GLYPH.fence },
+    estate:    { c: "#c9b89a", r: 58,  n: "House for sale",    g: GLYPH.key },
+    fort:      { c: "#9aa77a", r: 84,  n: "Fort",              g: GLYPH.turret },
     hq:        { c: "#d0d6e2", r: 80,  n: "Crew HQ",           g: GLYPH.pennant },
     // --- landmarks (rank >= LANDMARK): the fit-zoom tier ---
     hospital:  { c: "#ff5b6b", r: 82, n: "Hospital",           g: GLYPH.cross,    poi: 1 },
@@ -1665,9 +1797,8 @@
   // ============================================================
   const stats = { icons: 0, labels: 0, overlaps: 0, hoverable: 0, merged: 0, skipped: 0, furniture: 0, plate: 0, zoom: 1, mode: "" };
   let labelBoxes = [];    // permanent-label AABBs placed this frame (screen px)
-  let plateLabels = [];   // AABBs baked onto the static plates (base-projection px)
-  let plateOverlapN = 0;  // baked labels that landed on another baked label
-  let bakeMode = false;   // true while a plate is being baked
+  let words = [];         // every permanent word drawn this frame (CBZ.mapAudit().words)
+  let bakeMode = false;   // true while the ink plate is being drawn (nothing on it is pickable)
   map._picks = [];        // {x,y,r,kind,label,sub,wx,wz} for hover/tap
   map._sel = null;        // touch: the selected pick (world-anchored, survives pan/zoom)
 
@@ -1677,30 +1808,6 @@
       if (x0 < b.x1 && x1 > b.x0 && y0 < b.y1 && y1 > b.y0) return true;
     }
     return false;
-  }
-  // Fold the boxes baked onto the static plates into this frame's census,
-  // transformed through the SAME scale/offset compositePlate uses. Only labels
-  // whose transformed box actually touches the canvas count — a name baked on a
-  // landmass 4 km off the left edge is not text the player is drowning in.
-  // The boxes are only PUSHED (i.e. allowed to suppress live text) under
-  // MAP_ICONS_V2; the legacy map never collision-tested live text against baked
-  // text and must keep measuring as the thing it really is.
-  function seedPlateBoxes(p) {
-    const p0 = plates.p0;
-    if (!p0 || !plateLabels.length) return;
-    const k = p.sc / p0.sc, dx = p.left - k * p0.left, dy = p.top - k * p0.top;
-    const push = ICONS_V2();
-    let n = 0;
-    for (let i = 0; i < plateLabels.length; i++) {
-      const b = plateLabels[i];
-      const q = { x0: b.x0 * k + dx, y0: b.y0 * k + dy, x1: b.x1 * k + dx, y1: b.y1 * k + dy };
-      if (q.x1 < 0 || q.x0 > W || q.y1 < 0 || q.y0 > H) continue;
-      n++;
-      if (push) labelBoxes.push(q);
-    }
-    stats.labels += n;
-    stats.plate = n;
-    if (n) stats.overlaps += plateOverlapN;
   }
   // THE ONE PERMANENT-LABEL DRAW. Returns true if the text was actually drawn.
   //   o.size / o.weight / o.fill / o.halo — appearance
@@ -1720,10 +1827,10 @@
       // (x, y). Its box is still axis-aligned (the turn is exactly 90 deg),
       // so it declutters against every other word like any label.
       const vx0 = x - size * 0.62, vx1 = x + size * 0.62, vy0 = y - w / 2 - 2, vy1 = y + w / 2 + 2;
-      const vboxes = o.boxes || (bakeMode ? plateLabels : labelBoxes);
+      const vboxes = o.boxes || labelBoxes;
       const vhit = boxHit(vboxes, vx0, vy0, vx1, vy1);
-      if (vhit && !o.force) { stats.skipped++; return false; }
-      if (vhit) { if (bakeMode) plateOverlapN++; else stats.overlaps++; }
+      if ((vhit || chromeHit(vx0, vy0, vx1, vy1)) && !o.force) { stats.skipped++; return false; }
+      if (vhit) stats.overlaps++;
       ctx.save(); ctx.translate(x, y); ctx.rotate(-Math.PI / 2);
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       if (o.halo !== false) { ctx.lineWidth = o.haloW || 3; ctx.strokeStyle = o.haloC || "rgba(0,0,0,.72)"; ctx.strokeText(str, 0, 0); }
@@ -1732,16 +1839,16 @@
       ctx.restore();
       ctx.textBaseline = "alphabetic";
       vboxes.push({ x0: vx0, y0: vy0, x1: vx1, y1: vy1 });
-      if (!bakeMode) stats.labels++;
+      stats.labels++; words.push(str);
       return true;
     }
     const half = ctx.textAlign === "center" ? w / 2 : 0;
     const x0 = x - half - 2, x1 = x - half + w + 2;
     const y0 = y - size, y1 = y + size * (o.sub ? 1.2 : 0.28);
-    const boxes = o.boxes || (bakeMode ? plateLabels : labelBoxes);
+    const boxes = o.boxes || labelBoxes;
     const hit = boxHit(boxes, x0, y0, x1, y1);
-    if (hit && !o.force) { stats.skipped++; return false; }
-    if (hit) { if (bakeMode) plateOverlapN++; else stats.overlaps++; }
+    if ((hit || chromeHit(x0, y0, x1, y1)) && !o.force) { stats.skipped++; return false; }
+    if (hit) stats.overlaps++;
     if (o.halo !== false) {
       ctx.lineWidth = o.haloW || 3; ctx.strokeStyle = o.haloC || "rgba(0,0,0,.72)";
       ctx.strokeText(str, x, y);
@@ -1756,17 +1863,31 @@
       ctx.fillText(o.sub, x, y + size * 0.95);
     }
     boxes.push({ x0: x0, y0: y0, x1: x1, y1: y1 });
-    if (!bakeMode) stats.labels++;
+    stats.labels++; words.push(str);
     return true;
+  }
+  // inside the chart: on the canvas and out of the phone's notch and home bar
+  function inChart(x, y, pad) {
+    const u = LAY ? LAY.inset : { t: 0, b: 0, l: 0, r: 0 };
+    pad = pad || 0;
+    return x > u.l - pad && x < W - u.r + pad && y > u.t - pad && y < H - u.b + pad;
+  }
+  // a word is never lettered under a control floating over the chart
+  function chromeHit(x0, y0, x1, y1) {
+    const L = LAY && LAY.chrome;
+    if (!L) return false;
+    for (let i = 0; i < L.length; i++) { const b = L[i]; if (x1 > b.x0 && x0 < b.x1 && y1 > b.y0 && y0 < b.y1) return true; }
+    return false;
   }
   // Chart furniture (compass rose N, scale bar, WANTED banner) is NOT a place
   // label. Those four sites bump stats.furniture at the point they draw, so
   // they are counted APART and can never quietly absorb a place name.
 
   // ---- pick registry: an icon that draws also becomes hoverable -------------
-  function pickAdd(x, y, r, kind, label, sub, wx, wz) {
-    if (!label || bakeMode) return;   // a baked plate is not screen space — never pickable
-    map._picks.push({ x: x, y: y, r: r || 9, kind: kind, label: label, sub: sub || "", wx: wx, wz: wz });
+  // `go` = {x,z,label}: a DESTINATION — a tap or click on it routes there at once
+  function pickAdd(x, y, r, kind, label, sub, wx, wz, go) {
+    if (!label || bakeMode) return;   // the ink plate is not screen space — never pickable
+    map._picks.push({ x: x, y: y, r: r || 9, kind: kind, label: label, sub: sub || "", wx: wx, wz: wz, go: go || null });
     stats.hoverable++;
   }
   // Reserve the space every icon drawn so far occupies, so the place-name pass
@@ -1813,11 +1934,13 @@
     // mouse jitters and can end up covering the very thing it names. Desktop
     // sets it beside the icon; touch centres it above, so a thumb never covers
     // what it just asked about. Both flip when they would leave the canvas.
+    const u = LAY ? LAY.ui : { t: 6, b: 6, l: 6, r: 6 };
     let bx = anchored ? ax - bw / 2 : ax + 14;
     let by = anchored ? ay - bh - 16 : ay - bh - 12;
-    if (bx + bw > W - 6) bx = anchored ? W - bw - 6 : ax - bw - 14;
-    if (bx < 6) bx = 6;
-    if (by < 6) by = ay + 18;
+    if (bx + bw > W - u.r) bx = anchored ? W - u.r - bw : ax - bw - 14;
+    if (bx < u.l) bx = u.l;
+    if (by < u.t) by = ay + 18;
+    if (by + bh > H - u.b) by = Math.max(u.t, H - u.b - bh);
     ctx.fillStyle = "rgba(8,14,21,.92)";
     ctx.strokeStyle = "rgba(125,231,255,.5)"; ctx.lineWidth = 1;
     rrect(ctx, bx, by, bw, bh, 7); ctx.fill(); ctx.stroke();
@@ -1868,9 +1991,9 @@
     return {
       icons: stats.icons, labels: stats.labels, overlaps: stats.overlaps,
       hoverable: stats.hoverable, merged: stats.merged, skipped: stats.skipped,
-      furniture: stats.furniture, plateLabels: stats.plate,
+      furniture: stats.furniture, plateLabels: 0,
       kinds: Object.keys(kinds).length, mode: stats.mode, zoom: +stats.zoom.toFixed(2),
-      iconsV2: ICONS_V2(),
+      iconsV2: ICONS_V2(), words: words.slice(), frontier: frontier(),
     };
   };
   // ---- BIOME PALETTE: every island/biome region paints with a land fill + a
@@ -1903,8 +2026,8 @@
   //  islands look surveyed, not stamped), a sunlit gradient fill, an inner
   //  beach ring, a biome texture (dunes / trees / field strips / snow / the
   //  speedway's actual track ring / an airport runway), then surf + edge
-  //  strokes. All of it bakes into the static plates once per open, so the
-  //  live 12fps composite cost is unchanged.
+  //  strokes. It paints a world that has no sampled ground (no A.mapTerrain),
+  //  onto the ink plate; the sampled ground below is the map everywhere else.
   // ============================================================
   function hashStr(s) {
     let h = 2166136261;
@@ -1926,7 +2049,7 @@
       return v * 0.34;   // ≈ [-1, 1]
     };
   }
-  let coastCache = new Map();   // region → Path2D, cleared on every plate bake
+  let coastCache = new Map();   // region → Path2D, cleared on every ink re-draw
   function regionGeo(rg) {
     if (rg.kind === "circle") return { cx: rg.cx, cz: rg.cz, hx: rg.r, hz: rg.r, round: 1 };
     return {
@@ -2003,35 +2126,148 @@
     return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + (a == null ? 1 : a) + ")";
   }
 
-  // ---- REAL TERRAIN BASEMAP -----------------------------------------------
-  // Sample the exact coast field exported by continent.js and the same real
-  // ground-height oracle used by player physics.  This is a cached plate bake,
-  // so a ~3px raster costs nothing while the map is open.  Negative coast
-  // distance becomes real shallow/deep water; dry land gets biome colour, a
-  // sand edge and 20m elevation bands.  No roads, synthetic coast rectangles
-  // or backdrop terrain functions enter this map.
-  function drawTerrainBasemap(A, p) {
+  /* FULLMAP-TERRAIN:BEGIN — pure (no DOM): tools/fullmap-layout-check.mjs runs this block */
+  // THE GROUND, SAMPLED. A raster job covers one world rectangle at one
+  // resolution; terrainRows fills it a few rows at a time (the open map never
+  // stalls), and the canvas it becomes is drawn SMOOTHED at the view's scale:
+  // soft land, not a grid of 3 px squares magnified twelve times.
+  //   T.shore(x,z)   signed metres to the coast, < 0 is water
+  //   T.height(x,z)  ground height in metres
+  //   T.color(x,z,h) the world's own land cover {r,g,b} 0..1 sRGB (Frontier), or
+  //   T.cover(x,z)   a fallback cover [r,g,b] 0..255 (the biome blend field)
+  //   T.tint(x,z)    an optional wash [r,g,b,a] (Gang City's countries)
+  const TERRAIN_WATER = { coast: [96, 170, 178], shallow: [52, 128, 150], shelf: [30, 86, 114], deep: [15, 46, 74] };
+  function terrainJob(x0, z0, x1, z1, cols, rows) {
+    cols = Math.max(2, cols | 0); rows = Math.max(2, rows | 0);
+    return {
+      x0: x0, z0: z0, x1: x1, z1: z1, cols: cols, rows: rows, dx: (x1 - x0) / cols, dz: (z1 - z0) / rows,
+      row: 0, done: false, px: new Uint8ClampedArray(cols * rows * 4),
+      h: new Float32Array(cols * rows), s: new Float32Array(cols * rows), coast: null,
+    };
+  }
+  // contour interval for a sample spacing: only where the lines can be told apart
+  function terrainContour(cell) { return cell <= 7 ? 20 : cell <= 16 ? 50 : cell <= 40 ? 100 : 0; }
+  function terrainRows(job, T, until, now) {
+    const cols = job.cols, px = job.px, H0 = job.h, S0 = job.s;
+    const cell = Math.max(job.dx, job.dz), ci = terrainContour(cell);
+    const W0 = TERRAIN_WATER;
+    const mix = function (a, b, t) { return a + (b - a) * t; };
+    while (job.row < job.rows) {
+      const j = job.row++;
+      const z = job.z0 + (j + 0.5) * job.dz;
+      for (let i = 0; i < cols; i++) {
+        const k = j * cols + i, q = k * 4;
+        const x = job.x0 + (i + 0.5) * job.dx;
+        let s;
+        try { s = +T.shore(x, z); } catch (e) { s = 1; }
+        if (!Number.isFinite(s)) s = 1;
+        S0[k] = s;
+        if (s < 0) {
+          // bathymetry off the same signed coast field: pale at the beach,
+          // the shelf, then open water
+          const d = -s;
+          const t0 = Math.min(1, d / 16), t1 = Math.min(1, Math.max(0, (d - 16) / 90)), t2 = Math.min(1, Math.max(0, (d - 106) / 220));
+          let r = mix(W0.coast[0], W0.shallow[0], t0), g = mix(W0.coast[1], W0.shallow[1], t0), b = mix(W0.coast[2], W0.shallow[2], t0);
+          r = mix(r, W0.shelf[0], t1); g = mix(g, W0.shelf[1], t1); b = mix(b, W0.shelf[2], t1);
+          r = mix(r, W0.deep[0], t2); g = mix(g, W0.deep[1], t2); b = mix(b, W0.deep[2], t2);
+          H0[k] = 0;
+          px[q] = r; px[q + 1] = g; px[q + 2] = b; px[q + 3] = 255;
+          continue;
+        }
+        let h = 0;
+        try { h = Math.max(0, +T.height(x, z) || 0); } catch (e) { h = 0; }
+        H0[k] = h;
+        let r, g, b;
+        const c = T.color ? T.color(x, z, h) : null;
+        if (c) {
+          // the world's own cover, toned for a chart: a touch darker and calmer
+          // so white names over it read, never a different colour of ground
+          const l = c.r * 0.3 + c.g * 0.55 + c.b * 0.15;
+          r = (c.r + (l - c.r) * 0.16) * 232; g = (c.g + (l - c.g) * 0.16) * 232; b = (c.b + (l - c.b) * 0.16) * 232;
+        }
+        else {
+          const cv = T.cover ? T.cover(x, z) : [82, 111, 67];
+          r = cv[0]; g = cv[1]; b = cv[2];
+          if (s < 16) { const t = s / 16, e = t * t * (3 - 2 * t); r = mix(170, r, e); g = mix(156, g, e); b = mix(108, b, e); }
+          if (h > 0.5) { const t = Math.min(0.88, h / 180); r = mix(r, 224, t); g = mix(g, 230, t); b = mix(b, 232, t); }
+        }
+        // light from the north-west off the raster's own heights (one height
+        // call a sample), and a contour where a band boundary is crossed
+        const hW = i > 0 && S0[k - 1] >= 0 ? H0[k - 1] : h;
+        const hN = j > 0 && S0[k - cols] >= 0 ? H0[k - cols] : h;
+        let L = 1 - ((hW - h) / job.dx + (hN - h) / job.dz) * 0.26;
+        L = L < 0.7 ? 0.7 : (L > 1.16 ? 1.16 : L);
+        if (ci && h > 2) {
+          const band = Math.floor(h / ci);
+          if (band !== Math.floor(hW / ci) || band !== Math.floor(hN / ci)) L *= 0.9;
+        }
+        r *= L; g *= L; b *= L;
+        if (T.tint) {
+          const w = T.tint(x, z);
+          if (w) { r = mix(r, w[0], w[3]); g = mix(g, w[1], w[3]); b = mix(b, w[2], w[3]); }
+        }
+        px[q] = r; px[q + 1] = g; px[q + 2] = b; px[q + 3] = 255;
+      }
+      if (until && now && (j & 3) === 3 && now() > until) break;
+    }
+    if (job.row >= job.rows) { job.done = true; job.coast = terrainCoast(job); }
+    return job.done;
+  }
+  // The coastline as line segments (marching squares on the signed shore
+  // samples), so the map can draw it crisp over the smoothed raster.
+  function terrainCoast(job) {
+    const cols = job.cols, rows = job.rows, S0 = job.s, out = [];
+    const X = function (i) { return job.x0 + (i + 0.5) * job.dx; }, Z = function (j) { return job.z0 + (j + 0.5) * job.dz; };
+    const lerp = function (a, b) { return a / (a - b); };
+    for (let j = 0; j + 1 < rows; j++) for (let i = 0; i + 1 < cols; i++) {
+      const a = S0[j * cols + i], b = S0[j * cols + i + 1], c = S0[(j + 1) * cols + i + 1], d = S0[(j + 1) * cols + i];
+      const m = (a < 0 ? 1 : 0) | (b < 0 ? 2 : 0) | (c < 0 ? 4 : 0) | (d < 0 ? 8 : 0);
+      if (m === 0 || m === 15) continue;
+      // edge crossing points: top (a-b), right (b-c), bottom (d-c), left (a-d)
+      const pts = [];
+      if ((m & 1) !== (m >> 1 & 1)) pts.push(X(i) + lerp(a, b) * job.dx, Z(j));
+      if ((m >> 1 & 1) !== (m >> 2 & 1)) pts.push(X(i + 1), Z(j) + lerp(b, c) * job.dz);
+      if ((m >> 3 & 1) !== (m >> 2 & 1)) pts.push(X(i) + lerp(d, c) * job.dx, Z(j + 1));
+      if ((m & 1) !== (m >> 3 & 1)) pts.push(X(i), Z(j) + lerp(a, d) * job.dz);
+      if (pts.length === 4) out.push(pts[0], pts[1], pts[2], pts[3]);
+      else if (pts.length === 8) out.push(pts[0], pts[1], pts[2], pts[3], pts[4], pts[5], pts[6], pts[7]);
+    }
+    return new Float32Array(out);
+  }
+  /* FULLMAP-TERRAIN:END */
+
+  // ---- THE GROUND'S SAMPLER for this world ----------------------------------
+  // The exact coast field and ground height the world itself is built from
+  // (continent.js / frontier/world.js publish A.mapTerrain); land cover from
+  // the world's own colour when it has one (Frontier), else the biome blend
+  // field (Gang City); Gang City's nations as a faint wash.
+  function terrainSampler(A) {
     const mt = A && A.mapTerrain;
-    if (!mt || typeof mt.shoreAt !== "function") return false;
+    if (!mt || typeof mt.shoreAt !== "function") return null;
+    const height = typeof mt.heightAt === "function" ? mt.heightAt
+      : (A.groundHeightAt ? function (x, z) { return A.groundHeightAt(x, z); } : function () { return 0; });
+    const T = { shore: mt.shoreAt, height: height, color: typeof mt.colorAt === "function" ? mt.colorAt : null, cover: null, tint: null };
+    if (!T.color) T.cover = coverSampler(A);
+    if (countriesShown() && typeof CBZ.countryAtExact === "function") {
+      const nTint = Object.create(null);
+      try { for (const c of CBZ.countryList()) nTint[c.id] = hexRgb(c.color).concat([c.home ? 0.13 : 0.2]); } catch (e) {}
+      T.tint = function (x, z) {
+        let cid = null;
+        try { cid = CBZ.countryAtExact(x, z, true); } catch (e) { cid = null; }
+        return (cid && nTint[cid]) || null;
+      };
+    }
+    return T;
+  }
+  // Gang City's land cover: the world's organic biome blends (worldmap.js),
+  // or soft warped region rects where a build has none.
+  function coverSampler(A) {
     const regs = A.regions || [];
-    const STEP = 3;
-    const img = ctx.createImageData(W, H), data = img.data;
-    const x0 = Math.max(0, Math.floor(p.x(p.bounds.minX)));
-    const x1 = Math.min(W, Math.ceil(p.x(p.bounds.maxX)));
-    const y0 = Math.max(0, Math.floor(p.z(p.bounds.minZ)));
-    const y1 = Math.min(H, Math.ceil(p.z(p.bounds.maxZ)));
-    const sand = [170, 156, 108], high = [224, 230, 232];
-    const shallow = [39, 126, 143], shelf = [18, 70, 96], deep = [7, 31, 51];
     const wild = hexRgb(BIOME_FILL.wilds.fill);
     const natural = { desert: 1, forest: 1, farmland: 1, snow: 1 };
-
-    function mix(a, b, t) { return Math.round(a + (b - a) * t); }
     function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
     function smooth01(v) { v = clamp01(v); return v * v * (3 - 2 * v); }
-
-    // Position-hash value noise: deterministic, allocation-free and independent
-    // of worldgen RNG streams. It shades LAND COVER only; elevation and contour
-    // placement continue to come exclusively from A.groundHeightAt below.
+    // position-hash value noise: deterministic, allocation-free, independent of worldgen rng
     function hash2(ix, iz, salt) {
       let h = Math.imul(ix | 0, 0x1f123bb5) ^ Math.imul(iz | 0, 0x5f356495) ^ (salt | 0);
       h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
@@ -2049,22 +2285,14 @@
     function signedRegionDistance(r, x, z) {
       if (r.kind === "circle") return r.r + (r.pad || 0) - Math.hypot(x - r.cx, z - r.cz);
       const pad = r.pad || 0;
-      const minX = r.minX - pad, maxX = r.maxX + pad;
-      const minZ = r.minZ - pad, maxZ = r.maxZ + pad;
-      const ox = Math.max(minX - x, 0, x - maxX);
-      const oz = Math.max(minZ - z, 0, z - maxZ);
+      const minX = r.minX - pad, maxX = r.maxX + pad, minZ = r.minZ - pad, maxZ = r.maxZ + pad;
+      const ox = Math.max(minX - x, 0, x - maxX), oz = Math.max(minZ - z, 0, z - maxZ);
       if (ox || oz) return -Math.hypot(ox, oz);
       return Math.min(x - minX, maxX - x, z - minZ, maxZ - z);
     }
-
-    // Natural biome records are authored as rectangles for gameplay. Convert
-    // each to a soft, warped influence for cartography so no rectangular zoning
-    // plate survives on the terrain map. Facilities and settlements stay labels.
     const covers = [];
     const registeredBlends = (A && A.biomeBlends) || [];
     if (registeredBlends.length && CBZ.biomeBlendWeightAt) {
-      // Use the exact world land-cover oracle: the map and the rendered earth
-      // now share the same enlarged, irregular biome boundaries.
       for (let i = 0; i < registeredBlends.length; i++) {
         const s = registeredBlends[i];
         if (!s || !natural[s.biome]) continue;
@@ -2075,146 +2303,150 @@
       if (!r || r.underlay || isLink(r) || !natural[r.biome]) continue;
       const spanX = r.kind === "circle" ? r.r * 2 : r.maxX - r.minX;
       const spanZ = r.kind === "circle" ? r.r * 2 : r.maxZ - r.minZ;
-      covers.push({
-        r: r, biome: r.biome, rgb: hexRgb(biomePal(r.biome).fill),
-        salt: hashStr((r.name || r.biome) + "#cover"),
-        feather: Math.max(52, Math.min(118, Math.min(spanX, spanZ) * 0.14)),
-      });
+      covers.push({ r: r, biome: r.biome, rgb: hexRgb(biomePal(r.biome).fill), salt: hashStr((r.name || r.biome) + "#cover"),
+        feather: Math.max(52, Math.min(118, Math.min(spanX, spanZ) * 0.14)) });
     }
-
-    function landCoverAt(x, z) {
-      // Broad temperate variation keeps the continent from becoming a single
-      // flat green fill: greener hollows, dry scrub and loam are colour texture,
-      // not invented relief.
-      const broad = coverNoise(x, z, 330, 0x41a7);
-      const mid = coverNoise(x, z, 92, 0x73d1);
+    const out = [0, 0, 0];
+    return function (x, z) {
+      // broad temperate variation keeps the country from one flat green fill
+      const broad = coverNoise(x, z, 330, 0x41a7), mid = coverNoise(x, z, 92, 0x73d1);
       let r = wild[0] + (broad - 0.5) * 25 + (mid - 0.5) * 8;
       let g = wild[1] + (broad - 0.5) * 12 + (mid - 0.5) * 10;
       let b = wild[2] - (broad - 0.5) * 10 + (mid - 0.5) * 5;
       let sum = 0, rr = 0, gg = 0, bb = 0;
-      let forest = 0, farm = 0, desert = 0, snow = 0;
       for (let i = 0; i < covers.length; i++) {
         const c = covers[i], f = c.feather || 80;
         let w;
-        if (c.spec && CBZ.biomeBlendWeightAt) {
-          w = CBZ.biomeBlendWeightAt(c.spec, x, z);
-        } else {
-          // Legacy fallback for builds that have no world blend registry.
+        if (c.spec && CBZ.biomeBlendWeightAt) w = CBZ.biomeBlendWeightAt(c.spec, x, z);
+        else {
           const wx = (coverNoise(x, z, 230, c.salt) - 0.5) * f * 1.25;
           const wz = (coverNoise(x, z, 230, c.salt ^ 0x6d2b79f5) - 0.5) * f * 1.25;
           const edge = (coverNoise(x, z, 76, c.salt ^ 0x27d4eb2d) - 0.5) * f * 0.7;
-          const d = signedRegionDistance(c.r, x + wx, z + wz) + edge;
-          w = smooth01((d + f) / (f * 2));
+          w = smooth01((signedRegionDistance(c.r, x + wx, z + wz) + edge + f) / (f * 2));
         }
         if (w <= 0.001) continue;
-        const ww = w * w; // deep biome owns its hue; feather stays understated
+        const ww = w * w;
         sum += ww; rr += c.rgb[0] * ww; gg += c.rgb[1] * ww; bb += c.rgb[2] * ww;
-        if (c.biome === "forest") forest += ww;
-        else if (c.biome === "farmland") farm += ww;
-        else if (c.biome === "desert") desert += ww;
-        else if (c.biome === "snow") snow += ww;
       }
       if (sum > 0) {
         const t = smooth01(Math.min(1, sum));
         r += (rr / sum - r) * t; g += (gg / sum - g) * t; b += (bb / sum - b) * t;
       }
+      const grain = 0.96 + (mid - 0.5) * 0.1;
+      out[0] = r * grain; out[1] = g * grain; out[2] = b * grain;
+      return out;
+    };
+  }
 
-      // Biome-specific MICRO texture is blended by the same organic influence.
-      // It reads as canopy/field/dune/scree grain, never as a symbol or icon.
-      const denom = Math.max(1, sum);
-      const fw = Math.min(1, forest / denom), aw = Math.min(1, farm / denom);
-      const dw = Math.min(1, desert / denom), sw = Math.min(1, snow / denom);
-      const canopy = coverNoise(x, z, 34, 0x18b3);
-      const fields = 0.5 + 0.5 * Math.sin(x * 0.032 + z * 0.009 + coverNoise(x, z, 150, 0x99e1) * 2.4);
-      const dunes = 0.5 + 0.5 * Math.sin(x * 0.022 - z * 0.013 + coverNoise(x, z, 180, 0x5a17) * 3.2);
-      let grain = 0.96 + (mid - 0.5) * 0.12;
-      grain *= 1 + fw * ((canopy - 0.5) * 0.25 - 0.04);
-      grain *= 1 + aw * ((fields - 0.5) * 0.12);
-      grain *= 1 + dw * ((dunes - 0.5) * 0.1);
-      grain *= 1 + sw * ((canopy - 0.5) * 0.08);
-      return { r: r * grain, g: g * grain, b: b * grain };
-    }
-
-    // COUNTRIES: each nation's land carries a faint wash of its own flag
-    // colour (city/borders.js decides whose ground every sample is), so the
-    // terrain reads as a political map without losing its relief.
-    const nTint = Object.create(null);
-    const ownAt = typeof CBZ.countryAtExact === "function" ? CBZ.countryAtExact : null;
-    if (ownAt && CBZ.countryList) {
-      try { for (const c of CBZ.countryList()) nTint[c.id] = { rgb: hexRgb(c.color), a: c.home ? 0.13 : 0.2 }; } catch (e) {}
-    }
-    for (let py = y0; py < y1; py += STEP) {
-      const wz = p.wz(py + STEP * 0.5);
-      for (let px = x0; px < x1; px += STEP) {
-        const wx = p.wx(px + STEP * 0.5);
-        let shore;
-        try { shore = +mt.shoreAt(wx, wz); } catch (e) { shore = -1; }
-        if (!(shore >= 0)) {
-          // shoreAt is a signed distance-like field.  Its negative magnitude
-          // is therefore useful bathymetry: turquoise at the beach, blue on
-          // the shelf and dark water offshore.  This is the exact playable
-          // coast, not an invented island outline.
-          const d = Number.isFinite(shore) ? Math.max(0, -shore) : 999;
-          const t0 = Math.min(1, d / 90);
-          const t1 = Math.min(1, Math.max(0, (d - 90) / 260));
-          let r = mix(shallow[0], shelf[0], t0);
-          let g = mix(shallow[1], shelf[1], t0);
-          let b = mix(shallow[2], shelf[2], t0);
-          r = mix(r, deep[0], t1); g = mix(g, deep[1], t1); b = mix(b, deep[2], t1);
-          const waterGrain = 0.97 + coverNoise(wx, wz, 135, 0x2ad5) * 0.055;
-          r = Math.round(r * waterGrain); g = Math.round(g * waterGrain); b = Math.round(b * waterGrain);
-          // Subtle 50m depth contours make the water navigable without wave
-          // doodles or fake roads. Keep them narrow so they remain terrain.
-          if (d > 18 && d % 50 < 3.5) { r = Math.round(r * 1.12); g = Math.round(g * 1.12); b = Math.round(b * 1.12); }
-          for (let oy = 0; oy < STEP && py + oy < H; oy++) {
-            for (let ox = 0; ox < STEP && px + ox < W; ox++) {
-              const q = ((py + oy) * W + px + ox) * 4;
-              data[q] = r; data[q + 1] = g; data[q + 2] = b; data[q + 3] = 255;
-            }
-          }
-          continue;
-        }
-        const cover = landCoverAt(wx, wz);
-        let r = cover.r, g = cover.g, b = cover.b;
-        if (shore < 16) {
-          const t = smooth01(shore / 16);
-          r = mix(sand[0], r, t); g = mix(sand[1], g, t); b = mix(sand[2], b, t);
-        }
-        const h = A.groundHeightAt ? Math.max(0, +A.groundHeightAt(wx, wz) || 0) : 0;
-        if (h > 0.5) {
-          const t = Math.min(0.88, h / 180);
-          r = mix(r, high[0], t); g = mix(g, high[1], t); b = mix(b, high[2], t);
-          // Real-height hillshade (light from NW) gives the massif form between
-          // its exact 20m contours. No procedural/backdrop height enters here.
-          const eps = 12;
-          const hW = Math.max(0, +A.groundHeightAt(wx - eps, wz) || 0);
-          const hE = Math.max(0, +A.groundHeightAt(wx + eps, wz) || 0);
-          const hN = Math.max(0, +A.groundHeightAt(wx, wz - eps) || 0);
-          const hS = Math.max(0, +A.groundHeightAt(wx, wz + eps) || 0);
-          let k = Math.max(0.72, Math.min(1.2, 0.98 + (hW - hE + hS - hN) * 0.008));
-          const rem = h % 20, contour = Math.min(rem, 20 - rem);
-          if (contour < 2.4) k *= 0.72;
-          r = Math.max(0, Math.min(255, Math.round(r * k)));
-          g = Math.max(0, Math.min(255, Math.round(g * k)));
-          b = Math.max(0, Math.min(255, Math.round(b * k)));
-        }
-        if (ownAt) {
-          let cid = null;
-          try { cid = ownAt(wx, wz, true); } catch (e) { cid = null; }
-          const T = cid && nTint[cid];
-          if (T) { r = mix(r, T.rgb[0], T.a); g = mix(g, T.rgb[1], T.a); b = mix(b, T.rgb[2], T.a); }
-        }
-        for (let oy = 0; oy < STEP && py + oy < H; oy++) {
-          for (let ox = 0; ox < STEP && px + ox < W; ox++) {
-            const q = ((py + oy) * W + px + ox) * 4;
-            data[q] = r; data[q + 1] = g; data[q + 2] = b; data[q + 3] = 255;
-          }
-        }
-      }
-    }
-    ctx.putImageData(img, 0, 0);
+  // ---- THE GROUND, CACHED --------------------------------------------------
+  // Per arena: a coarse world pass (drawn at once on the first open), the
+  // full world pass and, zoomed in, the view sharpened once it settles. The
+  // world passes are kept for the session (the ground does not move); a
+  // pump works the queue a few milliseconds a frame while the map is open.
+  const TERR = { A: null, key: "", T: null, coarse: null, world: null, detail: null, queue: [], raf: 0 };
+  function terrainCanvas(job) {
+    const c = document.createElement("canvas");
+    c.width = job.cols; c.height = job.rows;
+    const g = c.getContext("2d");
+    const img = g.createImageData(job.cols, job.rows);
+    img.data.set(job.px);
+    g.putImageData(img, 0, 0);
+    job.cv = c;
+    job.px = null; job.h = null;   // the canvas is the picture now; the shore grid stays for the coast
+    return job;
+  }
+  function terrainKey(A) {
+    return (A.mapTerrain ? "t" : "-") + ":" + (countriesShown() && CBZ.countryVersion ? CBZ.countryVersion() : 0);
+  }
+  function terrainReady(A, b) {
+    const key = terrainKey(A);
+    if (TERR.A === A && TERR.key === key && TERR.T) return true;
+    TERR.A = A; TERR.key = key; TERR.T = terrainSampler(A);
+    TERR.coarse = TERR.world = TERR.detail = null; TERR.queue.length = 0;
+    if (!TERR.T) return false;
+    // past the chart's edge by enough open sea that the shelf never meets the
+    // raster's border, so zoomed out the water runs on into the flat deep fill
+    const mg = 700, x0 = b.minX - mg, x1 = b.maxX + mg, z0 = b.minZ - mg, z1 = b.maxZ + mg;
+    const sw = x1 - x0, sh = z1 - z0, big = Math.max(sw, sh);
+    const fit = function (n) { return [Math.max(8, Math.round(n * sw / big)), Math.max(8, Math.round(n * sh / big))]; };
+    const c0 = fit(120), c1 = fit(PHONE ? 400 : 760);
+    // the coarse pass now (a few thousand samples), the full world queued
+    TERR.coarse = terrainJob(x0, z0, x1, z1, c0[0], c0[1]);
+    terrainRows(TERR.coarse, TERR.T);
+    terrainCanvas(TERR.coarse);
+    TERR.world = terrainJob(x0, z0, x1, z1, c1[0], c1[1]);
+    TERR.queue.push(TERR.world);
     return true;
   }
+  // the sharpened view: asked for once the view has held still, at ~2.6 px a
+  // sample over the view and a margin round it, when the world pass is soft here
+  function terrainWantDetail(p) {
+    const base = TERR.world && TERR.world.done ? TERR.world : TERR.coarse;
+    if (!base || !TERR.T) return;
+    if (base.dx * p.sc <= 2.4) { TERR.detail = null; return; }       // the world pass is sharp enough here
+    const step = PHONE ? 3.6 : 2.6;
+    // a pass (done or under way) that covers this view at about this sharpness will do
+    const fits = function (J) {
+      if (!J) return false;
+      const cell = J.dx * p.sc;
+      return J.x0 <= p.wx(0) && J.x1 >= p.wx(W) && J.z0 <= p.wz(0) && J.z1 >= p.wz(H) && cell >= step * 0.7 && cell <= step * 1.6;
+    };
+    if (fits(TERR.pending) || (!TERR.pending && fits(TERR.detail))) return;
+    const m = 0.22, vx0 = p.wx(-W * m), vx1 = p.wx(W * (1 + m)), vz0 = p.wz(-H * m), vz1 = p.wz(H * (1 + m));
+    const cols = Math.round(W * (1 + 2 * m) / step), rows = Math.round(H * (1 + 2 * m) / step);
+    const job = terrainJob(vx0, vz0, vx1, vz1, cols, rows);
+    job.detail = true;
+    for (let i = TERR.queue.length - 1; i >= 0; i--) if (TERR.queue[i].detail) TERR.queue.splice(i, 1);
+    TERR.queue.unshift(job);   // the view you are looking at first
+    TERR.pending = job;
+    TERR.jobs = (TERR.jobs || 0) + 1;
+    terrainPump();
+  }
+  function terrainPump() {
+    if (TERR.raf || !TERR.queue.length) return;
+    const tick = function () {
+      TERR.raf = 0;
+      if (!map.active || !TERR.queue.length) return;
+      const now = function () { return performance.now(); };
+      const until = now() + (PHONE ? 6 : 9);
+      while (TERR.queue.length && now() < until) {
+        const job = TERR.queue[0];
+        let done = false;
+        try { done = terrainRows(job, TERR.T, until, now); } catch (e) { done = true; job.failed = true; }
+        if (!done) break;
+        TERR.queue.shift();
+        if (!job.failed) {
+          terrainCanvas(job);
+          if (job.detail) { if (TERR.pending === job) { TERR.detail = job; TERR.pending = null; } }
+          ink.key = "";   // the coastline ink reads the newest pass
+          map._terrainTick = (map._terrainTick || 0) + 1;
+        }
+      }
+      if (TERR.queue.length) TERR.raf = requestAnimationFrame(tick);
+    };
+    TERR.raf = requestAnimationFrame(tick);
+  }
+  // the ground for this view: the best finished passes, drawn smoothed
+  function drawTerrain(p) {
+    const k = p.sc;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = "high";
+    const put = function (job) {
+      if (!job || !job.cv) return;
+      ctx.drawImage(job.cv, p.x(job.x0), p.z(job.z0), (job.x1 - job.x0) * k, (job.z1 - job.z0) * k);
+    };
+    put(TERR.world && TERR.world.cv ? TERR.world : TERR.coarse);
+    if (TERR.detail && TERR.detail.cv) put(TERR.detail);
+    ctx.restore();
+  }
+  // the sharpest finished pass that covers the view (its coastline is the one inked)
+  function terrainBest(p) {
+    const D = TERR.detail;
+    if (D && D.cv && D.x0 <= p.wx(0) && D.x1 >= p.wx(W) && D.z0 <= p.wz(0) && D.z1 >= p.wz(H)) return D;
+    return TERR.world && TERR.world.cv ? TERR.world : TERR.coarse;
+  }
+
   // pass 1 (UNDER): shadow + shallow-water halo for every landmass FIRST, so
   // no island's glow smears over a neighbour's finished land.
   function paintLandUnder(rg, p) {
@@ -2344,7 +2576,7 @@
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
   }
   function drawCompassRose() {
-    const cx = W - 46, cy = 48, r = 24;
+    const cx = LAY ? LAY.compass.x : W - 46, cy = LAY ? LAY.compass.y : 48, r = LAY ? LAY.compass.r : 24;
     ctx.save();
     ctx.strokeStyle = "rgba(223,240,255,.35)"; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
@@ -2365,7 +2597,7 @@
   function drawScaleBar(p) {
     let m = 100;
     for (const cand of [25, 50, 100, 200, 400, 800, 1600, 3200, 6400, 12800]) { m = cand; if (cand * p.sc >= 70) break; }
-    const px = m * p.sc, x0 = 22, y0 = H - 24, seg = px / 4;
+    const px = m * p.sc, x0 = (LAY ? LAY.scale.x : W - 22) - px - 42, y0 = LAY ? LAY.scale.y : H - 24, seg = px / 4;
     ctx.save();
     ctx.fillStyle = "rgba(8,16,24,.55)";
     ctx.fillRect(x0 - 8, y0 - 18, px + 50, 30);
@@ -2542,7 +2774,7 @@
   function drawPois(lots, p) {
     for (const lot of lots || []) { const info = poiInfo(lot); if (info) drawPoi(lot.cx, lot.cz, p, info.color, info.label, info.key); }
   }
-  // glyph-only POIs for the static plate (labels are drawn dynamically + decluttered)
+  // glyph-only POIs (the legacy MAP_V2 = false chart; labels are decluttered apart)
   function drawPoiGlyphs(lots, p) {
     for (const lot of lots || []) { const info = poiInfo(lot); if (info) drawPoi(lot.cx, lot.cz, p, info.color, "", info.key); }
   }
@@ -2564,7 +2796,7 @@
   // places never yield.
   const MERGE_PX = 20, DROP_PX = 15;
   function drawCityPoisLive(p, A) {
-    const zoomAll = map.view.z >= 1.8;   // zoomed in ⇒ reveal ordinary shops too
+    const zoomAll = p.sc >= 0.22;   // zoomed in ⇒ reveal ordinary shops too
     const cands = [];
     const collect = (lots) => {
       for (const lot of lots || []) {
@@ -2709,8 +2941,8 @@
   // top of the lot ink — per STORE, not per district, so the conquest reads
   // at street grain: extort a counter and ITS square flips on this map, in
   // whichever city the store stands (racket state spans every settlement's
-  // lots, unlike the mainland-only zone grid above). Drawn after plates.lots
-  // so the badge sits on the building, hover-labelled through pickAdd like
+  // lots, unlike the mainland-only zone grid above). Drawn over the ink's
+  // buildings so the badge sits on the building, hover-labelled through pickAdd like
   // every other live glyph. O(protected stores), range-culled.
   function drawStoreControl(p) {
     if (!CBZ.cityRacketStores) return;
@@ -2845,78 +3077,164 @@
     }
   }
 
-  // ---- STATIC CITY PLATES --------------------------------------------------
-  // The city map splits into what NEVER changes while it's open (districts,
-  // roads, lots, shop labels, climb points, board ticks) and what does (turf,
-  // actors, heat). The static layers render ONCE per open onto three offscreen
-  // plates that composite as single drawImage calls — the 12fps redraw loop
-  // stops re-stroking hundreds of rects/labels, so the cost stays flat no
-  // matter how much detail the plates carry. THREE plates (not one) because
-  // dynamic ink is sandwiched between them: turf paint goes UNDER the lots,
-  // actor dots stay UNDER the labels.
-  const plates = { base: document.createElement("canvas"), lots: document.createElement("canvas"), marks: document.createElement("canvas"), a: null, p0: null };
-  // the plates hold pixels only while the map is open (7 MB of canvas a
-  // phone never needs while driving): sized in buildCityPlates, given back in close()
-  for (const k of ["base", "lots", "marks"]) { plates[k].width = 1; plates[k].height = 1; }
-  function releasePlates() { for (const k of ["base", "lots", "marks"]) { plates[k].width = 1; plates[k].height = 1; } plates.a = null; }
+  // ---- THE INK ---------------------------------------------------------------
+  // Roads, the coastline and every building that exists, as vector ink at the
+  // device's pixel ratio for the SETTLED view. It is drawn again once the view
+  // has held still for a moment and moved with the gesture in between (one
+  // drawImage), so a pinch never pays for re-drawing thousands of buildings,
+  // and a settled view is never a magnified blur of an old one.
+  const ink = { cv: document.createElement("canvas"), key: "", p: null };
+  ink.cv.width = 1; ink.cv.height = 1;
+  const INK_SETTLE_MS = 140;
+  let viewKey = "", viewMovedAt = 0;
+  function releaseInk() {
+    ink.cv.width = 1; ink.cv.height = 1; ink.key = ""; ink.p = null;
+    TERR.detail = null; TERR.pending = null;
+    for (let i = TERR.queue.length - 1; i >= 0; i--) if (TERR.queue[i].detail) TERR.queue.splice(i, 1);
+  }
   function onPlate(c, fn) {
     const main = ctx; ctx = c.getContext("2d");
-    ctx.clearRect(0, 0, W, H);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.setTransform(S, 0, 0, S, 0, 0);
     bakeMode = true;
     try { fn(); } finally { ctx = main; bakeMode = false; }
   }
-  function buildCityPlates(p, A) {
-    for (const k of ["base", "lots", "marks"]) if (plates[k].width !== W || plates[k].height !== H) { plates[k].width = W; plates[k].height = H; }
-    plates.a = A;
-    plates.p0 = p;   // remember the base projection the plates were baked at
-    plateLabels = []; plateOverlapN = 0;   // the bake owns its own label boxes (base-projection px)
-    coastCache = new Map();   // fresh organic coastlines for this bake
-    // the mainland + commerce annex join the same land pipeline as the islands,
-    // so every landmass shares one visual language (shadow/beach/texture/surf).
-    const mainRg = { kind: "rect", minX: A.minX, maxX: A.maxX, minZ: A.minZ, maxZ: A.maxZ, name: "Port Vance", biome: "city" };
-    const annexRg = A.annex ? { kind: "circle", cx: A.annex.cx, cz: A.annex.cz, r: A.annex.radius, name: "Commerce Annex", biome: "commerce" } : null;
-    onPlate(plates.base, function () {
-      // Primary path: exact coast + real elevation.  The fallback exists only
-      // for modes/builds without continent.js; it excludes underlay registry
-      // bands because those are bookkeeping rectangles, not geography.
-      if (!drawTerrainBasemap(A, p)) {
-        const landRegions = (A.regions || []).filter(function (r) { return !isLink(r) && !r.underlay; });
-        for (const rg of landRegions) paintLandUnder(rg, p);
-        paintLandUnder(mainRg, p);
-        if (annexRg) paintLandUnder(annexRg, p);
-        for (const rg of landRegions) paintLandTop(rg, p, rg.biome);
-        paintLandTop(mainRg, p, "city");
-        if (annexRg) paintLandTop(annexRg, p, "commerce");
+  function worldVersion(A) {
+    const sh = (A.root && A.root.userData && A.root.userData.shells) || [];
+    let nb = 0;
+    try { nb = ((CBZ.metroBuiltRecords && CBZ.metroBuiltRecords()) || []).length; } catch (e) { nb = 0; }
+    return sh.length + "/" + nb + "/" + (A.roads || []).length + "/" + (map._terrainTick || 0) + "/" + (TERR.T ? 1 : 0);
+  }
+  function inkLayer(p, A) {
+    const vk = p.sc.toFixed(5) + "," + p.left.toFixed(1) + "," + p.top.toFixed(1) + "," + W + "x" + H + "@" + S;
+    const now = performance.now();
+    if (vk !== viewKey) { viewKey = vk; viewMovedAt = now; }
+    const want = vk + "|" + worldVersion(A);
+    const settled = now - viewMovedAt >= INK_SETTLE_MS && !drag && !tGesture;
+    if (want !== ink.key && (settled || !ink.key || !ink.p)) {
+      if (ink.cv.width !== cv.width || ink.cv.height !== cv.height) { ink.cv.width = cv.width; ink.cv.height = cv.height; }
+      onPlate(ink.cv, function () { drawInk(p, A); });
+      ink.key = want; ink.p = p;
+    }
+    if (settled && TERR.T) terrainWantDetail(p);
+    if (!ink.p) return;
+    // the settled ink under the live view: one scale and shift (none once settled)
+    const p0 = ink.p, k = p.sc / p0.sc;
+    ctx.save();
+    ctx.setTransform(S * k, 0, 0, S * k, S * (p.left - k * p0.left), S * (p.top - k * p0.top));
+    ctx.drawImage(ink.cv, 0, 0, ink.cv.width / S, ink.cv.height / S);
+    ctx.restore();
+    // re-drawn as soon as the view holds still (the 12 Hz loop is not waited for)
+    if (want !== ink.key && !map._inkT) map._inkT = setTimeout(function () { map._inkT = 0; if (map.active) draw(); }, INK_SETTLE_MS + 10);
+  }
+  function drawInk(p, A) {
+    const box = viewBox(p);
+    // land from the region shapes, for a world with no sampled ground (a build
+    // without continent.js / frontier/world.js)
+    if (!TERR.T) {
+      coastCache = new Map();
+      const landRegions = (A.regions || []).filter(function (r) { return !isLink(r) && !r.underlay; });
+      const mainRg = { kind: "rect", minX: A.minX, maxX: A.maxX, minZ: A.minZ, maxZ: A.maxZ, name: "Downtown", biome: "city" };
+      const annexRg = A.annex ? { kind: "circle", cx: A.annex.cx, cz: A.annex.cz, r: A.annex.radius, name: "Commerce Annex", biome: "commerce" } : null;
+      for (const rg of landRegions) paintLandUnder(rg, p);
+      paintLandUnder(mainRg, p);
+      if (annexRg) paintLandUnder(annexRg, p);
+      for (const rg of landRegions) paintLandTop(rg, p, rg.biome);
+      paintLandTop(mainRg, p, "city");
+      if (annexRg) paintLandTop(annexRg, p, "commerce");
+    }
+    drawCoastline(p, box);
+    if (!frontier()) drawMetroGround(p, box);   // Gang City's planned cities: river, parks, streets
+    drawParks(A, p, box);
+    drawBuildings(A, p, box);
+    drawArenaRoads(A, p, box);
+  }
+  // the coast, crisp over the smoothed ground: the sharpest pass's contour
+  function drawCoastline(p, box) {
+    const job = terrainBest(p), seg = job && job.coast;
+    if (!seg || !seg.length) return;
+    const m = 40;
+    ctx.save();
+    ctx.beginPath();
+    for (let i = 0; i < seg.length; i += 4) {
+      const ax = seg[i], az = seg[i + 1], bx = seg[i + 2], bz = seg[i + 3];
+      if ((ax < box.x0 - m && bx < box.x0 - m) || (ax > box.x1 + m && bx > box.x1 + m) ||
+          (az < box.z0 - m && bz < box.z0 - m) || (az > box.z1 + m && bz > box.z1 + m)) continue;
+      ctx.moveTo(p.x(ax), p.z(az)); ctx.lineTo(p.x(bx), p.z(bz));
+    }
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "rgba(8,30,44,.35)"; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.strokeStyle = "rgba(238,246,250,.62)"; ctx.lineWidth = 1; ctx.stroke();
+    ctx.restore();
+  }
+  function arenaLots(A) {
+    return A.annex && A.annex.lots && A.annex.lots.length ? (A.lots || []).concat(A.annex.lots) : (A.lots || []);
+  }
+  function drawParks(A, p, box) {
+    if (p.sc < 0.05) return;
+    ctx.fillStyle = "rgba(86,160,88,.55)";
+    for (const lot of arenaLots(A)) {
+      if (!lot || lot.kind !== "park" || lot.demolished) continue;
+      const w = (lot.w || 18), d = (lot.d || lot.w || 18);
+      if (lot.cx + w / 2 < box.x0 || lot.cx - w / 2 > box.x1 || lot.cz + d / 2 < box.z0 || lot.cz - d / 2 > box.z1) continue;
+      ctx.fillRect(p.x(lot.cx - w / 2), p.z(lot.cz - d / 2), Math.max(1, w * p.sc), Math.max(1, d * p.sc));
+    }
+  }
+  /* EVERY BUILDING THAT EXISTS, from the world's own records, never a list
+     kept here: each shell cityMakeBuilding has made (root.userData.shells,
+     so a cabin raised on your lot a minute ago is on it), the far plan's
+     record of every building including those a streamed boot has not built
+     yet (CBZ.metroBuiltRecords), and Gang City's planned-city fabric. One
+     footprint per 4 m spot; a demolished, collapsed or parked one is not
+     drawn. Under a pixel a building is not drawn at all: the towns carry it. */
+  const BLDG_MIN_SC = 0.06;
+  function drawBuildings(A, p, box) {
+    if (p.sc < BLDG_MIN_SC) return;
+    const seen = new Set();
+    const m = 30;
+    ctx.beginPath();
+    const put = function (x, z, w, d, rot) {
+      if (!(w > 1 && d > 1) || !Number.isFinite(x) || !Number.isFinite(z)) return;
+      if (x + m < box.x0 || x - m > box.x1 || z + m < box.z0 || z - m > box.z1) return;
+      const k = Math.round(x / 4) * 131071 + Math.round(z / 4);
+      if (seen.has(k)) return;
+      seen.add(k);
+      const pw = Math.max(1.2, w * p.sc), pd = Math.max(1.2, d * p.sc), cx = p.x(x), cy = p.z(z);
+      if (!rot || Math.abs(Math.sin(rot * 2)) < 0.02 || pw < 3) {
+        const turned = rot && Math.abs(Math.sin(rot)) > 0.7;
+        const a = turned ? pd : pw, b = turned ? pw : pd;
+        ctx.rect(cx - a / 2, cy - b / 2, a, b);
+        return;
       }
-      // District names used to collapse into an unreadable knot underneath
-      // PORT VANCE at the geographic fit. The named city is the correct scale
-      // for this terrain map; block-level identity remains in the live world.
-      // ---- METROPOLIS TITLE: the mainland city is a named place too, equal to
-      //      the islands. A large faint banner sits just above the district grid.
-      if (!ICONS_V2()) drawCityTitle(p, A);
-      drawMetroGround(p, null);          // the planned cities' streets, parks, river
-    });
-    onPlate(plates.lots, function () {
-      drawLots(A.lots, p);
-      if (A.annex) drawLots(A.annex.lots, p);
-      drawMetroBuildings(p, null);       // ...and their building footprints
-    });
-    onPlate(plates.marks, function () {
-      const settlementNames = settlementNameSet();
-      // POI DIAMONDS only (no text) — labels are a dynamic, decluttered pass in
-      // drawCity so they don't pile into unreadable mush at the fit zoom.
-      // MAP_V2: fixed-size glyphs (POI icons, climb marks, board ticks) are NOT
-      // baked here — the plate is composited at up to 12x zoom, which used to
-      // balloon roof-lift ▲ to ~66px. They draw LIVE in drawCity instead; only
-      // the region NAMES (which size to region width) stay on the plate.
-      if (!MAP_V2()) {
-        drawPoiGlyphs(A.lots, p);
-        if (A.annex) drawPoiGlyphs(A.annex.lots, p);
-      }
-      if (!ICONS_V2()) drawRegionNames(p, A, settlementNames);
-      drawWaterNames(p, A);
-      if (!MAP_V2()) { drawClimbMarks(p, A); drawBoardTicks(p); }
-    });
+      // a turned shell (three.js rotation.y: local (lx,lz) -> (lx c + lz s, -lx s + lz c))
+      const c = Math.cos(rot), s = Math.sin(rot), hw = pw / 2, hd = pd / 2;
+      ctx.moveTo(cx + (-hw * c + -hd * s), cy + (hw * s + -hd * c));
+      ctx.lineTo(cx + (hw * c + -hd * s), cy + (-hw * s + -hd * c));
+      ctx.lineTo(cx + (hw * c + hd * s), cy + (-hw * s + hd * c));
+      ctx.lineTo(cx + (-hw * c + hd * s), cy + (hw * s + hd * c));
+      ctx.closePath();
+    };
+    const shells = (A.root && A.root.userData && A.root.userData.shells) || [];
+    for (let i = shells.length - 1; i >= 0; i--) {
+      const b = shells[i];
+      if (!b || b.park) continue;
+      const g = b.group;
+      if (g && (g._cbzCutShell || (g.userData && g.userData.demolished))) continue;
+      put(b.ox, b.oz, +b.w, +b.d, g && g.rotation ? g.rotation.y : 0);
+    }
+    let recs = [];
+    try { recs = (CBZ.metroBuiltRecords && CBZ.metroBuiltRecords()) || []; } catch (e) { recs = []; }
+    for (let i = 0; i < recs.length; i++) {
+      const r = recs[i];
+      if (!r || r.gone || r.held) continue;
+      if ((r.grp && r.grp._cbzCutShell) || (r.lot && r.lot.demolished)) continue;
+      put(r.x, r.z, +r.w, +r.d, 0);
+    }
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(14,18,24,.72)"; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = "rgba(214,209,198,.96)"; ctx.fill();
+    if (!frontier()) drawMetroBuildings(p, box);
   }
 
   // A mini-city registers BOTH a terrain region and a settlement; this is the
@@ -2990,7 +3308,7 @@
         size: 11, fill: "rgba(150,215,240,.88)", haloC: "rgba(0,20,35,.75)",
       });
     }
-    drawGeographyNames(p);
+    if (!frontier()) drawGeographyNames(p);   // Gang City's seas, gulf and capes (world/worldplan.js)
   }
   /* ---- THE COUNTRY'S OWN NAMES ------------------------------------------
      The seas, the gulf and the bays, the range and its passes, the capes:
@@ -3054,10 +3372,10 @@
   }
   function drawRoadNames(p) {
     if (!ICONS_V2()) return;
-    const zm = map.view.z;
-    if (zm < 1.25) return;                         // the world fit is for places
+    const zm = p.sc;
+    if (zm < 0.09) return;                         // the world fit is for places
     const runs = roadNameRuns();
-    const tiers = [runs.filter(function (r) { return r.major; }), zm >= 1.9 ? runs.filter(function (r) { return !r.major; }) : []];
+    const tiers = [runs.filter(function (r) { return r.major; }), zm >= 0.14 ? runs.filter(function (r) { return !r.major; }) : []];
     for (const tier of tiers) {
       // each road's visible straight stretches, longest first
       const cand = [];
@@ -3109,13 +3427,21 @@
     }
   }
 
+  // FRONTIER letters only its own broad country here (the range, the desert,
+  // the meadow, the isles): its towns and landmarks are named by drawFrontier
+  // and the reused builders' sites (a fort, a precinct) are not geography.
+  const NATURAL = { snow: 1, desert: 1, forest: 1, farmland: 1, beach: 1, wilds: 1, tundra: 1, swamp: 1, jungle: 1 };
   function drawRegionNames(p, A, settlementNames) {
     const cand = [];
     const seen = new Set();
+    const FR = frontier();
+    const towns = FR ? (CBZ.frontier.towns || []) : null;
+    const townKeys = FR ? new Set(towns.map(function (t) { return String(t.name || "").toLowerCase().replace(/[^a-z0-9]+/g, ""); })) : null;
     for (const rg of A.regions || []) {
       const name = placeLabel(rg); if (!name) continue;
       const key = String(name).toLowerCase().replace(/[^a-z0-9]+/g, "");
       if (seen.has(key)) continue;
+      if (FR && (!NATURAL[rg.biome] || townKeys.has(key) || towns.some(function (t) { return t.region === rg; }))) continue;
       seen.add(key);
       // Mini-city builders register both a terrain region and a settlement.
       // Let the collision-aware settlement layer draw that city once.
@@ -3134,13 +3460,15 @@
         if (q.wpx < 46) continue;                                        // too small on screen to carry a name
         if (q.nx < -70 || q.nx > W + 70 || q.ny < -40 || q.ny > H + 40) continue;
       }
-      if ("letterSpacing" in ctx) ctx.letterSpacing = "1.5px";   // cartographic tracking (no-op on old canvas)
-      mapLabel(q.name, q.nx, q.ny, {
-        size: size, fill: "rgba(228,238,250,.92)", haloC: "rgba(0,0,0,.55)",
+      if (FR && (q.wpx < 120 || !inChart(q.nx, q.ny, 0))) continue;   // broad country, named only where it is broad
+      if ("letterSpacing" in ctx) ctx.letterSpacing = FR ? "3px" : "1.5px";   // cartographic tracking (no-op on old canvas)
+      mapLabel(FR ? q.name.toUpperCase() : q.name, q.nx, q.ny, {
+        size: FR ? Math.min(13, size) : size, weight: FR ? 600 : 700,
+        fill: FR ? "rgba(240,244,236,.62)" : "rgba(228,238,250,.92)", haloC: FR ? "rgba(0,0,0,.35)" : "rgba(0,0,0,.55)",
         force: !ICONS_V2(),   // legacy behaviour: baked names never collision-tested
         // Subtitles are useful only after zooming in. At the world fit they
         // duplicated the legend and turned geography into paragraphs.
-        sub: (q.rg.subtitle && map.view.z >= 1.65) ? q.rg.subtitle : null,
+        sub: (q.rg.subtitle && !FR && p.sc >= 0.12) ? q.rg.subtitle : null,
         subFill: "rgba(205,218,232,.5)",
       });
       if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
@@ -3160,7 +3488,7 @@
   // before-state honestly instead of the fix being marked by its own homework.
   function drawCityLabels(p, A) {
     const cur = map._cursor;   // {x,y} canvas px, or null
-    const zoomShow = map.view.z >= 1.8;
+    const zoomShow = p.sc >= 0.22;
     const cands = [];
     const collect = (lots) => {
       for (const lot of lots || []) {
@@ -3194,28 +3522,165 @@
     }
   }
 
-  // composite a static plate (baked at plates.p0) under the CURRENT pan/zoom by
-  // rescaling/translating it once — far cheaper than re-baking on every zoom.
-  function compositePlate(plate, p) {
-    const p0 = plates.p0; if (!p0) { ctx.drawImage(plate, 0, 0); return; }
-    const k = p.sc / p0.sc;
-    ctx.save();
-    ctx.setTransform(k, 0, 0, k, p.left - k * p0.left, p.top - k * p0.top);
-    ctx.drawImage(plate, 0, 0);
-    ctx.restore();   // setTransform back to identity
+  // ---- FRONTIER: its towns, survey lots, landmarks and homes ----------------
+  // From Frontier's own list of where you can go (frontier/life.js
+  // F.destinations(): [{x,z,label,kind:"town"|"lot"|"landmark"|"home",owned,built}])
+  // when it has one, else from the survey records that list is made of. Each
+  // is a DESTINATION: a tap or click on it routes there (tapAt).
+  function frontierDests() {
+    const F = CBZ.frontier;
+    if (!F) return [];
+    const out = [];
+    const homeOwned = function (l) {
+      if (!l) return false;
+      try { if (CBZ.cityOwnsLot && CBZ.cityOwnsLot(l)) return true; } catch (e) {}
+      return !!(l.building && l.building.home && l.building.home.owned);
+    };
+    let list = null;
+    if (typeof F.destinations === "function") { try { list = F.destinations(); } catch (e) { list = null; } }
+    if (Array.isArray(list)) {
+      let homes = null;
+      for (const d of list) {
+        if (!d || !Number.isFinite(d.x) || !Number.isFinite(d.z) || !d.label) continue;
+        const e = { x: d.x, z: d.z, gx: d.x, gz: d.z, label: String(d.label), kind: d.kind, owned: !!d.owned, built: d.built || null };
+        if (e.kind === "home" && !e.owned) {
+          if (!homes) { homes = new Map(); for (const l of F.homes || []) if (l && l.building) homes.set(l.building.name, l); }
+          e.owned = homeOwned(homes.get(e.label));
+        }
+        out.push(e);
+      }
+      return out;
+    }
+    for (const t of F.towns || []) if (t && Number.isFinite(t.x) && t.name) out.push({ x: t.x, z: t.z, gx: t.x, gz: t.z, label: t.name, kind: "town" });
+    if (F.level == null || F.level >= 3) {
+      const Z = CBZ.cityZillow;
+      for (const pl of F.plots || []) {
+        if (!pl || !Number.isFinite(pl.x)) continue;
+        const sd = pl.side | 0;
+        let owned = false;
+        try { owned = !!(Z && Z.isOwned && Z.isOwned(pl.id)); } catch (e) { owned = false; }
+        // a lot routes to its frontage (the survey sign), not the middle of the lot
+        out.push({ x: pl.x, z: pl.z, gx: pl.x + [0, 0, -23, 23][sd], gz: pl.z + [-23, 23, 0, 0][sd], label: pl.label, kind: "lot",
+          owned: owned, built: pl.building ? (pl.building.name || "Built") : null, price: pl.price });
+      }
+      for (const l of F.homes || []) {
+        const b = l && l.building; if (!b) continue;
+        const door = b.door;
+        out.push({ x: l.cx, z: l.cz, gx: door ? door.x : l.cx, gz: door ? door.z : l.cz, label: b.name || "Home", kind: "home",
+          owned: homeOwned(l), price: b.home && b.home.price });
+      }
+    }
+    if (F.level == null || F.level >= 5) out.push({ x: -2920, z: -2350, gx: -2920, gz: -2350, label: "Fort Brandt", kind: "landmark" });
+    if (F.level == null || F.level >= 6) for (const site of CBZ.govComplexes || []) {
+      if (site && Number.isFinite(site.cx)) out.push({ x: site.cx, z: site.cz, gx: site.cx, gz: site.cz, label: (site.def && site.def.name) || "Government", kind: "landmark" });
+    }
+    return out;
+  }
+  // the destination nearest a world point, within r metres (nearLabel's snap)
+  function frontierNear(x, z, r) {
+    let best = null, bd = r;
+    for (const d of frontierDests()) {
+      const dd = Math.min(Math.hypot(d.x - x, d.z - z), Math.hypot(d.gx - x, d.gz - z));
+      if (dd < bd) { bd = dd; best = d; }
+    }
+    return best;
+  }
+  function frontierIcon(d) {
+    if (d.kind === "town") return "town";
+    if (d.kind === "lot") return d.owned ? "land" : "lot";
+    if (d.kind === "home") return d.owned ? "home" : "estate";
+    return /fort|brandt|armory|base\b/i.test(d.label) ? "fort" : "cityhall";
+  }
+  function frontierSub(d) {
+    const money = function (n) { return n > 0 ? " · $" + Math.round(n).toLocaleString("en-US") : ""; };
+    if (d.kind === "town") return "Town";
+    if (d.kind === "lot") return d.owned ? (d.built ? String(d.built) : "Your land") : "Land for sale" + money(d.price);
+    if (d.kind === "home") return d.owned ? "Your home" : "House for sale" + money(d.price);
+    return "Landmark";
+  }
+  // a place name tried above, below, right and left of its icon: the first
+  // spot clear of every word and symbol already on the chart wins
+  function labelAround(str, x, y, r, o) {
+    const size = o.size || 11;
+    ctx.font = (o.weight || 700) + " " + size.toFixed(1) + "px Fredoka, sans-serif";
+    const w = ctx.measureText(str).width;
+    const spots = [[x, y - r - 4], [x, y + r + 3 + size * 0.78], [x + r + 5 + w / 2, y + size * 0.36], [x - r - 5 - w / 2, y + size * 0.36]];
+    for (let i = 0; i < spots.length; i++) {
+      const sx = spots[i][0], sy = spots[i][1];
+      if (!inChart(sx - w / 2, sy, 0) || !inChart(sx + w / 2, sy - size, 0)) continue;
+      if (mapLabel(str, sx, sy, o)) return true;
+    }
+    if (o.force) return mapLabel(str, x, y - r - 4, o);
+    return false;
+  }
+  // The tiers are by real scale, so a phone and a monitor show the same
+  // amount of the survey at the same metres a pixel. A town's name outranks a
+  // lot's sign: the lots and houses for sale go down after the names, and one
+  // that would cover a name waits for the next zoom.
+  function drawFrontier(p) {
+    const list = frontierDests();
+    if (!list.length) return;
+    const sc = p.sc, m = 30;
+    const first = [], second = [];
+    for (const d of list) {
+      const ik = frontierIcon(d), mine = ik === "land" || ik === "home";
+      const sx = p.x(d.x), sy = p.z(d.z);
+      if (sx < -m || sx > W + m || sy < -m || sy > H + m) continue;
+      const minor = !mine && (ik === "lot" || ik === "estate");
+      if (minor && sc < 0.085) continue;   // the survey's lots once a town is more than a dot
+      const size = ik === "town" ? (sc < 0.07 ? 7.5 : 8.5) : mine ? 8.5 : (ik === "fort" || ik === "cityhall") ? 8 : 6.5;
+      // at street scale a town IS its streets and buildings: its name stands
+      // in its square instead of a badge over the plaza
+      const bare = ik === "town" && sc >= 0.3;
+      (minor ? second : first).push({ d: d, ik: ik, sx: sx, sy: sy, size: size, r: bare ? 0 : size + 1.5, mine: mine, bare: bare });
+    }
+    const put = function (q) {
+      if (q.ik === "lot" && sc >= 0.22) {
+        // the lot's own ground, dashed, once it is a few pixels across
+        const half = 24 * sc;
+        ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = "rgba(240,180,76,.85)"; ctx.lineWidth = 1.4;
+        ctx.strokeRect(q.sx - half, q.sy - half, half * 2, half * 2); ctx.restore();
+      } else if (q.ik === "land" && sc >= 0.22) {
+        const half = 24 * sc;
+        ctx.save(); ctx.fillStyle = "rgba(57,255,136,.16)"; ctx.strokeStyle = "rgba(57,255,136,.9)"; ctx.lineWidth = 1.6;
+        ctx.fillRect(q.sx - half, q.sy - half, half * 2, half * 2); ctx.strokeRect(q.sx - half, q.sy - half, half * 2, half * 2); ctx.restore();
+      }
+      const go = { x: q.d.gx, z: q.d.gz, label: q.d.label };
+      if (q.bare) { pickAdd(q.sx, q.sy, 22, q.ik, q.d.label, frontierSub(q.d), q.d.x, q.d.z, go); return; }
+      drawIcon(ctx, q.sx, q.sy, q.ik, { size: q.size, tier: q.ik === "town" || q.mine }); stats.icons++;
+      pickAdd(q.sx, q.sy, q.r, q.ik, q.d.label, frontierSub(q.d), q.d.x, q.d.z, go);
+      labelBoxes.push({ x0: q.sx - q.r, y0: q.sy - q.r, x1: q.sx + q.r, y1: q.sy + q.r });
+    };
+    // yours, the towns and the landmarks, with their names
+    first.forEach(put);
+    const rank = { home: 0, land: 0, town: 1, fort: 2, cityhall: 2 };
+    first.sort(function (a, b) { return rank[a.ik] - rank[b.ik]; });
+    for (const q of first) {
+      if (q.bare) mapLabel(q.d.label.toUpperCase(), q.sx, q.sy + 5, { size: 14, weight: 800, fill: "#ffe9b0", haloC: "rgba(0,0,0,.8)", haloW: 3.6, force: true });
+      else if (q.ik === "town") labelAround(q.d.label, q.sx, q.sy, q.r, { size: sc < 0.07 ? 10.5 : 12, fill: "#ffe9b0", haloC: "rgba(0,0,0,.8)" });
+      else if (q.mine) labelAround(q.d.label, q.sx, q.sy, q.r, { size: 11, fill: "#9bffbc", haloC: "rgba(0,0,0,.86)", force: true });
+      else if (sc >= 0.06) labelAround(q.d.label, q.sx, q.sy, q.r, { size: 10.5, fill: "rgba(226,232,214,.95)", haloC: "rgba(0,0,0,.75)" });
+    }
+    // then the lots and houses for sale, where there is room
+    for (const q of second) {
+      if (boxHit(labelBoxes, q.sx - q.r, q.sy - q.r, q.sx + q.r, q.sy + q.r)) continue;
+      put(q);
+      if ((q.ik === "lot" && sc >= 0.22) || (q.ik === "estate" && sc >= 0.3)) {
+        labelAround(q.d.label, q.sx, q.sy, q.r, { size: 10, fill: q.ik === "lot" ? "#ffd58a" : "rgba(236,226,206,.92)", haloC: "rgba(0,0,0,.78)" });
+      }
+    }
   }
 
   function drawCity(p) {
     const A = CBZ.city && CBZ.city.arena;
     if (!A) { text("CITY DISTRICT", 0, (CBZ.CITY && CBZ.CITY.center.z) || -700, p, "rgba(235,245,255,.5)", 18); return; }
-    // bake the static plates ONCE at the base fit (NOT the panned/zoomed view)
-    if (plates.a !== A) buildCityPlates(baseProjection(p.bounds), A);
+    const FR = frontier();
+    // the ground (sampled, smoothed), then the ink (coast, roads, buildings)
+    if (terrainReady(A, p.bounds)) { drawTerrain(p); terrainPump(); }
+    inkLayer(p, A);
     const wanted = MAP_V2() ? starCount() : ((CBZ.game && CBZ.game.wanted) || 0);
-    compositePlate(plates.base, p);   // real terrain + geographic lettering
-    const detail = map.view.z >= 2.4;
-    // zoomed in: the metro streets again, crisp, for just the view (the bake
-    // is at the fit scale and would be a stretched blur here)
-    if (detail) drawMetroGround(p, viewBox(p));
+    // the tactical layer (blocks, crews, people) once a city block is legible
+    const detail = p.sc >= 0.15;
     // THE BRIDGE — the sole chokepoint between mainland and island. WHY it matters
     // mechanically: at 3★+ the cops seal it (roadblocks), so it turns red + SEALED
     // — the map tells you your island escape is cut off.
@@ -3243,10 +3708,7 @@
     // Tactical block/actor ink is useful only when zoomed into a city. At the
     // geographic fit it disappears so terrain and named cities own the map.
     if (detail) {
-      drawGangTurf(p);
-      compositePlate(plates.lots, p);
-      if (map.view.z >= 6) drawMetroBuildings(p, viewBox(p));   // crisp footprints once a block is legible
-      drawStoreControl(p);
+      if (!FR) { drawGangTurf(p); drawStoreControl(p); }   // Gang City's crews; Frontier has none
       for (let i = 0; i < (CBZ.cityPeds || []).length; i += Math.max(1, Math.ceil(CBZ.cityPeds.length / 380))) {
         const ped = CBZ.cityPeds[i]; if (!ped.dead) dot(ped.pos.x, ped.pos.z, p,
           CBZ.cityTargetsPlayer && CBZ.cityTargetsPlayer(ped) ? "#ff3b35" : "rgba(232,238,245,.62)",
@@ -3270,9 +3732,7 @@
       }
       for (const a of CBZ.cityWildlife || []) if (a && !a.dead && CBZ.cityTargetsPlayer && CBZ.cityTargetsPlayer(a)) dot(a.pos.x, a.pos.z, p, "#ff3b35", 3.0);
     }
-    compositePlate(plates.marks, p);  // baked ink (region names only when MAP_ICONS_V2 is off)
-    drawCountryBorders(p);           // whose ground: one stroked path, crisp at any zoom
-    seedPlateBoxes(p);                // …and its label boxes, so live text avoids them
+    drawCountryBorders(p);           // whose ground: one stroked path, crisp at any zoom (Gang City)
     // ---- MAP_V2 LIVE GLYPH LAYER: fixed-size at the current zoom so nothing
     //      balloons. POI icons + settlements always; climb marks + board ticks
     //      only once you've zoomed IN (planning detail, not fit-view clutter). ----
@@ -3281,25 +3741,29 @@
     // cannot be moved), then REGIONS by size (area features, whose name is the
     // first thing a real chart drops when space runs out). One shared box list,
     // so nothing can ever be drawn on top of anything else.
-    // Outside the MAP_V2 gate because these names are BAKED when MAP_ICONS_V2
-    // is off — exactly one of the two paths must run, whatever the other says.
     drawCountryNames(p);             // nations under every place name (they fade as you zoom in)
-    if (ICONS_V2()) drawCityTitle(p, A);
+    if (!FR) drawCityTitle(p, A);    // Gang City's capital
+    if (FR) drawFrontier(p);         // Frontier: its towns, lots, landmarks and homes
     if (MAP_V2()) {
       if (detail) drawCityPoisLive(p, A); // city services only at city scale
       drawSettlementsLive(p);        // named towns (labels collision-avoided)
     }
-    drawMetroNames(p, detail);       // planned cities at the fit, their districts zoomed in
-    if (ICONS_V2()) { reserveIconBoxes(); drawRegionNames(p, A, settlementNameSet()); }
+    if (!FR) drawMetroNames(p, detail);   // planned cities at the fit, their districts zoomed in
+    reserveIconBoxes();
+    drawRegionNames(p, A, settlementNameSet());
     drawWaterNames(p, A);
     drawRoadNames(p);                // last claim on space: highways, then country roads
-    if (MAP_V2() && (map.view.z >= 2.6 || (map._cursor && !ICONS_V2()))) { drawBoardTicks(p); }
+    if (MAP_V2() && (p.sc >= 0.17 || (map._cursor && !ICONS_V2()))) { drawBoardTicks(p); }
+    if (!MAP_V2()) {   // the legacy marks (CBZ.CONFIG.MAP_V2 = false), live like everything else now
+      drawPoiGlyphs(A.lots, p); if (A.annex) drawPoiGlyphs(A.annex.lots, p);
+      drawClimbMarks(p, A); drawBoardTicks(p);
+    }
     if (detail && !ICONS_V2()) drawCityLabels(p, A);
     if (detail) drawRentedBoards(p);
     // ---- YOUR LAND & HOMES: always visible at EVERY zoom level so you can
     //      immediately spot your apartment/house the moment you open [M]. ----
     if (CBZ.cityPlots && CBZ.cityPlots.list) drawOwnedPlots(p, detail);
-    else if (CBZ.cityOwnsLot) {
+    else if (CBZ.cityOwnsLot && !FR) {   // (Frontier's homes are its destinations, drawn above)
       const ring = (lots) => {
         for (const lot of lots || []) {
           if (!lot.building || !CBZ.cityOwnsLot(lot)) continue;
@@ -3466,12 +3930,14 @@
     const which = mode(), p = map.projection = makeProjection(boundsFor(which));
     const launcher = !PICK ? launcherContext() : null;
     const fireControl = !!launcher;
+    const FR = frontier();
     const mapName = which === "archipelago" && CBZ.ARCHIPELAGO_MAP && CBZ.ARCHIPELAGO_MAP.name ? String(CBZ.ARCHIPELAGO_MAP.name).toUpperCase() : null;
     if (titleEl) {
-      titleEl.textContent = PICK ? PICK.title
+      const t = PICK ? PICK.title
         : launcher === "mlrs" ? "HIMARS ROCKET FIRE CONTROL"
         : fireControl ? "PATRIOT FIRE CONTROL"
-        : (mapName || MODE_TITLE[which] || "AREA MAP");
+        : (mapName || (FR ? "FRONTIER" : MODE_TITLE[which]) || "AREA MAP");
+      if (titleEl.textContent !== t) titleEl.textContent = t;
     }
     if (placeHint && fireControl) {
       placeHint.textContent = CBZ.touchMode
@@ -3482,6 +3948,8 @@
         ? (CBZ.touchMode ? "Tap anywhere on the map to pick strike target" : "Click anywhere on the map to pick strike target")
         : (CBZ.touchMode ? "Tap to move target · tap Launch to confirm" : "Click to move target · Enter or Launch to confirm");
     }
+    // targeting keeps its instructions on screen; the plain map's one line fades
+    root.classList.toggle("hint-keep", !!(PICK || fireControl));
     if (launchBtn) {
       launchBtn.hidden = !fireControl && !PICK;
       launchBtn.disabled = PICK ? PICK.x == null : !activeWaypoint("city");
@@ -3492,6 +3960,8 @@
     if (clearBtn) {
       if (PICK) { if (clearBtn.textContent !== "Cancel") clearBtn.textContent = "Cancel"; }
       else if (clearBtn.textContent === "Cancel") keycaps();
+      // there is nothing to clear until there is a waypoint
+      clearBtn.hidden = !PICK && !activeWaypoint();
     }
     root.classList.toggle("fullmap-picking", !!PICK);
     // one frame, one census: every icon, label, overlap and pick below is
@@ -3500,9 +3970,15 @@
     stats.icons = stats.labels = stats.overlaps = stats.hoverable = 0;
     stats.merged = stats.skipped = stats.furniture = stats.plate = 0;
     stats.zoom = panMode(which) ? map.view.z : 1; stats.mode = which;
-    labelBoxes = []; map._picks = [];
-    ctx.clearRect(0, 0, W, H);
-    if (which === "city" || which === "survival" || which === "archipelago") {
+    labelBoxes = []; words = []; map._picks = [];
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(S, 0, 0, S, 0, 0);   // every drawing below is in CSS pixels
+    if (which === "city") {
+      // the open sea the sampled ground fades into at its edge
+      const dw = TERRAIN_WATER.deep;
+      ctx.fillStyle = "rgb(" + dw[0] + "," + dw[1] + "," + dw[2] + ")"; ctx.fillRect(0, 0, W, H);
+    } else if (which === "survival" || which === "archipelago") {
       // OCEAN: the archipelago floats on water, not a black void — depth
       // gradient + pre-seeded wave glyphs so the sea reads as sea.
       drawOcean();
@@ -3527,15 +4003,17 @@
       if (which === "city") drawWhereChip();
       if (MAP_V2()) drawWantedStars(starCount());   // only rendered when > 0
     } else {
-      ctx.fillStyle = "rgba(223,250,255,.82)"; ctx.font = "700 14px Fredoka, sans-serif"; ctx.textAlign = "center"; ctx.fillText("N", W / 2, 18); stats.furniture++;
+      ctx.fillStyle = "rgba(223,250,255,.82)"; ctx.font = "700 14px Fredoka, sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("N", LAY ? LAY.compass.x : W / 2, LAY ? LAY.compass.y : 18); stats.furniture++;
     }
     const wp = activeWaypoint();
     const route = activeRoute();
     if (PICK) {
       const pp = CBZ.player && CBZ.player.pos;
       const d = PICK.x != null && pp ? Math.hypot(PICK.x - pp.x, PICK.z - pp.z) : 0;
-      if (readout) readout.textContent = PICK.x == null ? "Select a target on the map" : (PICK.label ? PICK.label + " - " : "") + (d >= 1000 ? (d / 1000).toFixed(1) + " km" : Math.round(d) + " m");
+      if (readout) { readout.hidden = false; readout.textContent = PICK.x == null ? "Select a target on the map" : (PICK.label ? PICK.label + " - " : "") + (d >= 1000 ? (d / 1000).toFixed(1) + " km" : Math.round(d) + " m"); }
       if (legend && map._legendHTML !== "") { map._legendHTML = ""; legend.innerHTML = ""; }
+      chromeCheck();
       return;
     }
     if (readout) {
@@ -3546,89 +4024,102 @@
           ? (fireControl ? "Impact point: " : "Route: ") + waypointDistance(wp) + "m - " + wp.label + (!fireControl && route && route.kind === "fallback" ? " (direct)" : "")
           : (fireControl ? "No impact point designated" : "No waypoint set");
       }
+      // "No waypoint set" is not news: the chip shows when it has something to say
+      readout.hidden = !wp && !fireControl;
     }
-    if (legend) {
-      // The legend is rebuilt from scratch on every redraw, which was harmless
-      // when it was six colour swatches and is NOT once it carries a dozen
-      // data-URI pictograms: writing that innerHTML 12×/s would re-decode every
-      // image. setLegend only touches the DOM when the markup actually changed.
-      const setLegend = function (html) {
-        if (html === map._legendHTML) return;
-        map._legendHTML = html;
-        legend.innerHTML = html;
-      };
-      const common = "<span><i style='background:#ff9b3d'></i>You</span><span><i style='background:#7de7ff'></i>Route</span>";
-      const countriesKey = (CBZ.countryList ? "<span style='opacity:.55;font-weight:700;letter-spacing:.5px;margin-left:6px'>COUNTRIES</span>" +
-        "<span><i style='width:16px;height:3px;border-radius:0;box-shadow:none;background:repeating-linear-gradient(90deg,#f6eedc 0 5px,transparent 5px 8px)'></i>Border</span>" +
-        "<span><i style='width:16px;height:4px;border-radius:0;box-shadow:none;background:repeating-linear-gradient(90deg,#ff5446 0 8px,transparent 8px 10px)'></i>At war</span>" +
-        "<span><i style='background:#ffe092'></i>Your country</span>" : "");
-      if (which === "escape") {
-        setLegend(common + "<span><i style='background:#c792ea'></i>Hatch</span><span><i style='background:#ffd451'></i>Guard</span><span><i style='background:#39ff88'></i>Exit</span>");
-      } else if (which === "archipelago") {
-        const key = function (kind, label) {
-          const u = iconDataURL(kind);
-          return u ? "<span><i style=\"width:14px;height:14px;border-radius:3px;box-shadow:none;background:url(" + u + ") center/contain no-repeat\"></i>" + esc(label) + "</span>"
-            : "<span><i style='background:" + iconSpec(kind).c + "'></i>" + esc(label) + "</span>";
-        };
-        setLegend(common + key("police", "Police") + key("hospital", "Hospital") + key("fire", "Fire") + key("bank", "Bank") +
-          key("hotel", "Hotel") + key("guns", "Guns") + key("carlot", "Cars") + key("bar", "Bar") + key("clothing", "Clothes") +
-          "<span style='opacity:.6;font-style:italic;margin-left:6px'>" + (CBZ.touchMode ? "tap an island to set a course" : "click an island to set a course") + "</span>");
-      } else if (which === "survival") {
-        setLegend(common + "<span><i style='background:#ffe38a'></i>High ground</span><span><i style='background:#e8eef5'></i>Survivor</span>");
-      } else {
-        if (map.view.z < 2.4) {
-          // at the geographic fit the key is TERRAIN (colour washes), not trades
-          setLegend(common +
-            "<span><i style='background:#39ff88'></i>Home</span>" +
-            "<span><i style='background:#e6c069'></i>City</span>" +
-            "<span><i style='background:#6f9a48'></i>Farm</span>" +
-            "<span><i style='background:#d4a04c'></i>Desert</span>" +
-            "<span><i style='background:#3f7043'></i>Forest</span>" +
-            "<span><i style='background:#e7f2fb'></i>Snow</span>" +
-            "<span><i style='background:#277e8f'></i>Water</span>" + countriesKey +
-            (ICONS_V2() ? "<span style='opacity:.6;font-style:italic;margin-left:6px'>" +
-              (CBZ.touchMode ? "tap an icon for its name" : "hover an icon for its name") + "</span>" : ""));
-          return;
-        }
-        // grouped by WHY: Navigation, Threats, Your empire, then the clickable
-        // Territory swatches (each routes to that crew's HQ).
-        const grp = (t) => "<span style='opacity:.55;font-weight:700;letter-spacing:.5px;margin-left:6px'>" + t + "</span>";
-        // THE KEY IS THE VOCABULARY. Under MAP_ICONS_V2 the legend shows the
-        // ACTUAL pictogram (rendered once per kind, cached), so the chart and
-        // its key are one language instead of two.
-        const key = function (kind, label, fallbackColor) {
-          if (ICONS_V2()) {
-            const u = iconDataURL(kind);
-            if (u) return "<span><i style=\"width:14px;height:14px;border-radius:3px;box-shadow:none;background:url(" + u + ") center/contain no-repeat\"></i>" + esc(label) + "</span>";
-          }
-          return "<span><i style='background:" + (fallbackColor || iconSpec(kind).c) + "'></i>" + esc(label) + "</span>";
-        };
-        let html = grp("GO") + common + key("home", "Home") + key("mission", "Job") + countriesKey;
-        html += grp("HEAT") + "<span><i style='background:#ff6a5a'></i>Police</span>" + key("chopper", "Chopper 3★+") + key("seen", "Last seen");
-        html += grp("EMPIRE") + "<span><i style='background:#ffd451;border-radius:50%'></i>Your turf / owned</span>" + key("board", "Boards you rent");
-        if (ICONS_V2()) {
-          html += grp("SERVICES") + key("hospital", "Hospital") + key("bank", "Bank") + key("guns", "Guns") +
-            key("gas", "Fuel") + key("casino", "Casino") + key("carlot", "Cars") + key("food", "Food");
-        }
-        // one clickable swatch per rival crew → route to their HQ.
-        let hasGang = false; let terr = "";
-        for (const gang of CBZ.cityGangs || []) {
-          if (!gang || gang.isPlayer || gang.absorbed || !gang.turf || !gang.turf.length) continue;
-          hasGang = true;
-          terr += "<span class='fmGangChip' data-gang='" + esc(String(gang.id)) + "' style='cursor:pointer'>" +
-            "<i style='background:" + hex6(gang.color) + "'></i>" + esc(gang.name || "Gang") + "</span>";
-        }
-        if (hasGang) html += grp("TERRITORY") + terr + "<span style='opacity:.7;font-style:italic'>" +
-          (CBZ.touchMode ? "tap a crew to route to their HQ" : "[click a crew] route to HQ") + "</span>";
-        // The discoverability line for the whole change — WORDS on touch, never
-        // a key glyph (touch doctrine), and it names the gesture that exists.
-        if (ICONS_V2()) html += "<span style='opacity:.6;font-style:italic;margin-left:6px'>" +
-          (CBZ.touchMode ? "tap an icon for its name" : "hover an icon for its name") + "</span>";
-        setLegend(html);
-      }
-    }
+    if (legend) setLegend(keyHTML(which, FR));
+    chromeCheck();
   }
   map.draw = draw;
+  // THE KEY CHIP: folded on a phone, open on a desk; remembered for the session
+  map._keyOpen = !CBZ.touchMode && !PHONE;
+  function setKeyOpen(on, quiet) {
+    map._keyOpen = !!on;
+    root.classList.toggle("key-open", map._keyOpen);
+    if (keyBtn) keyBtn.setAttribute("aria-expanded", map._keyOpen ? "true" : "false");
+    if (map.active && !quiet) { measureChrome(); draw(); }
+  }
+  if (keyBtn) keyBtn.addEventListener("click", function (e) { e.preventDefault(); setKeyOpen(!map._keyOpen); });
+  // a turned phone, a resized window: the chart is re-measured, the view kept
+  function onResize() {
+    if (!map.active) return;
+    sizeCanvas(true);
+    if (panMode()) clampPan();
+    draw();
+  }
+  window.addEventListener("resize", onResize);
+  window.addEventListener("orientationchange", function () { setTimeout(onResize, 120); });
+  // a click on the dimmed page round the framed chart (a desk) closes it; a
+  // pan that merely ends out there does not
+  let downOnBackdrop = false;
+  root.addEventListener("mousedown", function (e) { downOnBackdrop = e.target === root; });
+  root.addEventListener("click", function (e) { if (e.target === root && downOnBackdrop) close(); downOnBackdrop = false; });
+  // the controls changed (a waypoint appeared, the Key opened): re-measure them
+  function chromeCheck() { if (map.active && chromeState() !== map._chromeKey) measureChrome(); }
+
+  // ---- THE KEY ---------------------------------------------------------------
+  // One compact panel, folded behind a "Key" chip on a phone and open beside
+  // the chart on a desk. It names the marks actually on THIS map, in pictures
+  // (the chart and its key are one vocabulary), and nothing that is not:
+  // Frontier's key has no countries, borders, wars or crews, because Frontier
+  // has none. No instructions in it: tapping a place is how you find out.
+  function setLegend(html) {
+    // rebuilt every redraw, written only when it changed (a dozen data-URI
+    // pictograms re-decoded 12x a second would be the cost otherwise)
+    if (html === map._legendHTML) return;
+    map._legendHTML = html;
+    legend.innerHTML = html;
+    if (map.active && map._keyOpen) measureChrome();
+  }
+  function keyItem(kind, label) {
+    const u = ICONS_V2() ? iconDataURL(kind) : null;
+    return u ? "<span><i class='ki' style=\"background-image:url(" + u + ")\"></i>" + esc(label) + "</span>"
+      : "<span><i style='background:" + iconSpec(kind).c + "'></i>" + esc(label) + "</span>";
+  }
+  function keySwatch(css, label, cls) { return "<span><i class='" + (cls || "") + "' style='" + css + "'></i>" + esc(label) + "</span>"; }
+  function keyGroup(title, body) { return body ? "<div class='kg'><b>" + esc(title) + "</b>" + body + "</div>" : ""; }
+  function keyHTML(which, FR) {
+    const you = keySwatch("background:#ff9b3d", "You") + keySwatch("background:#7de7ff", "Route");
+    if (which === "escape") return keyGroup("Map", you + keySwatch("background:#c792ea", "Hatch") + keySwatch("background:#ffd451", "Guard") + keySwatch("background:#39ff88", "Exit"));
+    if (which === "survival") return keyGroup("Map", you + keySwatch("background:#ffe38a", "High ground") + keySwatch("background:#e8eef5", "Survivor"));
+    if (which === "archipelago") {
+      return keyGroup("Map", you) + keyGroup("Places", keyItem("police", "Police") + keyItem("hospital", "Hospital") + keyItem("fire", "Fire") +
+        keyItem("bank", "Bank") + keyItem("hotel", "Hotel") + keyItem("guns", "Guns") + keyItem("carlot", "Cars") + keyItem("bar", "Bar") + keyItem("clothing", "Clothes"));
+    }
+    const road = keySwatch("background:" + ROAD_HWY + ";box-shadow:0 0 0 1.5px " + ROAD_CASE, "Highway", "bar") +
+      keySwatch("background:#d6d1c6;box-shadow:0 0 0 1px rgba(14,18,24,.72)", "Building", "sq");
+    if (FR) {
+      return keyGroup("Map", you + road) +
+        keyGroup("Places", keyItem("town", "Town") + keyItem("lot", "Land for sale") + keyItem("land", "Your land") +
+          keyItem("estate", "House for sale") + keyItem("home", "Your home") + keyItem("fort", "Landmark")) +
+        keyGroup("Heat", keySwatch("background:#ff6a5a", "Police") + keyItem("seen", "Last seen"));
+    }
+    // Gang City. Its nations are only in the key while there are any, the
+    // front only while a war is on.
+    let nations = "";
+    if (countriesShown()) {
+      let war = false;
+      try {
+        const bp = countryPaths();
+        war = !!(bp && bp.hasWar) || (CBZ.countryList() || []).some(function (c) { return c && c.atWar === true; });
+      } catch (e) { war = false; }
+      nations = keySwatch("background:repeating-linear-gradient(90deg,#f6eedc 0 5px,transparent 5px 8px)", "Border", "bar") +
+        (war ? keySwatch("background:repeating-linear-gradient(90deg,#ff5446 0 8px,transparent 8px 10px)", "Front", "bar") : "");
+    }
+    let html = keyGroup("Map", you + road + keyItem("home", "Home") + keyItem("mission", "Job") + keyItem("town", "Town") + nations);
+    html += keyGroup("Heat", keySwatch("background:#ff6a5a", "Police") + keyItem("chopper", "Chopper") + keyItem("seen", "Last seen"));
+    if (ICONS_V2()) html += keyGroup("Places", keyItem("hospital", "Hospital") + keyItem("bank", "Bank") + keyItem("guns", "Guns") +
+      keyItem("gas", "Fuel") + keyItem("casino", "Casino") + keyItem("carlot", "Cars") + keyItem("food", "Food") + keyItem("board", "Your boards"));
+    // one chip per rival crew: tapping it routes to their HQ
+    let terr = "";
+    for (const gang of CBZ.cityGangs || []) {
+      if (!gang || gang.isPlayer || gang.absorbed || !gang.turf || !gang.turf.length) continue;
+      terr += "<span class='fmGangChip' data-gang='" + esc(String(gang.id)) + "'>" +
+        "<i style='background:" + hex6(gang.color) + "'></i>" + esc(gang.name || "Gang") + "</span>";
+    }
+    html += keyGroup("Crews", terr);
+    return html;
+  }
   function esc(s) { return String(s).replace(/[<>&"]/g, function (c) { return c === "<" ? "&lt;" : c === ">" ? "&gt;" : c === "&" ? "&amp;" : "&quot;"; }); }
   // delegated click: a gang swatch in the legend routes to that crew's HQ, then
   // closes the map so the on-screen arrow takes over (mirrors clicking the canvas).
@@ -3695,13 +4186,40 @@
     draw();
     return true;
   }
-  function placeFromEvent(e) {
-    if (e.button !== 0 && e.button !== 2) return;
-    e.preventDefault();
-    const c = evCanvas(e);
+  // ONE tap or click on the chart. A DESTINATION under it (a Frontier town,
+  // lot, landmark or home) routes there at once, to its door or frontage, and
+  // names it; any other icon is identified by the first touch tap and routed
+  // by the second (touchTap); open map drops a waypoint where you touched.
+  function destAt(cx, cy) {
+    const list = map._picks, reach = CBZ.touchMode ? 14 : 5;
+    let best = null, bd = Infinity;
+    for (let i = 0; i < list.length; i++) {
+      const q = list[i];
+      if (!q.go) continue;
+      const d = Math.hypot(q.x - cx, q.y - cy);
+      if (d > q.r + reach) continue;
+      const score = d - iconSpec(q.kind).r * 0.06;
+      if (score < bd) { bd = score; best = q; }
+    }
+    return best;
+  }
+  function tapAt(c) {
+    if (!PICK && !patriotContext()) {
+      const d = destAt(c.x, c.y);
+      if (d) {
+        map._sel = { wx: d.wx, wz: d.wz, kind: d.kind, label: d.label, sub: d.sub, r: d.r };
+        setWaypoint(d.go.x, d.go.z, d.go.label, { exact: true });
+        return;
+      }
+    }
     if (touchTap(c)) return;
     const p = map.projection || makeProjection(boundsFor(mode()));
     setWaypoint(p.wx(c.x), p.wz(c.y));
+  }
+  function placeFromEvent(e) {
+    if (e.button !== 0 && e.button !== 2) return;
+    e.preventDefault();
+    tapAt(evCanvas(e));
   }
 
   // CITY map gets pan + zoom; every other mode keeps the plain place-on-click.
@@ -3750,13 +4268,9 @@
     if (!drag) return;
     const d = drag; drag = null;
     if (!panMode()) return;
-    if (!d.moved && (e.button === 0 || e.button === 2) && e.target === cv) {
-      const c = evCanvas(e);
-      if (touchTap(c)) return;   // touch: this tap was asking WHAT that icon is
-      // a clean click → place the waypoint (left OR right, as before)
-      const p = map.projection || makeProjection(boundsFor(mode()));
-      setWaypoint(p.wx(c.x), p.wz(c.y));
-    }
+    // a clean click (left OR right, as before): a destination, an icon, or the map
+    if (!d.moved && (e.button === 0 || e.button === 2) && e.target === cv) tapAt(evCanvas(e));
+    else if (d.moved && map.active) draw();   // the pan ended: the ink re-draws for where it stopped
   }
   window.addEventListener("mouseup", endDrag);
   cv.addEventListener("mouseleave", function () {
@@ -3814,11 +4328,8 @@
     if (!e.touches || e.touches.length === 0) tGesture = null;
     if (e.type === "touchend" && g0.kind === "pan" && !g0.moved && (!e.touches || e.touches.length === 0)) {
       if (e.cancelable) e.preventDefault();
-      const c = { x: g0.lastX, y: g0.lastY };
-      if (touchTap(c)) return;
-      const p = map.projection || makeProjection(boundsFor(mode()));
-      setWaypoint(p.wx(c.x), p.wz(c.y));
-    }
+      tapAt({ x: g0.lastX, y: g0.lastY });
+    } else if (!tGesture && map.active) draw();   // the gesture ended: the ink re-draws for where it stopped
   }
   cv.addEventListener("touchend", endTouch, { passive: false });
   cv.addEventListener("touchcancel", endTouch, { passive: false });
