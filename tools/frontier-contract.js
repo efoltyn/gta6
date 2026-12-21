@@ -2,12 +2,12 @@
   const C=CBZ,F=C.frontier,A=F.arena,Z=C.cityZillow;
   __speed.step(30);
   const p=F.plots[0],lot=Z.recById(p.id)?.lot,was=C.game.cash;
-  const v={pos:C.player.pos.toArray(),open:typeof F.open,mayors:F.towns.map(t=>t.mayor?.name),
+  const v={pos:C.player.pos.toArray(),destinations:typeof F.destinations==="function"?F.destinations().length:null,mayors:F.towns.map(t=>t.mayor?.name),
     station:C.cityPoliceStation()?.name,gov:C.govComplexes?.map(s=>[s.id,s.cx,s.cz]),dogs:C.cityDogs.length,
     wildlife:C.cityWildlifeList().length,pads:F.plots.map(t=>[t.id,F.height(t.x,t.z)]),
     planes:C.cityOriginPlanes?.().map(p=>p.name),ask:Z.buyPriceOf(p.id),was};
   try{
-    F.open();v.atlas=document.getElementById("ft-atlas").open;document.getElementById("ft-atlas").close();
+    v.atlasGone=!document.getElementById("ft-open")&&!document.getElementById("ft-atlas");
     v.rename=F.rename(0,"North Test");
     v.notOwned=!F.construct(p,0);
     C.player.pos.set(p.x,0,p.z-22);

@@ -7,8 +7,7 @@ const subjects = [
   ["dunes","Salt Flats • Eastern approach",[1970,42,-740],[2400,2,-700]],
   ["range","Frostback • Northbound",[32,230,-1550],[490,240,-2240]],
   ["snow","Pinecrest • Winter road",[62,45,-3010],[0,0,-2890]],
-  ["island","Lantern Key • Causeway",[4780,100,1760],[4990,1,1900]],
-  ["atlas","Atlas • Land register",[45,20,-680],[0,1,-700]]
+  ["island","Lantern Key • Causeway",[4780,100,1760],[4990,1,1900]]
 ].map(([id,label,eye,target])=>({id,label,eye,target,focus:label}));
 async function stage(input){
   const C=window.CBZ,wait=n=>new Promise(r=>setTimeout(r,n)),s=input.subject;
@@ -22,7 +21,7 @@ async function stage(input){
     window._surveyReady=true;
     if(C.frontier?.plots.some(p=>p.building))return {ok:false,err:"New game already has player buildings"};
     const canvas=C.renderer.domElement;
-    for(const el of document.body.children)if(el!==canvas&&!el.contains(canvas)&&el.id!=="ft-atlas")el.style.visibility="hidden";
+    for(const el of document.body.children)if(el!==canvas&&!el.contains(canvas))el.style.visibility="hidden";
   }
   const F=C.frontier;
   if(input.side==="after"&&!F)return {ok:false,err:"Frontier missing"};
@@ -35,12 +34,11 @@ async function stage(input){
     }
   }
   for(let k=0;k<48;k++){C.player.hp=100;C.stepSim(1/60);}
-  for(const el of document.body.children)if(el!==C.renderer.domElement&&!el.contains(C.renderer.domElement)&&el.id!=="ft-atlas")el.style.visibility="hidden";
+  for(const el of document.body.children)if(el!==C.renderer.domElement&&!el.contains(C.renderer.domElement))el.style.visibility="hidden";
   const camera=C.camera;
   camera.aspect=input.width/input.height;camera.fov=61;camera.far=9000;camera.updateProjectionMatrix();
   camera.position.set(...s.eye);camera.lookAt(...s.target);camera.updateMatrixWorld(true);
   C.skySync?.();
-  if(F&&s.id==="atlas")F.open();
   for(let i=0;i<3;i++)C.renderer.render(C.scene,camera);
   return {ok:true,metrics:{drawCalls:C.renderer.info.render.calls},eye:camera.position.toArray(),
     tower:F?.plots[0]?.building?.storeys,lift:!!F?.plots[0]?.building?.lift};

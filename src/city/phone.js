@@ -1232,6 +1232,13 @@
             showToast(r.msg, r.ok);
           }, true);
         }
+        // the deed's own actions (an owned Frontier survey lot: its buildings)
+        if (item.owned && item.actions) item.actions.forEach(function (a) {
+          h += drawActionBtn(y + h, a.label, "#2f6b4f", "#fff", function () {
+            const r = a.run() || { ok: false, msg: "" };
+            showToast(r.msg, r.ok);
+          }, true);
+        });
         if (item.owned && item.hasHangar) {
           ctx.fillStyle = "rgba(0,168,198,.18)"; rr(24, y + h, CW - 48, 52, 14); ctx.fill();
           font(20, "700"); ctx.fillStyle = "#7be8ff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
