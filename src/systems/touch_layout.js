@@ -284,10 +284,25 @@
      aircraftphysics.js planeStep), and a helicopter's sideways push turns
      its nose at the hover and banks it at speed (city/playeraircraft.js
      flyHeliV2). The deck is power, the weapon, and the view. */
+  /* THE CAR AND THE PASSENGER SEAT ARE DECKS TOO (owner 2026-12-21, an
+     iPhone held sideways in Frontier: "button layout on iPhone is HORRIBLE
+     and takes up way too much screen"). The car's controls were the last
+     ones still nailed to CSS offsets, sized by screen WIDTH: an iPhone on
+     its side is 852 px wide, so it got the iPad sizes on a screen 393 px
+     tall, the dial sat in the middle of the road, the TILT / SEAT / VIEW
+     column climbed into the speed-limit sign and the fuel line, and the
+     way out landed mid-screen beside it. Now every car control, the dial
+     and the limit-and-fuel cluster are rows of this same table, at the
+     screen's own scale: steering in the left corner, pedals in the right,
+     the dial beside the brake, the small pills over the steering. */
   const DECK_SIZE = {
     pwrUp: { w: 100, h: 66 }, pwrDn: { w: 100, h: 66 },
     fire: { w: 84, h: 84 }, bomb: { w: 70, h: 70 },
     view: { w: 60, h: 48 }, dial: { w: 118, h: 118 },
+    steerL: { w: 92, h: 70 }, steerR: { w: 92, h: 70 },
+    gas: { w: 88, h: 120 }, brake: { w: 80, h: 84 },
+    tilt: { w: 88, h: 48 }, seat: { w: 68, h: 48 },
+    take: { w: 176, h: 62 },
   };
   const STORE_CELL = { w: 66, h: 46, gap: 3, pad: 3 };
   const EXIT_SLOT = { w: 136, h: 56 };      // #tExit is not scaled; its slot is not either
@@ -299,7 +314,58 @@
   // table does not fit this screen. `stack` drops from ON TOP of everything
   // already in its column (the strip and the way out cap the cluster; they
   // never wedge into a gap inside it).
+  // `right:[ids]` puts a control just right of the rightmost present id.
+  // `cluster` is city/carcluster.js's limit-and-fuel readout: its size is the
+  // caller's measurement (o.sizes), never scaled here.
   const DECK_TABLES = {
+    // THE CAR. Steering on the left floor, the small pills over it; GAS on
+    // the right edge, BRAKE inboard of it. The dial sits on the floor beside
+    // the brake, between it and the hotbar ("Low"); when the bar is too wide
+    // for that, it rides on the brake instead ("High") — never risen out over
+    // the road. The limit-and-fuel cluster and the way out cap the right
+    // column, under the money.
+    driveLow: [
+      { id: "gas", x: "R", floor: 1 },
+      { id: "brake", x: { left: ["gas"] }, floor: 1 },
+      { id: "steerL", x: "L", floor: 1, row: "steer" },
+      { id: "steerR", x: { right: ["steerL"] }, floor: 1, row: "steer" },
+      { id: "dial", x: { left: ["brake", "gas"] }, floor: 1 },
+      { id: "fire", x: { over: ["gas"] }, stack: 1 },
+      { id: "exit", x: "R", stack: 1 },
+      { id: "cluster", x: "R", stack: 1 },
+      { id: "tilt", x: "L", row: "util", stack: 1 },
+      { id: "seat", x: { right: ["tilt"] }, row: "util", stack: 1 },
+      { id: "view", x: { right: ["seat", "tilt"] }, row: "util", stack: 1 },
+    ],
+    driveHigh: [
+      { id: "gas", x: "R", floor: 1 },
+      { id: "brake", x: { left: ["gas"] }, floor: 1 },
+      { id: "steerL", x: "L", floor: 1, row: "steer" },
+      { id: "steerR", x: { right: ["steerL"] }, floor: 1, row: "steer" },
+      { id: "dial", x: { flush: ["brake"] }, stack: 1 },
+      { id: "fire", x: { over: ["gas"] }, stack: 1 },
+      { id: "exit", x: "R", stack: 1 },
+      { id: "cluster", x: "R", stack: 1 },
+      { id: "tilt", x: "L", row: "util", stack: 1 },
+      { id: "seat", x: { right: ["tilt"] }, row: "util", stack: 1 },
+      { id: "view", x: { right: ["seat", "tilt"] }, row: "util", stack: 1 },
+    ],
+    // THE SHOTGUN SEAT: TAKE THE WHEEL under the right thumb, VIEW inboard,
+    // the dial beside them on the floor (or on TAKE when the bar is wide)
+    paxLow: [
+      { id: "take", x: "R", floor: 1 },
+      { id: "view", x: { left: ["take"] }, floor: 1 },
+      { id: "dial", x: { left: ["view", "take"] }, floor: 1 },
+      { id: "exit", x: "R", stack: 1 },
+      { id: "cluster", x: "R", stack: 1 },
+    ],
+    paxHigh: [
+      { id: "take", x: "R", floor: 1 },
+      { id: "view", x: { left: ["take"] }, floor: 1 },
+      { id: "dial", x: { flush: ["take"] }, stack: 1 },
+      { id: "exit", x: "R", stack: 1 },
+      { id: "cluster", x: "R", stack: 1 },
+    ],
     wide: [
       { id: "pwrUp", x: "R", floor: 1 },
       { id: "fire", x: { left: ["pwrUp"] }, floor: 1 },
@@ -321,8 +387,9 @@
       { id: "exit", x: "R", stack: 1 },
     ],
   };
-  function deckSize(id, s, nStores) {
+  function deckSize(id, s, nStores, sizes) {
     if (id === "exit") return { w: EXIT_SLOT.w, h: EXIT_SLOT.h };
+    if (sizes && sizes[id]) return { w: Math.round(sizes[id].w), h: Math.round(sizes[id].h) };
     if (id === "stores") {
       const n = Math.max(1, nStores | 0);
       return {
@@ -346,6 +413,11 @@
     function xFor(e, w) {
       if (e.x === "R") return W - m.right - w;
       if (e.x === "L") return m.left;
+      if (e.x.right) {
+        let hi = -Infinity;
+        for (const id of e.x.right) if (rects[id]) hi = Math.max(hi, rects[id].x + rects[id].w);
+        return hi === -Infinity ? m.left : hi + gap;
+      }
       if (e.x.left) {
         let lo = Infinity;
         for (const id of e.x.left) if (rects[id]) lo = Math.min(lo, rects[id].x);
@@ -381,7 +453,7 @@
       do {
         const e = table[i++];
         if (!present[e.id]) continue;
-        const z = deckSize(e.id, s, o.stores);
+        const z = deckSize(e.id, s, o.stores, o.sizes);
         const r = { x: xFor(e, z.w), y: 0, w: z.w, h: z.h };
         if (e.floor) r.floor = 1;
         rects[e.id] = r; group.push(r);
@@ -400,22 +472,44 @@
     }
     return { table: name, s: s, rects: rects, score: score };
   }
-  function flightDeck(o) {
+  const DECK_KINDS = {
+    flight: ["wide", "tall"],
+    drive: ["driveLow", "driveHigh"],
+    pax: ["paxLow", "paxHigh"],
+  };
+  // o.kind: "flight" (default) | "drive" | "pax"; o.sizes: {id:{w,h}} measured
+  // controls (the cluster). Same solver, same rules, one table per context.
+  function deck(o) {
+    const pair = DECK_KINDS[o.kind] || DECK_KINDS.flight;
     // the screen's own scale: an iPad is 1, a phone ~0.8
     const s0 = clamp(Math.min(o.W, o.H) / 480, 0.74, 1);
     let best = null;
+    const keep = (r) => { if (!best || r.score < best.score) best = r; return r.score === 0; };
+    if (o.kind === "drive" || o.kind === "pax") {
+      // a seat's tables are preferences, not shapes: full-size controls in
+      // the second table beat shrunken ones in the first
+      for (let s = s0; s >= 0.7 - 1e-6; s -= 0.04)
+        for (const name of pair) if (keep(solveDeck(o, name, +s.toFixed(3)))) return best;
+      // nothing fits (a sideways phone under a hotbar that fills the bottom
+      // edge): the deck lets go of what only reads out — the cluster goes
+      // back to its own corner — before it lets a control leave the glass
+      if (o.present && o.present.cluster) {
+        const r = deck(Object.assign({}, o, { present: Object.assign({}, o.present, { cluster: 0 }) }));
+        if (r && r.score < best.score) { r.dropped = ["cluster"]; return r; }
+      }
+      return best;
+    }
     // a narrow screen (a phone held upright) tries the two-column table first
-    for (const name of (o.W < 600 ? ["tall", "wide"] : ["wide", "tall"])) {
+    for (const name of (o.W < 600 ? pair.slice().reverse() : pair)) {
       for (let s = s0; s >= 0.7 - 1e-6; s -= 0.04) {
-        const r = solveDeck(o, name, +s.toFixed(3));
-        if (r.score === 0) return r;
-        if (!best || r.score < best.score) best = r;
+        if (keep(solveDeck(o, name, +s.toFixed(3)))) return best;
       }
     }
     return best;
   }
+  function flightDeck(o) { return deck(Object.assign({}, o, { kind: "flight" })); }
 
-  const api = { verbColumn: verbColumn, exitSlot: exitSlot, flightDeck: flightDeck, STORE_CELL: STORE_CELL, overlaps: overlaps, inside: inside };
+  const api = { verbColumn: verbColumn, exitSlot: exitSlot, deck: deck, flightDeck: flightDeck, STORE_CELL: STORE_CELL, overlaps: overlaps, inside: inside };
   if (typeof module === "object" && module && module.exports) module.exports = api;
   if (root) {
     const CBZ = root.CBZ || (root.CBZ = {});

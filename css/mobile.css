@@ -550,53 +550,38 @@ body.touch #interact .iopt.tverb.tno .ilab { font-size: 13.5px; font-weight: 700
    .tveh-car, so every existing joystick layout remains byte-for-byte intact. */
 body.tveh-car #tstick { display: none !important; }
 /* THE SHOTGUN SEAT (city/passengerseat.js): nobody is steering, so the stick
-   goes with the pedals. It keeps its own class rather than borrowing
-   .tveh-car, whose other job is re-placing the dial for the pedal grid. */
+   goes with the pedals. Its own class, so the two seats stay tellable apart. */
 body.tveh-pax #tstick { display: none !important; }
-#tveh #tvBtns.tv-car { display: block; }
-#tveh #tvBtns.tv-car .tv-car-steer {
-  position: fixed; display: flex; gap: 10px;
-  left: calc(52px + env(safe-area-inset-left, 0px));
-  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+/* THE CAR AND THE SHOTGUN SEAT ARE DECKS (systems/touch_layout.js
+   driveLow / driveHigh / paxLow / paxHigh): refreshCarDeck writes every rect. These
+   rules only dress them; the type rides the deck's scale (--tvs), so a
+   sideways phone gets phone-sized buttons instead of the iPad's. */
+#tveh.tv-deck .tvbtn:not(.tv-ico):not(.tv-fire) {
+  font-size: calc(16px * var(--tvs, 1)); letter-spacing: calc(1.1px * var(--tvs, 1));
+  border-radius: calc(14px * var(--tvs, 1)); line-height: 1.05; text-align: center; white-space: normal;
 }
-#tveh #tvBtns.tv-car .tv-car-pedals {
-  position: fixed; display: flex; gap: 10px; align-items: flex-end;
-  right: calc(18px + env(safe-area-inset-right, 0px));
-  bottom: calc(38px + env(safe-area-inset-bottom, 0px));
-}
-/* the utility column (TILT / SEAT / VIEW) stands over the tall GAS pedal */
-#tveh #tvBtns.tv-car .tv-car-utils {
-  position: fixed; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 9px;
-  right: calc(18px + env(safe-area-inset-right, 0px));
-  bottom: calc(188px + env(safe-area-inset-bottom, 0px));
-}
-#tveh #tvBtns.tv-car .tv-car-steer .tvbtn {
-  min-width: 104px; min-height: 82px; padding: 8px 12px;
-}
+#tveh.tv-deck .tv-sm:not(.tv-ico) { font-size: calc(12.5px * var(--tvs, 1)); letter-spacing: calc(.8px * var(--tvs, 1)); }
+#tveh.tv-deck .tv-steer { font-size: calc(17px * var(--tvs, 1)); }
 /* THE PEDALS (the Bullring race page's, owner 2026-09-29: "I like the gas and
    brake, bring that into the real game"): a tall GAS under the resting right
    thumb and a shorter BRAKE inboard of it, each a ridged pedal face in the
    cluster's own glass, green and red rims, the word at the heel. */
-#tveh #tvBtns.tv-car .tv-car-pedals .tv-pedal {
-  position: relative; min-width: 0; min-height: 0; padding: 0 0 9px; align-items: flex-end;
-  border-radius: 18px; font-size: 13px; letter-spacing: 1.6px;
+#tveh.tv-deck .tv-pedal {
+  position: fixed; padding: 0 0 calc(8px * var(--tvs, 1)); align-items: flex-end;
+  border-radius: calc(16px * var(--tvs, 1)); font-size: calc(12.5px * var(--tvs, 1)); letter-spacing: calc(1.4px * var(--tvs, 1));
 }
 #tveh .tv-pedal::before {
-  content: ""; position: absolute; left: 18%; right: 18%; top: 13%; bottom: 30px; border-radius: 8px;
+  content: ""; position: absolute; left: 18%; right: 18%; top: 13%; bottom: calc(26px * var(--tvs, 1)); border-radius: 8px;
   background: repeating-linear-gradient(0deg, rgba(255,255,255,.26) 0 4px, transparent 4px 10px);
   pointer-events: none;
 }
 #tveh .tv-pedal span { position: relative; opacity: .9; }
-#tveh #tvBtns.tv-car .tv-car-pedals .tv-gas { width: 104px; height: 140px; border-color: rgba(70,224,138,.72); background: rgba(22,92,54,.55); }
-#tveh #tvBtns.tv-car .tv-car-pedals .tv-brake { width: 92px; height: 96px; border-color: rgba(255,96,74,.72); background: rgba(124,34,24,.55); }
-#tveh #tvBtns.tv-car .tv-car-pedals .tv-gas.on, #tveh #tvBtns.tv-car .tv-car-pedals .tv-gas:active { background: rgba(70,224,138,.5); }
-#tveh #tvBtns.tv-car .tv-car-pedals .tv-brake.on, #tveh #tvBtns.tv-car .tv-car-pedals .tv-brake:active { background: rgba(255,80,60,.55); }
-#tveh #tvBtns.tv-car .tv-tilt.tilt-on {
+#tveh .tv-gas { border-color: rgba(70,224,138,.72); background: rgba(22,92,54,.55); }
+#tveh .tv-brake { border-color: rgba(255,96,74,.72); background: rgba(124,34,24,.55); }
+#tveh .tv-gas.on, #tveh .tv-gas:active { background: rgba(70,224,138,.5); }
+#tveh .tv-brake.on, #tveh .tv-brake:active { background: rgba(255,80,60,.55); }
+#tveh .tv-tilt.tilt-on {
   border-color: rgba(125,231,255,.78); background: rgba(20,104,132,.7); color: #e9fbff;
-}
-body.tveh-car #tveh #tvDial {
-  position: fixed; right: calc(246px + env(safe-area-inset-right, 0px));
-  bottom: calc(168px + env(safe-area-inset-bottom, 0px));
 }
 /* while a vehicle layout is live: the on-foot cluster yields the corner, and
    the dial replaces the HUD's text speed + the floating flight readout */
@@ -794,16 +779,6 @@ body.touch{
   /* tighter vehicle cluster so dial + buttons still fit beside the stick */
   #tveh #tvDial { right: 118px; width: 108px; height: 108px; }
   #tveh .tv-big { min-width: 108px; font-size: 17px; }
-  #tveh #tvBtns.tv-car .tv-car-steer {
-    left: calc(18px + env(safe-area-inset-left, 0px));
-  }
-  #tveh #tvBtns.tv-car .tv-car-steer .tvbtn { min-width: 88px; }
-  #tveh #tvBtns.tv-car .tv-car-pedals .tv-gas { width: 88px; height: 124px; }
-  #tveh #tvBtns.tv-car .tv-car-pedals .tv-brake { width: 80px; height: 84px; }
-  #tveh #tvBtns.tv-car .tv-car-utils { bottom: calc(172px + env(safe-area-inset-bottom, 0px)); }
-  body.tveh-car #tveh #tvDial {
-    right: calc(204px + env(safe-area-inset-right, 0px));
-  }
 }
 @media (max-width: 520px) {
   #inventory { transform: translateY(104px); font-size: 11px; max-width: 160px; }

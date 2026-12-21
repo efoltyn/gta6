@@ -396,7 +396,7 @@
       ["EXIT / JUMP OUT", "Get out — moving, that means jump"],
     ],
     note: "Watch the fuel bar on the dash, run dry and the engine quits. Gas stations refuel on E.",
-    touchNote: "Tilt is optional and calibrates from how you are holding the iPad when you switch it on.",
+    touchNote: "Tilt is optional and calibrates from how you are holding the screen when you switch it on.",
   });
 
   C.declare("boat", {

@@ -366,14 +366,15 @@
     // empty FIRE/JUMP corner as round thumb buttons. Class, not a second
     // layout — the pills, their order and their handlers are identical.
     if (root) root.classList.toggle("tv-shark", next === "mount" && CBZ.game.mode === "sharksim");
-    const deck = next === "heli" || next === "wing";
+    const deck = isDeck(next);
     if (root) root.classList.toggle("tv-deck", deck);
     deckSig = ""; deckExit = null; storesSig = ""; lastStoresPaint = "";
     if (!deck && dial) { dial.style.left = dial.style.top = dial.style.width = dial.style.height = ""; }
+    releaseCluster();
     clearHeld();
     heldFns.length = 0;          // the DOM these released is about to be replaced
     if (!btnWrap) return;
-    btnWrap.className = next === "drive" ? "tv-car" : "";
+    btnWrap.className = "";
     if (auxWrap) auxWrap.innerHTML = "";
     lastAuxT = 0;
     if (!next) { btnWrap.innerHTML = ""; ammoEl = null; resetTiltCenter(); setDialOff(false); return; }
@@ -394,23 +395,21 @@
     let html = "";
     if (next === "pax") {
       // The door is systems/seat_exit.js's #tExit (it wears Jump at speed).
+      // Placed, like everything in a seat, by refreshDeck's table.
       html = pill("tvSeat", "TAKE THE WHEEL", "tv-big tv-go") + VIEW_BTN;
     } else if (next === "drive") {
+      // A DECK (systems/touch_layout.js driveLow / driveHigh): order here is
+      // irrelevant, refreshDeck() places every one of these. Steering in the
+      // left corner; THE PEDALS (from the Bullring race page; owner
+      // 2026-09-29: "I like the gas and brake, bring that into the real
+      // game"), a tall ridged GAS under the resting right thumb and a shorter
+      // BRAKE inboard of it; TILT / SEAT / VIEW small over the steering.
       html =
-        '<div class="tv-car-steer">' +
-          pill("tvLeft", "LEFT", "tv-big tv-steer") + pill("tvRight", "RIGHT", "tv-big tv-steer") +
-        "</div>" +
-        // THE PEDALS (from the Bullring race page; owner 2026-09-29: "I like the
-        // gas and brake, bring that into the real game"): a tall ridged GAS
-        // under the resting right thumb, a shorter BRAKE inboard of it
-        '<div class="tv-car-pedals">' +
-          pedal("tvCarBrake", "BRAKE", "tv-brake") + pedal("tvGas", "GAS", "tv-gas") +
-        "</div>" +
-        '<div class="tv-car-utils">' +
-          pill("tvTilt", "TILT OFF", "tv-sm tv-tilt") + SEAT_BTN + VIEW_BTN +
-        "</div>" +
-        // THE WINDOW: shown by the watcher only in the seat view with a gun in
-        // hand (city/view.js CAR_FP_LEAN). Hold = lean out and fire.
+        pill("tvLeft", "LEFT", "tv-big tv-steer") + pill("tvRight", "RIGHT", "tv-big tv-steer") +
+        pedal("tvCarBrake", "BRAKE", "tv-brake") + pedal("tvGas", "GAS", "tv-gas") +
+        pill("tvTilt", "TILT OFF", "tv-sm tv-tilt") + SEAT_BTN + VIEW_BTN +
+        // THE WINDOW: shown only in the seat view with a gun in hand
+        // (city/view.js CAR_FP_LEAN). Hold = lean out and fire.
         FIRE_BTN;
       resetTiltCenter();
     } else if (next === "boat") {
@@ -790,12 +789,43 @@
     }
     if (msg) el.setAttribute("data-msg", msg); else el.removeAttribute("data-msg");
   }
+  // the contexts whose every control is placed by touchLayout.deck
+  function isDeck(m) { return m === "heli" || m === "wing" || m === "drive" || m === "pax"; }
+  // VIEW in a car: only once the file that owns the seat view is loaded and
+  // the car has a cabin to sit in (a bike gets no button, not a refusal)
+  function carViewOk() {
+    const P = CBZ.player;
+    return !!(CBZ.carFpToggle && CBZ.carCabinInfo && P && P._vehicle && CBZ.carCabinInfo(P._vehicle));
+  }
+  // the window gun: the seat view with a firearm in hand
+  function carFireOk() {
+    const w = CBZ.equippedWeapon ? CBZ.equippedWeapon() : null;
+    const gun = !!(w && !w.melee && !(CBZ.game && CBZ.game.cityMeleeWeapon));
+    return !!(CBZ.carFpActive && CBZ.carFpActive() && gun);
+  }
+  /* THE LIMIT-AND-FUEL CLUSTER (city/carcluster.js #cCluster, .handoff on
+     touch) is a row of the car's deck: it sat at a fixed top:96px and the
+     right-hand column of pills climbed into it. The deck measures it and
+     places it over the dial; leaving the deck hands it back to its CSS. */
+  let clusterEl = null;
+  function clusterLive() {
+    const el = document.getElementById("cCluster");
+    if (!el || !el.classList.contains("handoff")) return null;
+    if (el.style.display === "none" || getComputedStyle(el).display === "none") return null;
+    return el.offsetWidth > 0 && el.offsetHeight > 0 ? el : null;
+  }
+  function releaseCluster() {
+    if (!clusterEl) return;
+    clusterEl.style.left = clusterEl.style.top = clusterEl.style.right = clusterEl.style.bottom = "";
+    clusterEl = null;
+  }
   function refreshDeck() {
-    if (!btnWrap || !(mode === "heli" || mode === "wing")) return;
+    if (!btnWrap || !isDeck(mode)) return;
     // ~11 Hz, the dial's own budget: the answers change on a button press.
     const nowA = performance.now();
     if (nowA - lastAuxT < 90) return;
     lastAuxT = nowA;
+    if (mode === "drive" || mode === "pax") { refreshCarDeck(); return; }
     const P = CBZ.player, craft = P && P._aircraft;
     const q = (id) => btnWrap.querySelector("#" + id);
     const heli = mode === "heli";
@@ -829,6 +859,9 @@
     deckSig = sig;
     const out = L.flightDeck({ W: W, H: H, safe: safeInsets(), present: present,
       stores: stores ? stores.length : 0, avoid: avoid });
+    placeDeck(out, els);
+  }
+  function placeDeck(out, els) {
     if (!out) return;
     root.style.setProperty("--tvs", String(out.s));
     for (const id in out.rects) {
@@ -836,13 +869,46 @@
       if (id === "exit") { deckExit = r; continue; }
       if (!el) continue;
       el.style.left = r.x + "px"; el.style.top = r.y + "px";
+      // the cluster keeps its own size (it was measured); right/bottom off its CSS
+      if (id === "cluster") { el.style.right = el.style.bottom = "auto"; continue; }
       el.style.width = r.w + "px"; el.style.height = r.h + "px";
     }
+  }
+  // THE CAR AND THE SHOTGUN SEAT: the same table (touchLayout.deck, kinds
+  // "drive" / "pax"), the same drop, the same exit slot.
+  function refreshCarDeck() {
+    const q = (id) => btnWrap.querySelector("#" + id);
+    const car = mode === "drive";
+    const cl = clusterLive();
+    if (clusterEl && clusterEl !== cl) releaseCluster();
+    clusterEl = cl;
+    const els = car
+      ? { steerL: q("tvLeft"), steerR: q("tvRight"), brake: q("tvCarBrake"), gas: q("tvGas"),
+          tilt: q("tvTilt"), seat: q("tvSeat"), view: q("tvView"), fire: q("tvFire"), dial: dial, cluster: cl }
+      : { take: q("tvSeat"), view: q("tvView"), dial: dial, cluster: cl };
+    const present = car
+      ? { steerL: 1, steerR: 1, brake: 1, gas: 1, tilt: !!els.tilt, seat: !!els.seat, view: carViewOk(),
+          fire: carFireOk(), dial: !!(dial && dial.style.display !== "none"), exit: 1, cluster: !!cl }
+      : { take: !!els.take, view: carViewOk(), dial: !!(dial && dial.style.display !== "none"), exit: 1, cluster: !!cl };
+    for (const id in els) if (id !== "dial" && id !== "cluster" && els[id]) show(els[id], present[id]);
+    const L = CBZ.touchLayout;
+    if (!L || !L.deck) return;
+    const W = window.innerWidth || 800, H = window.innerHeight || 600;
+    const avoid = avoidRects();
+    const sizes = cl ? { cluster: { w: Math.ceil(cl.offsetWidth / 8) * 8, h: Math.ceil(cl.offsetHeight / 4) * 4 } } : null;
+    let sig = mode + "|" + W + "x" + H + (sizes ? "|c" + sizes.cluster.w + "x" + sizes.cluster.h : "");
+    for (const id in present) if (present[id]) sig += "," + id;
+    for (const r of avoid) sig += "|" + r.x + "," + r.y + "," + r.w + "," + r.h;
+    if (sig === deckSig) return;
+    deckSig = sig;
+    const out = L.deck({ W: W, H: H, safe: safeInsets(), present: present, avoid: avoid, kind: mode, sizes: sizes });
+    if (out && out.dropped && out.dropped.indexOf("cluster") >= 0) { releaseCluster(); els.cluster = null; }
+    placeDeck(out, els);
   }
   // systems/seat_exit.js asks for the slot the deck kept free for the way out
   // of the cockpit, so the exit is part of the same table and can never land
   // on a flight control.
-  CBZ.touchDeckExit = function () { return (mode === "heli" || mode === "wing") && on() ? deckExit : null; };
+  CBZ.touchDeckExit = function () { return isDeck(mode) && on() ? deckExit : null; };
 
   // ---- key pump: held buttons win over a released stick ---------------------
   // Runs at 10, just before player driving (11) / flight (12) read CBZ.keys.
@@ -887,9 +953,8 @@
       document.body.classList.toggle("tveh-car", next === "drive");
       /* A PASSENGER HAS NO STICK EITHER. A joystick in the shotgun seat moves
          nothing — the same lie the GAS pedal would be — so the stick stands
-         down. Its own class rather than `.tveh-car`, because that class ALSO
-         re-places the dial for the car's two-column pedal grid and the
-         passenger set is an ordinary column. */
+         down. Its own class rather than `.tveh-car`: both seats are decks
+         now, but the classes say WHICH seat to anything styling around them. */
       document.body.classList.toggle("tveh-pax", next === "pax");
     }
     if (!next) return;
@@ -902,13 +967,10 @@
     // button that refuses.
     const vb = btnWrap.querySelector("#tvView");
     if (vb) {
-      const car = mode === "drive";
-      const ok = car
-        ? !!(CBZ.carFpToggle && CBZ.carCabinInfo && CBZ.player && CBZ.player._vehicle &&
-             CBZ.carCabinInfo(CBZ.player._vehicle))
-        : !!CBZ.cockpitToggleView;
-      const want = ok ? "" : "none";
-      if (vb.style.display !== want) vb.style.display = want;
+      const car = mode === "drive" || mode === "pax";
+      const ok = car ? carViewOk() : !!CBZ.cockpitToggleView;
+      // in a seat the deck shows or hides it (refreshCarDeck), with the same answer
+      if (!car) { const want = ok ? "" : "none"; if (vb.style.display !== want) vb.style.display = want; }
       if (ok && car) vb.classList.toggle("on", !!(CBZ.carFpActive && CBZ.carFpActive()));
     }
     // Once the canopy is out the pull becomes the cut-away — same button, the
@@ -933,13 +995,7 @@
         if (a !== ammoEl.textContent) ammoEl.textContent = a;
       }
     } else if (mode === "drive") {
-      // the seat view with a firearm: the window is a firing position
-      const fb = btnWrap.querySelector("#tvFire");
-      if (fb) {
-        const w = CBZ.equippedWeapon ? CBZ.equippedWeapon() : null;
-        const gun = !!(w && !w.melee && !(CBZ.game && CBZ.game.cityMeleeWeapon));
-        show(fb, !!(CBZ.carFpActive && CBZ.carFpActive() && gun));
-      }
+      // the window gun shows by the deck (refreshCarDeck: carFireOk)
       if (ammoEl) ammoEl.style.display = "none";
     } else if (mode === "armor") {
       // The main gun carries no magazine (militaryvehicles.js gates it on a

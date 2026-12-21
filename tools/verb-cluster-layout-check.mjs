@@ -200,19 +200,12 @@ function vehicleControls(s, kind) {
   const Rr = s.W - 14, B = s.H - 18;
   if (kind === "foot") return { cluster: footControls(s, false).slice(3), avoid: footControls(s, false).slice(0, 3) };
   if (kind === "car") {
-    // THE PEDALS (right 18, bottom 38): a tall GAS on the edge, a shorter BRAKE inboard
-    const gw = narrow ? 88 : 104, gh = narrow ? 124 : 140, bw = narrow ? 80 : 92, bh = narrow ? 84 : 96;
-    cl.push({ x: s.W - 18 - gw, y: s.H - 38 - gh, w: gw, h: gh });
-    cl.push({ x: s.W - 18 - gw - 10 - bw, y: s.H - 38 - bh, w: bw, h: bh });
-    // utility column over the gas (right 18, bottom 188 / 172): TILT, SEAT, VIEW
-    let y = s.H - (narrow ? 172 : 188);
-    for (let i = 0; i < 3; i++) { y -= 46; cl.push({ x: s.W - 18 - 92, y: y, w: 92, h: 46 }); y -= 9; }
-    // dial
-    const dr = narrow ? 204 : 246, dw = narrow ? 108 : 128;
-    cl.push({ x: s.W - dr - dw, y: s.H - 168 - dw, w: dw, h: dw });
-    // steer pads on the left (left 52 or 18, bottom 64)
-    const sl = narrow ? 18 : 52, sw = narrow ? 88 : 104;
-    av.push({ x: sl, y: s.H - 64 - 82, w: sw * 2 + 10, h: 82 });
+    // THE CAR IS A DECK (touch_layout.js driveWide/driveTall): its own table
+    // places every control; the exit then avoids all of them
+    const d = L.deck({ W: s.W, H: s.H, kind: "drive", avoid: av,
+      present: { steerL: 1, steerR: 1, brake: 1, gas: 1, tilt: 1, seat: 1, view: 1, dial: 1, cluster: 1 },
+      sizes: { cluster: { w: 144, h: 48 } } });
+    for (const id in d.rects) (id === "steerL" || id === "steerR" || id === "tilt" || id === "seat" || id === "view" ? av : cl).push(d.rects[id]);
     return { cluster: cl, avoid: av };
   }
   // column grammar (#tvBtns, column-reverse, right 14 bottom 18): big first
