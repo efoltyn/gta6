@@ -478,7 +478,7 @@
         _gA.setHex(e.sunColor);
         if (dusk > 0) _gA.lerp(_gB.setHex(DUSK_SUN), dusk * 0.55 * dayF);
         CBZ.sun.color.copy(_gA.lerp(_gB.setHex(MOON), 1 - dayF));
-        const moonK = arch ? ARCH_NIGHT.moon * mood * (0.2 + 0.8 * illum) : 0.30 * mood;
+        const moonK = arch ? ARCH_NIGHT.moon * mood * (0.2 + 0.8 * illum) : 0.46 * mood;
         CBZ.sun.intensity = e.sunInt * dayF + (1 - dayF) * moonK;
       } else {
         CBZ.sun.position.set(A.center.x + 70, 140, A.center.z - 50);
@@ -489,7 +489,7 @@
     if (CBZ.hemi) {
       CBZ.hemi.color.setHex(e.hemiColor);
       if (graded) CBZ.hemi.color.lerp(_gB.setHex(arch ? ARCH_NIGHT.sky : NIGHT_SKY), (1 - dayF) * (arch ? 1 : 0.85));
-      const floor = arch ? ARCH_NIGHT.hemi0 + ARCH_NIGHT.hemiMoon * illum : 0.30;
+      const floor = arch ? ARCH_NIGHT.hemi0 + ARCH_NIGHT.hemiMoon * illum : 0.48;
       CBZ.hemi.intensity = e.hemiInt * (floor + (1 - floor) * dayF) + e.flash * 4;
     }
     if (CBZ.scene.fog) {
@@ -497,6 +497,9 @@
       if (graded) {
         if (dusk > 0) fc.lerp(_gB.setHex(DUSK_FOG), dusk * 0.45 * dayF);
         if (arch) _gA.setHex(ARCH_NIGHT.fog);
+        // (the disaster island's fog goes through the look curve below, which
+        // crushes the darks: authored lighter, or the horizon is a black wall)
+        else if (real) _gA.copy(fc).multiplyScalar(0.42).lerp(_gB.setHex(0x3a4356), 0.45);
         else _gA.copy(fc).multiplyScalar(0.16).lerp(_gB.setHex(NIGHT_FOG), 0.5);
         fc.lerp(_gA, 1 - dayF);
       }

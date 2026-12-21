@@ -165,7 +165,7 @@
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "blizzard", order: 60, ready: onIsland, make: function () { const o = CBZ.warmStandIn(driftMaterial(), "n"); o.receiveShadow = true; return [o]; } });
   function driftMaterial() {
     if (driftMat) return driftMat;
-    driftMat = new THREE.MeshLambertMaterial({ color: 0xeef3fa });
+    driftMat = new THREE.MeshLambertMaterial({ color: 0xe9e6df });
     driftMat.onBeforeCompile = function (sh) {
       sh.uniforms.uDk = uK;
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aH;\nuniform float uDk;")
@@ -177,9 +177,9 @@
         "float snH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\n" +
         "float snN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(snH(i), snH(i + vec2(1.0, 0.0)), f.x), mix(snH(i + vec2(0.0, 1.0)), snH(i + vec2(1.0, 1.0)), f.x), f.y); }")
         .replace("#include <color_fragment>", "#include <color_fragment>\n{ float n = snN(vSn * 0.4) * 0.45 + snN(vec2(vSn.x * 2.1 + vSn.y * 0.6, vSn.y * 0.6 - vSn.x * 0.2)) * 0.35 + snN(vSn * 5.1) * 0.2;\n" +
-          "  diffuseColor.rgb *= mix(vec3(0.70, 0.78, 0.92), vec3(1.0), smoothstep(0.22, 0.68, n)); }");
+          "  diffuseColor.rgb *= mix(vec3(0.76, 0.80, 0.87), vec3(1.0, 0.99, 0.97), smoothstep(0.22, 0.68, n)); }");
     };
-    driftMat.customProgramCacheKey = function () { return "blizzard-drift-2"; };
+    driftMat.customProgramCacheKey = function () { return "blizzard-drift-3"; };
     return driftMat;
   }
   function clearDrifts() {

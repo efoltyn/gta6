@@ -910,9 +910,13 @@
       const e = CBZ.survEnv, st = PAL.storm;
       const on = CBZ.islandModeOn && CBZ.game && CBZ.islandModeOn(CBZ.game.mode);
       const dk = clamp01(on && e && e.deckDark != null ? e.deckDark : 0.55);
-      const lum = 0.10 + 0.90 * kDay;
+      // low cloud over a lit town is never black at night: it gives back the
+      // streets, warmest and brightest low down, and what stands against it
+      // (a funnel, a column) is seen by that
+      const lum = on ? 0.24 + 0.76 * kDay : 0.10 + 0.90 * kDay, low = on ? 0.46 + 0.54 * kDay : lum;
       deckU.dkTop.value.copy(st.paleTop).lerp(st.blackTop, dk).multiplyScalar(lum);
-      deckU.dkLow.value.copy(st.paleLow).lerp(st.blackLow, dk).multiplyScalar(lum);
+      deckU.dkLow.value.copy(st.paleLow).lerp(st.blackLow, dk).multiplyScalar(low);
+      if (on && kDay < 1) { const w = 1 - kDay; deckU.dkLow.value.r *= 1 + 0.20 * w; deckU.dkLow.value.g *= 1 + 0.04 * w; deckU.dkLow.value.b *= 1 - 0.10 * w; }
       if (on && e && e.deckTint != null) {
         _dkTint.setHex(e.deckTint);
         const m = Math.max(_dkTint.r, _dkTint.g, _dkTint.b, 1e-3);
