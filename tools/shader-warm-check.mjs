@@ -231,7 +231,7 @@ console.log("B. the declared warm sets are worked through in bounded steps (phon
   ok(A.misses.length === 0, "nothing the pump did is a miss", A.misses.length);
   ok(A.boot === boot && A.warmed >= 9, "programs filed: boot unchanged, the sets' programs warmed", `boot ${A.boot} warmed ${A.warmed} of ${A.programs}`);
   const dset = A.sets.find((s) => s.id === "debris");
-  ok(dset.objects === 34 && dset.programs >= 5 && dset.bytes > 0, "debris: 29 pools, dust, glints and 3 cut-piece stand-ins; buffers sent ahead", `objects ${dset.objects} programs ${dset.programs} bytes ${dset.bytes}`);
+  ok(dset.objects === 33 && dset.programs >= 5 && dset.bytes > 0, "debris: 29 pools, glints and 3 cut-piece stand-ins; buffers sent ahead (dust is systems/gpufx.js's own set)", `objects ${dset.objects} programs ${dset.programs} bytes ${dset.bytes}`);
   ok(P.scene.children.filter((o) => o.userData && (o.userData.debrisGrit || o.userData.debrisDust)).every((o) => o.visible === false), "the pools built ahead stay hidden until used (no empty draws)");
   bag.unitReady = true;
   P.frame(120); drain(P);
@@ -289,7 +289,7 @@ console.log("F. the flags, read at run time");
   ok(A.on === false && Object.keys(bag.made).length === 0 && A.warmed === 0, "SHADER_WARM off: no set is made, nothing warmed", `made ${Object.keys(bag.made).length} warmed ${A.warmed}`);
   fireDebris(P); P.frame(6);
   A = P.audit();
-  ok(A.misses.length >= 5 && P.gl.fake.blocked === 0, "the same debris is then first built by draws (misses), still without a wait", `misses ${A.misses.length} blocked ${P.gl.fake.blocked}`);
+  ok(A.misses.length >= 4 && P.gl.fake.blocked === 0, "the same debris is then first built by draws (misses), still without a wait", `misses ${A.misses.length} blocked ${P.gl.fake.blocked}`);
   P.CBZ.CONFIG.SHADER_WARM = true;
   drain(P);
   ok(Object.keys(bag.made).length >= 4, "switched on mid-run: the pump starts", Object.keys(bag.made).length);

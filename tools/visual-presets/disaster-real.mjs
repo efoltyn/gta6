@@ -178,7 +178,7 @@ async function stage(input) {
       return b ? { x: b.x, z: b.z, y: 1.2, d: 26, H: 40 } : null;
     }
     if (act.dis === "storm" && cir[0]) return { x: cir[0].x, z: cir[0].z, y: 22, d: 60, H: 50 };
-    return { ...town, y: 5, d: 60, H: 60 };
+    return { ...town, y: 5, d: 60, H: act.dis === "hurricane" || act.dis === "blizzard" ? 34 : 60 };          // in the weather, not above it
   };
   // a roof over the eye (a canopy, an awning) or something right in front of it: ask the scene
   const ray = new T.Raycaster(), solid = [];
