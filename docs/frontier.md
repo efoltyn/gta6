@@ -2,9 +2,11 @@
 
 Open `index.html?mode=city&frontier=1` on the development server or launch Frontier from the games portal. On desktop press U or open Atlas. On touch use the Atlas button at the top. Choose a destination for a waypoint. Drive to a survey sign and open Atlas within 46 metres to buy the lot through the city property market. Open it again to choose a cabin, apartments or a 24-storey tower. Approach a town centre to edit its name.
 
+The title offers two starts. The Settler begins in Juniper. The Pilot is the Gang City Pilot story with the same aircraft list, and it begins in the air south of Rivergate, heading north along the main road toward Juniper. Fort Brandt supplies the military aircraft. The survey has no airport, so an airliner or business jet is built for the flight. As in Gang City, the Pilot is a separate character with a separate save.
+
 ## World and saves
 
-The new survey in `src/frontier/world.js` supplies a new street plan, coastline, elevation mesh, physics sampler, mountain ridges and an explicit set of city builders. The original city mode provides the avatar, vehicle, NPC, commerce, jail and combat systems. The survey includes 16 towns and seven islands. The maps share the runtime and art. Original city prologues and multiplayer synchronization of the new survey are outside this build.
+The new survey in `src/frontier/world.js` supplies a new street plan, coastline, elevation mesh, physics sampler, mountain ridges and an explicit set of city builders. The original city mode provides the avatar, vehicle, NPC, commerce, jail and combat systems. The survey includes 16 towns and seven islands. The maps share the runtime and art. The other city prologues and multiplayer synchronization of the new survey are outside this build.
 
 `places.js` connects the highway and town kits and registers homes, wildlife and landmarks. `life.js` adds the survey parcels, mayors, construction and Atlas. Land ownership uses the Frontier instance of the city market. A local survey record stores names and building choices. Clear it with the game's new-life control. Selling a plot transfers the land while the constructed building remains. The new towers have a physical shell, stairs and a lift. Automatic rental businesses and elections are outside the construction and mayor features.
 

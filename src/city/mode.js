@@ -338,6 +338,10 @@
       return { x: 490 + wo.dx, z: -350 + wo.dz };
     }
     if (picked === "pilot") {
+      // a map that declares its own air start flies every pick from there
+      // (city/origins.js tryAirborne)
+      const AS = CBZ.CITY && CBZ.CITY.airStart;
+      if (AS && Number.isFinite(AS.x) && Number.isFinite(AS.z)) return { x: AS.x, z: AS.z };
       const pl = String((CBZ.cityOriginPlane && CBZ.cityOriginPlane()) || game.cityOriginPlane || "");
       if (/B-?2|Spirit|F-?35|B-?52|AH-?64|UH-?60|A400|Apache|Black Hawk/i.test(pl) && SL["fort-brandt"]) {
         return { x: SL["fort-brandt"].x, z: SL["fort-brandt"].z };

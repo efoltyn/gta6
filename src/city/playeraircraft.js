@@ -914,11 +914,14 @@
   // the air gets it for free.
   //
   // opts: {alt} metres ASL (default 1200) · {speed} m/s (default the craft's
-  // own cruise) · {heading} radians · {pitch} radians (default level).
+  // own cruise) · {heading} radians · {pitch} radians (default level) ·
+  // {x, z} where the flight begins (default over the stand it was parked on;
+  // a map's own air start, city/origins.js).
   CBZ.cityAirborneStart = function (rec, opts) {
     opts = opts || {};
     const craft = spawnFlyableFromProp(rec);
     if (!craft) return null;
+    if (Number.isFinite(opts.x) && Number.isFinite(opts.z)) { craft.pos.x = opts.x; craft.pos.z = opts.z; }
     const h = opts.heading != null ? opts.heading : craft.heading;
     const pitch = opts.pitch != null ? opts.pitch : 0;
     // Ground clearance is not optional: the airfield sits on terrain and a
