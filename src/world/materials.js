@@ -143,7 +143,10 @@
     "\t\tfloat q = ( vBodyP.x + vBodyP.z ) * 14.0, s = cbzNoise( vec3( vBodyFx.z * 9.0, vBodyP.y * 14.0, q ) ), t = cbzNoise( vec3( vBodyFx.z * 26.0 + 7.0, vBodyP.y * 22.0, q * 1.7 ) );\n" +
     // (the hairline and the ends of a lock are strands, not an edge)
     "\t\tif ( vBodyFx.y > 0.02 && vBodyFx.y > 0.16 + 1.05 * cbzNoise( vec3( vBodyFx.z * 34.0, vBodyP.y * 9.0, q * 4.3 ) ) ) discard;\n" +
-    "\t\tc *= mix( 1.0, 0.70 + 0.40 * s + 0.24 * t, near );\n\t\tcbzFold = ( 0.55 * s + 0.45 * t ) * 0.30 * near;\n" +
+    // (fair hair is fine and lets the light through: at a dark head's contrast
+    // blonde and red read as straw)
+    "\t\tfloat fair = 1.0 - 0.55 * smoothstep( 0.035, 0.16, dot( c, vec3( 0.30, 0.59, 0.11 ) ) );\n" +
+    "\t\tc *= mix( 1.0, 1.02 + fair * ( 0.40 * s + 0.24 * t - 0.32 ), near );\n\t\tcbzFold = ( 0.55 * s + 0.45 * t ) * 0.30 * near * fair;\n" +
     "\t\t#else\n" +
     "\t\tc *= 1.0 + near * 0.030 * ( cbzNoise( vBodyP * 62.0 ) - 0.5 );\n" +
     "\t\tfloat a = vBodyP.y * 135.0 + ( vBodyP.x - vBodyP.z ) * 46.0 + 11.0 * cbzNoise( vBodyP * vec3( 11.0, 14.0, 11.0 ) + 3.7 );\n" +
@@ -182,9 +185,9 @@
       const fx = s.fx, p = s.O;
       const VU = s.up || [0, 1, 0], H = [0, 1, 2].map((a) => s.V[a] + 0.75 * VU[a] + 0.35 * (s.toCam || s.V)[a]), hl = Math.hypot(H[0], H[1], H[2]), dt = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
       if (s.hair) {
-        const q = (p[0] + p[2]) * 14, a = noise(fx[2] * 9, p[1] * 14, q), b = noise(fx[2] * 26 + 7, p[1] * 22, q * 1.7), k = 0.70 + 0.40 * a + 0.24 * b;
+        const q = (p[0] + p[2]) * 14, a = noise(fx[2] * 9, p[1] * 14, q), b = noise(fx[2] * 26 + 7, p[1] * 22, q * 1.7), fair = 1 - 0.55 * ss(0.035, 0.16, 0.30 * s.col[0] + 0.59 * s.col[1] + 0.11 * s.col[2]), k = 1.02 + fair * (0.40 * a + 0.24 * b - 0.32);
         const e = 1 - Math.max(0, Math.min(1, dt(s.N, s.V))), ny = dt(s.N, VU), T = VU.map((v, i) => v - s.N[i] * ny), tl = Math.hypot(T[0], T[1], T[2]) || 1;
-        const d = dt(T, H) / tl / hl + 0.35 * ((0.55 * a + 0.45 * b) * 0.30 - 0.12);
+        const d = dt(T, H) / tl / hl + 0.35 * ((0.55 * a + 0.45 * b) * 0.30 * fair - 0.12);
         return { col: s.col.map((c) => Math.pow(Math.max(0, c * k), 1 + 0.6 * fx[0]) * (1 - 0.4 * fx[0])), N: null, rim: 1 + 0.55 * e * e * e * e + 0.85 * Math.pow(Math.max(0, 1 - d * d), 14) * Math.max(0, Math.min(1, dt(s.N, s.toCam || s.V) + 0.2)) };
       }
       let k = 1 + 0.030 * (noise(p[0] * 62, p[1] * 62, p[2] * 62) - 0.5), N = null;

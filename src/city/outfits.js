@@ -929,16 +929,19 @@
     g.applyMatrix4(m);
     kitPiece(list, g, hex);
   }
-  function kitGeometry(mask, lead) {
-    const key = mask + "|" + (lead ? lead.top.toFixed(2) : "-");
+  // ear: where the left ear of THIS head is (character.js earSpot; a head's
+  // side is not where the old box's was), x0 the skull there, yc / zc its middle
+  function kitGeometry(mask, lead, ear) {
+    const E = ear || { x0: 0.290, yc: 0.305, zc: -0.035 };
+    const key = mask + "|" + (lead ? lead.top.toFixed(2) : "-") + "|" + E.x0.toFixed(2) + "|" + E.yc.toFixed(2);
     let g = _kitGeo[key];
     if (g) return g;
     const list = [];
     if (mask & 2) {
       const bud = new THREE.SphereGeometry(0.024, 6, 4);
-      bud.translate(0.376, 0.3, -0.03);
+      bud.translate(E.x0 + 0.034, E.yc, E.zc + 0.012);
       kitPiece(list, bud, KIT_COL.bud);
-      if (lead) kitBar(list, [0.37, 0.28, -0.05], [0.24, lead.top + 0.035, -0.1], 0.014, 0.014, KIT_COL.lead);   // behind the jaw, down to the collar (it ends just over the band: an aimed or turned head swings it, and a lead through the collar is a lead through the neck)
+      if (lead) kitBar(list, [E.x0 + 0.036, E.yc - 0.02, E.zc - 0.012], [0.215, lead.top + 0.045, -0.1], 0.014, 0.014, KIT_COL.lead);   // behind the jaw, down to the collar (it ends just over the band: an aimed or turned head swings it, and a lead through the collar is a lead through the neck)
     }
     let n = 0; for (const q of list) n += q.p.length;
     const P = new Float32Array(n), N = new Float32Array(n), C = new Float32Array(n);
@@ -956,6 +959,10 @@
      cut the band 5 mm when aiming). It rides the NECK, so it ends just over
      the collar band's real top at the side of the neck (character.js: the band
      stands 0.038 vs over the neck ring), in the face frame, on THIS rig. */
+  function kitEar(ch) {
+    const H = CBZ.human, F = H && H.headForms && (H.headForms[ch.headForm] || H.headForms.m);
+    return F && H.earSpot ? H.earSpot(F) : null;
+  }
   function earLead(ch, k) {
     const col = ch.skinSlots && ch.skinSlots.collar && ch.skinSlots.collar[0];
     const S = ch.torsoShape;
@@ -996,7 +1003,7 @@
     const neck = ch.neck;
     if (!ear || !neck || typeof THREE === "undefined") return;
     const k = ((ch.profile && ch.profile.headSize) || 0.6) / 0.6;
-    const m = new THREE.Mesh(kitGeometry(ear, earLead(ch, k)), kitMat());
+    const m = new THREE.Mesh(kitGeometry(ear, earLead(ch, k), kitEar(ch)), kitMat());
     m.name = "detail-kit";
     m.userData.mask = ear;
     m.userData.clothingPart = "detail-kit";
