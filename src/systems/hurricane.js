@@ -74,8 +74,8 @@
               them — capped, ceilinged, never a position — and gravity, the
               buildings, the ground, rest and sleep are the shared sim's. They
               STAY until resetWorld() (the aftermath is the evidence).
-              The two Points streams (grit/spray low and fast, rag higher)
-              stay as the fine material you cannot count.
+              Leaves and paper stream past you (tickLitter); the spray and
+              the driven rain between them are the weather's (weather.js).
      signs    lean ∝ v², the panel itself rips off at 30-42 m/s (debris.adopt).
      power    the island splits into DISTRICTS (the world's own, else a grid
               over its radius). A district browns out, FLICKERS for a second
@@ -235,25 +235,6 @@
     return _lw;
   }
 
-  /* ---- wind-advected fine material (two Points streams) ------------------
-     grit — fine spray and grit driving horizontally past the lens, low and
-     quick; rag — heavier ragged material higher up, fewer and bigger, each
-     tinted so none reads as a repeated sprite. Seeded UPWIND of the camera so
-     material is thrown PAST you, never born in a ring around you. */
-  let dotTex = null;
-  function softDot() {
-    if (dotTex) return dotTex;
-    const c = document.createElement("canvas");
-    c.width = c.height = 32;
-    const g = c.getContext("2d");
-    const grad = g.createRadialGradient(16, 16, 2, 16, 16, 15);
-    grad.addColorStop(0, "rgba(255,255,255,0.95)");
-    grad.addColorStop(0.55, "rgba(255,255,255,0.5)");
-    grad.addColorStop(1, "rgba(255,255,255,0)");
-    g.fillStyle = grad; g.fillRect(0, 0, 32, 32);
-    dotTex = new THREE.CanvasTexture(c);
-    return dotTex;
-  }
   function groundAt(x, z) {
     if (WD && WD.groundAt) return WD.groundAt(x, z);
     return CBZ.floorAt ? CBZ.floorAt(x, z) : 0;
@@ -265,80 +246,6 @@
     return seaRest() + (S ? S.surge : 0);
   }
   function hostRoot() { return (WD && WD.root) || CBZ.scene; }
-
-  function buildCloud(n, size, opacity, baseColor, tintSpread, hLo, hHi) {
-    const pos = new Float32Array(n * 3);
-    const col = new Float32Array(n * 3);
-    const h0 = new Float32Array(n);
-    const ph = new Float32Array(n);
-    const age = new Float32Array(n);
-    const cr = (baseColor >> 16 & 255) / 255, cg = (baseColor >> 8 & 255) / 255, cb = (baseColor & 255) / 255;
-    for (let i = 0; i < n; i++) {
-      const t = (Math.random() * 2 - 1) * tintSpread;
-      col[i * 3] = Math.min(1, Math.max(0, cr + t));
-      col[i * 3 + 1] = Math.min(1, Math.max(0, cg + t * 0.9));
-      col[i * 3 + 2] = Math.min(1, Math.max(0, cb + t * 0.75));
-    }
-    const geo = new THREE.BufferGeometry();
-    const attr = new THREE.BufferAttribute(pos, 3);
-    if (attr.setUsage) attr.setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute("position", attr);
-    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    const mat = new THREE.PointsMaterial({
-      vertexColors: true, size, transparent: true, opacity,
-      map: softDot(), depthWrite: false, fog: true,
-    });
-    const pts = new THREE.Points(geo, mat);
-    pts.frustumCulled = false; pts.renderOrder = 6;
-    pts.name = "hurricane-fine-debris";
-    CBZ.scene.add(pts);
-    const d = { pts, geo, attr, mat, pos, h0, ph, age, n, hLo, hHi };
-    for (let i = 0; i < n; i++) seedDebris(d, i, S ? S.cx : 0, S ? S.cz : 0, true);
-    return d;
-  }
-  function seedDebris(d, i, cx, cz, anywhere) {
-    const o = i * 3;
-    let x, z;
-    if (anywhere) {
-      const a = Math.random() * Math.PI * 2;
-      const r = Math.sqrt(Math.random()) * 80;
-      x = cx + Math.cos(a) * r; z = cz + Math.sin(a) * r;
-    } else {
-      const w = windAt(cx, cz);
-      const base = w.speed > 3 ? Math.atan2(-w.z, -w.x) : Math.random() * Math.PI * 2;
-      const a = base + (Math.random() * 2 - 1) * (w.speed > 3 ? 1.15 : Math.PI);
-      const r = 35 + Math.random() * 80;
-      x = cx + Math.cos(a) * r; z = cz + Math.sin(a) * r;
-    }
-    d.pos[o] = x; d.pos[o + 2] = z;
-    d.h0[i] = d.hLo + Math.random() * (d.hHi - d.hLo);
-    d.ph[i] = Math.random() * 6.28;
-    d.age[i] = 2.5 + Math.random() * 4;
-    d.pos[o + 1] = Math.max(groundAt(x, z), seaAt(x, z)) + d.h0[i];
-  }
-  function tickCloud(d, dt, camX, camZ) {
-    for (let i = 0; i < d.n; i++) {
-      const o = i * 3;
-      d.age[i] -= dt;
-      const w = windAt(d.pos[o], d.pos[o + 2]);
-      const ride = Math.min(1, w.speed / 14);
-      d.pos[o] += w.x * w.speed * dt * (0.8 + 0.25 * Math.sin(d.ph[i]));
-      d.pos[o + 2] += w.z * w.speed * dt * (0.8 + 0.25 * Math.cos(d.ph[i]));
-      // ride height follows the wind: strong wind lofts, calm settles it out
-      // (over the sea it rides the surface: that is the spindrift)
-      const g = Math.max(groundAt(d.pos[o], d.pos[o + 2]), seaRest() + S.surge);
-      const want = g + 0.15 + d.h0[i] * ride;
-      d.pos[o + 1] += (want + Math.sin(S.t * 6 + d.ph[i]) * 0.6 * ride - d.pos[o + 1]) * Math.min(1, dt * 3);
-      const dx = d.pos[o] - camX, dz = d.pos[o + 2] - camZ;
-      if (d.age[i] <= 0 || dx * dx + dz * dz > 140 * 140) seedDebris(d, i, camX, camZ, false);
-    }
-    d.attr.needsUpdate = true;
-  }
-  function disposeCloud(d) {
-    if (!d) return;
-    if (d.pts.parent) d.pts.parent.remove(d.pts);
-    d.geo.dispose(); d.mat.dispose();
-  }
 
   /* ============================================================
      WORLD CONTRACT — what begin({world}) may carry. Every field optional
@@ -445,6 +352,22 @@
     try { n = D.bit(x, y, z, { shape: shape, kind: shape === "flake" ? "foliage" : "wood", color: hex, size: size, vel: { x: vx, y: vy, z: vz }, owner: OWNER }) || 0; } catch (e) { n = 0; }
     town.debrisLaunched += n;
     return n;
+  }
+  /* LITTER. Leaves, paper, bits of bark: thrown in upwind of you at head
+     height, carried past at the wind's own speed by the shared sim. */
+  const LITTER = [0x5f7a34, 0x7a6a3a, 0x4d6a2c, 0xd9d6cc, 0x8a7350];
+  let litterT = 0;
+  function tickLitter(dt, cx, cz) {
+    const w = windAt(cx, cz);
+    if (!(w.speed > 14)) return;
+    litterT -= dt;
+    if (litterT > 0) return;
+    litterT = (CBZ.deviceClass === "phone" ? 0.5 : 0.16) * (30 / Math.max(14, w.speed));
+    const side = (Math.random() * 2 - 1) * 16, back = 14 + Math.random() * 16;
+    const x = cx - w.x * back - w.z * side, z = cz - w.z * back + w.x * side;
+    const y = Math.max(groundAt(x, z), seaRest() + S.surge) + 0.6 + Math.random() * 4;
+    tearBit("flake", x, y, z, 0.10 + Math.random() * 0.16, LITTER[(Math.random() * LITTER.length) | 0],
+      w.x * w.speed * 0.8, 1 + Math.random() * 3, w.z * w.speed * 0.8);
   }
   /* THE STORM IS A FLUID. While it lives, its wind field pushes every live
      piece and bit (not only its own) through the shared sim. */
@@ -1106,34 +1029,13 @@
       COAST.shore[k] = s;
     }
   }
-  let SP = null;           // the surf pool (Points)
-  const SPMAX = 420;
-  function sprayPool() {
-    if (SP) return SP;
-    const pos = new Float32Array(SPMAX * 3);
-    for (let i = 0; i < SPMAX; i++) pos[i * 3 + 1] = -1e4;
-    const geo = new THREE.BufferGeometry();
-    const attr = new THREE.BufferAttribute(pos, 3);
-    if (attr.setUsage) attr.setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute("position", attr);
-    const mat = new THREE.PointsMaterial({ color: 0xeef3f6, size: 1.1, transparent: true, opacity: 0.6, map: softDot(), depthWrite: false, fog: true });
-    const pts = new THREE.Points(geo, mat);
-    pts.frustumCulled = false; pts.renderOrder = 6; pts.name = "hurricane-surf";
-    CBZ.scene.add(pts);
-    SP = { pts, geo, attr, mat, pos, vel: new Float32Array(SPMAX * 3), life: new Float32Array(SPMAX), next: 0 };
-    return SP;
-  }
+  /* A wave breaking on something throws a sheet of white water that the wind
+     tears off sideways: the particle engine's lit spray (systems/gpufx.js).
+     (It was 420 soft white dots: balls bouncing in the street.) */
   function burst(x, y, z, n, up, wx, wz, wsp) {
-    const P = sprayPool();
-    for (let k = 0; k < n; k++) {
-      const i = P.next; P.next = (P.next + 1) % SPMAX;
-      const o = i * 3;
-      P.pos[o] = x + (Math.random() - 0.5) * 3; P.pos[o + 1] = y; P.pos[o + 2] = z + (Math.random() - 0.5) * 3;
-      P.vel[o] = wx * wsp * (0.15 + Math.random() * 0.2) + (Math.random() - 0.5) * 3;
-      P.vel[o + 1] = up * (0.5 + Math.random() * 0.7);
-      P.vel[o + 2] = wz * wsp * (0.15 + Math.random() * 0.2) + (Math.random() - 0.5) * 3;
-      P.life[i] = 1.2 + Math.random() * 1.2;
-    }
+    const GP = CBZ.gpuParticles; if (!GP) return;
+    GP.emit("dust", { x: x, y: y, z: z, n: 2 + Math.round(n * 0.35), r: 1.6, rUp: 0.3, vx: wx * wsp * 0.2, vz: wz * wsp * 0.2, vy: up * 0.95, vr: up * 0.4,
+      life: 2.3, size: 0.7, grow: 2.6 + up * 0.22, color: 0xeaf1f5, op: 0.6, drag: 0.55, buoy: -5.2, turb: 0.5, ground: y - 0.6 });
   }
   let surfClock = 0;
   function tickSea(dt) {
@@ -1167,18 +1069,6 @@
           town.harbourBursts++;
         }
       }
-    }
-    if (SP) {
-      for (let i = 0; i < SPMAX; i++) {
-        if (SP.life[i] <= 0) continue;
-        const o = i * 3;
-        SP.life[i] -= dt;
-        if (SP.life[i] <= 0) { SP.pos[o + 1] = -1e4; continue; }
-        SP.vel[o + 1] -= 9.8 * dt;
-        SP.pos[o] += SP.vel[o] * dt; SP.pos[o + 1] += SP.vel[o + 1] * dt; SP.pos[o + 2] += SP.vel[o + 2] * dt;
-        if (SP.pos[o + 1] < lv - 0.5) { SP.life[i] = 0; SP.pos[o + 1] = -1e4; }
-      }
-      SP.attr.needsUpdate = true;
     }
   }
   /* the swell ON TOP of the surge: amp/chop/foam the world's sea reads. The
@@ -1327,10 +1217,8 @@
       };
       lastCat = catF; lastVmax = S.vmax;
       placeCenter();
-      S.grit = buildCloud(520, 0.22, 0.5, 0xb6c0c8, 0.10, 0.3, 2.2);
-      S.rag = buildCloud(190, 0.62, 0.85, 0x8a7a60, 0.16, 0.6, 7.0);
       if (WD) {
-        buildCoast(); wirePower(); sprayPool();
+        buildCoast(); wirePower();
         fluidOn(true);
         // read every roof's colour now, not on the storm's first frame
         const B = list("buildings");
@@ -1339,15 +1227,12 @@
     },
     end() {
       if (!S) return;
-      disposeCloud(S.grit);
-      disposeCloud(S.rag);
       S = null;
       settleTrees();
       // the wind drops: what is still in the air comes down on its own
       fluidOn(false);
       // the lights stay out and the debris stays down: the aftermath is the
       // evidence. resetWorld() (a new match) is what puts the town back.
-      if (SP) { for (let i = 0; i < SPMAX; i++) { SP.life[i] = 0; SP.pos[i * 3 + 1] = -1e4; } SP.attr.needsUpdate = true; }
     },
     /* a NEW MATCH: every tree stood back up, every flap and sheet gone, the
        grid re-energised. The arena's own reset() parks the cars (car.flung). */
@@ -1382,8 +1267,7 @@
       S.surge += Math.max(-rate * dt, Math.min(rate * dt, want - S.surge));
       if (S.surge > evid.surgePeak) evid.surgePeak = S.surge;
       const cx = camX != null ? camX : S.cx, cz = camZ != null ? camZ : S.cz;
-      tickCloud(S.grit, dt, cx, cz);
-      tickCloud(S.rag, dt, cx, cz);
+      tickLitter(dt, cx, cz);
       // ---- the town ----
       if (WD) {
         tickTrees(dt); tickBuildings(dt); tickSigns(dt); tickBoats(dt); tickCars(dt);

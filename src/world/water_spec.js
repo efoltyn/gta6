@@ -1490,7 +1490,7 @@
   function seaFragLib() {
     return [
       SHADE_GLSL,
-      "uniform vec4 uSwash;",          // x run-up range (m), z on
+      "uniform vec4 uSwash;",          // x run-up range (m), z on, w storm surge (m)
       "uniform vec4 uWater2;",
       foamGLSL(),
       "vec2 cbzSwash(vec2 p, float t) {",
@@ -1516,6 +1516,17 @@
       "  vec2 sw = cbzSwash(p, t);",
       "  float adv = clamp(sw.y / max(uSwash.x, 0.01) * 3.0, 0.0, 1.0);",
       "  float edge = 1.0 - smoothstep(0.0, 0.10 + 0.22 * adv, depth);",
+      /* ON THE LAND THE SURGE COVERED (depth less than the surge itself) there
+         is no beach to break on: one depth over a whole street put the band
+         above in one phase and the town stood in solid white foam. There the
+         broken water is scattered: torn rafts of it sliding through, lace in
+         the lee of things, brown water between. uSwash.w is the surge. */
+      "  float land = smoothstep(0.15, 0.6, uSwash.w) * (1.0 - smoothstep(uSwash.w - 0.25, uSwash.w + 0.35, depth));",
+      "  if (land > 0.0) {",
+      "    vec2 dr = uWindDir * t * 0.9;",
+      "    float raft = smoothstep(0.56, 0.82, cbzSNoise(p * 0.17 - dr * 0.17) * 0.65 + cbzSNoise(p * 0.61 - dr * 0.61) * 0.35);",
+      "    bore = mix(bore, raft * 0.42, land); zone *= 1.0 - land * 0.9; edge *= 1.0 - land * 0.7;",
+      "  }",
       "  return clamp(bore * 0.85 + zone * 0.18 + edge * 0.9, 0.0, 1.0) * expo;",
       "}",
       // Whitecaps: steep crests (low Jacobian) only, more with the wind; far
@@ -1652,7 +1663,7 @@
         } else u.uSeaLee2.value.w = 0;
       }
     }
-    if (u.uSwash) { u.uSwash.value.x = SWASH_RANGE; u.uSwash.value.z = swashOn() ? 1 : 0; }
+    if (u.uSwash) { u.uSwash.value.x = SWASH_RANGE; u.uSwash.value.z = swashOn() ? 1 : 0; u.uSwash.value.w = Math.max(0, _surge); }
     if (u.uClarity) {
       u.uClarity.value.x = translucentOn() && !u.noClarity ? 1 : 0;
       u.uClarity.value.z = CLARITY_NEAR; u.uClarity.value.w = CLARITY_FAR;
@@ -2134,13 +2145,15 @@
       "  vec4 wk = cbzWake(vSeaWorld.xz);",
       "  slope += wk.xy; foamC = max(foamC, wk.z);",
       "  if (rflow.z > 0.01) { vec3 fr = cbzFlowRipple(vSeaWorld.xz, rflow.xy, rflow.z, fp, uSeaTime); slope += fr.xy; foamC = max(foamC, fr.z * 0.5); }",
-      "  float turb = 0.12 * fresh;",
+      // the sea standing in the streets is full of the streets
+      "  float turb = max(0.12 * fresh, 0.62 * smoothstep(0.2, 0.9, uSwash.w) * (1.0 - smoothstep(uSwash.w, uSwash.w + 5.0, depth)));",
       "  float crest = max(hN, 0.0);",
       "  float allow = uClarity.x * (1.0 - smoothstep(uClarity.z, uClarity.w, eyeD));",
       // the wave-made foam is kept apart so a surface's own inputs can gate it
       // (the flood owns its froth inside the run-up field)
       kind === "external" ? "  float surfF = 0.0;" : "  float surfF = cbzSurfFoam(vSeaWorld.xz, depth, wst.x, field.a, uSeaTime);",
       "  float capF = cbzWhitecap(J, hN, fp, vSeaWorld.xz, uSeaTime) * calm;",
+      "  capF *= 1.0 - 0.8 * smoothstep(0.2, 0.9, uSwash.w) * (1.0 - smoothstep(uSwash.w, uSwash.w + 1.5, depth));",
       "  if (uWater2.z > 0.5 && dist < 240.0) foamC = max(foamC, cbzContactFoam(vSeaWorld.xz) * 0.85);",
       opts.fragInputs || "",
       "  foamC = max(foamC, max(surfF, capF));",

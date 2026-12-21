@@ -2,14 +2,10 @@
    systems/weather.js — Dynamic weather.
 
    Rain that comes and goes: a target intensity drifts over minutes
-   so storms build, peak, and fade rather than snapping on/off. The
-   rain itself is ONE pooled THREE.Points cloud (drop cap rides the live
-   quality tier; buffer sized once at the tier-4 cap, one shared geometry,
-   one shared material) that rides along with the
-   camera so it always surrounds the player without ever needing more
-   particles. Drops fall, drift sideways with the wind, and once they
-   sink below the ground (y<0) they're recycled to a fresh spot up high
-   around the camera — a cheap rain volume that never runs dry.
+   so storms build, peak, and fade rather than snapping on/off. What falls is
+   ONE instanced draw (THE FALL below): thousands of streaks, flakes or grains
+   in a box that travels with the camera, moved entirely in the vertex shader
+   by the one wind.
 
    Atmosphere:
    - fog darkens / desaturates a touch while it rains (restored when dry).
@@ -18,8 +14,7 @@
      calm and the night storms feel genuinely ominous.
 
    Everything runs in onAlways so the weather keeps living on the title
-   / pause screens too. Per-frame work is a single Float32 write loop
-   over the live drops with no allocation in the hot path.
+   / pause screens too. A drop costs the CPU nothing.
 
    ------------------------------------------------------------------
    WEATHER IS AN ENGINE PILLAR, NOT A CITY FEATURE (2026-08-02).
@@ -73,21 +68,11 @@
   const cam = CBZ.camera;
 
   // ---- tunables -------------------------------------------------------
-  // Drop count rides the LIVE quality tier (pause-menu perf/quality slider).
-  // The Points buffer is allocated ONCE at the tier-4 size; each frame only
-  // the tier's share of drops is activated via setDrawRange, so a mid-storm
-  // slider move costs nothing (no realloc). qScale may be absent in headless
-  // tests → fall back to the old 400.
-  const MAX_BUF = 800;        // buffer size (tier-4 cap) — allocated once
-  function maxDrops() { return (CBZ.qScale ? CBZ.qScale(200, 800) : 400) | 0; }
-  const RADIUS = 16;          // horizontal spread around the camera
-  const NEAR = 2.6;           // annulus inner edge — nothing seeds on the lens
-  const FWD_BIAS = 4;         // cloud centre leads the camera's look direction
-  const TOP = 16;             // spawn height above camera
-  const BOTTOM = -1.5;        // recycle a touch below ground for a clean exit
-  const FALL_MIN = 22, FALL_MAX = 34; // units/sec downward
-  // OWN STREAM. This module draws thousands of values (800 seeds × 4 at load,
-  // unbounded recycles per frame). It used to bind CBZ.econ.rng — adding
+  // how many drops a full storm is, by the live quality tier
+  const PHONE = CBZ.deviceClass === "phone", TABLET = CBZ.deviceClass === "tablet";
+  const DROPS = PHONE ? 1800 : TABLET ? 3600 : 8000;
+  function maxDrops() { return Math.round(DROPS * (CBZ.qScale ? CBZ.qScale(0.35, 1) : 0.6)); }
+  // OWN STREAM. It used to bind CBZ.econ.rng — adding
   // draws to a SHARED stream, the exact order-fragility the determinism law
   // bans. Weather is runtime-only FX, so a private stream is correct.
   const rng = CBZ.seedStream ? CBZ.seedStream("weather") : Math.random;
@@ -126,7 +111,7 @@
      so a disaster ending does not snap the sky. Nothing accumulates, so a
      driver that dies mid-event simply stops being re-asserted. */
   const RELEASE = 3.5;          // seconds to bleed a lapsed drive back to ambient
-  const drv = { rain: 0, snow: 0, ashfall: 0, wind: 0, wx: 1, wz: 0, fog: 0, fogColor: -1, lightning: 0, pool: 0, cover: -1, clear: 0 };
+  const drv = { rain: 0, snow: 0, ashfall: 0, wind: 0, wx: 1, wz: 0, fog: 0, fogColor: -1, lightning: 0, pool: 0, cover: -1, clear: 0, deck: 0 };
   let drvHold = 0;              // seconds of assertion left
   /* ASH KEEPS ITS OWN CLOCK. The deposit outlives the sky by design — the
      eruption's fog has to bleed back in three and a half seconds while the
@@ -175,6 +160,9 @@
        passes in seconds. A driver asserting `clear` caps the deck at
        1 - clear and opens it on the FAST ease; it closes again on the fast
        ease the moment the driver stops asserting it (the back wall). */
+    /* `deck`: 0..1 cloud overhead said outright, for a sky that closes before
+       anything falls out of it (a supercell, an ash cloud, a smoke pall). */
+    drv.deck = Number.isFinite(spec.deck) ? Math.max(0, Math.min(1, +spec.deck)) : 0;
     drv.clear = Number.isFinite(spec.clear) ? Math.max(0, Math.min(1, +spec.clear)) : 0;
     /* `ash`: ashfall LYING ON THE GROUND, as a wedge rather than a scalar —
        the fall has a source, a bearing and an outside, and a caller that
@@ -234,112 +222,201 @@
     return _windOut;
   };
 
-  // ---- pooled rain cloud ----------------------------------------------
-  // single geometry; positions are the only thing we touch per frame.
-  const positions = new Float32Array(MAX_BUF * 3);
-  const velY = new Float32Array(MAX_BUF);   // per-drop fall speed (variety)
-  // camera forward on XZ, cached once per tick for seedDrop's bias — never
-  // recomputed per drop. DECLARED BEFORE the seeding loop below: seedDrop is
-  // hoisted but a `let` is not, and the load-time seeding pass reads these.
-  let fwdX = 0, fwdZ = 0;
-  // base ring near the camera; absolute positions are kept in `positions`
-  // (we add the cloud to the SCENE, not the camera, and move points in
-  //  world space so wind drift reads correctly).
-  for (let i = 0; i < MAX_BUF; i++) {
-    seedDrop(i, cam.position.x, cam.position.z, true);
-  }
+  /* ---- THE FALL ----------------------------------------------------------
+     What is in the air between you and the end of the street. It was up to 800
+     dots moved one by one on the CPU inside 16 m, so a hurricane was a few
+     white scratches and a blizzard was a dozen floating discs.
 
-  function seedDrop(i, cx, cz, anywhere, upwind) {
-    if (upwind) {
-      /* DRIVEN RAIN is born UPWIND, at any height in the column, and blown
-         THROUGH the ring: at hurricane speeds a drop crosses the 16 m ring
-         sideways long before it falls, so reseeding at the column top (the
-         still-air rule) would starve the street and pile the rain overhead. */
-      const sp = (rng() * 2 - 1) * RADIUS;
-      const back = RADIUS * (0.7 + rng() * 0.3);
-      const o = i * 3;
-      positions[o]     = cx + fwdX * FWD_BIAS - windX * back - windZ * sp;
-      positions[o + 1] = BOTTOM + 1 + rng() * (TOP - BOTTOM);
-      positions[o + 2] = cz + fwdZ * FWD_BIAS - windZ * back + windX * sp;
-      velY[i] = FALL_MIN + rng() * (FALL_MAX - FALL_MIN);
-      return;
-    }
-    const a = rng() * Math.PI * 2;
-    // ANNULUS, not a disc. The old full disc seeded drops centimetres from
-    // the eye — with sizeAttenuation a 0.16 point at 0.2 m is a huge bright
-    // blob glued to screen centre, the exact "white dots stuck to the HUD"
-    // that got the ambient storm turned off. Nothing seeds inside NEAR now,
-    // and the cloud centre leads the look direction so the budget lands
-    // where the player is actually looking instead of half behind the head.
-    const r = NEAR + Math.sqrt(rng()) * (RADIUS - NEAR);
-    const o = i * 3;
-    positions[o]     = cx + fwdX * FWD_BIAS + Math.cos(a) * r;
-    // if seeding fresh, scatter through the whole column; if recycling,
-    // caller resets y separately. A touch of jitter on recycle keeps the
-    // re-spawned drops from forming a flat sheet at exactly TOP.
-    positions[o + 1] = anywhere ? (rng() * (TOP + 4)) : (TOP + rng() * 4);
-    positions[o + 2] = cz + fwdZ * FWD_BIAS + Math.sin(a) * r;
-    velY[i] = FALL_MIN + rng() * (FALL_MAX - FALL_MIN);
-  }
-
-  const geo = new THREE.BufferGeometry();
-  const attr = new THREE.BufferAttribute(positions, 3);
-  attr.setUsage && attr.setUsage(THREE.DynamicDrawUsage); // r128: hint dynamic
-  geo.setAttribute("position", attr);
-  // start with zero drawn; draw range grows with intensity
-  geo.setDrawRange(0, 0);
-
-  // soft radial sprite: a bare gl point draws a hard SQUARE, and a sky full
-  // of identical white squares reads as an effect, not as precipitation
-  const dropTex = (function () {
-    const c = document.createElement("canvas");
-    c.width = c.height = 32;
-    const g = c.getContext("2d");
-    const grad = g.createRadialGradient(16, 16, 2, 16, 16, 15);
-    grad.addColorStop(0, "rgba(255,255,255,0.95)");
-    grad.addColorStop(0.55, "rgba(255,255,255,0.5)");
-    grad.addColorStop(1, "rgba(255,255,255,0)");
-    g.fillStyle = grad; g.fillRect(0, 0, 32, 32);
-    return new THREE.CanvasTexture(c);
+     Now: a box of seeds round the camera, wrapped by the vertex shader, one
+     instanced quad each, drawn ALONG its own velocity (fall + wind) for the
+     length a shutter would catch. Three looks of one program, by uMix:
+       rain   thin glassy streaks, brighter against the dark, lying down as the
+              wind gets up;
+       snow   soft flakes that wander, and streak too when it blows;
+       ash    small dark grit, slow.
+     Lit by the sky it falls out of, so it glows in a lightning flash and is
+     nearly invisible at night until it crosses a light. */
+  const BOX = new THREE.Vector3(30, 18, 30);
+  const fallU = {
+    uCam: { value: new THREE.Vector3() }, uBox: { value: BOX }, uOff: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3(0, -25, 0) },
+    uMix: { value: new THREE.Vector3(0, 0, 0) }, uOp: { value: 0 }, uT: { value: 0 }, uCol: { value: new THREE.Color(1, 1, 1) },
+  };
+  const fallGeo = new THREE.InstancedBufferGeometry();
+  (function () {
+    fallGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
+    fallGeo.setIndex([0, 1, 2, 0, 2, 3]);
+    const sd = new Float32Array(DROPS * 4);
+    for (let i = 0; i < sd.length; i++) sd[i] = rng();
+    fallGeo.setAttribute("aS", new THREE.InstancedBufferAttribute(sd, 4));
+    fallGeo.instanceCount = 0;
   })();
-  const mat = new THREE.PointsMaterial({
-    color: 0xbcd2e8,
-    map: dropTex,
-    size: 0.2,               // soft falloff hides the sprite's outer third
-    transparent: true,
-    opacity: 0.0,            // faded in via intensity
-    depthWrite: false,       // don't fight the depth buffer / no z-fighting
-    fog: true,               // let it disappear into the fog nicely
-    sizeAttenuation: true
+  const fallMat = new THREE.ShaderMaterial({
+    uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), fallU),
+    vertexShader: `
+      attribute vec4 aS; uniform vec3 uCam, uBox, uOff, uVel, uMix; uniform float uT;
+      varying vec2 vQ; varying float vA;
+      #include <common>
+      #include <fog_pars_vertex>
+      void main() {
+        float w = 0.78 + 0.44 * aS.w, sn = uMix.y, ash = uMix.z;
+        vec3 mn = uCam - uBox * 0.5;
+        vec3 p = aS.xyz * uBox + uOff * w;
+        float wob = sn * 0.55 + ash * 0.3;
+        p.xz += wob * vec2( sin( uT * 1.7 * w + aS.x * 40.0 ), cos( uT * 1.3 * w + aS.z * 40.0 ) );
+        p = mod( p - mn, uBox ) + mn;
+        vec3 v = uVel * w;
+        float T = mix( mix( 0.026, 0.011, sn ), 0.006, ash );
+        vec3 q = p - v * T;
+        vec4 a = viewMatrix * vec4( p, 1.0 ), b = viewMatrix * vec4( q, 1.0 );
+        float dist = length( a.xyz );
+        vec2 d = b.xy - a.xy; float dl = length( d );
+        vec2 dir = dl > 1e-4 ? d / dl : vec2( 0.0, 1.0 );
+        // never thinner than about a pixel: a finer one is dimmer, not gone
+        float wd = mix( mix( 0.0045, 0.020 + 0.022 * aS.w, sn ), 0.012, ash ), px = dist * 0.0011;
+        float wide = max( wd, px );
+        vec4 mvPosition = mix( a, b, position.y );
+        mvPosition.xy += vec2( -dir.y, dir.x ) * position.x * wide;
+        mvPosition.xy += dir * ( position.y * 2.0 - 1.0 ) * wide * max( sn, ash );
+        vQ = vec2( position.x, position.y * 2.0 - 1.0 );
+        vec3 e = abs( p - uCam ) / ( uBox * 0.5 );
+        float edge = 1.0 - smoothstep( 0.72, 1.0, max( e.x, max( e.y, e.z ) ) );
+        vA = edge * smoothstep( 0.5, 1.7, dist ) * min( 1.0, wd / px * mix( 1.5, 0.8, max( sn, ash ) ) );
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      uniform vec3 uMix, uCol; uniform float uOp; varying vec2 vQ; varying float vA;
+      #include <common>
+      #include <fog_pars_fragment>
+      void main() {
+        float across = 1.0 - abs( vQ.x );
+        float rain = across * ( 1.0 - smoothstep( 0.1, 1.0, abs( vQ.y ) ) );
+        float r2 = dot( vQ, vQ );
+        float dot_ = max( 0.0, 1.0 - r2 ); dot_ *= dot_;
+        float a = mix( rain, dot_, max( uMix.y, uMix.z ) ) * vA * uOp;
+        if ( a < 0.004 ) discard;
+        gl_FragColor = vec4( uCol, a );
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+    transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
   });
+  const fall = new THREE.Mesh(fallGeo, fallMat);
+  fall.frustumCulled = false; fall.renderOrder = 8; fall.visible = false; fall.name = "weather-fall";
+  fall.matrixAutoUpdate = false; fall.raycast = function () {};
+  scene.add(fall);
 
-  const rain = new THREE.Points(geo, mat);
-  rain.frustumCulled = false; // it tracks the camera; never cull it
-  rain.renderOrder = 5;
-  rain.visible = false;
-  scene.add(rain);
+  /* WHERE IT LANDS. A crown of spray where a drop hits the ground round you:
+     a short-lived upright sprite, a few born every tick at the real floor
+     height. It is what makes a street look rained ON. */
+  const SPL = PHONE ? 60 : TABLET ? 110 : 240;
+  const splGeo = new THREE.InstancedBufferGeometry();
+  splGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
+  splGeo.setIndex([0, 1, 2, 0, 2, 3]);
+  const splAt = new THREE.InstancedBufferAttribute(new Float32Array(SPL * 4).fill(-9), 4);
+  splAt.setUsage(THREE.DynamicDrawUsage);
+  splGeo.setAttribute("aP", splAt);
+  splGeo.instanceCount = SPL;
+  const splU = { uT: fallU.uT, uCol: fallU.uCol, uOp: { value: 0 } };
+  const splash = new THREE.Mesh(splGeo, new THREE.ShaderMaterial({
+    uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), splU),
+    vertexShader: `
+      attribute vec4 aP; uniform float uT; varying vec2 vQ; varying float vU;
+      #include <common>
+      #include <fog_pars_vertex>
+      void main() {
+        vU = ( uT - aP.w ) / 0.22;
+        if ( vU < 0.0 || vU > 1.0 ) { gl_Position = vec4( 0.0, 0.0, 9.0, 1.0 ); return; }
+        vec4 mvPosition = viewMatrix * vec4( aP.xyz, 1.0 );
+        float s = 0.02 + 0.055 * sqrt( vU );
+        mvPosition.xy += vec2( position.x * s, position.y * s * 1.1 );
+        vQ = position.xy;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      uniform vec3 uCol; uniform float uOp; varying vec2 vQ; varying float vU;
+      #include <common>
+      #include <fog_pars_fragment>
+      void main() {
+        // a low crown: a bright foot and a few thrown beads
+        float r = length( vec2( vQ.x, vQ.y * 0.9 ) );
+        float foot = smoothstep( 0.9, 0.0, abs( vQ.x ) ) * smoothstep( 0.35, 0.0, vQ.y ) * ( 1.0 - vU );
+        float beads = smoothstep( 0.16, 0.0, abs( r - mix( 0.3, 0.9, vU ) ) ) * smoothstep( 0.55, 1.0, sin( atan( vQ.y, vQ.x ) * 7.0 ) );
+        float a = ( foot * 0.9 + beads * 0.5 ) * ( 1.0 - vU ) * uOp;
+        if ( a < 0.01 ) discard;
+        gl_FragColor = vec4( uCol, a );
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+    transparent: true, depthWrite: false, fog: true,
+  }));
+  splash.frustumCulled = false; splash.renderOrder = 8; splash.visible = false; splash.name = "weather-splash";
+  splash.matrixAutoUpdate = false; splash.raycast = function () {};
+  scene.add(splash);
+  let splHead = 0, sheetT = 0;
+  const _look = new THREE.Vector3();
 
-  /* ---- RAIN IS A STREAK, NOT A DOT ---------------------------------------
-     A falling drop photographs as a short line along its velocity (the eye
-     and the shutter both integrate it), and sideways driven rain reads as
-     sideways ONLY if the line lies down with the wind. So rain draws as
-     LineSegments: each live drop is head + tail = head - velocity x STREAK_T,
-     the same positions the dots use, the same draw range, one draw call.
-     Snow keeps the soft dots (a flake is a blob, and it drifts). */
-  const STREAK_T = 0.02;     // seconds of travel one streak shows
-  const streakPos = new Float32Array(MAX_BUF * 6);
-  const streakGeo = new THREE.BufferGeometry();
-  const streakAttr = new THREE.BufferAttribute(streakPos, 3);
-  streakAttr.setUsage && streakAttr.setUsage(THREE.DynamicDrawUsage);
-  streakGeo.setAttribute("position", streakAttr);
-  streakGeo.setDrawRange(0, 0);
-  const streakMat = new THREE.LineBasicMaterial({ color: 0xc8d6e4, transparent: true, opacity: 0, depthWrite: false, fog: true });
-  const streaks = new THREE.LineSegments(streakGeo, streakMat);
-  streaks.frustumCulled = false;
-  streaks.renderOrder = 5;
-  streaks.visible = false;
-  streaks.name = "weather-rain-streaks";
-  scene.add(streaks);
+  function drawFall(dt, precipI, live) {
+    const on = live > 0 && !indoors;
+    fall.visible = on;
+    fallU.uT.value = (fallU.uT.value + dt) % 3600;
+    const hem = CBZ.hemi;
+    const rainy = intensity * (1 - snowMix) * (1 - ashMix);
+    if (on) {
+      cam.getWorldDirection(_look);
+      const c = fallU.uCam.value.copy(cam.position);
+      // the box leads the eye: most of what falls falls where you are looking
+      c.x += _look.x * BOX.x * 0.34; c.z += _look.z * BOX.z * 0.34;
+      const fallV = (1 - snowMix) * (1 - ashMix) * 22 + snowMix * 1.9 + ashMix * 1.6 * (1 - snowMix);
+      const v = fallU.uVel.value.set(windX * wind * 0.85, -fallV, windZ * wind * 0.85);
+      const o = fallU.uOff.value.addScaledVector(v, dt);
+      if (Math.abs(o.x) > 6000 || Math.abs(o.y) > 6000 || Math.abs(o.z) > 6000) o.set(0, 0, 0);
+      fallU.uMix.value.set(1, snowMix, ashMix);
+      fallGeo.instanceCount = live;
+      fallU.uOp.value = snowMix * 0.95 + (1 - snowMix) * (0.30 + 0.34 * intensity) + ashMix * 0.3;
+      // it is lit by the sky: water carries it bright, snow whiter, ash dark
+      const S = CBZ.sun, k = hem ? hem.intensity : 0.7, sk = S ? S.intensity * 0.25 : 0.2;
+      const r = hem ? hem.color.r : 0.85, g = hem ? hem.color.g : 0.9, b = hem ? hem.color.b : 1;
+      const L = (k + sk) * (0.62 + 0.38 * snowMix);
+      fallU.uCol.value.setRGB(r * L, g * L, b * L);
+      if (ashMix > 0.001) fallU.uCol.value.lerp(_ashGrain.clone().multiplyScalar(Math.max(0.15, k)), ashMix);
+    }
+    // ---- splashes round your feet
+    const wet = on && rainy > 0.08;
+    splash.visible = wet;
+    if (wet) {
+      splU.uOp.value = Math.min(0.85, 0.25 + rainy * 0.7);
+      const n = Math.min(SPL, Math.ceil(SPL * rainy * dt / 0.22)), A = splAt.array;
+      const cx = cam.position.x + _look.x * 5, cz = cam.position.z + _look.z * 5;
+      for (let i = 0; i < n; i++) {
+        const a = rng() * 6.2832, r = Math.sqrt(rng()) * 9, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+        let y = 0; try { y = CBZ.floorAt ? CBZ.floorAt(x, z) : 0; } catch (e) {}
+        const k = splHead * 4; splHead = (splHead + 1) % SPL;
+        A[k] = x; A[k + 1] = y + 0.01; A[k + 2] = z; A[k + 3] = fallU.uT.value + rng() * dt;
+      }
+      splAt.needsUpdate = true;
+    }
+    // ---- in a real wind the fall comes in SHEETS: banks of spray (or of
+    // snow lifted back off the ground) driving past at the wind's own speed
+    const GP = CBZ.gpuParticles, blow = Math.max(0, Math.min(1, (wind - 11) / 26)) * precipI;
+    if (on && GP && blow > 0.03 && !cityFlying()) {
+      sheetT -= dt;
+      if (sheetT <= 0) {
+        sheetT = (PHONE ? 0.22 : 0.075) / (0.35 + blow);
+        const side = (rng() * 2 - 1) * 26, back = 20 + rng() * 14;
+        const x = cam.position.x + _look.x * 9 - windX * back - windZ * side, z = cam.position.z + _look.z * 9 - windZ * back + windX * side;
+        let y = 0; try { y = CBZ.floorAt ? CBZ.floorAt(x, z) : 0; } catch (e) {}
+        const low = snowMix > 0.5;                       // spindrift hugs the ground, spray does not
+        GP.emit("dust", { x: x, y: y + (low ? 0.4 + rng() * 2.2 : 1 + rng() * 6), z: z, n: PHONE ? 1 : 2, r: 2.5, rUp: 0.3,
+          vx: windX * wind, vz: windZ * wind, vy: 0.3, vr: 2, life: 2.6, size: 1.6, grow: low ? 5.5 : 7.5, up: low ? 0.55 : 0.8,
+          color: low ? 0xf2f7fc : 0xaab6c0, op: (low ? 0.42 : 0.17) * (0.4 + 0.6 * blow), drag: 0.25, buoy: 0, turb: 0.8, ground: y });
+      }
+    }
+  }
+  function cityFlying() { return cam.position.y > 90; }
 
   // ---- indoor suppression ---------------------------------------------
   // The cloud is camera-centred and "never runs dry", so without a guard it
@@ -755,7 +832,26 @@
      old front-plane crest/foam/mud terms that lived here are gone. */
   const COAT_FS =
     "float cbzUp = vCbzUp * vCbzUp;\n" +
-    "if (uCbzWetK > 0.001) gl_FragColor.rgb *= 1.0 - 0.40 * uCbzWetK * cbzUp;\n" +
+    /* A WET STREET IS A DARK MIRROR WITH HOLES IN IT. Rain darkens everything
+       it soaks; where the ground dips it stands in films and puddles, and
+       those give back the sky at a glancing angle and nothing straight down.
+       Rings from the drops run across them. */
+    "if (uCbzWetK > 0.001) {\n" +
+    "  gl_FragColor.rgb *= 1.0 - 0.46 * uCbzWetK * cbzUp;\n" +
+    "  if (vCbzUp > 0.86) {\n" +
+    "    vec2 cbzPq = vCbzWP.xz;\n" +
+    "    float cbzPn = cbzCn(cbzPq * 0.21) * 0.55 + cbzCn(cbzPq * 0.63 + 7.0) * 0.30 + cbzCn(cbzPq * 2.1 + 3.0) * 0.15;\n" +
+    "    float cbzPud = smoothstep(0.62 - 0.22 * uCbzWetK, 0.74 - 0.18 * uCbzWetK, cbzPn);\n" +
+    "    vec3 cbzWv = cameraPosition - vCbzWP; float cbzWd = length(cbzWv); cbzWv /= max(cbzWd, 1e-3);\n" +
+    "    float cbzWf = pow(1.0 - clamp(cbzWv.y, 0.0, 1.0), 4.0);\n" +
+    "    vec2 cbzRc = floor(cbzPq * 2.6), cbzRf = fract(cbzPq * 2.6) - 0.5;\n" +
+    "    float cbzRh = fract(sin(dot(cbzRc, vec2(127.1, 311.7))) * 43758.5453);\n" +
+    "    float cbzRt = fract(uCbzSky.w * 1.35 + cbzRh);\n" +
+    "    float cbzRing = smoothstep(0.055, 0.0, abs(length(cbzRf + (cbzRh - 0.5) * 0.5) - cbzRt * 0.42)) * (1.0 - cbzRt) * (1.0 - smoothstep(9.0, 22.0, cbzWd));\n" +
+    "    float cbzWm = (0.10 + 0.90 * cbzPud) * uCbzWetK;\n" +
+    "    gl_FragColor.rgb = mix(gl_FragColor.rgb * (1.0 - 0.35 * cbzPud * uCbzWetK), uCbzSky.rgb, clamp(cbzWm * (0.03 + 0.72 * cbzWf) + cbzRing * cbzPud * 0.22 * uCbzWetK, 0.0, 0.8));\n" +
+    "  }\n" +
+    "}\n" +
     "if (uCbzPool.w > 0.0) {\n" +
     // The camera cell's pond level is only honest NEAR the camera, so the
     // effect fades out with distance — but the fade may only touch the BLEND,
@@ -777,7 +873,20 @@
     "    gl_FragColor.rgb = mix(gl_FragColor.rgb, cbzWater, cbzW);\n" +
     "  }\n" +
     "}\n" +
-    "if (uCbzSnowK > 0.001) gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.93, 0.95, 0.99), clamp(uCbzSnowK * cbzUp, 0.0, 1.0));\n" +
+    /* SNOW TAKES THE LIGHT AND KEEPS ITS SHAPE. It was one flat white
+       (0.93) written over the ground whatever the light, so a buried street
+       was a blank page in the gloom of the storm. It is lit by the sky that
+       is falling (uCbzSky), rippled by the wind (sastrugi), bluer in the
+       hollows, and it settles unevenly: the last of the road shows through
+       in ruts and lees while it is still thin. */
+    "if (uCbzSnowK > 0.001) {\n" +
+    "  vec2 cbzSp = vCbzWP.xz;\n" +
+    "  float cbzSn = cbzCn(cbzSp * 0.33) * 0.5 + cbzCn(vec2(cbzSp.x * 1.9 + cbzSp.y * 0.5, cbzSp.y * 0.55 - cbzSp.x * 0.2)) * 0.3 + cbzCn(cbzSp * 4.3) * 0.2;\n" +
+    "  float cbzSk = clamp(uCbzSnowK * cbzUp * 1.7 - (1.0 - uCbzSnowK) * (1.0 - cbzSn) * 1.3, 0.0, 1.0);\n" +
+    "  float cbzSl = clamp(dot(uCbzSky.rgb, vec3(0.333)) * 1.35, 0.04, 0.95);\n" +
+    "  vec3 cbzSc = mix(vec3(0.80, 0.86, 0.96), vec3(1.0, 1.0, 1.0), smoothstep(0.25, 0.7, cbzSn)) * cbzSl * (0.86 + 0.22 * cbzSn);\n" +
+    "  gl_FragColor.rgb = mix(gl_FragColor.rgb, cbzSc, cbzSk);\n" +
+    "}\n" +
     /* ---- THE ASH VEIL. Last, because ash lands on top of whatever the
        weather already did to the surface. Zero-gated on the amount, so a
        build that never erupts renders exactly as before. */
@@ -882,7 +991,10 @@
       sh.fragmentShader = "uniform float uCbzSnowK;\nuniform float uCbzWetK;\n" +
         "uniform vec4 uCbzPool;\nuniform vec4 uCbzSky;\n" +
         "uniform vec4 uCbzAshP;\nuniform vec4 uCbzAshK;\n" +
-        "varying vec3 vCbzWP;\nvarying float vCbzUp;\n" + fs.replace(anchor, COAT_FS + anchor);
+        "varying vec3 vCbzWP;\nvarying float vCbzUp;\n" +
+        "float cbzCh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\n" +
+        "float cbzCn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cbzCh(i), cbzCh(i + vec2(1.0, 0.0)), f.x), mix(cbzCh(i + vec2(0.0, 1.0)), cbzCh(i + vec2(1.0, 1.0)), f.x), f.y); }\n" +
+        fs.replace(anchor, COAT_FS + anchor);
     };
     mat.customProgramCacheKey = function () { return "cbzCoat|" + prevSrc; };
     mat.needsUpdate = true;
@@ -966,7 +1078,9 @@
     // the sky the water reflects is whatever the sky IS this minute — the fog
     // colour daynight.js writes every frame, so the flood goes dark at night
     // instead of glowing like a lit pool.
-    const fc = scene.fog && scene.fog.color;
+    let fc = scene.fog && scene.fog.color;
+    // the island's own sky, as last drawn (modes/survival.js writes the fog after this runs)
+    if (CBZ.worldLook > 0 && CBZ.islandFog) fc = CBZ.islandFog;
     uSky.value.set(fc ? fc.r * 1.05 : 0.55, fc ? fc.g * 1.05 : 0.63, fc ? fc.b * 1.08 : 0.72,
       (CBZ.now || 0) * 0.001);
   }
@@ -1199,12 +1313,6 @@
         drv.lightning <= 0 && flashT <= 0 && strobeS <= 0 && pendingThunder <= 0 &&
         overcast <= 0.0005 && !groundLive) return;
 
-    // camera forward (XZ) for seedDrop's lead bias — matrix z-basis, once per
-    // tick. Looking straight down leaves the previous bearing standing.
-    const _me = cam.matrixWorld.elements;
-    const _fm = Math.hypot(_me[8], _me[10]);
-    if (_fm > 1e-4) { fwdX = -_me[8] / _fm; fwdZ = -_me[10] / _fm; }
-
     // ---- evolve the AMBIENT storm over minutes ----
     let ambient = 0, ambWind = 0;
     if (AUTO) {
@@ -1224,7 +1332,7 @@
       if (drv.ashfall < 0.004) drv.ashfall = 0;
       drv.wind -= drv.wind * k; drv.fog -= drv.fog * k;
       drv.lightning -= drv.lightning * k;
-      drv.clear = 0;
+      drv.clear = 0; drv.deck = 0;
       // the flood recedes with the storm that made it; the snow it laid down
       // goes back to melting on its own clock rather than snapping away
       drv.pool -= drv.pool * k;
@@ -1262,14 +1370,10 @@
     const precipI = Math.max(intensity, drv.ashfall);
     const ashT = precipI > 0.002 ? (drv.ashfall >= intensity ? 1 : drv.ashfall / Math.max(1e-4, precipI)) : 0;
     ashMix += (ashT - ashMix) * Math.min(1, dt * 1.6);
-    mat.size = (0.16 + snowMix * 0.16) * (1 - 0.35 * ashMix);
-    mat.color.setRGB(0.737 + snowMix * 0.263, 0.823 + snowMix * 0.177, 0.910 + snowMix * 0.090);
-    if (ashMix > 0.001) mat.color.lerp(_ashGrain, ashMix);
-
     // ---- indoor check (throttled ~5x/sec, ONLY when precipitation is live &
     // below rooftop altitude — skipping on clear sunny days avoids 1.45 ms avg /
     // 21 ms max platform+raycast scans when zero raindrops exist). ----
-    const live = Math.round(precipI * maxDrops());
+    const live = Math.min(DROPS, Math.round(Math.pow(precipI, 0.8) * maxDrops()));
     if (live > 0 && (!cam || cam.position.y < 70)) {
       indoorCD -= dt;
       if (indoorCD <= 0) {
@@ -1279,59 +1383,9 @@
     } else {
       indoors = false;
     }
-    // suppress the cloud entirely while under a roof — re-shows the instant the
-    // next throttled test clears `indoors` after stepping back outside.
-    // dots for snow and ash, streaks for rain (crossfaded through the snow / ash lerp)
-    const streakK = 1 - Math.min(1, Math.max(snowMix, ashMix) * 2);
-    rain.visible = live > 0 && !indoors && streakK < 0.98;
-    streaks.visible = live > 0 && !indoors && streakK > 0.02;
-    mat.opacity = Math.min(0.55 + 0.25 * ashMix, 0.18 + precipI * (0.5 + 0.3 * ashMix)) * (1 - streakK);
-    streakMat.opacity = Math.min(0.5, 0.16 + intensity * 0.42) * streakK;
-
-    if (live > 0 && !indoors) {
-      const cx = cam.position.x, cz = cam.position.z;
-      const driftX = windX * wind;
-      const driftZ = windZ * wind;
-      // snow falls at about a fifth of rain's terminal speed and wanders
-      const fallK = (1 - snowMix * 0.78) * (1 - 0.86 * ashMix);
-      // recycle ring includes the forward bias — a drop seeded at the led
-      // centre's far edge must not be born already outside the ring.
-      const r2 = (RADIUS + FWD_BIAS + 3) * (RADIUS + FWD_BIAS + 3);
-
-      for (let i = 0; i < live; i++) {
-        const o = i * 3;
-        // fall + wind drift
-        positions[o + 1] -= velY[i] * fallK * dt;
-        positions[o]     += driftX * dt;
-        positions[o + 2] += driftZ * dt;
-
-        let recycle = positions[o + 1] < BOTTOM;
-        let drifted = false;
-        if (!recycle) {
-          // if a drop has drifted out of the ring, recycle it too so the
-          // cloud stays centred on the player (cheap distance check).
-          const dx = positions[o] - cx, dz = positions[o + 2] - cz;
-          if (dx * dx + dz * dz > r2) { recycle = true; drifted = true; }
-        }
-        if (recycle) {
-          // still air: a fresh column top; driven rain: the upwind rim
-          seedDrop(i, cx, cz, false, drifted && wind > 6);
-        }
-        if (streakK > 0.02) {
-          const so = i * 6, fy = velY[i] * fallK * STREAK_T;
-          streakPos[so] = positions[o]; streakPos[so + 1] = positions[o + 1]; streakPos[so + 2] = positions[o + 2];
-          streakPos[so + 3] = positions[o] - driftX * STREAK_T;
-          streakPos[so + 4] = positions[o + 1] + fy;
-          streakPos[so + 5] = positions[o + 2] - driftZ * STREAK_T;
-        }
-      }
-      geo.setDrawRange(0, live);
-      attr.needsUpdate = true;
-      if (streakK > 0.02) { streakGeo.setDrawRange(0, live * 2); streakAttr.needsUpdate = true; }
-    } else {
-      geo.setDrawRange(0, 0);
-      streakGeo.setDrawRange(0, 0);
-    }
+    // under a roof nothing falls: re-shows the instant the next throttled test
+    // clears `indoors` after stepping back outside
+    drawFall(dt, precipI, live);
 
     // ---- the cloud deck overhead (read by core/sky.js) ----
     // Three sources, max-combined, because a sky can be overcast for any of
@@ -1342,7 +1396,7 @@
     let ocTarget = Math.min(1, Math.max(
       intensity * 1.25 - 0.05,
       drv.lightning * 0.95,
-      drv.fog * 0.9));
+      drv.fog * 0.9, drv.deck));
     // an EYE overhead: the deck is open here whatever the rain implies
     if (drv.clear > 0) ocTarget = Math.min(ocTarget, 1 - drv.clear);
     const ocEase = drv.clear > 0 ? OC_EASE * 1.6

@@ -151,16 +151,37 @@
   }
 
   /* ---- THE DRIFTS: the world changes shape ------------------------------
-     One half-buried ellipsoid per standing building, on its lee face, its
-     long axis along the wind. Scaled every tick by the shared driftK, so
-     the whole field grows together as the storm runs and melts together
-     after. Built lazily at begin() (the wind bearing is not known before). */
+     Snow the wind drops where it slows: a long tail downwind of every
+     standing building, deepest against the lee wall, feathering out to
+     nothing, rippled across the wind. One mesh for the whole island, laid on
+     the ground's own heights, its edges running into the ground so no drift
+     has an outline (they were a hundred half-buried ellipsoids: white discs
+     lying in the road). The depth is one shared number in the vertex shader,
+     so the field grows with the storm and melts after it. Built at begin()
+     (the wind bearing is not known before). */
+  const uK = { value: 0 };
+  let driftMesh = null, driftMat = null;
+  function driftMaterial() {
+    if (driftMat) return driftMat;
+    driftMat = new THREE.MeshLambertMaterial({ color: 0xeef3fa });
+    driftMat.onBeforeCompile = function (sh) {
+      sh.uniforms.uDk = uK;
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aH;\nuniform float uDk;")
+        .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n  objectNormal = normalize( vec3( -aH.y * uDk, 1.0, -aH.z * uDk ) );")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\n  transformed.y += aH.x * uDk - 0.05 * ( 1.0 - uDk ) - 0.02;\n  vSn = transformed.xz;")
+        .replace("#include <common>", "#include <common>\nvarying vec2 vSn;");
+      // wind-scoured: ripples across the drift, bluer in the hollows
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vSn;\n" +
+        "float snH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\n" +
+        "float snN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(snH(i), snH(i + vec2(1.0, 0.0)), f.x), mix(snH(i + vec2(0.0, 1.0)), snH(i + vec2(1.0, 1.0)), f.x), f.y); }")
+        .replace("#include <color_fragment>", "#include <color_fragment>\n{ float n = snN(vSn * 0.4) * 0.45 + snN(vec2(vSn.x * 2.1 + vSn.y * 0.6, vSn.y * 0.6 - vSn.x * 0.2)) * 0.35 + snN(vSn * 5.1) * 0.2;\n" +
+          "  diffuseColor.rgb *= mix(vec3(0.70, 0.78, 0.92), vec3(1.0), smoothstep(0.22, 0.68, n)); }");
+    };
+    driftMat.customProgramCacheKey = function () { return "blizzard-drift-2"; };
+    return driftMat;
+  }
   function clearDrifts() {
-    for (let i = 0; i < drifts.length; i++) {
-      const d = drifts[i];
-      if (d.mesh.parent) d.mesh.parent.remove(d.mesh);
-      d.mesh.geometry.dispose();
-    }
+    if (driftMesh) { if (driftMesh.parent) driftMesh.parent.remove(driftMesh); driftMesh.geometry.dispose(); driftMesh = null; }
     drifts.length = 0;
     for (let i = 0; i < mounds.length; i++) {
       const m = mounds[i];
@@ -168,41 +189,53 @@
       m.mesh.geometry.dispose();
     }
     mounds.length = 0;
-    driftK = 0;
+    driftK = 0; uK.value = 0;
   }
   function buildDrifts() {
     clearDrifts();
     const Ar = arena(); if (!Ar || !Ar.root) return;
-    const frag = Ar.fragile || [];
-    const rotY = Math.atan2(S.wx, S.wz);       // local +z → wind direction
+    const frag = Ar.fragile || [], NU = 11, NV = 9;                  // along the wind, across it
+    const P = [], Hh = [], I = [];
     for (let i = 0; i < frag.length; i++) {
       const b = frag[i];
       if (b.fallen || b.h < 2.6) continue;
-      // half-extent of the footprint along the wind, and across it
       const along = (Math.abs(S.wx) * b.w + Math.abs(S.wz) * b.d) / 2;
       const across = (Math.abs(S.wz) * b.w + Math.abs(S.wx) * b.d) / 2;
-      // longer than wide, tapering DOWNWIND — a drift, not a disc
-      const len = 3.2 + across * 1.5;
-      const wid = Math.min(across * 0.85 + 0.6, 6);
+      const len = 5 + across * 2.1, wid = Math.min(across * 1.15 + 1.2, 11);
       const hMax = Math.min(DRIFT_MAX_H, 0.55 + across * 0.16);
-      const cx = b.x + S.wx * (along + len * 0.42);
-      const cz = b.z + S.wz * (along + len * 0.42);
-      const gy = ground(cx, cz);
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 9), mat());
-      mesh.position.set(cx, gy, cz);
-      mesh.rotation.y = rotY;
-      mesh.scale.set(wid, 0.001, len * 0.5);   // grows via driftK below
-      mesh.castShadow = false; mesh.receiveShadow = true;
-      Ar.root.add(mesh);
-      drifts.push({ mesh, hMax, alive: true });
+      const ox = b.x + S.wx * (along - 0.4), oz = b.z + S.wz * (along - 0.4);
+      // the depth at (u along 0..1, v across -1..1)
+      const h = function (u, v) {
+        const tail = Math.pow(1 - u, 1.7) * Math.min(1, u * 9 + 0.55), side = Math.max(0, 1 - v * v * (1 + 1.4 * u));
+        const rip = 1 + 0.16 * Math.sin(u * len * 1.9 + v * 2.2 + i) + 0.10 * Math.sin(u * len * 4.3 - v * 5 + i * 3);
+        return hMax * tail * side * rip;
+      };
+      const base = P.length / 3;
+      for (let a = 0; a < NU; a++) for (let c = 0; c < NV; c++) {
+        const u = a / (NU - 1), v = c / (NV - 1) * 2 - 1, e = 0.02;
+        const x = ox + S.wx * u * len - S.wz * v * wid * (1 - 0.35 * u), z = oz + S.wz * u * len + S.wx * v * wid * (1 - 0.35 * u);
+        const edge = Math.max(0, Math.abs(v) - 0.7) / 0.3 + Math.max(0, u - 0.82) / 0.18;
+        P.push(x, ground(x, z) - 0.14 * Math.min(1, edge), z);
+        const du = (h(Math.min(1, u + e), v) - h(Math.max(0, u - e), v)) / (2 * e * len), dv = (h(u, v + e) - h(u, v - e)) / (2 * e * wid);
+        Hh.push(h(u, v), S.wx * du - S.wz * dv, S.wz * du + S.wx * dv);
+        if (a && c) { const q = base + a * NV + c; I.push(q, q - 1, q - NV, q - 1, q - NV - 1, q - NV); }
+      }
+      drifts.push({ x: ox, z: oz, hMax: hMax, len: len, wid: wid });
     }
+    if (!drifts.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3));
+    g.setAttribute("aH", new THREE.BufferAttribute(new Float32Array(Hh), 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(P.length).map(function (v, i) { return i % 3 === 1 ? 1 : 0; }), 3));
+    g.setIndex(P.length / 3 > 65535 ? new THREE.BufferAttribute(new Uint32Array(I), 1) : I);
+    driftMesh = new THREE.Mesh(g, driftMaterial());
+    driftMat.side = THREE.DoubleSide;
+    driftMesh.name = "snow-drifts"; driftMesh.frustumCulled = false; driftMesh.receiveShadow = true; driftMesh.visible = false;
+    Ar.root.add(driftMesh);
   }
   function scaleDrifts() {
-    for (let i = 0; i < drifts.length; i++) {
-      const d = drifts[i];
-      d.mesh.scale.y = Math.max(0.001, d.hMax * driftK);
-      d.mesh.visible = driftK > 0.02;
-    }
+    uK.value = driftK;
+    if (driftMesh) driftMesh.visible = driftK > 0.02;
   }
 
   /* ---- THE BURIAL: the storm covers its dead ---------------------------- */
@@ -323,23 +356,26 @@
     S.gust = gust;
     const p = Math.min(1, S.t / Math.max(1, ctx.activeSecs));
 
-    // visibility BREATHES: ~40 m lulls, ~12 m whiteout in the gusts. In the
-    // worst of it a person 8 m away is a shape, then nothing.
+    // visibility BREATHES: ~95 m in the lulls, ~30 m in the gusts, where the
+    // far kerb is a shape, then nothing. The white is in the AIR (streaming
+    // flakes, banks of spindrift: systems/weather.js), so the fog itself is
+    // the blue-grey of a storm afternoon, not a blank page.
     const gk = gust * (0.8 + 0.4 * ctx.intensity);
-    S.vis = 44 - 36 * Math.min(1, gk);
+    S.vis = 96 - 66 * Math.min(1, gk);
     S.wind = (14 + 8 * ctx.intensity) * (0.65 + 0.55 * gust);
 
-    ctx.env.fog = 0xdbe6f0;
-    ctx.env.fogNear = 1.5 + 6 * (1 - gust);
+    ctx.env.fog = 0xb4c1cd;
+    ctx.env.fogNear = 2 + 8 * (1 - gust);
     ctx.env.fogFar = S.vis;
-    ctx.env.sunInt = 0.6 - 0.25 * gust;
-    ctx.env.sunColor = 0xcfe0ff;
-    ctx.env.hemiInt = 1.1; ctx.env.hemiColor = 0xeaf2ff;
+    ctx.env.sunInt = 0.34 - 0.16 * gust;
+    ctx.env.sunColor = 0xd4e2f6;
+    ctx.env.hemiInt = 0.86; ctx.env.hemiColor = 0xc6d5e6;
+    ctx.env.deckDark = 0.12; ctx.env.gS = -0.30; ctx.env.gB = 0.04; ctx.env.gR = -0.03;
 
     if (CBZ.CONFIG.SURV_SHARED_WEATHER !== false && CBZ.weatherDrive) {
       CBZ.weatherDrive({
         rain: 0, snow: 1, wind: S.wind, windDir: { x: S.wx, z: S.wz },
-        fog: 0.7 + 0.25 * gust, fogColor: 0xdbe6f0,
+        fog: 0.9, fogColor: 0xb4c1cd, deck: 1,
         cover: Math.min(1, (0.3 + 0.7 * p) * (0.75 + 0.25 * ctx.intensity)),
       }, 0.6);
     }
@@ -412,7 +448,7 @@
   CBZ.blizzardAudit = function () {
     let dMax = 0, dLive = 0;
     for (let i = 0; i < drifts.length; i++) {
-      const h = drifts[i].mesh.scale.y;
+      const h = drifts[i].hMax * driftK;
       if (h > 0.02) dLive++;
       if (h > dMax) dMax = h;
     }
@@ -435,7 +471,7 @@
     meltSecs = Math.max(0.5, Math.min(MELT_SECS, +secs || 8));
   }
   CBZ.blizzard = {
-    begin, storm, end, threat, safeDir, settle,
+    begin, storm, end, threat, safeDir, settle, clear: clearDrifts,
     busy: () => driftK > 0.02 || mounds.some((m) => m.h > 0.02),
     windbreakAt, exposureAt, roofedAt,
     drifts: () => drifts, mounds: () => mounds,

@@ -425,6 +425,7 @@
      the fog, and in the dome's shader. */
   const grade = { r: 0, g: 0, b: 0, s: 0 };
   CBZ.fogAuthored = new THREE.Color();
+  CBZ.islandFog = new THREE.Color();
   CBZ.onAlways(93, function (dt) {
     const isSurv = CBZ.islandModeOn(g.mode);   // sharksim shares the island's sky
     setShadow(isSurv ? "survival" : "escape");
@@ -484,7 +485,7 @@
         fc.lerp(_gA, 1 - dayF);
       }
       CBZ.fogAuthored.copy(fc);
-      if (real) CBZ.lookColor(fc, CBZ.worldLook);
+      if (real) { CBZ.lookColor(fc, CBZ.worldLook); CBZ.islandFog.copy(fc); }
       CBZ.scene.fog.near = e.fogNear; CBZ.scene.fog.far = e.fogFar;
     }
     // tint the sky dome to the disaster mood so the whole sky reads cohesively
@@ -697,6 +698,8 @@
       if (CBZ.texFreeSweepNow) { try { CBZ.texFreeSweepNow(); } catch (e) {} }
       if (CBZ.fx) CBZ.fx.clear();
       if (CBZ.clearGore) CBZ.clearGore();
+      if (CBZ.blizzard && CBZ.blizzard.clear) CBZ.blizzard.clear();       // last match's snow
+      if (CBZ.weatherGroundReset) CBZ.weatherGroundReset();
       surv._cause = null; surv._lastImp = null; surv._deathCause = null; surv._runRecorded = false;
       reseedDeaths();
       const A = surv.arena;

@@ -361,12 +361,14 @@
   function tornadoSky(ctx, k) {
     const E = ctx.env;
     if (!E || !(k > 0)) return;
-    E.sunInt = (E.sunInt != null ? E.sunInt : 1) * (1 - 0.7 * k);
-    E.hemiInt = (E.hemiInt != null ? E.hemiInt : 0.8) * (1 - 0.4 * k);
-    if (E.hemiColor != null) E.hemiColor = lerpHex(E.hemiColor, 0x8fa07a, 0.75 * k);
-    if (E.sunColor != null) E.sunColor = lerpHex(E.sunColor, 0xb9c79a, 0.6 * k);
-    if (E.fog != null) E.fog = lerpHex(E.fog, 0x56604a, 0.8 * k);
-    if (E.fogFar != null) E.fogFar = E.fogFar * (1 - 0.45 * k);
+    E.sunInt = (E.sunInt != null ? E.sunInt : 1) * (1 - 0.72 * k);
+    E.hemiInt = (E.hemiInt != null ? E.hemiInt : 0.8) * (1 + 0.12 * k);
+    if (E.hemiColor != null) E.hemiColor = lerpHex(E.hemiColor, 0xa9b892, 0.8 * k);
+    if (E.sunColor != null) E.sunColor = lerpHex(E.sunColor, 0xc6d39c, 0.6 * k);
+    if (E.fog != null) E.fog = lerpHex(E.fog, 0x7d8a6e, 0.9 * k);
+    if (E.fogFar != null) E.fogFar = E.fogFar * (1 - 0.35 * k);
+    E.deckDark = 0.5 + 0.38 * k; E.deckTint = lerpHex(0xffffff, 0xd6e6b8, k);
+    E.gR = -0.03 * k; E.gG = 0.025 * k; E.gB = -0.05 * k; E.gS = -0.12 * k;
   }
   function sheltered(a) {
     if (CBZ.CONFIG.SURV_PHYSICAL_SHELTER === false) return false;
@@ -683,6 +685,7 @@
         const m = Math.max(0.1, this._mood(ctx));
         weather({ rain: k * (0.08 + 0.72 * m), wind: 3 + k * 7 * (0.4 + 0.6 * m), windDir: { x: ctx.st.wx, z: ctx.st.wz }, fog: k * 0.45 * m, fogColor: 0x3a4150 });
         ctx.env.sunInt *= 1 - (0.08 + 0.3 * m) * k;
+        ctx.env.deckDark = 0.55 + 0.4 * m * k;
         if (rnd() < dt * (0.3 + k) * (0.4 + 0.6 * (ctx.st.mag == null ? 0.6 : ctx.st.mag))) soundAt("thunder", ctx.st.cellX, ctx.st.cellZ);
       },
       start(ctx) {
@@ -695,9 +698,10 @@
         const mood = this._mood(ctx);
         // A DISTANT CELL DOES NOT DARKEN YOUR STREET. Fog, sun, rain and wind
         // follow how much of the cell is actually overhead.
-        ctx.env.fog = 0x3a4150;
-        ctx.env.fogNear = 200 - 172 * mood; ctx.env.fogFar = 540 - 340 * mood;
-        ctx.env.sunInt = 0.9 - 0.5 * mood; ctx.env.hemiInt = 0.78 - 0.28 * mood; ctx.env.hemiColor = 0x8794ad;
+        ctx.env.fog = lerpHex(0x8f9dae, 0x626e7d, mood);
+        ctx.env.fogNear = 200 - 165 * mood; ctx.env.fogFar = 760 - 400 * mood;
+        ctx.env.sunInt = 0.9 - 0.66 * mood; ctx.env.hemiInt = 0.78 - 0.16 * mood; ctx.env.hemiColor = 0x9fb0c6;
+        ctx.env.deckDark = 0.6 + 0.38 * mood; ctx.env.gS = -0.10 * mood; ctx.env.gB = 0.03 * mood; ctx.env.gR = -0.02 * mood;
         weather({ rain: 0.08 + 0.84 * mood, wind: 3 + 7 * mood, windDir: { x: ctx.st.wx, z: ctx.st.wz }, fog: 0.5 * mood, fogColor: 0x3a4150, lightning: 0.25 + 0.75 * mood });
         /* IN-CLOUD FLICKER. Most of a real storm's flashes never reach the
            ground: a soft strobe off the cell with no bolt under it, and the
@@ -903,7 +907,8 @@
         sound("water");
       },
       active(dt, ctx) {
-        ctx.env.fog = 0x59636b; ctx.env.fogNear = 22; ctx.env.fogFar = 150; ctx.env.sunInt = 0.55; ctx.env.hemiColor = 0x97a6b3;
+        ctx.env.fog = 0x7a8488; ctx.env.fogNear = 24; ctx.env.fogFar = 330; ctx.env.sunInt = 0.3; ctx.env.hemiInt = 0.72; ctx.env.hemiColor = 0xa7b2b8;
+        ctx.env.deckDark = 0.72; ctx.env.gS = -0.10; ctx.env.gB = -0.02;
         ctx.st.t += dt;
         const u = Math.min(1, ctx.st.t / Math.max(1, ctx.activeSecs));
         // the coast: up fast, a short stand, an exponential recession limb
@@ -1123,7 +1128,7 @@
           const u = 1 - rCam / S.eyeR;
           const open = Math.max(0, 1 - S.calmK * 2.4);
           const wallDist = (S.eyeR - rCam) + S.eyeR * 0.8;
-          ctx.env.fog = 0x6e7d8b;
+          ctx.env.fog = 0xa3b0ba; ctx.env.deckDark = 0.5;
           ctx.env.fogNear = Math.max(18, wallDist * 0.35);
           ctx.env.fogFar = Math.max(40, Math.min(300, wallDist * (1 + 0.6 * open)));
           ctx.env.sunInt = 0.45 + 0.75 * u * open;
@@ -1132,9 +1137,10 @@
           // VISIBILITY is the rain you are in: a band's squall or the wall's
           // whiteout closes it to a few dozen metres, a slot between bands
           // opens it back up (sideways rain + spray, not just wind)
-          ctx.env.fog = 0x46505a; ctx.env.fogNear = Math.max(5, 15 - lw.wind * 0.12);
-          ctx.env.fogFar = Math.max(36, 240 - lw.wind * 2.3 - lw.rain * 80);
-          ctx.env.sunInt = 0.45; ctx.env.hemiColor = 0x8a98a6;
+          ctx.env.fog = 0x75818a; ctx.env.fogNear = Math.max(4, 24 - lw.wind * 0.3);
+          ctx.env.fogFar = Math.max(62, 330 - lw.wind * 3.4 - lw.rain * 90);
+          ctx.env.sunInt = 0.26; ctx.env.hemiInt = 0.72; ctx.env.hemiColor = 0x9aa8b2;
+          ctx.env.deckDark = 0.74; ctx.env.gS = -0.22; ctx.env.gR = -0.02; ctx.env.gB = 0.02;
         }
         if (CBZ.shake) CBZ.shake(Math.min(0.42, lw.wind * 0.009));
         if (rnd() < dt * (0.4 + lw.wind * 0.05)) sound("wind");
@@ -1300,6 +1306,7 @@
         weather({ rain: 0, wind: 3 + k * Math.max(1, w.speed - 3), windDir: { x: w.x, z: w.z }, fog: k * (0.12 + 0.3 * mg), fogColor: 0x6a4a30 });
         CBZ.wildfire.tick(dt, ctx, true);
         ctx.env.sunColor = lerpHex(ctx.env.sunColor, 0xff9a50, (0.15 + 0.45 * mg) * k);
+        ctx.env.deckTint = 0xd9a06a; ctx.env.deckDark = 0.35;
         if (rnd() < dt * 1.2) sound("fire");
       },
       warnThreat(x, z) { return CBZ.wildfire ? CBZ.wildfire.threat(x, z) : 0; },
@@ -1313,11 +1320,13 @@
         // ordinary afternoon; a big run's pall turns the sun orange-red and
         // closes the horizon in, deepening as the fire grows
         const big = Math.min(1, mg * 0.7 + sz * 0.6);
-        ctx.env.fog = 0x4a2814;
-        ctx.env.fogNear = 30 - 14 * big; ctx.env.fogFar = 320 - 175 * big;
-        ctx.env.sunInt = 0.86 - 0.36 * big; ctx.env.sunColor = lerpHex(0xffc27a, 0xff6018, big);
-        ctx.env.hemiColor = 0xff8a3a; ctx.env.hemiInt = 0.74 - 0.12 * big;
-        weather({ rain: 0, wind: w.speed, windDir: { x: w.x, z: w.z }, fog: 0.18 + 0.3 * big, fogColor: 0x4a2814 });
+        ctx.env.fog = lerpHex(0xc7935e, 0x9a5226, big);
+        ctx.env.fogNear = 34 - 16 * big; ctx.env.fogFar = 470 - 230 * big;
+        ctx.env.sunInt = 0.92 - 0.42 * big; ctx.env.sunColor = lerpHex(0xffc27a, 0xff7028, big);
+        ctx.env.hemiColor = lerpHex(0xffc898, 0xff9a58, big); ctx.env.hemiInt = 0.70 - 0.14 * big;
+        ctx.env.deckTint = lerpHex(0xe0b080, 0xc27434, big); ctx.env.deckDark = 0.30 + 0.35 * big;
+        ctx.env.gR = 0.03 + 0.03 * big; ctx.env.gB = -0.05 - 0.05 * big;
+        weather({ rain: 0, wind: w.speed, windDir: { x: w.x, z: w.z }, fog: 0.1, fogColor: 0x9a5226, deck: 0.30 + 0.66 * big });
         CBZ.wildfire.tick(dt, ctx);
         // the sky YOU are under: standing in the plume closes the world in
         const p = eyePos();
@@ -1358,7 +1367,7 @@
       warnTick(dt, ctx) {
         const k = 1 - dir.t / (this.warnSecs || 1);
         const gust = Math.sin(Math.min(1, k * 1.35) * Math.PI);
-        weather({ rain: 0.2 + k * 0.35, wind: 2 + gust * 13, windDir: { x: ctx.st.wx, z: ctx.st.wz }, fog: 0.2 + k * 0.35, fogColor: 0x56604a, lightning: 0.25 * k });
+        weather({ rain: 0.2 + k * 0.35, wind: 2 + gust * 13, windDir: { x: ctx.st.wx, z: ctx.st.wz }, fog: 0.06 * k, fogColor: 0x7d8a6e, lightning: 0.25 * k, deck: Math.min(1, k * 1.7) });
         tornadoSky(ctx, k);
         rattleProps(ctx, 0.02 * gust);
         if (rnd() < dt * 1.5 * gust) sound("wind");
@@ -1416,7 +1425,7 @@
         // the light comes back as it ropes out: the clear slot behind the
         // rear-flank downdraft arrives with the end of it
         const clear = a ? a.rope : 1;
-        weather({ rain: rain * (1 - 0.5 * clear), wind: wind, windDir: { x: wx, z: wz }, fog: 0.26 - 0.1 * clear, fogColor: 0x56604a, lightning: 0.3 * (1 - clear) });
+        weather({ rain: rain * (1 - 0.5 * clear), wind: wind, windDir: { x: wx, z: wz }, fog: 0.06, fogColor: 0x7d8a6e, lightning: 0.3 * (1 - clear), deck: 1 - 0.45 * clear });
         tornadoSky(ctx, 1 - 0.6 * clear);
       },
       end(ctx) {
@@ -1590,8 +1599,8 @@
         weather({ rain: 0, snow: 0.2 + k * 0.7, wind: 5 + k * 9, windDir: { x: ctx.st.wx, z: ctx.st.wz },
           fog: k * 0.8, fogColor: 0xdbe6f0, cover: 0.10 * k });
         // the fog wall closing: 380 m of visibility down to 120 m before it hits
-        ctx.env.fogFar = 380 - 260 * k; ctx.env.fogNear = 80 - 60 * k;
-        ctx.env.fog = lerpHex(ctx.env.fog, 0xdbe6f0, 0.7 * k);
+        ctx.env.fogFar = 640 - 430 * k; ctx.env.fogNear = 110 - 80 * k;
+        ctx.env.fog = lerpHex(ctx.env.fog, 0xbcc8d3, 0.9 * k); ctx.env.deckDark = 0.35 * (1 - k); ctx.env.gS = -0.2 * k;
         if (rnd() < dt * 1.5) sound("wind");
       },
       // shelter is the answer, so the crowd converges on the lee faces while
@@ -2905,7 +2914,8 @@
         const br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
         return ((Math.round(ar + (br - ar) * t) << 16) | (Math.round(ag + (bg - ag) * t) << 8) | Math.round(ab + (bb - ab) * t));
       };
-      ctx.env.fog = lerpC(0x526576, 0x323b45, mood);
+      ctx.env.fog = lerpC(0x93a7b8, 0x6d7a85, mood);
+      ctx.env.deckDark = 0.45 + 0.35 * mood; ctx.env.gS = -0.08 * mood;
       ctx.env.fogNear = Math.round(280 - 20 * mood);
       ctx.env.fogFar = Math.round(1850 - 200 * mood);
       ctx.env.sunInt = 0.88 - 0.22 * mood;
@@ -3136,7 +3146,7 @@
         tsuPublish(ctx, 1.6);
         // the standing flood & undertow: brooding silver-slate overcast with crisp
         // sky reflection so the rushing dark torrent glistens and roofs read clearly
-        ctx.env.fog = 0x43484d; ctx.env.fogNear = 190; ctx.env.fogFar = 1450; ctx.env.sunInt = 0.68; ctx.env.hemiInt = 0.78; ctx.env.hemiColor = 0x8e959c;
+        ctx.env.fog = 0x7b858c; ctx.env.deckDark = 0.6; ctx.env.gS = -0.1; ctx.env.fogNear = 190; ctx.env.fogFar = 1450; ctx.env.sunInt = 0.68; ctx.env.hemiInt = 0.78; ctx.env.hemiColor = 0x8e959c;
         if (st.run) tsuSmash(ctx);
         floodActors(dt, ctx, 1.6, "drowned in the flood", st.dx, st.dz);
         tsuCarHandoff(ctx);
@@ -3215,7 +3225,7 @@
       // heavier fog with your face at the surface — city/swim.js owns the
       // swimmer now, so this reads its published state instead of a local flag
       const sw = CBZ.citySwimState && CBZ.citySwimState();
-      if (sw && sw.swimming) { ctx.env.fog = 0x101c22; ctx.env.fogNear = 4; ctx.env.fogFar = 42; }
+      if (sw && sw.swimming) { ctx.env.fog = 0x2f403f; ctx.env.fogNear = 2; ctx.env.fogFar = 42; }
     },
     end(ctx) {
       const st = ctx.st;
@@ -3655,20 +3665,21 @@
                            eruption is lit by its lava, not by a grade. */
     const env = E.envAt(cp.x, cp.z);
     const ashK = env.ashK, dark = env.dark;
-    ctx.env.fog = lerpHex(0x120b08, lerpHex(0x2e211c, 0x181310, Math.max(ashK, env.cover)), dk);
+    ctx.env.fog = lerpHex(0x1d1512, lerpHex(0x8a7566, 0x3c322c, Math.max(ashK, env.cover)), dk);
+    ctx.env.deckTint = 0xd8b89c; ctx.env.deckDark = 0.55 + 0.4 * Math.max(ashK, env.cover); ctx.env.gS = -0.12; ctx.env.gR = 0.02; ctx.env.gB = -0.04;
     ctx.env.fogFar = Math.max(70, 380 - 90 * ashK - 300 * env.fall);
     ctx.env.fogNear = Math.min(55, ctx.env.fogFar * 0.3);
     /* the sun keeps its warmth and loses its strength: an ash sky is a dirty
        brown, never the saturated orange that painted the island peach */
-    ctx.env.sunInt = 0.5 * dk * (1 - dark); ctx.env.sunColor = 0xd9714a;
-    ctx.env.hemiInt = (0.14 + 0.42 * dk) * (1 - 0.6 * dark); ctx.env.hemiColor = 0x9c7461;
+    ctx.env.sunInt = 0.72 * dk * (1 - dark); ctx.env.sunColor = 0xf0a070;
+    ctx.env.hemiInt = (0.16 + 0.50 * dk) * (1 - 0.5 * dark); ctx.env.hemiColor = 0xc2a48e;
     /* THE DEPOSIT IS WEATHER ON THE GROUND (systems/weather.js's surface
        coat greys the downwind sector off the same wedge the ledger fills),
        and the GRAINS IN THE AIR are weather too — the same particle cloud the
        rain uses, in its ash look, as dense as the fall at the camera. */
     weather({
       rain: 0, wind: 5 + 4 * M, windDir: { x: E.windX, z: E.windZ },
-      fog: 0.14 + 0.24 * M + 0.2 * ashK + 0.3 * env.fall, fogColor: 0x2e211c,
+      fog: 0.1, fogColor: 0x3c322c, deck: Math.min(0.96, 0.2 + 0.4 * M + 0.7 * env.cover),
       ash: E.wedge(), ashfall: env.fall,
     });
     if (rnd() < dt * (0.8 + 1.6 * M)) sound("rumble");
@@ -5023,7 +5034,8 @@
     function activeV2(dt, ctx) {
       mCtx = ctx;
       // a thin haze, not a 240 m soup: the flashes need a sky to light
-      ctx.env.fog = 0x4a3a3a; ctx.env.fogNear = 70; ctx.env.fogFar = 480; ctx.env.hemiColor = 0xffb0a0;
+      ctx.env.fog = 0xb79a92; ctx.env.fogNear = 120; ctx.env.fogFar = 900; ctx.env.hemiColor = 0xf2cabf; ctx.env.sunColor = 0xffdcb8;
+      ctx.env.gR = 0.02; ctx.env.gB = -0.03;
       CBZ.meteor.tick(dt);
       lightV2(ctx);
       ctx.st.clock = (ctx.st.clock || 0) + dt;
