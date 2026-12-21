@@ -3633,6 +3633,17 @@
   CBZ.vehicleRoot = vehicleRoot;
   const _phoneDeferred = [];
   let _phoneDefCursor = 0;
+  /* A BODY-LESS CAR PUT DOWN SOMEWHERE NEW waits on the pump. A car made
+     outside a streamed slice waits on its birth cell's sliceAt instead (it
+     materializes when that cell streams in). But the traffic bubble
+     (city/traffic.js) recycles exactly those records to the road ahead of the
+     player, and the cell they were born in may never stream. Measured in
+     Frontier on the phone profile: 29 moving records with no body, three of
+     them 16-55 m from the camera, and 2 bodies built in the whole fleet.
+     city/roadrules.js roadPlace calls this for every relocation. */
+  CBZ.carNeedsBody = function (c) {
+    if (c && c._deferred && !c.dead && _phoneDeferred.indexOf(c) < 0) _phoneDeferred.push(c);
+  };
   /* ONE MODEL, ONE COLOUR, EVERYWHERE. A catalogue car left the factory in
      its catalogue colour, so every Voltra Nova on every street was the same
      blue and every Adler 901 the same yellow: a kerb of parked cars or a queue

@@ -826,6 +826,8 @@
     c.v = (c.baseV || 8) * 0.6;
     c.turning = null;
     if (c.group) { c.group.position.set(spot.x, c.group.position.y || 0, spot.z); c.group.rotation.y = spot.heading; }
+    // a record without a body gets one from the pump where it now stands
+    if (c._deferred && CBZ.carNeedsBody) CBZ.carNeedsBody(c);
     placed++;
     return true;
   };
