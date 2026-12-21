@@ -56,13 +56,15 @@
    VEH_FUEL_RANGE_KM at a steady 32 m/s (72 mph, the highway pace in this
    world: a saloon tops out ~35 m/s) whatever it holds — a 17 L bike and a
    95 L truck are rated the same distance, the truck just costs more to fill.
-   What a full tank does (tools/frontier-roads-check.mjs drives this file):
-     town, 10-15 m/s ......... ~24 km     highway, 32 m/s ......... 18 km
-     saloon flat out, 35 m/s .. 16.7 km    sports car, 50 m/s ..... 11.3 km
-     a super flat out, 70 m/s .. 7.0 km    + ~250 m of road per 0-32 launch
+   What a full tank does at VEH_FUEL_RANGE_KM = 40 (tools/frontier-roads-
+   check.mjs drives this file; every figure scales with that one number):
+     town, 10-15 m/s ......... ~54 km     highway, 32 m/s ......... 40 km
+     saloon flat out, 35 m/s .. 37 km      sports car, 50 m/s ..... 25 km
+     a super flat out, 70 m/s .. 15.6 km   + ~280 m of road per 0-32 launch
+   Driven for real (launches, traffic, lifting off) a tank is ~25-30 km.
    (the old law: 4.1 km at 22 m/s, 5.0 km at 35 m/s, ~3 min of driving.)
-   Frontier is ~10 km across, so a full tank crosses it with room to spare;
-   a stolen car (30-80% in it) gets 5.4-14 km. It still runs out on a trip.
+   Frontier is ~10 km across, so a full tank crosses it twice; a stolen car
+   (30-80% in it) gets 12-32 km. It can still run out on a long trip.
 ============================================================ */
 (function () {
   "use strict";
@@ -75,7 +77,12 @@
   if (CBZ.CONFIG.VEH_FUEL == null) CBZ.CONFIG.VEH_FUEL = true;
   // How far a FULL tank goes at a steady VEH_FUEL_CRUISE, in km (see the law
   // above). This is the one calibration number; everything else is its shape.
-  if (CBZ.CONFIG.VEH_FUEL_RANGE_KM == null) CBZ.CONFIG.VEH_FUEL_RANGE_KM = 18;
+  // 40, not the 18 first chosen: measured in the game on the phone profile
+  // (tools frontier/roads probe), real driving — launches, traffic, lifting
+  // off — gets ~60-70% of the rated figure, and 18 rated was 11-13 km, six
+  // minutes of highway: still "runs out way too fast". 40 rated is ~25-30 km
+  // driven, a quarter of an hour, Frontier crossed twice on a tank.
+  if (CBZ.CONFIG.VEH_FUEL_RANGE_KM == null) CBZ.CONFIG.VEH_FUEL_RANGE_KM = 40;
   // The reference cruise the range is rated at, m/s (a world unit is a metre).
   if (CBZ.CONFIG.VEH_FUEL_CRUISE == null) CBZ.CONFIG.VEH_FUEL_CRUISE = 32;
   // Cash per litre at the pump.
@@ -136,7 +143,7 @@
   const ACC = 0.55;      // m of cruise per m^2/s^2 of v^2/2 the pedal adds: 0 -> 32 m/s costs ~280 m of road
   const AIR = 0.45;      // share of the cruise burn that is pushing air (grows with v^2)
   const ACC_MAX = 14;    // m/s^2: no engine adds speed faster; a bigger jump is a shove, a ramp or a teleport
-  function rangeM() { return Math.max(1000, (+CBZ.CONFIG.VEH_FUEL_RANGE_KM || 18) * 1000); }
+  function rangeM() { return Math.max(1000, (+CBZ.CONFIG.VEH_FUEL_RANGE_KM || 40) * 1000); }
   function cruiseV() { return Math.max(5, +CBZ.CONFIG.VEH_FUEL_CRUISE || 32); }
   function shape(v) { const r = v / cruiseV(); return (1 - AIR) + AIR * r * r; }
   function kOf(cap) { return cap / (rangeM() * (1 + IDLE_M / cruiseV())); }

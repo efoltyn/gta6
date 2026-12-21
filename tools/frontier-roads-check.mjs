@@ -67,7 +67,9 @@ function fuelWorld(text) {
   const cruise = steady(55, 32, 1), saloon = steady(55, 35, 1), sports = steady(55, 50, 1), superF = steady(55, 70, 1), town = steady(55, 15, 0.4);
   console.log("   full 55 L tank: town 15 m/s " + km(town) + ", cruise 32 m/s " + km(cruise) + ", saloon flat out 35 m/s " + km(saloon) +
     ", 50 m/s " + km(sports) + ", 70 m/s " + km(superF));
-  ok(cruise > 15000 && cruise < 20000, "a full tank at the rated cruise goes 15-20 km (" + km(cruise) + ")");
+  // the rated figure is the config's (40 km: driven for real a tank is ~25-30)
+  const rated = ((CBZ.CONFIG && +CBZ.CONFIG.VEH_FUEL_RANGE_KM) || 40) * 1000;
+  ok(Math.abs(cruise - rated) / rated < 0.01 && cruise >= 30000, "a full tank at the rated cruise goes the rated " + km(rated) + " (" + km(cruise) + "), and at least 30 km");
   ok(saloon > 10000, "a saloon held flat out on a highway still crosses the ~10 km Frontier map (" + km(saloon) + ")");
   ok(sports < 0.7 * cruise && superF < 0.5 * cruise, "flat out costs a good deal more: 50 m/s " + km(sports) + ", 70 m/s " + km(superF));
   ok(town > cruise, "town speeds go farther than the highway (" + km(town) + ")");
