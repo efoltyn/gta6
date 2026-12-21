@@ -40,15 +40,15 @@
   const DEV_CLASS = CBZ.deviceClass || "desktop";
   const RIG_POOL_MAX = DEV_CLASS === "phone" ? 20 : (DEV_CLASS === "tablet" ? 32 : 48);
   const PROXY_CAP = 128;
-  let frame = 0;
+  let frame = 0, rebuiltAt = -1;
 
-  // ---- POOLED FULL RIGS + 2-DRAW-CALL DISTANT INSTANCED PROXY ----
+  // ---- POOLED FULL RIGS + ONE INSTANCED BODY FOR THE REST ----
   // All 99 survivor bots run full AI/physics/swimming/deaths; only the nearest
   // RIG_POOL_MAX bots hold full multi-part makeCharacter() rigs while farther
-  // bots render via a shared 2-mesh InstancedMesh proxy (or crowdGPU if baked).
+  // bots are one instanced body (THE PROXY, below).
   const rigPool = [];
-  let proxyArenaRoot = null, proxyBody = null, proxyHead = null;
-  let proxyBodyGeo = null, proxyHeadGeo = null, proxyMat = null;
+  let proxyArenaRoot = null, proxyBody = null;
+  let proxyGeo = null, proxyInst = null, proxyMat = null;
   const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pe = new THREE.Euler(0, 0, 0, "YXZ");
   const _pp = new THREE.Vector3(), _ps = new THREE.Vector3(), _pc = new THREE.Color();
   const _rank = [];
@@ -91,7 +91,7 @@
       }
     });
     ch.group.visible = false;
-    const slot = { ch: ch, meshes: meshes, owner: null, shadowOn: false, isSwim: !!isSwim };
+    const slot = { ch: ch, meshes: meshes, owner: null, shadowOn: false, isSwim: !!isSwim, build: spec.build === "f" ? "f" : "m" };
     rigPool.push(slot);
     return slot;
   }
@@ -198,22 +198,24 @@
 
   function acquireSlotFor(b, arenaRoot) {
     if (b._rigSlot) return b._rigSlot;
-    // Prefer a free matching slot; if a swim-spec bot needs a slot and a free
-    // generic slot exists, swap it cleanly so mode switches never starve Shark Sim.
+    // a free slot of this body's own build; failing that a new one while the
+    // pool has room; failing that a free slot of the other build is rebuilt,
+    // one a pass (the rest of the queue is the instanced body meanwhile).
+    // Swimmers are built to order, so a mode switch never starves Shark Sim.
+    const build = b._spec && b._spec.build === "f" ? "f" : "m";
+    let spare = -1;
     for (let i = 0; i < rigPool.length; i++) {
-      if (!rigPool[i].owner) {
-        if (!b._isSwimSpec && !rigPool[i].isSwim) {
-          attachRig(b, rigPool[i], arenaRoot);
-          return rigPool[i];
-        }
-        if (b._isSwimSpec) {
-          const old = rigPool.splice(i, 1)[0];
-          disposeRigChar(old.ch);
-          const ns = buildPoolSlot(b._spec, true);
-          attachRig(b, ns, arenaRoot);
-          return ns;
-        }
-      }
+      const q = rigPool[i];
+      if (q.owner) continue;
+      if (!b._isSwimSpec && !q.isSwim && q.build === build) { attachRig(b, q, arenaRoot); return q; }
+      if (spare < 0) spare = i;
+    }
+    if (spare >= 0 && (b._isSwimSpec || rigPool.length >= RIG_POOL_MAX)) {
+      if (!b._isSwimSpec) { if (rebuiltAt === frame) return null; rebuiltAt = frame; }
+      disposeRigChar(rigPool.splice(spare, 1)[0].ch);
+      const ns = buildPoolSlot(b._spec, b._isSwimSpec);
+      attachRig(b, ns, arenaRoot);
+      return ns;
     }
     if (rigPool.length < RIG_POOL_MAX) {
       const slot = buildPoolSlot(b._spec, b._isSwimSpec);
@@ -252,12 +254,12 @@
     if (!victim) return null;
     const oldOwner = victim.owner;
     detachRig(oldOwner);
-    if (b._isSwimSpec) {
-      // Replace generic slot with swim slot
+    if (b._isSwimSpec || victim.build !== (b._spec && b._spec.build === "f" ? "f" : "m")) {
+      // built to order: a swimmer, or the other build
       const idx = rigPool.indexOf(victim);
       if (idx >= 0) rigPool.splice(idx, 1);
       disposeRigChar(victim.ch);
-      const ns = buildPoolSlot(b._spec, true);
+      const ns = buildPoolSlot(b._spec, b._isSwimSpec);
       attachRig(b, ns, root);
       return ns;
     }
@@ -266,42 +268,102 @@
   }
   CBZ.ensureSurvivorBotRig = ensureBotRig;
 
-  // Build shared lightweight 2-mesh InstancedMesh proxy (torso+limbs + head = 2 draw calls for 75+ far bots)
+  /* EVERYBODY WITHOUT A RIG IS STILL A PERSON. The crowd past the nearest
+     few was five cubes and a cube head, one colour from neck to foot, gliding:
+     and in a packed street, or in the half second before a rig is free, those
+     were the people beside you. Now they are one instanced body, one draw
+     (it was two): tapered limbs, a neck, a head with hair on it, shoes; its
+     own skin, hair, shirt and trousers off the same spec the full rig wears;
+     and a walk (hip, knee, shoulder, elbow) turned in the vertex shader. */
   function buildProxyGeo() {
-    if (proxyBodyGeo) return;
-    // Merge 5 simple boxes (torso, 2 legs, 2 arms) into one compact humanoid silhouette
-    const parts = [
-      [0, 1.04, 0, 0.44, 0.56, 0.24],      // torso
-      [-0.12, 0.38, 0, 0.17, 0.76, 0.18],  // left leg
-      [0.12, 0.38, 0, 0.17, 0.76, 0.18],   // right leg
-      [-0.31, 1.00, 0, 0.14, 0.58, 0.15],  // left arm
-      [0.31, 1.00, 0, 0.14, 0.58, 0.15],   // right arm
-    ];
-    const P = [], N = [], I = [];
-    let vOff = 0;
-    for (let k = 0; k < parts.length; k++) {
-      const pr = parts[k];
-      const bg = new THREE.BoxGeometry(pr[3], pr[4], pr[5]);
-      const pa = bg.attributes.position, na = bg.attributes.normal, idx = bg.index;
-      for (let i = 0; i < pa.count; i++) {
-        P.push(pa.getX(i) + pr[0], pa.getY(i) + pr[1], pa.getZ(i) + pr[2]);
-        N.push(na.getX(i), na.getY(i), na.getZ(i));
+    if (proxyGeo) return;
+    const P = [], N = [], A = [], I = [];                       // aPart: x part (0 skin 1 top 2 trousers 3 hair 4 shoe), y bone (0 trunk 1 2 arms 3 4 legs)
+    // a stack of ellipses up the y axis: r = [y, cx, cz, rx, rz, part]
+    const tube = function (rows, seg, bone) {
+      const b0 = P.length / 3;
+      for (let k = 0; k < rows.length; k++) {
+        const r = rows[k], a = rows[Math.max(0, k - 1)], b = rows[Math.min(rows.length - 1, k + 1)], dy = (b[0] - a[0]) || 1e-3;
+        const slope = -((b[3] + b[4]) - (a[3] + a[4])) * 0.5 / dy;
+        for (let i = 0; i < seg; i++) {
+          const t = i / seg * Math.PI * 2, c = Math.cos(t), q = Math.sin(t);
+          P.push(r[1] + c * r[3], r[0], r[2] + q * r[4]);
+          const nx = c / Math.max(r[3], 0.01), nz = q / Math.max(r[4], 0.01), m = Math.hypot(nx, nz) || 1, l = Math.hypot(1, slope);
+          N.push(nx / m / l, slope / l, nz / m / l);
+          A.push(r[5], bone);
+        }
       }
-      for (let i = 0; i < idx.count; i++) I.push(idx.getX(i) + vOff);
-      vOff += pa.count;
-      bg.dispose();
+      for (let k = 0; k < rows.length - 1; k++) for (let i = 0; i < seg; i++) {
+        const a = b0 + k * seg + i, b = b0 + k * seg + (i + 1) % seg, c = a + seg, d = b + seg;
+        if (rows[0][0] < rows[rows.length - 1][0]) I.push(a, c, b, b, c, d); else I.push(a, b, c, b, d, c);
+      }
+    };
+    const ball = function (cx, cy, cz, rx, ry, rz, seg, rings, part, bone, hair) {
+      const b0 = P.length / 3;
+      for (let k = 0; k <= rings; k++) for (let i = 0; i < seg; i++) {
+        const v = k / rings * Math.PI, t = i / seg * Math.PI * 2, y = Math.cos(v), x = Math.sin(v) * Math.cos(t), z = Math.sin(v) * Math.sin(t);
+        const h = hair && y * 0.80 - z * 0.62 > 0.20, g = h ? 1.09 : 1;
+        P.push(cx + x * rx * g, cy + y * ry * g, cz + z * rz * g);
+        const nx = x / rx, ny = y / ry, nz = z / rz, m = Math.hypot(nx, ny, nz) || 1;
+        N.push(nx / m, ny / m, nz / m); A.push(h ? 3 : part, bone);
+      }
+      for (let k = 0; k < rings; k++) for (let i = 0; i < seg; i++) {
+        const a = b0 + k * seg + i, b = b0 + k * seg + (i + 1) % seg, c = a + seg, d = b + seg;
+        I.push(a, b, c, b, d, c);
+      }
+    };
+    // trunk: belt line, waist, ribs, chest, shoulders, collar
+    tube([[0.70, 0, 0, 0.115, 0.085, 2], [0.78, 0, 0, 0.158, 0.108, 2], [0.86, 0, 0, 0.150, 0.102, 2], [0.861, 0, 0, 0.152, 0.104, 1], [0.97, 0, 0, 0.136, 0.094, 1],
+      [1.12, 0, 0.006, 0.168, 0.114, 1], [1.24, 0, 0.002, 0.186, 0.108, 1], [1.315, 0, -0.004, 0.172, 0.086, 1], [1.36, 0, -0.006, 0.078, 0.062, 1], [1.361, 0, -0.004, 0.056, 0.056, 0], [1.44, 0, 0.004, 0.050, 0.052, 0]], 12, 0);
+    ball(0, 1.525, 0.010, 0.074, 0.112, 0.092, 12, 9, 0, 0, true);
+    tube([[1.49, 0, 0.104, 0.010, 0.006, 0], [1.525, 0, 0.100, 0.009, 0.010, 0], [1.55, 0, 0.096, 0.005, 0.004, 0]], 4, 0);      // a nose: it has a front
+    for (const d of [-1, 1]) {
+      const arm = d < 0 ? 1 : 2, leg = d < 0 ? 3 : 4, x = d * 0.208;
+      ball(d * 0.190, 1.286, -0.002, 0.058, 0.056, 0.060, 8, 5, 1, arm);
+      tube([[1.29, x, 0, 0.050, 0.054, 1], [1.18, x + d * 0.006, 0, 0.049, 0.052, 1], [1.10, x + d * 0.010, 0, 0.045, 0.046, 1], [1.099, x + d * 0.010, 0, 0.040, 0.041, 0],
+        [1.03, x + d * 0.014, 0, 0.036, 0.037, 0], [0.96, x + d * 0.016, 0, 0.038, 0.038, 0], [0.82, x + d * 0.018, 0, 0.024, 0.026, 0]], 8, arm);
+      ball(x + d * 0.018, 0.765, 0.004, 0.020, 0.062, 0.034, 6, 5, 0, arm);
+      const hx = d * 0.088;
+      tube([[0.80, hx, 0, 0.078, 0.092, 2], [0.66, hx, 0.002, 0.074, 0.084, 2], [0.45, hx, 0.004, 0.053, 0.057, 2], [0.33, hx, -0.008, 0.052, 0.058, 2], [0.18, hx, -0.004, 0.044, 0.048, 2], [0.07, hx, 0, 0.042, 0.050, 2]], 8, leg);
+      ball(hx, 0.042, 0.040, 0.044, 0.044, 0.116, 8, 5, 4, leg);
     }
-    proxyBodyGeo = new THREE.BufferGeometry();
-    proxyBodyGeo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
-    proxyBodyGeo.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
-    proxyBodyGeo.setIndex(I);
-    proxyBodyGeo._shared = true;
-
-    proxyHeadGeo = new THREE.BoxGeometry(0.28, 0.30, 0.28);
-    proxyHeadGeo.translate(0, 1.50, 0);
-    proxyHeadGeo._shared = true;
+    proxyGeo = new THREE.InstancedBufferGeometry();
+    proxyGeo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+    proxyGeo.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+    proxyGeo.setAttribute("aPart", new THREE.Float32BufferAttribute(A, 2));
+    proxyGeo.setIndex(I);
+    // per person: skin, trousers, hair (the shirt is instanceColor), and the gait (phase, swing)
+    proxyInst = {};
+    [["iSkin", 3], ["iLegs", 3], ["iHair", 3], ["iGait", 2]].forEach(function (q) {
+      const a = proxyInst[q[0]] = new THREE.InstancedBufferAttribute(new Float32Array(PROXY_CAP * q[1]), q[1]);
+      a.setUsage(THREE.DynamicDrawUsage); proxyGeo.setAttribute(q[0], a);
+    });
+    proxyGeo._shared = true;
 
     proxyMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    proxyMat.name = "survivor-proxy";
+    proxyMat.onBeforeCompile = function (sh) {
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", ["#include <common>",
+        "attribute vec2 aPart; attribute vec3 iSkin; attribute vec3 iLegs; attribute vec3 iHair; attribute vec2 iGait;",
+        "varying vec3 vBodyC;",
+        "void pxTurn( inout vec3 p, inout vec3 n, float y0, float z0, float a ) { float c = cos( a ), s = sin( a ); p.yz = vec2( ( p.y - y0 ) * c - ( p.z - z0 ) * s + y0, ( p.y - y0 ) * s + ( p.z - z0 ) * c + z0 ); n.yz = vec2( n.y * c - n.z * s, n.y * s + n.z * c ); }",
+        "void pxWalk( inout vec3 p, inout vec3 n ) {",
+        "  float b = aPart.y; if ( b < 0.5 ) return;",
+        "  float ph = iGait.x + ( ( b > 1.5 && b < 3.5 ) ? 3.14159 : 0.0 ), amp = iGait.y;",
+        "  if ( b > 2.5 ) {",
+        "    pxTurn( p, n, 0.45, 0.0, ( 0.06 + 1.25 * amp * max( 0.0, sin( ph + 1.0 ) ) ) * smoothstep( 0.52, 0.40, p.y ) );",
+        "    pxTurn( p, n, 0.80, 0.0, -0.04 - sin( ph ) * amp );",
+        "  } else {",
+        "    pxTurn( p, n, 1.05, 0.0, -( 0.22 + 1.5 * amp * amp ) * smoothstep( 1.10, 1.00, p.y ) );",
+        "    pxTurn( p, n, 1.29, 0.0, 0.05 - sin( ph ) * amp * 0.85 );",
+        "  }",
+        "}"].join("\n"))
+        .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n  vec3 pxP = position; pxWalk( pxP, objectNormal );")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\n  transformed = pxP;")
+        .replace("#include <color_vertex>", "#include <color_vertex>\n  vBodyC = aPart.x < 0.5 ? iSkin : aPart.x < 1.5 ? instanceColor.rgb : aPart.x < 2.5 ? iLegs : aPart.x < 3.5 ? iHair : vec3( 0.035 );\n  vColor.rgb = vec3( 1.0 );");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vBodyC;")
+        .replace("#include <color_fragment>", "diffuseColor.rgb *= vBodyC;\n#include <color_fragment>");
+    };
+    proxyMat.customProgramCacheKey = function () { return "survivor-proxy"; };
     proxyMat._shared = true;
   }
 
@@ -309,8 +371,9 @@
     if (!arenaRoot) return;
     buildProxyGeo();
     if (!proxyBody) {
-      proxyBody = new THREE.InstancedMesh(proxyBodyGeo, proxyMat, PROXY_CAP);
-      proxyBody.name = "survivor-proxy-body";
+      proxyBody = new THREE.InstancedMesh(proxyGeo, proxyMat, PROXY_CAP);
+      proxyBody.name = "survivor-proxy";
+      proxyBody.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       proxyBody.castShadow = false;
       proxyBody.receiveShadow = false;
       proxyBody.frustumCulled = false;
@@ -318,28 +381,16 @@
       proxyBody.userData.noHit = true;
       proxyBody.count = 0;
       proxyBody.visible = false;
-      proxyHead = new THREE.InstancedMesh(proxyHeadGeo, proxyMat, PROXY_CAP);
-      proxyHead.name = "survivor-proxy-head";
-      proxyHead.castShadow = false;
-      proxyHead.receiveShadow = false;
-      proxyHead.frustumCulled = false;
-      proxyHead.userData.dynamic = true;
-      proxyHead.userData.noHit = true;
-      proxyHead.count = 0;
-      proxyHead.visible = false;
     }
     if (proxyArenaRoot !== arenaRoot) {
       if (proxyBody.parent) proxyBody.parent.remove(proxyBody);
-      if (proxyHead.parent) proxyHead.parent.remove(proxyHead);
       arenaRoot.add(proxyBody);
-      arenaRoot.add(proxyHead);
       proxyArenaRoot = arenaRoot;
     }
   }
 
   function hideProxies() {
     if (proxyBody) { proxyBody.count = 0; proxyBody.visible = false; }
-    if (proxyHead) { proxyHead.count = 0; proxyHead.visible = false; }
   }
 
   function rebalanceRigs(bots, camx, camz, arenaRoot) {
@@ -396,50 +447,51 @@
 
   function updateProxyBatch(bots, arenaRoot, dt) {
     ensureProxies(arenaRoot);
-    if (!proxyBody || !proxyHead) return;
+    if (!proxyBody) return;
+    const Q = proxyInst, dark = CBZ.lookColor ? 1 - (CBZ.worldLook || 0) : 0;      // the full rigs wear the look curve; the island's world look already gives it to this material
+    const put = function (attr, n, hex) { _pc.setHex(hex); if (dark > 0.01) CBZ.lookColor(_pc, dark); attr.array[n * 3] = _pc.r; attr.array[n * 3 + 1] = _pc.g; attr.array[n * 3 + 2] = _pc.b; };
     let n = 0;
     for (let i = 0; i < bots.length && n < PROXY_CAP; i++) {
       const b = bots[i];
       if (!b || b.culled || b._rigSlot || b._aboard) continue;
-      const yaw = b.group ? b.group.rotation.y : 0;
+      const yaw = b.group ? b.group.rotation.y : 0, sp = b._spec || {}, fem = sp.build === "f";
+      const tall = 0.965 + ((i * 37) % 11) * 0.007;
+      _ps.set(tall * (fem ? 0.90 : 1), tall * (fem ? 0.96 : 1), tall * (fem ? 0.93 : 1));
+      let phase = 0, amp = 0;
       if (b.dead) {
-        _pp.set(b.pos.x, b.pos.y + 0.16, b.pos.z);
+        _pp.set(b.pos.x, b.pos.y + 0.12, b.pos.z);
         _pe.set(Math.PI * 0.5, yaw, 0);
-        _pq.setFromEuler(_pe);
-        _ps.set(1, 1, 1);
+        phase = i; amp = 0.28;                                             // limbs where they fell, not at attention
       } else if (b.swim) {
         _pp.set(b.pos.x, b.pos.y + 0.95, b.pos.z);
         _pe.set(1.32, yaw, 0);
-        _pq.setFromEuler(_pe);
-        _ps.set(1, 1, 1);
+        phase = b._proxyPhase = (b._proxyPhase || i) + dt * 5.5; amp = 0.75;
       } else {
         const spd = b.speed || 0;
-        if (spd > 0.15) b._proxyPhase = (b._proxyPhase || 0) + dt * spd * 3.8;
-        const bob = spd > 0.15 ? Math.abs(Math.sin(b._proxyPhase || 0)) * 0.08 : 0;
-        const lean = spd > 2.8 ? 0.14 : (spd > 0.4 ? 0.05 : 0);
-        _pp.set(b.pos.x, b.pos.y + bob, b.pos.z);
-        _pe.set(lean, yaw, 0);
-        _pq.setFromEuler(_pe);
-        _ps.set(1, 1, 1);
+        // a stride is ~1.5 m walking, ~2.4 m at a run: the feet keep up with the ground
+        if (spd > 0.15) b._proxyPhase = (b._proxyPhase || i) + dt * spd * Math.PI * 2 / Math.min(2.6, 1.2 + spd * 0.26);
+        phase = b._proxyPhase || 0; amp = spd > 0.15 ? Math.min(0.85, 0.26 + spd * 0.10) : 0;
+        _pp.set(b.pos.x, b.pos.y + (amp ? Math.abs(Math.cos(phase)) * 0.035 * amp : 0), b.pos.z);
+        _pe.set(spd > 2.8 ? 0.16 : (spd > 0.4 ? 0.04 : 0), yaw, 0);
       }
+      _pq.setFromEuler(_pe);
       _pm.compose(_pp, _pq, _ps);
       proxyBody.setMatrixAt(n, _pm);
-      proxyHead.setMatrixAt(n, _pm);
-      _pc.setHex(b.outfit != null ? b.outfit : 0x4f9dff);
+      _pc.setHex(sp.torso != null ? sp.torso : b.outfit != null ? b.outfit : 0x4f9dff);
+      if (dark > 0.01) CBZ.lookColor(_pc, dark);
       proxyBody.setColorAt(n, _pc);
-      _pc.setHex(b.skin != null ? b.skin : 0xe8b58c);
-      proxyHead.setColorAt(n, _pc);
+      put(Q.iSkin, n, sp.skin != null ? sp.skin : b.skin != null ? b.skin : 0xe8b58c);
+      put(Q.iLegs, n, sp.legs != null ? sp.legs : 0x2b3347);
+      put(Q.iHair, n, sp.hair != null ? sp.hair : 0x2a2018);
+      Q.iGait.array[n * 2] = phase % (Math.PI * 2); Q.iGait.array[n * 2 + 1] = amp;
       n++;
     }
     proxyBody.count = n;
-    proxyHead.count = n;
     proxyBody.visible = n > 0;
-    proxyHead.visible = n > 0;
     if (n > 0) {
       proxyBody.instanceMatrix.needsUpdate = true;
-      proxyHead.instanceMatrix.needsUpdate = true;
       if (proxyBody.instanceColor) proxyBody.instanceColor.needsUpdate = true;
-      if (proxyHead.instanceColor) proxyHead.instanceColor.needsUpdate = true;
+      for (const k in Q) Q[k].needsUpdate = true;
     }
   }
 
@@ -598,12 +650,18 @@
     splashes++; entries++;
   }
 
-  // bright Roblox-lobby palette so the crowd reads as 100 distinct players
+  // what a hundred people on a holiday island have on: worn cotton and denim,
+  // with the odd loud shirt (it was fourteen neons, top and trousers alike)
   const SKIN = [0xf0c39a, 0xe8b58c, 0xc08a5a, 0x8a5a3a, 0x6b4a32, 0xd8a177, 0xf2cbb0];
-  const HAIR = [0x2a2018, 0x4a3526, 0x101820, 0xb9b1a6, 0x7a4a2e, 0x222222, 0xdedede];
-  const OUTFIT = [0xff5b5b, 0x4f9dff, 0x44d07a, 0xffd166, 0xc792ea, 0xff9e6b, 0x66d9c0,
-                  0xf06b9b, 0x5b8bff, 0xff7a1a, 0x39d0c0, 0xe85d8a, 0x7ed957, 0xb07aff];
+  const HAIR = [0x2a2018, 0x4a3526, 0x101820, 0x7a4a2e, 0x222222, 0x3a261a, 0xb98f52, 0x8a4322, 0xb9b1a6];
+  const OUTFIT = [0xd4d1c8, 0xe0d4ba, 0x989b9e, 0x3b3e43, 0x1f2023, 0x243049, 0x4b6584, 0x7a9dbd, 0x5b5f3a, 0x2f4d3a,
+                  0x2f6f73, 0x6d2430, 0x9c2f2b, 0xa4532f, 0xbf8f35, 0x553a5c, 0xb87f86, 0xd9772b];
+  const PANTS = [0x3a4f6e, 0x2a374f, 0x1f2738, 0x202124, 0x57595d, 0x94805d, 0x4c4b38, 0x4a3a2c];
   function pick(a, r) { return a[(r * a.length) | 0]; }
+  // half the island is women: it was a hundred men, thirty of them called Mia
+  const WOMEN = new Set(["Mia", "Ava", "Zoe", "Ivy", "Ada", "Cleo", "Yuki", "Nina", "Wren", "Iris", "Vera", "Luna", "Ona", "Lux", "Esme", "Faye",
+    "Indira", "Pia", "Suki", "Mara", "Tess", "Anya", "Lena", "Quinn", "Dahlia", "Noor", "Vivi", "Saoirse", "Wynn", "Sol"]);
+  const HAIR_F = ["long", "long", "pony", "bob", "bun"], BEARD = ["stubble", "stubble", "full", "goatee"];
 
   // ---- survivor NAMES (so the lobby reads like 100 real players, not props) ----
   const FIRST = [
@@ -620,10 +678,12 @@
   function makeBot(x, z, r) {
     const outfit = pick(OUTFIT, r());
     const skin = pick(SKIN, r());
+    const name = pickName(r), fem = WOMEN.has(name.split(" ")[0]);
     const swim = CBZ.beachSwimwear ? CBZ.beachSwimwear(r, skin, HAIR) : null;   // Shark Sim: swimwear (city/beach.js)
     const spec = swim || {
-      legs: pick(OUTFIT, r()), torso: outfit, collar: outfit, arms: outfit,
-      skin: skin, hair: pick(HAIR, r()), shoes: 0x2b2b2b,
+      legs: pick(PANTS, r()), torso: outfit, collar: outfit, arms: outfit,
+      skin: skin, hair: pick(HAIR, r()), shoes: 0x2b2b2b, build: fem ? "f" : "m",
+      hairStyle: fem ? pick(HAIR_F, r()) : undefined, beard: !fem && r() < 0.3 ? pick(BEARD, r()) : undefined,
     };
     const gy = CBZ.surv ? CBZ.surv.floorAt(x, z) : 0;
     // Lightweight transform carrier; full multi-part makeCharacter() rigs are
@@ -631,7 +691,6 @@
     const stub = new THREE.Group();
     stub.position.set(x, gy, z);
     stub.rotation.y = r() * 6.28;
-    const name = pickName(r);
     const b = {
       char: null, group: stub, pos: stub.position,
       _stub: stub, _spec: spec, _isSwimSpec: !!swim, _rigSlot: null, _wantRig: -1, _rigScore: 0, _proxyPhase: 0,
