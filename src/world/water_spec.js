@@ -2369,7 +2369,7 @@
       // the drying front: thin film and the rises first, the thick lows last
       "  float dk = clamp(dry * 1.75 - th * 0.8 - (n2 - 0.5) * 0.34 - (n3 - 0.5) * 0.12, 0.0, 1.0);",
       "  float d = smoothstep(0.22, 0.52, dk);",
-      "  vec3 wetC = mix(vec3(0.085, 0.068, 0.046), vec3(0.150, 0.120, 0.082), n2);",
+      "  vec3 wetC = mix(vec3(0.115, 0.090, 0.060), vec3(0.205, 0.160, 0.108), n2);",
       // dried silt and sand: a pale warm tan, browner where it lies thick
       "  vec3 dryC = mix(vec3(0.20, 0.172, 0.130), vec3(0.27, 0.235, 0.180), n2 * 0.6 + n3 * 0.4);",
       "  dryC *= mix(vec3(1.0), vec3(0.88, 0.82, 0.72), th);",

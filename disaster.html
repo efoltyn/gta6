@@ -540,7 +540,7 @@ document.body.appendChild(b);}}catch(e){}})();
      TSL compute smoke, dust, fire, sparks, ash and tumbling 3D rocks on a
      baked height field, one draw a look. Every fire/smoke/explosion system
      emits into it under WebGPU; inert (on === false) under WebGL. -->
-<script src="src/systems/gpufx.js?v=fire1102e+real786af0"></script>
+<script src="src/systems/gpufx.js?v=fire1102e+real786ff5"></script>
 <!-- THE GROUND IS A SOLID: base field minus carvings. Owns CBZ.floorAt, so it
      must load before any mode registers its base (city/mode.js, modes/*). -->
 <script src="src/systems/solidground.js?v=ric0929"></script>
@@ -552,7 +552,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- A TUNNEL IS A HOLE LYING DOWN: a swept carving with its lid intact. -->
 <!-- GROUND YOU CAN TAKE AWAY A BUCKET AT A TIME (bare ground only). -->
 <script src="src/core/lights.js?v=flicker1009b"></script>
-<script src="src/core/sky.js?v=day1122+mem1220b+real786a66"></script>
+<script src="src/core/sky.js?v=day1122+mem1220b+real786e76"></script>
 <script src="src/core/daynight.js?v=day1122"></script>
 
 <!-- 2. world geometry -->
@@ -920,7 +920,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- TELLING: what the player saw or heard becomes something he can tell a guard or the warden; an officer checks it, the world changes, the yard finds out. -->
 <script src="src/systems/prisonsnitch.js?v=nopitch1022"></script>
 <script src="src/systems/facial.js?v=anatomy1122+fix1214"></script>
-<script src="src/systems/weather.js?v=c1122+real786a66"></script>
+<script src="src/systems/weather.js?v=c1122+real787146"></script>
 <script src="src/systems/compass.js"></script>
 <!-- TRADE: your pockets and his on one table (opened by the Trade verb on a person). -->
 <script src="src/systems/prisontrade.js?v=deal1122"></script>
@@ -1019,7 +1019,7 @@ document.body.appendChild(b);}}catch(e){}})();
      world/island_building.js is each building's stairs, landings, slabs and
      roof as data (node-checkable by tools/island-stairs-check.mjs); the
      builder lays exactly what it says, so it loads first. -->
-<script src="src/world/island_roads.js?v=r187a"></script>
+<script src="src/world/island_roads.js?v=r187a+real786ff5"></script>
 <script src="src/world/island_plan.js?v=isleopen1022+l3d3"></script>
 <script src="src/world/island_building.js?v=mrg10200048+roof1206b"></script>
 <script src="src/world/island_rooms.js?v=l3d2"></script>
@@ -1028,7 +1028,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/island_dressing.js?v=door1122+house1122r2+l3d3ven2"></script>
 <!-- what each island building is for, made real: the venue seam (lot.use -> fit-outs) -->
 <script src="src/world/island_venue.js?v=misleopstutte"></script>
-<script src="src/world/island_night.js?v=lampglow1022"></script>
+<script src="src/world/island_night.js?v=lampglow1022+real786e76"></script>
 <script src="src/systems/grapple.js?v=hostage1207+fall1208+drag1212+fix1214+mem1220e"></script>
 <script src="src/entities/survivorbot.js?v=sea1122c+dc1206"></script>
 <script src="src/modes/survival.js?v=anatomy1122+fall1208+real78638c"></script>
@@ -1045,7 +1045,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE SHAFT IS SHARED: world/groundshaft.js owns every hole in the ground
      (survival sinkholes today, CITY_SINKHOLES tomorrow). Must precede
      systems/disasters.js so the roster finds CBZ.groundShaft at load. -->
-<script src="src/world/groundshaft.js?v=alpha1122+grass1206+impact1220b+real78656d"></script>
+<script src="src/world/groundshaft.js?v=alpha1122+grass1206+impact1220b+real786e76"></script>
 <!-- THE SINKHOLE EVENT (warning, cover collapse, calving, what goes in) reads
      the shaft through CBZ.groundShaftKit, so it loads right after it. -->
 <script src="src/world/sinkhole.js?v=norim1020+real78656d"></script>
@@ -1058,7 +1058,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- world/plume_node.js: the plume volume's march in TSL (CBZ.plumeNode), the
      material volcanofx.js uses under the WebGPU renderer. Before volcanofx.js. -->
 <script src="src/world/plume_node.js?v=fire1102e"></script>
-<script src="src/world/volcanofx.js?v=fire1102e"></script>
+<script src="src/world/volcanofx.js?v=fire1102e+real787146"></script>
 <!-- THE ERUPTION'S SEQUENCE: world/eruption.js (CBZ.eruption) runs unrest,
      phreatic blast, Plinian column + umbrella, bombs, lightning, lava,
      collapse and lahar on volcanofx's builders, mode-agnostic (the lab's
@@ -1144,7 +1144,7 @@ document.body.appendChild(b);}}catch(e){}})();
      camera-centred radial sea geometry, the shared ripple normal map and the
      shared water shading chunks. MUST load before city/world.js (its buildSea
      reads this) and before city/waterfield.js (its surfaceY delegates here). -->
-<script src="src/world/water_spec.js?v=tsu1130+nat1206+city1213+airhz1220+real786ab0"></script>
+<script src="src/world/water_spec.js?v=tsu1130+nat1206+city1213+airhz1220+real786ff5"></script>
 <!-- the tsunami kit shared by the island and the city: the run-up (the flood on the land as a shallow-water flow), the entrained debris, the flood hitting buildings, the drawdown seabed and the aftermath mud -->
 <script src="src/world/tsunami_runup.js?v=tsu1130"></script>
 <!-- where the water is brown: the silt the run-up scoured off the land, carried out to sea by the backwash, spread and settled (the sea shader's turbidity mask), and CBZ.waterTurbidAt, the one turbidity + current query the underwater medium and the swimmer read -->

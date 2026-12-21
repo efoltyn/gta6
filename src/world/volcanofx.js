@@ -4295,51 +4295,18 @@
   V.ashLoad = function (o) {
     o = o || {};
     const parent = o.parent || CBZ.scene;
-    const groundAt = o.groundAt || flatGround;
     const cx = +o.cx || 0, cz = +o.cz || 0;
     const R = o.r > 0 ? +o.r : 120;
-    /* CELL SIZE IS THE WHOLE LOOK. At 26 cells over a 240 m island each patch
-       is 9 m across, and a 9 m quad lying on grass reads as a sheet of paper,
-       not as ash — the eye resolves the individual quad. At ~70 cells the
-       patches are ~3 m, small enough to read as deposit and numerous enough
-       to weld into a continuous blanket where the fall has been heavy. The
-       cost is paid by throttling: accumulation and the geometry rewrite share
-       one 8 Hz tick, so 5000 cells cost the same per second as 700 did. */
+    // the ledger's resolution (nothing is drawn per ground cell): accumulation
+    // and the roof rewrite share one 8 Hz tick, so thousands of cells are cheap
     const NC = Math.max(6, Math.min(96, Math.round(o.cells || qi(40, 76))));
     const cell = (R * 2) / NC;
     const salt = o.salt != null ? (o.salt | 0) : 6151;
     // how much ash makes the ground READ as covered (a few cm)
     const FULL = o.full > 0 ? +o.full : 0.05;
-    /* WHERE A DRIFT STARTS. In units of FULL, against the cell's own mottle
-       and slope-shed factors, so the threshold picks out the lees and
-       hollows the smooth noise field already favours rather than cutting a
-       circle out of the wedge. 0.90 -> nothing is drawn until the ground
-       under it already reads as blanketed by the veil (the veil saturates at
-       exactly depth == FULL), and the span to full drift is another 1.4
-       blanket depths on top. */
-    const DRIFT_ON = 0.90, DRIFT_SPAN = 1.4;
-
-    /* SMOOTH MOTTLE, NOT PER-CELL DICE. The 2026-08-23 build hashed an
-       independent `gain` per cell — which is NOISE AT EXACTLY GRID FREQUENCY,
-       the strongest checkerboard signal a grid can emit. OWNER, 2026-08-29:
-       "like a CHECKERBOARD of ash ... so fucking dumb it's funny." The mottle
-       is now a smooth value-noise FIELD sampled at each cell: neighbours
-       agree, blotches span several cells, and the deposit reads as drifts
-       and lees instead of a tiled atlas. */
-    function vnoise(x, z, wl, s2) {
-      const gx = Math.floor(x / wl), gz = Math.floor(z / wl);
-      let fx = x / wl - gx, fz = z / wl - gz;
-      fx = fx * fx * (3 - 2 * fx); fz = fz * fz * (3 - 2 * fz);
-      const a = h01(gx, gz, s2), b = h01(gx + 1, gz, s2);
-      const c = h01(gx, gz + 1, s2), d2 = h01(gx + 1, gz + 1, s2);
-      return a + (b - a) * fx + (c - a) * fz + (a - b - c + d2) * fx * fz;
-    }
     const cells = [];
     // i*NC+j -> cell index, so depthAt() is O(1) instead of a scan over ~500
     // cells per actor per frame (the ash DOT asks once per actor per tick).
-    // (The DRAWN patch is jittered off the lattice below; the ledger keeps the
-    // lattice for O(1) lookup — half a cell of disagreement between where the
-    // grit chokes you and where the patch is painted is under 2 m.)
     const grid = new Int32Array(NC * NC).fill(-1);
     for (let i = 0; i < NC; i++) {
       for (let j = 0; j < NC; j++) {
@@ -4347,36 +4314,12 @@
         const z = cz - R + (j + 0.5) * cell;
         if (Math.hypot(x - cx, z - cz) > R * 1.02) continue;
         grid[i * NC + j] = cells.length;
-        /* THE GRID MUST NOT BE A GRID AT ALL. Hashed rotation and size jitter
-           (the old fix) still left every patch CENTRED on its lattice point —
-           a periodic array of similar blobs is a checkerboard no matter how
-           each blob is dressed. The centres themselves now leave the lattice:
-           +-45% of a cell each way, which is enough to destroy the visible
-           periodicity while every centre stays inside reach of its own cell's
-           ledger entry. */
-        const jx = x + (h01(x, z, salt + 61) - 0.5) * cell * 0.9;
-        const jz = z + (h01(x, z, salt + 67) - 0.5) * cell * 0.9;
-        const ang = h01(x, z, salt + 71) * Math.PI * 0.5;
-        // wide size spread: patches that are all one size read as leopard
-        // print no matter how organic each individual outline is
-        const jit = 0.58 + 0.92 * h01(x, z, salt + 89);
-        const n1 = vnoise(jx, jz, cell * 4.8, salt + 103);
-        const n2 = vnoise(jx, jz, cell * 1.9, salt + 131);
-        const C = {
-          x: jx, z: jz, y: 0, w: cell, d: cell, depth: 0, roof: false,
-          ang: ang, jit: jit, probed: false, cy: null,
-          // peakD: the most ash this cell ever held — the wear pass below
-          // reads it to know a patch is ERODING (and should streak downwind)
-          // rather than still accumulating. shed: slope factor, set on probe.
-          peakD: 0, shed: 1,
-          // two octaves of the smooth field: broad drifts + local texture
-          gain: 0.42 + 1.15 * (0.62 * n1 + 0.38 * n2),
-        };
+        const C = { x: x, z: z, y: 0, w: cell, d: cell, depth: 0, roof: false };
         cells.push(C);
       }
     }
     const groundCells = cells.length;
-    const MAXC = groundCells + Math.max(0, o.roofs || 64);
+    const MAXC = Math.max(1, o.roofs || 64);          // drawn cells: the roofs
 
     const pos = new Float32Array(MAXC * 4 * 3);
     const col = new Float32Array(MAXC * 4 * 3);
@@ -4388,14 +4331,7 @@
       idx[k] = v; idx[k + 1] = v + 2; idx[k + 2] = v + 1;
       idx[k + 3] = v; idx[k + 4] = v + 3; idx[k + 5] = v + 2;
     }
-    /* EVERY ASH QUAD'S NORMAL POINTS UP, and it keeps pointing up now that the
-       quads themselves drape the terrain. That is deliberate, not leftover: a
-       deposit is a thin dust layer whose micro-surface faces the sky whatever
-       it is lying on, so lighting it off the slope beneath would make the
-       blanket read as painted-on rock. It also means the constant is still a
-       constant — written once here, and the update path never calls
-       computeVertexNormals() again, which was the single most expensive thing
-       in the ash field before. */
+    // every quad lies flat: one constant normal, written once
     const nrm = new Float32Array(MAXC * 4 * 3);
     for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1;
     // UVs are constant too — the patch shape lives in the alpha cutout, and
@@ -4444,209 +4380,45 @@
     parent.add(mesh);
 
     let dirty = true, wT = 0, peak = 0, dead = false;
-    // the last wind the field was given — the erosion pass combs streaks
-    // along it (writeCell's angW). Radians, world XZ bearing.
-    let windAng = 0;
     /* THE LAST SUPPLY WEDGE. The aftermath has to keep painting the SAME
        downwind sector on the ground long after the plume stopped feeding
        this field (systems/weather.js's ash veil is a driven term and bleeds
        out in 3.5 s if nobody asserts it) — and the only place that knows the
        shape is the tick that was fed it. Null until the first supply. */
     let lastWedge = null;
-    /* ---- THE DEPOSIT LIES ON THE GROUND — AND THE PROBES ARE AMORTISED. --
-       OWNER, 2026-08-13: "ash is the worst, theres random cubes and floating
-       flat gray squares all around". The cure was corner-accurate draping:
-       each quad corner stands on the ground under ITSELF, probed once, and
-       coverage only lerps along that fixed diagonal — no per-frame cost.
-
-       What moved (2026-08-23): WHEN the probing happens. Five probes for
-       each of ~5800 cells inside the constructor was ~29k height-field
-       calls in the same tick that also builds the column, five lava flows
-       and the vent apron — the measured eruption-start spike. The probes
-       now run in budgeted batches inside the first few update ticks; an
-       unprobed cell draws nothing (its quad collapses to a point), which
-       costs no look because ash takes seconds to land anywhere anyway. The
-       depth ledger never waits: accumulation and depthAt() work on unprobed
-       cells from tick one. ------------------------------------------------ */
-    let probeCursor = 0;
-    function probeCell(n) {
-      const C = cells[n];
-      if (C.roof || C.probed) return;
-      C.probed = true;
-      C.y = groundAt(C.x, C.z);
-      const hw0 = C.w * 0.78 * C.jit, ca = Math.cos(C.ang), sa = Math.sin(C.ang);
-      const ox = [-hw0, hw0, hw0, -hw0], oz = [-hw0, -hw0, hw0, hw0];
-      C.cy = new Float32Array(4);
-      for (let k = 0; k < 4; k++) {
-        C.cy[k] = groundAt(C.x + ox[k] * ca - oz[k] * sa, C.z + ox[k] * sa + oz[k] * ca);
-      }
-      /* STEEP GROUND SHEDS ASH. Real deposits sit in lees and hollows and
-         thin out on faces — read the slope off the corners this probe just
-         paid for, and let it scale the VISUAL coverage (the damage ledger
-         keeps the raw depth: grit in the air chokes you on a slope too). */
-      /* THE PATCH LIES ON A PLANE, NOT ON ITS FOUR PROBES. The writer used to
-         lerp each corner from the centre's height to its probed height by
-         coverage — but the corner's XZ was already out at the edge, so a
-         half-grown patch on the cone was a flat sheet at the centre's height:
-         the uphill half buried, the downhill half a grey blade standing out
-         of the flank (the eruption kit's close frames, gone with ash=0).
-         The corners were also probed at a fixed size and angle the patch
-         then grows past and combs away from. So the probe now fits a plane —
-         the least-squares gradient of the four corners, in world axes — and
-         the writer seats every corner on it wherever the corner ends up. */
-      const glx = ((C.cy[1] + C.cy[2]) - (C.cy[0] + C.cy[3])) / (4 * hw0);
-      const glz = ((C.cy[2] + C.cy[3]) - (C.cy[0] + C.cy[1])) / (4 * hw0);
-      C.gx = glx * ca - glz * sa;
-      C.gz = glx * sa + glz * ca;
-      C.y0 = 0.5 * C.y + 0.125 * (C.cy[0] + C.cy[1] + C.cy[2] + C.cy[3]);
-      let lo = C.cy[0], hi = C.cy[0];
-      for (let k = 1; k < 4; k++) { const v = C.cy[k]; if (v < lo) lo = v; if (v > hi) hi = v; }
-      const slope = (hi - lo) / Math.max(0.5, hw0 * 2);
-      C.shed = clamp(1 - (slope - 0.18) * 1.3, 0.3, 1);
-    }
-
+    /* ONLY ROOFS ARE DRAWN HERE. The ground's ash is the ground's own shader
+       (the ash term in systems/weather.js's surface coat, fed from this
+       ledger's peak through the same wedge maths), drifts and lees included.
+       Ground cells used to draw a quad each on top of it once the deposit was
+       deep: flat patches on a fitted plane, cut by every bump and by the burn
+       scar, so a lava field was paved in pale shards (owner, twice: "floating
+       flat gray squares", "a LEOPARD PRINT"). The cells still keep the depth
+       that chokes you. A roof quad is the load the structural ledger prices,
+       so it shows from the first centimetre. */
     function writeCell(n) {
-      const C = cells[n];
-      if (!C.roof && !C.probed) {
-        // not yet seated on the ground: draw nothing (zero-area quad)
-        const v0 = n * 4 * 3;
-        for (let k = 0; k < 4; k++) {
-          pos[v0 + k * 3] = C.x; pos[v0 + k * 3 + 1] = C.y; pos[v0 + k * 3 + 2] = C.z;
-        }
-        return;
-      }
-      /* ---- QUADS ARE DRIFTS NOW, NOT THE DEPOSIT ----------------------
-         OWNER, 2026-09-01, photographed: "a LEOPARD PRINT — hundreds of
-         near-identical grey amoeba blobs on bright green grass". Every fix
-         before this one dressed the blobs — jittered centres, smooth mottle,
-         wide size spread, wind-combed streaks — and every one of them was
-         treating a coverage problem as a shape problem. A quad field CANNOT
-         express a veil: at partial coverage it is by construction a scatter
-         of separate patches, and a real ashfall's first hour is a continuous
-         film that dims and desaturates everything downwind without having a
-         shape at all. That film is now the ground's own shader (the ash term
-         in systems/weather.js's surface coat, driven off THIS ledger's peak
-         through the same wedge maths), and these quads do the one job they
-         were always right for: the DRIFTS that stand proud of it where the
-         deposit is genuinely deep.
-
-         So a ground cell draws nothing until it holds most of a blanket
-         depth, and above that the patch is already near cell-width — it
-         goes straight to welding with its neighbours instead of spending
-         the interesting range as an isolated fleck. Roofs are untouched:
-         their quad IS the roof-load picture the structural ledger prices,
-         and it has to appear with the first centimetre. */
-      const raw = (C.depth / FULL) * (C.roof ? 1 : (C.gain || 1) * (C.shed || 1));
-      const cov = C.roof ? clamp(raw, 0, 1) : clamp((raw - DRIFT_ON) / DRIFT_SPAN, 0, 1);
-      /* NO ASH, NO PATCH. The old floor (`grow = 0.28 + ...`) drew a >=1 m
-         dark quad on EVERY ground cell from the moment the field was built —
-         a permanent lattice of grey flecks over the whole island, upwind
-         included, that outlived the eruption. That lattice IS the owner's
-         checkerboard-over-the-map. Zero coverage now draws zero. */
-      if (cov < 0.02) {
-        // roofs included: an unloaded roof wore the same 28%-size dark patch
-        const v0 = n * 4 * 3;
-        for (let k = 0; k < 4; k++) {
-          pos[v0 + k * 3] = C.x; pos[v0 + k * 3 + 1] = C.y; pos[v0 + k * 3 + 2] = C.z;
-        }
-        return;
-      }
-      // quads grow from a point at their cell centre; neighbours overlap at
-      // full coverage, which is what welds them into one blanket
-      const jit = C.roof ? 1 : (C.jit || 1);
-      /* At full coverage the patch is WIDER than its cell so neighbours weld.
-         The alpha cutout eats ~20% of the quad, so the geometry has to
-         overshoot for the deposit to close up. */
-      const grow = C.roof ? 0.28 + 0.72 * cov : 0.62 + 0.42 * cov;
-      /* THE WIND WORKS THE DEPOSIT INTO STREAKS. A cell that is ERODING
-         (depth below the most it ever held) stretches along the wind and
-         narrows across it, and its hashed rotation walks over to the wind
-         bearing — so a thinning field reads as wind-combed lees and tails,
-         not as the same dots politely getting smaller. */
-      const wornK = (!C.roof && C.peakD > 0.012)
-        ? clamp(1 - C.depth / C.peakD, 0, 1) : 0;
-      let angW = C.roof ? 0 : (C.ang || 0);
-      if (wornK > 0.01) {
-        let dA = windAng - angW;
-        dA -= Math.PI * Math.round(dA / Math.PI);   // quads are pi-symmetric
-        angW += dA * wornK;
-      }
-      const hw = C.w * 1.05 * grow * jit * (1 + 0.75 * wornK);
-      const hd = C.d * 1.05 * grow * jit * (1 - 0.5 * wornK);
-      /* The deposit stands a FEW CENTIMETRES proud of what it covers — it is
-         a layer of dust, not a plinth. The old 0.6 x depth lift was reading
-         the ledger's metres as if they were the sheet's own thickness. */
-      const lift = (C.roof ? 0.03 : 0.02) + Math.min(0.3, C.depth) * 0.15;
-      const v = n * 4 * 3;
-      // roofs keep their footprint; ground patches spin on their own hash,
-      // combed toward the wind as they erode (angW above)
-      const ca = C.roof ? 1 : Math.cos(angW), sa = C.roof ? 0 : Math.sin(angW);
+      const C = cells[n], v = (n - groundCells) * 4 * 3;
+      const cov = clamp(C.depth / FULL, 0, 1), on = cov >= 0.02;
+      const grow = on ? 0.28 + 0.72 * cov : 0;
+      const hw = C.w * 1.05 * grow, hd = C.d * 1.05 * grow;
+      const lift = 0.03 + Math.min(0.3, C.depth) * 0.15;
       const qx = [-hw, hw, hw, -hw], qz = [-hd, -hd, hd, hd];
+      const deep = clamp(C.depth / 0.35, 0, 1), grain = 0.86 + 0.2 * h01(C.x, C.z, salt);
+      // near-black scoria, neutral and a touch warm: a blue-grey stop reads
+      // lavender on a P3 phone (owner, 2026-10-14)
+      _c3.setHex(0x1c1b19).lerp(_c1.setHex(0x34322f), Math.min(1, cov * 1.15));
+      _c3.lerp(_c1.setHex(0x232220), deep * 0.7);
       for (let k = 0; k < 4; k++) {
-        const dx = qx[k] * ca - qz[k] * sa, dz = qx[k] * sa + qz[k] * ca;
-        pos[v + k * 3] = C.x + dx;
-        // drape: the corner sits on the cell's fitted ground plane wherever
-        // it is (see probeCell). Roofs are flat, so they keep one height.
-        pos[v + k * 3 + 1] = (C.cy ? C.y0 + C.gx * dx + C.gz * dz : C.y) + lift;
-        pos[v + k * 3 + 2] = C.z + dz;
-      }
-      /* A THIN DUSTING IS NOT A WHITE PATCH. Coverage alone gave every fleck
-         the full deposit colour the moment it existed, so the first minute of
-         ashfall looked like confetti on a lawn. A film of ash a millimetre
-         thick is mostly the ground you can still see through it, so the colour
-         walks from a dark, dirty film up to the pale grey blanket as the
-         deposit builds — and then back DOWN as it goes deep and damp. */
-      const deep = clamp(C.depth / 0.35, 0, 1);
-      const grain = 0.86 + 0.2 * h01(C.x, C.z, salt);
-      // cooler and a stop darker than the first pass: an eruption drives the
-      // scene sun to 0xff6a3a, and pale warm grey under that comes out pink
-      /* AND IT IS DARK — DARKER THAN THE LAST DARKENING. The reference cone
-         is BLACK, and the 2026-08-15 report still photographed a pale
-         lavender mountain: the previous stops were picked in a swatch, and
-         the output encoding plus the eruption's own pooled lights lifted
-         them to the "snow-covered volcano" the owner keeps seeing. Fresh
-         basaltic fall is near-black scoria; these stops are authored a full
-         step below where they should read, the same trick the melt ramp
-         learned, so the screen lands on dark rock and the cone the flows
-         thread down is finally the photograph's. */
-      /* NEUTRAL, NOT BLUE-SHIFTED — the owner's iPad/iPhone report (2026-10-14,
-         "purple-ish speckles in the volcano ash"). These stops used to be
-         blue-shifted (B > G > R) to cancel the eruption's orange sun. But the
-         DRIFTS OUTLIVE THAT SUN: they are a scar that lies for minutes after
-         the eruption hands the sky back to white daylight, and a blue-grey
-         patch under white light, on green grass, read through a P3 phone
-         panel's extra saturation, is a field of lavender flecks. The sun
-         under the ash is now DIMMED by the deck (world/eruption.js envAt)
-         rather than painted orange over a bright grass, so the pigment can
-         simply be what volcanic ash is: grey, a touch warm (R >= G >= B). */
-      if (C.roof) {
-        // ROOFS KEEP THE OLD RAMP. A roof quad is the load gauge — it has to
-        // read as "something is piling up here" from the first centimetre,
-        // dark against a pale roof, and it is not standing on a veil.
-        _c3.setHex(0x1c1b19).lerp(_c1.setHex(0x34322f), Math.min(1, cov * 1.15));
-        _c3.lerp(_c1.setHex(0x232220), deep * 0.7);
-      } else {
-        /* A DRIFT STARTS AS THE VEIL AND ENDS PALER THAN IT. The bottom stop
-           is the ash term's own colour in systems/weather.js, so a patch
-           coming into existence at cov 0 is invisible against the ground it
-           is standing on — no popping outline, no fleck — and it walks up to
-           a pale deposit as it deepens, which is the only thing that makes a
-           drift read as raised rather than as a stain. Neutral warm grey,
-           like the veil (see the note above the roof ramp). */
-        // (top stop a step darker than the 2026-09 0x5c5953: on the cone's
-        // dark rock that read as snow drifts, the owner's old complaint)
-        _c3.setHex(0x363431).lerp(_c1.setHex(0x4b4844), cov);
-        // ...and back down a stop when it goes deep and damp
-        _c3.lerp(_c1.setHex(0x423f3b), deep * 0.5);
-      }
-      for (let k = 0; k < 4; k++) {
-        col[v + k * 3] = _c3.r * grain;
-        col[v + k * 3 + 1] = _c3.g * grain;
-        col[v + k * 3 + 2] = _c3.b * grain;
+        const o3 = v + k * 3;
+        pos[o3] = C.x + qx[k]; pos[o3 + 1] = C.y + lift; pos[o3 + 2] = C.z + qz[k];
+        col[o3] = _c3.r * grain; col[o3 + 1] = _c3.g * grain; col[o3 + 2] = _c3.b * grain;
       }
     }
-    for (let n = 0; n < cells.length; n++) writeCell(n);
-    geo.setDrawRange(0, cells.length * 6);
+    const roofsDrawn = function () {
+      for (let n = groundCells; n < cells.length; n++) writeCell(n);
+      geo.setDrawRange(0, (cells.length - groundCells) * 6);
+      mesh.visible = cells.length > groundCells;
+    };
+    roofsDrawn();
 
     const handle = {
       kind: "ash", mesh: mesh, cell: cell,
@@ -4675,18 +4447,11 @@
         const rate = +spec.rate || 0;
         if (wT < 0.125 && !(rate > 0 && peak === 0)) return handle;
         const step = wT; wT = 0;
-        // seat a batch of cells on the ground (see the amortisation note)
-        if (probeCursor < groundCells) {
-          const lim = Math.min(groundCells, probeCursor + 700);
-          for (; probeCursor < lim; probeCursor++) probeCell(probeCursor);
-          dirty = true;
-        }
         if (rate > 0) {
           const wx = spec.windX != null ? +spec.windX : 1;
           const wz = spec.windZ != null ? +spec.windZ : 0;
           const wl = Math.hypot(wx, wz) || 1;
           const ux = wx / wl, uz = wz / wl;
-          windAng = Math.atan2(uz, ux);
           const sx = spec.srcX != null ? +spec.srcX : cx;
           const sz = spec.srcZ != null ? +spec.srcZ : cz;
           const spread = spec.spread != null ? clamp(+spec.spread, 0, 1) : 0.18;
@@ -4710,7 +4475,6 @@
             const k = (spread + (1 - spread) * lobe) * fall;
             if (k > 0.001) {
               C.depth += rate * k * step;
-              if (C.depth > C.peakD) C.peakD = C.depth;
               if (C.depth > peak) peak = C.depth;
             }
           }
@@ -4721,21 +4485,16 @@
              for the rest of the match is wallpaper, not weather. Once the
              plume stops feeding the field, wind strips it and rain washes it:
              a dusting is gone in seconds (the linear term), a deep drift
-             wears for a couple of minutes (the proportional term), steep
-             ground and roofs clear first, and writeCell above streaks the
-             survivors downwind as they thin. The scar tick in
-             systems/disasters.js passes {windX, windZ, rain} through here. */
-          if (spec.windX != null || spec.windZ != null) {
-            const wxE = +spec.windX || 0, wzE = +spec.windZ || 0;
-            if (Math.hypot(wxE, wzE) > 0.001) windAng = Math.atan2(wzE, wxE);
-          }
+             wears for a couple of minutes (the proportional term), and roofs
+             clear first. The scar tick in systems/disasters.js passes {rain}
+             through here. */
           const rainK = spec.rain > 0 ? Math.min(1, +spec.rain) : 0;
           const wear = 1 + 4 * rainK;
           let m = 0, any = false;
           for (let n = 0; n < cells.length; n++) {
             const C = cells[n];
             if (C.depth <= 0) continue;
-            const expo = C.roof ? 1.4 : (2 - (C.shed || 1));   // exposed strips faster
+            const expo = C.roof ? 1.4 : 1;   // an exposed roof strips faster
             C.depth -= (0.0016 + C.depth * 0.028) * wear * expo * step;
             if (C.depth < 0.0004) C.depth = 0;
             else if (C.depth > m) m = C.depth;
@@ -4746,16 +4505,13 @@
         }
         if (dirty) {
           dirty = false;
-          for (let n = 0; n < cells.length; n++) writeCell(n);
+          roofsDrawn();
           geo.attributes.position.needsUpdate = true;
           geo.attributes.color.needsUpdate = true;
-          geo.setDrawRange(0, cells.length * 6);
         }
         return handle;
       },
-      // metres of ash standing on the ground at (x,z). An unprobed cell
-      // reports 0 even if the ledger has started filling it: it is not
-      // drawn yet, and no picture means no damage (the choke reads this).
+      // metres of ash standing on the ground at (x,z) (the choke reads this)
       depthAt(x, z) {
         const i = Math.floor((x - (cx - R)) / cell);
         const j = Math.floor((z - (cz - R)) / cell);
@@ -4763,13 +4519,13 @@
         const n = grid[i * NC + j];
         if (n < 0 || n >= groundCells) return 0;
         const C = cells[n];
-        return C.probed ? C.depth : 0;
+        return C.depth;
       },
       /* A ROOF IS A CELL WITH A CALLER-SUPPLIED CEILING. The disaster hands
          its building rects in once, then reads roofDepth(id) back and prices
          it through the structural ledger — this file never damages anything. */
       addRoof(r) {
-        if (!r || cells.length >= MAXC) return -1;
+        if (!r || cells.length - groundCells >= MAXC) return -1;
         const id = cells.length;
         cells.push({
           x: +r.x || 0, z: +r.z || 0, y: +r.y || 0,

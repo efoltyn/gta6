@@ -221,6 +221,7 @@
   dome.renderOrder = -10000;
   dome.frustumCulled = false;
   rig.add(dome);
+  dome.userData.noCoat = true;   // weather.js wets every upward surface; the zenith grew puddles
   CBZ.skyDome = dome; // modes/survival.js tints this for disaster moods
 
   // optional photo sky: assets/sky/day.jpg (equirect 2:1). Pre-downscaled

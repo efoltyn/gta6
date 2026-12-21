@@ -332,7 +332,10 @@
     const m = new THREE.ShaderMaterial({
       uniforms: { uLampOn: LAMP_U.uLampOn, uLampCol: LAMP_U.uLampCol },
       vertexShader: POOL_VS, fragmentShader: POOL_FS,
-      transparent: true, depthWrite: false, depthTest: true, fog: false, blending: THREE.AdditiveBlending,
+      transparent: true, depthWrite: false, depthTest: true, fog: false,
+      // a screen, not a sum: lamplight on snow or pale paving fills what is left
+      // to fill instead of clipping to a white disc
+      blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     });
     m.name = "island-lamp-pool";

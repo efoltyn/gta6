@@ -1531,8 +1531,10 @@
     if (!signTex) furMat.color.setRGB(0.4, 0.4, 0.4);
     const lensMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     lensMat.color.setRGB(0.3, 0.3, 0.29); lensMat.name = "survival-streetlight-lens";
-    const poolMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, fog: false,
-      blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    // screened, not summed (island_night.js): lamplight on snow or pale paving
+    // must not clip to a white disc. The colour is written already dimmed.
+    const poolMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, fog: false, premultipliedAlpha: true,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     if (decTex) poolMat.map = decTex;
     poolMat.color.setRGB(1.0, 0.72, 0.42); poolMat.name = "survival-streetlight-pool";
 

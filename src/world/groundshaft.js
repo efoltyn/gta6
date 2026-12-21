@@ -443,6 +443,40 @@
   function mats() {
     if (!wallMat) {
       wallMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide });
+      /* TORN EARTH IS GRIT AND STONES. The strata are a colour a vertex, and
+         between vertices they blended like an airbrush: a crater was a smooth
+         orange bowl. The ladder still says what layer you are looking at; the
+         pixel says it is dirt: crumble at three sizes, beds that wander, and
+         stones bedded in it that keep the layer's own darkness. */
+      wallMat.onBeforeCompile = function (sh) {
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vGw;")
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\n  vGw = ( modelMatrix * vec4( position, 1.0 ) ).xyz;");
+        sh.fragmentShader = sh.fragmentShader.replace("#include <common>", ["#include <common>",
+          "varying vec3 vGw;",
+          "vec3 gwH( vec3 p ) { p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) ); p += dot( p, p.yxz + 33.33 ); return fract( ( p.xxy + p.yxx ) * p.zyx ); }",
+          "float gwN( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );",
+          "  vec4 a = vec4( gwH( i ).x, gwH( i + vec3( 1., 0., 0. ) ).x, gwH( i + vec3( 0., 1., 0. ) ).x, gwH( i + vec3( 1., 1., 0. ) ).x );",
+          "  vec4 b = vec4( gwH( i + vec3( 0., 0., 1. ) ).x, gwH( i + vec3( 1., 0., 1. ) ).x, gwH( i + vec3( 0., 1., 1. ) ).x, gwH( i + vec3( 1., 1., 1. ) ).x );",
+          "  a = mix( a, b, f.z ); a.xy = mix( a.xy, a.zw, f.y ); return mix( a.x, a.y, f.x ); }",
+        ].join("\n")).replace("#include <color_fragment>", ["#include <color_fragment>",
+          "{",
+          "  float gd = 1.0 - smoothstep( 30.0, 110.0, distance( vGw, cameraPosition ) );",
+          "  float n1 = gwN( vGw * vec3( 0.55, 1.5, 0.55 ) ), n2 = gwN( vGw * 2.1 + 3.1 ), n3 = gwN( vGw * 7.3 );",
+          "  float k = n1 * 0.42 + n2 * 0.33 + mix( 0.5, n3, gd ) * 0.25;",
+          "  float gl = dot( diffuseColor.rgb, vec3( 0.333 ) );",
+          "  diffuseColor.rgb = mix( vec3( gl ), diffuseColor.rgb, 0.52 + 0.3 * n1 ) * mix( 0.42, 1.42, k );",
+          "  for ( int o = 0; o < 2; o ++ ) {",
+          "    vec3 g = vGw * ( o == 0 ? 1.15 : 3.4 ) + float( o ) * 7.7, c = floor( g ), f = fract( g ) - 0.5, h = gwH( c );",
+          "    if ( h.x > 0.52 ) {",
+          "      float r = 0.13 + 0.17 * h.y, d = length( ( f - ( h.yzx - 0.5 ) * 0.34 ) * vec3( 1.0, 1.4, 1.0 ) ) + ( n3 - 0.5 ) * 0.07;",
+          "      float st = smoothstep( r, r * 0.84, d ), rim = smoothstep( r * 1.45, r, d ) * ( 1.0 - st );",
+          "      diffuseColor.rgb *= 1.0 - 0.55 * rim;",
+          "      diffuseColor.rgb = mix( diffuseColor.rgb, vec3( gl ) * vec3( 1.10, 1.05, 0.98 ) * ( 0.65 + 0.7 * h.z ) * ( 1.0 + f.y * 1.1 ), st * 0.88 );",
+          "    }",
+          "  }",
+          "}"].join("\n"));
+      };
+      wallMat.customProgramCacheKey = function () { return "shaft-earth"; };
       rockMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
       lipMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide });
       /* THE LINER LIVES INSIDE THE BAND ON PURPOSE. The mask discards a thin

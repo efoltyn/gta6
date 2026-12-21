@@ -904,12 +904,13 @@
     "  float cbzAk = (uCbzAshK.w + (1.0 - uCbzAshK.w) * cbzAlb) / (1.0 + cbzAr * cbzAr);\n" +
     "  float cbzAg = clamp(uCbzAshK.x * cbzAk, 0.0, 1.0) * cbzUp;\n" +
     "  if (cbzAg > 0.002) {\n" +
-    // BROAD drifts and lees — tens of metres of wavelength. Deliberately NOT
-    // at any grid pitch: the thing this whole term replaces was noise at
-    // exactly the deposit's cell pitch, which is the strongest checkerboard
-    // signal a field can emit.
-    "    float cbzAm = 0.90 + 0.20 * sin(vCbzWP.x * 0.0431 + vCbzWP.z * 0.0247)\n" +
-    "                              * sin(vCbzWP.z * 0.0193 - vCbzWP.x * 0.0117);\n" +
+    // DRIFTS AND LEES, at three sizes that share nothing with any grid: ash
+    // creeps out of the hollows first, lies deep and pale in the lees and lets
+    // the ground show on the rises. (It was a pair of slow sines, with a quad
+    // per ledger cell laid on top for the deep places: the quads are gone.)
+    "    float cbzAn = cbzCn(vCbzWP.xz * 0.085) * 0.45 + cbzCn(vCbzWP.xz * 0.47 + 5.0) * 0.33 + cbzCn(vCbzWP.xz * 2.9 + 9.0) * 0.22;\n" +
+    "    cbzAg = clamp(cbzAg * 1.25 - (1.0 - cbzAg) * (0.75 - cbzAn) * 1.1, 0.0, 1.0);\n" +
+    "    float cbzAm = 0.62 + 0.78 * cbzAn;\n" +
     "    float cbzAlm = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));\n" +
     // A FILM IS THE GROUND SEEN THROUGH DUST: desaturated toward its own
     // luminance and a touch dimmer. The grass is still grass at this stage;

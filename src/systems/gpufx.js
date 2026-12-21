@@ -387,7 +387,13 @@
       const life = v("life"), lr = o.lifeR != null ? +o.lifeR : 0.3, size = v("size"), grow = o.grow != null ? +o.grow : D.grow != null ? D.grow : size * 0.55;
       const drag = v("drag"), buoy = v("buoy"), turb = v("turb"), op = v("op"), temp = o.temp != null ? +o.temp : (D.temp || 0);
       const vx = o.vx || 0, vy = o.vy || 0, vz = o.vz || 0, vr = o.vr || 0, r = o.r || 0, ru = o.rUp != null ? +o.rUp : 1;
-      if (o.color != null) { _c.setHex(o.color); if (CBZ.lookColor) CBZ.lookColor(_c); }
+      if (o.color != null) {
+        _c.setHex(o.color); if (CBZ.lookColor) CBZ.lookColor(_c);
+        // crushed masonry is grey-tan whatever the wall was painted: a white
+        // house or a green one threw a white or a green cloud
+        const l = _c.r * 0.3 + _c.g * 0.59 + _c.b * 0.11, k = l > 0.34 ? (0.34 + (l - 0.34) * 0.3) / l : 1;
+        _c.setRGB((_c.r * 0.55 + l * 0.47) * k, (_c.g * 0.55 + l * 0.445) * k, (_c.b * 0.55 + l * 0.41) * k);
+      }
       else if (D.pool === "glow") _c.setRGB(1, 1, 1);
       else { const t = v("tone"), l = t < 0.5 ? 0.62 + (0.22 - 0.62) * (t / 0.5) : 0.22 + (0.012 - 0.22) * ((t - 0.5) / 0.5); _c.setRGB(l, l * 0.98, l * 0.95); }
       let gy = o.ground;

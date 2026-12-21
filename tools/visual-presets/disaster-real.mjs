@@ -36,9 +36,9 @@ const ARC = [
     ["after", "end", 3, "wide", "The burn scar."],
   ]],
   ["flood", "Tsunami", 0.2, [
-    ["drawdown", "active", 4, "coast", "The sea leaving, from the beach."],
-    ["wave", "active", 11, "wave", "The wave face as it stands up."],
-    ["street", "active", 20, "pov", "The water in the streets."],
+    ["drawdown", "active", 3, "coast", "The sea leaving, from the beach."],
+    ["wave", "active", 6.5, "wave", "The bore coming ashore."],
+    ["street", "active", 13, "roof", "The town going under, from a roof."],
     ["wide", "active", 18, "wide", "The bore crossing the town."],
   ]],
   ["quake", "Earthquake", 0.2, [
@@ -62,9 +62,9 @@ const ARC = [
     ["after", "end", 3, "street", "What it leaves."],
   ]],
   ["flashflood", "Flash flood", 0.2, [
-    ["front", "active", 8, "pov", "The front arriving."],
+    ["front", "active", 12, "pov", "The front arriving."],
     ["wide", "active", 16, "wide", "The flooded low ground."],
-    ["street", "active", 18, "pov", "The water at its height."],
+    ["street", "active", 20, "pov", "The water at its height."],
   ]],
   ["meteor", "Meteor shower", 0.3, [
     ["sky", "active", 5, "sky", "Bolides over the town."],
@@ -73,8 +73,8 @@ const ARC = [
   ]],
   ["sinkhole", "Sinkholes", 0.2, [
     ["cracks", "active", 1.2, "hole", "The ground going."],
-    ["open", "active", 9, "hole", "The open hole from its edge."],
-    ["wide", "active", 12, "wide", "The holes in the town."],
+    ["open", "active", 12, "hole", "The open hole from its edge."],
+    ["wide", "active", 13, "wide", "The hole in the town."],
   ]],
 ];
 
@@ -129,6 +129,7 @@ async function stage(input) {
   const past = S.dis === act.dis && target() != null && S.t > target() + act.at + 0.05;
   if (S.dis !== act.dis || past) {
     S.pin = null;
+    if (act.dis === "flood" || act.dis === "flashflood") { const v = CBZ.island && CBZ.island.volcano; if (v) S.pin = { x: v.x, z: v.z }; }
     CBZ.modes.survival.reset(CBZ.game);
     if (CBZ.dayPhase && act.hour != null) CBZ.dayPhase(act.hour);
     S.dis = act.dis; S.m = {};
@@ -141,6 +142,14 @@ async function stage(input) {
   const C = (I && I.center) || arena.center, R = (I && (I.R || I.radius)) || arena.radius;
   const B = (I && I.buildings) || arena.fragile || [];
   const gy = (x, z) => { try { return arena.groundHeightAt(x, z); } catch (_) { return 0; } };
+  // whatever water stands there now: the sea with its surge, or the flash flood's own field
+  const wy = (x, z) => {
+    let y = -1e3;
+    try { if (CBZ.survSeaHeightAt) y = Math.max(y, CBZ.survSeaHeightAt(x, z)); } catch (_) {}
+    try { const F = CBZ.flashflood; if (F && F.live && F.depthAt(x, z) > 0.05) y = Math.max(y, F.levelAt(x, z)); } catch (_) {}
+    return y;
+  };
+  const top = (x, z) => Math.max(gy(x, z), wy(x, z));
   const bx = (b) => (b.ox != null ? b.ox : b.x), bz = (b) => (b.oz != null ? b.oz : b.z);
   const town = (() => { let x = 0, z = 0, n = 0; for (const b of B) { x += bx(b); z += bz(b); n++; } return n ? { x: x / n, z: z / n } : { x: C.x, z: C.z }; })();
   const volcano = (I && I.volcano) || (arena.hills && arena.hills[0]);
@@ -161,10 +170,23 @@ async function stage(input) {
     if (act.dis === "flood") { const w = wave(); if (!w) return null; const s = w.line ? { x: w.line.x, z: w.line.z } : { x: C.x - w.d.x * R, z: C.z - w.d.z * R }; return { ...s, y: 5, d: 45, H: 55, dir: w.d }; }
     if (act.dis === "quake") { let b0 = null, v = 0; for (const b of B) { const s = (b.fallen ? 2 : 0) + (b._dmg || b.dmg || 0); if (s > v) { v = s; b0 = b; } } return b0 ? { x: bx(b0), z: bz(b0), y: 5, d: 40, H: 45 } : { ...town, y: 6, d: 45, H: 45 }; }
     if (act.dis === "meteor") { let a = null; try { a = CBZ.meteorAudit && CBZ.meteorAudit(); } catch (_) {} const i = a && (a.lastImpact || (a.craters && a.craters[a.craters.length - 1])); return i && i.x != null ? { x: i.x, z: i.z, y: 3, d: 32, H: 50 } : cir[0] ? { x: cir[0].x, z: cir[0].z, y: 10, d: 45, H: 50 } : null; }
-    if (act.dis === "sinkhole") { const p = cir.length ? cir : (CBZ.survHoles || []).filter((q) => q && q.x != null); return p[0] ? { x: p[0].x, z: p[0].z, y: -1, d: (p[0].r || 6) + 5, H: 40 } : null; }
-    if (act.dis === "flashflood") { const p = cir.filter((q) => q.fill !== false); return p.length ? { ...mean(p), y: 0.5, d: 25, H: 45 } : null; }
+    if (act.dis === "sinkhole") { const p = (CBZ.survHoles || []).filter((q) => q && q.x != null).concat(cir); return p[0] ? { x: p[0].x, z: p[0].z, y: act.at > 5 ? -7 : -1, d: (p[0].r || 6) + (act.at > 5 ? 2.5 : 7), H: 34 } : null; }
+    if (act.dis === "flashflood") {
+      // the wet ground nearest the town
+      const F = CBZ.flashflood; let b = null;
+      if (F && F.live) for (let i = 0; i < 900; i++) { const a = i * 2.399963, q = Math.sqrt(i / 900) * R * 0.85, x = C.x + Math.cos(a) * q, z = C.z + Math.sin(a) * q, d = F.depthAt(x, z); if (!(d > 0.25) || gy(x, z) < 0.6) continue; const s = Math.min(d, 1.5) * 20 - Math.hypot(x - town.x, z - town.z) * 0.25; if (!b || s > b.s) b = { x, z, s }; }
+      return b ? { x: b.x, z: b.z, y: 1.2, d: 26, H: 40 } : null;
+    }
     if (act.dis === "storm" && cir[0]) return { x: cir[0].x, z: cir[0].z, y: 22, d: 60, H: 50 };
     return { ...town, y: 5, d: 60, H: 60 };
+  };
+  // a roof over the eye (a canopy, an awning) or something right in front of it: ask the scene
+  const ray = new T.Raycaster(), solid = [];
+  const blocked = (e, l) => {
+    if (!solid.length) CBZ.scene.traverse((o) => { if (o.isMesh && o.visible && !o.isSkinnedMesh && !(o.userData && (o.userData.transient || o.userData.noCoat || o.userData.floodField)) && !/weather|flood|snow|tornado|smoke|plume/i.test(o.name) && o.renderOrder > -100 && o.geometry && o.geometry.attributes.position && !(o.material && o.material.transparent)) solid.push(o); });
+    const o = new T.Vector3(e.x, e.y, e.z), d = new T.Vector3(l.x - e.x, l.y - e.y, l.z - e.z).normalize();
+    const hit = (dir, far) => { ray.set(o, dir); ray.near = 0.05; ray.far = far; try { return ray.intersectObjects(solid, false).length > 0; } catch (_) { return false; } };
+    return hit(new T.Vector3(0, 1, 0), 25) || hit(d, act.dis === "volcano" ? 40 : 9);
   };
   // a person standing `d` from q with a clear line to it
   const stand = (q, d, eyeH, stop) => {
@@ -172,11 +194,13 @@ async function stage(input) {
     for (const mul of [1, 1.25, 0.8, 1.6, 2.1]) {
       for (let i = 0; i < 32; i++) {
         const a = (i * 13 % 32) / 32 * Math.PI * 2, x = q.x + Math.cos(a) * d * mul, z = q.z + Math.sin(a) * d * mul, g = gy(x, z);
+        // the fuel station by the mountain road goes up when the lava's fires reach it: not from inside that fireball
+        if (act.dis === "volcano" && act.cam === "pov" && Math.hypot(x - (volcano.x + 63), z - (volcano.z + 145)) < 70) continue;
         if (g < 0.8 || Math.hypot(x - C.x, z - C.z) > R * 0.97 || inB(x, z, g + 1, 1.5) || nearTree(x, z, 3.5)) continue;
-        const e = { x, y: g + eyeH, z }, l = { x: q.x, y: gy(q.x, q.z) + q.y, z: q.z };
+        const e = { x, y: top(x, z) + eyeH, z }, l = { x: q.x, y: gy(q.x, q.z) + q.y, z: q.z };
         const tn = -Math.hypot(x - town.x, z - town.z) * 0.02;                       // rather from the town side
         const s = (clear(e, l, stop || 0.8) ? 10 : 0) + tn;
-        if (!best || s > best.s) best = { s, e, l };
+        if ((!best || s > best.s) && !blocked(e, l)) best = { s, e, l };
       }
       if (best && best.s > 5) break;
     }
@@ -221,33 +245,49 @@ async function stage(input) {
     if (act.cam === "coast" || act.cam === "wave") {
       const w = wave(), sd = w ? { x: -w.d.x, z: -w.d.z } : unit(town.x - C.x, town.z - C.z);
       let r = R * 1.3; while (r > R * 0.3 && gy(C.x + sd.x * r, C.z + sd.z * r) < 1.6) r -= 2;
-      const e = { x: C.x + sd.x * r, z: C.z + sd.z * r }; e.y = gy(e.x, e.z) + (act.cam === "wave" ? 2.2 : 1.75);
-      cam = { e, l: { x: e.x + sd.x * 60, y: act.cam === "wave" ? 6 : 1, z: e.z + sd.z * 60 } }; what = "beach"; return;
+      const s0 = { x: C.x + sd.x * (r - 6), z: C.z + sd.z * (r - 6) };
+      if (act.cam === "wave") {
+        const e = { x: s0.x - sd.x * 70 - sd.z * 60, z: s0.z - sd.z * 70 + sd.x * 60 }; e.y = Math.max(34, top(e.x, e.z) + 14);
+        cam = { e, l: { x: s0.x + sd.x * 20, y: 4, z: s0.z + sd.z * 20 } }; what = "over the beach"; return;
+      }
+      // slide along the shore off any palm or rock
+      let e = null; for (const k of [0, 8, -8, 16, -16, 26, -26]) { const x = s0.x - sd.z * k, z = s0.z + sd.x * k; if (nearTree(x, z, 5) || inB(x, z, gy(x, z) + 1, 2)) continue; e = { x, z }; break; }
+      e = e || s0; e.y = top(e.x, e.z) + 2.6;
+      cam = { e, l: { x: e.x + sd.x * 60, y: e.y - 3, z: e.z + sd.z * 60 } }; what = "beach"; return;
+    }
+    if (act.cam === "roof") {
+      const w = wave(), d = w ? w.d : { x: 1, z: 0 };
+      const front = (b) => (bx(b) - C.x) * d.x + (bz(b) - C.z) * d.z;               // how far down the wave's path it stands
+      const L = B.filter((b) => !b.fallen && b.h > 13).sort((a, b) => front(a) - front(b)), b = L[Math.min(3, L.length - 1)];
+      if (b) { const e = { x: bx(b) - d.x * ((b.w || 8) / 2 - 0.4), z: bz(b) - d.z * ((b.d || 8) / 2 - 0.4), y: (b.gy || 0) + b.h + 3 }; cam = { e, l: { x: e.x - d.x * 60, y: 2, z: e.z - d.z * 60 } }; what = "roof"; return; }
     }
     if (act.cam === "lava") {
-      const p = hz().filter((c) => !c.line && Math.hypot(c.x - volcano.x, c.z - volcano.z) > (volcano.r || 40) * 0.55);
-      const t = p.length ? p.reduce((a, b) => (Math.hypot(a.x - volcano.x, a.z - volcano.z) > Math.hypot(b.x - volcano.x, b.z - volcano.z) ? a : b)) : q;
-      cam = stand({ x: t.x, z: t.z, y: 1 }, 14, 2.4, 0.7) || stand(q, q.d, 1.75, 0.8) || street(); what = p.length ? "flow front" : "no flow"; return;
+      let t = null; try { const A = CBZ.volcanoAudit(); t = (A.lavaTips && A.lavaTips[0]) || (A.lavaMids && A.lavaMids[0]); } catch (_) {}
+      if (Array.isArray(t)) t = { x: t[0], z: t[t.length - 1] };
+      cam = (t && t.x != null && stand({ x: t.x, z: t.z, y: 3 }, 34, 5, 0.4)) || stand(q, q.d * 0.6, 1.75, 0.6) || street(); what = t ? "flow front" : "no flow"; return;
     }
-    cam = stand(q, q.d, act.cam === "hole" ? 2.6 : 1.75, act.cam === "hole" ? 0.6 : 0.8);
+    cam = stand(q, q.d, act.cam === "hole" ? (act.at > 5 ? 4.2 : 2.6) : 1.75, act.cam === "hole" ? 0.4 : 0.8);
     if (!cam) { cam = street(); what += " no stand"; }
   };
   aim();
-  if (cam && act.cam !== "wide") S.pin = { x: cam.e.x, z: cam.e.z };
+  const drowns = act.dis === "flood" || act.dis === "flashflood";                  // the player swims in it otherwise, and the game shows the world from under water
+  if (drowns && volcano) S.pin = { x: volcano.x, z: volcano.z };
+  else if (cam && act.cam !== "wide") S.pin = { x: cam.e.x, z: cam.e.z };
   const c = CBZ.camera;
   const place = () => {
     c.aspect = input.width / input.height; c.fov = act.cam === "wide" ? 50 : 66; c.near = 0.2; c.far = 20000;
-    c.position.set(cam.e.x, cam.e.y, cam.e.z); c.lookAt(cam.l.x, cam.l.y, cam.l.z); c.updateProjectionMatrix(); c.updateMatrixWorld(true);
+    c.position.set(cam.e.x, Math.max(cam.e.y, wy(cam.e.x, cam.e.z) + 1.4), cam.e.z); c.lookAt(cam.l.x, cam.l.y, cam.l.z); c.updateProjectionMatrix(); c.updateMatrixWorld(true);
   };
   // the weather is drawn round the camera: put it there before the last second runs
   while_(() => { place(); return S.t < target() + act.at; }, 6);
   if (act.cam === "strike") {
-    // run on until a channel is lit, at most 12 s
-    const lit = () => { try { const a = CBZ.lightningFx && CBZ.lightningFx.audit && CBZ.lightningFx.audit(); return !!(a && (a.live || a.channels || a.flash)); } catch (_) { return false; } };
-    let n = 0; while (n++ < 720 && !lit() && D.state() === "active") { place(); tick(); }
-    for (let i = 0; i < 2; i++) { place(); tick(); }
-    aim(); what += lit() ? " lit" : " no channel";
-  } else if (act.cam === "pov" || act.cam === "wide" || act.cam === "impact") aim();
+    // face where the next one is marked to land, then run on until the sky is lit
+    const flash = () => (CBZ.weather && CBZ.weather.flash) || 0;
+    let n = 0, h = null; while (n++ < 900 && !h && D.state() === "active") { place(); tick(); h = hz().find((q) => !q.line); }
+    if (h) { const v = stand({ x: h.x, z: h.z, y: 24 }, 75, 1.75, 0.7); if (v) { cam = v; S.pin = { x: v.e.x, z: v.e.z }; } what = `(${h.x.toFixed(0)}, ${h.z.toFixed(0)})`; }
+    n = 0; while (n++ < 900 && !(flash() > 0.55) && D.state() === "active") { place(); tick(); }
+    what += ` flash ${flash().toFixed(2)}`;
+  } else if (act.cam === "pov" || act.cam === "wide" || act.cam === "impact" || act.cam === "lava") aim();
   // the player's own body never stands in his own picture
   const body = CBZ.playerChar && CBZ.playerChar.group, bv = body && body.visible; if (body) body.visible = false;
   place();
