@@ -1171,12 +1171,14 @@
   function dropOldGLAttr(oldAttr, refCount) {
     if (!oldAttr || !oldAttr._cbzUploaded || refCount !== 1) return;
     const R = CBZ.renderer, gl = R && R.getContext && R.getContext();
+    // K is three's own WebGLAttributes (the vendored build publishes it per
+    // context): it has get/update/remove, not a Map's delete. remove() deletes
+    // the GL buffer AND forgets the record, so a later upload cannot find a
+    // dead buffer. (It used to call K.delete, which threw and abandoned the
+    // rest of the phone's free-arrays pass after the first swap.)
     const M = self.__cbzGLAttr, K = gl && M && M.get(gl);
     const rec = K && K.get(oldAttr);
-    if (rec && rec.buffer) {
-      try { gl.deleteBuffer(rec.buffer); } catch (e) {}
-      K.delete(oldAttr);
-    }
+    if (rec && rec.buffer) { try { K.remove(oldAttr); } catch (e) {} }
   }
   function isCharRig(o) {
     for (let a = o, d = 0; a && d < 4; a = a.parent, d++) {
