@@ -954,7 +954,7 @@
   const coated = [];         // materials carrying the uniforms
   let coatScanned = false;
 
-  function coatMat(mat) {
+  function coatMat(mat, born) {
     if (!mat || mat.isShaderMaterial || mat.isRawShaderMaterial) return false;
     if (mat.transparent || mat.userData && mat.userData._cbzCoat) return false;
     const prev = mat.onBeforeCompile;
@@ -1003,9 +1003,14 @@
     mat.needsUpdate = true;
     mat.userData = mat.userData || {};
     mat.userData._cbzCoat = 1;
-    coated.push(mat);
+    if (!born) coated.push(mat);          // COAT_MAX is a ceiling on RECOMPILES: a material born coated costs none
     return true;
   }
+
+  // a material born with the coat on it: nothing recompiles when the weather
+  // turns, so nothing blinks (world/disaster_arena.js: the island's shells,
+  // whose roofs are far under COAT_MIN_R and stood bare in a blizzard)
+  CBZ.weatherCoat = function (mat) { return CFG.WEATHER_SURFACE_COAT === false ? false : coatMat(mat, true); };
 
   // ONE scan of the live scene, the first time weather actually has something
   // to put on the ground. Candidates are BIG static surfaces — the ground

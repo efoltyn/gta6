@@ -36,7 +36,7 @@ const ARC = [
     ["after", "end", 3, "wide", "The burn scar."],
   ]],
   ["flood", "Tsunami", 0.2, [
-    ["drawdown", "active", 3, "coast", "The sea leaving, from the beach."],
+    ["shore", "active", 3, "coast", "The wave standing up offshore, from the shore."],
     ["wave", "active", 6.5, "wave", "The bore coming ashore."],
     ["street", "active", 13, "roof", "The town going under, from a roof."],
     ["wide", "active", 18, "wide", "The bore crossing the town."],
@@ -54,11 +54,11 @@ const ARC = [
   ["hurricane", "Hurricane", 0.2, [
     ["street", "active", 12, "street", "Standing in the wind."],
     ["coast", "active", 14, "coast", "Surge and surf at the waterfront."],
-    ["wide", "active", 16, "wide", "The town under it."],
+    ["roof", "active", 16, "eaves", "The town under it, from a roof."],
   ]],
   ["blizzard", "Blizzard", 0.2, [
     ["street", "active", 8, "street", "The street in the blow."],
-    ["wide", "active", 10, "wide", "The town."],
+    ["roof", "active", 10, "eaves", "The town, from a roof."],
     ["after", "end", 3, "street", "What it leaves."],
   ]],
   ["flashflood", "Flash flood", 0.2, [
@@ -178,7 +178,7 @@ async function stage(input) {
       return b ? { x: b.x, z: b.z, y: 1.2, d: 26, H: 40 } : null;
     }
     if (act.dis === "storm" && cir[0]) return { x: cir[0].x, z: cir[0].z, y: 22, d: 60, H: 50 };
-    return { ...town, y: 5, d: 60, H: act.dis === "hurricane" || act.dis === "blizzard" ? 34 : 60 };          // in the weather, not above it
+    return { ...town, y: 5, d: 60, H: 60 };
   };
   // a roof over the eye (a canopy, an awning) or something right in front of it: ask the scene
   const ray = new T.Raycaster(), solid = [];
@@ -223,6 +223,23 @@ async function stage(input) {
     }
     return (S.street = best);
   };
+  // the longest view from a roof edge near the middle of town
+  const eaves = () => {
+    let best = null;
+    for (const b of B) {
+      if (b.fallen || b.h < 11 || b.h > 24 || Math.hypot(bx(b) - town.x, bz(b) - town.z) > 95) continue;
+      for (let k = 0; k < 16; k++) {
+        const t = k / 16 * Math.PI * 2, dx = Math.cos(t), dz = Math.sin(t), h = (b.w || 8) / 2, d = (b.d || 8) / 2, o = Math.min(h / Math.max(Math.abs(dx), 1e-3), d / Math.max(Math.abs(dz), 1e-3)) + 0.4;
+        const e = { x: bx(b) + dx * o, y: (b.gy || 0) + b.h + 2.4, z: bz(b) + dz * o };
+        let run = 4; while (run < 130 && !inB(e.x + dx * run, e.z + dz * run, e.y - run * 0.12, 0.5)) run += 4;
+        let near = 0; for (const u of [25, 45, 65]) for (const w of [-14, 14]) if (inB(e.x + dx * u - dz * w, e.z + dz * u + dx * w, (b.gy || 0) + 4, 1)) near++;
+        const s = Math.min(run, 90) * 0.06 + near * 1.4;
+        if (!best || s > best.s) best = { s, e, l: { x: e.x + dx * 60, y: e.y - 11, z: e.z + dz * 60 } };
+      }
+    }
+    return best;
+  };
+  if (act.cam === "eaves") { const v = eaves(); if (v) S.pin = { x: v.e.x, z: v.e.z }; }
   if ((act.cam === "street" || act.cam === "sky") && !S.pin) { const s = street(); S.pin = { x: s.e.x, z: s.e.z }; }
   while_(() => target() == null, 60);
   // stand the player near the action a second before, so the rain, the dust and the crowd are drawn round this camera
@@ -230,6 +247,7 @@ async function stage(input) {
   let cam = null, what = "";
   const aim = () => {
     const q = subjectOf();
+    if (act.cam === "eaves") { cam = eaves() || street(); what = "roof"; return; }
     if (act.cam === "street") { cam = street(); what = "street"; return; }
     if (act.cam === "sky") { const s = street(); cam = { e: s.e, l: { x: s.l.x, y: s.e.y + 26, z: s.l.z } }; what = "sky"; return; }
     if (!q) { cam = street(); what = "NO SUBJECT: street"; return; }

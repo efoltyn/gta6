@@ -657,6 +657,7 @@
     m = new THREE.MeshLambertMaterial({ color: col });
     m.onBeforeCompile = grimeCompile({ value: Math.round(baseY * 5) / 5 });
     m.customProgramCacheKey = grimeKey;
+    if (CBZ.weatherCoat) CBZ.weatherCoat(m);          // rain, snow and ash lie on roofs and sills too
     m._shared = true;
     finMats.set(key, m);
     return m;
@@ -670,6 +671,7 @@
     m.onBeforeCompile = grimeCompile({ value: key / 5 });
     m.customProgramCacheKey = grimeKey;
     m.name = "island-shell";
+    if (CBZ.weatherCoat) CBZ.weatherCoat(m);
     m._shared = true;
     bakedMats.set(key, m);
     return m;
@@ -2996,6 +2998,9 @@
       }
       m.name = "island-interior:" + key;
       m._shared = true;
+      // the top slab's upper face lies in the roof's own plane: the shell wins
+      // the tie, so the roof is roof (tar, rain, snow), not bare room concrete
+      if (!m.polygonOffset) { m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 2; }
       // the rooms' own light after dark (world/island_night.js): the isles'
       // interiors are lit by their fixtures, never by the night outside
       if (CBZ.islandRoomLight) CBZ.islandRoomLight(m, key === "glow");
