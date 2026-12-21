@@ -564,7 +564,7 @@ document.body.appendChild(b);}}catch(e){}})();
      Needs core/seed.js for CBZ.hashN; bakes lazily on first request, so it only
      has to precede its first consumer — world/materials.js. -->
 <script src="src/world/textures_surface.js?v=r187d+grass1206+mem1220c"></script>
-<script src="src/world/materials.js?v=people1221e"></script>
+<script src="src/world/materials.js?v=people1221f"></script>
 <script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e+safe1203+regbag1208+gnd1209"></script>
 <script src="src/world/prisonkit.js?v=left1123"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
@@ -631,13 +631,13 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 3. entities -->
   <!-- the ONE hand: first person (gun kit hands, fists, car wheel, bailout) AND
        every body's hand (character.js builds it) — so it loads before bodies -->
-  <script src="src/systems/fphands.js?v=people1221e"></script>
+  <script src="src/systems/fphands.js?v=people1221f"></script>
   <!-- ink in skin: tattoo charts for arms / hands / head, profiles, the FP sync; before character.js (its arm UVs read the chart split) -->
   <script src="src/entities/tattoo.js?v=iphone1201"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=look1123"></script>
-  <script src="src/entities/character.js?v=people1221e"></script>
-  <script src="src/entities/headwear.js?v=people1221e"></script>
+  <script src="src/entities/character.js?v=people1221f"></script>
+  <script src="src/entities/headwear.js?v=people1221f"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
   <script src="src/entities/jewelry_kit.js?v=r187a+mem1220b"></script>
   <!-- sunglasses FITTED to the head they are worn on (every pair: bling, the detail kit, the portrait, warlord); after character.js + jewelry_kit.js (its street environment) -->
@@ -679,7 +679,7 @@ document.body.appendChild(b);}}catch(e){}})();
      body; and what the kit stops (systems/armour.js, CBZ.armour.resolve). -->
 <script src="src/warlord/camo.js?v=r187a"></script>
 <script src="src/systems/armour.js?v=inf1028c"></script>
-<script src="src/entities/combatkit.js?v=people1221e"></script>
+<script src="src/entities/combatkit.js?v=people1221f"></script>
 <!-- NPC War's country table (pure data, no DOM): with it combatKit.nation(id)
      answers for every real army's issue kit, so a city character can wear any
      of them (city/hitman_m_army.js dresses a private army in one). -->
@@ -715,7 +715,7 @@ document.body.appendChild(b);}}catch(e){}})();
      phase, speed/stamina/get-up numbers, the grey bar) and how the room treats him; reads
      CBZ.arrest.playerCuffed. Before input.js and every game module. -->
 <script src="src/systems/cuffedplayer.js?v=butt1022"></script>
-<script src="src/entities/verbposes.js?v=people1221e"></script>
+<script src="src/entities/verbposes.js?v=people1221f"></script>
 <script src="src/entities/meleeposes.js?v=kneel1125d"></script>
 <script src="src/systems/verbs_strike.js?v=kneel1125d+beach1207+fall1208+mem1220e"></script>
 <script src="src/systems/melee.js?v=anim1125+fall1208"></script>
@@ -1589,7 +1589,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/mode.js?v=police2c+l3d3tw+fall1208+airhz1220+mem1220m+front1221"></script>
 <script src="src/city/economy.js?v=verbs1201+civ3"></script>
 <script src="src/city/clothes.js?v=glute1201+neck1213+armourhats1213"></script>
-<script src="src/city/outfits.js?v=people1221e"></script>
+<script src="src/city/outfits.js?v=people1221f"></script>
 <script src="src/entities/dutykit.js?v=anatomy1122"></script>
 <script src="src/city/hunger.js?v=stam1009"></script>
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
@@ -2194,7 +2194,7 @@ document.body.appendChild(b);}}catch(e){}})();
      (registration), citystaff (posts) and wildlife (the sea it sails on). -->
 <script src="src/city/yachts.js?v=army1013m+city1213"></script>
 <script src="src/city/seacrew.js?v=yacht1"></script>
-<script src="src/city/armor.js?v=people1221e"></script>
+<script src="src/city/armor.js?v=people1221f"></script>
 <!-- Direct Prison Escape cast through Gang City's canonical painted wardrobe.
      Loaded after clothes/outfits/armor so the adapter only assigns roles; the
      shared garment and fit owners do every actual visual operation. -->

@@ -276,6 +276,15 @@ function sdfGrid(g) {
   const bb = g.boundingBox, x0 = bb.min.x - GRID_PAD, y0 = bb.min.y - GRID_PAD, z0 = bb.min.z - GRID_PAD;
   const nx = Math.ceil((bb.max.x - bb.min.x + 2 * GRID_PAD) / GRID_H) + 1, ny = Math.ceil((bb.max.y - bb.min.y + 2 * GRID_PAD) / GRID_H) + 1, nz = Math.ceil((bb.max.z - bb.min.z + 2 * GRID_PAD) / GRID_H) + 1;
   const closed = !!(g.userData && g.userData.torso && g.userData.torso.part === "chest");
+  // A COLLAR IS AN OPEN RING: over its rim (which dips at the throat, so: the
+  // rim in that direction) nothing is inside it, whichever way the nearest face
+  // of its rolled edge happens to look.
+  const rim = g.userData && g.userData.torso && g.userData.torso.part === "collar" ? new Float32Array(32).fill(-1e9) : null;
+  const rimAt = (x, z) => (Math.floor((Math.atan2(x, z) / (2 * Math.PI) + 1) * 32) % 32);
+  if (rim) {
+    for (let o = 0; o < t.length; o += 12) for (let k = 0; k < 9; k += 3) { const q = rimAt(t[o + k], t[o + k + 2]); rim[q] = Math.max(rim[q], t[o + k + 1]); }
+    const r0 = rim.slice(); for (let q = 0; q < 32; q++) rim[q] = Math.max(r0[q], r0[(q + 1) % 32], r0[(q + 31) % 32]);
+  }
   // bucket the triangles
   const bx = Math.ceil(nx * GRID_H / GRID_B) + 1, by = Math.ceil(ny * GRID_H / GRID_B) + 1, bz = Math.ceil(nz * GRID_H / GRID_B) + 1;
   const buckets = new Map();
@@ -319,6 +328,7 @@ function sdfGrid(g) {
           if (Math.abs(q) > Math.abs(s)) s = q;
         }
       }
+      if (rim && py > rim[rimAt(px, pz)]) s = 1;
       D[id] = Math.sqrt(best) * (s < 0 ? -1 : 1); known[id] = 1;
     }
   }
