@@ -1185,7 +1185,14 @@
     // meshes and one bitmap inside that beat is invisible, whereas building
     // them on the view toggle is a hitch exactly when the camera cuts.
     const P = CBZ.player;
-    if (P && P._aircraft && !P._aircraft._cockpit && !P._aircraft.destroyed) CBZ.cockpitAttach(P._aircraft);
+    if (P && P._aircraft && !P._aircraft._cockpit && !P._aircraft.destroyed) {
+      const craft0 = P._aircraft;
+      if (CBZ.deviceClass === "phone" && !CBZ.cockpitViewActive && (craft0._cpDelay || 0) < 3) {
+        craft0._cpDelay = (craft0._cpDelay || 0) + 1;
+      } else {
+        CBZ.cockpitAttach(craft0);
+      }
+    }
     if (!live.length) return;
     const hz = Math.max(2, fin(CFG.COCKPIT_PANEL_HZ, 18));
     const period = 1 / hz;

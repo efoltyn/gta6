@@ -49,8 +49,8 @@
   const BIG_SPAN = 48;          // an entry wider than this many cells goes to the always-tested list
   const BIG_TRIS = 48;          // meshes above this get a triangle grid (cached per geometry)
   const INST_MAX = 60000;       // instanced meshes up to this count are indexed per instance
-  const SLICE_MS = 1.0;         // ms of index building per frame (never a hitch)
-  const REFRESH = 15;           // s: an index older than this rebuilds when shots are fired (streamed cells, new props)
+  const SLICE_MS = CBZ.deviceClass === "phone" ? 0.4 : 1.0;         // ms of index building per frame (never a hitch)
+  const REFRESH = CBZ.deviceClass === "phone" ? 45 : 15;           // s: an index older than this rebuilds when shots are fired (streamed cells, new props)
 
   // ---- the index (double-buffered: queries read `cur` while `next` builds) ----
   function newIndex() { return { cells: new Map(), big: [], n: 0, t: 0 }; }
@@ -190,6 +190,7 @@
     const t = nowS();
     const hot = (t - lastShotT) < 20;
     const P = CBZ.player;
+    if (CBZ.deviceClass === "phone" && cur && P && (P.driving || P._aircraft)) return;
     const drivingFast = !hot && P && (((CBZ.sight && CBZ.sight().speed) || 0) > 6 || (P.veh && Math.abs(P.veh.speed || P.veh.v || 0) > 6));
     if (drivingFast) return;
     if (building) { stepBuild(hot ? SLICE_MS : 0.6); return; }

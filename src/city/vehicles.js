@@ -874,6 +874,17 @@
       meshes.forEach((mesh) => grp.remove(mesh));
     });
     mergePlainColourParts(grp, keep);
+    if (CBZ.deviceClass === "phone" && CBZ.quantizeStaticAttrs) {
+      CBZ.quantizeStaticAttrs(grp);
+      if (CBZ.gpuOnlyAttrs) {
+        grp.traverse(function (o) {
+          const g = o.geometry;
+          if (!o.isMesh || !g || !g.attributes || !g.attributes.position || g.attributes.position.count < 64 || g._cbzGOSharedDone) return;
+          g._cbzGOSharedDone = true;
+          CBZ.gpuOnlyAttrs(g, ["normal", "color", "uv", "uv2"]);
+        });
+      }
+    }
     grp.userData.sourceParts = sourceParts;
     grp.userData.drawMeshes = grp.children.reduce((n, o) => n + (isMesh(o) ? 1 : 0), 0);
   }

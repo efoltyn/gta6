@@ -2264,9 +2264,30 @@
       // would build hundreds of rigs in one frame)
       if (CBZ.cityRecordsWakeNear && LR <= 60 && !recordsLater(x, z, LR, force, fling, byPlayer, cause)) { try { CBZ.cityRecordsWakeNear(x, z, LR, "blast"); } catch (e) {} }
       tD = stg("dmg.wake", tD);
-      for (const p of (CBZ.cityPeds || [])) { if (p.dead) continue; const dx = p.pos.x - x, dz = p.pos.z - z; if (dx * dx + dz * dz <= LR2 && CBZ.cityKillPed) CBZ.cityKillPed(p, { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer }, cause); }
-      for (const m of (CBZ.cityMedics || [])) { if (!m || m.dead) continue; const dx = m.pos.x - x, dz = m.pos.z - z; if (dx * dx + dz * dz <= LR2 && CBZ.cityKillPed) CBZ.cityKillPed(m, { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer }, cause); }
-      for (const c of (CBZ.cityCops || [])) { if (c.dead) continue; const dx = c.pos.x - x, dz = c.pos.z - z; if (dx * dx + dz * dz <= LR2 && CBZ.cityHurtCop) CBZ.cityHurtCop(c, 9999, { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer }); }
+      const mob = !!(CBZ.isMobileDevice && CBZ.impact && CBZ.impact.later);
+      if (!mob) {
+        for (const p of (CBZ.cityPeds || [])) { if (p.dead) continue; const dx = p.pos.x - x, dz = p.pos.z - z; if (dx * dx + dz * dz <= LR2 && CBZ.cityKillPed) CBZ.cityKillPed(p, { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer }, cause); }
+        for (const m of (CBZ.cityMedics || [])) { if (!m || m.dead) continue; const dx = m.pos.x - x, dz = m.pos.z - z; if (dx * dx + dz * dz <= LR2 && CBZ.cityKillPed) CBZ.cityKillPed(m, { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer }, cause); }
+        for (const c of (CBZ.cityCops || [])) { if (c.dead) continue; const dx = c.pos.x - x, dz = c.pos.z - z; if (dx * dx + dz * dz <= LR2 && CBZ.cityHurtCop) CBZ.cityHurtCop(c, 9999, { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer }); }
+      } else {
+        const vic = [];
+        for (const p of (CBZ.cityPeds || [])) { if (!p || p.dead || !p.pos) continue; const dx = p.pos.x - x, dz = p.pos.z - z; if (dx * dx + dz * dz <= LR2) vic.push([0, p]); }
+        for (const m of (CBZ.cityMedics || [])) { if (!m || m.dead || !m.pos) continue; const dx = m.pos.x - x, dz = m.pos.z - z; if (dx * dx + dz * dz <= LR2) vic.push([0, m]); }
+        for (const c of (CBZ.cityCops || [])) { if (!c || c.dead || !c.pos) continue; const dx = c.pos.x - x, dz = c.pos.z - z; if (dx * dx + dz * dz <= LR2) vic.push([1, c]); }
+        const hitOpt = { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer };
+        const applyVic = function (it) {
+          const v = it[1];
+          if (!v || v.dead) return;
+          if (it[0] === 0) { if (CBZ.cityKillPed) CBZ.cityKillPed(v, hitOpt, cause); }
+          else { if (CBZ.cityHurtCop) CBZ.cityHurtCop(v, 9999, hitOpt); }
+        };
+        const syncN = Math.min(2, vic.length);
+        for (let k = 0; k < syncN; k++) applyVic(vic[k]);
+        for (let k = syncN; k < vic.length; k += 2) {
+          const a = vic[k], b = k + 1 < vic.length ? vic[k + 1] : null;
+          CBZ.impact.later("dmg.kill", function () { applyVic(a); if (b) applyVic(b); });
+        }
+      }
       tD = stg("dmg.kills", tD);
       const PL = CBZ.player;
       // the player's law is systems/modecaps.js blastPlayerDamage (one law, every mode)

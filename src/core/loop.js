@@ -11,10 +11,10 @@
   // sequence (config.js) — the same result as the stable sort by order this
   // always was, because every list is appended in sequence order.
   const bySeq = (a, b) => (a.order - b.order) || ((a.seq || 0) - (b.seq || 0));
-  const PHONE_STAG_ALWAYS_RE = /^src\/(?:systems\/(?:animal_body|humancontact|reactions|water_wake|water_impact)|city\/(?:occupy|traffic|vips|millionaires|sea_craft|brain_city|streetlife|props|gangs|kinship|garrison|bling|bank|outfits|citystaff|morgue|medics|firedept|newsroom)|world\/wildnature|entities\/crowdstore)\.js:/;
+  const PHONE_STAG_ALWAYS_RE = /^src\/(?:systems\/(?:humancontact|reactions|water_wake|water_impact)|city\/(?:animal_body|wildlife|dogs|occupy|traffic|vips|millionaires|sea_craft|brain_city|streetlife|props|gangs|kinship|garrison|bling|bank|outfits|citystaff|morgue|medics|firedept|newsroom)|world\/wildnature|entities\/crowdstore)\.js:/;
   const PHONE_STAG_VEH_RE = /^src\/(?:systems\/(?:verbs_strike|bodymove|grapple|bodydoors|swim)|city\/(?:interactions|boarding|vehicle_hold|blobshadows|clothingstore|turftags|fitout|govcomplex|officials|power|economy|housing|relationships|crime_witness))\.js:/;
   function classifyStag(u) {
-    const s = (u && u.source) || "";
+    const s = (u && (u.source || u.__src)) || "";
     const k = PHONE_STAG_ALWAYS_RE.test(s) ? 1 : (PHONE_STAG_VEH_RE.test(s) ? 2 : 0);
     if (u) { u._phoneStag = k; u._dtBank = u._dtBank || 0; }
     return k;

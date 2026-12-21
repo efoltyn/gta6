@@ -109,7 +109,7 @@
   const _MOB_METRO = !!CBZ.isMobileDevice;
   const _PHONE_METRO = CBZ.deviceClass === "phone";
   // streaming radii (metres from the camera to a tile's rect)
-  const BUILD_R = _PHONE_METRO ? 400 : (_MOB_METRO ? 1500 : 2200), DROP_R = _PHONE_METRO ? 560 : (_MOB_METRO ? 2600 : 3400);          // on the ground
+  const BUILD_R = _PHONE_METRO ? 320 : (_MOB_METRO ? 1500 : 2200), DROP_R = _PHONE_METRO ? 460 : (_MOB_METRO ? 2600 : 3400);          // on the ground
   const BUILD_R_AIR = _PHONE_METRO ? 650 : 2800, DROP_R_AIR = _PHONE_METRO ? 850 : 4200;  // above ~120 m
   // the city's haze completes where the ground's does: fog.far / its scale
   // (metro_fabric.js FOG_SCALE == metro_ground.js's 0.10). Capped so the far
@@ -124,7 +124,7 @@
   // with KIT_HYST of hysteresis so a cell on a level edge does not flip.
   // Only cells up to level 1 (~110 m) cast shadows: the sun's shadow
   // frustum is ~70 m round the player anyway. ?cfg_METRO_FACADES=0 = off.
-  const KIT_R = _PHONE_METRO ? 180 : (_MOB_METRO ? 250 : 380), KIT_DROP = _PHONE_METRO ? 230 : (_MOB_METRO ? 300 : 460), KIT_HYST = 15, KIT_SHADOW_LOD = 1;
+  const KIT_R = _PHONE_METRO ? 140 : (_MOB_METRO ? 250 : 380), KIT_DROP = _PHONE_METRO ? 190 : (_MOB_METRO ? 300 : 460), KIT_HYST = 15, KIT_SHADOW_LOD = 1;
 
   CBZ.metroCities = [];
   // EVERYTHING THE STREAMER DRIVES: the planned cities, then the countryside

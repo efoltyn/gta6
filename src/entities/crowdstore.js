@@ -669,7 +669,7 @@
   // within this of the lens a blast or a car makes the struck real (the gore
   // and wound band); farther the rows resolve here. Per call, nearest first.
   const REAL_R = 45;
-  const REAL_MAX = ({ desktop: 18, tablet: 12, phone: 6 })[DEVICE] || 18;
+  const REAL_MAX = ({ desktop: 18, tablet: 12, phone: 2 })[DEVICE] || 18;
   function camNear(r, R) {
     const c = CBZ.camera && CBZ.camera.position;
     if (!c) return -1;
@@ -769,7 +769,7 @@
     const real = [];                  // [row, to, camDist] — the struck near the lens become real
     // Long-range player ordnance (RPG/mortar/airstrike into a distant crowd)
     // realizes real flying ragdolls out to 160 m, not just 45 m.
-    const realR = o.byPlayer ? Math.max(REAL_R, 160) : REAL_R;
+    const realR = o.byPlayer ? (DEVICE === "phone" ? 70 : Math.max(REAL_R, 160)) : REAL_R;
     liveRows(function (r, G) {
       const dx = S.wx[r] - x, dz = S.wz[r] - z, d2 = dx * dx + dz * dz;
       if (d2 > HR2) return;
@@ -793,13 +793,32 @@
     // there (the ragdoll throws them); past the per-call cap, the store's way
     if (real.length) {
       real.sort(function (a, b) { return a[2] - b[2]; });
+      const B = DEVICE === "phone" && CBZ.impact && CBZ.impact.later ? CBZ.impact : null;
+      const syncLim = B ? 1 : REAL_MAX;
       for (let k = 0; k < real.length; k++) {
         const r = real[k][0], to = real[k][1];
-        const ped = k < REAL_MAX ? realize(r, "blast") : null;
-        if (ped) {
-          const d = Math.max(0.5, Math.hypot(ped.pos.x - x, ped.pos.z - z));
-          const got = forceOnPed(ped, to, x, z, o, 9 * Math.max(0.3, 1 - d / Math.max(1, HR)) * Math.min(2, power || 1) + 2, cause);
-          if (got === DEAD) dead++; else hurt++;
+        if (k < syncLim) {
+          const ped = realize(r, "blast");
+          if (ped) {
+            const d = Math.max(0.5, Math.hypot(ped.pos.x - x, ped.pos.z - z));
+            const got = forceOnPed(ped, to, x, z, o, 9 * Math.max(0.3, 1 - d / Math.max(1, HR)) * Math.min(2, power || 1) + 2, cause);
+            if (got === DEAD) dead++; else hurt++;
+          } else if (casualty(r, to, cause, ev)) { if (to === DEAD) { dead++; goreAt(r, true); } else hurt++; }
+        } else if (k < REAL_MAX && B) {
+          B.later("crowd.real", (function (row, targetTo) {
+            return function () {
+              const lf = S.life[row];
+              if (lf !== ALIVE && lf !== HURT) return;
+              const ped = realize(row, "blast");
+              if (ped) {
+                const d = Math.max(0.5, Math.hypot(ped.pos.x - x, ped.pos.z - z));
+                forceOnPed(ped, targetTo, x, z, o, 9 * Math.max(0.3, 1 - d / Math.max(1, HR)) * Math.min(2, power || 1) + 2, cause);
+              } else {
+                casualty(row, targetTo, cause, ev);
+              }
+            };
+          })(r, to));
+          if (to === DEAD) dead++; else hurt++;
         } else if (casualty(r, to, cause, ev)) { if (to === DEAD) { dead++; goreAt(r, true); } else hurt++; }
       }
     }

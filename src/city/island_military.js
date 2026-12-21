@@ -779,7 +779,12 @@
     // one man a frame (it was two: a soldier is a whole character and his
     // kit, and the frame that stands two up pays for both).
     // CONFIG.FORT_TROOP_PACE = false is two again.
-    if (!CBZ.citySpawnDraining && GAR.next >= 0) garrisonWork.spawned += garrisonSpawn(CBZ.CONFIG && CBZ.CONFIG.FORT_TROOP_PACE === false ? 2 : 1);
+    if (!CBZ.citySpawnDraining && GAR.next >= 0) {
+      const PL1 = CBZ.player;
+      const skipAirSpawn = CBZ.deviceClass === "phone" && PL1 && PL1._aircraft &&
+        (((PL1.pos && PL1.pos.y) || 0) > 25 || (garrisonWork.ticks & 3) !== 0);
+      if (!skipAirSpawn) garrisonWork.spawned += garrisonSpawn(CBZ.CONFIG && CBZ.CONFIG.FORT_TROOP_PACE === false ? 2 : 1);
+    }
     garrisonWork.ticks++;
     for (let i = 0; i < troops.length; i++) {
       const t = troops[i];

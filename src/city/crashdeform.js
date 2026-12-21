@@ -137,6 +137,15 @@
   }
 
   function dimsOf(grp) { return (grp.userData && grp.userData.vehicleDims) || DIMS_FALLBACK; }
+  function ensureFloatNormal(geo) {
+    if (!geo || !geo.attributes || !geo.attributes.position) return;
+    const n = geo.attributes.normal;
+    if (!n) return;
+    const d = Object.getOwnPropertyDescriptor(n, "array");
+    if (n._cbzGO || (d && d.value && !(d.value instanceof Float32Array))) {
+      geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3));
+    }
+  }
 
   // squared camera distance of an entry's car (Infinity if no camera/pos —
   // treated as "farthest", same as off-screen, so it's evicted first).
@@ -273,7 +282,10 @@
           if (attr.array && attr.array.length === r.base.length) {
             attr.array.set(r.base);                       // memcpy back to rest
             attr.needsUpdate = true;
-            if (mesh.geometry.computeVertexNormals) mesh.geometry.computeVertexNormals();
+            if (mesh.geometry.computeVertexNormals) {
+              ensureFloatNormal(mesh.geometry);
+              mesh.geometry.computeVertexNormals();
+            }
           }
           if (r.bsr != null && mesh.geometry.boundingSphere) mesh.geometry.boundingSphere.radius = r.bsr; // un-widen the cull sphere
         }
@@ -325,6 +337,7 @@
         geo._shared = false;                  // per-car now: clearCars/explodeCar may dispose it
         mesh.geometry = geo;
       }
+      ensureFloatNormal(geo);
       // craters move verts up to the outer budget past the rest hull — widen the
       // cull sphere once so a deformed fender can't flicker out at screen edge
       let bsr = null;
@@ -879,7 +892,10 @@
       }
       if (moved) {
         attr.needsUpdate = true;
-        if (geo.computeVertexNormals) geo.computeVertexNormals();
+        if (geo.computeVertexNormals) {
+          ensureFloatNormal(geo);
+          geo.computeVertexNormals();
+        }
       }
     }
   }

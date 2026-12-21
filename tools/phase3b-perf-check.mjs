@@ -141,12 +141,12 @@ console.log("-- 1. citystream.CBZ.quantizeStaticAttrs");
   arenaRoot.add(grp);
 
   const changed = C.quantizeStaticAttrs(grp);
-  ok(changed === 2, "quantizeStaticAttrs converted normal+color on eligible >=1500-vert static mesh (" + changed + ")");
+  ok(changed === 3, "quantizeStaticAttrs converted normal+color on eligible static + _shared >=64-vert meshes (" + changed + ")");
   ok(gStatic.attributes.normal.array instanceof Int8Array && gStatic.attributes.normal.normalized === true, "normal quantized to Int8 normalized");
   ok(gStatic.attributes.color.array instanceof Uint8Array && gStatic.attributes.color.normalized === true, "color quantized to Uint8 normalized");
   ok(gl.deletedBuffers.includes(oldBuf), "single-ref uploaded normal GL buffer deleted cleanly");
-  ok(gSmall.attributes.normal.array instanceof Float32Array, "count < 1500 geometry skipped");
-  ok(gShared.attributes.normal.array instanceof Float32Array, "_shared geometry skipped");
+  ok(gSmall.attributes.normal.array instanceof Float32Array, "count < 64 geometry skipped");
+  ok(gShared.attributes.normal.array instanceof Int8Array && gShared.attributes.normal.normalized === true, "_shared geometry quantized on phone (>= 64 verts)");
   ok(gBoxSrc.attributes.normal.array instanceof Float32Array, "_cbzBoxSource geometry skipped");
   ok(mDyn.geometry.attributes.normal.array instanceof Float32Array, "userData.dynamic mesh skipped");
 
@@ -669,7 +669,154 @@ console.log("-- 15. core/citystream.js tightened phone keepR & FREE_DIST");
   eq(job.state, "built", "job built near player");
   w.player.pos.set(2010 + kr + 200, 0, 0);
   for (let i = 0; i < 15; i++) { w.clock.t += 200; tick.fn(0.2); }
-  eq(job.state, "queued", "phone frees parked job by keepR + 200 (FREE_DIST=150)");
+  eq(job.state, "queued", "phone frees parked job by keepR + 200 (FREE_DIST=110)");
+}
+
+/* ---- 16. config.js phone frameSource + loop.js stagger match ----------- */
+console.log("-- 16. config.js phone frameSource + loop.js stagger match");
+{
+  const wPhone = makeWorld({ deviceClass: "phone" });
+  wPhone.ctx.URLSearchParams = URLSearchParams;
+  wPhone.ctx.location.search = "?device=phone";
+  wPhone.ctx.CBZ = {};
+  wPhone.run("src/config.js");
+  wPhone.C = wPhone.ctx.CBZ;
+  wPhone.C.game.mode = "city";
+  wPhone.C.game.state = "playing";
+  wPhone.C.player = wPhone.player;
+  wPhone.C.el = { timer: { textContent: "" } };
+  wPhone.C.fmtTime = () => "0:00";
+  wPhone.C.sampleFPS = () => {};
+  wPhone.run("src/core/prio.js");
+  wPhone.run("src/core/loop.js");
+  let ani = 0, wild = 0, occ = 0, strk = 0, phy = 0;
+  const reg = (file, order, fn) => {
+    new vm.Script(`CBZ.onUpdate(${order}, fn);`, { filename: file }).runInContext(Object.assign(wPhone.ctx, { fn }));
+  };
+  reg("src/city/animal_body.js", 47.42, () => { ani++; });
+  reg("src/city/wildlife.js", 47.1, () => { wild++; });
+  reg("src/city/occupy.js", 10, () => { occ++; });
+  reg("src/systems/verbs_strike.js", 86, () => { strk++; });
+  reg("src/systems/physics.js", 12, () => { phy++; });
+  // One tick settles pendingU / slotIn OR load-time classifyStag; test steady-state over 6 frames after first settle
+  const added = wPhone.C.updaters.slice(-5);
+  for (let i = 0; i < 6; i++) wPhone.C.stepSim(1 / 60);
+  ok(added[0]._phoneStag === 1 && added[1]._phoneStag === 1 && added[2]._phoneStag === 1,
+    "animal_body, wildlife, occupy classified Tier-A stagger (" + added.slice(0, 3).map((u) => u.source + "=" + u._phoneStag).join(", ") + ")");
+  eq(added[3]._phoneStag, 2, "verbs_strike classified Tier-B vehicle stagger");
+  eq(added[4]._phoneStag, 0, "physics never staggered");
+  ok(ani === 2 && wild === 2 && occ === 2, "Tier-A modules ran 2/6 frames (" + ani + "," + wild + "," + occ + ")");
+  eq(strk, 6, "Tier-B runs 6/6 on foot");
+  eq(phy, 6, "physics runs 6/6");
+}
+
+/* ---- 17. core/fxwarm.js phone-combat-extras clean stand-ins ------------- */
+console.log("-- 17. core/fxwarm.js phone-combat-extras");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.C.renderer.isWebGLRenderer = true;
+  w.C.renderer.compile = () => {};
+  w.C.renderer.info = { programs: [] };
+  w.C.renderer.properties = new WeakMap();
+  w.run("src/core/fxwarm.js");
+  const set = (w.C.warmSets || []).find((s) => s.id === "phone-combat-extras");
+  ok(!!set, "phone-combat-extras warm set registered");
+  let res = null, threw = null;
+  try { res = set.make(); } catch (e) { threw = e; }
+  eq(threw, null, "phone-combat-extras make() runs without throwing");
+  ok(Array.isArray(res) && res.length >= 6 && res.every((o) => o && o.isObject3D),
+    "phone-combat-extras produced " + (res && res.length) + " valid stand-ins");
+}
+
+/* ---- 18. city/crashdeform.js Int8 normal upgrade ------------------------ */
+console.log("-- 18. city/crashdeform.js Int8 quantized normal upgrade");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.run("src/city/crashdeform.js");
+  const { T, C } = w;
+  const g = new T.BoxGeometry(2, 1, 4);
+  const cnt = g.attributes.position.count;
+  const i8 = new Int8Array(cnt * 3);
+  g.setAttribute("normal", new T.BufferAttribute(i8, 3, true));
+  const m = new T.Mesh(g, C.cmat(0x888888));
+  const grp = new T.Group();
+  grp.userData.vehicleDims = { width: 2, length: 4.4, height: 1.5 };
+  grp.add(m);
+  w.arenaRoot.add(grp);
+  const car = { pos: new T.Vector3(0, 0, 0), heading: 0, v: 15, group: grp };
+  let threw = null;
+  try {
+    C.cityCarImpact(car, { x: 0, y: 0.6, z: 2.0 }, { x: 0, y: 0, z: -1 }, 12, { vel: { x: 0, z: -10 } });
+  } catch (e) { threw = e; }
+  eq(threw, null, "crashdeform handles Int8 normal car geometry without throwing");
+  ok(m.geometry.attributes.normal.array instanceof Float32Array, "deformed car geometry upgraded normal to Float32Array");
+}
+
+/* ---- 19. core/citystream.js phone shared/Instanced quantization & GO ---- */
+console.log("-- 19. core/citystream.js phone shared/Instanced & isCharRig");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.run("src/core/batch.js");
+  w.run("src/core/citystream.js");
+  const { T, C, arenaRoot, gl, glAttr } = w;
+  const map = new Map(); glAttr.set(gl, map);
+
+  const gInst = makeLargeBoxGeo(T, true, 10, 10); // ~121 verts >= 64
+  gInst._shared = true;
+  const oldInstNrm = { id: "inst-old-nrm" };
+  gInst.attributes.normal._cbzUploaded = true;
+  map.set(gInst.attributes.normal, { buffer: oldInstNrm, type: 5126, version: 0 });
+  const im = new T.InstancedMesh(gInst, C.cmat(0x999999), 4);
+
+  const rig = new T.Group(); rig.name = "character-model";
+  const gRig = makeLargeBoxGeo(T, false, 10, 10);
+  rig.add(new T.Mesh(gRig, C.cmat(0xffcc99)));
+
+  const box24 = new T.BoxGeometry(1, 1, 1); box24._shared = true;
+  const m24 = new T.Mesh(box24, C.cmat(0x777777));
+
+  arenaRoot.add(im, rig, m24);
+  const changed = C.quantizeStaticAttrs(arenaRoot);
+  ok(changed === 2, "quantizeStaticAttrs converted normal+color on shared InstancedMesh >=64 verts (" + changed + ")");
+  ok(gl.deletedBuffers.includes(oldInstNrm), "deleted old GL buffer for single-geo shared attribute");
+  ok(gRig.attributes.normal.array instanceof Float32Array, "character-model subtree skipped");
+  ok(box24.attributes.normal.array instanceof Float32Array, "24-vert BoxGeometry skipped");
+
+  C.freeStaticArrays(arenaRoot);
+  ok(gInst.attributes.normal._cbzGO === true && gInst.attributes.position._cbzGO !== true,
+    "shared InstancedMesh sets gpuOnlyAttrs on normal/color while keeping position in JS");
+}
+
+/* ---- 20. blast kill pacing across crashfx / crowdstore / impactbus ------ */
+console.log("-- 20. blast kill pacing on mobile");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  const grad = { addColorStop() {} };
+  const ctx2d = new Proxy({
+    fillStyle: "", strokeStyle: "", globalAlpha: 1, lineWidth: 1,
+    createRadialGradient: () => grad, createLinearGradient: () => grad,
+    createImageData: (cw, ch) => ({ data: new Uint8ClampedArray(cw * ch * 4) }),
+  }, { get(t, k) { return k in t ? t[k] : () => {}; } });
+  w.ctx.document.createElement = () => ({
+    tagName: "CANVAS", width: 64, height: 64, style: {},
+    getContext: () => ctx2d,
+  });
+  w.run("src/systems/impactbus.js");
+  w.run("src/city/crashfx.js");
+  w.run("src/entities/crowdstore.js");
+  const { T, C, ups } = w;
+  const kills = [];
+  for (let i = 0; i < 6; i++) {
+    w.C.cityPeds.push({ dead: false, pos: new T.Vector3(i * 0.5, 0, 0) });
+  }
+  C.cityKillPed = (p) => { p.dead = true; kills.push(p); };
+  C.cityExplosion(0, 0, { radius: 20, power: 1.5, byPlayer: true });
+  eq(kills.length, 2, "blast synchronously kills at most 2 peds on mobile (" + kills.length + ")");
+  ok(C.impact.work.pending >= 2, "remaining peds queued via CBZ.impact.later (" + C.impact.work.pending + ")");
+  const busUp = ups.find((u) => Math.abs(u.order - 34.4) < 1e-4);
+  for (let f = 0; f < 10; f++) { w.clock.t += 16; busUp.fn(0.016); }
+  eq(kills.length, 6, "all 6 peds killed cleanly across subsequent frames with 0 double-kills");
+  eq(C.impact.work.pending, 0, "impact work queue drained completely");
 }
 
 console.log("\nSUMMARY: " + (fails === 0 ? "ALL PASSED" : fails + " FAILED"));

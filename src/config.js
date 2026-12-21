@@ -2010,7 +2010,7 @@
   CBZ.debugBoot = (function () {
     try { const o = JSON.parse(localStorage.getItem("CBZ_SETTINGS_V1") || "{}"); return !!(o && o.debug); } catch (e) { return false; }
   })();
-  const keepFrameSource = profileFrameWork || CBZ.debugBoot;
+  const keepFrameSource = profileFrameWork || CBZ.debugBoot || CBZ.deviceClass === "phone";
   // Files that only ever FORWARD a registration are never the answer to "who
   // registered this work". config.js is this file; core/prio.js wraps
   // CBZ.onUpdate/onAlways in place (its collision-warning dev aid), so its
@@ -2019,7 +2019,7 @@
   // reported "src/core/prio.js:182" — the profiler could name the cost of
   // every system in the game and not one of their names. Any future in-place
   // wrapper of these registrars belongs in this list.
-  const FRAME_SOURCE_SKIP = ["src/config.js", "src/core/prio.js"];
+  const FRAME_SOURCE_SKIP = ["src/config.js", "src/core/prio.js", "src/core/loop.js"];
   function frameSource() {
     if (!keepFrameSource) return "";
     const stack = (new Error()).stack || "";

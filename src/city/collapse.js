@@ -425,7 +425,7 @@
   const BODY_CAP = PHONE ? 14 : TABLET ? 24 : 48;     // structural bodies awake at once
   const BAY_TARGET = PHONE ? 5.5 : 3.4;                // m: one structural bay (never finer than the building's own)
   const MAX_BAYS = PHONE ? 5 : 12;                     // per axis
-  const BANDS = PHONE ? 6 : 10;                        // standing draw bands (storey groups)
+  const BANDS = PHONE ? 2 : 10;                        // standing draw bands (storey groups)
   const SLICE_MS = PHONE ? 2 : 6;                      // cutting budget per frame
   const CUT_STEP = PHONE ? 127 : 1023;                 // triangles between yields (a slice must fit a phone frame)
   const GATHER_STEP = PHONE ? 40 : 300;                // meshes / instances read between yields
@@ -546,8 +546,8 @@
   /* THE BUDGET: what every standing cut building holds in arrays (its bands
      and their pristine copy; the GPU holds the bands again). Past it, a new
      cut keeps to the struck storey and one either side. */
-  const CUT_BUDGET = (PHONE ? 6 : TABLET ? 32 : 96) * 1048576;
-  const PHONE_MAX_STRUCTS = 6;
+  const CUT_BUDGET = (PHONE ? 4 : TABLET ? 32 : 96) * 1048576;
+  const PHONE_MAX_STRUCTS = 4;
   function packNrmI8(v, out, idx) {
     const q = Math.round(v * 127);
     out[idx] = q < -127 ? -127 : (q > 127 ? 127 : q);
@@ -4449,9 +4449,9 @@
     owners.add(S.key);
     byGroup.set(D.grp, S);
     structs.push(S);
-    if (PHONE && (structs.length > PHONE_MAX_STRUCTS || C.liveBytes() > 14 * 1048576)) {
+    if (PHONE && (structs.length > PHONE_MAX_STRUCTS || C.liveBytes() > 10 * 1048576)) {
       const cam = CBZ.camera && CBZ.camera.position;
-      while (structs.length > PHONE_MAX_STRUCTS || (structs.length > 2 && C.liveBytes() > 14 * 1048576)) {
+      while (structs.length > PHONE_MAX_STRUCTS || (structs.length > 2 && C.liveBytes() > 10 * 1048576)) {
         let best = null, bestRestore = false, bestScore = -Infinity;
         for (let i = 0; i < structs.length; i++) {
           const v = structs[i];

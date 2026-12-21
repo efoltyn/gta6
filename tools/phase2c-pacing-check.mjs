@@ -260,6 +260,7 @@ console.log("-- 5. fxwarm.js never-warmed sets prioritized ahead of live re-runs
     if (f === 12) liveVer = 1; // simulate live set changing immediately after first warm
     for (const h of hooks) h[1](1 / 60);
     r.render(CBZ.scene, CBZ.camera);
+    gl.fake.linkAll();
   }
   const idxCold = orderMade.indexOf("cold-unit");
   const idxLive1 = orderMade.indexOf("live-set:1");

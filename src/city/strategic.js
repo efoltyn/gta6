@@ -2813,8 +2813,9 @@
           rec.copQueue.sort(function (a, b) { return a.at - b.at; });
         }
         let killed = 0, examined = 0;
-        const EXAMINE_CAP = 24;                       // roster work per frame
-        while (rec.copI < rec.copQueue.length && examined < EXAMINE_CAP && killed < 12) {
+        const EXAMINE_CAP = CBZ.isMobileDevice ? 6 : 24;                       // roster work per frame
+        const KILL_CAP = CBZ.isMobileDevice ? 2 : 12;
+        while (rec.copI < rec.copQueue.length && examined < EXAMINE_CAP && killed < KILL_CAP) {
           const job = rec.copQueue[rec.copI];
           if (job.at > rec.t) break;
           rec.copI++;

@@ -164,7 +164,7 @@
         return Math.round(Math.sqrt(airR * airR - alt * alt));
       }
       const raw = CBZ.deviceClass === "phone"
-        ? Math.min(SG.far, Math.max(SG.detail + 80, 360))
+        ? Math.min(SG.far, Math.max(SG.detail + 50, 310))
         : Math.max(SG.detail, SG.far + (CBZ.isMobileDevice ? 40 : 120));
       const cap = SG.build > 0 ? SG.build : raw;
       return Math.min(raw, cap);
@@ -1178,25 +1178,41 @@
       K.delete(oldAttr);
     }
   }
+  function isCharRig(o) {
+    for (let a = o, d = 0; a && d < 4; a = a.parent, d++) {
+      const u = a.userData;
+      if (a.name === "character-model" || (u && (u.charRig || u.humanScale || u.characterMetric))) return true;
+    }
+    return false;
+  }
   CBZ.quantizeStaticAttrs = function (root) {
     if (!root || !CBZ.isMobileDevice || (CFG && CFG.PHONE_QUANTIZE_STATIC === false) || !window.THREE) return 0;
     const T = window.THREE;
+    const phone = CBZ.deviceClass === "phone";
+    const minVerts = phone ? 64 : 1500;
     const seen = new WeakSet();
     const cands = [];
-    const attrRefs = new Map();
+    const attrGeos = new Map();
+    function trackAttr(a, g) {
+      if (!a) return;
+      let s = attrGeos.get(a);
+      if (!s) { s = new Set(); attrGeos.set(a, s); }
+      s.add(g);
+    }
     function walk(o, skip) {
       const u = o.userData || {};
       const dyn = skip || !!u.dynamic || !!u.mover || !!u.carveable;
       if (o.isMesh && o.geometry && o.geometry.attributes) {
         const g = o.geometry;
-        const na = g.attributes.normal, ca = g.attributes.color;
-        if (na) attrRefs.set(na, (attrRefs.get(na) || 0) + 1);
-        if (ca) attrRefs.set(ca, (attrRefs.get(ca) || 0) + 1);
-        if (!dyn && !o.isInstancedMesh && !o.isSkinnedMesh && !o._cbzInterior &&
-            !g._shared && !(g.userData && g.userData._shared) && !g._cbzNoQuant &&
+        trackAttr(g.attributes.normal, g);
+        trackAttr(g.attributes.color, g);
+        const allowInst = phone ? true : !o.isInstancedMesh;
+        const allowShared = phone ? true : (!g._shared && !(g.userData && g.userData._shared));
+        if (!dyn && allowInst && allowShared && !o.isSkinnedMesh && !o._cbzInterior &&
+            !isCharRig(o) && !g._cbzNoQuant &&
             !g._cbzQuantized && !g._cbzKeepFloat && !g._cbzBoxSource && !g._cbzNoDraw && !g._cbzRoom &&
             !(g.morphAttributes && Object.keys(g.morphAttributes).length) &&
-            g.attributes.position && g.attributes.position.count >= 1500 && !seen.has(g)) {
+            g.attributes.position && g.attributes.position.count >= minVerts && !seen.has(g)) {
           seen.add(g);
           cands.push(g);
         }
@@ -1221,7 +1237,7 @@
             const q = Math.round(arr[k] * 127);
             qN[k] = q < -127 ? -127 : (q > 127 ? 127 : q);
           }
-          dropOldGLAttr(na, attrRefs.get(na) || 0);
+          dropOldGLAttr(na, (attrGeos.get(na) && attrGeos.get(na).size) || 0);
           const ba = new T.BufferAttribute(qN, 3, true);
           ba._cbzUploaded = false;
           ba.needsUpdate = true;
@@ -1241,7 +1257,7 @@
             const q = Math.round(arr[k] * 255);
             qC[k] = q < 0 ? 0 : (q > 255 ? 255 : q);
           }
-          dropOldGLAttr(ca, attrRefs.get(ca) || 0);
+          dropOldGLAttr(ca, (attrGeos.get(ca) && attrGeos.get(ca).size) || 0);
           const ba = new T.BufferAttribute(qC, 3, true);
           ba._cbzUploaded = false;
           ba.needsUpdate = true;
@@ -1264,53 +1280,72 @@
     if (!allMerged && CBZ.isMobileDevice) CBZ.quantizeStaticAttrs(root);
     const phoneGO = !allMerged && CBZ.isMobileDevice && CFG.CITY_STREAM === true &&
       CFG.PHONE_FREE_ALL_STATIC !== false && typeof CBZ.gpuOnlyAttrs === "function";
+    const phone = CBZ.deviceClass === "phone";
     let n = 0;
     const cands = phoneGO ? [] : null;
+    const sharedCands = (phoneGO && phone) ? [] : null;
+    const seenSharedG = sharedCands ? new WeakSet() : null;
     const geoRefs = phoneGO ? new Map() : null;
     function visit(o, skipSub, inMover) {
       const u = o.userData || {};
       const subDyn = skipSub || !!u.dynamic;
       const mv = inMover || !!u.mover;
-      if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.geometry) {
+      if (o.isMesh && !o.isSkinnedMesh && o.geometry) {
         const g = o.geometry;
-        if (geoRefs) geoRefs.set(g, (geoRefs.get(g) || 0) + 1);
-        const merged = allMerged
-          ? !!(MERGED_NAMES[o.name] && !o._cbzRoom && !o._cbzInterior && !g._cbzNoDraw)
-          : !!(g._evictable && CFG.CITY_STREAM === true);
-        const prim = allMerged ? merged : !!(u.terrain || u.worldSurface || merged);
-        if (prim) {
-          if (merged && !(CBZ.batchGpuSliceable && CBZ.batchGpuSliceable())) g._evictable = false;
-          if (!g._cbzFreed) {
-            g._cbzFreed = true;
-            const gpuOnly = merged && CBZ.batchGpuSliceable && CBZ.batchGpuSliceable();
-            if (gpuOnly) {
-              if (!g.boundingSphere) g.computeBoundingSphere();
-              if (!g.boundingBox) g.computeBoundingBox();
-              g.computeBoundingSphere = g.computeBoundingBox = function () {};
-              o.raycast = function () {};
-              const ix = g.index;
-              if (ix && !ix._cbzGO && ix.array) { if (ix._cbzUploaded) { ix.array = null; CBZ.freedStaticArrays = true; } else ix.onUpload(dropArray); }
+        if (!o.isInstancedMesh) {
+          if (geoRefs) geoRefs.set(g, (geoRefs.get(g) || 0) + 1);
+          const merged = allMerged
+            ? !!(MERGED_NAMES[o.name] && !o._cbzRoom && !o._cbzInterior && !g._cbzNoDraw)
+            : !!(g._evictable && CFG.CITY_STREAM === true);
+          const prim = allMerged ? merged : !!(u.terrain || u.worldSurface || merged);
+          if (prim) {
+            if (merged && !(CBZ.batchGpuSliceable && CBZ.batchGpuSliceable())) g._evictable = false;
+            if (!g._cbzFreed) {
+              g._cbzFreed = true;
+              const gpuOnly = merged && CBZ.batchGpuSliceable && CBZ.batchGpuSliceable();
+              if (gpuOnly) {
+                if (!g.boundingSphere) g.computeBoundingSphere();
+                if (!g.boundingBox) g.computeBoundingBox();
+                g.computeBoundingSphere = g.computeBoundingBox = function () {};
+                o.raycast = function () {};
+                const ix = g.index;
+                if (ix && !ix._cbzGO && ix.array) { if (ix._cbzUploaded) { ix.array = null; CBZ.freedStaticArrays = true; } else ix.onUpload(dropArray); }
+              }
+              for (const k in g.attributes) {
+                if (KEEP[k] && !gpuOnly) continue;
+                const a = g.attributes[k];
+                if (!a || a._cbzGO || a._cbzKeep || a.isInterleavedBufferAttribute || !a.array) continue;
+                if (a._cbzUploaded) { a.array = null; CBZ.freedStaticArrays = true; } else a.onUpload(dropArray);
+                n++;
+              }
             }
-            for (const k in g.attributes) {
-              if (KEEP[k] && !gpuOnly) continue;
-              const a = g.attributes[k];
-              if (!a || a._cbzGO || a._cbzKeep || a.isInterleavedBufferAttribute || !a.array) continue;
-              if (a._cbzUploaded) { a.array = null; CBZ.freedStaticArrays = true; } else a.onUpload(dropArray);
-              n++;
-            }
+          } else if (cands && !subDyn && !mv && !u.carveable &&
+                     !g._shared && !(g.userData && g.userData._shared) &&
+                     !g._cbzRoom && !o._cbzInterior && !g._cbzNoDraw && !g._cbzFreed &&
+                     !(g.morphAttributes && Object.keys(g.morphAttributes).length)) {
+            cands.push(o);
+          } else if (sharedCands && !subDyn && !mv && !u.carveable && !isCharRig(o) &&
+                     !g._cbzRoom && !o._cbzInterior && !g._cbzNoDraw && !g._cbzFreed && !g._cbzGOSharedDone &&
+                     !(g.morphAttributes && Object.keys(g.morphAttributes).length) &&
+                     g.attributes && g.attributes.position && g.attributes.position.count >= 64 &&
+                     !seenSharedG.has(g)) {
+            seenSharedG.add(g);
+            sharedCands.push(g);
           }
-        } else if (cands && !subDyn && !mv && !u.carveable &&
-                   !g._shared && !(g.userData && g.userData._shared) &&
-                   !g._cbzRoom && !o._cbzInterior && !g._cbzNoDraw && !g._cbzFreed &&
-                   !(g.morphAttributes && Object.keys(g.morphAttributes).length)) {
-          cands.push(o);
+        } else if (sharedCands && !subDyn && !mv && !u.carveable && !isCharRig(o) &&
+                   !g._cbzRoom && !o._cbzInterior && !g._cbzNoDraw && !g._cbzFreed && !g._cbzGOSharedDone &&
+                   !(g.morphAttributes && Object.keys(g.morphAttributes).length) &&
+                   g.attributes && g.attributes.position && g.attributes.position.count >= 64 &&
+                   !seenSharedG.has(g)) {
+          seenSharedG.add(g);
+          sharedCands.push(g);
         }
       }
       const ch = o.children;
       if (ch) for (let i = 0; i < ch.length; i++) visit(ch[i], subDyn, mv);
     }
     visit(root, false, false);
-    const DECOR_RE = /^(downtown-quayside|street-footway|street-kerb|beach-structures|casino-fixtures|base-fixtures|interchange|highway|lift-penthouse|lift-still|exec-office|cityMotel|cityMotelRooms|stair-core|fitout:|jewelry-store|vault-fit|yacht_hold)/;
+    const DECOR_RE = /^(downtown-quayside|street-footway|street-kerb|beach-structures|casino-fixtures|base-fixtures|interchange|highway|lift-penthouse|lift-still|exec-office|cityMotel|cityMotelRooms|stair-core|fitout:|jewelry-store|vault-fit|yacht_hold|fire-escape|airfield-dressing|jet-bridge)/;
     const _noopRaycast = function () {};
     let losSet = null, colRefSet = null;
     if (cands && cands.length) {
@@ -1333,6 +1368,13 @@
         } else {
           n += CBZ.gpuOnlyAttrs(g, ["normal", "color", "uv", "uv2"]);
         }
+      }
+    }
+    if (sharedCands && sharedCands.length) {
+      for (let i = 0; i < sharedCands.length; i++) {
+        const g = sharedCands[i];
+        g._cbzGOSharedDone = true;
+        n += CBZ.gpuOnlyAttrs(g, ["normal", "color", "uv", "uv2"]);
       }
     }
     return n;
@@ -1492,8 +1534,8 @@
      done at once, whatever the budget: nothing may assemble itself in view.
      A job always finishes once started (builders are not resumable), so a
      frame starts a second job only while it is under its share. */
-  const HYST = CBZ.deviceClass === "phone" ? 75 : 250;                 // park only this far past the keep circle
-  const FREE_DIST = CBZ.deviceClass === "phone" ? 150 : 700;            // ... and free it outright this far past it
+  const HYST = CBZ.deviceClass === "phone" ? 55 : 250;                 // park only this far past the keep circle
+  const FREE_DIST = CBZ.deviceClass === "phone" ? 110 : 700;            // ... and free it outright this far past it
   // (the old tick's own throughput, 6 / 16 ms ten times a second: content
   // arrives when it always did, only no longer in one frame of six. 200 ms/s
   // built ~25% more per second and drew ~29% more calls from the phone's

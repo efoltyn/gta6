@@ -1385,7 +1385,7 @@
      so the slack is invisible. NUKE_DRAIN_BUDGET_MS = 0 restores the pure
      item-count behaviour (and tools/test-nuke-freeze-node.mjs's stubbed
      applies never reach the budget, so its contract is unchanged). */
-  if (CBZ.CONFIG.NUKE_DRAIN_BUDGET_MS == null) CBZ.CONFIG.NUKE_DRAIN_BUDGET_MS = CBZ.isMobileDevice ? 2.5 : 5;
+  if (CBZ.CONFIG.NUKE_DRAIN_BUDGET_MS == null) CBZ.CONFIG.NUKE_DRAIN_BUDGET_MS = CBZ.isMobileDevice ? 1.5 : 5;
   /* THE SAME LAW FOR THE ORDINARY RING WAVES. Everything above was written for
      the nuke and applied only to it, but the cost it bounds is not nuclear:
      stepWaves() sweeps EVERY live wave every frame, and one sweepRing() call is
@@ -1398,7 +1398,7 @@
      drainDeadline/drainOverBudget state — one budget mechanism in this file,
      not two. 0 or negative = the pre-2026-08-03 unbudgeted behaviour, order
      included. */
-  if (CBZ.CONFIG.WAVE_DRAIN_BUDGET_MS == null) CBZ.CONFIG.WAVE_DRAIN_BUDGET_MS = CBZ.isMobileDevice ? 2.0 : 5;
+  if (CBZ.CONFIG.WAVE_DRAIN_BUDGET_MS == null) CBZ.CONFIG.WAVE_DRAIN_BUDGET_MS = CBZ.isMobileDevice ? 1.5 : 5;
   // performance.now with a Date.now fallback — headless VM harnesses
   // (tools/test-nuke-freeze-node.mjs) don't inject `performance`.
   const drainNow = (typeof performance !== "undefined" && performance.now)
@@ -1441,7 +1441,7 @@
     }
   }
 
-  function stepNuclearFields(dt) {
+  function stepNuclearFields(dt, sharedDeadline) {
     if (!nuclearFields.length) return;
     for (let i = 0; i < nuclearFields.length; i++) {
       const w = nuclearFields[i];
@@ -1470,22 +1470,27 @@
     // The category ORDER rotates each frame so the shared ms budget cannot
     // permanently starve whichever drain happens to be listed last.
     const budgetMs = Number(CBZ.CONFIG.NUKE_DRAIN_BUDGET_MS) || 0;
-    drainDeadline = budgetMs > 0 ? drainNow() + budgetMs : 0;
-    const mob = !!CBZ.isMobileDevice;
-    const DRAINS = [
-      // thermal also marks the structural ledger, so it lives under the same
-      // eight-per-frame law as the pressure hits below.
-      () => drainNuclearThermal(mob ? 2 : 8),
-      () => drainNuclearJobs("peds", "pedHead", mob ? 8 : 32, applyNuclearPed),
-      () => drainNuclearJobs("cars", "carHead", mob ? 4 : 24, applyNuclearCar),
-      // 8, not 16: the doctrine's "maximum eight structural hits per frame"
-      // law — tools/test-nuke-freeze-node.mjs measures the ledger delta and
-      // this drain marks damage at admission, so its budget IS the burst.
-      () => drainNuclearJobs("structures", "structHead", mob ? 2 : 8, applyNuclearStructure),
-      () => drainNuclearJobs("glass", "glassHead", mob ? 1 : 2, applyNuclearGlass),
-    ];
-    const start = frameNo % DRAINS.length;
-    for (let i = 0; i < DRAINS.length; i++) DRAINS[(start + i) % DRAINS.length]();
+    const ownDeadline = budgetMs > 0 ? drainNow() + budgetMs : 0;
+    drainDeadline = sharedDeadline > 0
+      ? (ownDeadline > 0 ? Math.min(ownDeadline, sharedDeadline) : sharedDeadline)
+      : ownDeadline;
+    if (!drainOverBudget()) {
+      const mob = !!CBZ.isMobileDevice;
+      const DRAINS = [
+        // thermal also marks the structural ledger, so it lives under the same
+        // eight-per-frame law as the pressure hits below.
+        () => drainNuclearThermal(mob ? 1 : 8),
+        () => drainNuclearJobs("peds", "pedHead", mob ? 2 : 32, applyNuclearPed),
+        () => drainNuclearJobs("cars", "carHead", mob ? 2 : 24, applyNuclearCar),
+        // 8, not 16: the doctrine's "maximum eight structural hits per frame"
+        // law — tools/test-nuke-freeze-node.mjs measures the ledger delta and
+        // this drain marks damage at admission, so its budget IS the burst.
+        () => drainNuclearJobs("structures", "structHead", mob ? 1 : 8, applyNuclearStructure),
+        () => drainNuclearJobs("glass", "glassHead", mob ? 1 : 2, applyNuclearGlass),
+      ];
+      const start = frameNo % DRAINS.length;
+      for (let i = 0; i < DRAINS.length; i++) DRAINS[(start + i) % DRAINS.length]();
+    }
     drainDeadline = 0;
 
     for (let i = nuclearFields.length - 1; i >= 0; i--) {
@@ -1736,6 +1741,11 @@
     //     the two drift apart. Reuse beats re-derive.
     if (CBZ.cityPeds && CBZ.cityKillPed) {
       const peds = CBZ.cityPeds;
+      const paceKill = !!(CBZ.isMobileDevice && I.later);
+      const cause = w.kind === "nuke" ? "nuclear blast" : "explosion";
+      const killOpt = { fromX: w.x, fromZ: w.z, force: 14 * frac, fling: 10 * frac, byPlayer: w.byPlayer };
+      let syncKilled = 0;
+      const late = paceKill ? [] : null;
       for (let i = 0; i < peds.length; i++) {
         const p = peds[i];
         if (!p || p.dead || !p.pos) continue;
@@ -1743,7 +1753,21 @@
         if (d < r0 || d >= r1) continue;
         const pk = lethalFor(w, d);
         if (pk > 0 && hash01(p.pos.x, p.pos.z, (w.id | 0) + 7) < pk) {
-          try { CBZ.cityKillPed(p, { fromX: w.x, fromZ: w.z, force: 14 * frac, fling: 10 * frac, byPlayer: w.byPlayer }, w.kind === "nuke" ? "nuclear blast" : "explosion"); } catch (e) {}
+          if (!paceKill || syncKilled < 2) {
+            try { CBZ.cityKillPed(p, killOpt, cause); } catch (e) {}
+            syncKilled++;
+          } else {
+            late.push(p);
+          }
+        }
+      }
+      if (late && late.length) {
+        for (let k = 0; k < late.length; k += 2) {
+          const p0 = late[k], p1 = k + 1 < late.length ? late[k + 1] : null;
+          I.later("ring.kill", function () {
+            if (p0 && !p0.dead) try { CBZ.cityKillPed(p0, killOpt, cause); } catch (e) {}
+            if (p1 && !p1.dead) try { CBZ.cityKillPed(p1, killOpt, cause); } catch (e) {}
+          });
         }
       }
     }
@@ -2305,7 +2329,8 @@
     wrapCarBlast("cityExplosion", 6);
     wrapCarBlast("cityAirstrikeExplosion", 12);
     const tBus0 = CBZ.isMobileDevice ? drainNow() : 0;
-    const busOver = function () { return !!(tBus0 && drainNow() - tBus0 >= 4.0); };
+    const busDeadline = tBus0 ? tBus0 + 3.5 : 0;
+    const busOver = function () { return !!(busDeadline && drainNow() >= busDeadline); };
     const waveFirst = !!(tBus0 && (frameNo & 1));
     if (!waveFirst) {
       // the cars the last blasts left waiting (see billCar); another world's cars are not billed here
@@ -2315,9 +2340,12 @@
     }
     if (waves.length || nuclearFields.length || rumble) {
       const d = dt > 0.25 ? 0.25 : dt;      // spike-cap: a stalled frame must not teleport the front
-      if (waveFirst || !busOver()) {
-        stepWaves(d);
-        if (!busOver() || waveFirst) stepNuclearFields(d);
+      if (tBus0 && (frameNo & 2)) {
+        stepNuclearFields(d, busDeadline);
+        if (!busOver()) stepWaves(d);
+      } else {
+        if (!busOver() || waveFirst) stepWaves(d);
+        stepNuclearFields(d, busDeadline);
       }
       stepRumble(d);
     }

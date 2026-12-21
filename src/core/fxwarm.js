@@ -1007,12 +1007,16 @@
         new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }),
         new THREE.MeshPhongMaterial({ color: 0xffffff, flatShading: true, side: THREE.DoubleSide }),
       ];
-      return mats.map(function (m) {
-        const g = new THREE.BoxGeometry(0.1, 0.1, 0.1);
-        const cnt = g.attributes.position.count;
-        g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(cnt * 3).fill(1), 3));
-        return warmStandIn(g, m);
+      const standIns = mats.map(function (m) {
+        return CBZ.warmStandIn ? CBZ.warmStandIn(m, "nuc", "") : null;
       }).filter(Boolean);
+      if (CBZ.warmStandIn) {
+        const instLam = CBZ.warmStandIn(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), "nc", "I");
+        const instStd = CBZ.warmStandIn(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.6 }), "nc", "I");
+        if (instLam) standIns.push(instLam);
+        if (instStd) standIns.push(instStd);
+      }
+      return standIns;
     } });
   })();
 

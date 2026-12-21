@@ -1696,7 +1696,8 @@
          every other limb-pose frame while translating their GPU slots smoothly. */
       if (_stagger && !r.parked && !isFresh && !a._npcAttached && !a._ragActive && !a.player && a.netId == null) {
         const dx = g.position.x - _px, dz = g.position.z - _pz;
-        if (dx * dx + dz * dz > FAR_SYNC_D2 && ((stamp + g.id) & 1) !== 0) {
+        const syncD2 = (CBZ.deviceClass === "phone" && _driving) ? (28 * 28) : FAR_SYNC_D2;
+        if (dx * dx + dz * dz > syncD2 && ((stamp + g.id) & 1) !== 0) {
           const spd = a._mv ? (a._mv.gs || a._mv.speed || 0) : (a.speed || 0);
           const fastOrActive = spd > 1.75 || a.state === "flee" || a.state === "fight" || a.state === "chase" || a.rage || a.armed;
           const dyaw = r._lwR != null ? Math.abs(g.rotation.y - r._lwR) : 1;
@@ -1800,7 +1801,7 @@
   // (138 pools built in 180 frames of walking — the renderer's per-frame
   // garbage while moving). The cap still holds: past 3/4 of MAX_POOLS an
   // empty pool retires at once.
-  const POOL_IDLE = 900;
+  const POOL_IDLE = CBZ.deviceClass === "phone" ? 180 : 900;
   let _shX = 0, _shZ = 0, _shR2 = 0;
   const _camFr = new THREE.Frustum(), _camPM = new THREE.Matrix4();
   const _pedSph = new THREE.Sphere(), _pedV = new THREE.Vector3();
