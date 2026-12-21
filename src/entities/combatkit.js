@@ -503,7 +503,7 @@
         const f = ch.torsoFrontZ(xs + dx, y), b = ch.torsoBackZ(xs + dx, y);
         if (zz < f + clr && zz > b - clr) zz = (zz > (f + b) / 2) ? Math.max(zz, f + clr) : Math.min(zz, b - clr);
       }
-      pts.push([xs, y, zz]); slope.push(y > y0 + 1e-6 ? sx : 0);
+      pts.push([xs, y, zz]); slope.push(y > y0 + 1e-6 ? Math.max(-1.1, Math.min(1.1, sx)) : 0);      // (where the crest falls off the shoulder's end it is a wall: a strap does not stand on edge there)
     }
     const nrm = [];
     for (let k = 0; k <= n; k++) {

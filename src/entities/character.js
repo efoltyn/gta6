@@ -716,7 +716,8 @@
     // (never smaller than the wrist it hangs from: a child's forearm is thick
     // for its hand, and a hand under ~7.5 x the arm's depth leaves the
     // forearm's end standing out round its wrist)
-    const s = Math.max(HAND_LIFE * HAND_K * (P.handH / 0.20) * Math.pow((P.foreW || P.armW || HAND_ARM) / HAND_ARM, 0.85), 6.8 * (P.foreW || P.armW || HAND_ARM));
+    // (foreW: a woman's own; her hand a touch smaller again, inside her slimmer wrist)
+    const s = Math.max(HAND_LIFE * HAND_K * (P.foreW ? 0.965 : 1) * (P.handH / 0.20) * Math.pow((P.foreW || P.armW || HAND_ARM) / HAND_ARM, 0.85), 6.8 * (P.foreW || P.armW || HAND_ARM));
     return {
       s,
       wristY: P.handH - P.armLo,                         // the crease = the forearm box's bottom
@@ -1040,7 +1041,7 @@
     // (2026-12-21, "too heavy ... athletic and toned, not broad": the upper arm
     // 18% slimmer and the shoulders 7% narrower than the pass before; her
     // forearm tapers to the same wrist and the same hand, foreW)
-    armUp: 0.435, armLo: 0.54, armW: 0.143, foreW: 0.170, armX: 0.235,
+    armUp: 0.435, armLo: 0.54, armW: 0.143, foreW: 0.174, armX: 0.235,
     pelvisW: 0.50, pelvisH: 0.19, pelvisD: 0.37,
     torsoH: 0.836, torsoW: 0.412, torsoD: 0.29,
     waistShare: 0.325, waistW: 0.350, waistD: 0.262,
@@ -4220,7 +4221,7 @@
     // on a real chest (R ~0.48 D) would leave the torso's shoulder end standing
     // out of the deltoid dome when the arm lifts. Those rows thin to the arm.
     // (a woman's upper arm is slimmer than the shoulder her chest was cut to: Rg)
-    const Rg = P.foreW ? P.foreW * 0.512 : R, shK = Math.min(1, (Rg / D) / 0.6);
+    const Rg = P.foreW ? P.foreW / 2 : R, shK = Math.min(1, (Rg / D) / 0.6);
     const rows = [];
     // …and the shoulder's taper is as TALL as the deltoid is big: the k rows
     // were spaced for a 0.15 arm radius, so on a slimmer arm they close up
