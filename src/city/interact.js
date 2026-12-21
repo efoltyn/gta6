@@ -605,14 +605,22 @@
   // Loot is automatic (walk over it); the FIT is a choice — swap outfits with
   // the dead. WHY: a cop's uniform makes the law read you as one of theirs, a
   // crew's colors flip turf hostility, a tycoon's tuxedo is pure worn status.
+  /* A BODY THAT STILL HAS SOMETHING ON IT: clothes to strip, money to loot,
+     armor to unstrap. It was "a dressed body", so stripping a man first took
+     him off the list with his wallet still in his pocket. */
+  function bodyHasMore(p) {
+    if (!p.char || !p.char.skinSlots) return false;
+    if (!p._clothesTaken && CBZ.cityOutfitSwapWithCorpse) return true;
+    if (p.deadLoot && !p.deadLoot.looted && (CBZ.cityLootBody || CBZ.cityLootCorpse)) return true;
+    return !!(p._armorLoot && !p._armorTaken && CBZ.cityLootArmorFromCorpse);
+  }
   function nearestDressedBody(px, pz) {
-    if (!CBZ.cityOutfitSwapWithCorpse) return null;
     let best = null, bd = REACH;
     const scan = (list) => {
       if (!list) return;
       for (const p of list) {
-        if (!p || !p.dead || p._clothesTaken || p.culled || inClosedTrunk(p)) continue;
-        if (!p.char || !p.char.skinSlots) continue;
+        if (!p || !p.dead || p.culled || inClosedTrunk(p)) continue;
+        if (!bodyHasMore(p)) continue;
         const d = dist(p, px, pz);
         if (d < bd) { bd = d; best = p; }
       }
@@ -622,7 +630,7 @@
     scan(CBZ.cityMedics);
     // the war's dead (city/army.js): a soldier's fatigues come off like anybody's
     const R = CBZ.army && CBZ.army.ready && CBZ.army.realm;
-    if (R && R.corpseNear) {
+    if (R && R.corpseNear && CBZ.cityOutfitSwapWithCorpse) {
       const m = R.corpseNear(px, pz, bd);
       if (m && m.char.skinSlots) best = m;
     }
@@ -1618,6 +1626,9 @@
   });
   I.register("corpse", {
     id: "corpse-clothes", slot: "i", bad: true,
+    // the same gate as a knocked-out man's Strip (a stripped body can still be looted)
+    canShow: (b) => !!b && !b._clothesTaken && !isChildPed(b) && (g.cityOutfitChanging || 0) <= 0 &&
+      !!(b.char && b.char.skinSlots) && !!CBZ.cityOutfitSwapWithCorpse,
     label: "Strip",   // bare verb (owner: never "take their clothes, <outfit>")
     onSelect: function (b) { CBZ.cityOutfitSwapWithCorpse && CBZ.cityOutfitSwapWithCorpse(b); },
   });

@@ -463,6 +463,12 @@
     }
     return false;
   }
+  // A BODY IS STILL A PERSON ON THE CARD: a dead man's Loot / Strip /
+  // Unstrap take I J K exactly as a knocked-out man's do. They were a thing's
+  // card (one tap E, everything else on the wheel).
+  function personRows(cand) {
+    return living(cand) || !!(cand && cand.layers && cand.layers.indexOf("corpse") >= 0);
+  }
   // THE HANDS (city/restrain.js): the only verbs on a person's E. Grab /
   // Pick up is hold E, the man in your hands goes down on tap E and is tied
   // on hold E. Carry is an option (I); Throw is the attack button's (LMB).
@@ -550,7 +556,7 @@
     // everything else he can do; his orders (`anyone`) keep their keys.
     const duty = onDuty();
     const rows = [];
-    if (living(cand)) {
+    if (personRows(cand)) {
       // every option a row (keyed "o" here; finishRows hands out I J K L),
       // the hands on E, the mount on F
       for (const o of pass) {
@@ -871,6 +877,7 @@
   function sameTarget(a, b) { return a && b && a.t === b.t && !!a.gunpoint === !!b.gunpoint; }
 
   const cands = [];   // reused each pass (zero-alloc steady state)
+  let scanGen = 0;         // one per pass: what the touch dock's body verbs were read from
   let insideCand = null;   // the car you are driving, as a wheel target
   CBZ.onUpdate(39, function (dt) {
     if (!econ()) { if (current || (panel && panel.style.display)) releasePanel(); return; }
@@ -892,6 +899,7 @@
     cands.length = 0;
     insideCand = null;
     gatherAt(px, pz, ctx, cands, false);
+    scanGen++;
 
     if (!cands.length) { approachT = null; if (current) hidePanel(); return; }
 
@@ -929,7 +937,7 @@
     }
 
     const pass = rows._pass, sp = rows._speak, dual = rows.dualRide;
-    if (living(pick)) {
+    if (personRows(pick)) {
       // A LIVING THING: his options (or a provider's answers: dialogue's two)
       // take I J K L in order, the fifth on is the Q wheel's. Tap E is the
       // first harmless one (an `alias` row, never drawn) unless the hands
@@ -1612,6 +1620,41 @@
      street, and what it costs, is city/restrain.js's (handVerbs.games.city). */
   let handDock = false;
   function handsDockOff() { if (handDock) { handDock = false; const H = CBZ.handVerbs; if (H && H.dock) H.dock.hide(); } }
+  /* A BODY ON THE GROUND, BY THE THUMB (owner 2026-12-20, iPhone: Loot and
+     Strip needed a tap). A man who is down docked Pick up / Drag while his
+     Loot / Strip / Unstrap waited on his tap; a dead man (the hands never
+     pick the dead) docked nothing at all. Both now dock what their wheel
+     offers about the body, read from the same registry and gates as E and
+     the tap (gatedPool), beside whatever the hands offer him. */
+  const BODY_VERB = { "corpse-loot": 1, "corpse-clothes": 1, "corpse-armor": 1, "ped-ko-loot": 1, "ped-ko-armor": 1, "ped-ko-strip": 1 };
+  const bodyDock = { gen: -1, t: null, set: [] };
+  function isDownCand(c) {
+    if (!c || !c.t) return false;
+    if (c.kind === "corpse") return true;
+    return !!(c.layers && c.layers.indexOf("ped") >= 0 && CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(c.t));
+  }
+  // the body verbs for `t` (a man the hands found down), else the nearest body the scan found
+  function bodyVerbsFor(t) {
+    if (bodyDock.gen === scanGen && (!t || bodyDock.t === t)) return bodyDock;
+    bodyDock.gen = scanGen; bodyDock.t = null; bodyDock.set = [];
+    let cand = null;
+    for (let i = 0; i < cands.length; i++) {
+      const c = cands[i];
+      if (!isDownCand(c) || (t && c.t !== t)) continue;
+      if (!cand || c.d < cand.d) cand = c;
+    }
+    if (!cand) return bodyDock;
+    const ctx = buildCtx();
+    let pool = null;
+    try { pool = gatedPool(cand, ctx); } catch (e) { pool = null; }
+    if (!pool) return bodyDock;
+    for (const o of pool) {
+      if (!BODY_VERB[o.id]) continue;
+      bodyDock.set.push({ id: o.id, label: verbHead(labelOf(o, cand.t, ctx)), fn: function () { fireOn(cand, o); dirty = true; bodyDock.gen = -1; } });
+    }
+    bodyDock.t = cand.t;
+    return bodyDock;
+  }
   CBZ.onUpdate(46.3, function () {
     const H = CBZ.handVerbs;
     if (!H || !H.dock) return;
@@ -1622,10 +1665,16 @@
       (CBZ.verbWheel && CBZ.verbWheel.isOpen()) || (hk && hk.can && !hk.can())) { handsDockOff(); return; }
     let r = H.held();
     if (!r && !(CBZ.cityHasGun && CBZ.cityHasGun())) r = H.near();
-    if (!r || !r.t) { handsDockOff(); return; }
-    const t = r.t;
+    let t = r && r.t, set = r && r.set;
+    // a body: its Loot / Strip / Unstrap join (or, for the dead, make) the dock;
+    // a drawn gun does not hide them (the shooting is over, the pockets are not)
+    if (!r || (r.kind === "down" && t)) {
+      const B = bodyVerbsFor(r ? t : null);
+      if (B.set.length && B.t) { t = B.t; set = r ? r.set.concat(B.set) : B.set; }
+    }
+    if (!t || !set || !set.length) { handsDockOff(); return; }
     const nm = t.name || (t.data && t.data.name) || "";
-    H.dock.show(r.set, { name: typeof nm === "string" ? nm : "", off: r.off });
+    H.dock.show(set, { name: typeof nm === "string" ? nm : "", off: r ? r.off : undefined });
     handDock = true;
   });
   CBZ.onAlways(96.1, function () { if (handDock && (!econ() || g.state !== "playing")) handsDockOff(); });

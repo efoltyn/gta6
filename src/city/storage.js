@@ -304,15 +304,19 @@
     return { x: gt.x, z: gt.z, ox: ox, oz: oz, site: s };
   }
   // anchor: where the search starts. face: what the doors should look at.
+  // NULL when the world has no such place (Frontier's survey has no airport,
+  // beach or freight yard): the property then has no sign, no storage and no
+  // map spot. It never falls back to the arena's centre, which is a town's
+  // main crossroads (the hangar signs that stood in Juniper's Main Street).
   function anchorOf(prop) {
     const A = arena();
-    const fallback = A && A.center ? { x: A.center.x, z: A.center.z } : { x: 0, z: 0 };
-    if (prop.anchor === "carlot") { const a = carlotAnchor() || fallback; return { x: a.x, z: a.z, face: a }; }
-    if (prop.anchor === "beach") { const a = beachAnchor() || fallback; return { x: a.x, z: a.z, face: fallback }; }
-    if (prop.anchor === "airport") { const a = airportAnchor(false) || fallback; return { x: a.x, z: a.z, face: a }; }
-    if (prop.anchor === "airport_cape") { const a = airportAnchor(true) || fallback; return { x: a.x, z: a.z, face: a }; }
+    const centre = A && A.center ? { x: A.center.x, z: A.center.z } : { x: 0, z: 0 };
+    if (prop.anchor === "carlot") { const a = carlotAnchor(); return a ? { x: a.x, z: a.z, face: a } : null; }
+    if (prop.anchor === "beach") { const a = beachAnchor(); return a ? { x: a.x, z: a.z, face: centre } : null; }
+    if (prop.anchor === "airport") { const a = airportAnchor(false); return a ? { x: a.x, z: a.z, face: a } : null; }
+    if (prop.anchor === "airport_cape") { const a = airportAnchor(true); return a ? { x: a.x, z: a.z, face: a } : null; }
     if (prop.anchor === "freeport") {
-      const G = freeportGate(); if (!G) return { x: fallback.x, z: fallback.z, face: fallback };
+      const G = freeportGate(); if (!G) return null;
       const lane = { x: G.x - G.ox * 42, z: G.z - G.oz * 42 };
       const r = G.site.rect, W = G.site.warehouse || {};
       const avoid = [];
@@ -325,7 +329,7 @@
       return { x: lane.x + G.oz * 46, z: lane.z - G.ox * 46, face: lane,
         within: { minX: r.minX + 9, maxX: r.maxX - 9, minZ: r.minZ + 9, maxZ: r.maxZ - 9 }, avoid: avoid.filter(Boolean), inYard: true };
     }
-    return { x: fallback.x, z: fallback.z, face: fallback };
+    return null;
   }
 
   const GC = 12;         // the solids' grid cell (metres)
@@ -653,6 +657,7 @@
       const prop = U.prop;
       if (prop.after && !(UNIT_BY_ID[prop.after] && UNIT_BY_ID[prop.after].resolved)) continue;
       const A0 = anchorOf(prop);
+      if (!A0) { U.readyT = 0; continue; }          // no such place in this world
       const saved = U.unit ? S.sites[prop.id] : null;
       const at = saved || A0;
       if (Math.hypot(P.x - at.x, P.z - at.z) > RESOLVE_R) { U.readyT = 0; continue; }
@@ -1927,10 +1932,12 @@
   // where each property is (its sign; before a unit is placed, its anchor)
   function spots() {
     if (!ensureUnits()) return null;
-    return UNITS.map(function (U) {
+    const out = [];
+    for (const U of UNITS) {
       const p = ((U.resolved || U.signOnly) && signPlace(U)) || anchorOf(U.prop);
-      return { prop: U.prop, x: p.x, z: p.z, beacon: U.signGrp || null };
-    });
+      if (p) out.push({ prop: U.prop, x: p.x, z: p.z, beacon: U.signGrp || null });
+    }
+    return out;
   }
   CBZ.cityStorage = {
     PROPERTIES: PROPERTIES, AMMO_CRATES: AMMO_CRATES,

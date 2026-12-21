@@ -108,6 +108,32 @@
   // a one-line revert to the 12x12 sprite sheet below, byte-identically.
   if (C.ITEM_ICONS_RENDERED == null) C.ITEM_ICONS_RENDERED = true;
   function on() { return C.ITEM_ICONS_V2 !== false; }
+  /* THE PHONE'S PHOTOGRAPHS. A phone never opens the icon studio (below), and
+     it used to fall back to the 12x12 sprite sheet: the bag became doodles
+     again (owner, 2026-12-20, on the iPhone). The studio's photographs are
+     baked once on a desktop (tools/bake-item-icons.mjs) into
+     assets/icons/items/, one small image per render key, and a phone shows
+     those. A key the bake never saw still draws its sprite. */
+  let ROOT = "";
+  try {
+    const cs = document.currentScript && document.currentScript.src;
+    ROOT = cs ? cs.replace(/src\/city\/itemicons\.js(?:[?#].*)?$/, "") : "";
+    if (ROOT === cs) ROOT = "";
+  } catch (e) { ROOT = ""; }
+  // (joined, not one literal: tools/build-ios.mjs copies every assets folder a quoted path names)
+  const BAKE_DIR = ["assets", "icons", "items", ""].join("/");
+  function bakeUrl(n) { try { return new URL(BAKE_DIR + n, ROOT || document.baseURI).href; } catch (e) { return BAKE_DIR + n; } }
+  let BAKED = null;                 // render key -> file, once the manifest lands
+  function bakedOn() { return CBZ.deviceClass === "phone" && C.ITEM_ICONS_BAKED !== false; }
+  function baked(k) { const f = BAKED && BAKED[k]; return f ? bakeUrl(f) : ""; }
+  if (bakedOn() && typeof fetch === "function") {
+    fetch(bakeUrl("index.json")).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
+      if (!m || !m.icons) return;
+      BAKED = m.icons;
+      if (typeof htmlCache === "object") for (const h in htmlCache) delete htmlCache[h];
+      CBZ.itemIconVersion = (CBZ.itemIconVersion | 0) + 1;   // the hotbar and the bag repaint on it
+    }).catch(function () {});
+  }
   function rendersOn() {
     // On phones skip spinning up a second WebGLRenderer (~25-35 MB iOS Metal/ANGLE
     // context + renderbuffer overhead) and use the built-in crisp 2D sprite sheet.
@@ -1241,9 +1267,10 @@
     // (key, build) -> blob URL once photographed, "" until then (queued)
     photo: function (key, build) {
       const k = "$" + key;
+      if (!rendersOn()) return baked(k);
       const uri = rcache[k];
       if (uri !== undefined) return uri;
-      if (!rendersOn() || glDead) return "";
+      if (glDead) return "";
       queueShot(k, build);
       return "";
     },
@@ -1480,15 +1507,21 @@
     if (rendersOn()) {
       const src = photo(kind, name, row);
       if (src) return src;
+    } else {
+      const src = baked(renderKey(kind, name, row));
+      if (src) return src;
     }
     return sprite(kind, name, row);
   };
+  // every photograph this page has taken, by render key (tools/bake-item-icons.mjs)
+  CBZ.itemIconPhotos = function () { const o = {}; for (const k in rcache) if (rcache[k]) o[k] = rcache[k]; return o; };
   // The SAME face for a weapon-slot chip, which is addressed by the ENGINE id
   // (city/inventory.js's grid and city/hud.js's hotbar both hold weapon entries,
   // not catalog rows). This is what stops a gun in the weapon slot and a gun in
   // the item slot being two different photographs of the same object.
   CBZ.itemIconGun = function (id) {
-    if (!on() || !rendersOn() || !id) return "";
+    if (!on() || !id) return "";
+    if (!rendersOn()) return baked(renderKey("gun", id, { gun: id }));
     return photo("gun", id, { gun: id }, "gun");
   };
   // Legendary/pristine wear a ring of light — a rank you can see in the bag.
@@ -1775,7 +1808,8 @@
       assetlessNames: A ? A.assetlessNames : null,
       assets: A ? A.builders : 0,
       gl: !rendersOn() ? "off" : glDead ? "failed" : R3 ? "on" : "idle",
-      mode: rendersOn() ? "rendered" : "sprite",
+      mode: rendersOn() ? "rendered" : BAKED ? "baked" : "sprite",
+      bakedIcons: BAKED ? Object.keys(BAKED).length : 0,
     };
   };
   CBZ.itemVerbAudit = function () {

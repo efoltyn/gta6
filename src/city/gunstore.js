@@ -110,12 +110,34 @@
       const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
       return { x: this.ox + x * c + z * s, z: this.oz - x * s + z * c };
     };
+    /* EVERY PART ENTERS AS FLOATS. A part may be cut from a shared geometry
+       the phone already packed (citystream.js quantizeStaticAttrs: normalized
+       Int8 normals; packKitGeo below). Its clone kept those types, a merge
+       with one packed part among a thousand float ones is refused, and a
+       refused merge draws every part on its own: 1,185 draw calls for one
+       realtor's office on a phone (Frontier, 2026-12-20). The VALUES are
+       unpacked, never just the type. */
+    function floatAttrs(gg) {
+      const names = Object.keys(gg.attributes);
+      for (let j = 0; j < names.length; j++) {
+        const a = gg.attributes[names[j]];
+        if (!a || a.isInterleavedBufferAttribute) continue;
+        const src = a.array;
+        if (!src || src instanceof Float32Array) continue;
+        const sc = !a.normalized ? 1 : src instanceof Int8Array ? 1 / 127 : src instanceof Int16Array ? 1 / 32767
+          : src instanceof Uint8Array ? 1 / 255 : src instanceof Uint16Array ? 1 / 65535 : 1;
+        const out = new Float32Array(src.length);
+        for (let i = 0; i < src.length; i++) { const v = src[i] * sc; out[i] = a.normalized && v < -1 ? -1 : v; }
+        gg.setAttribute(names[j], new THREE.BufferAttribute(out, a.itemSize));
+      }
+    }
     Kit.prototype.put = function (geo, matrix, color, kind, own) {
       const gg = geo.index ? geo.toNonIndexed() : geo.clone();   // non-indexed: ANY primitive merges with any other
       if (own) geo.dispose();
-      gg.applyMatrix4(matrix);
       const names = Object.keys(gg.attributes);
       for (let i = 0; i < names.length; i++) if (!KEEP[names[i]]) gg.deleteAttribute(names[i]);
+      floatAttrs(gg);
+      gg.applyMatrix4(matrix);
       const n = gg.attributes.position.count;
       if (!gg.attributes.normal) gg.computeVertexNormals();
       if (!gg.attributes.uv) gg.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 2), 2));

@@ -137,14 +137,31 @@
   }
 
   function dimsOf(grp) { return (grp.userData && grp.userData.vehicleDims) || DIMS_FALLBACK; }
+  /* A dent writes float normals. A car body may hold its normals compressed
+     (citystream.js quantizeStaticAttrs: a normalized Int8 attribute; compactGeo:
+     _cbzQn) or only on the GPU (batch.js gpuOnlyAttrs). Convert the VALUES,
+     never just the type: a zero normal lights a panel black, and only panels a
+     dent moves are recomputed (the ab6b9d75 black cars). */
   function ensureFloatNormal(geo) {
     if (!geo || !geo.attributes || !geo.attributes.position) return;
+    const pa = geo.attributes.position, n0 = geo.attributes.normal;
+    if (CBZ.geoExpandAll && ((pa && pa._cbzQ) || (n0 && n0._cbzQn))) CBZ.geoExpandAll(geo);
     const n = geo.attributes.normal;
     if (!n) return;
     const d = Object.getOwnPropertyDescriptor(n, "array");
-    if (n._cbzGO || (d && d.value && !(d.value instanceof Float32Array))) {
-      geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3));
-    }
+    const own = d && !d.get ? d.value : null;
+    if (!n._cbzGO && (!own || own instanceof Float32Array)) return;
+    // the GPU-only copy's CPU array, if a read-back still holds it (reading
+    // n.array would force a synchronous read-back; the shape is enough)
+    const src = own || (n._cbzGO && !n._cbzGone ? n._cbzArr : null);
+    const N = new Float32Array(geo.attributes.position.count * 3);
+    geo.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+    if (src && src.length >= N.length) {
+      const s = (!n.normalized || src instanceof Float32Array) ? 1
+        : src instanceof Int8Array ? 1 / 127 : src instanceof Int16Array ? 1 / 32767
+        : src instanceof Uint8Array ? 1 / 255 : src instanceof Uint16Array ? 1 / 65535 : 1;
+      for (let i = 0; i < N.length; i++) { const v = src[i] * s; N[i] = v < -1 ? -1 : v; }
+    } else if (geo.computeVertexNormals) geo.computeVertexNormals();
   }
 
   // squared camera distance of an entry's car (Infinity if no camera/pos —
