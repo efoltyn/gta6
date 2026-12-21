@@ -52,6 +52,15 @@ for (const cls of Object.keys(rows)) {
       cls + " hands off 10 s: heading " + (st.heading - 0.7).toFixed(4) + ", alt " + p.y.toFixed(2) + " m");
   }
   {
+    // the bank ANSWERS: half a second of full stick reaches most of the bank
+    // (owner 2026-12-21, "the aircraft feels slow to control": the jet was at
+    // 76% here, the bank eased in over a second)
+    const st = air();
+    fly(st, { pitch: 0, roll: 1, yaw: 0, thr: 0 }, 0.5, C);
+    const want = cls === "airliner" ? 0.6 : 0.85;
+    check(st.roll >= C.rollMax * want, cls + " full right stick 0.5 s: bank " + (100 * st.roll / C.rollMax).toFixed(0) + "% of its limit (needs " + (want * 100) + "%)");
+  }
+  {
     const st = air();
     fly(st, { pitch: 0, roll: 1, yaw: 0, thr: 0 }, 3, C);
     check(st.roll > 0.3 && st.heading < 0.7 - 0.2, cls + " full right stick 3 s: roll " + st.roll.toFixed(2) + ", heading " + (st.heading - 0.7).toFixed(2));

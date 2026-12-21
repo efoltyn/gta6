@@ -268,6 +268,11 @@ for (const name of FALLBACK.filter(isMil)) {
   ok(s.pos.y === 1900, "{x, z}: ground clearance is measured at the air start (1,500 m ground -> 1,900 m)");
   ok(P.pos.x === AS.x && P.pos.z === AS.z && P.pos.y === 1900, "{x, z}: the player rides the craft there");
   ok(Math.abs(s.vz - Math.cos(AS.heading) * 150) < 1e-9 && Math.abs(s.vx) < 1e-6, "{x, z}: flying north at 150 m/s");
+  // the wing flies `airspeed`: a parked airframe's 0 must not survive the start
+  c = craftAt(-3160, -2350); c.airspeed = 0; c.thr = 0; c.onGround = true; c.stalled = true;
+  s = start({ player: P }, () => c, ground, () => {}, 70)({}, { alt: 1750, speed: 150, heading: 1 });
+  ok(s.airspeed === 150 && s.thr === null && s.onGround === false && s.stalled === false && s.sag === 0,
+    "airborne start: the wing gets its 150 m/s airspeed and a fresh throttle, not a parked stall (" + s.airspeed + ")");
 }
 
 // ---- 6. the boot slice ------------------------------------------------------------------

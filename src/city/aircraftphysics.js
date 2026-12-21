@@ -361,7 +361,7 @@
   //   yaw   + = right rudder             thr  + = throttle up, - = down/brakes
   // env: { onGround, agl, authority, groundMul }
   // C:   { vmax, thrust, dragK, vstall, vminfly, vr, gacc, rollMax, rollRate,
-  //        turnK, pitchMax, pitchRate, bleed, autoLevel, span }
+  //        rollGain, turnK, pitchMax, pitchRate, bleed, autoLevel, span }
   //   rollRate / pitchRate are rad/s at full stick; autoLevel is how fast a
   //   released bank fades (per s); turnK is the turn rate per sin(bank).
   // st (mutated): airspeed, thr, heading, pitch, roll, yawRate, sag, stalled,
@@ -404,7 +404,8 @@
     if (onGround) roll += (0 - roll) * Math.min(1, dt * 6);
     else if (rIn) {
       const d = rIn * C.rollMax - roll;
-      roll += Math.max(-C.rollRate, Math.min(C.rollRate, d * 3)) * dt;
+      // rollGain: how hard the bank closes on what the stick asks (per s)
+      roll += Math.max(-C.rollRate, Math.min(C.rollRate, d * (C.rollGain || 3))) * dt;
     } else roll *= Math.max(0, 1 - C.autoLevel * dt);
     roll = Math.max(-C.rollMax, Math.min(C.rollMax, roll));
     const sr = Math.sin(roll), cr = Math.cos(roll);

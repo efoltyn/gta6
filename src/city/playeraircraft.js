@@ -79,10 +79,17 @@
   //   bleed     airspeed lost per s per unit sin(pitch) climbing
   //   autoLevel how fast a released bank fades (per s)   span  ground effect
   const WING_V2 = {
-    prop:     { vmax: 110, thrust: 4.5, dragK: 0.000307, vstall: 20, vminfly: 16, vr: 24, gacc: 9,  rollMax: 0.95, rollRate: 1.6, turnK: 0.60, pitchMax: 0.70, pitchRate: 0.60, bleed: 9.8, autoLevel: 0.8, span: 10 },
-    jet:      { vmax: 420, thrust: 13,  dragK: 0.0000606, vstall: 42, vminfly: 34, vr: 55, gacc: 14, rollMax: 1.05, rollRate: 2.2, turnK: 0.55, pitchMax: 0.85, pitchRate: 0.75, bleed: 9.8, autoLevel: 0.6, span: 10.8 },
-    airliner: { vmax: 240, thrust: 8.5, dragK: 0.000121, vstall: 46, vminfly: 38, vr: 62, gacc: 9,  rollMax: 0.55, rollRate: 0.6, turnK: 0.32, pitchMax: 0.40, pitchRate: 0.30, bleed: 9.8, autoLevel: 0.9, span: 34 },
+    prop:     { vmax: 110, thrust: 4.5, dragK: 0.000307, vstall: 20, vminfly: 16, vr: 24, gacc: 9,  rollMax: 0.95, rollRate: 2.6, rollGain: 5.5, turnK: 0.78, pitchMax: 0.70, pitchRate: 0.85, bleed: 9.8, autoLevel: 1.0, span: 10 },
+    jet:      { vmax: 420, thrust: 13,  dragK: 0.0000606, vstall: 42, vminfly: 34, vr: 55, gacc: 14, rollMax: 1.05, rollRate: 3.4, rollGain: 6.5, turnK: 0.76, pitchMax: 0.85, pitchRate: 1.05, bleed: 9.8, autoLevel: 0.8, span: 10.8 },
+    airliner: { vmax: 240, thrust: 8.5, dragK: 0.000121, vstall: 46, vminfly: 38, vr: 62, gacc: 9,  rollMax: 0.60, rollRate: 0.95, rollGain: 4, turnK: 0.42, pitchMax: 0.40, pitchRate: 0.42, bleed: 9.8, autoLevel: 1.0, span: 34 },
   };
+  // OWNER 2026-12-21: "the aircraft feels slow to control". The rows above
+  // were prop 1.6 / jet 2.2 / airliner 0.6 rad/s of roll, eased in on a 0.33 s
+  // lag (the bank took a second to arrive), and a full-bank jet turn took 13 s
+  // to come round. Now the bank lands in ~0.15-0.25 s (rollGain), a full-bank
+  // jet turn comes round in ~9 s (under 6 s pulling), the prop in ~9 s and the
+  // airliner in ~25 s. The classes keep their order: the airliner is still
+  // the heavy one.
   // thrust is the full-throttle acceleration (m/s^2), so it IS the takeoff
   // roll: the prop reaches Vr in ~70 m, the jet ~120 m, an airliner or the B-2
   // ~240 m (Fort Brandt's strip is 360). It used to be 30 / 90 / 42 m/s^2,
@@ -935,6 +942,14 @@
     craft.heading = h; craft.pitch = pitch; craft.roll = 0;
     craft.speed = spd;
     craft.throttle = spd;
+    // THE WING FLIES `airspeed`, not `speed`. A parked airframe stands at
+    // airspeed 0 with its throttle unset, and this used to leave both, so every
+    // airborne start (the Pilot, in Gang City and in Frontier) began 1,750 m up
+    // at a dead stop: stalled, nose falling, the stick mush for the first ten
+    // seconds. Hand the wing the speed it was given; a null throttle is seeded
+    // by flyWing to the setting that holds that speed level.
+    craft.airspeed = spd; craft.thr = null; craft.sag = 0;
+    craft.onGround = false; craft.stalled = false;
     const cp = Math.cos(pitch);
     craft.vx = Math.sin(h) * cp * spd;
     craft.vy = Math.sin(pitch) * spd;
@@ -2639,7 +2654,10 @@
     const a = Math.abs(v);
     if (a <= STICK_DEAD) return 0;
     const n = Math.min(1, (a - STICK_DEAD) / (1 - STICK_DEAD));
-    return Math.sign(v) * Math.pow(n, 1.6);   // fine near the middle, full at the rim
+    // fine near the middle, full at the rim. It was n^1.6, which left half a
+    // push at a quarter of the rate: a phone thumb never reaches the rim, so
+    // the plane felt asleep. n^1.25 keeps the fine centre and answers a half push.
+    return Math.sign(v) * Math.pow(n, 1.25);
   }
   const _heliIn = { cycF: 0, cycR: 0, pedal: 0, coll: 0 };
   const _heliEnv = { top: 0, vlift: 0, authority: 1, onGround: false, autorotating: false, sink: 0 };
@@ -2855,7 +2873,9 @@
     // suspends it for ~0.8s via camRecenterSuspended.
     if (CBZ.cam && CBZ.lerpAngle && (controlsV2() || craft.kind === "jet") &&
         !(CBZ.camRecenterSuspended && CBZ.camRecenterSuspended())) {
-      CBZ.cam.yaw = CBZ.lerpAngle(CBZ.cam.yaw, craft.heading + Math.PI, 1 - Math.pow(0.15, dt));
+      // 0.04^dt: the chase swings in behind the nose with a ~0.3 s lag (it was
+      // 0.15^dt, ~0.55 s, so a turn showed the camera catching up first)
+      CBZ.cam.yaw = CBZ.lerpAngle(CBZ.cam.yaw, craft.heading + Math.PI, 1 - Math.pow(0.04, dt));
     }
     // resupply if you settle back onto the base
     if (RESUPPLY_AT_BASE && craft.ammo < craft.maxAmmo) {

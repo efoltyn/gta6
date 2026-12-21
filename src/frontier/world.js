@@ -113,27 +113,100 @@
     const hills=4+30*noise(x,z,480)+5*noise(x,z,110);
     return k*(smooth((reach-25)/430)*rock+mix(hills,dune,smooth((x-1050)/600)));
   }
-  // The survey's land cover, ONE function for the ground mesh (below) and the
-  // full map (systems/fullmap.js reads A.mapTerrain.colorAt): forest, meadow,
-  // gold grass, dunes, alpine snow, rock and beach, by place, height and noise.
-  let LAND=null;
-  function landTint(col,x,z,y,n){
-    const L=LAND||(LAND={snow:new THREE.Color(0xd3e3ee),rock:new THREE.Color(0x555d66),sand:new THREE.Color(0xeeb459),
-      gold:new THREE.Color(0xb36e35),pine:new THREE.Color(0x1d5534),grass:new THREE.Color(0x80ac4b)});
-    const alpine=smooth((-z-1730+230*n)/590);
-    return col.copy(L.pine).lerp(L.grass,smooth(n)).lerp(L.gold,smooth((x-1150+240*n)/460))
-      .lerp(L.sand,smooth((x-1650)/380)*n).lerp(L.snow,alpine)
-      .lerp(L.rock,smooth((y-80)/180)).lerp(L.snow,smooth((y-260-120*n)/95))
-      .lerp(L.sand,1-smooth(coast(x,z)/70));
+  /* THE LAND COVER, ONE function for the ground mesh (below) and the full map
+     (systems/fullmap.js reads A.mapTerrain.colorAt).
+
+     OWNER 2026-12-21: "the mountains look dumb from far away; the mountains
+     in the real game have much more realistic colors". They were a white
+     blanket: everything north of Juniper lerped to snow, rock was a flat
+     blue-grey from 80 m up and full snow from ~280 m, and the strata call
+     handed back its rock colour IN PLACE OF the ground (its return value, how
+     much rock shows, was dropped), so forest, rock and snow were one mush.
+     The palette was neon besides: lime grass, orange dunes.
+
+     Now Gang City's own grammar (city/biome_snow.js, the Greater Mercy Range;
+     city/continent.js for the lowland), on the survey's relief:
+       lowland   olive meadow mottled with dark forest, dry grass east, the
+                 Amber dunes, and in the north a winter floor: open ground
+                 under snow, the conifer stands dark through it
+       flanks    forest to a treeline (~150-260 m), bare alpine ground above
+       rock      granite strata where the slope is steep enough to scour
+       snow      a real cover: the line drops in the gullies and rises on sunlit
+                 faces, steep ground and the convex ribs shed it, so a summit
+                 reads as white couloirs between dark rock, not a plaster cap
+     paint() takes the relief terms (slope, concavity, landform slope, sun
+     on the face); the mesh reads them off its own vertex grid, the map off
+     F.height. Both colours are display sRGB values. */
+  let PAL=null;
+  const SUN=(()=>{const l=Math.hypot(-.36,.83,.43);return [-.36/l,.83/l,.43/l];})();
+  const _bare={v:0};
+  function paint(col,x,z,y,n,slope,conc,hold,face){
+    const P=PAL||(PAL={forest:new THREE.Color(0x3a4930),meadow:new THREE.Color(0x60703e),dry:new THREE.Color(0x8b7b53),
+      dune:new THREE.Color(0xc8a874),beach:new THREE.Color(0xc4b08a),conifer:new THREE.Color(0x26332a),
+      winter:new THREE.Color(0xe6ebee),winterShade:new THREE.Color(0xc6d1d8),
+      granite:new THREE.Color(0x4a4946),graniteDark:new THREE.Color(0x1e2326),alpine:new THREE.Color(0x5a5349),
+      scree:new THREE.Color(0x6d6659),snow:new THREE.Color(0xf4f6f8),coldSnow:new THREE.Color(0xd2dde2),
+      shadeSnow:new THREE.Color(0xbac9d0),rc:new THREE.Color(),sc:new THREE.Color()});
+    const north=smooth((-z-1730+230*n)/590);
+    // lowland: forest in the hollows of the mottle, meadow on the open ground
+    col.copy(P.forest).lerp(P.meadow,smooth((n-.22)/.5));
+    col.lerp(P.dry,smooth((x-1150+240*n)/460)*.85);
+    col.lerp(P.dune,smooth((x-1650)/380)*(.55+.45*n));
+    // the winter floor: snow on the open ground, the stands dark through it
+    if(north>0){
+      const stand=smooth((.58-n)/.34);
+      P.sc.copy(P.winter).lerp(P.winterShade,.35-.35*n).lerp(P.conifer,stand*.72);
+      col.lerp(P.sc,north);
+    }
+    // the mountain: flank, treeline, rock, snow
+    const m=smooth((y-18)/50);
+    if(m>0){
+      const rc=P.rc;
+      // forested flanks (the north's carry snow in their clearings) up to a
+      // ragged treeline, bare alpine ground above it
+      P.sc.copy(P.conifer).lerp(P.forest,smooth((n-.35)/.4)*(1-north*.6));
+      P.sc.lerp(P.winter,north*smooth((n-.62)/.2)*.55);
+      P.sc.lerp(P.alpine,smooth((y-150-110*n)/110));
+      col.lerp(P.sc,m);
+      let bare=0;
+      if(C.mtnStrataTint){
+        bare=C.mtnStrataTint(rc,x,z,y,slope,face,{rock:P.granite,rockDark:P.graniteDark,step:22,dip:36,dipCell:920,dipCell2:240,
+          slope0:.05,slope1:.28,salt:113,mixOut:_bare,vegHold:1-smooth((y-120)/120),vegSlope:.16});
+      }
+      const scree=smooth((n-.5)/.3)*smooth((slope-.07)/.14)*(1-smooth((y-330)/140));
+      col.lerp(P.scree,scree*.5*m);
+      col.lerp(rc,Math.min(.95,bare*(.62+.38*smooth((n-.3)/.4)))*m);
+      // snow: the north holds a far lower line than the desert's ridges
+      if(C.mtnSnowCover){
+        const cover=C.mtnSnowCover(x,z,y,slope,face,{line:360-190*north,band:130,aspect:56,wob:30,shed0:.26,shed1:.74,salt:113,
+          concave:conc,gully:140,spine:.42,patch:.3,patchCell:170,slopeHold:hold});
+        rc.copy(P.coldSnow).lerp(P.snow,.68+face*.29).lerp(P.shadeSnow,(1-face)*.22);
+        col.lerp(rc,cover*m);
+      }
+    }
+    // the beach
+    return col.lerp(P.beach,1-smooth(coast(x,z)/70));
+  }
+  // relief terms off any height sampler (the map's; the mesh has its own grid)
+  function relief(x,z,y,out){
+    const e=20,hx=F.height(x+e,z)-F.height(x-e,z),hz=F.height(x,z+e)-F.height(x,z-e);
+    const gx=hx/(2*e),gz=hz/(2*e),nl=Math.hypot(gx,1,gz);
+    out.slope=1-1/nl;
+    out.face=max(0,(-gx*SUN[0]+SUN[1]-gz*SUN[2])/nl);
+    out.conc=C.mtnConcavity?C.mtnConcavity(F.height,x,z,40,.055):0;
+    out.hold=C.mtnSlopeAt?C.mtnSlopeAt(F.height,x,z,40):out.slope;
+    return out;
   }
   // The map's sample, in sRGB 0..1: the same cover, but its mottle is quieter
   // and turned off the axes. Seen from above at map scale the mesh's 185 m
   // value-noise cells read as a chequerboard; the zones are what a map shows.
-  let mapCol=null;const mapRGB={r:0,g:0,b:0};
+  let mapCol=null;const mapRGB={r:0,g:0,b:0},mapRel={slope:0,face:.8,conc:0,hold:0};
   F.colorAt=function(x,z,y){
     mapCol||=new THREE.Color();
+    if(y==null)y=F.height(x,z);
     const n=.5+(noise(x*.8-z*.6,x*.6+z*.8,300)-.5)*.5+(noise(x*.28+z*.96,z*.28-x*.96,130)-.5)*.2;
-    landTint(mapCol,x,z,y==null?F.height(x,z):y,n).getRGB(mapRGB,THREE.SRGBColorSpace);
+    const r=y>18?relief(x,z,y,mapRel):(mapRel.slope=0,mapRel.face=.8,mapRel.conc=0,mapRel.hold=0,mapRel);
+    paint(mapCol,x,z,y,n,r.slope,r.conc,r.hold,r.face).getRGB(mapRGB,THREE.SRGBColorSpace);
     return mapRGB;
   };
   function vertex(i,j){
@@ -160,8 +233,7 @@
     const tex=new THREE.CanvasTexture(surf);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
     const mat=new THREE.MeshLambertMaterial({vertexColors:true,map:tex,flatShading:false});
     // Shade gullies and dune faces at the survey resolution. No grass meshes.
-    const slope=(u,v)=>(vertex(u-1,v)-vertex(u+1,v)+vertex(u,v-1)-vertex(u,v+1))/40;
-    const col=new THREE.Color(), snow=new THREE.Color(0xd3e3ee), rock=new THREE.Color(0x555d66);
+    const col=new THREE.Color();
     const ix=[];
     for(let i=0;i<20;i++)for(let j=0;j<20;j++){const a=21*j+i;ix.push(a,a+21,a+1,a+1,a+21,a+22);}
     for(let bx=-280;bx<340;bx+=20)for(let bz=-220;bz<180;bz+=20){
@@ -170,14 +242,29 @@
       for(let j=0;j<=20;j++)for(let i=0;i<=20;i++){
         const u=bx+i,v=bz+j,x=u*step,z=v*step,y=vertex(u,v);
         const n=noise(x,z,185)*.62+noise(x,z,54)*.28+seed(u,v)*.1;
-        landTint(col,x,z,y,n).multiplyScalar(.45+.28*n);
-        const light=.5+.5*Math.tanh(slope(u,v));
-        if(y>85 && C.mtnSnowCover){
-          const grade=Math.min(1,Math.hypot(vertex(u-1,v)-vertex(u+1,v),vertex(u,v-1)-vertex(u,v+1))/64);
-          C.mtnStrataTint?.(col,x,z,y,grade,light,{rock,salt:113,vegHold:smooth((210-y)/80)});
-          col.lerp(snow,C.mtnSnowCover(x,z,y,grade,light,{line:225,band:105,salt:113}));
+        // the relief terms off the survey grid itself (memo reads): slope and
+        // sun on the face at one cell, concavity and landform slope at two
+        let slope=0,face=.8,conc=0,hold=0;
+        if(y>18){
+          const gx=(vertex(u+1,v)-vertex(u-1,v))/(2*step),gz=(vertex(u,v+1)-vertex(u,v-1))/(2*step),nl=Math.hypot(gx,1,gz);
+          slope=1-1/nl; face=max(0,(-gx*SUN[0]+SUN[1]-gz*SUN[2])/nl);
+          const e2=vertex(u+2,v),w2=vertex(u-2,v),s2=vertex(u,v+2),n2=vertex(u,v-2);
+          const k=((e2+w2+s2+n2)*.25-y)/(40*.055);
+          conc=k/(1+abs(k));
+          const g2=Math.hypot(e2-w2,s2-n2)/80;
+          hold=1-1/Math.sqrt(1+g2*g2);
         }
-        col.multiplyScalar(.55+.64*light);
+        paint(col,x,z,y,n,slope,conc,hold,face);
+        // a little relief in the paint for the far view (the real sun lights
+        // the rest): the mottle's own value swing, the hollows a shade darker
+        col.multiplyScalar(.9+.16*n-.1*max(0,conc));
+        // DISPLAY COLOUR -> ALBEDO. ColorManagement is off in this build
+        // (tools/three/entry.js), so a display hex handed to the lights is
+        // taken as linear reflectance: 0x4a4946 granite reflected 29% and the
+        // range rendered pastel. Gang City's ground and the alpine skin decode
+        // through the same CBZ.groundLinear; the old paint here darkened by
+        // hand instead (x0.45-0.73, x0.55-1.2) and the hues stayed neon.
+        if(C.groundLinear)C.groundLinear(col,col);
         pos.push(x,y-.045,z);colors.push(col.r,col.g,col.b);uv.push(x/12,z/12);
       }
       const g=new THREE.BufferGeometry();
