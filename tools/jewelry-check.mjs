@@ -144,10 +144,10 @@ for (const B of bodies) {
   check(lm && lm.lobe.every(Number.isFinite), B.label + ": head landmarks");
   const ears = J.earrings(rig, "hoop");
   check(ears.length === 2 && ears[0].parent === rig.neck, B.label + ": two earrings on the neck group");
-  // inside the ear's own box (HAIR_EAR: x .290-.354, y .228-.382, z -.087-.017 face units) scaled hk, head at y hs/2
+  // inside the ear's own box (character.js hairFor: x from the side of that head, ~.23-.32, y .17-.34, z -.087-.017 face units) scaled hk, head at y hs/2
   const hk = lm.hk, hs = rig.profile.headSize;
   const lx = lm.lobe[0] / hk, ly = (lm.lobe[1] - hs / 2) / hk + 0.30, lz = lm.lobe[2] / hk;
-  check(lx > 0.29 && lx < 0.36 && ly > 0.20 && ly < 0.30 && lz > -0.09 && lz < 0.02, B.label + ": lobe in the ear (" + [lx, ly, lz].map((v) => v.toFixed(3)).join(",") + ")");
+  check(lx > 0.22 && lx < 0.33 && ly > 0.16 && ly < 0.27 && lz > -0.09 && lz < 0.02, B.label + ": lobe in the ear (" + [lx, ly, lz].map((v) => v.toFixed(3)).join(",") + ")");
   ears.forEach((e) => J.release(e));
   const gr = J.grill(rig);
   check(gr.length === 2 && gr[0].parent === rig.mouthIn.teethUp, B.label + ": grill rides the teeth");

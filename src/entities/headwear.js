@@ -1656,14 +1656,14 @@
     // the ear to a polymer slider buckle at the jaw angle, then under the jaw
     // to a contoured padded chin cup
     const Hs = Head(H.form, { neck: true, ears: true });
-    const J = (s) => Hs.project([s * 0.3, 0.13, 0.02], 0.006);
+    const J = (s) => Hs.project([s * 0.3, 0.125, 0.02], 0.008);
     const cup = Hs.project([0, -0.015, 0.215], 0.006);
     for (const s of [-1, 1]) {
       const legs = [];
       const aF = s * (o && o.frontA || 1.3), aR = s * 2.25;
       legs.push([Hs.project(H.hitAE(aF, H.bandE(aF, rim(aF) + 0.012)), 0.006), Hs.project([s * 0.33, 0.27, 0.08], 0.006), J(s)]);
       if (!o || !o.single) legs.push([Hs.project(H.hitAE(aR, H.bandE(aR, rim(aR) + 0.012)), 0.006), Hs.project([s * 0.27, 0.17, -0.1], 0.006), J(s)]);
-      legs.push([J(s), Hs.project([s * 0.24, 0.03, 0.13], 0.006), Hs.project([s * 0.1, -0.012, 0.2], 0.006), cup]);
+      legs.push([J(s), Hs.project([s * 0.21, 0.055, 0.12], 0.008), Hs.project([s * 0.1, 0.004, 0.2], 0.008), cup]);
       for (const L of legs) {
         const pts = [], nr = [];
         const steps = lod ? 4 : 8;

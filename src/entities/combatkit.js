@@ -636,7 +636,7 @@
         };
         const fr = run(1, cy1 - 0.02 * m, yUp, far ? 4 : 10), bk = run(-1, yUp, yb, far ? 4 : 10);
         bk.pts.reverse(); bk.nrm.reverse();
-        const top = shoulderPath(S, s * xs, fr.pts[fr.pts.length - 1][2], yUp, bk.pts[bk.pts.length - 1][2], yUp, clr, far ? 4 : 8, sw);
+        const top = shoulderPath(S, s * xs, fr.pts[fr.pts.length - 1][2], yUp, bk.pts[bk.pts.length - 1][2], yUp, clr, far ? 6 : 16, sw, ch);
         bk.pts.reverse(); bk.nrm.reverse();
         path = { pts: fr.pts.concat(top.pts.slice(1, -1), bk.pts), nrm: fr.nrm.concat(top.nrm.slice(1, -1), bk.nrm) };
       }
@@ -657,10 +657,12 @@
       for (const s of [1, -1]) {
         const a = paths[s].pts[paths[s].pts.length - 1];
         const pts = [], nrm = [];
-        for (let k = 0; k <= 6; k++) {
-          const t = k / 6, x = lerp(a[0], -s * hw * 0.8, t), y = lerp(a[1], yb, t);
+        // (a round back wants more than six chords: they cut a centimetre into it)
+        const nk = far ? 8 : 16;
+        for (let k = 0; k <= nk; k++) {
+          const t = k / nk, x = lerp(a[0], -s * hw * 0.8, t), y = lerp(a[1], yb, t);
           let z = 1e9;
-          for (const dx of [-0.025, 0, 0.025]) z = Math.min(z, ch.torsoBackZ(x + dx * m, y));
+          for (const dx of [-0.028, 0, 0.028]) for (const dy of [-0.012, 0, 0.012]) z = Math.min(z, ch.torsoBackZ(x + dx * m, y + dy * m));
           z -= clr + 0.004 * m;
           pts.push([x, y, z]); nrm.push([0, 0, -1]);
         }
