@@ -8,7 +8,7 @@
 
   const CBZ = (window.CBZ = window.CBZ || {});
 
-  if (typeof location !== "undefined" && new URLSearchParams(location.search).get("frontier")==="1") CBZ.FRONTIER=true;
+  if (typeof location !== "undefined" && typeof URLSearchParams !== "undefined" && new URLSearchParams(location.search).get("frontier")==="1") CBZ.FRONTIER=true;
   // ---- IS THIS A TOUCH DEVICE? ----------------------------------------
   // ONE answer, because five files had four different ones and the two
   // shortest were both wrong on an iPad:
