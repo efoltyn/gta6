@@ -466,7 +466,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=r187a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=ph1122b+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f"></script>
+<script src="src/core/citystream.js?v=ph1122b+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -1462,9 +1462,9 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=iphone1201b+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e"></script>
+<script src="src/city/vehicles.js?v=iphone1201b+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i"></script>
 <script src="src/city/carinstances.js?v=stick187+nat3"></script>
-<script src="src/city/playeraircraft.js?v=islesmem1029+assist1212+fences1213+aircol1214+rubblephys1214+impact1220"></script>
+<script src="src/city/playeraircraft.js?v=islesmem1029+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
      spec generator derives ~40 numbers from what already exists, taking the
      eye point from geometry the artists already placed (the modelled captain's
@@ -1567,7 +1567,7 @@ document.body.appendChild(b);}}catch(e){}})();
      building damage ledger (INTACT→SCARRED→WOUNDED→BURNING→CRITICAL→COLLAPSING→
      RUBBLE). nukefx + aircraftimpact register FX/consumers by name.
      MUST precede strategic.js, which now routes its B-2/nuke through the bus. -->
-<script src="src/systems/impactbus.js?v=strike1013m+impact1220+mem1220e"></script>
+<script src="src/systems/impactbus.js?v=strike1013m+impact1220+mem1220e+mem1220i"></script>
 <!-- HOW BUILDINGS BREAK. The ONE structural model for every building in
      every game: the first hit cuts the building (lazily, in frame slices)
      along its own storey lines and window piers into chunks of its real
@@ -1579,16 +1579,16 @@ document.body.appendChild(b);}}catch(e){}})();
      skin on buildings that are still standing. Reverts: ?cfg_COLLAPSE_V2=0
      (callers fall back to their snap) · ?cfg_COLLAPSE_FRAGMENTS=0 (chunks
      turn to dust instead of pieces) · ?cfg_COLLAPSE_SKIN=0 (no wound dressing). -->
-<script src="src/city/collapse.js?v=memleak1029b-ph6+rubblecol1214+rubblephys1214+fix1214+impact1220+mem1220e"></script>
+<script src="src/city/collapse.js?v=memleak1029b-ph6+rubblecol1214+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i"></script>
 <script src="src/systems/strike.js?v=strike1013m"></script>
-<script src="src/city/structural.js?v=fx1029b+rubblephys1214"></script>
+<script src="src/city/structural.js?v=fx1029b+rubblephys1214+mem1220i"></script>
 <!-- CITY TORNADO: Rankine vortex, EF0-EF5, roof-first structural damage,
      thrown vehicles priced through the impact bus's kinetic row. Spawns from
      severe weather, deterministic per in-game day. The survival-mode duplicate
      was deleted and migrated onto this file — WITHOUT THIS TAG the survival
      tornado is a silent no-op. Only needs config.js; no other ordering. -->
 <script src="src/systems/tornado.js?v=fx1121+dc1206"></script>
-<script src="src/city/aircraftimpact.js?v=jetbound1022+rubblephys1214+fix1214+impact1220+mem1220e"></script>
+<script src="src/city/aircraftimpact.js?v=jetbound1022+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i"></script>
 <script src="src/city/metro_promote.js?v=mrg10200048+bld1122g+l3d3m"></script>
 <script src="src/city/house_metro.js?v=iphone1201+l3d3m"></script>
 <script src="src/city/metro_walkin.js?v=walkin1206b"></script>
@@ -1752,7 +1752,7 @@ document.body.appendChild(b);}}catch(e){}})();
      real fixtures) and freed when you leave. After storegoods (same lazy
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
-<script src="src/city/fitout.js?v=r187a+house1122r3+l3dh+ten1209+city1213+mem1220b"></script>
+<script src="src/city/fitout.js?v=r187a+house1122r3+l3dh+ten1209+city1213+mem1220b+mem1220i"></script>
 <script src="src/city/fitout_plans.js?v=loose1013+house1122r2+l3d+l3d3h+ten1209"></script>
 <script src="src/city/fitout_block.js?v=l3d1"></script>
 <script src="src/city/fitout_house.js?v=house1122+l3d3h+city1213"></script>
@@ -1779,7 +1779,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- WHO HOLDS A BLOCK, SPRAYED ON ITS WALL (city/turftags.js): the set's letters in
      its colour on the front of every building it claims. Reads the lot record
      through CBZ.cityLotFront (playergang.js above). -->
-<script src="src/city/turftags.js?v=world1122b+phone3+mem1220c+mem1220e"></script>
+<script src="src/city/turftags.js?v=world1122b+phone3+mem1220c+mem1220e+mem1220i"></script>
 <!-- sims-overhaul wave 1: drivable military hardware + smart team combat (self-contained, self-registering via CBZ.interactions) -->
 <!-- STRATEGIC LAYER part 2 — the B-2 (registers into the militaryvehicles
      seam above), the bunker-buster and the nuke. Conventional blasts use the
@@ -1805,7 +1805,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/shipping.js?v=l3d2veh+sites3"></script>
 <script src="src/city/metro_fabric.js?v=promote1020+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=r187c+grass1206+gnd1209"></script>
-<script src="src/city/metro.js?v=iphone1201b+safe1203+l3d3m+city1213+airhz1220+mem1220f"></script>
+<script src="src/city/metro.js?v=iphone1201b+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
 <script src="src/city/metro_structs.js?v=wreal0929+l3d2veh+l3d3m"></script>
@@ -2544,7 +2544,7 @@ document.body.appendChild(b);}}catch(e){}})();
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
 <script src="src/core/gfx.js?v=day1122+lazyint1220"></script>
-<script src="src/core/loop.js?v=warm1220+hd1220"></script>
+<script src="src/core/loop.js?v=warm1220+hd1220+mem1220i"></script>
 <script src="src/main.js?v=sharkmode1"></script>
 </body>
 </html>

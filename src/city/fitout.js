@@ -58,6 +58,7 @@
   const MAX_SITES = 2;     // buildings fitted out at once
   const TICK = 0.2;        // s between scans; ONE floor is built per scan
   const FLOOR_SPAN = 1;    // floors above/below yours that are kept built
+  const _noopRaycast = function () {};
 
   function h01(x, z, s) { return CBZ.hash01 ? CBZ.hash01(x, z, s) : 0.5; }
 
@@ -1317,14 +1318,26 @@
         if (key !== "glow") bake(pos, nor, col, n, lights, fy, ceil, floor.info && floor.info.amb != null ? floor.info.amb : AMB);
         const geo = new THREE.BufferGeometry();
         geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-        geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
-        geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+        if (CBZ.isMobileDevice) {
+          const qn = new Int8Array(n * 3), qc = new Uint8Array(n * 3);
+          for (let qi = 0; qi < n * 3; qi++) {
+            const nv = Math.round(nor[qi] * 127); qn[qi] = nv < -127 ? -127 : (nv > 127 ? 127 : nv);
+            const cv = Math.round(col[qi] * 255); qc[qi] = cv < 0 ? 0 : (cv > 255 ? 255 : cv);
+          }
+          geo.setAttribute("normal", new THREE.BufferAttribute(qn, 3, true));
+          geo.setAttribute("color", new THREE.BufferAttribute(qc, 3, true));
+        } else {
+          geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+          geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+        }
         if (bk.tex) geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(bk.uv), 2));
         geo.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(bk.idx), 1) : new THREE.BufferAttribute(new Uint16Array(bk.idx), 1));
         geo.computeBoundingSphere();
+        if (CBZ.isMobileDevice && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["position", "normal", "color", "uv", "index"]);
         const m = new THREE.Mesh(geo, texMat(key));
         m.castShadow = false; m.receiveShadow = key !== "glow" && key !== "glass";
         m.matrixAutoUpdate = false;
+        if (CBZ.isMobileDevice) m.raycast = _noopRaycast;
         if (key === "glass") m.renderOrder = 2;
         g.add(m);
         meshes.push(m);
@@ -1676,7 +1689,7 @@
     if (_fitCand.length > MAX_SITES) _fitCand.length = MAX_SITES;
     for (let i = LIVE.length - 1; i >= 0; i--) if (_fitCand.indexOf(LIVE[i]) < 0) freeSite(LIVE[i]);
     if (!LIVE.length && PEOPLE.opened) disposeAll();
-    let budget = 1;                                   // one floor built per scan
+    let budget = (P.dead || (P._phys && P._phys.air) || (CBZ.collapse && CBZ.collapse.stats && CBZ.collapse.stats().bodies > 0)) ? 0 : 1; // one floor built per scan; skip while dead/ragdolled/collapsing
     for (let i = 0; i < _fitCand.length; i++) {
       const s = _fitCand[i];
       if (LIVE.indexOf(s) < 0) LIVE.push(s);
@@ -1688,6 +1701,7 @@
       // Do not build new outdoor building floors while sprinting/jogging past
       // on the sidewalk (kills 29.9 ms walk hitches; builds immediately on approach/stop).
       if (!inside && movingFast && s.dist > 5.0) continue;
+      if (!inside && CBZ.deviceClass === "phone" && s.dist > 14) continue;
       const order = [kp];
       for (let d = 1; d <= span; d++) { order.push(kp + d); order.push(kp - d); }
       for (let q = 0; q < order.length && budget > 0; q++) {

@@ -2412,18 +2412,25 @@
       else if (CBZ.cityAirstrikeExplosion) { try { CBZ.cityAirstrikeExplosion(x, z, { power, radius, byPlayer: true, y }); } catch (e) {} }
       else if (CBZ.cityExplosion) { try { CBZ.cityExplosion(x, z, { power: heavy ? 2.7 : 2.0, radius: heavy ? 15 : 10, byPlayer: true, y }); } catch (e) {} }
     }
-    if (buildingHit && impactSpeed > 16 && CBZ.cityReportMajorIncident) {
-      try { CBZ.cityReportMajorIncident(x, y, z, { kind: "aircraft-building-impact", severity: Math.min(2.5, (heavy ? 1.15 : 0.8) + impactSpeed / 70) }); } catch (e) {}
+    const runAfterCrash = function () {
+      if (buildingHit && impactSpeed > 16 && CBZ.cityReportMajorIncident) {
+        try { CBZ.cityReportMajorIncident(x, y, z, { kind: "aircraft-building-impact", severity: Math.min(2.5, (heavy ? 1.15 : 0.8) + impactSpeed / 70) }); } catch (e) {}
+      }
+      if (CBZ.cityCrashSmoke) {
+        try {
+          CBZ.cityCrashSmoke(x, y, z); CBZ.cityCrashSmoke(x - 1.2, y + 0.5, z + 0.8);
+          if (heavy) CBZ.cityCrashSmoke(x + 2.4, y + 1.1, z - 1.6);
+        } catch (e) {}
+      }
+    };
+    if (CBZ.isMobileDevice && CBZ.impact && CBZ.impact.later) {
+      CBZ.impact.later("air.incident", runAfterCrash);
+    } else {
+      runAfterCrash();
     }
     if (major && CBZ.cityCrime) {
       try { CBZ.cityCrime(260, { type: "catastrophic-aircraft-impact", x: x, z: z, instant: true }); } catch (e) {}
       if (CBZ.cityForceStars) { try { CBZ.cityForceStars(5); } catch (e) {} }
-    }
-    if (CBZ.cityCrashSmoke) {
-      try {
-        CBZ.cityCrashSmoke(x, y, z); CBZ.cityCrashSmoke(x - 1.2, y + 0.5, z + 0.8);
-        if (heavy) CBZ.cityCrashSmoke(x + 2.4, y + 1.1, z - 1.6);
-      } catch (e) {}
     }
     if (CBZ.shake) { try { CBZ.shake(heavy ? 1.8 : 1.2); } catch (e) {} }
     craft.hp = 0;

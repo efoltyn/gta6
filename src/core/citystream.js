@@ -134,7 +134,7 @@
   /* THE CENTRE FOLLOWS THE PLAYER WITHIN RECENTRE_M metres (the 10 Hz tick
      re-centres cheaply). It was r * 0.3 (45 m at r 150): every metre of it is
      a ring of city built all round that nobody can see. */
-  const RECENTRE_M = 55;
+  const RECENTRE_M = CBZ.deviceClass === "phone" ? 30 : 55;
   CBZ.streamBegin = function (cx, cz) {
     if (!streamWanted() || CBZ.slice) return false;
     /* what must be the real thing: core/sight.js's `detail` ring (the ground
@@ -163,7 +163,9 @@
         if (alt >= airR) return 0;
         return Math.round(Math.sqrt(airR * airR - alt * alt));
       }
-      const raw = Math.max(SG.detail, SG.far + (CBZ.isMobileDevice ? 40 : 120));
+      const raw = CBZ.deviceClass === "phone"
+        ? Math.min(SG.far, Math.max(SG.detail + 80, 360))
+        : Math.max(SG.detail, SG.far + (CBZ.isMobileDevice ? 40 : 120));
       const cap = SG.build > 0 ? SG.build : raw;
       return Math.min(raw, cap);
     };
@@ -1308,7 +1310,7 @@
       if (ch) for (let i = 0; i < ch.length; i++) visit(ch[i], subDyn, mv);
     }
     visit(root, false, false);
-    const DECOR_RE = /^(downtown-quayside|street-footway|street-kerb|beach-structures|casino-fixtures|base-fixtures|interchange|highway|lift-penthouse|lift-still|exec-office|cityMotel|stair-core|fitout:)/;
+    const DECOR_RE = /^(downtown-quayside|street-footway|street-kerb|beach-structures|casino-fixtures|base-fixtures|interchange|highway|lift-penthouse|lift-still|exec-office|cityMotel|cityMotelRooms|stair-core|fitout:|jewelry-store|vault-fit|yacht_hold)/;
     const _noopRaycast = function () {};
     let losSet = null, colRefSet = null;
     if (cands && cands.length) {
@@ -1321,8 +1323,11 @@
         if (!g.boundingBox) try { g.computeBoundingBox(); } catch (e) {}
         if (!g.boundingSphere) try { g.computeBoundingSphere(); } catch (e) {}
         const u = o.userData || {}, pu = (o.parent && o.parent.userData) || {};
-        const nm = o.name || (o.parent && o.parent.name) || "";
-        if (!u.terrain && !u.bld && !pu.bld && !(losSet && losSet.has(o)) && !(colRefSet && colRefSet.has(o)) && DECOR_RE.test(nm)) {
+        let isDecor = false;
+        for (let a = o, depth = 0; a && depth < 4; a = a.parent, depth++) {
+          if (a.name && DECOR_RE.test(a.name)) { isDecor = true; break; }
+        }
+        if (!u.terrain && !u.bld && !pu.bld && !(losSet && losSet.has(o)) && !(colRefSet && colRefSet.has(o)) && isDecor) {
           o.raycast = _noopRaycast;
           n += CBZ.gpuOnlyAttrs(g, ["position", "normal", "color", "uv", "uv2", "index"]);
         } else {
@@ -1487,8 +1492,8 @@
      done at once, whatever the budget: nothing may assemble itself in view.
      A job always finishes once started (builders are not resumable), so a
      frame starts a second job only while it is under its share. */
-  const HYST = CBZ.deviceClass === "phone" ? 160 : 250;                 // park only this far past the keep circle
-  const FREE_DIST = CBZ.deviceClass === "phone" ? 280 : 700;            // ... and free it outright this far past it
+  const HYST = CBZ.deviceClass === "phone" ? 75 : 250;                 // park only this far past the keep circle
+  const FREE_DIST = CBZ.deviceClass === "phone" ? 150 : 700;            // ... and free it outright this far past it
   // (the old tick's own throughput, 6 / 16 ms ten times a second: content
   // arrives when it always did, only no longer in one frame of six. 200 ms/s
   // built ~25% more per second and drew ~29% more calls from the phone's
@@ -1738,6 +1743,7 @@
         if (j.state === "queued" || j.state === "parked") continue;
       }
       if (inAir && !lm && !inSteps(j) && j.state === "queued") continue;
+      if (inAir && CBZ.isMobileDevice && !inSteps(j) && j.state === "queued" && (P0.pos.y > 200 || (CBZ.sight && (CBZ.sight().speed || 0) > 60)) && /airport_capeharbor/.test(j.name || "")) continue;
       if (!bringIn(j, false)) stepping = j;
       did = true;
       while (stepping && performance.now() - t0 < share) { if (bringIn(stepping, false)) stepping = null; }

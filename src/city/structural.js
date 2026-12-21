@@ -1689,7 +1689,11 @@
     // in one frame; low tiers drain two. The queue is finite: at most one entry
     // per lot per live wave.
     let budget = Math.max(1, Math.round(CBZ.qScale ? CBZ.qScale(2, 8) : 6));
+    const mob = !!CBZ.isMobileDevice;
+    const t0 = mob ? performance.now() : 0;
+    let done = 0;
     while (budget-- > 0 && deferredSweepCount > 0) {
+      if (mob && done >= 1 && performance.now() - t0 >= 2.5) break;
       let batch = deferredSweeps[deferredSweepHead];
       while (batch && batch.i >= batch.lots.length) {
         if (batch.pending && !batch.pending.size && batch.opts.waveId) {
@@ -1706,6 +1710,7 @@
       deferredSweepCount--;
       if (batch.pending) batch.pending.delete(lot);
       applySweptLot(lot, batch.x, batch.z, batch.amount, batch.opts);
+      done++;
     }
     // Compact only after many completed batches. This never runs per lot and
     // keeps a long session from retaining old batch arrays.
@@ -1727,8 +1732,12 @@
   function drainCondemned() {
     if (!condemned.length) return;
     let budget = Math.max(1, Math.round(CBZ.qScale ? CBZ.qScale(1, 3) : 2));
+    const mob = !!CBZ.isMobileDevice;
+    const t0 = mob ? performance.now() : 0;
+    let done = 0;
     const cam = CBZ.camera && CBZ.camera.position;
     while (budget-- > 0 && condemned.length) {
+      if (mob && done >= 1 && performance.now() - t0 >= 2.5) break;
       // Select only the next visible-priority record. The old implementation
       // sorted the ENTIRE queue every frame, then shift() moved every remaining
       // element for each removal. A nuke made that O(frames*N log N). A bounded
@@ -1756,6 +1765,7 @@
       } else {
         finishCollapse(rec, true);
       }
+      done++;
     }
   }
 

@@ -433,5 +433,244 @@ console.log("-- 10. worldstate.js hot combat save coalescing");
   eq(setCalls, 3, "non-hot progression event (arrest) still saves immediately");
 }
 
+/* ---- 11. collapse.js mergeKept Int8/Uint8 + gpuOnly + zero readback ----- */
+console.log("-- 11. collapse.js mergeKept normalized Int8/Uint8 & zero readback");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.run("src/core/batch.js");
+  w.C.debris = {
+    keep(g) { return { cols: [] }; },
+    unkeep() { return false; },
+    shatterBox() { return null; },
+    stats() { return { caps: { live: 36 } }; },
+  };
+  w.run("src/city/collapse.js");
+  const { T, C } = w;
+  const grp = new T.Group();
+  w.scene.add(grp);
+  const b = { group: grp, ox: 0, oz: 0, w: 16, d: 14, storeys: 6, FH: 3.2, h: 19.2, colliders: [], windows: [], platforms: [], wallColor: 0x997755 };
+  grp.userData.bld = b;
+  C.city.arena.lots.push({ building: b, cx: 0, cz: 0 });
+  const matN = new T.MeshLambertMaterial({ color: 0x997755, vertexColors: true });
+  const matS = new T.MeshLambertMaterial({ color: 0x778899, vertexColors: true });
+  const matE = new T.MeshLambertMaterial({ color: 0xaa8866, vertexColors: true });
+  const matW = new T.MeshLambertMaterial({ color: 0x667788, vertexColors: true });
+  const map = new Map();
+  w.glAttr.set(w.gl, map);
+  function addPanel(x, y, z, pw, ph, pd, mt) {
+    const g = new T.BoxGeometry(pw, ph, pd);
+    const n = g.attributes.position.count;
+    const qn = new Int8Array(n * 3), qc = new Uint8Array(n * 3).fill(180);
+    const na = g.attributes.normal.array;
+    for (let i = 0; i < n * 3; i++) qn[i] = Math.round(na[i] * 127);
+    g.setAttribute("normal", new T.BufferAttribute(qn, 3, true));
+    g.setAttribute("color", new T.BufferAttribute(qc, 3, true));
+    const m = new T.Mesh(g, mt);
+    m.position.set(x, y, z);
+    grp.add(m);
+    const col = { minX: x - pw / 2, maxX: x + pw / 2, minZ: z - pd / 2, maxZ: z + pd / 2, y0: y - ph / 2, y1: y + ph / 2, ref: m };
+    b.colliders.push(col); C.colliders.push(col);
+  }
+  for (let lv = 0; lv < 6; lv++) {
+    addPanel(0, lv * 3.2 + 1.6, 6.8, 16, 3.2, 0.3, matN);
+    addPanel(0, lv * 3.2 + 1.6, -6.8, 16, 3.2, 0.3, matS);
+    addPanel(7.8, lv * 3.2 + 1.6, 0, 0.3, 3.2, 14, matE);
+    addPanel(-7.8, lv * 3.2 + 1.6, 0, 0.3, 3.2, 14, matW);
+    addPanel(0, (lv + 1) * 3.2 - 0.1, 0, 16, 0.2, 14, matN);
+  }
+  const goSweep = w.always.find((u) => Math.abs(u.order - 99.96) < 1e-4);
+  const goReads0 = C.gpuOnlyStats.reads;
+  C.collapse.play(b, { mode: "topple", dir: { x: 1, z: 0 } });
+  for (let i = 0; i < 1000; i++) {
+    w.scene.traverse((o) => {
+      if (o.isMesh && o.geometry && o.geometry.attributes && o.geometry.attributes.normal && o.geometry.attributes.normal._cbzGO) {
+        const na = o.geometry.attributes.normal;
+        if (!map.has(na)) { na._cbzUploaded = true; map.set(na, { buffer: {}, type: 5120, version: na.version }); }
+      }
+    });
+    if (goSweep) goSweep.fn(1 / 60);
+    w.clock.t += 1;
+    C.collapse.update(0.05);
+  }
+  eq(C.gpuOnlyStats.reads, goReads0, "collapse cut/fall/settle caused ZERO GPU readback stalls");
+
+  // Direct mergeKept check: mixed rotation + quantized Int8 normals + Uint8 colors -> normalized merged mesh + post-merge gpuOnly
+  const testGrp = new T.Group();
+  w.scene.add(testGrp);
+  function makeQuantChild(rx, rz, ry) {
+    const g = new T.BoxGeometry(1, 1, 1);
+    const n = g.attributes.position.count;
+    const qn = new Int8Array(n * 3), qc = new Uint8Array(n * 3).fill(180);
+    // +Y normal (0, 127, 0) for every vertex so rotation.z = PI/2 yields (-1, 0, 0)
+    for (let i = 0; i < n; i++) { qn[i * 3] = 0; qn[i * 3 + 1] = 127; qn[i * 3 + 2] = 0; }
+    g.setAttribute("normal", new T.BufferAttribute(qn, 3, true));
+    g.setAttribute("color", new T.BufferAttribute(qc, 3, true));
+    const m = new T.Mesh(g, matN);
+    m.rotation.set(rx, ry, rz);
+    return m;
+  }
+  const ch1 = makeQuantChild(0, Math.PI / 2, 0);
+  const ch2 = makeQuantChild(0, Math.PI / 2, 0);
+  ch2.position.set(2, 0, 0);
+  testGrp.add(ch1, ch2);
+  C.collapse._mergeKept(testGrp);
+  let mergedCount = 0, badNrm = 0, badCol = 0, missingGO = 0, badDir = 0;
+  testGrp.traverse((o) => {
+    if (o.isMesh && o.userData && o.userData.debrisMerged) {
+      mergedCount++;
+      const A = o.geometry.attributes;
+      if (!(A.normal && A.normal.normalized === true && A.normal._cbzArr instanceof Int8Array)) badNrm++;
+      if (!(A.color && A.color.normalized === true && A.color._cbzArr instanceof Uint8Array)) badCol++;
+      if (!(A.normal && A.normal._cbzGO === true)) missingGO++;
+      const na = A.normal && A.normal._cbzArr;
+      if (na) {
+        const nx = na[0] / 127, ny = na[1] / 127, nz = na[2] / 127;
+        const len = Math.hypot(nx, ny, nz);
+        if (Math.abs(len - 1) > 0.05 || nx > -0.9) badDir++;
+      } else badDir++;
+    }
+  });
+  eq(C.gpuOnlyStats.reads, goReads0, "mergeKept caused ZERO GPU readback stalls");
+  ok(mergedCount === 1 && badNrm === 0 && badCol === 0 && missingGO === 0 && badDir === 0,
+    "mergeKept produces rotated unit Int8 normals, Uint8 colors & post-merge gpuOnly (" + mergedCount + " merged)");
+}
+
+/* ---- 12. vehicles.js wakeSlice caps _deferred/_shed to 1/frame on phone -- */
+console.log("-- 12. vehicles.js wakeSlice 1/frame cap on phone");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.ctx.URLSearchParams = URLSearchParams;
+  w.C.vehicleModeOn = () => true;
+  const ctx2dMock = () => new Proxy({}, {
+    get: (t, k) => {
+      if (k === "getImageData" || k === "createImageData") return (x, y, ww, hh) => ({ data: new Uint8ClampedArray((ww || 1) * (hh || 1) * 4), width: ww, height: hh });
+      if (k === "createLinearGradient" || k === "createRadialGradient" || k === "createPattern") return () => ({ addColorStop() {} });
+      if (k === "measureText") return () => ({ width: 8 });
+      return (...a) => {};
+    },
+    set: (t, k, v) => { t[k] = v; return true; },
+  });
+  w.ctx.document.createElement = () => ({ tagName: "CANVAS", width: 64, height: 64, style: {}, getContext: ctx2dMock, toDataURL: () => "" });
+  w.C.cityRoadY = () => 0;
+  w.C.boxGeom = (bw, bh, bd) => new w.T.BoxGeometry(bw, bh, bd);
+  for (const f of ["src/systems/spatialgrid.js", "src/world/materials.js", "src/world/carfx.js", "src/city/carlamps.js", "src/city/carparts.js",
+    "src/city/carbody.js", "src/city/carwheels.js", "src/city/carseats.js", "src/city/playercars.js", "src/city/carlod.js", "src/city/vehicles.js"]) {
+    w.run(f);
+  }
+  const { C } = w;
+  w.player.pos.set(1000, 0, 0);
+  w.C.camera.position.set(1000, 2, 0);
+  for (let i = 0; i < 6; i++) {
+    const car = C.cityMakeCar({ model: { name: "sedan", style: "sedan", color: 0x336699, s: 1 }, x: i * 4, z: 0, ai: false });
+    if (car) car._shed = true;
+  }
+  const vehTick = w.ups.find((u) => Math.abs(u.order - 37) < 1e-4);
+  for (let i = 0; i < 8; i++) vehTick.fn(1 / 60);
+  w.player.pos.set(0, 0, 0);
+  w.C.camera.position.set(0, 2, 0);
+  vehTick.fn(1 / 60);
+  const builtNow = (C.cityCars || []).filter((c) => !c._deferred && !c._shed).length;
+  ok(builtNow <= 1, "wakeSlice materialized at most 1 deferred/shed car in 1 teleport frame (built=" + builtNow + ")");
+}
+
+/* ---- 13. aircraftimpact.js CBZ.impact.later(name, fn) order ------------- */
+console.log("-- 13. aircraftimpact.js CBZ.impact.later(name, fn) argument order");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.run("src/systems/impactbus.js");
+  w.C.cityExplosion = () => {};
+  w.C.cityAirstrikeExplosion = () => {};
+  w.C.CONFIG.AIR_IMPACT_DEFORM = true;
+  let deformRan = 0;
+  w.C.cityAircraftImpactDeform = () => { deformRan++; };
+  w.run("src/city/aircraftimpact.js");
+  const { C, T } = w;
+  const g = new T.Group();
+  const res = C.cityAircraftStrike(
+    { kind: "plane", group: g, pos: new T.Vector3(0, 15, 0), vx: 0, vy: -5, vz: 60, heading: 0, airClass: "jet" },
+    { x: 0, y: 15, z: 0, nx: 0, nz: -1, building: true, collider: { minX: -5, maxX: 5, minZ: -5, maxZ: 5, y0: 0, y1: 30 } },
+    { group: g, vx: 0, vy: -5, vz: 60, speed: 60, heading: 0, byPlayer: true, heli: false, entryDrawn: false }
+  );
+  ok(!!res && res.strike === true, "cityAircraftStrike processed crash strike");
+  eq(deformRan, 0, "air.deform deferred on strike frame instead of running synchronously");
+  ok(C.impact.work.queued >= 2, "cityAircraftStrike queued deferred cleanup via impact.later(name, fn) (queued=" + C.impact.work.queued + ")");
+  const impTick = w.ups.find((u) => Math.abs(u.order - 34.4) < 1e-4);
+  for (let i = 0; i < 6; i++) impTick.fn(1 / 60);
+  eq(deformRan, 1, "deferred air.deform callback executed cleanly on laterDrain");
+  eq(C.impact.work.pending, 0, "all aircraftimpact deferred jobs drained cleanly with 0 TypeErrors");
+}
+
+/* ---- 14. core/loop.js phone ambient stagger & dt banking -------------- */
+console.log("-- 14. core/loop.js phone ambient stagger & dt banking");
+{
+  function runLoopTest(deviceClass, driving) {
+    const ctx = vm.createContext({
+      console, Math, Date, JSON, Object, Array, Number, String, Set, Map, WeakMap,
+      Float32Array, Uint8Array, performance: { now: () => 1000 },
+      requestAnimationFrame: () => {}, setTimeout, clearTimeout,
+      location: { search: "" }, addEventListener() {}, removeEventListener() {},
+      document: { getElementById: () => null },
+    });
+    ctx.window = ctx; ctx.self = ctx;
+    let aHits = 0, bHits = 0, cHits = 0, aDt = 0, bDt = 0;
+    ctx.CBZ = {
+      deviceClass,
+      CONFIG: { RENDER_FRAMES: false },
+      game: { mode: "city", state: "playing", elapsed: 0 },
+      player: { driving: !!driving, _aircraft: null },
+      el: { timer: { textContent: "" } },
+      updaters: [
+        { order: 10, seq: 1, source: "src/city/occupy.js:1", fn: (d) => { aHits++; aDt += d; } },
+        { order: 11, seq: 2, source: "src/city/interactions.js:1", fn: (d) => { bHits++; bDt += d; } },
+        { order: 12, seq: 3, source: "src/systems/physics.js:1", fn: () => { cHits++; } },
+      ],
+      always: [],
+      fmtTime: () => "0:00",
+      sampleFPS() {},
+    };
+    script("src/core/loop.js").runInContext(ctx);
+    for (let i = 0; i < 6; i++) ctx.CBZ.stepSim(1 / 60);
+    return { aHits, bHits, cHits, aDt, bDt };
+  }
+  const foot = runLoopTest("phone", false);
+  eq(foot.aHits, 2, "phone on-foot staggers Tier-A ambient module to 2/6 frames");
+  eq(foot.bHits, 6, "phone on-foot keeps Tier-B interactive module at 6/6 frames");
+  eq(foot.cHits, 6, "phone on-foot never staggers physics.js");
+  ok(Math.abs(foot.aDt - 0.1) < 0.02, "Tier-A banked dt sums across skipped frames (" + foot.aDt.toFixed(4) + ")");
+
+  const drv = runLoopTest("phone", true);
+  eq(drv.aHits, 2, "phone driving staggers Tier-A ambient module to 2/6 frames");
+  eq(drv.bHits, 2, "phone driving staggers Tier-B module to 2/6 frames");
+  eq(drv.cHits, 6, "phone driving never staggers physics.js");
+
+  const desk = runLoopTest("desktop", true);
+  eq(desk.aHits, 6, "desktop runs Tier-A at 6/6 frames");
+  eq(desk.bHits, 6, "desktop runs Tier-B at 6/6 frames");
+}
+
+/* ---- 15. core/citystream.js phone keepR & FREE_DIST -------------------- */
+console.log("-- 15. core/citystream.js tightened phone keepR & FREE_DIST");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.run("src/core/slice.js");
+  w.run("src/core/citystream.js");
+  w.C.streamBegin(0, 0);
+  const kr = w.C.slice.keepR();
+  ok(kr <= 430, "phone keepR tightened to <= 430m at street detail (" + kr + "m)");
+  w.C.sliceAt({ minX: 1990, maxX: 2010, minZ: -10, maxZ: 10 }, () => {
+    const g = new w.T.Group(); g.position.set(2000, 0, 0);
+    g.add(new w.T.Mesh(new w.T.BoxGeometry(1, 1, 1), w.C.cmat(0xaaaaaa)));
+    w.arenaRoot.add(g);
+  }, { name: "free-test" });
+  const job = w.C.streamJobs[0];
+  const tick = w.ups.find((u) => Math.abs(u.order - 0.05) < 1e-4);
+  w.player.pos.set(2000, 0, 0);
+  for (let i = 0; i < 10 && job.state !== "built"; i++) { w.clock.t += 200; tick.fn(0.2); }
+  eq(job.state, "built", "job built near player");
+  w.player.pos.set(2010 + kr + 200, 0, 0);
+  for (let i = 0; i < 15; i++) { w.clock.t += 200; tick.fn(0.2); }
+  eq(job.state, "queued", "phone frees parked job by keepR + 200 (FREE_DIST=150)");
+}
+
 console.log("\nSUMMARY: " + (fails === 0 ? "ALL PASSED" : fails + " FAILED"));
 process.exit(fails ? 1 : 0);

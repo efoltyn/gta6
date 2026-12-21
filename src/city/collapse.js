@@ -426,9 +426,9 @@
   const BAY_TARGET = PHONE ? 5.5 : 3.4;                // m: one structural bay (never finer than the building's own)
   const MAX_BAYS = PHONE ? 5 : 12;                     // per axis
   const BANDS = PHONE ? 6 : 10;                        // standing draw bands (storey groups)
-  const SLICE_MS = PHONE ? 3 : 6;                      // cutting budget per frame
-  const CUT_STEP = PHONE ? 511 : 1023;                 // triangles between yields (a slice must fit a phone frame)
-  const GATHER_STEP = PHONE ? 120 : 300;               // meshes / instances read between yields
+  const SLICE_MS = PHONE ? 2 : 6;                      // cutting budget per frame
+  const CUT_STEP = PHONE ? 127 : 1023;                 // triangles between yields (a slice must fit a phone frame)
+  const GATHER_STEP = PHONE ? 40 : 300;                // meshes / instances read between yields
   const MAX_PARTS = PHONE ? 8 : 14;                    // level groups a falling cluster is drawn in
   const ST = 11;                                       // floats per vertex: pos3 nrm3 uv2 col3
   const BAND = 0.9;                                    // m inside a face plane that is that face's wall
@@ -546,8 +546,8 @@
   /* THE BUDGET: what every standing cut building holds in arrays (its bands
      and their pristine copy; the GPU holds the bands again). Past it, a new
      cut keeps to the struck storey and one either side. */
-  const CUT_BUDGET = (PHONE ? 8 : TABLET ? 32 : 96) * 1048576;
-  const PHONE_MAX_STRUCTS = 8;
+  const CUT_BUDGET = (PHONE ? 6 : TABLET ? 32 : 96) * 1048576;
+  const PHONE_MAX_STRUCTS = 6;
   function packNrmI8(v, out, idx) {
     const q = Math.round(v * 127);
     out[idx] = q < -127 ? -127 : (q > 127 ? 127 : q);
@@ -1399,7 +1399,6 @@
       g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
       if (Cc) g.setAttribute("color", new THREE.BufferAttribute(Cc, 3, true));
       g.computeBoundingSphere();
-      if (PHONE && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, ["normal", "color", "uv"]);
       out.push(glassDraw(new THREE.Mesh(g, mt)));
     });
     return out;
@@ -1450,7 +1449,8 @@
         } else LR.orig = idx.array.slice(LR.ia, LR.ib);
         LR.dead = []; LR.cur = null; LR.a = LR.ia; LR.nLive = 0;
       }
-      // a normalized colour attribute (the merged meshes keep 8-bit colour)
+      // a normalized colour / normal attribute (merged meshes keep 8-bit)
+      const ns = nrm ? attrScale(nrm, nrm.array) : 1;
       const cs = col && col.normalized && !(col.array instanceof Float32Array) ? 1 / (col.array instanceof Int8Array ? 127 : col.array instanceof Uint16Array ? 65535 : col.array instanceof Int16Array ? 32767 : 255) : 1;
       for (const run of runs) {
         const mt = run[2];
@@ -1466,7 +1466,7 @@
             v[1] = e[1] * px + e[5] * py + e[9] * pz + e[13];
             v[2] = e[2] * px + e[6] * py + e[10] * pz + e[14];
             if (nrm) {
-              const a = nrm.getX(i), b = nrm.getY(i), c = nrm.getZ(i);
+              const a = nrm.getX(i) * ns, b = nrm.getY(i) * ns, c = nrm.getZ(i) * ns;
               v[3] = q[0] * a + q[3] * b + q[6] * c; v[4] = q[1] * a + q[4] * b + q[7] * c; v[5] = q[2] * a + q[5] * b + q[8] * c;
             } else { v[3] = 0; v[4] = 1; v[5] = 0; }
             if (uv) { v[6] = uv.getX(i); v[7] = uv.getY(i); } else { v[6] = 0; v[7] = 0; }
@@ -2155,7 +2155,6 @@
       g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
       if (Cc) g.setAttribute("color", new THREE.BufferAttribute(Cc, 3, true));
       g.computeBoundingSphere();
-      if (PHONE && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, ["normal", "color", "uv"]);
       out.push(new THREE.Mesh(g, mt));
     });
     // the glass of a piece outside the region was never cut: it is still
@@ -2902,7 +2901,7 @@
      tower's storeys crushed in one tick) is worked off the front as dust and
      grit, so no chunk waits seconds to break. */
   const workHi = [], work = [], workIdle = [];   // (idle: tidying, when nothing else waits)
-  const WORK_MS = PHONE ? 2 : TABLET ? 4 : 6;
+  const WORK_MS = PHONE ? 1.5 : TABLET ? 4 : 6;
   const BACKLOG = PHONE ? 16 : TABLET ? 28 : 48;
   function runWork(budget) {
     const t0 = performance.now();
@@ -4146,7 +4145,7 @@
       done = true;
       let nv = 0, vc = false;
       for (const ms of L) { nv += ms.geometry.attributes.position.count; if (ms.geometry.attributes.color) vc = true; }
-      const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2), Cc = vc ? new Float32Array(nv * 3) : null;
+      const P = new Float32Array(nv * 3), N = new Int8Array(nv * 3), U = new Float32Array(nv * 2), Cc = vc ? new Uint8Array(nv * 3) : null;
       let o = 0;
       for (const ms of L) {
         ms.updateMatrix();
@@ -4154,17 +4153,23 @@
         n3.getNormalMatrix(ms.matrix);
         const q = n3.elements;
         const pa = A.position.array, na = A.normal.array, ua = A.uv.array, ca = A.color ? A.color.array : null;
+        const nsA = attrScale(A.normal, na), csA = ca ? attrScale(A.color, ca) : 1;
         for (let i = 0; i < A.position.count; i++, o++) {
           const x = pa[i * 3], y = pa[i * 3 + 1], z = pa[i * 3 + 2];
           P[o * 3] = e[0] * x + e[4] * y + e[8] * z + e[12];
           P[o * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
           P[o * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
-          const a = na[i * 3], b2 = na[i * 3 + 1], c = na[i * 3 + 2];
-          N[o * 3] = q[0] * a + q[3] * b2 + q[6] * c; N[o * 3 + 1] = q[1] * a + q[4] * b2 + q[7] * c; N[o * 3 + 2] = q[2] * a + q[5] * b2 + q[8] * c;
+          const a = na[i * 3] * nsA, b2 = na[i * 3 + 1] * nsA, c = na[i * 3 + 2] * nsA;
+          let nx = q[0] * a + q[3] * b2 + q[6] * c;
+          let ny = q[1] * a + q[4] * b2 + q[7] * c;
+          let nz = q[2] * a + q[5] * b2 + q[8] * c;
+          const nl = Math.hypot(nx, ny, nz);
+          if (nl > 1e-6) { nx /= nl; ny /= nl; nz /= nl; }
+          packNrmI8(nx, N, o * 3); packNrmI8(ny, N, o * 3 + 1); packNrmI8(nz, N, o * 3 + 2);
           U[o * 2] = ua[i * 2]; U[o * 2 + 1] = ua[i * 2 + 1];
           if (Cc) {
-            if (ca) { Cc[o * 3] = ca[i * 3]; Cc[o * 3 + 1] = ca[i * 3 + 1]; Cc[o * 3 + 2] = ca[i * 3 + 2]; }
-            else { Cc[o * 3] = 1; Cc[o * 3 + 1] = 1; Cc[o * 3 + 2] = 1; }
+            if (ca) { packColU8(ca[i * 3] * csA, Cc, o * 3); packColU8(ca[i * 3 + 1] * csA, Cc, o * 3 + 1); packColU8(ca[i * 3 + 2] * csA, Cc, o * 3 + 2); }
+            else { Cc[o * 3] = 255; Cc[o * 3 + 1] = 255; Cc[o * 3 + 2] = 255; }
           }
         }
         g.remove(ms);
@@ -4172,10 +4177,11 @@
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.BufferAttribute(P, 3));
-      geo.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+      geo.setAttribute("normal", new THREE.BufferAttribute(N, 3, true));
       geo.setAttribute("uv", new THREE.BufferAttribute(U, 2));
-      if (Cc) geo.setAttribute("color", new THREE.BufferAttribute(Cc, 3));
+      if (Cc) geo.setAttribute("color", new THREE.BufferAttribute(Cc, 3, true));
       geo.computeBoundingSphere();
+      if (PHONE && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal", "color", "uv"]);
       const m = new THREE.Mesh(geo, mt);
       m.matrixAutoUpdate = false;
       m.userData.debrisRubble = true; m.userData.debrisMerged = true;
@@ -4186,6 +4192,7 @@
     g.updateMatrixWorld(true);
     if (done) workIdle.push(function () { mergeKept(g); });
   }
+  C._mergeKept = mergeKept;
   function footprint(S, B) {
     const F = S.stats.foot, a = B.aabb;
     if (!a) return;
@@ -4442,9 +4449,9 @@
     owners.add(S.key);
     byGroup.set(D.grp, S);
     structs.push(S);
-    if (PHONE && (structs.length > PHONE_MAX_STRUCTS || C.liveBytes() > 24 * 1048576)) {
+    if (PHONE && (structs.length > PHONE_MAX_STRUCTS || C.liveBytes() > 14 * 1048576)) {
       const cam = CBZ.camera && CBZ.camera.position;
-      while (structs.length > PHONE_MAX_STRUCTS || (structs.length > 2 && C.liveBytes() > 24 * 1048576)) {
+      while (structs.length > PHONE_MAX_STRUCTS || (structs.length > 2 && C.liveBytes() > 14 * 1048576)) {
         let best = null, bestRestore = false, bestScore = -Infinity;
         for (let i = 0; i < structs.length; i++) {
           const v = structs[i];

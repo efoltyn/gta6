@@ -109,8 +109,8 @@
   const _MOB_METRO = !!CBZ.isMobileDevice;
   const _PHONE_METRO = CBZ.deviceClass === "phone";
   // streaming radii (metres from the camera to a tile's rect)
-  const BUILD_R = _PHONE_METRO ? 560 : (_MOB_METRO ? 1500 : 2200), DROP_R = _PHONE_METRO ? 800 : (_MOB_METRO ? 2600 : 3400);          // on the ground
-  const BUILD_R_AIR = _PHONE_METRO ? 850 : 2800, DROP_R_AIR = _PHONE_METRO ? 1200 : 4200;  // above ~120 m
+  const BUILD_R = _PHONE_METRO ? 400 : (_MOB_METRO ? 1500 : 2200), DROP_R = _PHONE_METRO ? 560 : (_MOB_METRO ? 2600 : 3400);          // on the ground
+  const BUILD_R_AIR = _PHONE_METRO ? 650 : 2800, DROP_R_AIR = _PHONE_METRO ? 850 : 4200;  // above ~120 m
   // the city's haze completes where the ground's does: fog.far / its scale
   // (metro_fabric.js FOG_SCALE == metro_ground.js's 0.10). Capped so the far
   // plane never runs past what depth precision can order.
@@ -1288,9 +1288,9 @@
     // Scale near street-level tile build radius with altitude: above 260 m the
     // player sees the real far HLOD skylines out to 14 km with zero need to churn
     // street curbs/sidewalks/colliders below fighter-jet wings.
-    const airBR = alt > (_PHONE_METRO ? 200 : 260) ? 0 : (_PHONE_METRO ? 750 : 1200);
-    const BR = air ? airBR : Math.min(BUILD_R, _PHONE_METRO ? (SEE + 60) : (_MOB_METRO ? (SEE + 200) : Math.min(BUILD_R, SEE + 450)));
-    const DR = _PHONE_METRO ? Math.max(BR + 220, air ? (alt > 300 ? 950 : DROP_R_AIR) : DROP_R) : Math.max(BR + 600, air ? (alt > 450 ? 1400 : 2200) : DROP_R);
+    const airBR = alt > (_PHONE_METRO ? 160 : 260) ? 0 : (_PHONE_METRO ? 500 : 1200);
+    const BR = air ? airBR : Math.min(BUILD_R, _PHONE_METRO ? (SEE + 40) : (_MOB_METRO ? (SEE + 200) : Math.min(BUILD_R, SEE + 450)));
+    const DR = _PHONE_METRO ? Math.max(BR + 160, air ? (alt > 240 ? 750 : DROP_R_AIR) : DROP_R) : Math.max(BR + 600, air ? (alt > 450 ? 1400 : 2200) : DROP_R);
     _showR = Math.max(400, BR + 150);
     SWAP_U.value = _showR;
     _viewR = Math.min(VIEW_MAX, fogFar / HAZE_SCALE);

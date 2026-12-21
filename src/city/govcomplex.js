@@ -8131,6 +8131,8 @@
       // parsed after us, the build-time registration was a no-op and the vault
       // would have no verb for the rest of the session.
       if (SR.length && !srZoned) registerStrongroomZone();
+      const mobAir = !!(CBZ.isMobileDevice && P && (P._aircraft || (P.pos && P.pos.y > 40)));
+      let staffedThisTick = 0;
       for (let i = 0; i < SITES.length; i++) {
         const s = SITES[i];
         if (!s.rect) continue;
@@ -8183,7 +8185,13 @@
         //     body that was swept, never one that was shot.
         if (s.actor && s.actor.dead) { s.actor = null; s.power = null; s.seated = false; continue; }
         if (s.actor && roster.indexOf(s.actor) < 0) { s.actor = null; s.power = null; s.seated = false; }
-        if (!s.actor && city && !CBZ.citySpawnDraining) { staffSite(city, s); continue; }
+        if (!s.actor && city && !CBZ.citySpawnDraining) {
+          if (!mobAir && (!CBZ.isMobileDevice || staffedThisTick < 1)) {
+            staffSite(city, s);
+            staffedThisTick++;
+          }
+          continue;
+        }
         if (!s.actor) continue;
         // (b) SUCCESSION. Re-read the live ledger; if the seat changed hands
         //     the body's sid follows it and the whole officialdom verb set
@@ -8192,7 +8200,7 @@
         // (c) the floor ladder, on approach. Deferred because occupy.js has a
         //     citywide body budget and nine seats at boot would spend most of
         //     it on buildings nobody is standing in.
-        if (!s.seated && s.lot && P && P.pos) {
+        if (!s.seated && !mobAir && s.lot && P && P.pos) {
           const d = Math.hypot(P.pos.x - s.cx, P.pos.z - s.cz);
           if (d < (CFG.GOV_COMPLEX_SEAT_NEAR | 0)) declarePrincipal(s, true);
         }

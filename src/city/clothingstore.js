@@ -1294,8 +1294,9 @@
     }
   }
   const PHONE = CBZ.deviceClass === "phone";
-  const DRESS_R = PHONE ? 30 : 80;     // past the window's 26 m read, with room to build it unseen
-  const UNDRESS_R = PHONE ? 45 : 0;    // phone: release 6.4 MB racks after leaving the high street
+  const DRESS_R = PHONE ? 18 : 80;     // past the window's 26 m read, with room to build it unseen
+  const UNDRESS_R = PHONE ? 32 : 0;    // phone: release 6.4 MB racks after leaving the high street
+  let _lastPX = NaN, _lastPZ = NaN, _teleCool = 0;
   function dress(S) {
     if (!S.built || S.dressed || isHostDown(S.lot, S.lot && S.lot.building)) return;
     S.dressed = true;
@@ -1347,6 +1348,14 @@
     if (!STORES.length) return;
     wireFixtures();
     const P = CBZ.player;
+    if (PHONE && P && P.pos) {
+      if (isFinite(_lastPX)) {
+        const pdx = P.pos.x - _lastPX, pdz = P.pos.z - _lastPZ;
+        if (pdx * pdx + pdz * pdz > 40 * 40) _teleCool = 12;
+        else if (_teleCool > 0) _teleCool--;
+      }
+      _lastPX = P.pos.x; _lastPZ = P.pos.z;
+    }
     for (let si = STORES.length - 1; si >= 0; si--) {
       const S = STORES[si];
       const down = isHostDown(S.lot, S.lot && S.lot.building);
@@ -1363,7 +1372,7 @@
       }
       const dx = P.pos.x - S.cx, dz = P.pos.z - S.cz;
       const d2 = dx * dx + dz * dz;
-      const skipDress = !!(P._aircraft || P.driving || P.pos.y > 25);
+      const skipDress = !!(P._aircraft || P.driving || P.pos.y > 25 || (PHONE && (_teleCool > 0 || (CBZ.cityArmorActive && CBZ.cityArmorActive()) || Math.abs((P.pos.y || 0) - ((S.cs && S.cs.ff) || 0)) > 8)));
       if (!S.dressed && !skipDress && d2 < DRESS_R * DRESS_R && (CBZ.storeFixtureKit && CBZ.cityComposableSpec && econ())) dress(S);
       else if (UNDRESS_R && S.dressed && d2 > UNDRESS_R * UNDRESS_R && HELD.store !== S) undress(S);
       // The racks may ONLY render when the player is actually INSIDE the store

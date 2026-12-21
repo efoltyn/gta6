@@ -1398,7 +1398,7 @@
      drainDeadline/drainOverBudget state — one budget mechanism in this file,
      not two. 0 or negative = the pre-2026-08-03 unbudgeted behaviour, order
      included. */
-  if (CBZ.CONFIG.WAVE_DRAIN_BUDGET_MS == null) CBZ.CONFIG.WAVE_DRAIN_BUDGET_MS = 5;
+  if (CBZ.CONFIG.WAVE_DRAIN_BUDGET_MS == null) CBZ.CONFIG.WAVE_DRAIN_BUDGET_MS = CBZ.isMobileDevice ? 2.0 : 5;
   // performance.now with a Date.now fallback — headless VM harnesses
   // (tools/test-nuke-freeze-node.mjs) don't inject `performance`.
   const drainNow = (typeof performance !== "undefined" && performance.now)
@@ -1575,7 +1575,7 @@
 
   function drainWaveCars(w) {
     if (!w.carQueue || w.carHead >= w.carQueue.length) return;
-    let budget = 24;                                   // the established per-frame ceiling
+    let budget = CBZ.isMobileDevice ? 4 : 24;          // the established per-frame ceiling
     while (budget-- > 0 && w.carHead < w.carQueue.length) {
       // Over budget: stop where we are. w.carHead is the cursor, so next frame
       // resumes at the same car and the queue keeps every admitted vehicle.
@@ -2304,15 +2304,27 @@
     // fireball itself used.
     wrapCarBlast("cityExplosion", 6);
     wrapCarBlast("cityAirstrikeExplosion", 12);
-    // the cars the last blasts left waiting (see billCar); another world's cars are not billed here
-    if (billQ.length || billLate.length) { if (!CBZ.game || CBZ.game.mode === "city") billDrain(); else billForget(); }
-    // the work the last blasts left for later frames (see CBZ.impact.later)
-    if (laterQ.length) { if (!CBZ.game || CBZ.game.mode === "city") laterDrain(); else laterForget(); }
-    if (!waves.length && !nuclearFields.length && !rumble) return;
-    const d = dt > 0.25 ? 0.25 : dt;      // spike-cap: a stalled frame must not teleport the front
-    stepWaves(d);
-    stepNuclearFields(d);
-    stepRumble(d);
+    const tBus0 = CBZ.isMobileDevice ? drainNow() : 0;
+    const busOver = function () { return !!(tBus0 && drainNow() - tBus0 >= 4.0); };
+    const waveFirst = !!(tBus0 && (frameNo & 1));
+    if (!waveFirst) {
+      // the cars the last blasts left waiting (see billCar); another world's cars are not billed here
+      if (billQ.length || billLate.length) { if (!CBZ.game || CBZ.game.mode === "city") billDrain(); else billForget(); }
+      // the work the last blasts left for later frames (see CBZ.impact.later)
+      if (laterQ.length && !busOver()) { if (!CBZ.game || CBZ.game.mode === "city") laterDrain(); else laterForget(); }
+    }
+    if (waves.length || nuclearFields.length || rumble) {
+      const d = dt > 0.25 ? 0.25 : dt;      // spike-cap: a stalled frame must not teleport the front
+      if (waveFirst || !busOver()) {
+        stepWaves(d);
+        if (!busOver() || waveFirst) stepNuclearFields(d);
+      }
+      stepRumble(d);
+    }
+    if (waveFirst) {
+      if (!busOver() && (billQ.length || billLate.length)) { if (!CBZ.game || CBZ.game.mode === "city") billDrain(); else billForget(); }
+      if (!busOver() && laterQ.length) { if (!CBZ.game || CBZ.game.mode === "city") laterDrain(); else laterForget(); }
+    }
   });
 
   /* ============================================================

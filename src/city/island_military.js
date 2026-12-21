@@ -762,7 +762,7 @@
     }
     if (FORT_INTERIORS.length) {
       const PL0 = CBZ.player;
-      if (PL0 && PL0.pos && Math.hypot(PL0.pos.x - CEN_X, PL0.pos.z - CEN_Z) < 220) {
+      if (PL0 && PL0.pos && !PL0._aircraft && (PL0.pos.y || 0) < 30 && Math.hypot(PL0.pos.x - CEN_X, PL0.pos.z - CEN_Z) < 220) {
         const fn = FORT_INTERIORS.shift();
         if (typeof fn === "function") { try { fn(); } catch (e) {} }
       }

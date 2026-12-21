@@ -314,7 +314,7 @@
   }
 
   function findSolidSpot(root, b, f, key) {
-    const tris = facadeTris(root, f, b);
+    const tris = CBZ.deviceClass === "phone" ? null : facadeTris(root, f, b);
     const side = (hash(key) & 1) ? 1 : -1;
     const scales = [1.0, 0.74, 0.56];
     const door = b && b.door;
@@ -443,6 +443,7 @@
     const P = CBZ.player;
     if (!P || !P.pos) return;
     if (P._aircraft || (P.driving && P._vehicle && Math.hypot(P._vehicle.vx || 0, P._vehicle.vz || 0) > 15)) return;
+    if (CBZ.deviceClass === "phone" && (P.driving || (P.pos.y || 0) > 25)) return;
     const moved = Math.hypot(P.pos.x - lastX, P.pos.z - lastZ) > 8;
     if (!dirty && !moved && t > 0) return;
     if (!dirty && !moved) { t = 2; refresh(); return; }

@@ -953,14 +953,19 @@
     // aircraft. Feature-detected: if crashdeform is absent (or headless with a
     // stub renderer) the whole beat silently skips.
     if (CBZ.CONFIG.AIR_IMPACT_DEFORM && CBZ.cityAircraftImpactDeform) {
-      try {
-        CBZ.cityAircraftImpactDeform(s.obj, { x: x, y: y, z: z },
-          { x: dx, y: Math.max(-1, Math.min(1, s.vy / Math.max(1, v))), z: dz },
-          Math.min(60, v), {
-            dims: s.dims, cls: s.cls, scale: scale, building: building,
-            byPlayer: s.byPlayer, group: grp,
-          });
-      } catch (e) {}
+      const defObj = s.obj, defX = x, defY = y, defZ = z;
+      const defDx = dx, defDy = Math.max(-1, Math.min(1, s.vy / Math.max(1, v))), defDz = dz;
+      const defV = Math.min(60, v), defDims = s.dims, defCls = s.cls, defScale = scale;
+      const defBld = building, defBy = s.byPlayer, defGrp = grp;
+      const runDeform = function () {
+        try {
+          CBZ.cityAircraftImpactDeform(defObj, { x: defX, y: defY, z: defZ },
+            { x: defDx, y: defDy, z: defDz }, defV,
+            { dims: defDims, cls: defCls, scale: defScale, building: defBld, byPlayer: defBy, group: defGrp });
+        } catch (e) {}
+      };
+      if (CBZ.isMobileDevice && CBZ.impact && CBZ.impact.later) CBZ.impact.later("air.deform", runDeform);
+      else runDeform();
     }
 
     // THE AIRFRAME COMES APART IN THE BUILDING. What the deformation left of
@@ -970,9 +975,9 @@
     // whole hull hanging off a tower was the "toy plane" read.
     if (strike && building && grp) {
       if (CBZ.isMobileDevice && CBZ.impact && CBZ.impact.later) {
-        CBZ.impact.later(function () {
+        CBZ.impact.later("air.breakUp", function () {
           try { breakUp(s, grp, dx, dz, vImp); } catch (e) {}
-        }, "air.breakUp");
+        });
       } else {
         const tU = performance.now();
         try { breakUp(s, grp, dx, dz, vImp); } catch (e) {}
@@ -1146,7 +1151,7 @@
       const p = { x: x + dx * q[0] + rx * q[1], y: y - (q[1] ? 0.3 : 0), z: z + dz * q[0] + rz * q[1] };
       if (deferLater && i > 0) {
         const rad = q[2], eShare = E * q[3];
-        CBZ.impact.later(function () { try { CBZ.collapse.damage(bld, p, rad, eShare, dir); } catch (e) {} }, "air.carve");
+        CBZ.impact.later("air.carve", function () { try { CBZ.collapse.damage(bld, p, rad, eShare, dir); } catch (e) {} });
       } else {
         try { if (CBZ.collapse.damage(bld, p, q[2], E * q[3], dir)) carved++; } catch (e) {}
       }
@@ -1203,7 +1208,7 @@
         const exX = x + dx * (through + 3), exY = y + 2, exZ = z + dz * (through + 3);
         const exR = R * 0.45, exP = Math.min(2.6, 1 + R / 22), exBy = s.byPlayer;
         if (CBZ.isMobileDevice && CBZ.impact && CBZ.impact.later) {
-          CBZ.impact.later(function () { try { fuelBall(exX, exY, exZ, exR, exP, exBy); } catch (e) {} }, "air.fuelExit");
+          CBZ.impact.later("air.fuelExit", function () { try { fuelBall(exX, exY, exZ, exR, exP, exBy); } catch (e) {} });
         } else {
           fuelBall(exX, exY, exZ, exR, exP, exBy);
         }

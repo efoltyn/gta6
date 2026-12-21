@@ -11,9 +11,19 @@
   // sequence (config.js) — the same result as the stable sort by order this
   // always was, because every list is appended in sequence order.
   const bySeq = (a, b) => (a.order - b.order) || ((a.seq || 0) - (b.seq || 0));
+  const PHONE_STAG_ALWAYS_RE = /^src\/(?:systems\/(?:animal_body|humancontact|reactions|water_wake|water_impact)|city\/(?:occupy|traffic|vips|millionaires|sea_craft|brain_city|streetlife|props|gangs|kinship|garrison|bling|bank|outfits|citystaff|morgue|medics|firedept|newsroom)|world\/wildnature|entities\/crowdstore)\.js:/;
+  const PHONE_STAG_VEH_RE = /^src\/(?:systems\/(?:verbs_strike|bodymove|grapple|bodydoors|swim)|city\/(?:interactions|boarding|vehicle_hold|blobshadows|clothingstore|turftags|fitout|govcomplex|officials|power|economy|housing|relationships|crime_witness))\.js:/;
+  function classifyStag(u) {
+    const s = (u && u.source) || "";
+    const k = PHONE_STAG_ALWAYS_RE.test(s) ? 1 : (PHONE_STAG_VEH_RE.test(s) ? 2 : 0);
+    if (u) { u._phoneStag = k; u._dtBank = u._dtBank || 0; }
+    return k;
+  }
+  let phoneStagFrame = 0;
+
   CBZ.updaters.sort(bySeq);
   CBZ.always.sort(bySeq);
-  for (const u of CBZ.updaters) u._loadSorted = true;
+  for (const u of CBZ.updaters) { u._loadSorted = true; classifyStag(u); }
   for (const a of CBZ.always) a._loadSorted = true;
 
   /* LATE PARSE-TIME WORK (core/prisonlazy.js). The prison is built when it is
@@ -57,6 +67,7 @@
       }
       if (at < 0) at = lastSorted + 1;
       e._loadSorted = true;
+      if (list === CBZ.updaters) classifyStag(e);
       list.splice(at, 0, e);
     }
     add.length = 0;
@@ -117,6 +128,30 @@
   const SNAP_TOL = 0.0012;
   if (CBZ.feelMotion === undefined) CBZ.feelMotion = true;  // default ON;
                           // honour an owner-set value (don't clobber a toggle)
+
+  function runUpdaters(ups, dt) {
+    const pStagOn = CBZ.deviceClass === "phone" && g.mode === "city" && (!CBZ.CONFIG || CBZ.CONFIG.PHONE_AMBIENT_STAGGER !== false);
+    const pVeh = pStagOn && !!(CBZ.player && (CBZ.player.driving || CBZ.player._aircraft));
+    if (pStagOn) phoneStagFrame++;
+    for (let ui = 0, un = ups.length; ui < un; ui++) {
+      const u = ups[ui];
+      let udt = dt;
+      if (pStagOn) {
+        let st = u._phoneStag;
+        if (st === undefined) st = classifyStag(u);
+        if (st === 1 || (st === 2 && pVeh)) {
+          if (((ui + phoneStagFrame) % 3) !== 0) {
+            u._dtBank = Math.min(0.15, (u._dtBank || 0) + dt);
+            continue;
+          }
+          if (u._dtBank) { udt = Math.min(0.15, dt + u._dtBank); u._dtBank = 0; }
+        } else if (u._dtBank) {
+          udt = Math.min(0.15, dt + u._dtBank); u._dtBank = 0;
+        }
+      }
+      try { u.fn(udt); } catch (err) { console.error("[updater]", err); }
+    }
+  }
 
   function loop(t) {
     if (pendingU.length || pendingA.length) settleFrameLists();
@@ -212,19 +247,13 @@
            deadline sees time reverse); what is now identical between clients is
            the INCREMENT, which is what a deadline is measured in. */
         CBZ.now += step * 1000;
-        const ups = CBZ.updaters;
-        for (let ui = 0, un = ups.length; ui < un; ui++) {
-          try { ups[ui].fn(fdt); } catch (err) { console.error("[updater]", err); }
-        }
+        runUpdaters(CBZ.updaters, fdt);
       }
       const ts0 = CBZ.fmtTime(g.elapsed);
       if (ts0 !== lastTimer) { CBZ.el.timer.textContent = ts0; lastTimer = ts0; }
     } else if (g.state === "playing") {
       g.elapsed += dt;
-      const ups = CBZ.updaters;
-      for (let ui = 0, un = ups.length; ui < un; ui++) {
-        try { ups[ui].fn(dt); } catch (err) { console.error("[updater]", err); }
-      }
+      runUpdaters(CBZ.updaters, dt);
       // write the timer only when the displayed string changes (once/second),
       // not every frame — a per-frame textContent write forces a layout.
       const ts = CBZ.fmtTime(g.elapsed);
@@ -335,9 +364,7 @@
     if (g.state === "playing") {
       g.elapsed += sdt;
       if (CBZ.fixedStep) { CBZ.fixedStep.tick++; CBZ.survNetTick = CBZ.fixedStep.tick; }
-      for (const u of CBZ.updaters) {
-        try { u.fn(sdt); } catch (err) { console.error("[updater]", err); }
-      }
+      runUpdaters(CBZ.updaters, sdt);
     }
     for (const a of CBZ.always) {
       try { a.fn(sdt); } catch (err) { console.error("[always]", err); }

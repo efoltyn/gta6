@@ -2660,7 +2660,7 @@
      live wherever they are; the budget is met only from the rest.
      CONFIG.PHONE_PED_BUDGET (phone 120, tablet 160; 0 = off; desktop off). */
   const DORM_ON = !!CBZ.isMobileDevice;
-  if (CBZ.CONFIG.PHONE_PED_BUDGET == null) CBZ.CONFIG.PHONE_PED_BUDGET = DORM_ON ? (CBZ.deviceClass === "phone" ? 120 : 160) : 0;
+  if (CBZ.CONFIG.PHONE_PED_BUDGET == null) CBZ.CONFIG.PHONE_PED_BUDGET = DORM_ON ? (CBZ.deviceClass === "phone" ? 65 : 160) : 0;
   const SLEEP_M = 190, WAKE_M = 160;
   const _dorm = [];
   CBZ.cityDormantPeds = _dorm;
@@ -2761,7 +2761,7 @@
   // margin a fast car does not cross between two frames' wake tests
   function recWakeM() { return Math.max(76, Math.sqrt(VIS_D2) * 1.6 + 4); }
   function recM() { return recWakeM() + 12; }
-  const REC_ROUTE = 6, REC_RIG_REL_T = CBZ.deviceClass === "phone" ? 5 : 15;
+  const REC_ROUTE = 6, REC_RIG_REL_T = CBZ.deviceClass === "phone" ? 2 : 15;
   const REC_CLS_AMBIENT = 1, REC_CLS_POST = 2, REC_CLS_FAR = 3;
   // the rows (struct of arrays; row k is _dorm[k])
   let rX = new Float32Array(0), rZ = rX, rYaw = rX, rSpd = rX, rWait = rX, rWake = rX, rRX = rX, rRZ = rX;
@@ -8603,7 +8603,10 @@
           // WATCH rather than glimpse. camx/camz are this frame's camera, taken
           // before anything moved.
           const bdx = p.pos.x - camx, bdz = p.pos.z - camz;
-          if (bdx * bdx + bdz * bdz < ANIM_D2) decide = true;
+          const _nearBudD2 = CBZ.deviceClass === "phone"
+            ? ((CBZ.player && CBZ.player.driving) ? 20 * 20 : 26 * 26)
+            : ANIM_D2;
+          if (bdx * bdx + bdz * bdz < _nearBudD2) decide = true;
         }
       }
       // A PROP MUST NOT OUTLIVE ITS GESTURE. The tell block at the bottom of
@@ -8794,13 +8797,17 @@
       // in two (four past 160 m) on the time he banked.
       const farHot = !quiet && d2 > Math.max(farHotD2, hideD2) && p.group.visible === false && !p.reportState &&
         !isPlayerish(p.rage) && !isPlayerish(p.mem) && !isPlayerish(p.npcTarget);
+      const _plS = CBZ.player;
+      const _alarmNearD2 = (_plS && _plS.driving) ? 20 * 20 : 26 * 26;
+      const phoneAlarmStag = CBZ.deviceClass === "phone" && !quiet && !farHot &&
+        p.alarmed > 0 && d2 > _alarmNearD2 && !p.controlled && !p.reportState &&
+        !isPlayerish(p.rage) && !isPlayerish(p.mem) && !isPlayerish(p.npcTarget);
       // FAR-BAND STAGGER — only past preVisD2 (220+ m) on desktop so no nearby
       // invisible ped ever sleeps past their off-screen pre-reveal window.
       const stagMinD2 = MOBILE_STAGGER ? VIS_D2 : preVisD2;
-      if (CBZ.CONFIG.PED_BRAIN_STAGGER && d2 > stagMinD2 && (quiet || farHot)) {
-        const _pl = CBZ.player;
-        const farD2 = (CBZ.deviceClass === "phone" && _pl && _pl.driving) ? 80 * 80 : FAR_STAGGER_D2;
-        const every = farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? 8 : 3);
+      if (CBZ.CONFIG.PED_BRAIN_STAGGER && ((d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag)) {
+        const farD2 = (CBZ.deviceClass === "phone" && _plS && _plS.driving) ? 80 * 80 : FAR_STAGGER_D2;
+        const every = phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? 8 : 3));
         if (((i + frame) % every) !== 0) { p._dtBank = (p._dtBank || 0) + dt; continue; }
         if (p._dtBank) { dt += p._dtBank; p._dtBank = 0; }
         staggerEvery = every;

@@ -10067,7 +10067,7 @@
       const dy = (c.group && c.group.position ? c.group.position.y : (c.pos.y || 0)) - cy;
       // (a shed body is built again on waking: share frame build cap on phone)
       if (c.dead || !sleepable(c) || (dx * dx + dy * dy + dz * dz < WAKE_D2 && !(highIndoorPhone && c._shed && Math.abs((c.pos.y || 0) - P.pos.y) > 25))) {
-        if (c._shed && !c.dead && sleepable(c)) {
+        if ((c._shed || c._deferred) && !c.dead && c !== (P && P._vehicle)) {
           if (builds >= maxBuilds) { _wakeCursor++; continue; }
           builds++;
         }
