@@ -301,16 +301,50 @@
     return null;
   }
 
-  // ---- area-scaled density + population upkeep --------------------------
-  // GTA keeps a FIXED-SIZE pool of vehicles around the player and recycles the
-  // ones that fall far out of view back into the streets near you — so the
-  // density you SEE stays high without ever growing the pool. We do exactly
-  // that with the existing ambient cars (zero new spawns, no vehicles.js edit):
-  //   • target a "near-density" that scales with the city's road count,
-  //   • when too few ambient cars are near the camera, take one that's driven
-  //     way off (far from player + camera) and teleport it onto a road just
-  //     out of sight ahead of you, ready to drive into frame.
-  let targetNear = 0, upkeepT = 0, lastArena = null, _farSeedT = 0;
+  /* ============================================================
+     THE TRAFFIC BUBBLE — how many cars are round you, and where new ones
+     come from and go.
+
+     OWNER, 2026-12-21 (iPhone, Frontier): "cars don't spawn in nearly
+     enough, and spawn in in view, which looks dumb — it should be not in
+     view, way way way farther from player, behind, in front, I don't care."
+     His screenshot: an empty four-lane highway.
+
+     WHAT WAS HERE. GTA's population pool: a fixed fleet, and when fewer than
+     a target were within 80 m of the camera, the farthest idle car was
+     teleported onto a road 50-120 m from the player outside a widened view
+     cone. That is the screenshot, three ways:
+       - Frontier's fleet was 16 cars (frontier/world.js) for a map ~10 km
+         across with ~40 km of highway, and the target was derived from it.
+       - 50-120 m is inside every ring a car is drawn in, so a turn of the
+         camera found a car standing where none had been; and nothing was
+         ever put AHEAD of a car doing 35 m/s (ahead is where the camera
+         looks), so on a highway every new car was behind you, slower than
+         you, and never seen at all.
+       - and it could not reach the highway anyway: the pick passed
+         spread: 90, which pins a spot to the middle 180 m of its record,
+         and Frontier's highway records are ~2 km long (roadPick then threw
+         the spot away as 120 m+ off). Unless you stood near a record's
+         middle, no car came at all.
+       - the far seeders dropped cars on any outlying road 140 m+ from the
+         camera with no view test: on a straight highway, in plain sight.
+
+     WHAT IT IS NOW. One ring, from the EYE (city/roadrules.js
+     CBZ.trafficRing): a car is only ever PUT where it is hidden
+     (CBZ.roadSpotHidden: 150 m+ off, and either past the ring a moving car
+     is drawn in — vehicles.js CBZ.carMoverD2, out in the fog — or off the
+     padded screen), and only ever TAKEN from outside the bubble where it is
+     hidden too. The population is counted in a circle round the player (the
+     whole bubble, ring.bubble, on open country; smaller in a dense grid)
+     against a target that is the open road actually inside it times a
+     per-device density, so an empty highway gets its share and a downtown
+     grid its cap. Moving fast, most cars are put AHEAD past the drawn ring:
+     they come out of the fog toward you, or you come up behind them. A
+     phone builds a moving car's body before the pools can draw it
+     (vehicles.js pumpPhoneDeferred). CBZ.trafficAudit() and
+     CBZ.trafficSpawnLog are the evidence.
+  ============================================================ */
+  let upkeepT = 0, lastArena = null, _farSeedT = 0, _kmT = 0, _km = 0, _countR = 0, target = 0, inBubble = 0;
   // ---- TIME-OF-DAY DENSITY (GTA popcycle pattern, PROCGEN.md roadmap #4) ----
   // WHY: a city that's equally busy at 3am and at rush hour doesn't read as
   // alive — real streets swell for the commute and go quiet overnight. Feature-
@@ -328,144 +362,198 @@
   }
   // the far traffic's lamps (core/lodlights.js) thin out on the same clock
   CBZ.trafficHourDensity = hourDensityMul;
+
+  /* HOW MANY, AND IN HOW BIG A CIRCLE. Cars per km of open road (a 2+2
+     highway counts its length once, a one-lane-each-way street half), up to
+     the most one device holds round the player. On open country that is
+     the whole bubble: Frontier's highway gets its share out to the fog. In a
+     dense grid the cap is reached long before the bubble's edge, so the
+     circle the population is counted in shrinks (never below the floor +
+     150 m) until the road inside it holds the cap at that density: Gang
+     City stays as packed round you as it was, an empty highway is no longer
+     empty. A phone's cap is the bodies vehicles.js may build for moving
+     traffic at once (CBZ.phoneTrafficBodies): a car past it would be a car
+     with no body. The quality governor trims the others.
+     Before this the target was a count within 80 m of the camera (a phone
+     6-40, a desktop up to 56) that no fleet could reach, so in Gang City the
+     recycle simply ran without end, and Frontier had 16 cars in all. */
+  const BUBBLE = {
+    phone:   { perKm: 8,  cap: 14, min: 5 },
+    tablet:  { perKm: 9,  cap: 30, min: 6 },
+    desktop: { perKm: 11, cap: 60, min: 8 },
+  };
+  function bubbleSpec() {
+    const b = BUBBLE[CBZ.deviceClass] || BUBBLE.desktop;
+    if (CBZ.deviceClass === "phone") return { perKm: b.perKm, cap: Math.min(b.cap, CBZ.phoneTrafficBodies || b.cap), min: b.min };
+    const q = CBZ.qualityLevel != null ? CBZ.qualityLevel : 2;
+    const qm = q <= 1 ? 0.6 : (q === 2 ? 0.8 : 1);
+    return { perKm: b.perKm, cap: Math.max(b.min, Math.round(b.cap * qm)), min: b.min };
+  }
+  // km of open road (lane-weighted) inside each of several circles round one
+  // point, in one pass: each axis-aligned record clipped to each circle.
+  // roadsNear may list a long record twice: deduped.
+  const _bRoads = [], _bSeen = new Set(), RADII = [1, 0.75, 0.55, 0.4, 0.3], _kmAt = [0, 0, 0, 0, 0];
+  function roadKmIn(A, x, z, R) {
+    const list = CBZ.roadsNear ? CBZ.roadsNear(x, z, R, _bRoads) : (A.roads || []);
+    _bSeen.clear();
+    for (let k = 0; k < RADII.length; k++) _kmAt[k] = 0;
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      if (!r || _bSeen.has(r)) continue;
+      _bSeen.add(r);
+      if (CBZ.roadOpen && !CBZ.roadOpen(r)) continue;
+      const off = r.vertical ? x - r.x : z - r.z;
+      const hl = (r.len || 0) / 2, c = r.vertical ? z - r.z : x - r.x;
+      const lw = Math.max(0.5, Math.min(1.5, lanesPerDir(r) / 2));
+      for (let k = 0; k < RADII.length; k++) {
+        const Rk = R * RADII[k];
+        if (Math.abs(off) >= Rk) break;                        // the radii only get smaller
+        const half = Math.sqrt(Rk * Rk - off * off);
+        const lo = Math.max(-hl, c - half), hi = Math.min(hl, c + half);
+        if (hi > lo) _kmAt[k] += (hi - lo) * lw / 1000;
+      }
+    }
+    return _kmAt;
+  }
+  // the counting circle and the target in it, from the road round the player
+  function measure(A, ring) {
+    const P = CBZ.player.pos, B = bubbleSpec(), hour = hourDensityMul();
+    const km = roadKmIn(A, P.x, P.z, ring.bubble);
+    const minR = ring.floor + 150;
+    let k = 0;
+    while (k < RADII.length - 1 && km[k] * B.perKm * hour > B.cap * 1.15 && ring.bubble * RADII[k + 1] >= minR) k++;
+    _countR = Math.max(minR, ring.bubble * RADII[k]);
+    _km = km[k];
+  }
   function computeTarget(A) {
     // an island town keeps most of its own small pool round you
     if (A.noGrid) return Math.max(2, Math.round(islandTarget() * 0.6));
-    // base on number of road segments (≈ block grid) — bigger grid → more cars.
-    const roads = (A.roads && A.roads.length) || 16;
-    const base = (TR().traffic != null ? TR().traffic : (CBZ.CITY && CBZ.CITY.traffic) || 66);
-    // a fraction of the whole fleet should be visibly near you at any time,
-    // scaled gently with the road count vs. a 16-segment reference city.
-    const scaled = base * Math.min(1.6, Math.max(0.7, roads / 16));
-    // quality / perf governor (CBZ.qualityLevel 0..4): weak devices keep fewer
-    // cars active near the camera so the recycle never costs frames.
-    const q = CBZ.qualityLevel != null ? CBZ.qualityLevel : 2;
-    const qmul = q <= 1 ? 0.5 : (q === 2 ? 0.74 : 0.95);
-    // 0.42 → 0.6 and the cap 40 → 56: measured on the Midtown avenue at noon,
-    // the old pool put nine cars inside a 120 m camera cone and ONE on the
-    // whole visible avenue — a street with no traffic on it. The far-car
-    // stride and the recycle radius are unchanged, so the extra cars live
-    // where you are looking and nowhere else.
-    return Math.max(6, Math.min(56, Math.round(scaled * 0.6 * qmul * hourDensityMul())));
+    const B = bubbleSpec();
+    return Math.max(B.min, Math.min(B.cap, Math.round(_km * B.perKm * hourDensityMul())));
   }
-  const NEAR2 = 80 * 80;     // "near the camera" radius²
-  const FAR2 = 150 * 150;    // "way off" radius² (past the per-car draw; pools draw it beyond)
-  // A CAR THE CAMERA CAN SEE IS NEVER MOVED (owner 2026-10-11: nothing may
-  // vanish or appear in view). 150 m is not out of sight: the instanced car
-  // pools draw traffic out to the fog, so a recycled car used to blink out
-  // mid-avenue. core/sight.js answers "could the camera see it" (inside the
-  // eye's reach and on a padded screen).
-  function seen(c) { return !!(CBZ.sightCanSee && CBZ.sightCanSee(c.pos.x, (c.pos.y || 0) + 1, c.pos.z, 3)); }
-  function countNear() {
-    const cam = CBZ.camera.position;
-    let near = 0;
+
+  // a car the camera could see is never moved: the ring's own test, at the car
+  function hiddenCar(c, ring) { return CBZ.roadSpotHidden ? CBZ.roadSpotHidden(c.pos.x, c.pos.z, ring) : true; }
+  // healthy, idle street traffic that may be relocated
+  function takeable(c) {
+    if (!c.ai || c.dead || c.owned || c.player || !c.road || c._patrolCar || !here(c)) return false;   // never yank a police patrol cruiser
+    if (c.abandoned || c.wreckT > 0 || c.turning || c.npcDriver || c.pullover || c.roadRageTarget || c._routeDrive || c._driveby || (c._rageT || 0) > 0) return false;
+    if ((c.crumple || 0) > 0.05 || c._onFire || c._smoking) return false;   // don't teleport visible wrecks
+    // NEVER TELEPORT A CAR WITH PEOPLE IN IT (vehicles.js CAR_OCCUPANCY_REAL).
+    // A car near enough to hold real seated rigs is by definition near the
+    // player, and a car somebody has already been dragged out of is a scene
+    // in progress, not spare rolling stock.
+    if (c._occRigged || (c.occ && c.occ.jacked)) return false;
+    return true;
+  }
+  function countBubble(R2) {
+    const P = CBZ.player.pos;
+    let n = 0;
     for (const c of CBZ.cityCars) {
       if (!c.ai || c.dead || c.owned || c.player || !c.road || c.abandoned || !here(c)) continue;
-      const dx = c.pos.x - cam.x, dz = c.pos.z - cam.z;
-      if (dx * dx + dz * dz < NEAR2) near++;
+      const dx = c.pos.x - P.x, dz = c.pos.z - P.z;
+      if (dx * dx + dz * dz < R2) n++;
     }
-    return near;
+    return n;
   }
-  // recycle ONE far-away ambient car onto a road segment just out of sight,
-  // generally ahead of the player so it drives into frame naturally.
-  function recycleOne(A) {
-    const P = CBZ.player.pos, cam = CBZ.camera.position;
-    // pick the farthest healthy, idle-ish ambient car to relocate
-    let pick = null, pd = FAR2;
+  // the farthest takeable car OUTSIDE the bubble that nobody can see
+  function farCar(R2, ring) {
+    const P = CBZ.player.pos;
+    let pick = null, pd = R2;
     for (const c of CBZ.cityCars) {
-      if (!c.ai || c.dead || c.owned || c.player || !c.road || c._patrolCar || !here(c)) continue;   // never yank a police patrol cruiser
-      if (c.abandoned || c.wreckT > 0 || c.turning || c.npcDriver || c.pullover || c.roadRageTarget || c._routeDrive || c._driveby || (c._rageT || 0) > 0) continue;
-      if ((c.crumple || 0) > 0.05 || c._onFire || c._smoking) continue;   // don't teleport visible wrecks
-      // NEVER TELEPORT A CAR WITH PEOPLE IN IT (vehicles.js CAR_OCCUPANCY_REAL).
-      // A car near enough to hold real seated rigs is by definition near the
-      // player, and a car somebody has already been dragged out of is a scene
-      // in progress, not spare rolling stock.
-      if (c._occRigged || (c.occ && c.occ.jacked)) continue;
-      const dx = c.pos.x - cam.x, dz = c.pos.z - cam.z, d = dx * dx + dz * dz;
-      if (d > pd && !seen(c)) { pd = d; pick = c; }
+      if (!takeable(c)) continue;
+      const dx = c.pos.x - P.x, dz = c.pos.z - P.z, d = dx * dx + dz * dz;
+      if (d > pd && hiddenCar(c, ring)) { pd = d; pick = c; }
     }
+    return pick;
+  }
+
+  /* WHERE. Always inside the counting circle (else the next beat counts it
+     missing and moves another), at least the floor from the eye, and hidden.
+     Moving (>12 m/s) with room past the drawn ring (open country): out
+     there, 80% on the side of the player he is heading for, so the car
+     comes out of the fog toward him or he comes up behind it. Otherwise
+     (slow, or a grid whose circle is small): first the near band (the floor
+     to 250 m past it: behind, beside, round the block, off the screen),
+     then anywhere hidden in the circle, ahead still preferred. */
+  const SPAWN_LOG = CBZ.trafficSpawnLog = [];
+  let placedN = 0, failedN = 0;
+  function logSpawn(spot, why, ring) {
+    const cam = CBZ.camera && CBZ.camera.position;
+    const d = cam ? Math.hypot(spot.x - cam.x, spot.z - cam.z) : -1;
+    const P = CBZ.player.pos;
+    const rec = { t: +((CBZ.now || 0) / 1000).toFixed(2), why: why, x: Math.round(spot.x), z: Math.round(spot.z),
+      dEye: Math.round(d), dPlayer: Math.round(Math.hypot(spot.x - P.x, spot.z - P.z)),
+      onScreen: !!(CBZ.sightCanSee && CBZ.sightCanSee(spot.x, null, spot.z, 3)),
+      floor: Math.round(ring.floor), drawR: Math.round(ring.drawR) };
+    // the rule, re-asked at the spot after the fact: too near, or on screen inside the drawn ring
+    rec.bad = rec.dEye >= 0 && (rec.dEye < ring.floor || (rec.onScreen && rec.dEye <= ring.drawR + ring.pad));
+    if (SPAWN_LOG.length >= 64) SPAWN_LOG.shift();
+    SPAWN_LOG.push(rec);
+    placedN++;
+  }
+  function spotFor(ring) {
+    if (!CBZ.roadPick) return null;
+    const P = CBZ.player.pos;
+    const ah = CBZ.sightAhead ? CBZ.sightAhead(6) : null;
+    const fast = !!(ah && ah.speed > 12);
+    const head = fast ? { hx: ah.hx, hz: ah.hz, p: 0.8 } : null;
+    const farMin = ring.drawR + ring.pad, maxR = Math.max(ring.floor + 40, Math.min(ring.out, (_countR || ring.bubble) - 15));
+    if (CBZ.roadPickUsed) CBZ.roadPickUsed("traffic:bubble");
+    let spot = null;
+    if (fast && maxR >= farMin + 60) spot = CBZ.roadPick({ near: P, minDist: farMin, maxDist: maxR, hidden: ring, tries: 16, ahead: head });
+    if (!spot) spot = CBZ.roadPick({ near: P, minDist: ring.floor, maxDist: Math.min(maxR, ring.floor + 250), hidden: ring, tries: 12, ahead: head });
+    if (!spot && maxR > ring.floor + 250) spot = CBZ.roadPick({ near: P, minDist: ring.floor, maxDist: maxR, hidden: ring, tries: 12, ahead: head });
+    if (!spot) failedN++;
+    return spot;
+  }
+  // one hidden car from outside the bubble onto a hidden spot inside it
+  function recycleOne(ring, R2) {
+    const pick = farCar(R2, ring);
     if (!pick) return false;
-    // ADOPTED: roadrules.js's CBZ.roadPick + CBZ.roadPlace. The annulus, the
-    // camera distance and the field writes were all hand-rolled here; the
-    // block does them, and adds the three tests this loop never had — the
-    // keep-out zones (so a recycle can no longer drop a car on the runway),
-    // open water, and — the one that actually mattered — WHETHER THE CAMERA IS
-    // LOOKING AT IT. `dc < 62*62` only asked how FAR the camera was, so a car
-    // could pop into existence dead ahead at 63 m and pass the test.
-    if (CBZ.roadPickUsed) CBZ.roadPickUsed("traffic:recycleOne");
-    if (CBZ.roadPick && CBZ.roadPlace) {
-      const spot = CBZ.roadPick({
-        near: P, minDist: 50, maxDist: 120, camMin: 62, unseen: true, tries: 14, spread: 90,
-      });
-      if (!spot || !CBZ.roadPlace(pick, spot)) return false;
-      // A RELOCATED CAR IS A DIFFERENT CAR. Its occupancy is a fact latched at
-      // the point it was populated (vehicles.js), so a car teleported across
-      // town re-decides its crew there rather than carrying a stale one — the
-      // hour and the district it now sits in are what should answer.
-      if (CBZ.carOccupancyReseat) CBZ.carOccupancyReseat(pick);
-      return true;
-    }
-    // find a destination road point that's out of sight but reachable soon
-    for (let tries = 0; tries < 8; tries++) {
-      const r = A.roads[(Math.random() * A.roads.length) | 0];
-      const along = (Math.random() - 0.5) * r.len * 0.8;
-      const dir = Math.random() < 0.5 ? 1 : -1;
-      const laneIdx = (Math.random() * lanesPerDir(r)) | 0;
-      const lane = laneOffset(r, dir, laneIdx);
-      const x = r.vertical ? r.x + lane : r.x + along;
-      const z = r.vertical ? r.z + along : r.z + lane;
-      const dpx = x - P.x, dpz = z - P.z, dp = dpx * dpx + dpz * dpz;
-      const dcx = x - cam.x, dcz = z - cam.z, dc = dcx * dcx + dcz * dcz;
-      // out of the player's near bubble + off camera, but not on the far edge
-      if (dp < 50 * 50 || dp > 120 * 120 || dc < 62 * 62) continue;
-      // relocate: vehicles.js (order 37) reads road/lane/dirSign/heading each frame
-      pick.road = r; pick.vertical = r.vertical; pick.dirSign = dir; pick.lane = lane; pick.laneIdx = laneIdx;
-      pick.pos.x = x; pick.pos.z = z;
-      pick.heading = r.vertical ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
-      pick.v = (pick.baseV || 8) * 0.6;
-      pick.group.position.set(x, 0, z);
-      pick.group.rotation.y = pick.heading;
-      pick.turning = null;
-      return true;
-    }
-    return false;
+    const spot = spotFor(ring);
+    if (!spot || !CBZ.roadPlace(pick, spot)) return false;
+    // A RELOCATED CAR IS A DIFFERENT CAR. Its occupancy is a fact latched at
+    // the point it was populated (vehicles.js), so a car teleported across
+    // town re-decides its crew there rather than carrying a stale one — the
+    // hour and the district it now sits in are what should answer.
+    if (CBZ.carOccupancyReseat) CBZ.carOccupancyReseat(pick);
+    logSpawn(spot, "recycle", ring);
+    return true;
   }
 
   /* ---- THE POOL NEVER GOT ITS CARS BACK ------------------------------------
      The ambient fleet is a FIXED pool, and every way a car leaves traffic is
      one-way: you steal it and dump it (ai off for good), its driver is shot or
-     bails from gunfire, a gang drive-by leaves it at the kerb. recycleOne only
-     ever moves HEALTHY ai cars, so after an hour of play the streets were
-     measurably emptier and nothing refilled them. This returns one clean
-     abandoned ambient car at a time to the road network, only once it is far
-     from you and off camera (the same unseen roadPick recycleOne uses), with a
-     fresh crew. Damaged, burnt, shot-up, owned, parked-dressing and scripted
-     cars are left exactly where they are: those are evidence, not stock. */
-  function reclaimable(c, cam) {
+     bails from gunfire, a gang drive-by leaves it at the kerb. The recycle
+     only ever moves HEALTHY ai cars, so after an hour of play the streets
+     were measurably emptier and nothing refilled them. This returns one clean
+     abandoned ambient car at a time to the road network, only once it is
+     outside the bubble and hidden, onto a hidden spot, with a fresh crew.
+     Damaged, burnt, shot-up, owned, parked-dressing and scripted cars are
+     left exactly where they are: those are evidence, not stock. */
+  function reclaimable(c, R2, ring) {
     if (c.player || c.dead || c.ai || c.owned || c._persist || c._propParked || c._heldBy || c.hold || !here(c)) return false;
     if (CBZ.cashBags && CBZ.cashBags.inVehicle && CBZ.cashBags.inVehicle(c).length > 0) return false;
     if (!(c.baseV > 0) || !(c.abandoned || c._playerLeft)) return false;   // was ambient traffic once
     if (c._patrolCar || c._emergency || c._raceCar || c._cineLocked || c.npcDriver) return false;
     if ((c.crumple || 0) > 0.05 || c._onFire || c._smoking || c._flats || (c.engineHp != null && c.engineHp < 70)) return false;
     if (c._occRigged || (c.wreckT || 0) > 0) return false;
-    const dx = c.pos.x - cam.x, dz = c.pos.z - cam.z;
-    if (dx * dx + dz * dz < FAR2) return false;
     const P = CBZ.player.pos, px = c.pos.x - P.x, pz = c.pos.z - P.z;
-    return px * px + pz * pz >= FAR2 && !seen(c);
+    return px * px + pz * pz >= R2 && hiddenCar(c, ring);
   }
   let _reclaimScan = 0;
-  function reclaimOne() {
+  function reclaimOne(ring, R2) {
     if (!CBZ.roadPick || !CBZ.roadPlace) return false;
     const cars = CBZ.cityCars, n = cars.length;
     if (!n) return false;
-    const cam = CBZ.camera.position;
     let pick = null;
     for (let k = 0; k < Math.min(n, 24) && !pick; k++) {    // a slice per beat: flat cost
       _reclaimScan = (_reclaimScan + 1) % n;
-      if (reclaimable(cars[_reclaimScan], cam)) pick = cars[_reclaimScan];
+      if (reclaimable(cars[_reclaimScan], R2, ring)) pick = cars[_reclaimScan];
     }
     if (!pick) return false;
-    const spot = CBZ.roadPick({ near: CBZ.player.pos, minDist: 60, maxDist: 140, camMin: 62, unseen: true, tries: 10, spread: 90 });
+    const spot = spotFor(ring);
     if (!spot) return false;
     pick.abandoned = false; pick._playerLeft = false; pick.stolen = false;
     pick.wreckT = 0; pick.spin = 0; pick._runaway = false; pick.pullover = 0; pick.npcWanted = 0;
@@ -476,19 +564,16 @@
     pick.ai = true;
     if (pick.occ) pick.occ.jacked = false;          // a new crew; the jack happened to somebody else
     if (CBZ.carOccupancyReseat) CBZ.carOccupancyReseat(pick);
+    logSpawn(spot, "reclaim", ring);
     return true;
   }
 
   // ---- DISTRICT DISTRIBUTION (traffic-district-distribution + TRAF-1) --------
-  // The recycle above keeps the bubble AROUND the player full, but it favours
-  // wherever the player is (almost always downtown). The far highways, islands
-  // and outlying towns rarely get a car — so the moment you arrive they look
-  // dead. These seeders pull an IDLE, far-from-camera ambient car and relocate
-  // it onto an OUTLYING tagged road (highway/island/town/bridge/desert/snow...)
-  // so the whole drivable map carries traffic, not just the core. WHY: a city
-  // that's only alive where you stand isn't a city — it's a stage set. We reuse
-  // the EXACT relocation field-writes recycleOne uses (road/vertical/dirSign/
-  // lane/laneIdx/pos/heading/v/turning) so vehicles.js order-37 stays in sync.
+  // The bubble keeps the roads AROUND the player alive; these keep the far
+  // highways, islands and outlying towns from being dead the moment you
+  // arrive. They pull an idle car from outside the bubble, hidden, onto an
+  // OUTLYING tagged road that is itself outside the bubble (so far off it is
+  // never in view), at a hidden spot.
 
   // a tagged outlying segment is anything NOT a plain core-grid road (grid roads
   // are pushed WITHOUT a district in world.js; everything outlying is tagged).
@@ -501,57 +586,25 @@
     return d === "highway" || d === "island" || d === "town" || d === "bridge" ||
            d === "desert" || d === "snow" || d === "forest" || d === "farmland";
   }
-  // pick the farthest-from-camera idle/healthy ambient car (same filter as
-  // recycleOne) that's at least minD2 away — a car nobody is watching.
-  function farIdleCar(minD2) {
-    const cam = CBZ.camera.position;
-    let pick = null, pd = minD2;
-    for (const c of CBZ.cityCars) {
-      if (!c.ai || c.dead || c.owned || c.player || !c.road || c._patrolCar || !here(c)) continue;   // never yank a police patrol cruiser
-      if (c.abandoned || c.wreckT > 0 || c.turning || c.npcDriver || c.pullover || c.roadRageTarget || c._routeDrive || c._driveby || (c._rageT || 0) > 0) continue;
-      if ((c.crumple || 0) > 0.05 || c._onFire || c._smoking) continue;
-      if (c._occRigged || (c.occ && c.occ.jacked)) continue;   // people in it — see recycleOne
-      const dx = c.pos.x - cam.x, dz = c.pos.z - cam.z, d = dx * dx + dz * dz;
-      if (d > pd) { pd = d; pick = c; }
-    }
-    return pick;
+  // nearest distance² from the player to any point of a segment
+  function segD2(r) {
+    const P = CBZ.player.pos, hl = (r.len || 0) / 2;
+    const ax = r.vertical ? r.x : Math.max(r.x - hl, Math.min(r.x + hl, P.x));
+    const az = r.vertical ? Math.max(r.z - hl, Math.min(r.z + hl, P.z)) : r.z;
+    return (ax - P.x) * (ax - P.x) + (az - P.z) * (az - P.z);
   }
-  // write the SAME relocation fields recycleOne writes, onto an explicit road r
-  // at a clamped along-offset (long highways get spread out, not bunched at one
-  // end). Returns true. Keeps vehicles.js order-37 in sync.
-  function placeOnRoad(c, r) {
-    // ADOPTED: roadrules.js. `filter` pins the pick to the ONE segment this
-    // seeder chose (it already decided WHICH road is empty and deserves a
-    // car); everything else — the lane draw, the spread clamp, the keep-out
-    // and water refusals, and the field writes order-37 reads — is the block's.
+  // one car onto an explicit road r, at a hidden spot on it
+  function placeOnRoad(c, r, ring, why) {
+    if (!CBZ.roadPick || !CBZ.roadPlace || (CBZ.roadOpen && !CBZ.roadOpen(r))) return false;
     if (CBZ.roadPickUsed) CBZ.roadPickUsed("traffic:placeOnRoad");
-    if (CBZ.roadPick && CBZ.roadPlace && CBZ.roadOpen) {
-      if (!CBZ.roadOpen(r)) return false;                 // never seed a closed road
-      const spot = CBZ.roadPick({ tries: 8, spread: 90, filter: function (s) { return s === r; } });
-      if (!spot || !CBZ.roadPlace(c, spot)) return false;
-      if (CBZ.carOccupancyReseat) CBZ.carOccupancyReseat(c);   // new place, new crew — see recycleOne
-      return true;
-    }
-    const dir = Math.random() < 0.5 ? 1 : -1;
-    const laneIdx = (Math.random() * lanesPerDir(r)) | 0;
-    const lane = laneOffset(r, dir, laneIdx);
-    // clamp the spread so a 600m highway doesn't drop the car a single fixed
-    // distance from its mid — use up to ±45% of length, capped at ±90m.
-    const spread = Math.min(r.len * 0.45, 90);
-    const along = (Math.random() - 0.5) * 2 * spread;
-    const x = r.vertical ? r.x + lane : r.x + along;
-    const z = r.vertical ? r.z + along : r.z + lane;
-    c.road = r; c.vertical = r.vertical; c.dirSign = dir; c.lane = lane; c.laneIdx = laneIdx;
-    c.pos.x = x; c.pos.z = z;
-    c.heading = r.vertical ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
-    c.v = (c.baseV || 8) * 0.6;
-    c.group.position.set(x, 0, z);
-    c.group.rotation.y = c.heading;
-    c.turning = null;
+    const spot = CBZ.roadPick({ tries: 8, hidden: ring, filter: function (s) { return s === r; } });
+    if (!spot || !CBZ.roadPlace(c, spot)) return false;
+    if (CBZ.carOccupancyReseat) CBZ.carOccupancyReseat(c);   // new place, new crew — see recycleOne
+    logSpawn(spot, why, ring);
     return true;
   }
-  // does an OUTLYING region already have a car near it? (so we only seed EMPTY
-  // outlying segments, never pile cars onto one the player's already near).
+  // does a region already have a car near it? (so we only seed EMPTY
+  // outlying segments, never pile cars onto one)
   function segHasCar(r, rad2) {
     for (const c of CBZ.cityCars) {
       if (!c.ai || c.dead || c.player || c.owned || !c.road || !here(c)) continue;
@@ -561,35 +614,26 @@
     return false;
   }
   // ONGOING low-rate far-seeder: at most ONE car per call, onto a random EMPTY
-  // outlying segment that's well away from the camera (so the relocation is
-  // never seen). Off during a hot pursuit. Respects the quality governor via the
-  // caller's cadence. (traffic-district-distribution)
+  // outlying segment wholly outside the bubble. Off during a hot pursuit.
   let _outScan = 0;
-  function seedFarRegions(A) {
+  function seedFarRegions(A, ring, R2) {
     if (!A.roads || !A.roads.length) return false;
-    const cam = CBZ.camera.position;
-    // find an outlying segment that is (a) empty and (b) far from camera.
-    let target = null;
-    for (let tries = 0; tries < 6 && !target; tries++) {
+    let tgt = null;
+    for (let tries = 0; tries < 6 && !tgt; tries++) {
       _outScan = (_outScan + 1 + ((Math.random() * 7) | 0)) % A.roads.length;
       const r = A.roads[_outScan];
-      if (!isOutlying(r)) continue;
-      const dcx = r.x - cam.x, dcz = r.z - cam.z;
-      if (dcx * dcx + dcz * dcz < 140 * 140) continue;          // near the camera — recycleOne already covers it
+      if (!isOutlying(r) || segD2(r) < R2) continue;             // inside the bubble: the bubble covers it
       if (segHasCar(r, 70 * 70)) continue;                       // already has traffic
-      target = r;
+      tgt = r;
     }
-    if (!target) return false;
-    const pick = farIdleCar(120 * 120);                          // a car nobody's watching
-    if (!pick) return false;
-    return placeOnRoad(pick, target);
+    if (!tgt) return false;
+    const pick = farCar(R2, ring);                               // a car nobody's watching, from outside the bubble
+    return !!pick && placeOnRoad(pick, tgt, ring, "seed");
   }
-
-  // ONE-TIME arena-bind seed (TRAF-1): when a new arena binds, drop a car or two
-  // onto ~1-in-3 of the HIGHWAY segments so every highway starts visibly alive
-  // when you arrive. Bounded (≤8 seeds), runs ONCE per bind (never per frame),
-  // and only while the quality governor allows far cars.
-  function seedHighwaysOnBind(A) {
+  // ONE-TIME arena-bind seed (TRAF-1): a car onto ~1-in-3 of the HIGHWAY
+  // segments so every highway starts alive when you arrive. Bounded (<= 8),
+  // runs once per bind, hidden spots only.
+  function seedHighwaysOnBind(A, ring) {
     if (!A.roads || !A.roads.length) return;
     const q = CBZ.qualityLevel != null ? CBZ.qualityLevel : 2;
     if (q <= 1) return;                                          // weak GPU: skip far seeding
@@ -601,9 +645,9 @@
       if (CBZ.roadOpen && !CBZ.roadOpen(r)) continue;            // closed to ambient traffic
       if (Math.random() > 0.34) continue;                        // ~1 in 3 highways
       if (segHasCar(r, 60 * 60)) continue;
-      const pick = farIdleCar(0);                                // any idle car (none are near a fresh arena)
+      const pick = farCar(0, ring);                              // any hidden idle car
       if (!pick) break;
-      if (placeOnRoad(pick, r)) seeded++;
+      if (placeOnRoad(pick, r, ring, "bind")) seeded++;
     }
   }
 
@@ -611,13 +655,13 @@
      An island town (world/island_town.js) starts with no traffic at all: the
      city's pool is built with the city. So the island in force gets a pool of
      its own size (a handful on a phone, a dozen on a desktop, swelling and
-     thinning with the hour like the city's), every car put on a road out of
-     sight, one at a time, through the same CBZ.roadPick / CBZ.cityMakeCar the
+     thinning with the hour like the city's), every car put on a HIDDEN road
+     spot, one at a time, through the same CBZ.roadPick / CBZ.cityMakeCar the
      city uses, and driven by the same lane keeper. When another island takes
      over, the last island's cars and cruisers leave the world where nobody can
      see them go (an island dropped behind you takes the rest with it:
-     CBZ.islandTownDrop). The recycle above then keeps the bubble around you
-     full, exactly as it does downtown. */
+     CBZ.islandTownDrop). The bubble above then keeps you surrounded, exactly
+     as it does downtown. */
   const ISLE_SMALL = CBZ.deviceClass === "phone" || CBZ.deviceClass === "tablet";
   let _isleT = 0, _isleSweepT = 0;
   function islandTarget() {
@@ -625,7 +669,7 @@
     const base = ISLE_SMALL ? 6 : 12;
     return Math.max(2, Math.round(base * (q <= 1 ? 0.6 : 1) * hourDensityMul()));
   }
-  function islandPool(A, dt) {
+  function islandPool(A, dt, ring) {
     _isleSweepT -= dt;
     if (_isleSweepT <= 0) {
       _isleSweepT = 0.5;
@@ -638,7 +682,7 @@
         // only the street's own: the pool, the force's units, a car on the lane AI
         if (!(c._isleTraffic || c._cruiser || c._patrolCar || c._rbBar || c.ai)) continue;
         if (!CBZ.islandTownForeign || !CBZ.islandTownForeign(c)) continue;
-        if (seen(c)) continue;
+        if (!hiddenCar(c, ring)) continue;
         if (CBZ.cityScrapCar) CBZ.cityScrapCar(c);
       }
     }
@@ -649,10 +693,8 @@
     let n = 0;
     for (const c of CBZ.cityCars) if (c && c._isleTraffic === A.root && !c.dead) n++;
     if (n >= islandTarget()) return;
-    const P = CBZ.player;
-    const spot = CBZ.roadPick({ near: P && P.pos, minDist: 45, maxDist: 360, camMin: 55, unseen: true, tries: 12, spread: 90 });
+    const spot = spotFor(ring);
     if (!spot) return;
-    if (CBZ.sightCanSee && CBZ.sightCanSee(spot.x, 1, spot.z, 3)) return;
     const econ = CBZ.cityEcon;
     const reckless = Math.random() < (TR().recklessFrac != null ? TR().recklessFrac : 0.18) * 0.6;
     const aggr = reckless ? 0.65 + Math.random() * 0.35 : 0.15 + Math.random() * 0.35;
@@ -665,49 +707,72 @@
     c.baseV = cruise * (0.82 + Math.random() * 0.3) * (reckless ? 1.35 : 1);
     c.v = c.baseV * 0.6; c.reckless = reckless; c.ai = true;
     c._isleTraffic = A.root;
+    logSpawn(spot, "island", ring);
   }
+
+  // what the bubble is doing right now (the probe's and the coordinator's read)
+  CBZ.trafficAudit = function () {
+    const ring = CBZ.trafficRing ? CBZ.trafficRing() : null;
+    const P = CBZ.player && CBZ.player.pos;
+    let pool = 0, bodies = 0;
+    for (const c of CBZ.cityCars || []) {
+      if (!c.ai || c.dead || c.player || !c.road || !here(c)) continue;
+      pool++;
+      if (!c._deferred) bodies++;
+    }
+    return {
+      ring: ring ? { floor: Math.round(ring.floor), drawR: Math.round(ring.drawR), out: Math.round(ring.out), bubble: Math.round(ring.bubble) } : null,
+      countR: Math.round(_countR), roadKm: +_km.toFixed(2), target: target, inBubble: ring && P && _countR > 0 ? countBubble(_countR * _countR) : inBubble,
+      pool: pool, bodies: bodies, placed: placedN, failed: failedN, device: CBZ.deviceClass || "desktop",
+    };
+  };
 
   // ---- behaviour + density tick (order 36.5: after lights, before AI 37) --
   let beh = 0;
   CBZ.onUpdate(36.5, function (dt) {
     // (no streets in force, the open sea between the isles: let go of the last)
     const A = streetArena(); if (!A) { lastArena = null; return; }
+    const ring = CBZ.trafficRing ? CBZ.trafficRing() : null;
+    if (ring && !(_countR > 0)) _countR = ring.bubble;
+    const R2 = ring ? _countR * _countR : 0;
     if (A !== lastArena) {
-      lastArena = A; targetNear = computeTarget(A);
-      if (!A.noGrid) seedHighwaysOnBind(A);     // TRAF-1: every highway starts visibly alive on arrival
+      lastArena = A; _kmT = 0;
+      if (ring && !A.noGrid) seedHighwaysOnBind(A, ring);   // TRAF-1: every highway starts visibly alive on arrival
       _farSeedT = 2;             // stagger the first ongoing far-seed a beat after bind
     }
-    if (A.noGrid) islandPool(A, dt);
+    if (A.noGrid && ring) islandPool(A, dt, ring);
 
     updateHonks(dt);
 
-    // density upkeep — cheap, ~ twice a second, one recycle per tick max. Skip
-    // during a hot pursuit (player driving + wanted) so we never yank a car the
-    // chase logic might be using or pop traffic into a tense moment.
+    // density upkeep — twice a second, a recycle (two when far short) per
+    // beat. Skip during a hot pursuit (player driving + wanted) so we never
+    // yank a car the chase logic might be using or pop traffic into a tense
+    // moment. The road inside the bubble is re-measured every 2 s.
     upkeepT -= dt;
-    if (upkeepT <= 0) {
+    if (upkeepT <= 0 && ring) {
       upkeepT = 0.5;
-      // recompute every upkeep beat (not just once at bind) so the hour
-      // curve inside computeTarget actually tracks the sun as the day
-      // advances — cheap (a handful of arithmetic ops at ~2Hz).
-      targetNear = computeTarget(A);
+      _kmT -= 0.5;
+      if (_kmT <= 0) { _kmT = 2; if (A.noGrid) _countR = ring.bubble; else measure(A, ring); }
+      target = computeTarget(A);
       if (!(CBZ.player.driving && (g.wanted | 0) >= 2)) {
-        const near = countNear();
-        // a dumped car goes back into traffic before a healthy one is moved
-        if (near < targetNear && !reclaimOne()) recycleOne(A);
+        inBubble = countBubble(_countR * _countR);
+        const moves = target - inBubble >= 4 ? 2 : (inBubble < target ? 1 : 0);
+        for (let m = 0; m < moves; m++) {
+          // a dumped car goes back into traffic before a healthy one is moved
+          if (!reclaimOne(ring, _countR * _countR) && !recycleOne(ring, _countR * _countR)) break;
+        }
       }
     }
 
     // ONGOING far-region seeder (traffic-district-distribution): a much SLOWER
-    // beat than the near-bubble upkeep — every ~2.5s, ONE car onto an empty
-    // outlying tagged road far off-camera, so highways/islands/towns you AREN'T
-    // standing in still carry life. Off during a hot pursuit, and only on
-    // mid/strong GPUs (the governor) so weak devices never seed far cars.
+    // beat than the bubble — every ~2.5s, ONE car onto an empty outlying road
+    // outside the bubble, so the towns you AREN'T in still carry life. Off
+    // during a hot pursuit, and only on mid/strong GPUs (the governor).
     _farSeedT -= dt;
-    if (_farSeedT <= 0) {
+    if (_farSeedT <= 0 && ring) {
       _farSeedT = 2.5;
       const q = CBZ.qualityLevel != null ? CBZ.qualityLevel : 2;
-      if (q > 1 && !(CBZ.player.driving && (g.wanted | 0) >= 2)) seedFarRegions(A);
+      if (q > 1 && !(CBZ.player.driving && (g.wanted | 0) >= 2)) seedFarRegions(A, ring, R2);
     }
 
     // per-car behaviour: time-sliced honking + road-rage temper. We only look at

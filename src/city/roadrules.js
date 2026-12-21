@@ -450,7 +450,7 @@
 
   function access() { return on() && CBZ.CONFIG.ROAD_TRAFFIC_ACCESS !== false; }
   function arena() { const N = econNet(); if (N) return N; const c = CBZ.city; return (c && c.arena) || c || null; }
-  let placed = 0, crossRejected = 0, spacingRejects = 0;   // evidence for the audit below
+  let placed = 0, crossRejected = 0, spacingRejects = 0, hiddenRejects = 0;   // evidence for the audit below
   // How far inside a keep-out a car must be before the AUDIT calls it a
   // trespass rather than a vehicle sitting at the gate line. One car length.
   const GATE_SLOP = 5;
@@ -601,6 +601,55 @@
     return dot > Math.cos(Math.min(3.0, half));
   };
 
+  /* ---- WHERE A CAR MAY APPEAR: THE TRAFFIC RING ---------------------------
+     OWNER, 2026-12-21, iPhone, on an empty Frontier highway: cars "spawn in
+     view, which looks dumb — it should be not in view, way way way farther
+     from player, behind, in front, I don't care."
+     The recycler put cars 50-120 m from you outside a widened cone. That is
+     inside every ring the game draws a car in, so the camera's next swing
+     showed a car standing where none had been, and nothing was ever put
+     AHEAD of a car doing 35 m/s, because ahead is where the camera looks.
+     The rule is now two distances, both from the EYE (core/sight.js: the
+     camera, not the body), and one test:
+       drawR   where a moving car starts being drawn at all: vehicles.js's
+               CBZ.carMoverD2 (the instanced pools, out to the fog), never
+               past the fog's reach (core/sight.js `reach`).
+       floor   the nearest a car is ever put: CONFIG.TRAFFIC_SPAWN_MIN, 150 m.
+     A spot is HIDDEN when it is at least `floor` from the eye AND either past
+     drawR + 40 m (nothing draws a car there, whatever the camera does next)
+     or off the padded screen (core/sight.js sightCanSee: the frame plus the
+     turn the next half second makes). A car the camera could see is never
+     put there, and (city/traffic.js) never taken from there either. Ahead of
+     a moving player the spot is past drawR, so the car drives INTO view out
+     of the fog instead of appearing in it.
+     CBZ.trafficRing() -> { floor, drawR, out, bubble }: placements go out to
+     `out`; `bubble` is the radius city/traffic.js counts its population in. */
+  const SPOT_PAD = 40;                                   // m past drawR before a spot needs no screen test
+  const RING = { floor: 150, drawR: 150, pad: SPOT_PAD, out: 410, bubble: 490 };
+  CBZ.trafficRing = function () {
+    const floor = Math.max(40, +CBZ.CONFIG.TRAFFIC_SPAWN_MIN || 150);
+    let drawR = CBZ.carMoverD2 ? Math.sqrt(CBZ.carMoverD2()) : (CBZ.carSleepD2 ? Math.max(150, Math.sqrt(CBZ.carSleepD2())) : 150);
+    const S = CBZ.sight ? CBZ.sight() : null;
+    if (S && S.reach > 0) drawR = Math.min(drawR, S.reach);
+    RING.floor = floor; RING.drawR = drawR;
+    RING.out = Math.max(floor + 220, drawR + 260);
+    RING.bubble = RING.out + 80;
+    return RING;
+  };
+  CBZ.roadSpotHidden = function (x, z, ring) {
+    const R = ring || CBZ.trafficRing();
+    const cam = CBZ.camera && CBZ.camera.position;
+    if (!cam) return true;                               // headless: nothing to see
+    const d = Math.hypot(x - cam.x, z - cam.z);
+    if (d < R.floor) return false;
+    if (d > R.drawR + SPOT_PAD) return true;
+    if (!CBZ.sightCanSee) return !CBZ.roadInView(x, z);
+    const A = arena();
+    let y = null;
+    if (A && A.groundHeightAt) { try { const gy = A.groundHeightAt(x, z); if (Number.isFinite(gy)) y = gy + 1.2; } catch (e) {} }
+    return !CBZ.sightCanSee(x, y, z, 3);
+  };
+
   /* ---- THE PICK ----------------------------------------------------------
      ONE call replaces the eight lines every placement site re-typed. Returns a
      complete, legal placement or null — never a half-answer the caller has to
@@ -611,6 +660,11 @@
        minDist/maxDist   annulus around `near` (metres)
        camMin       minimum distance from the camera
        unseen       true => must also be outside the live view cone
+       hidden       true (or a CBZ.trafficRing()) => the TRAFFIC RING's test
+                    (CBZ.roadSpotHidden): past the floor and either past the
+                    drawn ring or off the padded screen. What traffic uses.
+       ahead        {hx, hz, p}: of the two sides of `near` on a segment, take
+                    the one along this heading with probability p (0.75)
        filter       (r) => bool, extra segment predicate
        district     only segments with this district tag
        tries        candidate draws (default 12)
@@ -664,6 +718,7 @@
     // hit on a city this size (a unit called to an arrest found no lane 46 m
     // away in twenty tries, every time), so the near set is drawn from, and
     // the spot is put along the segment where the point projects onto it.
+    const ring = opts.hidden ? (typeof opts.hidden === "object" ? opts.hidden : CBZ.trafficRing()) : null;
     let nearR = null;
     if (opts.near && opts.maxDist && !opts.district && CBZ.roadsNear) {
       nearR = CBZ.roadsNear(opts.near.x, opts.near.z, opts.maxDist, _pickNear);
@@ -682,7 +737,29 @@
       let along = (rnd() - 0.5) * 2 * spread;
       if (nearR) {
         const at = r.vertical ? opts.near.z - r.z : opts.near.x - r.x;
-        along = Math.max(-spread, Math.min(spread, at + (rnd() - 0.5) * 1.6 * opts.maxDist));
+        if (min2) {
+          // THE ANNULUS ON THIS LINE, exactly: the two runs of the segment
+          // whose distance from `near` lies in [minDist, maxDist]. (Drawing
+          // round the projection and throwing away the inside missed most of
+          // the time once the ring was a few hundred metres out.)
+          const off = r.vertical ? opts.near.x - r.x : opts.near.z - r.z;
+          const hi2 = max2 - off * off;
+          if (!(hi2 > 0)) continue;
+          const lo = Math.sqrt(Math.max(0, min2 - off * off)), hi = Math.sqrt(hi2);
+          let sgn = rnd() < 0.5 ? -1 : 1;
+          if (opts.ahead) {
+            const fwd = r.vertical ? opts.ahead.hz : opts.ahead.hx;
+            if (Math.abs(fwd) > 0.3) sgn = (rnd() < (opts.ahead.p != null ? opts.ahead.p : 0.75)) === (fwd > 0) ? 1 : -1;
+          }
+          const u = lo + rnd() * (hi - lo);
+          along = at + sgn * u;
+          if (along < -spread || along > spread) {
+            along = at - sgn * u;                       // the other side of `near`, if that is on the road
+            if (along < -spread || along > spread) continue;
+          }
+        } else {
+          along = Math.max(-spread, Math.min(spread, at + (rnd() - 0.5) * 1.6 * opts.maxDist));
+        }
       }
       // A NETWORK LEG'S RECORD RUNS PAST ITS DECK (city/highwaynet.js: the
       // record goes corner to corner, the deck leaves it at the curve's
@@ -705,6 +782,7 @@
       }
       if (cam2 && cam) { const dx = x - cam.x, dz = z - cam.z; if (dx * dx + dz * dz < cam2) continue; }
       if (opts.unseen && access() && CBZ.roadInView(x, z)) continue;
+      if (ring && !CBZ.roadSpotHidden(x, z, ring)) { hiddenRejects++; continue; }
       // MINIMUM SPACING. The third leg of the standard creation/deletion/
       // spacing trio, and the one this game never had: none of the four
       // placement sites checked whether anything was ALREADY standing where
@@ -2071,7 +2149,7 @@
       ambient: ambient, trespassing: trespassing, atGate: atGate, onWater: onWater,
       offSegment: offSegment, where: where,
       segments: roads.length, segmentsClosed: closed,
-      placedByBlock: placed, crossRejected: crossRejected, spacingRejects: spacingRejects,
+      placedByBlock: placed, crossRejected: crossRejected, spacingRejects: spacingRejects, hiddenRejects: hiddenRejects,
       adopted: Object.keys(sites).length, adoptedIds: Object.keys(sites).sort(),
     };
   };

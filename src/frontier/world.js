@@ -15,7 +15,13 @@
     const i=floor(x), j=floor(z), t=smooth(x-i);
     return mix(mix(seed(i,j),seed(i+1,j),t),mix(seed(i,j+1),seed(i+1,j+1),t),smooth(z-j));
   }
-  Object.assign(C.CITY,{peds:level>=2?42:0,traffic:level>=2?16:0,playerSpawn:null});
+  // The fleet is the stock city/traffic.js keeps round the player (its bubble
+  // holds 14 on a phone, 22 on a tablet, 36 on a desktop) plus the far towns'.
+  // It was 16 on every device for ~40 km of highway: the empty road the owner
+  // photographed. A phone's car past 62 m is a record with no body until it
+  // nears (vehicles.js), so the extra stock costs a strided AI tick, not memory.
+  const fleet={phone:28,tablet:40}[C.deviceClass]||60;
+  Object.assign(C.CITY,{peds:level>=2?42:0,traffic:level>=2?fleet:0,playerSpawn:null});
   C.CONFIG.FACADE_KIT_CITY=false;
   F.places=[
     ["Juniper",0,-700,null],["Salt Flats",2400,-700,"foundry"],
