@@ -82,6 +82,8 @@ if(!portal){
   const built=modePage(game,{home:false});
   standalonePage=built.html;
   standaloneKeep=built.kept;
+  // core/slice.js adds this script dynamically after the HTML dependency scan.
+  if(game.mode==='city' && standaloneKeep?.has('src/core/slice.js')) standaloneKeep.add('src/city/slice_manifest.js');
 }
 
 /* ---- the shared tree, minified in place ---- */
