@@ -2677,7 +2677,8 @@
     const bx = x - st.dx * 3, bz = z - st.dz * 3, y = Math.max(seaY(bx, bz), floor(x, z));
     const v = Math.min(22, (st.frontV || 14) * 0.7), land = floor(x, z) > 0.4;
     GP.emit("dust", { x: x, y: y + 0.6, z: z, n: 2, r: 2.2, rUp: 0.4, vx: st.dx * v, vz: st.dz * v, vy: 3.2 + 3 * mood, vr: 2.6,
-      life: 2.6, size: 1.1, grow: 5.5 + 2.5 * mood, color: land && Math.random() < 0.45 ? 0xa79c8c : 0xe6edf1, op: 0.5, drag: 0.7, buoy: -2.6, turb: 0.8, ground: floor(x, z) });
+      life: 2.6, size: 1.1, grow: 5.5 + 2.5 * mood, color: land && Math.random() < 0.45 ? 0xa79c8c : 0xe6edf1, op: 0.5, drag: 0.7, buoy: -2.6, turb: 0.8, wet: true,
+      ground: Math.max(floor(x, z), floor(x + st.dx * v * 1.1, z + st.dz * v * 1.1)) });      // it blows inland: cut it on the lawn it comes down on
   }
   function tsuEnterFlood(ctx) {
     const st = ctx.st;

@@ -391,8 +391,9 @@
         _c.setHex(o.color); if (CBZ.lookColor) CBZ.lookColor(_c);
         // crushed masonry is grey-tan whatever the wall was painted: a white
         // house or a green one threw a white or a green cloud
+        // (o.wet: spray and snow, which ARE white)
         const l = _c.r * 0.3 + _c.g * 0.59 + _c.b * 0.11, k = l > 0.34 ? (0.34 + (l - 0.34) * 0.3) / l : 1;
-        _c.setRGB((_c.r * 0.55 + l * 0.47) * k, (_c.g * 0.55 + l * 0.445) * k, (_c.b * 0.55 + l * 0.41) * k);
+        if (!o.wet) _c.setRGB((_c.r * 0.55 + l * 0.47) * k, (_c.g * 0.55 + l * 0.445) * k, (_c.b * 0.55 + l * 0.41) * k);
       }
       else if (D.pool === "glow") _c.setRGB(1, 1, 1);
       else { const t = v("tone"), l = t < 0.5 ? 0.62 + (0.22 - 0.62) * (t / 0.5) : 0.22 + (0.012 - 0.22) * ((t - 0.5) / 0.5); _c.setRGB(l, l * 0.98, l * 0.95); }

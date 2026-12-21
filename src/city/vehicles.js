@@ -1039,19 +1039,32 @@
      LOD twins (city/carlod.js CBZ.carLodForget). Called where a world scraps
      its cars (world/island_vehicles.js resetFleet); safe anywhere, one scene
      walk. Returns how many entries went. */
-  function cachePrune() {
-    if (!_mergeCache.size && !_vcGeoCache.size) return 0;
+  /* EVERY GEOMETRY SOMETHING CAN STILL DRAW: one answer for both cleanups
+     (this one, at a match reset, and the phone's shed below). This one did not
+     know the finished-look templates (_bodyTpl): it freed their bodies, the
+     next match cloned its cars from them, and on a phone, where the CPU copy
+     is gone too, the renderer threw on every frame from then on. */
+  function geosInUse() {
     const used = new Set();
-    const take = function (root) { if (root && root.traverse) root.traverse(function (o) { if (o.geometry) used.add(o.geometry); }); };
+    const take = function (r) { if (r && r.traverse) r.traverse(function (o) { if (o.geometry) used.add(o.geometry); }); };
+    const doors = function (r) { if (r && (!r._lazy || r._made)) { if (r.doors) r.doors.forEach(take); take(r.lid); } };
     take(CBZ.scene);
-    const cars = CBZ.cityCars || [];
-    for (let i = 0; i < cars.length; i++) {
-      const c = cars[i]; if (!c) continue;
+    const L = CBZ.cityCars || [];
+    for (let i = 0; i < L.length; i++) {
+      const c = L[i]; if (!c || !c.group) continue;
       take(c.group);
+      const vis = c.group.userData && c.group.userData.carVisual;
+      doors(vis && vis._cbzDoorRig);
       const tr = c._lodTrack;
       if (tr && tr.full) for (let k = 0; k < tr.full.length; k++) used.add(tr.full[k]);
     }
-    if (CBZ.cityCarTemplates) { const T = CBZ.cityCarTemplates(); for (let i = 0; i < T.length; i++) take(T[i]); }
+    _bodyTpl.forEach(function (t) { if (t) { take(t); const r = t._cbzDoorRig; if (r) { if (r.doors) r.doors.forEach(take); take(r.lid); } } });
+    if (CBZ.cityCarTemplates) CBZ.cityCarTemplates().forEach(take);
+    return used;
+  }
+  function cachePrune() {
+    if (!_mergeCache.size && !_vcGeoCache.size) return 0;
+    const used = geosInUse();
     let n = 0;
     [_mergeCache, _vcGeoCache].forEach(function (M) {
       M.forEach(function (geo, key) {
@@ -9977,19 +9990,8 @@
     if (!dropped) return;
     // the geometry only the dropped looks drew: out of the merge caches, off the GPU
     const mine = new Set();
-    const takeTo = function (S) { return function (r) { if (r && r.traverse) r.traverse(function (o) { if (o.geometry) S.add(o.geometry); }); }; };
-    const tMine = takeTo(mine);
+    const tMine = function (r) { if (r && r.traverse) r.traverse(function (o) { if (o.geometry) mine.add(o.geometry); }); };
     for (let i = 0; i < dropped.length; i++) { tMine(dropped[i]); const r = dropped[i]._cbzDoorRig; if (r) { r.doors.forEach(tMine); tMine(r.lid); } }
-    const used = new Set(), tUsed = takeTo(used);
-    tUsed(CBZ.scene);
-    for (let i = 0; i < cars.length; i++) {
-      const c = cars[i]; if (!c.group) continue;
-      tUsed(c.group);
-      const vis = c.group.userData && c.group.userData.carVisual, r = vis && vis._cbzDoorRig;
-      if (r && (!r._lazy || r._made)) { r.doors.forEach(tUsed); tUsed(r.lid); }
-      const tr = c._lodTrack; if (tr && tr.full) for (let k = 0; k < tr.full.length; k++) used.add(tr.full[k]);
-    }
-    _bodyTpl.forEach(function (t) { if (t) { tUsed(t); const r = t._cbzDoorRig; if (r) { r.doors.forEach(tUsed); tUsed(r.lid); } } });
     // the raw style templates no kept look needs go first, so their geometry counts as free
     if (CBZ.cityCarTemplateTrim) {
       const keep = new Set();
@@ -9998,7 +10000,7 @@
       if (pv && pv.carStyle) keep.add(pv.carStyle);
       shedStats.styleDrops += CBZ.cityCarTemplateTrim(keep);
     }
-    if (CBZ.cityCarTemplates) CBZ.cityCarTemplates().forEach(tUsed);
+    const used = geosInUse();
     if (CBZ.carWheelCacheTrim) { try { shedStats.wheelDrops = (shedStats.wheelDrops || 0) + CBZ.carWheelCacheTrim(used); } catch (e) {} }
     [_mergeCache, _vcGeoCache].forEach(function (M) {
       M.forEach(function (geo, key) {
