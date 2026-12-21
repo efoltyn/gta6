@@ -520,8 +520,14 @@
     (FLEET.stands || []).forEach(function (q) { if (out.indexOf(q.id) < 0) out.push(q.id); });
     return out;
   }
+  // Every stand whose machine flies. q.id is the UNIT id (ah64_apache,
+  // a400m...), q.s.kind the stand's kind (UNITS above): the Apache's stand is
+  // "attackHeli" and the A400M's "cargo", and neither was on this list, so a
+  // Pilot who picked either one waited behind the whole motor pool and was
+  // handed an F-35 after 18 s.
+  const AIR_STANDS = { fighter: 1, heli: 1, attackHeli: 1, bomber: 1, cargo: 1, drone: 1 };
   function isAirStand(q) {
-    return !!(q && q.s && (q.s.kind === "fighter" || q.s.kind === "heli" || q.s.kind === "bomber" || q.id === "jet" || q.id === "attackHeli" || q.id === "heli"));
+    return !!(q && q.s && AIR_STANDS[q.s.kind]);
   }
   function fleetEnsure(opts) {
     if (!FLEET.stands) return null;
