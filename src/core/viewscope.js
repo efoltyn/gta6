@@ -658,7 +658,7 @@
     const reach = rootId && SG && SG.reach > 0 ? SG.reach : Infinity;
     const now = performance.now();
     const kids = root.children;
-    let n = 0, nf = 0, no = 0, measures = MEASURES_PER_FRAME, fogMeasures = FOG_MEASURES_PER_FRAME, safeChecks = FOG_SAFE_PER_FRAME;
+    let n = 0, nf = 0, no = 0, measures = MEASURES_PER_FRAME, loneMeasures = CBZ.deviceClass === "phone" ? 24 : 120, fogMeasures = FOG_MEASURES_PER_FRAME, safeChecks = FOG_SAFE_PER_FRAME;
     for (let i = 0; i < kids.length; i++) {
       const o = kids[i];
       if (!o.visible) continue;                                   // farcull's (or anyone's) hide — theirs
@@ -690,6 +690,7 @@
       // NOT consume MEASURES_PER_FRAME so batch-wall/batch-inert occlusion-cull on frame 1!
       if (!cache.has(o)) {
         if (o.isGroup || o.isInstancedMesh) { if (measures <= 0) continue; measures--; }
+        else if (o.name !== "batch-wall" && o.name !== "batch-inert") { if (loneMeasures <= 0) continue; loneMeasures--; }
         A.measures++;
       }
       const b = CBZ.subtreeSphere(o);

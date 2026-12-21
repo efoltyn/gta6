@@ -1187,7 +1187,7 @@
     const P = CBZ.player;
     if (P && P._aircraft && !P._aircraft._cockpit && !P._aircraft.destroyed) {
       const craft0 = P._aircraft;
-      if (CBZ.deviceClass === "phone" && !CBZ.cockpitViewActive && (craft0._cpDelay || 0) < 3) {
+      if (CBZ.deviceClass === "phone" && !CBZ.cockpitViewActive && (craft0._cpDelay || 0) < 24) {
         craft0._cpDelay = (craft0._cpDelay || 0) + 1;
       } else {
         CBZ.cockpitAttach(craft0);

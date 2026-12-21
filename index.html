@@ -463,7 +463,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=r187a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=ph1122b+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j+mem1220k"></script>
+<script src="src/core/citystream.js?v=ph1122b+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j+mem1220k+mem1220l"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -1276,7 +1276,7 @@ document.body.appendChild(b);}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=r187a+house1122"></script>
-<script src="src/city/buildings.js?v=warm1220+impact1220b+mem1220k"></script>
+<script src="src/city/buildings.js?v=warm1220+impact1220b+mem1220k+mem1220l"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1344,8 +1344,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/interiorlight.js?v=warm1220+impact1220b"></script>
 <script src="src/city/citynav.js?v=people1022+l3d3tw"></script>
 <script src="src/city/fracture.js?v=nukecost1013-ph7"></script>
-<script src="src/city/demolition.js?v=collapse1014b+rubblecol1214+rubblephys1214"></script>
-<script src="src/city/elevators.js?v=liftride1122+l3dh+dts3+roof1206+aptflow1209+bagbody1210+mem1220e+mem1220k"></script>
+<script src="src/city/demolition.js?v=collapse1014b+rubblecol1214+rubblephys1214+mem1220l"></script>
+<script src="src/city/elevators.js?v=liftride1122+l3dh+dts3+roof1206+aptflow1209+bagbody1210+mem1220e+mem1220k+mem1220l"></script>
 <!-- the Spire's residents' lobby round its ground lift landing (elevators.js calls it) -->
 <script src="src/city/tower_lobby.js?v=l3d1205"></script>
 <script src="src/city/exec_office.js?v=winfall1203+city1213"></script>
@@ -1487,7 +1487,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/army.js?v=inf1028f"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=warm1220"></script>
-<script src="src/city/island_military.js?v=wm2a+bld1122b+pr3+pr4+sites3+fences1213+impact1220+step1220+mem1220c+mem1220i+mem1220j"></script>
+<script src="src/city/island_military.js?v=wm2a+bld1122b+pr3+pr4+sites3+fences1213+impact1220+step1220+mem1220c+mem1220i+mem1220j+mem1220l"></script>
 <script src="src/city/biome_desert.js?v=plan1122-ph2+safe1203+l3d1205+nat1206+nat3+gnd1209"></script>
 <script src="src/city/biome_forest.js?v=c1122+bld1122a+nat1206+mem1220e"></script>
 <script src="src/city/biome_farmland.js?v=plan1122+bld1122a+l3d1205+l3d2veh+nat3"></script>
@@ -1496,7 +1496,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- STRATEGIC LAYER part 1 — hardened bunkers (Fort Brandt command shelter
      w/ the nuclear vault + mountain/desert finds). Landmass order 40: after
      the military island (22) and both biome height fields (30/31). -->
-<script src="src/city/bunkers.js?v=plan1122+nukerocket1213"></script>
+<script src="src/city/bunkers.js?v=plan1122+nukerocket1213+mem1220l"></script>
 <!-- THE BIRD KIT (world/birdkit.js): every bird is this one kit — the herring
      gulls of the shark sim's pier, the wilderness crows, the farm chickens —
      each a species row of real measurements, posed in the vertex shader so a
@@ -1624,7 +1624,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- Occupied structures: floors, a role per floor, access control, boss/VIP
      placement. After peds.js (uses the ped factory + the guard primitive) and
      after interior_programs.js. This is what puts a boss on the top floor. -->
-<script src="src/city/occupy.js?v=disg1122+floors1209"></script>
+<script src="src/city/occupy.js?v=disg1122+floors1209+mem1220l"></script>
 <!-- CHILDHOOD: age bands, the growth curve, child proportions and gait. After
      peds.js (the ped factory) and after the character rig it extends. Without
      this tag children get correct proportions but never grow. -->
@@ -1685,7 +1685,7 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=iphone1201b+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k"></script>
+<script src="src/city/vehicles.js?v=iphone1201b+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l"></script>
 <script src="src/city/carinstances.js?v=stick187+nat3"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=fx1029"></script>
@@ -1702,7 +1702,7 @@ document.body.appendChild(b);}}catch(e){}})();
      must precede cockpit.js; cockpit_view.js must be last of the four. -->
 <script src="src/city/cockpit_panel.js?v=f35one1022"></script>
 <script src="src/city/cockpit_shapes.js?v=r187a"></script>
-<script src="src/city/cockpit.js?v=r187a+mem1220b+mem1220j"></script>
+<script src="src/city/cockpit.js?v=r187a+mem1220b+mem1220j+mem1220l"></script>
 <script src="src/city/cockpit_view.js?v=tapD1122"></script>
 <!-- BAILOUT: stepping out of a FLYING aircraft. exitAircraft() was written for
      a parked machine — it zeroes attitude and velocity and forces onGround, so
@@ -1805,7 +1805,7 @@ document.body.appendChild(b);}}catch(e){}})();
      building damage ledger (INTACT→SCARRED→WOUNDED→BURNING→CRITICAL→COLLAPSING→
      RUBBLE). nukefx + aircraftimpact register FX/consumers by name.
      MUST precede strategic.js, which now routes its B-2/nuke through the bus. -->
-<script src="src/systems/impactbus.js?v=strike1013m+impact1220b+mem1220e+mem1220i+mem1220j"></script>
+<script src="src/systems/impactbus.js?v=strike1013m+impact1220b+mem1220e+mem1220i+mem1220j+mem1220l"></script>
 <!-- HOW BUILDINGS BREAK. The ONE structural model for every building in
      every game: the first hit cuts the building (lazily, in frame slices)
      along its own storey lines and window piers into chunks of its real
@@ -2114,7 +2114,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/shipping.js?v=l3d2veh+sites3"></script>
 <script src="src/city/metro_fabric.js?v=promote1020+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=r187c+grass1206+gnd1209"></script>
-<script src="src/city/metro.js?v=iphone1201b+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j"></script>
+<script src="src/city/metro.js?v=iphone1201b+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
 <script src="src/city/metro_structs.js?v=wreal0929+l3d2veh+l3d3m"></script>
@@ -2322,7 +2322,7 @@ document.body.appendChild(b);}}catch(e){}})();
      always-updater is in the sort -->
 <!-- projected decals: blood cut out of the struck mesh's own triangles (cars) -->
 <script src="src/systems/surfacedecal.js?v=carblood930"></script>
-<script src="src/systems/gore.js?v=gun1125+corpse1213b+fix1214+mem1220e"></script>
+<script src="src/systems/gore.js?v=gun1125+corpse1213b+fix1214+mem1220e+mem1220l"></script>
 <!-- the attackers' teeth (systems/dentition.js): every family's dental arch
      from real anatomy, or the attacker's own built body; wounds.js strikes
      each tooth against the bitten body. Before wounds.js. -->
@@ -2961,7 +2961,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/building_dress.js?v=roof1-st1+bld1122b+roof1206"></script>
 <script src="src/core/farcull.js?v=cardraws1020+bld1122f+nat3+airhz1220+mem1220c+mem1220e+mem1220f"></script>
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
-<script src="src/core/viewscope.js?v=merge1014c+regbag1208"></script>
+<script src="src/core/viewscope.js?v=merge1014c+regbag1208+mem1220l"></script>
 <script src="src/core/losgrid.js?v=opensea1029-ph7+mem1220c"></script>
 <script src="src/core/staticfreeze.js?v=sf1+lazyint1220"></script>
 <script src="src/systems/settings.js?v=nodash1+debug1212"></script>
@@ -2977,7 +2977,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/localinst.js?v=li2-ph7+nat3+lazyint1220+rule1220b"></script>
 <script src="src/core/profile.js?v=street1009"></script>
 <script src="src/core/fxwarm.js?v=warm1220+mem1220d+mem1220e+mem1220j"></script>
-<script src="src/city/cctv.js?v=r187d"></script>
+<script src="src/city/cctv.js?v=r187d+mem1220l"></script>
 <script src="src/core/loop.js?v=warm1220+hd1220+mem1220i+mem1220j"></script>
 <script src="src/main.js?v=sharkmode1"></script>
 </body>

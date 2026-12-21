@@ -1841,6 +1841,8 @@
     if (CBZ.CONFIG.STRAT_BUNKERS === false) return;
     const g = CBZ.game;
     if (!g || g.mode !== "city") return;
+    const P_AIR = CBZ.deviceClass === "phone" && CBZ.player && CBZ.player._aircraft;
+    if (P_AIR) return;
     // Lazily build underground bunker-fixtures only when player comes near the
     // hatch and evict when far — avoids drawing 80+ buried meshes & shadow casters
     // across the city while above ground.

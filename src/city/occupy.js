@@ -959,13 +959,22 @@
           const tint = (mergeSrcMat(m.material) || {}).color || null;
           const pos = g.attributes.position, had = g.attributes.color;
           const tr = tint ? tint.r : 1, tg = tint ? tint.g : 1, tb = tint ? tint.b : 1;
-          const col = new Float32Array(pos.count * 3);
+          const phonePack = CBZ.deviceClass === "phone";
+          const col = phonePack ? new Uint8Array(pos.count * 3) : new Float32Array(pos.count * 3);
+          const hadScale = had && had.normalized && had.array instanceof Uint8Array ? 1 / 255 : 1;
           for (let v = 0, n = pos.count * 3; v < n; v += 3) {
-            col[v] = (had ? had.array[v] : 1) * tr;
-            col[v + 1] = (had ? had.array[v + 1] : 1) * tg;
-            col[v + 2] = (had ? had.array[v + 2] : 1) * tb;
+            const r = (had ? had.array[v] * hadScale : 1) * tr;
+            const gr = (had ? had.array[v + 1] * hadScale : 1) * tg;
+            const b0 = (had ? had.array[v + 2] * hadScale : 1) * tb;
+            if (phonePack) {
+              col[v] = r >= 1 ? 255 : (r <= 0 ? 0 : Math.round(r * 255));
+              col[v + 1] = gr >= 1 ? 255 : (gr <= 0 ? 0 : Math.round(gr * 255));
+              col[v + 2] = b0 >= 1 ? 255 : (b0 <= 0 ? 0 : Math.round(b0 * 255));
+            } else {
+              col[v] = r; col[v + 1] = gr; col[v + 2] = b0;
+            }
           }
-          g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+          g.setAttribute("color", new THREE.BufferAttribute(col, 3, phonePack));
           geos.push(g);
         }
         let merged = null;
@@ -973,7 +982,19 @@
         for (let i = 0; i < geos.length; i++) if (geos[i].dispose) geos[i].dispose();
         if (!merged) { MERGED.refused++; return; }  // helper refused → originals stay drawn
         if (merged.clearGroups) merged.clearGroups();
+        if (CBZ.deviceClass === "phone" && merged.attributes && merged.attributes.normal && !(merged.attributes.normal.array instanceof Int8Array)) {
+          const na = merged.attributes.normal.array;
+          if (na && na.length) {
+            const qn = new Int8Array(na.length);
+            for (let i = 0; i < na.length; i++) {
+              const v = Math.round(na[i] * 127);
+              qn[i] = v < -127 ? -127 : v > 127 ? 127 : v;
+            }
+            merged.setAttribute("normal", new THREE.BufferAttribute(qn, 3, true));
+          }
+        }
         merged.computeBoundingSphere();             // or frustum culling can't reject it
+        if (CBZ.deviceClass === "phone" && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(merged, ["normal", "color", "uv"]);
         const proto = list[0];
         const mesh = new THREE.Mesh(merged, mergeMat(key));
         // "batch-inert" IS a contract, not a label: core/gfx.js's promoteMerged

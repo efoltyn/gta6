@@ -1678,10 +1678,13 @@
      which queues (and at WAVE_MAX shifts) another wave WHILE we iterate — so
      the loop bounds-checks every index and refuses to step the same wave twice
      in one frame instead of relying on descending indices to absorb it. */
-  function stepWaves(dt) {
+  function stepWaves(dt, sharedDeadline) {
     if (!waves.length) return;
     const budgetMs = Number(CBZ.CONFIG.WAVE_DRAIN_BUDGET_MS) || 0;
-    drainDeadline = budgetMs > 0 ? drainNow() + budgetMs : 0;
+    const ownDeadline = budgetMs > 0 ? drainNow() + budgetMs : 0;
+    drainDeadline = sharedDeadline > 0
+      ? (ownDeadline > 0 ? Math.min(ownDeadline, sharedDeadline) : sharedDeadline)
+      : ownDeadline;
     const n = waves.length;
     const start = (n - 1) + (budgetMs > 0 ? frameNo % n : 0);
     for (let k = 0; k < n; k++) {
@@ -2053,7 +2056,7 @@
      later. CONFIG.BLAST_CAR_PACE = false bills everything in the blast's
      frame as before. CBZ.impact.carBills counts what happened. */
   if (CBZ.CONFIG.BLAST_CAR_PACE == null) CBZ.CONFIG.BLAST_CAR_PACE = true;
-  const BILL_MS = CBZ.isMobileDevice ? 2 : 12;
+  const BILL_MS = CBZ.deviceClass === "phone" ? 1.5 : (CBZ.isMobileDevice ? 2 : 12);
   const billQ = [], billLate = [];      // waiting: cars with a body / cars with none
   let billQi = 0, billLi = 0, billFrame = -1, billSpent = 0;
   const billStat = { now: 0, queued: 0, merged: 0, late: 0, dropped: 0, wokeBody: 0, pending: 0, maxPending: 0, maxBillMs: 0, maxDrainMs: 0 };
@@ -2085,14 +2088,14 @@
     billStat.pending = (billQ.length - billQi) + (billLate.length - billLi);
     if (billStat.pending > billStat.maxPending) billStat.maxPending = billStat.pending;
   }
-  function billDrain() {
+  function billDrain(sharedDeadline) {
     if (billQi >= billQ.length && billLi >= billLate.length) return;
     const t0 = performance.now();
     let n = 0;
     if (billFrame !== frameNo) { billFrame = frameNo; billSpent = 0; }     // (what this spends, a blast later in the frame does not spend again)
     _drainBudget.n = Math.max(0, CAR_FUSE_CAP - carsCooking());
     for (;;) {
-      if (n && performance.now() - t0 >= BILL_MS) break;
+      if (n && (performance.now() - t0 >= BILL_MS || (sharedDeadline && drainNow() >= sharedDeadline))) break;
       const q = billQi < billQ.length ? billQ[billQi++] : (billLi < billLate.length ? billLate[billLi++] : null);
       if (!q) break;
       const cv = q.cv;
@@ -2126,7 +2129,7 @@
      BLAST_RECORD_PACE); with a flag off its work runs in the blast's frame as
      before. later() answers false when the job must run now (another world:
      its lists are not this tick's to hold). CBZ.impact.work counts. */
-  const WORK_MS = CBZ.isMobileDevice ? 2 : 8;
+  const WORK_MS = CBZ.deviceClass === "phone" ? 1.5 : (CBZ.isMobileDevice ? 2 : 8);
   const laterQ = [];
   let laterQi = 0;
   const workStat = { queued: 0, ran: 0, dropped: 0, pending: 0, maxPending: 0, maxJobMs: 0, maxJob: "", maxDrainMs: 0 };
@@ -2140,11 +2143,11 @@
     if (workStat.pending > workStat.maxPending) workStat.maxPending = workStat.pending;
     return true;
   };
-  function laterDrain() {
+  function laterDrain(sharedDeadline) {
     const t0 = performance.now();
     let n = 0;
     while (laterQi < laterQ.length) {
-      if (n && performance.now() - t0 >= WORK_MS) break;
+      if (n && (performance.now() - t0 >= WORK_MS || (sharedDeadline && drainNow() >= sharedDeadline))) break;
       const name = laterQ[laterQi], fn = laterQ[laterQi + 1];
       laterQ[laterQi] = laterQ[laterQi + 1] = null; laterQi += 2;
       const tj = performance.now();
@@ -2334,24 +2337,24 @@
     const waveFirst = !!(tBus0 && (frameNo & 1));
     if (!waveFirst) {
       // the cars the last blasts left waiting (see billCar); another world's cars are not billed here
-      if (billQ.length || billLate.length) { if (!CBZ.game || CBZ.game.mode === "city") billDrain(); else billForget(); }
+      if (billQ.length || billLate.length) { if (!CBZ.game || CBZ.game.mode === "city") billDrain(busDeadline); else billForget(); }
       // the work the last blasts left for later frames (see CBZ.impact.later)
-      if (laterQ.length && !busOver()) { if (!CBZ.game || CBZ.game.mode === "city") laterDrain(); else laterForget(); }
+      if (laterQ.length && !busOver()) { if (!CBZ.game || CBZ.game.mode === "city") laterDrain(busDeadline); else laterForget(); }
     }
     if (waves.length || nuclearFields.length || rumble) {
       const d = dt > 0.25 ? 0.25 : dt;      // spike-cap: a stalled frame must not teleport the front
       if (tBus0 && (frameNo & 2)) {
         stepNuclearFields(d, busDeadline);
-        if (!busOver()) stepWaves(d);
+        if (!busOver()) stepWaves(d, busDeadline);
       } else {
-        if (!busOver() || waveFirst) stepWaves(d);
+        if (!busOver() || waveFirst) stepWaves(d, busDeadline);
         stepNuclearFields(d, busDeadline);
       }
       stepRumble(d);
     }
     if (waveFirst) {
-      if (!busOver() && (billQ.length || billLate.length)) { if (!CBZ.game || CBZ.game.mode === "city") billDrain(); else billForget(); }
-      if (!busOver() && laterQ.length) { if (!CBZ.game || CBZ.game.mode === "city") laterDrain(); else laterForget(); }
+      if (!busOver() && (billQ.length || billLate.length)) { if (!CBZ.game || CBZ.game.mode === "city") billDrain(busDeadline); else billForget(); }
+      if (!busOver() && laterQ.length) { if (!CBZ.game || CBZ.game.mode === "city") laterDrain(busDeadline); else laterForget(); }
     }
   });
 

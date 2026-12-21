@@ -96,7 +96,8 @@
         totalI += g0.index ? g0.index.count : pa.count;
       }
       if (!totalV || !totalI) { for (const m of e.list) out.push(m); return; }
-      const P = new Float32Array(totalV * 3), N = new Float32Array(totalV * 3);
+      const mob = CBZ.deviceClass === "phone";
+      const P = new Float32Array(totalV * 3), N = mob ? new Int8Array(totalV * 3) : new Float32Array(totalV * 3);
       const I = totalV > 65535 ? new Uint32Array(totalI) : new Uint16Array(totalI);
       let vo = 0, io = 0;
       for (let i = 0; i < e.list.length; i++) {
@@ -112,9 +113,16 @@
           P[o] = _msV.x; P[o + 1] = _msV.y; P[o + 2] = _msV.z;
           if (na) {
             _msN.fromBufferAttribute(na, v).applyMatrix3(_msM3).normalize();
-            N[o] = _msN.x; N[o + 1] = _msN.y; N[o + 2] = _msN.z;
+            if (mob) {
+              const x = Math.round(_msN.x * 127), y = Math.round(_msN.y * 127), z = Math.round(_msN.z * 127);
+              N[o] = x < -127 ? -127 : x > 127 ? 127 : x;
+              N[o + 1] = y < -127 ? -127 : y > 127 ? 127 : y;
+              N[o + 2] = z < -127 ? -127 : z > 127 ? 127 : z;
+            } else {
+              N[o] = _msN.x; N[o + 1] = _msN.y; N[o + 2] = _msN.z;
+            }
           } else {
-            N[o] = 0; N[o + 1] = 1; N[o + 2] = 0;
+            N[o] = 0; N[o + 1] = mob ? 127 : 1; N[o + 2] = 0;
           }
         }
         if (ia) {
@@ -128,9 +136,10 @@
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(P, 3));
-      g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+      g.setAttribute("normal", new THREE.BufferAttribute(N, 3, mob));
       g.setIndex(new THREE.BufferAttribute(I, 1));
       g.computeBoundingSphere();
+      if (mob && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, ["normal", "index"]);
       const mm = new THREE.Mesh(g, e.mat);
       mm.name = "lift-still";
       if (e.roof) mm.userData.liftRoof = true;
@@ -999,6 +1008,10 @@
           ph.castShadow = false; ph.receiveShadow = true;
           ph.name = "lift-penthouse";
           grp.add(ph);
+          if (CBZ.deviceClass === "phone") {
+            if (CBZ.quantizeStaticAttrs) CBZ.quantizeStaticAttrs(ph);
+            if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(merged, ["normal", "color", "uv"]);
+          }
         }
       }
     }

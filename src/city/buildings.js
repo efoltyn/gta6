@@ -7564,8 +7564,9 @@
     const UI = U.index.array, nv = UP.length / 3;
     groups.forEach(function (e) {
       const n = e.list.length / 2;
-      const P = new Float32Array(n * nv * 3), N = new Float32Array(n * nv * 3);
-      const C = UC ? new Float32Array(n * nv * 3) : null, T = UV ? new Float32Array(n * nv * 2) : null;
+      const mob = CBZ.deviceClass === "phone";
+      const P = new Float32Array(n * nv * 3), N = mob ? new Int8Array(n * nv * 3) : new Float32Array(n * nv * 3);
+      const C = UC ? (mob ? new Uint8Array(n * nv * 3) : new Float32Array(n * nv * 3)) : null, T = UV ? new Float32Array(n * nv * 2) : null;
       const I = new Uint16Array(n * UI.length);
       for (let i = 0; i < n; i++) {
         const pl = e.list[i * 2], y = e.list[i * 2 + 1];
@@ -7575,19 +7576,36 @@
         for (let v = 0; v < nv; v++) {
           const o = (vo + v) * 3;
           P[o] = UP[v * 3] * sx + cx; P[o + 1] = UP[v * 3 + 1] * 0.2 + y; P[o + 2] = UP[v * 3 + 2] * sz + cz;
-          N[o] = UN[v * 3]; N[o + 1] = UN[v * 3 + 1]; N[o + 2] = UN[v * 3 + 2];
+          if (mob) {
+            const nx = Math.round(UN[v * 3] * 127), ny = Math.round(UN[v * 3 + 1] * 127), nz = Math.round(UN[v * 3 + 2] * 127);
+            N[o] = nx < -127 ? -127 : nx > 127 ? 127 : nx;
+            N[o + 1] = ny < -127 ? -127 : ny > 127 ? 127 : ny;
+            N[o + 2] = nz < -127 ? -127 : nz > 127 ? 127 : nz;
+          } else {
+            N[o] = UN[v * 3]; N[o + 1] = UN[v * 3 + 1]; N[o + 2] = UN[v * 3 + 2];
+          }
         }
-        if (C) C.set(UC, vo * 3);
+        if (C) {
+          if (mob) {
+            for (let j = 0; j < UC.length; j++) {
+              const cv = Math.round(UC[j] * 255);
+              C[vo * 3 + j] = cv < 0 ? 0 : cv > 255 ? 255 : cv;
+            }
+          } else {
+            C.set(UC, vo * 3);
+          }
+        }
         if (T) T.set(UV, vo * 2);
         for (let j = 0; j < UI.length; j++) I[i * UI.length + j] = UI[j] + vo;
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(P, 3));
-      g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
-      if (C) g.setAttribute("color", new THREE.BufferAttribute(C, 3));
+      g.setAttribute("normal", new THREE.BufferAttribute(N, 3, mob));
+      if (C) g.setAttribute("color", new THREE.BufferAttribute(C, 3, mob));
       if (T) g.setAttribute("uv", new THREE.BufferAttribute(T, 2));
       g.setIndex(new THREE.BufferAttribute(I, 1));
       g.computeBoundingSphere();
+      if (mob && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, ["normal", "color", "uv"]);
       const m = new THREE.Mesh(g, e.mat);
       m.name = "slab-carved";
       m.castShadow = e.cast; m.receiveShadow = true;

@@ -782,7 +782,7 @@
     if (!CBZ.citySpawnDraining && GAR.next >= 0) {
       const PL1 = CBZ.player;
       const skipAirSpawn = CBZ.deviceClass === "phone" && PL1 && PL1._aircraft &&
-        (((PL1.pos && PL1.pos.y) || 0) > 25 || (garrisonWork.ticks & 3) !== 0);
+        (garrisonWork.ticks < 8 || ((PL1.pos && PL1.pos.y) || 0) > 25 || ((garrisonWork.ticks + 1) & 3) !== 0);
       if (!skipAirSpawn) garrisonWork.spawned += garrisonSpawn(CBZ.CONFIG && CBZ.CONFIG.FORT_TROOP_PACE === false ? 2 : 1);
     }
     garrisonWork.ticks++;

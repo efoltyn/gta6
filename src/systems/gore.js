@@ -5820,8 +5820,11 @@
         // layout: refit refuses it and the mark keeps its last fit.
         const g = h.geometry, pa = g && g.attributes && g.attributes.position;
         if (pa && (g !== p.srcGeo || pa.version !== p.ver)) { vdFit(p); VD_AUDIT.refits++; }
-        p.mesh.material.uniforms.uFx.value.x = a;
+        const uFx = p.mesh && p.mesh.material && p.mesh.material.uniforms && p.mesh.material.uniforms.uFx;
+        if (!uFx || !uFx.value) { vdRelease(p); r.pieces.splice(k, 1); k--; continue; }
+        uFx.value.x = a;
       }
+      if (!r.pieces.length) vdDrop(i);
     }
   }
 

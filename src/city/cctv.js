@@ -492,6 +492,28 @@
     const CCTV_CELL = 128;
     const pool = function (name, geo, list, place) {
       if (!list.length) { geo.dispose(); return; }
+      if (CBZ.deviceClass === "phone" && geo.attributes) {
+        const na = geo.attributes.normal;
+        if (na && na.array && !(na.array instanceof Int8Array)) {
+          const sa = na.array, qn = new Int8Array(sa.length);
+          for (let i = 0; i < sa.length; i++) {
+            const v = Math.round(sa[i] * 127);
+            qn[i] = v < -127 ? -127 : v > 127 ? 127 : v;
+          }
+          geo.setAttribute("normal", new THREE.BufferAttribute(qn, na.itemSize || 3, true));
+        }
+        const ca = geo.attributes.color;
+        if (ca && ca.array && !(ca.array instanceof Uint8Array)) {
+          const sa = ca.array, qc = new Uint8Array(sa.length);
+          for (let i = 0; i < sa.length; i++) {
+            const v = Math.round(sa[i] * 255);
+            qc[i] = v < 0 ? 0 : v > 255 ? 255 : v;
+          }
+          geo.setAttribute("color", new THREE.BufferAttribute(qc, ca.itemSize || 3, true));
+        }
+        if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal", "color", "uv"]);
+      }
+      geo._shared = true;
       const byCell = new Map();
       for (let i = 0; i < list.length; i++) {
         const c = list[i];
@@ -501,8 +523,14 @@
       }
       let first = true;
       byCell.forEach(function (sub) {
-        const g = first ? geo : geo.clone();
-        first = false;
+        let g;
+        if (first) { g = geo; first = false; }
+        else {
+          g = new THREE.BufferGeometry();
+          for (const ak in geo.attributes) g.setAttribute(ak, geo.attributes[ak]);
+          if (geo.index) g.setIndex(geo.index);
+          g._shared = true;
+        }
         let nx = 1e9, xx = -1e9, ny = 1e9, xy = -1e9, nz = 1e9, xz = -1e9;
         for (let i = 0; i < sub.length; i++) {
           const c = sub[i];

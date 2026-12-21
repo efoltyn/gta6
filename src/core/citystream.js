@@ -164,7 +164,7 @@
         return Math.round(Math.sqrt(airR * airR - alt * alt));
       }
       const raw = CBZ.deviceClass === "phone"
-        ? Math.min(SG.far, Math.max(SG.detail + 50, 310))
+        ? Math.min(SG.far, Math.max(SG.detail - 20, 260))
         : Math.max(SG.detail, SG.far + (CBZ.isMobileDevice ? 40 : 120));
       const cap = SG.build > 0 ? SG.build : raw;
       return Math.min(raw, cap);
@@ -1540,8 +1540,8 @@
      done at once, whatever the budget: nothing may assemble itself in view.
      A job always finishes once started (builders are not resumable), so a
      frame starts a second job only while it is under its share. */
-  const HYST = CBZ.deviceClass === "phone" ? 55 : 250;                 // park only this far past the keep circle
-  const FREE_DIST = CBZ.deviceClass === "phone" ? 110 : 700;            // ... and free it outright this far past it
+  const HYST = CBZ.deviceClass === "phone" ? 40 : 250;                 // park only this far past the keep circle
+  const FREE_DIST = CBZ.deviceClass === "phone" ? 75 : 700;             // ... and free it outright this far past it
   // (the old tick's own throughput, 6 / 16 ms ten times a second: content
   // arrives when it always did, only no longer in one frame of six. 200 ms/s
   // built ~25% more per second and drew ~29% more calls from the phone's
@@ -1766,6 +1766,24 @@
     const inAir = !!(P0 && P0._aircraft && P0.pos && P0.pos.y > 80);
     const rawShare = Math.max(FRAME_MIN_MS, Math.min(FRAME_MAX_MS, (plan.soon ? RATE_SOON_MS : RATE_MS) * Math.max(0.001, dt || 1 / 60)));
     const share = (stepping && stepping._urgent) ? FRAME_MAX_MS : inAir ? Math.min(rawShare, 2.5) : rawShare;
+    const freeOut = function () {
+      if (plan.oi >= plan.out.length) return;
+      const t1 = performance.now();
+      const outBudget = inAir ? 1.5 : OUT_MS;
+      const maxOut = inAir ? 4 : 99;
+      let outDone = 0;
+      beginParkBatch();
+      try {
+        while (plan.oi < plan.out.length && outDone < maxOut && performance.now() - t1 < outBudget) {
+          takeOut(plan.out[plan.oi++]);
+          outDone++;
+        }
+      } finally {
+        flushParkBatch();
+      }
+    };
+    const isPhone = CBZ.deviceClass === "phone";
+    if (isPhone) freeOut();
     let did = false;
     // a job in steps keeps going until it is whole (its parts are held out
     // of the scene meanwhile), wherever the player went
@@ -1796,21 +1814,7 @@
       did = true;
       while (stepping && performance.now() - t0 < share) { if (bringIn(stepping, false)) stepping = null; }
     }
-    if (plan.oi < plan.out.length) {
-      const t1 = performance.now();
-      const outBudget = inAir ? 1.5 : OUT_MS;
-      const maxOut = inAir ? 1 : 99;
-      let outDone = 0;
-      beginParkBatch();
-      try {
-        while (plan.oi < plan.out.length && outDone < maxOut && performance.now() - t1 < outBudget) {
-          takeOut(plan.out[plan.oi++]);
-          outDone++;
-        }
-      } finally {
-        flushParkBatch();
-      }
-    }
+    if (!isPhone) freeOut();
     packStep();
     const ms = performance.now() - t0;
     RING[ringN++ % RING.length] = ms;

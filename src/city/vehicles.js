@@ -10032,8 +10032,8 @@
   const PROXY_IN2 = 26 * 26;            // == carinstances.js PROXY_IN (it re-checks the band itself)
   const PHONE_DEF_WAKE2 = 60 * 60;
   const PHONE_DEF_NEAR2 = 24 * 24;
-  const PHONE_MAX_ACTIVE = CBZ.deviceClass === "phone" ? 14 : 20;
-  function pumpPhoneDeferred(camx, camz) {
+  const PHONE_MAX_ACTIVE = CBZ.deviceClass === "phone" ? 10 : 20;
+  function pumpPhoneDeferred(camx, camz, dt) {
     if (!_phoneDeferred.length || g.mode !== "city") return 0;
     const P = CBZ.player;
     const px = P && P.pos ? P.pos.x : camx, pz = P && P.pos ? P.pos.z : camz, py = P && P.pos ? (P.pos.y || 0) : 0;
@@ -10046,7 +10046,7 @@
       const cc = all[i];
       if (cc && !cc._deferred && !cc._shed && !cc.dead) active++;
     }
-    const maxBuilds = CBZ.deviceClass === "phone" ? 1 : 2;
+    const maxBuilds = (CBZ.deviceClass === "phone" && dt > 0.035) ? 0 : (CBZ.deviceClass === "phone" ? 1 : 2);
     const n = Math.min(24, _phoneDeferred.length);
     let builds = 0;
     for (let k = 0; k < n; k++) {
@@ -10075,10 +10075,10 @@
     }
     return builds;
   }
-  function wakeSlice(camx, camz) {
-    let builds = pumpPhoneDeferred(camx, camz) || 0;
+  function wakeSlice(camx, camz, dt) {
+    let builds = pumpPhoneDeferred(camx, camz, dt) || 0;
     sleepRing();                        // the fog can change with the quality tier / weather
-    const maxBuilds = CBZ.deviceClass === "phone" ? 1 : 2;
+    const maxBuilds = (CBZ.deviceClass === "phone" && dt > 0.035) ? 0 : (CBZ.deviceClass === "phone" ? 1 : 2);
     const n = Math.min(WAKE_SLICE, sleepers.length);
     const P = CBZ.player;
     const highIndoorPhone = CBZ.deviceClass === "phone" && P && P.pos && P.pos.y > 25 && !P._aircraft;
@@ -10302,7 +10302,7 @@
       rebuildCarGrid();   // ONE rebuild per frame; carAhead queries it per car
       bodyGrids();        // the ped index for the lane-brake scan and runOver (wildGrid builds on demand)
     }
-    wakeSlice(camx, camz);
+    wakeSlice(camx, camz, dt);
     // THE DOWNTOWN GRID BOX (one road width of margin). Inside it the (N+1)^2
     // intersection grid — its signals, its stop lines, its turning — is the
     // whole truth, exactly as before. Outside it nearestIntersection only

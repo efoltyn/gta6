@@ -850,8 +850,8 @@
       const horizon = CBZ.isMobileDevice
         ? Math.min(1200, (CBZ.cityFogFar || 380) * 2.2)
         : Math.min(VIEW_MAX, ((CBZ.cityFogFar || 760)) / HAZE_SCALE);
-      let pad = Math.max(0, horizon - S.keepR());
-      if (CBZ.isMobileDevice && F) {
+      let pad = CBZ.deviceClass === "phone" ? 0 : Math.max(0, horizon - S.keepR());
+      if (CBZ.isMobileDevice && F && pad > 0) {
         const mcx = (F.minX + F.maxX) * 0.5, mcz = (F.minZ + F.maxZ) * 0.5;
         if (Math.hypot(mcx - S.x, mcz - S.z) > 1600) pad = 0;
       }
@@ -1010,6 +1010,7 @@
     }
     t.cols = null; t.built = false; t.gndBuilt = false; t.fabBuilt = false;
     _audit.tileDrops++;
+    if (_PHONE_METRO && CBZ.metroFabric && CBZ.metroFabric.trim) CBZ.metroFabric.trim();
     showTile(t, _cx, _cz);
   }
   function rectDist(t, x, z) {

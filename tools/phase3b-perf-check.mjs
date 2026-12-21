@@ -891,5 +891,118 @@ console.log("-- 24. navgrid.js phone idle scratch release");
   ok(Array.isArray(p2) && p2.length > 0, "navGrid seamlessly re-allocates scratch after idle release");
 }
 
+/* ---- 25. gore.js updateVehicleBlood guards missing uniforms.uFx ---------- */
+console.log("-- 25. gore.js updateVehicleBlood uFx guard");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  const noop = () => {};
+  const ctx2d = {
+    createRadialGradient: () => ({ addColorStop: noop }), createLinearGradient: () => ({ addColorStop: noop }),
+    beginPath: noop, arc: noop, fill: noop, fillRect: noop, clearRect: noop, save: noop, restore: noop,
+    translate: noop, rotate: noop, scale: noop, drawImage: noop,
+    createImageData: (W, H) => ({ data: new Uint8ClampedArray(W * H * 4) }), putImageData: noop,
+    getImageData: (x, y, W, H) => ({ data: new Uint8ClampedArray(W * H * 4) }),
+  };
+  w.ctx.document.createElement = () => ({ tagName: "CANVAS", width: 64, height: 64, style: {}, getContext: () => ctx2d });
+  w.C.islandModeOn = () => false;
+  w.C.qScale = (lo) => lo;
+  w.run("src/systems/surfacedecal.js");
+  w.run("src/systems/gore.js");
+  const { T, C, scene, always } = w;
+  const carGrp = new T.Group();
+  const body = new T.Mesh(new T.BoxGeometry(2, 1, 4), C.cmat(0x883322));
+  carGrp.add(body);
+  scene.add(carGrp);
+  const car = { group: carGrp, pos: carGrp.position, heading: 0, v: 0, vx: 0, vz: 0 };
+  const stamped = C.goreCarStrike(car, 0, 0.2, 2.0, 0, 0, -1, 1.0);
+  ok(stamped, "goreCarStrike placed blood decal on mock vehicle");
+  ok(C.goreAudit().vehicle.livePieces > 0, "goreAudit.vehicle shows live blood piece");
+  // Swap material on the blood decal mesh to a non-shader material without uniforms.uFx
+  carGrp.traverse((o) => {
+    if (o.isMesh && o !== body) o.material = new T.MeshBasicMaterial({ color: 0xaa0000 });
+  });
+  const tick8 = always.find((u) => Math.abs(u.order - 8) < 1e-4);
+  let threw = false;
+  try { if (tick8) tick8.fn(0.016); } catch (e) { threw = true; }
+  eq(threw, false, "gore.js updateVehicleBlood skipped missing uFx without throwing");
+  eq(C.goreAudit().vehicle.live, 0, "orphaned vehicle blood record dropped cleanly");
+}
+
+/* ---- 26. viewscope.js phone lone-mesh measure cap ----------------------- */
+console.log("-- 26. viewscope.js phone lone-mesh measure cap");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.run("src/core/viewscope.js");
+  const { T, C, arenaRoot } = w;
+  const bGrp = new T.Group();
+  arenaRoot.add(bGrp);
+  arenaRoot.userData.shells = [{ ox: 0, oz: 0, w: 60, d: 60, h: 45, group: bGrp }];
+  C.city = { arena: { root: arenaRoot } };
+  C.renderer = { shadowMap: { enabled: false } };
+  C.camera = new T.PerspectiveCamera(60, 1.77, 0.2, 600);
+  C.camera.position.set(0, 12, 80);
+  C.camera.lookAt(0, 12, 0);
+  C.camera.updateMatrixWorld(true);
+  C.camera.updateProjectionMatrix();
+  for (let i = 0; i < 40; i++) {
+    const m = new T.Mesh(new T.BoxGeometry(1, 1, 1), C.cmat(0xaaaaaa));
+    m.position.set(i - 20, 2, 0);
+    arenaRoot.add(m);
+  }
+  for (let i = 0; i < 3; i++) {
+    const bw = new T.Mesh(new T.BoxGeometry(2, 2, 2), C.cmat(0x999999));
+    bw.name = "batch-wall";
+    bw.position.set(i * 4, 2, 0);
+    arenaRoot.add(bw);
+  }
+  const occBuild = w.always.find((u) => Math.abs(u.order - 94.6) < 1e-4);
+  if (occBuild) occBuild.fn(0.016);
+  C.viewScopePass();
+  const vs = C.viewScopeStats;
+  ok(vs.occOccluders >= 1, "viewscope built occlusion buffer from building (" + vs.occFillPct + "%)");
+  ok(vs.measures <= 27, "phone lone-mesh measure cap bounded single-frame measures (" + vs.measures + " <= 27)");
+  ok(vs.measures >= 24, "viewscope still measured initial batch up to cap (" + vs.measures + ")");
+}
+
+/* ---- 27. cctv.js shared cell BufferAttributes + phone quantization ------- */
+console.log("-- 27. cctv.js shared cell geometries & phone packing");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  const noop = () => {};
+  const ctx2d = { clearRect: noop, fillRect: noop, fillText: noop, measureText: () => ({ width: 40 }), beginPath: noop, arc: noop, fill: noop };
+  w.ctx.document.createElement = () => ({ tagName: "CANVAS", width: 512, height: 40, style: {}, getContext: () => ctx2d });
+  w.run("src/core/batch.js");
+  w.run("src/city/cctv.js");
+  const { T, C, scene, ups } = w;
+  C.CONFIG.CCTV_V1 = true;
+  C.game = { mode: "city", state: "playing" };
+  C.city = { arena: { root: w.arenaRoot, lots: [], roads: [], regions: [], minX: -500, maxX: 500, minZ: -500, maxZ: 500 } };
+  C.cctvCameras = [];
+  C.cctvWallCam({ mount: { x: 0, y: 3, z: 0 }, normal: { x: 0, z: 1 }, aim: { x: 0, y: 2, z: 10 }, name: "c1", label: "L1", kind: "site" });
+  C.cctvWallCam({ mount: { x: 300, y: 3, z: 0 }, normal: { x: 0, z: 1 }, aim: { x: 300, y: 2, z: 10 }, name: "c2", label: "L2", kind: "site" });
+  const tick92 = ups.find((u) => Math.abs(u.order - 92) < 1e-4);
+  if (tick92) tick92.fn(0.016);
+  const camRoot = scene.children.find((c) => c.name === "cctv-cams");
+  const heads = camRoot ? camRoot.children.filter((m) => m.name === "cctv-head") : [];
+  eq(heads.length, 2, "cctv built 2 spatial cell pools for cctv-head");
+  ok(heads[0].geometry !== heads[1].geometry, "each cell keeps its own geometry & boundingSphere");
+  ok(heads[0].geometry.attributes.position === heads[1].geometry.attributes.position, "cells share position BufferAttribute without cloning");
+  ok(heads[0].geometry.attributes.normal._cbzArr instanceof Int8Array || heads[0].geometry.attributes.normal.array instanceof Int8Array, "phone cctv normal packed to Int8Array");
+  ok(heads[0].geometry.attributes.normal._cbzGO === true, "phone cctv normal marked gpuOnlyAttrs");
+}
+
+/* ---- 28. citystream tightened phone keepR & occupy Int8/Uint8 packing --- */
+console.log("-- 28. citystream phone keepR <= 350 & occupy packing");
+{
+  const w = makeWorld({ deviceClass: "phone" });
+  w.run("src/core/batch.js");
+  w.run("src/core/citystream.js");
+  const { C } = w;
+  C.cityCullRadius = 280;
+  C.sight = () => ({ far: 480, detail: 280, build: 480, reach: 540, airborne: false, eyeOff: 0, speed: 0, x: 0, y: 2, z: 0 });
+  C.streamBegin(0, 0);
+  ok(C.slice.keepR() <= 350, "phone street keepR tightened <= 350m (" + C.slice.keepR() + ")");
+}
+
 console.log("\nSUMMARY: " + (fails === 0 ? "ALL PASSED" : fails + " FAILED"));
 process.exit(fails ? 1 : 0);

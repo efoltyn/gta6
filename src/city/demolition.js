@@ -207,7 +207,7 @@
   // (structural.js drains nearest-first) are full mounds; the rest are a low
   // scatter of the same stuff. Either way the pieces are CBZ.debris rubble:
   // frozen into one merged draw per material per 16 m cell, not a mesh each.
-  const RUBBLE_DETAIL_CAP = 32;
+  const RUBBLE_DETAIL_CAP = CBZ.deviceClass === "phone" ? 8 : 32;
   function box(g, x, y, z, w, h, d, col, ry) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(col));
     m.position.set(x, y, z);
@@ -814,9 +814,13 @@
         if (CBZ.cityChunk) {
           // chips of THIS building's wall, in its colour
           const wm = rubbleMats(b)[0].material;
-          CBZ.cityChunk(b.ox, 1.2, b.oz, { count: 26, force: 9, material: wm });
-          CBZ.cityChunk(b.ox - b.w * 0.3, b.h * 0.4, b.oz, { count: 12, force: 7, material: wm });
-          CBZ.cityChunk(b.ox + b.w * 0.3, b.h * 0.4, b.oz, { count: 12, force: 7, material: wm });
+          if (CBZ.deviceClass === "phone" && ledger.size > 6) {
+            CBZ.cityChunk(b.ox, 1.2, b.oz, { count: 8, force: 9, material: wm });
+          } else {
+            CBZ.cityChunk(b.ox, 1.2, b.oz, { count: 26, force: 9, material: wm });
+            CBZ.cityChunk(b.ox - b.w * 0.3, b.h * 0.4, b.oz, { count: 12, force: 7, material: wm });
+            CBZ.cityChunk(b.ox + b.w * 0.3, b.h * 0.4, b.oz, { count: 12, force: 7, material: wm });
+          }
         }
         // "boom" is NOT in systems/audio.js's BANK — it silently no-ops with a
         // console warning. The bank has the exact cue this beat wants.
