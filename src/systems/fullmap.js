@@ -106,6 +106,11 @@
       if (!(b.width > 0 && b.height > 0)) return;
       out.push({ x0: b.left - r.left - 4, y0: b.top - r.top - 4, x1: b.right - r.left + 4, y1: b.bottom - r.top + 4 });
     });
+    // the furniture drawn ON the canvas is chrome too: the scale bar (its
+    // widest, a bar just under 140 px + its "3.2 km") and the compass rose
+    // with its N. A town under the bar was half covered ("Marigo|ld").
+    if (LAY.scale) out.push({ x0: LAY.scale.x - 198, y0: LAY.scale.y - 22, x1: LAY.scale.x + 4, y1: LAY.scale.y + 16 });
+    if (LAY.compass) { const c = LAY.compass; out.push({ x0: c.x - c.r - 6, y0: c.y - c.r - 22, x1: c.x + c.r + 6, y1: c.y + c.r + 6 }); }
     LAY.chrome = out;
     map._chromeKey = chromeState();
   }
@@ -880,7 +885,10 @@
     // YOUR OWN DESTINATION KEEPS ITS NAME. It is the one thing on this chart
     // you already chose, so making you hover to re-read it would be a downgrade.
     if (ICONS_V2() && wp.label) {
-      mapLabel(wp.label, x, z - 17, { size: 11, fill: fireControl ? "#ffe4b8" : "#bff2ff", haloC: "rgba(0,0,0,.8)", force: true });
+      // a waypoint ON a named place (a tapped town) is already lettered by
+      // that place: a second copy of the same word over it read as a smear
+      const wpStyle = { size: 11, fill: fireControl ? "#ffe4b8" : "#bff2ff", haloC: "rgba(0,0,0,.8)" };
+      if (!mapLabel(wp.label, x, z - 17, wpStyle) && words.indexOf(wp.label) < 0) mapLabel(wp.label, x, z - 17, Object.assign({ force: true }, wpStyle));
       pickAdd(x, z, 13, "waypoint", wp.label, waypointDistance(wp) + " m away", wp.x, wp.z);
     }
   }
