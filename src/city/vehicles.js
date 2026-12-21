@@ -9737,10 +9737,39 @@
       if (CI && c._proxyRec && c._proxyRec.mover && d2 < CI.MOVE_OUT2) { CI.release(c); c.group.visible = true; return true; }
       c.group.visible = false; return false;                      // the pools draw it
     }
-    if (CI && d2 > CI.MOVE_IN2 && CBZ.carSleepD2 && d2 < CBZ.carSleepD2() && CI.acquire(c, true)) return false;
+    // (the pools carry it out to the fog; a car they refuse draws itself, a
+    // whole car of meshes, so only out to the 150 m it always had)
+    if (CI && d2 > CI.MOVE_IN2 && d2 < moverD2() && CI.acquire(c, true)) return false;
     if (d2 < 150 * 150) { c.group.visible = true; return true; }
     c.group.visible = false; return false;
   }
+  /* A MOVING CAR IS DRAWN UNTIL THE FOG HAS IT (owner 2026-12-21, iPhone,
+     Frontier: cars "spawn in view, which looks dumb"). Moving traffic used
+     the PARKED ring below, and on a phone that ring stops at 115 m (the
+     Executive Floor 50 OOM, 69892964: it is sized for the hundreds of parked
+     cars). Inside a 480 m phone fog a car driving toward you therefore
+     appeared out of clear air at 115-150 m, which is exactly a spawn in view.
+     Moving traffic is the handful round the player (city/traffic.js keeps a
+     bubble of a dozen on a phone), drawn by the shared instanced pools with
+     carlod's twins, so its ring is its own: out to the fog's end, capped per
+     device. Never nearer than the parked ring or the 150 m it always had.
+     city/carinstances.js and city/roadrules.js (where traffic may be born)
+     read this one number. ?cfg_TRAFFIC_DRAW_FOG=0 is the old ring. */
+  const MOVER_CAP = { phone: 520, tablet: 640, desktop: 760 };
+  let _moverD2 = 150 * 150, _moverF = -1;
+  function moverD2() {
+    if (_moverF === _vframe) return _moverD2;
+    _moverF = _vframe;
+    const park = Math.sqrt(CBZ.carSleepD2());
+    let f = Math.max(150, park);
+    if (CBZ.CONFIG.TRAFFIC_DRAW_FOG !== false) {
+      const far = CBZ.sight ? CBZ.sight().far : (+CBZ.cityFogFar || 150);
+      f = Math.max(f, Math.min(MOVER_CAP[CBZ.deviceClass] || MOVER_CAP.desktop, far + 30));
+    }
+    _moverD2 = f * f;
+    return _moverD2;
+  }
+  CBZ.carMoverD2 = moverD2;
   /* PARKED CARS SLEEP. ~500 cars live in cityCars and most are parked; both
      per-frame passes (37 AI, 38 damage/occupants) walked every one of them at
      every tier (measured 40-75 ms/frame at 4x CPU throttle on the iPad
@@ -10033,24 +10062,93 @@
   const PHONE_DEF_WAKE2 = 60 * 60;
   const PHONE_DEF_NEAR2 = 24 * 24;
   const PHONE_MAX_ACTIVE = CBZ.deviceClass === "phone" ? 10 : 20;
+  /* A MOVING CAR HAS ITS BODY BEFORE IT CAN BE SEEN (phone; owner 2026-12-21:
+     cars "spawn in view, which looks dumb"). A phone places a car past 62 m
+     as a record with an empty group (makeCar's phoneFar) and this pump built
+     the body when the car came within 60 m, or within 24 m once ten bodies of
+     ANY kind existed, and never on a frame slower than 35 ms. For a parked
+     car that is right: it sits in the pools' ring long before you reach it.
+     A DRIVING car is the other way round: it comes to you, at up to 60 m/s
+     closing on a highway, so a traffic car materialised 24-60 m in front of
+     the windscreen, in plain view, and on a phone below ~28 fps it never got
+     a body at all (an invisible car you could hit). And a moving body, once
+     built, was never let go: they piled up wherever you had driven.
+     So moving traffic has its own rule:
+       BUILT   inside the mover ring (CBZ.carMoverD2: where the pools start
+               drawing it, out in the fog) + TRAFFIC_LEAD, nearest first, up
+               to PHONE_TRAFFIC_BODIES at once, so it has a body before the
+               pools can show it. On a slow frame one is still built every
+               TRAFFIC_SLOW_GAP s rather than none: a car the player will
+               meet must not stay a ghost because the phone is at 27 fps.
+       SHED    a plain ambient car back to its record (the parked shed below,
+               the same door) once it is past that ring + 60 m from both the
+               eye and the player, one a frame, so the bodies follow the
+               traffic bubble (city/traffic.js) instead of the whole drive.
+     Parked cars keep the 60/24 m rule and the ten-body cap unchanged.
+     ?cfg_TRAFFIC_BODY_LEAD=0 is the old pump; ?cfg_PHONE_TRAFFIC_BODIES=N
+     sets the moving-body budget (and with it the phone's traffic bubble).
+     HARNESS TRAP: 14 is a guess at what a phone's memory holds beside the
+     ten parked bodies (bodies share their look's geometry; each costs its
+     own paint and node graph). Unmeasured on a device: check memRead().phone
+     in Gang City downtown before raising it. */
+  const PHONE_TRAFFIC_BODIES = Math.max(4, Math.min(24, (+CBZ.CONFIG.PHONE_TRAFFIC_BODIES | 0) || 14));
+  CBZ.phoneTrafficBodies = PHONE_TRAFFIC_BODIES;   // city/traffic.js sizes a phone's bubble to it
+  const TRAFFIC_LEAD = 90;            // m past the mover ring: 1.5 s at a 60 m/s closing speed
+  const TRAFFIC_SHED_PAD = 60;        // hysteresis between building and shedding
+  const TRAFFIC_SLOW_GAP = 0.3;       // s between traffic builds on a slow (>35 ms) phone frame
+  let _trafSlowAt = -1e9, _trafShedCursor = 0;
+  // a car that drives itself on the road graph (ambient, patrol, a route)
+  function movingCar(c) { return !!(c && c.ai && !c.player && !c.dead && (c.road || c._routeDrive)); }
+  // ... and one whose body may go back to a record: plain street traffic only
+  function shedTraffic(c) {
+    return movingCar(c) && c.road && !c._routeDrive && !c.npcDriver && !c._patrolCar && !c._emergency &&
+      !c._raceCar && !c._persist && !c.turning && !(c.wreckT > 0) && !c.pullover && !c.roadRageTarget &&
+      !(c.npcWanted > 0) && !c._heldBy && !c._disaster && shedable(c);
+  }
+  // one far traffic body back to its record (phone): true when one went
+  function shedFarTraffic(camx, camz, px, pz, out2) {
+    const cars = CBZ.cityCars || [], n = cars.length;
+    if (!n) return false;
+    for (let k = 0; k < Math.min(n, 32); k++) {
+      _trafShedCursor = (_trafShedCursor + 1) % n;
+      const c = cars[_trafShedCursor];
+      if (!c || c._deferred || c._shed || !shedTraffic(c)) continue;
+      const dcx = c.pos.x - camx, dcz = c.pos.z - camz, dpx = c.pos.x - px, dpz = c.pos.z - pz;
+      if (Math.min(dcx * dcx + dcz * dcz, dpx * dpx + dpz * dpz) < out2) continue;
+      if (c._proxy && CBZ.carInstances) CBZ.carInstances.release(c);
+      shedCar(c);
+      _phoneDeferred.push(c);
+      return true;
+    }
+    return false;
+  }
   function pumpPhoneDeferred(camx, camz, dt) {
-    if (!_phoneDeferred.length || g.mode !== "city") return 0;
+    if (g.mode !== "city") return 0;
     const P = CBZ.player;
     const px = P && P.pos ? P.pos.x : camx, pz = P && P.pos ? P.pos.z : camz, py = P && P.pos ? (P.pos.y || 0) : 0;
     // Standing high inside a tower (e.g. Executive Floor 50 at y=160 m): never
     // materialize street-level deferred cars 50 floors underneath the floor slab.
     if (P && !P._aircraft && py > 25) return 0;
-    let active = 0;
+    const phone = CBZ.deviceClass === "phone";
+    const lead = CBZ.CONFIG.TRAFFIC_BODY_LEAD !== false;
+    const leadR = Math.sqrt(moverD2()) + TRAFFIC_LEAD, lead2 = leadR * leadR;
+    if (lead && phone) {
+      const out = leadR + TRAFFIC_SHED_PAD;
+      shedFarTraffic(camx, camz, px, pz, out * out);
+    }
+    if (!_phoneDeferred.length) return 0;
+    let active = 0, moving = 0;
     const all = CBZ.cityCars || [];
     for (let i = 0; i < all.length; i++) {
       const cc = all[i];
-      if (cc && !cc._deferred && !cc._shed && !cc.dead) active++;
+      if (cc && !cc._deferred && !cc._shed && !cc.dead) { active++; if (movingCar(cc)) moving++; }
     }
-    const maxBuilds = (CBZ.deviceClass === "phone" && dt > 0.035) ? 0 : (CBZ.deviceClass === "phone" ? 1 : 2);
+    const slow = phone && dt > 0.035;
+    const maxBuilds = slow ? 0 : (phone ? 1 : 2);
     const n = Math.min(24, _phoneDeferred.length);
-    let builds = 0;
+    let builds = 0, best = null, bestD2 = Infinity;
     for (let k = 0; k < n; k++) {
-      if (!_phoneDeferred.length) return builds;
+      if (!_phoneDeferred.length) break;
       if (_phoneDefCursor >= _phoneDeferred.length) _phoneDefCursor = 0;
       const c = _phoneDeferred[_phoneDefCursor];
       if (!c || c.dead || !c._deferred || !c.group || !c.group.parent) {
@@ -10062,6 +10160,12 @@
       const dpx = c.pos.x - px, dpz = c.pos.z - pz;
       const d2 = Math.min(dcx * dcx + dcz * dcz, dpx * dpx + dpz * dpz);
       const dy = Math.abs((c.pos.y || 0) - py);
+      if (lead && movingCar(c)) {
+        // the nearest moving car in this slice that is due a body
+        if (d2 < lead2 && dy < 20 && d2 < bestD2 && (moving < PHONE_TRAFFIC_BODIES || d2 < PHONE_DEF_NEAR2)) { best = c; bestD2 = d2; }
+        _phoneDefCursor++;
+        continue;
+      }
       if (d2 < PHONE_DEF_WAKE2 && dy < 20 && (active < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
         if (builds >= maxBuilds) { _phoneDefCursor++; continue; }
         builds++;
@@ -10071,6 +10175,17 @@
         active++;
       } else {
         _phoneDefCursor++;
+      }
+    }
+    if (best) {
+      const now = (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
+      const trickle = slow && now - _trafSlowAt >= TRAFFIC_SLOW_GAP;
+      if (builds < maxBuilds || trickle) {
+        const i = _phoneDeferred.indexOf(best);
+        if (i >= 0) { _phoneDeferred[i] = _phoneDeferred[_phoneDeferred.length - 1]; _phoneDeferred.pop(); }
+        materializeCar(best);
+        builds++;
+        if (slow) _trafSlowAt = now;
       }
     }
     return builds;

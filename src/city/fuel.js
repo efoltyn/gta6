@@ -36,6 +36,33 @@
    `CBZ.vehicleFuel(car)` is the ONE read. It returns litres, capacity, a 0..1
    fraction, the low-fuel flag and an estimated range, so a gauge never has to
    derive anything or reach into a private field. Ask this; do not re-implement.
+
+   A TANK IS A DISTANCE (owner, 2026-12-21, iPhone, Frontier: "cars run out of
+   fuel way too fast", on an empty highway with the next pump 2.5 km off)
+   ---------------------------------------------------------------------------
+   The burn used to be litres per SECOND: 0.24 x (0.06 + 0.55 x throttle +
+   0.62 x v/22). Two things were wrong with that law, not one number:
+     - it was calibrated in minutes ("a 55 L tank in ~3.5-4 min"), which on a
+       Frontier highway at 35 m/s is 4.1 km, and Frontier's towns are 2.4 km
+       apart on a map ~10 km across. The tank emptied between two towns.
+     - holding the pedal cost 0.13 L/s whatever the speed, so per KILOMETRE it
+       was cheaper to drive faster: 4.1 km a tank at 22 m/s, 5.0 km at 35 m/s.
+       Flat out was the economical way to drive, which no engine has ever done.
+   So the burn is a distance law now, the way a car is actually rated:
+     per metre  = k x (0.55 + 0.45 (v / 32)^2)       rolling + air, in fuel
+     per second = k x IDLE_M                           the engine turning over
+                + k x ACC x max(0, d(v^2/2)/dt)       speed you bought with the pedal
+   with k = capacity / range, so EVERY vehicle's full tank goes
+   VEH_FUEL_RANGE_KM at a steady 32 m/s (72 mph, the highway pace in this
+   world: a saloon tops out ~35 m/s) whatever it holds — a 17 L bike and a
+   95 L truck are rated the same distance, the truck just costs more to fill.
+   What a full tank does (tools/frontier-roads-check.mjs drives this file):
+     town, 10-15 m/s ......... ~24 km     highway, 32 m/s ......... 18 km
+     saloon flat out, 35 m/s .. 16.7 km    sports car, 50 m/s ..... 11.3 km
+     a super flat out, 70 m/s .. 7.0 km    + ~250 m of road per 0-32 launch
+   (the old law: 4.1 km at 22 m/s, 5.0 km at 35 m/s, ~3 min of driving.)
+   Frontier is ~10 km across, so a full tank crosses it with room to spare;
+   a stolen car (30-80% in it) gets 5.4-14 km. It still runs out on a trip.
 ============================================================ */
 (function () {
   "use strict";
@@ -46,10 +73,11 @@
   // Master revert. False = no tank, no burn, no pump prompt, byte-identical
   // driving to before this file existed.
   if (CBZ.CONFIG.VEH_FUEL == null) CBZ.CONFIG.VEH_FUEL = true;
-  // Litres burned per second at full throttle at cruising speed — calibrated so
-  // driving hard drains a 55 L tank in ~3.5-4 min (cruising ~6 min) and gas
-  // stations are a real loop you actually visit.
-  if (CBZ.CONFIG.VEH_FUEL_BURN == null) CBZ.CONFIG.VEH_FUEL_BURN = 0.24;
+  // How far a FULL tank goes at a steady VEH_FUEL_CRUISE, in km (see the law
+  // above). This is the one calibration number; everything else is its shape.
+  if (CBZ.CONFIG.VEH_FUEL_RANGE_KM == null) CBZ.CONFIG.VEH_FUEL_RANGE_KM = 18;
+  // The reference cruise the range is rated at, m/s (a world unit is a metre).
+  if (CBZ.CONFIG.VEH_FUEL_CRUISE == null) CBZ.CONFIG.VEH_FUEL_CRUISE = 32;
   // Cash per litre at the pump.
   if (CBZ.CONFIG.VEH_FUEL_PRICE == null) CBZ.CONFIG.VEH_FUEL_PRICE = 2.4;
   // Below this fraction the low-fuel light & nearest-station indicator turn on
@@ -91,11 +119,42 @@
       } else {
         const p = car.group ? car.group.position : (car.pos || null);
         const h = (p && CBZ.hash01) ? CBZ.hash01(p.x, p.z, 0xf0e1) : 0.42;
-        car._fuel = car._fuelCap * (0.14 + h * 0.50);   // 14%..64% so street cars genuinely run low
+        // 30%..80%: a street car is never full, and a stolen one with a third
+        // of a tank still reaches the next Frontier town (5.4 km at cruise)
+        car._fuel = car._fuelCap * (0.30 + h * 0.50);
       }
     }
     return true;
   }
+
+  /* ---- THE LAW (pure: capacity, speed, pedal in; litres out) -----------
+     See "A TANK IS A DISTANCE" above. Everything is in metres of cruise: k is
+     the litres one metre at the rated cruise costs THIS tank, so a full tank
+     is rangeM() of cruise whatever its size. */
+  const IDLE_M = 2;      // an idling engine costs what 2 m of cruise does, every second (a full tank idles ~2.6 h)
+  const REV_M = 4;       // + the pedal held against a standstill (a burnout), fading out by 8 m/s
+  const ACC = 0.55;      // m of cruise per m^2/s^2 of v^2/2 the pedal adds: 0 -> 32 m/s costs ~280 m of road
+  const AIR = 0.45;      // share of the cruise burn that is pushing air (grows with v^2)
+  const ACC_MAX = 14;    // m/s^2: no engine adds speed faster; a bigger jump is a shove, a ramp or a teleport
+  function rangeM() { return Math.max(1000, (+CBZ.CONFIG.VEH_FUEL_RANGE_KM || 18) * 1000); }
+  function cruiseV() { return Math.max(5, +CBZ.CONFIG.VEH_FUEL_CRUISE || 32); }
+  function shape(v) { const r = v / cruiseV(); return (1 - AIR) + AIR * r * r; }
+  function kOf(cap) { return cap / (rangeM() * (1 + IDLE_M / cruiseV())); }
+  // litres per metre travelled at a steady speed v
+  function perMetre(cap, v) { v = Math.abs(v || 0); return kOf(cap) * (shape(v) + IDLE_M / Math.max(1, v)); }
+  // litres per second: speed v, pedal thr (0..1), accel a (m/s^2 the pedal is adding now)
+  function rate(cap, v, thr, a) {
+    v = Math.abs(v || 0); thr = Math.min(1, Math.abs(thr || 0));
+    const rev = thr * REV_M * Math.max(0, 1 - v / 8);
+    const acc = thr > 0 && a > 0 ? ACC * v * Math.min(a, ACC_MAX) : 0;
+    return kOf(cap) * (IDLE_M + rev + v * shape(v) + acc);
+  }
+  CBZ.fuelLaw = {
+    perMetre: perMetre, rate: rate,
+    // metres a tank holding `litres` goes at a steady v (default the rated cruise)
+    rangeAt: function (cap, litres, v) { return Math.max(0, litres) / perMetre(cap, v == null ? cruiseV() : v); },
+    cruise: cruiseV, rangeM: rangeM,
+  };
 
   /* ---- THE ONE READ ---------------------------------------------------- */
   CBZ.vehicleFuel = function (car) {
@@ -110,9 +169,10 @@
       frac: frac,
       low: frac <= CBZ.CONFIG.VEH_FUEL_LOW,
       empty: lit <= 0.001,
-      // Rough distance estimate in world units at the burn rate, for a
-      // range readout. Deliberately approximate — it is a car's guess too.
-      range: lit / Math.max(0.0001, CBZ.CONFIG.VEH_FUEL_BURN) * 12,
+      // Metres this tank goes at a steady VEH_FUEL_CRUISE: the burn law's
+      // own number (CBZ.fuelLaw), so the readout and the needle agree. Faster
+      // is shorter (air), slower is longer; a car's guess at the rated pace.
+      range: CBZ.fuelLaw.rangeAt(cap, lit),
     };
   };
 
@@ -120,7 +180,8 @@
      vehicles.js asks this once per frame, right where it already asks about
      a flooded engine. Two states cut torque: genuinely dry, and the stumble
      band just above empty, where the engine cuts intermittently so you get a
-     few hundred metres of warning you can FEEL before you coast to a stop. */
+     kilometre and a half of warning (9% of a tank) you can FEEL before you
+     coast to a stop. */
   CBZ.fuelStarved = function (car) {
     if (!car || !on()) return false;
     if (car._fuelCap == null) return false;      // never asked for a tank; don't mint one here
@@ -129,24 +190,26 @@
   };
 
   /* ---- BURN ------------------------------------------------------------
-     Runs after the drive tick so it prices the throttle that was actually
-     applied. Idle draw is small but non-zero, so sitting with the engine
-     running does cost you — which is what makes a stakeout a decision. */
-  let sputterT = 0;
+     Runs after the drive tick so it prices the speed the car actually has
+     and the pedal actually held. Idle draw is small but non-zero, so sitting
+     with the engine running does cost you — a stakeout is still a decision.
+     The acceleration term is charged only while the pedal is down (a shove,
+     a ramp landing or a teleport is not the engine's work) and only from the
+     second frame in the same car. */
+  let sputterT = 0, lastCar = null, lastV = 0;
   CBZ.onUpdate(CBZ.PRIO && CBZ.PRIO.after ? CBZ.PRIO.after(CBZ.PRIO.VEHICLES, 6) : 17.6, function (dt) {
     if (!on() || !dt) return;
     const P = CBZ.player;
-    if (!P || !P.driving || !P._vehicle || P.dead) return;
+    if (!P || !P.driving || !P._vehicle || P.dead) { lastCar = null; return; }
     const car = P._vehicle;
     ensureTank(car);
+    const v = Math.abs(car.v || 0);
+    const a = lastCar === car ? (v - lastV) / dt : 0;
+    lastCar = car; lastV = v;
     if (car._fuel <= 0) { car._fuel = 0; car._fuelSputter = false; return; }
 
-    const v = Math.abs(car.v || 0);
     const thr = Math.abs(car._lastThrottle == null ? (v > 0.4 ? 0.6 : 0) : car._lastThrottle);
-    // idle + work done. Speed matters more than throttle position because
-    // pushing air is what actually empties a tank.
-    const burn = CBZ.CONFIG.VEH_FUEL_BURN * (0.06 + thr * 0.55 + (v / 22) * 0.62);
-    car._fuel = Math.max(0, car._fuel - burn * dt);
+    car._fuel = Math.max(0, car._fuel - rate(car._fuelCap || 55, v, thr, a) * dt);
 
     // Stumble band: brief, irregular cuts once we are under the low mark,
     // getting more frequent as the tank drains. Deterministic-free because

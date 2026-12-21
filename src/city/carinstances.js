@@ -79,6 +79,9 @@
   // == vehicles.js's sleep ring (the fog + 30 m, never under 150 m): the
   // pools draw a parked car all the way out to where the fog hides it
   function sleepD2() { return CBZ.carSleepD2 ? CBZ.carSleepD2() : 150 * 150; }
+  // a MOVING car's ring (vehicles.js CBZ.carMoverD2: out to the fog, capped
+  // per device; never nearer than the parked ring)
+  function moverD2() { return CBZ.carMoverD2 ? CBZ.carMoverD2() : sleepD2(); }
   const CHUNK = 16;                             // first pool capacity; doubles on demand
   const NEW_SHADERS_PER_FRAME = 3;              // NEW shader-variant compiles spread over frames (avoids getProgramParameter stalls)
   const NEW_POOLS_PER_FRAME = 48;               // geometry-only pools reusing an already-warmed shader (buffer alloc is <0.05 ms)
@@ -617,7 +620,7 @@
     const grp = c.group;
     if ((!mover && grp.visible === false) || !grp.parent) return false;
     const d2 = carDist2(c);
-    if (mover ? (d2 <= MOVE_IN2 || d2 >= sleepD2()) : (d2 <= PROXY_IN2 || d2 >= sleepD2())) return false;
+    if (mover ? (d2 <= MOVE_IN2 || d2 >= moverD2()) : (d2 <= PROXY_IN2 || d2 >= sleepD2())) return false;
     const wasVis = grp.visible; grp.visible = true;               // collect() walks what would draw
     _mover = !!mover;
     const CF = CBZ.cabinFar;
@@ -988,7 +991,7 @@
     }
     if (!proxies.length && !poolList.length) return;
     const view = scratch() && frustumReady();
-    const SD2 = sleepD2();
+    const SD2 = sleepD2(), MD2 = moverD2();
     for (let i = proxies.length - 1; i >= 0; i--) {
       const rec = proxies[i];
       if (i >= proxies.length) continue;          // a release above swapped the list
@@ -1017,7 +1020,7 @@
       if (rec.mover) {
         // near again: the real car draws itself; past the fog: hidden (vehicles.js's cull)
         if (d2 < MOVE_OUT2) { release(c); continue; }
-        if (d2 > SD2) { release(c); if (c.group) c.group.visible = false; continue; }
+        if (d2 > MD2) { release(c); if (c.group) c.group.visible = false; continue; }
         if (rec.exact ? d2 > EXACT_OUT2 : d2 < EXACT_IN2) {
           if (rec.exact) toRelative(rec);
           else if (rec.mergedSrcs && rec.mergedSrcs.length) {
