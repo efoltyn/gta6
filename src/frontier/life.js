@@ -8,7 +8,7 @@
   if(title){
     title.querySelector(".hub-kicker").textContent="SIXTEEN TOWNS    /    ONE LIFE";
     title.querySelector(".logo").innerHTML='FRONT<span class="z">IER</span>';
-    title.querySelector(".sub").textContent="Start in Juniper. Find a car, follow the signs and buy a piece of land. Open Atlas to name a town or build your first tower.";
+    title.querySelector(".sub").textContent="Start in Juniper. Buy land in your phone's Zillow, build at the lot's survey sign, and ask a mayor to rename the town.";
     for(const el of title.querySelectorAll(".origin-label,#originSelect,#originPlaneWrap,#originBoatWrap"))el.style.setProperty("display","none","important");
   }
   const survey=[
@@ -21,15 +21,26 @@
     const [name,x,z]=F.places[i];
     survey.push([name+" Acres",x+114,z+45,1100+100*i,0]);
   }
-  F.plots=survey.map(([label,x,z,price,side],i)=>({label,x,z,price,side,id:"survey-"+i}));
+  // Each lot is 48 m square. Its survey sign stands on the road frontage (n is
+  // the outward normal, toward the road); a route stops just inside the sign,
+  // never at the middle of a building; the plots.js address post stands
+  // beside the sign once the lot is yours.
+  F.plots=survey.map(([label,x,z,price,side],i)=>{
+    const nx=[0,0,-1,1][side],nz=[-1,1,0,0][side];
+    return {label,x,z,price,side,id:"survey-"+i,nx,nz,
+      sign:{x:x+nx*24,z:z+nz*24},front:{x:x+nx*23,z:z+nz*23},
+      post:{x:x+nx*22.4-nz*8,z:z+nz*22.4+nx*8,yaw:Math.atan2(nx,nz)}};
+  });
   const cash=n=>"$"+Math.round(n).toLocaleString("en-US");
   const dist=p=>Math.hypot(C.player.pos.x-p.x,C.player.pos.z-p.z);
   const note=s=>C.city.note(s,3);
-  const pin=(x,z,label)=>{
+  const route=(x,z,label)=>{
     if(C.fullMap?.setWaypoint)C.fullMap.setWaypoint(x,z,label,{exact:true});
     else C.citySetWaypoint?.(x,z,label);
-    F.pin={x,z,label};note("Route to "+label);
   };
+  // A chosen word on a button prints as written (city/verbword.js keeps the
+  // first word only, and "Build $450" does not say what gets built).
+  const asIs=s=>{C.cityVerbWord?.keep?.(s);return s;};
   function forest(A){
     const rng=C.seedStream("frontier-groves"),trunk=new THREE.CylinderGeometry(.16,.27,1,6);
     const crown=new THREE.ConeGeometry(1,1,7);
@@ -86,13 +97,62 @@
     F.data.deeds[F.plots.indexOf(p)]=k;
     F.save();C.cityWorldCommit();C.cityHudDirty?.();note(plan.title+" complete");return true;
   };
+  F.buildOptions=buildOptions;
   F.land=A=>{
     forest(A);
     F.plots.forEach((p,i)=>{
-      const nx=[0,0,-1,1][p.side],nz=[-1,1,0,0][p.side];
-      F.sign(A,p.x+nx*24,p.z+nz*24,Math.atan2(nx,nz),()=>p.label,()=>p.building?"BUILT  /  "+p.building.storeys+" FLOORS":"LAND   •   LOT "+(i+1),4);
+      F.sign(A,p.sign.x,p.sign.z,Math.atan2(p.nx,p.nz),()=>p.label,()=>p.building?"BUILT  /  "+p.building.storeys+" FLOORS":"LAND   •   LOT "+(i+1),4);
       if(Number.isInteger(F.data.deeds[i]))raise(p,F.data.deeds[i]);
     });
+  };
+  /* ---- THE LOT, AT THE LOT. The survey sign is the lot's own sign: walk up
+     to it (or tap it) and its verbs are the market's and the builder's. For
+     sale, E buys it through the city ledger (city/zillow.js, the same deed
+     the phone's Zillow sells). Yours and bare, E builds a cabin, hold E
+     apartments, and the wheel has the skyscraper (every one of them is on a
+     tap's wheel). Built, the sign has nothing left to offer. */
+  const recOf=p=>C.cityZillow?.recById?.(p.id)||null;
+  const owns=p=>!!C.cityZillow?.isOwned?.(p.id);
+  const buildLabel=k=>asIs("Build "+buildOptions[k].title.toLowerCase()+" "+cash(buildOptions[k].cost));
+  F.lotZone={id:"frontier-lot",kind:"frontier-lot",radius:4.6,
+    find(px,pz){
+      if(F.level<3)return null;
+      let best=null,bd=4.6*4.6;
+      for(const p of F.plots){const dx=p.sign.x-px,dz=p.sign.z-pz,d2=dx*dx+dz*dz;if(d2<bd){bd=d2;best=p;}}
+      if(!best)return null;
+      // one target per sign: the card's hysteresis compares identity
+      const t=best.tgt||(best.tgt={pos:{x:best.sign.x,y:F.height(best.sign.x,best.sign.z)+1.9,z:best.sign.z},x:best.sign.x,z:best.sign.z,plot:best});
+      t.name=best.label;
+      return t;
+    },
+    options:[
+      {id:"frontier-lot-buy",slot:"e",prio:4,campaignSafe:true,
+        label:t=>"Buy "+cash(C.cityZillow.buyPriceOf(t.plot.id)),
+        canShow:t=>{const r=recOf(t.plot);return !!(r&&C.cityZillow.canBuy(r));},
+        onSelect:t=>{const r=recOf(t.plot);if(r&&C.cityZillow.buyByLot(r.lot))C.cityPlots?.sync?.();}},
+      ...buildOptions.map((o,k)=>Object.assign(k===0?{slot:"e"}:k===1?{slot:"e",hold:true}:{wheel:true},{
+        id:"frontier-lot-build-"+k,prio:3-k,campaignSafe:true,label:()=>buildLabel(k),
+        canShow:t=>!t.plot.building&&owns(t.plot),
+        onSelect:t=>F.construct(t.plot,k)}))
+    ]};
+  C.interactions?.registerZone(F.lotZone);
+  C.interactions?.describe?.("frontier-lot",t=>{
+    const p=t&&t.plot;if(!p)return {label:"Survey lot",note:""};
+    if(p.building){const n=p.building.storeys,f=n+(n===1?" floor":" floors");return {label:p.label,note:owns(p)?"yours, "+f:f};}
+    return {label:p.label,note:owns(p)?"your land":"land for sale, "+cash(C.cityZillow?.buyPriceOf?.(p.id)||p.price)};
+  });
+  /* THE DEED, ON THE PHONE (city/phone.js Zillow, an owned survey lot): the
+     same three buildings. The builder works at the lot, so from anywhere else
+     a button routes you there instead. Returns [{label, run() -> {ok, msg}}]. */
+  F.deedActions=p=>{
+    if(!F.plots.includes(p)||p.building||!owns(p))return [];
+    return buildOptions.map((o,k)=>({
+      label:"Build "+o.title+" ("+cash(o.cost)+")",
+      run(){
+        if(dist(p)>46){route(p.front.x,p.front.z,p.label);return {ok:false,msg:"Build at the lot. GPS set to "+p.label+"."};}
+        if(F.construct(p,k))return {ok:true,msg:o.title+" complete on "+p.label+"."};
+        return {ok:false,msg:C.game.cash<o.cost?"Bring "+cash(o.cost)+" in cash.":"Could not build here."};
+      }}));
   };
   const mayors=["Iris Grant","Raul Vega","June Park","Sam Ellis","Tessa Lin","Drew Costa","Ruth Snow","Leon West",
     "Hazel Banks","Jules Stone","Anton Hayes","Lena Cross","Marie Sol","Bill Sharp","Rita Cole","Cam Bell"];
@@ -103,6 +163,7 @@
       const p=C.cityMakePed(x,z,rng,{name:mayors[t.id],job:"Mayor of "+t.name,archetype:"resident",behavior:"wander",wealth:.85,aggr:.1});
       if(!p)continue;
       p.name=mayors[t.id];p.nameKnown=true;p.frontierMayor=t.id;
+      C.interactions?.registerFor(p,F.renameVerb);
       t.mayor=p;F.arena.root.add(p.group);if(!C.cityPeds.includes(p))C.cityPeds.push(p);
     }
     for(const [x,z] of [[4100,1000],[4600,2700],[-4400,1500],[-4900,500],[6100,-900],[5500,300],[5000,1900],[0,1900],[2400,-700]]){
@@ -125,100 +186,54 @@
     if(t.region)t.region.name=s;
     F.save();F.signs.forEach(f=>f());return true;
   };
-  function atlas(){
-    const style=document.createElement("style");
-    style.textContent=`
-    #ft-open,#ft-atlas{font:600 14px system-ui;color:#fff9e4;background:#122c29f5;box-shadow:0 4px 24px #0004;pointer-events:auto;touch-action:manipulation}
-    #ft-open{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 7px);left:50%;transform:translateX(-50%);z-index:600;border:1px solid #e8d8ae80;border-radius:24px;padding:8px 16px;white-space:nowrap}
-    #ft-atlas{inset:0;margin:auto;border:1px solid #72857e;border-radius:18px;width:min(420px,88vw);max-height:79dvh;overflow:auto;padding:16px;overscroll-behavior:contain;touch-action:pan-y}
-    #ft-atlas::backdrop{background:#07171788}#ft-atlas h2{font:700 25px Georgia;margin:0 0 9px;color:#fff5ca}
-    #ft-atlas h3{font-size:11px;letter-spacing:.15em;color:#ecc681;margin:18px 0 7px}
-    #ft-atlas button,#ft-atlas input{font:600 14px system-ui;border:0;border-radius:8px;background:#23453f;color:#fff;padding:12px;margin:2px 0;width:100%;text-align:left;touch-action:manipulation}
-    #ft-atlas input{font-size:16px;background:#f9f3dd;color:#102d29;box-sizing:border-box;user-select:text}
-    #ft-atlas button:hover{background:#386255}#ft-atlas button.close{width:auto;float:right;padding:6px 13px;position:sticky;top:0}
-    #ft-atlas p{line-height:1.45;margin:6px 0 12px;color:#c3d9ce}#ft-atlas canvas{position:static;width:100%;height:auto;display:block;border-radius:10px;margin-top:12px}`;
-    document.head.append(style);
-    const open=document.createElement("button"),panel=document.createElement("dialog");
-    open.id="ft-open";panel.id="ft-atlas";document.body.append(open,panel);
-    for(const el of [open,panel])for(const event of ["pointerdown","pointerup","touchstart","touchend","keydown","keyup"])el.addEventListener(event,e=>e.stopPropagation());
-    function item(tag,label,fn){
-      const el=document.createElement(tag);el.textContent=label;panel.append(el);
-      if(fn)el.onclick=fn;return el;
-    }
-    const action=(label,fn)=>item("button",label,fn);
-    function navigate(p,label){
-      // Stop at the frontage rather than pinning an inaccessible building centre.
-      if(p.id && typeof p.id==="string" && p.id.startsWith("survey-")){
-        pin(p.x+[0,0,-23,23][p.side],p.z+[-23,23,0,0][p.side],label);
-      }else pin(p.x,p.z,label);
-      panel.close();
-    }
-    function render(){
-      panel.replaceChildren();action("Done",()=>panel.close()).className="close";
-      item("h2","Frontier");item("p",cash(C.game.cash)+" cash   ·   "+cash(C.game.cityBank||0)+" bank");
-      const nearest=F.plots.slice().sort((a,b)=>dist(a)-dist(b))[0],Z=C.cityZillow;
-      if(F.level>=3&&dist(nearest)<=46){
-        const p=nearest,rec=Z.recById(p.id);
-        item("h3",p.label.toUpperCase());
-        if(!Z.isOwned(p.id))action("Buy land   ·   "+cash(Z.buyPriceOf(rec)),()=>{Z.buyByLot(rec.lot);render();});
-        else if(!p.building)buildOptions.forEach(({title,cost,floors},k)=>action(title+"   ·   "+floors+"F   ·   "+cash(cost),()=>{if(F.construct(p,k))panel.close();}));
-        else item("p",p.building.name+"   ·   "+p.building.storeys+" floors");
-      }
-      const cv=item("canvas","");cv.width=680;cv.height=420;
-      const ct=cv.getContext("2d"),X=x=>310+x*.052,Y=z=>243+z*.052;
-      for(let i=0;i<680;i+=3)for(let j=0;j<420;j+=3){
-        const x=(i-310)/.052,z=(j-243)/.052;
-        ct.fillStyle=F.coast(x,z)<0?"#184358":z< -2090?"#dce7e3":x>1450?"#c99c63":"#6e9267";ct.fillRect(i,j,3,3);
-      }
-      ct.lineWidth=3;ct.strokeStyle="#f8e6b2";
-      for(const [x,z,u,v] of F.routes){ct.beginPath();ct.moveTo(X(x),Y(z));ct.lineTo(X(u),Y(v));ct.stroke();}
-      function dot(x,z,r,color){ct.fillStyle=color;ct.beginPath();ct.arc(X(x),Y(z),r,0,Math.PI*2);ct.fill();}
-      for(const t of F.towns){dot(t.x,t.z,8,"#122c29");ct.font="bold 16px system-ui";ct.lineWidth=4;ct.strokeStyle="#122c29";ct.textAlign="center";const labelY=Y(t.z)+(t.id%2?26:-14);
-        ct.strokeText(t.name,X(t.x),labelY,94);ct.fillStyle="#fff";ct.fillText(t.name,X(t.x),labelY,94);}
-      if(F.pin)dot(F.pin.x,F.pin.z,9,"#ff7d44");
-      dot(C.player.pos.x,C.player.pos.z,7,"#ffda47");
-      item("p","Gold marks your position. Pick a destination to set a waypoint. Visit a lot and reopen Atlas to buy or build.");
-      const town=F.towns.find(t=>dist(t)<85);
-      if(town){
-        item("h3","TOWN REGISTER");
-        item("p",town.mayor?.dead?"Mayor’s office vacant":"Mayor "+mayors[town.id]);
-        const input=item("input","");input.value=town.name;input.maxLength=22;input.setAttribute("aria-label","Town name");
-        action("Rename town",()=>{F.rename(town.id,input.value);render();});
-      }
-      const list=(section,places)=>{
-        item("h3",section);
-        places.sort((a,b)=>dist(a)-dist(b)).forEach(p=>{
-          const d=dist(p);
-          action(p.label+"   ·   "+(d>999?(d/1000).toFixed(1)+" km":Math.round(d)+" m"),()=>navigate(p,p.label));
-        });
-      };
-      if(F.level>=3)list("LAND FOR SALE & DEEDS",F.plots.slice());
-      list("TOWNS",F.towns.map(t=>({...t,label:t.name})));
-      const sites=F.homes.map(l=>({x:l.cx,z:l.cz,label:l.building.name}));
-      if(F.level>=5)sites.push({x:-2920,z:-2350,label:"Fort Brandt"});
-      if(F.level>=6)for(const site of C.govComplexes||[])sites.push({x:site.cx,z:site.cz,label:site.def.name});
-      list("LANDMARKS & HOMES",sites);
-      item("h3","WORLD LAYERS");
-      for(const c of F.costs)item("p",c.name+"   ·   "+c.ms+" ms to build   ·   "+c.colliders+" colliders");
-    }
-    open.onclick=()=>{document.exitPointerLock?.();render();panel.showModal();};
-    let wait=0;
-    C.onUpdateSorted(93.8,dt=>{
-      if((wait-=dt)>0)return;wait=.24;
-      const active=C.game.mode==="city"&&C.game.state==="playing";
-      open.style.display=active?"block":"none";
-      if(!active)return;
-      if(F.pin&&dist(F.pin)<12)F.pin=null;
-      const p=F.level>=3&&F.plots.find(t=>dist(t)<=46);
-      open.textContent=p?"Lot · "+p.label:F.pin?"Atlas · "+Math.round(dist(F.pin))+" m":"Atlas";
-    });
-    document.addEventListener("keydown",e=>{
-      if(e.code!=="KeyU" || e.repeat || e.target instanceof HTMLInputElement || C.game.mode!=="city" || C.game.state!=="playing")return;
-      e.preventDefault();e.stopImmediatePropagation();
-      if(panel.open)panel.close();else open.click();
-    },true);
-    F.open=()=>open.click();
+  /* ---- THE TOWN REGISTER IS THE MAYOR. Ask a town's mayor, in his town,
+     and he takes the new name. The name is typed into the platform's own
+     text field (window.prompt: the phone's keyboard, a desktop dialog); the
+     game has no text entry of its own. F.rename keeps the rules: within
+     85 m of the town, 22 characters, no markup. A dead mayor renames nothing
+     until the next life seats a new one. */
+  function askName(t){
+    if(typeof window.prompt!=="function")return null;
+    document.exitPointerLock?.();
+    const release=()=>{if(C.keys)for(const k in C.keys)C.keys[k]=false;};
+    release();
+    let s=null;
+    try{s=window.prompt("New name for "+t.name,t.name);}catch(_){s=null;}
+    release();
+    return s;
   }
+  const townOf=p=>p&&Number.isInteger(p.frontierMayor)?F.towns[p.frontierMayor]:null;
+  F.renameVerb={id:"frontier-rename-town",prio:6,campaignSafe:true,
+    label:p=>asIs("Rename "+(townOf(p)?.name||"town")),
+    canShow:p=>{const t=townOf(p);return !!(t&&!p.dead&&t.mayor===p&&dist(t)<=85);},
+    onSelect:p=>{
+      const t=townOf(p);if(!t)return;
+      const s=askName(t);if(s==null)return;
+      const was=t.name;
+      if(F.rename(t.id,s)){if(t.name!==was)note("Welcome to "+t.name);}
+      else note("A town needs a name");
+    }};
+  /* ---- WHERE YOU CAN GO. The full map and the phone read this to offer
+     Frontier's destinations; no DOM. Lots route to their survey sign. */
+  F.destinations=()=>{
+    const out=F.towns.map(t=>({x:t.x,z:t.z,label:t.name,kind:"town"}));
+    if(F.level>=3){
+      // the ledger is asked only once it exists: asking first would build it
+      // in the middle of the world build, before every lot is there
+      const Z=F.arena?.realty?C.cityZillow:null,deeds=C.game.cityRealtyOwned||{};
+      F.plots.forEach((p,i)=>{
+        const d={x:p.front.x,z:p.front.z,label:p.label,kind:"lot"};
+        if(Z?Z.isOwned(p.id):!!deeds[p.id])d.owned=true;
+        if(p.building)d.built=buildOptions[F.data.deeds[i]]?.title||p.building.name;
+        out.push(d);
+      });
+      for(const l of F.homes){const b=l.building,door=b&&b.door;
+        out.push({x:door?door.x:l.cx,z:door?door.z:l.cz,label:b?b.name:"Home",kind:"home"});}
+    }
+    if(F.level>=5)out.push({x:-2920,z:-2350,label:"Fort Brandt",kind:"landmark"});
+    if(F.level>=6)for(const site of C.govComplexes||[])out.push({x:site.cx,z:site.cz,label:site.def.name,kind:"landmark"});
+    return out;
+  };
   F.life=()=>{
     let run=false;
     C.onUpdateSorted(48,()=>{
@@ -227,6 +242,5 @@
       run=true;
       if(!F.towns.some(t=>t.mayor&&C.cityPeds.includes(t.mayor)))citizens();
     });
-    atlas();
   };
 })(window.CBZ);

@@ -10,8 +10,11 @@
                          mortgage, set as home, demolish, sell)
      city/realestate.js  the realtor's home ladder and a residence's door
                          (buy / finance / rent a home, the safehouse)
-   (The [Z] phone marketplace and the realty-office listings wall were two
-   more screens over this same ledger; both are deleted.)
+     city/phone_apps.js  the phone's Zillow app (city/phone.js draws it):
+                         listings, buy / finance / sell, GPS, and a deed's
+                         own actions (a Frontier survey lot's buildings)
+   (The old [Z] DOM marketplace and the realty-office listings wall were
+   two more screens over this same ledger; both are deleted.)
 
    • LEGAL property + businesses are FOR SALE. Buying a business hands you
      its building AND its trade, so it pays you rent / profit every cycle
@@ -440,6 +443,13 @@
     if (CBZ.frontier) {
       if (CBZ.frontier.level>=3) for(const p of CBZ.frontier.plots) {
         addLandParcel(p.id,p.label,p.label,p.x,p.z,48,48,p.price,"Surveyed building site",p.side);
+        // The deed knows its survey (frontier/life.js: what stands on it, what
+        // can be built) and its frontage: GPS stops at the survey sign, and the
+        // owner's address post (city/plots.js) stands beside it on the road.
+        const lot = byId[p.id].lot;
+        lot.survey = p;
+        if (p.front) lot.building.door = { x: p.front.x, z: p.front.z };
+        if (p.post) lot.postAt = p.post;
       }
     } else for (let s = 0; s < seedSpecs.length; s++) {
       const sp = seedSpecs[s];

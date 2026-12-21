@@ -1280,7 +1280,10 @@
     const fq = canF && Z.financeQuote ? Z.financeQuote(rec) : null;
     const plot = owned && PL && PL.ofLot ? PL.ofLot(lot) : null;
     const isLand = rec.category === "land" || !!lot.isLandParcel || rec.kind === "park";
-    const cleared = !!(isLand || lot.demolished || (plot && plot.cleared));
+    // A Frontier survey lot (frontier/life.js) carries its own buildings: once
+    // its cabin or tower stands, it is no longer bare ground for a hangar.
+    const survey = lot.survey || null, raised = survey && survey.building;
+    const cleared = !raised && !!(isLand || lot.demolished || (plot && plot.cleared));
     const lotW = lot.w || (lot.building && lot.building.w) || 20;
     const lotD = lot.d || (lot.building && lot.building.d) || 20;
     const hasPieceHangar = !!(plot && CK && CK.piecesOn && (CK.piecesOn(plot) || []).some(function (p) { return p && p.alive && p.defId === "hangar"; }));
@@ -1349,8 +1352,12 @@
       canBuildGarage: canBuildGarage,
       canDemolish: !!(dq && dq.ok),
       demoCost: dq && dq.ok ? (dq.cost | 0) : 0,
-      blurb: rec.blurb || (isLand ? "Open buildable land. Build a private Hangar or Garage right on this parcel." : (rec.category === "residence" ? "Residential property with full deed ownership." : "Income-producing city property.")),
+      blurb: raised ? raised.name + ", " + (raised.storeys || 1) + ((raised.storeys || 1) === 1 ? " floor." : " floors.")
+        : rec.blurb || (isLand ? "Open buildable land. Build a private Hangar or Garage right on this parcel." : (rec.category === "residence" ? "Residential property with full deed ownership." : "Income-producing city property.")),
       floorTag: floorTag,
+      // what the deed itself offers (an owned Frontier survey lot: its cabin,
+      // apartments and skyscraper): [{label, run() -> {ok, msg}}]
+      actions: owned && survey && CBZ.frontier && CBZ.frontier.deedActions ? CBZ.frontier.deedActions(survey) : null,
       rec: rec,
       plot: plot,
     };

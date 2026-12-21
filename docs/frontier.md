@@ -1,12 +1,12 @@
 # Frontier
 
-Open `index.html?mode=city&frontier=1` on the development server or launch Frontier from the games portal. On desktop press U or open Atlas. On touch use the Atlas button at the top. Choose a destination for a waypoint. Drive to a survey sign and open Atlas within 46 metres to buy the lot through the city property market. Open it again to choose a cabin, apartments or a 24-storey tower. Approach a town centre to edit its name.
+Open `index.html?mode=city&frontier=1` on the development server or launch Frontier from the games portal. Land is sold in the phone's Zillow app: every survey lot is a listing under Land, with its price, its distance and a GPS button, and you can buy it there from anywhere. You can also buy a lot at its green survey sign by the road: walk up and press E, or tap the sign on touch. Building happens at the lot. At the sign of a lot you own, E builds a cabin, hold E builds apartments, and the wheel (Q, or a tap on touch) also has the 24-storey skyscraper. Your deed in Zillow shows the same three buttons; away from the lot they set a route to it instead. Towns, lots, homes and landmarks are destinations on the full map. To rename a town, find its mayor near the town centre, choose Rename and type the new name.
 
 ## World and saves
 
 The new survey in `src/frontier/world.js` supplies a new street plan, coastline, elevation mesh, physics sampler, mountain ridges and an explicit set of city builders. The original city mode provides the avatar, vehicle, NPC, commerce, jail and combat systems. The survey includes 16 towns and seven islands. The maps share the runtime and art. Original city prologues and multiplayer synchronization of the new survey are outside this build.
 
-`places.js` connects the highway and town kits and registers homes, wildlife and landmarks. `life.js` adds the survey parcels, mayors, construction and Atlas. Land ownership uses the Frontier instance of the city market. A local survey record stores names and building choices. Clear it with the game's new-life control. Selling a plot transfers the land while the constructed building remains. The new towers have a physical shell, stairs and a lift. Automatic rental businesses and elections are outside the construction and mayor features.
+`places.js` connects the highway and town kits and registers homes, wildlife and landmarks. `life.js` adds the survey parcels and their sign, the mayors who rename their towns, construction, and the list of destinations the map reads (`CBZ.frontier.destinations()`). Land ownership uses the Frontier instance of the city market. A local survey record stores names and building choices. Clear it with the game's new-life control. Selling a plot transfers the land while the constructed building remains. The new towers have a physical shell, stairs and a lift. Automatic rental businesses and elections are outside the construction and mayor features.
 
 ## Cost and validation
 

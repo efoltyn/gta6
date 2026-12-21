@@ -22,7 +22,7 @@ const rows=labels.map((name,i)=>{
 const small=read("eight"),large=read("6");
 const travel=read("travel").frontier;
 assert.equal(travel.err,undefined,travel.err);
-for(const k of ["atlas","rename","notOwned","bought","noCredit","tower","lift","noDouble","registry","strategic"])assert.ok(travel[k],k);
+for(const k of ["atlasGone","rename","notOwned","bought","noCredit","tower","lift","noDouble","registry","strategic"])assert.ok(travel[k],k);
 assert.equal(travel.stories,24);
 assert.equal(travel.tour.length,19);
 assert.ok(travel.tour.every(t=>!t[2]&&!t[4]));
