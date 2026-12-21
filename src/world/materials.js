@@ -89,7 +89,8 @@
   // The mark rides on clones (Material.clone is wrapped below), and it is
   // part of the program key, so marked and unmarked materials never share.
   const LOOK_GLSL =
-    "#ifdef CBZ_LOOK\n" +
+    "#if defined( CBZ_LOOK ) || defined( LAMBERT ) || defined( PHONG ) || defined( STANDARD )\n" +
+    "uniform float cbzWorldLook;\n" +
     "vec3 cbzLook( vec3 c ) {\n" +
     "\tc = clamp( c, 0.0, 1.0 );\n" +
     "\treturn c * ( 0.1091 + c * ( 2.0307 + c * ( -6.4759 + c * ( 9.4101 - 4.0739 * c ) ) ) );\n" +
@@ -101,6 +102,16 @@
     if (SC.color_pars_fragment.indexOf("cbzLook") < 0) {
       SC.color_pars_fragment += "\n" + LOOK_GLSL;
       SC.color_fragment += "\n#ifdef CBZ_LOOK\n\tdiffuseColor.rgb = cbzLook( diffuseColor.rgb );\n#endif";
+      // The whole lit world runs it too while CBZ.setWorldLook(1) is on
+      // (core/renderer.js): the disaster island. At the LAST point before
+      // lighting, because the ground, the roads and the mountains mix their
+      // own colours in after <color_fragment>. By brightness: asphalt, soil and
+      // turf are authored as real reflectances already and keep them.
+      for (const k of ["lights_lambert_fragment", "lights_phong_fragment", "lights_physical_fragment"]) {
+        if (typeof SC[k] !== "string") continue;
+        SC[k] = "#if !defined( CBZ_LOOK ) && ( defined( LAMBERT ) || defined( PHONG ) || defined( STANDARD ) )\n" +
+          "\tif ( cbzWorldLook > 0.0 ) diffuseColor.rgb = mix( diffuseColor.rgb, cbzLook( diffuseColor.rgb ), cbzWorldLook * smoothstep( 0.10, 0.52, dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ) );\n#endif\n" + SC[k];
+      }
     }
     const clone = THREE.Material.prototype.clone;
     THREE.Material.prototype.clone = function () {
@@ -117,6 +128,14 @@
     return m;
   }
   CBZ.lookMat = lookMat;
+  // the same curve on the CPU, for a colour that never meets a lit material
+  // (the fog, the sky): CBZ.lookColor(color, k) in place
+  const look1 = function (c) { c = c < 0 ? 0 : c > 1 ? 1 : c; return c * (0.1091 + c * (2.0307 + c * (-6.4759 + c * (9.4101 - 4.0739 * c)))); };
+  CBZ.lookColor = function (col, k) {
+    if (k == null) k = 1;
+    col.r += (look1(col.r) - col.r) * k; col.g += (look1(col.g) - col.g) * k; col.b += (look1(col.b) - col.b) * k;
+    return col;
+  };
 
   // basic lambert material with optional emissive glow. FRESH every call —
   // for a material its owner will mutate in place. To RECOLOUR something use

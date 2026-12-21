@@ -109,7 +109,6 @@
   // Frozen pieces kept as merged rubble (oldest, farthest evicted first).
   const STATIC_CAP = PHONE ? 120 : TABLET ? 900 : 2400;
   const GRIT_CAP = PHONE ? 140 : TABLET ? 340 : 680;      // chips, all variants
-  const DUST_CAP = PHONE ? 160 : TABLET ? 420 : 800;       // dust motes
   const GLINT_CAP = PHONE ? 140 : TABLET ? 240 : 420;      // sparkling glass micro-glints
   const PER_CALL_CAP = PHONE ? 14 : TABLET ? 24 : 44;      // pieces per shatter
   /* ---- ONE SET OF GRAVITIES (CBZ.PHYS) -----------------------------------
@@ -3022,16 +3021,10 @@
     q.V.im.setMatrixAt(q.slot, _mm);
     q.V.im.instanceMatrix.needsUpdate = true;
   }
-  // one rising smoke mote in the shared dust pool
+  // one rising puff of a burning chip's smoke
   function smokeMote(x, y, z, big) {
-    const D = ensureDust(); if (!D) return; D.pts.visible = true;
-    const s = D.next; D.next = (D.next + 1) % D.n;
-    const v = 0.1 + rng() * 0.06;
-    D.motes[s] = {
-      x: x + rr(-0.1, 0.1), y: y + 0.1, z: z + rr(-0.1, 0.1),
-      vx: rr(-0.3, 0.3), vy: rr(1.0, 1.8), vz: rr(-0.3, 0.3),
-      t: 0, life: rr(1.6, 2.6), s0: big ? 0.5 : 0.25, s1: big ? 2.6 : 1.4, a0: rr(0.35, 0.55), r: v, g: v * 0.95, b: v * 0.9,
-    };
+    const GP = CBZ.gpuParticles;
+    if (GP) GP.emit("smoke", { x: x, y: y + 0.1, z: z, r: 0.1, vy: 1.3, vr: 0.3, life: 2.1, size: big ? 0.3 : 0.16, grow: big ? 1.5 : 0.8, tone: 0.86, op: 0.45, turb: 0.3 });
   }
   function stepGrit(dt) {
     if (!grit) return;
@@ -3161,99 +3154,22 @@
     return n;
   }
 
-  /* ================= DUST (pooled soft sprites) =========================== */
-  let dustSys = null;
-  function ensureDust() {
-    if (dustSys || !CBZ.scene) return dustSys;
-    const n = DUST_CAP;
-    const g = new THREE.BufferGeometry();
-    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), size = new Float32Array(n), alpha = new Float32Array(n);
-    for (let i = 0; i < n; i++) pos[i * 3 + 1] = -9999;
-    g.setAttribute("position", new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute("aColor", new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute("aSize", new THREE.BufferAttribute(size, 1).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute("aAlpha", new THREE.BufferAttribute(alpha, 1).setUsage(THREE.DynamicDrawUsage));
-    const mat = new THREE.ShaderMaterial({
-      uniforms: { uScale: { value: 600 }, uLight: { value: 1 } },
-      vertexShader: [
-        "attribute vec3 aColor; attribute float aSize; attribute float aAlpha;",
-        "uniform float uScale; varying vec3 vC; varying float vA;",
-        "void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0);",
-        " vC = aColor; vA = aAlpha * clamp(1.0 - (-mv.z - 120.0) / 120.0, 0.0, 1.0);",
-        " gl_PointSize = aSize * uScale / max(0.5, -mv.z);",
-        " gl_Position = projectionMatrix * mv; }",
-      ].join("\n"),
-      fragmentShader: [
-        "uniform float uLight; varying vec3 vC; varying float vA;",
-        "void main(){ vec2 d = gl_PointCoord - 0.5; float r = dot(d,d) * 4.0;",
-        " if (r > 1.0) discard; float a = vA * (1.0 - r) * (1.0 - r);",
-        " gl_FragColor = vec4(vC * uLight, a); }",
-      ].join("\n"),
-      transparent: true, depthWrite: false,
-    });
-    const pts = new THREE.Points(g, mat);
-    pts.frustumCulled = false; pts.renderOrder = 2; pts.userData.debrisDust = true;
-    pts.visible = false;             // (shown by its first mote: see famPool)
-    CBZ.scene.add(pts);
-    dustSys = { pts, g, pos, col, size, alpha, n, next: 0, motes: new Array(n).fill(null), liveN: 0 };
-    return dustSys;
-  }
+  /* ================= DUST =================================================
+     Pulverised material off whatever broke, in its own colour, drawn by the
+     game's one particle engine (systems/gpufx.js): lit, billowing puffs that
+     roll, thin into wisps and drift off on the wind. */
   function dust(x, y, z, o) {
+    const GP = CBZ.gpuParticles; if (!GP) return;
     o = o || {};
-    const D = ensureDust(); if (!D) return; D.pts.visible = true;
     const k = K(o.kind);
-    const color = new THREE.Color(o.color != null ? o.color : (k.dust != null ? k.dust : 0xa09a90));
-    const P = Math.max(0.15, Math.min(3, o.power == null ? 1 : o.power));
-    const R = o.radius || 0.8;
-    const n = Math.round((PHONE ? 6 : TABLET ? 9 : 14) * P * (o.scale || 1)) + 2;
-    for (let i = 0; i < n; i++) {
-      const s = D.next; D.next = (D.next + 1) % D.n;
-      const a = rng() * 6.283, sp = rr(0.4, 1.8) * Math.sqrt(P);
-      const tone = 0.85 + rng() * 0.25;
-      D.motes[s] = {
-        x: x + Math.cos(a) * R * rng(), y: y + rng() * R * 0.5, z: z + Math.sin(a) * R * rng(),
-        vx: Math.cos(a) * sp + (o.dir ? o.dir.x * sp : 0), vy: rr(0.3, 1.3) * Math.sqrt(P), vz: Math.sin(a) * sp + (o.dir ? o.dir.z * sp : 0),
-        // o.life / o.grow scale a small source (a bullet's puff) down from a blast's
-        t: 0, life: rr(1.6, 3.4) * (0.7 + P * 0.3) * (o.life > 0 ? o.life : 1), s0: rr(0.5, 1.1) * R,
-        s1: rr(2.2, 4.0) * R * (0.6 + P * 0.4) * (o.grow > 0 ? o.grow : 1),
-        a0: rr(0.28, 0.5), r: color.r * tone, g: color.g * tone, b: color.b * tone,
-      };
-    }
-  }
-  function stepDust(dt) {
-    if (!dustSys) return;
-    const D = dustSys;
-    let any = false;
-    const cam = CBZ.camera, r = CBZ.renderer;
-    if (cam && cam.isPerspectiveCamera) {
-      let h = 800;
-      try { h = r && r.domElement ? r.domElement.height : (window.innerHeight || 800); } catch (e) {}
-      D.pts.material.uniforms.uScale.value = h / (2 * Math.tan((cam.fov * Math.PI / 180) / 2));
-    }
-    // dust takes the scene's light level so a night blast isn't a glowing cloud
-    let L = 1;
-    if (CBZ.dayLight != null) L = Math.max(0.18, Math.min(1, CBZ.dayLight));
-    else if (CBZ.sun && CBZ.sun.intensity != null) L = Math.max(0.2, Math.min(1, CBZ.sun.intensity * 0.9 + 0.2));
-    D.pts.material.uniforms.uLight.value = L;
-    for (let i = 0; i < D.n; i++) {
-      const m = D.motes[i];
-      if (!m) continue;
-      m.t += dt;
-      const u = m.t / m.life;
-      if (u >= 1) { D.motes[i] = null; D.pos[i * 3 + 1] = -9999; D.alpha[i] = 0; any = true; continue; }
-      const f = Math.max(0, 1 - 1.4 * dt);
-      m.vx *= f; m.vz *= f; m.vy = m.vy * f + 0.15 * dt;
-      m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt;
-      D.pos[i * 3] = m.x; D.pos[i * 3 + 1] = m.y; D.pos[i * 3 + 2] = m.z;
-      D.col[i * 3] = m.r; D.col[i * 3 + 1] = m.g; D.col[i * 3 + 2] = m.b;
-      D.size[i] = m.s0 + (m.s1 - m.s0) * (1 - (1 - u) * (1 - u));
-      D.alpha[i] = m.a0 * Math.min(1, m.t * 6) * (1 - u) * (1 - u * 0.5);
-      any = true;
-    }
-    if (any) {
-      D.g.attributes.position.needsUpdate = true; D.g.attributes.aColor.needsUpdate = true;
-      D.g.attributes.aSize.needsUpdate = true; D.g.attributes.aAlpha.needsUpdate = true;
-    }
+    const P = Math.max(0.15, Math.min(3, o.power == null ? 1 : o.power)), sP = Math.sqrt(P);
+    const R = o.radius || 0.8, life = o.life > 0 ? o.life : 1, d = o.dir;
+    GP.emit("dust", {
+      x: x, y: y + R * 0.2, z: z, n: Math.round((PHONE ? 2.5 : TABLET ? 3.5 : 5) * P * (o.scale || 1)) + 1, r: R * 0.7, rUp: 0.5,
+      vx: d ? d.x * 1.6 * sP : 0, vy: 0.7 * sP, vz: d ? d.z * 1.6 * sP : 0, vr: 1.5 * sP,
+      life: 2.9 * (0.7 + P * 0.3) * life, size: 0.45 * R, grow: 1.7 * R * (0.6 + P * 0.4) * (o.grow > 0 ? o.grow : 1),
+      color: o.color != null ? o.color : (k.dust != null ? k.dust : 0xa09a90), op: 0.42, buoy: 0.12,
+    });
   }
 
   /* ================= GLASS GLINTS (sparkling micro-crystals) ==============
@@ -3426,21 +3342,10 @@
   }
   // Brief subtle pulverized-glass impact mist (NOT a big flour-bomb smoke cloud)
   function glassMist(x, y, z, power, dirV) {
-    const D = ensureDust(); if (!D) return; D.pts.visible = true;
-    const n = PHONE ? 2 : 4;
+    const GP = CBZ.gpuParticles; if (!GP) return;
     const P = Math.max(0.3, Math.min(1.6, power || 1));
-    for (let i = 0; i < n; i++) {
-      const s = D.next; D.next = (D.next + 1) % D.n;
-      const a = rng() * 6.283, sp = rr(0.3, 1.0) * P;
-      D.motes[s] = {
-        x: x + rr(-0.08, 0.08), y: y + rr(-0.08, 0.08), z: z + rr(-0.08, 0.08),
-        vx: Math.cos(a) * sp * 0.45 + (dirV ? dirV.x * sp * 0.8 : 0),
-        vy: rr(-0.15, 0.25) * P,
-        vz: Math.sin(a) * sp * 0.45 + (dirV ? dirV.z * sp * 0.8 : 0),
-        t: 0, life: rr(0.24, 0.46), s0: rr(0.10, 0.22), s1: rr(0.34, 0.64),
-        a0: rr(0.08, 0.14), r: 0.90, g: 0.96, b: 0.98,
-      };
-    }
+    GP.emit("dust", { x: x, y: y, z: z, n: PHONE ? 1 : 2, r: 0.08, vx: dirV ? dirV.x * 0.6 * P : 0, vz: dirV ? dirV.z * 0.6 * P : 0, vr: 0.5 * P,
+      life: 0.4, size: 0.1, grow: 0.3, color: 0xe6f5fa, op: 0.14, turb: 0.1 });
   }
 
   /* ================= SHATTER ============================================== */
@@ -4214,7 +4119,6 @@
     watchRubble();
     syncGlassUniforms();
     stepGrit(dt);
-    stepDust(dt);
     stepGlints(dt);
   }
   if (CBZ.onUpdate) CBZ.onUpdate(62, update);
@@ -4390,7 +4294,6 @@
         v.im.instanceMatrix.needsUpdate = true;
       }
       if (grit) { grit.moving.length = 0; grit.burning.length = 0; }
-      if (dustSys) { dustSys.motes.fill(null); dustSys.pos.fill(-9999); dustSys.alpha.fill(0); }
       if (glintSys) { glintSys.motes.fill(null); glintSys.pos.fill(-9999); glintSys.alpha.fill(0); glintSys.g.attributes.position.needsUpdate = true; glintSys.g.attributes.aAlpha.needsUpdate = true; }
     }
   }
@@ -4480,7 +4383,6 @@
     recs.clear(); stampIdx.clear(); recIt = null; disturbed.length = 0;
     warmGen++;                       // (the pools are gone: the warm set builds them again)
     if (grit) { for (const v of grit.variants) { if (v.im.parent) v.im.parent.remove(v.im); v.im.geometry.dispose(); } grit = null; }
-    if (dustSys) { if (dustSys.pts.parent) dustSys.pts.parent.remove(dustSys.pts); dustSys.g.dispose(); dustSys = null; }
     if (glintSys) { if (glintSys.pts.parent) glintSys.pts.parent.remove(glintSys.pts); glintSys.g.dispose(); glintSys = null; }
   }
 
@@ -4657,7 +4559,7 @@
      DECLARED WARM SETS). Every pool here is built by its first chip, mote or
      glint, so its program was linked, and its buffers sent, on the frame of
      the first shot, crash or blast: on the phone, the instanced glass
-     (Phong, its own fresnel), the stone and metal chips, the dust points,
+     (Phong, its own fresnel), the stone and metal chips,
      the glints, and the face / edge / core materials a broken pane or wall
      is cut into. The pools are built here ahead of that (hidden until
      used); the cut pieces are stood in for (position, normal, uv, colour:
@@ -4670,8 +4572,7 @@
     make: function () {
       const out = [];
       for (const name in FAM) { const pool = famPool(name); if (pool) for (let i = 0; i < pool.length; i++) out.push(pool[i].im); }
-      const D = ensureDust(), S0 = ensureGlints();
-      if (D) out.push(D.pts);
+      const S0 = ensureGlints();
       if (S0) out.push(S0.pts);
       const stand = CBZ.warmStandIn;
       if (stand) out.push(stand(glassFaceMat(null), "nuc"), stand(glassEdgeMat(null), "nuc"), stand(coreMat(), "nuc"));
@@ -4744,9 +4645,8 @@
     stats() {
       let tris = 0; for (const bk of buckets.values()) for (const q of bk.parts) tris += q.p.length / 9;
       let gritLive = 0; if (grit) for (const v of grit.variants) for (const s of v.slots) if (s) gritLive++;
-      let dustLive = 0; if (dustSys) for (const m of dustSys.motes) if (m) dustLive++;
       let asleep = 0; for (const b of live) if (b.asleep) asleep++;
-      return { live: live.length, asleep, static: staticCount, kept: kept.length, watched: recs.size, revived: revivedN, dissolved: dissolvedN, buckets: buckets.size, bucketAppends: bucketStat.appends, bucketRebuilds: bucketStat.rebuilds, staticTris: tris, grit: gritLive, dust: dustLive,
+      return { live: live.length, asleep, static: staticCount, kept: kept.length, watched: recs.size, revived: revivedN, dissolved: dissolvedN, buckets: buckets.size, bucketAppends: bucketStat.appends, bucketRebuilds: bucketStat.rebuilds, staticTris: tris, grit: gritLive,
         caps: { live: LIVE_CAP, static: STATIC_CAP, grit: GRIT_CAP, perCall: PER_CALL_CAP }, device: DEVICE };
     },
     // test hooks (node checks drive the fracture without a scene)

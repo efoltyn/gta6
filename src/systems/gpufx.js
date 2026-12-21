@@ -4,10 +4,11 @@
    One engine for every fire, smoke, spark, ash, dust and tumbling rock in
    the game, simulated on the GPU with three r187 TSL compute and drawn as
    instanced geometry: a pool is a set of storage buffers, one compute pass
-   and ONE draw call however many particles are alive. Runs under the
-   WebGPURenderer (?gpu=webgpu). Under the classic WebGLRenderer it reports
-   `on === false` and every call is a no-op, so the old FX keep today's look
-   exactly (callers branch on CBZ.gpuParticles.on).
+   and ONE draw call however many particles are alive. That is the
+   WebGPURenderer (?gpu=webgpu). Under the WebGLRenderer, which is what every
+   page ships, `on` is false and GP.emit is drawn by a second backend (see
+   THE WEBGL BACKEND below): the same looks as closed-form vertex-shader
+   flights, `GP.gl` true.
 
    THE LOOKS (one pool each, built on first use):
      smoke   lit, soft, billowing puffs: the scene's sun, sky and every
@@ -87,64 +88,6 @@
   GP.stats = function () { return { on: false }; };
   GP.light = function (look, o) { return CBZ.clusterLights ? CBZ.clusterLights.add(o) : null; };
 
-  const R0 = CBZ.renderer;
-  if (!R0 || !R0.isWebGPURenderer || !TSL || CBZ.CONFIG.GPU_PARTICLES === false) return;
-
-  const {
-    Fn, If, uniform, instancedArray, storage, instanceIndex, float, uint, int, vec2, vec3, vec4, mat4,
-    hash, mix, smoothstep, clamp, max, min, exp, sqrt, sin, cos, length, normalize, dot, cross, abs,
-    floor, fract, pow, texture, uv, positionLocal, cameraWorldMatrix, varying, select, atomicAdd,
-  } = TSL;
-  const curlNoise = THREE.Addons && THREE.Addons.curlNoise;
-  const softParticles = THREE.Addons && THREE.Addons.softParticles;
-
-  /* ---- THE SHARED FIELD: time, wind, gravity, the ground -------------- */
-  const U = {
-    dt: uniform(0), time: uniform(0), frame: uniform(0, "uint"),
-    wind: uniform(new THREE.Vector3(1.2, 0, 0.4)),
-    g: uniform(9.8),
-    // the height field: origin x/z, size (m), resolution (cells a side), on
-    gOrigin: uniform(new THREE.Vector2(-512, -512)), gSize: uniform(1024), gRes: uniform(2), gOn: uniform(0),
-    gFlat: uniform(-1e5),       // ground for points outside the field (or no field)
-  };
-  const GRES = 256;
-  const heights = instancedArray(new Float32Array(GRES * GRES), "float");
-  // CPU copy for the bake slices and for CPU-side queries
-  const hCPU = heights.value.array;
-  let windOverride = null;
-  const QS = function (lo, hi) { return CBZ.qScale ? CBZ.qScale(lo, hi) : hi; };
-
-  /* the ground under (x, z), bilinear over the baked field (inlined node
-     builders, not layout functions: a uniform read inside a shared layout
-     function went missing from the second kernel that called it) */
-  const heightAt = (px, pz) => {
-    const res1 = U.gRes.sub(1.0);
-    const u = px.sub(U.gOrigin.x).div(U.gSize).mul(res1);
-    const v = pz.sub(U.gOrigin.y).div(U.gSize).mul(res1);
-    const inside = U.gOn.greaterThan(0.5).and(u.greaterThanEqual(0.0)).and(v.greaterThanEqual(0.0)).and(u.lessThan(res1)).and(v.lessThan(res1));
-    const uc = clamp(u, 0.0, res1.sub(1.001)), vc = clamp(v, 0.0, res1.sub(1.001));
-    const iu = floor(uc), iv = floor(vc);
-    const fu = uc.sub(iu), fv = vc.sub(iv);
-    const i0 = uint(iv.mul(U.gRes).add(iu));
-    const ri = uint(U.gRes);
-    const h00 = heights.element(i0), h10 = heights.element(i0.add(uint(1)));
-    const h01 = heights.element(i0.add(ri)), h11 = heights.element(i0.add(ri).add(uint(1)));
-    return select(inside, mix(mix(h00, h10, fu), mix(h01, h11, fu), fv), U.gFlat);
-  };
-  const groundNormal = (px, pz) => {
-    const e = max(U.gSize.div(U.gRes), 0.5);
-    const hx0 = heightAt(px.sub(e), pz), hx1 = heightAt(px.add(e), pz);
-    const hz0 = heightAt(px, pz.sub(e)), hz1 = heightAt(px, pz.add(e));
-    return normalize(vec3(hx0.sub(hx1), e.mul(2.0), hz0.sub(hz1)));
-  };
-
-  /* the wind at a height: calm in the first metre, the free wind by ~30 m */
-  const windAt = (y, gy) => {
-    const hz = max(y.sub(gy), 0.0);
-    const k = float(0.35).add(float(0.65).mul(smoothstep(0.0, 30.0, hz)));
-    return U.wind.mul(k);
-  };
-
   /* ---- the shared textures -------------------------------------------- */
   /* A 2x2 atlas of billowy puffs. Built on the CPU once (~10 ms) from a
      seeded value-noise fbm, so it is identical on every client and costs no
@@ -205,6 +148,296 @@
   function smooth(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
   let _atlas = null;
   function atlas() { return _atlas || (_atlas = puffAtlas()); }
+
+  /* ============================================================
+     THE WEBGL BACKEND — what every shipped page runs. The same GP.emit, drawn
+     by a vertex shader instead of a compute pass: a particle is one row of a
+     ring buffer (where and when it was born, how it was thrown, how it slows,
+     what it is) and its whole flight is closed-form in its age (drag toward
+     the wind, buoyancy to a terminal rise, a wandering that grows as it
+     slows), so the CPU writes it once and never touches it again. Two pools:
+       puff   smoke, dust, steam, spray, blown snow: lit by the sun and the sky
+              through the atlas normals, eaten away into wisps as it ages
+       glow   fire and sparks: the blackbody ramp, additive
+     GP.on stays FALSE here: a caller that branches on it is choosing between
+     its own WebGL picture and the compute engine's. GP.emit works either way.
+     Extra EMIT fields this backend reads (all optional):
+       color   authored hex, instead of tone       op    opacity 0..1
+       ground  the floor under it (else CBZ.floorAt) up   0..1, how flat it lies
+     ============================================================ */
+  function webgl() {
+    const PHONE = CBZ.deviceClass === "phone", TABLET = CBZ.deviceClass === "tablet";
+    const F = 24;                                       // floats a particle
+    const DEF = {   // per look: drag, buoyancy, turbulence, opacity, tone
+      smoke: { pool: "puff", drag: 0.7, buoy: 1.6, turb: 1.0, op: 0.55, tone: 0.5, life: 5, size: 1, grow: 5 },
+      dust: { pool: "puff", drag: 1.3, buoy: 0.05, turb: 0.7, op: 0.5, tone: 0.42, life: 4, size: 0.9, grow: 4 },
+      ash: { pool: "puff", drag: 1.8, buoy: -0.6, turb: 0.8, op: 0.8, tone: 0.75, life: 6, size: 0.08, grow: 0.1 },
+      fire: { pool: "glow", drag: 1.4, buoy: 9, turb: 0.8, op: 0.9, tone: 0, life: 0.9, size: 0.8, grow: 1.8, temp: 1 },
+      spark: { pool: "glow", drag: 0.35, buoy: -7, turb: 0.3, op: 1, tone: 1, life: 1.6, size: 0.07, grow: 0.03, temp: 1 },
+    };
+    const CAP = { puff: PHONE ? 700 : TABLET ? 1300 : 3600, glow: PHONE ? 400 : TABLET ? 700 : 1600 };
+    const uni = {
+      uT: { value: 0 }, uWind: { value: new THREE.Vector3() },
+      uSun: { value: new THREE.Vector3(0.4, 0.8, 0.3) }, uSunC: { value: new THREE.Color(1, 1, 1) },
+      uSky: { value: new THREE.Color(0.5, 0.5, 0.5) }, uGnd: { value: new THREE.Color(0.2, 0.2, 0.2) },
+      uTex: { value: null },
+    };
+    const VERT = `
+      attribute vec4 a0; attribute vec4 a1; attribute vec4 a2; attribute vec4 a3; attribute vec4 a4; attribute vec4 a5;
+      uniform float uT; uniform vec3 uWind;
+      varying vec2 vUv; varying vec4 vC; varying vec4 vK; varying vec2 vRot;
+      #include <common>
+      #include <fog_pars_vertex>
+      void main() {
+        float age = uT - a0.w, life = a1.w;
+        if ( age < 0.0 || age >= life ) { gl_Position = vec4( 0.0, 0.0, 9.0, 1.0 ); return; }
+        float u = age / life, k = max( a3.x, 0.02 );
+        float e = ( 1.0 - exp( -k * age ) ) / k;
+        float sd = a2.z;
+        vec3 W = uWind * mix( 0.3, 1.0, smoothstep( 0.0, 22.0, a0.y - a5.x + a1.y * e ) );
+        vec3 p = a0.xyz + W * age + ( a1.xyz - W ) * e;
+        p.y += a3.y / k * ( age - e );
+        float am = a3.z * ( 1.0 - exp( -age * 0.7 ) ) * ( 0.6 + 0.12 * a2.y );
+        p += am * vec3( sin( sd * 81.0 + age * 1.3 + a0.z * 0.7 ) + 0.5 * sin( sd * 37.0 + age * 2.9 ),
+          0.55 * sin( sd * 53.0 + age * 1.7 + a0.x * 0.6 ), cos( sd * 67.0 + age * 1.1 + a0.x * 0.7 ) + 0.5 * cos( sd * 29.0 + age * 2.5 ) );
+        float gr = 1.0 - ( 1.0 - u ) * ( 1.0 - u );
+        float sz = mix( a2.x, a2.y, gr );
+        p.y = max( p.y, a5.x + sz * 0.22 );
+        float an = sd * 6.2832 + ( sd - 0.5 ) * age * 0.5;
+        vRot = vec2( cos( an ), sin( an ) );
+        vec2 q = position.xy;
+        #ifdef STREAK
+          // a spark is drawn along the way it is going
+          vec3 vel = ( W * k + ( a1.xyz - W ) * k * exp( -k * age ) ) / k + vec3( 0.0, a3.y / k * ( 1.0 - exp( -k * age ) ), 0.0 );
+          vec4 mv0 = viewMatrix * vec4( p, 1.0 );
+          vec2 d2 = ( viewMatrix * vec4( vel, 0.0 ) ).xy; float dl = length( d2 );
+          vec2 dir = dl > 0.01 ? d2 / dl : vec2( 0.0, 1.0 );
+          float ln = a3.w > 0.5 ? 1.0 + min( dl * 0.9, 9.0 ) : 1.0;
+          vec4 mvPosition = mv0;
+          if ( a3.w > 0.5 ) mvPosition.xy += ( dir * q.y * ln + vec2( -dir.y, dir.x ) * q.x ) * sz;
+          else mvPosition.xy += vec2( q.x * vRot.x - q.y * vRot.y, q.x * vRot.y + q.y * vRot.x ) * sz;
+        #else
+          vec4 mvPosition = viewMatrix * vec4( p, 1.0 );
+          mvPosition.xy += vec2( q.x * vRot.x - q.y * vRot.y, ( q.x * vRot.y + q.y * vRot.x ) * a5.z ) * sz;
+        #endif
+        vUv = ( position.xy * 0.5 + 0.5 ) * 0.5 + 0.5 * vec2( floor( fract( sd * 7.3 ) * 2.0 ), floor( fract( sd * 13.7 ) * 2.0 ) );
+        float fin = smoothstep( 0.0, min( 0.25, 0.35 / life ), u );
+        vC = vec4( a4.rgb, a5.y * fin );
+        // how near the floor this pixel is, for the soft cut where it meets it
+        float hy = ( viewMatrix[ 1 ].y * ( mvPosition.y - ( viewMatrix * vec4( p, 1.0 ) ).y ) ) + p.y - a5.x;
+        // a puff you are standing inside does not fill the screen
+        float nearF = smoothstep( 0.15, 1.0, -mvPosition.z / max( sz * 1.3, 0.4 ) );
+        vC.a *= nearF;
+        vK = vec4( u, a2.w * exp( -u * 3.0 ), hy / max( sz * 0.5, 0.05 ), a3.w );
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`;
+    const FRAG = `
+      uniform sampler2D uTex; uniform vec3 uSun, uSunC, uSky, uGnd;
+      varying vec2 vUv; varying vec4 vC; varying vec4 vK; varying vec2 vRot;
+      #include <common>
+      #include <fog_pars_fragment>
+      vec3 bb( float t ) {
+        vec3 a = mix( vec3( 0.35, 0.03, 0.004 ), vec3( 1.0, 0.22, 0.02 ), smoothstep( 0.0, 0.4, t ) );
+        vec3 b = mix( a, vec3( 1.6, 0.78, 0.22 ), smoothstep( 0.35, 0.7, t ) );
+        return mix( b, vec3( 2.6, 2.1, 1.5 ), smoothstep( 0.7, 1.0, t ) );
+      }
+      void main() {
+        vec4 t = texture2D( uTex, vUv );
+        #ifdef STREAK
+          float d = vK.w > 0.5 ? smoothstep( 1.0, 0.1, length( fract( vUv * 2.0 ) * 2.0 - 1.0 ) ) : smoothstep( vK.x * 0.55, vK.x * 0.55 + 0.45, t.r * ( 0.55 + 0.9 * t.g ) );
+          float T = vK.w > 0.5 ? 1.0 - vK.x * 0.6 : clamp( ( 1.0 - vK.x ) * ( 0.35 + 0.8 * d ), 0.0, 1.0 );
+          float a = d * vC.a * ( 1.0 - vK.x );
+          if ( a < 0.004 ) discard;
+          gl_FragColor = vec4( bb( T ) * vC.rgb * a * ( vK.w > 0.5 ? 1.6 : 0.30 ), 1.0 );
+        #else
+          float er = vK.x * vK.x * 0.62;
+          float d = smoothstep( er, er + 0.34, t.r * ( 0.62 + 0.75 * t.g ) );
+          float a = d * vC.a * ( 1.0 - smoothstep( 0.55, 1.0, vK.x ) ) * smoothstep( -0.15, 0.75, vK.z );
+          if ( a < 0.006 ) discard;
+          vec2 n2 = t.ba * 2.0 - 1.0;
+          n2 = vec2( n2.x * vRot.x - n2.y * vRot.y, n2.x * vRot.y + n2.y * vRot.x );
+          vec3 N = normalize( vec3( n2, sqrt( max( 0.06, 1.0 - dot( n2, n2 ) ) ) ) );
+          vec3 L = normalize( ( viewMatrix * vec4( uSun, 0.0 ) ).xyz );
+          float df = dot( N, L ) * 0.5 + 0.5; df *= df;
+          // light also comes THROUGH a thin puff that stands against the sun
+          float thru = pow( max( 0.0, -L.z ), 3.0 ) * ( 1.0 - d ) * 0.8;
+          float up = dot( N, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) * 0.5 + 0.5;
+          vec3 c = vC.rgb * ( uSunC * ( df * 0.95 + thru ) + mix( uGnd, uSky, up ) );
+          c += bb( clamp( vK.y * 1.1, 0.0, 1.0 ) ) * vK.y * d * 0.9;
+          gl_FragColor = vec4( c, a );
+        #endif
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`;
+    const quad = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]);
+    const pools = {};
+    function pool(name) {
+      let q = pools[name];
+      if (q) return q;
+      if (!CBZ.scene) return null;
+      if (!uni.uTex.value) uni.uTex.value = atlas();
+      const n = CAP[name], glow = name === "glow";
+      const data = new Float32Array(n * F);
+      for (let i = 0; i < n; i++) data[i * F + 7] = -1;           // life < 0: never drawn
+      const ib = new THREE.InstancedInterleavedBuffer(data, F, 1);
+      ib.setUsage(THREE.DynamicDrawUsage);
+      const g = new THREE.InstancedBufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(quad, 3));
+      g.setIndex([0, 1, 2, 0, 2, 3]);
+      for (let k = 0; k < 6; k++) g.setAttribute("a" + k, new THREE.InterleavedBufferAttribute(ib, 4, k * 4));
+      g.instanceCount = 0;
+      const mat = new THREE.ShaderMaterial({
+        uniforms: Object.assign({}, THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uni),
+        vertexShader: VERT, fragmentShader: FRAG, defines: glow ? { STREAK: "" } : {},
+        transparent: true, depthWrite: false, fog: true,
+        blending: glow ? THREE.AdditiveBlending : THREE.NormalBlending,
+      });
+      const m = new THREE.Mesh(g, mat);
+      m.name = "gpufx-" + name; m.frustumCulled = false; m.visible = false; m.renderOrder = glow ? 10 : 9;
+      m.matrixAutoUpdate = false;
+      CBZ.scene.add(m);
+      q = pools[name] = { name, n, data, ib, g, m, head: 0, hi: 0, until: -1, emitted: 0, lo: Infinity, up: -1, wrap: false };
+      // what was written stays owed until the GPU has it: several ticks can
+      // pass between two drawn frames
+      ib.onUpload(function () { q.lo = Infinity; q.up = -1; q.wrap = false; });
+      return q;
+    }
+    let T = 0;
+    const _c = new THREE.Color();
+    const R = Math.random;                                          // pictures only: nothing here decides anything
+    GP.gl = true;
+    GP.emit = function (look, o) {
+      const D = DEF[look] || DEF.smoke, P = pool(D.pool);
+      if (!P || !o) return 0;
+      const v = function (k) { return o[k] != null ? +o[k] : D[k]; };
+      const sc = CBZ.qScale ? CBZ.qScale(0.5, 1) : 1;
+      const want = Math.max(1, Math.round((o.n || 1) * (o.n > 2 ? sc : 1)));
+      const n = Math.min(want, P.n >> 1);
+      const life = v("life"), lr = o.lifeR != null ? +o.lifeR : 0.3, size = v("size"), grow = v("grow");
+      const drag = v("drag"), buoy = v("buoy"), turb = v("turb"), op = v("op"), temp = o.temp != null ? +o.temp : (D.temp || 0);
+      const vx = o.vx || 0, vy = o.vy || 0, vz = o.vz || 0, vr = o.vr || 0, r = o.r || 0, ru = o.rUp != null ? +o.rUp : 1;
+      if (o.color != null) { _c.setHex(o.color); if (CBZ.lookColor) CBZ.lookColor(_c); }
+      else if (D.pool === "glow") _c.setRGB(1, 1, 1);
+      else { const t = v("tone"), l = t < 0.5 ? 0.62 + (0.22 - 0.62) * (t / 0.5) : 0.22 + (0.012 - 0.22) * ((t - 0.5) / 0.5); _c.setRGB(l, l * 0.98, l * 0.95); }
+      let gy = o.ground;
+      if (gy == null) { try { gy = CBZ.floorAt ? CBZ.floorAt(o.x, o.z) : 0; } catch (e) { gy = 0; } }
+      if (!Number.isFinite(gy)) gy = -1e4;
+      const flat = o.up != null ? +o.up : 1, spark = look === "spark" ? 1 : 0;
+      if (P.head + n > P.n) { P.wrap = true; }
+      const a = P.data;
+      if (P.head < P.lo) P.lo = P.head;
+      for (let i = 0; i < n; i++) {
+        const k = P.head * F;
+        P.head++; if (P.head > P.hi) P.hi = P.head; if (P.head > P.up) P.up = P.head;
+        if (P.head >= P.n) P.head = 0;
+        // a ball of births, denser toward the middle
+        const th = R() * 6.2832, cz = R() * 2 - 1, sz = Math.sqrt(1 - cz * cz), rr = r * Math.pow(R(), 0.6);
+        const L = life * (1 + (R() * 2 - 1) * lr), sv = 0.75 + R() * 0.5, tn = 0.86 + R() * 0.28;
+        a[k] = o.x + Math.cos(th) * sz * rr; a[k + 1] = o.y + cz * rr * ru; a[k + 2] = o.z + Math.sin(th) * sz * rr; a[k + 3] = T + (o.delay || 0) + (o.over ? R() * o.over : 0);
+        const wa = R() * 6.2832, wz = R() * 2 - 1, ws = Math.sqrt(1 - wz * wz), wv = vr * Math.sqrt(R());
+        a[k + 4] = vx + Math.cos(wa) * ws * wv; a[k + 5] = vy + wz * wv * ru; a[k + 6] = vz + Math.sin(wa) * ws * wv; a[k + 7] = L;
+        a[k + 8] = size * sv; a[k + 9] = grow * sv; a[k + 10] = R(); a[k + 11] = temp;
+        a[k + 12] = drag; a[k + 13] = buoy; a[k + 14] = turb; a[k + 15] = spark;
+        a[k + 16] = _c.r * tn; a[k + 17] = _c.g * tn; a[k + 18] = _c.b * tn; a[k + 19] = 0;
+        a[k + 20] = gy; a[k + 21] = op * (0.8 + R() * 0.4); a[k + 22] = flat; a[k + 23] = 0;
+        const end = a[k + 3] + L; if (end > P.until) P.until = end;
+      }
+      P.emitted += n;
+      return n;
+    };
+    GP.clear = function () {
+      for (const k in pools) { const P = pools[k]; for (let i = 0; i < P.n; i++) P.data[i * F + 7] = -1; P.head = P.hi = 0; P.until = -1; P.wrap = true; P.g.instanceCount = 0; P.m.visible = false; }
+    };
+    GP.stats = function () { const p = {}; for (const k in pools) p[k] = { max: pools[k].n, emitted: pools[k].emitted, live: pools[k].until > T }; return { on: false, gl: true, pools: p, computeMs: 0 }; };
+    CBZ.onAlways(95.5, function (dt) {
+      T += Math.min(0.1, dt || 0);
+      let any = false;
+      for (const k in pools) {
+        const P = pools[k];
+        if (P.wrap) { P.ib.clearUpdateRanges(); P.ib.needsUpdate = true; }
+        else if (P.up > P.lo) { P.ib.clearUpdateRanges(); P.ib.addUpdateRange(P.lo * F, (P.up - P.lo) * F); P.ib.needsUpdate = true; }
+        const on = P.until > T;
+        P.m.visible = on;
+        P.g.instanceCount = on ? P.hi : 0;
+        if (!on) { P.head = P.hi = 0; }
+        any = any || on;
+      }
+      if (!any) { if (T > 600) { T = 0; for (const k in pools) pools[k].until = -1; } return; }
+      uni.uT.value = T;
+      const w = CBZ.weatherWind ? CBZ.weatherWind() : null;
+      if (w && Number.isFinite(w.x + w.z)) { const s = Number.isFinite(w.speed) ? w.speed : 0, m = Math.hypot(w.x, w.z) || 1; uni.uWind.value.set(w.x / m * s * 0.8, 0, w.z / m * s * 0.8); }
+      const S = CBZ.sun, H = CBZ.hemi;
+      if (S) {
+        uni.uSun.value.copy(S.position); if (S.target) uni.uSun.value.sub(S.target.position);
+        uni.uSun.value.normalize();
+        uni.uSunC.value.copy(S.color).multiplyScalar(S.intensity);
+      }
+      if (H) { uni.uSky.value.copy(H.color).multiplyScalar(H.intensity); uni.uGnd.value.copy(H.groundColor || H.color).multiplyScalar(H.intensity * 0.6); }
+    });
+  }
+
+  const R0 = CBZ.renderer;
+  if (CBZ.CONFIG.GPU_PARTICLES === false || !R0) return;
+  if (R0.isWebGLRenderer) { webgl(); return; }
+  if (!R0.isWebGPURenderer || !TSL) return;
+
+  const {
+    Fn, If, uniform, instancedArray, storage, instanceIndex, float, uint, int, vec2, vec3, vec4, mat4,
+    hash, mix, smoothstep, clamp, max, min, exp, sqrt, sin, cos, length, normalize, dot, cross, abs,
+    floor, fract, pow, texture, uv, positionLocal, cameraWorldMatrix, varying, select, atomicAdd,
+  } = TSL;
+  const curlNoise = THREE.Addons && THREE.Addons.curlNoise;
+  const softParticles = THREE.Addons && THREE.Addons.softParticles;
+
+  /* ---- THE SHARED FIELD: time, wind, gravity, the ground -------------- */
+  const U = {
+    dt: uniform(0), time: uniform(0), frame: uniform(0, "uint"),
+    wind: uniform(new THREE.Vector3(1.2, 0, 0.4)),
+    g: uniform(9.8),
+    // the height field: origin x/z, size (m), resolution (cells a side), on
+    gOrigin: uniform(new THREE.Vector2(-512, -512)), gSize: uniform(1024), gRes: uniform(2), gOn: uniform(0),
+    gFlat: uniform(-1e5),       // ground for points outside the field (or no field)
+  };
+  const GRES = 256;
+  const heights = instancedArray(new Float32Array(GRES * GRES), "float");
+  // CPU copy for the bake slices and for CPU-side queries
+  const hCPU = heights.value.array;
+  let windOverride = null;
+  const QS = function (lo, hi) { return CBZ.qScale ? CBZ.qScale(lo, hi) : hi; };
+
+  /* the ground under (x, z), bilinear over the baked field (inlined node
+     builders, not layout functions: a uniform read inside a shared layout
+     function went missing from the second kernel that called it) */
+  const heightAt = (px, pz) => {
+    const res1 = U.gRes.sub(1.0);
+    const u = px.sub(U.gOrigin.x).div(U.gSize).mul(res1);
+    const v = pz.sub(U.gOrigin.y).div(U.gSize).mul(res1);
+    const inside = U.gOn.greaterThan(0.5).and(u.greaterThanEqual(0.0)).and(v.greaterThanEqual(0.0)).and(u.lessThan(res1)).and(v.lessThan(res1));
+    const uc = clamp(u, 0.0, res1.sub(1.001)), vc = clamp(v, 0.0, res1.sub(1.001));
+    const iu = floor(uc), iv = floor(vc);
+    const fu = uc.sub(iu), fv = vc.sub(iv);
+    const i0 = uint(iv.mul(U.gRes).add(iu));
+    const ri = uint(U.gRes);
+    const h00 = heights.element(i0), h10 = heights.element(i0.add(uint(1)));
+    const h01 = heights.element(i0.add(ri)), h11 = heights.element(i0.add(ri).add(uint(1)));
+    return select(inside, mix(mix(h00, h10, fu), mix(h01, h11, fu), fv), U.gFlat);
+  };
+  const groundNormal = (px, pz) => {
+    const e = max(U.gSize.div(U.gRes), 0.5);
+    const hx0 = heightAt(px.sub(e), pz), hx1 = heightAt(px.add(e), pz);
+    const hz0 = heightAt(px, pz.sub(e)), hz1 = heightAt(px, pz.add(e));
+    return normalize(vec3(hx0.sub(hx1), e.mul(2.0), hz0.sub(hz1)));
+  };
+
+  /* the wind at a height: calm in the first metre, the free wind by ~30 m */
+  const windAt = (y, gy) => {
+    const hz = max(y.sub(gy), 0.0);
+    const k = float(0.35).add(float(0.65).mul(smoothstep(0.0, 30.0, hz)));
+    return U.wind.mul(k);
+  };
+
   /* a TILEABLE value-noise fbm (R, G two octave sets), 128 x 128, repeat-
      wrapped: what a flame's licking scrolls through without a seam */
   let _noise = null;

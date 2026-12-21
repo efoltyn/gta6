@@ -1449,9 +1449,8 @@
         } else LR.orig = idx.array.slice(LR.ia, LR.ib);
         LR.dead = []; LR.cur = null; LR.a = LR.ia; LR.nLive = 0;
       }
-      // a normalized colour / normal attribute (merged meshes keep 8-bit)
-      const ns = nrm ? attrScale(nrm, nrm.array) : 1;
-      const cs = col && col.normalized && !(col.array instanceof Float32Array) ? 1 / (col.array instanceof Int8Array ? 127 : col.array instanceof Uint16Array ? 65535 : col.array instanceof Int16Array ? 32767 : 255) : 1;
+      // (three r187's getX/getY/getZ already undo a normalized 8-bit colour or
+      // normal; scaling them again drew every falling building black)
       for (const run of runs) {
         const mt = run[2];
         if (!mt || mt.visible === false) continue;
@@ -1466,12 +1465,12 @@
             v[1] = e[1] * px + e[5] * py + e[9] * pz + e[13];
             v[2] = e[2] * px + e[6] * py + e[10] * pz + e[14];
             if (nrm) {
-              const a = nrm.getX(i) * ns, b = nrm.getY(i) * ns, c = nrm.getZ(i) * ns;
+              const a = nrm.getX(i), b = nrm.getY(i), c = nrm.getZ(i);
               v[3] = q[0] * a + q[3] * b + q[6] * c; v[4] = q[1] * a + q[4] * b + q[7] * c; v[5] = q[2] * a + q[5] * b + q[8] * c;
             } else { v[3] = 0; v[4] = 1; v[5] = 0; }
             if (uv) { v[6] = uv.getX(i); v[7] = uv.getY(i); } else { v[6] = 0; v[7] = 0; }
             if (src.col) { v[8] = src.col[0]; v[9] = src.col[1]; v[10] = src.col[2]; }
-            else if (col) { v[8] = col.getX(i) * cs; v[9] = col.getY(i) * cs; v[10] = col.getZ(i) * cs; }
+            else if (col) { v[8] = col.getX(i); v[9] = col.getY(i); v[10] = col.getZ(i); }
             else { v[8] = 1; v[9] = 1; v[10] = 1; }
             if (!isFinite(v[0] + v[1] + v[2])) bad = true;
           }
@@ -3465,26 +3464,28 @@
     } catch (e) {}
   }
 
-  // THE PALL: a ring of the building's own dust rolling out along the ground
+  /* THE PALL. A building is mostly air and plaster: when its floors land, the
+     air they squeezed out leaves at street level as a wall of its own dust,
+     faster than a man runs, turns corners, and hangs for a minute while a
+     column boils up over the heap. One ring of it a landing (at most every
+     0.45 s a building), sized by what landed. */
   function pall(S, x, y, z, power, R) {
-    const dc = dustCol(S);
-    // Throttle per building so rapid multi-slab impacts emit subtle debris dust
-    // motes instead of stacking 200+ overlapping white billboard cards.
-    if (nowT - (S._lastPallT || -99) < 0.7) {
-      try { if (CBZ.debris && CBZ.debris.dust) CBZ.debris.dust(x, y + 0.4, z, { color: dc, power: Math.min(1.1, power * 0.6), radius: Math.max(1.2, R * 0.6) }); } catch (e) {}
+    const dc = dustCol(S), GP = CBZ.gpuParticles;
+    if (!GP) return;
+    const P = Math.min(2.2, Math.max(0.25, power * S.m.dust)), sP = Math.sqrt(P);
+    if (nowT - (S._lastPallT || -99) < 0.45) {
+      GP.emit("dust", { x: x, y: y + 0.6, z: z, n: Math.round(2 + 3 * P), r: Math.min(R, 5) * 0.6, rUp: 0.3, vy: 1.4 * sP, vr: 3 * sP, life: 5, size: 1.1 * sP, grow: 5 * sP, color: dc, op: 0.5, drag: 0.8, buoy: 0.1 });
       return;
     }
     S._lastPallT = nowT;
-    const n = Math.max(2, Math.min(5, Math.round(qs(2, 5) * S.m.dust * Math.min(1.2, power))));
-    const kickP = Math.min(1.25, power * S.m.dust);
-    try {
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * 6.2832 + rnd() * 0.5, r = (0.45 + rnd() * 0.5) * Math.max(1, Math.min(R, 6));
-        const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
-        if (CBZ.cityDustKick) CBZ.cityDustKick(px, y + 0.4, pz, kickP, dc, { dirx: Math.cos(a), dirz: Math.sin(a), speed: 1.8 + kickP * 1.4 });
-        else if (CBZ.debris && CBZ.debris.dust) CBZ.debris.dust(px, y + 0.4, pz, { color: dc, power: kickP, radius: 1.4 + R * 0.12 });
-      }
-    } catch (e) {}
+    const n = Math.max(5, Math.round(qs(7, 14) * Math.min(1.3, 0.5 + P * 0.5))), r = Math.max(1.5, Math.min(R, 9)) * 0.75;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.2832 + rnd() * 0.4, c = Math.cos(a), q = Math.sin(a), v = (5 + 4.5 * P) * (0.7 + rnd() * 0.6);
+      GP.emit("dust", { x: x + c * r, y: y + 0.8, z: z + q * r, n: 3, r: 1.2 * sP, rUp: 0.5, vx: c * v, vz: q * v, vy: 0.5, vr: 1.6 * sP,
+        life: 9 + 4 * P, size: 1.6 * sP, grow: 8.5 * sP, color: dc, op: 0.8, drag: 0.42, buoy: 0.07, turb: 1.1 });
+    }
+    GP.emit("dust", { x: x, y: y + 1.5, z: z, n: Math.round(6 + 7 * P), r: r * 0.8, rUp: 0.6, vy: 3.2 * sP, vr: 2.2 * sP,
+      life: 12 + 4 * P, size: 2.2 * sP, grow: 11 * sP, color: dc, op: 0.75, drag: 0.5, buoy: 0.35, turb: 1.4 });
   }
 
   /* ---- what happens to a body after a step ---------------------------------- */

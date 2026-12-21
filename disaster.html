@@ -522,7 +522,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 1. core engine -->
 <script src="src/core/scene.js?v=neutralhaze1"></script>
 <script src="src/core/prisonlazy.js?v=isleleak1022"></script>
-<script src="src/core/renderer.js?v=day1122-ph7+hd1220+mem1220e"></script>
+<script src="src/core/renderer.js?v=day1122-ph7+hd1220+mem1220e+real785b3a"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
@@ -537,7 +537,7 @@ document.body.appendChild(b);}}catch(e){}})();
      TSL compute smoke, dust, fire, sparks, ash and tumbling 3D rocks on a
      baked height field, one draw a look. Every fire/smoke/explosion system
      emits into it under WebGPU; inert (on === false) under WebGL. -->
-<script src="src/systems/gpufx.js?v=fire1102e"></script>
+<script src="src/systems/gpufx.js?v=fire1102e+real785e51"></script>
 <!-- THE GROUND IS A SOLID: base field minus carvings. Owns CBZ.floorAt, so it
      must load before any mode registers its base (city/mode.js, modes/*). -->
 <script src="src/systems/solidground.js?v=ric0929"></script>
@@ -549,7 +549,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- A TUNNEL IS A HOLE LYING DOWN: a swept carving with its lid intact. -->
 <!-- GROUND YOU CAN TAKE AWAY A BUCKET AT A TIME (bare ground only). -->
 <script src="src/core/lights.js?v=flicker1009b"></script>
-<script src="src/core/sky.js?v=day1122+mem1220b"></script>
+<script src="src/core/sky.js?v=day1122+mem1220b+real785e88"></script>
 <script src="src/core/daynight.js?v=day1122"></script>
 
 <!-- 2. world geometry -->
@@ -558,7 +558,7 @@ document.body.appendChild(b);}}catch(e){}})();
      Needs core/seed.js for CBZ.hashN; bakes lazily on first request, so it only
      has to precede its first consumer — world/materials.js. -->
 <script src="src/world/textures_surface.js?v=r187d+grass1206+mem1220c"></script>
-<script src="src/world/materials.js?v=look1123"></script>
+<script src="src/world/materials.js?v=look1123+real785ec6"></script>
 <script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e+safe1203+regbag1208+gnd1209"></script>
 <script src="src/world/prisonkit.js?v=left1123"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
@@ -1000,7 +1000,7 @@ document.body.appendChild(b);}}catch(e){}})();
      its world lazily, so the prison game above is untouched. Must load
      BEFORE loop.js so its frame-work is included in the sort. -->
 <script src="src/systems/fx.js?v=fire1102e"></script>
-<script src="src/systems/debris.js?v=warm1220+mem1220c+mem1220e"></script>
+<script src="src/systems/debris.js?v=warm1220+mem1220c+mem1220e+real785e1d"></script>
 <!-- REAL LIGHTNING. Registers a `lightning` row + FX composer on the impact
      bus, so a cloud-to-ground strike draws a forked channel with return
      strokes, ground flashover, steam and a burn scar instead of falling
@@ -1028,7 +1028,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/island_night.js?v=lampglow1022"></script>
 <script src="src/systems/grapple.js?v=hostage1207+fall1208+drag1212+fix1214+mem1220e"></script>
 <script src="src/entities/survivorbot.js?v=sea1122c+dc1206"></script>
-<script src="src/modes/survival.js?v=anatomy1122+fall1208"></script>
+<script src="src/modes/survival.js?v=anatomy1122+fall1208+real785e88"></script>
 <!-- THE ONE WAY A DISASTER HURTS THE PLAYER (CBZ.disasterHurt): warning before an
      instant death, i-frames, no chip, physical shelter, regen. survival.js's
      surv.hurt hands the player to it. -->
@@ -1108,7 +1108,7 @@ document.body.appendChild(b);}}catch(e){}})();
      pressure front (one overpressure law: glass, trees, cars, buildings) and
      its late bang, craters with rim + ejecta blanket, curtain, plume, fires.
      REQUIRED by systems/disasters.js (no legacy shower any more). -->
-<script src="src/systems/meteor.js?v=wake1122d"></script>
+<script src="src/systems/meteor.js?v=wake1122d+real785e1d"></script>
 <!-- seam:sinkhole       — world/groundshaft.js, tagged above -->
 <!-- seam:nuke           — city/nukefx.js, tagged with the city systems -->
 <!-- ==== END PER-DISASTER MODULE SEAM ==================================== -->
@@ -1579,7 +1579,7 @@ document.body.appendChild(b);}}catch(e){}})();
      skin on buildings that are still standing. Reverts: ?cfg_COLLAPSE_V2=0
      (callers fall back to their snap) · ?cfg_COLLAPSE_FRAGMENTS=0 (chunks
      turn to dust instead of pieces) · ?cfg_COLLAPSE_SKIN=0 (no wound dressing). -->
-<script src="src/city/collapse.js?v=memleak1029b-ph6+rubblecol1214+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+mem1220j+mem1220n"></script>
+<script src="src/city/collapse.js?v=memleak1029b-ph6+rubblecol1214+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+mem1220j+mem1220n+real785e88"></script>
 <script src="src/systems/strike.js?v=strike1013m"></script>
 <script src="src/city/structural.js?v=fx1029b+rubblephys1214+mem1220i+mem1220m+mem1220n"></script>
 <!-- CITY TORNADO: Rankine vortex, EF0-EF5, roof-first structural damage,

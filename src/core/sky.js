@@ -88,22 +88,6 @@
      by the same owner order as the skyline rings.
   --------------------------------------------------------------------- */
   if (CBZ.CONFIG.SKY_ALTITUDE == null) CBZ.CONFIG.SKY_ALTITUDE = true;
-  /* SKY_STORM_EDGE — a storm has a FRONT, not a dimmer switch.
-     OWNER (photographing the real thing through a windscreen, twice): the
-     edge of a storm — a dense dark shelf owning one side of the sky, hard
-     against blazing clear air on the other, the horizon under the deck's lip
-     glowing white with the daylight leaking in from outside the system.
-     The painted deck could not draw that day: coverage was a single alpha
-     applied to ALL 360° of azimuth, so a storm arrived as a uniform grey
-     film fading in everywhere at once and left the same way — a projector
-     dimming, not weather moving. With this flag the deck owns an azimuthal
-     SECTOR anchored where the wind is coming from: it is DENSE from the
-     first minute, its edges sweep across the sky as coverage grows and
-     shrinks, daylight burns along the boundary, and the sun disc dies only
-     when the deck actually reaches it. Coverage still comes off the one
-     number systems/weather.js publishes (overcast), so every existing storm
-     drives it with no edit. */
-  if (CBZ.CONFIG.SKY_STORM_EDGE == null) CBZ.CONFIG.SKY_STORM_EDGE = true;
 
   // Barometric scale height of Earth's atmosphere. Pressure — and with it
   // the Rayleigh column that IS the blue of the sky — falls as exp(-h/H).
@@ -165,22 +149,14 @@
       ringNear: new THREE.Color(0x0a0e16), // near-black; windows carry it
       ringFar: new THREE.Color(0x121a2b),
     },
-    /* THE STORM DECK. Authored, not derived — for the same reason every
-       other row here is authored: a deck derived from the disaster's fog
-       colour (0x3a4150) is just that slate everywhere, and a real overcast
-       sky is NOT one flat value. It is dark directly overhead, where you are
-       looking through the whole thickness of the cloud base, and it gets
-       PALER toward the horizon, where daylight is leaking in under the deck
-       from tens of kilometres away. That vertical inversion — dark above,
-       bright below — is what reads as "a ceiling over the world" instead of
-       "grey paint on a dome", and it is the first thing the owner's
-       reference photograph shows. These are then nudged 18% toward the live
-       fog so a blizzard's whiteout and a volcanic red still carry into the
-       cloud, without the mood being allowed to flatten it. */
+    /* THE STORM DECK (section 1b): what the cloud's underside sends down, as
+       LINEAR light, not a screen hex. Overhead you look through the whole
+       thickness of the cloud; near the horizon daylight comes in under it.
+       `pale` is a bright grey overcast (a snow sky, a warm front), `black` is
+       a supercell or a hurricane wall; deckDark picks between them. */
     storm: {
-      top: new THREE.Color(0x3c4652),   // the base of the cloud, straight up
-      mid: new THREE.Color(0x5b6874),
-      low: new THREE.Color(0x8e9ca8),   // daylight under the deck, near the horizon
+      paleTop: new THREE.Color(0.150, 0.170, 0.196), paleLow: new THREE.Color(0.360, 0.395, 0.430),
+      blackTop: new THREE.Color(0.012, 0.015, 0.020), blackLow: new THREE.Color(0.115, 0.135, 0.155),
     },
     glow: { // the sunset burn, golden hour (sun up) → civil dusk (sun dipped)
       golden: new THREE.Color(0xffd98c),
@@ -270,305 +246,194 @@
     img.src = "assets/sky/day.jpg";
   })();
 
-  /* ---------------- 1b. THE STORM DECK ------------------------------
-     OWNER, holding up a photograph of a real strike: "your lighting in the
-     game is fucking amazing, the issue is the sky is a nice blue sky with
-     hardly any clouds during the lightning storm."
+  /* ---------------- 1b. THE STORM DECK, IN THE DOME'S OWN SHADER ------
+     Owner, holding a photograph of a real strike: "the issue is the sky is a
+     nice blue sky with hardly any clouds during the lightning storm." The
+     first answer painted cloud into the dome's canvas from a tile, ten times
+     a second: three tile widths round the horizon, blurred by the canvas
+     size, near-white because a hex here goes to the tone map as a linear
+     value (0x5b6874 is a light grey on screen), and cut off at its edge by a
+     vertical line up the sky.
 
-     Correct, and it was structural rather than a tuning miss. This file had
-     NO weather input at all: its one read of systems/weather.js sat behind
-     PROCEDURAL_CLOUDS, which is false, so the LIGHTNING STORM disaster —
-     which drives rain 0.92, wind 9, fog and lightning 1 through the shared
-     weather system, and gets wet asphalt, wet grip, flashes and real bolts
-     for it — was throwing those bolts out of the clear-day gradient and the
-     cloudless assets/sky/day.jpg. survival's mood tint then multiplied that
-     blue by slate, which is a DARKER BLUE CLOUDLESS SKY, exactly as filmed.
-     A multiply can only ever darken what is already painted; it cannot put
-     cloud where there is none.
-
-     So the deck is painted, into the one canvas that already carries the
-     sky, and it is painted IN PERSPECTIVE. A cloud layer is flat and it is
-     over your head, so the piece of it directly above you is small and
-     spread across a lot of sky, while everything from there to the horizon
-     is tens of kilometres of deck crushed into the last few degrees. Drawing
-     the noise straight down the canvas gets that exactly backwards and reads
-     as wallpaper on a dome — the giveaway being cloud "features" that stay
-     the same size all the way to the waterline. Instead the band loop below
-     samples the tile at the ground radius r = h/tan(elevation) that each
-     canvas row is actually looking at, so the structure compresses toward
-     the horizon on its own and the deck reads as a ceiling with distance in
-     it. Cost is ~40 pattern fillRects inside a repaint that is already
-     throttled to ≤10 Hz, and zero when it is not raining.
-
-     BUDGET NOTE: this is why the dormant PROCEDURAL_CLOUDS box/billboard
-     layers stay dormant. They are two more draw calls and they cannot do
-     the one thing an overcast sky must do — close the WHOLE sky. */
-  const DECK_N = 256;                 // tile is square and wraps in both axes
-  const DECK_BANDS = 22;              // perspective steps from zenith to horizon
-  /* The ground radius (in deck heights) at which HALF the tile has been
-     crossed. This was written as a multiplier on r and it was the single
-     worst thing in the first pass: r·6.3 saturates by r≈0.16, i.e. the ENTIRE
-     tile was spent within a few degrees of the zenith and the rest of the sky
-     was one smeared band. As a radius, 1.15 puts the halfway point at 41°
-     elevation — features stay roughly square through the mid sky and the
-     compression lands where a real deck's does, in the last few degrees. */
-  const DECK_R0 = 1.15;
-  let deckDark = null, deckLite = null, deckBuilt = false;
-  let deckPatD = null, deckPatL = null;
-  const DECK_XFORM = (typeof DOMMatrix !== "undefined");
-  const _deckMat = DECK_XFORM ? new DOMMatrix() : null;
-
+     Now the deck is a flat ceiling the shader looks up at. Each pixel of the
+     dome projects its ray onto a plane overhead (curved down at the horizon),
+     so cloud above you is large and cloud at the horizon is crushed into the
+     last few degrees; it is warped fractal noise off one 256 px tile, moving
+     with the ONE wind every frame, lit from the bright rim under the deck:
+       body      dark straight up (the whole thickness of the cloud), paler
+                 low down where daylight leaks in under it;
+       relief    the underside's own lumps, shaded by a height difference
+                 along the light: mammatus, rolls, hanging scud;
+       front     coverage k moves a ragged edge ACROSS that plane from the
+                 upwind horizon, so a storm arrives as a shelf overhead, and
+                 the CPU can ask the same question of any direction (deckAt);
+       stroke    a flash lights the cloud from inside round where it fired,
+                 its lumps showing against the glow.
+     The mood is two numbers off CBZ.survEnv (systems/disasters.js):
+     deckDark 0..1 and deckTint (a hex the cloud leans to: a supercell's
+     green, a smoke pall's brown). WebGL only; the node renderer keeps the
+     plain gradient ceiling paintDeck lays into the canvas. */
+  const DECK_N = 256;
+  let deckTex = null;
   function buildDeck() {
-    if (deckBuilt) return;
-    deckBuilt = true;                 // one attempt, ever — a failure stays failed
-    try {
-      // Periodic value noise. Every octave's period DIVIDES DECK_N, which is
-      // what makes the tile seamless in both axes — required, because the
-      // painter wraps it around all 360° of azimuth and scrolls it as the
-      // deck drifts downwind. Lattices are built first and sampled bilinearly,
-      // rather than hashing per pixel per octave: same field, ~8× cheaper,
-      // and this runs on the frame the first storm cloud appears.
-      const OCT = [[4, 0.50], [8, 0.26], [16, 0.14], [32, 0.08], [64, 0.05], [128, 0.022]];
-      const field = new Float32Array(DECK_N * DECK_N);
-      let norm = 0;
-      for (let o = 0; o < OCT.length; o++) {
-        const P = OCT[o][0], amp = OCT[o][1]; norm += amp;
-        const lat = new Float32Array(P * P);
-        for (let i = 0; i < P * P; i++) {
-          let n = Math.imul(i + 1, 374761393) ^ Math.imul(o + 7, 668265263);
-          n = Math.imul(n ^ (n >>> 13), 1274126177);
-          lat[i] = ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-        }
-        const cell = DECK_N / P;
+    if (deckTex) return deckTex;
+    // R: broad masses  G: billows (round lobes with creases between them)  B: fine wisps  A: a second
+    // broad field, for warping the other three. Every octave's period divides
+    // the tile, so it wraps in both axes.
+    const lat = function (P, seed) {
+      const a = new Float32Array(P * P);
+      for (let i = 0; i < P * P; i++) {
+        let n = Math.imul(i + 1, 374761393) ^ Math.imul(seed + 7, 668265263);
+        n = Math.imul(n ^ (n >>> 13), 1274126177);
+        a[i] = ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+      }
+      return a;
+    };
+    const field = function (oct, seed, fold) {
+      const f = new Float32Array(DECK_N * DECK_N);
+      let norm = 0, lo = 9, hi = -9;
+      oct.forEach(function (O, o) {
+        const P = O[0], amp = O[1], L = lat(P, seed + o * 13), cell = DECK_N / P; norm += amp;
         for (let y = 0; y < DECK_N; y++) {
-          const fy = y / cell, iy = Math.floor(fy), ty = fy - iy;
-          const sy = ty * ty * (3 - 2 * ty);
+          const fy = y / cell, iy = Math.floor(fy), ty = fy - iy, sy = ty * ty * ty * (ty * (ty * 6 - 15) + 10);
           const y0 = (iy % P) * P, y1 = ((iy + 1) % P) * P;
           for (let x = 0; x < DECK_N; x++) {
-            const fx = x / cell, ix = Math.floor(fx), tx = fx - ix;
-            const sx = tx * tx * (3 - 2 * tx);
+            const fx = x / cell, ix = Math.floor(fx), tx = fx - ix, sx = tx * tx * tx * (tx * (tx * 6 - 15) + 10);
             const x0 = ix % P, x1 = (ix + 1) % P;
-            const a = lat[y0 + x0], b = lat[y0 + x1];
-            const c = lat[y1 + x0], d = lat[y1 + x1];
-            field[y * DECK_N + x] += amp * ((a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy);
+            const a = L[y0 + x0], b = L[y0 + x1], c = L[y1 + x0], d = L[y1 + x1];
+            const v = (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy;
+            f[y * DECK_N + x] += amp * (fold ? Math.sqrt(Math.abs(v * 2 - 1)) : v);
           }
         }
-      }
-      // TWO COMPLEMENTARY MAPS OFF ONE FIELD, never two fields: where the
-      // cloud is thick its underside is dark, and where it thins the daylight
-      // above it comes through. Splitting one density about its midpoint keeps
-      // the light and the dark INTERLOCKED — the bright patches are exactly
-      // the gaps in the dark ones, which is what makes a deck read as a single
-      // body of cloud rather than two unrelated grey washes.
-      const mk = function (r, g, b, lo, hi, gain) {
-        const cv = document.createElement("canvas");
-        cv.width = DECK_N; cv.height = DECK_N;
-        const cx = cv.getContext("2d");
-        const im = cx.createImageData(DECK_N, DECK_N);
-        const px = im.data;
-        for (let i = 0; i < DECK_N * DECK_N; i++) {
-          const d = field[i] / norm;
-          let a = (d - lo) / (hi - lo);
-          a = a < 0 ? 0 : a > 1 ? 1 : a;
-          a = a * a * (3 - 2 * a) * gain;
-          const o = i * 4;
-          px[o] = r; px[o + 1] = g; px[o + 2] = b; px[o + 3] = Math.round(a * 255);
+      });
+      for (let i = 0; i < f.length; i++) { f[i] /= norm; if (f[i] < lo) lo = f[i]; if (f[i] > hi) hi = f[i]; }
+      for (let i = 0; i < f.length; i++) f[i] = (f[i] - lo) / (hi - lo);
+      return f;
+    };
+    const R = field([[4, 0.5], [8, 0.27], [16, 0.14], [32, 0.07]], 1, false);
+    const G = field([[8, 0.5], [16, 0.28], [32, 0.15], [64, 0.07]], 101, true);
+    const B = field([[16, 0.45], [32, 0.28], [64, 0.17], [128, 0.1]], 201, false);
+    const A = field([[4, 0.6], [8, 0.4]], 301, false);
+    const px = new Uint8Array(DECK_N * DECK_N * 4);
+    for (let i = 0; i < DECK_N * DECK_N; i++) { px[i * 4] = R[i] * 255; px[i * 4 + 1] = G[i] * 255; px[i * 4 + 2] = B[i] * 255; px[i * 4 + 3] = A[i] * 255; }
+    deckTex = new THREE.DataTexture(px, DECK_N, DECK_N, THREE.RGBAFormat);
+    deckTex.wrapS = deckTex.wrapT = THREE.RepeatWrapping;
+    deckTex.magFilter = THREE.LinearFilter; deckTex.minFilter = THREE.LinearMipmapLinearFilter;
+    deckTex.generateMipmaps = true; deckTex.anisotropy = 4;
+    deckTex.needsUpdate = true;
+    if (CBZ.texKeep) CBZ.texKeep(deckTex);
+    return deckTex;
+  }
+  const _noDeck = new THREE.DataTexture(new Uint8Array([128, 128, 128, 128]), 1, 1, THREE.RGBAFormat);
+  _noDeck.needsUpdate = true;
+  const deckU = {
+    dkTex: { value: _noDeck },
+    dkA: { value: new THREE.Vector4(0, 0, 1, 0) },        // coverage, front threshold, upwind x, upwind z
+    dkB: { value: new THREE.Vector4(0, 0, 0, 0) },        // drift x, drift z, churn, flash
+    dkC: { value: new THREE.Vector4(0, 1, 0, 0) },        // flash direction, world look
+    dkTop: { value: new THREE.Color(0.03, 0.036, 0.045) },
+    dkLow: { value: new THREE.Color(0.2, 0.23, 0.26) },
+    dkFog: { value: new THREE.Color(0.5, 0.6, 0.7) },
+    dkBand: { value: 0.3 },                                // sin(elevation) at the top of the fog band
+  };
+  const DECK_CURVE = 0.055;            // how soon the ceiling falls away to the horizon
+  const DECK_FRAG = `
+    {
+      vec3 dkD = normalize( dkDir );
+      float dkUp = dkD.y;
+      if ( dkC.w > 0.0 ) diffuseColor.rgb = mix( diffuseColor.rgb, cbzLookSky( diffuseColor.rgb ), dkC.w );
+      if ( dkA.x > 0.004 && dkUp > 0.0 ) {
+        vec2 p = dkD.xz / ( dkUp + ${DECK_CURVE.toFixed(3)} );
+        float far = length( p );
+        vec2 mv = dkB.xy;
+        vec4 w = texture2D( dkTex, p * 0.055 + mv * 0.45 );
+        vec2 wp = ( w.ra - 0.5 );
+        // the front: ragged, bulging, crossing the plane from upwind
+        float s = dot( p, dkA.zw ) + ( w.r - 0.5 ) * 3.4 + ( texture2D( dkTex, p * 0.31 + mv ).g - 0.5 ) * 0.9;
+        float cov = smoothstep( 0.0, 0.55, s - dkA.y );
+        if ( cov > 0.002 ) {
+          vec2 q = p * 0.062 + mv + wp * 0.12;
+          vec2 L = normalize( vec2( 0.8, 0.6 ) - dkA.zw * 0.8 + 1e-4 ) * 0.016;
+          float big = texture2D( dkTex, q ).r, big2 = texture2D( dkTex, q + L ).r;
+          vec2 q2 = p * 0.145 + mv * 1.35 + wp * 0.26;
+          float mid = texture2D( dkTex, q2 ).g, mid2 = texture2D( dkTex, q2 + L * 1.5 ).g;
+          vec2 q3 = p * 0.40 + mv * 2.1 + wp * 0.5 + mid * 0.04;
+          float fin = texture2D( dkTex, q3 ).b, fin2 = texture2D( dkTex, q3 + L * 1.4 ).b;
+          float detail = 1.0 / ( 1.0 + far * 0.16 );
+          float h = big * 0.60 + mid * 0.27 * ( 0.4 + 0.6 * detail ) + fin * 0.13 * detail;   // how low the cloud hangs here
+          float h2 = big2 * 0.60 + mid2 * 0.27 * ( 0.4 + 0.6 * detail ) + fin2 * 0.13 * detail;
+          float rel = clamp( ( h2 - h ) * 7.0, -1.0, 1.0 );                   // the lump's lit side
+          float low = pow( clamp( 1.0 - dkUp, 0.0, 1.0 ), 4.0 );
+          vec3 c = mix( dkTop, dkLow, low * 0.80 + 0.10 );
+          c *= 0.66 + 0.75 * smoothstep( 0.66, 0.26, h );                     // thin places let light through
+          c *= 1.0 + rel * 0.34;
+          // scud: torn rags of cloud hanging under the base, moving faster
+          vec2 q4 = p * 0.10 + mv * 2.8 + wp * 0.42;
+          float rag = texture2D( dkTex, q4 ).r * 0.62 + texture2D( dkTex, q4 * 3.0 + mv ).b * 0.38;
+          c = mix( c, dkTop * 0.75 + dkLow * 0.06, smoothstep( 0.56, 0.86, rag ) * 0.55 * detail );
+          // the shelf: the lip of the front is the darkest, smoothest cloud there is
+          float lip = 1.0 - smoothstep( 0.0, 1.7, s - dkA.y );
+          c = mix( c, dkTop * ( 0.8 + 0.5 * mid ), lip * 0.7 * step( dkA.x, 0.98 ) );
+          // the stroke, from inside
+          if ( dkB.w > 0.002 ) {
+            vec2 fp = dkC.xz / ( max( dkC.y, 0.02 ) + ${DECK_CURVE.toFixed(3)} );
+            float fd = length( p - fp );
+            float core = exp( -fd * fd * 0.22 ), wide = exp( -fd * 0.28 );
+            c += dkB.w * vec3( 0.66, 0.76, 1.0 ) * ( core * ( 0.35 + 1.5 * h ) + wide * 0.22 * ( 0.4 + mid ) + 0.03 );
+          }
+          diffuseColor.rgb = mix( diffuseColor.rgb, c, cov );
         }
-        cx.putImageData(im, 0, 0);
-        return cv;
-      };
-      // Thresholds are deliberately MEAN-OFFSET rather than symmetric about
-      // the field's centre. An overcast deck is mostly deck: light has to be
-      // earned by a real thinning, or the "gaps" cover half the sky and the
-      // whole thing renders as white fog instead of storm cloud. (It did.)
-      deckDark = mk(20, 25, 32, 0.40, 0.74, 1);      // thick cloud, lit from above only
-      deckLite = mk(226, 234, 240, 0.34, 0.12, 1);   // hi<lo inverts: only the thin gaps
-      deckPatD = skyCtx.createPattern(deckDark, "repeat");
-      deckPatL = skyCtx.createPattern(deckLite, "repeat");
-    } catch (_) { deckDark = deckLite = deckPatD = deckPatL = null; }
+      }
+      // the seam: sky meets the world's fog exactly, whatever was drawn above
+      float dkOn = max( dkA.x, dkC.w );
+      if ( dkOn > 0.0 ) {
+        float bd = 1.0 - smoothstep( 0.0, dkBand, dkUp );
+        diffuseColor.rgb = mix( diffuseColor.rgb, dkFog, dkUp <= 0.0 ? dkOn : bd * bd * dkOn );
+      }
+    }`;
+  const deckGpu = !!(CBZ.renderer && CBZ.renderer.isWebGLRenderer);
+  if (deckGpu) {
+    dome.material.onBeforeCompile = function (sh) {
+      Object.assign(sh.uniforms, deckU);
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 dkDir;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\n\tdkDir = position;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 dkDir;\n" +
+        "uniform sampler2D dkTex;\nuniform vec4 dkA, dkB, dkC;\nuniform vec3 dkTop, dkLow, dkFog;\nuniform float dkBand;\n" +
+        "vec3 cbzLookSky( vec3 c ) { c = clamp( c, 0.0, 1.0 ); return c * ( 0.1091 + c * ( 2.0307 + c * ( -6.4759 + c * ( 9.4101 - 4.0739 * c ) ) ) ); }")
+        .replace("#include <color_fragment>", "#include <color_fragment>\n" + DECK_FRAG);
+    };
+    dome.material.customProgramCacheKey = function () { return "cbz-sky-deck-2"; };
+    dome.material.needsUpdate = true;
   }
 
-  // canvas row → how far out across a flat deck that row is looking, 0 at the
-  // zenith and saturating at the horizon. This one line is the perspective.
-  function deckV(y) {
-    const el = Math.max(0.02, (0.5 - y / SKY_H) * Math.PI);
-    const r = 1 / Math.tan(el);        // ground radius, in deck heights
-    return r / (r + DECK_R0);
-  }
-
-  /* THE FRONT'S OWN CANVASES (SKY_STORM_EDGE). The deck is painted at full
-     density into its own layer, the clear sector is erased out of it with a
-     wrap-aware horizontal ramp, and the result is blitted onto the sky — so
-     every line of the existing band painter runs unchanged, just against a
-     different context. The 1-px strip is the azimuth mask, stretched to the
-     deck's full height on the way in (drawImage with a skew, so the deck
-     OVERHANGS its own edge at altitude the way a real shelf leans out ahead
-     of the rain under it). */
-  let deckCv = null, deckCx2 = null, maskCv = null, maskCx = null;
-  function deckCanvases() {
-    if (!deckCv) {
-      deckCv = document.createElement("canvas");
-      deckCv.width = SKY_W; deckCv.height = Math.ceil(HORIZON_Y);
-      deckCx2 = deckCv.getContext("2d");
-      maskCv = document.createElement("canvas");
-      maskCv.width = SKY_W; maskCv.height = 1;
-      maskCx = maskCv.getContext("2d");
-    }
-    return deckCx2;
-  }
-  // Where the deck is, per azimuth: 1 fully under the deck, 0 clear air, a
-  // soft ramp at the two edges. Everything that must die under cloud — the
-  // sun disc, its halo, the veiling glare — asks THIS instead of the raw
-  // coverage, which is what lets the sun blaze beside an advancing shelf.
-  const EDGE_SOFT = 0.045;             // edge ramp width, in canvas u
-  function stormSectorAt(u) {
+  /* HOW COVERED IS THAT PIECE OF SKY: 1 under the deck, 0 in clear air, for a
+     direction (unit, y up). The shader's front without its noise, so what must
+     die under cloud (the sun disc, its halo, the veiling glare) dies when the
+     cloud it can see reaches it. */
+  function frontAt(k) { return 17 - 36 * k; }         // the front's place on the deck plane, in deck heights
+  function deckAt(x, y, z) {
     const k = frame.stormK;
     if (k < 0.01) return 0;
-    if (CBZ.CONFIG.SKY_STORM_EDGE === false || k >= 0.985 || !DECK_XFORM ||
-        (deckBuilt && !(deckPatD && deckPatD.setTransform))) return k;   // painter fell back → answer like it
-    let d = Math.abs((u - frame.stormEdgeU) % 1);
-    if (d > 0.5) d = 1 - d;                       // wrap distance, 0..0.5
-    const hw = k * 0.5;                            // covered half-width in u
-    const a = d <= hw ? 1 : Math.max(0, 1 - (d - hw) / EDGE_SOFT);
-    return a * Math.min(1, k * 1.8);               // a front is DENSE from minute one
+    const up = Math.max(0, y) + DECK_CURVE;
+    const s = (x * frame.upX + z * frame.upZ) / up - frontAt(k);
+    return s <= 0 ? 0 : s >= 0.55 ? 1 : s / 0.55;
   }
-  CBZ.stormSectorAt = stormSectorAt;               // read by the gate/preset
-
-  function deckLayer(ctx2, pat, reps, driftU, driftV, alpha, bot) {
-    if (!pat || alpha < 0.004) return;
-    const sx = SKY_W / (DECK_N * 3);   // three tile widths around the horizon
-    const skyCtx = ctx2;               // the band loop below is unchanged
-    skyCtx.fillStyle = pat;
-    const span = DECK_N * reps;
-    for (let i = 0; i < DECK_BANDS; i++) {
-      /* BANDS BUTT-JOINT ON INTEGER ROWS. They used to overlap by a pixel to
-         hide a rounding gap — but these fills are TRANSLUCENT, so an
-         overlapping row is composited twice and comes out darker than either
-         neighbour. That drew 22 concentric arcs across the sky: not clouds,
-         the seams between the bands drawing them. Snapping to integers makes
-         the rects tile exactly, so there is nothing to gap and nothing to
-         double. */
-      const y0 = Math.round((i / DECK_BANDS) * bot), y1 = Math.round(((i + 1) / DECK_BANDS) * bot);
-      if (y1 <= y0) continue;
-      const v0 = deckV(y0) * span, v1 = deckV(y1) * span;
-      const dv = v1 - v0;
-      if (!(dv > 1e-4)) continue;
-      /* AND THE STRUCTURE FADES OUT AT THE ZENITH. An equirectangular canvas
-         wraps every row around a latitude circle, so near the pole one row of
-         tile is smeared through 360° and cloud detail turns into radial
-         streaks — a mapping artefact, not weather. Fading the structure into
-         the flat base over the top of the sky removes it, and removes it in
-         the direction the truth points anyway: straight up through a storm
-         deck you are looking through its full thickness, which is the darkest
-         and most featureless part of the sky. Same `v` as the perspective, so
-         it costs nothing. */
-      const zen = Math.min(1, (deckV((y0 + y1) * 0.5)) * 4.2);
-      if (zen < 0.01) continue;
-      const sy = (y1 - y0) / dv;
-      skyCtx.globalAlpha = alpha * zen;
-      _deckMat.a = sx; _deckMat.b = 0; _deckMat.c = 0; _deckMat.d = sy;
-      _deckMat.e = driftU * (SKY_W / 1024); _deckMat.f = y0 - (v0 + driftV) * sy;
-      pat.setTransform(_deckMat);
-      skyCtx.fillRect(0, y0, SKY_W, y1 - y0);
-    }
-    skyCtx.globalAlpha = 1;
+  // canvas azimuth u at the sun's own height (kept for the storm-edge preset)
+  function stormSectorAt(u) {
+    const a = u * Math.PI * 2, el = Math.max(0.05, Math.sin(CBZ.sunAngle == null ? 1.1 : CBZ.sunAngle)), c = Math.sqrt(Math.max(0, 1 - el * el));
+    return deckAt(-Math.cos(a) * c, el, Math.sin(a) * c);
   }
+  CBZ.stormSectorAt = stormSectorAt;
 
-  function paintDeck(fadeTop) {
+  // the node renderer has no dome shader: a flat ceiling in the canvas
+  function paintDeck() {
     const k = frame.stormK;
-    if (k < 0.01) return;
-    buildDeck();
-    /* THE DECK RUNS TO THE HORIZON ROW, NOT TO `fadeTop`. The fog ramp only
-       reaches full opacity AT the horizon, so a deck that stopped where the
-       ramp starts left ~50 px of untouched clear blue between the cloud and
-       the fog — a bright band right around the waterline, which is the one
-       place the owner was already looking. Painting down to HORIZON_Y hands
-       the last 50 px to the ramp, which melts the cloud into exactly the fog
-       colour, and the seam law at step 4 is untouched. */
-    const bot = HORIZON_Y;
-    /* THE FRONT (SKY_STORM_EDGE). Below ~full coverage the deck is painted at
-       front density into its own layer and the CLEAR SECTOR is erased out of
-       it, so a growing storm arrives as a dense shelf taking the sky one
-       azimuth at a time and a dying one is swept off it — the owner's two
-       photographs, instead of a grey film fading in everywhere at once. At
-       k≥0.985 the sector is the whole sky and the classic full-dome path
-       runs unchanged (also the no-DOMMatrix fallback). */
-    // (the edge also needs the tile: if buildDeck failed there is nothing to
-    // mask and the flat fallback must keep painting straight onto the sky)
-    const edgeOn = CBZ.CONFIG.SKY_STORM_EDGE !== false && DECK_XFORM && k < 0.985 &&
-      !!(deckPatD && deckPatD.setTransform);
-    const den = edgeOn ? Math.min(1, k * 1.8) : k;
-    const ctx2 = edgeOn ? deckCanvases() : skyCtx;
-    if (edgeOn) ctx2.clearRect(0, 0, SKY_W, Math.ceil(bot));
-    // 1) the base ceiling: opaque at full overcast, so the blue underneath is
-    //    GONE rather than tinted. This is the half that fixes the complaint;
-    //    the structure below is the half that makes it worth looking at.
-    const g = ctx2.createLinearGradient(0, 0, 0, bot);
-    g.addColorStop(0, cssA(_stTop, den));
-    g.addColorStop(0.55, cssA(_stMid, den));
-    g.addColorStop(1, cssA(_stLow, den));
-    ctx2.fillStyle = g;
-    ctx2.fillRect(0, 0, SKY_W, Math.ceil(bot));
-    if (!DECK_XFORM || !deckPatD || !deckPatD.setTransform) return; // flat deck, still a deck
-    // 2) structure. The two layers run at different tile counts and different
-    //    drift rates because a storm sky is not one sheet — it is a ragged
-    //    lower layer sliding under a slower mass above it, and that parallax
-    //    is most of what sells depth in a still frame.
-    deckLayer(ctx2, deckPatD, 1.15, frame.stormU, frame.stormV, den * 0.92, bot);
-    deckLayer(ctx2, deckPatL, 0.8, frame.stormU * 0.5 + 90, frame.stormV * 0.5, den * frame.stormLit * 0.3, bot);
-    if (!edgeOn) return;
-    // 3) erase the clear sector. The mask is a 1-px strip: keep-alpha 1 under
-    //    the deck, 0 in clear air, EDGE_SOFT ramps between, drawn at x and
-    //    x±SKY_W so the wrap can never show a hard cut.
-    const cx = frame.stormEdgeU * SKY_W;
-    const hw = k * 0.5 * SKY_W, soft = EDGE_SOFT * SKY_W;
-    maskCx.clearRect(0, 0, SKY_W, 1);
-    for (let o = -1; o <= 1; o++) {
-      const c = cx + o * SKY_W;
-      const gm = maskCx.createLinearGradient(c - hw - soft, 0, c + hw + soft, 0);
-      gm.addColorStop(0, "rgba(0,0,0,0)");
-      gm.addColorStop(soft / (2 * (hw + soft)), "rgba(0,0,0,1)");
-      gm.addColorStop(1 - soft / (2 * (hw + soft)), "rgba(0,0,0,1)");
-      gm.addColorStop(1, "rgba(0,0,0,0)");
-      maskCx.fillStyle = gm;
-      const x0 = Math.max(0, c - hw - soft), x1 = Math.min(SKY_W, c + hw + soft);
-      if (x1 > x0) maskCx.fillRect(x0, 0, x1 - x0, 1);
-    }
-    ctx2.save();
-    ctx2.globalCompositeOperation = "destination-in";
-    /* the skew: the shelf leans FORWARD aloft — a real gust front's anvil
-       runs out ahead of the rain under it — so the mask is sheared to give
-       the deck ~4° more reach at the zenith than at the waterline. */
-    const lean = 0.04 * SKY_W;
-    ctx2.transform(1, 0, -lean / bot, 1, lean * 0.5, 0);
-    ctx2.drawImage(maskCv, 0, 0, SKY_W, 1, -lean, 0, SKY_W + lean * 2, Math.ceil(bot));
-    ctx2.restore();
-    // 4) blit the front onto the sky.
-    skyCtx.drawImage(deckCv, 0, 0);
-    // 5) DAYLIGHT UNDER THE LIP. The owner's photograph: the horizon just
-    //    beyond the shelf burns near-white with the clear air's light coming
-    //    in under the deck. One squashed radial glow per edge, on the clear
-    //    side, dying as the sky closes and with the daylight itself.
-    const glow = den * frame.stormLit * (1 - k * k);
-    if (glow > 0.03) {
-      for (let e = -1; e <= 1; e += 2) {
-        const ex = cx + e * (hw + soft * 0.4);
-        for (let o = -1; o <= 1; o++) {
-          const gx = ex + o * SKY_W;
-          if (gx < -SKY_W * 0.2 || gx > SKY_W * 1.2) continue;
-          skyCtx.save();
-          skyCtx.translate(gx, HORIZON_Y - 2);
-          skyCtx.scale(2.6, 1);
-          const g2 = skyCtx.createRadialGradient(0, 0, 0, 0, 0, SKY_H * 0.16);
-          g2.addColorStop(0, "rgba(246,248,250," + (0.62 * glow).toFixed(3) + ")");
-          g2.addColorStop(0.5, "rgba(236,240,244," + (0.26 * glow).toFixed(3) + ")");
-          g2.addColorStop(1, "rgba(230,236,242,0)");
-          skyCtx.fillStyle = g2;
-          skyCtx.fillRect(-SKY_H * 0.16, -SKY_H * 0.16, SKY_H * 0.32, SKY_H * 0.16);
-          skyCtx.restore();
-        }
-      }
-    }
+    if (deckGpu || k < 0.01) return;
+    const g = skyCtx.createLinearGradient(0, 0, 0, HORIZON_Y);
+    g.addColorStop(0, cssA(deckU.dkTop.value, k));
+    g.addColorStop(1, cssA(deckU.dkLow.value, k));
+    skyCtx.fillStyle = g;
+    skyCtx.fillRect(0, 0, SKY_W, Math.ceil(HORIZON_Y));
   }
 
   // horizon colour = fog ÷ tint (clamped) so (texel × tint) == fog exactly
@@ -584,16 +449,17 @@
     glowU: 0, glowK: 0, photoK: 1, duskW: 0, spaceK: 0, hazeK: 1,
     // the storm deck: coverage 0..1, its drift in canvas px, and how much
     // daylight is left to light the thin gaps (a night deck has none).
-    stormK: 0, stormU: 0, stormV: 0, stormLit: 1,
-    // where the front is centred, in canvas u — LATCHED off the wind when the
-    // storm first appears, because a front that re-anchored every frame would
-    // slew across the sky whenever a gust turned.
-    stormEdgeU: 0.25,
+    stormK: 0, stormU: 0, stormV: 0,
+    // where the front comes from (unit, world xz) — LATCHED off the wind when
+    // the storm first appears, because a front that re-anchored every frame
+    // would slew across the sky whenever a gust turned.
+    upX: -0.8, upZ: -0.6,
+    flash: 0,
   };
   let stormEdgeLatched = false;
   const _zen = new THREE.Color(), _mid = new THREE.Color(), _top = new THREE.Color();
   const _hot = new THREE.Color(), _gmid = new THREE.Color();
-  const _stTop = new THREE.Color(), _stMid = new THREE.Color(), _stLow = new THREE.Color();
+  const _dkTint = new THREE.Color();
 
   function paintSky(fog, tint) {
     const hz = horizonCss(fog, tint);
@@ -644,7 +510,7 @@
     //     behind it, including the sun's own burn below. Drawn only down to
     //     `fadeTop`, so the fog band at step 4 melts it into the horizon for
     //     free and the seam law is untouched.
-    paintDeck(fadeTop);
+    paintDeck();
     // 3) THE BURN: a wide warm glow pinned to the sun's azimuth (canvas u),
     //    so the horizon goes hot orange/pink on the sun's side while the
     //    far side and zenith stay cool. Drawn 3× for the u=0/1 seam wrap;
@@ -945,7 +811,7 @@
   let forcePaint = true, lastPaintAt = -1e9;
   const lastFog = new THREE.Color(-1, -1, -1), lastTint = new THREE.Color(-1, -1, -1);
   let lastKDay = -1, lastGlowK = -1, lastGlowU = -1, lastPhotoK = -1, lastSkyCut = 0;
-  let lastSpaceK = -1, lastHazeK = -1, lastStormK = -1, lastStormU = -1e9;
+  let lastSpaceK = -1, lastHazeK = -1, lastStormK = -1;
   const _white = new THREE.Color(1, 1, 1);
   /* WRITING THE TINT HAS TO BE IDEMPOTENT. Normally daynight (@2) resets the
      dome tint to white and survival (@93) re-asserts the disaster mood before
@@ -992,7 +858,12 @@
   function skyFrame(dt) {
     syncRig();
 
-    const fog = scene.fog ? scene.fog.color : _fogFallback;
+    const fogNow = scene.fog ? scene.fog.color : _fogFallback;
+    // the canvas is painted in authored colours; where the dome's shader runs
+    // the look curve over it (the disaster island), the fog it is painted
+    // against is the authored one too, and the shader's own seam puts the
+    // horizon on the live fog exactly
+    const fog = deckGpu && CBZ.worldLook > 0 && CBZ.fogAuthored ? CBZ.fogAuthored : fogNow;
     const tint = dome.material.color;
 
     if (tint.equals(_tintWrote)) tint.copy(_tintBase);
@@ -1032,12 +903,22 @@
       _zen.multiplyScalar(1 - skyCut);
       _mid.multiplyScalar(1 - skyCut);
     }
-    // the deck: authored, dimmed into the night with the rest of the sky, then
-    // nudged toward the live fog so the disaster's own mood carries into it
-    const stLum = 0.12 + 0.88 * kDay;
-    _stTop.copy(PAL.storm.top).multiplyScalar(stLum).lerp(fog, 0.18);
-    _stMid.copy(PAL.storm.mid).multiplyScalar(stLum).lerp(fog, 0.18);
-    _stLow.copy(PAL.storm.low).multiplyScalar(stLum).lerp(fog, 0.22);
+    // the deck's two lights: the mood (CBZ.survEnv.deckDark / deckTint) picks
+    // pale or black cloud and leans it to a colour, the hour dims it
+    {
+      const e = CBZ.survEnv, st = PAL.storm;
+      const on = CBZ.islandModeOn && CBZ.game && CBZ.islandModeOn(CBZ.game.mode);
+      const dk = clamp01(on && e && e.deckDark != null ? e.deckDark : 0.55);
+      const lum = 0.10 + 0.90 * kDay;
+      deckU.dkTop.value.copy(st.paleTop).lerp(st.blackTop, dk).multiplyScalar(lum);
+      deckU.dkLow.value.copy(st.paleLow).lerp(st.blackLow, dk).multiplyScalar(lum);
+      if (on && e && e.deckTint != null) {
+        _dkTint.setHex(e.deckTint);
+        const m = Math.max(_dkTint.r, _dkTint.g, _dkTint.b, 1e-3);
+        _dkTint.multiplyScalar(1 / m);
+        deckU.dkTop.value.multiply(_dkTint); deckU.dkLow.value.multiply(_dkTint);
+      }
+    }
     _hot.copy(PAL.glow.golden).lerp(PAL.glow.civil, civil);
     _gmid.copy(PAL.glow.goldenMid).lerp(PAL.glow.civilMid, civil);
     frame.duskW = duskness;
@@ -1056,40 +937,27 @@
     const W = CBZ.weather;
     frame.stormK = clamp01(W && typeof W.overcast === "number" ? W.overcast : 0);
     // LATCH THE FRONT where the wind was coming from when the storm first
-    // showed. The covered sector is centred on the UPWIND azimuth — the deck
-    // advances downwind across the sky as coverage grows — and it stays
-    // latched for the storm's whole life so the sky cannot slew.
+    // showed: the deck advances downwind across the sky as coverage grows,
+    // and it stays latched for the storm's whole life so the sky cannot slew.
     if (frame.stormK > 0.02 && !stormEdgeLatched) {
       stormEdgeLatched = true;
       const wx = W && typeof W.windX === "number" ? W.windX : 0.62;
       const wz = W && typeof W.windZ === "number" ? W.windZ : 0.42;
-      // world dir (x,z) → canvas u (same mapping the sun uses below):
-      // u = atan2(z, -x)/2π, here for the direction the wind comes FROM.
-      let eu = Math.atan2(-wz, wx) / (Math.PI * 2);
-      frame.stormEdgeU = eu - Math.floor(eu);
+      const m = Math.hypot(wx, wz) || 1;
+      frame.upX = -wx / m; frame.upZ = -wz / m;
     } else if (frame.stormK <= 0.01) {
       stormEdgeLatched = false;
     }
     if (frame.stormK > 0.002) {
-      // drift: the deck moves downwind, and the wind is the ONE wind vector
-      // systems/weather.js publishes — never a private bearing. Azimuthal
-      // component only (a deck crossing overhead sweeps the sky sideways);
-      // the approach term is slower, because a ceiling coming at you moves
-      // far less in apparent angle than it does in kilometres.
+      // the deck moves with the ONE wind systems/weather.js publishes. The
+      // offsets are tile widths; the layers run at 0.45, 1, 1.35, 2.1 and 2.8
+      // times it, so it is wrapped only where every one of them lands on a
+      // whole tile (x20).
       const spd = W && typeof W.wind === "number" ? W.wind : 0;
       const dtc = Math.min(0.1, dt > 0 ? dt : 0);
-      frame.stormU -= dtc * (5 + spd * 1.6) * (W && W.windX != null ? (W.windX * 0.8 + 0.5) : 1);
-      frame.stormV += dtc * (1.4 + spd * 0.35);
-      // WRAP ON THE SHARED PERIOD, not on "some big number". The tile is drawn
-      // twice around the canvas (period SKY_W/2 = 512 px) and the second layer
-      // drifts at exactly HALF the first — so 1024 px is a whole number of
-      // tiles for BOTH layers and the wrap is invisible. An arbitrary wrap, or
-      // none at all, either jumps the sky or lets the offset grow until float
-      // precision starts quantising the drift into visible steps.
-      if (frame.stormU <= -1024) frame.stormU += 1024;
-      if (frame.stormV >= 512) frame.stormV -= 512;
-      // the thin gaps only glow if there is daylight above the deck to glow
-      frame.stormLit = 0.10 + 0.90 * kDay;
+      const v = dtc * (0.0022 + spd * 0.00042);
+      frame.stormU = (frame.stormU + v * frame.upX) % 20;
+      frame.stormV = (frame.stormV + v * frame.upZ) % 20;
       // A DECK OCCLUDES WHAT IS BEHIND IT. The clear-sky photograph, the
       // sunset burn, the sun disc, its halo and the veiling glare are all
       // things you cannot see through cloud, and leaving any of them running
@@ -1112,8 +980,6 @@
          writer of sky colour by design, and nothing accumulates because both
          of those re-assert the tint from scratch on the next frame. */
       tint.lerp(_white, clamp01(frame.stormK * 1.2));
-    } else {
-      frame.stormLit = 1;
     }
     /* THE STROKE LIGHTS THE CLOUD IT CAME OUT OF. The reference photograph is
        not a bright bolt on a dark sky — the whole sky is blazing, because a
@@ -1125,7 +991,7 @@
        so the sky, the lit faces and the shadowed faces all pulse together. */
     const fl = W && typeof W.flash === "number" ? W.flash : 0;
     if (fl > 0.004) {
-      const fk = Math.min(1.6, fl * 0.75) * (0.35 + 0.65 * frame.stormK);
+      const fk = Math.min(1.6, fl * 0.75) * (deckGpu ? 0.35 * (1 - frame.stormK) : 0.35 + 0.65 * frame.stormK);
       // ceiling on the add: daynight.js (@2) rewrites this tint to white every
       // frame so nothing can accumulate here, but a bounded write costs one
       // Math.min and cannot blow the sky out if a future context ever skips it.
@@ -1133,6 +999,17 @@
       tint.g = Math.min(2.4, tint.g + fk * 0.97);
       tint.b = Math.min(2.4, tint.b + fk * 1.18);
     }
+    // where in the deck it fired: a new flash picks a new place, or takes the
+    // bearing the strike itself published (CBZ.skyFlashDir, a unit vector)
+    if (fl > 0.02 && frame.flash <= 0.02) {
+      const F = CBZ.skyFlashDir;
+      if (F && Number.isFinite(F.x) && CBZ.now - (F.at || 0) < 400) deckU.dkC.value.set(F.x, Math.max(0.08, F.y), F.z, 0);
+      else {
+        const az = Math.random() * Math.PI * 2, el = 0.12 + Math.random() * 0.5, c = Math.sqrt(1 - el * el);
+        deckU.dkC.value.set(Math.cos(az) * c, el, Math.sin(az) * c, 0);
+      }
+    }
+    frame.flash = fl;
     // ---- altitude terms (section 0a) --------------------------------
     // spaceK: the share of the atmosphere already below you, scaled by how
     // lit the sky is at all — a night sky is black without any help, and
@@ -1148,6 +1025,17 @@
 
     _tintWrote.copy(tint);
 
+    // ---- the dome's shader ------------------------------------------
+    if (deckGpu) {
+      const wl = clamp01(fin(CBZ.worldLook, 0));
+      if (frame.stormK > 0.002 && deckU.dkTex.value === _noDeck) deckU.dkTex.value = buildDeck();
+      deckU.dkA.value.set(frame.stormK, frontAt(frame.stormK), frame.upX, frame.upZ);
+      deckU.dkB.value.set(frame.stormU, frame.stormV, 0, Math.min(2.2, fl));
+      deckU.dkC.value.w = wl;
+      deckU.dkFog.value.copy(fogNow);
+      deckU.dkBand.value = Math.max(0.05, Math.sin(Math.PI * (52 - 26 * frame.duskW) / 512) * (0.30 + 0.70 * frame.hazeK));
+    }
+
     // dome repaint — throttled (canvas refill + ~2MB upload is cheap at
     // <10Hz, wasteful at 60); fog/palette drift over seconds, not frames
     const du = Math.abs(frame.glowU - lastGlowU);
@@ -1158,12 +1046,7 @@
       Math.abs(frame.photoK - lastPhotoK) > 0.03 ||
       Math.abs(frame.spaceK - lastSpaceK) > 0.015 ||
       Math.abs(frame.hazeK - lastHazeK) > 0.02 ||
-      Math.abs(frame.stormK - lastStormK) > 0.012 ||
-      // the deck DRIFTS, so it needs its own repaint reason: without this the
-      // cloud would only move when something else happened to change. 1.2 px
-      // of a 1024 px / 360° canvas is 0.4°, i.e. a repaint about every half
-      // second at storm wind speeds — motion, well under the 10 Hz ceiling.
-      (frame.stormK > 0.02 && Math.abs(frame.stormU - lastStormU) > 1.2);
+      (!deckGpu && Math.abs(frame.stormK - lastStormK) > 0.012);
     const paintGap = (CBZ.isMobileDevice && frame.stormK > 0.02) ? 400 : 100;
     if (forcePaint || (CBZ.now - lastPaintAt > paintGap && (moved(fog, lastFog) || moved(tint, lastTint) || palMoved))) {
       paintSky(fog, tint);
@@ -1171,7 +1054,7 @@
       lastKDay = kDay; lastGlowK = frame.glowK; lastGlowU = frame.glowU; lastPhotoK = frame.photoK;
       lastSkyCut = skyCut;
       lastSpaceK = frame.spaceK; lastHazeK = frame.hazeK;
-      lastStormK = frame.stormK; lastStormU = frame.stormU;
+      lastStormK = frame.stormK;
       lastPaintAt = CBZ.now; forcePaint = false;
     }
 
@@ -1279,8 +1162,6 @@
     HORIZON_Y = SKY_H * 0.5;
     skyCanvas.width = SKY_W;
     skyCanvas.height = SKY_H;
-    if (deckCv) { deckCv.width = 1; deckCv.height = 1; deckCv = null; deckCx2 = null; }
-    if (maskCv) { maskCv.width = 1; maskCv.height = 1; maskCv = null; maskCx = null; }
     const oldTex = skyTex;
     skyTex = makeSkyTex();
     dome.material.map = skyTex;
@@ -1326,12 +1207,12 @@
       // the storm deck, for the gate: coverage, whether the tile actually
       // built, and how far the sun/photo/burn have been shut down by it.
       stormK: +frame.stormK.toFixed(3),
-      deck: deckDark ? 1 : 0,
-      deckPerspective: (DECK_XFORM && deckPatD && deckPatD.setTransform) ? 1 : 0,
+      deck: deckTex ? 1 : 0,
+      deckPerspective: deckGpu ? 1 : 0,
       // the front: on/off, where it is anchored, and how covered the SUN's
       // own azimuth is (0 = blazing clear beside the shelf, 1 = under it).
-      stormEdge: CBZ.CONFIG.SKY_STORM_EDGE !== false ? 1 : 0,
-      stormEdgeU: +frame.stormEdgeU.toFixed(3),
+      stormEdge: 1,
+      stormFrom: [+frame.upX.toFixed(2), +frame.upZ.toFixed(2)],
       sunCovered: +stormSectorAt(frame.glowU).toFixed(3),
       photoK: +frame.photoK.toFixed(3),
       sunOpacity: +(sunSpr.visible ? sunSpr.material.opacity : 0).toFixed(3),

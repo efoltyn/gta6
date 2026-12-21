@@ -110,7 +110,7 @@
   const SOUND_SPEED = 65;       // the dramatic speed of sound (see header)
   const P0 = 101.325;           // kPa
   const G = 9.81;               // ejecta fly under real gravity
-  const STREAK_CAP = 220, GLOW_CAP = 64, SMOKE_CAP = 640, ROCK_CAP = 220, RING_CAP = 12;
+  const STREAK_CAP = 220, GLOW_CAP = 64, ROCK_CAP = 220, RING_CAP = 12;
 
   // per-object thresholds (kPa)
   const GLASS_LO = 0.5, GLASS_HI = 3.0;
@@ -262,8 +262,6 @@
     P = {
       streak: makePool(streakGeo(), new THREE.MeshBasicMaterial(Object.assign({ color: 0xffffff, opacity: 1, map: streakTex(), side: THREE.DoubleSide }, add)), STREAK_CAP),
       glow: makePool(new THREE.SphereGeometry(1, 20, 14), glowMat(add), GLOW_CAP),
-      // a dodecahedron reads as a puff; a cube reads as a crate
-      smoke: makePool(new THREE.DodecahedronGeometry(0.62, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false }), SMOKE_CAP, 6),
       ring: makePool((function () { const g = new THREE.RingGeometry(0.93, 1, 72, 1); g.rotateX(-Math.PI / 2); return g; })(),
         new THREE.MeshBasicMaterial(Object.assign({ color: 0xffffff, opacity: 0.8, side: THREE.DoubleSide }, add)), RING_CAP, 5),
     };
@@ -318,7 +316,7 @@
     m.customProgramCacheKey = function () { return "meteor-glow-soft"; };
     return m;
   }
-  const POOL_KEYS = ["streak", "glow", "smoke", "ring"];
+  const POOL_KEYS = ["streak", "glow", "ring"];
 
   /* ---- textures for the blanket's rays and the curtain's streaks ---- */
   let rayTex = null, curtainTex = null;
@@ -409,7 +407,7 @@
       opts, az, elev, world,
       floor: opts.floor || world.ground,
       dirx: Math.cos(az), dirz: Math.sin(az),
-      streaks: [], trains: [], bolides: [], smoke: [], flashes: [], fronts: [], sounds: [],
+      streaks: [], trains: [], bolides: [], flashes: [], fronts: [], sounds: [],
       lightPulses: [], rockN: 0, movers: [], fallers: [], craters: [], curtains: [],
       shower: null, streakCd: 0.1, t: 0, over: false, overT: 0, arrivals: [],
       budget: { glass: 0, dust: 0 },
@@ -517,14 +515,16 @@
     if (b.air) { b.W *= 0.7; b.size *= 0.8; }
   }
 
+  /* one puff of what the rock left behind, in the game's own particle engine
+     (systems/gpufx.js): lit, billowing, thinning into wisps down the wind.
+     (It was a see-through flat-shaded dodecahedron: hexagons in the air.) */
   function puff(x, y, z, scale, life, tint, grow, vy, drag) {
-    if (ev.smoke.length >= SMOKE_CAP - 2) ev.smoke.shift();
-    ev.smoke.push({
-      x, y, z, s0: scale, t: 0, life,
-      rot: frnd() * 3.14, grow: grow != null ? grow : 0.5 + frnd() * 0.8,
-      color: tint || (0x9a9a9a + ((frnd() * 24) | 0) * 0x010101),
-      dx: (frnd() - 0.5) * 0.6, dy: vy != null ? vy : 0.4 + frnd() * 0.5, dz: (frnd() - 0.5) * 0.6,
-      drag: drag || 0, hw: Math.min(1.8, 0.4 + y / 120),       // higher air moves faster
+    const GP = CBZ.gpuParticles; if (!GP) return;
+    const g = grow != null ? grow : 0.9;
+    GP.emit(life > 20 ? "smoke" : "dust", {
+      x: x, y: y, z: z, n: 1, r: scale * 0.3, vy: vy != null ? vy : 0.6, vr: 0.4,
+      life: life, lifeR: 0.15, size: scale * 0.75, grow: scale * (1 + g) * 1.15, color: tint || 0x9a948a,
+      op: life > 20 ? 0.5 : 0.42, buoy: life > 20 ? 0.02 : 0.1, drag: drag ? Math.max(0.2, drag) : 0.6, turb: life > 20 ? 1.4 : 0.7,
     });
   }
 
@@ -1220,16 +1220,6 @@
     tickMovers(dt);
     tickCurtains(dt);
 
-    // smoke drifts on THE wind (stronger aloft) and swells
-    const w = wind();
-    const wk = 0.5 + (w.speed || 0) * 0.12;
-    for (let i = ev.smoke.length - 1; i >= 0; i--) {
-      const p = ev.smoke[i]; p.t += dt;
-      if (p.drag) { const dk = Math.exp(-p.drag * dt); p.dy *= dk; }
-      p.x += (p.dx + w.x * wk * p.hw) * dt; p.y += p.dy * dt; p.z += (p.dz + w.z * wk * p.hw) * dt;
-      if (p.t >= p.life) ev.smoke.splice(i, 1);
-    }
-
     for (let i = ev.sounds.length - 1; i >= 0; i--) {
       const s = ev.sounds[i]; s.t -= dt;
       if (s.t <= 0) { ev.sounds.splice(i, 1); if (CBZ.sfxAt) CBZ.sfxAt(s.name, s.x, s.z, { volume: Math.min(1, s.vol) }); stats.bangsHeard++; }
@@ -1243,7 +1233,7 @@
 
     // the afterglow ends when nothing is left moving or burning, or after
     // two minutes either way
-    if (ev.over && ((!ev.fronts.length && !ev.bolides.length && !ev.movers.length && !ev.fallers.length && !ev.smoke.length && !ev.curtains.length && !ev.sounds.length) || ev.overT > (ev.settleBy || 120))) hardStop(true);
+    if (ev.over && ((!ev.fronts.length && !ev.bolides.length && !ev.movers.length && !ev.fallers.length && !ev.curtains.length && !ev.sounds.length) || ev.overT > (ev.settleBy || 120))) hardStop(true);
   }
 
   // one glowing segment of ionized train
@@ -1314,23 +1304,6 @@
     Gp.count = g; Gp.visible = g > 0;
     Gp.instanceMatrix.needsUpdate = true; Gp.instanceColor.needsUpdate = true;
 
-    let m = 0;
-    const Sm = pl.smoke;
-    for (const p of ev.smoke) {
-      if (m >= SMOKE_CAP) break;
-      const u = p.t / p.life;
-      const s = p.s0 * (1 + p.grow * u) * (u > 0.75 ? (1 - u) / 0.25 : 1) * Math.min(1, p.t / 0.25 + 0.3);
-      if (s < 0.05) continue;
-      dummy.position.set(p.x, p.y, p.z);
-      dummy.rotation.set(p.rot, p.rot * 1.7, p.rot * 0.6);
-      dummy.scale.set(s, s * 0.85, s);
-      dummy.updateMatrix();
-      Sm.setMatrixAt(m, dummy.matrix); setColor(Sm, m, p.color, 1);
-      m++;
-    }
-    Sm.count = m; Sm.visible = m > 0;
-    Sm.instanceMatrix.needsUpdate = true; Sm.instanceColor.needsUpdate = true;
-
     let rg = 0;
     const Rg = pl.ring;
     for (const f of ev.fronts) {
@@ -1379,7 +1352,6 @@
     ev.settleBy = Math.min(ev.settleBy || 120, by);
     // staggered (golden-ratio spread, not the event's rng) so the haze thins
     // instead of vanishing on one frame
-    for (let i = 0; i < ev.smoke.length; i++) { const p = ev.smoke[i]; p.life = Math.min(p.life, p.t + secs * (0.45 + 0.55 * ((i * 0.618034) % 1))); }
     for (const s of ev.trains) s.life = Math.min(s.life, s.t + secs * 0.5);
   }
   function hardStop() {
@@ -1452,7 +1424,7 @@
       a.glassByBand = Object.assign({}, ev.glassByBand || {});
       a.arrivals = ev.arrivals.slice();
       a.maxFellD = ev.maxFellD || 0;
-      a.smokeLive = ev.smoke.length; a.rocksLive = ev.rockN;
+      a.rocksLive = ev.rockN;
       a.frontsLive = ev.fronts.length; a.bangsPending = ev.sounds.length;
       a.carsMoving = ev.movers.length; a.treesFalling = ev.fallers.filter(function (f) { return !f.lean; }).length;
     }

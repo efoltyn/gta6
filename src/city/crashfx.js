@@ -756,7 +756,18 @@
     });
     return true;
   }
+  // SMOKE IS LIT. A sprite is unlit, so a pale puff was the brightest white in
+  // the frame at midnight and under an ash cloud alike: it takes the light that
+  // is falling (sun and sky, 1 on a clear noon in any mode).
+  function smokeLight() {
+    const S = CBZ.sun, H = CBZ.hemi;
+    if (!S || !H) return 1;
+    const k = ((S.color.r + S.color.g + S.color.b) / 3 * S.intensity * 0.45 + (H.color.r + H.color.g + H.color.b) / 3 * H.intensity) / 1.08;
+    return Math.max(0.06, Math.min(1, k)) * (CBZ.worldLook > 0 ? 0.62 : 1);
+  }
   function updatePuffs(dt) {
+    if (!puffs.length) return;
+    const L = smokeLight();
     for (let i = puffs.length - 1; i >= 0; i--) {
       const p = puffs[i]; p.age += dt;
       if (p.age < 0) continue;                 // still in its spawn delay
@@ -780,7 +791,7 @@
         p.s.position.set(p.x, p.y, p.z);
         // first instant glows hot from the dying fireball, then darkens to soot
         const heat = p.noHeat ? 0 : Math.max(0, 1 - t * 4);
-        p.s.material.color.setRGB(p.tr + heat * 0.55, p.tg + heat * 0.18, p.tb);
+        p.s.material.color.setRGB(p.tr * L + heat * 0.55, p.tg * L + heat * 0.18, p.tb * L);
         // smoke fades IN then slowly OUT (lingers)
         const fade = t < p.fin ? t / p.fin : 1 - (t - p.fin) / (1 - p.fin);
         p.s.material.opacity = Math.max(0, fade * p.maxOp);
@@ -2785,30 +2796,16 @@
     // peach-glowing billboard wall floating 20m up into the sky)
     pointBurst(x, z, Math.round(10 + 10 * P), color != null ? color : 0x9a9082, 0.45, 2.2 + P * 1.2, 1.0, true, cy);
     if (color != null && CBZ.debris) CBZ.debris.dust(x, cy, z, { color: color, power: P * 0.8, radius: 0.9 });
-    // Cap sprite-puff stacking during multi-chunk collapses so overlapping dust
-    // cards never turn into an opaque white fog sheet across the building.
-    if (puffs.length >= 56) return;
+    // the body of it is the particle engine's (systems/gpufx.js): a low rolling
+    // bank of the material's own dust, lit by the sun, breaking into wisps
     const roll = o && (o.dirx || o.dirz) ? (o.speed || 3.5) : 0;
-    const rdx = roll ? o.dirx || 0 : 0, rdz = roll ? o.dirz || 0 : 0;
-    const tone = surfTone(color) || DUST_WALL;
-    const W = windNow();
-    const crowdScale = puffs.length > 28 ? 0.5 : 1;
-    const nP = Math.max(1, Math.round((1.5 + sqP * 1.4) * crowdScale));
-    for (let i = 0; i < nP; i++) {
-      const a = rng() * 6.2832, sp = 0.7 + rng() * 1.2;
-      spawnPuff(x + (rng() - 0.5) * 0.8, cy + 0.15 + rng() * 0.45, z + (rng() - 0.5) * 0.8, {
-        additive: false, smoke: true, tex: smokeB[i % 3], noHeat: true,
-        base: 0.8, pop: Math.min(roll ? 5.6 : 4.2, (1.8 + rng() * 1.3) * sqP * (roll ? 1.25 : 1)),
-        life: (1.2 + rng() * 0.8) * (roll ? 1.45 : 1), maxOp: roll ? 0.22 : 0.20,
-        tone: tone, fin: 0.14, spin: (rng() - 0.5) * 0.7,
-        vx: Math.cos(a) * sp + rdx * roll * (0.55 + rng() * 0.45),
-        vy: (0.2 + rng() * 0.45) * (roll ? 0.35 : 0.8),
-        vz: Math.sin(a) * sp + rdz * roll * (0.55 + rng() * 0.45),
-        buoy: roll ? -0.06 : -0.04, drag: roll ? 0.7 : 0.9,
-        wx: W.x * 0.55, wz: W.z * 0.55,
-        delay: rng() * 0.12,
-      });
-    }
+    const GP = CBZ.gpuParticles; if (!GP) return;
+    GP.emit("dust", {
+      x: x, y: cy + 0.35 * sqP, z: z, n: Math.round(2 + 3 * P), r: 0.7 * sqP, rUp: 0.5,
+      vx: roll ? (o.dirx || 0) * roll * 1.4 : 0, vz: roll ? (o.dirz || 0) * roll * 1.4 : 0, vy: roll ? 0.35 : 0.9 * sqP, vr: 1.3 * sqP,
+      life: (roll ? 5.5 : 3.6) * (0.8 + 0.25 * P), size: 0.9 * sqP, grow: (roll ? 4.6 : 3.1) * sqP,
+      color: color != null ? color : 0x9a9082, op: 0.46, drag: roll ? 0.6 : 1.1, buoy: 0.06,
+    });
   };
 
 

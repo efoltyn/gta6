@@ -115,6 +115,7 @@
     // but black: the prison's blackout pushes it to 1 (CBZ.setBlackLevel).
     const custom = [
       "uniform float cbzLiftCut;",
+      "uniform vec4 cbzGrade;",
       "vec3 CustomToneMapping( vec3 color ) {",
       // --- ACES, verbatim from three's own implementation (r128) ---
       "  const mat3 CBZ_ACESIn = mat3(",
@@ -133,7 +134,8 @@
       // --- the grade ---
       "  color = pow( max( color / " + glslF(PIVOT) + ", vec3( 1e-5 ) ), vec3( " + glslF(CONTRAST) + " ) ) * " + glslF(PIVOT) + ";",
       "  float cbzLum = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );",
-      "  color = mix( vec3( cbzLum ), color, " + glslF(SAT) + " );",
+      "  color = mix( vec3( cbzLum ), color, " + glslF(SAT) + " + cbzGrade.w );",
+      "  color *= vec3( 1.0 ) + cbzGrade.xyz;",
       "  color = color * vec3( " + GAIN.map(function (v) { return glslF(v); }).join(", ") + " )",
       "        + vec3( " + LIFT.map(function (v) { return glslF(v); }).join(", ") + " ) * ( 1.0 - cbzLiftCut );",
       // 1-LSB interleaved gradient noise dithering (eliminates 8-bit sky/fog banding
@@ -584,62 +586,36 @@
   // before its scan.
   if (CBZ.walkPruneInstall) CBZ.walkPruneInstall(renderer);
 
-  /* ============================================================
-     CBZ.setFogAniso(aniso, sil) — TWO FLOATS, EVERY PROGRAM.
-
-     `cbzUwAniso` and `cbzUwSil` (see installFog above) are uniforms the fog
-     chunk declares but that r128 will never upload, because r128 only uploads uniforms that
-     appear in the MATERIAL's own uniforms object, and there is no supported
-     way to add one to every built-in material at once. A GLSL ES uniform with
-     no initializer reads 0, and (0, 0) is exactly the dry no-op, so the
-     DEFAULT is already correct and this function only ever has to move them
-     OFF zero.
-
-     So we write it the only way that reaches every shader without touching
-     three's plumbing: walk the renderer's own program cache (renderer.info.
-     programs, which IS WebGLPrograms' live array in r128), and for each
-     program that actually compiled the uniform, bind it and set the float.
-     `state.useProgram(null)` afterwards drops WebGLState's cached program id
-     so the next setProgram re-binds properly instead of trusting a stale
-     cache — bypassing the state cache without clearing it is how you get one
-     mesh rendered with another material's uniforms.
-
-     COST DISCIPLINE. Both are properties of the WATER, not of the frame: they
-     are solved from c, Kd and the eye's contrast threshold, so they are
-     effectively constant during a dive and (0, 0) the rest of the time.
-     Quantised to 0.01, a whole dive costs one push going in and one coming
-     out, and nothing in between. A push is ~3 GL calls per fogged program
-     (~150 on a loaded city), so the amortised cost is far under a microsecond
-     per frame. Programs compiled AFTER a push would miss it, so the cache
-     LENGTH is part of the dirty test — but only while the values are non-zero,
-     because a fresh program already reads the zeros we would be writing.
-  ============================================================ */
-  // The two pushes below and the shadow gate write straight into WebGL
+  // The pushes below and the shadow gate write straight into WebGL
   // programs / WebGLShadowMap. Under ?gpu=webgpu (a WebGPURenderer: no
   // ShaderChunk fog, no programs list) they are no-ops until the node port
   // (docs/plan/three-r187.md).
   const WEBGL = !!renderer.isWebGLRenderer;
-  if (!WEBGL) { CBZ.setFogAniso = function () {}; CBZ.setFarAir = function () {}; CBZ.setBlackLevel = function () {}; }
-  if (WEBGL) (function installFogAniso() {
+
+  /* programUniforms(names) -> push(v0, v1, ...) for one global look: `names`
+     maps a GLSL uniform to how many of the pushed floats it takes (1 or 4).
+     Every uniform here defaults to 0 in GLSL and 0 means "off", so nothing is
+     ever written until somebody wants it, an unchanged value costs a compare,
+     and a program compiled since the last push (the cache grew, or its newest
+     entry changed) gets the live value on the next call. */
+  function programUniforms(names) {
     const gl = renderer.getContext();
-    let sentA = 0, sentS = 0, sentLen = -1, sentLast = null;
-    CBZ.setFogAniso = function (aniso, sil) {
-      let a = +aniso, b = +sil;
-      if (!Number.isFinite(a)) a = 0;
-      if (!Number.isFinite(b)) b = 0;
-      // 0.65 keeps the look-up multiplier at or above 0.35, which is the clamp
-      // Kd/c -> 1 needs; 2.5 is a downward range of 1/3.5 of the level one,
-      // past anything the C0 anchors can ask for.
-      a = a < 0 ? 0 : (a > 0.65 ? 0.65 : a);
-      b = b < 0 ? 0 : (b > 2.5 ? 2.5 : b);
-      a = Math.round(a * 100) / 100;
-      b = Math.round(b * 100) / 100;
+    const keys = Object.keys(names);
+    let n = 0; for (const k of keys) n += names[k];
+    const sent = new Float32Array(n), v = new Float32Array(n);
+    let sentLen = -1, sentLast = null;
+    return function () {
+      let quiet = true, same = true;
+      for (let i = 0; i < n; i++) {
+        const x = +arguments[i];
+        v[i] = Number.isFinite(x) ? x : 0;
+        if (v[i] !== 0) quiet = false;
+        if (v[i] !== sent[i]) same = false;
+      }
       const list = renderer.info && renderer.info.programs;
       if (!list) return;
       const len = list.length;
       const last = len ? list[len - 1] : null;
-      const quiet = (a === 0 && b === 0);
-      const same = (a === sentA && b === sentS);
       if (same && (quiet || (len === sentLen && last === sentLast))) return;
       const start = (same && sentLen > 0 && len > sentLen && list[sentLen - 1] === sentLast) ? sentLen : 0;
       let touched = false;
@@ -648,92 +624,55 @@
         if (!p || !p.program || !p.getUniforms) continue;
         let m;
         try { m = p.getUniforms().map; } catch (e) { continue; }
-        if (!m || !m.cbzUwAniso) continue;
-        gl.useProgram(p.program);
-        gl.uniform1f(m.cbzUwAniso.addr, a);
-        if (m.cbzUwSil) gl.uniform1f(m.cbzUwSil.addr, b);
-        touched = true;
+        if (!m) continue;
+        let o = 0, bound = false;
+        for (const k of keys) {
+          const u = m[k], w = names[k];
+          if (u) {
+            if (!bound) { gl.useProgram(p.program); bound = touched = true; }
+            if (w === 1) gl.uniform1f(u.addr, v[o]); else gl.uniform4f(u.addr, v[o], v[o + 1], v[o + 2], v[o + 3]);
+          }
+          o += w;
+        }
       }
       if (touched) { try { renderer.state.useProgram(null); } catch (e) {} }
-      sentA = a; sentS = b; sentLen = len; sentLast = last;
+      sent.set(v); sentLen = len; sentLast = last;
     };
-  })();
+  }
+  const q = function (v, lo, hi, step) { v = +v; if (!Number.isFinite(v)) v = 0; v = v < lo ? lo : (v > hi ? hi : v); return Math.round(v / step) * step; };
+  if (!WEBGL) {
+    CBZ.setFogAniso = CBZ.setFarAir = CBZ.setBlackLevel = CBZ.setWorldLook = CBZ.setGrade = function () {};
+  } else {
+    // 0.65 keeps the look-up multiplier at or above 0.35, which is the clamp
+    // Kd/c -> 1 needs; 2.5 is a downward range of 1/3.5 of the level one,
+    // past anything the C0 anchors can ask for.
+    const aniso = programUniforms({ cbzUwAniso: 1, cbzUwSil: 1 });
+    CBZ.setFogAniso = function (a, sil) { aniso(q(a, 0, 0.65, 0.01), q(sil, 0, 2.5, 0.01)); };
 
-  /* CBZ.setFarAir(a, L, d0, d1) — the open-sea air (installFog's cbzFarAir),
-     pushed to every program the same way as the two floats above: (0, 0, 0,
-     0), a GLSL uniform's own default, is "off", so only a mode that wants it
-     ever pushes. world/archipelago.js calls it every frame while The Isles
-     are up and CBZ.setFarAir(0) when they come down; a program compiled
-     since the last push (the cache grew, or its newest entry changed) gets
-     it on the next call. */
-  if (WEBGL) (function installFarAir() {
-    const gl = renderer.getContext();
-    let sent0 = 0, sent1 = 0, sent2 = 0, sent3 = 0;
-    let sentLen = -1, sentLast = null;
-    CBZ.setFarAir = function (a, L, d0, d1) {
-      let v0 = +a || 0, v1 = +L || 0, v2 = +d0 || 0, v3 = +d1 || 0;
-      if (!(v1 > 0)) { v0 = 0; v1 = 0; v2 = 0; v3 = 0; }
-      const list = renderer.info && renderer.info.programs;
-      if (!list) return;
-      const len = list.length;
-      const last = len ? list[len - 1] : null;
-      const same = v0 === sent0 && v1 === sent1 && v2 === sent2 && v3 === sent3;
-      if (same && (v1 === 0 || (len === sentLen && last === sentLast))) return;
-      const start = (same && sentLen > 0 && len > sentLen && list[sentLen - 1] === sentLast) ? sentLen : 0;
-      let touched = false;
-      for (let i = start; i < len; i++) {
-        const p = list[i];
-        if (!p || !p.program || !p.getUniforms) continue;
-        let m;
-        try { m = p.getUniforms().map; } catch (e) { continue; }
-        if (!m || !m.cbzFarAir) continue;
-        gl.useProgram(p.program);
-        gl.uniform4f(m.cbzFarAir.addr, v0, v1, v2, v3);
-        touched = true;
-      }
-      if (touched) { try { renderer.state.useProgram(null); } catch (e) {} }
-      sent0 = v0; sent1 = v1; sent2 = v2; sent3 = v3;
-      sentLen = len; sentLast = last;
-    };
-  })();
+    /* CBZ.setFarAir(a, L, d0, d1) — the open-sea air (installFog's cbzFarAir).
+       world/archipelago.js calls it every frame while The Isles are up and
+       CBZ.setFarAir(0) when they come down. */
+    const farAir = programUniforms({ cbzFarAir: 4 });
+    CBZ.setFarAir = function (a, L, d0, d1) { if (+L > 0) farAir(a, L, d0, d1); else farAir(0, 0, 0, 0); };
 
-  /* CBZ.setBlackLevel(k) — the film grade's lifted black (installToneMap's
-     LIFT), taken away by k, 0..1. Pushed to every program the same way as the
-     two above: 0, the GLSL default, is today's look, so nothing pushes unless
-     it wants a real black. Quantised to 0.05, written only on a change, and a
-     program compiled while it is non-zero gets it on the next call.
-     systems/prisonnight.js calls it every frame with the blackout's sky cut
-     (0 outside the prison). */
-  if (WEBGL) (function installBlackLevel() {
-    const gl = renderer.getContext();
-    let sent = 0, sentLen = -1, sentLast = null;
-    CBZ.setBlackLevel = function (k) {
-      let v = +k;
-      if (!Number.isFinite(v)) v = 0;
-      v = v < 0 ? 0 : (v > 1 ? 1 : v);
-      v = Math.round(v * 20) / 20;
-      const list = renderer.info && renderer.info.programs;
-      if (!list) return;
-      const len = list.length;
-      const last = len ? list[len - 1] : null;
-      const same = (v === sent);
-      if (same && (v === 0 || (len === sentLen && last === sentLast))) return;
-      const start = (same && sentLen > 0 && len > sentLen && list[sentLen - 1] === sentLast) ? sentLen : 0;
-      let touched = false;
-      for (let i = start; i < len; i++) {
-        const p = list[i];
-        if (!p || !p.program || !p.getUniforms) continue;
-        let m;
-        try { m = p.getUniforms().map; } catch (e) { continue; }
-        if (!m || !m.cbzLiftCut) continue;
-        gl.useProgram(p.program);
-        gl.uniform1f(m.cbzLiftCut.addr, v);
-        touched = true;
-      }
-      if (touched) { try { renderer.state.useProgram(null); } catch (e) {} }
-      sent = v; sentLen = len; sentLast = last;
-    };
-  })();
+    /* CBZ.setBlackLevel(k) — the film grade's lifted black (installToneMap's
+       LIFT), taken away by k, 0..1. systems/prisonnight.js calls it every
+       frame with the blackout's sky cut (0 outside the prison). */
+    const black = programUniforms({ cbzLiftCut: 1 });
+    CBZ.setBlackLevel = function (k) { black(q(k, 0, 1, 0.05)); };
+
+    /* CBZ.setWorldLook(k) — 1 runs every LIT surface's colour through the
+       look curve bodies already use (world/materials.js cbzLook), so a wall
+       authored cream shows cream instead of clipping to paper white. The
+       disaster game turns it on (modes/survival.js); 0 everywhere else. */
+    const look = programUniforms({ cbzWorldLook: 1 });
+    CBZ.setWorldLook = function (k) { look(q(k, 0, 1, 0.05)); };
+
+    /* CBZ.setGrade(r, g, b, sat) — the disaster's own print: a gain per
+       channel and a saturation, all as OFFSETS from 1 (0,0,0,0 = today). */
+    const grade = programUniforms({ cbzGrade: 4 });
+    CBZ.setGrade = function (r, g, b, sat) { grade(q(r, -0.6, 0.6, 0.01), q(g, -0.6, 0.6, 0.01), q(b, -0.6, 0.6, 0.01), q(sat, -1, 1, 0.01)); };
+  }
 
   // One scheduler owns shadow refreshes. Previously this file requested a
   // shadow pass every 2-3 frames while daynight.js independently requested one

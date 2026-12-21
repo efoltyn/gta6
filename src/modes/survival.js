@@ -364,6 +364,9 @@
   CBZ.SURV_CLEAR_SKY = {
     fog: 0xc4d8ea, fogNear: 170, fogFar: 760,
     sunInt: 1.28, sunColor: 0xfff0d6, hemiInt: 0.64, hemiColor: 0xd9e6f5,
+    // the disaster's print (CBZ.setGrade: gains and saturation as offsets
+    // from 1) and what its cloud is made of (core/sky.js: 0 pale .. 1 black)
+    gR: 0, gG: 0, gB: 0, gS: 0, deckDark: 0.5, deckTint: 0xffffff,
   };
 
   // ---- arena lighting override: re-aim the sun onto the far island and
@@ -413,9 +416,28 @@
      lit rooms behind the windows (world/island_night.js), headlights, your
      torch. Never a grey wash laid over the day. */
   const ARCH_NIGHT = { moon: 0.15, sky: 0x0a1222, fog: 0x02050b, hemi0: 0.035, hemiMoon: 0.05 };
-  CBZ.onAlways(93, function () {
+  /* COLOURS ON THE DISASTER ISLAND ARE WHAT THEY SAY THEY ARE. A hex here is
+     a screen colour, but the engine lit it as if it were linear light and the
+     tone map then lifted it: a "slate" storm fog of 0x3a4150 showed as a pale
+     grey, every cream wall clipped to paper, and each disaster's mood was the
+     same bright haze in a slightly different tint. The island runs the look
+     curve the bodies already use over everything lit (CBZ.setWorldLook), over
+     the fog, and in the dome's shader. */
+  const grade = { r: 0, g: 0, b: 0, s: 0 };
+  CBZ.fogAuthored = new THREE.Color();
+  CBZ.onAlways(93, function (dt) {
     const isSurv = CBZ.islandModeOn(g.mode);   // sharksim shares the island's sky
     setShadow(isSurv ? "survival" : "escape");
+    const real = g.mode === "survival" && !!surv.arena;
+    CBZ.worldLook = real ? 0.85 : 0;
+    if (CBZ.setWorldLook) CBZ.setWorldLook(CBZ.worldLook);
+    if (CBZ.setGrade) {
+      // a print is eased in: the light may jump with a strike, the film stock does not
+      const e = CBZ.survEnv, k = real ? Math.min(1, (dt || 0.016) * 1.4) : 1;
+      grade.r += ((real ? e.gR || 0 : 0) - grade.r) * k; grade.g += ((real ? e.gG || 0 : 0) - grade.g) * k;
+      grade.b += ((real ? e.gB || 0 : 0) - grade.b) * k; grade.s += ((real ? e.gS || 0 : 0) - grade.s) * k;
+      CBZ.setGrade(grade.r, grade.g, grade.b, grade.s);
+    }
     if (!isSurv) { if (CBZ.sunTarget) CBZ.sunTarget.position.set(0, 0, 18); return; }
     const A = surv.arena; if (!A) return;
     const e = CBZ.survEnv;
@@ -461,6 +483,8 @@
         else _gA.copy(fc).multiplyScalar(0.16).lerp(_gB.setHex(NIGHT_FOG), 0.5);
         fc.lerp(_gA, 1 - dayF);
       }
+      CBZ.fogAuthored.copy(fc);
+      if (real) CBZ.lookColor(fc, CBZ.worldLook);
       CBZ.scene.fog.near = e.fogNear; CBZ.scene.fog.far = e.fogFar;
     }
     // tint the sky dome to the disaster mood so the whole sky reads cohesively
