@@ -82,6 +82,7 @@ export function lookFor(spec, i, fit) {
   if (c.hairStyle === "bald") { c.bald = true; delete c.hairStyle; }
   if (kid) c.age = parseFloat(p[0]); else c.physique = p[1] || "average";
   const S = c.skin;
+  if (kid && /^(swim|gym)$/.test(fit)) fit = "tee";      // (children are drawn in everyday clothes)
   if (fit === "swim") {
     Object.assign(c, { torso: S, collar: S, arms: S, waist: S, pelvis: S, legs: S, shins: S });
     if (f) Object.assign(c, { torso: 0x2a3a8a, pelvis: 0x2a3a8a }); else Object.assign(c, { pelvis: 0x1f3d4d, legs: 0x1f3d4d });

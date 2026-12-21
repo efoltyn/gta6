@@ -471,7 +471,7 @@
   // the trapezius crest: the surface height at (x, z) over the shoulders
   function crestY(S, x, z) {
     const width = (y) => {
-      const R = S.at(y), b = z >= (R.zc || 0) ? R.zf : R.zb, q = Math.abs(z - (R.zc || 0)) / b;
+      const R = (S.full || S.at)(y), b = z >= (R.zc || 0) ? R.zf : R.zb, q = Math.abs(z - (R.zc || 0)) / b;
       return q >= 1 ? 0 : R.a * Math.pow(1 - Math.pow(q, R.n), 1 / R.n);
     };
     let lo = S.shoulderY - 0.25 * S.vs, hi = S.yN;
@@ -636,7 +636,7 @@
         };
         const fr = run(1, cy1 - 0.02 * m, yUp, far ? 4 : 10), bk = run(-1, yUp, yb, far ? 4 : 10);
         bk.pts.reverse(); bk.nrm.reverse();
-        const top = shoulderPath(S, s * xs, fr.pts[fr.pts.length - 1][2], yUp, bk.pts[bk.pts.length - 1][2], yUp, clr, far ? 6 : 16, sw, ch);
+        const top = shoulderPath(S, s * xs, fr.pts[fr.pts.length - 1][2], yUp, bk.pts[bk.pts.length - 1][2], yUp, clr + 0.0008 * m, far ? 6 : 16, sw, ch);
         bk.pts.reverse(); bk.nrm.reverse();
         path = { pts: fr.pts.concat(top.pts.slice(1, -1), bk.pts), nrm: fr.nrm.concat(top.nrm.slice(1, -1), bk.nrm) };
       }

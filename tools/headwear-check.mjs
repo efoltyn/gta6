@@ -76,7 +76,7 @@ function check(ok, msg) {
   if (n === 1 || VERBOSE) console.log("  FAIL " + msg);
 }
 const MM = 0.7 * 1000;                     // unit (adult head frame) -> mm, HUMAN_SCALE 0.70
-const FORMS = ["m", "f", "c"];
+const FORMS = ["m", "f", "t", "c"];
 const ONLY = (process.argv.find((a) => a.startsWith("--only=")) || "").slice(7).split(",").filter(Boolean);
 const KINDS = ONLY.length ? HW.kinds.filter((k) => ONLY.includes(k)) : HW.kinds;   // --only=ballcap,riot for a quick loop
 const VARIANTS = { ballcap: ["", "back", "snap"], peaked: ["police", "captain", "chauffeur"], shemagh: ["", "agal", "veil"], beret: ["", "plain"], campaign: ["", "sheriff"], ballistic: ["", "swat"] };

@@ -116,8 +116,9 @@ for (const id of IDS) for (const b of forms) for (const shape of [0, 1, 2]) {
     check(!M.cavity.visible && !M.teethUp.visible && !M.teethLow.visible, `${tag} shut mouth (${ex}) hides cavity + teeth`);
     let bad = 0;
     for (let i = -6; i <= 6; i++) {
-      const x = i / 6 * 0.055 * R.lipSx, t = x / (0.08 * R.lipSx);
-      const seamY = R.mouthY + (ex === "smile" ? 0.020 : ex === "fear" ? -0.010 : 0) * t * t * R.lipSy;
+      // (the seam lipGeometry draws: half of LIP_W 0.172 times the expression's width, 3/4 of its lift)
+      const x = i / 6 * 0.055 * R.lipSx, t = x / (0.086 * (ex === "smile" ? 1.10 : ex === "fear" ? 1.08 : 1) * R.lipSx);
+      const seamY = R.mouthY + (ex === "smile" ? 0.015 : ex === "fear" ? -0.0075 : R.form === "f" ? 0.0125 : 0.005) * t * t * R.lipSy;
       for (const dy of [-0.002, 0, 0.002]) {
         const o = hitFirst(rig, rig.face.mouth.parent, [x, seamY + dy, 3], [x, seamY + dy, 0.25]);
         if (!lips.has(o)) bad++;

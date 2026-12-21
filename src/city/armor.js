@@ -1001,7 +1001,7 @@
     if (DELT_GEO.has(key)) return DELT_GEO.get(key);
 
     const B = new ArmorBuilder(5.2 / m);
-    const r0 = L.rows[0], domeH = 0.85 * Math.max(r0[1] * L.sx, r0[2] * L.sz);
+    const r0 = L.rows[0], domeH = Math.max(r0[1] * L.sx, r0[2] * L.sz);          // (the top of the arm is a ball: character.js LIMB_SHAPES.armUp)
     const clr = 0.005 * m, T = 0.015 * m;
     const yTop = L.y0 + domeH * 0.62;
     const yBot = L.y0 - 0.185 * m;
@@ -1088,7 +1088,7 @@
     if (!L || !CBZ.humanLimbHalfAt || !root) return null;
     const out = (root.position && root.position.x < 0) ? -1 : 1;
     const h = CBZ.humanLimbHalfAt(g, L.y0 - 0.06 * L.sy);
-    const r0 = L.rows[0], domeH = 0.85 * Math.max(r0[1] * L.sx, r0[2] * L.sz);
+    const r0 = L.rows[0], domeH = Math.max(r0[1] * L.sx, r0[2] * L.sz);          // (the top of the arm is a ball: character.js LIMB_SHAPES.armUp)
     const stand = 0.025, c = clearance() || 0.01;
     const w = h.hx + stand, top = L.y0 + domeH + c, bot = L.y0 - 0.14;
     return { dims: [w, top - bot, 2 * (h.hz + stand)], x: out * w / 2, y: (top + bot) / 2, z: h.cz };

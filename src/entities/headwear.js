@@ -1657,7 +1657,7 @@
     // to a contoured padded chin cup
     const Hs = Head(H.form, { neck: true, ears: true });
     const J = (s) => Hs.project([s * 0.3, 0.125, 0.02], 0.008);
-    const cup = Hs.project([0, -0.015, 0.215], 0.006);
+    const cup = Hs.project([0, 0.008, 0.225], 0.006);
     for (const s of [-1, 1]) {
       const legs = [];
       const aF = s * (o && o.frontA || 1.3), aR = s * 2.25;
@@ -1680,7 +1680,7 @@
         boxPart(P("hard"), j.p, j.n, [0, 1, 0], 0.034, 0.030, 0.011);
       }
     }
-    if (!lod) ellipsoidPart(P("strap"), V.add(cup.p, V.mul(cup.n, 0.008)), cup.n, [1, 0, 0], 0.052, 0.032, 0.011, 8);
+    if (!lod) ellipsoidPart(P("strap"), V.add(cup.p, V.mul(cup.n, 0.008)), cup.n, [1, 0, 0], 0.050, 0.027, 0.011, 8);
   }
   function buildBallistic(lod, form, v) {
     // Ops-Core FAST / ACH / SWAT high-cut ballistic helmet: TRUE rounded ovoid
@@ -2032,7 +2032,7 @@
   function geometry(kind, form, variant, lod, beardGeo) {
     const k = canon(kind);
     if (!k) return null;
-    const f = form === "f" || form === "c" ? form : "m";
+    const f = form === "f" || form === "c" || form === "t" ? form : "m";
     const bg = STRAPPED[k] && beardGeo && beardGeo.attributes ? beardGeo : null;
     const key = k + "|" + f + "|" + (variant || "") + "|" + (lod ? 1 : 0) + (bg ? "|" + bg.uuid : "");
     let c = CACHE[key];

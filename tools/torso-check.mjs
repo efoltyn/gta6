@@ -236,6 +236,15 @@ const kid = build({ age: 7 }), elder = build({ age: 74 });
 check(kid.physique === "average" && kid.torsoShape.pec === 0 && kid.torsoShape.bust === 0, "a child's torso has no adult relief");
 check(elder.torsoShape.elder > 0 && elder.neck.position.z > 0, "an elder's head carries forward");
 
+// ---- 5b. CHILDREN KEEP CHILDREN'S BODIES ------------------------------------------
+// Nobody under 18 is cut from the adult figure or carries muscle definition,
+// and a boy's body is a boy's whoever was built before him (one cache, one
+// head form for twelve to seventeen: the sex has to be in the key).
+for (const order of [["f", "m"], ["m", "f"]]) for (let age = 2; age <= 17; age++) for (const sex of order) {
+  const S = build({ build: sex, age }).torsoShape, fem = sex === "f" ? Math.max(0, Math.min(1, (age - 11) / 5)) : 0;
+  check(Math.abs(S.fem - fem) < 0.021 && !S.adultF && !S.def && S.kid, `age ${age} ${sex}: a child's own body (fem ${S.fem.toFixed(2)}, want ${fem.toFixed(2)}, adult figure ${!!S.adultF}, definition ${S.def})`);
+}
+
 // ---- 6. PAINT + INSTANCING + LOD ------------------------------------------------
 {
   const rig = build({ build: "m", physique: "average" });

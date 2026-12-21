@@ -2513,7 +2513,9 @@
                      : H * (0.18 + 0.82 * Math.pow(Math.max(0, 1 - a * a), 0.8));
         const dz = (up ? 0.0090 : 0.0115) * (fk === "f" ? 1.15 : 1) * ((up ? 0.40 : 0.28) + (up ? 0.60 : 0.72) * Math.pow(Math.max(0, 1 - a * a), 0.7));
         // (the mouth is laid round the face it is on, and its corners sink in)
-        const zc = Math.min(z0, faceZ(fk, t * LIP_W / 2 * E.wide, my + (softRest ? 0.0125 : E.lift * 0.75) * t * t) - 0.0055 + (fk === "c" ? 0.0125 : 0.0046) * sm01((a - 0.35) / 0.5)) - 0.0012 * sm01((a - 0.85) / 0.15) - E.back;
+        // (a small child's lips are thin and his muzzle round: pressed thinner still by an expression they stand a hair prouder)
+        const kidUp = fk === "c" && ek !== "n" ? 0.0045 * sm01(a / 0.22) : 0;
+        const zc = Math.min(z0 + kidUp, faceZ(fk, t * LIP_W / 2 * E.wide, my + (softRest ? 0.0125 : E.lift * 0.75) * t * t) - 0.0055 + (fk === "c" ? 0.0125 : 0.0046) * sm01((a - 0.35) / 0.5) + kidUp) - 0.0012 * sm01((a - 0.85) / 0.15) - E.back;
         let seam = (softRest ? 0.0125 : ek === "n" ? 0.0050 : E.lift * 0.75) * t * t - (ek === "n" ? 0.0015 * gss(a, 0.25) : 0);
         if (up) seam += E.sn * Math.exp(-((t - 0.3) / 0.32) * ((t - 0.3) / 0.32));
         // cupid's bow: a dip at the middle of the upper border, peaks either side
@@ -3077,7 +3079,7 @@
 
   // where hanging hair must stay behind the yoke/torso: tuned so the head can
   // tilt back 0.3 rad (animChar's "look up") without the hair entering the back
-  function hairBackZ(y) { return -0.296 + 0.25 * Math.min(0, y - 0.05); }
+  function hairBackZ(y) { return -0.318 + 0.25 * Math.min(0, y - 0.05); }
 
   /* SEAT a point on the head: above the skull's middle it goes out RADIALLY
      from the skull centre to `off` over the skull + ears; below, it HANGS —
@@ -3362,9 +3364,9 @@
              and the back is a curtain to the shoulder blades in a soft U whose
              ends are still hair, not points. */
           for (const sg of [-1, 1]) {
-            lk([[aP + sg * 0.24, 0.580], [sg * 0.78, 0.530], [sg * 1.06, 0.430], [sg * 1.20, 0.320], [sg * 1.27, 0.200], [sg * 1.25, 0.075], [sg * 1.17, -0.020]],
+            lk([[aP + sg * 0.24, 0.580], [sg * 0.78, 0.530], [sg * 1.06, 0.430], [sg * 1.20, 0.320], [sg * 1.27, 0.200], [sg * 1.25, 0.090], [sg * 1.17, 0.015]],
                { n: 11, w: 0.150, t: 0.046, tap: 0.70, off: rise(0.036), flick: 0.012, wave: 0.012, ph: sg, wTip: 0.34 });
-            lk([[aP + sg * 0.55, 0.585], [sg * 1.10, 0.530], [sg * 1.36, 0.430], [sg * 1.47, 0.315], [sg * 1.52, 0.190], [sg * 1.52, 0.050], [sg * 1.46, -0.055]],
+            lk([[aP + sg * 0.55, 0.585], [sg * 1.10, 0.530], [sg * 1.36, 0.430], [sg * 1.47, 0.315], [sg * 1.52, 0.190], [sg * 1.52, 0.070], [sg * 1.46, -0.010]],
                { n: 11, w: 0.185, t: 0.052, tap: 0.72, off: rise(0.040), flick: 0.014, wave: 0.013, ph: sg * 2.1, wTip: 0.36 });
             lk([[sg * 1.05, 0.575], [sg * 1.46, 0.525], [sg * 1.70, 0.430], [sg * 1.82, 0.310], [sg * 1.90, 0.150], [sg * 2.02, -0.030], [sg * 2.12, -0.165]],
                { n: 11, w: 0.195, t: 0.054, tap: 0.74, off: rise(0.044), back: true, flick: 0.012, wave: 0.014, ph: sg * 3.2, wTip: 0.36 });
@@ -4039,7 +4041,9 @@
      frame the old boxes were placed in), derived from the profile — nothing
      here is an adult-male literal except the relative section shape. */
   function torsoSpec(P, form, elder, headZ) {
-    const key = P.key + "|" + form + "|" + elder + "|" + (headZ || 0).toFixed(3);
+    // (the sex is its own word here: twelve to seventeen share ONE head form,
+    //  and a boy must never be handed the girl's body built before him)
+    const key = P.key + "|" + form + (P.fem ? "f" : "m") + "|" + elder + "|" + (headZ || 0).toFixed(3);
     let S = TORSO_SPECS[key];
     if (S) return S;
     const hipY = P.legUp + P.legLo, base = hipY - 0.005;
@@ -4247,7 +4251,13 @@
       // the front only BELOW the collarbone notch: above it the throat must show
       if (r.y > neckBot - 0.05 && r.y <= yNotch + 1e-6) r.zf = Math.max(r.zf, needFront - r.zc);
     }
-    const at = ringTable(rows);
+    /* TWO READINGS OF ONE BODY. `full` is the skin's own table: its top rows run
+       OUT over the arm to the point of the shoulder (THE SHOULDER IS ONE BODY).
+       `at` is the TRUNK, for everything fitted round it (a jacket's shell, a
+       vest, a belt kit, a harness): the same, but never wider at the shoulder
+       than the trunk is, since what is out there turns with the arm. */
+    const full = ringTable(rows), trunkA = AX - 0.40 * R;
+    const at = function (y) { const r = full(y); if (y > shoulderY - 1.2 * R && r.a > trunkA) r.a = trunkA; return r; };
     const waistH = P.waistShare > 0 ? P.waistShare * P.torsoH : 0;
     const gluteW = (1 + (adultF ? 1.98 : 1.08) * fem) * (ph.soft ? 1.06 : ph.lw < 0.95 ? 0.86 : 1) * (0.5 + 0.5 * kidK);
     const gluteDomeY = function (y, ax) {
@@ -4284,7 +4294,7 @@
     S = TORSO_SPECS[key] = {
       key, P, vs, base, hipY, neckY, shoulderY, pivotY, yN, tf, tb, sp, W, D, R, AX,
       nRx, nRz, nZc, pTop, pBot, hipOut, pw, pd, pk, at, pel,
-      pelTf: 0, pelTb: 0, thighF, thighOut,
+      full, pelTf: 0, pelTb: 0, thighF, thighOut,
       pelYs: [hipY - 0.094 * pk, hipY - 0.074 * pk, hipY - 0.044 * pk, hipY - 0.012 * pk, hipY + 0.024 * pk, hipY + 0.068 * pk, hipY + 0.110 * pk],
       yBot: kY(-0.05), yTop: yN, chestBot: base + waistH, waistH,
       // shape weights (features), by sex, physique and age
@@ -4563,7 +4573,7 @@
     const R = S.R, v = S.vs, c = g * v;
     // (out: the arm is 0.86 R across since the anatomy pass, R deep: a sleeve
     // head cut to R across stood a centimetre into the ribs on a seated body)
-    return { out: 0.94 * R + 0.005 * v + c, up: 0.81 * R + 0.008 * v + c, dz: R + 0.005 * v + c, down: R + 0.005 * v + c };
+    return { out: 0.955 * R + 0.005 * v + c, up: 0.955 * R + 0.007 * v + c, dz: R + 0.005 * v + c, down: R + 0.005 * v + c };
   }
   // the shape's level set (1 on the surface; homogeneous of degree 2, so a
   // point p projects onto the surface along its ray as p / sqrt(F))
@@ -4601,7 +4611,8 @@
   function jacketTop(S) {
     const yTop = S.shoulderY + shAxes(S, PAD_GROW).up, room = Math.max(0, S.pivotY - yTop - 0.006 * S.vs);
     const collar = Math.min(0.02 * S.vs, Math.max(0.008 * S.vs, 0.4 * room));
-    return { rise: Math.max(0, Math.min(ROOF_RISE * S.vs, room - collar)), collar };
+    // (at least up to the neck's own root: the trapezius is under this roof)
+    return { rise: Math.max(0, Math.min(Math.max(ROOF_RISE * S.vs, S.yN + 0.010 * S.vs - yTop), room - collar)), collar };
   }
   function jacketShoulderRings(S, ringAt, far) {
     const A = shAxes(S, PAD_GROW), yP = S.shoulderY, yTop = yP + A.up;
@@ -4830,7 +4841,7 @@ const r = [mk(S.yN + 0.022 * S.vs, 0, 0.95, 1), mk(S.yN + 0.006 * S.vs, 0.005 * 
     const drapeK = part === "jacket" ? (S.P.fem ? 0.90 : 0.96) : 0;
     const armIn = part === "jacket" ? jacketArmIn(S) : null;
     const ringAt = function (y) {
-      const r = S.at(y);
+      const r = part === "chest" ? S.full(y) : S.at(y);
       r.tf = S.tf; r.tb = S.tb; r.k = (y - S.base) / S.sp;
       if (shell && y < S.pTop + 0.03) {                         // never inside the pelvis (nor, a jacket, its seat)
         const p = S.pel(Math.max(S.pBot, Math.min(y, S.pTop)));
@@ -5512,7 +5523,7 @@ const r = [mk(S.yN + 0.022 * S.vs, 0, 0.95, 1), mk(S.yN + 0.006 * S.vs, 0.005 * 
   // The body's FRONT (side > 0) or BACK (side < 0) surface z at body-local
   // (x, y) — where a badge, a tie or a strap should sit.
   function torsoSurfaceZ(S, x, y, side) {
-    const R = S.at(y);
+    const R = S.full(y);
     return chestZ(S, R, Math.min(Math.abs(x), 0.999 * R.a), y, side < 0 ? -1 : 1);
   }
   /* CBZ.humanShellSpec(rig, kind, opts) — a garment/armour SHELL that follows

@@ -275,6 +275,7 @@ function sdfGrid(g) {
   g.computeBoundingBox();
   const bb = g.boundingBox, x0 = bb.min.x - GRID_PAD, y0 = bb.min.y - GRID_PAD, z0 = bb.min.z - GRID_PAD;
   const nx = Math.ceil((bb.max.x - bb.min.x + 2 * GRID_PAD) / GRID_H) + 1, ny = Math.ceil((bb.max.y - bb.min.y + 2 * GRID_PAD) / GRID_H) + 1, nz = Math.ceil((bb.max.z - bb.min.z + 2 * GRID_PAD) / GRID_H) + 1;
+  const closed = !!(g.userData && g.userData.torso && g.userData.torso.part === "chest");
   // bucket the triangles
   const bx = Math.ceil(nx * GRID_H / GRID_B) + 1, by = Math.ceil(ny * GRID_H / GRID_B) + 1, bz = Math.ceil(nz * GRID_H / GRID_B) + 1;
   const buckets = new Map();
@@ -303,8 +304,21 @@ function sdfGrid(g) {
     }
     const id = (i * ny + j) * nz + k;
     if (bo >= 0 && best <= GRID_B * GRID_B) {
-      closestOnTri(px, py, pz, t, bo, _c);
-      const s = (px - _c[0]) * t[bo + 9] + (py - _c[1]) * t[bo + 10] + (pz - _c[2]) * t[bo + 11];
+      // THE SIGN AT A SHARP EDGE (the rim of an armhole) is a tie: the point is
+      // as near to both faces that meet there, and one of them it is nearly
+      // edge-on to. The face it stands squarest to is the one that knows.
+      let s = 0;
+      const lim = closed ? (Math.sqrt(best) + 0.0008) ** 2 : best + 1e-12;      // (an open band, the collar, has no other face to ask)
+      for (let a = ci - 1; a <= ci + 1; a++) for (let b = cj - 1; b <= cj + 1; b++) for (let c = ck - 1; c <= ck + 1; c++) {
+        const L = buckets.get((a * by + b) * bz + c); if (!L) continue;
+        for (const o of L) {
+          closestOnTri(px, py, pz, t, o, _c);
+          const dx = px - _c[0], dy = py - _c[1], dz = pz - _c[2];
+          if (dx * dx + dy * dy + dz * dz > lim) continue;
+          const q = dx * t[o + 9] + dy * t[o + 10] + dz * t[o + 11];
+          if (Math.abs(q) > Math.abs(s)) s = q;
+        }
+      }
       D[id] = Math.sqrt(best) * (s < 0 ? -1 : 1); known[id] = 1;
     }
   }
