@@ -1943,16 +1943,64 @@
      `pendingAir` is armed by the PILOT placement below and drained by the
      origins tick. It gives up after PENDING_AIR_SEC and leaves the player on
      the ground with a feed line rather than hanging forever on a world that
-     built no aircraft at all (a minimal/headless city). */
+     built no aircraft at all (a minimal/headless city).
+
+     WHERE THE FLIGHT BEGINS. Gang City lifts the airframe straight up off the
+     stand it was parked on and points it at downtown. A map may declare its
+     own air start instead, CBZ.CITY.airStart = {x, z, heading} (Frontier's is
+     in src/frontier/world.js), and then every pick begins there.
+
+     A MAP WITH NO STAND FOR IT. Gang City parks every airframe the picker
+     names: Halloran's airliners and business jets, Fort Brandt's fleet, the
+     B-2 on its pad. A map with its own air start parks only what it raised
+     (Frontier: Fort Brandt and the B-2 pad, no airport). An airframe with no
+     stand on the map is built at the air start by the one spawner the hangars
+     and deliveries use (militaryvehicles.js CBZ.citySpawnMilitaryUnit), which
+     registers it like any parked machine, and it flies from that record. */
   const PENDING_AIR_SEC = 6;
   const PENDING_FLEET_SEC = 18;      // fetching & building the chosen base/fleet airframe
   let pendingAir = null;
 
+  function airStart() {
+    const s = CBZ.CITY && CBZ.CITY.airStart;
+    return s && Number.isFinite(s.x) && Number.isFinite(s.z) ? s : null;
+  }
   function normAirName(s) {
     return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
   }
   function isMilitaryAirPick(name) {
     return /b-?2|spirit|f-?35|b-?52|ah-?64|uh-?60|a400|apache|black\s*hawk/i.test(String(name || ""));
+  }
+  // does this map park the chosen airframe where a loader will bring it from?
+  function mapParksAirPick(name) {
+    if (!airStart()) return true;
+    return isMilitaryAirPick(name) && !!CBZ._militaryBase;
+  }
+  // What the catalog builds for a picker name. The military names are the
+  // unit manifest's ("AH-64 Apache" is ah64_apache; strategic.js's "B-2
+  // SPIRIT" is b2_spirit), matched against the unit ids city/unitmodels.js
+  // builds. The civil ones are city/airframes.js types.
+  function airBuildSpec(name) {
+    if (isMilitaryAirPick(name)) {
+      const M = CBZ.milModels, ids = ["b2_spirit"], n = normAirName(name);
+      if (M && M.unitOf) Object.keys(M).forEach(function (k) { const id = M.unitOf(k); if (id) ids.push(id); });
+      for (let i = 0; i < ids.length; i++) if (normAirName(ids[i]) === n) return { unitId: ids[i] };
+      return null;
+    }
+    const s = String(name || "").toLowerCase();
+    const type = /widebody/.test(s) ? "widebody" : /airliner/.test(s) ? "narrowbody"
+      : /private|business/.test(s) ? "bizjet" : /turboprop/.test(s) ? "turboprop"
+      : /executive|vip/.test(s) ? "vip" : /heli/.test(s) ? "heli" : null;
+    return type ? { civilAirframe: type } : null;
+  }
+  function buildAirPick(name, at) {
+    const spec = airBuildSpec(name);
+    if (!spec || !at || !CBZ.citySpawnMilitaryUnit) return null;
+    try {
+      // a unit whose file is not on the page yet registers when it lands
+      return CBZ.citySpawnMilitaryUnit(spec.unitId || spec.civilAirframe, at.x, at.z, at.heading || 0,
+        { hot: true, name: name, civilAirframe: spec.civilAirframe || null });
+    } catch (e) { return null; }
   }
   function findAvailableAirRec(wantLc) {
     const recs = CBZ.cityMilitaryVehicles || [];
@@ -1988,7 +2036,13 @@
       }
     }
     if (isMil) {
-      if (CBZ.fortBrandtFleet) { try { CBZ.fortBrandtFleet.ensure(); } catch (e) {} }
+      // airOnly: the air response's own request, made from wherever the
+      // player stands. A plain ensure() parks nothing while the player is
+      // over 2.4 km from the wire (FORT_FLEET_FAR_WAITS), and the downtown
+      // spawn the pilot waits on (Gang City's or Juniper) is 3.2 km away, so
+      // the chosen jet never stood and the start fell back after 18 s. The
+      // aircraft park first; the ground hulls keep waiting.
+      if (CBZ.fortBrandtFleet) { try { CBZ.fortBrandtFleet.ensure({ airOnly: true }); } catch (e) {} }
       if (/b-?2|spirit/i.test(want)) {
         if (CBZ.milModels && CBZ.milModels.load && !(CBZ.milModels.has && CBZ.milModels.has("b2_spirit"))) {
           try { CBZ.milModels.load(["b2_spirit"]); } catch (e) {}
@@ -2003,9 +2057,18 @@
     const comp = pendingAir.comp;
     const want = CBZ.cityOriginPlane && CBZ.cityOriginPlane();
     const wantLc = want ? String(want).toLowerCase() : null;
-    if (want) ensureAirPickLoaded(want);
+    const start = airStart();
+    const parked = !want || mapParksAirPick(want);
+    if (want && parked) ensureAirPickLoaded(want);
 
-    const found = findAvailableAirRec(wantLc);
+    let found = findAvailableAirRec(wantLc);
+    // no stand for it on this map: build it where the flight begins, once (a
+    // civil airframe stands at once, a unit when its file lands)
+    if (!found.exact && !parked && !pendingAir.built) {
+      pendingAir.built = true;
+      buildAirPick(want, start);
+      found = findAvailableAirRec(wantLc);
+    }
     let rec = found.exact;
     // NEVER immediately substitute a random plane (e.g. Airport Airliner) when
     // the player explicitly chose a jet in the main menu! Wait up to
@@ -2021,9 +2084,13 @@
     if (!rec || !rec.pos || rec.destroyed || rec.taken) return false;
     // Heading: aim at the city, so the opening shot is the skyline coming at
     // you rather than empty ocean. The arena's own spawn IS the city centre.
-    const A = arena();
-    const tx = (A && A.spawn) ? A.spawn.x : 0, tz = (A && A.spawn) ? A.spawn.z : 0;
-    const hdg = Math.atan2(tx - rec.pos.x, tz - rec.pos.z);
+    // A declared air start carries its own place and heading.
+    let hdg = start ? (start.heading || 0) : 0;
+    if (!start) {
+      const A = arena();
+      const tx = (A && A.spawn) ? A.spawn.x : 0, tz = (A && A.spawn) ? A.spawn.z : 0;
+      hdg = Math.atan2(tx - rec.pos.x, tz - rec.pos.z);
+    }
     const craft = CBZ.cityAirborneStart(rec, {
       // b2code.html opens at 1,750 m doing 232 m/s. We keep the altitude — it
       // is what makes the opening read — and pull the speed back to something
@@ -2031,6 +2098,8 @@
       alt: rec.kind === "heli" ? 420 : 1750,
       speed: rec.kind === "heli" ? 22 : 150,
       heading: hdg,
+      x: start ? start.x : null,
+      z: start ? start.z : null,
     });
     if (!craft) return false;
     pendingAir = null;
@@ -2431,7 +2500,10 @@
       }
 
       applyLog.push({ branch: "play", selected: selected, picked: picked });
-      if (CBZ.frontier) {
+      // FRONTIER'S OWN START: a new life in Juniper, for every story except
+      // the Pilot, whose opening needs only sky and an airframe and so plays
+      // exactly as it does in Gang City (src/frontier/life.js offers the two).
+      if (CBZ.frontier && selected !== "pilot") {
         const s = CBZ.city.arena.spawn;
         CBZ.player.pos.set(s.x,0.19,s.z);
         CBZ.player.vy=0; CBZ.player.grounded=true;

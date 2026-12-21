@@ -1,15 +1,20 @@
 (function(C){
   "use strict";
   const F=C.frontier;if(!F)return;
-  // Start a single persistent life in Juniper. The city prologues require
+  // Two stories run here. The Executive's card is the Juniper start (Frontier
+  // saves are stamped "exec", so the id stays); the Pilot is Gang City's own
+  // airborne opening with its full aircraft list. The other prologues require
   // landmarks (the Apex, airport or cruise ship) that do not exist here.
   C.CONFIG.CITY_HITMAN_CAMPAIGN=false;
   const title=document.querySelector("#title .mode-city-only");
   if(title){
     title.querySelector(".hub-kicker").textContent="SIXTEEN TOWNS    /    ONE LIFE";
     title.querySelector(".logo").innerHTML='FRONT<span class="z">IER</span>';
-    title.querySelector(".sub").textContent="Start in Juniper. Buy land in your phone's Zillow, build at the lot's survey sign, and ask a mayor to rename the town.";
-    for(const el of title.querySelectorAll(".origin-label,#originSelect,#originPlaneWrap,#originBoatWrap"))el.style.setProperty("display","none","important");
+    title.querySelector(".sub").textContent="Settle in Juniper or start in the air as a pilot. Buy land in your phone's Zillow, build at the lot's survey sign, and ask a mayor to rename the town.";
+    for(const b of title.querySelectorAll("#originSelect .origin-btn")){
+      if(b.dataset.origin==="exec")b.querySelector("b").textContent="The Settler";
+      else if(b.dataset.origin!=="pilot")b.style.setProperty("display","none","important");
+    }
   }
   const survey=[
     ["Juniper East",236,-659,900,0],["Willow Corner",-241,-741,1800,1],["North Gate",42,-956,2300,2],

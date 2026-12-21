@@ -15,7 +15,9 @@
     const i=floor(x), j=floor(z), t=smooth(x-i);
     return mix(mix(seed(i,j),seed(i+1,j),t),mix(seed(i,j+1),seed(i+1,j+1),t),smooth(z-j));
   }
-  Object.assign(C.CITY,{peds:level>=2?42:0,traffic:level>=2?16:0,playerSpawn:null});
+  // The Pilot's flight begins south of Rivergate, nose north up the main road
+  // toward Juniper and the Frostback Range (city/origins.js tryAirborne).
+  Object.assign(C.CITY,{peds:level>=2?42:0,traffic:level>=2?16:0,playerSpawn:null,airStart:{x:0,z:1200,heading:Math.PI}});
   C.CONFIG.FACADE_KIT_CITY=false;
   F.places=[
     ["Juniper",0,-700,null],["Salt Flats",2400,-700,"foundry"],
