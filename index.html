@@ -23,11 +23,11 @@
 
 <!-- styles, split by concern -->
 <link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/hud.css?v=btn1121+nukerocket1213+trunkped1214+fix1214">
+<link rel="stylesheet" href="css/hud.css?v=btn1121+nukerocket1213+trunkped1214+fix1214+front1221">
 <link rel="stylesheet" href="css/survival_hud.css?v=pace1015">
 <link rel="stylesheet" href="css/screens.css?v=noobj1022">
 <link rel="stylesheet" href="css/shark_title.css?v=noobj1022">
-<link rel="stylesheet" href="css/mobile.css?v=nopanel1122">
+<link rel="stylesheet" href="css/mobile.css?v=nopanel1122+front1221">
 <link rel="stylesheet" href="css/inventory.css?v=haskbd1014">
 <link rel="stylesheet" href="css/city.css?v=nopanel1122">
 <link rel="stylesheet" href="css/campaign.css?v=c1122">
@@ -458,14 +458,14 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/drawcheck.js?v=pf0930a"></script>
 <script src="src/core/bakecache.js?v=beach1020-ph7b-ph8-pop1+airhz1220"></script>
 <script src="src/core/rectgrid.js?v=phonefit1"></script>
-<script src="src/core/slice.js?v=wm2a+bld1122g+bld1123a+lo1123"></script>
+<script src="src/core/slice.js?v=wm2a+bld1122g+bld1123a+lo1123+front1221"></script>
 <!-- WHAT THE CAMERA CAN SEE: the one fog/horizon + full-detail rule every spawner,
      the streamer, farcull and the scatter hand-overs read (CBZ.sight()). -->
 <script src="src/core/sight.js?v=iphone1201b+airhz1220"></script>
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=r187a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=ph1122b+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j+mem1220k+mem1220l+mem1220m"></script>
+<script src="src/core/citystream.js?v=ph1122b+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j+mem1220k+mem1220l+mem1220m+front1221"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -1080,11 +1080,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/escapeend.js?v=end1"></script>
 <script src="src/systems/runstats.js?v=end1"></script>
 <script src="src/systems/touch.js?v=tapD1122+trunkped1214+fix1214"></script>
-<script src="src/systems/touch_vehicle.js?v=islesmem1029+nukerocket1213"></script>
+<script src="src/systems/touch_vehicle.js?v=islesmem1029+nukerocket1213+front1221"></script>
 <!-- THE WAY OUT of any seat (car, boat, cockpit, armor, saddle, chair, bed):
      CBZ.seatState/seatExit, the key pinned on the door, the one touch EXIT. -->
 <!-- where a floating touch button may go (the verb column, the way out): pure rect math -->
-<script src="src/systems/touch_layout.js?v=islesmem1029"></script>
+<script src="src/systems/touch_layout.js?v=islesmem1029+front1221"></script>
 <script src="src/systems/seat_exit.js?v=pres1028"></script>
 <!-- Xbox / gamepad support (GTA-style scheme). Loads before loop.js so its
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
@@ -1355,7 +1355,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/roofloot.js?v=cd0929+roof1206"></script>
 <script src="src/city/beach.js?v=plan1122+l3d1205+grass1206+beach1207+gnd1209+mem1220c"></script>
 <script src="src/city/quayside.js?v=shore1205+sw3+gnd1209"></script>
-<script src="src/city/expansion.js?v=ground1001+bld1122a+bld1122f+safe1203+shore1205+l3d2veh+grass1206+annexjob1220"></script>
+<script src="src/city/expansion.js?v=ground1001+bld1122a+bld1122f+safe1203+shore1205+l3d2veh+grass1206+annexjob1220+front1221"></script>
 <!-- 4d-2. ARCHIPELAGO — worldmap registry + 3 islands + 4 biomes (worldmap.js
      MUST precede every island/biome; world.js runs them via CBZ.cityWorldGeo) -->
 <script src="src/city/worldmap.js?v=plan1122-ph2+city1213&frontier1220"></script>
@@ -1489,11 +1489,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/army.js?v=inf1028f"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=warm1220"></script>
-<script src="src/city/island_military.js?v=wm2a+bld1122b+pr3+pr4+sites3+fences1213+impact1220+step1220+mem1220c+mem1220i+mem1220j+mem1220l"></script>
-<script src="src/city/biome_desert.js?v=plan1122-ph2+safe1203+l3d1205+nat1206+nat3+gnd1209"></script>
+<script src="src/city/island_military.js?v=wm2a+bld1122b+pr3+pr4+sites3+fences1213+impact1220+step1220+mem1220c+mem1220i+mem1220j+mem1220l+front1221"></script>
+<script src="src/city/biome_desert.js?v=plan1122-ph2+safe1203+l3d1205+nat1206+nat3+gnd1209+front1221"></script>
 <script src="src/city/biome_forest.js?v=c1122+bld1122a+nat1206+mem1220e"></script>
 <script src="src/city/biome_farmland.js?v=plan1122+bld1122a+l3d1205+l3d2veh+nat3"></script>
-<script src="src/city/biome_snow.js?v=plan1122+bld1122a-ph5+l3d1205+nat3+farmtn3+gnd1209"></script>
+<script src="src/city/biome_snow.js?v=plan1122+bld1122a-ph5+l3d1205+nat3+farmtn3+gnd1209+front1221"></script>
 <script src="src/city/snowboard.js?v=c1122"></script>
 <!-- STRATEGIC LAYER part 1 — hardened bunkers (Fort Brandt command shelter
      w/ the nuclear vault + mountain/desert finds). Landmass order 40: after
@@ -1586,7 +1586,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/bedcover.js?v=cover1209"></script>
 <script src="src/city/adboard.js?v=cd0929"></script>
 <script src="src/city/wallads.js?v=dts3"></script>
-<script src="src/city/mode.js?v=police2c+l3d3tw+fall1208+airhz1220+mem1220m"></script>
+<script src="src/city/mode.js?v=police2c+l3d3tw+fall1208+airhz1220+mem1220m+front1221"></script>
 <script src="src/city/economy.js?v=verbs1201+civ3"></script>
 <script src="src/city/clothes.js?v=glute1201+neck1213+armourhats1213"></script>
 <script src="src/city/outfits.js?v=look1123"></script>
@@ -1661,7 +1661,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/police.js?v=hostage1207+copcar1209+floors1209+copexit1213+helicrash1214+mem1220e2"></script>
 <script src="src/city/aircraftphysics.js?v=planes1009b"></script>
 <script src="src/city/aircraft.js?v=fx1102+nukerocket1213+helicrash1214+impact1220"></script>
-<script src="src/city/traffic.js?v=opensea1029+civ3+gangvans1208+aptflow1209+bagbody1210"></script>
+<script src="src/city/traffic.js?v=opensea1029+civ3+gangvans1208+aptflow1209+bagbody1210+front1221"></script>
 <script src="src/city/carparts.js?v=mtrunk1trunk1"></script>
 <script src="src/city/carbody.js?v=memleak1029+glass1213"></script>
 <script src="src/city/carwheels.js?v=cars2-ph6"></script>
@@ -1687,11 +1687,11 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=iphone1201b+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l"></script>
-<script src="src/city/carinstances.js?v=stick187+nat3"></script>
+<script src="src/city/vehicles.js?v=iphone1201b+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221"></script>
+<script src="src/city/carinstances.js?v=stick187+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=fx1029"></script>
-<script src="src/city/playeraircraft.js?v=islesmem1029+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i"></script>
+<script src="src/city/playeraircraft.js?v=islesmem1029+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
      spec generator derives ~40 numbers from what already exists, taking the
      eye point from geometry the artists already placed (the modelled captain's
@@ -1879,7 +1879,7 @@ document.body.appendChild(b);}}catch(e){}})();
      read for any instrument cluster. After interactions.js — it registers the
      forecourt zone at parse time; after vehicles.js, whose throttle gate calls
      CBZ.fuelStarved(). Revert with ?cfg_VEH_FUEL=0. -->
-<script src="src/city/fuel.js?v=layout2b"></script>
+<script src="src/city/fuel.js?v=layout2b+front1221"></script>
 <!-- ROAD RULES. Answers "what road am I on" off city.roads — the record every
      road builder in the game already pushes — and turns it into a real posted
      speed limit, plus the enforcement that makes the limit mean something
@@ -1895,8 +1895,8 @@ document.body.appendChild(b);}}catch(e){}})();
      read as a broken aircraft. One registry, declared next to the key tests that
      consume them; pops once per context and stays until dismissed; [?] reopens.
      Revert with ?cfg_CONTROLS_CARD=0. -->
-<script src="src/systems/controls.js?v=c1122"></script>
-<script src="src/city/roadrules.js?v=nearpick1122+pr4"></script>
+<script src="src/systems/controls.js?v=c1122+front1221"></script>
+<script src="src/city/roadrules.js?v=nearpick1122+pr4+front1221"></script>
 <!-- AIRSIDE GROUND TRAFFIC (owner: "cars spawning randomly inside airport near
      runway — it's dumb"). Two halves of one fix. roadrules.js now CLOSES the
      airfield to ambient city traffic; this file gives the airfield the traffic
@@ -1971,7 +1971,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/camera.js?v=deathcam1009"></script>
 <script src="src/city/ragdoll.js?v=winfall1203+corpse1213+mem1220e"></script>
 <script src="src/city/carstrike.js?v=protest1022"></script>
-<script src="src/city/zillow.js?v=nopanel1122+civ3+aptflow1209+bagbody1210+city1213&frontier1220"></script>
+<script src="src/city/zillow.js?v=nopanel1122+civ3+aptflow1209+bagbody1210+city1213&frontier1220+front1221"></script>
 <!-- why-chain storefronts (walk-in, contextual prompts; loaded after their econ/clothes/zillow deps, before core/loop.js + main.js) -->
 <script src="src/city/bank.js?v=plan1205+phone3+regbag1208+glass1210+cash1210+aptflow1209+bagbody1210+glass1213+mem1220c"></script>
 <!-- WHAT A BANK IS FURNISHED WITH (city/bank_fitout.js, CBZ.bankKit): queue posts
@@ -2096,7 +2096,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/housing.js?v=winhole1014"></script>
 <script src="src/city/citytemplates.js?v=pres0929b"></script>
 <script src="src/city/railstock.js?v=l3d2veh+sites3"></script>
-<script src="src/city/minicities.js?v=wm2a+bld1122f+bld1122g+l3d2veh+l3d3tp"></script>
+<script src="src/city/minicities.js?v=wm2a+bld1122f+bld1122g+l3d2veh+l3d3tp+front1221"></script>
 <!-- REAL CITIES AT REAL SCALE (owner: "realistically large ... not just one mass of tall buildings"):
      metroplan.js is the pure urban planner (land value -> zoning -> arterials -> blocks -> parcels),
      metro_fabric.js draws its buildings, metro_ground.js its streets and ground, metro.js places the
@@ -2116,7 +2116,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/shipping.js?v=l3d2veh+sites3"></script>
 <script src="src/city/metro_fabric.js?v=promote1020+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=r187c+grass1206+gnd1209"></script>
-<script src="src/city/metro.js?v=iphone1201b+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l"></script>
+<script src="src/city/metro.js?v=iphone1201b+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
 <script src="src/city/metro_structs.js?v=wreal0929+l3d2veh+l3d3m"></script>
@@ -2225,8 +2225,8 @@ document.body.appendChild(b);}}catch(e){}})();
      people running real verbs, Holler is the social feed where a post is the
      act); phone.js draws it in 3D on a canvas screen and routes taps onto
      the glass. Also the city's one text sink (CBZ.cityPhoneNotify). -->
-<script src="src/city/phone_apps.js?v=iphone1201+aptflow1209+bagbody1210+assist1212+city1213"></script>
-<script src="src/city/phone.js?v=iphone1201+assist1212+city1213"></script>
+<script src="src/city/phone_apps.js?v=iphone1201+aptflow1209+bagbody1210+assist1212+city1213+front1221"></script>
+<script src="src/city/phone.js?v=iphone1201+assist1212+city1213+front1221"></script>
 <!-- YOUR ASSISTANT (city/assistant.js): the Assistant contact brings a car you
      own to the kerb near you (a real person drives it in on the road network,
      gets out, walks off) or your helicopter to the nearest pad (a pilot flies
@@ -2250,7 +2250,7 @@ document.body.appendChild(b);}}catch(e){}})();
      worldstate.js, wanted.js, outfits.js, combat.js, police.js, death.js,
      bank.js, housing.js, minicities.js, citytemplates.js and club.js — all
      already loaded above — so it goes last in the city block. -->
-<script src="src/city/origins.js?v=nopanel1122&frontier1220"></script>
+<script src="src/city/origins.js?v=nopanel1122&frontier1220+front1221"></script>
 <!-- The one hitman pipe + the motel room HQ (wall of marks, gear case, the
      tiered ladder of marks) — activities' Crime doors and the campaign's
      merged opening both route through it. -->
@@ -2318,7 +2318,7 @@ document.body.appendChild(b);}}catch(e){}})();
      for over 1.5 s at a time. The window is 320 m around the player (peds stop
      drawing at 95 m), marked across frames so a rebuild is never a hitch. -->
 <script src="src/city/pednav.js?v=nav2h"></script>
-<script src="src/systems/fullmap.js?v=iphone1201c+civ3+aptflow1209+bagbody1210+nukerocket1213"></script>
+<script src="src/systems/fullmap.js?v=iphone1201c+civ3+aptflow1209+bagbody1210+nukerocket1213+front1221"></script>
 
 <!-- cinematic death gore — shared by both games; loads before loop.js so its
      always-updater is in the sort -->
@@ -2546,7 +2546,7 @@ document.body.appendChild(b);}}catch(e){}})();
      this keeps the "assets define before buildTown reads them" contract
      honest for any future eager caller. -->
 <script src="src/city/villagekit.js?v=fac1009+bld1122g"></script>
-<script src="src/city/countries.js?v=c1122+bld1122f+bld1122g+bld1123a"></script>
+<script src="src/city/countries.js?v=c1122+bld1122f+bld1122g+bld1123a+front1221"></script>
 <!-- LOWPORT'S HARBOUR (city/lowport_harbour.js): the quay, slipway, jetties and moored boats, fish market and chandlery on the coast east of Lowport, its Harbour Road off the town's main street (landmass order 36; built from kingsport_docks.js's harbour kit). -->
 <script src="src/city/lowport_harbour.js?v=bld1123a+lo1123+l3d3tp+gnd1209"></script>
 <!-- WHOSE GROUND IS THIS (city/borders.js): every point to one country, derived from the claims the world already makes; CBZ.countryAt / CBZ.countryList / CBZ.countryBorders for the map, the radar and every rule that cares. -->
@@ -2981,9 +2981,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/fxwarm.js?v=warm1220+mem1220d+mem1220e+mem1220j"></script>
 <script src="src/city/cctv.js?v=r187d+mem1220l"></script>
 <script src="src/core/loop.js?v=warm1220+hd1220+mem1220i+mem1220j"></script>
-<script src="src/frontier/world.js?v=f1&frontier1220"></script>
+<script src="src/frontier/world.js?v=f1&frontier1220+front1221"></script>
 <script src="src/frontier/places.js?v=f1&frontier1220"></script>
-<script src="src/frontier/life.js?v=f1&frontier1220"></script>
+<script src="src/frontier/life.js?v=f1&frontier1220+front1221"></script>
 <script src="src/main.js?v=sharkmode1"></script>
 </body>
 </html>
