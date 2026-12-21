@@ -40,7 +40,8 @@
    2. THE UNIFORM MUST BE AN ARRAY. r128 gives each built-in material its own
       uniforms via UniformsUtils.clone(), which calls .clone() on a Vector4 —
       so a shared Vector4 is COPIED per material and a write to it never lands
-      anywhere — but .slice() on an Array, whose ELEMENTS stay shared. So the
+      anywhere — but .slice() on an Array, whose ELEMENTS stay shared (r187:
+      only if they do not look like three objects, see `slots`). So the
       slots are an array of Vector4 written into every THREE.ShaderLib[*]
       .uniforms entry, and one write updates every material in the game.
       (UniformsLib is the wrong hook: ShaderLib merged it at module init, long
@@ -150,7 +151,15 @@
   const uProf = { value: [profTex] };
 
   const slots = [];
-  for (let i = 0; i < SLOTS; i++) slots.push(new THREE.Vector4(0, 0, 0, 0));
+  /* SHARED MEANS SHARED. r128's UniformsUtils.clone() sliced an array and kept
+     its elements; r187's looks inside, and clones every element that says it is
+     a three object. From the upgrade on, each ground material held its own dead
+     copy of these slots, all zeros, and no hole anywhere was ever cut: a
+     sinkhole was a ring of cracks round an intact road. An element that does
+     not call itself a Vector4 is sliced like any value, and still uploads (the
+     uploader only calls its toArray). The profile texture the same way. */
+  for (let i = 0; i < SLOTS; i++) { const v = new THREE.Vector4(0, 0, 0, 0); v.isVector4 = false; slots.push(v); }
+  profTex.isTexture = false;
   const uHoles = { value: slots };
 
   const state = { installed: false, why: "", libs: 0, filled: 0 };

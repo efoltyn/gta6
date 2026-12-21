@@ -3883,7 +3883,6 @@
   "src/systems/breach.js",
   "src/systems/airports.js",
   "src/world/forestlook.js",
-  "src/core/groundmask.js",
   "src/systems/bunkerspace.js",
   "src/systems/tunnels.js",
   "src/systems/digsite.js",
@@ -4102,8 +4101,6 @@
   "src/city/police.js",
   "src/city/aircraft.js",
   "src/city/traffic.js",
-  "src/systems/volfx.js",
-  "src/city/crashfx.js",
   "src/systems/skidmarks.js",
   "src/systems/dustfx.js",
   "src/city/playerair.js",
@@ -4495,6 +4492,9 @@
   "src/world/water_wake.js",
   "src/world/water_wakefield.js",
   "src/world/water_float.js",
-  "src/world/water_impact.js"
+  "src/world/water_impact.js",
+  "src/core/groundmask.js",
+  "src/systems/volfx.js",
+  "src/city/crashfx.js"
  ]
 }

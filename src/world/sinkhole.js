@@ -1281,19 +1281,20 @@
       for (let j = 0; j < P.length - 1; j++) {
         const a = P[j], b = P[j + 1];
         const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
-        const wa = L.w * (1 - 0.6 * j / P.length), wb = L.w * (1 - 0.6 * (j + 1) / P.length);
+        const wa = 2.1 * L.w * (1 - 0.6 * j / P.length), wb = 2.1 * L.w * (1 - 0.6 * (j + 1) / P.length);
         const ox = -dz / l, oz = dx / l;
         const ya = (S && S.at(a[0], a[1]) || { y: seq.gy }).y + 0.022, yb = (S && S.at(b[0], b[1]) || { y: seq.gy }).y + 0.022;
-        tris.push({ t: a[2], v: [a[0] + ox * wa, ya, a[1] + oz * wa, b[0] + ox * wb, yb, b[1] + oz * wb, b[0] - ox * wb, yb, b[1] - oz * wb] });
-        tris.push({ t: a[2], v: [a[0] + ox * wa, ya, a[1] + oz * wa, b[0] - ox * wb, yb, b[1] - oz * wb, a[0] - ox * wa, ya, a[1] - oz * wa] });
+        tris.push({ t: a[2], x: [1, 1, -1], v: [a[0] + ox * wa, ya, a[1] + oz * wa, b[0] + ox * wb, yb, b[1] + oz * wb, b[0] - ox * wb, yb, b[1] - oz * wb] });
+        tris.push({ t: a[2], x: [1, -1, -1], v: [a[0] + ox * wa, ya, a[1] + oz * wa, b[0] - ox * wb, yb, b[1] - oz * wb, a[0] - ox * wa, ya, a[1] - oz * wa] });
       }
     }
     tris.sort(function (p, q) { return p.t - q.t; });
     const pos = new Float32Array(tris.length * 9);
-    const births = new Float32Array(tris.length);
-    for (let i = 0; i < tris.length; i++) { pos.set(tris[i].v, i * 9); births[i] = tris[i].t; }
+    const births = new Float32Array(tris.length), across = new Float32Array(tris.length * 3);
+    for (let i = 0; i < tris.length; i++) { pos.set(tris[i].v, i * 9); across.set(tris[i].x, i * 3); births[i] = tris[i].t; }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    g.setAttribute("aX", new THREE.BufferAttribute(across, 1));
     g.computeVertexNormals();
     g.setDrawRange(0, 0);
     const m = new THREE.Mesh(g, crackMat);

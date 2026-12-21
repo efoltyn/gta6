@@ -136,7 +136,9 @@ const ROSTER = ONLY ? ROSTER_ALL.filter((id) => ONLY.includes(id)) : ROSTER_ALL;
 const report = { url: URL_REL, ok: false, fails: [], measures: {}, errors: [], census: {} };
 const fail = (m) => { report.fails.push(m); };
 
-const rig = await launch({ rafBudget: 1600 });
+// the Mac's own GPU where there is one: the storms are marched volumes, and
+// software GL takes minutes a frame over them (--gpu swiftshader to force it)
+const rig = await launch({ rafBudget: 1600, gpu: arg("--gpu", process.platform === "darwin" ? "real" : "") });
 try {
   const t0 = Date.now();
   await rig.open(URL_REL, `seed=${SEED}` + (BOTS ? `&surv_bots=${BOTS}` : ""));

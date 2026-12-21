@@ -1084,6 +1084,25 @@
         fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
       });
       crackMat.color.setRGB(0.12, 0.112, 0.105);
+      /* A BREAK, NOT A STRIPE. The ribbon was one flat dark strip with ruled
+         edges: black tape laid on the road. aX runs -1..1 across it: the
+         opening is a ragged dark thread that wanders, pinches and forks inside
+         the strip, with a grey worn lip crumbling away on each side of it. */
+      crackMat.onBeforeCompile = function (sh) {
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aX;\nvarying float vX;\nvarying vec2 vCp;")
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\n  vX = aX; vCp = (modelMatrix * vec4(position, 1.0)).xz;");
+        sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vX;\nvarying vec2 vCp;\n" +
+          "float ckH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\n" +
+          "float ckN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ckH(i), ckH(i + vec2(1.0, 0.0)), f.x), mix(ckH(i + vec2(0.0, 1.0)), ckH(i + vec2(1.0, 1.0)), f.x), f.y); }")
+          .replace("#include <color_fragment>", "#include <color_fragment>\n{\n" +
+            "  float wander = (ckN(vCp * 3.1) - 0.5) * 0.9 + (ckN(vCp * 9.0) - 0.5) * 0.45;\n" +
+            "  float x = abs(vX - wander), wide = 0.10 + 0.42 * ckN(vCp * 1.7 + 5.0);\n" +
+            "  float open = 1.0 - smoothstep(wide * 0.55, wide, x + (ckN(vCp * 26.0) - 0.5) * 0.16);\n" +
+            "  float lip = 1.0 - smoothstep(wide, wide + 0.38, x + (ckN(vCp * 14.0) - 0.5) * 0.30);\n" +
+            "  diffuseColor.rgb = mix(mix(vec3(1.0), vec3(0.62, 0.60, 0.57), lip * 0.6), diffuseColor.rgb * 0.55, open);\n" +
+            "}");
+      };
+      crackMat.customProgramCacheKey = function () { return "ground-crack"; };
       crackMat._shared = true;
     }
     return crackMat;
@@ -1296,23 +1315,25 @@
         }
         lines.push({ pts: pts, w: 0.035 + k * 0.01 });
       }
-      const CP = [];
+      const CP = [], CX = [];
       for (let l = 0; l < lines.length; l++) {
         const L = lines[l], Q = L.pts;
         for (let j = 0; j < Q.length - 1; j++) {
           const A = Q[j], Bq = Q[j + 1];
           const dx = Bq[0] - A[0], dz = Bq[1] - A[1], ln = Math.hypot(dx, dz) || 1;
-          const wa = L.w * (1 - 0.8 * j / Q.length), wb = L.w * (1 - 0.8 * (j + 1) / Q.length);
+          const wa = 2 * L.w * (1 - 0.8 * j / Q.length), wb = 2 * L.w * (1 - 0.8 * (j + 1) / Q.length);
           const ox = -dz / ln, oz = dx / ln;
           const ya = topYAt(h.x + A[0], h.z + A[1]) + 0.012;
           const yb = topYAt(h.x + Bq[0], h.z + Bq[1]) + 0.012;
           CP.push(A[0] + ox * wa, ya, A[1] + oz * wa, Bq[0] + ox * wb, yb, Bq[1] + oz * wb, Bq[0] - ox * wb, yb, Bq[1] - oz * wb);
           CP.push(A[0] + ox * wa, ya, A[1] + oz * wa, Bq[0] - ox * wb, yb, Bq[1] - oz * wb, A[0] - ox * wa, ya, A[1] - oz * wa);
+          CX.push(1, 1, -1, 1, -1, -1);
         }
       }
       if (CP.length) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute("position", new THREE.Float32BufferAttribute(CP, 3));
+        geo.setAttribute("aX", new THREE.Float32BufferAttribute(CX, 1));
         const cm = new THREE.Mesh(geo, rimCrackMat());
         cm.renderOrder = 3;
         g.add(cm);

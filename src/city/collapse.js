@@ -3474,7 +3474,7 @@
     if (!GP) return;
     const P = Math.min(2.2, Math.max(0.25, power * S.m.dust)), sP = Math.sqrt(P);
     if (nowT - (S._lastPallT || -99) < 0.45) {
-      GP.emit("dust", { x: x, y: y + 0.6, z: z, n: Math.round(2 + 3 * P), r: Math.min(R, 5) * 0.6, rUp: 0.3, vy: 1.4 * sP, vr: 3 * sP, life: 5, size: 1.1 * sP, grow: 5 * sP, color: dc, op: 0.5, drag: 0.8, buoy: 0.1 });
+      GP.emit("dust", { x: x, y: y + 0.6, z: z, n: Math.round(2 + 3 * P), r: Math.min(R, 5) * 0.6, rUp: 0.3, vy: 1.4 * sP, vr: 3 * sP, life: 6, size: 2 * sP, grow: 8 * sP, color: dc, op: 0.6, drag: 0.8, buoy: 0.1 });
       return;
     }
     S._lastPallT = nowT;
@@ -3482,10 +3482,10 @@
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.2832 + rnd() * 0.4, c = Math.cos(a), q = Math.sin(a), v = (5 + 4.5 * P) * (0.7 + rnd() * 0.6);
       GP.emit("dust", { x: x + c * r, y: y + 0.8, z: z + q * r, n: 3, r: 1.2 * sP, rUp: 0.5, vx: c * v, vz: q * v, vy: 0.5, vr: 1.6 * sP,
-        life: 9 + 4 * P, size: 1.6 * sP, grow: 8.5 * sP, color: dc, op: 0.8, drag: 0.42, buoy: 0.07, turb: 1.1 });
+        life: 9 + 4 * P, size: 2.6 * sP, grow: 12 * sP, color: dc, op: 0.8, drag: 0.42, buoy: 0.07, turb: 1.1 });
     }
     GP.emit("dust", { x: x, y: y + 1.5, z: z, n: Math.round(6 + 7 * P), r: r * 0.8, rUp: 0.6, vy: 3.2 * sP, vr: 2.2 * sP,
-      life: 12 + 4 * P, size: 2.2 * sP, grow: 11 * sP, color: dc, op: 0.75, drag: 0.5, buoy: 0.35, turb: 1.4 });
+      life: 12 + 4 * P, size: 3.4 * sP, grow: 15 * sP, color: dc, op: 0.75, drag: 0.5, buoy: 0.35, turb: 1.4 });
   }
 
   /* ---- what happens to a body after a step ---------------------------------- */
