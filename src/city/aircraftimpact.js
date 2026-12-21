@@ -410,6 +410,18 @@
     });
   }
   A.tracked = function () { return samples.size; };
+  /* A.spare(obj): this airframe's end was NOT a strike. playeraircraft.js
+     ditchCraft calls it for a slow, level ditching in the sea: no fireball,
+     the pilot thrown clear into the water and the hull left to sink. Without
+     it the safety net above found a destroyed player craft that no blast had
+     claimed and priced a crash from the tracked point 0.2 s later, and the
+     pilot swimming beside it died in an explosion (then an underwater blast)
+     that never happened. */
+  A.spare = function (obj) {
+    if (!obj) return;
+    markDone(obj);
+    samples.forEach(function (s) { if (s.obj === obj) s.handled = true; });
+  };
 
   /* ============================================================
      WHAT DID IT HIT?

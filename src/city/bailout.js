@@ -644,6 +644,10 @@
       c.pos.z += Math.cos(c.heading) * sp * dt;
       c.pos.y += Math.sin(G.pitch) * sp * dt;
       applyPose(c, G);
+      // a recovery too low to clear what is under it is an impact like any
+      // other: it used to have no floor at all, so a jet abandoned in a dive
+      // over the bay went down through the sea and climbed back out of it
+      if (c.pos.y - (c.belly || 1.2) <= gy + 0.4) { impact(c, gy); return false; }
       return G.t < 40;            // hand it back to the world after a while
     }
 
@@ -695,6 +699,27 @@
   function impact(c, gy) {
     const speed = Math.max(20, c.speed || 40);
     const mass = (c.mass || (c.airClass === "airliner" ? 72000 : c.kind === "heli" ? 5200 : 12000));
+    /* INTO THE SEA it goes under. The fireball and the vanish below are a
+       land crash; over open water (and no deck between) the machine hit the
+       sea at the bus's own floor, burst at the waterline and disappeared, which
+       read as the water being a hard floor. Now: the splash
+       (world/water_impact.js), and the airframe swamps and sinks to the
+       seabed (world/water_float.js, the same owner as a drowned car). */
+    const sea = !!(CBZ.cityWaterAt && CBZ.cityWaterAt(c.pos.x, c.pos.z)) &&
+      !(CBZ.surfaceTopAt && CBZ.surfaceTopAt(c.pos.x, c.pos.z) > (CBZ.floorAt ? +CBZ.floorAt(c.pos.x, c.pos.z) || 0 : 0) + 0.01);
+    if (sea && c.group && c.group.parent && CBZ.waterFloat) {
+      const sy = CBZ.citySeaHeightAt ? +CBZ.citySeaHeightAt(c.pos.x, c.pos.z) || 0 : 0;
+      if (CBZ.waterHit) {
+        try { CBZ.waterHit(c.pos.x, sy, c.pos.z, { kind: "vehicle", mass: mass, speed: speed, src: c.group }); } catch (e) {}
+      }
+      c.pos.y = sy + 0.3; c.group.position.y = c.pos.y;
+      try {
+        CBZ.waterFloat(c.group, { len: c.airClass === "airliner" ? 36 : 12, beam: c.airClass === "airliner" ? 5 : 3,
+          ride: 0.2, waterlog: 0.8, tilt: false, keepDead: true, kind: "wreck" });
+      } catch (e) {}
+      c.dead = true;
+      return;
+    }
     if (CBZ.detonate) {
       try {
         // "aircraft-impact" was never a bus row — it degraded to the unknown-kind

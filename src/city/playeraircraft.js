@@ -184,6 +184,20 @@
     return 0;
   }
   CBZ.aircraftSurfaceY = floorY;   // read-only gameplay oracle used by audits
+  // THE SEA IS NOT A RUNWAY. floorY answers the sea's surface over open water,
+  // and the touchdown below used to grade a contact there like a runway: a
+  // level arrival "landed" and the airframe rolled across the waves, free to
+  // take off again (owner 2026-12-21: "planes don't crash in water, they just
+  // glide over the surface"). Open water under the craft, with no deck or
+  // pier between (craft._roof), is a DITCHING now: see ditchCraft.
+  function openWaterAt(x, z) {
+    if (!CBZ.cityWaterAt) return false;
+    try { return !!CBZ.cityWaterAt(x, z); } catch (e) { return false; }
+  }
+  function seaYAt(x, z) {
+    if (CBZ.citySeaHeightAt) { try { const y = +CBZ.citySeaHeightAt(x, z); if (Number.isFinite(y)) return y; } catch (e) {} }
+    return floorY(x, z);
+  }
   function campaignActive() {
     try { return !!(CBZ.cityCampaignActive && CBZ.cityCampaignActive()); } catch (e) { return false; }
   }
@@ -2322,9 +2336,12 @@
   }
 
   const crashWrecks = [];
-  function keepGroundCrashWreck(grp, x, z, heading, pitch, roll, belly) {
+  // water: "ditch" | "crash" | null. A ditched airframe did not burn: it
+  // keeps its paint and never smokes; any wreck stops smoking once the sea
+  // has closed over it.
+  function keepGroundCrashWreck(grp, x, z, heading, pitch, roll, belly, water) {
     if (!grp) return;
-    charAircraftWreck(grp);
+    if (water !== "ditch") charAircraftWreck(grp);
     const gy = floorY(x, z);
     grp.position.set(x, gy + Math.max(0.45, Math.min(1.4, (belly || 0.85) * 0.55)), z);
     grp.rotation.order = "YXZ";
@@ -2334,7 +2351,7 @@
       const old = crashWrecks.shift();
       if (old && old.grp) disposeGroup(old.grp);
     }
-    crashWrecks.push({ grp: grp, x: x, y: gy + 0.55, z: z, age: 0, smokeT: 0 });
+    crashWrecks.push({ grp: grp, x: x, y: gy + 0.55, z: z, age: 0, smokeT: 0, wet: !!water, smoke: water !== "ditch" });
   }
   function charAircraftWreck(grp) {
     if (!grp || (grp.userData && grp.userData.charred)) return;
@@ -2373,11 +2390,44 @@
     }
   }
 
+  /* A DITCHING. Touching open water ends the flight, whatever the speed: the
+     airframe swamps and goes under (world/water_float.js sinks the wreck to
+     the seabed), and the sea takes the splash (world/water_impact.js).
+       fast or nose-first  a crash like any other: crashCraft's strike, the
+                           fireball, the lethal impact (water at 100 m/s is
+                           concrete)
+       slow and level      a heli settling onto the swell, a plane set down
+                           near its stall speed, rolled off a quay: no
+                           fireball, you are thrown clear into the water hurt
+                           and swim; the hull floats a few seconds and sinks */
+  function ditchCraft(craft, sink) {
+    const speed = Math.hypot(craft.vx || 0, craft.vy || 0, craft.vz || 0);
+    const rotor = craft.kind === "heli";
+    const violent = (sink || 0) >= (rotor ? 9 : 14) || (craft.pitch || 0) < -0.45 || speed >= (rotor ? 28 : 95);
+    craft.lastDitch = { sink: sink || 0, speed: speed, pitch: craft.pitch || 0, violent: violent };   // for audits
+    crashCraft(craft, { x: craft.pos.x, y: seaYAt(craft.pos.x, craft.pos.z), z: craft.pos.z, water: violent ? "crash" : "ditch" });
+  }
+  // the kept wreck of a water crash: afloat a moment, swamping, then under
+  function sinkWreck(grp, craft, water) {
+    if (!grp || !CBZ.waterFloat) return;
+    const d = airframeDims(craft);
+    try {
+      CBZ.waterFloat(grp, {
+        len: d.length, beam: Math.max(1.2, Math.min(6, d.span * 0.35)), ride: 0.25,
+        waterlog: water === "ditch" ? 0.2 : 0.75,
+        tilt: false,              // it keeps the attitude it broke up in
+        keepDead: true, kind: "wreck",
+      });
+    } catch (e) {}
+  }
+
   // The fireball ending. An adopted external airframe becomes a persistent,
   // non-boardable wreck; it must never ride the normal F-exit path because that
   // path deliberately restores a pristine parked aircraft and its collider.
   function crashCraft(craft, impact) {
     if (!craft || craft.destroyed) return;
+    // "ditch" | "crash" from ditchCraft, else a crash on land or into a wall
+    const water = impact && impact.water ? impact.water : null;
     const preVx = craft.vx || 0, preVy = craft.vy || 0, preVz = craft.vz || 0;
     const impactSpeed = Math.max(craft.speed || 0, Math.hypot(preVx, preVy, preVz));
     craft.destroyed = true;
@@ -2415,14 +2465,23 @@
        strike does not price (a slow bump under the strike speed, or no
        impact module on the page) keeps the plain blast. */
     let struck = null;
-    if (AI && CBZ.cityAircraftStrike) {
+    if (water && CBZ.waterHit) {
+      try {
+        CBZ.waterHit(x, y, z, { kind: "vehicle", mass: heavy ? 72000 : craft.kind === "heli" ? 5200 : 12000,
+          speed: Math.max(6, impactSpeed), vx: preVx, vz: preVz, src: craft.group || null });
+      } catch (e) {}
+    }
+    // a ditching is a splash, not a fireball: no strike, no blast, and the
+    // impact tracker is told so (its safety net would price one regardless)
+    if (water === "ditch" && AI && AI.spare) { try { AI.spare(craft); } catch (e) {} }
+    if (water !== "ditch" && AI && CBZ.cityAircraftStrike) {
       try {
         struck = CBZ.cityAircraftStrike(craft, craft._airHit || { x: x, y: y, z: z, nx: impact && impact.nx, nz: impact && impact.nz },
           { group: craft.group, vx: craft.vx, vy: craft.vy, vz: craft.vz, speed: impactSpeed,
             heading: craft.heading, byPlayer: true, heli: craft.kind === "heli", entryDrawn: false });
       } catch (e) { struck = null; }
     }
-    if (!struck || !struck.strike) {
+    if (water !== "ditch" && (!struck || !struck.strike)) {
       // outside Gang City the crash is the shared ordnance bus's blast
       // (systems/impactbus.js -> modecaps.js): it hurts whoever stands there
       // through THAT mode's own damage path, never the city's
@@ -2430,7 +2489,7 @@
       else if (CBZ.cityAirstrikeExplosion) { try { CBZ.cityAirstrikeExplosion(x, z, { power, radius, byPlayer: true, y }); } catch (e) {} }
       else if (CBZ.cityExplosion) { try { CBZ.cityExplosion(x, z, { power: heavy ? 2.7 : 2.0, radius: heavy ? 15 : 10, byPlayer: true, y }); } catch (e) {} }
     }
-    const runAfterCrash = function () {
+    const runAfterCrash = water === "ditch" ? function () {} : function () {
       if (buildingHit && impactSpeed > 16 && CBZ.cityReportMajorIncident) {
         try { CBZ.cityReportMajorIncident(x, y, z, { kind: "aircraft-building-impact", severity: Math.min(2.5, (heavy ? 1.15 : 0.8) + impactSpeed / 70) }); } catch (e) {}
       }
@@ -2474,9 +2533,11 @@
       const py = Math.max(gy + 0.45, Math.min(craft.pos.y, y) + 0.45);
       P.pos.set(px, py, pz);
       P.grounded = false;
-      const flingVx = Math.max(-22, Math.min(22, preVx * 0.25 + bx * (5.5 + Math.min(9.5, impactSpeed * 0.14))));
-      const flingVz = Math.max(-22, Math.min(22, preVz * 0.25 + bz * (5.5 + Math.min(9.5, impactSpeed * 0.14))));
-      const flingVy = Math.max(3.2, Math.min(12.5, 4.2 + Math.min(6.0, impactSpeed * 0.08)));
+      // a ditching throws you clear into the water, not across it
+      const fk = water === "ditch" ? 0.35 : 1;
+      const flingVx = Math.max(-22, Math.min(22, (preVx * 0.25 + bx * (5.5 + Math.min(9.5, impactSpeed * 0.14))) * fk));
+      const flingVz = Math.max(-22, Math.min(22, (preVz * 0.25 + bz * (5.5 + Math.min(9.5, impactSpeed * 0.14))) * fk));
+      const flingVy = water === "ditch" ? 2.4 : Math.max(3.2, Math.min(12.5, 4.2 + Math.min(6.0, impactSpeed * 0.08)));
       P.vy = flingVy;
       if (CBZ.bodyTeleported) { try { CBZ.bodyTeleported(P); } catch (e) {} }
       if (CBZ.playerChar && CBZ.playerChar.group) {
@@ -2484,8 +2545,9 @@
         CBZ.playerChar.group.position.copy(P.pos);
       }
       const crashCause = craft.kind === "heli" ? "helicopter crash" : "plane crash";
-      const crashDmg = (impactSpeed >= 18 || (buildingHit && impactSpeed >= 14))
-        ? 9999 : Math.round(28 + impactSpeed * 2.6);
+      // a ditching hurts (the belt, the canopy, the cold) but is survivable
+      const crashDmg = water === "ditch" ? Math.min(55, Math.round(12 + impactSpeed * 0.4))
+        : (impactSpeed >= 18 || (buildingHit && impactSpeed >= 14)) ? 9999 : Math.round(28 + impactSpeed * 2.6);
       if (CBZ.cityHurtPlayer && !P.dead) {
         try { CBZ.cityHurtPlayer(crashDmg, x, z, crashCause, false, null, false); } catch (e) {}
       }
@@ -2511,6 +2573,7 @@
       }
     }
 
+    let kept = null;   // the wreck this crash leaves in the world (a water crash sinks it)
     if (craft.externalGroup && craft.sourceRec) {
       const rec = craft.sourceRec;
       rec.destroyed = true; rec.taken = true; rec.hot = false;
@@ -2530,7 +2593,7 @@
           }
         }
       }
-      charAircraftWreck(rec.group || craft.group);
+      if (water !== "ditch") charAircraftWreck(rec.group || craft.group);
       const wingTorque = impact && impact.part === "left-wing" ? 0.34 : impact && impact.part === "right-wing" ? -0.34 : 0;
       craft.roll += (heavy ? 0.28 : 0.42) + wingTorque;
       craft.pitch -= (heavy ? 0.10 : 0.18) + Math.min(0.18, impactSpeed * 0.002);
@@ -2539,10 +2602,11 @@
         const wg = rec.group || craft.group;
         const wgy = floorY(wg.position.x, wg.position.z);
         wg.position.y = Math.max(wgy + 0.5, Math.min(wg.position.y, wgy + Math.max(0.6, (craft.belly || 1.2) * 0.6)));
+        kept = wg;
       }
       if (stolenAir === craft) stolenAir = null;
     } else if (craft.worldParked) {
-      charAircraftWreck(craft.group);
+      if (water !== "ditch") charAircraftWreck(craft.group);
       craft.roll += 0.42; craft.pitch -= 0.12;
       setCraftRotation(craft, craft.pitch, craft.heading, craft.roll);
       const gy = floorY(craft.pos.x, craft.pos.z);
@@ -2550,24 +2614,26 @@
       craft.group.position.copy(craft.pos);
       if (craft.group.userData && craft.group.userData.rotorDisc) craft.group.userData.rotorDisc.visible = false;
       craft.rotorRate = 0;
+      kept = craft.group;
     } else if (heli === craft) {
       const wg = heli.group;
       heli = null;
-      if (!buildingHit && wg && wg.parent) keepGroundCrashWreck(wg, x, z, craft.heading, craft.pitch, craft.roll, craft.belly);
+      if (!buildingHit && wg && wg.parent) { keepGroundCrashWreck(wg, x, z, craft.heading, craft.pitch, craft.roll, craft.belly, water); kept = wg; }
       else disposeGroup(wg);
       placeHeli();
     } else if (jet === craft) {
       const wg = jet.group;
       jet = null;
-      if (!buildingHit && wg && wg.parent) keepGroundCrashWreck(wg, x, z, craft.heading, craft.pitch, craft.roll, craft.belly);
+      if (!buildingHit && wg && wg.parent) { keepGroundCrashWreck(wg, x, z, craft.heading, craft.pitch, craft.roll, craft.belly, water); kept = wg; }
       else disposeGroup(wg);
       placeJet();
     } else {
       const wg = craft.group;
-      if (!buildingHit && wg && wg.parent) keepGroundCrashWreck(wg, x, z, craft.heading, craft.pitch, craft.roll, craft.belly);
+      if (!buildingHit && wg && wg.parent) { keepGroundCrashWreck(wg, x, z, craft.heading, craft.pitch, craft.roll, craft.belly, water); kept = wg; }
       else disposeGroup(wg);
       if (stolenAir === craft) stolenAir = null;
     }
+    if (water && kept) sinkWreck(kept, craft, water);
   }
   // Shared crash entry for disasters/tests and other city systems: it always
   // routes through the same persistent-wreck transition as a physical impact.
@@ -2774,6 +2840,12 @@
     const gy = floorY(craft.pos.x, craft.pos.z);
     const surfY = craft._roof == null ? gy : Math.max(gy, craft._roof);
     const minY = surfY + (craft.groundOffset != null ? craft.groundOffset : craft.belly + GROUND_PAD);
+    // the same 0.3 m band flyWing/flyHeliV2 call "down": a gentle let-down
+    // never dips below minY, the flight model just settles it there
+    if (craft.pos.y < minY + 0.3 && craft._roof == null && openWaterAt(craft.pos.x, craft.pos.z)) {
+      ditchCraft(craft, -(craft.vy || 0));
+      return;
+    }
     if (craft.pos.y < minY) {
       const sink = -(craft.vy || 0);
       if (craft.kind === "heli") {
@@ -3352,7 +3424,7 @@
         crashWrecks.splice(i, 1);
         continue;
       }
-      if (w.age < 18 && CBZ.cityCrashSmoke) {
+      if (w.smoke && w.age < 18 && CBZ.cityCrashSmoke && !(w.wet && w.grp.position.y < w.y - 0.8)) {
         w.smokeT -= dt;
         if (w.smokeT <= 0) {
           w.smokeT = 0.24;
