@@ -47,7 +47,10 @@ const eq = (a, b, m) => ok(a === b, m + " (" + a + (a === b ? "" : ", wanted " +
 const SHELL_MS = 6;                        // what one shell costs on the world's clock
 const TRIM = 10;                           // inert boxes a stand-in shell carries
 const SHELLS = 34, LOTS = 35, PARTS = 37;  // 5 towers + showroom + 28 houses; + the station; + trees, parking
-const DOWNTOWN = [0, -700], AIRPORT = [0, -120], ESTATE = [-2000, -700];
+const DOWNTOWN = [0, -700], ESTATE = [-2000, -700];
+// a spawn whose phone keep circle (306 m since d6c3c15b) reaches the district's
+// near corner and not its far one; the airport sat on that edge at 490 m
+const EDGE = [0, -450];
 
 // the vertex data a geometry holds, by its attributes' own sizes (an array
 // that is only made when read, city/buildings.js's lazy trim, is not read)
@@ -221,10 +224,10 @@ console.log("-- 2. a phone at the downtown spawn");
 }
 
 /* ---- 3. a spawn whose keep circle only touches the district ---------- */
-console.log("-- 3. a phone at the airport (the keep circle touches the district, it does not hold it)");
+console.log("-- 3. a phone at the district's edge (the keep circle touches the district, it does not hold it)");
 {
-  const w = world({ phone: true, spawn: AIRPORT });
-  const R = w.C.slice.keepR(), near = Math.hypot(260 - AIRPORT[0], -580 - AIRPORT[1]), far = Math.hypot(500 - AIRPORT[0], -820 - AIRPORT[1]);
+  const w = world({ phone: true, spawn: EDGE });
+  const R = w.C.slice.keepR(), near = Math.hypot(260 - EDGE[0], -580 - EDGE[1]), far = Math.hypot(500 - EDGE[0], -820 - EDGE[1]);
   ok(near < R && far > R, "keep " + Math.round(R) + " m: the district's near corner is inside (" + Math.round(near) + " m), its far corner is not (" + Math.round(far) + " m)");
   eq(w.atWorldBuild.shells, 0, "shells raised inside the world build (where the prune would take them)");
   w.load();

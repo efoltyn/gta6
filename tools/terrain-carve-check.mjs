@@ -96,11 +96,12 @@ function world(withJobFloor) {
     const job = CBZ.sliceAt(rect, function () { floor(root, "gov-" + id + "-surface", x0, x1, z0, z1); }, { name: "gov site " + id });
     if (!job || job.state !== "queued") throw new Error("gov site " + id + " should be out of range at boot");
   }
-  // a floor a stream job builds AT BOOT (316 m from the spawn, inside the keep circle):
+  // a floor a stream job builds AT BOOT (288 m from the spawn, inside the phone's
+  // 306 m keep circle; core/citystream.js keepR, tightened for phones in d6c3c15b):
   // nothing in today's world does this with a rectangular floor; the law must hold if one does
   let jobFloor = null;
   if (withJobFloor) {
-    const rect = { minX: 100, maxX: 400, minZ: -1300, maxZ: -1000 };
+    const rect = { minX: 100, maxX: 400, minZ: -1270, maxZ: -970 };
     jobFloor = CBZ.sliceAt(rect, function () { floor(root, "forecourt-surface", rect.minX, rect.maxX, rect.minZ, rect.maxZ); }, { name: "airport-forecourt" });
     if (!jobFloor || jobFloor.state !== "built") throw new Error("the in-range job should have run at boot");
   }
