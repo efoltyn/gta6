@@ -88,16 +88,6 @@
   armRng();
 
   let annexCarHook = null, _trafWrapped = false;
-  /* THE DISTRICT'S SHELLS, FOR THE FAR WORLD (city/metro.js BUILT). A phone
-     does not hold the district's buildings until it is near them, and never
-     builds them in flight; without a plan the far world did not know they
-     existed, and the district was bare streets from the air and from across
-     the water. Each shell as cityMakeBuilding will raise it, the same record
-     a town's plan gives (city/towngen.js planTown). Where the shell already
-     stands, the far world has its exact numbers and this one is passed over
-     (first wins). */
-  let annexPlan = null;
-  (CBZ.farPlans = CBZ.farPlans || []).push(function () { return annexPlan ? annexPlan() : []; });
   // the island's parking refills right after every traffic respawn —
   // spawnCityTraffic clears cityCars at the start of each run, which used to
   // leave the island carless (and is why it had its own prop cars at all)
@@ -632,7 +622,16 @@
     // each at the back of its footway with its door on the street
     const HOUSE_PALETTE = [0xb9a58a, 0x9c5a44, 0xd8cfbf, 0x8e8a83, 0xa8704f, 0xc9b79a, 0x6f6a63, 0xbfa48a];
     const houseColor = function (i) { return HOUSE_PALETTE[(i * 5 + 3) % HOUSE_PALETTE.length]; };
-    annexPlan = function () {
+    /* THE DISTRICT'S SHELLS, FOR THE FAR WORLD (city/metro.js BUILT). A phone
+       does not hold the district's buildings until it is near them, and never
+       builds them in flight; without a plan the far world did not know they
+       existed, and the district was bare streets from the air and from across
+       the water. Each shell as cityMakeBuilding will raise it, the same record
+       a town's plan gives (city/towngen.js planTown). Where the shell already
+       stands, the far world has its exact numbers and this one is passed over
+       (first wins). It is the annex record's (annex.farPlan, below): a world
+       that did not build the annex has no plan of it. */
+    const annexPlan = function () {
       const out = [];
       const put = function (x, z, w, d, storeys, color, opts) {
         const cw = CBZ.cityShellColorway ? CBZ.cityShellColorway(x, z, color, opts) : null;
@@ -1402,7 +1401,7 @@
     walks.push({ x0: city.maxX + 3, x1: cx - 100, z0: cz - 7.5, z1: cz + 7.5, hw: 1.0, kind: "residential", leisure: true });
     const annex = {
       cx, cz, radius: R, lots, towers, roads: roadSegs, walks,
-      build: build3D,
+      build: build3D, farPlan: annexPlan,
       xLines: islandXLines, zLines: islandZLines,
       center: { x: cx, z: cz },
       streets: { ROADW: ROADW, north: edgeStreet("North Street"), south: edgeStreet("South Street"),

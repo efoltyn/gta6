@@ -324,12 +324,6 @@
       integratedSkyline: true,
     }) };
   }
-  (CBZ.farPlans = CBZ.farPlans || []).push(function () {
-    if (!CBZ.planTown) return [];
-    let out = [];
-    for (const place of PLACEMENTS) { const T = townCfg(place); if (T) out = out.concat(CBZ.planTown(T.cfg)); }
-    return out;
-  });
 
   function buildMiniCity(city, place) {
     const T = townCfg(place);
@@ -459,12 +453,6 @@
       skyline: tpl.skyline, integratedSkyline: true, gates: [gate], keepClear: keepClear,
     }) };
   }
-  (CBZ.farPlans = CBZ.farPlans || []).push(function () {
-    if (!CBZ.planTown) return [];
-    let out = [];
-    for (const T of GRAIN) { const G = grainCfg(T); if (G) out = out.concat(CBZ.planTown(G.cfg)); }
-    return out;
-  });
   // the road frame of a town: u along the road (0 at the link), v from the
   // road's centreline toward the town
   function grainFrame(T) {
@@ -589,10 +577,13 @@
       }
     }
   }
+  const grainBuilders = [];
   for (const T of GRAIN) {
-    CBZ.addLandmass(function (city) {
+    const build = function (city) {
       try { buildGrainTown(city, T); } catch (e) { try { console.error("[graintown]", T.id, e); } catch (e2) {} }
-    }, 34);
+    };
+    CBZ.addLandmass(build, 34);
+    grainBuilders.push(build);
   }
 
   // ---- register ALL four as ONE landmass builder (order 34: after biomes/
@@ -602,9 +593,30 @@
   // streamed live city (core/slice.js, core/citystream.js) skips a builder
   // whose footprint it cannot see, so four cities in one builder meant the
   // phone built all four (~80k meshes) to see a corner of one.
+  const cityBuilders = [];
   for (const place of PLACEMENTS) {
-    CBZ.addLandmass(function (city) {
+    const build = function (city) {
       try { buildMiniCity(city, place); } catch (e) { try { console.error("[minicity]", place.id, e); } catch (e2) {} }
-    }, 34);
+    };
+    CBZ.addLandmass(build, 34);
+    cityBuilders.push(build);
   }
+
+  // THE FAR PLANS (city/metro.js BUILT): each town's own, from the same
+  // recipe its builder takes, and the builder's: a world that does not run a
+  // town's builder has no copy of that town on its horizon. In the order
+  // they always stood: the four cities, then the grain towns.
+  const farPlans = (CBZ.farPlans = CBZ.farPlans || []);
+  PLACEMENTS.forEach(function (place, i) {
+    farPlans.push({ builder: cityBuilders[i], plan: function () {
+      const T = CBZ.planTown ? townCfg(place) : null;
+      return T ? CBZ.planTown(T.cfg) : [];
+    } });
+  });
+  GRAIN.forEach(function (T, i) {
+    farPlans.push({ builder: grainBuilders[i], plan: function () {
+      const G = CBZ.planTown ? grainCfg(T) : null;
+      return G ? CBZ.planTown(G.cfg) : [];
+    } });
+  });
 })();

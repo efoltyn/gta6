@@ -83,7 +83,9 @@
    from data, never from running a builder: the shells that exist, the lot
    records of shells not built yet, the town plans (CBZ.planTown) of towns
    a streamed boot skipped, and the measured records the slice manifest
-   replays for any other skipped builder.
+   replays for any other skipped builder. Every one of them belongs to the
+   world being built: a town's plan is its builder's (builtPlans), so a
+   world that does not run that builder has no copy of that town.
 
    STREAMING AHEAD: near tiles are wanted round where the camera will be
    (core/sight.js sightAhead: speed x 6 s along the heading, aircraft
@@ -1441,10 +1443,11 @@
      WHERE THE BUILDINGS COME FROM (data, never a builder run):
        shells   every cityMakeBuilding there is (root.userData.shells): the
                 exact numbers, colour and window pattern;
-       plans    CBZ.farPlans: the towns and mini-cities a streamed boot
-                skipped, planned by their own code without building
-                anything (towngen.js CBZ.planTown: same lots, same picks,
-                same storeys, the colour buildings.js will paint);
+       plans    the towns and mini-cities a streamed boot skipped, planned
+                by their own code without building anything (towngen.js
+                CBZ.planTown: same lots, same picks, same storeys, the colour
+                buildings.js will paint): the plans of THIS world's builders
+                (builtPlans below), and the annex's own (city.annex.farPlan);
        replay   the slice manifest's measured records of any other builder
                 the boot skipped (city/worldmap.js, CBZ.farReplay);
        lots     the lot records of shells not built yet (the streamed
@@ -1620,6 +1623,33 @@
     BUILT.byKey.set(tile.key, t);
     return t;
   }
+  /* THE PLANS OF THIS WORLD. A town's far plan is its builder's: every
+     CBZ.farPlans entry is { builder, plan }, `builder` the landmass builder
+     (CBZ.addLandmass) that raises those buildings, and a plan stands only
+     while its builder is on the world's build list (CBZ._landmassBuilders:
+     a streamed boot skips builders and keeps them on it; Frontier,
+     src/frontier/world.js, replaces it with its own survey's, and a builder
+     it reuses is the record's `wraps`). The annex is no landmass builder:
+     its plan is on the annex record, which only the world that built the
+     annex has (city/expansion.js). First, as it always was.
+     The plans used to be the page's: every world drew every one, so
+     Frontier stood Gang City's 565 planned town buildings at Gang City's
+     coordinates on its own hills, buildings no builder would ever make
+     solid (owner, on his iPhone: "cities with buildings not in map, you can
+     legit drive straight thru and they overlap with hills"). */
+  function builtPlans(A) {
+    const raised = new Set();
+    for (const b of CBZ._landmassBuilders || []) {
+      if (!b) continue;
+      if (typeof b.fn === "function") raised.add(b.fn);
+      if (typeof b.wraps === "function") raised.add(b.wraps);
+    }
+    const out = [];
+    if (A.annex && typeof A.annex.farPlan === "function") out.push(A.annex.farPlan);
+    for (const e of CBZ.farPlans || []) if (e && typeof e.plan === "function" && raised.has(e.builder)) out.push(e.plan);
+    return out;
+  }
+  CBZ.metroBuiltPlans = builtPlans;   // tools/lod-overlap-audit.mjs check 9
   // gather every building and lay the far plan (once per world)
   function builtBuild(A) {
     const MF = CBZ.metroFabric;
@@ -1637,8 +1667,8 @@
       if (b && b.group && !b.park) builtPut(shellRec(b, lotOf.get(b.group)), "shells");
     }
     BUILT.shellsSeen = shells.length;
-    // the plans of towns whose builder may not have run
-    for (const fn of CBZ.farPlans || []) {
+    // the plans of this world's towns whose builder may not have run
+    for (const fn of builtPlans(A)) {
       let list = [];
       try { list = fn() || []; } catch (e) { console.error("[metro built plan]", e); }
       for (const r of list) {

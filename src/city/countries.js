@@ -430,16 +430,6 @@
     return { tpl: tpl, rect: rect, cfg: Object.assign({}, tpl, { cx: cx, cz: cz, rng: rngFor(cx, cz), region: rect, shopDress: cd.shopDress || undefined,
       civicCentre: s.civic || undefined, gates: s.gates || undefined }) };
   }
-  (CBZ.farPlans = CBZ.farPlans || []).push(function () {
-    if (!CBZ.planTown) return [];
-    let out = [];
-    for (const cd of COUNTRIES) for (const st of (cd.settlements || [])) {
-      const T = settlementCfg(cd, st);
-      if (T) out = out.concat(CBZ.planTown(T.cfg));
-    }
-    return out;
-  });
-
   function buildSettlement(city, cd, s) {
     const root = city.root; if (!root) return;
     const T = settlementCfg(cd, s);
@@ -514,12 +504,20 @@
   // same sequence as before: a slice / the streamed city (core/slice.js)
   // skips a builder it cannot see, and one builder for four nations made the
   // phone build every town (~34k meshes) to see one.
+  // Each settlement's far plan (city/metro.js BUILT) is its builder's: a
+  // world that does not run the builder has no copy of the town.
+  const farPlans = (CBZ.farPlans = CBZ.farPlans || []);
   for (const cd of COUNTRIES) {
     for (const st of (cd.settlements || [])) {
-      CBZ.addLandmass(function (city) {
+      const build = function (city) {
         try { buildSettlement(city, cd, st); }
         catch (e) { try { console.error("[countries]", cd.id, st.id, e); } catch (e2) {} }
-      }, 35);
+      };
+      CBZ.addLandmass(build, 35);
+      farPlans.push({ builder: build, plan: function () {
+        const T = CBZ.planTown ? settlementCfg(cd, st) : null;
+        return T ? CBZ.planTown(T.cfg) : [];
+      } });
     }
     CBZ.addLandmass(function (city) {
       try { countryEnvelope(city, cd); } catch (e) { try { console.error("[countries]", cd.id, e); } catch (e2) {} }

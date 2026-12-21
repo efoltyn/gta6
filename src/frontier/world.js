@@ -179,8 +179,9 @@
     C._cityGroundHeightProviders.length=0;
     const legacy=C._landmassBuilders.slice();
     C._landmassBuilders.length=0;
+    // wraps: the builder this record runs, so a far plan follows a reused builder (city/metro.js builtPlans)
     function add(name,fn){
-      C._landmassBuilders.push({order:C._landmassBuilders.length,bootKey:"lm:frontier-"+name+".js",fn(city){
+      C._landmassBuilders.push({order:C._landmassBuilders.length,bootKey:"lm:frontier-"+name+".js",wraps:fn,fn(city){
         const start=performance.now(),cols=C.colliders.length,n=city.root.children.length;
         fn(city);
         F.costs.push({name,ms:Math.round(performance.now()-start),colliders:C.colliders.length-cols,roots:city.root.children.length-n});
