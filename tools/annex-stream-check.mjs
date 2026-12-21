@@ -242,7 +242,9 @@ let straight = null;
   w.load();
   const j = w.job();
   eq(j.state + ", " + w.made.shells + " shells", "queued, 0 shells", "after the load");
-  const plan = w.C.farPlans.reduce((a, f) => a.concat(f()), []);
+  // the district's far plan is the annex record's own (no page-wide plan of it)
+  const plan = w.annex.farPlan();
+  eq((w.C.farPlans || []).length, 0, "page-wide far plans city/expansion.js registered");
   eq(plan.length, SHELLS, "shells in the far plan (city/metro.js BUILT stands them while the district is not built)");
   // a B-2 over the district: 320 m up, 170 m/s, straight across its centre
   w.P._aircraft = {}; w.P.speed = 170; w.P.pos.y = 320;
@@ -338,7 +340,7 @@ if (REAL) {
   // the far plan is the shell each lot raised: place, size, storeys, storey
   // height, facade, masonry, and the wall's own paint (b.wallColor; the
   // cladding a facade kit then lays over it is known only to a built shell)
-  const plan = w.C.farPlans.reduce((a, f) => a.concat(f()), []);
+  const plan = w.annex.farPlan();
   const at = new Map(); for (const b of w.root.userData.shells) at.set(Math.round(b.ox * 100) + "," + Math.round(b.oz * 100), b);
   let same = 0, clad = 0; const off = [];
   for (const r of plan) {

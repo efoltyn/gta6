@@ -35,6 +35,13 @@
      8. NO_REPLAY_GHOSTS           slice_manifest.js farReplay + Farm Red Barn
                                    (metroBuiltEvict) + 4.5 m HLOT-shifted house:
                                    0 permanent ready=0 ghosts overlapping them.
+     9. FAR_PLANS_FOLLOW_THE_WORLD every CBZ.farPlans entry names its landmass
+                                   builder; metro.js builtPlans stands all of
+                                   them (annex first) on Gang City's build list,
+                                   and on Frontier's (the real
+                                   src/frontier/world.js F.prepare) none but a
+                                   reused builder's: no Gang City town on the
+                                   Frontier horizon, BUILT plans = 0 there.
 
    USAGE:
      node tools/lod-overlap-audit.mjs [--root <dir>] [--strict] [--json] [-v]
@@ -207,8 +214,10 @@ function makeBaseWorld(seed = SEED) {
   CBZ.losGridDirty = () => {};
   CBZ.onUpdate = (o, fn) => { updaters.push({ o, fn }); };
   CBZ.onAlways = (o, fn) => { always.push({ o, fn }); };
-  CBZ._lm = [];
-  CBZ.addLandmass = (fn, order) => { CBZ._lm.push({ fn, order: order != null ? order : 50 }); };
+  // the world's build list, as city/worldmap.js keeps it: a far plan stands
+  // only while its builder is on it (city/metro.js builtPlans)
+  CBZ._landmassBuilders = CBZ._lm = [];
+  CBZ.addLandmass = (fn, order) => { CBZ._landmassBuilders.push({ fn, order: order != null ? order : 50 }); };
   CBZ.registerCityRegion = (city, r) => { (city.regions = city.regions || []).push(r); return r; };
   CBZ.registerNoSpawnZone = () => {};
   CBZ.registerCityGroundHeight = () => {};
@@ -262,6 +271,7 @@ const findings = {
   BUILT_PARITY_AND_TOWNS: [],
   CAPE_HARBOR_NO_RING_OVERLAP: [],
   NO_REPLAY_GHOSTS: [],
+  FAR_PLANS_FOLLOW_THE_WORLD: [],
 };
 const details = {};
 
@@ -617,14 +627,15 @@ const details = {};
   if (typeof CBZ.cityGradeHex !== "function") {
     findings.BUILT_PARITY_AND_TOWNS.push({ reason: "CBZ.cityGradeHex missing" });
   }
+  // every entry is { builder, plan } (whose builder, CHECK 9)
   const farPlans = CBZ.farPlans || [];
   let allPlanned = [];
-  for (const fn of farPlans) {
+  for (const e of farPlans) {
     try {
-      const list = fn() || [];
+      const list = e.plan() || [];
       allPlanned = allPlanned.concat(list);
-    } catch (e) {
-      findings.BUILT_PARITY_AND_TOWNS.push({ reason: "farPlans callback threw: " + (e && e.message) });
+    } catch (err) {
+      findings.BUILT_PARITY_AND_TOWNS.push({ reason: "farPlans callback threw: " + (err && err.message) });
     }
   }
   details.farPlansCount = farPlans.length;
@@ -947,6 +958,72 @@ const details = {};
       }
       details.replayTotal = C8.farReplay.length;
       details.replayBuiltRecs = recs8.length;
+    }
+  }
+
+  // ---- CHECK 9: FAR_PLANS_FOLLOW_THE_WORLD ----
+  // A town's far plan is its builder's (city/metro.js builtPlans). Owner, of
+  // Frontier on his iPhone: "cities with buildings not in map, you can legit
+  // drive straight thru and they overlap with hills": Gang City's 565 planned
+  // town buildings stood on the Frontier map, because every world drew every
+  // plan the page had registered. Runs last: it swaps the build list.
+  {
+    const F9 = findings.FAR_PLANS_FOLLOW_THE_WORLD;
+    const plans = CBZ.metroBuiltPlans;
+    const entries = CBZ.farPlans || [];
+    if (typeof plans !== "function") F9.push({ reason: "CBZ.metroBuiltPlans missing (city/metro.js)" });
+    else {
+      const onList = new Set(CBZ._landmassBuilders.map((b) => b.fn));
+      const orphans = entries.filter((e) => !e || typeof e.plan !== "function" || !onList.has(e.builder)).length;
+      if (orphans) F9.push({ world: "Gang City", reason: orphans + " CBZ.farPlans entries name no registered landmass builder" });
+      // Gang City: every plan, in the order they were registered; the annex's own first
+      const gang = plans({ root: new THREE.Group(), lots: [] });
+      if (gang.length !== entries.length || gang.some((p, i) => p !== entries[i].plan)) {
+        F9.push({ world: "Gang City", reason: "builtPlans is not every registered plan in registry order", got: gang.length, want: entries.length });
+      }
+      const annexPlan = () => [];
+      const withAnnex = plans({ root: new THREE.Group(), lots: [], annex: { lots: [], farPlan: annexPlan } });
+      if (withAnnex[0] !== annexPlan || withAnnex.length !== entries.length + 1) F9.push({ world: "Gang City", reason: "the annex's own plan does not come first" });
+      details.gangCityPlans = gang.length;
+    }
+    {
+      // Frontier: the real survey's build list, plus one builder it reuses
+      // (highways.js) given a plan, which must follow the builder
+      const legacy = CBZ._landmassBuilders.slice(), legacyPlans = entries.slice(), legacyCity = CBZ.city;
+      const reused = function () {};
+      const marker = () => [{ x: 0, z: 0, w: 10, d: 10, storeys: 1 }];
+      CBZ._landmassBuilders.push({ fn: reused, order: 50, bootKey: "lm:highways.js" });
+      entries.push({ builder: reused, plan: marker });
+      CBZ._cityGroundHeightProviders = CBZ._cityGroundHeightProviders || [];
+      CBZ.CITY = CBZ.CITY || {};
+      CBZ.FRONTIER = true;
+      load("src/frontier/world.js");
+      const F = CBZ.frontier;
+      if (!F || typeof F.prepare !== "function") F9.push({ world: "Frontier", reason: "src/frontier/world.js did not load" });
+      else {
+        const root = new THREE.Group(); root.userData.shells = [];
+        const A = { root, lots: [], shopLots: [], homeLots: [], roads: [], regions: [] };
+        F.prepare(A);
+        const fp = typeof plans === "function" ? plans(A) : [];
+        details.frontierPlans = fp.length;
+        if (typeof plans === "function" && (fp.length !== 1 || fp[0] !== marker)) F9.push({ world: "Frontier", reason: "builtPlans stands " + fp.length + " plans; want only the reused builder's" });
+        // the far world of a Frontier with its own two buildings: those two, no plan
+        entries.pop();
+        for (const [x, z] of [[2400, -700], [0, 1900]]) {
+          const g = new THREE.Group(); g.position.set(x, 0, z); root.add(g);
+          root.userData.shells.push({ group: g, ox: x, oz: z, w: 12, d: 10, h: 6.4, storeys: 2, FH: 3.2, wallColor: 0x9c8a70 });
+        }
+        CBZ.city = { arena: A };
+        for (const u of env.always) { try { u.fn(0.5); } catch (_) {} }
+        const B = CBZ.metroAudit && CBZ.metroAudit().built;
+        details.frontierBuilt = B ? { buildings: B.buildings, sources: B.sources } : null;
+        if (!B) F9.push({ world: "Frontier", reason: "metro.js BUILT did not build for the Frontier arena" });
+        else if (B.sources.plans !== 0 || B.buildings !== 2) F9.push({ world: "Frontier", reason: "BUILT stands " + B.buildings + " buildings (" + B.sources.plans + " from plans); want the 2 the world has, none planned" });
+      }
+      CBZ._landmassBuilders.length = 0; CBZ._landmassBuilders.push(...legacy);
+      entries.length = 0; entries.push(...legacyPlans);
+      CBZ.city = legacyCity;
+      delete CBZ.FRONTIER; delete CBZ.frontier;
     }
   }
 }

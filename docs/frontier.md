@@ -4,7 +4,7 @@ Open `index.html?mode=city&frontier=1` on the development server or launch Front
 
 ## World and saves
 
-The new survey in `src/frontier/world.js` supplies a new street plan, coastline, elevation mesh, physics sampler, mountain ridges and an explicit set of city builders. The original city mode provides the avatar, vehicle, NPC, commerce, jail and combat systems. The survey includes 16 towns and seven islands. The maps share the runtime and art. Original city prologues and multiplayer synchronization of the new survey are outside this build.
+The new survey in `src/frontier/world.js` supplies a new street plan, coastline, elevation mesh, physics sampler, mountain ridges and an explicit set of city builders. The original city mode provides the avatar, vehicle, NPC, commerce, jail and combat systems. The survey includes 16 towns and seven islands. The maps share the runtime and art. Distant buildings are far copies of what the survey itself builds: a town plan belongs to the builder that raises it (`city/metro.js` `builtPlans`), so none of Gang City's towns stands on this map. Original city prologues and multiplayer synchronization of the new survey are outside this build.
 
 `places.js` connects the highway and town kits and registers homes, wildlife and landmarks. `life.js` adds the survey parcels, mayors, construction and Atlas. Land ownership uses the Frontier instance of the city market. A local survey record stores names and building choices. Clear it with the game's new-life control. Selling a plot transfers the land while the constructed building remains. The new towers have a physical shell, stairs and a lift. Automatic rental businesses and elections are outside the construction and mayor features.
 

@@ -121,10 +121,12 @@
       gates: [{ x: TOWN.minX, z: TOWN_CZ, horiz: true, half: 5.5 }],
     });
   }
-  (CBZ.farPlans = CBZ.farPlans || []).push(function () {
+  // Pinecrest's far copy (city/metro.js BUILT) is its builder's: a world that
+  // does not run buildSnow has no Pinecrest on its horizon
+  (CBZ.farPlans = CBZ.farPlans || []).push({ builder: buildSnow, plan: function () {
     const cfg = CBZ.planTown ? townConfig() : null;
     return cfg ? CBZ.planTown(cfg) : [];
-  });
+  } });
 
   /* ==========================================================================
      THE CAUSEWAY DRIVES THROUGH A CITY, AND IT ALWAYS HAS.
@@ -1583,7 +1585,7 @@
   // (see THE RANGE STANDS ON THE COUNTRY): set by the builder, run by the
   // late builder registered after it
   let _rangeLate = null;
-  CBZ.addLandmass(function (city) {
+  function buildSnow(city) {
     const root = city.root;
     if (!root) return;
     // WHERE THE CAUSEWAY STOPS, decided against the world that actually exists
@@ -3709,7 +3711,8 @@
         city.roads.push({ x: CW_CX, z: (MAXZ + CAUSEWAY_MAXZ) / 2, vertical: true, len: CAUSEWAY_MAXZ - MAXZ, district: "highway", w: CW_HW * 2, lanesPerDir: 3, laneW: 3.6, median: true, medianW: 1.2 });
       }
     }
-  }, 30);
+  }
+  CBZ.addLandmass(buildSnow, 30);
   // after the continent (97), before the highways' late pass, the backdrop
   // (98) and the mountain rocks (98.4), which stand on what is raised here
   CBZ.addLandmass(function () {

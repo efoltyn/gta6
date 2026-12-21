@@ -213,9 +213,11 @@
       },
     };
   }
-  (CBZ.farPlans = CBZ.farPlans || []).push(function () {
+  // Dry Gulch's far copy (city/metro.js BUILT) is its builder's: a world that
+  // does not run buildDesert has no Dry Gulch on its horizon
+  (CBZ.farPlans = CBZ.farPlans || []).push({ builder: buildDesert, plan: function () {
     return CBZ.planTown ? CBZ.planTown(townConfig()) : [];
-  });
+  } });
 
   function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
   function smooth01(v) { v = clamp01(v); return v * v * (3 - 2 * v); }
@@ -731,7 +733,7 @@
   }
   CBZ.saguaroKit = { trunk: saguaroTrunk, arm: saguaroArm, material: saguaroMaterial };
 
-  CBZ.addLandmass(function (city) {
+  function buildDesert(city) {
     const root = (city && city.root) || (CBZ.scene);
     if (!root) return;
     armRng();
@@ -2102,5 +2104,6 @@
       buildDesertDetails();
     }
 
-  }, 31);
+  }
+  CBZ.addLandmass(buildDesert, 31);
 })();
