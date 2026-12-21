@@ -430,7 +430,9 @@
       glass: sh(new THREE.MeshPhongMaterial({ color: 0x0b1418, specular: 0x6a7378, shininess: 90,
         transparent: true, opacity: 0.3, depthWrite: false }), "fuel-glass"),
       pool: sh(new THREE.MeshBasicMaterial({ map: pool, color: 0xffe9c8, transparent: true, opacity: 0,
-        blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true,
+        fog: false, premultipliedAlpha: true,
+        // fogged, an added light adds the fog: in a storm the forecourt was a bright slab. Screened like the street lamps' pools (island_roads.js)
+        blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor, depthWrite: false, polygonOffset: true,
         polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), "fuel-lightpool"),
     };
     if (!atlas) { M.sign.map = null; M.label.map = null; M.decal.map = null; M.decal.visible = false; }

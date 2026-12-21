@@ -244,8 +244,8 @@ async function stage(input) {
     }
     if (act.cam === "coast" || act.cam === "wave") {
       const w = wave(), sd = w ? { x: -w.d.x, z: -w.d.z } : unit(town.x - C.x, town.z - C.z);
-      let r = R * 1.3; while (r > R * 0.3 && gy(C.x + sd.x * r, C.z + sd.z * r) < 1.6) r -= 2;
-      const s0 = { x: C.x + sd.x * (r - 6), z: C.z + sd.z * (r - 6) };
+      let r = R * 1.3; while (r > R * 0.3 && gy(C.x + sd.x * r, C.z + sd.z * r) < (act.cam === "coast" ? 0.9 : 1.6)) r -= 2;
+      const s0 = { x: C.x + sd.x * (r - (act.cam === "coast" ? 2 : 6)), z: C.z + sd.z * (r - (act.cam === "coast" ? 2 : 6)) };
       if (act.cam === "wave") {
         const e = { x: s0.x - sd.x * 70 - sd.z * 60, z: s0.z - sd.z * 70 + sd.x * 60 }; e.y = Math.max(34, top(e.x, e.z) + 14);
         cam = { e, l: { x: s0.x + sd.x * 20, y: 4, z: s0.z + sd.z * 20 } }; what = "over the beach"; return;
@@ -258,13 +258,22 @@ async function stage(input) {
     if (act.cam === "roof") {
       const w = wave(), d = w ? w.d : { x: 1, z: 0 };
       const front = (b) => (bx(b) - C.x) * d.x + (bz(b) - C.z) * d.z;               // how far down the wave's path it stands
-      const L = B.filter((b) => !b.fallen && b.h > 13).sort((a, b) => front(a) - front(b)), b = L[Math.min(3, L.length - 1)];
-      if (b) { const e = { x: bx(b) - d.x * ((b.w || 8) / 2 - 0.4), z: bz(b) - d.z * ((b.d || 8) / 2 - 0.4), y: (b.gy || 0) + b.h + 3 }; cam = { e, l: { x: e.x - d.x * 60, y: 2, z: e.z - d.z * 60 } }; what = "roof"; return; }
+      const L = B.filter((b) => !b.fallen && b.h > 11 && b.h < 26).sort((a, b) => front(a) - front(b)), b = L[Math.min(3, L.length - 1)];
+      if (b) { const e = { x: bx(b) - d.x * ((b.w || 8) / 2 - 0.4), z: bz(b) - d.z * ((b.d || 8) / 2 - 0.4), y: (b.gy || 0) + b.h + 4 }; cam = { e, l: { x: e.x - d.x * 90, y: 4, z: e.z - d.z * 90 } }; what = "roof"; return; }
     }
     if (act.cam === "lava") {
-      let t = null; try { const A = CBZ.volcanoAudit(); t = (A.lavaTips && A.lavaTips[0]) || (A.lavaMids && A.lavaMids[0]); } catch (_) {}
-      if (Array.isArray(t)) t = { x: t[0], z: t[t.length - 1] };
-      cam = (t && t.x != null && stand({ x: t.x, z: t.z, y: 3 }, 34, 5, 0.4)) || stand(q, q.d * 0.6, 1.75, 0.6) || street(); what = t ? "flow front" : "no flow"; return;
+      // the river itself: its middle, from off its front, a storey up
+      let t = null, m = null; try { const A = CBZ.volcanoAudit(); let k = 0; A.lavaTips.forEach((p, n) => { if (Math.hypot(p.x - town.x, p.z - town.z) < Math.hypot(A.lavaTips[k].x - town.x, A.lavaTips[k].z - town.z)) k = n; }); t = A.lavaTips[k]; m = A.lavaMids[k]; } catch (_) {}
+      if (t && m) {
+        const o = unit(t.x - volcano.x, t.z - volcano.z);
+        for (const [f, w] of [[42, 14], [42, -14], [56, 24], [56, -24], [70, 0]]) {
+          const e = { x: t.x + o.x * f - o.z * w, z: t.z + o.z * f + o.x * w }; e.y = top(e.x, e.z) + 5;
+          const l = { x: m.x, y: gy(m.x, m.z) * 0.7 + 2, z: m.z };
+          if (inB(e.x, e.z, e.y, 1) || nearTree(e.x, e.z, 6) || blocked(e, l)) continue;
+          cam = { e, l }; what = "the river"; return;
+        }
+      }
+      cam = stand(q, q.d * 0.6, 1.75, 0.6) || street(); what = "no flow"; return;
     }
     cam = stand(q, q.d, act.cam === "hole" ? (act.at > 5 ? 4.2 : 2.6) : 1.75, act.cam === "hole" ? 0.4 : 0.8);
     if (!cam) { cam = street(); what += " no stand"; }
