@@ -124,64 +124,67 @@
   // rx / rz = half-extent across / front-back as a share of the box's half
   // width / depth; cz = the section centre's forward shift (share of half depth).
   // top / bot = end-dome height as a share of that end's radius.
+  /* MUSCLE. A limb is a slim base loft plus a list of MUSCLES laid on it:
+     [t, su, sd, angle, sa, amp0, amp1] — a mound (or a groove, amp < 0)
+     centred at t, fading over su above and sd below it, at `angle` degrees
+     round the limb (0 = the front, 90 = the side, 180 = the back; anything
+     between is mirrored left and right, so one loft serves both arms), sa
+     radians wide, standing amp0 + def * amp1 half-widths proud. `def` is the
+     body's definition (LIMB_DEF): the same anatomy, soft on a child or a
+     heavy man, plain on a fit one, cut deep on a man who trains.
+     The arm: three deltoid heads that end in a notch half way down the side,
+     the biceps in front below it, the two triceps heads behind and higher,
+     the groove between them, the point of the elbow; the forearm's
+     brachioradialis and extensors high up, then tendon. The leg: the quads'
+     outer sweep, the teardrop over the knee, the hamstrings, the kneecap and
+     the two heads of the calf with the edge under them. */
+  const LIMB_DEF = [0.10, 0.36, 0.62, 1.0];
+  const ARM_UP_MUS = [
+    [0.10, 0.15, 0.20, 90, 0.70, 0.035, 0.085], [0.15, 0.13, 0.17, 36, 0.40, 0.020, 0.060], [0.13, 0.13, 0.16, 144, 0.42, 0.015, 0.055],
+    [0.47, 0.10, 0.10, 90, 0.42, -0.015, -0.075],
+    [0.64, 0.17, 0.14, 0, 0.60, 0.040, 0.130], [0.42, 0.16, 0.19, 150, 0.44, 0.030, 0.115], [0.62, 0.10, 0.14, 128, 0.30, 0.010, 0.050],
+    [0.80, 0.12, 0.10, 180, 0.42, 0.000, -0.045], [0.66, 0.18, 0.18, 93, 0.26, -0.005, -0.055],
+    [0.90, 0.05, 0.08, 0, 0.45, 0.000, -0.030], [1.00, 0.06, 0.10, 180, 0.34, 0.045, 0.010]];
+  const ARM_LO_MUS = [
+    [0.00, 0.10, 0.06, 180, 0.34, 0.050, 0.010], [0.17, 0.12, 0.20, 50, 0.42, 0.025, 0.085], [0.27, 0.14, 0.20, 142, 0.44, 0.020, 0.075],
+    [0.03, 0.06, 0.08, 0, 0.34, -0.015, -0.030], [0.55, 0.16, 0.20, 96, 0.30, 0.000, -0.030], [0.74, 0.14, 0.12, 0, 0.24, -0.010, -0.020]];
+  const LEG_UP_MUS = [
+    [0.42, 0.24, 0.24, 64, 0.46, 0.015, 0.070], [0.40, 0.20, 0.24, 0, 0.34, 0.012, 0.055], [0.84, 0.09, 0.07, 40, 0.36, 0.018, 0.075],
+    [0.90, 0.07, 0.06, 0, 0.26, -0.010, -0.045], [0.56, 0.24, 0.20, 154, 0.40, 0.020, 0.065], [0.56, 0.26, 0.24, 103, 0.22, -0.008, -0.045],
+    [0.99, 0.07, 0.08, 180, 0.42, -0.045, -0.015]];
+  const LEG_LO_MUS = [
+    [0.00, 0.05, 0.045, 0, 0.34, 0.045, 0.010], [0.10, 0.035, 0.05, 0, 0.26, -0.012, -0.020],
+    [0.25, 0.10, 0.13, 153, 0.38, 0.030, 0.105], [0.43, 0.06, 0.07, 180, 0.52, -0.008, -0.038], [0.24, 0.12, 0.14, 180, 0.14, -0.008, -0.035],
+    [0.32, 0.15, 0.28, 32, 0.34, 0.008, 0.040], [0.80, 0.12, 0.10, 180, 0.32, -0.020, -0.015], [0.935, 0.025, 0.025, 90, 0.34, 0.035, 0]];
   const LIMB_SHAPES = {
-    // AN ARM IS DEEPER THAN IT IS WIDE (the anatomy pass). The loft was round:
-    // a deltoid as far across as it was fore and aft, so a real-width shoulder
-    // put a third of the arm inside the ribs. Now rx < rz all the way down: the
-    // deltoid caps the shoulder 11 cm across and 12.5 deep on a man, the bicep
-    // is 9.5 x 11.5, and the arm hangs against the chest wall. P.armW is the
-    // DEPTH (rz 1 = armW / 2), which is the radius every jacket pad, armhole
-    // and sleeve head is cut to, so they still cover it.
-    /* MUSCLE (owner 2026-11-22: "make arms look more real with muscles"). The
-       bare arm was six sections that only got thinner on the way down: a
-       tube with a taper. An arm has parts and they do not line up: the
-       deltoid is fullest a hand below the joint and ENDS half way down the
-       arm in a notch; the triceps fills the back above that notch and the
-       biceps the front below it, so the front and the back of the arm peak at
-       different heights; both run out into tendon above the elbow, which is
-       then wider across (the two epicondyles) than it is deep. The forearm's
-       belly is high, a quarter of the way down and wider than the elbow over
-       it, and from the middle it is tendon: flat, as wide as the hand.
-       `bare` is everybody; `bareM` is a man who trains (athletic, muscular,
-       big), the same parts cut deeper. */
+    // AN ARM IS DEEPER THAN IT IS WIDE below the shoulder, and at the shoulder
+    // it is a BALL: rx = rz at t 0 and a dome as tall, centred on the pivot, so
+    // however the arm turns the shoulder it shows is the same shoulder, and the
+    // chest's fillet (THE SHOULDER IS ONE BODY) meets it in every pose.
+    // P.armW is the ball's depth: every jacket pad, armhole and sleeve head is
+    // cut to it. Real sections on a 1.79 m man (R = 7.2 cm): a 13.5 cm deltoid,
+    // a 10.5 x 12 cm upper arm, a 9 cm elbow; the last section of the upper arm
+    // IS the first of the forearm (x0.9: limb() lowK), so a straight elbow has
+    // no step and no ring.
     armUp: {
-      bare: { top: 0.80, bot: 1, rows: [
-        [0.00, 0.86, 0.94, 0.00], [0.10, 0.92, 0.99, 0.01], [0.22, 0.89, 0.97, 0.02],
-        [0.37, 0.73, 0.88, 0.00], [0.52, 0.78, 0.94, 0.07], [0.66, 0.74, 0.87, 0.07],
-        [0.82, 0.62, 0.71, 0.03], [0.93, 0.68, 0.65, 0.00], [1.00, 0.66, 0.66, 0.00]] },
-      bareM: { top: 0.80, bot: 1, rows: [
-        [0.00, 0.88, 0.94, 0.00], [0.10, 0.98, 1.01, 0.00], [0.22, 0.95, 0.99, 0.01],
-        [0.37, 0.74, 0.87, -0.03], [0.50, 0.85, 0.98, 0.09], [0.64, 0.79, 0.90, 0.09],
-        [0.81, 0.60, 0.68, 0.03], [0.93, 0.69, 0.65, 0.00], [1.00, 0.66, 0.66, 0.00]] },
-      cloth: { top: 0.80, bot: 1, rows: [
-        [0.00, 0.86, 0.96, 0.00], [0.15, 0.88, 0.99, 0.01], [0.45, 0.80, 0.93, 0.04],
-        [0.80, 0.72, 0.80, 0.02], [1.00, 0.70, 0.72, 0.00]] },
+      bare: { top: 1, bot: 1, mus: ARM_UP_MUS, rows: [
+        [0.00, 0.95, 0.95, 0.00], [0.10, 0.92, 0.95, 0.00], [0.22, 0.85, 0.89, 0.00], [0.36, 0.75, 0.80, 0.00],
+        [0.50, 0.68, 0.74, 0.01], [0.66, 0.64, 0.71, 0.02], [0.80, 0.605, 0.655, 0.02], [0.92, 0.59, 0.60, 0.00], [1.00, 0.594, 0.594, 0.00]] },
+      cloth: { top: 1, bot: 1, mus: ARM_UP_MUS, musK: 0.55, rows: [
+        [0.00, 0.965, 0.965, 0.00], [0.12, 0.95, 0.97, 0.00], [0.28, 0.89, 0.935, 0.01], [0.45, 0.83, 0.89, 0.01], [0.65, 0.76, 0.82, 0.02],
+        [0.82, 0.71, 0.75, 0.01], [1.00, 0.70, 0.71, 0.00]] },
     },
-    // THE WRIST. It ended in a stump 0.40 x 0.51 of the box: on a man 7 x 8.7
-    // cm half-extents in hand metres round a hand whose own wrist is 2 x 2.9
-    // (fphands WRIST) and whose heel is 3.4 wide, so the hand came out of a
-    // pipe twice its size. Now the crease is the hand's wrist plus ~10-20%
-    // (rx 0.26 / rz 0.40 of the box = 2.2 x 3.4 cm on a man, x across the
-    // palm's thickness, z along its width): the stub's pivot dome hides just
-    // inside it and the heel of the palm continues it with no step. A sleeve
-    // ends looser (a hem hangs round a wrist) in a flat cuff band that rolls
-    // in at the edge instead of flaring out into a ring. tools/wrist-seam-
-    // check.mjs measures the fit on man / woman / child in every hand pose.
-    // (the anatomy pass: the forearm is a real 26 cm now and its box a real
-    // 11.7 cm, so the same wrist is a bigger SHARE of it: 0.39 x 0.565 of the
-    // box = 2.3 x 3.3 cm on a man round a life-size hand's 2.0 x 2.9 wrist. The
-    // belly sits a quarter of the way down, where a forearm's is.)
+    // THE WRIST: the crease is the hand's own wrist plus a hair (rx 0.355 /
+    // rz 0.515 of the box = 2.3 x 3.3 cm on a man round a hand's 2.0 x 2.9;
+    // x across the palm's thickness, z along its width). A sleeve ends looser
+    // (a hem hangs round a wrist) in a flat cuff band that rolls in at the
+    // edge. tools/wrist-seam-check.mjs measures the fit in every hand pose.
     armLo: {   // the elbow (t 0) .. the wrist crease (t 1), where the hand's stub enters
-      bare: { top: 1, bot: 0.22, rows: [
-        [0.00, 0.71, 0.72, 0.00], [0.12, 0.82, 0.83, 0.03], [0.26, 0.83, 0.86, 0.03],
-        [0.45, 0.68, 0.76, 0.02], [0.65, 0.52, 0.65, 0.01], [0.82, 0.45, 0.595, 0.00],
-        [1.00, 0.355, 0.515, 0.00]] },
-      bareM: { top: 1, bot: 0.22, rows: [
-        [0.00, 0.71, 0.72, 0.00], [0.10, 0.87, 0.87, 0.04], [0.24, 0.91, 0.93, 0.04],
-        [0.42, 0.73, 0.82, 0.02], [0.62, 0.53, 0.66, 0.01], [0.82, 0.45, 0.595, 0.00],
-        [1.00, 0.355, 0.515, 0.00]] },
+      bare: { top: 1, bot: 0.22, mus: ARM_LO_MUS, rows: [
+        [0.00, 0.66, 0.66, 0.00], [0.05, 0.668, 0.666, 0.00], [0.13, 0.705, 0.69, 0.01], [0.24, 0.71, 0.71, 0.01], [0.42, 0.63, 0.66, 0.01],
+        [0.62, 0.52, 0.60, 0.00], [0.82, 0.425, 0.555, 0.00], [0.94, 0.37, 0.525, 0.00], [1.00, 0.355, 0.515, 0.00]] },
       cloth: { top: 1, bot: 0.22, rows: [
-        [0.00, 0.76, 0.78, 0.00], [0.22, 0.82, 0.84, 0.01], [0.60, 0.70, 0.76, 0.00],
+        [0.00, 0.778, 0.789, 0.00], [0.22, 0.80, 0.82, 0.01], [0.60, 0.68, 0.74, 0.00],
         [0.90, 0.49, 0.635, 0.00], [0.965, 0.49, 0.635, 0.00], [1.00, 0.455, 0.60, 0.00]] },
     },
     /* THE THIGHS MEET (owner 2026-11-22: "middle crotch ... still looks like
@@ -196,60 +199,93 @@
     legUp: {
       // The back of the thigh supports the lower seat. Offset the deep
       // sections rearward to keep the front at the original trouser line.
-      hipCloth: { top: 0.74, bot: 1, rows: [
+      hipCloth: { top: 0.68, bot: 1, rows: [
         [0, 1.01, 1.205, -0.235, 2.1], [0.105, 1.025, 1.18, -0.18, 2.1],
         [0.22, 1.005, 1.115, -0.105, 2.08], [0.40, 0.96, 1.025, -0.025, 2.06],
         [0.62, 0.87, 0.89, 0.02, 2.04], [1, 0.75, 0.77, 0, 2]] },
-      hipBare: { top: 0.74, bot: 1, rows: [
+      // SHORTS: cloth over a bare shin ends in a hem at the knee, a cloth's
+      // thickness off the skin, not in a trouser's ball round the joint
+      hipShorts: { top: 0.68, bot: 0.03, rows: [
+        [0, 1.01, 1.205, -0.235, 2.1], [0.105, 1.025, 1.18, -0.18, 2.1],
+        [0.22, 1.005, 1.115, -0.105, 2.08], [0.40, 0.96, 1.025, -0.025, 2.06],
+        [0.62, 0.87, 0.90, 0.02, 2.04], [0.86, 0.79, 0.815, 0.02, 2], [0.93, 0.785, 0.81, 0.02, 2]] },
+      hipBare: { top: 0.68, bot: 1, mus: LEG_UP_MUS, musK: 0.8, rows: [
         [0, 1.01, 1.205, -0.235, 2.1], [0.105, 1.025, 1.18, -0.18, 2.1],
         [0.22, 1.005, 1.115, -0.105, 2.08], [0.40, 0.94, 1.015, -0.015, 2.02],
-        [0.56, 0.84, 0.91, 0.03, 2], [0.80, 0.70, 0.75, 0.03, 2], [1, 0.66, 0.68, 0.01, 2]] },
-      bare: { top: 0.92, bot: 1, rows: [
-        [0.00, 0.96, 0.96, 0.00, 2.0], [0.16, 0.98, 0.99, 0.02, 2.15], [0.45, 0.87, 0.92, 0.06, 2.1],
-        [0.80, 0.70, 0.75, 0.03, 2], [1.00, 0.66, 0.68, 0.01, 2]] },
+        [0.56, 0.84, 0.90, 0.03, 2], [0.80, 0.70, 0.74, 0.03, 2], [1, 0.66, 0.68, 0.01, 2]] },
+      bare: { top: 0.92, bot: 1, mus: LEG_UP_MUS, rows: [
+        [0.00, 0.96, 0.96, 0.00, 2.0], [0.16, 0.98, 0.99, 0.02, 2.15], [0.45, 0.87, 0.92, 0.05, 2.1],
+        [0.66, 0.77, 0.82, 0.04, 2.04], [0.82, 0.69, 0.74, 0.03, 2], [1.00, 0.66, 0.68, 0.01, 2]] },
       cloth: { top: 0.92, bot: 1, rows: [
         [0.00, 0.96, 0.96, 0.00, 2.0], [0.18, 0.98, 0.99, 0.01, 2.15], [0.55, 0.88, 0.90, 0.02, 2.1],
         [1.00, 0.75, 0.77, 0.00, 2]] },
+      shorts: { top: 0.92, bot: 0.03, rows: [
+        [0.00, 0.96, 0.96, 0.00, 2.0], [0.18, 0.98, 0.99, 0.01, 2.15], [0.55, 0.89, 0.92, 0.02, 2.1],
+        [0.86, 0.80, 0.83, 0.02, 2], [0.93, 0.80, 0.83, 0.02, 2]] },
     },
     legLo: {   // the knee (t 0) .. the sole line inside the shoe (t 1)
-      bare: { top: 1, bot: 0.22, rows: [
-        [0.00, 0.72, 0.74, 0.05], [0.10, 0.74, 0.80, 0.00], [0.28, 0.80, 0.88, -0.10],
-        [0.56, 0.60, 0.64, -0.06], [0.82, 0.42, 0.46, -0.05], [1.00, 0.44, 0.50, 0.02]] },
+      bare: { top: 1, bot: 0.22, mus: LEG_LO_MUS, rows: [
+        [0.00, 0.72, 0.75, 0.01], [0.10, 0.725, 0.77, -0.02], [0.28, 0.76, 0.83, -0.09],
+        [0.46, 0.66, 0.72, -0.08], [0.64, 0.52, 0.57, -0.06], [0.82, 0.41, 0.47, -0.05], [1.00, 0.44, 0.50, 0.02]] },
       cloth: { top: 1, bot: 0.3, rows: [
-        [0.00, 0.80, 0.82, 0.02], [0.30, 0.82, 0.86, -0.03], [0.72, 0.74, 0.78, -0.02],
+        [0.00, 0.82, 0.84, 0.01], [0.30, 0.82, 0.86, -0.03], [0.72, 0.74, 0.78, -0.02],
         [1.00, 0.77, 0.80, 0.00]] },
     },
   };
+  const _limbSh = Object.create(null);
+  // the shape record of (kind, name): name = a table above, "+n" = its
+  // definition level (LIMB_DEF). at(t) -> [rx, rz, cz, squareness] smoothly
+  // between the rows, mus(t, a) -> the relief at angle a, in half-widths.
+  function limbShape(kind, name) {
+    const id = kind + "|" + name;
+    let S = _limbSh[id];
+    if (S) return S;
+    // ("@112": the top of the segment is that much % wider than its table and
+    // eases back to it: a shin drawn narrower than its box (P.shinK) still
+    // starts at the width the thigh ends at)
+    const at = name.split("@"), fit = at[1] ? at[1] / 100 : 1, q = at[0].split("+"), T = LIMB_SHAPES[kind][q[0]], lv = q[1] ? +q[1] : 0, r = T.rows;
+    const ts = r.map((x) => x[0]), f = [1, 2, 3, 4].map((k) => pchip(ts, r.map((x) => (k === 4 ? x[4] || 2 : x[k]))));
+    const M = (T.mus || []).map((m) => [m[0], m[1], m[2], m[3] * Math.PI / 180, m[4], (m[5] + LIMB_DEF[lv] * m[6]) * (T.musK || 1)]);
+    const lobe = (d, s) => { d = Math.atan2(Math.sin(d), Math.cos(d)) / s; return Math.exp(-d * d); };
+    S = _limbSh[id] = {
+      top: T.top, bot: T.bot, rows: r, hips: /^hip/.test(q[0]), smooth: !M.length,
+      at: function (t) { const w = fit === 1 ? 1 : lerpN(fit, 1, sm01(t / 0.45)); return [f[0](t) * w, f[1](t) * w, f[2](t), f[3](t)]; },
+      mus: function (t, a) {
+        let v = 0;
+        for (const m of M) {
+          const d = (t - m[0]) / (t < m[0] ? m[1] : m[2]);
+          if (d > 2.6 || d < -2.6) continue;
+          const mid = m[3] < 0.01 || m[3] > 3.14;
+          v += m[5] * Math.exp(-d * d) * (mid ? lobe(a - m[3], m[4]) : lobe(a - m[3], m[4]) + lobe(a + m[3], m[4]));
+        }
+        return v;
+      },
+    };
+    return S;
+  }
+  // which definition a body's bare limbs wear (LIMB_DEF index)
+  function limbDef(P) {
+    const ph = P.physique || "average";
+    if (P.child || ph === "heavy" || ph === "obese") return 0;
+    const fit = ph === "athletic" || ph === "muscular" || ph === "big";
+    return P.fem ? (fit ? 2 : ph === "stocky" ? 0 : 1) : (fit ? 3 : ph === "stocky" ? 1 : 2);
+  }
   const LIMB_FACE = ["front", "side", "back", "side"];     // quadrant -> clothes atlas column
   const LIMB_GEO = Object.create(null);
-  function limbRows(sh, lod) {
+  // section heights of a loft: far, the top, the fullest section and the bottom;
+  // near, enough of them to carry the muscles
+  function limbTs(sh, lod) {
     const r = sh.rows;
-    if (lod < 2 || r.length <= 3) return r;
-    let bi = 1, bw = -1;                         // far: top, the fullest section, bottom
-    for (let i = 1; i < r.length - 1; i++) { const w = r[i][1] + r[i][2]; if (w > bw) { bw = w; bi = i; } }
-    return [r[0], r[bi], r[r.length - 1]];
-  }
-  /* The canonical loft, in (half-width, length, half-depth) units: x = rx·sinα,
-     z = cz + rz·cosα, y = −t (top joint at 0, bottom end at −1). `aq` is the
-     aspect (half width / length) x100, which is all the domes need to come out
-     round in real space. */
-  // the section rows between t0 and t1 (interpolated at the cut ends), scaled
-  function cutRows(rows, t0, t1, s) {
-    const at = (t) => {
-      let i = 0;
-      while (i < rows.length - 2 && rows[i + 1][0] < t) i++;
-      const A = rows[i], B = rows[i + 1] || A, u = B[0] > A[0] ? Math.min(1, Math.max(0, (t - A[0]) / (B[0] - A[0]))) : 0;
-      return [t, lerpN(A[1], B[1], u), lerpN(A[2], B[2], u), lerpN(A[3], B[3], u), lerpN(A[4] || 2, B[4] || 2, u)];
-    };
-    const out = [at(t0)];
-    for (const r of rows) if (r[0] > t0 + 1e-4 && r[0] < t1 - 1e-4) out.push(r.slice());
-    out.push(at(t1));
-    for (const r of out) { r[1] *= s; r[2] *= s; }
+    if (lod >= 2) {
+      let bi = 1, bw = -1;
+      for (let i = 1; i < r.length - 1; i++) { const w = r[i][1] + r[i][2]; if (w > bw) { bw = w; bi = i; } }
+      return [0, r[bi][0], r[r.length - 1][0]];
+    }
+    if (sh.smooth) return r.map((x) => x[0]);
+    const out = [];
+    for (let i = 0; i <= 13; i++) out.push(i / 13);
     return out;
   }
-  /* cut = null (the whole segment) or [t0, t1, scale]: only that stretch of
-     the loft, its top dome only if t0 is 0 and its bottom dome only if t1 is
-     1, open at a cut end (the SHORT SLEEVE and the bare arm below it). */
   // The hip and the top of each thigh overlap and rotate separately.
   // Shade their overlap as one curved surface in the neutral pose. x is
   // measured from the nearer thigh centre, in units of the thigh radius.
@@ -266,33 +302,46 @@
     const len = Math.hypot(ax, ay, az) || 1;
     normals.setXYZ(i, ax / len, ay / len, az / len);
   }
+  /* cut = null (the whole segment) or [t0, t1, scale]: only that stretch of
+     the loft, its top dome only if t0 is 0 and its bottom dome only if t1 is
+     1, open at a cut end (the SHORT SLEEVE and the bare arm below it).
+     Normals are the loft SURFACE's own (central differences on the whole
+     segment), so two pieces cut from one arm meet with one shading, and the
+     muscles shade at more than the mesh's own resolution. */
   function limbCanon(kind, variant, lod, aq, cut) {
     const key = "C|" + kind + "|" + variant + "|" + lod + "|" + aq + (cut ? "|" + cut.join(",") : "");
     let g = LIMB_GEO[key];
     if (g) return g;
-    const sh = LIMB_SHAPES[kind][variant];
-    const full = limbRows(sh, lod);
-    const rows = cut ? cutRows(full, cut[0], cut[1], cut[2]) : full;
-    const n = lod >= 2 ? 2 : 3;                 // segments per quadrant (8 / 12 around)
+    const sh = limbShape(kind, variant);
+    const t0 = cut ? cut[0] : 0, t1 = cut ? cut[1] : sh.rows[sh.rows.length - 1][0], sc = cut ? cut[2] : 1;      // (shorts end above the joint)
+    const ts = [t0].concat(limbTs(sh, lod).filter((t) => t > t0 + 0.015 && t < t1 - 0.015), [t1]);
+    const n = lod >= 2 ? 2 : (sh.smooth ? 4 : 5);     // segments per quadrant (8 / 16 / 20 around)
     const nd = lod >= 2 ? 1 : 2;                // dome rings between the end section and the apex
     const a = aq / 100;
-    const rings = [];
-    const domeH = (row, k) => k * Math.max(row[1], row[2]) * a;
-    const r0 = rows[0], rN = rows[rows.length - 1];
+    const domeH = (row, k) => k * Math.max(row[0], row[1]) * a;
+    const r0 = sh.at(t0), rN = sh.at(t1);
     // a cut end is closed by a near-flat cap (the other piece covers it)
-    const topK = cut && cut[0] > 0 ? 0.03 : sh.top, botK = cut && cut[1] < 1 ? 0.03 : sh.bot;
-    const t0 = cut ? cut[0] : 0, t1 = cut ? cut[1] : 1;
-    for (let k = nd + 1; k >= 1; k--) {         // top dome: apex first
-      const th = (Math.PI / 2) * k / (nd + 1), c = Math.cos(th);
-      rings.push([-t0 + domeH(r0, topK) * Math.sin(th), r0[1] * c, r0[2] * c, r0[3], r0[4] || 2]);
-    }
-    for (let i = 0; i < rows.length; i++) rings.push([-rows[i][0], rows[i][1], rows[i][2], rows[i][3], rows[i][4] || 2]);
-    for (let k = 1; k <= nd + 1; k++) {         // bottom dome: apex last
-      const th = (Math.PI / 2) * k / (nd + 1), c = Math.cos(th);
-      rings.push([-t1 - domeH(rN, botK) * Math.sin(th), rN[1] * c, rN[2] * c, rN[3], rN[4] || 2]);
-    }
-    const RV = 4 * (n + 1), nv = rings.length * RV;
-    const P = new Float32Array(nv * 3), U = new Float32Array(nv * 2);
+    const topK = t0 > 0 ? 0.03 : sh.top, botK = cut && t1 < 1 ? 0.03 : sh.bot;
+    // the surface: p = 0..1 down the segment, < 0 up the top dome (-1 = its
+    // apex), > 1 down the bottom one (2)
+    const surf = function (p, al, o3) {
+      const t = p < 0 ? t0 : p > 1 ? t1 : p, R = p < 0 ? r0 : p > 1 ? rN : sh.at(t);
+      const th = p < 0 ? -p * Math.PI / 2 : p > 1 ? (p - 1) * Math.PI / 2 : 0, c = Math.max(0, Math.cos(th));
+      let sx = Math.sin(al), cx = Math.cos(al);
+      // (R[3]: the section's squareness — a superellipse, 2 = the plain ellipse)
+      if (R[3] !== 2) { const e = 2 / R[3]; sx = Math.sign(sx) * Math.pow(Math.abs(sx), e); cx = Math.sign(cx) * Math.pow(Math.abs(cx), e); }
+      const m = lod >= 2 ? 0 : sh.mus(t, al);
+      o3[0] = (R[0] * sx + m * Math.sin(al)) * c * sc;
+      o3[1] = p < 0 ? -t0 + domeH(r0, topK) * Math.sin(th) : p > 1 ? -t1 - domeH(rN, botK) * Math.sin(th) : -t;
+      o3[2] = R[2] + (R[1] * cx + m * Math.cos(al)) * c * sc;
+      return o3;
+    };
+    const ps = [];
+    for (let k = nd + 1; k >= 1; k--) ps.push(-k / (nd + 1));       // top dome: apex first
+    for (const t of ts) ps.push(t);
+    for (let k = 1; k <= nd + 1; k++) ps.push(1 + k / (nd + 1));    // bottom dome: apex last
+    const RV = 4 * (n + 1), nv = ps.length * RV;
+    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2);
     const F = new Uint8Array(nv), Q = new Float32Array(nv);
     /* ONE ARM, ONE SKIN CHART. A flat arm segment's canonical v is packed
        into its half of the arm chart (entities/tattoo.js): the upper arm
@@ -304,54 +353,52 @@
     const split = (CBZ.tattoo && CBZ.tattoo.ARM_SPLIT) || 0.6;
     const vA = kind === "armUp" ? split : kind === "armLo" ? 1 - split : 1;
     const vB = kind === "armUp" ? 1 - split : 0;
+    const q = [0, 0, 0], u0 = [0, 0, 0], u1 = [0, 0, 0], v0 = [0, 0, 0], v1 = [0, 0, 0];
     let o = 0;
-    for (let i = 0; i < rings.length; i++) {
-      const R = rings[i], v = vB + vA * Math.min(1, Math.max(0, 1 + R[0]));
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i], apex = i === 0 || i === ps.length - 1;
       for (let f = 0; f < 4; f++) for (let k = 0; k <= n; k++) {
         const al = -Math.PI / 4 + f * Math.PI / 2 + (k / n) * Math.PI / 2;
-        // (R[4]: the section's squareness — a superellipse, 2 = the plain ellipse)
-        let sx = Math.sin(al), cx = Math.cos(al);
-        if (R[4] && R[4] !== 2) { const e = 2 / R[4]; sx = Math.sign(sx) * Math.pow(Math.abs(sx), e); cx = Math.sign(cx) * Math.pow(Math.abs(cx), e); }
-        P[o * 3] = R[1] * sx; P[o * 3 + 1] = R[0]; P[o * 3 + 2] = R[3] + R[2] * cx;
-        const u = k / n;
-        U[o * 2] = (f + u) / 4; U[o * 2 + 1] = v;
-        F[o] = f; Q[o] = u;
+        surf(p, al, q);
+        P[o * 3] = q[0]; P[o * 3 + 1] = q[1]; P[o * 3 + 2] = q[2];
+        if (apex) N[o * 3 + 1] = i === 0 ? 1 : -1;
+        else {
+          // (a section at a cut end shades as if the loft ran on; an end
+          // section shades with the dome that closes it only on the dome side)
+          const e = 0.012, pa = p >= 0 && p <= 1 ? Math.max(0, p - e) : p - 0.02, pb = p >= 0 && p <= 1 ? Math.min(1, p + e) : p + 0.02;
+          surf(p, al - 0.04, u0); surf(p, al + 0.04, u1); surf(pa, al, v0); surf(pb, al, v1);
+          // (the real shape's aspect: x and z are half-widths, y a length)
+          const ax = (u1[0] - u0[0]) * a, ay = u1[1] - u0[1], az = (u1[2] - u0[2]) * a, bx = (v1[0] - v0[0]) * a, by = v1[1] - v0[1], bz = (v1[2] - v0[2]) * a;
+          let nx = by * az - bz * ay, ny = bz * ax - bx * az, nz = bx * ay - by * ax;
+          if (nx * Math.sin(al) + nz * Math.cos(al) + ny * (p < 0 ? 1 : p > 1 ? -1 : 0) < 0) { nx = -nx; ny = -ny; nz = -nz; }
+          // back to the canonical frame: a normal scales by the inverse (x a, 1, x a)
+          nx *= a; nz *= a;
+          const l = Math.hypot(nx, ny, nz) || 1;
+          N[o * 3] = nx / l; N[o * 3 + 1] = ny / l; N[o * 3 + 2] = nz / l;
+        }
+        const uq = k / n;
+        U[o * 2] = (f + uq) / 4; U[o * 2 + 1] = vB + vA * Math.min(1, Math.max(0, 1 + q[1]));
+        F[o] = f; Q[o] = uq;
         o++;
       }
     }
     const idx = [];
-    for (let i = 0; i < rings.length - 1; i++) for (let f = 0; f < 4; f++) for (let k = 0; k < n; k++) {
+    for (let i = 0; i < ps.length - 1; i++) for (let f = 0; f < 4; f++) for (let k = 0; k < n; k++) {
       const c = i * RV + f * (n + 1) + k, b = c + RV;
       // (bottom-left, bottom-right, top-left), (bottom-right, top-right, top-left): outward.
       // The first and last ring are apexes (radius 0), so one half of each of
       // their quads is degenerate and is not emitted.
-      if (i < rings.length - 2) idx.push(b, b + 1, c);
+      if (i < ps.length - 2) idx.push(b, b + 1, c);
       if (i > 0) idx.push(b + 1, c + 1, c);
     }
     g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(P, 3));
-    g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
     g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
     g.setIndex(new THREE.BufferAttribute(nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
-    finishGeo(g);                                // smooth normals welded across the uv seams
-    if (variant === "hipCloth" || variant === "hipBare") {
-      for (let i = 0; i < nv; i++) hipNormal(g.attributes.normal, i, P[i * 3], P[i * 3 + 1] / a, P[i * 3 + 2], 1 / a);
-    }
-    /* A CUT END IS NOT AN EDGE OF THE ARM. Its cap is nearly flat, so the
-       welded normals of the section ring it closes leaned along the arm and
-       the two pieces of one bare arm met in a shaded ring, an armband half
-       way down every upper arm. The ring at a cut takes the normals of the
-       section next to it: the tube's, as if the loft ran on. */
-    {
-      const N = g.attributes.normal.array, i0 = nd + 1, i1 = nd + rows.length;
-      const copyRing = (to, from) => { for (let k = 0; k < RV * 3; k++) N[to * RV * 3 + k] = N[from * RV * 3 + k]; };
-      if (cut && rows.length > 1) {
-        if (cut[0] > 0) copyRing(i0, i0 + 1);
-        if (cut[1] < 1) copyRing(i1, i1 - 1);
-      }
-    }
+    if (sh.hips) for (let i = 0; i < nv; i++) hipNormal(g.attributes.normal, i, P[i * 3], P[i * 3 + 1] / a, P[i * 3 + 2], 1 / a);
     g.computeBoundingBox(); g.computeBoundingSphere();
-    g.userData.limbFace = F; g.userData.limbU = Q; g.userData.limbRows = full;   // (the WHOLE segment's: humanLimbHalfAt)
+    g.userData.limbFace = F; g.userData.limbU = Q; g.userData.limbShape = sh;   // (the WHOLE segment's: humanLimbHalfAt)
     g.name = "limb~" + key;
     g._shared = true;
     return (LIMB_GEO[key] = g);
@@ -370,7 +417,10 @@
     // draws the sleeve hem itself, so the whole segment bakes.
     const cut = paint ? null : (spec.cut || null);
     // (spec.shape: a table of its own for the same variant — the trained arm)
-    const shp = spec.shape && LIMB_SHAPES[spec.kind][spec.shape] ? spec.shape : spec.variant;
+    // (far, every definition is one shape: one crowd pool per segment)
+    // (a painted leg is a trouser's: shorts are a flat colour over a bare shin)
+    let shp = spec.shape ? (lod >= 2 ? spec.shape.replace(/\+\d/, "") : spec.shape) : spec.variant;
+    if (paint) shp = shp === "shorts" ? "cloth" : shp === "hipShorts" ? "hipCloth" : shp;
     const key = "B|" + spec.kind + "|" + shp + "|" + lod + "|" + aq + "|" +
       [spec.w, spec.d, spec.len, spec.y0, spec.boxH].map((x) => x.toFixed(4)).join(",") + "|" + (paint ? paint.key : "-") + (cut ? "|" + cut.join(",") : "");
     let g = LIMB_GEO[key];
@@ -411,7 +461,7 @@
     g.computeBoundingBox(); g.computeBoundingSphere();
     // the box this segment replaced, for everything that sizes itself off one
     g.parameters = { width: spec.w, height: spec.boxH, depth: spec.d };
-    g.userData.limb = { rows: C.userData.limbRows, sx, sy, sz, y0 };
+    g.userData.limb = { rows: C.userData.limbShape.rows, shape: C.userData.limbShape, sx, sy, sz, y0 };
     g.name = "limb~" + spec.kind + "~" + spec.variant + "~" + lod;
     g._shared = true;
     return (LIMB_GEO[key] = g);
@@ -421,11 +471,9 @@
   function limbHalfAt(g, y) {
     const L = g && g.userData && g.userData.limb;
     if (!L) return null;
-    const rows = L.rows, t = Math.min(1, Math.max(0, (L.y0 - y) / L.sy));
-    let i = 0;
-    while (i < rows.length - 2 && rows[i + 1][0] < t) i++;
-    const a = rows[i], b = rows[i + 1] || a, s = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 0;
-    return { hx: lerpN(a[1], b[1], s) * L.sx, hz: lerpN(a[2], b[2], s) * L.sz, cz: lerpN(a[3], b[3], s) * L.sz };
+    const t = Math.min(1, Math.max(0, (L.y0 - y) / L.sy)), R = L.shape.at(t), m = L.shape.mus;
+    const f = R[2] + R[1] + m(t, 0), k = R[2] - R[1] - m(t, Math.PI);          // the front and the back of the section
+    return { hx: (R[0] + m(t, Math.PI / 2)) * L.sx, hz: (f - k) / 2 * L.sz, cz: (f + k) / 2 * L.sz };
   }
   function limbMesh(spec, color) {
     spec.lod = 1;
@@ -467,10 +515,12 @@
      the joint; a `low` pivot group sits AT the joint with the lower loft
      inside it. `kind` "arm" | "leg"; vUp / vLo "bare" | "cloth". The boxes
      these replaced are still the spec (w x upperH, 0.9w x lowerH+0.06). */
-  function limb(kind, w, upperH, lowerH, d, color, lowerColor, vUp, vLo, lowK, shape) {
+  function limb(kind, w, upperH, lowerH, d, color, lowerColor, vUp, vLo, lowK, shape, def) {
     const grp = new THREE.Group();
-    const shOf = (v) => (v === "bare" && shape ? shape : undefined);
-    const upper = limbMesh({ kind: kind + "Up", variant: vUp, shape: kind === "leg" ? shape : shOf(vUp), w, d, len: upperH - LIMB_TUCK, y0: upperH / 2, boxH: upperH }, color);
+    // `def`: how cut the bare muscles are (LIMB_DEF); an arm's sleeve shows them too, softened
+    const lv = (v, name) => (v === "bare" || kind === "arm" ? (name || v) + "+" + (def || 0) : name);
+    if (kind === "leg" && vUp === "cloth" && vLo === "bare") shape = shape ? "hipShorts" : "shorts";
+    const upper = limbMesh({ kind: kind + "Up", variant: vUp, shape: lv(vUp, shape), w, d, len: upperH - LIMB_TUCK, y0: upperH / 2, boxH: upperH }, color);
     upper.position.y = -upperH / 2;
     grp.add(upper);
     grp.userData.main = upper;
@@ -481,7 +531,8 @@
     grp.userData.low = low;
 
     const lw = w * (lowK || 0.9), ld = d * (lowK || 0.9);     // (lowK: a slimmer shin, P.shinK)
-    const lower = limbMesh({ kind: kind + "Lo", variant: vLo, shape: kind === "leg" ? undefined : shOf(vLo), w: lw, d: ld, len: lowerH, y0: (lowerH - LIMB_OVERLAP) / 2, boxH: lowerH + LIMB_OVERLAP },
+    const fitK = Math.round(90 / (lowK || 0.9));              // (the tables are authored at 0.9)
+    const lower = limbMesh({ kind: kind + "Lo", variant: vLo, shape: (vLo === "bare" ? lv(vLo) : vLo) + (fitK !== 100 ? "@" + fitK : ""), w: lw, d: ld, len: lowerH, y0: (lowerH - LIMB_OVERLAP) / 2, boxH: lowerH + LIMB_OVERLAP },
       lowerColor != null ? lowerColor : color);
     lower.position.y = (LIMB_OVERLAP - lowerH) / 2;
     low.add(lower);
@@ -505,8 +556,9 @@
     const us = upper.userData.limb;
     us.cut = [0, SLEEVE_T, 1];
     upper.geometry = limbBake(us, us.lod, null);
-    // (skin under skin is one arm: no step where the two pieces meet)
-    const ps = Object.assign({}, us, { cut: [SLEEVE_T - 0.04, 1, us.variant === "bare" ? 1 : 0.985] });
+    // (skin under skin is ONE arm: the two pieces share the section they are
+    // cut at and its shading, so nothing marks where they meet)
+    const ps = Object.assign({}, us, { cut: us.variant === "bare" ? [SLEEVE_T, 1, 1] : [SLEEVE_T - 0.04, 1, 0.985] });
     // below a short sleeve the arm is an ARM: the bare loft (the sleeve's own
     // smooth section ran on down to the elbow in skin colour)
     const ls = lower.userData.limb;
@@ -1184,14 +1236,14 @@
      shape is a shared geometry (one chest per build per sex), and a
      continuous slider would be a geometry per person. */
   const PHYSIQUE = {
-    average:  { tw: 1, td: 1, pw: 1, pd: 1, aw: 1, lw: 1, ax: 0, hx: 0, waist: 0.88, pec: 1, bust: 1, belly: 0.15, scap: 1, spine: 1, soft: 0 },
-    slim:     { tw: 0.93, td: 0.90, pw: 0.96, pd: 0.93, aw: 0.88, lw: 0.90, ax: 0, hx: 0, waist: 0.86, pec: 0.5, bust: 0.8, belly: 0, scap: 1.35, spine: 1.15, soft: 0 },
-    athletic: { tw: 1.03, td: 1.00, pw: 0.98, pd: 1.00, aw: 1.07, lw: 1.04, ax: 0.003, hx: 0, waist: 0.82, pec: 1.3, bust: 0.95, belly: 0, scap: 1.2, spine: 1.3, soft: 0 },
-    muscular: { tw: 1.08, td: 1.08, pw: 1.00, pd: 1.02, aw: 1.18, lw: 1.10, ax: 0.004, hx: 0, waist: 0.82, pec: 1.7, bust: 0.95, belly: 0, scap: 1.3, spine: 1.4, soft: 0 },
-    big:      { tw: 1.17, td: 1.16, pw: 1.06, pd: 1.08, aw: 1.38, lw: 1.20, ax: 0.006, hx: 0.002, waist: 0.88, pec: 2.0, bust: 1.0, belly: 0.2, scap: 1.2, spine: 1.2, soft: 0 },
-    stocky:   { tw: 1.08, td: 1.12, pw: 1.06, pd: 1.08, aw: 1.12, lw: 1.12, ax: 0.004, hx: 0.002, waist: 1.00, pec: 0.9, bust: 1.1, belly: 0.6, scap: 0.6, spine: 0.6, soft: 1 },
-    heavy:    { tw: 1.12, td: 1.20, pw: 1.10, pd: 1.14, aw: 1.16, lw: 1.16, ax: 0.004, hx: 0.004, waist: 1.08, pec: 0.7, bust: 1.25, belly: 1, scap: 0.3, spine: 0.35, soft: 1 },
-    obese:    { tw: 1.22, td: 1.38, pw: 1.20, pd: 1.26, aw: 1.28, lw: 1.28, ax: 0.006, hx: 0.006, waist: 1.20, pec: 0.6, bust: 1.4, belly: 1.6, scap: 0.1, spine: 0.1, soft: 1 },
+    average:  { tw: 1, td: 1, pw: 1, pd: 1, aw: 1, lw: 1, ax: 0, hx: 0, waist: 0.88, pec: 1, bust: 1, belly: 0.15, scap: 1, spine: 1, soft: 0, def: 0.5, lat: 0.35, trap: 0.25 },
+    slim:     { tw: 0.93, td: 0.90, pw: 0.96, pd: 0.93, aw: 0.88, lw: 0.90, ax: 0, hx: 0, waist: 0.86, pec: 0.5, bust: 0.8, belly: 0, scap: 1.35, spine: 1.15, soft: 0, def: 0.5, lat: 0.1, trap: 0.0 },
+    athletic: { tw: 1.03, td: 1.00, pw: 0.98, pd: 1.00, aw: 1.07, lw: 1.04, ax: 0.003, hx: 0, waist: 0.82, pec: 1.3, bust: 0.95, belly: 0, scap: 1.2, spine: 1.3, soft: 0, def: 0.85, lat: 0.8, trap: 0.55 },
+    muscular: { tw: 1.08, td: 1.08, pw: 1.00, pd: 1.02, aw: 1.18, lw: 1.10, ax: 0.004, hx: 0, waist: 0.82, pec: 1.7, bust: 0.95, belly: 0, scap: 1.3, spine: 1.4, soft: 0, def: 1.0, lat: 1.0, trap: 0.9 },
+    big:      { tw: 1.17, td: 1.16, pw: 1.06, pd: 1.08, aw: 1.38, lw: 1.20, ax: 0.006, hx: 0.002, waist: 0.88, pec: 2.0, bust: 1.0, belly: 0.2, scap: 1.2, spine: 1.2, soft: 0, def: 0.85, lat: 0.9, trap: 1.0 },
+    stocky:   { tw: 1.08, td: 1.12, pw: 1.06, pd: 1.08, aw: 1.12, lw: 1.12, ax: 0.004, hx: 0.002, waist: 1.00, pec: 0.9, bust: 1.1, belly: 0.6, scap: 0.6, spine: 0.6, soft: 1, def: 0.22, lat: 0.2, trap: 0.5 },
+    heavy:    { tw: 1.12, td: 1.20, pw: 1.10, pd: 1.14, aw: 1.16, lw: 1.16, ax: 0.004, hx: 0.004, waist: 1.08, pec: 0.7, bust: 1.25, belly: 1, scap: 0.3, spine: 0.35, soft: 1, def: 0.06, lat: 0, trap: 0.3 },
+    obese:    { tw: 1.22, td: 1.38, pw: 1.20, pd: 1.26, aw: 1.28, lw: 1.28, ax: 0.006, hx: 0.006, waist: 1.20, pec: 0.6, bust: 1.4, belly: 1.6, scap: 0.1, spine: 0.1, soft: 1, def: 0.0, lat: 0, trap: 0.2 },
   };
   const PHYSIQUE_IDS = ["average", "slim", "athletic", "muscular", "big", "stocky", "heavy", "obese"];
   function applyPhysique(P0, ph) {
@@ -3633,7 +3685,11 @@
   // joint 8 cm under the neck root, so the trapezius slopes ~22 degrees from
   // the neck to the shoulder point; they were 0.09 / 0.10 under a bigger head)
   const NECK_LEN = 0.14;          // the head rides this far above the column top (adult, x vs x headK)
-  const SHOULDER_DROP = 0.119;    // the arm pivot sits this far below the column top (adult)
+  // (the shoulders come DOWN off the neck, 2026-12-21: at 0.119 the top of the
+  // deltoid stood level with the neck's root, a coat hanger. A grown man's
+  // acromion is ~4 cm under it, and that drop is what the trapezius slopes
+  // down. A small child's shoulders do sit up by his neck: he keeps 0.119.)
+  const SHOULDER_DROP = 0.119, SHOULDER_DROP_ADULT = 0.166;    // the arm pivot sits this far below the column top
   const TORSO_SPECS = Object.create(null), TORSO_GEO = Object.create(null);
   const SQH = Math.SQRT1_2;
   const TORSO_FACE = ["front", "side", "back", "side", "cap"];
@@ -3685,7 +3741,8 @@
     // (a head drawn at HEAD_DRAW carries a neck column that much shorter, so
     // the chin rides that much lower over the column top: same buried depth)
     const pivotY = neckY + NECK_LEN * vs * nk * (P.headK || 1) * (P.neckK || 1) - 0.6 * P.neckDrop;
-    const shoulderY = Math.min(neckY - SHOULDER_DROP * vs * (0.4 + 0.6 * nk), pivotY - 0.075 * vs - 0.43 * R);
+    const drop = P.child ? lerpN(SHOULDER_DROP, SHOULDER_DROP_ADULT, cl01((P.ageYears - 11) / 7)) : SHOULDER_DROP_ADULT;
+    const shoulderY = Math.min(neckY - drop * vs * (0.4 + 0.6 * nk), pivotY - 0.075 * vs - 0.43 * R);
     const ph = PHYSIQUE[P.physique] || PHYSIQUE.average;
     const fem = P.fem ? (P.child ? cl01((P.ageYears - 11) / 5) : 1) : 0;
     const man = P.fem ? 0 : (P.child ? cl01((P.ageYears - 12) / 6) : 1);
@@ -3738,7 +3795,10 @@
     // pel and legUp share bright upward-outward normals across their seam,
     // eliminating the dark horizontal crease/shelf on the bare outer hip.
     const seatB = lerpN(thighF + 0.012 * pk, Math.min(0.88 * pd, thighF + 0.020 * pk), fem);
-    const topA = lerpN(0.975, 0.895, fem) * hipOut;
+    // (the belt line is the hip BONE's width, not the thighs': at 0.975 / 0.895
+    // of them the waistband stood out in a tray and the waist fell off it in a
+    // shelf. A man's crest is ~32 cm over 36 cm of thighs, a woman's ~30 over 37.)
+    const topA = lerpN(lerpN(0.955, 0.905, kidK), adultF ? 0.825 : lerpN(0.955, 0.86, kidK), fem) * hipOut;
     const lowA = lerpN(0.970, 0.956, fem) * hipOut;
     const midA = lerpN(0.985, adultF ? 0.990 : 0.952, fem) * hipOut;
     const pel = ringTable([
@@ -3747,8 +3807,8 @@
       { y: hipY - lerpN(0.022, 0.040, fem) * pk, a: lerpN(0.86, 0.84, fem) * thighOut, zf: 0.88 * thighF, zb: lerpN(thighF + 0.005 * pk, thighF + 0.014 * pk, fem), zc: 0, n: 2.02, tw: 0 },
       { y: hipY - 0.004 * pk,                   a: lowA, zf: thighF + 0.001, zb: seatB, zc: 0, n: 2.04, tw: 0 },
       { y: hipY + 0.028 * pk,                   a: midA, zf: lerpN(thighF + 0.002, topF, 0.28), zb: lerpN(seatB, topB, 0.14), zc: 0, n: lerpN(2.14, 2.06, fem), tw: 0 },
-      { y: hipY + 0.068 * pk,                   a: lerpN(midA, topA, 0.28), zf: lerpN(thighF + 0.002, topF, 0.62), zb: lerpN(seatB, topB, 0.44), zc: 0, n: lerpN(2.24, 2.10, fem), tw: 0 },
-      { y: hipY + 0.110 * pk,                   a: lerpN(midA, topA, 0.68), zf: lerpN(thighF + 0.002, topF, 0.86), zb: lerpN(seatB, topB, 0.78), zc: 0, n: lerpN(2.32, 2.16, fem), tw: 0 },
+      { y: hipY + 0.068 * pk,                   a: lerpN(midA, topA, 0.24), zf: lerpN(thighF + 0.002, topF, 0.62), zb: lerpN(seatB, topB, 0.44), zc: 0, n: lerpN(2.24, 2.10, fem), tw: 0 },
+      { y: hipY + 0.110 * pk,                   a: lerpN(midA, topA, 0.62), zf: lerpN(thighF + 0.002, topF, 0.86), zb: lerpN(seatB, topB, 0.78), zc: 0, n: lerpN(2.32, 2.16, fem), tw: 0 },
       { y: pTop,                                a: topA, zf: topF, zb: topB, zc: 0, n: lerpN(2.34, 2.22, fem), tw: 0 },
     ]);
     // ---- the COLUMN (chest + waist + shoulders), rows in D/W units ----------
@@ -3763,8 +3823,7 @@
        own dome (0.62 R over the pivot, where the dome stands 0.58 R), so
        neck, shoulder and arm are ONE line: no ball standing up beside a
        notch, which is what read as a doll's shoulder. */
-    const aTip = (AX - 0.44 * R) / W;
-    const aSh1 = lerpN(1, aTip, 0.5), aSh2 = aTip, aSh3 = (AX - 0.50 * R) / W;
+    const aTip = (AX - (HOLE_C - 0.03) * R) / W;
     const chestZ = lerpN(0.96, 0.86, fem);
     // THE WAIST SITS WHERE A WAIST SITS: the narrowest ring was at 24% of the
     // column, a hand above the hip joint (the belt line); a man's is at ~31%
@@ -3773,7 +3832,7 @@
     // waistband the flank is already most of the way out to it (kTk row): the
     // body comes OUT of the trousers at their width, no ledge.
     const kTk = (pTop + 0.035 - base) / sp;
-    const kW = Math.max(lerpN(lerpN(0.24, 0.31, kidK), 0.39, fem), kTk + 0.06);
+    const kW = Math.max(lerpN(lerpN(0.24, 0.37, kidK), 0.43, fem), kTk + 0.10);
     // (the flank meets the waistband 4 mm inside it: at 70% of the way there it
     // left a 2 cm shelf, the trousers standing out round the hips like a tray)
     const aTk = Math.max(waistA, (pel(pTop).a - 0.002 * vs) / W);
@@ -3782,18 +3841,22 @@
     // [k, half width /W, front /D, back /D, squareness]. The back is DEEP at the
     // shoulder line (the trapezius over C7 carries the neck) and the section
     // turns elliptical there (n < 2 thins the tips into the deltoid).
+    // (lat: the back's V — a trained man is widest under the arms, and the
+    // flank runs straight from there in to the waist)
+    const lat = man * (ph.lat || 0) * kidK, ribs = lerpN(0.965, 0.94, lat);
     const body = [
       [-0.05, Math.max(0.90, aTk), 0.86, Math.max(0.86, bTk), 2.3],
       [0.08, Math.max(lerpN(0.90, waistA, 0.35), aTk), 0.86, Math.max(0.84, bTk), 2.3],
       [kTk, aTk, lerpN(waistZ, 0.88, 0.5), lerpN(backW, bTk, 0.65), 2.3],
+      [lerpN(kTk, kW, 0.5), lerpN(aTk, waistA, 0.62), lerpN(waistZ, 0.88, 0.2), lerpN(backW, bTk, 0.25), 2.32],
       [kW, waistA, waistZ, backW, 2.35],
-      [lerpN(kW, 0.60, 0.5), lerpN(waistA, 0.965, adultF ? 0.40 : 0.6), lerpN(waistZ, 0.92, 0.55), lerpN(backW, 0.90, 0.6), 2.5],
-      [0.60, 0.975, lerpN(0.93, 0.85, fem), 0.92, 2.7],        // (a woman's ribs stand back under the bust)
-      [0.72, 1.00, chestZ, 0.98, 2.8],
-      [0.82, 0.985, chestZ - 0.03, 1.00, 2.8],
-      [0.90, aSh1, 0.82, 0.94, 2.4],
-      [0.96, aSh2, 0.74, 0.86, 2.1],
-      [1.00, aSh3, 0.68, 0.78, 1.95],
+      [lerpN(kW, 0.62, 0.5), lerpN(waistA, 0.965, adultF ? 0.42 : 0.52), lerpN(waistZ, 0.92, 0.55), lerpN(backW, 0.90, 0.6), 2.45],
+      [0.62, ribs, lerpN(0.93, 0.85, fem), 0.92, 2.55],        // (a woman's ribs stand back under the bust)
+      [0.74, 1.00 + 0.03 * lat, chestZ, 0.97, 2.6],
+      [0.83, 0.985 + 0.03 * lat, chestZ - 0.02, 0.99, 2.55],
+      [0.90, lerpN(0.985, aTip, 0.35), 0.84, 0.94, 2.35],
+      [0.96, lerpN(0.985, aTip, 0.8), 0.76, 0.86, 2.1],
+      [1.00, aTip, 0.70, 0.78, 1.95],
     ];
     // THE SHOULDER END LIVES INSIDE THE DELTOID. The top rows' depth was
     // authored in D units against an arm whose radius was 0.6 D; a slimmer arm
@@ -3822,13 +3885,16 @@
     // (the shoulder point: 0.62 R over the pivot, 0.54 R inside it — under the
     // arm's dome in every arm pose, and level with it when the arm hangs: the
     // dome there stands 0.58 R, its top 0.75 R)
-    const yT0 = shoulderY + 0.62 * R, aT0 = AX - 0.54 * R;
+    // (…and since the shoulder is a ball, it lands on the ball: at the armhole
+    // the ball stands sqrt(0.95^2 - 0.28^2) R over the pivot and falls away at
+    // 17 degrees, which is the slope the shoulder line comes in at)
+    const yT0 = shoulderY + 0.915 * R, aT0 = AX - HOLE_C * R, trap = man * (ph.trap || 0) * kidK;
     // the front of the neck ring (the collarbone notch) sits lower than its
     // sides, but never lower than the shoulder line allows (no fold)
     const tf = Math.min(0.07 * vs * (0.4 + 0.6 * nk), 0.8 * (yN - yT0));
-    for (const u of [0, 0.3, 0.55, 0.78, 1]) {
+    for (const u of [0, 0.25, 0.5, 0.75, 1]) {
       rows.push({
-        y: yT0 + (yN - yT0) * Math.pow(u, 1.4),
+        y: yT0 + (yN - yT0) * Math.pow(u, lerpN(1.4, 1.75 - 0.6 * trap, kidK)),   // (concave: it steepens into the neck, less so on a thick one)
         a: lerpN(aT0, nRx + 0.001 * vs, Math.pow(u, 0.8)),
         zf: lerpN(0.64 * D * shK, nRz + 0.001 * vs, u), zb: lerpN(0.72 * D * shK, nRz + 0.002 * vs, u),
         zc: lerpN(0, nZc, u), n: lerpN(1.9, 2.0, u), tw: u * u,
@@ -3902,6 +3968,9 @@
       yBot: kY(-0.05), yTop: yN, chestBot: base + waistH, waistH,
       // shape weights (features), by sex, physique and age
       fem, kW, adultF,
+      // (def 0..1: how much of the muscle under the skin shows: the abs, the
+      // grooves, the back; nothing on a child, a hint on a fit woman)
+      arm: LIMB_DEF[limbDef(P)], def: P.child ? 0 : ph.def * (P.fem ? 0.62 : 1), kid: !!P.child, soft: ph.soft,
       pec: man * ph.pec * kidK, pecK: ph.soft ? 0.62 : 0.68,
       bust: fem * ph.bust, bustK: 0.665 - 0.05 * elder,
       belly: (P.child ? 0 : ph.belly * (P.fem ? 0.6 : 1)) + 0.35 * elder,
@@ -3910,19 +3979,28 @@
     };
     return S;
   }
-  // Surface relief on a column section, as a z offset (front +): xn = x / a.
-  function featZ(S, k, xn, c) {
-    const ax = Math.abs(xn), D = S.D;
+  /* THE RELIEF of a grown body on a column section, as a z offset (front +):
+     k the height (0 the hip joint, 1 the shoulder's), xn = x / a, c the
+     front-ness, sk = 1 on bare skin, less under cloth (a shirt bridges the
+     grooves and drapes over the mounds).
+     Heights are a real man's: the lower edge of the chest at k 0.735 (1.24 m),
+     the navel 0.38, the bottom of the shoulder blade 0.70, C7 over 1.2. */
+  function featZ(S, k, xn, c, sk) {
+    if (S.kid) return featKid(S, k, xn, c);
+    const ax = Math.abs(xn), D = S.D, d = S.def, bare = sk == null ? 0.5 : sk;
     let dz = 0;
     if (c > 0) {
       const fw = Math.pow(c, 0.8);
       if (S.pec > 0) {
-        dz += S.pec * 0.10 * D * gss(k - S.pecK, k > S.pecK ? 0.12 : 0.045) * gss(ax - 0.42, 0.30) * fw;
-        dz -= S.pec * 0.012 * D * gss(xn, 0.09) * winK(k, 0.46, 0.86) * fw;        // the sternum between
+        // THE CHEST: two plates off the breastbone, fullest just over a lower
+        // edge that lifts toward the armpit, thinning up to the collarbone
+        // and running out into the front of the shoulder
+        const lo = 0.728 + 0.055 * sm01((ax - 0.45) / 0.5) - 0.012 * gss(ax - 0.42, 0.2), h = k - lo;
+        const up = h < 0.05 ? sm01((h + 0.022) / 0.072) : Math.exp(-Math.pow((h - 0.05) / (0.19 + 0.03 * d), 2));
+        const lat = sm01((ax - 0.015) / 0.19) * (1 - 0.50 * sm01((ax - 0.60) / 0.36));
+        dz += D * fw * S.pec * (S.soft ? 0.09 : 0.115) * up * lat;
+        dz -= D * fw * bare * (0.012 + 0.020 * d) * gss(h + 0.020, 0.022) * sm01((ax - 0.05) / 0.12) * sm01((0.86 - ax) / 0.2);
       }
-      // THE BUST: a lobe each side, full below (a short underside) and sloping
-      // away to the collarbone above, ~4 cm proud on an average woman (was
-      // 1.9: under a shirt it did not read at all)
       const aboveBelt = sm01((S.base + k * S.sp - S.pTop) / (0.065 * S.vs));
       if (S.adultF) {
         // Broad base over the ribs with a lower, outward-facing apex.
@@ -3932,17 +4010,105 @@
         const width = 0.30 + 0.045 * sm01(h / 0.11);
         dz += S.bust * D * fw * rise * (0.48 * gss(ax - 0.43, width) + 0.10 * gss(xn, 0.68));
         // Soft abdominal wall and the shallow groove between the obliques.
-        dz += D * fw * aboveBelt * (0.056 * gss(k - 0.265, 0.126) * gss(xn, 0.56)
+        dz += D * fw * aboveBelt * ((0.056 - 0.03 * d) * gss(k - 0.265, 0.126) * gss(xn, 0.56)
           - 0.021 * gss(k - 0.39, 0.13) * gss(ax - 0.52, 0.16));
-      } else if (S.bust > 0) dz += S.bust * 0.52 * D * gss(k - S.bustK, k > S.bustK ? 0.115 : 0.07) * gss(ax - 0.44, 0.235) * fw;
+      }
+      // THE ABS: two columns between the hip bones and the ribs, parted down
+      // the middle, crossed by three bands over the navel, with the groove
+      // that runs down outside them and the obliques beyond it
+      if (d > 0.04) {
+        const A = D * fw * d * (0.35 + 0.65 * bare) * (S.fem > 0.5 ? 0.036 : 0.062), win = winK(k, 0.10, S.fem > 0.5 ? 0.60 : 0.71);
+        const K1 = 0.405, bands = gss(k - K1, 0.013) + gss(k - K1 - 0.098, 0.013) + gss(k - K1 - 0.19, 0.013);
+        const col = sm01((0.42 - ax) / 0.10), cut = S.fem > 0.5 ? 0.35 : 1;
+        dz += A * win * (0.9 * col - 1.1 * gss(xn, 0.05) - cut * 0.85 * bands * col * sm01((ax - 0.02) / 0.06)
+          - 0.95 * gss(ax - 0.455, 0.055));
+        dz += A * 0.75 * gss(ax - 0.70, 0.15) * gss(k - 0.36, 0.12);
+        // the serratus: fingers of rib muscle under the arm
+        if (d > 0.7) dz += A * 0.55 * bare * gss(ax - 0.80, 0.10) * Math.cos((k + 0.22 * ax) * 2 * Math.PI / 0.075) * winK(k, 0.55, 0.76);
+      }
+      dz -= D * fw * bare * 0.035 * gss(xn, 0.032) * gss(k - 0.375, 0.016);                  // the navel
+      // the collarbones, and the hollow over them
+      const kc = (S.yN - 0.8 * S.tf - 0.02 * S.vs - S.base) / S.sp;
+      dz += D * fw * (0.4 + 0.6 * bare) * (S.soft ? 0.015 : 0.042) * gss(k - kc + 0.03 * ax, 0.022) * sm01((ax - 0.10) / 0.12) * sm01((0.95 - ax) / 0.2);
       if (S.belly > 0) dz += aboveBelt * S.belly * 0.16 * D * gss(k - 0.27, k > 0.27 ? 0.15 : 0.10) * gss(xn, 0.55) * fw;
+    } else if (c < 0) {
+      const bw = Math.pow(-c, 0.8), dk = (0.4 + 0.6 * bare) * d;
+      // the shoulder blade and the muscle on it, its inner edge
+      dz -= D * bw * S.scap * 0.050 * gss(ax - 0.50, 0.20) * gss(k - 0.87, k > 0.87 ? 0.09 : 0.13);
+      dz += D * bw * (0.012 + 0.030 * dk) * gss(ax - 0.235, 0.055) * winK(k, 0.70, 1.0);
+      // the trapezius: the diamond from the neck to the middle of the back
+      dz -= D * bw * (0.015 + 0.040 * dk) * gss(ax - 0.12, 0.10) * winK(k, 0.62, 1.12);
+      // the lats, sweeping up from the small of the back out to the arm
+      dz -= D * bw * (0.010 + 0.065 * dk) * gss(ax - 0.50 - 0.75 * (k - 0.52), 0.17) * gss(k - 0.62, 0.17);
+      dz += D * bw * 0.030 * dk * gss(k - 0.735 - 0.10 * (ax - 0.5), 0.022) * sm01((ax - 0.25) / 0.15);   // (their top edge, under the blade)
+      // the two columns beside the spine, and the spine
+      dz -= D * bw * (0.012 + 0.040 * dk) * gss(ax - 0.165, 0.085) * winK(k, 0.08, 0.66);
+      dz += D * bw * S.spine * (0.030 + 0.022 * dk) * gss(xn, 0.055) * winK(k, 0.08, 0.98);
+      if (S.elder > 0) dz -= S.elder * 0.10 * D * gss(k - 0.86, 0.14) * bw;
+    }
+    return dz;
+  }
+  // a child's: a soft chest, a pot belly, the shoulder blades and the spine
+  function featKid(S, k, xn, c) {
+    const ax = Math.abs(xn), D = S.D;
+    let dz = 0;
+    if (c > 0) {
+      const fw = Math.pow(c, 0.8);
+      if (S.pec > 0) {
+        dz += S.pec * 0.10 * D * gss(k - S.pecK, k > S.pecK ? 0.12 : 0.045) * gss(ax - 0.42, 0.30) * fw;
+        dz -= S.pec * 0.012 * D * gss(xn, 0.09) * winK(k, 0.46, 0.86) * fw;        // the sternum between
+      }
+      if (S.bust > 0) dz += S.bust * 0.52 * D * gss(k - S.bustK, k > S.bustK ? 0.115 : 0.07) * gss(ax - 0.44, 0.235) * fw;
+      if (S.belly > 0) dz += sm01((S.base + k * S.sp - S.pTop) / (0.065 * S.vs)) * S.belly * 0.16 * D * gss(k - 0.27, k > 0.27 ? 0.15 : 0.10) * gss(xn, 0.55) * fw;
     } else if (c < 0) {
       const bw = Math.pow(-c, 0.8);
       if (S.scap > 0) dz -= S.scap * 0.07 * D * gss(k - 0.78, k > 0.78 ? 0.08 : 0.12) * gss(ax - 0.42, 0.22) * bw;
       if (S.spine > 0) dz += S.spine * 0.035 * D * gss(xn, 0.07) * winK(k, 0.10, 0.95) * bw;
-      if (S.elder > 0) dz -= S.elder * 0.10 * D * gss(k - 0.86, 0.14) * bw;
     }
     return dz;
+  }
+  /* THE SHOULDER IS ONE BODY (owner, again and again: "shoulders"). The arm is
+     a ball on the pivot (LIMB_SHAPES.armUp); the chest used to be a barrel
+     beside it, so a tee or a bare back showed two sausages bolted to a trunk
+     with a step at the armhole. Now the chest runs OUT ONTO the ball: its
+     front and back are the smooth union of the barrel and the ball (one fillet
+     GIRDLE_K wide: the chest into the front of the shoulder, the back over the
+     blade), the trapezius comes down the neck and lands on the ball at its own
+     slope, and it all ends at an ARMHOLE: a clean edge a cloth's thickness
+     proud of the arm, over the point of the shoulder (HOLE_C arm radii medial
+     of the pivot) down the front of the shoulder and in under the arm, with
+     the rim tucked under. A sleeveless shirt has its armhole there; on a tee
+     or bare skin both sides are one colour with one slope, and there is no
+     line. A ball is the same ball however the arm is turned, so the join
+     holds from arms down to overhead with nothing to animate. */
+  const GIRDLE_K = 0.075, GIRDLE_BALL = 0.95, HOLE_C = 0.28, HOLE_LIP = 0.0022;   // the fillet (x vs), the ball (x R), the hole, the lip
+  // the armhole at body height y: {x: how far out the front runs, w: 0 (below
+  // the arm) .. 1}, or null where the section is the plain one
+  const _hole = { x: 0, w: 0 };
+  function armhole(S, y) {
+    const d = (y - S.shoulderY) / S.R;
+    if (d < -1.55 || d > 0.93) return null;
+    _hole.x = S.AX - lerpN(HOLE_C, 0.86, sm01((0.05 - d) / 1.25)) * S.R;
+    _hole.w = sm01((d + 1.55) / 0.55);
+    return _hole;
+  }
+  // the front (side > 0) or the back of the chest at (x, y): the section, its
+  // relief, and the shoulder's ball blended in. R = S.at(y) or a ring of it.
+  function chestZ(S, R, x, y, side, sk) {
+    const xr = Math.min(1, Math.abs(x) / Math.max(1e-6, R.a)), q = Math.pow(xr, R.n), sg = side < 0 ? -1 : 1;
+    const c = Math.sqrt(Math.max(0, 1 - q));                         // cos of the section's own angle
+    let z = (side < 0 ? R.zb : R.zf) * Math.pow(Math.max(0, 1 - q), 1 / R.n) + sg * featZ(S, (y - S.base) / S.sp, x / Math.max(1e-6, R.a), sg * c, sk);
+    const dy = y - S.shoulderY, dx = Math.abs(x) - S.AX, rb = GIRDLE_BALL * S.R + (sk === 1 ? 0.0009 : HOLE_LIP) * S.vs, K = GIRDLE_K * S.vs;
+    if (dy < rb + 0.4 * K && dy > -rb - K && dx > -rb - K) {
+      // (below the pivot the arm is a tube, and a trained one has the deltoid's
+      // front and rear heads on it: the fillet runs a little further down and
+      // stands that much further out, so the arm never comes through the edge)
+      const e = dy < 0 ? 0.74 * dy : dy, r = rb * (1 + 0.075 * (S.arm || 0) * sm01(-dy / (0.6 * S.R)));
+      const d2 = r * r - e * e - dx * dx, b = (d2 > 0 ? Math.sqrt(d2) : -Math.sqrt(-d2)) - sg * R.zc;
+      const h = Math.max(K - Math.abs(z - b), 0) / K;
+      z = Math.max(z, b) + h * h * K / 4 * sm01((dx + rb + K) / K);
+    }
+    return R.zc + sg * z;
   }
   function pelvisFeatZ(S, y, xn, c) {
     const ax = Math.abs(xn), pd = S.pd, pk = S.pk, fem = S.fem || 0;
@@ -4028,8 +4194,14 @@
     }
     return out;
   }
+  const TORSO_COLS = {
+    even: {},
+    front: [0, 0.09, 0.18, 0.26, 0.325, 0.38, 0.43, 0.47, 0.5, 0.53, 0.57, 0.62, 0.675, 0.74, 0.82, 0.91, 1],
+    back: [0, 0.10, 0.20, 0.29, 0.36, 0.42, 0.465, 0.5, 0.535, 0.58, 0.64, 0.71, 0.80, 0.90, 1],
+    side: [0, 0.2, 0.4, 0.6, 0.8, 1],
+  };
   const TORSO_COUNTS = {   // [near, far] rings
-    chest: [20, 10], chestTop: [16, 8], waist: [8, 4], pelvis: [22, 7], jacket: [20, 10], band: [3, 2], vest: [12, 6],
+    chest: [32, 10], chestTop: [22, 8], waist: [10, 4], pelvis: [22, 7], jacket: [20, 10], band: [3, 2], vest: [12, 6],
   };
   const JACKET_HUG = 0.003;    // the least a jacket stands off the body (model units): under the 4 mm cloth tolerance, clear of a z-fight
   // x of the arm's INNER surface at body height y: below the shoulder pivot
@@ -4369,6 +4541,17 @@
     };
     const relief = function (y) { const k = (y - S.base) / S.sp; return featZ(S, k, 0.42, 1) - featZ(S, k, 0.42, -1); };
     let ys = sampleYs(ringAt, relief, y0, y1, n);
+    if (part === "chest") {                                       // the shoulder band has its own ring heights
+      const lo = S.shoulderY - (far ? 1.0 : 1.4) * S.R, hi = S.shoulderY + 0.925 * S.R;
+      ys = ys.filter((y) => y < lo - 0.10 * S.R || y > hi + 0.05 * S.R);
+      if (!far && S.def > 0.3) {                                 // and the abs have rings on their bands
+        const ks = [];
+        for (let j = 0; j < 3; j++) for (const e of [-0.026, -0.009, 0.009, 0.026]) ks.push(S.base + (0.405 + 0.098 * j + e) * S.sp);
+        ys = ys.filter((y) => y < ks[0] - 0.012 * S.vs || y > ks[11] + 0.012 * S.vs).concat(ks.filter((y) => y > y0 + 0.01 * S.vs), [0.049, 0.147].map((e) => S.base + (0.405 + e) * S.sp).filter((y) => y > y0));
+      }
+      for (const d of far ? [-1, -0.5, 0.1, 0.6, 0.925] : [-1.4, -1.2, -1, -0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.58, 0.73, 0.85, 0.925]) ys.push(S.shoulderY + d * S.R);
+      ys.sort((a, b) => a - b);
+    }
     if ((part === "chest" || part === "waist") && y0 < S.pTop + 0.005 * S.vs) {
       // Explicit waistband seam rings so the shirt meets pTop cleanly without
       // chord-cutting across the pelvis rim or poking out during run twist.
@@ -4450,7 +4633,19 @@
     const rings = partRings(spec, lod);
     // Even column counts keep a dedicated centerline vertex loop right on u=0.5 (xn=0)
     // so the gluteal cleft, lumbar spine and sternum sculpt cleanly without flat straddle quads.
-    const nq = lod >= 2 ? 4 : (part === "pelvis" ? 14 : (part === "jacket" ? 12 : (S.bust > 0.5 ? 12 : 8))), RV = 4 * (nq + 1);
+    const nq = lod >= 2 ? 4 : (part === "pelvis" ? 14 : (part === "jacket" ? 12 : part === "collar" ? 6 : 8));
+    // THE CHEST AND THE WAIST spend their columns where the body is: the
+    // breastbone, the edges of the abs and the armpits in front, the spine and
+    // the blades behind, few down the flank the arm hangs against
+    const fine = lod < 2 && (part === "chest" || part === "waist") && !S.kid;
+    const FC = fine ? [TORSO_COLS.front, TORSO_COLS.side, TORSO_COLS.back, TORSO_COLS.side] : null;
+    if (!FC) TORSO_COLS.even[nq] = TORSO_COLS.even[nq] || Array.from({ length: nq + 1 }, (_, k) => k / nq);
+    const cols = FC || [0, 1, 2, 3].map(() => TORSO_COLS.even[nq]);
+    const fo = [0];                                               // where each face's columns start in a ring
+    for (let f = 0; f < 4; f++) fo.push(fo[f] + cols[f].length);
+    const RV = fo[4], faceU = [];
+    for (let f = 0; f < 4; f++) for (const u of cols[f]) faceU.push(u);
+    const skinK = spec.skinny ? 1 : 0.5;                          // bare skin shows the muscle; a shirt softens it
     const capTop = part === "chest" || part === "waist" || part === "pelvis" || (part === "collar" && !spec.bare);
     const capBot = part === "chest" || part === "waist" || part === "pelvis";
     const nv = rings.length * RV + 2 * (2 * RV + 1);              // rings + room for either cap kind
@@ -4466,8 +4661,9 @@
     for (let i = 0; i < rings.length; i++) {
       const R = rings[i];
       ringStart.push(o);
-      for (let f = 0; f < 4; f++) for (let k = 0; k <= nq; k++) {
-        const u = k / nq, p = ringPoint(R, f, u);
+      const hl = part === "chest" ? armhole(S, R.y) : null;
+      for (let f = 0; f < 4; f++) for (const u of cols[f]) {
+        const p = ringPoint(R, f, u);
         let z = p.z;
         // v never sits ON the row edge (the next atlas row is a cut jacket);
         // taken before the lift, so the painted hem follows the cutaway.
@@ -4515,8 +4711,22 @@
             }
           }
         }
+        else if (hl) {
+          // THE SHOULDER BAND (armhole): the front and back faces run out to
+          // the hole's edge; the side face is the rim, tucked under the arm
+          const w = hl.w, sx = f === 1 ? 1 : -1;
+          const xe = lerpN(Math.pow(SQH, 2 / R.n) * R.a, hl.x, w);
+          if (f === 0 || f === 2) { x = (f === 0 ? 2 * u - 1 : 1 - 2 * u) * xe; z = chestZ(S, R, x, R.y, f === 0 ? 1 : -1, skinK); }
+          else {
+            const t = f === 1 ? u : 1 - u, zf = chestZ(S, R, xe, R.y, 1, skinK), zb = chestZ(S, R, xe, R.y, -1, skinK);
+            const e = 4 * t * (1 - t), rim = t < 0.01 || t > 0.99;
+            const xt = xe + 0.10 * S.R * e, zt = lerpN(zf, zb, t) - (t < 0.5 ? 1 : -1) * 0.10 * S.R * (rim ? 0 : 1) * (1 - e * 0.6);
+            const ax = Math.abs(x), z1 = z + featZ(S, R.k, p.xn, p.c, skinK);
+            x = sx * (rim ? xe - 0.0004 * w : lerpN(ax, xt, w)); z = rim ? (t < 0.5 ? zf : zb) : lerpN(z1, zt, w);
+          }
+        }
         else if (part !== "collar") {
-          z += featZ(S, R.k, p.xn, p.c) * shellRelief;
+          z += featZ(S, R.k, p.xn, p.c, skinK) * shellRelief;
           // Keep the tucked shirt/waist skirt strictly inside the pelvis across
           // standing rest, gluteal cleft indentation, running pelvis yaw
           // (±0.25 rad), and pelvisFollowMorphs hip articulation.
@@ -4559,8 +4769,8 @@
     }
     const idx = [];
     const tri = (a, b, c) => { if (!(hole[a] || hole[b] || hole[c])) idx.push(a, b, c); };   // the armholes stay open
-    for (let i = 0; i < rings.length - 1; i++) for (let f = 0; f < 4; f++) for (let k = 0; k < nq; k++) {
-      const c = ringStart[i] + f * (nq + 1) + k, b = c + RV;
+    for (let i = 0; i < rings.length - 1; i++) for (let f = 0; f < 4; f++) for (let k = 0; k < cols[f].length - 1; k++) {
+      const c = ringStart[i] + fo[f] + k, b = c + RV;
       tri(b, b + 1, c); tri(b + 1, c + 1, c);
     }
     // FAN CAPS on duplicated rims (shrunk a hair so the smooth-normal weld
@@ -4580,19 +4790,19 @@
         put(cx + (x - cx) * 0.998, y, cz + (z - cz) * 0.998, 4, 0.01 + 0.98 * ux, 0.01 + 0.98 * (top ? 1 - vz : vz));
       }
       const ctr = put(cx, cy + (top ? -0.02 : 0.004) * S.vs, cz, 4, 0.5, 0.5);
-      for (let f = 0; f < 4; f++) for (let k = 0; k < nq; k++) {
-        const a = rim + f * (nq + 1) + k;
+      for (let f = 0; f < 4; f++) for (let k = 0; k < cols[f].length - 1; k++) {
+        const a = rim + fo[f] + k;
         if (top) idx.push(ctr, a, a + 1); else idx.push(ctr, a + 1, a);
       }
     };
     if (capTop) {
       if (part === "collar") {                                   // the collar's top edge folds in to the neck
         const s0 = ringStart[0], rim = o;
-        for (let j = 0; j < RV; j++) { const q = s0 + j; put(Pp[q * 3] * 0.999, Pp[q * 3 + 1] + oy, S.nZc + (Pp[q * 3 + 2] - S.nZc) * 0.999, 4, (j % (nq + 1)) / nq, 0.99); }
+        for (let j = 0; j < RV; j++) { const q = s0 + j; put(Pp[q * 3] * 0.999, Pp[q * 3 + 1] + oy, S.nZc + (Pp[q * 3 + 2] - S.nZc) * 0.999, 4, faceU[j], 0.99); }
         const inner = o;
-        for (let j = 0; j < RV; j++) { const q = s0 + j; put(Pp[q * 3] * 0.78, Pp[q * 3 + 1] + oy - 0.012 * S.vs, S.nZc + (Pp[q * 3 + 2] - S.nZc) * 0.78, 4, (j % (nq + 1)) / nq, 0.01); }
+        for (let j = 0; j < RV; j++) { const q = s0 + j; put(Pp[q * 3] * 0.78, Pp[q * 3 + 1] + oy - 0.012 * S.vs, S.nZc + (Pp[q * 3 + 2] - S.nZc) * 0.78, 4, faceU[j], 0.01); }
         for (let f = 0; f < 4; f++) for (let k = 0; k < nq; k++) {
-          const a = rim + f * (nq + 1) + k, b = inner + f * (nq + 1) + k;
+          const a = rim + fo[f] + k, b = inner + fo[f] + k;
           idx.push(a, b, a + 1, a + 1, b, b + 1);
         }
       } else cap(0, true);
@@ -4767,7 +4977,7 @@
     // painted-collar pools one per neck, not one per body type
     const who = part === "collar" ? "N" + [S.nRx, S.nRz, S.nZc, S.tf, S.tb, S.vs].map((x) => x.toFixed(4)).join(",") : S.key;
     if (part === "collar") sp.key = who + "|collar|" + (sp.bare ? 1 : 0) + "|" + [box.w, box.h, box.d].map((x) => (+x).toFixed(4)).join(",");
-    else sp.key = who + "|" + part + "|" + [box.w, box.h, box.d, box.y, origin, sp.y0 || 0, sp.y1 || 0, sp.off || 0, sp.flat || 0, sp.bare ? 1 : 0, sp.seated ? 1 : 0, sp.brief ? 1 : 0].map((x) => (+x).toFixed(4)).join(",") +
+    else sp.key = who + "|" + part + "|" + [box.w, box.h, box.d, box.y, origin, sp.y0 || 0, sp.y1 || 0, sp.off || 0, sp.flat || 0, sp.bare ? 1 : 0, sp.seated ? 1 : 0, sp.brief ? 1 : 0].map((x) => (+x).toFixed(4)).join(",") + (sp.skinny ? "|skin" : "") +
       (sp.lapel ? "|L" + [sp.lapel.xr, sp.lapel.yb, sp.lapel.g0].map((x) => (+x).toFixed(4)).join(",") : "");
     return sp;
   }
@@ -4776,6 +4986,16 @@
     m.userData.torsoPart = spec;
     m.castShadow = m.receiveShadow = true;
     return m;
+  }
+  // BARE OR CLOTHED: a chest in the wearer's own skin colour shows the muscle
+  // whole; cloth over it bridges the grooves (featZ sk). Read off the mesh's
+  // colour whenever its geometry is asked for, so stripping a shirt bares it.
+  function bareSpec(mesh, spec) {
+    if (spec.skin == null) return;
+    const m = mesh.material, bare = !mesh.userData.limbPaint && !!(m && !m.map && m.color && m.color.getHex() === spec.skin);
+    if (bare === !!spec.skinny) return;
+    spec.skinny = bare;
+    spec.key = bare ? spec.key + "|skin" : spec.key.replace("|skin", "");
   }
   // the geometry of ANY shaped body part (limb loft or torso part) for its
   // current LOD and paint — city/clothes.js calls this with a painter on
@@ -4787,6 +5007,7 @@
     const spec = ud.torsoPart;
     if (!spec) return null;
     if (paint !== undefined) ud.limbPaint = paint || null;
+    bareSpec(mesh, spec);
     return torsoBake(spec, spec.lod, ud.limbPaint || null);
   }
   /* ==== THE ARMHOLE AND THE SLEEVE HEAD ===================================
@@ -4924,11 +5145,8 @@
   // The body's FRONT (side > 0) or BACK (side < 0) surface z at body-local
   // (x, y) — where a badge, a tie or a strap should sit.
   function torsoSurfaceZ(S, x, y, side) {
-    const R = S.at(y), e = 2 / R.n;
-    const xr = Math.min(0.999, Math.abs(x) / Math.max(1e-6, R.a));
-    const s = Math.pow(xr, 1 / e), c = Math.sqrt(Math.max(0, 1 - s * s)) * (side < 0 ? -1 : 1);
-    const k = (y - S.base) / S.sp;
-    return R.zc + (c >= 0 ? R.zf : -R.zb) * Math.pow(Math.abs(c), e) + featZ(S, k, x / Math.max(1e-6, R.a), c);
+    const R = S.at(y);
+    return chestZ(S, R, Math.min(Math.abs(x), 0.999 * R.a), y, side < 0 ? -1 : 1);
   }
   /* CBZ.humanShellSpec(rig, kind, opts) — a garment/armour SHELL that follows
      this body: kind "jacket" | "band" | "vest"; opts {y0, y1 (body-local
@@ -5150,8 +5368,8 @@
     const vOf = (hex) => (hex != null && hex === skinC ? "bare" : "cloth");
     const shinC = c.shins != null ? c.shins : c.legs;
     const thighShape = P.fem && !P.child ? (vOf(c.legs) === "bare" ? "hipBare" : "hipCloth") : undefined;
-    const ll = limb("leg", P.legW, P.legUp, P.legLo, P.legW, c.legs, c.shins, vOf(c.legs), vOf(shinC), P.shinK, thighShape);
-    const rl = limb("leg", P.legW, P.legUp, P.legLo, P.legW, c.legs, c.shins, vOf(c.legs), vOf(shinC), P.shinK, thighShape);
+    const ll = limb("leg", P.legW, P.legUp, P.legLo, P.legW, c.legs, c.shins, vOf(c.legs), vOf(shinC), P.shinK, thighShape, limbDef(P));
+    const rl = limb("leg", P.legW, P.legUp, P.legLo, P.legW, c.legs, c.shins, vOf(c.legs), vOf(shinC), P.shinK, thighShape, limbDef(P));
     // the ANKLE (addFoot): the shoe itself is entities/footwear.js's, fitted
     // once the rig exists (CBZ.footwear.dress below), by role
     addFoot(ll, P); addFoot(rl, P);
@@ -5206,7 +5424,8 @@
     const chestBot = base + waistH;
     const chestH = P.torsoH - waistH;
     const chestY = chestBot + chestH / 2;
-    const torso = partMesh(partSpec(TS, "chest", { w: P.torsoW, h: chestH, d: P.torsoD, y: chestY }, chestY), cmat(c.torso));
+    const bareX = (hex) => ({ skin: skinC, skinny: hex === skinC });
+    const torso = partMesh(partSpec(TS, "chest", { w: P.torsoW, h: chestH, d: P.torsoD, y: chestY }, chestY, bareX(c.torso)), cmat(c.torso));
     torso.position.y = chestY;
     body.add(torso);
     // THE WAIST is the highest-value cheap female cue at gameplay distance, and
@@ -5215,7 +5434,7 @@
     if (waistH > 0) {
       // c.waist: the midriff in its own colour (a bikini top's bare middle).
       const wy = base + (waistH + WAIST_TUCK) / 2;
-      waist = partMesh(partSpec(TS, "waist", { w: P.waistW, h: waistH + WAIST_TUCK, d: P.waistD, y: wy }, wy),
+      waist = partMesh(partSpec(TS, "waist", { w: P.waistW, h: waistH + WAIST_TUCK, d: P.waistD, y: wy }, wy, bareX(c.waist != null ? c.waist : c.torso)),
         cmat(c.waist != null ? c.waist : c.torso));
       waist.position.y = wy;
       body.add(waist);
@@ -5245,9 +5464,8 @@
     const foreH = P.armLo - P.handH;
     const foreC = c.shortSleeve ? c.skin : null;
     const vFore = vOf(foreC != null ? foreC : c.arms);
-    const armShape = !P.child && !P.fem && /^(athletic|muscular|big)$/.test(P.physique || "") ? "bareM" : undefined;
-    const la = limb("arm", P.armW, P.armUp, foreH, P.armW, c.arms, foreC, vOf(c.arms), vFore, undefined, armShape);
-    const ra = limb("arm", P.armW, P.armUp, foreH, P.armW, c.arms, foreC, vOf(c.arms), vFore, undefined, armShape);
+    const la = limb("arm", P.armW, P.armUp, foreH, P.armW, c.arms, foreC, vOf(c.arms), vFore, undefined, undefined, limbDef(P));
+    const ra = limb("arm", P.armW, P.armUp, foreH, P.armW, c.arms, foreC, vOf(c.arms), vFore, undefined, undefined, limbDef(P));
     // The chase camera sees the old +X "right" socket on the player's visible
     // left flank. Mirror the arm roots so the semantic right hand — and every
     // weapon attached to it — is actually on the player's right in third person.
