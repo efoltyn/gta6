@@ -2254,7 +2254,7 @@
   (function syncContractPick() {
     if (CFG.CITY_HITMAN_CAMPAIGN === false) return;
     let p = null;
-    try { p = JSON.parse(localStorage.getItem("CBZ_CITY_WORLD_V2")); } catch (e) { p = null; }
+    try { p = JSON.parse(localStorage.getItem((CBZ.FRONTIER ? "CBZ_FRONTIER_WORLD_V2" : "CBZ_CITY_WORLD_V2"))); } catch (e) { p = null; }
     // `hitman` is the retired id of the merged card — a save on record as the
     // old Hitman preset IS this character now (origins.js's alias re-stamps
     // the ledger itself on the first apply).

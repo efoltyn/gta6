@@ -1095,7 +1095,7 @@
     // CITY SLICES (core/slice.js): which builders this boot runs. With no
     // slice, sliceDecide says "run" for every one and nothing below changes.
     const trace = CBZ.SLICE_TRACE ? sliceTraceBegin(city) : null;
-    const plan = CBZ.slice ? slicePlan(list) : null;
+    const plan = !CBZ.frontier && CBZ.slice ? slicePlan(list) : null;
     for (const b of list) {
       if (boot) boot(b.bootKey);          // the loading meter's per-builder tick
       if (plan && plan.skip.has(bkey(b))) {

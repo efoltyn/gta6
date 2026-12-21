@@ -30,6 +30,9 @@ const has=(k)=>args.includes(k);
 const source=path.resolve(arg('--source',ROOT));
 const output=path.resolve(arg('--out',path.join(ROOT,'dist-web/shark-sim')));
 const portal=has('--portal');
+// The Capacitor payload stays local and does not target CrazyGames.
+const app=has('--capacitor');
+if(app && (portal || arg('--mode','')!=='frontier')) throw new Error('Use --capacitor with --mode frontier');
 const thumbs=arg('--thumbs',null);
 
 if(existsSync(output)&&readdirSync(output).length)throw new Error('Output must be empty; use a fresh release directory');
@@ -79,6 +82,8 @@ if(!portal){
   const built=modePage(game,{home:false});
   standalonePage=built.html;
   standaloneKeep=built.kept;
+  // core/slice.js adds this script dynamically after the HTML dependency scan.
+  if(game.mode==='city' && standaloneKeep?.has('src/core/slice.js')) standaloneKeep.add('src/city/slice_manifest.js');
 }
 
 /* ---- the shared tree, minified in place ---- */
@@ -155,4 +160,4 @@ const entries=files.map(file=>{const b=readFileSync(path.join(output,file));retu
 const manifest={product,mode:portal?'portal':arg('--mode','sharksim'),sourceCommit:execFileSync('git',['rev-parse','HEAD'],{cwd:source,encoding:'utf8'}).trim(),createdAt:new Date().toISOString(),fileCount:files.length,totalBytes:entries.reduce((n,e)=>n+e.bytes,0),slices:sliceReport,files:entries};
 writeFileSync(path.join(output,'release-manifest.json'),JSON.stringify(manifest,null,2));
 console.log(JSON.stringify({...manifest,files:undefined,output},null,2));
-if(!portal&&(manifest.fileCount>1499||manifest.totalBytes>50*1024*1024))throw new Error('Exceeds CrazyGames Basic Launch package limits; do not submit');
+if(!portal&&!app&&(manifest.fileCount>1499||manifest.totalBytes>50*1024*1024))throw new Error('Exceeds CrazyGames Basic Launch package limits; do not submit');

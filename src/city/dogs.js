@@ -205,7 +205,7 @@
     }
   }
   function spawnStrays() {
-    const spots = [[20, -640], [-60, -700], [90, -560], [-120, -600], [40, -760], [140, -680], [-40, -520], [-160, -740]];
+    const spots = CBZ.frontier ? [[13,-667],[-45,-713],[80,-687],[8,-2940],[2420,-708],[-2408,-670],[15,1908]] : [[20, -640], [-60, -700], [90, -560], [-120, -600], [40, -760], [140, -680], [-40, -520], [-160, -740]];
     for (let i = 0; i < spots.length; i++) queueOrSpawnDog({ x: spots[i][0], z: spots[i][1], role: "stray" });
     const A = ARENA(), regs = (A && A.regions) || [];
     for (let i = 0; i < regs.length; i++) {

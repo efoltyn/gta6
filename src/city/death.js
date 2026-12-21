@@ -630,7 +630,7 @@
   // slot can't be re-written by a 5s tick between here and the reload.
   function wipeSavedRun() {
     g._cityGameOver = true;
-    try { localStorage.removeItem("CBZ_CITY_WORLD_V2"); } catch (e) {}
+    try { localStorage.removeItem((CBZ.FRONTIER ? "CBZ_FRONTIER_WORLD_V2" : "CBZ_CITY_WORLD_V2")); } catch (e) {}
     try {
       if (CBZ.sqlitedb && CBZ.sqlitedb.saveWorld) CBZ.sqlitedb.saveWorld(null, "null");
     } catch (e) {}

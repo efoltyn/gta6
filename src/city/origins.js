@@ -181,7 +181,7 @@
   let legacyLedger = false;
   (function peekLedger() {
     let raw = null;
-    try { raw = localStorage.getItem("CBZ_CITY_WORLD_V2"); } catch (e) { return; }
+    try { raw = localStorage.getItem((CBZ.FRONTIER ? "CBZ_FRONTIER_WORLD_V2" : "CBZ_CITY_WORLD_V2")); } catch (e) { return; }
     if (!raw) return;
     let p = null;
     try { p = JSON.parse(raw); } catch (e) { return; }
@@ -225,8 +225,8 @@
   // across so the city itself is one continuous place no matter who's
   // holding the controller.
   // ========================================================================
-  const MAIN_KEY = "CBZ_CITY_WORLD_V2";
-  const VAULT_KEY = "CBZ_CITY_CHARS_V1";
+  const MAIN_KEY = (CBZ.FRONTIER ? "CBZ_FRONTIER_WORLD_V2" : "CBZ_CITY_WORLD_V2");
+  const VAULT_KEY = (CBZ.FRONTIER ? "CBZ_FRONTIER_CHARS_V1" : "CBZ_CITY_CHARS_V1");
   const SHARED_KEYS = ["world", "economy", "politics"];   // the city, not the character
   let pendingShared = null;                 // shared-world payload for a not-yet-minted fresh ledger
   // (defect #8 — audited, kept as-is: correct design.) A per-session memo,
@@ -2431,6 +2431,16 @@
       }
 
       applyLog.push({ branch: "play", selected: selected, picked: picked });
+      if (CBZ.frontier) {
+        const s = CBZ.city.arena.spawn;
+        CBZ.player.pos.set(s.x,0.19,s.z);
+        CBZ.player.vy=0; CBZ.player.grounded=true;
+        w.origin=selected; w.originPlayed=true;
+        game.cash=Math.max(game.cash||0,1500);
+        game.citySpawnPoint={x:s.x,z:s.z};
+        CBZ.cityWorldCommit();
+        return {introActive:false};
+      }
       const opts = applyOrigin(selected, game);
       if (opts) {
         w.origin = selected;

@@ -449,7 +449,7 @@ document.body.appendChild(b);}}catch(e){}})();
 ============================================================ -->
 
 <!-- 0. namespace + constants -->
-<script src="src/config.js?v=c1122-pop1+pop1209+debug1212+hd1220+mem1220j"></script>
+<script src="src/config.js?v=c1122-pop1+pop1209+debug1212+hd1220+mem1220j&frontier1220"></script>
 <!-- CITY SLICES (?slice=name|x,z,r): one piece of Gang City booted as its own world.
      Parses the URL only; with no slice every helper answers "keep". -->
 <script src="src/core/texfree.js?v=r187a+mem1220c+mem1220f"></script>
@@ -1255,7 +1255,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the grid street layer (road, kerbs, footways, markings) world.js builds -->
 <script src="src/city/streetkit.js?v=iphone1201c+dts3+hd1220"></script>
 <script src="src/city/downtown_plan.js?v=plan1205+civ3b"></script>
-<script src="src/city/world.js?v=plan1205+dts3+gnd1209+city1213+mem1220c"></script>
+<script src="src/city/world.js?v=plan1205+dts3+gnd1209+city1213+mem1220c&frontier1220"></script>
 <!-- ONE FLAG SYSTEM (city/flags.js): every nation's design, the cloth shader, poles, staffs, banners, the President's flag designer. Before every file that hangs a flag. -->
 <script src="src/city/flags.js?v=r187a+phone3"></script>
 <script src="src/city/interior_programs.js?v=world1122b+house1122r2+fixA1122+sub1122b+l3dh+gov3+leaf1209+ten1209+push1210+aptflow1209+bagbody1210"></script>
@@ -1356,7 +1356,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/expansion.js?v=ground1001+bld1122a+bld1122f+safe1203+shore1205+l3d2veh+grass1206+annexjob1220"></script>
 <!-- 4d-2. ARCHIPELAGO — worldmap registry + 3 islands + 4 biomes (worldmap.js
      MUST precede every island/biome; world.js runs them via CBZ.cityWorldGeo) -->
-<script src="src/city/worldmap.js?v=plan1122-ph2+city1213"></script>
+<script src="src/city/worldmap.js?v=plan1122-ph2+city1213&frontier1220"></script>
 <!-- Shared signed shoreline/depth/current oracle. Loaded immediately after
      the landmass registry so rendering, swimmers, boats and aquatic wildlife
      all consult the same coast instead of inventing separate radius tests. -->
@@ -1536,7 +1536,7 @@ document.body.appendChild(b);}}catch(e){}})();
      binds CBZ.wildlifeTraits once, at load); absent, the engine falls
      straight back to the species constant. -->
 <script src="src/city/wildlife_traits.js?v=indiv1"></script>
-<script src="src/city/wildlife.js?v=order1209"></script>
+<script src="src/city/wildlife.js?v=order1209&frontier1220"></script>
 <script src="src/city/wildlife_tame.js?v=pet1209a"></script>
 <!-- an animal is a solid body measured off its mesh, and it can jump -->
 <script src="src/city/animal_body.js?v=body1209f"></script>
@@ -1550,7 +1550,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/units/kit/loft.js?v=dog1122a"></script>
 <script src="src/city/dogmodel.js?v=dog1122a"></script>
 <script src="src/city/dogbrain.js?v=dogs1009b"></script>
-<script src="src/city/dogs.js?v=dog1122a+copcar1209+sit1209b"></script>
+<script src="src/city/dogs.js?v=dog1122a+copcar1209+sit1209b&frontier1220"></script>
 <!-- 4d-5. FIGHTING — shared creature-combat (animal fight anims), trait-driven
      companion defense, and the walk-in Fight Arena venue (boxing/MMA/beast pit). -->
 <!-- THE ANGLE LAW loads first because it is the one thing all three biters
@@ -1596,7 +1596,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/law.js?v=cmd1022o+copcar1209"></script>
 <script src="src/city/wanted.js?v=punch1123+copcar1209+floors1209"></script>
 <script src="src/city/identity.js?v=perm1+pr4"></script>
-<script src="src/city/worldstate.js?v=islesave1022+pr4+mem1220h+mem1220m"></script>
+<script src="src/city/worldstate.js?v=islesave1022+pr4+mem1220h+mem1220m&frontier1220"></script>
 <!-- THE ONE ORGANISATION LAYER. CBZ.factions.declare({id,ranks,wage,admission,bind})
      = a joinable, rankable, paying outfit. MUST precede gangs.js, careers.js,
      playergang.js, promotion.js, heists.js and militia.js — all declare at parse. -->
@@ -1965,11 +1965,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/explosives.js?v=mil0929"></script>
 <script src="src/systems/helditems.js?v=iphone1201"></script>
 <script src="src/city/armored.js?v=deslop1"></script>
-<script src="src/city/death.js?v=winfall1203+fall1208+corpse1213"></script>
+<script src="src/city/death.js?v=winfall1203+fall1208+corpse1213&frontier1220"></script>
 <script src="src/city/camera.js?v=deathcam1009"></script>
 <script src="src/city/ragdoll.js?v=winfall1203+corpse1213+mem1220e"></script>
 <script src="src/city/carstrike.js?v=protest1022"></script>
-<script src="src/city/zillow.js?v=nopanel1122+civ3+aptflow1209+bagbody1210+city1213"></script>
+<script src="src/city/zillow.js?v=nopanel1122+civ3+aptflow1209+bagbody1210+city1213&frontier1220"></script>
 <!-- why-chain storefronts (walk-in, contextual prompts; loaded after their econ/clothes/zillow deps, before core/loop.js + main.js) -->
 <script src="src/city/bank.js?v=plan1205+phone3+regbag1208+glass1210+cash1210+aptflow1209+bagbody1210+glass1213+mem1220c"></script>
 <!-- WHAT A BANK IS FURNISHED WITH (city/bank_fitout.js, CBZ.bankKit): queue posts
@@ -2248,7 +2248,7 @@ document.body.appendChild(b);}}catch(e){}})();
      worldstate.js, wanted.js, outfits.js, combat.js, police.js, death.js,
      bank.js, housing.js, minicities.js, citytemplates.js and club.js — all
      already loaded above — so it goes last in the city block. -->
-<script src="src/city/origins.js?v=nopanel1122"></script>
+<script src="src/city/origins.js?v=nopanel1122&frontier1220"></script>
 <!-- The one hitman pipe + the motel room HQ (wall of marks, gear case, the
      tiered ladder of marks) — activities' Crime doors and the campaign's
      merged opening both route through it. -->
@@ -2293,7 +2293,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- Canonical story layer: the diegetic phone mounts first, then the campaign
      director drives the rooftop arrest, prison choice and contract chain. -->
 <script src="src/city/campaign_ui.js?v=ptouch1028"></script>
-<script src="src/city/campaign.js?v=c1122-ph7"></script>
+<script src="src/city/campaign.js?v=c1122-ph7&frontier1220"></script>
 <script src="src/city/cinematics.js?v=rigid1122"></script>
 <script src="src/systems/humancontact.js?v=range1125-pop1+fall1208+arms1208+corpse1213"></script>
 <!-- THE ONE ROAD ROUTER (systems/roadgraph.js): the motorcade, the map arrows
@@ -2735,7 +2735,7 @@ document.body.appendChild(b);}}catch(e){}})();
      staffs itself through power.js's protection layer rather than authoring
      guards. After power.js and the biome/continent builders whose empty land
      it claims. Revert with ?cfg_GOV_COMPLEX=0. -->
-<script src="src/city/govcomplex.js?v=plan1122-ph3+bld1122e+bld1122f+grass1206+city1213+mem1220e+mem1220i"></script>
+<script src="src/city/govcomplex.js?v=plan1122-ph3+bld1122e+bld1122f+grass1206+city1213+mem1220e+mem1220i&frontier1220"></script>
 <!-- THE PRISON'S OUTER PERIMETER (world/prisonoutside.js): the field past the
      wire, the staff lot and its drivable cars, the outer wall with the
      Executive Mansion's checkpoint for its gate, the break (out of the wire)
@@ -2860,11 +2860,11 @@ document.body.appendChild(b);}}catch(e){}})();
      everything it might touch already exists" placement as net/
      netpersist.js above. Absent/failed sqlite-wasm changes nothing —
      day one (localStorage-only) behavior is untouched. -->
-<script src="src/net/sqlitedb.js?v=vault1013"></script>
+<script src="src/net/sqlitedb.js?v=vault1013&frontier1220"></script>
 
 <!-- 4b. game packages: engine registry first, then each packaged venue game
      (after every city system they facade: interactions, worldmap, economy) -->
-<script src="src/core/packages.js?v=nopanel1122-ph7"></script>
+<script src="src/core/packages.js?v=nopanel1122-ph7&frontier1220"></script>
 <script src="src/games/casino.js?v=nopanel1122"></script>
 <script src="src/games/ocean.js?v=nopanel1122"></script>
 <!-- games/warband.js DELETED 2026-07-29. OWNER: "the whole war band code — it
@@ -2883,7 +2883,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/games/government.js?v=c1122+civ3b+gnd1209+city1213"></script>
 <script src="src/games/police.js?v=police2c+gnd1209"></script>
 <script src="src/city/prison_bridge.js"></script>
-<script src="src/systems/newlife.js?v=islesave1022"></script>
+<script src="src/systems/newlife.js?v=islesave1022&frontier1220"></script>
 
 <!-- 5. quality + loop + boot -->
 <script src="src/core/quality.js?v=shot1029+hd1220"></script>
@@ -2979,6 +2979,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/fxwarm.js?v=warm1220+mem1220d+mem1220e+mem1220j"></script>
 <script src="src/city/cctv.js?v=r187d+mem1220l"></script>
 <script src="src/core/loop.js?v=warm1220+hd1220+mem1220i+mem1220j"></script>
+<script src="src/frontier/world.js?v=f1&frontier1220"></script>
+<script src="src/frontier/places.js?v=f1&frontier1220"></script>
+<script src="src/frontier/life.js?v=f1&frontier1220"></script>
 <script src="src/main.js?v=sharkmode1"></script>
 </body>
 </html>

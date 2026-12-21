@@ -6512,6 +6512,11 @@
   // nothing here ever touches an rng stream — so the number of candidates
   // rejected can never shift a draw somewhere else in the world.
   function claim(city, def, U, LB, belt) {
+    const parcel = CBZ.frontier?.government[def.id];
+    if (parcel) {
+      const [cx, cz] = parcel;
+      return { cx, cz, rect: rectOf(cx, cz, def.hx, def.hz), rejected: 0 };
+    }
     // City Hall is the deliberate exception the brief calls out: a real city
     // hall stands at the edge of its city, so it rings out from the MAINLAND
     // rather than from the settled union.
@@ -7887,6 +7892,7 @@
     CBZ.govComplexes = SITES;
     for (let i = 0; i < COMPLEXES.length; i++) {
       const def = COMPLEXES[i];
+      if (CBZ.frontier && !["execmansion","capitol"].includes(def.id)) continue;
       if (def.flag && CFG[def.flag] === false) continue;     // this row, reverted
       const site = { id: def.id, def: def, rect: null, cx: 0, cz: 0, roads: [], rejected: 0, regions: [], seated: false };
       SITES.push(site);

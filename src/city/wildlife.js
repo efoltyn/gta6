@@ -4952,7 +4952,7 @@
         if (breedAcc >= BREED_EVERY) { breedAcc = 0; breed(); }
       });
     }
-    spawnAll();
+    if (opts && opts.populate) opts.populate(); else spawnAll();
     recordCaps();                 // each herd's seeded size = its carrying capacity
     return arena;
   }

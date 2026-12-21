@@ -485,6 +485,8 @@
   // localStorage; none of it runs under `node --check`'s Node harness) ----
   // ============================================================
   const CBZ = window.CBZ;
+  // Frontier has an independent world ledger. The legacy sqlite fallback shares a single local database.
+  if (CBZ && CBZ.FRONTIER) return;
   if (!CBZ) return;
 
   const VENDOR_DIR = "src/vendor/sqlite-wasm/jswasm/";

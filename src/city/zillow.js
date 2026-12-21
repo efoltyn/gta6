@@ -437,7 +437,11 @@
       }
       return null;
     }
-    for (let s = 0; s < seedSpecs.length; s++) {
+    if (CBZ.frontier) {
+      if (CBZ.frontier.level>=3) for(const p of CBZ.frontier.plots) {
+        addLandParcel(p.id,p.label,p.label,p.x,p.z,48,48,p.price,"Surveyed building site",p.side);
+      }
+    } else for (let s = 0; s < seedSpecs.length; s++) {
       const sp = seedSpecs[s];
       const spot = roadSideSpot(sp);
       let fx = spot ? spot.x : null, fz = spot ? spot.z : null;
