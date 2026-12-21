@@ -1079,7 +1079,7 @@
     // colour daynight.js writes every frame, so the flood goes dark at night
     // instead of glowing like a lit pool.
     let fc = scene.fog && scene.fog.color;
-    // the island's own sky, as last drawn (modes/survival.js writes the fog after this runs)
+    // (before the driven fog lerp above touched it: the island's own)
     if (CBZ.worldLook > 0 && CBZ.islandFog) fc = CBZ.islandFog;
     uSky.value.set(fc ? fc.r * 1.05 : 0.55, fc ? fc.g * 1.05 : 0.63, fc ? fc.b * 1.08 : 0.72,
       (CBZ.now || 0) * 0.001);

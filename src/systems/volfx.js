@@ -903,7 +903,7 @@
   function readLights(dt) {
     lightCd -= dt;
     if (lightCd > 0) return;
-    lightCd = 1;
+    lightCd = 0.12;
     G.uTM.value = CBZ.toneMappingOn ? 1 : 0;
     let key = null, kI = 0, hemi = null, amb = null;
     const ch = scene.children;
@@ -917,13 +917,16 @@
       _ld.copy(key.position);
       if (key.target) _ld.sub(key.target.position);
       if (_ld.lengthSq() > 1e-6) G.uKeyDir.value.copy(_ld.normalize());
-      G.uKeyCol.value.copy(key.color).multiplyScalar(Math.min(2.5, key.intensity) * 0.6);
+      G.uKeyCol.value.copy(key.color).multiplyScalar(Math.min(1.5, key.intensity) * 0.6 * (CBZ.worldLook > 0 ? 0.62 : 1));
     } else G.uKeyCol.value.setRGB(0.5, 0.5, 0.5);
     const A = G.uAmb.value, Gd = G.uGnd.value;
     A.setRGB(0, 0, 0); Gd.setRGB(0, 0, 0);
     if (hemi) {
-      A.copy(hemi.color).multiplyScalar(hemi.intensity * 0.7);
-      Gd.copy(hemi.groundColor).multiplyScalar(hemi.intensity * 0.7);
+      // (a lightning flash spikes the hemisphere for a frame: a cloud sampled
+      // on that frame stayed lit by it, blazing white under a black sky)
+      const hi = Math.min(0.95, hemi.intensity) * 0.7 * (CBZ.worldLook > 0 ? 0.62 : 1);
+      A.copy(hemi.color).multiplyScalar(hi);
+      Gd.copy(hemi.groundColor).multiplyScalar(hi);
     }
     if (amb) {
       A.r += amb.color.r * amb.intensity * 0.7; A.g += amb.color.g * amb.intensity * 0.7; A.b += amb.color.b * amb.intensity * 0.7;

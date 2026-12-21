@@ -149,6 +149,41 @@
   let _atlas = null;
   function atlas() { return _atlas || (_atlas = puffAtlas()); }
 
+  /* a TILEABLE value-noise fbm (R, G two octave sets), 128 x 128, repeat-
+     wrapped: what a flame's licking scrolls through without a seam */
+  let _noise = null;
+  function noiseTex() {
+    if (_noise) return _noise;
+    const S = 128, D = new Uint8Array(S * S * 4);
+    let seed = 0x7f4a7c15 >>> 0;
+    const L = 64, lat = new Float32Array(L * L * 2);
+    for (let i = 0; i < lat.length; i++) { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; lat[i] = seed / 4294967296; }
+    const vn = (x, y, p, o) => {   // period p lattice cells
+      const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+      const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+      const m = (v) => ((v % p) + p) % p;
+      const at = (a, b) => lat[o + m(b) * L + m(a)];
+      const a = at(xi, yi), b = at(xi + 1, yi), c = at(xi, yi + 1), d = at(xi + 1, yi + 1);
+      return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+    };
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      let r = 0, g = 0, w = 0.5, nw = 0;
+      for (let k = 0, p = 4; k < 4; k++, p *= 2) {
+        r += w * vn(x / S * p, y / S * p, p, 0);
+        g += w * vn(x / S * p + 0.5, y / S * p + 0.5, p, L * L);
+        nw += w; w *= 0.5;
+      }
+      const o = (y * S + x) * 4;
+      D[o] = Math.round(255 * r / nw); D[o + 1] = Math.round(255 * g / nw); D[o + 2] = 0; D[o + 3] = 255;
+    }
+    const t = new THREE.DataTexture(D, S, S, THREE.RGBAFormat);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+    t.needsUpdate = true;
+    _noise = t;
+    return t;
+  }
+
   /* ============================================================
      THE WEBGL BACKEND — what every shipped page runs. The same GP.emit, drawn
      by a vertex shader instead of a compute pass: a particle is one row of a
@@ -172,15 +207,16 @@
       smoke: { pool: "puff", drag: 0.7, buoy: 1.6, turb: 1.0, op: 0.55, tone: 0.5, life: 5, size: 1, grow: 5 },
       dust: { pool: "puff", drag: 1.3, buoy: 0.05, turb: 0.7, op: 0.5, tone: 0.42, life: 4, size: 0.9, grow: 4 },
       ash: { pool: "puff", drag: 1.8, buoy: -0.6, turb: 0.8, op: 0.8, tone: 0.75, life: 6, size: 0.08, grow: 0.1 },
-      fire: { pool: "glow", drag: 1.4, buoy: 9, turb: 0.8, op: 0.9, tone: 0, life: 0.9, size: 0.8, grow: 1.8, temp: 1 },
+      fire: { pool: "glow", drag: 1.4, buoy: 7, turb: 0.35, op: 0.9, tone: 0, life: 0.9, size: 0.8, grow: null, temp: 1 },
       spark: { pool: "glow", drag: 0.35, buoy: -7, turb: 0.3, op: 1, tone: 1, life: 1.6, size: 0.07, grow: 0.03, temp: 1 },
     };
-    const CAP = { puff: PHONE ? 700 : TABLET ? 1300 : 3600, glow: PHONE ? 400 : TABLET ? 700 : 1600 };
+    const CAP = { puff: PHONE ? 700 : TABLET ? 1300 : 3600, glow: PHONE ? 800 : TABLET ? 1500 : 4200 };
+    GP.cap = CAP;
     const uni = {
       uT: { value: 0 }, uWind: { value: new THREE.Vector3() },
       uSun: { value: new THREE.Vector3(0.4, 0.8, 0.3) }, uSunC: { value: new THREE.Color(1, 1, 1) },
       uSky: { value: new THREE.Color(0.5, 0.5, 0.5) }, uGnd: { value: new THREE.Color(0.2, 0.2, 0.2) },
-      uTex: { value: null },
+      uTex: { value: null }, uNz: { value: null },
     };
     const VERT = `
       attribute vec4 a0; attribute vec4 a1; attribute vec4 a2; attribute vec4 a3; attribute vec4 a4; attribute vec4 a5;
@@ -214,8 +250,9 @@
           vec2 dir = dl > 0.01 ? d2 / dl : vec2( 0.0, 1.0 );
           float ln = a3.w > 0.5 ? 1.0 + min( dl * 0.9, 9.0 ) : 1.0;
           vec4 mvPosition = mv0;
-          if ( a3.w > 0.5 ) mvPosition.xy += ( dir * q.y * ln + vec2( -dir.y, dir.x ) * q.x ) * sz;
-          else mvPosition.xy += vec2( q.x * vRot.x - q.y * vRot.y, q.x * vRot.y + q.y * vRot.x ) * sz;
+          // a tongue of flame stands along its own rise, taller than it is wide
+          if ( a3.w <= 0.5 ) { dir = normalize( dir + vec2( 0.0, 1.2 ) ); ln = 1.55; }
+          mvPosition.xy += ( dir * q.y * ln + vec2( dir.y, -dir.x ) * q.x ) * sz;
         #else
           vec4 mvPosition = viewMatrix * vec4( p, 1.0 );
           mvPosition.xy += vec2( q.x * vRot.x - q.y * vRot.y, ( q.x * vRot.y + q.y * vRot.x ) * a5.z ) * sz;
@@ -228,12 +265,12 @@
         // a puff you are standing inside does not fill the screen
         float nearF = smoothstep( 0.15, 1.0, -mvPosition.z / max( sz * 1.3, 0.4 ) );
         vC.a *= nearF;
-        vK = vec4( u, a2.w * exp( -u * 3.0 ), hy / max( sz * 0.5, 0.05 ), a3.w );
+        vK = vec4( u, a2.w * exp( -u * 11.0 ), hy / max( sz * 0.5, 0.05 ), a3.w );
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`;
     const FRAG = `
-      uniform sampler2D uTex; uniform vec3 uSun, uSunC, uSky, uGnd;
+      uniform sampler2D uTex, uNz; uniform float uT; uniform vec3 uSun, uSunC, uSky, uGnd;
       varying vec2 vUv; varying vec4 vC; varying vec4 vK; varying vec2 vRot;
       #include <common>
       #include <fog_pars_fragment>
@@ -245,14 +282,32 @@
       void main() {
         vec4 t = texture2D( uTex, vUv );
         #ifdef STREAK
-          float d = vK.w > 0.5 ? smoothstep( 1.0, 0.1, length( fract( vUv * 2.0 ) * 2.0 - 1.0 ) ) : smoothstep( vK.x * 0.55, vK.x * 0.55 + 0.45, t.r * ( 0.55 + 0.9 * t.g ) );
-          float T = vK.w > 0.5 ? 1.0 - vK.x * 0.6 : clamp( ( 1.0 - vK.x ) * ( 0.35 + 0.8 * d ), 0.0, 1.0 );
-          float a = d * vC.a * ( 1.0 - vK.x );
-          if ( a < 0.004 ) discard;
-          gl_FragColor = vec4( bb( T ) * vC.rgb * a * ( vK.w > 0.5 ? 1.6 : 0.30 ), 1.0 );
+          vec2 lq = fract( vUv * 2.0 ) * 2.0 - 1.0;
+          if ( vK.w > 0.5 ) {
+            float a = smoothstep( 1.0, 0.1, length( lq ) ) * vC.a * ( 1.0 - vK.x );
+            if ( a < 0.004 ) discard;
+            gl_FragColor = vec4( bb( 1.0 - vK.x * 0.6 ) * vC.rgb * a * 1.6, 0.0 );
+          } else {
+            // ONE LICKING TONGUE: rooted low, closing to a tip, torn open by
+            // noise that climbs through it faster than it rises; pale at the
+            // root, orange through the body, dark red where it thins out
+            float y = lq.y * 0.5 + 0.5, sd = vRot.x * 3.1 + vRot.y * 1.7;
+            float n1 = texture2D( uNz, vec2( lq.x * 0.20 + sd, y * 0.30 - uT * 0.62 + sd ) ).r;
+            float n2 = texture2D( uNz, vec2( lq.x * 0.46 - sd, y * 0.62 - uT * 1.15 ) ).g;
+            float x = lq.x + ( n1 - 0.5 ) * 1.5 * y;
+            float wid = 0.06 + 0.80 * pow( max( 0.0, 1.0 - y ), 0.72 ) * ( 0.55 + 0.45 * smoothstep( 0.0, 0.28, y ) );
+            float h = 1.0 - abs( x ) / wid - 0.22 * y + ( n1 * 0.6 + n2 * 0.4 - 0.5 ) * ( 1.3 + 2.6 * y ) - vK.x * 0.5;
+            float d = smoothstep( 0.0, 0.55, h ) * smoothstep( 0.0, 0.14, y ) * ( 1.0 - smoothstep( 0.86, 1.0, y ) );
+            float T = clamp( 0.10 + h * 0.34 + ( 1.0 - y ) * 0.24 + ( n2 - 0.5 ) * 0.35 - vK.x * 0.32, 0.0, 0.80 );
+            float a = d * vC.a * ( 1.0 - vK.x * vK.x );
+            if ( a < 0.006 ) discard;
+            // each sheet hides most of what burns behind it, so a deep fire goes
+            // orange and structured instead of adding up to a white wall
+            gl_FragColor = vec4( bb( T ) * vC.rgb * a * 0.86, a * 0.90 );
+          }
         #else
           float er = vK.x * vK.x * 0.62;
-          float d = smoothstep( er, er + 0.34, t.r * ( 0.62 + 0.75 * t.g ) );
+          float d = smoothstep( er, er + 0.62, t.r * ( 0.35 + 1.15 * t.g ) );
           float a = d * vC.a * ( 1.0 - smoothstep( 0.55, 1.0, vK.x ) ) * smoothstep( -0.15, 0.75, vK.z );
           if ( a < 0.006 ) discard;
           vec2 n2 = t.ba * 2.0 - 1.0;
@@ -264,12 +319,23 @@
           float thru = pow( max( 0.0, -L.z ), 3.0 ) * ( 1.0 - d ) * 0.8;
           float up = dot( N, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) * 0.5 + 0.5;
           vec3 c = vC.rgb * ( uSunC * ( df * 0.95 + thru ) + mix( uGnd, uSky, up ) );
-          c += bb( clamp( vK.y * 1.1, 0.0, 1.0 ) ) * vK.y * d * 0.9;
+          // fire-lit from below while it is new: in its folds, not all over
+          c += bb( clamp( vK.y * 0.9, 0.0, 0.7 ) ) * vK.y * ( 0.15 + 0.85 * t.g * t.g ) * ( 1.0 - up ) * 0.8;
           gl_FragColor = vec4( c, a );
         #endif
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        #include <fog_fragment>
+        #ifdef STREAK
+          #ifdef USE_FOG
+            gl_FragColor *= 1.0 - 0.85 * smoothstep( fogNear, fogFar, vFogDepth );
+          #endif
+          float ga = gl_FragColor.a;
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          gl_FragColor.a = ga;
+        #else
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          #include <fog_fragment>
+        #endif
       }`;
     const quad = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]);
     const pools = {};
@@ -277,7 +343,7 @@
       let q = pools[name];
       if (q) return q;
       if (!CBZ.scene) return null;
-      if (!uni.uTex.value) uni.uTex.value = atlas();
+      if (!uni.uTex.value) { uni.uTex.value = atlas(); uni.uNz.value = noiseTex(); }
       const n = CAP[name], glow = name === "glow";
       const data = new Float32Array(n * F);
       for (let i = 0; i < n; i++) data[i * F + 7] = -1;           // life < 0: never drawn
@@ -292,8 +358,10 @@
         uniforms: Object.assign({}, THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uni),
         vertexShader: VERT, fragmentShader: FRAG, defines: glow ? { STREAK: "" } : {},
         transparent: true, depthWrite: false, fog: true,
-        blending: glow ? THREE.AdditiveBlending : THREE.NormalBlending,
+        // fire adds its own light AND hides some of what is behind it
+        blending: glow ? THREE.CustomBlending : THREE.NormalBlending,
       });
+      if (glow) { mat.blendSrc = THREE.OneFactor; mat.blendDst = THREE.OneMinusSrcAlphaFactor; mat.blendSrcAlpha = THREE.OneFactor; mat.blendDstAlpha = THREE.OneMinusSrcAlphaFactor; }
       const m = new THREE.Mesh(g, mat);
       m.name = "gpufx-" + name; m.frustumCulled = false; m.visible = false; m.renderOrder = glow ? 10 : 9;
       m.matrixAutoUpdate = false;
@@ -315,7 +383,7 @@
       const sc = CBZ.qScale ? CBZ.qScale(0.5, 1) : 1;
       const want = Math.max(1, Math.round((o.n || 1) * (o.n > 2 ? sc : 1)));
       const n = Math.min(want, P.n >> 1);
-      const life = v("life"), lr = o.lifeR != null ? +o.lifeR : 0.3, size = v("size"), grow = v("grow");
+      const life = v("life"), lr = o.lifeR != null ? +o.lifeR : 0.3, size = v("size"), grow = o.grow != null ? +o.grow : D.grow != null ? D.grow : size * 0.55;
       const drag = v("drag"), buoy = v("buoy"), turb = v("turb"), op = v("op"), temp = o.temp != null ? +o.temp : (D.temp || 0);
       const vx = o.vx || 0, vy = o.vy || 0, vz = o.vz || 0, vr = o.vr || 0, r = o.r || 0, ru = o.rUp != null ? +o.rUp : 1;
       if (o.color != null) { _c.setHex(o.color); if (CBZ.lookColor) CBZ.lookColor(_c); }
@@ -437,41 +505,6 @@
     const k = float(0.35).add(float(0.65).mul(smoothstep(0.0, 30.0, hz)));
     return U.wind.mul(k);
   };
-
-  /* a TILEABLE value-noise fbm (R, G two octave sets), 128 x 128, repeat-
-     wrapped: what a flame's licking scrolls through without a seam */
-  let _noise = null;
-  function noiseTex() {
-    if (_noise) return _noise;
-    const S = 128, D = new Uint8Array(S * S * 4);
-    let seed = 0x7f4a7c15 >>> 0;
-    const L = 64, lat = new Float32Array(L * L * 2);
-    for (let i = 0; i < lat.length; i++) { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; lat[i] = seed / 4294967296; }
-    const vn = (x, y, p, o) => {   // period p lattice cells
-      const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
-      const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
-      const m = (v) => ((v % p) + p) % p;
-      const at = (a, b) => lat[o + m(b) * L + m(a)];
-      const a = at(xi, yi), b = at(xi + 1, yi), c = at(xi, yi + 1), d = at(xi + 1, yi + 1);
-      return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
-    };
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      let r = 0, g = 0, w = 0.5, nw = 0;
-      for (let k = 0, p = 4; k < 4; k++, p *= 2) {
-        r += w * vn(x / S * p, y / S * p, p, 0);
-        g += w * vn(x / S * p + 0.5, y / S * p + 0.5, p, L * L);
-        nw += w; w *= 0.5;
-      }
-      const o = (y * S + x) * 4;
-      D[o] = Math.round(255 * r / nw); D[o + 1] = Math.round(255 * g / nw); D[o + 2] = 0; D[o + 3] = 255;
-    }
-    const t = new THREE.DataTexture(D, S, S, THREE.RGBAFormat);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
-    t.needsUpdate = true;
-    _noise = t;
-    return t;
-  }
 
   /* the blackbody ramp a temperature 0..1 glows on (linear, unclamped: the
      hot end is HDR and the tone map rolls it off) */

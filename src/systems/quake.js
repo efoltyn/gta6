@@ -825,7 +825,7 @@
     /* (WebGPU) the tongues are emitted into the one particle engine
        (systems/gpufx.js) and the fire carries a clustered light; the point
        sprites below are a ShaderMaterial the node renderer cannot draw */
-    const GPE = CBZ.gpuParticles && CBZ.gpuParticles.on ? CBZ.gpuParticles : null;
+    const GPE = CBZ.gpuParticles && (CBZ.gpuParticles.on || CBZ.gpuParticles.gl) ? CBZ.gpuParticles : null;
     const fmat = !GPE && CBZ.wildfire && CBZ.wildfire.flameMaterial ? CBZ.wildfire.flameMaterial() : null;
     let tongues = null;
     // (the same rnd() draws on either renderer: the hazard stream is shared)
@@ -886,7 +886,7 @@
       }
       if (f.smoke) f.smoke.update(dt, f.x, f.y + 2, f.z);
       const tg = f.tongues, GPE = CBZ.gpuParticles;
-      if (tg && GPE && GPE.on) {
+      if (tg && GPE) {
         // (WebGPU) the ragged sheet of tongues along the break, and its smoke
         tg.acc += dt * 6 * tg.N * fade;
         while (tg.acc >= 1) {

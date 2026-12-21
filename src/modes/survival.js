@@ -424,6 +424,22 @@
      curve the bodies already use over everything lit (CBZ.setWorldLook), over
      the fog, and in the dome's shader. */
   const grade = { r: 0, g: 0, b: 0, s: 0 };
+  /* THE ISLAND'S LIGHT HOLDS ALL FRAME. core/daynight.js writes a plain day
+     into the sun, the sky fill and the fog at the top of every frame and the
+     block below replaces it near the end, so everything that updated in
+     between (every blast cloud, smoke column, plume and funnel) lit and
+     fogged itself with a sunny afternoon: explosions under an ash cloud came
+     out paper white. What was drawn last frame is put back straight after
+     the day clock. */
+  const held = { on: false, sunC: new THREE.Color(), sunI: 1, sunP: new THREE.Vector3(), hemiC: new THREE.Color(), hemiI: 1, fogN: 1, fogF: 100 };
+  CBZ.onAlways(2.5, function () {
+    if (g.mode !== "survival" || !surv.arena) { held.on = false; return; }
+    if (!held.on) return;
+    const S = CBZ.sun, H = CBZ.hemi, F = CBZ.scene.fog;
+    if (S) { S.color.copy(held.sunC); S.intensity = held.sunI; S.position.copy(held.sunP); }
+    if (H) { H.color.copy(held.hemiC); H.intensity = held.hemiI; }
+    if (F) { F.color.copy(CBZ.islandFog); F.near = held.fogN; F.far = held.fogF; }
+  });
   CBZ.fogAuthored = new THREE.Color();
   CBZ.islandFog = new THREE.Color();
   CBZ.onAlways(93, function (dt) {
@@ -487,6 +503,13 @@
       CBZ.fogAuthored.copy(fc);
       if (real) { CBZ.lookColor(fc, CBZ.worldLook); CBZ.islandFog.copy(fc); }
       CBZ.scene.fog.near = e.fogNear; CBZ.scene.fog.far = e.fogFar;
+    }
+    if (real) {
+      const S = CBZ.sun, H = CBZ.hemi, F = CBZ.scene.fog;
+      if (S) { held.sunC.copy(S.color); held.sunI = S.intensity; held.sunP.copy(S.position); }
+      if (H) { held.hemiC.copy(H.color); held.hemiI = H.intensity - e.flash * 4; }
+      if (F) { held.fogN = F.near; held.fogF = F.far; }
+      held.on = true;
     }
     // tint the sky dome to the disaster mood so the whole sky reads cohesively
     // (clear blue → storm grey → volcanic red → blizzard white → nuke orange);

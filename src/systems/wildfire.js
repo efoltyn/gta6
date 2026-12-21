@@ -153,18 +153,16 @@
   const MAXTREEFLAME = 64, MAXFLAME = MOBILE_WF ? 900 : 3000, MAXGLOW = 360;
   const MAXSMOKE = MOBILE_WF ? 800 : 2000, MAXEMBER = 400, MAXASH = MOBILE_WF ? 250 : 600;
 
-  /* ---- THE GPU PATH (three r187, WebGPU renderer) ------------------------
-     The node renderer draws no ShaderMaterial (the five point layers below
-     came out as nothing or as black blocks there). Under it every flame
-     tongue the fire draws is EMITTED into the one particle engine
-     (systems/gpufx.js) instead: incandescent gas on a blackbody ramp that
-     rises on its own buoyancy, licks in curl noise and turns to fire-lit
-     smoke at its tip; embers are sparks, ash is lit flakes, and every
-     burning source (crown, grass run, house, car) carries a clustered
-     light (core/clusterlights.js), so the fire lights the ground, the
-     trunks, the houses and its own smoke. The burn texture and the smoke
-     columns are TSL ports of the same shaders. WebGL: today's look exactly. */
-  function gpu() { const g = CBZ.gpuParticles; return g && g.on ? g : null; }
+  /* ---- THE FLAMES ARE GAS -------------------------------------------------
+     Every tongue the fire draws is EMITTED into the one particle engine
+     (systems/gpufx.js): incandescent gas on a blackbody ramp that rises on
+     its own buoyancy, tears as it climbs and turns to fire-lit smoke at its
+     tip; embers are sparks, ash is lit flakes. (They were solid teardrop
+     bodies, and before that cards.) The mesh layers below remain only for a
+     page without the engine. Under WebGPU every burning source also carries a
+     clustered light (core/clusterlights.js), and the burn texture and smoke
+     columns are TSL ports; under WebGL the glow layer lights the ground. */
+  function gpu() { const g = CBZ.gpuParticles; return g && (g.on || g.gl) ? g : null; }
   let gFrameDt = 1 / 60, gFlames = 0, gFlameScale = 1;
   function gpuFlame(GP, x, y, z, size, alpha, seed) {
     gFlames++;
@@ -175,10 +173,10 @@
     if (!n) return;
     const base = y - size * 0.38;
     GP.emit("fire", { x: x, y: base + size * 0.1, z: z, n: n, r: size * 0.3, rUp: 0.2,
-      vx: F.wx * F.wspd * 0.08, vy: 0.8 + size * 0.45, vz: F.wz * F.wspd * 0.08, vr: 0.35 + size * 0.06,
-      life: Math.min(1.5, 0.45 + size * 0.11), lifeR: 0.15, size: size * 0.62, temp: 0.75 + 0.25 * alpha });
+      vx: F.wx * F.wspd * 0.05, vy: 0.5 + size * 0.22, vz: F.wz * F.wspd * 0.05, vr: 0.25 + size * 0.04, buoy: 1.2 + size * 0.35, drag: 1.6,
+      life: Math.min(1.1, 0.42 + size * 0.09), lifeR: 0.2, size: size * 0.40, grow: size * 0.52, temp: 0.75 + 0.25 * alpha });
     // the tip of a flame is where its smoke starts: lit from below by the flame
-    if (jit() < 0.14 * n) {
+    if (jit() < (GP.gl ? 0.05 : 0.14) * n) {
       GP.emit("smoke", { x: x, y: base + size * 0.95, z: z, n: 1, r: size * 0.25, vy: 1.2 + size * 0.3,
         vx: F.wx * F.wspd * 0.15, vz: F.wz * F.wspd * 0.15, vr: 0.5,
         life: 4 + size * 0.6, size: size * 0.45 + 0.4, grow: size * 1.8 + 2.5, temp: 0.55, tone: 0.62, drag: 0.6, buoy: 3.5 });
@@ -829,7 +827,7 @@
     return m;
   }
   function burnMaterial(tex, texel, ox, oz) {
-    if (gpu()) return burnNodeMaterial(tex, texel, ox, oz);
+    if (CBZ.gpuParticles && CBZ.gpuParticles.on) return burnNodeMaterial(tex, texel, ox, oz);
     const m = new THREE.ShaderMaterial({
       uniforms: fogUniforms({
         uMap: { value: null }, uTime: { value: 0 }, uAge: { value: 0 },
@@ -998,7 +996,8 @@
     // drawn: the particle engine draws the fire, the clustered lights its glow
     const GPx = gpu();
     if (GPx) {
-      flame.visible = glow.visible = smoke.visible = embers.visible = ash.visible = false;
+      flame.visible = smoke.visible = embers.visible = ash.visible = false;
+      glow.visible = !GPx.on;
       const A = CBZ.surv && CBZ.surv.arena;
       const gAt = A && A.groundHeightAt ? A.groundHeightAt : null;
       if (gAt && A.center) GPx.ensureGround(gAt, A.center.x, A.center.z, 2 * (A.radius || 280) + 80);
@@ -1095,9 +1094,10 @@
       /* (GPU path) the surface smoke running ahead of the front: low, pale,
          dragged downwind along the ground; a column puff climbs on its heat.
          The big columns themselves are the plume volume (smokeplume.js). */
+      if (FX.gpu.gl && jit() > (surface ? 0.4 : 0.12)) return;
       FX.gpu.emit("smoke", { x: x, y: y, z: z, n: 1, r: surface ? 1.6 : 0.8, rUp: surface ? 0.3 : 1,
         vx: F.wx * F.wspd * (surface ? 0.45 : 0.25), vy: surface ? 0.25 : 3, vz: F.wz * F.wspd * (surface ? 0.45 : 0.25), vr: 0.6,
-        life: surface ? 9 : 6, size: surface ? 2.6 : 2.0, grow: surface ? 7 : 9, temp: surface ? 0.05 : 0.4,
+        life: surface ? 7 : 6, size: surface ? 1.6 : 1.6, grow: surface ? 5.5 : 8, temp: surface ? 0 : 0.3, op: surface ? 0.26 : 0.4,
         tone: tone ? 0.92 : (dense ? 0.6 : 0.42), drag: surface ? 0.9 : 0.6, buoy: surface ? 0.3 : 4 });
       return;
     }
@@ -1273,7 +1273,7 @@
       // fuel is dark behind fire: the tongues own the light, the crown glows
       // evenly from within instead of showing a sun-shaded slab
       t.foliage.material.color.setHex(0x0c0705);
-      if (t.foliage.material.emissive) { t.foliage.material.emissive.setHex(0x5a1c04); t.foliage.material.emissiveIntensity = 0.40; }
+      if (t.foliage.material.emissive) { t.foliage.material.emissive.setHex(0x3a0e02); t.foliage.material.emissiveIntensity = 0.16; }
     }
     // a torching crown rains burning material on the bed around and downwind
     igniteDisc(t.x + F.wx * 1.5, t.z + F.wz * 1.5, 3.5 + 2 * F.mag, 2.2);
@@ -2054,7 +2054,7 @@
     }
   }
   function pushGlow(x, y, z, size, alpha) {
-    if (FX.gpu) return;              // (GPU path: the glow is a real light, fireLights)
+    if (FX.gpu && FX.gpu.on) return;              // (WebGPU: the glow is a real light, fireLights)
     if (FX.glowN >= MAXGLOW) return;
     const g = FX.glow.geometry, j = FX.glowN++;
     const p = g.attributes.position.array;
@@ -2210,7 +2210,7 @@
     if (FX.gpu) {
       // keep the fire pool inside its budget whatever the size of the front
       // (~6 particles a second a tongue, each ~0.8 s alive)
-      const cap = (FX.gpu.pools.fire ? FX.gpu.pools.fire.MAX : 5000) / 0.85;
+      const cap = (FX.gpu.gl ? FX.gpu.cap.glow * 0.8 : FX.gpu.pools.fire ? FX.gpu.pools.fire.MAX : 5000) / 0.85;
       gFlameScale = Math.max(0.12, Math.min(1, cap / Math.max(1, gFlames * 9)));
       fireLights(dt);
     }

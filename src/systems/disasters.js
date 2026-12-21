@@ -2661,6 +2661,24 @@
      CBZ.surv.hurt into the killfeed. Bots and corpses go through the shared
      `floodActors` above, with the same cause strings.                        */
 
+  /* THE FRONT SMOKES. A bore tearing across ground throws a continuous bank of
+     spray and pulverised dirt off its lip, higher where it hits something:
+     lit puffs born along the stretch of the front in front of the camera. */
+  function tsuSpray(dt, ctx, mood) {
+    const st = ctx.st, GP = CBZ.gpuParticles;
+    if (!GP || !(st.dx || st.dz)) return;
+    st.sprayT = (st.sprayT || 0) - dt;
+    if (st.sprayT > 0) return;
+    st.sprayT = CBZ.deviceClass === "phone" ? 0.12 : 0.035;
+    const cp = camPos(), nx = -st.dz, nz = st.dx;
+    const lat = (cp.x - ctx.cx) * nx + (cp.z - ctx.cz) * nz + (Math.random() * 2 - 1) * 110;
+    const x = ctx.cx + st.dx * st.frontS + nx * lat, z = ctx.cz + st.dz * st.frontS + nz * lat;
+    if (Math.hypot(x - ctx.cx, z - ctx.cz) > ctx.R * 1.5) return;
+    const bx = x - st.dx * 3, bz = z - st.dz * 3, y = Math.max(seaY(bx, bz), floor(x, z));
+    const v = Math.min(22, (st.frontV || 14) * 0.7), land = floor(x, z) > 0.4;
+    GP.emit("dust", { x: x, y: y + 0.6, z: z, n: 2, r: 2.2, rUp: 0.4, vx: st.dx * v, vz: st.dz * v, vy: 3.2 + 3 * mood, vr: 2.6,
+      life: 2.6, size: 1.1, grow: 5.5 + 2.5 * mood, color: land && Math.random() < 0.45 ? 0xa79c8c : 0xe6edf1, op: 0.5, drag: 0.7, buoy: -2.6, turb: 0.8, ground: floor(x, z) });
+  }
   function tsuEnterFlood(ctx) {
     const st = ctx.st;
     st.phase = "flooded"; st.floodT = 0;
@@ -2922,6 +2940,9 @@
       ctx.env.sunColor = lerpC(0xfff4e4, 0xe4e8ec, mood);
       ctx.env.hemiInt = 0.84 - 0.08 * mood;
       ctx.env.hemiColor = lerpC(0x9ab0c4, 0x848f9a, mood);
+      // the sky closes as the wave climbs the shelf
+      weather({ rain: 0, wind: 5 + 6 * mood, windDir: { x: st.dx, z: st.dz }, deck: 0.45 + 0.5 * mood });
+      if (st.phase === "sweep") tsuSpray(dt, ctx, mood);
       if (st.phase === "sweep") {
         if (CBZ.CONFIG.TSU_SHOAL_V2 !== false && st.speedK) {
           /* ---- SLOWEST AT ITS TALLEST, THEN THE CRASH ---------------------
@@ -3222,10 +3243,12 @@
         tsuWade(dt, ctx);
         if (tt >= K[K.length - 1][0]) st.endIn = 0;     // the sea is back at rest: the card ends here
       }
-      // heavier fog with your face at the surface — city/swim.js owns the
-      // swimmer now, so this reads its published state instead of a local flag
+      // with your face at the surface the spray closes the far end in; what
+      // the water itself looks like from inside is world/water_underwater.js's
+      // (this used to fog the whole island to 42 m the moment you floated,
+      // even seen from the air)
       const sw = CBZ.citySwimState && CBZ.citySwimState();
-      if (sw && sw.swimming) { ctx.env.fog = 0x2f403f; ctx.env.fogNear = 2; ctx.env.fogFar = 42; }
+      if (sw && sw.swimming) { ctx.env.fogNear = Math.min(ctx.env.fogNear, 30); ctx.env.fogFar = Math.min(ctx.env.fogFar, 420); }
     },
     end(ctx) {
       const st = ctx.st;
