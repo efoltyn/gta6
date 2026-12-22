@@ -235,7 +235,7 @@
      same snap the convoy's routes use); the force faces the building. An
      attack keeps its point: the men go in after what is there. */
   function outside(o) {
-    if (!o || !o.at || o.type === "attack" || !isFinite(o.at.x) || !isFinite(o.at.z)) return o;
+    if (!o || !o.at || o.type === "attack" || o.type === "press" || !isFinite(o.at.x) || !isFinite(o.at.z)) return o;
     const N = CBZ.cityNav;
     if (!N || !N.driveEntry || !N.driveTarget || !N.driveEntry(o.at.x, o.at.z)) return o;
     const t = N.driveTarget(o.at.x, o.at.z, 2);

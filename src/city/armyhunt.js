@@ -383,9 +383,14 @@
     for (let i = 0; i < T.length; i++) { const x = to.x + Math.sin(a0 + T[i][0]) * T[i][1], z = to.z + Math.cos(a0 + T[i][0]) * T[i][1]; if (P && G && G.ready && safe(function () { return G.ready() && G.inWindow(x, z) && !G.standable(x, z); }, false)) continue; L.push({ x: x, z: z }); }
     return { x: to.x, z: to.z, L: L, i: 0, t: 0 };
   }
-  /* WHILE THEY SEE YOU they stand on their own side of you and shoot: a line, not
-     a ring. The line keeps its place until you are out of its reach. WHEN THEY
-     LOSE YOU they go to where you were. ("attack" alone runs right up to you.) */
+  /* WHILE THEY SEE YOU THEY COME. Half of them run while the other half fires, then
+     the other way round, down to KEEP metres; from there one half goes round your
+     side; the vehicles stay behind and shoot past them ("press",
+     battle/ai/orders.js). They used to be told to HOLD the moment they saw you: a
+     row of men across the road, 66 m off, 3.8 m apart, for as long as you liked.
+     WHEN THEY LOSE YOU they go to where you were. */
+  const KEEP = 26;                         // m
+  function press(c, to) { return { type: "press", at: { x: to.x, z: to.z }, keep: KEEP, hull: { type: "hold", at: c.line, face: to } }; }
   function engage(c, to, dt) {
     c.tellT = (c.tellT || 0) - dt; if (c.tellT > 0) return;
     // the ring and the armour stay where they are, whoever else sees you: they are
@@ -393,10 +398,10 @@
     if (c.job !== "hunt" && dYou(c.x, c.z) > 95) { const p = goalOf(c) || to; c.line = null; tellReal(c, { type: "hold", at: p, face: to }); c.tellT = 3; return; }
     // (seen a moment ago counts: they form up first, and do not run at you out of the truck)
     if (sees() || CLOCK - Math.max(SAW.ground, SAW.air) < 5 || (c.t < 7 && g.cityLastKnown && CBZ.now - (g.cityLastKnown.t || 0) < 12000)) {
-      if (c.line && hyp(c.line.x, c.line.z, to.x, to.z) < 70 && hyp(c.line.x, c.line.z, to.x, to.z) > 14) { tellReal(c, { type: "hold", at: c.line, face: to }); return; }
+      if (c.line && hyp(c.line.x, c.line.z, to.x, to.z) < 70 && hyp(c.line.x, c.line.z, to.x, to.z) > 14) { tellReal(c, press(c, to)); return; }
       const dx = c.x - to.x, dz = c.z - to.z, d = Math.hypot(dx, dz), a = d > 8 ? Math.atan2(dx, dz) : c.path ? c.path.at(c.path.len - SHORT).h + Math.PI : 0;
       c.line = { x: to.x + Math.sin(a) * Math.min(Math.max(d, APART), 48), z: to.z + Math.cos(a) * Math.min(Math.max(d, APART), 48) };
-      tellReal(c, { type: "hold", at: c.line, face: to });
+      tellReal(c, press(c, to));
     } else {
       c.line = null;
       if (c.job !== "hunt") { const p = goalOf(c) || to; tellReal(c, { type: "hold", at: p, face: to }); }

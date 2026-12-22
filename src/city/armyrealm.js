@@ -156,7 +156,7 @@ function cwHeading(side, i) {
 }
 // where body i of force F stands for its current order (hold / move / withdraw)
 function cwHome(F, i) {
-  const o = F.order;
+  const o = F.order && F.order.hull || F.order;
   if (!o || !o.at) return null;
   const h = o.heading != null ? o.heading : F.heading;
   const p = cwPlace(F, i - F.from, o.at, h);
@@ -218,7 +218,7 @@ function cwOrderRec(F, o) {
     const dx = at.x - F.cx, dz = at.z - F.cz;
     h = Math.hypot(dx, dz) > 4 ? Math.atan2(dx, dz) : F.heading;
   }
-  return { type: o.type || "hold", at: at, heading: h, face: o.face || null, t: simT };
+  return { type: o.type || "hold", at: at, heading: h, face: o.face || null, keep: o.keep || 0, hull: o.hull ? cwOrderRec(F, o.hull) : null, t: simT };
 }
 function cwOrder(F, o) {
   if (!F || F.gone) return false;
@@ -227,8 +227,9 @@ function cwOrder(F, o) {
   for (let i = 0; i < men.length; i++) {
     const m = men[i];
     if (m.force !== F) continue;
-    m.order = F.order;
-    if (F.order.type !== "attack") { const h = F.homeOf(m.i); if (h) m.home = h; }
+    // (men who press a man leave their vehicles behind them: those have an order of their own)
+    m.order = m.vehicle && F.order.hull ? F.order.hull : F.order;
+    if (F.order.type !== "attack" && (F.order.type !== "press" || m.vehicle)) { const h = F.homeOf(m.i); if (h) m.home = h; }
     m.thinkAt = simT;
   }
   MASS.orderRows(F.rows, F.order, function (r, i) { return F.homeOf(i); });
@@ -495,7 +496,7 @@ function cwBook(now) {
     F.contact = contact;
     if (was > 0 && F.alive === 0) cwEmit("destroyed", F);
     if (F.alive > 0 && routed > F.alive * 0.5 && !F._routedSaid) { F._routedSaid = true; cwEmit("routed", F); }
-    if (F.order && F.order.type !== "attack" && !F.arrived && nx && Math.hypot(F.cx - F.order.at.x, F.cz - F.order.at.z) < 22) {
+    if (F.order && F.order.type !== "attack" && F.order.type !== "press" && !F.arrived && nx && Math.hypot(F.cx - F.order.at.x, F.cz - F.order.at.z) < 22) {
       F.arrived = true; cwEmit("arrived", F);
     }
   }
