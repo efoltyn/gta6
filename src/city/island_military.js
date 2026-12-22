@@ -654,7 +654,9 @@
     return !!(q && q.s && AIR_STANDS[q.s.kind]);
   }
   function fleetEnsure(opts) {
-    if (!FLEET.stands) return null;
+    // (a bomber is wanted and there is no fort yet, city/warroom.js: it rolls down the real runway, so the fort is asked for,
+    // under the streamer's own frame share, for as long as somebody keeps asking. Fighters and trucks do not need it: planned())
+    if (!FLEET.stands) { if (CBZ.streamHoldLandmark && CBZ.game && CBZ.game.mode === "city" && !CBZ._militaryBase) { try { CBZ.streamHoldLandmark(CEN_X, CEN_Z, 650, 45); } catch (e) {} } return null; }
     if (opts && opts.airOnly) FLEET.airUrgent = true;
     if (FLEET.state !== "idle") return FLEET.promise;
     FLEET.state = "loading";
