@@ -4,6 +4,7 @@
      couple / bag / hiding   nine in the evening, on the walk before the room beside the cheap one, the lens at the gap in its curtains
      bed                     in the cheap room at nine: the room, the neighbour through the wall in `said`
      police / thief / askers / help   half past two, you stand in the cheap room between bed and table; until the door is open (help: you open it). The lens from the bathroom at the door
+     men / handles           ten in the evening, the motel pays you: two men on the way to a guest's door with you in between, or a man at a lock; the lens over your shoulder
      window                  you go out over the tub: the lens behind the motel, he is halfway through */
 (async () => {
   const C = window.CBZ, P = C.player, scene = window.__up || "couple", DT = 1 / 20, T0 = performance.now(), out = { scene, NOT_REACHED: null, said: [] }, K = window.__mtK || (window.__mtK = { said: [] });
@@ -24,6 +25,12 @@
     if (kind === (scene === "askers" || scene === "help" ? null : scene)) {
       await night(21); await who(kind); const q = at(next, -0.7, 4.75); put(q.x, q.z, y); await step(120); const A = N.tonight(lot).people; out.people = A.map((p) => p.name + " at " + Math.hypot(p.pos.x - next.x, p.pos.z - next.z).toFixed(1) + " m from the middle"); out.lamp = (C.city.arena._lightCandidates || []).some((l) => Math.hypot(l.x - next.x, l.z - next.z) < 1.5);
       const e = at(next, -0.7, 4.5, 1.55), t = at(next, 0.1, 0.5, 1.1); put(at(next, 0.6, 5.0).x, at(next, 0.6, 5.0).z, y); await lens(e, t);
+    } else if (scene === "men" || scene === "handles") {
+      const W = C.cityMotelWatch, own = C.cityRacketMine; C.cityRacketMine = (l) => l === lot; await night(22); await who(scene === "men" ? "bag" : "hiding"); for (const d of [mine.door, next.door]) { d.forced = false; d.kicks = 0; if (d.open) C.cityUnitDoors.setOpen(d, false); }
+      W.force(lot, scene); const r = scene === "men" ? next : M.lets.find((q) => q.label === W.job().room), q = at(r, scene === "men" ? 1.6 : 3.4, scene === "men" ? 6.6 : 8); put(q.x, q.z, y);
+      if (!(await until(12, () => Q.live() && (scene === "men" ? Math.min(...Q.live().men.map((p) => Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z))) < 3.1 : Q.live().ph === "pick")))) out.NOT_REACHED = "nobody came"; await step(6);
+      const a = Q.live() && Q.live().men[0]; if (a) { const dx = a.pos.x - P.pos.x, dz = a.pos.z - P.pos.z, l = Math.hypot(dx, dz) || 1; await lens({ x: P.pos.x - dx / l * 1.8 + dz / l * 0.8, y: y + 1.8, z: P.pos.z - dz / l * 1.8 - dx / l * 0.8 }, { x: a.pos.x, y: y + 1.2, z: a.pos.z }); }
+      const I = C.interactions, cur = I && I.current && I.current(); out.row = cur && cur.kind; out.job = W.job(); out.log = Q.live() && Q.live().log; out.men = a && Q.live().men.map((p) => p.name + ", " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m from you"); C.cityRacketMine = own;
     } else {
       C.game.cash = Math.max(C.game.cash | 0, 900); if (!(C.cityLodgingRoom() && C.cityLodgingRoom().grade === "cheap" && C.cityLodgingRoom().lot === lot)) C.cityMotelRent(lot, "cheap");
       if (scene === "bed") { await night(21); await who("couple"); const q = at(mine, 0.6, 0.6); put(q.x, q.z, y); await step(200); await lens(at(mine, 0.9, 3.2, 1.75), at(mine, -1.2, -0.6, 0.8)); }

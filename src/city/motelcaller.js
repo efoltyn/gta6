@@ -34,6 +34,8 @@
      asks(door)         do the men at this door want to know something
      answer(tell)       true: "Next door."  false: "Nobody here."
      at(door)           is somebody at this door now
+     away()             "This is my motel." to men who came for a guest, or to a
+                        man at a lock (city/motelwatch.js): they go, or they do not
      live()             the call, for tools
    Flag: CONFIG.MOTEL_CALLERS (?cfg_MOTEL_CALLERS=0)
 ============================================================ */
@@ -105,7 +107,7 @@
   }
   function start(call, who) {
     if (!call || K || !N()) return false;
-    const k = { kind: call.kind, r: call.rec, lot: call.lot, d: call.rec.door, men: [], cops: call.kind === "police", ph: "wait", t: 0, wait: call.wait != null ? call.wait : 0.6, raps: 0, n: 0, next: 0, kicks: 0, turn: 0, told: null, lines: SAY[call.kind] || [], hired: false, log: [] };
+    const k = { kind: call.kind, r: call.rec, lot: call.lot, d: call.rec.door, men: [], cops: call.kind === "police", ph: "wait", t: 0, wait: call.wait != null ? call.wait : 0.6, raps: 0, n: 0, next: 0, kicks: 0, turn: 0, told: null, lines: SAY[call.kind] || [], hired: false, log: [], watch: !!call.watch, onEnd: call.onEnd || null };
     const h = roll(call.lot, 0x7c9); k.h = h;
     if (k.kind === "hunters") {
       const A = CBZ.city && CBZ.city.arena; k.men = (who || []).filter(function (p) { return p && !p.dead; }); k.gang = !!(k.men[0] && k.men[0].gang); if (!k.gang) k.lines = SAY.owed;
@@ -117,7 +119,10 @@
     else if (k.kind === "askers") { k.hired = true; for (let i = 0; i < 2; i++) { const p = hire(call, i, { job: "collector", archetype: "gangster", wealth: 0.5, aggr: 0.7, armed: true, weapon: "Pistol" }); if (p) k.men.push(p); } }
     else if (k.kind === "help") { const T = CBZ.cityMotelNight.take(call.lot); if (T && T.length === 2) { k.men = [T[1]]; k.him = T[0]; const q = N().at(k.r, OUT[0]); T[1].pos.x = q.x; T[1].pos.z = q.z; } }
     if (!k.men.length) return false;
-    K = k; return true;
+    K = k;
+    // not your door: they walk in off the road and to the guest's
+    if (k.watch && k.kind === "askers") { const M = call.lot.building.motelOf, r2 = M.next; k.men.forEach(function (p, i) { const q = N().at(r2, [2.6 + i * 1.2, 11.5]); p.pos.x = q.x; p.pos.z = q.z; }); phase("next"); }
+    return true;
   }
 
   // ---- small things
@@ -147,7 +152,7 @@
     }
     if (K.him && K.men.indexOf(K.him) < 0) N().letGo(K.him);
   }
-  function done(why, run, keep) { K.log.push("[over: " + why + "]"); letAll(run, keep); LAST_CALL = { kind: K.kind, why: why, log: K.log }; K = null; }
+  function done(why, run, keep) { K.log.push("[over: " + why + "]"); letAll(run, keep); const k = K; LAST_CALL = { kind: k.kind, why: why, log: k.log }; K = null; if (k.onEnd) k.onEnd(why, k.men.slice(), k.prey || null); }
   let LAST_CALL = null;
   function fight(why) { const men = K.men.slice(), pa = you(); if (K.him && men.indexOf(K.him) < 0) men.push(K.him); done(why, false, men); for (const p of men) if (p && !p.dead) { if (CBZ.actorHolster && p._holstered) { try { CBZ.actorHolster(p, false); } catch (e) {} } p.controlled = false; p.moveOrder = null; p.rage = pa; p.state = "fight"; } }
   function threat(p, kind, lines, take) {
@@ -161,7 +166,7 @@
     if (K.kind === "hunters") { if (K.gang) fight("they have you"); else threat(p, "rob", { demand: ["Give it back."], warn: ["I know it was you."], show: ["Last chance."] }, Math.min(g.cash | 0, Math.max(40, Math.round((g.cash | 0) * 0.5)))); return; }
     if (K.kind === "thief") {
       if (p.armed && K.h < 0.3 && (g.cash | 0) > 0) { threat(p, "rob", { demand: ["Easy. The money, and I'm gone."], warn: ["Don't make me."], show: ["The money. Now."] }, Math.min(g.cash | 0, 300)); return; }
-      speak(p, "They said it was empty!"); done("he runs", true); return;
+      speak(p, youIn() ? "They said it was empty!" : "Wrong door. That's all. Wrong door."); done("he runs", true); return;
     }
     if (K.kind === "askers") { speak(p, K.told === false ? "Nobody here, he says." : "Not him."); toNext(); }
   }
@@ -232,8 +237,10 @@
   /* ---- five times a second */
   function step(dt) {
     const r = K.r, d = K.d, P = CBZ.player, a = lead(), face = Math.atan2(-r.nx, -r.nz); K.t += dt;
-    if (!P || P.dead || !P.pos || hyp(P.pos, r) > 60) { done("you are gone"); return; }
+    if (!P || P.dead || !P.pos || hyp(P.pos, r) > (K.watch ? 90 : 60)) { done("you are gone"); return; }
     if (K.raps > 0) { K.raps--; rap(0.5); }
+    // (you stand between them and his door: they look at you before they go on)
+    if (K.watch && K.ph === "next" && !K.said && hyp(P.pos, a.pos) < 3.2 && (K.stare = (K.stare || 0) + dt) < 9) { for (const p of K.men) N().move(p, p.pos, 0, Math.atan2(P.pos.x - p.pos.x, P.pos.z - p.pos.z)); if (!K.asked) { K.asked = true; speak(a, "Not you we came for. Step aside."); } return; }
     if (K.ph !== "reckon") {
       // somebody was hit, or runs: this is over and it is a fight
       const hurt = K.men.concat(K.him || []).filter(function (p) { return p.dead || p.ko > 0 || p.rage || p.surrender || (!K.cops && (p.state === "fight" || p.state === "flee")); })[0];
@@ -244,7 +251,7 @@
     if (K.ph === "shelter") { shelter(dt); return; }
     if (K.ph === "fetched") { fetched(); return; }
     if (K.back) go(K.back, r, BACK, 1.4, Math.atan2(-r.nz, r.nx) + (r.nx ? 0.3 : -0.3));
-    if (K.ph !== "in") for (let i = 0; i < K.men.length; i++) if (K.men[i] !== K.back) go(K.men[i], r, OUT[i % 3], 1.4, face);
+    if (K.ph !== "in") for (let i = 0; i < K.men.length; i++) if (K.men[i] !== K.back) go(K.men[i], r, OUT[i % 3], 1.4, K.ph === "pick" && K.t % 3.2 > 2.3 ? face + Math.PI : face);      // (a man at a lock looks over his shoulder)
 
     if (K.ph === "wait") { if (K.t >= K.wait) phase(K.kind === "thief" ? "pick" : "knock"); return; }
     // you came out to them, or they see you outside
@@ -290,11 +297,22 @@
     speak(a, "Then you won't mind if we look."); phase(K.d.open ? "in" : "force"); return true;
   }
 
+  /* whose motel it is. What a gun in your hand, your name and your people are worth
+     to two men who did not come for you */
+  function away() {
+    if (!K || !K.watch || K.said || K.ph === "reckon") return false;
+    K.said = true; const a = lead(), P = CBZ.player, gun = !!(CBZ.cityHasGun && CBZ.cityHasGun() && !g.cityHolstered), name = Math.min(1, (g.respect || 0) / 200);
+    let crew = 0; const L = CBZ.cityPlayerGangMembers ? CBZ.cityPlayerGangMembers() || [] : []; for (const m of L) if (m && !m.dead && m.pos && hyp(m.pos, P.pos) < 14) crew++;
+    if (K.kind === "thief") { speak(a, "All right! I'm going!"); done("he runs", true); return true; }
+    if (0.3 + (gun ? 0.25 : 0) + name * 0.3 + Math.min(0.4, crew * 0.2) > K.h) { speak(a, "We didn't know it was yours."); done("they left"); return true; }
+    speak(a, "Then he's your problem too."); fight("it came to blows"); return false;
+  }
+
   let acc = 0;
   CBZ.onUpdate(39.36, function (dt) {
     if (!K) return;
     if (g.mode !== "city" || g.state !== "playing") { K = null; return; }
     if ((acc += dt || 0.016) < 0.2) return; const s = acc; acc = 0; step(s);
   });
-  CBZ.cityMotelCaller = { plan: plan, start: start, asks: asks, answer: answer, at: function (d) { return !!(K && d && d === K.d && !d.open && K.ph !== "wait" && K.ph !== "next" && K.ph !== "reckon"); }, live: function () { return K; }, last: function () { return LAST_CALL; } };
+  CBZ.cityMotelCaller = { plan: plan, start: start, asks: asks, answer: answer, away: away, at: function (d) { return !!(K && d && d === K.d && !d.open && K.ph !== "wait" && K.ph !== "next" && K.ph !== "reckon"); }, live: function () { return K; }, last: function () { return LAST_CALL; } };
 })();

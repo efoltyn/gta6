@@ -799,6 +799,15 @@
     if (rec.lost >= 2 || rec.trust <= 0.02) dropYou(lot, rec, "That's twice. I'm not paying for nothing. We're done.", from);
     else note("He got clean away with " + money(loot) + ". What am I paying you for?", 4, from);
   };
+  // a night at a motel that pays you (city/motelwatch.js): somebody saw to it, or nobody did
+  CBZ.cityRacketNight = function (lot, good, line) {
+    const rec = state.get(lot); if (!rec || !on() || !CBZ.cityRacketMine(lot)) return false;
+    const from = { from: ownerName(lot) + " · " + storeName(lot), app: "biz" };
+    if (good) { rec.lost = 0; rec.trust = clamp(rec.trust + 0.12, 0, 1); if (CBZ.city.addRespect) CBZ.city.addRespect(2); note(line, 3.4, from); return true; }
+    rec.lost++; rec.trust = clamp(rec.trust - 0.18, 0, 1);
+    if (rec.lost >= 2 || rec.trust <= 0.02) dropYou(lot, rec, line + " That's twice. We're done.", from); else note(line + " What am I paying you for?", 4.2, from);
+    return true;
+  };
   function dropYou(lot, rec, line, from) {
     rec.gang = null; rec.by = null; rec.owed = 0; rec.short = 0; rec.trust = 0; rec.lost = 0; rec.favor = 0; rec.fear = clamp(rec.fear - 0.1, 0, 1);
     note(line, 4.5, from);
