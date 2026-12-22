@@ -9315,10 +9315,35 @@
       ch.body.rotation.x = 0.16 * kb;
       ch.body.rotation.z = damp(ch.body.rotation.z, 0, sr, dt);
       ch.body.rotation.y = damp(ch.body.rotation.y, 0, sr, dt);
-      if (ch.parts.ll) { ch.parts.ll.rotation.x = -KL.ak * kb; ch.parts.ll.rotation.z = 0.04 * kb; ch.parts.ll.rotation.y = 0; ch.parts.ll.scale.y = 1; }
-      if (ch.parts.rl) { ch.parts.rl.rotation.x = -KL.af * kb; ch.parts.rl.rotation.z = -0.05 * kb; ch.parts.rl.rotation.y = 0; ch.parts.rl.scale.y = 1; }
-      if (J.ll) { J.ll.rotation.x = KL.kk * kb; J.ll.rotation.y = 0; J.ll.rotation.z = 0; J.ll.scale.y = 1; }
-      if (J.rl) { J.rl.rotation.x = KL.kf * kb; J.rl.rotation.y = 0; J.rl.rotation.z = 0; J.rl.scale.y = 1; }
+      /* HIS TOES ARE TUCKED UNDER HIM, AND HIS FEET ARE PUT, NOT DRAGGED. The shin
+         was laid flat on the floor with the foot hanging from its end: sixteen
+         centimetres of boot in the ground. And both legs were folded in step with
+         the blend, whatever that did to the feet: they ploughed through the floor
+         on the way down and up. The hips are where the sequencer has them, and each
+         leg is solved from there to where its ankle belongs: the front one a sole
+         above the ground with the shin upright, the back one a boot's length (he is
+         up on his toes there). */
+      let kl = KL.kk * kb, kr = KL.kf * kb, al = KL.ak * kb, ar = KL.af * kb;
+      const gg = CBZ.gait && CBZ.gait.geo ? CBZ.gait.geo(ch) : null;
+      if (gg) {
+        const T = gg.T, S = gg.S, hipH = (KL.hipStand + (ch.postureSink != null ? ch.postureSink : KL.sink * kb)) / gg.s;
+        if (KL.of !== gg) {
+          // where the two ankles are once he is down (model units: ahead of the hip, over the ground)
+          const h0 = (KL.hipStand + KL.sink) / gg.s, fl = (gg.foot.userData.flex || [-0.35, 0.7])[0], aF = Math.acos(Math.max(-0.6, Math.min(1, (h0 - gg.ha - S * Math.cos(0.06)) / T)));
+          let q = 1.9, y = gg.ha;
+          for (let i = 0; i < 5; i++) { const p = Math.min(1.9, q + fl); y = gg.tf * Math.sin(p) + gg.ha * Math.cos(p); q = Math.acos(Math.max(-0.8, Math.min(1, (h0 - T * Math.cos(KL.ak) - y) / S))); }
+          KL.toe = y; KL.xb = T * Math.sin(KL.ak) - S * Math.sin(q); KL.xf = T * Math.sin(aF) - S * Math.sin(0.06); KL.of = gg;
+        }
+        // the back foot goes first, then the front one, each through the air; a foot not yet asked stands where it stood
+        const ez = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }, eb = ez(kb / 0.58), ef = ez((kb - 0.36) / 0.64);
+        const leg = (x, y) => { const dy = hipH - y, D = Math.min(0.9995 * (T + S), Math.sqrt(x * x + dy * dy)); KL.k = Math.acos(Math.max(-0.9, Math.min(1, (D * D - T * T - S * S) / (2 * T * S)))); KL.a = Math.atan2(x, dy) + Math.atan2(S * Math.sin(KL.k), T + S * Math.cos(KL.k)); };
+        leg(KL.xb * eb, gg.ha + (KL.toe - gg.ha) * eb + 0.20 * Math.sin(Math.PI * eb)); al = KL.a; kl = KL.k;
+        leg(KL.xf * ef, gg.ha + 0.18 * Math.sin(Math.PI * ef)); ar = KL.a; kr = KL.k;
+      }
+      if (ch.parts.ll) { ch.parts.ll.rotation.x = -al; ch.parts.ll.rotation.z = 0.04 * kb; ch.parts.ll.rotation.y = 0; ch.parts.ll.scale.y = 1; }
+      if (ch.parts.rl) { ch.parts.rl.rotation.x = -ar; ch.parts.rl.rotation.z = -0.05 * kb; ch.parts.rl.rotation.y = 0; ch.parts.rl.scale.y = 1; }
+      if (J.ll) { J.ll.rotation.x = kl; J.ll.rotation.y = 0; J.ll.rotation.z = 0; J.ll.scale.y = 1; }
+      if (J.rl) { J.rl.rotation.x = kr; J.rl.rotation.y = 0; J.rl.rotation.z = 0; J.rl.scale.y = 1; }
       const heldArms = ch.pose && CBZ.charPoses && CBZ.charPoses[ch.pose];
       if (heldArms) heldArms(ch, dt);
       else {
