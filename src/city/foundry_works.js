@@ -22,8 +22,12 @@
        come up the street and in.
 
    Laid out in the works' own frame: a goes west from the gate, b south of the
-   street's line. The street is read off the road records. Order 45.8: after
-   the towns, before the continent (97), which gives way to it. Standing
+   street's line. The street is read off the road records. The meshes are the
+   last part of the TOWN's own build (city/minicities.js townExtra), so they
+   come, park and go with it. The land and the road are said at every start by
+   the small builder at the bottom (order 45.8: after the towns, before the
+   continent, 97, which gives way to it). Built whole at every start instead,
+   the walls were parked as too far away and did not come back. Standing
    pieces are one mesh a colour (CBZ.harbourKit). What moves (the ladle, the
    clock's hands, the smoke's clock) moves only while somebody is near.
 ============================================================ */
@@ -125,24 +129,33 @@
     }
   });
 
+  // where it stands: across the west end of Main Street, 12 m past the town's own edge
+  function site(city) {
+    const P = CBZ.worldPlan, at0 = P && P.places && P.places.foundry && P.places.foundry.at; if (!city || !at0) return null;
+    let main = null; for (const r of city.roads || []) if (r && r.main && !r.vertical && r.district === "foundry") main = r;
+    if (!main) return null;
+    const west = main.x - main.len / 2; return { west: west, GZ: main.z, GX: Math.min(west - 20, at0[0] - 135 - 12), RW: main.w || 12.6 };
+  }
+  // the land and the street, for a start far away: no geometry
   CBZ.addLandmass(function (city) {
     W.smoke = null; W.leave.length = 0; W.arrive = null; W.shift = -1;
-    const K = CBZ.harbourKit, P = CBZ.worldPlan, at0 = P && P.places && P.places.foundry && P.places.foundry.at;
-    if (!city || !city.root || !K || !at0) return;
-    let main = null; for (const r of city.roads || []) if (r && r.main && !r.vertical && r.district === "foundry") main = r;
-    if (!main) return;
-    const west = main.x - main.len / 2, GZ = main.z, GX = Math.min(west - 20, at0[0] - 135 - 12), RW = main.w || 12.6;       // (12 m past the town's own edge)
+    const Q = site(city); if (!Q) return; const west = Q.west, GX = Q.GX, GZ = Q.GZ, RW = Q.RW;
+    if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder({ minX: GX - DEPTH, maxX: west, minZ: GZ - HALF, maxZ: GZ + HALF, pad: 6, name: "foundry works" });
+    if (city.roads) city.roads.push({ x: (west + GX) / 2, z: GZ, vertical: false, len: west - GX, district: "foundry", w: RW, lanesPerDir: 1, laneW: 3.6, owner: "foundryworks", name: "Works Road", trafficWeight: 0.1, speedLimit: 30 });
+    CBZ.registerCityRegion(city, { name: "Works Road", subtitle: "Foundry Flats", kind: "rect", road: true, minX: GX, maxX: west, minZ: GZ - RW / 2 - 1, maxZ: GZ + RW / 2 + 1, pad: 1 });
+    CBZ.registerCityRegion(city, { name: "Flats Ironworks", subtitle: "Foundry Flats", kind: "rect", biome: "foundry", minX: GX - DEPTH, maxX: GX, minZ: GZ - HALF, maxZ: GZ + HALF, pad: 0 });
+  }, 45.8);
+  (CBZ.townExtras = CBZ.townExtras || {}).foundry = function (city) {
+    W.smoke = null; W.leave.length = 0; W.arrive = null; W.shift = -1;
+    const K = CBZ.harbourKit, Q = site(city); if (!K || !Q || !city.root) return;
+    const west = Q.west, GX = Q.GX, GZ = Q.GZ, RW = Q.RW;
     const root = city.root, H = K.begin(root), LITE = H.lite, box = function (col, a, b, y, sa, sy, sb) { H.box(col, GX - a, y, GZ + b, sa, sy, sb); };
     const solid = function (a0, a1, b0, b1, y1, y0) { H.solid(GX - a1, GZ + b0, GX - a0, GZ + b1, y1, y0 || 0); };
     const put = function (col, g, a, b, y) { g.translate(GX - a, y, GZ + b); H.put(col, g); };
     const pane = [], hot = [], glow = function (list, g, a, b, y) { g.translate(GX - a, y, GZ + b); list.push(g); };
-    if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder({ minX: GX - DEPTH, maxX: west, minZ: GZ - HALF, maxZ: GZ + HALF, pad: 6, name: "foundry works" });
 
     // ---- the street, run on to the gate
     if (CBZ.buildHighway) CBZ.buildHighway(root, { path: [{ x: west + 0.6, z: GZ }, { x: GX - 1, z: GZ }], width: RW, lanesPerDir: 1, median: false, laneW: 3.6, theme: "asphalt", registerRoads: false, owner: "foundryworks", guardrail: false });
-    if (city.roads) city.roads.push({ x: (west + GX) / 2, z: GZ, vertical: false, len: west - GX, district: "foundry", w: RW, lanesPerDir: 1, laneW: 3.6, owner: "foundryworks", name: "Works Road", trafficWeight: 0.1, speedLimit: 30 });
-    CBZ.registerCityRegion(city, { name: "Works Road", subtitle: "Foundry Flats", kind: "rect", road: true, minX: GX, maxX: west, minZ: GZ - RW / 2 - 1, maxZ: GZ + RW / 2 + 1, pad: 1 });
-    CBZ.registerCityRegion(city, { name: "Flats Ironworks", subtitle: "Foundry Flats", kind: "rect", biome: "foundry", minX: GX - DEPTH, maxX: GX, minZ: GZ - HALF, maxZ: GZ + HALF, pad: 0 });
 
     // ---- the yard, its wall and the gate
     box(C.yard, DEPTH / 2, 0, 0.03, DEPTH, 0.06, HALF * 2);
@@ -263,7 +276,7 @@
     (CBZ.harbourViews = CBZ.harbourViews || {}).foundry = [west + 34, 1.9, GZ + 1.5, GX - 40, 15, GZ];
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     CBZ._foundryWorks = { gate: [GX, GZ], street: [west, GX], hall: [GX - HB, GX - HA], chimney: [GX - STACK[0], GZ, STACK[1]] };
-  }, 45.8);
+  };
 
   CBZ.foundryWorks = { state: W, shiftAt: shiftAt, roles: SHIFT, whistle: whistle };        // (for a page script: blow the hooter)
 })();
