@@ -1394,7 +1394,7 @@
       // a body that wears something other than its marque's signature wheel
       // (carwheels.js styles): the lowrider on laced wire, a work van on
       // steelies, the muscle car on a five-spoke, the German coupe on a mesh
-      const own = { lowrider: "wire", van: "steel", muscle: "sport5", porsche: "mesh",
+      const own = { lowrider: "wire", van: "steel", muscle: "sport5", porsche: "mesh", aventador: "wye",
         interceptor: "steel", pursuit: "steel", ambulance: "steel", firetruck: "sixlug", bearcat: "steel" }[styleOrBrand];
       if (own) return own;
       const b = BRANDS[styleOrBrand] || BRANDS[STYLE_BRAND[styleOrBrand]];

@@ -39,6 +39,8 @@
     p[P.Lip][0] = xSill(z) - 0.05 * free - 0.012; p[P.R][0] = xSill(z) - 0.012 * free; p[P.F][0] = xLow(z); p[P.M][0] = xHip(z); p[P.S][0] = xSho(z);
     p[P.F][1] = lerp(p[P.F][1], Math.max(yLow(z), p[P.R][1] + 0.02), free);
     const top = q.ye - dSho(z); p[P.S][1] = top; p[P.M][1] = clamp(lerp(p[P.M][1], yHip(z), free), p[P.F][1] + 0.03, top - 0.04);
+    // over a wheel the lines of the flank lie close together, or they would stack up into a hump
+    if (q.a > 0) { const b = p[P.Lip][1], k = q.a, t = [0.016, 0.031, 0.047, 0.064]; for (let i = 0; i < 4; i++) p[P.R + i][1] = lerp(p[P.R + i][1], Math.max(b + t[i], i === 3 ? Math.min(top, b + 0.20) : i === 2 ? Math.min(yHip(z), b + 0.13) : b + t[i]), k); p[P.G0][1] = Math.max(p[P.G0][1], p[P.S][1] + 0.006); }
     // the edge of hood and glass, further in over the hips: a shelf the light lies on
     const g0 = xSho(z) - xIn(z), k = g0 / Math.max(0.2, p[P.G0][0]); p[P.G0][0] = g0;
     // greenhouse: a drop that narrows to the tail
@@ -155,6 +157,31 @@
     for (const s of [1, -1]) { B.bar(C.carbon, V(s * 0.72, yW - 0.01, -2.07), V(s * 0.72, yW - 0.005, -2.34), 0.010, 0.055, [0, 1, 0]); B.bar(C.carbon, V(s * 0.40, yt - 0.02, -2.06), V(s * 0.40, yW - 0.006, -2.20), 0.018, 0.055, [0, 0, 1]); }
   }
 
+  /* ---- SHUT LINES. Where two panels meet: a dark line as wide as a finger is thin, on
+     the skin, along stations and points of the section; the edges either side of it
+     are turned, so it catches a thread of light. */
+  function seam(B, S, sec, M, C, s, path) {
+    const at = (q) => { const p = sec(q[0]).pts, i = Math.floor(q[1]), t = q[1] - i, a = p[i], b = p[Math.min(P.RC, i + 1)], x = lerp(a[0], b[0], t); return V(s * x, lerp(a[1], b[1], t), q[0] + sweep(x, q[0])); };
+    const out = (q) => { const e = 0.012, a = at(q), b = at([q[0] + e, q[1]]), i = Math.floor(q[1]), c = at([q[0], q[1] - i > 0.5 ? q[1] - 0.2 : q[1] + 0.2]), n = unit(cross(sub(b, a), sub(c, a))), o = [a[0], a[1] - 0.45, 0]; return dot(n, o) < 0 ? [-n[0], -n[1], -n[2]] : n; };
+    for (let k = 0; k + 1 < path.length; k++) { const A = path[k], E = path[k + 1], n = Math.max(1, Math.ceil(Math.abs(E[0] - A[0]) / 0.09 + Math.abs(E[1] - A[1]))); for (let j = 0; j < n; j++) { const f = (t) => [lerp(A[0], E[0], t), lerp(A[1], E[1], t)], a = f(j / n), b = f((j + 1) / n), m = out(f((j + 0.5) / n)), pa = at(a), pb = at(b), d = unit(sub(pb, pa)), w = cross(d, m); B.ribbon(C.deep, add(pa, m, 0.0022), add(pb, m, 0.0022), 0.0055, m); for (const g of [1, -1]) B.quad(M.paint, add(add(pa, m, 0.0024), w, g * 0.0027), add(add(pb, m, 0.0024), w, g * 0.0027), add(add(pb, m, 0.0003), w, g * 0.0075), add(add(pa, m, 0.0003), w, g * 0.0075), add(m, w, g * 0.8)); } }
+  }
+  function seams(B, S, sec, M, C) {
+    for (const s of [1, -1]) {
+      seam(B, S, sec, M, C, s, [[1.735, P.R], [1.755, P.F], [1.775, P.M], [1.80, P.S]]);                         // the nose, from the arch up to the lamp
+      seam(B, S, sec, M, C, s, [[-1.835, P.R], [-1.86, P.F], [-1.90, P.M], [-1.96, P.S], [-2.12, P.G0]]);         // the tail, from the arch up to the deck
+      seam(B, S, sec, M, C, s, [[-1.06, P.S + 0.15], [-1.06, P.S + 0.85], [-1.40, P.S + 0.85], [-1.46, P.S + 0.5], [-1.40, P.S + 0.15], [-1.06, P.S + 0.15]]);      // on the hip: petrol left, oil right
+      seam(B, S, sec, M, C, s, [[DECK.z1 + 0.05, P.G0], [DECK.z1 + 0.05, P.R1 - 0.1], [DECK.z0 - 0.03, P.R1 - 0.1]]);           // the engine's lid
+    }
+  }
+
+  // ---- THE MIRRORS: a blade out of the door, folded once, and a wedge of a housing on its end
+  function mirrors(B, S, sec, M, C) {
+    const z = 0.915, p = sec(z).pts; for (const s of [1, -1]) { const x = p[P.S][0], y = p[P.G0][1], a = V(s * (x - 0.02), y - 0.005, z), b = V(s * (x + 0.10), y + 0.055, z - 0.015), c = V(s * (x + 0.135), y + 0.085, z - 0.02); B.bar(C.carbon, a, b, 0.055, 0.012, [0, 1, 0]); B.bar(C.carbon, b, c, 0.045, 0.012, [0, 1, 0]);
+      const o = [x + 0.105, y + 0.075], q = (u, v, d) => V(s * (o[0] + u), o[1] + v, z + d), back = [q(0, 0.004, -0.05), q(0.185, 0.022, -0.075), q(0.200, 0.075, -0.075), q(0.165, 0.092, -0.07), q(0.012, 0.078, -0.05)], tip = [q(0.035, 0.022, 0.060), q(0.140, 0.035, 0.040), q(0.150, 0.062, 0.040), q(0.125, 0.074, 0.045), q(0.040, 0.064, 0.060)], mid = q(0.09, 0.05, 0);
+      for (let i = 0; i < 5; i++) { const j = (i + 1) % 5, m = mixV(mixV(back[i], back[j], 0.5), mixV(tip[i], tip[j], 0.5), 0.5); B.quad(i === 0 ? C.carbon : M.paint, back[i], back[j], tip[j], tip[i], sub(m, mid)); } for (let i = 1; i < 4; i++) { B.tri(M.paint, tip[0], tip[i], tip[i + 1], [0, 0, 1]); B.tri(C.dark, back[0], back[i], back[i + 1], [0, 0, -1]); }
+      const g = back.map((e) => add(mixV(e, mixV(back[0], back[2], 0.5), 0.14), [0, 0, -1], 0.003)); for (let i = 1; i < 4; i++) B.tri(M.chrome, g[0], g[i], g[i + 1], [0, 0, -1]); }
+  }
+
   /* ---- THE ENGINE UNDER GLASS. The deck is open over it: four louvres of glass in
      frames of carbon, each a finger over the next so the heat gets out, a well under
      them with a brace across, and in it the V12 the engine bay would show you
@@ -170,6 +197,32 @@
     B.wall(C.deep, up, lo, V(0, 0.65, (DECK.z0 + DECK.z1) / 2)); B.quad(C.deep, V(-0.5, y0, DECK.z0), V(0.5, y0, DECK.z0), V(0.5, y0, DECK.z1), V(-0.5, y0, DECK.z1), [0, 1, 0]);
     const y = sec(-1.55).pts[P.R1][1] - 0.055; for (const s of [1, -1]) B.tube(C.gold, V(s * 0.46, y - 0.02, DECK.z1 - 0.06), V(-s * 0.46, y - 0.05, DECK.z0 + 0.10), 0.013, 0.013, 8); B.disc(C.steel, V(0, y - 0.012, lerp(DECK.z1 - 0.06, DECK.z0 + 0.10, 0.5)), [0, 1, 0], 0.045, 6, 0.006);
   }
+  /* ---- THE COCKPIT. The cabin every car has (playercars.js: seats, wheel, a cluster
+     whose needles are the car's own speed and revs) wears this one's: a hood over the
+     dials, vents with six corners, paddles behind the wheel, and between the seats a
+     console like a fighter's, a row of switches and the start under a red guard.
+     Measured off the cabin (cabinInfo), there while somebody is near. */
+  function cockpit(B, I, C) {
+    const W = I.wheel, fz = I.dashFaceZ, yd = I.dashTopY, me = [0, 0, -1], up = [0, 1, 0], hw = I.w / 2 - 0.10, hexa = (x, y, z, rx, ry) => [[1, 0], [0.55, 1], [-0.55, 1], [-1, 0], [-0.55, -1], [0.55, -1]].map((q) => V(x + q[0] * rx, y + q[1] * ry, z));
+    const loop = (mat, L, w, h, n) => { for (let i = 0; i < L.length; i++) B.bar(mat, L[i], L[(i + 1) % L.length], w, h, n); };
+    // the hood over the dials
+    const D = I.cluster.dials, cx = (D[0].x + D[1].x) / 2, cy = D[0].y, cz = D[0].z, a = hexa(cx, cy, cz - 0.012, 0.185, 0.062), b = hexa(cx, cy + 0.006, cz - 0.075, 0.200, 0.072); for (let i = 0; i < 6; i++) { const j = (i + 1) % 6; if (i >= 3 && i !== 3 && i !== 5) continue; B.quad(C.carbon, a[i], a[j], b[j], b[i], sub(mixV(a[i], a[j], 0.5), V(cx, cy, cz - 0.03))); B.quad(C.deep, a[i], a[j], b[j], b[i], sub(V(cx, cy, cz - 0.03), mixV(a[i], a[j], 0.5))); } for (const i of [0, 1, 2, 3, 5]) B.bar(C.warm, b[i], b[(i + 1) % 6], 0.006, 0.006, me);
+    // a blade of carbon across the dash, vents in it
+    for (const [x0, x1] of [[hw, cx + 0.20], [cx - 0.20, 0.16], [-0.20, -hw]]) B.bar(C.carbon, V(x0, yd - 0.075, fz - 0.012), V(x1, yd - 0.075, fz - 0.012), 0.012, 0.085, up);
+    for (const x of [hw - 0.07, -0.30, -0.44, -hw + 0.07]) { const L = hexa(x, yd - 0.072, fz - 0.030, 0.052, 0.036); loop(C.steel, L, 0.010, 0.016, me); comb(B, C.rib, L.map((q) => [q[0], q[1]]), 0.013, 0.003, (q) => V(q[0], q[1], fz - 0.022), 0, me); loop(C.warm, hexa(x, yd - 0.072, fz - 0.040, 0.057, 0.041), 0.003, 0.003, me); }
+    // paddles, on the column behind the wheel
+    const tilt = W.rake; for (const s of [1, -1]) { const p = (u, v, d) => V(W.x + s * u, W.y + v * Math.cos(tilt) + d * Math.sin(tilt), W.z - v * -Math.sin(tilt) + d * Math.cos(tilt)); B.bar(C.steel, p(0.085, 0.015, 0.045), p(0.128, 0.085, 0.040), 0.040, 0.005, me); B.bar(C.steel, p(0.128, 0.085, 0.040), p(0.120, 0.120, 0.040), 0.026, 0.005, me); }
+    // the console: a ridge from the dash down between the seats
+    const R = [[fz - 0.01, yd - 0.17, 0.135], [fz - 0.16, yd - 0.27, 0.120], [fz - 0.46, yd - 0.41, 0.105], [fz - 0.80, yd - 0.44, 0.100]]; for (let i = 0; i < 3; i++) { const P0 = R[i], P1 = R[i + 1], q = (o, s, d) => V(s * o[2], o[1] - d, o[0]); B.quad(C.carbon, q(P0, 1, 0), q(P0, -1, 0), q(P1, -1, 0), q(P1, 1, 0), [0, 1, -0.4]); for (const s of [1, -1]) { B.quad(C.dark, q(P0, s, 0), q(P1, s, 0), q(P1, s, 0.20), q(P0, s, 0.20), [s, 0, 0]); B.bar(C.warm, q(P0, s, -0.002), q(P1, s, -0.002), 0.005, 0.004, up); } }
+    const on = (t, x, h) => { const i = t < 1 ? 0 : t < 2 ? 1 : 2, k = t - i; return V(x, lerp(R[i][1], R[i + 1][1], k) + h, lerp(R[i][0], R[i + 1][0], k)); };
+    for (let i = 0; i < 6; i++) { const x = -0.083 + i * 0.0332, a0 = on(0.42, x, 0.004); B.bar(C.steel, a0, add(a0, [0, 0.026, -0.006]), 0.007, 0.007, [1, 0, 0]); B.bar(C.rib, on(0.34, x + 0.0166, 0.0), on(0.50, x + 0.0166, 0.030), 0.004, 0.012, up); }
+    { const o = on(1.25, 0, 0.012); B.disc(C.red, o, [0, 1, -0.35], 0.026, 6, 0.006); const L = hexa(0, 0, 0, 0.040, 0.038).map((q) => add(o, [q[0], q[1] * 0.33 + 0.002, q[1]])); loop(C.steel, L, 0.006, 0.008, up); const h = add(o, [0, 0.040, 0.046]); B.quad(C.red, add(L[1], [0, 0.002, 0]), add(L[2], [0, 0.002, 0]), add(h, [-0.026, 0.024, -0.010]), add(h, [0.026, 0.024, -0.010]), [0, 0.3, -1]); B.quad(C.red, add(L[1], [0, 0.002, 0]), add(L[2], [0, 0.002, 0]), add(h, [-0.026, 0.024, -0.010]), add(h, [0.026, 0.024, -0.010]), [0, -0.3, 1]); }
+    for (let i = 0; i < 3; i++) { const o = on(2.15, (i - 1) * 0.052, 0.010); B.bar(C.steel, add(o, [-0.020, 0, 0]), add(o, [0.020, 0, 0]), 0.030, 0.010, up); }
+    // piping down the seats, and straps
+    for (const S of I.seatLayout.seats) for (const s of [1, -1]) { B.bar(C.warm, V(S.x + s * 0.125, S.cushionY + 0.145, S.z - 0.175), V(S.x + s * 0.105, S.cushionY + 0.52, S.z - 0.285), 0.010, 0.010, me); B.bar(C.warm, V(S.x + s * 0.125, S.cushionY + 0.030, S.z + 0.20), V(S.x + s * 0.125, S.cushionY + 0.040, S.z - 0.13), 0.010, 0.010, up); }
+  }
+  let pit = null;
+  function pitFor(I) { if (!pit) { const B = new Bench(); pit = new THREE.Group(); cockpit(B, I, mats()); B.hang(pit); pit.name = "furia_cockpit"; pit.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.geometry._shared = true; } }); } return pit; }
   const NEAR = 10, FAR = 13, engines = new Map();
   function engineFor(stage) {
     if (engines.has(stage)) return engines.get(stage); const E = CBZ.engineBay, m = E && E.motor ? E.motor("mid12", stage) : null; if (m) { const z = m.userData.size, k = Math.min(1, 0.45 / z.h, 0.86 / z.w, 0.95 / z.l); m.scale.setScalar(k); m.position.set(0, 0.405, -1.60); m.rotation.y = Math.PI; m.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.userData.engineBay = true; } }); } engines.set(stage, m); return m;
@@ -177,8 +230,9 @@
   function tend(cam) {
     const L = CBZ.cityCars || []; for (let i = 0; i < L.length; i++) {
       const c = L[i], g = c && c.group; if (!g || !g.userData || g.userData.carStyle !== "aventador") continue; const v = g.userData.carVisual || g, dx = c.pos.x - cam.x, dy = (c.pos.y || 0) - cam.y, dz = c.pos.z - cam.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz), F = c._furia || (c._furia = { on: null, stage: -1, well: null });
-      if (!F.well || F.root !== v) { F.root = v; F.well = null; F.on = null; v.traverse((o) => { if (o.name === "furia_well") F.well = o; }); }
+      if (!F.well || F.root !== v) { F.root = v; F.well = null; F.on = null; F.pit = null; v.traverse((o) => { if (o.name === "furia_well") F.well = o; }); }
       const E = CBZ.engineBay, open = !!(E && E.get && E.get(c, "rear")), P_ = c._parts, gone = !!(P_ && P_.motor), show = !open && !gone && !c._husk && d < (F.on ? FAR : NEAR), st = show && E && E.stageOf ? E.stageOf(c) : -1;
+      const I = v.userData && v.userData.cabinInfo, sit = !!I && !c._husk && (c.player || d < (F.pit ? FAR : NEAR)); if (sit && !F.pit) { F.pit = pitFor(I).clone(); v.add(F.pit); } else if (!sit && F.pit) { v.remove(F.pit); F.pit = null; }
       if (F.well) F.well.visible = !open; if (show && (!F.on || F.stage !== st)) { if (F.on) v.remove(F.on); const m = engineFor(st); F.on = m ? m.clone() : null; F.stage = st; if (F.on) { F.on.name = "furia_engine"; F.on.userData.engineBay = true; v.add(F.on); } } else if (!show && F.on) { v.remove(F.on); F.on = null; F.stage = -1; }
     }
   }
@@ -189,16 +243,24 @@
   HERO.aventador = {
     tend: tend,
     spec: function (S, b) {
-      S.sculpt = sculpt; S.crisp = true; S.fenderPeak = 0.055; S.hoodCrown = 0.03; S.deckCrown = 0.03; S.rcNose = 0.16; S.rcTail = 0.10; S.sideIntake = false; S.trackHalf = 0.985 - 0.02 - b.WW / 2;
-      S.openNose = S.openTail2 = true; S.sweep = sweep; S.hoodXk = 0.64; S.yNose = 0.435; S.hoodKeys = [[1.62, 0.625], [2.14, 0.505]]; S.holes = [{ b0: LAMP.b0, b1: LAMP.b1, z0: LAMP.z0, z1: LAMP.z1 }, { b0: DUCT.b0, b1: DUCT.b1, z0: DUCT.z0, z1: DUCT.z1 }, { b0: 11, b1: 12, z0: DECK.z0, z1: DECK.z1 }];
+      S.sculpt = sculpt; S.crisp = true; S.fenderPeak = 0.028; S.hoodCrown = 0.03; S.deckCrown = 0.03; S.rcNose = 0.16; S.rcTail = 0.10; S.sideIntake = false; S.trackHalf = 0.985 - 0.02 - b.WW / 2;
+      for (const d of S.doors) d.up = { y: 0.60, z: -0.10, a: 1.18 };                          // they go up, about a pivot behind the front wheel
+      S.openNose = S.openTail2 = true; S.sweep = sweep; S.hoodXk = 0.64; S.yNose = 0.435; S.hoodKeys = [[1.29, 0.752], [1.62, 0.655], [2.14, 0.505]]; S.holes = [{ b0: LAMP.b0, b1: LAMP.b1, z0: LAMP.z0, z1: LAMP.z1 }, { b0: DUCT.b0, b1: DUCT.b1, z0: DUCT.z0, z1: DUCT.z1 }, { b0: 11, b1: 12, z0: DECK.z0, z1: DECK.z1 }];
       S.extraStations = [-2.05, -0.95, -0.62, -0.35, 0.10, 0.45, (LAMP.z0 + LAMP.z1) / 2];
     },
     dress: function (root, S, loft, M) {
-      const mat = CBZ.carParts.mat, C = { dark: M.trim, deep: mat("furia-deep", "plastic", 0x060708), carbon: mat("furia-carbon", "plastic", 0x1b1d21), rib: mat("furia-rib", "plastic", 0x2c3035), steel: mat("furia-steel", "chrome", 0x8b8f94), gold: mat("furia-gold", "chrome", 0xc9a24a), lens: lensMat() }, B = new Bench(), sec = loft.section;
-      nose(B, S, sec, M, C); for (const s of [1, -1]) { lamp(B, S, sec, M, C, s); duct(B, S, sec, M, C, s); } tail(B, S, sec, M, C); louvres(B, S, sec, M, C); B.hang(root);
+      const C = mats(M.trim), B = new Bench(), sec = loft.section;
+      nose(B, S, sec, M, C); for (const s of [1, -1]) { lamp(B, S, sec, M, C, s); duct(B, S, sec, M, C, s); } tail(B, S, sec, M, C); louvres(B, S, sec, M, C); mirrors(B, S, sec, M, C); seams(B, S, sec, M, C); B.hang(root);
       const W = new Bench(), g = new THREE.Group(); g.name = "furia_well"; g.userData.engineBay = true; well(W, S, sec, C); W.hang(g); root.add(g);      // (a group of its own: it goes when the lid is lifted)
     },
   };
+  let set = null;
+  // (the city's plastic and chrome are one material each, whatever colour is asked for: this car brings its own)
+  function std(name, color, rough, metal) { const m = new THREE.MeshStandardMaterial({ color: color, roughness: rough, metalness: metal, envMapIntensity: metal > 0.5 ? 1.1 : 0.6 }); m.name = name; m._shared = true; if (CBZ.ENV) m.envMap = CBZ.ENV; else if (CBZ.pbrTwins) CBZ.pbrTwins.push(m); return m; }
+  function mats(trim) {
+    if (!set) set = { deep: new THREE.MeshLambertMaterial({ color: 0x040506 }), rib: new THREE.MeshLambertMaterial({ color: 0x1a1d21 }), carbon: std("furia-carbon", 0x0d0e11, 0.32, 0.15), steel: std("furia-steel", 0x8f9296, 0.30, 0.95), gold: std("furia-gold", 0xb8862e, 0.28, 0.95), warm: std("furia-warm", 0xa8430a, 0.62, 0), red: std("furia-red", 0x9c0f0d, 0.35, 0), lens: lensMat() };
+    set.deep._shared = set.rib._shared = true; set.deep.name = "furia-deep"; set.rib.name = "furia-rib"; if (trim) set.dark = trim; if (!set.dark) set.dark = set.rib; return set;
+  }
   let lens = null;
   function lensMat() { if (!lens) { lens = new THREE.MeshStandardMaterial({ color: 0xd8e4ec, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0, depthWrite: false }); if (CBZ.ENV) lens.envMap = CBZ.ENV; else if (CBZ.pbrTwins) CBZ.pbrTwins.push(lens); lens.name = "furia-lens"; lens._shared = true; } return lens; }
 })();

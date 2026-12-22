@@ -2190,7 +2190,7 @@
     if (gm) { gm.userData.carGlass = true; gm.userData.carPaneId = "door_" + d.id; }
     g.userData.carDoor = {
       id: d.id, side: side, row: d.row, z0: d.z0, z1: d.z1, len: len,
-      hx: hx, hz: hz, y0: D.y0, belt: D.belt, y1: D.y1,
+      hx: hx, hz: hz, y0: D.y0, belt: D.belt, y1: D.y1, up: d.up,
       // the pull bar's axis centre in THIS group's frame (it swings with the
       // leaf), its run (the car's length) and the skin's outward lean there:
       // where a hand closes on it (city/boarding.js, CBZ.verbs.touch "handle")
@@ -2439,7 +2439,7 @@
     // mirrors at the A-pillar base, plates/lamps/grilles come with the brand face
     // on the front door, just behind its leading edge (the A-pillar base)
     const fd = S.doors.filter((d) => d.row === 0)[0];
-    addMirrors(root, B.section, fd ? fd.z1 - 0.1 : S.zCowl - 0.12, paint, trim);
+    if (!(CBZ.carHero && CBZ.carHero[style] && CBZ.carHero[style].dress)) addMirrors(root, B.section, fd ? fd.z1 - 0.1 : S.zCowl - 0.12, paint, trim);
     // per-model accents that ride the shell
     const top = (z) => B.section(z).pts[P.RC][1];
     const wingZ = -b.L / 2 + 0.22;

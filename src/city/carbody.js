@@ -256,7 +256,7 @@
         const by = top(rp[0]);
         pts[P.G1 + i] = [rp[0], by + (rp[1] - by) * g];
       }
-      if (S.sculpt) S.sculpt(z, pts, { a: aAmt, g: g, W2: W2, yb: yb, ye: ye });
+      if (S.sculpt) { S.sculpt(z, pts, { a: aAmt, g: g, W2: W2, yb: yb, ye: ye }); return { pts: pts, g: g, z: z, hwLow: Math.max(pts[P.F][0], pts[P.M][0]), hwS: pts[P.S][0], yEdge: pts[P.G0][1], yB: yb, xG0: pts[P.G0][0], inArch: inArch }; }
       return { pts: pts, g: g, z: z, hwLow: hwLow, hwS: hwS, yEdge: ye, yB: yb, xG0: xG0, inArch: inArch };
     }
     return {
