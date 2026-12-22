@@ -484,6 +484,27 @@
     return true;
   }
 
+  /* SOMEBODY COMES TO WORK, now and on foot: he is put down at (x, z), out of
+     sight, with the job the place hires for, takes his slot and walks `way`
+     (points) to it. For a place that changes shifts (city/foundry_works.js).
+     Ours like the rest: he counts, and he is taken away like them. */
+  CBZ.regionLifeHire = function (anchor, x, z, way) {
+    var A = CBZ.city && CBZ.city.arena;
+    if (!anchor || !anchor.role || !A || !A.root || !CBZ.cityMakePed || !CBZ.cityPeds || mine.length >= REGION_CAP() + 4 || !transitionSafe(x, z)) return null;
+    var ped = null;
+    try { ped = CBZ.cityMakePed(x, z, rng, { job: anchor.role, archetype: "resident", kind: "civilian" }); } catch (e) { return null; }
+    if (!ped || !ped.group) return null;
+    ped._regionLife = true; ped._regionBiome = anchor.biome; ped._strollT = STROLL_RETARGET;
+    A.root.add(ped.group); CBZ.cityPeds.push(ped); mine.push(ped);
+    if (CBZ.cityClaimWorkAnchor && CBZ.cityClaimWorkAnchor(ped) === anchor && ped.target && ped.target.set) {
+      var i = Math.max(0, anchor.occupants.indexOf(ped)) % anchor.spots.length, s = anchor.spots[i];
+      ped._anchorSpot = i; ped._goalKind = "fieldwork"; ped._payAt = { x: s.x, z: s.z }; ped._payIsJob = true; ped._goalCD = 30;
+      ped.finalGoal = { x: s.x, z: s.z }; ped.path = (way || []).concat([ped.finalGoal]);
+      ped.target.set(ped.path[0].x, 0, ped.path[0].z); ped.state = "walk"; ped.pause = 0.2;
+    }
+    return ped;
+  };
+
   // ---- despawn one of OUR peds cleanly (mirrors clearCityPeds disposal) -----
   function despawn(ped) {
     try {

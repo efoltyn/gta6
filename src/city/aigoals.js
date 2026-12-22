@@ -293,6 +293,10 @@
     // minds the stand. Each answers who-does-what out where there are no shops.
     "farmer":              { class: "trade", anchor: "field",     hours: [6, 18], pay: 11 },
     "docker":              { class: "trade", anchor: "dock",      hours: [5, 19], pay: 13 },     // the quays of Cape Harbor and Lowport
+    // the ironworks of Foundry Flats never stops: one trade, three shifts (city/foundry_works.js)
+    "foundry mechanic":        { class: "trade", anchor: "works", hours: [6, 14], pay: 14 },
+    "foundry mechanic, late":  { class: "trade", anchor: "works", hours: [14, 22], pay: 15 },
+    "foundry mechanic, night": { class: "trade", anchor: "works", hours: [22, 6], pay: 17 },
     "farmhand":            { class: "trade", anchor: "field",     hours: [6, 18], pay: 9 },
     "rancher":             { class: "trade", anchor: "ranch",     hours: [6, 18], pay: 12 },
     "ranger":              { class: "law",   anchor: "trailhead", hours: [7, 19], pay: 14, patrol: true },

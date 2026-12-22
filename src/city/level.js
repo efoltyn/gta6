@@ -349,6 +349,7 @@
     "office worker": "Office Worker", "accountant": "Accountant",
     "receptionist": "Receptionist", "executive": "Executive", "boss": "Boss",
     "construction worker": "Builder", "dock worker": "Dock Worker", "docker": "Docker",
+    "foundry mechanic": "Foundry Hand", "foundry mechanic, late": "Foundry Hand", "foundry mechanic, night": "Foundry Hand",
     "warehouse worker": "Warehouse Worker", "line cook": "Cook",
     "delivery driver": "Courier", "courier": "Courier",
     "personal trainer": "Trainer", "barber": "Barber", "mechanic": "Mechanic",
