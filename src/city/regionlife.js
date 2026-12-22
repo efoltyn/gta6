@@ -492,7 +492,7 @@
     var A = CBZ.city && CBZ.city.arena;
     if (!anchor || !anchor.role || !A || !A.root || !CBZ.cityMakePed || !CBZ.cityPeds || mine.length >= REGION_CAP() + 4 || !transitionSafe(x, z)) return null;
     var ped = null;
-    try { ped = CBZ.cityMakePed(x, z, rng, { job: anchor.role, archetype: "resident", kind: "civilian" }); } catch (e) { return null; }
+    try { ped = CBZ.cityMakePed(x, z, rng, { job: anchor.role, archetype: "resident", kind: "civilian", armed: false }); } catch (e) { return null; }
     if (!ped || !ped.group) return null;
     ped._regionLife = true; ped._regionBiome = anchor.biome; ped._strollT = STROLL_RETARGET;
     A.root.add(ped.group); CBZ.cityPeds.push(ped); mine.push(ped);

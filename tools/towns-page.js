@@ -23,7 +23,7 @@
   for (let i = 0; i < 600 && !(C.bootComplete && C.game && C.game.state === "playing" && C.city && C.city.arena); i++) await sleep(200);
   const A = C.city.arena, plan = C.worldPlan && C.worldPlan.places && C.worldPlan.places[id]; let c = null;
   for (const n of C.COUNTRIES || []) for (const s of n.settlements) if (s.id === id) c = [s.cx, s.cz];
-  if (!c && plan && plan.at) c = plan.at;
+  if (!c && plan && plan.at) c = plan.at; if (!c) for (const t of (C.worldPlan && C.worldPlan.towns) || []) if (t.id === id) c = [t.cx, t.cz];
   if (!c) return JSON.stringify(Object.assign(out, { error: "no such town" }));
   if (C.dayPhase) C.dayPhase(0.22);
   const raf = window.requestAnimationFrame; let cb = null; window.requestAnimationFrame = (f) => { cb = f; return 0; };
