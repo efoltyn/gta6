@@ -1062,16 +1062,16 @@
       const stoolMid = (f.at - f.s * (SILLD + 0.02) + f.at + out) / 2, stoolW = SILLD + 0.02 + (wt - paneIn);
       if (f.axis === "z") {
         K.box(M.paint, (f.lo + f.hi) / 2, (SILL - 0.03) / 2, sm, sillLen, SILL - 0.03, SILLD, C.sill);
-        K.box(M.satin, (f.lo + f.hi) / 2, 0.035, sm - f.s * (SILLD / 2 - 0.004), sillLen, 0.07, 0.01, C.base);
+        K.box(M.satin, (f.lo + f.hi) / 2, 0.035, sm - f.s * (SILLD / 2 + 0.002), sillLen, 0.07, 0.01, C.base);
         K.box(M.paint, (f.lo + f.hi) / 2, SILL - 0.015, stoolMid, sillLen, 0.03, stoolW, C.stool);
         for (let x = f.lo + 0.3; x + 1.1 < f.hi - 0.3; x += 1.3)
-          K.box(M.satin, x + 0.55, SILL + 0.001, f.at - f.s * 0.13, 1.1, 0.003, 0.1, C.grille);
+          K.box(M.satin, x + 0.55, SILL + 0.002, f.at - f.s * 0.13, 1.1, 0.006, 0.1, C.grille);
       } else {
         K.box(M.paint, sm, (SILL - 0.03) / 2, (f.lo + f.hi) / 2, SILLD, SILL - 0.03, sillLen, C.sill);
-        K.box(M.satin, sm - f.s * (SILLD / 2 - 0.004), 0.035, (f.lo + f.hi) / 2, 0.01, 0.07, sillLen, C.base);
+        K.box(M.satin, sm - f.s * (SILLD / 2 + 0.002), 0.035, (f.lo + f.hi) / 2, 0.01, 0.07, sillLen, C.base);
         K.box(M.paint, stoolMid, SILL - 0.015, (f.lo + f.hi) / 2, stoolW, 0.03, sillLen, C.stool);
         for (let z = f.lo + 0.3; z + 1.1 < f.hi - 0.3; z += 1.3)
-          K.box(M.satin, f.at - f.s * 0.13, SILL + 0.001, z + 0.55, 0.1, 0.003, 1.1, C.grille);
+          K.box(M.satin, f.at - f.s * 0.13, SILL + 0.002, z + 0.55, 0.1, 0.006, 1.1, C.grille);
       }
       if (f.axis === "z") solid((f.lo + f.hi) / 2, SILL / 2, sm, sillLen, SILL, SILLD);
       else solid(sm, SILL / 2, (f.lo + f.hi) / 2, SILLD, SILL, sillLen);
