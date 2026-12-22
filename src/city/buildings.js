@@ -4757,7 +4757,8 @@
     // the dusk/dawn LIT-PANE flip — the same hysteresis thresholds as
     // view.js's emissive night pass so the whole night look lands together.
     const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
-    CBZ.cityGlassNight(glassNightOn ? n > 0.45 : n > 0.6);
+    const lit = CBZ.litAmount == null ? n : CBZ.litAmount;          // (the panes that are lit; how dark the sky in the others is stays the night's)
+    CBZ.cityGlassNight(glassNightOn ? lit > 0.45 : lit > 0.6);
     glassSkylight(n);
     // PLAYER CLIMBING THROUGH a shot-out window: crossing the wall plane inside
     // a live opening, street→room, fires the burglary hook. buildings.js only

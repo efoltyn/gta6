@@ -126,7 +126,7 @@
   // A swapped material must ride props.js's night driver (boards glow after
   // dark) — push it into the city's _nightAds and seed today's intensity.
   function glowNow(m) {
-    const lit = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
+    const lit = CBZ.litAmount == null ? 0 : CBZ.litAmount;
     m.emissiveIntensity = 0.06 + lit * 0.6;
     const A = CBZ.city && CBZ.city.arena, ads = A && A._nightAds;
     if (ads && ads.indexOf(m) < 0) ads.push(m);

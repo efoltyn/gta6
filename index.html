@@ -463,7 +463,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the streamer, farcull and the scatter hand-overs read (CBZ.sight()). -->
 <script src="src/core/sight.js?v=diet1222b+airhz1220"></script>
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
-<script src="src/core/lodlights.js?v=onehouse1222a"></script>
+<script src="src/core/lodlights.js?v=dark1222a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
 <script src="src/core/citystream.js?v=cap1222+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j+mem1220k+mem1220l+mem1220m+front1221+shell1222+thin1222+keep1222"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
@@ -558,16 +558,16 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/digsite.js?v=dig1"></script>
 <script src="src/core/lights.js?v=roomlight1222q"></script>
 <script src="src/core/sky.js?v=dark1222e"></script>
-<script src="src/core/daynight.js?v=dark1222e"></script>
+<script src="src/core/daynight.js?v=dark1222a"></script>
 
 <!-- 2. world geometry -->
 <!-- Procedural surface library: tiling colour + normal + roughness CanvasTextures
      (asphalt, concrete, plaster, metal, dirt, grass, sand, wood, glass grime).
      Needs core/seed.js for CBZ.hashN; bakes lazily on first request, so it only
      has to precede its first consumer — world/materials.js. -->
-<script src="src/world/textures_surface.js?v=r187d+grass1206+mem1220c"></script>
+<script src="src/world/textures_surface.js?v=dark1222a+grass1206+mem1220c"></script>
 <script src="src/world/materials.js?v=look1221g"></script>
-<script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e+safe1203+regbag1208+gnd1209+real7873eb"></script>
+<script src="src/world/fuel_station.js?v=dark1222a+bld1122b+bld1122e+safe1203+regbag1208+gnd1209+real7873eb"></script>
 <script src="src/world/prisonkit.js?v=left1123"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
      off the same numbers systems/climb.js climbs, + railed landings. Every
@@ -908,7 +908,7 @@ document.body.appendChild(b);}}catch(e){}})();
      burn (core/lodlights.js), the moon, rooms, torches and headlights. After
      fixtures.js (it is a rig of it), brain.js (every eye reads it) and
      playerflashlight.js (whose beam it reads). -->
-<script src="src/systems/nightsight.js?v=milbase1222p"></script>
+<script src="src/systems/nightsight.js?v=dark1222a"></script>
 <!-- ONE BIG FIRE THAT LIGHTS THE COUNTRY ROUND IT (CBZ.bigFlame): a gas flare, a
      burning tank. One term in every surface's light, and nightsight's answer. -->
 <script src="src/city/flare.js?v=roomlight1222h"></script>
@@ -1270,7 +1270,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/world.js?v=plan1205+dts3+gnd1209+city1213+mem1220c&frontier1220"></script>
 <!-- ONE FLAG SYSTEM (city/flags.js): every nation's design, the cloth shader, poles, staffs, banners, the President's flag designer. Before every file that hangs a flag. -->
 <script src="src/city/flags.js?v=r187a+phone3"></script>
-<script src="src/city/interior_programs.js?v=r25a+house1122r2+fixA1122+sub1122b+l3dh+gov3+leaf1209+ten1209+push1210+aptflow1209+bagbody1210+vp1221"></script>
+<script src="src/city/interior_programs.js?v=dark1222a+house1122r2+fixA1122+sub1122b+l3dh+gov3+leaf1209+ten1209+push1210+aptflow1209+bagbody1210+vp1221"></script>
 <!-- office equipment built from its parts (server racks, the drinks machine, ...): interior_programs.js asks for them at build time -->
 <script src="src/city/office_kit.js?v=l3d1205+cash1210"></script>
 <!-- KEYS ARE THINGS PEOPLE CARRY (city/keys.js). A key is an ordinary
@@ -1288,7 +1288,7 @@ document.body.appendChild(b);}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=diet1222b+house1122"></script>
-<script src="src/city/buildings.js?v=diet1222i+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222"></script>
+<script src="src/city/buildings.js?v=dark1222a+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1353,7 +1353,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the floor plan of a block of flats (halls, lift, stair door, flats): read
      by interior_programs.js, elevators.js and fitout_block.js -->
 <script src="src/city/res_plan.js?v=sweep1222e"></script>
-<script src="src/city/interiorlight.js?v=roomlight1222s+impact1220b"></script>
+<script src="src/city/interiorlight.js?v=dark1222a+impact1220b"></script>
 <script src="src/city/citynav.js?v=big1222+l3d3tw"></script>
 <script src="src/city/fracture.js?v=nukecost1013-ph7"></script>
 <script src="src/city/demolition.js?v=r24b+rubblecol1214+rubblephys1214+mem1220l"></script>
@@ -1429,7 +1429,7 @@ document.body.appendChild(b);}}catch(e){}})();
      guard towers, floodlights, cameras, garage, helipad, stash, bunks, registered
      into systems/building.js's CATALOG. City-only; everything city-side is looked
      up lazily. -->
-<script src="src/city/compoundkit.js?v=nopanel1122+assist1212"></script>
+<script src="src/city/compoundkit.js?v=dark1222a+assist1212"></script>
 <!-- F7 — world/props.js migrated onto CBZ.spawnPiece (moved from the
      "2. world geometry" wave above, right after towers.js): it needs
      spawnPiece to exist at parse time. (world/crates.js, the five yard
@@ -1481,7 +1481,7 @@ document.body.appendChild(b);}}catch(e){}})();
      dressing through the city streamer. island_airport.js (Halloran) and
      airport_capeharbor.js are specs; both builders run at worldgen, after
      this file has parsed. -->
-<script src="src/city/airport_kit.js?v=towns1222+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k"></script>
+<script src="src/city/airport_kit.js?v=dark1222a+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k"></script>
 <!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
 <script src="src/city/outskirts_kit.js?v=r24b+gnd1209"></script>
 <!-- WHAT STANDS AT THE EDGE OF A TOWN (city/townkit.js): the church, the school, the water tower, garden sheds, field gates, a village's gateway and compound fences. Needs outskirts_kit above; called by towngen.js at worldgen. -->
@@ -1588,7 +1588,7 @@ document.body.appendChild(b);}}catch(e){}})();
      pools. Pure builders, no placement; props.js (next) places them. -->
 <script src="src/city/street_hardware.js?v=diet1222h"></script>
 <script src="src/city/trolley.js?v=trolley1222q"></script>
-<script src="src/city/props.js?v=sweep1222h"></script>
+<script src="src/city/props.js?v=dark1222a"></script>
 <script src="src/city/streetprops_kit.js?v=l3d1205+l3d3h"></script>
 <!-- props-with-purpose: seat/bed anchor registry + sit/sleep poses + the
      wanted-poster interact hook. Revert: CBZ.CONFIG.PROPS_PURPOSE = false. -->
@@ -1599,7 +1599,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/moves_posture.js?v=towns1222+beach1207+copexit1213"></script>
 <!-- BED COVER: a sleeper goes under a real cloth duvet (systems/bedcover.js). -->
 <script src="src/systems/bedcover.js?v=night1222e"></script>
-<script src="src/city/adboard.js?v=cd0929"></script>
+<script src="src/city/adboard.js?v=dark1222a"></script>
 <script src="src/city/wallads.js?v=dts3"></script>
 <script src="src/city/mode.js?v=police2c+l3d3tw+fall1208+airhz1220+mem1220m+front1221"></script>
 <script src="src/city/economy.js?v=fc1222+civ3+fc1221"></script>
@@ -1622,7 +1622,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/gangs.js?v=fc1222+gangvans1208+fc1221"></script>
 <script src="src/city/social.js?v=hostage1207"></script>
 <script src="src/city/realestate.js?v=world1122b+house1122r3+sub1122b+aptflow1209+bagbody1210+assist1212"></script>
-<script src="src/city/view.js?v=tapD1122"></script>
+<script src="src/city/view.js?v=dark1222a"></script>
 <script src="src/city/los.js?v=city4"></script>
 <script src="src/systems/casttraits.js?v=brainmoves1"></script>
 <script src="src/city/peds.js?v=r24b+beach1207+pop1209+slump1209+floors1209+fix1214+mem1220e2+mem1220i"></script>
@@ -1677,9 +1677,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- whoever stands in one of those beams: his shadow on the ground and the wall, his eyes -->
 <script src="src/city/beamshadows.js?v=milbase1222l"></script>
 <!-- a lit shop's light on its own pavement -->
-<script src="src/city/shopglow.js?v=big1222"></script>
+<script src="src/city/shopglow.js?v=dark1222a"></script>
 <!-- city/wetmirror.js: the lamps, windows, headlights and beams that lie in a wet street at night (after shopglow, nighttorches; the shader half is systems/weather.js) -->
-<script src="src/city/wetmirror.js?v=p1222"></script>
+<script src="src/city/wetmirror.js?v=dark1222a"></script>
 <script src="src/city/medics.js?v=isleopen1022+floors1209+fix1214"></script>
 <script src="src/city/security.js?v=word1222"></script>
 <script src="src/city/vips.js?v=mladdervoice1-ph7+pr4+pop1209"></script>
@@ -2169,8 +2169,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/kingsport_docks.js?v=sweep1222c+bld1122g+bld1123a+sites3+gnd1209"></script>
 <!-- A SHIP AT THE TERMINAL (city/shipping.js): a container ship moored under the docks' cranes (order 45). -->
 <script src="src/city/shipping.js?v=l3d2veh+sites3"></script>
-<script src="src/city/metro_fabric.js?v=trolley1222n+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
-<script src="src/city/metro_ground.js?v=sweep1222+grass1206+gnd1209"></script>
+<script src="src/city/metro_fabric.js?v=dark1222a+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
+<script src="src/city/metro_ground.js?v=dark1222a+grass1206+gnd1209"></script>
 <script src="src/city/metro.js?v=roomlight1222n+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
@@ -2331,7 +2331,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/hitman_paper.js?v=inworld1"></script>
 <script src="src/city/hitman_hands.js?v=nopanel1122"></script>
 <!-- the city's motel and the kit its rooms are built from; the hitman's room is one of them (load before it) -->
-<script src="src/city/motel.js?v=r25a+l3d3h+fc1221"></script>
+<script src="src/city/motel.js?v=dark1222a+l3d3h+fc1221"></script>
 <script src="src/city/hitman_room.js?v=r24b"></script>
 <script src="src/city/hitman.js?v=jobs1122c-ph7"></script>
 <script src="src/city/dossier.js?v=inworld1"></script>
@@ -3099,13 +3099,13 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/vane.js?v=ft1334"></script>
 <script src="src/frontier/vane_night.js?v=fh2"></script>
 <script src="src/frontier/vane_light.js?v=ft1334"></script>
-<script src="src/frontier/vane_will.js?v=fh2"></script>
-<script src="src/frontier/places.js?v=fh1&frontier1220+fa1221+fc1221"></script>
-<script src="src/frontier/street.js?v=fh2"></script>
+<script src="src/frontier/vane_will.js?v=ft1334"></script>
+<script src="src/frontier/places.js?v=ft1333&frontier1220+fa1221+fc1221"></script>
+<script src="src/frontier/street.js?v=dark1222a"></script>
 <script src="src/frontier/harbour.js?v=ft1320"></script>
-<script src="src/frontier/hulks.js?v=ft1228"></script>
+<script src="src/frontier/hulks.js?v=dark1222a"></script>
 <script src="src/frontier/border.js?v=ft1320"></script>
-<script src="src/frontier/resort.js?v=ft1229"></script>
+<script src="src/frontier/resort.js?v=dark1222a"></script>
 <script src="src/frontier/carlots.js?v=ft1240"></script>
 <script src="src/frontier/oil.js?v=ft1240"></script>
 <script src="src/frontier/airstrip.js?v=ft1240"></script>

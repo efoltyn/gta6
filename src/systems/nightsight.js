@@ -119,6 +119,8 @@
   // the lit shop fronts (city/shopglow.js): the wash each throws on its pavement
   let fronts = [];
   // the lamps strike with the dusk (core/daynight.js nightAmount, the same ramp props.js lights them on)
+  // the lamps of the town, and what they throw up into the sky: gone in a blackout (core/daynight.js). A fire is not a lamp
+  function lampsUp() { return 1 - (CBZ.blackoutNow || 0); }
   function burning() { return clamp01(((CBZ.nightAmount || 0) - 0.08) / 0.4); }
 
   // light off the lamps on (x, z): each one alone, then together (two half
@@ -126,7 +128,7 @@
   let nearestLamp = 1e9;
   function lampLevel(x, z, y) {
     lamps();
-    let dark = 1, near = 1e9;
+    const up = lampsUp(); let dark = 1, near = 1e9;
     const ix = Math.floor(x / CELL), iz = Math.floor(z / CELL);
     for (let i = ix - 1; i <= ix + 1; i++) for (let j = iz - 1; j <= iz + 1; j++) {
       let k = L.heads.get(ckey(i, j));
@@ -135,7 +137,7 @@
         if (d2 < near && L.v[k] > 0.5) near = d2;
         if (d2 < r * r && (y == null || (y < L.y[k] + 2 && y > L.y[k] - 16))) {
           const t = 1 - Math.sqrt(d2) / r;
-          dark *= 1 - L.v[k] * Math.min(1, t * (0.55 + 1.35 * t));
+          dark *= 1 - up * L.v[k] * Math.min(1, t * (0.55 + 1.35 * t));
         }
         k = L.next[k];
       }
@@ -158,7 +160,7 @@
         if (c) n += c * wx * (j === -2 ? 1 - tz : j === 3 ? tz : 1);
       }
     }
-    return 1 - Math.exp(-n / 9);
+    return (1 - Math.exp(-n / 9)) * lampsUp();
   }
 
   /* ================================================================ INDOORS
@@ -488,7 +490,7 @@
       YOU.in = onFoot && !r && enclosed(P.x, P.y, P.z, YOU);      // (a footprint already answers: no rays)
       HERE.r = r; HERE.x = P.x; HERE.z = P.z; HERE.y = P.y; HERE.f = r && CBZ.household && CBZ.household.flatAt ? CBZ.household.flatAt(r.b, P) : null; HERE.on = !r || !onFoot || lightsOn(r);
       pl.roof = r || YOU.in ? 1 : 0;
-      pl.peek = r || YOU.in || !onFoot ? null : peekBox();
+      pl.peek = r || YOU.in || !onFoot || lampsUp() < 0.5 ? null : peekBox();
       const bx = setBox(P.y); if (bx) pl.box = bx;                // (kept while the light fades: the eye leaves a room, the room stays where it is)
     }
     if (askT <= 0) {
