@@ -302,7 +302,8 @@
       // EVERY PROPERTY & LAND LOT IS BUYABLE on Zillow (parks/land, residences,
       // businesses, civic buildings, and even illegal ops at market price or
       // seized at 35% discount when you control the turf).
-      const marketable = true;
+      // (all but a house whose owner says no: lot.private, until lot.forSale. frontier/renner.js, vane_will.js)
+      const marketable = !lot.private || !!lot.forSale;
 
       const flavor = category === "residence" ? RES_FLAVOR[(rnd() * RES_FLAVOR.length) | 0]
         : category === "commercial" ? COM_FLAVOR[(rnd() * COM_FLAVOR.length) | 0] : "";
@@ -787,6 +788,7 @@
       return;
     }
     if (isOwned(rec)) { flash("You already own " + rec.name + ".", "bad"); return; }
+    if (rec.lot && rec.lot.private && !rec.lot.forSale) { flash(rec.name + " is not for sale.", "bad"); if (CBZ.sfx) CBZ.sfx("empty"); return; }
     if (rec.marketable === false && !direct) {
       const oc = rec.occupant ? rec.occupant.split(" — ")[0] : "its owner";
       flash(rec.name + " isn't for sale · " + oc + " occupies it.", "bad");
