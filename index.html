@@ -906,7 +906,7 @@ document.body.appendChild(b);}}catch(e){}})();
      burn (core/lodlights.js), the moon, rooms, torches and headlights. After
      fixtures.js (it is a rig of it), brain.js (every eye reads it) and
      playerflashlight.js (whose beam it reads). -->
-<script src="src/systems/nightsight.js?v=dark1222e"></script>
+<script src="src/systems/nightsight.js?v=roomlight1222b"></script>
 <script src="src/world/prisonlook.js?v=day1122"></script>
 <!-- BODIES USE THE FURNITURE. The bunks in this wing had never once become
      propuse anchors (city/propuse.js loads 337 tags after world/cellblock.js,
@@ -1495,7 +1495,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=warm1220"></script>
 <script src="src/city/island_military.js?v=wm2a+bld1122b+pr3+pr4+sites3+fences1213+impact1220+step1220+mem1220c+mem1220i+mem1220j+mem1220l+front1221"></script>
-<script src="src/city/biome_desert.js?v=plan1122-ph2+safe1203+l3d1205+nat1206+nat3+gnd1209+front1221"></script>
+<script src="src/city/biome_desert.js?v=roomlight1222b+safe1203+l3d1205+nat1206+nat3+gnd1209+front1221"></script>
 <script src="src/city/biome_forest.js?v=c1122+bld1122a+nat1206+mem1220e"></script>
 <script src="src/city/biome_farmland.js?v=plan1122+bld1122a+l3d1205+l3d2veh+nat3"></script>
 <script src="src/city/biome_snow.js?v=plan1122+bld1122a-ph5+l3d1205+nat3+farmtn3+gnd1209+front1221"></script>
@@ -1586,7 +1586,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- CBZ.moves POSTURE: the one sit / lie / stand / kneel / crouch / top-bunk
      climb sequencer for every game (propuse's verbs and the cell bunks call it).
      Right after propuse.js, whose CBZ.propArcActive / propLiePlace it backs. -->
-<script src="src/entities/moves_posture.js?v=pres1028+beach1207+copexit1213"></script>
+<script src="src/entities/moves_posture.js?v=towns1222+beach1207+copexit1213"></script>
 <!-- BED COVER: a sleeper goes under a real cloth duvet (systems/bedcover.js). -->
 <script src="src/systems/bedcover.js?v=cover1209"></script>
 <script src="src/city/adboard.js?v=cd0929"></script>
@@ -1847,7 +1847,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/metro_promote.js?v=mrg10200048+bld1122g+l3d3m"></script>
 <script src="src/city/house_metro.js?v=iphone1201+l3d3m"></script>
 <script src="src/city/metro_walkin.js?v=walkin1206b"></script>
-<script src="src/city/shops.js?v=fc1222+safe1203+civ3+regbag1208+armourhats1213+corpse1213+fc1221"></script>
+<script src="src/city/shops.js?v=fc1226+safe1203+civ3+regbag1208+armourhats1213+corpse1213+fc1221"></script>
 <!-- city/shopfloor.js: what every counter shop shares (the clerk, the till of
      goods in your hands not yet paid for, hot goods, the islands' shop rooms
      and showcase glass). Before gunstore.js, jewelry.js, pawnshop.js. -->
@@ -2277,7 +2277,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/hitman_paper.js?v=inworld1"></script>
 <script src="src/city/hitman_hands.js?v=nopanel1122"></script>
 <!-- the city's motel and the kit its rooms are built from; the hitman's room is one of them (load before it) -->
-<script src="src/city/motel.js?v=fc1222+l3d3h+fc1221"></script>
+<script src="src/city/motel.js?v=roomlight1222b+l3d3h+fc1221"></script>
 <script src="src/city/hitman_room.js?v=motel1205"></script>
 <script src="src/city/hitman.js?v=jobs1122c-ph7"></script>
 <script src="src/city/dossier.js?v=inworld1"></script>
@@ -2341,7 +2341,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- cinematic death gore — shared by both games; loads before loop.js so its
      always-updater is in the sort -->
 <!-- projected decals: blood cut out of the struck mesh's own triangles (cars) -->
-<script src="src/systems/surfacedecal.js?v=carblood930"></script>
+<script src="src/systems/surfacedecal.js?v=fc1228"></script>
 <script src="src/systems/gore.js?v=gun1125+corpse1213b+fix1214+mem1220e+mem1220l"></script>
 <!-- the attackers' teeth (systems/dentition.js): every family's dental arch
      from real anatomy, or the attacker's own built body; wounds.js strikes
@@ -2996,16 +2996,22 @@ document.body.appendChild(b);}}catch(e){}})();
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
-<script src="src/core/gfx.js?v=dark1222e"></script>
+<script src="src/core/gfx.js?v=roomlight1222a"></script>
 <script src="src/city/localinst.js?v=li2-ph7+nat3+lazyint1220+rule1220b"></script>
 <script src="src/core/profile.js?v=street1009"></script>
 <script src="src/core/fxwarm.js?v=warm1220+mem1220d+mem1220e+mem1220j"></script>
 <script src="src/city/cctv.js?v=r187d+mem1220l"></script>
 <script src="src/core/loop.js?v=warm1220+hd1220+mem1220i+mem1220j"></script>
-<script src="src/frontier/world.js?v=fc1222&frontier1220+front1221+mtn1221+fc1221"></script>
-<script src="src/frontier/places.js?v=fc1222&frontier1220+fa1221+fc1221"></script>
+<script src="src/frontier/world.js?v=ft1223&frontier1220+front1221+mtn1221+fc1221"></script>
+<script src="src/frontier/land.js?v=ft1224"></script>
+<script src="src/frontier/trees.js?v=ft1224"></script>
+<script src="src/frontier/towns.js?v=ft1222"></script>
+<script src="src/frontier/places.js?v=ft1223&frontier1220+fa1221+fc1221"></script>
+<script src="src/frontier/street.js?v=ft1224"></script>
+<script src="src/frontier/harbour.js?v=ft1227"></script>
+<script src="src/frontier/dress.js?v=ft1222"></script>
 <script src="src/frontier/yards.js?v=fy1222b"></script>
-<script src="src/frontier/life.js?v=fc1222&frontier1220+front1221+fc1221"></script>
+<script src="src/frontier/life.js?v=ft1223&frontier1220+front1221+fc1221"></script>
 <script src="src/main.js?v=sharkmode1"></script>
 </body>
 </html>
