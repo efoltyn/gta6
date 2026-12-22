@@ -300,8 +300,77 @@
     },
   };
 
+  /* (8) A HILL KINGDOM'S CAPITAL: Keshtown (city/countries.js). It was the farm
+     county's market town in mud brick, so the king's own street had a FARMERS
+     CO-OP BANK, a GRANGE HALL and a COUNTRY DINER. What a royal town lives on:
+     the mint, the carpets and the copper the hills send down to be sold, the
+     cloth merchants, the tea houses, and a tiled fountain on the square. */
+  CBZ.CITY_TEMPLATES.keshtown = {
+    id: "keshtown", name: "Keshtown", subtitle: "Royal Capital", biome: "hillkingdom",
+    pattern: "mainstreet", density: 0.6, cols: 3, rows: 3, blockW: 42, blockD: 38, roadW: 13,
+    minFrontage: 14, minLotArea: 200, squarePrefab: "fountain",
+    palette: { ground: 0xa98f66, verge: 0x8d8a55, sidewalk: 0xc4ab80, road: 0x5d5344, line: 0xd8c79a,
+      wood: 0x9a7448, accent: 0x1f6f7b, stone: 0xc2a97c, sign: "#ffe2a0",
+      signBoard: 0x15383f, plaza: 0xd0b88c, lamp: 0xffd58a },
+    skyline: { minStoreys: 1, maxStoreys: 4, landmarkStoreys: 0, towerFrac: 0.05, megaChance: false, townMax: 4 },
+    prefabs: {
+      civic: [
+        { name: "THE ROYAL MINT", storeys: 2, color: 0xd2b27a, shopKind: "bank", opts: { retail: true, facade: "office" }, lotKind: "shop" },
+        { name: "KING'S HOSPITAL", storeys: 2, color: 0xe6eaec, shopKind: "hospital", opts: { retail: true, dress: false }, lotKind: "shop" },
+      ],
+      commercial: [
+        { name: "THE CARPET HOUSE", storeys: 2, color: 0xa8483a, shopKind: "clothing", opts: RET, lotKind: "shop", w: 3 },
+        { name: "COPPERSMITHS' COURT", storeys: 1, color: 0xb06a3c, shopKind: "hardware", opts: RET, lotKind: "shop", w: 2 },
+        { name: "CARDAMOM KITCHEN", storeys: 1, color: 0xc98f3e, shopKind: "food", opts: RET, lotKind: "shop", w: 3 },
+        { name: "PALACE GATE TEA HOUSE", storeys: 1, color: 0x2f7d80, shopKind: "food", opts: RET, lotKind: "shop", w: 2 },
+        { name: "SILVER ANKLET PAWN", storeys: 1, color: 0x8b7a92, shopKind: "pawn", opts: RET, lotKind: "shop", w: 1 },
+      ],
+      residential: [
+        { name: "Courtyard House", storeys: 2, color: 0xc7a877, lotKind: "home", rent: 60, w: 2 },
+        { name: "Hill Terrace", storeys: 1, color: 0xb79566, lotKind: "home", rent: 48, w: 1 },
+      ],
+      default: [
+        { name: "Rooms Behind the Bazaar", storeys: 1, color: 0xbb9c6c, lotKind: "home", rent: 44 },
+      ],
+    },
+  };
+
+  /* (9) A HIGHLAND CAPITAL: Mbeya City (city/countries.js), the same farm
+     town's recipe until now. The federation's coffee is weighed and sold here,
+     its printed cloth is cut here, and its flag flies on the square. Fronts in
+     strong paint under tin roofs, a red brick church. */
+  CBZ.CITY_TEMPLATES.mbeyacity = {
+    id: "mbeyacity", name: "Mbeya City", subtitle: "Federal Capital", biome: "highland",
+    pattern: "mainstreet", density: 0.55, cols: 3, rows: 3, blockW: 40, blockD: 36, roadW: 12,
+    minFrontage: 14, minLotArea: 200, squarePrefab: "flagpole", churchStyle: "brick",
+    palette: { ground: 0x9c6b48, verge: 0x6f8a4a, sidewalk: 0xb79b7c, road: 0x4d443c, line: 0xe2d3a8,
+      wood: 0x8a5f3c, accent: 0x1d7a5a, stone: 0xa58a6c, sign: "#fff2c4",
+      signBoard: 0x17402f, plaza: 0xb98f68, lamp: 0xffe0a0 },
+    skyline: { minStoreys: 1, maxStoreys: 3, landmarkStoreys: 0, towerFrac: 0.05, megaChance: false, townMax: 3 },
+    prefabs: {
+      civic: [
+        { name: "FEDERATION BANK", storeys: 2, color: 0xe0d2ac, shopKind: "bank", opts: { retail: true, facade: "office" }, lotKind: "shop" },
+        { name: "MBEYA GENERAL HOSPITAL", storeys: 2, color: 0xe6eaec, shopKind: "hospital", opts: { retail: true, dress: false }, lotKind: "shop" },
+      ],
+      commercial: [
+        { name: "HIGHLAND COFFEE EXCHANGE", storeys: 2, color: 0x6e4630, shopKind: "food", opts: RET, lotKind: "shop", w: 3 },
+        { name: "KANGA & KITENGE CLOTH", storeys: 1, color: 0xd9694a, shopKind: "clothing", opts: RET, lotKind: "shop", w: 3 },
+        { name: "MAMA ROZI'S KITCHEN", storeys: 1, color: 0xe2b33c, shopKind: "food", opts: RET, lotKind: "shop", w: 2 },
+        { name: "ESCARPMENT HARDWARE", storeys: 1, color: 0x3f9c97, shopKind: "hardware", opts: RET, lotKind: "shop", w: 2 },
+        { name: "THE BAOBAB BAR", storeys: 1, color: 0x7f9a4a, shopKind: "bar", opts: RET, lotKind: "shop", w: 1 },
+      ],
+      residential: [
+        { name: "Tin Roof Bungalow", storeys: 1, color: 0xd8c39a, lotKind: "home", rent: 46, w: 2 },
+        { name: "Compound House", storeys: 1, color: 0xb98a62, lotKind: "home", rent: 38, w: 1 },
+      ],
+      default: [
+        { name: "Rooms to Let", storeys: 1, color: 0xc29a70, lotKind: "home", rent: 34 },
+      ],
+    },
+  };
+
   /* WHAT A FISHING HARBOUR'S TRADES ARE CALLED: a small harbour that lives on
-     its boats, not a port that moves cargo. It joins city/settlements.js's
+     its boats, not a port that moves cargo. (And the two capitals', below it.) It joins city/settlements.js's
      kinds from here because that file's version is part of what the shipped
      ground bakes are known by (core/bakecache.js): touching it would make every
      phone build its terrain again for the sake of a few shop names. */
@@ -322,7 +391,41 @@
         casino: ["The Lucky Net", "The Silver Darling", "High Tide Cards"],
       },
     };
+    CBZ.SETTLEMENT_FLAVORS.hillkingdom = {
+      palette: { wood: 0x9a7448, accent: 0x1f6f7b, sign: "#ffe2a0" }, tint: 0xe0b15a,
+      towns: ["Keshtown", "Amber Gate", "Suri", "Nine Wells", "Tarkhan", "Old Fort", "Pomegranate Hill"],
+      biz: {
+        food: ["The Samovar", "Saffron & Salt", "Lamplight Tea Rooms", "The Clay Oven"],
+        store: ["Brass & Iron Bazaar", "The Lantern Maker's", "Bazaar Gate Provisions", "Rope, Lamp & Kettle"],
+        bar: ["The Caravan Rest", "The Peacock Garden", "The Tamarind"],
+        gas: ["Hill Road Fuel", "King's Road Pumps", "The Last Pump"],
+        clinic: ["Bazaar Gate Clinic", "The Rose Dispensary"],
+        gunsmith: ["The Royal Armourer", "Hunters of the Hills", "Fort Road Gunsmiths"],
+        pawn: ["Dinar & Daughters", "The Money Lender's Door", "Old Coins & Heirlooms"],
+        clothing: ["The Shawl Weavers", "Indigo & Madder", "Silk Road Tailors"],
+        bank: ["Kesh Dinar Exchange", "The Treasury House", "Hill Merchants' Bank"],
+        casino: ["The Peacock Rooms", "The Ivory Dice", "The Moon Pavilion"],
+      },
+    };
+    CBZ.SETTLEMENT_FLAVORS.highland = {
+      palette: { wood: 0x8a5f3c, accent: 0x1d7a5a, sign: "#fff2c4" }, tint: 0x9ccf6a,
+      towns: ["Mbeya City", "Tukuyu", "Rungwe", "Ngozi", "Isanga", "Kiwira", "Loleza"],
+      biz: {
+        food: ["The Tea Estate Canteen", "Charcoal & Maize", "Plantain Corner", "The Lake Fish Grill"],
+        store: ["Upcountry Supplies", "Ngozi Traders", "Bicycles, Rope & Tin", "The Paraffin Store"],
+        bar: ["The Crater Lake", "Three Drums", "The Verandah"],
+        gas: ["Great North Road Fuel", "Highland Petrol", "Escarpment Garage"],
+        clinic: ["Market Street Clinic", "Highland Dispensary"],
+        gunsmith: ["Game Ranger Outfitters", "Escarpment Guns", "The Warden's Store"],
+        pawn: ["Shilling & Sons", "The Second Hand Market", "Radio & Watch Pawn"],
+        clothing: ["Loliondo Tailors", "The Sewing Machine", "Sunday Best"],
+        bank: ["Growers' Savings Bank", "Highland Shilling Exchange", "Coffee Growers' Union"],
+        casino: ["The Leopard Room", "The Lucky Shilling", "The Rift Valley Rooms"],
+      },
+    };
     CBZ.SETTLEMENT_FLAVOR_ALIAS.fishing = CBZ.SETTLEMENT_FLAVOR_ALIAS.lowport = "fishing";
+    CBZ.SETTLEMENT_FLAVOR_ALIAS.hillkingdom = CBZ.SETTLEMENT_FLAVOR_ALIAS.keshtown = "hillkingdom";
+    CBZ.SETTLEMENT_FLAVOR_ALIAS.highland = CBZ.SETTLEMENT_FLAVOR_ALIAS.mbeyacity = "highland";
   }
 
   // tiny convenience: a CLONE of a template (so a placer can override cx/cz/

@@ -282,6 +282,21 @@
     by.forEach(function (geos, col) { mergeAdd(root, geos, cmat(col), { cast: true }); });
   }
   CBZ.townAnchor = townAnchor;
+  /* A ROYAL TOWN'S SQUARE HAS A FOUNTAIN: a star of two squares in stone, an
+     eight-sided basin banded in blue tile with a gilt line, a bowl on a pillar
+     in it and the water standing up out of the bowl and falling back. */
+  function townFountain(root, x, y, z, stone) {
+    const by = new Map(), TILE = 0x14566b, GILT = 0xb88a2a, WATER = 0x4f9fb0, SPRAY = 0xcfe6ea, put = function (g, col) { g.translate(x, y, z); let a = by.get(col); if (!a) by.set(col, a = []); a.push(g); };
+    const cyl = function (r0, r1, h, n, py, col, turn) { const g = new THREE.CylinderGeometry(r1, r0, h, n); if (turn) g.rotateY(turn); g.translate(0, py + h / 2, 0); put(g, col); };
+    for (const t of [0, Math.PI / 4]) { const g = new THREE.BoxGeometry(4.3, t ? 0.13 : 0.12, 4.3); g.rotateY(t); g.translate(0, 0.06, 0); put(g, stone); }
+    cyl(1.96, 1.96, 0.48, 8, 0.12, TILE, Math.PI / 8); cyl(1.99, 1.99, 0.06, 8, 0.32, GILT, Math.PI / 8); cyl(1.62, 1.62, 0.02, 8, 0.625, WATER, Math.PI / 8);
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, g = new THREE.BoxGeometry(0.34, 0.14, 1.58); g.translate(1.86 * Math.cos(Math.PI / 8) + 0.02, 0.66, 0); g.rotateY(a); put(g, stone); }
+    cyl(0.3, 0.22, 0.86, 8, 0.58, stone); cyl(0.2, 0.82, 0.26, 12, 1.4, TILE); cyl(0.85, 0.85, 0.05, 12, 1.64, GILT); cyl(0.74, 0.74, 0.02, 12, 1.68, WATER);
+    cyl(0.07, 0.03, 0.75, 6, 1.68, SPRAY);
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.39; for (const q of [[0.3, 0.16, 2.3, 0.9], [0.32, 0.42, 2.2, -0.7], [0.62, 0.66, 1.82, -0.5], [0.9, 0.95, 1.12, -0.16]]) { const g = new THREE.BoxGeometry(0.035, q[0], 0.035); g.rotateZ(-q[3]); g.translate(q[1], q[2], 0); g.rotateY(-a); put(g, SPRAY); } }
+    by.forEach(function (geos, col) { mergeAdd(root, geos, cmat(col), { cast: col !== WATER && col !== SPRAY }); });
+  }
+  CBZ.townFountain = townFountain;
   // a guarded step of the plan failed: say so, and keep it where a check can read it
   function twarn(tag, e) {
     (CBZ._townWarn = CBZ._townWarn || []).push(tag + ": " + ((e && e.stack) || e));
@@ -1721,6 +1736,9 @@
         // a real pole with the nation's flag on it (city/flags.js), not a bare post
         if (CBZ.flags) CBZ.flags.pole(root, { x: sx, y: Y0, z: sz, height: 9, base: true });
         solid(sx, sz, 0.6, 0.6, 9);
+      } else if (cfg.squarePrefab === "fountain") {
+        townFountain(root, sx, Y0, sz, pal.stone != null ? pal.stone : 0xc2a97c);
+        solid(sx, sz, 4.0, 4.0, Y0 + 0.62);
       } else if (cfg.squarePrefab === "anchor") {
         townAnchor(root, sx, Y0, sz, pal.stone != null ? pal.stone : 0x8b8f92, WOOD);
         solid(sx, sz, 2.4, 2.4, Y0 + 3.4);
@@ -2168,7 +2186,7 @@
         reserveRect(sr);
         try {
           if (si.kind === "church") TK.church(Object.assign(o, { style: cfg.churchStyle || (cfg.shopDress === "adobe" ? "mosque" : fl === "desert" ? "mission" : fl === "snow" ? "chapel" : "spire") }));
-          else if (si.kind === "school") TK.school(Object.assign(o, fl === "desert" ? { wall: 0xb8946a, roof: 0x7a4a34 } : fl === "snow" ? { wall: 0x7a5a40 } : null));
+          else if (si.kind === "school") TK.school(Object.assign(o, fl === "desert" || fl === "hillkingdom" ? { wall: 0xb8946a, roof: 0x7a4a34 } : fl === "snow" ? { wall: 0x7a5a40 } : null));
           else if (si.kind === "tower") TK.waterTower(o);
         } catch (e) { twarn("edge " + cfg.name + " " + si.kind, e); }
       }
