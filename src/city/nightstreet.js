@@ -94,10 +94,12 @@
     },
     /* WHAT THEY DO NEXT. s: { t (s in this state), n, down (how many of them),
        hard, d, front (they are ahead of him), fast (he is running), seen, lostT, lit, litT, gun, cop, crowd, off (indoors or in a
-       car), offT, lamped (s of your beam on them), score, lowT (s it has been too low), beaten } */
+       car), offT, lamped (s of your beam on them), score, lowT (s it has been too low),
+       shots (a gun going off about here), bolted (s they have all been running), beaten } */
     next: function (st, s) {
       if (st === "take") return null;                      // (it is done; the rest is you lying there)
       if (s.day) return ["done", "morning"];
+      if (s.shots && st !== "beat" && st !== "lost") return ["scatter", "shots"];
       const lit = s.litT > 5 || (s.litT > 2 && s.crowd >= 2);
       if (st === "lurk") {
         if (s.gun && s.d < 14) return ["scatter", "armed"];
@@ -130,6 +132,7 @@
       if (st === "beat") {
         if (s.down * 2 >= s.n) return ["scatter", "half of them down"];
         if (s.beaten) return ["take", "he is down"];
+        if (s.bolted > 1.5) return ["scatter", "shots"];        // (somebody else brought a gun: they are gone already)
         if (s.litT > 1.2 && (s.crowd >= 3 || s.cop < 45)) return ["scatter", "people"];
         if (s.cop < 26 || (s.gun && !s.hard)) return ["scatter", s.gun ? "armed" : "police"];
         return s.d > 44 || s.lostT > 7 || s.t > 45 ? ["scatter", "he got away"] : null;
@@ -216,7 +219,7 @@
   }
 
   /* ================================================================ WHAT THEY SEE OF YOU */
-  const S = { t: 0, n: 0, down: 0, hard: false, d: 99, front: false, fast: false, seen: false, lostT: 0, lit: 1, litT: 0, gun: false, cop: 99, crowd: 0, off: false, offT: 0, lamped: 0, score: 0, lowT: 0, beaten: false, day: false,
+  const S = { t: 0, n: 0, down: 0, hard: false, d: 99, front: false, fast: false, seen: false, lostT: 0, lit: 1, litT: 0, gun: false, cop: 99, crowd: 0, off: false, offT: 0, lamped: 0, score: 0, lowT: 0, shots: false, bolted: 0, beaten: false, day: false,
     cash: 0, shows: 0, alone: true, limp: false, tired: 0, rough: 0.5, level: 0, indoors: false, driving: false, child: false };
   let lastCash = null, showT = 0;
   function childPlayer(P) { return !!((CBZ.cityIsChild && CBZ.cityIsChild(P)) || (CBZ.charIsChild && CBZ.playerChar && CBZ.charIsChild(CBZ.playerChar))); }
@@ -411,7 +414,7 @@
     return true;
   }
   function beat(k) {
-    const pa = PA(), P = CBZ.player; setState(k, "beat", "hands");
+    const pa = PA(), P = CBZ.player; setState(k, "beat", "hands"); k.hp0 = P ? P.hp : 0;
     if (P && (P._propSeat || P._propBed) && CBZ.propStand) CBZ.propStand(P, { instant: true });      // dragged up off it
     for (let i = 0; i < k.men.length; i++) {
       const p = k.men[i]; if (!alive(p)) continue;
@@ -476,7 +479,12 @@
       k.lowT = S.score < 0.36 ? (k.lowT || 0) + sense : 0; S.lowT = k.lowT;
       k.offT = S.off ? (k.offT || 0) + sense : 0; S.offT = k.offT;
       k.lampT = k.men.some((p) => alive(p) && lampedBy(P, p)) ? (k.lampT || 0) + sense : 0; S.lamped = k.lampT;
-      const V = CBZ.vitals; S.beaten = !!((V && V.state && (V.state(P) === "ko" || V.state(P) === "down")) || (P._phys && P._phys.down > 0.5 && k.state === "beat"));
+      S.shots = !!(CBZ.cityPanicAt && CBZ.cityPanicAt(lead.pos.x, lead.pos.z) > 0.9);
+      k.boltT = k.state === "beat" && !k.men.some((p) => alive(p) && p.state !== "flee") ? (k.boltT || 0) + sense : 0; S.bolted = k.boltT;
+      /* BEATEN: out cold, on the floor, or three quarters of the way there by
+         their hands. (Two men's fists would take a minute to knock you out by
+         vitals' own count; nobody stands and hits a man that long.) */
+      const V = CBZ.vitals; S.beaten = !!((V && V.state && (V.state(P) === "ko" || V.state(P) === "down")) || (k.state === "beat" && (P._phys && P._phys.down > 0.5 || P.hp <= 0.28 * (P.maxHp || 200) && (k.hp0 || 0) - P.hp >= 10)));
       const to = P.dead ? ["scatter", "dead"] : rules.next(k.state, S);
       if (to) {
         if (to[0] === "done") { done(k); return; }

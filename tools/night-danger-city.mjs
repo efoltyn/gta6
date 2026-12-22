@@ -1,30 +1,31 @@
 #!/usr/bin/env node
 /* tools/night-danger-city.mjs — A WALK THROUGH THE REAL CITY AT ONE IN THE MORNING, in plain node.
-   (tools/lib/city-node.mjs: every script of the page, the real world, no pixels.
+   (tools/lib/city-walk.mjs: every script of the page, the real world, no pixels.
    ONE at a time on this Mac. One town of it is built (src/core/slice.js), and one
    scene is played per run, so a stall loses little.)
 
      nice -n 10 node --max-old-space-size=4096 tools/night-danger-city.mjs robbery [slice]
-     ... homeless   ... bench   ... all            (slice: a name of CBZ.SLICES, "whole", or x,z,r)
+     ... homeless   ... bench   ... all            (slice: a name of CBZ.SLICES, "whole", or x,z,r;
+                                             default the dark industrial blocks east of downtown, phone profile: the smallest)
      ... frontier robbery
 
    The player walks the pavement round the darkest blocks with $1200 on him.
    Prints every step of whatever happens to him, where, and what the bodies did. */
-import { bootCity } from "./lib/city-node.mjs";
+import { walkCity } from "./lib/city-walk.mjs";
 import { checkSlice } from "./lib/city-slice.mjs";
 const args = process.argv.slice(2), frontier = args.includes("frontier"), SCENES = ["robbery", "homeless", "bench"];
 const play = args.includes("all") ? SCENES : SCENES.filter((q) => args.includes(q)); if (!play.length) play.push("robbery");
-const town = args.find((q) => !SCENES.includes(q) && q !== "all" && q !== "frontier") || "gangcity-downtown", slice = frontier || town === "whole" ? "" : "&slice=" + checkSlice(town);
-let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "  ok    " : "  FAIL  ") + m); };
-const W = await bootCity({ search: "?mode=city&seed=90210" + (frontier ? "&frontier=1" : slice), hz: 20, device: "desktop" });
+const town = args.find((q) => !SCENES.includes(q) && q !== "all" && q !== "frontier") || "307,-626,120", slice = frontier || town === "whole" ? "" : "&slice=" + checkSlice(town);
+let fails = 0; const ok = (c, m) => { if (!c) fails++; log((c ? "  ok    " : "  FAIL  ") + m); };
+const W = await walkCity({ search: "mode=city&seed=90210" + (frontier ? "&frontier=1" : slice), hz: 20, device: process.env.DEVICE || "phone" }), log = W.say;
 const C = W.CBZ, g = C.game, P = C.player;
 C.CONFIG.CITY_HITMAN_CAMPAIGN = false;
 if (g.state !== "playing") C.startRun();
 for (let i = 0; i < 400 && g.state !== "playing"; i++) await W.settle(0.5);
 await W.settle(4);
 const NS = C.nightStreet, A = C.city.arena;
-console.log((frontier ? "FRONTIER" : "GANG CITY") + ", ready in " + Math.round(W.wall() / 1000) + " s");
-const errs = () => [...new Set(W.errors.map((e) => e.where + ": " + String((e.e && e.e.stack) || e.e)).filter((s) => /nightstreet|hunger\.js|propuse|ladder\.js|wetmirror/.test(s)).map((s) => s.split("\n").slice(0, 2).join(" ")))];
+log((frontier ? "FRONTIER" : "GANG CITY") + ", ready in " + Math.round(W.wall() / 1000) + " s");
+const errs = () => [...new Set(W.errors.filter((s) => /nightstreet|hunger\.js|propuse|ladder\.js|wetmirror/.test(s)).map((s) => s.split("\n").slice(0, 2).join(" ")))];
 const said = []; const say0 = C.citySay; C.citySay = function (p, l) { said.push((p && p.name) + ": " + l); return say0.apply(this, arguments); };
 C.dayCount(6); C.dayPhase(((1 - 6) / 24 + 1) % 1); await W.settle(0.5);          // (the lamps come on)
 // the darkest lived-in corner: near doors, far from lamps
@@ -33,7 +34,7 @@ for (const l of (A.shopLots || []).filter((q) => Math.hypot(q.cx - P.pos.x, q.cz
   const x = l.cx + Math.sin(k * 0.785) * ((l.w || 24) / 2 + 6), z = l.cz + Math.cos(k * 0.785) * ((l.d || 24) / 2 + 6), q = C.alleyGapAt ? C.alleyGapAt(x, z) : { inside: false };
   if (q.inside) continue; const D = A.districtAt ? A.districtAt(x, z) : null, v = 1 - C.lightAt(x, z, A.groundHeightAt(x, z)) - Math.hypot(x - P.pos.x, z - P.pos.z) / 3000 + (D && /projects|industrial/.test(D.kind) ? 0.3 : 0); if (v > best) { best = v; at = { x, z }; }
 }
-console.log("  walking about " + Math.round(at.x) + ", " + Math.round(at.z) + ", lit " + C.lightAt(at.x, at.z).toFixed(2));
+log("  walking about " + Math.round(at.x) + ", " + Math.round(at.z) + ", lit " + C.lightAt(at.x, at.z).toFixed(2));
 // they are waiting somewhere near: walk by twelve metres off, in their sight
 const goBy = () => { const k = NS.pack(); let b = null; for (let i = 0; k && i < 24; i++) { const a = i * Math.PI / 12, x = k.x + Math.sin(a) * 12, z = k.z + Math.cos(a) * 12, y = A.groundHeightAt(x, z); if (C.alleyGapAt(x, z).inside || Math.abs(y - A.groundHeightAt(k.x, k.z)) > 1) continue; const v = C.lightAt(x, z, y) + (C.wallBetween(x, z, k.x, k.z, y + 1.4) ? 1 : 0); if (!b || v < b.v) b = { x, y, z, v }; } if (b) P.pos.set(b.x, b.y + 0.05, b.z); return !!b; };
 const walk = async (secs, speed, each) => {
@@ -41,39 +42,45 @@ const walk = async (secs, speed, each) => {
   for (let i = 0; i < secs * 20; i++) {
     if (P._walkHold !== true && !(P._phys && P._phys.down > 0)) { a += 0.02 / 20 * 12; const x = P.pos.x + Math.sin(a) * speed / 20, z = P.pos.z + Math.cos(a) * speed / 20, q = C.alleyGapAt ? C.alleyGapAt(x, z) : { inside: false }; if (!q.inside) P.pos.set(x, A.groundHeightAt(x, z) + 0.05, z); else a += 0.4; }
     P.speed = speed; P.dead = false; g.wanted = 0; g.invuln = 0;
-    W.frame(1 / 20); if (i % 5 === 0) await new Promise((r) => setImmediate(r));
+    W.frame(1 / 20); if (i % 5 === 0) await W.tick();
     const s = NS.state(), n = JSON.stringify([s.pack && s.pack.state, s.beggar && s.beggar.said]);
-    if (n !== last) { last = n; console.log("  " + (i / 20).toFixed(1).padStart(6) + " s  " + JSON.stringify(s.pack) + " beggar " + JSON.stringify(s.beggar) + " mark " + s.mark + " lit " + s.lit + " cop " + s.cop + " crowd " + s.crowd); }
+    if (n !== last) { last = n; log("  " + (i / 20).toFixed(1).padStart(6) + " s  " + JSON.stringify(s.pack) + " beggar " + JSON.stringify(s.beggar) + " mark " + s.mark + " lit " + s.lit + " cop " + s.cop + " crowd " + s.crowd); }
     if (each && each(s)) return true;
   }
   return false;
 };
-console.log("  " + (C.cityPeds || []).length + " people, " + (C.cityCops || []).length + " officers, " + (C.cityPeds || []).filter((p) => p.vagrant).length + " homeless; a step takes " + (() => { const t = Date.now(); for (let i = 0; i < 10; i++) W.frame(1 / 20); return Math.round((Date.now() - t) / 10); })() + " ms");
+log("  " + (C.cityPeds || []).length + " people, " + (C.cityCops || []).length + " officers, " + (C.cityPeds || []).filter((p) => p.vagrant).length + " homeless; a step takes " + (() => { const t = Date.now(); for (let i = 0; i < 10; i++) W.frame(1 / 20); return Math.round((Date.now() - t) / 10); })() + " ms");
 P.pos.set(at.x, A.groundHeightAt(at.x, at.z) + 0.05, at.z); g.cash = 1200; P.hp = P.maxHp; await W.settle(1.5);
 if (play.includes("robbery")) {
 NS.force();
 let by = false; const met = await walk(240, 1.5, (s) => { if (s.pack && s.pack.state === "lurk" && !by) by = goBy(); return s.pack && s.pack.state === "scene"; });
 ok(met, "somebody asks him for it");
 if (met) {
-  const k = NS.pack(), y = P.pos.y; console.log("    " + k.men.map((p) => p.name + " (" + p.archetype + ") " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m" + (p.weapon ? ", " + p.weapon : "")).join("; "));
+  const k = NS.pack(), y = P.pos.y; log("    " + k.men.map((p) => p.name + " (" + p.archetype + ") " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m" + (p.weapon ? ", " + p.weapon : "")).join("; "));
   ok(k.men.every((p) => Math.abs(p.pos.y - y) < 1.2), "standing on the same ground as he is");
-  P._walkHold = true; await walk(45, 0, (s) => !s.pack);
-  console.log("    said: " + JSON.stringify(said.slice(-5)) + "  cash " + g.cash + "  hp " + Math.round(P.hp) + "/" + P.maxHp + "  " + JSON.stringify(NS.state().count));
+  // what he loses, whether he can still run, who about him does anything
+  const V = C.vitals, body = () => "hp " + Math.round(P.hp) + "/" + P.maxHp + ", " + V.state(P) + ", moves at " + V.speedMul(P).toFixed(2) + " of his pace, " + (V.lame(P) < 1 ? "limping, " : "") + "$" + g.cash;
+  const about = {}; const see = () => { for (const p of C.cityPeds) if (p && !p._nightJob && !p.isPlayer && Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 35) { const w = p.dead ? "dead" : p.reportState ? "calls it in" : p.rage ? "fights " + (p.rage.isPlayer ? "him" : p.rage._nightJob ? "them" : p.rage.name) + (p.armed ? " (" + p.weapon + ")" : "") : p.state; (about[p.name] = about[p.name] || new Set()).add(w); } };
+  log("    before: " + body()); let hit = false, low = P.hp;
+  P._walkHold = true; await walk(60, 0, (s) => { see(); if (s.pack && s.pack.state === "beat" && !hit) { hit = true; log("    they start on him: " + body()); } if (s.pack && s.pack.state === "take" && !P._nNoted) { P._nNoted = true; log("    down: " + body()); } low = Math.min(low, P.hp); return !s.pack; }); await W.settle(1.5);
+  log("    after: " + body() + ", hour " + C.cityHour().toFixed(1) + ", they have $" + k.men.reduce((a, p) => a + (p.cash || 0), 0) + ", " + k.men.map((p) => Math.round(Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z)) + " m off").join(" and "));
+  log("    people about: " + (Object.keys(about).length ? Object.entries(about).map(([n, w]) => n + " " + [...w].join(", ")).join("; ") : "nobody within 35 m"));
+  log("    said: " + JSON.stringify(said.slice(-5)) + "  cash " + g.cash + "  hp " + Math.round(P.hp) + "/" + P.maxHp + "  " + JSON.stringify(NS.state().count));
   ok(NS.state().count.beaten === 1 && g.cash === 0 && !P.dead, "he said nothing: beaten, robbed, and alive"); P._walkHold = false;
 }
 }
 if (play.includes("homeless")) {
 NS.reset(); NS.force(); { const v = (C.cityPeds || []).filter((p) => p.vagrant && !p.dead && !p._bumHunt).sort((a, b) => Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z) - Math.hypot(b.pos.x - P.pos.x, b.pos.z - P.pos.z))[0]; if (v) { let b = null; for (let i = 0; i < 16; i++) { const x = v.pos.x + Math.sin(i * 0.39) * 11, z = v.pos.z + Math.cos(i * 0.39) * 11, y = A.groundHeightAt(x, z); if (C.alleyGapAt(x, z).inside || C.wallBetween(x, z, v.pos.x, v.pos.z, y + 1.4)) continue; b = { x, y, z }; break; } if (b) P.pos.set(b.x, b.y + 0.05, b.z); } } g.cash = 0; P.hp = P.maxHp;
 const b = await walk(120, 0.6, (s) => s.beggar && s.beggar.said);
-console.log("  " + (b ? "a homeless man came over: " + said[said.length - 1] : "no homeless man near enough to come over"));
+log("  " + (b ? "a homeless man came over: " + said[said.length - 1] : "no homeless man near enough to come over"));
 const corner = (C.cityPeds || []).filter((m) => m._nightCorner).length;
-console.log("  on corners " + corner + ", officers wanted on foot " + C.CITY.ambientCops + ", tired " + Math.round(g.tired));
+log("  on corners " + corner + ", officers wanted on foot " + C.CITY.ambientCops + ", tired " + Math.round(g.tired));
 }
 if (play.includes("bench")) {          // a night on a bench there, five times
 let robbed = 0; for (let i = 0; i < 5; i++) { NS.reset(); g.cash = 800; g.tired = 80; C.dayPhase(((23 - 6) / 24)); NS.rough("bench"); await W.settle(2); if (g.cash < 800 || NS.pack()) robbed++; }
 ok(robbed >= 3, robbed + " of 5 nights on a bench there cost him something");
-if (NS.pack()) { const k = NS.pack(); console.log("    woken by " + k.men.map((p) => p.name + " (" + p.archetype + ") " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m").join("; ")); }
+if (NS.pack()) { const k = NS.pack(); log("    woken by " + k.men.map((p) => p.name + " (" + p.archetype + ") " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m").join("; ")); }
 }
-const all = [...new Set(W.errors.map((e) => String(e.where)))]; console.log("  errors in the whole page: " + W.errors.length + (all.length ? " (" + all.slice(0, 8).join(", ") + ")" : ""));
+const all = [...new Set(W.errors.map((e) => String(e).split("\n")[0].slice(0, 120)))]; log("  errors in the whole page: " + W.errors.length + (all.length ? ": " + all.slice(0, 6).join(" | ") : ""));
 const E = errs(); ok(!E.length, "nothing threw" + (E.length ? ":\n        " + E.slice(0, 6).join("\n        ") : ""));
-console.log(fails ? "FAIL " + fails : "ALL PASS"); process.exit(fails ? 1 : 0);
+log(fails ? "FAIL " + fails : "ALL PASS"); process.exit(fails ? 1 : 0);

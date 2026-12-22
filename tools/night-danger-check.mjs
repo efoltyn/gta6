@@ -51,7 +51,7 @@ export function street(o) {
     cityIsChild: (p) => !!p.child, isProtectedActor: (p) => !!p.child,
     hmFade: (cb) => { S.faded++; cb(); }, cityExitVehicle: () => { P.driving = false; P._vehicle = null; },
     vitals: { state: () => (P.dead ? "dead" : S.vit), ko: () => { S.vit = "ko"; S.koT = 4; }, fall: () => { S.lame = 1; }, lame: () => (S.lame ? 0.8 : 1), cuffable: () => S.vit !== "ok", nudgeUp() {} },
-    cityOwnsLot: () => false, economyMode: () => true,
+    cityOwnsLot: () => false, cityPanicAt: () => S.panic || 0, economyMode: () => true,
   };
   CBZ.city = { playerActor: P, note: (t) => { S.note = t; }, big() {}, addCash: (v) => { CBZ.game.cash = Math.max(0, CBZ.game.cash + v); }, arena: { lots: [], shopLots: [], groundHeightAt: () => 0, districtAt: () => ({ kind: o.district || "projects" }), clampToCity() {} } };
   const win = { CBZ, console, Math, Date, performance: { now: () => S.now * 1000 }, setTimeout: (f) => f(), addEventListener() {} };
@@ -88,7 +88,7 @@ export function street(o) {
         else if (p.state === "idle" || p.state === "sit") v = 0;
         if (p._boardRun && v > 0) v = Math.max(v, p.baseSpeed * 1.9);
         const dx = p.target.x - p.pos.x, dz = p.target.z - p.pos.z, d = Math.hypot(dx, dz);
-        if (p.rage && d < 1.2) { p._sw = (p._sw || 0) - dt; if (p._sw <= 0) { p._sw = 0.9; S.blows = (S.blows || 0) + 1; if (S.vit === "ok" && S.blows % 7 === 0) { S.vit = "ko"; S.koT = 3; } else if (S.vit !== "ok") S.kicked = (S.kicked || 0) + 1; } continue; }
+        if (p.rage && d < 1.2) { p._sw = (p._sw || 0) - dt; if (p._sw <= 0) { p._sw = 0.9; S.blows = (S.blows || 0) + 1; if (S.vit === "ok") P.hp = Math.max(1, P.hp - 9); else S.kicked = (S.kicked || 0) + 1; } continue; }
         if (d > 0.15 && v > 0) { const m = Math.min(d, v * dt); p.pos.x += dx / d * m; p.pos.z += dz / d * m; p.speed = v; } else p.speed = 0;
       }
       for (const u of upd) u.f(dt);
@@ -156,6 +156,8 @@ sec("what gets rid of them");
   ok(met >= 3, "running everywhere does not keep you out of it: they step out in front (" + met + " nights of 6)");
   ok(kept >= robbed, "...but keep running and most of the time you keep your money (" + kept + " of " + met + ")"); }
 { const T = street({ hour: 13 }); T.crowd(24); T.walk = { x: 0.3, z: 0 }; T.run(90); ok(!T.pack(), "at one in the afternoon: nobody"); }
+{ const T = to("scene"); T.walk = { x: 0, z: 0 }; T.S.panic = 1.4; T.run(1); ok(!T.S.blows && (!T.pack() || /scatter|done/.test(T.pack().state)), "somebody lets off a gun up the street: gone"); }
+{ const T = to("scene"); T.walk = { x: 0, z: 0 }; T.run(40, () => T.pack() && T.pack().state === "beat" && T.S.blows > 2); const k = T.pack(); for (const p of k.men) p.rage = null; T.run(2, () => { for (const p of k.men) if (p.pos) p.state = "flee"; return false; }); ok(!T.pack() || /scatter|done/.test(T.pack().state), "a stranger with a rifle joins in and they run: it is over, and he still has his money ($" + T.CBZ.game.cash + ")"); }
 { const T = to("scene"); T.walk = { x: 0, z: 0 }; T.CBZ.cityCops.push({ pos: T.vec(T.P.pos.x + 15, 0), dead: false, kind: "cop", group: { position: T.vec(0, 0) } }); T.run(2); ok(!T.S.blows && (!T.pack() || /scatter|done/.test(T.pack().state)), "an officer walks in on it: gone, and your money with you ($" + T.CBZ.game.cash + ")"); }
 { const T = to("follow"); const k = T.pack(), men = k.men.slice(); T.S.hour = 8; T.run(14); ok(!T.pack() && men.every((p) => !p.controlled && !p._nightJob), "daylight sends them home"); }
 
