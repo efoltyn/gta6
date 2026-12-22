@@ -65,7 +65,7 @@
   }
 
   // ---- what falls by itself, and who hangs under a parachute ----------------------------
-  const BITS = [], MEN = [];
+  const BITS = [], MEN = [], LAST = [];
   function down(j, how, dir) {
     const D = j.fallen = { how: how, t: 0, wing: 0, vx: dir.x * j.speed, vy: dir.y * j.speed, vz: dir.z * j.speed, roll: 0, burst: -1 }, agl = j.pos.y - groundAt(j.pos.x, j.pos.z);
     if (rnd() < (how === "missile" ? 0.65 : 0.5)) {
@@ -74,10 +74,10 @@
     }
     if (!D.wing && rnd() < 0.45) D.burst = 1.6 + rnd() * 2.6;                              // it burns through before it is down
     if (CBZ.sfx) { const P = CBZ.player, d = P && P.pos ? Math.hypot(P.pos.x - j.pos.x, P.pos.y - j.pos.y, P.pos.z - j.pos.z) : 0; CBZ.sfx("explosion", { dist: d, ghost: true }); }
-    const p = j.pilot; D.out = p && !p.dead && agl > 75 && rnd() < (how === "missile" ? 0.55 : 0.8) ? 0.45 + rnd() * 0.9 : -1;
+    const p = j.pilot; LAST.unshift({ who: p && p.name, agl: Math.round(agl), how: how, out: null, fell: D }); LAST.length = Math.min(LAST.length, 4); D.out = p && !p.dead && agl > 75 && rnd() < (how === "missile" ? 0.55 : 0.8) ? 0.45 + rnd() * 0.9 : -1;
   }
   function eject(j) {
-    const p = j.pilot, R = root(); if (!p || p.dead || !p.group || !R) return false; const D = j.fallen, u = j.group.userData || {};
+    const p = j.pilot, R = root(), L = LAST.find(function (q) { return q.fell === j.fallen; }); if (!p || p.dead || !p.group || !R) { if (L) L.out = !p ? "nobody in it" : p.dead ? "dead" : "no body"; return false; } if (L) L.out = "out"; const D = j.fallen, u = j.group.userData || {};
     if (CBZ.cityUnseat) safe(function () { CBZ.cityUnseat(p, { state: "walk", keepPose: true }); });
     j.pilot = null; if (j.crew) j.crew = j.crew.filter(function (c) { return c && c.actor !== p; });
     if (u.pilot) u.pilot.visible = false; if (u.canopy) u.canopy.visible = false;                                        // (the figure in the seat; the glass went first)
@@ -106,6 +106,7 @@
     for (let i = MEN.length - 1; i >= 0; i--) {
       const m = MEN[i], p = m.p; m.t += dt;
       if (m.landed) { if ((m.landed -= dt) <= 0) { if (m.c && m.c.parent) m.c.parent.remove(m.c); MEN.splice(i, 1); } else if (m.c) { const s = Math.max(0.05, Math.min(1, m.landed / 6)); m.c.scale.set(1, 0.12 * s + 0.02, 1); } continue; }
+      if (p.group && !p.group.parent && !p.dead && root()) root().add(p.group);      // (somebody took him out of the picture: he is still up there)
       if (!p.group || !p.group.parent) { if (m.c && m.c.parent) m.c.parent.remove(m.c); MEN.splice(i, 1); continue; }
       const w = CBZ.weatherWind ? safe(function () { return CBZ.weatherWind(); }, null) : null, wx = w && isFinite(w.x) ? w.x : 1.6, wz = w && isFinite(w.z) ? w.z : 0.8;
       if (m.t < 1.3) { const k = Math.exp(-1.1 * dt); m.vx *= k; m.vz *= k; m.vy -= 9.8 * dt; }
@@ -125,5 +126,5 @@
     }
   }
   if (CBZ.onUpdate) CBZ.onUpdate(33.8, function (dt) { if (BITS.length || MEN.length) tick(dt || 0); });
-  CBZ.airWound = { smoke: smoke, down: down, fall: fall, cutWing: cutWing, eject: eject, tick: tick, clear: function (j) { if (j && j.wd) close(j.wd); if (j && j.fallen) close(j.fallen); }, live: function () { return { bits: BITS.length, men: MEN.map(function (m) { return { name: m.p.name, x: m.x, y: m.y, z: m.z, open: +m.open.toFixed(2), landed: !!m.landed }; }) }; } };
+  CBZ.airWound = { smoke: smoke, down: down, fall: fall, cutWing: cutWing, eject: eject, tick: tick, clear: function (j) { if (j && j.wd) close(j.wd); if (j && j.fallen) close(j.fallen); }, live: function () { return { last: LAST.map(function (q) { return { who: q.who, agl: q.agl, how: q.how, out: q.out, fell: +q.fell.t.toFixed(1) }; }), bits: BITS.length, men: MEN.map(function (m) { return { name: m.p.name, x: m.x, y: m.y, z: m.z, open: +m.open.toFixed(2), landed: !!m.landed }; }) }; } };
 })();

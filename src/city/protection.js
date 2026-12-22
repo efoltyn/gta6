@@ -1533,8 +1533,8 @@
   }
   function gateThreatFor(actor) {
     if (!actor || (actor._subornT || 0) > 0) return null;
-    if (MS.gateHostile && !MS.gateHostile.dead && hyp(MS.gateHostile.pos.x, MS.gateHostile.pos.z, actor.pos.x, actor.pos.z) < 50) return MS.gateHostile;
-    if (PRES.hostile && PRES.threat && !PRES.threat.dead && hyp(PRES.threat.pos.x, PRES.threat.pos.z, actor.pos.x, actor.pos.z) < 50) return PRES.threat;
+    if (MS.gateHostile && !MS.gateHostile.dead && gunsFree(MS.gateHostile) && hyp(MS.gateHostile.pos.x, MS.gateHostile.pos.z, actor.pos.x, actor.pos.z) < 50) return MS.gateHostile;
+    if (PRES.hostile && PRES.threat && !PRES.threat.dead && !(PRES.threat === MS.gateHostile && !gunsFree(PRES.threat)) && hyp(PRES.threat.pos.x, PRES.threat.pos.z, actor.pos.x, actor.pos.z) < 50) return PRES.threat;
     let best = null, bd = 42;
     for (let i = 0; i < MS.hostiles.length; i++) {
       const h = MS.hostiles[i]; if (!h || h.dead) continue;
@@ -1608,10 +1608,57 @@
     return true;
   }
 
+  /* THE MAN WITH NOTHING IN HIS HANDS IS RUN DOWN, NOT SHOT DOWN. Told to stop and
+     going on, he walked seventy metres into the President's garden (r36): three men
+     had him for an enemy and stood at the gate, out of range, and only the roof fired.
+     Now up to three of them go after him, faster than he runs, and the first who
+     reaches him throws himself at him: the officer's own tackle (it can miss, and you
+     can break loose) and then the cuffs. While they are after him nobody shoots. The
+     guns are for a man who draws, for HOUSE_M metres from the gate, where the house
+     begins, and for when nobody is left to run. */
+  const CATCH = 3, CATCH_V = 6.0, HOUSE_M = 85;      // men, m/s (you run 5), m
+  function bare(h) { return !!h && isPlayerBody(h) && !h.dead && !drawn(h) && !(CBZ.player && (CBZ.player.driving || CBZ.player._vehicle)); }
+  function depthOf(h) { const G = MS.sec && MS.sec.gate; return G && h && h.pos ? G.lineZ - h.pos.z : 0; }
+  // whom they are after: an enemy, or somebody who was called to stop, heard it, and keeps going
+  function runaway() { if (MS.gateHostile) return MS.gateHostile; const ch = MS.challenge; return ch && ch.order && ch.heard && !ch.hostile && ch.orderT > -0.4 && ch.v > 1.2 && !ch.out ? ch.who : null; }
+  function catchers() { let n = 0; if (MS.gateHostile && bare(MS.gateHostile)) for (let i = 0; i < MS.units.length; i++) if (MS.units[i].after) n++; return n; }
+  // may a gun answer him? (the roof, the posts)
+  function gunsFree(h) { return !bare(h) || depthOf(h) > HOUSE_M || !catchers(); }
+  function pickCatchers() {
+    const h = runaway(), L = []; if (!h || !bare(h)) { for (let i = 0; i < MS.units.length; i++) MS.units[i].after = false; return; }
+    for (let i = 0; i < MS.units.length; i++) { const u = MS.units[i], q = u.ped; const ok = (u.role === "gate" || u.role === "patrol") && q && !fallen(q) && !((q._subornT || 0) > 0) && !q._order; if (!ok) { u.after = false; continue; } const d = hyp(q.pos.x, q.pos.z, h.pos.x, h.pos.z) * (u.after ? 0.6 : 1); if (d < 110) L.push({ u: u, d: d }); else u.after = false; }
+    L.sort(function (a, c) { return a.d - c.d; }); for (let i = 0; i < L.length; i++) L[i].u.after = i < CATCH;
+  }
+  // true while he is after him
+  function chase(u, dt) {
+    if (!u.after) return false; const q = u.ped, h = runaway(); if (!h || !bare(h)) { u.after = false; return false; }
+    if (q._seizing) { if (MS.gripT > 0) return true; q._seizing = null; }      // (he has hold of him: the tackle moves them both)
+    if (q.ko > 0 || (u.downT = (u.downT || 0) - dt) > 0) { release(q); return true; }
+    stopTravel(q); disengage(q); if (q._post) q._post.seen = null; q.mem = null;
+    const d = hyp(q.pos.x, q.pos.z, h.pos.x, h.pos.z), hw = MS.gateHostile ? (MS.gatePace && MS.gatePace.who === h ? MS.gatePace : null) : MS.challenge, k = hw && hw.vx != null ? Math.min(4, d / CATCH_V) : 0;      // (where he will be, not where he is)
+    if (d < 2.2 && CBZ.verbs && CBZ.verbs.tackle && !MS.gripT) {
+      let S = null; try {
+        S = CBZ.verbs.tackle(q, playerActor(), { far: true, onEnd: function (r) {
+          q._seizing = null; MS.gripT = 0; const o = r && r.result && r.result.outcome;
+          if (o === "open" || o === "wall") {
+            if (CBZ.arrest && CBZ.arrest.subdue) CBZ.arrest.subdue(2.2, "pinned"); let took = false;
+            if (CBZ.cityArrestTake) { try { took = !!CBZ.cityArrestTake(q, { pinned: true, violent: true }); } catch (e) {} }
+            if (!took && CBZ.cityBust) { try { CBZ.cityBust({ cop: q, peaceful: false, _tackled: true }); } catch (e) {} }
+            letGo(h, MS.sec.gate, true);
+          } else u.downT = 1.4;                               // he dived and got grass
+        } });
+      } catch (e) { S = null; }
+      if (S) { q._seizing = S; MS.gripT = 6; release(q); return true; }
+      u.downT = 0.6;
+    }
+    q.state = "walk"; order(q, h.pos.x + (k ? hw.vx * k : 0), h.pos.z + (k ? hw.vz * k : 0), CATCH_V, null, false, 0, 0, 0.4); return true;
+  }
+
   // ---- per-frame: the gate officers, the wall walk, the roof ----
   function driveGateUnit(u, dt) {
     const q = u.ped;
     if ((q._subornT || 0) > 0) { stopTravel(q); release(q); q.state = "idle"; q.speed = 0; disengage(q); return; }
+    if (chase(u, dt)) return;
     if (walkToPost(u, dt)) return;
     const ch = MS.challenge;
     if (ch && ch.who && !ch.who.dead && !ch.hostile) {
@@ -1635,6 +1682,7 @@
   function drivePatrolUnit(u, dt) {
     const q = u.ped, w = MS.sec.walk;
     if ((q._subornT || 0) > 0) { stopTravel(q); release(q); q.state = "idle"; q.speed = 0; disengage(q); return; }
+    if (chase(u, dt)) return;
     if (walkToPost(u, dt)) return;
     const t = gateThreatFor(q);
     if (t && hyp(t.pos.x, t.pos.z, q.pos.x, q.pos.z) < 35) { engage(q, t); return; }
@@ -1679,7 +1727,7 @@
       const d = hyp(P.pos.x, P.pos.z, sx, sz);
       if (d < SNIPER_RANGE) {
         let why = 0;
-        if (MS.gateHostile === pa || (PRES.hostile && PRES.threat === pa)) why = 2;
+        if ((MS.gateHostile === pa || (PRES.hostile && PRES.threat === pa)) && !(MS.gateHostile === pa && !gunsFree(pa))) why = 2;
         else if (body && playerAimsAt(body)) why = 2;
         else if (playerLongGunOut() && CBZ.isAimingWeapon && CBZ.isAimingWeapon()) why = 1;
         if (why) { best = pa; bd = d; fast = why; }
@@ -1864,12 +1912,12 @@
     raise(PRES, 1, armed ? "armed at the gate" : "gate breach", p.pos.x, p.pos.z, p, false);
   }
   const ORDER_T = 4;                       // s to do as you are told
-  function letGo(w, G) {
+  function letGo(w, G, taken) {
     // (still inside: nobody fires any more, and he is under the order again, not free to stroll on)
-    const inside = w && w.pos && !w.dead && w.pos.z < G.lineZ + 2.5;
+    const inside = !taken && w && w.pos && !w.dead && w.pos.z < G.lineZ + 2.5; for (let i = 0; i < MS.units.length; i++) MS.units[i].after = false;
     MS.gateHostile = null; MS.gateStillT = 0; MS.challenge = inside ? { who: w, t: 3, armed: false, warned: 2, hostile: false, order: true, heard: true, orderT: 0, v: 0 } : null; G.setLamp(inside ? "alarm" : "idle"); if (PRES.threat === w) standDown("president");
     for (let i = 0; i < MS.units.length; i++) { const q = MS.units[i].ped; if (q && !q.dead && q.rage === w) disengage(q); if (q && q.mem === w) q.mem = null; if (q && q._post && q._post.seen === w) q._post.seen = null; }
-    gateSay(G, inside ? "Hold your fire! You, do not move!" : "Hold your fire! Hold your fire!", true, w);
+    gateSay(G, taken ? "I have him! I have him!" : inside ? "Hold your fire! You, do not move!" : "Hold your fire! Hold your fire!", true, w);
   }
   function tickGate(dtScan, playerIsPres) {
     const G = MS.sec.gate;
@@ -1909,7 +1957,8 @@
        settler was shot dead twelve metres OUTSIDE the gate. Now he is told to stop and get
        down, and has ORDER_T for it. Whoever stands still, puts his hands up or walks back
        out is not shot at by anybody. Whoever draws, aims or goes on in is. */
-    const pace = function (ch, w) { const v = ch.px == null || !(dtScan > 0) ? 0 : hyp(w.pos.x, w.pos.z, ch.px, ch.pz) / dtScan, out = ch.pz != null && w.pos.z > ch.pz; ch.px = w.pos.x; ch.pz = w.pos.z; ch.v = ch.v == null ? v : ch.v + (v - ch.v) * 0.5; ch.out = out; };
+    if (MS.gripT > 0) MS.gripT = Math.max(0, MS.gripT - dtScan); pickCatchers();
+    const pace = function (ch, w) { if (ch.px != null && dtScan > 0) { ch.vx = (w.pos.x - ch.px) / dtScan; ch.vz = (w.pos.z - ch.pz) / dtScan; } const v = ch.px == null || !(dtScan > 0) ? 0 : hyp(w.pos.x, w.pos.z, ch.px, ch.pz) / dtScan, out = ch.pz != null && w.pos.z > ch.pz; ch.px = w.pos.x; ch.pz = w.pos.z; ch.v = ch.v == null ? v : ch.v + (v - ch.v) * 0.5; ch.out = out; };
     const obeys = function (ch, w) { return !drawn(w) && ((CBZ.wayOut && CBZ.wayOut.holding && CBZ.wayOut.holding()) || ch.v < 0.5 || ch.out); };
     // -- the challenge resolves
     const ch = MS.challenge;
@@ -3624,7 +3673,7 @@
     return {
       gate: G ? { arch: { x: G.arch.x, y: 0, z: G.arch.z }, barrier: { x: G.barrier.x, z: G.barrier.z }, open: G.open(), lamp: G.lamp } : null,
       snipers: snipers, agents: agents,
-      posts: MS.units.map(function (u) { return { id: u.id, role: u.role, x: u.x, y: u.y, z: u.z, ped: u.ped || null, lost: u.lost }; }),
+      posts: MS.units.map(function (u) { return { id: u.id, role: u.role, x: u.x, y: u.y, z: u.z, ped: u.ped || null, lost: u.lost, after: !!u.after }; }),
       posture: PRES.posture, lockdown: MS.lock,
     };
   }
