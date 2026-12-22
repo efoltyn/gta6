@@ -111,37 +111,51 @@ function beastDeathPhysics(m, imp) {
    Same shape as beastDeathPhysics: the killing round decides which way the
    body goes over, the solver is asked first, and the canned topple is what
    is left when it declines (budget full, too far, no rig). */
+/* where a round went in, over his feet, by posture (m), and how far ahead of
+   his origin that part of a prone man is */
+const DIE_Y = {
+  stand: { head: 1.66, torso: 1.28, gut: 0.95, armL: 1.25, armR: 1.25, legL: 0.45, legR: 0.45 },
+  crouch: { head: 1.10, torso: 0.80, gut: 0.50, armL: 0.80, armR: 0.80, legL: 0.25, legR: 0.25 },
+  prone: { head: 0.28, torso: 0.18, gut: 0.15, armL: 0.14, armR: 0.14, legL: 0.12, legR: 0.12 },
+};
+const DIE_FWD = { head: 0.85, torso: 0.5, gut: 0.1, armL: 0.8, armR: 0.8, legL: -0.5, legR: -0.5 };
 function manDeathPhysics(m, imp) {
   if (DEATH_OLD || !m.group || !m.char) { m.dieT = 0.0001; return "topple"; }
   if (HOST.water && floatCorpse(m)) return "float";
   let dx = 0, dz = 0;
   const by = imp && imp.by;
   if (imp && (imp.dvx || imp.dvz)) { dx = imp.dvx; dz = imp.dvz; }
+  else if (imp && (imp.dirX || imp.dirZ)) { dx = imp.dirX; dz = imp.dirZ; }
   else if (by && by.pos) { dx = m.pos.x - by.pos.x; dz = m.pos.z - by.pos.z; }
   else if (imp && imp.fromX != null) { dx = m.pos.x - imp.fromX; dz = m.pos.z - imp.fromZ; }
   const dl = Math.hypot(dx, dz);
   if (dl > 0.01) { dx /= dl; dz /= dl; }
   else { const a = lcg() * Math.PI * 2; dx = Math.cos(a); dz = Math.sin(a); }
   _kdir.x = dx; _kdir.y = 0; _kdir.z = dz;
-  // the entry point: chest height on the shooter's side, so the solver's
-  // topple bias throws the high mass over AWAY from the gun.
-  _kpt.x = m.pos.x - dx * 0.28;
-  _kpt.y = m.pos.y + 1.28;
-  _kpt.z = m.pos.z - dz * 0.28;
-  /* HOW HARD. The solver's band is the human one it was tuned on: ~6 a
-     pistol, ~14 a shotgun, 20+ a blast. A punch is not a bullet and must not
-     throw a body across the street, which is exactly the read the survival
-     brawl's own "land on real fist contact" wave was about. */
+  // THE ENTRY POINT is where the round took him, in the posture he was in (it
+  // used to be chest height on a standing man, for a man lying flat as well)
+  const lying = m.downed || (imp && imp.lying) || m.stance === "prone";
+  const zone = (imp && imp.zone) || m.lastZone || "torso";
+  const Y = DIE_Y[lying ? "prone" : m.stance === "crouch" ? "crouch" : "stand"];
+  const fw = lying ? (DIE_FWD[zone] || 0) : 0, back = lying ? 0.1 : 0.2;
+  _kpt.x = m.pos.x + Math.sin(m.yaw) * fw - dx * back;
+  _kpt.y = m.pos.y + (Y[zone] || Y.torso);
+  _kpt.z = m.pos.z + Math.cos(m.yaw) * fw - dz * back;
+  /* HOW HARD. The solver's scale is ~0.12 m/s of the whole body a unit, and
+     14 and over is a launch. A bullet does not move a man: an M4 round carries
+     4 N s and he weighs 80 kg, so what a rifle does to a body is let go of it.
+     It gets the push that reads as a hit (5 a pistol, 8 a rifle, 10 a machine
+     gun), never the launch; only a shotgun inside six metres shoves him back.
+     A blast, a hull, a charging animal throw by the speed they gave him. */
   const cause = imp && imp.cause;
   const w = (by && by.wid) ? CBZ.weaponById(by.wid) : null;
   let energy = 7;
-  if (cause === "bomb") energy = 22;
+  if (cause === "wounds" || (imp && imp.core && !by && !(imp.J > 0))) energy = 1.5;      // he bled out: he sags
   else if (by && by.beast) energy = 9;                    // teeth: a maul, not a round
   else if (by && by.fists) energy = 4;                    // a fist drops you where you stand
-  else if (w) energy = w.pellets ? 15 : Math.max(5, Math.min(13, (w.damage || 20) * 0.35));
-  // momentum, when the blow had any: the solver gives ~0.12 m/s per unit
-  // (city/ragdoll.js kick), so a man a tank or a blast left at 9 m/s is
-  // thrown at 9 m/s and not at a pistol's 0.5
+  else if (w && w.pellets) energy = by.pos && Math.hypot(m.pos.x - by.pos.x, m.pos.z - by.pos.z) < 6 ? 15 : 8;
+  else if (w) energy = Math.max(5, Math.min(10, (w.damage || 20) * 0.3));
+  if (lying) energy = Math.min(energy, 3);                // on the ground already: he goes slack
   const dv = deathDv(m, imp);
   if (dv > 1) energy = Math.max(energy, Math.min(34, dv / 0.12));
   if (CBZ.cityRagdoll) {
@@ -149,11 +163,23 @@ function manDeathPhysics(m, imp) {
       if (CBZ.cityRagdoll(m, _kpt, _kdir, energy)) {
         m.ragdoll = true; m.dieT = 0;      // the solver owns the transform now
         deadSolving++;
+        // the run he died in goes into the fall with him
+        const vx = imp && imp.vx != null ? imp.vx : m._vx || 0, vz = imp && imp.vz != null ? imp.vz : m._vz || 0;
+        if (CBZ.ragdollVelocity && !lying && Math.hypot(vx, vz) > 0.8 && !(m._mv || m.vel)) CBZ.ragdollVelocity(m, vx, 0, vz);
         manDeathGore(m, _kdir, energy);
         return "ragdoll";
       }
     } catch (e) {}
   }
+  /* NO SOLVER FOR HIM (too far for one): the fall every person in the game has
+     (systems/bodyfall.js: the knees go, the hips drop, he goes over the way he
+     was hit), not a plank on a hinge. stepMan ticks it. */
+  if (CBZ.bodyFall && CBZ.bodyFall.start && !lying) {
+    let R = null;
+    try { R = CBZ.bodyFall.start(m, { dirX: dx, dirZ: dz, force: energy, vx: (imp && imp.vx) || m._vx || 0, vz: (imp && imp.vz) || m._vz || 0, dead: true, hold: true, zone: zone, cause: cause }); } catch (e) { R = null; }
+    if (R) { m.bodyfall = true; m.dieT = 0; manDeathGore(m, _kdir, energy); return "fall"; }
+  }
+  if (lying) { m.dieT = 0; manDeathGore(m, _kdir, energy); return "still"; }      // he dies as he lies
   m.dieT = 0.0001;
   manDeathGore(m, _kdir, energy);
   return "topple";
