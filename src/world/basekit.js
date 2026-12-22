@@ -613,6 +613,7 @@
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(P, 3)); geo.setAttribute("normal", new THREE.BufferAttribute(N, 3)); geo.setAttribute("color", new THREE.BufferAttribute(K, 3)); geo.computeBoundingSphere(); geo.computeBoundingBox();
     MATS._fused = MATS._fused || new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }); const mesh = new THREE.Mesh(geo, MATS._fused); mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; mesh.userData.dynamic = true; parent.add(mesh); return mesh;
   };
+  CBZ.baseKit.fusedMat = function () { return MATS._fused || (MATS._fused = new (T().MeshLambertMaterial)({ color: 0xffffff, vertexColors: true })); };
   CBZ.baseKit.Batch = Batch;
 
   /* ---- shapes ---- */
@@ -1065,10 +1066,10 @@
   /* EARTH-COVERED MAGAZINE: a grassed mound over a concrete room, a headwall, two
      steel leaves on hinges. (It was a solid block with doors painted on.) The room
      is 7.2 m wide and 13 m deep, dark, and what is in it is city/basestores.js's. */
-  const MAG = { half: 3.6, back: -5.5, front: 7.5, h: 3.4, door: 2.55, doorH: 3.2 };
+  const MAG = { half: 3.6, back: -5.5, front: 7.5, h: 3.4, door: 2.55, doorH: 3.2, lane: 1.0, stack: 5.8 };
   function igloo(K, host, b) {
     const THREE = T(), y = host.y || 0, w = b.w, d = b.d, hw = w / 2, face = d / 2 - 0.5, L = MAG.front - MAG.back, zc = (MAG.front + MAG.back) / 2;
-    const earth = cm(0x56603a), conc = cm(0xa3a097), steel = cm(0x4a5048), dark = cm(0x6b6963);
+    const earth = cm(0x56603a), conc = cm(0xa3a097), steel = cm(0x4a5048), dark = cm(0x57554f);
     const g = new THREE.Group(); g.name = "fort-igloo"; g.position.set(b.x, y, b.z);
     const B = new Batch(), md = MAG.front + d / 2;
     B.add(vaultGeo(w, 5.2, md, 18, true), earth, 0, 0, MAG.front - md / 2);
@@ -1094,6 +1095,8 @@
     const S = [], z0 = b.z - d / 2, side = hw - MAG.half;
     [-1, 1].forEach(function (s) { S.push(host.solid(b.x + s * (MAG.half + side / 2), b.z + (MAG.front - d / 2) / 2, side, md, 0, 4.3, "igloo")); S.push(host.solid(b.x + s * (MAG.door + (hw + 1 - MAG.door) / 2), b.z + d / 2 - 1, hw + 1 - MAG.door, 1, 0, 5.2, "igloo")); });
     S.push(host.solid(b.x, z0 + (d / 2 + MAG.back) / 2, MAG.half * 2, d / 2 + MAG.back, 0, 4.6, "igloo"), host.solid(b.x, b.z + zc, MAG.half * 2, L, MAG.h, 4.8, "igloo"), host.solid(b.x, b.z + d / 2 - 1, MAG.door * 2, 1, MAG.doorH, 5.2, "igloo"));
+    // it is full: stacks along both sides to the roof, a lane two metres wide between them (what stands there is city/basestores.js's)
+    [-1, 1].forEach(function (s) { S.push(host.solid(b.x + s * (MAG.lane + MAG.half) / 2, b.z + (MAG.back + MAG.stack) / 2, MAG.half - MAG.lane, MAG.stack - MAG.back, 0, 3.1, "stacks")); });
     const door = host.solid(b.x, b.z + d / 2 - 0.42, MAG.door * 2, 0.24, 0, MAG.doorH, "igloo door");
     if (host.stores) host.stores({ kind: "igloo", id: b.id, group: g, shell: shell, x: b.x, z: b.z, w: w, d: d, leaves: leaves, door: door, solids: S, room: MAG, face: face });
     return g;

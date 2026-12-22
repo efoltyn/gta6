@@ -36,7 +36,11 @@
   // which crate stands on which pallet: five along each wall, four crates a pallet
   const KEEP = [["carbine", "carbine", "carbine", "smg", "smg", "carbine", "carbine", "sidearm", "sidearm", "smg"], ["glauncher", "glauncher", "glauncher", "bazooka", "bazooka", "glauncher", "glauncher", "bazooka", "bazooka", "bazooka"], null];
   const LOAD = ["carbine", "carbine", "carbine", "carbine", "smg", "smg", "glauncher", "glauncher", "bazooka", "bazooka"];      // what the lorry brings
-  const spot = function (p) { return { x: p < 5 ? -2.7 : 2.7, z: -4.3 + (p % 5) * 2.35 }; };
+  /* FULL TO THE ROOF: two stacks deep along each wall, eight stacks long, three pallets
+     high, and a lane between. Ten of the front ones are being worked: one pallet high, with
+     loose crates on it (those are the ones to take). */
+  const COLS = 8, HIGH = 1.04, zOf = function (c) { return -4.75 + c * 1.4; }, OPEN = [1, 3, 4, 6, 7];
+  const spot = function (p) { return { x: p < 5 ? -1.5 : 1.5, z: zOf(OPEN[p % 5]), y: HIGH }; };
 
   /* DOES A BUNKER HOLD? q: the blast in its own metres (0,0 its middle, +z its door),
      size = radius x power of the blast. True: it holds. */
@@ -69,11 +73,12 @@
 
   // ---- the parts the kit handed over (island_military.js host.stores) ------
   function take(parts) {
-    S.parts = parts; S.bunk = []; S.tanks = null; S.lorries = S.lorries.filter(function (c) { return c && !c.dead && c.group && c.group.parent; }); const L = CBZ.fuelTanks || (CBZ.fuelTanks = []); for (let i = L.length - 1; i >= 0; i--) if (L[i]._fort) L.splice(i, 1);
+    S.bunk.forEach(function (k) { if (k.dark && CBZ.nightSight && CBZ.nightSight.noRoom) CBZ.nightSight.noRoom(k.dark); }); S.parts = parts; S.bunk = []; S.tanks = null; S.lorries = S.lorries.filter(function (c) { return c && !c.dead && c.group && c.group.parent; }); const L = CBZ.fuelTanks || (CBZ.fuelTanks = []); for (let i = L.length - 1; i >= 0; i--) if (L[i]._fort) L.splice(i, 1);
     renew(); const b = book();
     parts.forEach(function (o) {
       if (o.kind === "igloo") {
         const i = S.bunk.length, k = { i: i, o: o, x: o.cx + o.x, z: o.cz + o.z, a: 0, open: false, tok: null }; S.bunk.push(k);
+        if (CBZ.nightSight && CBZ.nightSight.room) { const R = o.room; k.dark = CBZ.nightSight.room({ dark: true, gone: false, x0: k.x - R.half, x1: k.x + R.half, z0: k.z + R.back, z1: k.z + R.front + 0.5, y0: -1, y1: R.h + 0.4 }); }
         L.push({ _fort: true, kind: "bunker", x: k.x, y: 0, z: k.z, r: 8, h: 5, hp: 1e9, scale: 2.3, leak: false, destroyed: false, holds: function (x, z, q) { return holds({ x: x - k.x, z: z - k.z, open: k.open }, ((q && q.radius) || 6) * ((q && q.power) || 1), o.face); }, blow: function (you) { goUp(k, you); } }); k.t = L[L.length - 1];
         if (b.bunk[i].gone) { k.t.destroyed = true; ruin(k, true); }
         if (b.bunk[i].open && !b.bunk[i].gone) { k.open = true; k.a = 1; leaves(k); }
@@ -123,7 +128,7 @@
   function pops(k, dt) { { const L = k && k.pops; if (!L) return; for (let n = L.length - 1; n >= 0; n--) if ((L[n].t -= dt) <= 0) { const q = L.splice(n, 1)[0]; if (CBZ.cityExplosion) { try { CBZ.cityExplosion(q.x, q.z, { radius: q.big ? 6 : 3.5, power: q.big ? 1 : 0.6, byPlayer: q.you, cause: "fuel explosion", dmgMul: 0.7 }); } catch (e) {} } } if (!L.length) k.pops = null; } }
   // THE RUIN: the bunker is gone, a crater is there, and pieces of it all round
   function ruin(k, on) {
-    const o = k.o, root = o.group && o.group.parent, TH = T(); if (!root) return; o.leaves.forEach(function (l) { l.visible = !on; }); o.shell.visible = !on;
+    const o = k.o, root = o.group && o.group.parent, TH = T(); if (!root) return; o.leaves.forEach(function (l) { l.visible = !on; }); o.shell.visible = !on; if (k.dark) k.dark.gone = on;
     o.solids.concat([o.door]).forEach(function (c) { if (!c) return; if (on) { if (CBZ.colliderRemove) CBZ.colliderRemove(c); } else if (CBZ.colliderAdd) CBZ.colliderAdd(c); }); k.free = on;
     if (k.crater) { k.crater.visible = on; } else if (on && CBZ.baseKit && CBZ.baseKit.Batch) {
       const B = new CBZ.baseKit.Batch(), soil = CBZ.cmat(0x3a3126), burnt = CBZ.cmat(0x17150f), conc = CBZ.cmat(0x7d7a72), steel = CBZ.cmat(0x33372f), H = function (i) { return ((i * 7919 + k.i * 977 + 31) % 101) / 101; };
@@ -147,14 +152,28 @@
       b.setMatrixAt(i * 3, m.compose(v.set(c.x, c.y + z[1] - 0.05, c.z), q, s.set(z[0] + 0.03, 0.05, z[2] + 0.03))); [-1, 1].forEach(function (e, j) { const o = v.set(e * z[0] * 0.36, 0, 0).applyAxisAngle(up, c.ry || 0); b.setMatrixAt(i * 3 + 1 + j, m.compose(o.set(c.x + o.x, c.y + z[1] / 2, c.z + o.z), q, s.set(0.06, z[1] - 0.02, z[2] + 0.025))); }); });
     a.count = list.length; b.count = list.length * 3; [a, b].forEach(function (x) { x.name = name; x.castShadow = x.receiveShadow = true; x.userData.dynamic = true; parent.add(x); }); return [a, b];
   }
+  // the stacks nobody works on: [{ id, back, at: [[x, y, z]] }]. Behind the front row only blocks (their faces are never seen)
+  function full3(i) {
+    const by = {}, out = []; for (let e = -1; e <= 1; e += 2) for (let c = 0; c < COLS; c++) for (let q = 0; q < 2; q++) { const open = q === 0 && OPEN.indexOf(c) >= 0, id = KEEP[i][(c + (e > 0 ? 5 : 0)) % 10]; for (let h = 0; h < (open ? 1 : 3); h++) { const key = id + q; (by[key] = by[key] || { id: id, back: q === 1, at: [] }).at.push([e * (q ? 2.75 : 1.5), h * HIGH, zOf(c)]); } }
+    for (const n in by) out.push(by[n]); return out;
+  }
+  const LOADS = {};
+  function load(id, back) {                          // one pallet with its twelve crates: 1.3 m along the wall, 0.9 deep, 1.02 high
+    const n = id + (back ? "b" : ""); if (LOADS[n]) return LOADS[n]; const B = new CBZ.baseKit.Batch(), d = def(id) || { tone: 0x4d5a34 }, wood = CBZ.cmat(0x8a6c45), body = CBZ.cmat(d.tone), rim = CBZ.cmat(0x2f3526), tag = CBZ.cmat(0xb9ad78);
+    [-0.32, 0, 0.32].forEach(function (x) { B.box(wood, x, 0.05, 0, 0.1, 0.1, 1.3); }); B.box(wood, 0, 0.12, 0, 0.9, 0.03, 1.28);
+    for (let y = 0; y < 3; y++) { if (back) { B.box(body, 0, 0.28 + y * 0.295, 0, 0.8, 0.27, 1.2); B.box(rim, 0, 0.405 + y * 0.295, 0, 0.82, 0.03, 1.22); continue; } for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2) { const o = ((y * 3 + a + b * 2 + 6) % 4) * 0.008; B.box(body, a * 0.205 + o, 0.28 + y * 0.295, b * 0.305 - o, 0.385, 0.265, 0.585); B.box(rim, a * 0.205 + o, 0.4 + y * 0.295, b * 0.305 - o, 0.4, 0.028, 0.6); B.box(tag, a * 0.4 + o, 0.27 + y * 0.295, b * 0.305 - o, 0.006, 0.07, 0.26); } }
+    return (LOADS[n] = B.fuse(new (T().Group)(), n).geometry);
+  }
   function stock(k) {
     if (k.t.destroyed || !k.o.group || !k.o.group.parent) return; empty(k); const TH = T(), o = k.o, g0 = new TH.Group(), left = book().bunk[k.i].left; g0.name = "fort-stock"; g0.userData.dynamic = true; g0.position.set(o.x, 0.04, o.z); o.group.parent.add(g0); const wood = CBZ.cmat(0x8a6c45);
     if (!PAL) { const B = new CBZ.baseKit.Batch(); [-0.32, 0, 0.32].forEach(function (z) { B.box(wood, 0, 0.05, z, 1.3, 0.1, 0.1); }); for (let i = 0; i < 6; i++) B.box(wood, -0.55 + i * 0.22, 0.12, 0, 0.15, 0.03, 0.9); PAL = B.flush(new TH.Group(), "p")[0].geometry; }
     if (KEEP[k.i]) {
-      const pal = new TH.InstancedMesh(PAL, wood, 10), L = []; for (let p = 0; p < 10; p++) { const s = spot(p); pal.setMatrixAt(p, M().makeRotationY(Math.PI / 2).setPosition(s.x, 0, s.z)); for (let n = 0; n < left[p]; n++) { const d = def(KEEP[k.i][p]), h = d ? d.size[1] : 0.3; L.push({ id: KEEP[k.i][p], x: s.x, y: 0.14 + (n > 1 ? h : 0), z: s.z + (n % 2 ? 0.33 : -0.33), ry: Math.PI / 2 + (n > 1 ? 0.06 : -0.03) }); } } pal.castShadow = pal.receiveShadow = true; g0.add(pal); if (L.length) crates(L, g0, "fort-crates");
-    } else {                                          // bombs on their cradles, nose to the door
-      if (!BOMB) { const B = new CBZ.baseKit.Batch(), ol = CBZ.cmat(0x4c5338), y = CBZ.cmat(0xb8a13a), st = CBZ.cmat(0x3a3d3a); const l = new TH.LatheGeometry([[0, -1.5], [0.1, -1.42], [0.16, -1.1], [0.24, -0.4], [0.24, 0.5], [0.17, 1], [0.05, 1.3], [0, 1.34]].map(function (q) { return new TH.Vector2(q[0], q[1]); }), 14); l.rotateX(Math.PI / 2); B.add(l, ol, 0, 0.62, 0); B.add(new TH.CylinderGeometry(0.2, 0.21, 0.08, 14, 1, true), y, 0, 0.62, 0.93, 0, Math.PI / 2); for (let i = 0; i < 4; i++) B.box(ol, 0, 0.62, -1.28, 0.62, 0.02, 0.36, 0, 0, i * Math.PI / 4 + Math.PI / 4); [-0.6, 0.6].forEach(function (z) { B.box(st, 0, 0.2, z, 0.5, 0.4, 0.12); B.box(st, 0, 0.06, z, 0.8, 0.1, 0.2); }); BOMB = [B.fuse(new TH.Group(), "b")]; }
-      BOMB.forEach(function (m) { const im = new TH.InstancedMesh(m.geometry, m.material, 8); for (let i = 0; i < 8; i++) im.setMatrixAt(i, M().makeTranslation(i % 2 ? 2.4 : -2.4, 0, -3.8 + (i >> 1) * 3.3)); im.castShadow = im.receiveShadow = true; g0.add(im); });
+      const pal = new TH.InstancedMesh(PAL, wood, 10), L = []; for (let p = 0; p < 10; p++) { const s = spot(p); pal.setMatrixAt(p, M().makeRotationY(Math.PI / 2).setPosition(s.x, s.y, s.z)); for (let n = 0; n < left[p]; n++) { const d = def(KEEP[k.i][p]), h = d ? d.size[1] : 0.3; L.push({ id: KEEP[k.i][p], x: s.x, y: s.y + 0.14 + (n > 1 ? h : 0), z: s.z + (n % 2 ? 0.33 : -0.33), ry: Math.PI / 2 + (n > 1 ? 0.06 : -0.03) }); } } pal.castShadow = false; pal.receiveShadow = true; g0.add(pal); if (L.length) crates(L, g0, "fort-crates");
+      full3(k.i).forEach(function (q) { const m = new TH.InstancedMesh(load(q.id, q.back), CBZ.baseKit.fusedMat(), q.at.length); q.at.forEach(function (a, n) { m.setMatrixAt(n, M().makeRotationY(((n * 7) % 5 - 2) * 0.012).setPosition(a[0], a[1], a[2])); }); m.name = "fort-stacks"; m.castShadow = false; m.receiveShadow = true; m.userData.dynamic = true; g0.add(m); });
+    } else {                                          // bombs in their racks, three high, nose to the door
+      if (!BOMB) { const B = new CBZ.baseKit.Batch(), ol = CBZ.cmat(0x4c5338), y = CBZ.cmat(0xb8a13a), st = CBZ.cmat(0x3a3d3a); const l = new TH.LatheGeometry([[0, -1.5], [0.1, -1.42], [0.16, -1.1], [0.24, -0.4], [0.24, 0.5], [0.17, 1], [0.05, 1.3], [0, 1.34]].map(function (q) { return new TH.Vector2(q[0], q[1]); }), 12); l.rotateX(Math.PI / 2); B.add(l, ol, 0, 0.62, 0); B.add(new TH.CylinderGeometry(0.2, 0.21, 0.08, 12, 1, true), y, 0, 0.62, 0.93, 0, Math.PI / 2); for (let i = 0; i < 4; i++) B.box(ol, 0, 0.62, -1.28, 0.62, 0.02, 0.36, 0, 0, i * Math.PI / 4 + Math.PI / 4); [-0.6, 0.6].forEach(function (z) { B.box(st, 0, 0.3, z, 0.5, 0.18, 0.12); B.box(st, 0, 0.05, z, 1.02, 0.1, 0.14); [-1, 1].forEach(function (e) { B.box(st, e * 0.48, 0.48, z, 0.07, 0.96, 0.09); }); }); BOMB = [B.fuse(new TH.Group(), "b")]; }
+      const at = []; for (let c = 0; c < 4; c++) for (let q = 0; q < 4; q++) for (let h = 0; h < 3; h++) if (!(h === 2 && (c * 5 + q * 3) % 7 === 0)) at.push([[-2.75, -1.55, 1.55, 2.75][q], h * 0.96, -3.9 + c * 3.05]);
+      BOMB.forEach(function (m) { const im = new TH.InstancedMesh(m.geometry, m.material, at.length); at.forEach(function (a, i) { im.setMatrixAt(i, M().makeTranslation(a[0], a[1], a[2])); }); im.name = "fort-stacks"; im.castShadow = false; im.receiveShadow = true; im.userData.dynamic = true; g0.add(im); });
     }
     k.inside = [g0];
   }
@@ -174,7 +193,7 @@
     TOK.length = 0; const y = CBZ.player && CBZ.player.pos ? CBZ.player.pos.y || 0 : 0;
     for (let i = 0; i < S.bunk.length; i++) {
       const k = S.bunk[i]; if (k.t.destroyed || Math.abs(px - k.x) > 12 || Math.abs(pz - k.z) > 16) continue; const d = doorAt(k), K = k.tok || (k.tok = { door: { what: "door", k: k, y: 1.2 }, p: KEEP[i] ? KEEP[i].map(function (id, p) { return { what: "pallet", k: k, p: p, id: id, y: 0.7 }; }) : [] }); K.door.x = d.x; K.door.z = d.z; TOK.push(K.door);
-      if (k.open) for (let p = 0; p < K.p.length; p++) { const q = spot(p), t = K.p[p]; if (!(book().bunk[i].left[p] > 0)) continue; t.x = k.x + q.x; t.z = k.z + q.z; TOK.push(t); }
+      if (k.open) for (let p = 0; p < K.p.length; p++) { const q = spot(p), t = K.p[p]; if (!(book().bunk[i].left[p] > 0)) continue; t.x = k.x + q.x; t.z = k.z + q.z; t.y = q.y + 0.4; TOK.push(t); }
     }
     for (let i = 0; i < S.lorries.length; i++) { const c = S.lorries[i]; if (!c || c.dead || c._gone || !c.pos || Math.abs(c.v || 0) > 0.6) continue; const q = tailOf(c), t = c._tail || (c._tail = { what: "lorry", c: c, y: 1.6 }), in_ = CBZ.fortLorry && CBZ.fortLorry.inBack && y > 1.2 && Math.hypot(px - c.pos.x, pz - c.pos.z) < 3.6; t.x = in_ ? c.pos.x : q.x; t.z = in_ ? c.pos.z : q.z; TOK.push(t); }
     return TOK.length ? TOK : null;

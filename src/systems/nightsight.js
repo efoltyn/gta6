@@ -232,9 +232,14 @@
     }
     fields.forEach(putTerminal);
   }
+  /* A ROOM ITS BUILDER SAYS SOMETHING ABOUT (NS.room): { x0, x1, z0, z1, y0, y1, dark, gone? }. Walls and a lid
+     are a lit room to everybody here, and a magazine under four metres of earth was as bright as an office. */
+  const OWN = [];
+  function ownRoom(x, z, y) { for (let i = 0; i < OWN.length; i++) { const r = OWN[i]; if (!r.gone && x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && (y == null || y > r.y0 && y < r.y1)) return r; } return null; }
   // the record of the building round this spot, or null
   function houseAt(x, z, y) {
     const A = CBZ.city && CBZ.city.arena; if (!A) return null;
+    const own = OWN.length ? ownRoom(x, z, y) : null; if (own) return own;
     takeLots(A);
     const c = LOTS.grid.get(Math.floor(x / LC) * 100003 + Math.floor(z / LC));
     if (c) for (let i = 0; i < c.length; i++) {
@@ -331,7 +336,7 @@
   // (a boarding house is a house by its plan and an inn by its use: it has its lights on)
   function aHouse(l) { const H = CBZ.cityHome, b = l.building; return !!b.home && !(b._house && b._house.use === "inn") && !!(b.isHouse || (H && H.isHouse ? H.isHouse(l) : (b.storeys || 9) <= 2)); }
   // (city/household.js is what its windows say to the street: the same answer in here)
-  function lightsOn(r) { const l = r.l; if (!l) return true; if (!powered(l)) return false; if (HERE.f) return CBZ.household.flatLit(HERE.f); if (!aHouse(l)) return true; return CBZ.household ? CBZ.household.lit(l) !== false : yours(l) || someoneUp(l); }
+  function lightsOn(r) { const l = r.l; if (!l) return !r.dark; if (!powered(l)) return false; if (HERE.f) return CBZ.household.flatLit(HERE.f); if (!aHouse(l)) return true; return CBZ.household ? CBZ.household.lit(l) !== false : yours(l) || someoneUp(l); }
 
   function indoors(x, z, y) {
     if (YOU.in && (y == null || Math.abs(y - YOU.y) < 3) && (Math.abs(x - YOU.x) < 3 && Math.abs(z - YOU.z) < 3 || x > YOU.x0 && x < YOU.x1 && z > YOU.z0 && z < YOU.z1)) return true;
@@ -515,6 +520,9 @@
     unlit: 0,              // 0..1 you stand in a house at night with no light on
     beams: beams,
     beam: function (rec) { if (rec && beams.indexOf(rec) < 0) beams.push(rec); return rec; },
+    // a room of your own: its light is off if you say so. Give the record back to `noRoom` when it is torn down
+    room: function (r) { if (r && OWN.indexOf(r) < 0) { r.b = r.b || { room: true }; r.box = r.box || function () { return { cx: (r.x0 + r.x1) / 2, cz: (r.z0 + r.z1) / 2, hx: (r.x1 - r.x0) / 2, hz: (r.z1 - r.z0) / 2, y0: r.y0, y1: r.y1 }; }; OWN.push(r); } return r; },
+    noRoom: function (r) { const i = OWN.indexOf(r); if (i >= 0) OWN.splice(i, 1); },
     drop: function (rec) { const i = beams.indexOf(rec); if (i >= 0) { beams[i] = beams[beams.length - 1]; beams.pop(); } },
     shopfronts: function (list) { fronts = list || []; L.ver = -1; L.at = -1e9; },
     inBeam: inBeam,
