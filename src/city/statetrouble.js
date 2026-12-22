@@ -50,9 +50,13 @@
     if (++T.tries > 40) T.gun = false;
   }
   function guardNear(p) { let b = null, bd = 60; const L = CBZ.cityPeds || []; for (let i = 0; i < L.length; i++) { const q = L[i]; if (!q || q.dead || q.ko > 0 || !q.pos || !(q._protUnit || q._protRole)) continue; const d = I().hyp(q.pos, p); if (d < bd) { bd = d; b = q; } } return b; }
+  /* EVERYBODY ON DUTY IS TOLD WHO IT IS, for as long as he has the gun out. Your own detail looks sixty metres round YOU
+     (city/protection.js scanThreats); if you are at your desk, or never came down, your guest died on your steps and the
+     men twenty metres away had not been told of anybody. */
+  function shout(m) { if (CBZ.protection && CBZ.protection.alarm) safe(function () { CBZ.protection.alarm(m.pos.x, m.pos.z, "armed attacker", m); }); }
   function draw(V) {
     const m = T.man, p = V.ped; T.st = "drawn"; T.t = 0; m._iOnly = false; m.controlled = false; m.staffPost = null; m.path = null; m.moveOrder = null; m.pause = 0; m.armed = true; m.weapon = "Pistol"; if (CBZ.syncActorWeapon) safe(function () { CBZ.syncActorWeapon(m); }); m.ammo = Math.max(m.ammo || 0, 24); m.aggr = 0.98; m.organization = "cell"; m._campaignTarget = true; m.rage = p; m.state = "fight";      // (a cell's man with a gun out: city/protection.js scanThreats knows him)
-    I().speak(m, "This is for my brother!", 2.4); if (CBZ.protection && CBZ.protection.alarm) safe(function () { CBZ.protection.alarm(m.pos.x, m.pos.z, "drawn weapon"); });
+    I().speak(m, "This is for my brother!", 2.4); shout(m);
     // and he runs for the door; so does whoever came with him
     T.hp = p.hp; V.hold9 = true; const hall = I().hall(), d = I().door(), to = hall ? { x: hall.x, y: 0.14, z: hall.z } : { x: d.x, y: 0.3, z: d.z - 9 }; [p, V.partner].forEach(function (q) { if (q && !q.dead) { const O = CBZ.presidentOffice; if (O && O.walkHouse) O.walkHouse(q, to, { speed: 4.1, tag: "statevisit", done: function () {} }); } }); I().speak(p, HS().say(V.cid, "shot"), 2);
   }
@@ -68,7 +72,7 @@
       return;
     }
     const hurt = p && !p.dead && T.hp != null && p.hp < T.hp - 25; if (p && p.dead) { if (!T.told9) { T.told9 = true; if (CBZ.stateTalk) later(1, { k: "gunman", cid: V.cid, x: T.x || null, how: "dead" }); } return; }
-    if (!down && T.t < 75) { if (m.rage !== p && !m.rage) m.rage = p; return; }
+    if (!down && T.t < 75) { shout(m); if (m.rage !== p && !m.rage) m.rage = p; return; }
     // it is over, and he is alive
     T.gun = false; T.st = "over"; if (!down) { m.rage = null; m.state = "flee"; } if (CBZ.stateTalk) later(1, { k: "gunman", cid: V.cid, x: T.x || null, how: "alive" }); I().news("Shots on the President's lawn", T.h.name + " is alive"); HS().feel(V.cid, hurt ? -4 : 12, "saved"); V.hold9 = false;
     if (hurt) { I().speak(p, HS().say(V.cid, "storm")); I().leave("shot"); } else { I().speak(p, HS().say(V.cid, "missed")); V.met = true; V.fin = 4; if (V.phase === "greet") V.t = 0; }
