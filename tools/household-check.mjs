@@ -5,7 +5,9 @@
    on a street of houses, in plain node: what the windows say at every hour of a
    night, that it is what the fit-out puts in the rooms, and what changes it.
      nice -n 10 node tools/household-check.mjs */
+import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { bootNight } from "./lib/night-vm.mjs";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -58,4 +60,20 @@ const p0 = panes.get(L)[0], bx = [L.cx - 8, L.cx + 8, -1, 9, L.cz - 9, L.cz + 9]
 ok(hid === "gone" && still === "gone" && lamp(p0) === "off", "a painted room the fit-out hid stays hidden, and comes back with its lamp as it was set meanwhile");
 C.cityInteriorGlowLamp(...bx, null); layer(p0.layer).getMatrixAt(p0.index, e); const m1 = e.elements.slice(); C.cityInteriorGlowLamp(...bx, 0.6); C.cityInteriorGlowLamp(...bx, null); layer(p0.layer).getMatrixAt(p0.index, e);
 ok(e.elements.every((q, i) => Math.abs(q - m1[i]) < 1e-5) && C.cityInteriorGlowLamp(...bx, null) === 0, "put back, a window is exactly what it was, and nothing is written that did not change");
+
+// break in: one of the household has something to say, and it is not said to whoever lives there (city/fitout_plans.js as shipped)
+{
+  const began = [], upd = []; let yours = false; const pl = { pos: { x: 3, y: 0.2, z: 3 } }, S2 = {
+    CONFIG: {}, now: 10000, game: { mode: "city" }, player: pl, cityPeds: [], onUpdate: (o, f) => upd.push([o, f]), fitoutPlan() {}, cityIsChild: (q) => !!q.child, propStand: (q) => { q._propBed = null; }, crimes: [], cityCrime: (v, q) => S2.crimes.push([v, q.type]),
+    cityLadder: { begin: (ped, kind, o) => { began.push([ped, kind, o]); ped._ladder = true; return {}; } } };
+  const w = { CBZ: S2, THREE: T, console, Math }; w.window = w; vm.runInContext(fs.readFileSync(path.join(root, "src/city/fitout_plans.js"), "utf8"), vm.createContext(w), { filename: "fitout_plans.js" });
+  const h = { house: true, id: "house:1", door: null, warned: false, x0: 0, x1: 10, z0: 0, z1: 10, y: 0.1, tall: 6, dx: 5, dz: 0, inX: 0, inZ: 1, mine: () => yours }, ped = (x, y, z, o) => Object.assign({ pos: { x, y, z }, state: "idle" }, o);
+  const sofa = ped(6, 0.2, 6), kid = ped(7, 0.2, 7, { child: true }), bed = ped(6, 3.3, 6, { _propBed: {} }), folk = [sofa, kid, bed]; S2.cityPeds.push(...folk); folk.forEach((q) => S2.fitoutProps.tenantIn(q, h));
+  const go = () => { for (const [o, f] of upd) if (o > 41.8 && o < 42) for (let i = 0; i < 6; i++) { S2.now += 100; f(0.1); } };
+  yours = true; go(); ok(began.length === 0, "in your own house nobody asks who you are"); yours = false;
+  pl.pos.y = 3.3; pl.pos.x = 1; pl.pos.z = 1; go(); ok(began.length === 0, "upstairs, quiet and across the landing: the one on the sofa below does not hear you, the sleeper sleeps on");
+  pl.pos.y = 0.2; pl.pos.x = 3; pl.pos.z = 3; go(); ok(began.length === 1 && began[0][0] === sofa && began[0][1] === "trespass" && /house/.test(began[0][2].lines.warn[0]), "in the living room he is on his feet, once, and he says it is his house");
+  pl.pos.x = 6; pl.pos.z = 5; pl.pos.y = 3.3; go(); ok(began.length === 1, "...and while he is saying it nobody else starts"); sofa._ladder = false; began[0][2].onEnd(sofa, { outcome: "gaveup" }); go();
+  ok(S2.crimes.length === 1 && S2.crimes[0][1] === "burglary", "he gives up on you and calls it in: a burglary"); ok(began.length === 2 && began[1][0] === bed, "standing over the bed wakes whoever is in it"); ok(!began.some((q) => q[0] === kid), "a child challenges nobody");
+}
 console.log(bad ? "\nFAIL " + bad + " of " + n : "\nALL " + n + " checks pass"); process.exit(bad ? 1 : 0);
