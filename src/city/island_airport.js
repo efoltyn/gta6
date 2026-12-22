@@ -2091,7 +2091,7 @@
           const zF = czp + base / 2 - 0.02, zB = czp - 0.8, zm2 = (zF + zB) / 2, Ld = zF - zB;
           lw.push(PARTS.put(PARTS.boxM(DW + 0.3, 0.06, Ld, 1), cxp, 0.03, zm2));                    // floor
           lw.push(PARTS.put(PARTS.boxM(DW + 0.3, 0.08, Ld, 1), cxp, DH + 0.04, zm2));               // ceiling
-          for (const sg of [-1, 1]) lw.push(PARTS.put(PARTS.boxM(0.1, DH, Ld, 1), cxp + sg * (DW / 2 + 0.05), DH / 2, zm2));
+          for (const sg of [-1, 1]) lw.push(PARTS.put(PARTS.boxM(0.1, DH, Ld - 0.16, 1), cxp + sg * (DW / 2 + 0.05), DH / 2, zm2 - 0.08));      // (to the back of the door's frame: the two shared a face)
           lw.push(PARTS.put(PARTS.boxM(DW + 0.3, DH, 0.1, 1), cxp, DH / 2, zB - 0.05));              // the lift wall
           // the lift: a steel frame, two leaves with the joint between them, sill, button, indicator
           for (const sg of [-1, 1]) {
@@ -2177,11 +2177,19 @@
         const ALONG = [[1, 0], [0, 1], [-1, 0], [0, -1]];
         for (let i = 0; i < stairs.length; i++) {
           const L = legOf(i), a = ALONG[L], o = OUT[L];
-          const w = a[0] ? 0.72 : 1.3, d = a[0] ? 1.3 : 0.72;
+          const corner = (i + STAIR_S0) % PER_LEG === 0;       // the first step of a flight stands at the shaft's corner: it is the landing
+          const w = corner ? 1.36 : a[0] ? 0.72 : 1.3, d = corner ? 1.36 : a[0] ? 1.3 : 0.72;
           treads.push(PARTS.put(new THREE.BoxGeometry(w, 0.05, d), stairs[i][0], stairs[i][1] - 0.03, stairs[i][2]));
-          // wall bracket under the inner edge
-          steel.push(PARTS.put(new THREE.BoxGeometry(a[0] ? 0.06 : 0.5, 0.25, a[0] ? 0.5 : 0.06),
-            stairs[i][0] - o[0] * 0.4, stairs[i][1] - 0.2, stairs[i][2] - o[1] * 0.4));
+          // wall bracket under the inner edge: into the wall, which leans in
+          // 10 cm on the way up, and beside the corner still on the wall (they
+          // stopped 25 cm short, and the stair hung beside the tower). The
+          // landing's is a strut to the shaft's corner.
+          const reach = base / 2 - 0.2, t = (stairs[i][0] - cxp) * a[0] + (stairs[i][2] - czp) * a[1], dt = Math.max(-reach, Math.min(reach, t)) - t;
+          if (corner && i > 0) {
+            const o0 = OUT[(L + 3) % 4];
+            steel.push(PARTS.member(stairs[i][0], stairs[i][1] - 0.12, stairs[i][2], cxp + (o[0] + o0[0]) * (base / 2 - 0.2), stairs[i][1] - 0.5, czp + (o[1] + o0[1]) * (base / 2 - 0.2), 0.08, 0.14));
+          } else steel.push(PARTS.put(new THREE.BoxGeometry(a[0] ? 0.06 : 0.92, 0.25, a[0] ? 0.92 : 0.06),
+            stairs[i][0] - o[0] * 0.61 + a[0] * dt, stairs[i][1] - 0.2, stairs[i][2] - o[1] * 0.61 + a[1] * dt));
           // handrail post every other tread, outer edge
           if (i % 2 === 0) {
             steel.push(PARTS.put(new THREE.BoxGeometry(0.05, 1.0, 0.05), stairs[i][0] + o[0] * 0.66, stairs[i][1] + 0.5, stairs[i][2] + o[1] * 0.66));
@@ -2193,6 +2201,18 @@
           const o = OUT[legOf(i)], A = stairs[i], B = stairs[i + 1];
           steel.push(PARTS.member(A[0] + o[0] * 0.68, A[1] - 0.12, A[2] + o[1] * 0.68, B[0] + o[0] * 0.68, B[1] - 0.12, B[2] + o[1] * 0.68, 0.06, 0.28));
           steel.push(PARTS.member(A[0] + o[0] * 0.66, A[1] + 1.0, A[2] + o[1] * 0.66, B[0] + o[0] * 0.66, B[1] + 1.0, B[2] + o[1] * 0.66, 0.05));
+        }
+        // round each corner the rail and the stringer go by the landing's
+        // outer corner (they broke off there: eight stairs in the air)
+        for (let i = 0; i < stairs.length - 1; i++) {
+          const o1 = OUT[legOf(i)], o2 = OUT[legOf(i + 1)], A = stairs[i], B = stairs[i + 1];
+          if (o1 === o2) continue;
+          for (const e of [[1.0, 0.66, 0.05], [-0.12, 0.68, 0.06, 0.28]]) {
+            const qx = B[0] + (o1[0] + o2[0]) * e[1], qz = B[2] + (o1[1] + o2[1]) * e[1], y = B[1] + e[0];
+            if (e[0] > 0) steel.push(PARTS.put(new THREE.BoxGeometry(0.05, 1.0, 0.05), qx, B[1] + 0.5, qz));
+            steel.push(PARTS.member(A[0] + o1[0] * e[1], A[1] + e[0], A[2] + o1[1] * e[1], qx, y, qz, e[2], e[3]));
+            steel.push(PARTS.member(qx, y, qz, B[0] + o2[0] * e[1], y, B[2] + o2[1] * e[1], e[2], e[3]));
+          }
         }
         PARTS.addMerged(root, treads, cmat(0x4d535a), { cast: true });
         PARTS.addMerged(root, steel, cmat(0x9aa1a8), { cast: true });

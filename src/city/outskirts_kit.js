@@ -1587,9 +1587,7 @@
     }
     // ---- the tailings heap behind, pale spoil in a long ridge
     {
-      const g = new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2);
-      g.scale(7, 3.2, 4.5); g.translate(-6, 0, 9);
-      F.put("spoil", g);
+      F.put("spoil", tipHeap(6.2, 3.6, 4.5, 31).translate(-6, 0, 9));
       F.solid(-11, -1, 6, 12, 0, 2.4);
     }
     const mats = {
@@ -1601,8 +1599,44 @@
     return { group: grp, frame: F, sign: F.wp(0, H + 2.6, 0), hoistDoor: F.wp(11, 0, 0) };
   }
 
+  /* WHAT CARTS TIPPED FOR FORTY YEARS: slag, a mine's spoil. As the top half of a
+     ball it was a grey disc from the air and a dome from the ground. It has a long
+     crown where the track ran, a straight slope at the angle it came to rest,
+     gullies the rain cut, a ragged foot and the dust it shed round it. R: half its
+     length, D: how far it spreads across, h: its height; it stands on y = 0.
+     userData.tint (r, g, b a corner, to multiply its colour by): ash over the
+     crown, rust down the gullies, `dust` at the foot. */
+  function tipHeap(R, h, D, seed, dust) {
+    const H = function (a, b, c) { return CBZ.hash01 ? CBZ.hash01(a, b, c) : 0.5; }, TAU = Math.PI * 2;
+    const A = 40, T = [0, 0.16, 0.32, 0.48, 0.63, 0.77, 0.89, 1, 1.3], q = function (i) { return H(seed, i, 0xc1) * TAU; };
+    const V = [], C3 = [], P = [], K = [], L = R * 0.42, Q = R * 0.72;      // L: half the crown; Q: how far the slope runs out past its end
+    dust = dust || [3.7, 3.05, 2.35];
+    for (let j = 0; j < T.length; j++) for (let i = 0; i < A; i++) {
+      const a = i / A * TAU, t = T[j], skirt = j === T.length - 1, n = H(i * 3 + j, j * 7, seed) - 0.5;
+      const out = 1 + 0.11 * Math.cos(3 * a + q(1)) + 0.08 * Math.cos(5 * a + q(2)) + 0.05 * Math.cos(8 * a + q(3));
+      const cut = Math.pow(0.5 + 0.5 * Math.cos(11 * a + q(4) + 2.2 * Math.cos(2 * a + q(5)) + 0.9 * Math.cos(3 * a + q(7))), 3);
+      const k = t * (1 + (out - 1) * Math.min(1, t * 1.4)) * (1 + n * 0.05), u = Math.max(-1, Math.min(1, Math.cos(a) * 2.4));
+      const y = h * (t <= 0.16 ? 1 - 0.03 * (i % 5) : Math.pow(1 - (t - 0.16) / 0.84, 1.1) * 0.98 + 0.02) * (1 + n * 0.07) - h * 0.13 * cut * Math.sin(Math.PI * Math.min(1, t));
+      V.push(u * L + Math.cos(a) * k * Q, skirt ? 0.02 : Math.max(0.02, y * (1 - 0.17 * u)) + (j === T.length - 2 ? 0.1 : 0), Math.sin(a) * k * D);
+      const ash = Math.max(0, Math.cos(2 * a + q(6))) * (1 - t) * 2.1 + Math.max(0, n) * 1.3, rust = cut * (0.5 + t) * 1.5, m = skirt ? 1 : Math.max(0, (t - 0.8) / 0.2) * 0.55;
+      const c = [0.9 + ash * 0.62 + rust * 0.95, 0.9 + ash * 0.6 + rust * 0.38, 0.9 + ash * 0.58 + rust * 0.1];
+      for (let z = 0; z < 3; z++) C3.push(c[z] * (1 - m) + dust[z] * m);
+    }
+    const tri = function (a, b, c) { for (const i of [a, b, c]) { P.push(V[i * 3], V[i * 3 + 1], V[i * 3 + 2]); K.push(C3[i * 3], C3[i * 3 + 1], C3[i * 3 + 2]); } };
+    for (let j = 0; j + 1 < T.length; j++) for (let i = 0; i < A; i++) {
+      const a = j * A + i, b = j * A + (i + 1) % A;
+      tri(a, b, a + A); tri(b, b + A, a + A);
+    }
+    const uv = []; for (let i = 0; i < P.length; i += 3) uv.push(P[i] / 3 + P[i + 1] / 5, P[i + 2] / 3);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals(); g.userData.tint = K;
+    return g;
+  }
+
   CBZ.outskirts = CBZ.outskirts || {};
   CBZ.outskirts.Frame = Frame;
+  CBZ.outskirts.tipHeap = tipHeap;
   CBZ.outskirts.mats = M;
   CBZ.outskirts.motel = motel;
   CBZ.outskirts.diner = diner;
