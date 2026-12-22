@@ -6,7 +6,7 @@
    to meet in my office and they can reject me." And of old: "I don't like how
    people disappear. They need to walk out of the room."
 
-   Plain node, no browser: the REAL page (tools/lib/city-node.mjs), the real
+   Plain node, no browser: the REAL page (tools/lib/page-node.mjs), the real
    Mansion, its doors, stairs and checkpoint, the real peds on their own feet.
    One President at his desk sends for people:
      vp        the Vice President is in his own office next door; he walks
@@ -29,7 +29,7 @@
    a time. The seconds-long version is president-routes-check.mjs.
      node --max-old-space-size=4096 tools/president-visit-check.mjs [-v] [--phone] [--only vp,guest,...]
    ============================================================ */
-import { bootCity } from "./lib/city-node.mjs";
+import { bootCity } from "./lib/page-node.mjs";
 const argv = process.argv.slice(2), V = argv.includes("-v");
 const only = argv.includes("--only") ? argv[argv.indexOf("--only") + 1].split(",") : null;
 let fails = 0, passes = 0;
