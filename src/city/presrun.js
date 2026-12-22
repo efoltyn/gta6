@@ -16,6 +16,10 @@
    ONE FRIEND. A country that likes him rings him up, or he rings (city/phone_apps.js, the leaders). He may ask for one
    thing: money and arms, or a way over the border.
 
+   HOW IT ENDS. His troops win the war (or it ends with a line across the map) and he walks back up the steps of his own
+   house. Or he crosses the border of the one who promised him a way, stays there, and is no longer President. Or they
+   find him first: shot, or with his hands up.
+
    State is plain data in the world's ledger (cityWorldEnsure().presRun), so it is saved with it.
    COST: nothing while he is not on the run; then a look every half second.
    PUBLIC  CBZ.presRun = { on, start(o), near(), words(), ask(cid), heard(), state(), stop(why), step(dt) }
@@ -133,7 +137,7 @@
   /* The army's own hunt (city/armyhunt.js) from the gate of his own house, two trucks at a time, until battalions of his
      stand between him and them. They begin where he was last seen: at the lock-up, if somebody came out of the ground
      behind him, else at the house, and that is a lot of streets. */
-  function hunted() { const r = R(); if (!r || X.quiet || (r.heard && r.his > 0) || r.t < 22 || (CBZ.presTunnel && CBZ.presTunnel.inside()) || !X.gate) return null; Q.side = r.rebels; Q.from = X.gate; return Q; }
+  function hunted() { const r = R(); if (!r || r.won || X.abroad || (r.heard && r.his > 0) || r.t < 22 || (CBZ.presTunnel && CBZ.presTunnel.inside()) || !X.gate) return null; Q.side = r.rebels; Q.from = X.gate; return Q; }
   const Q = { side: null, from: null };
   function gate() {
     const s = CBZ.presidency && CBZ.presidency.site ? safe(CBZ.presidency.site, null) : null, p = P(), lk = g.cityLastKnown; X.gate = s && s.gate ? { x: s.gate.x, z: s.gate.z } : null; if (!X.gate || !p) return;
@@ -150,6 +154,47 @@
     if (!r.told.tip) { r.told.tip = 1; X.after = (X.after || []).concat([{ t: 3, f: function () { radio("Somebody's rung them, sir. They know where you are. Move."); } }]); }
   }
 
+  // ---- how it ends -----------------------------------------------------------------------------------------------
+  function days(r) { const d = Math.max(0, day() - r.day0); return d < 1 ? "hours after they took his house" : d === 1 ? "a day after they took his house" : d + " days after they took his house"; }
+  function after(r) { if (CBZ.civilwar && CBZ.civilwar.settle) safe(function () { CBZ.civilwar.settle(r.seat); }); }
+  // 1. the war is over, and he is still President: the house is his
+  function won(r, p) {
+    if (!r.won) {
+      if (!CBZ.civilwar || !CBZ.civilwar.fractureOf || CBZ.civilwar.fractureOf(r.seat)) return; const c = rec(r.rebels); r.won = c && c.kind === "country" ? "line" : "all"; r.t = Math.max(r.t, 25);
+      news(r.won === "all" ? r.general + "'s soldiers lay down their arms" : "The guns stop. " + r.general + " keeps what he holds", { sub: "The Executive Mansion stands empty" }); X.after = (X.after || []).concat([{ t: 3, f: function () { radio(r.won === "all" ? "It's over, sir. They've put their rifles down. Your house is empty. Go home." : "It's over, sir. He keeps the fort. You keep the rest. Your house is empty."); } }]);
+    }
+    const s = CBZ.presidency && CBZ.presidency.site ? safe(CBZ.presidency.site, null) : null, D = s && s.security && s.security.doors && s.security.doors.mansion; if (!s) return;
+    if (X.home && CBZ.dissent && CBZ.dissent.leaveSeat && (!CBZ.leave || !CBZ.leave.unseen || safe(function () { return CBZ.leave.unseen({ x: s.cx, y: 0, z: s.cz }); }, true) || Math.hypot(s.cx - p.pos.x, s.cz - p.pos.z) > 200)) { CBZ.dissent.leaveSeat(); X.home = false; }
+    // his people have heard it too: they stand at the gate when he comes
+    if (!r.told.crowd && s.gate && dist(s.gate, p.pos) < 420 && CBZ.address && CBZ.address.rally) { r.told.crowd = 1; safe(function () { CBZ.address.rally("mansion", { own: true }); }); }
+    if (D && !p.driving && dist(D, p.pos) < 5.5 && (p.pos.y || 0) < 4) homeAgain(r);
+  }
+  function homeAgain(r) {
+    const c = rec(r.seat); r.ending = "home"; if (CBZ.approvalSet && c) safe(function () { CBZ.approvalSet(c, clamp(0, 100, (c.approval || 50) + 10)); }); if (CBZ.politics && CBZ.politics.instFloor) safe(function () { CBZ.politics.instFloor("army", 85); });
+    news("The President walks back up the steps of the Executive Mansion"); card("MORNING EDITION", "THE PRESIDENT IS HOME", r.won === "all" ? r.general + "'s war is over" : "The country has a line across it", "He walked up the steps of his own house, " + days(r) + "." + (r.heard ? " He had spoken at " + (r.heard.at || "the Capitol") + ", and they had come." : "")); stop("home");
+  }
+  function card(eyebrow, title, sub, body) { if (CBZ.campaignUI && CBZ.campaignUI.takeover) setTimeout(function () { safe(function () { CBZ.campaignUI.takeover({ eyebrow: eyebrow, title: title, sub: sub, body: body }); }); }, 1800); }
+  // 2. over the border. He is asked: whoever drives across a line by mistake has not given up his country
+  function border(r, p) {
+    const at = CBZ.countryAt ? safe(function () { return CBZ.countryAt(p.pos.x, p.pos.z); }, null) : null; if (!at) return; const was = X.abroad; X.abroad = at !== r.seat && at !== r.rebels;
+    if (!X.abroad) { X.asked = false; return; } if (!was && at !== r.border) { radio("You're over the border, sir. They stop here. Nobody here is expecting you."); return; }
+    if (at !== r.border || X.asked || r.won || !CBZ.campaignUI || !CBZ.campaignUI.say) return; X.asked = true; const A = CBZ.phoneApps, L = A && A.contacts ? (safe(function () { return A.contacts(); }, []) || []).filter(function (k) { return k.id === "leader:" + at; })[0] : null;
+    let q = null; try { q = CBZ.campaignUI.say(L ? L.name : nameOf(at), "You're safe. They won't follow you here. Stay, and it's over for you over there. What will it be?", [{ id: "stay", label: "Stay", dir: "left" }, { id: "back", label: "Go back", dir: "right" }], { phone: true }); } catch (e) { q = null; }
+    if (q && q.then) q.then(function (c) { const k = c && typeof c === "object" ? c.id : c; if (k === "stay" && R() === r && X.abroad) exile(r, at); else if (k === "back") radio("Then God help you, Mr. President."); });
+  }
+  function exile(r, at) {
+    r.ending = "exile"; const G = r.general; putOut("fled over the border", "THE PRESIDENT IS GONE", "He crossed into " + nameOf(at) + ", " + days(r) + ", and he will not be coming back. " + G + " speaks for the nation."); news("The President is in " + nameOf(at) + ". " + G + " holds the country", { cat: "WORLD" }); after(r); stop("exile");
+  }
+  function putOut(how, title, line) { const Pz = CBZ.presidency; if (Pz && Pz.oust) safe(function () { Pz.oust({ how: how, title: title, line: line }); }); if (CBZ.presGame && CBZ.presGame.end) safe(function () { CBZ.presGame.end("coup"); }); }
+  // 3. they find him first. With his hands up (city/wayout.js), he is theirs; shot, presidency.js writes the paper
+  function taken(by) {
+    const r = R(); if (!r) return false; r.ending = "taken"; if (by && !by.dead && CBZ.citySay && by.group) safe(function () { CBZ.citySay(by, "On your knees, Mr. President.", "#f2e6c8", 2.6); });
+    putOut("taken by the army", "THE PRESIDENT IS TAKEN", "He put his hands up in front of soldiers of his own army, " + days(r) + ". " + r.general + " speaks for the nation."); after(r); stop("taken"); if (CBZ.armyHunt && CBZ.armyHunt.home) safe(function () { CBZ.armyHunt.home(); });
+    // (whose prison it is now is the General's business)
+    setTimeout(function () { if (CBZ.cityBust && !(CBZ.player && CBZ.player.dead) && !g.busted) safe(function () { CBZ.cityBust({ peaceful: true, _noTake: true }); }); }, 1500); return true;
+  }
+  function died() { const r = R(); if (r) r.ending = "found"; }        // (the paper is being written this moment, and asks: step() closes the book)
+
   // ---- the days -------------------------------------------------------------------------------------------------
   function newDay(r) {
     if (r.heard) return; const L = waiting(r); if (!L.length) return; const u = L[L.length - 1]; goes(r, u, "theirs"); news("The " + u.name + " goes over to " + r.general, { sub: "Nobody has seen the President" }); if (waiting(r).length) radio("The " + u.name + " has gone over, sir. They think you're dead. Let them see you.");
@@ -161,22 +206,24 @@
     if (!X.home && d > 250 && d < 460 && !(CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn())) { D.holdSeat(rec(r.seat)); X.home = true; } else if (X.home && d > 620) { D.leaveSeat(); X.home = false; }
   }
   function verbs() {
-    if (X.wired) return; const I = CBZ.interactions; if (!I || !I.registerZone || !CBZ.presidency || !CBZ.presidency.on) return; X.wired = true; CBZ.presidency.on("address", onAddress);
+    if (X.wired) return; const I = CBZ.interactions; if (!I || !I.registerZone || !CBZ.presidency || !CBZ.presidency.on) return; X.wired = true; CBZ.presidency.on("address", onAddress); CBZ.presidency.on("assassinated", function (e) { if (e && e.victim && e.victim.kind === "player") died(); });
     I.registerZone({ id: "presrun-speak", kind: "presrun", radius: PLACE_R, prio: 28, driving: false, find: function () { const r = R(); if (!r || r.heard || X.live) return null; return near() ? { x: P().pos.x, y: (P().pos.y || 0) + 1.2, z: P().pos.z } : null; },
       options: [{ id: "presrun-speak-e", slot: "e", prio: 40, campaignSafe: true, canShow: function () { return true; }, label: "Speak to the country", onSelect: begin }] });
   }
   function tell(r, k, at, line) { if (r.told[k] || r.t < at) return; r.told[k] = 1; const s = typeof line === "function" ? line() : line; if (s) radio(s); }
-  function stop(why) { const r = R(); if (!r) return; r.on = false; r.over = why || "over"; X.after = null; if (X.F) { const F = X.F; X.F = null; safe(function () { CBZ.army.disband(F); }); } if (X.home) { X.home = false; if (CBZ.dissent && CBZ.dissent.leaveSeat) CBZ.dissent.leaveSeat(); } }
+  function stop(why) { const r = R(); if (!r) return; r.on = false; r.over = why || "over"; X.after = null; X.abroad = X.asked = false; waiting(r).forEach(function (u) { goes(r, u, "his"); });       // (whoever still stood in barracks is the country's army again, whosever it is now)
+    if (X.F) { const F = X.F; X.F = null; safe(function () { CBZ.army.disband(F); }); } if (X.home) { X.home = false; if (CBZ.dissent && CBZ.dissent.leaveSeat) CBZ.dissent.leaveSeat(); } }
 
   function step(dt) {
     const r = R(); if (!r || g.mode !== "city" || g.state !== "playing") return; dt = Math.min(0.1, dt || 0); verbs(); const p = P(); if (!p || !p.pos) return;
     const below = !!(CBZ.presTunnel && CBZ.presTunnel.inside()); if (!below) r.t += dt;                    // (nobody tells him anything down there)
     if (X.after) for (let i = X.after.length - 1; i >= 0; i--) if ((X.after[i].t -= dt) <= 0) { const f = X.after[i].f; X.after.splice(i, 1); f(); }
     if (X.F) keepClose(dt);
-    if ((X.look -= dt) > 0) return; X.look = 0.5; const h = seat(); if (!h || h.id !== r.seat) { stop("no longer President"); return; } if (p.dead) return;
+    if ((X.look -= dt) > 0) return; X.look = 0.5; if (r.ending === "found") { after(r); stop("found"); return; } const h = seat(); if (!h || h.id !== r.seat) { stop("no longer President"); return; } if (p.dead) return;
     if (day() !== r.lastDay) { r.lastDay = day(); newDay(r); }
+    if (!below) { won(r, p); if (!r.on) return; border(r, p); if (!r.on) return; }
     if (!X.gate || X.of !== r) { X.of = r; X.gate = null; gate(); }
-    house(r, p); if (below) return;
+    if (!r.won) house(r, p); if (below || r.won || X.abroad) return;
     tip(r, p, 0.5); if (hunted()) tell(r, "hunt", 24, "They've got trucks out looking for you, sir. Stay off the main roads.");
     if (!r.heard) {
       tell(r, "wait", 6, function () { return waiting(r).length ? "Half the army hasn't picked a side, sir. They're waiting to see if you're alive." : null; });
@@ -186,6 +233,6 @@
     if (!r.asked && r.t > 38 && !r.told.ring) { r.told.ring = 1; const c = friend(), A = CBZ.phoneApps, q = c && ask(c), L = c && A && A.contacts ? (safe(function () { return A.contacts(); }, []) || []).filter(function (k) { return k.id === "leader:" + c; })[0] : null; if (q && A && A.ring) A.ring({ key: "presrun:" + c, id: "leader:" + c, name: L ? L.name : nameOf(c), role: nameOf(c), line: q.line, choices: q.choices, voicemail: "You're alive, they say. Ring me." }); }
   }
   if (CBZ.onUpdate) CBZ.onUpdate(39.33, step);
-  CBZ.presRun = { hunted: hunted, on: function () { return !!R(); }, start: start, near: near, words: words, begin: begin, heard: heard, ask: ask, friend: friend, stop: stop, step: step, share: function () { const r = R(); return r ? share(r) : null; }, _X: X, _R: R,
-    state: function () { const r = R() || book().presRun; return r ? { on: !!r.on, over: r.over || null, t: Math.round(r.t), heard: r.heard, units: r.units.map(function (u) { return u.name + ": " + (u.side || "waiting"); }), asked: r.asked, soldiers: [mil(r.seat) && mil(r.seat).soldiers, mil(r.rebels) && mil(r.rebels).soldiers], escort: !!X.F, hunted: !!hunted(), at: (near() || {}).id || null } : null; } };
+  CBZ.presRun = { hunted: hunted, taken: taken, on: function () { return !!R(); }, start: start, near: near, words: words, begin: begin, heard: heard, ask: ask, friend: friend, stop: stop, step: step, share: function () { const r = R(); return r ? share(r) : null; }, _X: X, _R: R,
+    state: function () { const r = R() || book().presRun; return r ? { on: !!r.on, over: r.over || null, won: r.won || null, ending: r.ending || null, t: Math.round(r.t), heard: r.heard, units: r.units.map(function (u) { return u.name + ": " + (u.side || "waiting"); }), asked: r.asked, soldiers: [mil(r.seat) && mil(r.seat).soldiers, mil(r.rebels) && mil(r.rebels).soldiers], escort: !!X.F, hunted: !!hunted(), at: (near() || {}).id || null } : null; } };
 })();
