@@ -309,6 +309,9 @@
       // `scene`: a seat a scene holds him in without him driving it (the
       // arrest ride's back seat, city/wanted.js) is his until it lets go
       if (o.scene) return !!(P && !P.dead);
+      // dead at the wheel you are still in the chair, like anybody who died in
+      // one: nobody sits down on you (vehicles.js cityDieAtWheel, until the hospital)
+      if (P && P.dead) return !!(CBZ.cityDeadAtWheel && CBZ.cityDeadAtWheel(car));
       return !!(P && !P.dead && P.driving && P._vehicle === car);
     }
     if (o.ambient) {

@@ -1,0 +1,196 @@
+/* ============================================================
+   city/roadsense.js — WHAT A DRIVER DOES WHEN SOMETHING IS IN HIS WAY.
+
+   ONE SENSE.  CBZ.road.way(car): the nearest person ahead of the bumper, standing or
+      lying, alive or dead, you, a policeman, one of a crowd. (The traffic had one that
+      did not see the dead and drove over them at ten metres a second; the crowd had one
+      of its own, the ambulance a third.)
+   ONE RULE.  Who brakes for people: CBZ.crowds.willBrake (entities/crowdstore.js),
+      everybody but you, somebody who uses the car as a weapon, and a car nobody steers.
+      A car obeys it whoever drives it and by whatever code: a last pass over all of them
+      holds each one to the speed it can still stop from (order 36.95, before they move).
+   A WAY OUT.  Nothing lies in a street for ever: a driver goes round slowly (round, past),
+      back in once he is truly past it; on a narrow street he waits for a gap, after five
+      seconds the others let him through (claims, turn about), and if there is no way he
+      turns round.
+   A SIREN BEHIND HIM.  He draws to the kerb and stops; the ambulance threads the middle.
+   HE GETS OUT.  The first to stop at somebody who lies there gets out, looks, kneels,
+      calls (city/morgue.js sends the ambulance, for the unconscious too), waits with him
+      and drives on. After a knock both drivers get out, look at the metal and talk.
+
+   Read by city/vehicles.js (the lane loop), city/traffic.js (patience, ambulances).
+   ============================================================ */
+(function () {
+  "use strict";
+  const CBZ = window.CBZ; if (!CBZ) return; const g = CBZ.game, R = (CBZ.road = {});
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), stamp = () => CBZ._matrixOwnStamp || CBZ.now || 0, clock = () => (CBZ.now || 0) / 1000;
+  const half = (c) => { const d = c._visualDims || c.dims; return { l: ((d && d.length) || 4.6) / 2, w: ((d && d.width) || 1.9) / 2 }; };
+  const say = (p, t, s) => { if (CBZ.citySay) try { CBZ.citySay(p, t, null, s || 3); } catch (e) {} };
+  const hasPlayer = (c) => c.player && !(CBZ.cityPaxAboard && CBZ.cityPaxAboard(c));
+
+  // ---- THE RULE
+  R.brakes = function (c) { const K = CBZ.crowds; if (K && K.willBrake) return K.willBrake(c); return !(hasPlayer(c) || c._attackCar || c._driveby || c.roadRageTarget || c._runaway || c.wreckT > 0 || c._husk || (c._crash && c._crash.on) || (c.npcDriver && c.npcDriver.dead)); };
+
+  // ---- THE SENSE
+  const lies = R.lies = (p) => !!(p.dead || (p.ko || 0) > 0 || p._needsMedic);
+  const there = (p) => !!(p && p.pos && !p.inCar && !p._cbzSeat && !p._inTrunk && !p.collected && !p.culled && !p._carried);
+  const pool = []; let poolAt = -1;
+  // everybody on foot, once a frame, in the order of x: a car looks only at those abreast of its way
+  function people() { const s = stamp(); if (s === poolAt) return pool; poolAt = s; pool.length = 0; for (const L of [CBZ.cityPeds, CBZ.cityCops, CBZ.cityMedics]) if (L) for (let i = 0; i < L.length; i++) if (there(L[i])) pool.push(L[i]); const P = CBZ.player; if (P && P.pos && !P.driving && !P._aircraft) pool.push(P); pool.sort((a, b) => a.pos.x - b.pos.x); return pool; }
+  const GAP = { up: 2.0, down: 3.6 }, BRAKE = 5;
+  R.way = function (c) {
+    const s = stamp(); if (c._wayAt === s) return c._wayHit ? c._way : null; c._wayAt = s; c._wayHit = false; if (!c.pos || !R.brakes(c)) return null;
+    const v = Math.abs(c.v || 0), h = half(c), fx = Math.sin(c.heading || 0), fz = Math.cos(c.heading || 0), len = clamp(6 + v + v * v / 9, 8, 46), y = c.pos.y || 0, L = people(), W = c._way || (c._way = { d: 0, p: null, down: false, crowd: false, cap: 0 });
+    // (the slice of the street its way runs through)
+    const x0 = c.pos.x + Math.min(0, fx * (len + h.l)) - 3, x1 = c.pos.x + Math.max(0, fx * (len + h.l)) + 3; let lo = 0, hi = L.length; while (lo < hi) { const m = (lo + hi) >> 1; if (L[m].pos.x < x0) lo = m + 1; else hi = m; }
+    let best = 1e9, who = null, down = false; for (let i = lo; i < L.length && L[i].pos.x <= x1; i++) { const p = L[i], dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z, a = dx * fx + dz * fz - h.l; if (a < -h.l || a > len || a >= best) continue; const dn = lies(p); if (Math.abs(dx * fz - dz * fx) > h.w + (dn ? 0.75 : 0.60)) continue; if (Math.abs((p.pos.y || 0) - y) > 2.6 || p === c.npcDriver) continue; best = a; who = p; down = dn; }
+    let crowd = false; if (CBZ.crowds && CBZ.crowds.ahead) { const a = CBZ.crowds.ahead(c.pos.x + fx * (h.l - 1), c.pos.z + fz * (h.l - 1), fx, fz, Math.min(best, len) + 1, h.w + 0.6) - 1; if (a < best) { best = a; who = null; down = false; crowd = true; } }
+    if (best > len) return null; const mul = c._mul || 1, gap = down ? GAP.down : GAP.up; W.d = Math.max(0, best); W.p = who; W.down = down; W.crowd = crowd; W.gap = gap; W.cap = Math.sqrt(2 * BRAKE * mul * Math.max(0, W.d - gap)); if (W.cap < 0.35) W.cap = 0;
+    // (going round him he creeps, or he would never get the nose out)
+    if (c._round && c._round.p && c._round.p === who && W.d > 0.7) W.cap = Math.max(W.cap, 1.5); c._wayHit = true; return W;
+  };
+  // every car, whoever drives it: never faster than it can stop
+  CBZ.onUpdate(36.95, function (dt) {
+    if (!CBZ.economyMode || !CBZ.economyMode()) return; const L = CBZ.cityCars || [], cam = CBZ.camera && CBZ.camera.position;
+    for (let i = 0; i < L.length; i++) { const c = L[i], v = c && c.v; if (!(v > 0.4) || c.dead || hasPlayer(c) || c._sleep || !c.pos) continue; if (cam && c.ai && c.road && !c.turning && Math.abs(c.pos.x - cam.x) + Math.abs(c.pos.z - cam.z) > 260) continue; const W = R.way(c); if (!W || v <= W.cap) continue; const n = Math.max(W.cap, v - 9 * (c._mul || 1) * dt), k = n / v; c.v = n; if (c.vx) c.vx *= k; if (c.vz) c.vz *= k; }
+    siren(dt); outs(dt);
+  });
+
+  /* ---- ROUND IT. `O`: what stands or lies there, x z and half its length along the road.
+     The lane he takes is his other one, or the one across the line. He keeps to it until
+     he is past O and has his own lane clear before him, and he is slow while beside it. */
+  const axis = (c) => (c.road.vertical ? { a: c.pos.z, l: c.pos.x - c.road.x } : { a: c.pos.x, l: c.pos.z - c.road.z });
+  const alongOf = (r, p) => (r.vertical ? p.z : p.x), latOf = (r, p) => (r.vertical ? p.x - r.x : p.z - r.z);
+  R.obstacle = function (c, car, W) { if (W && W.p && (W.down || c._waitT > (W.p._passed ? 1.2 : 6)) && (!car || W.d < car.gap)) return { x: W.p.pos.x, z: W.p.pos.z, l: 1.1, p: W.p, car: null }; if (car) return { x: car.car.pos.x, z: car.car.pos.z, l: half(car.car).l, p: null, car: car.car }; return null; };
+  // all that stands in his lane from there on, in one piece: the car of the one who has stopped, the man, him who kneels
+  const stands = (o) => o._standing || o._drvOut || o._knock || o._husk || o.abandoned || (o.wreckT || 0) > 0 || (!o.ai && !o.player);
+  function span(c, O) {
+    const r = c.road, own = c._round ? c._prevLane : c.lane, h = half(c), at = (p) => alongOf(r, p) * c.dirSign, L = CBZ.cityCars, P = people(); let a0 = at(O) - O.l, a1 = at(O) + O.l; for (let k = 0; k < 3; k++) { let more = false;
+      for (let i = 0; i < L.length; i++) { const o = L[i]; if (o === c || !o.pos || o._heldBy || Math.abs(o.v || 0) > 1 || !stands(o)) continue; const ho = half(o); if (Math.abs(latOf(r, o.pos) - own) > h.w + ho.w + 0.15) continue; const a = at(o.pos); if (a + ho.l > a1 && a - ho.l < a1 + h.l * 2 + 4) { a1 = a + ho.l; more = true; } }
+      for (let i = 0; i < P.length; i++) { const p = P[i]; if (!lies(p) && !p._aiding) continue; if (Math.abs(latOf(r, p.pos) - own) > h.w + 0.9) continue; const a = at(p.pos); if (a + 1 > a1 && a - 1 < a1 + h.l * 2 + 4) { a1 = a + 1.1; more = true; } } if (!more) break; } return { a0: a0, a1: a1 };
+  }
+  // is that lane free from behind him to the far side of O, and nobody coming who would get there first
+  R.free = function (c, O, lat) {
+    const r = c.road, h = half(c), A = axis(c), Z = span(c, O), mine = R.claimed(c), end = Z.a1 - A.a * c.dirSign + h.l * 2 + (mine ? 0.8 : 3), T = (end + 2) / 4.6 + 0.8, wrong = lat * c.lane < 0, L = CBZ.cityCars;
+    for (let i = 0; i < L.length; i++) { const o = L[i]; if (o === c || (o.dead && !o._husk) || o._heldBy || !o.pos) continue; const ho = half(o); if (Math.abs(latOf(r, o.pos) - lat) > h.w + ho.w + 0.25) continue; const a = (alongOf(r, o.pos) - A.a) * c.dirSign; if (a < -h.l - ho.l - 1.5) { if (!wrong && a > -30 && o.dirSign === c.dirSign && o.ai && (o.v || 0) > 5) { if (a + (o.v - 4) * 2 > -h.l - ho.l) return false; } continue; } if (o._round && o.dirSign === c.dirSign && (o.v || 0) > 0.8 && a - ho.l > h.l + 0.8) continue;          // (one behind the other, as people do)
+      if (a - ho.l < end) return false; const vo = r.vertical ? (o.vz || 0) : (o.vx || 0), to = -vo * c.dirSign; if (wrong && to > 0.5 && (mine ? a - ho.l - end < to * to / 11 + 1.5 : a - ho.l - to * T < end)) return false; }          // (his turn: but not before one who can no longer stop)
+    const P = people(); for (let i = 0; i < P.length; i++) { const p = P[i]; if (p === O.p) continue; const a = (alongOf(r, p.pos) - A.a) * c.dirSign; if (a > 0 && a < end && Math.abs(latOf(r, p.pos) - lat) < h.w + 0.7) return false; } return true;
+  };
+  // shut, not only busy: on the other side too something stands that will not move
+  R.shut = function (c, O) { const r = c.road, Z = span(c, O), h = half(c), L = CBZ.cityCars, per = CBZ.roadLanesPerDir ? CBZ.roadLanesPerDir(r) : 1, lanes = []; for (let k = 0; k < per; k++) { lanes.push(CBZ.roadLaneCenter(r, c.dirSign, k)); } lanes.push(CBZ.roadLaneCenter(r, -c.dirSign, 0)); for (const l of lanes) { if (Math.abs(l - c.lane) < 0.5) continue; let full = false; for (let i = 0; i < L.length && !full; i++) { const o = L[i]; if (o === c || !o.pos || o._heldBy || Math.abs(o.v || 0) > 0.5 || !stands(o)) continue; const ho = half(o), a = alongOf(r, o.pos) * c.dirSign; full = Math.abs(latOf(r, o.pos) - l) < h.w + ho.w + 0.2 && a + ho.l > Z.a0 - h.l * 2 && a - ho.l < Z.a1 + h.l * 2; } if (!full) return false; } return true; };
+  R.begin = function (c, O, lat, idx) { c._round = { x: O.x, z: O.z, l: O.l, p: O.p, car: O.car, t: 0, wrong: lat * c.lane < 0 }; c._prevLane = c.lane; c._prevLaneIdx = c.laneIdx != null ? c.laneIdx : 0; c.lane = lat; c.laneIdx = idx; c._rageT = 1; c.blockedT = 0; c._waitT = 0; if (O.p) O.p._passed = (O.p._passed || 0) + 1; if (O.car) O.car._passed = (O.car._passed || 0) + 1; };
+  // truly past it, and his own lane free before him: then back in
+  R.past = function (c, dt) {
+    const O = c._round, r = c.road; if (!O) return true; O.t += dt; if (!r) { c._round = null; return true; } const h = half(c), A = axis(c), a = (alongOf(r, O) - A.a) * c.dirSign; if (c.v < 0.3) O.still = (O.still || 0) + dt; else O.still = 0;
+    // nose to nose with somebody all the same: the other one turns round, or he does
+    if (O.still > 5) { O.still = 0; const L = CBZ.cityCars, h0 = half(c); let f = null; for (let i = 0; i < L.length; i++) { const o = L[i]; if (o === c || !o.ai || !o.road || o.dirSign !== -c.dirSign || o._drvOut || !o.pos) continue; const b = (alongOf(r, o.pos) - A.a) * c.dirSign; if (b > 0 && b < h0.l + half(o).l + 5 && Math.abs(latOf(r, o.pos) - A.l) < 1.8) f = o; } if (f && R.canTurn(f)) R.turn(f); else if (R.canTurn(c)) { R.turn(c); return false; } }
+    if (-a < O.l + h.l + 1.6 && O.t < 25) return false;
+    const L = CBZ.cityCars, own = c._prevLane; for (let i = 0; i < L.length; i++) { const o = L[i]; if (o === c || (o.dead && !o._husk) || o._heldBy || !o.pos) continue; const ho = half(o); if (Math.abs(latOf(r, o.pos) - own) > h.w + ho.w + 0.2) continue; const b = (alongOf(r, o.pos) - A.a) * c.dirSign; if (b > -h.l - ho.l - 1.2 && b < h.l + ho.l + (Math.abs(o.v || 0) < 1 ? 5 : 1.5) && O.t < 25) return false; }
+    const P = people(); for (let i = 0; i < P.length; i++) { const b = (alongOf(r, P[i].pos) - A.a) * c.dirSign; if (b > -h.l - 0.8 && b < h.l + 5 && Math.abs(latOf(r, P[i].pos) - own) < h.w + 0.8 && O.t < 25) return false; }
+    c._round = null; return true;
+  };
+  // how fast beside it
+  R.pace = (c) => (c._round ? (c._round.p ? 3.2 : 4.6) : 1e9);
+
+  /* ---- TURN ABOUT. A stretch of a narrow street one driver has waited for: those who come
+     the other way stop before it, for as long as it takes a few cars; then it is theirs. */
+  const claims = [];
+  R.ask = function (c, O) { const r = c.road, t = clock(), Z = span(c, O), room = half(c).l * 2 + (O.p ? 5.5 : 4), lo = Math.min(Z.a0 * c.dirSign, Z.a1 * c.dirSign) - room, hi = Math.max(Z.a0 * c.dirSign, Z.a1 * c.dirSign) + room;          // (room for a whole car to swing back in)
+    for (const q of claims) if (q.r === r && Math.abs(q.a - alongOf(r, O)) < 14) { if (t < q.next) return false; if (t < q.until) { if (q.dir === c.dirSign) { q.x0 = Math.min(q.x0, lo); q.x1 = Math.max(q.x1, hi); } return q.dir === c.dirSign; } q.dir = c.dirSign; q.until = t + 14; q.next = 0; q.x0 = lo; q.x1 = hi; return true; } const a = alongOf(r, O); claims.push({ r: r, a: a, x0: lo, x1: hi, dir: c.dirSign, until: t + 14, next: 0 }); if (claims.length > 24) claims.shift(); return true; };
+  R.claimed = function (c) { const t = clock(), a = axis(c).a; for (const q of claims) if (q.r === c.road && q.dir === c.dirSign && t < q.until && a > q.x0 - 60 && a < q.x1 + 20) return q; return null; };
+  // -> how far to where he has to stop for somebody else's turn, or null
+  R.hold = function (c) {
+    if (!claims.length) return null; const t = clock(), A = axis(c), h = half(c); let best = null; for (let i = claims.length - 1; i >= 0; i--) { const q = claims[i]; if (t > q.until && !q.next) q.next = t + 9; if (t > q.until + 40) { claims.splice(i, 1); continue; } if (q.r !== c.road || q.dir === c.dirSign || t >= q.until) continue; const near = c.dirSign > 0 ? q.x0 : q.x1, d = (near - A.a) * c.dirSign - h.l; if (d < 0.5) continue; if (d < 45 && (best == null || d < best) && d > (c.v || 0) * (c.v || 0) / 12) best = d; } return best;
+  };
+
+  /* ---- NO WAY AT ALL: he turns round in the street, on an arc, not on a pin. */
+  R.canTurn = function (c) { const r = c.road; if (!r || r.oneWay || c.turning) return false; const h = half(c), A = axis(c), L = CBZ.cityCars; for (let i = 0; i < L.length; i++) { const o = L[i]; if (o === c || !o.pos || (o.dead && !o._husk)) continue; const a = (alongOf(r, o.pos) - A.a) * c.dirSign, l = latOf(r, o.pos); if (l * c.lane < 0 && a > -9 - Math.max(0, (o.dirSign === -c.dirSign ? 0 : 0)) && a < 5 + (o.dirSign === -c.dirSign && (o.v || 0) > 1 ? 22 : 0) && Math.abs(l) < Math.abs(c.lane) + 2.4) return false; if (a > 0 && a < h.l + half(o).l + 0.8 && Math.abs(l - c.lane) < 1.6) continue; } const P = people(); for (let i = 0; i < P.length; i++) { const a = (alongOf(r, P[i].pos) - A.a) * c.dirSign; if (a > -5 && a < 3 && Math.abs(latOf(r, P[i].pos)) < Math.abs(c.lane) + 1.5) return false; } return true; };
+  // a place nobody gets past: whoever turned back there has seen it, those behind him need not wait to see it again
+  const walls = [];
+  R.walled = function (c) { if (!walls.length) return false; const t = clock(), a = axis(c).a; for (let i = walls.length - 1; i >= 0; i--) { const q = walls[i]; if (t > q.until) { walls.splice(i, 1); continue; } const d = (q.a - a) * c.dirSign; if (q.r === c.road && q.dir === c.dirSign && d > 0 && d < 90) return true; } return false; };
+  R.turn = function (c, O) { const A = axis(c); if (O) { const a = alongOf(c.road, O); let q = walls.find((w) => w.r === c.road && w.dir === c.dirSign && Math.abs(w.a - a) < 10); if (!q) walls.push(q = { r: c.road, a: a, dir: c.dirSign, until: 0 }); q.until = clock() + 45; } c._uturn = { u: 0, a: A.a, l: A.l, l1: -(Math.abs(c.lane) > 0.2 ? c.lane : A.l), dir: c.dirSign, h: c.heading }; c._round = null; c._rageT = 0; c.blockedT = c._waitT = c._stuckT = 0; };
+  R.stepTurn = function (c, dt) {
+    const U = c._uturn, r = c.road; if (!U || !r) { c._uturn = null; return false; } const rad = Math.max(1.2, Math.abs(U.l1 - U.l) / 2), len = Math.PI * rad; c.v = Math.min(2.4, (c.v || 0) + 2 * dt); U.u = Math.min(1, U.u + c.v * dt / len);
+    const th = U.u * Math.PI, a = U.a + U.dir * Math.sin(th) * Math.max(rad, 2.0) * 0.8, l = U.l + (U.l1 - U.l) * (1 - Math.cos(th)) / 2; if (r.vertical) { c.pos.z = a; c.pos.x = r.x + l; } else { c.pos.x = a; c.pos.z = r.z + l; }
+    const side = Math.sign(U.l1 - U.l) || 1, f = r.vertical ? Math.atan2(side * Math.sin(th), U.dir * Math.cos(th)) : Math.atan2(U.dir * Math.cos(th), side * Math.sin(th)); c.heading = f; c.vx = Math.sin(f) * c.v; c.vz = Math.cos(f) * c.v; if (U.u >= 1) { c.dirSign = -U.dir; c.lane = U.l1; c._uturn = null; c.turnCD = 4; c._mustTurn = false; c._prevLane = null; } return true;
+  };
+
+  /* ---- THE SIREN. */
+  function siren(dt) {
+    const U = CBZ.cityEmergencyUnits ? CBZ.cityEmergencyUnits() : null, t = clock(); if (!U || !U.length) return; const L = CBZ.cityCars || [];
+    for (const e of U) { if (!e || e.state !== "drive" || e.dead || !e.pos) continue; const fx = Math.sin(e.heading), fz = Math.cos(e.heading), he = half(e);
+      for (let i = 0; i < L.length; i++) { const c = L[i]; if (c === e || !c.ai || !c.road || c.dead || c.player || c.turning || c._drvOut || !c.pos) continue; const dx = c.pos.x - e.pos.x, dz = c.pos.z - e.pos.z, a = dx * fx + dz * fz; if (a < -7 || a > 60 || Math.abs(dx * fz - dz * fx) > 13) continue; const along = c.road.vertical ? Math.abs(fz) : Math.abs(fx); if (along < 0.8) continue;
+        // how near the kerb he can get: the outer lane right to it, the inner one beside that
+        const hw = (c.road.w || 9) / 2, h = half(c), sgn = Math.sign(c.lane) || 1, per = CBZ.roadLanesPerDir ? CBZ.roadLanesPerDir(c.road) : 1, idx = c._prevLaneIdx != null && c._round ? c._prevLaneIdx : c.laneIdx || 0, out = per - 1 - idx; let lat = hw - 0.35 - h.w - out * (h.w * 2 + 0.45);
+        // (what stands at the kerb already stays there)
+        const mine = axis(c); for (let k = 0; k < L.length; k++) { const o = L[k]; if (o === c || o === e || !o.pos || (o.ai && o.road && !o._drvOut)) continue; const b = (alongOf(c.road, o.pos) - mine.a) * c.dirSign; if (b < -h.l - half(o).l - 1 || b > h.l + half(o).l + 6) continue; const lo = Math.abs(latOf(c.road, o.pos)), wo = half(o).w; if (latOf(c.road, o.pos) * sgn > 0 && lo + wo + h.w > lat - 0.3 && lo > Math.abs(mine.l) - 0.6) lat = Math.min(lat, lo - wo - h.w - 0.3); }
+        c._yield = { lat: sgn * Math.max(Math.abs(c.lane) - (out ? 0.2 : 0), lat, 0.9), until: t + 0.7, stop: a > -he.l - h.l - 1.5 && a < 42 }; } }
+  }
+  R.yield = (c) => (c._yield && clock() < c._yield.until ? c._yield : null);
+  // where the unit goes between them: how far to the side of its line, + to its left; and what still stands before it
+  const TRY = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, 2.8, -2.8, 3.6, -3.6, 4.6, -4.6];
+  R.thread = function (e, line, dt) {
+    const fx = Math.round(Math.sin(e.heading)), fz = Math.round(Math.cos(e.heading)), he = half(e), L = CBZ.cityCars || []; if (Math.abs(fx) + Math.abs(fz) !== 1) return { off: e._off || 0, gap: 1e9 }; const lx = fz, lz = -fx, now = (e.pos.x - line.x) * lx + (e.pos.z - line.z) * lz, B = [];
+    for (let i = 0; i < L.length; i++) { const c = L[i]; if (c === e || !c.pos || (c.dead && !c._husk)) continue; const dx = c.pos.x - e.pos.x, dz = c.pos.z - e.pos.z, a = dx * fx + dz * fz, h = half(c); if (a < -he.l - h.l || a > 34) continue; const l = (c.pos.x - line.x) * lx + (c.pos.z - line.z) * lz; if (Math.abs(l) > 12) continue; const away = (c.vx || 0) * fx + (c.vz || 0) * fz; if (a > 14 && away > e.v - 1) continue; B.push(a - h.l - he.l, l, h.w + he.w + 0.25); }
+    let best = 0, bs = -1e9, bg = 0; for (const o of TRY) { let gap = 40; for (let i = 0; i < B.length; i += 3) if (Math.abs(B[i + 1] - o) < B[i + 2]) gap = Math.min(gap, Math.max(0, B[i])); const s = gap * 1.0 - Math.abs(o) * 1.2 - Math.abs(o - (e._off || 0)) * 1.0; if (s > bs) { bs = s; best = o; bg = gap; } }
+    e._off = (e._off || 0) + clamp(best - (e._off || 0), -3 * dt, 3 * dt); let gap = 1e9; for (let i = 0; i < B.length; i += 3) if (Math.abs(B[i + 1] - now) < B[i + 2] - 0.15) gap = Math.min(gap, B[i]); return { off: e._off, gap: gap };
+  };
+
+  /* ---- OUT OF THE CAR. One man, one job, and an end to it: whatever happens he is back
+     at his wheel within a minute, or the car is nobody's and the street goes round it. */
+  const men = [], M = () => CBZ.moves, NEAR = 48, _mo = { speed: 2.1, stop: 0.3, accel: 4, lod: 1 };
+  const far = (p) => { const P = CBZ.player && CBZ.player.pos; return P ? Math.hypot(p.x - P.x, p.z - P.z) : 1e9; };
+  const pose = (p, n) => { if (p.char && CBZ.setCharPose) CBZ.setCharPose(p.char, n || "stand"); };
+  function walk(m, x, z, dt, stop, fast) { const p = m.p, d = Math.hypot(x - p.pos.x, z - p.pos.z); if (d <= stop) { stand(m, x, z, dt); return true; } if (M() && M().motor && p.group) { const q = M().motor(p); _mo.speed = fast ? 3.4 : 2.1; M().step(q, p.pos, p.group.rotation.y, x, z, _mo, dt); p.group.rotation.y = q.yaw; if (CBZ.collide) CBZ.collide(p.pos, 0.4, (p.pos.y || 0) + 0.42, (p.pos.y || 0) + 1.7); p.group.position.set(p.pos.x, p.pos.y || 0, p.pos.z); if (CBZ.animChar && p.char) CBZ.animChar(p.char, q.gs, dt); } else { const k = Math.min(1, 2.1 * dt / d); p.pos.x += (x - p.pos.x) * k; p.pos.z += (z - p.pos.z) * k; if (p.group) p.group.position.copy(p.pos); } return false; }
+  function stand(m, x, z, dt) { const p = m.p; if (p.group) { const w = Math.atan2(x - p.pos.x, z - p.pos.z); p.group.rotation.y = CBZ.lerpAngle ? CBZ.lerpAngle(p.group.rotation.y, w, Math.min(1, dt * 7)) : w; p.group.position.set(p.pos.x, p.pos.y || 0, p.pos.z); } if (CBZ.animChar && p.char) CBZ.animChar(p.char, 0, dt); }
+  function out(c, kind, o) { if (men.length >= 6 || far(c.pos) > NEAR || !CBZ.carDriverOut) return null; const p = CBZ.carDriverOut(c); if (!p) return null; const m = Object.assign({ c: c, p: p, kind: kind, ph: "exit", t: 0, T: 0, k: 0 }, o); p._aiding = kind === "aid"; men.push(m); c._standing = true; return m; }
+  function call(b) { b._called = true; if (b.dead) { if (CBZ.morgueReportDeath) CBZ.morgueReportDeath(b); } else if (CBZ.morgueWounded) CBZ.morgueWounded(b); }
+  const helped = []; // bodies somebody has stopped for, where nobody is near enough to see him do it: he calls all the same
+  // the first car to stop at him: does its driver get out? (read by city/traffic.js as he waits)
+  R.stopped = function (c, W, dt) { if (!W || !W.p || !W.down || W.d > 9 || c.v > 0.9) { c._aidT = 0; return; } const b = W.p; if (b === CBZ.player && !b.dead && !(b.ko > 0)) return; c._aidT = (c._aidT || 0) + dt; if (c._aidT < 0.9 || b._aid) return; b._aid = clock(); if (c.reckless || !out(c, "aid", { b: b })) helped.push({ b: b, t: 5 }); };
+
+  const SAY = { dead: ["Oh God.", "Somebody call somebody. Oh God."], ko: ["Hey. Can you hear me?", "Don't try to move."], call: ["There's somebody lying in the road. Come quickly.", "I found a man in the road. No, I didn't hit him."], wait: ["They're coming. I'll stay with you.", "Stay with me. Don't close your eyes."], up: ["Easy. Sit down a minute.", "You gave me a fright."],
+    knock: [["Look at that. Look at it!", "I was standing still!"], ["Are you all right?", "I think so. You?"], ["Where did you come from?", "From my side of the road."], ["My wife is going to kill me.", "Then we're both in trouble."], ["That was new last week.", "It still has a horn. You could have used it."]], part: ["Fine. Go. Just go.", "Forget it. It's metal."], you: ["Look at my car. Look at it!", "Were you even looking?"] };
+  const any = (L, m) => L[Math.floor(Math.abs(Math.sin((m.c.pos.x + m.c.pos.z) * 12.7)) * L.length) % L.length];
+  function home(m) { m.ph = "back"; m.t = 0; pose(m.p); m.p.reportState = null; if (CBZ.boardingBoard && CBZ.boardingBoard(m.p, m.c, "driver", (ok) => { m.in = ok ? 1 : -1; })) m.arc = true; }
+  function done(m, lost) { const c = m.c, p = m.p; pose(p); p._aiding = false; p.reportState = null; c._standing = false; if (lost) { c._drvOut = null; c.ai = false; c.abandoned = true; c.v = 0; p.controlled = false; return; } if (CBZ.carDriverIn) CBZ.carDriverIn(c, p); c._drvOut = null; c._waitT = 9; c.blockedT = 9; }
+  function outs(dt) {
+    for (let i = helped.length - 1; i >= 0; i--) { const q = helped[i]; if ((q.t -= dt) <= 0) { if (lies(q.b)) call(q.b); helped.splice(i, 1); } }
+    for (let i = men.length - 1; i >= 0; i--) {
+      const m = men[i], p = m.p, c = m.c; m.t += dt; m.T += dt; const lost = p.dead || p.ko > 0 || p.state === "flee" || (p.fear || 0) > 8 || p.hostage || !p.group || !p.group.parent, gone = c.dead || c.player || c.owned && c.stolen || !c.group || !c.group.parent;
+      if (lost || gone) { done(m, true); men.splice(i, 1); continue; } p.controlled = true; c.v = 0; c.vx = c.vz = 0;
+      if (m.ph === "exit") { if (m.t > 0.6 && !(CBZ.boardingHolds && CBZ.boardingHolds(p)) || m.t > 5) { m.ph = "go"; m.t = 0; } }
+      else if (m.ph === "back") { if (m.in === 1 || m.t > 12 || (!m.arc && (() => { const d = CBZ.carDoorSpot ? CBZ.carDoorSpot(c) : c.pos; return walk(m, d.x, d.z, dt, 0.7); })())) { done(m); men.splice(i, 1); } else if (m.in === -1) { m.arc = false; m.in = 0; } }
+      else if (m.kind === "aid") aid(m, dt); else knock(m, dt);
+    }
+  }
+  // beside him, on the side away from the traffic
+  function aid(m, dt) {
+    const b = m.b, p = m.p; if (!m.at) { const dx = p.pos.x - b.pos.x, dz = p.pos.z - b.pos.z, d = Math.hypot(dx, dz) || 1; m.at = { x: b.pos.x + dx / d * 0.85, z: b.pos.z + dz / d * 0.85 }; } const up = !lies(b) || b.collected;
+    if (m.T > 48) return home(m); if (up && m.ph !== "go") { if (!b.collected && !b.dead) say(p, any(SAY.up, m)); return home(m); }
+    if (m.ph === "go") { if (walk(m, m.at.x, m.at.z, dt, 0.35, true) || m.t > 9) { m.ph = "look"; m.t = 0; say(p, any(b.dead ? SAY.dead : SAY.ko, m)); } }
+    else if (m.ph === "look") { stand(m, b.pos.x, b.pos.z, dt); pose(p, "tend"); if (m.t > 3) { m.ph = "call"; m.t = 0; pose(p, "phone"); say(p, any(SAY.call, m), 3.6); } }
+    else if (m.ph === "call") { stand(m, b.pos.x, b.pos.z, dt); pose(p, "phone"); if (m.t > 4) { call(b); m.ph = "wait"; m.t = 0; pose(p); } }
+    else { stand(m, b.pos.x, b.pos.z, dt); if (!m.k && m.t > 3 && !b.dead) { m.k = 1; say(p, any(SAY.wait, m), 3.4); } let there_ = false; for (const e of (CBZ.cityEmergencyUnits ? CBZ.cityEmergencyUnits() : [])) if (e.kind === "ambulance" && e.state === "work" && Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z) < 26) there_ = true; if (there_ || m.t > (b.dead ? 14 : 30)) home(m); }
+  }
+
+  /* ---- A KNOCK (city/vehicles.js crashCars). Two cars touched, hard enough to look at and
+     not so hard that they are done for. A driver with you in the other car comes to you. */
+  R.met = function (a, b, dv, x, z) {
+    if (!(dv > 2.2 && dv < 11)) return; for (const c of [a, b]) if (c.dead || c._husk || c.stolen && !hasPlayer(c) || c.roadRageTarget || c._attackCar || c._driveby || c._drvOut || c._knock || (CBZ.carServiceRole && CBZ.carServiceRole(c)) || c._panicT > 0) return; const drives = (c) => c.ai && c.road && !c.abandoned && !c._runaway; if (!drives(a) && !drives(b)) return; if (!drives(a) && !hasPlayer(a) || !drives(b) && !hasPlayer(b)) return; if ((g.wanted | 0) > 1) return; if (far(a.pos) > NEAR) return; const K = { a: a, b: b, x: x, z: z, t: 0, said: 0 }; if (drives(a)) a._knock = K; if (drives(b)) b._knock = K; knocks.push(K);
+  };
+  const knocks = [];
+  function settle(dt) { for (let i = knocks.length - 1; i >= 0; i--) { const K = knocks[i]; K.t += dt; const still = (c) => Math.abs(c.v || 0) < 0.3 && !(c._crash && c._crash.on) && !(c.wreckT > 0); for (const c of [K.a, K.b]) if (c._knock === K) c._standing = true; if (K.t > 1.2 && [K.a, K.b].every((c) => still(c) || hasPlayer(c) && Math.abs(c.v || 0) < 2)) { let n = 0; for (const c of [K.a, K.b]) if (c._knock === K && out(c, "knock", { K: K, o: c === K.a ? K.b : K.a })) n++; if (!n) free(K); knocks.splice(i, 1); } else if (K.t > 7) { free(K); knocks.splice(i, 1); } } }
+  function free(K) { for (const c of [K.a, K.b]) if (c._knock === K) { c._knock = null; c._standing = false; } }
+  function knock(m, dt) {
+    const K = m.K, p = m.p, you = hasPlayer(m.o), first = K.a === m.c || you; if (!m.at) { const dx = p.pos.x - K.x, dz = p.pos.z - K.z, d = Math.hypot(dx, dz) || 1; m.at = { x: K.x + dx / d * 1.3, z: K.z + dz / d * 1.3 }; }
+    if (m.T > 26) { m.c._knock = null; return home(m); }
+    if (m.ph === "go") { if (walk(m, m.at.x, m.at.z, dt, 0.4) || m.t > 7) { m.ph = "look"; m.t = 0; } }
+    else if (m.ph === "look") { stand(m, K.x, K.z, dt); if (m.t > 1.8) { m.ph = "talk"; m.t = 0; } }
+    else { const other = men.find((q) => q.K === K && q !== m), P = CBZ.player, to = you && P ? P.pos : other ? other.p.pos : { x: K.x, z: K.z }; stand(m, to.x, to.z, dt); const L = you ? SAY.you : any(SAY.knock, { c: K.a }); if (!m.k && m.t > (first ? 0.4 : 3.4)) { m.k = 1; say(p, you ? L[0] : L[first ? 0 : 1], 2.8); } if (m.k === 1 && m.t > (first ? 6.6 : 7.4)) { m.k = 2; if (first) say(p, you ? L[1] : any(SAY.part, m), 2.8); } if (m.t > 10) { m.c._knock = null; home(m); } }
+  }
+  CBZ.onUpdate(36.96, function (dt) { if (CBZ.economyMode && CBZ.economyMode() && knocks.length) settle(dt); });
+
+  R.men = men; R.claims = claims; R.half = half;
+  R.reset = function () { while (men.length) done(men.pop(), true); knocks.length = claims.length = helped.length = walls.length = 0; };
+})();

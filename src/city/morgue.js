@@ -342,6 +342,10 @@
     joinScene(a, true);
   }
   CBZ.morgueReportDeath = onDeath;           // any system that knows better may call it
+  // SOMEBODY WHO LIES THERE AND LIVES (city/roadsense.js: the driver who stopped has called). He is on the
+  // scene like the others; the crew kneels, and he gets up (city/medics.js). Up before they come: nothing to do.
+  CBZ.morgueWounded = function (a) { if (!a || !a.pos || a.dead || a._needsMedic) return; a._needsMedic = true; joinScene(a, false); const s = sceneFor(a); if (s) { s.seen = true; s.hotAt = Math.min(s.hotAt, (g.elapsed || 0) - CALM_S); } };
+  function waits(b) { if (!b) return false; if (b.dead) return !b.collected && !b.culled; if (b._needsMedic && !((b.ko || 0) > 0) && !(CBZ.vitals && CBZ.vitals.conscious && !CBZ.vitals.conscious(b))) b._needsMedic = false; return !!b._needsMedic && !b.culled; }
 
   // A SCENE IS HOT while it is still being made. Real EMS stages: the crew
   // waits at a distance until the scene is declared safe, and that is not a
@@ -380,7 +384,7 @@
     let n = 0;
     for (let i = 0; i < s.bodies.length; i++) {
       const b = s.bodies[i];
-      if (b && b.dead && !b.collected && !b.culled) n++;
+      if (waits(b)) n++;
     }
     return n;
   }
@@ -391,7 +395,7 @@
     let best = null, bd = Infinity;
     for (let i = 0; i < s.bodies.length; i++) {
       const b = s.bodies[i];
-      if (!b || !b.dead || b.collected || b.culled || b._morgueClaimed) continue;
+      if (!waits(b) || b._morgueClaimed) continue;
       const dx = b.pos.x - fromX, dz = b.pos.z - fromZ, d = dx * dx + dz * dz;
       if (d < bd) { bd = d; best = b; }
     }
@@ -543,7 +547,7 @@
       let n = 0, sx = 0, sz = 0;
       for (let b = s.bodies.length - 1; b >= 0; b--) {
         const body = s.bodies[b];
-        if (!body || !body.dead || body.collected || body.culled) { s.bodies.splice(b, 1); continue; }
+        if (!waits(body)) { s.bodies.splice(b, 1); continue; }          // (taken up, or on his feet again)
         // A BODY AN AMBULANCE IS ON ITS WAY TO NEVER REAPS, whatever the keep
         // set says. Otherwise the truck arrives at an empty kerb because the
         // 25th-nearest corpse in the city happened to be the one it was sent

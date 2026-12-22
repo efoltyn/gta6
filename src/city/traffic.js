@@ -437,7 +437,7 @@
   // healthy, idle street traffic that may be relocated
   function takeable(c) {
     if (!c.ai || c.dead || c.owned || c.player || !c.road || c._patrolCar || !here(c)) return false;   // never yank a police patrol cruiser
-    if (c.abandoned || c.wreckT > 0 || c.turning || c.npcDriver || c.pullover || c.roadRageTarget || c._routeDrive || c._driveby || (c._rageT || 0) > 0) return false;
+    if (c.abandoned || c.wreckT > 0 || c.turning || c.npcDriver || c.pullover || c.roadRageTarget || c._routeDrive || c._driveby || (c._rageT || 0) > 0 || c._round || c._drvOut || c._knock || c._uturn) return false;
     if ((c.crumple || 0) > 0.05 || c._onFire || c._smoking) return false;   // don't teleport visible wrecks
     // NEVER TELEPORT A CAR WITH PEOPLE IN IT (vehicles.js CAR_OCCUPANCY_REAL).
     // A car near enough to hold real seated rigs is by definition near the
@@ -802,6 +802,10 @@
       if (c.wreckT > 0 || c.turning || c.pullover || c._routeDrive || (c.npcDriver && c.roadRageTarget)) { c.blockedT = 0; continue; }
 
       const slice = cars.length > SLICE ? cars.length / SLICE : 1;
+      const RS = CBZ.road;
+      // going round something: until he is truly past it (city/roadsense.js)
+      if (RS && c._round) { if (RS.past(c, dt * slice)) { if (c._prevLane != null) { c.lane = c._prevLane; c.laneIdx = c._prevLaneIdx; c._prevLane = null; } c._rageT = 0; } continue; }
+      if (c._drvOut || c._uturn || c._knock) continue;
       const blk = blockedAhead(c);
       const stuck = blk && Math.abs(blk.car.v || 0) < 1.5 && blk.gap < 4.5;   // bumper gap; IDM parks at 2
       const onGreen = CBZ.cityIsRed && !CBZ.cityIsRed(c.road.vertical);
@@ -809,7 +813,26 @@
       // queue — waiting behind it is never lawful, so patience runs even on red.
       // (the car the PLAYER is sitting in is a dawdler, not an obstacle: you
       // might just be waiting at the light, so it builds patience on green only)
-      const deadAhead = stuck && (blk.car.abandoned || blk.car.dead || (blk.car.wreckT || 0) > 0 || (!blk.car.ai && !blk.car.player));
+      const deadAhead = stuck && (blk.car.abandoned || blk.car.dead || (blk.car.wreckT || 0) > 0 || blk.car._standing || (!blk.car.ai && !blk.car.player));
+      if (RS) {
+        // SOMEBODY OR SOMETHING THAT WILL NOT MOVE. The first to stop at a man on the ground gets out;
+        // the others go round, slowly, by the other lane or the other side; after five seconds the
+        // other side lets them; and whoever finds no way in twenty seconds turns round.
+        const W = RS.way(c), man = W && c.v < 0.8 && W.d < 7.5 ? W : null; RS.stopped(c, W, dt * slice);
+        const waits = deadAhead || !!man, O = waits && !c._drvOut ? RS.obstacle(c, deadAhead ? blk : null, man) : null;
+        if (waits) c._waitT = (c._waitT || 0) + dt * slice; else c._waitT = Math.max(0, (c._waitT || 0) - dt * slice * 2);
+        if (stuck || man || (blk && blk.gap < 9 && Math.abs(c.v) < 0.5)) c._stuckT = (c._stuckT || 0) + dt * slice; else c._stuckT = 0;
+        if (waits && c.honkCD <= 0 && (!man || (!man.down && c._waitT > 2.5)) && Math.random() < arch.horny) honkAt(c);      // (at a thing, and at him who only stands there; never at one who lies)
+        // (nobody goes round a man on the ground before somebody has stopped for him)
+        if (O && !(O.p && man && man.down && !O.p._aid && c._waitT < 4) && (c._waitT > ((O.p ? O.p._passed : O.car && O.car._passed) ? 0.7 : arch.ragePatience * (O.p ? 0.8 : 1)))) {
+          const dir = c.dirSign || 1, idx = c.laneIdx || 0, per = lanesPerDir(c.road); let to = null;
+          for (const k of [idx + 1, idx - 1]) if (to == null && k >= 0 && k < per) { const l = laneOffset(c.road, dir, k); if (RS.free(c, O, l)) to = { l: l, k: k }; }
+          if (!to && !c.road.oneWay) { const l = laneOffset(c.road, -dir, 0); if (idx === 0 || per === 1) { if (RS.free(c, O, l)) to = { l: l, k: 0 }; else if (c._waitT > 5) RS.ask(c, O); } }
+          if (to) { RS.begin(c, O, to.l, to.k); continue; }
+        }
+        if (c.v < 0.4 && !c.road.oneWay && ((waits && O && (c._stuckT > 45 || (c._stuckT > 18 && RS.shut(c, O)))) || (c._stuckT > 1.5 && RS.walled(c))) && RS.canTurn(c)) { RS.turn(c, waits && O && RS.shut(c, O) ? O : null); continue; }
+        if (waits) { c.blockedT = 0; continue; }
+      }
       if (stuck) {
         // HONK at whoever's dawdling right in front of us, harder if it's a green.
         if (c.honkCD <= 0 && Math.random() < arch.horny * (onGreen || deadAhead ? 1 : 0.5)) honkAt(c);
@@ -1394,6 +1417,11 @@
       if (bd < 2 || bd > 40) e._bayExit = null;
       else { aimX = e._bayExit.x; aimZ = e._bayExit.z; outOfBay = true; }
     }
+    e._thread = null;
+    if (CBZ.road && !outOfBay && e.state === "drive" && dist > 12) {
+      const T = e._thread = CBZ.road.thread(e, { x: aimX, z: aimZ }, dt), hx = Math.round(Math.sin(e.heading)), hz = Math.round(Math.cos(e.heading));
+      if (Math.abs(hx) + Math.abs(hz) === 1) { const run = Math.abs((aimX - e.pos.x) * hx + (aimZ - e.pos.z) * hz); if (run > 9) { aimX = (hx ? e.pos.x + hx * 9 : aimX) + hz * T.off; aimZ = (hz ? e.pos.z + hz * 9 : aimZ) - hx * T.off; } }
+    }
     const adx = aimX - e.pos.x, adz = aimZ - e.pos.z;
     const want = Math.atan2(adx, adz);
     e.heading = CBZ.lerpAngle ? CBZ.lerpAngle(e.heading, want, 1 - Math.pow(0.0009, dt)) : want;
@@ -1402,30 +1430,11 @@
     // a road-bound unit rolls up to its kerb point instead of overshooting it
     if (e.road && e.state === "drive") topV = Math.min(topV, (e.cx == null ? 6 : 2) + Math.hypot(e._legX - e.pos.x, e._legZ - e.pos.z) * 0.6);
     if (outOfBay) topV = Math.min(topV, 5);
-    // ...but a real unit BRAKES for whoever's in its path instead of plowing
-    // through the scene it came to help ("just drive through shit"): scan the
-    // lane ahead for peds and cars and ease off. Cheap: ≤2 trucks alive, ever.
-    const bfx = Math.sin(e.heading), bfz = Math.cos(e.heading);
-    function brakeFor(px, pz, latTol) {
-      const bdx = px - e.pos.x, bdz = pz - e.pos.z;
-      const ah = bdx * bfx + bdz * bfz;
-      if (ah > 0.5 && ah < 15 && Math.abs(bdx * -bfz + bdz * bfx) < latTol) {
-        topV = Math.min(topV, Math.max(0, (ah - 3.2) * 1.1));
-      }
-    }
-    // (skipped on final approach — inside ~12u it's crawling in to park at the
-    //  scene, and a bystander at the curb must not stall the arrival check)
-    if (dist > 12) {
-      if (CBZ.cityPeds) for (let i = 0; i < CBZ.cityPeds.length; i++) {
-        const p = CBZ.cityPeds[i];
-        if (p.dead || p.inCar) continue;
-        brakeFor(p.pos.x, p.pos.z, 2.2);
-      }
-      if (CBZ.cityCars) for (let i = 0; i < CBZ.cityCars.length; i++) {
-        const c = CBZ.cityCars[i];
-        if (c === e || c.dead) continue;
-        brakeFor(c.pos.x, c.pos.z, 2.6);
-      }
+    // ...but it stops for people as everybody does (city/roadsense.js), and finds its way between
+    // the cars: they draw to the kerb for it, it threads what is left
+    if (CBZ.road) {
+      const W = CBZ.road.way(e); if (W && dist > 5) topV = Math.min(topV, W.cap);
+      if (dist > 12 && !outOfBay && e._thread) topV = Math.min(topV, Math.max(0, (e._thread.gap - 1.6) * 1.1));
     }
     e.v += Math.max(-26 * dt, Math.min(14 * dt, topV - e.v));
     const px = e.pos.x, pz = e.pos.z;
@@ -1612,7 +1621,7 @@
           if (e.kind === "firetruck" && (e.target.dead || e.target._exploded || (!e.target._onFire && !e.target._smoking))) {
             // fire's already out / car blew — bail
             e.state = "leave"; e.t = 0;
-          } else if (e.kind === "ambulance" && (e.target.collected || e.target.culled || !e.target.dead) &&
+          } else if (e.kind === "ambulance" && (e.target.collected || e.target.culled || !(e.target.dead || e.target._needsMedic)) &&
                      !(CBZ.morgueUnitBusy && CBZ.morgueUnitBusy(e))) {
             // ONE body being collected is not the scene being over. The morgue
             // re-points e.target at the next body every half-second; without
