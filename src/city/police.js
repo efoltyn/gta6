@@ -861,11 +861,11 @@
     // the same two-tone over these flat colors within a beat).
     const ch = makeCharacter(swat && swatRedesign() ? {
       legs: 0x2e332b, torso: 0x3a4034, collar: 0x22261f, arms: 0x33382e,
-      skin: 0xe8b58c, hair: 0x101820, shoes: 0x101216,
+      skin: 0xe8b58c, hair: 0x121315, shoes: 0x101216,
     } : {
       legs: swat ? 0x23262c : 0x1b2a44, torso: swat ? 0x2b2f36 : 0x24407a,
       collar: swat ? 0x14161a : 0x16264a, arms: swat ? 0x2b2f36 : 0x24407a,
-      skin: 0xe8b58c, hair: 0x101820, shoes: 0x101216,
+      skin: 0xe8b58c, hair: 0x121315, shoes: 0x101216,
     });
     ch.group.position.set(x, 0, z);
     // Uniforms identify officers. The dossier carries exact identity/level;

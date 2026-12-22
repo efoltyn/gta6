@@ -15,8 +15,11 @@
    cycle (the player's own), and every stroke lands on
    world/water_impact.js's momentum bus.
 
-   Perf for 100 actors on r128/browser:
-     • LOD     — bots far from camera skip animChar (freeze pose).
+   Perf for 100 actors:
+     • DRAWS   — every one of them is a full rig, drawn instanced
+                 (entities/pedinstance.js scans CBZ.bots).
+     • LOD     — a body is re-posed as often as its size on screen is worth
+                 (poseStride), never drawn as anything else.
      • slicing — the brain re-decides every few frames (round-robin by
                  index); locomotion still integrates every frame.
      • grid    — O(n) spatial-hash separation instead of O(n²).
@@ -36,22 +39,32 @@
 
   const BOT_RADIUS = 0.5;
   const _swimO = { posture: "stand", radius: 0.3, cars: false, clearRadius: 0.5 };
-  const ANIM_DIST2 = 62 * 62;     // beyond this, freeze animation
-  const DEV_CLASS = CBZ.deviceClass || "desktop";
-  const RIG_POOL_MAX = DEV_CLASS === "phone" ? 20 : (DEV_CLASS === "tablet" ? 32 : 48);
-  const PROXY_CAP = 128;
-  let frame = 0, rebuiltAt = -1;
+  const ANIM_DIST2 = 62 * 62;     // the THINK cadence's near ring, off the PLAYER (see the update loop)
+  let frame = 0;
 
-  // ---- POOLED FULL RIGS + ONE INSTANCED BODY FOR THE REST ----
-  // All 99 survivor bots run full AI/physics/swimming/deaths; only the nearest
-  // RIG_POOL_MAX bots hold full multi-part makeCharacter() rigs while farther
-  // bots are one instanced body (THE PROXY, below).
-  const rigPool = [];
-  let proxyArenaRoot = null, proxyBody = null;
-  let proxyGeo = null, proxyInst = null, proxyMat = null;
-  const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pe = new THREE.Euler(0, 0, 0, "YXZ");
-  const _pp = new THREE.Vector3(), _ps = new THREE.Vector3(), _pc = new THREE.Color();
-  const _rank = [];
+  /* EVERY SURVIVOR IS A REAL PERSON. ALL OF THEM, ALL THE TIME.
+     Owner, watching the reels: "the faceless players that often show in that
+     flicker between real and faceless, that's fucking terrible."
+     What stood here gave a full rig to the 48 nearest (20 on a phone) and drew
+     the other fifty as one instanced mannequin: no eyes, no mouth, somebody
+     else's body. A rig went to whoever ALREADY HAD ONE unless a rival beat him
+     by 400 square metres, so a real man 21 m off kept his while a blank one
+     stood 5 m from the lens; the pool was ranked from CBZ.camera every sixth
+     frame, so people swapped as they ran; and a rig that changed hands was
+     only repainted, so the woman who got it wore the last one's hair.
+     There is no second body any more. Each survivor is built once, from his
+     own spec, and keeps that rig for the match, alive or dead.
+     WHAT PAYS FOR IT (100 people, tools/crowd-real-check.mjs):
+       draws   entities/pedinstance.js draws the crowd's own meshes instanced,
+               as it does the city's: about 350 draw calls for all hundred,
+               against ~1,390 for the 48 loose rigs before.
+       build   0.3 ms each once the shared geometry exists (the first few
+               dozen always paid for that), and a match's people are kept for
+               the next one: the drop deals the same hundred.
+       pose    a body is re-posed as often as its size ON SCREEN is worth
+               (poseStride): every frame near, every 5th when his head is a few
+               pixels tall; between poses he still moves and turns every frame. */
+  const closet = new Map();        // spec key -> rigs of that very person, waiting for a match
 
   function shadowDist2() {
     const lod = CBZ.pedLOD;
@@ -61,10 +74,29 @@
     return d * d;
   }
 
+  /* WHAT OF HIM THROWS A SHADOW: the trunk, the limbs, the skull and the hair.
+     His eyelids did, and his toes and his collar, each of them drawn a second
+     time into the sun's map for a shadow inside another shadow. */
+  function casts(ch, o) {
+    if (o === ch.head || o.userData.hairStyle) return true;
+    for (let p = o; p; p = p.parent) if (p === ch.neck || p === ch.parts.ll.userData.foot || p === ch.parts.rl.userData.foot || /hand/i.test(p.name)) return false;
+    const g = o.geometry;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    return g.boundingSphere.radius * (o.scale.x || 1) > 0.1;
+  }
+  /* A phone's sun map is small and so are its people: past the size at which a
+     body goes over to its light parts (character.js _autoLod) nobody sees whose
+     shadow it was. (The same size, so that one crowd is not two sets of pools.) */
+  const PHONE = CBZ.deviceClass === "phone";
+  function shadowSeen(b) {
+    if (!PHONE || !CBZ.rigEyePx) return true;
+    const px = CBZ.rigEyePx(b.char);
+    return px > (b._rigSlot.shadowOn ? 18 : 20);
+  }
   function setRigShadow(slot, on) {
     if (!slot || slot.shadowOn === on) return;
     slot.shadowOn = on;
-    const ms = slot.meshes;
+    const ms = slot.casters;
     for (let i = 0; i < ms.length; i++) ms[i].castShadow = on;
   }
 
@@ -81,419 +113,53 @@
     });
   }
 
-  function buildPoolSlot(spec, isSwim) {
-    const ch = makeCharacter(spec);
-    const meshes = [];
-    ch.group.traverse(function (o) {
-      if (o.isMesh) {
-        o.castShadow = false;
-        meshes.push(o);
-      }
-    });
-    ch.group.visible = false;
-    const slot = { ch: ch, meshes: meshes, owner: null, shadowOn: false, isSwim: !!isSwim, build: spec.build === "f" ? "f" : "m" };
-    rigPool.push(slot);
+  function wearRig(b, root) {
+    const key = b._key || (b._key = JSON.stringify(b._spec));
+    const shelf = closet.get(key);
+    let slot = shelf && shelf.pop();
+    if (!slot) {
+      const ch = makeCharacter(b._spec);
+      if (ch.bakeLight) ch.bakeLight(true);
+      const meshes = [];
+      ch.group.traverse(function (o) { if (o.isMesh) { o.castShadow = false; meshes.push(o); } });
+      slot = { ch: ch, meshes: meshes, casters: meshes.filter((o) => casts(ch, o)), shadowOn: false };
+    }
+    const g = slot.ch.group;
+    g.position.copy(b.pos); g.rotation.set(0, b.group.rotation.y, 0); g.visible = true;
+    b._rigSlot = slot; b.char = slot.ch; b.group = g; b.pos = g.position;
+    if (root && g.parent !== root) root.add(g);
+    // the same person every match has the same stride: nobody marches in step
+    slot.ch.phase = b.reactivity * 6.283;
     return slot;
   }
-
-  function dressRigSlot(slot, b) {
-    const ch = slot.ch, sp = b._spec;
-    if (!ch || !sp) return;
-    const s = ch.skinSlots;
-    const paint = function (list, hex) {
-      if (!list || hex == null || !CBZ.paintMesh) return;
-      for (let i = 0; i < list.length; i++) if (list[i]) CBZ.paintMesh(list[i], hex);
-    };
-    if (s) {
-      paint(s.torso, sp.torso);
-      paint(s.collar, sp.collar != null ? sp.collar : sp.torso);
-      paint(s.arms, sp.arms != null ? sp.arms : sp.torso);
-      paint(s.armsLower, sp.skin);
-      paint(s.legs, sp.legs);
-      paint(s.legsLower, sp.legs);
-      paint(s.pelvis, sp.legs);
-      paint(s.shoes, sp.shoes != null ? sp.shoes : 0x2b2b2b);
-      paint(s.hands, sp.skin);
-      paint(s.head, sp.skin);
-      paint(s.hair, sp.hair);
-    } else if (ch.head && sp.skin != null && CBZ.paintMesh) {
-      CBZ.paintMesh(ch.head, sp.skin);
-    }
-    if (sp.skin != null) ch.skinTone = sp.skin;
-  }
-
-  function resetRigSlot(slot) {
-    const ch = slot.ch;
-    if (!ch) return;
-    ch.group.rotation.set(0, 0, 0);
-    ch.group.scale.set(1, 1, 1);
-    ch.swimming = false;
-    ch.sitting = false;
-    ch.seatRef = null;
-    ch.airPose = null;
-    ch.fall = null;
-    ch.hitReact = null;
-    ch.lean = 0;
-    ch.sway = 0;
-    ch.headYaw = 0;
-    if (ch.model) { ch.model.position.set(0, 0, 0); ch.model.rotation.set(0, 0, 0); }
-    if (ch.body) { ch.body.rotation.set(0, 0, 0); }
-    if (ch.neck) { ch.neck.rotation.set(0, 0, 0); }
-    if (ch.parts) {
-      const P = ch.parts;
-      if (P.ll) P.ll.rotation.set(0, 0, 0);
-      if (P.rl) P.rl.rotation.set(0, 0, 0);
-      if (P.la) P.la.rotation.set(0, 0, 0);
-      if (P.ra) P.ra.rotation.set(0, 0, 0);
-    }
-    if (ch.low) {
-      const L = ch.low;
-      if (L.ll) L.ll.rotation.set(0, 0, 0);
-      if (L.rl) L.rl.rotation.set(0, 0, 0);
-      if (L.la) L.la.rotation.set(0, 0, 0);
-      if (L.ra) L.ra.rotation.set(0, 0, 0);
-    }
-  }
-
-  function detachRig(b) {
-    const slot = b && b._rigSlot;
+  /* A rig goes back in the closet only as it was made. A body that fell, was
+     cut, burnt, frosted or lost a limb is not a clean copy of anybody. */
+  function shelve(b) {
+    const slot = b._rigSlot;
     if (!slot) return;
-    const cg = slot.ch.group;
-    b._stub.position.copy(cg.position);
-    b._stub.rotation.copy(cg.rotation);
-    b._stub.scale.copy(cg.scale);
-    b.group = b._stub;
-    b.pos = b._stub.position;
-    b.char = null;
+    const ch = slot.ch;
+    if (ch.group.parent) ch.group.parent.remove(ch.group);
     b._rigSlot = null;
-    slot.owner = null;
-    cg.visible = false;
-    if (cg.parent) cg.parent.remove(cg);
-    // Do not recycle corpses whose materials were mutated (char/frost) or bespoke swimwear into generic slots
-    if (slot.ch._treated || slot.isSwim) {
-      const idx = rigPool.indexOf(slot);
-      if (idx >= 0) rigPool.splice(idx, 1);
-      disposeRigChar(slot.ch);
-    }
-  }
-
-  function attachRig(b, slot, arenaRoot) {
-    if (!b || !slot) return;
-    if (slot.owner && slot.owner !== b) detachRig(slot.owner);
-    resetRigSlot(slot);
-    if (!slot.isSwim && !b._isSwimSpec) dressRigSlot(slot, b);
-    const cg = slot.ch.group;
-    cg.position.copy(b._stub.position);
-    cg.rotation.copy(b._stub.rotation);
-    cg.scale.copy(b._stub.scale);
-    slot.owner = b;
-    b._rigSlot = slot;
-    b.char = slot.ch;
-    b.group = cg;
-    b.pos = cg.position;
-    if (arenaRoot && cg.parent !== arenaRoot) arenaRoot.add(cg);
-    cg.visible = !b.culled;
+    if (b.dead || b.hp < 100 || b._phys || ch._treated || ch.fall || b._bf || closet.size > 160) { disposeRigChar(ch); return; }
     setRigShadow(slot, false);
+    ch.swimming = false; ch.sitting = false; ch.seatRef = null; ch.airPose = null; ch.hitReact = null;
+    ch.lean = 0; ch.sway = 0; ch.headYaw = 0; ch._faceActor = null;
+    if (ch.model) { ch.model.position.set(0, 0, 0); ch.model.rotation.set(0, 0, 0); }
+    const parts = [ch.body, ch.neck].concat(Object.values(ch.parts || {}), Object.values(ch.low || {}));
+    for (let i = 0; i < parts.length; i++) if (parts[i]) parts[i].rotation.set(0, 0, 0);
+    if (CBZ.gait && CBZ.gait.reset) CBZ.gait.reset(ch);
+    const shelf = closet.get(b._key);
+    if (shelf) shelf.push(slot); else closet.set(b._key, [slot]);
   }
-
-  function acquireSlotFor(b, arenaRoot) {
-    if (b._rigSlot) return b._rigSlot;
-    // a free slot of this body's own build; failing that a new one while the
-    // pool has room; failing that a free slot of the other build is rebuilt,
-    // one a pass (the rest of the queue is the instanced body meanwhile).
-    // Swimmers are built to order, so a mode switch never starves Shark Sim.
-    const build = b._spec && b._spec.build === "f" ? "f" : "m";
-    let spare = -1;
-    for (let i = 0; i < rigPool.length; i++) {
-      const q = rigPool[i];
-      if (q.owner) continue;
-      if (!b._isSwimSpec && !q.isSwim && q.build === build) { attachRig(b, q, arenaRoot); return q; }
-      if (spare < 0) spare = i;
-    }
-    if (spare >= 0 && (b._isSwimSpec || rigPool.length >= RIG_POOL_MAX)) {
-      if (!b._isSwimSpec) { if (rebuiltAt === frame) return null; rebuiltAt = frame; }
-      disposeRigChar(rigPool.splice(spare, 1)[0].ch);
-      const ns = buildPoolSlot(b._spec, b._isSwimSpec);
-      attachRig(b, ns, arenaRoot);
-      return ns;
-    }
-    if (rigPool.length < RIG_POOL_MAX) {
-      const slot = buildPoolSlot(b._spec, b._isSwimSpec);
-      attachRig(b, slot, arenaRoot);
-      return slot;
-    }
-    return null;
+  /* HOW OFTEN A BODY IS RE-POSED: by how tall his head is on the screen that
+     last drew him (systems/facial.js measures it, whichever camera that was).
+     Off the screen he keeps the pose he had and picks his stride up again. */
+  const SHARE_FLAT = CBZ.deviceClass === "phone" ? 44 : 26, SHARE_ANY = 14;                       // heads this tall and under may walk a borrowed walk (gait.js share)
+  function poseStride(b) {
+    const px = CBZ.rigEyePx ? CBZ.rigEyePx(b.char) : 99;      // (as big as he is to the eye)
+    return px >= 13 ? 1 : px >= 8 ? 2 : px >= 5 ? 3 : px > 0 ? 5 : 12;
   }
-
-  function ensureBotRig(b, arenaRoot) {
-    if (!b || b.culled) return null;
-    if (b._rigSlot) return b._rigSlot;
-    const root = arenaRoot || (CBZ.surv && CBZ.surv.arena && CBZ.surv.arena.root) || null;
-    const s = acquireSlotFor(b, root);
-    if (s) return s;
-    // Steal the farthest unpinned rig from the pool
-    const cam = CBZ.camera ? CBZ.camera.position : (CBZ.player ? CBZ.player.pos : null);
-    const Ppos = CBZ.player ? CBZ.player.pos : null;
-    const isShark = !!(CBZ.game && CBZ.game.mode === "sharksim");
-    let victim = null, bestD2 = -1;
-    for (let i = 0; i < rigPool.length; i++) {
-      const o = rigPool[i].owner;
-      if (!o || o === b) continue;
-      if (!o.dead && CBZ.body && CBZ.body.busy && CBZ.body.busy(o)) continue;
-      const d2 = cam ? (o.pos.x - cam.x) * (o.pos.x - cam.x) + (o.pos.z - cam.z) * (o.pos.z - cam.z) : 0;
-      if (o._aboard && d2 < 55 * 55) continue;
-      // In Shark Sim, protect living swimmers near the shark so prey you bite
-      // always has a full character rig capable of clean dismemberment.
-      if (isShark && !o.dead && Ppos && (o._swim || o._swimming)) {
-        const dp2 = (o.pos.x - Ppos.x) * (o.pos.x - Ppos.x) + (o.pos.z - Ppos.z) * (o.pos.z - Ppos.z);
-        if (dp2 < 45 * 45) continue;
-      }
-      const score = o.dead ? d2 + 10000 : d2;
-      if (score > bestD2) { bestD2 = score; victim = rigPool[i]; }
-    }
-    if (!victim) return null;
-    const oldOwner = victim.owner;
-    detachRig(oldOwner);
-    if (b._isSwimSpec || victim.build !== (b._spec && b._spec.build === "f" ? "f" : "m")) {
-      // built to order: a swimmer, or the other build
-      const idx = rigPool.indexOf(victim);
-      if (idx >= 0) rigPool.splice(idx, 1);
-      disposeRigChar(victim.ch);
-      const ns = buildPoolSlot(b._spec, b._isSwimSpec);
-      attachRig(b, ns, root);
-      return ns;
-    }
-    attachRig(b, victim, root);
-    return victim;
-  }
-  CBZ.ensureSurvivorBotRig = ensureBotRig;
-
-  /* EVERYBODY WITHOUT A RIG IS STILL A PERSON. The crowd past the nearest
-     few was five cubes and a cube head, one colour from neck to foot, gliding:
-     and in a packed street, or in the half second before a rig is free, those
-     were the people beside you. Now they are one instanced body, one draw
-     (it was two): tapered limbs, a neck, a head with hair on it, shoes; its
-     own skin, hair, shirt and trousers off the same spec the full rig wears;
-     and a walk (hip, knee, shoulder, elbow) turned in the vertex shader. */
-  function buildProxyGeo() {
-    if (proxyGeo) return;
-    const P = [], N = [], A = [], I = [];                       // aPart: x part (0 skin 1 top 2 trousers 3 hair 4 shoe), y bone (0 trunk 1 2 arms 3 4 legs)
-    // a stack of ellipses up the y axis: r = [y, cx, cz, rx, rz, part]
-    const tube = function (rows, seg, bone) {
-      const b0 = P.length / 3;
-      for (let k = 0; k < rows.length; k++) {
-        const r = rows[k], a = rows[Math.max(0, k - 1)], b = rows[Math.min(rows.length - 1, k + 1)], dy = (b[0] - a[0]) || 1e-3;
-        const slope = -((b[3] + b[4]) - (a[3] + a[4])) * 0.5 / dy;
-        for (let i = 0; i < seg; i++) {
-          const t = i / seg * Math.PI * 2, c = Math.cos(t), q = Math.sin(t);
-          P.push(r[1] + c * r[3], r[0], r[2] + q * r[4]);
-          const nx = c / Math.max(r[3], 0.01), nz = q / Math.max(r[4], 0.01), m = Math.hypot(nx, nz) || 1, l = Math.hypot(1, slope);
-          N.push(nx / m / l, slope / l, nz / m / l);
-          A.push(r[5], bone);
-        }
-      }
-      for (let k = 0; k < rows.length - 1; k++) for (let i = 0; i < seg; i++) {
-        const a = b0 + k * seg + i, b = b0 + k * seg + (i + 1) % seg, c = a + seg, d = b + seg;
-        if (rows[0][0] < rows[rows.length - 1][0]) I.push(a, c, b, b, c, d); else I.push(a, b, c, b, d, c);
-      }
-    };
-    const ball = function (cx, cy, cz, rx, ry, rz, seg, rings, part, bone, hair) {
-      const b0 = P.length / 3;
-      for (let k = 0; k <= rings; k++) for (let i = 0; i < seg; i++) {
-        const v = k / rings * Math.PI, t = i / seg * Math.PI * 2, y = Math.cos(v), x = Math.sin(v) * Math.cos(t), z = Math.sin(v) * Math.sin(t);
-        const h = hair && y * 0.80 - z * 0.62 > 0.20, g = h ? 1.09 : 1;
-        P.push(cx + x * rx * g, cy + y * ry * g, cz + z * rz * g);
-        const nx = x / rx, ny = y / ry, nz = z / rz, m = Math.hypot(nx, ny, nz) || 1;
-        N.push(nx / m, ny / m, nz / m); A.push(h ? 3 : part, bone);
-      }
-      for (let k = 0; k < rings; k++) for (let i = 0; i < seg; i++) {
-        const a = b0 + k * seg + i, b = b0 + k * seg + (i + 1) % seg, c = a + seg, d = b + seg;
-        I.push(a, b, c, b, d, c);
-      }
-    };
-    // trunk: belt line, waist, ribs, chest, shoulders, collar
-    tube([[0.70, 0, 0, 0.115, 0.085, 2], [0.78, 0, 0, 0.158, 0.108, 2], [0.86, 0, 0, 0.150, 0.102, 2], [0.861, 0, 0, 0.152, 0.104, 1], [0.97, 0, 0, 0.136, 0.094, 1],
-      [1.12, 0, 0.006, 0.168, 0.114, 1], [1.24, 0, 0.002, 0.186, 0.108, 1], [1.315, 0, -0.004, 0.172, 0.086, 1], [1.36, 0, -0.006, 0.078, 0.062, 1], [1.361, 0, -0.004, 0.056, 0.056, 0], [1.44, 0, 0.004, 0.050, 0.052, 0]], 12, 0);
-    ball(0, 1.525, 0.010, 0.074, 0.112, 0.092, 12, 9, 0, 0, true);
-    tube([[1.49, 0, 0.104, 0.010, 0.006, 0], [1.525, 0, 0.100, 0.009, 0.010, 0], [1.55, 0, 0.096, 0.005, 0.004, 0]], 4, 0);      // a nose: it has a front
-    for (const d of [-1, 1]) {
-      const arm = d < 0 ? 1 : 2, leg = d < 0 ? 3 : 4, x = d * 0.208;
-      ball(d * 0.190, 1.286, -0.002, 0.058, 0.056, 0.060, 8, 5, 1, arm);
-      tube([[1.29, x, 0, 0.050, 0.054, 1], [1.18, x + d * 0.006, 0, 0.049, 0.052, 1], [1.10, x + d * 0.010, 0, 0.045, 0.046, 1], [1.099, x + d * 0.010, 0, 0.040, 0.041, 0],
-        [1.03, x + d * 0.014, 0, 0.036, 0.037, 0], [0.96, x + d * 0.016, 0, 0.038, 0.038, 0], [0.82, x + d * 0.018, 0, 0.024, 0.026, 0]], 8, arm);
-      ball(x + d * 0.018, 0.765, 0.004, 0.020, 0.062, 0.034, 6, 5, 0, arm);
-      const hx = d * 0.088;
-      tube([[0.80, hx, 0, 0.078, 0.092, 2], [0.66, hx, 0.002, 0.074, 0.084, 2], [0.45, hx, 0.004, 0.053, 0.057, 2], [0.33, hx, -0.008, 0.052, 0.058, 2], [0.18, hx, -0.004, 0.044, 0.048, 2], [0.07, hx, 0, 0.042, 0.050, 2]], 8, leg);
-      ball(hx, 0.042, 0.040, 0.044, 0.044, 0.116, 8, 5, 4, leg);
-    }
-    proxyGeo = new THREE.InstancedBufferGeometry();
-    proxyGeo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
-    proxyGeo.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
-    proxyGeo.setAttribute("aPart", new THREE.Float32BufferAttribute(A, 2));
-    proxyGeo.setIndex(I);
-    // per person: skin, trousers, hair (the shirt is instanceColor), and the gait (phase, swing)
-    proxyInst = {};
-    [["iSkin", 3], ["iLegs", 3], ["iHair", 3], ["iGait", 2]].forEach(function (q) {
-      const a = proxyInst[q[0]] = new THREE.InstancedBufferAttribute(new Float32Array(PROXY_CAP * q[1]), q[1]);
-      a.setUsage(THREE.DynamicDrawUsage); proxyGeo.setAttribute(q[0], a);
-    });
-    proxyGeo._shared = true;
-
-    proxyMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    proxyMat.name = "survivor-proxy";
-    proxyMat.onBeforeCompile = function (sh) {
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", ["#include <common>",
-        "attribute vec2 aPart; attribute vec3 iSkin; attribute vec3 iLegs; attribute vec3 iHair; attribute vec2 iGait;",
-        "varying vec3 vBodyC;",
-        "void pxTurn( inout vec3 p, inout vec3 n, float y0, float z0, float a ) { float c = cos( a ), s = sin( a ); p.yz = vec2( ( p.y - y0 ) * c - ( p.z - z0 ) * s + y0, ( p.y - y0 ) * s + ( p.z - z0 ) * c + z0 ); n.yz = vec2( n.y * c - n.z * s, n.y * s + n.z * c ); }",
-        "void pxWalk( inout vec3 p, inout vec3 n ) {",
-        "  float b = aPart.y; if ( b < 0.5 ) return;",
-        "  float ph = iGait.x + ( ( b > 1.5 && b < 3.5 ) ? 3.14159 : 0.0 ), amp = iGait.y;",
-        "  if ( b > 2.5 ) {",
-        "    pxTurn( p, n, 0.45, 0.0, ( 0.06 + 1.25 * amp * max( 0.0, sin( ph + 1.0 ) ) ) * smoothstep( 0.52, 0.40, p.y ) );",
-        "    pxTurn( p, n, 0.80, 0.0, -0.04 - sin( ph ) * amp );",
-        "  } else {",
-        "    pxTurn( p, n, 1.05, 0.0, -( 0.22 + 1.5 * amp * amp ) * smoothstep( 1.10, 1.00, p.y ) );",
-        "    pxTurn( p, n, 1.29, 0.0, 0.05 - sin( ph ) * amp * 0.85 );",
-        "  }",
-        "}"].join("\n"))
-        .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n  vec3 pxP = position; pxWalk( pxP, objectNormal );")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\n  transformed = pxP;")
-        .replace("#include <color_vertex>", "#include <color_vertex>\n  vBodyC = aPart.x < 0.5 ? iSkin : aPart.x < 1.5 ? instanceColor.rgb : aPart.x < 2.5 ? iLegs : aPart.x < 3.5 ? iHair : vec3( 0.035 );\n  vColor.rgb = vec3( 1.0 );");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vBodyC;")
-        .replace("#include <color_fragment>", "diffuseColor.rgb *= vBodyC;\n#include <color_fragment>");
-    };
-    proxyMat.customProgramCacheKey = function () { return "survivor-proxy"; };
-    proxyMat._shared = true;
-  }
-
-  function ensureProxies(arenaRoot) {
-    if (!arenaRoot) return;
-    buildProxyGeo();
-    if (!proxyBody) {
-      proxyBody = new THREE.InstancedMesh(proxyGeo, proxyMat, PROXY_CAP);
-      proxyBody.name = "survivor-proxy";
-      proxyBody.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      proxyBody.castShadow = false;
-      proxyBody.receiveShadow = false;
-      proxyBody.frustumCulled = false;
-      proxyBody.userData.dynamic = true;
-      proxyBody.userData.noHit = true;
-      proxyBody.count = 0;
-      proxyBody.visible = false;
-    }
-    if (proxyArenaRoot !== arenaRoot) {
-      if (proxyBody.parent) proxyBody.parent.remove(proxyBody);
-      arenaRoot.add(proxyBody);
-      proxyArenaRoot = arenaRoot;
-    }
-  }
-
-  function hideProxies() {
-    if (proxyBody) { proxyBody.count = 0; proxyBody.visible = false; }
-  }
-
-  function rebalanceRigs(bots, camx, camz, arenaRoot) {
-    if (!bots.length || !arenaRoot) return;
-    // Identify spectator focus if any
-    const spectating = !!(CBZ.surv && CBZ.surv.spectating);
-    const specTarget = (CBZ.cityCam && CBZ.cityCam.death && CBZ.cityCam.death.spectate) || null;
-    _rank.length = 0;
-    for (let i = 0; i < bots.length; i++) {
-      const b = bots[i];
-      if (!b || b.culled) {
-        if (b && b._rigSlot) detachRig(b);
-        continue;
-      }
-      const dx = b.pos.x - camx, dz = b.pos.z - camz;
-      const d2 = dx * dx + dz * dz;
-      // Distant boat crews must not hoard all RIG_POOL_MAX slots and starve beach
-      // swimmers near the camera/shark; only active holds/spectate are pinned,
-      // while boat crews compete fairly by real distance.
-      const pinned = !!(b === specTarget || (!b.dead && CBZ.body && CBZ.body.busy && CBZ.body.busy(b)));
-      if (b.dead) {
-        if (!pinned && d2 >= CORPSE_NEAR2) {
-          if (b._rigSlot) detachRig(b);
-          continue;
-        }
-        // Nearby corpses keep full rigs only after closer living bots (unless right next to camera)
-        b._rigScore = pinned ? (-1e9 + d2) : (d2 < 20 * 20 ? d2 + 250 : d2 + 2400);
-        _rank.push(b);
-        continue;
-      }
-      // Hysteresis: currently rigged bots get a distance^2 bonus so boundary bots don't flicker
-      const hyst = b._rigSlot ? 400 : 0;
-      // When spectating, bias slightly toward the nearest alive bot to the lens
-      b._rigScore = pinned ? (-1e9 + d2) : (d2 - hyst);
-      _rank.push(b);
-    }
-    if (_rank.length > RIG_POOL_MAX) {
-      _rank.sort(function (a, b) { return a._rigScore - b._rigScore; });
-    }
-    const wantN = Math.min(_rank.length, RIG_POOL_MAX);
-    // Tag winners for this pass
-    for (let i = 0; i < wantN; i++) _rank[i]._wantRig = frame;
-    // 1) Release rigs from bots outside the top wantN
-    for (let i = 0; i < bots.length; i++) {
-      const b = bots[i];
-      if (b && b._rigSlot && b._wantRig !== frame) detachRig(b);
-    }
-    // 2) Assign pooled rigs to winners that don't yet hold one
-    for (let i = 0; i < wantN; i++) {
-      const b = _rank[i];
-      if (!b._rigSlot) acquireSlotFor(b, arenaRoot);
-    }
-  }
-
-  function updateProxyBatch(bots, arenaRoot, dt) {
-    ensureProxies(arenaRoot);
-    if (!proxyBody) return;
-    const Q = proxyInst, dark = CBZ.lookColor ? 1 - (CBZ.worldLook || 0) : 0;      // the full rigs wear the look curve; the island's world look already gives it to this material
-    const put = function (attr, n, hex) { _pc.setHex(hex); if (dark > 0.01) CBZ.lookColor(_pc, dark); attr.array[n * 3] = _pc.r; attr.array[n * 3 + 1] = _pc.g; attr.array[n * 3 + 2] = _pc.b; };
-    let n = 0;
-    for (let i = 0; i < bots.length && n < PROXY_CAP; i++) {
-      const b = bots[i];
-      if (!b || b.culled || b._rigSlot || b._aboard) continue;
-      const yaw = b.group ? b.group.rotation.y : 0, sp = b._spec || {}, fem = sp.build === "f";
-      const tall = 0.965 + ((i * 37) % 11) * 0.007;
-      _ps.set(tall * (fem ? 0.90 : 1), tall * (fem ? 0.96 : 1), tall * (fem ? 0.93 : 1));
-      let phase = 0, amp = 0;
-      if (b.dead) {
-        _pp.set(b.pos.x, b.pos.y + 0.12, b.pos.z);
-        _pe.set(Math.PI * 0.5, yaw, 0);
-        phase = i; amp = 0.28;                                             // limbs where they fell, not at attention
-      } else if (b.swim) {
-        _pp.set(b.pos.x, b.pos.y + 0.95, b.pos.z);
-        _pe.set(1.32, yaw, 0);
-        phase = b._proxyPhase = (b._proxyPhase || i) + dt * 5.5; amp = 0.75;
-      } else {
-        const spd = b.speed || 0;
-        // a stride is ~1.5 m walking, ~2.4 m at a run: the feet keep up with the ground
-        if (spd > 0.15) b._proxyPhase = (b._proxyPhase || i) + dt * spd * Math.PI * 2 / Math.min(2.6, 1.2 + spd * 0.26);
-        phase = b._proxyPhase || 0; amp = spd > 0.15 ? Math.min(0.85, 0.26 + spd * 0.10) : 0;
-        _pp.set(b.pos.x, b.pos.y + (amp ? Math.abs(Math.cos(phase)) * 0.035 * amp : 0), b.pos.z);
-        _pe.set(spd > 2.8 ? 0.16 : (spd > 0.4 ? 0.04 : 0), yaw, 0);
-      }
-      _pq.setFromEuler(_pe);
-      _pm.compose(_pp, _pq, _ps);
-      proxyBody.setMatrixAt(n, _pm);
-      _pc.setHex(sp.torso != null ? sp.torso : b.outfit != null ? b.outfit : 0x4f9dff);
-      if (dark > 0.01) CBZ.lookColor(_pc, dark);
-      proxyBody.setColorAt(n, _pc);
-      put(Q.iSkin, n, sp.skin != null ? sp.skin : b.skin != null ? b.skin : 0xe8b58c);
-      put(Q.iLegs, n, sp.legs != null ? sp.legs : 0x2b3347);
-      put(Q.iHair, n, sp.hair != null ? sp.hair : 0x2a2018);
-      Q.iGait.array[n * 2] = phase % (Math.PI * 2); Q.iGait.array[n * 2 + 1] = amp;
-      n++;
-    }
-    proxyBody.count = n;
-    proxyBody.visible = n > 0;
-    if (n > 0) {
-      proxyBody.instanceMatrix.needsUpdate = true;
-      if (proxyBody.instanceColor) proxyBody.instanceColor.needsUpdate = true;
-      for (const k in Q) Q[k].needsUpdate = true;
-    }
-  }
+  CBZ.ensureSurvivorBotRig = function (b) { return b && b._rigSlot; };
 
   /* ============================================================
      THE CROWD CAN SWIM.
@@ -653,7 +319,7 @@
   // what a hundred people on a holiday island have on: worn cotton and denim,
   // with the odd loud shirt (it was fourteen neons, top and trousers alike)
   const SKIN = [0xf0c39a, 0xe8b58c, 0xc08a5a, 0x8a5a3a, 0x6b4a32, 0xd8a177, 0xf2cbb0];
-  const HAIR = [0x2a2018, 0x4a3526, 0x101820, 0x7a4a2e, 0x222222, 0x3a261a, 0xb98f52, 0x8a4322, 0xb9b1a6];
+  const HAIR = [0x2a2018, 0x4a3526, 0x121315, 0x7a4a2e, 0x222222, 0x3a261a, 0xb98f52, 0x8a4322, 0xb9b1a6];
   const OUTFIT = [0xd4d1c8, 0xe0d4ba, 0x989b9e, 0x3b3e43, 0x1f2023, 0x243049, 0x4b6584, 0x7a9dbd, 0x5b5f3a, 0x2f4d3a,
                   0x2f6f73, 0x6d2430, 0x9c2f2b, 0xa4532f, 0xbf8f35, 0x553a5c, 0xb87f86, 0xd9772b];
   const PANTS = [0x3a4f6e, 0x2a374f, 0x1f2738, 0x202124, 0x57595d, 0x94805d, 0x4c4b38, 0x4a3a2c];
@@ -675,7 +341,7 @@
   const LAST_I = "ABCDEFGHJKLMNPRSTVW";
   function pickName(r) { return pick(FIRST, r()) + " " + LAST_I[(r() * LAST_I.length) | 0] + "."; }
 
-  function makeBot(x, z, r) {
+  function makeBot(x, z, r, root) {
     const outfit = pick(OUTFIT, r());
     const skin = pick(SKIN, r());
     const name = pickName(r), fem = WOMEN.has(name.split(" ")[0]);
@@ -686,14 +352,11 @@
       hairStyle: fem ? pick(HAIR_F, r()) : undefined, beard: !fem && r() < 0.3 ? pick(BEARD, r()) : undefined,
     };
     const gy = CBZ.surv ? CBZ.surv.floorAt(x, z) : 0;
-    // Lightweight transform carrier; full multi-part makeCharacter() rigs are
-    // pooled and assigned dynamically to the nearest RIG_POOL_MAX bots.
-    const stub = new THREE.Group();
-    stub.position.set(x, gy, z);
-    stub.rotation.y = r() * 6.28;
+    const at = new THREE.Group();                    // where he stands until his own rig carries it (wearRig, below)
+    at.position.set(x, gy, z);
+    at.rotation.y = r() * 6.28;
     const b = {
-      char: null, group: stub, pos: stub.position,
-      _stub: stub, _spec: spec, _isSwimSpec: !!swim, _rigSlot: null, _wantRig: -1, _rigScore: 0, _proxyPhase: 0,
+      char: null, group: at, pos: at.position, _spec: spec, _rigSlot: null, _poseN: 0, _poseDt: 0,
       name: name, tag: null, outfit: swim ? swim.cloth : outfit, skin: skin,
       hp: 100, dead: false, deadT: 0, culled: false,
       baseSpeed: 2.0 + r() * 1.0, speed: 0,
@@ -706,7 +369,7 @@
       reactivity: r(),
       inventory: { medkit: r() < 0.12, lighter: r() < 0.18 },
     };
-    b._proxyPhase = b.reactivity * 6.283;
+    wearRig(b, root);
     return b;
   }
 
@@ -891,18 +554,28 @@
     const rr = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
     for (let i = 0; i < n; i++) {
       const p = arena.randomPoint(arena.hills && arena.hills[0] ? arena.hills[0].r + 2 : 10, arena.radius * 0.8);   // in the town, not on the cone
-      const b = makeBot(p.x, p.z, rr);
+      const b = makeBot(p.x, p.z, rr, arena.root);
       CBZ.bots.push(b);
     }
-    // Build/assign ONLY the RIG_POOL_MAX nearest full rigs up front (avoids
-    // synchronously allocating 99 multi-part character rigs on Frame 0); far bots
-    // start on the shared 2-mesh InstancedMesh proxy and adopt a pooled rig on approach.
-    const refP = (CBZ.camera && CBZ.camera.position) || (CBZ.player && CBZ.player.pos) || arena.center;
-    rebalanceRigs(CBZ.bots, refP.x || 0, refP.z || 0, arena.root);
-    updateProxyBatch(CBZ.bots, arena.root, 0);
     crowdReset();
     for (let i = 0; i < CBZ.bots.length; i++) joinBrain(CBZ.bots[i]);
+    // one spare body of every build among them practises the walks (gait.js practise)
+    if (CBZ.gait && CBZ.gait.practise) for (let i = 0; i < CBZ.bots.length; i++) if (CBZ.gait.shareKey(CBZ.bots[i].char)) CBZ.gait.practise(makeCharacter(CBZ.bots[i]._spec));
+    CBZ.crowdReady(350);
+    woundsReady();
   };
+  /* AND WHAT THEY WILL BLEED. The first thirty people killed in one frame drew
+     four kinds of thing nobody had drawn yet, and that picture was a fifth of a
+     second late. Their shaders are declared where they are made (systems/
+     wounds.js, systems/gore.js: warmSets), for the first second of any game;
+     here they are asked for with the crowd, while the island loads. */
+  function woundsReady() {
+    if (!CBZ.shaderQueue || !CBZ.warmSets) return;
+    for (const d of CBZ.warmSets) {
+      if (d.id !== "wounds" && d.id !== "stumps") continue;
+      try { if (d.ready()) { const g = new THREE.Group(); for (const o of d.make()) g.add(o); CBZ.shaderQueue(g, { full: true }); } } catch (e) {}
+    }
+  }
 
   /* WHAT THE CROWD'S SCHEDULE IS DOING. Both numbers are match state that no
      one outside this file could see, and both have already been a divergence:
@@ -951,10 +624,8 @@
     // (the archipelago's townsfolk live on the island they were met on:
     // world/archipelago.js passes through here with that island in force)
     const arena = (CBZ.game && CBZ.game.mode === "archipelago" && CBZ.surv && CBZ.surv.arena) || CBZ.buildDisasterArena();
-    const b = makeBot(x, z, brnd);
+    const b = makeBot(x, z, brnd, arena.root);
     CBZ.bots.push(b);
-    // Assign a pooled rig if available (e.g. Shark Sim larder restock / near camera)
-    acquireSlotFor(b, arena.root);
     joinBrain(b);
     if (CBZ.surv && CBZ.surv.stats) CBZ.surv.stats.total++;
     return b;
@@ -962,24 +633,11 @@
 
   function dropBot(b) {
     if (b._survBrain && BR) { BR.unregister(b); b._survBrain = false; }
-    if (b._rigSlot) {
-      detachRig(b);
-    } else if (b.group && b.group !== b._stub) {
-      if (b.group.parent) b.group.parent.remove(b.group);
-      b.group.traverse(function (o) {
-        // characters now share cached geometry + materials (world/materials.js)
-        // across the whole crowd — NEVER dispose anything tagged `_shared`, or
-        // every other actor loses it. Only the per-actor head material is fresh.
-        if (o.geometry && !o.geometry._shared && o.geometry.dispose) try { o.geometry.dispose(); } catch (e) {}
-        if (o.material) { const m = o.material; if (Array.isArray(m)) m.forEach((x) => x && !x._shared && x.dispose && x.dispose()); else if (!m._shared && m.dispose) m.dispose(); }
-      });
-    }
-    if (b._stub && b._stub.parent) b._stub.parent.remove(b._stub);
+    shelve(b);
   }
   CBZ.clearSurvivorBots = function () {
     for (const b of CBZ.bots) dropBot(b);
     CBZ.bots.length = 0;
-    hideProxies();
   };
 
   /* HOW FAR OUT YOU HAVE TO SWIM BEFORE YOU ARE SWIMMING. Walked outward along
@@ -1895,7 +1553,16 @@
     if (CBZ.bodyNet) CBZ.bodyNet.settle(b);
     if (CBZ.collide) CBZ.collide(b.pos, BOT_RADIUS, b.pos.y + 0.42, b.pos.y + 1.7);
     b.pos.y = CBZ.surv ? easeFeet(b.pos.y, standY(b), dt) : 0;
-    if (animate && b.char) animChar(b.char, m.gs, dt);
+    if (animate && b.char) {
+      // (small on the screen: a walk somebody else has just worked out will do, gait.js share)
+      if (CBZ.gait && CBZ.gait.share) {
+        // on the flat another man's step is his to a centimetre or two; on a slope his feet have their own ground to find
+        const y = b.pos.y, went = Math.abs(b._shX - b.pos.x) + Math.abs(b._shZ - b.pos.z), px = CBZ.rigEyePx ? CBZ.rigEyePx(b.char) : 99;
+        if (went > 0.4 || b._shX == null) { b._flat = b._shX != null && Math.abs(y - b._shY) < 0.03 * went; b._shX = b.pos.x; b._shY = y; b._shZ = b.pos.z; }
+        CBZ.gait.share(b.char, m.gs, Math.min(b._poseDt, 0.1), px < (b._flat ? SHARE_FLAT : SHARE_ANY));
+      }
+      else animChar(b.char, m.gs, Math.min(b._poseDt, 0.1));
+    }
   }
 
   /* ---- IN THE WATER, OFF THE BOTTOM ---------------------------------------
@@ -2000,7 +1667,7 @@
     b.pos.y = b._floatY + st.bob;
     if (st.beat > 0) strokeSplash(b, surf, panic);
     if (animate && b.char) {
-      animChar(b.char, 0, dt);
+      animChar(b.char, 0, Math.min(b._poseDt, 0.1));
       CBZ.poseSwimmer(b.char, st, null);
     }
   }
@@ -2016,7 +1683,7 @@
 
   // ---- per-frame update (order 23: after player @10, prison npc @22 is gated off) ----
   CBZ.onUpdate(23, function (dt) {
-    if (!CBZ.islandModeOn(CBZ.game.mode)) { hideProxies(); return; }
+    if (!CBZ.islandModeOn(CBZ.game.mode)) return;
     frame++;
     simT += dt;
     readAdvice();                                    // once per frame for the whole crowd
@@ -2027,7 +1694,6 @@
     const camx = CBZ.camera.position.x, camz = CBZ.camera.position.z;   // VIEW: animation + corpse LOD
     const px = CBZ.player.pos.x, pz = CBZ.player.pos.z;                 // SIM: think cadence (see below)
     const bots = CBZ.bots;
-    const arenaRoot = CBZ.surv && CBZ.surv.arena ? CBZ.surv.arena.root : null;
     const shD2 = shadowDist2();
     lingering = 0;                                   // recounted in the pass below
     // last pass's corpse census under the corpse law: past the cap (or past
@@ -2035,16 +1701,15 @@
     if (oldestB && !oldestB.culled && CBZ.corpseLaw &&
         (corpseN > CBZ.corpseLaw.LAW.CAP || oldestT > CBZ.corpseLaw.LAW.AGE) && CBZ.corpseLaw.hidden(oldestB.pos)) {
       oldestB.culled = true;
-      if (oldestB._rigSlot) detachRig(oldestB);
-      else if (oldestB.group.parent) oldestB.group.parent.remove(oldestB.group);
+      if (oldestB.group.parent) oldestB.group.parent.remove(oldestB.group);
     }
     corpseN = 0; oldestT = -1; oldestB = null;
-    // Rebalance pooled full rigs every 6 frames so nearest/spectated bots always wear full rigs
-    if (arenaRoot && (frame === 1 || (frame % 6) === 0)) rebalanceRigs(bots, camx, camz, arenaRoot);
     // the crowd's morale on the sim clock, 4 Hz (shock decay, recount, latch)
+    if (CBZ.gait && CBZ.gait.practiseStep) CBZ.gait.practiseStep(6);
     if (BR) { moraleAcc += dt; if (moraleAcc >= 0.25) { BR.morale.tick(moraleAcc); moraleAcc = 0; } }
     for (let i = 0; i < bots.length; i++) {
       const b = bots[i];
+      b._poseHeld = false;
       if (b.dead) {                                    // corpse: body.js poses the ragdoll; just count + cull
         // the frame he went down, whoever saw it feels it (any cause: the
         // disaster, the shark, a thrown car)
@@ -2052,7 +1717,7 @@
         if (b.tag) b.tag.visible = false;
         b.deadT = (b.deadT || 0) + dt;
         const cdx0 = b.pos.x - camx, cdz0 = b.pos.z - camz, cd2 = cdx0 * cdx0 + cdz0 * cdz0;
-        if (b._rigSlot) setRigShadow(b._rigSlot, !b.culled && shD2 > 0 && cd2 < shD2);
+        if (b._rigSlot) setRigShadow(b._rigSlot, !b.culled && shD2 > 0 && cd2 < shD2 && shadowSeen(b));
         /* THE BODY DOESN'T VANISH WHILE YOU'RE LOOKING AT IT (SURV_CORPSE_LINGER).
            Every corpse used to be deleted at a flat 6 seconds, wherever it was
            — which is long enough to see someone die and nowhere near long
@@ -2086,8 +1751,7 @@
           if (b.deadT > life || (b._linger && !seen && b.deadT > CORPSE_FAR_T * 2)) {
             b.culled = true;
             if (b._linger) { b._linger = false; lingering--; }
-            if (b._rigSlot) detachRig(b);
-            else if (b.group.parent) b.group.parent.remove(b.group);
+            if (b.group.parent) b.group.parent.remove(b.group);
           }
         }
         continue;
@@ -2095,9 +1759,7 @@
       const dx = b.pos.x - camx, dz = b.pos.z - camz;
       const dist2 = dx * dx + dz * dz;
       if (b.tag) b.tag.visible = false;                  // identity stays in interaction UI, not over the head
-      // Promote immediately if actively knocked/grabbed, or aboard a nearby boat
-      if (((b._aboard && dist2 < 55 * 55) || (CBZ.body && CBZ.body.busy(b))) && !b._rigSlot && arenaRoot) ensureBotRig(b, arenaRoot);
-      if (b._rigSlot) setRigShadow(b._rigSlot, shD2 > 0 && dist2 < shD2);
+      if (b._rigSlot) setRigShadow(b._rigSlot, shD2 > 0 && dist2 < shD2 && shadowSeen(b));
       if (CBZ.body && CBZ.body.busy(b)) { if (b._mv) MV.reset(b._mv, b.pos); continue; }   // thrown / knocked down / held → body owns it
       /* ABOARD A BOAT. world/sea_craft.js owns this body's position and pose
          while it is sitting in a hull — a wander leg here walks it off the
@@ -2105,7 +1767,10 @@
          did to every crewman on its first frame. The craft releases the flag
          when the man goes in the water (or is eaten). */
       if (b._aboard) { if (b._mv) MV.reset(b._mv, b.pos); continue; }
-      const near = dist2 < ANIM_DIST2;
+      // posing is a VIEW decision (which screen he is on, how tall on it); the
+      // time between poses is banked, so a far runner's legs keep his speed
+      b._poseDt += dt;
+      const near = ++b._poseN >= poseStride(b);
       /* HOW OFTEN A BOT THINKS IS A SIM DECISION. HOW OFTEN IT ANIMATES IS NOT.
 
          Both used to be `near`, measured from the CAMERA — so a bot's decision
@@ -2124,9 +1789,66 @@
       const stride = (sdx * sdx + sdz * sdz) < ANIM_DIST2 ? 3 : 7;
       if ((frame + b.slice) % stride === 0) think(b);
       move(b, dt, near, sdx * sdx + sdz * sdz);
+      if (near) { b._poseN = 0; b._poseDt = 0; }
+      b._poseHeld = !near;                              // pedinstance.js: only his place changed
     }
-    if (arenaRoot) updateProxyBatch(bots, arenaRoot, dt);
   });
+
+  /* THE WALKS ARE PRACTISED BEFORE THE MATCH, by a man and a woman nobody sees,
+     while the title is up: a few milliseconds of every second of it. Without
+     them the first seconds of a match are the dearest (nobody knows a walk he
+     could lend) and those are the ones with everybody in the picture. */
+  let _titleT = 0;
+  /* ..AND THEN PEOPLE FALL, for the browser's sake: code it has never run is
+     code it is still compiling, and that was the first second and a half of the
+     first blast. They are real survivors, made as survivors are made (it
+     compiles for the very shape of thing it is handed, and starts again when it
+     is handed another), in no scene and on no list; some of them live and get
+     up, some do not. */
+  const cast = []; let _reh = 0, _rehN = 0, _rehA = null;
+  const REHEARSALS = 12;
+  function rehearseFall() {
+    const B = CBZ.body;
+    if (!CBZ.ragdollRehearse || !B || !B.step || _reh >= REHEARSALS) return false;
+    try {
+      if (!_rehA) {
+        const c = CBZ.camera && CBZ.camera.position;
+        let n = 11 + _reh * 97; const r = () => { n = (n * 1103515245 + 12345) & 0x7fffffff; return n / 0x7fffffff; };
+        if (cast.length < 4) cast.push(makeBot(c ? c.x + 40 : 0, c ? c.z + 40 : 0, r, null));
+        const b = _rehA = cast[_reh % cast.length], an = _reh * 2.4;
+        b.dead = (_reh & 2) > 0; b._bf = null; if (b.char.fall) { b.char.fall.on = false; b.char.fall.phase = ""; }
+        b.group.rotation.set(0, _reh, 0); b.pos.y = 0; _rehN = 0;
+        const p = B.phys(b); p.down = b.dead ? 9999 : 1;
+        if (_reh & 1) Object.assign(p, { air: true, vx: Math.cos(an) * 4, vy: 5, vz: Math.sin(an) * 4, tip: null, cheap: false }), p.cheap = true, p.tip = 2, p.turn = p.rollA = 0;
+      }
+      let done = ++_rehN > 30;
+      if (!(_reh & 1)) done = CBZ.ragdollRehearse(_rehA, 12, 1 / 30) || done;
+      else for (let i = 0; i < 12; i++) B.step(_rehA, 1 / 30);
+      if (done || ((_reh & 1) && _rehN > 9)) { if (CBZ.ragdollDrop) CBZ.ragdollDrop(_rehA); if (CBZ.bodyFall && CBZ.bodyFall.clear) CBZ.bodyFall.clear(_rehA); _rehA = null; if (++_reh >= REHEARSALS) { for (const b of cast) if (b._rigSlot) disposeRigChar(b._rigSlot.ch); cast.length = 0; } }
+      return true;
+    } catch (e) { _reh = REHEARSALS; return false; }
+  }
+  if (CBZ.onAlways) CBZ.onAlways(87, function () {
+    const st = CBZ.game && CBZ.game.state;
+    if (st === "playing" || _titleT < 0) return;
+    if (_titleT < 40) { _titleT++; return; }                   // (the page is still putting itself together)
+    prepare();
+  });
+  CBZ.crowdPrepared = function () { return { rehearsedFalls: _reh + " of " + REHEARSALS, prepared: _titleT < 0, preparing: _titleT }; };
+  // somebody who goes straight through the title has the rest of it while the match loads
+  CBZ.crowdReady = function (ms) {
+    if (_titleT < 0 || !CBZ.gait || !CBZ.gait.practise) return;
+    _titleT = Math.max(40, _titleT);
+    for (const t0 = performance.now(); _titleT >= 0 && performance.now() - t0 < ms;) prepare();
+  };
+  function prepare() {
+    if (!CBZ.gait || !CBZ.gait.practise) return;
+    _titleT++;
+    if (_titleT === 41 || _titleT === 42) { CBZ.gait.practise(makeCharacter({ build: _titleT === 41 ? "m" : "f", torso: 0x445566, arms: 0x445566, legs: 0x223344, shoes: 0x2b2b2b, skin: 0xc08a5a, hair: 0x221a14 })); return; }
+    // the falls first: the first blast has nobody to borrow one from
+    if (rehearseFall()) return;
+    if (!CBZ.gait.practiseStep(24)) _titleT = -1;
+  }
 
   // ---- O(n) spatial-grid separation (order 26: prison actorcollide @25 gated off) ----
   // Uses the shared alloc-free grid (CBZ.makeGrid) — no per-frame Map/strings.

@@ -480,11 +480,9 @@
         // ---- BACK OUT last frame's additive ARM offset so we read the
         //      clean damped base animChar wrote this frame (the body is
         //      assigned outright by animChar, so it needs no back-out). ----
-        if (parts) {
-          if (parts.la && r.laOff) parts.la.rotation.x -= r.laOff;
-          if (parts.ra && r.raOff) parts.ra.rotation.x -= r.raOff;
-        }
-        r.laOff = 0; r.raOff = 0;
+        // (takeOut has had them out since before he was animated; this is for a
+        // body that came on the books after it ran)
+        takeOut(a, r);
 
         /* HE LOOKS AT YOU. (CBZ.npcStare — what the floating "!" became.)
 
@@ -552,22 +550,6 @@
         // Escape uses only the small jail-hit layer below; all other city reads
         // remain inside the explicit isCity block.
         if (isCity || isJail) {
-          if (neck && r.nkOff) neck.rotation.x -= r.nkOff;
-          if (neck && r.hyOff) neck.rotation.y -= r.hyOff;   // aim head-track (own channel — facial backs out only its own)
-          if (body && r.byOff) body.rotation.y -= r.byOff;
-          if (parts) {
-            if (parts.ll && r.llOff) parts.ll.rotation.x -= r.llOff;
-            if (parts.rl && r.rlOff) parts.rl.rotation.x -= r.rlOff;
-          }
-          if (low) {
-            if (low.la && r.lowLaOff) low.la.rotation.x -= r.lowLaOff;
-            if (low.ra && r.lowRaOff) low.ra.rotation.x -= r.lowRaOff;
-            if (low.ll && r.lowLlOff) low.ll.rotation.x -= r.lowLlOff;
-            if (low.rl && r.lowRlOff) low.rl.rotation.x -= r.lowRlOff;
-          }
-          r.nkOff = 0; r.hyOff = 0; r.byOff = 0; r.llOff = 0; r.rlOff = 0;
-          r.lowLaOff = 0; r.lowRaOff = 0; r.lowLlOff = 0; r.lowRlOff = 0;
-
           /* THE MARK GUARDS HIS POCKETS. (CBZ.npcGuardPockets — what the
              floating "!" over a man you keep robbing became.) Weight eases in
              fast and out slow; the arm and elbow are LERPED from animChar's
@@ -1280,6 +1262,36 @@
     const v = speed || STEP_BACK_SPEED;
     ph.kx = (ph.kx || 0) + dx * v; ph.kz = (ph.kz || 0) + dz * v;
   };
+
+  /* LAST FRAME'S OFFSETS COME OUT BEFORE HE IS ANIMATED, NOT AFTER. animChar
+     eases every joint from where it finds it. It found the arm up in the cower,
+     brought it a fifth of the way home, and then the WHOLE cower was subtracted
+     from that: a fifth too much, every frame, on a base nobody could see. The
+     cower hid it for as long as it lasted; the frame it let go, his arms were
+     wherever that had got to (two and three radians away). */
+  function takeOut(a, r) {
+    const ch = a.char || (a.isPlayer ? CBZ.playerChar : null);
+    if (ch) {
+      const P = ch.parts, L = ch.low, N = ch.neck, B = ch.body;
+      if (P) {
+        if (P.la && r.laOff) P.la.rotation.x -= r.laOff;
+        if (P.ra && r.raOff) P.ra.rotation.x -= r.raOff;
+        if (P.ll && r.llOff) P.ll.rotation.x -= r.llOff;
+        if (P.rl && r.rlOff) P.rl.rotation.x -= r.rlOff;
+      }
+      if (L) {
+        if (L.la && r.lowLaOff) L.la.rotation.x -= r.lowLaOff;
+        if (L.ra && r.lowRaOff) L.ra.rotation.x -= r.lowRaOff;
+        if (L.ll && r.lowLlOff) L.ll.rotation.x -= r.lowLlOff;
+        if (L.rl && r.lowRlOff) L.rl.rotation.x -= r.lowRlOff;
+      }
+      if (N && r.nkOff) N.rotation.x -= r.nkOff;
+      if (N && r.hyOff) N.rotation.y -= r.hyOff;             // (aim head-track: facial backs out only its own)
+      if (B && r.byOff) B.rotation.y -= r.byOff;
+    }
+    r.laOff = r.raOff = r.llOff = r.rlOff = r.lowLaOff = r.lowRaOff = r.lowLlOff = r.lowRlOff = r.nkOff = r.hyOff = r.byOff = 0;
+  }
+  CBZ.onUpdate(6, function () { if (CBZ.game) R.forEach(function (r, a) { takeOut(a, r); }); });
 
   // LATE (89): after animChar (20/22) and facial.js (88) have posed the
   // rig this frame, so our additive offsets sit on a fresh base.
