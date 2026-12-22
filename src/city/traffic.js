@@ -1419,12 +1419,16 @@
     }
     e._thread = null;
     if (CBZ.road && !outOfBay && e.state === "drive" && dist > 12) {
-      const T = e._thread = CBZ.road.thread(e, { x: aimX, z: aimZ }, dt), hx = Math.round(Math.sin(e.heading)), hz = Math.round(Math.cos(e.heading));
-      if (Math.abs(hx) + Math.abs(hz) === 1) { const run = Math.abs((aimX - e.pos.x) * hx + (aimZ - e.pos.z) * hz); if (run > 9) { aimX = (hx ? e.pos.x + hx * 9 : aimX) + hz * T.off; aimZ = (hz ? e.pos.z + hz * 9 : aimZ) - hx * T.off; } }
+      // (only while what it is after lies ahead of it: called back for somebody behind, it turns round first)
+      const hx = Math.round(Math.sin(e.heading)), hz = Math.round(Math.cos(e.heading)), run = (aimX - e.pos.x) * hx + (aimZ - e.pos.z) * hz;
+      if (Math.abs(hx) + Math.abs(hz) === 1 && run > 9) {
+        const T = e._thread = CBZ.road.thread(e, { x: aimX, z: aimZ }, dt), nose = e.v < 5 ? 4.5 : 9;
+        aimX = (hx ? e.pos.x + hx * nose : aimX) + hz * T.off; aimZ = (hz ? e.pos.z + hz * nose : aimZ) - hx * T.off;
+      }
     }
     const adx = aimX - e.pos.x, adz = aimZ - e.pos.z;
     const want = Math.atan2(adx, adz);
-    e.heading = CBZ.lerpAngle ? CBZ.lerpAngle(e.heading, want, 1 - Math.pow(0.0009, dt)) : want;
+    e.heading = CBZ.lerpAngle ? CBZ.lerpAngle(e.heading, want, 1 - Math.pow(0.0009, dt * Math.min(1, Math.abs(e.v || 0) / 4))) : want;          // (wheels turn a van that rolls: never on the spot)
     // emergency vehicles roll fast — they have right of way (ignore the lights)
     let topV = Math.max(11, (TR().cruise ? TR().cruise[1] : 12) * 1.3);
     // a road-bound unit rolls up to its kerb point instead of overshooting it
@@ -1433,7 +1437,10 @@
     // ...but it stops for people as everybody does (city/roadsense.js), and finds its way between
     // the cars: they draw to the kerb for it, it threads what is left
     if (CBZ.road) {
-      const W = CBZ.road.way(e); if (W && dist > 5) topV = Math.min(topV, W.cap);
+      const W = CBZ.road.way(e); if (W) topV = Math.min(topV, W.cap); CBZ.road.shoo(e, W, dt);
+      // ...and it ARRIVES: its nose stops two and a half metres short of whoever it was called for,
+      // where it used to be "there" at six metres and twelve metres a second
+      if (e.state === "drive" && !(e.route && e.routeI < e.route.length - 1)) topV = Math.min(topV, Math.sqrt(9 * Math.max(0, dist - CBZ.road.half(e).l - 2.5)) + 0.4);
       if (dist > 12 && !outOfBay && e._thread) topV = Math.min(topV, Math.max(0, (e._thread.gap - 1.6) * 1.1));
     }
     e.v += Math.max(-26 * dt, Math.min(14 * dt, topV - e.v));
@@ -1643,7 +1650,9 @@
           // scene: the metro's local streets are not road records, so the
           // arterial kerb IS the nearest a truck gets — the crew walks it)
           const PM = CBZ.perimeter, short_ = !!(PM && PM.keepBack && PM.keepBack(e.pos.x, e.pos.z, e.tx, e.tz));     // a crowd at a gate: it stops short of them
-          if ((d < 6 && !enRoute) || (atCurb && (d < 60 || e.road)) || short_) { emergencyArrive(e); e.state = "work"; e.t = 0; e.stuckT = 0; }
+          const reach = CBZ.road ? Math.max(6, CBZ.road.half(e).l + 4.2) : 6;
+          if (CBZ.road && CBZ.road.held(e, dt)) { emergencyArrive(e); e.state = "work"; e.t = 0; e.stuckT = 0; }          // (somebody lies in its way and there is no other: he is first)
+          else if ((d < reach && !enRoute) || (atCurb && (d < 60 || e.road)) || short_) { emergencyArrive(e); e.state = "work"; e.t = 0; e.stuckT = 0; }
           else if (e.stuckT > 2.5) {
             // wedged (wreck/queue in the lane): a real unit stops where it is and
             // works the scene from there — never grinds through geometry.

@@ -2245,6 +2245,9 @@
       if (!a || a.dead || !a.pos || a.inCar || a._npcAttached || a._parked || a.culled || a.animal) return;
       const dx = a.pos.x - x, dz = a.pos.z - z, d = Math.hypot(dx, dz);
       if (d > R2 || Math.abs((a.pos.y || 0) - y) > 3.5) return;
+      // (inside the deadly ring they are dead, or will be: a phone kills them over the next
+      // frames, and whoever was thrown here first was thrown again by his own death, twice as far)
+      if (!me && d <= LR) return;
       if (d > 0.6 && CBZ.rayColliders && CBZ.rayColliders(x, y + 1.1, z, dx / d, 0, dz / d, d - 0.35, _lvHit, _lvO)) return;
       L.push({ a, d, ux: d > 0.05 ? dx / d : 1, uz: d > 0.05 ? dz / d : 0, me, cop });
     };

@@ -4232,6 +4232,8 @@
     // it. npclife.syncAttached keeps the corpse in its chair and applies the
     // one-shot CBZ.charSeatSlump death pose. (CHAR_SEATED_HITTABLE)
     const seatedCorpse = !!(ped._npcAttached && CBZ.CONFIG && CBZ.CONFIG.CHAR_SEATED_HITTABLE !== false);
+    // whoever is driving has him dead beside him (a crash and a blast have their own answer)
+    if (seatedCorpse && ped._occCar && CBZ.carDriverShock && !/crash|explo/.test(String(cause || ""))) CBZ.carDriverShock(ped._occCar, ped, imp && imp.fromX != null ? { x: imp.fromX, z: imp.fromZ } : null);
     let ragged = false;
     /* WHO GETS THE LIMP VERLET BODY: only what really throws a body, a blast
        or a car (city/ragdoll.js flops it through the air and down stairs).

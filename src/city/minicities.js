@@ -385,6 +385,7 @@
         } catch (e) {}
       }
     }
+    townExtra(city, place.id, place, town);
   }
 
   /* ==========================================================================
@@ -572,6 +573,13 @@
     add(geo.ballast, 0x6e6a62); add(geo.tie, 0x2c241d); add(geo.rail, 0x8a8c90);
     if (CBZ.colliders) for (const c of cars) CBZ.colliders.push({ minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ, y0: 0, y1: 4.9 });
   }
+  /* WHAT A TOWN HAS THAT NO OTHER HAS (city/farm_town_works.js): built as the
+     last part of the town's own build, so a streamed world raises it, parks it
+     and takes it down with the town, and never without. */
+  function townExtra(city, id, place, town) {
+    const f = CBZ.townExtras && CBZ.townExtras[id]; if (typeof f !== "function") return;
+    try { f(city, place, town); } catch (e) { console.error("[town extra] " + id, e); }
+  }
   function buildGrainTown(city, T) {
     const G = grainCfg(T);
     if (!G || typeof CBZ.buildTown !== "function") return;
@@ -589,6 +597,7 @@
     });
     grainLink(city, root, T, G.tpl, town);
     if (T.reason === "elevator") grainSiding(root, T);
+    townExtra(city, T.id, T, town);
     if (CBZ.registerWorkAnchor && town.lots && town.lots.length) {
       const shops = town.lots
         .filter(function (l) { return l.building && l.building.shop && l.building.vendorSpot; })

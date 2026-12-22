@@ -81,7 +81,6 @@
       m.roughnessMap = maps.roughnessMap;
     }
     m._shared = true;
-    m.userData.twinOk = true;                 // (this shader knows an instance from a mesh)
     m.onBeforeCompile = function (sh) {
       const v = sh.vertexShader, f = sh.fragmentShader;
       if (v.indexOf("#include <project_vertex>") < 0 || f.indexOf("#include <map_fragment>") < 0
@@ -92,19 +91,16 @@
         .replace("#include <project_vertex>",
           "#include <project_vertex>\n" +
           "  {\n" +
-          // (many roofs may be one pool for a frame, core/drawpack.js twins: then a
-          // roof's own place is its instance's)
-          "  #ifdef USE_INSTANCING\n    mat4 rdM = modelMatrix * instanceMatrix;\n  #else\n    mat4 rdM = modelMatrix;\n  #endif\n" +
-          "    vec3 rdW = ( rdM * vec4( transformed, 1.0 ) ).xyz;\n" +
-          "    vec3 rdN = normalize( mat3( rdM ) * normal );\n" +
+          "    vec3 rdW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\n" +
+          "    vec3 rdN = normalize( mat3( modelMatrix ) * normal );\n" +
           "    rdUpV = step( 0.5, rdN.y );\n" +
           // the slab is a scaled unit box: local position x scale = metres
           // from the slab centre, and half the scale is the half-extent
-          "    vec2 rdS = vec2( length( rdM[0].xyz ), length( rdM[2].xyz ) );\n" +
+          "    vec2 rdS = vec2( length( modelMatrix[0].xyz ), length( modelMatrix[2].xyz ) );\n" +
           "    rdLH = vec4( position.xz * rdS, 0.5 * rdS );\n" +
           // ONE value per roof (its centre), so the membrane family is a
           // property of the building, not a noise field across it
-          "    float rdK = fract( sin( dot( floor( rdM[3].xz * 0.5 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );\n" +
+          "    float rdK = fract( sin( dot( floor( modelMatrix[3].xz * 0.5 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );\n" +
           "    vec3 rdTint = rdK < 0.46 ? vec3( 1.0 )\n" +
           "           : ( rdK < 0.70 ? vec3( 1.20, 1.19, 1.16 )\n" +          // sun-faded light grey cap sheet
           "           : ( rdK < 0.86 ? vec3( 1.13, 1.03, 0.86 )\n" +          // tan granules
