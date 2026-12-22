@@ -273,6 +273,7 @@
     steel:   { face: 0.30, lugs: 4, metal: "steel" },
     aero:    { face: 0.62, lugs: 0, metal: "alloy" },
     wire:    { face: 0.02, lugs: 0, metal: "chrome" },
+    fine:    { face: 0.50, lugs: 5, metal: "alloy", twoTone: true, drilled: true },                // the Kanzler's: two dozen thin ones, turned bright
     wye:     { face: 0.52, lugs: 0, metal: "alloy", twoTone: true, drilled: true, lock: true },     // the Falcone's: five Ys and one nut
   };
   const SEG_SIDE = 24, SEG_RIM = 20, SEG_HUB = 10, SEG_ROTOR = 14, TREAD_N = 24;
@@ -426,6 +427,9 @@
       // one nut holds it: six-sided, with a groove round it
       const nut = [0.62, 0.30, 0.06];
       lathe(acc, [pt(rHub * 0.62, yH + 0.004, nut, CH.gloss), pt(rHub * 0.60, yH + 0.030, nut, CH.gloss, true), pt(rHub * 0.40, yH + 0.034, nut, CH.gloss, true), pt(rHub * 0.36, yH + 0.026, COL.pocket, CH.pocket, true), pt(0, yH + 0.026, COL.pocket, CH.pocket)], 6, { smooth: false });
+    } else if (S === "fine") {
+      for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; spoke(acc, { a0: a, a1: a, r0: s0, r1: s1, w0: rr * 0.050, w1: rr * 0.078, yf0: yH + 0.004, yf1: yF, t: t * 0.8, caps: false, back: false, sideCol: flankC, sideCh: flankCh }, faceC, faceCh); }
+      lathe(acc, [pt(rr * 0.985, yF - 0.004, faceC, faceCh), pt(rr * 0.93, yF + 0.006, faceC, faceCh)], SEG_RIM);
     } else if (S === "sport5") spokes(5, rr * 0.22, rr * 0.30, 0);
     else if (S === "twin10") { spokes(5, rr * 0.09, rr * 0.12, 0, { phase: -0.13 }); spokes(5, rr * 0.09, rr * 0.12, 0, { phase: 0.13 }); }
     else if (S === "turbine") spokes(10, rr * 0.10, rr * 0.17, 0.50);
