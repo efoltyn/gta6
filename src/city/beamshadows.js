@@ -147,7 +147,7 @@
     const hk = P.headSize / 0.60;
     n.updateWorldMatrix(true, false);
     for (let s = -1; s <= 1; s += 2) {
-      n.localToWorld(_e.set(0.118 * hk * s, 0.36 * hk, 0.27 * hk));
+      n.localToWorld(_e.set(0.118 * hk * s, 0.30 * hk, 0.265 * hk));
       const f = facing(n, false, B);
       if (f < 0.72) return;
       const g = k * 0.55 * step(0.72, 0.97, f);

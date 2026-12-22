@@ -3017,7 +3017,12 @@
     // 3.2 m past the bulb toward the road puts the far rim 3.5 m beyond the
     // centreline and the kerb-side rim at 11.5 m, still on the footway (it
     // ends at 11), never inside a shop.
-    const LAMP_POOL_HEX = 0xffc88a, LAMP_POOL_K = 0.42, LAMP_POOL_ALONG = 32, LAMP_POOL_ACROSS = 16, LAMP_POOL_SHIFT = 3.2;
+    // 2026-12-22, the dark city: K 0.28, ALONG 28 and a steeper pool
+    // (street_hardware.js poolMaterial). "No black gaps" was right for a night
+    // whose only dark was between lamps; now that dark is the point, and the
+    // real lamps near you (the pooled PointLights below) light the asphalt
+    // itself instead of painting over it.
+    const LAMP_POOL_HEX = 0xffc88a, LAMP_POOL_K = 0.28, LAMP_POOL_ALONG = 28, LAMP_POOL_ACROSS = 16, LAMP_POOL_SHIFT = 3.2;
     const SIG_POOL = { red: [0xff2a1c, 0.16], yel: [0xffae00, 0.13], grn: [0x1cff8e, 0.11] };
     const lampBulbSpots = [];                     // {x,z,ang} per luminaire; index == lampIdx
     const lampPosts = [];                         // pole instances (the full lamp prototype)
@@ -4879,10 +4884,9 @@
             // the city's bright ambient night. Keep the bounded eight-light
             // pool; give each selected cobra head enough reach to paint its
             // own patch of road after the global fill is removed.
-            // The road under every head is painted by the additive light
-            // pools now; this real light only has to reach what a decal
-            // cannot (walls, cars, people), so it no longer doubles the pool.
-            slot.light.intensity = (CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false ? 2.2 : 0.85) * nightK;
+            // The painted pool is the lamp at a distance; close by, this is
+            // the lamp: walls, cars, people and the road's own texture.
+            slot.light.intensity = (CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false ? 3.0 : 0.85) * nightK;
           }
           slot.light.visible = slot.light.intensity > 0.01;
         }

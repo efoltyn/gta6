@@ -718,11 +718,19 @@
          plain-node model of the real pipeline (renderer.js ACES+grade at the
          deep-night exposure 1.16 x 0.68, asphalt albedo 0.068, night hemi
          0x2c3c62 x 0.34, 8.4 m heads every 13 m on alternating kerbs of an
-         18 m road) against the physical sum of cos^3 illuminance:
-           a = (1 + d^2/H^2)^-0.9   i.e. (inverse-square x cosine = cos^3)^0.6,
-         the 0.6 standing in for the tone curve's low-end compression, times a
-         smoothstep(0.6, 1) rim so the ellipse edge is never seen.
-         Fit rms 0.047 display. The old exp/(1-r)^2 disc at 15 x 11 m is kept
+         18 m road) against the physical sum of cos^3 illuminance, and the
+         first answer, (1 + d^2/H^2)^-0.9, was a good fit to that sum: a road
+         lit like a room. Every pool kept a third of itself 13 m away, three or
+         four lay on any spot, and in the photographs a lamp-lined street was
+         one flat orange sheet with the asphalt's own texture gone under it.
+         The city's night is dark now (core/lights.js), and a street in it is
+         pools with dark between them:
+           a = (1 + d^2/H^2)^-2.2
+         (6% at 13 m), times a smoothstep(0.6, 1) rim so the ellipse edge is
+         never seen. Kerb lane under a lamp to between two: 119 to 20 of 255
+         near you, where the real lamps add the texture; it was 133 to 33, and
+         88 to 107 all along the centre line, which is 55 to 58 now.
+         The old exp/(1-r)^2 disc at 15 x 11 m is kept
          for aShape.y == 0 (the signal washes, which were not re-tuned). */
       fragmentShader: [
         "uniform float uI;",
@@ -738,7 +746,7 @@
         "  float a;",
         "  if (vShape.y > 0.0) {",
         "    vec2 q = vec2(vM.x, vM.y - vShape.x);",
-        "    a = pow(1.0 + dot(q, q) / (vShape.y * vShape.y), -0.9) * (1.0 - smoothstep(0.6, 1.0, r));",
+        "    a = pow(1.0 + dot(q, q) / (vShape.y * vShape.y), -2.2) * (1.0 - smoothstep(0.6, 1.0, r));",
         "  } else {",
         // hot spot + a soft shoulder that reaches 0 at the rim (signal washes)
         "    a = 0.62 * exp(-r2 * 9.0) + 0.38 * pow(1.0 - r, 2.0);",
