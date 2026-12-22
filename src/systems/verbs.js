@@ -2049,9 +2049,12 @@
       const P = CBZ.player, keys = CBZ.keys || {};
       const braced = (keys.w || keys.a || keys.s || keys.d || clockS - pressAt < 0.35) ? 1 : 0.4;
       const wind = AR.wind ? AR.wind.get() : 1;
-      const backup = AR.backup ? AR.backup(S.a, 2.6) : 0;
+      const backup = Math.max(AR.backup ? AR.backup(S.a, 2.6) : 0, S.opts.backup | 0);      // (opts.backup: they run beside him, city/protection.js)
       const keep = Math.max(0, Math.min(0.42, (0.06 + 0.32 * wind * braced) * (P && P.speed > 3 ? 0.8 : 1) - 0.12 * backup));
       if ((S.opts.rng ? S.opts.rng() : Math.random()) < keep) {
+        /* AND IT COSTS HIM. Whoever pushed the stick kept his feet four times in ten, every time, for nothing: four
+           guards of the White House dived at one man and he walked on (page, r47). A third of his breath goes on it. */
+        if (AR.wind) AR.wind.spend(34);
         S.result = { outcome: "shrugged" };
         finish(S, false);
         lungeSprawl(S, 0.9);
