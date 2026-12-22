@@ -1,17 +1,22 @@
 #!/usr/bin/env node
 /* tools/night-danger-city.mjs — A WALK THROUGH THE REAL CITY AT ONE IN THE MORNING, in plain node.
    (tools/lib/city-node.mjs: every script of the page, the real world, no pixels.
-   About three minutes to boot; ONE at a time on this Mac.)
+   ONE at a time on this Mac. One town of it is built (src/core/slice.js), and one
+   scene is played per run, so a stall loses little.)
 
-     nice -n 10 node --max-old-space-size=4096 tools/night-danger-city.mjs            Gang City
-     nice -n 10 node --max-old-space-size=4096 tools/night-danger-city.mjs frontier
+     nice -n 10 node --max-old-space-size=4096 tools/night-danger-city.mjs robbery [slice]
+     ... homeless   ... bench   ... all            (slice: a name of CBZ.SLICES, "whole", or x,z,r)
+     ... frontier robbery
 
    The player walks the pavement round the darkest blocks with $1200 on him.
    Prints every step of whatever happens to him, where, and what the bodies did. */
 import { bootCity } from "./lib/city-node.mjs";
-const frontier = process.argv.includes("frontier");
+import { checkSlice } from "./lib/city-slice.mjs";
+const args = process.argv.slice(2), frontier = args.includes("frontier"), SCENES = ["robbery", "homeless", "bench"];
+const play = args.includes("all") ? SCENES : SCENES.filter((q) => args.includes(q)); if (!play.length) play.push("robbery");
+const town = args.find((q) => !SCENES.includes(q) && q !== "all" && q !== "frontier") || "gangcity-downtown", slice = frontier || town === "whole" ? "" : "&slice=" + checkSlice(town);
 let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log((c ? "  ok    " : "  FAIL  ") + m); };
-const W = await bootCity({ search: "?mode=city&seed=90210" + (frontier ? "&frontier=1" : ""), hz: 20, device: "desktop" });
+const W = await bootCity({ search: "?mode=city&seed=90210" + (frontier ? "&frontier=1" : slice), hz: 20, device: "desktop" });
 const C = W.CBZ, g = C.game, P = C.player;
 C.CONFIG.CITY_HITMAN_CAMPAIGN = false;
 if (g.state !== "playing") C.startRun();
@@ -43,24 +48,32 @@ const walk = async (secs, speed, each) => {
   }
   return false;
 };
-P.pos.set(at.x, A.groundHeightAt(at.x, at.z) + 0.05, at.z); g.cash = 1200; P.hp = P.maxHp; await W.settle(3);
+console.log("  " + (C.cityPeds || []).length + " people, " + (C.cityCops || []).length + " officers, " + (C.cityPeds || []).filter((p) => p.vagrant).length + " homeless; a step takes " + (() => { const t = Date.now(); for (let i = 0; i < 10; i++) W.frame(1 / 20); return Math.round((Date.now() - t) / 10); })() + " ms");
+P.pos.set(at.x, A.groundHeightAt(at.x, at.z) + 0.05, at.z); g.cash = 1200; P.hp = P.maxHp; await W.settle(1.5);
+if (play.includes("robbery")) {
 NS.force();
 let by = false; const met = await walk(240, 1.5, (s) => { if (s.pack && s.pack.state === "lurk" && !by) by = goBy(); return s.pack && s.pack.state === "scene"; });
 ok(met, "somebody asks him for it");
 if (met) {
-  const k = NS.pack(), y = P.pos.y; console.log("    " + k.men.map((p) => p.name + " (" + (p.job || p.archetype) + ") " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m" + (p.weapon ? ", " + p.weapon : "")).join("; "));
+  const k = NS.pack(), y = P.pos.y; console.log("    " + k.men.map((p) => p.name + " (" + p.archetype + ") " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m" + (p.weapon ? ", " + p.weapon : "")).join("; "));
   ok(k.men.every((p) => Math.abs(p.pos.y - y) < 1.2), "standing on the same ground as he is");
-  P._walkHold = true; await walk(26, 0, (s) => !s.pack);
+  P._walkHold = true; await walk(45, 0, (s) => !s.pack);
   console.log("    said: " + JSON.stringify(said.slice(-5)) + "  cash " + g.cash + "  hp " + Math.round(P.hp) + "/" + P.maxHp + "  " + JSON.stringify(NS.state().count));
-  ok(NS.state().count.beaten + NS.state().count.paid >= 0 && !P.dead, "he is alive after it"); P._walkHold = false;
+  ok(NS.state().count.beaten === 1 && g.cash === 0 && !P.dead, "he said nothing: beaten, robbed, and alive"); P._walkHold = false;
 }
-NS.reset(); NS.force(); g.cash = 0; P.hp = P.maxHp;
+}
+if (play.includes("homeless")) {
+NS.reset(); NS.force(); { const v = (C.cityPeds || []).filter((p) => p.vagrant && !p.dead && !p._bumHunt).sort((a, b) => Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z) - Math.hypot(b.pos.x - P.pos.x, b.pos.z - P.pos.z))[0]; if (v) { let b = null; for (let i = 0; i < 16; i++) { const x = v.pos.x + Math.sin(i * 0.39) * 11, z = v.pos.z + Math.cos(i * 0.39) * 11, y = A.groundHeightAt(x, z); if (C.alleyGapAt(x, z).inside || C.wallBetween(x, z, v.pos.x, v.pos.z, y + 1.4)) continue; b = { x, y, z }; break; } if (b) P.pos.set(b.x, b.y + 0.05, b.z); } } g.cash = 0; P.hp = P.maxHp;
 const b = await walk(120, 0.6, (s) => s.beggar && s.beggar.said);
 console.log("  " + (b ? "a homeless man came over: " + said[said.length - 1] : "no homeless man near enough to come over"));
 const corner = (C.cityPeds || []).filter((m) => m._nightCorner).length;
 console.log("  on corners " + corner + ", officers wanted on foot " + C.CITY.ambientCops + ", tired " + Math.round(g.tired));
-// a night on a bench there, five times
+}
+if (play.includes("bench")) {          // a night on a bench there, five times
 let robbed = 0; for (let i = 0; i < 5; i++) { NS.reset(); g.cash = 800; g.tired = 80; C.dayPhase(((23 - 6) / 24)); NS.rough("bench"); await W.settle(2); if (g.cash < 800 || NS.pack()) robbed++; }
 ok(robbed >= 3, robbed + " of 5 nights on a bench there cost him something");
+if (NS.pack()) { const k = NS.pack(); console.log("    woken by " + k.men.map((p) => p.name + " (" + p.archetype + ") " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m").join("; ")); }
+}
+const all = [...new Set(W.errors.map((e) => String(e.where)))]; console.log("  errors in the whole page: " + W.errors.length + (all.length ? " (" + all.slice(0, 8).join(", ") + ")" : ""));
 const E = errs(); ok(!E.length, "nothing threw" + (E.length ? ":\n        " + E.slice(0, 6).join("\n        ") : ""));
 console.log(fails ? "FAIL " + fails : "ALL PASS"); process.exit(fails ? 1 : 0);
