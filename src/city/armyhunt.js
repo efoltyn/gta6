@@ -226,7 +226,17 @@
   function calm(A) { A.found = A.had = -99; A.bursts = A.calls = 0; }
   function seat() { const P = CBZ.player; return !!(P && (P.driving || P._vehicle || P._aircraft)); }
   function crowded(r, n) { const P = CBZ.player, L = CBZ.cityPeds || []; let k = 0; for (let i = 0; i < L.length && k < n; i++) { const q = L[i]; if (q && !q.dead && q.pos && !q._parked && hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z) < r) k++; } return k >= n; }
+  /* UP THERE NOBODY SHOUTS. A pilot was told to stop the car and get out, by a policeman (r45). In an aeroplane there is
+     the radio: Fort Brandt says it once, the way it is said, and after that one hears them only when they let a missile go. */
+  const RADIO = { told: false, fox: -99 };
+  function flying() { const P = CBZ.player, c = P && P._aircraft; return !!(c && !c.onGround && !c.destroyed); }
+  function radio(what) {
+    const S = CBZ.speech; if (!S || !S.phone || !flying()) return;
+    if (what === "fox") { if (CLOCK - RADIO.fox > 6) { RADIO.fox = CLOCK; safe(function () { return S.phone("Fox two.", { name: "Interceptor", secs: 1.6 }); }); } return; }
+    if (RADIO.told) return; RADIO.told = true; safe(function () { return S.phone("This is Fort Brandt. Turn back and land, or we shoot.", { name: "Fort Brandt", secs: 4 }); });
+  }
   function loud(A, at) {
+    if (flying()) { radio("warn"); return; }
     const S = CBZ.speech, p = A === SHIP.police; if (!S || !S.say || !at) return;
     const line = A.calls ? (seat() ? "Stop the car!" : "There! Stay where you are!") : (p ? "Police! " : "") + (seat() ? "Stop the car and get out!" : p ? "Down on the ground! Hands out!" : "On the ground! Hands where we can see them!");
     A.calls++;
@@ -255,10 +265,11 @@
 
   if (CBZ.onUpdate) CBZ.onUpdate(32.9, function (dt) {
     CLOCK += dt || 0;
-    if (!on()) { BEAM.on = false; BEAM.set = false; calm(SHIP.army); calm(SHIP.police); return; }
+    if (!on()) { BEAM.on = false; BEAM.set = false; calm(SHIP.army); calm(SHIP.police); RADIO.told = false; return; }
     listen(); if (CLOCK < nextT) return; nextT = CLOCK + LOOK_EVERY;
     const P = CBZ.player; if (!P || !P.pos || P.dead) return;
     const s = groundSees(P); if (s) saw(P, "ground", s);
+    if (!RADIO.told && P._aircraft && sees("air")) radio("warn");
     const h = gunship(); if (h) { if (airSees(P, h)) saw(P, "air"); airTick(); } else BEAM.on = false;
   });
   // (city/wanted.js asks every eye there is; the clock on your stars starts over while one has you)
@@ -666,7 +677,7 @@
     _cols: COLS,
   };
 
-  CBZ.armyEyes = { air: air, sees: sees, ago: function () { return CLOCK - Math.max(SAW.ground, SAW.air); },
+  CBZ.armyEyes = { air: air, radio: radio, sees: sees, ago: function () { return CLOCK - Math.max(SAW.ground, SAW.air); },
     // another eye of theirs has you (city/armydrone.js)
     report: function (kind, by) { const P = CBZ.player; if (on() && P && P.pos && !P.dead) saw(P, kind === "air" ? "air" : "ground", by); }, last: function () { return last; }, seenFrom: seenFrom, beam: beam, light: function () { return BEAM.on ? { x: BEAM.x, z: BEAM.z, r: BEAM_R } : null; }, hit: hit };
 })();
