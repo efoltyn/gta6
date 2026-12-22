@@ -54,7 +54,7 @@
     b.position.set(x,y,z);b.rotation.set(0,Math.atan2(D.nx,D.nz)+(H(k,V.n,7)-.5)*.3,0);b.name="a box at the door";A.root.add(b);V.stack.push(b);
   }
   // ---------------------------------------------------------------- the errand
-  const say=(p,t)=>{if(p&&!p.dead&&C.citySay)C.citySay(p,t,null,3);},upset=m=>m.dead||m.ko>0||m.rage||m.state==="flee"||m.state==="fight"||m.state==="surrender"||m.restraint||m._gone;
+  const say=(p,t)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,3);},upset=m=>m.dead||m.ko>0||m.rage||m.state==="flee"||m.state==="fight"||m.state==="surrender"||m.restraint||m._gone;
   const release=m=>{if(m&&m._post&&C.cityPostRelease){try{C.cityPostRelease(m,"done");}catch(e){}}};
   const go=(m,x,z)=>{if(!m._post||!C.cityPostStand){if(C.cityPostStand){m.controlled=false;C.cityPostStand(m,{x,z,kind:"watch",relaxed:true,minStars:9,tag:VISIT?"a visitor":"the van",radius:.45});}return;}m._post.x=x;m._post.z=z;};
   function end(s){release(V.man);release(V.two);if(V.box)put(V.man);if(V.man&&V.man.char&&V.man.char.pose==="carryBox"&&C.setCharPose)C.setCharPose(V.man.char,"stand");V.left={man:V.man,two:V.two,car:V.car,mine:V.car&&!V.car.stolen&&!V.car.player};V.why=s;V.car=V.man=V.two=V.job=null;V.phase="";V.wait=(VISIT?14:26)+50*H(V.n,hour()*3|0,0xa2);}
