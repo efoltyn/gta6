@@ -910,6 +910,21 @@
     return had;
   }
 
+  // ONE ORDER TAKEN BACK while you still sit there: the curfew, the soldiers
+  // in the streets, the extra police. True when there was one to take back.
+  function lift(kind) {
+    const S = st();
+    let had = false;
+    if (kind === "curfew") { if (S.curfewUntil && day() < S.curfewUntil) had = true; S.curfewUntil = 0; S.curfewNight = null; S.curfewFlagged = 0; return had; }
+    for (let i = S.deployments.length - 1; i >= 0; i--) {
+      if (S.deployments[i].kind !== kind) continue;
+      had = true;
+      try { endDeployment(S.deployments[i]); } catch (e) {}
+      S.deployments.splice(i, 1);
+    }
+    return had;
+  }
+
   // ============================================================
   //  DAILY TICK — salary, discovery, tyranny decay + drag, expiries, and
   //  the holds()-went-null sweeper.
@@ -1172,6 +1187,7 @@
     refusals: function () { return st().refusals || 0; },
     curfewUntil: function () { return st().curfewUntil || 0; },
     standDown: function () { return standDownAll(false); },
+    lift: lift,
     reset: reset,
     serialize: serialize,
     apply: apply,

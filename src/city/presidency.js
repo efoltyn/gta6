@@ -4586,7 +4586,7 @@
     emitEvent("succession", { successor: successor, day: day() });
     emitEvent("emergency", { level: (pol && pol.emergencyPowers) || 0, reason: "assassination" });
     for (let i = 0; i < SEAM.subs.length; i++) { try { SEAM.subs[i](payload); } catch (e) {} }
-    const who = victim.name;
+    const who = victim.name, storm = !!(CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn());
     news(who + " is dead", { kind: "breaking" });
     if (successor.how === "junta") news("The army has taken the capital. " + successor.name + " speaks for the nation.", { kind: "breaking" });
     else if (successor.sid) news(successor.name + " sworn in", { kind: "breaking" });
@@ -4601,11 +4601,54 @@
             eyebrow: "LATE EDITION",
             title: "THE PRESIDENT IS DEAD",
             sub: successor.how === "junta" ? "The army holds the capital" : (successor.name ? successor.name + " takes the oath" : "The capital in lockdown"),
-            body: "Shot in the " + (st().terms > 1 ? "second" : "first") + " term. The Mansion gates are closed and soldiers stand at every road in.",
+            body: deathWords(cause, storm) + ", in the " + (st().terms > 1 ? "second" : "first") + " term. " + (storm ? "The crowd is still in the rooms he lived in." : "The Mansion gates are closed and soldiers stand at every road in."),
           });
         } catch (e) {}
       }, 3200);
     }
+  }
+  // how the front page says it (death.js's own cause, in a sentence's first words)
+  function deathWords(cause, storm) {
+    const c = String(cause || "");
+    const how = /beat|fist|stomp|kick/i.test(c) ? "Beaten to death" : /stab|knife|blade/i.test(c) ? "Stabbed" : /blast|bomb|explo|rocket|missile|grenade/i.test(c) ? "Killed by a bomb"
+      : /crash|car|vehicle|run over|aircraft|plane|helicopter/i.test(c) ? "Killed in a crash" : /fall|fell/i.test(c) ? "Killed in a fall" : /drown/i.test(c) ? "Drowned" : /fire|burn/i.test(c) ? "Burned to death" : /shot|gun|sniper|street/i.test(c) ? "Shot" : "Killed";
+    return how + (storm ? " in his own house by the people who came through the gate" : "");
+  }
+  /* PUT OUT BY THE STREET (city/president_storm.js: they found him, and brought
+     him out on the step). He is alive, and he is President no more: the seat goes
+     the way the Senate's verdict sends it, to the Vice President, and where there
+     is none to whoever the succession finds. Nobody arrests him for it: he walks
+     away a private man. o: { how, why, line }. "ousted" is told after the seat has
+     changed hands. */
+  function oust(o) {
+    o = o || {};
+    const S = st(), h = seat(), rec = h ? h.rec : presRec();
+    if (!rec || !rec.office || !rec.office.holder) return null;
+    const sid = rec.office.holder, cur = current(), wasPlayer = sid === PLAYER_SID_;
+    const victim = { kind: wasPlayer ? "player" : "npc", name: cur.name || nameOfSid(sid) || "The President", sid: sid };
+    rec.office.holder = rec.office.deputy || null;
+    rec.office.deputy = null;
+    rec.vacuum = rec.office.holder ? null : day();
+    if (wasPlayer) { S.lastSeatId = h ? h.id : S.lastSeatId; S.wasPresident = false; }           // (what a junta does to the man before it is not about him any more)
+    const successor = resolveSuccession(rec);
+    SEAM.lastSid = successor.sid; SEAM.lastPed = null;
+    if (successor.sid) rec.vacuum = null;
+    setLockdown(false);
+    const p = { victim: victim, how: o.how || null, why: o.why || null, successor: successor, day: day() };
+    emitEvent("ousted", p);
+    emitEvent("succession", { successor: successor, day: day() });
+    news(victim.name + " is out of office", { kind: "breaking" });
+    if (successor.how === "junta") news("The army has taken the capital. " + successor.name + " speaks for the nation.", { kind: "breaking" });      // (a Vice President's oath: president_office.js says it, on "succession")
+    if (wasPlayer && CBZ.campaignUI && CBZ.campaignUI.takeover) {
+      setTimeout(function () {
+        try {
+          CBZ.campaignUI.takeover({ eyebrow: "LATE EDITION", title: "THE PRESIDENT IS OUT",
+            sub: successor.how === "junta" ? "The army holds the capital" : (successor.name ? successor.name + " takes the oath" : "Nobody holds the office"),
+            body: o.line || "Dragged down the steps of the Executive Mansion by the people who came through its gate" + (o.why ? ", over " + o.why : "") + ". He was let go on the street, alive." });
+        } catch (e) {}
+      }, 5200);
+    }
+    return p;
   }
   if (CBZ.onOfficialDeath) CBZ.onOfficialDeath(function (rec, sid) {
     if (!rec || rec.kind !== "country" || !sid) return;
@@ -4946,6 +4989,7 @@
     // THE WARRANT (city/transfer.js): charged for what you did with the
     // office — the marshals come through §6's own arrest path (the grace,
     // the border, the jail). impeached marks it as the Senate's doing.
+    oust: oust,
     charge: function (why, title, impeached) {
       const S = st();
       if (S.arrestArmed) return false;

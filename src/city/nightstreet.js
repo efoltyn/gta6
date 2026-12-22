@@ -291,6 +291,8 @@
     if (!p || p.dead || p.child || p.vagrant || p._killer || p._nightJob || !p.pos || !p.group) return false;
     // somebody's guest, guard, customer or quarry, or not on the street at all
     if (p.enterT > 0 || p.staffPost || p._occupyPost || p._occupyY || p.vip || p._vipGuard || p._milli || p._milliGuard || (p.npcWanted | 0) || p.bounty || p._clubLine || p.rampage || p._op) return false;
+    // a man with a job in this (a doorman, a guard), or with a long gun on him, does not go through pockets with his bare hands
+    if (p.guard || p.kind === "security" || /security|guard|bouncer|soldier|police/i.test((p.archetype || "") + " " + (p.job || "")) || p.armed && p.weapon && !/^(knife|bat|pistol|revolver|crowbar|machete)/i.test(p.weapon)) return false;
     if (CBZ.cityIsChild && CBZ.cityIsChild(p)) return false;
     return CBZ.npcLife && CBZ.npcLife.draftableCity ? CBZ.npcLife.draftableCity(p) : p.kind === "civilian" && !p.controlled && !p.vendor && !p.gang;
   }
@@ -413,6 +415,12 @@
     comply: ["Now stay there."], left: ["Leave him."], fled: ["Leave him."], act: ["Get him."],
     gaveup: ["Forget it. Come on."], backoff: ["Whoa. Easy."],
   };
+  // what put an end to his asking, in words (nobody walks off in the middle of a sentence for nothing)
+  function broke(p) {
+    if (!p || p.dead) return "the one who asked is dead"; if (p.ko > 0) return "the one who asked was knocked down"; if (p.surrender) return "his hands are up";
+    if (p.rage && !p.rage.isPlayer && p.rage !== PA()) return "the one who asked is fighting " + (p.rage.name || "somebody else");
+    return (CBZ.cityPeds || []).indexOf(p) < 0 ? "the one who asked is gone" : "broken off";
+  }
   function openScene(k, o) {
     const lead = talker(k); if (!lead || !CBZ.cityLadder) return false;
     k.take = rules.take(g.cash | 0, false); k.bluffed = false;
@@ -422,11 +430,11 @@
       onEnd: function (p, r) {
         if (k !== pack || k.state !== "scene") return;
         if (r && r.outcome === "complied") { count.paid++; k.loot = k.take; coolT = 300 + 160 * hash(6); setState(k, "scatter", "paid"); }
-        else if (!r || r.outcome !== "acted") setState(k, "scatter", r ? r.outcome : "broken off");
+        else if (!r || r.outcome !== "acted") setState(k, "scatter", r ? r.outcome : broke(p));
       },
     }, o || {}));
     if (!e) return false;
-    setState(k, "scene", "asks for it"); count.scenes++;
+    setState(k, "scene", "asks for it"); k.asked = lead; count.scenes++;
     return true;
   }
   /* WHAT THE THIRD MAN IS THERE FOR. Two can hit a man at once (systems/melee.js);
@@ -437,7 +445,10 @@
   const HURRY = ["Hurry up.", "Come on, come on.", "Somebody's going to come."];
   function join(k, p) { const i = k.look.indexOf(p); if (i >= 0) k.look.splice(i, 1); p._nightFar = -4; loose(p); legs(p, true); p.rage = PA(); p.state = "fight"; if (p.rage) p.target.set(p.rage.pos.x, 0, p.rage.pos.z); }
   function lookouts(k, P, dt) {
-    const still = pace(P) < 1.2, near = k.men.some((p) => alive(p) && !k.look.includes(p) && hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 2);
+    // (he staggers under the blows, half a metre this way and that, and the ones hitting him step about: he is running
+    // when he has got three and a half metres from where they had him)
+    if (hyp(P.pos.x - k.bx, P.pos.z - k.bz) > 3.5) { k.bx = P.pos.x; k.bz = P.pos.z; k.runT = 1; } else k.runT = Math.max(0, k.runT - dt); const still = !(k.runT > 0), close = k.men.some((p) => alive(p) && !k.look.includes(p) && hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 2.3);
+    k.loneT = close ? 0 : (k.loneT || 0) + dt; const near = k.loneT < 1.2;
     for (const p of k.men) if (alive(p) && !k.look.includes(p)) { p._nightFar = still && near && hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z) > 2.7 ? (p._nightFar || 0) + dt : Math.min(0, p._nightFar || 0); if (p._nightFar > 2.5) { k.look.push(p); p._nightHp = p.hp; p.rage = null; } }
     for (let i = k.look.length - 1; i >= 0; i--) {
       const p = k.look[i]; if (!alive(p)) { k.look.splice(i, 1); continue; }
@@ -450,7 +461,7 @@
     }
   }
   function beat(k) {
-    const pa = PA(), P = CBZ.player; setState(k, "beat", "hands"); k.hp0 = P ? P.hp : 0; k.look = [];
+    const pa = PA(), P = CBZ.player; setState(k, "beat", "hands"); k.hp0 = P ? P.hp : 0; k.look = []; k.runT = k.loneT = 0; k.bx = P ? P.pos.x : 0; k.bz = P ? P.pos.z : 0;
     if (P && (P._propSeat || P._propBed) && CBZ.propStand) CBZ.propStand(P, { instant: true });      // dragged up off it
     for (let i = 0; i < k.men.length; i++) {
       const p = k.men[i]; if (!alive(p)) continue;
@@ -500,7 +511,7 @@
     for (const p of k.men) if (alive(p)) { p.rage = null; p.controlled = true; p._navOk = true; hold(p, P.pos.x, P.pos.z); }
     if (lead) { go(lead, P.pos.x + 0.6, P.pos.z, 0); if (got > 0 && CBZ.city) { CBZ.city.addCash(-got); lead.cash = (lead.cash || 0) + got; k.loot = got; if (CBZ.sfx) CBZ.sfx("coin"); } if (CBZ.cityNpcOffense) CBZ.cityNpcOffense(lead, 22, "robbery"); seenBy(k, 60, "robbery"); }
     P.hp = Math.max(1, Math.min(P.hp, Math.round((P.maxHp || 200) * 0.3)));
-    if (CBZ.vitals) { if (CBZ.vitals.fall) CBZ.vitals.fall(P, 4.4); if (CBZ.vitals.ko && CBZ.vitals.state(P) !== "dead") CBZ.vitals.ko(P, 4); }     // (a bad leg for a minute; and you stay down)
+    if (CBZ.vitals) { if (CBZ.vitals.fall) CBZ.vitals.fall(P, 6.4); if (CBZ.vitals.ko && CBZ.vitals.state(P) !== "dead") CBZ.vitals.ko(P, 6); }     // (a bad leg for a minute; and you stay down)
     count.beaten++; lastCash = g.cash | 0; coolT = 420 + 200 * hash(7);
   }
   function comeRound(k, P, A) {
@@ -614,9 +625,11 @@
     } else if (st === "scene") {
       // the others stand where you would run
       for (let i = 0; i < k.men.length; i++) { const p = k.men[i]; if (alive(p) && p !== lead && !p.rage) ring(k, p, i, px, pz, 1); }
-      if (!lead._ladder) { setState(k, "scatter", "broken off"); scatter(k, P); }
+      if (!lead._ladder) { setState(k, "scatter", broke(k.asked || lead)); scatter(k, P); }
     } else if (st === "take") {
-      if (k.t > 1.9 && !k.left) { k.left = true; scatter(k, P); comeRound(k, P, A); }
+      // they have it and go; you lie there and see them go, and then nothing for a while
+      if (k.t > 1.9 && !k.left) { k.left = true; scatter(k, P); }
+      if (k.t > 4.4 && !k.round) { k.round = true; comeRound(k, P, A); }
       if (k.t > 12 && pack === k) done(k);
     } else if (st === "lost") {
       // they come up to where you were, and look about

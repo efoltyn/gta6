@@ -174,7 +174,9 @@
   function RL(x, z) { return [L.cx + x * L.c + z * L.s, L.cz - x * L.s + z * L.c]; }
   function worldOf(x, z) { const p = RL(x, z), o = (V && V._venue && V._venue.origin) || { x: 0, z: 0 }; return { x: o.x + p[0], z: o.z + p[1] }; }
   function worldPt(x, y, z) { const w = worldOf(x, z); return { x: w.x, y: L.fy + y, z: w.z }; }
-  function solid(x1, z1, x2, z2) { const a = RL(x1, z1), b = RL(x2, z2); return C.solid(a[0], a[1], b[0], b[1], L.fy - 0.2, L.fy + 2.6); }
+  // h: how tall it stands. (Everything here was a wall to 2.6 m: a shot over the
+  // bench, the lectern or the press table stopped in the air above it.)
+  function solid(x1, z1, x2, z2, h) { const a = RL(x1, z1), b = RL(x2, z2); return C.solid(a[0], a[1], b[0], b[1], L.fy - 0.2, L.fy + (h || 2.6)); }
   // a walk surface y above the hall's floor over a room rect (ctx has no
   // platform call); a room turned off the axes gets an oriented footprint
   function plat(x1, z1, x2, z2, y) {
@@ -1245,18 +1247,21 @@
       o.th = Math.atan2(-nx, -nz);                       // the room's +z looks back at the door
       const ft = b.floorTops;
       if (ft && ft.length) { o.fy = ft[0] || 0; if (ft.length > 1) o.clear = clampNum(2.5, 3.2, ft[1] - o.fy - 0.22); }
-      rects = (b.shaftRects || []).concat(b.keepRects || []).map(function (r) { return { x0: r.x0 + bx, x1: r.x1 + bx, z0: r.z0 + bz, z1: r.z1 + bz }; });
+      // (and the lift that is picked but not built yet: a shelf of records stood in its car)
+      const lift = CBZ.cityLiftRect ? CBZ.cityLiftRect(b) : null;
+      rects = (b.shaftRects || []).concat(b.keepRects || [], lift ? [lift] : []).map(function (r) { return { x0: r.x0 + bx, x1: r.x1 + bx, z0: r.z0 + bz, z1: r.z1 + bz }; });
     } else if (lot) {
       o.hx = clampNum(6, 11, lot.w / 2 - 1.6);
     }
     o.c = Math.cos(o.th); o.s = Math.sin(o.th);
     // which side has the building's stairs and lift on it
-    const load = [0, 0];
+    const load = [0, 0], kept = [];
     const toRoom = function (lx, lz) { const dx = lx - o.cx, dz = lz - o.cz; return [dx * o.c - dz * o.s, dx * o.s + dz * o.c]; };
     for (let i = 0; i < rects.length; i++) {
       const a = toRoom(rects[i].x0, rects[i].z0), e = toRoom(rects[i].x1, rects[i].z1);
       const x0 = Math.min(a[0], e[0]), x1 = Math.max(a[0], e[0]);
       const z0 = Math.max(-o.hz, Math.min(a[1], e[1])), z1 = Math.min(o.hz, Math.max(a[1], e[1]));
+      kept.push([x0, x1, Math.min(a[1], e[1]), Math.max(a[1], e[1])]);
       if (z1 <= z0) continue;
       if (x1 > 4) load[1] += (x1 - Math.max(4, x0)) * (z1 - z0);
       if (x0 < -4) load[0] += (Math.min(-4, x1) - x0) * (z1 - z0);
@@ -1275,7 +1280,9 @@
     o.partX = S * (end + 0.55); o.partZ0 = o.zFrame - 0.2; o.partZ1 = o.zBench + 0.2;
     o.reg = { x: o.partX + S * 0.5, z: o.zSeat + 0.3 };                    // the gift register's desk
     o.shelfX = S * (o.hx - 0.75);
-    o.shelfZ = []; for (let i = 0; i < 5; i++) o.shelfZ.push(zb + 1.0 + i * ((2 * o.hz - 2.0) / 4));
+    // (a piece hw by hd round x, z stands on nothing the building keeps clear)
+    const open = function (x, z, hw, hd) { for (const k of kept) if (x + hw > k[0] - 0.1 && x - hw < k[1] + 0.1 && z + hd > k[2] - 0.1 && z - hd < k[3] + 0.1) return false; return true; };
+    o.shelfZ = []; for (let i = 0; i < 5; i++) { const z = zb + 1.0 + i * ((2 * o.hz - 2.0) / 4); if (open(o.shelfX, z, 0.3, 0.52)) o.shelfZ.push(z); }
     o.sup = {
       survey:  { x: S * Math.min(o.hx - 3.4, end + 1.9), z: zb + 0.42 },
       gavel:   { x: 1.9, z: o.zLect - 0.2 },
@@ -1283,7 +1290,21 @@
       bourbon: { x: -S * 4.6, z: o.hz - 0.5 },
     };
     o.shred = { x: -S * (end + 0.7), z: zb + 0.45 };
+    // one that would stand in the stair's mouth or before the lift goes to the
+    // nearest place clear of them and of the dais: along its wall, then in from it
+    for (const p of [o.sup.survey, o.sup.polling, o.sup.bourbon, o.shred]) {
+      const x0 = p.x, z0 = p.z, fits = function (x, z) {
+        return open(x, z + 0.4, 0.42, 0.75) && Math.abs(x) < o.hx - 0.4 && z > zb + 0.3 && z < o.hz - 0.4 &&
+          !(Math.abs(x) < end + 0.6 && z < o.zBench + 0.9) && !(Math.abs(x) < 1.0 && z < o.zLect + 0.8 && z > o.zBench) &&
+          ![o.sup.survey, o.sup.polling, o.sup.bourbon, o.sup.gavel, o.shred].some(function (q) { return q !== p && Math.abs(q.x - x) < 1.0 && Math.abs(q.z - z) < 1.1; });
+      };
+      if (open(x0, z0 + 0.4, 0.42, 0.75)) continue;
+      let best = null, bd = 1e9;
+      for (let dx = -10; dx <= 10; dx++) for (let dz = -12; dz <= 12; dz++) { const x = x0 + dx * 0.4, z = z0 + dz * 0.4, d = Math.abs(dx) * 1.5 + Math.abs(dz); if (d < bd && fits(x, z)) { bd = d; best = [x, z]; } }
+      if (best) { p.x = best[0]; p.z = best[1]; }
+    }
     o.guardDesk = { x: -S * Math.min(o.hx - 3.1, end + 2.3), z: o.hz - 0.8 };
+    for (let k = 0; k < 14 && !open(o.guardDesk.x, o.guardDesk.z, 0.9, 1.05); k++) o.guardDesk.x += S * 0.3;
     o.guard = { x: o.guardDesk.x + S * 0.5, z: o.guardDesk.z };
     o.reporter = { x: S * Math.min(o.hx - 1.9, end - 0.4), z: o.zLect + 1.7 };
     o.press = { x: o.reporter.x + S * 0.9, z: o.reporter.z };
@@ -1668,7 +1689,7 @@
     //      puts the real chair solve in charge of the body: cushion
     //      COUNCIL_SEAT_H above the dais, kind "throne" for a high-backed
     //      armchair) ----
-    solid(-L.BL / 2 - 0.05, L.zBench - 0.42, L.BL / 2 + 0.05, L.zBench + 0.42);
+    solid(-L.BL / 2 - 0.05, L.zBench - 0.42, L.BL / 2 + 0.05, L.zBench + 0.42, 1.0);
     for (let i = 0; i < COUNCIL_N; i++) {
       const s = V.seats[i], w = worldOf(s.x, s.z);
       let rec = null;
@@ -1730,7 +1751,7 @@
     }
 
     // ---- THE LECTERN, where the Speaker stands and the session is run ----
-    solid(-0.5, L.zLect - 0.36, 0.5, L.zLect + 0.36);
+    solid(-0.5, L.zLect - 0.36, 0.5, L.zLect + 0.36, 1.15);
     zone({ id: "session", name: "Speaker's lectern", pos: [0, L.zLect + 1.15], at: [0, L.zLect], y: 1.25, r: 1.7,
       verbs: spotVerbs(SPEAKER_ASKS, function () { return V.speaker; }) });
 
@@ -1747,7 +1768,7 @@
 
     // ---- the records side: partition, the gift register's desk, the shelves ----
     solid(L.partX - 0.15, L.partZ0, L.partX + 0.15, L.partZ1);
-    solid(L.reg.x - 0.26, L.reg.z - 0.44, L.reg.x + 0.26, L.reg.z + 0.44);
+    solid(L.reg.x - 0.26, L.reg.z - 0.44, L.reg.x + 0.26, L.reg.z + 0.44, 1.1);
     {
       // the page with your envelopes on it: lies on the register until you tear it out
       const dg = new THREE.Group(); dg.position.set(L.reg.x, 0, L.reg.z); dg.rotation.y = S * Math.PI / 2; R.add(dg);
@@ -1766,7 +1787,7 @@
         onSelect: function () { const w = worldPt(L.reg.x + S * 0.1, 1.1, L.reg.z); reachFor({ x: w.x, y: w.y, z: w.z, kind: "card" }, tearPage); } }] });
     for (let i = 0; i < L.shelfZ.length; i++) {
       const z = L.shelfZ[i];
-      solid(L.shelfX - 0.26, z - 0.5, L.shelfX + 0.26, z + 0.5);
+      solid(L.shelfX - 0.26, z - 0.5, L.shelfX + 0.26, z + 0.5, 2.1);
       const hasDirt = ctx.rand(i, 9, "sd") < 0.62;
       V.shelves.push({ searched: false, member: hasDirt ? against[Math.floor(ctx.rand(i, 10, "sm") * against.length)] : -1, line: DIRT_LINES[Math.floor(ctx.rand(i, 11, "sl") * DIRT_LINES.length)] });
       (function (i, z) {
@@ -1788,7 +1809,7 @@
     for (const id in L.sup) {
       (function (id, p) {
         const it = WANT_ITEMS.filter(function (w) { return w.id === id; })[0];
-        solid(p.x - 0.38, p.z - 0.33, p.x + 0.38, p.z + 0.33);
+        solid(p.x - 0.38, p.z - 0.33, p.x + 0.38, p.z + 0.33, 1.4);
         zone({ id: "supply_" + id, name: it.title, pos: [p.x, p.z + 0.9], at: [p.x, p.z], y: 1.55, r: 1.1,
           verbs: [{ id: "take", label: function () { return asIs("Take"); },
             canShow: function () { return G.active && !G.satchel[id] && !G.given[id]; },
@@ -1797,7 +1818,7 @@
     }
 
     // ---- THE CLERK'S WINDOW, in the lobby beside the building's own desk ----
-    solid(L.clerk.x - 1.0, L.clerk.z - 0.33, L.clerk.x + 1.0, L.clerk.z + 0.33);
+    solid(L.clerk.x - 1.0, L.clerk.z - 0.33, L.clerk.x + 1.0, L.clerk.z + 0.33, 2.1);      // (its glass)
     {
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.94, 0.16), new THREE.MeshBasicMaterial({ map: srgb(ctx.canvasTex(376, 64, function (cc, w, h) {
         cc.fillStyle = "#1f3a6a"; cc.fillRect(0, 0, w, h);
@@ -1815,15 +1836,15 @@
       verbs: spotVerbs(clerkAsks(), function () { return V.clerk; }) });
 
     // ---- the press table and the reporter ----
-    solid(L.press.x - 0.28, L.press.z - 0.85, L.press.x + 0.28, L.press.z + 0.85);
+    solid(L.press.x - 0.28, L.press.z - 0.85, L.press.x + 0.28, L.press.z + 0.85, 0.78);
     zone({ id: "reporter", name: "Press table", pos: [L.reporter.x - S * 1.0, L.reporter.z], at: [L.press.x, L.press.z], y: 1.1, r: 1.3,
       verbs: spotVerbs(PRESS_ASKS, function () { return V.reporter; }) });
 
     // ---- the security desk (the guard answers a jam) ----
-    solid(L.guardDesk.x - 0.28, L.guardDesk.z - 1.05, L.guardDesk.x + 0.28, L.guardDesk.z + 1.05);
+    solid(L.guardDesk.x - 0.28, L.guardDesk.z - 1.05, L.guardDesk.x + 0.28, L.guardDesk.z + 1.05, 1.1);
 
     // ---- THE SHREDDER: what you tore out of the register goes in here ----
-    solid(L.shred.x - 0.33, L.shred.z - 0.3, L.shred.x + 0.33, L.shred.z + 0.3);
+    solid(L.shred.x - 0.33, L.shred.z - 0.3, L.shred.x + 0.33, L.shred.z + 0.3, 0.94);
     {
       const st = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.3, 0.004), ctx.mat(0xfff8e0));
       st.position.set(L.shred.x, 1.1, L.shred.z + 0.05); st.visible = false; st.userData.mover = true; R.add(st);

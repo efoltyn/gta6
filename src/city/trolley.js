@@ -136,12 +136,14 @@
       if (own && have < want) for (const p of CBZ.cityPeds || []) if (p && p.vagrant && !p.dead && !p._campFolk && !p._parked && p.pos && hyp(p.pos.x - k.x, p.pos.z - k.z) < 40) have++;
       if (have >= want) continue;
       let n = 0; while (used[n]) n++;
+      const roll = 6 * (k._roll = ((k._roll | 0) + 1) % 40);                  // (six other places round the fire each time: who comes is fixed, where he sits is not)
       for (let t = 0; t < 6; t++) {
-        const a = h01(k.x + n * 3.7, k.z, 61 + t) * 6.283, r = 1.6 + h01(k.x, k.z + n * 5.1, 67 + t) * (k.r || 3.6), x = k.x + Math.cos(a) * r, z = k.z + Math.sin(a) * r; if (!unseen(x, z)) continue;
-        let seq = 0; const mad = h01(k.x, k.z, 73 + n) < 1 / 6;
+        const a = h01(k.x + n * 3.7, k.z, 61 + t + roll) * 6.283, r = 1.6 + h01(k.x, k.z + n * 5.1, 67 + t + roll) * (k.r || 3.6), x = k.x + Math.cos(a) * r, z = k.z + Math.sin(a) * r; if (!unseen(x, z)) continue;
+        // (the same draw gives the same person, so a draw that was refused must not be drawn again: k._no)
+        const no = k._no || (k._no = {}); let seq = 11 * (no[n] | 0); const mad = h01(k.x, k.z, 73 + n) < 1 / 6;
         const p = L.spawnCity("cityResident", { x: x, z: z, parent: A.root, rng: function () { return h01(k.x + 0.37 * ++seq, k.z - 0.61 * seq, 79 + n); } },
           { archetype: "vagrant", job: "panhandling", armed: false, bounty: 0, wealth: 0.03, cash: (h01(k.x, k.z, 83 + n) * 9) | 0, aggr: mad ? 0.92 : 0.08 + 0.18 * h01(k.x, k.z, 89 + n), snitch: 0.02, outfit: COAT[(h01(k.x, k.z, 97 + n) * 4) | 0] });
-        if (!p) return; if (p.child) { try { L.destroyCity(p); } catch (e) {} return; }
+        if (!p) { no[n] = (no[n] | 0) + 1; return; } if (p.child) { no[n] = (no[n] | 0) + 1; try { L.destroyCity(p); } catch (e) {} return; }
         p.vagrant = true; p._role = "panhandler"; p._beg = { x: x, z: z }; p.baseSpeed = 0.65 + 0.35 * h01(k.x, k.z, 101 + n); p._campFolk = k; folk.push({ p: p, camp: k, n: n }); return;
       }
     }

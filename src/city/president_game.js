@@ -335,7 +335,7 @@
 
   // ---- the end: when you are out, or the last one standing
   const LINE = { won: "It is all yours.", election: "Voted out.", coup: "Overthrown.", assassinated: "Assassinated.", revolution: "Driven out by the street.",
-    capitulated: "Your country surrendered.", resigned: "You signed it.", annexed: "Your country is gone.", shot: "Shot dead.", exile: "You got out. The country did not." };
+    mob: "Killed in your own house by the crowd.", capitulated: "Your country surrendered.", resigned: "You signed it.", annexed: "Your country is gone.", shot: "Shot dead.", exile: "You got out. The country did not." };
   function end(why) {
     if (A.ended) return;
     A.ended = true; A.why = why;

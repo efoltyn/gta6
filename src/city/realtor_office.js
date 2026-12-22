@@ -362,7 +362,9 @@
     const R = CBZ.renderer;
     if (R && THREE.SRGBColorSpace && R.outputColorSpace === THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
     try { t.anisotropy = R && R.capabilities ? Math.min(8, R.capabilities.getMaxAnisotropy()) : 4; } catch (e) {}
-    PRINT = new THREE.MeshLambertMaterial({ map: t });
+    // (a sheet lies half a millimetre over its card or board: from across the
+    // street the depth buffer cannot tell the two apart, and the paper won)
+    PRINT = new THREE.MeshLambertMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
     PRINT._shared = true; t._shared = true;
     return PRINT;
   }

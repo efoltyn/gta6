@@ -4951,7 +4951,7 @@
     const rec = {
       pivot: made[0].pivot, col, wx, wz, t: 0, open: false, hold: 0,
       maxAng: -made[0].side * 1.66, colIn: true,
-      inx: nx, inz: nz,                            // inward normal (for proximity test)
+      inx: nx, inz: nz, w: gap,                    // inward normal (for proximity test), the opening's width
       leaf: made[0].leaf, rails: made[0].rails || null,   // so a facade can paint this door
       brass: made[0].brass || null,
       glazed: !!opts.glazed, recess: rec0,
@@ -4961,6 +4961,7 @@
     // height open it (doorWorldY, doorOccupied)
     if (ly0 > 1) rec.doorY = ((bgroup.position && bgroup.position.y) || 0) + ly0 + 1.5;
     if (made[1]) { rec.pivot2 = made[1].pivot; rec.maxAng2 = -made[1].side * 1.66; rec.leaf2 = made[1].leaf; rec.rails2 = made[1].rails || null; rec.brass2 = made[1].brass || null; }
+    col._street = rec;                             // (a shut street door is a way in, not a wall: city/citynav.js)
     cityDoors.push(rec);
     return rec;
   }
@@ -4975,6 +4976,25 @@
     if (lat < 1.65 + r * 0.45 && across > -3.4 - r && across < 4.6 + r) return true;
     return ax * ax + az * az < r * r;
   }
+  /* IS HE COMING IN? Every shop door on the street opened for whoever passed it on
+     the pavement: the reach was everybody within four and a half metres. It opens
+     for a body in the doorway, and for one whose way leads through it: a walker
+     from a stride and a half off, a runner from as far as he needs. */
+  function comesIn(dr, pd, ax, az) {
+    const across = ax * dr.inx + az * dr.inz, side = az * dr.inx - ax * dr.inz, lat = Math.abs(side), half = (dr.w || 1.2) / 2;
+    if (Math.abs(across) < 0.8 && lat < half + 0.3) return true;
+    if (dr.open && Math.abs(across) < 1.5 && lat < half + 0.4 && (Math.abs(across) < 0.95 || (pd._mv && Math.hypot(pd._mv.vx || 0, pd._mv.vz || 0) > 0.25))) return true;             // (never shut on somebody's heels)
+    const m = pd._mv, vx = m ? m.vx || 0 : 0, vz = m ? m.vz || 0 : 0, v = Math.hypot(vx, vz);
+    if (v < 0.25) return false;
+    const va = vx * dr.inx + vz * dr.inz; if (va * across > 0 || Math.abs(va) < v * 0.3) return false;
+    const T = Math.abs(across / va), at = side + (vz * dr.inx - vx * dr.inz) * T;         // where he crosses the door's line
+    if (Math.abs(at) > half + 0.45 || Math.abs(across) > 1.1 + v * 0.55) return false;
+    // from the side it opens away from: with his hand
+    if (across < 0 && (!dr._who || dr._pw !== dr._who) && CBZ.bodyDoors && CBZ.bodyDoors.walksAt && CBZ.bodyDoors.walksAt(pd)) dr._who = pd;
+    return true;
+  }
+  const _pvA = new THREE.Vector3(), _pvB = new THREE.Vector3();
+  function nearer(a, b, p) { a.getWorldPosition(_pvA); b.getWorldPosition(_pvB); return Math.hypot(_pvA.x - p.x, _pvA.z - p.z) < Math.hypot(_pvB.x - p.x, _pvB.z - p.z); }
   function carDoorRadius(car) {
     const w = car && car.model && car.model.w ? car.model.w : 1.9;
     const l = car && car.model && car.model.l ? car.model.l : 4.2;
@@ -5079,7 +5099,7 @@
         // every door of a building the player owns): it only swings for you
         // and your people.
         if (dr._ownerLock && !(CBZ.cityPlotFriendly && CBZ.cityPlotFriendly(pd, dr))) continue;
-        if (doorNearActor(dr, pd.pos.x, pd.pos.z, 1.25)) return true;
+        if (comesIn(dr, pd, dx, dz)) return true;
       }
     }
     return false;
@@ -5094,7 +5114,6 @@
      when the arm can no longer reach (the touch verb's reach gate) or you
      leave the doorway. A sustained CBZ.verbs.touch: the plant solver, in
      first person too. On foot only. */
-  const _dpP = new THREE.Vector3(), _dpN = new THREE.Vector3();
   function doorPalm(dr) {
     const V = CBZ.verbs, player = CBZ.player, P = player && player.pos, ch = CBZ.playerChar;
     if (!V || !V.touch || !V.touchSurface || !P || !ch || !ch.group || player.driving || player._aircraft || !dr.leaf) { dr._palmL = null; return; }
@@ -5109,25 +5128,8 @@
     // Must be aligned inside the doorway opening and moving across it (not parallel past it)
     const moveAcross = Math.abs((mvx * dr.inx + mvz * dr.inz) / sp);
     if (Math.abs(across) > 0.85 || lat > 0.80 || moveAcross < 0.55) { dr._palmL = null; return; }
-    const leaf = dr.leaf;
-    if (!dr._palmL) {
-      const y = (P.y || 0) + 1.05;
-      const s = V.touchSurface(leaf, { x: P.x, y: y, z: P.z }, y, 0.14);
-      if (!s) return;
-      leaf.updateWorldMatrix(true, false);
-      dr._palmL = leaf.worldToLocal(s.point.clone());
-      const inv = new THREE.Matrix3().getNormalMatrix(leaf.matrixWorld).invert();
-      dr._palmN = s.normal.clone().applyMatrix3(inv).normalize();
-    }
-    leaf.updateWorldMatrix(true, false);
-    _dpP.copy(dr._palmL); leaf.localToWorld(_dpP);
-    _dpN.copy(dr._palmN).transformDirection(leaf.matrixWorld);
-    // Only plant if the door point is cleanly in front of the torso within natural arm reach
-    const yaw = ch.group.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
-    const dx = _dpP.x - P.x, dz = _dpP.z - P.z;
-    const ahead = dx * fx + dz * fz, dist = Math.hypot(dx, dz);
-    if (ahead < 0.14 || dist > 0.72) { dr._palmL = null; return; }
-    V.touch(player, { point: _dpP, normal: _dpN, kind: "palm", sustain: true, key: "citydoor" });
+    if (CBZ.bodyDoors && CBZ.bodyDoors.palm) CBZ.bodyDoors.palm(player, ch, dr.leaf, dr, (P.y || 0) + 1.05, "citydoor");
+    else dr._palmL = null;
   }
 
   // proximity-driven auto-opener: open when the player, peds or cars approach
@@ -5188,7 +5190,8 @@
       }
 
       // ease the swing toward target (open=1 / closed=0)
-      const target = dr.open ? 1 : 0;
+      let target = dr.open ? 1 : 0;
+      if (!dr.open) dr._who = null;
       if (Math.abs(dr.t - target) > 0.001) {
         /* A DOOR IS PUSHED AWAY FROM YOU. The leaf is solid (systems/doorleaf.js):
            a house door you walk into from the hall used to swing in, across
@@ -5203,7 +5206,14 @@
             (P.x - dr.wx) * dr.inx + (P.z - dr.wz) * dr.inz > 0) ? -1 : 1;
         }
         const sg = dr.swingSign || 1;
-        const rate = 6.5 + (dr.open && playerNear ? (CBZ.player.speed || 0) * 2.2 : 0);
+        // pushed open by a hand, a leaf is as far open as he has come (systems/bodydoors.js push)
+        if (target === 1 && dr._who && !playerNear) {
+          const wp = dr._who.pos, s = wp ? -((wp.x - dr.wx) * dr.inx + (wp.z - dr.wz) * dr.inz) : -9;
+          if (dr._pw !== dr._who || !dr._plf) dr._plf = dr.leaf2 && wp && dr.pivot2 && nearer(dr.pivot2, dr.pivot, wp) ? dr.leaf2 : dr.leaf;      // (of two leaves, the one he started on)
+          const lim = sg > 0 && CBZ.bodyDoors ? CBZ.bodyDoors.push(dr, dr._who, s, dr._plf, dr.maxAng, dt) : null;
+          if (lim == null) dr._who = null; else target = Math.max(dr.t, lim);
+        }
+        const rate = (dr._who ? 9.5 : 0) + 6.5 + (dr.open && playerNear ? (CBZ.player.speed || 0) * 2.2 : 0);
         dr.t += (target - dr.t) * Math.min(1, dt * rate);
         if (Math.abs(dr.t - target) < 0.01) dr.t = target;
         dr.pivot.rotation.y = dr.t * dr.maxAng * sg;
@@ -5221,12 +5231,13 @@
       //    The doorOccupied guard below still prevents snapping a wall onto an
       //    actor lingering in the gap, so this is safe to tighten.
       if (playerNear) doorPalm(dr);
-      else if (dr._palmL) dr._palmL = null;
+      else if (dr._palmL && !dr._who) dr._palmL = null;
       // (IN PLACE: colliderRemove/colliderAdd edit only the door's grid
       // cells. This used to splice the 140k-box array and mark the whole
       // broadphase dirty, so every door that swung near you cost a full
       // grid rebuild — tens of ms — on the next collide: a hitch per door.)
-      if (dr.colIn && dr.t > 0.30) {
+      // (or as soon as a hand has it moving: he is right behind it)
+      if (dr.colIn && (dr.t > 0.30 || (dr._who && dr._pw === dr._who && dr._palmL && dr._ps < 0.6))) {
         CBZ.colliderRemove(dr.col);
         dr.colIn = false;
         // the doorway is open; the leaf standing in the room is solid (systems/doorleaf.js)
@@ -6174,7 +6185,8 @@
       if (o.los) { CBZ.losBlockers.push(m); losMeshes.push(m); }
       // the shell's structure (walls, slabs, parapets, the foundation): fixed
       // planes no dressing may share (facadeOpenings.resolveCoplanar)
-      if (o.los || o.fixed) structBoxes.push([lx - bw / 2, lx + bw / 2, ly - bh / 2, ly + bh / 2, lz - bd / 2, lz + bd / 2]);
+      // (inner: a partition between two rooms stops a look, and is no plane the outside is dressed against)
+      if ((o.los && !o.inner) || o.fixed) structBoxes.push([lx - bw / 2, lx + bw / 2, ly - bh / 2, ly + bh / 2, lz - bd / 2, lz + bd / 2]);
       return m;
     }
 
@@ -10167,25 +10179,30 @@
   // (the catalog index carries across floors via the caller).
   CBZ.cityFurnishShowroomFloor = function (b, kind, door, baseY, startIdx) { return showroomFloor(b, kind, door, baseY, startIdx); };
 
-  // Parked cars on the Spire Mega-Tower's ground-floor garage deck — real
-  // drivable CBZ.cityCars vehicles parked clear of the central hangar bay &
-  // stairwell strip so you can walk up and drive any of them straight out.
+  // Parked cars on the Spire Mega-Tower's ground-floor garage deck: real
+  // drivable CBZ.cityCars vehicles beside the hangar bay, so you can walk up
+  // and drive any of them straight out. The -x side is the lift's. On the +x
+  // side the fire stair may stand (b.stairPlan, reserved before this is
+  // called): a car goes to the nearest place along the wall that is clear of
+  // the stair, its door and the other car, or it is not there.
   function deckCars(b, w, d) {
-    const PAL = [0xc0392b, 0x2e86de, 0xf1c40f, 0x27ae60, 0x8e44ad, 0xecf0f1];
-    const spots = [
-      { x: -w * 0.27, z: -d * 0.27, c: PAL[0] },
-      { x: w * 0.27, z: -d * 0.27, c: PAL[1] },
-      { x: -w * 0.27, z: d * 0.27, c: PAL[3] },
-      { x: w * 0.27, z: d * 0.27, c: PAL[4] },
-    ];
-    for (const s of spots) {
-      // skip the corner that shares the stairwell strip (-x side) so cars never
-      // block the climb to the elevator/roof.
-      if (s.x < -w * 0.18) continue;
-      const model = pickCarModel(s.c);
+    const x = w * 0.27, HW = 1.15, HL = 2.6, taken = [];      // (half a car, with room to open a door)
+    const kept = [b.stairPlan && b.stairPlan.rect, b.stairPlan && b.stairPlan.mouth].concat(b.keepRects || []);
+    const free = function (z) {
+      if (Math.abs(z) + HL > d / 2 - WT - 0.4) return false;
+      const c = { x0: x - HW, x1: x + HW, z0: z - HL, z1: z + HL };
+      for (const r of kept) if (r && rectsHit(c, r, 0.1)) return false;
+      for (const r of taken) if (rectsHit(c, r, 0.3)) return false;
+      taken.push(c);
+      return true;
+    };
+    for (const s of [{ z: -d * 0.27, c: 0x2e86de }, { z: d * 0.27, c: 0x8e44ad }]) {
+      let z = null;
+      for (let k = 0; k < 24 && z == null; k++) { const q = s.z + (k & 1 ? 1 : -1) * Math.ceil(k / 2) * 0.6 * Math.sign(-s.z); if (free(q)) z = q; }
+      if (z == null) continue;
       queueIndoorCar(b, {
-        kind: "deck", model: model, color: s.c,
-        lx: s.x, ly: 0.18, lz: s.z, ang: 0, floorY: 0,
+        kind: "deck", model: pickCarModel(s.c), color: s.c,
+        lx: x, ly: 0.18, lz: z, ang: 0, floorY: 0,
       });
     }
     if (CBZ.citySpawnIndoorCars && CBZ.city && CBZ.city.arena) {
