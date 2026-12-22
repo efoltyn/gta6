@@ -92,7 +92,22 @@ function begin(asBench) {
   // only ever the dunes' (harbor, marina, the seat of state and the speedway
   // all used to fall through to it and stood under an orange sky)
   SKY.island = SKY.field = SKY.harbor = SKY.marina = SKY.gov = SKY.speedway = SKY.city;
-  CBZ.micro.boot(SKY[SET.map] || SKY.dunes);
+  /* WHAT THE GROUND THROWS BACK. The exposures above are set for the ground
+     (0.70 on the dunes, or the sand burns out), and what people are made of is
+     matched to a brighter one (world/materials.js cbzLook: 1.16), so on this
+     page a man with the sun behind him was a black cut-out: camouflage at
+     (10, 6, 0) against sand at (188, 177, 157). In a desert the shaded side of
+     a man is lit by the ground he stands on. The hemisphere light's ground half
+     goes up by `bounce` and its sky half is held where it was, so everything
+     facing up (the ground itself) stays as it is and everything standing on it
+     gets the light off it. Pale sand and snow give back the most. */
+  const PLACE = SKY[SET.map] || SKY.dunes, BOUNCE = { dunes: 2.6, snow: 1.9, grass: 2, forest: 1.8, arena: 1.8, water: 1 };
+  const kB = BOUNCE[SKY[SET.map] ? SET.map : "dunes"] || 2, LT = PLACE.lights;
+  if (kB !== 1 && THREE.Color) {
+    const hemi0 = LT.hemi, sky0 = LT.skyColor != null ? LT.skyColor : 0xbcd7f0;
+    PLACE.lights = Object.assign({}, LT, { hemi: hemi0 * kB, skyColor: new THREE.Color(sky0).multiplyScalar(1 / kB), groundColor: new THREE.Color(LT.groundColor) });
+  }
+  CBZ.micro.boot(PLACE);
   CBZ.micro.pauseKey = null;                       // the clock is ours (Space)
   sunRig((SKY[SET.map] || SKY.dunes).sunDir);
   if (!CBZ.groundAt) CBZ.groundAt = function (x, z) { return MAP ? MAP.groundAt(x, z) : 0; };
