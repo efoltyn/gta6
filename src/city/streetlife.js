@@ -1570,16 +1570,18 @@
   /* WHO ELSE IS ON THE PAVEMENT. The groups knew of each other, of lamps and of trees, and of nobody else:
      a resident who stopped to look round, a guard before his bank and an officer at the corner were walked
      through (a small stage of downtown, 40 s: 38 times), and so were you. Read again on every beat, the near ones only. */
-  const AFOOT = []; let nAfoot = 0;
-  function afoot() { return AFOOT[nAfoot++] || (AFOOT[nAfoot - 1] = { site: null, x: 0, z: 0, e: 0, u: 0, v: 0, vu: 0, r: 0, g: -1 }); }
+  const AFOOT = [], gOther = new Uint8Array(GMAX); let nAfoot = 0;
+  function afoot() { return AFOOT[nAfoot++] || (AFOOT[nAfoot - 1] = { site: null, x: 0, z: 0, e: 0, u: 0, v: 0, vu: 0, r: 0, g: -1, still: false }); }
   function onFoot(x, z, vx, vz, r) {
+    let b = null;
     for (let i = 0; i < SITES.length; i++) {
       const site = SITES[i]; if (!site) continue;
       const q = nearestSide(site, x, z, 2.6); if (!q || Math.abs(q.v) > site.ehw[q.e] + 0.5) continue;
-      const b = afoot(), a = site.ea[q.e], c = site.eb[q.e], L = site.elen[q.e] || 1;
-      b.g = -1; b.site = site; b.x = x; b.z = z; b.e = q.e; b.u = q.u; b.v = q.v; b.r = r; b.vu = (vx * (site.nx[c] - site.nx[a]) + vz * (site.nz[c] - site.nz[a])) / L;
+      b = afoot(); const a = site.ea[q.e], c = site.eb[q.e], L = site.elen[q.e] || 1;
+      b.g = -1; b.still = vx * vx + vz * vz < 0.04; b.site = site; b.x = x; b.z = z; b.e = q.e; b.u = q.u; b.v = q.v; b.r = r; b.vu = (vx * (site.nx[c] - site.nx[a]) + vz * (site.nz[c] - site.nz[a])) / L;
       return;
     }
+    b = afoot(); b.g = -1; b.still = vx * vx + vz * vz < 0.04; b.site = null; b.e = -2; b.x = x; b.z = z;      // (off the pavement, before a door: nobody forms up on him)
   }
   function lookAfoot(P) {
     nAfoot = 0;
@@ -1594,7 +1596,7 @@
     }
     for (let g = 0; g < gHi; g++) {
       if (!gUsed[g] || gMode[g] !== MODE.WAIT || Math.abs(gX[g] - P.x) > 60 || Math.abs(gZ[g] - P.z) > 60) continue;
-      for (let k = 0; k < GM; k++) { const r = gMem[g * GM + k]; if (r < 0) continue; const b = afoot(); b.site = SITES[gSite[g]]; b.g = g; b.e = -1; b.x = S.x[r]; b.z = S.z[r]; b.vu = 0; b.r = 0.55; }
+      for (let k = 0; k < GM; k++) { const r = gMem[g * GM + k]; if (r < 0) continue; const b = afoot(); b.site = SITES[gSite[g]]; b.g = g; b.e = -1; b.x = S.x[r]; b.z = S.z[r]; b.vu = 0; b.r = 0.55; b.still = true; }
     }
     const Y = CBZ.player;
     if (Y && Y.pos && !Y.driving && !Y.dead) {
@@ -1777,7 +1779,7 @@
     }
   }
   // where each member stands for this activity, which way they face, what they do
-  function standLayout(g, sp, other) {
+  function standLayout(g, sp, other, keep) {      // keep: a line that shuffles up stays on its side of the door
     const site = SITES[gSite[g]], ms = members(g, _ms), n = ms.length, kind = gKind[g];
     const e = sp.e, hw = site.ehw[e];
     const y = edgeY(site, e, sp.u);
@@ -1854,7 +1856,8 @@
       if (v0 - 0.3 < hw && v1 + 0.3 > -hw) { gU0[g] = u0 - 0.2; gU1[g] = u1 + 0.2; gLat[g] = (v0 + v1) / 2; gWide[g] = (v1 - v0) / 2 + 0.34; }
     }
     // (somebody stands there already, the shop's guard or a resident: to the other side of the door, or two steps on)
-    if (!other && sp.type !== "place" && sp.type !== "bench") for (const r of ms) for (let k = 0; k < nAfoot; k++) if (Math.abs(AFOOT[k].x - mTX[r]) < 0.55 && Math.abs(AFOOT[k].z - mTZ[r]) < 0.55) { standLayout(g, sp, true); return; }
+    if (!keep && !other && sp.type !== "place" && sp.type !== "bench") for (const r of ms) for (let k = 0; k < nAfoot; k++) if (AFOOT[k].still && Math.abs(AFOOT[k].x - mTX[r]) < 0.55 && Math.abs(AFOOT[k].z - mTZ[r]) < 0.55) { standLayout(g, sp, true); return; }
+    gOther[g] = other ? 1 : 0;
   }
   // done standing: walk on together from the spot's pavement
   function rejoin(g) {
@@ -1977,7 +1980,7 @@
           // ...but only when nobody is watching the door: in view he waits his turn
           if (front >= 0 && ms.length > 1 && mRig[front] < 0) {
             if (!outOfSight(front)) gT[g] = 6 + (gSer[g] % 7);
-            else { removeRow(front); if (!gUsed[g]) return; standLayout(g, site.spots[gSpot[g]]); return; }
+            else { removeRow(front); if (!gUsed[g]) return; standLayout(g, site.spots[gSpot[g]], !!gOther[g], true); return; }
           }
         }
       }
