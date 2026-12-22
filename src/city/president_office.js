@@ -2191,6 +2191,7 @@
       return { x: A.x + (B.x - A.x) * t, z: A.z + (B.z - A.z) * t, h: Math.atan2(B.x - A.x, B.z - A.z) };
     } };
   }
+  function safePosture() { try { return CBZ.protection.posture("president") || "normal"; } catch (e) { return "normal"; } }
   function troubled() {
     try { if (CBZ.presStorm && CBZ.presStorm.active()) return true; } catch (e) {}
     try { return !!(CBZ.protection && CBZ.protection.posture && CBZ.protection.posture("president") === "evac"); } catch (e) { return false; }
@@ -2328,6 +2329,7 @@
     if (GUEST.seat && CBZ.propStand) { try { CBZ.propStand(p); } catch (e) {} }
     walkCancel(p);
     if (line && p && !p.dead && CBZ.citySay) { try { CBZ.citySay(p, line, "#e8e2cf", 3); } catch (e) {} }
+    GUEST.last = GUEST.v.id + " " + how + " at " + GUEST.phase + " after " + GUEST.t.toFixed(0) + " s";
     endVisit(GUEST.v, how, p);
     clearGuest();
     guestOut(p, m);
@@ -2447,7 +2449,13 @@
     if (p.dead) { walkCancel(p); const m = guestMatter(); endVisit(GUEST.v, "died", p); clearGuest(); guestOut(p, m); return; }
     if (inCustody(p)) { walkCancel(p); const m = guestMatter(); endVisit(GUEST.v, "detained", p); clearGuest(); guestOut(p, m); return; }
     if (!p.group || !p.group.parent) { const m = guestMatter(); GUEST.v.state = "due"; clearGuest(); if (m.car) CARS.push({ c: m.car, d: m.driver, p: null, t: 0 }); return; }
-    if (GUEST.phase !== "car" && !GUEST.lent && (troubled() || p.state === "flee" || p.state === "fight")) { turnBack("turnedback", p.state === "flee" ? null : "I'm not walking into this."); return; }
+    /* A CROWD AT THE GATE IS NOISE, NOT DANGER. He was asked here and he has
+       an officer beside him: a flinch at shouting passes and he walks on. With
+       the detail itself on alert, or a fright that does not pass, he goes. */
+    GUEST.fleeT = p.state === "flee" ? (GUEST.fleeT || 0) + dt : 0;
+    const calm = !CBZ.protection || !CBZ.protection.posture || safePosture() === "normal";
+    if (GUEST.phase !== "car" && !GUEST.lent && (troubled() || p.state === "fight" || (GUEST.fleeT > 0 && !calm) || GUEST.fleeT > 5)) { turnBack("turnedback", p.state === "flee" ? null : "I'm not walking into this."); return; }
+    if (GUEST.fleeT > 0.6) { p.state = "walk"; p.fear = 0; p.path = null; }
     if (GUEST.phase === "car") {
       const c = GUEST.car, G = GUEST.lane, K = CBZ.motorcade.kit;
       if (!K.carLive(c) || !G) { turnBack("gone"); return; }
@@ -3396,6 +3404,7 @@
     return {
       built: !!ROOM.root, office: !!office(), inOffice: !!(ROOM.rec && inOffice(ROOM.rec)),
       ringing: !!M.ringing, onCall: !!M.onCall, phoneQueue: M.phoneQ.length, aideQueue: M.aideQ.length,
+      guest: GUEST.v ? GUEST.v.id + ":" + GUEST.phase : null, turnedBack: GUEST.last || null,
       aide: AIDE.phase, aideRole: AIDE.m && AIDE.m.who ? AIDE.m.who.role : null, folders: M.folders.map(function (f) { return { id: f.m.id, topic: f.m.topic, state: f.state, blocked: !!f.blocked }; }),
       reading: !!READ.f, stories: CBZ.news ? CBZ.news.stories().length : 0, headline: CBZ.news ? CBZ.news.current().h : null,
       secretary: !!SEC.ped, decisions: M.decisions, missed: M.missed.length, spawnPending: SPAWN.pending,

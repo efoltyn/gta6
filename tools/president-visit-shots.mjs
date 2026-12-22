@@ -34,8 +34,15 @@ async function shot(name) {
   console.log("  wrote", f, t());
 }
 // step the world until `js` is true, `sec` seconds of it at most
+// (an aide who comes in with a question is answered "no" on the way: with
+// nobody answering him he stands there, and the visitor waits outside)
+let last = "";
 async function until(js, sec) {
-  for (let s = 0; s < sec; s += 1) { const ok = await run("for (var i = 0; i < 20; i++) CBZ.stepSim(1/20); return !!(" + js + ");"); if (ok === true) return true; }
+  for (let s = 0; s < sec; s += 1) {
+    const ok = await run("for (var i = 0; i < 20; i++) CBZ.stepSim(1/20); return !!(" + js + ");"); if (ok === true) return true;
+    const w = await run("var a = CBZ.presidentOffice.audit(), g = CBZ.presidentOffice.guest(); if (a.aide === 'talk' && !(g && /^in:/.test(g.phase))) CBZ.campaignUI.choose('no'); return (g ? g.id + ' ' + g.phase : '-') + ' / aide ' + (a.aide ? a.aideRole + ' ' + a.aide : '-') + (a.turnedBack ? ' / turned back: ' + a.turnedBack : '');");
+    if (w !== last) { last = w; console.log("    " + s + "s", w); }
+  }
   console.log("  NOT REACHED:", js); return false;
 }
 // where you stand and what you look at (feet on the floor you name)
@@ -53,7 +60,8 @@ try {
   await rig.wait("window.CBZ && CBZ.bootComplete && document.getElementById('playBtn')", 300000, 500); console.log("title", t());
   await run("if (CBZ.setCityOrigin) CBZ.setCityOrigin('president'); var b = document.querySelector('[data-origin=\"president\"]'); if (b) b.click(); document.getElementById('playBtn').click(); return 1;");
   await rig.wait("CBZ.game.state === 'playing' && CBZ.presidentOffice && CBZ.presidentOffice.audit().built && CBZ.presidentStaff", 300000, 800); console.log("in office", t());
-  await until("CBZ.presidentStaff.audit().vpAt === 'office' && !CBZ.presidentOffice.audit().aide", 60);
+  // (the first seconds of a term put him back at his desk whatever we do)
+  await until("CBZ.presidentStaff.audit().vpAt === 'office' && !CBZ.presidentOffice.audit().aide && !CBZ.presidentOffice.audit().spawnPending", 60);
   console.log("vp", JSON.stringify(await J("CBZ.presidentStaff.audit()")));
   if (want(1)) {
     const r = await J("JSON.stringify(CBZ.presidentInteriorRooms().find(function (r) { return r.key === 'vpoffice'; }).landmarks)"), L = JSON.parse(r);
@@ -67,7 +75,9 @@ try {
     console.log(await send("p.kind === 'gov'"));
     if (await until(phase("check") + " || " + phase("arch"), 60) && want(5)) {
       const G = JSON.parse(await J("JSON.stringify(CBZ.presidency.site().security.gate.arch)"));
-      await stand(G.x - 4.5, 0.1, G.z - 5.5, G.x, G.z + 3); await shot("5-arch"); await atDesk();
+      // two metres in front of her, on her side of the arch, no officer in between
+      const Q = JSON.parse(await J("(function(){ var p = CBZ.presidentOffice.guest().ped.pos; return JSON.stringify({ x: p.x, z: p.z }); })()"));
+      await stand(Q.x - 2.6, 0.1, Q.z + 1.2, Q.x, Q.z); await shot("5-arch"); await atDesk();
     }
     if (want(6) && await until(phase("in:talk"), 200)) { await until("true", 4); await shot("6-guest-desk"); await run("CBZ.campaignUI.choose('lean'); return 1;"); await until("true", 2); await shot("6b-guest-lean"); }
     await run("CBZ.campaignUI.clearDialogue(); return 1;"); await until("true", 5);
