@@ -114,6 +114,7 @@
     }
     for(let gx=-W.reach;gx<=W.reach;gx+=step)for(let gz=-W.reach;gz<=W.reach;gz+=step){
       const a=H(cx+gx,cz+gz,0x52),b=H(cz+gz,cx+gx,0x53),x=cx+gx+(a-.5)*step*1.5,z=cz+gz+(b-.5)*step*1.5,open=F.clearance(x,z);
+      if(F.reservedAt?.(x,z,6))continue;
       const town=F.townReach(i,x,z)+L.def.level;                       // metres from the nearest street
       if(town<W.from||open<-W.inside||Math.hypot(gx,gz)>W.reach||F.coast(x,z)<(W.shore||40))continue;
       if(keep.some(l=>Math.abs(l.cx-x)<l.w/2+3&&Math.abs(l.cz-z)<l.d/2+3)||F.routes.some(([u,v,s,t])=>x>Math.min(u,s)-17&&x<Math.max(u,s)+17&&z>Math.min(v,t)-17&&z<Math.max(v,t)+17))continue;

@@ -54,6 +54,7 @@
       for(let k=0;k<n;k++){
         const x=ox+310*(rng()-.5),z=oz+310*(rng()-.5),y=F.height(x,z),h=6+rng()*9,tint=.74+.5*rng();
         if(F.clearance(x,z)<40||y>260||F.coast(x,z)<50||x>1250||z<-3360)continue;
+        if(F.reservedAt?.(x,z,6))continue;
         // (a cliff grows no trees: they stood out of rock faces on their sides)
         if(Math.max(Math.abs(F.height(x+7,z)-F.height(x-7,z)),Math.abs(F.height(x,z+7)-F.height(x,z-7)))>15)continue;
         woods[z<-2050+120*rng()?"firSnow":"fir"].push({x,y,z,h,tint});
