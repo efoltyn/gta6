@@ -2101,6 +2101,20 @@
     setTimeout(step, 250);
   };
 
+  /* BEHIND THE LOADING CARD. What the first people you meet will wear and carry is made
+     once and kept, and it was made in the step you met them: a gun nobody had held yet
+     17 ms, its hold 23, a hard hat 27 (phone profile, 2026-12-22). These run while the
+     card is still up (systems/state.js waitForCheapFrames), most wanted first, a few a
+     frame; what it has no time for, and a run started without a card, gets them in idle
+     time like any afterBoot task. */
+  const beforePlayQ = [];
+  CBZ.beforePlayStep = function () {                        // -> how many are left
+    const f = beforePlayQ.shift(); if (f) { try { f(); } catch (e) { console.error("[beforePlay]", e); } }
+    return beforePlayQ.length;
+  };
+  function beforePlayRest() { if (CBZ.beforePlayStep()) CBZ.afterBoot(beforePlayRest); }
+  CBZ.beforePlay = function (fn) { beforePlayQ.push(fn); if (beforePlayQ.length === 1) CBZ.afterBoot(beforePlayRest); };
+
   // ---- THE ONE QUALITY KNOB (owner rule: NO hardcoded content budgets). ----
   // Every content system (decal pools, gore counts, rain density, LOD draw
   // ranges, scenery scatter…) sizes itself through this instead of a magic

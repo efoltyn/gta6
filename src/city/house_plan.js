@@ -290,6 +290,7 @@
       for (const fl of plan.floors) { fl.rooms.length = 0; fl.walls.length = 0; } plan.stair = null; plan.kind = "hall";
     }
     plan.use = U ? "house" : useOf(b, lot);
+    plan.landlady = plan.use === "inn" && /boarding|lodging/i.test(String((b && b.name) || (lot && lot.building && lot.building.name) || ""));
     if (plan.use !== "house" && lodging(plan, plan.use)) { plan.kind = plan.use; lodgingSpots(plan); return plan; }
     for (const fl of plan.floors) { fl.rooms.length = 0; fl.walls.length = 0; }
     plan.use = "house";
@@ -418,6 +419,8 @@
           const last = i === S.units.length - 1 && S.units.length > 1;
           let role = use === "inn" ? "guest" : use === "flop" ? "cubicle" : use === "bunk" ? "bunks" : "flat";
           if (use === "inn" && ground && S === walk && i === 0) role = "office";
+          // whoever lets rooms with a landlady keeps a table: opposite her hatch, its window on the street (city/supper.js)
+          else if (use === "inn" && ground && S === laneS && i === 0 && S.units.length > 1 && plan.landlady) role = "mess";
           else if (use === "inn" && plan.sharedBath === S && last) role = "bath";
           if (use === "flop") {
             if (ground && S === walk && i === 0) role = "office";

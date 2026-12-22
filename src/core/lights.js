@@ -420,6 +420,11 @@
     cool: [0.56, 0.74, 1.10], warm: [1.10, 0.98, 0.84],
     gndCool: 0.42, gndWarm: 0.62,        // what comes back up off the ground, as a share
   };
+  /* A SMALL SCREEN HELD IN A LIT ROOM shows nothing below about ten of 255: on a phone the column
+     that came down the road was a white dot in a black picture (r40). There the starlight is a hair
+     stronger, in the picture only: the ground a third, the air twice that, so that roofs, trucks and
+     men stand against the sky. Who sees whom (systems/nightsight.js) does not change. */
+  const small = function () { return CBZ.deviceClass === "phone" || !!CBZ.isMobileDevice; };
   const _nSky = new THREE.Color(), _nGnd = new THREE.Color();
   // how much of the night grade applies at a sun height: none while the sky is
   // still lit, all of it once nautical twilight is over
@@ -437,7 +442,7 @@
     const moon = place.moon = moonLight(up, cloud);
     if (N <= 0) return;
     const T = place.town, c = NIGHT.cool, w = NIGHT.warm;
-    const cool = (NIGHT.star + NIGHT.moonSky * moon) * (1 - 0.35 * cloud * (1 - moon));
+    const cool = (NIGHT.star * (small() ? 1.35 : 1) + NIGHT.moonSky * moon) * (1 - 0.35 * cloud * (1 - moon));
     const warm = NIGHT.town * T + NIGHT.townCloud * T * cloud;
     _nSky.setRGB(cool * c[0] + warm * w[0], cool * c[1] + warm * w[1], cool * c[2] + warm * w[2]);
     _nGnd.setRGB(cool * c[0] * NIGHT.gndCool + warm * w[0] * NIGHT.gndWarm,
@@ -475,7 +480,7 @@
     const N = CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false ? nightWeight(signedUp(1)) : 0;
     if (N <= 0) return out;
     const T = place.town, c = HAZE.cool, w = HAZE.warm;
-    const a = HAZE.star + HAZE.moon * place.moon, b = T * (HAZE.town + HAZE.townCloud * place.cloud);
+    const a = HAZE.star * (small() ? 1.7 : 1) + HAZE.moon * place.moon, b = T * (HAZE.town + HAZE.townCloud * place.cloud);
     _nSky.setRGB(a * c[0] + b * w[0], a * c[1] + b * w[1], a * c[2] + b * w[2]);
     return out.lerp(_nSky, N);
   }

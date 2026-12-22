@@ -48,7 +48,7 @@
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;
 
-  const RATE = 35, MOTEL = { cheap: 30, good: 85 };
+  const RATE0 = 35, rate = function () { return CBZ.cityInn ? CBZ.cityInn.rate(RATE0) : RATE0; }, MOTEL = { cheap: 30, good: 85 };
   const NOON = 0.25;                     // dayPhase of noon (core/daynight.js: sunrise is 0)
   const R = { lot: null, room: null, until: 0, plan: null, motel: null, grade: null };
 
@@ -191,11 +191,11 @@
     const plan = planOf(lot);
     const r = plan ? roomToLet(plan) : null;
     if (!r) { say(v, "We're full up tonight."); return; }
-    if (!CBZ.city || !CBZ.city.spend || !CBZ.city.spend(RATE)) { say(v, fmt$(RATE) + " a night. Come back when you have it."); return; }
-    v.cash = (v.cash | 0) + RATE;
+    if (!CBZ.city || !CBZ.city.spend || !CBZ.city.spend(rate())) { say(v, fmt$(rate()) + " a night. Come back when you have it."); return; }
+    v.cash = (v.cash | 0) + rate();
     if (CBZ.sfx) CBZ.sfx("coin");
     R.lot = lot; R.room = r; R.plan = plan; R.motel = null; R.until = checkout();
-    say(v, "Room " + (r.n || "") + ". " + where(r) + ". Checkout's noon.");
+    say(v, "Room " + (r.n || "") + ". " + where(r) + (CBZ.cityInn && !CBZ.cityInn.late() ? ". I lock up at eleven." : ". Checkout's noon."));      // (city/innhour.js)
     if (CBZ.city.note) CBZ.city.note("Room " + (r.n || "") + " is yours until noon. Sleep in its bed.", 3.0);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
@@ -216,6 +216,7 @@
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
 
+  CBZ.cityLodgingRent = function (v, lot) { rent(v, lot); const L = live(); return !!(L && L.lot === lot); };       // (the landlady's own row: tools/inn-page.js)
   CBZ.cityMotelRent = function (lot, grade) { const v = lot && lot.building && lot.building.vendor; if (v) rentMotel(v, lot, grade); const L = live(); return !!(L && L.motel && L.lot === lot); };
 
   // the landlady's own rows (city/shops.js asks every registered file)
@@ -234,7 +235,7 @@
       if (kind !== "lodging" || !planOf(lot)) return;
       const L = live();
       if (L && L.lot === lot) { add("lodging-room", "Your room, " + (L.room.n || ""), function (vv) { say(vv, "Room " + (L.room.n || "") + ". " + where(L.room) + "."); }); return; }
-      add("lodging-room", "A room for the night " + fmt$(RATE), function (vv) { rent(vv, lot); });
+      add("lodging-room", "A room for the night " + fmt$(rate()), function (vv) { rent(vv, lot); });
     });
   }
   if (CBZ.onUpdate) CBZ.onUpdate(38.6, function (dt) { if (!wired) wire(); if (R.motel) tendLock(dt || 0.016); });
