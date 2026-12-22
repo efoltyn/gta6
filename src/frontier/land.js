@@ -239,7 +239,13 @@
   }
   function add(root,g,mat,name,order){const m=new THREE.Mesh(g,mat);m.name=name;m.receiveShadow=true;m.renderOrder=order||0;m.matrixAutoUpdate=false;m.updateMatrix();root.add(m);return m;}
   /* Streets of one width and kind as one mesh. lines: [{pts, half, fade0, fade1}] */
-  F.ribbon=(root,lines,kind,order)=>all(ribbonSteps(root,lines,kind,order));
+  // (what an airstrip, a car lot, an estate or a trail asks for by itself is laid like a
+  // town's: when one comes near it. C.sliceAt lays it at once where nothing streams)
+  const later=(name,pts,pad,steps)=>{
+    if(!pts.length)return;let a=Infinity,b=-Infinity,c=Infinity,d=-Infinity;for(const [x,z] of pts){a=Math.min(a,x);b=Math.max(b,x);c=Math.min(c,z);d=Math.max(d,z);}
+    if(C.sliceAt)C.sliceAt({minX:a-pad,maxX:b+pad,minZ:c-pad,maxZ:d+pad},()=>all(steps()),{name,pure:true,defer:true,gen:steps});else all(steps());
+  };
+  F.ribbon=(root,lines,kind,order)=>later("street "+kind,lines.flatMap(l=>l.pts),Math.max(0,...lines.map(l=>+l.half||0))+4,()=>ribbonSteps(root,lines,kind,order));
   function* ribbonSteps(root,lines,kind,order){
     const by={};for(const l of lines)(by[l.half]||(by[l.half]=[])).push(l);
     for(const k in by){
@@ -257,7 +263,7 @@
   }
   /* Worn ground: patches [{x, z, w, d}] and paths [{path: [[x, z]...], half}] as one mesh, ragged at the rim
      (a path that is `crisp` keeps its width and its edge: a pavement). */
-  F.patch=(root,list,kind)=>all(patchSteps(root,list,kind));
+  F.patch=(root,list,kind)=>later("ground "+kind,list.flatMap(p=>p.path||[[p.x-p.w/2,p.z-p.d/2],[p.x+p.w/2,p.z+p.d/2]]),Math.max(0,...list.map(p=>p.path?(p.halves?Math.max(...p.halves):p.half):0))+4,()=>patchSteps(root,list,kind));
   function* patchSteps(root,list,kind){
     const pos=[],uv=[],al=[],idx=[];
     for(const p of list){
