@@ -11355,6 +11355,7 @@
     arm(ch.parts.la, J.la, 1, 1.3, 3.7);
     arm(ch.parts.ra, J.ra, -1, 2.9, 4.1);
     lockCharacterHips(ch);
+    return { wheel: driver && wF > 0.45 };          // his head is on the wheel: he lies on the horn
   }
 
   /* ---- WEAPON MOUNT POINTS (Fortnite-style stow rig) ---------------------
