@@ -12523,8 +12523,17 @@
      culled, the sleepers whose rigs were let go, the far LOD of a body now
      near). Every GEO_TRIM_EVERY s a phone walks the live rigs and drops the
      cache entries no rig has worn for GEO_IDLE s; a body that needs one again
-     bakes it again (the same function of the same inputs). Nothing is
-     disposed here: a geometry still on some rig stays where it is.
+     bakes it again (the same function of the same inputs).
+     FORGOTTEN IS NOT GONE. A shape that was ever drawn is held by three for good,
+     its corners in JS and on the card (its list of vertex arrays is kept by the
+     geometry's number until dispose() is called), and by KIN below as somebody
+     others look like. So what is forgotten is disposed. If somebody not looked at
+     wears it after all, the next draw sends it up again; one whose corners were on
+     the card alone cannot be, and is not drawn (core/citystream.js _cbzNoDraw).
+     AND WHAT IS CUT TO A BODY ELSEWHERE: a soldier's carrier and knee pads, a belt,
+     a coat to the shins. Each file kept every one it had ever cut (sixty carriers,
+     twelve megabytes, at a downtown start where hardly a soldier stands: weighed
+     20 Dec). It hands its shelf in: CBZ.wornShelves.push({ key: geometry }).
      ?cfg_PHONE_GEO_TRIM=0 keeps them all. */
   /* ONE LOOK ROUND, A FEW BODIES A FRAME. It walked every rig there is in the one
      frame its ten seconds were up: 36 ms, a hitch every ten seconds for as long as
@@ -12533,26 +12542,34 @@
      kept, never that anybody loses what he wears. */
   const GEO_TRIM_EVERY = 10, GEO_IDLE = 45000, GEO_TRIM_RIGS = 2;
   let _geoTrimT = 0, _geoWalk = null;
-  function geoSee(ch, seen) { if (ch && ch.group) ch.group.traverse(function (o) { if (o.geometry) seen.add(o.geometry); }); }
+  function geoSee(ch, seen) { if (ch && ch.group) ch.group.traverse(function (o) { const g = o.geometry; if (g) { seen.add(g); if (g._cbzUnit) seen.add(g._cbzUnit.geo); } }); }       // (and whose shape he is drawn with: kin)
   function geoForget(seen) {
-    const now = performance.now();
+    const now = performance.now(), out = new Set();
     let n = 0;
-    [LIMB_GEO, SHAPE, TORSO_GEO].forEach(function (C) {
+    [LIMB_GEO, SHAPE, TORSO_GEO].concat(CBZ.wornShelves || []).forEach(function (C) {
       for (const k in C) {
         const g = C[k];
         if (!g) continue;
         if (seen.has(g) || g._cbzWornAt == null) { g._cbzWornAt = now; continue; }
-        if (now - g._cbzWornAt > GEO_IDLE) { delete C[k]; n++; }
+        if (now - g._cbzWornAt > GEO_IDLE) { delete C[k]; n++; out.add(g); }
       }
+    });
+    if (n) KIN.forEach(function (list) { let w = 0; for (let i = 0; i < list.length; i++) if (!out.has(list[i])) list[w++] = list[i]; list.length = w; });
+    out.forEach(function (g) {
+      let gone = false; const A = g.attributes; for (const k in A) if (A[k]._cbzGO && !A[k]._cbzArr) gone = true; if (g.index && g.index._cbzGO && !g.index._cbzArr) gone = true;
+      for (const q of [g._cbzTintGeo, g]) if (q) { if (gone) q._cbzNoDraw = true; q.dispose(); }
+      g._cbzTintGeo = null;
     });
     return n;
   }
-  function geoTrim() { const seen = new Set(); CBZ.forEachCharacter(function (ch) { geoSee(ch, seen); }); _geoWalk = null; return geoForget(seen); }
+  // (torn limbs lie about without their bodies: systems/gore.js)
+  function geoLimbs(seen) { const L = CBZ.goreLimbs; if (L) for (const q of L) geoSee(q, seen); }
+  function geoTrim() { const seen = new Set(); geoLimbs(seen); CBZ.forEachCharacter(function (ch) { geoSee(ch, seen); }); _geoWalk = null; return geoForget(seen); }
   CBZ.charGeoTrim = geoTrim;
   // a step of the look round: true when it is done
   function geoTrimStep(rigs) {
     if (!_geoWalk) _geoWalk = { it: RIGS.values(), seen: new Set() };       // (a body made meanwhile is met too; one that is gone is passed over)
-    for (let n = 0; n < rigs;) { const q = _geoWalk.it.next(); if (q.done) { geoForget(_geoWalk.seen); _geoWalk = null; return true; } const ch = q.value.deref(); if (ch) { geoSee(ch, _geoWalk.seen); n++; } else RIGS.delete(q.value); }
+    for (let n = 0; n < rigs;) { const q = _geoWalk.it.next(); if (q.done) { geoLimbs(_geoWalk.seen); geoForget(_geoWalk.seen); _geoWalk = null; return true; } const ch = q.value.deref(); if (ch) { geoSee(ch, _geoWalk.seen); n++; } else RIGS.delete(q.value); }
     return false;
   }
   CBZ.charGeoTrimStep = geoTrimStep;
