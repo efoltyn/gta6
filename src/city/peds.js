@@ -4782,6 +4782,8 @@
     // brain (crew, rage, reprisal) routed here. The grappled state already
     // suppressed itself via attackCD; this covers cuffed/escorted/in_vehicle.
     if (att.attackCD > 0 || !tgt || tgt.dead || att.restraint) return;
+    // your hands are up: whoever carries the state's gun keeps it on you, silent (city/wayout.js)
+    if (tgt.isPlayer && CBZ.cityHandsUp && CBZ.cityHandsUp() && (stateMan(att) || att.kind === "security")) { if (att.armed && CBZ.actorAimAt) CBZ.actorAimAt(att, tgt); att.attackCD = 0.3; return; }
     const dx = att.pos.x - tgt.pos.x, dz = att.pos.z - tgt.pos.z;
     const dh = Math.hypot(dx, dz);                        // horizontal gap
     // A RIFLE'S RANGE IS THE RIFLE'S. The old flat 26 was the same for a
@@ -4846,7 +4848,10 @@
       // made BEFORE the round is drawn so the round you see does what it did:
       // it stops in the target, or it goes past and lands behind (gunfx.js).
       const d3 = Math.hypot(dh, to.y - from.y);
-      const hit = shot ? (rng() < shot.hit) : (rng() < Math.max(0.15, 0.8 - d3 * 0.03));
+      let hit = shot ? (rng() < shot.hit) : (rng() < Math.max(0.15, 0.8 - d3 * 0.03));
+      // (one count for everybody who is after you for your stars: a guard or a man of
+      // the state's is not a third gun on top of the police's two. city/police.js)
+      if (hit && tgt.isPlayer && CBZ.cityFireTurn && (att.kind === "security" || stateMan(att))) hit = CBZ.cityFireTurn(att);
       if (CBZ.tracer) CBZ.tracer(from, to, { muzzleScale: 1.0, hit: hit, shooter: att, weapon: att.weapon, targetActor: tgt.isPlayer ? CBZ.player : tgt });
       else if (CBZ.muzzleFlash) CBZ.muzzleFlash(from, {});
       // the shot SPEAKS its gun (AK bark vs pistol crack) and muffles with distance

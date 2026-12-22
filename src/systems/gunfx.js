@@ -2393,7 +2393,15 @@
     const dc = cam ? Math.hypot(x1 - cam.x, y1 - cam.y, z1 - cam.z) : 30;
     // a tracer keeps reading as a line at 400 m (that is what tracers are FOR);
     // a ball round's faint blur may not outgrow what a real one shows
-    const w = ((opts && opts.width) || 0.016) * (opts && opts.ball ? Math.min(2, Math.max(1, dc / 20)) : Math.max(1, dc / 32));
+    let w = ((opts && opts.width) || 0.016) * (opts && opts.ball ? Math.min(2, Math.max(1, dc / 20)) : Math.max(1, dc / 32));
+    // ONE THAT GOES PAST YOUR EYE IS A THREAD, NOT A TOWER. The width is right for
+    // ten metres off and more; forty centimetres over the lens it covered three
+    // degrees of the sky, a white wedge from the top of the picture to the horizon.
+    // Where it comes nearest to the lens it is a third of a degree wide.
+    if (cam) {
+      const u = Math.max(0, Math.min(len, (cam.x - x0) * _tsD.x + (cam.y - y0) * _tsD.y + (cam.z - z0) * _tsD.z));
+      w = Math.min(w, Math.max(0.0012, 0.003 * Math.hypot(x0 + _tsD.x * u - cam.x, y0 + _tsD.y * u - cam.y, z0 + _tsD.z * u - cam.z)));
+    }
     const i = tsHead; tsHead = (tsHead + 1) % TS_CAP;
     _tsQ.setFromUnitVectors(UP, _tsD);
     _tsS.set(w, len, w);

@@ -124,13 +124,22 @@
     const s = facing(); if (s && CBZ.citySay && s.group) safe(function () { CBZ.citySay(s, "Stay right there! Don't move!", null, 2.4); });
     return true;
   }
+  /* ONE ANSWER FOR EVERYBODY WHO CARRIES THE STATE'S GUN: are your hands up, or are
+     you in theirs already? Whoever asks it before he shoots stops in the same frame:
+     the soldiers (city/armyrealm.js cwHostile), officers and SWAT (city/police.js
+     fireAt), guards and garrison (city/peds.js npcAttack), both helicopters
+     (city/armyhunt.js air). A gang asks nobody. */
+  CBZ.cityHandsUp = function () { return !!UP || !!g.busted || !!g._citySurrender || !!(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on && CBZ.cuffedPlayer.on()); };
   function drop() { UP = null; g._citySurrender = false; if (CBZ.playerChar && !g.busted) CBZ.playerChar.handsUp = false; }
   function upStep(dt) {
     const P = CBZ.player; if (!UP) return;
     if (!P || P.dead || g.busted || (g.wanted | 0) < 1) { UP = null; g._citySurrender = false; return; }
     const gun = CBZ.isAimingWeapon && safe(function () { return CBZ.isAimingWeapon(); }, false);
     if (gun || P.driving || hyp(P.pos.x, P.pos.z, UP.x, UP.z) > 1.6) { drop(); return; }
-    UP.t += dt; if (UP.t > 4 && CBZ.cityBust) { UP = null; safe(function () { CBZ.cityBust({ peaceful: true, _noTake: true }); }); g._citySurrender = false; }
+    // (they stay up until somebody has you: the arrest takes a moment, and in that
+    // moment nobody knew any more that you had given up. 180 rounds in twelve seconds)
+    UP.t += dt; if (UP.t > 4 && !UP.asked && CBZ.cityBust) { UP.asked = true; safe(function () { CBZ.cityBust({ peaceful: true, _noTake: true }); }); }
+    if (UP && UP.asked && UP.t > 12) UP.asked = false, UP.t = 0;
   }
   function wire() {
     const I = CBZ.interactions; if (!I || !I.registerFixtures) return false;
@@ -158,7 +167,7 @@
   });
 
   CBZ.wayOut = {
-    k: k, range: range, describe: describe, changed: function () { return !!D && k() < 0.5; }, handsUp: handsUp, holding: function () { return !!UP; },
+    k: k, range: range, describe: describe, changed: function () { return !!D && k() < 0.5; }, handsUp: handsUp, holding: function () { return CBZ.cityHandsUp(); },
     state: function () { return { k: +k().toFixed(2), crowd: CROWD, described: D ? { car: !!D.car, color: D.car ? D.car.color : null, fit: D.fit } : null, telling: TELL.length, land: HOMELAND, hands: !!UP }; },
   };
 })();

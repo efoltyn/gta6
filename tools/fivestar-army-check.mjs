@@ -20,7 +20,7 @@ function town(o) {
     C.leave = { unseen: (p) => Math.hypot(p.x - C.player.pos.x, p.z - C.player.pos.z) > 60 }; C.game.wanted = 0; } });
   const vmrun = (rel) => { new Function("window", src(rel)).call(W.sb, W.sb); };
   // (the sight rule the city has: open ground is open)
-  vmrun("city/armyhunt.js"); W.H = W.CBZ.armyHunt;
+  vmrun("city/armyhunt.js"); W.H = W.CBZ.armyHunt; for (const f of (o && o.files) || []) vmrun(f);
   W.go = async (secs, each) => { for (let t = 0; t < secs; t += 1) { W.step(1, () => { for (const u of upd) u.fn(1 / 20); if (W.alive) { W.P.dead = false; W.P.hp = 1e6; } }); if (each && each(t) === false) break; if (t % 5 === 0) await settle(); } };
   W.five = (on) => { W.CBZ.game.wanted = on ? 5 : 0; W.setStars(on ? 5 : 0); if (on) W.CBZ.game.cityLastKnown = { x: W.P.pos.x, z: W.P.pos.z }; };
   return W;
@@ -45,6 +45,12 @@ console.log("how long you live in front of them");
   let lost = 0, dead = null, first = null, t = 0; const was = W.CBZ.cityHurtPlayer, E = W.CBZ.armyEyes, hit = E.hit; W.CBZ.cityHurtPlayer = (d) => { if (d < 1e4) lost += d; }; E.hit = (d, i, b) => { if (first == null) first = t; return hit(d, i, b); }; await W.go(60, () => { t++; if (lost >= 200 && dead == null) { dead = t; return false; } });
   ok(first != null && dead != null && dead - first >= 4 && dead - first < 25, "from the first round at you, standing in the open in front of the whole column, you live " + (dead - first) + " s");
   for (const b of [[290, 178, 310, 181], [288, 178, 291, 198], [309, 178, 312, 198], [290, 195, 310, 198]]) W.CBZ.colliders.push({ minX: b[0], minZ: b[1], maxX: b[2], maxZ: b[3], y0: -5, y1: 20 }); lost = 0; await W.go(10); const b4 = lost; await W.go(6); ok(lost - b4 < 60, "in a house: " + (lost - b4).toFixed(0) + " in six seconds"); W.CBZ.cityHurtPlayer = was;
+}
+console.log("your hands go up in front of them");
+{
+  const W = town({ files: ["city/wayout.js"] }); W.P.pos.set(300, 0, 188); W.alive = true; await W.go(1); W.five(true); await W.go(3); W.H.drop(W.H.bases()[0].id, { x: 300, z: 90 }, 8); const c = W.H._cols.find((q) => q.lift); await c.F.promise; await settle();
+  let rounds = 0, head = 0; const E = W.CBZ.armyEyes, hit = E.hit, was = W.CBZ.cityHurtPlayer; E.hit = (d, i, b) => { rounds++; return hit(d, i, b); }; W.CBZ.cityHurtPlayer = function (d, x, z, why, h) { if (h) head++; return was.apply(this, arguments); }; await W.go(40); const r0 = rounds; ok(r0 > 20, "they are shooting at you (" + r0 + " rounds)"); ok(head === 0, "a round in the head is not a second death on top of the limit (" + head + " passed on as one)");
+  W.CBZ.wayOut.handsUp(); await W.go(1); rounds = 0; await W.go(12); ok(rounds === 0, "hands up: they stop shooting, not only stop hitting (" + rounds + " rounds in twelve seconds)"); ok(!!W.CBZ.cityHandsUp && W.CBZ.cityHandsUp(), "and that holds until somebody has taken you"); W.P.pos.x += 9; await W.go(8); ok(rounds > 0 && !W.CBZ.cityHandsUp(), "you run for it: they shoot again (" + rounds + ")");
 }
 console.log("eight men out of a helicopter (city/armylift.js), with the real army");
 {

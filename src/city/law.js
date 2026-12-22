@@ -468,14 +468,21 @@
 
   // ============================================================
   //  ROE — the wanted level sets the rules of engagement.
-  //   "shoot"     no ladder: lethal now (deep heat, fired upon, a gunfight)
+  //   "shoot"     no ladder: lethal now (four stars, fired upon, a gunfight)
   //   "lethal"    the ladder runs, and may go lethal if he's armed + threatening
+  //               (three stars; no Chief alive; or, at any star, your gun on him)
   //   "nonlethal" the ladder runs to cuffs / takedown, never a bullet
   // ============================================================
   L.roe = function (c, tgt, isPlayer, stars, firedUpon, arrestFirst) {
     if (isPlayer) {
-      if (!arrestFirst) return stars >= 2 ? "shoot" : "lethal";   // no Chief holding the stand-down order
       if (stars >= 4 || firedUpon) return "shoot";
+      // no Chief holds the stand-down order: they are quicker to it, and still say it
+      // first. (It was "shoot" from two stars on: a man who robbed a till and then
+      // stood there with empty hands was shot where he stood, not a word said.)
+      if (!arrestFirst) return "lethal";
+      // whatever your stars: you point it at him, he says it once and shoots
+      const K = lawOf(c); if (aimingAt(c)) K.gunT = T;
+      if (K.gunT != null && T - K.gunT < LETHAL_HOLD + 2) return "lethal";
       if (stars >= 3 || c.swat) return "lethal";
       return "nonlethal";
     }

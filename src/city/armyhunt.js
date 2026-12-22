@@ -557,6 +557,8 @@
     ledger: function (id) { const b = bases().filter(function (q) { return !id || q.id === id; })[0]; return b ? ledger(b) : null; },
     // soldiers of a column round you now (city/wanted.js: the police step back)
     near: function () { return realMen(); },
+    // the army has it: somebody of theirs is on his way to you, or with you (city/police.js: a ring, not a storm)
+    coming: function () { for (let i = 0; i < COLS.length; i++) if (COLS[i].state !== "home") return true; return !!(CBZ.armyLift && CBZ.armyLift.state && /muster|out|in|ground/.test(CBZ.armyLift.state().phase || "")); },
     home: function () { for (let i = COLS.length - 1; i >= 0; i--) if (!goHome(COLS[i])) { unreal(COLS[i]); COLS.splice(i, 1); } },
     _cols: COLS,
   };
