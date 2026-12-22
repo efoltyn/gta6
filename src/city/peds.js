@@ -7005,7 +7005,7 @@
   }
   function endLean(ped) { const L = ped._lean; ped._lean = null; if (ped.moveOrder && ped.moveOrder._ln) ped.moveOrder = null; if (L && ped.char && ped.char.pose === L.pose) ped.char.pose = null; }
   function tickLean(ped) {
-    const L = ped._lean, now = CBZ.now || 0, d = Math.hypot(ped.pos.x - L.x, ped.pos.z - L.z);
+    const L = ped._lean, now = CBZ.now || 0, d = Math.hypot(ped.pos.x - L.x, ped.pos.z - L.z); L.at = now;
     if (now - L.t > (L.ph === 2 ? L.secs * 1000 : 7000) || (L.ph > 0 && d > 0.45)) { endLean(ped); ped.state = "walk"; return false; }
     ped.path = null; ped.finalGoal = null; ped.pause = 0.3; if (!ped._cr) { ped._cr = LEAN_D - 0.02; ped._crT = now; }
     if (L.ph === 0) {
@@ -7832,6 +7832,7 @@
   function bodyR(ped) {
     if (!ped._cr) return PED_R;
     const now = CBZ.now || 0, dt = Math.min(0.1, Math.max(0, (now - (ped._crT || now)) / 1000)); ped._crT = now;
+    if (ped._lean && now - (ped._lean.at || 0) > 700) endLean(ped);       // (something else has him: he has left the wall)
     ped._cr = ped._lean ? LEAN_D - 0.02 : ped._cr + dt * 0.5;
     if (ped._cr >= PED_R) { ped._cr = 0; return PED_R; }
     return ped._cr;
