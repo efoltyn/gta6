@@ -321,6 +321,51 @@
     return true;
   }
 
+  /* A SHAPE WHOSE VERTICES ARE GONE. The streamer packs a parked model's arrays
+     (core/citystream.js) and the batcher drops them once the card has them
+     (core/batch.js). THREE's raycast then reads null and throws, and with it
+     died the whole step of whoever asked: every guard near one such mesh lost
+     his eyes, his feet and his turn for that frame, thirty times a minute.
+     What is packed comes back. What only the card has is asked as its box if it
+     is thin (a wall, a door, a sheet of glass); a big hollow thing is let
+     through rather than turned into a solid block. losGridStats.gone names them. */
+  function vertsGone(g) {
+    const p = g && g.attributes && g.attributes.position;
+    if (!p) return true;
+    if (!p.array && !(p.data && p.data.array)) return true;
+    return !!(g.index && !g.index.array);
+  }
+  function vertsBack(m) {
+    if (CBZ.geoExpandAll) { try { CBZ.geoExpandAll(m.geometry); } catch (e) {} }
+    if (!vertsGone(m.geometry)) return true;
+    const st = CBZ.losGridStats, nm = m.name || (m.parent && m.parent.name) || (m.material && m.material.name) || m.type;
+    if (st) { const L = st.gone || (st.gone = {}); L[nm] = (L[nm] || 0) + 1; }
+    return false;
+  }
+  const GONE_THIN = 0.7, _inv = new THREE.Matrix4(), _lo = new THREE.Vector3(), _ld = new THREE.Vector3(), _sc = new THREE.Vector3();
+  // asked in the mesh's own space, so a wall that stands at an angle is as thin as it is
+  function goneHit(i, ox, oy, oz, dx, dy, dz, near, far, nHits) {
+    const m = exact[i], b = m.geometry.boundingBox, lo = b.min, hi = b.max;
+    _sc.setFromMatrixScale(m.matrixWorld);
+    if (Math.min((hi.x - lo.x) * _sc.x, (hi.y - lo.y) * _sc.y, (hi.z - lo.z) * _sc.z) > GONE_THIN) return nHits;
+    _inv.copy(m.matrixWorld).invert();
+    _lo.set(ox, oy, oz).applyMatrix4(_inv); _ld.set(ox + dx, oy + dy, oz + dz).applyMatrix4(_inv).sub(_lo);   // t stays the world's
+    let t = near, t2 = far, ax = -1;
+    for (let k = 0; k < 3; k++) {
+      const o = _lo.getComponent(k), d = _ld.getComponent(k), a = lo.getComponent(k), c = hi.getComponent(k);
+      if (Math.abs(d) < 1e-9) { if (o < a || o > c) return nHits; continue; }
+      let q1 = (a - o) / d, q2 = (c - o) / d; if (q1 > q2) { const q = q1; q1 = q2; q2 = q; }
+      if (q1 > t) { t = q1; ax = k; } if (q2 < t2) t2 = q2; if (t > t2) return nHits;
+    }
+    if (ax < 0) return nHits;                           // he stands in it
+    const h = getHit(nHits);
+    h.distance = t; h.object = m;
+    h.point.set(ox + dx * t, oy + dy * t, oz + dz * t);
+    h.face.normal.set(ax === 0 ? (_ld.x > 0 ? -1 : 1) : 0, ax === 1 ? (_ld.y > 0 ? -1 : 1) : 0, ax === 2 ? (_ld.z > 0 ? -1 : 1) : 0);
+    outHits[nHits++] = h;
+    return nHits;
+  }
+
   // pooled hits (reused per call — see header)
   const hitPool = [];
   function getHit(k) {
@@ -461,8 +506,10 @@
     if (exact.length) {
       exList.length = 0;
       for (let i = 0; i < exact.length; i++) {
-        if (!exactRefresh(i)) { exList.push(exact[i]); continue; }   // unmeasurable → never reject
-        if (exHitsBox(i, ox, oy, oz, dx, dy, dz, near, far)) exList.push(exact[i]);
+        const seen = exactRefresh(i);
+        if (seen && !exHitsBox(i, ox, oy, oz, dx, dy, dz, near, far)) continue;   // (unmeasurable → never reject)
+        if (vertsGone(exact[i].geometry) && !vertsBack(exact[i])) { if (seen) nHits = goneHit(i, ox, oy, oz, dx, dy, dz, near, far, nHits); continue; }
+        exList.push(exact[i]);
       }
       if (exList.length) {
         _ray.ray.origin.copy(o); _ray.ray.direction.copy(d);
