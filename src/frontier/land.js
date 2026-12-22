@@ -170,9 +170,10 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,highOwn,highAir*${CLEAR});`);
      plane cut through the flank, a low round lump, and never a summit. Gang City asks for its range by name (biome_snow.js); so
      does this one, from any corner of the map. What does not rise stays as it was, drawn as far as it was: it is haze there. */
   // (the parcels that rise are drawn a dozen to a call, the same points: the whole range costs a phone ten draws more, not eighty)
+  let LOW=null;
   F.farLand=root=>{
     const low=[],B=new Map();let high=0;
-    for(const m of root.children)if(m.name==="Frontier land"){
+    for(const m of root.children)if(m.name==="Frontier land"&&!m.userData.block){
       const g=m.geometry,a=g.attributes.position.array;if(!a)continue;if(!g.boundingSphere)g.computeBoundingSphere();const s=g.boundingSphere,o={m,x:s.center.x,z:s.center.z,r:s.radius};
       let top=-1e9;for(let i=1;i<a.length;i+=3)if(a[i]>top)top=a[i];
       if(top<=45){low.push(o);continue;}
@@ -183,12 +184,12 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,highOwn,highAir*${CLEAR});`);
       if(L.length<2)continue;const g=new THREE.BufferGeometry(),one=L[0].m.geometry,n=one.attributes.position.count,ix=one.index.array,I=new (n*L.length>65535?Uint32Array:Uint16Array)(ix.length*L.length);
       for(const k in one.attributes){const w=one.attributes[k].itemSize,A=new Float32Array(n*w*L.length);L.forEach((o,q)=>A.set(o.m.geometry.attributes[k].array,q*n*w));g.setAttribute(k,new THREE.BufferAttribute(A,w));}
       L.forEach((o,q)=>{for(let i=0;i<ix.length;i++)I[q*ix.length+i]=ix[i]+q*n;});g.setIndex(new THREE.BufferAttribute(I,1));g.computeBoundingSphere();
-      const m=new THREE.Mesh(g,L[0].m.material);m.receiveShadow=true;m.userData.terrain=true;m.name="Frontier land";root.add(m);for(const o of L){root.remove(o.m);o.m.geometry.dispose();}
+      const m=new THREE.Mesh(g,L[0].m.material);m.receiveShadow=true;m.userData.terrain=m.userData.block=true;m.name="Frontier land";root.add(m);for(const o of L){root.remove(o.m);o.m.geometry.dispose();}
     }
     C.cityDistantLandmarkFar=Math.max(C.cityDistantLandmarkFar||0,8400);
-    let n=0;C.onAlways?.(91.8,()=>{
+    const first=!LOW;LOW=low;let n=0;if(first)C.onAlways?.(91.8,()=>{
       if(n++%15||!C.sight)return;const V=C.sight(),most=V.airborne?1e9:Math.max(1400,V.horizon+180)+4*Math.max(0,V.y);
-      for(const t of low)t.m.layers.mask=Math.hypot(t.x-V.x,t.z-V.z)-t.r<most?1:0;                                  // (core/farcull.js puts its pools away the same way)
+      for(const t of LOW)t.m.layers.mask=Math.hypot(t.x-V.x,t.z-V.z)-t.r<most?1:0;                                  // (core/farcull.js puts its pools away the same way)
     });
     return{low,high,blocks:B.size};
   };
