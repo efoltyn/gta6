@@ -95,6 +95,11 @@
       dx: B.ox + D0.x, dz: B.oz + D0.z, inX: F.U.inX, inZ: F.U.inZ,
       mine: function () { return !!(plan.lot && (CBZ.cityHomeKey && CBZ.cityHomeKey(plan.lot) || CBZ.nightSight && CBZ.nightSight.yours && CBZ.nightSight.yours(plan.lot))); },
     });
+    const fy0 = +(B.b && B.b.frameYaw) || 0;
+    if (folk && fy0 && !folk.yaw) {                      // its street lies crooked: so does its door
+      const c = Math.cos(fy0), s = Math.sin(fy0), dx = folk.dx - B.ox, dz = folk.dz - B.oz, nx = folk.inX, nz = folk.inZ;
+      folk.yaw = fy0; folk.cx = B.ox; folk.cz = B.oz; folk.dx = B.ox + dx * c + dz * s; folk.dz = B.oz - dx * s + dz * c; folk.inX = nx * c + nz * s; folk.inZ = -nx * s + nz * c;
+    }
     const after = folk && FP.tenantIn ? function (ped) { FP.tenantIn(ped, folk); } : null;
     const gun = !!folk && H(Math.round(B.ox * 3.1 + B.oz * 7.7), 37, 0x60A) < 0.25;
     const holder = function () { return gun ? { resident: true, armed: true, weapon: "Pistol" } : { resident: true }; };

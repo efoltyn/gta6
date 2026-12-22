@@ -242,6 +242,59 @@
     }
   }
 
+  /* A BUILDING THAT COMES AND GOES (a streamed town's parcel, a suburb's house, a
+     terrace you walk up to) takes its painted rooms with it. They are world
+     matrices in a pool no job owned: nobody took them out, so every time you
+     came down the same road the same windows were added again until the layer
+     was full and the next house had none; and nobody turned them with a house
+     on a skewed street.
+       cityInteriorGlowSeq() -> n          how many have ever been made
+       cityInteriorGlowSince(n) -> list    those made since
+       cityInteriorGlowTurn(list, X)       turn them: X.pt(x, z), X.dir(x, z)
+       cityInteriorGlowDrop(list)          out, and their places are free again
+     The stream's own bus carries them (core/citystream.js streamBusHook): what a
+     job made leaves with the job. */
+  var made = [], SEQ = 0, FREE = {}, GEN = 0;       // (GEN: a list from before a reset names places that are somebody else's now)
+  function panelUnfile(key, idx, x, z) {
+    var ck = Math.floor(x / PCELL) * 100003 + Math.floor(z / PCELL), list = pgrid.get(ck), pk = LAYER_KEYS.indexOf(key) * PPACK + idx, j = list ? list.indexOf(pk) : -1;
+    if (j >= 0) { list.splice(j, 1); return; }
+    pgrid.forEach(function (l) { var q = l.indexOf(pk); if (q >= 0) l.splice(q, 1); });         // (a blast zeroed it: its place is not in the matrix any more)
+  }
+  CBZ.cityInteriorGlowSeq = function () { return SEQ; };
+  CBZ.cityInteriorGlowSince = function (n) {
+    var out = []; for (var i = made.length - 1; i >= 0 && made[i][2] > n; i--) if (!made[i][4]) out.push(made[i]);
+    return out.reverse();
+  };
+  if (CBZ.streamBusHook) CBZ.streamBusHook({ mark: function () { return SEQ; }, since: function (m) { return CBZ.cityInteriorGlowSince(m); }, drop: function (items) { CBZ.cityInteriorGlowDrop(items); } });
+  CBZ.cityInteriorGlowTurn = function (list, X) {
+    if (!list || !built || !X) return;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i][3] !== GEN || list[i][4]) continue;
+      var key = list[i][0], idx = list[i][1], im = layers[key], id = key + ":" + idx, sv = HIDDEN[id] || BROKEN[id], a = sv || im.instanceMatrix.array, o = sv ? 0 : idx * 16;
+      if (!a[o] && !a[o + 2] && !a[o + 5]) continue;
+      panelUnfile(key, idx, a[o + 12], a[o + 14]);
+      var p = X.pt(a[o + 12], a[o + 14]), u = X.dir(a[o], a[o + 2]), w = X.dir(a[o + 8], a[o + 10]);
+      a[o] = u[0]; a[o + 2] = u[1]; a[o + 8] = w[0]; a[o + 10] = w[1]; a[o + 12] = p[0]; a[o + 14] = p[1];
+      if (sv) { var ck = Math.floor(p[0] / PCELL) * 100003 + Math.floor(p[1] / PCELL), l = pgrid.get(ck); if (!l) pgrid.set(ck, l = []); l.push(LAYER_KEYS.indexOf(key) * PPACK + idx); }
+      else { panelFile(key, idx, im); im.instanceMatrix.needsUpdate = true; im.boundingSphere = null; }
+    }
+  };
+  CBZ.cityInteriorGlowDrop = function (list) {
+    if (!list || !built) return;
+    if (!__clearM) { __clearM = new THREE.Matrix4(); __clearP = new THREE.Vector3(); }
+    for (var i = 0; i < list.length; i++) {
+      if (list[i][3] !== GEN || list[i][4]) continue;             // (from before a reset, or gone already: the place is somebody else's)
+      list[i][4] = true;
+      var key = list[i][0], idx = list[i][1], im = layers[key], id = key + ":" + idx, a = HIDDEN[id] || BROKEN[id], o = 0;
+      if (!a) { a = im.instanceMatrix.array; o = idx * 16; }
+      panelUnfile(key, idx, a[o + 12], a[o + 14]);
+      delete HIDDEN[id]; delete BROKEN[id];
+      __clearM.makeScale(0, 0, 0); im.setMatrixAt(idx, __clearM); im.instanceMatrix.needsUpdate = true;
+      (FREE[key] || (FREE[key] = [])).push(idx); total--;
+    }
+    if (made.length > 2 * total + 512) made = made.filter(function (q) { return !q[4]; });
+  };
+
   /* PUBLIC: add a readability panel for one opening. Pooled by default. */
   CBZ.cityInteriorGlow = function (parent, x, y, z, w, h, faceNormal, opts) {
     if (!build()) return null;
@@ -249,7 +302,8 @@
     opts = opts || {};
     var key = keyFor(opts);
     var im = layers[key];
-    var idx = counts[key];
+    var again = FREE[key] && FREE[key].length ? FREE[key].pop() : -1;       // a place somebody left (cityInteriorGlowDrop)
+    var idx = again >= 0 ? again : counts[key];
     if (idx >= LAYER_MAX) return null;
 
     // outward normal (Vector3 or {x,z}); default +Z
@@ -278,8 +332,9 @@
        warm-up and not inside the first explosion's frame */
     if (!roomIM) { try { ensureRooms(parent); } catch (e) {} }
 
-    counts[key] = idx + 1;
+    if (again < 0) counts[key] = idx + 1;
     if (idx + 1 > im.count) im.count = idx + 1;
+    made.push([key, idx, ++SEQ, GEN, false]);           // layer, place, number, world, gone
     im.instanceMatrix.needsUpdate = true;
     im.boundingSphere = null;          // grown: three re-measures it for culling
     total++;
@@ -763,7 +818,7 @@
       counts[k] = 0;
       if (im.parent) im.parent.remove(im);   // re-added on next register
     });
-    total = 0;
+    total = 0; FREE = {}; made = []; GEN++;
     pgrid.clear();
     HIDDEN = {};
     CBZ.cityInteriorMend();
