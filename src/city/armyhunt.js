@@ -70,7 +70,7 @@
   let CLOCK = 0, nextT = 0;
   const SAW = { ground: -99, air: -99 };   // when each of them last had you
   let last = null;
-  const BEAM = { x: 0, z: 0, a: 0, r: 6, on: false, set: false };
+  const BEAM = { x: 0, z: 0, a: 0, r: 6, on: false, set: false }, AIRBEAM = BEAM;      // (the helicopter's; the first truck has one of its own, city/armylamps.js)
 
   function safe(fn, d) { try { const v = fn(); return v == null ? (d == null ? null : d) : v; } catch (e) { return d == null ? null : d; } }
   function hyp(ax, az, bx, bz) { return Math.hypot(ax - bx, az - bz); }
@@ -135,11 +135,29 @@
   }
   function sees(kind) { return on() && (kind ? CLOCK - SAW[kind] < HOLD : CLOCK - Math.max(SAW.ground, SAW.air) < HOLD); }
 
+  /* IN THE DARK. How far off a soldier makes you out, by the light you stand in
+     (systems/nightsight.js: lamps, headlights, their beams, the lamp in your own
+     hand). By day, under a lamp, in any beam: as far as he can shoot. In a black
+     street two dozen metres. And whoever fires is seen: the flash, for three seconds.
+     The men who shoot ask this (city/armyrealm.js CW_YOU.seenR); they used to hit you
+     at two in the morning in a black yard as at noon, with a lamp or without one. */
+  let flashAt = -99, ears = false;
+  function listen() {
+    if (ears || typeof CBZ.cityAlarm !== "function") return; ears = true; const f = CBZ.cityAlarm;
+    const w = function (x, z, r, loud, who) { const P = CBZ.player; if (loud >= 1.5 && P && P.pos && who && (who === P || (CBZ.city && who === CBZ.city.playerActor)) && hyp(x, z, P.pos.x, P.pos.z) < 3) flashAt = CLOCK; return f.apply(this, arguments); };
+    for (const k in f) w[k] = f[k]; CBZ.cityAlarm = w;
+  }
+  function seenFrom() {
+    const P = CBZ.player; if (!P || !P.pos || !CBZ.nightTrack || !((CBZ.nightAmount || 0) > 0.3)) return 1e9;
+    const s = Math.max(0, Math.min(1, 2 * safe(function () { return CBZ.nightTrack(null, P.pos.x, P.pos.z); }, 1) - 1)); if (s > 0.97) return 1e9;
+    return Math.max((12 + 230 * Math.pow(s, 1.8)) * (P.crouch ? 0.75 : Math.abs(P.speed || 0) > 5 ? 1.15 : 1), CLOCK - flashAt < 3 ? 150 : 0);
+  }
+
   /* THE LIGHT. While they have you it is on you, at the speed a man turns it.
      When they lose you it stays where you were and goes round that place in
      growing circles. Returns where it is pointed. */
-  function beam(from, dt) {
-    const P = CBZ.player, lk = g.cityLastKnown || (P && P.pos) || { x: 0, z: 0 }, have = !!P && CLOCK - Math.max(SAW.air, SAW.ground) < HOLD;
+  function beam(from, dt, B0) {
+    const BEAM = B0 || AIRBEAM, P = CBZ.player, lk = g.cityLastKnown || (P && P.pos) || { x: 0, z: 0 }, have = !!P && CLOCK - Math.max(SAW.air, SAW.ground) < HOLD;
     let tx, tz, spd;
     if (have) { tx = P.pos.x; tz = P.pos.z; BEAM.r = 6; BEAM.a = Math.atan2(tx - (from ? from.x : tx), tz - (from ? from.z : tz)); spd = 34; }
     else { BEAM.r = Math.min(46, BEAM.r + dt * 1.1); BEAM.a += dt * Math.min(1.1, 14 / BEAM.r); tx = lk.x + Math.sin(BEAM.a) * BEAM.r; tz = lk.z + Math.cos(BEAM.a) * BEAM.r; spd = 16; }
@@ -196,7 +214,7 @@
   if (CBZ.onUpdate) CBZ.onUpdate(32.9, function (dt) {
     CLOCK += dt || 0;
     if (!on()) { BEAM.on = false; BEAM.set = false; calm(SHIP.army); calm(SHIP.police); return; }
-    if (CLOCK < nextT) return; nextT = CLOCK + LOOK_EVERY;
+    listen(); if (CLOCK < nextT) return; nextT = CLOCK + LOOK_EVERY;
     const P = CBZ.player; if (!P || !P.pos || P.dead) return;
     const s = groundSees(P); if (s) saw(P, "ground", s);
     const h = gunship(); if (h) { if (airSees(P, h)) saw(P, "air"); airTick(); } else BEAM.on = false;
@@ -419,7 +437,7 @@
     if (n && c.alive < (V.men || 0)) { key = "man"; who = near(any); } V.men = c.alive;
     const have = sees("ground"); if (V.have !== undefined && have !== V.have) { key = have ? "there" : "lost"; who = near(any); } else if (!key && !have && n && CLOCK - (V.lookT || 0) > 11) { V.lookT = CLOCK; key = "look"; who = near(any); } V.have = have;
     if (!key || !who || V.t > 0 || CLOCK - (V.said[key] == null ? -99 : V.said[key]) < (key === "go" || key === "stay" ? 5 : 8)) return;
-    V.t = 2.2; V.said[key] = CLOCK; const A = CALLS[key], line = A[callN++ % A.length]; safe(function () { return S.say(who, line, { secs: 1.8, ear: 95 }); });
+    V.t = 2.2; V.said[key] = CLOCK; const A = CALLS[key], line = key === "stay" && !have ? A[callN++ && 0] : A[callN++ % A.length];      // ("I have him" is only said by somebody who has) safe(function () { return S.say(who, line, { secs: 1.8, ear: 95 }); });
   }
   function engage(c, to, dt) {
     c.tellT = (c.tellT || 0) - dt; if (c.tellT > 0) return;
@@ -599,5 +617,5 @@
 
   CBZ.armyEyes = { air: air, sees: sees, ago: function () { return CLOCK - Math.max(SAW.ground, SAW.air); },
     // another eye of theirs has you (city/armydrone.js)
-    report: function (kind, by) { const P = CBZ.player; if (on() && P && P.pos && !P.dead) saw(P, kind === "air" ? "air" : "ground", by); }, last: function () { return last; }, beam: beam, light: function () { return BEAM.on ? { x: BEAM.x, z: BEAM.z, r: BEAM_R } : null; }, hit: hit };
+    report: function (kind, by) { const P = CBZ.player; if (on() && P && P.pos && !P.dead) saw(P, kind === "air" ? "air" : "ground", by); }, last: function () { return last; }, seenFrom: seenFrom, beam: beam, light: function () { return BEAM.on ? { x: BEAM.x, z: BEAM.z, r: BEAM_R } : null; }, hit: hit };
 })();

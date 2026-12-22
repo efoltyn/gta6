@@ -458,6 +458,7 @@ function massSyncExt() {
         if (r == null) { r = STORE.alloc(s ? "red" : "blue", "man"); H.set(a, r); STORE.ref[r] = a; a.row = r; }
         if (!C.ext[r]) I.addExt(r, s ? 0 : 1, CBZ.battleInfantry.EXT.man, 0.5, 1.8, 0);
         C.side[r] = s ? 0 : 1;
+        if (a.hostActor) { I.hostRow = r; I.hostSee = a.seenR == null ? 1e9 : a.seenR; }
         C.x[r] = a.pos.x; C.y[r] = a.pos.y; C.z[r] = a.pos.z; C.heading[r] = a.yaw || 0;
         C.vx[r] = 0; C.vz[r] = 0; C.post[r] = a.stance === "crouch" ? 1 : 0; C.life[r] = a.dead ? 4 : 1; C.down[r] = 0;
         E.push(r);
