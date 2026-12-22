@@ -735,7 +735,7 @@
     const kerbTex = texOf(THREE, kerbCanvas());
     const kerbMat = new THREE.MeshLambertMaterial({ map: kerbTex, vertexColors: true });
     const tactTex = texOf(THREE, tactileCanvas());
-    const tactMat = new THREE.MeshLambertMaterial({ map: tactTex, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+    const tactMat = new THREE.MeshLambertMaterial({ map: tactTex, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -5 });
     // the 6 m footway canvas repeats its stains; city/cityground.js lays
     // world-space blots, gum and a 13/41 m mottle over it (and rain)
     if (CBZ.cityGround && CBZ.cityGround.dressPaving) CBZ.cityGround.dressPaving(footMat);

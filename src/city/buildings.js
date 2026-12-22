@@ -8275,7 +8275,7 @@
       k.put(cx, 0.35, z0 + 1.5, 2.0, 0.4, 2.2, 0x4a4036, 1.0);          // bed frame AGAINST wall
       if (k.put(cx, 0.62, z0 + 1.5, 1.9, 0.2, 2.1, linen, 1.0))         // mattress
         k.bedAt(cx, z0 + 1.5, 0, -1, 2.1, 0.72);
-      k.put(cx, 0.8, z0 + 0.6, 1.9, 0.22, 0.5, 0xe8e8ee, 1.0);          // pillows
+      k.put(cx, 0.8, z0 + 0.6, 1.84, 0.22, 0.5, 0xe8e8ee, 1.0);         // pillows (in from the mattress's sides, never level with them)
       k.put(cx, 1.15, z0 + 0.2, 2.1, 0.95, 0.16, 0x55606e, 1.0);        // headboard against wall
     }
     for (const s of [-1, 1]) { k.put(cx + s * 1.35, 0.4, z0 + 0.7, 0.5, 0.5, 0.5, 0x55452e, 0.9); }  // 2 nightstands
@@ -9257,7 +9257,7 @@
           for (const e1 of [-1, 1]) for (const e2 of [-1, 1]) kb(e1 * (Dp / 2 - 0.04), e2 * (Lg / 2 - 0.04), FL + 0.435, 0.04, 0.87, 0.04, 0x9aa0a6);
           kb(-0.05, -0.45, FL + 0.91, 0.3, 0.02, 0.45, 0xd8c3a0);                                // cutting board
           kb(-0.02, 0.35, FL + 0.935, 0.32, 0.065, 0.52, 0xc9cfd4);                              // hotel pan
-          kb(-0.02, 0.35, FL + 0.966, 0.29, 0.004, 0.49, 0x8e3b24);                              // what is in it
+          kb(-0.02, 0.35, FL + 0.972, 0.29, 0.004, 0.49, 0x8e3b24);                              // what is in it
         }
       } else if (kind === "bank") {
         // (DELETED: two full-height partitions that walled off a back corner as
@@ -9501,7 +9501,7 @@
       decor(-W / 2 + 2.0, 0.35, -D / 2 + 2.6, 2.0, 0.4, 2.2, 0x4a4036, 1.1);   // frame
       if (decor(-W / 2 + 2.0, 0.62, -D / 2 + 2.6, 1.9, 0.2, 2.1, linen, 1.1))  // mattress
         bedH(-W / 2 + 2.0, -D / 2 + 2.6, 0, -1, 2.1, 0.72);
-      decor(-W / 2 + 2.0, 0.8, -D / 2 + 1.7, 1.9, 0.22, 0.5, 0xe8e8ee, 1.1);   // pillow
+      decor(-W / 2 + 2.0, 0.8, -D / 2 + 1.7, 1.84, 0.22, 0.5, 0xe8e8ee, 1.1);   // pillow
       if (t >= 2) decor(-W / 2 + 2.0, 1.1, -D / 2 + 1.4, 2.0, 0.9, 0.16, [0x55606e, 0x6b4a2a, 0x5a1622][Math.min(2, t - 2)], 1.1);  // headboard (head end)
     }
     if (t >= 3) { decor(-W / 2 + 0.9, 0.45, -D / 2 + 2.2, 0.5, 0.5, 0.5, 0x55452e, 1.1); glowAt(-W / 2 + 0.9, 0.85, -D / 2 + 2.2, 0.4, 0.16, 0.4, 0xffe6b0, 0.5, 1.1); }  // nightstand + lamp
@@ -9510,7 +9510,7 @@
       decor(-W / 2 + 2.0, 0.35, D / 2 - 2.6, 1.8, 0.4, 2.2, 0x4a4036, 1.1);
       if (decor(-W / 2 + 2.0, 0.62, D / 2 - 2.6, 1.7, 0.2, 2.1, 0x7a6f8c, 1.1))
         bedH(-W / 2 + 2.0, D / 2 - 2.6, 0, 1, 2.1, 0.72);
-      decor(-W / 2 + 2.0, 0.8, D / 2 - 1.7, 1.7, 0.22, 0.5, 0xe8e8ee, 1.1);
+      decor(-W / 2 + 2.0, 0.8, D / 2 - 1.7, 1.64, 0.22, 0.5, 0xe8e8ee, 1.1);
     }
 
     // KITCHEN counter along the back wall (every tier gets a real kitchen). Higher
@@ -9743,7 +9743,7 @@
       if (put(bx, 0.35, bz, 1.9, 0.4, 2.2, 0x4a4036, 1.1)) {
         if (put(bx, 0.62, bz, 1.8, 0.2, 2.1, linen, 1.1) && CBZ.propRegisterBed)
           CBZ.propRegisterBed(abx + bx, Y, abz + bz, 0, -1, 2.1, Y + 0.72, "bed", null);   // head at the -z pillow end
-        put(bx, 0.8, bz - 0.75, 1.8, 0.2, 0.5, 0xe8e8ee, 1.1);
+        put(bx, 0.8, bz - 0.75, 1.74, 0.2, 0.5, 0xe8e8ee, 1.1);
       }
     }
     const kw = Math.min(W * 0.32, 3.6), kz = D / 2 - 1.6;

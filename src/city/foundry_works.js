@@ -214,7 +214,7 @@
         for (const o of [-8, 0, 8]) win(HA, s * BAY + o, false, -1, 4, 2.2, 5.0);
         for (let i = 0; i < 4; i++) win(HA + 5 + i * 8.7, s * half, true, s, 4, 2.2, 5.0);
         for (let i = 0; i <= 4; i++) box(C.dark, HA + 0.6 + i * 8.7, s * half, EAVE / 2, 0.9, EAVE, 0.5);
-        box(C.dark, HA - 0.14, s * (DOOR + 0.5), 4.1, 0.6, 8.2, 1.0); solid(HA - 0.4, HA + 0.2, s < 0 ? -DOOR - 1 : DOOR, s < 0 ? -DOOR : DOOR + 1, 8);
+        box(C.dark, HA - 0.14, s * (DOOR + 0.48), 4.1, 0.6, 8.2, 1.04); solid(HA - 0.4, HA + 0.2, s < 0 ? -DOOR - 1 : DOOR, s < 0 ? -DOOR : DOOR + 1, 8);
         // the door's own two leaves, slid back along the wall on their rail
         box(C.iron, HA - 0.3, s * (DOOR + 4.1), 4.0, 0.12, 7.6, 6.0); for (const y of [0.6, 4, 7.4]) box(C.wood, HA - 0.38, s * (DOOR + 4.1), y, 0.06, 0.3, 5.8);
         for (const b of [s * (half + 0.0)]) box(C.cream, ac, b, EAVE + 0.1, L + 0.4, 0.24, 0.8);
@@ -240,7 +240,7 @@
       for (const s of [-1, 1]) solid(HA + 4.6, HA + 24, s < 0 ? -half + 1 : 7.8, s < 0 ? -7.8 : half - 1, 0.8);
       const lg = new THREE.Group(), lm = CBZ.cmat ? CBZ.cmat(C.yellow) : new THREE.MeshLambertMaterial({ color: C.yellow }), im = CBZ.cmat ? CBZ.cmat(C.iron) : lm, hm = (W.hot = new THREE.MeshLambertMaterial({ color: 0xff8a2a, emissive: 0xff6a12, emissiveIntensity: 1.15 }));
       const bit = function (g, m, y, z) { const q = new THREE.Mesh(g, m); q.position.set(0, y, z || 0); q.userData.moves = true; q.name = "works-ladle"; lg.add(q); };
-      bit(new THREE.BoxGeometry(1.0, 0.8, BAY - 1.6), lm, 8.2); bit(new THREE.BoxGeometry(1.7, 0.7, 1.8), im, 8.7); bit(new THREE.BoxGeometry(0.1, 3.6, 0.1), im, 6.2); bit(new THREE.CylinderGeometry(0.85, 0.65, 1.5, 14), im, 3.7); bit(new THREE.CylinderGeometry(0.74, 0.74, 0.06, 14), hm, 4.42); bit(new THREE.BoxGeometry(0.1, 1.5, 2.0), im, 4.7);
+      bit(new THREE.BoxGeometry(1.0, 0.8, BAY - 1.6), lm, 8.2); bit(new THREE.BoxGeometry(1.7, 0.7, 1.8), im, 8.7); bit(new THREE.BoxGeometry(0.1, 3.6, 0.1), im, 6.2); bit(new THREE.CylinderGeometry(0.85, 0.65, 1.5, 14), im, 3.7); bit(new THREE.CylinderGeometry(0.74, 0.74, 0.06, 14), hm, 4.45); bit(new THREE.BoxGeometry(0.1, 1.5, 2.0), im, 4.7);
       lg.name = "works-ladle-crane"; lg.position.set(GX - 52, 0, GZ); root.add(lg); W.ladle = lg;
     }
 
@@ -248,7 +248,7 @@
     {
       const a = STACK[0], T = STACK[1]; box(C.dark, a, 0, 3.0, 7.2, 6.0, 7.2); box(C.cream, a, 0, 6.1, 7.6, 0.3, 7.6); solid(a - 3.6, a + 3.6, -3.6, 3.6, T);
       const ring = function (col, r0, r1, y0, y1) { put(col, new THREE.CylinderGeometry(r1, r0, y1 - y0, 14), a, 0, (y0 + y1) / 2); }, r = function (y) { return 2.75 - 1.1 * (y - 6) / (T - 6); };
-      ring(C.brick, r(6), r(T), 6.2, T); for (const y of [16, 27, 37]) ring(C.iron, r(y) + 0.06, r(y) + 0.06, y, y + 0.24); ring(C.cream, r(T - 7) + 0.05, r(T - 5) + 0.05, T - 7, T - 5); ring(C.dark, r(T - 2.4) + 0.12, r(T) + 0.42, T - 2.4, T - 0.6); ring(C.cream, r(T) + 0.5, r(T) + 0.5, T - 0.6, T); ring(C.coke, 1.2, 1.2, T, T + 0.05);
+      ring(C.brick, r(6), r(T), 6.2, T - 0.1); for (const y of [16, 27, 37]) ring(C.iron, r(y) + 0.06, r(y) + 0.06, y, y + 0.24); ring(C.cream, r(T - 7) + 0.05, r(T - 5) + 0.05, T - 7, T - 5); ring(C.dark, r(T - 2.4) + 0.12, r(T) + 0.42, T - 2.4, T - 0.6); ring(C.cream, r(T) + 0.5, r(T) + 0.5, T - 0.6, T); ring(C.coke, 1.2, 1.2, T, T + 0.05);
       if (!LITE) for (let y = 7; y < T - 3; y += 1.1) box(C.iron, a - r(y) - 0.1, 0, y, 0.3, 0.05, 0.5);                                       // the climbing irons
       W.smoke = plume(GX - a, T - 0.4, GZ, { name: "works-smoke", n: LITE ? 34 : 60, life: 21, rise: 46, lean: 62, small: 1.7, big: 11, thick: 0.62, col: 0x9a948c }); root.add(W.smoke);
       W.steam = plume(GX - HA - 8, EAVE + 7, GZ - 9, { name: "works-steam", n: 18, life: 2.6, rise: 13, lean: 5, small: 0.5, big: 4, thick: 0.75, col: 0xf0f2f2 }); W.steam.visible = false; root.add(W.steam);
