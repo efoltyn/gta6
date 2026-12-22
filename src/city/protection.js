@@ -3018,7 +3018,8 @@
     if (go(veh, 24)) return true;
     if (veh._motorcade && CBZ.motorcade && CBZ.motorcade._convoy) {
       const L = CBZ.motorcade._convoy();
-      for (const r of ["follow", "lead", "advance"]) for (let i = 0; i < L.length; i++) if (L[i].role === r && go(L[i].car, 60)) return true;
+      // (not the advance car: it is on its way already, and two of them ran seventy metres down the drive after it; page, 2026-12-22)
+      for (const r of ["follow", "lead"]) for (let i = 0; i < L.length; i++) if (L[i].role === r && go(L[i].car, 60)) return true;
     }
     return backToCar(det, q);
   }
