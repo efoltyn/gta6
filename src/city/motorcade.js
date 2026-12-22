@@ -169,13 +169,15 @@
   }
   function mansion() { return govSite("execmansion"); }
   function camPos() { return (CBZ.camera && CBZ.camera.position) || (CBZ.player && CBZ.player.pos) || null; }
-  // somewhere a body or a car can appear/vanish without the player watching:
-  // the engine's one rule (systems/leave.js over config.js npcTransitionSafe
-  // with occlusion), never closer than 30 m, nothing drawn past 95 m. The
-  // yaw cone below is the fallback on a page without it.
+  // somewhere a body or a car can appear/vanish without the player ever knowing:
+  // protection.js's one rule for the President's people (offstage: never near
+  // you, in the open only a hundred metres off and off your screen, or behind
+  // the walls you are inside). It was "off the screen this instant, 24 m away":
+  // you turned round and the policeman at the corner was gone. The yaw cone
+  // below is the fallback on a page without it.
   function unseen(x, z) {
-    if (CBZ.protection && CBZ.protection.isUnseenSpot) {
-      try { return !!CBZ.protection.isUnseenSpot(x, z, 0, { minD: 24, occMinD: 8 }); } catch (e) {}
+    if (CBZ.protection && CBZ.protection.offstage) {
+      try { return !!CBZ.protection.offstage(x, z, 0, false) || indoorsOver(x, z); } catch (e) {}
     }
     if (CBZ.leave && CBZ.leave.unseen) { try { return !!CBZ.leave.unseen({ x: x, z: z }, { minDistance: 30, far: 1e6 }); } catch (e) {} }
     const c = camPos(); if (!c) return true;
@@ -184,6 +186,14 @@
     const yaw = CBZ.cam ? CBZ.cam.yaw : 0;
     // the camera looks along (-sin yaw, -cos yaw) in this engine
     return (-Math.sin(yaw) * dx - Math.cos(yaw) * dz) / d < -0.2;
+  }
+
+  // you are inside one of the houses and its walls are between you and the court
+  function indoorsOver(x, z) {
+    const s = mansion(), F = s && s.security && s.security.footprints, p = CBZ.player && CBZ.player.pos;
+    if (!F || !p) return false;
+    for (let i = 0; i < F.length; i++) if (p.x > F[i].minX + 0.3 && p.x < F[i].maxX - 0.3 && p.z > F[i].minZ + 0.3 && p.z < F[i].maxZ - 0.3) return !!CBZ.protection.offstage(x, z, 0, true);
+    return false;
   }
 
   /* ============================================================
@@ -427,6 +437,7 @@
     const o = {
       src: "motorcade", archetype: "security", job: kind === "cop" ? "police officer" : "secret service",
       armed: true, weapon: "Pistol", aggr: 0.55, wealth: 0.4, hp: 140,
+      allowVisibleSpawn: true,      // drawn from his first frame: the place has been asked about (unseen)
     };
     if (opts) for (const k in opts) o[k] = opts[k];
     let p = null;
@@ -641,25 +652,42 @@
     f.driver = null; f.crew = [];
   }
 
+  /* THE DRIVERS ARE IN THEIR CARS BEFORE YOU COME OUT. Five men used to come
+     into being in the seats of five parked cars at the moment you got into
+     yours, four of them in plain view through the glass. A parked column is
+     crewed where nobody can see it done (you are upstairs, or away), one car a
+     second, and the men stay at the wheel between rides. */
+  function manCars() {
+    if (MC.where !== "home" || !MC.onCourt || RUN) return;
+    const L = liveCars().concat(MC.adv && carLive(MC.adv.car) ? [MC.adv] : []);
+    for (let i = 0; i < L.length; i++) {
+      const f = L[i], c = f.car;
+      if ((f.driver && !f.driver.dead) || c.player || !unseen(c.pos.x, c.pos.z)) continue;
+      if (seatDriver(f, f.role === "police" ? "cop" : "agent")) return;
+    }
+    const f = fc("follow");
+    if (f && f.car && carLive(f.car) && !f.crew.length && unseen(f.car.pos.x, f.car.pos.z)) seatFollow(f);
+  }
+  function seatDriver(f, kind) {
+    const c = f.car, p = carPoint(c, -2.2, 0), d = postPed(p.x, p.z, kind, { controlled: true });
+    if (!d) return false;
+    if (!seatIn(d, c, SEAT_DRIVER)) { unpost(d); return false; }
+    f.driver = d; c.npcDriver = d;
+    d._cbzDriving = { car: c, motorcade: true };   // boardingHolds + cityPaxChauffeured
+    return true;
+  }
+  function seatFollow(f) {
+    const c = f.car, p = carPoint(c, 2.2, 0), a = postPed(p.x, p.z, "agent", { controlled: true, weapon: "SMG" });
+    if (a && seatIn(a, c, SEAT_PRINCIPAL)) f.crew.push(a); else if (a) unpost(a);
+  }
+
   // ---- crew up: real bodies in the seats for a trip -------------------------
   function crewUp(R) {
     const L = liveCars();
     for (let i = 0; i < L.length; i++) {
       const f = L[i], c = f.car;
-      if (!f.driver || f.driver.dead) {
-        const p = carPoint(c, -2.2, 0);
-        const d = postPed(p.x, p.z, f.role === "police" ? "cop" : "agent", { controlled: true });
-        if (d && seatIn(d, c, SEAT_DRIVER)) {
-          f.driver = d;
-          c.npcDriver = d;
-          d._cbzDriving = { car: c, motorcade: true };   // boardingHolds + cityPaxChauffeured
-        } else if (d) unpost(d);
-      }
-      if (f.role === "follow" && !f.crew.length) {
-        const p = carPoint(c, 2.2, 0);
-        const a = postPed(p.x, p.z, "agent", { controlled: true, weapon: "SMG" });
-        if (a && seatIn(a, c, SEAT_PRINCIPAL)) f.crew.push(a); else if (a) unpost(a);
-      }
+      if (!f.driver || f.driver.dead) seatDriver(f, f.role === "police" ? "cop" : "agent");
+      if (f.role === "follow" && !f.crew.length) seatFollow(f);
       if (f.role === "state") {
         // the door agent rides up front; the President has the back
         const slot = SEAT_FRONT;
@@ -671,12 +699,7 @@
         }
       }
     }
-    if (MC.adv && carLive(MC.adv.car) && (!MC.adv.driver || MC.adv.driver.dead)) {
-      const c = MC.adv.car, p = carPoint(c, -2.2, 0);
-      const d = postPed(p.x, p.z, "agent", { controlled: true });
-      if (d && seatIn(d, c, SEAT_DRIVER)) { MC.adv.driver = d; c.npcDriver = d; d._cbzDriving = { car: c, motorcade: true }; }
-      else if (d) unpost(d);
-    }
+    if (MC.adv && carLive(MC.adv.car) && (!MC.adv.driver || MC.adv.driver.dead)) seatDriver(MC.adv, "agent");
   }
 
   // ---- building a trip's path from wherever the column is -------------------
@@ -850,9 +873,7 @@
     if (RUN === R) RUN = null;
     if (why === "abort" && typeof R.onAbort === "function") { try { R.onAbort(R.handle, R.reason); } catch (e) {} }
     if (typeof R.onDone === "function") { try { R.onDone(R.handle, why); } catch (e) {} }
-    // crew go home when nobody is looking
-    for (let i = 0; i < MC.cars.length; i++) if (MC.where === "home") dropCrew(MC.cars[i], false);
-    if (MC.where === "home" && MC.adv && MC.adv.driver) { MC.dismiss.push({ p: MC.adv.driver, car: MC.adv.car }); if (MC.adv.car) MC.adv.car.npcDriver = null; MC.adv.driver = null; }
+    // (home again the drivers stay at the wheel: manCars)
   }
 
   // ---- the per-frame drive -------------------------------------------------
@@ -1397,7 +1418,7 @@
       const q = p.peds[k];
       if (!q || q.dead) continue;
       q._motorcade = false;
-      CBZ.leave.go(q, { tag: "motorcade:post", remove: unpost });
+      CBZ.leave.go(q, { tag: "motorcade:post", remove: unpost, away: 25, hidden: 6 });
     }
     p.peds = [];
     if (p.car && !p.car.player && carLive(p.car)) MC.strays.push(p.car);
@@ -1803,7 +1824,7 @@
     if (want && !a) {
       const p = carPoint(sc, 1.9, -1.0);
       if (!unseen(p.x, p.z)) return;   // never materialise in view at ANY renderable distance
-      const ped = postPed(p.x, p.z, "agent", { pin: true, allowVisibleSpawn: true, face: Math.atan2(-Math.cos(sc.heading), Math.sin(sc.heading)) });
+      const ped = postPed(p.x, p.z, "agent", { pin: true, face: Math.atan2(-Math.cos(sc.heading), Math.sin(sc.heading)) });
       if (ped) {
         MC.doorAgent = ped;
         if (CBZ.setCharPose && ped.char) { try { CBZ.setCharPose(ped.char, "foldarms"); } catch (e) {} }
@@ -1823,7 +1844,7 @@
             onSelect: function () { askWhere(ped); } });
         }
       }
-    } else if (!want && a && !a._npcAttached && P && P.pos && d2(P.pos.x, P.pos.z, a.pos.x, a.pos.z) > AGENT_R + 40) {
+    } else if (!want && a && !a._npcAttached && P && P.pos && d2(P.pos.x, P.pos.z, a.pos.x, a.pos.z) > AGENT_R + 40 && unseen(a.pos.x, a.pos.z)) {
       unpost(a); MC.doorAgent = null;
     }
   }
@@ -1846,7 +1867,7 @@
         // OFF DUTY ON FOOT: he walks off, he does not stand there until you look away
         MC.dismiss.splice(i, 1);
         p._motorcade = false;
-        CBZ.leave.go(p, { tag: "motorcade:offduty", remove: unpost });
+        CBZ.leave.go(p, { tag: "motorcade:offduty", remove: unpost, away: 25, hidden: 6 });
       }
     }
     for (let i = MC.strays.length - 1; i >= 0; i--) {
@@ -1916,6 +1937,7 @@
       }
     }
     tickDoorAgent();
+    manCars();
   }
 
   function fast(dt) {
@@ -1927,7 +1949,9 @@
         R.advT -= dt;
         const sc = stateCar(), P = CBZ.player;
         const aboard = R.npc ? (R.p && R.p.stage === "seated") : !!(sc && P && P._vehicle === sc);
-        if (aboard && R.advT <= 0 && R.t > 1.2) depart(R);
+        // his detail is still getting into the follow and lead cars: a few seconds
+        const wait = !R.npc && R.t < 14 && CBZ.protection && CBZ.protection.boardingNow && CBZ.protection.boardingNow();
+        if (aboard && R.advT <= 0 && R.t > 1.2 && !wait) depart(R);
       }
       if (R.npc) tickPrincipal(R, dt);
       tickPosts(R, dt);

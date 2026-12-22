@@ -3194,7 +3194,7 @@
     spawnMembers, despawnMembers: despawnOrRekit, dropMember, driveEscort: driveDetail, moveToward,
     dispatchGuard, isUnseenSpot,
     // may a guard come into the world, or leave it, here (the motorcade asks it too)
-    offstage: offstage,
+    offstage: offstage, farOut: farOut,
     // the President's men are still getting into the column's cars (motorcade.js waits for them)
     boardingNow: boardingNow,
     // the one-mover seam for anybody walking a body beside a principal
