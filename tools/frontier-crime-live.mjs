@@ -46,6 +46,16 @@ const motel = T.motel; go(motel.building.door.x, motel.building.door.z, 0.1); aw
 ok(!!motel.building.vendor && !!motel.building.motelOf, "town: the motel's clerk is at his desk", motel.building.name);
 const guests = C.cityPeds.filter((p) => !p.dead && !p.vendor && Math.hypot(p.pos.x - motel.cx, p.pos.z - motel.cz) < 16).length; say("     people about the motel: " + guests);
 
+{ // a room for the night: its door opens to you and the other one does not
+  g.cash = Math.max(g.cash, 200); const cash = g.cash, had = C.cityTill.holds(motel, { point: "register" }).amount;
+  const mine = C.cityMotelRent(motel); await sim(1.5);
+  const L = C.cityLodgingRental(), M = motel.building.motelOf, r = L && M.lets.find((q) => q.label === L.room.n), other = M.lets.find((q) => q !== r), D = C.cityUnitDoors;
+  ok(mine && r && cash - g.cash === 45 && D.mayOpen(r.door) && !D.mayOpen(other.door), "sleep: a room is $45, and its door opens to you alone", "room " + (r && r.label) + ", drawer $" + had + " then $" + C.cityTill.holds(motel, { point: "register" }).amount);
+  const bed = r && C.propNearestBed ? C.propNearestBed(r.step.x, r.step.z, 5, 0.12) : null; ok(!C.propNearestBed || (bed && bed.isMine && bed.isMine()), "sleep: and its bed is yours", bed ? "bed " + bed.motelBed : "no bed lookup");
+}
+{ const far = F.towns.map((t) => [t.name, Math.min(...A.shopLots.filter((l) => l.kind === "pawn").map((l) => Math.hypot(l.cx - t.x, l.cz - t.z)))]).filter((q) => q[1] > 2600);
+  ok(!far.length, "town: a pawnbroker is never more than a town away", far.length ? JSON.stringify(far) : A.shopLots.filter((l) => l.kind === "pawn").length + " of them"); }
+
 // ---- trade
 const shop = shops.find((l) => l.kind === "food") || shops.find((l) => l.kind === "hardware") || shops[0], v = () => shop.building.vendor;
 {
@@ -86,7 +96,8 @@ if (run) {
       const cash = g.cash, n = run.loot; run.ped.cash -= n; C.city.addCash(n); await sim(0.4);
       ok(run.how === "caught" && C.cityThief.owes(shop) === n, "recover: it is in your hand, and known for whose it is", "$" + n + ", " + run.how);
       const way = C.cityErrand.wayIn(shop); go(way.counter.x, way.counter.z, 0.1); await sim(4);
-      const trust = rec.trust, opt = v() && C.cityThief.owes(shop) > 0; ok(opt, "recover: the keeper is there to be paid back"); say("     cash " + cash + " -> " + g.cash + ", trust " + trust.toFixed(2));
+      const all = () => C.cityTill.holds(shop, { point: "register" }).amount + C.cityTill.holds(shop, { point: "safe" }).amount, trust = rec.trust, was = all();
+      ok(!!v() && C.cityRacket.giveBack(shop) && g.cash === cash && all() - was === n && rec.trust > trust, "recover: handed back over the counter, and he is yours", "shop $" + was + " then $" + all() + ", trust " + trust.toFixed(2) + " to " + rec.trust.toFixed(2));
     }
   }
 }

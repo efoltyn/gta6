@@ -1684,6 +1684,8 @@
     ownerOf: ownerOf,
     rob: function (lot, opts) { return robCounter(lot, opts); },
     extort: function (lot) { return extortCounter(lot); },
+    offer: function (lot) { return offerProtection(lot); },
+    giveBack: function (lot) { return giveBack(lot); },
     collect: collectCounter,
     stores: function () { return CBZ.cityRacketStores(); },
     count: countFor,

@@ -29,6 +29,7 @@
    API: CBZ.cityLodgingDesk(b)       where the landlady stands (towngen.js)
         CBZ.cityLodgingMotelBed(bed) is this motel bed yours tonight
         CBZ.cityMotelRoomFree(lot)   a let room nobody has, or null
+        CBZ.cityMotelRent(lot)       take one for the night (the desk's own row)
         CBZ.cityLodgingBedMine(bed)  is this bed in the room you rented
         CBZ.cityLodgingRental()      the live rental { lot, room, until } or null
 ============================================================ */
@@ -188,6 +189,8 @@
     if (CBZ.fullMap && CBZ.fullMap.setWaypoint && r.walk) { try { CBZ.fullMap.setWaypoint(r.walk.x, r.walk.z, "Room " + r.label, { exact: true }); } catch (e) {} }
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
+
+  CBZ.cityMotelRent = function (lot) { const v = lot && lot.building && lot.building.vendor; if (v) rentMotel(v, lot); const L = live(); return !!(L && L.motel && L.lot === lot); };
 
   // the landlady's own rows (city/shops.js asks every registered file)
   let wired = false;
