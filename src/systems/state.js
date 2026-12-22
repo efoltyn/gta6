@@ -22,12 +22,17 @@
 
   let titleArtReleased = false;
   // the world that is being built behind the menu (THE WORLD IS BUILT, below)
-  const MB = { it: null, state: "off", ms: 0, pieces: 0, long: [], step: "", began: 0, built: 0, linked: 0, touched: 0, down: false };
+  const MB = { it: null, state: "off", ms: 0, pieces: 0, long: [], step: "", began: 0, built: 0, linked: 0, touched: 0, down: false, hold: false };
+  /* The loop stands still while there is half a world, and goes on standing while the whole
+     one waits for PLAY: the menu is a page with a picture on it and needs none of it, and
+     what the city calls every frame would begin its day round nobody (its first calls alone
+     are 0.7 s on the Mac). Whoever leaves the menu lets it go. */
+  function menuHold() { MB.hold = true; CBZ.loopHold = true; }
+  function menuFree() { if (MB.hold) { MB.hold = false; CBZ.loopHold = false; } }
   // what is left of it, for whoever cannot wait: PLAY, or another mode
   function* menuRest() {
     const it = MB.it; if (!it) return;
-    MB.it = null; MB.state = "taken";
-    if (!CBZ.bootMeter || !CBZ.bootMeter.active || !CBZ.bootMeter.active()) CBZ.loopHold = false;      // (behind the card it stands still: present)
+    MB.it = null; MB.state = "taken"; menuFree();          // (behind the card it stands still all the same: present)
     while (!it.next().done) yield;
   }
 
@@ -55,6 +60,7 @@
   }
 
   function setState(s) {
+    if (s !== "title") menuFree();
     if (s === "paused" && g.state !== "paused") pausedAt = performance.now();
     g.state = s;
     document.body.classList.toggle("state-playing", s === "playing");
@@ -77,7 +83,7 @@
   }
 
   const setMode = CBZ.steps(function* (id) {           // (a build that can stop: config.js)
-    if (MB.it) yield* menuRest();                      // (half a world is left to nobody)
+    if (MB.it) yield* menuRest(); else menuFree();     // (half a world is left to nobody)
     if (MB.state === "waiting") MB.state = "off";
     // Momentary hit-stop / finisher slow-mo must never survive an arrest,
     // escape, retry, or mode transition.
@@ -616,7 +622,7 @@
     // which main.js then stomps back to "title". main.js sets bootComplete
     // as the very first thing it does.
     if (!CBZ.bootComplete) return;
-    if (MB.it) yield* menuRest();
+    if (MB.it) yield* menuRest(); else menuFree();
     // Release title keyart bitmaps BEFORE buildCity/resetGame peak on mobile
     syncTitleArt(false);
     CBZ.initAudio(); yield* resetGame.steps(); setState("playing");
@@ -810,7 +816,7 @@
         again();
       };
       if (door) door.port1.onmessage = turn;
-      CBZ.loopHold = true;
+      MB.hold = false; CBZ.loopHold = true;              // (the card's now, no longer the menu's)
       turn();
     };
     requestAnimationFrame(function () {
@@ -851,29 +857,31 @@
   function menuQuiet() { return !MB.down && !document.hidden && performance.now() - MB.touched > QUIET; }
   function menuStep() {
     const b = performance.now(); let done = true;
-    try { done = MB.it.next().done; } catch (e) { MB.it = null; MB.state = "failed"; CBZ.loopHold = false; console.error("[menu build]", e); return; }
+    try { done = MB.it.next().done; } catch (e) { MB.it = null; MB.state = "failed"; menuFree(); console.error("[menu build]", e); return; }
     const d = performance.now() - b; MB.ms += d; MB.pieces++;
     if (d > 40) { MB.long.push([Math.round(d), MB.step]); MB.long.sort(function (x, y) { return y[0] - x[0]; }); if (MB.long.length > 40) MB.long.length = 40; }
-    if (done) { MB.it = null; MB.state = "built"; MB.built = Math.round(performance.now()); CBZ.loopHold = false; }
+    if (done) { MB.it = null; MB.state = "built"; MB.built = Math.round(performance.now()); }
   }
   function menuTurn() {
     if (MB.state === "building") {
       if (!MB.it) return;
-      if (!menuOn() || !menuQuiet()) { setTimeout(menuTurn, 60); return; }
-      CBZ.loopHold = true;
+      if (!menuOn() || !menuQuiet()) { if (padThere()) menuFree(); setTimeout(menuTurn, 60); return; }
+      menuHold();
       const t0 = performance.now();
       do menuStep(); while (MB.it && performance.now() - t0 < PIECE);
       setTimeout(menuTurn, 4);
       return;
     }
-    if (MB.state !== "built") return;
-    if (!menuOn()) { if (g.state === "title") setTimeout(menuTurn, 500); return; }
+    if (MB.state !== "built" && MB.state !== "ready" || g.state !== "title") return;
+    if (!menuOn()) { if (padThere() || g.mode !== "city") menuFree(); setTimeout(menuTurn, 500); return; }
+    menuHold();
+    if (MB.state === "ready") { setTimeout(menuTurn, 500); return; }
     if (!menuQuiet()) { setTimeout(menuTurn, 120); return; }
     // (what the card would make before the first step, config.js CBZ.beforePlay: here there is time)
     if (CBZ.beforePlayStep && !MB.shelf) { const b = performance.now(); if (!CBZ.beforePlayStep()) MB.shelf = true; MB.ms += performance.now() - b; setTimeout(menuTurn, 30); return; }
     const A = CBZ.city && CBZ.city.arena;
     if (CBZ.programsAhead && CBZ.programsAhead(A && A.root)) setTimeout(menuTurn, 60);
-    else { MB.state = "ready"; MB.linked = Math.round(performance.now()); }
+    else { MB.state = "ready"; MB.linked = Math.round(performance.now()); setTimeout(menuTurn, 500); }
   }
   function menuBegin() {
     if (MB.state !== "off" || !CBZ.modes) return;

@@ -751,7 +751,9 @@
     if (CBZ.freeStaticArrays) { try { CBZ.freeStaticArrays(A.root); } catch (e) { console.error("[free arrays]", e); } }
   };
   // (what the menu runs: the world, and all of the above)
-  const early = function* () { yield* CBZ.stepped(build, null); yield* settle(); const A = city.arena; if (A && A.root) { city.settled = A.root; A.root.visible = false; } };      // (not drawn under the menu)
+  const early = function* () { yield* CBZ.stepped(build, null); yield* settle(); const A = city.arena; if (!A || !A.root) return;
+    if (CBZ.cityLiftsBuild && A.lots) yield* CBZ.stepped(CBZ.cityLiftsBuild, null, [A]);       // (they stand on the settled world, as at the first step)
+    city.settled = A.root; A.root.visible = false; };                                          // (not drawn under the menu)
 
   CBZ.registerMode("city", {
     id: "city",

@@ -961,6 +961,8 @@
     CL.period[CL.idle] = 4; CL.period[CL.sit] = 4; CL.period[CL.talk] = 5.6; CL.period[CL.phone] = 4; CL.period[CL.smoke] = 5.2;
     return CL;
   }
+  // (the crowd's bodies and how they move, made once for the first who walks by: config.js CBZ.beforePlay)
+  if (CBZ.beforePlay) CBZ.beforePlay(function () { if (CBZ.game && CBZ.game.mode === "city" && CBZ.city && CBZ.city.arena) clips(); });
   // standing clips: 0 idle, 1 talk, 2 phone, 3 smoke, 4 sit
   const STAND_CLIP = ["idle", "talk", "phone", "smoke", "sit"];
   /* ..and whoever is not doing any of that stands his own way (entities/poses.js
