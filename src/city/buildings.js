@@ -10167,25 +10167,30 @@
   // (the catalog index carries across floors via the caller).
   CBZ.cityFurnishShowroomFloor = function (b, kind, door, baseY, startIdx) { return showroomFloor(b, kind, door, baseY, startIdx); };
 
-  // Parked cars on the Spire Mega-Tower's ground-floor garage deck — real
-  // drivable CBZ.cityCars vehicles parked clear of the central hangar bay &
-  // stairwell strip so you can walk up and drive any of them straight out.
+  // Parked cars on the Spire Mega-Tower's ground-floor garage deck: real
+  // drivable CBZ.cityCars vehicles beside the hangar bay, so you can walk up
+  // and drive any of them straight out. The -x side is the lift's. On the +x
+  // side the fire stair may stand (b.stairPlan, reserved before this is
+  // called): a car goes to the nearest place along the wall that is clear of
+  // the stair, its door and the other car, or it is not there.
   function deckCars(b, w, d) {
-    const PAL = [0xc0392b, 0x2e86de, 0xf1c40f, 0x27ae60, 0x8e44ad, 0xecf0f1];
-    const spots = [
-      { x: -w * 0.27, z: -d * 0.27, c: PAL[0] },
-      { x: w * 0.27, z: -d * 0.27, c: PAL[1] },
-      { x: -w * 0.27, z: d * 0.27, c: PAL[3] },
-      { x: w * 0.27, z: d * 0.27, c: PAL[4] },
-    ];
-    for (const s of spots) {
-      // skip the corner that shares the stairwell strip (-x side) so cars never
-      // block the climb to the elevator/roof.
-      if (s.x < -w * 0.18) continue;
-      const model = pickCarModel(s.c);
+    const x = w * 0.27, HW = 1.15, HL = 2.6, taken = [];      // (half a car, with room to open a door)
+    const kept = [b.stairPlan && b.stairPlan.rect, b.stairPlan && b.stairPlan.mouth].concat(b.keepRects || []);
+    const free = function (z) {
+      if (Math.abs(z) + HL > d / 2 - WT - 0.4) return false;
+      const c = { x0: x - HW, x1: x + HW, z0: z - HL, z1: z + HL };
+      for (const r of kept) if (r && rectsHit(c, r, 0.1)) return false;
+      for (const r of taken) if (rectsHit(c, r, 0.3)) return false;
+      taken.push(c);
+      return true;
+    };
+    for (const s of [{ z: -d * 0.27, c: 0x2e86de }, { z: d * 0.27, c: 0x8e44ad }]) {
+      let z = null;
+      for (let k = 0; k < 24 && z == null; k++) { const q = s.z + (k & 1 ? 1 : -1) * Math.ceil(k / 2) * 0.6 * Math.sign(-s.z); if (free(q)) z = q; }
+      if (z == null) continue;
       queueIndoorCar(b, {
-        kind: "deck", model: model, color: s.c,
-        lx: s.x, ly: 0.18, lz: s.z, ang: 0, floorY: 0,
+        kind: "deck", model: pickCarModel(s.c), color: s.c,
+        lx: x, ly: 0.18, lz: z, ang: 0, floorY: 0,
       });
     }
     if (CBZ.citySpawnIndoorCars && CBZ.city && CBZ.city.arena) {

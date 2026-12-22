@@ -662,7 +662,7 @@
       box(grp, ex, D + 0.08, (z0 + z1) / 2 + 0.05, 0.28, 0.16, DEP - 0.1, STONE_D);
       box(grp, ex, D + RAIL_H - 0.05, (z0 + z1) / 2 + 0.05, 0.34, 0.1, DEP - 0.1, STONE_L);
     }
-    for (const px of [x0 + 0.17, cx - 1.6, cx + 1.6, x1 - 0.17]) box(grp, px, D + RAIL_H / 2, z1 - 0.14, 0.34, RAIL_H, 0.34, STONE);
+    for (const px of [x0 + 0.17, cx - 1.6, cx + 1.6, x1 - 0.17]) box(grp, px, D + RAIL_H / 2 + 0.025, z1 - 0.14, 0.34, RAIL_H + 0.05, 0.34, STONE);   // (a pier stands a little over the rail: level with it, the two tops were one plane)
     for (const sx of [-1, 1]) box(grp, sx < 0 ? x0 + 0.17 : x1 - 0.17, D + RAIL_H / 2, z0 + 0.2, 0.34, RAIL_H, 0.34, STONE);
     const balPts = [];
     for (let x = x0 + 0.45; x < x1 - 0.3; x += 0.3) {
