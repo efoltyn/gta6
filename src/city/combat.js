@@ -551,7 +551,8 @@
         // provoke / alarm so the world reacts to a non-lethal beating
         if (t.gang && CBZ.cityGangProvoke) CBZ.cityGangProvoke(t.gang, 0.4);
         CBZ.cityCrime && CBZ.cityCrime(heavy ? 60 : 40, { x: t.pos.x, z: t.pos.z, type: "assault" });
-        if (CBZ.cityPostEvent) CBZ.cityPostEvent({ type: "fight", pos: t.pos, radius: 10, intensity: 0.6 });
+        // (a bat or a blade frightens the pavement. Bare fists draw it: brain_city.js watch)
+        if (CBZ.cityPostEvent && feel.name !== "fists") CBZ.cityPostEvent({ type: "fight", pos: t.pos, radius: 10, intensity: 0.6 });
         // HE ANSWERS IT (peds.js cityStruck, the same answer an NPC's fist gets):
         // alarmed and afraid, his set rallies, the outclassed fold, the bold
         // swing back, the rest go to the brain (flee / cower / report).

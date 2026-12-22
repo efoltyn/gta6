@@ -960,6 +960,11 @@
       // a witness who only HEARD it knows where, not who
       const w = witnessRec(b);
       if (w.reportAt != null && !w.reported && w.severity > sev) continue;   // keeps the WORST thing they saw
+      // THE NEXT BLOW OF THE SAME FIGHT IS THE SAME CRIME. Every blow asked every
+      // witness again what he does about it, and the die ran out for all of them:
+      // by the tenth a man who had stood and watched had run, filmed and phoned.
+      if (w.kind === kind && w.response && !w.cancelled && (w.saw || !saw) && (!saw || w.perp === perp) && t - (w.last || w.t) < 10 && t >= w.t && a !== opts.victim) { w.last = t; continue; }
+      w.last = t;
       w.kind = kind; w.x = x; w.z = z; w.perp = saw ? perp : null; w.severity = sev; w.t = t;
       w.saw = saw; w.cancelled = false; w.reported = false; w.game = opts.game || null; w.opts = snap;
       w.response = a === opts.victim ? (b.personality.courage > 0.6 ? "intervene" : "flee") : pickWitness(b, sev, d, perp);
@@ -998,7 +1003,7 @@
     return n;
   }
   function witnessRec(b) {
-    return b.witness || (b.witness = { kind: null, x: 0, z: 0, perp: null, severity: 0, t: 0, response: null, reportAt: null,
+    return b.witness || (b.witness = { kind: null, x: 0, z: 0, perp: null, severity: 0, t: 0, response: null, reportAt: null, last: 0,
       saw: false, cancelled: false, reported: false, game: null, opts: null, toAuth: null });
   }
   const BIAS = Object.create(null);

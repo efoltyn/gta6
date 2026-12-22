@@ -243,7 +243,7 @@
         // keep the gawker turned toward what they're watching while the hold lasts
         if (p._gawkT > 0 && p.group && p._gawkX !== undefined) {
           const dx = p._gawkX - p.pos.x, dz = p._gawkZ - p.pos.z;
-          if (dx * dx + dz * dz > 0.25) p.group.rotation.y = Math.atan2(dx, dz);
+          if (dx * dx + dz * dz > 0.25) turnTo(p, Math.atan2(dx, dz));
         }
       }
     }
@@ -335,6 +335,8 @@
     p._panicSrcX = ex; p._panicSrcZ = ez;
   }
 
+  // round on his feet, as fast as a body turns (it was one frame, any angle)
+  function turnTo(p, yaw) { if (CBZ.cityPedFaceYaw) CBZ.cityPedFaceYaw(p, yaw, 0.4); else p.group.rotation.y = yaw; }
   // a subject with standing panic decides: flee, gawk, or just stew.
   function resolve(p, dt) {
     // already committed to a flee/fight? let that play out — don't re-trigger.
@@ -361,7 +363,7 @@
         // face it now; the phase-1 tick keeps them turned for the hold
         if (p.group) {
           const dx = sx - p.pos.x, dz = sz - p.pos.z;
-          if (dx * dx + dz * dz > 0.25) p.group.rotation.y = Math.atan2(dx, dz);
+          if (dx * dx + dz * dz > 0.25) turnTo(p, Math.atan2(dx, dz));
         }
         // a brief flinch read (reactions.js consumes poseCower) sells the startle
         p.poseCower = Math.max(p.poseCower || 0, 0.4);
