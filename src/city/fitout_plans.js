@@ -971,6 +971,7 @@
     if (TENANTS_LIVE.indexOf(ped) < 0) TENANTS_LIVE.push(ped);
   }
   function inFlat(h, p) {
+    if (h.inside) return h.inside(p);                          // (a room of an inn: its own shape)
     if (h.yaw) { const c = Math.cos(h.yaw), s = Math.sin(h.yaw), dx = p.x - h.cx, dz = p.z - h.cz; p = { x: h.cx + dx * c - dz * s, y: p.y, z: h.cz + dx * s + dz * c }; }      // (a house on a crooked street)
     return p.x > h.x0 - 0.1 && p.x < h.x1 + 0.1 && p.z > h.z0 - 0.1 && p.z < h.z1 + 0.1 &&
       p.y > h.y - 0.8 && p.y < h.y + (h.tall || 2.4);
@@ -1004,6 +1005,8 @@
   };
   const HOUSE_LINES = Object.assign({}, HOME_LINES, { demand: ["Who the hell are you?", "Hey! This is my house!", "What are you doing in here?"], warn: ["Get out of my house.", "Out. Now. I'm calling the cops."] });
   const HOUSE_ARMED = Object.assign({}, ARMED_LINES, { showGun: ["Get out or I'll shoot!", "I've got a gun! Get out!", "Back out the door. Now.", "Wrong house. Get out."] });
+  // a guest in an inn: it is not his house, and he has it for the night
+  const ROOM_LINES = Object.assign({}, HOME_LINES, { demand: ["Who's that? This is my room!", "You've got the wrong room.", "What are you doing in here?"], warn: ["Get out of my room.", "Out. Or I'll wake the whole house."], act: ["Out!"], standoff: ["Put it down!", "It's a rented room! I've got nothing!"], gaveup: ["Somebody call the police!"] });
   function stir(ped, h) {
     const P = CBZ.player, L = CBZ.cityLadder;
     if (!L || !L.begin) return false;
@@ -1021,7 +1024,7 @@
         start: armed || again ? "show" : undefined,
         act: armed ? "shoot" : undefined,
         patience: armed ? [2.5, 2.5, again ? 2.0 : 4.5] : [2.2, 2.6, 2.4],
-        lines: h.house ? (armed ? HOUSE_ARMED : HOUSE_LINES) : armed ? ARMED_LINES : HOME_LINES,
+        lines: h.room ? ROOM_LINES : h.house ? (armed ? HOUSE_ARMED : HOUSE_LINES) : armed ? ARMED_LINES : HOME_LINES,
         onEnd: function (p, r) {
           h.quietT = (CBZ.now || 0) / 1000 + 5;      // said his piece: not again from the hallway at once
           if (!p || p.dead) return;

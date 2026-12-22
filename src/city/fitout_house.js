@@ -1054,6 +1054,7 @@
       lightAt(r, (r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2, { kind: "dome", r: 4.2, i: 0.6 });
     };
     const R_guest = function (r, idx) {
+      let inBed = null; r._bedRec = null;                     // (the floor may have stood here before, with another bed)
       const O = sideOf(r), L = 2.05, len = r.d1 - r.d0, zone = r.t1 - r.t0;
       // the entry's mouth into the bedroom stays clear
       if (r.alc) r._keep.push({ d0: r.alc.d0 + (r.ens === "a" ? 0.45 : 0), d1: r.alc.d1 - (r.ens === "z" ? 0.45 : 0), t0: O.sd > 0 ? r.t0 : r.t1 - 0.8, t1: O.sd > 0 ? r.t0 + 0.8 : r.t1 });
@@ -1072,7 +1073,8 @@
       if (P) {
         const bd = bedAt(r, head, P, L, wide, ns, idx, pick(FP.LINEN, 30 + idx));
         art(r, head, P.a, fy + 1.55, Math.min(1.1, wide), 0.6, FP.ART[(H(salt + idx, 9, 0xA27) * FP.ART.length) | 0]);
-        if (r._bedRec && !owned && H(salt, 40 + idx, 0x9E4) < 0.35) B.person({ x: bd.x, z: bd.z, face: bd.yaw, bed: r._bedRec, when: HH ? isAbed : "night", opts: { resident: true }, after: after });
+        if (plan.use === "inn" && plan.lot) inBed = bd;
+        else if (r._bedRec && !owned && H(salt, 40 + idx, 0x9E4) < 0.35) B.person({ x: bd.x, z: bd.z, face: bd.yaw, bed: r._bedRec, when: HH ? isAbed : "night", opts: { resident: true }, after: after });
         // the TV on a dresser across from the foot of the bed
         const tv = put(r, OPP[head], P.a, 1.1, 0.42, 0.4) || put(r, O.outer, null, 1.1, 0.42, 0.5);
         if (tv) FP.drawTV(B, tv.x, tv.z, tv.yaw, 1.1);
@@ -1094,6 +1096,52 @@
       // a luggage rack by the wardrobe, a lamp in the entry
       if (r.alc) { const a = r.alc, p = F.P((a.d0 + a.d1) / 2, (a.t0 + a.t1) / 2); B.light(p.x, p.z, { kind: "can", r: 2.6, i: 0.45, rect: loc(a) }); }
       lightAt(r, (r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2, { kind: plan.tier === "poor" ? "bulb" : "dome", r: 4.2, i: 0.55 });
+      if (inBed && !owned) lodge(r, idx, inBed);
+    };
+    /* WHO HAS THIS ROOM TONIGHT. One room of an inn is somebody's with a reason
+       (city/motelnight.js, the neighbour of a motel's cheap room); in about one of
+       three of the others a guest is asleep. The landlady's spare room is nobody's.
+       At night a room with somebody in it is bolted: knock, or kick it in and he
+       has something to say about it (city/fitout_plans.js, a tenant's ladder). */
+    const lodge = function (r, idx, bd) {
+      const MN = CBZ.cityMotelNight, lot = plan.lot, O = sideOf(r), sd = O.sd;
+      if (CBZ.cityLodgingLets && CBZ.cityLodgingLets(plan) === r) return;
+      const dr = (r.alcDoors || r.doors).filter(function (q) { return q.wall === O.spine && q.leaf; })[0]; if (!dr) return;
+      const cy = Math.cos(fy0), sy = Math.sin(fy0), W = function (d, t) { const p = F.P(d, t); return { x: B.ox + p.x * cy + p.z * sy, z: B.oz - p.x * sy + p.z * cy }; };
+      const ts = r.alc ? (sd > 0 ? r.alc.t0 : r.alc.t1) : sd > 0 ? r.t0 : r.t1, nl = dirL(0, -sd), nx = nl.x * cy + nl.z * sy, nz = -nl.x * sy + nl.z * cy;
+      const c = W((r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2), dp = W(dr.a, ts), rm = function (d, t) { const p = W(d, t), dx = p.x - c.x, dz = p.z - c.z; return [dx * nz - dz * nx, dx * nx + dz * nz]; };
+      const door = (plan.doors || []).filter(function (q) { return q.label === "room " + r.n && Math.hypot(q.x - dp.x, q.z - dp.z) < 0.8; })[0] || null;
+      const rec = { label: String(r.n), x: c.x, z: c.z, gy: y0, nx: nx, nz: nz, door: door, walk: W(dr.a, ts - sd * 0.75), site: lot, inn: true, sill: rm(dr.a, ts + sd * 0.65), via: r.alc ? rm(dr.a, (sd > 0 ? r.t0 : r.t1) + sd * 0.3) : null,
+        bag: rm(bd.c.d, bd.c.t), bagY: 0.66 };
+      rec.inside = function (q) {
+        if (Math.abs((q.y || 0) - y0) > 1.8) return false; const dx = q.x - B.ox, dz = q.z - B.oz, lx = dx * cy - dz * sy, lz = dx * sy + dz * cy, o = F.P(0, 0), ux = F.P(1, 0), ut = F.P(0, 1);
+        const d = (lx - o.x) * (ux.x - o.x) + (lz - o.z) * (ux.z - o.z), t = (lx - o.x) * (ut.x - o.x) + (lz - o.z) * (ut.z - o.z), a = r.alc;
+        return (d > r.d0 && d < r.d1 && t > r.t0 && t < r.t1) || !!(a && d > a.d0 && d < a.d1 && t > a.t0 && t < a.t1);
+      };
+      // clear floor to stand on, and to walk between: the far end first, then one within a few steps of it, then another
+      const ok = function (d, t, m) { return free(r, { d0: d - m, d1: d + m, t0: t - m, t1: t + m }); }, clear = function (a, b) { const n = Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) / 0.15); for (let i = 1; i < n; i++) if (!ok(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, 0.2)) return false; return true; };
+      const mouth = [dr.a, (sd > 0 ? r.t0 : r.t1) + sd * 0.3], cand = []; for (let d = r.d0 + 0.3; d <= r.d1 - 0.3; d += 0.2) for (let t = r.t0 + 0.3; t <= r.t1 - 0.3; t += 0.2) if (ok(d, t, 0.25)) cand.push([d, t]);
+      const far = function (a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+      const reach = cand.filter(function (q) { return clear(mouth, q); }); if (!reach.length) reach.push(mouth);
+      const p0 = reach.reduce(function (a, b) { return far(b, mouth) > far(a, mouth) ? b : a; }), p1 = reach.reduce(function (a, b) { return Math.abs(far(b, p0) - 1.3) < Math.abs(far(a, p0) - 1.3) && clear(b, p0) ? b : a; }, mouth), p2 = reach.reduce(function (a, b) { return far(b, p0) + far(b, p1) > far(a, p0) + far(a, p1) && clear(b, p1) && clear(b, p0) ? b : a; }, p1);
+      const s0 = rm(p0[0], p0[1]), s1 = rm(p1[0], p1[1]), s2 = rm(p2[0], p2[1]); rec.spots = { couple: [[s0, s1], [s2, s1], [s0, s1]], bag: [[s0], [s1], [s2]], hiding: [[s0], [s1], [s0]] }; rec._pts = [mouth, p0, p1, p2];
+
+      let I = MN ? MN.place(lot) : null;
+      if (MN && (!I || I.plan !== plan)) I = MN.place(lot, { plan: plan, inn: true, any: true, lets: [], rooms: {}, labels: null, get next() {
+        if (!this.labels) { const spare = CBZ.cityLodgingLets ? CBZ.cityLodgingLets(plan) : null; this.labels = []; for (const f of plan.floors) for (const q of f.rooms) if (q.type === "guest" && q !== spare) this.labels.push(String(q.n)); }
+        const q = this.rooms[MN.pick(lot, this.labels)]; return q && q.alive() ? q : null; } });
+      const bedRec = r._bedRec; rec.alive = function () { return !CBZ.propBeds || CBZ.propBeds.indexOf(bedRec) >= 0; };
+      if (I) I.rooms[rec.label] = rec;
+      const his = function () { return !!I && I.next === rec; }, dark = function () { return (CBZ.nightAmount == null ? 0 : CBZ.nightAmount) > 0.45; };
+      let man = null;
+      if (bedRec && H(salt, 40 + idx, 0x9E4) < 0.35) {
+        const home = { room: true, id: door ? door.id : "", door: door, warned: false, x0: 0, x1: 0, z0: 0, z1: 0, y: y0, dx: dp.x, dz: dp.z, inX: -nx, inZ: -nz, inside: rec.inside };
+        B.person({ x: bd.x, z: bd.z, face: bd.yaw, bed: bedRec, when: function () { return dark() && !his(); }, opts: { resident: true, job: "guest" }, after: function (ped) { man = ped; if (FP.tenantIn) FP.tenantIn(ped, home); } });
+      }
+      if (door) {
+        door.motelRoom = rec; door.noForce = false; door.lodger = function () { return man && !man.dead && man._propBed && dark() && !his() ? man : null; };
+        door.free = function (d) { return !!d.forced || !(MN && MN.someone(d)); };
+      }
     };
     // A SHOWER ROOM: a shower in the far corner away from the door's leaf,
     // the WC beside it (or on the leaf's wall past the leaf), a basin by the door
