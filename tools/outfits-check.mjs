@@ -83,6 +83,21 @@ const parts = (ch) => { let n = 0; ch.group.traverse((o) => { if (o.isMesh && sh
   console.log("  crews: " + shapes.size + " silhouettes, " + atlases.size + " painted atlases");
 }
 
+// ---- the militants -----------------------------------------------------------------
+{
+  const recs = new Map(), lum = (h) => 0.3 * (h >> 16 & 255) + 0.59 * (h >> 8 & 255) + 0.11 * (h & 255);
+  for (let s = 1; s < 500; s++) for (const spec of [{ archetype: "militant" }, { job: "militant" }, { job: "insurgent" }]) { const r = CBZ.cityOutfitFor(Object.assign({ seed: s, sex: "m", band: "adult", age: 30 }, spec)); if (!r || r.id !== "militant") { say(false, "a militant is dressed as one", JSON.stringify(spec) + " -> " + (r && r.id)); break; } recs.set(r, 1); }
+  say(recs.size === 8, "eight of them", String(recs.size));
+  const lead = CBZ.cityOutfitFor({ seed: 9, sex: "m", band: "adult", age: 60, archetype: "militant", job: "militant commander" }); say(lead && !recs.has(lead) && lead.hat === "beret", "and the man they listen to");
+  for (const r of [...recs.keys(), lead]) {
+    const ch = body("m:average"), n0 = parts(ch); dress(ch, r); say(ch._clothesKey && ch._clothesKey.startsWith("militant|"), "painted", ch._clothesKey); say(ch._wornKit && ch._wornKit.userData.kind === r.worn, r.worn + " is on him"); say(parts(ch) - n0 <= 7, r.worn + "/" + r.hat + ": parts", n0 + " -> " + parts(ch));
+    say(!r.cop && !r.gang && !r.nation && typeof r.kit !== "string", "nobody's army");
+  }
+  // seen in headlights: something pale on every one of the men (the kit's own cloth and brass counts)
+  for (const r of recs.keys()) { const g = CBZ.wornKit.geometry(body("m:average"), r.worn), c = g.attributes.color; let pale = Math.max(lum(r.colors.torso), lum(r.capColor), lum(r.colors.legs)), k = 0; for (let i = 0; i < c.count; i++) if (0.3 * c.getX(i) + 0.59 * c.getY(i) + 0.11 * c.getZ(i) > 0.5) k++; say(pale > 100 || k > 60, r.worn + "/" + r.hat + " takes the light", pale.toFixed(0) + ", " + k); }
+  for (const band of ["child", "preteen", "teen"]) for (let s = 1; s < 40; s++) { const r = CBZ.cityOutfitFor({ seed: s, band, age: 13, archetype: "militant", job: "militant" }); if (r && (r.id === "militant" || r.worn)) { say(false, "no child is a militant", band); break; } }
+}
+
 // ---- the cloth, on every body, and how many shapes that is ----------------------
 {
   const PH = ["m:average", "m:slim", "m:athletic", "m:muscular", "m:heavy", "f:average", "f:slim", "f:athletic", "f:curvy", "f:heavy"], AGES = [28, 55, 75];

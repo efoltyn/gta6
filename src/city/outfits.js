@@ -330,7 +330,7 @@
     // Blue Reapers: blue from the neck to the shoes, the hood up, no face
     reapers: [{ cut: "track", torso: "$c", accent: WHITE, legs: "$c", shoes: 0xf0eee8, hat: "hood:mask", hatHex: "$c", hatAcc: BLACK }, { cut: "track", torso: "$c", accent: WHITE, legs: "$c", shoes: 0xf0eee8, hat: "ballcap:back", hatHex: "$c" }],
     // Corona Dorada: a gold silk shirt, open, tails out, white trousers
-    kings: [{ cut: "silk", torso: "$c", collar: WHITE, accent: BLACK, legs: 0xe4dfd2, shoes: BLACK, foot: "loafer", worn: "tails", rag: false, shades: 1 }, { cut: "silk", torso: BLACK, collar: WHITE, accent: "$c", legs: BLACK, shoes: BLACK, foot: "loafer", worn: "tails", wornHex: BLACK, hat: "trilby", hatHex: 0xe4dfd2, hatAcc: BLACK }],
+    kings: [{ cut: "silk", torso: "$c", collar: WHITE, accent: BLACK, legs: 0xe4dfd2, shoes: BLACK, foot: "loafer", worn: "tails", shades: 1 }, { cut: "silk", torso: BLACK, collar: WHITE, accent: "$c", legs: BLACK, shoes: BLACK, foot: "loafer", worn: "tails", wornHex: BLACK, hat: "trilby", hatHex: 0xe4dfd2, hatAcc: BLACK }],
     // Greenstone Boys: big green padding, a black hood under it
     stones: [{ cut: "puffer", torso: "$c", legs: 0x4a4d50, shoes: BLACK, foot: "work", worn: "gilet", hat: "beanie", hatHex: BLACK }, { cut: "hoodie", up: 1, torso: BLACK, legs: 0x4a4d50, shoes: BLACK, foot: "work", worn: "gilet", hat: "hood", hatHex: BLACK }],
     // Ashgrove Disciples: long charcoal coats, black to the chin
@@ -346,17 +346,17 @@
     // Arenal Cartel: tan suede, a stockman's hat, a plate of a buckle
     cartel: [{ cut: "western", torso: "$c", collar: WHITE, legs: 0x3d5572, shoes: 0x4a2f1c, foot: "work", worn: "buckle", hat: "cowboy", hatHex: 0xd9c49a, hatAcc: 0x4a2f1c }, { cut: "western", torso: 0x5b3c25, collar: 0xd8b04c, legs: BLACK, shoes: 0x2a1a10, foot: "work", worn: "buckle", hat: "cowboy", hatHex: 0x2a1c14, hatAcc: 0xd8b04c }],
     // Carrozza Family: chalk stripe, a wine shirt, a good hat
-    cosa: [{ cut: "suit", torso: 0x2b2c33, collar: "$c", accent: 0x101014, legs: 0x2b2c33, shoes: BLACK, foot: "oxford", hat: "fedora", hatHex: 0x24252b, hatAcc: "$c" }, { cut: "suit", torso: 0x2b2c33, collar: 0xe6e2d8, accent: "$c", legs: 0x2b2c33, shoes: BLACK, foot: "oxford", worn: "longcoat", wornHex: 0x2b2c33, rag: false }],
+    cosa: [{ cut: "suit", torso: 0x2b2c33, collar: "$c", accent: 0x101014, legs: 0x2b2c33, shoes: BLACK, foot: "oxford", hat: "fedora", hatHex: 0x24252b, hatAcc: "$c" }, { cut: "suit", torso: 0x2b2c33, collar: 0xe6e2d8, accent: "$c", legs: 0x2b2c33, shoes: BLACK, foot: "oxford", worn: "longcoat", wornHex: 0x2b2c33 }],
     // Iron Saints MC: a leather with no sleeves, the wheel on its back
-    angels: [{ cut: "tee", torso: BLACK, accent: 0x2a2b30, legs: 0x2f3b4c, shoes: 0x1a1512, foot: "combat", worn: "cut", hat: "bandana", hatHex: BLACK, groom: { hair: "long", beard: "full" } }, { cut: "tee", torso: 0x6b6f75, accent: "$a", legs: 0x2f3b4c, shoes: 0x1a1512, foot: "combat", worn: "cut", rag: false, shades: 1, groom: { hair: "long", beard: "matted" } }],
+    angels: [{ cut: "tee", torso: BLACK, accent: 0x2a2b30, legs: 0x2f3b4c, shoes: 0x1a1512, foot: "combat", worn: "cut", hat: "bandana", hatHex: BLACK, groom: { hair: "long", beard: "full" } }, { cut: "tee", torso: 0x6b6f75, accent: "$a", legs: 0x2f3b4c, shoes: 0x1a1512, foot: "combat", worn: "cut", shades: 1, groom: { hair: "long", beard: "matted" } }],
     // Ironwood Brotherhood: bone shirts to the neck, braces, shaved heads
-    brand: [{ cut: "braces", torso: "$c", accent: 0x2a2622, legs: 0x2b2c2f, shoes: 0x1a1512, foot: "combat", rag: false, groom: { hair: "buzz" } }, { cut: "work", torso: 0x2e2b27, collar: "$c", accent: "$c", legs: 0x2b2c2f, shoes: 0x1a1512, foot: "combat", rag: false, groom: { hair: "buzz" } }],
+    brand: [{ cut: "braces", torso: "$c", accent: 0x2a2622, legs: 0x2b2c2f, shoes: 0x1a1512, foot: "combat", groom: { hair: "buzz" } }, { cut: "work", torso: 0x2e2b27, collar: "$c", accent: "$c", legs: 0x2b2c2f, shoes: 0x1a1512, foot: "combat", groom: { hair: "buzz" } }],
     // (a crew nobody has drawn yet, yours among them: a hoodie and a gilet in its colour)
     _: [{ cut: "hoodie", torso: "$c", legs: 0x23262c, shoes: 0xe9e7e0, hat: "bandana" }, { cut: "hoodie", torso: 0x2a2c31, legs: 0x23262c, shoes: 0x191b20, worn: "gilet", hat: "ballcap", hatHex: "$c" }],
   };
   // a boss: the crew's colour in a long coat with fur to the shoulders (a biker
   // and a brawler dress like their men; only the men know which is which)
-  const CREW_BOSS = { cut: "coat", torso: "$c", collar: BLACK, legs: BLACK, shoes: BLACK, foot: "oxford", worn: "furcoat", rag: false, shades: 1 };
+  const CREW_BOSS = { cut: "coat", torso: "$c", collar: BLACK, legs: BLACK, shoes: BLACK, foot: "oxford", worn: "furcoat", shades: 1 };
   const NO_COAT = { angels: 1, vipers: 1, brand: 1 };
   const _crew = Object.create(null);
   function crewRecord(d, v, boss, fem) {
@@ -366,7 +366,9 @@
     const hex = (h, or) => (h === "$c" ? cc : h === "$a" ? ca : h != null ? h : or), torso = hex(R.torso, cc);
     return (_crew[key] = {
       id: "gang:" + d.id, name: (d.name || d.id) + " Colors", tier: "gang", who: d.name || d.id, price: 0, drip: R === CREW_BOSS ? 9 : 2, gang: d.id, flag: cc,
-      cap: !!R.hat, hat: R.hat, capColor: hex(R.hatHex, cc), capAccent: hex(R.hatAcc), rag: R.rag, footwear: R.foot || "sneaker",
+      // (a plain rag is the crew's own rag, clothes.js cityAttachBandana, in this
+      // colour; under any other hat there is none, not a second one nobody sees)
+      cap: !!R.hat && R.hat !== "bandana", hat: R.hat !== "bandana" ? R.hat : undefined, capColor: hex(R.hatHex, cc), capAccent: hex(R.hatAcc), rag: R.hat === "bandana" ? hex(R.hatHex, cc) : false, footwear: R.foot || "sneaker",
       worn: R.worn, wornHex: R.worn ? hex(R.wornHex, cc) : undefined, kit: R.shades ? { shades: true } : undefined, groom: fem ? undefined : R.groom,
       colors: { cut: R.cut, up: R.up, torso, arms: torso, collar: hex(R.collar, ca), legs: hex(R.legs, 0x23262c), accent: hex(R.accent, ca), shoes: hex(R.shoes, 0x191b20), gloves: R.gloves },
     });
@@ -880,7 +882,7 @@
     // accent). clothes.js owns the mesh; any non-gang fit clears a stale bandana
     // so a corpse-swap / re-dress can't leave one on the wrong body.
     if (CBZ.cityAttachBandana) {
-      if (rec && rec.gang && rec.rag !== false) CBZ.cityAttachBandana(ch, rec.flag != null ? rec.flag : c.torso != null ? c.torso : 0xb079ea);
+      if (rec && rec.gang && rec.rag !== false) CBZ.cityAttachBandana(ch, typeof rec.rag === "number" ? rec.rag : c.torso != null ? c.torso : 0xb079ea);
       else if (ch._bandana) CBZ.cityAttachBandana(ch, null);
     }
     // the protective detail's sunglasses + earpiece; any other fit strips them
@@ -2031,7 +2033,7 @@
     hunter: 1, ranger: 1, hiker: 1, farmer: 1, fisherman: 1, mariner: 1, lifeguard: 1,
     ski: 1, ski_patrol: 1, groundcrew: 1, cabincrew: 1, bartender: 1, driver: 1,
     housekeeping: 1, athletic: 1, pitcrew: 1, marshal: 1, racer: 1,
-    leather: 1, tactical: 1, designer: 1, suit: 1, tuxedo: 1, homeless: 1,
+    leather: 1, tactical: 1, designer: 1, suit: 1, tuxedo: 1, homeless: 1, militant: 1,
   };
   function minorBanned(rec) {
     if (!rec) return false;                      // null = plain civvies, always fine
@@ -2352,6 +2354,7 @@
     const jf = jobFit(spec.job);
     const a = spec.archetype || "";
     const seed = Math.abs((spec.seed | 0) || 0);
+    if (a === "militant" || /\bmilitant\b|\binsurgent\b|\bguerrilla\b|\bterrorist\b/i.test(spec.job || "")) return militantFit(spec, seed);
     if (jf) {
       // An affluent whale with a white-collar job (executive/banker/lawyer/accountant)
       // still dresses upscale (evening gown or colored/DB tailored suit) so spawn and
@@ -2438,6 +2441,40 @@
       .filter(function (r) { return !!r; });
     if (!pool.length) return null;
     return pool[seed % pool.length];
+  }
+
+  /* ---- THE MEN OUT OF THE DESERT ---------------------------------------------------
+     Owner: "make all outfits of all roles ... terrorists etc etc". A militant is
+     told from a soldier by what does not match: a camouflage shirt over work
+     trousers, a long pale shirt under a black rig, a carrier with somebody else's
+     fit; a face you cannot see. No nation's flag, no faith's sign, no writing:
+     they are nobody's in particular. They are met from a car, far off or in its
+     headlights, so each has one pale thing that takes the light (the head cloth,
+     the long shirt, brass) next to something black. Asked for with
+     { archetype: "militant" } (or a job that says so); the man they listen to
+     with job "militant commander". */
+  const SAND = 0xd9caa0, BONE = 0xcfc3a4, SOOT = 0x1b1b1c;
+  const MILITANTS = [
+    { cut: "shirt", torso: 0xb9ab86, collar: 0x4c4a38, legs: 0x9d9071, worn: "rigshirt", hat: "shemagh:veil", hatHex: 0x4a4236, foot: "slipon" },
+    { cut: "camo", torso: 0x84764f, legs: 0x3b3e35, worn: "rig", hat: "balaclava", hatHex: SOOT, foot: "combat", gloves: 0x24231f },
+    { cut: "field", torso: 0x565a3e, collar: SOOT, legs: 0x9a8a62, legsCamo: 1, worn: "belts", hat: "shemagh:veil", hatHex: SAND, foot: "work" },
+    { cut: "tee", torso: 0x7c3f33, legs: 0x6d6a4a, legsCamo: 1, worn: "rig", hat: "bandana:mask", hatHex: SOOT, hatAcc: SOOT, foot: "work" },
+    { cut: "field", torso: 0x26272a, collar: 0x5a5448, legs: 0x2b2c24, worn: "carrier", hat: "balaclava", hatHex: 0xb7a67c, foot: "combat", gloves: 0x24231f },
+    { cut: "shirt", torso: 0x4f5648, collar: SOOT, legs: 0x4a4334, worn: "cloak", hat: "shemagh", hatHex: BONE, foot: "combat", beard: 1 },
+    { cut: "camo", torso: 0x6a6c4a, legs: 0x8c7a56, worn: "belts", hat: "headband", hatHex: SOOT, foot: "work", beard: 1, hair: "long" },
+    { cut: "field", torso: 0x8b7a55, collar: 0xb9b19a, legs: 0x3f4248, worn: "carrier", hat: "shemagh:veil", hatHex: 0x8c3b2c, foot: "sneaker" },
+  ];
+  // the man they listen to: a beret, a long coat, dark glasses, a grey beard
+  const COMMANDER = { cut: "field", torso: 0x4a4c38, collar: SOOT, legs: 0x4a4c38, worn: "longcoat", wornHex: 0x4a4c38, hat: "beret", hatHex: 0x5a1f1f, foot: "combat", shades: 1, beard: 1, beardHex: 0x8d877b, gloves: 0x1c1b19 };
+  const _mil = Object.create(null);
+  function militantFit(spec, seed) {
+    const lead = /commander|leader|emir/i.test(spec.job || ""), i = h32(seed, 223) % MILITANTS.length, R = lead ? COMMANDER : MILITANTS[i], man = !isFem(spec), key = (lead ? "c" : i) + (man ? "m" : "f");
+    return _mil[key] || (_mil[key] = {
+      id: "militant", name: lead ? "Field Commander's Coat" : "Desert Irregulars", tier: "law", who: "the men out of the desert", price: 0, drip: 0, footwear: R.foot, worn: R.worn, wornHex: R.wornHex,
+      cap: true, hat: R.hat, capColor: R.hatHex, capAccent: R.hatAcc, kit: R.shades ? { shades: true } : undefined,
+      colors: { cut: R.cut, torso: R.torso, arms: R.torso, collar: R.collar != null ? R.collar : tone(R.torso, -0.3), legs: R.legs, legsCamo: R.legsCamo, shoes: 0x3a2c1f, gloves: R.gloves },
+      groom: man && R.beard ? { beard: "full", beardHex: R.beardHex, hair: R.hair } : undefined,
+    });
   }
 
   /* ---- SLEEPING ROUGH ----------------------------------------------------------

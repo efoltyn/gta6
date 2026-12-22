@@ -1586,10 +1586,12 @@
       const vv = j / (rows - 1), row = [];
       for (let k = 0; k < n; k++) {
         const i = (i0 + k) % seg, a = i / seg * TAU, top = G[0][i];
-        const yb = lerp(0.08, -0.02, Math.max(0, -Math.cos(a)));
+        // (a square of cloth folded corner to corner: it hangs in a point behind,
+        // in folds; cut straight across it was a board)
+        const bk = Math.max(0, -Math.cos(a)), yb = lerp(0.075, -0.150, bk * bk) + 0.012 * Math.sin(5 * a);
         const y = lerp(top[1] + 0.01, yb, vv);
         const r0 = Math.hypot(top[0], top[2]) + 0.004;
-        let r = lerp(r0, r0 + 0.03 + 0.025 * Math.max(0, -Math.cos(a)), vv) + (lod ? 0 : 0.01 * Math.sin(9 * a) * vv * vv);
+        let r = lerp(r0, r0 + 0.03 + 0.025 * Math.max(0, -Math.cos(a)), vv) + (lod ? 0 : 0.016 * Math.sin(9 * a) * vv);
         r = Math.max(r, Hc.ring(a, y) + 0.016);
         row.push([Math.sin(a) * r, y, Math.cos(a) * r]);
       }
@@ -1609,15 +1611,20 @@
     if (v === "veil") {
       const Hf = Head(form, { nose: true, neck: true }), cols = Q(lod, 17, 9), vr = Q(lod, 6, 3), F = [];
       for (let j = 0; j < vr; j++) {
-        const y = lerp(0.275, -0.01, j / (vr - 1)), row = [];
+        const row = [];
         for (let i = 0; i < cols; i++) {
-          const a = (i / (cols - 1) * 2 - 1) * 1.3;
-          const r = Math.max(Hf.ring(a, y), 0.12) + 0.02 + 0.012 * (j / (vr - 1));
+          // (over the bridge of the nose, down past the chin, up to where it is tucked in at the side)
+          const u = i / (cols - 1) * 2 - 1, a = u * 1.45, t = j / (vr - 1), y = lerp(0.275 - 0.03 * u * u, -0.075 + 0.16 * u * u, t);
+          const r = Math.max(Hf.ring(a, y), 0.17) + 0.02 + 0.014 * t + (lod ? 0 : 0.006 * Math.sin(8 * u + 5 * t));
           row.push([Math.sin(a) * r, y, Math.cos(a) * r]);
         }
         F.push(row);
       }
-      slab(P, F, false, 0.007, (i, j, p) => [p[0], 0, p[2]], { top: "under", bottom: "under", edge: "under" });
+      slab(P, F, false, 0.007, (i, j, p) => [p[0], 0, p[2]], { top: "main", bottom: "under", edge: "main" });
+      // and once round the neck with what is left of it
+      const pts = [], nr = [], nn = Q(lod, 20, 10);
+      for (let i = 0; i < nn; i++) { const a = i / nn * TAU, y = -0.085 - 0.020 * Math.cos(a) + 0.008 * Math.sin(3 * a), r = Math.max(Hf.ring(a, y), 0.15) + 0.042; pts.push([Math.sin(a) * r, y, Math.cos(a) * r]); nr.push([Math.sin(a), 0, Math.cos(a)]); }
+      tube(P("main"), pts, nr, 0.085, 0.060, true, Q(lod, 7, 5));
     }
     // the drape hangs over the sides and the nape: the hair there goes under it
     return { P, cover: { band: band([[0, 0.492], [0.95, 0.44], [1.2, 0.12], [PI, -0.02]]), rim: B, room: () => HA_HAIR + 0.004, hideBeard: v === "veil" } };
@@ -1664,6 +1671,22 @@
     // the tucked edge round the face
     const H = Head(form, { ears: true, neck: true });
     addGrid(P("under"), [G[0], G[0].map((p) => H.project(p, 0.002).p)], true, () => [0, 0, 1]);
+    return { P, cover: { hide: true, hideBeard: true } };
+  }
+
+  // a knitted mask: the whole head and throat in one tube of wool, a slot for the eyes
+  function buildBalaclava(lod, form) {
+    const F = formOf(form), P = parts(), C2 = [0, 0.27, -0.01];
+    const sdf = (x, y, z) => { let d = smin(skullSdf(F, x, y, z), earSdf(F, x, y, z), 0.04); d = smin(d, noseSdf(F, x, y, z), 0.05); return smin(d, neckSdf(F, x, y, z), 0.05) - 0.014; };
+    const cast = (d) => { let lo = 0, hi = 0.03; const at = (m) => sdf(C2[0] + d[0] * m, C2[1] + d[1] * m, C2[2] + d[2] * m); while (hi < 0.7 && at(hi) < 0) { lo = hi; hi += 0.03; } for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (at(m) < 0) lo = m; else hi = m; } return hi; };
+    const pt = (th, ph) => { const d = [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)], t = cast(d); return [C2[0] + d[0] * t, C2[1] + d[1] * t, C2[2] + d[2] * t]; };
+    // the slot: brow to the bridge of the nose, corner to corner of the eyes
+    const inOpen = (p) => p[2] > 0 && Math.pow(Math.abs(p[0]) / 0.215, 2.6) + Math.pow(Math.abs(p[1] - 0.312) / 0.058, 2.6) < 1;
+    const seg = Q(lod, 48, 24), rows = Q(lod, 16, 8), G = [], th0 = [];
+    for (let i = 0; i < seg; i++) { const ph = i / seg * TAU; let lo = 0.0, hi = PI / 2 + 0.3; for (let k = 0; k < 22; k++) { const m = (lo + hi) / 2; if (inOpen(pt(m, ph))) lo = m; else hi = m; } th0.push(hi); }
+    for (let j = 0; j <= rows; j++) { const row = []; for (let i = 0; i < seg; i++) { const ph = i / seg * TAU, p = pt(lerp(th0[i], PI - 0.002, j / rows), ph), w = j === 0 ? 0.010 : j === 1 ? 0.018 : 0; row.push([C2[0] + (p[0] - C2[0]) * (1 + w), C2[1] + (p[1] - C2[1]) * (1 + w), C2[2] + (p[2] - C2[2]) * (1 + w)]); } G.push(row); }
+    addGrid(P("main"), G, true, outFrom(C2));
+    const H = Head(form, { ears: true, neck: true }); addGrid(P("inside"), [G[0], G[0].map((p) => H.project(p, 0.002).p)], true, () => [0, 0, 1]);
     return { P, cover: { hide: true, hideBeard: true } };
   }
 
@@ -2097,6 +2120,7 @@
     shemagh: (l, f, v) => buildShemagh(l, f, v),
     hijab: (l, f) => buildHijab(l, f),
     hood: (l, f, v) => buildHood(l, f, v),
+    balaclava: (l, f) => buildBalaclava(l, f),
     ballistic: (l, f, v) => buildBallistic(l, f, v),
     pasgt: (l, f) => buildPasgt(l, f),
     b6b47: (l, f) => build6b47(l, f),
@@ -2302,6 +2326,7 @@
     shemagh:   { surf: "twill", rough: 0.92, metal: 0.01, bump: 0.011 },
     hijab:     { surf: "twill", rough: 0.88, metal: 0.01, bump: 0.007 },
     hood:      { surf: "twill", rough: 0.95, metal: 0.00, bump: 0.012 },
+    balaclava: { surf: "knit",  rough: 0.96, metal: 0.00, bump: 0.018 },
     fedora:    { surf: "felt",  rough: 0.95, metal: 0.00, bump: 0.012 },
     trilby:    { surf: "felt",  rough: 0.95, metal: 0.00, bump: 0.012 },
     cowboy:    { surf: "felt",  rough: 0.94, metal: 0.00, bump: 0.013 },
@@ -2322,7 +2347,7 @@
     ballcap: [0x22262e], peaked: [0x1b2233, 0x0e0f12], milcap: [0x44503a], fedora: [0x3b3a38, 0x151414], trilby: [0x5a5550, 0x1b1a19],
     cowboy: [0x8a6a44, 0x3a2615], bucket: [0x6b7152], sun: [0xe6d3a3, 0x3a2e24], campaign: [0x8a7752, 0x4a3218], hardhat: [0xe8c020],
     beanie: [0x2a2d33], beret: [0x6a1a1e], durag: [0x121316], bandana: [0xa0282a], headband: [0xa0282a], turban: [0x1f3a6b],
-    shemagh: [0xd9d2c0, 0x121212], hijab: [0x2b2d3a], hood: [0x2f3136], ballistic: [0x4a4d3a], pasgt: [0x4c5236], b6b47: [0x55593f, 0x3b3d2e], riot: [0x14161b], moto: [0x121417, 0xc02828], race: [0xe8e8e8, 0xc41e1e],
+    shemagh: [0xd9d2c0, 0x121212], hijab: [0x2b2d3a], hood: [0x2f3136], balaclava: [0x17181b], ballistic: [0x4a4d3a], pasgt: [0x4c5236], b6b47: [0x55593f, 0x3b3d2e], riot: [0x14161b], moto: [0x121417, 0xc02828], race: [0xe8e8e8, 0xc41e1e],
   };
   function roleMat(kind, role, color, accent) {
     const def = DEFAULTS[kind] || [0x333333];
