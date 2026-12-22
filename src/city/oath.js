@@ -117,17 +117,32 @@
     const pts = way(p, to, at), q = pts ? Object.assign({ pts: pts }, to) : to;
     if (!(O && O.walkHouse && O.walkHouse(p, q, { tag: "oath", speed: 1.6, done: done }))) done();
   }
+  /* THEY STAND IN THE HALL BEFORE THE FIRST ONE GOES. In the page the judge came out
+     alone: his place behind the door was hidden, the next one was in view through the
+     glass beside it, and four people waited for it until it was over. Any place in
+     that hall will do that you do not see (and that no wall stands before). Whoever
+     has none after a while is not in it: a Vice President and a judge are enough. */
+  const HALL_X = [-0.9, 0.9, -2.4, 2.4, -4, 4, 0], HALL_Z = [0, -1.3, -2.6, -4.2, -6];
+  function spot(at) {
+    const L = CBZ.clearLineOfFire, s = site(), y = ((s && s.floorY) || 0) + 1.2;
+    for (let j = 0; j < HALL_Z.length; j++) for (let i = 0; i < HALL_X.length; i++) {
+      const x = at.hall.x + HALL_X[i], z = at.hall.z + HALL_Z[j]; let free = unseen(x, z);
+      for (const k in W.P) { const p = W.P[k]; if (free && p && p.pos && hyp(p.pos.x, p.pos.z, x, z) < 0.8) free = false; }
+      if (free && L && (i || j)) free = !!safe(function () { return L(at.hall.x, y, at.hall.z, x, y, z); }, true);
+      if (free) return { x: x, z: z };
+    }
+    return null;
+  }
   function gather(at) {
     let n = 0;
     for (const k in MARKS) {
-      if (W.P[k]) { if (!W.sent) W.sent = {}; if (!W.sent[k]) { W.sent[k] = true; send(k, W.P[k], at); } n++; continue; }
-      // behind the front door, one after the other, where you do not see it
-      const q = { x: at.hall.x + (n % 2 ? 0.9 : -0.9), z: at.hall.z - (n >> 1) * 1.1 };
-      if (!unseen(q.x, q.z)) return false;
-      W.P[k] = make(k, q, k === "man" ? W.who : null); if (!W.P[k]) return false;
-      n++;
+      if (!W.P[k]) { const q = spot(at); if (q) W.P[k] = make(k, q, k === "man" ? W.who : null); }
+      if (W.P[k]) n++;
     }
-    return n === 5;
+    const go = n === 5 || (W.pt > 15 && W.P.man && W.P.judge); if (!go) return false;
+    if (!W.sent) W.sent = {};
+    for (const k in MARKS) if (W.P[k] && !W.sent[k]) { W.sent[k] = true; send(k, W.P[k], at); }
+    return true;
   }
   function away(p) {
     const O = office(), at = place(); if (!p || p.dead) return;
@@ -166,8 +181,8 @@
     if (W.phase === "come") {
       const all = gather(at), T = W.there || {};
       for (let i = W.retry.length - 1; i >= 0; i--) { const q = W.retry[i]; if (W.t < q.at) continue; W.retry.splice(i, 1); if (live(q.p)) send(q.key, q.p, at, q.n); }
-      if (all && T.man && T.judge && ((T.left && T.right && T.agent) || W.pt > 60)) { W.phase = "oath"; W.pt = 0; }
-      else if (W.pt > 110) end("nobody came out");
+      if (all && T.man && T.judge && (["left", "right", "agent"].every(function (k) { return T[k] || !W.P[k]; }) || W.pt > 60)) { W.phase = "oath"; W.pt = 0; }
+      else if (W.pt > 170) end(T.judge ? "he did not come" : "nobody came out");      // (from the other building, down two flights of stairs)
       return;
     }
     if (W.phase === "oath") {
