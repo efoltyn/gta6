@@ -386,7 +386,7 @@
   function ready(q) {
     q._secMan = null; q._secCar = null; q._secWay = null; q._secNoWay = 0; q._rideT = 0;
     q._protFar = false; q._protSlowT = 0; q._protInbound = null; q._protIndoor = null; q._protOff = false; q._protRole = null; q._protUnit = null;
-    q._subornT = 0; q._boardRun = false; q.staffPost = q.staffPost || null; q._order = q._order || null; q.moveOrder = null; q.npcHeat = 0; q.npcWanted = 0; q.mem = null;
+    q._la = { o: null, s: 0, s0: 0, x: 0, z: 0, x0: 0, z0: 0 }; q._subornT = 0; q._boardRun = false; q.staffPost = q.staffPost || null; q._order = q._order || null; q.moveOrder = null; q.npcHeat = 0; q.npcWanted = 0; q.mem = null;
     q._navOk = true;             // walking an errand he is routed round walls and through doors (city/pednav.js skips a `controlled` body without it)
     if (CBZ.cityPersonWake) { try { CBZ.cityPersonWake(q, true); } catch (e) {} }   // never a far record: he is somewhere, whole
   }
@@ -641,8 +641,16 @@
     for (let i = 0; i < NEARBY.length; i++) {
       const q = NEARBY[i];
       if (!q._protRole || q.dead) continue;
-      const o = q.moveOrder, run = o ? o.speed : (q._boardRun ? (q.baseSpeed || 2) * 1.9 : 0);
-      if (run < 2.2) continue;
+      /* AN ORDER GIVEN ONCE IS NOT OURS TO KEEP. Most orders are written new
+         every frame, some (a man walking to a car's door) once: whatever was
+         eased or turned here last frame is taken off again first. Without that
+         the sidestep added up, frame on frame (page, 2026-12-22: two agents on
+         the Mansion's drive at 180 m/s), and an eased pace stayed eased. */
+      const o = q.moveOrder, m = q._la || (q._la = { o: null, s: 0, s0: 0, x: 0, z: 0, x0: 0, z0: 0 });
+      if (o && m.o === o) { if (o.speed === m.s) o.speed = m.s0; if (o.vffX === m.x) o.vffX = m.x0; if (o.vffZ === m.z) o.vffZ = m.z0; }
+      m.o = null;
+      const run = o ? o.speed : (q._boardRun ? (q.baseSpeed || 2) * 1.9 : 0);
+      if (!(run >= 2.2)) continue;
       const tx = o ? o.x : (q.target ? q.target.x : q.pos.x), tz = o ? o.z : (q.target ? q.target.z : q.pos.z);
       let dx = tx - q.pos.x, dz = tz - q.pos.z; const d = Math.sqrt(dx * dx + dz * dz);
       if (d < 0.3) continue;
@@ -666,9 +674,9 @@
       }
       if (cap >= run) continue;
       if (!o) { q._boardRun = false; continue; }
-      o.speed = cap;
       const w = 0.9 * (1 - near / reach);
-      o.vffX += dz * side * w; o.vffZ -= dx * side * w;
+      m.o = o; m.s0 = o.speed; m.x0 = o.vffX || 0; m.z0 = o.vffZ || 0;
+      o.speed = m.s = cap; o.vffX = m.x = m.x0 + dz * side * w; o.vffZ = m.z = m.z0 - dx * side * w;
     }
   }
   // (after every file that gives a guard his orders this frame, before the mover reads them)
@@ -890,7 +898,12 @@
   }
   function isBootCurtain() {
     if (CBZ.game && CBZ.game.state !== "playing") return true;
-    if (CBZ.cityOriginIntroActive && CBZ.cityOriginIntroActive()) return true;
+    // (the opening's own camera. This asked cityOriginIntroActive, which is true
+    // for the WHOLE run of anybody who began with an opening, the President
+    // too: a curtain that never went up, so for his entire term every rule
+    // below answered "nobody is looking", and that is where his guards came
+    // from: page, 2026-12-22, five shields made 18 m in front of him)
+    if (CBZ.camIntroActive && CBZ.camIntroActive()) return true;
     return false;
   }
   /* ------------------------------------------------------------

@@ -117,6 +117,8 @@ export function makeWorld(o) {
   Object.assign(CBZ, {
     cityPeds: [], cityCars: [], cityCops: [], sight: () => ({ x: cam.position.x, y: cam.position.y, z: cam.position.z, far: phone ? 300 : 500, reach: 420, airborne: false }),
     citySay(p, line) { said.push({ t: T, who: (p && p.name) || "?", line, d: p && p.pos ? Math.round(Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z)) : null }); return true; }, speech: { phone(line) { phoneLines.push({ t: T, line }); said.push({ t: T, who: "phone", line }); } },
+    // (city/origins.js: true for the WHOLE run of a character who began with an opening, not only while it plays; the opening's own camera is camIntroActive)
+    cityOriginIntroActive: () => true, camIntroActive: () => false,
     cityFeed() {}, animChar() {}, setCharPose() {}, syncActorWeapon() {}, cityRelShift() {}, cityMintName: (r) => ["Ada", "Ben", "Cy", "Dee", "Fay", "Gus", "Hal", "Ivo", "Jo", "Kit"][(r() * 10) | 0] + " " + ["Reyes", "Lind", "Moreau", "Hale", "Novak", "Varga", "Okoro", "Pryce", "Stone", "Webb"][(r() * 10) | 0],
     cityKillPed(p) { if (!p.dead) { p.dead = true; p.deadT = 0; } }, cityAlarm() {}, cityExplosion() {}, cityHasGun: () => false, worldDay: () => W.day, dayTime: () => W.day, citySunHour: () => 11, interactions: { registerZone() {}, registerFor() {}, describe() {}, registerFixtures() {}, register() { return true; } }, propRegisterSeat() {},
     gov: { holds: () => null, deploy() {} }, cityWakeCar() {},
