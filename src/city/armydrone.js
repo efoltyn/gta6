@@ -69,7 +69,11 @@
     const P = CBZ.player, near = P && P.pos && hyp(D.pos.x, D.pos.z, P.pos.x, P.pos.z) < 900, M = CBZ.milModels, r = root();
     if (near && !D.group && r && M && M.load) {
       if (!model) { if (!loading) { loading = true; safe(function () { M.load(["mq9_reaper"]).then(function () { model = true; }); }); } }
-      else if ((D.group = safe(function () { return M.build("mq9_reaper", {}); }))) { D.group.userData.keepFar = true; D.group.userData.dynamic = true; r.add(D.group); }
+      else if (!D.noBody) {
+        // (city/unitmodels.js build: a record, the mesh is its .group)
+        const made = safe(function () { return M.build("mq9_reaper", {}); }), G = made && made.group;
+        if (G && G.userData) { G.userData.keepFar = true; G.userData.dynamic = true; r.add(G); D.group = G; } else D.noBody = true;
+      }
     } else if (!near && D.group) strip();
     if (!D.group) return;
     D.group.position.set(D.pos.x, D.pos.y, D.pos.z); D.group.rotation.y = D.h; D.group.rotation.z = D.roll; D.group.rotation.x = D.pitch || 0;

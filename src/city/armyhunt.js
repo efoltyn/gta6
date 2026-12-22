@@ -159,9 +159,20 @@
   // ================================================================
   function day() { return safe(function () { return CBZ.worldDay() | 0; }, 0); }
   function bases() { const B = CBZ._militaryBase; return B && B.gate ? [{ id: (CBZ.frontier && CBZ.frontier.on ? "frontier:" : "") + "fort-brandt", B: B, gate: B.gate,
-    // where a column forms up: on the gate road beside the motor pool, inside the
-    // walls (world/basekit.js: the road runs straight from there to the gate)
-    yard: B.motorPool ? { x: B.motorPool.x, z: B.gate.z } : B.gate }] : []; }
+    yard: yards(B)[0][0], yards: yards(B) }] : []; }
+  /* WHERE A COLUMN FORMS UP: on the base's own roads (world/basekit.js), each with
+     its way to the gate. Beside the motor pool; and when somebody looks in through
+     the gate, in the lane behind it, or round the corner of that. */
+  function yards(B) {
+    const g0 = { x: B.gate.x, z: B.gate.z }, out = [], C = B.center || g0, R = B.plan && B.plan.roads;
+    if (B.motorPool) out.push([{ x: B.motorPool.x, z: g0.z }, g0]);
+    if (R && R.north) {
+      const nx = C.x + (R.north.x0 + R.north.x1) / 2, n0 = R.north.z0, n1 = R.north.z1, j = { x: nx, z: g0.z };      // (it meets the gate road)
+      out.push([{ x: nx, z: C.z + n1 + (n0 - n1) * 0.35 }, j, g0]); out.push([{ x: nx, z: C.z + n1 + (n0 - n1) * 0.7 }, j, g0]);
+      if (R.cross) { const cz = C.z + (R.cross.z0 + R.cross.z1) / 2; out.push([{ x: nx - 60, z: cz }, { x: nx, z: cz }, j, g0]); }
+    }
+    return out.length ? out : [[g0]];
+  }
   function store() { const w = g.cityWorld, host = w && w.version === 2 ? w : g; return host.armyLedger || (host.armyLedger = {}); }
   const SEATS = { hmmwv: 4, jltv: 4, maxxpro_mrap: 6, fmtv: 10, m35_truck: 10, stryker_apc: 9, bradley_ifv: 7, m1_abrams: 4 };
   const CREW = { hmmwv: 3, jltv: 3, maxxpro_mrap: 2, fmtv: 2, m35_truck: 2, stryker_apc: 2, bradley_ifv: 3, m1_abrams: 4 };
@@ -203,6 +214,7 @@
   const COLS = [];
   const WAVES = [[["hmmwv", "jltv"], ["jltv", "hmmwv"], ["fmtv", "m35_truck"]], [["stryker_apc", "maxxpro_mrap"], ["hmmwv", "jltv", "maxxpro_mrap"]], [["m1_abrams", "bradley_ifv"], ["jltv", "maxxpro_mrap", "hmmwv"]], [["bradley_ifv", "stryker_apc"], ["fmtv", "m35_truck"]]];
   const WAVE_EVERY = 70, MUSTER = 14;      // s
+  const CLOSE = 130, SHY_T = 9, STUCK_T = 7;      // m, s, s
   const V = 20;                            // m/s: 70 km/h, the column's own speed on the road
   let seq = 0, waveT = 0, wave = 0, quietT = 0, standT = 0;
   function phone() { return CBZ.deviceClass === "phone" || !!CBZ.isMobileDevice; }
@@ -215,9 +227,21 @@
     return P && P.len > 1 ? { len: P.len, at: function (s) { return RG.pathAt(P, Math.max(0, Math.min(P.len, s))); } } : null;
   }
   // out through the gate first, then the road
-  function gated(b, to) {
-    const P = path(b.gate, to), x0 = b.yard.x, z0 = b.yard.z, dx = b.gate.x - x0, dz = b.gate.z - z0, L = Math.hypot(dx, dz); if (!P || L < 4) return P;
-    const h = Math.atan2(dx, dz); return { len: L + P.len, at: function (s) { return s < L ? { x: x0 + dx * Math.max(0, s) / L, z: z0 + dz * Math.max(0, s) / L, h: h } : P.at(s - L); } };
+  function gated(b, to, Y) {
+    const P = path(b.gate, to); if (!P || Y.length < 2) return P;
+    const seg = []; let L = 0;
+    for (let i = 1; i < Y.length; i++) { const p = Y[i - 1], q = Y[i], l = hyp(p.x, p.z, q.x, q.z); if (l < 0.5) continue; seg.push({ s: L, l: l, p: p, q: q, h: Math.atan2(q.x - p.x, q.z - p.z) }); L += l; }
+    if (L < 4) return P;
+    return { len: L + P.len, at: function (s) {
+      if (s >= L) return P.at(s - L); s = Math.max(0, s); let k = 0; while (k < seg.length - 1 && s > seg[k].s + seg[k].l) k++;
+      const e = seg[k], f = Math.min(1, (s - e.s) / e.l); return { x: e.p.x + (e.q.x - e.p.x) * f, z: e.p.z + (e.q.z - e.p.z) * f, h: e.h };
+    } };
+  }
+  // the first of them nobody can see; when he sees them all (he is in there with them), the furthest from him
+  function formUp(c) {
+    const b = bases().filter(function (q) { return q.id === c.base; })[0], Y = b && b.yards; if (!Y) return null;
+    let far = null, fd = -1; for (let i = 0; i < Y.length; i++) { const p = Y[i][0]; if (unseenAt(p)) return Y[i]; const d = dYou(p.x, p.z); if (d > fd) { fd = d; far = Y[i]; } }
+    return c.t > MUSTER + 12 ? far : null;
   }
   function goal() { const lk = g.cityLastKnown, P = CBZ.player; return lk && isFinite(lk.x) ? { x: lk.x, z: lk.z } : P && P.pos ? { x: P.pos.x, z: P.pos.z } : null; }
   const JOB = ["hunt", "ring", "hold", "hunt"];
@@ -267,7 +291,7 @@
     return true;
   }
   function list(units) { return Object.keys(units).filter(function (k) { return units[k] > 0; }).map(function (k) { return k + "*" + units[k]; }); }
-  function setPath(c, to) { const b = c.state === "muster" && bases().filter(function (q) { return q.id === c.base; })[0], p = b ? gated(b, to) : path({ x: c.x, z: c.z }, to); if (!p) return false; c.path = p; c.s = 0; c.goal = { x: to.x, z: to.z }; return true; }
+  function setPath(c, to, Y) { const b = Y && bases().filter(function (q) { return q.id === c.base; })[0], p = b ? gated(b, to, Y) : path({ x: c.x, z: c.z }, to); if (!p) return false; c.path = p; c.s = 0; c.goal = { x: to.x, z: to.z }; return true; }
   // the road that is left. They stop SHORT of the place: nobody drives up to the
   // man he hunts, and a ring of soldiers round one man shoots its own (seen in the
   // real sim: one down in front of you with their bullet in him)
@@ -357,7 +381,7 @@
     c.t += dt;
     if (c.F) readReal(c);
     if (c.state === "dead") { unreal(c); return false; }
-    if (c.state === "muster") { if (c.t < MUSTER) return true; const to = goalOf(c) || c.goal; if (!setPath(c, to)) return c.t < MUSTER + 60; c.state = "road"; c.t = 0; return true; }
+    if (c.state === "muster") { if (c.t < MUSTER) return true; const Y = formUp(c); if (!Y) return true; const to = goalOf(c) || c.goal; if (!setPath(c, to, Y)) return c.t < MUSTER + 60; c.x = Y[0].x; c.z = Y[0].z; c.state = "road"; c.t = 0; return true; }
     const d = dYou(c.x, c.z);
     if (c.state === "home") {
       if (c.F && d > NEAR() + 60) { unreal(c); if (!setPath(c, c.home)) return false; }
@@ -367,11 +391,16 @@
     }
     if (c.state === "road") {
       if (!c.F) {
-        c.s = Math.min(c.path.len, c.s + V * dt); const q = c.path.at(c.s); c.x = q.x; c.z = q.z;
+        /* NEVER A NUMBER AT YOUR FEET. Near you it becomes real where you do not see
+           it happen. Keep your eyes on that road and it waits, not closer than
+           CLOSE, and after SHY_T it is real all the same: far off, and there (the
+           first film: 18 men as a row of numbers 13 m from you, for ever). */
+        const near = d < NEAR(); c.shy = near ? (c.shy || 0) + dt : 0;
+        if (!(near && d < CLOSE)) c.s = Math.min(c.path.len, c.s + V * dt); const q = c.path.at(c.s); c.x = q.x; c.z = q.z;
         // you were seen somewhere else meanwhile: they turn off for it
         if ((c.turnT = (c.turnT || 0) + dt) > 6) { c.turnT = 0; const to = goalOf(c); if (to && hyp(to.x, to.z, c.goal.x, c.goal.z) > 110) setPath(c, to); }
-        if (d < NEAR() && unseenAt(q)) makeReal(c);
-        if (c.s >= c.path.len - 1) { if (!c.F && d >= NEAR()) { c.state = "there"; c.t = 0; } else if (!c.F && unseenAt(c)) makeReal(c); }
+        if (near && (unseenAt(q) || c.shy > SHY_T)) makeReal(c);
+        if (c.s >= c.path.len - 1) { if (!c.F && d >= NEAR()) { c.state = "there"; c.t = 0; } else if (!c.F && (unseenAt(c) || c.shy > SHY_T)) makeReal(c); }
       } else {
         /* THE LAST OF THE ROAD. A column that is fired on drives THROUGH
            (systems/convoy.js "push": it waits to be past the ambush). You are what
@@ -380,7 +409,8 @@
            near enough, they get out. */
         const mv = c.lastX == null ? 9 : hyp(c.x, c.z, c.lastX, c.lastZ); c.lastX = c.x; c.lastZ = c.z;
         c.stillT = mv < 0.25 * dt * 4 && c.t > 4 ? (c.stillT || 0) + dt : 0;
-        if (c.done || d < SHORT - 12 || (c.stillT > 1.2 && d < 130)) { unload(c); c.state = "unload"; c.t = 0; }
+        // (fired on from far off a column halts and turns to face it: STUCK_T later they come on foot)
+        if (c.done || d < SHORT - 12 || (c.stillT > 1.2 && d < 130) || c.stillT > STUCK_T) { unload(c); c.state = "unload"; c.t = 0; }
       }
       return true;
     }

@@ -52,7 +52,7 @@
   // ---- what you look like now ----------------------------------------------------------
   function now() {
     const P = CBZ.player || {}, v = P.driving && P._vehicle ? P._vehicle : null;
-    return { car: v ? { v: v, color: v.color != null ? v.color : (v.model && v.model.color) || 0, gun: !!(v.mods && (v.mods.turret || v.mods.launcher)), plate: !!(v.mods && (v.mods.wedge || v.mods.armor === "heavy")) } : null, fit: String(CBZ.cityOutfitRev || 0) + ":" + (g.cityOutfitId || "") };
+    return { car: v ? { v: v, color: v.color != null ? v.color : (v.model && v.model.color) || 0, gun: !!(v.mods && (v.mods.turret || v.mods.launcher)), plate: !!(v.mods && (v.mods.wedge || v.mods.armor === "heavy")) } : null, fit: String(g.cityOutfitId || "") };      // (what you wear; outfits.js cityOutfitRev counts every time a body is dressed, also in the same clothes)
   }
   // (city/modshop.js car.mods) a turret or rockets on the roof are known in any
   // colour, until they come off; heavy plates give it away from close by (k)

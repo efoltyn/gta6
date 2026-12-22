@@ -13,6 +13,7 @@
      D. the roadblock comes from somewhere (the real city/police.js)
      E. the drone, the map, the streets
      F. you stand at the gate and watch them leave
+     G. what the first films showed
    Exit 0 = ok.
 ============================================================ */
 import { readFileSync, existsSync } from "node:fs";
@@ -153,6 +154,23 @@ console.log("F. you watch the gate");
   for (const p of W.parked) p.pos = p.group.position = { x: -1700, y: 0, z: -50 }; W.secs(1); W.five(); W.CBZ.game.heat = 90000; for (let i = 0; i < 90 && !W.forces.length; i++) W.secs(1); const F = W.forces[0]; ok(!!F && F.spec.at.x < -1650 && Math.abs(F.spec.at.z) < 8, "they start on the gate road by the motor pool, behind the walls (" + (F ? F.spec.at.x.toFixed(0) + "," + F.spec.at.z.toFixed(0) : "nowhere") + ")"); const R = F && F.orders.concat([F.spec.order]).filter((q) => q && q.route)[0]; ok(!!R && R.route.some((q) => Math.hypot(q.x + 1600, q.z) < 27) && R.route[0].x < -1600, "and their road goes out through the gate");
   // the vehicles on the stands go when nobody looks at them
   const Y = world({ army: true }); Y.P.pos.set(300, 0, 160); let look = true; Y.CBZ.leave.unseen = (p, q) => !(look && p.x < -1600) && Math.hypot(p.x - Y.P.pos.x, p.z - Y.P.pos.z) > (q && q.minDistance || 0); for (const p of Y.parked) p.pos = p.group.position = { x: -1700, y: 0, z: -50 }; Y.secs(1); Y.five(); Y.CBZ.game.heat = 90000; Y.secs(30); const gone = () => Y.parked.filter((p) => !p.group.visible).length; const g0 = gone(); look = false; Y.secs(6); ok(g0 === 0 && gone() >= 2, "no parked vehicle vanishes while you look at it (" + g0 + "), they are gone when you look again (" + gone() + ")");
+}
+console.log("G. seen in the page, 2026-12-22");
+{
+  // YOU NEVER LOOK AWAY. It rolled up to 13 m from you as a row of numbers and stood there, for ever
+  const W = world({ army: true }), H = () => W.CBZ.armyHunt; W.CBZ.deviceClass = "phone"; const B = W.CBZ._militaryBase; B.motorPool = { x: -1660, z: -56 }; B.plan = { roads: { main: { x0: -160, x1: 100, z0: -7, z1: 7 }, north: { x0: -3, x1: 11, z0: -90, z1: -7 }, cross: { x0: -100, x1: 90, z0: -76, z1: -64 } } }; W.P.pos.set(-1505, 0, 15);
+  // (what you see from there: the gate road, right through the gate; not the lane behind the motor pool)
+  W.CBZ.leave.unseen = (p, q) => { const d = Math.hypot(p.x - W.P.pos.x, p.z - W.P.pos.z); return d > (q && q.minDistance || 0) && Math.abs(p.z) > 12 && p.x < -1600; }; W.secs(1); W.five(); W.CBZ.game.heat = 90000; let close = 1e9; for (let i = 0; i < 90 && !W.forces.length; i++) { W.secs(1); for (const c of H().columns()) if (!c.real && c.state === "road") close = Math.min(close, Math.hypot(c.x - W.P.pos.x, c.z - W.P.pos.z)); }
+  const F = W.forces[0]; ok(!!F && F.spec.at.x < -1600 && Math.abs(F.spec.at.z) > 12, "they form up in the lane you cannot see into (" + (F ? F.spec.at.x.toFixed(0) + "," + F.spec.at.z.toFixed(0) : "nowhere") + ")"); ok(!!F && F.spec.order && F.spec.order.route.some((q) => Math.hypot(q.x + 1600, q.z) < 27), "and drive out through the gate");
+  const Y = world({ army: true }), G = () => Y.CBZ.armyHunt; Y.CBZ.deviceClass = "phone"; Y.P.pos.set(300, 0, 160); Y.CBZ.leave.unseen = () => false; Y.secs(1); Y.five(); Y.CBZ.game.heat = 90000; let least = 1e9, t = null; for (let i = 0; i < 260 && !Y.forces.length; i++) { Y.secs(1); for (const c of G().columns()) if (!c.real) least = Math.min(least, Math.hypot(c.x - 300, c.z - 160)); t = i; } ok(!!Y.forces.length && least > 100, "an open road and your eyes on it all the time: they are real at last, " + least.toFixed(0) + " m off, and never a number at your feet");
+}
+{
+  // FIRED ON FROM FAR OFF a column halts where it is (systems/convoy.js). It stood 226 m from you with everybody aboard, for ever
+  const W = world({ army: true }), H = () => W.CBZ.armyHunt; W.P.pos.set(300, 0, 160); W.secs(1); W.five(); W.CBZ.game.heat = 90000; for (let i = 0; i < 200 && !W.forces.length; i++) W.secs(1); const F = W.forces[0]; let t = null; for (let i = 0; i < 40 && t == null; i++) { if (F.order && F.order.type === "route") F.order = null; W.secs(1); if (F.out || F.orders.some((o) => o.type !== "route")) t = i; } ok(t != null && t < 16, "a column that stands still far from you: they get out and come on foot (" + t + " s)");
+}
+{
+  // THE MODEL comes as a record with the group in it (city/unitmodels.js)
+  const W = world({ army: true, files: ["src/city/wayout.js", "src/city/armydrone.js"] }), C = W.CBZ, grp = { userData: {}, position: { set(x, y, z) { this.x = x; this.y = y; this.z = z; } }, rotation: {}, parent: null }; let added = null; C.city.arena.root.add = (g) => { added = g; }; let drove = 0; grp.userData.unitDrive = () => { drove++; }; C.milModels = { load: () => ({ then: (f) => f() }), build: () => ({ group: grp, rig: {}, name: "MQ-9" }) }; W.P.pos.set(-200, 0, 165); W.secs(1); W.five(); for (let i = 0; i < 90; i++) { C.game.heat = 90000; C.game.wanted = 5; W.secs(1); } ok(added === grp && grp.position.y > 100 && drove > 10 && !W.err, "the drone has a body up there, and its propeller turns" + (W.err ? ": " + W.err.message : ""));
 }
 console.log((fails ? "FIVESTAR: " + fails + " FAILED, " : "FIVESTAR: OK ") + passes + " passed"); process.exit(fails ? 1 : 0);
 }
