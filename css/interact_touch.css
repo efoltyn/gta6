@@ -188,3 +188,14 @@
    #pinteract rail is gone. */
 
 /* 4. speech over heads moved to css/hud.css (#speech, systems/speech.js) */
+
+/* ------------------------------------------------------------------
+   A QUESTION HAS THE SCREEN. While one stands (city/campaign_ui.js puts
+   cine-prompt-open on the body) its answers are the only thing a finger can
+   hit. The guard who asked "Still want it done?" stood in front of you, and
+   his own card (Tackle, Shove, Punch, Grab) lay under "Take him alive"
+   (seen on the phone, 2026-12-22). On a keyboard the prompt eats those keys
+   already: the card said E, and E did nothing.
+   ------------------------------------------------------------------ */
+body.cine-prompt-open #interact, body.cine-prompt-open #interact *,
+body.cine-prompt-open .wprompt, body.cine-prompt-open .wprompt *{ visibility:hidden!important; pointer-events:none!important; }

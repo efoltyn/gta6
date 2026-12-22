@@ -363,7 +363,8 @@ MASS.buildSquads = function () {
   const mem = new Int32Array(n * 10).fill(-1), cnt = new Uint8Array(n);
   for (let r = 0; r < STORE.rows; r++) {
     const q = C.squad[r];
-    if (q < 0 || C.life[r] === 0 || cnt[q] >= 10 || (C.ext && C.ext[r])) continue;
+    // (a hull is no soldier, also before the core has been told so: a force that has just been made)
+    if (q < 0 || C.life[r] === 0 || cnt[q] >= 10 || (C.ext && C.ext[r]) || (STORE.ref[r] && STORE.ref[r].vehicle)) continue;
     mem[q * 10 + cnt[q]++] = r;
   }
   MASS.sq = { n: n, mem: mem, cnt: cnt, cx: new Float32Array(n), cz: new Float32Array(n), men: new Int32Array(n),

@@ -102,6 +102,7 @@ function endWar(won) {
     el("endLoser").textContent = "GIVE THE LOSER HALF AGAIN: " + n + " TO " + Math.max(n + 1, Math.ceil(n * 1.5));
   }
   // (somebody watching from one man's eyes sees what it looks like when it stops, before he is told who won)
+  if (RIDE.on) rideLast();
   if (RIDE.on && !CURTAIN.on) setTimeout(function () { if (over) el("end").style.display = "grid"; }, 5000);
   else el("end").style.display = "grid";
   el("ctl").classList.add("idle");
