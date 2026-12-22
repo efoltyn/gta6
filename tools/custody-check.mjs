@@ -42,7 +42,7 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 let fails = 0, passes = 0;
 function ok(c, m) { if (c) { passes++; console.log("  ok " + m); } else { fails++; console.log("  FAIL " + m); } }
 const SRC = {};
-for (const f of ["src/city/restrain.js", "src/city/custody.js", "src/city/orders.js"]) SRC[f] = readFileSync(path.join(ROOT, f), "utf8");
+for (const f of ["src/city/restrain.js", "src/city/custody.js", "src/city/manhunt.js", "src/city/orders.js"]) SRC[f] = readFileSync(path.join(ROOT, f), "utf8");
 
 class V3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } }
 const hyp = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
