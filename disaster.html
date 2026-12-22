@@ -421,7 +421,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the GLTF/DRACO/RGBE/3MF loaders, BufferGeometryUtils, the meshlet
      pipeline). Built by tools/three/build.mjs from tools/three/entry.js; the
      r128 build and its separate loader scripts are gone. -->
-<script src="src/vendor/three.r187.js?v=diet1222b"></script>
+<script src="src/vendor/three.r187.js?v=perf1222m"></script>
 <!-- real frustum culling for InstancedMesh pools (every camera, shadow pass included); must precede every InstancedMesh -->
 <script src="src/core/instcull.js?v=diet1222b"></script>
 <!-- procedural backdrop terrain: noise (public-domain simplex/perlin) then
@@ -563,7 +563,7 @@ document.body.appendChild(b);}}catch(e){}})();
      Needs core/seed.js for CBZ.hashN; bakes lazily on first request, so it only
      has to precede its first consumer — world/materials.js. -->
 <script src="src/world/textures_surface.js?v=dark1222a+grass1206+mem1220c"></script>
-<script src="src/world/materials.js?v=look1221g"></script>
+<script src="src/world/materials.js?v=perf1222m"></script>
 <script src="src/world/fuel_station.js?v=dark1222a+bld1122b+bld1122e+safe1203+regbag1208+gnd1209+real7873eb"></script>
 <script src="src/world/prisonkit.js?v=left1123"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
@@ -972,7 +972,7 @@ document.body.appendChild(b);}}catch(e){}})();
      thread cannot repaint during that). Must load BEFORE state.js, which
      shows it, and before the city modules that call CBZ.bootStep(). -->
 <script src="src/systems/bootprogress.js?v=slice0929b"></script>
-<script src="src/systems/state.js?v=perf1222k"></script>
+<script src="src/systems/state.js?v=perf1222m"></script>
 <!-- AN APP GETS INTERRUPTED AND A TAB DOES NOT. WKWebView drops the WebGL
      context under memory pressure and hands it back later; three.js rebuilds
      its own GL resources, but nothing told the GAME, so a hundred survivors
@@ -2599,7 +2599,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/prison_bridge.js"></script>
 
 <!-- 5. quality + loop + boot -->
-<script src="src/core/quality.js?v=diet1222b+hd1220"></script>
+<script src="src/core/quality.js?v=perf1222m+hd1220"></script>
 
 <!-- REAL BOATS. Four hulls with real numbers replace one mesh wearing three
      name aliases: a 4.5m RIB, the 6.2m runabout (mesh untouched — zero art
@@ -2681,10 +2681,10 @@ document.body.appendChild(b);}}catch(e){}})();
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
 <script src="src/core/gfx.js?v=roomlight1222q"></script>
-<script src="src/core/loop.js?v=perf1222k+hd1220+mem1220i+mem1220j"></script>
-<script src="src/frontier/world.js?v=fw16&frontier1220+front1221+mtn1221+fc1221-feet"></script>
-<script src="src/frontier/land.js?v=fw16"></script>
-<script src="src/frontier/trees.js?v=fw16"></script>
+<script src="src/core/loop.js?v=perf1222m+hd1220+mem1220i+mem1220j"></script>
+<script src="src/frontier/world.js?v=r29e&frontier1220+front1221+mtn1221+fc1221-feet"></script>
+<script src="src/frontier/land.js?v=r29e"></script>
+<script src="src/frontier/trees.js?v=r29e"></script>
 <script src="src/frontier/towns.js?v=r29e"></script>
 <script src="src/frontier/town_walks.js?v=fw1"></script>
 <script src="src/frontier/locals.js?v=fw11"></script>
