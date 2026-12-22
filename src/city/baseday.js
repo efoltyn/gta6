@@ -92,6 +92,7 @@
   function lent(L) { for (let i = 0; i < L.length; i++) if (L[i] && L[i]._hmStaff) return true; return false; }
 
   function release(t) {
+    kitOn(t);
     if (t._propBed || t._propLie) { if (CBZ.propWake) { try { CBZ.propWake(t); } catch (e) {} } }
     else if (t._propSeat) { if (CBZ.propStand) { try { CBZ.propStand(t); } catch (e) {} } else if (CBZ.propSeatRelease) CBZ.propSeatRelease(t); }
     t.finalGoal = null; t.path = null; t.moveOrder = null; t.poseAimBack = false; if (t._crate) t._crate.visible = false; t._load = false; t._in = false;
@@ -133,6 +134,37 @@
     if (q.act === "shoot") shoot(t, U, cx + q.at.x, cz + q.at.z, dt);
     return true;
   }
+  function eatHand(now, i) { const u = ((now + i * 1.37) % (3.4 + (i % 3) * 0.7)); return u < 0.6 ? u / 0.6 * (2 - u / 0.6) : u < 1.0 ? 1 : u < 1.6 ? 1 - (u - 1) / 0.6 : 0; }
+  /* INDOORS HE TAKES IT OFF: helmet, glasses, the plate carrier with everything on it.
+     They sat at table and lay in bed in helmets. (The same pieces go back on: entities/combatkit.js) */
+  function kitOff(t) {
+    const ch = t.char, K = ch && ch._combatKit; if (t._kitOff || !ch) return; const L = []; const off = function (o) { if (o && o.parent) { L.push([o, o.parent]); o.parent.remove(o); } };
+    if (K) { (K.meshes || []).forEach(off); off(K.eyewear); } t._kitOff = { K: K, L: L, out: ch.armOutZ, wear: ch.armWear }; if (K && K.armBase != null) { ch.armOutZ = K.armBase; ch.armWear = 0; } if (CBZ.headwear && CBZ.headwear.setHidden) { try { CBZ.headwear.setHidden(ch, "indoors", true); } catch (e) {} }
+  }
+  function kitOn(t) {
+    const o = t._kitOff, ch = t.char; if (!o || !ch) return; t._kitOff = null; if (CBZ.headwear && CBZ.headwear.setHidden) { try { CBZ.headwear.setHidden(ch, "indoors", false); } catch (e) {} }
+    if (ch._combatKit !== o.K) return;            // (somebody has dressed him anew since)
+    for (let i = 0; i < o.L.length; i++) o.L[i][1].add(o.L[i][0]); ch.armOutZ = o.out; ch.armWear = o.wear;
+  }
+  /* THE TABLE BEFORE HIM: his tray, and his helmet beside it (three or four draws for all of them). */
+  const MESS = { im: null, n: -1, t: 0, root: null };
+  function laid(root) {
+    const TH = window.THREE, BK = CBZ.baseKit; if (!TH || !BK || !BK.Batch || !CBZ.cmat) return null; const B = new BK.Batch(), P = [], c = CBZ.cmat;
+    B.box(c(0x8f979b), 0, 0.008, 0, 0.36, 0.014, 0.27); B.box(c(0xb9bec0), 0, 0.018, 0.128, 0.36, 0.012, 0.012); B.box(c(0xb9bec0), 0, 0.018, -0.128, 0.36, 0.012, 0.012);
+    B.add(new TH.CylinderGeometry(0.095, 0.075, 0.018, 16), c(0xe6e4dc), -0.06, 0.024, 0.01); B.box(c(0x8c5a34), -0.09, 0.043, 0.02, 0.07, 0.026, 0.05, 0.4); B.box(c(0xe2cf95), -0.03, 0.042, 0.03, 0.06, 0.026, 0.05, 1); B.box(c(0x5d7f3a), -0.06, 0.04, -0.04, 0.08, 0.02, 0.035, 0.2); B.box(c(0xc99a5b), 0.09, 0.034, 0.06, 0.09, 0.04, 0.06, 0.3);
+    B.add(new TH.CylinderGeometry(0.036, 0.03, 0.085, 12), c(0xd8dcd9), 0.11, 0.058, -0.07); B.add(new TH.CylinderGeometry(0.031, 0.031, 0.006, 12), c(0x3f2413), 0.11, 0.098, -0.07);
+    const tray = B.fuse(new TH.Group(), "mess-tray"); P.push([tray.geometry, tray.material, null]);
+    let H = null; try { H = CBZ.headwear && CBZ.headwear.build ? CBZ.headwear.build("ballistic", { color: 0x6f6650 }) : null; } catch (e) { H = null; }
+    if (H) { H.updateMatrixWorld(true); const b = new TH.Box3().setFromObject(H), k = 0.7; H.traverse(function (o) { if (o.isMesh && o.geometry) { const m = new TH.Matrix4().makeScale(k, k, k).multiply(new TH.Matrix4().makeTranslation(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2)).multiply(o.matrixWorld); P.push([o.geometry, o.material, m]); } }); }
+    return P.map(function (q) { const im = new TH.InstancedMesh(q[0], q[1], 40); im.count = 0; im.name = "mess-table"; im.castShadow = false; im.receiveShadow = true; im.userData.dynamic = true; im.frustumCulled = false; im._at = q[2]; root.add(im); return im; });
+  }
+  function lay(L, Y) {
+    const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root, S = ROOMS.seats; if (!root || !window.THREE) return; if (MESS.root !== root) { MESS.root = root; MESS.im = null; MESS.n = -1; } const near = S.length && Y && Math.hypot(Y.x - S[0].x, Y.z - S[0].z) < 90;
+    let n = 0, sig = 0; const T = []; if (near) for (let i = 0; i < L.length; i++) { const t = L[i]; if (t && !t.dead && t._propSeat && t._kitOff && t._squad && t._squad.q && t._squad.q.act === "eat") { T.push(t._propSeat); n++; sig += i * 31 + 7; } }
+    if (sig === MESS.n) return; MESS.n = sig; if (!n) { if (MESS.im) MESS.im.forEach(function (m) { m.count = 0; m.visible = false; }); return; } if (!MESS.im && !(MESS.im = laid(root))) return;
+    const TH = window.THREE, m = new TH.Matrix4(), q = new TH.Quaternion(), up = new TH.Vector3(0, 1, 0), one = new TH.Vector3(1, 1, 1), v = new TH.Vector3(), fin = new TH.Matrix4();
+    MESS.im.forEach(function (im) { for (let i = 0; i < T.length && i < 40; i++) { const s = T[i], f = s.face || 0, sx = Math.sin(f), sz = Math.cos(f), hat = !!im._at, a = hat ? 0.46 : 0.44, b = hat ? 0.33 : 0; q.setFromAxisAngle(up, f + (hat ? Math.PI + ((i * 7) % 5 - 2) * 0.25 : 0)); m.compose(v.set(s.x + sx * a + sz * b, (s.y || 0) + 0.772, s.z + sz * a - sx * b), q, one); im.setMatrixAt(i, hat ? fin.multiplyMatrices(m, im._at) : m); } im.count = Math.min(40, T.length); im.visible = true; im.instanceMatrix.needsUpdate = true; });
+  }
   const RUN_V = 3.1;                              // m/s: a rank running together
   // a place that moves (a rank on the run, a pair on its beat): he goes with it, and comes up to it from wherever he was
   function march(t, s, v, cx, cz) {
@@ -157,8 +189,8 @@
   }
   // into the house and onto his own bench or bunk; out of sight he is simply there
   function indoors(t, U, q, x, z, d, cx, cz, dt) {
-    if (t._propBed || t._propLie || t._propSeat && t.state === "sit") { t.pause = Math.max(t.pause || 0, 1); return true; }
-    const L = q.act === "sleep" ? ROOMS.beds[q.house] : ROOMS.seats, k = L && L.length ? L[(q.act === "sleep" ? (U.i / 3 | 0) * 3 + U.i % 3 : U.i * 3 + 1) % L.length] : null;
+    if (t._propBed || t._propLie || t._propSeat && t.state === "sit") { if (!t._kitOff) kitOff(t); t.pause = Math.max(t.pause || 0, 1); return true; }
+    const L = q.act === "sleep" ? ROOMS.beds[q.house] : ROOMS.seats, k = L && L.length ? L[(q.act === "sleep" ? (U.i / 3 | 0) * 3 + U.i % 3 : U.i) % L.length] : null;
     if (!t._in) { if (d > 1.6) { walk(t, x, z); return true; } t._in = true; t._try = 0; }
     if (!k) { stand(t, q.yaw, dt); return true; }        // (his house is not fitted out yet: nobody is near)
     if ((t._try = (t._try || 0) - dt) > 0) return true; t._try = 1.2;
@@ -178,6 +210,7 @@
   const _aim = { pos: { x: 0, y: 0, z: 0 } }, _from = { x: 0, y: 0, z: 0 }, _to = { x: 0, y: 0, z: 0 };
   function shoot(t, U, x, z, dt) {
     const Y = CBZ.player && CBZ.player.pos; if (!Y || Math.hypot(Y.x - t.pos.x, Y.z - t.pos.z) > 320) return;
+    if (CBZ.fortStores && CBZ.fortStores.ammo() === 0) return;      // (nothing left to shoot with: city/basestores.js)
     _aim.pos.x = x; _aim.pos.z = z; if (CBZ.actorAimAt) { try { CBZ.actorAimAt(t, _aim, dt); } catch (e) {} }
     if ((U.gun = (U.gun == null ? U.i * 0.37 : U.gun) - dt) > 0) return; U.gun = 1.7 + ((U.i * 7 + (U.n = (U.n | 0) + 1) * 5) % 11) * 0.21;
     _from.x = t.pos.x + Math.sin(t.group.rotation.y) * 0.8; _from.z = t.pos.z + Math.cos(t.group.rotation.y) * 0.8; _from.y = (t.pos.y || 0) + 1.45; _to.x = x + ((U.n * 13) % 7 - 3) * 0.05; _to.z = z; _to.y = 1.4;
@@ -188,17 +221,22 @@
   if (CBZ.onUpdate) {
     CBZ.onUpdate(38.69, function (dt) {
       const g = CBZ.game, B = base(); if (!g || g.mode !== "city" || !B) return; D.now += dt; D.lap += RUN_V * dt; D.runners = 0;
-      if ((D.t -= dt) > 0) return; D.t = 0.5; const L = CBZ.cityMilitaryPersonnel || [], h = CBZ.cityHour ? CBZ.cityHour() : 12; D.phase = lent(L) ? "parade" : alarm() ? "alarm" : phaseAt(h); const s = shiftAt(h); if (D.shift == null) { D.shift = s; for (let i = 0; i < L.length; i++) if (L[i]) L[i]._shift = s; } else if (s !== D.shift) { D.shift = s; D.due = true; }
+      if ((D.t -= dt) > 0) return; D.t = 0.5; const L = CBZ.cityMilitaryPersonnel || []; lay(L, CBZ.player && CBZ.player.pos); const h = CBZ.cityHour ? CBZ.cityHour() : 12; D.phase = lent(L) ? "parade" : alarm() ? "alarm" : phaseAt(h); const s = shiftAt(h); if (D.shift == null) { D.shift = s; for (let i = 0; i < L.length; i++) if (L[i]) L[i]._shift = s; } else if (s !== D.shift) { D.shift = s; D.due = true; }
     });
     // what his hands do: after the rig's own pose of the frame, before it is drawn
     CBZ.onUpdate(37.37, function () {
       const L = CBZ.cityMilitaryPersonnel || []; for (let i = 0; i < L.length; i++) {
         const t = L[i], U = t && t._squad; if (!U || !U.q || t.dead || !t.char || !t.char.parts || t.group.visible === false) continue; const ra = t.char.parts.ra, la = t.char.parts.la; if (!ra || !la) continue;
-        if (U.q.act === "fix" && U.there) { const s = D.now * 5 + U.i; ra.rotation.x = -1.2 + 0.24 * Math.sin(s); ra.rotation.z = -0.12; la.rotation.x = -1.05 + 0.1 * Math.sin(s * 0.5); la.rotation.z = 0.14; }
-        else if (t._load && t._crate && t._crate.visible) { ra.rotation.x = la.rotation.x = -1.22; ra.rotation.z = -0.1; la.rotation.z = 0.1; }
+        const lo = t.char.low || {}, rl = lo.ra, ll = lo.la, bend = function (a, b) { if (rl) rl.rotation.x = a; if (ll) ll.rotation.x = b; };
+        if (U.q.act === "fix" && U.there) { const s = D.now * 5 + U.i; ra.rotation.x = -0.85 + 0.2 * Math.sin(s); ra.rotation.z = 0.1; la.rotation.x = -0.8 + 0.08 * Math.sin(s * 0.5); la.rotation.z = -0.1; bend(-0.7 - 0.15 * Math.sin(s), -0.6); }
+        else if (t._load && t._crate && t._crate.visible) { ra.rotation.x = la.rotation.x = -0.27; ra.rotation.z = -0.08; la.rotation.z = 0.08; bend(-1.19, -1.19); }
+        else if (U.q.act === "eat" && t._propSeat && t._kitOff) {
+          // forearms on the table; every few seconds the right hand goes to his mouth and down again
+          const k = eatHand(D.now, U.i); ra.rotation.x = -0.27 - 0.73 * k; ra.rotation.z = 0.12 + 0.24 * k; la.rotation.x = -0.27; la.rotation.z = -0.12; bend(-1.44 - 0.86 * k, -1.44);
+        }
       }
     });
   }
-  CBZ.baseDay = { rules: rules, tick: tick, release: release, phase: function () { return D.phase; }, lap: function () { return D.lap; }, squad: function (i, a) { return { i: i, row: a.row, column: a.column, phase: null, rank: { x: a.x, z: a.z, yaw: a.yaw }, drill: null, q: null }; },
+  CBZ.baseDay = { rules: rules, tick: tick, release: release, eatHand: eatHand, phase: function () { return D.phase; }, lap: function () { return D.lap; }, squad: function (i, a) { return { i: i, row: a.row, column: a.column, phase: null, rank: { x: a.x, z: a.z, yaw: a.yaw }, drill: null, q: null }; },
     audit: function () { const n = {}; (CBZ.cityMilitaryPersonnel || []).forEach(function (t) { const U = t && t._squad; if (U) { const k = (U.beat != null ? "patrol" : U.q ? U.q.act : "parade") + (t._propBed ? " in bed" : t._propSeat ? " seated" : U.there ? " there" : ""); n[k] = (n[k] | 0) + 1; } }); return { hour: CBZ.cityHour ? CBZ.cityHour() : null, phase: D.phase, men: n }; } };
 })();
