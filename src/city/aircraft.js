@@ -3914,6 +3914,7 @@
         vx: j.dir.x * (j.speed || 0), vy: j.dir.y * (j.speed || 0), vz: j.dir.z * (j.speed || 0),
         heading: j.heading || 0, pitch: j.pitch || 0, roll: j.roll || 0,
         speed: j.speed || 0, phase: j.phase, ammo: j.ammo || 0,
+        mode: j.mind ? j.mind.mode : null, pilot: j.mind && CBZ.airPilot ? CBZ.airPilot.name(j.mind) : null,
         dist: Math.hypot(dx, dy, dz), hp: j.hp, maxHp: j.maxHp,
         label: "F-35",
       });
