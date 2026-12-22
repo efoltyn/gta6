@@ -107,7 +107,8 @@ export function bootNight(o) {
         const cone = ss(Math.cos(l.angle), Math.cos(l.angle * (1 - l.penumbra)), dot(Ld, axis)), nl = dot(n, Ld);
         if (cone <= 0 || nl <= 0) return;
         const k = l.intensity * cone * (rough > 0 ? cone * cone : 1) * Math.pow(Math.max(0, 1 - d / l.distance), l.decay) * nl;
-        const f = rough > 0 ? Math.pow(Math.max(nl, 0.004), -rough) * ss(0, 0.010, nl) * (1 + back * Math.pow(Math.max(0, dot(V, Ld)), 32) * ss(0.80, 0.90, Math.max(...alb))) : 1;
+        const dip = rough > 0 && l.decay > 3.05 && l.decay < 3.25 ? ss(-0.20, -0.10, Ld[1]) : 1;         // a car's lamps: the cut-off
+        const f = dip * (rough > 0 ? Math.pow(Math.max(nl, 0.004), -rough) * ss(0, 0.010, nl) * (1 + back * Math.pow(Math.max(0, dot(V, Ld)), 32) * ss(0.80, 0.90, Math.max(...alb))) : 1);
         ["r", "g", "b"].forEach((c, i) => { out[i] += alb[i] * l.color[c] * k * f; });
       });
       return out;

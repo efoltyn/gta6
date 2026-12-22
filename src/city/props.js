@@ -4818,7 +4818,7 @@
       const pool = [];
       for (let i = 0; i < POOL_SIZE; i++) {
         const roadRealism = !CBZ.CONFIG || CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false;
-        const pl = new THREE.PointLight(0xffe0a0, 0, roadRealism ? 18 : 16, 2);
+        const pl = new THREE.PointLight(0xffe0a0, 0, roadRealism ? 18 : 16, 2);        // (decay: a hooded lamp's while it serves one, see below)
         pl.castShadow = false;
         pl.visible = false;
         root.add(pl);
@@ -4879,7 +4879,7 @@
           slot.light.position.set(pick.c.x, pick.c.y, pick.c.z);
           if (pick.c.kind === "signal") {
             slot.light.color.setHex(colorForHead(pick.c.head));
-            slot.light.intensity = 0.55;
+            slot.light.intensity = 0.55; slot.light.decay = 2;
           } else {
             slot.light.color.setHex(0xffe0a0);
             // The old 0.85/16 m light was technically on but disappeared into
@@ -4889,6 +4889,8 @@
             // The painted pool is the lamp at a distance; close by, this is
             // the lamp: walls, cars, people and the road's own texture.
             slot.light.intensity = (CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false ? 3.0 : 0.85) * nightK;
+            // a cobra head shines down: the shop front to the first floor, not the storeys over it
+            slot.light.decay = CBZ.LAMP_DECAY ? CBZ.LAMP_DECAY.hood : 2;
           }
           slot.light.visible = slot.light.intensity > 0.01;
         }

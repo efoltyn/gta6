@@ -8,6 +8,8 @@
      torch     your torch
      cops      two officers with theirs
      all       your torch and their two
+     drive     your own car's lamps, on a country road, and two officers' torches
+     rain      the torch in the rain, the ground wet (what the mirror costs)
      walk      out of a lit room: the eye opening for seven seconds (every step
                of it is written into every shader program there is)
    sim = one 1/30 s step of the whole game, gpu = the draw to a finished pixel
@@ -33,6 +35,6 @@ async function stage(input) {
 export default Object.assign({}, night, {
   id: "night-cost", title: "What the night costs a frame (phone)", urlParams: { seed: 90210, mode: "city", device: "phone" }, viewport: { width: 844, height: 390 },
   metrics: { simMs: { label: "Game step", unit: "ms", better: "lower" }, simWorstMs: { label: "Game step, worst tenth", unit: "ms", better: "lower" }, gpuMs: { label: "Draw", unit: "ms", better: "lower" }, gpuWorstMs: { label: "Draw, worst tenth", unit: "ms", better: "lower" }, drawCalls: { label: "Draw calls", better: "lower" }, programs: { label: "Shader programs", better: "lower" } },
-  subjects: [S("dark", "Nobody's light on"), S("torch", "Your torch", { light: "torch", man: 8 }), S("cops", "Two officers' torches", { cops: 2 }), S("all", "Your torch and theirs", { light: "torch", cops: 2 }), S("walk", "The eye opening", { from: "room", wait: 0.2 })].map((s) => Object.assign(s, { stageSrc: night.stage.toString() })),
+  subjects: [S("dark", "Nobody's light on"), S("torch", "Your torch", { light: "torch", man: 8 }), S("cops", "Two officers' torches", { cops: 2 }), S("all", "Your torch and theirs", { light: "torch", cops: 2 }), S("drive", "Your headlights and two torches", { at: "lane", car: true, cops: 2 }), S("rain", "Your torch in the rain", { light: "torch", rain: true }), S("walk", "The eye opening", { from: "room", wait: 0.2 })].map((s) => Object.assign(s, { stageSrc: night.stage.toString() })),
   stage,
 });

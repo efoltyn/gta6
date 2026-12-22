@@ -175,6 +175,7 @@
      No light object, no slot of core/lightpin.js's budget, no program
      variant: a chunk edited once at load, fed by programUniforms (CBZ.
      setNightEye). All zeros = nothing is added, in every other mode. */
+  CBZ.LAMP_DECAY = { hood: 2.1, dip: 3.2 };       // (read by the city's night only: installNightEye below)
   (function installNightEye() {
     const SC = THREE.ShaderChunk;
     if (!SC || typeof SC.lights_pars_begin !== "string" || typeof SC.lights_fragment_begin !== "string") return;
@@ -192,7 +193,22 @@
                     (lane paint, signs, crash cushions, a number plate: 0.85 and
                     up; sand and skin are not): the glass beads and prisms of
                     anything made to be seen at night
-       Both 0 = the cosine law as ever, to the last bit. */
+       Both 0 = the cosine law as ever, to the last bit.
+       THE GRAIN. Forgiving the cosine of the BUMPED normal turned a road into
+       crumpled foil: at two degrees half the aggregate faces away from the lamp
+       (cosine 0, black) and the other half was raised to nearly full light. So
+       the light is the smooth ground's, and the grain is a ripple on it
+       (cbzGrain): a third either way at the most, less as the lamp climbs
+       (cosine 0.28 and up it is exactly the bump map's own shading), gone past
+       forty-five metres.
+       TWO LAMPS THAT DO NOT SHINE UP. A spot or point light has no hood, so a
+       car behind you lit the whole street to its roofs and a street lamp lit
+       the storeys above itself. The light says which it is by its decay (a
+       number no other light in the game uses, CBZ.LAMP_DECAY):
+         dip   a car's lamps: full a metre over the lamp at ten metres, gone by
+               two (the cut-off you see climb a wall as a car comes at it)
+         hood  a street lamp: full on the ground and the shop front, gone by the
+               second floor */
     SC.lights_pars_begin = [
       "uniform vec4 cbzEye;", "uniform vec4 cbzEyeR;",
       "float cbzLampOn( const in float nl, const in float lv, const in vec3 alb ) {",
@@ -200,14 +216,36 @@
       "  float back = max( lv, 0.0 ); back *= back; back *= back; back *= back; back *= back; back *= back;",      // ^32: within ~15 degrees of the lamp
       "  return pow( max( k, 0.004 ), - cbzEyeR.z ) * smoothstep( 0.0, 0.010, nl ) * ( 1.0 + cbzEyeR.w * back * smoothstep( 0.80, 0.90, max( alb.r, max( alb.g, alb.b ) ) ) );",
       "}",
+      "float cbzGrain( const in float bump, const in float nl, const in float dist ) {",
+      "  return 1.0 + clamp( ( bump - nl ) / max( nl, 0.28 ), - 0.34, 0.34 ) * ( 1.0 - smoothstep( 14.0, 45.0, dist ) );",
+      "}",
       // a reflector has no rim: its light thins to nothing. Three's cone ends in
       // one smoothstep, and forgiving the cosine lifted the tail of it to a
       // knife edge on the ground; cubed, it is a hot middle in a long skirt
       "float cbzSkirt( const in float t ) { return t * t; }", "",
     ].join("\n") + SC.lights_pars_begin;
-    const SPOT = "getSpotLightInfo( spotLight, geometryPosition, directLight );";
-    SC.lights_fragment_begin = SC.lights_fragment_begin.replace(SPOT, SPOT +
-      "\n\t\tif ( cbzEyeR.z > 0.0 ) directLight.color *= cbzLampOn( dot( geometryNormal, directLight.direction ), dot( geometryViewDir, directLight.direction ), material.diffuseColor ) * cbzSkirt( smoothstep( spotLight.coneCos, spotLight.penumbraCos, dot( directLight.direction, spotLight.direction ) ) );");
+    // (viewMatrix's second column is the world's up, seen from the lens; a light's
+    // direction runs from the surface to the lamp, so this is the sine of how high
+    // the lamp stands over the spot it lights)
+    const RISE = "dot( directLight.direction, viewMatrix[ 1 ].xyz )";
+    const SPOT = "getSpotLightInfo( spotLight, geometryPosition, directLight );", POINT = "getPointLightInfo( pointLight, geometryPosition, directLight );";
+    const REST = "RE_Direct( directLight, geometryPosition, geometryNormal,";
+    const at = SC.lights_fragment_begin.indexOf(SPOT), end = at < 0 ? -1 : SC.lights_fragment_begin.indexOf(REST, at);
+    if (end >= 0) {
+      const src = SC.lights_fragment_begin;
+      SC.lights_fragment_begin = src.slice(0, at).replace("SpotLight spotLight;", "SpotLight spotLight;\n\tvec3 cbzSpotN;\n\tfloat cbzSpotL;")
+        .replace(POINT, POINT + "\n\t\tif ( cbzEyeR.z > 0.0 && pointLight.decay > 2.05 && pointLight.decay < 2.15 ) directLight.color *= smoothstep( 0.18, 0.56, " + RISE + " );") + SPOT + [
+        "",
+        "\t\tcbzSpotN = geometryNormal;",
+        "\t\tif ( cbzEyeR.z > 0.0 ) {",
+        "\t\t\tcbzSpotN = nonPerturbedNormal;",
+        "\t\t\tcbzSpotL = dot( cbzSpotN, directLight.direction );",
+        "\t\t\tdirectLight.color *= cbzLampOn( cbzSpotL, dot( geometryViewDir, directLight.direction ), material.diffuseColor ) * cbzGrain( dot( geometryNormal, directLight.direction ), cbzSpotL, length( vViewPosition ) );",
+        "\t\t\tdirectLight.color *= cbzSkirt( smoothstep( spotLight.coneCos, spotLight.penumbraCos, dot( directLight.direction, spotLight.direction ) ) );",
+        "\t\t\tif ( spotLight.decay > 3.05 && spotLight.decay < 3.25 ) directLight.color *= smoothstep( - 0.20, - 0.10, " + RISE + " );",
+        "\t\t}",
+      ].join("\n") + src.slice(at + SPOT.length, end) + "RE_Direct( directLight, geometryPosition, cbzSpotN," + src.slice(end + REST.length);
+    }
     SC.lights_fragment_begin += [
       "",
       "#if defined( RE_IndirectDiffuse )",

@@ -27,6 +27,8 @@
                   their beams on the walls and the ground, your shadow
      out-1, out-8 one second (black) and eight seconds out of a lit shop
      rain         the torch in the rain: streaks alight in the beam only
+     rain-street  the lamp-lit block, wet: each lamp, window and signal a long
+                  streak in the road, sharp in the puddles
    What to judge: the land darker than the sky, nothing past thirty metres in
    the black but shapes and far windows, your own body and the ground at your
    feet still there after some seconds; no grey wash anywhere; and a light that
@@ -45,8 +47,9 @@ const subjects = [
   S("out-1", "One second out of a lit shop", { at: "alley", from: "room", wait: 1 }),
   S("out-8", "Eight seconds out: the shapes have come up", { at: "alley", from: "room", wait: 8 }),
   S("car", "Driving a country road, lamps on", { at: "lane", car: true, lens: "low", man: 24, side: 6.5 }),
-  S("driver", "The same road from the driver's height", { at: "lane", car: true, lens: "driver", man: 24, side: 6.5 }),
+  S("driver", "The same road from the driver's height", { at: "lane", car: true, lens: "driver", man: 24, side: 5 }),
   S("rain", "The torch in the rain", { at: "alley", light: "torch", rain: true, man: 9 }),
+  S("rain-street", "Downtown in the rain: the lamps and windows lie in the road", { at: "street", rain: true }),
 ];
 
 async function stage(input) {
@@ -120,13 +123,13 @@ async function stage(input) {
   const A = M.A, P = C.player, at = M.spots[s.at], g = C.game;
   const ground = (x, z) => (A.groundHeightAt ? A.groundHeightAt(x, z) : 0);
   const clock = () => { C.dayCount(s.day); C.dayPhase((((s.hour - 6) / 24) % 1 + 1) % 1); };           // day 6 = no moon, day 2 = a full one
-  const own = !!(s.light);                                       // the game's own lens: it is what aims the light
+  const own = !!(s.light) || s.lens === "driver";                // the game's own lens: it is what aims the light; the driver's is the seat's
   const fx = Math.sin(at.yaw), fz = Math.cos(at.yaw);
   const step = (sec) => { for (let i = 0; i < sec * 30; i++) { P.hp = 100; P.dead = false; g.wanted = 0; clock(); try { C.stepSim(1 / 30); } catch (e) {} pose(); } };
   // the lens: behind and a little over the shoulder, looking down the way you face
   const lens = () => { if (own) return;
     if (s.lens) {
-      const y = ground(P.pos.x, P.pos.z), k = s.lens === "driver" ? [1.9, 0.35, 1.32, 16, 0.4] : [-6.4, 2.9, 1.55, 14, 0.7];      // ahead, to the left, up; looks at (ahead, height)
+      const y = ground(P.pos.x, P.pos.z), k = [-6.4, 2.9, 1.55, 14, 0.7];      // ahead, to the left, up; looks at (ahead, height)
       C.camera.position.set(P.pos.x + fx * k[0] + fz * k[1], y + k[2], P.pos.z + fz * k[0] - fx * k[1]);
       C.camera.lookAt(P.pos.x + fx * k[3], y + k[4], P.pos.z + fz * k[3]); C.camera.updateMatrixWorld(true); return;
     }
@@ -141,7 +144,8 @@ async function stage(input) {
   M.placed = false;
   // whoever stood in the last plate goes home
   M.cast.forEach((k) => { k.p.pos.set(k.home.x, k.home.y, k.home.z); }); M.cast = [];
-  if (P.driving && C.cityExitVehicle) { try { C.cityExitVehicle(); } catch (e) {} }
+  if (C.carFpSetView) C.carFpSetView(false);
+  if (P.driving && !s.car && C.cityExitVehicle) { try { C.cityExitVehicle(); } catch (e) {} }          // (car to car: he stays in his seat)
   if (s.rain && C.weatherDrive) C.weatherDrive({ rain: 0.8 }, 90);          // (last of the list: it takes half a minute to clear)
   if (s.from === "room") { P.pos.set(M.room.x, ground(M.room.x, M.room.z) + 0.2, M.room.z); step(6); }
   P.pos.set(at.x, ground(at.x, at.z) + 0.1, at.z); M.placed = true;
@@ -158,7 +162,9 @@ async function stage(input) {
   if (!s.car && M.car && M.car.pos) { M.car.pos.set(M.room.x, -60, M.room.z); if (M.car.group) M.car.group.visible = false; }
   if (s.car && C.cityAddParkedCar && C.cityEnterVehicle) {
     hero = M.car || (M.car = C.cityAddParkedCar(at.x, at.z, at.yaw, { modelName: "Bison Vista", color: 0x285aa8 }));
-    try { C.cityEnterVehicle(hero); } catch (e) {}
+    if (hero.group) hero.group.visible = true;
+    if (!P.driving) { try { C.cityEnterVehicle(hero, { instant: true }); } catch (e) {} }
+    if (s.lens === "driver" && C.carFpSetView) C.carFpSetView(true);          // what [V] does: his own seat, the wheel and the bonnet in front of him
   }
   clock();
   step(s.wait || 0.5);
@@ -167,7 +173,8 @@ async function stage(input) {
   M.hide();
   const camera = C.camera; camera.aspect = input.width / input.height; if (!own) camera.fov = 58; camera.updateProjectionMatrix(); pose();
   if (C.skySync) C.skySync();
-  for (let i = 0; i < 3; i++) C.renderer.render(C.scene, camera);
+  // a photograph waits for every program (the game's own frames leave out what the driver is still linking: the wet ground was simply not in the last picture)
+  for (let i = 0; i < 3; i++) C.renderFrame();
   let mean = 0, black = 0, white = 0;
   try {
     const gl = C.renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, px = new Uint8Array(W * H * 4);
@@ -176,7 +183,7 @@ async function stage(input) {
     mean /= W * H; black *= 100 / (W * H); white *= 100 / (W * H);
   } catch (e) {}
   const r = (v) => Math.round(v * 100) / 100, pin = C.lightPinAudit ? C.lightPinAudit() : null;
-  return { ok: true, at: at, lit: C.lightAt ? C.lightAt(P.pos.x, P.pos.z, P.pos.y) : null, torches: C.nightTorches ? C.nightTorches.state() : null, beam: C.playerFlashlightAudit ? C.playerFlashlightAudit() : null, shadows: C.beamShadows ? C.beamShadows.state() : null, spots: M.spots,
+  return { ok: true, at: at, lit: C.lightAt ? C.lightAt(P.pos.x, P.pos.z, P.pos.y) : null, torches: C.nightTorches ? C.nightTorches.state() : null, beam: C.playerFlashlightAudit ? C.playerFlashlightAudit() : null, shadows: C.beamShadows ? C.beamShadows.state() : null, mirror: C.wetMirror ? C.wetMirror.state() : null, driving: !!P.driving, seat: C.carFpAudit ? C.carFpAudit() : null, spots: M.spots,
     metrics: { mean: r(mean), black: r(black), white: r(white), exposure: r(C.renderer.toneMappingExposure), spots: pin ? pin.spot.shaderOn + pin.spot.dummies : 0, points: pin ? pin.point.shaderOn + pin.point.dummies : 0, drawCalls: C.renderer.info.render.calls } };
 }
 

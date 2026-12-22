@@ -4102,6 +4102,7 @@
   "src/city/nighttorches.js",
   "src/city/beamshadows.js",
   "src/city/shopglow.js",
+  "src/city/wetmirror.js",
   "src/city/police.js",
   "src/city/aircraft.js",
   "src/city/traffic.js",

@@ -268,6 +268,22 @@ ok(tq.road[1] > 60 && tq.sand[1] > 120, "...and the ground on the way to him is 
 ok(cr.road[1] > 70 && cr.road[3] > 60 && cr.road[4] > 35 && cr.road[5] > 12, "headlights light the road itself out to sixty metres");
 ok(cr.paint[3] > 1.8 * cr.road[3] && cr.man[3] > 150, "lane paint flares, and a man at the roadside at 25 m stands in full light");
 ok(ph.road[0] > 25 && ph.road[0] < tq.road[0] && ph.man[1] > 60 && ph.man[3] < 12, "the phone: the ground at your feet, a face across a room, nothing at 25 m");
+{ // the car behind you on a lamp-lit street: it lights its own stretch of road, not the block to its roofs
+  C.game.cityInv = {}; C.player.driving = false; C.player._vehicle = null; C.playerFlashlight.set(false);
+  const cz = C.camera.position.z + 9, them = { pos: { x: PLACE.desert.x + 2, y: 0, z: cz }, heading: Math.PI, _lampsOn: true, group: new N.THREE.Group() };
+  them.group.position.set(them.pos.x, 0, cz); C.cityCars.push(them); N.settle(2);
+  const eye = [C.camera.position.x, C.camera.position.y, C.camera.position.z], X = PLACE.desert.x;
+  const lum = (alb, p, n) => lumOf(N.screen(N.spots(alb, p, n, eye)));
+  const near = lum(ALB.asphalt, [X + 2, 0, cz - 14], [0, 1, 0]), far = lum(ALB.asphalt, [X + 2, 0, cz - 55], [0, 1, 0]);
+  const low = lum(ALB.wall, [X - 9, 1.2, cz - 26], [1, 0, 0]), high = lum(ALB.wall, [X - 9, 9, cz - 26], [1, 0, 0]);
+  ok(C.nightTorches.state().realLamp === "car" && near > 55 && far < 0.45 * near && high < 8 && low > 2 * high, "a car behind you lights the road ahead of it (" + near.toFixed(0) + " at 14 m, " + far.toFixed(0) + " at 55) and not the upper floors (" + low.toFixed(0) + " at chest height, " + high.toFixed(0) + " at nine metres)");
+  C.cityCars.length = 0; N.settle(2);
+}
+{ // the grain of the road under a grazing lamp (core/renderer.js cbzGrain), read out of the shader itself
+  const src = fs.readFileSync(path.join(ROOT, "src/core/renderer.js"), "utf8"), m = /return 1\.0 \+ clamp\( \( bump - nl \) \/ max\( nl, ([\d.]+) \), - ([\d.]+), ([\d.]+) \) \* \( 1\.0 - smoothstep\( ([\d.]+), ([\d.]+), dist \) \)/.exec(src);
+  const g = (bump, nl, d) => { const t = Math.max(0, Math.min(1, (d - +m[4]) / (+m[5] - +m[4]))); return 1 + Math.max(-+m[2], Math.min(+m[3], (bump - nl) / Math.max(nl, +m[1]))) * (1 - t * t * (3 - 2 * t)); };
+  ok(m && g(-0.2, 0.02, 5) >= 0.6 && g(0.3, 0.02, 5) <= 1.4 && g(0.02 - 0.05, 0.02, 5) < 0.9 && g(-0.2, 0.02, 50) === 1 && Math.abs(g(0.7, 0.8, 5) - 0.875) < 1e-6, "the road's grain under a low lamp is a ripple, never a black speck, and is gone past forty-five metres");
+}
 { // a pale wall nine metres off: the hot middle must still have the wall in it
   C.game.cityInv = { Flashlight: 1 }; C.player.driving = false; C.player._vehicle = null; C.playerFlashlight.set(true);
   const wz = PLACE.desert.z - 9;

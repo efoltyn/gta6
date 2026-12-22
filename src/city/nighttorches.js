@@ -310,7 +310,7 @@
      stand in, else the nearest pair of headlights or torch thrown across what
      you see. Chosen four times a second, faded down before it jumps. */
   const OTHER = { light: null, target: null, of: null, next: null, k: 0, t: 0 };
-  const CAR = { color: 0xfff0d2, real: 5.5, angle: 0.70, dist: 110 };
+  const CAR = { color: 0xfff0d2, real: 4.2, angle: 0.64, dist: 74 };    // dipped: core/renderer.js LAMP_DECAY.dip
   function otherLamp() {
     if (OTHER.light) return OTHER.light;
     const l = OTHER.light = new THREE.SpotLight(0xffffff, 0, 40, 0.3, 0.9, 2.6);
@@ -353,7 +353,7 @@
       OTHER.of = OTHER.next;
       if (!OTHER.of) { if (OTHER.light) { OTHER.light.visible = false; OTHER.light.intensity = 0; } return; }
       const l = otherLamp(), L = OTHER.of.beam ? LIGHT[OTHER.of.kind] || LIGHT.torch : CAR;
-      l.color.setHex(L.color); l.angle = L.angle; l.distance = L.dist; l.decay = OTHER.of.beam ? 2.4 : 3; l.penumbra = 1;
+      l.color.setHex(L.color); l.angle = L.angle; l.distance = L.dist; l.decay = OTHER.of.beam ? 2.4 : (CBZ.LAMP_DECAY ? CBZ.LAMP_DECAY.dip : 3.2); l.penumbra = 1;
     }
     const l = OTHER.light, o = OTHER.of;
     if (!l || !o) return;
