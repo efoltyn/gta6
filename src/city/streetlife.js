@@ -151,6 +151,7 @@
     industrial: { o: 0.70, s: 0.05, h: 0.05, n: 0.02, l: 0.00, base: 0.04 },
     mall: { o: 0.10, s: 0.90, h: 0.00, n: 0.05, l: 0.20, base: 0.20 },
     campus: { o: 0.40, s: 0.10, h: 0.20, n: 0.05, l: 0.50, base: 0.12 },
+    market: { o: 0.02, s: 0.80, h: 0.05, n: 0.05, l: 0.30, base: 0.26 },
   };
   const METRO_USE = { cbd: "core", midtown: "commercial", industrial: "industrial", mall: "mall", campus: "campus" };
   // each use's day (0..23 h, linear between)
@@ -284,6 +285,7 @@
     const P = mc.plan, out = [], Z = CBZ.zoning || null;
     for (const b of P.blocks || []) {
       if (!b || ![b.x0, b.x1, b.z0, b.z1].every(isFinite)) continue;
+      if (b.market) continue;                      // (walked hall by hall: P.walks, below)
       const sw = b.sw > 0 ? b.sw : 3;
       if (b.x1 - b.x0 < 2 * sw + 4 || b.z1 - b.z0 < 2 * sw + 4) continue;
       const kind = METRO_USE[b.use] || "residential";
@@ -294,6 +296,8 @@
       out.push({ x0: b.x0 + sw / 2, x1: b.x1 - sw / 2, z0: b.z0 + sw / 2, z1: b.z1 - sw / 2, hw: Math.max(0.6, sw / 2 - 0.2),
         mix: m, base: m.base, I: clamp(I, 0, 1), blk: b, office: kind === "core" || kind === "industrial", kind: kind });
     }
+    // a market's walks (city/market_square.js): a ring round each hall, inside the block and on its pavement
+    for (const w of P.walks || []) out.push({ x0: w.x0, x1: w.x1, z0: w.z0, z1: w.z1, hw: w.hw, mix: Object.assign({}, USE[w.use]), base: USE[w.use].base, I: 1, stands: w.stands, office: false, kind: w.use });
     // a block facing a park: the leisure walk
     for (const k of P.parks || []) {
       if (![k.x0, k.x1, k.z0, k.z1].every(isFinite)) continue;
@@ -542,6 +546,7 @@
     for (let e = 0; e < site.nE; e++) {
       if (site.ek[e] !== 0) continue;
       const g = site.rings[site.ering[e]], m = g.mix;
+      if (g.stands) continue;                      // (a market's fronts are its stalls: standSpots)
       if (m.s + m.n + m.o < 0.45 || g.base < 0.09) continue;
       const L = site.elen[e], hw = site.ehw[e];
       for (let u = 8; u < L - 6; u += 24) {
@@ -551,6 +556,16 @@
           office: m.o > 0.4, night: m.n > 0.3, cap: 1 });
       }
     }
+  }
+
+  // a market's stalls: people stop at them, look and queue; and between its halls there are no lights to wait for
+  function standSpots(site) {
+    for (const g of site.rings) for (const w of g.stands || []) for (const o of [-1, 1]) {
+      const q = nearestSide(site, w.x + o * 5.5, w.z, 3); if (!q) continue;
+      const e = q.e, v = site.ehw[e] - 0.3, food = w.shop === "food";
+      addSpot(site, { type: "front", e: e, u: q.u, x: eX(site, e, q.u, v), z: eZ(site, e, q.u, v), ex: site.etz[e], ez: -site.etx[e], tx: site.etx[e], tz: site.etz[e], room: site.ehw[e], shop: food && o > 0 ? "food" : "shop", office: false, night: false, cap: 1 });
+    }
+    for (let e = 0; e < site.nE; e++) if (site.ek[e] === 1 && site.rings[site.ea[e] >> 2].stands && site.rings[site.eb[e] >> 2].stands) (site.eFree || (site.eFree = new Uint8Array(site.nE)))[e] = 1;
   }
 
   function siteForArena(A) {
@@ -584,6 +599,7 @@
     binObstacles(s, props);
     benchSpots(s);
     frontSpots(s);
+    standSpots(s);
     return s;
   }
 
