@@ -63,7 +63,7 @@
     const c=C.cityAddParkedCar(c0.x,c0.z,c0.face,{modelName:VISIT?MODELS[(H(j.x,V.n*3.3,0xa5)*MODELS.length)|0]:"Bison Hauler",color:VISIT?PAINT[(H(V.n,j.z,0xa6)*PAINT.length)|0]:[0xe6e3da,0x3f6b57,0x8d3b2e,0x35506e,0xc9a23a][(H(j.x,j.z,0xa3)*5)|0],force:true});if(!c||!c.pos)return;c._persist=true;
     // (it never stands where it is made, a street corner with traffic: it drives from its first moment. Far off nobody
     // needs a man at the wheel, a phone has no cabin for him there; crew() puts him in when there is one)
-    for(const b of V.stack)if(b.parent)b.parent.remove(b);V.stack.length=0;c._crewIn=true;
+    const old=V.stack.splice(0);if(F.keepBoxes&&!VISIT)F.keepBoxes(old);else for(const b of old)if(b.parent)b.parent.remove(b);c._crewIn=true;      /* (what is in them, and at whose door they stay: city/nightgoods.js) */
     Object.assign(V,{car:c,man:null,two:null,pair:VISIT&&H(V.n*5.1+j.z,j.x,0xa7)<.55,buys:VISIT&&/food|hardware|clothing|electronics|pharmacy|pawn/.test(j.lot.pick.shopKind)&&H(V.n*7.3+j.x,j.z,0xa8)<.6,job:j,town:i,phase:"go",why:"",t:0,trip:0,last:j.name,still:0,warned:false,ask:1.2,px:c.pos.x,pz:c.pos.z,trips:2+((H(j.x,V.n,0xa4)*3)|0)});F.streetDrive(c,V.town,{x:j.x,z:j.z,via:j.via},10,1.6);
   }
   const hire=(x,z)=>{const m=C.cityPostNpc(x,z,VISIT?{src:"a visitor",archetype:"resident",kind:"civilian",aggr:.15,wealth:.35+.4*H(V.n,x,0xa9)}:{src:"the van",job:"delivery driver",archetype:"laborer",kind:"civilian",outfit:"coveralls",aggr:.25,wealth:.3});if(m)m.controlled=true;return m;};
@@ -125,7 +125,7 @@
   const drop=()=>{for(const b of V.stack)if(b.parent)b.parent.remove(b);V.stack.length=0;};
   // once a tick, and once a second
   return{V,tick(t,p){if(V.phase)step(t,p);},second(i,p){
-    if(V.left)clear();if(!V.phase&&!V.left&&i>=0&&(V.wait-=1)<=0){V.wait=5;const h=hour();if(h>=(VISIT?8.5:7)&&h<(VISIT?20:18.5))begin(i,p);}
+    if(V.left)clear();if(!V.phase&&!V.left&&i>=0&&(V.wait-=1)<=0){V.wait=5;const h=hour();if(h>=(VISIT?8.5:7)&&h<(VISIT?20:18.5)||!VISIT&&F.nightRun&&F.nightRun(h))begin(i,p);}
     if(V.stack.length&&!V.phase&&hyp(V.stack[0].position.x-p.x,V.stack[0].position.z-p.z)>300)drop();
   },anew(){V.phase="";V.car=V.man=V.two=V.job=V.left=V.box=null;V.stack.length=0;V.wait=VISIT?16:7;}};
   }

@@ -272,6 +272,8 @@
     try { document.querySelectorAll(PRESS).forEach(function (el) { const q = el.getBoundingClientRect(); if (q.width > 2 && q.height > 2 && getComputedStyle(el).visibility !== "hidden") press.r.push(q); }); } catch (e) {}
     return press.r;
   }
+  let mapAt = -1e9, map = null;
+  function radar() { const t = Date.now(); if (t - mapAt > 700) { mapAt = t; map = null; try { const e = document.getElementById("cRadar"), q = e && e.getBoundingClientRect(); if (q && q.width > 2 && q.left < (window.innerWidth || 800) / 2) map = q; } catch (e) {} } return map; }
   function above(x, y, bw, bh) {
     const R = buttons(), y0 = y;
     for (let k = 0; k < 8; k++) { let hit = null; for (const r of R) if (x + bw / 2 > r.left - 6 && x - bw / 2 < r.right + 6 && y > r.top - 6 && y - bh < r.bottom + 6 && (!hit || r.top < hit.top)) hit = r; if (!hit) return y; y = hit.top - 8; if (y - bh < 6) break; }
@@ -359,6 +361,10 @@
         if (best) { if (best[1] < K.top) cardTop = best[1] - bh - 6; x = best[0]; y = best[1]; }
       }
     }
+    // (nobody's words lie on the map: Dro's did, beside his wife's bed)
+    const M = s.opts.radio ? null : radar(); if (M) { const bw = (s.el.offsetWidth || 0) * scale, bh = (s.el.offsetHeight || 0) * scale; if (x - bw / 2 < M.right + 6 && x + bw / 2 > M.left && y - bh < M.bottom + 4 && y > M.top) { if (M.right + 14 + bw < w) x = M.right + 14 + bw / 2; else y = M.bottom + 8 + bh; } }
+    // (and none is cut off at the edge of the screen)
+    if (!s.opts.radio) { const hw = (s.el.offsetWidth || 0) * scale / 2 + 6; if (hw > 6 && hw * 2 < w) x = Math.max(hw, Math.min(w - hw, x)); }
     if (s.opts.radio) {
       const bw = s.el.offsetWidth || 0; if (bw * scale > w - 20) scale = (w - 20) / bw;
       const hw = bw * scale / 2 + 8; x = hw * 2 < w ? Math.max(hw, Math.min(w - hw, x)) : w / 2;
