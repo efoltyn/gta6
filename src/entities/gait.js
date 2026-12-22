@@ -613,7 +613,7 @@
       // is in under him, the other a little in front and turned out
       const S = G.moving ? 0 : ch._wtS || 0;
       if (S) {
-        const o = SIDE[i] * (ch._wtO || 0) * g.s, K = (ch._skirtMesh && ch._skirtMesh.visible) || (ch._wornKit && ch._wornKit.geometry.userData.round) ? 0.3 : 1;      // (in a skirt: as far as the skirt goes)
+        const o = SIDE[i] * (ch._wtO || 0) * g.s, K = ch._wornKit && ch._wornKit.geometry.userData.round ? 0.3 : ch._skirtMesh && ch._skirtMesh.visible ? 0.65 : 1;      // (in a skirt: as far as the skirt goes)
         if (SIDE[i] === S) { _rs.lat = _rs.lat * 0.86 + o; _rs.fore = -0.02 * g.s; }
         else { _rs.lat = _rs.lat * 1.06 + o; _rs.fore = 0.17 * K * g.s; _rs.toe = SIDE[i] * 0.36; }
       }
@@ -1677,6 +1677,7 @@
         if (!ch._lodExt && ch._autoLod) ch._autoLod();
         W.left = Math.max(0, W.left - dt);
         lend(ch, W, A, B, c - Math.floor(c), W.left / TAKE_T);
+        if (ch._skirtMesh && CBZ.skirtFollow) CBZ.skirtFollow(ch, dt);
         return true;
       }
     }

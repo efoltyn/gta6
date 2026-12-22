@@ -8864,6 +8864,7 @@
     if (ch._jacketMesh) jacketPosture(ch);
     if (ch._wornKit) coatPosture(ch);
     ankleSolve(ch, dt, false);
+    if (ch._skirtMesh && CBZ.skirtFollow) CBZ.skirtFollow(ch, dt);
     // handed over from another pose system this third of a second (bodyfall.js rigEase)
     if (ch._ease && CBZ.rigEaseStep) CBZ.rigEaseStep(ch, ch.group, dt);
     if (ch._ffY && !(ch.fall && ch.fall.on)) CBZ.fallFloorDrop(ch);

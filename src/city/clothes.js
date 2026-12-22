@@ -4052,8 +4052,8 @@
      (`pleat`: knife pleats, sharper and more of them). One geometry per body
      shape and hem, cached; one double-sided material per colour, cached. It
      rides rig.body (the hip-locked node the pelvis is on), so it bobs, sways
-     and leans with the hips; the legs swing inside the flare. The painted
-     legs stay underneath (a stride shows the same fabric, not a leg).
+     and leans with the hips; the legs push it (skirtFollow). The painted
+     legs stay underneath (what shows under the hem is the same fabric).
      Hidden on any other garment; one-line revert: CBZ.CONFIG.CITY_SKIRT_MESH = false. */
   const SKIRT_GEO = Object.create(null), SKIRT_MAT = Object.create(null);
   function skirtGeometry(S, hem) {
@@ -4104,9 +4104,86 @@
     g.computeVertexNormals();
     g.computeBoundingSphere();
     g._shared = true;
+    g.userData.skirt = { N, rows: ys.length, from: 1, inner: ys.length - 1 };        // (the first row is the waistband)
     SKIRT_GEO[key] = g;
     return g;
   }
+  /* ---- ..AND IT GOES WITH THE LEGS ------------------------------------------
+     The shell hung stiff from the hips and every stride came out through it: two
+     trouser legs in the dress's colour, scissoring in front of and behind a bell.
+     Cloth is pushed. At each height the two legs are two rounds, and what is
+     stretched round both of them is the least the skirt can be there; where it
+     hangs wider than that anyway it hangs as it did, drawn in a little at the
+     sides by what the stride takes. It is pushed at once and falls back in its own
+     time. Five hundred points, for a woman near enough to see it; further off, and
+     sitting, the stiff one, which the crowd draws together. */
+  const _sh = [0, 1].map(() => ({ hx: 0, hy: 0, hz: 0, kx: 0, ky: 0, kz: 0, ax: 0, ay: 0, az: 0, flex: 0 }));
+  const { sqrt, max, min, abs, exp } = Math;
+  const _sk = new THREE.Vector3(), _sbq = new THREE.Quaternion(), _slq = new THREE.Quaternion();
+  function skirtFollow(ch, dt) {
+    const sm = ch._skirtMesh; if (!sm || !sm.visible) return;
+    const own = sm.userData.own, base = own && sm.geometry === own.g ? own.base : sm.geometry, K = base.userData.skirt, P = ch.parts, L = ch.low, B = ch.body;
+    if (!K || !P || !L || !L.ll || !L.rl) return;
+    const stiff = () => { if (own) { sm.geometry = base; sm.userData.pedInstSkip = false; own.g.dispose(); sm.userData.own = null; } };
+    if (CBZ.rigEyePx && CBZ.rigEyePx(ch) < 13) { stiff(); return; }
+    _sbq.copy(B.quaternion).invert();
+    for (let i = 0; i < 2; i++) {
+      const leg = i ? P.rl : P.ll, low = i ? L.rl : L.ll, foot = leg.userData.foot, o = _sh[i];
+      _sk.copy(leg.position).sub(B.position).applyQuaternion(_sbq); o.hx = _sk.x; o.hy = _sk.y; o.hz = _sk.z;
+      _slq.copy(_sbq).multiply(leg.quaternion);
+      _sk.set(0, low.position.y, 0).applyQuaternion(_slq); o.kx = o.hx + _sk.x; o.ky = o.hy + _sk.y; o.kz = o.hz + _sk.z;
+      o.flex = _sk.z / max(0.05, abs(low.position.y));
+      _sk.set(0, foot ? foot.position.y : low.position.y, 0).applyQuaternion(_slq.multiply(low.quaternion)); o.ax = o.kx + _sk.x; o.ay = o.ky + _sk.y; o.az = o.kz + _sk.z;
+    }
+    if (_sh[0].flex > 0.75 && _sh[1].flex > 0.75) { stiff(); return; }                       // (sitting)
+    let S = own;
+    if (!S || S.base !== base) {
+      const g = new THREE.BufferGeometry(), n = base.attributes.position.count;
+      g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(base.attributes.position.array), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(base.attributes.normal.array), 3));
+      g.setIndex(new THREE.BufferAttribute(base.index.array, 1)); g.boundingSphere = base.boundingSphere.clone(); g.boundingSphere.radius += 0.45;
+      if (S) S.g.dispose();
+      S = sm.userData.own = { g, base, out: new Float32Array(n) };
+    }
+    if (sm.geometry !== S.g) { sm.geometry = S.g; sm.userData.pedInstSkip = true; }
+    const p = S.g.attributes.position.array, p0 = base.attributes.position.array, out = S.out, N = K.N, w = ((ch.profile && ch.profile.legW) || 0.2) * 0.5, back = 1 - exp(-9 * (dt || 0.016));
+    for (let r = K.from; r < K.rows; r++) {
+      const y = p0[r * N * 3 + 1];
+      let ax = 0, az = 0, bx = 0, bz = 0, rad = 0;
+      for (let i = 0; i < 2; i++) {
+        const o = _sh[i]; let x, z, q, t;
+        if (y >= o.ky) { t = max(0, min(1, (o.hy - y) / max(0.05, o.hy - o.ky))); x = o.hx + (o.kx - o.hx) * t; z = o.hz + (o.kz - o.hz) * t; q = w * (1 - 0.18 * t) * (1 + 0.55 * o.flex * o.flex); }
+        else { t = max(0, min(1, (o.ky - y) / max(0.05, o.ky - o.ay))); x = o.kx + (o.ax - o.kx) * t; z = o.kz + (o.az - o.kz) * t; q = w * (0.82 - 0.22 * t); }
+        if (i) { bx = x; bz = z; } else { ax = x; az = z; } if (q > rad) rad = q;
+      }
+      const loose = min(1, (r - K.from + 0.15) / 3); rad += 0.036 * loose - 0.012 * (1 - loose); const soft = 0.0009 * loose;      // (snug on the hips)
+      let ex = bx - ax, ez = bz - az; const len = sqrt(ex * ex + ez * ez) || 1e-6; ex /= len; ez /= len;
+      const s0 = max(0, min(len, -(ax * ex + az * ez))), ox = ax + ex * s0, oz = az + ez * s0;        // (inside both the legs' round and the skirt's)
+      const drawn = 1 - min(0.22, max(0, len - 0.30) * 0.5) * (r - K.from) / (K.rows - K.from);
+      for (let j = 0; j < N; j++) {
+        const k = r * N + j, c = k * 3; let dx = p0[c] - ox, dz = p0[c + 2] - oz; const R0 = sqrt(dx * dx + dz * dz) || 1e-6; dx /= R0; dz /= R0;
+        const ds = dx * ex + dz * ez, dq = abs(dz * ex - dx * ez);
+        let T = min(dq > 1e-4 ? rad / dq : 9, ds > 1e-4 ? (len - s0) / ds : ds < -1e-4 ? -s0 / ds : 9);
+        for (let e = 0; e < 2; e++) { const b = (e ? len - s0 : -s0) * ds, h = e ? len - s0 : s0, disc = rad * rad - h * h + b * b; if (disc > 0) { const t = b + sqrt(disc); if (t > T) T = t; } }
+        const free = R0 * drawn, d = free - T, want = 0.5 * (free + T + sqrt(d * d + soft)) - free;
+        let o = out[k]; o = want > o ? want : o + (want - o) * back; out[k] = o;
+        const R = (free + o) * (r === K.inner ? 0.97 : 1);
+        p[c] = ox + dx * R; p[c + 2] = oz + dz * R;
+      }
+    }
+    // which way it faces: down the cloth, across it (the turned-up hem keeps the one it had)
+    const nn = S.g.attributes.normal.array;
+    for (let r = 0; r < K.inner; r++) {
+      const up = (r ? r - 1 : 0) * N * 3, dn = (r + 1 < K.inner ? r + 1 : r) * N * 3, at = r * N * 3;
+      for (let j = 0; j < N; j++) {
+        const c = j * 3, a = at + (j + 1 === N ? 0 : c + 3), b = at + (j ? c - 3 : (N - 1) * 3);
+        const dx = p[dn + c] - p[up + c], dy = p[dn + c + 1] - p[up + c + 1], dz = p[dn + c + 2] - p[up + c + 2], ux = p[a] - p[b], uz = p[a + 2] - p[b + 2];
+        const x = dy * uz, y = dz * ux - dx * uz, z = -dy * ux, l = 1 / (sqrt(x * x + y * y + z * z) || 1);
+        nn[at + c] = x * l; nn[at + c + 1] = y * l; nn[at + c + 2] = z * l;
+      }
+    }
+    S.g.attributes.position.needsUpdate = true; S.g.attributes.normal.needsUpdate = true;
+  }
+  CBZ.skirtFollow = skirtFollow;
   function skirtMaterial(hex) {
     const k = (hex | 0) & 0xffffff;
     let m = SKIRT_MAT[k];
@@ -4131,7 +4208,8 @@
       host.add(sm);
       ch._skirtMesh = sm;
     }
-    sm.geometry = geo;
+    if (sm.userData.own) { sm.userData.own.g.dispose(); sm.userData.own = null; }
+    sm.geometry = geo; sm.userData.pedInstSkip = false;
     sm.material = skirtMaterial(hex);
     sm.visible = true;
   }
