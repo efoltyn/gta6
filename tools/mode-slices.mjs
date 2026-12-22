@@ -330,6 +330,7 @@ const ARCHIPELAGO_DROP_CITY = new Set([
   'src/city/precinct_site.js',
   'src/city/kingsport_docks.js',
   'src/city/shipping.js',
+  'src/city/cape_harbour.js',
   'src/city/lowport_harbour.js',
   'src/city/plots.js',
   'src/city/compoundcrew.js',

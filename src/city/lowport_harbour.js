@@ -513,6 +513,11 @@
     // the swim takes a player standing there for one in the sea)
     for (const p of jettyDecks) CBZ.registerCityRegion(city, { name: "Lowport Jetty Link", subtitle: "Fishing Harbour", kind: "rect", mapLabel: false,
       minX: p.minX, maxX: p.maxX, minZ: p.minZ, maxZ: p.maxZ, pad: 0.2 });
+    if (CBZ.registerWorkAnchor) {      // who lands the catch: from the boats to the market and back
+      const o = at(uR + 6, -8);
+      CBZ.registerWorkAnchor({ biome: "lowport", kind: "dock", role: "docker", hires: true, x: o.x, z: o.z, cap: 4, home: at(uR + 2, -18),
+        spots: [at(30, -3), at(uR + 6, -19), at(-36, -3), at(uR - 6, -10), at(4, -8)] });
+    }
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }, 36);
 })();

@@ -287,6 +287,7 @@
     // instructor works the slope, ground crew turns the planes, the shopkeeper
     // minds the stand. Each answers who-does-what out where there are no shops.
     "farmer":              { class: "trade", anchor: "field",     hours: [6, 18], pay: 11 },
+    "docker":              { class: "trade", anchor: "dock",      hours: [5, 19], pay: 13 },     // the quays of Cape Harbor and Lowport
     "farmhand":            { class: "trade", anchor: "field",     hours: [6, 18], pay: 9 },
     "rancher":             { class: "trade", anchor: "ranch",     hours: [6, 18], pay: 12 },
     "ranger":              { class: "law",   anchor: "trailhead", hours: [7, 19], pay: 14, patrol: true },
