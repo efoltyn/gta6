@@ -37,7 +37,7 @@
    is given the whole thing, as before. Phones only, Gang City and Frontier
    (game mode "city"; the others by name, see wanted), the WebGL renderer.
 
-   CBZ.CONFIG.DRAW_PACK = false   everything as it was (A/B in a running page, or ?cfg_DRAW_PACK=0)
+   CBZ.CONFIG.DRAW_PACK           on or off, in a running page too, or ?cfg_DRAW_PACK=1, =0; the default is the first line below
    userData.packAll  = true       this mesh is never divided
    userData.packGrow = 4          its shader moves its corners, never more than this many metres: it can be
    userData.packReach = 70        a small-printed thing, not drawn from farther than this
@@ -45,14 +45,15 @@
    CBZ.drawPack.stats()           what the last frame did
    three's side: vendor/three.r187.js projectObject asks globalThis.__cbzPack
    after its own frustum test (next to __cbzFar). tools/draw-budget-check.mjs
-   holds five downtown views under their budget.
+   holds five downtown views under their budget; tools/drawpack-check.mjs holds
+   what is drawn; tools/diet-page.js does it in the page, with rockets.
 ============================================================ */
 (function () {
   "use strict";
   const CBZ = (window.CBZ = window.CBZ || {});
   const THREE = window.THREE;
   if (!THREE || !THREE.InstancedMesh) return;
-  if (CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK == null) CBZ.CONFIG.DRAW_PACK = false;   // off until a struck building gives up the right pieces (feat/downtown-diet 09b993072)
+  if (CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK == null) CBZ.CONFIG.DRAW_PACK = false;   // OFF until tools/diet-page.js has been run in the page (a struck building gives up the right pieces, a new street costs no more); then this one word
 
   const MIN_PX = 0.5;          // thinner than this on the screen: not drawn (CSS pixels; at 0.7 the bars of a sash window went at 50 m, and you could tell)
   // CBZ.drawPack.tune, to try others in a running page. small, thin (px): a whole mesh on its own shorter, or thinner,
