@@ -60,7 +60,8 @@
    is ON SCREEN and within 40 m, at 8 fps (anchor) or 5 fps (field). This file
    never ticks on its own.
 
-   PUBLIC: CBZ.newsStudio = { ok, render(shot, overlayTex, dt), say(text),
+   PUBLIC: CBZ.newsStudio = { ok, prepare(overlayTex) -> can it be drawn yet?,
+     render(shot, overlayTex, dt), say(text),
      framing(kind), field(), fieldSpot, texture(), audit() }
 ============================================================ */
 (function () {
@@ -294,10 +295,12 @@
     _vant = { x: x, y: y, z: z, lx: x + Math.sin(yaw) * D, ly: y + D * Math.tan(THREE.MathUtils.degToRad(2.5)), lz: z - Math.cos(yaw) * D };
     return _vant;
   }
-  // one picture per light: [day, night]; a phone takes one in all
+  // one picture per light: [day, night]. A PHONE TAKES NONE: all that the harbour sees
+  // went to its GPU for this one picture behind a head on a screen, in one frame, 3.3 s
+  // of the 3.9; its wall shows the channel's own graphics.
   function cityShot(k) {
     const R = CBZ.renderer, sc = CBZ.scene;
-    if (!R || !sc || !S.wallMat || (phone() && S.cityShots >= 1) || !downtownStanding()) return false;
+    if (!R || !sc || !S.wallMat || phone() || !downtownStanding()) return false;
     return shoot(k);
   }
   const _clear = new THREE.Color();
@@ -423,7 +426,8 @@
     day:   { build: "f", outfit: "exec_navy", seed: "newsone|anchor|day" },
     night: { build: "m", outfit: "official_suit", seed: "newsone|anchor|night" },
   };
-  function buildAnchor(key) {
+  function buildAnchor(key) { const it = anchorPieces(key); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
+  function* anchorPieces(key) {
     const A = ANCHORS[key];
     const fem = A.build === "f";
     const body = { build: A.build, legs: 0x1d2433, torso: 0x1d2433, collar: 0x1d2433, arms: 0x1d2433, shoes: 0x16161a };
@@ -440,7 +444,9 @@
     }
     const ch = CBZ.human.build(body);
     if (!ch || !ch.group) return null;
+    yield;
     try { CBZ.human.dress(ch, A.outfit); } catch (e) {}
+    yield;
     ch.sitting = true;
     ch.seatRef = { cushion: SEAT_Y, floorBelow: 0, kind: "exec" };   // upright: a desk chair worn for the camera
     ch._facePlayer = true;           // facial.js leaves the neck to this file (the nod, the turn)
@@ -449,7 +455,9 @@
     S.scene.add(ch.group);
     const rec = { key: key, ch: ch, frame: null, chair: null };
     settle(rec);
+    yield;
     rec.frame = measure(rec);
+    yield;
     rec.chair = buildChair(rec);
     ch.group.visible = false;
     return rec;
@@ -919,9 +927,37 @@
     [key, fill, rim].forEach(function (L) { L.castShadow = false; L.target = tgt; S.scene.add(L); });
   }
 
+  /* THE STUDIO COMES IN PIECES. The first television in view built it, took the wall's
+     picture of the city and drew the lot into a texture with ten programs nobody had
+     asked for: 3.9 s in one frame (2026-12-22, looks/r49/prog, frame 286). newsroom.js
+     asks prepare() once a tick now and keeps its flat picture until that says yes: a
+     piece of the building a call, then the programs, and the first picture when they
+     are linked. render() by itself still builds what is left of it at once. */
+  let job = null, linked = null;
   function build() {
-    if (S.built || S.failed) return S.built;
-    try {
+    while (buildStep()) {}
+    return S.built;
+  }
+  function buildStep() {
+    if (S.built || S.failed) return false;
+    if (!job) job = pieces();
+    try { return !job.next().done; } catch (e) { S.failed = true; S.why = String(e && e.message || e); return false; }
+  }
+  function prepare(overlay) {
+    if (S.ready || S.failed || !ok()) return true;                 // (render() has the last word)
+    if (!S.built) { buildStep(); return false; }
+    if (!linked) {
+      if (overlay && S.ovMat.map !== overlay) { S.ovMat.map = overlay; S.ovMat.needsUpdate = true; }
+      const ch = S.anchor && S.anchor.ch, H = CBZ.human;
+      if (ch) { ch.group.visible = true; try { if (H.faceLod) H.faceLod(ch, true); if (H.faceMid) H.faceMid(ch, false); } catch (e) {} }     // (the lens is close: the near face)
+      const ask = CBZ.shaderAskScene || function () { return function () { return true; }; };
+      linked = [ask(S.scene, S.cam, S.rtA), ask(S.ov, S.ovCam, S.rtA)];
+      return false;
+    }
+    for (const f of linked) if (!f()) return false;
+    return (S.ready = true);
+  }
+  function* pieces() {
       S.scene = new THREE.Scene();
       S.scene.name = "newsone-studio";
       S.scene.background = new THREE.Color(0x05080f);
@@ -943,18 +979,17 @@
       const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), S.ovMat);
       q.frustumCulled = false;
       S.ov.add(q);
+      yield;
       // the set is built round whichever anchor is on shift first
-      const first = buildAnchor(shiftNow());
+      const first = yield* anchorPieces(shiftNow());
       if (!first) throw new Error("no anchor");
+      yield;
       S.anchors[first.key] = first;
       S.firstKey = first.key;
       buildSet(first.frame);
+      yield;
       S.built = true;
       useAnchor(first.key);
-    } catch (e) {
-      S.failed = true; S.why = String(e && e.message || e);
-    }
-    return S.built;
   }
   function shiftNow() { const h = hour(); return h >= 5 && h < 17 ? "day" : "night"; }
   function useAnchor(key) {
@@ -1162,6 +1197,7 @@
     ok: ok,
     render: render,
     idle: idle,
+    prepare: prepare,
     say: say,
     talking: talking,
     framing: function (k) { if (k && k !== S.framing && (k === "desk" || k === "close")) { S.framing = k; aim(); } return S.framing; },

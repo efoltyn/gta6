@@ -678,6 +678,30 @@
     try { const gl = r.getContext(); if (gl && gl.flush) gl.flush(); } catch (e) {}
   }
 
+  /* A SCENE OF ITS OWN, DRAWN INTO A TEXTURE (the news studio on a television). A render
+     target waits for every link, so whoever is about to draw one asks first:
+       ready = CBZ.shaderAskScene(scene, camera, target);  later: if (ready()) draw    */
+  CBZ.shaderAskScene = function (scene, cam, target) {
+    const r = CBZ.renderer;
+    if (!LAZY || !r || !r.isWebGLRenderer || typeof r.compile !== "function") return function () { return true; };
+    const n = OPEN.length, prev = r.getRenderTarget();
+    asking++;
+    try { r.setRenderTarget(target || null); r.compile(scene, cam); } catch (e) {}
+    finally { r.setRenderTarget(prev); asking--; }
+    const mine = OPEN.slice(n);
+    try { const gl = r.getContext(); if (gl && gl.flush) gl.flush(); } catch (e) {}
+    return function () {
+      while (mine.length) {
+        const p = mine[mine.length - 1];
+        let done = !p.program || p.cbzLinked === true;
+        if (!done) { try { done = p.isReady() === true; } catch (e) { done = true; } }
+        if (!done) return false;
+        mine.pop();
+      }
+      return true;
+    };
+  };
+
   /* THE BUFFERS, BEFORE THE FIRST DRAW. r128 uploads a geometry's vertex
      buffers (gl.bufferData, every attribute, then the index) the first time
      anything draws it, and a texture the first time a material samples it.
