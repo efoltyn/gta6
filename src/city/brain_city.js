@@ -296,7 +296,7 @@
 
   // Priority for the dwell rule: a held reaction may only be cut short by a
   // MORE urgent one.
-  const PRI = { ignore: 0, cheer: 0, hold: 0, stare: 0, film: 1, report: 1, intervene: 2, fight: 2, "fight-confront": 2,
+  const PRI = { ignore: 0, cheer: 0, hold: 0, stare: 0, watch: 1, film: 1, report: 1, intervene: 2, fight: 2, "fight-confront": 2,
     comply: 3, cover: 3, freeze: 3, cower: 3, flee: 4, surrender: 5 };
   function holding(p, t) { return !!(p._cbResp && t < (p._cbUntil || 0)); }
   function hold(p, resp, secs) { p._cbResp = resp; p._cbUntil = now() + secs; p._reactHold = secs; }
@@ -305,6 +305,12 @@
   //  PERFORM a response on a city body. th = { x, z, src, armed }.
   //  Returns true when the body is busy with it.
   // ============================================================
+  // WHO HAS STARTED RUNNING RUNS. The threat is asked again every second or two,
+  // and "get down" is often a hair better than "run": he stopped dead, crouched
+  // for a second, was sent running again, and crouched again, all the way down the
+  // street (npc-trace, Frontier: flee > idle > walk > flee). peds.js fleeFrom says
+  // how long a run is.
+  function running(p) { return p.state === "flee" && (p._fleeTill || 0) > (CBZ.now || 0); }
   const B0 = () => (CBZ.CITY && CBZ.CITY.aggro) || {};
   function perform(p, resp, th) {
     const t = now();
@@ -327,6 +333,7 @@
         return true;
       }
       case "freeze": case "cower": {
+        if (running(p)) { hold(p, "flee", 0.6); return true; }
         EXEC.posture(p, "cower");
         p.pause = Math.max(p.pause || 0, 1.2);
         hold(p, "cower", 1.2 + hash01(p, 0xC0E4) * 1.2);
@@ -335,6 +342,7 @@
       }
       case "cover": {
         // a civilian has no drill for cover: head down and away from it
+        if (running(p)) { hold(p, "flee", 0.6); return true; }
         EXEC.posture(p, "cower");
         hold(p, "cover", 0.9 + hash01(p, 0xC0FE) * 0.6);
         p._cbAfter = "flee"; p._cbAfterX = th.x; p._cbAfterZ = th.z;
@@ -389,6 +397,7 @@
         vsay(p, "stop", src);
         return true;
       }
+      case "watch": return watch(p, th.x, th.z, src, null);
       case "film": {
         EXEC.stop(p); p.state = "film";
         EXEC.face(p, th.x, th.z);
@@ -568,6 +577,11 @@
     let n = 0;
     try { n = b.social.crime(kind || "crime", x, z, perp, clamp01(am / 160), _crimeOpts) | 0; } catch (e) { return -1; }
     const t = now();
+    // bare fists: whoever would have run from it, or cringed, stands and watches
+    // (who he is still decides whether he calls it in)
+    const fists = kind === "assault" && perp && (isPlayerActor(perp) ? playerWeapon() === "none" : !armedOf(perp));
+    const bang = _crimeOpts.loud >= 48;
+    if (fists) for (const F of RINGS) if (F.by === perp && t - F.t < RING_FRESH && t >= F.t) F.t = t;       // (another blow of a fight people stand round)
     _crimeInfo.x = x; _crimeInfo.z = z; _crimeInfo.perp = perp;
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
@@ -575,12 +589,21 @@
       if (!w || w.t !== t || w.x !== x || w.z !== z) continue;
       if (callLive(w) && hash01(p, 0x0E17A + ((t * 7) | 0)) >= keepCall(p, _crimeInfo)) {
         try { b.social.silence(p, "omerta"); } catch (e) {}
+        // HE KEEPS HIS MOUTH SHUT; HE STILL SAW IT. The silence cancelled the whole
+        // record, and with it what he does: on a gang's block, where nobody calls,
+        // people strolled on past a gun going off two metres from them
+        w.cancelled = false; w.reportAt = null;
       }
+      const wd = Math.hypot(p.pos.x - x, p.pos.z - z);
+      if (fists && w.response !== "intervene" && w.response !== "ignore" && wd > 0.5) w.response = "watch";      // (callers phone from the ring)
+      // a gun going off twenty metres away is nothing to film, or to walk on past
+      else if (bang && wd < 22 && (w.response === "film" || w.response === "ignore" || w.response === "cheer" || w.response === "report") && archOf(p) === "pedestrian") w.response = "flee";
       // mirror onto the fields the rest of the city reads (candidacy "they
       // watched you do it", speech's ear, vips/scene gates)
       if (w.perp) p.mem = w.perp;
       if (am >= (p.witnessSev || 0)) p.witnessType = kind;
       p.witnessSev = Math.max(p.witnessSev || 0, am);
+      if (fists && w.response === "watch") continue;      // (something to see, not something to be afraid of)
       p.alarmed = Math.max(p.alarmed || 0, 5);
       p.fear = Math.min(10, (p.fear || 0) + 1.5);
     }
@@ -761,6 +784,80 @@
   }
 
   // ============================================================
+  //  A FIGHT DRAWS A RING. Two people hitting each other with their fists used
+  //  to be, to the street, a crime like a shooting: whoever happened to be
+  //  facing it ran, or cringed, or filmed for three seconds, and everybody else
+  //  walked on past it. Now they stop, turn, and stand round it, each at the
+  //  distance he dares (3 m a bold man, 6 a timid one), step back when it
+  //  comes at them, follow when it moves off, a few with a phone up, and drift
+  //  away one by one some seconds after the last blow. A gun ends it at once.
+  //    watch(p, x, z, by, victim)   systems/voice.js "watch" (every blow that
+  //                                 lands: peds.js cityStruck) and crime() below
+  // ============================================================
+  const RINGS = [], RING_MAX = 16, RING_FRESH = 6;
+  function ringOf(x, z, by, victim) {
+    const t = now(); let F = null;
+    for (let i = RINGS.length - 1; i >= 0; i--) {
+      const q = RINGS[i];
+      if (t - q.t > 20 || t < q.t0) { RINGS.splice(i, 1); continue; }
+      if (t - q.t < RING_FRESH && (q.by === by || q.victim === by || q.by === victim || Math.hypot(q.x - x, q.z - z) < 5)) F = q;
+    }
+    if (!F) RINGS.push(F = { x: x, z: z, t0: t, t: t, at: -1, by: null, victim: null, n: 0 });
+    F.t = t; if (by) F.by = by; if (victim) F.victim = victim;
+    return F;
+  }
+  // where it is now: between the two of them, as long as they are at each other
+  function ringPlace(F, t) {
+    if (F.at === t) return; F.at = t;
+    const a = posOf(F.by), b = posOf(F.victim), up = a && !F.by.dead;
+    if (up && b && Math.hypot(a.x - b.x, a.z - b.z) < 4.5) { F.x = (a.x + b.x) / 2; F.z = (a.z + b.z) / 2; }
+    else if (b) { F.x = b.x; F.z = b.z; }                 // (one of them has walked off: they look at who is lying there)
+  }
+  function watch(p, x, z, by, victim) {
+    if (!p || !p.pos || p.dead || p.kind === "cop" || p.kind === "security" || p.guard || p.staffPost || p.vendor || p.companion || p.recruited || p.inCar ||
+        p.reportState || p.child || p.state === "sit" || (p.char && p.char.sitting) || !adopt(p)) return false;
+    const F = ringOf(x, z, by, victim), t = now();
+    if (p._cbResp === "watch" && p._cbRing === F) { p._cbUntil = Math.max(p._cbUntil, t + p._cbStay); return true; }
+    if (F.n >= RING_MAX || (holding(p, t) && (PRI[p._cbResp] || 0) > PRI.watch)) return false;
+    const pr = (p._brain && p._brain.personality) || {}, nerve = pr.courage == null ? 0.4 : pr.courage;
+    if (p._cbRing) p._cbRing.n = Math.max(0, p._cbRing.n - 1);
+    F.n++; p._cbRing = F; p._cbGo = false; p._cbStill = 0;
+    p._cbRad = 2.8 + (1 - nerve) * 2.6 + hash01(p, 0x4216) * 1.2;
+    p._cbFilm = !p.armed && (pr.curiosity == null ? 0.5 : pr.curiosity) > 0.45 && hash01(p, 0x4217) < 0.2;
+    p._cbStay = 3.5 + hash01(p, 0x4218) * 5.5;            // how long he lingers after the last blow
+    p._cbLook = t + reactDelay(p, Math.hypot(p.pos.x - x, p.pos.z - z), true);     // (nobody stops on the same frame)
+    hold(p, "watch", p._cbStay);
+    return true;
+  }
+  function endWatch(p) {
+    if (p._cbRing) { p._cbRing.n = Math.max(0, p._cbRing.n - 1); p._cbRing = null; }
+    if (p._cbResp === "watch") p._cbResp = null;
+    dropOrder(p);
+    if (p.state === "film" || p.state === "idle") { p.state = "walk"; p.pause = 0; }
+  }
+  function tickWatch(p, t) {
+    const F = p._cbRing, by = F && F.by;
+    // a gun in it is not a fist fight any more: whatever the guns' own rules say
+    if (!F || (by && armedOf(by) && !by.dead) || (p.fear || 0) > 8.5) { endWatch(p); return false; }
+    if (t < p._cbLook) return false;                       // (it has not reached him yet: he walks on)
+    ringPlace(F, t);
+    const dx = p.pos.x - F.x, dz = p.pos.z - F.z, d = Math.hypot(dx, dz) || 0.01, want = p._cbRad, off = d - want;
+    if (!p._cbGo && (off > 1.2 || off < -0.7) && t > p._cbStill) { p._cbGo = true; p._cbGoT = t; }
+    else if (p._cbGo && (Math.abs(off) < 0.35 || t - p._cbGoT > 5)) { p._cbGo = false; p._cbStill = t + 1.2; }      // (five seconds and not there: something is in the way, he looks from here)
+    if (p._cbGo) {
+      const base = p.baseSpeed || 1.5, x = F.x + dx / d * want, z = F.z + dz / d * want;
+      p.state = "walk"; p.pause = 0; p.path = null; p.finalGoal = null;
+      const o = order(p, x, z, off < -1.6 ? base * 1.5 : off < 0 ? base * 0.8 : base * 1.15, 0.25);
+      o.face = off < 0 ? Math.atan2(-dx, -dz) : null; o.strafe = off < 0;                // back a step without taking his eyes off it
+      return true;
+    }
+    if (p.moveOrder || p.state === "walk" || p.state === "wander") EXEC.stop(p);
+    p.speed = 0; p.state = p._cbFilm && t - F.t < 7 ? "film" : "idle";
+    EXEC.face(p, F.x, F.z);
+    return true;
+  }
+
+  // ============================================================
   //  PER-THINK CONSUMER (peds.js think() calls this near the top).
   //  Returns true when the brain owns this tick.
   // ============================================================
@@ -850,11 +947,16 @@
       // a runner / gawker who is ALSO going to call it in pulls the phone out
       // once they're clear, a beat before the brain lands the call
       if (p._cbWDone && callLive(w) && !p.reportState && t >= w.reportAt - 3.4 && p._cbResp !== "cower") {
-        if (Math.hypot(p.pos.x - px, p.pos.z - pz) > 12 && !(p._cbResp === "flee" && holding(p, t))) { beginReport(p); return true; }
+        if (Math.hypot(p.pos.x - px, p.pos.z - pz) > (p._cbResp === "watch" ? 3.5 : 12) && !(p._cbResp === "flee" && holding(p, t))) { beginReport(p); return true; }      // (from the ring too: he is one of many)
         w.reportAt = Math.max(w.reportAt, t + 1.5);           // still running for it — the call waits
       }
     }
     // 4) a held reaction plays out; then its follow-up (cower → flee, flee → call)
+    if (p._cbResp === "watch") {
+      const F = p._cbRing; if (F) p._cbUntil = Math.max(p._cbUntil, F.t + p._cbStay);       // (as long as there are blows, and a while)
+      if (holding(p, t)) return tickWatch(p, t);
+      endWatch(p); return false;
+    }
     if (holding(p, t)) {
       if (p._cbResp === "film") {
         const ww = witnessOf(p), perp = ww && ww.perp && ww.perp.pos && !ww.perp.dead ? ww.perp : null;
@@ -1336,7 +1438,7 @@
   CBZ.cityBrain = {
     adopt: adopt, release: release, reset: reset, update: update,
     exec: EXEC, crime: crime, hearBang: hearBang, think: think, threat: threat, perform: perform, respond: respond,
-    retaliate: retaliate, harmOf: harmOf, holster: holster, unholster: unholster, gunGate: gunGate,
+    watch: watch, retaliate: retaliate, harmOf: harmOf, holster: holster, unholster: unholster, gunGate: gunGate,
     dismiss: dismiss, homeOf: homeOf,
     grudge: grudge, feud: feud,
     memberDown: memberDown, broken: broken, moraleOf: moraleOf,

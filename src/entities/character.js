@@ -443,7 +443,9 @@
      own height, width and depth, wherever that puts its surface within a
      centimetre of his own. Measured at every corner when it is baked (how far
      the skin moves in or out; a corner sliding along a flat colour is nothing);
-     one that is further off than that starts a set of its own. The mesh keeps its own
+     one that is further off than that starts a set of its own. (Painted cloth too, held
+     to its own painter: a painter lays its cloth out by the part, not in metres, so the
+     pattern goes with the stretch.) The mesh keeps its own
      geometry: this is only what the crowd's sets draw (pedinstance.js _cbzUnit). */
   const KIN = new Map(), KIN_TOL = 0.0143;       // (rig units: a centimetre on the drawn body, two thirds of a phone's pixel at the size he goes light)
   // (corner i of g against the same corner of C stretched by s and o; what
@@ -573,7 +575,7 @@
     g.userData.limb = { rows: C.userData.limbShape.rows, shape: C.userData.limbShape, sx, sy, sz, y0 };
     g.name = "limb~" + spec.kind + "~" + spec.variant + "~" + lod;
     g._shared = true;
-    if (lod >= 2 && !paint) kin(g, spec.kind + (cut ? " cut" : ""));
+    if (lod >= 2) kin(g, spec.kind + (cut ? " cut" : "") + (paint ? "|" + paint.key : ""));
     return (LIMB_GEO[key] = g);
   }
   // Real half-extents of a limb geometry at mesh-local height y: {hx, hz, cz}
@@ -3649,6 +3651,8 @@
       g.scale(k, k, k);
       if (!far) hairFollowMorph(g, k, yk ? yoke : null);
       g.computeBoundingBox(); g.computeBoundingSphere();
+      // (a head's size is the only thing between two grown people's cut: the crowd's sets draw the one shape, pedinstance.js _cbzUnit)
+      if (S >= 0.53 && !g.morphAttributes.position) g._cbzUnit = { geo: unit, L: new THREE.Matrix4().makeScale(k, k, k) };
       return g;
     });
   }
@@ -5472,7 +5476,7 @@
     g.userData.torso = { part, box, origin: oy, face: Fc.slice(0, nUsed), u: Uq.slice(0, nUsed), v: Vq.slice(0, nUsed), rings: rings.length, nq };
     g.name = "torso~" + part + "~" + lod;
     g._shared = true;
-    if (lod >= 2 && !paint) kin(g, part, KIN_TOL * 1.2);
+    if (lod >= 2) kin(g, part + (paint ? "|" + paint.key : ""), KIN_TOL * 1.2);
     return (TORSO_GEO[key] = g);
   }
   /* ---- PELVIS HIP-FOLLOW ARTICULATION (glute/hip skinning via 4 morphs) ----
@@ -5685,7 +5689,13 @@
      easing in onto the loft (0.97 R at its hem, inside the sleeve). */
   const SLEEVE_CAP_GEO = Object.create(null);
   const CAP_FACE = ["front", "side", "back", "side"];
-  function sleeveCapGeometry(S, side, armOutZ, paint) {
+  function sleeveCapGeometry(S, side, armOutZ, paint, lod) {
+    if (lod >= 2) {
+      // (the light body's: the same cap, drawn as the first one it fits)
+      const n = sleeveCapGeometry(S, side, armOutZ, paint);
+      if (!n._light) { const l = n._light = new THREE.BufferGeometry(); for (const k in n.attributes) l.setAttribute(k, n.attributes[k]); l.setIndex(n.index); l.boundingBox = n.boundingBox; l.boundingSphere = n.boundingSphere; l.name = n.name; l._shared = true; kin(l, "sleeve cap " + side + "|" + (Array.isArray(paint) ? paint.join() : (paint && paint.key) || "-"), KIN_TOL * 1.2); }
+      return n._light;
+    }
     const fixed = Array.isArray(paint) ? paint : null;
     const pkey = fixed ? fixed[0].toFixed(5) + "," + fixed[1].toFixed(5) : (paint && paint.key) || "-";
     const key = S.key + "|" + side + "|" + (+armOutZ).toFixed(4) + "|" + pkey;
@@ -5748,7 +5758,8 @@
   CBZ.humanSleeveCap = function (rig, side, uv) {
     const S = rig && rig.torsoShape;
     if (!S || !uv) return null;
-    return sleeveCapGeometry(S, side, S.P.armOutZ || 0, uv);
+    const t = rig.skinSlots && rig.skinSlots.torso && rig.skinSlots.torso[0], spec = t && t.userData.torsoPart;
+    return sleeveCapGeometry(S, side, S.P.armOutZ || 0, uv, spec ? spec.lod : 1);
   };
   function setTorsoLod(rig, lod) {
     lod = lod >= 2 ? 2 : 1;
@@ -5763,6 +5774,7 @@
       if (flat && flat.g && flat.g.userData && flat.g.userData.torso) flat.g = torsoBake(spec, lod, null);
       if (m.geometry && m.geometry.userData && m.geometry.userData.torso) m.geometry = partGeometry(m);
     }
+    if (rig._sleeveHeads && CBZ.citySleeveHeads) { const c = rig._sleeveHeads[0]; if (c && c.visible) CBZ.citySleeveHeads(rig, c.material); }
   }
   // The body's FRONT (side > 0) or BACK (side < 0) surface z at body-local
   // (x, y) — where a badge, a tie or a strap should sit.
@@ -8705,6 +8717,34 @@
     if (on ? flex < 0.6 : flex > 0.8) CBZ.wornKit.seat(ch, !on);
   }
   const _gaitBody = {};
+  /* AN ARM GETS GOING, IT IS NOT LET GO. Every pose eases toward itself with a damp,
+     and a damp is fastest in its first frame: whoever stopped dancing, put a phone
+     away or took his hands off his head had his arms leave at 20 or 30 degrees a
+     frame from a standstill. So when what the arms are for changes, they are held
+     for the next half second to what a shoulder can do from where it is: gather
+     speed (120 rad/s^2), no limit on slowing down. Outside that half second this
+     is five compares a body; a blow, a fall and the player's own aim are not
+     touched. */
+  const ARM_ACC = 120, _ax = new Float32Array(12);
+  function armsChange(ch, speed, dt) {
+    const w = (ch.aimingPose ? 1 : 0) | (ch.handsUp || ch.surrender ? 2 : 0) | (ch.carryPose ? 4 : 0) | (ch.cuffed ? 8 : 0) | (ch.sitting ? 16 : 0) | (ch.kneelB > 0 ? 32 : 0) | (ch.pose && speed > 0.2 ? 64 : 0);
+    if (w !== ch._armW || ch.pose !== ch._armP) { if (ch._armW != null) { if (!(ch._armT > 0)) ch._armV = 0; ch._armT = 0.5; } ch._armW = w; ch._armP = ch.pose; }
+    if (!(ch._armT > 0) || !(dt > 0)) return false;
+    ch._armT -= dt;
+    if ((ch.hitReact && ch.hitReact.on) || (ch.fall && ch.fall.on) || (ch.footStep && ch.footStep.on) || ch.punchT > 0 || ch.kickT > 0 || ch.koT > 0 || (ch === CBZ.playerChar && ch.aimingPose)) return false;
+    const P = ch.parts, L = ch.low; if (!P || !L || !P.la || !P.ra || !L.la || !L.ra) return false;
+    let k = 0; for (let i = 0; i < 4; i++) { const r = (i === 0 ? P.la : i === 1 ? P.ra : i === 2 ? L.la : L.ra).rotation; _ax[k++] = r.x; _ax[k++] = r.y; _ax[k++] = r.z; }
+    return true;
+  }
+  function armsEase(ch, dt) {
+    const P = ch.parts, L = ch.low, most = ((ch._armV || 0) + ARM_ACC * dt) * dt; let fast = 0;
+    for (let i = 0; i < 4; i++) {
+      const r = (i === 0 ? P.la : i === 1 ? P.ra : i === 2 ? L.la : L.ra).rotation, k = i * 3, x = r.x - _ax[k], y = r.y - _ax[k + 1], z = r.z - _ax[k + 2], a = Math.sqrt(x * x + y * y + z * z);
+      if (a > most) { const f = most / a; r.set(_ax[k] + x * f, _ax[k + 1] + y * f, _ax[k + 2] + z * f); fast = most; } else if (a > fast) fast = a;
+    }
+    ch._armV = fast / dt;
+  }
+
   function animChar(ch, speed, dt) {
     ch._ikUsed = false;
     if (ch.feet) for (let i = 0; i < 2; i++) {
@@ -8717,7 +8757,9 @@
     }
     ch._animAt = CBZ.now;              // this rig's legs were stepped this frame (systems/verbs.js asks)
     ch._pelvT = 0;
+    const easing = armsChange(ch, speed, dt);
     animCharBody(ch, speed, dt);
+    if (easing) armsEase(ch, dt);
     /* THE PELVIS TURNS AGAINST THE CHEST. The pelvis, chest, arms and neck
        are one rigid block (`body`), so the stride's counter-rotation turned
        the hips WITH the shoulders: the hip on the side of the leading leg
@@ -9285,10 +9327,35 @@
       ch.body.rotation.x = 0.16 * kb;
       ch.body.rotation.z = damp(ch.body.rotation.z, 0, sr, dt);
       ch.body.rotation.y = damp(ch.body.rotation.y, 0, sr, dt);
-      if (ch.parts.ll) { ch.parts.ll.rotation.x = -KL.ak * kb; ch.parts.ll.rotation.z = 0.04 * kb; ch.parts.ll.rotation.y = 0; ch.parts.ll.scale.y = 1; }
-      if (ch.parts.rl) { ch.parts.rl.rotation.x = -KL.af * kb; ch.parts.rl.rotation.z = -0.05 * kb; ch.parts.rl.rotation.y = 0; ch.parts.rl.scale.y = 1; }
-      if (J.ll) { J.ll.rotation.x = KL.kk * kb; J.ll.rotation.y = 0; J.ll.rotation.z = 0; J.ll.scale.y = 1; }
-      if (J.rl) { J.rl.rotation.x = KL.kf * kb; J.rl.rotation.y = 0; J.rl.rotation.z = 0; J.rl.scale.y = 1; }
+      /* HIS TOES ARE TUCKED UNDER HIM, AND HIS FEET ARE PUT, NOT DRAGGED. The shin
+         was laid flat on the floor with the foot hanging from its end: sixteen
+         centimetres of boot in the ground. And both legs were folded in step with
+         the blend, whatever that did to the feet: they ploughed through the floor
+         on the way down and up. The hips are where the sequencer has them, and each
+         leg is solved from there to where its ankle belongs: the front one a sole
+         above the ground with the shin upright, the back one a boot's length (he is
+         up on his toes there). */
+      let kl = KL.kk * kb, kr = KL.kf * kb, al = KL.ak * kb, ar = KL.af * kb;
+      const gg = CBZ.gait && CBZ.gait.geo ? CBZ.gait.geo(ch) : null;
+      if (gg) {
+        const T = gg.T, S = gg.S, hipH = (KL.hipStand + (ch.postureSink != null ? ch.postureSink : KL.sink * kb)) / gg.s;
+        if (KL.of !== gg) {
+          // where the two ankles are once he is down (model units: ahead of the hip, over the ground)
+          const h0 = (KL.hipStand + KL.sink) / gg.s, fl = (gg.foot.userData.flex || [-0.35, 0.7])[0], aF = Math.acos(Math.max(-0.6, Math.min(1, (h0 - gg.ha - S * Math.cos(0.06)) / T)));
+          let q = 1.9, y = gg.ha;
+          for (let i = 0; i < 5; i++) { const p = Math.min(1.9, q + fl); y = gg.tf * Math.sin(p) + gg.ha * Math.cos(p); q = Math.acos(Math.max(-0.8, Math.min(1, (h0 - T * Math.cos(KL.ak) - y) / S))); }
+          KL.toe = y; KL.xb = T * Math.sin(KL.ak) - S * Math.sin(q); KL.xf = T * Math.sin(aF) - S * Math.sin(0.06); KL.of = gg;
+        }
+        // the back foot goes first, then the front one, each through the air; a foot not yet asked stands where it stood
+        const ez = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }, eb = ez(kb / 0.58), ef = ez((kb - 0.36) / 0.64);
+        const leg = (x, y) => { const dy = hipH - y, D = Math.min(0.9995 * (T + S), Math.sqrt(x * x + dy * dy)); KL.k = Math.acos(Math.max(-0.9, Math.min(1, (D * D - T * T - S * S) / (2 * T * S)))); KL.a = Math.atan2(x, dy) + Math.atan2(S * Math.sin(KL.k), T + S * Math.cos(KL.k)); };
+        leg(KL.xb * eb, gg.ha + (KL.toe - gg.ha) * eb + 0.20 * Math.sin(Math.PI * eb)); al = KL.a; kl = KL.k;
+        leg(KL.xf * ef, gg.ha + 0.18 * Math.sin(Math.PI * ef)); ar = KL.a; kr = KL.k;
+      }
+      if (ch.parts.ll) { ch.parts.ll.rotation.x = -al; ch.parts.ll.rotation.z = 0.04 * kb; ch.parts.ll.rotation.y = 0; ch.parts.ll.scale.y = 1; }
+      if (ch.parts.rl) { ch.parts.rl.rotation.x = -ar; ch.parts.rl.rotation.z = -0.05 * kb; ch.parts.rl.rotation.y = 0; ch.parts.rl.scale.y = 1; }
+      if (J.ll) { J.ll.rotation.x = kl; J.ll.rotation.y = 0; J.ll.rotation.z = 0; J.ll.scale.y = 1; }
+      if (J.rl) { J.rl.rotation.x = kr; J.rl.rotation.y = 0; J.rl.rotation.z = 0; J.rl.scale.y = 1; }
       const heldArms = ch.pose && CBZ.charPoses && CBZ.charPoses[ch.pose];
       if (heldArms) heldArms(ch, dt);
       else {
@@ -10437,6 +10504,17 @@
 
     // ---- arms ----
     const poseFn = ch.pose && CBZ.charPoses && CBZ.charPoses[ch.pose];
+    /* A POSE IS NOT DROPPED FOR A NUDGE. "Standing" was one frame under 0.2 m/s: a
+       man with his arms folded whom you leaned on moved a centimetre, dropped his
+       arms, stood, folded them, thirty times a second. He lets go when he really
+       walks, and takes it up again once he has stood a moment. */
+    let posing = false;
+    if (poseFn) {
+      if (ch._hpName !== ch.pose) { ch._hpName = ch.pose; ch._hpOn = !moving; ch._hpT = 0; }
+      else if (ch._hpOn) { ch._hpT = moving ? ch._hpT + dt : 0; if (speed > 0.6 || ch._hpT > 0.15) { ch._hpOn = false; ch._hpT = 0; } }
+      else { ch._hpT = moving ? 0 : ch._hpT + dt; if (ch._hpT > 0.25) { ch._hpOn = true; ch._hpT = 0; } }
+      posing = poseFn.carry || ch._hpOn;
+    } else if (ch._hpName) ch._hpName = null;
     let poseRan = false;
     function swingLeftArm() {
       const mvL = smooth01((speed - 0.08) / 0.38);
@@ -10627,7 +10705,7 @@
       } else {
         swingLeftArm();
       }
-    } else if (poseFn && (!moving || poseFn.carry)) {
+    } else if (posing) {
       ch._aa = "held pose";
       poseRan = true;
       // ---- HELD POSE (shared registry — entities/poses.js) ----
