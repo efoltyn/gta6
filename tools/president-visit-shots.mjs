@@ -136,6 +136,9 @@ const stand = (x, y, z, lx, lz, pitch) => run(`var P = CBZ.player; P.pos.set(${x
   var dx = (${lx}) - (${x}), dz = (${lz}) - (${z}); if (CBZ.cam) { CBZ.cam.yaw = Math.atan2(-dx, -dz); CBZ.cam.pitch = ${pitch == null ? 0.05 : pitch}; } if (CBZ.setFPS) CBZ.setFPS(true); return 1;`);
 // from where you are, straight at whoever is visiting
 const lookAt = () => run("var g = CBZ.presidentOffice.guest(), P = CBZ.player.pos; if (!g || !g.ped || !CBZ.cam) return 0; var dx = g.ped.pos.x - P.x, dz = g.ped.pos.z - P.z; CBZ.cam.yaw = Math.atan2(-dx, -dz); CBZ.cam.pitch = 0.05; if (CBZ.setFPS) CBZ.setFPS(true); return 1;");
+// n seconds of the game's own time (until("true", n) is one step long whatever n is)
+const simT = async () => +(await run("return window.__simT || 0;"));
+const secs = async (n) => { const t0 = await simT(); for (let k = 0; k < n * 4 && (await simT()) - t0 < n; k++) await run("if (!window.__simOn) { window.__simOn = true; window.__simT = 0; CBZ.onUpdate(1, function (dt) { window.__simT += dt || 0; }); } for (var i = 0; i < 10; i++) CBZ.stepSim(1/20); return 1;"); await flush(); };
 const atDesk = () => run("if (CBZ.setFPS) CBZ.setFPS(false); CBZ.presidentOffice._relocate(); return 1;");
 // wait for something the page does in its own time (speech, the answers' fade), stepping it along
 const wait = async (js, n) => { for (let k = 0; k < n; k++) { if ((await run("return !!(" + js + ");")) === true) return true; await run("for (var i = 0; i < 5; i++) CBZ.stepSim(1/20); return 1;"); await flush(); await sleep(90); } console.log("  NOT REACHED:", js); return false; };
@@ -292,17 +295,19 @@ try {
     console.log("  the name:", JSON.stringify(t));
     if (!t || t.x == null) console.log("  NOT REACHED: nobody to send for, or no address");
     else {
-      await stand(t.x + 95, 0.3, t.z + 60, t.x, t.z); await until("true", 3); console.log("  the order:", await run("return JSON.stringify(CBZ.sentMen.ask('police', '" + t.id + "', 'detain'));")); await until("true", 3);
-      const nearby = await run("var L = CBZ.cityPeds.filter(function (p) { return p.name === '" + t.name.replace(/'/g, "") + "' && !p.dead; }); return L.length ? 'she is there, ' + Math.hypot(L[0].pos.x - " + t.x + ", L[0].pos.z - " + t.z + ").toFixed(1) + ' m from the address' : 'nobody there yet';"); console.log("  at the address:", nearby);
-      await stand(t.x + 24, 0.3, t.z + 16, t.x, t.z); let done = false, a = 0, c = 0, v = 0, first = null;
-      for (let k = 0; k < 170 && !done; k++) {
-        await until("true", 2);
-        const R = JSON.parse(await run("var o = CBZ.sentMen.out()[0], b = CBZ.cityPeds.filter(function (p) { return p.name === '" + t.name.replace(/'/g, "") + "'; })[0], j = b && CBZ.custody.jobOf(b); return JSON.stringify({ o: o ? { s: o.state, x: Math.round(o.x), z: Math.round(o.z), left: o.left, real: o.real, men: o.men, r: o.result } : null, j: j ? j.phase : null, r: b && b.restraint ? b.restraint.state : null, d: o ? Math.hypot(o.x - CBZ.player.pos.x, o.z - CBZ.player.pos.z) : null, bx: b ? b.pos.x : null, bz: b ? b.pos.z : null });"));
-        console.log("  " + (k + 1) * 2 + " s  " + JSON.stringify(R)); if (R.o && R.o.real && first == null) first = Math.round(R.d);
-        if (R.o && R.o.real && R.d < 60 && !a) { a = 1; await stand(t.x + 24, 0.3, t.z + 16, R.o.x, R.o.z); await shot("13a-they-come"); }
-        if (R.j && !c && R.bx != null) { c = 1; await until("true", 2); await stand(R.bx + 5, 0.3, R.bz + 5, R.bx, R.bz); await shot("13b-arrest"); }
-        if (R.r === "in_vehicle" && !v) { v = 1; await shot("13c-in-their-car"); }
-        done = !R.o && !R.j;
+      // (you come from outside and look the other way first: nobody may appear in front of your eyes)
+      await stand(t.x + 95, 0.3, t.z + 60, t.x + 300, t.z + 200); await secs(3); console.log("  the order:", await run("return JSON.stringify(CBZ.sentMen.ask('police', '" + t.id + "', 'detain'));")); await secs(4);
+      await stand(t.x + 24, 0.3, t.z + 16, t.x, t.z); let done = false, a = 0, c = 0, v = 0, first = null, T0 = await simT();
+      const NM = t.name.replace(/'/g, "");
+      const ROW = "var o = CBZ.sentMen.out()[0], b = CBZ.cityPeds.filter(function (p) { return p.name === '" + NM + "'; })[0], j = b && CBZ.custody.jobOf(b), rd = null, bd = 1e9; if (o) ((CBZ.city.arena && CBZ.city.arena.roads) || []).forEach(function (r) { var dx = r.vertical ? Math.abs(o.x - r.x) : Math.max(0, Math.abs(o.x - r.x) - r.len / 2), dz = r.vertical ? Math.max(0, Math.abs(o.z - r.z) - r.len / 2) : Math.abs(o.z - r.z), d = Math.hypot(dx, dz); if (d < bd) { bd = d; rd = r; } }); return JSON.stringify({ team: o ? o.state : null, at: o ? [Math.round(o.x), Math.round(o.z)] : null, road: rd ? (rd.name || rd.district || 'road') + (rd.vertical ? ' x ' : ' z ') + Math.round(rd.vertical ? rd.x : rd.z) + ', ' + bd.toFixed(0) + ' m off it' : null, kmh: o ? Math.round(o.v * 3.6) : null, toGo: o ? o.left : null, wholeWay: o ? o.len : null, fromYou: o ? Math.round(Math.hypot(o.x - CBZ.player.pos.x, o.z - CBZ.player.pos.z)) : null, realCar: o ? o.real : null, men: o ? o.men : null, result: o ? o.result : null, she: b ? [Math.round(b.pos.x), Math.round(b.pos.z)] : null, arrest: j ? j.phase : null, cuffs: b && b.restraint ? b.restraint.state : null, unseenThere: o && CBZ.leave ? CBZ.leave.unseen({ x: o.x, y: 0, z: o.z }, { minDistance: 25 }) : null, bx: b ? b.pos.x : null, bz: b ? b.pos.z : null });";
+      for (let k = 0; k < 240 && !done; k++) {
+        await secs(1); const R = JSON.parse(await run(ROW)), now = (await simT()) - T0;
+        if (k % 5 === 0 || (R.realCar && first == null) || R.result) { const L = Object.assign({}, R); delete L.bx; delete L.bz; console.log("  " + now.toFixed(0) + " s  " + JSON.stringify(L)); }
+        if (R.realCar && first == null) first = R.fromYou;
+        if (R.realCar && R.fromYou < 60 && !a) { a = 1; await stand(t.x + 24, 0.3, t.z + 16, R.at[0], R.at[1]); await shot("13a-they-come"); }
+        if (R.arrest && !c && R.bx != null) { c = 1; await secs(2); await stand(R.bx + 5, 0.3, R.bz + 5, R.bx, R.bz); await shot("13b-arrest"); }
+        if (R.cuffs === "in_vehicle" && !v) { v = 1; await shot("13c-in-their-car"); }
+        done = !R.team && !R.arrest;
       }
       console.log("  SENT: " + (done ? "over" : "NOT REACHED: still going") + ", first a real car at " + (first == null ? "NOT REACHED" : first + " m") + ", arrest " + (c ? "seen" : "NOT REACHED") + ", in their car " + (v ? "yes" : "NOT REACHED") + "; written down:", await run("var b = CBZ.sentMen.book(); return JSON.stringify(b[b.length - 1]);"));
       await atDesk();
