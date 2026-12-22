@@ -280,7 +280,7 @@
   function* script(S, J) {
     const c = S.car; if (!J.placed) { yield* roll(S); }
     if (J.kind === "wait") return;
-    if (S.hot) say(S, J.kind === "whole" ? "No papers, no questions. That's the price." : "Mind the door. This one is hot.");
+    if (S.hot && !S.halt) say(S, J.kind === "whole" ? "No papers, no questions. That's the price." : "Mind the door. This one is hot.");
     if (J.kind === "whole") {
       for (const p of ["front", "door:FL", "rear"]) { const s = spotOf(S, p); yield* walk(S, s.sx, s.sz); const m = manOf(S); face(m, s.x, s.z); yield* wait(S, 1.1); }
       const L = sheet(c), n = L.whole + extras(c); paid(S, n, (L.pct > 0.93 ? "Clean. " : "") + money(n) + "."); sold(S, c); return;
@@ -360,9 +360,11 @@
     c._sold = true; const h = S.h; release(S); if (h > 0.05) { c._heldBy = S.hold; c._cineLocked = true; }
   }
   const heat = () => (CBZ.CITY && CBZ.CITY.econ && CBZ.CITY.econ.chopHeat) || 14;
-  /* SEEN BY THE LAW it is no rumour: enough for them to come (config.js starHeat; the
-     old 28 was a tenth of one star, and he drove on). A dear car is two. */
-  const wantedFor = (S) => { const T = (CBZ.CITY && CBZ.CITY.starHeat) || [0, 300, 650], v = S.car && S.car.model ? S.car.model.value || 0 : 0; return T[v >= 70000 ? 2 : 1] + 10; };
+  /* SEEN BY THE LAW it is no rumour: its own word is the charge (wanted.js first-hand),
+     one star for a stolen car on a lift, two for a dear one. A number alone does not do
+     it: report() takes a one-star crime at 0.7 and never past its own star. */
+  const dear = (S) => !!(S.car && S.car.model && (S.car.model.value || 0) >= 70000);
+  const charge = (S) => ({ type: dear(S) ? "gta" : "chop", x: S.bay.x, z: S.bay.z, instant: true, firsthand: true }), weight = (S) => (dear(S) ? 120 : 60);
 
   function mount(S, car) {
     if (S.car === car) return true; if (S.car || S.job || tooBig(car)) return false;
@@ -409,7 +411,7 @@
     const v = S.car.model ? S.car.model.value || 0 : 0;
     if (S.tag === -1 && v >= 70000 && S.job.kind !== "whole") { S.tag = -2; S.tagIn = 9; }
     if (S.tag === -2 && (S.tagIn -= dt) <= 0) { S.tag = 60; say(S, "There's a tracker in this one. A minute, and they are at the door."); }
-    if (S.tag > 0 && (S.tag -= dt) <= 0) { S.tag = -3; if (CBZ.cityReport) CBZ.cityReport(wantedFor(S), { type: "chop", x: S.bay.x, z: S.bay.z }); }
+    if (S.tag > 0 && (S.tag -= dt) <= 0) { S.tag = -3; if (CBZ.cityReport) CBZ.cityReport(weight(S), charge(S)); }
     if ((S.seenT -= dt) > 0) return; S.seenT = 0.5;
     /* Behind the half-shut door he sees nothing. But a strip of light under a door at
        that hour is a sign too: somebody who can see it from the street for a while
@@ -419,7 +421,7 @@
     if (S.coming) { S.coming.t -= 0.5; if (S.coming.a.dead) S.coming = null; else if (S.coming.t <= 0) { S.coming = null; S.sign = 0; caught(S); return; } }
     for (const a of CBZ.cityCops || []) if (a && !a.dead && a.pos && !(a.ko > 0) && sees(S, a)) { caught(S); return; }
   }
-  function caught(S) { S.seenT = 20; if (CBZ.cityCrime) CBZ.cityCrime(wantedFor(S), { type: "chop", x: S.bay.x, z: S.bay.z, instant: true }); say(S, "Law, at the door."); S.halt = true; }
+  function caught(S) { S.seenT = 20; if (CBZ.cityCrime) CBZ.cityCrime(weight(S), charge(S)); say(S, "Law, at the door."); S.halt = true; }
   // the roller door: down to his hip while he works at night, up for a car
   function shut(S, dt) { const w = S.car && S.job && S.job.kind !== "wait" && night() ? 1 : 0, k = S.door || 0; if (k === w) return; if (k === 0 || k === 1) sfx("rumble", { volume: 0.3, pitch: 1.4 }); S.door = w > k ? Math.min(1, k + dt / 2.2) : Math.max(0, k - dt / 2.2); if (S.bay.door) S.bay.door(S.door); }
 
