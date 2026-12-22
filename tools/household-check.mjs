@@ -43,6 +43,11 @@ ok(agree, "every window says what the house says, at every hour, and a dark hous
 ok(lamp(panes.get(shop)[0]) === "own" && lamp(panes.get(shop)[1]) === "own", "a shop's windows are left as they were");
 ok(houses.every((l) => [19, 22, 23.5, 1, 4].every((h) => !(H.up(l.cx, l.cz, h) && H.asleep(l.cx, l.cz, h)) && (H.up(l.cx, l.cz, h) || H.asleep(l.cx, l.cz, h)) === H.home(l.cx, l.cz, h))), "whoever is in is on the sofa or in bed, never both, never neither");
 
+{ // what goes to the GPU, for all those windows changing through a night
+  const L4 = C.city.arena.root.children.filter((o) => /^cityInteriorGlow_/.test(o.name)); let ups = 0, v = L4.map((o) => o.instanceMatrix.version); hour = 22; for (let i = 0; i < 300; i++) { hour = 22 + i / 300 * 2; if (hour >= 24) hour -= 24; N.frame(0.1); L4.forEach((o, k) => { if (o.instanceMatrix.version !== v[k]) { ups++; v[k] = o.instanceMatrix.version; } }); }
+  ok(ups > 4 && ups <= 31 * L4.length, "two hours of bedtimes in thirty seconds: " + ups + " uploads of a layer, never more than one a second each");
+}
+
 // come close: the rooms are fitted out and the people in them are real
 clock(21); const L = houses.find((l) => H.up(l.cx, l.cz, 21) && H.up(l.cx, l.cz, 22)), b = L.building, man = { pos: { x: L.cx + 1, y: 0, z: L.cz } };
 to(L, 14); live.add(b); H.seated(L.cx, L.cz); N.settle(1, 10); const wait = says(L); C.cityPeds = [man]; N.settle(4, 10);
