@@ -219,7 +219,7 @@
     if ((g._evictable && !X._cbzGO) || !held(X)) X.array = out;
     if (X._cbzUploaded) { freeGL(X); X._cbzUploaded = false; }
     g._cbzPkRaw = null;
-    rec.C = C; rec.src = out; rec.attr = X; rec.ver = X.version; rec.pos = P; rec.k = -1; rec.epoch = -1;
+    rec.C = C; rec.src = out; rec.attr = X; rec.ver = X.version; rec.pos = P; rec.pv = P.version; rec.k = -1; rec.epoch = -1;
     rec.W = W.slice();
     return true;
   }
@@ -397,9 +397,14 @@
     // small and whole: is there a pixel of it?
     if (n < MESH_MIN * 3 || g._cbzPackNo) return tiny(o, g);
     let rec = g._cbzPk;
+    // (its owner draws part of it himself: his range, his business)
+    if (g.drawRange && (g.drawRange.count !== Infinity || g.drawRange.start)) { if (rec) { drop(rec); rec.k = -1; } return tiny(o, g); }
+    // (its corners were written again: measure once more; a mesh that keeps bending is left whole. A merged
+    // one, core/batch.js, only ever has pieces hidden or its arrays brought back)
+    if (rec && !g._evictable && rec.pv !== g.attributes.position.version) { drop(rec); g._cbzPk = rec = null; g._cbzMoves = (g._cbzMoves || 0) + 1; if (g._cbzMoves > 2) g._cbzPackNo = true; if (g._cbzPackNo) return tiny(o, g); }
     if (rec && (rec.attr !== X || rec.ver !== X.version || rec.pos !== g.attributes.position || rec.o !== o)) { if (rec.o !== o) { g._cbzPackNo = true; drop(rec); g._cbzPk = null; return tiny(o, g); } drop(rec); rec = g._cbzPk = null; }      // (shared by two meshes: each needs its own order)
     if (!rec) {
-      if (!fit(o) || (g.drawRange && g.drawRange.count !== Infinity)) { g._cbzPackNo = true; return tiny(o, g); }
+      if (!fit(o)) { g._cbzPackNo = true; return tiny(o, g); }
       if (!g._cbzPkRaw && (!held(X) || !held(g.attributes.position))) return tiny(o, g);
       if (spent >= MESH_MS) { hold(o, g); return tiny(o, g); }
       rec = build(o, g); if (!rec) return tiny(o, g);
