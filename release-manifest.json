@@ -1,66 +1,66 @@
 {
   "product": "Play",
   "mode": "portal",
-  "sourceCommit": "fdadbb8fe81a58ccd754868c66a5038e36cc4a60",
-  "createdAt": "2026-12-21T14:52:36.708Z",
+  "sourceCommit": "23a20de6a8708fabd7ce7cd5ab135ee29c4e0589",
+  "createdAt": "2026-12-22T00:40:15.979Z",
   "fileCount": 2234,
-  "totalBytes": 105869042,
+  "totalBytes": 105925340,
   "slices": {
     "the-isles": {
       "mode": "archipelago",
       "kept": 647,
       "dropped": 207,
-      "keptMB": 37.91,
-      "droppedMB": 14.81
+      "keptMB": 38.01,
+      "droppedMB": 14.78
     },
     "shark-sim": {
       "mode": "sharksim",
       "kept": 384,
       "dropped": 470,
-      "keptMB": 21.8,
-      "droppedMB": 30.91
+      "keptMB": 21.91,
+      "droppedMB": 30.88
     },
     "disaster-survival": {
       "mode": "survival",
-      "kept": 296,
-      "dropped": 558,
-      "keptMB": 20.31,
-      "droppedMB": 32.41
+      "kept": 297,
+      "dropped": 557,
+      "keptMB": 20.56,
+      "droppedMB": 32.22
     },
     "prison-escape": {
       "mode": "escape",
       "kept": 402,
       "dropped": 452,
-      "keptMB": 24.47,
-      "droppedMB": 28.25
+      "keptMB": 24.56,
+      "droppedMB": 28.22
     },
     "gang-city": {
       "mode": "city",
       "kept": 807,
       "dropped": 47,
-      "keptMB": 49.38,
-      "droppedMB": 3.33
+      "keptMB": 49.48,
+      "droppedMB": 3.31
     },
     "frontier": {
       "mode": "city",
       "kept": 807,
       "dropped": 47,
-      "keptMB": 49.38,
-      "droppedMB": 3.33
+      "keptMB": 49.48,
+      "droppedMB": 3.31
     },
     "stick-city": {
       "mode": "city",
       "kept": 807,
       "dropped": 47,
-      "keptMB": 49.38,
-      "droppedMB": 3.33
+      "keptMB": 49.48,
+      "droppedMB": 3.31
     },
     "gun-game": {
       "mode": "gungame",
       "kept": 429,
       "dropped": 425,
-      "keptMB": 23.72,
-      "droppedMB": 28.99
+      "keptMB": 23.82,
+      "droppedMB": 28.96
     }
   },
   "files": [
@@ -506,8 +506,8 @@
     },
     {
       "file": "src/city/armor.js",
-      "bytes": 40278,
-      "sha256": "ae4401a5314929e65749d3d7c198fc18d352dcabf172c744a98f45e4c4a8197a"
+      "bytes": 40270,
+      "sha256": "866c816bb6a58e1fbc693b9abbd9b7881d51745676b2c8fac5fc2c8ebbefc15f"
     },
     {
       "file": "src/city/armored.js",
@@ -861,8 +861,8 @@
     },
     {
       "file": "src/city/collapse.js",
-      "bytes": 146122,
-      "sha256": "8b2daa1d7a47862920952455bf9a16ac1158ba2cbd5525bf907a0713066c3c85"
+      "bytes": 146062,
+      "sha256": "73fe07ab08cfc1a1021a1a2fd468f966b55e46ff72c2778003987f25c2d962e8"
     },
     {
       "file": "src/city/combat.js",
@@ -926,8 +926,8 @@
     },
     {
       "file": "src/city/crashfx.js",
-      "bytes": 78246,
-      "sha256": "0025c1310b775a878e6d54362cff17454417ade1c64e99d16f9d7a3cb5064d78"
+      "bytes": 78135,
+      "sha256": "b3bdbfdcde46da0f4986a6b49424a1d0189bc2ae56e1777d7efe70adf41a1730"
     },
     {
       "file": "src/city/creature_combat.js",
@@ -1816,8 +1816,8 @@
     },
     {
       "file": "src/city/outfits.js",
-      "bytes": 75910,
-      "sha256": "9626bbd054d71a90103d8430951e167076ea4a625675aa1d25f3636bba5944c9"
+      "bytes": 76163,
+      "sha256": "c2df124bc33e16311a94bc8acef03bd1562623a3d826a047144e9e79bad46e78"
     },
     {
       "file": "src/city/outskirts_kit.js",
@@ -2346,8 +2346,8 @@
     },
     {
       "file": "src/city/vehicles.js",
-      "bytes": 266028,
-      "sha256": "ee508a7eec0aaf18541b2a089fc88d1c0a1bc9df91cdd3e4e88535188f7b6fc4"
+      "bytes": 265773,
+      "sha256": "cddb3c9fed7ddd498cbf54b1dfc34562c927c9b543d0831fe1bc716369f9f62a"
     },
     {
       "file": "src/city/verbwheel.js",
@@ -2591,8 +2591,8 @@
     },
     {
       "file": "src/core/groundmask.js",
-      "bytes": 6750,
-      "sha256": "5490ec30b96e81970577a60e7591f037d1f256932c7f174c631406c520ee6427"
+      "bytes": 6797,
+      "sha256": "8aa41e711a7a4b1373ff9f196df15178d8e77e28d7bf6725f3ea8f202c04d4c5"
     },
     {
       "file": "src/core/instcull.js",
@@ -2686,8 +2686,8 @@
     },
     {
       "file": "src/core/renderer.js",
-      "bytes": 12899,
-      "sha256": "b13a5b19f074a9c3423ea4cd5c7fd014d2de6c4ab23570693dc316c3a27ff8d6"
+      "bytes": 12512,
+      "sha256": "b7ca92a5165d07391d7ead126cd78ef9597d451670aa5ecdf1e56a3a9f77c72c"
     },
     {
       "file": "src/core/scene.js",
@@ -2706,8 +2706,8 @@
     },
     {
       "file": "src/core/sky.js",
-      "bytes": 24470,
-      "sha256": "3a9ae5f29ed30e33cbc6b11297249e0cd662c734463a9dbce70557f0d137c359"
+      "bytes": 27098,
+      "sha256": "37df7fa132188c2053d655ba8b3d7049dd62213704e34bd9649821e791760afe"
     },
     {
       "file": "src/core/slice.js",
@@ -2751,8 +2751,8 @@
     },
     {
       "file": "src/entities/character.js",
-      "bytes": 281272,
-      "sha256": "cf67dbc6ba9b46c5109d7bc298dfa231ed84a519ebce107b66b6bfeed6f06770"
+      "bytes": 308066,
+      "sha256": "00ddfc40f834ee402d709bdff3e994e05d06ed218ba3ce08eb17e68b8c66dbf6"
     },
     {
       "file": "src/entities/coins.js",
@@ -2761,8 +2761,8 @@
     },
     {
       "file": "src/entities/combatkit.js",
-      "bytes": 33301,
-      "sha256": "9b6daf5f75fa2b77fd64d19beab34020c00ccab5aa25e16c83e3df9e7ce29869"
+      "bytes": 33400,
+      "sha256": "f7c9f17e5462f03512fc9af615704ba8e5e99e5d4b70fe78105ff3cca2191b9b"
     },
     {
       "file": "src/entities/crowd.js",
@@ -2816,8 +2816,8 @@
     },
     {
       "file": "src/entities/headwear.js",
-      "bytes": 73966,
-      "sha256": "467bda03215b829e39d0679a1d65401592fc73d853e2cb2b1493590533167de8"
+      "bytes": 74096,
+      "sha256": "d31c3c4ca7158c6655bd421844942a8c99f224b8763d45fd17f55e7cea2706a8"
     },
     {
       "file": "src/entities/heritage.js",
@@ -2906,8 +2906,8 @@
     },
     {
       "file": "src/entities/survivorbot.js",
-      "bytes": 41358,
-      "sha256": "6a7ec959ffc67bf115ffdaef7c72613c80487e461f935fa1637ee56e9573de30"
+      "bytes": 45997,
+      "sha256": "058ad5eeb40e4685b3738daaaf04a22e3d0b56358cfbbffc31164d2580c970f2"
     },
     {
       "file": "src/entities/tattoo.js",
@@ -2921,8 +2921,8 @@
     },
     {
       "file": "src/entities/verbposes.js",
-      "bytes": 18334,
-      "sha256": "697df33dbd6f6a35f72162f83fa66d7e44389bb4be734a00d33cea4d277d1922"
+      "bytes": 18336,
+      "sha256": "6a737c2cb6c528f56dd5ef694918f3368268260143d27f2ab71deccaac3da2df"
     },
     {
       "file": "src/entities/vision.js",
@@ -3001,8 +3001,8 @@
     },
     {
       "file": "src/lab/deps.json",
-      "bytes": 398025,
-      "sha256": "d62fb54864ff6efe465ef6d1bf81ce275feaee383a8e1de89e3fcfbaf5df2eb6"
+      "bytes": 398383,
+      "sha256": "4d02558742077f8c335518d0b2ed089b60b8b20ee91ce7627032c263612ef03d"
     },
     {
       "file": "src/lab/ingredients/building.js",
@@ -3251,8 +3251,8 @@
     },
     {
       "file": "src/modes/survival.js",
-      "bytes": 17056,
-      "sha256": "bf1ce2f405dc31589d935751fc9304b04dea974faa9654448b17518bed4634b5"
+      "bytes": 18544,
+      "sha256": "9bef053779d5b42511a2f6dbed5cdd8438ea8a2f5bdeb1ab816e1083220cd14e"
     },
     {
       "file": "src/modes/teammatch.js",
@@ -3546,8 +3546,8 @@
     },
     {
       "file": "src/systems/blizzard.js",
-      "bytes": 7936,
-      "sha256": "01ca9a26613cc36642568c3099debd6b6ca7770f0d5673572a48cf2874e4dc55"
+      "bytes": 10764,
+      "sha256": "4db8a668b58a0c25ab3b65f87c4b85730fd3bb769580330b064b96b784a9c4e0"
     },
     {
       "file": "src/systems/bodydoors.js",
@@ -3686,8 +3686,8 @@
     },
     {
       "file": "src/systems/debris.js",
-      "bytes": 129300,
-      "sha256": "1a38ee93d22da8bde470f3cd1360c9b4688b91c3a10d62f97d004d4b3a1f831f"
+      "bytes": 125604,
+      "sha256": "2b5b47036cd8e21b32b73d4e859e89620976bf1357355641c04eefe5005930c1"
     },
     {
       "file": "src/systems/debugview.js",
@@ -3721,8 +3721,8 @@
     },
     {
       "file": "src/systems/disasters.js",
-      "bytes": 127699,
-      "sha256": "228ccc5d187b291244b2d8ef13d13c5f2c366501ef8cd2908f6df0c08823def4"
+      "bytes": 129652,
+      "sha256": "60d538ebc9a239b22d17fdc363f57fa473cbe004cd5d91c53cb18db1360f61f6"
     },
     {
       "file": "src/systems/doorleaf.js",
@@ -3736,8 +3736,8 @@
     },
     {
       "file": "src/systems/economy.js",
-      "bytes": 37407,
-      "sha256": "4e660d9d03904fa725d006207ffdeca20d6eda20bc30ce863738d9b1c2b29a77"
+      "bytes": 37386,
+      "sha256": "a7366a304e3b981bea1336a700d7f5782142b97a55360265bf8e2b62f5d4980d"
     },
     {
       "file": "src/systems/escapeend.js",
@@ -3776,8 +3776,8 @@
     },
     {
       "file": "src/systems/fphands.js",
-      "bytes": 52696,
-      "sha256": "a307fadb4cf9bfdd5b137ce0d866aba6deaf9ab74ec6adf8d65773c8ca8c7784"
+      "bytes": 52825,
+      "sha256": "056b60ae78abcb60e739ee97a14c9fabea28fb03beee2bb27cc8f050e96780b8"
     },
     {
       "file": "src/systems/fpsmode.js",
@@ -3811,8 +3811,8 @@
     },
     {
       "file": "src/systems/gpufx.js",
-      "bytes": 24898,
-      "sha256": "f23fa0913d6eadc8a93ce2ce0d836b95600dcdb153edab82721b15619b4119cb"
+      "bytes": 37998,
+      "sha256": "50a7ae7276aa47d3387d957f12eaadb6adbd6fdf6c8e0e4d3100142111cc09ae"
     },
     {
       "file": "src/systems/grapple.js",
@@ -3876,8 +3876,8 @@
     },
     {
       "file": "src/systems/hurricane.js",
-      "bytes": 35552,
-      "sha256": "566744103d170dcfeda96349a579f87e766b5494b715b8eac8a1272a5dd0de52"
+      "bytes": 32109,
+      "sha256": "9053e290f505263f2aa5dc998a3bad11bf1b71cff0b35bd835e19bb46e2e140a"
     },
     {
       "file": "src/systems/impactbus.js",
@@ -3931,8 +3931,8 @@
     },
     {
       "file": "src/systems/lightningfx.js",
-      "bytes": 18416,
-      "sha256": "dcce7ccedfa3adc2f3c62757d4e52683784d8d05513f16612b2fa5a292059046"
+      "bytes": 19377,
+      "sha256": "e36698b956c83604732f3cc3a9486a31acea9887f5f546187352c5dcd03a649e"
     },
     {
       "file": "src/systems/lockdown.js",
@@ -3961,8 +3961,8 @@
     },
     {
       "file": "src/systems/meteor.js",
-      "bytes": 38189,
-      "sha256": "a7b90ff7207e45cdef16658d971bcc837e3149c6cc147368c239daa0db7d2360"
+      "bytes": 37178,
+      "sha256": "d25b04b3aa0c9af49d3c2963532ed604cee4abc0f9db07d8580934eff61e50bf"
     },
     {
       "file": "src/systems/modecaps.js",
@@ -4131,8 +4131,8 @@
     },
     {
       "file": "src/systems/quake.js",
-      "bytes": 72791,
-      "sha256": "05978a33f2dcf691f2d450efaad85347c5b6bc18e846e5eb869db749409892a2"
+      "bytes": 72806,
+      "sha256": "4ae38e0b9c7e49a316704701b7c61ea53b6ed3ce363f62dafacec7e3c7ec845c"
     },
     {
       "file": "src/systems/quests.js",
@@ -4291,8 +4291,8 @@
     },
     {
       "file": "src/systems/tornado.js",
-      "bytes": 78366,
-      "sha256": "6e5e5468f767c05869ebef2ae9a34310455e334587116691a7ef8964bcd1377a"
+      "bytes": 71255,
+      "sha256": "c2bb74741fc21461b351e2d5425dce1e6035655f841534002c92707d91f380ab"
     },
     {
       "file": "src/systems/touch.js",
@@ -4346,18 +4346,18 @@
     },
     {
       "file": "src/systems/volfx.js",
-      "bytes": 61650,
-      "sha256": "bc05db97fd24d14121c8eb5feb0816a599bb6b56883e5e656baa4d6982fa30be"
+      "bytes": 61712,
+      "sha256": "ffa7ee12ee01f60220e5ea4b25a5f0b7477033698f28f9fbacc9e78d2ede50f6"
     },
     {
       "file": "src/systems/weather.js",
-      "bytes": 25166,
-      "sha256": "198181069082b27aa0456006b8e94cc228dbcd39b47162210d7990747319304f"
+      "bytes": 31613,
+      "sha256": "e12a56468e96eb4b82540bc3c341aa97e513d52ae021ab691b1425a59e48425b"
     },
     {
       "file": "src/systems/wildfire.js",
-      "bytes": 79750,
-      "sha256": "4a9fe2273b1925cbd1e7a7900ee40fed4a0c300d9f66f72b5984fc7eb56e4f6d"
+      "bytes": 79944,
+      "sha256": "856e46881cbfd75933bbab9f86e6ee7d5eb084243f727bf49919394291aa93f6"
     },
     {
       "file": "src/systems/wounds.js",
@@ -5201,8 +5201,8 @@
     },
     {
       "file": "src/world/disaster_arena.js",
-      "bytes": 214947,
-      "sha256": "2692ec8b4cf3c2d77a75b6ca30bc5da8cac3f0c456c4bc6248c852966544edc2"
+      "bytes": 215104,
+      "sha256": "9cbe8164d147b58c7b072fed997a3374c1ddeb5e949e8159f3f7535f7d91ce75"
     },
     {
       "file": "src/world/door.js",
@@ -5231,8 +5231,8 @@
     },
     {
       "file": "src/world/fuel_station.js",
-      "bytes": 32818,
-      "sha256": "c6951e05d8715621ddd16abcf04ab6bf334ea0658f86192ac5732a817fa23af2"
+      "bytes": 32908,
+      "sha256": "21194a917049b15bc5326988fb574a20fa8ae5f3b79ef7c5874aef47ce06b17d"
     },
     {
       "file": "src/world/ground.js",
@@ -5241,8 +5241,8 @@
     },
     {
       "file": "src/world/groundshaft.js",
-      "bytes": 40757,
-      "sha256": "50bf7114e4f64f48e5f4c81cc2e5114aeaf55c9dec856cebb207ed6badadfd8d"
+      "bytes": 44604,
+      "sha256": "0a00e8c0dedb531f86aea3161e6fcefa74f328326444b74a1b767346be1891d9"
     },
     {
       "file": "src/world/gunroom.js",
@@ -5311,8 +5311,8 @@
     },
     {
       "file": "src/world/island_night.js",
-      "bytes": 10216,
-      "sha256": "88a2c5193bda22f609d06f452d97188a092c655d48dc2f4e6711802a543905ba"
+      "bytes": 10277,
+      "sha256": "8489425744612e41f1ab4d12fec6a6c0e8e4b8acf64fb957709d5b71ff06de41"
     },
     {
       "file": "src/world/island_offices.js",
@@ -5336,8 +5336,8 @@
     },
     {
       "file": "src/world/island_roads.js",
-      "bytes": 50526,
-      "sha256": "63e7eedf956d6567f6a3a8f8a3180ceb8984053c23a407ce4d4c996b928ef873"
+      "bytes": 50609,
+      "sha256": "f9eafd81d0ef6abe507fb48ce12e78cab7f3e6e63a7b08f9529a8e4f1b0cf8bf"
     },
     {
       "file": "src/world/island_rooms.js",
@@ -5381,8 +5381,8 @@
     },
     {
       "file": "src/world/materials.js",
-      "bytes": 29042,
-      "sha256": "6177d11874af351382d54dba6598b6bf17c73f6908647232b09eefc2a22e7690"
+      "bytes": 35601,
+      "sha256": "f71a5e73bfc8b11f3e9d5c8d3230b6722d7ebdf7b4802e78191166664a2c30ac"
     },
     {
       "file": "src/world/mountain_detail.js",
@@ -5456,8 +5456,8 @@
     },
     {
       "file": "src/world/sinkhole.js",
-      "bytes": 52552,
-      "sha256": "6c22a11384706c253b5550e3a7b1b11ea3cc2044151f6fe2f549626b0a30782e"
+      "bytes": 52705,
+      "sha256": "7ecf67cc114135dc93e9556c37163ab30b47ba4a289f939524180700522b32cd"
     },
     {
       "file": "src/world/southblock.js",
@@ -5556,8 +5556,8 @@
     },
     {
       "file": "src/world/volcanofx.js",
-      "bytes": 101089,
-      "sha256": "42d64b352983c8a65c341526153bc798ba920f13ec9f74d910b70460a4bdb408"
+      "bytes": 98625,
+      "sha256": "c0eb15a598aeb5a6073e819d2192db242ea3cdbd0f744a17ae8e48f1d3bec53c"
     },
     {
       "file": "src/world/water_buoyancy.js",
@@ -5591,8 +5591,8 @@
     },
     {
       "file": "src/world/water_spec.js",
-      "bytes": 129493,
-      "sha256": "3534b5c318d3b4323cceeffb6923fc8eee85e82f5bbc66a7edbc5118bec11e00"
+      "bytes": 130132,
+      "sha256": "d37d773d15bc6edc005def85d371fb02574b2ca700e2f63b11006368c7937428"
     },
     {
       "file": "src/world/water_stability.js",
@@ -11146,43 +11146,43 @@
     },
     {
       "file": "the-isles.html",
-      "bytes": 65212,
-      "sha256": "b0d8a77f55b37edbdd90a1a419a8668517c62937467cb4c13f72969da137e443"
+      "bytes": 65352,
+      "sha256": "13cab9072644f3ff2d1462163c150cc0e6e8d231d2dbfdf259f053a2b2257065"
     },
     {
       "file": "shark-sim.html",
-      "bytes": 47039,
-      "sha256": "b7ad092e82e97cb1ca665c9f07a12f8ad6d313273fc0e575d1bd86987ac04151"
+      "bytes": 47171,
+      "sha256": "2bfefee99a9fa2eec9299ddce115e199de8e7c8219903022e5b8a9cc31a183f2"
     },
     {
       "file": "disaster-survival.html",
-      "bytes": 41597,
-      "sha256": "005f9d168a35d9c7faaafa963664b1779ca99dfd2cd9b5f3e506db52db17450c"
+      "bytes": 41944,
+      "sha256": "ecdec21e710524016dd33f230ffbbedb5ea463caffd1dfcbdae5f2d072230a86"
     },
     {
       "file": "prison-escape.html",
-      "bytes": 47926,
-      "sha256": "e48239206bd1ef175643001a006b95b5c210e268f60118ec62b0fe66e911e894"
+      "bytes": 48014,
+      "sha256": "d2bb8706ff824ab1974d655356fd691551beaf5126d1259c4858f66606373e48"
     },
     {
       "file": "gang-city.html",
-      "bytes": 76121,
-      "sha256": "28eabc49ce7e46c3a11386289490e9f1dd49336fd9f940d302790aa95ded6db7"
+      "bytes": 76228,
+      "sha256": "35bbd328bdc5d7a825d720a8a27f1e7372acc629eee38e4deee512d043939290"
     },
     {
       "file": "frontier.html",
-      "bytes": 76170,
-      "sha256": "d229758aaa309d0d1a455984e3952f308caf2fa3e6af0cff208b50c87b430773"
+      "bytes": 76277,
+      "sha256": "3739255806fff604999aab1fe70bdfe056357b0399e1e00c6187507849c7b378"
     },
     {
       "file": "stick-city.html",
-      "bytes": 76203,
-      "sha256": "05c1407f80e74171d7da7ba88e1f32e70c206d6e26b7c96dc8ff6ab3da35fd08"
+      "bytes": 76310,
+      "sha256": "af6deb2dd4bcf2c3aa8fd3ff7242d093c5c259e352bba32841f7ad49cdf4bf15"
     },
     {
       "file": "gun-game.html",
-      "bytes": 49691,
-      "sha256": "9f005a4258713b484ed3bb219ea8c96c108daa51c228f7d7959747e154736c3b"
+      "bytes": 49812,
+      "sha256": "cb7600a74fabfa494efbde2e50a29551b87799e9e311a519b975137b29f6a72e"
     },
     {
       "file": "games/battle.html",
