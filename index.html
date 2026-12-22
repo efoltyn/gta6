@@ -461,11 +461,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/slice.js?v=perf1222g+bld1122g+bld1123a+lo1123+front1221+shell1222"></script>
 <!-- WHAT THE CAMERA CAN SEE: the one fog/horizon + full-detail rule every spawner,
      the streamer, farcull and the scatter hand-overs read (CBZ.sight()). -->
-<script src="src/core/sight.js?v=diet1222b+airhz1220"></script>
+<script src="src/core/sight.js?v=fw19+airhz1220"></script>
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=dark1222a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=perf1222j+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j+mem1220k+mem1220l+mem1220m+front1221+shell1222+thin1222+keep1222"></script>
+<script src="src/core/citystream.js?v=fw19+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j+mem1220k+mem1220l+mem1220m+front1221+shell1222+thin1222+keep1222"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -524,7 +524,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 1. core engine -->
 <script src="src/core/scene.js?v=neutralhaze1"></script>
 <script src="src/core/prisonlazy.js?v=isleleak1022"></script>
-<script src="src/core/renderer.js?v=perf1222r"></script>
+<script src="src/core/renderer.js?v=fw19"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
 <script src="src/core/drawpack.js?v=null1222a"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
@@ -1447,7 +1447,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/settlements.js?v=perf1222j+bld1122g+l3d3h+fc1221"></script>
 <!-- THE PLAN OF A SMALL TOWN (city/townplan.js): Main Street, the streets behind it, the lot rows, who goes where, the edge of town. Pure data; towngen.js builds from it. -->
 <script src="src/city/townplan.js?v=l3d2towns+l3d3tp"></script>
-<script src="src/city/towngen.js?v=km1800+house1122r2+fixB1+bld1122a+bld1122d+bld1122e+bld1122f+bld1122g+fin1122+bld1123a+safe1203+ms1206+l3d3h+aircol1214+fc1221"></script>
+<script src="src/city/towngen.js?v=fw19+house1122r2+fixB1+bld1122a+bld1122d+bld1122e+bld1122f+bld1122g+fin1122+bld1123a+safe1203+ms1206+l3d3h+aircol1214+fc1221"></script>
 <!-- THE ONE BET SLIP (city/betslip.js): every wager in the city is written on
      it at the venue that takes it (Ironjaw ringside/pit, Southpaw bookmaker,
      APEX bookmaker, the Speedway race book, the racepark windows) and settled
@@ -1552,7 +1552,7 @@ document.body.appendChild(b);}}catch(e){}})();
      binds CBZ.wildlifeTraits once, at load); absent, the engine falls
      straight back to the species constant. -->
 <script src="src/city/wildlife_traits.js?v=indiv1"></script>
-<script src="src/city/wildlife.js?v=r32b&frontier1220+fa1221"></script>
+<script src="src/city/wildlife.js?v=fw19&frontier1220+fa1221"></script>
 <script src="src/city/wildlife_tame.js?v=pet1209a+fa1221"></script>
 <!-- an animal is a solid body measured off its mesh, and it can jump -->
 <script src="src/city/animal_body.js?v=body1209f"></script>
@@ -1732,7 +1732,7 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=perf1222u+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221+real78803b+fc1221+engine1222"></script>
+<script src="src/city/vehicles.js?v=fw19+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221+real78803b+fc1221+engine1222"></script>
 <script src="src/city/carinstances.js?v=perf1222r+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=war1222zh+fx1029"></script>
@@ -2204,7 +2204,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/town_pavements.js?v=mk2203"></script>
 <script src="src/city/metro_fabric.js?v=trolley1222n+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=mk2207+grass1206+gnd1209"></script>
-<script src="src/city/metro.js?v=mk2207+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
+<script src="src/city/metro.js?v=fw19+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
 <script src="src/city/metro_structs.js?v=sweep1222c+l3d2veh+l3d3m"></script>
@@ -2364,7 +2364,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/hitman_paper.js?v=perf1222t"></script>
 <script src="src/city/hitman_hands.js?v=perf1222t"></script>
 <!-- the city's motel and the kit its rooms are built from; the hitman's room is one of them (load before it) -->
-<script src="src/city/motel.js?v=nr1222+l3d3h+fc1221"></script>
+<script src="src/city/motel.js?v=fw19+l3d3h+fc1221"></script>
 <script src="src/city/hitman_room.js?v=r24b"></script>
 <script src="src/city/hitman.js?v=jobs1122c-ph7"></script>
 <script src="src/city/dossier.js?v=inworld1"></script>
@@ -3125,12 +3125,13 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/cctv.js?v=r29e+mem1220l"></script>
 <script src="src/core/loop.js?v=perf1222s+hd1220+mem1220i+mem1220j"></script>
 <script src="src/frontier/world.js?v=perf1222v&frontier1220+front1221+mtn1221+fc1221-feet"></script>
-<script src="src/frontier/land.js?v=perf1222v"></script>
+<script src="src/frontier/land.js?v=fw19"></script>
 <script src="src/frontier/trees.js?v=fw18"></script>
 <script src="src/frontier/towns.js?v=r29e"></script>
+<script src="src/frontier/far_walls.js?v=fw19"></script>
 <script src="src/frontier/town_walks.js?v=fw1"></script>
 <script src="src/frontier/locals.js?v=fw11"></script>
-<script src="src/frontier/first_hour.js?v=fw15"></script>
+<script src="src/frontier/first_hour.js?v=fw19"></script>
 <script src="src/frontier/capital.js?v=r26a"></script>
 <script src="src/frontier/estate_rooms.js?v=ft1333"></script>
 <script src="src/frontier/estate_south.js?v=ft1333"></script>
@@ -3139,7 +3140,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/renner_take.js?v=fw13"></script>
 <script src="src/frontier/renner_after.js?v=fw13"></script>
 <script src="src/frontier/renner_party.js?v=ft1331"></script>
-<script src="src/frontier/renner_work.js?v=fw17"></script>
+<script src="src/frontier/renner_work.js?v=fw19"></script>
 <script src="src/frontier/estate_west.js?v=ft1334"></script>
 <script src="src/frontier/vane_rooms.js?v=ft1334"></script>
 <script src="src/frontier/vane.js?v=fw5"></script>
@@ -3154,19 +3155,19 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/resort.js?v=dark1222a"></script>
 <script src="src/frontier/carlots.js?v=ft1240"></script>
 <script src="src/frontier/oil.js?v=ft1240"></script>
-<script src="src/frontier/airstrip.js?v=ft1240"></script>
+<script src="src/frontier/airstrip.js?v=fw19"></script>
 <script src="src/frontier/ski.js?v=ft1270"></script>
 <script src="src/frontier/sawmill.js?v=ft1270"></script>
 <script src="src/frontier/prison.js?v=fh2"></script>
 <script src="src/frontier/port.js?v=tl1"></script>
-<script src="src/frontier/dress.js?v=tl1-feet"></script>
-<script src="src/frontier/yards.js?v=fy1222b"></script>
+<script src="src/frontier/dress.js?v=fw19"></script>
+<script src="src/frontier/yards.js?v=fw19"></script>
 <script src="src/frontier/thrift.js?v=ft1321"></script>
-<script src="src/frontier/law.js?v=fw13"></script>
+<script src="src/frontier/law.js?v=fw19"></script>
 <script src="src/frontier/town_work.js?v=fw12"></script>
 <script src="src/frontier/fifth.js?v=fw15"></script>
 <script src="src/frontier/marshal.js?v=fw12"></script>
-<script src="src/frontier/night_boat.js?v=fw14"></script>
+<script src="src/frontier/night_boat.js?v=fw19"></script>
 <script src="src/frontier/bargains.js?v=fw14"></script>
 <script src="src/frontier/packs.js?v=fw14"></script>
 <!-- what is in the boxes of that van, by night too, and what a shop is short of when one is gone (city/nightgoods.js) -->

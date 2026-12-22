@@ -258,6 +258,18 @@
     return _sv.z >= -1.05 && _sv.z <= 1.05 && Math.abs(_sv.x) <= 1.3 && Math.abs(_sv.y) <= 1.4;
   };
 
+  /* ---- may a THING (a car, a plane) be set down or taken away there now? --
+     Off the picture, or where the haze has closed. Not CBZ.npcMintSafe: that
+     one is about people, who are drawn to some seventy metres, and calls
+     every place past that safe; a car at two hundred metres is fifteen
+     pixels long. `waited` (seconds): somebody who stands and stares for
+     that long gets the people's rule after all. */
+  CBZ.sightMayStand = function (x, z, r, waited) {
+    CBZ.sight();
+    if (eyeDist(x, z, 0) > S.far - 8 || !CBZ.sightCanSee(x, 1, z, r || 3)) return true;
+    return waited > 15 && !!CBZ.npcMintSafe && CBZ.npcMintSafe(x, z, 24);
+  };
+
   /* ---- THE CROSSFADE: every near/far hand-over is a dithered fade ------
      Owner + research (2026-10-12): "every near/far switch is a CROSSFADE,
      never a hard cut". A far form and a near form of the same thing both

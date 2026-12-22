@@ -165,7 +165,7 @@
   }
   function rayTick(dt){
     if(!R.post)ray();if(!R.bar)rayBar();if(!R.post)return;const p=C.player.pos;
-    if(!R.car&&!(D.ray&&D.ray.sold!=null)&&Math.hypot(p.x-R.lot.x,p.z-R.lot.z)<150&&hour()>=9&&hour()<19.5&&C.cityAddParkedCar&&(!C.npcMintSafe||C.npcMintSafe(R.lot.x,R.lot.z,18)))R.car=C.cityAddParkedCar(R.lot.x,R.lot.z,Math.PI,{modelName:"Bison Stampede",color:0xc7702c,force:true})||null;
+    if(!R.car&&!(D.ray&&D.ray.sold!=null)&&Math.hypot(p.x-R.lot.x,p.z-R.lot.z)<(C.sight?C.sight().far+60:150)&&hour()>=9&&hour()<19.5&&C.cityAddParkedCar&&(!C.sightMayStand||C.sightMayStand(R.lot.x,R.lot.z,3,R.wait=(R.wait||0)+dt)))R.car=C.cityAddParkedCar(R.lot.x,R.lot.z,Math.PI,{modelName:"Bison Stampede",color:0xc7702c,force:true})||null;
     // somebody in uniform looks at the number plate
     const c=R.car,q=D.ray;
     // (found, it goes back to the director: as soon as he is out of it and nobody looks, it is gone)
