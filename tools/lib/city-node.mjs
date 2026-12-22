@@ -42,13 +42,19 @@ function ctx2d(c) {
      Copying a blank canvas leaves a blank one. */
   const draws = { fillRect: 1, strokeRect: 1, fill: 1, stroke: 1, fillText: 1, strokeText: 1, putImageData: 1 };
   base.drawImage = function (src) { if (!(src && src._blank)) c._blank = false; };
+  // ... and what is written on it (c._said), how many shapes are drawn (c._ink):
+  // a sign whose board is painted and whose words are not is a board
+  c._said = []; c._ink = 0;
+  base.fillText = base.strokeText = function (t) { c._blank = false; if (String(t).trim() && c._said.length < 60) c._said.push(String(t)); };
+  for (const k of ["fill", "stroke", "strokeRect", "putImageData"]) base[k] = function () { c._blank = false; c._ink++; };
+  { const di = base.drawImage; base.drawImage = function (src) { di.apply(this, arguments); c._ink++; if (src && src._said) for (const t of src._said) if (c._said.length < 60) c._said.push(t); }; }
   return new Proxy(base, { get(t, k) { return k in t ? t[k] : (t[k] = draws[k] ? function () { c._blank = false; } : function () {}); }, set(t, k, v) { t[k] = v; return true; } });
 }
 // setting a canvas's size wipes it, as in a browser
 function canvasSize(e) {
   let w = 300, h = 150;
   e._blank = true;
-  Object.defineProperty(e, "width", { get: () => w, set(v) { w = v | 0; e._blank = true; }, configurable: true, enumerable: true });
+  Object.defineProperty(e, "width", { get: () => w, set(v) { w = v | 0; e._blank = true; if (w > 1 && e._said) { e._said.length = 0; e._ink = 0; } }, configurable: true, enumerable: true });
   Object.defineProperty(e, "height", { get: () => h, set(v) { h = v | 0; e._blank = true; }, configurable: true, enumerable: true });
   return e;
 }

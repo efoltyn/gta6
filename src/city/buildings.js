@@ -193,6 +193,7 @@
     for (const q of [m, m && m._cbzTwin]) {
       if (!q || q._cbzDayEi != null) continue;
       q._cbzDayEi = q.emissiveIntensity; q.emissiveIntensity = q._cbzDayEi * _lift;
+      q._shared = true;      // (one for the whole city, and not a lamp: city/view.js turns up what glows at dusk, and would turn this back on)
       _selfLitMats.push(q);
     }
     return m;

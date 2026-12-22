@@ -5586,7 +5586,7 @@
       id: "defence", name: "Defence Headquarters", subtitle: "Joint Command",
       hx: 196, hz: 194, bearing: 204, keepOut: "hard", gateSide: 0,
       spur: 16,                          // gate z -194, the pavilion's steps z -175.3
-      principal: { key: null, tier: 5, org: "army", lawful: true, role: "Chief of the General Staff", job: "official", wealth: 0.75 },
+      principal: { key: null, tier: 5, org: "army", lawful: true, role: "Chief of the General Staff", job: "chief of the general staff", wealth: 0.75 },
       interiors: { main: ["securitylobby", "opscenter", "briefingroom", "directorsuite"] },
       build: function (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
@@ -7787,8 +7787,13 @@
     const seat = site.seatPoint;
     const rng = streamFor(site.id + ":ped");
     let p = null;
+    // the body is the officeholder's, man or woman, as the country's books
+    // have it (asked before there is a body: a live one answers for itself)
+    const holder = holderOf(site);
+    let gender;
+    if (holder && holder.sid && CBZ.officials && CBZ.officials.identityOf) { try { gender = CBZ.officials.identityOf(holder.sid).gender; } catch (e) {} }
     const opts = {
-      parent: city.root, pin: true, face: seat.face, rng: rng,
+      parent: city.root, pin: true, face: seat.face, rng: rng, gender: gender,
       job: spec.job, kind: "civilian", armed: false, aggr: 0.1,
       wealth: spec.wealth, archetype: "official",
       src: "govcomplex:" + site.id,
