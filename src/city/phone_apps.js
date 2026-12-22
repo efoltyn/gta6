@@ -15,6 +15,9 @@
              bunker, the address), the Director, the Commissioner, the
              Treasury Secretary and the press secretary; every one of them
              takes "I need your resignation" (president_staff.js dismiss).
+             Everybody a President can ring takes "Come to my office", and
+             answers it for himself (president_meet.js ask): yes, at an hour,
+             only for something, somebody else instead, or no and why.
              The Chief rings with two names for an empty chair. Every foreign head of
              state by name (threaten, make peace, offer a deal). For anyone:
              gang bosses (truce, threaten), your crew (come, hold, hit their
@@ -510,6 +513,9 @@
         const c = staffPerson(s.id);
         if (c) out.push({ id: s.id, name: s.id === "general" ? (c.display || c.name) : c.name, role: s.role, kind: "staff" });
       });
+      // the rest of the country's people he can send for (president_meet.js;
+      // the bosses, the people he met and the leaders have rows of their own)
+      callable().forEach(function (p) { if (/^(rival|sen|gov|biz|press)$/.test(p.kind)) out.push({ id: p.id, name: p.name, role: p.title + (p.place ? ", " + p.place : ""), kind: p.kind === "press" ? "press" : "state" }); });
     }
     if (crew().length) out.push({ id: "crew", name: (g.playerGang && g.playerGang.name) || "Crew", role: "Your crew", kind: "crew" });
     const D = CBZ.cityDialogue;
@@ -530,7 +536,31 @@
     return out;
   }
   function contactById(id) { const l = contacts(); for (let i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
+  function Meet() { return CBZ.presidentMeet || null; }
+  function callable() { const T = Meet(); if (!T || !T.people) return []; try { return T.people() || []; } catch (e) { return []; } }
+  /* COME TO MY OFFICE. He answers there and then, on the line. If there is
+     something he wants first, the two answers to that take the place of the
+     buttons and the call stays open. */
+  function summon(id, label) {
+    const T = Meet();
+    if (!T || !T.ask || !us()) return null;
+    let who = null; try { who = T.who(id); } catch (e) { who = null; }
+    if (!who) return null;
+    const done = function (a) {
+      const ok = /^(now|later|sends|coming)$/.test(a.verdict);
+      return { ok: ok, line: a.line, why: a.line || "He hung up.", meeting: a.verdict };
+    };
+    return { id: "come", label: label || "Come to my office", run: function () {
+      const a = T.ask(id);
+      if (a.verdict !== "price") return done(a);
+      return { ok: false, pending: true, why: a.line, choices: [
+        { id: "pay", label: a.price.label, run: function () { return done(T.pay(id)); } },
+        { id: "nopay", label: "Forget it", run: function () { T.declined(id); return { ok: true, line: "Your choice." }; } },
+      ] };
+    } };
+  }
   const STAFF = [
+    { id: "vp", role: "Vice President" },
     { id: "general", role: "General" }, { id: "chief", role: "Chief of Staff" }, { id: "bureau", role: "Bureau Director" },
     { id: "police", role: "Police Commissioner" }, { id: "treasury", role: "Treasury Secretary" }, { id: "cia", role: "CIA Director" },
     { id: "ss", role: "Secret Service Director" }, { id: "interior", role: "Interior Minister" }, { id: "press", role: "Press Secretary" },
@@ -564,8 +594,14 @@
     return (r && r.why) || "It can't be done.";
   }
 
-  // what a person says when you ring him, and what you can say back
+  // what a person says when you ring him, and what you can say back; to a
+  // President, the first thing he can say is "Come to my office"
   function script(id) {
+    const s = scriptOf(id), sm = summon(id, id.indexOf("leader:") === 0 ? "Send me your ambassador" : null);
+    if (sm) s.choices = [sm].concat(s.choices || []).slice(0, 5);
+    return s;
+  }
+  function scriptOf(id) {
     const me = us(), Wr = W(), st = dissentStage();
     if (id === "general" && me && Wr) {
       const foe = enemy();
@@ -593,6 +629,19 @@
       if (st >= 1) ch.push({ id: "address", label: "Address the nation", run: function () { return CBZ.dissent.concede(); } });
       const line = st >= 4 ? "Sir, we need to move you. Now." : st >= 2 ? "The opposition is organised now, sir." : "Sir?";
       return { line: line, choices: ch.slice(0, 2).concat([resign("chief")]) };
+    }
+    // THE VICE PRESIDENT says what he thinks, and takes work (president_staff.js)
+    if (id === "vp" && me) {
+      const PS = CBZ.presidentStaff;
+      const job = function (k, label) { return { id: "vp-" + k, label: label, run: function () { const r = PS.vpTask(k); return r && r.ok ? { ok: true, line: r.line } : { ok: false, why: (r && r.line) || "Not today." }; } }; };
+      const ch = PS && PS.vpTask ? [job("speak", "Speak for me"), job("hill", "Work Congress")] : [];
+      if (st >= 1 && ch.length) ch.push(job("street", "Calm the street"));
+      return { line: (PS && PS.vpOpinion && PS.vpOpinion()) || "Yes?", choices: ch.concat([resign("vp")]) };
+    }
+    // a senator, a governor, an owner, the reporter: he picks up
+    if (me && /^(sen:|gov:|biz:|rival$|reporter$)/.test(id)) {
+      const T = Meet(), l = T && T._like ? T._like(id) : 50;
+      return { line: l == null ? "" : l < 30 ? "What do you want?" : l < 55 ? "This is a surprise." : "Good to hear from you.", choices: [] };
     }
     // the rest of the cabinet and the press secretary: a word, and the one verb
     if (/^(bureau|police|treasury|cia|ss|interior|press)$/.test(id) && me) {
@@ -825,7 +874,8 @@
     try { r = ch.run ? ch.run() : { ok: true }; } catch (e) { r = { ok: false, why: "The line went dead." }; }
     const line = clean(said(r));
     // he said "Sir?": the line stays open on the same question
-    if (r && r.pending) { CONV.reply = line; speak(line); return { ok: false, line: line, result: r, pending: true }; }
+    // (and a man who wants something first puts two new answers under it)
+    if (r && r.pending) { CONV.reply = line; if (r.choices) { CONV.choices = r.choices; CONV.line = line; } speak(line); return { ok: false, line: line, result: r, pending: true }; }
     CONV.state = "done"; CONV.reply = line; CONV.endAt = CLOCK + END_HOLD; CONV.result = r; CONV.onDrop = null;
     speak(line);
     emit("phone-call", { text: "Call with " + CONV.name + ": " + ch.label, with: CONV.id, choice: choiceId, ok: !!(r && r.ok) });
