@@ -1028,6 +1028,13 @@
       }
       // STREAMED: wherever the origin/save put the player, build what they can
       // see before the first frame (re-centres the slice on them)
+      /* THE EYE COMES WITH THE BODY. The lens was still where the menu had left it,
+         and the streamer keeps as much more round you as the lens hangs away from
+         you, up to 400 m (core/citystream.js keepR: a crane shot sees from there): the
+         first plan built 74 parcels in the city and 23 in Frontier, 3.4 and 0.3 s,
+         17 and 2 at a quarter of the speed, and let go of all but 31 and 9 as soon as
+         the camera had come. (The camera places itself in the first frame, as ever.) */
+      if (CBZ.camera && !campaignMode) CBZ.camera.position.set(P.pos.x, (P.pos.y || 0) + 2.2, P.pos.z);
       if (CBZ.slice && CBZ.slice.stream && CBZ.streamTick) {
         try { CBZ.streamTick(true); } catch (e) { console.error("[stream first tick]", e); }
       }

@@ -1762,9 +1762,14 @@
     let soon = false;
     const urgentOverflow = [];
     const rest = [];
+    const list = force ? (CBZ.streamStats.first = []) : null;      // a forced plan's jobs, for the tools: name, ms, metres
     for (const j of want) {
       if (j.state === "built") continue;           // a parent's run built it inline
-      if (force) { while (!bringIn(j, false)) {} continue; }
+      if (force) {
+        const b0 = performance.now(); while (!bringIn(j, false)) {}
+        if (list.length < 90) list.push([j.name || "?", Math.round(performance.now() - b0), Math.round(j._key)]);
+        continue;
+      }
       const sp = spillOf(j), Vs = (VIEW + sp) * (VIEW + sp), Ss = (SOON + sp) * (SOON + sp);
       const isHold = held(j);
       if (!isHold && VIEW > 0 && !EYE.airborne && !inAircraft && (jobDist(j, EYE.x, EYE.z) < Vs || jobDist(j, P.pos.x, P.pos.z) < Vs)) {
