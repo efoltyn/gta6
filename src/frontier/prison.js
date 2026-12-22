@@ -85,7 +85,7 @@
       // (ten minutes with nobody looking and the wall is made good)
       if(J.down&&d>700){if((J.away=(J.away||0)+dt)>600)mend(J);}else J.away=0;
       if(d>1400)continue;J.t+=dt;
-      const on=n>.15;J.beamMat.opacity=.075*Math.min(1,n*1.3);for(const q of J.beams){if(q.b.visible!==on)q.b.visible=on;if(on)q.b.rotation.y=q.y+Math.sin(J.t*.35+q.k)*(J.hole?1.5:.75);}
+      const on=n>.15;J.beamMat.opacity=.14*Math.min(1,n*1.3);for(const q of J.beams){if(q.b.visible!==on)q.b.visible=on;if(on)q.b.rotation.y=q.y+Math.sin(J.t*.35+q.k)*(J.hole?1.5:.75);}
       if(J.run&&E())for(let i=J.run.length-1;i>=0;i--){
         const r=J.run[i],b=r.b;if(!b||b.dead||b.ko>0||!b.pos){J.run.splice(i,1);continue;}if((r.wait-=dt)>0)continue;const h=J.hole,to=r.leg===0?{x:h.x-h.nx*4,z:h.z-h.nz*4}:r.leg===1?{x:h.x+h.nx*7+(i%3-1)*1.5,z:h.z+h.nz*7+(i%3-1)*1.5}:{x:h.x+h.nx*120+(i%5-2)*34,z:h.z+h.nz*120+(i%4-1.5)*34};
         b.staffPost=null;b.surrender=false;if(r.leg===1)E().through(b,to,4.6);else E().go(b,to.x,to.z,true);r.t=(r.t||0)+dt;

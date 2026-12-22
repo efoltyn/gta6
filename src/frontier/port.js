@@ -28,8 +28,10 @@
   function boxGeo(plain,shell){                                    // (plain: the same box for the ship's deck, where nobody comes close)
     const P=[],K=[],N=[],[l,h,w]=BOX,X=l/2,Z=w/2,quad=(a,b,c,d,k,n)=>{for(const q of [a,b,c,a,c,d]){P.push(...q);K.push(k,k,k);N.push(...n);}};
     // (the ribs are a hand deep and two hands wide: light and shade on a flat side, no gaps to look through)
-    const n=plain?9:26;for(const s of [-1,1])for(let i=0;i<n;i++){const w0=(l-.2)/n,o=plain?0:w0*.2,a=-X+.1+i*w0+(i?(i%2?o:-o):0),b=-X+.1+(i+1)*w0+(i<n-1?(i%2?-o:o):0),z=s*(Z-.02),k=i%2?.72:1.02,A=[a,.16,z],B=[b,.0,z],D=[a,h,z],E=[b,h,z];A[1]=0;s>0?quad(A,B,E,D,k,[0,0,1]):quad(B,A,D,E,k,[0,0,-1]);}
+    const n=plain?22:26;for(const s of [-1,1])for(let i=0;i<n;i++){const w0=(l-.2)/n,o=plain?0:w0*.2,a=-X+.1+i*w0+(i?(i%2?o:-o):0),b=-X+.1+(i+1)*w0+(i<n-1?(i%2?-o:o):0),z=s*(Z-.02),k=i%2?(plain?.84:.72):1.02,A=[a,.16,z],B=[b,.0,z],D=[a,h,z],E=[b,h,z];A[1]=0;s>0?quad(A,B,E,D,k,[0,0,1]):quad(B,A,D,E,k,[0,0,-1]);}
     const bar=(x0,x1,y0,y1,z0,z1,k)=>{const v=(x,y,z)=>[x,y,z];quad(v(x0,y0,z1),v(x1,y0,z1),v(x1,y1,z1),v(x0,y1,z1),k,[0,0,1]);quad(v(x1,y0,z0),v(x0,y0,z0),v(x0,y1,z0),v(x1,y1,z0),k,[0,0,-1]);quad(v(x1,y0,z1),v(x1,y0,z0),v(x1,y1,z0),v(x1,y1,z1),k,[1,0,0]);quad(v(x0,y0,z0),v(x0,y0,z1),v(x0,y1,z1),v(x0,y1,z0),k,[-1,0,0]);quad(v(x0,y1,z1),v(x1,y1,z1),v(x1,y1,z0),v(x0,y1,z0),k,[0,1,0]);};
+    // (the ship's: a dark line below and a light one above, so that a stack is boxes and not a wall)
+    if(plain)for(const s of [-1,1])for(const [y0,y1,k] of [[0,.16,.5],[h-.12,h,.8]]){const z=s*(Z-.005),a=[-X,y0,z],b=[X,y0,z],c=[X,y1,z],d=[-X,y1,z];s>0?quad(a,b,c,d,k,[0,0,1]):quad(b,a,d,c,k,[0,0,-1]);}
     if(!plain)for(const s of [-1,1]){bar(-X,X,0,.17,s>0?Z-.06:-Z,s>0?Z:-Z+.06,.6);bar(-X,X,h-.13,h,s>0?Z-.06:-Z,s>0?Z:-Z+.06,.86);for(const q of [-1,1])bar(q>0?X-.15:-X,q>0?X:-X+.15,0,h,s>0?Z-.15:-Z,s>0?Z:-Z+.15,.8);}
     quad([-X,h-.03,Z],[X,h-.03,Z],[X,h-.03,-Z],[-X,h-.03,-Z],.9,[0,1,0]);quad([-X+.03,0,-Z],[-X+.03,0,Z],[-X+.03,h,Z],[-X+.03,h,-Z],.84,[-1,0,0]);if(!shell)quad([X-.04,0,Z],[X-.04,0,-Z],[X-.04,h,-Z],[X-.04,h,Z],.92,[1,0,0]);if(plain||shell){const o=new THREE.BufferGeometry();o.setAttribute("position",new THREE.Float32BufferAttribute(P,3));o.setAttribute("normal",new THREE.Float32BufferAttribute(N,3));o.setAttribute("color",new THREE.Float32BufferAttribute(K,3));return o;}
     for(const z of [-.86,-.32,.32,.86])bar(X-.04,X+.01,.2,h-.16,z-.025,z+.025,1.3);bar(X-.04,X+.0,.12,h-.1,-.02,.02,.3);
@@ -40,6 +42,8 @@
     const src=boxGeo(false,true),[l,h,w]=BOX,X=l/2,Z=w/2,P=[...src.attributes.position.array],N=[...src.attributes.normal.array],K=[...src.attributes.color.array];
     const quad=(a,b,c,d,s,q)=>{for(const v of [a,b,c,a,c,d]){P.push(...v);K.push(s,s,s);N.push(...q);}};
     quad([-X,.17,Z-.1],[X,.17,Z-.1],[X,.17,-Z+.1],[-X,.17,-Z+.1],.42,[0,1,0]);quad([-X,h-.1,-Z+.05],[X-.02,h-.1,-Z+.05],[X-.02,h-.1,Z-.05],[-X,h-.1,Z-.05],.22,[0,-1,0]);for(const s of [-1,1]){const z=s*(Z-.08),a=[-X,.17,z],b=[X-.1,.17,z],c=[X-.1,h-.1,z],d=[-X,h-.1,z];s>0?quad(b,a,d,c,.34,[0,0,-1]):quad(a,b,c,d,.34,[0,0,1]);}quad([-X+.06,.17,Z-.1],[-X+.06,.17,-Z+.1],[-X+.06,h-.1,-Z+.1],[-X+.06,h-.1,Z-.1],.26,[1,0,0]);
+    // the lintel over the doors, the sill under them
+    for(const [y0,y1,q] of [[h-.14,h,.8],[0,.17,.6]]){quad([X-.02,y0,Z],[X-.02,y0,-Z],[X-.02,y1,-Z],[X-.02,y1,Z],q,[1,0,0]);quad([X-.14,y0,-Z],[X-.14,y0,Z],[X-.14,y1,Z],[X-.14,y1,-Z],q*.5,[-1,0,0]);quad([X-.14,y0,-Z],[X-.02,y0,-Z],[X-.02,y0,Z],[X-.14,y0,Z],q*.5,[0,-1,0]);}
     // the two leaves folded back along the sides
     for(const s of [-1,1]){const z0=s*(Z+.03),z1=s*(Z+.1);const leaf=(a,b,c,d,k,n)=>n>0?quad(a,b,c,d,k,[0,0,1]):quad(b,a,d,c,k,[0,0,-1]);leaf([X-1.2,.14,z1],[X,.14,z1],[X,h-.1,z1],[X-1.2,h-.1,z1],.62,s);for(const u of [.3,.84])leaf([X-u-.03,.2,z1+s*.03],[X-u+.03,.2,z1+s*.03],[X-u+.03,h-.16,z1+s*.03],[X-u-.03,h-.16,z1+s*.03],1.3,s);s>0?quad([X,.14,z1],[X,.14,z0],[X,h-.1,z0],[X,h-.1,z1],.5,[1,0,0]):quad([X,.14,z0],[X,.14,z1],[X,h-.1,z1],[X,h-.1,z0],.5,[1,0,0]);}
     const o=new THREE.BufferGeometry();o.setAttribute("position",new THREE.Float32BufferAttribute(P,3));o.setAttribute("normal",new THREE.Float32BufferAttribute(N,3));o.setAttribute("color",new THREE.Float32BufferAttribute(K,3));return o;
@@ -53,7 +57,7 @@
   F.port=(A,town,o)=>{
     const O=C.outskirts;if(!O?.Frame||!F.finishPaint)return;
     const X=town.x+o.x,Z=town.z+o.z,L=O.mats(),K=new O.Frame(A.root,X,0,Z,0),Q=PLAN,S=Q.ship;
-    const mats=()=>({conc:L.conc(0x9a978d),concB:L.conc(0x77746b),yellow:L.paint(0xc99a24),crane:L.paint(0x2f5f86),craneB:L.paint(0x234a69),red:L.paint(0x9a3226),dark:L.paint(0x22262a),steel:L.paint(0x6c7378),white:L.paint(0xd2cfc4),glass:L.paint(0x24343c),hullA:L.paint(0x1f3346),hullB:L.paint(0x7a2a22),deck:L.paint(0x5d3f36),fence:L.paint(0x747b7e),lamp:L.glow(0xffe9c0,1.25),pane:L.glow(0xffdca0,.5)});
+    const mats=()=>({conc:L.conc(0x9a978d),concB:L.conc(0x77746b),yellow:L.paint(0xc99a24),crane:L.paint(0x2f5f86),craneB:L.paint(0x234a69),red:L.paint(0x9a3226),dark:L.paint(0x22262a),steel:L.paint(0x6c7378),white:L.paint(0xd2cfc4),glass:L.paint(0x24343c),hullA:L.paint(0x1f3346),hullB:L.paint(0x7a2a22),deck:L.paint(0x5d3f36),fence:L.paint(0x747b7e),lamp:L.glow(0xffe9c0,1.25),pane:L.glow(0xffdca0,.5),carton:L.paint(0xa8845a),cartonB:L.paint(0x97744c),tape:L.paint(0xcdb48a),pallet:L.paint(0x8a7350)});
     const geoOf=draw=>{const k=new O.Frame(new THREE.Group(),0,0,0,0);draw(k);return F.finishPaint(k,mats(),{}).children[0].geometry;};
     // ---- the ground: tarmac to the water, the quay built out over it, its wall, bollards, fenders, painted lanes
     F.patch&&F.patch(A.root,[{x:X,z:Z+(Q.n+Q.edge)/2,w:Q.w*2,d:Q.edge-Q.n+3}],"tarmac");
@@ -91,7 +95,11 @@
     const truck=Q.trucks.slice(0,2).map(([x,z])=>({x:x+3.0,z,y:1.2,door:-1,c:Math.floor(H(x,z,5)*8)})),all=B.concat(truck),col=new THREE.Color();
     P.im=inst(A,boxGeo(),all.length,"port boxes");all.forEach((b,i)=>{P.im.setMatrixAt(i,at(P,b));P.im.setColorAt(i,col.setHex(COL[b.c]).multiplyScalar(.86+.24*H(b.x+b.y,b.z,8)));});
     P.dm=inst(A,boxGeo(true),deck.length,"ship boxes");deck.forEach((b,i)=>{P.dm.setMatrixAt(i,at(P,b));P.dm.setColorAt(i,col.setHex(COL[b.c]).multiplyScalar(.86+.24*H(b.x+b.y,b.z,8)));});
-    P.om=inst(A,openGeo(),14,"port open boxes");P.gm=inst(A,geoOf(k=>{for(let i=0;i<14;i++){const x=-4.6+(i%7)*1.15,s=i<7?-1:1,h=.5+.6*H(i,3,4);k.box(i%3?"conc":"deck",x,.17+h/2,s*.62,1.0,h,.86);if(h<.9)k.box(i%2?"white":"yellow",x,.17+h+.2,s*.62,.8,.38,.7,H(i,1,4)*.4);}}),14,"port cargo");for(let i=0;i<14;i++)P.om.setColorAt(i,col.setHex(0xffffff));
+    P.om=inst(A,openGeo(),14,"port open boxes");P.gm=inst(A,geoOf(k=>{                                            // cartons on pallets, taped shut, one pushed back where somebody has looked
+      for(let q=0;q<4;q++){const x=-4.9+q*1.55;for(const z of [-.62,.62]){for(const o of [-.42,0,.42])k.box("pallet",x+o,.22,z,.12,.1,1.06);for(const o of [-.46,-.23,0,.23,.46])k.box("pallet",x,.29,z+o,1.16,.03,.15);
+        const tall=q===3?2:3+(H(q,z*9,3)<.4?1:0);for(let l=0;l<tall;l++)for(const a of [-.29,.29])for(const b of [-.26,.26]){const t=(H(q*4+a*9,l*3+b*7,5)-.5)*.05,cx=x+a+t,cz=z+b,cy=.52+l*.43;if(q===3&&l===tall-1&&a>0&&z<0)continue;k.box(H(q+a,l+b,9)<.5?"carton":"cartonB",cx,cy,cz,.56,.42,.5,t);k.box("tape",cx,cy+.212,cz,.562,.004,.06,t);k.box("tape",cx+.283,cy+.1,cz,.004,.22,.06,t);}}}
+      k.box("carton",1.7,.38,-.2,.56,.42,.5,.5);k.box("tape",1.7,.592,-.2,.562,.004,.06,.5);
+    }),14,"port cargo");for(let i=0;i<14;i++)P.om.setColorAt(i,col.setHex(0xffffff));P.om.count=P.gm.count=0;            // (only as many as stand open)
     for(const b of B)if(!b.level)b.col=wall(P,b,P.im);
     // the crane that is working: a trolley with its ropes and a box, back and forth
     P.lift=Q.cranes.map((x,i)=>{const G=new THREE.Group();G.name="crane trolley";G.userData.dynamic=true;const q=new THREE.Mesh(geoOf(k=>{k.box("yellow",0,0,0,5.2,.7,3.2);k.box("glass",2.4,-1.5,.6,1.5,2,1.8);k.box("white",2.4,-.4,.6,1.7,.2,2);}),new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true})),r=new THREE.Mesh(geoOf(k=>{for(const a of [-1,1])for(const b of [-1,1])k.box("dark",a*2,-.5,b*.7,.05,1,.05);}),q.material),h=new THREE.Mesh(geoOf(k=>{k.box("yellow",0,.3,0,12.2,.35,.7);for(const s of [-1,1])k.box("yellow",s*6,.2,0,.4,.5,2.4);}),q.material),c=new THREE.Mesh(P.im.geometry,new THREE.MeshLambertMaterial({color:COL[i?3:1],vertexColors:true}));c.position.y=-BOX[1];h.add(c);G.add(q,r,h);G.position.set(X+x,30.6,Z+Q.rails[1]+10);A.root.add(G);return{G,r,h,c,t:i*17,k:i};});
@@ -103,9 +111,9 @@
   const end=(P,b)=>({x:P.x+b.x+b.door*(BOX[0]/2+.7),z:P.z+b.z});
   F.portOpen=(P,b,quiet)=>{
     if(!b||b.open||b.level)return null;const slot=P.open.length<14?P.open.length:-1;if(slot<0)return null;b.open=true;P.open.push(b);
-    P.im.setMatrixAt(b.i,ZERO);P.im.instanceMatrix.needsUpdate=true;const c=new THREE.Color();P.im.getColorAt(b.i,c);P.om.setMatrixAt(slot,at(P,b));P.om.setColorAt(slot,c);P.om.instanceMatrix.needsUpdate=true;P.om.instanceColor.needsUpdate=true;
+    P.om.count=P.gm.count=slot+1;P.gm.setMatrixAt(slot,ZERO);P.gm.instanceMatrix.needsUpdate=true;P.im.setMatrixAt(b.i,ZERO);P.im.instanceMatrix.needsUpdate=true;const c=new THREE.Color();P.im.getColorAt(b.i,c);P.om.setMatrixAt(slot,at(P,b));P.om.setColorAt(slot,c);P.om.instanceMatrix.needsUpdate=true;P.om.instanceColor.needsUpdate=true;
     const what=F.portCargo(P.id,b,P.day);if(what!=="nothing"){P.gm.setMatrixAt(slot,at(P,b));P.gm.instanceMatrix.needsUpdate=true;}
-    if(b.col){gone(b.col);const x0=P.x+b.x-BOX[0]/2,x1=x0+BOX[0],z0=P.z+b.z-BOX[2]/2,z1=z0+BOX[2],veh=P.im,far=b.door>0?[x0,x0+.12]:[x1-.12,x1];b.cols=[{minX:x0,maxX:x1,minZ:z0,maxZ:z0+.1,y0:0,y1:BOX[1],veh},{minX:x0,maxX:x1,minZ:z1-.1,maxZ:z1,y0:0,y1:BOX[1],veh},{minX:far[0],maxX:far[1],minZ:z0,maxZ:z1,y0:0,y1:BOX[1],veh}];if(b.high>1)b.cols.push({minX:x0,maxX:x1,minZ:z0,maxZ:z1,y0:BOX[1],y1:b.high*BOX[1],veh});if(what!=="nothing")b.cols.push({minX:b.door>0?x0:x1-9,maxX:b.door>0?x0+9:x1,minZ:z0,maxZ:z1,y0:0,y1:1.2,veh});b.cols.forEach(solid);b.col=null;if(C.markCollidersDirty)C.markCollidersDirty();}
+    if(b.col){gone(b.col);const x0=P.x+b.x-BOX[0]/2,x1=x0+BOX[0],z0=P.z+b.z-BOX[2]/2,z1=z0+BOX[2],veh=P.im,far=b.door>0?[x0,x0+.12]:[x1-.12,x1];b.cols=[{minX:x0,maxX:x1,minZ:z0,maxZ:z0+.1,y0:0,y1:BOX[1],veh},{minX:x0,maxX:x1,minZ:z1-.1,maxZ:z1,y0:0,y1:BOX[1],veh},{minX:far[0],maxX:far[1],minZ:z0,maxZ:z1,y0:0,y1:BOX[1],veh}];if(b.high>1)b.cols.push({minX:x0,maxX:x1,minZ:z0,maxZ:z1,y0:BOX[1],y1:b.high*BOX[1],veh});if(what!=="nothing")b.cols.push({minX:b.door>0?x0:x1-6.6,maxX:b.door>0?x0+6.6:x1,minZ:z0,maxZ:z1,y0:0,y1:1.2,veh});b.cols.forEach(solid);b.col=null;if(C.markCollidersDirty)C.markCollidersDirty();}
     if(quiet)return what;
     const q=GOODS[what],E=C.cityEcon,e=end(P,b);let say="Tile. Twelve metres of bathroom tile.";
     if(what==="paper")say="Copier paper, floor to roof.";else if(what==="nothing")say="Empty. Swept out clean.";
@@ -131,7 +139,7 @@
     for(const P of PORTS){
       if(P.A!==C.city?.arena)continue;const d=Math.hypot(p.x-P.x,p.z-P.z);
       // (nobody looking: the opened ones go out on a truck, and tomorrow's are as good as strangers)
-      if(d>420){if(P.open.length&&(P.t+=dt)>420){for(const b of P.open){b.open=false;P.im.setMatrixAt(b.i,at(P,b));if(b.cols)b.cols.forEach(gone);b.cols=null;b.col=wall(P,b,P.im);}for(let i=0;i<14;i++){P.om.setMatrixAt(i,ZERO);P.gm.setMatrixAt(i,ZERO);}P.im.instanceMatrix.needsUpdate=P.om.instanceMatrix.needsUpdate=P.gm.instanceMatrix.needsUpdate=true;P.open.length=0;P.day++;P.tip=null;P.t=0;if(C.markCollidersDirty)C.markCollidersDirty();}if(d>700)continue;}else P.t=0;
+      if(d>420){if(P.open.length&&(P.t+=dt)>420){for(const b of P.open){b.open=false;P.im.setMatrixAt(b.i,at(P,b));if(b.cols)b.cols.forEach(gone);b.cols=null;b.col=wall(P,b,P.im);}for(let i=0;i<14;i++){P.om.setMatrixAt(i,ZERO);P.gm.setMatrixAt(i,ZERO);}P.im.instanceMatrix.needsUpdate=P.om.instanceMatrix.needsUpdate=P.gm.instanceMatrix.needsUpdate=true;P.open.length=0;P.om.count=P.gm.count=0;P.day++;P.tip=null;P.t=0;if(C.markCollidersDirty)C.markCollidersDirty();}if(d>700)continue;}else P.t=0;
       // a box off the ship, in over the quay, down; and the hook back out empty
       for(const q of P.lift){q.t=(q.t+dt)%64;const t=q.t,ship=PLAN.ship.z,quay=(PLAN.rails[0]+PLAN.rails[1])/2,z=t<32?ship+(quay-ship)*leg(t,10,20):quay+(ship-quay)*leg(t,42,52),low=t<32?Math.max(1-leg(t,2,10),leg(t,20,30)):Math.max(1-leg(t,34,42),leg(t,52,62)),deep=(t<10||t>52)?13:27.6,l=3+(deep-3)*low;q.G.position.z=P.z+z;q.r.scale.y=l;q.h.position.y=-l;q.c.visible=t>2&&t<32;}
     }
