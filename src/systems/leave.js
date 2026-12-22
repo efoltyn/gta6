@@ -42,6 +42,13 @@
                                     LEAVE after CBZ.cityDismiss): only the
                                     removal is ours
        opts.far    metres           the distance fallback (default 90)
+       opts.away   metres           not taken off nearer the player than this,
+                                    seen or not (default 0: behind a shut door
+                                    two metres off is out of sight)
+       opts.hidden seconds          and only once he has been out of sight this
+                                    long without a break (default 0). A guard
+                                    let go in the street (city/protection.js):
+                                    turn away and back and he is still walking
        opts.onGone fn(body, info)   info = { walked, t, throughDoorAt, inView }
        opts.tag    string           who sent him (audit)
      CBZ.leave.unseen(pos [, opts]) -> bool   the visibility rule on its own
@@ -183,7 +190,7 @@
       chk: 0, nudge: REISSUE, prog: 0, progX: p.x, progZ: p.z, ext: 0,
       throughDoorAt: null, tag: opts.tag || null, far: opts.far || farDefault(), drive: drive,
       walk: opts.walk || walkDefault, hold: opts.hold || holdDefault, remove: opts.remove || removeDefault,
-      onGone: opts.onGone || null, minT: opts.minT != null ? opts.minT : 0.25,
+      onGone: opts.onGone || null, away: opts.away || 0, hidden: opts.hidden || 0, hidT: 0, minT: opts.minT != null ? opts.minT : 0.25,
     };
     b._leaving = r;
     LIVE.push(r);
@@ -261,7 +268,8 @@
       if (r.t < r.minT) continue;
       if ((r.chk -= dt) > 0) continue;
       r.chk = CHECK;
-      if (unseen(p, { far: r.far })) { LIVE.splice(k, 1); finish(r, false); }
+      if (!unseen(p, { far: r.far, minDistance: r.away })) { r.hidT = 0; continue; }
+      if ((r.hidT += CHECK) > r.hidden) { LIVE.splice(k, 1); finish(r, false); }
     }
   }
   if (CBZ.onUpdate) CBZ.onUpdate(36.6, tick);
