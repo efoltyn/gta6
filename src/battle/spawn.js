@@ -47,7 +47,7 @@ function bookUnit(m) {
   if (F) {
     m.force = F;
     m.order = F.order || null;
-    if (F.homeOf && m.order && m.order.type !== "attack") { const h = F.homeOf(m.i); if (h) m.home = { x: h.x, z: h.z }; }
+    if (F.homeOf && m.order && m.order.type !== "attack" && m.order.type !== "press") { const h = F.homeOf(m.i); if (h) m.home = { x: h.x, z: h.z }; }
   }
   return m;
 }

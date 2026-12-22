@@ -27,11 +27,15 @@ const ORDER = { red: "advance", blue: "advance" };
      hold      stay on the homes the host laid out round `at`
      move      go to those homes (they fight back from them, they do not chase)
      withdraw  the same, to a rally point away from the fight
+     press     come for ONE man: like an attack, but by bounds the whole way (half
+               of them run while the other half fires) and never into him: they
+               stop `keep` metres short, and from there one half goes round his side.
+               The hulls stay behind as the base of fire (their own order, o.hull)
    A unit with no order follows its side's ORDER, as the war room always did. */
 function holding(m) {
   if (m.beast || m.you || m.hunt) return false;
   const o = m.order;
-  if (o ? o.type === "attack" : ORDER[m.team] !== "hold") return false;
+  if (o ? o.type === "attack" || o.type === "press" : ORDER[m.team] !== "hold") return false;
   if (o && o.type !== "hold") return true;     // sent somewhere: it goes, broken enemy or not
   const F = ARMY[m.team === "red" ? "blue" : "red"];
   return !(F && F.broken);                 // a broken enemy is run down
@@ -39,7 +43,7 @@ function holding(m) {
 // where a unit marches when nobody is in front of it
 function objectiveOf(m) {
   const o = m && m.order;
-  if (o && o.type === "attack" && o.at) return o.at;
+  if (o && (o.type === "attack" || o.type === "press") && o.at) return o.at;
   return teamCOM[m.team === "red" ? "blue" : "red"];
 }
 // an attack still far from its objective marches on it, not down the flow
@@ -53,8 +57,9 @@ function squadOrderOf(t, S) {
   const m = S && S.men && S.men[0];
   const o = m && m.order;
   if (!o) return ORDER[t];
-  return o.type === "attack" ? "advance" : "hold";
+  return o.type === "attack" ? "advance" : o.type === "press" ? "press" : "hold";
 }
+function squadKeepOf(S) { const m = S && S.men && S.men[0], o = m && m.order; return (o && o.keep) || 30; }
 let comAt = -1;
 function updateCOM() {
   // the morale tick rides this one: same cadence, and it splices the fled
