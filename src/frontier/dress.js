@@ -86,6 +86,12 @@
     if(D.light){F.lighthouse?.(A,town,D.light);keep.push({x0:x0+D.light.x-6,x1:x0+D.light.x+11,z0:z0+D.light.z-6,z1:z0+D.light.z+6});}
     if(D.border){F.borderPost?.(A,town,D.border);keep.push({x0:x0+D.border.x-22,x1:x0+D.border.x+12,z0:z0-20,z1:z0+20},{x0:x0+D.border.x-10,x1:x0+D.border.x+3,z0:z0-D.border.half,z1:z0+D.border.half});}
     if(D.wheel)F.bigWheel?.(A,town,D.wheel);
+    if(D.strip)F.airstrip?.(A,town,D);
+    for(const [a,b,c,d] of D.pads||[])keep.push({x0:x0+a,x1:x0+b,z0:z0+c,z1:z0+d});
+    F.forecourts?.(A,town,lay,PARKED);
+    if(D.oil){F.oilField?.(A,town,D.oil,D.jacks,PARKED);keep.push({x0:x0+D.oil.x-69,x1:x0+D.oil.x+69,z0:z0+D.oil.z-69,z1:z0+D.oil.z+69});}
+    for(const q of D.jacks||[])keep.push({x0:x0+q[0]-4,x1:x0+q[0]+4,z0:z0+q[1]-5,z1:z0+q[1]+5});
+    if(D.auction){F.auctionYard?.(A,town,D.auction,PARKED);keep.push({x0:x0+D.auction.x-26,x1:x0+D.auction.x+26,z0:z0+D.auction.z-20,z1:z0+D.auction.z+18});}
     if(D.gate){watergate(D.gate);for(const s of [-1,1])keep.push({x0:x0+D.gate.x+s*19-6,x1:x0+D.gate.x+s*19+6,z0:z0+D.gate.z-7,z1:z0+D.gate.z+7});}
     if(D.barn){C.outskirts?.barn?.({root:A.root,x:x0+D.barn.x,y:0,z:z0+D.barn.z,ry:D.barn.ry||0});keep.push({x0:x0+D.barn.x-12,x1:x0+D.barn.x+12,z0:z0+D.barn.z-14,z1:z0+D.barn.z+14});}
     if(D.stand){C.outskirts?.farmStand?.({root:A.root,x:x0+D.stand.x,y:0,z:z0+D.stand.z,ry:D.stand.ry||0});keep.push({x0:x0+D.stand.x-4,x1:x0+D.stand.x+4,z0:z0+D.stand.z-4,z1:z0+D.stand.z+4});}
@@ -135,6 +141,8 @@
         }
       }
       if(D.stack)smelter(K,D.stack);
+      F.forecourtDress?.(K,A,town,lay,clear);
+      if(D.auction)F.auctionDress?.(K,A,town,D.auction);
       if(D.mine){
         const m=D.mine;
         for(const [x,z,n] of [[-16,-20,4],[17,-24,3]]){for(let j=0;j<n;j++)for(let i=0;i<5-j;i++)K.rod("pole",m.x+x+(i-(4-j)/2)*.42,.2+j*.36,m.z+z-2.6,m.x+x+(i-(4-j)/2)*.42,.2+j*.36,m.z+z+2.6,.2,7);K.solid(m.x+x-1.1,m.x+x+1.1,m.z+z-2.7,m.z+z+2.7,0,1.4);}
@@ -225,6 +233,6 @@
   C.onUpdate&&C.onUpdate(41.8,dt=>{
     if(!PARKED.length||C.game.mode!=="city"||(t-=dt)>0)return;t=1.5;
     const p=C.player&&C.player.pos,A=C.city&&C.city.arena;if(!p||!A||A.kerbParked==null||!C.cityAddParkedCar)return;
-    for(const q of PARKED)if(!q.car&&q.A===A&&Math.abs(p.x-q.x)+Math.abs(p.z-q.z)<240)q.car=C.cityAddParkedCar(q.x,q.z,q.face,{modelName:q.model,force:q.wet})||{};
+    for(const q of PARKED)if(!q.car&&q.A===A&&Math.abs(p.x-q.x)+Math.abs(p.z-q.z)<240)q.car=q.spawn?q.spawn()||{}:C.cityAddParkedCar(q.x,q.z,q.face,{modelName:q.model,model:q.make?q.make():null,color:q.color,force:q.wet})||{};
   });
 })(window.CBZ);

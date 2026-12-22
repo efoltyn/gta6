@@ -23,6 +23,12 @@
                    "fort:gate", "fort:inside", "fort:air"
                    "key:street" the Esplanade, "key:end" the pier and the wheel, "key:row" the beach,
                    "key:night" along the front after dark, "key:nightsea" the pier and the wheel from the beach
+                   "west:street" the lots on the Motor Mile, "west:scene" (and "west:end") the auction,
+                   "west:row" the breakers, "west:road", "west:night"
+                   "mesa:scene" the oil field from its gate, "mesa:street" the field from the highway,
+                   "mesa:end" Company Street and the mesa, "mesa:row" the camp, "mesa:night" the flare
+                   "marigold:scene" the apron, "marigold:end" the airliners, "marigold:row" down the
+                   runway, "marigold:street" Flightline Road, "marigold:road", "marigold:night"
                    "copper:..."    the same ones                                  */
 (async () => {
   const C = window.CBZ, F = C.frontier, P = C.player, [who, from] = String(window.__ft || "iron:street").split(":"), PLACE = { house: ["The Executive Mansion", 770, -910, { sign: [690, -697, 800, -704], road: [770, -704, 770, -900], gate: [770, -768, 770, -860], front: [770, -838, 770, -930], air: [640, -640, 770, -920, 130] }],
@@ -47,7 +53,8 @@
     return JSON.stringify({ scene: window.__ft, place: T.name, shells, meshes, middleToRoad: Math.round(road), onTheMap: map, people: C.cityPeds.filter((p) => !p.dead && Math.abs(p.pos.x - T.x) < half && Math.abs(p.pos.z - T.z) < half).length, wanted: C.game.wanted, at: [Math.round(P.pos.x), +P.pos.y.toFixed(1), Math.round(P.pos.z)], errors: window.__speed && __speed.errs });
   }
   const V = L && L.def.view && L.def.view[from];                                // a town may say where it is best seen from
-  if (V) { await go(T.x + V[0], T.z + V[1], 7); look(T.x + V[2], T.z + V[3], 0.04); await step(0.6); }
+  // (nobody is made in plain sight: with the camera on their places a crowd never came. Look the other way until they are there)
+  if (V) { await go(T.x + V[0], T.z + V[1], 0.2); look(T.x + 2 * V[0] - V[2], T.z + 2 * V[1] - V[3], 0.04); await step(6.8); P.pos.x = T.x + V[0]; P.pos.z = T.z + V[1]; look(T.x + V[2], T.z + V[3], 0.04); await step(from === "scene" && L.def.auction ? 7 : 0.6); }
   else if (from === "air") { await go(cx, cz, 7); const s = Math.max(R.maxX - R.minX, R.maxZ - R.minZ); window.__ftcam.on = { eye: [cx - s * 0.62, 90 + s * 0.42, cz - s * 0.5], at: [cx + s * 0.04, 0, cz + s * 0.03] }; await step(2); }
   else if (from === "road") { const x = T.x - (alongX ? 105 : 6), z = T.z - (alongX ? 5 : 105); await go(x, z, 6); look(T.x + (alongX ? 40 : 0), T.z + (alongX ? 4 : 40)); await step(0.6); }
   else if (from === "pier") { const [px, pz, dx, dz, n] = L.def.piers[0]; await go(T.x + px + dx * 8, T.z + pz + dz * 8, 6); P.pos.y = 0.45; look(T.x + px + dx * n + dz * 14, T.z + pz + dz * n + dx * 14, 0.06); await step(0.8); }

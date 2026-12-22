@@ -104,6 +104,27 @@
       town.region=C.registerCityRegion(A,{name:name(i),biome:cfg.biome,kind:"rect",...(lay?lay.rect:{minX:x-76,maxX:x+76,minZ:z-76,maxZ:z+76})});
     });
   };
+  /* GROUND KEPT FOR WHAT COMES NEXT (the board's F2 and D1). Nothing grows, is
+     built or is laid on it: the groves (life.js), a town's woods (trees.js) and
+     the towns' own check all ask F.reservedAt. Whoever builds one of these reads
+     its middle and radius here. A plot stays on the list when something stands on
+     it: the list keeps the plants away and the ground level.
+     The White House (770, -910), the Capitol (-640, -895) and Fort Brandt
+     (-3160, -2350) stand already: F.government, city/island_military.js.
+       flat: the ground is exactly y = 0 that far from the middle, and climbs into
+     the country over 160 m from there (world.js clearance).
+       relief: how much it rolls where nobody levels it. */
+  F.reserved=[
+    {id:"estate-south",kind:"estate",name:"South estate",x:-1700,z:2400,r:170,relief:5},
+    {id:"estate-west",kind:"estate",name:"West coast estate",x:-3400,z:-100,r:170,relief:5},
+    {id:"base-east",kind:"base",name:"The other army's base",x:3500,z:0,r:330,flat:250},         // beyond the Salt Flats crossing
+    {id:"camp-north",kind:"camp",name:"Militant camp, north",x:1500,z:0,r:140,flat:32},
+    {id:"camp-south",kind:"camp",name:"Militant camp, south",x:1500,z:2800,r:140,flat:32},
+    {id:"camp-east",kind:"camp",name:"Militant camp, east",x:3200,z:2700,r:140,flat:32},
+    {id:"checkpoint-north",kind:"checkpoint",name:"Desert highway checkpoint, north",x:2400,z:-50,r:60,relief:0,on:"road"},
+    {id:"checkpoint-south",kind:"checkpoint",name:"Desert highway checkpoint, south",x:2400,z:1250,r:60,relief:0,on:"road"},
+  ];
+  F.reservedAt=(x,z,pad)=>F.reserved.find(q=>Math.hypot(x-q.x,z-q.z)<q.r+(pad||0))||null;
   // the motels (world.js F.motelSites), each a streamed parcel and a shop like
   // any other from the first minute: a till, a clerk, two rooms that are let
   F.lodgings=A=>{

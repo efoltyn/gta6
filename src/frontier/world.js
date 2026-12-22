@@ -142,6 +142,8 @@
     F.places.forEach(([,u,v],i)=>{if(max(abs(x-u),abs(z-v))-(F.townSpan?F.townSpan(i):420)<dist)dist=min(dist,F.hasLayout?.(i)?F.townReach(i,x,z):max(abs(x-u),abs(z-v))-180);});
     for(const [u,v] of Object.values(F.government))dist=min(dist,max(abs(x-u)-175,abs(z-v)-190));
     for(const p of F.plots)dist=min(dist,max(abs(x-p.x),abs(z-p.z))-40);
+    // (ground kept for a camp or a base is level in its middle, the dunes left standing round it: places.js F.reserved)
+    for(const q of F.reserved||[])if(q.flat)dist=min(dist,Math.hypot(x-q.x,z-q.z)-q.flat+11);                      // (24 m past it: the heights between two points of the grid are a slope)
     for(const m of F.motels||(F.motels=F.motelSites()))dist=min(dist,max(abs(x-m.x),abs(z-m.z))-30);
     for(const c of F.crewLots||(F.crewLots=F.crewSites()))dist=min(dist,max(abs(x-c.x),abs(z-c.z))-24);
     dist=min(dist,max(abs(x+224)-55,abs(z+1046)-44));
@@ -372,7 +374,7 @@
       for(const b of legacy)if(b.bootKey==="lm:dogs.js")add("dogs",b.fn);
     }
     if(level>=5)for(const b of legacy)if(/^lm:island_military\.js/.test(b.bootKey))add("fort",b.fn);
-    if(level>=5)reuse(["strategic.js"]);
+    if(level>=5)reuse(["strategic.js","militants.js"]);                    // (militants.js: the camps on F.reserved's camp plots)
     if(level>=6)for(const b of legacy)if(/^lm:govcomplex\.js/.test(b.bootKey))add("government",b.fn);
     if(level>=1) for(const b of legacy)if(b.bootKey==="lm:highways.js#2")add("highway decks",b.fn);
     if(level>=2)add("venues",a=>C.games?._claimAndMount(a));
