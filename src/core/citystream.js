@@ -808,12 +808,30 @@
     refreshInUse();
     compactTreeNow(o);
   }
+  /* A SHAPE TWO MESHES WEAR IS NOBODY'S TO PACK. A builder's unit box, a kit's
+     cached leg: the module keeps it and builds the next thing with it. It was
+     packed with the first job that was put away while nothing in the scene wore
+     it, unless its author had thought to mark it _shared, and whatever was
+     built with it next read an array that was gone and was not drawn
+     (_cbzNoDraw): downtown's lifts on a phone whose run began at the Mansion.
+     What is packed is what one mesh owns: the merged walls and rooms, which is
+     where the megabytes are. */
+  const wornBy = new WeakMap(), SHARED = -1;      // geometry -> the id of the first mesh seen in it, or SHARED
+  function wornOnce(c) {
+    const g = c.geometry, w = wornBy.get(g);
+    if (w === undefined) { wornBy.set(g, c.id); return true; }
+    if (w === c.id) return true;
+    if (w !== SHARED) { wornBy.set(g, SHARED); if (g._cbzNoDraw) expandGeo(g); }   // (packed when it had one)
+    return false;
+  }
   function compactTreeNow(o) {
     if (CFG.STREAM_COMPACT === false || !inUse) return;
     let saved = 0;
+    o.traverse(function (c) { if (c.isMesh && c.geometry) wornOnce(c); });          // (all of the tree first)
     o.traverse(function (c) {
       if (!c.isMesh || c.isInstancedMesh || c.isSkinnedMesh || !c.geometry || !c.geometry.attributes) return;
       if (c.userData && c.userData.dynamic) return;
+      if (!wornOnce(c)) return;
       if (reuploadable(c.geometry)) saved += compactGeo(c.geometry);
     });
     if (CBZ.streamStats) CBZ.streamStats.compactMB = +(((CBZ.streamStats.compactMB || 0) + saved / 1048576)).toFixed(1);
@@ -1303,6 +1321,24 @@
     }
     return attrsChanged;
   };
+  /* STILL THERE FOR A BULLET. three's hit test reads the normals and the texture
+     places of the face it strikes, and those are what the phone gives away: a
+     ray at the annex's streets, its bridge or the quay walk threw, and whoever
+     shot it (gunfx, surfacehit, gore) took the throw for a miss: no mark, no
+     blood, on eight kinds of paving. Where, and which face, takes the positions
+     and the index, which stay. */
+  const bareOf = new WeakMap();
+  function raycastBare(ray, hits) {
+    const T = window.THREE, g = this.geometry, A = g && g.attributes; if (!A || !A.position) return;
+    let b = bareOf.get(g);
+    if (!b || b.attributes.position !== A.position || b.index !== g.index) {
+      b = new T.BufferGeometry(); b.setAttribute("position", A.position); if (g.index) b.setIndex(g.index);
+      bareOf.set(g, b);
+    }
+    b.groups = g.groups; b.drawRange = g.drawRange; b.boundingSphere = g.boundingSphere; b.boundingBox = g.boundingBox;
+    this.geometry = b;
+    try { T.Mesh.prototype.raycast.call(this, ray, hits); } finally { this.geometry = g; }
+  }
   CBZ.freeStaticArrays = function (root, opts) {
     if (!root || (CBZ.CONFIG && CBZ.CONFIG.FREE_STATIC_ARRAYS === false)) return 0;
     const allMerged = !!(opts && opts.merged);
@@ -1340,6 +1376,7 @@
                 const ix = g.index;
                 if (ix && !ix._cbzGO && ix.array) { if (ix._cbzUploaded) { ix.array = null; CBZ.freedStaticArrays = true; } else ix.onUpload(dropArray); }
               }
+              else if (o.raycast === window.THREE.Mesh.prototype.raycast) o.raycast = raycastBare;
               for (const k in g.attributes) {
                 if (KEEP[k] && !gpuOnly) continue;
                 const a = g.attributes[k];

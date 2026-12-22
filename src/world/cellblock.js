@@ -2681,7 +2681,7 @@
     "Ortiz", "Dobbs", "Kessler", "Whistler", "Ash"];
   const BEH = ["defensive", "pacifist", "opportunist", "hothead", "unpredictable", "protector"];
   const SKIN = [0xf0c39a, 0xe8b58c, 0xc08a5a, 0x8a5a3a, 0x6b4a32, 0xd8a177, 0xb5825a];
-  const HAIR = [0x2a2018, 0x4a3526, 0x101820, 0xb9b1a6, 0x7a4a2e, 0x222222, 0xdedede];
+  const HAIR = [0x2a2018, 0x4a3526, 0x121315, 0xb9b1a6, 0x7a4a2e, 0x222222, 0xdedede];
   function jump(skin, hair) {
     return { legs: 0xff7a1a, torso: 0xff7a1a, collar: 0xff9747, arms: 0xff7a1a,
       skin: skin, hair: hair, stripes: 0xc85c00, shoes: 0x2b2b2b };

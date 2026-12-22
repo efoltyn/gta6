@@ -1105,6 +1105,57 @@
       hr.quaternion.premultiply(_sbQ);
       carry(hr, prop);
     }
+    /* A MAN LYING DOWN HOLDS THE SAME GUN THE SAME WAY, ROUND HIS SHOULDERS. Every
+       hold is solved on the chest, for an upright one: laid on the ground with
+       it, the barrel pointed 81 degrees into the earth, the gun was 60 cm under
+       it and his hands 40, and the turn of the blade had become a roll. So, by
+       how far down his chest is (lieK), the blade goes about his front, which
+       now points at the ground, and both shoulders turn by what the barrel is
+       off the line: along the ground, or at his mark (ch._lieAim, a slope,
+       actorAimAt's). The player's own lying hold is systems/gunhands.js. */
+    const LIE_UP = 0.06;
+    function lieK(ch) {
+      if (!(ch.pronePose || ch._proneB > 0.02) || ch === CBZ.playerChar) return 0;
+      return Math.max(0, Math.min(1, ((ch.body.rotation.x || 0) - 0.1) / 1));
+    }
+    const _lvB = new THREE.Vector3(), _lvW = new THREE.Vector3(), _lvQ = new THREE.Quaternion(), _lvX = new THREE.Vector3(1, 0, 0);
+    // how high over the ground an arm's elbow is
+    function elbowUp(arm, floor) {
+      _lvB.copy(arm.userData.low.position).multiply(arm.scale).applyQuaternion(arm.quaternion).add(arm.position).applyMatrix4(arm.parent.matrixWorld);
+      return _lvB.y - floor;
+    }
+    const ELBOW_R = 0.055;
+    function levelGun(ch, prop, k, two) {
+      const ra = ch.parts.ra, la = ch.parts.la, body = ch.body;
+      prop.updateWorldMatrix(true, false);
+      const g = ch.group.matrixWorld.elements, l = Math.hypot(g[8], g[10]) || 1, floor = g[13];
+      const fx = g[8] / l, fz = g[10] / l, up = ch._lieAim != null ? ch._lieAim : LIE_UP;
+      const turn = function () {
+        _lvB.set(0, 0, -1).applyQuaternion(prop.getWorldQuaternion(_lvQ));
+        _lvW.set(fx, up, fz);
+        ra.parent.getWorldQuaternion(_lvQ).invert();
+        _lvB.applyQuaternion(_lvQ); _lvW.applyQuaternion(_lvQ);
+        let a = Math.atan2(_lvW.z, _lvW.y) - Math.atan2(_lvB.z, _lvB.y);
+        if (a > Math.PI) a -= Math.PI * 2; else if (a < -Math.PI) a += Math.PI * 2;
+        _lvQ.setFromAxisAngle(_lvX, a * k);
+        ra.quaternion.premultiply(_lvQ); if (two) la.quaternion.premultiply(_lvQ);
+      };
+      turn();
+      /* HE IS PROPPED ON HIS ELBOWS: flat, the elbow under the gun was 11 cm down
+         in the ground. The chest comes up off it by what the lower one lacks, and
+         the gun is levelled for that. */
+      const lack = ELBOW_R - Math.min(elbowUp(ra, floor), two ? elbowUp(la, floor) : 1);
+      if (lack > 0 && !ch._lieFlat) {                          // (_lieFlat: the man you look out of. Higher up he saw less of his own gun)
+        const b = body.matrixWorld.elements;
+        _lvB.copy(ra.position).applyMatrix4(body.matrixWorld);
+        const reach = Math.hypot(_lvB.x - b[12], _lvB.z - b[14]);
+        body.rotation.x -= Math.min(0.35, lack / Math.max(0.2, reach)) * k;
+        prop.updateWorldMatrix(true, false);
+        turn();
+      }
+      // his eyes along the barrel, not on the ground under it
+      if (ch.neck) ch.neck.rotation.x += (0.08 - up - body.rotation.x - ch.neck.rotation.x) * k;
+    }
     // write a solved ready pose (B, t: blended toward a neighbouring pitch level)
     function applyReady(ch, prop, A, B, t, arms) {
       const hr = handOf(ch, 1), ra = ch.parts.ra, la = ch.parts.la;
@@ -1133,10 +1184,13 @@
       } else if (ch.setHandPose) ch.setHandPose("l", "relaxed");     // one-handed: the off hand is free
       // the solve's body yaw is part of the answer (0 for a pistol): a gait's
       // counter-rotation left in would turn the chest under solved arms
-      ch.body.rotation.y = -(A.blade || 0);
-      bakeNeck(ch, (A.blade || 0) * BLADE_NECK);
+      // (lying, the turn that is about his spine standing is about his front: see lieK)
+      const blade = (A.blade || 0) + ((B ? B.blade || 0 : A.blade || 0) - (A.blade || 0)) * k, d = lieK(ch);
+      ch.body.rotation.y = -blade * (1 - d);
+      bakeNeck(ch, blade * BLADE_NECK);
       // (after the arms: the barrel trim reads the elbow's frame in the body)
       if (k) seatBlended(ch, hr, prop, A, B, k, true);
+      if (d > 0) { ch.body.rotation.z += (blade - ch.body.rotation.z) * d; levelGun(ch, prop, d, A.hasSupport && (!k || B.hasSupport)); }
     }
     function readyOk(ch, prop) {
       return !!(specOf(prop) && handOf(ch, 1) && prop.parent && ch.parts && ch.parts.ra && ch.parts.la && ch.body &&
@@ -1183,7 +1237,9 @@
         C = getReady(ch, prop, specOf(prop), hr, 0, true, mode);
         prop.userData._low = C; prop.userData._lowCh = ch;
       }
-      applyReady(ch, prop, C, null, 0, true);
+      const d = lieK(ch);                                      // (as carry: lying there is one hold)
+      if (d > 0) ch._lieAim = null;
+      applyReady(ch, prop, C, d > 0 ? getReady(ch, prop, specOf(prop), hr, 0, true) : null, d, true);
       return !!C.hasSupport;
     }
     /* carry(ch, prop, mode): any of the named carries ("low" / "high" /
@@ -1201,7 +1257,9 @@
         M._ch = ch; M._vol = vid;
         C = M[mode] = getReady(ch, prop, specOf(prop), hr, 0, true, mode);
       }
-      applyReady(ch, prop, C, null, 0, true);
+      // (lying there is one hold, the aimed one: a muzzle dropped 37 degrees is in the ground)
+      const d = lieK(ch);
+      applyReady(ch, prop, C, d > 0 ? getReady(ch, prop, specOf(prop), hr, 0, true) : null, d, true);
       return !!C.hasSupport;
     }
     // is this a long gun (a stock to shoulder), in the body's own units
@@ -2258,14 +2316,39 @@
       return true;
     }
     // real time, not calls: a cop asks once per shot cycle, a ped every few frames
-    const t = GD.now() || 0;            // seconds (the draw ledger clock)
-    if (!actor._offMarkAt || t - (actor._offMarkLast || 0) > 0.5) actor._offMarkAt = t;
+    const t = (CBZ.now || 0) / 1000;    // seconds (the game's: the draw ledger's runs in the city only)
+    const since = actor._offMarkLast ? t - actor._offMarkLast : 9;
+    if (!actor._offMarkAt || since > 0.5) actor._offMarkAt = t;
     actor._offMarkLast = t;
-    if (t - actor._offMarkAt >= ON_MARK_MAX) { actor.group.rotation.y = want; actor._offMarkAt = 0; return true; }
-    actorAimAt(actor, target, Math.max(dt || 0, 0.05));
-    return false;
+    const late = t - actor._offMarkAt;
+    /* WHERE HE IS TO TURN IS SAID HERE; the turning is done every frame, with
+       his arms (pivot, below). Done here it was one jump per question: a twentieth
+       of a second's worth each time, 21 rad/s for a man asked every frame.
+       (Somebody no such pass looks after still turns here, by the time since.) */
+    actor._markYaw = want; actor._markTill = t + 0.3;
+    actorAimAt(actor, target, t - (actor._pivotAt || -9) < 0.3 || since > 0.5 ? 0 : Math.min(0.05, since));
+    if (late < ON_MARK_MAX) return false;
+    /* STILL NOT ROUND: something else is turning him (the mover, toward where he
+       walks). He used to be put on the mark in one frame, up to half a turn. The
+       mover is told to face it instead (peds.js holds a facing at a man's own
+       rate), and he fires when he is round, or in any case once he has had as
+       long again, from wherever that has brought him. */
+    if (CBZ.cityPedFaceYaw && !actor.isPlayer) CBZ.cityPedFaceYaw(actor, want, 0.4);
+    if (late < ON_MARK_MAX * 2 && Math.abs(d) > ON_MARK) return false;
+    actor._offMarkAt = 0;
+    return true;
   }
 
+  const PIVOT = 7;                       // rad/s: a man coming round fast
+  function pivot(a, dt) {
+    const t = (CBZ.now || 0) / 1000;
+    if (!(a._markTill > t) || !a.group) return;
+    a._pivotAt = t;
+    let d = (a._markYaw - a.group.rotation.y) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
+    const mx = PIVOT * Math.min(dt, 0.05);
+    a.group.rotation.y += Math.abs(d) <= mx ? d : d > 0 ? mx : -mx;
+  }
   function actorAimAt(actor, target, dt) {
     if (!actor || !target || !actor.group) return;
     // a jail actor keeps his position on the group (no .pos)
@@ -2290,6 +2373,8 @@
     }
     const ch = actor.char;
     if (!ch || !ch.parts) return;
+    // (lying, the whole hold tilts to the mark: levelGun)
+    if (ch.pronePose) ch._lieAim = Math.max(-0.5, Math.min(0.7, ((tp.y || 0) + (target.aimY || 1) - (ap.y || 0) - 0.3) / Math.max(2, Math.hypot(dx, dz))));
     const prop = actor._weaponProp || syncActorWeapon(actor);
     /* THE ARM AS THE WALK HAD IT. The ready pose goes on here so the muzzle
        the shot leaves from (and combat.js's wall test from it) is the aimed
@@ -2631,6 +2716,7 @@
       // makes the obstacle contact physically readable.
       if (a._traversal || (a.char && a.char.traversePose)) continue;
       if (a.surrender || (a.surrenderT || 0) > 0 || (a.char && (a.char.surrender || a.char.handsUp))) continue;
+      pivot(a, dt);
       // INTENT FLAGS BEAT THE SELF-HEAL: _holstered (canonical, CBZ.actorHolster),
       // _gunLowered (police gun-stop challenge / combat.js walled-off stow) and
       // _gunHidden (occlusion hide) are deliberate "armed but gun away" states.
@@ -2840,6 +2926,7 @@
       if (!a || !a.armed || a._holstered || a._gunHidden) continue;
       if (a.group && a.group.visible === false) continue;
       if (jailSkip(a)) continue;
+      pivot(a, dt);
       const prop = a._weaponProp && a._weaponProp.visible ? a._weaponProp : syncActorWeapon(a);
       if (!prop || !prop.visible || (prop.userData && prop.userData.weaponMelee)) continue;
       if (CBZ.holds.hands(prop, { view: "tp" }) < 2) continue;

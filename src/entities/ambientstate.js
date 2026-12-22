@@ -77,7 +77,7 @@
     0xb5825a, 0xa8744a, 0x8a5a3a,   // medium brown
     0x6f4a30, 0x573b26,             // dark brown
   ];
-  const HAIR = [0x2a2018, 0x4a3526, 0x101820, 0xb9b1a6, 0x7a4a2e, 0x222222, 0xdedede, 0x3a1f12];
+  const HAIR = [0x2a2018, 0x4a3526, 0x121315, 0xb9b1a6, 0x7a4a2e, 0x222222, 0xdedede, 0x3a1f12];
 
   // ---- per-agent INVENTORY: every inmate persistently carries something, and
   //      a greedy few wear a VISIBLE valuable you can spot across the yard and
