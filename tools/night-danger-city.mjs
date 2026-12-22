@@ -73,15 +73,17 @@ if (met) {
 }
 }
 if (play.includes("trolley")) {
-  // half past five by a camp: does one of its people take the cart down the street, and what do his own legs make of it
-  const T = C.campTrolley, camps = C.cityCamps || []; C.dayPhase(((17.5 - 6) / 24 + 1) % 1); NS.reset(); g.cash = 0; P.hp = P.maxHp; ok(!!T && camps.length > 0, "camps: " + camps.length + ", with a trolley " + camps.filter((k) => k.cart).length);
-  const k = camps.find((q) => q.cart && C.cityPeds.some((p) => p.vagrant && !p.dead && Math.hypot(p.pos.x - q.x, p.pos.z - q.z) < 60)) || camps.find((q) => q.cart);
-  if (T && k) {
-    P.pos.set(k.x, A.groundHeightAt(k.x, k.z) + 0.05, k.z); if (C.camera) C.camera.position.set(k.x + 4, 3, k.z + 4); for (const c of T.list()) c.restT = Math.min(c.restT, 2);
-    const seen = {}; let far = 0, off = 0, path = 0, last = null, name = ""; const t0 = Date.now();
-    for (let i = 0; i < 90 && Date.now() - t0 < 240000; i++) { await W.settle(1); for (const c of T.list()) if (c.man) { const j = c.job; name = c.man.name; seen[j.state] = (seen[j.state] || 0) + 1; far = Math.max(far, Math.hypot(c.x - c.home.x, c.z - c.home.z)); if (j.state !== "fetch") off = Math.max(off, Math.abs(c.y - A.groundHeightAt(c.x, c.z))); if (last) path += Math.min(3, Math.hypot(c.x - last[0], c.z - last[1])); last = [c.x, c.z]; } if ((seen.look || 0) > 3 && far > 15) break; }
-    log("    " + (name || "nobody") + ": " + JSON.stringify(seen) + ", " + far.toFixed(0) + " m from its place, " + path.toFixed(0) + " m walked, wheels off the ground by at most " + off.toFixed(2) + " m");
-    ok(seen.push > 5 && far > 6, "somebody of the camp pushes the trolley down the street"); ok(off < 0.35, "and it stays on the ground");
+  // half past five by a camp: who lives there, does one of them take the cart down the street, and what do his own legs make of it
+  const T = C.campTrolley; C.dayPhase(((17.5 - 6) / 24 + 1) % 1); NS.reset(); g.cash = 0; P.hp = P.maxHp; await W.settle(4); const camps = C.cityCamps || []; ok(!!T && camps.length > 0, "camps: " + camps.length + ", with a trolley " + camps.filter((k) => k.cart).length);
+  const home = camps.filter((k) => k.cart).sort((a, b) => (b.folk | 0) - (a.folk | 0)).slice(0, frontier ? 6 : 2);
+  for (const k of T ? home : []) {
+    C.dayPhase(((17.5 - 6) / 24 + 1) % 1); const at = Math.hypot(k.x, k.z), out = { x: k.x + 26, z: k.z + 26 }; P.pos.set(out.x, A.groundHeightAt(out.x, out.z) + 0.05, out.z); if (C.camera) { C.camera.position.set(out.x + 4, P.pos.y + 2.5, out.z + 4); C.camera.lookAt(out.x + 40, P.pos.y, out.z + 40); C.camera.updateMatrixWorld(true); }
+    await W.settle(9); const near = C.cityPeds.filter((p) => p && p.vagrant && !p.dead && Math.hypot(p.pos.x - k.x, p.pos.z - k.z) < 22), mine = T.list().filter((c) => c.camp === k); for (const c of mine) c.restT = Math.min(c.restT, 1);
+    const seen = {}, stops = []; let far = 0, off = 0, path = 0, last = null, name = "", stuck = 0, was = ""; const t0 = Date.now();
+    for (let i = 0; i < 110 && Date.now() - t0 < 200000; i++) { await W.settle(1); for (const c of mine) if (c.man) { const j = c.job; name = c.man.name; seen[j.state] = (seen[j.state] || 0) + 1; if (j.state === "look" && was !== "look") stops.push(Math.round(c.x) + "," + Math.round(c.z)); was = j.state; far = Math.max(far, Math.hypot(c.x - c.home.x, c.z - c.home.z)); if (j.state !== "fetch") off = Math.max(off, Math.abs(c.y - (C.floorAt ? C.floorAt(c.x, c.z, c.man.pos.y + 0.6) : A.groundHeightAt(c.x, c.z)))); if (last) { const d = Math.hypot(c.x - last[0], c.z - last[1]); path += Math.min(3, d); if (j.state === "push" && d < 0.05) stuck++; } last = [c.x, c.z]; } if (stops.length > 2) break; }
+    log("  " + (k.town || "camp") + " (" + Math.round(k.x) + ", " + Math.round(k.z) + "): " + near.length + " homeless by the fire" + (near.length ? " (" + near.map((p) => p.name).join(", ") + ")" : "") + ", " + mine.length + " trolley" + (mine.length === 1 ? "" : "s") + (mine.some((c) => c.group) ? "" : ", not drawn"));
+    log("    " + (name || "nobody") + ": " + JSON.stringify(seen) + ", stops " + (stops.join(" ") || "none") + ", " + far.toFixed(0) + " m from its place, " + path.toFixed(0) + " m walked, stood still pushing for " + stuck + " s, wheels off the floor by at most " + off.toFixed(2) + " m");
+    ok(near.length >= Math.min(2, k.folk | 0 || 1), "somebody lives there"); ok(seen.push > 5 && far > 6 && stops.length > 0, "one of them pushes the trolley down the street"); ok(off < 0.35 && stuck < 20, "it stays on the ground and gets where it is going");
   }
 }
 if (play.includes("asks")) {      // three questions frontier has about its own towns at night, printed along the way
