@@ -28,7 +28,7 @@
                                 back in this room, and how long does it take            */
 (async () => {
   const C = window.CBZ, P = C.player, scene = String(window.__cs || "shop"), out = { scene }, bad = (e) => JSON.stringify(Object.assign(out, { err: e }));
-  const step = async (s) => { if (window.__speed && __speed.step) __speed.step(Math.max(1, Math.round(s * 60))); else await new Promise((r) => setTimeout(r, s * 1000)); };
+  const step = async (s) => { if (window.__speed && __speed.step) __speed.step(Math.max(1, Math.round(s * 60))); else if (C.stepSim) for (let i = 0; i < Math.max(1, Math.round(s * 60)); i++) C.stepSim(1 / 60); else await new Promise((r) => setTimeout(r, s * 1000)); };
   const wait = async (f, s) => { for (let i = 0; i < s * 5 && !f(); i++) await new Promise((r) => setTimeout(r, 200)); return !!f(); };
   if (!await wait(() => C.bootComplete && C.game && C.game.state === "playing" && C.city && C.city.arena && C.chopShop, 240)) return bad("the world never came up, or there is no city/chopshop.js in it");
   if (!window.__cscam) { window.__cscam = { on: null }; for (const at of [96.1, 9999]) C.onAlways(at, () => {          // (once before the verbs are placed: they stand where this eye would have them)
