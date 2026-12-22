@@ -1620,7 +1620,15 @@
         }
       }
     }
-    if (PLAN) return planned;
+    /* A PLAN SAYS WHERE NOTHING STANDS, too: the green and the plots nobody
+       was dealt. The recorded world (city/slice_manifest.js) remembers the
+       town as it was when it was recorded, and where the new plan had no
+       building to say "mine" it stood the old one up: a house nobody built on
+       Lowport's green, that one walks through. (city/metro.js BUILT) */
+    if (PLAN) {
+      if (deal) for (const lt of lots) if (lt === deal.green || (deal.assign && !deal.assign.has(lt))) planned.push({ x: lt.cx, z: lt.cz, w: lt.w - 1, d: lt.d - 1, empty: true });
+      return planned;
+    }
     if (HAS_KIT) {
       const baseV = townRoads.find(function (r) { return r.vertical && !r.main; }) || townRoads.find(function (r) { return r.vertical; }) || townRoads[0];
       const baseH = townRoads.find(function (r) { return !r.vertical && !r.main; }) || townRoads.find(function (r) { return !r.vertical; }) || townRoads[0];
