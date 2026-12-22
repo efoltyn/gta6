@@ -1311,6 +1311,7 @@
     if (s.lampIdx != null && CBZ.lodLights) CBZ.lodLights.kill("city-lamps", s.lampIdx);
     if (s.townIdx != null) {
       if (lampPools.glow && s.poolIdx != null) { lampPools.glow.setMatrixAt(s.poolIdx, _zeroM4); lampPools.glow.instanceMatrix.needsUpdate = true; }
+      if (s.head) { s.head.setMatrixAt(s.headIdx, _zeroM4); s.head.instanceMatrix.needsUpdate = true; }        // the lit head itself (city/towngen.js)
       if (CBZ.lodLights) CBZ.lodLights.kill("town-lamps", s.townIdx);
     }
     if (s.bulb) s.bulb.material = deadLampM;
@@ -3165,7 +3166,7 @@
         const cx = t.x + Math.sin(t.ang) * sh, cz = t.z + Math.cos(t.ang) * sh;
         const py = HW.seatY(city, cx, cz, t.ang, al, ac);
         // a town's lamp can be shot out too: its pool, and its light (killLamp)
-        shootables.push({ type: "lamp", x: t.x, z: t.z, y: t.y, r: 0.7, bulb: null, glow: null, lampIdx: null, townIdx: ti++, poolIdx: items.length, broken: false });
+        shootables.push({ type: "lamp", x: t.x, z: t.z, y: t.y, r: 0.7, bulb: null, glow: null, lampIdx: null, townIdx: ti++, poolIdx: items.length, head: t.im || null, headIdx: t.i, broken: false });
         items.push({ x: cx, y: py, z: cz, ry: t.ang, sx: al, sz: ac, color: LAMP_POOL_HEX, k: LAMP_POOL_K,
           nz: -sh, h: Math.max(3, t.y - py) });
       }

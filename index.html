@@ -1434,10 +1434,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- SETTLEMENT COMPOSITION — flavored anchor plan + registry + cityWorldGeo
      wrapper; loads before towngen.js (which consumes CBZ.settlementsCompose)
      and after worldmap.js (whose cityWorldGeo it wraps). -->
-<script src="src/city/settlements.js?v=pres0929b+bld1122g+l3d3h"></script>
+<script src="src/city/settlements.js?v=pres0929b+bld1122g+l3d3h+fc1221"></script>
 <!-- THE PLAN OF A SMALL TOWN (city/townplan.js): Main Street, the streets behind it, the lot rows, who goes where, the edge of town. Pure data; towngen.js builds from it. -->
 <script src="src/city/townplan.js?v=l3d2towns+l3d3tp"></script>
-<script src="src/city/towngen.js?v=house1020b+house1122r2+fixB1+bld1122a+bld1122d+bld1122e+bld1122f+bld1122g+fin1122+bld1123a+safe1203+ms1206+l3d3h+aircol1214"></script>
+<script src="src/city/towngen.js?v=house1020b+house1122r2+fixB1+bld1122a+bld1122d+bld1122e+bld1122f+bld1122g+fin1122+bld1123a+safe1203+ms1206+l3d3h+aircol1214+fc1221"></script>
 <!-- THE ONE BET SLIP (city/betslip.js): every wager in the city is written on
      it at the venue that takes it (Ironjaw ringside/pit, Southpaw bookmaker,
      APEX bookmaker, the Speedway race book, the racepark windows) and settled
@@ -1983,7 +1983,7 @@ document.body.appendChild(b);}}catch(e){}})();
      and a posted bank body run at their post (peds.js think() asks it first),
      and the bank gunpoint rows (Open the vault, Empty the drawer). After
      bank.js (CBZ.cityVaultOpenBy) and interact.js (the registry). -->
-<script src="src/city/keepers.js?v=fixB2+safe1203"></script>
+<script src="src/city/keepers.js?v=fixB2+safe1203+fc1221"></script>
 <script src="src/city/pawnshop.js?v=misleopstutte+ts3+fix1214"></script>
 <script src="src/city/clothingstore.js?v=nopanel1122+safe1203+fix1214+mem1220c+mem1220i"></script>
 <!-- THE SHOP FLOOR (city/storegoods.js): every generic store stands wall bays,
@@ -2127,7 +2127,7 @@ document.body.appendChild(b);}}catch(e){}})();
      registry filters every street verb through, the one-line title over a
      person (card + tap wheel), and the role verbs Threaten / Bribe / Take
      card. After interactions.js + interact.js; everything else lazily. -->
-<script src="src/city/roles.js?v=kosecurity1207+copcar1209"></script>
+<script src="src/city/roles.js?v=kosecurity1207+copcar1209+fc1221"></script>
 <!-- A MAN WITH WORK PITCHES IT AS YOU COME UP (no Talk verb): his line over
      his head, Take is the verb, walking off is the no. After the registry;
      contracts.js + phone.js read lazily. -->

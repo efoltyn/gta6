@@ -144,7 +144,9 @@
     ped.companion = false; ped.guard = null; ped.rage = null; ped.fear = 0; ped.alarmed = 0;
     ped._clubLine = true;
     const d2 = dist2(ped.pos.x, ped.pos.z, slot.x, slot.z);
-    if (d2 > 0.5 * 0.5) {
+    // (once he is standing he stays put until he is really out of his place: at
+    // one half-metre line both ways, a jostled queue walked and stopped by turns)
+    if (d2 > (ped.state === "idle" ? 1.1 * 1.1 : 0.5 * 0.5)) {
       // still walking up to the rope
       ped.state = "walk";
       if (ped.target) ped.target.set(slot.x, 0, slot.z);
