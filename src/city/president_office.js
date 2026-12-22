@@ -1669,7 +1669,7 @@
   // the way across one storey, or null; the points where it goes through a door say so
   // (`body` metres of clearance: a man is half a metre to the mover, so the
   // first ask leaves him that; a tight doorway is asked for again closer)
-  function planFloor(a, b, y, margin, body) {
+  function planFloor(a, b, y, margin, body, slack) {
     const m = margin || 7, PR = body || PLAN_R;
     const x0 = Math.min(a.x, b.x) - m, x1 = Math.max(a.x, b.x) + m, z0 = Math.min(a.z, b.z) - m, z1 = Math.max(a.z, b.z) + m;
     const cell = (x1 - x0) * (z1 - z0) / (CELL * CELL) > PLAN_MAX ? 0.5 : CELL;
@@ -1725,7 +1725,7 @@
     const s = near(cellOf(a)), t = near(cellOf(b));
     if (s < 0 || t < 0) return null;
     // the end has to be a place he can stand, not the other side of a wall from one
-    if (Math.hypot(x0 + (t % nx) * cell - b.x, z0 + ((t / nx) | 0) * cell - b.z) > 1.1) return null;
+    if (Math.hypot(x0 + (t % nx) * cell - b.x, z0 + ((t / nx) | 0) * cell - b.z) > (slack || 1.1)) return null;
     // A* on eight neighbours, no cutting a corner
     const g0 = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), heap = [], tx = t % nx, tz = (t / nx) | 0;
     const h = function (q) { const dx = Math.abs(q % nx - tx), dz = Math.abs(((q / nx) | 0) - tz); return dx + dz - 0.586 * Math.min(dx, dz); };
@@ -1925,7 +1925,10 @@
     const L = guestLane(), k = L ? L.at(L.len) : { x: G.stand.x, z: G.stand.z + 10 };
     return a.concat([{ x: G.arch.x, z: G.arch.z, y: 0 }], approach(k).reverse(), [{ x: k.x + 2.2, z: k.z, y: 0 }]);
   }
-  function outsideRoute(a, b) { const L = planFloor(a, b, 0.1, 14, 0.7) || planFloor(a, b, 0.1, 30, 0.45); return (L || [{ x: b.x, z: b.z }]).map(function (w) { return { x: w.x, z: w.z, y: 0 }; }); }
+  // (SOMETHING STANDS ON THE SPOT: as near to it as there is room. It was a straight
+  // line then, and the Vice President stood at the wall of his own wing, fifty metres
+  // from his oath, because the limousine was parked where he should have stood.)
+  function outsideRoute(a, b) { const L = planFloor(a, b, 0.1, 14, 0.7) || planFloor(a, b, 0.1, 30, 0.45) || planFloor(a, b, 0.1, 30, 0.45, 4.5); return (L || [{ x: b.x, z: b.z }]).map(function (w) { return { x: w.x, z: w.z, y: 0 }; }); }
   // he leaves the estate: on foot, by the doors, and off the world unseen
   function leaveHouse(p, tag, o) {
     if (!p || p.dead) return false;
