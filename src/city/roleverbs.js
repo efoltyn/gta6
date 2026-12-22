@@ -472,6 +472,7 @@
     // --- hands-on work: an hour of graft at the trade's own declared wage
     "construction worker": ROW_HAND, "warehouse worker": ROW_HAND, "dock worker": ROW_HAND, "docker": ROW_HAND,
     "foundry mechanic": ROW_HAND, "foundry mechanic, late": ROW_HAND, "foundry mechanic, night": ROW_HAND,
+    "dyer": ROW_HAND, "gardener": ROW_HAND, "coffee grower": ROW_HAND, "date picker": ROW_HAND, "brickmaker": ROW_HAND,
     "farmhand": ROW_HAND, "yard hand": ROW_HAND, "dockhand": ROW_HAND, "deckhand": ROW_HAND,
     "groundskeeper": ROW_HAND, "baggage handler": ROW_HAND, "ramp agent": ROW_HAND,
     "lift operator": ROW_HAND, "ground crew": ROW_HAND, "boat mechanic": ROW_HAND,

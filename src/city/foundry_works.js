@@ -70,6 +70,12 @@
     return q;
   }
 
+  // a plume's clock, and the light and the air it stands in
+  function breathe(q, t) {
+    const u = q.material.uniforms, F = CBZ.scene && CBZ.scene.fog, R = CBZ.renderer; u.uT.value = t; u.uLight.value = 1 - 0.9 * Math.max(0, Math.min(1, CBZ.nightAmount || 0)); u.uH.value = (R && R.domElement ? R.domElement.height : 800) * 0.5;
+    if (F && F.isFog) { u.uFog.value.set(F.color.r, F.color.g, F.color.b, F.near); u.uFar.value = F.far; }
+  }
+
   const W = { x: 0, z: 0, gx: 0, gz: 0, out: null, anchor: null, smoke: null, steam: null, from: [], ladle: null, hot: null, panes: null, hands: null, t: 0, shift: -1, blow: 0, clang: 3, leave: [] };
 
   function whistle() {
@@ -102,8 +108,8 @@
     const dx = P.pos.x - W.x, dz = P.pos.z - W.z, d2 = dx * dx + dz * dz; if (d2 > 1500 * 1500) return;
     for (let o = W.smoke; o !== CBZ.scene; o = o.parent) if (!o || !o.visible) return;
     dt = dt || 0; W.t += dt;
-    const h = CBZ.citySunHour ? CBZ.citySunHour() : 12, night = Math.max(0, Math.min(1, CBZ.nightAmount || 0)), S = CBZ.scene, F = S && S.fog, R = CBZ.renderer, H = R && R.domElement ? R.domElement.height : 800;
-    for (const q of [W.smoke, W.steam]) { const u = q.material.uniforms; u.uT.value = W.t; u.uLight.value = 1 - 0.9 * night; u.uH.value = H * 0.5; if (F && F.isFog) { u.uFog.value.set(F.color.r, F.color.g, F.color.b, F.near); u.uFar.value = F.far; } }
+    const h = CBZ.citySunHour ? CBZ.citySunHour() : 12, night = Math.max(0, Math.min(1, CBZ.nightAmount || 0));
+    breathe(W.smoke, W.t); breathe(W.steam, W.t);
     W.blow = Math.max(0, W.blow - dt); W.steam.material.uniforms.uOn.value = Math.min(1, W.blow); W.steam.visible = W.blow > 0;
     const s = shiftAt(h); if (s !== W.shift) { const first = W.shift < 0; W.shift = s; if (first) { if (W.anchor) W.anchor.role = SHIFT[s]; } else change(s, d2 < 260 * 260); }
     if (d2 > 320 * 320) return;
@@ -274,5 +280,5 @@
     CBZ._foundryWorks = { gate: [GX, GZ], street: [west, GX], hall: [GX - HB, GX - HA], chimney: [GX - STACK[0], GZ, STACK[1]] };
   };
 
-  CBZ.foundryWorks = { state: W, shiftAt: shiftAt, roles: SHIFT, whistle: whistle };        // (for a page script: blow the hooter)
+  CBZ.foundryWorks = { state: W, shiftAt: shiftAt, roles: SHIFT, whistle: whistle, plume: plume, breathe: breathe };        // (for a page script: blow the hooter)
 })();

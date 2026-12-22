@@ -476,6 +476,9 @@
         } catch (e) {}
       }
     }
+    // what this place has that no other has (city/village_works.js): the last part of its own build
+    const extra = CBZ.townExtras && CBZ.townExtras[s.id];
+    if (typeof extra === "function") { try { extra(city, s, town); } catch (e) { console.error("[town extra] " + s.id, e); } }
   }
 
   function countryEnvelope(city, cd) {
