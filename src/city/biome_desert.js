@@ -1856,6 +1856,7 @@
         const dLot = {
           cx: gx + 26, cz: gz + 2, w: 16, d: 12, kind: "food", district: "desert",
           building: {
+            room: { a: { x: gx + 18, z: gz - 4 }, b: { x: gx + 34, z: gz + 8 } },      // (its inside, for the night's light: systems/nightsight.js)
             name: "Saltlands Diner", sign: 0xb8272b, shop: { kind: "food", name: "Saltlands Diner", sign: 0xb8272b },
             door: { x: dinerRec.door.x, z: dinerRec.door.z, nx: 0, nz: -1 },
             vendorSpot: { x: dinerRec.vendor.x, z: dinerRec.vendor.z, face: Math.PI },
