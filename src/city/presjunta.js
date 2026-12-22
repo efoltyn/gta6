@@ -42,7 +42,7 @@
   function inst(k) { const P = CBZ.politics; return P && P.instLoyalty ? +safe(function () { return P.instLoyalty(k); }, 85) : 85; }
   function him() { const c = CBZ.presidency && CBZ.presidency.current ? safe(CBZ.presidency.current, null) : null, P = CBZ.player; return c && c.kind === "player" && P && P.pos && !P.dead ? P : null; }
   function atHome() { const s = site(), P = him(), R = s && s.rect; return !!(R && P && P.pos.x > R.minX && P.pos.x < R.maxX && P.pos.z > R.minZ && P.pos.z < R.maxZ); }
-  function can() { const S = CBZ.presStorm; return !!(!J.on && atHome() && S && S.crowd && !(S.active && S.active()) && CBZ.roadGraph && CBZ.motorcade && CBZ.motorcade.kit && CBZ.cityPostNpc && CBZ.game && CBZ.game.state === "playing"); }
+  function can() { const S = CBZ.presStorm; return !!(!J.on && !(CBZ.presRun && CBZ.presRun.on()) && atHome() && S && S.crowd && !(S.active && S.active()) && CBZ.roadGraph && CBZ.motorcade && CBZ.motorcade.kit && CBZ.cityPostNpc && CBZ.game && CBZ.game.state === "playing"); }
   function news(t) { const O = CBZ.presidentOffice; if (O && O.news) safe(function () { O.news(t, { kind: "breaking", cat: "NATION" }); }); else if (CBZ.cityFeed) CBZ.cityFeed(t); }
   function say(p, t, s) { if (p && !p.dead && CBZ.speech && CBZ.speech.say) safe(function () { CBZ.speech.say(p, t, { force: true, secs: s || 2.6 }); }); else if (p && CBZ.citySay) CBZ.citySay(p, t, null, s || 2.6); }
   function radio(t) { if (CBZ.speech && CBZ.speech.phone) safe(function () { CBZ.speech.phone(t, { secs: 3.4 }); }); }
