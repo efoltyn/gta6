@@ -631,7 +631,8 @@
   // the SHELL map of a built hat: nearest surface per direction. Straps (they
   // lie on the skin by design), the riot's clear visor and hanging tails (they
   // hang BEHIND long hair, see fitHair) do not cover anything.
-  const NO_COVER = { strap: 1, clear: 1 };
+  // (nor does a hood's lining: it is the dark BEHIND a face, a beard hangs over it)
+  const NO_COVER = { strap: 1, clear: 1, inside: 1 };
   function shellMap(geos, tails) {
     const M = new Float32Array(SA * SE).fill(Infinity);
     for (const role in geos) {

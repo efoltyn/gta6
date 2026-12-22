@@ -79,7 +79,7 @@ const MM = 0.7 * 1000;                     // unit (adult head frame) -> mm, HUM
 const FORMS = ["m", "f", "t", "c"];
 const ONLY = (process.argv.find((a) => a.startsWith("--only=")) || "").slice(7).split(",").filter(Boolean);
 const KINDS = ONLY.length ? HW.kinds.filter((k) => ONLY.includes(k)) : HW.kinds;   // --only=ballcap,riot for a quick loop
-const VARIANTS = { ballcap: ["", "back", "snap"], peaked: ["police", "captain", "chauffeur"], shemagh: ["", "agal", "veil"], beret: ["", "plain"], campaign: ["", "sheriff"], ballistic: ["", "swat"] };
+const VARIANTS = { hood: ["", "mask"], bandana: ["", "mask"], ballcap: ["", "back", "snap"], peaked: ["police", "captain", "chauffeur"], shemagh: ["", "agal", "veil"], beret: ["", "plain"], campaign: ["", "sheriff"], ballistic: ["", "swat"] };
 const NO_CONTACT = { moto: "rides on cheek pads inside the shell", race: "rides on cheek pads inside the shell", hijab: "a drape, not a band" };
 const HAS_STRAP = { ballistic: 1, pasgt: 1 };
 
@@ -269,11 +269,14 @@ for (const kind of KINDS) for (const variant of VARIANTS[kind] || [""]) for (con
     CBZ.human.faceLod(rig, headNear);
     rig.group.updateMatrixWorld(true);
     const inv = new T.Matrix4().copy(grp.matrixWorld).invert();
-    const shell = TriIndex(), straps = TriIndex();
+    const shell = TriIndex(), straps = TriIndex(), lining = [];
     for (const m of grp.children) {
       if (!m.isMesh || !m.visible) continue;
       const role = m.userData.hatRole;
       if (role === "clear") continue;
+      // (a hood's lining runs from its rim back to the skin BEHIND the face: a
+      // beard hangs over it. What it must not do is asked of it below.)
+      if (role === "inside") { lining.push(m); continue; }
       (role === "strap" ? straps : shell).addMesh(m.geometry, m.matrix);
     }
     const worst = {};
@@ -295,6 +298,13 @@ for (const kind of KINDS) for (const variant of VARIANTS[kind] || [""]) for (con
       }
     });
     penCases++;
+    // the opening is an opening: straight ahead of the eyes (and of the mouth,
+    // where no cloth is tied over it) there is neither lining nor hood
+    if (lining.length && headNear) {
+      const F = rig.face, ray = new T.Raycaster(), o3 = new T.Vector3(), fwd = new T.Vector3(0, 0, 1).transformDirection(grp.matrixWorld), all = grp.children.filter((m) => m.isMesh && m.visible); let shut = 0, asked = 0;
+      for (const m of [F.eyeL, F.eyeR].concat(variant === "mask" ? [] : [F.mouth, F.lipLow])) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i += 3) { if (p.getZ(i) < 0) continue; o3.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); ray.set(o3, fwd); ray.far = 0.6; asked++; if (ray.intersectObjects(all, false).length) shut++; } }
+      check(asked > 20 && shut / asked < 0.12, kind + (variant ? ":" + variant : "") + " on " + bname + ": the face looks out of it (" + shut + " of " + asked + " covered)");
+    }
     const bad = Object.keys(worst).map((k) => k + " " + (worst[k][0] * MM).toFixed(1) + " mm" + (VERBOSE ? " at " + worst[k][1] : ""));
     check(!bad.length, kind + (variant ? ":" + variant : "") + " on " + bname + " (hat " + (hatLod === 2 ? "far" : "near") + ", face " + (headNear ? "near" : "far") + "): nothing through the hat" + (bad.length ? " (" + bad.join(", ") + ")" : ""));
   }
