@@ -95,5 +95,6 @@ ok(robbed >= 3, robbed + " of 5 nights on a bench there cost him something");
 if (NS.pack()) { const k = NS.pack(); log("    woken by " + k.men.map((p) => p.name + " (" + p.archetype + ") " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m").join("; ")); }
 }
 const all = [...new Set(W.errors.map((e) => String(e).split("\n")[0].slice(0, 120)))]; log("  errors in the whole page: " + W.errors.length + (all.length ? ": " + all.slice(0, 6).join(" | ") : ""));
+{ const st = [...new Set(W.errors.map((e) => String(e).split("\n").filter((l) => /\.js:\d+/.test(l)).slice(0, 4).map((l) => l.trim().replace(/.*\/src\//, "")).join("  <-  ")))].filter(Boolean); for (const q of st.slice(0, 5)) log("    at " + q); }
 const E = errs(); ok(!E.length, "nothing threw" + (E.length ? ":\n        " + E.slice(0, 6).join("\n        ") : ""));
 log(fails ? "FAIL " + fails : "ALL PASS"); process.exit(fails ? 1 : 0);
