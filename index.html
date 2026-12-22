@@ -633,7 +633,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 3. entities -->
   <!-- the ONE hand: first person (gun kit hands, fists, car wheel, bailout) AND
        every body's hand (character.js builds it) — so it loads before bodies -->
-  <script src="src/systems/fphands.js?v=lights1222"></script>
+  <script src="src/systems/fphands.js?v=r28e"></script>
   <!-- ink in skin: tattoo charts for arms / hands / head, profiles, the FP sync; before character.js (its arm UVs read the chart split) -->
   <script src="src/entities/tattoo.js?v=iphone1201"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
@@ -673,7 +673,7 @@ document.body.appendChild(b);}}catch(e){}})();
      door registry), is refused if not, and it shuts behind them. Asked by
      CBZ.moves.step and by systems/navgrid.js. -->
 <script src="src/systems/bodydoors.js?v=r23c+push1210"></script>
-<script src="src/entities/poses.js?v=r27a+arms1208"></script>
+<script src="src/entities/poses.js?v=r28e+arms1208"></script>
 <!-- A SOLDIER (entities/soldier.js): rifle carries, cover, reload, the throw,
      hit reactions, wounds, the dive and the crawl, on the shared body. -->
 <!-- SOLDIER KIT (entities/combatkit.js): plate carriers, helmets, eye pro,
@@ -1090,11 +1090,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/escapeend.js?v=end1"></script>
 <script src="src/systems/runstats.js?v=end1"></script>
 <script src="src/systems/touch.js?v=tapD1122+trunkped1214+fix1214"></script>
-<script src="src/systems/touch_vehicle.js?v=war1222j+dog1222b+nukerocket1213+front1221"></script>
+<script src="src/systems/touch_vehicle.js?v=r28e+dog1222b+nukerocket1213+front1221"></script>
 <!-- THE WAY OUT of any seat (car, boat, cockpit, armor, saddle, chair, bed):
      CBZ.seatState/seatExit, the key pinned on the door, the one touch EXIT. -->
 <!-- where a floating touch button may go (the verb column, the way out): pure rect math -->
-<script src="src/systems/touch_layout.js?v=dog1222b+front1221"></script>
+<script src="src/systems/touch_layout.js?v=r28e+front1221"></script>
 <script src="src/systems/seat_exit.js?v=war1222j+pres1028"></script>
 <!-- Xbox / gamepad support (GTA-style scheme). Loads before loop.js so its
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
@@ -1552,7 +1552,7 @@ document.body.appendChild(b);}}catch(e){}})();
      binds CBZ.wildlifeTraits once, at load); absent, the engine falls
      straight back to the species constant. -->
 <script src="src/city/wildlife_traits.js?v=indiv1"></script>
-<script src="src/city/wildlife.js?v=order1209&frontier1220+fa1221"></script>
+<script src="src/city/wildlife.js?v=r28e&frontier1220+fa1221"></script>
 <script src="src/city/wildlife_tame.js?v=pet1209a+fa1221"></script>
 <!-- an animal is a solid body measured off its mesh, and it can jump -->
 <script src="src/city/animal_body.js?v=body1209f"></script>
@@ -1566,7 +1566,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/units/kit/loft.js?v=dog1122a"></script>
 <script src="src/city/dogmodel.js?v=dog1122a"></script>
 <script src="src/city/dogbrain.js?v=dogs1009b+fa1221"></script>
-<script src="src/city/dogs.js?v=tl1+copcar1209+sit1209b&frontier1220+fa1221"></script>
+<script src="src/city/dogs.js?v=r28e+copcar1209+sit1209b&frontier1220+fa1221"></script>
 <!-- 4d-5. FIGHTING — shared creature-combat (animal fight anims), trait-driven
      companion defense, and the walk-in Fight Arena venue (boxing/MMA/beast pit). -->
 <!-- THE ANGLE LAW loads first because it is the one thing all three biters
@@ -1963,7 +1963,7 @@ document.body.appendChild(b);}}catch(e){}})();
      read as a broken aircraft. One registry, declared next to the key tests that
      consume them; pops once per context and stays until dismissed; [?] reopens.
      Revert with ?cfg_CONTROLS_CARD=0. -->
-<script src="src/systems/controls.js?v=war1222j+dog1222c+front1221"></script>
+<script src="src/systems/controls.js?v=r28e+dog1222c+front1221"></script>
 <script src="src/city/roadrules.js?v=nearpick1122+pr4+front1221"></script>
 <!-- AIRSIDE GROUND TRAFFIC (owner: "cars spawning randomly inside airport near
      runway — it's dumb"). Two halves of one fix. roadrules.js now CLOSES the
@@ -2446,7 +2446,7 @@ document.body.appendChild(b);}}catch(e){}})();
      predatorHunt (stalking FSM w/ menace gauge), predatorSeize (the grab),
      predatorDread (tension bus). Medium-agnostic, so a shark and a bear run the
      same brain. After wounds.js (routes through CBZ.bodyBite). -->
-<script src="src/systems/predator.js?v=landbite1122a+fa1221"></script>
+<script src="src/systems/predator.js?v=r28e+fa1221"></script>
 <!-- The LAND sibling of the swim rig. Land animals had no jaw articulation and
      no spine bend at all — a bear grabbing you moved nothing. Discovery is
      geometric (no species table), so all 45 species animate from one change.
@@ -2882,7 +2882,7 @@ document.body.appendChild(b);}}catch(e){}})();
      other read is feature-detected and lazily retried.
      Revert with ?cfg_PRESIDENCY_V1=0. -->
 <script src="src/city/presidency.js?v=war1222z"></script>
-<script src="src/city/politics.js?v=btn1011+pop1209+city1213"></script>
+<script src="src/city/politics.js?v=r28e+pop1209+city1213"></script>
 <!-- THE PRESIDENT'S WORLD (2026-09-27 rework) — no HUD strip, no mission
      list, no button console. In load order: the office (desk phone that rings
      with real calls, briefing folders you read on the desk, the TV news, aides
