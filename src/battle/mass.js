@@ -1315,6 +1315,9 @@ function massSchedule(dt) {
     // where the squad is, for the lens: its middle, or the man of it who is right
     // here (a wounded man his squad had left behind lay at the lens's feet with no
     // face, because the other nine were a hundred metres on)
+    // NOBODY WHOSE FACE CAN BE READ IS A STAND-IN, whatever the cap says. A whole man wears his full face to
+    // 19 m (systems/facial.js NEAR_OUT2); past that he and the crowd's body have the same simple head.
+    if (nr >= 0 && nb < 22 * 22) Q2.forced[q] = 1;
     if (nr >= 0) { Q2.cx[q] = C.x[nr]; Q2.cz[q] = C.z[nr]; } else if (k) { Q2.cx[q] = x / k; Q2.cz[q] = z / k; }
   }
   let view = null;

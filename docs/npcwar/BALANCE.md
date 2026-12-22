@@ -46,6 +46,13 @@ punch (`MOB.FORCE`); nothing else about a fist or an animal changed.
 
 The known FAR row (50 men v a gorilla) is OUT, not FAR: its interval now reaches the band.
 
+In front of an animal over 900 kg half the men freeze where they stand; the rest see it late. Animals
+under that (every row above) are unchanged by it.
+
+Militia (press under 0.4) at three to one or better, sixty of them or more, no longer bound by teams
+or go round a flank: most run in, the rest kneel and fire. A battle whose sides form up close (a
+ride, `?gap=N` to 100) cannot end in an army-wide rout in its first minute of shooting.
+
 The riflemen changed how they fight (cover, lanes of fire, the rhythm of fire and movement,
 coming up to where they can see, grenades: ARCHITECTURE.md 9), not what a round or a wound does. No number in `DOCTRINE`,
 `ballistics.js` or `armour.js` moved. Grenades are new to them (the page's own men always had

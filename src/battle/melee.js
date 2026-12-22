@@ -164,8 +164,13 @@ function mobThink(m, b) {
   // it is on him, or coming: back from it, and off its line
   // (when he has seen that it is: a third of a second for the quick, most of a
   // second for the slow, and one in six stands there and takes it)
-  const threat = d < H.R + 2 && front > 0.55 && (closing > 1.6 || (b.tgt === m && d < H.R - 0.2));
-  if (!threat) m._mbSaw = 0; else if (!m._mbSaw) m._mbSaw = simT + 0.3 + 0.55 * trait + (((m.i * 31) % 6) === 0 ? 9 : 0);
+  const huge = bodyKg(b) > 900;
+  const threat = d < H.R + 2 && front > (huge ? 0.35 : 0.55) && (huge || closing > 1.6 || (b.tgt === m && d < H.R - 0.2));
+  /* (Something of a ton and more is another matter: its reach is longer than it
+     looks, and half the men in front of it freeze. Given a cat's worth of
+     footwork they danced round an elephant that never laid its trunk on them.
+     It walks: being in front of it is the danger, however slowly it comes.) */
+  if (!threat) m._mbSaw = 0; else if (!m._mbSaw) m._mbSaw = simT + 0.3 + 0.55 * trait + (huge ? 0.7 : 0) + (((m.i * 31) % 6) < (huge ? 3 : 1) ? 9 : 0);
   if (threat && simT > m._mbSaw) {
     const sg = trait < 0.5 ? -1 : 1;
     m.target.set(m.pos.x - ux * 2.6 + uz * sg * 2.4, 0, m.pos.z - uz * 2.6 - ux * sg * 2.4);
@@ -176,6 +181,8 @@ function mobThink(m, b) {
     steerAroundWalls(m);
     return true;
   }
+  // (he has not moved: rooted, not drifting back to his place in the ring at its pace)
+  if (threat && huge) { m.target.set(m.pos.x, 0, m.pos.z); m.mobV = 0.5; m._mobSt = "ring"; return true; }
   /* WHOSE TURN. One man at a time makes up his mind, and only so many are in
      there together: two for a handful of men, six or seven for a crowd, more when
      it has one of theirs in its hands or it is failing. */

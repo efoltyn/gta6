@@ -781,6 +781,12 @@ battle over 320 men was fought by MID and FAR. That system and its worker are de
   over a crest, he goes up his own lane to the first place he would see their ground from, two or
   three of a squad at a time. Before, both sides stopped 28 m short of a ridge and one man in ten
   had anybody to shoot at.
+- **Runs in with the mass** (`massOf`): militia, sixty or more, three to one or better.
+- **Keeps to the street** (`I.lane`, from `HOST.street`): a close fight in the city is two sides at the
+  ends of one street with wrecks between them (arenas/field.js `STREET`, dress.js `street`).
+- **Whole bodies**: a close battle has at most 120 of them (tablet 72, phone 40; `MASS.closeCap`,
+  `MASS.govern`), but any squad with a man inside 22 m is whole whatever the cap says.
+  `tools/npcwar-heads-check.mjs` measures the biggest stand-in head in view.
 - **Lies behind his rifle** (tick.js `proneGun`): the shared two-hand hold is solved for an upright
   chest and pointed a prone man's barrel 81 degrees into the ground. `tools/npcwar-prone-check.mjs`.
 - **Throws a grenade** (`throwNade`, `stepNades`) at a man his rifle cannot reach; the men where it
