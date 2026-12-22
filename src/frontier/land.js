@@ -232,7 +232,7 @@
         l.pts.forEach((p,i)=>{
           const a=l.pts[Math.max(0,i-1)],b=l.pts[Math.min(n-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1,nx=-dz/L,nz=dx/L;if(i)s+=Math.hypot(p[0]-l.pts[i-1][0],p[1]-l.pts[i-1][1]);
           const f=Math.min(1,(s+.01)/(l.fade0==null?2.5:l.fade0),(tot-s)/(l.fade1==null?4:l.fade1));
-          [-1,-.72,-.36,0,.36,.72,1].forEach((u,j)=>{pos.push(p[0]+nx*u*W,[.012,.034,.055,.062,.055,.034,.012][j],p[1]+nz*u*W);uv.push((u+1)/2,s/LEN);al.push(f);if(i<n-1&&j<6){const q=at0+i*7+j;idx.push(q,q+1,q+7,q+1,q+8,q+7);}});
+          [-1,-.72,-.36,0,.36,.72,1].forEach((u,j)=>{const x=p[0]+nx*u*W,z=p[1]+nz*u*W;pos.push(x,[.012,.034,.055,.062,.055,.034,.012][j]+(l.land?F.height(x,z)+.05:0),z);uv.push((u+1)/2,s/LEN);al.push(f);if(i<n-1&&j<6){const q=at0+i*7+j;idx.push(q,q+1,q+7,q+1,q+8,q+7);}});
         });
       }
       add(root,geo(pos,uv,al,idx),F.streetSkin(kind,half),"street "+kind,order||1);

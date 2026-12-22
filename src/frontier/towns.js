@@ -302,7 +302,7 @@
         { name: "Depot Road", half: 3.8, surf: "dirt", lamps: 50, pts: [[-162, 47], [-176, 92], [-170, 142]], left: [18, [DEAD, 20, 17, "warehouse"], [home("Trailer", 0xb9b4a4, { rent: 35 }), 20, 9]], right: [22, [home("Trailer", 0xc9c0a8, { rent: 35 }), 20, 9], [DEAD, 20, 17, "warehouse"]] },
       ],
       surplus: { x: -166, z: 170 }, plinth: { x: -26, z: 24, ry: 2.4 }, mayor: { x: -104, z: 88 }, church: { x: -104, z: -20, nx: 1, nz: 0, style: "chapel" },
-      trail: [[-212, 62], [-268, 96], [-318, 150], [-372, 196], [-430, 236], [-486, 268]],
+      trail: [[-212, 62], [-268, 96], [-318, 150], [-372, 196], [-430, 238], [-482, 286], [-514, 340]],
       view: { street: [-24, 46, -110, 54], end: [-168, 128, -158, 180], scene: [-10, 40, -30, 20], row: [-62, 6, -62, -90], road: [5, -110, -30, 30], night: [-70, 44, -150, 50], trail: [-214, 63, -300, 130] },
       park: [[-90, 60, 1.4, "Bison Rampart"], [-140, 44, 1.7, "Bison Hauler"], [-52, -30, 0.1, "Bison Vista"], [-72, -80, 0.1, "Bison Vista"], [-184, 120, 0.2, "Bison Hauler"], [-30, 60, 1.5, "Bison Stampede"]],
       life: [["fire", "Depot Road", 0.55, 1, 0, "depotfire"], ["bench", "Barracks Street", 0.3, 1, 0, "bench"], ["board", "Barracks Street", 0.16, -1, 0, "board"], ["dumpster", "by:last post", 0.6, 0, 0], ["dumpster", "by:furlough", 0.6, 0, 0], ["drums", "Depot Road", 0.8, -1, 0], ["tyres", "Depot Road", 0.3, 1, 0], ["junk", "Depot Road", 0.7, 1, 0.4], ["mast", "Depot Road", 0.5, -1, 0], ["washing", "Married Quarters", 0.4, 1, 0.2], ["washing", "Married Quarters", 0.7, -1, 0.2], ["snowman", "Married Quarters", 0.55, 1, 0.2], ["hydrant", "Barracks Street", 0.45, -1, 0], ["newsstand", "Barracks Street", 0.62, 1, 0]],

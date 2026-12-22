@@ -62,13 +62,20 @@
     const O=C.outskirts;if(!O?.Frame||!F.finishPaint)return;const L=O.mats(),K=new O.Frame(A.root,x,0,z,ry||0),M={olive:L.paint(0x4a5038),oliveB:L.paint(0x3a4030),dark:L.paint(0x1d2022),conc:L.conc(0x8f8c84),snow:L.paint(0xdfe5ea),brass:L.paint(0x9a7a3a)};
     K.box("conc",0,.3,0,6.4,.6,9.4);K.box("conc",0,.85,0,5.2,.5,8.2);K.box("brass",0,.7,-4.75,1.6,.5,.04);for(const s of [-1,1]){K.box("dark",s*1.45,1.65,0,.62,1.0,6.6);for(let i=0;i<6;i++)K.cyl("oliveB",s*1.47,1.55,-2.6+i*1.04,.44,.44,.66,14,0,Math.PI/2);K.box("olive",s*1.5,2.22,0,.8,.12,6.9);}K.box("olive",0,2.05,0,2.4,.8,6.4);K.box("olive",0,2.3,-2.9,2.3,.4,1.2,0,.42);K.cyl("olive",0,2.95,.3,1.05,1.3,.95,14);K.box("olive",0,2.95,.9,1.9,.8,1.9);K.rod("oliveB",0,3.0,-.6,0,3.35,-5.0,.11,10);K.cyl("oliveB",0,3.36,-5.0,.16,.16,.5,10,Math.PI/2);K.cyl("dark",.4,3.5,.6,.36,.36,.16,12);K.box("snow",0,3.44,.7,1.5,.1,1.6);K.box("snow",0,2.5,2.3,2.2,.1,1.7);K.solid(-3.2,3.2,-4.7,4.7,0,.6);K.solid(-1.9,1.9,-3.5,3.5,0,3.4);F.finishPaint(K,M,{});F.lightAt?.(A,x+4,4,z-4,0);
   };
-  // (over the hills: it lies on whatever ground there is, not on the flat of a town)
-  F.trail=(A,pts,half)=>{
-    const P=[],w=half||1.3,pos=[],col=[],idx=[];for(let i=0;i+1<pts.length;i++){const a=pts[i],b=pts[i+1],n=Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/4));for(let k=0;k<n;k++){const t=k/n,x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t;P.push([x+(H(x,z,61)-.5)*1.6,z+(H(z,x,62)-.5)*1.6]);}}P.push(pts[pts.length-1]);
-    P.forEach((p,i)=>{const a=P[Math.max(0,i-1)],b=P[Math.min(P.length-1,i+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,nx=-(b[1]-a[1])/l,nz=(b[0]-a[0])/l;[-1,-.55,0,.55,1].forEach((u,j)=>{const x=p[0]+nx*u*w,z=p[1]+nz*u*w,k=Math.abs(u)===1?1:.72+.12*H(x,z,63)-(j===1||j===3?.12:0);pos.push(x,F.height(x,z)+(Math.abs(u)===1?-.03:.07),z);col.push(.86*k,.87*k,.88*k);if(i<P.length-1&&j<4){const q=i*5+j;idx.push(q,q+1,q+5,q+1,q+6,q+5);}});});
-    for(let i=0;i<idx.length;i+=3){const a=idx[i]*3,b=idx[i+1]*3,c=idx[i+2]*3;if((pos[b+2]-pos[a+2])*(pos[c]-pos[a])-(pos[b]-pos[a])*(pos[c+2]-pos[a+2])<0){const t=idx[i+1];idx[i+1]=idx[i+2];idx[i+2]=t;}}
-    const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.setAttribute("color",new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeVertexNormals();const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}));m.name="trail";m.receiveShadow=true;m.matrixAutoUpdate=false;A.root.add(m);
+  // two wheel tracks in the snow, over whatever ground there is (land.js ribbons, `land`)
+  F.trailLine=pts=>{
+    const P=[],n=pts.length,q=k=>pts[Math.max(0,Math.min(n-1,k))];
+    for(let i=0;i+1<n;i++){const [a,b,c,d]=[q(i-1),q(i),q(i+1),q(i+2)],m=Math.max(2,Math.round(Math.hypot(c[0]-b[0],c[1]-b[1])/3));for(let k=0;k<m;k++){const t=k/m,f=u=>.5*(2*b[u]+(c[u]-a[u])*t+(2*a[u]-5*b[u]+4*c[u]-d[u])*t*t+(3*b[u]-a[u]-3*c[u]+d[u])*t*t*t);P.push([f(0),f(1)]);}}
+    P.push(pts[n-1].slice());return P;
   };
+  F.trail=(A,pts,half)=>F.ribbon&&F.ribbon(A.root,[{pts:F.trailLine(pts),half:half||1.2,land:1,fade0:7,fade1:6}],"snow",1);
+  // somebody went this way before you: one length of the fence where the trail comes out lies flat
+  const CUTS=F.fenceCuts=[];F.fenceCut=(A,x,z)=>CUTS.push({A,x,z,panel:null,t:0});
+  function cut(q,p,dt){
+    if(q.A!==C.city?.arena||(q.t-=dt)>0)return;q.t=2;if(Math.abs(p.x-q.x)+Math.abs(p.z-q.z)>700||!C.cityFenceAudit||!C.cityKnockFencePanel)return;
+    if(!q.panel||q.panel.fg.dead){q.panel=null;let bd=14;for(const o of C.cityFenceAudit().panels){if(o.fg.dead||!o.knockable)continue;const d=Math.hypot(o.wx-q.x,o.wz-q.z);if(d<bd){bd=d;q.panel=o;}}}
+    if(q.panel&&!q.panel.down)C.cityKnockFencePanel(q.panel,{instant:true,fromX:q.x,fromZ:q.z});       // (a new game stands every fence up again)
+  }
   let t=0;
-  C.onUpdate&&C.onUpdate(41.94,dt=>{const p=C.player&&C.player.pos;if(!p||!FIRES.length||C.game.mode!=="city")return;t+=dt;for(const q of FIRES){if(q.A!==C.city?.arena||Math.abs(p.x-q.x)+Math.abs(p.z-q.z)>900)continue;const k=.85+.1*Math.sin(t*3.1)+.08*Math.sin(t*7.7);if(q.light)q.light.k=k*.7;q.f.children.forEach((m,i)=>{m.scale.set(1+.1*Math.sin(t*(6+i*3)),k*(1+.15*Math.sin(t*(8+i*4)+i)),1+.1*Math.cos(t*(5+i*3)));m.rotation.y=t*(.6+i*.4);});}});
+  C.onUpdate&&C.onUpdate(41.94,dt=>{{const p=C.player&&C.player.pos;if(p&&CUTS.length&&C.game.mode==="city")for(const q of CUTS)cut(q,p,dt);}const p=C.player&&C.player.pos;if(!p||!FIRES.length||C.game.mode!=="city")return;t+=dt;for(const q of FIRES){if(q.A!==C.city?.arena||Math.abs(p.x-q.x)+Math.abs(p.z-q.z)>900)continue;const k=.85+.1*Math.sin(t*3.1)+.08*Math.sin(t*7.7);if(q.light)q.light.k=k*.7;q.f.children.forEach((m,i)=>{m.scale.set(1+.1*Math.sin(t*(6+i*3)),k*(1+.15*Math.sin(t*(8+i*4)+i)),1+.1*Math.cos(t*(5+i*3)));m.rotation.y=t*(.6+i*.4);});}});
 })(window.CBZ);

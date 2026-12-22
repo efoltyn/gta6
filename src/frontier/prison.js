@@ -55,9 +55,10 @@
     // ---- the men in the yard, and who watches them
     if(C.cityStaffPost){
       const day=()=>{const h=C.cityHour?C.cityHour():12;return h>8&&h<18.5&&!J.hole;};if(C.cityStaffVenue)C.cityStaffVenue("prison"+town.id,{stations:15,note:"the yard at "+town.name});
-      const post=(id,x,z,face,job,outfit,o)=>C.cityStaffPost({venue:"prison"+town.id,id:"prison"+town.id+":"+id,x:X+x,z:Z+z,face,near:130,far:230,job,archetype:"laborer",alive:o&&o.always?null:day,opts:Object.assign({wealth:.05,aggr:.5,outfit},o&&o.opts)});
-      [[18,-16,.6],[24,-14,-.4],[26,-24,1.4],[20,-28,2.4],[9.6,15.7,3.1],[11,12.4,0],[19.4,15.8,3.1],[28,12.3,.1],[38.6,22,3.1],[43,22.2,3.0],[50.6,-18.6,1.57]].forEach(([x,z,f],i)=>J.men.push(post("m"+i,x,z,f,"prisoner","inmate")));
+      const post=(id,x,z,face,job,outfit,o)=>C.cityStaffPost({venue:"prison"+town.id,id:"prison"+town.id+":"+id,x:X+x,z:Z+z,face,near:130,far:230,job,archetype:"laborer",alive:o&&o.always?null:day,release:(b,why)=>!!J.hole&&why==="gone",opts:Object.assign({wealth:.05,aggr:.5,outfit},o&&o.opts)});
+      // (the guards first: a yard is not let out before somebody is on the wall)
       [[56,-4,-1.57],[56,30,-2.2],[4,-42,.2],[70,-4.6,1.57]].forEach(([x,z,f],i)=>J.guards.push(post("g"+i,x,z,f,"prison officer","corrections",{always:true,opts:{armed:true,weapon:i===3?"Pistol":"Shotgun",wealth:.35,aggr:.3}})));
+      [[18,-16,.6],[24,-14,-.4],[26,-24,1.4],[20,-28,2.4],[9.6,15.7,3.1],[11,12.4,0],[19.4,15.8,3.1],[28,12.3,.1],[38.6,22,3.1],[43,22.2,3.0],[50.6,-18.6,1.57]].forEach(([x,z,f],i)=>J.men.push(post("m"+i,x,z,f,"prisoner","inmate")));
     }
   };
   // ---- a length of it goes
@@ -66,17 +67,24 @@
     if(C.colliderRemove)C.colliderRemove(s.col);else{const k=C.colliders.indexOf(s.col);if(k>=0)C.colliders.splice(k,1);if(C.markCollidersDirty)C.markCollidersDirty();}
     if(!J.hole){
       const nx=s.ax?0:Math.sign(s.x),nz=s.ax?Math.sign(s.z):0;J.hole={x:J.x+s.x,z:J.z+s.z,nx,nz,t:0};J.run=J.men.filter(p=>p&&p.ped&&!p.ped.dead&&!(p.ped.ko>0)).map((p,k)=>({b:p.ped,leg:0,wait:.4+k*.45}));
-      if(by&&C.cityCrime){try{C.cityCrime(260,{x:J.x+s.x,z:J.z+s.z,type:"prison-break",instant:true});}catch(e){}}if(C.cityAlarm){try{C.cityAlarm(J.x,J.z,140,1);}catch(e){}}
+      if(by&&C.cityCrime){try{C.cityCrime(260,{x:J.x+s.x,z:J.z+s.z,type:"bombing",instant:true});}catch(e){}}if(C.cityAlarm){try{C.cityAlarm(J.x,J.z,140,1);}catch(e){}}
       if(J.run.length&&C.city&&C.city.note)C.city.note("The wall is down at Red Bluff. The yard is running.",4);
     }
     return true;
   };
+  function mend(J){
+    for(const s of J.S){if(s.up)continue;s.up=true;(s.gate?J.gate:J.wall).setMatrixAt(s.k,m4.makeRotationY(s.ax?0:Math.PI/2).setPosition(J.x+s.x,0,J.z+s.z));if(C.colliderAdd)C.colliderAdd(s.col);else C.colliders.push(s.col);}
+    J.wall.instanceMatrix.needsUpdate=J.gate.instanceMatrix.needsUpdate=true;J.rubble.count=0;J.down=0;J.away=0;J.hole=null;J.run=null;if(C.markCollidersDirty)C.markCollidersDirty();
+  }
   const E=()=>C.cityErrand;let hooked=false;
   function hook(){if(hooked||typeof C.cityExplosion!=="function")return;hooked=true;const was=C.cityExplosion,now=function(x,z,o){const r=was.apply(this,arguments);try{const q=o||{},reach=Math.min(9,(q.radius||6)*(q.power||1)*.42+1.2);for(const J of JAILS)if(J.A===C.city?.arena&&Math.abs(x-J.x)<PLAN.w+14&&Math.abs(z-J.z)<PLAN.d+14&&!((q.y||0)>9))J.S.forEach((s,i)=>{if(!s.up)return;const d=Math.hypot(Math.max(0,Math.abs(x-J.x-s.x)-(s.ax?2:.4)),Math.max(0,Math.abs(z-J.z-s.z)-(s.ax?.4:2)));if(d<reach)F.prisonBreach(J,i,!!q.byPlayer);});}catch(e){console.error("[prison]",e);}return r;};Object.assign(now,was);C.cityExplosion=now;}
   C.onUpdate&&C.onUpdate(41.93,dt=>{
     if(g.mode!=="city"||!JAILS.length)return;hook();const p=C.player&&C.player.pos;if(!p)return;const n=C.nightAmount||0;
     for(const J of JAILS){
-      if(J.A!==C.city?.arena)continue;const d=Math.abs(p.x-J.x)+Math.abs(p.z-J.z);if(d>1400)continue;J.t+=dt;
+      if(J.A!==C.city?.arena)continue;const d=Math.abs(p.x-J.x)+Math.abs(p.z-J.z);
+      // (ten minutes with nobody looking and the wall is made good)
+      if(J.down&&d>700){if((J.away=(J.away||0)+dt)>600)mend(J);}else J.away=0;
+      if(d>1400)continue;J.t+=dt;
       const on=n>.15;J.beamMat.opacity=.075*Math.min(1,n*1.3);for(const q of J.beams){if(q.b.visible!==on)q.b.visible=on;if(on)q.b.rotation.y=q.y+Math.sin(J.t*.35+q.k)*(J.hole?1.5:.75);}
       if(J.run&&E())for(let i=J.run.length-1;i>=0;i--){
         const r=J.run[i],b=r.b;if(!b||b.dead||b.ko>0||!b.pos){J.run.splice(i,1);continue;}if((r.wait-=dt)>0)continue;const h=J.hole,to=r.leg===0?{x:h.x-h.nx*4,z:h.z-h.nz*4}:r.leg===1?{x:h.x+h.nx*7+(i%3-1)*1.5,z:h.z+h.nz*7+(i%3-1)*1.5}:{x:h.x+h.nx*120+(i%5-2)*34,z:h.z+h.nz*120+(i%4-1.5)*34};

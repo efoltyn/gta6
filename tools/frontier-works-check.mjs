@@ -21,7 +21,9 @@ load("src/city/airport_kit.js"); load("src/city/outskirts_kit.js"); ups.length =
 const F = C.frontier = { height: () => 0, coast: () => 100, lightAt() {}, patch() {}, ribbon() {} }, A = { root: new THREE.Group() }; C.city = { arena: A, note(t) { notes.push(t); }, spend(q) { if (C.game.cash < q) return false; C.game.cash -= q; return true; } }; C.scene.add(A.root);
 F.finishPaint = (K, mats, sh) => { for (const k in K.bk) if (!mats[k]) throw new Error("no paint called " + k); return K.finish(mats, sh); };
 load("src/frontier/port.js"); load("src/frontier/prison.js");
-const tick = (s, dt = 0.1) => { for (let t = 0; t < s; t += dt) for (const [, f] of ups) f(dt); };
+// (city/citystaff.js: a post whose hours are over lets go of its man; he is taken off the world unless `release` says he is somebody's)
+const keep = () => { for (const k in posts) { const p = posts[k]; if (p.ped && p.o.alive && !p.o.alive(p)) { const b = p.ped; p.ped = null; if (!(p.o.release && p.o.release(b, "gone") === true)) b.dead = b.takenAway = true; } } };
+const tick = (s, dt = 0.1) => { let q = 0; for (let t = 0; t < s; t += dt) { if ((q -= dt) <= 0) { q = 0.6; keep(); } for (const [, f] of ups) f(dt); } };
 const wallAt = (x, z, y = 1) => C.colliders.some((c) => x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ && (c.y0 == null || y >= c.y0) && (c.y1 == null || y <= c.y1));
 
 // ---- the port
@@ -44,8 +46,11 @@ C.player.pos.x = 0; tick(70); ok(P.lift.every((l) => Number.isFinite(l.G.positio
 C.colliders.length = 0; F.prison(A, { id: 8, name: "Red Bluff", x: 0, z: 0 }, { x: 1000, z: 0 }); C.player.pos.x = 1040; C.player.pos.z = 80; tick(0.3); const J = F.prisons[0], N = F.prisonPlan;
 let gaps = 0; for (let x = -N.w + 0.1; x < N.w; x += 0.2) for (const s of [-1, 1]) if (!wallAt(1000 + x, s * N.d)) gaps++; for (let z = -N.d + 0.1; z < N.d; z += 0.2) for (const s of [-1, 1]) if (!wallAt(1000 + s * N.w, z)) gaps++; ok(!gaps, "the wall has no hole in it", gaps);
 ok(C.cityExplosion(1000, 0, { byPlayer: true }) === "was" && !J.hole, "a bang in the middle of the yard leaves it standing"); C.cityExplosion(1026, N.d + 1, { radius: 6, power: 1, byPlayer: true });
-ok(J.hole && J.S.filter((s) => !s.up).length <= 4, "a bang at its foot takes a piece out", J.S.filter((s) => !s.up).length + " lengths"); ok(!wallAt(J.hole.x, J.hole.z), "and you can walk through"); ok(crimes.at(-1) === "prison-break!", "they send everybody", crimes.at(-1)); ok(/yard is running/.test(notes.at(-1)), "you are told", notes.at(-1));
-const men = J.men.map((p) => p.ped); tick(70); const out = men.filter((b) => b.pos.z > N.d + 20); ok(out.length === men.length, "the yard is out", out.length + " of " + men.length); ok(out.every((b) => b.npcWanted === 2 && b.staffPost === null), "and wanted"); ok(J.men[0].o.alive() === false, "nobody is put back in the yard");
+ok(J.hole && J.S.filter((s) => !s.up).length <= 4, "a bang at its foot takes a piece out", J.S.filter((s) => !s.up).length + " lengths"); ok(!wallAt(J.hole.x, J.hole.z), "and you can walk through"); ok(crimes.at(-1) === "bombing!", "they send everybody", crimes.at(-1));  ok(/yard is running/.test(notes.at(-1)), "you are told", notes.at(-1));
+const men = J.men.map((p) => p.ped); tick(70); const out = men.filter((b) => b.pos.z > N.d + 20); ok(out.length === men.length, "the yard is out", out.length + " of " + men.length); ok(out.every((b) => b.npcWanted === 2 && b.staffPost === null), "and wanted"); ok(men.every((b) => !b.takenAway), "nobody vanishes on the way"); ok(J.men[0].o.alive() === false, "nobody is put back in the yard");
 hour = 23; const p2 = crimes.length; C.cityExplosion(1026, -N.d, { radius: 6, byPlayer: false }); ok(crimes.length === p2, "somebody else's bomb is not your crime");
 C.nightAmount = 1; tick(0.2); ok(J.beams.every((b) => b.b.visible), "lights on the towers at night"); C.nightAmount = 0; tick(0.2); ok(J.beams.every((b) => !b.b.visible), "off by day");
+C.player.pos.x = 4000; tick(620, 0.5); ok(!J.hole && J.S.every((s) => s.up) && J.rubble.count === 0 && wallAt(1025, N.d - 0.1), "ten minutes away and the wall is made good"); hour = 12; ok(J.men[0].o.alive() === true, "and the yard is let out again");
+// every crime these files report is one the police know (an unknown one is worth no stars at all, and says nothing)
+const table = new Set([...fs.readFileSync(R + "src/city/wanted.js", "utf8").matchAll(/^\s*"([a-z -]+)":\s*\{ stars/gm)].map((m) => m[1])); let types = 0; for (const f of fs.readdirSync(R + "src/frontier")) if (/\.js$/.test(f)) for (const m of fs.readFileSync(R + "src/frontier/" + f, "utf8").matchAll(/cityCrime\([^;]*?type: ?"([^"]+)"/g)) { types++; ok(table.has(m[1]), "a crime the police know: " + m[1], f); } ok(types >= 2 && table.size > 20, "the crime table was read", table.size + " crimes, " + types + " used");
 console.log("  " + n + " passed, " + bad + " failed"); process.exit(bad ? 1 : 0);
