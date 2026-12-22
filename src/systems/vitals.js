@@ -358,7 +358,7 @@
     const power = o.power != null ? o.power : 0.6;
     let hit = power * zm * wm * K.DAZE_SCALE * (o.heavy ? 1.25 : 1) * (o.mul != null ? o.mul : 1) / tough;
     if (pl) hit *= 0.55; // player stays on their feet through ordinary brawls instead of dropping in 2 punches
-    R.lastHitT = clock;
+    R.lastHitT = R.fistT = clock;
     if (o.by) R.by = o.by;
     if (R.band) cancel(R);
     wake(R);
@@ -1157,7 +1157,8 @@
     }
     const w = weak(R);
     const since = clock - R.lastHitT;
-    let fl = since >= 0 && since < 0.6 ? 1 - since / 0.6 : 0;
+    // (a blow has its own answer, the head thrown by it: the flinch pressed his chin down on it and he looked at his shoes)
+    let fl = since >= 0 && since < 0.6 && R.fistT !== R.lastHitT ? 1 - since / 0.6 : 0;
     if (CBZ.suppressionLevel) { try { fl = Math.max(fl, CBZ.suppressionLevel(a) || 0); } catch (e) { /* gunfx off */ } }
     const fp = isPlayer(a) && CBZ.fps && CBZ.fps.active;   // first person: your view, not a pose
     const on = !fp && state(a) === "ok" && (gut + chest + armL + armR + w + fl) > 0.02;
