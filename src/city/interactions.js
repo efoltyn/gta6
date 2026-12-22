@@ -1309,6 +1309,14 @@
     cardX = cardY = NaN; cardHidden = false; cardW = cardH = 0; cardSide = ""; cardLastT = null; cardAudit = null;
   }
   CBZ.interactCardRect = function () { return cardAudit; };
+  // where the card stands right now, docked by a phone or beside the thing (systems/speech.js keeps the words off it); null: no card
+  let boxT = -1e9, boxR = null;
+  CBZ.interactCardBox = function () {
+    if (!panel || !current || cardHidden || !panel.classList.contains("show")) return null;
+    if (!CBZ.touchMode) { const c = cardAudit && cardAudit.card; return c ? { left: c.l, top: c.t, right: c.r, bottom: c.b } : null; }
+    const now = performance.now(); if (now - boxT > 200) { boxT = now; const r = panel.getBoundingClientRect(); boxR = r.width > 2 && r.height > 2 ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null; }
+    return boxR;
+  };
   CBZ.onAlways(96.2, placeCard);
 
   /* ---- WHO OWNS E RIGHT NOW: the card, or a verb pinned on a thing --------

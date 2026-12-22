@@ -82,6 +82,19 @@ check("still three", S.audit().live, 3);
   S.say(p1, "Fine.", { secs: 2, force: true, important: true }); up = A; step(60); check("a line that asks nothing does not stay", S.audit().live, 0);
   W.innerWidth = was[0]; W.innerHeight = was[1]; CBZ.campaignUI = null; S.clear();
 }
+/* THE CARD HAS ITS PLACE TOO (page run 2026-12-22, the chop shop: "Mind the
+   door" written across the card's last line). The card stands beside the man
+   who speaks (city/interactions.js), so his own words reach into it. */
+{
+  const size = () => { const c = body.children[0].children; for (const e of c) { e.offsetWidth = 210; e.offsetHeight = 22; } return c; }, box = (e) => { const m = /translate\((-?\d+)px,(-?\d+)px\).*scale\(([\d.]+)\)/.exec(e.style.transform), k = +m[3]; return { l: +m[1] - 105 * k, r: +m[1] + 105 * k, t: +m[2] - 22 * k, b: +m[2] }; };
+  const over = (p, q) => p.l < q.right && p.r > q.left && p.t < q.bottom && p.b > q.top, man = { name: "Ray", pos: new V3(0, -0.1, -4), headY: 0.1 }; let card = null; CBZ.interactCardBox = () => card;
+  for (const [name, C] of [["beside him", { left: 540, top: 380, right: 720, bottom: 560 }], ["to his left", { left: 280, top: 380, right: 460, bottom: 560 }], ["over him, as wide as the words", { left: 390, top: 4, right: 610, bottom: 540 }]]) {
+    S.clear(); card = null; S.say(man, "Mind the door. This one is hot.", { secs: 4, force: true }); size(); for (const f of always) f(0.05); const free = box(size()[0]); card = C; for (const f of always) f(0.05); const b = box(size()[0]);
+    check("the card is " + name + ": his words were in it, and stand clear of it, whole", [over(free, C), over(b, C), b.t >= 0 && b.l >= 0 && b.r <= 1000 && b.b <= 800], [true, false, true]);
+  }
+  S.clear(); card = { left: 20, top: 20, right: 200, bottom: 200 }; S.say(man, "All good.", { force: true }); size(); for (const f of always) f(0.05); const a = box(size()[0]); card = null; for (const f of always) f(0.05); check("a card somewhere else moves nothing", box(size()[0]), a);
+  CBZ.interactCardBox = null; S.clear();
+}
 check("a phone voice shows", S.phone("Where are you?"), true);
 for (let i = 0; i < 300; i++) always.forEach((f) => f(1 / 60));
 check("lines age out", S.audit().live, 0);
