@@ -472,8 +472,8 @@
   const CARS = [
     { name: "Kotori Sprout",   brand: "kotori", maker: "KAI",  value: 1200,  rarity: 0.0,  color: 0x9fb4c4, s: 1.0,  body: "hatch",  detailStyle: "hatch", designStyle: "sprout" },
     { name: "Kotori Pip",      brand: "kotori", maker: "KAI",  value: 2800,  rarity: 0.0,  color: 0x4caf6e, s: 0.92, body: "hatch",  detailStyle: "hatch", designStyle: "pip" },
-    { name: "Metro Cab",       brand: "bison",   value: 3000,  rarity: 0.05, color: 0xf2c43d, s: 1.0,  body: "sedan",  detailStyle: "tesla-3", livery: "taxi", designStyle: "cab" },
-    { name: "Bison Vista",     brand: "bison", maker: "VLT",   value: 3800,  rarity: 0.0,  color: 0x3c6fd6, s: 1.05, body: "sedan",  detailStyle: "tesla-3", designStyle: "vista" },
+    { name: "Metro Cab",       brand: "bison",   value: 3000,  rarity: 0.05, color: 0xf2c43d, s: 1.0,  body: "sedan",  detailStyle: "vista", livery: "taxi", designStyle: "cab" },
+    { name: "Bison Vista",     brand: "bison", maker: "VLT",   value: 3800,  rarity: 0.0,  color: 0x3c6fd6, s: 1.05, body: "sedan",  detailStyle: "vista", designStyle: "vista" },
     { name: "Bison Hauler",    brand: "bison", maker: "VLT",   value: 4600,  rarity: 0.1,  color: 0xe8e8ee, s: 1.12, body: "van",    detailStyle: "van", designStyle: "hauler" },
     { name: "Bison Rampart",   brand: "bison", maker: "VLT",   value: 5400,  rarity: 0.15, color: 0xe24b4b, s: 1.15, body: "pickup", detailStyle: "pickup", designStyle: "rampart" },
     { name: "Kotori Kaze",     brand: "kotori", maker: "KAI",  value: 9500,  rarity: 0.4,  color: 0x2a2d33, s: 0.98, body: "coupe",  detailStyle: "porsche", designStyle: "kaze" },

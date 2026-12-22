@@ -89,7 +89,7 @@
     muscle: "Bison Stampede",
     lowrider: "Bison Eldorado",
     "tesla-s": "Voltra Surge",
-    kanzler: "Adler Kanzler",           // (labelled, not in STYLE_ORDER: saved [C] indices)
+    vista: "Bison Vista", kanzler: "Adler Kanzler",           // (labelled, not in STYLE_ORDER: saved [C] indices)
     "tesla-3": "Voltra Ion",
     "tesla-x": "Voltra Nova",
     "tesla-y": "Voltra Halo",
@@ -143,6 +143,8 @@
     muscle:     { class: "muscle", accel: 1.14, top: 1.10, turn: 0.92, grip: 0.88, brake: 0.95, drift: 1.35, roll: 0.7 },
     lowrider:   { class: "lowrider", accel: 0.92, top: 0.96, turn: 0.90, grip: 0.92, brake: 0.92, drift: 1.2, roll: 1.1 },
     "tesla-s":  { class: "sports", accel: 1.20, top: 1.08, turn: 1.04, grip: 1.10, brake: 1.05, drift: 0.9, roll: 0.5 },
+    // the front wheels pull, and there is not much to pull with: it goes where one points it and takes its time
+    vista:      { class: "compact", accel: 1.18, top: 1.10, turn: 1.0, grip: 1.0, brake: 1.0, drift: 1.0, roll: 0.80 },
     // two tons and a half: it gathers itself, then nothing passes it; it leans before it turns
     kanzler:    { class: "sedan",  accel: 1.08, top: 1.14, turn: 0.90, grip: 1.08, brake: 1.08, drift: 0.92, roll: 0.85 },
     "tesla-3":  { class: "sedan",  accel: 1.10, top: 1.00, turn: 1.02, grip: 1.04, brake: 1.0, drift: 0.95, roll: 0.6 },
@@ -762,6 +764,7 @@
     lowrider:   { metalness: 0.70, roughness: 0.14, envMapIntensity: 1.5 },   // deep wet candy paint
     "tesla-s":  { metalness: 0.56, roughness: 0.30, envMapIntensity: 1.15 },
     "tesla-3":  { metalness: 0.56, roughness: 0.30, envMapIntensity: 1.15 },
+    vista:      { metalness: 0.42, roughness: 0.40, envMapIntensity: 0.9 },    // washed on Sundays, some Sundays
     kanzler:    { metalness: 0.58, roughness: 0.10, envMapIntensity: 1.55 },   // twelve coats, rubbed down between each
     "tesla-x":  { metalness: 0.54, roughness: 0.33, envMapIntensity: 1.1 },
     "tesla-y":  { metalness: 0.54, roughness: 0.33, envMapIntensity: 1.1 },
@@ -851,7 +854,8 @@
        seat insert   its hide
        seam   a thread's colour: round the wheel, along the doors and the dash
        wood   a strip of it across the dash and along the doors
-       badge  what sits in the middle of the wheel */
+       badge  what sits in the middle of the wheel
+       radio  no screen in the middle of the dash */
   const TONES = TONE, roomOf = (style) => { const H = CBZ.carHero && CBZ.carHero[style]; return (H && H.cabin) || null; };
   // upholstery per seat model: the body, and the centre insert panels
   const THEMES = {
@@ -1602,7 +1606,7 @@
     const scY = dashTopY - 0.075 - scH * 0.1, scZ = fz - (own ? 0.044 : 0.018);
     // housing and glass share ONE frame, so the tilted glass can never dip into its bezel
     const scF = mtx(0, scY, scZ, -0.12, -0.15 * Math.sign(wheelX || 1), 0);
-    A.put(rboxGeo(scW + 0.03, scH + 0.03, 0.035, 0.01), TONE.struct, scF.clone().multiply(mtx(0, 0, 0.012)));
+    if (!theme.radio) A.put(rboxGeo(scW + 0.03, scH + 0.03, 0.035, 0.01), TONE.struct, scF.clone().multiply(mtx(0, 0, 0.012)));
     const stackTop = dashTopY - 0.15, stackBot = benchFront ? floorY + 0.18 : cushionY + 0.02;
     if (stackTop - stackBot > 0.08) {
       A.rbox(0.30, stackTop - stackBot, 0.14, 0.03, 0, (stackTop + stackBot) * 0.5, fz + 0.03, TONE.struct);
@@ -1675,8 +1679,8 @@
     // ---- THE LIT GLASS: cluster face + centre screen, one mesh ---------------
     const glassGeo = quadsGeo([
       atlasQuad(clW, clH, ATLAS.cl, mtx(wheelX, clY, clZ - 0.012)),
-      atlasQuad(scW, scH, ATLAS.sc, scF.clone().multiply(mtx(0, 0, -0.008))),
-    ]);
+      theme.radio ? null : atlasQuad(scW, scH, ATLAS.sc, scF.clone().multiply(mtx(0, 0, -0.008))),    // (an old car has a radio there, not a picture)
+    ].filter(Boolean));
     if (sharedGeo) glassGeo._shared = true;
     glassGeo._cbzFar = CABIN_FAR;
     const glassM = new THREE.Mesh(glassGeo, screenMat());
@@ -1984,6 +1988,13 @@
                    tum: 0.79, rcN: 0.32, rcT: 0.28, bulge: 0.022, tuck: 0.012, doors: 2, bp: -1.60, sgR: -2.62, rows: 2,
                    hoodC: 0.04, roofC: 0.05, winF: 0.25, winR: 0.9, eTN: 0.06, eTT: 0.03, roll: 0.05, fp: 0.025,
                    lid: "boot", ant: true },
+    // the Vista (city/carvista.js), and the Metro Cab, which is one: 4.68 m, the engine
+    // across the front, the roof as long as five people need it, a short high boot
+    vista:       { L: 4.68, W: 1.80, FO: 0.93, WB: 2.70, R: 0.318, WW: 0.205, gap: 0.045, yB: 0.16, nL: 0.06, tL: 0.10,
+                   cowl: -0.42, rf: -1.32, rr: -2.44, deck: -3.04, yN: 0.735, yC: 0.985, yD: 1.035, yT: 1.00, roof: 1.455,
+                   tum: 0.83, rcN: 0.12, rcT: 0.12, bulge: 0.014, tuck: 0.008, doors: 2, bp: -1.44, sgR: -2.52, rows: 2,
+                   hoodC: 0.045, roofC: 0.045, winF: 0.25, winR: 0.45, eTN: 0.055, eTT: 0.04, roll: 0.055, fp: 0.010,
+                   cl: 0.007, cy: 0.62, lid: "boot", ant: false, fuel: false, seats: "sedan5" },
     // the Kanzler (city/carkanzler.js): 5.36 m, three boxes, the front axle far ahead
     // of the doors, the rear door longer than the front one, a boot with a level lid
     kanzler:     { L: 5.36, W: 1.95, FO: 0.86, WB: 3.24, R: 0.37, WW: 0.255, gap: 0.032, yB: 0.15, nL: 0.05, tL: 0.09,
@@ -2097,7 +2108,7 @@
   };
   const BODY_COLOR = {
     "tesla-s": 0xd1262f, "tesla-3": 0x67717b, "tesla-x": 0x185bd6, "tesla-y": 0x1470e3,
-    kanzler: 0x1c2230, porsche: 0xf3cf39, aventador: 0xf28c28, ferrari: 0xd1262f, enzo: 0xe02025, veyron: 0x202225,
+    vista: 0x3c6fd6, kanzler: 0x1c2230, porsche: 0xf3cf39, aventador: 0xf28c28, ferrari: 0xd1262f, enzo: 0xe02025, veyron: 0x202225,
     muscle: 0x161922, lowrider: 0x7d2bd6, hatch: 0x2ec4d6, suv: 0x2e3a4a, pickup: 0xe24b4b, cybertruck: 0xa8afb2,
     interceptor: 0x111317, pursuit: 0x111317,
   };
@@ -2514,7 +2525,7 @@
       ? sharedMat("caliper-red", 0xc23030, { emissive: 0x2a0808, ei: 0.4 })
       : sharedMat("caliper-dk", 0x3a3f45);
     const rf = ({ ferrari: 0.72, enzo: 0.72, aventador: 0.73, veyron: 0.72, porsche: 0.71, muscle: 0.62, lowrider: 0.57,
-      hatch: 0.63, suv: 0.58, pickup: 0.56, "tesla-x": 0.64, "tesla-y": 0.64, interceptor: 0.62, pursuit: 0.62, kanzler: 0.70 })[style] || 0.67;
+      hatch: 0.63, suv: 0.58, pickup: 0.56, "tesla-x": 0.64, "tesla-y": 0.64, interceptor: 0.62, pursuit: 0.62, kanzler: 0.70, vista: 0.70 })[style] || 0.67;
     const own = CBZ.carHero && CBZ.carHero[style]; if (own && own.dress) own.dress(root, S, B, { paint: paint, trim: trim, glass: glass, front: lightFrontMat(), tail: lightTailMat(), chrome: chromeMat() });
     placeWheels(root, S, rimStyle, calMat, rf);
     root.userData.vehicleDims = { width: b.W, length: b.L, height: S.yRoof, wheelbase: b.WB };

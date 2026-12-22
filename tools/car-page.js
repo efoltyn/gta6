@@ -1,6 +1,7 @@
 /* tools/car-page.js — A CAR WITH A FILE OF ITS OWN, standing where one would stand it.
 
      node ~/harness/out/gta6/wave3/scenes.mjs <outdir> --params "" --file tools/car-page.js --var __cs --scenes kanzler-front,kanzler-side,kanzler-rear,kanzler-lamp,kanzler-tail,kanzler-doors,kanzler-boot,kanzler-salon,kanzler-chairs,kanzler-dash,kanzler-night,kanzler-crash
+     ... --scenes vista-front,vista-side,vista-rear,vista-lamp,vista-tail,vista-dent,vista-doors,vista-family,vista-trade,vista-student,vista-old,vista-dash,vista-cab,vista-meter,vista-night,vista-crash
      ... --scenes furia-front,furia-rear,furia-lamp,furia-engine,furia-doors,furia-cockpit,furia-night,furia-crash
 
    In front of the casino if the world has one, else on the nearest straight road.
@@ -10,6 +11,8 @@
   const CARS = {
     furia: { name: "Falcone Furia", style: "aventador", front: [[5.0, 3.9, 1.35], [0.3, 0, 0.5], 36], rear: [[-4.9, 3.6, 1.5], [-0.3, 0, 0.5], 36], lamp: [[3.4, 1.55, 0.95], [2.0, 0.65, 0.52], 28], engine: [[-3.0, 0.35, 2.35], [-1.55, 0, 0.8], 34], doors: [[3.9, 4.6, 1.5], [0.1, 0, 0.75], 38], night: [[5.2, 2.9, 1.1], [0.6, 0, 0.5], 38], crash: [[4.8, 3.2, 1.3], [1.2, 0, 0.5], 36], cockpit: "driver" },
     kanzler: { name: "Adler Kanzler", style: "kanzler", front: [[5.9, 3.9, 1.55], [0.4, 0, 0.62], 36], side: [[0.3, 7.6, 1.25], [0, 0, 0.72], 40], rear: [[-5.7, 3.7, 1.6], [-0.3, 0, 0.6], 36], lamp: [[4.0, 1.35, 1.0], [2.5, 0.42, 0.62], 28], tail: [[-4.3, 1.7, 1.05], [-2.5, 0.35, 0.70], 32], doors: [[-2.7, 3.5, 1.45], [-0.30, 0, 0.74], 42], boot: [[-5.3, 1.9, 1.7], [-1.7, 0, 0.7], 38], salon: { in: [[-0.98, -0.41, 1.17], [0.30, -0.02, 0.86], 80] }, chairs: { in: [[-0.10, 0.12, 1.20], [-1.20, -0.10, 0.74], 80] }, dash: { in: [[0.02, 0.30, 1.19], [1.0, 0.02, 0.90], 72] }, night: [[6.0, 2.7, 1.25], [0.6, 0, 0.6], 38], crash: [[5.4, 3.2, 1.4], [1.4, 0, 0.6], 36] },
+    // the Vista: outside as whoever's it is; from inside one scene for each owner, and the cab
+    vista: { name: "Bison Vista", style: "vista", front: [[5.0, 3.6, 1.45], [0.35, 0, 0.55], 36], side: [[0.2, 6.9, 1.2], [0, 0, 0.68], 40], rear: [[-4.9, 3.3, 1.5], [-0.3, 0, 0.6], 36], lamp: [[3.6, 1.45, 0.95], [2.1, 0.35, 0.55], 30], tail: [[-3.9, 1.2, 1.1], [-2.2, 0.15, 0.68], 34], dent: [[-0.9, 2.9, 1.25], [-0.5, 0.8, 0.70], 34], doors: [[-2.3, 3.4, 1.45], [-0.25, 0, 0.72], 42], family: { in: [[-0.20, 0.02, 1.24], [-1.30, -0.06, 0.76], 84] }, trade: { in: [[-0.20, 0.02, 1.24], [-1.30, 0.06, 0.76], 84] }, student: { in: [[-0.20, 0.02, 1.24], [-1.30, -0.06, 0.76], 84] }, old: { in: [[-0.20, 0.02, 1.24], [-1.30, -0.06, 0.80], 84] }, dash: { in: [[-0.12, 0.0, 1.22], [0.7, 0.02, 0.95], 76] }, cab: [[4.9, 3.6, 1.45], [0.2, 0, 0.75], 38], meter: { in: [[-0.86, -0.02, 1.20], [0.5, 0.0, 0.92], 80] }, night: [[5.2, 2.5, 1.2], [0.5, 0, 0.5], 38], crash: [[4.7, 3.0, 1.35], [1.1, 0, 0.55], 36] },
   };
   const C = window.CBZ, P = C.player, said = String(window.__cs || "front"), which = /^(furia|kanzler|vista)-/.exec(said), scene = which ? said.slice(which[0].length) : said, CAR = CARS[which ? which[1] : "furia"], out = { scene: said }, end = (o) => JSON.stringify(Object.assign(out, o || {})), step = (s) => { for (let i = 0; i < Math.max(1, Math.round(s * 60)); i++) { if (window.__speed && __speed.step) __speed.step(1); else C.stepSim(1 / 60); } };
   for (let i = 0; i < 600 && !(C.bootComplete && C.game && C.game.state === "playing" && C.city && C.city.arena); i++) await new Promise((r) => setTimeout(r, 200));
@@ -26,7 +29,7 @@
   // f metres to its nose, l metres out into the road (that is where one stands: the kerb has trees and meters), y up
   const at = (f, l, y) => [x + s * f + rx * l, Y(x, z) + y, z + k * f + rz * l], look = (e, t, fov) => { window.__fcam.on = { eye: at(...e), at: at(...t), fov: fov }; const w = at(e[0], e[1] + 7, 0); P.pos.set(w[0], Y(w[0], w[2]), w[2]); };
   if (C.dayPhase) C.dayPhase(scene === "night" ? 0.80 : 0.22);
-  const c = window.__fcar = C.cityAddParkedCar(x, z, h, { model: C.cityEcon.CARS.find((m) => m.name === CAR.name) }); if (!c) return end({ err: "it would not stand there" }); if (C.cityWakeCar) C.cityWakeCar(c); c.owned = true; look(...CAR.front); step(0.4);
+  const c = window.__fcar = C.cityAddParkedCar(x, z, h, (() => { const m = C.cityEcon.CARS.find((m) => m.name === (scene === "cab" || scene === "meter" ? "Metro Cab" : CAR.name)); return { model: m, color: m && m.color }; })()); if (!c) return end({ err: "it would not stand there" }); const WHO = { family: 0.15, trade: 0.40, student: 0.65, old: 0.80, dent: 0.744, rear: 0.15, tail: 0.65, dash: 0.65, doors: 0.15 }; if (which && which[1] === "vista") c._luck = WHO[scene] || 0.40; if (C.cityWakeCar) C.cityWakeCar(c); c.owned = true; look(...CAR.front); step(0.4);
   const V = c.group.userData.carVisual || c.group; out.car = c.model && c.model.name; out.style = c.group.userData.carStyle; if (out.style !== CAR.style) return end({ err: "that is not a " + CAR.name });
   const E = CAR[scene], w = (v, u, y) => [x + s * v + k * u, Y(x, z) + y, z + k * v - s * u], road = rx * k - rz * s > 0 ? "L" : "R", open = (fn) => { for (let i = 1; i <= 24; i++) { fn(i / 24); step(1 / 60); } };
   if (E.in) { look([2, 6, 1], [0, 0, 1], E.in[2]); window.__fcam.on.eye = w(...E.in[0]); window.__fcam.on.at = w(...E.in[1]); }
@@ -37,5 +40,5 @@
   if (scene === "doors") open((t) => { for (const id of CAR.style === "aventador" ? ["FL", "FR"] : ["F" + road, "R" + road]) C.carDoorPose(c, id, t); });
   if (scene === "boot" && C.carLidPose) open((t) => C.carLidPose(c, t));
   if (C.controls && C.controls.hide) C.controls.hide();          // the driving card, once read, stays away
-  step(0.3); let tris = 0, draws = 0; V.traverse((o) => { if (o.isMesh && o.visible && o.geometry) { draws++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } }); out.triangles = Math.round(tris); out.draws = draws; out.engine = !!V.getObjectByName("hero_engine"); out.cockpit = !!V.getObjectByName("hero_pit"); return end();
+  step(0.3); let tris = 0, draws = 0; V.traverse((o) => { if (o.isMesh && o.visible && o.geometry) { draws++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } }); out.triangles = Math.round(tris); out.draws = draws; out.engine = !!V.getObjectByName("hero_engine"); out.cockpit = !!V.getObjectByName("hero_pit"); if (C.carHero[CAR.style].who) out.whose = C.carHero[CAR.style].who(c); return end();
 })()
