@@ -70,6 +70,7 @@
   //  1. THE KIT — cached geometry, pooled materials, terse placers.
   // ============================================================
   const GEO = new Map();
+  (CBZ.heldShelves = CBZ.heldShelves || []).push(GEO);        // (core/heldpack.js: what waits here unread is packed)
   // SHELF LOD. A hero model is 200-800 triangles, which is right in the hand
   // and in the bag icon and wrong two thousand times over on a shop's
   // shelves. While LOD < 1 every round primitive below is built with that
