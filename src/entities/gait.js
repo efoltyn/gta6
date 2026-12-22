@@ -1378,7 +1378,7 @@
            knee; what the knee adds to it is taken only where the circle closes.) */
         for (let it = 0; it < 3; it++) {
           const ln = Math.atan2(g.S * Math.sin(_ik.k), g.T + g.S * Math.cos(_ik.k)), kk = _ik.k - ln;
-          const shin = _ik.th + ln + Math.max(0.12, kk - 0.12) + (mdl.rotation.x || 0);
+          const shin = _ik.th + ln + Math.max(0.12, kk - 0.12 * (1 - sstep(0.7, 1.3, _ik.k))) + (mdl.rotation.x || 0);
           const lo = shin + dorsi + 0.012, hi = shin + plant - 0.012;
           const want = lo > hi ? (lo + hi) / 2 : clamp(psi, lo, hi);
           if (Math.abs(want - psi) < 1e-4) break;
@@ -1448,9 +1448,10 @@
            through the whole swing, with the shin laid back sixty degrees behind
            the knee: an ankle folded up to eighty-five, and the leg came out
            through the back of the shoe. It goes with the shin (an ankle pulls the
-           toes up ~28 degrees and no further), as far as the toes clear the floor. */
+           toes up ~28 degrees and no further, in a boot ~19), as far as the toes clear the floor. */
         const shin = th + kn + (mdl.rotation.x || 0), free = (F.ay - lerp(F.y, F.ty, F.u)) / g.s - g.ha - 0.015;
-        const hang = Math.min(shin - 0.49, Math.asin(clamp(free / g.tf, -1, 1)));
+        const give = clamp(0.20 - ((foot.userData.flex || [-0.35, 0.7])[0]), 0.30, 0.49);      // (a boot's shaft gives less than a sandal)
+        const hang = Math.min(shin - give, Math.asin(clamp(free / g.tf, -1, 1)));
         if (hang > pitch) pitch = more(hang, pitch, 0.12);
       }
       if (foot && W0 >= 0.98 && THREE()) footOrient(foot, yaw, leg, low, F.sw ? F.yaw : F.cyaw, pitch);

@@ -287,7 +287,8 @@
      down on them (entities/gait.js post); a body it does not have keeps the old way. */
   function kneesGive(a, r, low, dl, dr) {
     const ch = a.char;
-    if (ch && ch._gFootW > 0.98) { ch._gDip = Math.max(ch._gDip || 0, dl, dr); return; }
+    const w = ch ? Math.min(1, ch._gFootW || 0) : 0;
+    if (w > 0) { ch._gDip = Math.max(ch._gDip || 0, dl * w, dr * w); if (w > 0.98) return; dl *= 1 - w; dr *= 1 - w; }
     if (low.ll) { const b0 = low.ll.rotation.x, w = Math.max(0, b0 + dl); r.lowLlOff += w - b0; low.ll.rotation.x = w; }
     if (low.rl) { const b0 = low.rl.rotation.x, w = Math.max(0, b0 + dr); r.lowRlOff += w - b0; low.rl.rotation.x = w; }
   }
