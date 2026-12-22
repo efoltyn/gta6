@@ -121,26 +121,20 @@
     }
     return _sigBase + "||" + normConfigSig(own);
   };
-  /* CONFIG keys that cannot shape terrain but differ by device class or by
-     run. Builders hash the whole of CBZ.CONFIG (cfg: CFG); these made a
-     phone's key differ from a tablet's (light and crowd budgets) and the
-     shipped-bake switch made an A/B its own key. Left out of every hash. */
-  // (tools/ship-bakes.mjs prints the CONFIG keys that still differ between
-  // phone and tablet; each one is a second shipped file instead of one)
-  const NOT_TERRAIN = { SHIPPED_BAKES: 1, SHIPPED_BAKES_WAIT_MS: 1, LIGHT_BUDGET_POINT: 1, LIGHT_BUDGET_SPOT: 1,
-    PHONE_PED_BUDGET: 1, PED_SIM_BUDGET_MS: 1, PHONE_PERSON_RECORD: 1, PHONE_POP_POOL: 1,
-    STATIC_MATRIX_FREEZE: 1, MATRIX_SKIP_HIDDEN: 1,
-    // the phone memory policy's runtime switches (core/sight.js `build` and the releases)
-    PHONE_BUILD_REACH: 1, PHONE_AIRFRAME_RELEASE: 1, PHONE_HULL_WEAK: 1, PHONE_CAR_TEMPLATE_IDLE: 1,
-    PHONE_SEA_LAZY_BODY: 1, PHONE_ARENA_POOL_RECORDS: 1, BUILD_SCRATCH_DROP: 1,
-    // where the air ends for a flying eye (core/sight.js `horizon`): fog only, flipped live for A/Bs
-    AIR_HORIZON: 1 };
+  /* WHICH SETTINGS CAN SHAPE GROUND. Builders hash the whole of CBZ.CONFIG (cfg: CFG),
+     so any new switch anywhere (a card's rule, a soldier's pace) was a new key, and
+     every shipped record missed: on the build of 2026-12-22 a first visit made the
+     plate, the woods and the backdrop itself, 1.2 s of its start, five on a phone,
+     with the finished files already downloaded. Only the families the terrain
+     scripts (TERRAIN_FILES) read are in the key; tools/ship-bakes.mjs --check names
+     a switch those scripts read that is in none of them. */
+  const GROUND_CFG = /^(AERIAL|ALPINE|BIOME|CITY_(CONTINENT|RIVER|GROUND|BEACH|LAYOUT|PLAN|HIGHWAY)|CONTINENT|DESERT|FOREST|GFX_SURFACE|HIGHWAY|MAP|MOUNT|RIVER|ROCK|SCENERY|SEA|SETTLEMENTS?|SNOW|SOLID|SURV_SHARED|TERRAIN|TREES?|WATER|WEATHER_GROUND|WILD|WORLD)(_|$)/;
   // a compact, order-sensitive fingerprint of plain data (regions, bodies)
   CBZ.bakeHash = function (v) {
     let h = 2166136261 >>> 0;
     const str = typeof v === "string" ? v : JSON.stringify(v, function (k, x) {
       if (k && k.charCodeAt(0) === 95) return undefined;          // _caches are not inputs
-      if (this === CBZ.CONFIG && NOT_TERRAIN[k]) return undefined;
+      if (k && this === CBZ.CONFIG && !GROUND_CFG.test(k)) return undefined;
       if (x && (x.isObject3D || x.isMaterial || x.isBufferGeometry)) return undefined;
       return typeof x === "number" ? Math.round(x * 1000) / 1000 : x;
     }) || "";

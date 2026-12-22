@@ -124,6 +124,10 @@ function check() {
       for (const x of a) if (!b.includes(x)) console.log("    shipped: " + x);
     }
   }
+  // a switch the terrain scripts read and the key does not know (bakecache.js GROUND_CFG): left out on purpose if it is in NOT_GROUND
+  const cache = readFileSync(path.join(ROOT, "src/core/bakecache.js"), "utf8"), rx = (n) => new Function("return " + cache.match(new RegExp("const " + n + " = (/.*/);"))[1])();
+  const NOT_GROUND = /^(MARINE_FLOOD_NAV|MARINE_STEER_V2|VEH_COLLIDE_FIX|ANIMALS_ALL_CONTROLLABLE|SNOWFALL_POINTS|TEX_FREE)$/, files = rx("TERRAIN_FILES"), known = rx("GROUND_CFG"), html = readFileSync(path.join(ROOT, "index.html"), "utf8").replace(/<!--[\s\S]*?-->/g, "");
+  for (const t of html.matchAll(/<script\b[^>]*\bsrc="([^"?]+)/g)) if (files.test(t[1]) && !/config\.js/.test(t[1])) for (const k of new Set([...readFileSync(path.join(ROOT, t[1]), "utf8").matchAll(/(?:CFG[A-Z]?|CONFIG)\.([A-Z][A-Z0-9_]+)/g)].map((q) => q[1]))) if (!known.test(k) && !NOT_GROUND.test(k)) { stale++; console.log("SWITCH  " + t[1] + " reads CONFIG." + k + ", which is not in the key (src/core/bakecache.js GROUND_CFG)"); }
   if (stale) console.log("re-run: node tools/ship-bakes.mjs");
   return stale ? 1 : 0;
 }
