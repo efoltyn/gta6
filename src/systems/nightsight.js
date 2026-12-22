@@ -91,6 +91,9 @@
       if (h > 4.2 || h < -1) return;
       r = 6.5; v = 0.42; lamp = 0.12;
     } else return;
+    put(x, y, z, r, v, lamp);
+  }
+  function put(x, y, z, r, v, lamp) {
     grow(L.n + 1);
     const i = L.n++;
     L.x[i] = x; L.y[i] = y; L.z[i] = z; L.r[i] = r; L.v[i] = v;
@@ -104,13 +107,16 @@
     const LL = CBZ.lodLights;
     if (!LL || !LL.each || LL.version === L.ver) return;
     const now = CBZ.now || 0;
-    // a shot-out lamp shows at once; a town streaming in files dozens of
-    // groups over a few seconds and is read once a second
+    // a town streaming in files dozens of groups over a few seconds: read once
+    // a second (a shot-out lamp is dark within that second)
     if (now - L.at < 1000 && now >= L.at && L.n) return;
     L.at = now; L.ver = LL.version; L.n = 0;
     L.heads.clear(); L.glow.clear();
     LL.each(addLamp);
+    for (let i = 0; i < fronts.length; i++) { const F = fronts[i]; put(F.x, F.y, F.z, F.r, F.v, 0.2); }
   }
+  // the lit shop fronts (city/shopglow.js): the wash each throws on its pavement
+  let fronts = [];
   // the lamps strike with the dusk (core/daynight.js nightAmount, the same ramp props.js lights them on)
   function burning() { return clamp01(((CBZ.nightAmount || 0) - 0.08) / 0.4); }
 
@@ -360,6 +366,7 @@
     beams: beams,
     beam: function (rec) { if (rec && beams.indexOf(rec) < 0) beams.push(rec); return rec; },
     drop: function (rec) { const i = beams.indexOf(rec); if (i >= 0) { beams[i] = beams[beams.length - 1]; beams.pop(); } },
+    shopfronts: function (list) { fronts = list || []; L.ver = -1; L.at = -1e9; },
     inBeam: inBeam,
     inHeadlights: inHeadlights,
     lampLevel: lampLevel,

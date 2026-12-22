@@ -4100,6 +4100,7 @@
   "src/city/security.js",
   "src/city/vips.js",
   "src/city/nighttorches.js",
+  "src/city/shopglow.js",
   "src/city/police.js",
   "src/city/aircraft.js",
   "src/city/traffic.js",
