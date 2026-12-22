@@ -1550,13 +1550,29 @@
       if (prop.userData._pumpDz) out.z += prop.userData._pumpDz;
       return prop.localToWorld(out);
     }
+    /* The first man to draw a kind of gun paid for its model, its measures and the grasp
+       that closes on it. All three are kept for everybody after him, so a body nobody sees
+       takes each of the town's guns in hand behind the loading card (CBZ.beforePlay). */
+    let dummy = null;
+    function prepare(id) {
+      if (!dummy) { const ch = CBZ.makeCharacter && CBZ.makeCharacter({ build: "m", torso: 0x2c3440, collar: 0x2c3440, arms: 0x2c3440, legs: 0x23272e, shoes: 0x2b2b2b, skin: 0xcf9a72, hair: 0x2a2018 }); if (!ch || !ch.sockets) return false; dummy = { char: ch, group: ch.group }; }
+      const at = socketOf(dummy), prop = at && buildActorWeapon(id); if (!prop) return false;
+      at.add(prop); solves = 0;
+      let ok = false; try { ok = ready(dummy.char, prop, true); } finally { solves = 0; at.remove(prop); }
+      return ok;
+    }
     return {
+      prepare, prepared: function () { dummy = null; },
       fire, ready, pitchNpc, lowReady, carry, isLong, gunInBody, readyDecay, support, supportLand, supportOrient, supportPoint, specOf, stockZ, last,
       BEND_MAX, TILT, ROLL, BLADE, BLADE_NECK,
       math: { solveFrame, clampBend, sized, gripCentreOf, fireCentre, supCentre },
     };
   })();
   CBZ.gunHold = GH;
+  if (CBZ.beforePlay) {
+    ["sidearm", "smg", "carbine", "ak47", "shotgun"].forEach(function (id) { CBZ.beforePlay(function () { GH.prepare(id); }); });
+    CBZ.beforePlay(GH.prepared);                              // (the body goes, what it learned stays)
+  }
 
   const NAME_TO_ID = {
     Pistol: "sidearm",
