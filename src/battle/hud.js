@@ -116,6 +116,8 @@ function setLockBar() {
   }
   lockBarOn = on;
   bar.classList.toggle("on", on);
+  // (made while the controls are already put away, it is put away too: nothing would come back for it)
+  if (el("ctl").classList.contains("idle")) bar.classList.add("idle");
   const f = bar.querySelector('[data-k="fp"]');
   if (f) f.classList.toggle("lit", cam.mode === "fp");
 }

@@ -145,6 +145,9 @@ function onItsFeet(m, dmg, imp) {
 // the rifle leaves his hands and lands like hardware, not like a prop: he is dead, or down and holding a wound
 function dropRifle(m, imp) {
   const prop = m._weaponProp;
+  /* (the man the lens is in: it goes out of his hands and out of the picture.
+     Let go a hand from his eye it hung there, a rifle as wide as the frame) */
+  if (prop && m._carry) { if (prop.parent) prop.parent.remove(prop); m._weaponProp = null; m._weaponPropId = null; return; }
   if (!prop || !CBZ.weaponPhysics || !CBZ.weaponPhysics.drop) return;
   try {
     CBZ.scene.attach(prop);

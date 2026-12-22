@@ -81,6 +81,18 @@ function rideMates(r, C) {
   }
   return n;
 }
+/* A WALL IN HIS FACE. In a street fight a man may be shooting through a shop
+   window at somebody in the back of the shop; the round goes through and the
+   viewer sees a window. How much of his front is house inside fourteen metres
+   (0..3): looked for above head height, so the car he is behind is not one. */
+function rideWalled(r, C) {
+  const B = CBZ.micro && CBZ.micro.segmentBlocked;
+  if (!B || (typeof MAP !== "undefined" && MAP && MAP.terrainTrue)) return 0;
+  const t = C.tgt[r], a = t >= 0 ? Math.atan2(C.x[t] - C.x[r], C.z[t] - C.z[r]) : C.heading[r], y = HOST.groundAt(C.x[r], C.z[r]) + 3.6;
+  let n = 0;
+  for (let k = -1; k <= 1; k++) if (B(C.x[r], y, C.z[r], C.x[r] + Math.sin(a + k * 0.38) * 14, y, C.z[r] + Math.cos(a + k * 0.38) * 14)) n++;
+  return n;
+}
 function rideSees(r, C) {
   const I = MASS.I, ex = C.x[r], ez = C.z[r], ey = HOST.groundAt(ex, ez) + (C.post[r] === 2 ? 0.36 : C.post[r] === 1 ? 1.1 : 1.62);
   let n = 0, tried = 0;
@@ -131,8 +143,8 @@ function ridePick(team, from, not) {
     }
     // the likeliest dozen, and what each of them has in front of him
     _rpB.sort(function (a, b) { return a[0] - b[0]; });
-    for (let k = 0; k < _rpB.length && k < 16; k++) {
-      const v = rideSees(_rpB[k][1], C), s = _rpB[k][0] - (v ? 55 + 8 * v : 0) - 13 * rideMates(_rpB[k][1], C);
+    for (let k = 0; k < _rpB.length && k < 24; k++) {
+      const v = rideSees(_rpB[k][1], C), s = _rpB[k][0] - (v ? 70 + 12 * v : 0) - 8 * rideMates(_rpB[k][1], C) + 32 * rideWalled(_rpB[k][1], C);
       if (s < bs) { bs = s; br = _rpB[k][1]; }
     }
     if (br >= 0) best = { row: br };
@@ -387,7 +399,7 @@ function rideAlive(dt) {
    fpRoll and wFov (camera.js frameFp calls it for every man in first person,
    ridden or not). */
 const RIDE_H = { stand: 1.62, crouch: 1.1, rush: 1.45, prone: 0.36 };
-const _rv = { a: null };
+const _rv = { a: null, b: null };
 function rideEyes(m, dt) {
   const R = RIDE, C = STORE && m.row != null && m.row >= 0 && MASS.on ? STORE.cols : null, r = m.row, ch = m.char;
   if (R.m !== m && !R.on) { R.m = m; R.fresh = true; R.exert = 0; R.hurt = 0; R.lookT = 0; R.ads = 0; }
@@ -444,7 +456,17 @@ function rideEyes(m, dt) {
   let wy = m.yaw, wp = 0, quick = 5;
   const at = function (x, y, z) { const dx = x - R.x, dz = z - R.z, d = Math.hypot(dx, dz); if (d > 0.6) { wy = Math.atan2(dx, dz); wp = Math.atan2(y - R.y, d); } return d; };
   if (R.lookIn > 0) R.lookIn -= dt;
-  if (m.dead) { wy = R.yaw; wp = R.pitch * 0.9; quick = 2; }
+  // (down, he looks out past the top of his head, the way his body points: looking along the way he had been
+  //  facing put the lens through his own back, a frame of webbing and nothing else)
+  let lie = null;
+  if ((m.dead || m.downed) && head && ch.parts && ch.parts.ll) {
+    if (!_rv.b) _rv.b = V();
+    ch.parts.ll.getWorldPosition(_rv.b);
+    const bx = ex - _rv.b.x, bz = ez - _rv.b.z;
+    if (Math.hypot(bx, bz) > 0.3) lie = Math.atan2(bx, bz);
+  }
+  if (lie != null) { wy = lie + (m.dead ? 0 : 0.3 * Math.sin(simT * 0.7)); wp = 0.06; quick = 7; }
+  else if (m.dead) { wy = R.yaw; wp = R.pitch * 0.9; quick = 2; }
   else if (R.lookT > 0 && !(R.lookIn > 0)) { R.lookT -= dt; at(R.look.x, R.look.y, R.look.z); quick = 6; }
   else if (m.reloadT > 0 && !m.downed && run < 1) {
     // down at the magazine, and up again before it is home

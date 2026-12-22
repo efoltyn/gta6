@@ -147,7 +147,8 @@ function proneGun(m, dt) {
   if (!prop || !prop.visible || !P || !P.la || !P.ra || !P.ra.parent || m.ragdoll) return;
   if (!PG.b) { PG.b = new THREE.Vector3(); PG.w = new THREE.Vector3(); PG.p = new THREE.Vector3(); PG.q = new THREE.Quaternion(); PG.r = new THREE.Quaternion(); PG.x = new THREE.Vector3(1, 0, 0); }
   // (not on anybody and not busy with the gun or his elbows: he lies behind it all the same)
-  const busy = m.reloadT > 0 || (m.speed || 0) > 0.3;
+  // (the man the lens is in keeps the aimed hold: changed in front of his face, the gun was a third of the frame)
+  const busy = !m._carry && (m.reloadT > 0 || (m.speed || 0) > 0.3);
   if (!(m.tgt && m.sees) && !busy && CBZ.gunHold && CBZ.gunHold.ready) { try { CBZ.gunHold.ready(ch, prop, true); } catch (e) {} }
   m.group.updateMatrixWorld(true);
   PG.b.set(0, 0, -1).applyQuaternion(prop.getWorldQuaternion(PG.q));          // the bore

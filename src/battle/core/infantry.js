@@ -1713,7 +1713,9 @@
       const lead = sq < 0 || SQ.lead[sq] === r || SQ.lead[sq] < 0;
       // (a squad travelling, far from any enemy, route-marches; near him it walks)
       const travel = sq >= 0 && SQ.task[sq] === TASK.advance;
-      G.mv[r] = d < 1 ? MOVE.hold : (!lead && d > 12) ? MOVE.run : travel ? MOVE.march : MOVE.walk;
+      // (a mass that can hear the guns ahead of it breaks into a run for the last hundred metres and more)
+      const goes = travel && I.simT > 1 && Math.hypot(o.x - G.x[r], o.z - G.z[r]) < 160 && (I.led.firstShot[0] >= 0 || I.led.firstShot[1] >= 0) && massOf(sq, D_(r));
+      G.mv[r] = d < 1 ? MOVE.hold : goes || (!lead && d > 12) ? MOVE.run : travel ? MOVE.march : MOVE.walk;
       if (d > 0.5) G.face[r] = Math.atan2(gx - G.x[r], gz - G.z[r]);
     }
 
@@ -2954,6 +2956,8 @@
       }
       SQ.task[sq] = TASK.gone;
     }
+    // militia, a crowd of them, three to one or better (what that changes: squadTick)
+    function massOf(sq, D) { const s = SQ.side[sq]; return D.press < 0.4 && liveN[s] >= 60 && liveN[s] >= 3 * Math.max(1, liveN[s ? 0 : 1]); }
     function squadTick(sq) {
       if (SQ.anc[sq]) return;                     // (a file of the line of battle: its block decides)
       const base = sq * 10;
@@ -3067,8 +3071,7 @@
            all of them, and it is the mass of it that frightens. A thousand of
            them used to cross the last hundred metres with half their number
            kneeling at any moment.) */
-        const sdM = SQ.side[sq], mass = D.press < 0.4 && liveN[sdM] >= 3 * Math.max(1, liveN[sdM ? 0 : 1]) && liveN[sdM] >= 60;
-        if (o.kind === "advance" && dEn < 300 && nFight >= 4 && !mass) {
+        if (o.kind === "advance" && dEn < 300 && nFight >= 4 && !massOf(sq, D)) {
           if (task0 !== TASK.overwatch) { SQ.task[sq] = TASK.overwatch; SQ.bound[sq] = 1; SQ.boundT[sq] = I.simT; }
           else if (I.simT - SQ.boundT[sq] > (SQ.bound[sq] === 1 ? 20 : 14)) { SQ.bound[sq] = SQ.bound[sq] === 1 ? 2 : 1; SQ.boundT[sq] = I.simT; }
           return;
@@ -3097,7 +3100,7 @@
         if (I.simT - SQ.boundT[sq] > 8) { SQ.bound[sq] = SQ.bound[sq] === 1 ? 2 : 1; SQ.boundT[sq] = I.simT; }
         return;
       }
-      if (nt && nFight >= 3 && I.simT - SQ.fireT[sq] > 25 && I.simT - SQ.contact[sq] > 25 && dTh > 40) {
+      if (nt && nFight >= 3 && !massOf(sq, D) && I.simT - SQ.fireT[sq] > 25 && I.simT - SQ.contact[sq] > 25 && dTh > 40) {
         const ax = cx - SQ.thx[sq], az = cz - SQ.thz[sq], al = Math.hypot(ax, az) || 1;
         // the side: the one the squad already stands toward, off its own army's
         // middle, across the line to the threat (the outer squads go round the outside)
@@ -3125,13 +3128,14 @@
         SQ.task[sq] = TASK.base; SQ.bound[sq] = 0;
         if (SQ.contact[sq] <= 0) SQ.contact[sq] = I.simT;
         const baseOn = firing >= Math.max(1, Math.ceil(nFight / 4));
-        const wait = (7 + 9 * (1 - D.press) + 14 * (1 - win) + 9 * trait(sq + 0x50000, (SQ.boundT[sq] * 3) | 0) + (losses > 0.3 ? 30 : 0)) * (dTh < 45 && win > 0.4 ? 0.5 : 1);
+        // (a mass does not wait to be winning: it has the numbers, and it keeps coming until the fire stops it)
+        const wait = massOf(sq, D) ? 1.5 + 3 * trait(sq + 0x50000, 5) : (7 + 9 * (1 - D.press) + 14 * (1 - win) + 9 * trait(sq + 0x50000, (SQ.boundT[sq] * 3) | 0) + (losses > 0.3 ? 30 : 0)) * (dTh < 45 && win > 0.4 ? 0.5 : 1);
         const gone = I.simT - Math.max(SQ.contact[sq], SQ.boundT[sq]);
         if (gone > wait && (baseOn || gone > wait * 2)) { SQ.task[sq] = dTh < 45 ? TASK.assault : TASK.bound; SQ.bound[sq] = 1; SQ.boundT[sq] = I.simT; }
         return;
       }
       // no fire covering the move: the move stops, the squad gets its base of fire going again
-      if (firing < Math.max(1, Math.ceil(nFight / 5)) && dTh > 45 && I.simT - SQ.boundT[sq] > 3) { SQ.task[sq] = TASK.base; SQ.bound[sq] = 0; SQ.boundT[sq] = I.simT - 5; return; }
+      if (!massOf(sq, D) && firing < Math.max(1, Math.ceil(nFight / 5)) && dTh > 45 && I.simT - SQ.boundT[sq] > 3) { SQ.task[sq] = TASK.base; SQ.bound[sq] = 0; SQ.boundT[sq] = I.simT - 5; return; }
       if (I.simT - SQ.boundT[sq] > 8 + 3 * (1 - D.press)) {
         SQ.boundT[sq] = I.simT;
         if (SQ.bound[sq] !== 1) { SQ.task[sq] = TASK.base; SQ.bound[sq] = 0; return; }

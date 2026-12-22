@@ -85,16 +85,17 @@ function streetSpawner(roads, cx, cz, side, gap) {
     return r.vertical && (r.x - cx) * side > 24;
   }).sort(function (a, b) { return Math.abs(a.x - want) - Math.abs(b.x - want); }).slice(0, 3);
   if (!lanes.length) return null;
-  /* A SQUAD FORMS UP TOGETHER, between two crossings: ten men in two files
-     along one block, so there are houses between them and the other side and
-     mates within a few steps. (Each man used to go to the next street and the
+  /* A SQUAD FORMS UP TOGETHER, round the corner from a street that runs between
+     the two sides: ten men in two files, the first of them a few steps back from
+     the crossing, so there are houses between them and the other side, mates
+     within a few strides, and when they step out they are looking down a street. (Each man used to go to the next street and the
      next 38 m along it: a squad was spread over three streets and four hundred
      metres, and stood on the crossings, in each other's sights down the cross
      streets, from the first second.) The nearest street fills first, from the
      middle out; then the one behind it. */
   const zs = (roads || []).filter(function (r) { return !r.vertical; }).map(function (r) { return r.z; }).sort(function (a, b) { return a - b; });
-  const mids = [];
-  for (let k = 1; k < zs.length; k++) if (zs[k] - zs[k - 1] > 30) mids.push((zs[k] + zs[k - 1]) / 2);
+  // (the far side is the near side turned about the centre: each stands on its own side of the crossing)
+  const mids = zs.map(function (z) { return z + side * 21; });
   if (!mids.length) for (let k = -5; k <= 5; k++) mids.push(cz + k * 36);
   mids.sort(function (a, b) { return Math.abs(a - cz) - Math.abs(b - cz) || (a - b) * side; });
   return function (i) {
