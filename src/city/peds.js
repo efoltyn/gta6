@@ -4166,6 +4166,9 @@
     // grounded Y. The knockdown fallback below guarantees a downed state even on the
     // off-chance a fling can't resolve (e.g. body already at floor), so we never
     // depend on the airborne path alone.
+    // the solver has him already (thrown, and dead of the landing, or shot on the
+    // way down): he dies in that fall, he is not given a second one
+    if (!ragged && ped._ragSlot != null && !(ped._bf && ped._bf.on)) { ragged = true; if (CBZ.body && CBZ.body.phys) CBZ.body.phys(ped).down = 9999; }
     if (CBZ.body && !ragged && !seatedCorpse) {
       /* A MAN WHO IS SHOT FALLS; HE IS NOT LAUNCHED. Every cheap-path death
          used to be an airborne fling (callers pass fling 3-5 for a bullet or a

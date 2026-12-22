@@ -3783,15 +3783,20 @@
   }
   CBZ.cityFallLand = cityFallLand;
 
-  // Cheap NPC fall damage: a ped that lands hard from height splats too. We only
-  // reach here if the existing ped physics already handed us a clean impact speed
-  // (peds.js calls this), so it's just the damage routing — no extra per-frame work.
+  // THEIRS: trauma.js slam brings it here from both places a thrown body lands
+  // (ragdoll.js, grapple.js). Nobody called it: a man thrown off an eleven-metre
+  // roof sat up and walked. Ten metres kill; from less he keeps a bad leg.
   CBZ.cityPedFallImpact = function (ped, impactSpeed) {
     if (CBZ.game.mode !== "city" || !ped || ped.dead) return;
     if (impactSpeed <= FALL_SAFE + 3) return;    // peds shrug off small drops
     const excess = impactSpeed - FALL_SAFE;
-    if (impactSpeed > 22 && CBZ.cityKillPed) { CBZ.cityKillPed(ped, { fromX: ped.pos.x, fromZ: ped.pos.z, byPlayer: false }, "fell"); return; }
-    if (ped.hp != null) { ped.hp -= FALL_K * excess * excess; if (ped.hp <= 0 && CBZ.cityKillPed) CBZ.cityKillPed(ped, { fromX: ped.pos.x, fromZ: ped.pos.z, byPlayer: false }, "fell"); }
+    if (ped.hp != null) ped.hp -= FALL_K * excess * excess;
+    if ((impactSpeed > 20 || ped.hp <= 0) && CBZ.cityKillPed) {
+      CBZ.cityKillPed(ped, { fromX: ped.pos.x, fromZ: ped.pos.z, byPlayer: ped._pHitT != null && CBZ.now - ped._pHitT < 6000 }, "fell");
+      return;
+    }
+    const ch = ped.char, sev = Math.min(0.95, 0.35 + excess * 0.07);
+    if (ch && !(ch.legHurt && ch.legHurt.sev >= sev)) ch.legHurt = { side: ped.pos.x * 7.3 % 2 < 1 ? 1 : -1, sev: sev, t: 90 };
   };
 
   // ============================================================
