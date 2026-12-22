@@ -464,6 +464,8 @@
     // pool's Humvee as issue (island_civic.js tags it `issuedTo`); anybody
     // else is stealing it, like any machine
     if (rec.issuedTo && rec.issuedTo()) return true;
+    // one you bought and paid for is yours to take (it was four stars and "owner not aboard" every time)
+    if (rec.owned && !rec.hot) return true;
     // THEFT + HEAT (mirror storage.js stealBaseJet): grand theft of military
     // hardware is instant, loud, and pins a hard manhunt. Ground = 3★, air = 4★.
     if (CBZ.cityCrime) { try { CBZ.cityCrime(120, { type: rec.civilian ? "aircraft-hijacking" : "grand-theft-military", x: rec.pos.x, z: rec.pos.z, instant: true }); } catch (e) {} }
