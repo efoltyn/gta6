@@ -23,6 +23,13 @@ function cross(ax, az, bx, bz, w) {
   const a = d(ax, az, bx, bz, w[0], w[1]), b = d(ax, az, bx, bz, w[2], w[3]), c = d(w[0], w[1], w[2], w[3], ax, az), e = d(w[0], w[1], w[2], w[3], bx, bz);
   return a * b < 0 && c * e < 0;
 }
+// the one question before a trigger, out of the real city/peds.js (as tools/lane-check.mjs reads it)
+function laneOf(CBZ) {
+  const src = readFileSync(path.join(ROOT, "src/city/peds.js"), "utf8"), fn = (n) => { const a = src.indexOf("\n  function " + n + "("); if (a < 0) throw new Error("peds.js has no " + n); return src.slice(a, src.indexOf("\n  }\n", a) + 5); };
+  const sb = vm.createContext({ CBZ, Math, rng: () => 0.5 }); vm.runInContext([fn("stateMan"), fn("sameSide"), fn("mateInLane"), fn("crossfire"), "this.f = mateInLane; this.x = crossfire;"].join("\n"), sb);
+  // (every round here that CAN find somebody does: rng 0)
+  return { lane: sb.f, stray: (a, t) => { let got = null; sb.rng = () => 0; sb.hurtActor = (_, p) => { got = got || p; }; sb.x(a, t, true); return got; } };
+}
 export function world(o) {
   o = o || {};
   const walls = o.walls || [];
@@ -84,7 +91,7 @@ export function world(o) {
   if (CBZ.brain && CBZ.brain.perception) CBZ.brain.perception.setOcclusion((ax, ay, az, bx, by, bz) => hit(ax, az, bx, bz), "city"), CBZ.brain.perception.setOcclusion((ax, ay, az, bx, by, bz) => hit(ax, az, bx, bz));
   CBZ.presidency = late;
   if (CBZ.brain && CBZ.brain.perception) CBZ.brain.perception.setLight(() => W.light);
-  const DT = 1 / 30;
+  const DT = 1 / 30, LANE = o.lane === false ? null : laneOf(CBZ);
   W.guns = o.guns !== false;                     // (false: they never fire, so a chase can be watched)
   W.step = (n) => { for (let i = 0; i < (n || 1); i++) {
     W.clock += DT;
@@ -100,11 +107,16 @@ export function world(o) {
         if (!clear || hyp(p, t) > 14) legs(p, t.pos.x, t.pos.z, 4.6, DT, 1);
         p._aim = clear && hyp(p, t) < 25 ? (p._aim || 0) + DT : 0;
         if (p.attackCD > 0) p.attackCD -= DT;
-        // (count: nobody dies, every round is written down; crossfire: peds.js, a
-        // round finds whoever stands within 1.6 m of its way. Here all of them do)
+        /* NOT THROUGH HIS OWN PEOPLE (city/peds.js cityInLane: its real lines, read out
+           of the file below): he does not fire, and steps off the line */
+        if (W.guns && LANE && p._aim > 0.3) {
+          const d = hyp(p, t), side = LANE.lane(p, t, d);
+          if (side) { p.attackCD = 0.2; const nx = (t.pos.x - p.pos.x) / (d || 1), nz = (t.pos.z - p.pos.z) / (d || 1), s = -side * 2 * DT, x = p.pos.x + nz * s, z = p.pos.z - nx * s; if (!hit(p.pos.x, p.pos.z, x, z)) { p.pos.x = x; p.pos.z = z; } }
+        }
+        // (count: nobody dies, every round is written down; crossfire: the real one of
+        // peds.js, and every round that can find somebody does)
         if (W.guns && !(p.attackCD > 0) && p._aim > (o.count ? 0.5 : 1.2)) {
-          const len = hyp(p, t) || 1, dx = (t.pos.x - p.pos.x) / len, dz = (t.pos.z - p.pos.z) / len;
-          const got = o.crossfire ? peds.find((q) => { if (q === p || q === t || q.dead) return false; const rx = q.pos.x - p.pos.x, rz = q.pos.z - p.pos.z, al = rx * dx + rz * dz; return al > 1.5 && al < len + 3 && Math.abs(rx * dz - rz * dx) <= 1.6; }) : null;
+          const got = o.crossfire && LANE ? LANE.stray(p, t) : null;
           if (o.count) { p._aim = 0; (W.rounds = W.rounds || []).push({ t: W.clock, by: p.name, at: t.name, hands: !!t.surrender, stray: got ? got.name : null }); }
           else CBZ.cityKillPed(got || t);
         }
