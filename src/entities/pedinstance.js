@@ -1724,7 +1724,9 @@
       // settled, hold its uploaded GPU instance matrices at 0.00 ms CPU cost
       // (re-verifying once every 32 frames or if moved/disturbed). Allows 100+
       // persistent corpses in a shootout room with zero per-frame CPU overhead.
-      if (a.dead && (a.deadT || 0) > 4.5 && !a._ragActive && !a._beingCarried && !a._dragged &&
+      // (or as soon as whoever laid him down says he is at rest: bodyfall.js, city/ragdoll.js)
+      const atRest = a.dead && !a._ragActive && ((a.deadT || 0) > 4.5 || (a._bf && a._bf.on && a._bf.asleep) || a._ragSlot != null);
+      if (atRest && !a._beingCarried && !a._dragged &&
           !r.parked && !isFresh && !r.selfDrawn && !a._npcAttached) {
         const gx = g.position.x, gy = g.position.y, gz = g.position.z, gry = g.rotation.y;
         if (r._czX === gx && r._czY === gy && r._czZ === gz && r._czR === gry && r._tierN === (a.char ? a.char._tierN | 0 : 0) && ((stamp + g.id) & 31) !== 0) {
