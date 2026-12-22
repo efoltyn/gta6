@@ -9001,12 +9001,12 @@
     }
     // ---- THE CROWDS (entities/crowdstore.js): a car into a march or a rally
     // ploughs through rows of the one store, any driver (yours is on you).
-    // Each body it goes through costs it a little speed.
+    // (Each body costs it a fifth of its speed: the store takes that off itself,
+    // and whoever means no harm brakes for them there, whatever he drives.)
     if (vmag > 4 && CBZ.crowds && CBZ.crowds.runOver) {
       let n = 0;
       try { n = CBZ.crowds.runOver(car.pos.x, car.pos.z, 1.8, vmag, { byPlayer: !!car.player && !paxIn(car), car: car }); } catch (e) { n = 0; }
       if (n > 0) {
-        car.v *= Math.max(0.7, Math.pow(0.94, n));
         if (car.player && CBZ.shake) CBZ.shake(0.2 + Math.min(0.5, vmag * 0.02));
         if (!juiced && car.player && CBZ.doHitstop && vmag >= CRASH.pedLethal) { juiced = true; CBZ.doHitstop(Math.min(0.05, 0.034 + vmag * 0.0009)); }
         if (car.player && !paxIn(car) && CBZ.cityCrime) CBZ.cityCrime(vmag >= CRASH.pedLethal ? 60 : 28, { x: car.pos.x, z: car.pos.z, type: "vehicular-assault" });
@@ -11052,6 +11052,15 @@
         // distance they actually are. `brakeAt` is set alongside `brake` above.
         if (useIdm && brake > 0 && brakeAt < 1e8) {
           idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.3, brakeAt - 1.4), c.v, c));
+        }
+      } else if (CBZ.crowds && CBZ.crowds.ahead && CBZ.crowds.willBrake(c)) {
+        // the maniac and the man running from the police cut people up and jump
+        // the lights; into a street full of people neither of them drives
+        const fwx = r.vertical ? 0 : c.dirSign, fwz = r.vertical ? c.dirSign : 0, look = Math.min(30, 7 + c.v * 1.2);
+        const ah = CBZ.crowds.ahead(c.pos.x, c.pos.z, fwx, fwz, look, 2.0);
+        if (ah < look) {
+          target = ah < 2.5 + c.v * 0.4 ? 0 : Math.min(target, c.v * 0.5);
+          if (useIdm) idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.3, ah - 1.4), c.v, c));
         }
       }
 
