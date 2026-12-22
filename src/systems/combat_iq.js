@@ -53,6 +53,7 @@
      CBZ.combatIQ.cover(a, tx, tz)        -> { x, z } real cover, or null
      CBZ.combatIQ.slot(a, tgt, dt)        -> "fire" | "flank" | "cover" | "hold"
      CBZ.combatIQ.posture(a, tgt, dt)     -> steers actor.target; returns the slot
+                                             (a._holdAt = {x, z}: he fights from there)
      CBZ.combatIQ.moveGate(a,tgt,d,slot)  -> { halt } stop-to-shoot contract (city)
      CBZ.combatIQ.planted(a) / drives(a)  -> is this body holding a picked position
      CBZ.combatIQ.geom                    -> walk/fire segment tests vs the colliders
@@ -271,7 +272,13 @@
     const cls = weaponClass(a);
     const tier = roleTier(a);
     a._iqW = a.weapon; a._iqPA = a.armed ? 1 : 0; a._iqPT = t + 3000;
-    const key = tier + "|" + cls;
+    // OPEN COUNTRY. The bands below are a street's: a rifle opens at 26 m because
+    // there is a corner at 30. A man who fights where there is none may be given
+    // his own reach (a._reach, metres; a rifle, a machine gun). He opens there, and
+    // his rounds halve every 20 m past the first ten (hitChance): at 60 m one in
+    // twelve finds you, at the end of it one in twenty-five.
+    const far = a._reach > 0 && (cls === "rifle" || cls === "lmg" || cls === "sniper" || cls === "ak") ? a._reach : 0;
+    const key = tier + "|" + cls + (far ? "|" + far : "");
     if (a._iqKey === key && a._iqP) return a._iqP;
     const R = ROLE[tier] || ROLE.civ, W = WEAP[cls] || WEAP.pistol;
     const dps = (TIER_DPS[tier] || TIER_DPS.civ)[cls] || 0;
@@ -303,6 +310,7 @@
       secPerRound: spr,
       dps: Math.min(dps, DPS_CAP),
     };
+    if (far > p.hi) { p.hi = far; p.far = true; }
     a._iqKey = key; a._iqP = p;
     return p;
   }
@@ -312,7 +320,7 @@
   function hitChance(a, p, dist, tgt) {
     const held = a._iqAimT || 0;
     const settleFrac = 0.45 + 0.55 * Math.min(1, p.settle > 0 ? held / p.settle : 1);
-    let h = p.hit10 * settleFrac - p.falloff * Math.max(0, dist - 10);
+    let h = p.far ? p.hit10 * settleFrac * Math.pow(0.5, Math.max(0, dist - 10) / 20) : p.hit10 * settleFrac - p.falloff * Math.max(0, dist - 10);
     // a sprinting target is a harder target — the ONE bit of the old cop math
     // worth keeping, generalised to every shooter instead of only the police.
     if (tgt && (tgt.isPlayer ? (CBZ.player && CBZ.player.sprint) : (tgt.speed || 0) > 3.4)) h *= 0.72;
@@ -1191,6 +1199,21 @@
 
     // LOS + memory (shared primitives — never re-implemented here)
     const AT = CBZ.aiTactics;
+    /* HE FIGHTS FROM HIS PLACE. a._holdAt = { x, z }: his own sandbags, a window,
+       a truck's bed side, whatever somebody gave him to hold. No distance to
+       keep, no flank, no search, no better corner across the yard: he goes there
+       and stays, up to shoot while the turn is his and down while it is not
+       (`_iqDuck`; whoever owns the body folds it). Without this a man on a post
+       was led off it by the band and hauled back by the leash, over and over. */
+    if (a._holdAt) {
+      if (AT) AT.updateLOS(a, tx, tz, dt, { range: Math.max(30, p.hi + 8), giveUpT: 3.5, rng: rng, target: tgt });
+      a.searchT = 0; a.searchGoal = null;
+      const turn = IQ.slot(a, tgt, dt);
+      if (turn === "fire") _tokens++;
+      driveToPos(a, a._holdAt.x, a._holdAt.z, tgt, turn === "fire" ? "fire" : "cover");
+      a._iqHold = true; a._iqDuck = a._iqPlant && turn !== "fire";
+      return turn === "fire" ? "fire" : "cover";
+    }
     let sees = true;
     const fireBlockedNow = posOn && fireBlocked(a.pos.x, a.pos.z, tx, tz, fy);
     if (AT) {

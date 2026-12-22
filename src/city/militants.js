@@ -162,6 +162,8 @@
     if (c.place) return c.place;
     c.place = MC.build(c.site, root);
     if (!c.place) return null;
+    // the places behind the bags a man gets to with one bend from anywhere in the yard
+    c.covers = c.place.posts.cover.filter(function (q) { return [[0, 4.5], [-6, 2], [6, 2], [0, -6]].every(function (y) { const a = c.place.w(y[0], y[1]); return clear(c, a.x, a.z, q.x, q.z) || bend(c, a.x, a.z, q.x, q.z); }); });
     if (!c.men.length) {
       const n = phone() ? 8 : CAST.length;
       for (let i = 0; i < n; i++) c.men.push({ i: i, c: c, row: CAST[i], alive: true, ped: null, at: null, hp: 0, busy: 0 });
@@ -184,7 +186,7 @@
       bed: function () { return c.up ? null : /^bed/.test(m.at || "") ? station(c, m.at).bed : null; },
       alive: function () { return m.alive && !c.dead && !m.away; },      // (away: he went after you with a truck, militantroad.js has him)
       after: function (ped) {
-        m.ped = ped; m.hp = ped.hp; m.busy = 0;
+        m.ped = ped; m.hp = ped.hp; m.busy = 0; ped._reach = 85;
         ped._goalCD = 1e9;                                  // (he has no errands: the city's goals, aigoals.js, sent one off to rob a drifter)
         ped.organization = ORG; ped._cellRank = m.row[0] === "head" ? "emir" : "runner"; ped._kite = c.id; ped.ammo = 240;
         if (c.up) { alarm(c, m); return; }
@@ -194,6 +196,18 @@
     });
   }
 
+  /* A FIGHTER, NOT A PASSER-BY. The street's brain takes a shot for what it is to a
+     shopper: duck, then run (brain_city.js: "a civilian has no drill for cover").
+     A man with a `guard` point is spared that, as a gang on its corner is, and the
+     crowd's panic (cityevents.js) breaks nobody whose nerve is above one. Whether
+     THESE run is decided here (think(): broke). x null: he is on his own again. */
+  function hold(ped, x, z) {
+    if (x == null) { ped.guard = null; ped.bravery = null; ped._holdAt = null; if (ped.char) ped.char.crouch = false; return; }
+    ped.guard = { x: x, z: z }; ped._holdAt = { x: x, z: z }; ped.bravery = 1.2; ped._braverySrc = ped.aggr; ped.panic = 0; ped._cbResp = null; ped._cbAfter = null; ped._cbUntil = 0;
+    if (ped.state === "flee") ped.state = "walk"; ped.fear = 0;
+  }
+  function hurry(ped, secs) { ped._vHurryMul = 1.9; ped._vHurryT = Math.max(ped._vHurryT || 0, secs || 8); }
+
   // ---- A MAN AND HIS PLACE -----------------------------------------------------------
   function hands(ped, away) { ped._gunHidden = !!away; ped._holstered = !!away; if (CBZ.syncActorWeapon && away) { try { CBZ.syncActorWeapon(ped); } catch (e) {} } }
   // he has got there (or was put there): the seat, the cot, or the way he stands
@@ -201,7 +215,7 @@
     const ped = m.ped, st = station(c, m.at), k = m.at.replace(/\d+$/, "");
     m.going = false;
     if (k === "sit" || k === "bed") {
-      hands(ped, true); ped.asleep = k === "bed";
+      m.tent = k === "bed" ? st.out : null; m.via = null; hands(ped, true); ped.asleep = k === "bed"; hold(ped, st.x, st.z); ped.pause = 1e5;
       if (placed && (ped._propSeat || ped._propBed)) return;                       // (citystaff put him in it)
       if (CBZ.cityPostRelease) CBZ.cityPostRelease(ped, "rests");
       const ok = k === "sit" ? CBZ.propSit && CBZ.propSit(ped, st.seat) : CBZ.propSleep && CBZ.propSleep(ped, st.bed);
@@ -214,6 +228,7 @@
   function post(c, m, st, o) {
     const ped = m.ped, sentry = AWAKE.test(m.at || "");
     if (!CBZ.cityPostStand) return;
+    hold(ped, st.x, st.z);
     CBZ.cityPostStand(ped, Object.assign({
       x: st.x, z: st.z, face: st.face, kind: sentry ? "sentry" : "guard", radius: 0.8, leash: 22, returnT: 6, relaxed: false,
       senses: 1,          // (whom he shoots at is this file's to say, below. Past `threat` a post falls back on a guard's rule, whoever is WANTED: not these men's business)
@@ -227,8 +242,35 @@
       },
     }, o || {}));
   }
+  // can he walk straight from a to b? (a man 0.35 m round, and everything of the camp that stands on the ground)
+  function clear(c, ax, az, bx, bz) {
+    const B = c.place.solids, dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(L / 0.45));
+    for (let i = 0; i < B.length; i++) {
+      const k = B[i], mx = (k.minX + k.maxX) / 2, mz = (k.minZ + k.maxZ) / 2, t0 = Math.max(0, Math.min(1, ((mx - ax) * dx + (mz - az) * dz) / (L * L || 1))), rr = Math.hypot(k.maxX - k.minX, k.maxZ - k.minZ) / 2 + 0.4;
+      if (Math.hypot(ax + dx * t0 - mx, az + dz * t0 - mz) > rr) continue;
+      const co = Math.cos(k.yaw || 0), si = Math.sin(k.yaw || 0), hw = (k.yaw != null ? k.hw : (k.maxX - k.minX) / 2) + 0.35, hd = (k.yaw != null ? k.hd : (k.maxZ - k.minZ) / 2) + 0.35;
+      for (let j = 1; j < n; j++) { const x = ax + dx * j / n - mx, z = az + dz * j / n - mz; if (Math.abs(x * co - z * si) < hw && Math.abs(x * si + z * co) < hd) return false; }
+    }
+    return true;
+  }
+  // where he turns, if he cannot: a point of the open yard both halves are clear
+  // from; failing that, the one he can get to from which a second bend does it
+  function bend(c, ax, az, bx, bz, deep) {
+    let best = null, bd = 1e9; const reach = [];
+    for (let r = 4.5; r < 19; r += 3.5) for (let i = 0; i < 16; i++) { const a = i * PI / 8 + r, x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r, d = Math.hypot(x - ax, z - az) + Math.hypot(bx - x, bz - z); if (d >= bd || !clear(c, ax, az, x, z)) continue; if (clear(c, x, z, bx, bz)) { bd = d; best = { x: x, z: z }; } else if (!deep) reach.push({ x: x, z: z, d: d }); }
+    if (!best && !deep) { reach.sort(function (p, q) { return p.d - q.d; }); for (let i = 0; i < Math.min(14, reach.length); i++) if (bend(c, reach[i].x, reach[i].z, bx, bz, true)) return reach[i]; }
+    return best;
+  }
+  // a tent has one way in: out of a cot he goes by its mouth first, and to it by its mouth
+  function send(c, m, st, o) {
+    if (m.tent) { const t = m.tent; m.tent = null; m.via = t; m.next = [st, o]; post(c, m, { x: t.x, z: t.z, face: st.face }, Object.assign({}, o || {}, { kind: "guard", radius: 0.8 })); return; }
+    const p = m.ped.pos, v = clear(c, p.x, p.z, st.x, st.z) ? null : bend(c, p.x, p.z, st.x, st.z);
+    if (v) { m.via = v; m.next = [st, o]; post(c, m, { x: v.x, z: v.z, face: st.face }, Object.assign({}, o || {}, { kind: "guard", radius: 0.8 })); return; }
+    m.via = null; post(c, m, st, o);
+  }
+  function past(c, m) { const p = m.ped, t = m.via; if (!t || Math.hypot(p.pos.x - t.x, p.pos.z - t.z) > 1.4) return; const n = m.next; m.via = null; if (clear(c, p.pos.x, p.pos.z, n[0].x, n[0].z)) post(c, m, n[0], n[1]); else send(c, m, n[0], n[1]); }
   function getUp(ped) {
-    ped.asleep = false;
+    ped.asleep = false; ped._iqDuck = false; ped.pause = 0;
     if (CBZ.setCharPose && ped.char && ped.char.pose) CBZ.setCharPose(ped.char, "stand");
     if (ped._propBed) { if (CBZ.propWake) CBZ.propWake(ped); return true; }
     if (ped._propSeat) { if (CBZ.propStand) CBZ.propStand(ped); return true; }
@@ -238,9 +280,15 @@
   function shift(c, m) {
     const ped = m.ped, w = want(m);
     if (!ped || ped.dead) return;
-    if (m.at !== w && !m.going) { getUp(ped); m.at = w; m.going = true; m.goT = 0; hands(ped, false); post(c, m, station(c, w), { radius: 0.7 }); return; }
-    if (!m.going) return;
-    const st = station(c, m.at); m.goT += 0.2;
+    const goal = function () { const s = station(c, m.at); return s.out ? { x: s.out.x, z: s.out.z, face: s.face } : s; };
+    if (m.at !== w && !m.going) { getUp(ped); m.at = w; m.going = true; m.goT = 0; hands(ped, false); send(c, m, goal(), { radius: 0.7 }); return; }
+    if (!m.going) {
+      // (a man who came as a number has no body yet when he is given his place: how he stands is asked again once he has)
+      const p = AT[m.at] || AT[m.at.replace(/\d+$/, "")]; if (p && ped.char && ped.char.pose !== p && !ped.rage && CBZ.setCharPose) CBZ.setCharPose(ped.char, p);
+      return;
+    }
+    if (m.via) { m.goT += 0.2; if (m.goT > 30) m.via = null; return; }
+    const st = goal(); m.goT += 0.2;
     const d = Math.hypot(ped.pos.x - st.x, ped.pos.z - st.z);
     if (d < 1.3) { settle(c, m, false); return; }
     // held up on the way: he tries again; put there only when nobody is looking
@@ -256,20 +304,20 @@
   }
   function alarm(c, m) {
     const ped = m.ped; if (!ped || ped.dead) return;
-    getUp(ped); hands(ped, false); m.going = false; m.rest = 0;
+    getUp(ped); hands(ped, false); m.going = false; m.rest = 0; hurry(ped, 9);
     // a driver goes to the gun on his truck (militantroad.js); the others each to the
     // nearest bags nobody has yet; the gate and the lip stay where they are
     const gun = CBZ.militantRoad && CBZ.militantRoad.gunFor(c, m);
-    if (gun) { m.gun = gun; post(c, m, gun, { kind: "guard", radius: 1.0, leash: 30 }); return; }
-    if (AWAKE.test(m.at || "")) { post(c, m, station(c, m.at)); return; }
+    if (gun) { m.gun = gun; send(c, m, gun, { kind: "guard", radius: 1.0, leash: 30 }); return; }
+    if (AWAKE.test(m.at || "")) { send(c, m, station(c, m.at)); return; }
     let best = null, bd = 1e9;
-    c.place.posts.cover.forEach(function (q) {
+    c.covers.forEach(function (q) {
       if (c.men.some(function (o) { return o !== m && o.cover === q && o.alive && o.ped; })) return;
-      let d = Math.hypot(q.x - ped.pos.x, q.z - ped.pos.z);
+      const from = m.tent || ped.pos; let d = Math.hypot(q.x - from.x, q.z - from.z); if (!clear(c, from.x, from.z, q.x, q.z)) d += 9;
       if (c.foe && c.foe.pos) { const fx = c.foe.pos.x - c.x, fz = c.foe.pos.z - c.z, L = Math.hypot(fx, fz) || 1; d -= ((q.x - c.x) * fx + (q.z - c.z) * fz) / L * 0.7; }   // (the side he is on)
       if (d < bd) { bd = d; best = q; }
     });
-    m.cover = best; if (best) post(c, m, best, { kind: "guard", radius: 1.2, leash: 26 });
+    m.cover = best; if (best) send(c, m, best, { kind: "guard", radius: 1.2, leash: 26 });
   }
   function raise(c, foe, why) {
     const fresh = !c.up;
@@ -311,10 +359,14 @@
       if (ped.hp < m.hp - 0.5) { m.hp = ped.hp; raise(c, killerOf(ped), "shot"); }
       else if (ped.hp > m.hp) m.hp = ped.hp;
       if (!c.up && ped.rage && !ped.rage.dead && ped.rage.organization !== ORG) raise(c, ped.rage, "fight");
+      if (ped.char) { const low = c.up && !!ped._iqDuck && !!ped._post && !(m.gun && m.gun.on); if (!!ped.char.crouch !== low && (low || ped._iqLow)) { ped.char.crouch = low; ped._iqLow = low; } }     // behind the bags while it is somebody else's turn
+      if (m.via) past(c, m);
       if (!c.up) shift(c, m);
       else if (m.gun && CBZ.gunMount && !m.gun.on && m.gun.t.mount && Math.hypot(ped.pos.x - m.gun.x, ped.pos.z - m.gun.z) < 1.8) { if (ped._post && CBZ.cityPostRelease) CBZ.cityPostRelease(ped, "gun"); ped.rage = null; m.gun.on = CBZ.gunMount.man(m.gun.t.mount, ped); if (!m.gun.on) { m.gun = null; } }
     }
     if (!live) { if (!c.dead) over(c); return; }
+    // THE LAST OF THEM RUN: the headman is dead and a quarter are left
+    if (c.up && live <= Math.max(2, c.men.length * 0.25) && c.men.some(function (m) { return m.row[0] === "head" && !m.alive; })) { broke(c); return; }
 
     // the eyes: the next man awake looks for you; when they are up, three do
     let saw = null;
@@ -334,6 +386,16 @@
     }
     if ((c.oT = (c.oT || 0) - dt) <= 0) { c.oT = 1; const o = others(c); if (o) { raise(c, o, "raid"); return; } }
     challenge(c, dt, saw, P, you);
+  }
+  function broke(c) {
+    const x = c.foe && c.foe.pos ? c.foe.pos.x : c.seenX || c.x, z = c.foe && c.foe.pos ? c.foe.pos.z : c.seenZ || c.z; let n = 0;
+    c.men.forEach(function (m) {
+      const p = m.ped; if (!m.alive) return; m.alive = false; m.away = true; m.ped = null; n++; if (!p || p.dead) return;
+      if (m.gun && m.gun.on && m.gun.t.mount && m.gun.t.mount.gunner === p) CBZ.gunMount.leave(m.gun.t.mount); m.gun = null;
+      getUp(p); if (p._post && CBZ.cityPostRelease) CBZ.cityPostRelease(p, "ran"); hold(p, null); p.rage = null; p.ammo = 0;
+      if (CBZ.cityFleeFrom) CBZ.cityFleeFrom(p, x, z); if (CBZ.leave && CBZ.leave.go) CBZ.leave.go(p, { tag: "kites", hurry: true });
+    });
+    event("broke", { camp: c.id, n: n }); over(c);
   }
   // who did it, if he lived to know (peds.js struck()). A man dropped by one round
   // out of the dark told nobody: they are all up, and nobody knows whom to shoot
@@ -535,9 +597,9 @@
   if (CBZ.onUpdate) CBZ.onUpdate(41.95, tick);               // (after garrison.js moved the men)
 
   CBZ.militants = {
-    ORG: ORG, NAME: MC.NAME, camps: S.camps, log: S.log, sees: sees, raise: raise, standDown: standDown, roads: roads, signOf: signOf, onRoad: onRoad, roadPath: roadPath, oldTrack: oldTrack,
+    ORG: ORG, NAME: MC.NAME, camps: S.camps, log: S.log, sees: sees, hold: hold, hurry: hurry, raise: raise, standDown: standDown, roads: roads, signOf: signOf, onRoad: onRoad, roadPath: roadPath, oldTrack: oldTrack,
     campAt: function (x, z, r) { return S.camps.find(function (c) { return Math.hypot(c.x - x, c.z - z) < (r || 40); }) || null; },
     on: function (fn) { S.fns.push(fn); },
-    walker: W, _t: { S: S, CAST: CAST, think: think, tick: tick, buildAll: buildAll, station: station, want: want, part: part, duneBetween: duneBetween, along: along, stand: stand },
+    walker: W, _t: { S: S, CAST: CAST, think: think, tick: tick, buildAll: buildAll, station: station, want: want, part: part, duneBetween: duneBetween, along: along, stand: stand, clear: clear, bend: bend },
   };
 })();

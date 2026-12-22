@@ -119,7 +119,7 @@
     const A = arena(); if (!CBZ.cityPostNpc || !A) return null;
     const p = CBZ.cityPostNpc(x, z, { src: "kites:road", parent: A.root, rng: rng, kind: "civilian", archetype: "militant", job: role === "driver" ? "militant driver" : role === "gun" ? "militant gunner" : "militant", gender: "m", aggr: 0.68, armed: true, weapon: role === "driver" ? "Pistol" : "AK-47", controlled: true, hp: 130, wealth: 0.2, allowVisibleSpawn: true });
     if (!p) return null;
-    p.organization = K.ORG; p._cellRank = "runner"; p._kite = g.id; p.ammo = 240; p._role = role; p._hp = p.hp; p._goalCD = 1e9;
+    p.organization = K.ORG; p._cellRank = "runner"; p._kite = g.id; p.ammo = 240; p._role = role; p._hp = p.hp; p._goalCD = 1e9; p._reach = 85;
     return p;
   }
   function whenBuilt(car, fn) { (car._dress = car._dress || []).push(fn); if (car._deferred) (car._afterBuild = car._afterBuild || []).push(fn); else fn(car); }
@@ -141,7 +141,7 @@
     if (!p) return false;
     const car = t.car; p._role = role; if (t.crew.indexOf(p) < 0) t.crew.push(p);
     if (p._post && CBZ.cityPostRelease) CBZ.cityPostRelease(p, "aboard");
-    p.rage = null; p.controlled = true; p.inCar = car;
+    p.rage = null; p.controlled = true; p.inCar = car; p.guard = null; p._holdAt = null;
     if (role === "gun") { if (!(t.mount && CBZ.gunMount.man(t.mount, p))) return false; }
     else {
       let ok = false; try { ok = CBZ.carOccupancySeat && CBZ.carOccupancySeat(car, role, p, { armed: true, spawned: false }); } catch (e) { ok = false; }
@@ -163,6 +163,7 @@
   }
   function stand(g, p, x, z, face, o) {
     if (!CBZ.cityPostStand) return;
+    K.hold(p, x, z);
     CBZ.cityPostStand(p, Object.assign({ x: x, z: z, face: face, kind: "guard", radius: 0.9, leash: 26, senses: 1, returnT: 5, relaxed: false, tag: "kites:road:" + g.id, job: p.job,
       threat: function () { const f = g.foe; return f && !f.dead && f.pos && T0.t - g.seenT < 5 && dist(f.pos, p.pos) < 110 ? f : null; } }, o || {}));
   }
@@ -383,7 +384,7 @@
       const p = q.m.ped || q.p; if (q.in || !p || p.dead) return; q.p = p;
       const car = q.t.car, h = car.heading, x = car.pos.x + (q.role === "gun" ? -Math.sin(h) * 3.3 : Math.cos(h) * 1.8), z = car.pos.z + (q.role === "gun" ? -Math.cos(h) * 3.3 : -Math.sin(h) * 1.8);
       if (Math.hypot(p.pos.x - x, p.pos.z - z) < 1.7) { q.m.away = true; q.m.gun = null; q.in = true; aboard(q.t, p, q.role); return; }
-      left++; if (!q.sent || !p._post) { q.sent = true; stand(g, p, x, z, h, { radius: 0.8, threat: null }); }
+      left++; if (!q.sent || !p._post) { q.sent = true; stand(g, p, x, z, h, { radius: 0.8, threat: null }); K.hurry(p, 14); }
     });
     if (left && g.bt < 16) return true;
     // (a gunner who was at his gun already goes too)
@@ -406,7 +407,7 @@
     out.forEach(function (p) {
       const s = p._role === "driver" ? 1 : -1, x = c.pos.x + Math.cos(c.heading) * 1.9 * s, z = c.pos.z - Math.sin(c.heading) * 1.9 * s;
       if (dist(p.pos, c.pos) < 3.4 || t.bT > 30 && unseen(p.pos.x, p.pos.z)) { aboard(t, p, p._role === "gun" || p._role === "driver" ? p._role : t.crew.some(function (q) { return q !== p && q._role === "shotgun" && q._npcAttached; }) ? "rearR" : "shotgun"); return; }
-      if (!p._post || Math.hypot(p._post.x - x, p._post.z - z) > 1.5) stand(g, p, x, z, c.heading, { radius: 0.9 });
+      if (!p._post || Math.hypot(p._post.x - x, p._post.z - z) > 1.5) { stand(g, p, x, z, c.heading, { radius: 0.9 }); K.hurry(p, 8); }
     });
     return false;
   }

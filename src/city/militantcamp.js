@@ -505,7 +505,7 @@
       // (a man in the cot: its middle and which way his head is, in the world)
       q = turn(lx, lz, yaw, -0.35 * k, -hd + 0.62 * k); const b = camp.w(q[0], q[1]), hx = Math.cos(face + yaw), hz = -Math.sin(face + yaw);
       const bed = CBZ.propRegisterBed ? CBZ.propRegisterBed(b.x, y0, b.z, hx, hz, 1.95 * k, y0 + 0.47 * k, "cot", null) : null;
-      camp.beds.push(bed); camp.posts.sleep.push(Object.assign(b, { face: face + yaw, bed: bed }));
+      q = turn(lx, lz, yaw, 0, hd + 1.1); camp.beds.push(bed); camp.posts.sleep.push(Object.assign(b, { face: face + yaw, bed: bed, out: camp.w(q[0], q[1]) }));        // (out: before the mouth, the only way in)
     });
     // THE HEADMAN'S CORNER: the radio by his tent under a sheet, the mast behind, the flag
     both(cover(3.0, 2.4, 2.35, false), 4.3, -12.2, 0.2); put(solid, radioDesk(), 4.3, -12.5, PI + 0.2, { box: [0.78, 0.38, 0.8], tag: "radio" });
