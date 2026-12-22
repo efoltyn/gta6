@@ -369,7 +369,7 @@ function vehPutOnField(u, man, k, lee) {
     const along = (((k >> 1) % 4) - 1.5) * Math.min(1.7, u.vlen * 0.45), out = u.vwid + 1.0 + (k % 2) * 0.9;
     cover = { x: u.pos.x + fx * along + lx * sideSign * out, z: u.pos.z + fz * along + lz * sideSign * out };
   }
-  if (MASS.on && MASS.landMan(man, x, z, u.h)) return false;                  // a man of the infantry core from here on (mass.js)
+  if (MASS.on && MASS.landMan(man, x, z, u.h, u)) return false;                  // a man of the infantry core from here on (mass.js)
   man.pos.set(x, HOST.groundAt(x, z), z);
   /* HE IS IN THE WAR'S BOOKS AGAIN: his row in the unit store, as spawn.js spawnOne gives one to a man who starts on foot
      (a man in a hull has none). Without it the enemy's infantry could not see the men who got out, and the army, counted

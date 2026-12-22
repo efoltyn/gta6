@@ -70,13 +70,20 @@ function massIsRow(team, i) {
   return !!MASS_GUNS[wid];
 }
 
+// a rifleman who starts in a seat: one of them as soon as he gets out (MASS.landMan)
+function massRides(team, i) {
+  if (unitIdAt(team, i) !== "men") return false;
+  const s = vehicleSeatFor(team, i);
+  return !!(s && !s.crew && MASS_GUNS[pickGun(gunChoiceAt(team, i), i)]);
+}
+
 /* ---------------------------------------------------------------- begin */
 MASS.reset = function () {
   if (CBZ.massDraw && CBZ.massDraw.reset) CBZ.massDraw.reset();
   for (let i = 0; i < NV.length; i++) if (NV[i].mesh) CBZ.scene.remove(NV[i].mesh);
   NV.length = 0; MASS.mute = MASS.quiet = false;
   MASS.park.forEach(function (m) { massDropObj(m); }); MASS.park.clear(); MASS.deadUp.length = 0; MASS.lens = null;
-  MASS.on = false; MASS.I = MASS.T = null; MASS.rows = 0; MASS.sq = null; MASS.pending.length = 0;
+  MASS.on = MASS.fresh = false; MASS.I = MASS.T = null; MASS.rows = 0; MASS.sq = null; MASS.pending.length = 0;
   MASS.ghosts.clear(); MASS.schedAt = -9; MASS.cnt.at = -1; MASS.acc = 0;
   MASS.sqIds = null; MASS.unitTypes = null; MASS.vis.length = 0; MASS.ext.length = 0;
 };
@@ -210,8 +217,8 @@ MASS.begin = function (asBench, how) {
   // EVERY BATTLE WITH RIFLEMEN IN IT: there is no size below which men are fought differently
   let rows = 0;
   if (!asBench && !HOST.water && CBZ.battleInfantry && CBZ.ballistics) {
-    for (let i = 0; i < SET.redN && !rows; i++) if (massIsRow("red", i)) rows++;
-    for (let i = 0; i < SET.blueN && !rows; i++) if (massIsRow("blue", i)) rows++;
+    for (let i = 0; i < SET.redN && !rows; i++) if (massIsRow("red", i) || massRides("red", i)) rows++;
+    for (let i = 0; i < SET.blueN && !rows; i++) if (massIsRow("blue", i) || massRides("blue", i)) rows++;
   }
   MASS.on = rows > 0;
   if (!MASS.on) return false;
@@ -317,21 +324,23 @@ MASS.addRows = function (team, from, n) {
   if (CBZ.massDraw && CBZ.massDraw.added) CBZ.massDraw.added(rows);
   return rows;
 };
-/* A RIFLEMAN WHO GETS OUT OF A HULL (vehicles.js vehPutOnField), in a host that
-   fields forces: from here on he is a man of the core like those who walked. He
-   was the page's own body with the page's own brain, five kilometres from
-   anybody: a hundred of them were a phone's whole frame. Returns false for
-   whoever the core does not do (a launcher, bare hands). */
-MASS.landMan = function (man, x, z, h) {
-  const F = man.force; if (!MASS.on || !F || !F.rows || !F.homeOf || man.beast || man.vehicle || !MASS_GUNS[pickGun(gunChoiceAt(man.team, man.i), man.i)]) return false;
+/* A RIFLEMAN WHO GETS OUT OF A HULL (vehicles.js vehPutOnField): from here on he
+   is a man of the core like those who walked. He was the page's own body with the
+   page's own brain: in the city, five kilometres from anybody, a hundred of them
+   were a phone's whole frame; in NPC War thirty-four of them on a dune lost every
+   battle against thirty-four who had walked, and hit nobody. Returns false for
+   whoever the core does not do (a launcher, bare hands), for the man you are, and
+   for a rider of NPC War's convoys, who climbs back in (convoyhost.js). */
+MASS.landMan = function (man, x, z, h, hull) {
+  const F = man.force; if (!MASS.on || (F ? !F.rows || !F.homeOf : hull && hull.cv) || man.you || man.beast || man.vehicle || !MASS_GUNS[pickGun(gunChoiceAt(man.team, man.i), man.i)]) return false;
   if (VEH.out[man.team + ":" + man.i]) return false;                    // (he is on the field already)
   VEH.out[man.team + ":" + man.i] = true;
   const r = massAddRow(man.team, man.i, { x: x, z: z }, 1), C = STORE.cols;
   C.heading[r] = h; if (C.cap) C.cap[r] = Math.max(0.55, Math.min(1, man.hp / (man.maxHp || 1)));
-  F.rows.push(r); if (F.rowSet) F.rowSet.add(r);
+  if (F) { F.rows.push(r); if (F.rowSet) F.rowSet.add(r); }
   massDropObj(man); man.group = null; man.row = null;
   if (CBZ.massDraw && CBZ.massDraw.added) CBZ.massDraw.added([r]);
-  F.landed = true;
+  if (F) F.landed = true; else MASS.fresh = true;
   return true;
 };
 // once the last of them is out: their squads, and the order they came with
@@ -475,6 +484,7 @@ function massOrders(now) {
 /* ---------------------------------------------------------------- the step */
 MASS.step = function (sdt) {
   const t0 = performance.now();
+  if (MASS.fresh) { MASS.fresh = false; MASS.buildSquads(); massOrders(true); }      // (men out of their hulls: into squads, under their side's order)
   massSyncExt();
   const t1 = performance.now();
   MASS.acc += sdt;
