@@ -1398,8 +1398,18 @@
 
   let seizeId = 0;
 
+  // A CLOSED CAR KEEPS TEETH OUT: a stray dog tore the driver out of a truck standing at the lights, through the door. It may bark
+  // at the window. On two wheels, or in a boat, he sits in the open as before.
+  function outOfJaws(v) {
+    if (!v) return false;
+    if (!isPlayerActor(v)) return !!v.inCar;
+    const P = CBZ.player, c = P && P.driving ? P._vehicle : null, feel = c && c._playerCarFeel;
+    return !!(c && !(feel && (feel.twoWheel || feel.marine)) && !/bike|motorcycle|quad|boat|jetski/i.test((c.body || "") + " " + (c.style || "")));
+  }
+  CBZ.outOfJaws = outOfJaws;
+
   function predatorSeize(attacker, victim, opts) {
-    if (!on()) return null;
+    if (!on() || outOfJaws(victim)) return null;
     if (!attacker || !victim || !attacker.group) return null;
     if (SEIZES.length >= MAX_SEIZES) return null;
     if (attacker.dead || attacker._seizing) return null;

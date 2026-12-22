@@ -1860,8 +1860,10 @@
   // there's just no auto-consume option surfaced here. Eating (self-eat above)
   // and pickpocketing stay.
 
-  // ---- auto-loot: walk over (or drive over) a body and it's looted, no key.
-  //      Runs on foot AND while driving, every frame, ignoring the menu state. ----
+  // ---- auto-loot: walk over a body YOU laid there and what he carried is yours, no key.
+  //      Somebody else's dead are another matter: that is a hand in a dead man's coat, and
+  //      one decides it (the corpse's own Loot, above). Never from a car: in passing, at
+  //      forty miles an hour, a dead man's four hundred dollars were in the driver's pocket.
   const LOOT_R = 2.6;
   (CBZ.onHz ? CBZ.onHz : function (_hz, o, f) { CBZ.onUpdate(o, f); })(10, 38, function () {
     if (g.mode !== "city" || g.state !== "playing" || CBZ.player.dead) return;
@@ -1872,11 +1874,11 @@
     // ON FOOT IT IS A HAND (systems/verbs_pickup.js): one body at a time, the
     // hand takes what spilled out of his pockets (the wallet/cash prop beside
     // him) or goes into the pocket itself; the loot lands on the grab frame.
-    // From a car the plough-loot stays instant.
     const Vb = CBZ.verbs;
-    if (!CBZ.player.driving && Vb && Vb.pickup) {
+    if (CBZ.player.driving) return;
+    if (Vb && Vb.pickup) {
       if (Vb.pickupOf && Vb.pickupOf(CBZ.player)) return;       // the hand is busy
-      const c = CBZ.cityNearestCorpse(px, pz, LOOT_R);
+      const c = CBZ.cityNearestCorpse(px, pz, LOOT_R, true);
       if (!c) return;
       const loot = function () { const dl = CBZ.cityLootCorpse(c); if (dl) surfaceLoot(dl); };
       const prop = c._invLootProp;
@@ -1886,8 +1888,7 @@
       return;
     }
     let c;
-    // loop in case several bodies are piled within reach (e.g. a car plough)
-    while ((c = CBZ.cityNearestCorpse(px, pz, LOOT_R))) {
+    while ((c = CBZ.cityNearestCorpse(px, pz, LOOT_R, true))) {
       const dl = CBZ.cityLootCorpse(c);    // routes cash + items (incl. valuables) into inv
       if (!dl) break;                       // looted() flips so the next call skips it
       surfaceLoot(dl);

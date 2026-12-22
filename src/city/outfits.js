@@ -952,6 +952,14 @@
       accent: rec.capAccent, metal: /police|corrections/.test(kind) ? "silver" : undefined });
   }
   CBZ.cityRoleHat = roleHat;
+  /* THE HATS OF WORK, made behind the loading card (config.js CBZ.beforePlay): those who
+     are out when you arrive have theirs, but the first man to put on his hard hat, or
+     the first patrol to turn up in helmets, had it cut and fitted while you looked
+     (27 ms in one step, phone profile). One already made costs nothing here. */
+  if (CBZ.beforePlay) [["hardhat", "m"], ["peaked", "m", "police"], ["peaked", "f", "police"], ["ballistic", "m"], ["milcap", "m"],
+    ["peaked", "m", "chauffeur"], ["beanie", "m"], ["hood", "m"]].forEach(function (h) {
+    for (const far of [1, 0]) CBZ.beforePlay(function () { if (CBZ.headwear && CBZ.economyMode && CBZ.economyMode()) CBZ.headwear.geometry(h[0], h[1], h[2] || "", far); });
+  });
 
   // ---- GLOVES: a gloved uniform (SWAT, soldier, all-black tactical) paints
   //      the hand caps its `gloves` colour. Only a rig that WAS gloved is

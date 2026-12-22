@@ -672,6 +672,7 @@
       medium: "air", style: "maul", move: dogHuntMove,
       canReach: function () { return d._packRole !== "flank" && d._packRole !== "hold"; },
       onHit: function (dm) {
+        if (CBZ.outOfJaws && CBZ.outOfJaws(CBZ.player)) return;
         CBZ.cameraMaulHit?.();
         d.bite = true; d.shakeT = 0.6;
         // a police dog is trained onto the arm; anything else takes what it reaches
@@ -710,6 +711,7 @@
       CBZ.creatureFight(d, DTGT, dt, d._atkOpts || (d._atkOpts = {
         reach: 1.7, rate: 0.95, dmg: d.species.bite, speed: RUN, style: "maul",
         onHit: function (dm) {
+          if (CBZ.outOfJaws && CBZ.outOfJaws(CBZ.player)) return;
           CBZ.cameraMaulHit?.();
           teeth(d, PA() || CBZ.player, 0.55, d.role === "k9" ? "arm" : undefined);
           if (CBZ.cityHurtPlayer) { try { CBZ.cityHurtPlayer(dm, d.pos.x, d.pos.z, d.role === "k9" ? "taken down by a police dog" : "mauled by a dog", false, d, false); } catch (e) {} }

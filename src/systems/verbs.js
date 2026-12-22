@@ -1847,7 +1847,7 @@
     let k = CBZ.meleeScale ? CBZ.meleeScale(S.a, S.t) : 1;
     if (!(k > 0)) k = 1;
     const a = S.a;
-    const trade = a.kind === "guard" || a.kind === "warden" || a.kind === "cop" || a.swat ? 1.4
+    const trade = a.kind === "guard" || a.kind === "warden" || a.kind === "cop" || a.swat || a.lawTier ? 1.4
       : S.A.isPlayer ? 1.2 : 1.0;
     return Math.max(0.45, Math.min(3.2, k * trade * (a.gripSkill || 1)));
   }

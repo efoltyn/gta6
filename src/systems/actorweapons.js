@@ -601,6 +601,27 @@
        origin, so the +Z extent IS the buttpad. Measured once per prop from its
        LOCAL bounds (a world box would rotate with the aim). */
     const _bb = new THREE.Box3(), _bbInv = new THREE.Matrix4(), _bbM = new THREE.Matrix4();
+    /* MEASURED ONCE PER MODEL, NOT ONCE PER MAN. Every man's rifle is a model of its own
+       out of the same shared parts, and its butt and its outline (every vertex of fifty
+       parts, 3 to 7 ms) were measured again for each man who drew one, in the step he
+       drew. Two guns of the same shown parts in the same places are one gun: the parts'
+       numbers and places are the key, so a sight or a stock fitted to one of them is
+       another gun. */
+    const FACTS = new Map();
+    function factsOf(prop) {
+      let k = "", h = 2166136261;
+      const eat = function (v) { h = Math.imul(h ^ Math.round(v * 1e4), 16777619); };
+      (function walk(o, top) {
+        if (!top) { const p = o.position, q = o.quaternion, s = o.scale; eat(p.x); eat(p.y); eat(p.z); eat(q.x); eat(q.y); eat(q.z); eat(q.w); eat(s.x); eat(s.y); eat(s.z); }
+        if (o.isMesh && o.geometry && o.geometry.attributes && o.geometry.attributes.position) { const seen = o.visible !== false; k += seen ? "," + o.geometry.id : ""; eat(seen ? o.geometry.attributes.position.count : 7); }
+        for (let i = 0; i < o.children.length; i++) walk(o.children[i], false);
+        eat(o.children.length);
+      })(prop, true);
+      k = h + k;
+      let F = FACTS.get(k);
+      if (!F) { if (FACTS.size > 128) FACTS.clear(); FACTS.set(k, F = {}); }
+      return F;
+    }
     function stockZ(prop) {
       const ud = prop.userData;
       if (ud._stockZ != null) return ud._stockZ;
@@ -630,6 +651,7 @@
       const ud = prop.userData;
       if (ud._buttPlate) return ud._buttPlate;
       if (ud.shoulderZ != null) return (ud._buttPlate = new THREE.Vector3(0, 0, ud.shoulderZ));
+      const F = factsOf(prop); if (F.butt) return (ud._buttPlate = F.butt);
       prop.updateWorldMatrix(true, true);
       _bbInv.copy(prop.matrixWorld).invert();
       const pts = [], v = new THREE.Vector3();
@@ -647,7 +669,7 @@
       const c = new THREE.Vector3();
       let n = 0;
       for (let i = 0; i < pts.length; i += 3) if (pts[i + 2] > maxZ - 0.012) { c.x += pts[i]; c.y += pts[i + 1]; c.z += pts[i + 2]; n++; }
-      return (ud._buttPlate = n ? c.multiplyScalar(1 / n) : new THREE.Vector3(0, 0, Math.max(0, maxZ)));
+      return (ud._buttPlate = F.butt = n ? c.multiplyScalar(1 / n) : new THREE.Vector3(0, 0, Math.max(0, maxZ)));
     }
 
     /* ---- NPC READY: BOTH HANDS ON THE GUN, SOLVED ONCE, THEN COPIED --------
@@ -709,6 +731,7 @@
     function gunSamples(prop) {
       const ud = prop.userData;
       if (ud._bodySamples) return ud._bodySamples;
+      const F = factsOf(prop); if (F.samples) return (ud._bodySamples = F.samples);
       const seen = new Set(), pts = [];
       prop.updateMatrixWorld(true);
       const inv = new THREE.Matrix4().copy(prop.matrixWorld).invert(), m = new THREE.Matrix4(), v = new THREE.Vector3();
@@ -723,8 +746,7 @@
           seen.add(k); pts.push(v.x, v.y, v.z);
         }
       });
-      ud._bodySamples = new Float32Array(pts);
-      return ud._bodySamples;
+      return (ud._bodySamples = F.samples = new Float32Array(pts));
     }
     function gunInBody(ch, prop) {
       if (!CBZ.charArmTo || !CBZ.charArmTo.bodyPen || !ch.body) return 0;
@@ -1528,13 +1550,29 @@
       if (prop.userData._pumpDz) out.z += prop.userData._pumpDz;
       return prop.localToWorld(out);
     }
+    /* The first man to draw a kind of gun paid for its model, its measures and the grasp
+       that closes on it. All three are kept for everybody after him, so a body nobody sees
+       takes each of the town's guns in hand behind the loading card (CBZ.beforePlay). */
+    let dummy = null;
+    function prepare(id) {
+      if (!dummy) { const ch = CBZ.makeCharacter && CBZ.makeCharacter({ build: "m", torso: 0x2c3440, collar: 0x2c3440, arms: 0x2c3440, legs: 0x23272e, shoes: 0x2b2b2b, skin: 0xcf9a72, hair: 0x2a2018 }); if (!ch || !ch.sockets) return false; dummy = { char: ch, group: ch.group }; }
+      const at = socketOf(dummy), prop = at && buildActorWeapon(id); if (!prop) return false;
+      at.add(prop); solves = 0;
+      let ok = false; try { ok = ready(dummy.char, prop, true); } finally { solves = 0; at.remove(prop); }
+      return ok;
+    }
     return {
+      prepare, prepared: function () { dummy = null; },
       fire, ready, pitchNpc, lowReady, carry, isLong, gunInBody, readyDecay, support, supportLand, supportOrient, supportPoint, specOf, stockZ, last,
       BEND_MAX, TILT, ROLL, BLADE, BLADE_NECK,
       math: { solveFrame, clampBend, sized, gripCentreOf, fireCentre, supCentre },
     };
   })();
   CBZ.gunHold = GH;
+  if (CBZ.beforePlay) {
+    ["sidearm", "smg", "carbine", "ak47", "shotgun"].forEach(function (id) { CBZ.beforePlay(function () { GH.prepare(id); }); });
+    CBZ.beforePlay(GH.prepared);                              // (the body goes, what it learned stays)
+  }
 
   const NAME_TO_ID = {
     Pistol: "sidearm",

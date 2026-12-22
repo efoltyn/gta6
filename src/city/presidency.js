@@ -4656,7 +4656,7 @@
     emitEvent("succession", { successor: successor, day: day() });
     emitEvent("emergency", { level: (pol && pol.emergencyPowers) || 0, reason: "assassination" });
     for (let i = 0; i < SEAM.subs.length; i++) { try { SEAM.subs[i](payload); } catch (e) {} }
-    const who = victim.name, storm = !!(CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn());
+    const who = victim.name, storm = !!(CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn()) && (CBZ.presStorm.army && CBZ.presStorm.army() ? "army" : "crowd");
     news(who + " is dead", { kind: "breaking" });
     if (successor.how === "junta") news("The army has taken the capital. " + successor.name + " speaks for the nation.", { kind: "breaking" });
     else if (successor.sid) news(successor.name + " sworn in", { kind: "breaking" });
@@ -4671,7 +4671,7 @@
             eyebrow: "LATE EDITION",
             title: "THE PRESIDENT IS DEAD",
             sub: successor.how === "junta" ? "The army holds the capital" : (successor.name ? successor.name + " takes the oath" : "The capital in lockdown"),
-            body: deathWords(cause, storm) + ", in the " + (st().terms > 1 ? "second" : "first") + " term. " + (storm ? "The crowd is still in the rooms he lived in." : "The Mansion gates are closed and soldiers stand at every road in."),
+            body: deathWords(cause, storm) + ", in the " + (st().terms > 1 ? "second" : "first") + " term. " + (storm === "army" ? "Soldiers stand in the rooms he lived in, and their trucks are on the drive." : storm ? "The crowd is still in the rooms he lived in." : "The Mansion gates are closed and soldiers stand at every road in."),
           });
         } catch (e) {}
       }, 3200);
@@ -4682,7 +4682,7 @@
     const c = String(cause || "");
     const how = /beat|fist|stomp|kick/i.test(c) ? "Beaten to death" : /stab|knife|blade/i.test(c) ? "Stabbed" : /blast|bomb|explo|rocket|missile|grenade/i.test(c) ? "Killed by a bomb"
       : /crash|car|vehicle|run over|aircraft|plane|helicopter/i.test(c) ? "Killed in a crash" : /fall|fell/i.test(c) ? "Killed in a fall" : /drown/i.test(c) ? "Drowned" : /fire|burn/i.test(c) ? "Burned to death" : /shot|gun|sniper|street/i.test(c) ? "Shot" : "Killed";
-    return how + (storm ? " in his own house by the people who came through the gate" : "");
+    return how + (storm === "army" ? " in his own house by soldiers of his own army" : storm ? " in his own house by the people who came through the gate" : "");
   }
   /* PUT OUT BY THE STREET (city/president_storm.js: they found him, and brought
      him out on the step). He is alive, and he is President no more: the seat goes

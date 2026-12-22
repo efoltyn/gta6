@@ -98,6 +98,9 @@
   const within = function (l, q) { const b = l.building || {}, a = +b.frameYaw || 0, c = Math.cos(a), s = Math.sin(a), dx = q.x - (Number.isFinite(b.ox) ? b.ox : l.cx), dz = q.z - (Number.isFinite(b.oz) ? b.oz : l.cz); return Math.abs(dx * c - dz * s) < (b.w || l.w || 24) / 2 && Math.abs(dx * s + dz * c) < (b.d || l.d || l.w || 24) / 2; }, hidden = function (q) { return !CBZ.leave || CBZ.leave.unseen({ x: q.x, y: q.y, z: q.z }); };
   function person(o, q) { const s = o.pic || {}; return safe(function () { return CBZ.cityPostNpc(q.x, q.z, { src: "hospital", job: "resident", archetype: "resident", kind: "civilian", gender: o.g, name: o.n, floorY: q.y, rng: seeded(o.s), skin: s.skin, hair: s.hair, hairStyle: s.hairStyle, aggr: 0.1, wealth: 0.35 }); }, null); }
   const lies = function (c) { return !!WARD && WARD.at.some(function (q) { return q.c === c; }); };
+  // what one has on in here, and how one lies: on the back, the arms on the blanket (a dress came through the cloth, and an arm bent for the side stood up in the air)
+  const FIT = { id: "pyjamas", name: "Hospital Pyjamas", tier: "civ", who: "the ward", price: 0, drip: 0, colors: { torso: 0xcfdfe4, arms: 0xcfdfe4, legs: 0xcfdfe4, collar: 0xa9c3cc, shoes: 0xe8e4dc } };
+  function ill(p) { p._allowForcedReveal = true; p._propSleepS = { back: true, fold: false, flat: true, vary: 0.5, phase: hash(p.pos.x, p.pos.z, 0x4d7) * 6 }; p._wornOutfit = FIT; if (CBZ.cityRedressPed) safe(function () { CBZ.cityRedressPed(p); }, 0); }
   const chair = function (b) { return (CBZ.propSeats || []).filter(function (x) { return x && !x.occupant && Math.abs(x.y - b.y) < 1 && Math.hypot(x.x - b.x, x.z - b.z) < 1.7; }).sort(function (a, c) { return hyp(a, b) - hyp(c, b); })[0] || null; };
   // no chair: he stands at the bed, on the side where no wall and no other bed is
   function side(b) {
@@ -111,12 +114,12 @@
     if (!WARD) { if (!B.length) return; WARD = { lot: l, at: [], cop: null }; }
     for (const c of L.slice().sort(function (a, b) { return b.me - a.me; })) {
       if (WARD.at.length >= BEDS) break; if (lies(c)) continue; const b = B.filter(function (q) { return !q.occupant && hidden(q); })[0]; if (!b) break;
-      const p = person(c, b); if (!p) continue; p._ward = c; if (!(CBZ.propSleep && safe(function () { return CBZ.propSleep(p, b, { instant: true }); }, false))) { gone(p); continue; } keep(p); p._bedfast = true; WARD.at.push({ c: c, p: p, b: b, kin: null });
+      const p = person(c, b); if (!p) continue; p._ward = c; ill(p); if (!(CBZ.propSleep && safe(function () { return CBZ.propSleep(p, b, { instant: true }); }, false))) { gone(p); continue; } keep(p); p._bedfast = true; WARD.at.push({ c: c, p: p, b: b, kin: null });
     }
     // somebody sits with him from nine to eight
     const h = hour(); for (const q of WARD.at) if (!q.kin && !q.alone && h >= 9 && h < 20) {
       const s = chair(q.b), up = s ? null : side(q.b), o = s || up; if (!o) { q.alone = 1; continue; } if (!hidden(o)) continue;
-      const k = person({ n: q.c.rel.n, g: q.c.rel.g, s: q.c.rel.s }, s ? { x: s.x, y: q.b.y, z: s.z } : up); if (!k) continue; k._ward = q.c;
+      const k = person({ n: q.c.rel.n, g: q.c.rel.g, s: q.c.rel.s }, s ? { x: s.x, y: q.b.y, z: s.z } : up); if (!k) continue; k._ward = q.c; k._allowForcedReveal = true;        // (put there unseen, and whoever walks in finds them: held back till he looked away, the bed was empty)
       if (s && CBZ.propSit && safe(function () { return CBZ.propSit(k, s, { instant: true }); }, false)) { keep(k); q.kin = k; q.spot = null; continue; }
       const t = up || side(q.b); if (!t) { gone(k); q.alone = 1; continue; } k.pos.x = t.x; k.pos.z = t.z; keep(k); q.spot = t; q.kin = k;
     }

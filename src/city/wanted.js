@@ -135,6 +135,7 @@
     "robbery":           { stars: 2, label: "Robbery" },
     "burglary":          { stars: 2, label: "Burglary" },
     "red-light":         { stars: 1, label: "Traffic Violation", ticket: true },
+    "hit-and-run":       { stars: 1, label: "Leaving an Accident" },   // city/roadsense.js: he had your plate
     "trespass":          { stars: 1, label: "Trespassing" },
     "animal-cruelty":    { stars: 1, label: "Animal Cruelty" },   // city/dogs.js: hurting a dog that was not on you
     "dealing":           { stars: 1, label: "Drug Dealing" },
@@ -1077,6 +1078,21 @@
     const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
     return { x: st.x, z: st.z, nx: nx, nz: nz, desk: { x: st.x, z: st.z }, out: { x: st.x + nx * 3.2, z: st.z + nz * 3.2, nx: nx, nz: nz } };
   }
+  /* A TICKET IS WRITTEN IN THE TOWN HE WAS CAUGHT IN. In Frontier every town has its own
+     office of the law (src/frontier/law.js); a petty collar used to be driven to the one
+     precinct, in Juniper, and let go on its step: in the evening, on foot, 1,650 metres from
+     the bed he had been told to look for. The car stops in the road before the office, he is
+     walked to its door, and that is where he stands afterwards. (Bail and the prison stay
+     with the precinct and County.) */
+  function townGate() {
+    const F = CBZ.frontier, P = CBZ.player, L = F && F.lawAt && P && P.pos ? F.lawAt(P.pos.x, P.pos.z) : null, d = L && L.lot && L.lot.door;
+    if (!d) return null;
+    // (laneTarget: the edge of the road before the door. The unit at the kerb beyond it, he on the pavement short of it)
+    const k = L.lot.laneTarget || { x: L.x + d.nx * 8, z: L.z + d.nz * 8 };
+    const gap = Math.max(1.6, (k.x - L.x) * d.nx + (k.z - L.z) * d.nz), o = Math.max(1.4, Math.min(3.2, gap - 0.7));
+    return { x: k.x + d.nx * 1.3, z: k.z + d.nz * 1.3, nx: d.nx, nz: d.nz, town: F.places[L.town][0], desk: { x: L.x + d.nx * 1.2, z: L.z + d.nz * 1.2 },
+      out: { x: L.x + d.nx * o, z: L.z + d.nz * o, nx: d.nx, nz: d.nz } };
+  }
   function countyGate() {
     // the islands have no County: a heavy collar goes into the island
     // station's lock-up first, and the prison transfer comes from there
@@ -1089,7 +1105,7 @@
   // (the desk names the bail; the transfer to County and the prison is the
   // cut), else straight to County booking.
   function gateFor(sc) {
-    if (sc && sc.petty) return stationGate() || jailGate();
+    if (sc && sc.petty) return townGate() || stationGate() || jailGate();
     const cg = countyGate();
     if (onIsles()) return cg || stationGate();
     const st = stationGate();
@@ -1656,7 +1672,7 @@
     if (CBZ.cityEvent) CBZ.cityEvent("arrest", { lost: fine, peaceful: !!opts.peaceful, debt: 0 }, { noWanted: true });
     if (CBZ.cityWorldCommit) { try { CBZ.cityWorldCommit(); } catch (e) {} }
     const note = "Fined $" + fine + "." + (took ? " " + took + " confiscated." : "") +
-      (n >= 2 ? " Next arrest means County." : " Released at the precinct.");
+      (n >= 2 ? " Next arrest means County." : (sc.gate && sc.gate.town) || townGate() ? " You are free to go." : " Released at the precinct.");
     const done = function () { releaseAtPrecinct(sc); };
     if (CBZ.cityBustOverlay) CBZ.cityBustOverlay(fine, done, { title: "RELEASED", note: note });
     else done();
@@ -1678,7 +1694,7 @@
     clearArc(sc);
     arrestScene = null; busting = false;
     if (CBZ.cityWantedReset) CBZ.cityWantedReset();          // heat, stars, g.busted
-    const P = CBZ.player, gate = stationGate();
+    const P = CBZ.player, gate = (sc && sc.gate && sc.gate.town ? sc.gate : null) || townGate() || stationGate();
     if (P && P.pos && gate && econ()) {
       // the door step, facing the street (an island station names it; the
       // city's desk gate is the door and its outward normal)

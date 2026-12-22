@@ -397,6 +397,12 @@
         if (CBZ.setCharPose) CBZ.setCharPose(m.char, "stand");
         continue;
       }
+      // off his knee before he does anything else
+      if (m._kn && m.state !== "work") {
+        const V = CBZ.moves, up = m._kn === 2 || !V || V.posture(m) === "stand";
+        if (up || (m._knT = (m._knT || 0) + dt) > 2.5) { if (!up) V.stand(m, { instant: true }); m._kn = 0; m._knT = 0; }
+        else { if (!V.busy(m)) V.stand(m); if (CBZ.setCharPose) CBZ.setCharPose(m.char, "stand"); if (CBZ.animChar) CBZ.animChar(m.char, 0, dt); continue; }
+      }
       // Held at gunpoint: drop the body, turn toward the gunman, hands up.
       if (m.surrenderT > 0) { m.surrenderT = Math.max(0, m.surrenderT - dt); if (m.surrenderT <= 0 && !m._covered) { m.surrender = false; m.poseHandsUp = false; } }
       const surr = !!(m.surrender || m.surrenderT > 0 || m.poseHandsUp || m._covered);
@@ -477,6 +483,8 @@
         // hands down and forward, elbows bent) — the pose registry, not arm
         // math typed into this file.
         m.t += dt;
+        // (on one knee by him, CBZ.moves.kneel: he used to do all this standing)
+        if (!m._kn && CBZ.moves && CBZ.moves.kneel && b) m._kn = CBZ.moves.kneel(m, { face: Math.atan2(b.pos.x - m.pos.x, b.pos.z - m.pos.z) }) ? 1 : 2;
         if (CBZ.setCharPose) CBZ.setCharPose(m.char, "tend");
         if (CBZ.animChar) CBZ.animChar(m.char, 0, dt);
         // HE LIVES. Out cold and no more: they bring him round, and he gets up. Badly hurt: they

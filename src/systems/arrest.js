@@ -84,6 +84,7 @@
   A.TIERS = TIERS;
   function tierOf(o) {
     if (!o) return "civ";
+    if (o.lawTier && TIERS[o.lawTier]) return o.lawTier;      // (a guard who is one of the city's people: city/protection.js)
     if (o.swat || o.kind === "swat") return "swat";
     if (o.kind === "warden") return "warden";
     if (o.kind === "guard" || (CBZ.guards && CBZ.guards.indexOf(o) >= 0)) return "guard";
@@ -491,8 +492,11 @@
       const dx = p.x - P.pos.x, dz = p.z - P.pos.z;
       if (dx * dx + dz * dz <= R * R) n++;
     }
+    for (let k = 0; k < HELP.length; k++) { const M = HELP[k]() || []; for (let i = 0; i < M.length; i++) { const o = M[i], p = posOf(o); if (o !== except && usable(o) && p && (p.x - P.pos.x) * (p.x - P.pos.x) + (p.z - P.pos.z) * (p.z - P.pos.z) <= R * R) n++; } }
     return n;
   };
+  // whoever else has hold of you and is no policeman (a function that names them)
+  const HELP = []; A.addHelpers = function (fn) { if (typeof fn === "function") HELP.push(fn); };
   // is `o` behind the player (the player's back to him)?
   A.behind = function (o) {
     const P = CBZ.player, pc = CBZ.playerChar, p = posOf(o);
@@ -806,6 +810,9 @@
     if (h.phase === "reach" || h.phase === "cuffing") {
       if (h.sub) A.subdue(0.25, h.sub);
       const S = h.cuffS;
+      /* A MAN WITH ANOTHER BESIDE HIM DOES NOT GET UP. His fall ran on its own clock while the officer
+         came round to his shoulder; whoever was a second late found him on his feet, "missed". */
+      if (h.onGround && S && !S.done && S.phase === "approach" && h.t < 5) { const pc = CBZ.playerChar, f = pc && pc.fall, op = posOf(off); if (f && f.on && f.phase === "down" && op && Math.hypot(op.x - P.pos.x, op.z - P.pos.z) < 1.9) f.dur = Math.max(f.dur || 0, (f.t || 0) + 0.4); }
       if (!S) {
         // not in reach yet: the game walks him in; we try again as he closes
         h.reachT += dt;

@@ -210,7 +210,7 @@
   function seededName(role) {
     const h = seatH();
     const k = strHash((h ? h.id : "republic") + ":" + role);
-    return FIRST[k % FIRST.length] + " " + LAST[(k >> 5) % LAST.length];
+    const f = FIRST[k % FIRST.length], i = (k >>> 5) % LAST.length; return CBZ.cityNamePair ? CBZ.cityNamePair(f, LAST, i) : f + " " + LAST[i];
   }
   function person(role) {
     // the press secretary is the one at her desk (city/president_staff.js)
@@ -1144,6 +1144,7 @@
 
   // talk to a person (phone or face to face) and resolve the matter
   function converse(m, source, onDone) {
+    HUSH.cut.delete(m);
     ++SAY_TOKEN;                         // a pending "clear the last reply" must not eat this conversation
     const phone = source === "phone";
     // on the speaker the voice comes out of the telephone on the desk, and he
@@ -1200,6 +1201,7 @@
     // he says it in breaths; the last one lands on the reply buttons
     if (CBZ.sayThen) CBZ.sayThen(by, line, ask); else ask(line);
     function answered(pick) {
+      if (HUSH.cut.delete(m)) return;                  // (cut off by what came through the gate: he asks again when it is over)
       let reply = null;
       if (pick === "yes") {
         const r = decide(m, "yes", source);
@@ -1219,6 +1221,35 @@
     }
   }
   let SAY_TOKEN = 0;
+  /* THEY ARE IN THE HOUSE, AND NOBODY TALKS ABOUT ANYTHING ELSE. The Chief of Staff went on about the riot captain and
+     the networks while soldiers came through the door (page, r43/coup), and her words lay over the ones that mattered.
+     From the moment the gate goes until the last of them is out the day stands still: whoever was speaking stops in the
+     middle of the sentence, nothing rings, nobody comes in, and what was not said yet is said afterwards. */
+  const HUSH = { on: false, cut: new Set() };
+  function besieged() {
+    try { if (CBZ.presJunta && CBZ.presJunta.inside && CBZ.presJunta.inside()) return true; } catch (e) {}
+    try { return !!(CBZ.presStorm && CBZ.presStorm.active()); } catch (e) { return false; }
+  }
+  function tickHush(dt) {
+    const on = besieged(), SP = CBZ.speech;
+    if (on) {
+      for (const L of [M.phoneQ, M.aideQ]) for (let i = 0; i < L.length; i++) L[i].born += dt;
+      for (let i = 0; i < M.later.length; i++) M.later[i].at += dt;
+      for (let i = 0; i < M.missed.length; i++) if (M.missed[i].lapseAt != null) M.missed[i].lapseAt += dt;
+    }
+    if (on === HUSH.on) return on;
+    HUSH.on = on;
+    if (!on) { if (AIDE.ped && !AIDE.ped.dead && AIDE.phase === "hush") aideOut(); return on; }
+    ++SAY_TOKEN;
+    const back = function (m, Q) { if (!m || m.visit || m.briefOnly || Q.indexOf(m) >= 0) return; HUSH.cut.add(m); Q.unshift(m); };
+    if (M.ringing) { M.phoneQ.unshift(M.ringing); M.ringing = null; }
+    if (M.onCall) { back(M.onCall, M.phoneQ); hangUp(); }
+    // she stays where she stands: the corridor is no better
+    if (AIDE.ped && AIDE.m && !AIDE.m.visit && AIDE.phase !== "hush") { if (AIDE.phase !== "talk" || AIDE.talking) back(AIDE.m, M.aideQ); AIDE.phase = "hush"; AIDE.talking = false; AIDE.m = null; holdAt(AIDE.ped, faceTo(AIDE.ped, player())); }
+    if (SP && SP.stopAll) SP.stopAll();
+    clearSay();
+    return on;
+  }
   // the telephone as somebody who speaks (systems/speech.js takes any thing with a place)
   function deskVoice(m) { return { name: speaker(m.who, false).split(",")[0], pos: phoneWorld(), headY: 0.12 }; }
   function clearSay() { const UI = CBZ.campaignUI; if (UI && UI.clearDialogue) { try { UI.clearDialogue(); } catch (e) {} } }
@@ -2108,7 +2139,7 @@
     // (well clear of it is enough: a visitor has a long way still to go)
     if (AIDE.out && (AIDE.out.dead || !((CBZ.leave && CBZ.leave.busy(AIDE.out)) || walkerOf(AIDE.out)) || clearOfDoor(AIDE.out))) AIDE.out = null;
     if (!AIDE.ped) {
-      if (!AIDE.out && M.aideQ.length && rec && inOffice(rec) && !READ.f && !M.onCall) {
+      if (!HUSH.on && !AIDE.out && M.aideQ.length && rec && inOffice(rec) && !READ.f && !M.onCall) {
         // urgent first
         M.aideQ.sort(function (a, b) { return (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0); });
         const m = M.aideQ.shift();
@@ -2119,6 +2150,7 @@
     const p = AIDE.ped;
     if (AIDE.m && AIDE.m.visit && visitBroken(p, dt)) return;
     if (p.dead) { const m = AIDE.m; AIDE.ped = null; AIDE.m = null; AIDE.phase = null; AIDE.lent = null; if (m) ignore(m, "aide"); return; }
+    if (AIDE.phase === "hush") return;
     AIDE.t += dt;
     const Pp = player();
     if (AIDE.phase === "enter") {
@@ -2321,6 +2353,7 @@
   }
   function safePosture() { try { return CBZ.protection.posture("president") || "normal"; } catch (e) { return "normal"; } }
   function troubled() {
+    if (HUSH.on) return true;
     try { if (CBZ.presStorm && CBZ.presStorm.active()) return true; } catch (e) {}
     try { return !!(CBZ.protection && CBZ.protection.posture && CBZ.protection.posture("president") === "evac"); } catch (e) { return false; }
   }
@@ -3650,8 +3683,9 @@
     if (!ROOM.root) return;
 
     tickSpawn(dt);
+    const hush = tickHush(dt);
     tickLater();
-    tickPhone(dt);
+    if (!hush) tickPhone(dt);
     tickCord();
     tickWalkers(dt);
     tickGuests(dt);
@@ -3659,7 +3693,7 @@
     // she is at her desk from past the drawn band (city/peds.js
     // CBZ.pedDrawBand), on any floor; her lines are for the room (40 m)
     if (nearSecDesk()) postSecretary();
-    if (nearOffice(ROOM.rec, 40)) { postSecretary(); tickSecretary(); }
+    if (nearOffice(ROOM.rec, 40)) { postSecretary(); if (!hush) tickSecretary(); }
     if (READ.f) {
       READ.t += dt;
       // a folder left open for a minute goes back on the pile
@@ -3669,7 +3703,7 @@
     if (checkAcc >= 2) {
       checkAcc = 0;
       if (seated() && M.folderDay !== day()) issueFolders(day());
-      worldChecks();
+      if (!hush) worldChecks();
       if (!seated()) {
         // no President in this chair: nothing rings, nobody walks in
         if (M.phoneQ.length || M.aideQ.length || M.ringing) { M.phoneQ.length = 0; M.aideQ.length = 0; M.ringing = null; }

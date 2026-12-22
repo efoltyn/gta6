@@ -16,6 +16,7 @@
      the missing     CBZ.cityMissed, in the words she uses in the street
      the wounded     CBZ.cityHospital
      the gangs       CBZ.cityGangs[].warWith
+     a robbery       whoever was robbed says so: CBZ.nightRadio.tell
    Nothing happened: it says that, once, and plays on. What it has told it
    does not tell again before the next full bulletin (eleven, two, five);
    what happens while it plays comes in a minute later.
@@ -55,7 +56,7 @@
   function page() {
     const w = CBZ.cityWorldEnsure ? safe(CBZ.cityWorldEnsure, null) : null, n = night();
     if (w !== W || !D) { W = w; D = (w && w.radio) || null; wait.length = 0; told = {}; line = []; for (const e of CBZ.cityRecentDeaths || []) if (e) e._nr = 1; if (!D || !Array.isArray(D.who)) D = { d: n, n: 0, who: [], big: [], off: {} }; if (w) w.radio = D; }
-    if (D.d !== n) { D.d = n; D.n = 0; D.who = []; D.big = []; told = {}; line = []; }
+    if (D.d !== n) { D.d = n; D.n = 0; D.who = []; D.big = []; D.ev = []; told = {}; line = []; }
     return D;
   }
   const HOW = { murder: "killed", gunfire: "shot", beaten: "beaten to death", "car crash": "killed on the road", police: "shot by the police", "terrorist attack": "killed by a bomb", explosion: "killed in an explosion", airstrike: "killed in an airstrike", "plane crash": "killed in a plane crash", "nuclear blast": "killed by the bomb", mauled: "killed by an animal", venom: "poisoned", drowned: "drowned", "bled out": "bled to death", radiation: "dead of radiation", exhaustion: "found dead of exhaustion", fall: "fell to death" };
@@ -66,7 +67,7 @@
       if (e.mass) wait.push({ at: T, k: e.n | 0, m: e.mass }); else wait.push({ at: T, k: 1, who: [String(e.name || ""), HOW[e.cause] || "dead"] });
     }
     while (wait.length && T - wait[0].at >= LATE) {
-      const q = wait.shift(); p.n += q.k;
+      const q = wait.shift(); p.n += q.k; if (q.ev) { const L2 = p.ev || (p.ev = []); if (L2.length < 5 && !L2.some(function (x) { return x.k === q.ev.k; })) L2.push(q.ev); continue; }
       if (q.who && p.who.length < NAMES) p.who.push(q.who);
       if (q.m && (q.m.dead | 0) >= 4) { const id = String(q.m.id), b = p.big.filter(function (x) { return x.id === id; })[0]; if (b) b.n = q.m.dead | 0; else if (p.big.length < 6) p.big.push({ id: id, n: q.m.dead | 0, f: q.m.family === "nuke" ? "nuke" : q.m.family === "blast" ? (/air|missile|rocket/.test(q.m.cause || "") ? "air" : "bomb") : "guns", at: q.m.place || q.m.city || "" }); }
     }
@@ -137,6 +138,8 @@
       add("hosp", sig, L);
     }
 
+    for (const e of p.ev || []) add("ev:" + e.k, 1, e.t);
+
     const G = CBZ.cityGangs || [], seen = {}, nm = function (x) { return String(x || "").replace(/^the /i, ""); };
     for (const a of G) { const b = a && a.warWith && (CBZ.cityGangById ? safe(function () { return CBZ.cityGangById(a.warWith.id || a.warWith); }, null) : null); if (!b || !a.name || !b.name || seen[b.id]) continue; seen[a.id] = 1; add("gang:" + a.id + ":" + b.id, 1, ["The " + nm(a.name) + " and the " + nm(b.name) + " are at war."]); }
     return out;
@@ -168,6 +171,8 @@
     if (l.q.k === "hosp") for (const c of safe(CBZ.cityHospital.list, [])) told["hosp:" + c.id] = c.st;
   }
 
+  // something that happened, from whoever knows it: one key, its lines (city/nightgoods.js). On the air a minute later, like the dead
+  function tell(k, lines) { page(); wait.push({ at: T, k: 0, ev: { k: k, t: lines } }); }
   /* ---- where a set stands near you: { k, id, o: how it is said } or null; V is the set */
   const ROOFLESS = /motorcycle|bicycle|moto|quad|helicopter|boat|jetski|plane|tank/;
   function carOf() { const P = CBZ.player, c = P && P.driving && P._vehicle; if (!c || c.dead || c.exploded || !(c.pos || c.group)) return null; const u = (c.group && c.group.userData) || {}; return ROOFLESS.test((u.carStyle || "") + " " + (u.bodyKind || "")) ? null : c; }
@@ -241,6 +246,6 @@
     if (I.describe) I.describe("motelradio", function () { return { label: "The radio", note: page().off.room ? "" : "Through the door they hear that somebody is in." }; });
   });
 
-  CBZ.nightRadio = { on: on, news: news, queue: queue, where: where, turn: turn, step: step, _page: page, _v: V,
+  CBZ.nightRadio = { on: on, tell: tell, news: news, queue: queue, where: where, turn: turn, step: step, _page: page, _v: V,
     _again: function () { full = -1; told = {}; line = []; last = -1e9; } };        // (tools/radio-page.js: the bulletin from its beginning)
 })();

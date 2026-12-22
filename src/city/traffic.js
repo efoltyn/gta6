@@ -52,6 +52,8 @@
   }
   CBZ.cityPhase = phase;
   // is travel along this axis facing a red? (vertical road = N–S travel)
+  // how long this axis still has green (0: it has not)
+  CBZ.cityGreenLeft = function (vertical) { const t = clock(); return vertical ? Math.max(0, 5 - t) : t >= 7 ? Math.max(0, 12 - t) : 0; };
   CBZ.cityIsRed = function (vertical) { const p = phase(); return (vertical ? p.ns : p.ew) !== "green"; };
 
   function lampSet(lamp, on, color) {
@@ -208,6 +210,7 @@
     const cam = CBZ.camera.position;
     const dd = (c.pos.x - cam.x) * (c.pos.x - cam.x) + (c.pos.z - cam.z) * (c.pos.z - cam.z);
     if (dd > 60 * 60) return;
+    if (CBZ.road && CBZ.road.horn) CBZ.road.horn(c);          // (and whoever stands before it hears it)
     if (dd < 34 * 34 && CBZ.sfx && Math.random() < 0.6) CBZ.sfx("horn", { dist: Math.sqrt(dd) });   // a real two-note horn, distance-attenuated
   }
   function updateHonks(dt) {
@@ -818,14 +821,17 @@
         // SOMEBODY OR SOMETHING THAT WILL NOT MOVE. The first to stop at a man on the ground gets out;
         // the others go round, slowly, by the other lane or the other side; after five seconds the
         // other side lets them; and whoever finds no way in twenty seconds turns round.
-        const W = RS.way(c), man = W && c.v < 0.8 && W.d < 7.5 ? W : null; RS.stopped(c, W, dt * slice);
+        const bar = c._barred === "body", W = RS.way(c), man = W && c.v < 0.8 && W.d < (bar ? 32 : 7.5) ? W : null; RS.stopped(c, W, dt * slice);
         const waits = deadAhead || !!man, O = waits && !c._drvOut ? RS.obstacle(c, deadAhead ? blk : null, man) : null;
         if (waits) c._waitT = (c._waitT || 0) + dt * slice; else c._waitT = Math.max(0, (c._waitT || 0) - dt * slice * 2);
         if (stuck || man || (blk && blk.gap < 9 && Math.abs(c.v) < 0.5)) c._stuckT = (c._stuckT || 0) + dt * slice; else c._stuckT = 0;
-        if (waits && c.honkCD <= 0 && (!man || (!man.down && c._waitT > 2.5)) && Math.random() < arch.horny) honkAt(c);      // (at a thing, and at him who only stands there; never at one who lies)
+        if (waits && !c._barred && c.honkCD <= 0 && (!man || (!man.down && c._waitT > 2.5)) && Math.random() < arch.horny) honkAt(c);      // (at a thing, and at him who only stands there; never at one who lies)
         // (nobody goes round a man on the ground before somebody has stopped for him)
         if (O && !(O.p && man && man.down && !O.p._aid && c._waitT < 4) && (c._waitT > ((O.p ? O.p._passed : O.car && O.car._passed) ? 0.7 : arch.ragePatience * (O.p ? 0.8 : 1)))) {
           const dir = c.dirSign || 1, idx = c.laneIdx || 0, per = lanesPerDir(c.road); let to = null;
+          if (!RS.over(c, O)) continue;          // (over a crossing only when it is his turn, and he can be over it in time)
+          // (over a crossing he goes by a man's width; on the open street he takes the whole other lane: astride the line he would only be in both)
+          if (bar || RS.crosses(c, O)) for (const l of RS.beside(c, O)) if (to == null && RS.free(c, O, l)) to = { l: l, k: idx };
           for (const k of [idx + 1, idx - 1]) if (to == null && k >= 0 && k < per) { const l = laneOffset(c.road, dir, k); if (RS.free(c, O, l)) to = { l: l, k: k }; }
           if (!to && !c.road.oneWay) { const l = laneOffset(c.road, -dir, 0); if (idx === 0 || per === 1) { if (RS.free(c, O, l)) to = { l: l, k: 0 }; else if (c._waitT > 5) RS.ask(c, O); } }
           if (to) { RS.begin(c, O, to.l, to.k); continue; }
@@ -1360,6 +1366,8 @@
     }
     e.cx = cx; e.cz = cz;
     // this frame's aim point: a 3-leg Manhattan route along real roads
+    // (steering round something it is off the line, not off the street: city/roadsense.js thread)
+    const near = 2.5 + Math.abs(e._off || 0);
     let aimX, aimZ;
     if (e.road) {
       // A ROUTE (the islands): at the junction with the next road of it, turn
@@ -1394,16 +1402,16 @@
       else { aimX = tx; aimZ = tz; }
     } else if (curbVert) {
       // curb sits on the avenue x=cx → run a cross-street over, then the avenue
-      if (Math.abs(e.pos.x - cx) > 2.5) {
+      if (Math.abs(e.pos.x - cx) > near) {
         const zr = nearestLine(A.zLines, e.pos.z);
-        if (Math.abs(e.pos.z - zr) > 2.5) { aimX = e.pos.x; aimZ = zr; }   // get onto a cross-street
+        if (Math.abs(e.pos.z - zr) > near) { aimX = e.pos.x; aimZ = zr; }   // get onto a cross-street
         else { aimX = cx; aimZ = zr; }                                     // run it to the avenue
       } else { aimX = cx; aimZ = cz; }                                     // run the avenue to the curb
     } else {
       // curb sits on the cross-street z=cz → run an avenue over, then the street
-      if (Math.abs(e.pos.z - cz) > 2.5) {
+      if (Math.abs(e.pos.z - cz) > near) {
         const xr = nearestLine(A.xLines, e.pos.x);
-        if (Math.abs(e.pos.x - xr) > 2.5) { aimX = xr; aimZ = e.pos.z; }   // get onto an avenue
+        if (Math.abs(e.pos.x - xr) > near) { aimX = xr; aimZ = e.pos.z; }   // get onto an avenue
         else { aimX = xr; aimZ = cz; }                                     // run it to the street
       } else { aimX = cx; aimZ = cz; }                                     // run the street to the curb
     }
@@ -1417,12 +1425,12 @@
       if (bd < 2 || bd > 40) e._bayExit = null;
       else { aimX = e._bayExit.x; aimZ = e._bayExit.z; outOfBay = true; }
     }
-    e._thread = null;
-    if (CBZ.road && !outOfBay && e.state === "drive" && dist > 12) {
+    const T0 = e._thread; e._thread = null;
+    if (CBZ.road && !outOfBay && (e.state === "drive" || e.state === "leave") && dist > 12) {
       // (only while what it is after lies ahead of it: called back for somebody behind, it turns round first)
       const hx = Math.round(Math.sin(e.heading)), hz = Math.round(Math.cos(e.heading)), run = (aimX - e.pos.x) * hx + (aimZ - e.pos.z) * hz;
       if (Math.abs(hx) + Math.abs(hz) === 1 && run > 9) {
-        const T = e._thread = CBZ.road.thread(e, { x: aimX, z: aimZ }, dt), nose = e.v < 5 ? 4.5 : 9;
+        const T = e._thread = CBZ.road.thread(e, { x: aimX, z: aimZ }, dt, e.kind === "ambulance" && T0 && T0.men ? 60 : 22)          /* (over the kerb round cars; not round somebody who lies there: its people get out) */, nose = e.v < 2 ? 2.6 : e.v < 5 ? 4.5 : 9;
         aimX = (hx ? e.pos.x + hx * nose : aimX) + hz * T.off; aimZ = (hz ? e.pos.z + hz * nose : aimZ) - hx * T.off;
       }
     }
@@ -1441,8 +1449,11 @@
       // ...and it ARRIVES: its nose stops two and a half metres short of whoever it was called for,
       // where it used to be "there" at six metres and twelve metres a second
       if (e.state === "drive" && !(e.route && e.routeI < e.route.length - 1)) topV = Math.min(topV, Math.sqrt(9 * Math.max(0, dist - CBZ.road.half(e).l - 2.5)) + 0.4);
-      if (dist > 12 && !outOfBay && e._thread) topV = Math.min(topV, Math.max(0, (e._thread.gap - 1.6) * 1.1));
+      if (dist > 12 && !outOfBay && e._thread) topV = Math.min(topV, Math.max(e._thread.free > e._thread.gap + 6 && e._thread.gap > 0.5 ? 1.4 : 0, (e._thread.gap - 1.6) * 1.1));
     }
+    // nose against something with the way free beside it: back a length, and out
+    if (CBZ.road && (e.state === "drive" || e.state === "leave") && CBZ.road.backs(e, dt)) e._revT = 1.9;
+    if (e._revT > 0) { e._revT -= dt; topV = -3; } else if (!e._thread && e._off) e._off *= Math.pow(0.2, dt);
     e.v += Math.max(-26 * dt, Math.min(14 * dt, topV - e.v));
     const px = e.pos.x, pz = e.pos.z;
     e.pos.x += Math.sin(e.heading) * e.v * dt;

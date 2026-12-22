@@ -377,7 +377,13 @@
     // on it, it rides the support at the support's own rate
     let vy = (car._terrVy || 0) - 19.2 * dt;
     let y = prev + vy * dt;
-    if (y <= sup) { vy = Math.max(-30, Math.min(30, (sup - prev) / dt)); y = sup; }
+    // ...as fast as its own driving takes it up the slope under it, no faster. A kerb is fifteen
+    // centimetres in ONE frame: read as a rate that was nine metres a second, and a car that put a
+    // wheel on the pavement at a walking pace flew two metres high. A step is the springs' business.
+    if (y <= sup) {
+      const cv = Number.isFinite(car.vx) && Number.isFinite(car.vz) ? car.vx * (car._terrGX || 0) + car.vz * (car._terrGZ || 0) : (car.v || 0) * (fx * (car._terrGX || 0) + fz * (car._terrGZ || 0));
+      vy = Math.max(-30, Math.min(30, (sup - prev) / dt, Math.max(0, cv) * 1.15 + 0.35)); y = sup;
+    }
     car._terrY = y; car._terrVy = vy;
     return y;
   }
@@ -9747,7 +9753,7 @@
     // ---- Choose lookahead aim point & target speed ----
     let aimX = rd.goalX, aimZ = rd.goalZ;
     let wantV = maxSpd;
-    let holdingStandoff = false;
+    let holdingStandoff = false; rd._lineX = rd._lineZ = null;
 
     // Close-range tactical off-road pursuit (only when close, outdoors, and line of drive is clear!)
     const entryHit = (rd.mode === "pursuit" && CBZ.cityNav && CBZ.cityNav.driveEntry)
@@ -9790,7 +9796,7 @@
       const lookDist = Math.max(5.0, Math.min(16.0, 5.0 + Math.abs(car.v || 0) * 0.65));
       const q = RG.pathAt(P, Math.min(P.len, rd.s + lookDist));
       // Apply smooth lane-pass offset (driver's LEFT = (+cos h, -sin h))
-      const pLat = rd.passLat || 0;
+      const pLat = rd.passLat || 0; rd._lineX = q.x; rd._lineZ = q.z;
       aimX = q.x + Math.cos(q.h) * pLat;
       aimZ = q.z - Math.sin(q.h) * pLat;
       const rCap = RG.capAt(P, Math.min(P.len, rd.s + 2.0), rd.route.capC);
@@ -9841,21 +9847,18 @@
       }
     }
     /* ---- PEOPLE. A car on a laid route (a marshal's, the one you sent for, a van with
-       boxes) looked out for cars and for walls and for nobody on foot: traffic brakes for
-       whoever is in its lane, this ran them down. In no hurry it comes to rest a stride
-       before them and waits; after somebody, with the siren on, it still does not drive
-       through a body it can stop for (but the one it is after). */
-    if (!holdingStandoff && wantV > 0.4 && !rd.ram && rd.mode !== "driveby") {
-      const hot = !!car.reckless || rd.mode === "pursuit", v1 = Math.abs(car.v || 0);
-      const look = hot ? 4.5 + v1 * v1 / 13 : Math.min(21, 7.5 + v1 * 0.95);
-      const ah = personAhead(car, Math.sin(car.heading || 0), Math.cos(car.heading || 0), look, rd.target || null);
-      if (ah < look) {
-        const v = Math.sqrt(2 * (hot ? 6.5 : 3.4) * Math.max(0, ah - 4.4));
-        if (v < wantV) { wantV = v; waitingTraffic = true; }
-      }
-    }
+       boxes) looks out for them as every car does (city/roadsense.js, the one rule): it finds
+       its way past them, it swerves before it brakes, and it stops when there is none.
+       Not for the one it is after, and not when it was told to ram. */
+    let past = null;
+    if (!holdingStandoff && wantV > 0.4 && CBZ.road) {
+      const hot = !!car.reckless || rd.mode === "pursuit"; past = CBZ.road.aside(car, rd._lineX != null ? rd._lineX : aimX, rd._lineZ != null ? rd._lineZ : aimZ, dt, hot);
+      const W = CBZ.road.way(car); if (W && W.cap < wantV) { wantV = W.cap; waitingTraffic = true; }
+      if (car._thread && car._thread.slow < wantV) wantV = car._thread.slow;
+      if (!((rd.revT || 0) > 0) && CBZ.road.backs(car, dt)) { rd.revT = 1.35; rd.revSign = past < (rd.passLat || 0) - 0.2 || past < 0 ? 1 : -1; }
+    } else car._thread = null;
     if ((rd.passT || 0) > 0) rd.passT = Math.max(0, rd.passT - dt);
-    const passWant = (rd.passT || 0) > 0 ? 3.2 : 0;
+    const passWant = past != null ? past : (rd.passT || 0) > 0 ? 3.2 : 0;
     rd.passLat = (rd.passLat || 0) + Math.max(-2.6 * dt, Math.min(2.6 * dt, passWant - (rd.passLat || 0)));
 
     // ---- Obstacle feelers + reverse-and-3-point-turn + Ackermann steering ----
@@ -10666,23 +10669,6 @@
     _wildBodyGrid.rebuild(_wildLive, _bodyVec);
     return _wildBodyGrid;
   }
-  // how far ahead (from the car's middle) the nearest person on foot stands in its lane, or 1e9
-  const _aheadCand = [];
-  function personAhead(car, fx, fz, look, but) {
-    bodyGrids();
-    let best = 1e9;
-    const mid = (0.5 + look) * 0.5, x = car.pos.x, z = car.pos.z;
-    const see = function (px, pz) {
-      const dx = px - x, dz = pz - z, ah = dx * fx + dz * fz;
-      if (ah > 0.8 && ah < look && ah < best && Math.abs(dz * fx - dx * fz) < 1.75) best = ah;
-    };
-    const L = bodiesNear(_pedBodyGrid, _aheadCand, x + fx * mid, z + fz * mid, Math.sqrt((look - mid) * (look - mid) + 4));
-    for (let i = 0; i < L.length; i++) { const p = L[i]; if (p.dead || p.inCar || p === but || p._npcAttached) continue; see(p.pos.x, p.pos.z); }
-    const P = CBZ.player;
-    if (P && P.pos && !P.driving && !P.dead && !(but && but.isPlayer)) see(P.pos.x, P.pos.z);
-    if (CBZ.crowds && CBZ.crowds.ahead) { const a = CBZ.crowds.ahead(x, z, fx, fz, look, 1.75); if (a < best) best = a; }
-    return best;
-  }
   // every body whose cell can hold a hit within `r` of (x,z), in roster order
   function bodiesNear(grid, buf, x, z, r) {
     buf.length = 0;
@@ -10934,7 +10920,9 @@
         const inWay = CBZ.road ? CBZ.road.way(c) : null; if (inWay) tv = Math.min(tv, inWay.cap);
         c.v += Math.max(-(2 + 8 * (c._mul || 1)) * dt, Math.min(6 * dt, tv - c.v));
         c.v = Math.max(inWay ? 0 : 0.8, c.v);
+        const T0 = c.turning; if (CBZ.road) { CBZ.road.skirt(c, dt); if (T0.offX != null) { c.pos.x -= T0.offX; c.pos.z -= T0.offZ; } }
         advanceTurn(c, dt);
+        if (T0.off) { const os = Math.sin(c.heading), ok = Math.cos(c.heading); T0.offX = ok * T0.off; T0.offZ = -os * T0.off; c.pos.x += T0.offX; c.pos.z += T0.offZ; }
         c.vx = Math.sin(c.heading) * c.v; c.vz = Math.cos(c.heading) * c.v;   // see the lane branch
         seatCar(c, dt);
         rollWheels(c, dt);
@@ -11072,6 +11060,17 @@
         }
       }
 
+      // NOT ONTO A CROSSING HE CANNOT LEAVE (city/roadsense.js enter): it is full beyond, somebody
+      // lies on it, or a siren is coming. He waits at the bar, whatever his light says.
+      c._barred = null;
+      if (it && CBZ.road && !panicking && distToInt > Math.max(1.2, stopBack - 1.0) && distToInt < Math.max(redLookahead, 30)) {
+        const why = CBZ.road.enter(c, it, distToInt);
+        if (why && !(c._round && why === "body")) {
+          c._barred = why; target = Math.min(target, Math.max(0, (distToInt - stopBack) * 1.25));
+          if (useIdm) idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.4, distToInt - stopBack + IDM.s0), c.v, c));
+        }
+      }
+
       /* THE BACK LANE'S STOP SIGNS (world.js it.stop: the axis that stops).
          A car coming down the lane stops with its bumper at the bar, waits a
          beat, and pulls out when nothing on the street is coming at the
@@ -11165,7 +11164,7 @@
         const hd = RS.hold(c); if (hd != null) { if (useIdm) idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.3, hd + IDM.s0), c.v, c)); if (hd < 0.8) target = 0; }
         const Y = RS.yield(c); if (Y) { const l0 = r.vertical ? c.pos.x - r.x : c.pos.z - r.z; target = Math.min(target, Y.stop ? (Math.abs(Y.lat - l0) > 0.35 ? 2.6 : 0) : 6); }
       }
-      if (c._knock || c._standing) target = 0;             // (he has just touched somebody, or is out of his car)
+      if ((c._knock && !c._goes) || c._standing) target = 0;             // (he has just touched somebody, or is out of his car)
 
       // HE IS GOING TO TURN THERE: off the gas in time, and into it at what the road holds
       if (!panicking && c.v > 5) {
@@ -11216,9 +11215,11 @@
       // ever unstick — it never creates a stop.
       // (off the grid the box is the derived junction's, when the car is in one)
       const jamD = it ? distToInt : (offJ ? (r.vertical ? offJ.z - c.pos.z : offJ.x - c.pos.x) * c.dirSign : 1e9);
-      if (c.v < 0.35 && jamD > -14 && jamD < 14) {
+      // (past the bar, that is: who waits at his red light is not in the box)
+      const jamIn = it ? stopBack - 1.2 : offJ ? ((r.vertical ? offJ.hb : offJ.ha) || 9) + halfLen : 14;
+      if (c.v < 0.35 && jamD > -14 && jamD < Math.min(14, jamIn)) {
         c._jamT = (c._jamT || 0) + dt;
-        if (c._jamT > 6) { c.v = Math.max(c.v, 2.2); c._mustTurn = true; c._jamT = 0; }
+        if (c._jamT > 6 && !(CBZ.road && (CBZ.road.way(c) || c._round || c._barred))) { c.v = Math.max(c.v, 2.2); c._mustTurn = true; c._jamT = 0; }          // (never at somebody)
       } else if (c._jamT) c._jamT = 0;
 
       // ---- advance along the road ----
@@ -11385,6 +11386,7 @@
     }
   });
 
+  const myHalfW = (c) => (vehicleDims(c).width || 1.9) * 0.5;
   function kerbed(c) { return !!(CBZ.road && CBZ.road.yield(c)); }
   // nearest car directly ahead of `c` — scanned in c's OWN heading frame, so it
   // sees EVERYTHING in its path: the car it's following, cross traffic sweeping
@@ -11406,7 +11408,7 @@
     const along = dx * fx + dz * fz;
     if (along <= 0 || along > look) return;
     const lat = Math.abs(dx * fz - dz * fx);
-    if (lat > 2.3) return;
+    if (lat > (c._round || o._round ? Math.min(2.3, myHalfW(c) + vehicleDims(o).width * 0.5 + 0.12) : 2.3)) return;          // (one who steers past something sees how narrow it really is)
     const bumperGap = along - myHalf - vehicleDims(o).length * 0.5;
     if (bumperGap < _caBg) { _caBg = bumperGap; _caBest = o; _caAlong = along; }
   }
@@ -11517,6 +11519,7 @@
   // where the two lane centre-lines meet, out onto the new lane — so the car
   // sweeps the turn instead of teleporting + snapping its heading.
   function beginTurn(c, it, A, prefDir, J) {
+    if (c._round) return;                                 // (first past what he is going round)
     const wantVertical = !c.vertical;
     // A DERIVED junction (off the downtown grid) already names both of its
     // roads: J.a is the vertical one, J.b the horizontal. Otherwise pass the
@@ -11553,6 +11556,7 @@
     const P1 = c.vertical ? { x: c.road.x + c.lane, z: road.z + newLane }
                           : { x: road.x + newLane, z: c.road.z + c.lane };
 
+    if (CBZ.road && !c._mustTurn && !CBZ.road.exit(road, newLane, newDir, P2.x, P2.z, c)) return;          // (no room round the corner: straight on, then)
     const len = Math.hypot(P1.x - P0.x, P1.z - P0.z) + Math.hypot(P2.x - P1.x, P2.z - P1.z);
     const endH = wantVertical ? (newDir > 0 ? 0 : Math.PI) : (newDir > 0 ? Math.PI / 2 : -Math.PI / 2);
     c.turning = { P0, P1, P2, len, t: 0, road, vertical: wantVertical, dirSign: newDir, lane: newLane, endH };

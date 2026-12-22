@@ -192,7 +192,7 @@
     // THE TROOPS MOVE: one day's warning
     if (st < 2) s.leader = null;                 // a new movement brings its own face
     if (s.coupDay == null && n.army >= UP.coup && st >= 3) {
-      s.coupDay = d + 1;
+      s.coupDay = d + 1; if (CBZ.presJunta && CBZ.presJunta.prepare) CBZ.presJunta.prepare();
       s.stage = 4;
       say(4, "coup-armed", "Troops seen moving near " + capitalName(rec), { sub: "The President has not been seen", breaking: true });
     } else if (s.coupDay != null && n.army < COUP_CANCEL) {
@@ -230,6 +230,7 @@
     armyPush(da);
     if (lean.cap != null && !s.plotter && Po && Po.instFloor) Po.instFloor("army", 100 - lean.cap);
     // the coup day
+    if (CBZ.presJunta && CBZ.presJunta.on && CBZ.presJunta.on()) return;             // (it is happening)
     if (s.coupDay != null && d >= s.coupDay) { fire(h, d); return; }
     evaluate(rec, d);
   }
@@ -256,13 +257,30 @@
     if (d - s.purgedDay <= PURGE_GUARD_DAYS) kind = "failure";
     else if (inShelter() || abroad(h.id)) kind = "partial";
     else kind = "success";
+    /* HE IS AT HOME: THEN IT HAPPENS, and what happens decides it (city/presjunta.js: army lorries through his
+       gate, soldiers through his house). The day of the coup stays on the books until it is over. */
+    const Jn = CBZ.presJunta;
+    if (kind === "success" && Jn && Jn.can && Jn.can()) {
+      const gen = s.plotter && s.plotter.sid ? { sid: s.plotter.sid, name: s.plotter.name || generalName() } : { name: generalName() };
+      if (Jn.start({ general: { name: gen.name || "The General", sid: gen.sid || null }, done: function (kind, how) { land(h, d, kind, how || "live"); } })) {
+        say(4, "coup-live", "Army trucks are on the road to the Executive Mansion", { breaking: true });
+        return { kind: "live" };
+      }
+    }
+    return land(h, d, kind, false);
+  }
+  // what came of it. `live`: how it went when he was there and his own house has seen it (its soldiers are on the lawn already)
+  function land(h, d, kind, live) {
+    const s = S(), rec = h.rec;
     s.coupDay = null;
     s.coups++;
     s.lastCoup = { day: d, kind: kind };
     let out = null;
     const CW = CBZ.civilwar;
     // the man who plotted it is the junta's General (a dismissed one, if any)
-    if (CW && typeof CW.coup === "function") { try { out = CW.coup(h.id, kind, s.plotter ? s.plotter.sid : null); } catch (e) { out = null; } }
+    // (when it was seen the seat has changed hands already, presidency.js resolveSuccession: that General, not a second one)
+    const sat = live && kind === "success" && rec.office && rec.office.holder && !/player/i.test(String(rec.office.holder)) ? rec.office.holder : null;
+    if (CW && typeof CW.coup === "function") { try { out = CW.coup(h.id, kind, s.plotter && s.plotter.sid || sat); } catch (e) { out = null; } }
     if (kind === "failure") s.plotter = null;
     const Po = Pol();
     if (kind === "failure") {
@@ -272,10 +290,10 @@
       say(4, "coup-split", "The army splits, the country is at war with itself", { sub: "The President is safe", breaking: true });
       if (Po) { Po.instFloor("army", 80); Po.event("coup", { fear: 30 }); }
     } else {
-      say(4, "coup", "The army seizes " + capitalName(rec), { sub: "The President is missing", breaking: true });
+      say(4, "coup", "The army seizes " + capitalName(rec), { sub: live === "killed" ? "The President is dead" : live ? "The President is out of office" : "The President is missing", breaking: true });
       if (Po) { Po.instFloor("army", 100); Po.event("coup", { fear: 60, all: 4 }); }
     }
-    if (kind !== "failure") juntaTakesTheSeat(rec);
+    if (kind !== "failure" && !live) juntaTakesTheSeat(rec);
     s.stage = 0;
     return { kind: kind, result: out };
   }

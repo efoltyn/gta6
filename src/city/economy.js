@@ -47,6 +47,7 @@
     Banana:        { value: 1,   tag: "food", heal: 12 },
     Orange:        { value: 2,   tag: "food", heal: 10 },
     Sandwich:      { value: 6,   tag: "food", heal: 30 },
+    Supper:        { value: 8,   tag: "meal", heal: 75 },        // a plate at the landlady's table, eaten there (city/supper.js)
     "Candy Bar":   { value: 2,   tag: "food", heal: 10 },
     Chips:         { value: 2,   tag: "food", heal: 12 },
     "Beef Jerky":  { value: 6,   tag: "food", heal: 18 },

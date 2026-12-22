@@ -1728,7 +1728,7 @@
   const KNOCK = { ram: 1, gore: 0.84, stomp: 0.66 };
   function animalStrikePlayer(a, dmg, style) {
     const P = CBZ.player;
-    if (!a || !P || !P.pos || P.dead) return;
+    if (!a || !P || !P.pos || P.dead || (CBZ.outOfJaws && CBZ.outOfJaws(P))) return;
     const sp = a.species || {};
     DEF.connects++;
     if (style === "maul") CBZ.cameraMaulHit?.();
