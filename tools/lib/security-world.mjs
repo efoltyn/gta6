@@ -143,6 +143,7 @@ export function makeWorld(o) {
   const _o = {};
   function move(p, dt) {
     if (p.dead || p.inCar || p._npcAttached || p.ko > 0) return;
+    if (typeof fights !== "undefined" && fights.holds.some((S) => !S.done && S.t === p && S.phase !== "approach")) return;      // (somebody has him by the arm: city/peds.js leaves a held body to systems/verbs.js)
     const M = CBZ.moves, m = M.motor(p);
     if ((p.staffPost || p.vendor)) { M.step(m, p.pos, p.group.rotation.y, p.pos.x, p.pos.z, { speed: 0, stop: 0.3 }, dt); p.speed = 0; feet(p); return; }
     if (p.moveOrder && p.moveOrder.t > 0 && CBZ.now - p.moveOrder.t > 500) p.moveOrder = null;

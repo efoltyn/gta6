@@ -2067,24 +2067,26 @@
     const p = EV.ped;
     if (!p || !EV.phase) return;
     if (p.dead || (CBZ.cityPeds && CBZ.cityPeds.indexOf(p) < 0)) { EV.ped = null; EV.phase = null; return; }
+    if (PRESBODY.b !== p) { stopTravel(p); EV.ped = null; EV.phase = null; EV.pin = null; return; }        // (he is President no more: nobody brings him back to that desk)
     const sec = MS.sec; if (!sec || !sec.doors.mansion) { EV.phase = null; return; }
-    const door = sec.doors.mansion;
+    /* INTO THE HOUSE, BY ITS OWN WAYS. This ran him at the Mansion's front door in a
+       straight line from wherever he was: from his desk upstairs in the West Wing
+       he ended in a corner of the corridor, seventeen metres off, and stood there
+       (tools/president-storm-check.mjs, other). A man who is indoors already stays
+       where he is, with his guards round him. */
     EV.t += dt;
     if (EV.phase === "door") {
-      const ox = door.x - door.nx * 0.6, oz = door.z - door.nz * 0.6;
-      if (goTo(p, ox, oz, true, dt, null, false) < 1.4 || EV.t > 12) { EV.phase = "inside"; EV.t = 0; }
-    } else if (EV.phase === "inside") {
-      if (goTo(p, sec.safe.x, sec.safe.z, true, dt, Math.atan2(-door.nx, -door.nz), false) < 0.9 || EV.t > 10) {
-        EV.phase = "hold"; EV.t = 0;
-      }
+      const bld = houseAt(p.pos.x, p.pos.z);
+      if (bld) { stopTravel(p); EV.phase = "hold"; EV.t = 0; }
+      else if (travel(p, sec.safe.x, sec.safe.z, 0.14, true, dt, null) < 1.2 || EV.t > 60) { stopTravel(p); EV.phase = "hold"; EV.t = 0; }
     } else if (EV.phase === "hold") {
       release(p); p.state = "idle"; p.speed = 0; setTarget(p, p.pos.x, p.pos.z);
       if (ps.posture === "normal") { EV.phase = "return"; EV.t = 0; }
     } else if (EV.phase === "return") {
       const pin = EV.pin;
       if (!pin) { EV.phase = null; EV.ped = null; return; }
-      if (goTo(p, pin.x, pin.z, false, dt, pin.face, false) < 0.8 || EV.t > 90) {
-        release(p);
+      if (travel(p, pin.x, pin.z, pin.y != null ? pin.y : p.pos.y || 0, false, dt, pin.face) < 0.8 || EV.t > 90) {
+        stopTravel(p); release(p);
         p.staffPost = { x: pin.x, z: pin.z, face: pin.face };
         p.state = "idle"; p.speed = 0;
         EV.phase = null; EV.ped = null; EV.pin = null;

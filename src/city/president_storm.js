@@ -856,7 +856,11 @@
       const K = H.hold, V = CBZ.verbs; H.hold = null; if (K.b && V.unassist) V.unassist(K.b); try { V.release(K.S); } catch (e) {}
       say(K.a, H.charge ? "The law can have him." : "Now walk. Go on. Like the rest of us.", 3.2);
       if (H.charge) { try { CBZ.presidency.charge("The people killed on your orders", "TAKEN"); } catch (e) {} }
-      over(H.him.player ? "ousted" : "ousted");
+      if (!H.him.player) {                                          // a private man: he goes, on his own feet, and is gone when nobody looks
+        const q = H.him.a; q.controlled = false; q.staffPost = null; q.moveOrder = null; q.state = "walk"; q._iOnly = false;
+        if (CBZ.leave && CBZ.leave.go) { const G = H.gate; try { CBZ.leave.go(q, { tag: "ousted", route: [{ x: G.x - G.ox * 8, z: G.z - G.oz * 8 }, { x: G.x + G.ox * 30, z: G.z + G.oz * 30 }] }); } catch (e) {} }
+      }
+      over("ousted");
     }
   }
 

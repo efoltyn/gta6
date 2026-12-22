@@ -26,8 +26,10 @@ function world(o) {
   const W = makeWorld({ crowd: true, storm: true, device: has("--desktop") ? "desktop" : "phone", approval: 25 }), C = W.CBZ, gz = W.site.rect.maxZ, cx = W.site.cx;
   W.logging = false; W.seat.on = true; C.game.state = "title"; W.run(0.6); C.game.state = "playing";
   const R = Object.fromEntries(C.presidentInteriorRooms().map((r) => [r.key, r])), h = o.at || R[o.room]; W.R = R;
-  W.P.pos.set(h.x, h.y != null ? h.y : h.floorY, h.z); W.lookAt(h.x + 1, h.z + 1); W.run(20);
-  const ousted = []; C.presidency.oust = (q) => { ousted.push([+W.T.toFixed(1), q]); W.seat.on = false; return { successor: { name: "the Vice President" } }; }; C.presidency.charge = (w) => { ousted.push([+W.T.toFixed(1), "charged: " + w]); return true; }; W.ousted = ousted;
+  if (o.other) { // somebody else is President, at his desk; you stand on the grass sixty metres from the house
+    W.seat.on = false; const p = C.cityPostNpc(h.x, h.z, { job: "President", name: "Dana Moreau", allowVisibleSpawn: true, floorY: h.floorY }); p.pos.y = h.floorY; p._sid = "x1"; p.controlled = true; p.state = "idle"; W.seat.npc = W.him = p; W.P.pos.set(cx + 24, 0, -760); W.lookAt(cx, -815); W.run(20); }
+  else { W.P.pos.set(h.x, h.y != null ? h.y : h.floorY, h.z); W.lookAt(h.x + 1, h.z + 1); W.run(20); }
+  const ousted = []; C.presidency.oust = (q) => { ousted.push([+W.T.toFixed(1), q]); W.seat.on = false; W.seat.npc = null; return { successor: { name: "the Vice President" } }; }; C.presidency.charge = (w) => { ousted.push([+W.T.toFixed(1), "charged: " + w]); return true; }; W.ousted = ousted;
   if (o.blood) C.presidentPublic.because("dead", "the dead at the gate", o.blood); else C.presidentPublic.because("curfew", "the curfew", 0.5);
   C.presidentPublic._protestNow(40000); const id = C.presidentPublic.protests()[0].mob; W.mob = id; C.mob.setAnger(id, o.anger || 0.92); C.mob.temper(id, { top: o.anger || 0.95 });
   for (let k = 0; k < 40; k++) { C.presStorm.ready(); W.run(1); C.mob.setAnger(id, o.anger || 0.92); }
@@ -78,6 +80,8 @@ const SCENES = {
   fight() { const W = world({ room: "ovaloffice" }), L = follow(W, 420); say(W, L); honest(L); fault(!L.how, "it never ended"); const k = W.fights.killed.filter((q) => q.who === "crowd").length; fault(k < 5, "six men with rifles killed " + k); },
   /* he stands on his own lawn when they come over it: nobody has to look for him */
   lawn() { const W = world({ at: { x: -258 + 26, y: 0, z: -770 }, guards: 0, gateDown: true }), L = follow(W, 240); say(W, L, { "put out": W.ousted.length ? "yes" : "no" }); fault(L.how !== "ousted", "it ended: " + L.how); fault(L.found == null || L.found > 45, "seen after " + L.found + " s, on an open lawn"); fault(L.wall > 0, "through a wall"); },
+  /* the same for a President who is not you: you stand on the grass and see it */
+  other() { const W = world({ room: "ovaloffice", guards: 0, gateDown: true, other: true }), q0 = { x: W.him.pos.x, z: W.him.pos.z }; let far = 0, prev = null, step = 0; const L = follow(W, 420, () => { const q = W.him.pos; far = Math.max(far, Math.hypot(q.x - q0.x, q.z - q0.z)); if (prev) step = Math.max(step, Math.hypot(q.x - prev.x, q.z - prev.z)); prev = { x: q.x, z: q.z }; return false; }); say(W, L, { "he was brought": far.toFixed(0) + " m, longest step " + step.toFixed(2), "put out": JSON.stringify(W.ousted), "he is": W.him.dead ? "dead" : "alive, " + W.him.state }); honest(L); fault(L.how !== "ousted", "it ended: " + L.how); fault(W.P.hp < 100, "they beat you for it"); },
   /* he is gone before they are in: they look through the whole house and go home */
   empty() { const W = world({ room: "ovaloffice", guards: 0, gateDown: true }); W.P.pos.set(W.site.rect.minX - 45, 0, W.S.doors.wing.z); const L = follow(W, 700); say(W, L); honest(L); fault(L.how !== "empty", "it ended: " + L.how); },
 };

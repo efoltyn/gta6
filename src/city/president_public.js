@@ -3720,6 +3720,8 @@
   }
   function tickProtest(dt) {
     const T = now(), C = current();
+    // (carpenters: the doors of the house hang straight again half a day after it was stormed)
+    if (CBZ.mob && CBZ.mob.broken && CBZ.mob.broken()) { if (PROT.breached || PROT.storm || !PROT.mendT) PROT.mendT = T + pace(0.5); else if (T > PROT.mendT) { CBZ.mob.mendDoors(); PROT.mendT = 0; } }
     // a new President starts with nobody dead at his gate and one open controversy
     const who = C.kind === "vacant" ? null : C.kind + ":" + (C.sid || C.name || "");
     if (who !== PROT.pres) {

@@ -987,12 +987,20 @@
       m.head.x += ux * stepv; m.head.z += uz * stepv;
     }
   }
+  const BROKEN = [];
+  function mendDoors() { for (let i = 0; i < BROKEN.length; i++) { BROKEN[i].stay = false; BROKEN[i].hold = 1; } BROKEN.length = 0; }
   function forceDoor(m, at) {
     // the shell doors near the breach point give
     if (CBZ.cityDoorsGet) {
       try {
         const D = CBZ.cityDoorsGet() || [];
-        for (let k = 0; k < D.length; k++) { const dr = D[k]; if (dr && isFinite(dr.wx) && Math.hypot(dr.wx - at.x, dr.wz - at.z) < 9) { dr.open = true; dr.hold = 600; } }
+        for (let k = 0; k < D.length; k++) { const dr = D[k]; if (dr && isFinite(dr.wx) && Math.hypot(dr.wx - at.x, dr.wz - at.z) < 9) {
+          // BROKEN DOWN, SO IT STAYS OPEN. A hold of ten minutes was only until the next body
+          // came through (city/buildings.js gives every passage 1.8 s): the door shut itself
+          // again behind the first of them, and two men who had the President by the arms
+          // stood in front of it. It is mended when somebody asks (mendDoors).
+          dr.open = true; dr.hold = 600; if (!dr.stay) { dr.stay = true; BROKEN.push(dr); }
+        } }
       } catch (e) {}
     }
     const U = CBZ.cityUnitDoors;
@@ -3287,7 +3295,7 @@
       setStage(m, "confront", { line: m.line ? m.line.kind : "gate" });
       return true;
     },
-    beside: beside, between: between,
+    beside: beside, between: between, mendDoors: mendDoors, broken: function () { return BROKEN.length; },
     promoteStormers: promoteStormers,
     forceDoor: function (id, at) {
       if (!at) return false;
