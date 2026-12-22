@@ -39,7 +39,8 @@
      trigger(mount, on, by)       held: it fires while it can
      state(mount) -> { rounds, belt, reload, heat, gunner, shield }
      GUNS
-   }  events: mount.onRound(hit), mount.onOff(why)
+     template("dshk") -> the drawing (a turret group to clone; null until load())
+   }  events: mount.onRound(hit), mount.onOff(why): one function each; whoever sets one calls what was there
 ============================================================ */
 (function () {
   "use strict";
@@ -331,6 +332,6 @@
 
   if (CBZ.onUpdate) CBZ.onUpdate(38.4, function (dt) { if (list.length) wireVerb(); yours(dt); tick(dt); });      // (after vehicles.js moved the car)
 
-  CBZ.gunMount = { GUNS: GUNS, list: list, load: load, fit: fit, of: of, off: off, place: place, man: man, leave: leave, aim: aim, lay: lay, want: want, take: take, letGo: letGo, trigger: trigger, serve: serve, pivot: pivot,
+  CBZ.gunMount = { GUNS: GUNS, list: list, load: load, template: template, fit: fit, of: of, off: off, place: place, man: man, leave: leave, aim: aim, lay: lay, want: want, take: take, letGo: letGo, trigger: trigger, serve: serve, pivot: pivot,
     state: function (m) { return m && !m.dead ? { rounds: m.rounds, belt: m.belt, reload: m.reload, heat: m.heat, gunner: m.gunner, shield: m.shield } : null; }, _tick: tick };
 })();
