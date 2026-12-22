@@ -88,6 +88,8 @@
     if(m&&upset(m)&&V.phase!=="away"){end("something else came up");return;}
     if(V.phase==="in2"){
       if(seated()){wheel();{const q=corner(V.town,j,p,90,400)||{x:j.x+j.fx*160,z:j.z+j.fz*160};V.away=q;F.streetDrive(c,V.town,q,11,6);V.phase="away";}V.t=0;V.still=0;V.px=c.pos.x;V.pz=c.pos.z;V.ask=1.2;}
+      // (with nobody looking he needs no door: a phone's car further off than sixty metres has no body to get into, and he stood beside it till he was given up. It drives off as it came)
+      else if(V.t>3&&C.cityUnpostNpc&&unseen(m.pos)&&unseen(c.pos)&&(!V.two||unseen(V.two.pos))){for(const q of [m,V.two])if(q){if(C.boarding.alight&&q._cbzArc)C.boarding.alight(q);C.cityUnpostNpc(q);}V.man=V.two=null;leave("off again");}
       else if((V.again=(V.again||0)-dt)<=0){V.again=2;board();}if(V.t>30)end("he cannot get in");return;
     }
     if(V.phase==="go"||V.phase==="away"){
