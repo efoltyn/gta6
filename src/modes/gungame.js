@@ -920,12 +920,11 @@
     const melee = cause === "melee" || cause === "fists";
     const weapon = melee ? (byBot && rungAt(byBot.rung).melee ? "fists" : "gun butt") : (cause || "gunfire");
     gg.killer = byBot ? { name: byBot.name, weapon: weapon, bot: byBot } : null;
+    // a shot man falls, he is not launched (it was 4 to 6 m/s straight up): the
+    // one collapse, along the round (systems/physics.js, bodyfall.js)
     const a = byBot ? Math.atan2(CBZ.player.pos.z - byBot.pos.z, CBZ.player.pos.x - byBot.pos.x) : rand() * 6.28;
-    CBZ.player._death = {
-      vx: Math.cos(a) * (2.5 + rand() * 2), vz: Math.sin(a) * (2.5 + rand() * 2),
-      vy: 4 + rand() * 2, spin: (rand() * 2 - 1) * 5, spin2: (rand() * 2 - 1) * 4,
-      t: 0, landed: false, seed: rand() * 6.28,
-    };
+    CBZ.player._death = { vx: 0, vz: 0, vy: 0, t: 0, landed: false, seed: rand() * 6.28,
+      dir: { x: Math.cos(a), z: Math.sin(a) }, cause: melee ? "beaten" : "shot", fall: melee ? {} : { cal: 1 } };
     if (CBZ.player._phys) { CBZ.player._phys.air = false; CBZ.player._phys.down = 0; CBZ.player._phys.kx = CBZ.player._phys.kz = 0; }
     if (CBZ.fpsApplyView) CBZ.fpsApplyView(false);   // the death cam takes the lens
     // your gun leaves your hand too, and lies where you fell (fpsmode's shared drop)

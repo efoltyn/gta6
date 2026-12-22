@@ -3677,7 +3677,7 @@
   function neckUpdateMatrix() {
     const r = this.rotation, L = NECK_LIMITS, ud = this.userData;
     const tx = (ud && ud.tiltX) || 0, tz = (ud && ud.tiltZ) || 0;
-    if (!tx && !tz && neckInRange(r)) {
+    if (this._solved || (!tx && !tz && neckInRange(r))) {   // (_solved: see armRoot's updateMatrix)
       this.matrix.compose(this.position, this.quaternion, this.scale);
     } else {
       _neckE.set(clampNeckValue((r.x || 0) + tx, -L.ext, L.flex), clampNeckValue(r.y || 0, -L.yaw, L.yaw),
@@ -3755,6 +3755,16 @@
     _alT.set(0, Math.sin(tw / 2), 0, Math.cos(tw / 2));
     return out.copy(_alS).multiply(_alT);
   }
+  /* TWIST IS MEASURED FROM A HANGING ARM, and the higher the arm goes the less
+     that means: straight up it is undefined, and near it the number runs through
+     180 degrees while the arm hardly moves. The limit was full until 26 degrees
+     short of straight up and then gone, so a raised arm passing that line was
+     flicked round on its own axis, up to 160 degrees in one frame. It opens up
+     smoothly instead, from an arm a little over level to one by the ear. */
+  function twistMax(up) {
+    const k = up <= 0.2 ? 0 : up >= 0.85 ? 1 : (up - 0.2) / 0.65;
+    return ARM_LIMITS.twist + (Math.PI - ARM_LIMITS.twist) * k * k * (3 - 2 * k);
+  }
   /* SHOULDER. q: the arm group's quaternion in the body frame; sg: +1 for the
      arm on +x, -1 on -x. Writes the in-range quaternion to `out`; returns
      true if it had to move. */
@@ -3764,18 +3774,28 @@
     let dx = -2 * (q.x * q.y - q.w * q.z), dy = -(1 - 2 * (q.x * q.x + q.z * q.z)), dz = -2 * (q.y * q.z + q.w * q.x);
     const tw = twistY(q);
     let o = dx * sg, moved = false;
-    if (dz < -L.back) { dz = -L.back; moved = true; }
-    const lim = -(L.across + L.acrossFwd * Math.max(0, dz) + 0.5 * Math.max(0, dy));
-    if (o < lim) { o = lim; moved = true; }
-    const twOk = Math.abs(tw) <= L.twist || dy > 0.9;        // straight up: twist is undefined
+    /* BACK TO THE NEAREST WAY IT CAN POINT. The part of the direction that is out
+       of range is held at its limit and the rest keeps its own proportions. (The
+       rest used to go wholly to the vertical, up or down by the sign of a height
+       that is about nothing for an arm held level: one hair either side of level
+       flicked the drawn arm 150 degrees, in any pose, in any game.) */
+    if (dz < -L.back) {
+      dz = -L.back; moved = true;
+      const k = Math.sqrt(1 - dz * dz) / (Math.hypot(o, dy) || 1); o *= k; dy *= k;
+    }
+    for (let n = 0; n < 3; n++) {
+      const lim = -(L.across + L.acrossFwd * Math.max(0, dz) + 0.5 * Math.max(0, dy));
+      if (o >= lim - 1e-6) break;
+      o = Math.max(-0.999, lim); moved = true;
+      const h = Math.hypot(dy, dz), k = Math.sqrt(Math.max(0, 1 - o * o)) / (h || 1);
+      if (h > 1e-6) { dy *= k; dz = Math.max(dz * k, -L.back); } else dy = -Math.sqrt(1 - o * o);
+    }
+    const twMax = twistMax(dy), twOk = Math.abs(tw) <= twMax;
     if (!moved && twOk) return false;
     if (moved) {
-      // keep the clamped components, give the rest to the vertical
-      const r = 1 - o * o - dz * dz;
-      dy = r > 0 ? (dy >= 0 ? 1 : -1) * Math.sqrt(r) : 0;
       _alD.set(o * sg, dy, dz).normalize();
     } else _alD.set(dx, dy, dz).normalize();
-    swingTwist(_alD, Math.max(-L.twist, Math.min(L.twist, tw)), out);
+    swingTwist(_alD, Math.max(-twMax, Math.min(twMax, tw)), out);
     return true;
   }
   /* ELBOW. q: the elbow group's quaternion in the upper arm's frame. The
@@ -3815,7 +3835,8 @@
   function armRoot(o) { return !!o._armBody && o.parent === o._armBody; }
   // the drawn joints: Object3D.updateMatrix with the joint held to its range
   function shoulderUpdateMatrix() {
-    if (armRoot(this) && shoulderLimit(this.quaternion, this.position.x >= 0 ? 1 : -1, _neckQ)) this.matrix.compose(this.position, _neckQ, this.scale);
+    // (_solved: city/ragdoll.js has this body, and its joints have a person's range already)
+    if (!this._solved && armRoot(this) && shoulderLimit(this.quaternion, this.position.x >= 0 ? 1 : -1, _neckQ)) this.matrix.compose(this.position, _neckQ, this.scale);
     else this.matrix.compose(this.position, this.quaternion, this.scale);
     this.matrixWorldNeedsUpdate = true;
   }
@@ -3867,7 +3888,7 @@
     const bad = [];
     if (A.fwd < -L.back - e) bad.push("shoulder behind");
     if (A.out < lim - e) bad.push("shoulder across");
-    if (Math.abs(A.twist) > L.twist + e && A.up <= 0.9) bad.push("shoulder twist");
+    if (Math.abs(A.twist) > twistMax(A.up) + e) bad.push("shoulder twist");
     if (A.flex > L.elFlex + e) bad.push("elbow over-flexed");
     if (A.flex < -L.elExt - e) bad.push("elbow backward");
     if (Math.abs(A.side) > L.elSide + e) bad.push("elbow sideways");
@@ -8543,6 +8564,9 @@
     }
     if (ch._jacketMesh) jacketPosture(ch);
     ankleSolve(ch, dt, false);
+    // handed over from another pose system this third of a second (bodyfall.js rigEase)
+    if (ch._ease && CBZ.rigEaseStep) CBZ.rigEaseStep(ch, ch.group, dt);
+    if (ch._ffY && !(ch.fall && ch.fall.on)) CBZ.fallFloorDrop(ch);
     if (ch.fall?.on && !ch.fall.dead) CBZ.gait?.settlePose?.(ch);
     if (ch._mounts) slingPose(ch);     // after every pose branch: see "A SLING GIVES"
     if (ch.handCarry) handCarryFrame(ch, dt);   // after every pose writer: CBZ.handCarry
