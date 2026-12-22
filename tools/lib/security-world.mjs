@@ -239,7 +239,27 @@ export function makeWorld(o) {
   const KEEP = [0.02, 33.5, 33.6, 34, 34.3, 34.32, 34.9, 35.75, 35.795, 36.6, 36.63, 37, 41.915, 41.92, 41.96, 99.97];
   for (let i = upd.length - 1; i >= 0; i--) if (!KEEP.includes(upd[i].o)) upd.splice(i, 1);
   // of the office file only the walk through the house (its walkers) runs
-  CBZ.perimeter = { pen: () => (o.pen ? { officers: o.pen } : null), penOpen: () => W.pen };
+  // THE CROWD (o.crowd): the real crowd store, the fence and its pen, the crowd engine, the political model and the President's public life
+  // (city/perimeter.js, mob.js, politics.js, president_public.js), on a seat whose record is one plain country
+  const crowdBits = { news: [], voice: null, rec: null };
+  if (o.crowd) {
+    CBZ.deviceClass = phone ? "phone" : "desktop";          // (config.js has its own idea of this machine)
+    KEEP.push(38.788, 38.792, 38.9);
+    const rec = { id: "republic", name: "the Republic", kind: "country", approval: o.approval != null ? o.approval : 55, population: 6000000, govType: "democracy", treasury: 1e6, office: { holder: "player" } }, store = {};
+    crowdBits.rec = rec;
+    CBZ.gov.holds = () => (seat.on ? { id: "republic", kind: "country", title: "President", rec } : null);
+    CBZ.polity = { get: (id) => (id === "republic" ? rec : null), list: () => [] };
+    CBZ.approvalShock = (id, d) => { if (CBZ.politics && CBZ.politics.owns(id)) CBZ.politics.shock(d); else rec.approval = Math.max(0, Math.min(100, rec.approval + d)); };
+    const cw = { politics: { scandal: 0, emergencyPowers: 0 } }; CBZ.cityWorldEnsure = () => cw; CBZ.game.cityWorld = cw;
+    PZ.seat = () => (seat.on ? { id: "republic", kind: "country", rec } : null); PZ.status = () => ({ approval: rec.approval, emergency: 0 }); PZ.politicsStore = () => store; PZ.cabinet = () => ({}); PZ.cabinetRecord = () => null; PZ.cabinetTitle = (r) => r;
+    CBZ.PACE_DAY_SECONDS = 150; CBZ.dayCycleSeconds = () => 2880; const day0 = 3; CBZ.dayTime = () => day0 + 0.2 + T / 2880; CBZ.worldDay = () => day0 + Math.floor(T / 150); CBZ.citySunHour = () => 11;
+    CBZ.presidentOffice.news = (h) => { crowdBits.news.push({ t: +T.toFixed(1), h }); };
+    CBZ.citySpawnCop = (x, z) => { const p = CBZ.cityPostNpc(x, z, { job: "police officer", kind: "cop", armed: true, weapon: "Pistol", allowVisibleSpawn: true }); if (p) { p.kind = "cop"; CBZ.cityCops.push(p); } return p; };
+    CBZ.cityStreetShot = () => true; CBZ.bodyWound = () => {};
+    CBZ.crowdVoiceAt = (x, z, op) => { crowdBits.voice = Object.assign({ t: T }, op); return true; };
+    const loadNew = (rel) => { const n = upd.length; load(rel); for (let i = upd.length - 1; i >= n; i--) if (!KEEP.includes(upd[i].o)) upd.splice(i, 1); };
+    quiet(() => { for (const rel of ["src/systems/pushables.js", "src/entities/crowdstore.js", "src/city/perimeter.js", "src/city/politics.js", "src/city/mob.js", "src/city/president_public.js"]) loadNew(rel); });
+  } else CBZ.perimeter = { pen: () => (o.pen ? { officers: o.pen } : null), penOpen: () => W.pen };
 
   // ================================================================ THE LOG
   const guards = new Map(), events = [], camHist = [];
@@ -290,7 +310,7 @@ export function makeWorld(o) {
   // ================================================================ THE CLOCK
   const byOrder = (a, b) => a.o - b.o || a.i - b.i;
   const W = {
-    CBZ, THREE, ctx, P, PA, site, S, city, seat, said, phoneLines, errors, events, guards, blocks, day: 3, dt: 1 / 20, scene: "boot", logging: false, minted: 0, gone: 0, teleports: 0, unseenMoves: [], plans: [], mints: [], pen: false, sees, lens, drive, by: {}, cpu: 0, frames: 0, SEATS, doorOf,
+    CBZ, THREE, ctx, P, PA, site, S, city, seat, said, phoneLines, errors, events, guards, blocks, day: 3, dt: 1 / 20, scene: "boot", logging: false, minted: 0, gone: 0, teleports: 0, unseenMoves: [], plans: [], mints: [], pen: false, sees, lens, drive, by: {}, cpu: 0, frames: 0, SEATS, doorOf, crowd: crowdBits,
     get T() { return T; }, _upd: upd,
     det() { const d = CBZ.protection.get("off_republic"); return d ? d.memberPedRefs.filter((q) => q && !q.dead) : []; },
     look(yaw, pitch) { CBZ.cam.yaw = yaw; if (pitch != null) CBZ.cam.pitch = pitch; }, lookAt(x, z) { CBZ.cam.yaw = Math.atan2(P.pos.x - x, P.pos.z - z); },
