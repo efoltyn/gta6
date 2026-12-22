@@ -719,7 +719,16 @@
     return "downtown";
   }
   function districtAtPos(p) { p = p || (CBZ.player && CBZ.player.pos) || { x: 0, z: 0 }; return districtAt(p.x, p.z); }
-  function districtName(key) { const d = DISTRICTS[key || playerDistrict()]; return d ? d.name : "the city"; }
+  /* FRONTIER HAS TOWNS, NOT DISTRICTS. The market's five parts are the four quarters of its
+     map there, but they kept Gang City's names, and in a street of Red Bluff he was told
+     that Uptown was paying big. A part is called by a town that lies in it: the one you
+     are in, or for a tip one of them by its hour. null: Gang City, or no town there. */
+  function townIn(key, n) {
+    const F = CBZ.frontier; if (!F || !F.places) return null;
+    if (n == null && F.townHere && CBZ.player && CBZ.player.pos && key === playerDistrict()) { const i = F.townHere(CBZ.player.pos.x, CBZ.player.pos.z); if (i >= 0) return F.places[i][0]; }
+    const L = F.places.filter(function (p) { return districtAt(p[1], p[2]) === key; }); return L.length ? L[Math.abs(n | 0) % L.length][0] : null;
+  }
+  function districtName(key) { key = key || playerDistrict(); const t = townIn(key); if (t) return t; const d = DISTRICTS[key]; return d && !CBZ.frontier ? d.name : "the city"; }
   function playerDistrict() { return districtAtPos(CBZ.player && CBZ.player.pos); }
 
   // ---- TERRITORY → MARGINS (Chinatown-Wars inter-gang arbitrage) ------------
@@ -930,8 +939,10 @@
         g.cityMktClock = 0;
         // also create the scarcity that justifies the premium
         const lvl = distLevels(dk); lvl[drug] = Math.min(2.6, lvl[drug] + 0.6);
-        if (CBZ.city && CBZ.city.note) {
-          CBZ.city.note("Word on the street: " + DISTRICTS[dk].name + " is paying big for " + drug + ".", 2.6);
+        // (said to whoever has something to sell: five times in one night a man with a suitcase was told the price of weed)
+        const mine = g.cityInv || {}, at = CBZ.frontier ? townIn(dk, (CBZ.now || 0) / 1000) : DISTRICTS[dk].name;
+        if (at && CBZ.city && CBZ.city.note && DRUGS.some(function (d) { return mine[d] > 0; })) {
+          CBZ.city.note("Word on the street: " + at + " is paying big for " + drug + ".", 2.6);
         }
       }
     }
