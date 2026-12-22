@@ -109,6 +109,7 @@
     if (CBZ.flags && CBZ.flags.car) safe(function () { const D = S.dims || (S.group.userData && S.group.userData.vehicleDims) || {}, w = D.width || 2, l = D.length || 4.9, h = D.height || 1.45; for (let s = -1; s <= 1; s += 2) CBZ.flags.car(S.group, { id: V.cid, x: s * w * 0.4, y: h * 0.55, z: l * 0.41 }); });
     if (CBZ.bulletproofCar) CBZ.bulletproofCar(S, true); S.engineHp = 420; S.armor = 0.35;
     V.ped = H.body(V.cid, { x: S.pos.x + 2, z: S.pos.z }, 0); V.partner = H.partnerBody(V.cid, { x: S.pos.x + 3, z: S.pos.z }, 0);
+    [V.ped, V.partner].forEach(function (p) { if (p) p._presGuest = true; });      // (one of yours for this evening: his button says "Shake hands", and not Tackle, Shove and Punch under it, city/interactions.js)
     if (!V.ped || !k.seatIn(V.ped, S, "rearR")) { gone(true); return false; } if (V.partner && !k.seatIn(V.partner, S, "rearL")) { unpost(V.partner); V.partner = null; } return true;
   }
   function stateCar() { const q = V.cars.filter(function (c) { return c.role === "state"; })[0]; return q ? q.c : null; }
