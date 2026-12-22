@@ -352,7 +352,9 @@
   F.prepare=function(A){
     F.arena=A;
     for(const k of ["shopLots","homeLots","abandonedLots","elevatorLots","fireEscapeLots"])A[k] ||= [];
-    C._cityGroundHeightProviders.length=0;
+    // Gang City's landmasses are not here, but THE ROADS are the same builder's, and the deck answers for its own height (highways.js registers it once,
+    // when its file loads). It was thrown out with the rest: whoever stood on a highway stood nine centimetres in the asphalt.
+    {const L=C._cityGroundHeightProviders,k=L.filter(r=>r&&r.meta&&r.meta.name==="Highway decks");L.length=0;L.push(...k);}
     const legacy=C._landmassBuilders.slice();
     C._landmassBuilders.length=0;
     // wraps: the builder this record runs, so a far plan follows a reused builder (city/metro.js builtPlans)

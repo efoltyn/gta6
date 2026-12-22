@@ -656,7 +656,9 @@
       k.box(x + ww * 0.3, 1.2, D / 2 - 0.04, 0.075, 0.03, 0.15, 0x24262a, "gloss", -0.35);
       k.box(x + ww * 0.3, 1.216, D / 2 - 0.06, 0.055, 0.003, 0.04, 0x3f7fa6, "glow", -0.35);
       // the staff side: a work shelf, a monitor facing the teller, a drawer
-      k.box(x, 0.86, -D / 2 - 0.14, ww - 0.12, 0.03, 0.34, 0x5a4330);
+      // (the shelf ends 19 cm behind the counter: whoever serves stands 40 cm behind it, and it
+      // was 31 cm deep there, through the thighs of every teller of every bank)
+      k.box(x, 0.86, -D / 2 - 0.08, ww - 0.12, 0.03, 0.22, 0x5a4330);
       k.box(x, 1.13, -D / 2 + 0.12, 0.2, 0.02, 0.14, 0x1a1b1e, "metal");
       k.box(x, 1.24, -D / 2 + 0.13, 0.03, 0.2, 0.03, 0x1a1b1e, "metal");
       k.box(x, 1.4, -D / 2 + 0.12, 0.44, 0.28, 0.035, 0x1a1b1e, "gloss", 0.08, Math.PI, 0);

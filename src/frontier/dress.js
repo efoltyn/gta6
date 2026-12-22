@@ -166,19 +166,29 @@
       F.finishPaint(K,{...own,pole:L.paint(0x4a3d30),pin:L.paint(0x8f979a),can:L.paint(0x747b7e),wire:L.paint(0x16171a),joist:L.paint(0x3f372d),plank:L.paint(0x71624c),plankB:L.paint(0x5e513f),tinM:L.paint(0x9aa0a2),redM:L.paint(0x9a2f24),berm:snowy(0xf0f2f5),bermB:snowy(0xc9c4bb),
         brick:L.paint(0x7a4030),brickDk:L.paint(0x4d2d24),rust:L.paint(0x6e4430),steel:L.paint(0x4c4744),slag:L.paint(0x171615),conc:L.conc(0x7d766b)},{wire:false,ember:false,snow:false,berm:false,bermB:false,paper:false,paperB:false});
     };
-    // the snow the plough threw up: long low banks along both sides of a street,
-    // open where a path or a side street comes in, rounded, tailing off at the ends
+    // the snow the plough threw up: long low banks along both edges of a street,
+    // open where a path or a side street comes in, rounded, tailing off at the ends.
+    // THE BANK LIES AT THE STREET'S EDGE, the trodden path is behind it (town_walks.js: 1.3 m
+    // off the edge). It was two metres wide with its ridge on the path itself, so everybody in
+    // the four snow towns walked along inside it, thirteen to thirty-seven centimetres deep, and
+    // no foot knew it was there (Eli: "npcs legs look halfway underground"). It is open where
+    // they cross, and whoever climbs over it stands on it.
     function berm(K,s){
-      const PROF=[[-.85,0],[-.5,.62],[-.05,1],[.45,.66],[1.0,0]];
+      const PROF=[[-.5,0],[-.3,.6],[-.02,1],[.24,.62],[.5,0]],W=F.walks&&F.walks(town.id),X=[];
+      // the ways that go through it: over the street and round the corners, not the path along it
+      if(W)for(const [a,b,kind] of W.edges){const p=W.nodes[a],q=W.nodes[b],l=Math.hypot(q[0]-p[0],q[1]-p[1])||1;X.push([p[0],p[1],(q[0]-p[0])/l,(q[1]-p[1])/l,l,kind]);}
+      const open=(x,z,ux,uz)=>X.every(e=>{if(!e[5]&&Math.abs(e[2]*uz-e[3]*ux)<.45)return true;const t=Math.max(0,Math.min(e[4],(x-e[0])*e[2]+(z-e[1])*e[3]));return Math.hypot(x-e[0]-e[2]*t,z-e[1]-e[3]*t)>1.25;});
       for(const sg of [-1,1]){
-        const row=along(s.pts,1.25,1).map(p=>{const nx=-p.uz*sg,nz=p.ux*sg,o=s.half+1.0+(H(Math.round(p.x/3),Math.round(p.z/3),0xa21)-.5)*.3;return{x:p.x+nx*o,z:p.z+nz*o,nx,nz};});
+        const row=along(s.pts,1.25,1).map(p=>{const nx=-p.uz*sg,nz=p.ux*sg,o=s.half+.47+(H(Math.round(p.x/3),Math.round(p.z/3),0xa21)-.5)*.1;return{x:p.x+nx*o,z:p.z+nz*o,nx,nz,ux:p.ux,uz:p.uz};});
         let run=[];const flush=()=>{if(run.length>=5)bank(K,run);run=[];};
-        row.forEach(q=>{if(clear(q.x,q.z,.7,s)&&H(Math.round(q.x/9),Math.round(q.z/9),0xa22)>.22)run.push(q);else flush();});flush();
+        row.forEach(q=>{if(clear(q.x,q.z,.7,s)&&open(q.x,q.z,q.ux,q.uz)&&H(Math.round(q.x/9),Math.round(q.z/9),0xa22)>.22)run.push(q);else flush();});flush();
       }
       function bank(K,run){
         const n=run.length,P=[],U=[],I=[];
-        run.forEach((q,i)=>{const end=Math.min(1,Math.min(i,n-1-i)/2.2),h=(.20+.17*H(Math.round(q.x/4),Math.round(q.z/4),0xa23))*end;
+        run.forEach((q,i)=>{const end=Math.min(1,Math.min(i,n-1-i)/2.2),h=(.20+.17*H(Math.round(q.x/4),Math.round(q.z/4),0xa23))*end;q.top=h;
           PROF.forEach(([a,y],k)=>{const w=(H(q.x+k,q.z,0xa24)-.5)*.16;P.push(q.x-x0+q.nx*(a+w)*(.55+.45*end),.005+h*y*(1+w*1.6),q.z-z0+q.nz*(a+w)*(.55+.45*end));U.push(q.x/3+a/3,q.z/3+a/5);if(i<n-1&&k<4){const b=i*5+k;I.push(b,b+1,b+5,b+1,b+6,b+5);}});});
+        // what a foot finds there: the ridge, two lengths to a piece
+        for(let i=0;i+1<n;i+=2){const a=run[i],b=run[Math.min(n-1,i+2)],m=run[Math.min(n-1,i+1)],cx=(a.x+b.x)/2,cz=(a.z+b.z)/2,l=Math.hypot(b.x-a.x,b.z-a.z)||1,r=l/2+.35,p=K.plat(cx-x0-r,cx-x0+r,cz-z0-r,cz-z0+r,.8*m.top);if(p)p.obb={cx,cz,ux:(b.x-a.x)/l,uz:(b.z-a.z)/l,hl:l/2,hw:.3};}
         // wound to face up whichever side of the street it is
         const v=(a,b)=>P[a*3+b],up=(v(I[1],2)-v(I[0],2))*(v(I[2],0)-v(I[0],0))-(v(I[1],0)-v(I[0],0))*(v(I[2],2)-v(I[0],2));
         if(up<0)for(let k=0;k<I.length;k+=3){const t=I[k+1];I[k+1]=I[k+2];I[k+2]=t;}
