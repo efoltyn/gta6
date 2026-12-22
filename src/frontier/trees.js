@@ -62,7 +62,21 @@
     for(let i=0;i<12;i++){const a=r()*6.2832,e=-.5+r()*1.2,R=.31,x=Math.cos(a)*Math.cos(e)*R,y=.62+Math.sin(e)*R*.85,z=Math.sin(a)*Math.cos(e)*R,s=.016,k=[.42,.030,.018];T.push([x,y+s,z,...k],[x+s*Math.sin(a),y-s,z-s*Math.cos(a),...k],[x-s*Math.sin(a),y-s,z+s*Math.cos(a),...k]);}
     return build(T);
   }
-  const KIND={apple,fir:()=>fir(false),firSnow:()=>fir(true),sage,dead};
+  // a coconut palm: a trunk with a lean to it, a crown of fronds that droop
+  function palm(){
+    const T=[],r=seeded(19),c=[.180,.142,.098];let p=[0,0,0],w=.030;
+    for(let i=0;i<6;i++){const q=[p[0]+.014+i*.006,p[1]+.155,p[2]+.004*i],v=w*.90;for(let k=0;k<6;k++){const a=k/6*6.2832,b=(k+1)/6*6.2832,A=[p[0]+Math.cos(a)*w,p[1],p[2]+Math.sin(a)*w],B=[p[0]+Math.cos(b)*w,p[1],p[2]+Math.sin(b)*w],D=[q[0]+Math.cos(a)*v,q[1],q[2]+Math.sin(a)*v],E=[q[0]+Math.cos(b)*v,q[1],q[2]+Math.sin(b)*v],d=i%2?c:c.map(x=>x*.82);T.push([...A,...d],[...D,...d],[...B,...d],[...B,...d],[...D,...d],[...E,...d]);}p=q;w=v;}
+    const N=C.deviceClass==="phone"?9:12;
+    for(let f=0;f<N;f++){
+      const a=f/N*6.2832+r()*.3,L=.36+.09*r(),ca=Math.cos(a),sa=Math.sin(a);let q=[p[0],p[1],p[2]],h=.10+.12*r()-(f%3===0?.12:0);
+      for(let k=0;k<4;k++){const st=L/4,n=[q[0]+ca*st,q[1]+h*st*2.2,q[2]+sa*st],w0=.062*(1-Math.abs(k-1.2)/3.6),w1=k===3?0:.062*(1-Math.abs(k-.2)/3.6),g=k%2?1:.86,d=[.070*g,.150*g,.046*g],e=[.098*g,.185*g,.058*g];
+        for(const s of [-1,1]){const A=[...q],B=[q[0]-sa*w0*s,q[1]-.030,q[2]+ca*w0*s],D=[...n],E=[n[0]-sa*w1*s,n[1]-.030,n[2]+ca*w1*s];T.push([...A,...e],[...B,...d],[...D,...e],[...D,...e],[...B,...d],[...E,...d]);}
+        q=n;h-=.30;}
+    }
+    for(let i=0;i<4;i++){const a=i*1.57,x=p[0]+Math.cos(a)*.03,z=p[2]+Math.sin(a)*.03,y=p[1]-.03,s=.022,k=[.16,.105,.05];T.push([x,y+s,z,...k],[x+s,y-s,z,...k],[x-s*.5,y-s,z+s,...k],[x,y+s,z,...k],[x-s*.5,y-s,z+s,...k],[x-s*.5,y-s,z-s,...k]);}
+    return build(T);
+  }
+  const KIND={apple,palm,fir:()=>fir(false),firSnow:()=>fir(true),sage,dead};
   F.grow=(root,kind,points)=>{
     if(!points.length)return 0;
     const geo=GEO[kind]||(GEO[kind]=KIND[kind]());MAT||(MAT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees"}));
@@ -70,7 +84,7 @@
     const q=new THREE.Object3D(),c=new THREE.Color(),wide=kind==="sage"?1:1.08;
     for(const a of cells.values()){
       const m=new THREE.InstancedMesh(geo,MAT,a.length);
-      a.forEach((p,i)=>{const s=C.hash01?C.hash01(p.x,p.z,0x51):.5;q.position.set(p.x,p.y-(kind==="sage"?.04:.02*p.h+.15),p.z);q.rotation.set((s-.5)*.05,s*6.28,(s*7%1-.5)*.05);q.scale.set(p.h*wide*(.86+.3*(s*3%1)),p.h,p.h*wide*(.86+.3*(s*3%1)));q.updateMatrix();m.setMatrixAt(i,q.matrix);const t=p.tint==null?1:p.tint;m.setColorAt(i,c.setRGB(t,t,t));});
+      a.forEach((p,i)=>{const s=C.hash01?C.hash01(p.x,p.z,0x51):.5;q.position.set(p.x,p.y-(kind==="sage"?.04:.02*p.h+.15),p.z);q.rotation.set((s-.5)*(kind==="palm"?.16:.05),s*6.28,(s*7%1-.5)*.05);q.scale.set(p.h*wide*(.86+.3*(s*3%1)),p.h,p.h*wide*(.86+.3*(s*3%1)));q.updateMatrix();m.setMatrixAt(i,q.matrix);const t=p.tint==null?1:p.tint;m.setColorAt(i,c.setRGB(t,t,t));});
       m.name="Frontier "+kind;m.computeBoundingSphere();m.castShadow=kind!=="sage"&&C.deviceClass!=="phone";root.add(m);
     }
     return points.length;
@@ -89,16 +103,25 @@
       }
       return F.grow(root,W.kind,pts);
     }
+    // an avenue of them, both sides of a street
+    if(W.avenue){
+      const s=L.lanes.find(l=>l.name===W.avenue[0]);
+      if(s&&F.along)for(const sg of [-1,1])F.along(s.pts,W.avenue[1],6).forEach(p=>{
+        const o=s.half+3.7,X=p.x-p.uz*sg*o,Z=p.z+p.ux*sg*o;
+        if(keep.some(l=>Math.abs(l.cx-X)<l.w/2+.4&&Math.abs(l.cz-Z)<l.d/2+.4||Math.hypot(l.door.x-X,l.door.z-Z)<3.4)||L.lanes.some(q=>q!==s&&q.pts.some(v=>Math.hypot(v[0]-X,v[1]-Z)<q.half+3)))return;
+        pts.push({x:X,y:F.height(X,Z),z:Z,h:W.h[0]+(W.h[1]-W.h[0])*H(X,Z,0x5e),tint:.85+.3*H(X,Z,0x5f)});
+      });
+    }
     for(let gx=-W.reach;gx<=W.reach;gx+=step)for(let gz=-W.reach;gz<=W.reach;gz+=step){
       const a=H(cx+gx,cz+gz,0x52),b=H(cz+gz,cx+gx,0x53),x=cx+gx+(a-.5)*step*1.5,z=cz+gz+(b-.5)*step*1.5,open=F.clearance(x,z);
       const town=F.townReach(i,x,z)+L.def.level;                       // metres from the nearest street
-      if(town<W.from||open<-W.inside||Math.hypot(gx,gz)>W.reach||F.coast(x,z)<40)continue;
+      if(town<W.from||open<-W.inside||Math.hypot(gx,gz)>W.reach||F.coast(x,z)<(W.shore||40))continue;
       if(keep.some(l=>Math.abs(l.cx-x)<l.w/2+3&&Math.abs(l.cz-z)<l.d/2+3)||F.routes.some(([u,v,s,t])=>x>Math.min(u,s)-17&&x<Math.max(u,s)+17&&z>Math.min(v,t)-17&&z<Math.max(v,t)+17))continue;
       if((F.motels||[]).concat(F.crewLots||[],F.plots).some(m=>Math.abs(m.x-x)<27&&Math.abs(m.z-z)<27))continue;
       if(Object.keys(F.MARKS).some(k=>L.def[k]&&Math.hypot(x-cx-L.def[k].x,z-cz-L.def[k].z)<(k==="stack"?62:F.MARKS[k]+11)))continue;
       const y=F.height(x,z),grade=Math.max(Math.abs(F.height(x+7,z)-F.height(x-7,z)),Math.abs(F.height(x,z+7)-F.height(x,z-7)))/14;
       if(y>W.top+70*(noise(x,z,90)-.5)||grade>W.grade)continue;
-      if(L.def.bay&&F.coast(x,z)<14)continue;
+      if(L.def.bay&&F.coast(x,z)<(W.shore||14))continue;
       const thick=noise(x,z,150)*.75+noise(x,z,47)*.25+(W.up?Math.min(.22,y/160):0);if(thick<W.bare+.22*(H(x,z,0x54)-.5))continue;
       const h=W.h[0]+(W.h[1]-W.h[0])*Math.pow(H(x,z,0x55),1.4);
       (W.rare&&H(x,z,0x56)<W.rare.share?rare:pts).push({x,y,z,h,tint:W.kind==="sage"?.6+.8*H(x,z,0x57):.78+.44*H(x,z,0x57)});

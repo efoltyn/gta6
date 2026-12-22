@@ -141,6 +141,54 @@
         ["fire1", 1.1, 0.8, "vagrant"], ["fire1", -1.0, 0.9, "vagrant"], ["fire1", 0.1, -1.3, "vagrant"], ["fire2", 1.0, 0.9, "vagrant"], ["fire2", -1.1, 0.6, "vagrant"], ["fire3", 1.1, 0.7, "vagrant"], ["fire3", -0.9, 1.0, "vagrant"], ["shanty", 0.4, 2.3, "vagrant", { face: 0.4 }], ["door:last round", 2.1, 2.1, "tough", { face: 0.6 }], ["door:last round", 2.9, 2.8, "tough", { face: -2.3 }], ["door:bottoms liquor", -2.0, 2.0, "tough", { face: 0.1 }],
         ["lodge", 1.8, 2.0, "gate guard", { face: 0, as: "professional" }]],
     },
+    // SALT FLATS: the last town before the line. A fence across the desert, one way
+    // through it, and everybody here lives off somebody who is waiting
+    1: {
+      palette: { ground: 0xb79a6c, verge: 0xa88d63, road: 0x8d7650, wood: 0x8a6a44, accent: 0x2f6f74, sidewalk: 0xb8a884, edge: 0x7a6346 }, biome: "desert", level: 34, poles: 1, wealth: 0.3, earth: { hex: 0x9a7f58, reach: 150, k: 0.8 }, surface: { street: "dirt", yard: "gravel" },
+      woods: { kind: "sage", step: 8.5, reach: 380, from: 14, inside: 260, top: 60, grade: 0.7, bare: 0.55, h: [0.6, 1.5], rare: { kind: "dead", share: 0.012, h: [4, 7] } },
+      road: { half: 11, set: 9, line: [[14, 0], [236, 0]] },
+      streets: [
+        { name: "Highway", highway: true, half: 11, pts: [[108, 0], [226, 0]], left: [4, [shop("DUTY FREE", "food", 0x2f6f74, 2), 22, 20], 3, [shop("LAST FUEL", "gas", 0xb79a6c), 28, 22]], right: [[shop("CASA DE CAMBIO", "bank", 0xd9c79a, 2), 22, 19], 2, [shop("LA LINEA", "bar", 0xa8473a), 17, 16], 2, [shop("LINE ARMS", "guns", 0x6a6250), 17, 16], 3, [shop("ORO Y PLATA", "pawn", 0xc99a4a), 16, 16]] },
+        { name: "Calle Real", half: 4.4, main: true, pts: [[12, 74], [62, 66], [116, 84], [168, 78], [226, 92]],
+          left: [[home("Adobe House", 0xe4d2b0, { opts: { dress: { style: "adobe" } } }), 16, 16], [shop("FARMACIA", "pharmacy", 0xe0dccb), 15, 15], [home("Adobe House", 0xd39a78, { opts: { dress: { style: "adobe" } } }), 16, 16], 20, [shop("BOTAS FINAS", "clothing", 0xb5713e), 16, 15], [home("Adobe House", 0x9fb9a6, { opts: { dress: { style: "adobe" } } }), 16, 16]],
+          right: [44, [shop("TRES HERMANOS", "food", 0xc4553a), 18, 16], [shop("LLANTERA DEL SUR", "chop", 0x8a6a4a, 1, { opts: { showroom: true } }), 22, 20], [home("Adobe House", 0xe8dcc2, { opts: { dress: { style: "adobe" } } }), 16, 16], [home("Adobe House", 0xc98f6a, { opts: { dress: { style: "adobe" } } }), 16, 16]] },
+        { name: "Mercado", half: 3.2, pts: [[116, 86], [110, 126], [138, 162], [192, 168], [224, 146]],
+          left: [16, [home("Adobe House", 0xd9b48c, { opts: { dress: { style: "adobe" } } }), 15, 15], 6, [home("SHACK", 0x9c7b4e, { rent: 25 }), 13, 13], [home("SHACK", 0x8a6a48, { rent: 25 }), 13, 13]], right: [12, [home("Adobe House", 0xb7c4b2, { opts: { dress: { style: "adobe" } } }), 15, 15], [home("SHACK", 0x8d6f48, { rent: 25 }), 13, 13], 8, [home("Trailer", 0xd8d2c0, { rent: 35 }), 20, 15]] },
+        { name: "Line Road", half: 3.4, lamps: 60, pts: [[222, -12], [218, -64], [226, -124], [214, -186]], right: [26], left: [30, [home("SHACK", 0x7f6242, { rent: 20 }), 13, 13], [home("SHACK", 0x94744c, { rent: 20 }), 13, 13], 10, [home("Trailer", 0xc9c0a8, { rent: 35 }), 20, 15], [home("SHACK", 0x86694a, { rent: 20 }), 13, 13]] },
+      ],
+      church: { x: 58, z: 104, nx: 0, nz: -1, style: "mission" }, border: { x: 250, z: 0, half: 420 }, mayor: { x: 84, z: 74 },
+      view: { street: [148, 5, 250, 0], end: [70, 76, 160, 80], night: [186, 6, 250, 0], row: [200, -60, 262, -150], road: [282, 5, 200, 0] },
+      park: [[126, 15.4, 1.571, "Bison Rampart"], [139, 15.6, 1.571, "Bison Hauler"], [170, -15.6, 1.571, "Bison Rampart"], [186, -15.4, 1.571, "Bison Vista"], [204, 15.5, 1.571, "Bison Hauler"], [30, 82, 0.3, "Bison Vista"], [150, 92, 2.8, "Bison Hauler"]],
+      life: [["stall", "Mercado", 0.10, 1, 0, "stall1"], ["stall", "Mercado", 0.16, -1, 0, "stall2"], ["stall", "Mercado", 0.24, 1, 0], ["stall", "Mercado", 0.32, -1, 0, "stall3"], ["stall", "Mercado", 0.40, 1, 0], ["stall", "Calle Real", 0.55, -1, 0], ["applecrates", "Mercado", 0.28, 1, 0.2], ["luggage", "Highway", 0.60, 1, 0, "queue1"], ["luggage", "Highway", 0.80, -1, 0, "queue2"], ["bench", "Highway", 0.70, 1, 0, "bench"],
+        ["fountain", "Calle Real", 0.36, 1, 0], ["washing", "Mercado", 0.6, 1, 0.4], ["washing", "Line Road", 0.4, 1, 0.3], ["fire", "Line Road", 0.30, 1, 0, "linefire"], ["fire", "Mercado", 0.55, -1, 0, "campfire"], ["shanty", "Line Road", 0.5, -1, 0.2, "camp"], ["shanty", "Line Road", 0.6, -1, -0.3], ["shanty", "Line Road", 0.75, 1, 0.1], ["wreck", "Line Road", 0.9, -1, 0.7], ["tyres", "by:llantera", 0.2, 0, 0], ["tyres", "by:llantera", 0.3, 0, 0], ["wreck", "by:llantera", 0.6, 0, 1.2], ["junk", "Line Road", 0.35, -1, 0.4], ["kennel", "Mercado", 0.7, -1, 0], ["board", "Calle Real", 0.2, -1, 0], ["mast", "by:last fuel", 0.2, 0, 0], ["mast", "Line Road", 0.15, 1, 0], ["drums", "by:last fuel", 0.6, 0, 0]],
+      people: [["border", -2.6, 11, "border guard", { face: -1.57, as: "professional", opts: { armed: true, weapon: "Carbine" } }], ["border", -2.6, -11, "border guard", { face: -1.57, as: "professional", opts: { armed: true, weapon: "Carbine" } }], ["border", -9, 16, "border guard", { face: 0, as: "professional", opts: { armed: true, weapon: "Pistol" } }], ["border", 6, -12, "border guard", { face: 1.57, as: "professional", opts: { armed: true, weapon: "Pistol" } }],
+        ["queue1", 0.8, 1.4, "traveller", { as: "resident" }], ["queue1", -0.9, 1.5, "traveller", { as: "resident" }], ["queue2", 0.7, 1.5, "traveller", { as: "resident" }], ["bench", 0, 0, "traveller", { sit: 0, as: "resident" }], ["bench", 0, 0, "traveller", { sit: 1, as: "resident" }],
+        ["stall1", 0, -0.9, "stallholder", { face: 0 }], ["stall1", 0.6, 1.8, "shopper", { as: "resident" }], ["stall2", 0, -0.9, "stallholder", { face: 0 }], ["stall3", 0, -0.9, "stallholder", { face: 0 }], ["stall3", -0.7, 1.9, "shopper", { as: "resident" }], ["linefire", 1.1, 0.8, "drifter"], ["linefire", -1.0, 0.9, "drifter"], ["campfire", 1.0, 0.8, "drifter"], ["camp", 0.4, 2.3, "drifter", { face: 0.3 }], ["door:la linea", 2.1, 2.1, "money changer", { face: 0.2 }], ["door:cambio", -2.4, 2.4, "money changer", { face: 0 }]],
+    },
+    // LANTERN KEY: the resort. Hotels along the front, palms, a beach, and the wheel
+    // at the end of the pier, lit up where you can see it from the bridge
+    5: {
+      palette: { ground: 0xd8c69a, verge: 0x8fa05a, road: 0x5a5a5e, wood: 0xd8d2c4, accent: 0x2f8f92, sidewalk: 0xd9cdb8, edge: 0xc9b88f }, biome: "beach", level: 36, tall: 8, poles: 0, beach: true, wealth: 0.8, surface: { street: "avenue", yard: "slabs" },
+      woods: { kind: "palm", step: 21, reach: 330, from: 12, inside: 130, top: 40, grade: 0.6, bare: 0.5, h: [7, 11], avenue: ["The Esplanade", 13], shore: 6 },
+      bay: [[0, 356, 480, 236]],
+      streets: [
+        { name: "Lantern Road", half: 5, pts: [[-2, 0], [34, 4], [58, 34], [60, 92]] },
+        { name: "The Esplanade", half: 5.4, main: true, pts: [[-262, 40], [-176, 76], [-60, 93], [60, 95], [176, 88], [268, 58]],
+          left: [[home("Beach Villa", 0xf2e6d0, { storeys: 2, rent: 420, opts: { stairs: true, dress: { style: "spanish" } } }), 24, 24], [shop("SURF SHACK", "clothing", 0x2f8f92), 16, 15], [home("Hotel Miramar", 0xf0c9b8, { storeys: 7, rent: 260, opts: { stairs: true, dress: { style: "artdeco" } } }), 30, 24], [shop("GELATO LUNA", "food", 0xf2b8c6), 15, 14], [shop("THE GOLDEN LANTERN", "casino", 0xc99a3a, 3, { opts: { retail: true, stairs: true, dress: { style: "artdeco" } } }), 36, 28], 14,
+            [home("Coral Court", 0xbfe0d8, { storeys: 6, rent: 240, opts: { stairs: true, dress: { style: "artdeco" } } }), 28, 24], [shop("PEARL & CO", "jewelry", 0xe6ddd0, 2), 17, 17], [shop("KEY BANK", "bank", 0xd9d2c0, 2), 22, 18], [shop("THE SEA ROOM", "food", 0x3a7f9a, 2), 20, 18], [shop("KEY FUEL", "gas", 0xdfe6e4), 28, 21]],
+          right: [96, [shop("BLUE PARROT", "bar", 0x2f7fa0), 18, 13], 140, [shop("SANDBAR GRILL", "food", 0xe08a4a), 18, 13]] },
+        { name: "Reef Lane", half: 3.6, yard: "lawn", grand: true, wealth: 0.95, lamps: 34, pts: [[-178, 74], [-196, 26], [-236, -34], [-222, -104]],
+          left: [12, [home("Reef House", 0xf4f0e6, { storeys: 2, rent: 700, opts: { stairs: true, dress: { style: "intl" } } }), 28, 26], 6, [home("Reef House", 0xf2e2cc, { storeys: 2, rent: 720, opts: { stairs: true, dress: { style: "spanish" } } }), 28, 26]], right: [10, [home("Reef House", 0xe8efe9, { storeys: 2, rent: 690, opts: { stairs: true, dress: { style: "intl" } } }), 28, 26], 8, [home("Reef House", 0xf6e6d8, { storeys: 2, rent: 740, opts: { stairs: true, dress: { style: "romanvilla" } } }), 30, 28]] },
+      ],
+      piers: [[0, 112, 0, 1, 150, 8], [0, 262, 0, 1, 36, 34]], wheel: { x: 0, z: 280 }, mayor: { x: 74, z: 80 },
+      moor: [[-6.6, 176, 0, "Speedboat"], [6.6, 196, 0, "Speedboat"]],
+      view: { street: [-60, 98, 40, 92], end: [-8, 118, 0, 280], night: [-44, 104, 6, 280], row: [-150, 122, -20, 190] },
+      park: [[-120, 80, 1.7, "Falcone Rondine"], [104, 87, 1.5, "Vitesse Millenne"], [130, 86, 1.5, "Voltra Halo"], [-206, 8, 0.4, "Adler 901 Turbo"], [18, 90, 1.57, "Falcone Tempesta"]],
+      life: [["umbrella", "The Esplanade", 0.18, -1, 0.2, "sun1", 22], ["umbrella", "The Esplanade", 0.22, -1, -0.2, "sun2", 27], ["umbrella", "The Esplanade", 0.26, -1, 0.1, "sun3", 20], ["umbrella", "The Esplanade", 0.30, -1, 0.3, "sun4", 25], ["umbrella", "The Esplanade", 0.34, -1, -0.1, "sun5", 19], ["umbrella", "The Esplanade", 0.38, -1, 0.2, "", 23], ["umbrella", "The Esplanade", 0.62, -1, 0.1, "sun6", 21], ["umbrella", "The Esplanade", 0.66, -1, -0.2, "sun7", 25], ["umbrella", "The Esplanade", 0.70, -1, 0.2, "", 20], ["umbrella", "The Esplanade", 0.74, -1, 0, "sun8", 24], ["umbrella", "The Esplanade", 0.79, -1, 0.3, "", 26],
+        ["lifeguard", "The Esplanade", 0.42, -1, 3.14, "guard1", 24], ["lifeguard", "The Esplanade", 0.72, -1, 3.14, "guard2", 30], ["surfboards", "The Esplanade", 0.33, -1, 0, "", 3], ["volley", "The Esplanade", 0.28, -1, 0.1, "volley", 12], ["volley", "The Esplanade", 0.68, -1, -0.1, "", 10], ["icecart", "The Esplanade", 0.46, -1, 0, "ice", 1.2], ["icecart", "The Esplanade", 0.60, -1, 0, "", 1.2], ["bench", "The Esplanade", 0.40, -1, 3.14, "bench1"], ["bench", "The Esplanade", 0.55, -1, 3.14, "bench2"], ["bench", "The Esplanade", 0.64, -1, 3.14], ["fountain", "by:golden lantern", 0.75, 0, 0], ["upturned", "The Esplanade", 0.82, -1, 0.6, "", 22], ["gulls", "The Esplanade", 0.36, -1, 0, "", 16], ["gulls", "The Esplanade", 0.76, -1, 0, "", 14], ["newsstand", "The Esplanade", 0.35, 1, 0]],
+      people: [["sun1", 0, 0, "bather", { sit: 0, as: "resident" }], ["sun2", 0, 0, "bather", { sit: 1, as: "resident" }], ["sun3", 0, 0, "bather", { sit: 0, as: "resident" }], ["sun4", 0, 0, "bather", { sit: 0, as: "resident" }], ["sun5", 0, 0, "bather", { sit: 1, as: "resident" }], ["sun6", 0, 0, "bather", { sit: 0, as: "resident" }], ["sun7", 0, 0, "bather", { sit: 1, as: "resident" }], ["sun8", 0, 0, "bather", { sit: 0, as: "resident" }], ["guard1", 1.6, 1.8, "lifeguard", { face: 0 }], ["guard2", 1.6, 1.8, "lifeguard", { face: 0 }], ["volley", -3, 1.5, "bather", { as: "resident" }], ["volley", 3, -1.5, "bather", { as: "resident" }], ["volley", 2.4, 2, "bather", { as: "resident" }],
+        ["ice", 0, -1.1, "ice cream man", { face: 0 }], ["ice", 0.6, 1.5, "tourist", { as: "resident" }], ["bench1", 0, 0, "tourist", { sit: 0, as: "resident" }], ["bench2", 0, 0, "tourist", { sit: 1, as: "resident" }], ["door:golden lantern", 2.8, 2.4, "doorman", { face: 0, as: "professional" }], ["door:golden lantern", -2.8, 2.4, "doorman", { face: 0, as: "professional" }], ["wheel", 8, -12, "ticket seller", { face: 2.6, as: "resident" }], ["wheel", 3, -9, "tourist", { face: 0, as: "resident" }], ["wheel", 1.8, -9.6, "tourist", { face: 0.3, as: "resident" }]],
+    },
     // COPPER BEND: what is left of it. The smelter shut, the highway did not:
     // a strip of fronts along the road, most of them boarded, trailers behind
     11: {
@@ -203,6 +251,8 @@
     for (const m of F.motels || (F.motels = F.motelSites())) if (m.town === i) taken.push({ x0: m.x - 16, x1: m.x + 16, z0: m.z - 16, z1: m.z + 16 });
     // (a crew's yard: 12 either way along the road, from the back of the house to its fence)
     for (const m of F.crewLots || (F.crewLots = F.crewSites())) if (m.town === i) { const f = 16.5, b = 7.5, q = [m.nx ? (m.nx > 0 ? [b, f] : [f, b]) : [12, 12], m.nz ? (m.nz > 0 ? [b, f] : [f, b]) : [12, 12]]; taken.push({ x0: m.x - q[0][0], x1: m.x + q[0][1], z0: m.z - q[1][0], z1: m.z + q[1][1] }); }
+    // (the survey's own lots for sale are taken ground as well)
+    for (const p of F.plots) if (Math.abs(p.x - cx) < 500 && Math.abs(p.z - cz) < 500) taken.push({ x0: p.x - 22.6, x1: p.x + 22.6, z0: p.z - 22.6, z1: p.z + 22.6, plot: true });
     const misses = [];
     // a mix is dealt like a pack of cards: everything in it once before anything twice, no two alike in a row
     const packs = new Map(); let hand = 0;
@@ -247,7 +297,7 @@
         k = e;
       }
     }
-    const xs = [], zs = []; for (const r of taken) { xs.push(r.x0, r.x1); zs.push(r.z0, r.z1); } for (const s of streets) if (!s.highway) for (const p of s.line) { xs.push(p[0]); zs.push(p[1]); }
+    const xs = [], zs = []; for (const r of taken) if (!r.plot) { xs.push(r.x0, r.x1); zs.push(r.z0, r.z1); } for (const s of streets) if (!s.highway) for (const p of s.line) { xs.push(p[0]); zs.push(p[1]); }
     return { id: i, def: T, lanes, records, lots, dead, misses, square: null, rect: { minX: Math.min(...xs) - 4, maxX: Math.max(...xs) + 4, minZ: Math.min(...zs) - 4, maxZ: Math.max(...zs) + 4 } };
   }
 

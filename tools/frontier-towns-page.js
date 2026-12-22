@@ -14,6 +14,8 @@
                    "orchard:barn"  the farm's yard
                    "river:street" Market Street, "river:end" the Bottoms, "river:row" Crown Hill,
                    "river:road" the old gate, "river:air", "river:night"
+                   "salt:street" the crossing, "salt:end" Calle Real, "salt:row" the line
+                   "key:street" the Esplanade, "key:end" the pier and the wheel, "key:row" the beach
                    "copper:..."    the same ones                                  */
 (async () => {
   const C = window.CBZ, F = C.frontier, P = C.player, [who, from] = String(window.__ft || "iron:street").split(":"), T = F.towns.find((t) => t.name.toLowerCase().includes(who)), L = T.layout, R = L ? L.rect : { minX: T.x - 60, maxX: T.x + 60, minZ: T.z - 60, maxZ: T.z + 60 };

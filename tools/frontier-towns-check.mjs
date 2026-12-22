@@ -28,7 +28,7 @@ sb.document = { querySelector: () => null, createElement: () => ({ getContext: (
 vm.createContext(sb);
 const src = (f) => fs.readFileSync(path.join(ROOT, f), "utf8"), load = (f) => vm.runInContext(src(f), sb, { filename: f });
 const C = sb.CBZ = { FRONTIER: true, CONFIG: {}, CITY: {}, onUpdateSorted() {}, game: {}, player: { pos: { x: 0, z: 0 } } };
-load("src/core/seed.js"); load("src/world/mountain_detail.js"); for (const f of ["world", "land", "trees", "towns", "places", "street", "harbour", "hulks", "dress", "life"]) load("src/frontier/" + f + ".js");
+load("src/core/seed.js"); load("src/world/mountain_detail.js"); for (const f of ["world", "land", "trees", "towns", "places", "street", "harbour", "hulks", "border", "resort", "dress", "life"]) load("src/frontier/" + f + ".js");
 const F = C.frontier; F.motels = F.motelSites(); F.crewLots = F.crewSites();
 const drawn = F.places.map((p, i) => ({ i, name: p[0], cx: p[1], cz: p[2], L: F.layoutOf(i) })).filter((t) => t.L);
 ok(drawn.length >= 2, "drawn: " + drawn.length + " of " + (F.places.length - 1) + " towns", drawn.map((t) => t.name).join(", "));
