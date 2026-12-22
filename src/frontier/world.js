@@ -153,8 +153,8 @@
     if(edge<0)return max(-14,edge*.22);
     if(abs(x)>3850)return 0;
     const reach=clearance(x,z);
-    const k=smooth((reach-35)/160)*smooth(edge/100);
-    if(!k)return 0;
+    const k=smooth((reach-35)/160)*smooth(edge/100),hill=F.knollAt?F.knollAt(x,z)*smooth((reach-38)/75):0;
+    if(!k)return hill;
     const ridges=C.mtnRidgeMF?C.mtnRidgeMF(x,z,{cell:560,oct:4,warp:175,sharp:1.45,salt:113}):1-abs(2*noise(x,z,460)-1);
     const line=z+2380+310*sin(x/770)+180*cos(x/350);
     const range=smooth(1-abs(line)/1120)*smooth((x+3170)/1200)*smooth((2780-x)/1220);
@@ -162,7 +162,7 @@
     const dune=4+19*Math.pow(.5+.5*cos(x/47+z/95+2*noise(x,z,190)),2)+14*noise(x,z,320);
     const hills=4+30*noise(x,z,480)+5*noise(x,z,110);
     // (a valley town's walls stand up behind its last houses: towns.js)
-    return k*(smooth((reach-25)*(F.valleyAt?F.valleyAt(x,z):1)/430)*rock+mix(hills,dune,smooth((x-1050)/600)));
+    return hill+k*(smooth((reach-25)*(F.valleyAt?F.valleyAt(x,z):1)/430)*rock+mix(hills,dune,smooth((x-1050)/600)));
   }
   /* THE LAND COVER, ONE function for the ground mesh (below) and the full map
      (systems/fullmap.js reads A.mapTerrain.colorAt).

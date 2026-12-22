@@ -24,6 +24,30 @@
     return out;
   }
   F.along=along;
+  /* A STREET'S THINGS ARE ONE DRAW. The kit makes a mesh a colour and a town asks
+     for sixty colours. Whatever is plain paint (no picture, no glow, not see-through)
+     goes into one mesh with its colour in the vertices; what casts no shadow into a
+     second. Call it in place of K.finish. */
+  F.finishPaint=(K,mats,shadow)=>{
+    const lists={painted:[],paintedFlat:[]};
+    for(const k of Object.keys(K.bk)){
+      const m=mats[k];if(!m||m.map||m.transparent||m.polygonOffset||(m.emissive&&m.emissive.getHex()))continue;
+      for(const g of K.bk[k])lists[shadow&&shadow[k]===false?"paintedFlat":"painted"].push([g,m.color]);delete K.bk[k];
+    }
+    const grp=K.finish(mats,shadow),P=C.airfieldParts;PAINT||(PAINT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,name:"frontier-paint"}));
+    for(const k in lists){
+      const L=lists[k];if(!L.length)continue;
+      // (the kit's merger unindexes every piece in order and keeps no colours: they are laid on after it)
+      const n=L.map(([g])=>g.index?g.index.count:g.attributes.position.count),c=new Uint8Array(n.reduce((a,b)=>a+b,0)*3);let o=0;
+      L.forEach(([,q],i)=>{const v=[q.r,q.g,q.b].map(x=>Math.max(0,Math.min(255,Math.round(x*255))));for(let e=o+n[i]*3;o<e;o+=3){c[o]=v[0];c[o+1]=v[1];c[o+2]=v[2];}});
+      const g=P.mergeGeos(L.map(q=>q[0]));if(!g||g.attributes.position.count*3!==c.length){console.error("[frontier] paint merge",town0(K),g&&g.attributes.position.count,c.length/3);continue;}
+      g.setAttribute("color",new THREE.BufferAttribute(c,3,true));g.deleteAttribute("uv");
+      const m=new THREE.Mesh(g,PAINT);m.name=k;m.castShadow=k==="painted";m.receiveShadow=true;m.matrixAutoUpdate=false;m.updateMatrix();m.userData.outskirts=k;grp.add(m);
+    }
+    grp.updateMatrixWorld(true);return grp;
+  };
+  const town0=K=>Math.round(K.ox)+","+Math.round(K.oz);
+  let PAINT=null;
   F.townExtras=(A,town,lay)=>{
     const D=lay.def,x0=town.x,z0=town.z,all=lay.lots.concat(lay.dead),R=lay.rect;
     const keep=all.map(box);
@@ -35,10 +59,12 @@
       &&lay.lanes.every(s=>s.pts.every(p=>Math.hypot(p[0]-x,p[1]-z)>s.half+(s===own?.4:1.6)));
 
     // ---- the shops nobody opened: the shell, planks across the glass and the door
+    F.hulks?.(A,lay.dead.filter(l=>l.hulk));                                 // (whole derelict blocks: hulks.js)
     lay.dead.forEach((l,k)=>{
+      if(l.hulk&&F.hulks)return;
       const deep=!!l.door.nz,w=l.w-1,d=l.d-1,side=l.door.nz<0?0:l.door.nz>0?1:l.door.nx<0?2:3;
       const raise=()=>{
-        const b=C.cityMakeBuilding(A.root,l.cx,l.cz,w,d,1,[0x9a8258,0x8d7a5c,0xa08a66][k%3],side,{retail:true,stairs:false,dress:{style:"mainstreet",flavor:"desert"}});
+        const b=C.cityMakeBuilding(A.root,l.cx,l.cz,w,d,1,(D.biome==="desert"?[0x9a8258,0x8d7a5c,0xa08a66]:[0x5a4238,0x64574c,0x4c4a48])[k%3],side,{retail:true,stairs:false,dress:D.biome==="desert"?{style:"mainstreet",flavor:"desert"}:{style:"brick"}});
         if(!b||!C.outskirts?.Frame)return;
         const L=C.outskirts.mats(),half=(deep?w:d)/2,out=(deep?d:w)/2+.07,K=new C.outskirts.Frame(A.root,l.cx+l.door.nx*out,0,l.cz+l.door.nz*out,Math.atan2(l.door.nx,l.door.nz));
         for(let r=0;r<6;r++)for(const s of [-1,1])K.box((r+k+(s>0?1:0))%3?"plank":"plankB",s*half*.48,.42+r*.44,.02+.02*(r%2),half*.98,.26,.035,0,0,.035*((r*7+k*3+(s>0?2:0))%5-2));
@@ -55,6 +81,7 @@
     if(D.church)C.townKit?.church?.({root:A.root,x:x0+D.church.x,y:0,z:z0+D.church.z,nx:D.church.nx,nz:D.church.nz,w:16,d:22,name:town.name,style:D.church.style});
     if(D.church)keep.push({x0:x0+D.church.x-13,x1:x0+D.church.x+13,z0:z0+D.church.z-13,z1:z0+D.church.z+13});
     if(D.light){F.lighthouse?.(A,town,D.light);keep.push({x0:x0+D.light.x-6,x1:x0+D.light.x+11,z0:z0+D.light.z-6,z1:z0+D.light.z+6});}
+    if(D.gate){watergate(D.gate);for(const s of [-1,1])keep.push({x0:x0+D.gate.x+s*19-6,x1:x0+D.gate.x+s*19+6,z0:z0+D.gate.z-7,z1:z0+D.gate.z+7});}
     if(D.barn){C.outskirts?.barn?.({root:A.root,x:x0+D.barn.x,y:0,z:z0+D.barn.z,ry:D.barn.ry||0});keep.push({x0:x0+D.barn.x-12,x1:x0+D.barn.x+12,z0:z0+D.barn.z-14,z1:z0+D.barn.z+14});}
     if(D.stand){C.outskirts?.farmStand?.({root:A.root,x:x0+D.stand.x,y:0,z:z0+D.stand.z,ry:D.stand.ry||0});keep.push({x0:x0+D.stand.x-4,x1:x0+D.stand.x+4,z0:z0+D.stand.z-4,z1:z0+D.stand.z+4});}
     if(D.mill)keep.push({x0:x0+D.mill.x-3,x1:x0+D.mill.x+3,z0:z0+D.mill.z-3,z1:z0+D.mill.z+3});
@@ -112,7 +139,7 @@
       if(D.bay)F.harbour?.(K,A,town,lay);
       if(D.mill)mill(K,D.mill);
       const own=Object.assign({},F.harbourPaints?.(L),F.streetPaints?.(L)),snowy=hex=>new THREE.MeshLambertMaterial({color:hex,map:F.streetSkin("trodden").map});
-      K.finish({...own,pole:L.paint(0x4a3d30),pin:L.paint(0x8f979a),can:L.paint(0x747b7e),wire:L.paint(0x16171a),joist:L.paint(0x3f372d),plank:L.paint(0x71624c),plankB:L.paint(0x5e513f),tinM:L.paint(0x9aa0a2),redM:L.paint(0x9a2f24),berm:snowy(0xf0f2f5),bermB:snowy(0xc9c4bb),
+      F.finishPaint(K,{...own,pole:L.paint(0x4a3d30),pin:L.paint(0x8f979a),can:L.paint(0x747b7e),wire:L.paint(0x16171a),joist:L.paint(0x3f372d),plank:L.paint(0x71624c),plankB:L.paint(0x5e513f),tinM:L.paint(0x9aa0a2),redM:L.paint(0x9a2f24),berm:snowy(0xf0f2f5),bermB:snowy(0xc9c4bb),
         brick:L.paint(0x7a4030),brickDk:L.paint(0x4d2d24),rust:L.paint(0x6e4430),steel:L.paint(0x4c4744),slag:L.paint(0x171615),conc:L.conc(0x7d766b)},{wire:false,ember:false,snow:false,berm:false,bermB:false,paper:false,paperB:false});
     };
     // the snow the plough threw up: long low banks along both sides of a street,
@@ -145,6 +172,21 @@
       const tx=-l.door.nz,tz=l.door.nx,far=s=>Math.hypot(l.cx+tx*s*5-x0,l.cz+tz*s*5-z0),s=far(1)<far(-1)?1:-1,run=(l.door.nx?l.d:l.w)/2-.75,deep=(l.door.nx?l.w:l.d)-3;
       const m=new THREE.Mesh(new THREE.PlaneGeometry(deep,deep*h/W),new THREE.MeshLambertMaterial({map:t,transparent:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}));
       m.position.set(l.cx+tx*s*(run+.05),3.55,l.cz+tz*s*(run+.05));m.rotation.y=Math.atan2(tx*s,tz*s);m.name="painted wall";A.root.add(m);
+    }
+    // the old river gate: two stone towers and an arch, the north road through it. The river moved; it did not
+    function watergate(m){
+      const O=C.outskirts;if(!O?.Frame)return;const L=O.mats(),K=new O.Frame(A.root,x0+m.x,0,z0+m.z,0),W=19;
+      for(const s of [-1,1]){
+        K.box("gst",s*W,1.4,0,11,2.8,11);K.box("gst",s*W,12,0,9.4,19,9.4);K.box("gdk",s*W,21.7,0,10.8,1.2,10.8);for(let i=0;i<4;i++)for(const q of [-1,1]){K.box("gst",s*W+(i-1.5)*2.9,23.1,q*4.9,1.7,1.7,.9);K.box("gst",s*W+q*4.9,23.1,(i-1.5)*2.9,.9,1.7,1.7);}
+        K.box("gst",s*W,22.4,0,9.6,.3,9.6);for(const y of [7,12.5,18])for(const q of [-1,1]){K.box("gbk",s*W,y,q*4.72,.7,2.3,.08);K.box("gbk",s*W+q*4.72,y,0,.08,2.3,.7);}for(const y of [5.2,10,15.4])K.box("gdk",s*W,y,0,9.7,.3,9.7);
+        for(let j=0;j<9;j++)for(const q of [-1,1])K.box("gdk",s*W-4.3+(j%3)*3.1+(j>2?.7:0),3.4+j*1.9,q*4.71,1.5+(j%2)*.6,.75,.05);
+        K.solid(s*W-5.5,s*W+5.5,-5.5,5.5,0,22);K.cyl("gdk",s*W-s*3,26.2,0,.07,.07,6,6);K.box("gred",s*W-s*3+1.1,28.2,0,2.2,1.3,.04);
+      }
+      const R=14.3,n=14;for(let i=0;i<n;i++){const a=(i+.5)/n*Math.PI,c=Math.cos(a),s=Math.sin(a);K.box("gst",c*(R+.9),6.4+s*7.6,0,1.9,2.9,6.6,0,0,a-Math.PI/2);}
+      K.box("gst",0,17.2,0,29,3.4,6);K.box("gdk",0,19.05,0,29.4,.4,6.6);for(let i=0;i<9;i++)for(const q of [-1,1])K.box("gst",(i-4)*3.2,19.9,q*2.9,1.7,1.4,.7);for(let i=0;i<8;i++)K.box("giron",(i-3.5)*3.2,14.9,-1.2,.16,1.9-Math.abs(i-3.5)*.25,.16);
+      K.box("gdk",0,17.3,3.05,7,2.2,.12);K.box("gst",0,17.3,3.14,6.2,1.5,.06);
+      K.finish({gst:L.conc(0x958d7c),gdk:L.conc(0x6f695c),gbk:L.paint(0x14130f),gred:L.paint(0x8f2b22),giron:L.paint(0x23211f)},{});
+      for(const s of [-1,1])F.lightAt?.(A,x0+m.x+s*12,4.6,z0+m.z+7,0);
     }
     // the wind pump that waters the rows: a lattice mast, a tail, a tank to fill
     function mill(K,m){
