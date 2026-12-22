@@ -150,7 +150,7 @@
   // stand on the brake and the front wheels lock: it goes straight on, whatever
   // the steering wheel says, and takes longer to stop. Let go and it steers.
   const CLASS = {
-    super:    { wf: 0.43, drive: 0.30, rs: 0.50, iz: 0.86, h: 0.44, t: 1.64 },   // mid-engine, rear-biased AWD
+    super:    { wf: 0.43, drive: 0.30, rs: 0.50, iz: 0.86, h: 0.44, t: 1.64, mu: 1.09 },   // mid-engine, rear-biased AWD
     sports:   { wf: 0.46, drive: 0.15, rs: 0.51, iz: 0.92, h: 0.47, t: 1.60 },
     coupe:    { wf: 0.48, drive: 0.15, rs: 0.52, iz: 0.92, h: 0.47, t: 1.60 },
     muscle:   { wf: 0.53, drive: 0.0, rs: 0.53, iz: 1.06, h: 0.53, t: 1.62, noAbs: true },    // nose-heavy V8, all the torque at the back: the tail steps out
@@ -184,7 +184,8 @@
     P.k2 = IZ_K * C.iz * P.a * P.b;      // yaw radius of gyration squared
     const surf = D.surfMul == null ? 1 : Math.max(0.2, D.surfMul);
     const baseGrip = (D.grip || 7) / surf;
-    P.mu = G * (MU_BASE + MU_SLOPE * baseGrip) * surf * (C.heavy ? HEAVY_MU : 1);   // peak friction, m/s^2
+    P.mu = G * (MU_BASE + MU_SLOPE * baseGrip) * surf * (C.heavy ? HEAVY_MU : C.mu || 1);     // (mu: tyres a foot wide and soft)
+      // peak friction, m/s^2
     P.fBias = FRONT_BIAS;                // (why a tall car pushes wide is its weight now, not a number for it)
     P.rBias = clamp(1 - REAR_DRIFT_K * (drift - 1), 0.85, 1.08);   // FEEL drift 1.35 (muscle) -> rear 0.96: loose, not a spinner
     const turnMul = clamp((D.turn || 2.6) / 2.6, 0.4, 1.7);

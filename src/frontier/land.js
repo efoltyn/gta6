@@ -204,13 +204,22 @@
     trodden(m,l){
       const a=S(0,m/6,l/6),b=S(0,m/2,l/2),g=S(2,m/3,l/3);o[0]=mix(200,158,a);o[1]=mix(203,154,a);o[2]=mix(207,148,a);mul(o,.9+.2*g);lerp3(o,[132,120,106],sm(.45,.85,b)*.5);return 1;
     },
+    // pale limestone chips, raked: where good cars stand
+    marl(m,l){
+      const a=S(0,m/6,l/6),b=S(0,m/2+.3,l/2),g=S(2,m/.75,l/.75),f=S(2,m/.375+.2,l/.375);o[0]=mix(196,176,a);o[1]=mix(186,166,a);o[2]=mix(166,144,a);mul(o,.74+.2*g+.24*f);lerp3(o,[150,136,112],sm(.62,.9,b)*.35);return 1;
+    },
+    // travertine in long flags, swept every morning
+    terrace(m,l){
+      const r=Math.floor(l/.75),q=m/1.5+(r%2?.5:0),h=S(2,(Math.floor(q)%4)*.171+.05,(r%8)*.137),a=S(0,m/6,l/6),v=S(2,m/1.5,l/.375),fx=Math.abs(((q%1)+1)%1-.5)*2,fz=Math.abs((((l/.75)%1)+1)%1-.5)*2,j=Math.max(sm(.975,.996,fx),sm(.95,.99,fz));
+      o[0]=mix(206,186,h);o[1]=mix(196,175,h);o[2]=mix(176,153,h);mul(o,.9+.08*a+.1*v);lerp3(o,[128,116,98],j*.7);return 1;
+    },
     gravel(m,l){
       const a=S(0,m/6,l/6),b=S(0,m/2+.3,l/2),g=S(2,m/1.5,l/1.5),f=S(2,m/.75,l/.75);o[0]=mix(140,112,a);o[1]=mix(124,97,a);o[2]=mix(101,78,a);mul(o,.62+.42*g+.36*f);lerp3(o,[72,60,48],sm(.6,.9,b)*.5);return 1;
     },
   };
   F.streetSkin=(kind,half)=>{
     const key=kind+"|"+(half||0);if(SKINS[key])return SKINS[key];
-    const flat=kind==="trodden"||kind==="gravel"||kind==="slabs"||kind==="lawn"||(kind==="tarmac"&&half==null),q=PHONE()?2:1,w=(flat?256:512)/q,h=(flat?256:1024)/q,TW=flat?6:2*(half+edge(kind)),L=flat?6:LEN,d=new Uint8Array(w*h*4);
+    const flat=kind==="trodden"||kind==="gravel"||kind==="marl"||kind==="terrace"||kind==="slabs"||kind==="lawn"||(kind==="tarmac"&&half==null),q=PHONE()?2:1,w=(flat?256:512)/q,h=(flat?256:1024)/q,TW=flat?6:2*(half+edge(kind)),L=flat?6:LEN,d=new Uint8Array(w*h*4);
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=(y*w+x)*4,al=PAINT[kind]((x+.5)/w*TW-(flat?0:TW/2),(y+.5)/h*L,half);d[k]=Math.max(0,Math.min(255,o[0]));d[k+1]=Math.max(0,Math.min(255,o[1]));d[k+2]=Math.max(0,Math.min(255,o[2]));d[k+3]=255*al;}
     const m=new THREE.MeshLambertMaterial({map:dataTex(d,w,h,true),vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:flat?-1:-2,polygonOffsetUnits:flat?-2:-4});
     m.name="frontier-"+key;return SKINS[key]=m;

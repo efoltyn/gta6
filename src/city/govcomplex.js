@@ -2576,6 +2576,7 @@
       // just the lantern and its cap off the standard, sat on the pier
       repeat(root, lg.glass, M.lampHead, [lan], function () { return H + 0.4 - 4.34; }, null, { emissive: M.lampHead, ei: 0.85 });
       box(root, gp.x, H + 0.96, gp.z, 0.56, 0.12, 0.56, EST.iron, { cast: false });       // the lantern cap
+      ESTATE_LAMPS.push({ x: gp.x, y: H + 0.65, z: gp.z, wide: 12 });
       col(gp.x, gp.z, 1.3, 1.3, 0, H);
     }
     return gatePts;

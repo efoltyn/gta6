@@ -311,7 +311,8 @@
          long: he lunged down thirty-five centimetres at every one of them. A man
          who walks takes stairs at ~0.65 m/s over the ground (a runner, or a body
          that keeps up with somebody, still takes them two at a time). */
-      if (m.stair && speedMax < 2.2 && !(vff > 0.05)) want = Math.min(want, 0.65);
+      const gv = m.actor && m.actor.char && m.actor.char._gv;            // (entities/gait.js sees it a stride before he is on it)
+      if ((m.stair || (gv && gv.sees)) && speedMax < 2.2 && !(vff > 0.05)) want = Math.min(want, 0.65);
       if (m.doorSlow > 0) want = Math.min(want, 0.95);      // (his hand is on a door: systems/bodydoors.js push)
       if (!o.leg) {
         const brake = Math.sqrt(2 * decel * room);

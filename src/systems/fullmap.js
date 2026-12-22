@@ -3599,12 +3599,12 @@
     if (d.kind === "lot") return d.owned ? "land" : "lot";
     if (d.kind === "home") return d.owned ? "home" : "estate";
     if (d.kind === "motel") return "motel";
-    return /fort|brandt|armory|base\b/i.test(d.label) ? "fort" : "cityhall";
+    return /fort|brandt|armory|base\b/i.test(d.label) ? "fort" : /renner|vane rock/i.test(d.label) ? "hq" : "cityhall";
   }
   function frontierSub(d) {
     const money = function (n) { return n > 0 ? " · $" + Math.round(n).toLocaleString("en-US") : ""; };
     if (d.kind === "town") return "Town";
-    if (d.kind === "motel") return "Motel · rooms $45";
+    if (d.kind === "motel") return "Motel · rooms from $30";
     if (d.kind === "lot") return d.owned ? (d.built ? String(d.built) : "Your land") : "Land for sale" + money(d.price);
     if (d.kind === "home") return d.owned ? "Your home" : "House for sale" + money(d.price);
     return "Landmark";
@@ -3664,12 +3664,13 @@
     };
     // yours, the towns and the landmarks, with their names
     first.forEach(put);
-    const rank = { home: 0, land: 0, town: 1, fort: 2, cityhall: 2 };
+    const rank = { home: 0, land: 0, town: 1, cityhall: 1, fort: 2, hq: 2 };
     first.sort(function (a, b) { return rank[a.ik] - rank[b.ik]; });
     for (const q of first) {
       if (q.bare) mapLabel(q.d.label.toUpperCase(), q.sx, q.sy + 5, { size: 14, weight: 800, fill: "#ffe9b0", haloC: "rgba(0,0,0,.8)", haloW: 3.6, force: true });
       else if (q.ik === "town") labelAround(q.d.label, q.sx, q.sy, q.r, { size: sc < 0.07 ? 10.5 : 12, fill: "#ffe9b0", haloC: "rgba(0,0,0,.8)" });
       else if (q.mine) labelAround(q.d.label, q.sx, q.sy, q.r, { size: 11, fill: "#9bffbc", haloC: "rgba(0,0,0,.86)", force: true });
+      else if (q.ik === "cityhall") labelAround(q.d.label, q.sx, q.sy, q.r, { size: sc < 0.07 ? 10.5 : 12, fill: "#eaf2ff", haloC: "rgba(0,0,0,.8)" });   // the White House and the Capitol are never too small to be named
       else if (sc >= 0.06) labelAround(q.d.label, q.sx, q.sy, q.r, { size: 10.5, fill: "rgba(226,232,214,.95)", haloC: "rgba(0,0,0,.75)" });
     }
     // then the lots and houses for sale, where there is room

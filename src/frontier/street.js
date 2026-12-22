@@ -210,6 +210,21 @@
     if(k.has(id))return;k.add(id);                         // (the parcel can be raised again: one light all the same)
     L.push({im:null,i:0,x,z,y,h:Math.max(4.2,y),ang:ang||0});
   };
+  /* LIGHT ON A WALL AND ON THE GROUND, with no light object: soft warm patches laid a hand's
+     breadth before the wall, additive, one mesh a house, brought up with the night.
+       walls: {x, y, z, w, h, nx, nz, k, c, down}   the foot's middle, the way the wall faces;
+              brightest at the foot, or (`down`) under the eave
+       discs: {x, z, r, k, c}                       round a lamp, lying on the land
+       far:   how near one has to be for it to be drawn                                       */
+  const WASH=[],WARM=[1,.66,.34];
+  F.wash=(root,name,walls,discs,far)=>{
+    const pos=[],col=[],idx=[],N=6;let cx=0,cz=0,m=0;
+    for(const q of walls||[]){const b=pos.length/3,c=q.c||WARM;cx+=q.x;cz+=q.z;m++;for(let j=0;j<=N;j++)for(let i=0;i<=N;i++){const u=i/N*2-1,v=j/N,t=q.down?1-v:v,s=Math.max(0,1-Math.abs(u)/(.34+.66*t)),k=(q.k==null?.62:q.k)*s*s*(3-2*s)*(1-t)*(1-t*.35)*Math.min(1,.35+t*6);pos.push(q.x+q.nz*u*q.w/2,q.y+v*q.h,q.z-q.nx*u*q.w/2);col.push(c[0]*k,c[1]*k,c[2]*k);if(i<N&&j<N){const a=b+j*(N+1)+i;idx.push(a,a+1,a+N+1,a+1,a+N+2,a+N+1);}}}
+    for(const q of discs||[]){const b=pos.length/3,c=q.c||WARM,n=12,k=q.k==null?.4:q.k;cx+=q.x;cz+=q.z;m++;pos.push(q.x,F.height(q.x,q.z)+.1,q.z);col.push(c[0]*k,c[1]*k,c[2]*k);for(let r=1;r<=3;r++)for(let i=0;i<n;i++){const a=i/n*6.2832,d=q.r*r/3,x=q.x+Math.cos(a)*d,z=q.z+Math.sin(a)*d,f=k*[0,.55,.17,0][r];pos.push(x,F.height(x,z)+.1,z);col.push(c[0]*f,c[1]*f,c[2]*f);const p=b+1+(r-1)*n+i,o=b+1+(r-1)*n+(i+1)%n;if(r===1)idx.push(b,o,p);else idx.push(p-n,o-n,p,o-n,o,p);}}
+    if(!idx.length)return null;const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.setAttribute("color",new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeBoundingSphere();
+    const o=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,name:"frontier-wash"}));o.name=name;o.renderOrder=4;o.visible=false;o.userData.dynamic=true;root.add(o);WASH.push({o,x:cx/m,z:cz/m,far:far||700,n:-1});return o;
+  };
+  if(C.onUpdate)C.onUpdate(41.88,()=>{if(!WASH.length)return;const n=Math.max(0,Math.min(1,((C.nightAmount||0)-.15)/.6)),p=C.player&&C.player.pos;for(const w of WASH){const on=n>0&&!!p&&Math.abs(p.x-w.x)<w.far&&Math.abs(p.z-w.z)<w.far;if(w.o.visible!==on)w.o.visible=on;if(on&&Math.abs(w.n-n)>.01){w.n=n;w.o.material.color.setScalar(n);}}});
   /* A FIRE'S FLAMES: tongues that sway, tear off and thin out to nothing, eight
      moments of them worked out once (no picture file, no canvas), on three upright
      planes through one another: one draw a fire. (They were three cones, and by night

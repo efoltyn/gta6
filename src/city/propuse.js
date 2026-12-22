@@ -843,6 +843,13 @@
     if (lot) { try { CBZ.cityHomeSlept(lot); } catch (e) {} }
   }
 
+  // a bad night in a room you paid little for (city/nightstreet.js `poor`): three quarters of the way back, no more, and nothing dressed
+  function poorNight() {
+    const P = CBZ.player; if (!P) return;
+    P.hp = Math.max(P.hp || 0, Math.round((P.maxHp || 100) * 0.75)); P.stamina = Math.max(P.stamina || 0, Math.round((P.maxStamina || 100) * 0.85));
+    if (CBZ.cityHudDirty) { try { CBZ.cityHudDirty(); } catch (e) {} }
+  }
+
   /* DOES ANYBODY COME FOR YOU TONIGHT (city/nightstreet.js). Asked once, before
      the clock moves: null, or what the night is worth here ({ phase to wake at,
      tired left, broken, note, after() }). Your own bed and a room you paid for
@@ -868,7 +875,7 @@
     const g = CBZ.game, broken = !!(skipped && night && night.broken);
     if (g && g.tired != null) g.tired = skipped && night ? Math.min(g.tired, night.tired) : 0;     // rested, or as much of it as you got
     let msg = skipped ? (night && night.note) || "Slept until morning." : "Resting…";
-    if (!broken) { try { msg += restPayoff(bed); } catch (e) {} homeNight(bed); }
+    if (!broken) { try { msg += restPayoff(bed); } catch (e) {} if (night && night.poor) poorNight(); else homeNight(bed); }
     if (CBZ.city && CBZ.city.note) CBZ.city.note(msg, 2.6);
     if (skipped && night && night.after) { try { night.after(); } catch (e) {} }
   }
@@ -883,7 +890,7 @@
     const g = CBZ.game, broken = !!(skipped && night && night.broken);
     if (g && g.tired != null) g.tired = skipped && night ? Math.min(g.tired, night.tired) : 0;
     let line = skipped && night && night.note ? " " + night.note : "";
-    if (!broken) { try { line += restPayoff(bed); } catch (e) {} homeNight(bed); }
+    if (!broken) { try { line += restPayoff(bed); } catch (e) {} if (night && night.poor) poorNight(); else homeNight(bed); }
     if (skipped && night && night.after) { try { night.after(); } catch (e) {} }
     return { skipped: skipped, owned: bedOwned(bed), line: line, broken: broken };
   };
