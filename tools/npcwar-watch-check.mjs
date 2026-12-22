@@ -199,7 +199,7 @@ function run(S, seed) {
         for (let o = 0; o < n; o++) { if (o === r || C.side[o] !== C.side[r] || (C.life[o] !== 1 && C.life[o] !== 2)) continue; const d = Math.hypot(C.x[o] - C.x[r], C.z[o] - C.z[r]); if (d < 2.5) near++; if (d < 0.55 && !C.down[o]) { M.overlap += D; if (DBG) tally("overlap mv" + C.mv[r] + "/" + C.mv[o] + " cvk" + (C.cvk ? C.cvk[r] + "/" + C.cvk[o] : "")); } }
         if (near >= 2) M.bunch++;
         if (v < 0.2) { M.still++; if (s > 0.6) M.open++; }
-        if (v < 0.2 && po === 0 && C.postT[r] <= 0 && s > 0.4 && t - p.fire > 1.5) M.bare += D;
+        if (v < 0.2 && po === 0 && C.postT[r] <= 0 && s > 0.4 && t - p.fire > 1.5) { M.bare += D; if (DBG) tally("bare mv" + C.mv[r] + " cvk" + (C.cvk ? C.cvk[r] : "") + " up" + (C.up ? C.up[r] : "") + " tgt" + (C.tgt[r] >= 0 ? (C.expo[r] > 0 ? "seen" : "hid") : "-") + (C.reloadT[r] > 0 ? " reload" : "") + (C.acqT[r] > 0 ? " acq" : "") + (C.laneT && C.laneT[r] > 0 ? " lane" : "")); }
         if (C.reloadT[r] > 0) { M.rel++; if (s > 0.35 && po !== 2) M.relOpen++; }
       }
       p.x = C.x[r]; p.z = C.z[r]; p.h = C.heading[r]; p.v = v; p.post = po;
