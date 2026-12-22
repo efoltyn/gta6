@@ -8705,6 +8705,34 @@
     if (on ? flex < 0.6 : flex > 0.8) CBZ.wornKit.seat(ch, !on);
   }
   const _gaitBody = {};
+  /* AN ARM GETS GOING, IT IS NOT LET GO. Every pose eases toward itself with a damp,
+     and a damp is fastest in its first frame: whoever stopped dancing, put a phone
+     away or took his hands off his head had his arms leave at 20 or 30 degrees a
+     frame from a standstill. So when what the arms are for changes, they are held
+     for the next half second to what a shoulder can do from where it is: gather
+     speed (120 rad/s^2), no limit on slowing down. Outside that half second this
+     is five compares a body; a blow, a fall and the player's own aim are not
+     touched. */
+  const ARM_ACC = 120, _ax = new Float32Array(12);
+  function armsChange(ch, speed, dt) {
+    const w = (ch.aimingPose ? 1 : 0) | (ch.handsUp || ch.surrender ? 2 : 0) | (ch.carryPose ? 4 : 0) | (ch.cuffed ? 8 : 0) | (ch.sitting ? 16 : 0) | (ch.kneelB > 0 ? 32 : 0) | (ch.pose && speed > 0.2 ? 64 : 0);
+    if (w !== ch._armW || ch.pose !== ch._armP) { if (ch._armW != null) { if (!(ch._armT > 0)) ch._armV = 0; ch._armT = 0.5; } ch._armW = w; ch._armP = ch.pose; }
+    if (!(ch._armT > 0) || !(dt > 0)) return false;
+    ch._armT -= dt;
+    if ((ch.hitReact && ch.hitReact.on) || (ch.fall && ch.fall.on) || (ch.footStep && ch.footStep.on) || ch.punchT > 0 || ch.kickT > 0 || ch.koT > 0 || (ch === CBZ.playerChar && ch.aimingPose)) return false;
+    const P = ch.parts, L = ch.low; if (!P || !L || !P.la || !P.ra || !L.la || !L.ra) return false;
+    let k = 0; for (let i = 0; i < 4; i++) { const r = (i === 0 ? P.la : i === 1 ? P.ra : i === 2 ? L.la : L.ra).rotation; _ax[k++] = r.x; _ax[k++] = r.y; _ax[k++] = r.z; }
+    return true;
+  }
+  function armsEase(ch, dt) {
+    const P = ch.parts, L = ch.low, most = ((ch._armV || 0) + ARM_ACC * dt) * dt; let fast = 0;
+    for (let i = 0; i < 4; i++) {
+      const r = (i === 0 ? P.la : i === 1 ? P.ra : i === 2 ? L.la : L.ra).rotation, k = i * 3, x = r.x - _ax[k], y = r.y - _ax[k + 1], z = r.z - _ax[k + 2], a = Math.sqrt(x * x + y * y + z * z);
+      if (a > most) { const f = most / a; r.set(_ax[k] + x * f, _ax[k + 1] + y * f, _ax[k + 2] + z * f); fast = most; } else if (a > fast) fast = a;
+    }
+    ch._armV = fast / dt;
+  }
+
   function animChar(ch, speed, dt) {
     ch._ikUsed = false;
     if (ch.feet) for (let i = 0; i < 2; i++) {
@@ -8717,7 +8745,9 @@
     }
     ch._animAt = CBZ.now;              // this rig's legs were stepped this frame (systems/verbs.js asks)
     ch._pelvT = 0;
+    const easing = armsChange(ch, speed, dt);
     animCharBody(ch, speed, dt);
+    if (easing) armsEase(ch, dt);
     /* THE PELVIS TURNS AGAINST THE CHEST. The pelvis, chest, arms and neck
        are one rigid block (`body`), so the stride's counter-rotation turned
        the hips WITH the shoulders: the hip on the side of the leading leg
