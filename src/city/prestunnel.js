@@ -48,7 +48,7 @@
      at three heights (no door, no window, no picture rail with a desk under it), room to stand before it. */
   function find() {
     if (T.spot) return T.spot; const s = site(), O1 = O(); if (!s || !CBZ.presidentInteriorRooms || !O1.standableAt) return null;
-    if (T.tried && T.t < T.tried) return null; T.tried = T.t + 5; const R = CBZ.presidentInteriorRooms() || [];
+    if (T.tried && T.t < T.tried) return null; T.tried = T.t + 1.5; const R = CBZ.presidentInteriorRooms() || [];
     for (const key of ROOMS) {
       const r = R.filter(function (q) { return q.key === key; })[0]; if (!r || (r.floorY || 0) > 2) continue; const y = r.floorY || 0, cols = O1.colsNear ? O1.colsNear(r.x - 12, r.x + 12, r.z - 12, r.z + 12) : null; let best = null;
       for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let u = -5; u <= 5; u += 0.5) {
@@ -58,9 +58,10 @@
         if (!flat) continue; const x = ox + d[0] * t, z = oz + d[1] * t, f = { x: x - d[0] * 1.15, z: z - d[1] * 1.15 }; if (!O1.standableAt(f.x, f.z, y, 0.4, cols)) continue;
         const w = Math.abs(u) + t * 0.05; if (!best || w > best.w) best = { w: w, room: key, x: x, z: z, y: y, nx: -d[0], nz: -d[1], front: f };       // (in a corner rather than in the middle of a wall)
       }
-      if (best) { T.spot = best; return best; }
+      // (the rooms are furnished a while after the house stands: a wall counts when it is as bare three seconds later)
+      if (best) { const c = T.cand; if (c && c.room === best.room && Math.hypot(c.x - best.x, c.z - best.z) < 0.1) { if (T.t - c.t >= 3) { T.spot = best; return best; } } else { best.t = T.t; T.cand = best; } return null; }
     }
-    return null;
+    T.cand = null; return null;
   }
 
   // ---- drawing ---------------------------------------------------------------------------------------------
@@ -72,6 +73,14 @@
       for (const i of [0, 1, 2, 0, 2, 3]) { const x = q[i][0] * b[3] / 2, y = q[i][1] * b[4] / 2, z = q[i][2] * b[5] / 2; pos.push(b[0] + x * ca + z * sa, b[1] + y, b[2] - x * sa + z * ca); nor.push(n[0] * ca + n[2] * sa, n[1], -n[0] * sa + n[2] * ca); col.push(c.r, c.g, c.b); } } }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.computeBoundingSphere();
     return new THREE.Mesh(g, T.vc || (T.vc = new THREE.MeshLambertMaterial({ vertexColors: true })));
+  }
+  function norm(x, z) { const l = Math.hypot(x, z) || 1; return [x / l, z / l]; }
+  function mesh(M, m) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(M.pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(M.nor, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(M.col, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(M.uv, 2)); g.computeBoundingSphere(); return new THREE.Mesh(g, m); }
+  // eight courses of old brick, wet joints (one small picture, drawn once)
+  function bricks() {
+    if (typeof document === "undefined") return null; const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext && c.getContext("2d"); if (!x) return null; x.fillStyle = "#5d5a55"; x.fillRect(0, 0, 128, 128);
+    for (let r = 0; r < 8; r++) for (let i = -1; i < 4; i++) { const v = 176 + ((r * 37 + i * 61 + 200) % 70); x.fillStyle = "rgb(" + v + "," + Math.round(v * 0.97) + "," + Math.round(v * 0.93) + ")"; x.fillRect(i * 32 + (r % 2) * 16 + 1, r * 16 + 1, 30, 14); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace; return t;
   }
   function ladder(L, x, z, yaw, y0, y1) { const c = Math.cos(yaw), s = Math.sin(yaw); for (const e of [-0.22, 0.22]) L.push([x + c * e, (y0 + y1) / 2, z - s * e, 0.045, y1 - y0, 0.045, 0x6b625a, yaw]); for (let y = y0 + 0.25; y < y1; y += 0.3) L.push([x, y, z, 0.44, 0.032, 0.032, 0x7a7066, yaw]); }
   function cupboard() {
@@ -98,6 +107,8 @@
     const A = root(), G = new THREE.Group(), br = 0x7d5a48, L = [[-2.3, 1.3, 0, 0.22, 2.6, 7, br], [2.3, 1.3, 0, 0.22, 2.6, 7, br], [0, 1.3, -3.4, 4.4, 2.6, 0.22, br], [0, 2.68, 0, 5, 0.16, 7.4, 0x55524c], [0, 2.4, 3.42, 4.4, 0.36, 0.14, 0x7f868c], [0, 0.03, 0, 4.4, 0.06, 6.8, 0x77736b], [-1.55, 0.075, -2.6, 0.9, 0.03, 0.9, 0x35322e]];
     ladder(L, -1.55, -2.95, 0, 0.05, 0.9); G.add(boxes(L)); G.children[0].castShadow = true; G.position.set(at.x, at.y, at.z); G.rotation.y = yaw; G.name = "way-out-lockup"; A.add(G);
     const c = Math.cos(yaw), s = Math.sin(yaw), w = function (x, z) { return { x: at.x + x * c + z * s, z: at.z - x * s + z * c }; }, cols = []; if (CBZ.orientedCollider && CBZ.colliders) for (const b of [[-2.3, 0, 0.11, 3.5], [2.3, 0, 0.11, 3.5], [0, -3.4, 2.2, 0.11]]) { const p = w(b[0], b[1]), k = CBZ.orientedCollider(p.x, p.z, b[2], b[3], yaw, at.y, at.y + 2.6); if (k) { cols.push(k); CBZ.colliders.push(k); } } if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    // whoever stands there steps aside (nobody sees it: he is in the house, a wall and a hundred metres away)
+    for (const q of CBZ.cityPeds || []) if (q && q.pos && Math.hypot(q.pos.x - at.x, q.pos.z - at.z) < 6.5 && Math.abs((q.pos.y || 0) - at.y) < 3) { const a = Math.atan2(q.pos.x - at.x, q.pos.z - at.z) || 1; q.pos.x = at.x + Math.sin(a) * 8.5; q.pos.z = at.z + Math.cos(a) * 8.5; q.path = null; q.moveOrder = null; if (q.target && q.target.set) q.target.set(q.pos.x, 0, q.pos.z); }
     let car = null; const E = CBZ.cityEcon, p = w(0.45, 0.35); if (CBZ.cityMakeCar) { const m = E && E.carByName ? E.carByName("Bison Vista") || null : null; car = safe(function () { return CBZ.cityMakeCar(p.x, p.z, yaw, false, m ? Object.assign({}, m, { color: 0x6f7470 }) : null, 0.7, 0x6f7470); }, null); if (car) { car.road = null; car.ai = false; car.parked = true; car.stolen = false; car.owned = true; car.persist = true; car.v = 0; } }
     T.hut = { G: G, cols: cols, car: car, x: at.x, z: at.z, y: at.y, yaw: yaw, hatch: w(-1.55, -2.6), stand: w(-1.4, -1.5) }; return T.hut;
   }
@@ -106,26 +117,36 @@
   function build() {
     if (T.tun) return true; const q = T.spot, A = root(); if (!q || !A) return false; if (!T.hut) { const at = hutSpot(); if (!at) return false; hut(at, at.face); } const h = T.hut.hatch;
     // one bend, so that its end is not to be seen from its beginning
-    const dx = h.x - q.x, dz = h.z - q.z, l = Math.hypot(dx, dz) || 1, side = 9, m = { x: q.x + dx * 0.58 - dz / l * side, z: q.z + dz * 0.58 + dx / l * side }, pts = [{ x: q.x, z: q.z }, m, { x: h.x, z: h.z }], G = new THREE.Group(), pos = [], nor = [], col = [], props = [], cols = [], plats = []; let len = 0;
-    const quad = function (a, b, c, d, n, hex) { const k = new THREE.Color(hex); for (const v of [a, b, c, a, c, d]) { pos.push(v[0], v[1], v[2]); nor.push(n[0], n[1], n[2]); col.push(k.r, k.g, k.b); } };
+    const dx = h.x - q.x, dz = h.z - q.z, l = Math.hypot(dx, dz) || 1, side = 9, m = { x: q.x + dx * 0.58 - dz / l * side, z: q.z + dz * 0.58 + dx / l * side }, pts = [{ x: q.x, z: q.z }, m, { x: h.x, z: h.z }], G = new THREE.Group(), SH = { pos: [], nor: [], col: [], uv: [] }, WL = { pos: [], nor: [], col: [], uv: [] }, WET = { pos: [], nor: [], col: [], uv: [] }, props = [], cols = [], plats = []; let len = 0;
+    // (a surface is seen from the side its corners run round. The first time they ran the wrong way and there was nothing in
+    // the page but beams in the air, page r45: so the corners are turned to the side the wall looks to, here and nowhere else)
+    const quad = function (a, b, c, d, n, hex, M, uv) {
+      const k = new THREE.Color(hex), e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], out = (e[1] * f[2] - e[2] * f[1]) * n[0] + (e[2] * f[0] - e[0] * f[2]) * n[1] + (e[0] * f[1] - e[1] * f[0]) * n[2] >= 0, V = [a, b, c, d], O4 = out ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]; M = M || SH;
+      for (const i of O4) { const v = V[i]; M.pos.push(v[0], v[1], v[2]); M.nor.push(n[0], n[1], n[2]); M.col.push(k.r, k.g, k.b); M.uv.push(uv ? uv[i][0] : 0, uv ? uv[i][1] : 0); }
+    };
+    // (the bend is mitred: the walls of both lengths end on the same line)
+    const u0 = norm(m.x - q.x, m.z - q.z), u1 = norm(h.x - m.x, h.z - m.z), mit = (-u1[1] * u0[0] + u1[0] * u0[1]) / (1 + u0[0] * u1[0] + u0[1] * u1[1]);
     for (let i = 0; i < 2; i++) {
       const a = pts[i], b = pts[i + 1], L = Math.hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, rx = -uz, rz = ux, yaw = Math.atan2(ux, uz), e0 = i ? 0 : -HW, e1 = i ? HW : 0; a.s = len; a.ux = ux; a.uz = uz; a.L = L; len += L;
       const at = function (s, r, y) { return [a.x + ux * s + rx * r, Y + y, a.z + uz * s + rz * r]; }, n = Math.max(6, Math.round(L / 2.4));
       for (let k = 0; k < n; k++) { const s0 = e0 + (L + e1 - e0) * k / n, s1 = e0 + (L + e1 - e0) * (k + 1) / n, t = 0.86 + 0.14 * ((k * 7 + i * 3) % 5) / 4, sh = function (h0) { return new THREE.Color(h0).multiplyScalar(t).getHex(); };
-        quad(at(s0, -HW, 0), at(s1, -HW, 0), at(s1, HW, 0), at(s0, HW, 0), [0, 1, 0], sh(0x57524a)); quad(at(s0, -HW, H), at(s0, HW, H), at(s1, HW, H), at(s1, -HW, H), [0, -1, 0], sh(0x4a463f));
-        for (const e of [-1, 1]) for (let j = 0; j < 3; j++) { const y0 = H * j / 3, y1 = H * (j + 1) / 3, w = sh(j ? 0x6a5347 : 0x4d4a3f), p = [at(s0, e * HW, y0), at(s0, e * HW, y1), at(s1, e * HW, y1), at(s1, e * HW, y0)]; if (e > 0) p.reverse(); quad(p[0], p[1], p[2], p[3], [-e * rx, 0, -e * rz], w); }
+        const A0 = function (r) { return i && !k ? s0 - r * mit : s0; }, B0 = function (r) { return !i && k === n - 1 ? s1 + r * mit : s1; };
+        quad(at(A0(-HW), -HW, 0), at(B0(-HW), -HW, 0), at(B0(HW), HW, 0), at(A0(HW), HW, 0), [0, 1, 0], sh(0x57524a)); quad(at(A0(-HW), -HW, H), at(A0(HW), HW, H), at(B0(HW), HW, H), at(B0(-HW), -HW, H), [0, -1, 0], sh(0x4a463f));
+        for (const e of [-1, 1]) for (let j = 0; j < 3; j++) { const y0 = H * j / 3, y1 = H * (j + 1) / 3, w = sh(j ? 0x6a5347 : 0x4d4a3f), p = [at(A0(e * HW), e * HW, y0), at(A0(e * HW), e * HW, y1), at(B0(e * HW), e * HW, y1), at(B0(e * HW), e * HW, y0)]; quad(p[0], p[1], p[2], p[3], [-e * rx, 0, -e * rz], w, WL, [[s0 / 1.92, y0 / 0.96], [s0 / 1.92, y1 / 0.96], [s1 / 1.92, y1 / 0.96], [s1 / 1.92, y0 / 0.96]]); }
         if (k % 2) props.push([at(s0, 0, 0)[0], Y + H - 0.06, at(s0, 0, 0)[2], HW * 2, 0.12, 0.14, 0x3d2f22, yaw]);
         if (k % 5 === 2) { const c = at(s0, 0, 0); props.push([c[0], Y + H - 0.2, c[2], 0.1, 0.16, 0.1, 0x22231f, yaw]); }                        // (lamps that burn no more)
-        if (k % 7 === 3) { const c = at(s0, HW * 0.45, 0); props.push([c[0], Y + 0.006, c[2], 0.7, 0.008, 1.3, 0x23282b, yaw]); } }
+        // water stands on it here and there, and takes the light
+        if (k % 4 === 1) { const o = (k * 13 % 7) / 7 - 0.5, w = 0.32 + (k * 5 % 4) * 0.09, a0 = s0 - 0.5, a1 = s0 + 0.9 + (k % 3) * 0.5; quad(at(a0, o - w, 0.008), at(a1, o - w, 0.008), at(a1, o + w, 0.008), at(a0, o + w, 0.008), [0, 1, 0], 0x1b2023, WET); } }
       const pc = at(L / 2, -HW + 0.09, 1.95); props.push([pc[0], pc[1], pc[2], 0.07, 0.07, L, 0x44484a, yaw]);
-      const E = i ? at(L + HW, 0, 0) : at(-HW, 0, 0), f = i ? 1 : -1; { const p = [at(i ? L + HW : -HW, -HW, 0), at(i ? L + HW : -HW, HW, 0), at(i ? L + HW : -HW, HW, H), at(i ? L + HW : -HW, -HW, H)]; if (i === 0) p.reverse(); quad(p[0], p[1], p[2], p[3], [-f * ux, 0, -f * uz], 0x4d4a3f); }
+      const E = i ? at(L + HW, 0, 0) : at(-HW, 0, 0), f = i ? 1 : -1; { const p = [at(i ? L + HW : -HW, -HW, 0), at(i ? L + HW : -HW, HW, 0), at(i ? L + HW : -HW, HW, H), at(i ? L + HW : -HW, -HW, H)]; quad(p[0], p[1], p[2], p[3], [-f * ux, 0, -f * uz], 0x6a5347, WL, [[0, 0], [1, 0], [1, 2.3], [0, 2.3]]); }
       ladder(props, E[0] - f * ux * 0.12, E[2] - f * uz * 0.12, yaw, Y + 0.05, Y + H); const c0 = i ? 0 : -HW, c1 = i ? L + HW : L;
       if (CBZ.orientedCollider) for (const e of [-1, 1]) { const g0 = (i === 0 && e > 0) || (i === 1 && e > 0) ? 0 : 0.0, p = at((c0 + c1) / 2, e * (HW + 0.15), 0); cols.push(CBZ.orientedCollider(p[0], p[2], 0.15, (c1 - c0) / 2 - 0.35 + g0, yaw, Y - 0.5, Y + H + 0.5)); }
       if (CBZ.orientedCollider) { const p = at(i ? L + HW + 0.15 : -HW - 0.15, 0, 0); cols.push(CBZ.orientedCollider(p[0], p[2], HW + 0.3, 0.15, yaw, Y - 0.5, Y + H + 0.5)); }
       const mid = at(L / 2, 0, 0), r = L / 2 + 2; plats.push({ minX: mid[0] - r, maxX: mid[0] + r, minZ: mid[2] - r, maxZ: mid[2] + r, top: Y, thick: 0.3, obb: { cx: mid[0], cz: mid[2], ux: ux, uz: uz, hl: L / 2 + 1.6, hw: HW + 1.2 } });
       plats.push(Object.assign({}, plats[plats.length - 1], { top: Y + H + 0.3, thick: 0.3 }));                                                  // (and its roof: no rain in here)
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.computeBoundingSphere(); boxes([[0, 0, 0, 1, 1, 1, 0]]); G.add(new THREE.Mesh(g, T.vc)); G.add(boxes(props)); G.name = "way-out-tunnel"; A.add(G); const los = G.children[0]; if (CBZ.losBlockers) { if (CBZ.losAdd) CBZ.losAdd(los); else CBZ.losBlockers.push(los); }        // (the lens stays inside)
+    boxes([[0, 0, 0, 1, 1, 1, 0]]); if (!T.brick) { T.brick = new THREE.MeshLambertMaterial({ vertexColors: true, map: bricks() }); T.wet = new THREE.MeshPhongMaterial({ color: 0x14181a, specular: 0x9aa4a8, shininess: 90 }); }
+    G.add(mesh(WL, T.brick)); G.add(mesh(SH, T.vc)); G.add(boxes(props)); G.add(mesh(WET, T.wet)); G.name = "way-out-tunnel"; A.add(G); const los = [G.children[0], G.children[1]]; if (CBZ.losBlockers) for (const m of los) { if (CBZ.losAdd) CBZ.losAdd(m); else CBZ.losBlockers.push(m); }        // (the lens stays inside)
     /* A WALL WITHOUT A HEIGHT stands at every height for the collision (systems/physics.js), so in here too: those over which
        the way runs are given one, sixty metres, for as long as it is there. */
     const tall = [], X0 = Math.min(q.x, m.x, h.x) - 3, X1 = Math.max(q.x, m.x, h.x) + 3, Z0 = Math.min(q.z, m.z, h.z) - 3, Z1 = Math.max(q.z, m.z, h.z) + 3; for (const c of CBZ.colliders || []) if (c && (c.y0 == null || c.y1 == null || c.y1 > Y - 1) && c.maxX > X0 && c.minX < X1 && c.maxZ > Z0 && c.minZ < Z1) { tall.push([c, c.y0, c.y1]); if (c.y0 == null) c.y0 = -30; c.y1 = Math.min(c.y1 == null ? 60 : c.y1, 60); }
@@ -134,7 +155,7 @@
     T.tun = { G: G, pts: pts, len: len, cols: good, plats: plats, dark: dark, los: los, tall: tall }; return true;
   }
   function tear() {
-    const t = T.tun; T.tun = null; if (!t) return; for (const k of t.tall) { k[0].y0 = k[1]; k[0].y1 = k[2]; if (k[1] == null) delete k[0].y0; if (k[2] == null) delete k[0].y1; } { const i = CBZ.losBlockers ? CBZ.losBlockers.indexOf(t.los) : -1; if (i >= 0) { CBZ.losBlockers.splice(i, 1); if (CBZ.losGridDirty) CBZ.losGridDirty(); } } if (t.G.parent) t.G.parent.remove(t.G); t.G.children.forEach(function (m) { m.geometry.dispose(); }); for (const c of t.cols) { const i = CBZ.colliders.indexOf(c); if (i >= 0) CBZ.colliders.splice(i, 1); } for (const p of t.plats) { const i = CBZ.platforms ? CBZ.platforms.indexOf(p) : -1; if (i >= 0) CBZ.platforms.splice(i, 1); }
+    const t = T.tun; T.tun = null; if (!t) return; for (const k of t.tall) { k[0].y0 = k[1]; k[0].y1 = k[2]; if (k[1] == null) delete k[0].y0; if (k[2] == null) delete k[0].y1; } for (const m of t.los) { const i = CBZ.losBlockers ? CBZ.losBlockers.indexOf(m) : -1; if (i >= 0) { CBZ.losBlockers.splice(i, 1); if (CBZ.losGridDirty) CBZ.losGridDirty(); } } if (t.G.parent) t.G.parent.remove(t.G); t.G.children.forEach(function (m) { m.geometry.dispose(); }); for (const c of t.cols) { const i = CBZ.colliders.indexOf(c); if (i >= 0) CBZ.colliders.splice(i, 1); } for (const p of t.plats) { const i = CBZ.platforms ? CBZ.platforms.indexOf(p) : -1; if (i >= 0) CBZ.platforms.splice(i, 1); }
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty(); t.dark.gone = true; if (CBZ.nightSight && CBZ.nightSight.noRoom) safe(function () { CBZ.nightSight.noRoom(t.dark); });
   }
   // the metre of the way somebody stands at, and the point at a metre
@@ -154,7 +175,7 @@
   function noDay() { if (!T.in) return; KEEP = [CBZ.nightAmount, CBZ.dayness, CBZ.sunHeight]; CBZ.nightAmount = 1; CBZ.dayness = 0; CBZ.sunHeight = -0.6; }
   function gloom() {
     if (!T.in) return; const c = CBZ.camera; if (c && c.far > LEN + 40 && c.updateProjectionMatrix) { c.far = LEN + 40; c.updateProjectionMatrix(); }       // (city/mode.js sets it again every frame) if (CBZ.sun) CBZ.sun.intensity = 0; if (CBZ.bounce) CBZ.bounce.intensity = 0;
-    if (CBZ.hemi) { CBZ.hemi.intensity = 0.035; CBZ.hemi.color.setRGB(0.8, 0.85, 1); CBZ.hemi.groundColor.setRGB(0.5, 0.5, 0.55); } if (CBZ.scene && CBZ.scene.fog) CBZ.scene.fog.color.setRGB(0, 0, 0);
+    if (CBZ.hemi) { CBZ.hemi.intensity = 0.1; CBZ.hemi.color.setRGB(0.8, 0.85, 1); CBZ.hemi.groundColor.setRGB(0.5, 0.5, 0.55); } if (CBZ.scene && CBZ.scene.fog) CBZ.scene.fog.color.setRGB(0, 0, 0);
   }
   function dayBack() { if (KEEP) { CBZ.nightAmount = KEEP[0]; CBZ.dayness = KEEP[1]; CBZ.sunHeight = KEEP[2]; KEEP = null; } }
   function company() {
@@ -168,7 +189,9 @@
   function held() { const S = CBZ.presStorm; return !!(S && S.hasHim && S.hasHim()); }        // (hands on him: he goes nowhere)
   function down() {
     if (T.in || T.busy || held() || !find() || !build()) return false; const Hs = st(); T.seen = !!(Hs && Hs.last && (CBZ.now || 0) / 1000 - Hs.last.t < 4); company();
-    veil(function () { const a = at(0.2); put(a.x, Y + 0.02, a.z, Math.atan2(a.ux, a.uz)); T.in = true; T.want = 0; T.out = false; T.inT = 0; if (Hs && T.foundAt == null && T.seen) T.foundAt = T.t + 7; if (!(CBZ.playerFlashlight && CBZ.playerFlashlight.on && CBZ.playerFlashlight.on()) && T.with[0]) say(T.with[0].p, "Mind the ladder, sir. No lights down here."); });
+    // one hangs on a nail by the ladder, for whoever has none
+    const inv = CBZ.game && CBZ.game.cityInv, torch = !(inv && inv.Flashlight > 0) && !!(CBZ.cityEcon && CBZ.cityEcon.add); if (torch) safe(function () { CBZ.cityEcon.add("Flashlight", 1); });
+    veil(function () { const a = at(0.2); put(a.x, Y + 0.02, a.z, Math.atan2(a.ux, a.uz)); T.in = true; T.want = 0; T.out = false; T.inT = 0; if (Hs && T.foundAt == null && T.seen) T.foundAt = T.t + 7; if (!(CBZ.playerFlashlight && CBZ.playerFlashlight.on && CBZ.playerFlashlight.on()) && T.with[0]) say(T.with[0].p, torch ? "There's a torch on the nail, sir. They'll see it if they come." : "Mind the ladder, sir. No lights down here."); });
     return true;
   }
   function up(where) {                                              // "house" | "lockup"
@@ -240,7 +263,7 @@
 
   function step(dt) {
     const gm = CBZ.game; if (!gm || gm.mode !== "city") { if (T.in) { T.in = false; } return; } dt = Math.min(0.1, dt || 0); T.t += dt; const p = P(); if (!p || !p.pos) return;
-    if (T.world !== root()) { if (T.in) { T.in = false; } Object.assign(T, { world: root(), spot: null, tried: 0, cup: null, tun: null, hut: null, open: 0, want: 0, with: [], after: [], vp: null, foundAt: null, found: false, out: false, told: false, veil: null, busy: false }); }        // (the city was built anew)
+    if (T.world !== root()) { if (T.in) { T.in = false; } Object.assign(T, { world: root(), cand: null, spot: null, tried: 0, cup: null, tun: null, hut: null, open: 0, want: 0, with: [], after: [], vp: null, foundAt: null, found: false, out: false, told: false, veil: null, busy: false }); }        // (the city was built anew)
     if (T.veil) { const v = T.veil; if ((v.t -= dt) <= 0) { T.veil = null; v.then(); T.busy = false; if (v.el) { const e = v.el; e.style.opacity = 0; setTimeout(function () { if (e.parentNode) e.parentNode.removeChild(e); }, 320); } } }
     // the cupboard stands there while he is in the house
     if ((T.look = (T.look || 0) - dt) <= 0) { T.look = 1; const s = site(), R = s && s.rect, home = R && p.pos.x > R.minX && p.pos.x < R.maxX && p.pos.z > R.minZ && p.pos.z < R.maxZ; if (home || T.in) { if (find()) { cupboard(); verbs(); } } if (T.cup) T.cup.G.visible = !!home; const S = st(); if (S && T.spot && T.cup && !T.told && his() && !T.in && S.t > 4) { T.told = true; radio("There's a cupboard in " + NAME[T.spot.room] + ", sir. There's a way out behind it."); } if (!S && !T.in) { T.told = false; T.found = false; T.foundAt = null; } }
@@ -257,7 +280,7 @@
     }
   }
   if (CBZ.onUpdate) CBZ.onUpdate(39.32, step);
-  if (CBZ.onAlways) { CBZ.onAlways(2.05, noDay); CBZ.onAlways(94.55, gloom); CBZ.onAlways(99.95, dayBack); }
+  if (CBZ.onAlways) { CBZ.onAlways(2.05, noDay); CBZ.onAlways(94.55, gloom); CBZ.onAlways(99.94, gloom); CBZ.onAlways(99.95, dayBack); }
   CBZ.sunless = function () { return T.in; };
   // for his guards he is at the cupboard as long as he is down there: they stand before it (city/protection.js)
   function standIn() { if (!T.in || !T.spot) return null; const q = T.spot, S = T.stand || (T.stand = Object.create(CBZ.player, { pos: { value: new THREE.Vector3(), writable: true } })); S.pos.set(q.front.x, q.y, q.front.z); return S; }

@@ -1186,6 +1186,14 @@
       const l = H.bands[0] && lead(H.bands[0]); H.sayT = 0; if (l) shout(l, "lost", 3);
       return;
     }
+    /* A HANDFUL IS NOT A COUP. (page, r45: thirteen of eighteen had fallen, his guard stood round him, and the last five
+       went on looking under tables at three and a half minutes.) When less than a third of the soldiers stand and more of
+       his men than that, they have twenty seconds to find him; then somebody says it, and they run. */
+    if (H.army && !H.hold && H.killed > 3) {
+      let n = 0; for (let k = 0; k < H.bands.length; k++) for (let i = 0; i < H.bands[k].men.length; i++) if (able(H.bands[k].men[i])) n++;
+      H.few = n <= Math.max(3, H.sent * 0.34) && (H.guards || 0) >= n ? (H.few || 0) + dt : 0;
+      if (H.few > 20 || (H.few > 6 && n <= 1)) { over("driven"); return; }
+    } else H.few = 0;
     if (stale) { if (!H.told.stale) { H.told.stale = 1; note("nothing new"); } H.will -= dt * 0.016; } else H.told.stale = 0;
     if (H.will < 0.2 && H.done1) { over("ousted"); return; }             // (he has resigned already: they have what they came for)
     if (H.will < 0.2 && H.army && himGone()) { over("empty"); return; }      // (an army that has lost ten men in a house he is not in has the house)
@@ -1229,7 +1237,7 @@
     const h0 = houseOf(him.player ? P().pos : him.a.pos); D.sort(function (a, b) { return (b.name === h0 ? 1 : 0) - (a.name === h0 ? 1 : 0); });
     Object.assign(H, { on: true, t: 0, army: !!o.army, source: o.source || null, mob: o.mob, gate: o.gate, him: him, what: o.what || "you", blood: o.blood || 0, line: o.line || null, ended: o.ended || null, mean: (o.blood || 0) >= 0.6 ? "kill" : "take",
       will: Math.min(1.1, 0.3 + (o.anger || 0.8) * 0.6 + (o.blood || 0) * 0.2), doors: D, bands: [], bandN: 0, sent: 0, max: phone() ? 3 : 5, phase: "in", told: {}, last: null, heard: null, hold: null, inT: 0, goneT: 0, emptyT: 0, scan: 0, waveT: 0, blockT: 0, guards: null, block: [], down: new Set(),
-      fresh: 0, killed: 0, hisKills: 0, lastFell: null, armed: false, finds: 0, onHim: 0, heldAt: null, truce: false, did: {}, spared: false, saidT: 0, heard: !!o.heard, anger: o.anger || 0.9, known: 0, spot: null, again: 0, taken: 0, searched: 0, done1: false, charge: false, after: null, how: null, outT: 0, overT: 0, sayT: 0, planT: 0, seenBy: null });
+      fresh: 0, few: 0, killed: 0, hisKills: 0, lastFell: null, armed: false, finds: 0, onHim: 0, heldAt: null, truce: false, did: {}, spared: false, saidT: 0, heard: !!o.heard, anger: o.anger || 0.9, known: 0, spot: null, again: 0, taken: 0, searched: 0, done1: false, charge: false, after: null, how: null, outT: 0, overT: 0, sayT: 0, planT: 0, seenBy: null });
     const L = rooms(); for (let i = 0; i < L.length; i++) { L[i].done = false; L[i].by = null; L[i].tries = 0; }
     ST.log = []; ST.t = 0; note((H.army ? "the army" : "the crowd") + " is in: " + H.mean + ", blood " + H.blood.toFixed(2) + ", nerve " + H.will.toFixed(2));
     return true;
