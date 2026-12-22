@@ -50,7 +50,7 @@ ok(houses.every((l) => [19, 22, 23.5, 1, 4].every((h) => !(H.up(l.cx, l.cz, h) &
 
 // come close: the rooms are fitted out and the people in them are real
 clock(21); const L = houses.find((l) => H.up(l.cx, l.cz, 21) && H.up(l.cx, l.cz, 22)), b = L.building, man = { pos: { x: L.cx + 1, y: 0, z: L.cz } };
-to(L, 14); live.add(b); H.seated(L.cx, L.cz); N.settle(1, 10); const wait = says(L); C.cityPeds = [man]; N.settle(4, 10);
+to(L, 14); live.add(b); H.seated(L.cx, L.cz); N.settle(1, 10); N.settle(8, 10); ok(says(L) === "lit" && [0, 1, 2, 3, 4, 5, 6, 7].every((i) => { const D = C.fitoutDark; return !(L.cx > D[i * 4] && L.cx < D[i * 4 + 2] && L.cz > D[i * 4 + 1] && L.cz < D[i * 4 + 3]); }), "you stand before a lit house and nobody can be put on the sofa while you look: its light stays on, and its rooms are not in the dark"); const wait = says(L); C.cityPeds = [man]; N.settle(4, 10);
 ok(wait === "lit" && says(L) === "lit", "you walk up: the light stays on while he is put on his sofa, and after");
 man.dead = true; N.settle(1, 10); ok(says(L) === "dark", "he is dead: nobody is up in there"); man.dead = false; man.pos.x += 40; N.settle(1, 10); ok(says(L) === "dark", "he is out in the street: the same");
 man.pos.x -= 40; const S = houses.find((l) => H.asleep(l.cx, l.cz, 1)); clock(1); to(S, 14); live.add(S.building); const sl = { pos: { x: S.cx, y: 3, z: S.cz }, _propBed: {} }; C.cityPeds = [sl]; N.settle(1, 10); const z = says(S); sl._propBed = null; N.settle(1, 10);
