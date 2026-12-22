@@ -122,6 +122,10 @@
     if (!p || p.dead || p._parked || p.inCar) return false;
     if (p.ko > 0 || p.controlled || p.companion || p.recruited) return false;
     if (p.surrender || p.vendor) return false;     // hands-up / shopkeepers hold their post
+    // posted staff too (a doorman, a cashier, a guard on a door): his fear is
+    // city/keepers.js's, and staffThink() stands him back up. Scared from here
+    // as well he was sent running and put back 30 times a second.
+    if (p.staffPost && !p._keepFree) return false;
     return true;
   }
 

@@ -144,7 +144,9 @@
     ped.companion = false; ped.guard = null; ped.rage = null; ped.fear = 0; ped.alarmed = 0;
     ped._clubLine = true;
     const d2 = dist2(ped.pos.x, ped.pos.z, slot.x, slot.z);
-    if (d2 > 0.5 * 0.5) {
+    // (a man standing in line does not shuffle for a slot half a step away)
+    const slack = ped.state === "idle" ? 1.0 : 0.5;
+    if (d2 > slack * slack) {
       // still walking up to the rope
       ped.state = "walk";
       if (ped.target) ped.target.set(slot.x, 0, slot.z);
