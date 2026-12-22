@@ -154,7 +154,7 @@
     if (CBZ.protection && CBZ.protection.moveToward) CBZ.protection.moveToward(a, t.pos.x, t.pos.z, d > RUN_R ? 5.0 : 2.4, dt);
   }
   if (CBZ.onUpdate) CBZ.onUpdate(36.4, function (dt) {
-    hear();
+    hear(); askOver();
     if (!LIVE.size || !econ()) return;
     LIVE.forEach(function (a) {
       const o = a._order;
@@ -872,6 +872,18 @@
     if (CBZ.protection && CBZ.protection.moveToward) CBZ.protection.moveToward(a, a.pos.x + dz * k * 4 + dx * 2, a.pos.z - dx * k * 4 + dz * 2, 4.2, dt);
     return false;
   }
+  /* WHAT YOU MUST HEAR. A voice carries 14 m (systems/speech.js) and a line that
+     does not is dropped without a word: from 14 to 22 m "near" men asked you and
+     nobody heard it, and ten seconds later they took him. He raises his voice; and
+     if even that does not reach you, he rings. True when you have it. */
+  const CALL_R = 22;
+  function tellYou(a, line, secs) {
+    const P = CBZ.player, S = CBZ.speech; if (!S || !P || !P.pos) { say(a, line); return true; }
+    let ok = false;
+    try { if (a && !a.dead && a.pos && !P.driving && !P._aircraft && hyp(a.pos.x, a.pos.z, P.pos.x, P.pos.z) < CALL_R) ok = S.say(a, line, { secs: secs, ear: CALL_R + 2, force: true, important: true }) === true; } catch (e) {}
+    if (!ok && S.phone) { try { ok = S.phone(line, { secs: secs }) !== false; } catch (e) {} }
+    return ok;
+  }
   function mercy(a, t, dt) {
     if (PF.target !== t || PF.mode !== "kill" || PF.by !== "president" || PF.sure || !stateMan(a) || !(CBZ.hunted && CBZ.hunted.quit(t))) return false;
     a.rage = null; if (a.state === "fight") a.state = "idle";
@@ -880,13 +892,46 @@
     if (d > 4.5) follow(a, t, 4, dt);
     else { if (CBZ.protection && CBZ.protection.release) CBZ.protection.release(a); a.speed = 0; if (a.group) a.group.rotation.y = Math.atan2(t.pos.x - a.pos.x, t.pos.z - a.pos.z); a.poseAimBack = !!a.armed; }
     if (PF.askT == null) {
-      PF.askT = 10; PF.asker = a;
-      const P = CBZ.player, line = (t.gender === "f" ? "She's" : "He's") + " given up. Still want it done?", near = P && P.pos && hyp(a.pos.x, a.pos.z, P.pos.x, P.pos.z) < 22, Pz = CBZ.presidency;
-      if (near) say(a, line); else if (CBZ.speech && CBZ.speech.phone) { try { CBZ.speech.phone(line, { secs: 5 }); } catch (e) {} }
+      PF.askT = 10; PF.asker = a; PF.told = false; PF.tellT = 0; PF.tries = 0;
+      const Pz = CBZ.presidency;
       if (Pz && Pz.emit) { try { Pz.emit("guards-mercy", { name: t.name || null }); } catch (e) {} }
     }
-    if (a === PF.asker || PF.asker.dead) { PF.asker = a; PF.askT -= dt || 0; if (PF.askT <= 0) { standDown(true); takeDown(t, "detain", true); } }
+    if (a === PF.asker || PF.asker.dead) {
+      PF.asker = a;
+      // (your ten seconds are counted from when you have heard it)
+      if (!PF.told) { if ((PF.tellT -= dt || 0) <= 0) { PF.tellT = 0.5; PF.told = question(a, t) || (PF.tries += 0.5) > 60; } }
+      else {
+        if (PF.askT > 5 && PF.askT - (dt || 0) <= 5 && ASK) tellYou(a, t.gender === "f" ? "What about her, sir?" : "What about him, sir?", 3);
+        PF.askT -= dt || 0;
+        if (PF.askT <= 0) { standDown(true); takeDown(t, "detain", true); }
+      }
+    }
     return true;
+  }
+  /* HE ASKS, AND YOU ANSWER WITH A BUTTON: the row every question of the game has
+     (city/campaign_ui.js), with your ten seconds running out under it, wherever
+     you stand. Whoever has the floor keeps it: a new question there throws the
+     old one away, so the men wait until you are free. */
+  let ASK = null;
+  function question(a, t) {
+    const UI = CBZ.campaignUI, f = t.gender === "f", line = (f ? "She's" : "He's") + " given up. Still want it done?";
+    if (!UI || !UI.say || !UI.state) return tellYou(a, line, 4);
+    if (UI.state().dialogue || !tellYou(a, line, 4)) return false;
+    const q = ASK = { t: t, d: null }; let pr = null;
+    try { pr = UI.say(a.name || "Agent", "", [{ id: "yes", label: "Do it", dir: "left" }, { id: "no", label: "Take " + (f ? "her" : "him") + " alive", dir: "right" }], { cinematic: true, timeout: 10, actor: a }); q.d = UI.state().dialogue; } catch (e) { pr = null; }
+    if (pr && pr.then) pr.then(function (pick) {
+      if (ASK !== q) return; ASK = null;
+      if (PF.target !== t || PF.askT == null || t.dead) return;
+      if (pick === "yes") order({ by: "president", verb: "kill", target: t });
+      else if (pick === "no") { standDown(true); takeDown(t, "detain", true); }
+    });
+    return true;
+  }
+  // it was settled another way (he is dead, you called it off, time is up): the buttons go
+  function askOver() {
+    if (!ASK || (PF.target === ASK.t && PF.askT != null && !ASK.t.dead)) return;
+    const q = ASK, UI = CBZ.campaignUI; ASK = null;
+    if (q.d && UI && UI.state && UI.clearDialogue && UI.state().dialogue === q.d) { try { UI.clearDialogue(); } catch (e) {} }
   }
   // A TEAM SENT FOR HIM (city/sentmen.js): not the men round you, and not your one
   // order (PF); the same body, the same eyes, and they report to who sent them
@@ -904,10 +949,7 @@
   // THEY LOST HIM. The one who finds that out says so: over his own head when
   // you are there, over the telephone when you are not. The order is over.
   function gone(t, mode, a) {
-    const P = CBZ.player, line = "We lost " + (t.gender === "f" ? "her" : "him") + ".", pres = PF.by === "president";
-    const near = a && a.pos && P && P.pos && hyp(a.pos.x, a.pos.z, P.pos.x, P.pos.z) < 20;
-    if (!near && CBZ.speech && CBZ.speech.phone) { try { CBZ.speech.phone(line, { secs: 3 }); } catch (e) {} }
-    else if (a) say(a, line);
+    const pres = PF.by === "president"; tellYou(a, "We lost " + (t.gender === "f" ? "her" : "him") + ".", 3);
     // he knows who they were, and he is alive to say it (a gang's man does not)
     if (pres && CBZ.known && t.gangId == null && !t.gang && CBZ.hunted && (CBZ.hunted.state(t) || {}).knows) CBZ.known.deed({ verb: mode === "kill" ? "kill" : "detain", how: "lost", ped: t, by: "president", inst: "ss", tellers: [{ ped: t }] });
     const Pz = CBZ.presidency;
