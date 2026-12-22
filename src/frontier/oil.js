@@ -69,10 +69,11 @@
     J.forEach(([x,z,r],i)=>{base.setMatrixAt(i,m4.makeRotationY(r).setPosition(x,0,z));K.solid(x-X-1.5,x-X+1.5,z-Z-1.5,z-Z+1.5,0,4);
       list.push({A,x,y:0,z,r:1.7,h:5.2,hp:70,scale:.62,leak:true,kind:"jack",blow(){W.off[i]=1;W.tip[i]=.55+.3*Math.sin(i*2.1);}}); });
     // ---- the fire at the top of the stack
-    const fire=new THREE.Group();fire.position.set(X,P.stack,Z);fire.name="flare";fire.userData.dynamic=true;
-    for(const [w,h,col,o] of [[1.5,6.4,0xff6a1a,.62],[1.05,4.7,0xffa436,.7],[.6,3.0,0xffe39a,.85]]){const g=new THREE.ConeGeometry(w,h,10,5,true);g.translate(0,h/2-.3,0);const p=g.attributes.position;for(let i=0;i<p.count;i++){const t=Math.max(0,p.getY(i)/h);p.setX(i,p.getX(i)*(1-.15*t)+Math.sin(t*5)*.18*w);}const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:o,depthWrite:false,side:THREE.DoubleSide,fog:false}));m.frustumCulled=false;m.castShadow=false;fire.add(m);}
-    A.root.add(fire);
-    const W={A,X,Z,J,N,base,beam,crank,fire,off:new Uint8Array(N),tip:new Float32Array(N),t:0,near:null,light:C.bigFlame?C.bigFlame({x:X,y:P.stack+2,z:Z,r:190,c:0xff8a3c}):null};FIELDS.push(W);nod(W);
+    // (one fire from the ladder to the highway, the drawn flame every other fire out here is: it was three cones
+    //  that turned into a cloud of real fire at 260 m. No haze on it: you see a flare before you see its field.)
+    const fire=F.fireAt?F.fireAt(A,X,P.stack-.3,Z,7.4):null;
+    if(fire){fire.name="flare";fire.material=fire.material.clone();fire.material.fog=false;fire.rotation.order="XZY";}      // (turned about itself first, then leaned by the wind)
+    const W={A,X,Z,J,N,base,beam,crank,fire,off:new Uint8Array(N),tip:new Float32Array(N),t:0,light:C.bigFlame?C.bigFlame({x:X,y:P.stack+2,z:Z,r:190,c:0xff8a3c}):null};FIELDS.push(W);nod(W);
   };
   function nod(W){
     for(let i=0;i<W.N;i++){
@@ -88,10 +89,7 @@
       if(C.city?.arena!==W.A)continue;const d=Math.abs(p.x-W.X)+Math.abs(p.z-W.Z);if(d>2600)continue;
       W.t+=dt;const f=.86+.1*Math.sin(W.t*2.3)+.07*Math.sin(W.t*5.9+1)+.05*Math.sin(W.t*11.7);if(W.light)W.light.k=Math.min(1,f);
       const wind=C.windNow?C.windNow():null,lx=wind&&isFinite(wind.x)?wind.x*.05:.12,lz=wind&&isFinite(wind.z)?wind.z*.05:.05;
-      W.fire.children.forEach((m,k)=>{m.scale.set(1+.1*Math.sin(W.t*(7+k*3)),f*(1+.12*Math.sin(W.t*(9+k*4)+k)),1+.1*Math.cos(W.t*(6+k*3)));m.rotation.set(lz,W.t*(.7+k*.5),-lx);});
-      // close by, the real fire takes over from the far one
-      if(C.volfx&&C.volfx.fire&&d<260){if(!W.near||!W.near.alive){try{W.near=C.volfx.fire(W.X,PLAN.stack-.2,W.Z,{size:3.6,dur:60});}catch(e){W.near=null;}}}
-      const real=!!(W.near&&W.near.alive&&d<260);if(W.fire.visible===real)W.fire.visible=!real;
+      if(W.fire){W.fire.rotation.x=lz;W.fire.rotation.z=-lx;}
       if(d<620||(W.skip=(W.skip|0)+1)%5===0&&d<1400)nod(W);
     }
   });

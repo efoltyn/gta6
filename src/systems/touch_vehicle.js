@@ -752,6 +752,7 @@
     return { top: parseFloat(cs.paddingTop) || 0, right: parseFloat(cs.paddingRight) || 0,
       bottom: parseFloat(cs.paddingBottom) || 0, left: parseFloat(cs.paddingLeft) || 0 };
   }
+  CBZ.safeInsets = safeInsets;                     // (the notch and the home bar, for whoever draws on the canvas: city/phone.js)
   // The rest of the glass the deck must stay off: the stick first, then the
   // HUD that lives in the corners and the bar along the bottom (on touch the
   // hotbar stays up in a seat; it is the input).

@@ -1,0 +1,155 @@
+/* What stands at the kerbs and in the fields of Frontier, seen from down the road.
+
+   THE CARS. A phone builds the body of a parked car when one is sixty metres from it, ten of them at a time, and before that
+   there was nothing: a car fifty pixels long came out of the air. A body for every car out to the haze is no answer (forty of
+   them cost five milliseconds a step and sixty draws). So a parked car without a body is drawn in two hundred triangles: its
+   own roof line, belt line, widths and wheels, measured off the real one (far_car_shapes.js), in its own paint, where it
+   stands. All of them are ONE mesh, a place in it for each car, written once when it comes and once when it goes; where the
+   place is, two vectors say, so a car on the road whose body is not built yet is in it too. The frame a car's body is drawn,
+   its far form is not.
+
+   THE MOTELS. One is ninety meshes, and stands once one is within three hundred metres. From there to the haze it is its own
+   court in a thousand triangles (far_motel.js), one pool for all twenty-one; its sign is lit at night as the real one is.
+
+   THE ANIMALS. A deer appeared at ninety or a hundred and thirty metres. Past that ring it is drawn as itself standing still:
+   the body of its kind, everything in it one mesh, a pool for each kind (city/wildlife.js moves it as it always did).
+
+     CBZ.farForms.stats()      how many of each */
+(function(C){
+  "use strict";
+  const F=C&&C.frontier,THREE=window.THREE;if(!F||!THREE||!C.onAlways)return;
+  const SLOTS=96,PAINT={2:[.082,.128,.165],3:[.45,.47,.47],4:[.34,.04,.055],5:[.013,.014,.016],6:[.2,.205,.21],7:[.03,.033,.038]},g=C.game||{};
+  // ---- a car's far form: [x,y,z ×3, nx,ny,nz, kind] a triangle, in metres, its nose at +z
+  const FORMS=new Map();
+  function form(name){
+    const S=C.farCarShapes||{};let r=S[name];if(typeof r==="string")r=S[r];if(!r)return null;      // (a bike, a boat: none)
+    let f=FORMS.get(r);if(f)return f;f=[];
+    const [low,wh,st,face]=r,y0=low/100,P=[];for(let i=0;i<st.length;i+=5)P.push(st.slice(i,i+5).map(v=>v/100));
+    const quad=(a,b,c,d,k)=>{for(const t of [[a,b,c],[a,c,d]]){const u=[t[1][0]-t[0][0],t[1][1]-t[0][1],t[1][2]-t[0][2]],v=[t[2][0]-t[0][0],t[2][1]-t[0][1],t[2][2]-t[0][2]],n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],l=Math.hypot(...n);if(l<1e-6)continue;f.push(...t[0],...t[1],...t[2],n[0]/l,n[1]/l,n[2]/l,k);}};
+    for(let i=1;i<P.length;i++){
+      const [z,b,t,w,q]=P[i-1],[Z,B,T,W,Q]=P[i],up=+face[2*i-2],top=+face[2*i-1];
+      for(const s of [1,-1]){
+        const lo=[[s*w,y0,z],[s*W,y0,Z],[s*W,B,Z],[s*w,b,z]],hi=[[s*w,b,z],[s*W,B,Z],[s*Q,T,Z],[s*q,t,z]];if(s>0){lo.reverse();hi.reverse();}
+        quad(...lo,1);if(t-b>.02||T-B>.02||w-q>.02)quad(...hi,t-b>.05||T-B>.05?up:1);
+      }
+      quad([q,t,z],[-q,t,z],[-Q,T,Z],[Q,T,Z],top);
+    }
+    // nose and tail, and the lamps in them
+    for(const [p,s] of [[P[0],-1],[P[P.length-1],1]]){const [z,b,t,w,q]=p,a=[[-w,y0,z],[w,y0,z],[q,t,z],[-q,t,z]];if(s<0)a.reverse();quad(...a,1);
+      const L=Math.min(t-.06,.92),e=z+s*.012;for(const o of [1,-1]){const x0=o*w*.92,x1=o*w*.56,m=[[Math.min(x0,x1),L-.15,e],[Math.max(x0,x1),L-.15,e],[Math.max(x0,x1),L,e],[Math.min(x0,x1),L,e]];if(s<0)m.reverse();quad(...m,s>0?3:4);}}
+    // the dark sill, wheel to wheel
+    const mid=P[P.length>>1][3];{const a=wh[0]/100+wh[1]/100,b=wh[2]/100-wh[3]/100;for(const s of [1,-1]){const q=[[s*(mid+.008),y0,a],[s*(mid+.008),y0,b],[s*(mid+.008),y0+.11,b],[s*(mid+.008),y0+.11,a]];if(s>0)q.reverse();quad(...q,7);}}
+    // the wheels: an octagon a side, a rim in it
+    for(let i=0;i<4;i+=2)for(const s of [1,-1])for(const [k,R,x] of [[5,wh[i+1]/100,mid+.012],[6,wh[i+1]/190,mid+.024]]){const zc=wh[i]/100,yc=wh[i+1]/100,pt=a=>[s*x,yc+R*Math.sin(a),zc+R*Math.cos(a)];for(let j=1;j<7;j++){const A=pt(0),B=pt(j*.7854),D=pt((j+1)*.7854);f.push(...A,...(s>0?D:B),...(s>0?B:D),s,0,0,k);}}
+    f=Float32Array.from(f);FORMS.set(r,f);return f;
+  }
+  // ---- the one mesh
+  let M=null,TRI=0,used=0;const slot=new Map(),free=[],hex=new THREE.Color(),AT=[];
+  for(let i=0;i<SLOTS*2;i++)AT.push(new THREE.Vector4());
+  function mesh(root){
+    if(M&&M.parent===root)return M;
+    if(!TRI)for(const k in C.farCarShapes||{}){const f=form(k);if(f)TRI=Math.max(TRI,f.length/13);}
+    const n=SLOTS*TRI*3,G=new THREE.BufferGeometry(),S=new Uint8Array(n);for(let i=0;i<n;i++)S[i]=i/(TRI*3)|0;
+    G.setAttribute("position",new THREE.BufferAttribute(new Float32Array(n*3),3));G.setAttribute("normal",new THREE.BufferAttribute(new Int8Array(n*3),3,true));G.setAttribute("color",new THREE.BufferAttribute(new Uint8Array(n*3),3,true));
+    for(const k in G.attributes)G.attributes[k].setUsage(THREE.DynamicDrawUsage);G.setAttribute("aSlot",new THREE.BufferAttribute(S,1));
+    G.boundingSphere=new THREE.Sphere(new THREE.Vector3(),1e5);G.boundingBox=new THREE.Box3(new THREE.Vector3(-1e5,-1e3,-1e5),new THREE.Vector3(1e5,1e3,1e5));G.setDrawRange(0,0);
+    const m=new THREE.MeshLambertMaterial({vertexColors:true,name:"frontier-far-cars"});
+    m.onBeforeCompile=s=>{s.uniforms.uAt={value:AT};
+      s.vertexShader="attribute float aSlot;uniform vec4 uAt["+SLOTS*2+"];vec3 turnBy(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}\n"+s.vertexShader
+        .replace("#include <beginnormal_vertex>","#include <beginnormal_vertex>\nint slotI=int(aSlot+.5)*2;objectNormal=turnBy(uAt[slotI+1],objectNormal);")
+        .replace("#include <begin_vertex>","vec3 transformed=turnBy(uAt[slotI+1],position)+uAt[slotI].xyz;");};
+    m.customProgramCacheKey=()=>"frontier-far-cars";
+    M=new THREE.Mesh(G,m);M.name="cars down the road";M.frustumCulled=false;M.matrixAutoUpdate=false;M.userData.dynamic=true;M.visible=false;M.raycast=()=>{};root.add(M);
+    slot.clear();free.length=0;used=0;return M;
+  }
+  function wrote(i,all){const A=M.geometry.attributes,n=TRI*9;for(const k of all?["position","normal","color"]:["position"]){A[k].addUpdateRange(i*n,n);A[k].needsUpdate=true;}}
+  function put(c,i){
+    const f=form(c.model.name),A=M.geometry.attributes,p=A.position.array,n=A.normal.array,k=A.color.array,h=c.group.userData.paintHex;let o=i*TRI*9;const end=o+TRI*9;
+    hex.setHex(h!=null?h:c.color!=null?c.color:0x808890);const paint=[hex.r,hex.g,hex.b];
+    for(let t=0;t<f.length;t+=13){const q=PAINT[f[t+12]]||paint;for(let v=0;v<3;v++)for(let w=0;w<3;w++,o++){p[o]=f[t+v*3+w];n[o]=f[t+9+w]*127;k[o]=Math.min(255,q[w]*255);}}
+    p.fill(0,o,end);wrote(i,true);
+  }
+  function drop(c,s){const n=TRI*9;M.geometry.attributes.position.array.fill(0,s.i*n,(s.i+1)*n);wrote(s.i);free.push(s.i);slot.delete(c);}
+  let pass=0,shown=0;
+  function cars(root,V){
+    const L=C.cityCars;if(!L||!C.farCarShapes)return;mesh(root);pass++;shown=0;const far=V.far+14,far2=far*far;
+    for(let i=0;i<L.length;i++){
+      const c=L[i],G=c&&c.group;if(!G||c.dead||c.player||c._proxy||G.visible&&!c._deferred||!G.parent||!c.model)continue;
+      const p=G.position,dx=p.x-V.x,dz=p.z-V.z,d2=dx*dx+dz*dz;if(d2>far2||!c._deferred&&d2<2500||!form(c.model.name))continue;      // (one that has its body and is hidden close by, is hidden)
+      let s=slot.get(c);const h=G.userData.paintHex;
+      if(!s){const at=free.length?free.pop():used<SLOTS?used++:-1;if(at<0)continue;s={i:at,h,n:0};slot.set(c,s);put(c,at);}
+      else if(s.h!==h){s.h=h;put(c,s.i);}
+      AT[s.i*2].set(p.x,p.y,p.z,0);const q=G.quaternion;AT[s.i*2+1].set(q.x,q.y,q.z,q.w);s.n=pass;shown++;
+    }
+    for(const [c,s] of slot)if(s.n!==pass)drop(c,s);
+    M.geometry.setDrawRange(0,used*TRI*3);M.visible=shown>0;
+  }
+
+  // ---- the motels
+  let L=null,NT=null;
+  function motelMesh(root){
+    if(L&&L.parent===root)return L;
+    const D=C.farMotel;if(!D||!F.motels)return null;const P=[],N=[],K=[],Gw=[],a=hex.clone(),b=hex.clone();
+    for(const [c,glow,t] of D){a.setHex(c);b.setHex(glow);for(let i=0;i<t.length;i+=9){const q=t.slice(i,i+9).map(v=>v/100),u=[q[3]-q[0],q[4]-q[1],q[5]-q[2]],w=[q[6]-q[0],q[7]-q[1],q[8]-q[2]],n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]],l=Math.hypot(...n)||1;P.push(...q);for(let k=0;k<3;k++){N.push(n[0]/l*127,n[1]/l*127,n[2]/l*127);K.push(a.r*255,a.g*255,a.b*255);Gw.push(b.r*255,b.g*255,b.b*255);}}}
+    const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.BufferAttribute(new Float32Array(P),3));G.setAttribute("normal",new THREE.BufferAttribute(new Int8Array(N),3,true));G.setAttribute("color",new THREE.BufferAttribute(new Uint8Array(K),3,true));G.setAttribute("aGlow",new THREE.BufferAttribute(new Uint8Array(Gw),3,true));
+    const m=new THREE.MeshLambertMaterial({vertexColors:true,name:"frontier-far-motels"});NT={value:0};
+    m.onBeforeCompile=s=>{s.uniforms.uLit=NT;s.vertexShader="attribute vec3 aGlow;varying vec3 vGlow;\n"+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvGlow=aGlow;");s.fragmentShader="uniform float uLit;varying vec3 vGlow;\n"+s.fragmentShader.replace("#include <emissivemap_fragment>","#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vGlow*(.06+.7*uLit);");};m.customProgramCacheKey=()=>"frontier-far-motels";
+    L=new THREE.InstancedMesh(G,m,F.motels.length);L.name="motels down the road";L.frustumCulled=false;L.matrixAutoUpdate=false;L.userData.dynamic=true;L.count=0;L.visible=false;L.raycast=()=>{};root.add(L);return L;
+  }
+  const stands=(o,root)=>{for(;o;o=o.parent){if(!o.visible)return false;if(o===root)return true;}return false;};
+  let was="";
+  function motels(root,V){
+    if(!motelMesh(root))return;let n=0,now="";const far=V.far+34;
+    for(let i=0;i<F.motels.length;i++){const m=F.motels[i],o=m.lot;if(!o||o.demolished||Math.hypot(m.x-V.x,m.z-V.z)>far)continue;const M=o.building&&o.building.motelOf;if(M&&M.group&&stands(M.group,root))continue;
+      now+=i+",";const a=L.instanceMatrix.array,k=n++*16;a.fill(0,k,k+16);a[k]=m.nz;a[k+2]=-m.nx;a[k+5]=1;a[k+8]=m.nx;a[k+10]=m.nz;a[k+12]=m.x;a[k+13]=0;a[k+14]=m.z;a[k+15]=1;}
+    if(now!==was){was=now;L.instanceMatrix.needsUpdate=true;}L.count=n;L.visible=n>0;NT.value=Math.max(0,Math.min(1,C.litAmount||0));
+  }
+
+  // ---- the animals
+  const KIND=new Map(),v=new THREE.Vector3(),nm=new THREE.Matrix3(),POOL=24;
+  function still(body){
+    // everything it is made of, one geometry, its colours in the corners; what is thinner than nine centimetres is left out
+    const P=[],N=[],K=[];body.updateMatrixWorld(true);const inv=body.matrixWorld.clone().invert(),w=new THREE.Matrix4();
+    body.traverse(o=>{
+      if(!o.isMesh||!o.geometry||!o.geometry.attributes.position)return;const G=o.geometry,p=G.attributes.position,q=G.attributes.normal,ix=G.index,m=Array.isArray(o.material)?o.material[0]:o.material,vc=m&&m.vertexColors&&G.attributes.color;if(!m||m.visible===false||!q)return;
+      if(!G.boundingBox)G.computeBoundingBox();const b=G.boundingBox;w.multiplyMatrices(inv,o.matrixWorld);const sc=v.setFromMatrixScale(w),t=[(b.max.x-b.min.x)*sc.x,(b.max.y-b.min.y)*sc.y,(b.max.z-b.min.z)*sc.z].sort((a,c)=>a-c)[1];if(t<.09)return;
+      nm.getNormalMatrix(w);const n=ix?ix.count:p.count,c=m.color||{r:.5,g:.5,b:.5};
+      for(let i=0;i<n;i++){const j=ix?ix.getX(i):i;v.fromBufferAttribute(p,j);if(o.isSkinnedMesh)o.applyBoneTransform(j,v);v.applyMatrix4(w);P.push(v.x,v.y,v.z);v.fromBufferAttribute(q,j).applyMatrix3(nm).normalize();N.push(v.x*127,v.y*127,v.z*127);K.push(...[c.r*(vc?vc.getX(j):1),c.g*(vc?vc.getY(j):1),c.b*(vc?vc.getZ(j):1)].map(x=>Math.min(255,x*255)));}
+    });
+    // (three thousand triangles close by. Out here a pixel is fourteen centimetres: corners within nine of each other are one)
+    const cell=.09,at=new Map(),id=i=>{const x=Math.round(P[i]/cell),y=Math.round(P[i+1]/cell),z=Math.round(P[i+2]/cell),q=(x+512)*1048576+(y+512)*1024+z+512;let c=at.get(q);if(!c)at.set(q,c=[0,0,0,0]);return c;},of=[];
+    for(let i=0;i<P.length;i+=3){const c=id(i);c[0]+=P[i];c[1]+=P[i+1];c[2]+=P[i+2];c[3]++;of.push(c);}
+    let w3=0;const seen=new Set(),no=new Map();let next=0;for(const c of at.values())no.set(c,next++);
+    for(let t=0;t<of.length;t+=3){const a=of[t],b=of[t+1],d=of[t+2];if(a===b||b===d||a===d)continue;const k=[no.get(a),no.get(b),no.get(d)].sort((x,y)=>x-y).join();if(seen.has(k))continue;seen.add(k);
+      for(let j=0;j<3;j++){const c=of[t+j],o=w3*3,q=(t+j)*3;P[o]=c[0]/c[3];P[o+1]=c[1]/c[3];P[o+2]=c[2]/c[3];for(let e=0;e<3;e++){N[o+e]=N[q+e];K[o+e]=K[q+e];}w3++;}}
+    P.length=N.length=K.length=w3*3;
+    const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.BufferAttribute(new Float32Array(P),3));G.setAttribute("normal",new THREE.BufferAttribute(new Int8Array(N),3,true));G.setAttribute("color",new THREE.BufferAttribute(new Uint8Array(K),3,true));return G;
+  }
+  let HM=null;
+  function herd(root,V,dt){
+    const W=C.cityWildlife;if(!W||!W.length||!C.wildlifeStill)return;
+    for(const k of KIND.values())k.n=0;let made=false;const far=V.far+10,far2=far*far,e=C.camera.matrixWorld.elements,fx=-e[8],fz=-e[10];
+    for(let i=0;i<W.length;i++){
+      const a=W[i],G=a.group;if(!G||a.external||a.dead||a.ridden||a.tamed||G.visible!==false||a.species.aquatic)continue;
+      let k=KIND.get(a.species.id);
+      if(k===undefined||k&&k.im.parent!==root){
+        // (one kind a frame, all of them in a world's first frames: the first look of one is ten milliseconds' work)
+        if(made)continue;made=true;let body=null;try{body=C.wildlifeStill(a);}catch(x){}
+        if(!body){KIND.set(a.species.id,null);continue;}
+        const im=new THREE.InstancedMesh(still(body),HM||(HM=new THREE.MeshLambertMaterial({vertexColors:true,name:"frontier-far-herd"})),POOL);im.name="a herd down the road";im.frustumCulled=false;im.userData.dynamic=true;im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);im.count=0;im.raycast=()=>{};root.add(im);k={im,n:0};KIND.set(a.species.id,k);}
+      const p=G.position,dx=p.x-V.x,dz=p.z-V.z,d2=dx*dx+dz*dz;if(!k||k.n>=POOL||d2>far2||dx*fx+dz*fz<-20)continue;
+      // (thought about every fourth frame out there: between two thoughts it walks on evenly)
+      const f=a._farAt||(a._farAt={x:p.x,y:p.y,z:p.z,h:G.rotation.y}),r=Math.hypot(f.x-p.x,f.z-p.z)>6?1:Math.min(1,dt*7);let dh=G.rotation.y-f.h;dh=Math.atan2(Math.sin(dh),Math.cos(dh));f.x+=(p.x-f.x)*r;f.y+=(p.y-f.y)*r;f.z+=(p.z-f.z)*r;f.h+=dh*r;
+      const s=G.scale.x,c=Math.cos(f.h)*s,u=Math.sin(f.h)*s,m=k.im.instanceMatrix.array,o=k.n++*16;m[o]=c;m[o+1]=0;m[o+2]=-u;m[o+3]=0;m[o+4]=0;m[o+5]=s;m[o+6]=0;m[o+7]=0;m[o+8]=u;m[o+9]=0;m[o+10]=c;m[o+11]=0;m[o+12]=f.x;m[o+13]=f.y;m[o+14]=f.z;m[o+15]=1;
+    }
+    for(const k of KIND.values())if(k){const im=k.im;if(im.count||k.n)im.instanceMatrix.needsUpdate=true;im.count=k.n;im.visible=k.n>0;}
+  }
+  // after every pool has said what it draws itself this frame (city/carinstances.js, 999.5)
+  // (from the air everything is under six pixels before it is a car: nothing far is drawn)
+  C.onAlways(999.55,dt=>{
+    const A=C.city&&C.city.arena,V=C.sight&&C.sight();if(!A||!A.root||!V||g.mode!=="city")return;
+    if(V.airborne){if(M)M.visible=false;if(L)L.visible=false;for(const k of KIND.values())if(k)k.im.visible=false;return;}
+    motels(A.root,V);cars(A.root,V);herd(A.root,V,Math.min(.1,dt||.016));
+  });
+  C.farForms={stats:()=>({motels:L&&L.visible?L.count:0,cars:shown,places:used,tris:used*TRI,herds:[...KIND].map(([k,q])=>k+" "+(q?q.n+" of "+q.im.geometry.attributes.position.count/3+" tris":"-"))}),form,cars,motels,still};
+})(window.CBZ);

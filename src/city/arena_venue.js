@@ -836,8 +836,10 @@ CBZ.arenaVenue = {
         if (r > 0) {
           walkRing(df + 0.07, cut ? 1.8 : 6.0, function (s) {
             if (cut && isStraight(s.side) && vomGap(s)) return;
-            put("riser", { x: s.x, y: dy - RISE / 2, z: s.z, sx: s.len + 0.05, sy: RISE, sz: 0.14, ry: s.yaw });
-            if (first) put("rail", { x: s.x, y: dy - 0.03, z: s.z, sx: s.len + 0.05, sy: 0.06, sz: 0.19, ry: s.yaw });
+            // (it carries the slab, it does not stand in it: with the same front and the
+            // same top the two greys of every row fought from one end of the bowl to the other)
+            put("riser", { x: s.x, y: dy - 0.09 - RISE / 2, z: s.z, sx: s.len + 0.05, sy: RISE - 0.18, sz: 0.14, ry: s.yaw });
+            if (first) put("rail", { x: s.x, y: dy - 0.018, z: s.z, sx: s.len + 0.05, sy: 0.06, sz: 0.19, ry: s.yaw });      // (12 mm over the tread)
           });
         }
         // --- seats: a real PAN at the declared cushion height plus a BACK.

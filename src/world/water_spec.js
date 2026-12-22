@@ -4146,6 +4146,8 @@
       "}",
     ].join("\n");
     poolMat = new THREE.ShaderMaterial({
+      // (ahead of the paving it lies on, which has two steps of its own: from the far end of the Mall the pool went under)
+      polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -7,
       name: "CBZ Pool Water", uniforms: U, vertexShader: vs, fragmentShader: fs, fog: true,
       defines: { CBZ_OWN_FLOOR: 1 },     // cbzWaterShade: the floor is composited here
     });

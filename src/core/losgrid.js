@@ -366,6 +366,60 @@
     return nHits;
   }
 
+  /* A BIG SHAPE IS ASKED WHERE THE RAY GOES. An odd one (a front with its windows cut
+     out, all the storeys of a tower in one mesh) went to three's own test, triangle by
+     triangle: two rays for the boom and five for the room it is in were 7 ms of every
+     frame in the Executive's office on a Mac, four times that on a phone, for as long as
+     he stood in it (profile, 2026-12-22). Its triangles lie in the order they were built,
+     so each two dozen that follow one another are close together: their box is kept
+     (24 bytes for 24 triangles), and three is asked about those whose box the ray
+     crosses, by the draw range it already heeds. The same test, the same hits. What is
+     packed away (core/heldpack.js) is not even opened when no box is crossed. */
+  const PACK3 = 24 * 3, BIG = 96;
+  const _pv = new THREE.Vector3(), _rng = [];
+  function packsOf(g, may) {
+    const ix = g.index, p = g.attributes.position; if (!p) return null;
+    const nC = ix ? ix.count : p.count; if (nC < BIG * 3) return null;
+    // (whoever changes corners or triangles where they lie says so to the card, by the version)
+    let C = g._losPacks; const iv = ix ? ix.version : 0, pv = p.isInterleavedBufferAttribute ? p.data.version : p.version;
+    if (C && C.ix === ix && C.p === p && C.n === nC && C.iv === iv && C.pv === pv) return C;
+    if (!may) return null;                                             // (its corners are not to be had now)
+    const m = Math.ceil(nC / PACK3), B = new Float32Array(m * 6);
+    for (let k = 0; k < m; k++) {
+      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+      for (let i = k * PACK3, e = Math.min(nC, i + PACK3); i < e; i++) {
+        _pv.fromBufferAttribute(p, ix ? ix.getX(i) : i);
+        if (_pv.x < x0) x0 = _pv.x; if (_pv.x > x1) x1 = _pv.x; if (_pv.y < y0) y0 = _pv.y; if (_pv.y > y1) y1 = _pv.y; if (_pv.z < z0) z0 = _pv.z; if (_pv.z > z1) z1 = _pv.z;
+      }
+      const o = k * 6, pad = (a, b) => 1e-3 + 1e-6 * Math.max(Math.abs(a), Math.abs(b));      // (never less than it is: thin sheets, single precision)
+      const px = pad(x0, x1), py = pad(y0, y1), pz = pad(z0, z1);
+      B[o] = x0 - px; B[o + 1] = y0 - py; B[o + 2] = z0 - pz; B[o + 3] = x1 + px; B[o + 4] = y1 + py; B[o + 5] = z1 + pz;
+    }
+    C = { ix: ix, p: p, n: nC, iv: iv, pv: pv, B: B, m: m };
+    Object.defineProperty(g, "_losPacks", { value: C, configurable: true, writable: true, enumerable: false });
+    return C;
+  }
+  function plainMesh(m) {
+    const g = m.geometry, r = g.drawRange;
+    return m.isMesh && !m.isInstancedMesh && !m.isSkinnedMesh && m.raycast === THREE.Mesh.prototype.raycast && !(g.morphAttributes && g.morphAttributes.position) && r.start === 0 && r.count === Infinity;
+  }
+  // the runs of triangles whose boxes the segment crosses, into _rng: [start, count, ...]
+  function crossed(C, m, ox, oy, oz, dx, dy, dz, near, far) {
+    _rng.length = 0;
+    _inv.copy(m.matrixWorld).invert();
+    _lo.set(ox, oy, oz).applyMatrix4(_inv); _ld.set(ox + dx, oy + dy, oz + dz).applyMatrix4(_inv).sub(_lo);      // (t stays the world's)
+    const B = C.B, qx = _lo.x, qy = _lo.y, qz = _lo.z, ix = 1 / _ld.x, iy = 1 / _ld.y, iz = 1 / _ld.z;               // (1 / 0 is infinite: the slabs still answer)
+    for (let k = 0, o = 0; k < C.m; k++, o += 6) {
+      let a = (B[o] - qx) * ix, b = (B[o + 3] - qx) * ix, t0 = a < b ? a : b, t1 = a < b ? b : a;
+      a = (B[o + 1] - qy) * iy; b = (B[o + 4] - qy) * iy; if (a > b) { const q = a; a = b; b = q; } if (a > t0) t0 = a; if (b < t1) t1 = b;
+      a = (B[o + 2] - qz) * iz; b = (B[o + 5] - qz) * iz; if (a > b) { const q = a; a = b; b = q; } if (a > t0) t0 = a; if (b < t1) t1 = b;
+      if (t0 > t1 || t1 < near || t0 > far) continue;
+      const s = k * PACK3, L = _rng.length;
+      if (L && _rng[L - 2] + _rng[L - 1] === s) _rng[L - 1] += PACK3; else _rng.push(s, PACK3);
+    }
+    return _rng.length;
+  }
+
   // pooled hits (reused per call — see header)
   const hitPool = [];
   function getHit(k) {
@@ -376,7 +430,7 @@
     }
     return h;
   }
-  const outHits = [];
+  const outHits = [], bigHits = [];
   function byDist(a, b) { return a.distance - b.distance; }
 
   // slab test: returns entry distance in [near, far] or -1 (front faces only)
@@ -576,8 +630,18 @@
       for (let i = 0; i < exact.length; i++) {
         const seen = exactRefresh(i);
         if (seen && !exHitsBox(i, ox, oy, oz, dx, dy, dz, near, far)) continue;   // (unmeasurable → never reject)
+        const big = exact[i], bg = big.geometry, fast = bg && bg.attributes && plainMesh(big);
+        let C = fast ? packsOf(bg, false) : null;
+        if (C && !crossed(C, big, ox, oy, oz, dx, dy, dz, near, far)) continue;
         if (vertsGone(exact[i].geometry) && !vertsBack(exact[i])) { if (seen) nHits = goneHit(i, ox, oy, oz, dx, dy, dz, near, far, nHits); continue; }
-        exList.push(exact[i]);
+        if (fast && !C) { C = packsOf(bg, true); if (C && !crossed(C, big, ox, oy, oz, dx, dy, dz, near, far)) continue; }
+        if (!C) { exList.push(big); continue; }
+        if (!big.layers.test(_ray.layers)) continue;
+        _ray.ray.origin.copy(o); _ray.ray.direction.copy(d); _ray.near = near; _ray.far = far;
+        const r = bg.drawRange, h0 = bigHits.length = 0;
+        try { for (let k = 0; k < _rng.length; k += 2) { r.start = _rng[k]; r.count = _rng[k + 1]; big.raycast(_ray, bigHits); } }
+        finally { r.start = 0; r.count = Infinity; }
+        for (let k = h0; k < bigHits.length; k++) outHits[nHits++] = bigHits[k];
       }
       if (exList.length) {
         _ray.ray.origin.copy(o); _ray.ray.direction.copy(d);

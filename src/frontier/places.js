@@ -94,6 +94,7 @@
       const n=A.shopLots.length,lay=F.layoutOf?.(i);
       if(lay){
         lay.ground=!!F.townGround;
+        if(F.streetPlan){const st=lay.def.surface?lay.def.surface.street:"dirt";for(const l of lay.lanes)F.streetPlan([l],l.main?st:l.surf||st);}
         if(lay.def.tall)cfg.skyline={townMax:lay.def.tall};if(lay.def.wealth!=null)cfg.wealth=lay.def.wealth;
         Object.assign(cfg,{layout:lay,palette:lay.def.palette,biome:lay.def.biome,plan:"grid",fringe:false,wants:null});
         town.layout=lay;
@@ -148,7 +149,8 @@
     for(const c of F.crewLots||(F.crewLots=F.crewSites())){
       const w=14,d=13,side=c.nz<0?0:c.nz>0?1:c.nx<0?2:3,dp=c.nz?d:w;
       const door={x:c.x+c.nx*(dp/2-1.6),z:c.z+c.nz*(dp/2-1.6),nx:-c.nx,nz:-c.nz};
-      const bd={name:"Gang Hideout",sign:0x555555,side,door,abandoned:true,gang:null,storeys:1,owner:{type:"gang",id:null,name:null,buyable:false},
+      const bd={name:"Gang Hideout",sign:0x555555,w,d,farWall:walls[c.town%4],side,door,      /* (w, d, farWall: its far copy was a grey box of the whole lot) */
+        abandoned:true,gang:null,storeys:1,owner:{type:"gang",id:null,name:null,buyable:false},
         stash:{x:c.x-c.nx*3,z:c.z-c.nz*3,looted:false,cash:450,drugs:2,weapon:null,mesh:null}};
       const lot=c.lot={cx:c.x,cz:c.z,w:20,d:20,kind:"abandoned",district:"frontier"+c.town,town:name(c.town),grid:false,building:bd};
       A.lots.push(lot);A.abandonedLots.push(lot);F.towns[c.town].crewLot=lot;F.crewYard?.(A,c,lot);

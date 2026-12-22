@@ -203,7 +203,7 @@
     scroll: { news: 0, calls: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
     maxScroll: { news: 0, calls: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
     zTab: "all", zSort: "asc", zSel: null, cTab: "cars", cSort: "asc", cSel: null,
-    camTab: "owned", camId: null,
+    camTab: "owned", camId: null, pan: 0, shows: null,
     hits: [], dirty: true, paintT: 0, toast: null, toastOk: false, toastUntil: 0, fpFrame: -9, frame: 0, buzzUntil: 0, ringT: 0, opens: 0, taps: 0 };
 
   function playing() { return g.mode === "city" && g.state === "playing"; }
@@ -1701,6 +1701,7 @@
     const Ap = A();
     const conv = Ap ? Ap.conv() : null;
     const ring = Ap ? Ap.ringing() : null;
+    const on = conv ? "call" : ring ? "ring" : ST.app; if (ST.shows !== on) { ST.shows = on; ST.pan = conv || ring ? 1 : 0; }      // (a new page from its top, a call from its answers)
     if (conv) { syncCamFeed(null); drawCall(conv); }
     else if (ring) { syncCamFeed(null); drawIncoming(ring); }
     else if (ST.app === "news") { syncCamFeed(null); drawNews(); }
@@ -1732,6 +1733,8 @@
     const r = hb.getBoundingClientRect(), cr = canvasRect();
     if (r.height > 0 && cr.height > 0) barTop = Math.max(0.5, Math.min(1, (r.top - cr.top) / cr.height));
   }
+  let _ins = null, _insT = 0;                      // (the notch moves when the phone is turned, and not in every frame)
+  function insets() { const t = Date.now(); if (t - _insT > 900) { _insT = t; try { _ins = CBZ.touchMode && CBZ.safeInsets ? CBZ.safeInsets() : null; } catch (e) { _ins = null; } } return _ins; }
   function layout() {
     const cam = CBZ.camera;
     const fov = (cam && cam.fov) || 62, aspect = (cam && cam.aspect) || 1.6;
@@ -1739,15 +1742,29 @@
     const halfH = d * Math.tan(fov * Math.PI / 360), halfW = halfH * aspect;
     // vertical window, as fractions of the view from the top: a margin under
     // the top edge, and the bottom a little clear of the hotbar
-    const topMin = 0.04, botMax = Math.min(0.97, barTop - 0.015);
-    let hf = Math.min(0.80, botMax - topMin);
+    // (its head under the notch, and on a phone held upright as high as there is room: 0.80 of it left the tabs 20 px)
+    const up = aspect < 0.75, sf = insets(), ih = (typeof innerHeight === "number" && innerHeight) || 720;
+    const topMin = Math.max(0.04, sf && sf.top ? (sf.top + 6) / ih : 0), botMax = Math.min(0.97, barTop - 0.015);
+    let hf = Math.min(up ? 0.90 : 0.80, botMax - topMin);
+    /* A PHONE HELD ON ITS SIDE has 330 px of height, and a whole handset in it was 125 px wide: letters of six pixels. Nobody
+       reads that. It is held closer there, as one holds a letter: its glass 232 px wide and more than a screen high, and a
+       finger pushes it up and down (move). A call opens on its answers. */
+    const flat = !!CBZ.touchMode && aspect > 1.15 && ih < 480;
+    if (flat) hf = Math.max(hf, 232 * BODY.h / GLASS.w / ih);
     let H = 2 * halfH * hf;
     const Wd = H * BODY.w / BODY.h;
     if (Wd > 2 * halfW * 0.86) { H = 2 * halfW * 0.86 * BODY.h / BODY.w; hf = H / (2 * halfH); }
     const w = H * BODY.w / BODY.h;
     const x = aspect > 1.15 ? Math.min(halfW * 0.42, halfW - w * 0.62) : 0;
-    const cf = Math.min(0.515, botMax - hf / 2);          // centre, fraction from the top
-    return { x: x, y: halfH * (1 - 2 * cf), z: -d, s: H / BODY.h, w: w, h: H, halfW: halfW, halfH: halfH };
+    const cf = flat ? (topMin + hf / 2) * (1 - ST.pan) + (0.985 - hf / 2) * ST.pan : Math.max(topMin + hf / 2, Math.min(0.515, botMax - hf / 2));          // centre, fraction from the top
+    return { x: x, y: halfH * (1 - 2 * cf), z: -d, s: H / BODY.h, w: w, h: H, halfW: halfW, halfH: halfH, over: flat ? Math.max(1, (hf - 0.985 + topMin) * ih) : 0, px: flat ? 232 / CW : 0 };
+  }
+  // the finger's way on a handset higher than the screen: up, the handset goes first and then what is on it; down, the other way round
+  function push(dy) {
+    const L = layout(); if (!(L.over > 0)) return false; let up = -dy; const a = ST.app, has = a in ST.scroll;
+    if (up > 0) { const k = Math.min(up, (1 - ST.pan) * L.over); ST.pan += k / L.over; up -= k; if (up > 0) scrollBy(up / L.px); }
+    else if (up < 0) { const s0 = has ? ST.scroll[a] * L.px : 0, k = Math.min(-up, s0); if (k > 0) scrollBy(-k / L.px); ST.pan = Math.max(0, ST.pan - (-up - k) / L.over); }
+    return true;
   }
   /* WHERE THE HANDSET IS ON SCREEN, in client pixels (the whole body, not just
      the glass). speech.js puts the voice on the line beside it, and the frame
@@ -1773,7 +1790,8 @@
      untouchable (body.city-phone-up + .phone-covered), and given back the
      moment it is put away. Taps then reach the glass first (this file's
      capture listeners), and only off the glass the world. */
-  const HUD_SEL = "#tbtns > *, #tveh > *, #tstick, #interact, #verbWheel, #hotbar, .tpill, #cRadar, #minimap";
+  // (and the lines of words: who shot whom, what you picked up, the way arrow, the cargo bar were drawn across the call)
+  const HUD_SEL = "#tbtns > *, #tveh > *, #tstick, #interact, #verbWheel, #hotbar, .tpill, #cRadar, #minimap, #hudPauseBtn, #cTopRight, #cObj, #cityKillFeed, #pickupFeed, #waypointGuide, #cityGigBar, #cityLauncherHud, #citySwimPrompt, #snowboard-hud, #cCluster, #liftPanel, .dz-btn, .hm-verb";
   let covered = [], coverT = 0, styled = false;
   function coverStyle() {
     if (styled || !document.head || !document.createElement) return;
@@ -1878,12 +1896,23 @@
     const bd = ray.intersectObject(VIEW.userData.body, false);
     return bd.length ? { body: true } : null;
   }
-  function tapAt(px, py) {
+  /* A FINGER ON A GLASS THIS SMALL. The handset stands 290 px wide on a phone, so a pixel of its glass is half a real one: a
+     tab was 20 px high, Buy and Sell 25, and one that landed beside it did nothing. `near` (in the glass's own pixels, worked
+     out where the finger came down): the nearest button within that means it. */
+  const FINGER = 13;                               // CSS pixels
+  function tapAt(px, py, near) {
     ST.taps++;
+    let q = null, qd = near > 0 ? near : -1;
     for (let i = ST.hits.length - 1; i >= 0; i--) {
       const h = ST.hits[i];
       if (h.clip && (py < (h.clipTop || HEAD_Y) || py > BAR_Y)) continue;
-      if (px >= h.x && px <= h.x + h.w && py >= h.y && py <= h.y + h.h) {
+      const d = Math.hypot(Math.max(h.x - px, 0, px - h.x - h.w), Math.max(h.y - py, 0, py - h.y - h.h));
+      if (d === 0) { q = h; break; }
+      if (d < qd) { qd = d; q = h; }
+    }
+    if (q) {
+      const h = q;
+      {
         try { h.fn(); } catch (e) {}
         if (CBZ.sfx) { try { CBZ.sfx("switch", { volume: 0.12, pitch: 2 }); } catch (e) {} }
         if (ST.open) paint();
@@ -1909,6 +1938,8 @@
     const D = ST.drag;
     if (!D || D.id !== id) return false;
     D.moved = Math.max(D.moved, Math.hypot(cx - D.x, cy - D.y));
+    const dy = cy - (D.cy == null ? D.y : D.cy); D.cy = cy;
+    if (push(dy)) return true;
     const p = pick(cx, cy);
     if (p && p.py != null && D.last != null) { scrollBy(D.last - p.py); D.last = p.py; }
     return true;
@@ -1919,7 +1950,7 @@
     ST.drag = null;
     if (D.moved < 12 && D.py != null) {
       const p = pick(cx, cy);
-      if (p && p.px != null) tapAt(p.px, p.py);
+      if (p && p.px != null) { const r = CBZ.touchMode ? RECT || screenRect() : null; tapAt(p.px, p.py, r && r.right > r.left ? FINGER * CW / ((r.right - r.left) * GLASS.w / BODY.w) : 0); }
     }
     return true;
   }

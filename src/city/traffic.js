@@ -533,7 +533,7 @@
     for (const c of CBZ.cityCars) {
       if (!c.ai || c.dead || c.player || !(c.road || c._routeDrive) || !here(c)) continue;
       if (!c._deferred) { bodies++; continue; }
-      const dx = c.pos.x - P.x, dz = c.pos.z - P.z, d = dx * dx + dz * dz; if (d < pd && takeable(c)) { pd = d; pick = c; }
+      const dx = c.pos.x - P.x, dz = c.pos.z - P.z, d = dx * dx + dz * dz; if (d < pd && takeable(c) && (!CBZ.farForms || hiddenCar(c, ring))) { pd = d; pick = c; }          // (with a far form it IS seen)
     }
     if (bodies < cap || !pick) return false;
     const spot = CBZ.roadPick({ near: P, minDist: ring.bubble + 40, maxDist: 6000, tries: 14 });
