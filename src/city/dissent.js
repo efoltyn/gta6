@@ -192,7 +192,7 @@
     // THE TROOPS MOVE: one day's warning
     if (st < 2) s.leader = null;                 // a new movement brings its own face
     if (s.coupDay == null && n.army >= UP.coup && st >= 3) {
-      s.coupDay = d + 1;
+      s.coupDay = d + 1; if (CBZ.presJunta && CBZ.presJunta.prepare) CBZ.presJunta.prepare();
       s.stage = 4;
       say(4, "coup-armed", "Troops seen moving near " + capitalName(rec), { sub: "The President has not been seen", breaking: true });
     } else if (s.coupDay != null && n.army < COUP_CANCEL) {

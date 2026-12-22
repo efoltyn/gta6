@@ -29,10 +29,13 @@
   const finder = () => soldiers().filter((q) => !(q.ko > 0) && Math.abs(q.pos.y - P.pos.y) < 1 && d2(q.pos, P.pos) < 7 && !(C.wallBetween && C.wallBetween(q.pos.x, q.pos.z, P.pos.x, P.pos.z, P.pos.y + 1.4))).sort((a, b) => d2(a.pos, P.pos) - d2(b.pos, P.pos))[0];
   const over = async (p) => { const l = d2(p.pos, P.pos) || 1, ux = (p.pos.x - P.pos.x) / l, uz = (p.pos.z - P.pos.z) / l, y = P.pos.y + 1.7; for (const s of [0.7, -0.7, 0.3, -0.3]) { const x = P.pos.x - ux * 1.2 + uz * s, z = P.pos.z - uz * 1.2 - ux * s; if (!C.camClearDist || C.camClearDist(P.pos.x, y, P.pos.z, x, y, z, 0.2) >= Math.hypot(x - P.pos.x, z - P.pos.z) - 0.02) { await lens(x, y, z, p.pos.x, p.pos.y + 1.35, p.pos.z); return; } } };
   try {
+    // (nothing has begun: no scene of what comes after it)
+    if (K.dead && !/^(road|turned|fight)$/.test(scene)) throw new Error("the scene before it failed: " + K.dead);
     if (/^(road|turned|fight)$/.test(scene)) {
       C.cityHour(11); await step(6); const ss = C.politics && C.politics.instLoyalty ? C.politics.instLoyalty("ss") : null; if (scene === "turned" && C.politics.instNudge) C.politics.instNudge("ss", 25 - ss); if (scene !== "turned" && C.politics.instNudge && ss < 80) C.politics.instNudge("ss", 80 - ss); out.loyalty = C.politics.instLoyalty && Math.round(C.politics.instLoyalty("ss"));
-      out.can = JN.can(); if (!JN.start({ general: { name: "General Mensah" }, done: (kind, how) => (K.end = [kind, how]) })) throw new Error("they do not come: he is not at home, or a storm is on");
-      out.lorries = J.cars.length; out.way = Math.round(J.W.len);
+      const M = C.milModels; if (M && M.load && !M.has("truck")) { try { await Promise.race([M.load(["truck"]), new Promise((r) => setTimeout(r, 6000))]); } catch (e) {} } out.lorryModel = !!(M && M.has && M.has("truck"));
+      K.dead = null; out.can = JN.can(); if (!JN.start({ general: { name: "General Mensah" }, done: (kind, how) => (K.end = [kind, how]) })) throw new Error("they do not come: he is not at home, or a storm is on");
+      await until(3, () => J.phase !== "call"); out.lorries = J.cars.filter((q) => !q.walk).length; out.way = Math.round(J.W.len);
       if (scene === "road") { if (!(await until(40, () => J.s > J.W.gate - 60))) out.NOT_REACHED = "not at the gate road"; const c = first(); if (c) await lens(G.x + 7, 2.1, G.z + n * 6, c.pos.x, 1.6, c.pos.z); }
       else if (scene === "turned") { if (!(await until(70, () => finder() || H.hold || K.end))) out.NOT_REACHED = "nobody came"; const p = finder(); if (p) { out.who = [p.job, p._turned ? "one of his own" : "a soldier"]; await over(p); } }
       else if (!(await until(300, () => K.end))) out.NOT_REACHED = "not over yet";
@@ -43,7 +46,7 @@
     else if (scene === "step") { if (!(await until(110, () => H.phase === "out" || K.end))) out.NOT_REACHED = "not on the step"; await step(30); out.lens = ST._shot && ST._shot(); }
     else if (scene === "after") { await until(30, () => K.end); await step(240); }
     else throw new Error("no such scene");
-  } catch (e) { out.NOT_REACHED = String(e && e.message || e); out.stack = String(e && e.stack || "").split("\n").slice(0, 4); }
+  } catch (e) { if (scene === "road") K.dead = String(e && e.message || e); out.NOT_REACHED = String(e && e.message || e); out.stack = String(e && e.stack || "").split("\n").slice(0, 4); }
   const cur = C.presidency.current(), hs = ST.house(); Object.assign(out, { moment: !out.NOT_REACHED, t: Math.round(K.t), junta: JN.state(), end: K.end || null, alive: !P.dead, hp: Math.round(P.hp), president: cur && cur.name, he: cur && cur.kind, held: !!H.hold, bands: hs && hs.bands, storm: hs && hs.log, his: H.guards, hits: K.hits, said: K.said.slice(-6), news: K.news.slice(-6), wall: +wall().toFixed(1) });
   return JSON.stringify(out);
 })()

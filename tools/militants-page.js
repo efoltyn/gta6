@@ -72,12 +72,14 @@
   } else if (b && (scene === "foot" || scene === "footrun")) {
     // a man in the open sand and a pickup that comes at him from 150 m: how long he had. What hits him is added up, not
     // taken from him (dead, the picture would be the death card); a hundred is what a man has without a vest
-    out.block = await atBlock(-far); const T = k.trucks.find((q) => q.car && q.mount && q.mount.gunner), t = T && T.car; if (t) {
+    // (at the roadblock nobody stands at the gun: he climbs up when they have something against you)
+    out.block = await atBlock(-far); R.hostile(k, C.city.playerActor || P, "gun"); await until(() => { heal(); return k.trucks.some((q) => q.car && q.mount && q.mount.turret && q.mount.gunner && q.car.npcDriver && !q.car.npcDriver.dead); }, 14); heal();
+    const T = k.trucks.find((q) => q.car && q.mount && q.mount.gunner && q.car.npcDriver) || k.trucks.find((q) => q.car && q.mount && q.mount.gunner), t = T && T.car; out.manned = !!t; out.why = t ? null : k.trucks.map((q) => [!!q.car, !!q.mount, q.mount && !!q.mount.turret, q.crew.map((p) => p._role + (p._npcAttached ? "+" : "-")).join()]); if (t) {
       const [tx, tz] = at(40, 80), [mx, mz] = at(40, 230), h = Math.atan2(mx - tx, mz - tz), run = scene === "footrun", hurt = C.cityHurtPlayer, log = []; let sum = 0, now = 0, had = null, first = null, shot = null;
       go(mx, mz); await until(null, 0.4); go(mx, mz); face(tx, tz, 0.04); t.pos.set(tx, H(tx, tz), tz); t.heading = h; t.v = 10; t.vx = Math.sin(h) * 10; t.vz = Math.cos(h) * 10; if (t.group) t.group.rotation.y = h;
       k.trucks.forEach((q, i) => { if (q !== T && q.car) { const [x, z] = at(40 - 14 * (i + 1), 60); q.car.pos.set(x, H(x, z), z); } });
       C.cityHurtPlayer = (d, x, z, why) => { if (first == null) first = now; sum += d; if (log.length < 12) log.push([+now.toFixed(1), Math.round(d), String(why || "").slice(0, 40)]); if (sum >= 100 && had == null) had = now; };
-      const s0 = T.mount.shots; R.hostile(k, C.city.playerActor || P, "gun"); window.__kd = () => { P.dead = false; if (run) { P.pos.x += Math.sin(h + Math.PI / 2) * 6 / 30; P.pos.z += Math.cos(h + Math.PI / 2) * 6 / 30; P.pos.y = H(P.pos.x, P.pos.z); } }; out.way = [];
+      const s0 = T.mount.shots; k.seenT = 1e9; T.parked = false; t.ai = true; T.mount.track = 0; window.__kd = () => { P.dead = false; if (run) { P.pos.x += Math.sin(h + Math.PI / 2) * 6 / 30; P.pos.z += Math.cos(h + Math.PI / 2) * 6 / 30; P.pos.y = H(P.pos.x, P.pos.z); } }; out.way = [];
       try { await until((q) => { now = q; if (shot == null && T.mount.shots > s0) shot = q; if (Math.floor(q) > out.way.length - 1) out.way.push(Math.round(near(t.pos, P.pos))); return had != null; }, 30, 1 / 30); } finally { C.cityHurtPlayer = hurt; window.__kd = null; }
       face(t.pos.x, t.pos.z, 0.04); C.stepSim(1 / 60); face(t.pos.x, t.pos.z, 0.04); out.firstShot = shot && +shot.toFixed(1); out.firstHit = first && +first.toFixed(1); out.had = had == null ? "30+" : +had.toFixed(1); out.gap = Math.round(near(t.pos, P.pos)); out.rounds = T.mount.shots - s0; out.hits = log; out.moment = had != null; }
   } else if (scene === "stray") {
