@@ -1861,6 +1861,10 @@
         ped._goalCD = 4; continue;
       }
       if (busy(ped)) { ped._goalCD = 2 + rng() * 3; continue; }
+      // WHO LIES IN A BED AT NIGHT IS ASLEEP. The leak guard in assign() takes the place of
+      // anybody who holds one and does not SIT, and a sleeper does not sit: every sleeper in the
+      // city was given an errand within seconds and got up. By day the plan gets him up as before.
+      if (ped._bedfast || (ped._propLie && nightAmt() > 0.5)) { ped._goalCD = 4; continue; }
 
       // EVICTION SWEEP (low cadence): a tenant who's fallen badly behind on rent
       // and is flat broke loses the unit — they flip to the vagrant life right

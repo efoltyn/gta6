@@ -1717,6 +1717,12 @@
       return;
     }
     let r = H.held(); const inHands = !!r;
+    // WHOEVER ASKS YOU SOMETHING, OR LIES BEFORE YOU, has his own answers there and nothing else: a man with a
+    // picture of his sister (city/missed.js) stood before a bar that said Strip, and a woman in a hospital bed
+    // before Tackle, Shove, Punch, Grab. CBZ.dockWords: functions, each { name, set: [{ id, label, fn }] } or null.
+    if (!inHands && CBZ.dockWords && !(CBZ.cityHasGun && CBZ.cityHasGun())) for (let i = 0; i < CBZ.dockWords.length; i++) {
+      const W = CBZ.dockWords[i](); if (!W) continue; if (W.set.length) { H.dock.show(W.set.slice(0, 5), { name: W.name || "" }); handDock = true; } else handsDockOff(); return;
+    }
     // WHAT SOMEBODY ASKS OR OFFERS COMES BEFORE THE FISTS (a woman at the roadside asks
     // "Can you drive?" and the bar said Tackle, Shove, Punch, Grab): the verbs that hang on
     // this very person stand by the thumb, two at most, as Hands up and Resign do, and take the

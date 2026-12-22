@@ -143,12 +143,15 @@
     else if (what === "never") { tell = true; talk(p, "No? Then it doesn't matter who I tell."); } else return false;
     save(); s.ph = "end"; s.t = 0; s.tell = tell; return true;
   }
+  const asks = function () { return !!S && S.ph === "ask" && !!S.price; }, ROWS = [
+    { id: "window-pay", slot: "e", prio: 60, label: "Pay $" + PRICE, what: "pay", ok: function () { return asks() && (g.cash | 0) >= PRICE; } },
+    { id: "window-nothing", slot: "k", prio: 59, label: "You saw nothing", what: "nothing", ok: asks },
+    { id: "window-never", slot: "j", prio: 58, label: "That wasn't me", what: "never", ok: asks }];
   function rows(p) {
-    const I = CBZ.interactions; if (!I || !I.registerFor) return; const on = function () { return !!S && S.p === p && S.ph === "ask" && !!S.price; };
-    I.registerFor(p, { id: "window-pay", slot: "e", prio: 60, campaignSafe: true, label: "Pay $" + PRICE, canShow: function () { return on() && (g.cash | 0) >= PRICE; }, onSelect: function () { answer("pay"); } });
-    I.registerFor(p, { id: "window-nothing", slot: "k", prio: 59, campaignSafe: true, label: "You saw nothing", canShow: on, onSelect: function () { answer("nothing"); } });
-    I.registerFor(p, { id: "window-never", slot: "j", prio: 58, campaignSafe: true, label: "That wasn't me", canShow: on, onSelect: function () { answer("never"); } });
+    const I = CBZ.interactions; if (!I || !I.registerFor) return;
+    for (const r of ROWS) I.registerFor(p, { id: r.id, slot: r.slot, prio: r.prio, campaignSafe: true, label: r.label, canShow: function () { return !!S && S.p === p && r.ok(); }, onSelect: function () { answer(r.what); } });
   }
+  (CBZ.dockWords = CBZ.dockWords || []).push(function () { return asks() ? { name: S.p.name || "", set: ROWS.filter(function (r) { return r.ok(); }).map(function (r) { return { id: r.id, label: r.label, fn: function () { answer(r.what); } }; }) } : null; });        // (by the thumb: city/interactions.js)
 
   function tick(dt) {
     if ((acc += dt || 0.016) < 0.25) return; const d = acc; acc = 0; if (g.mode !== "city" || CFG.WINDOW_MAN === false) { if (M) goes(false); if (S) S = null; return; } if (g.state !== "playing") return;

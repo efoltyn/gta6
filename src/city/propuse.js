@@ -925,7 +925,7 @@
     return false;
   };
   CBZ.propWake = function (actor, opts) {
-    if (!actor) return;
+    if (!actor || (actor._bedfast && !actor.dead && actor._propBed)) return;        // (he cannot get up: city/hospital.js lets him go first)
     CBZ.propSeatRelease(actor);
     actor._propLie = false;
     if (actor !== CBZ.player) {

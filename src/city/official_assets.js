@@ -92,7 +92,7 @@
     const inv = new THREE.Matrix4().copy(model.matrixWorld).invert();
     const buckets = new Map();
     model.traverse(function (o) {
-      if (!o.isMesh || Array.isArray(o.material) || !o.geometry || !o.geometry.attributes.position) return;
+      if (!o.isMesh || Array.isArray(o.material) || !o.geometry || !o.geometry.attributes.position || o.geometry.morphTargetsRelative) return;
       const g = o.geometry;
       const sig = o.material.uuid + "|" + Object.keys(g.attributes).sort().join(",") + "|" + (g.index ? 1 : 0);
       (buckets.get(sig) || buckets.set(sig, []).get(sig)).push(o);
