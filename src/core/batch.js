@@ -560,7 +560,12 @@
     if (!arr) return 0;
     let n = 0;
     for (const e of arr) {
-      if (e.whole) { if (!e.mesh.visible) { e.mesh.visible = true; n++; } continue; }
+      if (e.whole) {
+        // (packed while it was away, core/farcull.js: three would skip it)
+        if (e.mesh.geometry && e.mesh.geometry._cbzNoDraw && CBZ.geoExpandAll) CBZ.geoExpandAll(e.mesh.geometry);
+        if (!e.mesh.visible) { e.mesh.visible = true; n++; }
+        continue;
+      }
       if (!e._stash || e._stash === PERM_HIDDEN) continue;
       if (roomUnbuilt(e) || e._stash === ROOM_HIDDEN) { e._stash = null; e._stashQ = null; n++; continue; }
       if (rangeSet(e.mesh.geometry.attributes.position, e.start, e.count, false, e, e.mesh.geometry)) n++;

@@ -808,7 +808,7 @@
     rec.favor = 1; rec.lost = 0; rec.fear = clamp(rec.fear - 0.1, 0, 1);
     rec.trust = clamp(rec.trust + 0.35, 0, 1);
     CBZ.city.addRespect(4);
-    if (v && CBZ.citySay) CBZ.citySay(v, isPlayerSide(rec.gang) ? "All of it? I didn't think I'd see that again. You're good people." : "You brought it BACK? Nobody does that.", "#cfe6ff", 3.4);
+    if (v && CBZ.citySay) CBZ.citySay(v, isPlayerSide(rec.gang) ? "All of it? Never thought I'd see that again." : "You brought it BACK? Nobody does that.", "#cfe6ff", 3.4);
     if (CBZ.sfx) CBZ.sfx("coin");
     return true;
   }

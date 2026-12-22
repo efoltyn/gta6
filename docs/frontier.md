@@ -18,6 +18,10 @@ The title offers two starts. The Settler begins in Juniper. The Pilot is the Gan
 
 Checks, all plain Node: `tools/till-ledger-check.mjs`, `tools/chase-check.mjs`, `tools/racket-check.mjs`, `tools/frontier-motels-check.mjs`. `tools/lib/city-node.mjs` boots the whole page in Node with nothing drawn.
 
+**A crew's house is lived in** (`src/frontier/yards.js`). Fence of roofing iron and boards with the gate standing open, a fire in an oil drum, a sofa under the boarded window with the crew's letters on it, an engine on a chain, two cars, a dog. `lot.building.hang` is where the first men of a house stand or sit; `gangs.js` puts them there. The drive to it, and every other drive off the grid, is `approach.js`'s worn asphalt; a motel's court meets the road by itself (`building.ownDrive`).
+
+**A shop is as full as its trade.** Chairs and stools are loose pieces (`systems/pushables.js`), and their pools are culled by where they stand in the world. The diner and the bar are laid out in `city/fitout_trades.js` for the shell they get. To see a room without a browser: `tools/lib/soft-shot.mjs` draws what stands in the Node city (`tools/lib/city-node.mjs`).
+
 ## World and saves
 
 The new survey in `src/frontier/world.js` supplies a new street plan, coastline, elevation mesh, physics sampler, mountain ridges and an explicit set of city builders. The original city mode provides the avatar, vehicle, NPC, commerce, jail and combat systems. The survey includes 16 towns and seven islands. The maps share the runtime and art. Distant buildings are far copies of what the survey itself builds: a town plan belongs to the builder that raises it (`city/metro.js` `builtPlans`), so none of Gang City's towns stands on this map. The other city prologues and multiplayer synchronization of the new survey are outside this build.

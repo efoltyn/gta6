@@ -275,7 +275,7 @@
     texCache.forEach(function (t) {
       if (!t) return;
       try {
-        if (CBZ.texDispose) CBZ.texDispose(t);
+        if (CBZ.texDispose) CBZ.texDispose(t, { own: true });
         else {
           if (t._cbzRelease) t._cbzRelease();
           if (t.dispose) t.dispose();

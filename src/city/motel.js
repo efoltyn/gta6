@@ -2320,7 +2320,7 @@
     const ox = -(hw - SB) + U.OZ, oz = hd - SB - 5.9 / 2, desk = W(ox + 1.9, oz - 0.98), front = W(ox + 1.9, oz + 0.85), door = W(ox + 2.1, oz + (5.9 - 2 * U.WT) / 2 - 1.6);
     const plan0 = { name: spec.name, office: { inside: door }, desk: { x: desk.x, z: desk.z, face: yaw, front: front } };
     lot.building = record(plan0, spec.nx, spec.nz, 0);
-    lot.building.motelOf = null;
+    lot.building.motelOf = null; lot.building.ownDrive = true;      // (the court meets the road itself: city/approach.js lays no drive over it)
     lot.address = spec.address || null;
     const e = { lot: lot, site: site, M: null };
     STOOD.push(e);

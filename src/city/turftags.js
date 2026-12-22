@@ -314,6 +314,7 @@
   }
 
   function findSolidSpot(root, b, f, key) {
+    if (b && b.tagSpot) return { x: b.tagSpot.x, y: b.tagSpot.y, z: b.tagSpot.z, scale: 1 };   // (a wall made for it: a crew's boarded window, src/frontier/yards.js)
     const tris = CBZ.deviceClass === "phone" ? null : facadeTris(root, f, b);
     const side = (hash(key) & 1) ? 1 : -1;
     const scales = [1.0, 0.74, 0.56];

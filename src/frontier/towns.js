@@ -98,7 +98,9 @@
     const taken = [], lots = [], dead = [], keep = (r) => taken.every((q) => r.x1 + 1.2 < q.x0 || r.x0 - 1.2 > q.x1 || r.z1 + 1.2 < q.z0 || r.z0 - 1.2 > q.z1);
     for (const k of ["mine", "tower", "stack"]) if (T[k]) { const h = k === "mine" ? 17 : 8; taken.push({ x0: cx + T[k].x - h, x1: cx + T[k].x + h, z0: cz + T[k].z - h, z1: cz + T[k].z + h }); }
     // the motel and the crew house by the road are this town's too
-    for (const m of (F.motels || []).concat(F.crewLots || [])) if (m.town === i) { const h = m.name && m.nx != null && F.motels && F.motels.includes(m) ? 16 : 11; taken.push({ x0: m.x - h, x1: m.x + h, z0: m.z - h, z1: m.z + h }); }
+    for (const m of F.motels || (F.motels = F.motelSites())) if (m.town === i) taken.push({ x0: m.x - 16, x1: m.x + 16, z0: m.z - 16, z1: m.z + 16 });
+    // (a crew's yard: 12 either way along the road, from the back of the house to its fence)
+    for (const m of F.crewLots || (F.crewLots = F.crewSites())) if (m.town === i) { const f = 16.5, b = 7.5, q = [m.nx ? (m.nx > 0 ? [b, f] : [f, b]) : [12, 12], m.nz ? (m.nz > 0 ? [b, f] : [f, b]) : [12, 12]]; taken.push({ x0: m.x - q[0][0], x1: m.x + q[0][1], z0: m.z - q[1][0], z1: m.z + q[1][1] }); }
     const misses = [];
     for (const s of streets) for (const sg of [1, -1]) {
       const row = sg > 0 ? s.left : s.right; if (!row) continue;
