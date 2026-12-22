@@ -79,20 +79,25 @@
     if (!NS.powered(l)) return false;
     if (!NS.house(l)) return null;
     const c = centre(l), k = key(c.x, c.z);
-    if (NS.someoneUp(l)) return true;
+    if (NS.someoneUp(l)) { const q = seats.get(k); if (q) q.came = true; return true; }
     if (NS.yours(l)) return youIn(l);
-    // the one who sits up has been given his seat in there: then he is the answer, and he is not up any more
-    const t = seats.get(k); if (t != null) { if (CBZ.fitoutLiveOn && CBZ.fitoutLiveOn(b)) { if ((CBZ.now || 0) - t > 3000) return false; } else seats.delete(k); }
+    if (gone(k, b, null)) return false;
     return up(c.x, c.z);
   }
   function window_(l) {
     const v = lit(l); if (v === null && l._lampOff !== true) return;
-    const b = l.building, c = centre(l), h = span(b), y = Number.isFinite(b.oy) ? b.oy : 0, p = b.frameYaw ? 0.6 : 1.2;
+    // its windows stand in its walls; the panes of a bay, a turret or a porch gable up to three metres before them
+    const b = l.building, c = centre(l), h = span(b), y = Number.isFinite(b.oy) ? b.oy : 0, p = b.frameYaw ? 0.6 : 1.2, q = 2.9;
     l._lampOff = v === false;
-    if (CBZ.cityInteriorGlowLamp) CBZ.cityInteriorGlowLamp(c.x - h.x - p, c.x + h.x + p, y - 1, y + (b.h || 12) + 6, c.z - h.z - p, c.z + h.z + p, v === null ? null : v ? SHARE : 0);
+    if (CBZ.cityInteriorGlowLamp) CBZ.cityInteriorGlowLamp(c.x - h.x - q, c.x + h.x + q, y - 1, y + (b.h || 12) + 6, c.z - h.z - q, c.z + h.z + q, v === null ? null : v ? SHARE : 0,
+      function (x, z, keep) { return keep || Math.abs(x - c.x) < h.x + p && Math.abs(z - c.z) < h.z + p; });
   }
   const seats = new Map();
   function key(x, z) { return Math.round(x) + "," + Math.round(z); }
+  /* The one who sits up was given his seat in there, HE CAME, and he is not up any more: then the light is out. Until he
+     has come the household's word stands. (Nobody is put on a sofa you are looking at, so before a lit house he may not
+     come at all while you stand there: its light went out three seconds after you had walked up to it.) */
+  function gone(k, b, floor) { const q = seats.get(k); if (!q) return false; if (!(CBZ.fitoutLiveOn && CBZ.fitoutLiveOn(b, floor))) { seats.delete(k); return false; } return q.came; }
   function youIn(l) { const P = CBZ.player && CBZ.player.pos; return !!P && CBZ.nightSight.within(l, P); }
   // half the width and depth of it as it stands (a house on a crooked street is turned)
   function span(b) { const a = +b.frameYaw || 0, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)); return { x: (b.w * c + b.d * s) / 2, z: (b.w * s + b.d * c) / 2 }; }
@@ -125,8 +130,9 @@
   function flatLit(f) {
     if (f.l && CBZ.nightSight && !CBZ.nightSight.powered(f.l)) return false;
     if (f.t.vacant) return false;
-    for (const L of [(CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, CBZ.cityCops]) if (L) for (let i = 0; i < L.length; i++) { const a = L[i]; if (a && a.pos && !a.dead && !(a.ko > 0) && !a._propBed && !a._propLie && !a.inCar && inFlat(f, a.pos, 0)) return true; }
-    const k = key(f.t.x, f.t.z), t = seats.get(k); if (t != null) { if (CBZ.fitoutLiveOn && CBZ.fitoutLiveOn(f.b, f.k)) { if ((CBZ.now || 0) - t > 3000) return false; } else seats.delete(k); }
+    const k = key(f.t.x, f.t.z);
+    for (const L of [(CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, CBZ.cityCops]) if (L) for (let i = 0; i < L.length; i++) { const a = L[i]; if (a && a.pos && !a.dead && !(a.ko > 0) && !a._propBed && !a._propLie && !a.inCar && inFlat(f, a.pos, 0)) { const q = seats.get(k); if (q) q.came = true; return true; } }
+    if (gone(k, f.b, f.k)) return false;
     return f.t.in && !abed(f.t.x, f.t.z, hour());
   }
   function flatWindow(f) { if (CBZ.cityInteriorGlowLamp) CBZ.cityInteriorGlowLamp(f.x0 - 0.6, f.x1 + 0.6, f.y0, f.y1, f.z0 - 0.6, f.z1 + 0.6, flatLit(f) ? SHARE : 0, f.own ? function (x, z) { return f.own(x, z, 0.6); } : null); }
@@ -168,5 +174,5 @@
 
   CBZ.household = { home: home, up: up, asleep: asleep, abed: function (x, z, h) { return abed(x, z, h == null ? hour() : h); }, bedtime: bedtime, share: share, lit: lit, flatAt: flatAt, flatLit: flatLit, flats: function () { takeFlats(); return flats; },
     painted: function (x, z, u) { if (u == null) return; if (painted.size > 4000) painted.clear(); painted.set(key(x, z), u); },      // (city/house_metro.js, as it raises one)
-    seated: function (x, z) { seats.set(key(x, z), CBZ.now || 0); } };      // the fit-out has put him on his sofa (city/fitout_house.js)
+    seated: function (x, z) { seats.set(key(x, z), { came: false }); } };      // the fit-out has put him on his sofa (city/fitout_house.js)
 })();

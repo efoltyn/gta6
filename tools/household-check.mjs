@@ -50,7 +50,7 @@ ok(houses.every((l) => [19, 22, 23.5, 1, 4].every((h) => !(H.up(l.cx, l.cz, h) &
 
 // come close: the rooms are fitted out and the people in them are real
 clock(21); const L = houses.find((l) => H.up(l.cx, l.cz, 21) && H.up(l.cx, l.cz, 22)), b = L.building, man = { pos: { x: L.cx + 1, y: 0, z: L.cz } };
-to(L, 14); live.add(b); H.seated(L.cx, L.cz); N.settle(1, 10); const wait = says(L); C.cityPeds = [man]; N.settle(4, 10);
+to(L, 14); live.add(b); H.seated(L.cx, L.cz); N.settle(1, 10); N.settle(8, 10); ok(says(L) === "lit" && [0, 1, 2, 3, 4, 5, 6, 7].every((i) => { const D = C.fitoutDark; return !(L.cx > D[i * 4] && L.cx < D[i * 4 + 2] && L.cz > D[i * 4 + 1] && L.cz < D[i * 4 + 3]); }), "you stand before a lit house and nobody can be put on the sofa while you look: its light stays on, and its rooms are not in the dark"); const wait = says(L); C.cityPeds = [man]; N.settle(4, 10);
 ok(wait === "lit" && says(L) === "lit", "you walk up: the light stays on while he is put on his sofa, and after");
 man.dead = true; N.settle(1, 10); ok(says(L) === "dark", "he is dead: nobody is up in there"); man.dead = false; man.pos.x += 40; N.settle(1, 10); ok(says(L) === "dark", "he is out in the street: the same");
 man.pos.x -= 40; const S = houses.find((l) => H.asleep(l.cx, l.cz, 1)); clock(1); to(S, 14); live.add(S.building); const sl = { pos: { x: S.cx, y: 3, z: S.cz }, _propBed: {} }; C.cityPeds = [sl]; N.settle(1, 10); const z = says(S); sl._propBed = null; N.settle(1, 10);
@@ -93,6 +93,13 @@ ok(e.elements.every((q, i) => Math.abs(q - m1[i]) < 1e-5) && C.cityInteriorGlowL
   const at = (name, yaw, o) => { got.length = 0; const r = F0.CBZ.furnish[name](2, 0, 1.5, yaw, Object.assign({ box: () => null, ox: 100, oz: 50 }, o)); return { rec: got.map((q) => Object.assign({}, q)), r }; }, r = 0.6, c = Math.cos(r), s = Math.sin(r), turn = (q) => [100 + (q.x - 100) * c + (q.z - 50) * s, 50 - (q.x - 100) * s + (q.z - 50) * c];
   const a = at("sofa", 0.3, {}), b = at("sofa", 0.3, { frameYaw: r }), good = a.rec.length > 0 && a.rec.every((q, i) => { const w = turn(q); return Math.hypot(w[0] - b.rec[i].x, w[1] - b.rec[i].z) < 1e-6 && Math.abs(b.rec[i].face - q.face - r) < 1e-6; }) && b.r.seats.every((q, i) => Math.abs(q.x - a.r.seats[i].x) < 1e-9);
   ok(good, "a sofa in it is sat on where it stands (" + a.rec.length + " seats turned with the house, by " + Math.hypot(a.rec[0].x - b.rec[0].x, a.rec[0].z - b.rec[0].z).toFixed(2) + " m), and drawn as before");
+}
+
+// a bay's panes (city/buildings.js: a painted room on each, nothing real behind it)
+{
+  const l = houses.find((q) => q.cz === 0 && q.cx > 100 && H.up(q.cx, q.cz, 21) && !H.up(q.cx, q.cz, 3)), pane = C.cityInteriorGlow(C.city.arena.root, l.cx - 2, 1.5, l.cz + 6 + 2.5, 1, 1.4, { x: 0, z: 1 }, { lit: false, warm: 0.8, inset: -0.01, keep: true }), plain = C.cityInteriorGlow(C.city.arena.root, l.cx + 2, 1.5, l.cz + 6 + 2.5, 1, 1.4, { x: 0, z: 1 }, { lit: false, warm: 0.8 });
+  far(); clock(21); const a = says(l), p1 = lamp(pane); C.cityInteriorGlowHideBox(l.cx - 6.5, l.cx + 6.5, 0, 3, l.cz - 7, l.cz + 9.5, true); const near2 = lamp(pane), gone = lamp(plain); C.cityInteriorGlowHideBox(l.cx - 6.5, l.cx + 6.5, 0, 3, l.cz - 7, l.cz + 9.5, false); clock(3); const p3 = lamp(pane);
+  ok(a === "lit" && p1 !== "own" && p3 === "off" && near2 !== "gone" && gone === "gone" && lamp(plain) === "own", "the pane of a bay two and a half metres before the wall goes with its house, and is not taken away when you come close; somebody else's window there is left alone");
 }
 
 // the flats
