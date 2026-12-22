@@ -1781,6 +1781,36 @@
     else if (v < HEAD_BOT) { const t = (HEAD_BOT - v) / HEAD_BOT; r = _sqrt(r * r + t * t); }
     return r - 1;
   }
+  /* IS IT IN THE HEAD? skullG(...) < 0 and nothing more: whoever feels for the
+     skin along a ray asks only that, twenty and more times a ray (a head, a hat
+     and a cut of hair are some ten thousand rays, half a second of the first
+     minute). What is wider, deeper or higher than the head at that height is out
+     without a power, and the last root is never drawn. */
+  function skullIn(F, x, u, z, face) {
+    if (x > 0.3 || x < -0.3 || z < -0.32 || z > 0.40 || u <= 0 || u >= 0.6) return false;
+    if (face && z > 0.05) z -= faceRelief(F, x, u) * sm01((z - 0.05) / 0.14);
+    const L = u < HEAD_JAW ? jawLift(z) : 0, v = u < HEAD_JAW ? (u - L) / (1 - L / HEAD_JAW) : u, T = F.tab;
+    if (v <= 0) return false;
+    const h = v * 200, i = h | 0, w = h - i, o = i * 5;
+    const a = T[o] + (T[o + 5] - T[o]) * w, ax = _abs(x) / a; if (ax >= 1) return false;
+    const zA = T[o + 1] + (T[o + 6] - T[o + 1]) * w, dz = z - zA, fr = dz > 0;
+    const c = fr ? T[o + 2] + (T[o + 7] - T[o + 2]) * w - zA : zA - T[o + 3] - (T[o + 8] - T[o + 3]) * w, q = _abs(dz) / c; if (q >= 1) return false;
+    const n = fr ? T[o + 4] + (T[o + 9] - T[o + 4]) * w : 2.05, r = _pow(ax, n) + _pow(q, n); if (r >= 1) return false;
+    if (v > HEAD_TOP0) return _pow(r, 2.15 / n) + _pow((v - HEAD_TOP0) / HEAD_TOP, 2.15) < 1;
+    if (v < HEAD_BOT) { const t = (HEAD_BOT - v) / HEAD_BOT; return _pow(r, 2 / n) + t * t < 1; }
+    return true;
+  }
+  // the ray's stations, added up as the walks out along it always added them
+  const walkOf = (t0, step, end) => { const W = []; for (let t = t0; t <= end; t += step) W.push(t); return new Float64Array(W); };
+  const WALK_FACE = walkOf(0.05, 0.05, 0.70), WALK_HAIR = walkOf(0.01, 0.01, 0.76);
+  // the first of them worth asking from outside: past it the ray has left the box a head and its ears lie in
+  function walkFrom(W, x, y, z, dx, dy, dz) {
+    let t = W[W.length - 1];
+    if (dx) t = Math.min(t, ((dx > 0 ? 0.45 : -0.45) - x) / dx);
+    if (dy) t = Math.min(t, ((dy > 0 ? 0.61 : -0.01) - y) / dy);
+    if (dz) t = Math.min(t, ((dz > 0 ? 0.45 : -0.45) - z) / dz);
+    return Math.min(W.length - 1, Math.max(0, Math.ceil(t / W[0])));
+  }
   /* The face on the skull, as a push along z at (x, u): everything a brow or a
      beard has to lie on. */
   function faceRelief(F, x, u) {
@@ -1818,11 +1848,11 @@
   // where a ray from o (inside the skull) along unit d leaves it: writes the
   // surface point and its outward normal into out = {p:[3], n:[3]}
   function skullHit(F, o, d, out) {
-    const G = (t) => skullG(F, o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t, 1);
-    let last = 0;
-    for (let t = 0.05; t <= 0.70; t += 0.05) if (G(t) < 0) last = t;
+    const ox = o[0], oy = o[1], oz = o[2], dx = d[0], dy = d[1], dz = d[2];
+    let last = 0;                                            // (the last station still inside: from the outside in, the first)
+    for (let k = walkFrom(WALK_FACE, ox, oy, oz, dx, dy, dz); k >= 0; k--) { const t = WALK_FACE[k]; if (skullIn(F, ox + dx * t, oy + dy * t, oz + dz * t, 1)) { last = t; break; } }
     let lo = last, hi = last + 0.05;
-    for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (G(m) < 0) lo = m; else hi = m; }
+    for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (skullIn(F, ox + dx * m, oy + dy * m, oz + dz * m, 1)) lo = m; else hi = m; }
     const t = (lo + hi) / 2, p = out.p, n = out.n, e = 0.003;
     p[0] = o[0] + d[0] * t; p[1] = o[1] + d[1] * t; p[2] = o[2] + d[2] * t;
     n[0] = skullG(F, p[0] + e, p[1], p[2], 1) - skullG(F, p[0] - e, p[1], p[2], 1);
@@ -2159,8 +2189,7 @@
       // from the core out to the skin
       l = Math.sqrt(l); d[0] /= l; d[1] /= l; d[2] /= l;
       let lo = 0, hi = 0.36;
-      const G = (t) => skullG(F, q[0] + d[0] * t, q[1] + 0.30 + d[1] * t, q[2] + d[2] * t, 1);
-      for (let k = 0; k < 16; k++) { const m = (lo + hi) / 2; if (G(m) < 0) lo = m; else hi = m; }
+      for (let k = 0; k < 16; k++) { const m = (lo + hi) / 2; if (skullIn(F, q[0] + d[0] * m, q[1] + 0.30 + d[1] * m, q[2] + d[2] * m, 1)) lo = m; else hi = m; }
       const x = q[0] + d[0] * lo, u = q[1] + 0.30 + d[1] * lo;
       let z = q[2] + d[2] * lo;
       if (z > 0.10) z = lerpN(z, faceDetail(F.id, ni, x, u, z), sm01((z - 0.10) / 0.06));
@@ -3086,7 +3115,7 @@
 // (HAIR_EAR: set by hairFor)
   const HAIR_EAR_M = 0.014;                       // clearance hair keeps off an ear
   function hairIn(x, y, z, ears) {
-    if (hairSkullSdf(x, y, z) < 0) return true;
+    if (skullIn(_hairHead, x, y, z, 0)) return true;
     if (!ears) return false;
     const E = HAIR_EAR, m = HAIR_EAR_M, ax = x < 0 ? -x : x;
     return ax > E.x0 - m && ax < E.x1 + m && y > E.y0 - m && y < E.y1 + m && z > E.z0 - m && z < E.z1 + m;
@@ -3094,7 +3123,7 @@
   // how far along a unit ray from o the head (+ ears) ends for good
   function hairReach(ox, oy, oz, dx, dy, dz, ears) {
     let last = 0;
-    for (let t = 0.01; t <= 0.76; t += 0.01) if (hairIn(ox + dx * t, oy + dy * t, oz + dz * t, ears)) last = t;
+    for (let k = walkFrom(WALK_HAIR, ox, oy, oz, dx, dy, dz); k >= 0; k--) { const t = WALK_HAIR[k]; if (hairIn(ox + dx * t, oy + dy * t, oz + dz * t, ears)) { last = t; break; } }
     let lo = last, hi = last + 0.01;
     for (let i = 0; i < 12; i++) {
       const m = (lo + hi) / 2;
