@@ -123,10 +123,10 @@
     const h = roll(call.lot, 0x7c9); k.h = h;
     if (k.kind === "hunters") {
       const A = CBZ.city && CBZ.city.arena; k.men = (who || []).filter(function (p) { return p && !p.dead; }); k.gang = !!(k.men[0] && k.men[0].gang); if (!k.gang) k.lines = SAY.owed;
-      for (let i = 0; i < k.men.length; i++) { const p = k.men[i], q = N().at(k.r, k.out[i % 3]); p.pos.x = q.x; p.pos.z = q.z; p.pos.y = !k.r.flat && A && A.groundHeightAt ? +A.groundHeightAt(q.x, q.z) || k.r.gy || 0 : k.r.gy || 0; if (p.group && p.group.position !== p.pos) p.group.position.set(p.pos.x, p.pos.y, p.pos.z); p.path = null; p.rage = null; if (k.r.flat && CBZ.cityFloorPed) CBZ.cityFloorPed(p, k.r.gy); }
+      for (let i = 0; i < k.men.length; i++) { const p = k.men[i], q = N().at(k.r, k.out[i % 3]); p.pos.x = q.x; p.pos.z = q.z; p.pos.y = (!k.r.flat || k.r.house) && A && A.groundHeightAt ? +A.groundHeightAt(q.x, q.z) || k.r.gy || 0 : k.r.gy || 0; if (p.group && p.group.position !== p.pos) p.group.position.set(p.pos.x, p.pos.y, p.pos.z); p.path = null; p.rage = null; if (k.r.flat && !k.r.house && CBZ.cityFloorPed) CBZ.cityFloorPed(p, k.r.gy); }
     } else if (k.kind === "police") { for (let i = 0; i < 2; i++) { const c = officer(call, i); if (c) k.men.push(c); }
       // three stars: one of them goes round the back first
-      if ((g.wanted | 0) >= 3 && !k.r.flat) { const c = officer(call, 2); if (c) { const q = N().at(k.r, BACK); c.pos.x = q.x; c.pos.z = q.z; if (c.group && c.group.position !== c.pos) c.group.position.set(q.x, c.pos.y, q.z); c._post = null; k.back = c; k.men.push(c); } } }
+      if ((g.wanted | 0) >= 3 && (!k.r.flat || k.r.back)) { const c = officer(call, 2); if (c) { const q = N().at(k.r, k.r.back || BACK); c.pos.x = q.x; c.pos.z = q.z; if (c.group && c.group.position !== c.pos) c.group.position.set(q.x, c.pos.y, q.z); c._post = null; k.back = c; k.men.push(c); } } }
     else if (k.kind === "thief") { k.hired = true; const p = hire(call, 0, { job: "burglar", archetype: "thug", wealth: 0.1, aggr: 0.4, armed: h < 0.3, weapon: h < 0.3 ? "Knife" : undefined }); if (p) k.men.push(p); }
     else if (k.kind === "askers") { k.hired = true; for (let i = 0; i < 2; i++) { const p = hire(call, i, { job: "collector", archetype: "gangster", wealth: 0.5, aggr: 0.7, armed: true, weapon: "Pistol" }); if (p) k.men.push(p); } }
     else if (k.kind === "help") { const T = CBZ.cityMotelNight.take(call.lot); if (T && T.length === 2) { k.men = [T[1]]; k.him = T[0]; const q = N().at(k.r, OUT[0]); T[1].pos.x = q.x; T[1].pos.z = q.z; } }
@@ -266,7 +266,8 @@
     if (K.ph === "next") { next(dt); return; }
     if (K.ph === "shelter") { shelter(dt); return; }
     if (K.ph === "fetched") { fetched(); return; }
-    if (K.back) go(K.back, r, BACK, 1.4, Math.atan2(-r.nz, r.nx) + (r.nx ? 0.3 : -0.3));
+    if (K.back) go(K.back, r, r.back || BACK, 1.4, r.back ? r.backFace : Math.atan2(-r.nz, r.nx) + (r.nx ? 0.3 : -0.3));
+    if (d.street && !d.open) d.street.noAuto = true;          // (it opens when you open it, not because you stand behind it)
     if (K.ph !== "in") for (let i = 0; i < K.men.length; i++) if (K.men[i] !== K.back) go(K.men[i], r, K.out[i % 3], 1.4, K.ph === "pick" && K.t % 3.2 > 2.3 ? face + Math.PI : face);      // (a man at a lock looks over his shoulder)
 
     if (K.ph === "wait") { if (K.t >= K.wait) phase(K.kind === "thief" ? "pick" : "knock"); return; }
@@ -305,9 +306,14 @@
      The other one stands in the doorway */
   function search(a, dt) {
     const r = K.r, L = K.legs || (K.legs = { i: -1, t: 0, at: false }), into = Math.atan2(-r.nx, -r.nz);
-    for (let i = 1; i < K.men.length; i++) go(K.men[i], r, K.t < 3 ? K.out[i % 3] : [0, 0.35], 1.4, into);
+    for (let i = 1; i < K.men.length; i++) if (K.men[i] !== K.back) go(K.men[i], r, K.t < 3 ? K.out[i % 3] : [0, 0.35], 1.4, into);
     for (const p of K.men) if (sees(p)) { found(p); return; }
     L.t += dt; const q = L.i < 0 ? K.sill : r.look[L.i];
+    if (!q && r.up && youIn() && (CBZ.player.pos.y || 0) > r.gy + 1.8) {
+      // nobody down here, and a board creaks overhead
+      if (K.kind === "thief") { speak(a, "Somebody's up there."); done("he runs", true); return; }
+      speak(a, K.cops ? "He's upstairs!" : "He's upstairs. Go!"); if (K.cops) done("they have you"); else if (K.gang) fight("they have you"); else found(a); return;
+    }
     if (!q) { if (K.kind === "thief") done("he found nothing"); else { speak(a, "Nobody. He's gone."); done("they found nobody"); } return; }
     const w = N().at(r, q), d = hyp(a.pos, w);
     if (L.at) { if (K.cops) stand(a, a.pos, into + L.t * 2.6); else N().move(a, a.pos, 0, into + L.t * 2.6); if (L.t > 1.6) { L.i++; L.t = 0; L.at = false; } return; }

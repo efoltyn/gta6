@@ -1292,9 +1292,13 @@
         { id: "house-door-open", slot: "e", prio: 4, campaignSafe: true, label: "Open the door",
           canShow: function (t) { return !!(t && t.door && !t.door.open); },
           onSelect: function (t) { const dr = t.door; dr.noAuto = false; dr.open = true; dr.stay = true; dr.hold = 1.8; } },
+        // a better lock for it (city/homedoor.js)
+        { id: "house-door-fit", slot: "j", prio: 4, campaignSafe: true, label: function (t) { return "Fit the " + CBZ.cityHomeDoor.offer(t.door).toLowerCase(); },
+          canShow: function (t) { return !!(t && t.door && CBZ.cityHomeDoor && CBZ.cityHomeDoor.offer(t.door)); },
+          onSelect: function (t) { CBZ.cityHomeDoor.fit(t.door); } },
       ],
     });
-    if (I.describe) I.describe("housedoor", function (t) { return { label: "Front door", note: t && t.door && t.door.open ? "open" : "shut" }; });
+    if (I.describe) I.describe("housedoor", function (t) { const w = t && t.door && CBZ.cityHomeDoor ? CBZ.cityHomeDoor.word(t.door) : ""; return { label: "Front door", note: t && t.door && t.door.open ? "open" : w ? "shut, " + w.toLowerCase() : "shut" }; });
   }
   if (CBZ.onUpdate) CBZ.onUpdate(40.85, function () { if (!doorWired && CBZ.game && CBZ.game.mode === "city") wireDoor(); });
 
