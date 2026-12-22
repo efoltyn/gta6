@@ -409,8 +409,19 @@
   // dynasty rule) instead of a fresh random one.
   function name(r, gender) {
     const pool = gender === "f" ? FIRST_F : gender === "m" ? FIRST_M : FIRST;
-    return pick(pool, r()) + " " + pick(SURNAMES, r());
+    return CBZ.cityNamePair(pick(pool, r()), SURNAMES, (r() * SURNAMES.length) | 0);
   }
+  /* NOBODY HERE IS A REAL PLAYER, SINGER OR ACTOR. First and last names are drawn
+     apart, and now and then they make somebody who exists: the radio read two of
+     them out among the dead. A pair on this list takes the next surname. (The gangs'
+     lists, city/gangs.js, were rewritten for the same reason: there it was most of them.) */
+  const SOMEBODY = new Set(["Rosa Salazar", "Ray Park", "Ivy Park", "Rosa Diaz", "Ray Romano", "Ray Quinn", "Ray Boyd", "Marcus Banks", "Marcus Webb", "Marcus Stone", "Carlos Reyes", "Carlos Diaz", "Carlos Vega",
+    "Carlos Costa", "Carlos Cruz", "Carlos Salas", "Omar Vega", "Omar Cruz", "Omar Reyes", "Eddie Diaz", "Eddie Reyes", "Eddie Cruz", "Nico Diaz", "Trey Boyd", "Malik Boyd", "Tyrone Boyd", "Darnell Boyd", "Cedric Boyd", "Jerome Boyd", "Marcus Boyd",
+    "Marcus Gaines", "Andre Gaines", "Reggie Gaines", "Marcus Pruitt", "Rex Reyes", "Marco Reyes", "Sal Romano"]);
+  CBZ.cityNamePair = function (first, list, i) {
+    for (let k = 0; k < list.length && SOMEBODY.has(first + " " + list[i]); k++) i = (i + 1) % list.length;
+    return first + " " + list[i];
+  };
 
   // Scream audio is intentionally disabled. Panic/fear behavior still runs, but
   // the human scream sample was too intrusive during city chaos.
