@@ -285,12 +285,13 @@
   //  build where the brain did not load at all.
   // ============================================================
   // two option records, never mutated into each other: a tracking look (no
-  // cone, no light — a man you are chasing is not lost by turning your head)
+  // cone — a man you are chasing is not lost by turning your head)
   // and a noticing look (the archetype's cone + light apply: no keys set).
-  const _engOpts = { range: 40, fovHalf: Math.PI, eyeY: 1.5, targetY: 1.2, light: ONE };
+  const _engOpts = { range: 40, fovHalf: Math.PI, eyeY: 1.5, targetY: 1.2,
+    // (true dark still costs him something: systems/nightsight.js, 1 by day)
+    light: function (o, x, z) { return CBZ.nightTrack ? CBZ.nightTrack(o, x, z) : 1; } };
   const _coneOpts = { range: 40, eyeY: 1.5, targetY: 1.2 };
   const _ptOpts = { range: 30, eyeY: 1.5, targetY: 1.0 };
-  function ONE() { return 1; }
   function fallbackLos(c, x, y, z) {
     if (!CBZ.clearLineOfFire) return true;
     try { return CBZ.clearLineOfFire(c.pos.x, (c.pos.y || 0) + 1.5, c.pos.z, x, y, z); } catch (e) { return true; }
