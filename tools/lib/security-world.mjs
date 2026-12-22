@@ -258,7 +258,8 @@ export function makeWorld(o) {
   }
   const crowdBits = { news: [], voice: null, rec: null };
   /* THE STORM (o.storm, with o.crowd): the real city/president_storm.js, and what it asks of files that are not here. STAND-INS, all of them: a shot
-     (a line of sight through the house's own walls, a third of them hit, 34 each, his own rounds counted down), a fist (9 a blow at arm's length; at
+     (a line of sight through the house's own walls, 34 each, his own rounds counted down; a guard hits with every second one, twice a second,
+     somebody who picked the gun up from the floor with every fourth: in the page, 2026-12-22, seventeen of the crowd died in the house and none of the guards), a fist (9 a blow at arm's length; at
      nothing left he lies there, he does not die), a gun on the floor, and two men holding a third (systems/verbs.js: here a rope between two bodies). */
   const fights = { shots: 0, blows: 0, killed: [], ko: 0, holds: [] };
   function stormBits(loadNew) {
@@ -277,7 +278,7 @@ export function makeWorld(o) {
     CBZ.onUpdate(34.6, (dt) => { for (const p of CBZ.cityPeds.slice()) {
       if (p.ko > 0) p.ko = Math.max(0, p.ko - dt); const t = p.rage; if (p.dead || p.ko > 0 || !t || t.dead || p.state !== "fight" || t.pos === undefined) continue;
       p._fcd = (p._fcd || 0) - dt; const d = Math.hypot(t.pos.x - p.pos.x, t.pos.z - p.pos.z), level = Math.abs(t.pos.y - p.pos.y) < 2.4; const hands = t._mob && !t.armed && !t._stormIn && !p._stormer && !(t._stormer && p.hp < p.maxHp * 0.4);
-      if (p.armed && p.ammo > 0 && !hands) { if (d < 26 && level && p._fcd <= 0 && los(p.pos.x, p.pos.y + 1.4, p.pos.z, t.pos.x, t.pos.y + 1.2, t.pos.z)) { p._fcd = 0.8; p.ammo--; fights.shots++; if (ctx.Math.random() < (d < 8 ? 0.45 : 0.28)) hurt(p, t, 34, true); if (p.ammo <= 0) p.armed = false; } continue; }
+      if (p.armed && p.ammo > 0 && !hands) { if (d < 26 && level && p._fcd <= 0 && los(p.pos.x, p.pos.y + 1.4, p.pos.z, t.pos.x, t.pos.y + 1.2, t.pos.z)) { p._fcd = p._stormer ? 0.9 : 0.5; p.ammo--; fights.shots++; if (ctx.Math.random() < (p._stormer ? (d < 8 ? 0.3 : 0.15) : d < 8 ? 0.6 : 0.4)) hurt(p, t, 34, true); if (p.ammo <= 0) p.armed = false; } continue; }
       if (d < 1.5 && level) { if (p._fcd <= 0) { p._fcd = 1; fights.blows++; hurt(p, t, 9, false); } } else if (!hands) p.moveOrder = Object.assign(p.moveOrder || {}, { x: t.pos.x, z: t.pos.z, speed: 3.6, stop: 1.1, face: null, strafe: false, vffX: 0, vffZ: 0, leg: false, t: CBZ.now });
     } });
     const V = CBZ.verbs = CBZ.verbs || {}, feetAt = (q, y) => { const g0 = CBZ.groundAt(q.x, q.z, y + 0.45); if (isFinite(g0)) q.y = g0; };

@@ -730,16 +730,19 @@
   function drop(b) { const i = H.bands.indexOf(b); if (i >= 0) H.bands.splice(i, 1); if (b.room && b.room.by === b) b.room.by = null; }
   function fell(p) {                                               // one of theirs is dead: who, where, and what it does to the rest
     H.killed++; H.will -= (p._stormIn || p.armed ? 0.085 : 0.05) + (H.t - (H.lastFell != null ? H.lastFell : -99) < 5 ? 0.02 : 0); H.lastFell = H.t;      // (two in a breath is worse than two)
+    // they came to put him out. Nine of them shot dead on the way to him, and whoever gets there wants something else
+    if (H.mean === "take" && !H.hold && H.phase === "in" && H.blood + H.killed * 0.07 >= 0.6) { H.mean = "kill"; H.turned = H.t; note("now they want him dead"); if (H.seenBy && able(H.seenBy)) { H.sayT = 0; shout(H.seenBy, "kill", 2.8); } }
     const by = (p._vt && p._vt.by) || p.mem; if (by && by.pos && houseOf(p.pos)) { H.heard = { x: by.pos.x, y: by.pos.y || 0, z: by.pos.z, house: houseOf(by.pos) || houseOf(p.pos), t: now() }; if (H.him && by === H.him.a) { H.hisKills++; H.armed = true; } }
   }
 
+  function dark() { let h = 12; try { h = CBZ.citySunHour ? CBZ.citySunHour() : 12; } catch (e) {} return h < 6 || h > 20; }
   // ---- he has been seen
   function eyes() {
     const q = himPos(); if (!q || himDead() || himGone()) return;
-    const house = houseOf(q);
+    const house = houseOf(q), far = house ? SIGHT : dark() ? 22 : 48;      // (across a lawn by day they know him from the gate drive)
     for (let k = 0; k < H.bands.length; k++) for (let i = 0; i < H.bands[k].men.length; i++) {
       const p = H.bands[k].men[i]; if (!able(p)) continue;
-      const dx = q.x - p.pos.x, dz = q.z - p.pos.z, d = Math.hypot(dx, dz); if (d > SIGHT || Math.abs((q.y || 0) - (p.pos.y || 0)) > 2.4) continue;
+      const dx = q.x - p.pos.x, dz = q.z - p.pos.z, d = Math.hypot(dx, dz); if (d > far || Math.abs((q.y || 0) - (p.pos.y || 0)) > 2.4) continue;
       const h = p.group ? p.group.rotation.y : 0; if (d > (himLow() ? 1.6 : 2.6) && (Math.sin(h) * dx + Math.cos(h) * dz) / (d || 1) < 0.25) continue;      // behind him: he does not see it
       if (himLow() && d > 9) continue;
       if (!canSee(p.pos, q, himLow())) continue;
@@ -748,13 +751,13 @@
       if (fresh) {
         H.finds++; H.will = Math.min(1.3, H.will + (H.finds === 1 ? 0.15 : 0.03)); H.sayT = 0; shout(p, "found", 2.8); note("seen by " + (p.name || "?"));
         // whoever can hear the shout comes; the rest of the house has it from mouth to mouth in a few seconds
-        for (let j = 0; j < H.bands.length; j++) { const b = H.bands[j], l = lead(b); if (l && (b.st === "in" || b.st === "go" || b.st === "look" || b.st === "wait") && (b.house === house || house == null)) { b.told = now() + hy(l.pos, q) / 9; } }
+        for (let j = 0; j < H.bands.length; j++) { const b = H.bands[j], l = lead(b); if (l && (house == null ? /^(lawn|to|door|in|go|look|wait)$/.test(b.st) && (b.house == null || !houseOf(l.pos) || hy(l.pos, q) < 30) : /^(in|go|look|wait)$/.test(b.st) && b.house === house)) { b.told = now() + Math.min(5, hy(l.pos, q) / 9); } }
       }
       return;
     }
   }
   function toHim(b) {                                              // let everything else be
-    if (b.st === "him" || b.st === "leave" || b.st === "lawn" || b.st === "to" || b.st === "door" || b.st === "cross") return;
+    if (b.st === "him" || b.st === "leave" || b.st === "cross" || (/^(lawn|to|door)$/.test(b.st) && houseOf(H.last))) return;
     if (b.lead) offWalk(b.lead); b.walk = false; if (b.room) { b.room.by = null; b.room = null; } b.at = null; b.st = "him"; b.planT = 0; b.crumbs.length = 0;
   }
   function afterHim(b, L, dt) {
@@ -767,7 +770,7 @@
     for (let i = 0; i < b.men.length; i++) {
       const p = b.men[i]; if (!able(p) || p.state === "loot" || p._pickingUp || hasHim(p)) continue;
       if (p.state === "fight" && p.rage) continue;
-      const d = hy(p.pos, p0), level = Math.abs((p.pos.y || 0) - (p0.y || 0)) < 1.6, see = level && d < SIGHT && now() - q.t < 0.8 && (d < 1.4 || canSee(p.pos, p0, himLow()));
+      const d = hy(p.pos, p0), level = Math.abs((p.pos.y || 0) - (p0.y || 0)) < 1.6, see = level && d < (houseOf(p0) ? SIGHT : 50) && now() - q.t < 0.8 && (d < 1.4 || canSee(p.pos, p0, himLow()));
       if (!see) continue;
       seen = true;
       if (H.hold) { const e = d < 1.9 ? 0 : 2.6; order(p, p0.x, p0.z, e, Math.atan2(p0.x - p.pos.x, p0.z - p.pos.z)); continue; }
@@ -814,7 +817,7 @@
       const h = houseOf(q), D = H.doors.filter(function (d) { return d.name === h; })[0] || H.doors[0]; let w = null;
       if (h) { try { w = PO().houseRoute({ x: q.x, y: q.y || 0, z: q.z }, doorIn(D, 1.2)); } catch (e) { w = null; } if (!w) { const j = joinAt(q); w = j ? j.slice().reverse() : null; } }
       K.pts = (w || []).concat([doorIn(D, -1.5), Object.assign(doorIn(D, -5.4), { y: 0 })]); K.i = 0; K.step = K.pts[K.pts.length - 1];
-      if (!D.broken) openUp(D);
+      if (h && !D.broken) openUp(D);
     }
     if (!K.pts || K.S.phase === "approach") return;
     const w = K.pts[K.i]; if (!w) return;

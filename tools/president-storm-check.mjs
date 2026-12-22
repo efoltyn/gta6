@@ -72,10 +72,12 @@ const SCENES = {
     honest(L); fault(L.how !== "ousted", "it ended: " + L.how); fault(!W.ousted.length || L.step == null, "nobody put him out on the step"); fault(W.P.dead, "they killed a man over a curfew"); },
   /* the same, and people died at his gate */
   blood() { const W = world({ room: "privatesuite", guards: 0, gateDown: true, blood: 0.9 }), L = follow(W, 420); say(W, L, { "he": W.P.dead ? "dead: " + W.P._deathCause : "alive" }); honest(L); fault(L.how !== "killed" || !W.P.dead, "it ended: " + L.how); },
-  /* every man of his is there and has his rounds, and the crowd is only just furious: they shoot at whoever is inside, and the nerve goes out of the rest */
-  held() { const W = world({ room: "ovaloffice", anger: 0.73 }), L = follow(W, 420); say(W, L); honest(L); fault(L.how !== "driven", "it ended: " + L.how); fault(!W.fights.shots, "nobody fired a shot"); fault(W.P.dead, "he died of it"); },
+  /* he is on the top floor, every man of his is there and has his rounds, and the crowd is only just furious: they shoot at whoever is inside, and the nerve goes out of the rest */
+  held() { const W = world({ room: "stateprivate", anger: 0.73 }), L = follow(W, 420); say(W, L); honest(L); fault(L.how !== "driven", "it ended: " + L.how); fault(!W.fights.shots, "nobody fired a shot"); fault(W.P.dead, "he died of it"); },
   /* the same men against a crowd at the end of its patience: it can go either way, but it costs both of them */
   fight() { const W = world({ room: "ovaloffice" }), L = follow(W, 420); say(W, L); honest(L); fault(!L.how, "it never ended"); const k = W.fights.killed.filter((q) => q.who === "crowd").length; fault(k < 5, "six men with rifles killed " + k); },
+  /* he stands on his own lawn when they come over it: nobody has to look for him */
+  lawn() { const W = world({ at: { x: -258 + 26, y: 0, z: -770 }, guards: 0, gateDown: true }), L = follow(W, 240); say(W, L, { "put out": W.ousted.length ? "yes" : "no" }); fault(L.how !== "ousted", "it ended: " + L.how); fault(L.found == null || L.found > 45, "seen after " + L.found + " s, on an open lawn"); fault(L.wall > 0, "through a wall"); },
   /* he is gone before they are in: they look through the whole house and go home */
   empty() { const W = world({ room: "ovaloffice", guards: 0, gateDown: true }); W.P.pos.set(W.site.rect.minX - 45, 0, W.S.doors.wing.z); const L = follow(W, 700); say(W, L); honest(L); fault(L.how !== "empty", "it ended: " + L.how); },
 };

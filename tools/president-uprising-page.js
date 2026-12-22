@@ -18,6 +18,8 @@
 
    and on from there (step three; he does nothing, so it ends the way it ends):
 
+     alone     (only to film the other ending, before breach) every man of his puts his gun down: his
+               six and those at the gate have their hands and nothing else
      lawn      ninety metres from the house, looking back at the gate, 12 s after the breach: thousands
                running for the house, the guards in front of the doors
      door      in front of the front door, from 14 m to the side: shoulders against it
@@ -32,6 +34,11 @@
      speak     he goes out to the gate, says it into the microphone, gives them what they came for:
                a minute after, how many are left and how angry
      leader    he sends for the one who speaks for them: the picture is the man in front of his desk
+     call      his supporters called at the microphone; the picture is taken from the gate down the
+               avenue when all of them are there: two crowds, to be told apart at sixty metres
+     clash     from beside the front, twelve seconds after they went for each other
+     routed    the moment one of the two has run (which one: `rivals.ran`)
+     apart     (instead of clash) police sent in between, a minute later
      clear     he orders the street cleared while they are only shouting (use after opening)
 
    Every scene says: how long since the first of them came, how many are here (souls) and drawn
@@ -79,6 +86,7 @@
     if (await until(30, () => K.t0 != null) == null) out.NOT_REACHED = "nobody came"; else await run(40);
   } else if (scene === "angry") { stand(); if (await until(240, () => { const m = mob(); return m && /angry|furious/.test(m.mood); }) == null) out.NOT_REACHED = "angry"; await run(7); }
   else if (scene === "push") { stand(); if (await until(240, () => { const m = mob(); return m && m.give > 2.4; }) == null) out.NOT_REACHED = "2.4 m of ground lost"; }
+  else if (scene === "alone") { const L = PR._presidential().posts.map((p) => p.ped).concat((PR.detail("president").units || []).map((u) => u.ped)).filter((q) => q && !q.dead); for (const q of L) { q.armed = false; q.ammo = 0; if (C.syncActorWeapon) C.syncActorWeapon(q); } out.disarmed = L.length; await run(1); }
   else if (/^(lawn|door|hall|found|step|after)$/.test(scene)) {
     const ST = C.presStorm, H = () => ST.house() || {}, D = site.security.doors, R = (k) => C.presidentInteriorRooms().find((r) => r.key === k), office = R("ovaloffice") || R("privatesuite"); K.hopsBad = K.hopsBad || 0;
     if (scene === "lawn") { if (!H().on) out.NOT_REACHED = "nobody is in"; put(D.mansion.x - 24, 0, D.mansion.z - D.mansion.nz * 30); face(G.x, G.z, 0.12); await run(8); }
@@ -91,6 +99,14 @@
   }
   else if (scene === "speak") { put(G.x, 0, G.z - 5); if (await until(240, () => { const q = mob(); return q && /angry|furious/.test(q.mood); }) == null) out.NOT_REACHED = "angry"; const g0 = PP.crowdGive(); out.gave = g0 && (g0.why || g0.ok); await run(60); stand(); await run(1); }
   else if (scene === "leader") { const r = PP.askLeader(); out.asked = r; const o = C.presidentInteriorRooms().find((q) => q.key === "ovaloffice"); put(o.x, o.floorY, o.z); let him = null; if (await until(200, () => { him = C.cityPeds.find((q) => q._crowdLeader || q._presGuest); return him && Math.hypot(him.pos.x - P.pos.x, him.pos.z - P.pos.z) < 7 && Math.abs(him.pos.y - P.pos.y) < 1; }) == null) out.NOT_REACHED = "he never came in"; if (him) face(him.pos.x, him.pos.z, 0.05); await run(1); }
+  else if (/^(call|clash|routed|apart)$/.test(scene)) {
+    const mine = () => { const id = PP._state().prot.rival; return id ? M.get(id) : null; }, pen = PP._state().prot.pen, between = () => { const a = mob(), b = mine(); return a && b ? { x: (a.centroid.x + b.centroid.x) / 2, z: (a.centroid.z + b.centroid.z) / 2 } : null; }, clash = () => M._clash()[0];
+    if (scene === "call") { stand(); out.called = C.address.rally("mansion", {}); if (!out.called) out.NOT_REACHED = "nobody could be called"; else if (await until(150, () => { const r = mine(); return r && r.size > r.total * 0.9; }) == null) out.NOT_REACHED = "they were never all there"; const b = between(); if (b) { put(G.x, 0, G.z - 3); face(b.x, b.z, 0.12); await run(1); } }
+    else if (scene === "clash") { if (await until(200, () => { const c = clash(); return c && c.on; }) == null) out.NOT_REACHED = "they never met"; const c = clash(); if (c && pen) { put(c.x - pen.out.x * 13, 0, c.z - pen.out.z * 13); face(c.x, c.z, 0.12); await run(12); const d = clash(); if (d) face(d.x, d.z, 0.12); await step(2); } }
+    else if (scene === "routed") { if (await until(260, () => !clash() || !mine()) == null) out.NOT_REACHED = "nobody gave way"; await run(4); const a = mob(), b = mine(); out.ran = !b || b.stage === "disperse" ? "his" : a && a.stage === "disperse" ? "the others" : "neither"; const p = b || a; if (p) face(p.centroid.x, p.centroid.z, 0.1); await step(2); }
+    else { if (await until(200, () => { const q = mob(); return q && q.foe; }) == null) out.NOT_REACHED = "they never faced each other"; const r = PP.gateOrder("between"); out.sent = r.ok || r.why; if (await until(90, () => { const q = mob(); return q && q.apart; }) == null) out.NOT_REACHED = "nobody stood between them"; await run(60); const q = mob(); out.fighting = q && q.fighting; const b = between(); if (b && pen) { put(b.x - pen.out.x * 16, 0, b.z - pen.out.z * 16); face(b.x, b.z, 0.12); await run(0.5); } }
+    const r = mine(), c = clash(); out.rivals = { ran: out.ran, his: r && { souls: r.size, bodies: r.agents, anger: r.anger, stage: r.stage, down: r.felled }, others: mob() && { down: mob().felled }, front: c || null, wholeBodiesFighting: C.cityPeds.filter((p) => p._mob && p.rage && p.state === "fight").length };
+  }
   else if (scene === "clear") { stand(); const r = PP.gateOrder("push"); out.ordered = r && (r.why || r.ok); if (await until(200, () => { const q = mob(); return !q || q.stage === "disperse" || q.cleared; }) == null) out.NOT_REACHED = "the street was never empty"; await run(6); }
   else if (scene === "breach") { put(G.x - 9, 0, G.z - 34); face(G.x, G.z, 0.14); if (await until(300, () => { const m = mob(); return m && (m.stage === "breach" || m.stage === "inside"); }) == null) out.NOT_REACHED = "the breach"; await run(4); }
   } catch (e) { if (!(e instanceof Stop)) throw e; out.NOT_REACHED = e.message; }

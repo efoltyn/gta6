@@ -1156,6 +1156,16 @@
       p.organization === "military" || p.organization === "state" || p._venueStaff || p.companion ||
       p._occupySrc === "motorcade" || p._presPublic || p._presRaid || p.swat || p._stateStaff || p._presStaff || p._presOfficer);
   }
+  /* IS HE ONE OF THE PLAYER'S OWN: for a President everybody of the state who is on
+     duty round him (his agents, his staff, the officers and soldiers, his guest at
+     the desk); for anybody else the guards he pays. */
+  function his(p) {
+    if (!p || p.dead || isPlayerBody(p)) return false;
+    const c = presCurrent();
+    if (c && c.kind === "player") return friendly(p);
+    for (let i = 0; i < HIREDS.length; i++) if (HIREDS[i].memberPedRefs.indexOf(p) >= 0) return true;
+    return false;
+  }
   function longGunName(w) { return /rifle|carbine|ak|sniper|lmg|shotgun|rocket|bazooka|launcher/i.test(String(w || "")); }
   function playerLongGunOut() {
     if (!(CBZ.cityHasGun && CBZ.cityHasGun())) return false;
@@ -3633,7 +3643,7 @@
     longShot: longShot,
     setGateOverrun: setGateOverrun,
     gateDefenseCount: gateDefenseCount,
-    giveGround: giveGround, fallBack: fallBack,
+    giveGround: giveGround, fallBack: fallBack, his: his,
     challenged: challenged,
     _presidential: presidentialProbe,
     serialize: function () {
