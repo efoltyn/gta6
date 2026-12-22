@@ -1829,7 +1829,14 @@
       const lane = gE[g] >= 0 && site.ek[gE[g]] === 0 ? laneFor(g, w, want) : want;
       if (mode !== MODE.FLEE) {
         if (lag > 1.1) gCur[g] = 0; else if (lag > 0.7) gCur[g] *= 0.4;
-      }
+      } else if (lag > 2) gCur[g] = 2.6;                                      // (they do not cut the corner of a house to catch up)
+      /* FIRST ONTO THE PAVEMENT, THEN ALONG IT. Whoever stood before a door set off with the
+         two or three metres he stood off the pavement, and lost them at 1.4 m a second while
+         he walked: along the wall, and with a shot behind him nine metres of it, through the
+         house next door (page r48/feet: a runner ninety centimetres deep in its plinth). The
+         group waits on the spot until the last of them is out. */
+      const wide = curHw(g) + 0.12;
+      for (const r of ms) if (Math.abs(mLat[r] - mSLat[r]) > 0.1 && Math.abs(gLat[g] + mLat[r]) > wide) { gCur[g] = 0; break; }
       gLat[g] += clamp(lane - gLat[g], -1.2 * dt, 1.2 * dt);
       stepAnchor(g, dt);
     } else if (mode === MODE.WAIT) {
@@ -2007,7 +2014,7 @@
       if (S.life[r] !== ST.ALIVE) continue;
       if (!(mode === MODE.STAND || mode === MODE.HELP)) {
         // formation slots ease (a file opening out after a lamp post)
-        const k = 1.4 * dt;
+        const k = (flee ? 3.6 : 1.4) * dt;
         mLat[r] += clamp(mSLat[r] - mLat[r], -k, k);
         mFwd[r] += clamp(mSFwd[r] - mFwd[r], -k, k);
         slotTarget(g, r);
@@ -2031,12 +2038,15 @@
         if (!standing && d < 1) { const f = vx * gFX[g] + vz * gFZ[g]; if (f < 0) { vx -= gFX[g] * f; vz -= gFZ[g] * f; } }
         const l = Math.hypot(vx, vz); if (l > vmax) { vx *= vmax / l; vz *= vmax / l; }
       }
+      const wants = Math.hypot(vx, vz);
       // (nobody changes his pace from one frame to the next: 4 m/s a second, a frightened man at once)
       if (!flee) { const ax = vx - S.vx[r], az = vz - S.vz[r], l = Math.hypot(ax, az), m = Math.max(0.2, 4 * dt); if (l > m) { vx = S.vx[r] + ax * m / l; vz = S.vz[r] + az * m / l; } }
       S.y[r] += ((standing && mStand[r] === 4 ? mTY[r] : footY(r)) - S.y[r]) * Math.min(1, dt * 6);
       const sp = Math.hypot(vx, vz);
       // a body ahead of its slot still walks: carry the group's pace
-      const moving = sp > 0.25 || (sp > 0.05 && !standing && gCur[g] > 0.2);
+      // (and whoever only begins to walk is walking: his first step is a slow one, and taken for standing
+      // it was thrown away, and the next, and he stood there for good, his group waiting for him)
+      const moving = sp > 0.25 || (sp > 0.05 && (wants > 0.3 || !standing && gCur[g] > 0.2));
       const speed = moving ? sp : 0;
       S.vx[r] = moving ? vx : 0; S.vz[r] = moving ? vz : 0;
       // heading: the way the body moves, else the way it was told to face
