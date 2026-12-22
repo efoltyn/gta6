@@ -303,7 +303,7 @@ export function makeWorld(o) {
     CBZ.cityStreetShot = () => true; CBZ.bodyWound = () => {};
     CBZ.crowdVoiceAt = (x, z, op) => { crowdBits.voice = Object.assign({ t: T }, op); return true; };
     const loadNew = (rel) => { const n = upd.length; load(rel); for (let i = upd.length - 1; i >= n; i--) if (!KEEP.includes(upd[i].o)) upd.splice(i, 1); };
-    quiet(() => { for (const rel of ["src/systems/pushables.js", "src/entities/crowdstore.js", "src/city/perimeter.js", "src/city/politics.js", "src/city/mob.js", "src/city/president_public.js"]) loadNew(rel); });
+    quiet(() => { for (const rel of ["src/systems/pushables.js", "src/entities/crowdstore.js", "src/city/perimeter.js", "src/city/politics.js", "src/city/mob.js", "src/city/president_public.js"].concat(o.rivals ? ["src/city/address.js"] : [])) loadNew(rel); });
     if (o.storm) stormBits(loadNew);
   } else CBZ.perimeter = { pen: () => (o.pen ? { officers: o.pen } : null), penOpen: () => W.pen };
 

@@ -3024,6 +3024,13 @@
       news("More police are sent to the Executive Mansion gate");
       return { ok: true, cmd: "more", came: came };
     }
+    if (cmd === "between") {
+      const at = PROT.rival && CBZ.mob.get(PROT.rival) ? flankFor() || entryFor(gp.x + o.x * 9, gp.z + o.z * 9, false) : null, lid = at && CBZ.mob.between ? CBZ.mob.between(PROT.mob, { n: 14, spawnAt: at }) : null;
+      if (!lid) return { ok: false, why: PROT.rival ? "Nobody can be got between them yet." : "There is only one crowd out there." };
+      if (cap) say(cap, "Two ranks, back to back! Get between them!", "#cfe0ff", 3.0);
+      news("Police are sent in between the two crowds outside the Executive Mansion");
+      return { ok: true, cmd: "between", line: lid };
+    }
     if (cmd === "push") {
       const lid = ensureShieldLine();
       if (lid && CBZ.mob.advanceLine) CBZ.mob.advanceLine(lid, 1.35);
@@ -3095,6 +3102,12 @@
       label: "More men",
       canShow: function () { return !cap.dead && PROT.active && playerPres() && hasLiveLine(); },
       onSelect: function () { gateOrder("more", cap); },
+    });
+    I.registerFor(cap, {
+      id: "pv-cap-between", slot: "e", prio: 35, campaignSafe: true, forceYes: true,
+      label: "Keep them apart",
+      canShow: function () { const q = PROT.rival && CBZ.mob ? CBZ.mob.get(PROT.mob) : null; return !cap.dead && PROT.active && playerPres() && !!(q && q.foe && !q.apart); },
+      onSelect: function () { const r = gateOrder("between", cap); if (!r.ok) say(cap, r.why, "#ffd6b0", 2.6); },
     });
     I.registerFor(cap, {
       id: "pv-cap-leader", prio: 29, campaignSafe: true, forceYes: true,
@@ -3198,6 +3211,43 @@
         if (CBZ.campaignUI && CBZ.campaignUI.clearDialogue) { try { CBZ.campaignUI.clearDialogue(); } catch (e) {} }
       } else runGateBeat();
     }, 2800);
+  }
+  /* HIS OWN PEOPLE IN THE SAME STREET. He calls them (the microphone at the gate, an
+     address), or they come by themselves when the gate has been under siege for a
+     while and enough of the country is still his. They stand down the avenue from the
+     others (city/mob.js beside); what the two do then is theirs (TWO CROWDS THAT WANT
+     THE OPPOSITE). Whoever is driven off the street remembers whose people did it. */
+  function acrossFrom(size) {
+    if (!PROT.active || !PROT.mob || PROT.breached || !CBZ.mob || !CBZ.mob.beside || (PROT.rival && CBZ.mob.get(PROT.rival))) return null;
+    const pen = PROT.pen || penPlan(); return pen ? CBZ.mob.beside(PROT.mob, size, pen.along) : null;
+  }
+  function theirsAndHis(id, size, called) {
+    PROT.rival = id; PROT.called = !!called; PROT.rivalN = size;
+    gateSays("rivals", (called ? "Your people are coming up the avenue, sir. " : "There's another crowd coming up the avenue, sir. Yours, by the colours. ") + "If those two meet I can't keep them apart with what I've got.");
+    news(called ? "The President's supporters answer his call and head for the Executive Mansion." : "Supporters of the President head for the Executive Mansion.");
+    emit("protest", { phase: "rivals", size: size, called: !!called });
+  }
+  function tickRivals(ms, dt) {
+    const M = CBZ.mob;
+    if (!PROT.rival) {
+      // by themselves: the angrier it looks on the news, and only while there are enough who still like him
+      if (ms.mood === "angry" || ms.mood === "furious") PROT.rivalT = (PROT.rivalT || 0) + dt;
+      if (PROT.rivalT > 35 && !PROT.told.rivalRoll && ms.size > 6000) {
+        PROT.told.rivalRoll = true;
+        if (h01(Math.floor(PROT.startT * 997), PROT.size, 0x7a3) < clamp((approval() - 14) / 45, 0, 0.75) && CBZ.address && CBZ.address.rally) { try { CBZ.address.rally("mansion", { own: true }); } catch (e) { console.warn("[pub] rivals", e); } }
+      }
+      return;
+    }
+    const rs = M.get(PROT.rival);
+    if (rs && ms.fighting && !PROT.told.clash) { PROT.told.clash = true; gateSays("clash", "They're at each other, sir! The whole avenue! Do I put men between them?"); shock(-0.8); if (PROT.called) why("clash", "the people you set on us", 0.45); }
+    if (rs && ms.apart && !PROT.told.apart) { PROT.told.apart = true; gateSays("apart", "We're between them, sir. It's holding."); }
+    if (!rs || rs.stage === "disperse") {
+      if (PROT.told.clash && !PROT.told.rivalEnd) { PROT.told.rivalEnd = true; if (ms.stage !== "disperse") gateSays("rivalsran", "Your people have run, sir. The others have the street, and they're pleased with themselves."); shock(-0.6); }
+      if (!rs) PROT.rival = null;
+    } else if (ms.stage === "disperse" && PROT.told.clash && !PROT.told.rivalEnd) {
+      PROT.told.rivalEnd = true; gateSays("rivalswon", "Yours have driven them off, sir. There are people lying all over the avenue.");
+      why("beaten", PROT.called ? "the people your supporters beat up" : "the beatings in the avenue", PROT.called ? 0.6 : 0.4); shock(-1.4);
+    }
   }
   /* WHO SPEAKS FOR THEM. One of the people with a bullhorn, by name. Rung or
      asked for at the gate, that person steps out of the crowd in his own body
@@ -3325,6 +3375,7 @@
     PROT.told = {};
     PROT.breached = false;
     PROT.storm = false; PROT.stormHow = null; PROT.fleeAfter = false;
+    PROT.rival = null; PROT.rivalT = 0; PROT.called = false;
     PROT.lead = null; PROT.leadPed = null; PROT.heard = false; PROT.eased = 0;
     PROT.dead = 0; PROT.furyT = 0; PROT.tempT = 0; PROT.racks = 0; PROT.gate = null;
     PROT.size = clamp(Math.round(size != null ? size : 6 + a * 14), 4, 22);
@@ -3661,6 +3712,7 @@
       news("Police drive the protesters from the Executive Mansion gate.");
     }
     chiefSays(ms);
+    tickRivals(ms, dt);
     if (lost > 0.3) racksGo(lost);
     if (CBZ.perimeter && CBZ.perimeter.yieldPen) CBZ.perimeter.yieldPen("execmansion", lost);
     if (CBZ.protection && CBZ.protection.giveGround) CBZ.protection.giveGround(lost);
@@ -4110,7 +4162,7 @@
     crisis: crisis,
     onCrisisAct: onCrisisAct,
     recentGateForce: recentGateForce,
-    gateOrder: gateOrder,
+    gateOrder: gateOrder, acrossFrom: acrossFrom, theirsAndHis: theirsAndHis,
     // giving them what they came for; the one who speaks for them (city/president_meet.js)
     crowdGive: function () { return PROT.active ? giveIn(false) : { ok: false, line: "" }; },
     askLeader: askLeader, crowdLeader: crowdLeader, crowdLeaderBody: crowdLeaderBody, crowdLeaderBack: crowdLeaderBack, crowdLeaderTold: crowdLeaderTold,

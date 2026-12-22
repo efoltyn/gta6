@@ -66,8 +66,8 @@ const at = (L, t) => { let v = null; for (const q of L) { if (q[0] > t) break; v
 const line = (o) => Object.entries(o).map(([k, v]) => k + ": " + v).join("  /  ");
 
 // the crowd he inherited goes home; the country is `ap` percent for him from here on
-function later(ap) {
-  const W = world(55), C = W.CBZ; W.logging = false; W.run(8);
+function later(ap, more) {
+  const W = world(55, more), C = W.CBZ; W.logging = false; W.run(8);
   const pr = C.presidentPublic.protests()[0]; if (pr && pr.mob) C.mob.disperse(pr.mob, false);
   W.P.pos.set(W.at.cx, 0, W.at.gz - 160); W.run(5); C.presidentPublic._state().prot.until = 0; W.run(70); W.until(200, () => !C.mob.list().length);
   W.P.pos.set(W.at.lawn.x, 0, W.at.lawn.z); W.lookAt(W.at.cx, W.at.gz); W.logging = true; C.politics.setApproval(ap); C.presidentPublic._state().prot.cooldownUntil = 0; W.crowd.news.length = 0;
@@ -128,6 +128,26 @@ const SCENES = {
       if (!L || l.breach != null) L = l; fault(l.wall > 0 || l.inView > 0, name + ": " + l.wall + " through the wall, " + l.inView + " on the lens");
     }
     return [W, L, more];
+  },
+  /* HE CALLS HIS OWN PEOPLE to the same street: who comes, over how long, from where, how it is to be told who is who, and what the two do */
+  rivals() {
+    const W = later(38, { rivals: true, storm: true }), C = W.CBZ, M = C.mob; C.presidency.emit("order", { key: "curfew", ok: true }); let called = null, id = null, at0 = null, full = null, on = null, end = null, sz = 0, hues = "", far = 0, last = null;
+    const S = C.crowds.S, A = M._agents();
+    const L = watch(W, 560, (t, m) => {
+      if (called == null && m && m.anger > 0.56 && m.size > 9000) { const r = C.address.rally("mansion", {}); id = r; called = t; at0 = M.get(r); sz = at0 && at0.total; if (!r) return true; }
+      if (called == null) return false; const r = id && M.get(id); if (m) last = m;
+      if (r && full == null && r.size >= r.total * 0.95) { full = t; const G = [{}, {}]; for (let i = 0; i < A.hi; i++) if (A.amob[i] >= 0 && !A.aside[i]) { const q = M._dress(i); const k = S.x[i] !== undefined && M._mobOf(i) === id ? 1 : 0; G[k][q] = (G[k][q] || 0) + 1; } hues = G.map((g) => { const n = Object.values(g).reduce((a, b) => a + b, 0), b = Object.entries(g).sort((a, b) => b[1] - a[1])[0]; return b ? Math.round(b[1] / n * 100) + "% in #" + (+b[0]).toString(16).padStart(6, "0") : "?"; }).join(" against "); far = Math.hypot(r.centroid.x - m.centroid.x, r.centroid.z - m.centroid.z); }
+      if (on == null && m && m.fighting) on = t; if (on != null && end == null && (!r || r.stage === "disperse" || !m || m.stage === "disperse")) { end = t; return false; } return end != null && t > end + 20; });
+    const st = C.presidentPublic._state().prot, down = last ? last.felled : 0;
+    fault(called == null || !id, "nobody could be called"); fault(at0 && at0.size > 400, at0 && at0.size + " of them in one frame"); fault(L.inView > 0, L.inView + " came into being on the lens"); fault(on == null, "the two never met"); fault(end == null, "nobody ever gave way"); fault(on != null && on - called < 25, "at each other " + (on - called) + " s after the call");
+    return [W, L, { "called at": called + " s", "they are": sz, "all there after": full == null ? "never" : (full - called).toFixed(0) + " s", "apart": far.toFixed(0) + " m, middle to middle", "worn": hues, "at each other after": on == null ? "never" : (on - called).toFixed(0) + " s", "over after": end == null ? "never" : (end - on).toFixed(0) + " s, " + (M.get(id) && M.get(id).stage !== "disperse" ? "his stayed" : "his ran"), "down": down + " of the others", "whole bodies": W.fights.blows + " blows, " + W.fights.ko + " on the floor", "he is told": W.said.filter((q) => q.who === "phone" && /avenue|between|street, and|Your people/.test(q.line)).map((q) => q.line).join(" | ") }];
+  },
+  /* and he has men put between them before they meet */
+  apart() {
+    const W = later(38, { rivals: true, storm: true }), C = W.CBZ, M = C.mob; C.presidency.emit("order", { key: "curfew", ok: true }); let id = null, sent = null, there = null, fought = false, r0 = null;
+    const L = watch(W, 460, (t, m) => { if (!id && m && m.anger > 0.56 && m.size > 9000) id = C.address.rally("mansion", {}); if (!id) return false; const r = M.get(id); if (!sent && m && m.foe) { r0 = C.presidentPublic.gateOrder("between"); if (r0.ok) sent = t; } if (sent && !there && m && m.apart) there = t; if (there && t > there + 3 && m && m.fighting) fought = true; return there && t > there + 90; });
+    fault(!sent, "nobody could be sent: " + (r0 && r0.why)); fault(!there, "they never stood between them"); fault(fought, "and the two fought through a shield line");
+    return [W, L, { "sent at": sent + " s", "between them after": there == null ? "never" : (there - sent).toFixed(0) + " s", "a minute and a half later": fought ? "FIGHTING" : "still two crowds shouting" }];
   },
   /* three hundred people with murder in their hearts are not an army */
   few() {
