@@ -1623,7 +1623,7 @@
       }, {
         // somebody is in there (city/motelnight.js: the room beside the cheap one)
         id: "unit-door-knock", slot: "e",
-        canShow: function (d) { return !!d && !d.open && !d.free && !unitMayOpen(d) && !!(CBZ.cityMotelNight && CBZ.cityMotelNight.someone(d)); },
+        canShow: function (d) { return !!d && !d.open && !unitMayOpen(d) && !!(CBZ.cityMotelNight && CBZ.cityMotelNight.someone(d)); },
         label: "Knock",
         onSelect: function (d) { CBZ.cityMotelNight.knock(d); },
       }, {
@@ -1673,7 +1673,8 @@
       }],
     });
     I.describe("unitdoor", function (d) {
-      if (d.free) return { label: "", note: "" };
+      if (d.free && !d.lodger) return { label: "", note: "" };
+      if (d.lodger) return { label: d.label.replace(/^r/, "R"), note: d.open || unitMayOpen(d) ? "" : "Bolted" };       // (a guest room of an inn, city/fitout_house.js)
       if (isOwnedHomeDoor(d)) {
         const lot = unitLot(d);
         const hName = lot && lot.building && lot.building.home && lot.building.home.name;
