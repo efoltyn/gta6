@@ -64,7 +64,7 @@
 
   /* ================================================================ WHO */
   function onDuty(p) {
-    return p.kind === "cop" || p.kind === "guard" || p.kind === "security" || p.kind === "military" || !!p.milRank || !!p.organization;
+    return p.kind === "cop" || p.kind === "guard" || p.kind === "security" || p.kind === "military" || !!p.armyUnit || !!p.milRank || !!p.organization;
   }
   function able(p) {
     if (!p || p.dead || p.ko > 0 || p.culled || p.inCar || p.enterT > 0 || p._npcAttached || p.sitting || p.asleep) return false;
@@ -174,7 +174,7 @@
   }
   function choose(cam) {
     pickN = 0; round++;
-    sweep(CBZ.cityCops, cam); sweep(CBZ.cityPeds, cam);
+    sweep(CBZ.cityArmy, cam); sweep(CBZ.cityCops, cam); sweep(CBZ.cityPeds, cam);
     for (const S of slots) {
       if (!S.who) continue;
       let keep = false;

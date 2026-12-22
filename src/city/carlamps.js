@@ -254,9 +254,9 @@
     const f = A && typeof A.groundDecalY === "function" ? A.groundDecalY : (IA && typeof IA.groundAt === "function" ? IA.groundAt : null);
     const cam = CBZ.camera.position;
     let n = 0, budget = RESAMPLE_BUDGET;
-    const cars = CBZ.cityCars || [];
-    for (let i = 0; i < cars.length && n < CAP; i++) {
-      const c = cars[i];
+    const own = CBZ.cityCars || [], hulls = CBZ.nightHulls || [];       // (and the army's hulls, city/armylamps.js: they go first)
+    for (let i = 0; i < own.length + hulls.length && n < CAP; i++) {
+      const c = i < hulls.length ? hulls[i] : own[i - hulls.length];
       if (c && !!c.lightsOff !== !!c._lensOff) lenses(c, !!c.lightsOff);
       if (!lit(c)) { if (c) c._lampsOn = false; continue; }
       const dx = c.pos.x - cam.x, dz = c.pos.z - cam.z;
@@ -264,7 +264,7 @@
       const gone = c._parts ? c._parts.lamps : 0, front = (gone & 1 ? 0 : 1) + (gone & 2 ? 0 : 1), rear = (gone & 4 ? 0 : 1) + (gone & 8 ? 0 : 1);
       c._lampSide = front === 1 ? (gone & 1 ? -1 : 1) : 0; const tailSide = rear === 1 ? (gone & 4 ? -1 : 1) : 0;
       c._lampsOn = k > 0.3 && front > 0;             // census flag: "lit" means visibly lit, not a 2% dusk fade
-      const dims = (c.group.userData && c.group.userData.vehicleDims) || null;
+      const dims = c._dims || (c.group.userData && c.group.userData.vehicleDims) || null;
       const half = dims && dims.length ? dims.length * 0.5 : 2.2;
       const w = dims && dims.width ? dims.width : 2.0;
       const h = c.heading, fx = Math.sin(h), fz = Math.cos(h);
