@@ -52,9 +52,9 @@
   function bloom(){
     const T=[],r=seeded(23);
     for(let k=0;k<9;k++){const a=r()*6.2832,L=.34+r()*.2,x=Math.cos(a)*L,z=Math.sin(a)*L,px=-Math.sin(a)*.07,pz=Math.cos(a)*.07,c=.8+r()*.4,A=[0,.02,0,.10*c,.115*c,.06*c];T.push(A,[x+px,.2,z+pz,.20*c,.225*c,.12*c],[x-px,.26,z-pz,.22*c,.24*c,.13*c]);}
-    for(let k=0;k<15;k++){const a=r()*6.2832,L=.1+.42*Math.sqrt(r()),x=Math.cos(a)*L,z=Math.sin(a)*L,y=.40+.26*r()*(1-L),w=.075+.03*r(),q=.85+.3*r(),c=[.86*q,(.30+.13*r())*q,.022],d=[.62*q,.19*q,.015];
-      for(let i=0;i<5;i++){const u=i/5*6.2832,v=(i+1)/5*6.2832;T.push([x,y+.02,z,...c],[x+Math.cos(v)*w,y,z+Math.sin(v)*w,...(i%2?c:d)],[x+Math.cos(u)*w,y,z+Math.sin(u)*w,...(i%2?c:d)]);}
-      T.push([x*.5,.05,z*.5,.12,.15,.07],[x+.012,y,z,.14,.17,.08],[x-.012,y,z,.14,.17,.08]);}
+    for(let k=0;k<11;k++){const a=r()*6.2832,L=.1+.46*Math.sqrt(r()),x=Math.cos(a)*L,z=Math.sin(a)*L,y=.40+.26*r()*(1-L),w=.10+.035*r(),q=.9+.35*r(),c=[.92*q,(.31+.13*r())*q,.018],d=[.66*q,.19*q,.012],u=r()*6;
+      for(let i=0;i<3;i++){const b=u+i*2.0944,v=b+2.0944;T.push([x,y+.03,z,...c],[x+Math.cos(v)*w,y,z+Math.sin(v)*w,...(i%2?c:d)],[x+Math.cos(b)*w,y,z+Math.sin(b)*w,...c]);}
+      T.push([x*.5,.05,z*.5,.12,.15,.07],[x+.014,y,z,.14,.17,.08],[x-.014,y,z,.14,.17,.08]);}
     return build(T);
   }
   const LOW={sage:1,bloom:1};                       // (ground cover: no shadow, nothing to walk into)
@@ -102,7 +102,7 @@
   F.treesFor=(root,i)=>{
     const L=F.layoutOf?.(i),W=L&&L.def.woods;if(!W)return 0;
     const [,cx,cz]=F.places[i],H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,phone=C.deviceClass==="phone",step=W.step*(phone?1.7:1),noise=(x,z,f)=>F._landTest?F._landTest.S(0,x/f+.37,z/f+.11):.5,pts=[],rare=[];
-    const keep=L.lots.concat(L.dead);
+    const keep=L.lots.concat(L.dead),off=LOW[W.kind]?13:17;                     // (flowers come up to the shoulder; a tree stands off it)
     // an orchard stands in lines
     if(W.rows){
       for(const [x0,z0,x1,z1] of W.rows)for(let x=x0;x<=x1;x+=W.step*(phone?1.35:1))for(let z=z0;z<=z1;z+=W.step*.82){
@@ -127,14 +127,14 @@
       if(F.reservedAt?.(x,z,6))continue;
       const town=F.townReach(i,x,z)+L.def.level;                       // metres from the nearest street
       if(town<W.from||open<-W.inside||Math.hypot(gx,gz)>W.reach||F.coast(x,z)<(W.shore||40))continue;
-      if(keep.some(l=>Math.abs(l.cx-x)<l.w/2+3&&Math.abs(l.cz-z)<l.d/2+3)||F.routes.some(([u,v,s,t])=>x>Math.min(u,s)-17&&x<Math.max(u,s)+17&&z>Math.min(v,t)-17&&z<Math.max(v,t)+17))continue;
+      if(keep.some(l=>Math.abs(l.cx-x)<l.w/2+3&&Math.abs(l.cz-z)<l.d/2+3)||F.routes.some(([u,v,s,t])=>x>Math.min(u,s)-off&&x<Math.max(u,s)+off&&z>Math.min(v,t)-off&&z<Math.max(v,t)+off))continue;
       if((F.motels||[]).concat(F.crewLots||[],F.plots).some(m=>Math.abs(m.x-x)<27&&Math.abs(m.z-z)<27))continue;
       if((L.def.pads||[]).some(q=>x-cx>q[0]-2&&x-cx<q[1]+2&&z-cz>q[2]-2&&z-cz<q[3]+2))continue;
       if(Object.keys(F.MARKS).some(k=>L.def[k]&&Math.hypot(x-cx-L.def[k].x,z-cz-L.def[k].z)<(k==="stack"?62:F.MARKS[k]+11)))continue;
       const y=F.height(x,z),grade=Math.max(Math.abs(F.height(x+7,z)-F.height(x-7,z)),Math.abs(F.height(x,z+7)-F.height(x,z-7)))/14;
       if(y>W.top+70*(noise(x,z,90)-.5)||grade>W.grade)continue;
       if(L.def.bay&&F.coast(x,z)<(W.shore||14))continue;
-      const thick=noise(x,z,150)*.75+noise(x,z,47)*.25+(W.up?Math.min(.22,y/160):0);if(thick<W.bare+.22*(H(x,z,0x54)-.5))continue;
+      const thick=(W.drift?noise(x,z,44)*.7+noise(x,z,15)*.3:noise(x,z,150)*.75+noise(x,z,47)*.25)+(W.up?Math.min(.22,y/160):0);            // (drift: flowers come up in swathes, not evenly)if(thick<W.bare+.22*(H(x,z,0x54)-.5))continue;
       const h=W.h[0]+(W.h[1]-W.h[0])*Math.pow(H(x,z,0x55),1.4);
       (W.rare&&H(x,z,0x56)<W.rare.share?rare:pts).push({x,y,z,h,tint:LOW[W.kind]?.6+.8*H(x,z,0x57):.78+.44*H(x,z,0x57)});
     }

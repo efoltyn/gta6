@@ -140,6 +140,8 @@
         }
       }
       if(D.stack)smelter(K,D.stack);
+      F.forecourtDress?.(K,A,town,lay,clear);
+      if(D.auction)F.auctionDress?.(K,A,town,D.auction);
       if(D.mine){
         const m=D.mine;
         for(const [x,z,n] of [[-16,-20,4],[17,-24,3]]){for(let j=0;j<n;j++)for(let i=0;i<5-j;i++)K.rod("pole",m.x+x+(i-(4-j)/2)*.42,.2+j*.36,m.z+z-2.6,m.x+x+(i-(4-j)/2)*.42,.2+j*.36,m.z+z+2.6,.2,7);K.solid(m.x+x-1.1,m.x+x+1.1,m.z+z-2.7,m.z+z+2.7,0,1.4);}

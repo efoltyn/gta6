@@ -35,6 +35,9 @@
     return out;
   };
   F.forecourts=(A,town,lay,PARKED)=>{
+    // the ground they stand on: paved from the shop's front to the road
+    const paved=lay.lots.filter(l=>l.pick&&l.pick.sale).map(l=>{const nx=l.door.nx,nz=l.door.nz,run=(nx?l.d:l.w)+14;return{x:l.door.x+nx*11,z:l.door.z+nz*11,w:nx?23:run,d:nx?run:23};});
+    if(paved.length&&F.patch)F.patch(A.root,paved,"lane");
     for(const l of lay.lots){
       const s=l.pick&&l.pick.sale;if(!s)continue;
       F.forecourtSpots(l).slice(0,s.cars.length).forEach((p,i)=>{
@@ -88,6 +91,7 @@
       const q={x:p.x,z:p.z,face:Math.PI,model:name,make:()=>model(name,k),color:PAINTS[(H(p.x,p.z,0x5b2)*PAINTS.length)|0],A,car:null,i,sold:false,yard:Y};Y.lots.push(q);PARKED.push(q);
     }
     YARDS.push(Y);
+    if(F.patch)F.patch(A.root,[{x:Y.x,z:Y.z,w:W*2+2,d:DP*2+2}],"gravel");
     if(C.cityStaffPost){
       if(C.cityStaffVenue)C.cityStaffVenue("auction"+town.id,{stations:15,note:"the auction at "+town.name});
       const post=(id,x,z,face,job,o)=>{const p=at(Y,x,z);return C.cityStaffPost(Object.assign({venue:"auction"+town.id,id:"auction"+town.id+":"+id,x:p.x,z:p.z,face,near:120,far:230,job,archetype:"laborer",opts:{wealth:.4,aggr:.2}},o));};

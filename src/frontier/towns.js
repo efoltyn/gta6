@@ -226,7 +226,7 @@
     // the apron, a field of dead airliners past the runway, and a town that lives off both
     10: {
       palette: { ground: 0xc19a5e, verge: 0xb58a45, road: 0x7a7266, wood: 0x8a6a44, accent: 0xd0761f, sidewalk: 0xc2ab84, edge: 0x7a6346 }, biome: "desert", walls: "painted", level: 40, poles: 1, wealth: 0.55, earth: { hex: 0xc58a34, reach: 170, k: 0.5 }, surface: { street: "avenue", yard: "gravel" },
-      woods: { kind: "bloom", step: 5.2, reach: 330, from: 9, inside: 330, top: 60, grade: 0.6, bare: 0.34, h: [0.5, 1.0], rare: { kind: "sage", share: 0.16, h: [0.6, 1.3] } },
+      woods: { kind: "bloom", step: 3.3, reach: 300, from: 5, inside: 300, top: 60, grade: 0.6, bare: 0.5, drift: 1, h: [0.6, 1.15], rare: { kind: "sage", share: 0.06, h: [0.6, 1.3] } },
       road: { half: 11, set: 9, line: [[0, -190], [0, 150]] },
       streets: [
         { name: "Highway", highway: true, half: 11, pts: [[0, -196], [0, 120]],
