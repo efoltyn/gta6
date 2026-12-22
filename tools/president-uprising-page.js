@@ -39,6 +39,9 @@
      clash     from beside the front, twelve seconds after they went for each other
      routed    the moment one of the two has run (which one: `rivals.ran`)
      apart     (instead of clash) police sent in between, a minute later
+     grief     SET BY HAND, not played: people were shot at this gate last week. Between gather and
+               angry it turns "take him" into "kill him":
+               opening,gather,grief,angry,push,alone,breach,found,step,after ends with him dead
      clear     he orders the street cleared while they are only shouting (use after opening)
 
    Every scene says: how long since the first of them came, how many are here (souls) and drawn
@@ -107,6 +110,7 @@
     else { if (await until(200, () => { const q = mob(); return q && q.foe; }) == null) out.NOT_REACHED = "they never faced each other"; const r = PP.gateOrder("between"); out.sent = r.ok || r.why; if (await until(90, () => { const q = mob(); return q && q.apart; }) == null) out.NOT_REACHED = "nobody stood between them"; await run(60); const q = mob(); out.fighting = q && q.fighting; const b = between(); if (b && pen) { put(b.x - pen.out.x * 16, 0, b.z - pen.out.z * 16); face(b.x, b.z, 0.12); await run(0.5); } }
     const r = mine(), c = clash(); out.rivals = { ran: out.ran, his: r && { souls: r.size, bodies: r.agents, anger: r.anger, stage: r.stage, down: r.felled }, others: mob() && { down: mob().felled }, front: c || null, wholeBodiesFighting: C.cityPeds.filter((p) => p._mob && p.rage && p.state === "fight").length };
   }
+  else if (scene === "grief") { PP.because("dead", "the people shot at the gate", 1); stand(); await run(12); }
   else if (scene === "clear") { stand(); const r = PP.gateOrder("push"); out.ordered = r && (r.why || r.ok); if (await until(200, () => { const q = mob(); return !q || q.stage === "disperse" || q.cleared; }) == null) out.NOT_REACHED = "the street was never empty"; await run(6); }
   else if (scene === "breach") { put(G.x - 9, 0, G.z - 34); face(G.x, G.z, 0.14); if (await until(300, () => { const m = mob(); return m && (m.stage === "breach" || m.stage === "inside"); }) == null) out.NOT_REACHED = "the breach"; await run(4); }
   } catch (e) { if (!(e instanceof Stop)) throw e; out.NOT_REACHED = e.message; }
