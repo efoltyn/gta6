@@ -2995,7 +2995,13 @@
     if (s.speedField) actor.speed = s.speed;
     if (actor.grounded != null) actor.grounded = false;
     if (rig.group.position !== ap) rig.group.position.copy(ap);
-    rig.group.rotation.y = s.yaw;
+    /* HE TURNS INTO IT. He was put square to the wall in one frame, whatever way
+       he came at it: a quarter turn in a sixtieth of a second. The turn takes the
+       gather, at a man's pivot (9 rad/s, never past a third of the move), while
+       his hands are still on their way to the wall. */
+    if (s.yaw0 == null) { s.yaw0 = rig.group.rotation.y; let d = (s.yaw - s.yaw0) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2; s.yawD = d; }
+    const tk = Math.min(1, s.elapsed / Math.max(0.05, Math.min(Math.abs(s.yawD) / 9 * 1.5, s.duration / 3)));
+    rig.group.rotation.y = s.yaw0 + s.yawD * tk * tk * (3 - 2 * tk);
     rig.traversePose = s;
     if (!s.sounded && s.t >= 0.30) {
       s.sounded = true;
