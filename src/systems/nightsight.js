@@ -181,7 +181,7 @@
      you is in the same light. Five short rays, three times a second, at night. */
   const LOTS = { of: null, n: -1, at: 0, grid: new Map() }, LC = 48;
   function lotLists(A) { const X = A.annex || {}; return [A.lots, A.shopLots, A.homeLots, X.lots, X.shopLots, X.homeLots]; }
-  function putRoom(r) {
+  function putRoom(r) {      // { b, l: its lot, x0..z1, y0, y1, has?(x, z, y) }
     for (let cx = Math.floor(r.x0 / LC); cx <= Math.floor(r.x1 / LC); cx++) for (let cz = Math.floor(r.z0 / LC); cz <= Math.floor(r.z1 / LC); cz++) {
       const k = cx * 100003 + cz, c = LOTS.grid.get(k); if (c) c.push(r); else LOTS.grid.set(k, [r]);
     }
@@ -198,7 +198,7 @@
   // a motel: raised and struck as you come and go in Frontier, so what stands on its lot is asked at the time
   function putMotel(l) {
     const b = l.building, h = Math.max(l.w || 0, l.d || 0, 60) / 2 + 6;
-    putRoom({ b: b, x0: l.cx - h, x1: l.cx + h, z0: l.cz - h, z1: l.cz + h, y0: -1e9, y1: 1e9, has: function (x, z, y) {
+    putRoom({ b: b, l: l, x0: l.cx - h, x1: l.cx + h, z0: l.cz - h, z1: l.cz + h, y0: -1e9, y1: 1e9, has: function (x, z, y) {
       const M = b.motelOf; if (!M) return false;
       const U = CBZ.motelKit && CBZ.motelKit.U, hx = (U && U.HX || 2.15) + 0.1, hz = (U && U.HZ || 3.8) + 0.1, B = M.bays || [], o = M.office && M.office.room;
       for (let i = 0; i < B.length; i++) { const r = B[i], ax = Math.abs(x - r.x), az = Math.abs(z - r.z); if ((r.nz ? ax < hx && az < hz : ax < hz && az < hx) && (y == null || y > r.gy - 0.6 && y < r.gy + 2.6)) return true; }
@@ -221,7 +221,7 @@
       if (b.room) putCorners(b, b.room.a, b.room.b, -2, 6);
       if (!(b.w > 0 && b.d > 0)) continue;
       const x = Number.isFinite(b.ox) ? b.ox : l.cx, z = Number.isFinite(b.oz) ? b.oz : l.cz; if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
-      putRoom({ b: b, x0: x - b.w / 2 + 0.4, x1: x + b.w / 2 - 0.4, z0: z - b.d / 2 + 0.4, z1: z + b.d / 2 - 0.4, y0: -1e9, y1: b.h > 0 ? (Number.isFinite(b.oy) ? b.oy : 0) + b.h - 0.6 : 1e9 });
+      putRoom({ b: b, l: l, x0: x - b.w / 2 + 0.4, x1: x + b.w / 2 - 0.4, z0: z - b.d / 2 + 0.4, z1: z + b.d / 2 - 0.4, y0: -1e9, y1: b.h > 0 ? (Number.isFinite(b.oy) ? b.oy : 0) + b.h - 0.6 : 1e9 });
     }
     fields.forEach(putTerminal);
   }
@@ -260,9 +260,42 @@
     if (out) { out.x0 = x - b - 0.3; out.x1 = x + a + 0.3; out.z0 = z - d - 0.3; out.z1 = z + c + 0.3; }
     return true;
   }
+  /* IS ANYBODY'S LIGHT ON. Where people are, or a place is staffed, it is: a shop,
+     a block of flats, an office, a ministry, a base, a motel. Two kinds of house
+     are dark at night, and a torch is what you see by in them:
+       · somebody else's house with nobody up in it. Whoever sleeps, sleeps in the
+         dark; whoever walks in puts the light on, and finds you in it. Your own
+         is lit when you come home.
+       · one with no power: a derelict nobody holds, or a building so badly hit
+         that its floors are going (city/structural.js CRITICAL, or half its
+         strength gone).
+     Asked for the building YOU are in only: anybody else who is asked about is
+     himself the somebody who has the light on. */
+  const HERE = { r: null, y: 0, on: true };
+  function powered(r) {
+    const b = r.b, S = CBZ.structure;
+    if (b.abandoned && !b.gang) return false;
+    if (S && S.state && r.l) { const q = S.state(r.l); if (q && (q.stage >= 4 || q.frac >= 0.5)) return false; }
+    return true;
+  }
+  function yours(r) {
+    const h = r.b.home, g = CBZ.game, s = g && g.citySpawnPoint;
+    return !!(h && h.owned || r.l && CBZ.cityHome && CBZ.cityHome.hasKey && CBZ.cityHome.hasKey(r.l) || r.l && CBZ.cityOwnsLot && CBZ.cityOwnsLot(r.l) || s && s.x > r.x0 && s.x < r.x1 && s.z > r.z0 && s.z < r.z1);
+  }
+  function someoneUp(r, y) {
+    for (const list of [(CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, CBZ.cityCops]) if (list) for (let i = 0; i < list.length; i++) {
+      const a = list[i], p = a && a.pos; if (!p || a.dead || a.ko > 0 || a._propBed || a._propLie || a.inCar) continue;
+      if (p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1 && Math.abs((p.y || 0) - y) < 3) return true;
+    }
+    return false;
+  }
+  function aHouse(r) { const H = CBZ.cityHome; return !!r.b.home && !!(r.b.isHouse || (H && H.isHouse && r.l ? H.isHouse(r.l) : (r.b.storeys || 9) <= 2)); }
+  function lightsOn(r, y) { return powered(r) && (!aHouse(r) || yours(r) || someoneUp(r, y)); }
+
   function indoors(x, z, y) {
     if (YOU.in && (y == null || Math.abs(y - YOU.y) < 3) && (Math.abs(x - YOU.x) < 3 && Math.abs(z - YOU.z) < 3 || x > YOU.x0 && x < YOU.x1 && z > YOU.z0 && z < YOU.z1)) return true;
-    return inBuilding(x, z, y);
+    const r = houseAt(x, z, y);
+    return !!r && (HERE.on || r !== HERE.r || y != null && Math.abs(y - HERE.y) >= 3);
   }
 
   /* ================================================================ THE BEAMS
@@ -392,7 +425,7 @@
     const pl = rig.place;
     if (!city() || !(rig.nightWeight(+CBZ.sunHeight || 0) > 0 || (CBZ.nightAmount || 0) > 0.05)) {
       if (pl.town || pl.room || pl.lit) pl.town = pl.room = pl.lit = 0;
-      askT = 0; YOU.in = false;
+      askT = 0; YOU.in = false; HERE.r = null; HERE.on = true; NS.unlit = 0;
       return;
     }
     const P = CBZ.player && CBZ.player.pos, C = CBZ.camera && CBZ.camera.position;
@@ -403,7 +436,9 @@
     if (roomT <= 0) {
       roomT = 0.33;
       YOU.x = P.x; YOU.y = P.y; YOU.z = P.z;
-      YOU.in = !(CBZ.player.driving || CBZ.player._aircraft) && !inBuilding(P.x, P.z, P.y) && enclosed(P.x, P.y, P.z, YOU);   // (a footprint already answers: no rays)
+      const r = houseAt(P.x, P.z, P.y), onFoot = !(CBZ.player.driving || CBZ.player._aircraft);
+      YOU.in = onFoot && !r && enclosed(P.x, P.y, P.z, YOU);      // (a footprint already answers: no rays)
+      HERE.r = r; HERE.y = P.y; HERE.on = !r || !onFoot || lightsOn(r, P.y);
     }
     if (askT <= 0) {
       askT = 0.1;
@@ -425,11 +460,13 @@
     const kT = first ? 1 : Math.min(1, dt * 1.1), kR = first ? 1 : Math.min(1, dt * 5);
     pl.town += (want.town - pl.town) * kT;
     pl.room += (want.room - pl.room) * kR;
+    const u = NS.unlit + ((HERE.on ? 0 : burning()) - NS.unlit) * kR; NS.unlit = u < 0.004 ? 0 : u;
     pl.lit += (want.lit - pl.lit) * kR;
   });
 
-  CBZ.nightSight = {
+  const NS = CBZ.nightSight = {
     rig: RIG,
+    unlit: 0,              // 0..1 you stand in a house at night with no light on (city/fitout.js: what its rooms give off by themselves)
     beams: beams,
     beam: function (rec) { if (rec && beams.indexOf(rec) < 0) beams.push(rec); return rec; },
     drop: function (rec) { const i = beams.indexOf(rec); if (i >= 0) { beams[i] = beams[beams.length - 1]; beams.pop(); } },

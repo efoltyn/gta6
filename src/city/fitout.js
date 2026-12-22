@@ -1657,7 +1657,11 @@
     if (!g || g.mode !== "city" || CFG.FITOUT === false) { if (LIVE.length) disposeAll(); return; }
     if (LIVE.length) {
       const night = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
-      FIT_LIT.value = 0.12 + 0.42 * Math.max(0, Math.min(1, night));
+      // (no light on in the house you stand in: a stranger's with nobody up, or
+      // one with no power. The value is kept on the material: it is made late.)
+      const off = CBZ.nightSight ? CBZ.nightSight.unlit || 0 : 0, glow = MATS.glow;
+      FIT_LIT.value = (0.12 + 0.42 * Math.max(0, Math.min(1, night))) * (1 - 0.9 * off);
+      if (glow && (glow._off || 0) !== off) { glow._off = off; glow.color.setScalar(1 - 0.92 * off); }
     }
     scanT -= dt;
     if (scanT > 0) return;

@@ -183,6 +183,15 @@ console.log("\nrooms that are on nobody's lot list (the Mansion, a bunker, a tow
   B.motelOf = { gy: 0, bays: [{ x: D.x + 5, z: D.z, gy: 0.2, nx: 1, nz: 0 }], office: { room: { a: { x: D.x - 4, z: D.z - 6 }, b: { x: D.x - 12, z: D.z - 12 } } } }; N.settle(1);
   ok(before < 0.1 && C.lightAt(D.x + 8.5, D.z + 1.5, 0.2) > 0.85 && C.lightAt(D.x + 5, D.z + 3, 0.2) < 0.1, "a motel room is lit along its own length as soon as it stands, not the car park beside it");
   ok(C.lightAt(D.x - 8, D.z - 9, 0) > 0.85, "...and so is its office"); A.annex = was; N.settle(3);
+  // whose light is on
+  const house = { w: 12, d: 12, h: 6, oy: 0, storeys: 2, isHouse: true, home: { owned: false } }, lot = { cx: D.x, cz: D.z, building: house }, NS = C.nightSight, here = () => { N.settle(1.5); return C.lightAt(D.x, D.z, 0); };
+  A.annex = { lots: [lot] }; N.settle(3); const empty = here(), un = NS.unlit, pl = C.lightRig.place.room;
+  ok(empty < 0.1 && un > 0.9 && pl < 0.05, "a stranger's house with nobody up in it is dark: " + empty.toFixed(2) + ", its rooms give off " + (1 - un).toFixed(2));
+  const who = { pos: { x: D.x + 2, y: 0, z: D.z + 2 }, _propBed: {} }, pedsWas = C.cityPeds; C.cityPeds = [who]; const asleep = here(); who._propBed = null; const up = here(), un2 = NS.unlit;
+  ok(asleep < 0.1 && up > 0.85 && un2 < 0.1, "...they sleep in the dark, and whoever gets up puts the light on"); who.dead = true; const dead = here(); C.cityPeds = pedsWas;
+  house.home.owned = true; const home = here(); house.home.owned = false; ok(dead < 0.1 && home > 0.85, "a dead man lights nothing; your own house is lit when you are in it");
+  delete house.home; const shop = here(); C.structure = { state: () => ({ stage: 4, frac: 0.7 }) }; const hit = here(); C.structure = null; ok(shop > 0.85 && hit < 0.1, "a shop is lit, and out when the building is shot to pieces");
+  house.abandoned = true; house.gang = null; const ruin = here(); house.gang = "x"; ok(ruin < 0.1 && here() > 0.85, "a derelict is dark until a gang holds it"); A.annex = was; N.settle(3); ok(NS.unlit === 0, "outside, nothing is left switched off");
 }
 
 /* ---------------------------------------------------------------- 5 */
