@@ -4574,7 +4574,7 @@
       const cartYaw = rng() * 6.28, moves = !!(CBZ.campTrolley && CBZ.streetPropKit && CBZ.streetHW);
       if (moves) rng(); else shoppingCart(cp.x, cp.z, cartYaw);      // (city/trolley.js pushes it; the draw is the baked one's tarpaulin)
       const cc = at(tOff, 1.0);
-      camps.push({ x: cc.x, z: cc.z, r: 3.6, cart: moves ? { x: cp.x, z: cp.z, yaw: cartYaw } : null });        // anchor: vagrants/cops read this
+      camps.push({ x: cc.x, z: cc.z, r: 3.6, cart: moves ? { x: cp.x, z: cp.z, yaw: cartYaw, tx: F.tx, tz: F.tz } : null });      // (tx, tz: along the wall)        // anchor: vagrants/cops read this
       city.streetProps.push({ x: cc.x, z: cc.z, type: "camp" });
       return true;
     }

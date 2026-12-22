@@ -14,6 +14,12 @@
    the trolley stays where it stopped, in the way of anybody walking, and he,
    or another of the camp, comes back for it when it is quiet.
 
+   What a camp gives (CBZ.cityCamps): x, z where its fire is, and cart: { x, z,
+   yaw } where the trolley is parked (rotation.y; its bar is at local -x), with
+   tx, tz along the wall behind it if there may be a second. His stops are the
+   doors of the lots (building.door with its normal pointing in) within 85 m of
+   the camp, 12 to 60 m from one to the next; peds.js finds the way.
+
    Cost: one mesh for the cart and one for its load, shared; nothing moves
    further than ACTIVE metres from you, and nothing is pushed out of sight.
      CBZ.campTrolley = { rules, list(), reset() }
@@ -90,10 +96,10 @@
     const camps = CBZ.cityCamps || [];
     if (!carts.length && camps.length) camps.forEach(function (k, i) {
       const at = k.cart; if (!at) return;
-      const n = h01(k.x, k.z, 41) < 0.4 ? 2 : 1;
+      const n = at.tx != null && h01(k.x, k.z, 41) < 0.4 ? 2 : 1;
       for (let j = 0; j < n; j++) {
-        // the second stands on the other side of the fire, along the wall, where the camp still is
-        const p = j ? { x: 2 * k.x - at.x, z: 2 * k.z - at.z, ry: at.yaw + 2.2 } : { x: at.x, z: at.z, ry: at.yaw };
+        // the second stands beyond the first, along the wall (never nearer to it or to the kerb)
+        const s = (at.x - k.x) * at.tx + (at.z - k.z) * at.tz < 0 ? -1.15 : 1.15, p = j ? { x: at.x + at.tx * s, z: at.z + at.tz * s, ry: at.yaw + 2.2 } : { x: at.x, z: at.z, ry: at.yaw };
         carts.push({ camp: k, home: p, x: p.x, y: groundAt(p.x, p.z, 0.1), z: p.z, ry: p.ry, yaw: p.ry + Math.PI / 2, load: (i + j) % 3, group: null, col: null, man: null, job: null, restT: 4 + 9 * h01(k.x, k.z, 43 + j), seq: i * 7 + j });
       }
     });
