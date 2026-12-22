@@ -1908,7 +1908,7 @@
     const c = _aircraftFlying(); if (!c || c.armed === false || !(c.flares > 0) || c.onGround || !CBZ.airFight || (c.flareT || 0) > (CBZ.now || 0)) return false;
     c.flares--; c.flareT = (CBZ.now || 0) + 700; return CBZ.airFight.flares("you", c.pos.x, c.pos.y, c.pos.z, c.vx || 0, c.vy || 0, c.vz || 0);
   };
-  const _shot = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, vx: 0, vy: 0, vz: 0, mine: true, by: null, dmg: 12 }, _ld = { x: 0, y: 0, z: 0, t: 0 };
+  const _shot = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, vx: 0, vy: 0, vz: 0, mine: true, by: null, dmg: 18 /* four hits bring an F-35 down; at twelve it took six, and in r37 nobody fell in 150 s */ }, _ld = { x: 0, y: 0, z: 0, t: 0 };
   /* THE CAMERA LEANS TO THE FIGHT. An upright phone shows thirty degrees: whoever was
      not dead ahead was an arrow at the edge, and his smoke, his wing and his fall
      happened beside the picture. So the view turns round your aeroplane towards him,

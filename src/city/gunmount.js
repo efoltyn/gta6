@@ -197,8 +197,9 @@
   function lay(m, yaw, pitch, dt) {
     const G = m.G, off = wrap(yaw - m.home), y = m.home + Math.max(-m.arc, Math.min(m.arc, off)), dy = wrap(y - m.yaw), sy = G.slew * dt;
     m.yaw = wrap(m.yaw + Math.max(-sy, Math.min(sy, dy)));
-    // over its own cab a gun in a bed cannot look down
-    const low = m.on === "bed" && Math.abs(m.yaw) < 0.62 ? 0.0 : G.down, p = Math.max(low, Math.min(G.up, m.reload > 0 ? 0.42 : pitch)), sp = G.lift * dt;
+    // over its own cab a gun in a bed looks down as far as the roof lets it: the muzzle is at 2.2 m, the roof at 1.8, four
+    // degrees. (At none at all a pickup that came at you fired over your head at any distance: one round in a hundred)
+    const low = m.on === "bed" && Math.abs(m.yaw) < 0.62 ? -0.07 : G.down, p = Math.max(low, Math.min(G.up, m.reload > 0 ? 0.42 : pitch)), sp = G.lift * dt;
     m.pitch += Math.max(-sp, Math.min(sp, p - m.pitch));
     return Math.max(Math.abs(wrap(yaw - m.yaw)), m.reload > 0 ? 1 : Math.abs(pitch - m.pitch));
   }
@@ -285,11 +286,20 @@
      keep the gun on somebody and shoot when it is worth a burst. */
   function serve(m, tgt, dt, o) {
     if (!m || !m.gunner || m.gunner.dead || !tgt || tgt.dead || !tgt.pos) { if (m) m.held = false; return false; }
-    if (tgt !== m.last || m.t - m.lastT > 3) m.track = tgt !== m.last ? 0 : Math.max(0, m.track - 0.5);
+    if (tgt !== m.last || m.t - m.lastT > 3) { m.track = tgt !== m.last ? 0 : Math.max(0, m.track - 0.5); m.leg = null; }
     m.last = tgt; m.lastT = m.t;
     const car = tgt.isPlayer || tgt === PA() ? CBZ.player && CBZ.player.driving && CBZ.player._vehicle : tgt.inCar, p = car ? car.pos : tgt.pos, d = Math.hypot(p.x - m.car.pos.x, p.z - m.car.pos.z), tof = d / m.G.v;
     _d.set(p.x + ((car && car.vx) || 0) * tof, (p.y || 0) + (car ? 0.9 : 1.15), p.z + ((car && car.vz) || 0) * tof);
-    const miss = aim(m, _d, dt); m.track = Math.min(1, m.track + dt * (o && o.dark ? 0.14 : 0.32));
+    /* A MAN ON FOOT is a small thing: the gun is walked on to him three times slower than on to a car, and if he runs
+       the gunner has to guess how far ahead of him to lay it, now too much, now too little. (A pickup that stood
+       across killed whoever was in the open at 150 m in three seconds, and running did not help him. Now seven if he
+       stands, nine if he gets down, eleven if he runs: time for sixty metres, to a rock or a ditch.) */
+    if (!car && dt > 0) {
+      const q = m.leg || (m.leg = { x: p.x, z: p.z, vx: 0, vz: 0 }), k = Math.min(1, dt * 4), e = 1.8 * tof * Math.sin(m.t * 1.7);
+      q.vx += (Math.max(-9, Math.min(9, (p.x - q.x) / dt)) - q.vx) * k; q.vz += (Math.max(-9, Math.min(9, (p.z - q.z) / dt)) - q.vz) * k; q.x = p.x; q.z = p.z;
+      _d.x += q.vx * e; _d.z += q.vz * e;
+    }
+    const miss = aim(m, _d, dt); m.track = Math.min(1, m.track + dt * (o && o.dark ? 0.14 : 0.32) * (car ? 1 : 0.3));
     const clear = !(o && o.hold) && d < (o && o.range || 260) && miss < 0.05;
     m.held = clear && m.reload <= 0; m.by = m.gunner;
     return clear;
