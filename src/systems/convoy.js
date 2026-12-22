@@ -303,6 +303,36 @@
     emit("reroute", cv, { why: why });
   }
 
+  /* ROUND IT. One parked car in the lane stopped an army for good: blocked, a new
+     route, which on the only road there is was the same road, blocked, every 2.6 s
+     (the page, 2026-12-22: a column 187 m from you that never moved). A driver looks
+     first whether he gets past: over the middle, or on the other side, as far to the
+     side as it takes and back into his lane when that is free again. */
+  const SIDES = [3.4, -3.4, 5, -5, 6.8, -6.8, 8.6, -8.6];
+  function around(cv, blk) {
+    const R = RG(), H = cv.host, col = column(cv), lead = col[0], P = cv.P; if (!H.blockedAt || !lead || cv.t < (cv.noWayT || 0)) return false; cv.noWayT = cv.t + 1;
+    const sb = R.projectS(P, blk.x, blk.z, Math.max(0, lead.s - 2), lead.s + 90), r = cv.bodyR; let sTail = lead.s; col.forEach(function (m) { sTail = Math.min(sTail, m.s); });
+    const free = function (s, off) {
+      const p = R.pathAt(P, s), x = p.x + Math.cos(p.h) * off, z = p.z - Math.sin(p.h) * off; if (H.blockedAt(x, z, r) || (H.waterAt && H.waterAt(x, z))) return false;
+      for (let i = 0; i < cv.members.length; i++) { const m = cv.members[i]; if (m.state === "lost" && hyp(x, z, m.x, m.z) < m.wid * 0.5 + r + 0.4) return false; }
+      return Math.abs(H.groundAt(x, z) - H.groundAt(p.x, p.z)) < 0.9;
+    };
+    // where his own lane is free again, for the length of a truck
+    let out = sb + 5; for (let run = 0; out < sb + 60 && run < 4; out += 3) run = free(out, 0) ? run + 1 : 0;
+    if (out >= Math.min(sb + 60, P.len)) return false;
+    const a = Math.max(lead.s + 5, sb - 9), b = out - 6;
+    for (let k = 0; k < SIDES.length; k++) {
+      const off = SIDES[k]; let ok = true; for (let s = a; s <= b + 1 && ok; s += 2.5) ok = free(s, off); if (!ok) continue;
+      const at = function (s) { const p = R.pathAt(P, s); return { x: p.x + Math.cos(p.h) * off, z: p.z - Math.sin(p.h) * off }; };
+      const s0 = Math.max(0, sTail - 8), A = R.pathSlice(P, s0, lead.s + 1), B = R.pathSlice(P, Math.min(P.len - 0.5, b + 9), P.len);
+      const pts = A.pts.concat([at(a), at(b)], B.pts), radii = A.radii.map(function () { return 6; }).concat([9, 9], B.radii.map(function () { return 6; }));
+      const Q = R.path(pts, radii, null); profile(cv, Q, cv.plan.kind);
+      col.forEach(function (m) { m.s = R.projectS(Q, m.x, m.z, Math.max(0, m.s - s0 - 4), m.s - s0 + 8); m.hb = null; });
+      cv.P = Q; cv.noWayT = 0; log(cv, "around", { side: off, m: Math.round(sb - lead.s) }); return true;
+    }
+    return false;
+  }
+
   /* ---------------------------------------------------------------- create */
   function create(spec) {
     const H = spec.host;
@@ -318,6 +348,7 @@
     };
     cv.members.forEach(function (m, k) { m.k = k; BYU.set(m.u, { cv: cv, m: m }); const p = H.pose(m.u); m.x = p.x; m.z = p.z; m.h = p.h; m.v = p.v || 0; });
     cv.maxGrade = Math.min.apply(null, cv.members.map(function (m) { return m.maxGrade; }));
+    if (spec.gap) { cv.tight = spec.gap; cv.members.forEach(function (m) { m.gap = Math.min(m.gap, spec.gap); }); }     // (closed up: a column in a city, after one man)
     cv.bodyR = Math.max.apply(null, cv.members.map(function (m) { return m.wid * 0.5 + 0.5; }));
     if (!cv.to && cv.route && cv.route.length) cv.to = cv.route[cv.route.length - 1];
     if (!cv.to) return null;
@@ -364,12 +395,12 @@
   // the centre-to-centre interval to the vehicle ahead of column member k
   function gapC(cv, k, town) {
     const col = cv.members, m = col[k], a = col[k - 1];
-    const g = town ? DOCTRINE.GAP_TOWN : Math.max(m.gap, DOCTRINE.GAP_MIN);
+    const g = town ? Math.min(DOCTRINE.GAP_TOWN, cv.tight || 99) : cv.tight || Math.max(m.gap, DOCTRINE.GAP_MIN);
     return g + (m.len + a.len) * 0.5;
   }
   function gapOf(cv, col, k) {
     const m = col[k], a = col[k - 1];
-    const g = townAt(cv.P, m.s) ? DOCTRINE.GAP_TOWN : m.gap;
+    const g = townAt(cv.P, m.s) ? Math.min(DOCTRINE.GAP_TOWN, cv.tight || 99) : m.gap;
     return g + (m.len + a.len) * 0.5;
   }
   function log(cv, kind, data) {
@@ -690,7 +721,7 @@
       case "move": {
         if (cv.CT) { contactBegins(cv); break; }
         const blk = aheadBlocked(cv);
-        if (blk) { cv.avoid.push(blk); setPhase(cv, "blocked", "the lane ahead"); break; }
+        if (blk && !around(cv, blk)) { cv.avoid.push(blk); setPhase(cv, "blocked", "the lane ahead"); break; }
         if (march(cv, col, dt, false)) arrive(cv, col);
         break;
       }
@@ -699,8 +730,8 @@
         // a wreck in the lane: round it if the ground allows (off the road, or
         // the road graph has another way), else stop and fight it out
         const blk = aheadBlocked(cv);
-        if (blk) {
-          cv.avoid.push(blk);
+        if (blk && !around(cv, blk) && cv.t > (cv.pushT || 0)) {
+          cv.pushT = cv.t + 1; cv.avoid.push(blk);
           const before = cv.P;
           replan(cv, col[0].s, "bypass");
           if (!cv.plan.ok) { cv.P = before; setPhase(cv, "react", "the road through the kill zone is blocked"); break; }
