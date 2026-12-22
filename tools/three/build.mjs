@@ -91,15 +91,21 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
   // ---- raycasts skip attributes whose CPU copy was released ---------------
   // core/batch.js keeps merged render geometry GPU-only once uploaded (the
   // arrays are dropped); a ray that lands on one must not read them.
+  // An attribute that keeps its array on the card alone (core/batch.js
+  // gpuOnlyAttrs, _cbzGO) hands it over to whoever asks for .array: it reads the
+  // whole buffer back and waits for the card to get there. A ray asked with
+  // `uv.array` and `normal.array`, for a corner's texture place and normal that
+  // nobody looks at, at the first triangle it hit of every wall and car on a phone:
+  // _cbzArr is what is here already, or nothing.
   ["build/three.core.js",
     "\t\tif ( uv ) {\n\n\t\t\tintersection.uv = Triangle.getInterpolatedAttribute(",
-    "\t\tif ( uv && uv.array ) {\n\n\t\t\tintersection.uv = Triangle.getInterpolatedAttribute(", 1, "raycast: released uv"],
+    "\t\tif ( uv && ( uv._cbzGO === true ? uv._cbzArr : uv.array ) ) {\n\n\t\t\tintersection.uv = Triangle.getInterpolatedAttribute(", 1, "raycast: released uv"],
   ["build/three.core.js",
     "\t\tif ( uv1 ) {\n\n\t\t\tintersection.uv1 = Triangle.getInterpolatedAttribute(",
-    "\t\tif ( uv1 && uv1.array ) {\n\n\t\t\tintersection.uv1 = Triangle.getInterpolatedAttribute(", 1, "raycast: released uv1"],
+    "\t\tif ( uv1 && ( uv1._cbzGO === true ? uv1._cbzArr : uv1.array ) ) {\n\n\t\t\tintersection.uv1 = Triangle.getInterpolatedAttribute(", 1, "raycast: released uv1"],
   ["build/three.core.js",
     "\t\tif ( normal ) {\n\n\t\t\tintersection.normal = Triangle.getInterpolatedAttribute(",
-    "\t\tif ( normal && normal.array ) {\n\n\t\t\tintersection.normal = Triangle.getInterpolatedAttribute(", 1, "raycast: released normal"],
+    "\t\tif ( normal && ( normal._cbzGO === true ? normal._cbzArr : normal.array ) ) {\n\n\t\t\tintersection.normal = Triangle.getInterpolatedAttribute(", 1, "raycast: released normal"],
 
   // ---- InstancedMesh is not frustum culled by default (r128) --------------
   // r187 culls a pool by a sphere over its instances computed ONCE and never
