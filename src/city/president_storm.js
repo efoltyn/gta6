@@ -1006,10 +1006,10 @@
     if (!H.hold || H.phase === "over" || H.done1 || H.did[c] || ASK.then) return;
     H.did[c] = 1; H.sayT = now() + 5.5;
     say(PA(), c === "plead" ? "Listen to me. You'll have it. You have my word." : c === "stop" ? "Stop! Hands down. Nobody else gets hurt for me." : "All right. All right! I resign. From this minute.", 2.1);
-    ASK.then = { c: c, at: now() + 2.2 };
+    ASK.then = { c: c, at: H.t + 2.2 };       // (the scene's own seconds: whatever sets the page's clock, the answer comes)
   }
   function tickAnswer() {
-    const T = ASK.then; if (!T || now() < T.at) return; ASK.then = null;
+    const T = ASK.then; if (!T || H.t < T.at) return; ASK.then = null;
     if (H.phase === "over" || H.done1 || himDead() || (!H.hold && T.c !== "resign")) return;
     comesOf(T.c);
   }
