@@ -2618,20 +2618,21 @@
     if (L.length < 2 || L[0] !== "main") return null;
     const key = two ? [opts.color, opts.accent, opts.metal].join() : "", C = entry.fused || (entry.fused = Object.create(null));
     if (C[key]) return C[key];
-    const p = [], u = [], n = [], c = [], ix = []; let at = 0;
+    const p = [], u = [], n = [], c = [], ix = [], parts = {}; let at = 0;                    // parts: role -> [first index, how many]
     for (const r of L) {
       const g = entry.geos[r], A = g.attributes, N = A.position.count;
       if (two) _fc.copy((r === "metal" && opts.metal === "silver" ? SILVER() : roleMat(entry.kind, r, opts.color, opts.accent)).color); else _fc.setRGB(DEPTH[r], DEPTH[r], DEPTH[r]);
       for (let i = 0; i < N; i++) c.push(_fc.r, _fc.g, _fc.b);
       for (let i = 0; i < N * 3; i++) { p.push(A.position.array[i]); n.push(A.normal.array[i]); }
       for (let i = 0; i < N * 2; i++) u.push(A.uv.array[i]);
+      parts[r] = [ix.length, g.index.count];
       for (let i = 0; i < g.index.count; i++) ix.push(g.index.array[i] + at);
       at += N;
     }
     const g = new THREE.BufferGeometry();
     for (const [k, a, w] of [["position", p, 3], ["normal", n, 3], ["uv", u, 2], ["color", c, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, w));
     g.setIndex(at > 65535 ? new THREE.Uint32BufferAttribute(ix, 1) : new THREE.Uint16BufferAttribute(ix, 1));
-    g.computeBoundingBox(); g.computeBoundingSphere(); g._shared = true; g.name = "hat~" + entry.kind; g.userData.banded = two;
+    g.computeBoundingBox(); g.computeBoundingSphere(); g._shared = true; g.name = "hat~" + entry.kind; g.userData.banded = two; g.userData.parts = parts;
     return (C[key] = g);
   }
   // (a buckle, an edge binding, a chin strap: under a pixel on a light body; an agal is not)
