@@ -175,8 +175,33 @@
   // guess at it. Degrade-safe: no CBZ.glass (materials.js stripped) and the
   // exact original inline recipe still runs, so the city cannot regress.
   function glassMat() {
-    if (CBZ.glass) return seatGlass(CBZ.glass());
-    return _gmat || (_gmat = seatGlass(new THREE.MeshLambertMaterial({ color: 0xbfe9f7, emissive: 0x3f8aa6, emissiveIntensity: 0.5, transparent: true, opacity: 0.6 })));
+    // (the city's own pane of that glass: the hair's difference in `ei` is its
+    // key in CBZ.glass's cache, so dimming the city's at night dims no cockpit)
+    if (CBZ.glass) return selfLit(seatGlass(CBZ.glass({ ei: 0.501 })));
+    return _gmat || (_gmat = selfLit(seatGlass(new THREE.MeshLambertMaterial({ color: 0xbfe9f7, emissive: 0x3f8aa6, emissiveIntensity: 0.5, transparent: true, opacity: 0.6 }))));
+  }
+
+  /* A PANE SHINES WITH THE SKY'S LIGHT, SO IT STOPS AT NIGHT. Every pane
+     carries a cool self-light that stands for the sky in it (a Lambert has no
+     reflection), and it was the same at noon and at midnight: with the street
+     dark, a shop window was a flat turquoise panel over the lit room behind it.
+     It goes down with the daylight to a trace (NIGHT_LIFT) and comes back with
+     it: seven shared materials, written only when the night has moved. */
+  const NIGHT_LIFT = 0.12, _selfLitMats = [];
+  let _lift = 1;
+  function selfLit(m) {
+    for (const q of [m, m && m._cbzTwin]) {
+      if (!q || q._cbzDayEi != null) continue;
+      q._cbzDayEi = q.emissiveIntensity; q.emissiveIntensity = q._cbzDayEi * _lift;
+      _selfLitMats.push(q);
+    }
+    return m;
+  }
+  function glassSkylight(night) {
+    const n = Math.max(0, Math.min(1, night)), k = 1 - (1 - NIGHT_LIFT) * n * n * (3 - 2 * n);
+    if (k === _lift || (n > 0 && n < 1 && Math.abs(k - _lift) < 0.01)) return;
+    _lift = k;
+    for (let i = 0; i < _selfLitMats.length; i++) _selfLitMats[i].emissiveIntensity = _selfLitMats[i]._cbzDayEi * k;
   }
 
   /* GLASS SITS IN ITS FRAME, AT EVERY RANGE. A pane is 2 cm thick and the
@@ -217,6 +242,7 @@
       new THREE.MeshLambertMaterial({ color: 0xf0ddb2, emissive: 0xa6803f, emissiveIntensity: 0.5, transparent: true, opacity: 0.6 }),  // amber
     ];
     _tintMats.forEach(seatGlass);
+    _tintMats.forEach(selfLit);
     return _tintMats;
   }
   // VIEW glass: the pane you stand behind to look at the city. The default
@@ -246,6 +272,7 @@
       new THREE.MeshLambertMaterial({ color: 0xf0ddb2, emissive: 0xb89a6f, emissiveIntensity: 0.75, transparent: true, opacity: 0.80 }),
     ];
     _reflectMats.forEach(seatGlass);
+    _reflectMats.forEach(selfLit);
     return _reflectMats;
   }
   const glassPools = [];     // every live pool (all generations)
@@ -4707,6 +4734,7 @@
     } else CBZ.cityFlushPools();
     if (CBZ.game.mode !== "city") {
       if (glassNightOn) CBZ.cityGlassNight(false);
+      glassSkylight(0);
       if (burstQ.length) dropBursts();
       return;
     }
@@ -4725,6 +4753,7 @@
     // view.js's emissive night pass so the whole night look lands together.
     const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
     CBZ.cityGlassNight(glassNightOn ? n > 0.45 : n > 0.6);
+    glassSkylight(n);
     // PLAYER CLIMBING THROUGH a shot-out window: crossing the wall plane inside
     // a live opening, street→room, fires the burglary hook. buildings.js only
     // REPORTS the route — shops/wanted own the crime (after-hours register/case
