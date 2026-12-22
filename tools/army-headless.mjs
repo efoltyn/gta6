@@ -299,6 +299,28 @@ scenario(6, "disband: a force leaves the map", async () => {
   check(A.audit().rows <= r0 + 20 && A.status(f2).alive === 20, "its rows were freed and taken by the next force (" + A.audit().rows + " rows)");
 });
 
+scenario(7, "vehicles stay vehicles: a column that drives out of sight is still there", async () => {
+  // battle/mass.js turns far squads into rows of numbers. A force's hulls were booked into its first squad,
+  // before their row said what they are, and went with it: "destroyed", with nobody dead (2026-12-22)
+  const W = boot({ blocks: [] });
+  const A = W.CBZ.army, gone = [];
+  A.on((e) => { if (e.type === "destroyed") gone.push(e.force); });
+  const f = A.spawnForce({ side: "republic", units: ["hmmwv", "jltv", "fmtv", "men*12"], at: { x: 0, z: 0 } });
+  await f.promise;
+  W.CBZ.camera.position.set(0, 20, 30); W.P.pos.set(0, 0, 30);
+  W.step(6); await settle();
+  const s0 = A.status(f), near = s0.vehicles;
+  W.CBZ.camera.position.set(600, 30, 0); W.P.pos.set(600, 0, 0);
+  for (let i = 0; i < 6; i++) { W.step(5); await settle(); }
+  const far = A.status(f);
+  check(near === 3 && far.vehicles === 3 && !gone.length, "three vehicles beside you, three when you are 600 m away (" + near + ", " + far.vehicles + (gone.length ? ", and the army says destroyed" : "") + ")");
+  W.CBZ.camera.position.set(0, 20, 30); W.P.pos.set(0, 0, 30);
+  for (let i = 0; i < 4; i++) { W.step(3); await settle(); }
+  const back = A.status(f);
+  // (whoever rides in a hull is not counted: as many as before you left)
+  check(back.vehicles === 3 && back.alive === s0.alive, "and all of it when you come back (" + back.vehicles + " vehicles, " + back.alive + " counted, " + s0.alive + " before)");
+});
+
 for (const s of scen) {
   if (only && s.n !== only) continue;
   console.log(s.n + "  " + s.name);

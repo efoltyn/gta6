@@ -59,6 +59,7 @@ function setCamMode(mode, team) {
   if (SLOW.t > 0 && mode !== cam.mode) { SLOW.t = 0; if (speed > 0) setSpeed(SLOW.back); }
   // any lens but YOU's: the body you were driving goes back to its brain
   if (mode !== "you" && YOU.m) leaveYou(false);
+  if (mode !== "fp") RIDE.stop();              // out of his head: it is drawn again
   const was = cam.mode;
   if ((mode === "lock" || mode === "fp") && (was === "lock" || was === "fp") && cam.lockM && !cam.lockM.dead) {
     // lock <-> first person is the same unit through another window
@@ -75,7 +76,7 @@ function setCamMode(mode, team) {
   // followed army's colour when it is riding one of them
   paintCam();
   if (mode === "lock" || mode === "fp") {
-    const m = lockPick(0);
+    const m = RIDE.on && cam.lockM && !cam.lockM.dead ? cam.lockM : lockPick(0);
     if (!m) { cam.mode = was; return; }       // nothing worth riding: stay where you were
     lockTo(m);
     cam.lockZoom = 1; cam.fpZoom = 1; cam.fpYaw = cam.fpPitch = 0; cam.fpIdle = 9;
@@ -115,6 +116,8 @@ function setLockBar() {
   }
   lockBarOn = on;
   bar.classList.toggle("on", on);
+  // (made while the controls are already put away, it is put away too: nothing would come back for it)
+  if (el("ctl").classList.contains("idle")) bar.classList.add("idle");
   const f = bar.querySelector('[data-k="fp"]');
   if (f) f.classList.toggle("lit", cam.mode === "fp");
 }

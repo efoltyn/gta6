@@ -895,7 +895,7 @@
       }
     }
     // ---- THE OWNER'S ROOM: the default pieces stand down, placements draw in fitout.js
-    if (!vacant && !cleared) homeFolk(B, U, F, plan, salt);
+    if (!vacant && !cleared) homeFolk(B, U, F, plan);
   }
 
   /* ========================================================================
@@ -907,6 +907,7 @@
      an old man is in more than a student is): on the sofa by day (on his
      feet in the living room in a flat with no sofa), in bed at night. Some
      tenants keep a pistol (a dealer always does). It rides in his belt.
+     When he is up and when he is in bed is his own bedtime (city/household.js).
 
      BREAKING IN is the trespass ladder (CBZ.cityLadder, systems/brain.js
      demand): an unarmed tenant asks, warns, then throws you out the door
@@ -917,9 +918,24 @@
      ======================================================================== */
   const HOME_ODDS = { tidy: 0.6, messy: 0.6, family: 0.85, elder: 0.85, dealer: 0.8, student: 0.5 };
   const GUN_ODDS = { tidy: 0.25, messy: 0.35, family: 0.25, elder: 0.3, dealer: 1, student: 0.1 };
-  function homeFolk(B, U, F, plan, salt) {
-    if (H(salt, 31, 0x40E) >= (HOME_ODDS[plan.tenant] || 0.6)) return;     // out
-    const armed = H(salt, 37, 0x60A) < (GUN_ODDS[plan.tenant] || 0.2);
+  /* IS HE IN, asked before the floor is fitted (city/household.js: his windows
+     have to know it from across the street). bx, bz: the building in the world.
+     The roll has the building in it: it was the flat's number and storey alone,
+     so 3B was in, or out, in every block there is, and two equal blocks side by
+     side would have lit the same windows. x, z: this flat, for his bedtime.
+     null: not a tenant's flat (the home for sale or yours, a guest room). */
+  CBZ.fitoutTenancy = function (bx, bz, U) {
+    if (!U || U.home || U.hotel || U.playerTenant) return null;
+    const plan = U.plan || CBZ.fitoutUnitPlan(U, 0); if (!plan) return null;
+    const a = bx * 0.731 + (U.n | 0) * 7.1, b = bz * 0.397 + (U.floor | 0) * 3.3;
+    return { vacant: plan.tenant === "vacant", in: plan.tenant !== "vacant" && H(a, b + 31, 0x40E) < (HOME_ODDS[plan.tenant] || 0.6),
+      armed: H(a, b + 37, 0x60A) < (GUN_ODDS[plan.tenant] || 0.2), x: bx + (U.x0 + U.x1) / 2 + (U.floor | 0) * 311, z: bz + (U.z0 + U.z1) / 2 + (U.floor | 0) * 173 };
+  };
+  function homeFolk(B, U, F, plan) {
+    const T = CBZ.fitoutTenancy(B.ox, B.oz, U);
+    if (!T || !T.in) return;                                               // out
+    const armed = T.armed, HH = CBZ.household;
+    const isUp = function () { return !HH.abed(T.x, T.z); }, isAbed = function () { return HH.abed(T.x, T.z); };
     const home = {
       id: U.id, x0: B.ox + U.x0, x1: B.ox + U.x1, z0: B.oz + U.z0, z1: B.oz + U.z1, y: B.y0,
       dx: B.ox + U.door.x, dz: B.oz + U.door.z, inX: U.inX, inZ: U.inZ, door: null, warned: false,
@@ -927,31 +943,37 @@
     const opts = { resident: true, armed: armed, weapon: armed ? "Pistol" : null };
     const after = function (ped) { tenantIn(ped, home); };
     const bed = plan.bed;
-    if (U.bedRec && bed) B.person({ x: bed.x, z: bed.z, face: bed.yaw, bed: U.bedRec, when: "night", opts: opts, after: after });
+    if (U.bedRec && bed) B.person({ x: bed.x, z: bed.z, face: bed.yaw, bed: U.bedRec, when: HH ? isAbed : "night", opts: opts, after: after });
     const st = U._sofaSeat;
-    if (st && st.rec) { B.person({ x: st.x - B.ox, z: st.z - B.oz, face: st.face, seat: st.rec, when: "day", opts: opts, after: after }); return; }
+    if (st && st.rec) { if (B.person({ x: st.x - B.ox, z: st.z - B.oz, face: st.face, seat: st.rec, when: HH ? isUp : "day", opts: opts, after: after }) && HH) HH.seated(T.x, T.z); return; }
     // no sofa: standing in the middle of the flat, facing the way in
     const L = plan.living;
     const dd = L ? (L.d0 + L.d1) / 2 : F.D * 0.55, tt = (F.tLo + F.tHi) / 2;
     for (const off of [0, 0.6, -0.6]) {
       const p = F.P(dd + off, tt);
       if (!B.clear(p.x, p.z, 0.35)) continue;
-      B.person({ x: p.x, z: p.z, face: F.yaw(-1, 0), when: "day", opts: opts, after: after });
+      if (B.person({ x: p.x, z: p.z, face: F.yaw(-1, 0), when: HH ? isUp : "day", opts: opts, after: after }) && HH) HH.seated(T.x, T.z);
       return;
     }
   }
 
   // ---- the tenant, minted (citystaff.js after-hook) and watched --------------
+  // A HOUSE (city/fitout_house.js) is one front door and several people: they
+  // share one record (home.house, tall: all its floors; mine(): asked when it
+  // matters, a house can become yours while its floors stand), and one of them
+  // speaks at a time.
   const TENANTS_LIVE = [];
   function tenantIn(ped, home) {
+    if (CBZ.cityIsChild && CBZ.cityIsChild(ped)) return;        // (a child challenges nobody)
     ped._home = home;
     // the gun is in his belt until he needs it
     if (ped.armed && CBZ.actorHolster) { try { CBZ.actorHolster(ped, true); } catch (e) {} }
     if (TENANTS_LIVE.indexOf(ped) < 0) TENANTS_LIVE.push(ped);
   }
   function inFlat(h, p) {
+    if (h.yaw) { const c = Math.cos(h.yaw), s = Math.sin(h.yaw), dx = p.x - h.cx, dz = p.z - h.cz; p = { x: h.cx + dx * c - dz * s, y: p.y, z: h.cz + dx * s + dz * c }; }      // (a house on a crooked street)
     return p.x > h.x0 - 0.1 && p.x < h.x1 + 0.1 && p.z > h.z0 - 0.1 && p.z < h.z1 + 0.1 &&
-      p.y > h.y - 0.8 && p.y < h.y + 2.4;
+      p.y > h.y - 0.8 && p.y < h.y + (h.tall || 2.4);
   }
   function atDoor(h, p, r) {
     return Math.hypot(p.x - h.dx, p.z - h.dz) < r && p.y > h.y - 0.8 && p.y < h.y + 2.4;
@@ -980,6 +1002,8 @@
     backoff: ["Okay! Okay! Just go."],
     standoff: ["Drop it! This is my home!", "You drop it!"],
   };
+  const HOUSE_LINES = Object.assign({}, HOME_LINES, { demand: ["Who the hell are you?", "Hey! This is my house!", "What are you doing in here?"], warn: ["Get out of my house.", "Out. Now. I'm calling the cops."] });
+  const HOUSE_ARMED = Object.assign({}, ARMED_LINES, { showGun: ["Get out or I'll shoot!", "I've got a gun! Get out!", "Back out the door. Now.", "Wrong house. Get out."] });
   function stir(ped, h) {
     const P = CBZ.player, L = CBZ.cityLadder;
     if (!L || !L.begin) return false;
@@ -997,7 +1021,7 @@
         start: armed || again ? "show" : undefined,
         act: armed ? "shoot" : undefined,
         patience: armed ? [2.5, 2.5, again ? 2.0 : 4.5] : [2.2, 2.6, 2.4],
-        lines: armed ? ARMED_LINES : HOME_LINES,
+        lines: h.house ? (armed ? HOUSE_ARMED : HOUSE_LINES) : armed ? ARMED_LINES : HOME_LINES,
         onEnd: function (p, r) {
           h.quietT = (CBZ.now || 0) / 1000 + 5;      // said his piece: not again from the hallway at once
           if (!p || p.dead) return;
@@ -1013,6 +1037,7 @@
         },
       });
     } catch (err) { e = null; }
+    if (e) h.who = ped;
     return !!e;
   }
   CBZ.fitoutTenants = function () { return TENANTS_LIVE.slice(); };   // who is home right now (probes read it)
@@ -1038,10 +1063,12 @@
       // a door he can see you have the right to is not a break-in
       if (!kicked && !(d && d.forced) && !inside) continue;
       if (d && CBZ.cityUnitDoors.keyed && CBZ.cityUnitDoors.keyed(d)) continue;
+      if (h.mine && h.mine()) continue;
+      if (h.house && h.who && h.who !== ped && !h.who.dead && h.who._ladder) continue;       // somebody is already saying it
       const asleep = !!ped._propBed;
       const close = Math.hypot(P.pos.x - ped.pos.x, P.pos.z - ped.pos.z) < 3.2;
       const wake = asleep ? ((kicked && (inside || atDoor(h, P.pos, 2.6))) || (inside && close))
-                          : (inside || (kicked && atDoor(h, P.pos, 2.6)));
+                          : ((inside && (!h.house || Math.abs((P.pos.y || 0) - (ped.pos.y || 0)) < 2.2)) || (kicked && atDoor(h, P.pos, 2.6)));      // (upstairs he does not hear you)
       if (wake) stir(ped, h);
     }
   });
@@ -1269,7 +1296,7 @@
      (d, t) frame every one of them is authored in. */
   CBZ.fitoutProps = { plant: plant, drawTV: drawTV, drawLaptop: drawLaptop,
     frame: frame, fbox: fbox, skinAt: skinAt, kitchen: drawKitchen, toilet: toilet, vanity: vanity,
-    drawUnit: drawUnit, drawHomeUnit: drawHomeUnit,
+    drawUnit: drawUnit, drawHomeUnit: drawHomeUnit, tenantIn: tenantIn,
     nightstand: nightstand, tableLamp: tableLamp, frameArt: frameArt, highChair: highChair,
     coat: coat, garment: garment, shoes: shoes, hookRail: hookRail, peg: function (B, x, y, z, nx, nz, len, col) { peg(B, axes(nx, nz), x, y, z, len, col); },
     PAINT: PAINT, ACCENT: ACCENT, SOFA: SOFA, LINEN: LINEN, RUG: RUG, WOOD: WOOD, ART: ART, COATS: COATS };

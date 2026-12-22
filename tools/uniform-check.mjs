@@ -112,7 +112,10 @@ for (const b of bodies) {
   check(CBZ.cityOutfitFor(Object.assign({}, b, { archetype: "military", job: "quartermaster", band: "adult" })) === cat.soldier, "military archetype, unknown job -> fatigues");
   for (const g of ["reds", "blues"]) {
     const r = CBZ.cityOutfitFor(Object.assign({ gang: g, band: "adult" }, b));
-    check(r === cat["gang:" + g], `gang ${g} -> its one record`);
+    // (a crew has two cuts now, dealt by the body: both are the crew's, and one body is always dealt the same)
+    check(r && r.id === "gang:" + g && r.gang === g && r.colors.torso != null, `gang ${g} -> a record of that crew`);
+    check(r === CBZ.cityOutfitFor(Object.assign({ gang: g, band: "adult" }, b)), `gang ${g} -> the same body, the same clothes`);
+    const cuts = new Set(); for (let s = 0; s < 60; s++) cuts.add(CBZ.cityOutfitFor({ gang: g, band: "adult", sex: "m", seed: s })); check(cuts.size === 2 && cuts.has(cat["gang:" + g]), `gang ${g} -> two cuts, the catalogue's first among them (${cuts.size})`);
   }
 }
 check(cat["gang:reds"].colors.torso === 0xc8302f && cat["gang:blues"].colors.torso === 0x2f5fc8, "gang records wear the gang colour");

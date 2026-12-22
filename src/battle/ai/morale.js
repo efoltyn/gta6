@@ -177,7 +177,13 @@ function updateMorale() {
        their numbers cannot hurt it. */
     A.noAnswer = F.hulls > 0 && A.hulls === 0 && A.tubes === 0;
     const ev = MO.armyStep(A, F, dt, _armyOpts(bench || (A.alive && A.beasts === A.alive)));
-    if (ev) emitWar(ev, { team: t });
+    /* CLOSE LINES FIGHT IT OUT. Formed up sixty metres apart (SET.gap) the
+       losses of the first ten seconds are a battle's worth, and an army broke
+       and ran before a man on its line had seen the thing through: over in
+       twenty-five seconds. For the first minute of shooting neither army gives
+       way as a whole. Squads that have had enough still go. */
+    if (SET.gap && SET.gap <= 100 && (QUAL.firstShotT < 0 || simT - QUAL.firstShotT < 60)) { A.broken = false; if (A.morale < 0.36) A.morale = 0.36; }
+    else if (ev) emitWar(ev, { team: t });
     // nobody left fighting: the clock the win check reads
     if (A.alive + (A.down || 0) > 0 && A.alive - A.routing <= 0 && spawnQueue.length === 0) A.noFightT += dt;
     else A.noFightT = 0;

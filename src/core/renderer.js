@@ -208,9 +208,42 @@
          dip   a car's lamps: full a metre over the lamp at ten metres, gone by
                two (the cut-off you see climb a wall as a car comes at it)
          hood  a street lamp: full on the ground and the shop front, gone by the
-               second floor */
+               second floor
+       THE ROOM YOU ARE IN (cbzRoomA/B/C, CBZ.setRoomLight). At night a lit room
+       was lit by what its walls gave off, and only city/fitout.js's walls give
+       anything off: an airport's gate hall, 175 m of it under two hundred
+       ceiling lights, was a night sky with lamps in it, because its builder's
+       ceiling, walls and floor are plain surfaces. The light a building's
+       ceiling throws is now said once, for the box you stand in: everything
+       between those walls takes it, whoever built it, and nothing outside does.
+       Strongest on what faces up, least on the ceiling itself. Not on top of
+       the eye's own near light (the larger of the two), and not on a surface
+       that already gives off its room's light (CBZ_SELF_LIT). The outer side of
+       the outer wall is not the room's either: what looks out of the box within
+       half a metre of its edge (a closed door, its frame, the pane over it) has
+       the street's light and nothing else.
+       THE NEAREST BIG FIRE (cbzFlameA/C, CBZ.setFlameLight, city/flare.js): one
+       light far too large for a lamp, in the same place and for the same reason.
+       It goes round the corner of a face a little (a flame is metres across). */
     SC.lights_pars_begin = [
       "uniform vec4 cbzEye;", "uniform vec4 cbzEyeR;",
+      "uniform vec4 cbzRoomA;", "uniform vec4 cbzRoomB;", "uniform vec4 cbzRoomC;",       // middle x z and heading cos sin; half sizes, floor, lid; light, soft edge m
+      "uniform vec4 cbzFlameA;", "uniform vec4 cbzFlameC;",       // where, and how far it reaches; its light
+      "vec3 cbzFlame( const in vec3 view, const in vec3 n ) {",
+      "  vec3 v = ( viewMatrix * vec4( cbzFlameA.xyz, 1.0 ) ).xyz - view;",
+      "  float d = length( v ), t = max( 0.0, 1.0 - d / cbzFlameA.w );",
+      "  return cbzFlameC.rgb * t * t * clamp( ( dot( n, v ) / max( d, 0.01 ) + 0.15 ) / 1.15, 0.0, 1.0 );",
+      "}",
+      "vec3 cbzRoom( const in vec3 view, const in vec3 n ) {",
+      "  vec3 w = ( view - viewMatrix[ 3 ].xyz ) * mat3( viewMatrix );",
+      "  vec2 d = w.xz - cbzRoomA.xy, m = ( n * mat3( viewMatrix ) ).xz;",
+      "  d = vec2( d.x * cbzRoomA.z - d.y * cbzRoomA.w, d.x * cbzRoomA.w + d.y * cbzRoomA.z );",
+      "  m = vec2( m.x * cbzRoomA.z - m.y * cbzRoomA.w, m.x * cbzRoomA.w + m.y * cbzRoomA.z ) * sign( d );",
+      "  d = abs( d ) - cbzRoomB.xy;",
+      "  m = smoothstep( 0.35, 0.75, m ) * smoothstep( - 0.50, - 0.42, d ) * step( cbzRoomC.w, 0.5 );",       // what faces the street: a door leaf, its frame, a pane
+      "  float o = max( max( d.x, d.y ), max( cbzRoomB.z - w.y, w.y - cbzRoomB.w ) ), up = dot( n, viewMatrix[ 1 ].xyz );",
+      "  return cbzRoomC.rgb * ( 1.0 - max( m.x, m.y ) ) * ( 1.0 - smoothstep( 0.0, cbzRoomC.w, o ) ) * ( 0.80 + ( up > 0.0 ? 0.20 : 0.17 ) * up );",
+      "}",
       "float cbzLampOn( const in float nl, const in float lv, const in vec3 alb ) {",
       "  float k = clamp( nl, 0.0, 1.0 );",
       "  float back = max( lv, 0.0 ); back *= back; back *= back; back *= back; back *= back; back *= back;",      // ^32: within ~15 degrees of the lamp
@@ -249,12 +282,18 @@
     SC.lights_fragment_begin += [
       "",
       "#if defined( RE_IndirectDiffuse )",
+      "  vec3 cbzNear = vec3( 0.0 );",
       "  if ( cbzEyeR.y > 0.0 ) {",
       "    float cbzEyeK = 1.0 - smoothstep( cbzEyeR.x, cbzEyeR.y, length( vViewPosition ) );",
       "    cbzEyeK *= 0.55 + 0.45 * saturate( dot( geometryNormal, geometryViewDir ) );",
       "    cbzEyeK *= 0.40 / ( 0.12 + dot( material.diffuseColor, vec3( 0.2126, 0.7152, 0.0722 ) ) );",
-      "    irradiance += cbzEye.rgb * cbzEyeK;",
+      "    cbzNear = cbzEye.rgb * cbzEyeK;",
       "  }",
+      "  #ifndef CBZ_SELF_LIT",
+      "  if ( cbzRoomC.w > 0.0 ) cbzNear = max( cbzNear, cbzRoom( - vViewPosition, geometryNormal ) );",
+      "  #endif",
+      "  if ( cbzFlameA.w > 0.0 ) cbzNear += cbzFlame( - vViewPosition, geometryNormal );",
+      "  irradiance += cbzNear;",
       "#endif",
       "",
     ].join("\n");
@@ -770,7 +809,7 @@
   }
   const q = function (v, lo, hi, step) { v = +v; if (!Number.isFinite(v)) v = 0; v = v < lo ? lo : (v > hi ? hi : v); return Math.round(v / step) * step; };
   if (!WEBGL) {
-    CBZ.setFogAniso = CBZ.setFarAir = CBZ.setBlackLevel = CBZ.setWorldLook = CBZ.setGrade = CBZ.setNightEye = function () {};
+    CBZ.setFogAniso = CBZ.setFarAir = CBZ.setBlackLevel = CBZ.setWorldLook = CBZ.setGrade = CBZ.setNightEye = CBZ.setRoomLight = CBZ.setFlameLight = function () {};
   } else {
     // 0.65 keeps the look-up multiplier at or above 0.35, which is the clamp
     // Kd/c -> 1 needs; 2.5 is a downward range of 1/3.5 of the level one,
@@ -795,6 +834,21 @@
       eye(q(r, 0, 4, stepE), q(g, 0, 4, stepE), q(b, 0, 4, stepE), q(envCut, 0, 1, 0.1),
         q(r0, 0, 60, 0.5), q(r1, 0, 60, 0.5), q(rough, 0, 0.9, 0.05), q(back, 0, 8, 0.25), q(rod, 0, 1, 0.05));
     };
+
+    /* CBZ.setRoomLight(box, r, g, b) — the light under the ceiling of the
+       building you stand in at night (installNightEye). box = { cx, cz, c, s,
+       hx, hz, y0, y1, soft }, or null for none. core/gfx.js is its one caller. */
+    const room = programUniforms({ cbzRoomA: 4, cbzRoomB: 4, cbzRoomC: 4 });
+    CBZ.setRoomLight = function (b, r, g, bl) {
+      if (!b || !(r + g + bl > 0.02)) { room(0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0); return; }
+      room(q(b.cx, -1e5, 1e5, 0.1), q(b.cz, -1e5, 1e5, 0.1), b.c, b.s, q(b.hx, 0, 1e4, 0.1), q(b.hz, 0, 1e4, 0.1), q(b.y0, -1e4, 1e4, 0.1), q(b.y1, -1e4, 1e4, 0.1),
+        q(r, 0, 4, 0.05), q(g, 0, 4, 0.05), q(bl, 0, 4, 0.05), Math.max(0.05, b.soft || 0));
+    };
+
+    /* CBZ.setFlameLight(x, y, z, reach, r, g, b) — the nearest big fire
+       (installNightEye). city/flare.js is its one caller; reach 0 is none. */
+    const flame = programUniforms({ cbzFlameA: 4, cbzFlameC: 4 });
+    CBZ.setFlameLight = function (x, y, z, w, r, g, b) { flame(q(x, -1e5, 1e5, 0.1), q(y, -1e4, 1e4, 0.1), q(z, -1e5, 1e5, 0.1), q(w, 0, 1e3, 0.5), q(r, 0, 8, 0.08), q(g, 0, 8, 0.04), q(b, 0, 8, 0.02), 0); };
 
     /* CBZ.setBlackLevel(k) — the film grade's lifted black (installToneMap's
        LIFT), taken away by k, 0..1. core/gfx.js is its one caller, every

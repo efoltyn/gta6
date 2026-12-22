@@ -103,7 +103,7 @@
           uv.setXY(k, (col + 0.5 + (uv.getX(k) - 0.5) * f) / SIGN_COLS, 1 - (row + 1 - vy) / SIGN_ROWS);
         }
         placed.push({ g: g, row: row, baseV: baseV });
-        g.translate(0, 0, 0.022);
+        g.translate(0, 0, 0.032);          // 12 mm off its board: at 2 mm the two flickered from 30 m, across a hall of 80
         pen.add("sign", g, x, y, z, ry || 0);
         if (!noBack) pen.box("frame", w + 0.08, h + 0.08, 0.04, x, y, z, ry || 0);
       },
@@ -220,8 +220,8 @@
     };
     addB(Lw, Hh, 0.045, Lw / 2, Hh / 2, 0, mDoor);                                // main steel leaf
     for (const s of [-1, 1]) addB(Lw - 0.08, 0.22, 0.008, Lw / 2, 0.14, s * 0.025, mSteel); // kick plates
-    addB(0.16, 0.5, 0.052, Lw * 0.34, Math.min(1.5, Hh - 0.36), 0, mGlass);        // vision panel
-    addB(0.2, 0.54, 0.048, Lw * 0.34, Math.min(1.5, Hh - 0.36), 0, mFrame);
+    addB(0.16, 0.5, 0.076, Lw * 0.34, Math.min(1.5, Hh - 0.36), 0, mGlass);        // vision panel
+    addB(0.2, 0.54, 0.064, Lw * 0.34, Math.min(1.5, Hh - 0.36), 0, mFrame);        // (its frame 1 cm proud of the leaf a side)
     for (const s of [-1, 1]) {
       addB(0.04, 0.16, 0.012, Lw - 0.1, 1.02, s * 0.028, mSteel);                  // lock plate
       addB(0.13, 0.024, 0.024, Lw - 0.15, 1.04, s * 0.05, mSteel);                 // lever handle

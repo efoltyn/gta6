@@ -1633,7 +1633,8 @@
           // (a road-bound unit's kerb can be further from a mid-superblock
           // scene: the metro's local streets are not road records, so the
           // arterial kerb IS the nearest a truck gets — the crew walks it)
-          if ((d < 6 && !enRoute) || (atCurb && (d < 60 || e.road))) { emergencyArrive(e); e.state = "work"; e.t = 0; e.stuckT = 0; }
+          const PM = CBZ.perimeter, short_ = !!(PM && PM.keepBack && PM.keepBack(e.pos.x, e.pos.z, e.tx, e.tz));     // a crowd at a gate: it stops short of them
+          if ((d < 6 && !enRoute) || (atCurb && (d < 60 || e.road)) || short_) { emergencyArrive(e); e.state = "work"; e.t = 0; e.stuckT = 0; }
           else if (e.stuckT > 2.5) {
             // wedged (wreck/queue in the lane): a real unit stops where it is and
             // works the scene from there — never grinds through geometry.

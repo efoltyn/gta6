@@ -2501,7 +2501,13 @@
     c._occPass = occ.seats[1] ? occ.seats[1].blob : null;
     syncOccupants(c);
   }
+  // A CAR BORN PARKED IS BORN EMPTY. makeCar makes every car as traffic, and near
+  // the camera a traffic car's seats are filled as it is built: a parked one made
+  // there got a real driver before anybody could say it was parked, he counted as
+  // its driver from then on, and nobody could take the car (cityAddParkedCar).
+  let bornParked = false;
   function occWanted(c) {
+    if (bornParked) return false;
     // _crewIn: a police unit's officers stay in their seats while police.js
     // steers or brakes the car off the lane AI (a chase, a stop)
     return !!(c && !c.player && !c.dead && (c.ai || c.npcDriver || c._crewIn));
@@ -4648,7 +4654,9 @@
     let model = opts.model || null;
     if (!model && opts.modelName && econ && econ.carByName) model = econ.carByName(opts.modelName);
     if (!model) model = parkedModelAt(x, z);
-    const c = makeCar(x, z, heading || 0, false, model, 0.2, opts.color != null ? null : undefined);
+    let c = null;
+    bornParked = true;
+    try { c = makeCar(x, z, heading || 0, false, model, 0.2, opts.color != null ? null : undefined); } finally { bornParked = false; }
     c.ai = false; c.v = 0; c.baseV = 0; c.stolen = false;
     c._persist = true; c._propParked = true; c._arenaRoot = root;
     const dress = function (cc) {
@@ -4718,9 +4726,9 @@
   const JACK_R = 11;
   // a lane for a car that has none (the player's own car, a parked one): the
   // road under it, in the direction it is already pointing
-  function rejoinRoad(c) {
+  function rejoinRoad(c, pad) {
     if (c.road) return true;
-    const r = CBZ.roadSegmentAt ? CBZ.roadSegmentAt(c.pos.x, c.pos.z, 3) : null;
+    const r = CBZ.roadSegmentAt ? CBZ.roadSegmentAt(c.pos.x, c.pos.z, pad || 3) : null;
     if (!r) return false;
     const fx = Math.sin(c.heading || 0), fz = Math.cos(c.heading || 0);
     const dir = r.vertical ? (fz >= 0 ? 1 : -1) : (fx >= 0 ? 1 : -1);
@@ -4754,10 +4762,12 @@
     return best;
   }
   // the claim: the car is his and he drives it like he stole it
-  function npcTakeCar(ped, car, target) {
+  // o.pad: how far off a road it may stand (3 m). A caller that steers it out with
+  // cityRouteDrive itself (chase.js: a car parked in a yard) may reach further.
+  function npcTakeCar(ped, car, target, o) {
     if (!ped || ped.dead || !car || car.dead || car.player) return false;
     if (car.npcDriver && car.npcDriver !== ped) ejectNpcDriver(car);
-    if (!rejoinRoad(car)) return false;
+    if (!rejoinRoad(car, o && o.pad)) return false;
     car.npcDriver = ped; car.ai = true; car.stolen = true; car.reckless = true;
     car.abandoned = false; car._playerLeft = false; car.wreckT = 0; car._jackDone = false;
     car.driver = car.driver || { aggr: 0.2 };
@@ -8776,7 +8786,7 @@
         p.alarmed = Math.max(p.alarmed || 0, 4);
         if (g.mode === "city") {
           if (CBZ.humanContact && CBZ.city) CBZ.humanContact.react(p, { mode: "city", source: CBZ.city.playerActor, kind: imp.tier >= BI.DOWN ? "run-over" : "shoved", severity: imp.tier >= BI.DOWN ? 0.8 : 0.5 });
-          if (imp.tier >= BI.DOWN && CBZ.cityCrime) CBZ.cityCrime(15, { x: p.pos.x, z: p.pos.z, type: "reckless" });
+          if (imp.tier >= BI.DOWN && CBZ.cityCrime && !paxIn(car)) CBZ.cityCrime(15, { x: p.pos.x, z: p.pos.z, type: "reckless" });
         } else if (imp.tier >= BI.DOWN && CBZ.hurtWorldActor) {
           // a bumper at walking-to-jogging pace bruises: priced by the energy it handed over
           CBZ.hurtWorldActor(p, Math.round(4 + imp.dv * imp.dv * 1.5), { dir: { x: nx, z: nz }, force: 2, cause: "run over", byPlayer: true });
@@ -8917,7 +8927,7 @@
           let ux = hx2 + hz2 * side * 0.3, uz = hz2 - hx2 * side * 0.3;
           const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
           imp.dir = { x: ux, z: uz }; imp.cause = "run over";
-          if (car.player) { imp.byPlayer = true; imp.by = CBZ.player; }
+          if (car.player && !paxIn(car)) { imp.byPlayer = true; imp.by = CBZ.player; }
           const k = vmag / CRASH.pedLethal;
           if (lethal) {
             imp.force = 6 + vmag * 0.45; imp.fling = Math.min(9, 3 + vmag * 0.28);
@@ -8951,7 +8961,8 @@
             // only a genuinely HARD impact is the 2★ vehicular-assault; a light
             // nudge (rolling into someone) is just 1★ reckless driving at low sev,
             // so it can't climb past the star-1 floor.
-            if (vmag >= CRASH.carHard) CBZ.cityCrime && CBZ.cityCrime(28, { x: p.pos.x, z: p.pos.z, type: "vehicular-assault" });
+            if (paxIn(car)) { /* he is being driven: it is not his crime */ }
+            else if (vmag >= CRASH.carHard) CBZ.cityCrime && CBZ.cityCrime(28, { x: p.pos.x, z: p.pos.z, type: "vehicular-assault" });
             else CBZ.cityCrime && CBZ.cityCrime(15, { x: p.pos.x, z: p.pos.z, type: "reckless" });
           } else if (car.npcDriver && CBZ.cityNpcOffense) CBZ.cityNpcOffense(car.npcDriver, 22, "vehicular-assault");
         }
@@ -8993,12 +9004,12 @@
     // Each body it goes through costs it a little speed.
     if (vmag > 4 && CBZ.crowds && CBZ.crowds.runOver) {
       let n = 0;
-      try { n = CBZ.crowds.runOver(car.pos.x, car.pos.z, 1.8, vmag, { byPlayer: !!car.player, car: car }); } catch (e) { n = 0; }
+      try { n = CBZ.crowds.runOver(car.pos.x, car.pos.z, 1.8, vmag, { byPlayer: !!car.player && !paxIn(car), car: car }); } catch (e) { n = 0; }
       if (n > 0) {
         car.v *= Math.max(0.7, Math.pow(0.94, n));
         if (car.player && CBZ.shake) CBZ.shake(0.2 + Math.min(0.5, vmag * 0.02));
         if (!juiced && car.player && CBZ.doHitstop && vmag >= CRASH.pedLethal) { juiced = true; CBZ.doHitstop(Math.min(0.05, 0.034 + vmag * 0.0009)); }
-        if (car.player && CBZ.cityCrime) CBZ.cityCrime(vmag >= CRASH.pedLethal ? 60 : 28, { x: car.pos.x, z: car.pos.z, type: "vehicular-assault" });
+        if (car.player && !paxIn(car) && CBZ.cityCrime) CBZ.cityCrime(vmag >= CRASH.pedLethal ? 60 : 28, { x: car.pos.x, z: car.pos.z, type: "vehicular-assault" });
       }
     }
     // ---- WILDLIFE. OWNER: "they ... don't get hit by cars." They could not:
