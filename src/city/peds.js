@@ -2849,7 +2849,8 @@
     }
     return false;
   }
-  function recordableCore(p, x, z) {
+  // nobody with a part to play: he may be taken off the street when nobody looks
+  function mayLeave(p) {
     if (!p || !p.pos || p.dead || p.isPlayer || p._parked || p.inCar || p.culled) return false;
     // (a seated passenger sleeps as the ambient crowd always did: npclife.js
     // puts him back on his own seat, and nobody else reads him)
@@ -2872,8 +2873,9 @@
     if (p._post && !(p._occupySrc || p.staffPost || p._occupyGarrison)) return false;
     if (p._isleRoot || p._islandPost || p._isleWalk || p._regionLife || p._compoundCrew || p._repo || p._scene || p._sceneRole || p._protest || p._mob || p._fireSquad || p._presRaid || p._crowd || p._hideout) return false;
     if (g && p === g.cityPartner) return false;
-    return !engaged(p, x, z);
+    return true;
   }
+  function recordableCore(p, x, z) { return mayLeave(p) && !engaged(p, x, z); }
   // the moment: something is happening to him, somebody steers him, he is
   // held, or he stands on a hot spot (every row class re-asks this each beat)
   function engaged(p, x, z) {
@@ -4062,15 +4064,33 @@
   // THE AID SCAN (1 Hz): a man down and bleeding, and a gang-mate or his
   // partner close by with nothing better to do, is sent over (think() walks
   // him there and vitals does the wrap). Walks vitals' short live list only.
+  /* TO THE HOSPITAL. A man who went down of a wound and lived (somebody wrapped
+     him, or it closed by itself) got up after a few seconds and walked on as if
+     nothing had been. Once nobody can see it he is off the street, if the
+     hospital takes him: CBZ.cityHospital.admit(ped, { byPlayer, by, cause, zone,
+     at }) (city/hospital.js), true = he is theirs now, and only then his body
+     goes. Whoever has a post, a shop, a badge or a part to play stays. */
+  function toHospital(p, R) {
+    const H = CBZ.cityHospital, V = CBZ.vitals, now = CBZ.now || 0, P = CBZ.player;
+    if (!H || !H.admit || now < (p._hospAsk || 0) || !(CBZ.leave && CBZ.leave.unseen)) return false;
+    p._hospAsk = now + 2000;
+    if (p.vendor || p.staffPost || p.child || V.bleedRate(p) >= 0.004 || R.band || (p._aidBy && p._aidBy._aidTo === p)) return false;
+    if (CBZ.verbs && CBZ.verbs.held && CBZ.verbs.held(p) || !mayLeave(p) || !CBZ.leave.unseen(p.pos, { minDistance: 22 })) return false;
+    const b = R.bad, by = b.by; let took = false;
+    try { took = H.admit(p, { byPlayer: isPlayerish(by), by: by, cause: b.kind === "bullet" ? "shot" : b.kind === "blast" ? "explosion" : b.kind === "stab" || b.kind === "slash" ? "stabbed" : b.kind, zone: b.zone, at: { x: p.pos.x, y: p.pos.y || 0, z: p.pos.z } }) === true; } catch (e) { took = false; }
+    if (took) removeVendor(p);
+    return took;
+  }
   let _aidT = 0;
   CBZ.onUpdate(58, function (dt) {
     if (!econ() || !CBZ.vitals) return;
     _aidT -= dt; if (_aidT > 0) return; _aidT = 1;
     const V = CBZ.vitals, L = V.list, peds = CBZ.cityPeds;
     if (!L || !L.length || !peds) return;
-    for (let i = 0; i < L.length; i++) {
+    for (let i = L.length - 1; i >= 0; i--) {
       const R = L[i], pt = R && R.a;
       if (!pt || pt === CBZ.player || R.dead || pt.dead || pt.isPlayer || pt.kind === "cop" || R.band || !pt.pos) continue;
+      if (R.bad && toHospital(pt, R)) { V.reset(pt); continue; }
       if (!(R.critical || R.collapsed)) continue;
       if (!(V.bleedRate(pt) > 0.0006)) continue;
       if (pt._aidBy && !pt._aidBy.dead && pt._aidBy._aidTo === pt) continue;

@@ -1469,6 +1469,23 @@
     //      little, the hands in the lap and on the floor beside him ----
     seatWall: { h: 0.20, mZ: -0.12, bx: -0.30, by: 0.04, bz: 0.12, nx: 0.62, ny: 0.22, nz: 0.18,
                L: { f: 0.78, lift: 0.04, z: 0.14 }, R: { f: 0.58, lift: 0.10, z: 0.04 }, aL: [0.20, 0.32, -0.25], aR: [-0.25, 0.12, -0.70] },
+    // ---- KNOCKED OUT ON HIS FEET. A fist does not take the legs, it takes the
+    //      head, and the body follows it. Off a hook (here from his right, the head
+    //      thrown to his LEFT; mirrored) he turns after his chin, the knees go out
+    //      of line and he drops over that shoulder. Off a straight he goes over
+    //      backward in one piece, the legs still locked, the arms stiff in front of him ----
+    spunHead: { h: 0.90, mZ: 0.0, bx: -0.04, by: 0.46, bz: -0.16, nx: -0.16, ny: 1.22, nz: -0.26,
+               L: { f: 0.05, lift: 0, z: 0.05 }, R: { f: -0.08, lift: 0.03, z: 0.0 }, aL: [0.25, 0.34, -0.30], aR: [-0.42, 0.10, -0.45] },
+    spunGo:  { h: 0.66, mZ: -0.02, bx: 0.02, by: 0.80, bz: -0.50, nx: 0.20, ny: 1.0, nz: -0.34,
+               L: { f: 0.14, lift: 0.03, z: 0.10 }, R: { f: -0.16, lift: 0.14, z: 0.04 }, aL: [0.50, 0.62, -0.20], aR: [-0.40, 0.16, -0.30] },
+    spunSide: { h: 0.32, mZ: -0.08, bx: -0.62, by: 0.62, bz: -0.62, nx: 0.10, ny: 0.8, nz: -0.30,
+               L: { f: 0.52, lift: 0.05, z: 0.14 }, R: { f: 0.36, lift: 0.10, z: 0.05 }, aL: [0.35, 0.95, -0.25], aR: [-0.20, 0.35, -0.40] },
+    stiffHead: { h: 0.92, mZ: -0.02, bx: -0.14, by: 0.04, bz: 0.03, nx: -0.72, ny: 0.10, nz: 0.04,
+               L: { f: 0.06, lift: 0, z: 0.05 }, R: { f: -0.03, lift: 0, z: 0.0 }, aL: [-0.30, 0.30, -0.70], aR: [-0.22, 0.26, -0.80] },
+    stiffLean: { h: 0.80, mZ: -0.30, bx: -0.56, by: 0.06, bz: 0.05, nx: -0.36, ny: 0.14, nz: 0.06,
+               L: { f: 0.50, lift: 0.01, z: 0.07 }, R: { f: 0.42, lift: 0.0, z: 0.02 }, aL: [-0.75, 0.40, -0.95], aR: [-0.62, 0.34, -1.10] },
+    stiffLow: { h: 0.44, mZ: -0.34, bx: -1.10, by: 0.06, bz: 0.06, nx: 0.10, ny: 0.22, nz: 0.08,
+               L: { f: 0.84, lift: 0.04, z: 0.10 }, R: { f: 0.80, lift: 0.02, z: 0.04 }, aL: [-0.70, 0.55, -0.80], aR: [-0.55, 0.45, -0.95] },
     // ---- SAT DOWN HURT, AWAKE: he has let himself down against a wall, one
     //      hand on the floor, the good leg out, the shot one (the RIGHT; mirrored)
     //      drawn up with a hand clamped on it. His head is up: he is looking who comes ----
@@ -1495,6 +1512,8 @@
     foldBack: [["foldGut", 0.26], ["seat", 0.52], ["lieBack", 0.86]],
     wallBack: [["buckle", 0.20], ["seat", 0.46], ["seatWall", 0.66]],
     sitHurt:  [["legGive", 0.45], ["seat", 1.15], ["seatHurt", 1.60]],     // (nobody drops him: he lets himself down)
+    spunBack: [["spunHead", 0.10], ["spunGo", 0.36], ["spunSide", 0.58], ["lieBack", 0.80]],
+    stiffBack: [["stiffHead", 0.09], ["stiffLean", 0.42], ["stiffLow", 0.62], ["lieBack", 0.76]],
     legBack:  [["legGive", 0.17], ["seat", 0.46], ["lieBack", 0.77]],
     legFace:  [["legGive", 0.17], ["knees", 0.38], ["lieFace", 0.65]],
   };
@@ -1510,6 +1529,8 @@
     leg: { back: "legBack", face: "legFace" },
     wall: { back: "wallBack", lie: "seatWall" },
     hurt: { back: "sitHurt", lie: "seatHurt" },
+    spun: { back: "spunBack" },
+    stiff: { back: "stiffBack" },
   };
   function seqName(f, FR) {
     const st = f.style && STYLES[f.style];
@@ -1625,6 +1646,16 @@
   /* ch.fall = { on, t, dur, dirF (+1 backward / -1 forward), side (+1/-1),
                  phase "fall"|"down"|"getup", getup "roll"|"push"|"knee",
                  ko, variant "back"|"face"|"liver", hold, gt (getup clock) } */
+  /* WHAT BLOW PUT HIM DOWN. The strike leaves it on the rig (verbs_strike.js
+     resolveOn: ch._blow), whoever then decides that he falls (the fist itself,
+     vitals, the prison, your own knockdown) asks here: which way he goes over,
+     and to which side. Null: it was no blow to the head, or not just now. */
+  const ROUND = { hook: 1, overhand: 1, elbow: 1, roundKick: 1, round: 1, bat: 1, swing: 1, slap: 1 };
+  MP.blowFall = function (ch) {
+    const b = ch && ch._blow;
+    if (!b || !(CBZ.now - b.at < 260) || (b.zone !== "head" && b.zone !== "jaw")) return null;
+    return ROUND[b.kind] ? { style: "spun", side: b.arm === "l" ? 1 : -1 } : { style: "stiff", side: b.arm === "l" ? -1 : 1 };
+  };
   MP.startFall = function (ch, o) {
     o = o || {};
     let f = ch.fall;
@@ -2164,9 +2195,9 @@
       let ox = 0, oy = 0, oz = 0;
       if (hr.kind === "snap") {
         const h = impulse(t, 0.045, 6.5) * amt;
-        if (hr.blow === "hook") { oy = lx * 0.80 * h; oz = -lx * 0.26 * h; ox = -0.10 * h; }
+        if (hr.blow === "hook") { oy = lx * 1.15 * h; oz = -lx * 0.32 * h; ox = -0.16 * h; }
         else if (hr.blow === "upper") { ox = -0.90 * h; oz = -lx * 0.10 * h; }
-        else { ox = lz * 0.60 * h; oy = lx * 0.30 * h; }       // a straight drives the head back along the line
+        else { ox = lz * 0.82 * h; oy = lx * 0.30 * h; }       // a straight drives the head back along the line
       } else if (hr.kind === "fold") {
         ox = 0.25 * sstep(0, 0.08, t) * (1 - sstep(0.3, hr.dur, t)) * amt;
       } else if (hr.kind === "stagger") {
