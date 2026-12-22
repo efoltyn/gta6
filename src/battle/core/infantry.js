@@ -3062,7 +3062,13 @@
            team that halts is the one that sees the enemy first. */
         const dEn = o.x === o.x ? Math.hypot(o.x - cx, o.z - cz) : 1e9;
         // (a MOVE is a march to a place, not an advance on the enemy: no overwatch on it)
-        if (o.kind === "advance" && dEn < 300 && nFight >= 4) {
+        /* (Militia with the numbers do not bound by teams. That is a drilled
+           squad's art, and three or more to one it is not needed: they come on,
+           all of them, and it is the mass of it that frightens. A thousand of
+           them used to cross the last hundred metres with half their number
+           kneeling at any moment.) */
+        const sdM = SQ.side[sq], mass = D.press < 0.4 && liveN[sdM] >= 3 * Math.max(1, liveN[sdM ? 0 : 1]) && liveN[sdM] >= 60;
+        if (o.kind === "advance" && dEn < 300 && nFight >= 4 && !mass) {
           if (task0 !== TASK.overwatch) { SQ.task[sq] = TASK.overwatch; SQ.bound[sq] = 1; SQ.boundT[sq] = I.simT; }
           else if (I.simT - SQ.boundT[sq] > (SQ.bound[sq] === 1 ? 20 : 14)) { SQ.bound[sq] = SQ.bound[sq] === 1 ? 2 : 1; SQ.boundT[sq] = I.simT; }
           return;

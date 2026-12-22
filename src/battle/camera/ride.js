@@ -70,6 +70,17 @@ const _rpF = [], _rpB = [];
    is not it: the nearest man to them is often the one flat behind the crest
    with a yard of sand in front of him. */
 const RIDE_NEAR = 58;
+// friends the lens would have in it: any squad's, three to eighteen metres off, ahead of him (four is plenty)
+function rideMates(r, C) {
+  const t = C.tgt[r], hx = t >= 0 ? C.x[t] - C.x[r] : Math.sin(C.heading[r]), hz = t >= 0 ? C.z[t] - C.z[r] : Math.cos(C.heading[r]), l = Math.hypot(hx, hz) || 1;
+  let n = 0;
+  for (let o = 0; o < STORE.rows && n < 4; o++) {
+    if (o === r || C.side[o] !== C.side[r] || C.life[o] !== 1) continue;
+    const dx = C.x[o] - C.x[r], dz = C.z[o] - C.z[r], d = Math.sqrt(dx * dx + dz * dz);
+    if (d > 3 && d < 18 && (dx * hx + dz * hz) / l > 0.72 * d) n++;
+  }
+  return n;
+}
 function rideSees(r, C) {
   const I = MASS.I, ex = C.x[r], ez = C.z[r], ey = HOST.groundAt(ex, ez) + (C.post[r] === 2 ? 0.36 : C.post[r] === 1 ? 1.1 : 1.62);
   let n = 0, tried = 0;
@@ -97,8 +108,14 @@ function ridePick(team, from, not) {
       if (not && not.row === r) continue;
       let fd = 1e9;
       for (let k = 0; k < _rpF.length; k++) { const o = _rpF[k], d = (C.x[o] - C.x[r]) * (C.x[o] - C.x[r]) + (C.z[o] - C.z[r]) * (C.z[o] - C.z[r]); if (d < fd) fd = d; }
-      // a man who is in it: close to them, seeing them, shot at, shooting
-      let s = Math.min(260, Math.sqrt(fd)) * 0.5;
+      /* a man who is in it: seeing them, shot at, shooting. Not the one nearest
+         to them: he is on the crest at arm's length and dead in four seconds
+         (half of a clip was him dying, 2026-12-22). Twenty-five to forty-five
+         metres off, behind something, his mates in front of him: he lasts, and
+         the fight is in front of the lens instead of behind it. */
+      const d0 = Math.sqrt(fd);
+      let s = d0 < 24 ? (24 - d0) * 3 : Math.min(260, d0 - 24) * 0.6;
+      if (C.cvk[r]) s -= 12;
       if (simT - C.contactT[r] < 6) s -= 30;
       if (C.tgt[r] >= 0 && C.expo[r] > 0) s -= 30;
       if (simT - C.crackT[r] < 4) s -= 35;
@@ -106,16 +123,16 @@ function ridePick(team, from, not) {
       // with his mates about him, and ahead of him
       const q = C.sqd[r];
       let mates = 0;
-      if (q >= 0) for (let j = 0; j < 10; j++) { const o = MASS.I.squads.mem[q * 10 + j]; if (o < 0 || o === r || C.life[o] !== 1) continue; const d = Math.hypot(C.x[o] - C.x[r], C.z[o] - C.z[r]); if (d > 2 && d < 17) mates += d > 4 ? 1 : 0.5; }
-      s -= Math.min(5, mates) * 7;
+      if (q >= 0) for (let j = 0; j < 10; j++) { const o = MASS.I.squads.mem[q * 10 + j]; if (o < 0 || o === r || C.life[o] !== 1) continue; const d = Math.hypot(C.x[o] - C.x[r], C.z[o] - C.z[r]); if (d > 2 && d < 17) mates += (d > 4 ? 1 : 0.5) * (Math.sin(C.heading[r]) * (C.x[o] - C.x[r]) + Math.cos(C.heading[r]) * (C.z[o] - C.z[r]) > 1 ? 1.6 : 0.7); }
+      s -= Math.min(5, mates) * 8;
       s += (C.slot[r] === 0 ? 12 : 0) + (C.cap[r] < 0.7 ? 40 : 0) + (C.mag[r] + C.ammo[r] <= 0 ? 30 : 0) + (C.post[r] === 2 ? 10 : 0);
       if (from) s += Math.hypot(C.x[r] - from.x, C.z[r] - from.z) * 0.8 + (q === from.sq ? 0 : 15);
       _rpB.push([s, r]);
     }
     // the likeliest dozen, and what each of them has in front of him
     _rpB.sort(function (a, b) { return a[0] - b[0]; });
-    for (let k = 0; k < _rpB.length && k < 12; k++) {
-      const v = rideSees(_rpB[k][1], C), s = _rpB[k][0] - (v ? 55 + 8 * v : 0);
+    for (let k = 0; k < _rpB.length && k < 16; k++) {
+      const v = rideSees(_rpB[k][1], C), s = _rpB[k][0] - (v ? 55 + 8 * v : 0) - 13 * rideMates(_rpB[k][1], C);
       if (s < bs) { bs = s; br = _rpB[k][1]; }
     }
     if (br >= 0) best = { row: br };
