@@ -8403,6 +8403,7 @@
 
   /* A CAR AND SOMETHING THAT DOES NOT MOVE. hit = the contact collideVehicle
      found: only the speed INTO the face is the crash, the rest grinds along. */
+  const _gv = { keep: 0, a: 0, Ea: 0 };
   const _wb = VC.box(), _pushHit = { count: 0, nx: 0, nz: 1, px: 0, pz: 0, pen: 0, f: 0, col: null };
   function crashWall(car, hit, dt) {
     const box = carBox(car, _rcA), A = bodyOf(car, _cbA, box), nx = -hit.nx, nz = -hit.nz, col = hit.col;
@@ -8424,9 +8425,12 @@
     let w = CP.width(over, sn, 0.4), k = CP.crush(o.E, w, F, null, _ck);
     if (sn > 0.09) { w = CP.width(over, sn, k.a); k = CP.crush(o.E, w, F, null, _ck); }
     Cr.n = (Cr.n || 0) + 1; Cr.vIn = o.vn;                                                 // (the probes count these)
-    const vn = o.vn, slip = o.slip, E = o.E, ebs = CP.barrier(k.Ea, A.m), hard = ebs >= CP.HARD, own = !!car.player;
+    // a lamp, a signal, a street tree lets go when it is pressed harder than its foot holds (props.js lays it down, and its box goes with it)
+    const pole = col && col.post && !trip ? col.post : null, G = pole ? CP.give(CP.POST[pole.type], F, o.E, A.m, o.vn, _gv) : null;
+    if (G) { w = 0.45; k.a = G.a; k.Ea = G.Ea; o.ax += (A.vx - o.ax) * G.keep; o.az += (A.vz - o.az) * G.keep; o.aw += (A.w - o.aw) * G.keep; pole.fall(nx, nz, o.vn * G.keep); }
+    const vn = o.vn, slip = o.slip, E = pole ? 0 : o.E, ebs = CP.barrier(k.Ea, A.m), hard = ebs >= CP.HARD, own = !!car.player;
     handOver(car, o.ax, o.az, o.aw, CP.rideTime(k.a, vn));
-    share(_ba, o.ax - A.vx, o.az - A.vz, o.ax, o.az, o.aw, k.a, w, ebs, slip, { x: A.vx, z: A.vz }, col); _ba.trip = trip;
+    share(_ba, o.ax - A.vx, o.az - A.vz, o.ax, o.az, o.aw, k.a, w, ebs, slip, { x: A.vx, z: A.vz }, G ? null : col); _ba.trip = trip;
     takeHit(car, face, nx, nz, hit.px, hit.pz, top < 1 ? Math.max(0.05, top * 0.6) : CP.body(bodyKind(car)).b, _ba);
     crashShow(hit.px, hit.pz, vn, ebs, { x: hit.nx, z: hit.nz }, own);
     // what the building makes of it is the next frames' work (impactbus.js later): the car has enough to do in this one
