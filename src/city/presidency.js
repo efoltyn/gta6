@@ -2094,6 +2094,11 @@
         label: "Front",
         canShow: function () { return !!(CBZ.frontline && CBZ.warroom && CBZ.warroom.enemy()); },
         onSelect: function () { warAnswer(CBZ.frontline.go(), "general"); },          // (where it is, and what they are doing there)
+      }, {
+        // a Black Hawk to the nearest pad, and down behind our own line (city/frontvisit.js)
+        id: "pres-map-fly", prio: 18.8, campaignSafe: true, label: "Fly there",
+        canShow: function () { return !!(CBZ.frontVisit && CBZ.warroom && CBZ.warroom.enemy() && CBZ.frontVisit.state().phase == null); },
+        onSelect: function () { warAnswer(CBZ.frontVisit.call(), "general"); },
       }, tell("attack", "Attack", 18.6), tell("hold", "Hold", 18.4), tell("withdraw", "Withdraw", 18.2), {
         id: "pres-map-mark", hold: true, prio: 18, campaignSafe: true,
         label: "Mark",

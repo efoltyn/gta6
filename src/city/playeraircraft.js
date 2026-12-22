@@ -1681,6 +1681,8 @@
   function exitAircraftWithDoors() {
     const P = CBZ.player;
     const craft = P && P._aircraft;
+    if (craft && craft._auto && !craft.onGround) return;      // (nobody opens that door in the air)
+    if (craft && craft._auto) { const f = craft._auto; craft._auto = null; f.phase = "failed"; if (f.onFail) f.onFail("left"); }
     if (!craft || !CBZ.aircraftDoorArc) { exitAircraft(); return; }
     CBZ.aircraftDoorArc.exitCraft(craft, exitAircraft);
   }
@@ -2729,6 +2731,7 @@
   const _heliIn = { cycF: 0, cycR: 0, pedal: 0, coll: 0 };
   const _heliEnv = { top: 0, vlift: 0, authority: 1, onGround: false, autorotating: false, sink: 0 };
   function flyHeliV2(craft, dt) {
+    if (craft._auto) { autoStep(craft, dt); return; }         // you are in the back: the pilot flies
     const k = CBZ.keys || {};
     craft.perfVmax = HELI_TOP;   // published for the derived airspeed gauge (touch dial)
 
@@ -2834,7 +2837,8 @@
     craft.pos.z += craft.vz * dt;
     attempted.copy(craft.pos);
     const airframeHit = sweptAirframeImpact(craft, sweepFrom, attempted);
-    if (airframeHit && resolveAirframeImpact(craft, sweepFrom, attempted, airframeHit)) return;
+    if (airframeHit && craft._auto) pilotStops(craft._auto, craft, sweepFrom, airframeHit);
+    else if (airframeHit && resolveAirframeImpact(craft, sweepFrom, attempted, airframeHit)) return;
     // landing surface: terrain OR the roof / deck under us, every frame (the
     // query is a grid lookup now), swept from the higher of the two bellies
     craft._roof = roofUnder(craft, Math.max(sweepFrom.y, craft.pos.y) - craft.belly);
@@ -3327,19 +3331,7 @@
     c.pos.x += c.vx * dt; c.pos.y += c.vy * dt; c.pos.z += c.vz * dt;
     _fAtt.copy(c.pos);
     const hit = (f.phase === "spool" || f.phase === "down") ? null : sweptAirframeImpact(c, _fFrom, _fAtt);
-    if (hit) {
-      c.pos.copy(_fFrom);
-      if ((hit.ny || 0) > 0.6) {
-        // a deck under the skids: it is down on it
-        if (c.vy < 0) c.vy = 0;
-        c.onGround = true;
-      } else {
-        // the pilot sees the wall: stop short, climb over it
-        c.vx = 0; c.vz = 0; if (c.vy < 0) c.vy = 0;
-        f.cruiseY = Math.max(f.cruiseY, c.pos.y + 15);
-        if (f.phase === "approach" || f.phase === "descend") f.phase = "climb";
-      }
-    }
+    if (hit) pilotStops(f, c, _fFrom, hit);
     c._roof = roofUnder(c, Math.max(_fFrom.y, c.pos.y) - c.belly);
     const gy = floorY(c.pos.x, c.pos.z), surfY = c._roof == null ? gy : Math.max(gy, c._roof);
     const minY = surfY + restOf(c);
@@ -3353,11 +3345,54 @@
     } else if (f.dead && c.onGround && f.phase !== "spool") {
       ferryLanded(f, surfY);
     }
-    // no progress in a long while (boxed in by towers it cannot see over): set down here
+    boxedIn(f, c, dt, surfY);
+  }
+  function pilotStops(f, c, from, hit) {
+    c.pos.copy(from);
+    if ((hit.ny || 0) > 0.6) {
+      // a deck under the skids: it is down on it
+      if (c.vy < 0) c.vy = 0;
+      c.onGround = true;
+    } else {
+      // the pilot sees the wall: stop short, climb over it
+      c.vx = 0; c.vz = 0; if (c.vy < 0) c.vy = 0;
+      f.cruiseY = Math.max(f.cruiseY, c.pos.y + 15);
+      if (f.phase === "approach" || f.phase === "descend") f.phase = "climb";
+    }
+  }
+  // no progress in a long while (boxed in by towers it cannot see over): set down here
+  function boxedIn(f, c, dt, surfY) {
     const d = Math.hypot(f.to.x - c.pos.x, f.to.z - c.pos.z);
     if (d < f.best - 1) { f.best = d; f.stall = 0; } else if (f.phase !== "spool" && f.phase !== "down" && f.phase !== "descend") f.stall += dt;
     if (f.stall > 40) { f.to.x = c.pos.x; f.to.z = c.pos.z; f.to.y = surfY; f.phase = "descend"; f.hold = c.heading; f.stall = 0; f.best = 0; }
   }
+  /* ============================================================
+     YOU ARE FLOWN. The helicopter you sit in, its own crew at the controls:
+     the ferry's pilot (ferryInputs) on your own flight step, so it is the same
+     machine in the same air, with you aboard. While he has a place to go your
+     keys do nothing and nobody gets out in the air; on the ground it is an
+     ordinary parked helicopter again.
+       CBZ.airPilot({ to: {x, z, y?}, onLanded, onFail }) -> { phase(), to(x, z), craft } or null
+     ============================================================ */
+  function autoStep(c, dt) {
+    const f = c._auto; f.t += dt;
+    if (c.destroyed || (c.maxHp > 0 && c.hp <= 0)) { c._auto = null; f.phase = "failed"; if (f.onFail) f.onFail("lost"); return; }
+    heliPhysics(c, ferryInputs(f, dt), dt);
+    const gy = floorY(c.pos.x, c.pos.z);
+    boxedIn(f, c, dt, c._roof == null ? gy : Math.max(gy, c._roof));
+    if (f.phase === "down" && (f.downT += dt) > 1.2) { c._auto = null; c.vx = c.vy = c.vz = 0; f.phase = "landed"; if (f.onLanded) f.onLanded(c); }
+  }
+  CBZ.airPilot = function (o) {
+    const c = _aircraftFlying();
+    if (!c || c.kind !== "heli" || c.destroyed || !o || !o.to) return null;
+    const f = c._auto = { craft: c, rec: null, to: { x: o.to.x, y: o.to.y != null ? o.to.y : floorY(o.to.x, o.to.z), z: o.to.z }, pilot: null, phase: c.onGround ? "spool" : "climb", t: 0,
+      onLanded: o.onLanded || null, onFail: o.onFail || null, cruiseY: ferryCruiseY(c.pos.x, c.pos.z, o.to.x, o.to.z), best: 1e9, stall: 0, downT: 0, hold: c.heading || 0, dead: false };
+    return {
+      craft: c, phase: function () { return f.phase; },
+      // the place has moved: he turns for it, unless he is already coming down
+      to: function (x, z) { if (c._auto !== f || f.phase === "descend" || f.phase === "down") return false; f.to = { x: x, y: floorY(x, z), z: z }; f.best = 1e9; f.cruiseY = Math.max(f.cruiseY, ferryCruiseY(c.pos.x, c.pos.z, x, z)); if (f.phase === "approach") f.phase = "cruise"; return true; },
+    };
+  };
   function ferryOff(f) {
     const i = ferries.indexOf(f); if (i >= 0) ferries.splice(i, 1);
     f.craft._ferry = null; f.craft._noPilot = false;

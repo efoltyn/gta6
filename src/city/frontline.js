@@ -452,14 +452,14 @@
      Returns { ok, line } or { ok: false, why }: what the General says. */
   const GIVE = 0.05;             // of the road given up by a withdrawal
   function metres(war, part) { const O = warRoad(war.sides[0], war.sides[1]); return Math.max(100, Math.round((O ? O.s1 - O.s0 : 3000) * 0.88 * part / 100) * 100); }
-  function far(m) { return m < 1000 ? m + " metres" : (Math.round(m / 100) / 10) + " kilometres"; }
+  function far(m) { const k = Math.round(m / 100) / 10; return m < 950 ? m + " metres" : k === 1 ? "a kilometre" : k + " kilometres"; }
   function order(warId, id, what) {
     const C = CAMP[warId], t = C && T2.find(function (q) { return C.side[q].id === id; }), A = CBZ.army;
     if (!C || !t || C.war.ended) return { ok: false, why: "There is no war to give that order in, sir." };
     const S = C.side[t], o = C.side[other(t)], q = sum(S), e = sum(o), f = C.war.fronts[0], back = id === C.war.sides[0] ? f.position : 1 - f.position;
     if (!q.men) return { ok: false, why: C.phase === "muster" ? "They are still forming up at the gate, sir. Give them a minute." : "There is nobody up there to give it to, sir." };
     if (what === "withdraw" && back <= GIVE + 0.02) return { ok: false, why: "Behind them is the gate, sir. There is nowhere left to go." };
-    if (S.cmd === what && !(what === "withdraw")) return { ok: false, why: what === "attack" ? "They are at it, sir." : "They are dug in, sir. They stay there." };
+    if (S.cmd === what && what !== "withdraw" || what === "attack" && C.spec && C.spec.hold !== t) return { ok: false, why: what === "attack" ? "They are at it, sir." : "They are dug in, sir. They stay there." };
     const fighting = C.phase === "fight", stand = function (F) { return F.ready && !F.gone && !moving(F); };
     S.cmd = what === "withdraw" ? "hold" : what; S.cmdT = T;
     emit("army-ordered", { warId: warId, side: id, order: what, mine: id === you() });
@@ -763,7 +763,7 @@
 
   CBZ.frontline = {
     dayOfBattle: dayOfBattle, specFor: specFor, apply: apply, canGo: canGo, go: go, status: status,
-    groundAt: groundAt, unitsFor: unitsFor, foughtOn: foughtOn, frontAt: frontAt, warRoad: warRoad,
+    groundAt: groundAt, unitsFor: unitsFor, foughtOn: foughtOn, frontAt: frontAt, warRoad: warRoad, placeOf: placeOf, HOLD_BACK: HOLD_BACK, ATTACK_BACK: ATTACK_BACK,
     order: order, campaigns: function () { return CAMP; }, _step: step,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = CBZ.frontline;
