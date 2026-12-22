@@ -53,7 +53,8 @@
         const at=axis?cz:cx;
         if(at<start||at>end)return;
         const rad=i?54:axis?111:163;
-        cuts.push([at-rad,at+rad]);
+        // (a town that grows off the road does not stop it: the highway runs on past)
+        if(!F.hasLayout?.(i))cuts.push([at-rad,at+rad]);
         for(const k of [-1,1]){
           if(at+k*(rad+75)<start||at+k*(rad+75)>end)continue;
           const p=pos(at+k*(rad+75));
@@ -90,10 +91,16 @@
         wants:[1,4,5,7,8,10,12,15].includes(i)?["pawn"]:null,
         rng:C.seedStream("frontier-town-"+i),gates:[{x:x+55,z,horiz:true,half:10},{x:x-55,z,horiz:true,half:10},
           {x,z:z+55,horiz:false,half:10},{x,z:z-55,horiz:false,half:10}]});
-      const n=A.shopLots.length;
+      const n=A.shopLots.length,lay=F.layoutOf?.(i);
+      if(lay){
+        lay.ground=!!F.townGround;
+        Object.assign(cfg,{layout:lay,palette:lay.def.palette,biome:lay.def.biome,plan:"grid",fringe:false,wants:null});
+        town.layout=lay;
+      }
       town.site=C.buildTown(A.root,cfg);
+      if(lay){F.townGround?.(A.root,lay);F.townExtras?.(A,town,lay);}             // (dress.js)
       town.shops=A.shopLots.slice(n);
-      town.region=C.registerCityRegion(A,{name:name(i),biome:cfg.biome,kind:"rect",minX:x-76,maxX:x+76,minZ:z-76,maxZ:z+76});
+      town.region=C.registerCityRegion(A,{name:name(i),biome:cfg.biome,kind:"rect",...(lay?lay.rect:{minX:x-76,maxX:x+76,minZ:z-76,maxZ:z+76})});
     });
   };
   // the motels (world.js F.motelSites), each a streamed parcel and a shop like
@@ -206,6 +213,7 @@
     if(!kit)return;
     for(const t of F.towns){
       const x=t.x,z=t.z,i=t.id,root=A.root;
+      if(t.layout)continue;                       // (a drawn town has its own: F.townExtras)
       const north=z<=-2000;
       const fringe={root,x:x-90,z:z+86,nx:0,nz:-1,w:28,d:35,name:t.name};
       if([1,3,9,11,13].includes(i))kit.waterTower(fringe);

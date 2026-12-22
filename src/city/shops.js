@@ -62,6 +62,8 @@
   function isBoutique(kind) { return kind === "clothing" || kind === "boutique" || kind === "jewelry" || kind === "barber" || kind === "eyewear"; }
 
   // ---- what a counter BUYS off you -------------------------------------------
+  const JEWELS = /omega|rolex|patek|piguet|mille|cartier|watch|bracelet|necklace|tiara|\bring\b|chain|diamond|earring|gold bar/i;
+  const GADGETS = /phone|laptop|tablet|\btv\b|camera|console|boombox|speakers|headphones/i;
   function sellable(kind) {
     const inv = g.cityInv || {}, econ = CBZ.cityEcon, out = [];
     for (const k in inv) {
@@ -74,7 +76,9 @@
       // sell a boar's meat where venison goes. `wild` keeps it to what you
       // harvested; the counter does not buy back your half-eaten burger.
       const ok = kind === "pawn" || (kind === "jewelry" && it.tag === "wearable") ||
-        (kind === "electronics" && it.tag === "valuable") || it.tag === "valuable" ||
+        // (valuables go to people who deal in them. EVERY counter bought every
+        //  valuable: a motel desk with $278 in its drawer offered $48,603)
+        (it.tag === "valuable" && ((kind === "jewelry" && JEWELS.test(k)) || (kind === "electronics" && GADGETS.test(k)))) ||
         (kind === "food" && it.tag === "food" && it.wild);
       if (ok) out.push({ name: k, n: inv[k] });
     }

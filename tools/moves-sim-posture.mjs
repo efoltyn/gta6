@@ -262,6 +262,20 @@ function clearOfFrame(p) {
 }
 
 // ---------------------------------------------------------------------------
+// 4b. A MAN WHOSE RIG IS TAKEN AWAY HALF WAY DOWN (streamed out). He is let go,
+//     nothing throws, and the others go on sitting down.
+{
+  const other = actor(1.3, 0.4, 2.0), gone = actor(1.3, 0.2, 2.0);
+  M.sit(other, edgeSeat()); M.sit(gone, edgeSeat());
+  run(gone, 8, () => gone._pz.seq && gone._pz.seq.names[gone._pz.seq.i] === "lower" && gone._pz.seq.t > 0.1);
+  gone.char = null;
+  let threw = "";
+  try { run(other, 12, () => M.posture(other) === "sit"); } catch (e) { threw = e.message; }
+  check("rig gone mid-sit: nothing throws", !threw, threw);
+  check("rig gone mid-sit: the man beside him still sits down", M.posture(other) === "sit", M.posture(other));
+}
+
+// ---------------------------------------------------------------------------
 // 5. KNEEL (tending a body) and back up
 {
   const a = actor(0, 0, 0);
