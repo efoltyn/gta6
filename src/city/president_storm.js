@@ -813,6 +813,31 @@
     trail(b, L);
   }
 
+  /* THEY CAME TO KILL. Fists alone never do in this game: a man at his last lies
+     there, gets up, lies there (systems/vitals.js; page, storm-b: seventy seconds
+     of blows, and he stood at one). With several of them over him it is not a
+     brawl. He has the seconds in which nobody reaches him. */
+  function finishHim(dt) {
+    if (H.mean !== "kill" || H.phase !== "in" || !H.him.player || himDead() || !(himDown() || (P().hp || 0) <= 1.5)) return;
+    const q = himPos(); let n = 0, by = null;
+    for (let k = 0; k < H.bands.length; k++) for (let i = 0; i < H.bands[k].men.length; i++) { const p = H.bands[k].men[i]; if (able(p) && p.rage === H.him.a && hy(p.pos, q) < 1.9 && Math.abs((p.pos.y || 0) - (q.y || 0)) < 1.2) { n++; by = by || p; } }
+    if (!n) return;
+    H.onHim = (H.onHim || 0) + dt * Math.min(3, n);
+    if (H.onHim > 6 && CBZ.cityKillPlayer) CBZ.cityKillPlayer("beaten to death by the crowd", { attacker: by, fromX: by.pos.x, fromZ: by.pos.z });
+  }
+  /* HIS MEN DO NOT STAND BY. A gun or none: whoever of them is in the room takes
+     hold of the one who has him, or who is on him. */
+  function guardsAnswer() {
+    const q = himPos(), T = H.block || []; if (!q || H.phase === "over") return;
+    for (let i = 0; i < T.length; i++) {
+      const g0 = T[i]; if (!g0 || g0.dead || g0.ko > 0 || !g0.pos || (g0.rage && !g0.rage.dead) || hy(g0.pos, q) > 8 || Math.abs((g0.pos.y || 0) - (q.y || 0)) > 1.6) continue;
+      let best = null, bd = 9;
+      for (let k = 0; k < H.bands.length; k++) for (let j = 0; j < H.bands[k].men.length; j++) { const p = H.bands[k].men[j]; if (!able(p) || !(hasHim(p) || p.rage === H.him.a)) continue; const d = hy(p.pos, g0.pos) + (p._onMe && p._onMe !== g0 && able(p._onMe) ? 3 : 0); if (d < bd && canSee(g0.pos, p.pos)) { bd = d; best = p; } }
+      if (!best) continue;
+      best._onMe = g0; g0.moveOrder = null; g0.controlled = false; g0.path = null; g0.pause = 0; g0.rage = best; g0.state = "fight"; if (g0.target && g0.target.set) g0.target.set(best.pos.x, 0, best.pos.z);
+    }
+  }
+
   // ---- hands on him
   function seize(p) {
     const V = CBZ.verbs, h = H.him; if (!V || !V.escort || H.hold || h.a._cbzSeat || (h.player && (P().driving || P()._vehicle || P()._aircraft))) return false;
@@ -1002,11 +1027,11 @@
     if (himDead()) { over("killed"); return; }
     if ((H.blockT -= dt) <= 0) {
       // a guard who goes down gives them heart, once a man (he may get up again; the sight of it was the thing)
-      const was = H.block.slice(); H.blockT = 0.5; blockers(); H.guards = H.block.length;
+      const was = H.block.slice(); H.blockT = 0.5; blockers(); H.guards = H.block.length; guardsAnswer();
       for (let i = 0; i < was.length; i++) if ((was[i].dead || was[i].ko > 0) && !H.down.has(was[i])) { H.down.add(was[i]); H.fresh = H.t; H.will = Math.min(1.2, H.will + 0.025); }
     }
     if (H.scan <= 0) { H.scan = 0.25; eyes(); if (H.last) for (let k = 0; k < H.bands.length; k++) if (H.bands[k].told && now() > H.bands[k].told) { H.bands[k].told = 0; toHim(H.bands[k]); } }
-    if (H.hold) tickHold(dt);
+    if (H.hold) tickHold(dt); else finishHim(dt);
     for (let k = H.bands.length - 1; k >= 0; k--) tickBand(H.bands[k], dt);
     if (H.phase === "out") { tickOut(dt); return; }
     // THEIR NERVE: a man brave enough to break a door down is not brave for ever
@@ -1066,7 +1091,7 @@
     const h0 = houseOf(him.player ? P().pos : him.a.pos); D.sort(function (a, b) { return (b.name === h0 ? 1 : 0) - (a.name === h0 ? 1 : 0); });
     Object.assign(H, { on: true, t: 0, mob: o.mob, gate: o.gate, him: him, what: o.what || "you", blood: o.blood || 0, line: o.line || null, ended: o.ended || null, mean: (o.blood || 0) >= 0.6 ? "kill" : "take",
       will: Math.min(1.1, 0.3 + (o.anger || 0.8) * 0.6 + (o.blood || 0) * 0.2), doors: D, bands: [], bandN: 0, sent: 0, max: phone() ? 3 : 5, phase: "in", told: {}, last: null, heard: null, hold: null, inT: 0, goneT: 0, emptyT: 0, scan: 0, waveT: 0, blockT: 0, guards: null, block: [], down: new Set(),
-      fresh: 0, killed: 0, hisKills: 0, lastFell: null, armed: false, finds: 0, known: 0, spot: null, again: 0, taken: 0, searched: 0, done1: false, charge: false, after: null, how: null, outT: 0, overT: 0, sayT: 0, planT: 0, seenBy: null });
+      fresh: 0, killed: 0, hisKills: 0, lastFell: null, armed: false, finds: 0, onHim: 0, known: 0, spot: null, again: 0, taken: 0, searched: 0, done1: false, charge: false, after: null, how: null, outT: 0, overT: 0, sayT: 0, planT: 0, seenBy: null });
     const L = rooms(); for (let i = 0; i < L.length; i++) { L[i].done = false; L[i].by = null; L[i].tries = 0; }
     ST.log = []; ST.t = 0; note("the crowd is in: " + H.mean + ", blood " + H.blood.toFixed(2) + ", nerve " + H.will.toFixed(2));
     return true;
