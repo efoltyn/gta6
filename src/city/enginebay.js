@@ -199,7 +199,14 @@
   };
   Kit.prototype.tri = function (ch, col, a, b, c, na, nb, nc) {
     const C = this.ch[ch]; _col.setHex(col).convertSRGBToLinear();                                 // authored as seen; ColorManagement is off in this build
-    const r = _col.r, g = _col.g, bl = _col.b;
+    /* A BAY IS GREY, NOT BLACK (photographed at noon: the dark parts were one
+       black hole). Plastic, rubber and iron scatter the sky that falls in on
+       them: the darker the part, the more it is lifted; colours stay. */
+    let r = _col.r, g = _col.g, bl = _col.b;
+    if (ch !== "T") {
+      const M = ch === "M", top = M ? 0.34 : 0.14, lum = 0.3 * r + 0.55 * g + 0.15 * bl, up = (M ? 0.115 : 0.062) * Math.max(0, 1 - lum / top), k = M ? 1.3 : 1.1;
+      r = Math.min(1, r * k + up); g = Math.min(1, g * k + up); bl = Math.min(1, bl * k + up * 1.04);
+    }
     if (!na) {
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
       na = nb = nc = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
@@ -370,8 +377,10 @@
         }
       } else {
         // the modern one: plastic plenum over the valley, a duct to the front, coil packs under a cover
-        K.box("D", 0x17191b, -0.125, 0.125, 0.33, 0.47, -half + 0.02, half - 0.04, 0.045);
-        K.box("D", 0x222529, -0.09, 0.09, 0.47, 0.485, -half + 0.06, half - 0.09, 0.01);
+        const pc = o.plen ? "M" : "D";                       // a V6 wears its cast intake bare, a V8 a black cover with a silver lid
+        K.box(pc, o.plen || 0x1d1f22, -0.125, 0.125, 0.33, 0.47, -half + 0.02, half - 0.04, 0.045);
+        if (o.plen) for (let i = 0; i < 5; i++) { const z = lerp(-half + 0.07, half - 0.10, i / 4); K.box("M", 0xd0d4d8, -0.10, 0.10, 0.47, 0.478, z - 0.008, z + 0.008); }
+        else K.box("M", 0xaab0b6, -0.09, 0.09, 0.47, 0.485, -half + 0.06, half - 0.09, 0.01);
         K.box("M", 0xc2c6ca, -0.045, 0.045, 0.485, 0.489, -0.02, 0.02);
         for (let i = 0; i < n; i++) [1, -1].forEach(function (s) { const z = -half + 0.07 + i * (2 * half - 0.16) / (n - 1); K.tube("D", 0x1b1d20, [[s * 0.11, 0.42, z], [s * 0.165, 0.42, z], [s * 0.185, 0.355, z]], 0.024, 6, 2); });
         K.cyl("M", ALU, [0, 0.41, half - 0.05], [0, 0.41, half + 0.03], 0.045, 0.045, 10, 2);
@@ -453,7 +462,7 @@
     } },
   };
   const ENG_OF = {
-    i4: ["i4", {}], v6: ["vee", { n: 3, cover: 0x15171a, rib: 0x2a2d31 }], v8: ["vee", { n: 4, cover: 0x17191c, rib: 0x33373c }],
+    i4: ["i4", {}], v6: ["vee", { n: 3, cover: 0x2c2f34, rib: 0x5b6067, plen: 0xb3b8bd }], v8: ["vee", { n: 4, cover: 0x7d838a, rib: 0xa5abb1 }],
     v8c: ["vee", { n: 4, carb: 1, cover: 0xb8bcc0, rib: 0x7a7e82, block: 0x9a3410 }], i6: ["i6", {}],
     flat6: ["flat6", {}], mid8: ["mid", { n: 4 }], mid12: ["mid", { n: 6 }], ev: ["ev", {}],
   };
@@ -501,7 +510,7 @@
         K.quad("T", BLACK, at(A, i, 0.008, 0.002), at(A, i, 0.024, 0.008), at(D, i + 1, 0.024, 0.008), at(D, i + 1, 0.008, 0.002), [0, 1, 0]);
       }
     });
-    for (let i = 0; i + 1 < Z.length; i++) { const a = sec[i][5], b = sec[i + 1][5]; K.quad(boot ? "D" : "T", boot ? 0x333336 : BLACK, [-a[0], a[1], Z[i]], [a[0], a[1], Z[i]], [b[0], b[1], Z[i + 1]], [-b[0], b[1], Z[i + 1]], [0, 1, 0]); }
+    for (let i = 0; i + 1 < Z.length; i++) { const a = sec[i][5], b = sec[i + 1][5]; K.stain = true; K.quad("D", boot ? 0x333336 : 0x5c5e61, [-a[0], a[1], Z[i]], [a[0], a[1], Z[i]], [b[0], b[1], Z[i + 1]], [-b[0], b[1], Z[i + 1]], [0, 1, 0]); K.stain = boot; }
     // the two end walls, following the skin across the car
     [[0, 1], [Z.length - 1, -1]].forEach(function (e) {
       const z = Z[e[0]], S = sec[e[0]], N = PHONE ? 4 : 8, fire = Math.abs(z - F.zw) < 0.01, hole = inHole(z);
@@ -511,7 +520,7 @@
       for (let i = 0; i + 1 < xs.length; i++) {
         const a = xs[i], b = xs[i + 1]; if (b - a < 1e-4) continue;
         const m = (a + b) / 2, y0 = yBot(m), ym = Math.max(y0, yTop(m) - 0.16);
-        K.quad(boot ? "D" : "T", boot ? FELT : fire ? 0x2c2c2d : BLACK, [a, y0, z], [b, y0, z], [b, ym, z], [a, ym, z], [0, 0, e[1]]);     // the heat mat, and the painted strip over it
+        K.stain = true; K.quad("D", boot ? FELT : fire ? 0x9a9da1 : 0x3c3e40, [a, y0, z], [b, y0, z], [b, ym, z], [a, ym, z], [0, 0, e[1]]); K.stain = boot;     // the heat mat, and the painted strip over it
         K.quad("T", WHITE, [a, ym, z], [b, ym, z], [b, yTop(b), z], [a, yTop(a), z], [0, 0, e[1]]);
       }
     });
@@ -797,13 +806,13 @@
           P[o] = x; P[o + 1] = y; P[o + 2] = z;
         }
         const top = F.q.top(x, z), dep = clamp((top - y) / Math.max(0.25, top - F.q.floor(z)), 0, 1);
-        let ao = 1 - 0.72 * Math.pow(dep, 0.8), r = C.c[o], g = C.c[o + 1], b = C.c[o + 2];
+        let ao = 1 - 0.46 * dep, r = C.c[o], g = C.c[o + 1], b = C.c[o + 2];
         const h = hash(Math.round(x * 40), Math.round(y * 40), Math.round(z * 40));
         // road dust lies on what faces up and stays out of the light
         if (C.n[o + 1] > 0.6 && ch !== "T" && !C.s[i]) { const u = 0.10 + 0.12 * h; r = lerp(r, 0.075, u); g = lerp(g, 0.068, u); b = lerp(b, 0.058, u); }
         if (st >= 2 && !C.s[i]) {
           // oil: thrown out from the block, black and wet, down everything under it
-          const q = Math.hypot(x - at[0], (y - at[1]) * 0.6, z - at[2]), u = clamp((0.70 - q) / 0.30, 0, 1) * (h > 0.30 ? 0.86 : 0.2) * (st === 2 && !(ch === "T") ? 1 : 0.6);
+          const q = Math.hypot(x - at[0], (y - at[1]) * 0.6, z - at[2]), u = clamp((0.56 - q) / 0.30, 0, 1) * (h > 0.42 ? 0.72 : 0.1) * (st === 2 && !(ch === "T") ? 1 : 0.6);
           r = lerp(r, 0.016, u); g = lerp(g, 0.011, u); b = lerp(b, 0.006, u);
         }
         if (st >= 3) {
@@ -843,7 +852,7 @@
     for (let j = 0; j + 1 < V.length; j++) for (let i = 0; i + 1 < U.length; i++) {
       const u = (U[i] + U[i + 1]) / 2, v = (V[j] + V[j + 1]) / 2, pad = !rib(u, v) && Math.abs(u) < 0.86 && v > 0.115 && v < 0.87 && !(Math.abs(u) > 0.11 && Math.abs(u) < 0.33);
       const flat = Math.abs(depth(U[i], V[j]) - depth(U[i + 1], V[j + 1])) < 0.001;
-      K.quad("T", pad ? 0x0b0b0c : flat ? 0xb4b4b4 : 0x7c7c7c, P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), [0, -1, 0]);
+      K.quad("T", pad ? 0x26272a : flat ? 0xb4b4b4 : 0x7c7c7c, P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), [0, -1, 0]);
     }
     // the hinge arms at one end, the striker at the other
     const z0 = F.z0, d = F.dir;
@@ -874,8 +883,8 @@
     if (!m.envMap && CBZ.pbrTwins) CBZ.pbrTwins.push(m);                                            // core/gfx.js fills it with the tier's
     return m;
   }
-  const matM = () => mats.M || (mats.M = std("bay-metal", { roughness: 0.40, metalness: 0.70, envMapIntensity: 0.75 }));
-  const matD = () => mats.D || (mats.D = std("bay-dark", { roughness: 0.52, metalness: 0.04, envMapIntensity: 0.45 }));
+  const matM = () => mats.M || (mats.M = std("bay-metal", { roughness: 0.42, metalness: 0.32, envMapIntensity: 0.9 }));
+  const matD = () => mats.D || (mats.D = std("bay-dark", { roughness: 0.50, metalness: 0.04, envMapIntensity: 0.6 }));
   // the wings and the lid's inside wear the car's own colour, duller: primer and one coat, no lacquer
   function matT(paint) {
     const c = paint && paint.color ? paint.color : null, hex = c ? c.getHex() : 0x3a3f46;
@@ -1270,25 +1279,27 @@
   };
 
   /* WHAT LEAKS. Below 85 the radiator is split: steam while there is still
-     water in it, and a green pool that grows under a car that stands. Below 60
-     oil too (fuel_hazards.js's own puddle: it burns like any other). Smoke and
-     fire are vehicles.js's, off the same number. Called by crashdeform's one
-     updater for the few cars in its ledger, never for a whole car. */
+     water in it, and a drip under it that spreads into a thin wet film, half a
+     metre to a metre across in a couple of minutes, drawn out down the slope.
+     At 60 and below oil too (fuel_hazards.js's own puddle: it burns like any
+     other). Smoke and fire are vehicles.js's, off the same number. Called for
+     open hoods and for the few cars in crashdeform's ledger, never for a whole
+     car. */
   const pools = [], POOLS = 8; let poolGeo = null, poolMat = null, poolDead = false;
   function poolMesh() {
     if (poolDead) return null;
     if (!poolMat) {
       try {
-        const S = 128, cv = document.createElement("canvas"); cv.width = cv.height = S; const x = cv.getContext("2d");
-        x.translate(S / 2, S / 2); x.beginPath();
-        for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2, r = 44 + Math.sin(a * 3 + 1.1) * 8 + Math.cos(a * 5) * 5 + Math.sin(a * 9 + 2) * 2.5; if (i) x.lineTo(Math.cos(a) * r, Math.sin(a) * r); else x.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
-        x.closePath(); const G = x.createRadialGradient(-6, -4, 4, 0, 0, 58);
-        G.addColorStop(0, "rgba(96,214,52,0.80)"); G.addColorStop(0.6, "rgba(58,168,34,0.72)"); G.addColorStop(0.9, "rgba(30,110,22,0.55)"); G.addColorStop(1, "rgba(24,90,18,0)");
-        x.fillStyle = G; x.fill();
-        const t = new THREE.CanvasTexture(cv); if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
+        // water on tarmac: you see the road through it, darker, a breath of green, and a wet edge that thins to nothing
+        const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const x = cv.getContext("2d");
+        const edge = (k, seed) => { x.beginPath(); for (let i = 0; i <= 90; i++) { const a = i / 90 * Math.PI * 2, r = (92 + Math.sin(a * 2 + seed) * 10 + Math.sin(a * 5 + seed * 2.1) * 9 + Math.sin(a * 11 + seed * 3.7) * 5 + Math.sin(a * 23 + seed) * 2.5) * k; const X = S / 2 + Math.cos(a) * r, Y = S / 2 + Math.sin(a) * r; if (i) x.lineTo(X, Y); else x.moveTo(X, Y); } x.closePath(); };
+        for (let i = 0; i < 9; i++) { edge(1.16 - i * 0.035, 1.3); x.fillStyle = "rgba(16,46,14,0.052)"; x.fill(); }                    // many thin coats: the edge feathers
+        edge(0.80, 1.3); x.strokeStyle = "rgba(60,120,44,0.10)"; x.lineWidth = 5; x.stroke();
+        [[0.86, 0.3, 9], [0.92, 2.2, 6], [0.98, 4.4, 7], [1.04, 5.3, 4]].forEach((q) => { x.beginPath(); x.arc(S / 2 + Math.cos(q[1]) * 104 * q[0], S / 2 + Math.sin(q[1]) * 104 * q[0], q[2], 0, 6.3); x.fillStyle = "rgba(16,46,14,0.30)"; x.fill(); });
+        const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
         poolGeo = new THREE.PlaneGeometry(2, 2); poolGeo.rotateX(-Math.PI / 2); poolGeo._shared = true;
-        poolMat = new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.08, metalness: 0.1, envMap: CBZ.ENV || null, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-        poolMat._shared = true; if (!poolMat.envMap && CBZ.pbrTwins) CBZ.pbrTwins.push(poolMat);
+        poolMat = new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.06, metalness: 0, envMap: CBZ.ENV || null, envMapIntensity: 0.55, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+        poolMat.name = "coolant-film"; poolMat._shared = true; if (!poolMat.envMap && CBZ.pbrTwins) CBZ.pbrTwins.push(poolMat);
       } catch (e) { poolDead = true; return null; }
     }
     const m = new THREE.Mesh(poolGeo, poolMat);
@@ -1296,31 +1307,45 @@
     m.userData.decal = true; m.userData.noHit = true; m.userData.goreDecal = true;
     return m;
   }
+  const _up = new THREE.Vector3(0, 1, 0), _gn = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+  function newPool(x, z, ref) {
+    const y = groundY(x, z, ref), m = y == null ? null : poolMesh(); if (!m) return null;
+    // the way the ground falls: it runs that way, further the steeper it is
+    const E = 0.5, gx = ((groundY(x + E, z, ref) || y) - (groundY(x - E, z, ref) || y)) / (2 * E), gz = ((groundY(x, z + E, ref) || y) - (groundY(x, z - E, ref) || y)) / (2 * E);
+    const ok = Math.abs(gx) < 0.45 && Math.abs(gz) < 0.45, sl = ok ? Math.hypot(gx, gz) : 0;
+    const p = { mesh: m, x: x, z: z, y: y + 0.014, r: 0.03, max: 0.27 + 0.20 * hash(x, 3, z), run: 1 + Math.min(2.2, sl * 14), dx: sl > 0.004 ? -gx / sl : 0, dz: sl > 0.004 ? -gz / sl : 0, sl: sl };
+    _gn.set(ok ? -gx : 0, 1, ok ? -gz : 0).normalize(); _q1.setFromUnitVectors(_up, _gn);
+    _q2.setFromAxisAngle(_up, sl > 0.004 ? Math.atan2(p.dx, p.dz) : hash(z, 1, x) * 6.28);
+    m.quaternion.copy(_q1).multiply(_q2);
+    ((CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene).add(m);
+    pools.push(p); while (pools.length > POOLS) { const o = pools.shift(); if (o.mesh.parent) o.mesh.parent.remove(o.mesh); }
+    grow(p, 0);
+    return p;
+  }
+  // slower and slower as it spreads thin; downhill it goes on longest
+  function grow(p, dt) {
+    p.r = Math.min(p.max, p.r + dt * 0.011 * (1.15 - p.r / p.max));
+    const len = p.r * p.run, far = len - p.r;
+    p.mesh.scale.set(p.r, 1, len); p.mesh.position.set(p.x + p.dx * far, p.y - p.sl * far, p.z + p.dz * far);
+  }
   function leak(car, dt, near) {
     const L = car._engLeak || (car._engLeak = { t: 0, water: 1, pool: null, oil: 0 });
     const k = kindOf(car); if (!k || car._husk) return;
     const hp = hpOf(car); if (hp >= 85) { L.water = 1; L.pool = null; return; }
     const F = frameFor(car, "front"), root = rootOf(car); if (!F || !root || !near) return;
     const slow = Math.abs(car.v || 0) < 1.2;
-    L.t -= dt; if (L.t > 0) { if (L.pool && slow && L.pool.r < L.pool.max) grow(L.pool, dt); return; }
+    L.t -= dt; if (L.t > 0) { if (L.pool && slow && L.pool.r < L.pool.max * 0.995) grow(L.pool, dt); return; }
     if (L.water <= 0) { L.t = 1; return; }
-    L.t = 0.34 + 0.2 * hash(car.pos.x, L.water, car.pos.z); L.water -= 0.0042;                       // about a minute and a half of steam
+    L.t = 0.34 + 0.2 * hash(car.pos.x, L.water, car.pos.z); L.water -= 0.0032;                       // about two minutes of water
     _at.set((hash(L.water, 1, 2) - 0.5) * 0.5, F.top(0, F.z1) - 0.02, F.z1 - F.dir * 0.10);
     root.updateWorldMatrix(true, false); root.localToWorld(_at);
     if (CBZ.cityCrashSmoke) CBZ.cityCrashSmoke(_at.x, _at.y - 0.45, _at.z, { count: 1, scale: 0.5, shade: 0.82 });
     if (!slow) { L.pool = null; return; }
-    if (!L.pool || Math.hypot(L.pool.x - _at.x, L.pool.z - _at.z) > 0.9) {
-      const y = groundY(_at.x, _at.z, car.pos.y), m = y == null ? null : poolMesh();
-      if (!m) return;
-      const p = { mesh: m, x: _at.x, z: _at.z, r: 0.16, max: 0.75 + 0.35 * hash(_at.x, 3, _at.z) };
-      m.position.set(_at.x, y + 0.016, _at.z); m.rotation.y = hash(_at.z, 1, _at.x) * 6.28; m.scale.set(p.r, 1, p.r);
-      ((CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene).add(m);
-      pools.push(p); L.pool = p;
-      while (pools.length > POOLS) { const o = pools.shift(); if (o.mesh.parent) o.mesh.parent.remove(o.mesh); }
-    }
+    // the drip: under the crack, always the same one while the car stands
+    _at.set(0.05, 0, F.z1 - F.dir * 0.14); root.localToWorld(_at);
+    if (!L.pool || Math.hypot(L.pool.x - _at.x, L.pool.z - _at.z) > 0.6) L.pool = newPool(_at.x, _at.z, car.pos.y);
     if (hp <= 60 && k !== "ev" && CBZ.fuelHazards && L.oil < 1) { L.oil = 1; const e = CBZ.carEngine(car); try { CBZ.fuelHazards.spawnOilPuddle(e.at.x, e.at.z, { y: car.pos.y, radius: 0.6, startR: 0.2 }); } catch (err) {} }
   }
-  function grow(p, dt) { p.r = Math.min(p.max, p.r + dt * 0.035); p.mesh.scale.set(p.r, 1, p.r); }
   function groundY(x, z, ref) {
     const A = CBZ.city && CBZ.city.arena; let g = NaN;
     if (CBZ.cityWaterAt && CBZ.cityWaterAt(x, z)) return null;
