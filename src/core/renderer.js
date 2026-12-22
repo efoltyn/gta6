@@ -413,6 +413,10 @@
       "  varying float cbzFogUp;\n#endif\n";
     THREE.ShaderChunk.fog_vertex = vtx +
       "\n#ifdef USE_FOG\n" +
+      // HOW FAR AWAY it is, not how far ahead (three's own -mvPosition.z). By depth the haze on one and the same hill grew and shrank
+      // as you turned your head, and viewscope.js, which leaves things out by their real distance, took them away at the edge of the
+      // picture before the haze had closed over them.
+      "  vFogDepth = length( mvPosition.xyz );\n" +
       "  float cbzRelY = dot( mvPosition.xyz, viewMatrix[1].xyz );\n" +
       "  cbzFogY = " + CAM_Y + " + cbzRelY;\n" +
       "  cbzFogRaw = vFogDepth;\n" +

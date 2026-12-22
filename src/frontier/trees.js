@@ -124,15 +124,17 @@
   const HIGH=[-2700,2300,-3060,-1180];
   F.highWoodSteps=function*(root){
     if(!F.woodAt)return 0;
-    const phone=C.deviceClass==="phone",step=phone?19:15,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,pts={fir:[],firSnow:[]},lifts=[];
+    const phone=C.deviceClass==="phone",step=phone?13:11,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,pts={fir:[],firSnow:[]},lifts=[];
     for(let i=0;i<F.places.length;i++)if(F.layoutOf?.(i)?.def.ski&&F.liftLine)lifts.push(F.liftLine(i));
     for(let gx=HIGH[0];gx<HIGH[1];gx+=step){yield;for(let gz=HIGH[2];gz<HIGH[3];gz+=step){
       const x=gx+(H(gx,gz,0x71)-.5)*step*1.3,z=gz+(H(gz,gx,0x72)-.5)*step*1.3,y=F.height(x,z);if(y<34||y>285)continue;
+      // (its lower edge is what one stands before: a wall of trees there, and over it, where only the tips show, one in three)
+      if(H(x,z,0x77)>.32+.68*Math.max(0,Math.min(1,(128-y)/50)))continue;
       if(F.woodAt(x,z)<.35+.4*H(x,z,0x73))continue;                 // (land this high is clear of every road, lot and shore: world.js levels it there)
       if(F.reservedAt?.(x,z,6)||(F.cuts||[]).some(c=>c(x,z)))continue;const q=F.pisteAt&&F.pisteAt(x,z);if(q&&q.k>.3)continue;
       if(lifts.some(l=>{const a=(x-l.a[0])*l.u[0]+(z-l.a[1])*l.u[1],b=Math.abs(-(x-l.a[0])*l.u[1]+(z-l.a[1])*l.u[0]);return a>-20&&a<l.L+20&&b<8;}))continue;
       // (they grow smaller toward the tree line)
-      pts[z<-2050+120*H(x,z,0x74)?"firSnow":"fir"].push({x,y,z,h:(8+8*H(x,z,0x75))*(1-.45*Math.max(0,Math.min(1,(y-120)/150))),tint:.74+.42*H(x,z,0x76)});
+      pts[z<-2050+120*H(x,z,0x74)?"firSnow":"fir"].push({x,y,z,h:(10+10*H(x,z,0x75))*(1-.45*Math.max(0,Math.min(1,(y-120)/150))),tint:.74+.42*H(x,z,0x76)});
     }}
     const SWAP={value:phone?300:430},make=which=>{const m=leaf(new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-wood-"+which}));C.sightFade?.(m,which,{anchor:"instance",swap:SWAP});return m;},near=make("near"),far=make("far");
     far.userData._cbzFogScaled=true;                                              // (no fog takes it, so no one leaves it out for the fog's sake)

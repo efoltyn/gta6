@@ -22,8 +22,9 @@
   const day=()=>C.dayCount?C.dayCount()|0:0,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,s||4);},note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||4);},save=()=>{try{F.save&&F.save();}catch(e){}},$=n=>"$"+Math.round(n).toLocaleString("en-US"),
     pay=n=>{if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();};
   F.rennerJob=(done,d)=>done%2===0?"van":"envelope";
-  // where it stands: on the verge of the port road, clear of the houses
-  P.vanAt=()=>{const q=F.places[SOUTH];return{x:q[1]+8.4,z:q[2]+99,face:Math.PI};};
+  // where it stands: at the kerb where the port road ends, clear of the houses (and seventeen metres short of the power pole:
+  // it stood with its nose to that, and whoever drove off drove into it)
+  P.vanAt=()=>{const q=F.places[SOUTH];return{x:q[1]+7.8,z:q[2]+111,face:Math.PI};};
   const hall=()=>{const T=F.towns&&F.towns[SOUTH];return T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="THE HIRING HALL");};
   const goto=(x,z,label)=>{const M=C.fullMap;if(M&&M.setWaypoint){try{M.setWaypoint(x,z,label,{exact:true});}catch(e){}}};
   const W=P.work={van:null,marek:null,grey:null};
@@ -78,12 +79,12 @@
     const w=D.work;if(!w)return;
     if(day()-w.day>=(w.kind==="van"?1:2)&&d.n>9&&d.n<24){if(w.kind==="envelope"&&!w.asked){D.work=null;save();return;}P.wronged(w.kind==="van"?"van":"cash");note("Marek Holub has stopped waiting.",3.4);return;}
     if(w.kind!=="van")return;const a=P.vanAt(),c=W.van;
-    if(!c){if(Math.abs(p.x-a.x)<170&&Math.abs(p.z-a.z)<170&&C.cityAddParkedCar&&(!C.npcMintSafe||C.npcMintSafe(a.x,a.z,24)))W.van=C.cityAddParkedCar(a.x,a.z,a.face,{modelName:"Bison Hauler",color:0xe9e7e0,force:true})||null;return;}
+    if(!c){if(Math.abs(p.x-a.x)<170&&Math.abs(p.z-a.z)<170&&C.cityAddParkedCar&&(!C.npcMintSafe||C.npcMintSafe(a.x,a.z,24)))W.van=C.cityAddParkedCar(a.x,a.z,a.face,{modelName:"Bison Hauler",color:0xe9e7e0,force:true})||null;if(W.van){W.van.owned=true;W.van.stolen=false;}return;}      // (he was told to take it: no theft)
     if(c._sold||c._scrapped||c.dead||c.exploded){W.van=null;P.wronged("van");return;}
     if(c.player&&!w.in){w.in=true;goto(P.x+P.wall.x1+12,P.z+P.gate.z,"Renner's");P.openGate&&P.openGate(4);}
     if(w.in&&!W.grey&&!D.lift&&C.cityAddParkedCar&&Math.hypot(p.x-P.x,p.z-P.z)>150){const q=W.grey=C.cityAddParkedCar(P.x+GREY[0],P.z+GREY[1],GREY[2],{modelName:"Bison Vista",color:0x7d8286,force:true})||null;if(q)q._persist=true;}
     if(!c.pos)return;const gx=P.x+P.wall.x1,gz=P.z+P.gate.z;if(c.player&&Math.hypot(c.pos.x-gx,c.pos.z-gz)<26)P.openGate(6);
-    if(Math.hypot(c.pos.x-P.x-P.court.x,c.pos.z-P.z-P.court.z)<18&&!(c.player&&Math.abs(c.v||0)>1.5)){W.van=null;const first=!(D.trust>0),q=W.grey;if(q&&!q._scrapped&&!q.dead){D.lift={day:day()};q.owned=true;q.stolen=false;goto((hall()||{building:{door:p}}).building.door.x,(hall()||{building:{door:p}}).building.door.z,"The hiring hall");}
+    if(Math.hypot(c.pos.x-P.x-P.court.x,c.pos.z-P.z-P.court.z)<18&&!(c.player&&Math.abs(c.v||0)>1.5)){W.van=null;c.owned=false;const first=!(D.trust>0),q=W.grey;if(q&&!q._scrapped&&!q.dead){D.lift={day:day()};q.owned=true;q.stolen=false;goto((hall()||{building:{door:p}}).building.door.x,(hall()||{building:{door:p}}).building.door.z,"The hiring hall");}
       P.finish(900);say(L.gateman,(first?"That's the one. $900, from Marek. I'll know you next time.":"In the ring, leave the key. $900.")+(D.lift?" The grey one goes back to the hall.":""),6);}
   });
 })(window.CBZ);
