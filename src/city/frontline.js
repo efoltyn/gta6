@@ -658,7 +658,8 @@
     });
     const f = C.phase === "fight";
     return { warId: war.id, phase: C.phase, front: battlePoint(war), columns: cols, battles: C.battles,
-      battle: f || C.phase === "rest" && T - C.called < 90 ? { day: C.day, x: C.spec.x, z: C.spec.z, called: !f, secs: Math.round(T - C.t0), red: sum(C.side.red), blue: sum(C.side.blue), had: { red: C.side.red.base.n, blue: C.side.blue.base.n } } : null };
+      battle: f || C.phase === "rest" && T - C.called < 90 ? { day: C.day, x: C.spec.x, z: C.spec.z, called: !f, secs: Math.round(T - C.t0), red: sum(C.side.red), blue: sum(C.side.blue), had: { red: C.side.red.base.n, blue: C.side.blue.base.n },
+        fell: { red: Math.max(0, sum(C.side.red).dead - C.side.red.base.dead), blue: Math.max(0, sum(C.side.blue).dead - C.side.blue.base.dead) } } : null };        // (red is always you)
   }
 
   CBZ.frontline = {
