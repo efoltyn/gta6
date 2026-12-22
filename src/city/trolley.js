@@ -170,7 +170,8 @@
     if (!calm(p) || p._nightJob !== j) { letGo(c); return; }
     if (j.state === "fetch") {                                                   // to the bar of it
       const b = { x: c.x - Math.sin(c.yaw) * (BAR + REACH), z: c.z - Math.cos(c.yaw) * (BAR + REACH) }, d = hyp(b.x - p.pos.x, b.z - p.pos.z);
-      if (d > 0.7 && j.t < 25) { go(p, b.x, b.z); return; }
+      j.by = d < 1.5 ? (j.by || 0) + dt : 0;                                     // (the trolley itself is in his way: an arm's length off is there)
+      if (d > 0.7 && j.by < 1.2 && j.t < 25) { go(p, b.x, b.z); return; }
       if (j.t >= 25 && d > 1.6) { letGo(c, true); c.restT = 60; return; }
       solid(c, false); j.state = "push"; j.grip = 0; j.from = { x: c.x, z: c.z }; j.t = 0; j.to = null; p.baseSpeed = Math.min(c.base || 1.2, 0.85); return;
     }
