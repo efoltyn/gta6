@@ -254,7 +254,9 @@
   const acu = new Float32Array(CAP), acb = new Float32Array(CAP).fill(-1);      // in a fight of two crowds: how far along the front he is, how far behind it (-1: not in it)
   const agone = new Uint8Array(CAP);                                  // he has had enough and is on his way home (scare)
   const TR_BRAVE = 1, TR_MOVER = 2, TR_EDGE = 4, TR_FILM = 8;
-  const ROLE = { plain: 0, leader: 1, flag: 2, sign: 3, fist: 4, thrower: 5, climber: 6, fighter: 7, officer: 8 };
+  const ROLE = { plain: 0, leader: 1, flag: 2, sign: 3, fist: 4, thrower: 5, climber: 6, fighter: 7, officer: 8, torch: 9 };
+  // a thing in his hand that he drops, never puts away
+  const holds = function (r) { return r === ROLE.sign || r === ROLE.flag || r === ROLE.torch; };
   // wait: startled, about to run (a shot heard, the run reaching them);
   // cover: down low where they are (the brave at the first shots); ring:
   // round a fight, watching / filming / shouting; leave: walking off the fringe
@@ -1545,7 +1547,7 @@
       }
       // a sign or a flag is carried, never run with (the run drops it): the
       // holder steps briskly instead
-      if ((arole[i] === ROLE.sign || arole[i] === ROLE.flag) && aact[i] !== ACT.flee && vmax > RUN_AT - 0.2) vmax = RUN_AT - 0.2;
+      if (holds(arole[i]) && aact[i] !== ACT.flee && vmax > RUN_AT - 0.2) vmax = RUN_AT - 0.2;
       // the rig walks itself; its body IS this agent
       if (arig[i] >= 0) { rigFollow(i, m, vmax); continue; }
       const ox0 = ax[i], oz0 = az[i];
@@ -1889,6 +1891,7 @@
         try {
           if (arole[i] === ROLE.sign) props.sign(ped, m.slogans[asign[i] % m.slogans.length], m.support);
           else if (arole[i] === ROLE.flag) props.flag(ped, m.flag);
+          else if (arole[i] === ROLE.torch && props.torch) props.torch(ped);
           else if (arole[i] === ROLE.leader && props.bullhorn) props.bullhorn(ped);
         } catch (e) {}
       }
@@ -2636,7 +2639,7 @@
     }
     // the person is plain now: the instanced copy never grows the sign back
     const i = ped._mobAgent;
-    if (i != null && i >= 0 && i < CAP && rigPed(i) === ped && (arole[i] === ROLE.sign || arole[i] === ROLE.flag)) arole[i] = ROLE.plain;
+    if (i != null && i >= 0 && i < CAP && rigPed(i) === ped && holds(arole[i])) arole[i] = ROLE.plain;
     else if (i != null && i >= 0 && i < CAP && rigPed(i) === ped && arole[i] === ROLE.leader) arole[i] = ROLE.fist;
     // pushed away from whatever put him down, a little
     let vx = 0, vz = 0;
@@ -2651,7 +2654,7 @@
   function dropAgentProp(i, fx, fz) {
     const r = arole[i];
     // a leader lets go of the bullhorn only if it was in his hand
-    if (r === ROLE.leader ? !ahorn[i] : (r !== ROLE.sign && r !== ROLE.flag && r !== ROLE.officer)) return false;
+    if (r === ROLE.leader ? !ahorn[i] : (!holds(r) && r !== ROLE.officer)) return false;
     const m = amob[i] >= 0 ? MOBS[amob[i]] : null;
     const x = ax[i], y = ay[i], z = az[i], h = ahd[i];
     if (r === ROLE.leader) { ahorn[i] = 0; arole[i] = ROLE.fist; }
@@ -2678,13 +2681,14 @@
           const g = gripOf("bullhorn", abody[i]);
           if (g && fake._pubProp) fake._pubProp.position.set(g.x, g.y, g.z);
         }
+        else if (r === ROLE.torch) props.torch(fake);
         else props.flag(fake, m ? m.flag : null);
       } catch (e) {}
       const ok = dropHeldProp(fake, fx != null ? { fromX: fx, fromZ: fz } : null);
       if (holder.parent) holder.parent.remove(holder);
       if (ok) return true;
     }
-    FALLEN.push({ k: r === ROLE.officer ? "shield" : r === ROLE.sign ? "sign" : r === ROLE.leader ? "horn" : "flag", x: x + vx * 0.4, y: y, z: z + vz * 0.4, h: h,
+    FALLEN.push({ k: r === ROLE.officer ? "shield" : r === ROLE.sign ? "sign" : r === ROLE.leader ? "horn" : r === ROLE.torch ? "torch" : "flag", x: x + vx * 0.4, y: y, z: z + vz * 0.4, h: h,
       text: m ? m.slogans[asign[i] % m.slogans.length] : "HEAR US", support: m ? m.support : false, flag: m ? m.flag : null, t: CLOCK });
     if (FALLEN.length > FALLEN_CAP) FALLEN.shift();
     DROPS.flat++;
@@ -2933,6 +2937,64 @@
     for (const k in set.flags) set.flags[k].count = 0;
     if (set.horn) set.horn.count = 0;
     if (set.phone) set.phone.count = 0;
+    if (set.torch) set.torch[0].count = set.torch[1].count = 0;
+  }
+  /* ---- TORCHES ------------------------------------------------------------
+     After dark an angry crowd lights them: from anger 0.55 on, more of them the
+     angrier it is, one in five at the top, always the same people. It is a thing in
+     the hand like a sign: he drops it when he runs or falls, and it burns on where
+     it lies. By day the flame is out. The nearest few are real light on the faces
+     round them, out of the street's own pool of eight (city/props.js), never one
+     more. */
+  const TORCH_SHARE = 0.2, TORCH_FROM = 0.55, TORCH_LIGHTS = DEVICE === "phone" ? 3 : 5;
+  const isDark = function () { return (CBZ.nightAmount || 0) > 0.45; };
+  let torchT = 0;
+  function tickTorches(dt) {
+    if ((torchT -= dt) > 0) return; torchT = 1.5;
+    if (!isDark()) return;
+    for (let mi = 0; mi < MOBS.length; mi++) {
+      const m = MOBS[mi]; if (!m || m.stage === "disperse" || !(m.anger > TORCH_FROM)) continue;
+      const share = TORCH_SHARE * Math.min(1, 0.25 + (m.anger - TORCH_FROM) / (0.95 - TORCH_FROM) * 0.75), A = m.agents;
+      for (let k = 0; k < A.length; k++) { const i = A[k]; if (amob[i] !== mi || aside[i] || aact[i] || (arole[i] !== ROLE.plain && arole[i] !== ROLE.fist) || (S.prot && S.prot[i]) || h01(i, 11, 53) >= share) continue;
+        const p = arig[i] >= 0 ? rigPed(i) : null, c = CBZ.camera && CBZ.camera.position, props = PP();
+        // (a whole body near the lens lights his too, when nobody stands right before him to see it come out of nowhere)
+        if (arig[i] >= 0) { if (!p || p.dead || p.rage || p.ko > 0 || p.state === "fight" || p._pubProp || p._mobShield || p._stormer || !props || !props.torch || (c && Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < 7)) continue; try { props.torch(p); } catch (e) { continue; } }
+        arole[i] = ROLE.torch;
+      }
+    }
+  }
+  function torchMesh(set) {
+    if (set.torch) return set.torch;
+    const props = PP(), T = props && props.torchParts ? props.torchParts() : null; if (!T || !set.root) return null;
+    const a = instanced(T.geo, T.mat, 512), b = instanced(T.flame, T.flameM, 512); b.renderOrder = 4; set.root.add(a); set.root.add(b);
+    return (set.torch = [a, b]);
+  }
+  function putTorch(set, x, y, z, px, py, pz, i, t) {
+    const M = torchMesh(set); if (!M || M[0].count >= M[0].instanceMatrix.count) return;
+    putBox(M[0], M[0].count++, x, y, z, px, py, pz, 0, 0, 1, 1, 1);
+    if (!(CBZ.nightAmount > 0.2)) return;
+    putBox(M[1], M[1].count++, x, y, z, px, py + 0.5, pz, 0, 0, 1, 0.9 + 0.22 * Math.sin(t * 11 + i) * Math.sin(t * 4.3 + i * 2), 1);
+  }
+  // the nearest torches, not two within five metres of each other
+  const NT = []; let ntN = 0, lightT = 0;
+  function nearTorch(x, y, z, d2) {
+    if (d2 > 45 * 45) return;
+    for (let k = 0; k < ntN; k++) { const q = NT[k]; if ((q.x - x) * (q.x - x) + (q.z - z) * (q.z - z) < 25) { if (d2 < q.d) { q.x = x; q.y = y; q.z = z; q.d = d2; } return; } }
+    if (ntN < TORCH_LIGHTS) { const q = NT[ntN] || (NT[ntN] = {}); q.x = x; q.y = y; q.z = z; q.d = d2; ntN++; return; }
+    let w = 0; for (let k = 1; k < ntN; k++) if (NT[k].d > NT[w].d) w = k; if (d2 < NT[w].d) { const q = NT[w]; q.x = x; q.y = y; q.z = z; q.d = d2; }
+  }
+  const TL = [];
+  function torchLights(t) {
+    for (let k = 0; k < RIGS.length; k++) { const p = RIGS[k] && RIGS[k].ped; if (p && p._pubProp && p._pubProp.name === "torch" && p.pos && isDark()) { const c = CBZ.camera && CBZ.camera.position; if (c) nearTorch(p.pos.x, (p.pos.y || 0) + 2.2, p.pos.z, (p.pos.x - c.x) * (p.pos.x - c.x) + (p.pos.z - c.z) * (p.pos.z - c.z)); } }
+    if (Math.abs(t - lightT) > 0.4) {
+      lightT = t;
+      const A = CBZ.city && CBZ.city.arena, C = A && A._lightCandidates, dark = isDark();
+      if (C && (ntN || TL.length)) for (let k = 0; k < TORCH_LIGHTS; k++) {
+        const l = TL[k] || (TL[k] = { x: 0, y: 0, z: 0, kind: "lamp", ref: { broken: true } }), q = k < ntN && dark ? NT[k] : null;
+        if (q) { l.x = q.x; l.y = q.y; l.z = q.z; if (C.indexOf(l) < 0) C.push(l); } l.ref.broken = !q;
+      }
+    }
+    ntN = 0;
   }
   function readGait() {
     if (GAIT.read || !CBZ.crowdGPU) return;
@@ -2986,6 +3048,7 @@
     for (const k in set.flags) set.flags[k].instanceMatrix.needsUpdate = set.flags[k].count > 0;
     if (set.horn) set.horn.instanceMatrix.needsUpdate = set.horn.count > 0;
     if (set.phone) set.phone.instanceMatrix.needsUpdate = set.phone.count > 0;
+    if (set.torch) { set.torch[0].instanceMatrix.needsUpdate = set.torch[0].count > 0; set.torch[1].instanceMatrix.needsUpdate = set.torch[1].count > 0; }
   }
   // one box: T(x,y,z) * B * T(pivot) * Rx(rx) * T(0,oy,0) * S(sx,sy,sz), B = Ry(h) [* Rx(bp)]
   const _B = new Float32Array(9);
@@ -3033,7 +3096,7 @@
     if (act === ACT.cover) { _clip = CL.coverHead != null ? "coverHead" : "sit"; _phase = h01(i, 3, 9); _rate = 0.25; _now = 0; return; }
     if (sp > 0.3 || act === ACT.flee) {
       const run = (sp > RUN_AT && act !== ACT.wait) || act === ACT.flee;
-      _clip = run ? "run" : (r === ROLE.sign ? "signWalk" : r === ROLE.flag ? "flagWalk" : "walk");
+      _clip = run ? "run" : (r === ROLE.sign ? "signWalk" : r === ROLE.flag || r === ROLE.torch ? "flagWalk" : "walk");
       // the agent's own gait phase, as of now, and its stride rate: the GPU
       // keeps the legs going between the store's cuts
       _phase = aph[i] / TAU; _rate = Math.max(0.3, sp) * (run ? GAIT.run : GAIT.walk) / TAU; _now = 1;
@@ -3042,10 +3105,10 @@
     _now = 0;
     const pulse = m.chantPulse > 0 && m.stage !== "disperse";
     if (r === ROLE.sign) _clip = "sign";
-    else if (r === ROLE.flag) _clip = "flag";
+    else if (r === ROLE.flag || r === ROLE.torch) _clip = "flag";
     else if (r === ROLE.officer) _clip = "idle";
     else if (act === ACT.ring) _clip = (atrait[i] & TR_FILM) ? "film" : atmp[i] > 0.6 ? "fist" : "idle";
-    else if (act === ACT.wait) _clip = (r === ROLE.sign ? "sign" : r === ROLE.flag ? "flag" : "idle");
+    else if (act === ACT.wait) _clip = (r === ROLE.sign ? "sign" : r === ROLE.flag || r === ROLE.torch ? "flag" : "idle");
     else if (act === ACT.cheer || act === ACT.climb) _clip = "cheer";
     else if (act === ACT.fight || act === ACT.throw) _clip = "fist";
     else if (r === ROLE.leader && (m.stage === "rally" || m.hold || m.stage === "confront")) _clip = "bullhorn";
@@ -3088,7 +3151,7 @@
       if (amob[i] !== mi || arig[i] >= 0) continue;
       // a runner lets go of the sign as they break (it drops, it never vanishes
       // in the air); so does somebody getting down low
-      if ((aact[i] === ACT.flee || aact[i] === ACT.cover) && (arole[i] === ROLE.sign || arole[i] === ROLE.flag || (arole[i] === ROLE.leader && ahorn[i]))) {
+      if ((aact[i] === ACT.flee || aact[i] === ACT.cover) && (holds(arole[i]) || (arole[i] === ROLE.leader && ahorn[i]))) {
         _runnerDrop = true;
         dropAgentProp(i, S.panicT[i] > 0 ? S.fleeX[i] : m.centroid.x, S.panicT[i] > 0 ? S.fleeZ[i] : m.centroid.z);
         _runnerDrop = false;
@@ -3120,6 +3183,11 @@
         const gy = (g ? g.y : L.gripY) + (cl === CL.signWalk ? 0 : Math.sin(t * 1.4 + i) * 0.017);
         const gz = g ? g.z : L.gripZ;
         if (sm && sm.count < sm.instanceMatrix.count) { putBox(sm, sm.count, x, y, z, gx, gy, gz, 0, 0, 1, 1, 1); sm.count++; }
+      } else if (r === ROLE.torch) {
+        if (cl !== CL.flag && cl !== CL.flagWalk) continue;
+        const g = gripOf(cl === CL.flagWalk ? "flagWalk" : "flag", abody[i]);
+        putTorch(H, x, y, z, g ? g.x : -0.22, g ? g.y : 1.72, g ? g.z : 0.30, i, t);
+        nearTorch(x, y + 2.2, z, dx * dx + dz * dz);
       } else if (r === ROLE.flag) {
         if (cl !== CL.flag && cl !== CL.flagWalk) continue;
         const g = gripOf(cl === CL.flagWalk ? "flagWalk" : "flag", abody[i]);
@@ -3165,6 +3233,11 @@
         if (sm && sm.count < sm.instanceMatrix.count) { putBox(sm, sm.count, f.x, f.y + 0.016, f.z, 0, 0, 0, 0, 0, 1, 1, 1); sm.count++; }
         continue;
       }
+      if (f.k === "torch") {                                   // it burns on where it lies, a quarter of a minute
+        const M = torchMesh(R_), left = 15 - (CLOCK - f.t);
+        if (M && M[0].count < M[0].instanceMatrix.count) { putBox(M[0], M[0].count++, f.x, f.y + 0.04, f.z, 0, 0, 0, 0, 0, 1, 1, 1); if (left > 0) { base(f.h + t, 0); const s = Math.min(1, left / 4), q = 0.5; putBox(M[1], M[1].count++, f.x + Math.sin(f.h) * -q, f.y + 0.03, f.z + Math.cos(f.h) * -q, 0, 0, 0, 0, 0, s, s * (0.85 + 0.2 * Math.sin(t * 9 + k)), s); } }
+        continue;
+      }
       if (P.stick.count < STICK_CAP) { putBox(P.stick, P.stick.count++, f.x, f.y + 0.02, f.z, 0, 0.2, 0, 0, 0, 0.034, 0.9, 0.034); }
       if (f.k === "flag") {
         const fm = flagMesh(R_, f.flag);
@@ -3172,6 +3245,7 @@
       }
     }
     flushSet(R_);
+    torchLights(t);
     // projectiles in flight
     const SH = R_.shots; let ns = 0;
     base(0, 0);
@@ -3205,7 +3279,7 @@
     trimDrops(dt);
     if (!any && HELD.size) tickRigProps();
     if (!any && !SHOTS.length && !GAS.length && !FALLEN.length) {
-      if (R_.root && STATS.drawn >= 0) { blank(); STATS.drawn = -1; }
+      if (R_.root && STATS.drawn >= 0) { blank(); STATS.drawn = -1; for (let k = 0; k < TL.length; k++) TL[k].ref.broken = true; }
       return;
     }
     const t0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : 0;
@@ -3217,7 +3291,7 @@
     wireEars();
     gunT -= dt;
     if (gunT <= 0) { gunT = 0.25; if (inCity()) gunOut(player()); }
-    manageRigs(dt);
+    manageRigs(dt); tickTorches(dt);
     tickRigProps();
     if (t0) STATS.stepMs = STATS.stepMs * 0.9 + ((performance.now() - t0) * 0.1);
     if (inCity()) draw(CLOCK);
