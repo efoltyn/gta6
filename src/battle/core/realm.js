@@ -50,7 +50,7 @@
     "el", "STUDIO", "Q", "SET", "PROBE", "BATTLE_SEED", "CORPSE_MAX",
     "DEATH_OLD", "FIRE_OLD", "SEP_OLD", "SHARE_OLD", "STEER_OLD", "SWIM_OLD",
     // arenas (the ground's own answers)
-    "MAPS", "SEA", "cruiseDepth", "stepDepth",
+    "MAPS", "cruiseDepth", "stepDepth",
     // the kill cam, study desk, possession, director, probe, settings panel, menu
     "killCam", "STUDY", "YOU", "stepYou", "youDown", "youInput", "youRetarget",
     "warEvent", "QUAL", "SETTINGS", "HAS_BEASTS",

@@ -88,13 +88,11 @@
   // ---- LOD thresholds (squared distance from the CAMERA) ----
   //   near : full animation every frame + brain every ~3rd frame
   //   far  : frozen pose (no animChar) + brain crawls (~7th/16th frame)
-  //   detail/tag: face quads, hair and the name tag shown only up close
   //   These ranges now ride the LIVE quality tier (CBZ.qScale, read at use
   //   time each frame — pause-menu perf/quality slider); mid-tier ≈ the old
   //   fixed radii (55/95/40/52).
   function ANIM2() { const d = CBZ.qScale ? CBZ.qScale(36, 77) : 55; return d * d; }    // animate within this; freeze beyond
   function FAR2() { const d = CBZ.qScale ? CBZ.qScale(62, 133) : 95; return d * d; }    // brain barely ticks beyond this
-  function DETAIL2() { const d = CBZ.qScale ? CBZ.qScale(26, 56) : 40; return d * d; }  // show face/hair/name-tag within this (faces read across the yard, not just point-blank)
   function RIG2() { const d = CBZ.qScale ? CBZ.qScale(34, 73) : 52; return d * d; }     // hide the full mesh rig beyond this
   let frame = 0;
 
@@ -265,7 +263,13 @@
     const wantRig = !n.escaped && (imp || d2 < RIG2());
     if (n._rigOn !== wantRig) { n._rigOn = wantRig; n.group.visible = wantRig; }
     const near = wantRig && (imp || d2 < ANIM2());       // animate this frame?
-    const wantDetail = wantRig && (imp || d2 < DETAIL2());
+    /* A MAN HAS A FACE AND HAIR AT EVERY DISTANCE HE IS DRAWN AT. Past 26 m
+       (40 at the middle setting) this loop hid his eyes, brows, mouth, beard
+       AND his hair, so everybody across the yard was a bald blank head that
+       grew a face as you walked up. It was there to save draw calls; the
+       bodies are instanced now (entities/pedinstance.js) and the light head
+       for the far ones is systems/facial.js's business. */
+    const wantDetail = wantRig;
     if (n._detailOn !== wantDetail) {       // toggle only on tier change
       n._detailOn = wantDetail;
       const det = n.char.detail;

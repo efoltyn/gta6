@@ -94,11 +94,18 @@
   // (desktop: up to 1,420 simultaneous full-3D animated people in ~4 draw calls
   // at 0.0 ms CPU bone math; impostor tier scales seamlessly past d2 with 3.5x
   // sniper-scope zoom magnification).
+  // d0: past this a near body is the light one (80 triangles to a limb, its
+  // surface within a centimetre: under a pixel out there) with the same face.
+  // The whole band to d1 wore the full body, 17,000 triangles a person.
+  // d1 is where the FACE goes: past it a head is the blank one with two dark
+  // marks for eyes, and it is under eight pixels tall there on that screen
+  // (it was eleven on a phone, and he was seen to have no face).
   const TIERS = {
-    desktop: { d1: 48, d2: 112, cap1: 220, cap2: 1200 },
-    tablet: { d1: 32, d2: 68, cap1: 80, cap2: 360 },
-    phone: { d1: 22, d2: 44, cap1: 32, cap2: 140 },
+    desktop: { d0: 16, d1: 48, d2: 112, cap1: 220, cap2: 1200 },
+    tablet: { d0: 12, d1: 42, d2: 68, cap1: 110, cap2: 360 },
+    phone: { d0: 9, d1: 30, d2: 44, cap1: 60, cap2: 140 },
   };
+  const NL = 3;                          // meshes a body: near, near on a light body, far
   const TIER = TIERS[DEVICE] || TIERS.desktop;
   const BIN = 1.0, NBIN = 640;            // distance bins for the counting sort (m)
 
@@ -173,6 +180,28 @@
     else { c.imp0 = IMP_ROWS; IMP_ROWS += c.imp; }
     c.radPerM = 0; c.phase0 = 0;
     CLIP_IX[c.id] = c;
+  }
+  /* A GAME'S OWN CLIP. addClip({ id, n, period, once, impOf, imp, pose(ch, t) }):
+     n frames over `period` seconds, each the rig as pose() leaves it, t running
+     0..1 in order. `once`: it plays through and STAYS on its last frame (a man
+     who has fallen lies there), so its first and last are never blended; the
+     phase handed to layer.add is then how far through he is, 0..1, and a rate
+     carries him on from there. imp: frames of its own in the impostor atlas,
+     impOf: whose it borrows where it has none, or where the atlas would pass
+     4096 pixels. Before the first bake or ok(); false after. (The same id
+     again is the clip that is there.) */
+  function addClip(o) {
+    if (!o || !o.id || typeof o.pose !== "function") return false;
+    if (CLIP_IX[o.id]) return CLIP_IX[o.id].make ? true : false;
+    if (BAKE || GPU.ok) return false;
+    const n = Math.max(2, o.n | 0), own = Math.max(0, o.imp | 0), from = CLIP_IX[o.impOf];
+    if ((ROWS + n) * BODIES.length > 4096 || CLIPS.length > 254 || (!from && !own)) return false;
+    const c = { id: o.id, gait: false, n: n, period: o.period > 0 ? +o.period : 1, once: !!o.once, make: o.pose, index: CLIPS.length, row0: ROWS, radPerM: 0, phase0: 0 };
+    if (own && (IMP_ROWS + own) * CH <= 4096) { c.imp = own; c.imp0 = IMP_ROWS; IMP_ROWS += own; }
+    else if (from) { c.impOf = o.impOf; c.imp = from.imp; c.imp0 = from.imp0; }
+    else return false;
+    ROWS += n; CLIPS.push(c); CLIP_IX[c.id] = c;
+    return true;
   }
   const BODIES = [
     { build: "m", hairStyle: "short", longHair: false },
@@ -254,6 +283,7 @@
     const nm = mesh.name || "";
     if (nm === "lipUpper" || nm === "lipLower") return S_LIPS;
     if (nm === "armBare") return S_SLEEVE;
+    if (nm === "lidUpper" || nm === "lidLower") return S_SKIN;
     switch (region) {
       case "head": case "hands": return S_SKIN;
       case "hair": return S_HAIR;
@@ -266,6 +296,14 @@
   }
   function shown(o, root) { for (let p = o; p && p !== root.parent; p = p.parent) if (p.visible === false) return false; return true; }
   // one LOD state of the rig -> merged geometry arrays
+  /* THE EYES OF A HEAD THAT HAS NO TEXTURE HERE: the white, and the dark of iris
+     and pupil on the corners that look forward (character.js paints them on a
+     map; this mesh has none, and one colour for the ball was a black hole). */
+  const EYE_WHITE = new THREE.Color(0xe4dcd0), EYE_DARK = new THREE.Color(0x2a1d15);
+  function eyeColour(P, v) {
+    const x = P.getX(v), y = P.getY(v), z = P.getZ(v);
+    return z / (Math.hypot(x, y, z) || 1) > 0.88 ? EYE_DARK : EYE_WHITE;
+  }
   function mergeRig(ch, bones, regionOf, far) {
     const pos = [], nrm = [], col = [], part = [], idx = [];
     const skip = far ? { lipUpper: 1, lipLower: 1, lashes: 1, mouthCavity: 1, teeth: 1 } : { mouthCavity: 1, teeth: 1 };
@@ -290,7 +328,9 @@
       if ((slot & 15) === S_FIXED && mat.map && c.r > 0.9 && c.g > 0.9 && c.b > 0.9) c = new THREE.Color(0x2a2220);
       // vertex-painted hardware (entities/combatkit.js's carrier and pads): its own colours
       const VC = (slot & 15) === S_FIXED && mat.vertexColors && geo.attributes.color ? geo.attributes.color : null;
+      const eye = m.name === "eye";
       for (let v = 0; v < P.count; v++) {
+        if (eye) c = eyeColour(P, v);
         pos.push(P.getX(v), P.getY(v), P.getZ(v));
         nrm.push(N.getX(v), N.getY(v), N.getZ(v));
         if (VC) col.push(VC.getX(v), VC.getY(v), VC.getZ(v)); else col.push(c.r, c.g, c.b);
@@ -321,7 +361,12 @@
       for (let gi = 0; gi < GEAR.length; gi++) { try { GEAR[gi](ch, B); } catch (e) { BAKE_WHY = "gear: " + (e && e.message); } }
       // visit both tiers first so every mesh either tier draws exists, then list the bones
       if (ch.setHandLod) { ch.setHandLod(2); ch.setHandLod(1); }
-      if (CBZ.human.faceLod) CBZ.human.faceLod(ch, false);
+      /* THE NEAR MESH HAS A FACE. It was cut with the far head, the skull of a
+         few hundred corners with its eyes drawn on, and it is what stands ten
+         metres off in a war or a march. It takes the middle head (character.js
+         HEAD_GRID.mid): sockets, lids, eyes, lips. The far mesh keeps the light. */
+      const H = CBZ.human, mid = !!(H.faceLod && H.faceMid);
+      if (mid) { H.faceLod(ch, true); H.faceMid(ch, true); } else if (H.faceLod) H.faceLod(ch, false);
       const bones = [];
       ch.group.traverse(function (o) { if (o.isMesh) bones.push(o); });
       const reg = CBZ.human.regions ? CBZ.human.regions(ch) : {};
@@ -330,10 +375,16 @@
       ch.group.position.set(0, 0, 0); ch.group.rotation.set(0, 0, 0);
       const lod1 = mergeRig(ch, bones, regionOf, false);
       if (ch.setHandLod) ch.setHandLod(2);
+      const lodM = mergeRig(ch, bones, regionOf, false);
+      if (mid) H.faceLod(ch, false);
       const lod2 = mergeRig(ch, bones, regionOf, true);
       if (ch.setHandLod) ch.setHandLod(1);
       maxBones = Math.max(maxBones, bones.length);
-      rigs.push({ ch: ch, bones: bones, lod: [lod1, lod2] });
+      // (every piece of every tier is recorded, and a hidden branch keeps the
+      // matrices it had: core/matrixskip.js. One head's eyes stood in the air
+      // where he had been built, while the head walked off)
+      for (let k = 0; k < bones.length; k++) for (let o = bones[k]; o && o !== ch.group; o = o.parent) if (o.visible === false) o.visible = true;
+      rigs.push({ ch: ch, bones: bones, lod: [lod1, lodM, lod2] });
     }
     const W = maxBones * 3, H = ROWS * BODIES.length;
     const data = new Float32Array(W * H * 4);
@@ -377,6 +428,16 @@
       ch.gaitDir = { x: 0, z: 1 };
       for (let c = 0; c < CLIPS.length; c++) {
         const C = CLIPS[c], row0 = b * ROWS + C.row0;
+        if (C.make) {
+          ch.pose = null; ch.sitting = false; ch.seatRef = null; ch.soldier = null; ch.crouch = false; ch.pronePose = false; ch.phase = 0;
+          if (CBZ.gait && CBZ.gait.reset) CBZ.gait.reset(ch);
+          for (let w = 0; w < 60; w++) CBZ.animChar(ch, 0, 1 / 60);
+          try { for (let k = 0; k < C.n; k++) { C.make(ch, k / (C.n - 1)); record(R, row0 + k, null); } }
+          catch (e) { BAKE_WHY = "clip " + C.id + ": " + (e && e.message); }
+          ch.fall = null; ch.soldier = null; ch.pose = null; ch.crouch = false; ch.pronePose = false;
+          ch.group.position.set(0, 0, 0); ch.group.rotation.set(0, 0, 0);
+          continue;
+        }
         // reset the rig to a clean stand each clip
         if (CBZ.gait && CBZ.gait.reset) CBZ.gait.reset(ch);
         ch.sitting = !!C.sit; ch.seatRef = C.sit ? { cushion: SEAT.cushion, floorBelow: SEAT.floorBelow, kind: "seat" } : null;
@@ -463,7 +524,14 @@
     "vec4 cgT(float c, float r) { return texture2D(uBones, vec2((c + 0.5) * uBoneSize.z, (r + 0.5) * uBoneSize.w)); }",
     "vec3 cgPal(float i) { return texture2D(uPalette, vec2((i + 0.5) / 256.0, 0.5)).rgb; }",
     "float cgFrame(out float r1, out float a) {",
-    "  float n = max(iAnim.y, 1.0);",
+    "  float n = max(abs(iAnim.y), 1.0);",
+    // (frames written negative: a clip that plays once and stays on its last)
+    "  if (iAnim.y < 0.0) {",
+    "    float g = clamp(iAnim.z + uTime * iAnim.w, 0.0, 1.0) * (n - 1.0);",
+    "    float g0 = floor(g); a = g - g0;",
+    "    r1 = iAnim.x + min(g0 + 1.0, n - 1.0);",
+    "    return iAnim.x + g0;",
+    "  }",
     "  float f = fract(iAnim.z + uTime * iAnim.w) * n;",
     "  float f0 = floor(f); a = f - f0;",
     "  r1 = iAnim.x + mod(f0 + 1.0, n);",
@@ -521,7 +589,7 @@
       uPalette: { value: palTex }, uTime: { value: 0 }, uAtlas: { value: null },
       uAtlasCell: { value: new THREE.Vector4(1 / (ANG * BODIES.length), 1 / IMP_ROWS, FRAME_W, FRAME_H) },
     };
-    // ---- the mesh material (LOD1 + LOD2, every body, every layer)
+    // ---- the mesh material (both LOD1s + LOD2, every body, every layer)
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
     mat._shared = true;
     mat.onBeforeCompile = function (sh) {
@@ -543,7 +611,7 @@
         .replace("#include <beginnormal_vertex>", "cgSkin();\nvColor = vec4( cgColor(), 1.0 );\nvec3 objectNormal = cgN;")   // (r187: vColor is a vec4 in every vertex shader)
         .replace("#include <begin_vertex>", "vec3 transformed = cgP;");
     };
-    mat.customProgramCacheKey = function () { return "crowdgpu-mesh-3"; };
+    mat.customProgramCacheKey = function () { return "crowdgpu-mesh-4"; };
     // the far crowd shows the same skin and cloth colours as the near bodies
     // (the look curve, world/materials.js)
     if (CBZ.lookMat) CBZ.lookMat(mat);
@@ -567,7 +635,8 @@
           "  cgN = normalize(d + vec3(0.0, 0.35, 0.0));\n" +
           "  float rel = atan(d.x, d.z) - iPos.w;\n" +
           "  float col = mod(floor(rel / 6.2831853 * 8.0 + 0.5), 8.0) + iLook2.z * 8.0;\n" +
-          "  float n = max(iAnim.y, 1.0); float row = iAnim.x + floor(fract(iAnim.z + uTime * iAnim.w) * n);\n" +
+          "  float n = max(abs(iAnim.y), 1.0), ph = iAnim.z + uTime * iAnim.w;\n" +
+          "  float row = iAnim.x + (iAnim.y < 0.0 ? floor(clamp(ph, 0.0, 1.0) * (n - 1.0) + 0.5) : floor(fract(ph) * n));\n" +
           "  vImUv = vec2((col + position.x + 0.5) * uAtlasCell.x, (row + position.y) * uAtlasCell.y);\n" +
           "  vLookA = iLook; vLookB = iLook2.xy; vGear = iVel.w;\n}")
         .replace("#include <beginnormal_vertex>", "cgBill();\nvec3 objectNormal = cgN;")
@@ -585,7 +654,7 @@
           "#ifdef CBZ_LOOK\npc = cbzLook( pc );\n#endif\n" +
           "diffuseColor.rgb *= pc * im.g * 1.6;");
     };
-    imp.customProgramCacheKey = function () { return "crowdgpu-imp-3"; };
+    imp.customProgramCacheKey = function () { return "crowdgpu-imp-4"; };
     if (CBZ.lookMat) CBZ.lookMat(imp);
     GPU.impMat = imp;
     // ---- shared base geometry per (body, lod)
@@ -647,7 +716,7 @@
       R.autoClear = true;
       if (R.shadowMap) R.shadowMap.autoUpdate = false;
       for (let b = 0; b < BODIES.length; b++) {
-        const G = GPU.geos[b][1];
+        const G = GPU.geos[b][NL - 1];
         const geo = new THREE.InstancedBufferGeometry();
         geo.setIndex(G.index); geo.setAttribute("position", G.position); geo.setAttribute("normal", G.normal);
         geo.setAttribute("color", G.color); geo.setAttribute("aPart", G.aPart);
@@ -664,7 +733,7 @@
           for (let f = 0; f < C.imp; f++) {
             const row = C.imp0 + f;
             // the impostor's frame f samples the VAT clip evenly
-            iAnim.array[0] = b * ROWS + C.row0 + Math.floor(f * C.n / C.imp); iAnim.array[1] = 1; iAnim.array[2] = 0; iAnim.array[3] = 0;
+            iAnim.array[0] = b * ROWS + C.row0 + (C.once ? Math.round(f * (C.n - 1) / Math.max(1, C.imp - 1)) : Math.floor(f * C.n / C.imp)); iAnim.array[1] = 1; iAnim.array[2] = 0; iAnim.array[3] = 0;
             iAnim.needsUpdate = true;
             for (let a = 0; a < ANG; a++) {
               const th = a * TAU / ANG;
@@ -792,13 +861,13 @@
       group = new THREE.Group(); group.name = "crowdgpu:" + L.name;
       group.userData.dynamic = true; group.userData.transient = true;
       meshes = [];
-      const caps = [Math.min(cap, TIER.cap1), Math.min(cap, TIER.cap2)];
-      for (let b = 0; b < BODIES.length; b++) for (let l = 0; l < 2; l++) {
+      const caps = [Math.min(cap, TIER.cap1), Math.min(cap, TIER.cap1), Math.min(cap, TIER.cap2)];
+      for (let b = 0; b < BODIES.length; b++) for (let l = 0; l < NL; l++) {
         const P = instGeo(GPU.geos[b][l], caps[l]);
         const m = new THREE.Mesh(P.geo, GPU.mat);
         m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; m.visible = false;
-        m.matrixAutoUpdate = false; m.userData.dynamic = true; m.name = "crowd-lod" + (l + 1) + "-" + BODIES[b].build;
-        group.add(m); meshes.push({ mesh: m, P: P, body: b, lod: l + 1 });
+        m.matrixAutoUpdate = false; m.userData.dynamic = true; m.name = "crowd-lod" + ["1", "1m", "2"][l] + "-" + BODIES[b].build;
+        group.add(m); meshes.push({ mesh: m, P: P, body: b, lod: l === 2 ? 2 : 1 });
       }
       const PI = instGeo(GPU.quad, cap);
       const mi = new THREE.Mesh(PI.geo, GPU.impMat);
@@ -874,7 +943,7 @@
       // (FOV < 50 deg), stretch d1/d2 by angular magnification so distant
       // crowd targets stay full animated 3D meshes instead of impostor cards.
       const zoomK = (C && C.fov > 0 && C.fov < 50) ? Math.min(3.5, 60 / C.fov) : 1.0;
-      const d1Lim = TIER.d1 * zoomK, d2Lim = TIER.d2 * zoomK;
+      const d0Lim = TIER.d0 * zoomK, d1Lim = TIER.d1 * zoomK, d2Lim = TIER.d2 * zoomK;
       let n1 = 0, n2 = 0, n3 = 0;
       let bx0 = Infinity, by0 = Infinity, bz0 = Infinity, bx1 = -Infinity, by1 = -Infinity, bz1 = -Infinity;
       for (let k = 0; k < m; k++) {
@@ -885,11 +954,12 @@
         const lk = LOOKS[slook[i]] || LOOKS[0], body = lk.body;
         const Cl = CLIPS[sclip[i]];
         const dx = sx[i] - cx, dz = sz[i] - cz, d = Math.sqrt(dx * dx + dz * dz);
-        const P1 = meshes[body * 2].P, P2 = meshes[body * 2 + 1].P;
-        const row = body * ROWS + Cl.row0;
-        if (d < d1Lim && P1.n < P1.cap) { put(P1, i, row, Cl.n, body); n1++; shown[i] = 1; }
-        else if ((d < d2Lim || !imp) && P2.n < P2.cap) { put(P2, i, row, Cl.n, body); n2++; shown[i] = 1; }
-        else if (imp && imp.n < imp.cap) { put(imp, i, Cl.imp0, Cl.imp, body); n3++; shown[i] = 1; }
+        const PF = meshes[body * NL].P, PM = meshes[body * NL + 1].P, P2 = meshes[body * NL + 2].P, P1 = d < d0Lim ? PF : PM;
+        const row = body * ROWS + Cl.row0, one = Cl.once ? -1 : 1, oneI = Cl.once && !Cl.impOf ? -1 : 1;      // (borrowed frames loop as their owner's do)
+        // (one allowance for both near ones)
+        if (d < d1Lim && PF.n + PM.n < PF.cap) { put(P1, i, row, Cl.n * one, body); n1++; shown[i] = 1; }
+        else if ((d < d2Lim || !imp) && P2.n < P2.cap) { put(P2, i, row, Cl.n * one, body); n2++; shown[i] = 1; }
+        else if (imp && imp.n < imp.cap) { put(imp, i, Cl.imp0, Cl.imp * oneI, body); n3++; shown[i] = 1; }
       }
       for (let k = 0; k < meshes.length; k++) {
         const M = meshes[k], P = M.P;
@@ -951,13 +1021,14 @@
   CBZ.crowdGPU = {
     ok: function () { return initGPU(); },
     bake: bake,
+    addClip: addClip,
     layout: layout,
     clips: function () { return CLIPS.map(function (c) { return c.id; }); },
     clip: function (id) {
       const c = typeof id === "number" ? CLIPS[id] : CLIP_IX[id];
       if (!c) return null;
       if (c.gait && !c.radPerM && !BAKE) bake();
-      return { id: c.id, index: c.index, n: c.n, period: c.period, radPerM: c.radPerM, phase0: c.phase0, speed: c.speed || 0, grip: c.gripAt || null };
+      return { id: c.id, index: c.index, n: c.n, period: c.period, radPerM: c.radPerM, phase0: c.phase0, speed: c.speed || 0, grip: c.gripAt || null, once: !!c.once };
     },
     look: look,
     lookOf: function (id) { const l = LOOKS[id]; return l ? { build: BODIES[l.body].build, skin: l.skin, shirt: l.shirt, pants: l.pants, hair: l.hair, shoes: l.shoes, sleeve: l.sleeve } : null; },
@@ -969,7 +1040,7 @@
     // its meshes at the new caps on its next commit
     setTier: function (o) {
       let ch = false;
-      for (const k of ["d1", "d2", "cap1", "cap2"]) if (o && o[k] != null && TIER[k] !== +o[k]) { TIER[k] = +o[k]; ch = true; }
+      for (const k of ["d0", "d1", "d2", "cap1", "cap2"]) if (o && o[k] != null && TIER[k] !== +o[k]) { TIER[k] = +o[k]; ch = true; }
       if (ch) LAYERS.slice().forEach(function (L) { if (L.retier) L.retier(); });
       return Object.assign({}, TIER);
     },
@@ -991,7 +1062,7 @@
       return {
         ok: GPU.ok, why: GPU.why || BAKE_WHY, layers: LAYERS.length, looks: LOOKS.length, palette: palHex.length, gear: GEAR.length,
         bakeMs: BAKE ? BAKE.ms : null, atlas: !!GPU.atlas, layout: layout(),
-        verts: BAKE ? BAKE.bodies.map(function (b) { return [b.lod[0].verts, b.lod[1].verts]; }) : null,
+        verts: BAKE ? BAKE.bodies.map(function (b) { return [b.lod[0].verts, b.lod[NL - 1].verts, b.lod[1].verts]; }) : null,
         lod1: drawn[1], lod2: drawn[2], lod3: drawn[3],
       };
     },
