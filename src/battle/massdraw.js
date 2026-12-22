@@ -141,7 +141,8 @@ CBZ.massDraw = (function () {
     let U = uniformFor(team, tr.id, i);
     if (K && role && role !== "civilian" && role !== "militia") {
       const cl = K.crowdLook({ loadout: role, nation: nat });
-      U = { torso: K.lin(cl.shirt), arms: K.lin(cl.sleeve), legs: K.lin(cl.pants), shoes: K.lin(cl.shoes) };
+      const lf = (CBZ.npcwar && CBZ.npcwar.camoLift) || 1;          // (the same cloth the rigs wear: men.js liftCamo)
+      U = { torso: shade(K.lin(cl.shirt), lf), arms: shade(K.lin(cl.sleeve), lf), legs: shade(K.lin(cl.pants), lf), shoes: K.lin(cl.shoes) };
     }
     let skin = 0xc9a07a, hair = 0x2a1f18;
     const v = i * 2 + (team === "red" ? 0 : 1);

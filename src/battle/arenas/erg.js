@@ -529,6 +529,7 @@ function ergMaterial(P) {
     PARCEL.tex = parcelTex;
   }
   const turfOn = surface === "grass" && !!CBZ.GROUND_TURF_GLSL;
+  mat.userData.land = true;                        // (begin.js landOnly: the sand is not lit by its own bounce)
   mat.onBeforeCompile = function (sh) {
     sh.uniforms.uC = { value: new THREE.Vector2(DUNE.cx, DUNE.cz) };
     sh.uniforms.uW = { value: new THREE.Vector2(DUNE.wx, DUNE.wz) };
@@ -795,6 +796,7 @@ function ergSkin(world) {
   const T = world && world.terrain;
   if (T && T.material) {
     T.userData.dynamic = true;
+    T.material.userData.land = true;
     T.material.onBeforeCompile = function (sh) {
       sh.uniforms.uHole = { value: new THREE.Vector3(DUNE.cx, DUNE.cz, DUNE.half - 4) };
       sh.uniforms.uHoleW = { value: new THREE.Vector2(DUNE.wx, DUNE.wz) };

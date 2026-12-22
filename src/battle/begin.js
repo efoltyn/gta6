@@ -113,6 +113,8 @@ function begin(asBench) {
   if (!CBZ.groundAt) CBZ.groundAt = function (x, z) { return MAP ? MAP.groundAt(x, z) : 0; };
 
   MAP = buildMap(SET.map);
+  fillLight(PLACE, SKY[SET.map] ? SET.map : "dunes");
+  CBZ.npcwar.camoLift = { dunes: 1.6, snow: 1.3 }[SKY[SET.map] ? SET.map : "dunes"] || 1;      // men.js liftCamo
   HOST = CBZ.battleHost.fromArena(MAP, CBZ.micro, CBZ.scene);
   STORE = CBZ.battleStore.create(Math.max(1024, SET.redN + SET.blueN));
   // THE GROUND IS FINISHED — settle it before a single man walks on. The
@@ -223,6 +225,44 @@ function urlLens() {
     if (pick) { STUDY.m = pick; STUDY.want = c; setCamMode("study"); }
   }
   if (SET.freeze) setSpeed(0);
+}
+
+/* A MAN WITH THE SUN BEHIND HIM. Measured on the dunes: his cloth came out at 3
+   of 255, a cut-out, and raising the ground's bounce alone made it 7. A camera
+   exposed for bright sand puts dark cloth in the black end of the film. What a
+   real desert has is a mile of sunlit ground in FRONT of him: a broad, low,
+   warm light on the side of him the sun does not reach. That is this light,
+   from the horizon opposite the sun, with no shadow of its own.
+   THE LAND DOES NOT SEE IT (landOnly: the skin, the plain round it, the
+   craters). It is the land's own light, and it would fill the shaded slip
+   faces, which are what gives a dune its shape. Their shaders are given the
+   lights with this one left off the end of the list. */
+const FILL = { dunes: 0.75, snow: 0.6, grass: 0.45, forest: 0.4, arena: 0.4 };       // a share of the sun's own strength
+function landOnly(mat) {
+  if (!mat || mat.userData.landOnly) return mat;
+  mat.userData.landOnly = true;
+  const prev = mat.onBeforeCompile, chunk = THREE.ShaderChunk && THREE.ShaderChunk.lights_fragment_begin;
+  if (typeof chunk !== "string") return mat;
+  mat.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_begin>", chunk.replace(/\bNUM_DIR_LIGHTS\b/g, "1"));
+  };
+  const key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : null;
+  mat.customProgramCacheKey = function () { return (key ? key() : "") + "|land"; };
+  mat.needsUpdate = true;
+  return mat;
+}
+function fillLight(place, id) {
+  const k = FILL[id], sun = CBZ.micro.sun, d = place.sunDir;
+  if (!k || !sun || !d || !CBZ.scene || !THREE.DirectionalLight) return;
+  CBZ.scene.traverse(function (o) { const L = o.isMesh && (Array.isArray(o.material) ? o.material : [o.material]); if (L) for (let i = 0; i < L.length; i++) if (L[i] && L[i].userData && L[i].userData.land) landOnly(L[i]); });
+  CBZ.npcwar.landOnly = landOnly;                 // (a crater's own ground is made when it is dug: arenas/ground.js)
+  const l = Math.hypot(d[0], d[2]) || 1;
+  const f = new THREE.DirectionalLight(id === "snow" ? 0xe8f0ff : id === "dunes" ? 0xffe6c6 : 0xf2efdc, sun.intensity * k);
+  f.name = "fill";
+  f.position.set(-d[0] / l * 100, 14, -d[2] / l * 100);      // (its target is the origin: a direction, not a place)
+  f.updateMatrixWorld(); f.target.updateMatrixWorld();
+  CBZ.scene.add(f);
 }
 
 /* THE SUN IS AIMED, AND ITS SHADOW FOLLOWS THE LENS'S SUBJECT.
