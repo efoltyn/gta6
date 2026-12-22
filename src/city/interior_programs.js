@@ -1610,6 +1610,12 @@
           note("Unlocked " + d.label + ".", 1.8);
         },
       }, {
+        // a better lock for your own flat (city/homedoor.js)
+        id: "unit-door-fit", slot: "j",
+        canShow: function (d) { return !!(CBZ.cityHomeDoor && CBZ.cityHomeDoor.offer(d)); },
+        label: function (d) { return "Fit the " + CBZ.cityHomeDoor.offer(d).toLowerCase(); },
+        onSelect: function (d) { CBZ.cityHomeDoor.fit(d); },
+      }, {
         // the men outside want to know something (city/motelcaller.js)
         id: "unit-door-tell", slot: "i", bad: true,
         canShow: function (d) { return !!(CBZ.cityMotelCaller && CBZ.cityMotelCaller.asks(d)); },
@@ -1681,7 +1687,7 @@
         return {
           label: (hName ? hName + " · " : "Your Apartment · ") + d.label,
           role: "YOUR HOME",
-          note: d.open ? "Open" : "Your apartment",
+          note: d.open ? "Open" : (CBZ.cityHomeDoor && CBZ.cityHomeDoor.word(d)) || "Your apartment",
         };
       }
       return { label: d.label, note: d.open ? "Open" : (unitMayOpen(d) ? "Your key fits" : "Locked. Neighbor's apartment.") };

@@ -833,7 +833,8 @@
     if (woke === d) { if (r.event === "door" || r.event === "window" || r.event === "hands") r.event = null; }
     else { const h = CBZ.dayPhase ? (CBZ.dayPhase() * 24 + 6) % 24 : 22, n = function (q) { return (q + 6) % 24; }; if (h >= 18 || h < 6) { if (n(r.hour) < n(h) + 0.3) r.hour = (h + 0.7) % 24; if (n(r.hour) > 11.6) { if (r.event === "door" || r.event === "window" || r.event === "hands") r.event = null; woke = d; } } }
     // a motel room: somebody may come to that very door (city/motelcaller.js)
-    const caller = woke !== d && room && room.lot === where.lot && CBZ.cityMotelCaller ? CBZ.cityMotelCaller.plan(room, r) : null;
+    const flat = where.kind === "own" && CBZ.cityHomeDoor ? CBZ.cityHomeDoor.room(where.lot) : null;                          // (or to your own flat's, city/homedoor.js)
+    const caller = woke !== d && CBZ.cityMotelCaller && (flat || room && room.lot === where.lot) ? CBZ.cityMotelCaller.plan(flat || room, r) : null;
     const out = { event: r.event, phase: null, tired: r.tired, note: null, broken: false, after: null };
     if (caller) {
       woke = d; out.event = caller.kind; out.phase = (((r.hour - 6) / 24) % 1 + 1) % 1; out.broken = true; out.tired = Math.max(r.tired, Math.min(60, Math.round((g.tired || 0) * 0.6))); out.note = caller.note;
