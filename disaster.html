@@ -579,7 +579,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- Furniture kit: CBZ.furnish draws a piece AND registers its use-anchor in one
      call. After materials.js (resolves addBox at call time); before its consumers
      lounge.js / cafeteria.js / clutter.js. -->
-<script src="src/city/furniture.js?v=cover1209+city1213"></script>
+<script src="src/city/furniture.js?v=rivergate1222+city1213"></script>
 <!-- NEWS ONE (city/newsroom.js): the one news channel, its one canvas and
      the one TV set, shared by every screen in the game. Before world/lounge.js
      (the prison dayroom set) and every city/ room that hangs a TV. -->
@@ -1335,7 +1335,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/mil_air.js?v=army1013m"></script>
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=hulls1222"></script>
+<script src="src/city/army.js?v=hulls1222b"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=warm1220"></script>
 <!-- STRATEGIC LAYER part 1 — hardened bunkers (Fort Brandt command shelter
@@ -2580,15 +2580,19 @@ document.body.appendChild(b);}}catch(e){}})();
      finished before it promotes materials. -->
 <script src="src/core/gfx.js?v=roomlight1222q"></script>
 <script src="src/core/loop.js?v=warm1220+hd1220+mem1220i+mem1220j"></script>
-<script src="src/frontier/world.js?v=ft1251&frontier1220+front1221+mtn1221+fc1221"></script>
-<script src="src/frontier/land.js?v=ft1251"></script>
-<script src="src/frontier/trees.js?v=ft1251"></script>
-<script src="src/frontier/towns.js?v=ft1251"></script>
-<script src="src/frontier/places.js?v=ft1251&frontier1220+fa1221+fc1221"></script>
-<script src="src/frontier/street.js?v=ft1251"></script>
-<script src="src/frontier/harbour.js?v=ft1251"></script>
-<script src="src/frontier/dress.js?v=ft1251"></script>
+<script src="src/frontier/world.js?v=ft1230&frontier1220+front1221+mtn1221+fc1221"></script>
+<script src="src/frontier/land.js?v=ft1230"></script>
+<script src="src/frontier/trees.js?v=ft1230"></script>
+<script src="src/frontier/towns.js?v=ft1230"></script>
+<script src="src/frontier/places.js?v=ft1230&frontier1220+fa1221+fc1221"></script>
+<script src="src/frontier/street.js?v=ft1230"></script>
+<script src="src/frontier/harbour.js?v=ft1230"></script>
+<script src="src/frontier/hulks.js?v=ft1228"></script>
+<script src="src/frontier/border.js?v=ft1229"></script>
+<script src="src/frontier/resort.js?v=ft1229"></script>
+<script src="src/frontier/dress.js?v=ft1230"></script>
 <script src="src/frontier/yards.js?v=fy1222b"></script>
+<script src="src/frontier/thrift.js?v=ft1260"></script>
 <script src="src/frontier/life.js?v=ft1223&frontier1220+front1221+fc1221"></script>
 <script src="src/main.js?v=sharkmode1"></script>
 </body>
