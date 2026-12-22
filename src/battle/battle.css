@@ -220,6 +220,9 @@
   #lockBar{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);
     z-index:42;display:none;gap:8px;align-items:center}
   #lockBar.on{display:flex}
+  #lockBar{transition:opacity .45s}
+  #lockBar.idle{opacity:0}
+  body.coarse #lockBar.idle{opacity:.35}
   #lockBar button{appearance:none;border:1px solid rgba(255,255,255,.18);background:rgba(12,14,17,.5);color:inherit;
     backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-radius:22px;min-width:44px;height:44px;padding:0 14px;
     cursor:pointer;font:700 15px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.04em}

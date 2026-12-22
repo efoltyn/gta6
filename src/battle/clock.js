@@ -41,6 +41,7 @@ let ctlIdleAt = 0;
 function wakeCtl() {
   ctlIdleAt = performance.now() + 3000;
   el("ctl").classList.remove("idle");
+  const lb = document.getElementById("lockBar"); if (lb) lb.classList.remove("idle");
 }
 /* THE RIFLE BUTTON: only where there are men (or a crewed hull) to carry one */
 // which camera button is lit, and what the takeover button says

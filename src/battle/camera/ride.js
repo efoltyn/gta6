@@ -108,8 +108,13 @@ RIDE.next = function () {
    are not drawn; everything below his collar is. */
 function rideHead(m) {
   const h = RIDE.hidden;
-  if (h && h !== m) { if (h.char && h.char.neck) h.char.neck.visible = true; RIDE.hidden = null; }
-  if (m && m.char && m.char.neck && m.char.neck.isObject3D) { m.char.neck.visible = false; RIDE.hidden = m; }
+  if (h && h !== m) { if (h.char && h.char.neck) h.char.neck.visible = true; h._carry = null; RIDE.hidden = null; }
+  /* HIS RIFLE IS UP WHERE HE CAN SEE IT. Carried low or slung it is two or
+     three frame heights under the picture (projected off the real rig), so a
+     man on the march was a floating camera. At the high ready his hands are
+     just under the bottom edge (10 to 30 percent of half a frame) and the rifle
+     goes up from them. */
+  if (m && m.char && m.char.neck && m.char.neck.isObject3D) { m.char.neck.visible = false; m._carry = "high"; RIDE.hidden = m; }
 }
 function ridePaint() {
   if (RIDE.lid) RIDE.lid.style.opacity = RIDE.dark > 0.01 ? RIDE.dark.toFixed(2) : "0";
@@ -202,7 +207,7 @@ function rideEyes(m, dt) {
   else if (run > 1) {
     // where he is going, with a look over at them
     const vy = C ? Math.atan2(C.vx[r], C.vz[r]) : m.yaw;
-    wy = vy; wp = m.stance === "prone" ? 0.02 : -0.05;
+    wy = vy; wp = m.stance === "prone" ? 0.02 : -0.15;          // (a man on loose ground watches where he puts his feet)
     if (C && C.lkT[r] > 0 && simT - C.lkT[r] < 20 && Math.sin(simT * 1.1 + (r % 7)) > 0.45) { const a = Math.atan2(C.lkx[r] - R.x, C.lkz[r] - R.z); wy = vy + Math.max(-0.8, Math.min(0.8, angTo(vy, a))); }
   } else if (m.downed) { wp = 0.12; wy = m.yaw + 0.35 * Math.sin(simT * 0.5); quick = 1.6; }
   else {
@@ -211,7 +216,7 @@ function rideEyes(m, dt) {
     let mid = m.yaw;
     if (C && C.lkT[r] > 0 && simT - C.lkT[r] < 25) mid = Math.atan2(C.lkx[r] - R.x, C.lkz[r] - R.z);
     const w = MASS.on && C && simT - C.contactT[r] < 25 ? 0.16 : 0.34;
-    wy = mid + w * Math.sin(R.scan * 0.62 + (r || 0)) + w * 0.35 * Math.sin(R.scan * 1.7); wp = -0.02 + 0.03 * Math.sin(R.scan * 0.41);
+    wy = mid + w * Math.sin(R.scan * 0.62 + (r || 0)) + w * 0.35 * Math.sin(R.scan * 1.7); wp = (m.stance === "prone" ? -0.02 : -0.12) + 0.05 * Math.sin(R.scan * 0.41);
     quick = 3;
   }
   if (!(m.reloadT > 0)) R.relT = 0;
@@ -253,7 +258,7 @@ function rideEyes(m, dt) {
   cam.fpUp = Math.max(-1.3, Math.min(1.3, R.pitch + cam.fpPitch));
   cam.fpRoll = R.roll;
   const far = t ? Math.hypot(t.pos.x - R.x, t.pos.z - R.z) : 0;
-  cam.wFov = 62 - k * (far > 120 ? 26 : 16);
+  cam.wFov = 68 - k * (far > 120 ? 32 : 22);
   cam.followM = m;
 }
 function angTo(a, b) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }
