@@ -138,6 +138,11 @@
     }
     const SIZE={crushed:2.7,logs:3,fire:2,plough:4.3,wreck:2.7,tyres:1.6,junk:1.9,coal:2.5,tubs:2.8,washing:2.7,bench:1.4,board:1.4,kennel:1.6,drums:1.4,mast:.7,pots:1.9,nets:2.1,fishboxes:1.5,upturned:2.3,anchor:1.5,crane:2.4,gulls:2.3,stall:1.9,luggage:1.3,umbrella:2.1,lifeguard:1.9,surfboards:1.9,volley:6.2,icecart:1.3,tractor:2.2,bales:2.5,applecrates:1.6,scarecrow:1.2,hydrant:.5,dumpster:1.6,newsstand:1.7,statue:2.1,fountain:3,gatehouse:1.9,shanty:1.9,burnt:5.2};
     let n=0;
+    // ---- where somebody lives rough (F.campsOf): a drum fire with free ground round it, two shelters, what they own
+    for(const [cx,cz] of D.camps||[]){
+      const X=x0+cx,Z=z0+cz,o={A,x0,z0,n:n++,ry:0,snow};mine.push({x:X,z:Z,r:4.9});THINGS.fire(thing(K,cx,cz,0),o);
+      let put=0;for(const [what,r,far,want] of [["shanty",1.9,6.7,2],["junk",1.5,6.4,3],["tyres",1.3,6.2,4]])for(let k=0;k<24&&put<want;k++){const a=(k*.62+H(X,Z,0x81+put)*TAU)%TAU,x=X+Math.cos(a)*far,z=Z+Math.sin(a)*far;if(!free(x,z,r))continue;mine.push({x,z,r});THINGS[what](thing(K,x-x0,z-z0,Math.atan2(X-x,Z-z)),{A,x0,z0,n:n++,ry:0,snow});put++;}
+    }
     for(const q of D.life||[]){
       const [what,street,at,side,turn,tag,away]=q,r=SIZE[what]||2,p=street.startsWith("by:")?beside(street.slice(3),at,r):find(street,at,side||1,r,away||(what==="bench"||what==="board"?.3:.6));
       if(!p)continue;const ry=p.ry+(turn||0),o={A,x0,z0,n:n++,ry,snow};mine.push({x:p.x,z:p.z,r});
@@ -181,6 +186,19 @@
   F.streetPaints=L=>({bark:L.paint(0x5a4433),barkB:L.paint(0x6d5743),snow:L.paint(0xdfe4e8),timber:L.paint(0x463a2e),plank:L.paint(0x6b5f4d),plankB:L.paint(0x564b3c),rust:L.paint(0x6e4028),rustB:L.paint(0x4c2e21),ember:L.glow(0xff6a1c,1),tyre:L.paint(0x17171a),steel:L.paint(0x4f5357),
     orange:L.paint(0xb8571c),glass:L.paint(0x22303a),dark:L.paint(0x18191b),grit:L.paint(0x7b7468),amber:L.glow(0xffa020,.5),lamp:L.paint(0xd8d8cc),faded:L.paint(0x5f7276),conc:L.conc(0x8a857b),cloth:L.paint(0x57493a),white:L.paint(0xb9b8b0),coal:L.paint(0x1b1b1d),ore:L.paint(0x6e6052),lampOn:L.glow(0xffe2b0,1.1),tealB:L.paint(0x2f8f92),amberC:L.paint(0xe0a03a),neonT:L.paint(0xb8478a),clothS:L.paint(0x6a5a48),gullG:L.paint(0x8d9499),amberD:L.paint(0xc98a2a),potwire:L.paint(0x8a7a55),dumpA:L.paint(0x2f4a3a),dumpB:L.paint(0x35435a),bag:L.paint(0x141518),bronze:L.paint(0x4f5a4a),water:L.paint(0x2c5866),roofD:L.paint(0x3c4046),tarp:L.paint(0x2f5b8a),bucketM:L.paint(0xb9b4a4),sooty:L.paint(0x3a2c27),stone:L.conc(0x9a968b),stoneB:L.conc(0x6d6a62),red:L.paint(0x9a2f24),hay:L.paint(0xb49a55),hayB:L.paint(0xa08648),apple:L.paint(0x9c2a22),appleB:L.paint(0xb8a03a),neonA:L.glow(0xff3b30,1.5),neonB:L.glow(0x35b8ff,1.5),
     brassN:L.paint(0xa87a2c),wireN:L.paint(0x141517),clA:L.paint(0xb9bcc0),clB:L.paint(0x3f5470),clC:L.paint(0x8c3b32),clD:L.paint(0xc7c0ac),paper:L.paint(0xd9d3c0),paperB:L.paint(0xc4bfa4),tin:L.corr(0x77716a),blue:L.paint(0x2f4a63),pipe:L.paint(0x4a4d50),meter:L.paint(0x868a8c)});
+  /* THE CAMPS, for whoever lives in them (the city's own list, CBZ.cityCamps:
+     peds.js and aigoals.js send people there, city/trolley.js pushes the cart).
+     A camp is {x, z, r, folk, cart:{x, z, yaw}}: the fire, how far round it they
+     stand, how many, where the cart is parked. Written when the towns are planned;
+     city/props.js starts the list anew when it runs, so it is looked at again. */
+  const CAMPS=[];
+  F.campsOf=i=>{const D=F.layoutOf?.(i)?.def,[,x0,z0]=F.places[i];return(D&&D.camps||[]).map(([x,z,cx,cz,yaw])=>({x:x0+x,z:z0+z,r:3.6,folk:3,town:i,cart:{x:x0+x+cx,z:z0+z+cz,yaw}}));};
+  let campT=0;
+  C.onUpdate&&C.onUpdate(41.89,dt=>{
+    if(C.game.mode!=="city"||(campT-=dt)>0)return;campT=3;if(!C.city?.arena||!F.layoutOf)return;
+    if(!CAMPS.length)F.places.forEach((_,i)=>CAMPS.push(...F.campsOf(i)));
+    const L=C.cityCamps||(C.cityCamps=[]);for(const c of CAMPS)if(!L.includes(c))L.push(c);
+  });
   /* SOMETHING THAT LIGHTS THE GROUND: a drum fire, a sign, a yard lamp. The town
      lamps' own list (city/props.js, city/shopglow.js) gives it a pool on the
      ground, a real light when you are near and a point of light from far off. */

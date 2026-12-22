@@ -107,17 +107,20 @@
   /* GROUND KEPT FOR WHAT COMES NEXT (the board's F2 and D1). Nothing grows, is
      built or is laid on it: the groves (life.js), a town's woods (trees.js) and
      the towns' own check all ask F.reservedAt. Whoever builds one of these reads
-     its middle and radius here, and takes it off the list when it stands.
+     its middle and radius here. A plot stays on the list when something stands on
+     it: the list keeps the plants away and the ground level.
      The White House (770, -910), the Capitol (-640, -895) and Fort Brandt
      (-3160, -2350) stand already: F.government, city/island_military.js.
-       relief: how much the ground there rolls today; what is built levels it. */
+       flat: the ground is exactly y = 0 that far from the middle, and climbs into
+     the country over 160 m from there (world.js clearance).
+       relief: how much it rolls where nobody levels it. */
   F.reserved=[
     {id:"estate-south",kind:"estate",name:"South estate",x:-1700,z:2400,r:170,relief:5},
     {id:"estate-west",kind:"estate",name:"West coast estate",x:-3400,z:-100,r:170,relief:5},
-    {id:"base-east",kind:"base",name:"The other army's base",x:3500,z:0,r:330,relief:20},         // beyond the Salt Flats crossing
-    {id:"camp-north",kind:"camp",name:"Militant camp, north",x:1500,z:0,r:140,relief:19},
-    {id:"camp-south",kind:"camp",name:"Militant camp, south",x:1500,z:2800,r:140,relief:18},
-    {id:"camp-east",kind:"camp",name:"Militant camp, east",x:3200,z:2700,r:140,relief:20},
+    {id:"base-east",kind:"base",name:"The other army's base",x:3500,z:0,r:330,flat:250},         // beyond the Salt Flats crossing
+    {id:"camp-north",kind:"camp",name:"Militant camp, north",x:1500,z:0,r:140,flat:32},
+    {id:"camp-south",kind:"camp",name:"Militant camp, south",x:1500,z:2800,r:140,flat:32},
+    {id:"camp-east",kind:"camp",name:"Militant camp, east",x:3200,z:2700,r:140,flat:32},
     {id:"checkpoint-north",kind:"checkpoint",name:"Desert highway checkpoint, north",x:2400,z:-50,r:60,relief:0,on:"road"},
     {id:"checkpoint-south",kind:"checkpoint",name:"Desert highway checkpoint, south",x:2400,z:1250,r:60,relief:0,on:"road"},
   ];
