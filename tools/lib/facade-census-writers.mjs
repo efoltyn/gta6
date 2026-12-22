@@ -139,9 +139,10 @@ function staticRows(o) {
   row("village: huts (round/square/lean-to)", "villagekit.js (static audit)", vkReal ? { real: 3 } : { painted: 0 },
     { cls: vkReal ? "real" : "flat", step: vkReal, light: false, number: false }, vkReal ? 0 : 3,
     vkReal ? "walls built round a doorway and a window; plank door hooked open" : "solid wall, a dark box floating 17-34 cm in front of it as the door");
-  const dc = read("src/world/desertcity.js");
-  row("desert city: towers", "world/desertcity.js (static audit)", { painted: 1 }, { cls: "missing" }, 0,
-    /windowTexture/.test(dc) ? "a canvas window grid on solid boxes, no doors (background skyline)" : "");
+  // (no row for world/desertcity.js: no game world loads it, only the studio's
+  // pack, core/studio.js; and none for a checkpoint guard shack on the base:
+  // city/island_military.js has had none since the gate was rebuilt. Both stood
+  // here as faults long after they were gone. 2026-12-22)
   const aw = read("src/world/adminwing.js");
   const awFixed = /the frame is a FRAME \(head, sill rail, jambs\)/.test(aw);
   row("prison: admin quarters window", "world/adminwing.js (static audit)", { flat: 1 }, { cls: "real" }, awFixed ? 0 : 1,
@@ -153,26 +154,23 @@ function staticRows(o) {
   row("prison: cell windows", "world/cellblock.js (static audit)", { flat: 1 }, { cls: "real" }, /Z \+ 0\.015\)/.test(cb) ? 0 : 1,
     /Z \+ 0\.015\)/.test(cb) ? "wired glass 15 mm off the wall face" : "wired glass plane 6 mm off the wall face, same normal");
   const ma = read("src/city/marina.js");
-  const maFixed = /the door's frame is a FRAME round the glass/.test(ma);
-  row("marina: harbourmaster", "city/marina.js (static audit)", { flat: 1 }, { cls: "flat" }, maFixed ? 0 : 1,
-    maFixed ? "door frame round the glass (was a trim slab 5 mm behind the pane)" : "door pane and trim slab 5 mm apart, same normal");
+  const maRoom = /THE GROUND FLOOR IS A ROOM/.test(ma);
+  row("marina: harbourmaster", "city/marina.js (static audit)", maRoom ? { real: 10 } : { flat: 1 }, { cls: maRoom ? "real" : "flat" }, 0,
+    maRoom ? "the ground floor is a room: walls round real openings, the door to the quay stands open" : "a solid block with a glass door painted on it");
   const fg = read("src/city/fitout_gang.js");
   row("hideout fit-out: leak streaks", "city/fitout_gang.js (static audit)", {}, { cls: "-" }, /0\.017, 0\.009, stain/.test(fg) ? 0 : 1,
     /0\.017, 0\.009, stain/.test(fg) ? "streak 9 mm proud of the liner" : "streak 1.5 mm in front of the plaster liner");
   const bk = read("src/city/bunkers.js");
   row("bunker: blast door portal", "city/bunkers.js (static audit)", {}, { cls: "real", light: /FY \+ 3\.16/.test(bk) }, 0,
     /FY \+ 3\.16/.test(bk) ? "floodlight under the brow" : "door floodlight buried inside the lintel brow");
-  const im = read("src/city/island_military.js");
-  row("island: checkpoint guard shack", "city/island_military.js (static audit)", /guard shack — a real one-room building/.test(im) ? { real: 3 } : { flat: 1 },
-    { cls: /guard shack — a real one-room building/.test(im) ? "real" : "missing" }, 0,
-    /guard shack — a real one-room building/.test(im) ? "the city shell (makeBuilding): a real door and windows" : "solid box, a pane pushed half into it, no door");
   const ak = read("src/city/airport_kit.js");
-  row("airport: fire station crew block", "city/airport_kit.js (static audit)", { flat: 1 }, { cls: "flat" }, 0,
-    /crew block: two storeys, punched windows/.test(ak) ? "glass boxes straddling a solid block's face, a painted door box" : "");
+  const akReal = /The front is a wall with\s+holes in it now/.test(ak);
+  row("airport: fire station crew block", "city/airport_kit.js (static audit)", akReal ? { real: 9 } : { flat: 1 }, { cls: akReal ? "real" : "flat", step: akReal, light: akReal }, 0,
+    akReal ? "panes 16 cm back in real openings over a dark room, a shut steel door in its reveal" : "glass boxes on a solid block's face, a painted door box");
   const da = read("src/world/disaster_arena.js");
+  const daApart = /NO TWO SURFACES IN ONE PLANE/.test(da);   // (the bias left in the file is one deliberate tie: a roof over its top room's slab)
   row("disaster island: town + towers", "world/disaster_arena.js (static audit)", { real: 1 }, { cls: /THE DOORS THEMSELVES/.test(da) ? "real" : "missing" },
-    /polygonOffsetUnits/.test(da) ? 1 : 0,
-    (/FOP\.scan/.test(da) ? "openings by the shared scan + cut; " : "own scan; ") + (/polygonOffsetUnits/.test(da) ? "coplanar ties hidden by polygonOffset ranks" : "coplanar ties moved apart (resolveCoplanar)"));
+    daApart ? 0 : 1, (/FOP\.scan/.test(da) ? "openings by the shared scan + cut; " : "own scan; ") + (daApart ? "coplanar ties moved apart (resolveCoplanar)" : "coplanar ties hidden by polygonOffset ranks"));
   return rows;
 }
 

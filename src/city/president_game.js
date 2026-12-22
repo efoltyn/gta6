@@ -296,7 +296,7 @@
   function streetTemper(me) {
     const PP = CBZ.presidentPublic;
     if (!PP || !PP.protest || me.unrest < 45 || S.day - protestDay < 20) return;
-    if (PP.protest(Math.round(6 + me.unrest / 6))) protestDay = S.day;
+    if (PP.protest(Math.round(6 + me.unrest / 6), "the state of the country")) protestDay = S.day;
   }
   function news(text, o) { const P = PO(); if (P && P.news) { try { P.news(text, o || {}); } catch (e) {} } }
   // the people in the Mansion are the cabinet: the names on the book's cabinet

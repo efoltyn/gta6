@@ -926,6 +926,10 @@
     // (on the islands the beat starts there too: every officer of an island
     // town walks out of its station's door)
     let station = (!ambient || onIsles()) && CBZ.cityPoliceStation ? CBZ.cityPoliceStation() : null;
+    // IN FRONTIER THE TOWN'S OWN SHERIFF ANSWERS (src/frontier/law.js): out of the office nearest to
+    // you, as many as it has. Everybody used to walk there from the one precinct, two kilometres off.
+    const local = !ambient && CBZ.frontier && CBZ.frontier.lawStation ? CBZ.frontier.lawStation(P.pos, g.wanted | 0) : null;
+    if (local) { if (local.full) return null; station = local; swat = false; }
     if (station && station.inside) {
       // a station with a hall: he comes from inside and walks out of the door
       x = station.inside.x + (rng() - 0.5) * 1.0;
@@ -939,6 +943,7 @@
       do { const p = A.randomRoadPoint(); x = p.x; z = p.z; tries++; } while (tries < 8 && !ambient && Math.hypot(x - P.pos.x, z - P.pos.z) < 90);
     }
     const c = makeCop(x, z, swat, ambient);
+    if (local) CBZ.frontier.deputize(c, local);
     if (station && station.inside && station.inside.y != null) c.pos.y = station.inside.y;   // on the station's floor
     // OUT OF THE DOOR FIRST. He starts in the hall; walked straight at a beat
     // point down the street he met the front wall and stood there, and every
@@ -2557,6 +2562,8 @@
   // FLOOR: every district can still be picked even if its cops weight is low, so
   // the outskirts aren't left wholly unpatrolled. Falls back to randomRoadPoint.
   function patrolSeedPoint(A) {
+    const beat = CBZ.frontier && CBZ.frontier.lawBeat ? CBZ.frontier.lawBeat(patrolNear) : null;    // (the town you are in has none on its rounds)
+    if (beat) return beat;
     let best = null, bestCover = 1e9;
     for (let t = 0; t < 6; t++) {
       const p = (A.copBeatPoint ? A.copBeatPoint() : (A.randomRoadPoint ? A.randomRoadPoint() : null));
@@ -2612,7 +2619,8 @@
                                                                : (rng() < 0.5 ? 1 : -1);
     const laneIdx = (rng() * lanesPerDirP(r)) | 0;
     const lane = laneCenterP(r, dir, laneIdx);
-    const along = (rng() - 0.5) * Math.min(r.len * 0.8, 120);
+    // (a highway out there is three kilometres long, and its middle is not where he was asked for)
+    const along = p.beat ? (r.vertical ? p.z - r.z : p.x - r.x) : (rng() - 0.5) * Math.min(r.len * 0.8, 120);
     const x = r.vertical ? r.x + lane : r.x + along;
     const z = r.vertical ? r.z + along : r.z + lane;
     const heading = r.vertical ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
@@ -2647,7 +2655,8 @@
       // debris until vehicles.js reaps it).
       if (!patrolUsable(c)) { c._patrolCar = false; _patrolCars.splice(i, 1); }
     }
-    const cap = patrolCap();
+    // (Frontier's towns are two kilometres apart: the car that goes round this one is not one of the city's)
+    const cap = patrolCap() + (CBZ.frontier && CBZ.frontier.lawBeat && patrolCap() && CBZ.frontier.lawBeat(patrolNear) ? 1 : 0);
     // a unit's crew are officers (they get out as the force's own when it is
     // called): a department with nobody left in reserve puts no new car out
     if (_patrolCars.length < cap && forcePool > 0) spawnPatrolCar(A);   // one per maintain beat (1.1s) — eases them in
@@ -3111,7 +3120,7 @@
   CBZ.cityPoliceUnitSaw = function (car) { if (econ()) unitRespond(car, true); };
 
   // THE PLAYER HIT A POLICE CAR. kind: "ram" (amount = the crash severity,
-  // closing speed scaled by mass, vehicles.js carCrash) | "shot" | "blast".
+  // the closing speed between two like cars that would have bent it this much, vehicles.js crashCars) | "shot" | "blast".
   // Returns true when the car was a police car (vehicles.js then charges no
   // civilian crime for the same contact).
   CBZ.cityPoliceUnitHit = function (car, kind, amount) {
@@ -3402,7 +3411,8 @@
         if (pursuers.indexOf(car) >= 0) continue;
         // updatePursuers let it go: it hit something (a PIT is a crash too),
         // you left your car, or the stars went
-        if (car.wreckT > 0) {                           // shaken by the hit: it rides it out (ai=false: nobody else steps it)
+        if (car._crash && car._crash.on) continue;      // still sliding from the hit: vehicles.js slideCar has it
+        if (car.wreckT > 0) {                           // shaken by it: a moment before they are after you again
           car.wreckT = Math.max(0, car.wreckT - dt);
           coast(car, dt, 9);
           continue;
@@ -3796,19 +3806,7 @@
     }
     if (RB.state === 2) { rbLeaveTick(dt); return; }
     RB.age += dt;
-    // shoved cruisers still need to MOVE (ai=false cars skip the traffic loop):
-    // integrate the crash impulse the car-car pass gave them so they skid aside.
-    for (const c of RB.cars) {
-      if (!c || c.dead || c.player || !(c.wreckT > 0)) continue;
-      c.wreckT -= dt;
-      c.v = (c.v || 0) * Math.pow(0.04, dt);
-      c.spin = (c.spin || 0) * Math.pow(0.25, dt);
-      c.heading += c.spin * dt;
-      c.pos.x += Math.sin(c.heading) * c.v * dt;
-      c.pos.z += Math.cos(c.heading) * c.v * dt;
-      c.group.position.set(c.pos.x, 0, c.pos.z);
-      c.group.rotation.y = c.heading;
-    }
+    // (a cruiser you ram slides on its own tyres like every other car: vehicles.js slideCar)
     // teardown: heat broke, suspect bailed on foot / got far / blew past the
     // wall, or the wall went stale — pack up and roll out
     const pdx = P.pos.x - RB.x, pdz = P.pos.z - RB.z, pd = Math.hypot(pdx, pdz);

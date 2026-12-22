@@ -42,7 +42,9 @@
         opts: { lit:bool (this window glows at night, else stays dim),
                 warm:0..1 (hue, 0=cool/white room .. 1=warm lamp),
                 inset:meters behind the plane (default 0.18),
-                pool:bool (default true; false = own material, rare) }
+                pool:bool (default true; false = own material, rare),
+                keep:bool (there is no real room behind it: a bay's or a
+                dormer's painted pane; the fit-out leaves it standing) }
         Returns a small handle (or null if capped) — currently informational.
      CBZ.cityInteriorGlowReset()  — drop all layers (new run / island rebuild).
      CBZ.cityInteriorBreak(win, parent) — a window's glass broke: its panel
@@ -254,7 +256,8 @@
        cityInteriorGlowDrop(list)          out, and their places are free again
      The stream's own bus carries them (core/citystream.js streamBusHook): what a
      job made leaves with the job. */
-  var made = [], SEQ = 0, FREE = {}, GEN = 0;       // (GEN: a list from before a reset names places that are somebody else's now)
+  var made = [], SEQ = 0, FREE = {}, GEN = 0, KEEP = {};       // KEEP: panels that ARE the window (a bay's, a dormer's: opts.keep), no fit-out hides them
+        // (GEN: a list from before a reset names places that are somebody else's now)
   function panelUnfile(key, idx, x, z) {
     var ck = Math.floor(x / PCELL) * 100003 + Math.floor(z / PCELL), list = pgrid.get(ck), pk = LAYER_KEYS.indexOf(key) * PPACK + idx, j = list ? list.indexOf(pk) : -1;
     if (j >= 0) { list.splice(j, 1); return; }
@@ -288,7 +291,7 @@
       var key = list[i][0], idx = list[i][1], im = layers[key], id = key + ":" + idx, a = HIDDEN[id] || BROKEN[id], o = 0;
       if (!a) { a = im.instanceMatrix.array; o = idx * 16; }
       panelUnfile(key, idx, a[o + 12], a[o + 14]);
-      delete HIDDEN[id]; delete BROKEN[id];
+      delete HIDDEN[id]; delete BROKEN[id]; delete KEEP[id];
       __clearM.makeScale(0, 0, 0); im.setMatrixAt(idx, __clearM); im.instanceMatrix.needsUpdate = true;
       (FREE[key] || (FREE[key] = [])).push(idx); total--;
     }
@@ -334,6 +337,7 @@
 
     if (again < 0) counts[key] = idx + 1;
     if (idx + 1 > im.count) im.count = idx + 1;
+    if (opts.keep) KEEP[key + ":" + idx] = true; else delete KEEP[key + ":" + idx];
     made.push([key, idx, ++SEQ, GEN, false]);           // layer, place, number, world, gone
     im.instanceMatrix.needsUpdate = true;
     im.boundingSphere = null;          // grown: three re-measures it for culling
@@ -481,7 +485,7 @@
       var id = k + ":" + i, sv = HIDDEN[id];
       if (BROKEN[id]) return;
       if (hide) {
-        if (sv) return;
+        if (sv || KEEP[id]) return;
         im.getMatrixAt(i, __clearM);
         var e = __clearM.elements;
         if (e[0] === 0 && e[5] === 0) return;                 // blasted / cleared
@@ -529,14 +533,14 @@
     for (var i = 0; i < lampDirty.length; i++) lampDirty[i].instanceMatrix.needsUpdate = true;
     lampDirty.length = 0;
   }
-  CBZ.cityInteriorGlowLamp = function (minX, maxX, y0, y1, minZ, maxZ, share) {
+  CBZ.cityInteriorGlowLamp = function (minX, maxX, y0, y1, minZ, maxZ, share, inside) {      // inside(x, z, keep): which of them (keep: a bay's or a dormer's own pane)
     if (!built) return 0;
     var found = [], n = 0, pick = -1, low = 2;
     eachPanelIn(minX, maxX, minZ, maxZ, function (k, im, i) {
       var id = k + ":" + i; if (BROKEN[id]) return;
       var sv = HIDDEN[id], a = sv || im.instanceMatrix.array, o = sv ? 0 : i * 16;
       if (a[o] === 0 && a[o + 5] === 0) return;
-      if (a[o + 12] < minX || a[o + 12] > maxX || a[o + 14] < minZ || a[o + 14] > maxZ || a[o + 13] < y0 || a[o + 13] > y1) return;
+      if (a[o + 12] < minX || a[o + 12] > maxX || a[o + 14] < minZ || a[o + 14] > maxZ || a[o + 13] < y0 || a[o + 13] > y1 || inside && !inside(a[o + 12], a[o + 14], !!KEEP[id])) return;
       var s = Math.sin(a[o + 12] * 12.9898 + a[o + 13] * 78.233 + a[o + 14] * 37.719) * 43758.5453, h = s - Math.floor(s);
       if (h < low) { low = h; pick = found.length; }
       found.push([im, a, o, h, !!sv]);
@@ -818,7 +822,7 @@
       counts[k] = 0;
       if (im.parent) im.parent.remove(im);   // re-added on next register
     });
-    total = 0; FREE = {}; made = []; GEN++;
+    total = 0; FREE = {}; KEEP = {}; made = []; GEN++;
     pgrid.clear();
     HIDDEN = {};
     CBZ.cityInteriorMend();

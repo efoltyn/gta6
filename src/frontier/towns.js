@@ -23,6 +23,8 @@
   if (!F) return;
   const RET = { retail: true };
   const shop = (name, shopKind, color, storeys, more) => Object.assign({ name, shopKind, color, storeys: storeys || 1, opts: RET, lotKind: "shop" }, more);
+  // the sheriff (law.js): his office is the trade that has cells in it (city/shopplans.js, by the word on the board)
+  const law = (name, color) => shop(name, "security", color, 1, { law: true });
   const home = (name, color, more) => Object.assign({ name, storeys: 1, color, lotKind: "home" }, more);
   // a car dealer with his stock outside: k is what he asks against the catalogue (carlots.js)
   const lot = (name, color, storeys, k, cars) => shop(name, "carlot", color, storeys, { opts: { showroom: true }, sale: { k, cars } });
@@ -48,7 +50,7 @@
           left: [[shop("PASS FUEL", "gas", 0x5a544a), 26, 20], [shop("IRON PASS HARDWARE", "hardware", 0x6b5a44), 16, 15], [shop("THE LAST SHIFT", "bar", 0x6a4a32, 2), 15, 15],
             [shop("ASSAY & LOAN", "pawn", 0x5f6b70), 15, 15], 4, [home("Foreman's House", 0x8a7a62, { rent: 120 }), 20, 24], [shop("BLASTING SUPPLY", "guns", 0x504a40), 15, 15], [home("Miner's House", 0x7d6f5a), 17, 20], [home("Miner's House", 0x74685a), 17, 20]],
           right: [6, [shop("COMPANY DINER", "food", 0x8a5a3a), 16, 15], [shop("MINERS' BANK", "bank", 0x736d63, 2), 22, 18], [shop("PASS OUTFITTERS", "clothing", 0x6f6a62), 15, 15],
-            [shop("UNION HALL TAP", "bar", 0x6a3a2c, 2), 19, 17], 6, [home("Bunkhouse", 0x6b5a44, { storeys: 2, rent: 55 }), 20, 18], [home("Miner's House", 0x7d6f5a), 17, 20], [home("Miner's House", 0x6d6252), 17, 20]] },
+            [shop("UNION HALL TAP", "bar", 0x6a3a2c, 2), 19, 17], [law("IRON PASS SHERIFF", 0x6b665a), 18, 16], 2, [home("Bunkhouse", 0x6b5a44, { storeys: 2, rent: 55 }), 20, 18], [home("Miner's House", 0x7d6f5a), 17, 20], [home("Miner's House", 0x6d6252), 17, 20]] },
         { name: "Miners Row", half: 3.2, lamps: 44, pts: [[-14, 92], [-46, 100], [-82, 94], [-112, 104]],
           left: [8, [home("SHACK", 0x6b5a44, { rent: 40 }), 13, 14], [home("SHACK", 0x74624a, { rent: 40 }), 13, 14], [home("SHACK", 0x5f523f, { rent: 40 }), 13, 14], [home("SHACK", 0x6b5a44, { rent: 40 }), 13, 14]],
           right: [14, [home("SHACK", 0x74624a, { rent: 40 }), 13, 14], [home("SHACK", 0x6b5a44, { rent: 40 }), 13, 14], [home("SHACK", 0x5f523f, { rent: 40 }), 13, 14]] },
@@ -70,6 +72,7 @@
       palette: { ground: 0x8d8f86, verge: 0x6f7560, road: 0x6d6c69, wood: 0x6b5a48, accent: 0x33505f, sidewalk: 0x8b8a84, edge: 0x7d7b74 }, biome: "port", level: 40, poles: -1, earth: { hex: 0x7f7c72, reach: 60, k: 0.5 }, surface: { street: "setts", yard: "slabs" },
       woods: { kind: "fir", step: 13, reach: 420, from: 30, inside: 60, top: 60, grade: 0.7, bare: 0.6, h: [6, 12] },
       bay: [[250, 330, 190, 250], [330, 760, 150, 400], [380, 1120, 260, 260]],
+      kerbs: true, hauled: [["trawler", 76, 200, 2.69, 1], ["dory", 98, 147, 0.55, 2], ["trawler", 427, 208, -2.69, 0]],      // (granite both sides of the setts; boats out of the water on blocks)
       streets: [
         { name: "Harbour Street", half: 4.4, main: true, pts: [[12, 262], [36, 246], [44, 222], [70, 169], [124, 101], [193, 60], [250, 50], [307, 59], [376, 101], [430, 169], [457, 234], [470, 300]],
           left: [[home("Fisherman's Cottage", 0xb5654a), 15, 17], [home("Fisherman's Cottage", 0x8fa9b5), 15, 17], 4, [shop("NET LOFT", "hardware", 0x6b5a48), 16, 16], [shop("THE DROWNED BELL", "bar", 0x2f4a52, 2), 16, 16], [shop("SALT & PLEDGE", "pawn", 0x5f6b70), 16, 16], [shop("HARBOUR BANK", "bank", 0x8b8478, 2), 21, 17], [shop("CAPE CHANDLERY", "hardware", 0x35505c), 17, 16], 12, [shop("THE GALLEY", "food", 0xa9573c), 17, 16], [shop("OILSKINS", "clothing", 0xb99a3a), 16, 16],
@@ -77,7 +80,7 @@
           right: [150, [shop("FISH MARKET", "food", 0x4d7480), 21, 13], 40, [shop("BOAT SHED", "chop", 0x7a5a44, 1, { opts: { showroom: true } }), 20, 14], 30, [DEAD, 24, 14]] },
         { name: "Cape Lane", half: 3, lamps: 52, surf: "lane", pts: [[40, 238], [38, 290], [52, 360], [42, 430], [64, 505], [96, 572]],
           left: [24, [home("Fisherman's Cottage", 0x9b5a52), 14, 15], 10, [home("Fisherman's Cottage", 0xd9cfae), 14, 15], 18, [home("Fisherman's Cottage", 0x6f8f9f), 14, 15], 20, [home("Fisherman's Cottage", 0xb98a4e), 14, 15]], right: [150, [home("Fisherman's Cottage", 0xc7d1cb), 14, 15], 16, [home("Fisherman's Cottage", 0x8c6a5a), 14, 15]] },
-        { name: "Ferry Lane", half: 3.4, pts: [[206, 12], [204, 34], [198, 58]] },
+        { name: "Ferry Lane", half: 3.4, pts: [[206, 12], [204, 34], [198, 58]], right: [[law("CAPE HARBOR SHERIFF", 0x8b8478), 17, 16]] },
       ],
       light: { x: 112, z: 612 }, mayor: { x: 200, z: 66 },
       view: { street: [96, 128, 62, 200], night: [110, 112, 84, 300] },
@@ -85,6 +88,8 @@
       boats: [["trawler", 220, 118, 0, 0], ["trawler", 285.5, 128, 3.14, 1], ["trawler", 298.5, 112, 0, 2], ["dory", 209, 104, 0.1, 0], ["dory", 209.4, 122, -0.1, 1], ["dory", 92, 304, 1.57, 2], ["trawler", 402, 306, 1.57, 1], ["dory", 414, 317, 1.5, 0], ["trawler", 240, 230, 0.7, 2]],
       moor: [[298.5, 138, 0, "Speedboat"], [86, 295.5, 1.57, "Speedboat"]],
       life: [["nets", "Harbour Street", 0.20, -1, 0, "nets"], ["pots", "Harbour Street", 0.235, -1, 0.3, "pots"], ["fishboxes", "Harbour Street", 0.17, -1, 0.2], ["gulls", "Harbour Street", 0.22, -1, 0], ["gulls", "Harbour Street", 0.52, -1, 0], ["fire", "Harbour Street", 0.15, -1, 0, "quayfire"], ["nets", "Harbour Street", 0.42, -1, 0], ["fishboxes", "Harbour Street", 0.50, -1, 0], ["fishboxes", "by:fish market", 0.1, 0, 0], ["upturned", "Harbour Street", 0.36, -1, 0.5], ["anchor", "Harbour Street", 0.47, 1, 0], ["bench", "Harbour Street", 0.56, -1, 3.14, "bench"], ["board", "Harbour Street", 0.45, -1, 0, "board"], ["pots", "Harbour Street", 0.66, -1, 0], ["fishboxes", "Harbour Street", 0.55, -1, 0.4], ["nets", "Harbour Street", 0.53, -1, 0.3], ["upturned", "Harbour Street", 0.58, -1, 1.3], ["pots", "Harbour Street", 0.40, -1, 0.2], ["fishboxes", "Harbour Street", 0.63, -1, 0.1], ["drums", "Harbour Street", 0.51, -1, 0], ["bench", "Harbour Street", 0.38, -1, 3.14], ["crane", "Harbour Street", 0.60, -1, 3.14],
+        // (out by the water: the quay is twenty metres deep, and what the boats need lies near the boats)
+        ["nets", "Harbour Street", 0.10, -1, 0.5, "", 9], ["pots", "Harbour Street", 0.13, -1, 0.1, "", 14], ["bench", "Harbour Street", 0.24, -1, 3.14, "", 13], ["fishboxes", "Harbour Street", 0.29, -1, 0.3, "", 12], ["pots", "Harbour Street", 0.33, -1, 0.7, "", 14], ["nets", "Harbour Street", 0.47, -1, 0.2, "", 14], ["pots", "Harbour Street", 0.49, -1, 0, "", 18], ["bench", "Harbour Street", 0.53, -1, 3.14, "", 17], ["gulls", "Harbour Street", 0.45, -1, 0, "", 15], ["fishboxes", "Harbour Street", 0.70, -1, 0.2, "", 12], ["nets", "Harbour Street", 0.76, -1, 0.9, "", 12],
         ["fire", "Harbour Street", 0.72, -1, 0, "fire"], ["upturned", "Cape Lane", 0.4, -1, 0.8], ["pots", "Cape Lane", 0.7, -1, 0.2], ["nets", "Cape Lane", 0.25, 1, 0], ["mast", "by:fish market", 0.3, 0, 0], ["drums", "by:boat shed", 0.2, 0, 0], ["mast", "by:bay fuel", 0.2, 0, 0], ["logs", "by:boat shed", 0.6, 0, 1]],
       people: [["nets", -1.2, 1.3, "fisherman"], ["nets", 1.3, 1.2, "fisherman"], ["pots", 0.6, 1.9, "fisherman"], ["door:drowned bell", 2.1, 2.1, "deckhand", { face: 0.6 }], ["door:drowned bell", 2.9, 2.9, "deckhand", { face: -2.3 }], ["door:fish market", -2.2, 2.2, "fishmonger", { face: 0.2 }], ["bench", 0, 0, "old captain", { sit: 0, as: "resident" }], ["board", 0.4, 1.3, "deckhand"], ["fire", 1.1, 0.7, "fisherman"], ["fire", -1.0, 0.9, "deckhand"], ["quayfire", 1.1, 0.8, "fisherman"], ["quayfire", -1.0, 0.9, "deckhand"], ["quayfire", 0.2, -1.3, "fisherman"], ["door:salt", 2.0, 2.0, "deckhand", { face: 0.8 }], ["light", 6, 5, "lighthouse keeper", { face: 2.4 }], ["door:galley", -1.9, 2.1, "deckhand", { face: -0.6 }]],
     },
@@ -95,7 +100,7 @@
       road: { half: 11, line: [[12, 0], [210, 0]] },
       streets: [
         { name: "Highway", highway: true, half: 11, pts: [[14, 0], [190, 0]], left: [[shop("ROW GARAGE", "gas", 0x8a5a42), 28, 21]], right: [6, [shop("THE GRANGE STORE", "hardware", 0x9c4a38), 18, 17], 5, [shop("ROW DINER", "food", 0xb9a06a), 17, 16]] },
-        { name: "Grange Lane", half: 3.1, main: true, lamps: 0, pts: [[-12, 0], [-48, 5], [-96, -7], [-150, 4], [-206, 0]], left: [62, [home("Orchard House", 0xe6dfcc, { storeys: 2, rent: 110 }), 22, 24]], right: [30, [shop("GRANGE HALL", "bar", 0xd9d2c0), 20, 18], 60, [home("Picker's House", 0xc9b48a, { rent: 60 }), 16, 18]] },
+        { name: "Grange Lane", half: 3.1, main: true, lamps: 0, pts: [[-12, 0], [-48, 5], [-96, -7], [-150, 4], [-206, 0]], left: [62, [home("Orchard House", 0xe6dfcc, { storeys: 2, rent: 110 }), 22, 24]], right: [30, [shop("GRANGE HALL", "bar", 0xd9d2c0), 20, 18], 6, [law("SHERIFF, ORCHARD ROW", 0xb9b09a), 17, 15], 34, [home("Picker's House", 0xc9b48a, { rent: 60 }), 16, 18]] },
       ],
       barn: { x: -128, z: -30, ry: 0 }, mill: { x: -172, z: 26 }, stand: { x: -26, z: 24, ry: 0 }, mayor: { x: 30, z: 22 },
       park: [[-60, 14, 1.2, "Bison Hauler"], [66, 22, 0.2, "Bison Hauler"], [-104, -20, 2.9, "Bison Vista"]],
@@ -116,7 +121,7 @@
           left: [[shop("CITY PAWN & LOAN", "pawn", 0x5f6b70, 2), 16, 16], [shop("ANVIL ARMS", "guns", 0x4a4c50), 17, 16], 40, [home("Meridian House", 0x8a5c4a, { storeys: 5, rent: 120 }), 22, 20], [shop("GRAND EXCHANGE", "bank", 0xa79f8c, 11, { opts: { retail: true, stairs: true, dress: { style: "gothic" } } }), 28, 26], [home("Harrow Buildings", 0x6d6258, { storeys: 5, rent: 95 }), 22, 20]],
           right: [44, [shop("AUTOMAT", "food", 0xa43f35, 2), 18, 17], 40, [shop("SAINT BRIGID'S", "hospital", 0xc4c0b2, 4, { opts: { retail: false, stairs: true } }), 32, 26], [shop("SECOND ACT", "clothing", 0x7a6a70, 2), 16, 16], [home("Tenement", 0x7a4a3c, { storeys: 5, rent: 70 }), 22, 20]] },
         { name: "Gate Street", fill: [DOWNTOWN], half: 4.4, pts: [[12, -212], [88, -206], [150, -212], [250, -202]],
-          left: [[home("Tenement", 0x6f4436, { storeys: 5, rent: 75 }), 22, 20], [shop("THE PORTCULLIS", "bar", 0x44352c, 2), 16, 16], 34, [home("Tenement", 0x84604c, { storeys: 4, rent: 80 }), 20, 20]], right: [[home("Tenement", 0x7d5343, { storeys: 5, rent: 75 }), 22, 20], 60, [home("Gate Flats", 0x6b6a66, { storeys: 6, rent: 100 }), 22, 20]] },
+          left: [[home("Tenement", 0x6f4436, { storeys: 5, rent: 75 }), 22, 20], [shop("THE PORTCULLIS", "bar", 0x44352c, 2), 16, 16], [law("CITY MARSHAL", 0x7a746a), 20, 18], 12, [home("Tenement", 0x84604c, { storeys: 4, rent: 80 }), 20, 20]], right: [[home("Tenement", 0x7d5343, { storeys: 5, rent: 75 }), 22, 20], 60, [home("Gate Flats", 0x6b6a66, { storeys: 6, rent: 100 }), 22, 20]] },
         { name: "Dock Road", wealth: 0.2, fill: [DOCKSIDE], half: 5.4, pts: [[152, 12], [158, 74], [148, 142], [172, 236]],
           left: [[shop("GATE MOTORS", "carlot", 0x54606a, 1, { opts: { showroom: true } }), 26, 24], [shop("DOCK ROAD AUTO", "chop", 0x4c4a46, 1, { opts: { showroom: true } }), 24, 22], [DEAD, 24, 22, "warehouse"], [shop("STEVEDORES'", "bar", 0x3f3a34), 16, 16]], right: [70, [shop("DOCKERS' SUPPLY", "hardware", 0x6b5a48, 2), 20, 18], [DEAD, 26, 22, "warehouse"]] },
         { name: "Foundry Row", wealth: 0.2, fill: [DOCKSIDE], half: 4.6, pts: [[12, 128], [78, 134], [148, 142], [246, 136]],
@@ -154,7 +159,7 @@
       streets: [
         { name: "Highway", highway: true, half: 11, pts: [[108, 0], [226, 0]], left: [4, [shop("DUTY FREE", "food", 0x2f6f74, 2), 22, 20], 3, [shop("LAST FUEL", "gas", 0xb79a6c), 28, 22]], right: [[shop("CASA DE CAMBIO", "bank", 0xd9c79a, 2), 22, 19], 2, [shop("LA LINEA", "bar", 0xa8473a), 17, 16], 2, [shop("LINE ARMS", "guns", 0x6a6250), 17, 16], 3, [shop("ORO Y PLATA", "pawn", 0xc99a4a), 16, 16]] },
         { name: "Calle Real", half: 4.4, main: true, pts: [[12, 74], [62, 66], [116, 84], [168, 78], [226, 92]],
-          left: [[home("Adobe House", 0xe4d2b0, { opts: { dress: { style: "adobe" } } }), 16, 16], [shop("FARMACIA", "pharmacy", 0xe0dccb), 15, 15], [home("Adobe House", 0xd39a78, { opts: { dress: { style: "adobe" } } }), 16, 16], 20, [shop("BOTAS FINAS", "clothing", 0xb5713e), 16, 15], [home("Adobe House", 0x9fb9a6, { opts: { dress: { style: "adobe" } } }), 16, 16]],
+          left: [[home("Adobe House", 0xe4d2b0, { opts: { dress: { style: "adobe" } } }), 16, 16], [shop("FARMACIA", "pharmacy", 0xe0dccb), 15, 15], [home("Adobe House", 0xd39a78, { opts: { dress: { style: "adobe" } } }), 16, 16], [law("BORDER SHERIFF", 0xc9ab84), 18, 16], [shop("BOTAS FINAS", "clothing", 0xb5713e), 16, 15], [home("Adobe House", 0x9fb9a6, { opts: { dress: { style: "adobe" } } }), 16, 16]],
           right: [44, [shop("TRES HERMANOS", "food", 0xc4553a), 18, 16], [shop("LLANTERA DEL SUR", "chop", 0x8a6a4a, 1, { opts: { showroom: true } }), 22, 20], [home("Adobe House", 0xe8dcc2, { opts: { dress: { style: "adobe" } } }), 16, 16], [home("Adobe House", 0xc98f6a, { opts: { dress: { style: "adobe" } } }), 16, 16]] },
         { name: "Mercado", half: 3.2, pts: [[116, 86], [110, 126], [138, 162], [192, 168], [224, 146]],
           left: [16, [home("Adobe House", 0xd9b48c, { opts: { dress: { style: "adobe" } } }), 15, 15], 6, [home("SHACK", 0x9c7b4e, { rent: 25 }), 13, 13], [home("SHACK", 0x8a6a48, { rent: 25 }), 13, 13]], right: [12, [home("Adobe House", 0xb7c4b2, { opts: { dress: { style: "adobe" } } }), 15, 15], [home("SHACK", 0x8d6f48, { rent: 25 }), 13, 13], 8, [home("Trailer", 0xd8d2c0, { rent: 35 }), 20, 9]] },
@@ -183,15 +188,15 @@
           left: [100, 14, [shop("THE DIPSTICK", "bar", 0x5a4a3a), 19, 16], 92, [lot("GRAND MARQUE", 0xd8d4c8, 2, 1, ["Falcone Rondine", "Adler 901 Turbo", "Falcone Furia", "Vitesse Millenne", "Adler Kanzler", "Falcone Tempesta"]), 30, 22]],
           right: [4, [shop("PARTS BARN", "hardware", 0x7a3a2c, 1), 26, 20], 12, [lot("WESTHAVEN MOTORS", 0x9aa7ad, 2, 1, ["Bison Vista", "Bison Stampede", "Voltra Ion", "Voltra Halo", "Bison Apex", "Voltra Surge", "Bison Frontier", "Voltra Nova", "Bison Eldorado", "Kotori Kaze"]), 34, 22], 16, [shop("CHROME & CUSTOM", "chop", 0x7a2f6a, 1, { opts: { showroom: true } }), 26, 22], 12, [shop("PAWN & TITLE LOANS", "pawn", 0xb79a3a), 17, 16]] },
         { name: "Auction Road", half: 4.4, main: true, pts: [[-150, 13], [-154, 70], [-140, 126], [-104, 166], [-62, 184]],
-          left: [66, [shop("TWO BROTHERS BODY SHOP", "chop", 0x5f6b70, 1, { opts: { showroom: true } }), 22, 20], 6, [home("House", 0xa9a28c), 17, 20]], right: [66, [DEAD, 24, 20, "warehouse"], [home("House", 0x8fa08c), 17, 20], [DEAD, 22, 19, "warehouse"], [shop("THE GAVEL", "bar", 0x6a4a32), 16, 16]] },
+          left: [34, [law("WESTHAVEN SHERIFF", 0x9a9384), 18, 16], 12, [shop("TWO BROTHERS BODY SHOP", "chop", 0x5f6b70, 1, { opts: { showroom: true } }), 22, 20], 6, [home("House", 0xa9a28c), 17, 20]], right: [66, [DEAD, 24, 20, "warehouse"], [home("House", 0x8fa08c), 17, 20], [DEAD, 22, 19, "warehouse"], [shop("THE GAVEL", "bar", 0x6a4a32), 16, 16]] },
         { name: "Breakers Lane", half: 3.6, surf: "gravel", pts: [[13, 128], [62, 136], [118, 122], [172, 132], [214, 126]],
           left: [22, [home("Trailer", 0xb9b4a4, { rent: 35 }), 20, 9], [shop("COUNTY SALVAGE", "chop", 0x6e4a34, 1, { opts: { showroom: true } }), 22, 20], [home("Trailer", 0xc9c0a8, { rent: 35 }), 20, 9]], right: [20, [DEAD, 24, 20, "warehouse"], 34, [home("Trailer", 0xa8b0ac, { rent: 35 }), 20, 9], 12, [home("SHACK", 0x7a6a54, { rent: 25 }), 13, 13]] },
         { name: "Orchard Street", half: 4.0, pts: [[-13, -92], [-60, -100], [-112, -92], [-160, -108], [-204, -104]],
           left: [14, [home("House", 0xd8cdb4), 18, 20], [home("House", 0x9fb0b8), 18, 20], [home("House", 0xc7a58a), 18, 20], [home("House", 0xb9c0a8), 18, 20], [shop("ORCHARD STREET GROCERY", "food", 0x8a5a3a), 15, 15]],
           right: [16, [home("House", 0xc9c2b0, { storeys: 2, rent: 120 }), 18, 20], [home("House", 0xa88f7a), 18, 20], [home("House", 0xd2c8a0), 18, 20], [home("House", 0x93a59a), 18, 20]] },
       ],
-      auction: { x: -58, z: 214 }, mayor: { x: -140, z: 60 }, church: { x: 60, z: -128, nx: 0, nz: 1, style: "chapel" },
-      view: { street: [-252, -13, -172, -30], end: [-58, 194, -50, 222], row: [96, 131, 180, 128], road: [250, 5, 150, 22], night: [-206, -8, -120, -34], scene: [-58, 196, -56, 220] },
+      auction: { x: -58, z: 206 }, mayor: { x: -140, z: 60 }, church: { x: 60, z: -128, nx: 0, nz: 1, style: "chapel" },
+      view: { street: [-252, -13, -172, -30], end: [-54, 186, -60, 204], row: [96, 131, 180, 128], road: [250, 5, 150, 22], night: [-206, -8, -120, -34], scene: [-58, 194, -58.6, 212] },
       park: [[-110, 128, 0.9, "Bison Hauler"], [-88, 142, 1.1, "Bison Rampart"], [-120, 178, 2.4, "Bison Hauler"], [30, 122, 1.6, "Bison Hauler"], [-60, -90, 1.5, "Bison Vista"]],
       life: [["wreck", "Breakers Lane", 0.18, 1, 0.4], ["crushed", "Breakers Lane", 0.30, -1, 0, "stacks", 2.6], ["crushed", "Breakers Lane", 0.42, -1, 0.1, "", 2.6], ["wreck", "Breakers Lane", 0.36, 1, 1.3], ["tyres", "Breakers Lane", 0.5, 1, 0], ["crushed", "Breakers Lane", 0.62, -1, 0, "", 2.6], ["crushed", "Breakers Lane", 0.7, -1, 0.05, "", 2.6], ["wreck", "Breakers Lane", 0.78, 1, 2.2], ["crane", "Breakers Lane", 0.55, -1, 0.8, "magnet"], ["junk", "Breakers Lane", 0.86, 1, 0.4], ["fire", "Breakers Lane", 0.66, 1, 0, "breakfire"], ["crushed", "Breakers Lane", 0.94, -1, 0, "", 2.6], ["kennel", "Breakers Lane", 0.24, -1, 0], ["drums", "Breakers Lane", 0.9, 1, 0],
         ["tyres", "by:two brothers", 0.2, 0, 0], ["wreck", "by:two brothers", 0.55, 0, 0.8], ["tyres", "by:county salvage", 0.7, 0, 0], ["wreck", "by:county salvage", 0.45, 0, 2.0], ["tyres", "by:chrome", 0.3, 0, 0], ["bench", "Auction Road", 0.3, 1, 0, "bench"], ["board", "Auction Road", 0.12, -1, 0, "board"], ["mast", "by:mile fuel", 0.2, 0, 0], ["mast", "Auction Road", 0.5, 1, 0], ["mast", "Breakers Lane", 0.35, 1, 0], ["hydrant", "Orchard Street", 0.3, 1, 0], ["washing", "Breakers Lane", 0.98, 1, 0.3]],
@@ -211,7 +216,7 @@
           left: [186, 6, [shop("DERRICK DINER", "food", 0xb5533a), 20, 16], 3, [shop("ROUGHNECK SALOON", "bar", 0x5a3a2a, 2), 20, 18], 3, [shop("MESA SUPPLY", "hardware", 0x7a6a4a), 22, 18]],
           right: [92, [shop("COMPANY FUEL", "gas", 0x2f5a4a), 30, 22], 90, [shop("PAYDAY LOANS", "pawn", 0xb79a3a), 16, 15], 3, [shop("TRUCK & RIG REPAIR", "chop", 0x5f6b70, 1, { opts: { showroom: true } }), 26, 22]] },
         { name: "Company Street", half: 4.4, main: true, pts: [[124, -13], [128, -54], [116, -96], [140, -138], [176, -160]],
-          left: [22, [shop("MESA NATIONAL BANK", "bank", 0xcfb98a, 2), 22, 18], [shop("DESERT OUTFITTERS", "clothing", 0xb5713e), 16, 15], [home("Bunkhouse", 0x9a8a6a, { storeys: 2, rent: 55 }), 20, 18], [home("Bunkhouse", 0x8a7a5c, { storeys: 2, rent: 55 }), 20, 18]],
+          left: [22, [shop("MESA NATIONAL BANK", "bank", 0xcfb98a, 2), 22, 18], [shop("DESERT OUTFITTERS", "clothing", 0xb5713e), 16, 15], [home("Bunkhouse", 0x9a8a6a, { storeys: 2, rent: 55 }), 20, 18], [home("Bunkhouse", 0x8a7a5c, { storeys: 2, rent: 55 }), 20, 18], [law("MESA VERDE SHERIFF", 0xb08a5a), 18, 16]],
           right: [22, [shop("COMPANY STORE", "food", 0x2f5a4a, 2), 20, 17], [shop("DR. HALE, PHARMACY", "pharmacy", 0xd8d2bc), 15, 15], [home("Foreman's House", 0xd8c49a, { rent: 140 }), 20, 22], [home("Bunkhouse", 0xa08e6c, { storeys: 2, rent: 55 }), 20, 18]] },
         { name: "Camp Road", half: 3.6, surf: "dirt", lamps: 48, pts: [[134, -98], [176, -90], [216, -104], [262, -96], [300, -110]],
           left: [18, [home("Trailer", 0xc9c0a8, { rent: 35 }), 20, 9], [home("Trailer", 0xb9b4a4, { rent: 35 }), 20, 9], [home("Trailer", 0xa8b0ac, { rent: 35 }), 20, 9], [home("Trailer", 0xd2c8ae, { rent: 35 }), 20, 9]], right: [16, [home("Trailer", 0xbfb59c, { rent: 35 }), 20, 9], [home("Trailer", 0x9fa8a4, { rent: 35 }), 20, 9], [home("Trailer", 0xc4baa2, { rent: 35 }), 20, 9], [home("SHACK", 0x86694a, { rent: 25 }), 13, 13]] },
@@ -234,7 +239,7 @@
         { name: "Highway", highway: true, half: 11, pts: [[0, -196], [0, 120]],
           left: [[shop("STARLITE DRIVE-IN", "food", 0xd0761f), 22, 18], 40, [shop("SKYWAY FUEL", "gas", 0x3f7f8a), 30, 22]], right: [[shop("BLOOM & BOOTS", "clothing", 0xb5713e), 17, 16], 3, [shop("HIGH DESERT PAWN", "pawn", 0x6a5a7a), 16, 15]] },
         { name: "Flightline Road", half: 4.4, main: true, pts: [[13, -76], [60, -80], [110, -70], [146, -44], [150, -4], [152, 40]],
-          left: [16, [shop("AERO PARTS", "hardware", 0x7a8a8f), 20, 18], [shop("THE PROPWASH", "bar", 0x5a3f2f), 18, 16]], right: [18, [shop("WINDSOCK CAFE", "food", 0xd8c49a), 18, 16], [shop("FIRST DESERT BANK", "bank", 0xcfb98a, 2), 22, 18], [home("House", 0xd9b48c), 17, 20]] },
+          left: [16, [shop("AERO PARTS", "hardware", 0x7a8a8f), 20, 18], [shop("THE PROPWASH", "bar", 0x5a3f2f), 18, 16], [law("MARIGOLD SHERIFF", 0xcdb890), 18, 16]], right: [18, [shop("WINDSOCK CAFE", "food", 0xd8c49a), 18, 16], [shop("FIRST DESERT BANK", "bank", 0xcfb98a, 2), 22, 18], [home("House", 0xd9b48c), 17, 20]] },
         { name: "Tailwind Lane", half: 3.8, pts: [[13, -168], [54, -176], [98, -164], [138, -178]],
           left: [14, [home("House", 0xe4d2b0), 17, 20], [home("House", 0xb7c4b2), 17, 20], [home("House", 0xd39a78), 17, 20], [home("House", 0xc9b48a), 17, 20]], right: [14, [home("House", 0xc98f6a), 17, 20], [home("House", 0x9fb9a6), 17, 20], [home("House", 0xe8dcc2), 17, 20]] },
         { name: "Bone Road", half: 3.4, surf: "dirt", lamps: 70, pts: [[152, 40], [176, 88], [236, 118], [300, 104]], left: [40, [home("Trailer", 0xb9b4a4, { rent: 35 }), 20, 9]], right: [26, [shop("BONEYARD SALVAGE", "chop", 0x6e4a34, 1, { opts: { showroom: true } }), 22, 20], [home("Trailer", 0xc9c0a8, { rent: 35 }), 20, 9], [home("SHACK", 0x86694a, { rent: 25 }), 13, 13]] },
@@ -254,7 +259,7 @@
       streets: [
         { name: "Lodge Road", half: 4.6, main: true, pts: [[-13, 118], [-56, 122], [-104, 138], [-140, 168], [-160, 198]],
           left: [[shop("PINECREST FUEL", "gas", 0x7a3a2c), 28, 21], [shop("POWDER & EDGE", "clothing", 0x2f5f7a, 2), 20, 17], [shop("THE HOT TODDY", "bar", 0x6a3a2c, 2), 19, 17], [home("Hotel Edelweiss", 0x8a5a3a, { storeys: 4, rent: 260, opts: { stairs: true, dress: { style: "queenanne" } } }), 26, 22]],
-          right: [[shop("FONDUE HOUSE", "food", 0x8a4a32, 2), 20, 17], [shop("SUMMIT SAVINGS", "bank", 0x7f7468, 2), 22, 18], [shop("SILVER FIR JEWELLERS", "jewelry", 0x4a5f6a, 2), 17, 17], [shop("SLOPESIDE CAFE", "food", 0xb08a5a), 17, 15], [shop("MOUNTAIN PHARMACY", "pharmacy", 0xc9c4b4), 15, 15]] },
+          right: [[shop("FONDUE HOUSE", "food", 0x8a4a32, 2), 20, 17], [shop("SUMMIT SAVINGS", "bank", 0x7f7468, 2), 22, 18], [shop("SILVER FIR JEWELLERS", "jewelry", 0x4a5f6a, 2), 17, 17], [shop("SLOPESIDE CAFE", "food", 0xb08a5a), 17, 15], [shop("MOUNTAIN PHARMACY", "pharmacy", 0xc9c4b4), 15, 15], [law("PINECREST SHERIFF", 0x7a6a56), 18, 16]] },
         { name: "Chalet Way", half: 3.8, grand: true, wealth: 0.95, lamps: 36, pts: [[-104, 138], [-150, 112], [-204, 116], [-252, 92], [-296, 104]],
           left: [14, [home("Chalet", 0x7a4a2e, { storeys: 2, rent: 640, opts: { stairs: true, dress: { style: "queenanne" } } }), 27, 25], 5, [home("Chalet", 0x6a4632, { storeys: 2, rent: 690, opts: { stairs: true, dress: { style: "manor" } } }), 28, 26], 5, [home("Chalet", 0x8a5a38, { storeys: 2, rent: 620, opts: { stairs: true, dress: { style: "queenanne" } } }), 27, 25]],
           right: [16, [home("Chalet", 0x5f4030, { storeys: 2, rent: 720, opts: { stairs: true, dress: { style: "manor" } } }), 28, 26], 5, [home("Chalet", 0x83553a, { storeys: 2, rent: 660, opts: { stairs: true, dress: { style: "queenanne" } } }), 27, 25], 5, [home("Chalet", 0x74492f, { storeys: 2, rent: 640, opts: { stairs: true, dress: { style: "manor" } } }), 28, 26]] },
@@ -276,7 +281,7 @@
       woods: { kind: "firSnow", step: 7.4, reach: 430, from: 15, inside: 200, top: 190, grade: 1.05, bare: 0.2, up: true, h: [9, 20] },
       road: { half: 11, set: 9, line: [[-60, 0], [80, 0]] },
       streets: [
-        { name: "Highway", highway: true, half: 11, pts: [[-70, 0], [70, 0]], left: [[shop("TIMBER FUEL", "gas", 0x7a3a26), 28, 21], 3, [shop("HAUL ROAD DINER", "food", 0x8a5a3a), 20, 16], 3, [shop("LOGGERS' CREDIT", "bank", 0x6f665a, 2), 20, 17]] },
+        { name: "Highway", highway: true, half: 11, pts: [[-70, 0], [70, 0]], left: [[shop("TIMBER FUEL", "gas", 0x7a3a26), 28, 21], 3, [shop("HAUL ROAD DINER", "food", 0x8a5a3a), 20, 16], 3, [shop("LOGGERS' CREDIT", "bank", 0x6f665a, 2), 20, 17], 3, [law("TIMBERLINE SHERIFF", 0x6a5a46), 18, 16]] },
         { name: "Mill Street", half: 4.4, main: true, pts: [[18, 13], [23, 48], [8, 82], [22, 122]],
           left: [[shop("SAW & CHAIN", "hardware", 0x7a5a3a), 18, 16], [shop("THE CROSSCUT", "bar", 0x5a3a28, 2), 19, 17], [home("Bunkhouse", 0x6b5440, { storeys: 2, rent: 45 }), 20, 18]], right: [[shop("TIMBERLINE GENERAL", "food", 0x4a5f4a, 2), 20, 17], [shop("BUCK & BARREL", "guns", 0x5f4a36), 17, 15], [home("Bunkhouse", 0x5f4a38, { storeys: 2, rent: 45 }), 20, 18]] },
         { name: "Cabin Road", half: 3.0, lamps: 90, pts: [[-150, 13], [-164, 58], [-212, 92], [-262, 88], [-312, 124], [-366, 118]],
@@ -295,7 +300,7 @@
       woods: { kind: "firSnow", step: 10, reach: 430, from: 26, inside: 90, top: 150, grade: 0.95, bare: 0.42, up: true, h: [7, 15] },
       streets: [
         { name: "Barracks Street", half: 4.6, main: true, pts: [[-13, 46], [-60, 43], [-112, 56], [-162, 47], [-208, 60]],
-          left: [28, [shop("ARMY & NAVY", "clothing", 0x4c5a38, 2), 20, 17], [shop("THE LAST POST", "bar", 0x5a3a2a, 2), 19, 17], [shop("HOT PLATE", "food", 0x9a4a32), 17, 15], [shop("HIGH & TIGHT", "barber", 0x3f5a78), 15, 14], [DEAD, 18, 15]],
+          left: [28, [shop("ARMY & NAVY", "clothing", 0x4c5a38, 2), 20, 17], [shop("THE LAST POST", "bar", 0x5a3a2a, 2), 19, 17], [shop("HOT PLATE", "food", 0x9a4a32), 17, 15], [shop("HIGH & TIGHT", "barber", 0x3f5a78), 15, 14], [law("COLDWATER SHERIFF", 0x6f6a5c), 18, 16]],
           right: [10, [shop("COLDWATER ARMS", "guns", 0x4f4a40), 17, 15], [shop("PAYDAY PAWN", "pawn", 0xb79a3a), 16, 15], [shop("THE FURLOUGH", "bar", 0x6a2f3a), 18, 16], [shop("SERVICEMEN'S SAVINGS", "bank", 0x7f7a70, 2), 22, 18], [home("Boarding House", 0x7a6a58, { storeys: 2, rent: 60 }), 20, 18]] },
         { name: "Married Quarters", half: 3.8, pts: [[-62, 40], [-62, -8], [-62, -60], [-62, -124]],
           left: [20, [home("Quarters", 0xb9b7a6, { rent: 80, opts: { dress: { style: "ranch" } } }), 17, 19], [home("Quarters", 0xb9b7a6, { rent: 80, opts: { dress: { style: "ranch" } } }), 17, 19], [home("Quarters", 0xb9b7a6, { rent: 80, opts: { dress: { style: "ranch" } } }), 17, 19], [home("Quarters", 0xb9b7a6, { rent: 80, opts: { dress: { style: "ranch" } } }), 17, 19], [home("Quarters", 0xb9b7a6, { rent: 80, opts: { dress: { style: "ranch" } } }), 17, 19]], right: [20, [home("Quarters", 0xb9b7a6, { rent: 80, opts: { dress: { style: "ranch" } } }), 17, 19], [home("Quarters", 0xb9b7a6, { rent: 80, opts: { dress: { style: "ranch" } } }), 17, 19], [home("Quarters", 0xb9b7a6, { rent: 80, opts: { dress: { style: "ranch" } } }), 17, 19], [home("Quarters", 0xb9b7a6, { rent: 80, opts: { dress: { style: "ranch" } } }), 17, 19], [home("Quarters", 0xb9b7a6, { rent: 80, opts: { dress: { style: "ranch" } } }), 17, 19]] },
@@ -321,7 +326,7 @@
           left: [28, [shop("RED BLUFF FUEL", "gas", 0x8a2f26), 28, 21], 26, [shop("THE LAST MILE", "bar", 0x4a2f28, 2), 20, 18]], right: [26, [shop("SAINTS' CUSTOMS", "chop", 0x3c3a3a, 1, { opts: { showroom: true } }), 26, 22], 4, [shop("COUNTY LINE LIQUOR", "food", 0x7a5a3a), 17, 15], 4, [DEAD, 22, 18, "warehouse"]] },
         { name: "Court Street", half: 4.4, main: true, pts: [[4, -13], [9, -58], [-6, -104], [4, -150], [40, -198]],
           left: [6, [shop("THE HALO", "bar", 0x5a2320, 2), 19, 17], [shop("BLUFF PAWN & GUN", "guns", 0x6a5a48), 17, 15], 18, [shop("BLUFF SAVINGS", "bank", 0x8f8577, 2), 21, 17]],
-          right: [4, [shop("FREE BY FRIDAY BAIL BONDS", "pawn", 0xc29a2c), 17, 15], [shop("COUNTY STORE", "food", 0x5f6b58, 2), 20, 17], [shop("SHORT BACK BARBER", "barber", 0x3f5a78), 14, 14], [home("Guards' Quarters", 0x8f8b80, { storeys: 3, rent: 70, opts: { stairs: true } }), 22, 18], [DEAD, 18, 15]] },
+          right: [4, [shop("FREE BY FRIDAY BAIL BONDS", "pawn", 0xc29a2c), 17, 15], [shop("COUNTY STORE", "food", 0x5f6b58, 2), 20, 17], [shop("SHORT BACK BARBER", "barber", 0x3f5a78), 14, 14], [home("Guards' Quarters", 0x8f8b80, { storeys: 3, rent: 70, opts: { stairs: true } }), 22, 18], [law("RED BLUFF SHERIFF", 0x8f6a58), 18, 16]] },
         { name: "Visitors Road", half: 3.8, lamps: 30, pts: [[-12, -118], [-50, -136], [-86, -150], [-114, -150]],
           left: [4, [shop("VISITING HOURS DINER", "food", 0xb5533a), 19, 16], [home("Boarding House", 0x7a6a58, { storeys: 2, rent: 40 }), 20, 18]], right: [2, [shop("OUTSIDE CLOTHES", "clothing", 0x7a6a8a), 15, 14], [shop("SECOND CHANCE LOANS", "pawn", 0x9a4a32), 16, 15], [DEAD, 18, 15]] },
         { name: "Widows' Row", half: 3.4, surf: "dirt", lamps: 50, pts: [[13, 158], [58, 166], [110, 154], [160, 168], [212, 158]],
@@ -340,7 +345,7 @@
       woods: { kind: "fir", step: 16, reach: 420, from: 34, inside: 60, top: 60, grade: 0.7, bare: 0.75, h: [6, 11] },
       bay: [[0, 330, 186, 120, 1], [70, 820, 84, 400, 1], [90, 1230, 210, 200]], port: { x: 0, z: 162 }, pads: [[-176, 176, 106, 206]],
       streets: [
-        { name: "Port Road", half: 5.2, main: true, pts: [[0, 13], [-3, 48], [2, 82], [0, 114]], left: [], right: [6, [shop("THE HIRING HALL", "bar", 0x2f4a52, 2), 20, 17]] },
+        { name: "Port Road", half: 5.2, main: true, pts: [[0, 13], [-3, 48], [2, 82], [0, 114]], left: [6, [law("HARBOUR MARSHAL", 0x6a7a84), 18, 16]], right: [6, [shop("THE HIRING HALL", "bar", 0x2f4a52, 2), 20, 17]] },
         { name: "Dock Street", half: 4.2, pts: [[-14, 80], [-62, 74], [-112, 80], [-164, 70], [-222, 78], [-276, 62], [-322, 70]],
           left: [34, [DEAD, 26, 15, "warehouse"], 8, [DEAD, 24, 15, "warehouse"], 30, [DEAD, 26, 15, "warehouse"]], right: [30, [shop("THE ANCHOR & CHAIN", "bar", 0x6a2f2a, 2), 19, 17], [shop("SEAMEN'S PAWN", "pawn", 0xb79a3a), 16, 15], [shop("GALLEY SLICE", "food", 0xb5533a), 16, 14], [shop("SLOP CHEST", "clothing", 0xb99a3a), 16, 15], [shop("PORT & HARBOUR BANK", "bank", 0x8b8478, 2), 21, 17], [DEAD, 22, 18, "warehouse"], [DEAD, 22, 18, "warehouse"], 10, [home("Trailer", 0xb9b4a4, { rent: 30 }), 20, 9], [home("Trailer", 0xa8b0ac, { rent: 30 }), 20, 9], [home("SHACK", 0x7a6a54, { rent: 25 }), 13, 13]] },
         { name: "Customs Road", half: 4.2, pts: [[14, 82], [70, 84], [128, 80], [186, 86], [238, 80]],
@@ -363,7 +368,7 @@
       woods: { kind: "palm", step: 21, reach: 330, from: 12, inside: 130, top: 40, grade: 0.6, bare: 0.5, h: [7, 11], avenue: ["The Esplanade", 13], shore: 6 },
       bay: [[0, 356, 480, 236]],
       streets: [
-        { name: "Lantern Road", half: 5, pts: [[-2, 0], [34, 4], [58, 34], [60, 92]] },
+        { name: "Lantern Road", half: 5, pts: [[-2, 0], [34, 4], [58, 34], [60, 92]], left: [30, [law("BEACH MARSHAL", 0xe3d9c4), 18, 16]] },
         { name: "The Esplanade", half: 5.4, main: true, pts: [[-262, 40], [-176, 76], [-60, 93], [60, 95], [176, 88], [268, 58]],
           left: [[home("Beach Villa", 0xf2e6d0, { storeys: 2, rent: 420, opts: { stairs: true, dress: { style: "spanish" } } }), 24, 24], [shop("SURF SHACK", "clothing", 0x2f8f92), 16, 15], [home("Hotel Miramar", 0xf0c9b8, { storeys: 7, rent: 260, opts: { stairs: true, dress: { style: "artdeco" } } }), 30, 24], [shop("GELATO LUNA", "food", 0xf2b8c6), 15, 14], [shop("THE GOLDEN LANTERN", "casino", 0xc99a3a, 3, { opts: { retail: true, stairs: true, dress: { style: "artdeco" } } }), 36, 28], 14,
             [home("Coral Court", 0xbfe0d8, { storeys: 6, rent: 240, opts: { stairs: true, dress: { style: "artdeco" } } }), 28, 24], [shop("PEARL & CO", "jewelry", 0xe6ddd0, 2), 17, 17], [shop("KEY BANK", "bank", 0xd9d2c0, 2), 22, 18], [shop("THE SEA ROOM", "food", 0x3a7f9a, 2), 20, 18], [shop("KEY FUEL", "gas", 0xdfe6e4), 28, 21]],
@@ -391,7 +396,7 @@
       streets: [
         { name: "Highway", highway: true, half: 11, pts: [[-150, 0], [150, 0]],
           left: [[DEAD, 15, 15], 22, [shop("LAST CHANCE GAS", "gas", 0xb79a6c), 28, 22], 9, [DEAD, 15, 15], 3, [DEAD, 15, 15], 12, [shop("THE BEND DINER", "food", 0xa8683a), 17, 16], 26, [DEAD, 16, 15]],
-          right: [44, [DEAD, 15, 15], 10, [shop("SMELTERMEN'S BAR", "bar", 0x8a5a3a), 16, 16], 3, [DEAD, 15, 15], 3, [DEAD, 20, 18], 16, [shop("BEND SALVAGE", "chop", 0x7a6a52, 1, { opts: { showroom: true } }), 22, 20]] },
+          right: [44, [DEAD, 15, 15], 10, [shop("SMELTERMEN'S BAR", "bar", 0x8a5a3a), 16, 16], 3, [DEAD, 15, 15], 3, [law("COPPER BEND SHERIFF", 0x9a7a5c), 18, 16], 18, [shop("BEND SALVAGE", "chop", 0x7a6a52, 1, { opts: { showroom: true } }), 22, 20]] },
         { name: "Smelter Road", half: 3.2, lamps: 0, pts: [[-22, 12], [-26, 40], [-8, 66], [34, 74], [72, 62], [104, 70]],
           left: [30, [home("Trailer", 0xd8d2c0, { rent: 45 }), 20, 9], 6, [home("Trailer", 0xc9c0a8, { rent: 45 }), 20, 9], 10, [home("SHACK", 0x9c7b4e, { rent: 35 }), 13, 14]],
           right: [34, [home("Trailer", 0xd8d2c0, { rent: 45 }), 20, 9], 14, [home("SHACK", 0x8d6f48, { rent: 35 }), 13, 14], 6, [home("Trailer", 0xc4b99c, { rent: 45 }), 20, 9]] },
@@ -407,7 +412,7 @@
   };
 
   // ground a town keeps for its own landmarks, and how much of it (metres from the middle)
-  const MARKS = F.MARKS = { mine: 17, tower: 8, stack: 8, church: 13, light: 9, barn: 17, mill: 5, stand: 6, gate: 27, auction: 34, oil: 70, sawmill: 58, surplus: 25, plinth: 7 };
+  const MARKS = F.MARKS = { mine: 17, tower: 8, stack: 8, church: 13, light: 9, barn: 17, mill: 5, stand: 6, gate: 27, auction: 25, oil: 70, sawmill: 58, surplus: 25, plinth: 7 };
   // level ground a landmark needs past its town's own `level`, if more than the usual 14 m (the flare: 60 m all round it)
   const FLAT = { oil: 34, sawmill: 44 };
   // the points as a smooth line (Catmull-Rom), a point every couple of metres

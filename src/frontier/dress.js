@@ -40,8 +40,8 @@
       // (the kit's merger unindexes every piece in order and keeps no colours: they are laid on after it)
       const n=L.map(([g])=>g.index?g.index.count:g.attributes.position.count),c=new Uint8Array(n.reduce((a,b)=>a+b,0)*3);let o=0;
       L.forEach(([g,q],i)=>{
-        const v=[q.r,q.g,q.b].map(x=>x*255),m=g.userData&&g.userData.mottle,P=g.attributes.position,I=g.index;      // (mottle: a heap is not one colour)
-        for(let k=0;k<n[i];k++,o+=3){let f=1;if(m){const j=I?I.getX(k):k,h=H(Math.round(P.getX(j)*1.7),Math.round(P.getZ(j)*1.7),Math.round(P.getY(j)*2));f=1+m*(h-.45);}for(let a=0;a<3;a++)c[o+a]=Math.max(0,Math.min(255,Math.round(v[a]*f)));}
+        const v=[q.r,q.g,q.b].map(x=>x*255),m=g.userData&&g.userData.mottle,tn=g.userData&&g.userData.tint,P=g.attributes.position,I=g.index;      // (mottle: a heap is not one colour; tint: its own, corner by corner)
+        for(let k=0;k<n[i];k++,o+=3){let f=1;if(m){const j=I?I.getX(k):k,h=H(Math.round(P.getX(j)*1.7),Math.round(P.getZ(j)*1.7),Math.round(P.getY(j)*2));f=1+m*(h-.45);}for(let a=0;a<3;a++)c[o+a]=Math.max(0,Math.min(255,Math.round(v[a]*f*(tn?tn[k*3+a]:1))));}
       });
       const g=P.mergeGeos(L.map(q=>q[0]));if(!g||g.attributes.position.count*3!==c.length){console.error("[frontier] paint merge",town0(K),g&&g.attributes.position.count,c.length/3);continue;}
       g.setAttribute("color",new THREE.BufferAttribute(c,3,true));g.deleteAttribute("uv");
@@ -98,12 +98,13 @@
     F.forecourts?.(A,town,lay,PARKED);
     if(D.oil){F.oilField?.(A,town,D.oil,D.jacks,PARKED);keep.push({x0:x0+D.oil.x-69,x1:x0+D.oil.x+69,z0:z0+D.oil.z-69,z1:z0+D.oil.z+69});}
     for(const q of D.jacks||[])keep.push({x0:x0+q[0]-4,x1:x0+q[0]+4,z0:z0+q[1]-5,z1:z0+q[1]+5});
-    if(D.auction){F.auctionYard?.(A,town,D.auction,PARKED);keep.push({x0:x0+D.auction.x-34,x1:x0+D.auction.x+34,z0:z0+D.auction.z-32,z1:z0+D.auction.z+26});}
+    if(D.auction){F.auctionYard?.(A,town,D.auction,PARKED);keep.push({x0:x0+D.auction.x-26,x1:x0+D.auction.x+26,z0:z0+D.auction.z-20,z1:z0+D.auction.z+18});}
     if(D.gate){watergate(D.gate);for(const s of [-1,1])keep.push({x0:x0+D.gate.x+s*19-6,x1:x0+D.gate.x+s*19+6,z0:z0+D.gate.z-7,z1:z0+D.gate.z+7});}
     if(D.barn){C.outskirts?.barn?.({root:A.root,x:x0+D.barn.x,y:0,z:z0+D.barn.z,ry:D.barn.ry||0});keep.push({x0:x0+D.barn.x-12,x1:x0+D.barn.x+12,z0:z0+D.barn.z-14,z1:z0+D.barn.z+14});}
     if(D.stand){C.outskirts?.farmStand?.({root:A.root,x:x0+D.stand.x,y:0,z:z0+D.stand.z,ry:D.stand.ry||0});keep.push({x0:x0+D.stand.x-4,x1:x0+D.stand.x+4,z0:z0+D.stand.z-4,z1:z0+D.stand.z+4});}
     if(D.mill)keep.push({x0:x0+D.mill.x-3,x1:x0+D.mill.x+3,z0:z0+D.mill.z-3,z1:z0+D.mill.z+3});
     for(const [px,pz,dx,dz,len] of D.piers||[])keep.push({x0:x0+Math.min(px,px+dx*len)-3,x1:x0+Math.max(px,px+dx*len)+3,z0:z0+Math.min(pz,pz+dz*len)-3,z1:z0+Math.max(pz,pz+dz*len)+3});
+    for(const [k,bx,bz] of D.hauled||[]){const r=k==="trawler"?7.4:2.6;keep.push({x0:x0+bx-r,x1:x0+bx+r,z0:z0+bz-r,z1:z0+bz+r});}
     for(const q of D.moor||[])PARKED.push({x:x0+q[0],z:z0+q[1],face:q[2],model:q[3],A,car:null,wet:true});
     if(D.mine)keep.push({x0:x0+D.mine.x-14,x1:x0+D.mine.x+14,z0:z0+D.mine.z-7,z1:z0+D.mine.z+15});
     if(D.stack){const q=D.stack;keep.push({x0:x0+q.x-4,x1:x0+q.x+4,z0:z0+q.z-4,z1:z0+q.z+4},{x0:x0+q.x-10,x1:x0+q.x+8,z0:z0+q.z+9,z1:z0+q.z+45},{x0:x0+q.x-52,x1:x0+q.x-14,z0:z0+q.z-10,z1:z0+q.z+34});}
@@ -228,7 +229,9 @@
       for(let j=0;j<11;j++){const h=[3.4,3.1,1.2,.8,2.4,3.6,1.6,.6,1.1,2.8,3.2][j];K.box(j%3?"brick":"brickDk",hx-W-.35,h/2,hz-15+j*3,.4,h,3.02);K.solid(hx-W-.6,hx-W-.1,hz-16.5+j*3,hz-13.5+j*3,0,h);}
       K.bar("rust",hx-3,.3,hz-8,hx+5.5,2.2,hz-3,.3,.3);K.bar("steel",hx+1,.25,hz+3,hx-5,.4,hz+9,.26,.26);
       for(const [x,z] of [[4,9],[5.2,9.6],[-5,-11],[2,12.5]]){K.cyl("rust",hx+x,.5,hz+z,.32,.32,.9,12);K.solid(hx+x-.3,hx+x+.3,hz+z-.3,hz+z+.3,0,.95);}
-      for(const [x,z,r,h] of [[-34,10,15,9.5],[-24,25,10,6.4],[-43,-3,8.5,5]]){K.put("slag",F.lumps(r,h,r*.8).translate(s.x+x,-.1,s.z+z));K.solid(s.x+x-r*.62,s.x+x+r*.62,s.z+z-r*.5,s.z+z+r*.5,0,h*.62);}
+      for(const [x,z,r,h] of [[-34,10,15,9.5],[-24,25,10,6.4],[-43,-3,8.5,5]]){K.put("slag",C.outskirts.tipHeap(r,h,r*.8,x+90).translate(s.x+x,0,s.z+z));
+        for(let i=0;i<13;i++){const a=H(i,x+90,0xc2)*6.2832,q=1.02+H(i,x+90,0xc3)*.3,w=.22+Math.pow(H(i,x+90,0xc4),2)*.75,g=new THREE.DodecahedronGeometry(w,0);g.scale(1,.7,.85);g.rotateY(a*3);g.translate(s.x+x+Math.cos(a)*r*q,w*.3,s.z+z+Math.sin(a)*r*.8*q);g.userData.mottle=1.4;K.put("slag",g);}
+        for(const [a,b] of [[1,.4],[.66,.66]])K.solid(s.x+x-r*a,s.x+x+r*a,s.z+z-r*b,s.z+z+r*b,0,h*.62);}
     }
     if(C.sliceAt)C.sliceAt({minX:R.minX-30,maxX:R.maxX+30,minZ:R.minZ-12,maxZ:R.maxZ+12},raise,{name:"street "+town.name});else raise();
   };

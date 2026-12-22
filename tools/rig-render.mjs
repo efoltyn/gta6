@@ -59,7 +59,7 @@ const read = (f) => readFileSync(new URL(f, ROOT), "utf8");
 // ---- the world: the rig, and the wardrobe on it ----------------------------
 const FILES = ["src/vendor/three.r187.js", "src/config.js", "src/world/materials.js", "src/systems/fphands.js",
   "src/entities/tattoo.js", "src/entities/footwear.js", "src/entities/character.js", "src/entities/headwear.js", "src/entities/heritage.js",
-  "src/city/clothes.js", "src/city/outfits.js", "src/entities/dutykit.js", "src/city/armor.js", "src/systems/prisonoutfits.js"];
+  "src/city/clothes.js", "src/city/outfits.js", "src/entities/dutykit.js", "src/entities/wornkit.js", "src/city/armor.js", "src/systems/prisonoutfits.js"];
 export function loadPeople(extra) {
   const ctx = vm.createContext({ console, Math, setTimeout, clearTimeout, performance });
   ctx.window = ctx; ctx.self = ctx;

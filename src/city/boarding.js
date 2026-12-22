@@ -836,11 +836,20 @@
          means "riding in that car" and which vehicles.js answers by snapping
          the body to the car's origin (measured: a 5.84 m jump in one tick, the
          exact glitch this file exists to delete). */
-        if (d < APPROACH_R || a.walkT > 14) {
+        /* THE DOOR BEATS ARE FOR THE LAST FOUR METRES. They used to take him
+           over after fourteen seconds wherever he was, and they bring a body
+           to the handle in the time a reach takes: two agents still 25 m from
+           the car crossed it at 170 m/s (page, 2026-12-22). While he is
+           getting nearer he keeps walking; stuck a few metres off, he is
+           guided in on foot (below); stuck further off, he is not in this car. */
+        if (a.near == null || d < a.near - 0.5) { a.near = d; a.nearT = a.walkT; }
+        const late = a.walkT > 14 && a.walkT - a.nearT > 3;
+        if (late && d > 10) { endArc(a, false); continue; }
+        if (d < APPROACH_R || late) {
           a.phase = "approach"; a.t = 0; a.appT = 0;
           ped._boardRun = false;
           ped._boardOwn = true;                    // peds.js hands the body over
-          startCarBeats(a);                        // a car door: the posture layer's beats
+          if (d < APPROACH_R) startCarBeats(a);    // a car door: the posture layer's beats
         }
         continue;
       }

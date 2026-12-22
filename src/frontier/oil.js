@@ -72,7 +72,7 @@
     const fire=new THREE.Group();fire.position.set(X,P.stack,Z);fire.name="flare";fire.userData.dynamic=true;
     for(const [w,h,col,o] of [[1.5,6.4,0xff6a1a,.62],[1.05,4.7,0xffa436,.7],[.6,3.0,0xffe39a,.85]]){const g=new THREE.ConeGeometry(w,h,10,5,true);g.translate(0,h/2-.3,0);const p=g.attributes.position;for(let i=0;i<p.count;i++){const t=Math.max(0,p.getY(i)/h);p.setX(i,p.getX(i)*(1-.15*t)+Math.sin(t*5)*.18*w);}const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:o,depthWrite:false,side:THREE.DoubleSide,fog:false}));m.frustumCulled=false;m.castShadow=false;fire.add(m);}
     A.root.add(fire);
-    const W={A,X,Z,J,N,base,beam,crank,fire,off:new Uint8Array(N),tip:new Float32Array(N),t:0,near:null,light:C.bigFlame?C.bigFlame({x:X,y:P.stack+2,z:Z,r:60,c:0xff8a3c}):null};FIELDS.push(W);nod(W);
+    const W={A,X,Z,J,N,base,beam,crank,fire,off:new Uint8Array(N),tip:new Float32Array(N),t:0,near:null,light:C.bigFlame?C.bigFlame({x:X,y:P.stack+2,z:Z,r:190,c:0xff8a3c}):null};FIELDS.push(W);nod(W);
   };
   function nod(W){
     for(let i=0;i<W.N;i++){
