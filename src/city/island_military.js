@@ -1170,7 +1170,7 @@
         } else if (b.kind === "shed") {
           const runShed = function () {
             const sg = new THREE.Group(); sg.position.set(b.x, 0, b.z); sg.rotation.y = b.yaw || 0; BASE.add(sg);
-            CBZ.baseFitout.shed(sg, function (x, z) { return { x: CEN_X + b.x + x, y: 0, z: CEN_Z + b.z + z }; }, b.w - 0.6, b.d);
+            CBZ.baseFitout.shed(sg, function (x, z) { return { x: CEN_X + b.x + x, y: 0, z: CEN_Z + b.z + z }; }, b.w - 0.6, b.d, b.id);
           };
           if (deferFit) FORT_INTERIORS.push(function () { if (BASE.parent) runShed(); }); else runShed();
         } else if (b.kind === "hangar") {

@@ -867,6 +867,29 @@
      on +z, `bays` bays, back wall at -d/2). It had one brown block and one
      red block in each bay for a bench and a tool chest.
   ================================================================ */
+  /* THE SUPPLY WAREHOUSE: racks to the roof along the back, pallets in rows before them,
+     the front third of the floor free for whoever carries (city/baseday.js). It was
+     furnished as a third workshop: benches and vices, and eight men carrying crates out of it. */
+  function palletLoad(k) {
+    return function (p) {
+      for (const z of [-0.4, 0, 0.4]) p.box("wood", 1.2, 0.1, 0.1, 0, 0.05, z); for (let i = 0; i < 6; i++) p.box("wood", 0.16, 0.03, 0.96, -0.52 + i * 0.208, 0.115, 0);
+      if (k === 2) { for (const sx of [-1, 1]) for (const sz of [-1, 1]) { p.cyl(sx * sz > 0 ? "olive" : "blue", 0.27, 0.27, 0.86, sx * 0.29, 0.56, sz * 0.26, 14); p.cyl("dark", 0.28, 0.28, 0.03, sx * 0.29, 0.99, sz * 0.26, 14); } return; }
+      const n = k === 1 ? 2 : 3; for (let y = 0; y < n; y++) for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const o = ((y * 3 + sx + sz * 2 + k) % 3) * 0.012; p.box(k === 3 ? "paper" : "olive", 0.56, 0.36, 0.45, sx * 0.3 + o, 0.32 + y * 0.375, sz * 0.24 - o); p.box("dark", 0.57, 0.03, 0.46, sx * 0.3 + o, 0.47 + y * 0.375, sz * 0.24 - o); }
+    };
+  }
+  function fitSupply(group, toWorld, w, d) {
+    const job = Job(group, toWorld, null), bays = Math.max(2, Math.round(w / 13)), bw = w / bays, zb = -d / 2 + 0.3;
+    for (let i = 0; i < bays; i++) {
+      const x0 = -w / 2 + i * bw;
+      for (let n = 0; n < 5; n++) prop(job, x0 + 1.7 + n * 2.45, zb + 0.6, 0, function (p) {
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.box("steel", 0.08, 4.4, 0.08, sx * 1.14, 2.2, sz * 0.45);
+        for (const y of [0.2, 1.6, 3.0]) { p.box("yellow", 2.3, 0.1, 0.06, 0, y, 0.46); p.box("steel", 2.3, 0.05, 0.92, 0, y, 0); for (let k = 0; k < 3; k++) { const h = ((i * 7 + n * 5 + k * 3 + y * 10) | 0) % 7; if (h === 3) continue; p.box(h % 3 ? "olive" : "paper", 0.62, 0.5 + (h % 4) * 0.13, 0.7, -0.75 + k * 0.75, y + 0.05 + (0.5 + (h % 4) * 0.13) / 2, 0); } }
+      }, 2.4, 1.0, 4.4);
+      for (let r = 0; r < 2; r++) for (let n = 0; n < 5; n++) { const h = (i * 5 + r * 3 + n * 7) % 9; if (h === 4) continue; prop(job, x0 + 2 + n * 2.2, zb + 3.6 + r * 2.7, 0, palletLoad(h % 4), 1.25, 1.05, 1.2); }
+      prop(job, x0 + 0.2, d / 4, Math.PI / 2, extinguisher);
+    }
+    return job.flush("supply-fitout");
+  }
   function fitShed(group, toWorld, w, d) {
     const job = Job(group, toWorld, null);
     const bays = Math.max(2, Math.round(w / 13)), bw = w / bays, zb = -d / 2 + 0.3;
@@ -958,7 +981,7 @@
       return null;
     },
     towerCab: function (group, toWorld, cx, y, cz, r, well) { if (!KIT() || !KIT().fit) return null; return run("tower", fitTowerCab, [group, toWorld, cx, y, cz, r, well || null]); },
-    shed: function (group, toWorld, w, d) { if (!KIT() || !KIT().fit) return null; return run("shed", fitShed, [group, toWorld, w, d]); },
+    shed: function (group, toWorld, w, d, id) { if (!KIT() || !KIT().fit) return null; return run("shed", id === "supply" ? fitSupply : fitShed, [group, toWorld, w, d]); },
     hangar: function (group, toWorld, w, d, seed) { if (!KIT() || !KIT().fit) return null; return run("hangar", fitHangar, [group, toWorld, w, d, seed]); },
     // the pen and the small props, for other small buildings (the marina's
     // harbour office, the dock gatehouse): job(group, toWorld(x, z) -> {x, y, z}, cols)
