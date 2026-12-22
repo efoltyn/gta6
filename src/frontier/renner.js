@@ -71,7 +71,7 @@
       C.cityStaffVenue("renner",{stations:P.posts.length+P.hands.length,note:"the men at Renner's gate and walls"});
       const live=f=>()=>!!f(P.now());
       P.posts.forEach(([id,x,z,face,when,o])=>{const q={x:X+x,z:Z+z,face};C.cityStaffPost({venue:"renner",id:"renner:"+id,x:q.x,z:q.z,face,near:150,far:240,job:"Renner's man",alive:live(when),opts:looks(o.arm,{pin:false}),after:p=>{guard(p,q,Object.assign({id},o));if(id==="gate")life.gateman=p;if(o.round){life.rounds=life.rounds.filter(r=>r.id!==id);life.rounds.push({id,p,o,k:0,wait:0});}}});});
-      P.hands.forEach(([who,x,z,face,when,job,outfit])=>C.cityStaffPost({venue:"renner",id:"renner:"+who,x:X+x,z:Z+z,face,near:140,far:230,job,archetype:"laborer",alive:live(when),opts:{name:PEOPLE[who][0],gender:PEOPLE[who][1],outfit,wealth:.35,aggr:.12},after:p=>{p._rennerStaff=who;}}));
+      P.hands.forEach(([who,x,z,face,when,job,outfit])=>C.cityStaffPost({venue:"renner",id:"renner:"+who,x:X+x,z:Z+z,face,near:140,far:230,job,archetype:"laborer",alive:live(when),opts:{name:PEOPLE[who][0],gender:PEOPLE[who][1],outfit,wealth:.35,aggr:.12},after:p=>{p._rennerStaff=who;if(who==="driver")life.driver=p;}}));
     }
     if(P.party)P.party(S);
     // the rooms ask who sits here
@@ -101,7 +101,8 @@
   function dogs(L,d){
     const S=L.S;if(!C.citySpawnDog||!S.pens)return;
     if(L.dogs.length<S.pens.length){const i=L.dogs.length,n=S.pens[i],a=i*1.7,x=d.dogs?P.x-4+Math.cos(a)*26:n.x,z=d.dogs?P.z+Math.sin(a)*26:n.z;if(C.npcMintSafe&&!C.npcMintSafe(x,z,6))return;L.dogs.push(C.citySpawnDog({x,z,role:"guard",breed:i%2?"mastiff":"shepherd",seed:4100+i,home:{x:n.x,z:n.z},homeRadius:1.8,gang:"renner"})||{dead:true});L.loose=null;return;}
-    const loose=d.dogs||L.alarm>0;if(L.loose===loose)return;L.loose=loose;
-    S.pens.forEach((n,i)=>{const q=L.dogs[i];n.gate.rotation.y=loose?-1.9:0;n.gate.updateMatrixWorld(true);if(n.live===loose){n.live=!loose;if(loose){if(C.colliderRemove)C.colliderRemove(n.col);}else if(C.colliderAdd)C.colliderAdd(n.col);}if(q&&!q.dead){q.home=loose?{x:P.x-8,z:P.z}:{x:n.x,z:n.z};q.homeRadius=loose?50:1.8;if(L.pass&&L.pass.kind==="hand")q.trust=1;}});
+    const loose=d.dogs||L.alarm>0,mine=!!(L.pass&&/hand|friend/.test(L.pass.kind)&&!(L.alarm>0));if(L.trusted!==mine){L.trusted=mine;for(const q of L.dogs)if(q&&!q.dead)q.trust=mine?1:0;}                   // (they know who brings them their meat)
+    if(L.loose===loose)return;L.loose=loose;
+    S.pens.forEach((n,i)=>{const q=L.dogs[i];n.gate.rotation.y=loose?-1.9:0;n.gate.updateMatrixWorld(true);if(n.live===loose){n.live=!loose;if(loose){if(C.colliderRemove)C.colliderRemove(n.col);}else if(C.colliderAdd)C.colliderAdd(n.col);}if(q&&!q.dead){q.home=loose?{x:P.x-8,z:P.z}:{x:n.x,z:n.z};q.homeRadius=loose?50:1.8;L.trusted=null;}});
   }
 })(window.CBZ);
