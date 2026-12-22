@@ -18,6 +18,15 @@
                   rob, or sell protection to. At closing the goods go under
                   covers
    Three or four meshes in the day, two sheets of lettering, one of lamps.
+
+   AT NIGHT it is the warmest place in the borough until the last stall shuts,
+   and not one light is made for it. What the lamps throw on the halls, the
+   goods and the counters is worked out once, corner by corner (LAMPS, bake),
+   and one number turns it up at dusk; the bulbs glow in the batch that carries
+   every far light of the city (core/lodlights.js); on the paving lie the same
+   pools as under a street lamp (city/street_hardware.js); and the lamps over
+   the stalls stand on the list the city's few real lights go to
+   (city/props.js), so whoever you talk to there has light on his face.
 ============================================================ */
 (function () {
   "use strict";
@@ -58,8 +67,18 @@
 
   // boxes and lumps of any colour in one mesh
   function lin(v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+  /* WHAT THE LAMPS THROW ON ONE PIECE, a number for each corner, kept in its uv
+     (nothing here wears a picture): how much light arrives at the piece, and
+     from where, then each corner by the way it faces. */
+  const V = { lamps: [] };
+  function bake(g) {
+    const p = g.attributes.position, m = g.attributes.normal, u = g.attributes.uv, n = p.count; if (!m || !u || !V.lamps.length) return;
+    let cx = 0, cy = 0, cz = 0; for (let i = 0; i < n; i++) { cx += p.getX(i); cy += p.getY(i); cz += p.getZ(i); } cx /= n; cy /= n; cz /= n;
+    let e = 0, ex = 0, ey = 0, ez = 0; for (const l of V.lamps) { const dx = l[0] - cx, dy = l[1] - cy, dz = l[2] - cz, d2 = dx * dx + dy * dy + dz * dz; if (d2 > 144) continue; const a = l[3] / (1 + d2 / 7), d = Math.sqrt(d2) || 1; e += a; ex += a * dx / d; ey += a * dy / d; ez += a * dz / d; }
+    for (let i = 0; i < n; i++) { const y = m.getY(i), sky = y > 0.3 && p.getY(i) > 3.7; u.setXY(i, sky ? 0 : Math.min(1, 0.14 * e + 0.86 * Math.max(0, m.getX(i) * ex + y * ey + m.getZ(i) * ez)), 0); }      // (the top of a roof has none of it)
+  }
   function sheet() {
-    const L = [], add = function (g, hex) { const n = g.attributes.position.count, c = new Float32Array(n * 3), r = lin(hex >> 16 & 255), v = lin(hex >> 8 & 255), b = lin(hex & 255); for (let i = 0; i < n; i++) { c[i * 3] = r; c[i * 3 + 1] = v; c[i * 3 + 2] = b; } g.setAttribute("color", new THREE.BufferAttribute(c, 3)); L.push(g); };
+    const L = [], add = function (g, hex) { bake(g); const n = g.attributes.position.count, c = new Float32Array(n * 3), r = lin(hex >> 16 & 255), v = lin(hex >> 8 & 255), b = lin(hex & 255); for (let i = 0; i < n; i++) { c[i * 3] = r; c[i * 3 + 1] = v; c[i * 3 + 2] = b; } g.setAttribute("color", new THREE.BufferAttribute(c, 3)); L.push(g); };
     return { box: function (hex, x, y, z, w, h, d, rx, rz) { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); g.translate(x, y, z); add(g, hex); },
       lump: function (hex, x, y, z, rx, ry, rz, turn) { const g = new THREE.SphereGeometry(1, 6, 4); g.scale(rx, ry, rz); if (turn) g.rotateY(turn); g.translate(x, y, z); add(g, hex); },
       tube: function (hex, x, y, z, r0, r1, h, n) { const g = new THREE.CylinderGeometry(r1, r0, h, n || 10); g.translate(x, y, z); add(g, hex); },
@@ -67,12 +86,17 @@
       done: function (root, name, mat) { const U = THREE.BufferGeometryUtils, mg = U && (U.mergeGeometries || U.mergeBufferGeometries), g = mg && L.length ? mg(L) : null; if (!g) return null; const m = new THREE.Mesh(g, mat); m.name = name; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); g.computeBoundingSphere(); root.add(m); return m; } };
   }
   const FRUIT = [0xb8322a, 0xe08a26, 0xe6c93a, 0x7ea83a, 0xc4412e, 0x5b3560, 0xa9c57a, 0xd8b23c, 0x8c2f3f, 0x4f7d32], CLOTH = [0x22262e, 0x9a2f2f, 0x2f4a7a, 0xd8d4c8, 0x3f6a4a, 0xc98a2c, 0x6a4a7a, 0x7a7f86];
-  const S = { food: null, shop: null, foodCover: null, shopCover: null, lamp: null, x: 0, z: 0 };
+  const S = { food: null, shop: null, foodCover: null, shopCover: null, lamp: null, x: 0, z: 0, glow: { value: 0 }, boards: [], bulbs: [], over: [], pools: null, floor: [], root: null, on: false };
+  const WARM = 0xffc27a;
 
   function build(city) {
-    S.food = S.shop = S.foodCover = S.shopCover = S.lamp = null;
+    S.food = S.shop = S.foodCover = S.shopCover = S.lamp = S.pools = null; S.boards = []; S.bulbs = []; S.over = []; S.floor = []; S.on = false; S.glow.value = 0; V.lamps = [];
     const rec = (CBZ.metroCities || []).find(function (m) { return m && m.plan && m.plan.market; }), K = CBZ.harbourKit; if (!rec || !K || !city || !city.root) return;
     const M = rec.plan.market, root = city.root, A = sheet(), goods = { food: sheet(), shop: sheet() }, cover = { food: sheet(), shop: sheet() }, L = sheet(), lite = CBZ.facadeLite ? CBZ.facadeLite() : false, H = K.begin(root), boards = [], STEEL = 0x24463a, WOOD = 0x8a6a48, DARK = 0x4c3826, ZINC = 0x8d979b, BRICK = 0x8a4d3a, STONE = 0xb3a994;
+    // where the light comes from: [x, y, z, how strong]. The tubes under the roofs, three globes along every front, the strings over the square, the lantern
+    M.walks.forEach(function (w) { const x0 = w.x0 + INSET, len = w.x1 - w.x0 - 2 * INSET, zc = (w.z0 + w.z1) / 2, dep = w.z1 - w.z0 - 2 * INSET; for (let k = 0; k < 4; k++) for (const e of [-1, 1]) V.lamps.push([x0 + (k + 0.5) * len / 4, 3.2, zc + e * dep * 0.3, 1.3]); });
+    for (const q of M.stalls) for (const a of [-6, 0, 6]) V.lamps.push([q.cx + a, 3.0, q.zf + q.s * 0.75, 1.1]);
+    for (const w of [M.walks[0], M.walks[1]]) for (const f of [0.12, 0.5, 0.88]) for (const e of [-6, 0, 6]) V.lamps.push([w.x0 + (w.x1 - w.x0) * f, 3.7, M.zq + e, 0.7]); V.lamps.push([M.xm, 5.6, M.zq, 0.9]);
     const solid = function (x0, x1, z0, z1, y1) { H.solid(x0, z0, x1, z1, y1); };
     // ---- the halls
     M.walks.forEach(function (w, i) {
@@ -86,6 +110,8 @@
     });
     // ---- the stalls. a: along the front from its middle, d: in from the front, y: up from the paving
     for (const q of M.stalls) {
+      for (const a of [-6, 0, 6]) { const x = q.cx + a, z = q.zf + q.s * 0.42; L.lump(0xffe2b4, x, 2.98, z, 0.13, 0.13, 0.13); A.box(0x1c1c1c, x, 3.38, z, 0.03, 0.6, 0.03); S.bulbs.push({ x: x, y: 2.98, z: z, c: WARM, s: 0.75, g: 5, f: 2.5 }); }
+      S.over.push({ x: q.cx, y: 3.0, z: q.zf + q.s * 1.1, kind: "lamp", ref: { broken: false }, hex: WARM, k: 0.55 }); S.floor.push({ x: q.cx, y: G + 0.02, z: q.zf + q.s * 1.9, ry: 0, sx: 19, sz: 9, color: WARM, k: 0.55, nz: 0, h: 4.2 });
       const T = q.t, g = T.kind === "food" ? "food" : "shop", B = goods[g], V = cover[g], P = function (a, d) { return [q.cx + a, q.zf - q.s * d]; }, end = q.half - 0.8, n = lite ? 5 : 9, hs = function (k, m) { return CBZ.hash01 ? CBZ.hash01(q.cx + k, q.zf, m) : 0.5; };
       const bx = function (U, c, a, d, y, w, h, dp, rx) { const p = P(a, d); U.box(c, p[0], y + G, p[1], w, h, dp, rx ? -q.s * rx : 0); }, lp = function (c, a, d, y, rx, ry, rz, turn) { const p = P(a, d); B.lump(c, p[0], y + G, p[1], rx, ry, rz, turn); };
       const slab = function (a0, a1, d0, d1, y1) { const p = P(a0, d0), r = P(a1, d1); solid(Math.min(p[0], r[0]), Math.max(p[0], r[0]), Math.min(p[1], r[1]), Math.max(p[1], r[1]), y1 + G); };
@@ -122,11 +148,21 @@
     // ---- the name over the way in from the street and on the avenue's side; the bulbs strung over the square
     { const z = w2.z1 - INSET - 0.6, half = PASS / 2 + INSET; A.box(STEEL, xm, 4.35, z, half * 2, 0.14, 0.14); A.box(STEEL, xm, 5.35, z, half * 2, 0.14, 0.14); A.box(DARK, xm, 4.85, z, half * 2 - 1, 0.86, 0.1); for (const e of [-1, 1]) boards.push({ t: "MARKET SQUARE", x: xm, y: 4.85, z: z + e * 0.07, r: e > 0 ? 0 : Math.PI, w: half * 2 - 1.2, h: 0.8, bg: "#1f3d33", fg: "#f3e2b4" }); }
     for (const w of [M.walks[0], M.walks[2]]) { const z = (w.z0 + w.z1) / 2, x = w.x0 + INSET - 0.32; boards.push({ t: "MARKET SQUARE", x: x - 0.02, y: 4.55, z: z, r: -Math.PI / 2, w: 6.4, h: 0.72, bg: "#1f3d33", fg: "#f3e2b4" }); }
-    for (let k = 0; k < 9; k++) { const x = X0 + 4 + k * (X1 - X0 - 8) / 8, za = w0.z1 - 0.3, zb = w2.z0 + 0.3, n = lite ? 9 : 17; if (Math.abs(x - xm) < 3) continue; for (let i = 0; i <= n; i++) { const f = i / n, y = 4.0 - 0.9 * 4 * f * (1 - f) * 0.5; L.box(0xffd9a0, x, y, za + (zb - za) * f, 0.1, 0.13, 0.1); } for (let i = 0; i < 6; i++) { const f0 = i / 6, f1 = (i + 1) / 6, y0 = 4.08 - 1.8 * f0 * (1 - f0), y1 = 4.08 - 1.8 * f1 * (1 - f1), l = (zb - za) / 6; A.box(0x1c1c1c, x, (y0 + y1) / 2, za + (zb - za) * (f0 + f1) / 2, 0.025, 0.025, Math.hypot(l, y1 - y0), -Math.atan2(y1 - y0, l)); } }
+    for (let k = 0; k < 9; k++) { const x = X0 + 4 + k * (X1 - X0 - 8) / 8, za = w0.z1 - 0.3, zb = w2.z0 + 0.3, n = lite ? 9 : 17; if (Math.abs(x - xm) < 3) continue; for (let i = 0; i <= n; i++) { const f = i / n, y = 4.0 - 0.9 * 4 * f * (1 - f) * 0.5; L.box(0xffd9a0, x, y, za + (zb - za) * f, 0.1, 0.13, 0.1); S.bulbs.push({ x: x, y: y, z: za + (zb - za) * f, c: WARM, s: 0.5, g: 4, f: 2.5 }); } for (let i = 0; i < 6; i++) { const f0 = i / 6, f1 = (i + 1) / 6, y0 = 4.08 - 1.8 * f0 * (1 - f0), y1 = 4.08 - 1.8 * f1 * (1 - f1), l = (zb - za) / 6; A.box(0x1c1c1c, x, (y0 + y1) / 2, za + (zb - za) * (f0 + f1) / 2, 0.025, 0.025, Math.hypot(l, y1 - y0), -Math.atan2(y1 - y0, l)); } }
     // ---- to the scene
+    for (const w of [M.walks[0], M.walks[1]]) for (const f of [0.25, 0.75]) { const x = w.x0 + (w.x1 - w.x0) * f; S.over.push({ x: x, y: 3.9, z: M.zq, kind: "lamp", ref: { broken: false }, hex: WARM, k: 0.65 }); S.floor.push({ x: x, y: G + 0.02, z: M.zq, ry: 0, sx: 24, sz: 20, color: WARM, k: 0.4, nz: 0, h: 6 }); }
+    S.over.push({ x: xm, y: 5.2, z: zq, kind: "lamp", ref: { broken: false }, hex: WARM, k: 0.9 }); S.floor.push({ x: xm, y: G + 0.02, z: zq, ry: 0, sx: 18, sz: 18, color: WARM, k: 0.5, nz: 0, h: 5 }); S.bulbs.push({ x: xm, y: 5.6, z: zq, c: WARM, s: 1.6, g: 8, f: 4 });
     const paint = new THREE.MeshLambertMaterial({ vertexColors: true }), lamp = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xffc070, emissiveIntensity: 0 });
     A.done(root, "market-halls", paint); S.food = goods.food.done(root, "market-goods-food", paint); S.shop = goods.shop.done(root, "market-goods", paint); S.foodCover = cover.food.done(root, "market-covers-food", paint); S.shopCover = cover.shop.done(root, "market-covers", paint); const lm = L.done(root, "market-lamps", lamp); if (lm) lm.castShadow = false; S.lamp = lamp; S.x = xm; S.z = zq;
-    const half = Math.ceil(boards.length / 2); K.words(root, boards.slice(0, half), "market-boards-1"); K.words(root, boards.slice(half), "market-boards-2");
+    // (the baked light: the surface's own colour, under a warm lamp, by the number in its uv)
+    paint.onBeforeCompile = function (sh) {
+      sh.uniforms.uMarket = S.glow;
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vMarket;").replace("#include <begin_vertex>", "#include <begin_vertex>\n  vMarket = uv.x;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vMarket;\nuniform float uMarket;").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.74, 0.47 ) * ( vMarket * uMarket );");
+    };
+    paint.customProgramCacheKey = function () { return "market-lamplight"; };
+    const half = Math.ceil(boards.length / 2); for (const m of [K.words(root, boards.slice(0, half), "market-boards-1"), K.words(root, boards.slice(half), "market-boards-2")]) if (m && m.material && m.material.map) { m.material.emissiveMap = m.material.map; m.material.emissive = new THREE.Color(0xffe6c0); m.material.emissiveIntensity = 0; S.boards.push(m.material); }
+    S.root = root;
     // ---- the businesses (the contract of city/shops.js and the keepers of city/peds.js; a lot with a `plan` and no drive gets no driveway and no pavement of its own)
     city.lots = city.lots || []; city.shopLots = city.shopLots || [];
     for (const q of M.stalls) {
@@ -140,12 +176,18 @@
     hours();
   }
   function hours() {
-    const h = CBZ.citySunHour ? CBZ.citySunHour() : 12, night = Math.max(0, Math.min(1, CBZ.nightAmount || 0));
+    const h = CBZ.citySunHour ? CBZ.citySunHour() : 12, lit = Math.max(0, Math.min(1, CBZ.litAmount == null ? CBZ.nightAmount || 0 : CBZ.litAmount)), open = h >= 5 && h < 23.5, on = open && lit > 0.03;
     for (const k of ["food", "shop"]) { const on = h >= HOURS[k][0] && h < HOURS[k][1]; if (S[k]) S[k].visible = on; if (S[k + "Cover"]) S[k + "Cover"].visible = !on; }
-    if (S.lamp) S.lamp.emissiveIntensity = night * (h >= 5 && h < 23.5 ? 1.15 : 0.12);
+    if (!S.lamp) return;
+    S.lamp.emissiveIntensity = lit * (open ? 1.25 : 0.12); S.glow.value = lit * (open ? 1.1 : 0.06); for (const m of S.boards) m.emissiveIntensity = lit * (open ? 0.6 : 0.03);
+    const A = CBZ.city && CBZ.city.arena, C = A && A._lightCandidates, LL = CBZ.lodLights, HW = CBZ.streetHW;
+    if (C && S.over.length && (C.indexOf(S.over[0]) >= 0) !== on) { if (on) C.push.apply(C, S.over); else for (const q of S.over) { const i = C.indexOf(q); if (i >= 0) C.splice(i, 1); } }
+    S.on = on; if (LL && LL.count && (LL.count("market-bulbs") > 0) !== on) { if (on) LL.lights("market-bulbs", S.bulbs); else LL.drop("market-bulbs"); }
+    if (on && !S.pools && HW && HW.lightPools && S.root) { S.pools = HW.lightPools(S.floor); if (S.pools) { S.pools.name = "market-light-pools"; S.pools.addTo(S.root); } }
+    if (S.pools) { HW.setPoolIntensity(S.pools, on ? lit * 0.9 : 0); HW.cullSets([S.pools], CBZ.camera && CBZ.camera.position); }
   }
   let wait = 0;
-  if (CBZ.onUpdate) CBZ.onUpdate(48, function (dt) { if (!S.lamp || (wait -= dt || 0) > 0) return; wait = 0.5; const P = CBZ.player; if (P && P.pos && Math.hypot(P.pos.x - S.x, P.pos.z - S.z) < 700) hours(); });
+  if (CBZ.onUpdate) CBZ.onUpdate(48, function (dt) { if (!S.lamp || (wait -= dt || 0) > 0) return; wait = 0.5; hours(); });
   CBZ.addLandmass(build, 43.5);
   CBZ.marketSquare = { plan: plan, state: S };
 })();
