@@ -5,7 +5,7 @@
    packed and once not, and the two sets of JSON side by side:
 
      node ~/harness/out/gta6/wave3/scenes.mjs <outdir> --file tools/diet-page.js --var __diet \
-          --params "device=phone&cfg_DRAW_PACK=1" --scenes enter,rockets,tower,car,rebuilt
+          --params "device=phone&cfg_DRAW_PACK=1" --scenes enter,rockets      (then, if wanted: tower,car,rebuilt)
      node ... --params "device=phone&cfg_DRAW_PACK=0" ...
 
      window.__diet = "enter"     ten seconds from the moment he is put down at 28,-700 and walks up the street.
@@ -14,6 +14,8 @@
                      "tower"     a tall one brought down
                      "car"       a saloon through a shop window at 60 km/h
                      "rebuilt"   all of it put back
+
+   Time is stepped, not waited for: each scene is over in seconds.
 
    What comes back:
      gone      the pieces the building has lost, by name: the same list with and without packing
@@ -40,17 +42,18 @@
   }
   if (!await until(() => C.bootComplete && C.game && C.game.state === "playing" && C.city && C.city.arena, 120)) return JSON.stringify(Object.assign(out, { error: "never started" }));
   if (C.dayPhase) C.dayPhase(0.22);
+  // the page's own loop, stopped and let go again; and time, stepped by hand: thirty steps a second, a picture every tenth
+  const halt = () => { const raf = window.requestAnimationFrame; let cb = null; window.requestAnimationFrame = (f) => { cb = f; return 0; }; return () => { window.requestAnimationFrame = raf; if (cb) raf.call(window, cb); }; };
+  const step = async (s, f) => { for (let i = 0; i < s * 30; i++) { C.hitstop = C.slowmo = 0; C.stepSim(1 / 30); if (i % 10 === 9) { C.renderer.render(C.scene, C.camera); await sleep(0); if (f && f()) return true; } } return !!(f && f()); };
   const R = C.renderer, gl = R.getContext(), floor = (x, z) => (C.floorAt ? +C.floorAt(x, z, 3) || 0 : 0), HOME = [28, -700];
   const stand = (x, z) => { P._aircraft = null; P.driving = false; P.pos.x = x; P.pos.z = z; P.pos.y = floor(x, z) + 0.02; P.vy = 0; };
   const view = (ex, ey, ez, ax, ay, az) => { window.__dietCam = { eye: [ex, ey, ez], at: [ax, ay, az] }; };
-  // the page's own loop, stopped and let go again
-  const halt = () => { const raf = window.requestAnimationFrame; let cb = null; window.requestAnimationFrame = (f) => { cb = f; return 0; }; return () => { window.requestAnimationFrame = raf; if (cb) raf.call(window, cb); }; };
   const told = () => { const L = [...window.__dietE].map(([k, q]) => ({ what: k, n: q.n, at: q.at, scene: q.scene })); out.nulls = L.filter((q) => /of (null|undefined)|is not (a function|defined|iterable)|(null|undefined) is not/.test(q.what)); out.errors = L.filter((q) => out.nulls.indexOf(q) < 0).slice(0, 8); };
 
   /* ---- what a new street costs ---------------------------------------------- */
   if (/^enter/.test(scene)) {
     const [x, z, dx, dz] = scene.split("_").slice(1).map(Number).concat([NaN, NaN, NaN, NaN]).slice(0, 4).map((v, i) => (isFinite(v) ? v : [HOME[0], HOME[1], 1, 0][i]));
-    out.from = [Math.round(P.pos.x), Math.round(P.pos.z)]; await sleep(300); const go = halt(); await sleep(120); const px = new Uint8Array(4), st = [], dr = [], did = []; let last = C.drawPack ? C.drawPack.stats() : null;
+    out.from = [Math.round(P.pos.x), Math.round(P.pos.z)]; const go = halt(); await sleep(60); const px = new Uint8Array(4), st = [], dr = [], did = []; let last = C.drawPack ? C.drawPack.stats() : null;
     for (let f = 0; f < 300; f++) {
       const X = x + dx * f * 0.1, Z = z + dz * f * 0.1; stand(X, Z); view(X, P.pos.y + 1.65, Z, X + dx * 20, P.pos.y + 1.2, Z + dz * 20); C.hitstop = C.slowmo = 0;
       const a = performance.now(); C.stepSim(1 / 30); const b = performance.now(); R.render(C.scene, C.camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const c = performance.now();
@@ -87,15 +90,16 @@
 
   /* ---- the same moment, both ways -------------------------------------------- */
   function both() {
-    const go = halt(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, shot = () => { C.renderFrame(); const a = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a); return a; };
-    try {
+    const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, shot = () => { C.renderFrame(); const a = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a); return a; };
+    {
       for (let i = 0; i < 600; i++) { C.renderFrame(); const s = C.drawPack.stats(); if (i > 2 && !s.waiting && !s.waited) break; }
       const A = shot(), s = C.drawPack.stats(); C.CONFIG.DRAW_PACK = false; let B; try { C.renderFrame(); B = shot(); } finally { C.CONFIG.DRAW_PACK = was; } const A2 = shot();
       const d = Math.round(w / innerWidth) || 1, cell = 8 * d, nx = Math.ceil(w / cell), diff = (p, q) => { const n = new Uint16Array(nx * Math.ceil(h / cell)); let k = 0; for (let i = 0, y = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) if (Math.abs(p[i] - q[i]) > 24 || Math.abs(p[i + 1] - q[i + 1]) > 24 || Math.abs(p[i + 2] - q[i + 2]) > 24) { k++; n[Math.floor(y / cell) * nx + Math.floor(x / cell)]++; } const L = []; n.forEach((v, i) => { if (v > cell * cell * 0.4) L.push([(i % nx) * 8, Math.round((h - (Math.floor(i / nx) + 1) * cell) / d), Math.round(v / cell / cell * 100)]); }); return { k, L }; };
       const D = diff(A, B), N = diff(A, A2); return { pixels: D.k, of: w * h, patches: D.L.length, where: D.L.slice(0, 24), noise: N.k, sent: Math.round(s.sent), whole: Math.round(s.whole), lookedAt: [w, h] };
-    } finally { go(); }
+    }
   }
-  const finish = async (S) => { if (S) Object.assign(out, pieces(S)); out.strangers = strangers(); if (packed) out.picture = both(); told(); await sleep(400); return JSON.stringify(out); };
+  const T0 = performance.now(), go = halt();
+  const finish = async (S) => { if (S) Object.assign(out, pieces(S)); out.strangers = strangers(); if (packed) out.picture = both(); told(); out.seconds = r1((performance.now() - T0) / 1000); go(); return JSON.stringify(out); };
 
   /* ---- the building ----------------------------------------------------------- */
   const col = [], solid = (x, z, r) => (C.queryCollidersNear ? C.queryCollidersNear(x, z, r, col) || col : []).some((c) => c.minX != null && x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ && !(c.y0 > 2.4) && !(c.y1 < 0.5));
@@ -105,39 +109,39 @@
     for (const l of L) { const b = l.building; for (const [nx, nz] of [[b.door && b.door.nx, b.door && b.door.nz], [0, 1], [0, -1], [1, 0], [-1, 0]]) { if (!(Math.abs(nx) + Math.abs(nz) === 1)) continue; const h = nx ? b.w / 2 : b.d / 2; let free = true; for (let q = 4; q <= back && free; q += 4) free = !solid(l.cx + nx * (h + q), l.cz + nz * (h + q), 1); if (free) { used.add(b); return { b, x: l.cx, z: l.cz, nx, nz, h, top: b.h || b.storeys * 3.2, base: floor(l.cx + nx * (h + 4), l.cz + nz * (h + 4)) }; } } }
     return null;
   }
-  const near = async (x, z) => { if (Math.hypot(P.pos.x - x, P.pos.z - z) > 60) { stand(x, z); await sleep(9000); } stand(x, z); await sleep(1200); };
-  const quiet = async (S) => { await until(() => S().length && S().every((q) => !q.gen && !q.pending.length && (q.ready || q.failed)), 25); await until(() => !C.collapse.active() && !(C.collapse._bodies || []).length, 30); await sleep(1500); };
+  const near = async (x, z) => { if (Math.hypot(P.pos.x - x, P.pos.z - z) > 60) { stand(x, z); await step(4); } stand(x, z); await step(0.5); };
+  const quiet = async (S) => { await step(8, () => S().length && S().every((q) => !q.gen && !q.pending.length && (q.ready || q.failed))); await step(9, () => !C.collapse.active() && !(C.collapse._bodies || []).length); await step(0.5); };
 
   if (scene === "rockets") {
-    await near(HOME[0], HOME[1]); const B = pick(5, 16, 150, 20); if (!B) return JSON.stringify(Object.assign(out, { error: "no building" }));
-    const back = 22, sx = B.x + B.nx * (B.h + back), sz = B.z + B.nz * (B.h + back), fh = B.top / B.b.storeys; stand(sx, sz); view(sx, B.base + 3, sz, B.x + B.nx * B.h, B.base + fh * 2.6, B.z + B.nz * B.h); await sleep(3000);
+    await near(HOME[0], HOME[1]); const B = pick(5, 16, 150, 20); if (!B) return go(), JSON.stringify(Object.assign(out, { error: "no building" }));
+    const back = 22, sx = B.x + B.nx * (B.h + back), sz = B.z + B.nz * (B.h + back), fh = B.top / B.b.storeys; stand(sx, sz); view(sx, B.base + 3, sz, B.x + B.nx * B.h, B.base + fh * 2.6, B.z + B.nz * B.h); await step(0.7);
     out.tiles = keep(B.x, B.z, 40); out.at = [B.x, B.z, B.b.storeys, B.nx, B.nz].map(r1);
-    for (const [u, s] of [[-2.5, 1.5], [3, 3.5]]) { C.detonate(B.x + B.nx * (B.h + 0.12) + B.nz * u, B.base + fh * s, B.z + B.nz * (B.h + 0.12) + B.nx * u, "rpg", { byPlayer: true, kind: "rpg", dirx: -B.nx, dirz: -B.nz, dir: new T.Vector3(-B.nx, 0, -B.nz), surfNormal: new T.Vector3(B.nx, 0, B.nz) }); await sleep(2500); }
-    await quiet(structs); stand(sx, sz); await sleep(5000); const S = structs().find((q) => Math.hypot(q.ox - B.x, q.oz - B.z) < 4); if (!S) out.error = "the rockets left no mark on it"; return finish(S);
+    for (const [u, s] of [[-2.5, 1.5], [3, 3.5]]) { C.detonate(B.x + B.nx * (B.h + 0.12) + B.nz * u, B.base + fh * s, B.z + B.nz * (B.h + 0.12) + B.nx * u, "rpg", { byPlayer: true, kind: "rpg", dirx: -B.nx, dirz: -B.nz, dir: new T.Vector3(-B.nx, 0, -B.nz), surfNormal: new T.Vector3(B.nx, 0, B.nz) }); await step(1.2); }
+    await quiet(structs); stand(sx, sz); await step(1); const S = structs().find((q) => Math.hypot(q.ox - B.x, q.oz - B.z) < 4); if (!S) out.error = "the rockets left no mark on it"; return finish(S);
   }
   if (scene === "tower") {
-    await near(HOME[0], HOME[1]); const B = pick(14, 48, 320, 24); if (!B) return JSON.stringify(Object.assign(out, { error: "no tower" }));
-    const back = Math.min(95, 24 + B.top * 0.9), sx = B.x + B.nx * (B.h + back), sz = B.z + B.nz * (B.h + back); await near(sx, sz); view(sx, B.base + 9, sz, B.x, B.base + B.top * 0.42, B.z); await sleep(3000);
+    await near(HOME[0], HOME[1]); const B = pick(14, 48, 320, 24); if (!B) return go(), JSON.stringify(Object.assign(out, { error: "no tower" }));
+    const back = Math.min(95, 24 + B.top * 0.9), sx = B.x + B.nx * (B.h + back), sz = B.z + B.nz * (B.h + back); await near(sx, sz); view(sx, B.base + 9, sz, B.x, B.base + B.top * 0.42, B.z); await step(0.7);
     out.tiles = keep(B.x, B.z, 60); out.at = [B.x, B.z, B.b.storeys, B.nx, B.nz].map(r1);
     C.collapse.damage(B.b, { x: B.x, y: B.base + 4, z: B.z }, Math.max(B.b.w, B.b.d) * 0.7, 1, { x: B.nx, y: 0, z: B.nz }, { frac: true });
-    out.fell = await until(() => C.collapse.active() > 0, 20); await quiet(structs); await sleep(4000); const S = structs().find((q) => Math.hypot(q.ox - B.x, q.oz - B.z) < 4); if (!S) out.note = "nothing of it is kept"; return finish(S);
+    out.fell = await step(6, () => C.collapse.active() > 0); await quiet(structs); await step(1); const S = structs().find((q) => Math.hypot(q.ox - B.x, q.oz - B.z) < 4); if (!S) out.note = "nothing of it is kept"; return finish(S);
   }
   if (scene === "car") {
     await near(HOME[0], HOME[1]); const G = C.cityGlassRecs || [], bld = (g) => (C.city.arena.lots || []).find((l) => l.building && l.building.w && Math.abs(g.x - l.cx) < l.building.w / 2 + 1.2 && Math.abs(g.z - l.cz) < l.building.d / 2 + 1.2);
     let hit = null; for (const g of G.map((g, i) => ({ g, i })).filter(({ g }) => !g.shattered && !g.yaw && g.hh > 0.7 && Math.max(g.hw, g.hd) > 0.8 && g.y < floor(g.x, g.z) + 3 && Math.hypot(g.x - HOME[0], g.z - HOME[1]) < 170).sort((a, b) => Math.hypot(a.g.x - HOME[0], a.g.z - HOME[1]) - Math.hypot(b.g.x - HOME[0], b.g.z - HOME[1]))) {
       const l = bld(g.g); if (!l || used.has(l.building)) continue; const along = g.g.hw < g.g.hd, nx = along ? Math.sign(g.g.x - l.cx) : 0, nz = along ? 0 : Math.sign(g.g.z - l.cz); if (Math.abs((along ? g.g.x - l.cx : g.g.z - l.cz)) < (along ? l.building.w : l.building.d) / 2 - 1.2) continue;
       let free = true; for (let q = 2.2; q <= 17 && free; q += 1.5) free = !solid(g.g.x + nx * q, g.g.z + nz * q, 1.15) && !(C.cityCars || []).some((c) => c.pos && Math.hypot(c.pos.x - g.g.x - nx * q, c.pos.z - g.g.z - nz * q) < 3.4); if (free) { hit = Object.assign(g, { nx, nz, l }); break; } }
-    if (!hit) return JSON.stringify(Object.assign(out, { error: "no shop window with a clear run at it" }));
-    const { g, nx, nz } = hit, y = floor(g.x + nx * 4, g.z + nz * 4), sx = g.x + nx * 11 + nz * 7, sz = g.z + nz * 11 + nx * 7; used.add(hit.l.building); stand(sx, sz); view(sx, y + 2, sz, g.x, y + 1.3, g.z); await sleep(3500);
+    if (!hit) return go(), JSON.stringify(Object.assign(out, { error: "no shop window with a clear run at it" }));
+    const { g, nx, nz } = hit, y = floor(g.x + nx * 4, g.z + nz * 4), sx = g.x + nx * 11 + nz * 7, sz = g.z + nz * 11 + nx * 7; used.add(hit.l.building); stand(sx, sz); view(sx, y + 2, sz, g.x, y + 1.3, g.z); await step(0.7);
     out.at = [g.x, g.z, nx, nz].map(r1); out.tiles = keep(g.x, g.z, 30); const round = (q) => Math.hypot(q.x - g.x, q.z - g.z) < 16, before = new Set(G.filter((q) => round(q) && q.shattered));
-    const car = C.cityAddParkedCar(g.x + nx * 14, g.z + nz * 14, Math.atan2(-nx, -nz), { modelName: "Bison Vista" }); if (!car) return JSON.stringify(Object.assign(out, { error: "no car" }));
-    if (C.cityWakeCar) C.cityWakeCar(car); Object.assign(car, { ai: false, vx: -nx * 16.7, vz: -nz * 16.7, v: 16.7, _runaway: true, wreckT: 9 }); await sleep(5000);
+    const car = C.cityAddParkedCar(g.x + nx * 14, g.z + nz * 14, Math.atan2(-nx, -nz), { modelName: "Bison Vista" }); if (!car) return go(), JSON.stringify(Object.assign(out, { error: "no car" }));
+    if (C.cityWakeCar) C.cityWakeCar(car); Object.assign(car, { ai: false, vx: -nx * 16.7, vz: -nz * 16.7, v: 16.7, _runaway: true, wreckT: 9 }); await step(3);
     out.gone = G.map((q, i) => (round(q) && q.shattered && !before.has(q) ? "pane " + i + " at " + r1(q.x) + "," + r1(q.y) + "," + r1(q.z) : null)).filter(Boolean); out.car = [r1((car.pos.x - g.x) * -nx + (car.pos.z - g.z) * -nz), "m past the glass"]; out.holes = C.cityFracture && C.cityFracture.liveCount ? C.cityFracture.liveCount() : null;
     out.stillDrawn = G.filter((q) => round(q) && q.shattered && q.pool && q.inst >= 0).filter((q) => { const a = q.pool.instanceMatrix && q.pool.instanceMatrix.array, o = q.inst * 16; return a && Math.hypot(a[o], a[o + 1], a[o + 2]) > 1e-3; }).length;
     return finish(null);
   }
   if (scene === "rebuilt") {
-    C.collapse.reset(); if (C.cityGlassReset) C.cityGlassReset(); await sleep(4000); let n = 0; const who = []; (window.__dietKept || new Map()).forEach((was, o) => { if (o.geometry.index !== was.ix) return; const I = read(was.ix); if (!I) return; let m = 0; for (let t = 0; t < I.length; t++) if (I[t] !== was.I[t]) m++; if (m) { n += m; who.push(o.name + ": " + m); } }); out.notBack = n; out.who = who.slice(0, 8); return finish(null);
+    C.collapse.reset(); if (C.cityGlassReset) C.cityGlassReset(); await step(1); let n = 0; const who = []; (window.__dietKept || new Map()).forEach((was, o) => { if (o.geometry.index !== was.ix) return; const I = read(was.ix); if (!I) return; let m = 0; for (let t = 0; t < I.length; t++) if (I[t] !== was.I[t]) m++; if (m) { n += m; who.push(o.name + ": " + m); } }); out.notBack = n; out.who = who.slice(0, 8); return finish(null);
   }
-  return JSON.stringify(Object.assign(out, { error: "no such scene" }));
+  return go(), JSON.stringify(Object.assign(out, { error: "no such scene" }));
 })()
