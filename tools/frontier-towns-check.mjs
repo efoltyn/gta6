@@ -28,7 +28,7 @@ sb.document = { querySelector: () => null, createElement: () => ({ getContext: (
 vm.createContext(sb);
 const src = (f) => fs.readFileSync(path.join(ROOT, f), "utf8"), load = (f) => vm.runInContext(src(f), sb, { filename: f });
 const C = sb.CBZ = { FRONTIER: true, CONFIG: {}, CITY: {}, onUpdateSorted() {}, game: {}, player: { pos: { x: 0, z: 0 } } };
-load("src/core/seed.js"); load("src/world/mountain_detail.js"); for (const f of ["world", "land", "trees", "towns", "places", "street", "dress", "life"]) load("src/frontier/" + f + ".js");
+load("src/core/seed.js"); load("src/world/mountain_detail.js"); for (const f of ["world", "land", "trees", "towns", "places", "street", "harbour", "dress", "life"]) load("src/frontier/" + f + ".js");
 const F = C.frontier; F.motels = F.motelSites(); F.crewLots = F.crewSites();
 const drawn = F.places.map((p, i) => ({ i, name: p[0], cx: p[1], cz: p[2], L: F.layoutOf(i) })).filter((t) => t.L);
 ok(drawn.length >= 2, "drawn: " + drawn.length + " of " + (F.places.length - 1) + " towns", drawn.map((t) => t.name).join(", "));
@@ -65,17 +65,20 @@ console.log("\n  " + passes + " passed, " + fails + " failed"); for (const s of 
 const di = process.argv.indexOf("--draw");
 if (di > 0) {
   const { writePng } = await import("./lib/png.mjs"), dir = process.argv[di + 1]; fs.mkdirSync(dir, { recursive: true });
-  for (const t of drawn) {
-    const L = t.L, m = 70, x0 = L.rect.minX - m, z0 = L.rect.minZ - m, S = 2.6, W = Math.round((L.rect.maxX - L.rect.minX + 2 * m) * S), H = Math.round((L.rect.maxZ - L.rect.minZ + 2 * m) * S), px = new Uint8Array(W * H * 4);
+  const want = process.env.ONLY ? process.env.ONLY.split(",") : null;                          // ONLY=4,13 draws those towns
+  for (const t of drawn.filter((q) => !want || want.includes(String(q.i)))) {
+    const L = t.L, m = 70, x0 = L.rect.minX - m, z0 = L.rect.minZ - m, S = Math.min(2.6, 760 / Math.max(L.rect.maxX - L.rect.minX, L.rect.maxZ - L.rect.minZ)), W = Math.round((L.rect.maxX - L.rect.minX + 2 * m) * S), H = Math.round((L.rect.maxZ - L.rect.minZ + 2 * m) * S), px = new Uint8Array(W * H * 4);
     const put = (i, c) => { px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; px[i + 3] = 255; }, rects = [];
     const add = (b, c) => rects.push([b, c]); for (const l of L.lots) { const b = box(l); add(b, [196, 188, 160]); const s = l.pick.shopKind ? 1 : 3; add({ x0: b.x0 + s, x1: b.x1 - s, z0: b.z0 + s, z1: b.z1 - s }, l.pick.shopKind ? [205, 92, 60] : [92, 110, 130]); }
     for (const l of L.dead) { const b = box(l); add({ x0: b.x0 + 1, x1: b.x1 - 1, z0: b.z0 + 1, z1: b.z1 - 1 }, [70, 62, 52]); }
     for (const q of F.motels) add({ x0: q.x - 15, x1: q.x + 15, z0: q.z - 15, z1: q.z + 15 }, [50, 150, 150]); for (const q of F.crewLots) add({ x0: q.x - 7, x1: q.x + 7, z0: q.z - 7, z1: q.z + 7 }, [150, 40, 90]);
-    for (const k of ["mine", "stack", "tower"]) if (L.def[k]) add({ x0: t.cx + L.def[k].x - 6, x1: t.cx + L.def[k].x + 6, z0: t.cz + L.def[k].z - 6, z1: t.cz + L.def[k].z + 6 }, [20, 20, 20]);
+    for (const k in F.MARKS) if (L.def[k]) add({ x0: t.cx + L.def[k].x - 6, x1: t.cx + L.def[k].x + 6, z0: t.cz + L.def[k].z - 6, z1: t.cz + L.def[k].z + 6 }, [20, 20, 20]);
+    for (const [a, b, u, v, n] of L.def.piers || []) add({ x0: t.cx + Math.min(a, a + u * n) - 1.6, x1: t.cx + Math.max(a, a + u * n) + 1.6, z0: t.cz + Math.min(b, b + v * n) - 1.6, z1: t.cz + Math.max(b, b + v * n) + 1.6 }, [120, 92, 60]);
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const x = x0 + i / S, z = z0 + j / S, y = F.height(x, z), sh = Math.max(-60, Math.min(60, (F.height(x + 4, z + 4) - y) * 9)); let c = [Math.min(255, 128 + y * 0.7 + sh), Math.min(255, 138 + y * 0.6 + sh), Math.min(255, 104 + y * 0.8 + sh)].map((v) => Math.max(0, v));
+      const wet = F.coast(x, z); if (wet < 0) c = [52, 92, 116].map((v) => v * (1 + Math.max(-0.4, wet / 220)));
       if (F.routes.some(([a, b, u, v]) => x > Math.min(a, u) - 10 && x < Math.max(a, u) + 10 && z > Math.min(b, v) - 10 && z < Math.max(b, v) + 10)) c = [58, 60, 64];
-      for (const s of L.lanes) { let d = Infinity; for (const p of s.pts) d = Math.min(d, Math.hypot(p[0] - x, p[1] - z)); if (d < s.half) c = [112, 100, 84]; }
+      for (const s of L.lanes) for (const p of s.pts) if (Math.abs(p[0] - x) < s.half + 1 && Math.abs(p[1] - z) < s.half + 1 && Math.hypot(p[0] - x, p[1] - z) < s.half) { c = [112, 100, 84]; break; }
       for (const [b, q] of rects) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) c = q; put((j * W + i) * 4, c);
     }
     const f = path.join(dir, t.name.toLowerCase().replace(/ /g, "-") + ".png"); writePng(f, W, H, (i, j) => { const o = (j * W + i) * 4; return [px[o], px[o + 1], px[o + 2]]; }); console.log("  drew " + f + " " + W + "x" + H);

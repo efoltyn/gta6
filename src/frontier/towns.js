@@ -57,6 +57,43 @@
       people: [["minefire", -1.1, 0.9, "miner"], ["minefire", 1.2, 0.8, "miner"], ["minefire", 0.1, -1.3, "miner"], ["mine", -7, -7, "miner", { face: 0.6 }], ["mine", 9, -9, "miner", { face: 3.4 }], ["door:last shift", 2.2, 2.0, "miner", { face: 0.9 }], ["door:last shift", 3.1, 2.7, "miner", { face: -2.2 }],
         ["door:union hall", -2.4, 2.1, "miner", { face: 0.3 }], ["board", 0.5, 1.2, "miner"], ["bench", 0, 0, "retired miner", { sit: 0, as: "resident" }], ["rowfire", 1.1, 0.7, "miner"], ["rowfire", -0.9, 1.1, "resident", { as: "resident" }], ["plough", 2.4, 2.6, "plough driver"], ["door:hardware", 2.0, 1.8, "shop hand", { face: 0 }], ["door:diner", -1.9, 2.0, "miner", { face: -0.7 }]],
     },
+    // CAPE HARBOR: one street bent right round its bay, shops with their backs to
+    // the hill, boats at the end of the piers, cottages out along the cape to the light
+    4: {
+      palette: { ground: 0x8d8f86, verge: 0x6f7560, road: 0x6d6c69, wood: 0x6b5a48, accent: 0x33505f, sidewalk: 0x8b8a84, edge: 0x7d7b74 }, biome: "port", level: 40, poles: -1, earth: { hex: 0x7f7c72, reach: 60, k: 0.5 }, surface: { street: "setts", yard: "slabs" },
+      woods: { kind: "fir", step: 13, reach: 420, from: 30, inside: 60, top: 60, grade: 0.7, bare: 0.6, h: [6, 12] },
+      bay: [[250, 330, 190, 250], [330, 760, 150, 400], [380, 1120, 260, 260]],
+      streets: [
+        { name: "Harbour Street", half: 4.4, main: true, pts: [[12, 262], [36, 246], [44, 222], [70, 169], [124, 101], [193, 60], [250, 50], [307, 59], [376, 101], [430, 169], [457, 234], [470, 300]],
+          left: [[home("Fisherman's Cottage", 0xb5654a), 15, 17], [home("Fisherman's Cottage", 0x8fa9b5), 15, 17], 4, [shop("NET LOFT", "hardware", 0x6b5a48), 16, 16], [shop("THE DROWNED BELL", "bar", 0x2f4a52, 2), 16, 16], [shop("SALT & PLEDGE", "pawn", 0x5f6b70), 16, 16], [shop("HARBOUR BANK", "bank", 0x8b8478, 2), 21, 17], [shop("CAPE CHANDLERY", "hardware", 0x35505c), 17, 16], 12, [shop("THE GALLEY", "food", 0xa9573c), 17, 16], [shop("OILSKINS", "clothing", 0xb99a3a), 16, 16],
+            [shop("HARPOON & GUN", "guns", 0x46525a), 17, 16], [shop("BAY FUEL", "gas", 0x5a6a72), 28, 21], 4, [home("Captain's House", 0xe3ddd0, { storeys: 2, rent: 160 }), 20, 22], 14, [home("Fisherman's Cottage", 0x7d9a7f), 15, 17], 6, [home("Fisherman's Cottage", 0xd7c08a), 15, 17], 5, [home("Fisherman's Cottage", 0x9b5a52), 15, 17], 9, [home("Fisherman's Cottage", 0xc7d1cb), 15, 17], 6, [home("Fisherman's Cottage", 0x6f8f9f), 15, 17], 12, [home("Fisherman's Cottage", 0xb98a4e), 15, 17]],
+          right: [150, [shop("FISH MARKET", "food", 0x4d7480), 21, 13], 40, [shop("BOAT SHED", "chop", 0x7a5a44, 1, { opts: { showroom: true } }), 20, 14], 30, [DEAD, 24, 14]] },
+        { name: "Cape Lane", half: 3, lamps: 52, pts: [[40, 238], [38, 290], [52, 360], [42, 430], [64, 505], [96, 572]],
+          left: [24, [home("Fisherman's Cottage", 0x9b5a52), 14, 15], 10, [home("Fisherman's Cottage", 0xd9cfae), 14, 15], 18, [home("Fisherman's Cottage", 0x6f8f9f), 14, 15], 20, [home("Fisherman's Cottage", 0xb98a4e), 14, 15]], right: [150, [home("Fisherman's Cottage", 0xc7d1cb), 14, 15], 16, [home("Fisherman's Cottage", 0x8c6a5a), 14, 15]] },
+        { name: "Ferry Lane", half: 3.4, pts: [[206, 12], [204, 34], [198, 58]] },
+      ],
+      light: { x: 112, z: 612 }, mayor: { x: 200, z: 66 },
+      piers: [[214, 84, 0, 1, 58], [292, 86, 0, 1, 66], [66, 300, 1, 0, 44], [434, 312, -1, 0, 46]],
+      boats: [["trawler", 220, 118, 0, 0], ["trawler", 285.5, 128, 3.14, 1], ["trawler", 298.5, 112, 0, 2], ["dory", 209, 104, 0.1, 0], ["dory", 209.4, 122, -0.1, 1], ["dory", 92, 304, 1.57, 2], ["trawler", 402, 306, 1.57, 1], ["dory", 414, 317, 1.5, 0], ["trawler", 240, 230, 0.7, 2]],
+      moor: [[298.5, 138, 0, "Speedboat"], [86, 295.5, 1.57, "Speedboat"]],
+      life: [["pots", "Harbour Street", 0.30, -1, 0.3, "pots"], ["nets", "Harbour Street", 0.42, -1, 0, "nets"], ["fishboxes", "Harbour Street", 0.50, -1, 0], ["fishboxes", "by:fish market", 0.1, 0, 0], ["upturned", "Harbour Street", 0.36, -1, 0.5], ["anchor", "Harbour Street", 0.47, 1, 0], ["bench", "Harbour Street", 0.56, -1, 3.14, "bench"], ["board", "Harbour Street", 0.45, -1, 0, "board"], ["pots", "Harbour Street", 0.66, -1, 0], ["crane", "Harbour Street", 0.60, -1, 3.14],
+        ["fire", "Harbour Street", 0.72, -1, 0, "fire"], ["upturned", "Cape Lane", 0.4, -1, 0.8], ["pots", "Cape Lane", 0.7, -1, 0.2], ["nets", "Cape Lane", 0.25, 1, 0], ["mast", "by:fish market", 0.3, 0, 0], ["drums", "by:boat shed", 0.2, 0, 0], ["mast", "by:bay fuel", 0.2, 0, 0], ["logs", "by:boat shed", 0.6, 0, 1]],
+      people: [["nets", -1.2, 1.3, "fisherman"], ["nets", 1.3, 1.2, "fisherman"], ["pots", 0.6, 1.9, "fisherman"], ["door:drowned bell", 2.1, 2.1, "deckhand", { face: 0.6 }], ["door:drowned bell", 2.9, 2.9, "deckhand", { face: -2.3 }], ["door:fish market", -2.2, 2.2, "fishmonger", { face: 0.2 }], ["bench", 0, 0, "old captain", { sit: 0, as: "resident" }], ["board", 0.4, 1.3, "deckhand"], ["fire", 1.1, 0.7, "fisherman"], ["fire", -1.0, 0.9, "deckhand"], ["light", 6, 5, "lighthouse keeper", { face: 2.4 }], ["door:galley", -1.9, 2.1, "deckhand", { face: -0.6 }]],
+    },
+    // ORCHARD ROW: a crossroads, six buildings, and apples as far as you can see
+    13: {
+      palette: { ground: 0x7a7a52, verge: 0x66703f, road: 0x84745a, wood: 0x7a5a3c, accent: 0x8a3a2c, sidewalk: 0x8a8270, edge: 0x6b6a44 }, biome: "farmland", level: 34, poles: 1, earth: { hex: 0x74714a, reach: 90, k: 0.45 }, surface: { street: "lane", yard: "gravel" },
+      woods: { kind: "apple", rows: [[-232, -150, -30, -34], [-232, 44, -30, 170], [30, 60, 190, 176], [44, -210, 190, -112]], step: 7.6, reach: 330, from: 8, inside: 400, top: 40, grade: 0.4, bare: 0, h: [3.6, 4.8] },
+      road: { half: 11, line: [[12, 0], [210, 0]] },
+      streets: [
+        { name: "Highway", highway: true, half: 11, pts: [[14, 0], [190, 0]], left: [[shop("ROW GARAGE", "gas", 0x8a5a42), 28, 21]], right: [6, [shop("THE GRANGE STORE", "hardware", 0x9c4a38), 18, 17], 5, [shop("ROW DINER", "food", 0xb9a06a), 17, 16]] },
+        { name: "Grange Lane", half: 3.1, main: true, lamps: 0, pts: [[-12, 0], [-48, 5], [-96, -7], [-150, 4], [-206, 0]], left: [62, [home("Orchard House", 0xe6dfcc, { storeys: 2, rent: 110 }), 22, 24]], right: [30, [shop("GRANGE HALL", "bar", 0xd9d2c0), 20, 18], 60, [home("Picker's House", 0xc9b48a, { rent: 60 }), 16, 18]] },
+      ],
+      barn: { x: -128, z: -30, ry: 0 }, mill: { x: -172, z: 26 }, stand: { x: -26, z: 24, ry: 0 }, mayor: { x: 30, z: 22 },
+      park: [[-60, 14, 1.2, "Bison Hauler"], [66, 22, 0.2, "Bison Hauler"], [-104, -20, 2.9, "Bison Vista"]],
+      life: [["tractor", "Grange Lane", 0.50, -1, 0.9, "tractor"], ["bales", "by:barn", 0.3, 0, 0.4], ["bales", "by:barn", 0.55, 0, 1.2], ["applecrates", "by:stand", 0.1, 0, 0, "crates"], ["applecrates", "by:barn", 0.8, 0, 0.3], ["scarecrow", "Grange Lane", 0.30, 1, 0], ["scarecrow", "Grange Lane", 0.86, -1, 0], ["bench", "by:grange store", 0.24, 0, 0, "bench"], ["kennel", "by:orchard house", 0.4, 0, 0], ["mast", "by:row garage", 0.2, 0, 0], ["mast", "by:barn", 0.0, 0, 0], ["board", "by:grange hall", 0.2, 0, 0, "board"]],
+      people: [["tractor", 1.7, 1.2, "farmer", { face: 3.6 }], ["crates", 1.4, 1.1, "apple picker"], ["crates", -1.3, 1.2, "apple picker"], ["stand", 0, 3.2, "farm hand", { face: 3.14 }], ["bench", 0, 0, "farmer", { sit: 0, as: "resident" }], ["bench", 0, 0, "farmer", { sit: 1, as: "resident" }], ["door:grange hall", 2.2, 2.2, "farmer", { face: 0.5 }], ["barn", 6, 15, "farm hand", { face: 2.8 }]],
+    },
     // COPPER BEND: what is left of it. The smelter shut, the highway did not:
     // a strip of fronts along the road, most of them boarded, trailers behind
     11: {
@@ -80,6 +117,8 @@
     },
   };
 
+  // ground a town keeps for its own landmarks, and how much of it (metres from the middle)
+  const MARKS = F.MARKS = { mine: 17, tower: 8, stack: 8, church: 13, light: 9, barn: 17, mill: 5, stand: 6 };
   // the points as a smooth line (Catmull-Rom), a point every couple of metres
   function smooth(P) {
     if (P.length < 3) { const out = [], n = Math.max(1, Math.round(Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]) / 3)); for (let i = 0; i <= n; i++) out.push([P[0][0] + (P[1][0] - P[0][0]) * i / n, P[0][1] + (P[1][1] - P[0][1]) * i / n]); return out; }
@@ -111,7 +150,7 @@
     if (!T) return undefined;
     const [, cx, cz] = F.places[i], streets = T.streets.map((s) => Object.assign({}, s, { line: smooth(s.pts.map((p) => [p[0] + cx, p[1] + cz])) }));
     const taken = [], lots = [], dead = [], keep = (r) => taken.every((q) => r.x1 + 1.2 < q.x0 || r.x0 - 1.2 > q.x1 || r.z1 + 1.2 < q.z0 || r.z0 - 1.2 > q.z1);
-    for (const k of ["mine", "tower", "stack", "church"]) if (T[k]) { const h = k === "mine" ? 17 : k === "church" ? 13 : 8; taken.push({ x0: cx + T[k].x - h, x1: cx + T[k].x + h, z0: cz + T[k].z - h, z1: cz + T[k].z + h }); }
+    for (const k in MARKS) if (T[k]) { const h = MARKS[k]; taken.push({ x0: cx + T[k].x - h, x1: cx + T[k].x + h, z0: cz + T[k].z - h, z1: cz + T[k].z + h }); }
     // the motel and the crew house by the road are this town's too
     for (const m of F.motels || (F.motels = F.motelSites())) if (m.town === i) taken.push({ x0: m.x - 16, x1: m.x + 16, z0: m.z - 16, z1: m.z + 16 });
     // (a crew's yard: 12 either way along the road, from the back of the house to its fence)
@@ -130,7 +169,7 @@
           const w = nx ? depth : front, dp = nx ? front : depth, set = s.highway ? (T.road && T.road.set) || 7 : 2.6;
           for (let push = 0; push < 9 && !put; push += 0.75) {
             const o = s.half + set + depth / 2 + push, x = p.x - nx * o, z = p.z - nz * o, r = { x0: x - w / 2, x1: x + w / 2, z0: z - dp / 2, z1: z + dp / 2 };
-            if (streets.every((q) => rectGap(q.line, r) >= q.half + (q.highway ? 5 : 1.8)) && F.routes.every(([a, b, u, v]) => r.x1 < Math.min(a, u) - 15 || r.x0 > Math.max(a, u) + 15 || r.z1 < Math.min(b, v) - 15 || r.z0 > Math.max(b, v) + 15) && keep(r)) put = { x, z, w, dp, nx, nz, r, d };
+            if (streets.every((q) => rectGap(q.line, r) >= q.half + (q.highway ? 5 : 1.8)) && F.routes.every(([a, b, u, v]) => r.x1 < Math.min(a, u) - 15 || r.x0 > Math.max(a, u) + 15 || r.z1 < Math.min(b, v) - 15 || r.z0 > Math.max(b, v) + 15) && (!T.bay || [[r.x0, r.z0], [r.x1, r.z0], [r.x0, r.z1], [r.x1, r.z1]].every((q) => F.coast(q[0], q[1]) > 5)) && keep(r)) put = { x, z, w, dp, nx, nz, r, d };
           }
         }
         if (!put) { misses.push(what === DEAD ? "dead shop" : what.name); continue; }
@@ -161,13 +200,16 @@
   const made = {};
   F.layoutOf = (i) => (i in made ? made[i] : (made[i] = TOWNS[i] ? layout(i) : undefined));
   F.hasLayout = (i) => !!TOWNS[i];
+  // how far from its place a town's streets reach, and the level ground past them (the land asks no further)
+  const span = {};
+  F.townSpan = (i) => (i in span ? span[i] : (span[i] = TOWNS[i] ? Math.max(420, ...TOWNS[i].streets.flatMap((s) => s.pts.map((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) + TOWNS[i].level + 60)), ...Object.keys(MARKS).filter((k) => TOWNS[i][k]).map((k) => Math.max(Math.abs(TOWNS[i][k].x), Math.abs(TOWNS[i][k].z)) + TOWNS[i].level + 60)) : 420));
   /* The level ground a town has: `level` metres either side of its streets. (The
      old towns flattened a box 360 m on a side, so no hill came near one.) */
   const raw = {};
   F.townReach = (i, x, z) => {
     const T = TOWNS[i], [, cx, cz] = F.places[i], L = raw[i] || (raw[i] = T.streets.map((s) => smooth(s.pts.map((p) => [p[0] + cx, p[1] + cz]))));
     let d = Infinity; for (const l of L) d = Math.min(d, near(l, x, z).d);
-    for (const k of ["mine", "tower", "stack", "church"]) if (T[k]) d = Math.min(d, Math.hypot(x - cx - T[k].x, z - cz - T[k].z) - 14);
+    for (const k in MARKS) if (T[k]) d = Math.min(d, Math.hypot(x - cx - T[k].x, z - cz - T[k].z) - 14);
     return d - T.level;
   };
   /* The ground a town has made of the ground: slag, dust, trodden snow. A colour
@@ -179,6 +221,19 @@
       const t = 1 - Math.max(0, F.townReach(i, x, z) + TOWNS[i].level) / E.reach; if (t > 0) return { hex: E.hex, k: E.k * Math.min(1, t * 1.6) };
     }
     return null;
+  };
+  /* THE SEA AT A TOWN'S DOOR. `bay`: ellipses [x, z, half width, half length] from
+     the town's place, one running into the next out to the open coast. Signed
+     metres like world.js coast(), which takes the lesser: water, boats, beaches,
+     the map and every lot ask that one function. */
+  const BAYS = Object.keys(TOWNS).filter((i) => TOWNS[i].bay);
+  F.bayAt = (x, z) => {
+    let d = Infinity;
+    for (const i of BAYS) {
+      const [, cx, cz] = F.places[i]; if (Math.abs(x - cx) > 1500 || Math.abs(z - cz) > 1700) continue;
+      for (const [a, b, w, h] of TOWNS[i].bay) d = Math.min(d, (Math.hypot((x - cx - a) / w, (z - cz - b) / h) - 1) * Math.min(w, h));
+    }
+    return d === Infinity ? d : d + 3 * Math.sin(z / 31 + x / 47);
   };
   /* How much faster the mountain climbs here than in open country: `valley` at a
      valley town's streets, easing to 1 by 700 m out. */

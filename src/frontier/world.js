@@ -131,14 +131,15 @@
       const dx=(x-a)/w,dz=(z-b)/h;
       m=max(m,(1-sqrt(dx*dx+dz*dz))*min(w,h)+13*sin(z/45+x/54));
     }
-    return m;
+    // (a harbour town brings the sea to its door: towns.js `bay`)
+    return F.bayAt?min(m,F.bayAt(x,z)):m;
   }
   F.coast=coast;
   function clearance(x,z) {
     let dist=Infinity;
     for(const [u,v,a,b] of F.routes)dist=min(dist,max(min(u,a)-x,x-max(u,a),min(v,b)-z,z-max(v,b)));
     // (a town with streets of its own keeps the hills at its back doors: towns.js)
-    F.places.forEach(([,u,v],i)=>{if(max(abs(x-u),abs(z-v))-420<dist)dist=min(dist,F.hasLayout?.(i)?F.townReach(i,x,z):max(abs(x-u),abs(z-v))-180);});
+    F.places.forEach(([,u,v],i)=>{if(max(abs(x-u),abs(z-v))-(F.townSpan?F.townSpan(i):420)<dist)dist=min(dist,F.hasLayout?.(i)?F.townReach(i,x,z):max(abs(x-u),abs(z-v))-180);});
     for(const [u,v] of Object.values(F.government))dist=min(dist,max(abs(x-u)-175,abs(z-v)-190));
     for(const p of F.plots)dist=min(dist,max(abs(x-p.x),abs(z-p.z))-40);
     for(const m of F.motels||(F.motels=F.motelSites()))dist=min(dist,max(abs(x-m.x),abs(z-m.z))-30);

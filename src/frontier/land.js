@@ -155,6 +155,23 @@
       lerp3(o,[128,107,81],sm(-.6,.4,e+(b-.5)*.8)*.7);
       return 1-sm(-.2,1.5,e+(b-.5)*1.6+(g-.5)*.5);
     },
+    // granite setts laid in courses across the street, tarred, worn round, wet in the hollows
+    setts(m,l,half){
+      const a=S(0,m/24+.7,l/LEN),b=S(0,m/8+.1,l*3/LEN),g=S(2,m/6,l*4/LEN),e=Math.abs(m)-half,row=Math.floor(l/.1875),u=m/.29+(row%2?.5:0),i=Math.floor(u),fu=Math.abs(u-i-.5)*2,fv=Math.abs(l/.1875-row-.5)*2,h=S(2,i*.0713+.2,row*.1319),gap=Math.max(sm(.80,.97,fu),sm(.72,.95,fv));
+      const v=mix(104,140,h)*(.86+.2*a)*(.9+.2*g);o[0]=v*1.0;o[1]=v*.985;o[2]=v*.95;lerp3(o,[52,50,47],gap*.8);lerp3(o,[70,74,78],sm(.56,.82,b)*.5);const r=ruts(m,l,half);lerp3(o,[92,90,86],r*.3);
+      lerp3(o,[96,92,80],sm(-.5,.3,e)*.55);return 1-sm(.05,.55,e+(g-.5)*.35+(b-.5)*.3);
+    },
+    // two wheel tracks through grass
+    lane(m,l,half){
+      const a=S(0,m/24+.4,l/LEN),b=S(0,m/8+.8,l*3/LEN),g=S(2,m/6,l*4/LEN),t=S(2,m/1.4,l*17/LEN),e=Math.abs(m)-half,w=(S(0,.31,l/LEN)-.5)*.5,d=Math.min(Math.abs(m-.85-w),Math.abs(m+.85-w)),k=sm(.75,.3,d+(b-.5)*.3);
+      o[0]=mix(104,84,a);o[1]=mix(112,96,a);o[2]=mix(62,50,a);mul(o,.75+.5*t);lerp3(o,[mix(146,118,g),mix(124,98,g),mix(92,70,g)],k*.92);lerp3(o,[92,76,56],sm(.6,.85,b)*k*.5);
+      return 1-sm(-.7,1.2,e+(b-.5)*1.4+(g-.5)*.6);
+    },
+    // a quay's hard standing: poured slabs, patched, scale and oil on them
+    slabs(m,l){
+      const a=S(0,m/6,l/6),b=S(0,m/2+.6,l/2),g=S(2,m/1.5,l/1.5),fx=Math.abs(((m/2)%1+1)%1-.5)*2,fz=Math.abs(((l/3)%1+1)%1-.5)*2,j=Math.max(sm(.965,.995,fx),sm(.975,.997,fz)),h=S(2,Math.floor(m/2)*.171,Math.floor(l/3)*.237),v=mix(150,128,h)*(.9+.16*a)*(.9+.2*g);
+      o[0]=v;o[1]=v*.985;o[2]=v*.94;lerp3(o,[84,80,74],sm(.55,.85,b)*.5);lerp3(o,[60,58,54],j*.7);lerp3(o,[92,86,78],sm(.93,.99,S(1,m/6+.3,l/6))*.6);return 1;
+    },
     trodden(m,l){
       const a=S(0,m/6,l/6),b=S(0,m/2,l/2),g=S(2,m/3,l/3);o[0]=mix(200,158,a);o[1]=mix(203,154,a);o[2]=mix(207,148,a);mul(o,.9+.2*g);lerp3(o,[132,120,106],sm(.45,.85,b)*.5);return 1;
     },
@@ -164,7 +181,7 @@
   };
   F.streetSkin=(kind,half)=>{
     const key=kind+"|"+(half||0);if(SKINS[key])return SKINS[key];
-    const flat=kind==="trodden"||kind==="gravel",q=PHONE()?2:1,w=(flat?256:512)/q,h=(flat?256:1024)/q,TW=flat?6:2*(half+EDGE),L=flat?6:LEN,d=new Uint8Array(w*h*4);
+    const flat=kind==="trodden"||kind==="gravel"||kind==="slabs",q=PHONE()?2:1,w=(flat?256:512)/q,h=(flat?256:1024)/q,TW=flat?6:2*(half+EDGE),L=flat?6:LEN,d=new Uint8Array(w*h*4);
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=(y*w+x)*4,al=PAINT[kind]((x+.5)/w*TW-(flat?0:TW/2),(y+.5)/h*L,half);d[k]=Math.max(0,Math.min(255,o[0]));d[k+1]=Math.max(0,Math.min(255,o[1]));d[k+2]=Math.max(0,Math.min(255,o[2]));d[k+3]=255*al;}
     const m=new THREE.MeshLambertMaterial({map:dataTex(d,w,h,true),vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:flat?-1:-2,polygonOffsetUnits:flat?-2:-4});
     m.name="frontier-"+key;return SKINS[key]=m;

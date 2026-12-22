@@ -54,13 +54,20 @@
 
     if(D.church)C.townKit?.church?.({root:A.root,x:x0+D.church.x,y:0,z:z0+D.church.z,nx:D.church.nx,nz:D.church.nz,w:16,d:22,name:town.name,style:D.church.style});
     if(D.church)keep.push({x0:x0+D.church.x-13,x1:x0+D.church.x+13,z0:z0+D.church.z-13,z1:z0+D.church.z+13});
+    if(D.light){F.lighthouse?.(A,town,D.light);keep.push({x0:x0+D.light.x-6,x1:x0+D.light.x+11,z0:z0+D.light.z-6,z1:z0+D.light.z+6});}
+    if(D.barn){C.outskirts?.barn?.({root:A.root,x:x0+D.barn.x,y:0,z:z0+D.barn.z,ry:D.barn.ry||0});keep.push({x0:x0+D.barn.x-12,x1:x0+D.barn.x+12,z0:z0+D.barn.z-14,z1:z0+D.barn.z+14});}
+    if(D.stand){C.outskirts?.farmStand?.({root:A.root,x:x0+D.stand.x,y:0,z:z0+D.stand.z,ry:D.stand.ry||0});keep.push({x0:x0+D.stand.x-4,x1:x0+D.stand.x+4,z0:z0+D.stand.z-4,z1:z0+D.stand.z+4});}
+    if(D.mill)keep.push({x0:x0+D.mill.x-3,x1:x0+D.mill.x+3,z0:z0+D.mill.z-3,z1:z0+D.mill.z+3});
+    for(const [px,pz,dx,dz,len] of D.piers||[])keep.push({x0:x0+Math.min(px,px+dx*len)-3,x1:x0+Math.max(px,px+dx*len)+3,z0:z0+Math.min(pz,pz+dz*len)-3,z1:z0+Math.max(pz,pz+dz*len)+3});
+    for(const q of D.moor||[])PARKED.push({x:x0+q[0],z:z0+q[1],face:q[2],model:q[3],A,car:null,wet:true});
     if(D.mine)keep.push({x0:x0+D.mine.x-14,x1:x0+D.mine.x+14,z0:z0+D.mine.z-7,z1:z0+D.mine.z+15});
     if(D.stack){const q=D.stack;keep.push({x0:x0+q.x-4,x1:x0+q.x+4,z0:z0+q.z-4,z1:z0+q.z+4},{x0:x0+q.x-10,x1:x0+q.x+8,z0:z0+q.z+9,z1:z0+q.z+45},{x0:x0+q.x-52,x1:x0+q.x-14,z0:z0+q.z-10,z1:z0+q.z+34});}
     if(D.tower)keep.push({x0:x0+D.tower.x-6,x1:x0+D.tower.x+6,z0:z0+D.tower.z-6,z1:z0+D.tower.z+6});
 
     // ---- the street's own things, one parcel
     const lines=lay.lanes.map(s=>({pts:s.pts,half:s.half,s,main:s.main}));
-    if(D.road){lines.push({pts:[[R.minX-30,z0],[R.maxX+30,z0]],half:14.4,main:true,road:true});const q=[];for(let x=R.minX;x<=R.maxX;x+=4)q.push([x,z0]);lay.roadLine={pts:q,half:12.5};}
+    // (a town along a road has its poles there too: the road's own stretch, or the whole width of the town)
+    if(D.road){const a=D.road.line?[x0+D.road.line[0][0],z0+D.road.line[0][1]]:[R.minX-30,z0],b=D.road.line?[x0+D.road.line[1][0],z0+D.road.line[1][1]]:[R.maxX+30,z0],n=Math.max(2,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/4)),q=Array.from({length:n+1},(_,i)=>[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n]);lines.push({pts:[a,b],half:14.4,main:true,road:true});lay.roadLine={pts:q.filter(p=>p[0]>=R.minX&&p[0]<=R.maxX&&p[1]>=R.minZ&&p[1]<=R.maxZ),half:12.5};}
     for(const q of D.park||[])PARKED.push({x:x0+q[0],z:z0+q[1],face:q[2],model:q[3],A,car:null});
     const raise=()=>{
       const O=C.outskirts;if(!O?.Frame||!C.airfieldParts)return;
@@ -102,8 +109,10 @@
       if(D.woods&&D.woods.kind==="firSnow")for(const s of lay.lanes)berm(K,s);
       F.streetLife?.(K,A,town,lay,(x,z,r)=>clear(x,z,r)&&poles.every(q=>Math.hypot(q.x-x,q.z-z)>r+.4)&&!(D.stack&&Math.hypot(x-x0-D.stack.x,z-z0-D.stack.z)<4+r)&&F.routes.every(([a,b,u,v])=>x<Math.min(a,u)-12-r||x>Math.max(a,u)+12+r||z<Math.min(b,v)-12-r||z>Math.max(b,v)+12+r));
       if(D.ghost)ghost(D.ghost);
-      const own=F.streetPaints?.(L)||{},snowy=hex=>new THREE.MeshLambertMaterial({color:hex,map:F.streetSkin("trodden").map});
-      K.finish({...own,pole:L.paint(0x4a3d30),pin:L.paint(0x8f979a),can:L.paint(0x747b7e),wire:L.paint(0x16171a),joist:L.paint(0x3f372d),plank:L.paint(0x71624c),plankB:L.paint(0x5e513f),berm:snowy(0xf0f2f5),bermB:snowy(0xc9c4bb),
+      if(D.bay)F.harbour?.(K,A,town,lay);
+      if(D.mill)mill(K,D.mill);
+      const own=Object.assign({},F.harbourPaints?.(L),F.streetPaints?.(L)),snowy=hex=>new THREE.MeshLambertMaterial({color:hex,map:F.streetSkin("trodden").map});
+      K.finish({...own,pole:L.paint(0x4a3d30),pin:L.paint(0x8f979a),can:L.paint(0x747b7e),wire:L.paint(0x16171a),joist:L.paint(0x3f372d),plank:L.paint(0x71624c),plankB:L.paint(0x5e513f),tinM:L.paint(0x9aa0a2),redM:L.paint(0x9a2f24),berm:snowy(0xf0f2f5),bermB:snowy(0xc9c4bb),
         brick:L.paint(0x7a4030),brickDk:L.paint(0x4d2d24),rust:L.paint(0x6e4430),steel:L.paint(0x4c4744),slag:L.paint(0x171615),conc:L.conc(0x7d766b)},{wire:false,ember:false,snow:false,berm:false,bermB:false,paper:false,paperB:false});
     };
     // the snow the plough threw up: long low banks along both sides of a street,
@@ -137,6 +146,13 @@
       const m=new THREE.Mesh(new THREE.PlaneGeometry(deep,deep*h/W),new THREE.MeshLambertMaterial({map:t,transparent:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}));
       m.position.set(l.cx+tx*s*(run+.05),3.55,l.cz+tz*s*(run+.05));m.rotation.y=Math.atan2(tx*s,tz*s);m.name="painted wall";A.root.add(m);
     }
+    // the wind pump that waters the rows: a lattice mast, a tail, a tank to fill
+    function mill(K,m){
+      for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]]){K.bar("steel",m.x+a*1.5,0,m.z+b*1.5,m.x+a*.22,11,m.z+b*.22,.09,.09);}
+      for(let j=1;j<6;j++){const y=j*1.8,s=1.5-1.28*y/11;for(const [a,b,c,d] of [[-1,-1,1,-1],[1,-1,1,1],[1,1,-1,1],[-1,1,-1,-1]]){K.bar("steel",m.x+a*s,y,m.z+b*s,m.x+c*s,y,m.z+d*s,.05,.05);const t=1.5-1.28*(y-1.8)/11;K.bar("steel",m.x+a*t,y-1.8,m.z+b*t,m.x+c*s,y,m.z+d*s,.04,.04);}}
+      for(let i=0;i<14;i++){const a=i/14*Math.PI*2,c=Math.cos(a),s=Math.sin(a);K.box("tinM",m.x+c*1.25,11.3+s*1.25,m.z+.55,.95,.34,.03,0,.3,a);}K.cyl("steel",m.x,11.3,m.z+.45,.14,.14,.3,10,Math.PI/2);K.box("steel",m.x,11.3,m.z-.9,.06,.06,2.6);K.box("redM",m.x,11.35,m.z-2.3,.04,.95,1.1);
+      K.cyl("tinM",m.x+3.4,1.1,m.z,1.5,1.5,2.2,18);K.cyl("steel",m.x+3.4,2.24,m.z,1.56,1.56,.08,18);K.solid(m.x-1.4,m.x+1.4,m.z-1.4,m.z+1.4,0,2.4);K.solid(m.x+2,m.x+4.8,m.z-1.4,m.z+1.4,0,2.3);
+    }
     // the smelter: 42 m of chimney seen from ten kilometres off, the hall it
     // stood beside down to its ribs, and the black heaps it left
     function smelter(K,s){
@@ -157,6 +173,6 @@
   C.onUpdate&&C.onUpdate(41.8,dt=>{
     if(!PARKED.length||C.game.mode!=="city"||(t-=dt)>0)return;t=1.5;
     const p=C.player&&C.player.pos,A=C.city&&C.city.arena;if(!p||!A||A.kerbParked==null||!C.cityAddParkedCar)return;
-    for(const q of PARKED)if(!q.car&&q.A===A&&Math.abs(p.x-q.x)+Math.abs(p.z-q.z)<240)q.car=C.cityAddParkedCar(q.x,q.z,q.face,{modelName:q.model})||{};
+    for(const q of PARKED)if(!q.car&&q.A===A&&Math.abs(p.x-q.x)+Math.abs(p.z-q.z)<240)q.car=C.cityAddParkedCar(q.x,q.z,q.face,{modelName:q.model,force:q.wet})||{};
   });
 })(window.CBZ);

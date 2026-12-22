@@ -54,7 +54,15 @@
     const c=[.150,.128,.105];let p=[0,0,0];for(let i=0;i<4;i++){const q=[p[0]+(r()-.5)*.08,p[1]+.2,p[2]+(r()-.5)*.08];limb(p,q,.034-.006*i,c);if(i)for(let k=0;k<2;k++){const a=r()*6.28,L=.20+r()*.16,e=[q[0]+Math.cos(a)*L,q[1]+.10+r()*.12,q[2]+Math.sin(a)*L];limb(q,e,.014,c);const f=a+(r()-.5)*1.6;limb(e,[e[0]+Math.cos(f)*.12,e[1]+.09,e[2]+Math.sin(f)*.12],.008,c);}p=q;}
     return build(T);
   }
-  const KIND={fir:()=>fir(false),firSnow:()=>fir(true),sage,dead};
+  // an apple tree, pruned open: a short trunk, a round crown in three lobes, the crop on it
+  function apple(){
+    const T=[],r=seeded(9),c=[.120,.092,.066];trunk(T,.034,.022,.36,c);
+    const lobe=(x,y,z,R)=>{const g=new THREE.IcosahedronGeometry(1,1),p=g.attributes.position;for(let i=0;i<p.count;i+=3){const v=[0,1,2].map(k=>{const a=p.getX(i+k),b=p.getY(i+k),d=p.getZ(i+k),q=.82+.32*(((Math.sin(a*12.9+b*78.2+d*37.7)*43758.5)%1+1)%1),t=.75+.35*Math.max(0,b)+.12*(q-1);return[x+a*R*q,y+b*R*.82*q,z+d*R*q,.070*t,.128*t,.042*t];});T.push(...v);}};
+    lobe(0,.68,0,.27);lobe(.17,.58,.08,.21);lobe(-.15,.60,-.11,.21);
+    for(let i=0;i<20;i++){const a=r()*6.2832,e=-.5+r()*1.2,R=.31,x=Math.cos(a)*Math.cos(e)*R,y=.62+Math.sin(e)*R*.85,z=Math.sin(a)*Math.cos(e)*R,s=.016,k=[.42,.030,.018];T.push([x,y+s,z,...k],[x+s*Math.sin(a),y-s,z-s*Math.cos(a),...k],[x-s*Math.sin(a),y-s,z+s*Math.cos(a),...k]);}
+    return build(T);
+  }
+  const KIND={apple,fir:()=>fir(false),firSnow:()=>fir(true),sage,dead};
   F.grow=(root,kind,points)=>{
     if(!points.length)return 0;
     const geo=GEO[kind]||(GEO[kind]=KIND[kind]());MAT||(MAT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees"}));
@@ -71,15 +79,26 @@
     const L=F.layoutOf?.(i),W=L&&L.def.woods;if(!W)return 0;
     const [,cx,cz]=F.places[i],H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,phone=C.deviceClass==="phone",step=W.step*(phone?1.7:1),noise=(x,z,f)=>F._landTest?F._landTest.S(0,x/f+.37,z/f+.11):.5,pts=[],rare=[];
     const keep=L.lots.concat(L.dead);
+    // an orchard stands in lines
+    if(W.rows){
+      for(const [x0,z0,x1,z1] of W.rows)for(let x=x0;x<=x1;x+=W.step*(phone?1.35:1))for(let z=z0;z<=z1;z+=W.step*.82){
+        const X=cx+x+(H(x,z,0x59)-.5)*.5,Z=cz+z+(H(z,x,0x5a)-.5)*.5;
+        if(H(X,Z,0x5b)<.05||F.townReach(i,X,Z)+L.def.level<W.from||keep.some(l=>Math.abs(l.cx-X)<l.w/2+3.5&&Math.abs(l.cz-Z)<l.d/2+3.5)||(F.motels||[]).concat(F.crewLots||[],F.plots).some(m=>Math.abs(m.x-X)<25&&Math.abs(m.z-Z)<25)||F.routes.some(([u,v,s,t])=>X>Math.min(u,s)-18&&X<Math.max(u,s)+18&&Z>Math.min(v,t)-18&&Z<Math.max(v,t)+18))continue;
+        if(Object.keys(F.MARKS).some(k=>L.def[k]&&Math.hypot(x-L.def[k].x,z-L.def[k].z)<F.MARKS[k]+3))continue;
+        const h=W.h[0]+(W.h[1]-W.h[0])*H(X,Z,0x5c);pts.push({x:X,y:F.height(X,Z),z:Z,h,tint:.82+.36*H(X,Z,0x5d)});if(C.colliders)C.colliders.push({minX:X-.2,maxX:X+.2,minZ:Z-.2,maxZ:Z+.2,y0:0,y1:h*.5,noCam:true});
+      }
+      return F.grow(root,W.kind,pts);
+    }
     for(let gx=-W.reach;gx<=W.reach;gx+=step)for(let gz=-W.reach;gz<=W.reach;gz+=step){
       const a=H(cx+gx,cz+gz,0x52),b=H(cz+gz,cx+gx,0x53),x=cx+gx+(a-.5)*step*1.5,z=cz+gz+(b-.5)*step*1.5,open=F.clearance(x,z);
       const town=F.townReach(i,x,z)+L.def.level;                       // metres from the nearest street
       if(town<W.from||open<-W.inside||Math.hypot(gx,gz)>W.reach||F.coast(x,z)<40)continue;
       if(keep.some(l=>Math.abs(l.cx-x)<l.w/2+3&&Math.abs(l.cz-z)<l.d/2+3)||F.routes.some(([u,v,s,t])=>x>Math.min(u,s)-17&&x<Math.max(u,s)+17&&z>Math.min(v,t)-17&&z<Math.max(v,t)+17))continue;
       if((F.motels||[]).concat(F.crewLots||[],F.plots).some(m=>Math.abs(m.x-x)<27&&Math.abs(m.z-z)<27))continue;
-      if(["mine","tower","stack","church"].some(k=>L.def[k]&&Math.hypot(x-cx-L.def[k].x,z-cz-L.def[k].z)<(k==="stack"?62:26)))continue;
+      if(Object.keys(F.MARKS).some(k=>L.def[k]&&Math.hypot(x-cx-L.def[k].x,z-cz-L.def[k].z)<(k==="stack"?62:F.MARKS[k]+11)))continue;
       const y=F.height(x,z),grade=Math.max(Math.abs(F.height(x+7,z)-F.height(x-7,z)),Math.abs(F.height(x,z+7)-F.height(x,z-7)))/14;
       if(y>W.top+70*(noise(x,z,90)-.5)||grade>W.grade)continue;
+      if(L.def.bay&&F.coast(x,z)<14)continue;
       const thick=noise(x,z,150)*.75+noise(x,z,47)*.25+(W.up?Math.min(.22,y/160):0);if(thick<W.bare+.22*(H(x,z,0x54)-.5))continue;
       const h=W.h[0]+(W.h[1]-W.h[0])*Math.pow(H(x,z,0x55),1.4);
       (W.rare&&H(x,z,0x56)<W.rare.share?rare:pts).push({x,y,z,h,tint:W.kind==="sage"?.6+.8*H(x,z,0x57):.78+.44*H(x,z,0x57)});

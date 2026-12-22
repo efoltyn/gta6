@@ -1,0 +1,99 @@
+/* A drawn town on the water (towns.js `bay`, `piers`, `boats`, `light`).
+
+     F.harbour(K, A, town, lay)   called by dress.js inside the town's parcel: the
+                                  quay edge along the bay, the piers and what is
+                                  tied to them
+     F.lighthouse(A, town, at)    stands with the town, seen from far off; its
+                                  beam goes round after dark                     */
+(function(C){
+  "use strict";
+  const F=C&&C.frontier;
+  if(!F||!window.THREE)return;
+  const THREE=window.THREE,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,SEA=()=>C.SEA_Y!=null?C.SEA_Y:-.48;
+  // a hull lofted from stations [z, half width at the rail, half width at the water, rail height]: bow at +z
+  function hull(st,draft){
+    const P=[],I=[],n=st.length;
+    st.forEach(([z,w,b,h])=>{P.push(-w,h,z, -b,0,z, 0,-draft,z*.96, b,0,z, w,h,z);});
+    for(let i=0;i<n-1;i++)for(let k=0;k<4;k++){const a=i*5+k;I.push(a,a+5,a+1,a+1,a+5,a+6);}
+    for(let k=1;k<4;k++)I.push(0,k,k+1);                                             // the transom
+    const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(P,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(new Array(P.length/3*2).fill(0),2));g.setIndex(I);
+    // both faces: you look down into it
+    const m=I.slice();for(let i=0;i<m.length;i+=3)I.push(m[i],m[i+2],m[i+1]);g.setIndex(I);const q=g.toNonIndexed();q.computeVertexNormals();q.setIndex([...Array(q.attributes.position.count).keys()]);return q;
+  }
+  const BOATS={
+    // a working boat, 13 m: wheelhouse forward, drum and gallows aft, floats and nets on deck
+    trawler(T,k){
+      const c=["hullA","hullB","hullC"][k%3],st=[[-6,1.9,1.5,1.15],[-3.6,2.15,1.8,1.0],[0,2.2,1.85,1.1],[3,1.9,1.4,1.5],[5.2,1.05,.6,2.0],[6.7,.08,.03,2.45]];T.put(c,hull(st,.7));
+      T.box("deck",0,.62,-1.6,3.7,.06,8.4);T.box("wood",0,.8,3.2,2.4,.06,3.0);for(let i=0;i<st.length-1;i++){const [z,w,,h]=st[i],[z1,w1,,h1]=st[i+1];for(const s of [-1,1])T.beam("white",s*w,h+.04,z,s*w1,h1+.04,z1,.12);}
+      T.box("white",0,1.85,1.7,2.3,2.4,2.2);T.box("white",0,3.12,1.6,2.7,.12,2.8);T.box("glass",0,2.35,2.82,2.0,.62,.04);for(const s of [-1,1])T.box("glass",s*1.16,2.35,1.8,.04,.6,1.5);T.box("wood",0,1.6,.58,.75,1.9,.05);
+      T.beam("steel",0,3.1,.9,0,7.4,.9,.13);T.beam("steel",0,5.9,.9,0,4.2,-3.6,.09);T.beam("steel",0,7.2,.9,0,2.5,6.4,.02);T.beam("steel",0,7.2,.9,0,1.2,-5.9,.02);for(const s of [-1,1])T.beam("steel",s*1.55,.6,-5.1,s*1.1,3.6,-5.1,.12);T.beam("steel",-1.15,3.6,-5.1,1.15,3.6,-5.1,.12);
+      T.cyl("netA",0,1.25,-3.9,.62,2.3,14,0,Math.PI/2);for(const s of [-1,1])T.cyl("steel",s*1.2,1.25,-3.9,.8,.07,16,0,Math.PI/2);T.box("netB",.7,.86,-1.9,1.5,.42,1.4,.2);for(let i=0;i<6;i++)T.ball("float",-1.2+(i%3)*.32,.82+(i>2?.22:0),-1.4+(i%2)*.3,.17);
+      T.box("fishbox",-1.1,.82,-2.7,.8,.34,.5);T.box("fishbox",-1.1,1.16,-2.7,.8,.34,.5,.1);for(const s of [-1,1])for(const z of [-3,.6])T.ring("tyre",s*2.24,.75,z,.3,.11,0,1);T.box("lampOn",0,7.45,.9,.16,.2,.16);
+      return [2.3,6.6,3.1];
+    },
+    // a rowing boat with its oars in
+    dory(T,k){T.put(["hullB","white","hullA"][k%3],hull([[-2.1,.62,.5,.42],[-1,.85,.62,.38],[.6,.86,.6,.42],[1.7,.5,.28,.55],[2.3,.05,.02,.72]],.2));for(const z of [-1.2,.05,1.1])T.box("wood",0,.28,z,1.35,.04,.24);for(const s of [-1,1])T.beam("wood",s*.35,.38,-1.6,s*.5,.42,1.2,.05);T.ball("float",0,.3,1.6,.16);return [.9,2.3,.6];},
+  };
+  F.harbour=(K,A,town,lay)=>{
+    const D=lay.def,x0=town.x,z0=town.z;
+    const thing=(x,z,ry,y)=>{const set=(k,g)=>{g.rotateY(ry);g.translate(x,y,z);K.put(k,g);};return{
+      put:set,
+      box(k,a,b,c,w,h,d,yaw){const g=new THREE.BoxGeometry(w,h,d);if(yaw)g.rotateY(yaw);g.translate(a,b,c);set(k,g);},
+      cyl(k,a,b,c,r,h,seg,rx,rz){const g=new THREE.CylinderGeometry(r,r,h,seg||10);if(rx)g.rotateX(rx);if(rz)g.rotateZ(rz);g.translate(a,b,c);set(k,g);},
+      ball(k,a,b,c,r){const g=new THREE.SphereGeometry(r,8,6);g.translate(a,b,c);set(k,g);},
+      ring(k,a,b,c,R,r,rx,ry2){const g=new THREE.TorusGeometry(R,r,7,12);if(ry2)g.rotateY(Math.PI/2);if(rx)g.rotateX(rx);g.translate(a,b,c);set(k,g);},
+      beam(k,a,b,c,a1,b1,c1,t){const L=Math.hypot(a1-a,b1-b,c1-c),g=new THREE.BoxGeometry(t,t,L),q=new THREE.Object3D();q.position.set((a+a1)/2,(b+b1)/2,(c+c1)/2);q.lookAt(a1,b1,c1);q.updateMatrix();g.applyMatrix4(q.matrix);set(k,g);},
+    };};
+    // ---- the quay: a coping of dressed stone where the ground stops, its wall going down, bollards, ladders, tyres
+    const [bx,bz,bw,bh]=D.bay[0],rim=[];
+    for(let a=196;a<=346;a+=1.5){
+      const t=a*Math.PI/180;let ux=Math.cos(t)*bw,uz=Math.sin(t)*bh,x=x0+bx+ux,z=z0+bz+uz;
+      for(let i=0;i<5;i++){const n=Math.hypot(ux,uz),c=F.coast(x,z)-1.4;x+=-ux/n*c;z+=-uz/n*c;}       // slid to where the ground really ends
+      rim.push([x-x0,z-z0]);
+    }
+    let run=0;
+    for(let i=0;i+1<rim.length;i++){
+      const [ax,az]=rim[i],[cx,cz]=rim[i+1],L=Math.hypot(cx-ax,cz-az),ry=Math.atan2(-(cz-az),cx-ax),mx=(ax+cx)/2,mz=(az+cz)/2,T=thing(mx,mz,ry,0);
+      T.box("stone",0,.09,0,L+.05,.3,1.25);T.box("stoneB",0,-1.75,.5,L+.05,3.4,.35);                       // (+z is the water: the street goes round it clockwise)
+      run+=L;if(i%4===1){T.cyl("iron",0,.45,.1,.15,.5,12);T.cyl("iron",0,.7,.1,.22,.09,12);}
+      if(i%6===3){for(const s of [-.2,.2])T.box("iron",s,-1.1,.72,.05,2.7,.05);for(let k=0;k<7;k++)T.box("iron",0,-.05-k*.36,.72,.4,.04,.04);}
+      if(i%3===0)T.ring("tyre",.3,-.42,.78,.36,.13,0,0);
+    }
+    // ---- the piers: planks on piles, straight out, square to the world so a foot finds them
+    for(const [px,pz,dx,dz,len] of D.piers||[]){
+      const w=3.2,top=.4,n=Math.round(len/.34),y0=SEA();
+      for(let i=0;i<n;i++){const t=(i+.5)*.34,j=H(px+i,pz,0xb1);K.box(j<.7?"plank":"plankB",px+dx*t,top-.03,pz+dz*t,dx?.31:w,.055,dz?.31:w,(j-.5)*.02);}
+      for(const s of [-1,1]){K.box("joist",px+dx*len/2+(dz?s*(w/2-.25):0),top-.17,pz+dz*len/2+(dx?s*(w/2-.25):0),dx?len:.2,.22,dz?len:.2);
+        for(let t=1.2;t<len;t+=4.4){const x=px+dx*t+(dz?s*(w/2-.12):0),z=pz+dz*t+(dx?s*(w/2-.12):0),up=H(x,z,0xb2)<.5;K.cyl("pile",x,(up?1.15:.36)/2-2.6,z,.15,.17,(up?1.15:.36)+5.2,9);if(up)K.cyl("rope",x,1.0,z,.19,.19,.14,9);K.solid(x-.17,x+.17,z-.17,z+.17,top,up?1.2:top+.02);}}
+      const xa=px+dx*-1,xb=px+dx*len,za=pz+dz*-1,zb=pz+dz*len;K.plat(Math.min(xa,xb)-(dx?0:w/2),Math.max(xa,xb)+(dx?0:w/2),Math.min(za,zb)-(dz?0:w/2),Math.max(za,zb)+(dz?0:w/2),top);
+      K.box("joist",px+dx*-.7,.14,pz+dz*-.7,dx?1.1:w,.28,dz?1.1:w);
+      for(const t of [len*.35,len*.8]){K.box("fishbox",px+dx*t+(dz?w/2-.5:0),top+.17,pz+dz*t+(dx?w/2-.5:0),.75,.34,.5);}
+      F.lightAt?.(A,x0+px+dx*(len-2),4.2,z0+pz+dz*(len-2),0);K.cyl("pile",px+dx*(len-1.2)+(dz?1.3:0),2.4,pz+dz*(len-1.2)+(dx?1.3:0),.07,.08,4.2,8);K.box("lampOn",px+dx*(len-1.2)+(dz?1.3:0),4.4,pz+dz*(len-1.2)+(dx?1.3:0),.28,.26,.28);
+    }
+    for(const [kind,x,z,ry,k] of D.boats||[]){
+      const T=thing(x,z,ry,SEA()+.02),[hw,hl,h]=BOATS[kind](T,k),c=Math.abs(Math.cos(ry)),s=Math.abs(Math.sin(ry)),X=hw*c+hl*s,Z=hw*s+hl*c;K.solid(x-X,x+X,z-Z,z+Z,SEA()-.6,SEA()+h*(kind==="dory"?1:.45));
+    }
+  };
+  F.harbourPaints=L=>({stone:L.conc(0x9a968b),stoneB:L.conc(0x6d6a62),iron:L.paint(0x26282b),pile:L.paint(0x4c4034),rope:L.paint(0xa3916c),hullA:L.paint(0x27506a),hullB:L.paint(0x7d2f28),hullC:L.paint(0x2f5a47),deck:L.paint(0x7a6a55),wood:L.paint(0x7a5c3d),netA:L.paint(0x2c5a52),netB:L.paint(0x3c6b7a),float:L.paint(0xc95f22),fishbox:L.paint(0x3f7f93)});
+  const BEAMS=[];
+  F.lighthouse=(A,town,at)=>{
+    const O=C.outskirts;if(!O?.Frame)return;
+    const L=O.mats(),K=new O.Frame(A.root,town.x+at.x,0,town.z+at.z,0),R=y=>3.1-1.05*y/21;
+    K.cyl("rock",0,.5,0,4.4,5.2,1.2,18);for(let i=0;i<7;i++){const y=1+i*3;K.cyl(i%2?"red":"white",0,y+1.5,0,R(y+3),R(y),3,24);}
+    for(let i=0;i<4;i++)K.box("dark",0,4.2+i*4.6,R(4.2+i*4.6)-.03,.5,.85,.14);K.box("red",0,2.1,R(2)+.02,1.0,2.1,.12);
+    K.cyl("dark",0,22.1,0,3.0,2.6,.26,24);for(let i=0;i<16;i++){const a=i/16*6.2832;K.rod("dark",Math.cos(a)*2.85,22.2,Math.sin(a)*2.85,Math.cos(a)*2.85,23.2,Math.sin(a)*2.85,.03,5);}K.cyl("dark",0,23.2,0,2.88,2.88,.05,24);
+    K.cyl("lantern",0,23.6,0,1.35,1.35,2.5,12,0,0,true);for(let i=0;i<12;i++){const a=i/12*6.2832;K.rod("dark",Math.cos(a)*1.38,22.3,Math.sin(a)*1.38,Math.cos(a)*1.38,24.9,Math.sin(a)*1.38,.04,5);}K.cyl("lampOn",0,23.6,0,.42,.42,1.3,10);K.cyl("red",0,25.6,0,.12,1.75,1.5,16);K.cyl("dark",0,26.6,0,.05,.05,1.2,6);
+    // the keeper's house beside it
+    K.box("white",7.4,1.7,1.5,6,3.4,5);const g=new THREE.CylinderGeometry(.01,3.1,2,4,1);g.rotateY(Math.PI/4);g.scale(1.42,1,1.2);g.translate(7.4,4.4,1.5);K.put("roof",g);K.box("dark",7.4,1.1,4.02,1,2.1,.06);for(const s of [-1,1])K.box("lampDim",7.4+s*1.9,1.9,4.02,.9,1,.05);K.box("stoneB",9.4,5.1,1.5,.6,1.5,.6);
+    K.solid(-3.2,3.2,-3.2,3.2,0,24);K.solid(4.4,10.4,-1,4,0,3.6);
+    K.finish({rock:L.conc(0x6a665d),white:L.paint(0xd9d6cc),red:L.paint(0x9c3327),dark:L.paint(0x25272a),lantern:L.glass(),lampOn:L.glow(0xffe6b0,1.4),lampDim:L.glow(0xffcf8a,.35),roof:L.paint(0x4a4e52),stoneB:L.conc(0x7a4638)},{lantern:false});
+    F.lightAt?.(A,town.x+at.x+5,4.6,town.z+at.z+6,0);
+    const b=new THREE.Group();b.position.set(town.x+at.x,23.6,town.z+at.z);b.name="lighthouse beam";b.userData.dynamic=true;b.visible=false;
+    const mat=new THREE.MeshBasicMaterial({color:0xfff0cc,transparent:true,opacity:.0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false});
+    for(const s of [0,Math.PI]){const c=new THREE.CylinderGeometry(9,.5,170,14,1,true);c.rotateX(Math.PI/2);c.translate(0,0,85);c.rotateY(s);const m=new THREE.Mesh(c,mat);m.frustumCulled=false;b.add(m);}
+    A.root.add(b);BEAMS.push({b,mat,A});
+  };
+  C.onUpdate&&C.onUpdate(41.95,dt=>{
+    const n=C.nightAmount||0;for(const q of BEAMS){const on=n>.15&&C.city?.arena===q.A;if(q.b.visible!==on)q.b.visible=on;if(on){q.b.rotation.y+=dt*.52;q.mat.opacity=.055*Math.min(1,n*1.3);}}
+  });
+})(window.CBZ);
