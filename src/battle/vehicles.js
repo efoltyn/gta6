@@ -207,6 +207,8 @@ function vehArcOf(w, mount) {
   if (mount === "slew") return w.yawMax != null ? w.yawMax : 1.9;
   return Math.PI;
 }
+// thin skin and men in the back: it is there to carry them
+function softCarrier(def) { const S = def && def.stats; return !!(def && def.domain !== "air" && def.passengers >= 6 && S && S.armour && S.armour.front <= 2); }
 function makeVehicle(teamId, i, id) {
   const def = vehDef(id);
   if (!def) return null;                               // unit file did not load
@@ -226,7 +228,11 @@ function makeVehicle(teamId, i, id) {
   const group = b.group;
   const L = b.footL || S.length || 6, Wd = b.footW || S.width || 2.6, H = b.height || S.height || 2.4;
   const rad = air ? Math.min(6, Wd * 0.3) : Wd * 0.5 + 0.15;
-  const at = HOST.spawnAt(teamId, i, Math.max(rad, 2.5));
+  let at = HOST.spawnAt(teamId, i, Math.max(rad, 2.5));
+  /* A TRUCK FULL OF MEN DOES NOT START IN FRONT OF THE LINE. It was put down among the leaders, 170 m from
+     thirty rifles in plain sight, and there it unloaded. On open ground it comes from behind, out of sight,
+     and not nose to tail with the next one; from there it drives them up (vehThink). */
+  if (softCarrier(def) && HOST.terrainLos && MASS.on) { const s = teamId === "red" ? -1 : 1; at = { x: at.x + s * 110, z: at.z + ((i & 1) ? 1 : -1) * (22 + 44 * ((i >> 1) % 4)) }; }
   const h = spawnHeading(teamId, i);
   const gy = HOST.groundAt(at.x, at.z);
   // aircraft come in from their own side's edge, already flying
@@ -523,7 +529,14 @@ function thinkVehicle(u) {
     // TOLD TO DIG IN: out they get, however far off he is. (By the distance alone the men of a Bradley sat in it with the
     // enemy in sight at five hundred metres, and the line they had been told to hold was empty)
     const dig = u.order && u.order.dig && Math.abs(u.speed || 0) < 1;
-    if (d < (S.dismountAt || 150) || dig || u.vs.mobility) vehDismount(u);
+    /* AND A TRUCK DRIVES THEM UP THROUGH THE DEAD GROUND: on until somebody can see it, or has hit it, or it is close
+       enough; there they get out. By the distance alone (520 m) it unloaded where it had been put down, and nobody was
+       ever carried anywhere. (A force under orders keeps to them: city/army.js) */
+    if (softCarrier(u.def) && !dig && !u.vs.mobility && !u.force && HOST.terrainLos && !holding(u)) {
+      if (u._rideD == null || d < u._rideD - 5) { u._rideD = d; u._rideT = simT; }                       // (stuck: they walk)
+      if (d < 110 || u.sees || simT - u._hitT < 2 || simT - u._rideT > 6) vehDismount(u);
+      else { u.target.set(ref.x, 0, ref.z); u.slot = "march"; u.backUp = false; return; }
+    } else if (d < (S.dismountAt || 150) || dig || u.vs.mobility) vehDismount(u);
   }
   if (u.air) return;
   // a drone carrier: a rack truck holds until its cells are empty, a
