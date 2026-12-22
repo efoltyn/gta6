@@ -537,7 +537,7 @@
   // a phone is looked at in daylight, with a hand over half of it: it keeps
   // more of the near light through the first black beat, and a little more of it
   const NEAR_START = CBZ.isMobileDevice ? 0.22 : 0.10, NEAR_GAIN = CBZ.isMobileDevice ? 1.25 : 1.1;
-  const NEAR_COOL = [0.27, 0.31, 0.37], ROOM_WARM = [0.62, 0.54, 0.43];
+  const NEAR_COOL = [0.27, 0.31, 0.37], ROOM_WARM = [0.78, 0.68, 0.54];
   let boom = 0, heldNeed = 0, heldRoom = 0;
   function cityEye(dt, pl) {
     const N = pl.night, room = pl.room;
