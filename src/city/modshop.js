@@ -1101,10 +1101,26 @@
       root.traverse(function (o) { if (o.isMesh) o.castShadow = false; });
       return { root: root, set: function (h, grip) { root.position.y = FF + h; for (const a of arms) a.rotation.y = a.userData.out + a.userData.swing * (grip == null ? (h > 0.02 ? 1 : 0) : grip); } };
     };
-    let mover = null;
+    /* THE ROLLER DOOR of the bay, for whoever works behind it at night: wound up in
+       its head (buildings.js draws it there: the top 22 cm) until he pulls it down to his hip. One
+       mesh, slat by slat out of the head; shut that far it is a wall you can crawl
+       under. k: 0 up, 1 a metre and a quarter off the floor. */
+    const shutter = function () {
+      const RB = b.rollBay || { t0: -2.2, t1: 2.2, y1: Math.max(2.72, (b.FH || 3.2) - 0.45) }, w = RB.t1 - RB.t0 - 0.12, top = RB.y1 - 0.22, drop = top - 1.25, N = Math.ceil(drop / 0.12), g2 = new THREE.Group(), p = W((RB.t0 + RB.t1) / 2, wt * 0.45);
+      const geo = new THREE.BufferGeometry(), P = [], Nn = []; for (let i = 0; i < N; i++) for (const s of [1, -1]) { const y0 = i * 0.12, y1 = y0 + 0.12, zA = 0.022 * s, zB = 0.006 * s, q = [[-w / 2, y0, zB], [w / 2, y0, zB], [w / 2, y0 + 0.06, zA], [-w / 2, y0 + 0.06, zA], [-w / 2, y1, zB], [w / 2, y1, zB]], F = s > 0 ? [0, 1, 2, 0, 2, 3, 3, 2, 5, 3, 5, 4] : [0, 2, 1, 0, 3, 2, 3, 5, 2, 3, 4, 5]; for (let j = 0; j < 12; j++) { P.push.apply(P, q[F[j]]); Nn.push(0, j < 6 ? -0.25 : 0.25, s); } }
+      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(Nn), 3)); geo.computeBoundingSphere();
+      const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x7d868f })); m.frustumCulled = false; g2.add(m); g2.position.set(p.x, FF, p.z); g2.rotation.y = yawF(0, -1); g2.visible = false; g2.name = "shutter"; let col = null;
+      const a = W(RB.t0, 0), q = W(RB.t1, wt), box = { minX: Math.min(a.x, q.x), maxX: Math.max(a.x, q.x), minZ: Math.min(a.z, q.z), maxZ: Math.max(a.z, q.z), y0: FF + 1.25, y1: FF + top };
+      return { root: g2, set: function (k) {
+        const down = drop * Math.max(0, Math.min(1, k)); g2.visible = down > 0.02; m.position.y = top - down; geo.setDrawRange(0, Math.min(N, Math.ceil(down / 0.12)) * 24);           // the slats above the head are still in it
+        if (k > 0.9 && !col && CBZ.colliders) { col = Object.assign({}, box); CBZ.colliders.push(col); cols.push(col); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+        else if (k <= 0.9 && col) { const i = CBZ.colliders.indexOf(col), j = cols.indexOf(col); if (i >= 0) CBZ.colliders.splice(i, 1); if (j >= 0) cols.splice(j, 1); col = null; if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+      } };
+    };
+    let mover = null, roll = null;
     if (Tf >= 4.2 && back > 9.5 && free(-1.45, 1.45, bayDep - 2.8, bayDep + 2.9)) {
       lift = true;
-      twoPost(0, bayDep, 0, true); mover = movers(0, bayDep);
+      twoPost(0, bayDep, 0, true); mover = movers(0, bayDep); roll = shutter();
       take(-4.15, 4.15, bayDep - 2.9, bayDep + 2.9);                                  // the lift, and the floor either side of it
       for (const e of [-1, 1]) { at(e * 3.1, bayDep, 0, -1); k.box(0, 0.0045, 0, 1.9, 0.003, 5.7, 0x77756f, "gloss"); }     // worn darker, where the parts lie
     }
@@ -1112,7 +1128,7 @@
     out.bay = lift ? (function () {
       const p = W(0, bayDep), r = W(side0 * Math.min(Tf - 1.2, 5.4), back - 1.5), spots = [];
       for (const q of [[-1, 1.95], [1, 1.95], [-1, 0], [1, 0], [-1, -1.95], [1, -1.95]]) { const w = W(q[0] * side0 * 3.1, bayDep + q[1]); spots.push({ x: w.x, z: w.z }); }
-      return { x: p.x, z: p.z, y: FF, yaw: yawF(0, 1), H: CEIL - FF, lift: mover.set, spots: spots, rack: { x: r.x, z: r.z } };
+      const dw = W(0, 0); return { x: p.x, z: p.z, y: FF, yaw: yawF(0, 1), H: CEIL - FF, lift: mover.set, door: roll.set, doorAt: { x: dw.x, z: dw.z }, spots: spots, rack: { x: r.x, z: r.z } };
     })() : null;
 
     // ---- THE FLOOR BAY: bare floor, a trolley jack, axle stands ----
@@ -1408,7 +1424,7 @@
 
     const group = new THREE.Group();
     k.build(group);
-    if (mover) group.add(mover.root);
+    if (mover) group.add(mover.root, roll.root);
     const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     if (!root) return false;
     root.add(group);

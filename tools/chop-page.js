@@ -6,7 +6,7 @@
    holds the camera where you would stand.
 
      node ~/harness/out/gta6/wave3/scenes.mjs <outdir> --params "" --file tools/chop-page.js --var __cs \
-          --scenes shop,carry,engine,stripped,plating,built,builtrear,street,plain,hot,live
+          --scenes shop,carry,engine,stripped,plating,built,builtrear,street,plain,hot,night,live
 
      window.__cs = "shop"       the room from its door: the lift, the man at his counter
                    "carry"      a saloon up on the lift, the man on his way with its door
@@ -19,6 +19,8 @@
                    "street"     the same outside the door
                    "plain"      a saloon in 6 mm, for the difference
                    "hot"        a stolen car, a policeman in the street: does he see it
+                   "night"      eleven in the evening: the door pulled down to his hip,
+                                the light under it, seen from the street
                    "live"       a door off at the real pace: does the man get there and
                                 back in this room, and how long does it take            */
 (async () => {
@@ -28,7 +30,7 @@
   if (!await wait(() => C.bootComplete && C.game && C.game.state === "playing" && C.city && C.city.arena && C.chopShop, 240)) return bad("the world never came up, or there is no city/chopshop.js in it");
   if (!window.__cscam) { window.__cscam = { on: null }; C.onAlways(9999, () => { const q = window.__cscam.on; if (q && C.camera) { C.camera.position.set(...q.eye); C.camera.lookAt(...q.at); C.camera.updateMatrixWorld(true); if (C.playerChar && C.playerChar.group) C.playerChar.group.visible = false; } }); }
   if (!window.__cswarm) { window.__cswarm = 1; await step(4); }
-  const A = C.city.arena, H = C.chopShop; window.__cscam.on = null; C.game.wanted = 0; C.game.heat = 0; if (P.maxHp) P.hp = P.maxHp; if (C.dayPhase) C.dayPhase(0.25);
+  const A = C.city.arena, H = C.chopShop; window.__cscam.on = null; C.game.wanted = 0; C.game.heat = 0; if (P.maxHp) P.hp = P.maxHp; if (C.dayPhase) C.dayPhase(/^(hot|night)$/.test(scene) ? 0.72 : 0.25);
   const lot = A.chopShop || (A.shopLots || []).filter((l) => l && l.kind === "chop").sort((a, b) => Math.hypot(a.cx - P.pos.x, a.cz - P.pos.z) - Math.hypot(b.cx - P.pos.x, b.cz - P.pos.z))[0]; if (!lot) return bad("no chop shop in this world");
   const b = lot.building, d = b.localDoor || b.door, ox = b.ox != null ? b.ox : lot.cx, oz = b.oz != null ? b.oz : lot.cz, half = Math.abs(d.nx) > 0.5 ? b.w / 2 : b.d / 2, Y = (x, z) => (C.floorAt ? +C.floorAt(x, z, 3) || 0 : 0), go = (x, z) => { P.pos.set(x, Y(x, z), z); if (P.vy != null) P.vy = 0; };
   // from far off first, so that the man is behind his counter before anybody looks
@@ -58,6 +60,7 @@
     if (scene === "street") { H.letGo(c); const q = at(1.6, front - 5.5); c.pos.set(q.x, Y(q.x, q.z), q.z); c.heading = B.yaw + Math.PI - 0.5; c.group.position.copy(c.pos); c.group.rotation.y = c.heading; await step(0.6); see([5.4, front - 9.6], 1.6, [1.4, front - 5.2], 0.8); } else see(scene === "builtrear" ? [3.3, -4.6] : [3.4, 4.9], 1.6, [0, 0.4], 0.8); await step(0.5);
   }
   else if (scene === "hot") { const c = put("Bison Vista", -0.5, { owned: false, stolen: true }); job({ kind: "strip" }, c); const q = at(0.4, front - 14); let cop = (C.cityCops || []).find((k) => k && !k.dead && !k.inCar && k.pos); if (cop) { const was = cop.pos.clone(); cop.pos.set(q.x, Y(q.x, q.z), q.z); window.__csundo = () => cop.pos.copy(was); out.sees = H.sees(S, cop); await step(1.5); out.stopped = !!S.halt || !S.job; out.stars = C.game.wanted; } else out.sees = "no policeman about"; see([1.2, front - 17], 1.7, [0, -2], 1.2); await step(0.05); }
+  else if (scene === "night") { const c = put("Bison Stampede", -0.5, { owned: false, stolen: true }); out.refused = !job({ kind: "strip" }, c); stand(2.4, 3); await step(7); out.door = +(S.door || 0).toFixed(2); see([2.6, front - 9], 1.6, [0.2, front], 1.1); await step(0.4); }
   else if (scene === "live") { const c = put("Bison Vista", -0.5); let t = 0, far = 0; const w0 = b.vendor && b.vendor.pos.clone(), off = () => (b.vendor && w0 ? Math.hypot(b.vendor.pos.x - w0.x, b.vendor.pos.z - w0.z) : 0); job({ kind: "strip", only: (p) => p.id === "door:FL" }, c); while (S.job && t < 90) { await step(0.5); t += 0.5; far = Math.max(far, off()); } out.took = t; out.walked = +far.toFixed(1); out.done = !S.job; out.off = !!(c._parts && c._parts.doors.FL === 3); await step(9); out.fromHisCounter = +off().toFixed(1); see([4.9, -5.6], 1.8, [0.8, 0.4], 0.9); await step(0.05); }
   else return bad("no such scene");
   return JSON.stringify(Object.assign(out, { man: man(), lift: +S.h.toFixed(2), onFloor: S.floor.length, car: S.car ? { parts: S.car._parts && { doors: S.car._parts.doors, gone: S.car._parts.gone, hood: S.car._parts.hood, motor: S.car._parts.motor }, price: H.sheet(S.car).whole } : null, gun: !!C.gunMount }));

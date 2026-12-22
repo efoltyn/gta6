@@ -62,6 +62,12 @@
       doors: (CBZ.carDoors && CBZ.carDoors(root) || []).map((d) => d.id), hood: !!(EB && EB.has(car)), motor: kind, bumpers: !!(root && root.userData && root.userData.loftBody && D.height <= 2.3),
       kg: CBZ.carKg ? CBZ.carKg(car) : 1400, rate: { owned: E.chopOwned || W.RATE.owned, stolen: E.chopStolen || W.RATE.stolen } });
   }
+  /* BY DAY IT IS A REPAIR SHOP with a slow man and its door wide open. From eight
+     in the evening to four it is what it is called: he works half as fast again,
+     behind a door pulled down to his hip, and takes on what he would not touch in
+     daylight, a stolen car on his lift. */
+  const hour = () => (CBZ.citySunHour ? CBZ.citySunHour() : 12), night = () => { const h = hour(); return h >= 20 || h < 4; }, pace = () => (night() ? 1.5 : 0.9);
+  const notNow = (car) => !!car.stolen && !night();
   // what is bolted on to it, sold with the car
   const extras = (car) => Math.round(FITS.reduce((a, f) => a + (f.has && f.worth && f.has(car) ? f.worth(car) : 0), 0) * (car.owned && !car.stolen ? 0.8 : 0.5));
   const tooBig = (car) => { const D = dims(car); return D.length > 6.6 || D.width > 2.75; };
@@ -77,11 +83,11 @@
   // ---- THE SHOPS ----------------------------------------------------------------
   function open(lot, bay) {
     let S = shops.get(lot);
-    if (!S) { S = { lot: lot, car: null, h: 0, job: null, run: null, dt: 0, floor: [], his: [], hot: false, seenT: 0, tag: -1, scared: 0, said: 0, hold: null, tg: {} }; S.hold = { shop: S, vehicles: [], cargo: [], chop: true }; shops.set(lot, S); }
-    S.bay = bay; if (bay.lift) bay.lift(S.h); return S;
+    if (!S) { S = { lot: lot, car: null, h: 0, job: null, run: null, dt: 0, floor: [], his: [], hot: false, seenT: 0, tag: -1, scared: 0, said: 0, hold: null, tg: {} }; S.hold = { shop: S, vehicles: [], cargo: [], chop: true }; shops.set(lot, S); S.bay = bay; again(S); }
+    S.bay = bay; if (bay.lift) bay.lift(S.h); if (bay.door && S.door) bay.door(S.door); return S;
   }
   // the room is gone from the scene (you are far off): the shop is not
-  function close(lot) { const S = shops.get(lot); if (S && S.bay) S.bay.lift = null; }
+  function close(lot) { const S = shops.get(lot); if (S && S.bay) S.bay.lift = S.bay.door = null; }
   function forget(lot) { const S = shops.get(lot); if (!S) return; shops.delete(lot); if (S.car) release(S); for (const p of S.floor) if (p.obj && p.obj.parent) p.obj.parent.remove(p.obj); }
   const at = (car) => (car && car._onLift) || null;
   function manOf(S) { const b = S.lot && S.lot.building, m = b && b.vendor; return m && !m.dead && !(m.ko > 0) && m.group ? m : null; }
@@ -106,7 +112,9 @@
 
   // ---- HIS HANDS ------------------------------------------------------------------
   // Each of these is a stretch of time: a generator that yields once a frame.
-  function* wait(S, sec, fn) { let t = 0; while (t < sec) { t += S.dt; if (fn) fn(Math.min(1, t / sec)); yield 0; } }
+  // (`drop`: what he lets go of at once when he is told to leave it and somebody is coming)
+  const dropIt = (S) => !!(S.halt && S.coming);
+  function* wait(S, sec, fn, drop) { let t = 0; while (t < sec) { if (drop && dropIt(S)) return; t += S.dt; if (fn) fn(Math.min(1, t / sec)); yield 0; } }
   function face(m, x, z) { if (m && m.group) m.group.rotation.y = Math.atan2(x - m.pos.x, z - m.pos.z); }
   function pose(m, p) { if (m && m.char && CBZ.setCharPose) CBZ.setCharPose(m.char, p || "stand"); }
   function* walk(S, x, z) {
@@ -132,14 +140,14 @@
   function* labour(S, id, sec, how, fn) {
     const p = spotOf(S, id), m = manOf(S); let beat = 0;
     if (m && !far(S)) { face(m, p.x, p.z); pose(m, "tend"); }
-    yield* wait(S, sec, (t) => {
+    sec /= pace(); yield* wait(S, sec, (t) => {
       beat -= S.dt; if (fn) fn(t);
       if (beat > 0 || far(S)) return;
       const y = S.bay.y + S.h + p.y;
       if (how === "cut") { beat = 0.07; if (CBZ.bulletImpact) CBZ.bulletImpact(_v.set(p.x, y, p.z), { x: 0, y: 1, z: 0 }, { kind: "spark", power: 0.7 }); if (t * sec % 0.6 < 0.08) sfx("steam", { volume: 0.25 }); }
       else if (how === "spray") { beat = 0.5; sfx("steam", { volume: 0.18, pitch: 1.6 }); }
       else { beat = 0.42 + 0.5 * ((t * 7.3) % 1); sfx("rack", { volume: 0.4, pitch: 1.5 }); }
-    });
+    }, true);
     pose(m);
   }
   function* lift(S, to) {
@@ -209,8 +217,25 @@
     if (!chainG) { chainG = new THREE.CylinderGeometry(0.014, 0.014, 1, 5); chainM = new THREE.MeshLambertMaterial({ color: 0x55595e }); chainG._shared = chainM._shared = true; }
     const m = new THREE.Mesh(chainG, chainM); m.visible = false; m.name = "hoist"; world().add(m); return (S.chain = m);
   }
-  function lay(S, it) { S.floor.push(it); return it; }
-  function pick(S, it) { const i = S.floor.indexOf(it); if (i >= 0) S.floor.splice(i, 1); if (it.obj && it.obj.parent) it.obj.parent.remove(it.obj); restack(S, it.spot); }
+  function lay(S, it) { S.floor.push(it); if (it.mine) keep(S); return it; }
+  function pick(S, it) { const i = S.floor.indexOf(it); if (i >= 0) S.floor.splice(i, 1); if (it.obj && it.obj.parent) it.obj.parent.remove(it.obj); restack(S, it.spot); if (it.mine) keep(S); }
+  /* WHAT IS YOURS IS STILL THERE TOMORROW: written into the world's own record
+     (the one garages are in), by shop; laid out again when the shop is. */
+  const keyOf = (S) => Math.round(S.lot.cx) + "," + Math.round(S.lot.cz);
+  function keep(S) {
+    const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : null; if (!w) return; const L = S.floor.filter((p) => p.mine).map((p) => ({ id: p.id, kind: p.kind, fit: p.fit, name: p.name, pay: p.pay, kg: p.kg, stuff: p.stuff, body: p.body }));
+    const C = w.chop || (w.chop = {}); if (L.length) C[keyOf(S)] = JSON.parse(JSON.stringify(L)); else delete C[keyOf(S)]; if (CBZ.cityWorldCommit) { try { CBZ.cityWorldCommit(); } catch (e) {} }
+  }
+  let boxG = null, boxM = null;
+  function again(S) {
+    const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : null, L = w && w.chop && w.chop[keyOf(S)]; if (!Array.isArray(L)) return;
+    for (const q of L) {
+      const f = q.fit ? fitOf(q.fit) : null; let o = null; if (q.fit && !f) continue;
+      try { o = f && f.piece ? f.piece({ mods: f.stand ? f.stand(q.stuff) : {} }, null) : null; } catch (e) { o = null; }
+      if (!o || !o.children.length) { if (!boxG) { boxG = new THREE.BoxGeometry(0.9, 0.42, 0.6); boxM = new THREE.MeshLambertMaterial({ color: 0x7d6240 }); boxG._shared = boxM._shared = true; } o = new THREE.Group(); o.add(new THREE.Mesh(boxG, boxM)); }      // (crated, for a thing that has no shape without its car)
+      world().add(o); const M = measure(o), up = q.kind === "fit" || q.kind === "motor", s = lieAt(S, q.kind, up ? M.s.y : M.t); place(o, M, s.x, s.y, s.z, layQuat(M, S.bay.yaw, up)); S.floor.push(Object.assign({}, q, { obj: o, M: M, t: up ? M.s.y : M.t, spot: s.i, y: s.y, mine: true }));
+    }
+  }
   function restack(S, i) { const s = S.bay.spots[i]; if (!s) return; let y = S.bay.y; for (const p of S.floor) if (p.spot === i && p.obj) { p.obj.position.y += y + p.t / 2 - p.y; p.y = y + p.t / 2; y += p.t; } }
 
   // ---- THE JOBS ---------------------------------------------------------------------
@@ -220,7 +245,7 @@
     yield* walk(S, at0.sx, at0.sz);
     if (motor && CBZ.carHoodPose) yield* wait(S, 0.8, (t) => CBZ.carHoodPose(c, ease(t), CBZ.carEngine(c).rear ? "rear" : "front"));
     yield* labour(S, p.id, p.sec, "wrench");
-    if (!S.car) return null;
+    if (!S.car || dropIt(S)) return null;
     const o = CBZ.carDents && CBZ.carDents.take ? CBZ.carDents.take(c, p.id) : null; sfx(p.kind === "door" ? "door_open" : "thud", { volume: 0.5 });
     const pay = p.pay; let spot = 0, M = null;
     if (o) { world().add(o); M = measure(o); spot = yield* bring(S, o, M, p.kind, motor); }
@@ -241,7 +266,7 @@
   function* script(S, J) {
     const c = S.car; if (!J.placed) { yield* roll(S); }
     if (J.kind === "wait") return;
-    if (S.hot) say(S, J.kind === "whole" ? "No papers, no questions. That's the price." : "It's hot. Quick, then.");
+    if (S.hot) say(S, J.kind === "whole" ? "No papers, no questions. That's the price." : "Mind the door. This one is hot.");
     if (J.kind === "whole") {
       for (const p of ["front", "door:FL", "rear"]) { const s = spotOf(S, p); yield* walk(S, s.sx, s.sz); const m = manOf(S); face(m, s.x, s.z); yield* wait(S, 1.1); }
       const L = sheet(c), n = L.whole + extras(c); paid(S, n, (L.pct > 0.93 ? "Clean. " : "") + money(n) + "."); sold(S, c); return;
@@ -283,7 +308,7 @@
     if (f.instead) for (const id of f.instead(c, J.tier) || []) { const p = sheet(c).parts.find((q) => q.id === id); if (p) yield* offOne(S, p, true); }
     if (it) yield* walk(S, S.bay.spots[it.spot].x, S.bay.spots[it.spot].z); else yield* walk(S, bench.x, bench.z);
     try { o = it && it.obj ? it.obj : f.piece ? f.piece(c, J.tier) : null; } catch (e) { o = null; }
-    if (it) { const i = S.floor.indexOf(it); if (i >= 0) S.floor.splice(i, 1); restack(S, it.spot); }
+    if (it) { const i = S.floor.indexOf(it); if (i >= 0) S.floor.splice(i, 1); restack(S, it.spot); keep(S); }
     const s = spotOf(S, f.at || f.place), m = manOf(S);
     if (o) { M = measure(o); if (!o.parent) { world().add(o); place(o, M, bench.x, S.bay.y + 0.6, bench.z, o.quaternion.clone()); }
       if (m && !far(S) && within(m, bench, 3)) take(S, m, o, M); }
@@ -334,11 +359,12 @@
   function start(S, J, car) {
     if (S.job) return false; car = car || S.car; if (!car) return false;
     if (J.kind !== "wait" && !manOf(S)) { note("Nobody here to do it.", 1.8); return false; }
+    if (notNow(car) && J.kind !== "whole") { say(S, "Not in daylight. Bring it back after eight."); return false; }
     if (S.car !== car) { if (S.car) { note("There is a car on the lift.", 1.6); return false; } if (tooBig(car)) { if (J.kind !== "whole") { note("That will not go on the lift.", 1.8); return false; } } }
     else J.placed = true;
     if (J.price > 0 && !(CBZ.city && CBZ.city.spend && CBZ.city.spend(J.price))) { note("That runs " + money(J.price) + ".", 1.8); return false; }
     if (S.car !== car && !mountAny(S, car, J)) { if (J.price > 0) CBZ.city.addCash(J.price); return false; }
-    S.halt = false; S.job = J; S.run = script(S, J); S.t0 = 0; return true;
+    S.halt = false; S.sign = 0; S.coming = null; S.job = J; S.run = script(S, J); return true;
   }
   // (a truck too long for the lift is sold standing where it is)
   function mountAny(S, car, J) {
@@ -353,19 +379,28 @@
 
   // ---- WHO CAN SEE IT -----------------------------------------------------------------
   // the straight line from his eyes to the car, through the open door or not at all
-  function sees(S, a) {
-    const c = S.car, y0 = (a.pos.y || 0) + 1.62, y1 = S.bay.y + S.h + 0.9, dx = c.pos.x - a.pos.x, dz = c.pos.z - a.pos.z, dy = y1 - y0, d = Math.hypot(dx, dy, dz); if (d > 48) return false; if (d < 3) return true;
-    _hit.hit = false; if (CBZ.rayColliders) { try { CBZ.rayColliders(a.pos.x, y0, a.pos.z, dx / d, dy / d, dz / d, d - 1.6, _hit); } catch (e) { return false; } } return !_hit.hit;
+  function sees(S, a, at) {
+    const c = at ? { pos: at } : S.car, y0 = (a.pos.y || 0) + 1.62, y1 = at ? at.y : S.bay.y + S.h + 0.9, dx = c.pos.x - a.pos.x, dz = c.pos.z - a.pos.z, dy = y1 - y0, d = Math.hypot(dx, dy, dz); if (d > 48) return false; if (d < 3) return true;
+    _hit.hit = false; if (CBZ.rayColliders) { try { CBZ.rayColliders(a.pos.x, y0, a.pos.z, dx / d, dy / d, dz / d, d - (at ? 0.6 : 1.6), _hit); } catch (e) { return false; } } return !_hit.hit;
   }
   function watch(S, dt) {
-    if (!S.hot || !S.car || !S.job) return;
+    if (!S.hot || !S.car || !S.job || S.halt) return;                          // (told to leave it, he is letting a car down: nothing to see in that)
     const v = S.car.model ? S.car.model.value || 0 : 0;
     if (S.tag === -1 && v >= 70000 && S.job.kind !== "whole") { S.tag = -2; S.tagIn = 9; }
     if (S.tag === -2 && (S.tagIn -= dt) <= 0) { S.tag = 60; say(S, "There's a tracker in this one. A minute, and they are at the door."); }
     if (S.tag > 0 && (S.tag -= dt) <= 0) { S.tag = -3; if (CBZ.cityReport) CBZ.cityReport(Math.max(40, heat() * 2), { type: "chop", x: S.bay.x, z: S.bay.z }); }
     if ((S.seenT -= dt) > 0) return; S.seenT = 0.5;
-    for (const a of CBZ.cityCops || []) if (a && !a.dead && a.pos && !(a.ko > 0) && sees(S, a)) { S.seenT = 20; if (CBZ.cityCrime) CBZ.cityCrime(heat() * 2, { type: "chop", x: S.bay.x, z: S.bay.z, instant: true }); say(S, "Law, at the door."); S.halt = true; return; }
+    /* Behind the half-shut door he sees nothing. But a strip of light under a door at
+       that hour is a sign too: somebody who can see it from the street for a while
+       comes over and bends down. The man notices him first; you have ten seconds. */
+    if (S.door > 0.8 && !S.coming) { const D = S.bay.doorAt, f = { x: D.x - Math.sin(S.bay.yaw) * 0.9, y: S.bay.y + 0.5, z: D.z - Math.cos(S.bay.yaw) * 0.9 }; let who = null; for (const a of CBZ.cityCops || []) if (a && !a.dead && a.pos && !(a.ko > 0) && (a.pos.x - D.x) * Math.sin(S.bay.yaw) + (a.pos.z - D.z) * Math.cos(S.bay.yaw) < -1 && Math.hypot(a.pos.x - D.x, a.pos.z - D.z) < 32 && sees(S, a, f)) { who = a; break; }
+      S.sign = who ? (S.sign || 0) + 0.5 : Math.max(0, (S.sign || 0) - 0.5); if (S.sign >= 6) { S.coming = { a: who, t: 10 }; say(S, "Somebody is looking at our light. Leave it."); } }
+    if (S.coming) { S.coming.t -= 0.5; if (S.coming.a.dead) S.coming = null; else if (S.coming.t <= 0) { S.coming = null; S.sign = 0; caught(S); return; } }
+    for (const a of CBZ.cityCops || []) if (a && !a.dead && a.pos && !(a.ko > 0) && sees(S, a)) { caught(S); return; }
   }
+  function caught(S) { S.seenT = 20; if (CBZ.cityCrime) CBZ.cityCrime(heat() * 2, { type: "chop", x: S.bay.x, z: S.bay.z, instant: true }); say(S, "Law, at the door."); S.halt = true; }
+  // the roller door: down to his hip while he works at night, up for a car
+  function shut(S, dt) { const w = S.car && S.job && S.job.kind !== "wait" && night() ? 1 : 0, k = S.door || 0; if (k === w) return; if (k === 0 || k === 1) sfx("rumble", { volume: 0.3, pitch: 1.4 }); S.door = w > k ? Math.min(1, k + dt / 2.2) : Math.max(0, k - dt / 2.2); if (S.bay.door) S.bay.door(S.door); }
 
   function tick(S, dt) {
     S.dt = dt; const m = manOf(S), P = CBZ.player;
@@ -373,6 +408,7 @@
     // somebody is shooting at him: he puts it down and runs like anybody
     if (S.job && m && m.controlled && ((S.hp != null && m.hp < S.hp - 1) || m.alarmed > 0)) { S.scared = 14; pose(m); S.carry = null; if (CBZ.cityErrand) CBZ.cityErrand.free(m); }
     S.hp = m ? m.hp : null;
+    shut(S, dt); if (!S.job) { S.sign = 0; S.coming = null; }
     if (S.scared > 0) S.scared -= dt;
     else if (S.run) {
       if (!m && S.job.kind !== "wait" && S.lot.building.vendor && S.lot.building.vendor.dead) S.halt = true;
@@ -388,7 +424,7 @@
   }
   if (CBZ.onUpdate) CBZ.onUpdate(37.3, function (dt) {
     if (g.mode !== "city") return;
-    shops.forEach(function (S) { if (S.car || S.job || S.home || S.his.length || S.floor.length) tick(S, dt); });
+    shops.forEach(function (S) { if (S.car || S.job || S.home || S.door || S.his.length || S.floor.length) tick(S, dt); });
   });
 
   // ---- WHAT YOU CAN ASK FOR ------------------------------------------------------------
@@ -416,9 +452,10 @@
   // `car` null: it is on the lift already
   function whole(S, car) {
     const c = car || S.car, L = sheet(c), R = [], go = (J) => () => start(S, J, c), big = tooBig(c); if (!L) return R;
-    if (car && !big) R.push({ label: "Put it on the lift", run: go({ kind: "wait" }) });
+    if (car && !big && !notNow(c)) R.push({ label: "Put it on the lift", run: go({ kind: "wait" }) });
     R.push({ label: "Sell it as it stands " + money(L.whole + extras(c)), run: go({ kind: "whole" }) });
     if (big) return R;
+    if (notNow(c)) { R.push({ label: "Strip it, after dark", run: go({ kind: "strip" }) }); return R; }
     if (L.strip > 0) R.push({ label: "Strip it for the parts " + money(L.strip + L.shell), run: go({ kind: "strip" }) });
     if (L.right.jobs.length && L.right.cost < (c.model ? c.model.value || 3000 : 3000)) R.push({ label: "Put it right " + money(L.right.cost), run: go({ kind: "right", price: L.right.cost }) });
     for (const k of cans(c)) R.push({ label: "Respray it " + k[0] + " " + money(RESPRAY), run: go({ kind: "paint", color: k[1], price: RESPRAY }) });

@@ -266,7 +266,7 @@
     SHOP.fits({ id: "plates-" + place, name: place === "rear" ? "back plate" : place === "side" ? "door plates" : "front plates", place: place, over: place === "side" ? ["door"] : place === "front" ? ["hood"] : [], sameBody: true, sec: 9, kg: 0, how: "cut", labour: 600,
       rows: function (c) { const R = []; for (const g of ["light", "heavy"]) { const L = want(c, g); if (L.length) R.push({ label: "Plate " + q[2] + ", " + STEEL[g].mm + " mm", price: cost(c, L, g), tier: g }); } return R; },
       steps: (c, g) => want(c, g).map((id) => ({ at: id.replace("glass:", "door:").replace(/^screen$/, "front").replace(/^rear$/, "rear"), sec: 7, piece: () => piece(c, id, g), put: () => fit(c, id, g) })),
-      has: (c) => on(c).length > 0, worth: (c) => on(c).reduce((a, id) => a + kgOf(c, id, c.mods.plates[id].g) * PRICE[c.mods.plates[id].g] * 0.5 * c.mods.plates[id].hp, 0),
+      stand: (L) => ({ plates: L }), has: (c) => on(c).length > 0, worth: (c) => on(c).reduce((a, id) => a + kgOf(c, id, c.mods.plates[id].g) * PRICE[c.mods.plates[id].g] * 0.5 * c.mods.plates[id].hp, 0),
       piece: function (c) { const g = new THREE.Group(); for (const id of on(c)) g.add(piece(c, id, c.mods.plates[id].g)); return g; },
       off: function (c) { const L = {}; for (const id of on(c)) L[id] = off(c, id); return L; }, back: function (c, L) { const H = ids(c, place); for (const id in L) if (H.indexOf(id) >= 0) { fit(c, id, L[id].g).hp = L[id].hp; draw(c, id); } } });
   }

@@ -389,7 +389,7 @@
     transit: { cat: "goods", cls: "flow" },   lodging: { cat: "goods", cls: "flow" }, motel: { cat: "goods", cls: "flow" },
     paintball: { cat: "goods", cls: "retail" }, arena: { cat: "goods", cls: "night" },
     raceway: { cat: "goods", cls: "retail" }, racepark: { cat: "goods", cls: "retail" },
-    chop: { cat: "goods", cls: "retail" },    carlot: { cat: "luxury", cls: "retail" },
+    chop: { cat: "goods", cls: "night" },     carlot: { cat: "luxury", cls: "retail" },
     hospital: { cat: "goods", cls: "flow" },  bank: { cat: "goods", cls: "retail" },
     realtor: { cat: "goods", cls: "retail" },
   };
