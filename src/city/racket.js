@@ -236,7 +236,7 @@
     if (lot._rkOwner) return lot._rkOwner;
     let h = (Math.round(lot.cx * 10) * 73856093) ^ (Math.round(lot.cz * 10) * 19349663) ^ ((CBZ.WORLD_SEED >>> 0) | 0);
     h = (h ^ (h >> 13)) >>> 0;
-    lot._rkOwner = OWNER_FIRST[h % OWNER_FIRST.length] + " " + OWNER_LAST[(h / 31 | 0) % OWNER_LAST.length];
+    const f = OWNER_FIRST[h % OWNER_FIRST.length], i = (h / 31 | 0) % OWNER_LAST.length; lot._rkOwner = CBZ.cityNamePair ? CBZ.cityNamePair(f, OWNER_LAST, i) : f + " " + OWNER_LAST[i];
     return lot._rkOwner;
   }
   function ownerFirst(lot) { return ownerName(lot).split(" ")[0]; }
