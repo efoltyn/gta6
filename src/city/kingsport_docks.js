@@ -265,6 +265,15 @@
 
     // ---- the cranes: legs on the quay, the boom out over the water,
     //      turned square to the quay face where each stands
+    // a square bar from one point to another
+    const _sa = new THREE.Vector3(), _sb = new THREE.Vector3(), _sq = new THREE.Quaternion();
+    const strut = function (col, a, b, t) {
+      _sa.set(a[0], a[1], a[2]); _sb.set(b[0], b[1], b[2]);
+      const L = _sa.distanceTo(_sb), g = new THREE.BoxGeometry(t, t, L);
+      _sq.setFromUnitVectors(new THREE.Vector3(0, 0, 1), _sb.clone().sub(_sa).normalize());
+      g.applyQuaternion(_sq); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+      H.put(col, g);
+    };
     const CRANES = [-3120, -3030, -2940, -2850];
     for (const cx of CRANES) {
       const k = Math.max(0, Math.min(line.length - 2, Math.round((cx - X0) / 10)));
@@ -297,32 +306,33 @@
       const B = at(0, -30 + (72 / 2) - 22 + 14);
       box(COL.white, B.x, 36, B.z, 3.2, 2.2, 72, rot);
       box(COL.grey, B.x, 34.7, B.z, 2.0, 0.4, 72, rot);
-      // A-frame apex (twin inclined legs), machinery house, diagonal forestays & backstays, glazed trolley cab
-      for (const u of [-4.5, 4.5]) {
-        const A = at(u, -18);
-        box(COL.red, A.x, 44, A.z, 1.3, 24, 1.3, rot);
+      /* THE TOP, AS A QUAY CRANE CARRIES IT. The stays were flat bars hung in
+         the air like stairs, the apex stood on two posts that stood on
+         nothing, nothing held the boom over the portal and the spreader hung
+         four metres under the cab by itself. Now: hangers carry the girder on
+         the two portal beams; an A-frame rises from the same beams to the
+         apex; two pairs of stays run from the apex out to the boom; the
+         spreader is on its ropes. */
+      const P3 = function (u, y, v) { const p = at(u, v); return [p.x, y, p.z]; };
+      const APEX = -14, YA = 56, BT = 37.1;                            // apex over v -14; the girder's top
+      for (const v of [-6, -30]) for (const u of [-1.25, 1.25]) { const p = at(u, v); box(COL.red, p.x, 33.6, p.z, 0.5, 2.7, 0.7, rot); }
+      for (const u of [-1, 1]) {
+        strut(COL.red, P3(u * 7.5, 32.2, -6), P3(u * 2.2, YA, APEX), 1.05);
+        strut(COL.red, P3(u * 7.5, 32.2, -30), P3(u * 2.2, YA, APEX), 0.85);
+        for (const v of [11, 31.5]) strut(COL.white, P3(u * 1.9, YA + 0.2, APEX), P3(u * 1.35, BT, v), 0.3);
+        for (const v of [11, 31.5]) { const p = at(u * 1.35, v); box(COL.red, p.x, BT + 0.1, p.z, 0.45, 0.6, 1.1, rot); }      // the lugs they pin to
       }
-      { const Atop = at(0, -18); box(COL.red, Atop.x, 55.6, Atop.z, 11.0, 1.4, 1.6, rot); }
-      // stepped diagonal stay struts from apex (v=-18, y=55) to waterside boom (v=+36, y=36) & landside (v=-34, y=36)
-      for (const u of [-3.6, 3.6]) {
-        for (let st = 1; st <= 5; st++) {
-          const f = st / 6;
-          const pf = at(u * (1 - f * 0.55), -18 + f * 54);
-          box(COL.white, pf.x, 55 - f * 18.5, pf.z, 0.42, 0.42, 9.8, rot);
-        }
-        for (let st = 1; st <= 2; st++) {
-          const f = st / 3;
-          const pb = at(u * (1 - f * 0.35), -18 - f * 18);
-          box(COL.white, pb.x, 55 - f * 18.5, pb.z, 0.42, 0.42, 7.0, rot);
-        }
-      }
+      { const p = at(0, APEX); box(COL.red, p.x, YA + 0.3, p.z, 6.2, 1.3, 1.7, rot); }
       const M = at(0, -32);
-      box(COL.grey, M.x, 39, M.z, 8.2, 5.2, 10.2, rot);
-      box(COL.white, M.x, 41.7, M.z, 8.6, 0.35, 10.6, rot);
+      box(COL.grey, M.x, 39.7, M.z, 8.2, 5.2, 10.2, rot);
+      box(COL.white, M.x, 42.4, M.z, 8.6, 0.35, 10.6, rot);
       const T = at(0, 20);
       box(COL.grey, T.x, 33.4, T.z, 4.2, 2.4, 5.2, rot);
-      box(0x203848, T.x, 32.1, T.z, 2.4, 1.3, 2.4, rot);                // glazed operator cab under trolley
-      box(0xd9a21b, T.x, 26.5, T.z, 11.5, 0.9, 2.5, rot);               // yellow spreader bar suspended below cab
+      box(0x203848, T.x, 31.6, T.z, 2.4, 1.3, 2.4, rot);                // glazed operator cab under trolley
+      box(0xd9a21b, T.x, 26.5, T.z, 11.5, 0.9, 2.5, rot);               // yellow spreader bar on its ropes
+      box(COL.red, T.x, 27.2, T.z, 3.6, 0.55, 1.9, rot);                // the headblock over it
+      for (const u of [-1.6, 1.6]) for (const v of [-0.8, 0.8]) strut(COL.rail, P3(u, 27.4, 20 + v), P3(u, 32.3, 20 + v), 0.07);
+      for (const u of [-5.5, 5.5]) for (const v of [-1.05, 1.05]) { const p = at(u, 20 + v); box(0xd9a21b, p.x, 25.85, p.z, 0.3, 0.5, 0.3, rot); }      // its corner locks
       // the rails the crane runs on
       for (const v of [-6, -30]) {
         const p = at(0, v); box(COL.rail, p.x, QUAY_Y + 0.05, p.z, 120, 0.12, 0.4, rot);
