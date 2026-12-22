@@ -120,10 +120,10 @@
     // the news takes a moment to arrive: less when it is a shot
     p.wait = how === "hit" ? 0.1 : how === "warned" ? 0 : 0.35 + h01("wait:" + key(t)) * 0.7;
     if (how !== "shout") sayOnce(p, "see", verb === "kill" && how !== "warned" ? KILL[w] : WORDS[w].see);
-    // HIS MEN. Whoever of his crew stands near comes between (at an arrest that
-    // is asked of city/protection.js challenged(), and this is for a page without it)
+    // HIS MEN. Whoever of his crew stands near comes between (a boss's crew at an
+    // arrest is asked by city/protection.js challenged(), where the page has it)
     const by = nearest(h);
-    if (L.length && by && how !== "warned" && (w === "boss" || p.act === "fight") && !(verb === "detain" && CBZ.protection && CBZ.protection.challenged)) for (let i = 0; i < L.length; i++) { const q = L[i]; if (q.rage) continue; q.rage = by.a; q.state = "fight"; q.fear = 0; q.alarmed = Math.max(q.alarmed || 0, 8); }
+    if (L.length && by && how !== "warned" && (w === "boss" || p.act === "fight") && !(verb === "detain" && w === "boss" && CBZ.protection && CBZ.protection.challenged)) for (let i = 0; i < L.length; i++) { const q = L[i]; if (q.rage) continue; q.rage = by.a; q.state = "fight"; q.fear = 0; q.alarmed = Math.max(q.alarmed || 0, 8); }
     if (CBZ.presidency && CBZ.presidency.emit) safe(function () { CBZ.presidency.emit("hunted", { phase: "knows", how: how, name: t.name || null, act: p.act, verb: verb }); });
   }
   /* THE SHOUT (city/custody.js): "Police! Get on the ground!" He knows now, and
