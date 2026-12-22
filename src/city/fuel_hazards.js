@@ -112,7 +112,7 @@
   function makeOilTex() {
     if (_oilTex) return _oilTex;
     const c = document.createElement("canvas"); c.width = 256; c.height = 256;
-    const g = c.getContext("2d");
+    const g = c.getContext("2d", { willReadFrequently: true });
     g.clearRect(0, 0, 256, 256);
     // Organic irregular puddle silhouette built from overlapping soft blobs
     g.save();
@@ -226,7 +226,7 @@
   function makeScorchTex() {
     if (_scorchTex) return _scorchTex;
     const c = document.createElement("canvas"); c.width = 256; c.height = 256;
-    const g = c.getContext("2d");
+    const g = c.getContext("2d", { willReadFrequently: true });
     g.clearRect(0, 0, 256, 256);
     const gr = g.createRadialGradient(128, 128, 14, 128, 128, 124);
     gr.addColorStop(0.0, "rgba(8, 7, 7, 0.94)");
@@ -279,6 +279,14 @@
       _fieryChunkMat = new THREE.MeshBasicMaterial({ color: 0xff8a24 });
     }
   }
+
+  /* THE FIRST PUDDLE OF A GAME COST A THIRD OF A SECOND (phone profile, 22 Dec):
+     its picture was painted and sent up in the frame the first car leaked, a
+     fifth of a second after a crash. Painted once play has begun instead
+     (core/fxwarm.js, the declared warm sets). */
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "fuel-spill", order: 45,
+    ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && CBZ.warmStandIn); },
+    make: function () { ensureShared(); return [CBZ.warmStandIn(_oilMat, "nu"), CBZ.warmStandIn(_scorchMat, "nu")]; } });
 
   function fxParent() {
     return (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
