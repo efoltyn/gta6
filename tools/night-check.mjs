@@ -245,11 +245,13 @@ ok(tq.kind === "torch" && ph.kind === "phone" && cr.kind === "car", "each is its
 ok(tq.row[2] > 60 && tq.row[3] > 25, "the torch still shows him at 30 m");
 ok(ph.row[0] > 40 && ph.row[2] <= none + 2, "the phone's light is gone by 20 m");
 ok(ph.row.every((x, i) => x <= tq.row[i] + 1) && cr.row[3] > tq.row[3], "phone < torch < headlights at range");
-C.tpHandWeapon = () => ({ userData: {} }); C.player.driving = false; C.player._vehicle = null; C.playerFlashlight.set(true); N.settle(0.3);
+let drawn = true; C.fpsArmed = () => drawn; C.cityHolster = () => { drawn = false; }; C.player.driving = false; C.player._vehicle = null; C.playerFlashlight.set(true); N.settle(0.3);
 ok(C.playerFlashlightAudit().kind === null && !C.player.flashlightOn, "a gun in the hand puts the phone's light away");
 C.game.cityInv = { Flashlight: 1 }; N.settle(0.3);
 ok(C.playerFlashlightAudit().kind === "torch", "...and not the torch");
-C.playerFlashlight.set(false); C.tpHandWeapon = null;
+C.game.cityInv = {}; N.settle(0.3); C.playerFlashlight.toggle(); N.settle(0.3);
+ok(!drawn && C.playerFlashlightAudit().kind === "phone", "asking for the phone's light puts the gun away");
+C.playerFlashlight.set(false);
 
 /* ---------------------------------------------------------------- 9 */
 console.log("\nan officer's torch, on the real body");

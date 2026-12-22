@@ -60,8 +60,8 @@
      torch   the Flashlight you buy: a white-hot spot that still lands at 40 m
              inside a wide spill. It is what makes a black field crossable.
      phone   what everybody has: the handset's own light, wide, weak, gone by
-             twelve metres, and it needs a free hand (a gun in your hand puts
-             it out). The hotbar's light cell is there after dark for anyone.
+             twelve metres, and it needs a free hand (drawing a gun puts it
+             out; asking for it puts the gun away). The hotbar's light cell is there after dark for anyone.
      car     the lamps of the car you drive, on its nose, lighting the road
              and whoever stands in it. Same lights, because a man at the wheel
              is not holding a torch: the city never pays for both.
@@ -121,6 +121,12 @@
   function toggle() {
     if (!owned()) { if (lit) set(false); return false; }
     if (cuffed()) return false;
+    // the phone wants an empty hand: asking for its light puts the gun away
+    if (kind() === "phone" && !phoneFree()) {
+      if (CBZ.cityHolster) { try { CBZ.cityHolster(true); } catch (e) {} }
+      if (!phoneFree()) return false;
+      lit = false;
+    }
     set(!lit);
     return lit;
   }
@@ -132,7 +138,9 @@
   const BEAM = { on: false, ox: 0, oy: 0, oz: 0, x: 0, y: 0, z: 0, wall: false, reach: 15, cos: Math.cos(0.42), kind: null };
   CBZ.playerFlashlight = {
     owned: owned,
-    on: function () { return lit && owned(); },
+    // shining, or it would be if you were not at the wheel (a phone's light
+    // goes out while a gun has the hand, and comes back when it is put away)
+    on: function () { return lit && owned() && !(kind() === "phone" && !phoneFree()); },
     toggle: toggle,
     set: set,
     kind: kind,
@@ -721,7 +729,7 @@
     if (PH && ch && ch._phoneHold === "film") { try { PH.release(ch, "r"); } catch (e) {} }
   }
   function phoneFree() {
-    if (CBZ.tpHandWeapon && CBZ.tpHandWeapon()) return false;
+    if (CBZ.fpsArmed ? CBZ.fpsArmed() : (CBZ.tpHandWeapon && CBZ.tpHandWeapon())) return false;
     return !itemInRight();
   }
   function reading() { try { return !!(CBZ.phoneIsOpen && CBZ.phoneIsOpen()); } catch (e) { return false; } }
