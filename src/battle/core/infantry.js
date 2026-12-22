@@ -247,7 +247,7 @@
   // (walk: a tactical pace in formation, eyes out; march: a route march with
   // kit, far from the enemy; run and rush: under fire or catching up)
   const SPEED = { walk: 1.45, march: 1.75, rush: 4.2, crawl: 0.45, run: 3.4 };
-  const SIGHT_R = 700;                       // nobody is looked for past this
+  const SIGHT_R = 700;                       // nobody is looked for past this (cfg.sight: less, where a host says so)
 
   // an army's morale record, in CBZ.brain.morale.armyStep's shape
   function armyRec() { return { p0: 0, pNow: 0, men0: 0, morale: 1, shock: 0, alive: 0, routing: 0, fled: 0, broken: false }; }
@@ -664,6 +664,7 @@
        The body grid, 4 m cells, both sides: who a round may hit, who a near
        miss rattles. The presence grid, 128 m cells per side: "is there any
        enemy within sight range at all" in one lookup (an exact shortcut). */
+    const SEE = Math.min(SIGHT_R, (cfg && cfg.sight) || SIGHT_R);
     function mkGrid(cell) { return { cell: cell, ic: 1 / cell, x0: 0, z0: 0, w: 0, h: 0, start: new I32(2), list: new I32(0), n: 0 }; }
     const GE = [mkGrid(32), mkGrid(32)], GP = [mkGrid(128), mkGrid(128)];
     let ext = { x0: -1000, z0: -1000, x1: 1000, z1: 1000 };
@@ -963,7 +964,7 @@
         if (tg >= 0 && G.down[tg] && alive(tg)) { G.lkx[r] = G.x[tg]; G.lkz[r] = G.z[tg]; }
         G.tgt[r] = tg = -1;
       }
-      const near = enemyNear(G.side[r], x, z, SIGHT_R);
+      const near = enemyNear(G.side[r], x, z, SEE);
       if (tg >= 0) {
         const e = expoC(r, tg, 0);
         G.expo[r] = e;
@@ -995,7 +996,7 @@
           }
         }
         if (!n) {
-          n = candidates(r, SIGHT_R);
+          n = candidates(r, SEE);
           G.clT[r] = I.simT;
           for (let i = 0; i < 8; i++) CL8[c8 + i] = i < n ? _cand[i] : -1;
         }
@@ -1004,7 +1005,7 @@
         let hCur = 0;
         if (cur >= 0) {
           const dc = Math.hypot(G.x[cur] - x, G.z[cur] - z);
-          if (dc > SIGHT_R) { cur = G.cand[r] = -1; }
+          if (dc > SEE) { cur = G.cand[r] = -1; }
           else hCur = hazard(r, cur, dc, expoC(r, cur, 1));
         }
         const sc = G.scan[r]++;

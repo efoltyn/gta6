@@ -496,6 +496,41 @@
     else if (moving(F)) CBZ.army.orderForce(F, { type: "hold", at: { x: w.x, z: w.z }, face: to.face });
   }
 
+  /* A SAVE IN THE MIDDLE OF A WAR (polwar.js serializeWar). For every force of both
+     sides: where it is, the hulls and men still standing, whether it is on its way;
+     what each side was told; and the dead of a battle that is not over, who are in
+     no book yet. Loaded, they stand where they stood. (Only the country's numbers
+     were kept: both armies were back at their gates and marched the whole road again.) */
+  function pack(war) {
+    const C = CAMP[war.id]; if (!C || C.war !== war) return war.camp || null; if (C.kept) return C.kept;
+    const o = { ph: C.phase === "fight" ? "fight" : "march", n: C.battles - (C.phase === "fight" ? 1 : 0), hold: C.spec && C.spec.hold, mine: C.mine }; let some = false;
+    T2.forEach(function (t) {
+      const S = C.side[t], q = sum(S), w = S.owed || { dead: 0, fled: 0 }, open = C.phase === "fight" && S.base;
+      o[t] = { id: S.id, cmd: S.cmd || null, dead: open ? q.dead - S.base.dead : w.dead, fled: open ? q.fled - S.base.fled : w.fled, f: [] };
+      S.forces.forEach(function (F) {
+        if (F.gone) return; const st = CBZ.army.status(F), at = whereIs(F), go = !st.ready || moving(F), u = st.ready ? (st.men > 0 ? rosterLeft(S.id, [F], st.men, C.phase === "fight" && !go) : []) : F.spec.units.slice();
+        if (u.length) { some = true; o[t].f.push([Math.round(at.x), Math.round(at.z), u.join(","), go ? 1 : 0]); }
+      });
+      if (S.cmd) some = true;
+    });
+    return some ? o : null;
+  }
+  function resume(C, k) {
+    const O = warRoad(C.war.sides[0], C.war.sides[1]), R = CBZ.roadGraph; C.battles = Math.max(0, k.n | 0);
+    T2.forEach(function (t) { const s = [k.red, k.blue].find(function (q) { return q && q.id === C.side[t].id; }), S = C.side[t]; S.kept = s && Array.isArray(s.f) ? s.f : []; if (s && s.cmd) S.cmd = s.cmd; S.owed = s && (s.dead > 0 || s.fled > 0) ? { dead: s.dead | 0, fled: s.fled | 0 } : null; });
+    if (!C.side.red.kept.length || !C.side.blue.kept.length || !plan(C)) { T2.forEach(function (t) { C.side[t].kept = null; }); return false; }
+    if (k.ph === "fight") { const h = k.hold, id = h && k[h] && k[h].id; if (id) C.spec.hold = C.side.red.id === id ? "red" : "blue"; }          // (who lay in the trench lies in it)
+    T2.forEach(function (t) {
+      const S = C.side[t], holds = C.spec.hold === t, to = placeOf(C.war, S.id, holds ? HOLD_BACK : ATTACK_BACK);
+      S.kept.forEach(function (f) {
+        let at = { x: +f[0], z: +f[1] }; const stay = k.ph === "fight" && !f[3];                          // (in a battle: right there; on the road: on the road, and on)
+        if (!stay && O) { const p = R.pathAt(O.P, clamp(O.s0, O.s1, R.projectS(O.P, at.x, at.z))); at = { x: p.x, z: p.z }; }
+        field(C, t, String(f[2]).split(","), at, stay ? { x: at.x, z: at.z, face: to.face } : to, holds, false);
+      });
+      S.kept = null;
+    });
+    C.phase = "march"; C.t = T; return true;
+  }
   function begin(war) {
     const me = you(), mine = !!me && war.sides.indexOf(me) >= 0, red = mine ? me : war.sides[0], blue = red === war.sides[0] ? war.sides[1] : war.sides[0];
     const C = { war: war, mine: mine, phase: "muster", t: T, spec: null, n: 0, battles: 0, day: null, dayGo: true, called: null, contactT: null, t0: null, watched: false, parked: false, refused: 0,
@@ -503,6 +538,7 @@
     // room for two armies: yours come first, and two other nations wait
     if (mine) { for (const k in CAMP) if (!CAMP[k].mine) park(CAMP[k]); }
     else for (const k in CAMP) if (CAMP[k].mine && !CAMP[k].war.ended) C.parked = true;
+    C.kept = war.camp || null; war.camp = null;
     CAMP[war.id] = C;
     return C;
   }
@@ -516,13 +552,13 @@
     try { return !CBZ.leave.unseen({ x: at.x, y: CBZ.floorAt ? CBZ.floorAt(at.x, at.z, 80) : 0, z: at.z }) && T < C.side[t].due + 40; } catch (e) { return false; }
   }
   // what is left of a side's hulls, as a roster (and the trucks the rest of the men need)
-  function rosterLeft(id, forces, men) {
+  function rosterLeft(id, forces, men, afoot) {
     const R = CBZ.army.realm, by = Object.create(null), out = []; let seats = 0;
     forces.forEach(function (F) {
       (R && F.rf ? R.units(F.rf) : []).forEach(function (u) { if (u.vehicle && !u.dead && u.def) { by[u.def.id] = (by[u.def.id] || 0) + 1; seats += ((u.def.crew && u.def.crew.length) || 2) + (u.def.passengers || 0); } });
     });
     for (const k in by) out.push(k + "*" + by[k]);
-    if (men > seats) out.push((wealthOf(id) >= 0.5 ? "fmtv*" : "m35_truck*") + Math.min(5, Math.ceil((men - seats) / 18)));
+    if (men > seats && !afoot) out.push((wealthOf(id) >= 0.5 ? "fmtv*" : "m35_truck*") + Math.min(5, Math.ceil((men - seats) / 18)));
     if (men > 0) out.push("men*" + men);
     return out;
   }
@@ -572,7 +608,9 @@
     const A = CBZ.army, h = C.spec.hold, a = other(h);
     C.phase = "fight"; C.t = C.t0 = T; C.contactT = null; C.called = null; C.watched = false; C.open = C.quiet = false; C.battles++;
     const H = sum(C.side[h]), AA = sum(C.side[a]), at = { x: H.x, z: H.z };
-    T2.forEach(function (t) { const q = t === h ? H : AA; C.side[t].base = { n: Math.max(1, q.men), dead: q.dead, fled: q.fled }; C.spec[t].n = Math.max(1, q.men); C.side[t].sent = null; });
+    T2.forEach(function (t) { const q = t === h ? H : AA; const w = C.side[t].owed || { dead: 0, fled: 0 };
+      // (a battle picked up again after a load: those who fell before it are its dead too)
+      C.side[t].owed = null; C.side[t].base = { n: Math.max(1, q.men + w.dead + w.fled), dead: q.dead - w.dead, fled: q.fled - w.fled }; C.spec[t].n = C.side[t].base.n; C.side[t].sent = null; });
     C.spec.x = Math.round(at.x); C.spec.z = Math.round(at.z);
     C.side[h].forces.forEach(function (F) { if (!F._dug || moving(F)) digIn(C, h, F, null, { x: AA.x, z: AA.z }); });
     C.side[a].forces.forEach(function (F) { A.orderForce(F, { type: "attack", at: at }); });
@@ -683,6 +721,7 @@
     if (C.parked) { for (const k in CAMP) if (CAMP[k].mine && !CAMP[k].war.ended) return; C.parked = false; C.side.red.due = C.side.blue.due = T + 30; }
     if (!C.mine && !C.dayGo) return;
     if (!CBZ.army || !CBZ.army.spawnForce || !CBZ.roadGraph) return;
+    if (C.kept) { const k = C.kept; C.kept = null; if (resume(C, k)) return; }
     if (!C.side.red.forces.length && !C.side.blue.forces.length && T >= Math.min(C.side.red.due, C.side.blue.due)) {
       const W = PW(), m = { red: committed(W.militaryOf(C.side.red.id)), blue: committed(W.militaryOf(C.side.blue.id)) };
       if (!plan(C) || !m.red || !m.blue) { unopposed(C, m); C.side.red.due = C.side.blue.due = T + 120; return; }
@@ -700,7 +739,7 @@
   function step(dt) {
     T += dt;
     const me = you(), W = PW(), war = me && W && W.activeWarFor ? W.activeWarFor(me) : null;
-    if (war && !war.ended && (!CAMP[war.id] || !CAMP[war.id].mine)) { if (CAMP[war.id]) clear(CAMP[war.id]); begin(war); }      // (you are at war: your army moves; also after a load)
+    if (war && !war.ended && (!CAMP[war.id] || !CAMP[war.id].mine || CAMP[war.id].war !== war)) { if (CAMP[war.id]) clear(CAMP[war.id]); begin(war); }      // (you are at war: your army moves; also after a load)
     for (const id in CAMP) {
       const C = CAMP[id];
       if (C.war.ended && C.phase !== "fight") { over(C); continue; }
@@ -772,7 +811,7 @@
 
   CBZ.frontline = {
     dayOfBattle: dayOfBattle, specFor: specFor, apply: apply, canGo: canGo, go: go, status: status,
-    groundAt: groundAt, unitsFor: unitsFor, foughtOn: foughtOn, frontAt: frontAt, warRoad: warRoad, placeOf: placeOf, HOLD_BACK: HOLD_BACK, ATTACK_BACK: ATTACK_BACK,
+    pack: pack, groundAt: groundAt, unitsFor: unitsFor, foughtOn: foughtOn, frontAt: frontAt, warRoad: warRoad, placeOf: placeOf, HOLD_BACK: HOLD_BACK, ATTACK_BACK: ATTACK_BACK,
     order: order, campaigns: function () { return CAMP; }, _step: step,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = CBZ.frontline;
