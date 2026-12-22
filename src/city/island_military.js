@@ -228,38 +228,18 @@
   //   can drive or walk straight over them.
   // ========================================================================
   function buildFence(root) {
-    // gate gap on the EAST edge, centred on the causeway lane (widened to the
-    // 24m highway deck so the road actually passes through).
-    const gateMin = CW_CZ - 13, gateMax = CW_CZ + 13;
-    // PEDESTRIAN water-access gaps on the three SEAWARD edges (N/S/W). ~3m wide
-    // — wider than the 0.55 player radius so you can WALK through to the sea
-    // (swim.js auto-engages past the shore), narrower than a car so NPC cars
-    // (pinned by clampToCity) can't drive into the ocean. The causeway side
-    // (east) keeps its full fence + checkpoint gate untouched.
-    const PG = 3;                              // pedestrian gap half-span ≈1.5m
-    const gapCN = CEN_X;                       // north/south gap at x = base centre
-    const gapCW = CEN_Z;                       // west gap at z = base centre
-
-    // decorative sand/ramp APRONS (no collider) at each seaward gap → slipway.
-    (function aprons() {
-      function apron(x, z, w, d) {
-        const m = new THREE.Mesh(bg(w, 0.06, d), cm(M.sand));
-        m.position.set(x, 0.03, z); m.receiveShadow = true; m.castShadow = false; root.add(m);
-      }
-      apron(gapCN, MINZ - 4, PG * 2 + 2, 10);   // north slipway
-      apron(gapCN, MAXZ + 4, PG * 2 + 2, 10);   // south slipway
-      apron(MINX - 4, gapCW, 10, PG * 2 + 2);   // west slipway
-    })();
-
-    // Four perimeter edges split around the east gate & pedestrian gaps;
-    // P.fence splits every run further against CBZ.roadGapRun (north Redhollow
-    // road and any other carriageway) so visuals, posts, and colliders agree.
-    const runs = [
-      [MINX, MINZ, gapCN - PG, MINZ], [gapCN + PG, MINZ, MAXX, MINZ], // north (-Z)
-      [MAXX, MINZ, MAXX, gateMin],    [MAXX, gateMax, MAXX, MAXZ],    // east (+X, gate gap)
-      [MAXX, MAXZ, gapCN + PG, MAXZ], [gapCN - PG, MAXZ, MINX, MAXZ], // south (+Z)
-      [MINX, MAXZ, MINX, gapCW + PG], [MINX, gapCW - PG, MINX, MINZ], // west (-X)
-    ];
+    // THE RUNS ARE THE PLAN'S (world/basekit.js P.wire): the edges, less the two
+    // gates and the one torn bay. P.fence splits them further against
+    // CBZ.roadGapRun (any carriageway) so visuals, posts and colliders agree.
+    const runs = PLAN ? PLAN.wire.map(function (r) { return [CEN_X + r[0], CEN_Z + r[1], CEN_X + r[2], CEN_Z + r[3]]; })
+      : [[MINX, MINZ, MAXX, MINZ], [MAXX, MINZ, MAXX, CW_CZ - 13], [MAXX, CW_CZ + 13, MAXX, MAXZ], [MAXX, MAXZ, MINX, MAXZ], [MINX, MAXZ, MINX, MINZ]];
+    // the torn bay: the fabric cut from its post and folded back inside
+    (PLAN && CBZ.baseKit && CBZ.baseKit.chainLink ? PLAN.tears : []).forEach(function (q) {
+      const west = q.side === "west", x = CEN_X + (west ? -HX : q.side === "east" ? HX : q.at), z = CEN_Z + (q.side === "north" ? -HZ : q.side === "south" ? HZ : q.at);
+      const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = west ? 0 : q.side === "east" ? Math.PI : q.side === "north" ? -Math.PI / 2 : Math.PI / 2; root.add(g);
+      const m = CBZ.baseKit.chainLink(g, 0, 0, 1.5, 0, 1.9, 0); if (!m) return;
+      m.position.set(0.72, 0.62, q.w / 2 + 0.1); m.rotation.set(-0.95, 0.18, 0.05);
+    });
 
     if (CBZ.airfieldParts && CBZ.airfieldParts.fence) {
       CBZ.airfieldParts.fence(root, runs, {

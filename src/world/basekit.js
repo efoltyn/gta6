@@ -216,8 +216,29 @@
       P.anchors.northGate = { x: NGX, z: N + 6 };
     }
     // corner towers: the wire is watched
-    [[W + 18, N + 18], [E - 18, N + 18], [W + 18, S - 18], [E - 18, S - 18]].forEach(function (c, i) {
+    // (the north-west one stands beside the range, not behind its targets: it was in the line of fire)
+    [[W + 42, N + 18], [E - 18, N + 18], [W + 18, S - 18], [E - 18, S - 18]].forEach(function (c, i) {
       build("watchtower", c[0], c[1], 3.4, 3.4, { id: "corner" + i, corner: true });
+    });
+
+    /* ---------------- THE WIRE ----------------
+       Whole all the way round but for the gates. (It had three open gaps, six
+       metres each, with a sand ramp down to a sea that is no longer there.)
+       One bay is torn, behind the fuel farm: nine-metre tanks hide it from the
+       base, no lamp reaches it and no tower looks behind them. Somebody has
+       been through there before you. */
+    P.tears = [{ side: "west", at: 58, w: 1.3 }];
+    P.wire = [];
+    [["north", W, N, E, N], ["east", E, N, E, S], ["south", E, S, W, S], ["west", W, S, W, N]].forEach(function (e) {
+      const dx = Math.sign(e[3] - e[1]), dz = Math.sign(e[4] - e[2]), len = Math.abs(e[3] - e[1]) + Math.abs(e[4] - e[2]);
+      const cuts = P.gates.filter(function (q) { return q.side === e[0]; }).map(function (q) { return [dx ? (q.x - e[1]) * dx : (q.z - e[2]) * dz, q.w / 2]; })
+        .concat(P.tears.filter(function (q) { return q.side === e[0]; }).map(function (q) { return [dx ? (q.at - e[1]) * dx : (q.at - e[2]) * dz, q.w / 2]; }))
+        .sort(function (a, b) { return a[0] - b[0]; });
+      let t = 0;
+      cuts.concat([[len, 0]]).forEach(function (c) {
+        if (c[0] - c[1] > t + 0.3) P.wire.push([e[1] + dx * t, e[2] + dz * t, e[1] + dx * (c[0] - c[1]), e[2] + dz * (c[0] - c[1])]);
+        t = c[0] + c[1];
+      });
     });
 
     /* ---------------- CANTONMENT: HQ, PARADE, PARKING ---------------- */
