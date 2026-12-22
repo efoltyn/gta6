@@ -3054,6 +3054,7 @@
     j.fired = true;                           // a dying jet never gets its missile off
     if (j.burn) j.burn.visible = false;       // flame out; the smoke trail takes over
     closeJetContrails(j);
+    CBZ.airWatch = { pos: j.pos, from: CBZ.now || 0, until: (CBZ.now || 0) + 5200 };                  // (the camera watches him fall: city/playeraircraft.js leanTo)
     if (CBZ.airWound) { CBZ.airWound.clear(j); CBZ.airWound.down(j, how || "gun", j.dir); }        // a wing, or fire; and he gets out, or not
     if (j.pos) shakeNear(j.pos.x, j.pos.y, j.pos.z, 0.4, 170);
     if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(60);
