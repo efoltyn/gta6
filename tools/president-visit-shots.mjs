@@ -14,6 +14,8 @@
      9a the receiver at his ear, front and back; 9b the question with both
      answers; 9c "Stop them", pressed by finger; 9d put down; 9e standing, the
      call that they are caught; 9f from across the room, on the speaker
+     11a the desk phone rings, he stands in front of the desk; 11b answered by
+     finger, on the speaker; 11c the question; 11d "Stop them"
      10            (no picture) a dozen people, one after the other, through
                    the gate: who sets a guard on them, and by which line
      8             (no picture, a boot of its own) a visitor nobody holds awake
@@ -126,6 +128,16 @@ const stand = (x, y, z, lx, lz, pitch) => run(`var P = CBZ.player; P.pos.set(${x
 // from where you are, straight at whoever is visiting
 const lookAt = () => run("var g = CBZ.presidentOffice.guest(), P = CBZ.player.pos; if (!g || !g.ped || !CBZ.cam) return 0; var dx = g.ped.pos.x - P.x, dz = g.ped.pos.z - P.z; CBZ.cam.yaw = Math.atan2(-dx, -dz); CBZ.cam.pitch = 0.05; if (CBZ.setFPS) CBZ.setFPS(true); return 1;");
 const atDesk = () => run("if (CBZ.setFPS) CBZ.setFPS(false); CBZ.presidentOffice._relocate(); return 1;");
+// wait for something the page does in its own time (speech, the answers' fade), stepping it along
+const wait = async (js, n) => { for (let k = 0; k < n; k++) { if ((await run("return !!(" + js + ");")) === true) return true; await run("for (var i = 0; i < 5; i++) CBZ.stepSim(1/20); return 1;"); await flush(); await sleep(90); } console.log("  NOT REACHED:", js); return false; };
+const line = () => run("var a = CBZ.presidentOffice.audit(), t = CBZ.verbs && CBZ.verbs.touchOf ? CBZ.verbs.touchOf(CBZ.player, 'desk-handset') : null; return 'the call is on: ' + a.line + (t ? ', his hand ' + (t.res == null ? 'not on it' : (t.res * 100).toFixed(1) + ' cm off the receiver') : '');");
+const cam = (turn) => run("var r = CBZ.playerChar.group.rotation.y; if (CBZ.setFPS) CBZ.setFPS(false); CBZ.cam.yaw = r + " + turn + "; CBZ.cam.pitch = 0.08; return 1;");
+// a finger on the real button that says `label`
+const press = async (label) => { const r = await run("var L = document.querySelectorAll('.cine-ans, .reply-btn, button'); for (var i = 0; i < L.length; i++) { var e = L[i], q = e.getBoundingClientRect(); if (e.textContent.trim() === '" + label + "' && q.width > 4 && getComputedStyle(e).pointerEvents !== 'none') { var x = q.left + q.width / 2, y = q.top + q.height / 2, h = document.elementFromPoint(x, y); return JSON.stringify({ x: x, y: y, hit: h === e || e.contains(h) }); } } return null;"); if (!r || /^ERR/.test(r)) { console.log("  NO BUTTON", label, r); return false; }
+  const p = JSON.parse(r); if (PHONE) { await rig.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: p.x, y: p.y }] }); await sleep(60); await rig.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); } else { await rig.send("Input.dispatchMouseEvent", { type: "mousePressed", x: p.x, y: p.y, button: "left", clickCount: 1 }); await rig.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: p.x, y: p.y, button: "left", clickCount: 1 }); } console.log("  pressed", label, r); return true; };
+const ANSWERS = "CBZ.campaignUI.cinematic() && CBZ.campaignUI.cinematic().ready";
+// a senator was killed on his word; the days go by until the cell acts on it
+const PLOT = "var Z = CBZ.presidency, S = Z._state(), P = CBZ.presidentMeet.people().find(function (p) { return p.kind === 'sen'; }), M = CBZ.presidentOffice._M; M.phoneQ.length = 0; M.aideQ.length = 0; S.beganDay = -99; S.lastAttackDay = -999; S.supply = 9; Z.emit('act', { verb: 'kill', by: 'self', news: true, target: { name: P ? P.name : 'Abel Stroud' } }); var d = CBZ.worldDay(); for (var i = 1; i < 60 && !Z.plot(); i++) { S.grudge.day = d + i; Z._tickCellDay(d + i); } return JSON.stringify(Z.plot());";
 // ring somebody and have him at the gate now, himself, whatever his day looks
 // like; on another seed the one asked for may refuse, then the next who will
 const send = (find) => run(`var M = CBZ.presidentMeet, L = M.people(), T = [], said = [];
@@ -197,15 +209,7 @@ try {
   // mouth: a senator has been killed on your word, the days go by until the
   // cell acts on it, and the phone does the rest.
   if (only.includes("9")) {
-    console.log("  plot:", await run("var Z = CBZ.presidency, S = Z._state(), P = CBZ.presidentMeet.people().find(function (p) { return p.kind === 'sen'; }), M = CBZ.presidentOffice._M; M.phoneQ.length = 0; M.aideQ.length = 0; S.beganDay = -99; S.lastAttackDay = -999; S.supply = 9; Z.emit('act', { verb: 'kill', by: 'self', news: true, target: { name: P ? P.name : 'Abel Stroud' } }); var d = CBZ.worldDay(); for (var i = 1; i < 60 && !Z.plot(); i++) { S.grudge.day = d + i; Z._tickCellDay(d + i); } return JSON.stringify(Z.plot());"));
-    // wait for something the page does in its own time (speech, the answers' fade), stepping it along
-    const wait = async (js, n) => { for (let k = 0; k < n; k++) { if ((await run("return !!(" + js + ");")) === true) return true; await run("for (var i = 0; i < 5; i++) CBZ.stepSim(1/20); return 1;"); await flush(); await sleep(90); } console.log("  NOT REACHED:", js); return false; };
-    const line = () => run("var a = CBZ.presidentOffice.audit(), t = CBZ.verbs && CBZ.verbs.touchOf ? CBZ.verbs.touchOf(CBZ.player, 'desk-handset') : null; return 'the call is on: ' + a.line + (t ? ', his hand ' + (t.res == null ? 'not on it' : (t.res * 100).toFixed(1) + ' cm off the receiver') : '');");
-    const cam = (turn) => run("var r = CBZ.playerChar.group.rotation.y; if (CBZ.setFPS) CBZ.setFPS(false); CBZ.cam.yaw = r + " + turn + "; CBZ.cam.pitch = 0.08; return 1;");
-    // a finger on the real button that says `label`
-    const press = async (label) => { const r = await run("var L = document.querySelectorAll('.cine-ans, .reply-btn, button'); for (var i = 0; i < L.length; i++) { var e = L[i], q = e.getBoundingClientRect(); if (e.textContent.trim() === '" + label + "' && q.width > 4 && getComputedStyle(e).pointerEvents !== 'none') { var x = q.left + q.width / 2, y = q.top + q.height / 2, h = document.elementFromPoint(x, y); return JSON.stringify({ x: x, y: y, hit: h === e || e.contains(h) }); } } return null;"); if (!r || /^ERR/.test(r)) { console.log("  NO BUTTON", label, r); return false; }
-      const p = JSON.parse(r); if (PHONE) { await rig.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: p.x, y: p.y }] }); await sleep(60); await rig.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); } else { await rig.send("Input.dispatchMouseEvent", { type: "mousePressed", x: p.x, y: p.y, button: "left", clickCount: 1 }); await rig.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: p.x, y: p.y, button: "left", clickCount: 1 }); } console.log("  pressed", label, r); return true; };
-    const ANSWERS = "CBZ.campaignUI.cinematic() && CBZ.campaignUI.cinematic().ready";
+    console.log("  plot:", await run(PLOT));
     const seat = () => run("var d = CBZ.presidentOffice.deskPoint(), s = CBZ.propNearestSeat && CBZ.propNearestSeat(d.x, d.z, 1.6, d.y); if (s) CBZ.propSit(CBZ.player, s, { instant: true }); return s ? s.kind : 'no seat';");
     const up = (dx) => run("var P = CBZ.player, d = CBZ.presidentOffice.deskPoint(), w = CBZ.presidentOffice._room.phone.getWorldPosition(new THREE.Vector3()); if (P._propSeat) CBZ.propStand(P, { instant: true }); P.pos.set(w.x + (d.x - w.x) * " + dx + ", d.y, w.z + (d.z - w.z) * " + dx + " + (w.z - d.z) * 0.0); CBZ.playerChar.group.position.copy(P.pos); CBZ.playerChar.group.rotation.y = Math.atan2(w.x - P.pos.x, w.z - P.pos.z); return 1;");
     await run("CBZ.presidency.on('plot', function (e) { window.__pl = (window.__pl || []).concat(['plot ' + e.phase + (e.again ? ' again' : '')]); }); CBZ.presidency.on('attack-armed', function (e) { window.__pl = (window.__pl || []).concat(['attack-armed ' + (e.gate ? 'gate' : 'market')]); }); return 1;");
@@ -225,11 +229,21 @@ try {
       }
       // NOBODY PICKS UP: it rings again the day before, and then they come
       await run("CBZ.presidentOffice._M.phoneQ.length = 0; var S = CBZ.presidency._state(), d = CBZ.worldDay() + 100; S.supply = 9; S.plot = { made: d - 2, due: d, gate: true, cause: 'killing', who: S.grudge && S.grudge.name, guarded: false, answer: null, again: false }; window.__d = d; return 1;"); await events();
-      await run("CBZ.presidency._tickCellDay(window.__d - 1); return 1;"); console.log("  ignored, the day before:", await events()); await until("CBZ.presidentOffice.ringing()", 40); await until("!CBZ.presidentOffice.ringing()", 40);
+      await run("CBZ.presidency._tickCellDay(window.__d - 1); return 1;"); console.log("  ignored, the day before:", await events()); await until("CBZ.presidentOffice.ringing()", 100); await until("!CBZ.presidentOffice.ringing()", 40);
       await run("CBZ.presidency._tickCellDay(window.__d); return 1;"); await until("true", 2); console.log("  ignored, on its day:", await events()); await until("CBZ.cityPeds.some(function (p) { return p._cellRank && !p.dead && p.armed; })", 40); console.log("  gunmen at the gate:", await run("return CBZ.cityPeds.filter(function (p) { return p._cellRank && p.armed; }).length;"));
       // FROM ACROSS THE ROOM: on the speaker
       await run("CBZ.presidentOffice._M.phoneQ.length = 0; CBZ.presidency._state().plot = null; CBZ.presidency.emit('plot', { phase: 'over' }); return 1;"); await run("CBZ.setFPS && CBZ.setFPS(false); CBZ.presidentOffice._relocate(); return 1;");
       if (await until("CBZ.presidentOffice.ringing()", 60)) { await run("CBZ.presidentOffice._answer(); return 1;"); await wait("true", 6); console.log("  in front of the desk, " + await line()); await shot("9f-speaker"); }
+    }
+  }
+  // THE FIRST CALL OF A TERM. In Gang City he starts on his feet in front of his
+  // desk, too far to reach the telephone: from its ring to his answer.
+  if (only.includes("11")) {
+    await atDesk(); await until("!CBZ.presidentOffice.audit().aide", 90); console.log("  plot:", await run(PLOT));
+    if (await until("CBZ.presidentOffice.ringing()", 90)) {
+      await cam(3.6); await wait("true", 1); await shot("11a-ring"); await press("Answer phone"); await wait("CBZ.presidentOffice.audit().line", 40); console.log("  " + await line()); await wait("true", 2);
+      console.log("  heard:", await run("var a = CBZ.speech.audit().lines; return JSON.stringify(a);")); await shot("11b-speaker");
+      if (await wait(ANSWERS, 260)) { await shot("11c-question"); await press("Stop them"); await wait("CBZ.presidency.plot() && CBZ.presidency.plot().guarded === true", 40); console.log("  after \"Stop them\":", await run("return JSON.stringify(CBZ.presidency.plot());")); await wait("true", 2); await shot("11d-answered"); }
     }
   }
   if (want(7)) { await run("CBZ.presidentPublic._startNow('speech'); return 1;"); await until("CBZ.presidentStaff.audit().vpAt === 'stage'", 170); await run("if (CBZ.setFPS) CBZ.setFPS(false); if (CBZ.cam) { CBZ.cam.yaw += 2.6; CBZ.cam.pitch = 0.1; } return 1;"); await until("true", 1); await shot("7-side"); }

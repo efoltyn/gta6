@@ -96,8 +96,15 @@
       // the roof deck the coping rings, and a solar array on it
       H.ab(-H.W / 2 + 0.2, H.W / 2 - 0.2, rTop + 0.02, rTop + 0.12, -H.D / 2 + 0.2, H.D / 2 - 0.2, 0x6c6e6c);
       if ((spec && spec.solar) || H.hash(0x7e06) < 0.55) {
-        const n = Math.max(1, Math.floor((H.W - 2) / 1.8));
-        for (let i = 0; i < n && !ctx.grid; i++) {
+        const n = ctx.grid ? 0 : Math.max(1, Math.floor((H.W - 2) / 1.8));
+        // what it stands on: a rail under its low edge and one under its high
+        // edge, legs to the deck at every seam (the panels hung over the roof)
+        const xa = -H.W / 2 + 0.95, deck = rTop + 0.12;
+        for (const [z, y] of n ? [[-0.7, rTop + 0.35], [0.66, rTop + 0.53]] : []) {
+          H.ab(xa, xa + n * 1.8, y - 0.06, y, z, z + 0.06, 0x9a9da0);
+          for (let i = 0; i <= n; i++) { const x = xa + i * 1.8, k = i === n ? -0.05 : 0; H.ab(x + k, x + k + 0.05, deck, y - 0.06, z, z + 0.05, 0x9a9da0); }
+        }
+        for (let i = 0; i < n; i++) {
           const x = -H.W / 2 + 1.0 + 0.85 + i * 1.8;
           for (let j = 0; j < 4; j++) H.ab(x - 0.8, x + 0.8, rTop + 0.35 + j * 0.06, rTop + 0.41 + j * 0.06, -0.9 + j * 0.45, -0.45 + j * 0.45, 0x1c2632);
         }

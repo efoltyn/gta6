@@ -33,7 +33,7 @@ const arg = (f, d) => { const i = argv.indexOf(f); return i >= 0 && argv[i + 1] 
 const OUT = path.join(ROOT, "src/city/slice_manifest.js");
 const SEED = arg("--seed", "90210");
 
-const rig = await launch({ rafBudget: 30 });
+const rig = await launch({ rafBudget: 0, gpu: "real" });   // 30 software frames no longer reach bootComplete: it sat there for good
 let code = 0;
 try {
   await rig.open("index.html", `mode=city&seed=${SEED}&sliceTrace=1`);

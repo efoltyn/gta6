@@ -123,6 +123,41 @@
     return want * 1.1 * 0.55 + 0.2;
   }
 
+  // THE PAINTED WALL ADVERTISEMENTS: two lines, the lime they are painted on,
+  // the paint. One sheet for all of them (two across, four down), made when the
+  // first is painted; half the size on a phone.
+  const ADS = [["HARDWARE", "PAINT \u00b7 TOOLS \u00b7 ROPE", 0xcfc6b0, 0x8a4a3a], ["FEED & SEED", "GRAIN BY THE SACK", 0xd6cfbf, 0x5a6a50],
+    ["HOTEL", "ROOMS BY THE DAY", 0xc9bfa6, 0x4a5058], ["CHERRY SODA", "ICE COLD", 0xd6cfbf, 0x94423a],
+    ["BREAD", "BAKED EVERY MORNING", 0xcfc6b0, 0x6a4a34], ["DRY GOODS", "BOOTS \u00b7 SHIRTS \u00b7 CLOTH", 0xc9bfa6, 0x4a5a66],
+    ["FURNITURE", "MADE TO LAST", 0xcfc6b0, 0x5a4438], ["WATCH REPAIR", "WHILE YOU WAIT", 0xd6cfbf, 0x45504c]];
+  let adMat = null;
+  function adPaint() {
+    if (adMat) return adMat;
+    const THREE = window.THREE, W = CBZ.facadeLite && CBZ.facadeLite() ? 256 : 512, h = W / 2, c = document.createElement("canvas");
+    c.width = W * 2; c.height = h * 4;
+    const x = c.getContext("2d"), css = function (n) { return "#" + ("000000" + n.toString(16)).slice(-6); };
+    let s = 7919; const rnd = function () { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+    ADS.forEach(function (ad, k) {
+      const X = (k % 2) * W, Y = (k >> 1) * h;
+      const line = function (text, y, size) { do { x.font = "700 " + size + "px Georgia, 'Times New Roman', serif"; size -= 2; } while (x.measureText(text).width > W * 0.84 && size > 8); x.fillText(text, X + W / 2, Y + y); };
+      x.save(); x.beginPath(); x.rect(X, Y, W, h); x.clip();
+      x.fillStyle = css(ad[2]); x.fillRect(X, Y, W, h);
+      x.fillStyle = css(ad[3]); x.textAlign = "center"; x.textBaseline = "middle";
+      x.fillRect(X + W * 0.04, Y + h * 0.07, W * 0.92, h * 0.025); x.fillRect(X + W * 0.04, Y + h * 0.905, W * 0.92, h * 0.025);
+      line(ad[0], h * 0.42, h * 0.42); line(ad[1], h * 0.76, h * 0.17);
+      // the weather: the lime shows through in runs, top to bottom
+      x.fillStyle = css(ad[2]);
+      for (let i = 0; i < 46; i++) { x.globalAlpha = 0.12 + 0.3 * rnd(); x.fillRect(X + rnd() * W, Y + rnd() * h * 0.7, W * (0.002 + 0.008 * rnd()), h * (0.1 + 0.5 * rnd())); }
+      x.restore();
+    });
+    const t = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4; t._shared = true;
+    if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
+    adMat = new THREE.MeshLambertMaterial({ map: t }); adMat._shared = true; adMat.name = "wall-ads";
+    return adMat;
+  }
+
   CBZ.registerFacade("mainstreet", {
     label: "Main Street",
     // what most of them are (city/collapse.js MATERIALS); the board fronts
@@ -561,17 +596,12 @@
         // on the top storey's wall (the only one whose windows stand back for it)
         const y0 = ST >= 2 ? (ST - 1) * FH + 0.55 : 1.05, y1 = rTop - (ST >= 2 ? 0.45 : 0.2);
         if (y1 - y0 < 1.2) return;
-        const n0 = PSK, n1 = PSK + 0.03;
-        // sun-faded paint: a pale ground, a dull red, slate or green lettering
-        const ground = pick(0x3b39, [0xcfc6b0, 0xd6cfbf, 0xc9bfa6]);
-        const ink = pick(0x3b36, [0x8a4a3a, 0x4a5058, 0x5a6a50]);
-        BF(f, 0.6, Lg, y0, y1, n0, n1, ground);
-        if (lite) return;
-        const hh = y1 - y0;
-        BF(f, 0.75, Lg - 0.15, y1 - 0.18, y1 - 0.1, n1, n1 + 0.01, ink);
-        BF(f, 0.75, Lg - 0.15, y0 + 0.1, y0 + 0.18, n1, n1 + 0.01, ink);
-        BF(f, 1.0, Lg - 0.4, y0 + hh * 0.46, y0 + hh * 0.74, n1, n1 + 0.01, ink);
-        BF(f, 1.3, Lg - 0.7, y0 + hh * 0.24, y0 + hh * 0.36, n1, n1 + 0.01, ink);
+        if (!ctx.wallAd) return;                   // (a host that cannot hang the words gets no board either)
+        const n1 = PSK + 0.03, k = Math.min(ADS.length - 1, (H(0x3b39) * ADS.length) | 0), tm = (tF(f, 0.6) + tF(f, Lg)) / 2;
+        // the wall is limed first, and the words are painted on the lime (the
+        // board alone was what a phone got: an empty pale panel on the wall)
+        BF(f, 0.6, Lg, y0, y1, PSK, n1, ADS[k][2]);
+        ctx.wallAd(f, tm, (y0 + y1) / 2, Lg - 0.6, y1 - y0, n1 + 0.015, adPaint(), [(k % 2) / 2, 1 - ((k >> 1) + 1) / 4, (k % 2 + 1) / 2, 1 - (k >> 1) / 4]);
       }
 
       // ---- a chimney stack on a side wall, toward the back ---------------
