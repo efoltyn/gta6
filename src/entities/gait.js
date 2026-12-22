@@ -610,7 +610,7 @@
   }
 
   function liftFoot(F, dur, psi) {
-    F.sw = true; F.u = 0; F.dur = Math.max(0.12, dur);
+    F.sw = true; F.u = 0; F.dur = Math.max(0.12, dur); F.klo = F.kn || 0.1;
     F.sx = F.ax; F.sy = F.ay; F.sz = F.az; F.syaw = F.yaw; F.spsi = psi;
     F.tyOk = false; F.gy = null; F.gy0 = undefined; F.over = false; F.bp = false; F.top = null; F.tsx = 0; F.tsz = 0;
   }
@@ -745,6 +745,29 @@
     if (u < 0.4) return lerp(F.spsi, mid, ease(u / 0.4));
     return lerp(mid, F.idle ? 0 : tdPsi(M, dir), ease((u - 0.4) / 0.6));
   }
+
+  /* ---- THE KNEE'S OWN CURVE ---------------------------------------------------
+     A leg at full stretch is a corner of the solve: a millimetre of hip is ten
+     degrees of knee there, so a leg that was simply reached to its foot twitched
+     in the middle of every step (seven, eight changes of direction a stride; a
+     person's knee has four) and left the ground dead straight, to fold in one
+     frame. A person's leg is never locked: it carries him a little bent, begins
+     to fold while the toe is still down (the heel comes up BECAUSE the knee
+     bends) and leaves the ground at ~35 degrees (Winter; a runner ~18). These are
+     the least bends: a stair, a crouch, a deep step bend it further by themselves.
+     sp stance 0..1, u swing 0..1, radians. */
+  const KW = [0.58, 0.83, 1.00, 1.05, 0.95, 0.72, 0.42, 0.17, 0.10], KR = [0.31, 0.52, 0.82, 1.08, 1.15, 0.95, 0.60, 0.32, 0.24];
+  function stanceKnee(M, sp) {
+    const a = 0.45 + 0.55 * clamp01(M.vr / 1.4), x = clamp01((sp - 0.60) / 0.40);
+    return lerp(0.10 + (KW[0] * a - 0.10) * Math.pow(x, 2.2), 0.12 + (KR[0] - 0.12) * x * x, M.wRun);
+  }
+  function swingKnee(M, u) {
+    const a = 0.45 + 0.55 * clamp01(M.vr / 1.4), f = clamp01(u) * 8, i = Math.min(7, f | 0), t = f - i;
+    return lerp(Math.max(0.10, lerp(KW[i], KW[i + 1], t) * a), lerp(KR[i], KR[i + 1], t), M.wRun);
+  }
+  // the larger of two bends, without a corner where they cross
+  const more = (a, b, w) => { const d = a - b; return d > w ? a : d < -w ? b : b + (d + w) * (d + w) / (4 * w); };
+  const reachAt = (g, k) => Math.sqrt(g.T * g.T + g.S * g.S + 2 * g.T * g.S * Math.cos(k));
 
   /* ---- POST: plant, swing, solve --------------------------------------------
      After animChar's pose writers and legRootsFollow (the leg roots are where
@@ -1174,7 +1197,14 @@
       const F = G.feet[rollI], leg = rollI ? ch.parts.rl : ch.parts.ll;
       const allow = Math.max(0.05 * g.hipY, need);
       let dn = rollN;
-      if (dn > allow) {
+      if (moving && dir > 0 && alongK > 0.6) {
+        // (how far it rolls is the knee's to say, below, over the hips as they then stand)
+        const fl = (leg.userData.foot && leg.userData.foot.userData.flex) || [-0.35, 0.7], p0 = F.psi;
+        rollTo(g, F, Math.max(p0, 1.00));
+        dn = needOf(ch, G, g, rollI, F);
+        F.over = dn > allow + 0.012 * g.hipY;
+        rollTo(g, F, p0);
+      } else if (dn > allow) {
         const fl = (leg.userData.foot && leg.userData.foot.userData.flex) || [-0.35, 0.7];
         const pMax = Math.min(1.15, Math.max(fl[1], 0.30) + 0.45);
         const p0 = F.psi;
@@ -1242,17 +1272,38 @@
         // the ankle inside it still dorsiflexes ~14 degrees under a stance)
         const fl = (leg.userData.foot && leg.userData.foot.userData.flex) || [-0.35, 0.7];
         const dorsi = Math.min(fl[0], -0.24), plant = Math.max(fl[1], 0.30);
+        const roll = (to) => { psi = to; F.psi = to; ankleFrom(g, F.cx, F.y, F.cz, F.cyaw, to, _ank); F.ax = _ank.x; F.ay = _ank.y; F.az = _ank.z; toModel(ch, G, F.ax, F.ay, F.az, _p); ik(i); };
+        /* (The shin was taken as it stood, and that is a circle: the heel rises,
+           the ankle comes nearer, the knee bends, the shin leans further, the heel
+           must rise. Under ~26 degrees of knee it has no rest, and the leg jumped
+           between two answers. The line from hip to ankle does not care about the
+           knee; what the knee adds to it is taken only where the circle closes.) */
         for (let it = 0; it < 3; it++) {
-          const shin = _ik.th + _ik.k + (mdl.rotation.x || 0);
+          const ln = Math.atan2(g.S * Math.sin(_ik.k), g.T + g.S * Math.cos(_ik.k)), kk = _ik.k - ln;
+          const shin = _ik.th + ln + Math.max(0.12, kk - 0.12) + (mdl.rotation.x || 0);
           const lo = shin + dorsi + 0.012, hi = shin + plant - 0.012;
           const want = lo > hi ? (lo + hi) / 2 : clamp(psi, lo, hi);
           if (Math.abs(want - psi) < 1e-4) break;
-          psi = want; F.psi = psi;
-          ankleFrom(g, F.cx, F.y, F.cz, F.cyaw, psi, _ank);
-          F.ax = _ank.x; F.ay = _ank.y; F.az = _ank.z;
-          toModel(ch, G, F.ax, F.ay, F.az, _p);
-          ik(i);
+          roll(want);
         }
+        if (moving && !F.idle && dir > 0 && alongK > 0.6 && F.pcl != null) {
+          const least = stanceKnee(M, clamp01(F.pcl / dutyOf(i))) * alongK;
+          if (_ik.k < least && _p.z < _hip[i].z) {
+            // (up on his toe as far as an ankle pushes off over a shin that leans that far: ~60 degrees at a walk)
+            const ln = Math.atan2(g.S * Math.sin(_ik.k), g.T + g.S * Math.cos(_ik.k));
+            let lo = psi, hi = Math.max(psi, clamp(_ik.th + ln + plant + 0.12, plant + 0.30, 1.10));
+            roll(hi);
+            if (_ik.k > least) { for (let it = 0; it < 7; it++) { const mid = (lo + hi) * 0.5; roll(mid); if (_ik.k < least) lo = mid; else hi = mid; } roll(hi); }
+            // (as far up on his toe as a foot goes and the leg still at a stretch: it leaves now, he does not hang on it)
+            else if (_ik.k < 0.75 * least && F.pcl > 0.82 * dutyOf(i)) F.over = true;
+          }
+        }
+      } else if (moving && !F.idle && dir > 0) {
+        // in the air: no straighter than a swinging leg is
+        // (from the bend he left the ground with)
+        const tx = _p.x - _hip[i].x, ty = _p.y - _hip[i].y, tz = _p.z - _hip[i].z, d = Math.sqrt(tx * tx + ty * ty + tz * tz);
+        const least = lerp(F.klo, swingKnee(M, F.u), ease(F.u / 0.40)) * alongK, k2 = more(_ik.k, least, 0.14);
+        if (k2 > _ik.k + 1e-4) { const f = reachAt(g, k2) / Math.max(d, 1e-6); _p.x = _hip[i].x + tx * f; _p.y = _hip[i].y + ty * f; _p.z = _hip[i].z + tz * f; ik(i); }
       }
       let th = clamp(_ik.th, -LEG_LIMITS.flex, LEG_LIMITS.ext);
       const ab = clamp(_ik.ph * SIDE[i], -LEG_LIMITS.add, LEG_LIMITS.abd) * SIDE[i];
