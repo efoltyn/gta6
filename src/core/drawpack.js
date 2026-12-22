@@ -53,7 +53,7 @@
   const CBZ = (window.CBZ = window.CBZ || {});
   const THREE = window.THREE;
   if (!THREE || !THREE.InstancedMesh) return;
-  if (CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK == null) CBZ.CONFIG.DRAW_PACK = false;   // OFF until tools/diet-page.js has been run in the page (a struck building gives up the right pieces, a new street costs no more); then this one word
+  if (CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK == null) CBZ.CONFIG.DRAW_PACK = true;   // on since a struck building gives up the same pieces and draws the same picture both ways (tools/diet-page.js, 22 Dec)
 
   const MIN_PX = 0.5;          // thinner than this on the screen: not drawn (CSS pixels; at 0.7 the bars of a sash window went at 50 m, and you could tell)
   // CBZ.drawPack.tune, to try others in a running page. small, thin (px): a whole mesh on its own shorter, or thinner,

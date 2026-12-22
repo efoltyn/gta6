@@ -3476,7 +3476,7 @@
      machine in the same air, with you aboard. While he has a place to go your
      keys do nothing and nobody gets out in the air; on the ground it is an
      ordinary parked helicopter again.
-       CBZ.airPilot({ to: {x, z, y?}, onLanded, onFail }) -> { phase(), to(x, z), craft } or null
+       CBZ.airFlyTo({ to: {x, z, y?}, onLanded, onFail }) -> { phase(), to(x, z), craft } or null
      ============================================================ */
   function autoStep(c, dt) {
     const f = c._auto; f.t += dt;
@@ -3486,7 +3486,7 @@
     boxedIn(f, c, dt, c._roof == null ? gy : Math.max(gy, c._roof));
     if (f.phase === "down" && (f.downT += dt) > 1.2) { c._auto = null; c.vx = c.vy = c.vz = 0; f.phase = "landed"; if (f.onLanded) f.onLanded(c); }
   }
-  CBZ.airPilot = function (o) {
+  CBZ.airFlyTo = function (o) {
     const c = _aircraftFlying();
     if (!c || c.kind !== "heli" || c.destroyed || !o || !o.to) return null;
     const f = c._auto = { craft: c, rec: null, to: { x: o.to.x, y: o.to.y != null ? o.to.y : floorY(o.to.x, o.to.z), z: o.to.z }, pilot: null, phase: c.onGround ? "spool" : "climb", t: 0,
