@@ -166,17 +166,17 @@ for (const [f, t] of WAYS) {
   await call("biz:c1"); t = await run(220, () => phase() === "in:talk"); ok(t != null, "an owner walks from the road to your desk in " + (t || 0).toFixed(0) + " s");
   await answers("lean"); await answers("l:threat"); await answers("bye"); t = await run(10, () => !M.expected("biz:c1")); ok(t != null && M.memory("biz:c1").wrong === "threat", "threatened, he remembers it"); await run(6);
   for (const [how, does, word] of [["detained", (p) => { p._held = true; }, "arrested"], ["died", (p) => { p.dead = true; }, "killed"]]) for (const where of ["check", "walk"]) {
-    told.length = 0; await call("biz:c1"); await run(120, () => phase() === where); await run(2); const p = O.guest() && O.guest().ped; does(p); t = await run(5, () => !M.expected("biz:c1"));
+    told.length = 0; await call("biz:c1"); await run(120, () => phase() === where); await run(2); const p = O.guest() && O.guest().ped; if (!p) { ok(false, "at \"" + where + "\" the visitor is gone after two seconds: " + O.audit().turnedBack); await run(200, () => !M.expected("biz:c1") && !O.guest()); continue; } does(p); t = await run(5, () => !M.expected("biz:c1"));
     const T = M.memory().trap; ok(t != null && T.length === 1 && T[0].how === how, word + " at \"" + where + "\": filed as " + (T[0] ? T[0].how : "nothing"));
     ok(told.length === 1 && told[0].includes(word === "arrested" ? "taken away" : "killed"), "  and you are told: " + told.join(" | ")); CBZ.cityUnpostNpc(p); await run(3);
   }
-  await call("biz:c1"); await run(220, () => phase() === "in:talk"); { const p = O.guest().ped; p._held = true; await run(2); ok(M.memory().trap.length === 1 && !M.expected("biz:c1") && !O.guest(), "taken away in front of your desk: filed, and the room is free"); await run(4);
+  await call("biz:c1"); await run(220, () => phase() === "in:talk"); { const p = O.guest() ? O.guest().ped : {}; p._held = true; await run(2); ok(M.memory().trap.length === 1 && !M.expected("biz:c1") && !O.guest(), "taken away in front of your desk: filed, and the room is free"); await run(4);
     const a = M.answerFor("biz:c1"); ok(a.verdict === "no" && a.why === "held", "ring him in his cell: " + a.line); CBZ.cityUnpostNpc(p); }
   await call("biz:c1"); await run(220, () => phase() === "in:talk"); const back = me.clone(); me.set(me.x, 0.1, me.z + 60); t = await run(12, () => !M.expected("biz:c1")); ok(t != null && t > 4 && M.memory("biz:c1").wrong === "waited", "you walk out on him: he goes after " + (t || 0).toFixed(0) + " s and minds"); await run(4);
   await call("biz:c1"); t = await run(400, () => !M.expected("biz:c1")); ok(t != null && M.memory("biz:c1").wrong === "waited" && M.memory().trap.length === 0, "you never come: he waits, then leaves after " + (t || 0).toFixed(0) + " s"); me.copy(back); await run(4);
   // turned back, and why
   for (const [mk, un, say] of [[(p) => { p.state = "flee"; p._scared = true; }, null, "frightened"], [() => { CBZ.presStorm = { active: () => true }; }, () => { CBZ.presStorm = null; }, "shut"]]) {
-    told.length = 0; await call("biz:c1"); await run(120, () => phase() === "check"); const p = O.guest().ped; mk(p);
+    told.length = 0; await call("biz:c1"); await run(120, () => phase() === "check"); const p = O.guest() ? O.guest().ped : {}; mk(p);
     t = await run(9, () => { if (p._scared) p.state = "flee"; return !M.expected("biz:c1"); }); p._scared = false; if (un) un();
     ok(t != null && told.length === 1 && told[0].includes(say) && told[0].includes("at the gate"), "turned back at the gate, and you are told why: " + told.join(" | ")); await run(6);
   }
