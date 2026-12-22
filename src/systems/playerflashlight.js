@@ -21,7 +21,7 @@
    fingers round the 3 cm body, thumb on the tail switch, lens out of the
    little-finger side — and the hand is posed so the lens points where you
    look. Who holds it:
-     · nothing drawn          the RIGHT hand, carried forward at chest height;
+     · nothing drawn          the RIGHT hand, carried up beside the jaw;
      · a one-hand gun         the OFF (left) hand, Harries-style: the torch
        (pistol, taser)        fist tucked under the firing fist, both aimed
                               down the same line;
@@ -161,11 +161,11 @@
   const KIND = {
     prison: { color: COLOR, hot: [0.19, 0.55, 0.22, 1.75], spill: [0.50, 0.95, 0.07, 0.55], dist: 26, decay: 2,
       pool: 0.36, poolA: 0.34, reach: 22, air: [0.15, 0.06], half: 0.42, near: 0 },
-    torch: { color: COLOR, hot: [0.17, 0.75, 0.25, 3.6], spill: [0.60, 1.0, 0.08, 0.85], dist: 60, decay: 3.6,
+    torch: { color: COLOR, hot: [0.17, 0.75, 0.25, 2.3], spill: [0.60, 1.0, 0.08, 0.6], dist: 60, decay: 3.6,
       pool: 0.10, poolA: 0.17, reach: 42, air: [0.13, 0.05], half: 0.46, near: 7 },
-    phone: { color: 0xeaf1ff, hot: [0.62, 1.0, 0.05, 0.85], spill: [0.95, 1.0, 0.02, 0.28], dist: 15, decay: 2,
+    phone: { color: 0xeaf1ff, hot: [0.62, 1.0, 0.05, 0.62], spill: [0.95, 1.0, 0.02, 0.22], dist: 15, decay: 2,
       pool: 0, poolA: 0.5, reach: 11, air: [0.03, 0], half: 0.62, near: 3 },
-    car: { color: 0xfff0d2, hot: [0.24, 0.85, 0, 3.4], spill: [0.62, 1.0, 0, 1.15], dist: 85, decay: 3.4,
+    car: { color: 0xfff0d2, hot: [0.24, 0.85, 0, 2.5], spill: [0.62, 1.0, 0, 0.8], dist: 85, decay: 3.4,
       pool: 0, poolA: 0.2, reach: 60, air: [0.05, 0.02], half: 0.56, near: 9 },
   };
   function setOf(k) { return mode() === "escape" ? KIND.prison : KIND[k] || KIND.torch; }
@@ -465,11 +465,35 @@
     return hand;
   }
 
+  /* WHERE A TORCH IS CARRIED WITH THE HANDS EMPTY: up beside the jaw, the
+     forearm straight up out of a low elbow, the lens out of the bottom of the
+     fist. It was at chest height 40 cm out in front, and there the wrist
+     cannot do it: the lens comes out of the little finger, square to the
+     forearm, so a hand that far forward (forearm pointing ahead) has to be
+     bent sideways past the ~35 degrees a wrist has. The body draws a wrist
+     inside its range (entities/character.js wristLimit) whatever is asked of
+     it, so the beam left the hand 28 degrees off the crosshair on average and
+     76 at worst: the pool beside, above or behind what you were looking at.
+     From the jaw it is 0 anywhere within 40 degrees either side and 35 up or
+     down (tools/night-check.mjs part 9). Hung off the SHOULDER, so it follows
+     a crouch, a lean and a short body. */
+  function carryAt(ch, side, yaw, outC, outEh) {
+    const part = ch && ch.parts && (side < 0 ? ch.parts.la : ch.parts.ra);
+    if (!part) return false;
+    part.updateWorldMatrix(true, false);
+    outC.setFromMatrixPosition(part.matrixWorld);
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -fz * side, rz = fx * side;   // ahead, and out on this side
+    outC.x += fx * 0.18 + rx * 0.11; outC.y += 0.17; outC.z += fz * 0.18 + rz * 0.11;
+    outEh.set(rx * 0.35 - fx * 0.1, -1, rz * 0.35 - fz * 0.1);
+    return true;
+  }
+
   /* THE SAME HOLD FOR ANYBODY (city/nighttorches.js: an officer, a guard, a
      soldier): hand() closes that side's fist on `model` with its grip centre
      at world C and the lens along dir, the arm blended in by k; release()
      opens it again. One grip, one arm solve, whoever carries the light. */
   CBZ.torchHold = {
+    carry: carryAt,
     hand: function (ch, side, C, dir, elbowHint, k, model) {
       if (!CBZ.fpHands || !CBZ.fpHands.torchMount) return null;
       // k ~ 0: carried where the arm already swings (a man running with it)
@@ -530,13 +554,14 @@
       if (fg && fg.at) { prop.updateWorldMatrix(true, false); prop.localToWorld(_C.set(0, fg.at[0], fg.at[1])); }
       else { const hr = bodyHand(ch, 1); if (hr) hr.getWorldPosition(_C); else _C.set(P.pos.x, P.pos.y + 1.25, P.pos.z).addScaledVector(_bf, 0.4); }
       aimFrom(_C, _bf);
-      _C.addScaledVector(_up, -0.09).addScaledVector(_dir, 0.03);
-      _eh.copy(_br).multiplyScalar(-0.8).addScaledVector(_up, -0.6);
-    } else {
-      // nothing drawn: carried forward at chest height in the right hand (the
-      // left, mirrored, while a charge / frag / detonator has the right)
-      _C.set(P.pos.x, P.pos.y + 1.25, P.pos.z).addScaledVector(_bf, 0.40).addScaledVector(_br, 0.16 * side);
-      _eh.copy(_up).negate().addScaledVector(_br, 0.35 * side).addScaledVector(_bf, -0.1);
+      // (behind and under the firing wrist, the forearm coming straight across
+      // the chest: beside the gun itself, where it was, the off wrist would
+      // have to bend 77 degrees sideways and the beam went where the wrist did)
+      _C.addScaledVector(_up, -0.13).addScaledVector(_bf, -0.28);
+      _eh.copy(_br).multiplyScalar(-1);
+    } else if (!carryAt(ch, side, yaw, _C, _eh)) {
+      _C.set(P.pos.x, P.pos.y + 1.48, P.pos.z).addScaledVector(_bf, 0.17).addScaledVector(_br, 0.3 * side);
+      _eh.set(0, -1, 0);
     }
     // THE LENS POINTS AT WHAT THE CROSSHAIR IS ON, not parallel to the camera
     aimFrom(_C, _bf);
@@ -894,6 +919,7 @@
       R.pool.visible = false;
     }
     if (R.cone) {
+      if (CBZ.softBeamTime) CBZ.softBeamTime.value = (CBZ.now || 0) * 0.001;   // the drift in the dust
       // lit dust needs a dark room to be seen at all; rain, snow and blown
       // sand in the beam are what it is really seen by
       const k = Math.max(0, (dark - 0.35) / 0.65);

@@ -250,9 +250,7 @@
     S.k += ((run ? 0 : 1) - S.k) * Math.min(1, dt * 6);                         // at a run it swings with his arm
     if (S.kind === "torch" && CBZ.torchHold) {
       if (!S.torch) S.torch = CBZ.buildStreetFlashlight();
-      _C.set(p.pos.x + fx * 0.38 + rx * 0.18 * S.side, p.pos.y + 1.22 * sc, p.pos.z + fz * 0.38 + rz * 0.18 * S.side);
-      _eh.set(rx * 0.35 * S.side - fx * 0.1, -1, rz * 0.35 * S.side - fz * 0.1);
-      const hand = CBZ.torchHold.hand(ch, S.side, _C, _d, _eh, S.k, S.torch);
+      const hand = CBZ.torchHold.carry(ch, S.side, yaw, _C, _eh) && CBZ.torchHold.hand(ch, S.side, _C, _d, _eh, S.k, S.torch);
       if (hand) {
         S.torch.visible = true;
         S.torch.updateWorldMatrix(true, false);
@@ -396,6 +394,7 @@
     chooseT -= dt;
     if (chooseT <= 0) { chooseT = 0.5; choose(cam); }
     const now = CBZ.now || 0;
+    if (CBZ.softBeamTime) CBZ.softBeamTime.value = now * 0.001;    // the drift in the dust of every beam
     for (let i = 0; i < slots.length; i++) {
       const S = slots[i], p = S.who;
       if (!p) continue;

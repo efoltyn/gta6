@@ -37,6 +37,8 @@ export function bootNight(o) {
     onAlways: (ord, f) => upd.push({ o: ord, f, n: upd.length }), onUpdate: (ord, f) => upd.push({ o: ord, f, n: upd.length }),
     toneMappingOn: true, gfxTier: { lightGain: 1, exposure: 1, bounce: 1, shadowHalf: 150 }, now: 0,
     setExposure(m) { seen.expo = 1.16 * m; }, setNightEye(...a) { seen.eye = a; }, setBlackLevel(k) { seen.black = k; },
+    requestShadowUpdate() {},
+    definePrison() {},              // the prison is never built here, as in a city game (core/prisonlazy.js)
     skyDome: { material: { color: new THREE.Color() } },
     ...(o.cbz || {}),
   };
@@ -61,7 +63,11 @@ export function bootNight(o) {
     CBZ, THREE, win, ALB, seen, frame, reorder: order, frames: () => frames,
     at(hour, day) { if (day != null) CBZ.dayCount(day); CBZ.dayPhase((((hour - 6) / 24) % 1 + 1) % 1); },
     settle(sec, hz) { hz = hz || 20; const p = CBZ.dayPhase(), d = CBZ.dayCount(); for (let i = 0; i < sec * hz; i++) { frame(1 / hz); CBZ.dayCount(d); CBZ.dayPhase(p); } },
-    // what a matte surface sends back, before the tone map
+    // street lamps near the eye (city/props.js's pooled point lights), for the
+    // places that have them: [{ x, y, z }]
+    lamps: [],
+    // what a matte surface sends back, before the tone map: `dist` metres from
+    // the lens, straight ahead of it (the eye stands 5.2 m behind the body)
     radiance(alb, face, dist) {
       const n = DIR[face] || DIR.up, S = CBZ.sun, B = CBZ.bounce, H = CBZ.hemi;
       const unit = (a, b) => { const v = [a.x - b.x, a.y - b.y, a.z - b.z], l = Math.hypot(...v) || 1; return v.map((q) => q / l); };
@@ -76,7 +82,14 @@ export function bootNight(o) {
       if (E[4] > 0) { let t = (d - E[3]) / (E[4] - E[3]); t = Math.max(0, Math.min(1, t)); k = 1 - t * t * (3 - 2 * t); }
       const facing = face === "up" ? 0.45 : 0.9;            // the ground is seen at a slant, a body square on
       k *= (0.55 + 0.45 * facing) * 0.40 / (0.12 + lum) / Math.PI;
-      return ["r", "g", "b"].map((c, i) => alb[i] * (S.color[c] * S.intensity * nl + B.color[c] * B.intensity * nb
+      let lamp = 0;
+      if (dist != null && N.lamps.length) {
+        const P = CBZ.player.pos, q = [P.x, face === "up" ? 0 : 1.2, P.z + 5.2 - dist];
+        for (const L of N.lamps) { const v = [L.x - q[0], L.y - q[1], L.z - q[2]], r = Math.hypot(...v); if (r < 18) lamp += 2.2 * (1 - r / 18) ** 2 * Math.max(0, dot(n, v) / r); }
+        lamp *= Math.max(0, Math.min(1, CBZ.nightAmount || 0));
+      }
+      const WARM = [1, 0.88, 0.63];
+      return ["r", "g", "b"].map((c, i) => alb[i] * (lamp * WARM[i] + S.color[c] * S.intensity * nl + B.color[c] * B.intensity * nb
         + (H.groundColor[c] + (H.color[c] - H.groundColor[c]) * w) * H.intensity + E[i] * k));
     },
     screen(lin) { return toneMap(lin, seen.expo, seen.black, seen.eye[6] || 0); },

@@ -1,0 +1,294 @@
+#!/usr/bin/env node
+/* tools/night-check.mjs — IS THE NIGHT DARK, AND DOES LIGHT MATTER IN IT.
+   Plain node, no browser (tools/lib/night-vm.mjs: the real light rig, the real
+   lamp list, the real brain and torches; a port of the shader's arithmetic for
+   the last step, so every colour below is what lands on the screen, 0..255).
+
+     node tools/night-check.mjs              the table and the checks
+     node tools/night-check.mjs --before 23a20de6a    the same table for a commit
+
+   1  what each place looks like at noon, dusk, midnight under a full moon and
+      under none: downtown, an alley, a highway, the desert
+   2  the places are in the right order, and noon has not moved
+   3  walking out of a lit shop: black first, then shapes
+   4  how lit a spot is (CBZ.lightAt): lamps, a shot-out lamp, rooms, beams
+   5  how far an officer sees you there; a torch in your hand
+   6  the prison and the disaster island are lit exactly as before
+   7  the lights in the shader never pass the budget, whoever carries one
+   8  the torch, the phone, the car: how far each still lights a man
+   9  an officer's hand really points his torch where he looks (the real rig) */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { bootNight, ALB, lumOf } from "./lib/night-vm.mjs";
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
+const BASE = arg("--base") || "23a20de6a";
+let fails = 0, checks = 0;
+const ok = (c, msg) => { checks++; if (!c) fails++; console.log((c ? "  ok    " : "  FAIL  ") + msg); return c; };
+const pad = (v, n) => String(v).padEnd(n);
+
+// the light files as they were at another commit, beside this tree's three
+function treeAt(ref) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "night-base-"));
+  for (const f of ["src/core/lights.js", "src/core/daynight.js", "src/core/gfx.js"]) {
+    fs.mkdirSync(path.join(dir, path.dirname(f)), { recursive: true });
+    fs.writeFileSync(path.join(dir, f), execFileSync("git", ["-C", ROOT, "show", ref + ":" + f], { maxBuffer: 1 << 26 }));
+  }
+  fs.mkdirSync(path.join(dir, "src/vendor"), { recursive: true });
+  fs.symlinkSync(path.join(ROOT, "src/vendor/three.r187.js"), path.join(dir, "src/vendor/three.r187.js"));
+  return dir;
+}
+
+// ---- a small town: a 200 m street of lamps every 13 m on alternating kerbs, a
+// building with a lit shop in it, an alley behind, a highway and open desert
+const doc = { createElement: () => ({ width: 1, height: 1, getContext: () => new Proxy({}, { get: (t, k) => k === "createImageData" ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : k === "createRadialGradient" || k === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}, set: () => true }) }) };
+const PLACE = {
+  lamp: { x: 4, z: -6 }, between: { x: -2.5, z: 0 }, alley: { x: 6, z: 46 }, shop: { x: 0, z: 22 },
+  highway: { x: 1500, z: 0 }, desert: { x: 3000, z: 2000 },
+};
+function boot(mode, more) {
+  const N = bootNight({
+    root: ROOT, mode, document: doc, config: Object.assign({ LIGHT_BUDGET_POINT: 8, LIGHT_BUDGET_SPOT: 4 }, more && more.config),
+    files: ["src/core/lightpin.js", "src/core/lodlights.js", "src/systems/brain.js", "src/systems/fixtures.js", "src/entities/searchlight.js", "src/weapons/flashlight.js",
+      "src/systems/playerflashlight.js", "src/systems/nightsight.js", "src/city/nighttorches.js"],
+    cbz: Object.assign({
+      city: { arena: { groundHeightAt: () => 0 } }, cityNav: { indoorLotAt: (x, z) => (x > -10 && x < 10 && z > 14 && z < 34 ? { building: { h: 12, oy: 0 } } : null) },
+      towerHeadY: 18, prisonTowers: [], cityCars: [], cityPeds: [], cityCops: [], guards: [], clearLineOfFire: () => true, floorAt: () => 0, groundAt: () => 0,
+      phoneBuildProp() { return new N0.THREE.Group(); },
+    }, more && more.cbz),
+  });
+  N0 = N;
+  const far = [];
+  for (let i = 0; i < 16; i++) far.push({ x: -100 + i * 13, y: 8.2, z: i % 2 ? 6.5 : -6.5, c: 0xffd29a, s: 1.5, g: 10, f: 70 });
+  if (N.CBZ.lodLights) N.CBZ.lodLights.lights("city-lamps", far);
+  N.relight = () => N.CBZ.lodLights.lights("city-lamps", far);
+  N.lampList = far;
+  N.reorder();
+  N.stand = (p) => { const P = N.CBZ.player.pos; P.x = p.x; P.y = p.y || 0; P.z = p.z; N.CBZ.camera.position.set(p.x, 2.6 + P.y, p.z + 5.2); N.CBZ.camera.lookAt(p.x, 1.2, p.z - 6); N.CBZ.camera.updateMatrixWorld(true); };
+  return N;
+}
+const lampsNear = []; for (let i = 0; i < 16; i++) lampsNear.push({ x: -100 + i * 13, y: 8.2, z: i % 2 ? 6.5 : -6.5 });
+let N0 = null;
+const HOURS = [["noon", 12, 2], ["dusk 18:20", 18.33, 2], ["midnight, full moon", 0, 2], ["midnight, no moon", 0, 6]];
+
+/* ---------------------------------------------------------------- 1, 2 */
+function look(N, title) {
+  console.log("\n" + title);
+  console.log("  " + pad("", 22) + pad("place", 12) + pad("ground at 7 m", 16) + pad("ground at 30 m", 16) + pad("your body", 16) + pad("sky's edge", 16) + pad("lens", 6));
+  const out = {};
+  for (const [h, hour, day] of HOURS) for (const [p, alb] of [["between", ALB.asphalt], ["alley", ALB.asphalt], ["highway", ALB.asphalt], ["desert", ALB.sand]]) {
+    N.stand(PLACE[p]); N.at(hour, day); N.settle(16);
+    N.lamps = p === "between" ? (N.lampList || lampsNear) : [];
+    const r = { near: N.surface(alb, "up", 7), far: N.surface(alb, "up", 30), body: N.surface(ALB.shirt, "z", 5.5), haze: N.haze(), lens: N.seen.expo };
+    out[h + "/" + p] = r;
+    console.log("  " + pad(h, 22) + pad(p === "between" ? "downtown" : p, 12) + pad(r.near, 16) + pad(r.far, 16) + pad(r.body, 16) + pad(r.haze, 16) + r.lens.toFixed(2));
+  }
+  return out;
+}
+const before = arg("--before");
+const baseTree = treeAt(before || BASE);
+const old = bootNight({ root: baseTree });
+old.stand = (p) => { const P = old.CBZ.player.pos; P.x = p.x; P.z = p.z; old.CBZ.camera.position.set(p.x, 2.6, p.z + 5.2); };
+const B = look(old, "BEFORE (" + (before || BASE) + ")");
+if (before) process.exit(0);
+const N = boot("city"), C = N.CBZ;
+const A = look(N, "NOW");
+N.lamps = [];
+const L = (k, f) => lumOf(A[k][f]);
+console.log("\nthe order of the places");
+for (const p of ["between", "alley", "highway", "desert"]) ok(String(A["noon/" + p].near) === String(B["noon/" + p].near) && String(A["noon/" + p].haze) === String(B["noon/" + p].haze), "noon is untouched: " + p);
+const MN = "midnight, no moon/", MF = "midnight, full moon/";
+ok(L(MN + "between", "far") > L(MN + "alley", "far") && L(MN + "alley", "far") > L(MN + "highway", "far"), "no moon: downtown > alley > highway, on the same asphalt, 30 m off");
+ok(L(MF + "highway", "far") > L(MN + "highway", "far") + 4, "a full moon lights the highway: " + A[MF + "highway"].far + " over " + A[MN + "highway"].far);
+ok(L(MN + "highway", "far") < 5 && L(MN + "desert", "far") < 10, "no moon: past thirty metres there is nothing to see (highway " + A[MN + "highway"].far + ", desert " + A[MN + "desert"].far + ")");
+ok(L(MN + "highway", "haze") > L(MN + "highway", "far") + 5, "...but a shape against the sky: the sky's edge " + A[MN + "highway"].haze);
+ok(L(MN + "highway", "haze") < 0.25 * lumOf(B[MN + "highway"].haze), "the blue wash is gone: the sky's edge was " + B[MN + "highway"].haze);
+for (const p of ["highway", "desert", "alley"]) ok(L(MN + p, "near") >= 14 && L(MN + p, "body") >= 28, "you can still walk: " + p + ", ground " + A[MN + p].near + ", your own body " + A[MN + p].body);
+
+/* ---------------------------------------------------------------- 3 */
+console.log("\nout of a lit shop onto the desert road, no moon");
+N.at(0, 6); N.stand(PLACE.shop); N.settle(14);
+ok(C.lightRig.place.room > 0.95, "in the shop the room is lit (" + C.lightRig.place.room.toFixed(2) + "), a man in it " + N.surface(ALB.skin, "z", 5));
+const inside = N.surface(ALB.skin, "z", 5);
+N.stand(PLACE.highway);
+const T = [];
+for (const s of [0.5, 0.5, 1, 1, 2, 2, 3]) { N.settle(s); T.push([(T.length ? T[T.length - 1][0] : 0) + s, N.surface(ALB.shirt, "z", 5.5), N.surface(ALB.asphalt, "up", 7), C.gfxStats().eye.dark]); }
+for (const t of T) console.log("    +" + pad(t[0].toFixed(1) + " s", 8) + "your body " + pad(t[1], 14) + "road " + pad(t[2], 14) + "eye " + t[3].toFixed(2));
+ok(lumOf(T[0][1]) < 0.65 * lumOf(T[6][1]) && T[6][3] > 0.95, "black first, shapes after some seconds");
+ok(T.slice(1).every((t, i) => !i || lumOf(t[1]) >= lumOf(T[i][1]) - 0.6), "and once the shop's own light is behind you it only comes up");
+ok(lumOf(T[0][1]) >= 14, "never a blank screen: half a second out, your body is " + T[0][1]);
+N.stand(PLACE.lamp); N.settle(0.7);
+ok(C.gfxStats().eye.dark < 0.15, "back under a lamp the eye closes in under a second");
+
+/* ---------------------------------------------------------------- 4 */
+console.log("\nhow lit is this spot (CBZ.lightAt)");
+const lit = (p) => C.lightAt(p.x, p.z, 0);
+N.at(12, 2); N.settle(1);
+ok(Object.values(PLACE).every((p) => lit(p) >= 0.99 || p === PLACE.shop), "noon: 1 everywhere outdoors");
+N.at(0, 6); N.stand(PLACE.desert); N.settle(2);
+const v = {}; for (const k in PLACE) v[k] = lit(PLACE[k]);
+console.log("    no moon    " + Object.entries(v).map(([k, x]) => k + " " + x.toFixed(2)).join("   "));
+ok(v.lamp > 0.85 && v.shop > 0.85 && v.between > v.alley && v.alley > v.highway && v.highway < 0.05 && v.desert < 0.05, "lamp and room > street > alley > highway and desert");
+N.at(0, 2); N.settle(2);
+const full = lit(PLACE.desert);
+ok(full > 0.15 && full < 0.4, "the desert under a full moon " + full.toFixed(2));
+C.weather = { overcast: 1, intensity: 0 }; N.settle(1);
+ok(lit(PLACE.desert) < 0.08, "...and under cloud " + lit(PLACE.desert).toFixed(2));
+C.weather = null; N.at(0, 6); N.settle(1);
+const i0 = 7, lampX = -100 + i0 * 13, spot = { x: lampX, z: 6.5 };
+const was = lit(spot); C.lodLights.kill("city-lamps", i0); N.settle(1.2);
+ok(was > 0.85 && lit(spot) < was - 0.2, "a lamp shot out leaves a darker spot: " + was.toFixed(2) + " -> " + lit(spot).toFixed(2));
+for (const j of [5, 6, 8, 9]) C.lodLights.kill("city-lamps", j);
+N.settle(1.2);
+ok(lit(spot) < 0.35, "...and the whole block out, a dark one: " + lit(spot).toFixed(2));
+
+/* ---------------------------------------------------------------- 5 */
+console.log("\nhow far an officer notices you (range 48 m by day)");
+const PER = C.brain.perception, cop = { pos: { x: 0, y: 0, z: 0 }, group: { rotation: { y: 0 }, position: { x: 0, y: 0, z: 0 } }, name: "Officer" };
+function sightAt(p) {
+  let best = 0;
+  for (let d = 1; d <= 60; d += 0.5) {
+    cop.pos.x = cop.group.position.x = p.x; cop.pos.z = cop.group.position.z = p.z - d;
+    if (PER.seesPoint(cop, p.x, 0, p.z, { range: 48, fovHalf: Math.PI, occlude: false, touch: 0 })) best = d;
+  }
+  return best;
+}
+N.relight(); N.settle(1.2);
+const R = {}; N.stand({ x: 9000, z: 9000 });
+N.at(12, 2); N.settle(1); R.noon = sightAt(PLACE.desert);
+N.at(0, 2); N.settle(1); R.moon = sightAt(PLACE.desert);
+N.at(0, 6); N.settle(1); R.black = sightAt(PLACE.desert); R.alley = sightAt(PLACE.alley); R.lamp = sightAt(PLACE.lamp);
+N.stand(PLACE.desert); C.game.cityInv.Flashlight = 1; C.playerFlashlight.set(true); N.settle(0.5);
+R.torch = sightAt(PLACE.desert);
+C.playerFlashlight.set(false); delete C.game.cityInv.Flashlight; N.settle(0.5);
+const car = { pos: { x: PLACE.desert.x, y: 0, z: PLACE.desert.z - 20 }, heading: 0, _lampsOn: true, group: new N.THREE.Group() };
+C.cityCars.push(car); R.headlights = sightAt(PLACE.desert); C.cityCars.length = 0;
+console.log("    " + Object.entries(R).map(([k, x]) => k + " " + x + " m").join("   "));
+ok(R.noon === 48 && R.lamp === 48, "noon and under a lamp: all of it");
+ok(R.black < 12 && R.black < R.alley && R.alley < R.lamp && R.black < R.moon && R.moon < R.noon, "black < alley < lamp, black < moon < noon");
+ok(R.torch === 48 && R.headlights === 48, "a torch in your hand, or a car's headlights: all of it back");
+ok(C.nightTrack(cop, PLACE.desert.x, PLACE.desert.z) >= 0.5 && C.nightTrack(cop, PLACE.desert.x, PLACE.desert.z) < 0.7, "a man already on your heels keeps " + C.nightTrack(cop, PLACE.desert.x, PLACE.desert.z).toFixed(2) + " of his");
+
+/* ---------------------------------------------------------------- 6 */
+console.log("\nthe other games");
+for (const mode of ["escape", "survival", "archipelago", "gungame"]) {
+  const a = bootNight({ root: ROOT, mode }), b = bootNight({ root: baseTree, mode });
+  let same = true;
+  for (const [, hour, day] of HOURS) {
+    for (const M of [a, b]) { M.at(hour, day); M.settle(3); }
+    const num = (M) => JSON.stringify([M.CBZ.sun.intensity, M.CBZ.hemi.intensity, M.CBZ.hemi.color, M.CBZ.hemi.groundColor, M.CBZ.bounce.intensity, M.CBZ.scene.fog.color, M.CBZ.skyDome.material.color, M.seen.expo]);
+    if (num(a) !== num(b) || a.seen.eye.some((q) => q !== 0) || a.seen.black !== 0) same = false;
+  }
+  ok(same, mode + ": the same lights, haze, dome and lens, to the last bit");
+}
+const J = boot("escape");
+ok(J.CBZ.brain.perception.seesPoint(cop, cop.pos.x, 0, cop.pos.z + 40, { range: 48, fovHalf: 4, occlude: false }) === true, "an eye outside the city pays nothing here");
+
+/* ---------------------------------------------------------------- 7 */
+console.log("\nthe lights the shader sees");
+function crowd(budget, device) {
+  const M = boot("city", { config: { LIGHT_BUDGET_POINT: budget.p, LIGHT_BUDGET_SPOT: budget.s }, cbz: { deviceClass: device, isMobileDevice: device !== "desktop" } });
+  const K = M.CBZ, TH = M.THREE;
+  // the renderer the pin hooks: count what a render would be given
+  let worst = { p: 0, s: 0 }, least = { p: 99, s: 99 };
+  K.renderer = { isWebGLRenderer: true, shadowMap: {}, info: {}, render() {
+    let p = 0, s = 0;
+    K.scene.traverseVisible((o) => { if (o.layers.mask && o.isPointLight) p++; if (o.layers.mask && o.isSpotLight) s++; });
+    worst = { p: Math.max(worst.p, p), s: Math.max(worst.s, s) }; least = { p: Math.min(least.p, p), s: Math.min(least.s, s) };
+  }, compile() {} };
+  M.stand(PLACE.highway); M.at(0, 6);
+  const person = (kind, dx, dz) => { const G = new TH.Group(); G.position.set(PLACE.highway.x + dx, 0, PLACE.highway.z + dz); const q = { name: kind + dx, kind, pos: G.position, group: G, char: { parts: {} }, speed: 0.5 }; (kind === "cop" ? K.cityCops : K.cityPeds).push(q); return q; };
+  for (let i = 0; i < 9; i++) person("cop", i * 3 - 12, -8 - i);
+  for (let i = 0; i < 20; i++) person("resident", i * 2 - 20, -14 - (i % 5));
+  for (let i = 0; i < 4; i++) K.cityCars.push({ pos: { x: PLACE.highway.x + i * 6, y: 0, z: -30 }, heading: 0, _lampsOn: true, group: new TH.Group() });
+  K.game.cityInv.Flashlight = 1;
+  let most = 0, look = 0;
+  for (let i = 0; i < 240; i++) {
+    if (i === 60) K.playerFlashlight.set(true);
+    if (i === 160) K.playerFlashlight.set(false);
+    M.frame(1 / 20); M.at(0, 6);
+    K.renderer.render(K.scene, K.camera);
+    const st = K.nightTorches.state(); most = Math.max(most, st.on); look = Math.max(look, st.looking);
+  }
+  ok(worst.s === budget.s && least.s === budget.s && worst.p === budget.p && least.p === budget.p,
+    device + ": " + least.s + " spots and " + least.p + " points in every one of 240 frames (budget " + budget.s + " and " + budget.p + "), " + most + " torches carried (cap " + K.nightTorches.slots + ")");
+  ok(most === K.nightTorches.slots && look > 0, device + ": in the dark people carry lights, and some turned them on you");
+  M.at(12, 2); M.settle(2);
+  ok(K.nightTorches.state().on === 0, device + ": by noon every one is away");
+  return M;
+}
+crowd({ p: 8, s: 4 }, "desktop"); crowd({ p: 3, s: 1 }, "phone");
+
+/* ---------------------------------------------------------------- 8 */
+console.log("\nyour own light on a man in a dark shirt, at the middle of the beam (no moon)");
+N.stand(PLACE.desert); N.at(0, 6);
+const vehicle = { pos: { x: PLACE.desert.x, y: 0, z: PLACE.desert.z }, heading: Math.PI, _lampsOn: true, group: new N.THREE.Group() };
+vehicle.group.position.set(PLACE.desert.x, 0, PLACE.desert.z); vehicle.group.rotation.y = Math.PI; vehicle.group.userData.vehicleDims = { length: 4.6, height: 1.45, width: 1.9 };
+function beamRow(what) {
+  C.game.cityInv = what === "torch" ? { Flashlight: 1 } : {};
+  C.player.driving = what === "car"; C.player._vehicle = what === "car" ? vehicle : null;
+  C.playerFlashlight.set(what !== "car"); N.settle(8);
+  const a = C.playerFlashlightAudit(), s = N.seen;
+  const spots = []; C.scene.traverse((o) => { if (o.isSpotLight && o.userData.pinFirst) spots.push(o); });
+  const E = (d) => spots.reduce((q, l) => q + l.intensity * Math.pow(Math.max(0, 1 - d / l.distance), l.decay), 0);
+  const row = [5, 10, 20, 30, 45].map((d) => N.screen(ALB.shirt.map((c, i) => c * E(d) * [1, 0.95, 0.84][i])));
+  console.log("    " + pad(what, 8) + "(" + a.kind + ")  " + [5, 10, 20, 30, 45].map((d, i) => d + " m " + pad(row[i], 13)).join(" "));
+  return { row: row.map(lumOf), kind: a.kind };
+}
+const none = lumOf(N.surface(ALB.shirt, "z", 20));
+const tq = beamRow("torch"), ph = beamRow("phone"), cr = beamRow("car");
+ok(tq.kind === "torch" && ph.kind === "phone" && cr.kind === "car", "each is its own light");
+ok(tq.row[2] > 60 && tq.row[3] > 25, "the torch still shows him at 30 m");
+ok(ph.row[0] > 40 && ph.row[2] <= none + 2, "the phone's light is gone by 20 m");
+ok(ph.row.every((x, i) => x <= tq.row[i] + 1) && cr.row[3] > tq.row[3], "phone < torch < headlights at range");
+C.tpHandWeapon = () => ({ userData: {} }); C.player.driving = false; C.player._vehicle = null; C.playerFlashlight.set(true); N.settle(0.3);
+ok(C.playerFlashlightAudit().kind === null && !C.player.flashlightOn, "a gun in the hand puts the phone's light away");
+C.game.cityInv = { Flashlight: 1 }; N.settle(0.3);
+ok(C.playerFlashlightAudit().kind === "torch", "...and not the torch");
+C.playerFlashlight.set(false); C.tpHandWeapon = null;
+
+/* ---------------------------------------------------------------- 9 */
+console.log("\nan officer's torch, on the real body");
+try {
+  const { loadRig, read } = await import("./lib/rig-vm.mjs");
+  const vm = await import("node:vm");
+  const X = loadRig(["src/entities/searchlight.js", "src/weapons/flashlight.js", "src/systems/playerflashlight.js"].slice(1));
+  const K = X.CBZ, TH = X.THREE;
+  const rig = (K.makeCharacter || K.createCharacter)({ legs: 0x223, torso: 0x334455, arms: 0x334455 });
+  const G = rig.group; G.position.set(4, 0, 7); G.rotation.y = 0.7; G.updateMatrixWorld(true);
+  const torch = K.buildStreetFlashlight();
+  const f = new TH.Vector3(Math.sin(0.7), 0, Math.cos(0.7)), r = new TH.Vector3(-Math.cos(0.7), 0, Math.sin(0.7));
+  function aimError(side, place) {
+    let worst = 0, sum = 0, n = 0, off = 0;
+    for (const yaw of [-0.7, -0.35, 0, 0.35, 0.7]) for (const pitch of [-0.6, -0.3, -0.1, 0.1, 0.35]) {
+      const a = 0.7 + yaw, d = new TH.Vector3(Math.sin(a) * Math.cos(pitch), Math.sin(pitch), Math.cos(a) * Math.cos(pitch));
+      const at = new TH.Vector3(), eh = new TH.Vector3();
+      place(at, eh, d);
+      if (!K.torchHold.hand(rig, side, at, d, eh, 1, torch)) throw new Error("no hand on the rig");
+      G.updateMatrixWorld(true);
+      const dir = torch.userData.forward.clone().transformDirection(torch.matrixWorld);
+      const e = Math.acos(Math.min(1, dir.dot(d))) * 180 / Math.PI;
+      worst = Math.max(worst, e); sum += e; n++;
+      off = Math.max(off, torch.userData.handle.center.clone().applyMatrix4(torch.matrixWorld).distanceTo(at));
+    }
+    return { worst, mean: sum / n, off };
+  }
+  const chest = aimError(1, (at, eh) => { at.copy(G.position).addScaledVector(f, 0.40).addScaledVector(r, 0.16); at.y += 1.25; eh.set(0, -1, 0).addScaledVector(r, 0.35).addScaledVector(f, -0.1); });
+  console.log("    carried where it used to be: " + chest.mean.toFixed(0) + " degrees off on average, " + chest.worst.toFixed(0) + " at worst");
+  for (const side of [1, -1]) {
+    const q = aimError(side, (at, eh) => K.torchHold.carry(rig, side, 0.7, at, eh));
+    ok(q.worst < 3 && q.off < 0.03, (side > 0 ? "right" : "left") + " hand, carried now: " + q.worst.toFixed(1) + " degrees off at worst, the fist " + (q.off * 100).toFixed(1) + " cm");
+  }
+  const har = aimError(-1, (at, eh) => { at.copy(G.position).addScaledVector(f, 0.42); at.y += 1.25 - 0.13; at.addScaledVector(f, -0.28); eh.copy(r).negate(); });
+  ok(har.worst < 14 && har.mean < 3, "under a pistol: " + har.mean.toFixed(1) + " degrees off on average, " + har.worst.toFixed(1) + " at worst");
+  let meshes = 0; torch.traverse((o) => { if (o.isMesh) meshes++; });
+  ok(meshes === 2, "his torch is two draws");
+} catch (e) { ok(false, "real rig: " + (e && e.stack || e).toString().split("\n").slice(0, 3).join(" | ")); }
+
+console.log("\n" + (fails ? "FAIL " + fails + " of " : "ALL ") + checks + " checks" + (fails ? "" : " pass"));
+fs.rmSync(baseTree, { recursive: true, force: true });
+process.exit(fails ? 1 : 0);

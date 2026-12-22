@@ -537,6 +537,7 @@
   // more of the near light from the first moment, and a little more of it
   const NEAR_START = CBZ.isMobileDevice ? 0.62 : 0.50, NEAR_GAIN = CBZ.isMobileDevice ? 1.25 : 1.1;
   const NEAR_COOL = [0.27, 0.31, 0.37], ROOM_WARM = [0.62, 0.54, 0.43];
+  let boom = 0, heldNeed = 0, heldRoom = 0;
   function cityEye(dt, pl) {
     const N = pl.night, room = pl.room;
     const lit = Math.max(pl.lit, room);
@@ -548,15 +549,20 @@
     const D = EYE.dark;
     EYE.lens = 0.94 * (1 - N) + N * (0.70 + 0.40 * D * (1 - 0.4 * pl.moon));
     // moonlight and the town's own glow do the near light's work where there is any
-    const need = N * (1 - k) * (1 - 0.72 * pl.moon) * (1 - 0.55 * pl.town) * (NEAR_START + (1 - NEAR_START) * D) * NEAR_GAIN;
+    const need = N * (1 - k) * (1 - 0.4 * pl.moon) * (1 - 0.55 * pl.town) * (NEAR_START + (1 - NEAR_START) * D) * NEAR_GAIN;
     const inR = N * room;
-    EYE.r = NEAR_COOL[0] * need + ROOM_WARM[0] * inR;
-    EYE.g = NEAR_COOL[1] * need + ROOM_WARM[1] * inR;
-    EYE.b = NEAR_COOL[2] * need + ROOM_WARM[2] * inR;
+    if (Math.abs(need - heldNeed) > 0.03 || (need === 0) !== (heldNeed === 0)) heldNeed = need;
+    if (Math.abs(inR - heldRoom) > 0.03 || (inR === 0) !== (heldRoom === 0)) heldRoom = inR;
+    EYE.r = NEAR_COOL[0] * heldNeed + ROOM_WARM[0] * heldRoom;
+    EYE.g = NEAR_COOL[1] * heldNeed + ROOM_WARM[1] * heldRoom;
+    EYE.b = NEAR_COOL[2] * heldNeed + ROOM_WARM[2] * heldRoom;
     // measured from the lens: the boom behind the body is not part of the reach
     const P = CBZ.player && CBZ.player.pos, C = CBZ.camera && CBZ.camera.position;
-    const boom = P && C ? Math.min(12, Math.hypot(P.x - C.x, P.y + 1.4 - C.y, P.z - C.z)) : 0;
-    const lift = need + inR > 0.002;
+    // (held until it has really moved: every new number is written into every
+    // program there is, and a boom that breathes would write one a frame)
+    const far = P && C ? Math.min(12, Math.hypot(P.x - C.x, P.y + 1.4 - C.y, P.z - C.z)) : 0;
+    if (Math.abs(far - boom) > 0.6) boom = far;
+    const lift = heldNeed + heldRoom > 0.002;
     EYE.r0 = lift ? boom + NEAR_IN + 4 * room : 0;
     EYE.r1 = lift ? boom + NEAR_OUT + 4 * room : 0;
     EYE.cut = N;
