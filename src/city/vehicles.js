@@ -5299,7 +5299,8 @@
     if (!c || c.dead || c._drvOut || !c.occ || !occOn() || occServiceRole(c) || (c.npcDriver && !c._occOwnsDriver)) return null;
     occPromote(c, true); let st = null; for (let i = 0; i < c.occ.seats.length; i++) if (c.occ.seats[i].slot === "driver") st = c.occ.seats[i];
     const p = st && st.ped; if (!p || p.dead || p.hostage || st.frozen || p.child) return null;
-    const spawned = st.spawned; occStepOut(c, st, { state: "idle", stumble: false }); p.controlled = true; c._drvOut = { p: p, st: st, spawned: spawned }; return p;
+    const spawned = st.spawned; occStepOut(c, st, { state: "idle", stumble: false }); p._spawnHidden = false; if (p.group) p.group.visible = true;          // (he was at the wheel, in view: getting out does not make him a newcomer)
+    p.controlled = true; c._drvOut = { p: p, st: st, spawned: spawned }; return p;
   };
   CBZ.carDriverIn = function (c, p) {
     const o = c && c._drvOut; if (!o || o.p !== p) return false; const st = o.st; st.gone = false; if (SEATS()) SEATS().claim(c, st.slot, { kind: "npc", ref: p, ambient: st });
