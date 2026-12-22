@@ -306,6 +306,11 @@
       // ARRIVAL PROFILE: brake to a stop exactly at `stop`.
       const room = Math.max(0, dist - stop);
       want = speedMax;
+      /* A STAIR IS WALKED A TREAD AT A TIME. At street speed a step is two treads
+         long: he lunged down thirty-five centimetres at every one of them. A man
+         who walks takes stairs at ~0.65 m/s over the ground (a runner, or a body
+         that keeps up with somebody, still takes them two at a time). */
+      if (m.stair && speedMax < 2.2 && !(vff > 0.05)) want = Math.min(want, 0.65);
       if (!o.leg) {
         const brake = Math.sqrt(2 * decel * room);
         want = Math.min(want, Math.max(brake, room > 0.01 ? 0.18 : 0));
@@ -671,6 +676,16 @@
   function feet(a, pos, dt) {
     const g = ground(pos.x, pos.z, pos.y);
     if (g == null) return null;
+    // the grade under his last stride or so (step reads it: a stair, not a kerb)
+    const m = a && a._mv;
+    if (m) {
+      const run = m.gx0 == null ? 0 : Math.hypot(pos.x - m.gx0, pos.z - m.gz0), rise = m.gy0 == null ? 0 : g - m.gy0;
+      if (run > 1 || Math.abs(rise) > 1) { m.gR = m.gN = 0; }
+      else if (run > 1e-4) { const k = Math.exp(-run / 0.70); m.gR = (m.gR || 0) * k + rise; m.gN = (m.gN || 0) * k + run; }
+      m.gx0 = pos.x; m.gz0 = pos.z; m.gy0 = g;
+      m.grade = m.gN > 0 ? Math.abs(m.gR) / Math.max(m.gN, 0.45) : 0;
+      m.stair = m.stair ? m.grade > 0.22 : m.grade > 0.36;                   // (two treads make a stair; one kerb does not)
+    }
     const d = g - pos.y;
     if (d >= -FEET_STEP) {
       if (a) a._fallV = 0;

@@ -719,7 +719,7 @@
     if (!A) return false;
     try {
       switch (how) {
-        case "glance": case "squareUp": case "call": return A.face(a, sx, sz);
+        case "glance": case "squareUp": case "call": case "watch": return A.face(a, sx, sz);
         case "walkOff": case "hurry": case "sprint": case "backOff": case "holdFriend": {
           const dist = how === "sprint" ? 20 : how === "hurry" ? 12 : how === "backOff" ? 3 : 8;
           _awayMove.speed = how === "sprint" ? "sprint" : how === "hurry" ? "jog" : "walk";
@@ -810,6 +810,12 @@
         if (st === "ready") return D("glance");
         if (st === "tough" && T < 0.5 && ag > 0.65) return D("squareUp", "stop", 0.4);
         if (T > 0.6) return D("hurry", "seeHit", 0.1);
+        // TWO MEN WITH THEIR FISTS ARE SOMETHING TO SEE: most people stop and watch,
+        // from as near as they dare; a few have somewhere to be, the most timid leave
+        if (ctx.by && capability(ctx.by) === "none") {
+          if (r === "kid" || (brave < 0.22 && hashA(a, 0x51E6) < 0.6)) return D("walkOff", "seeHit", 0.08);
+          return hashA(a, 0x51E7) < 0.14 ? D("glance") : D("watch", "seeHit", 0.1);
+        }
         if (T > 0.35) return D("walkOff", "seeHit", 0.08);
         return D("glance", "seeHit", 0.06);
       }
@@ -987,12 +993,19 @@
     for (let i = 0; i < L.length; i++) W.push(L[i]);
     let n = 0;
     const by = ctx && ctx.by;
-    for (let i = 0; i < W.length && n < 10; i++) {
+    // a blow is loud, close to: a man with his back to it turns round. (And the
+    // first ten in the city's list were the only ones who ever did anything.)
+    const blow = ev === "seeHit", most = blow ? 24 : 10, Pc = blow && CBZ.brain && CBZ.brain.perception;
+    for (let i = 0; i < W.length && n < most; i++) {
       const a = W[i];
       if (!a || a === by || (ctx && a === ctx.victim) || isPlayer(a) || busy(a)) continue;
       const ap = posOf(a); if (!ap) continue;
       const src = by ? posOf(by) : null;
-      if (src && !sees(a, by, ap, src, Math.hypot(src.x - ap.x, src.z - ap.z))) continue;
+      if (src && !sees(a, by, ap, src, Math.hypot(src.x - ap.x, src.z - ap.z))) {
+        if (!blow || Math.hypot(src.x - ap.x, src.z - ap.z) > 14) continue;
+        let wall = false; try { wall = !!(Pc && Pc.occluded && Pc.occluded(ap.x, (ap.y || 0) + 1.6, ap.z, src.x, (src.y || 0) + 1.4, src.z)); } catch (e) {}
+        if (wall) continue;
+      }
       if (ev === "seeHit" && by) a[SAW] = sawRec(a, by);
       // a stagger: the near ones first
       const c = { by: by, victim: ctx && ctx.victim, x: src ? undefined : x, z: src ? undefined : z,

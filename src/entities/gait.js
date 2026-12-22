@@ -168,6 +168,7 @@
        foot rolls up onto its toe to make the reach (ankleFrom, post). */
     const sMax = L * (lerp(1.02 + 0.09 * sstep(1.4, 2.3, vr) + 0.20 * crouch, 1.00 - 0.08 * crouch, wRun)) * (1 - 0.60 * lat) * (1 - 0.30 * back);
     let fc = steps / 2;
+    if (o.tread > 0 && wRun < 0.5) fc = Math.max(fc, Math.min(1.7, Math.abs(v) / (2 * o.tread)));
     if (v > 1e-3) {
       let sweep = duty * Math.abs(v) / fc;
       if (sweep > sMax) {
@@ -296,10 +297,21 @@
      ground speed (a man held on a wall does not run on the spot), unless the
      root does not move at all and the caller still says it walks (a baked
      crowd clip, a turntable), when the ground runs under him instead. */
+  /* THE GAME'S OWN CLOCK, for the time since a body was last animated. Whoever is
+     behind the camera walks on and is not animated (city/peds.js), a second or
+     three; the frame he came back into view all that ground was divided by one
+     frame, he was a man running at thirty metres a second, and his feet were sent
+     three metres ahead of him and his legs after them, for a quarter of a second:
+     everybody who ran past you. (Sim time, not the wall's: slow motion is no gap.) */
+  let clock = 0;
+  if (CBZ.onUpdate) CBZ.onUpdate(0.04, function (dt) { if (dt > 0) clock += dt; });
   function pre(ch, speed, dt) {
     const g = ch && ch.group;
     if (!g) return speed;
     const G = state(ch);
+    const gone = G.clk != null && dt > 0 ? clock - G.clk : 0, away = gone > 1.6 * dt + 0.001;
+    G.clk = clock;
+    const seen = dt; if (away) dt = gone;                // (every rate below is over the time that passed)
     // back out last frame's shift of the hips (post's weight shift / reach drop)
     if (ch.body && (G.shx || G.shy)) { ch.body.position.x -= G.shx; ch.body.position.y -= G.shy; }
     G.shx = G.shy = 0;
@@ -311,6 +323,7 @@
     let dx = x - G.px, dz = z - G.pz;
     const d2 = dx * dx + dz * dz;
     if (d2 > 9 || Math.abs(y - G.py) > 2.5) { G.init = false; dx = dz = 0; G.vx = G.vz = 0; }  // a teleport is not a stride
+    if (gone > 0.12 && d2 > 0.04) G.init = false;        // (nor is a walk nobody drew: his feet are put down under him where he is now)
     const dyaw = wrap(yaw - G.pyaw);
     G.yawRate = damp(G.yawRate, clamp(dyaw / dt, -9, 9), 14, dt);
     const meas = Math.sqrt(dx * dx + dz * dz) / dt;
@@ -346,7 +359,11 @@
     }
     // CARRIED: told to stand, yet the root moves (a deck, a lift, a mount, a
     // shove): the planted feet ride with it instead of being left behind
-    G.carried = !tread && told === 0 && !led && meas > 0.35;
+    // (the rig is told of a start two or three frames after the root has begun it:
+    // that is a man setting off, not a man on a deck, and his feet were dragged
+    // along with him for those frames, at every start)
+    G.cT = !tread && told === 0 && !led && meas > 0.35 ? (G.cT || 0) + dt : 0;
+    G.carried = G.cT > 0 && (G.carried || G.cT > 0.075 || meas > 1.5);
     if (G.carried) {
       for (let i = 0; i < 2; i++) {
         const F = G.feet[i];
@@ -355,7 +372,8 @@
       }
       vx = vz = 0;
     }
-    const k = 1 - Math.exp(-22 * dt);
+    if (away) dt = seen;
+    const k = away ? 1 : 1 - Math.exp(-22 * dt);
     G.vx += (vx - G.vx) * k; G.vz += (vz - G.vz) * k;
     const v = Math.hypot(G.vx, G.vz);
     // the share of the motion that is forward / sideways / backward (body frame)
@@ -384,12 +402,20 @@
     }
     // acceleration along the facing (starts lean in, stops lean back)
     const vfNow = G.vx * Math.sin(yaw) + G.vz * Math.cos(yaw);
-    G.acc = damp(G.acc, clamp((vfNow - G.vf) / dt, -12, 12), 6, dt);
+    G.acc = damp(G.acc, away ? 0 : clamp((vfNow - G.vf) / dt, -12, 12), 6, dt);
     G.vf = vfNow;
     // the slope under the travel, from the root's own rise
     const run = Math.sqrt(d2);
     if (run > 0.004 && !tread) G.grad = damp(G.grad, clamp((y - G.py) / run, -0.8, 0.8), 5, dt);
     else G.grad = damp(G.grad, 0, 1.5, dt);
+    // a stair under him: the mean of the last stride (a tread comes in one frame, so
+    // no frame's own slope knows it). One tread a step: mix is told how long a step is
+    if (tread) G.stair = false;
+    else if (run > 1e-4) {
+      const kk = Math.exp(-run / 0.70); G.gR = (G.gR || 0) * kk + y - G.py; G.gN = (G.gN || 0) * kk + run;
+      const gr = Math.abs(G.gR) / Math.max(G.gN, 0.45);
+      G.stair = G.stair ? gr > 0.22 : gr > 0.36;
+    }
     G.px = x; G.pz = z; G.py = y; G.pyaw = yaw;
     G.v = v;
     // a rifle at the shoulder (actorweapons' ready pose stamps ch._aimHold)
@@ -399,6 +425,7 @@
     const gg = geo(ch), mo = _mo;
     mo.L = gg ? gg.Lw : 0; mo.H = gg ? gg.Hw : 0; mo.crouch = ch._cb || 0; mo.aim = G.aimK;
     mo.lat = G.lat; mo.back = G.back; mo.grad = G.grad; mo.step = ch.gait && ch.gait.step;
+    mo.tread = G.stair ? 0.30 : 0;
     G.M = mix(eff, mo, G.M);
     // STARTING: the first step is taken by the foot that is further behind,
     // at once (the phase is set so that leg is at the start of its swing)
@@ -410,6 +437,16 @@
       const b0 = (F0.x - x) * vxn + (F0.z - z) * vzn, b1 = (F1.x - x) * vxn + (F1.z - z) * vzn;
       const lead = b0 < b1 ? 0 : 1;                       // the foot further back lifts first
       if (!F0.sw && !F1.sw) ch.phase = (TD[lead] + G.M.duty + 0.001) * TAU;
+      else {
+        /* SETTING OFF WITH A FOOT IN THE AIR (he turned round, he was shoved, he
+           had just stopped): the clock starts from that foot. It was left where it
+           stood, so the foot in the air came down and was told it had been stood
+           on for half a second (heel up, knee folded, in one frame), and the other
+           one lifted "at two thirds of its swing", fifteen centimetres further on. */
+        const i = F0.sw ? 0 : 1, F = i ? F1 : F0;
+        ch.phase = (TD[i] + G.M.duty + (1 - G.M.duty) * Math.min(0.98, F.u)) * TAU;
+        if (F.idle) { F.idle = false; F.stopped = false; F.cl0 = G.M.duty; F.pcl = null; F.hx = null; }
+      }
     }
     G.moving = movingNow;
     return tread ? told : v;
@@ -610,8 +647,9 @@
   }
 
   function liftFoot(F, dur, psi) {
-    F.sw = true; F.u = 0; F.dur = Math.max(0.12, dur);
+    F.sw = true; F.u = 0; F.dur = Math.max(0.12, dur); F.klo = F.kn || 0.1;
     F.sx = F.ax; F.sy = F.ay; F.sz = F.az; F.syaw = F.yaw; F.spsi = psi;
+    F.hx = null; F.stopped = false;
     F.tyOk = false; F.gy = null; F.gy0 = undefined; F.over = false; F.bp = false; F.top = null; F.tsx = 0; F.tsz = 0;
   }
 
@@ -640,14 +678,37 @@
       ahead = lerp(M.share || 0.36, 0.56, G.back) * tSt;
     }
     // the predicted root, plus the Raibert lead along the velocity
-    let rx = grp.position.x + G.ox + G.vx * (G.moving ? tRem : 0) + vx * ahead;
-    let rz = grp.position.z + G.oz + G.vz * (G.moving ? tRem : 0) + vz * ahead;
+    // (braking, he is slower by the time it lands and gets less far until then)
+    let go = G.moving ? tRem : 0;
+    if (G.acc < -0.4 && G.moving && G.back < 0.5) {
+      const v0 = Math.max(0.05, Math.hypot(G.vx, G.vz)), a = Math.min(8, -G.acc), t = Math.min(tRem, v0 / a);
+      go = t - 0.5 * a * t * t / v0; ahead *= clamp01(1 - a * tRem / v0);
+    }
+    let rx = grp.position.x + G.ox + G.vx * go + vx * ahead;
+    let rz = grp.position.z + G.oz + G.vz * go + vz * ahead;
     // sideways travel is less of a lead (a side-step does not reach as far)
     if (G.moving && G.lat > 0.05) {
       const lr = (vx * c - vz * s) * ahead;               // lateral share of the lead
       rx -= lr * 0.35 * c; rz += lr * 0.35 * s;
     }
     let tx = rx + lat * c + fore * s, tz = rz - lat * s + fore * c;
+    /* A FOOT ON ITS WAY DOWN COMES DOWN WHERE IT WAS GOING. The landing is worked
+       out from the speed of the moment, so a man who brakes had it run back from
+       in front of him: his foot flew backwards in the air, and in the frame he
+       stood still it was thrown the last twelve centimetres to under his hips.
+       Past the middle of the swing the spot may still move on, not back (as far
+       as he can stand on it: a foot's length in front of him), and a man who has
+       stopped puts it down there and brings the other one up to it. */
+    if (F.u > 0.5 && F.hx != null && !F.bp && (!F.idle || F.stopped)) {
+      if (F.idle) { tx = F.hx; tz = F.hz; }
+      else {
+        const vl = Math.hypot(G.vx, G.vz), hx = vl > 0.25 ? G.vx / vl : s, hz = vl > 0.25 ? G.vz / vl : c;
+        const back = (F.hx - tx) * hx + (F.hz - tz) * hz, lead = (tx - grp.position.x - G.ox - G.vx * go) * hx + (tz - grp.position.z - G.oz - G.vz * go) * hz;
+        const k = Math.min(back, 0.22 * g.Lw - lead);
+        if (k > 0) { tx += hx * k; tz += hz * k; }
+      }
+    }
+    F.hx = tx; F.hz = tz;
     // NO CROSSOVER: the swing foot lands on its own side of the planted one
     const O = G.feet[1 - i];
     const minSep = Math.max(0.06, g.W * g.s * 0.55);
@@ -680,6 +741,15 @@
       if (gy != null) {
         const fx = Math.sin(F.tyaw), fz = Math.cos(F.tyaw);
         const tfW = g.tf * g.s, hbW = g.hb * g.s;
+        /* ONE TREAD AT A TIME. A landing two treads under the foot he stands on
+           is a lunge (the hips come down 35 cm for it and the back knee folds to
+           the floor); walking, he puts it on the tread before. */
+        if (M.wRun < 0.5 && !F.idle && Math.abs(gy - O.y) > 0.24) {
+          for (let k = 1; k <= 8; k++) {
+            const q = groundY(tx - fx * 0.05 * k, tz - fz * 0.05 * k, ry);
+            if (q != null && Math.abs(q - O.y) <= 0.24) { F.tsx = -fx * 0.05 * k; F.tsz = -fz * 0.05 * k; tx += F.tsx; tz += F.tsz; gy = q; break; }
+          }
+        }
         let d0 = 0, d1 = -1;
         for (let k = 1; k <= 4; k++) {
           const d = tfW * k / 4;
@@ -690,8 +760,8 @@
         if (d1 >= 0) {
           const back = tfW - d0 + 0.02, fwd = d1 + hbW + 0.02;
           const sh = back <= fwd ? -back : fwd;
-          F.tsx = fx * sh; F.tsz = fz * sh;
-          tx += F.tsx; tz += F.tsz; F.tx = tx; F.tz = tz;
+          F.tsx += fx * sh; F.tsz += fz * sh;
+          tx += fx * sh; tz += fz * sh; F.tx = tx; F.tz = tz;
           gy = groundY(tx, tz, ry);
         }
         // ...and either side of it: a foot set across the stair's edge (a man
@@ -746,6 +816,29 @@
     return lerp(mid, F.idle ? 0 : tdPsi(M, dir), ease((u - 0.4) / 0.6));
   }
 
+  /* ---- THE KNEE'S OWN CURVE ---------------------------------------------------
+     A leg at full stretch is a corner of the solve: a millimetre of hip is ten
+     degrees of knee there, so a leg that was simply reached to its foot twitched
+     in the middle of every step (seven, eight changes of direction a stride; a
+     person's knee has four) and left the ground dead straight, to fold in one
+     frame. A person's leg is never locked: it carries him a little bent, begins
+     to fold while the toe is still down (the heel comes up BECAUSE the knee
+     bends) and leaves the ground at ~35 degrees (Winter; a runner ~18). These are
+     the least bends: a stair, a crouch, a deep step bend it further by themselves.
+     sp stance 0..1, u swing 0..1, radians. */
+  const KW = [0.58, 0.83, 1.00, 1.05, 0.95, 0.72, 0.42, 0.17, 0.10], KR = [0.31, 0.52, 0.82, 1.08, 1.15, 0.95, 0.60, 0.32, 0.24];
+  function stanceKnee(M, sp) {
+    const a = 0.45 + 0.55 * clamp01(M.vr / 1.4), x = clamp01((sp - 0.60) / 0.40);
+    return lerp(0.10 + (KW[0] * a - 0.10) * Math.pow(x, 2.2), 0.12 + (KR[0] - 0.12) * x * x, M.wRun);
+  }
+  function swingKnee(M, u) {
+    const a = 0.45 + 0.55 * clamp01(M.vr / 1.4), f = clamp01(u) * 8, i = Math.min(7, f | 0), t = f - i;
+    return lerp(Math.max(0.10, lerp(KW[i], KW[i + 1], t) * a), lerp(KR[i], KR[i + 1], t), M.wRun);
+  }
+  // the larger of two bends, without a corner where they cross
+  const more = (a, b, w) => { const d = a - b; return d > w ? a : d < -w ? b : b + (d + w) * (d + w) / (4 * w); };
+  const reachAt = (g, k) => Math.sqrt(g.T * g.T + g.S * g.S + 2 * g.T * g.S * Math.cos(k));
+
   /* ---- POST: plant, swing, solve --------------------------------------------
      After animChar's pose writers and legRootsFollow (the leg roots are where
      the pelvis draws its hip joints), before the ankle solve. Owns the legs at
@@ -757,8 +850,8 @@
   // leg's reach (model units; <= 0: it reaches). _nz: the ankle's fore/aft
   // from its hip (model frame, - = behind)
   let _nz = 0, _nyaw = 0;
-  function needOf(ch, G, g, i, F) {
-    toModel(ch, G, F.ax, F.ay, F.az, _p);
+  function needOf(ch, G, g, i, F, ahead) {
+    if (ahead) toModel(ch, G, F.lx, F.ly, F.lz, _p); else toModel(ch, G, F.ax, F.ay, F.az, _p);
     const tx = _p.x - _hip[i].x, ty = _p.y - _hip[i].y, tz = _p.z - _hip[i].z;
     const R = g.dmax * g.dmax - tx * tx - tz * tz;
     // (along the FOOT's heading: rolling up on the toe only brings the ankle
@@ -766,6 +859,24 @@
     const fa = (F.sw ? F.yaw : F.cyaw) - _nyaw;
     _nz = tx * Math.sin(fa) + tz * Math.cos(fa);
     return R > 0 ? -ty - Math.sqrt(R) : -ty - 0.05;
+  }
+  /* THE BODY RISES, IT IS NOT PUT UP. The root takes a kerb or a tread in the
+     frame it is over it (it has to: what is solid under him is asked at his
+     root), and the whole man went up 14 or 18 cm with it in a sixtieth of a
+     second, at every kerb on every street. His feet are solved onto the ground
+     whatever his hips do, so the drawn body follows the root the way a climber's
+     does: the front knee takes the step bent and lifts him. A spring with the
+     climb's own mean speed fed forward, so a long flight is not climbed in a
+     crouch. -> metres the body still is under (+) or over (-) its root. */
+  function risen(G, y, dt) {
+    if (G.ry == null || !G.init || Math.abs(y - G.ry) > 0.45 || !(dt > 0)) { if (!(dt > 0) && G.ry != null && Math.abs(y - G.ry) <= 0.45) return clamp(y - G.ry, -0.10, 0.24); G.ry = G.ry0 = y; G.rv = G.rf = 0; return 0; }
+    G.rf = damp(G.rf, (y - G.ry0) / dt, 2.2, dt); G.ry0 = y;
+    let e = y - G.ry;
+    if (Math.abs(e) < 1e-5 && Math.abs(G.rv) < 1e-4 && Math.abs(G.rf) < 1e-4) { G.ry = y; G.rv = G.rf = 0; return 0; }
+    const w = 11, n = dt > 0.034 ? 3 : 1, h = dt / n;
+    for (let i = 0; i < n; i++) { G.rv += (w * w * (y - G.ry) + 2 * w * (G.rf - G.rv)) * h; G.ry += G.rv * h; }
+    e = clamp(y - G.ry, -0.10, 0.24); G.ry = y - e;
+    return e;
   }
   // pitch a planted foot about this frame's contact and re-place its ankle
   function rollTo(g, F, psi) {
@@ -905,7 +1016,7 @@
     if (want === 0 && G.w < 0.02) G.w = 0;
     const W0 = G.w;
     if (W0 <= 0) {
-      G.init = false; ch._gFootW = 0; ch._gFeetNow = false;
+      G.init = false; G.ry = null; ch._gFootW = 0; ch._gFeetNow = false;
       for (const k of LEGS) {
         const leg = ch.parts[k];
         if (leg && leg.rotation.order !== "XYZ") { leg.rotation.y = 0; leg.rotation.order = "XYZ"; }
@@ -956,8 +1067,10 @@
           // to get the foot through, else it waits for the next one)
           const u0 = (cl - DU) / (1 - DU);
           if ((1 - u0) * (1 - DU) / M.fc > 0.07) {
-            liftFoot(F, (1 - DU) / M.fc, F.psi);
-            F.idle = false; F.cl0 = DU; F.u = u0;
+            // (late: its swing is what is left of it, from where it stands)
+            liftFoot(F, (1 - DU) * (1 - (u0 > 0.12 ? u0 : 0)) / M.fc, F.psi);
+            F.idle = false;
+            if (u0 > 0.12) { F.cl0 = cl; F.u = 0; } else { F.cl0 = DU; F.u = u0; }
           }
         } else if (cl > 0.45 * DU) {
           /* EARLY TOE-OFF. A trailing foot whose knee has folded deep or whose
@@ -975,7 +1088,8 @@
           }
         }
       } else if (F.sw) {
-        // stopping mid-swing: the foot finishes its step under the body
+        // stopping mid-swing: the foot finishes its step, where it was going if it was nearly there
+        if (!F.idle) F.stopped = F.u > 0.5;
         F.idle = true; F.pcl = null;
         F.u += dt * Math.max(F.ur || 0, 1 / 0.32);
         if (F.u >= 1) touchdown(ch, G, g, F, i);
@@ -1020,13 +1134,17 @@
         swingTarget(ch, G, g, i, F, tRem);
         const psiT = F.idle ? 0 : tdPsi(M, dir * alongK);
         ankleFrom(g, F.tx, F.ty, F.tz, F.tyaw, psiT, _ank);
+        // (the landing as it will lie under the hips when they get there: REACH lets them down to it in good time)
+        const go = moving && !F.idle ? tRem : 0;
+        F.lx = _ank.x - G.vx * go; F.ly = _ank.y; F.lz = _ank.z - G.vz * go;
         // a run's foot stays back early in the swing (the heel folds up
         // behind) and whips through late; a walk carries it evenly
         const dly = F.idle ? 0 : 0.14 * M.wRun;
         const e = ease(clamp01((F.u - dly) / (1 - dly)));
         F.ax = lerp(F.sx, _ank.x, e); F.az = lerp(F.sz, _ank.z, e);
         const pk = F.idle ? 0.5 : M.liftPeak;
-        const arc = Math.sin(PI * Math.pow(clamp01(F.u), Math.log(0.5) / Math.log(pk)));
+        // (a foot that lies flat is picked up, it is not off the floor at once: a millimetre is five degrees of a straight knee)
+        const arc = Math.sin(PI * Math.pow(clamp01(F.u), Math.log(0.5) / Math.log(pk))) * (F.spsi < 0.5 ? lerp(ease(F.u / 0.22), 1, Math.max(0, F.spsi) * 2) : 1);
         /* A STEP UP IS TAKEN EARLY, A STEP DOWN LATE. Height went with
            distance on one ease: half way across to a tread 18 cm up the
            ankle was only half way up, toes through the riser; half way to a
@@ -1122,6 +1240,13 @@
       const leg = i ? ch.parts.rl : ch.parts.ll;
       _hip[i].x = leg.position.x; _hip[i].y = leg.position.y; _hip[i].z = leg.position.z;
     }
+    let low0 = (G.tread || G.carried ? (G.ry = null, 0) : risen(G, grp.position.y, dt)) / g.s * W0;
+    if (ch._gDip > 0 || G.dip > 0) {                 // (a blow has his knees give: systems/reactions.js kneesGive)
+      const d = ch._gDip > 0 ? (g.T + g.S) * (1 - Math.cos(0.5 * Math.min(1.6, ch._gDip + 0.15))) : 0;
+      G.dip = damp(G.dip || 0, d, d > (G.dip || 0) ? 26 : 14, dt); if (!d && G.dip < 0.001) G.dip = 0;
+      ch._gDip = 0; low0 += G.dip * W0;
+    }
+    if (low0) { ch.body.position.y -= low0; ch.parts.ll.position.y -= low0; ch.parts.rl.position.y -= low0; _hip[0].y -= low0; _hip[1].y -= low0; }
     /* REACH: THE HEEL COMES UP BEFORE THE HIPS COME DOWN. A trailing foot
        the straight leg can no longer reach used to be reached by lowering
        the whole body to it. A person's trailing foot rolls up onto its toe
@@ -1135,9 +1260,17 @@
     let need = 0, rollI = -1, rollN = 0;
     for (let i = 0; i < 2; i++) {
       const F = G.feet[i];
-      const wgt = F.sw ? sstep(0.55, 0.85, F.u) : 1;
       F.over = false;
-      if (wgt <= 0) continue;
+      if (F.sw) {
+        /* A STEP IS SAT INTO, NOT FALLEN INTO. The hips waited until the foot was
+           nearly down and then came down for it in three frames, two centimetres
+           a frame, twice a second. Where the foot will land is known from the
+           moment it leaves, and so is how low the hips must be by then: they are
+           let down over the second half of the swing. */
+        const w1 = ease((F.u - 0.68) / 0.31), a1 = w1 > 0 ? needOf(ch, G, g, i, F, true) * w1 : 0, w2 = sstep(0.80, 1, F.u), a2 = w2 > 0 ? needOf(ch, G, g, i, F) * w2 : 0;
+        need = Math.max(need, a1, a2);
+        continue;
+      }
       let dn = needOf(ch, G, g, i, F);
       /* A FOOT THE HIPS CANNOT REACH IS NOT STOOD ON. The hips come down for
          a planted foot as far as 45% of the hip height. A foot that asks for
@@ -1148,7 +1281,7 @@
          foot is first stood back on the floor under it; if it still cannot
          be reached it is picked up and put down under him, the way a person
          does, instead of the hips sinking to it. */
-      if (!F.sw && dn > 0.22 * g.hipY) {
+      if (dn > 0.22 * g.hipY) {
         const q = G.tread ? null : groundY(F.x, F.z, grp.position.y + 0.6);
         if (q != null && q > F.y + 0.02 && q <= grp.position.y + 0.25) {
           F.y = q;
@@ -1163,18 +1296,25 @@
         }
       }
       // (the planted foot furthest behind the hip, flat or already rolling up)
-      if (canRoll && !F.sw && !F.idle && F.psi >= 0 && _nz < -0.10 * g.hipY && dn > rollN) {
+      if (canRoll && !F.idle && F.psi >= 0 && _nz < -0.10 * g.hipY && dn > rollN) {
         if (rollI >= 0) need = Math.max(need, rollN);
         rollI = i; rollN = dn;
         continue;
       }
-      if (dn > 0) need = Math.max(need, dn * wgt);
+      if (dn > 0) need = Math.max(need, dn);
     }
     if (rollI >= 0) {
       const F = G.feet[rollI], leg = rollI ? ch.parts.rl : ch.parts.ll;
       const allow = Math.max(0.05 * g.hipY, need);
       let dn = rollN;
-      if (dn > allow) {
+      if (moving && dir > 0 && alongK > 0.6) {
+        // (how far it rolls is the knee's to say, below, over the hips as they then stand)
+        const fl = (leg.userData.foot && leg.userData.foot.userData.flex) || [-0.35, 0.7], p0 = F.psi;
+        rollTo(g, F, Math.max(p0, 1.00));
+        dn = needOf(ch, G, g, rollI, F);
+        F.over = dn > allow + 0.012 * g.hipY;
+        rollTo(g, F, p0);
+      } else if (dn > allow) {
         const fl = (leg.userData.foot && leg.userData.foot.userData.flex) || [-0.35, 0.7];
         const pMax = Math.min(1.15, Math.max(fl[1], 0.30) + 0.45);
         const p0 = F.psi;
@@ -1198,7 +1338,8 @@
       if (dn > 0) need = Math.max(need, dn);
     }
     need = Math.min(need, g.hipY * 0.45);
-    if (need > G.drop) G.drop = need; else G.drop = damp(G.drop, need, 16, dt);
+    // (he is let down, never dropped: 0.8 m/s, as a man going down on a bent knee)
+    if (need > G.drop) G.drop = dt > 0 ? Math.min(need, G.drop + 0.8 * dt / g.s) : need; else G.drop = damp(G.drop, need, 16, dt);
     // the weight over the stance foot (sideways), metres -> model units
     let shift = 0;
     if (!G.carried) {
@@ -1214,7 +1355,7 @@
     }
     const dropW = G.drop * W0, shW = shift * W0;
     ch.body.position.y -= dropW; ch.body.position.x += shW;
-    G.shy = -dropW; G.shx = shW;
+    G.shy = -dropW - low0; G.shx = shW;
     for (let i = 0; i < 2; i++) { _hip[i].y -= dropW; _hip[i].x += shW; }
     ch.parts.ll.position.y -= dropW; ch.parts.rl.position.y -= dropW;
     ch.parts.ll.position.x += shW; ch.parts.rl.position.x += shW;
@@ -1242,19 +1383,50 @@
         // the ankle inside it still dorsiflexes ~14 degrees under a stance)
         const fl = (leg.userData.foot && leg.userData.foot.userData.flex) || [-0.35, 0.7];
         const dorsi = Math.min(fl[0], -0.24), plant = Math.max(fl[1], 0.30);
+        const roll = (to) => { psi = to; F.psi = to; ankleFrom(g, F.cx, F.y, F.cz, F.cyaw, to, _ank); F.ax = _ank.x; F.ay = _ank.y; F.az = _ank.z; toModel(ch, G, F.ax, F.ay, F.az, _p); ik(i); };
+        /* (The shin was taken as it stood, and that is a circle: the heel rises,
+           the ankle comes nearer, the knee bends, the shin leans further, the heel
+           must rise. Under ~26 degrees of knee it has no rest, and the leg jumped
+           between two answers. The line from hip to ankle does not care about the
+           knee; what the knee adds to it is taken only where the circle closes.) */
         for (let it = 0; it < 3; it++) {
-          const shin = _ik.th + _ik.k + (mdl.rotation.x || 0);
+          const ln = Math.atan2(g.S * Math.sin(_ik.k), g.T + g.S * Math.cos(_ik.k)), kk = _ik.k - ln;
+          const shin = _ik.th + ln + Math.max(0.12, kk - 0.12 * (1 - sstep(0.7, 1.3, _ik.k))) + (mdl.rotation.x || 0);
           const lo = shin + dorsi + 0.012, hi = shin + plant - 0.012;
           const want = lo > hi ? (lo + hi) / 2 : clamp(psi, lo, hi);
           if (Math.abs(want - psi) < 1e-4) break;
-          psi = want; F.psi = psi;
-          ankleFrom(g, F.cx, F.y, F.cz, F.cyaw, psi, _ank);
-          F.ax = _ank.x; F.ay = _ank.y; F.az = _ank.z;
-          toModel(ch, G, F.ax, F.ay, F.az, _p);
-          ik(i);
+          roll(want);
         }
+        if (moving && !F.idle && dir > 0 && alongK > 0.6 && F.pcl != null) {
+          const least = stanceKnee(M, clamp01(F.pcl / dutyOf(i))) * alongK;
+          if (_ik.k < least && _p.z < _hip[i].z) {
+            // (up on his toe as far as an ankle pushes off over a shin that leans that far: ~60 degrees at a walk)
+            const ln = Math.atan2(g.S * Math.sin(_ik.k), g.T + g.S * Math.cos(_ik.k));
+            let lo = psi, hi = Math.max(psi, clamp(_ik.th + ln + plant + 0.12, plant + 0.30, 1.10));
+            roll(hi);
+            if (_ik.k > least) { for (let it = 0; it < 7; it++) { const mid = (lo + hi) * 0.5; roll(mid); if (_ik.k < least) lo = mid; else hi = mid; } roll(hi); }
+            // (as far up on his toe as a foot goes and the leg still at a stretch: it leaves now, he does not hang on it)
+            else if (_ik.k < 0.75 * least && F.pcl > 0.82 * dutyOf(i)) F.over = true;
+          }
+        }
+      } else if (moving && !F.idle && dir > 0) {
+        // in the air: no straighter than a swinging leg is
+        // (from the bend he left the ground with)
+        const tx = _p.x - _hip[i].x, ty = _p.y - _hip[i].y, tz = _p.z - _hip[i].z, d = Math.sqrt(tx * tx + ty * ty + tz * tz);
+        const least = lerp(F.klo, swingKnee(M, F.u), ease(F.u / 0.40)) * alongK, k2 = more(_ik.k, least, 0.14);
+        if (k2 > _ik.k + 1e-4) { const f = reachAt(g, k2) / Math.max(d, 1e-6); _p.x = _hip[i].x + tx * f; _p.y = _hip[i].y + ty * f; _p.z = _hip[i].z + tz * f; ik(i); }
       }
       let th = clamp(_ik.th, -LEG_LIMITS.flex, LEG_LIMITS.ext);
+      const fresh = F.kn != null && dt > 0 && dt < 0.12 && F.knAt === ch._gvN - 1;
+      /* A THIGH AT THE END OF ITS RANGE STAYS AT THAT END. A foot somewhere no leg
+         goes to (up behind him, for the frames until it is picked up and put down)
+         asks for an angle the other side of straight up, and one frame's answer
+         was "all the way back", the next one's "all the way forward": a hundred
+         and sixty degrees apart. He keeps the end he is at. */
+      if (fresh && F.th != null && (_ik.th > LEG_LIMITS.ext || _ik.th < -LEG_LIMITS.flex)) {
+        const back = Math.abs(wrap(_ik.th - LEG_LIMITS.ext)) + (F.th > -0.79 ? 0 : 0.7), fore = Math.abs(wrap(_ik.th + LEG_LIMITS.flex)) + (F.th > -0.79 ? 0.7 : 0);
+        th = back < fore ? LEG_LIMITS.ext : -LEG_LIMITS.flex;
+      }
       const ab = clamp(_ik.ph * SIDE[i], -LEG_LIMITS.add, LEG_LIMITS.abd) * SIDE[i];
       let kn = clamp(_ik.k, 0, LEG_LIMITS.knee);
       /* A KNEE HAS A TOP SPEED. A leg at full stretch is a corner of the solve:
@@ -1263,14 +1435,16 @@
          fifty degrees bent in the next. It bends as fast as a sprinter's; until
          it has caught up the leg is a little long along the same line from hip
          to ankle, and the foot trails its path by a frame. */
-      if (F.kn != null && dt > 0 && dt < 0.12 && F.knAt === ch._gvN - 1) {
+      if (fresh) {
         const most = (F.sw ? 24 : 34) * dt, d = kn - F.kn;
         if (Math.abs(d) > most) {
           const k2 = F.kn + Math.sign(d) * most, line = (k) => Math.atan2(g.S * Math.sin(k), g.T + g.S * Math.cos(k));
           th = clamp(th + line(kn) - line(k2), -LEG_LIMITS.flex, LEG_LIMITS.ext); kn = k2;
         }
       }
-      F.kn = kn; F.knAt = ch._gvN;
+      // (and a hip its own: a sprinter's thigh goes ~14 rad/s, this is twice that)
+      if (fresh && F.th != null && Math.abs(th - F.th) > 28 * dt) th = F.th + Math.sign(th - F.th) * 28 * dt;
+      F.kn = kn; F.knAt = ch._gvN; F.th = th;
       // the hip's yaw is outermost (about the vertical at the joint): YXZ.
       // With no yaw the two orders are the same rotation, so a writer that
       // assumes XYZ is unaffected; the order goes back when the gait lets go.
@@ -1293,7 +1467,19 @@
       // the ball sideways along the floor. (At partial weight the ankle solve
       // blends it, see footPitch.)
       const foot = leg.userData.foot;
-      if (foot && W0 >= 0.98 && THREE()) footOrient(foot, yaw, leg, low, F.sw ? F.yaw : F.cyaw, F.psi);
+      let pitch = F.psi;
+      if (F.sw && foot) {
+        /* A SWINGING FOOT HANGS FROM ITS SHIN. It was held level with the ground
+           through the whole swing, with the shin laid back sixty degrees behind
+           the knee: an ankle folded up to eighty-five, and the leg came out
+           through the back of the shoe. It goes with the shin (an ankle pulls the
+           toes up ~28 degrees and no further, in a boot ~19), as far as the toes clear the floor. */
+        const shin = th + kn + (mdl.rotation.x || 0), free = (F.ay - lerp(F.y, F.ty, F.u)) / g.s - g.ha - 0.015;
+        const give = clamp(0.20 - ((foot.userData.flex || [-0.35, 0.7])[0]), 0.30, 0.49);      // (a boot's shaft gives less than a sandal)
+        const hang = Math.min(shin - give, Math.asin(clamp(free / g.tf, -1, 1)));
+        if (hang > pitch) pitch = more(hang, pitch, 0.12);
+      }
+      if (foot && W0 >= 0.98 && THREE()) footOrient(foot, yaw, leg, low, F.sw ? F.yaw : F.cyaw, pitch);
     }
     ch._gFootW = W0;
     ch._gFeetNow = false;
@@ -1370,7 +1556,7 @@
   const PLAIN = ["pose", "sitting", "seatRef", "surrender", "handsUp", "cuffed", "aimingPose", "aimLong", "aimHands", "adsK", "carryPose", "reachKind", "reachT", "typing",
     "pronePose", "lying", "airPose", "landPose", "slidePose", "skydiving", "riding", "mount", "driveSteer", "traversePose", "punchT", "kickT", "blockT", "blockHitT", "dodgeT",
     "staggerT", "freezeT", "koT", "koPose", "taserT", "swimming", "legGone", "legHurt", "kneelB", "crouch", "handCarry", "verbHold", "postureSink", "stanceZ", "armWear", "gait",
-    "gaitDir", "_verbWalk", "_mountGo", "_mStep", "_mOwn", "_traverseRecover", "_proneFast"];
+    "gaitDir", "_verbWalk", "_mountGo", "_mStep", "_mOwn", "_traverseRecover", "_proneFast", "limp", "stoop"];
   const BUSY = ["fall", "hitReact", "footStep", "gHit", "_hurt"];                                       // (records that say `on`)
   const _walkIds = new WeakMap(); let _walkId = 0;
   function walkOf(ch) {
@@ -1384,6 +1570,7 @@
       ok: false, on: false, run: 0, from: null, left: 0, sp: -1, T: null });
   }
   function unchanged(ch, W) {
+    if (ch.limp || ch.stoop) return false;                   // (a man bent by years outside, or lame: his walk is not lent and he borrows none)
     if (ch._ease) return false;                              // (being blended out of something: his own until that is over)
     for (let i = 0; i < PLAIN.length; i++) if (ch[PLAIN[i]] !== W.was[i]) return false;
     for (let i = 0; i < BUSY.length; i++) { const r = ch[BUSY[i]]; if (r && r.on) return false; }

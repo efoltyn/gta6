@@ -9,8 +9,8 @@
    The DRAWN feet are read off the rig's own matrices:
 
      SLIP   for every stance, the pivot of the foot's roll (the heel while the
-            toes are up, the sole under the ankle while flat, the ball while the
-            heel is up) is followed frame to frame; the horizontal distance it
+            toes are up, the sole under the ankle while flat, the front edge of the
+            sole while the heel is up) is followed frame to frame; the horizontal distance it
             travels while it is the contact is summed. A foot that rolls but
             does not slide scores 0. Limit: 1 cm per stance.
      LIMITS every frame, both legs inside CBZ.gait.LEG_LIMITS and both arms'
@@ -34,7 +34,9 @@ function footPoints(ch, i) {
   const leg = i ? ch.parts.rl : ch.parts.ll, foot = leg.userData.foot, g = CBZ.gait.geo(ch);
   foot.updateWorldMatrix(true, false);
   const pt = (z) => _v.set(0, -g.ha, z).applyMatrix4(foot.matrixWorld).clone();
-  return { heel: pt(-g.hb), flat: pt(0), ball: pt(g.bf) };
+  // (heel up, the shoe rolls over the FRONT EDGE of its sole, gait.js ankleFrom: the ball a fifth of a shoe
+  // behind it lifts and travels, and following that called every honest push-off two centimetres of slip)
+  return { heel: pt(-g.hb), flat: pt(0), ball: pt(g.tf) };
 }
 
 /* one run: a body moving at `speed` along local direction (dx, dz) */

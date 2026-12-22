@@ -6886,7 +6886,7 @@
   function fleeing(ped) {
     if (ped.state !== "flee") return false;
     const t = ped.target, far = !!(ped.path && ped.path.length) || (t && Math.hypot(t.x - ped.pos.x, t.z - ped.pos.z) > 1.2);
-    const scared = (ped.panic || 0) > 0.4;
+    const scared = (ped.panic || 0) > 0.25;               // (it takes 0.6 and more to set him off: he must not stop where he would start again)
     if (far) return scared || (ped._fleeTill || 0) > (CBZ.now || 0);
     // he got where he was running to. Still terrified: another leg of it.
     if (!scared || ped._panicSrcX === undefined) return false;
@@ -7213,6 +7213,9 @@
     if (!ped || !ped.pos || ped.dead || ped.ko > 0 || ped.controlled || ped.vendor || ped.inCar) return false;
     const sx = ctx.sx, sz = ctx.sz;
     const by = vActor(ctx.by);
+    // WHOEVER IS AT WORK STAYS AT HIS PLACE (keepers.js has his fear, staffThink
+    // stands him back up): sent off, he took one step and was put back, over and over
+    if (ped.staffPost && !ped._keepFree) how = how === "walkOff" || how === "hurry" || how === "backOff" || how === "watch" ? "glance" : how === "sprint" ? "cower" : how;
     switch (how) {
       case "ignore": return true;
       case "glance": {
@@ -7222,6 +7225,10 @@
         f.x = sx; f.z = sz; ped._faceAt = f;
         ped._faceT = Math.max(ped._faceT || 0, 0.55 + roleHash(ped, 0x61A7) * 0.6);
         return true;
+      }
+      case "watch": {
+        if (ped.state === "flee" || ped.state === "fight" || ped.surrender) return false;
+        return !!(CBZ.cityBrain && CBZ.cityBrain.watch && CBZ.cityBrain.watch(ped, sx, sz, by, ctx.victim)) || cityPerform(ped, "glance", ctx);
       }
       case "walkOff": vAway(ped, sx, sz, 6, 7); vHurry(ped, 1.3, 4); return true;
       case "hurry": vAway(ped, sx, sz, 12, 5); vHurry(ped, 1.7, 5); ped.fear = Math.min(10, (ped.fear || 0) + 1.5); return true;
