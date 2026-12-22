@@ -162,7 +162,8 @@
     if (v && T >= v.until) g.cityViewing = null;
     for (const h of ownedHomes()) if (h.lot && isHouse(h.lot)) grantKey(h.lot);
   }
-  function doorLocked(dr) { const lot = dr && dr._homeLot; return !!lot && !lot.demolished && !dr._kicked && !hasKey(lot); }
+  // (a shop whose man has been called up is locked the same way and opens the same way: city/warcalled.js)
+  function doorLocked(dr) { if (dr && dr._calledUp) return !!(dr._playerLock && dr._playerLock(dr)); const lot = dr && dr._homeLot; return !!lot && !lot.demolished && !dr._kicked && !hasKey(lot); }
   // a locked door that is not yours can still be opened the other way: it is
   // loud, it is a burglary, and the door stays broken
   function kickIn(dr) {
@@ -175,7 +176,8 @@
   function lockedDoorAt(px, pz, r) {
     const A = arena(); if (!A) return null;
     let best = null, bd = r * r;
-    for (const lot of houseLots(A)) {
+    const shut = CBZ.warCalled && CBZ.warCalled.fronts ? CBZ.warCalled.fronts() : null;
+    for (const lot of shut && shut.length ? houseLots(A).concat(shut) : houseLots(A)) {
       const b = lot.building; if (!b || !b.doors) continue;
       const dx0 = lot.cx - px, dz0 = lot.cz - pz;
       if (dx0 * dx0 + dz0 * dz0 > 40 * 40) continue;

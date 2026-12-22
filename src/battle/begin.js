@@ -309,7 +309,9 @@ function sunRig(dir) {
       sc.near = 20; sc.far = D * 2;
       sc.updateProjectionMatrix();
       const texel = span * 2 / (sun.shadow.mapSize.width || 2048);
-      sun.shadow.bias = -0.0004;
+      // IN METRES. The bias is a share of the light's depth (1380 m here): at 0.0004 every shadow began
+      // 55 cm away from the boots that cast it, and men and trucks seemed to float over the sand.
+      sun.shadow.bias = -(0.015 + texel * 0.4) / (sc.far - sc.near);
       sun.shadow.normalBias = texel * 1.6;
     }
   }, { order: 50 });
