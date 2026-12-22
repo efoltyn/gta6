@@ -98,7 +98,7 @@
   function come(q) {
     const r = R, sit = unseen({ x: q.seat.x, y: r.y, z: q.seat.z }), from = sit ? q.seat : [r.far, r.hall].filter(function (p) { return unseen({ x: p.x, y: r.y, z: p.z }); })[0]; if (!from || !CBZ.cityPostNpc) return;
     const p = safe(function () { return CBZ.cityPostNpc(from.x, from.z, { src: "supper", job: "guest", archetype: "resident", kind: "civilian", gender: q.who.g, name: q.who.n, floorY: r.y, aggr: 0.2 + q.who.old * 0.3, wealth: 0.3, rng: CBZ.seedStream ? CBZ.seedStream(q.who.s) : undefined, age: q.who.old > 0.6 ? 55 + Math.round(q.who.old * 20) : undefined }); }, null); if (!p) return;
-    p.controlled = true; p.path = null; p._supper = q; q.p = p; if (sit) seated(q); else { q.st = "walk"; q.way = [r.hall, r.inside, { x: (q.seat.x * 2 + r.inside.x) / 3, z: (q.seat.z * 2 + r.inside.z) / 3 }]; q.t = 0; }
+    p._allowForcedReveal = true; p.controlled = true; p.path = null; p._supper = q; q.p = p; if (sit) seated(q); else { q.st = "walk"; q.way = [r.hall, r.inside, { x: (q.seat.x * 2 + r.inside.x) / 3, z: (q.seat.z * 2 + r.inside.z) / 3 }]; q.t = 0; }
   }
   function seated(q) { q.st = safe(function () { return CBZ.propSit && CBZ.propSit(q.p, q.seat, { instant: q.st !== "walk" }); }, false) ? "sit" : "stand"; q.p.controlled = true; if (!q.plate) q.plate = plate(q.seat); if (q.p.char) { q.p.char._sup = hash(q.seat.x, q.seat.z, 0x8a4) * 5; } }
   const eats = function (q, yes) { const ch = q.p && q.p.char; if (ch) ch.sitPose = yes && q.st === "sit" && !S.eaten.has(q) ? "supper" : null; };
