@@ -312,7 +312,7 @@
       if (g.state === "seek") { const a = g.t * 0.22 + t.i * 2.1; drive(t, { x: g.sx + Math.sin(a) * 46, z: g.sz + Math.cos(a) * 46 }, 13, 10); return; }
       // on foot or stopped: they do not run over you, they stop at forty metres and get out; the gun stays manned
       if (!car && d < 46 && saw) { if (!t.parked) { park(t); t.crew.slice().forEach(function (p, k) { if (!p.dead && p._npcAttached && (p._role === "shotgun" || p._role === "rearR")) { dismount(t, p); const s = k & 1 ? 1 : -1, h = c.heading; stand(g, p, c.pos.x + Math.cos(h) * 2.6 * s - Math.sin(h) * 2, c.pos.z - Math.sin(h) * 2.6 * s - Math.cos(h) * 2, Math.atan2(f.pos.x - c.pos.x, f.pos.z - c.pos.z)); } }); } return; }
-      if (out.length && d > 70) { let left = 0; out.forEach(function (p) { if (dist(p.pos, c.pos) < 3.2) aboard(t, p, t.crew.some(function (q) { return q !== p && !q.dead && q._role === "shotgun" && q._npcAttached; }) ? "rearR" : "shotgun"); else { left++; stand(g, p, c.pos.x + Math.cos(c.heading) * -1.9, c.pos.z + Math.sin(c.heading) * 1.9, c.heading, { radius: 1.2, threat: null }); } }); if (left && t.i % 2 === 0 && g.t < 90) return; }
+      if (out.length && d > 70 && !boarded(g, t) && t.i % 2 === 0 && t.bT < 9) return;         // (the lead truck waits nine seconds for its men, the other does not)
       if (t.i % 2 === 0 || !car) { if (!c._routeDrive || c._routeDrive.mode !== "pursuit" || c._routeDrive.target !== f) drive(t, f.pos, 27, 18, { mode: "pursuit", target: f, passThrough: false }); }
       else if ((t.cutT = (t.cutT || 0) - dt) <= 0) { t.cutT = 0.9; const k = Math.min(5, d / 24); drive(t, { x: f.pos.x + (car.vx || 0) * k, z: f.pos.z + (car.vz || 0) * k }, 28, 19); }       // to where you will be
     });
@@ -398,6 +398,19 @@
     drive(t, q, 9, 9); return true;
   }
 
+  /* EVERYBODY IN. Those on foot walk to their own door and get in; true once they
+     all are. A man held up for half a minute is fetched when nobody looks. */
+  function boarded(g, t) {
+    const c = t.car, out = t.crew.filter(function (p) { return !p.dead && !p._npcAttached; }); if (!out.length) { t.bT = 0; return true; }
+    t.bT = (t.bT || 0) + 0.2;
+    out.forEach(function (p) {
+      const s = p._role === "driver" ? 1 : -1, x = c.pos.x + Math.cos(c.heading) * 1.9 * s, z = c.pos.z - Math.sin(c.heading) * 1.9 * s;
+      if (dist(p.pos, c.pos) < 3.4 || t.bT > 30 && unseen(p.pos.x, p.pos.z)) { aboard(t, p, p._role === "gun" || p._role === "driver" ? p._role : t.crew.some(function (q) { return q !== p && q._role === "shotgun" && q._npcAttached; }) ? "rearR" : "shotgun"); return; }
+      if (!p._post || Math.hypot(p._post.x - x, p._post.z - z) > 1.5) stand(g, p, x, z, c.heading, { radius: 0.9 });
+    });
+    return false;
+  }
+
   // ---- A GROUP, five times a second -------------------------------------------------------------------
   function walkAlong(L, t, n) { const c = t.car.pos; let s = t.s, d = Math.hypot(along(L, s, 0).x - c.x, along(L, s, 0).z - c.z); for (let k = 0; k < 14; k++) { const q = along(L, s + 4, 0), e = Math.hypot(q.x - c.x, q.z - c.z); if (e > d) break; d = e; s += 4; } t.s = Math.min(n, s); return t.s; }
   function step(g, dt) {
@@ -407,7 +420,11 @@
     const c = g.c; if (c.dead && !g.foe) g.state = "patrol";                       // (no home left: they live on the road)
     if (!g.foe && g.state !== "cut" && g.state !== "back" && g.state !== "raid") {
       let w = plan(g); if (w === "home" && c.dead) w = "patrol";
-      if (w !== g.state) { if (!g.real || g.state !== "home" || dist(P, g) > 200) { const from = g.state; if (g.real && from === "home") fold(g); g.state = w; g.set = false; g.men = null; if (w === "patrol") { g.s = 0; routeOf(g); g.trucks.forEach(function (t) { t.s = 0; }); } if (from === "patrol" && g.real && w !== "patrol") { g.state = "back"; g.next = w; } } }
+      if (w !== g.state) {
+        // out there and near you: everybody back into the trucks first, then on to the next thing
+        if (g.real && g.state !== "home") { g.state = "back"; g.next = w; g.set = false; g.toll = null; }
+        else if (!g.real || dist(P, g) > 200) { if (g.real) fold(g); g.state = w; g.set = false; g.men = null; if (w === "patrol") { g.s = 0; routeOf(g); g.trucks.forEach(function (t) { t.s = 0; }); } }
+      }
       raid(g, P);
     }
     // where it is
@@ -436,11 +453,15 @@
       });
       watch(g, P); return;
     }
+    if (g.props && g.state !== "block" && g.state !== "cut" && unseen(g.props.children[0].position.x, g.props.children[0].position.z)) { if (g.props.parent) g.props.parent.remove(g.props); g.props = null; }
+    if (g.state === "back" && g.next === "patrol") {
+      if (g.trucks.filter(function (t) { return !t.car || t.gone || boarded(g, t); }).length < g.trucks.length) return;
+      const L = routeOf(g); g.trucks.forEach(function (t) { if (!t.car) return; let b = 0, bd = 1e9; for (let s = 0; s < g.len; s += 10) { const q = along(L, s, 0), d = Math.hypot(q.x - t.car.pos.x, q.z - t.car.pos.z); if (d < bd) { bd = d; b = s; } } t.s = b; }); g.s = g.trucks.find(function (t) { return t.car; }).s; g.state = "patrol"; g.next = null; g.men = null; return;
+    }
     if (g.state === "back") {
       const to = g.next === "block" && g.block ? g.block : c, home = to === c, D = Math.hypot(to.x - g.x, to.z - g.z);
       g.trucks.forEach(function (t) {
-        if (!t.car || t.gone) return; const out = t.crew.filter(function (p) { return !p.dead && !p._npcAttached; });
-        if (out.length) { out.forEach(function (p) { if (dist(p.pos, t.car.pos) < 3.4) aboard(t, p, p._role === "gun" ? "gun" : p._role === "driver" ? "driver" : t.crew.some(function (q) { return q !== p && q._role === "shotgun" && q._npcAttached; }) ? "rearR" : "shotgun"); else stand(g, p, t.car.pos.x + Math.cos(t.car.heading) * 1.9, t.car.pos.z - Math.sin(t.car.heading) * 1.9, 0, { radius: 1.4 }); }); return; }
+        if (!t.car || t.gone) return; if (!boarded(g, t)) return;
         if (home) { const L = MC.track(c.site), n = lengthOf(L), e = L[L.length - 1], onT = Math.hypot(e.x - t.car.pos.x, e.z - t.car.pos.z) < 40 || t.home; if (!onT && D > 60) { drive(t, e, 14, 11); return; } if (!t.home) { t.home = true; t.hs = n; } let s = t.hs; const q0 = t.car.pos; for (let k = 0; k < 14; k++) { const a = along(L, s, 0), b = along(L, Math.max(0, s - 4), 0); if (Math.hypot(b.x - q0.x, b.z - q0.z) <= Math.hypot(a.x - q0.x, a.z - q0.z)) s = Math.max(0, s - 4); else break; } t.hs = s; if (s > 6) drive(t, along(L, Math.max(0, s - 22), 0), 10, 9); else { const b = slot({ state: "home", c: c }, t.i); drive(t, b, 5, 5, { passThrough: false }); if (Math.hypot(b.x - q0.x, b.z - q0.z) < 3.5) { park(t, b); t.in = true; } } }
         else drive(t, slot({ state: "block", block: g.block, c: c }, t.i), 14, 10, { passThrough: false });
       });
