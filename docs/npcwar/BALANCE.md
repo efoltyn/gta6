@@ -45,6 +45,10 @@ punch (`MOB.FORCE`); nothing else about a fist or an animal changed.
 | tiger v 100 unarmed | 5-60% | 0% OUT | 0% OUT (8) |
 
 The known FAR row (50 men v a gorilla) is OUT, not FAR: its interval now reaches the band.
+`npcwar-balance-check` on the final code gave it 33% [10-70] over 6 (main 17% [3-56]): 0 FAR rows.
+
+The even fight, 30 v 30 pro riflemen, read 17% over that check's 6 battles; over 48 it is 46%
+[33-60], both sides losing about the same (7.8 and 7.4 dead). No side is favoured.
 
 In front of an animal over 900 kg half the men freeze where they stand; the rest see it late. Animals
 under that (every row above) are unchanged by it.
