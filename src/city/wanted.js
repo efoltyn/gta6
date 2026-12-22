@@ -61,10 +61,16 @@
   // stars end in a fine and a release outside the precinct (bust → pettyRelease
   // below); 3+ is County booking and then the prison van. That rule is only
   // fair if you are told the moment it starts to apply to you.
+  /* EACH STAR IS ONE SENTENCE, said when you reach it (again only after a while):
+     what comes for you now, and what it costs to be caught. */
+  const STAR_SAYS = ["", "One star. Caught now, you pay a fine and walk.", "Two stars. They have a description now: your car, your clothes.", "Three stars. The helicopter is up, and caught now it's County, not a fine.",
+    "Four stars. SWAT is on its way and the roads ahead of you close.", "Five stars. The army has left its base."];
+  const STAR_AT = [-1e9, -1e9, -1e9, -1e9, -1e9, -1e9];
   function tierWarn(prev) {
-    if ((prev | 0) < 3 && (g.wanted | 0) >= 3 && CBZ.city && CBZ.city.note) {
-      CBZ.city.note("Three stars. Get caught now and it's County, not a fine.", 3.2, { urgent: true });
-    }
+    const n = Math.min(5, g.wanted | 0);
+    if ((prev | 0) >= n || n < 1 || !CBZ.city || !CBZ.city.note) return;
+    const t = CBZ.now || 0; if (t - STAR_AT[n] < 90000) return; STAR_AT[n] = t;
+    CBZ.city.note(STAR_SAYS[n], n >= 3 ? 3.4 : 2.6, { urgent: n >= 3 });
   }
 
   // ---- ESCAPED CONVICT FLOOR: while g.escapedConvict is set (you broke OUT of
@@ -2711,7 +2717,12 @@
     const st = g.wanted | 0;
     return { stars: st, unseen: unseenT, hold: EVADE_HOLD[Math.min(5, st)], state: evadeState };
   };
+  // EYES THAT ARE NOT A POLICEMAN'S (city/armyhunt.js: soldiers, the gunship):
+  // fn() -> somebody of theirs has you in sight now
+  const EYES = [];
+  CBZ.cityWantedEyes = function (fn) { if (typeof fn === "function" && EYES.indexOf(fn) < 0) EYES.push(fn); return fn; };
   function playerSeen() {
+    for (let i = 0; i < EYES.length; i++) { try { if (EYES[i]()) return true; } catch (e) {} }
     const pa = CBZ.city && CBZ.city.playerActor;
     const cops = CBZ.cityCops;
     for (let i = 0; i < cops.length; i++) {
@@ -2719,7 +2730,8 @@
       // a cop who SEES an NPC offender is not a sighting of you
       if (!c.dead && c.sees && (c.curTarget === pa || c._post)) return true;
     }
-    return !!(CBZ.cityChopperPaints && CBZ.cityChopperPaints());
+    // (its light on somebody they do not know is a light on somebody)
+    return !!(CBZ.cityChopperPaints && CBZ.cityChopperPaints()) && !(CBZ.wayOut && CBZ.wayOut.k("air") < 0.5);
   }
   CBZ.onUpdate(33, function (dt) {
     if (!econ()) return;
@@ -2737,7 +2749,8 @@
     } else {
       const lk = g.cityLastKnown, P = CBZ.player;
       const clear = !lk || !P || Math.hypot(P.pos.x - lk.x, P.pos.z - lk.z) > SEARCH_R[Math.min(5, stars)];
-      unseenT += dt * (clear ? 2 : 1);
+      // (somebody who does not look like the description is given up sooner: city/wayout.js)
+      unseenT += dt * (clear ? 2 : 1) * (CBZ.wayOut && CBZ.wayOut.changed() ? 1.7 : 1);
       if (evadeState === 0) evadeState = 1;
       if (unseenT >= EVADE_HOLD[Math.min(5, stars)] && (g.heat || 0) > 0) {
         if (evadeState !== 2) { evadeState = 2; if (CBZ.city && CBZ.city.note) CBZ.city.note("You've lost them. Stay out of sight.", 2.2); }
@@ -2763,6 +2776,8 @@
     // the campaign declutter (flag off → class off → legacy hidden-HUD).
     if (_v2Body !== v2()) { _v2Body = v2(); try { document.body.classList.toggle("wanted-stars-v2", _v2Body); } catch (e) {} }
     g.cityCopTarget = COP_TARGET[Math.min(5, g.wanted | 0)];
+    // THE ARMY IS THERE (city/armyhunt.js): the police step back and keep the corners
+    if ((g.wanted | 0) >= 5 && CBZ.armyHunt && CBZ.armyHunt.near() > 0) g.cityCopTarget = Math.min(g.cityCopTarget, COP_TARGET[3]);
     // BOUNTIES_V2 contract brain rides this same tick (no new update order)
     try { bountyTick(dt); } catch (e) {}
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();

@@ -88,8 +88,10 @@ function cwSideAlive(t) {
 }
 function cwHostile(sd) {
   if (!sd) return false;
-  if (simT < sd.provokedUntil) return true;
   if (sd.hostile === "always") return true;
+  // (your hands are up: nobody of the state's shoots any more, whatever you did before. city/wayout.js)
+  if (CBZ.cityHandsUp && CBZ.cityHandsUp()) return false;
+  if (simT < sd.provokedUntil) return true;
   if (sd.hostile === "wanted") return !!(CBZ.cityStars && CBZ.cityStars() >= sd.stars);
   return false;
 }
@@ -275,11 +277,17 @@ const CW_YOU = {
   hurt: function (dmg, imp) {
     if (!CBZ.cityHurtPlayer || CW_YOU.dead) return;
     const by = imp && imp.by;
+    // ONE PERSON IS NOT A PLATOON (city/armyhunt.js hit): on foot, what lands on
+    // you is measured on the city's own scale; in a hull the hull answers
+    const measured = !CW_YOU.vehicle && !!(CBZ.armyEyes && CBZ.armyEyes.hit);
+    if (measured) { dmg = CBZ.armyEyes.hit(dmg, imp, by); if (!(dmg > 0)) return; }
     const isBlast = !!(imp && (imp.cause === "bomb" || imp.kind === "blast"));
     const hitInfo = { kind: isBlast ? "blast" : "bullet", pen: imp && imp.pen };
     try {
       CBZ.cityHurtPlayer(dmg, by && by.pos ? by.pos.x : CW_YOU.pos.x, by && by.pos ? by.pos.z : CW_YOU.pos.z,
-        isBlast ? "caught in an explosion" : "shot by a soldier", !!(imp && imp.headshot), by && by.pos ? by : "a soldier", false, hitInfo);
+        // (on foot the round in the head is in the number already, armyhunt.js hit: said
+        // again it took another 72 of 200 past every limit, five times in three seconds)
+        isBlast ? "caught in an explosion" : "shot by a soldier", !!(imp && imp.headshot) && !measured, by && by.pos ? by : "a soldier", false, hitInfo);
     } catch (e) {}
   },
 };
