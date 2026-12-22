@@ -29,6 +29,8 @@
                    "mesa:end" Company Street and the mesa, "mesa:row" the camp, "mesa:night" the flare
                    "marigold:scene" the apron, "marigold:end" the airliners, "marigold:row" down the
                    runway, "marigold:street" Flightline Road, "marigold:road", "marigold:night"
+                   "pine:street" Lodge Road, "pine:end" and "pine:scene" the lift and the run, "pine:top" from
+                   the top station, "pine:row" the chalets, "pine:road", "pine:night"
                    "copper:..."    the same ones                                  */
 (async () => {
   const C = window.CBZ, F = C.frontier, P = C.player, [who, from] = String(window.__ft || "iron:street").split(":"), PLACE = { house: ["The Executive Mansion", 770, -910, { sign: [690, -697, 800, -704], road: [770, -704, 770, -900], gate: [770, -768, 770, -860], front: [770, -838, 770, -930], air: [640, -640, 770, -920, 130] }],
