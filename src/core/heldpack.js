@@ -191,10 +191,11 @@
      A page cannot ask a phone how much it holds (Safari does not say). But nearly all
      of it hangs in the scene or in a parked district, and this walk passes it every few
      seconds: the arrays in JS, the packed ones, what is on the card, and how many things
-     there are. CBZ.memory.mb is their sum over a start that does not move (the scripts,
-     the engine, the sky). Near the limit (core/citystream.js asks) the farthest
+     there are. CBZ.memory.mb is their sum over a start (base) that this walk cannot see:
+     the scripts, the engine, every record that hangs in no scene (weighed 22 Dec: 340 at
+     the start of play, more after an hour). What is on the card is exact, buffer by buffer. Near the limit (core/citystream.js asks) the farthest
      districts are let go first. */
-  const M = CBZ.memory = { mb: 0, arrays: 0, card: 0, things: 0, parked: 0, limit: 0, tight: 0, at: 0, base: 270, packed: 0, packedTo: 0 };          // (packed: what the packed ones would take open, and what they take)
+  const M = CBZ.memory = { mb: 0, arrays: 0, card: 0, things: 0, parked: 0, limit: 0, tight: 0, at: 0, base: 360, packed: 0, packedTo: 0 };          // (packed: what the packed ones would take open, and what they take)
   const THING = 1150;                  // bytes a scene object takes with its record (three's own object, weighed), before its arrays
   let turn = 0, sum = null;
   const FRAME_B = function () { const c = CBZ.renderer && CBZ.renderer.domElement; return c ? c.width * c.height * 36 : 0; };      // (the picture itself: colour and depth, four times over, and once to show)
@@ -250,7 +251,7 @@
       const rest = unseen0 === 2 || M.tight ? 60 : REST;          // (a parked district is nobody's to read)
       const g = o.geometry;
       if (g) { g._cbzMet = turn; if (!dark) g._cbzMetV = turn; if (o.isInstancedMesh) { o._cbzMet = turn; if (!dark) o._cbzMetV = turn; } }
-      if (g && g.attributes && !o.isSkinnedMesh) {
+      if (g && g.attributes) {
         for (const k in g.attributes) { const a = g.attributes[k]; if (a && !a.isInterleavedBufferAttribute) count(a); }
         if (g.index) count(g.index);
         if (!(o.userData && o.userData.dynamic)) lookGeo(g, dark || farOff(o, g), rest);

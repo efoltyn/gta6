@@ -704,11 +704,13 @@
   function skinTexture() {
     const THREE = window.THREE;
     if (typeof document === "undefined" || !document.createElement) return null;
-    const W = 2048, H = 1024, cv = document.createElement("canvas");
-    cv.width = W; cv.height = H;
+    // (painted in 2048ths; a phone has it at half that: 10.7 MB of its card were this one skin)
+    const W = 2048, H = 1024, cv = document.createElement("canvas"), F = window.CBZ && window.CBZ.deviceClass === "phone" ? 0.5 : 1;
+    cv.width = W * F; cv.height = H * F;
     cv._cbzKeepSize = true;
     const c = cv.getContext && cv.getContext("2d");
     if (!c) return null;
+    if (F !== 1) c.scale(F, F);
     function hex(h) { return "#" + h.toString(16).padStart(6, "0"); }
     function P(x, d, belly) { const uv = uvOf(x, APEX - d, belly); return [uv[0] * W, (1 - uv[1]) * H]; }
     function path(pts, belly) { c.beginPath(); for (let i = 0; i < pts.length; i++) { const p = P(pts[i][0], pts[i][1], belly); if (i) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]); } }

@@ -1657,9 +1657,9 @@
   /* A PHONE NEAR ITS LIMIT LETS GO, FARTHEST FIRST. Safari closes the page between
      1,000 and 1,500 MB, without a word; core/heldpack.js adds up what the world holds
      every few seconds (CBZ.memory.mb) and asks here.
-       tight 1 (from 660 MB)   nothing is kept past the keep circle for the way back,
+       tight 1 (from 690 MB)   nothing is kept past the keep circle for the way back,
                                and what nobody reads is packed at once;
-       tight 2 (from 760 MB)   the haze closes in by up to a quarter (core/sight.js),
+       tight 2 (from 770 MB)   the haze closes in by up to a quarter (core/sight.js),
                                a little a second: what stands farthest goes first.
      Each lets go again a good way under where it began, so that it does not swing. */
   const LIMIT = 700;
@@ -1668,7 +1668,7 @@
   CBZ.memoryWatch = function (M) {
     if (!CBZ.isMobileDevice || CFG.MEMORY_WATCH === false) { M.tight = 0; CBZ.memoryView = 1; return; }
     M.limit = LIMIT;
-    const was = M.tight, up = M.mb > LIMIT + 60 ? 2 : M.mb > LIMIT - 40 ? 1 : 0, down = M.mb < LIMIT - 80 ? 0 : M.mb < LIMIT + 10 ? 1 : 2;
+    const was = M.tight, up = M.mb > LIMIT + 70 ? 2 : M.mb > LIMIT - 10 ? 1 : 0, down = M.mb < LIMIT - 50 ? 0 : M.mb < LIMIT + 20 ? 1 : 2;
     M.tight = up > was ? up : Math.min(was, down);
     if (M.tight !== was) { const L = CBZ.streamStats.tight || (CBZ.streamStats.tight = []); L.push([Math.round(M.mb), was, M.tight]); if (L.length > 24) L.shift(); }
   };
