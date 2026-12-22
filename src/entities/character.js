@@ -6399,15 +6399,18 @@
        three: they kept the full body for seconds, or for good. */
     /* HIS LIGHT BODY, MADE WHILE HE IS. Its geometry is baked the first time it is
        worn, and a crowd puts theirs on together, in the first second anybody
-       sees them. Worn once and taken off again, it is there. */
-    rig.bakeLight = function () {
+       sees them. Worn once and taken off again, it is there. `keep`: he goes on
+       in it (one of a crowd: the near few put on the full one when they are
+       first seen, not the other ninety the light one). */
+    let lodTick = (Math.random() * 24) | 0, lodNow = 1, handNow = 1;
+    rig.bakeLight = function (keep) {
       setBodyHandLod(rig, 2); setLimbLod(rig, 2); setHairLod(rig, 2); setTorsoLod(rig, 2); faceMid(rig, true);
+      if (keep) { lodNow = handNow = 2; return; }
       setBodyHandLod(rig, 1); setLimbLod(rig, 1); setHairLod(rig, 1); setTorsoLod(rig, 1); faceMid(rig, false);
     };
     // (a phone's crowd on one set of parts, two sets are twice the draws: there a
     // light body's own error, a centimetre, is still under one point of the screen)
     const LIGHT = CBZ.deviceClass === "phone" ? 22 : 13;
-    let lodTick = (Math.random() * 24) | 0, lodNow = 1, handNow = 1;
     rig._autoLod = function (asked) {
       if (!asked && (CBZ.rigTiers || ++lodTick < 24)) return;      // (facial.js asks, where it measures: rigTiers)
       lodTick = 0;

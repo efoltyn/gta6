@@ -119,7 +119,7 @@
     let slot = shelf && shelf.pop();
     if (!slot) {
       const ch = makeCharacter(b._spec);
-      if (ch.bakeLight) ch.bakeLight();
+      if (ch.bakeLight) ch.bakeLight(true);
       const meshes = [];
       ch.group.traverse(function (o) { if (o.isMesh) { o.castShadow = false; meshes.push(o); } });
       slot = { ch: ch, meshes: meshes, casters: meshes.filter((o) => casts(ch, o)), shadowOn: false };

@@ -1833,7 +1833,10 @@
          joint was written this frame, only his place. A move is a shift of the
          slots he has; a turn is not, so a turning body is walked. */
       const tierN = a.char ? a.char._tierN | 0 : 0;
-      if (a._poseHeld && !r.parked && !isFresh && r._lwX != null && g.rotation.y === r._lwR && r._tierN === tierN) {
+      // (his lean as well as his way: a man thrown over a street tumbles about
+      // his other two axes, and slid along he was drawn a frame behind himself)
+      const lean = g.rotation.x + 7.31 * g.rotation.z;
+      if (a._poseHeld && !r.parked && !isFresh && r._lwX != null && g.rotation.y === r._lwR && lean === r._lwL && r._tierN === tierN) {
         const mx = g.position.x - r._lwX, my = g.position.y - r._lwY, mz = g.position.z - r._lwZ;
         if (mx * mx + my * my + mz * mz > 1e-10) {
           shiftRig(r, mx, my, mz);
@@ -1843,7 +1846,7 @@
         if (_own) g._cbzMatrixOwnedFrame = _own;
         continue;
       }
-      if (_stagger && !r.parked && !isFresh && !a._npcAttached && !a._ragActive && !a.player && a.netId == null && r._tierN === tierN) {
+      if (_stagger && !a.dead && lean === r._lwL && !r.parked && !isFresh && !a._npcAttached && !a._ragActive && !a.player && a.netId == null && r._tierN === tierN) {
         const dx = g.position.x - _px, dz = g.position.z - _pz;
         const syncD2 = (CBZ.deviceClass === "phone" && _driving) ? (28 * 28) : FAR_SYNC_D2;
         if (dx * dx + dz * dz > syncD2 && ((stamp + g.id) & 1) !== 0) {
@@ -1877,7 +1880,7 @@
         if (calm) { r.q = r.q || []; r.qr = r.qr || []; r.q.length = 0; } else r.q = null;
         walk(r, g);
       }
-      r._lwX = g.position.x; r._lwY = g.position.y; r._lwZ = g.position.z; r._lwR = g.rotation.y; r._tierN = tierN;
+      r._lwX = g.position.x; r._lwY = g.position.y; r._lwZ = g.position.z; r._lwR = g.rotation.y; r._lwL = lean; r._tierN = tierN;
       if (isFresh) { _newBinds++; _newBindMs += performance.now() - bt0; }
       /* MATRIX AUTHORITY: walk() just composed a fresh, correct world matrix
          for every visible node of this rig — the render pass recomputing the

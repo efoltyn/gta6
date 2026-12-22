@@ -488,7 +488,7 @@
       if (!g.visible) continue;
       // (what the last picture made of him; a face nobody has drawn yet is real)
       const px = rig._pxAt != null ? rig._px : 99;
-      if (((i + frame) & 7) === 0 && rig._autoLod && !rig._lodExt && rig._pxAt != null) rig._autoLod(true);
+      if ((rig._tierAt == null || ((i + frame) & 7) === 0) && rig._autoLod && !rig._lodExt && rig._pxAt != null) rig._autoLod(true);
       if (R.near) {
         if (px > 0 && px < FAR_PX) { releaseNeck(rig); H.faceLod(rig, false); continue; }
         if (!R.mid && px > 0 && px * eyeK < MID_ON && H.faceMid && !rig.faceCamera) H.faceMid(rig, true);
