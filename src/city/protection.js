@@ -670,7 +670,7 @@
         const rx = b.pos.x - q.pos.x, rz = b.pos.z - q.pos.z;
         if (rx > reach || rx < -reach || rz > reach || rz < -reach) continue;
         const al = rx * dx + rz * dz;
-        if (al < 0.05 || al > reach) continue;
+        if (al < 0.05 || al > reach || (al > d + 1 && !(o && o.leg))) continue;                 // (beyond where he is going: he stops first)
         const lat = rx * dz - rz * dx;                              // + = he is on my right
         if (lat > 0.85 || lat < -0.85 || Math.abs((b.pos.y || 0) - (q.pos.y || 0)) > 1.3) continue;
         const h = b.group ? b.group.rotation.y : 0, his = (b.speed || 0) * (Math.sin(h) * dx + Math.cos(h) * dz);
