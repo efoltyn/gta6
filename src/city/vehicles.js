@@ -7694,7 +7694,10 @@
     _dynIn.aidsOff = !!(Cr && Cr.aids > 0);
     if (Cr && Cr.aids > 0) Cr.aids -= dt;
     if (Cr && !Cr.tip && (Cr.a || Cr.p || (Cr.on && Math.abs(S.vx) < 4.5) || CP.digs(S.vy, D.ground.dig))) thrown(car, Cr, S, handbrake ? 12 : throttle * S.vx < 0 ? 15 : 0, steer, dt);
-    else { CD.step(S, _dynIn, DP, dt); if (S.lt > 0.9 || S.lt < -0.9 || (Cr && Cr.tip)) onTwo(car, S, dt); }
+    else {
+      // a thumb on LEFT and RIGHT is not a wheel (cardyn.js thumb); tilting the phone is one, and so are keys
+      if (CBZ.touchMode && !Number.isFinite(touchSteer) && !_dynIn.aidsOff && !_dynIn.air && k !== NO_KEYS) _dynIn.steer = CD.thumb(S, Math.sign(steer), CBZ.ground ? CBZ.ground.line(car) : null, DP, dt, handbrake);
+      CD.step(S, _dynIn, DP, dt); if (S.lt > 0.9 || S.lt < -0.9 || (Cr && Cr.tip)) onTwo(car, S, dt); }
     // what rubs, rubs: a tyre in its arch, a bare hub, a bumper on the road
     if (Hu.drag && !_dynIn.air) { const f = Hu.drag * dt; S.vx -= Math.abs(S.vx) < f ? S.vx : Math.sign(S.vx) * f; if (spd0 > 3 && (car._parts && (car._parts.gone || car._parts.bump.front === 1 || car._parts.bump.rear === 1))) car._scrapeAmt = Math.max(car._scrapeAmt || 0, Math.min(0.6, 0.2 + spd0 * 0.015)); }
     if (Hu.power <= 0 && !car._deadNoted) { car._deadNoted = true; if (CBZ.carAudio) CBZ.carAudio.stop(); CBZ.city && CBZ.city.note && CBZ.city.note("The engine is dead.", 1.8); }

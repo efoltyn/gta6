@@ -216,7 +216,7 @@
   function newState() {
     return {
       vx: 0, vy: 0, r: 0, steer: 0, delta: 0, gear: 0, rpm: IDLE_REV, shiftT: 0, shifted: false,
-      axF: 0, lt: 0, ltv: 0, brk: 0, lockF: 0, ax: 0, ay: 0, alphaF: 0, alphaR: 0, sF: 0, sR: 0, wsF: 0, wsR: 0,
+      axF: 0, lt: 0, ltv: 0, brk: 0, lockF: 0, thK: 0, thT: 0, thY: null, ax: 0, ay: 0, alphaF: 0, alphaR: 0, sF: 0, sR: 0, wsF: 0, wsR: 0,
       hbSlide: 0, hbHold: 0, esc: 0, tcs: 0, brakeSatF: 0, brakeSatR: 0, skid: 0, skidF: 0, skidR: 0, squeal: 0, beta: 0,
       heading: 0, throttleOut: 0, braking: false, reversing: false,
     };
@@ -491,6 +491,51 @@
     return S;
   }
 
+  /* ---- A THUMB ON LEFT AND RIGHT -------------------------------------------
+     A button is all or nothing, and a thumb is late and lets go late: half a second
+     in all. Taken as the wheel itself that is 25 degrees of heading at 36 mph before
+     he sees that five were enough, and then he does it again the other way. (Slower
+     hands or a smaller lock do not cure it: measured. With this he is half a metre
+     off on dry road, wet and snow, 2.3 at the very worst.) So on a phone the button is
+     what you want, not where the wheel is:
+       on a road  LEFT is "over to the left": the car points across the road just so
+                  far that it moves OVER metres a second sideways, at once, and no
+                  further. Held on past TURN_T it is "turn left", with all it can do;
+                  so it is from the first moment where a street goes off (line.cross)
+                  and he is slow or on the brake, as whoever means to turn is; at
+                  walking pace, off the road, and with the handbrake;
+       let go     the hands keep it in the lane it points into. They have little to
+                  give (HANDS): a long bend they follow, a corner is yours.
+     line: { dh: heading of the car against the road's (rad, + = pointing to its
+     left), off: m left of the road's middle, half: m to its edge, lane: m from one
+     lane's middle to the next (0: one lane), cross: a street goes off here } or null.
+     Returns what goes into step()'s In.steer. */
+  const OVER = 2.6, TURN_T = 1.15, HANDS = 0.5;
+  function wheelFor(kap, v, P) {                                              // the share of the wheel that drives this bend (1/m)
+    const k = Math.abs(kap), need = k * P.L + 0.55 * P.alphaPeak * Math.min(1, k * v * v / P.mu), have = Math.min(P.steerLock, k * P.L + 1.1 * P.alphaPeak);
+    return Math.sign(kap) * Math.min(1, need / Math.max(0.02, have));
+  }
+  function thumb(S, key, line, P, dt, free) {
+    const v = Math.max(0, S.vx), on = !!line && Math.abs(line.dh) < 0.8 && Math.abs(line.off) < line.half + 1.5;
+    if (key) {
+      if (key !== S.thK) { S.thK = key; S.thT = 0; } S.thT += dt; S.thY = null;
+      const quick = free || !on || (line.cross && (v < 9.5 || S.braking)), slow = clamp((v - 4) / 4, 0, 1), T = (quick ? 0.10 : TURN_T) * slow, u = clamp((S.thT - T) / (0.14 + 0.014 * v), 0, 1);
+      if (u >= 1) return key;
+      const A = clamp(OVER / Math.max(v, 1), 0.08, 0.2), dh = on ? line.dh : 0, r = clamp((key * A - dh) / 0.34, -0.5, 0.5), n = on ? clamp(wheelFor((r - 0.35 * (S.r - r)) / Math.max(v, 4), v, P), -0.8, 0.8) : key * 0.45;
+      return n + (key - n) * u * u;
+    }
+    S.thK = 0; S.thT = 0; if (v < 3) return 0;
+    if (on) {
+      if (S.thY == null) {                                                    // where he is going, and the lane that is
+        const room = Math.max(0, line.half - 1.3), y = clamp(line.off + v * 0.45 * Math.sin(line.dh), -room, room), w = line.lane || 0;
+        S.thY = w > 0 ? clamp((Math.floor(y / w) + 0.5) * w, -room, room) : Math.abs(y) < 1.6 ? 0 : y;
+      }
+      const L = 4 + v * 0.62, a = clamp(Math.atan2(S.thY - line.off, L) - line.dh, -0.5, 0.5), kap = 2 * Math.sin(a) / L;
+      return clamp(wheelFor(kap - 0.25 * (S.r / Math.max(v, 4) - kap), v, P), -HANDS, HANDS);
+    }
+    S.thY = null; return clamp(wheelFor(-0.9 * S.r / Math.max(v, 4), v, P), -HANDS, HANDS);
+  }
+
   // ---- THE BODY on its springs ------------------------------------------
   // sp = { p, pv, r, rv, h, hv }. ax, ay = specific forces (m/s^2, body frame,
   // +x forward, +y the +heading side). Pitch sign: + is NOSE DOWN (this rig's
@@ -518,7 +563,7 @@
   function suspKick(sp, dv) { sp.hv += dv; return sp; }
 
   const API = {
-    params, step, newState, newSusp, suspStep, suspKick, tyreShape,
+    params, step, thumb, newState, newSusp, suspStep, suspKick, tyreShape,
     gearFor, lerpCurve, GEAR_TOP, GEAR_TORQUE, REV_MAX, G,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
