@@ -201,6 +201,7 @@ function begin(asBench) {
   CBZ.micro.onFrame(frame);
   CBZ.micro.onFrame(COLOURS.frame);
   if (SET.cam || SET.freeze) CBZ.micro.onFrame(urlLens);
+  if (!asBench) curtainDown();                        // (loop.js: nothing is shown until it runs smoothly)
 }
 
 /* ?cam= and ?freeze=1: A MATCHUP YOU CAN PHOTOGRAPH BY URL. Once the field

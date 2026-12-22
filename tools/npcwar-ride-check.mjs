@@ -35,7 +35,7 @@ const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ?
 const N = +arg("n", 40), MAP = arg("map", "dunes"), SEED = +arg("seed", 3), DT = 1 / 60;
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 async function war(ride, extra) {
-  const W = boot(`?map=${MAP}&red=${N}&blue=${N}&rw=carbine&bw=ak47&rt=elite&bt=pro&auto=1&probe=0&slowmo=0&killcam=0` + (ride ? "&cam=ride:a" : "") + (extra || ""), { seed: SEED });
+  const W = boot(`?map=${MAP}&red=${N}&blue=${N}&rw=carbine&bw=ak47&rt=elite&bt=pro&auto=1&probe=0&slowmo=0&killcam=0&gap=${arg("gap", 60)}` + (ride ? "&cam=ride:a" : "") + (extra || ""), { seed: SEED });
   if (W.err) throw W.err;
   await settle();
   const B = W.B(), R = { t: 0, frames: 0, in: 0, wrong: 0, turn: 0, move: 0, low: 1e9, hops: 0, gap: 0, g: 0, ads: 0, crack: 0, downed: 0, dead: 0, view: 0, first: -1, last: 0, wait: 0, five: 0, fiveHit: 0, kinds: {}, seen: 0, dark: 0, skips: 0, mate: 0, foe: 0, tip: 0, bare: 0, foeD: [] };
@@ -99,7 +99,7 @@ console.log(`  events   first at ${f(r.first)} s (${r.first2 == null ? "never" :
 console.log(`           ${evs}`);
 console.log(`           with every second left in (?skip=0): first at ${f(a0.R.first)} s, longest wait ${f(a0.R.wait)} s, ${a0.R.fiveHit} of ${a0.R.n5 || 0}`);
 const pc = (x) => Math.round(100 * x / Math.max(0.01, r.view)) + "%", fd = r.foeD.slice().sort((x, y) => x - y);
-console.log(`  picture  a mate ${pc(r.mate)}, an enemy you can make out ${pc(r.foe)}, horizon tipped ${pc(r.tip)}, bare ${pc(r.bare)}; nearest enemy ${Math.round(fd[fd.length >> 1] || 0)} m median`);
+console.log(`  picture  a mate within 20 m ${pc(r.mate)}, an enemy you can make out ${pc(r.foe)}, horizon tipped ${pc(r.tip)}, bare ${pc(r.bare)}; nearest enemy ${Math.round(fd[fd.length >> 1] || 0)} m median`);
 console.log(`  motion   fastest turn ${Math.round(r.turn)} deg/s, fastest move ${f(r.move)} m/s; ${f(r.ads)} s down the sights, ${f(r.crack)} s under fire`);
 console.log(`  ground   lowest the eye got: ${Math.round(r.low)} cm`);
 console.log(`  same war ${a0.end === b.end ? "yes (skip=0)" : "NO: " + a0.end + " v " + b.end}`);

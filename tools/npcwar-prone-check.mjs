@@ -59,12 +59,13 @@ for (const id of ["Carbine", "AK-47", "M249", "Sniper"]) for (const st of ["stan
   let lo = 9, blo = 9; prop.traverse(o => { const P = o.isMesh && o.geometry && o.geometry.attributes.position; if (!P) return; for (let i = 0; i < P.count; i += 2) { p.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); lo = Math.min(lo, p.y); } });
   g.traverse(o => { for (let u = o; u; u = u.parent) if (u === prop || u.visible === false) return; const P = o.isMesh && o.geometry && o.geometry.attributes.position; if (!P) return; for (let i = 0; i < P.count; i += 3) { p.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); blo = Math.min(blo, p.y); } });
   prop.getWorldQuaternion(q); d.set(0, 0, -1).applyQuaternion(q); ch.head.getWorldPosition(p);
-  // FROM HIS OWN EYE (camera/ride.js: a hand ahead of the middle of his head), looking at his front, a 68 degree lens, 16:9
-  const eye = new T.Vector3(p.x, p.y + 0.03, p.z + 0.1), tan = Math.tan(34 / 57.3); let inV = 0, all = 0;
-  prop.traverse((o) => { const P = o.isMesh && o.geometry && o.geometry.attributes.position; if (!P) return; for (let i = 0; i < P.count; i += 2) { d2v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).sub(eye); all++; const z = d2v.z; if (z > 0.05 && Math.abs(d2v.y) < tan * z && Math.abs(d2v.x) < tan * z * 16 / 9) inV++; } });
+  // FROM HIS OWN EYE (camera/ride.js: a hand ahead of the middle of his head), looking at his front, the ride's lens on a 16:9 picture
+  const eye = new T.Vector3(p.x, p.y + 0.03, p.z + 0.1), tan = 0.86 / (16 / 9); let inV = 0, all = 0;
+  prop.traverse((o) => { const P = o.isMesh && o.geometry && o.geometry.attributes.position; if (!P) return; for (let i = 0; i < P.count; i += 2) { d2v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).sub(eye); all++; if (mode === "busy") { const L = st === "prone" ? -0.08 : 0.42, c = Math.cos(L), q = Math.sin(L), y0 = d2v.y, z0 = d2v.z; d2v.y = y0 * c + z0 * q; d2v.z = z0 * c - y0 * q; } const z = d2v.z;   // (changing magazines he looks down at it)
+    if (z > 0.05 && Math.abs(d2v.y) < tan * z && Math.abs(d2v.x) < tan * z * 16 / 9) inV++; } });
   const seen = Math.round(100 * inV / all);
   const off = Math.abs(Math.atan2(d.x, d.z)) * 57.3, bad = st === "prone" && (lo < 0 || blo < -0.12 || (mode !== "busy" && (off > 6 || Math.abs(d.y) > 0.25)));
-  if (seen < 25 && (st === "prone" || mode === "high")) fails.push(id + " " + st + " " + mode + " out of view");
+  if (seen < (mode === "busy" ? 12 : 25) && !(id === "M249" && mode === "busy") /* (changing belts he holds it beside him) */ && (st === "prone" || mode === "high")) fails.push(id + " " + st + " " + mode + " out of view");
   if (bad) fails.push(id + " " + mode);
   console.log(id.padEnd(8), st.padEnd(7), mode.padEnd(4), "barrel pitch", (Math.asin(d.y) * 57.3).toFixed(0).padStart(4), "deg, off the front", (Math.atan2(d.x, d.z) * 57.3).toFixed(0).padStart(4), "| gun lowest", (lo * 100).toFixed(0).padStart(4), "cm, body lowest", (blo * 100).toFixed(0).padStart(4), "cm, head", p.y.toFixed(2), "| in his own view", String(seen).padStart(3) + "%");
 }

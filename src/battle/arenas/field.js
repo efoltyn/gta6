@@ -307,7 +307,14 @@ function buildMap(id) {
     const worldGround = groundAt;
     RIDGE.h = SET.gap && SET.gap <= 100 ? 5.6 : 0;
     { const F = massFormation(Math.max(SET.redN, SET.blueN)); RIDGE.back = Math.min(DUNE.R0, gap / 2 + 42 + F.deep * F.rowGap * 1.15); }
-    const ergRaw = function (x, z) { return worldGround(x, z) + duneDetail(x, z) * ridgeLay(x, z) + ridgeAt(x, z); };
+    // (close lines: the world's own long slopes are laid down too, or the rear ranks look over the ridge from one)
+    const ground0 = RIDGE.h ? worldGround(cx, cz) : 0;
+    const ergRaw = function (x, z) {
+      const g = worldGround(x, z), d = duneDetail(x, z);
+      if (!RIDGE.h) return g + d;
+      const k = ridgeLay(x, z);
+      return ground0 + (g - ground0) * k + d * k + ridgeAt(x, z);
+    };
     FOLD.cx = cx; FOLD.cz = cz; FOLD.ground = true; FOLD.on = false;
     const ergGround = function (x, z) {
       const a = foldA((x - cx) * FOLD.src);

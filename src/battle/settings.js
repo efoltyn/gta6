@@ -96,7 +96,7 @@ SET.cam = Q.get("cam") || null;
    judged 2026-12-22), so a page opened as a ride forms them up close, with a
    crest or a block of houses between, and they meet at the distance where you
    can see what the other man is doing. ?gap=N sets it outright. */
-SET.gap = Math.max(0, Math.min(400, +Q.get("gap") || 0)) || (/^ride/.test(SET.cam || "") ? 72 : 0);
+SET.gap = Math.max(0, Math.min(400, +Q.get("gap") || 0)) || (/^ride/.test(SET.cam || "") ? 60 : 0);
 SET.freeze = Q.get("freeze") === "1";
 /* THE CONVOY ORDER (src/battle/convoyhost.js, systems/convoy.js): ?ac=1 moves
    side A's vehicles as a column, riders aboard, along a route past the enemy

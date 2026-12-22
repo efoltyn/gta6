@@ -297,6 +297,7 @@
       S.col("cvk", U8); S.col("cvp", U8); S.col("cvl", F); S.col("cvx", F); S.col("cvz", F); S.col("cpx", F); S.col("cpz", F);
       S.col("up", U8, 1); S.col("upT", F); S.col("duck", U8); S.col("bnd", F, -9); S.col("laneT", F, -9); S.col("dev", F); S.col("vlt", F);
       S.col("nad", U8);                              // fragmentation grenades he has left
+      S.col("seeT", F);                              // when he last had an enemy he could shoot at
       S.col("hz", U8); S.col("hda", F); S.col("drg", U8); S.col("crT", F);
       // THE LINE OF BATTLE (an ancient army's men): his block and his place in
       // it (file, rank as formed, rank now), the slot's offset off the block's
@@ -323,7 +324,7 @@
         flashT: c.flashT, thinkAt: c.thinkAt, contactT: c.contactT, crackT: c.crackT, hitX: c.hitX, hitZ: c.hitZ, shots: c.shots, hits: c.hits,
         plF: c.plF, plB: c.plB, plS: c.plS, helm: c.helm, inF: c.inF, inB: c.inB, inS: c.inS, inH: c.inH, plSo: c.plSo, inSo: c.inSo, vx: c.vx, vz: c.vz,
         spd: c.spd, postAt: c.postAt, cvk: c.cvk, cvp: c.cvp, cvl: c.cvl, cvx: c.cvx, cvz: c.cvz, cpx: c.cpx, cpz: c.cpz,
-        up: c.up, upT: c.upT, duck: c.duck, bnd: c.bnd, laneT: c.laneT, dev: c.dev, vlt: c.vlt, hz: c.hz, nad: c.nad, hda: c.hda, drg: c.drg, crT: c.crT,
+        up: c.up, upT: c.upT, duck: c.duck, bnd: c.bnd, laneT: c.laneT, dev: c.dev, vlt: c.vlt, hz: c.hz, nad: c.nad, seeT: c.seeT, hda: c.hda, drg: c.drg, crT: c.crT,
         ext: c.ext, extW: c.extW, extH: c.extH, extMM: c.extMM,
         anc: c.anc, blk: c.blk, bfl: c.bfl, brk0: c.brk0, brk: c.brk, bsx: c.bsx, bsb: c.bsb, shd: c.shd, pil: c.pil, pvol: c.pvol,
         fat: c.fat, stc: c.stc, swT: c.swT, thrT: c.thrT, eng: c.eng,
@@ -1485,6 +1486,21 @@
         else return;
       }
       if (aidStep(r, D, sq, pinned, tx, tz)) return;
+      if (tg >= 0 && G.expo[r] > 0) G.seeT[r] = simT;
+      else if (known && !pinned && !moving && sq >= 0 && dd > 9 && dd < 130 && (task === TASK.base || task === TASK.bound || task === TASK.assault) &&
+        simT - Math.max(G.seeT[r], SQ.contact[sq]) > 3 + 9 * trait(r, 0x5EE) && simT > G.spotT[r] && G.reloadT[r] <= 0 && G.mag[r] > 0 && G.cap[r] > 0.6) {
+        G.spotT[r] = simT + 3 + 3 * rnd();
+        const ok = orderOf(sq, G.side[r]).kind;
+        // (two or three of a squad at a time, and none under fire: the rest watch the crest)
+        let up = 0;
+        for (let j = 0; j < 10; j++) { const o = SQ.mem[sq * 10 + j]; if (o >= 0 && o !== r && fighting(o) && G.mv[o] === MOVE.rush) up++; }
+        const sp = ok === "hold" || ok === "move" || up > 1 || G.supp[r] > D.pinAt * 0.4 ? null : lipGoal(r, tx, tz, dd);
+        if (sp) {
+          I.led.lips = (I.led.lips || 0) + 1;
+          takeSpot(r, sp); setPost(r, POST.stand, true); G.mv[r] = MOVE.rush; G.rushT[r] = 0;
+          return;
+        }
+      }
       if (G.mv[r] === MOVE.crawl) {
         if (Math.hypot(G.gx[r] - G.x[r], G.gz[r] - G.z[r]) < 0.35) { G.mv[r] = MOVE.hold; }
         return;
@@ -2792,6 +2808,31 @@
       const dx = G.x[r] - tx, dz = G.z[r] - tz, d = Math.hypot(dx, dz) || 1;
       const L = Math.min(28, SPEED.rush * D.rushMax * 1.1) * (0.8 + 0.3 * trait(r, 0xBAC));
       return pickSpot(r, G.x[r] + dx / d * L, G.z[r] + dz / d * L, 5, 7, tx, tz);
+    }
+    /* UP TO WHERE HE CAN SEE. The enemy is over the crest and he is at the foot
+       of it: the first place up his own lane from which a man on a knee (or on
+       his belly, he has his way) sees the ground they are on. Everything below
+       it hides him, so it is a lip to fight from too. Without it a squad that
+       met another across a ridge stopped 28 m short of the top, on both sides,
+       one man in ten with anybody in sight, and sat there (2026-12-22). */
+    const _lg = { x: 0, z: 0, p: 2, show: 0.3, k: 0, lip: 0.4, px: 0, pz: 0, score: 1 };
+    function lipGoal(r, tx, tz, dd) {
+      const ux = (tx - G.x[r]) / dd, uz = (tz - G.z[r]) / dd, L = Math.min(38, dd - 7), low = trait(r, 0x11F) > 0.45;
+      const ty = hAt(tx, tz) + 0.9;
+      for (let s = 1.5; s <= L; s += 1.5) {
+        const x = G.x[r] + ux * s, z = G.z[r] + uz * s;
+        if (cover && coverAt(x, z) > 0.4) return null;                 // (a wall is another man's business: coverSpot)
+        if (!lineClear(x, hAt(x, z) + EYE[low ? POST.prone : POST.kneel], z, tx, ty, tz)) continue;
+        const sd = trait(r, 0x11E) > 0.5 ? 1 : -1;
+        for (let k = 0; k < 4; k++) {
+          const o = k === 0 ? 0 : sd * (k === 1 ? 2.2 : k === 2 ? -2.2 : 4.4), px = x - uz * o, pz = z + ux * o;
+          if (taken(r, px, pz)) continue;
+          _lg.x = _lg.px = px; _lg.z = _lg.pz = pz; _lg.p = low ? POST.prone : POST.kneel; _lg.k = SPOT.lip;
+          return _lg;
+        }
+        return null;
+      }
+      return null;
     }
     // the best spot of the ground round (cx, cz) against a threat: a lip that hides him
     const _sn = { x: 0, z: 0, p: 2, show: 1, k: 0, lip: 0, px: 0, pz: 0, score: 1 };

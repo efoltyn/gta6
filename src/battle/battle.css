@@ -386,3 +386,8 @@ body.full-map-open #speech, body.sim-view #speech{ display:none !important; }
 #setp #setDone{background:#ff7a45;border-color:#ff7a45;color:#140b06}
 #menu .setlink{display:block;margin:8px auto 0;background:none;border:0;opacity:.6;cursor:pointer;
   font:700 11px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.12em}
+
+/* the curtain over a battle's first frames (loop.js CURTAIN) */
+#warCurtain{position:fixed;inset:0;z-index:60;background:#070809;color:#8d9299;display:flex;align-items:center;justify-content:center;
+  font:600 13px/1 inherit;letter-spacing:.28em;transition:opacity .45s ease;pointer-events:none}
+#warCurtain.up{opacity:0}

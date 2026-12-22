@@ -147,6 +147,28 @@ function aspectPull() {
 function lensBase() { return Math.min(cam.fov0, 54); }
 let _fpWas = false, _fpNear = 0.1;
 const _fpE = [];
+/* NOT INSIDE A HOUSE. The arm above is pulled in until nothing stands between
+   the lens and what it looks at, but it gives up after six tries, the narrow
+   screen's extra distance is added after the test, and a point in the middle of
+   a street fight can itself fall inside a building: the lens ended up in a room
+   looking at a wall (the city, seen 2026-12-22). Under a roof is the sign of
+   it, and the test is the roof: if the men are in the open and the lens is not,
+   it comes in along its own arm until it is; if the point it looks at is under
+   one too, it goes up over the roof and looks down. */
+function underRoof(x, y, z) { return CBZ.micro.segmentBlocked(x, y, z, x + 0.01, y + 90, z + 0.01); }
+function camOutOfRooms(P, fy) {
+  if (!CBZ.micro.segmentBlocked || MAP.water || cam.mode === "free" || cam.mode === "under" || !underRoof(P.x, P.y, P.z)) return;
+  const fx = cam.focus.x, fz = cam.focus.z;
+  if (!underRoof(fx, fy, fz)) {
+    for (let t = 0.85; t > 0.1; t -= 0.15) {
+      const x = fx + (P.x - fx) * t, y = Math.max(MAP.camFloor(x, fz + (P.z - fz) * t), fy + (P.y - fy) * t), z = fz + (P.z - fz) * t;
+      if (underRoof(x, y, z) || CBZ.micro.segmentBlocked(fx, fy, fz, x, y, z)) continue;
+      P.set(x, y, z);
+      return;
+    }
+  }
+  for (let y = P.y + 4; y < P.y + 260; y += 4) if (!underRoof(P.x, y, P.z)) { P.y = y + 2; return; }
+}
 function camApply(dt) {
   dt = Math.min(dt, 0.05);              // one hitched frame must not fling the lens
   // a NaN anywhere upstream (a body with no position, a zero-length axis)
@@ -201,6 +223,7 @@ function camApply(dt) {
     camLift += (lift - camLift) * Math.min(1, lift > camLift ? dt * 6 : dt * 1.2);
     P.y += camLift;
   }
+  camOutOfRooms(P, fy);
   if (cam.waveLock) P.y = swellAt(P.x, P.z) + (cam.waveY == null ? 0.3 : cam.waveY);
   else if (cam.mode !== "under") camOutOfBodies(P);
   c.position.copy(P);

@@ -6,6 +6,36 @@
    CBZ.npcwar.onBoot(), in file order, once the armoury is in. */
 
 const LONGF = [], WORK = { sim: 0, body: 0, cut: 0, roll: 0 };
+/* THE CURTAIN. The first frames of a battle are the longest it will ever draw:
+   every shader on the field compiles, the first men get their bodies, and a ride
+   runs the battle on to first contact. Watched, that was one frame of 5.5 s and
+   one of 1.5 (a capture, 2026-12-22). So the battle is held and the picture
+   covered until all of it is done and three frames in a row have come out at a
+   steady pace (never longer than twelve seconds). ?curtain=0 leaves it off; a tool
+   that cranks the clock by hand (__battle.advance) lifts it at once. */
+const CURTAIN = { on: false, el: null, t0: 0, n: 0, ok: 0, last: 0, ms: 0 };
+function curtainDown() {
+  if (Q.get("curtain") === "0" || !document.body) return;
+  CURTAIN.on = true; CURTAIN.t0 = performance.now(); CURTAIN.n = CURTAIN.ok = 0; CURTAIN.last = CURTAIN.t0;
+  if (!CURTAIN.el) {
+    CURTAIN.el = document.createElement("div"); CURTAIN.el.id = "warCurtain";
+    CURTAIN.el.textContent = "MOVING UP";
+    document.body.appendChild(CURTAIN.el);
+  }
+  CURTAIN.el.className = "";
+}
+function curtainUp() {
+  if (!CURTAIN.on) return;
+  CURTAIN.on = false; CURTAIN.ms = Math.round(performance.now() - CURTAIN.t0);
+  if (CURTAIN.el) CURTAIN.el.className = "up";
+}
+function curtainStep(wall) {
+  CURTAIN.n++;
+  const f = wall - CURTAIN.last; CURTAIN.last = wall;
+  const busy = spawnQueue.length || RIDE.skip || (SET.cam && !urlLensDone) || (MASS.on && MASS.pending.length && CURTAIN.n < 60);
+  CURTAIN.ok = !busy && f < 70 ? CURTAIN.ok + 1 : 0;
+  if (CURTAIN.ok >= 3 || wall - CURTAIN.t0 > 12000) curtainUp();
+}
 /* THE BATTLE RUN ON BEHIND A DARK PICTURE: the same steps, nothing drawn and
    nothing heard, until stop() says so, for at most maxSim seconds of battle and
    maxMs of this frame. Returns true when it was stopped. (camera/ride.js) */
@@ -52,7 +82,8 @@ function frame(dt) {
   if (lastWall && wall - lastWall > 90 && LONGF.length < 80) LONGF.push({ t: Math.round(simT * 10) / 10, ms: Math.round(wall - lastWall), sim: Math.round(WORK.sim), body: Math.round(WORK.body), cut: Math.round(WORK.cut), roll: Math.round(WORK.roll) });
   WORK.sim = WORK.body = WORK.cut = WORK.roll = 0;
   lastWall = wall;
-  if (injectDt > 0) { realDt = injectDt; injectDt = 0; }   // the probe's clock
+  if (injectDt > 0) { realDt = injectDt; injectDt = 0; curtainUp(); }   // the probe's clock
+  if (CURTAIN.on) { curtainStep(wall); realDt = 0; }
 
   dt = realDt;                      // gait, camera and timers follow the same clock
   if (!firstFrameAt) firstFrameAt = Math.round(performance.now());

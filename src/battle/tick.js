@@ -160,7 +160,7 @@ function proneGun(m, dt) {
   else up = (HOST.groundAt(PG.p.x + fx * 3, PG.p.z + fz * 3) + 0.3 - PG.p.y) / 3;
   // (never down through the ground his muzzle is over)
   const lip = (HOST.groundAt(PG.p.x + fx * 1.1, PG.p.z + fz * 1.1) + 0.14 - PG.p.y) / 1.1;
-  PG.w.set(fx, busy ? -0.2 : Math.max(lip, Math.max(-0.7, Math.min(0.9, up))), fz);
+  PG.w.set(fx, busy ? -0.24 : Math.max(lip, Math.max(-0.7, Math.min(0.9, up))), fz);
   P.ra.parent.getWorldQuaternion(PG.q).invert();
   PG.b.applyQuaternion(PG.q); PG.w.applyQuaternion(PG.q);
   let a = Math.atan2(PG.w.z, PG.w.y) - Math.atan2(PG.b.z, PG.b.y);
