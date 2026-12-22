@@ -16,13 +16,13 @@ const tick = C.updaters.filter((u) => u.order === 0.01).map((u) => u.fn), at = (
 const mats = () => { const s = new Set(); root.traverse((o) => { if (o.isInstancedMesh && o.userData.glassPool && o.name !== "facade-trim") s.add(o.material); }); return [...s].filter((m) => m.transparent && m.emissive.getHex() !== 0xffb648 && m.emissiveIntensity < 0.99); };
 const say = (L) => L.map((m) => m.emissiveIntensity.toFixed(3)).join(" ");
 C.nightAmount = 0;
-for (let i = 0; i < 6; i++) C.cityMakeBuilding(root, i * 60, 0, 24, 22, 4, 0x8a8a80, 0, i % 2 ? { retail: true } : { office: true });
+for (let i = 0; i < 20; i++) C.cityMakeBuilding(root, i * 60, 0, 24, 22, 4 + (i % 5) * 3, 0x8a8a80, 0, i % 2 ? { retail: true } : { office: true, facade: i % 4 ? "glass" : undefined });
 C.cityFlushPools(); at(0);
 const noon = mats(), was = noon.map((m) => m.emissiveIntensity);
 ok(noon.length >= 3 && was.every((e) => e > 0.49), "noon: " + noon.length + " kinds of pane, self-light " + say(noon));
 at(0.5); ok(noon.every((m, i) => m.emissiveIntensity < was[i] * 0.7 && m.emissiveIntensity > was[i] * 0.4), "half dark: " + say(noon));
 at(1); ok(noon.every((m, i) => m.emissiveIntensity < was[i] * 0.13), "midnight: " + say(noon));
-for (let i = 6; i < 14; i++) C.cityMakeBuilding(root, i * 60, 0, 24, 22, 4, 0x8a8a80, 0, i % 2 ? { retail: true } : { office: true });
+for (let i = 20; i < 28; i++) C.cityMakeBuilding(root, i * 60, 0, 24, 22, 4, 0x8a8a80, 0, i % 2 ? { retail: true } : { office: true });
 C.cityFlushPools(); at(1); ok(mats().every((m) => m.emissiveIntensity < 0.1), "a building that arrives after dark: " + say(mats()));
 at(0); ok(noon.every((m, i) => Math.abs(m.emissiveIntensity - was[i]) < 1e-9), "morning: " + say(noon));
 at(1); ok(cockpit.emissiveIntensity === cp0, "a cockpit's glass is not the city's (" + cp0 + ")");

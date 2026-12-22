@@ -431,12 +431,13 @@ function measureBuilt(THREE_, name, gen, b, root) {
     wins[j.cls]++; recessSum += j.recess;
     // FC_BLOCK=1 -v: print what stands in front of the first covered opening
     if (process.env.FC_BLOCK && j.cls === "covered" && !ex.length) {
-      const p = o.panes[0], f = o.f;
-      const cx = p.x, cy = p.y, cz = p.z;
-      for (const b of boxes) {
+      const f = o.f;
+      for (const p of o.panes) for (const b of boxes) {
+        const cx = p.x, cy = p.y, cz = p.z;
         const tw = f.ax === 0 ? Math.min(b.z1 - b.z0, b.y1 - b.y0) : Math.min(b.x1 - b.x0, b.y1 - b.y0);
-        if (tw <= 0.09 || cy <= b.y0 || cy >= b.y1) continue;
-        if (f.ax === 0 ? (cz <= b.z0 || cz >= b.z1) : (cx <= b.x0 || cx >= b.x1)) continue;
+        // (what lies over any part of the pane, not only over its middle)
+        const u = f.ax === 0 ? Math.min(cz + p.hd, b.z1) - Math.max(cz - p.hd, b.z0) : Math.min(cx + p.hw, b.x1) - Math.max(cx - p.hw, b.x0);
+        if (tw <= 0.09 || b.slant || u < 0.1 || Math.min(cy + p.hh, b.y1) - Math.max(cy - p.hh, b.y0) < 0.1) continue;
         const n0 = f.ax === 0 ? b.x0 : b.z0, n1 = f.ax === 0 ? b.x1 : b.z1, pc = f.ax === 0 ? cx : cz;
         if ((f.sg > 0 && n1 > pc) || (f.sg < 0 && n0 < pc)) console.log("   blocker", b.look, [b.x0 - b.x0, b.x1 - b.x0, b.y0, b.y1, b.z1 - b.z0].map((v) => +v.toFixed(2)), "n", (n0 - pc).toFixed(3), (n1 - pc).toFixed(3));
       }

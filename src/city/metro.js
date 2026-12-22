@@ -143,6 +143,27 @@
   //  whatever is actually there at build time (a compound, a road, the sea),
   //  so nothing is ever built on one.
   // ------------------------------------------------------------------
+  /* THE TOWNS WITH SUBURBS ALL ROUND THEM, and the line between the two. The
+     ring plans round the town's registered rect grown by CORE_PAD, and leaves
+     CORE_GAP clear outside that (metroplan.js collarCore): no street, building
+     or yard of it is nearer. A record both read, because either may be built
+     first: a boot inside the town (a save there) raises the town and then the
+     ring, any other boot lays the ring and the town streams in. The town's edge
+     (city/towngen.js fringeFree) used to ask only which roads and places stood
+     ALREADY, so a boot in Cape Harbor put five houses where the ring then laid
+     its street. metroRingLand: the land the town's edge may use (up to that
+     line) and the ring's id, or null for a town with no ring. */
+  const RINGS = [
+    { id: "goldspire", name: "Goldspire", grow: 820, rx: 780, rz: 820, tier: "city" },
+    { id: "capeharbor", name: "Cape Harbor", grow: 640, rx: 620, rz: 600, tier: "town" },
+    { id: "neonreef", name: "Neon Reef", grow: 700, rx: 650, rz: 620, tier: "town" },
+  ];
+  const CORE_PAD = 2, CORE_GAP = 6;
+  CBZ.metroRingLand = function (id, rect) {
+    if (!rect || !RINGS.some(function (r) { return r.id === id; })) return null;
+    return Object.assign(padR(rect, CORE_PAD + CORE_GAP), { ring: id + "-ring" });
+  };
+
   function siteTable(city) {
     const out = [];
     // THE METRO. The Coast Freeway (x -2380) runs through its east side
@@ -261,12 +282,7 @@
     }
     // THE RINGS round the walk-in towngen downtowns (read live: the layout
     // dial moves them)
-    const rings = [
-      { id: "goldspire", name: "Goldspire", grow: 820, rx: 780, rz: 820, tier: "city" },
-      { id: "capeharbor", name: "Cape Harbor", grow: 640, rx: 620, rz: 600, tier: "town" },
-      { id: "neonreef", name: "Neon Reef", grow: 700, rx: 650, rz: 620, tier: "town" },
-    ];
-    for (const r of rings) {
+    for (const r of RINGS) {
       const reg = (city.regions || []).find(function (g) { return g.biome === r.id && g.name === r.name && g.kind !== "circle" && !g.metro; });
       if (!reg) continue;
       const core = { minX: reg.minX, maxX: reg.maxX, minZ: reg.minZ, maxZ: reg.maxZ, name: r.name };
@@ -274,7 +290,7 @@
         id: r.id + "-ring", name: r.name, tier: r.tier, biome: r.id,
         cx: (core.minX + core.maxX) / 2, cz: (core.minZ + core.maxZ) / 2, rx: r.rx, rz: r.rz,
         bounds: { minX: core.minX - r.grow, maxX: core.maxX + r.grow, minZ: core.minZ - r.grow, maxZ: core.maxZ + r.grow },
-        cores: [padR(core, r.corePad || 2)], coreKey: r.id,
+        cores: [padR(core, CORE_PAD)], coreKey: r.id,
       });
     }
     return out;
