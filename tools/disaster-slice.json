@@ -4106,6 +4106,7 @@
   "src/city/shopglow.js",
   "src/city/wetmirror.js",
   "src/city/nightstreet.js",
+  "src/city/baseday.js",
   "src/city/roomsafe.js",
   "src/city/police.js",
   "src/city/aircraft.js",

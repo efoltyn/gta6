@@ -368,6 +368,8 @@
         P.boxes.push({ x: x, z: z, up: k === 0 || k === 5 || k === 7 ? 2 : 1, c: (r * 5 + i * 2) % 4 });
       });
     });
+    // the lorry being loaded, its tail to the warehouse's west end
+    stand("truck", 120, -204.6, Math.PI / 2, "Cargo Truck", { rank: "supply" });
     P.anchors.supply = { x: 128, z: -205 };
 
     /* ---------------- LIGHT ----------------

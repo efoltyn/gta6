@@ -858,7 +858,13 @@
     }
     garrisonWork.left += T.length;
     T.length = 0; GAR.specs = []; GAR.next = -1; GAR.token = null; GAR.base = null;
+    fortRooms();
     FORT_INTERIORS.length = 0;
+  }
+  // the bunks and benches of a base that is gone, or built anew (city/base_fitout.js registers them)
+  function fortRooms() {
+    const R = CBZ.fortRooms || (CBZ.fortRooms = { beds: {}, seats: [] }), all = R.seats.slice(); for (const k in R.beds) all.push.apply(all, R.beds[k]);
+    if (all.length && CBZ.propUnregister) { try { CBZ.propUnregister(all); } catch (e) {} } R.beds = {}; R.seats = [];
   }
   const garrisonWork = { spawned: 0, left: 0, ticks: 0 };
   function garrisonTick(dt) {
@@ -917,7 +923,7 @@
         // for the entire walk. `_milBoarding` is set only for that window
         // and cleared the moment he is in the seat or the sortie is given
         // up, after which everything here behaves exactly as it did.
-        if (t._milBoarding) continue;
+        if (t._milBoarding) { if ((t._propBed || t._propSeat || t.moveOrder) && CBZ.baseDay) CBZ.baseDay.release(t); continue; }
         t.speed = 0;
         if (!t._npcAttached) t.group.visible = false;
         else {
@@ -936,7 +942,9 @@
         continue;
       }
       const combat = !!(t.rage || t.npcWanted || t.state === "fight" || t.state === "flee" || t.state === "shoot");
-      if (combat) { t.pause = 0; t.activityState = t.state; continue; }
+      if (combat) { if (t._squad && (t._propBed || t._propSeat || t.moveOrder || t._load) && CBZ.baseDay) CBZ.baseDay.release(t); t.pause = 0; t.activityState = t.state; continue; }
+      // HIS DAY (city/baseday.js): work, the mess, his bed. On parade it hands him back
+      if (t._squad && CBZ.baseDay && CBZ.baseDay.tick(t, dt)) continue;
       if (t._stationed) {
         // THE SHARED BRAIN OWNS THE NON-DRILL POSTS. A body carrying a
         // garrison.js record gets the full stationed arc there (scare,
@@ -1124,7 +1132,7 @@
     // the ops block, the guardhouse desk, the tower cab and the hangars' kit.
     // Every shell was an empty hall before.
     if (CBZ.baseFitout && PLAN) {
-      FORT_INTERIORS.length = 0;
+      FORT_INTERIORS.length = 0; fortRooms();
       const P0 = CBZ.player;
       const deferFit = !whole && CBZ.deviceClass === "phone" &&
         !(P0 && P0.pos && Math.hypot(P0.pos.x - CEN_X, P0.pos.z - CEN_Z) < 220);
@@ -1279,6 +1287,7 @@
         p.state = "idle"; p.pause = 2;
         p._stationed = { x: a.x, z: a.z, yaw: a.yaw };
         p._drill = { index: i, row: a.row, column: a.column, phase: (i % 8) * 0.35 };
+        if (CBZ.baseDay) { p._squad = CBZ.baseDay.squad(i, a); p._squad.drill = p._drill; }      // (his day: city/baseday.js)
         p.activityState = "stand";
       });
     };
@@ -1292,11 +1301,14 @@
     // goes soft. `_stationed` is deliberately KEPT so the tick below (aircrew,
     // respawn, the drill salute, the 5-star sortie) is untouched; the shared
     // brain claims only the non-drill bodies, and only when it is present.
-    const guardSetup = function (g) {
-      g.state = "idle"; g.pause = 9e9; g._stationed = { x: g.pos.x, z: g.pos.z };
+    const guardSetup = function (g, at) {
+      at = at && isFinite(at.x) ? at : { x: g.pos.x, z: g.pos.z };
+      g.state = "idle"; g.pause = g._handOver === undefined && at.x === g.pos.x ? 9e9 : 0; g._stationed = { x: at.x, z: at.z };
+      // relieved (city/baseday.js): the next man has the post, this one his beat
+      g._handOver = function (next) { if (CBZ.cityPostRelease) CBZ.cityPostRelease(g, "relieved"); g._stationed = null; g._handOver = null; g.pause = 0; guardSetup(next, at); };
       if (CBZ.cityPostStand) {
         CBZ.cityPostStand(g, {
-          x: g.pos.x, z: g.pos.z, face: Math.atan2(-1, 0), kind: "sentry",
+          x: at.x, z: at.z, face: Math.PI / 2, kind: "sentry",
           relaxed: true, job: "soldier", tag: "fort:gate",
           org: "army", verb: "post", alertVerb: "standto",
           home: { x: barW.x, z: barW.z },
@@ -1329,7 +1341,9 @@
     if (CBZ.cityScatterInRegion) {
       const reg = { kind: "rect", minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ, pad: 0 };
       const pts = CBZ.cityScatterInRegion(reg, 10, rng, 24);
-      pts.forEach(function (pt) { trooper(pt.x, pt.z); });
+      // (with a plan they have their beats instead, in pairs: city/baseday.js)
+      const walks = PLAN && CBZ.baseDay ? pts.map(function (pt, k) { const q = CBZ.baseDay.rules.beat(PLAN, k, 0); return { x: CEN_X + q.x, z: CEN_Z + q.z }; }) : null;
+      pts.forEach(function (pt, k) { if (walks && k < 10) trooper(walks[k].x, walks[k].z, null, null, function (p) { p._squad = { i: 100 + k, beat: k, q: null }; }); else trooper(pt.x, pt.z); });
     }
     for (let i = 2; i < paradeAnchors.length; i++) drill(i);
     yield "roster";
