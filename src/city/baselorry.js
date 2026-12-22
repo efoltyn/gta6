@@ -60,7 +60,7 @@
       wheel: { x: D.wheelX, y: D.wheelY, z: D.wheelZ, r: D.wheelR, rake: 0.42 }, eye: { x: one.eye.x, y: one.eye.y, z: one.eye.z }, doorX: 1.17, windowTopY: 2.8, seatLayout: { kind: SL.kind, rows: SL.rows, seats: SL.seats, doors: SL.doors } };
     const c = CBZ.cityRegisterVehicle(g, { body: "truck", style: "armylorry", heading: S.yaw, persist: true, color: 0x4a5238, dims: dims, model: { name: "Army Lorry", value: 78000, rarity: 0.3, body: "truck", s: 1 } });
     if (!c) { root.remove(g); return null; }
-    c.ai = false; c.parked = true; c.stolen = false; c._propParked = true; c._arenaRoot = root; c._lorry = true; c._papers = false; c.name = "Army Lorry"; c._unit = made.veh; shape(c, false); return c;
+    c.ai = false; c.parked = true; c.stolen = false; c._propParked = true; c._arenaRoot = root; c._lorry = true; c._papers = false; c.name = "Army Lorry"; c._unit = made.veh; shape(c, false); if (CBZ.fortStores) CBZ.fortStores.lorry(c, []); return c;
   }
   /* ITS SHAPE FOR FEET AND HANDS (systems/physics.js carProfile): a cab, and behind it a
      bed. Over the tailgate you can climb; through the canvas at its sides you cannot. */
@@ -93,6 +93,7 @@
 
   function go(leg) {
     const R = CBZ.roadGraph, B = L.base, W = L.paths || (L.paths = ways(B.plan)), w = W[leg]; if (!w.path) { w.path = R.path(w.pts.map(function (q) { return { x: B.center.x + q[0], z: B.center.z + q[1] }; }), w.r, null); w.cap = w.path.caps(leg === "back" ? V_BACK : V_OUT, 1.3, 1.6, 1); if (w.stop != null) w.stopS = R.projectS(w.path, B.center.x + w.stop, B.center.z + (leg === "out" ? 7.2 : -8.4)); }
+    if (leg === "home" && CBZ.fortStores && !(L.car._load && L.car._load.length)) CBZ.fortStores.lorry(L.car, CBZ.fortStores.LOAD);      // (it comes home with what they need: city/basestores.js)
     L.state = leg; L.P = w; L.s = 0; L.v = 0; L.papers = 0; L.blockT = 0; L.car._papers = false; if (L.car) L.car.parked = false;
   }
   function inside(x) { return x < L.base.maxX + 10; }
@@ -152,7 +153,11 @@
     if (L.state !== "away" && P && P.pos && Math.abs(P.pos.x - c.pos.x) < 12 && Math.abs(P.pos.z - c.pos.z) < 12) shape(c, local(c, P.pos.x, P.pos.z).z < BED.z0 + 0.2 || inBack(P.pos)); else if (c._surfProf) shape(c, false);
     if (L.man && (L.man.dead || L.state !== "board" && L.state !== "away" && c.npcDriver !== L.man)) { const t = L.man; if (t._squad) { t._squad.drive = false; t._squad.phase = null; } L.man = null; c.v = 0; c.npcDriver = null; L.state = "stray"; }
     if (L.state === "stray") return;              // its driver is dead or out of it: it stands where it stopped, for whoever wants it
-    if (L.state === "parked") { if (trip < 0) L.skip = false; else if (!L.skip && L.trip !== trip) { L.trip = trip; if (CBZ.cityGarrisonAlert || CBZ.cityBaseStandTo && CBZ.cityBaseStandTo.on && CBZ.cityBaseStandTo.on()) return; L.man = pick(); if (L.man) { L.man._squad.drive = true; L.state = "board"; L.boardT = 0; } } if (trip < 0) L.trip = -1; return; }
+    if (L.state === "parked") {
+      // unloaded in working hours, a crate at a time; what comes in the evening stands on it all night
+      if (c._load && c._load.length && CBZ.baseDay && /^work/.test(CBZ.baseDay.phase()) && (L.unT = (L.unT || 0) - dt) <= 0) { L.unT = 7; c._load.pop(); CBZ.fortStores.lorry(c); }
+      if (CBZ.fortStores && CBZ.fortStores.fuel() === 0) return;            // (nothing to drive on)
+      if (trip < 0) L.skip = false; else if (!L.skip && L.trip !== trip) { L.trip = trip; if (CBZ.cityGarrisonAlert || CBZ.cityBaseStandTo && CBZ.cityBaseStandTo.on && CBZ.cityBaseStandTo.on()) return; L.man = pick(); if (L.man) { L.man._squad.drive = true; L.state = "board"; L.boardT = 0; } } if (trip < 0) L.trip = -1; return; }
     if (L.state === "board") return;
     if (L.state === "leave") { K0(); if (hidden(c.pos.x, c.pos.z)) { away(true); L.state = "away"; } return; }
     if (L.state === "away") { if (trip >= 0) return; const q = L.paths || (L.paths = ways(B.plan)), x = B.center.x + q.home.pts[0][0], z = B.center.z + q.home.pts[0][1]; if (!hidden(x, z)) return; if (!L.man || L.man.dead) L.man = pick(); if (!L.man) return; L.man._squad.drive = true; go("home"); c.pos.x = x; c.pos.z = z; c.heading = -Math.PI / 2; away(false); L.loaded = true; return; }

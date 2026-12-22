@@ -623,6 +623,7 @@
     for (let i = 0; i < tanks.length; i++) {
       const t = tanks[i];
       if (t === skip || t.destroyed || t.detonateQueued) continue;
+      if (t.holds && t.holds(x, z, opts)) continue;          // (made to stand: an ammunition bunker, city/basestores.js)
       const d = Math.hypot(t.x - x, t.z - z) - (t.r || 2);
       if (d < reach) detonateTank(t, { byPlayer: !!(opts && opts.byPlayer), delay: 0.3 + Math.max(0, d) * 0.06 });
     }
@@ -1130,7 +1131,7 @@
             }
           }
         }
-        tanksNear(p.x, p.z, p.r + 0.8, { byPlayer: p.byPlayer });
+        tanksNear(p.x, p.z, p.r + 0.8, { byPlayer: p.byPlayer, radius: 2 });
         // Check if fire reached any Gas Station pump or propane cage!
         const stations = CBZ.fuelStations || [];
         for (let s = 0; s < stations.length; s++) {

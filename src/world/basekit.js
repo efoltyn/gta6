@@ -604,6 +604,15 @@
     this.sets.clear();
     return out;
   };
+  /* ONE MESH, ITS COLOURS IN ITS CORNERS: for a thing of its own that can go (a bunker, a
+     crater). Not baked into the base (its name does not begin with base-): one draw. */
+  Batch.prototype.fuse = function (parent, name) {
+    const THREE = T(), tmp = new THREE.Group(), out = this.flush(tmp, name); let n = 0; out.forEach(function (m) { n += m.geometry.attributes.position.count; });
+    const P = new Float32Array(n * 3), N = new Float32Array(n * 3), K = new Float32Array(n * 3); let o = 0;
+    out.forEach(function (m) { const a = m.geometry.attributes, c = m.material.color || { r: 1, g: 1, b: 1 }; P.set(a.position.array, o * 3); N.set(a.normal.array, o * 3); for (let i = 0; i < a.position.count; i++) { K[(o + i) * 3] = c.r; K[(o + i) * 3 + 1] = c.g; K[(o + i) * 3 + 2] = c.b; } o += a.position.count; m.geometry.dispose(); });
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(P, 3)); geo.setAttribute("normal", new THREE.BufferAttribute(N, 3)); geo.setAttribute("color", new THREE.BufferAttribute(K, 3)); geo.computeBoundingSphere(); geo.computeBoundingBox();
+    MATS._fused = MATS._fused || new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }); const mesh = new THREE.Mesh(geo, MATS._fused); mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; mesh.userData.dynamic = true; parent.add(mesh); return mesh;
+  };
   CBZ.baseKit.Batch = Batch;
 
   /* ---- shapes ---- */
@@ -1014,17 +1023,22 @@
     const tankM = cm(C.tank), band = cm(C.tankBand), steel = cm(C.steelD), bund = cm(0x8d8a80), pipe = cm(0x6a6f60);
     const g = new THREE.Group(); g.position.set(b.x, y, b.z);
     const B = new Batch();
+    // each tank is its own (one can burn and the next one stand): one set of pieces, drawn as often as there are tanks
+    const TB = new Batch(), N = (b.tanks || []).length;
+    TB.add(new THREE.CylinderGeometry(r, r, h, 24), tankM, 0, h / 2, 0);
+    TB.add(new THREE.CylinderGeometry(0.4, r + 0.05, 1.2, 24), tankM, 0, h + 0.6, 0);       // the cone roof
+    TB.add(new THREE.CylinderGeometry(r + 0.04, r + 0.04, 0.8, 24, 1, true), band, 0, h * 0.62, 0);
+    TB.add(new THREE.TorusGeometry(r - 0.15, 0.04, 4, 24), steel, 0, h + 1.0, 0, 0, Math.PI / 2);   // roof rail
+    // a caged ladder up the side that faces the bund gate
+    TB.box(steel, r + 0.25, h / 2 + 0.5, 0, 0.08, h + 1, 0.6);
+    for (let k = 0; k < 4; k++) TB.box(steel, r + 0.6, 2.5 + k * 2, 0, 0.08, 0.08, 0.9);
+    const live = TB.flush(new THREE.Group(), "base-fuel-tank").map(function (m) {
+      const im = new THREE.InstancedMesh(m.geometry, m.material, N), q = new THREE.Matrix4(); (b.tanks || []).forEach(function (t, i) { im.setMatrixAt(i, q.makeTranslation(t[0], 0, t[1])); });
+      im.name = "base-fuel-tank"; im.castShadow = im.receiveShadow = true; im.userData.dynamic = true; g.add(im); return im;
+    });
     (b.tanks || []).forEach(function (t) {
-      const tx = t[0], tz = t[1];
-      B.add(new THREE.CylinderGeometry(r, r, h, 24), tankM, tx, h / 2, tz);
-      B.add(new THREE.CylinderGeometry(0.4, r + 0.05, 1.2, 24), tankM, tx, h + 0.6, tz);       // the cone roof
-      B.add(new THREE.CylinderGeometry(r + 0.04, r + 0.04, 0.8, 24, 1, true), band, tx, h * 0.62, tz);
-      B.add(new THREE.CylinderGeometry(r + 0.6, r + 0.6, 0.25, 24), cm(0x77746c), tx, 0.12, tz);   // ring footing
-      B.add(new THREE.TorusGeometry(r - 0.15, 0.04, 4, 24), steel, tx, h + 1.0, tz, 0, Math.PI / 2);   // roof rail
-      // a caged ladder up the side that faces the bund gate
-      B.box(steel, tx + r + 0.25, h / 2 + 0.5, tz, 0.08, h + 1, 0.6);
-      for (let k = 0; k < 4; k++) B.box(steel, tx + r + 0.6, 2.5 + k * 2, tz, 0.08, 0.08, 0.9);
-      B.box(pipe, tx, 0.6, tz + r + 1.5, 0.35, 0.35, 3, 0, 0, 0);
+      B.add(new THREE.CylinderGeometry(r + 0.6, r + 0.6, 0.25, 24), cm(0x77746c), t[0], 0.12, t[1]);   // ring footing
+      B.box(pipe, t[0], 0.6, t[1] + r + 1.5, 0.35, 0.35, 3, 0, 0, 0);
     });
     // the bund: a 1.2 m concrete wall with a gate gap on the road side (north)
     const hw = b.w / 2, hd = b.d / 2;
@@ -1039,7 +1053,8 @@
     for (let x = -hw + 4; x <= hw - 4; x += 6) B.box(steel, x, 1.0, -hd + 3, 0.2, 2.1, 0.8);
     B.flush(g, "base-fuel");
     K.root.add(g);
-    (b.tanks || []).forEach(function (t) { host.solid(b.x + t[0], b.z + t[1], r * 1.6, r * 1.6, 0, h + 1.2, "fuel"); });
+    const walls = (b.tanks || []).map(function (t) { return host.solid(b.x + t[0], b.z + t[1], r * 1.6, r * 1.6, 0, h + 1.2, "fuel"); });
+    if (host.stores) host.stores({ kind: "fuel", group: g, x: b.x, z: b.z, r: r, h: h, tanks: b.tanks || [], live: live, solids: walls });
     host.solid(b.x, b.z + hd, b.w, 0.4, 0, 1.2, "bund");
     host.solid(b.x - hw, b.z, 0.4, b.d, 0, 1.2, "bund");
     host.solid(b.x + hw, b.z, 0.4, b.d, 0, 1.2, "bund");
@@ -1047,22 +1062,40 @@
     host.solid(b.x + hw / 2 + 2.5, b.z - hd, hw - 5, 0.4, 0, 1.2, "bund");
     return g;
   }
-  // EARTH-COVERED MAGAZINE: a grassed mound, a concrete headwall, steel doors
+  /* EARTH-COVERED MAGAZINE: a grassed mound over a concrete room, a headwall, two
+     steel leaves on hinges. (It was a solid block with doors painted on.) The room
+     is 7.2 m wide and 13 m deep, dark, and what is in it is city/basestores.js's. */
+  const MAG = { half: 3.6, back: -5.5, front: 7.5, h: 3.4, door: 2.55, doorH: 3.2 };
   function igloo(K, host, b) {
-    const THREE = T(), y = host.y || 0, w = b.w, d = b.d;
-    const earth = cm(0x56603a), conc = cm(0xa3a097), steel = cm(0x4a5048);
-    const g = new THREE.Group(); g.position.set(b.x, y, b.z);
-    const B = new Batch();
-    B.add(vaultGeo(w, 5.2, d - 2, 18, false), earth, 0, 0, -1);
-    B.box(conc, 0, 2.6, d / 2 - 1, w + 2, 5.2, 1.0);                             // headwall
-    [-1, 1].forEach(function (s) { B.box(conc, s * (w / 2 + 1.5), 1.5, d / 2 + 0.4, 0.8, 3.0, 3.2, s * 0.35); });   // wing walls
-    B.box(steel, -1.3, 1.6, d / 2 - 0.45, 2.5, 3.2, 0.12);
-    B.box(steel, 1.3, 1.6, d / 2 - 0.45, 2.5, 3.2, 0.12);
+    const THREE = T(), y = host.y || 0, w = b.w, d = b.d, hw = w / 2, face = d / 2 - 0.5, L = MAG.front - MAG.back, zc = (MAG.front + MAG.back) / 2;
+    const earth = cm(0x56603a), conc = cm(0xa3a097), steel = cm(0x4a5048), dark = cm(0x6b6963);
+    const g = new THREE.Group(); g.name = "fort-igloo"; g.position.set(b.x, y, b.z);
+    const B = new Batch(), md = MAG.front + d / 2;
+    B.add(vaultGeo(w, 5.2, md, 18, true), earth, 0, 0, MAG.front - md / 2);
+    const cap = new THREE.CircleGeometry(hw, 18, 0, Math.PI); cap.scale(1, 5.2 / hw, 1); B.add(cap, earth, 0, 0, -d / 2, Math.PI);      // its back
+    [-1, 1].forEach(function (s) {
+      B.box(conc, s * (MAG.door + (hw + 1 - MAG.door) / 2), 2.6, d / 2 - 1, hw + 1 - MAG.door, 5.2, 1.0);                                  // headwall, left and right of the door
+      B.box(conc, s * (w / 2 + 1.5), 1.5, d / 2 + 0.4, 0.8, 3.0, 3.2, s * 0.35);                                                          // wing walls
+      B.box(dark, s * (MAG.half + 0.15), MAG.h / 2, zc, 0.3, MAG.h, L);                                                                   // the room
+    });
+    B.box(conc, 0, (MAG.doorH + 5.2) / 2, d / 2 - 1, MAG.door * 2, 5.2 - MAG.doorH, 1.0);
+    B.box(dark, 0, MAG.h / 2, MAG.back - 0.15, MAG.half * 2, MAG.h, 0.3); B.box(dark, 0, MAG.h + 0.15, zc, MAG.half * 2 + 0.6, 0.3, L); B.box(dark, 0, 0.02, zc + 0.5, MAG.half * 2, 0.04, L + 1);
     B.box(cm(C.warn), 0, 4.0, d / 2 - 0.45, 3.2, 0.5, 0.06);
     B.box(cm(C.steel), 0, 6.3, -d / 2 + 2, 0.15, 3, 0.15);                        // lightning mast
-    B.flush(g, "base-igloo");
+    const shell = B.fuse(g, "fort-igloo");
+    const leaves = [-1, 1].map(function (s) {                                      // hinged on the outer edge; +y turns the left one open
+      const leaf = new THREE.Group(), D = new Batch(); leaf.name = "igloo-leaf"; leaf.position.set(s * MAG.door, 0, d / 2 - 0.42); leaf.userData.dynamic = true;
+      D.box(steel, -s * MAG.door / 2, MAG.doorH / 2 + 0.02, 0, MAG.door - 0.03, MAG.doorH - 0.04, 0.12);
+      [0.5, 1.6, 2.7].forEach(function (h) { D.box(cm(0x3a3f39), -s * MAG.door / 2, h, 0.08, MAG.door - 0.3, 0.12, 0.05); D.box(cm(0x2b2f2b), -s * 0.05, h, 0.09, 0.16, 0.26, 0.09); });
+      D.box(cm(0x2b2f2b), -s * (MAG.door - 0.16), 1.25, 0.1, 0.12, 0.7, 0.08); if (s > 0) D.box(cm(0x8b7a3a), -s * (MAG.door - 0.04), 1.22, 0.16, 0.12, 0.16, 0.07);       // the bar, the padlock
+      D.fuse(leaf, "igloo-leaf"); g.add(leaf); return leaf;
+    });
     K.root.add(g);
-    host.solid(b.x, b.z - 1, w, d - 1, 0, 4.6, "igloo");
+    const S = [], z0 = b.z - d / 2, side = hw - MAG.half;
+    [-1, 1].forEach(function (s) { S.push(host.solid(b.x + s * (MAG.half + side / 2), b.z + (MAG.front - d / 2) / 2, side, md, 0, 4.3, "igloo")); S.push(host.solid(b.x + s * (MAG.door + (hw + 1 - MAG.door) / 2), b.z + d / 2 - 1, hw + 1 - MAG.door, 1, 0, 5.2, "igloo")); });
+    S.push(host.solid(b.x, z0 + (d / 2 + MAG.back) / 2, MAG.half * 2, d / 2 + MAG.back, 0, 4.6, "igloo"), host.solid(b.x, b.z + zc, MAG.half * 2, L, MAG.h, 4.8, "igloo"), host.solid(b.x, b.z + d / 2 - 1, MAG.door * 2, 1, MAG.doorH, 5.2, "igloo"));
+    const door = host.solid(b.x, b.z + d / 2 - 0.42, MAG.door * 2, 0.24, 0, MAG.doorH, "igloo door");
+    if (host.stores) host.stores({ kind: "igloo", id: b.id, group: g, shell: shell, x: b.x, z: b.z, w: w, d: d, leaves: leaves, door: door, solids: S, room: MAG, face: face });
     return g;
   }
   // AN EARTH WALL, long along its deeper side: what is behind it stays standing
