@@ -515,7 +515,7 @@
   function gunfire(k) {
     const B = CBZ.brain; if (!B || !B.memory || !B.memory.heard) return false;
     const now = B.now ? B.now() : 0;
-    for (const p of k.men) { if (!alive(p)) continue; const h = B.memory.heard(p); if (h && (h.kind === "gunshot" || h.kind === "explosion") && now - h.t < 3 && h.d < (h.kind === "explosion" ? 120 : 55) && !k.men.includes(h.source)) return true; }
+    for (const p of k.men) { if (!alive(p)) continue; const h = B.memory.heard(p); if (h && (h.kind === "gunshot" || h.kind === "explosion") && now - h.t < 3 && h.d < (h.kind === "explosion" ? 120 : 55) && !k.men.includes(h.source)) { const s = h.source; count.heard = h.kind + ", " + Math.round(h.d) + " m off, " + (!s ? "nobody" : s.isPlayer || s === PA() ? "the player" : (s.name || s.kind || "?") + (s.kind ? " (" + s.kind + ")" : "")); return true; } }
     return false;
   }
   function run(k, P, A, dt, sense) {
