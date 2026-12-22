@@ -33,7 +33,7 @@
     kitchen:{kitchenyard:1,kitchen:1,store:1,staffroom:1},
     hand:{yard:1,terrace:1,landing:1,kitchenyard:1,garage:1,kennels:1,hall:1,kitchen:1,staffroom:1,"lodge:guards":1,"lodge:bunks":1,"lodge:wc":1,lodge:1},
   };
-  F.rennerMay=(zone,pass,d)=>!!(OPEN[zone]||pass==="guest"&&d.party&&MAY.guest[zone]||pass==="kitchen"&&d.staff&&MAY.kitchen[zone]||pass==="hand"&&MAY.hand[zone]);
+  F.rennerMay=(zone,pass,d)=>!!(OPEN[zone]||pass==="guest"&&d.party&&MAY.guest[zone]||pass==="kitchen"&&d.staff&&MAY.kitchen[zone]||(pass==="hand"||pass==="friend")&&MAY.hand[zone]||pass==="friend"&&(zone==="cards"||zone==="lounge"||zone==="wc"));
   const FORMAL={suit:1,tuxedo:1,dress:1,designer:1},WORK={chef:1,waiter:1,coveralls:1,hivis:1,vendor:1,valet:1,driver:1,janitor:1};
   P.dressed=w=>!!w&&!w.cop&&!!(w.formal||FORMAL[w.id]);P.working=w=>!!w&&!w.cop&&!!WORK[w.id];
   const worn=()=>g.cityWornOutfit||null,me=()=>C.city&&C.city.playerActor,armed=()=>!!(C.cityHasGun&&C.cityHasGun()),say=(p,t)=>{if(p&&!p.dead&&C.citySay)C.citySay(p,t,null,2.6);},note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||3);};
@@ -116,5 +116,5 @@
     // a guest with his word given, or his own people: the gate does not make them wait
     if(L.pass&&L.pass.kind!=="kitchen"&&!L.broken&&Math.hypot(p.x-P.x-W.x1,p.z-P.z-P.gate.z)<9)P.openGate(4);
   });
-  if(C.onNewDay)C.onNewDay(()=>{const L=P.life;if(L){L.shownOut=0;L.cries=0;L.pass=L.pass&&L.pass.kind==="hand"?L.pass:null;}});
+  if(C.onNewDay)C.onNewDay(()=>{const L=P.life;if(L){L.shownOut=0;L.cries=0;L.pass=L.pass&&/hand|friend/.test(L.pass.kind)?L.pass:null;}});
 })(window.CBZ);

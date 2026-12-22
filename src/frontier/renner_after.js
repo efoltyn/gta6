@@ -29,7 +29,8 @@
   P.stopped=()=>!!(P.D&&P.D.gone);
   P.owner=()=>P.D&&P.D.heir?["Marek Holub","m"]:["Casimir Renner","m"];
   P.noticed=l=>{
-    const D=P.D,d=day();if(D.gone)return;D.guard=d+5;D.owed=(D.owed||0)+l.cash+l.watches*2000+l.cars*20000+(l.book?6000:0);D.talk={day:d,what:l.book?"book":l.cars?"cars":l.watches&&!l.cash?"watches":"cash"};
+    const D=P.D,d=day();if(D.gone)return;if(l.seen){D.trust=0;D.work=null;if(P.life)P.life.pass=null;}           // (a man of his who was seen at it is not one any more)
+    D.guard=d+5;D.owed=(D.owed||0)+l.cash+l.watches*2000+l.cars*20000+(l.book?6000:0);D.talk={day:d,what:l.book?"book":l.cars?"cars":l.watches&&!l.cash?"watches":"cash"};
     if(l.seen)hunt(3);save();
   };
   const hunt=n=>{const D=P.D;D.hunt={until:day()+n,sent:D.hunt?D.hunt.sent:0};};
