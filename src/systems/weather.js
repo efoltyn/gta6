@@ -396,7 +396,7 @@
       const B = CBZ.playerFlashlight && CBZ.playerFlashlight.beam, dark = CBZ.nightAmount || 0;
       if (B && B.on && dark > 0.2) {
         const bx = B.x - B.ox, by = B.y - B.oy, bz = B.z - B.oz, bl = Math.max(0.05, Math.sqrt(bx * bx + by * by + bz * bz));
-        fallU.uLo.value.set(B.ox, B.oy, B.oz, dark * (B.kind === "phone" ? 0.5 : 1.7));
+        fallU.uLo.value.set(B.ox, B.oy, B.oz, dark * (B.kind === "phone" ? 0.9 : 3.2));
         fallU.uLd.value.set(bx / bl, by / bl, bz / bl, B.cos);
       } else fallU.uLo.value.w = 0;
       if (ashMix > 0.001) fallU.uCol.value.lerp(_ashGrain.clone().multiplyScalar(Math.max(0.15, k)), ashMix);

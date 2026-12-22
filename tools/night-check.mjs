@@ -54,7 +54,7 @@ function boot(mode, more) {
   const N = bootNight({
     root: ROOT, mode, document: doc, config: Object.assign({ LIGHT_BUDGET_POINT: 8, LIGHT_BUDGET_SPOT: 4 }, more && more.config),
     files: ["src/core/lightpin.js", "src/core/lodlights.js", "src/systems/brain.js", "src/systems/fixtures.js", "src/entities/searchlight.js", "src/weapons/flashlight.js",
-      "src/systems/playerflashlight.js", "src/systems/nightsight.js", "src/city/nighttorches.js"],
+      "src/systems/playerflashlight.js", "src/systems/nightsight.js", "src/city/nighttorches.js", "src/city/beamshadows.js"],
     cbz: Object.assign({
       city: { arena: { groundHeightAt: () => 0 } }, cityNav: { indoorLotAt: (x, z) => (x > -10 && x < 10 && z > 14 && z < 34 ? { building: { h: 12, oy: 0 } } : null) },
       towerHeadY: 18, prisonTowers: [], cityCars: [], cityPeds: [], cityCops: [], guards: [], clearLineOfFire: () => true, floorAt: () => 0, groundAt: () => 0,
@@ -241,34 +241,56 @@ function crowd(budget, device) {
 crowd({ p: 8, s: 4 }, "desktop"); crowd({ p: 3, s: 1 }, "phone");
 
 /* ---------------------------------------------------------------- 8 */
-console.log("\nyour own light on a man in a dark shirt, at the middle of the beam (no moon)");
+console.log("\nwhat your light does (no moon): a man in a dark shirt, the ground he stands on, lane paint, by distance");
 N.stand(PLACE.desert); N.at(0, 6);
+C.camera.position.set(PLACE.desert.x, 1.62, PLACE.desert.z); C.camera.rotation.set(-0.06, 0, 0); C.camera.updateMatrixWorld(true);
 const vehicle = { pos: { x: PLACE.desert.x, y: 0, z: PLACE.desert.z }, heading: Math.PI, _lampsOn: true, group: new N.THREE.Group() };
 vehicle.group.position.set(PLACE.desert.x, 0, PLACE.desert.z); vehicle.group.rotation.y = Math.PI; vehicle.group.userData.vehicleDims = { length: 4.6, height: 1.45, width: 1.9 };
-function beamRow(what) {
+const D8 = [3, 7, 14, 25, 40, 60], PAINT = [0.86, 0.87, 0.88];
+function beamRow(what, phoneBudget) {
   C.game.cityInv = what === "torch" ? { Flashlight: 1 } : {};
   C.player.driving = what === "car"; C.player._vehicle = what === "car" ? vehicle : null;
   C.playerFlashlight.set(what !== "car"); N.settle(8);
-  const a = C.playerFlashlightAudit(), s = N.seen;
-  const spots = []; C.scene.traverse((o) => { if (o.isSpotLight && o.userData.pinFirst) spots.push(o); });
-  const E = (d) => spots.reduce((q, l) => q + l.intensity * Math.pow(Math.max(0, 1 - d / l.distance), l.decay), 0);
-  const row = [5, 10, 20, 30, 45].map((d) => N.screen(ALB.shirt.map((c, i) => c * E(d) * [1, 0.95, 0.84][i])));
-  console.log("    " + pad(what, 8) + "(" + a.kind + ")  " + [5, 10, 20, 30, 45].map((d, i) => d + " m " + pad(row[i], 13)).join(" "));
-  return { row: row.map(lumOf), kind: a.kind };
+  const a = C.playerFlashlightAudit(), eye = what === "car" ? [PLACE.desert.x, 2.4, PLACE.desert.z + 6] : [C.camera.position.x, C.camera.position.y, C.camera.position.z];
+  const at = (alb, d, y, n) => { const p = [PLACE.desert.x, y, PLACE.desert.z - d - (what === "car" ? 2.4 : 0)], amb = N.radiance(alb, n[1] ? "up" : "z", d + 5); return N.screen(N.spots(alb, p, n, eye).map((q, i) => q + amb[i])); };
+  const row = {};
+  for (const [k, alb, y, n] of [["man", ALB.shirt, 1.2, [0, 0, 1]], ["road", ALB.asphalt, 0, [0, 1, 0]], ["sand", ALB.sand, 0, [0, 1, 0]], ["paint", PAINT, 0, [0, 1, 0]]]) {
+    const px = D8.map((d) => at(alb, d, y, n)); row[k] = px.map(lumOf);
+    console.log("    " + pad(k === "man" ? what : "", 7) + pad(k, 7) + D8.map((d, i) => d + " m " + pad(px[i], 12)).join(" "));
+  }
+  row.kind = a.kind; row.lens = N.seen.expo;
+  return row;
 }
-const none = lumOf(N.surface(ALB.shirt, "z", 20));
 const tq = beamRow("torch"), ph = beamRow("phone"), cr = beamRow("car");
-ok(tq.kind === "torch" && ph.kind === "phone" && cr.kind === "car", "each is its own light");
-ok(tq.row[2] > 60 && tq.row[3] > 25, "the torch still shows him at 30 m");
-ok(ph.row[0] > 40 && ph.row[2] <= none + 2, "the phone's light is gone by 20 m");
-ok(ph.row.every((x, i) => x <= tq.row[i] + 1) && cr.row[3] > tq.row[3], "phone < torch < headlights at range");
-let drawn = true; C.fpsArmed = () => drawn; C.cityHolster = () => { drawn = false; }; C.player.driving = false; C.player._vehicle = null; C.playerFlashlight.set(true); N.settle(0.3);
+ok(tq.kind === "torch" && ph.kind === "phone" && cr.kind === "car", "each is its own light (the lens at " + tq.lens.toFixed(2) + ", " + ph.lens.toFixed(2) + ", " + cr.lens.toFixed(2) + ")");
+ok(tq.man[2] > 150 && tq.man[4] > 40, "the torch: a man at 14 m is lit clearly, at 40 m he is still there");
+ok(tq.road[1] > 60 && tq.sand[1] > 120, "...and the ground on the way to him is bright");
+ok(cr.road[1] > 70 && cr.road[3] > 60 && cr.road[4] > 35 && cr.road[5] > 12, "headlights light the road itself out to sixty metres");
+ok(cr.paint[3] > 1.8 * cr.road[3] && cr.man[3] > 150, "lane paint flares, and a man at the roadside at 25 m stands in full light");
+ok(ph.road[0] > 25 && ph.road[0] < tq.road[0] && ph.man[1] > 60 && ph.man[3] < 12, "the phone: the ground at your feet, a face across a room, nothing at 25 m");
+let drawn = true; C.player.driving = false; C.player._vehicle = null; C.playerFlashlight.set(true); C.fpsArmed = () => drawn; C.cityHolster = () => { drawn = false; }; C.player.driving = false; C.player._vehicle = null; C.playerFlashlight.set(true); N.settle(0.3);
 ok(C.playerFlashlightAudit().kind === null && !C.player.flashlightOn, "a gun in the hand puts the phone's light away");
 C.game.cityInv = { Flashlight: 1 }; N.settle(0.3);
 ok(C.playerFlashlightAudit().kind === "torch", "...and not the torch");
 C.game.cityInv = {}; N.settle(0.3); C.playerFlashlight.toggle(); N.settle(0.3);
 ok(!drawn && C.playerFlashlightAudit().kind === "phone", "asking for the phone's light puts the gun away");
 C.playerFlashlight.set(false);
+
+console.log("\nthe shape behind a man in the beam");
+{
+  const TH = N.THREE, G = new TH.Group(); C.player.driving = false; C.player._vehicle = null; C.game.cityInv = { Flashlight: 1 }; C.playerFlashlight.set(true);
+  G.position.set(PLACE.desert.x, 0, PLACE.desert.z - 4);
+  C.cityPeds.push({ name: "Man", pos: G.position, group: G, char: { parts: {} }, armed: true });
+  // a wall five metres behind him, for anything that asks the world for one
+  const wz = PLACE.desert.z - 9;
+  C.rayColliders = (ox, oy, oz, dx, dy, dz, maxT, out) => { const t = dz < 0 ? (wz - oz) / dz : 1e9; if (!(t > 0.03 && t < maxT)) return null; Object.assign(out, { hit: true, t, x: ox + dx * t, y: oy + dy * t, z: wz, nx: 0, ny: 0, nz: 1 }); return {}; };
+  N.settle(1.5); const s = C.beamShadows.state();
+  ok(s.floors >= 1 && s.walls >= 1, "one on the ground, one on the wall behind him");
+  ok(s.tallest > 2.6, "and on the wall he stands " + s.tallest + " m tall");
+  C.playerFlashlight.set(false); N.settle(0.5);
+  ok(C.beamShadows.state().floors === 0, "no light, no shadow");
+  C.rayColliders = null; C.cityPeds.length = 0;
+}
 
 /* ---------------------------------------------------------------- 9 */
 console.log("\nan officer's torch, on the real body");

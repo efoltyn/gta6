@@ -523,19 +523,20 @@
                lamp is a lamp, not a white-out), 1.10 fully open. Never more:
                opened further, a night field turns into a grey day.
        near    the light that lets you see your own body and the ground a few
-               steps ahead (CBZ.setNightEye), gone past NEAR metres. Half of it
-               is there from the first moment, so the screen is never blank;
+               steps ahead (CBZ.setNightEye), gone past NEAR metres. Out of a
+               lit door it is all but nothing for a second (that is the black
+               you step into), half way there by three, all there by six;
                moonlight and lamps replace it.
        rods    colour drains out of what is dark.
        black   the film grade's lifted blue black goes, or "black" is a blue.
      Inside a lit building at night the near light IS the room's own light:
      warm, reaching across a room and no further. */
-  const EYE = { dark: 0, r: 0, g: 0, b: 0, r0: 0, r1: 0, cut: 0, rod: 0, black: 0, lens: 1 };
+  const EYE = { dark: 0, r: 0, g: 0, b: 0, r0: 0, r1: 0, cut: 0, rod: 0, black: 0, lens: 1, rough: 0, back: 0 };
   const EYE_OPEN = 7;                    // seconds from lamplight to all you will ever see
   const NEAR_IN = 1.5, NEAR_OUT = 10;    // m past the body: full light to, gone by
   // a phone is looked at in daylight, with a hand over half of it: it keeps
-  // more of the near light from the first moment, and a little more of it
-  const NEAR_START = CBZ.isMobileDevice ? 0.62 : 0.50, NEAR_GAIN = CBZ.isMobileDevice ? 1.25 : 1.1;
+  // more of the near light through the first black beat, and a little more of it
+  const NEAR_START = CBZ.isMobileDevice ? 0.22 : 0.10, NEAR_GAIN = CBZ.isMobileDevice ? 1.25 : 1.1;
   const NEAR_COOL = [0.27, 0.31, 0.37], ROOM_WARM = [0.62, 0.54, 0.43];
   let boom = 0, heldNeed = 0, heldRoom = 0;
   function cityEye(dt, pl) {
@@ -549,7 +550,8 @@
     const D = EYE.dark;
     EYE.lens = 0.94 * (1 - N) + N * (0.70 + 0.40 * D * (1 - 0.4 * pl.moon));
     // moonlight and the town's own glow do the near light's work where there is any
-    const need = N * (1 - k) * (1 - 0.4 * pl.moon) * (1 - 0.55 * pl.town) * (NEAR_START + (1 - NEAR_START) * D) * NEAR_GAIN;
+    const up = clamp01((D - 0.10) / 0.75), open = up * up * (3 - 2 * up);          // nothing for the first beat, then it comes
+    const need = N * (1 - k) * (1 - 0.4 * pl.moon) * (1 - 0.55 * pl.town) * (NEAR_START + (1 - NEAR_START) * open) * NEAR_GAIN;
     const inR = N * room;
     if (Math.abs(need - heldNeed) > 0.03 || (need === 0) !== (heldNeed === 0)) heldNeed = need;
     if (Math.abs(inR - heldRoom) > 0.03 || (inR === 0) !== (heldRoom === 0)) heldRoom = inR;
@@ -568,6 +570,7 @@
     EYE.cut = N;
     EYE.rod = 0.75 * D * (1 - 0.5 * pl.town);
     EYE.black = N * (0.35 + 0.45 * D);
+    EYE.rough = 0.72 * N; EYE.back = 3 * N;          // a lamp on a road, on paint, on a sign (core/renderer.js cbzLampOn)
   }
 
   CBZ.onAlways(94.5, function (dt) {
@@ -615,8 +618,8 @@
     // ---- the city's night and the eye in it (cityEye, above) ------------
     const cityOn = !!(g && g.mode === "city" && CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false && rig && rig.place);
     if (cityOn) cityEye(dt, rig.place);
-    else { EYE.dark = 0; EYE.r = EYE.g = EYE.b = EYE.r0 = EYE.r1 = EYE.cut = EYE.rod = EYE.black = 0; }
-    if (CBZ.setNightEye) CBZ.setNightEye(EYE.r, EYE.g, EYE.b, EYE.r0, EYE.r1, EYE.cut, EYE.rod);
+    else { EYE.dark = 0; EYE.r = EYE.g = EYE.b = EYE.r0 = EYE.r1 = EYE.cut = EYE.rod = EYE.black = EYE.rough = EYE.back = 0; }
+    if (CBZ.setNightEye) CBZ.setNightEye(EYE.r, EYE.g, EYE.b, EYE.r0, EYE.r1, EYE.cut, EYE.rod, EYE.rough, EYE.back);
     if (CBZ.setBlackLevel) CBZ.setBlackLevel(Math.max(+CBZ.skyCut || 0, EYE.black));
 
     // ---- eye adaptation. Slow, bounded, and purely presentational.

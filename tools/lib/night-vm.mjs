@@ -93,6 +93,25 @@ export function bootNight(o) {
       return ["r", "g", "b"].map((c, i) => alb[i] * (lamp * WARM[i] + S.color[c] * S.intensity * nl + B.color[c] * B.intensity * nb
         + (H.groundColor[c] + (H.color[c] - H.groundColor[c]) * w) * H.intensity + E[i] * k));
     },
+    // every burning spot light on a surface at p with normal n, seen from the
+    // lens at eye: getSpotLightInfo + cbzLampOn (core/renderer.js)
+    spots(alb, p, n, eye) {
+      const out = [0, 0, 0], E = seen.eye, rough = E[7] || 0, back = E[8] || 0;
+      const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((q) => q / l); }, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+      const V = unit(eye.map((q, i) => q - p[i]));
+      CBZ.scene.traverseVisible((l) => {
+        if (!l.isSpotLight || !(l.intensity > 0)) return;
+        const lv = [l.position.x - p[0], l.position.y - p[1], l.position.z - p[2]], d = Math.hypot(...lv), Ld = unit(lv);
+        const axis = unit([l.position.x - l.target.position.x, l.position.y - l.target.position.y, l.position.z - l.target.position.z]);
+        const cone = ss(Math.cos(l.angle), Math.cos(l.angle * (1 - l.penumbra)), dot(Ld, axis)), nl = dot(n, Ld);
+        if (cone <= 0 || nl <= 0) return;
+        const k = l.intensity * cone * Math.pow(Math.max(0, 1 - d / l.distance), l.decay) * nl;
+        const f = rough > 0 ? Math.pow(Math.max(nl, 0.004), -rough) * ss(0, 0.010, nl) * (1 + back * Math.pow(Math.max(0, dot(V, Ld)), 32) * ss(0.80, 0.90, Math.max(...alb))) : 1;
+        ["r", "g", "b"].forEach((c, i) => { out[i] += alb[i] * l.color[c] * k * f; });
+      });
+      return out;
+    },
     screen(lin) { return toneMap(lin, seen.expo, seen.black, seen.eye[6] || 0); },
     surface(alb, face, dist) { return N.screen(N.radiance(alb, face, dist)); },
     haze() { const c = CBZ.scene.fog.color; return N.screen([c.r, c.g, c.b]); },

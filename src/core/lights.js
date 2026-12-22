@@ -413,7 +413,7 @@
   };
   // irradiance, in the rig's own units (colour x intensity)
   const NIGHT = {
-    star: 0.012, moonSky: 0.034, town: 0.105, townCloud: 0.045, moonKey: 0.15,
+    star: 0.012, moonSky: 0.040, town: 0.105, townCloud: 0.045, moonKey: 0.34,
     cool: [0.56, 0.74, 1.10], warm: [1.10, 0.98, 0.84],
     gndCool: 0.42, gndWarm: 0.62,        // what comes back up off the ground, as a share
   };

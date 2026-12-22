@@ -63,9 +63,10 @@
      phone   what everybody has: the handset's own light, wide, weak, gone by
              twelve metres, and it needs a free hand (drawing a gun puts it
              out; asking for it puts the gun away). The hotbar's light cell is there after dark for anyone.
-     car     the lamps of the car you drive, on its nose, lighting the road
-             and whoever stands in it. Same lights, because a man at the wheel
-             is not holding a torch: the city never pays for both.
+     car     the lamps of the car you drive, the pair of them on its nose,
+             lighting the road and whoever stands in it. Same lights, because
+             a man at the wheel is not holding a torch: the city never pays
+             for both.
    The prison keeps the torch it was tuned with (KIND.prison).
 
    YOU LIGHT YOURSELF UP. `CBZ.player.flashlightOn` is the same field a guard
@@ -159,8 +160,8 @@
   /* PER LIGHT. hot/spill: SpotLight angle, penumbra, intensity by day and by
      night. dist/decay: r128's (1 - d/dist)^decay. The city's torch wants the
      real inverse-square shape (bright at your feet, still there at 40 m), so
-     its cut-off is far out and its decay steep: 73% at 5 m, 52% at 10, 23% at
-     20, 8% at 30. pool: the additive cookie's gain: since r187 every lit
+     its cut-off is far out and its decay steep: 80% at 5 m, 64% at 10, 38% at
+     20, 9% at 40. pool: the additive cookie's gain: since r187 every lit
      surface is lit per pixel, so in the city the lights themselves draw the
      spot and the cookie is only the glare of its centre; the prison was
      painted with the cookie and keeps it. reach: how far a beam still lands
@@ -170,12 +171,13 @@
   const KIND = {
     prison: { color: COLOR, hot: [0.19, 0.55, 0.22, 1.75], spill: [0.50, 0.95, 0.07, 0.55], dist: 26, decay: 2,
       pool: 0.36, poolA: 0.34, reach: 22, air: [0.15, 0.06], half: 0.42, near: 0 },
-    torch: { color: COLOR, hot: [0.17, 0.75, 0.25, 2.3], spill: [0.60, 1.0, 0.08, 0.6], dist: 60, decay: 3.6,
-      pool: 0.10, poolA: 0.17, reach: 42, air: [0.13, 0.05], half: 0.46, near: 7 },
-    phone: { color: 0xeaf1ff, hot: [0.62, 1.0, 0.05, 0.62], spill: [0.95, 1.0, 0.02, 0.22], dist: 15, decay: 2,
-      pool: 0, poolA: 0.5, reach: 11, air: [0.03, 0], half: 0.62, near: 3 },
-    car: { color: 0xfff0d2, hot: [0.24, 0.85, 0, 2.5], spill: [0.62, 1.0, 0, 0.8], dist: 85, decay: 3.4,
-      pool: 0, poolA: 0.2, reach: 60, air: [0.05, 0.02], half: 0.56, near: 9 },
+    torch: { color: COLOR, hot: [0.19, 0.8, 0.25, 3.0], spill: [0.70, 1.0, 0.08, 1.35], dist: 80, decay: 3.4,
+      pool: 0.12, poolA: 0.12, reach: 50, air: [0.20, 0.09], half: 0.50, near: 8 },
+    phone: { color: 0xeaf1ff, hot: [0.66, 1.0, 0.05, 0.7], spill: [0.98, 1.0, 0.02, 0.3], dist: 17, decay: 2,
+      pool: 0, poolA: 0.5, reach: 12, air: [0.04, 0], half: 0.62, near: 3 },
+    // (the pair is the two lamps: one each side of the nose, see aimFromCar)
+    car: { color: 0xfff0d2, hot: [0.42, 0.95, 0, 3.2], spill: [0.42, 0.95, 0, 3.2], dist: 130, decay: 3.2,
+      pool: 0, poolA: 0.2, reach: 75, air: [0.06, 0.02], half: 0.50, near: 9, twin: true },
   };
   function setOf(k) { return mode() === "escape" ? KIND.prison : KIND[k] || KIND.torch; }
   const AIM_MAX = 30;          // m the crosshair ray looks for what you are looking at
@@ -187,7 +189,7 @@
 
   // ---- the rig (built once, on first ownership) ---------------------------
   const R = {
-    built: false, hot: null, spill: null, target: null, pool: null, cone: null,
+    built: false, hot: null, spill: null, target: null, target2: null, pool: null, cone: null,
     world: null,        // the torch a BODY holds: a body hand, or the drawn gun's rail
     fp: null,           // the viewmodel's torch (own materials, viewmodel render queue)
     tpSide: 0,          // which body hand holds it: -1 left, 1 right, 0 none
@@ -198,12 +200,12 @@
     aimDist: AIM_FAR,   // camera -> what the crosshair is on (last frame), metres
     lands: "none",      // floor | wall | air (audit)
   };
-  function spot(color) {
+  function spot(color, target) {
     const s = new THREE.SpotLight(color, 0, 26, 0.3, 0.5, 2);
     s.castShadow = false;
     s.userData.mover = true;
     s.userData.pinFirst = true;     // core/lightpin.js: always inside the spot budget
-    s.target = R.target;
+    s.target = target;
     CBZ.scene.add(s);
     return s;
   }
@@ -225,11 +227,11 @@
   function build() {
     if (R.built || !THREE || !CBZ.scene) return;
     R.built = true;
-    R.target = new THREE.Object3D();
-    R.target.userData.mover = true;
-    CBZ.scene.add(R.target);
-    R.hot = spot(COLOR);
-    R.spill = spot(COLOR);
+    R.target = new THREE.Object3D(); R.target2 = new THREE.Object3D();
+    R.target.userData.mover = R.target2.userData.mover = true;
+    CBZ.scene.add(R.target); CBZ.scene.add(R.target2);
+    R.hot = spot(COLOR, R.target);
+    R.spill = spot(COLOR, R.target2);
 
     // THE POOL: the searchlights' soft cookie (hot core, faint reflector
     // rings, feathered edge), laid on WHATEVER the beam lands on and stretched
@@ -759,7 +761,8 @@
      (`_lampsOn`: a driven car, after dark). The lights go to its nose, along
      the body's own nose-to-tail axis (so they climb with it), dipped to land
      some thirty metres up the road. */
-  const _cf = new THREE.Vector3();
+  const _cf = new THREE.Vector3(), _cr = new THREE.Vector3();
+  let halfCar = 0;                // half the distance between its lamps
   function lampsOfCar(P) {
     const c = P.driving && !P._aircraft ? P._vehicle : null;
     return c && c._lampsOn && c.group && !c.dead ? c : null;
@@ -770,6 +773,7 @@
     c.group.getWorldDirection(_cf);
     _org.copy(c.group.position).addScaledVector(_cf, (D && D.length ? D.length * 0.5 : 2.2) + 0.15);
     _org.y += D && D.height ? Math.min(1.2, D.height * 0.44) : 0.66;
+    halfCar = (D && D.width ? D.width : 1.9) * 0.36;
     _fwd.copy(_cf); _fwd.y -= 0.028; _fwd.normalize();
   }
 
@@ -812,7 +816,7 @@
     const P = CBZ.player, cam = CBZ.camera;
     // a mode that swaps the scene root must not strand the rig
     if (R.hot.parent !== CBZ.scene && CBZ.scene) {
-      CBZ.scene.add(R.target); CBZ.scene.add(R.hot); CBZ.scene.add(R.spill); CBZ.scene.add(R.pool);
+      CBZ.scene.add(R.target); CBZ.scene.add(R.target2); CBZ.scene.add(R.hot); CBZ.scene.add(R.spill); CBZ.scene.add(R.pool);
       if (R.cone) CBZ.scene.add(R.cone);
     }
     if (!P || !P.pos || !cam || P.dead) { if (P) P.flashlightOn = false; hideAll(); return; }
@@ -919,10 +923,18 @@
     R.hot.position.copy(_org);
     R.spill.position.copy(_org);
     R.target.position.copy(_org).addScaledVector(_fwd, 8);
+    R.target2.position.copy(R.target.position);
+    if (K.twin && !R.one) {
+      // a lamp each side of the nose, each turned out a little to its own side:
+      // two beams that cross on the road and reach into both verges
+      _cr.crossVectors(_fwd, _up).normalize();
+      R.hot.position.addScaledVector(_cr, halfCar); R.target.position.addScaledVector(_cr, halfCar + 0.55);
+      R.spill.position.addScaledVector(_cr, -halfCar); R.target2.position.addScaledVector(_cr, -halfCar - 0.30);
+    }
     R.hot.intensity = (K.hot[2] + (K.hot[3] - K.hot[2]) * dark) * near;
     R.spill.intensity = R.one ? 0 : (K.spill[2] + (K.spill[3] - K.spill[2]) * dark) * near;
     lampsIn(true);
-    R.hot.updateMatrixWorld(); R.spill.updateMatrixWorld(); R.target.updateMatrixWorld();
+    R.hot.updateMatrixWorld(); R.spill.updateMatrixWorld(); R.target.updateMatrixWorld(); R.target2.updateMatrixWorld();
     if (src && src.userData.lensMat) src.userData.lensMat.emissiveIntensity = 1.2 + dark * 0.8;
 
     // ---- the pool on the first surface, the dust up to it --

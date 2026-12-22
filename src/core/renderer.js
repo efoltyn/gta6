@@ -179,7 +179,31 @@
     const SC = THREE.ShaderChunk;
     if (!SC || typeof SC.lights_pars_begin !== "string" || typeof SC.lights_fragment_begin !== "string") return;
     if (SC.lights_fragment_begin.indexOf("vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );") < 0) return;
-    SC.lights_pars_begin = "uniform vec4 cbzEye;\nuniform vec4 cbzEyeR;\n" + SC.lights_pars_begin;
+    /* WHAT A LAMP DOES TO A ROAD. Headlights sit 0.7 m off the ground: at 25 m
+       they strike the asphalt at under two degrees, and a matte (Lambert)
+       surface gives back the cosine of that, 3% of the light. So a car's lamps
+       lit a crash cushion forty metres off bright yellow and the road to it
+       not at all. A real road is rough: every grain and pit has a face turned
+       to the lamp, and an eye that sits near the lamp (at the wheel, behind a
+       torch) sees exactly those faces. For the spot lights of the city's night:
+         cbzEyeR.z  0..1, how much of the cosine is forgiven (light x
+                    cos^(1-z) instead of x cos)
+         cbzEyeR.w  how much harder a PALE surface throws it straight back
+                    (lane paint, signs, crash cushions, a number plate: 0.85 and
+                    up; sand and skin are not): the glass beads and prisms of
+                    anything made to be seen at night
+       Both 0 = the cosine law as ever, to the last bit. */
+    SC.lights_pars_begin = [
+      "uniform vec4 cbzEye;", "uniform vec4 cbzEyeR;",
+      "float cbzLampOn( const in float nl, const in float lv, const in vec3 alb ) {",
+      "  float k = clamp( nl, 0.0, 1.0 );",
+      "  float back = max( lv, 0.0 ); back *= back; back *= back; back *= back; back *= back; back *= back;",      // ^32: within ~15 degrees of the lamp
+      "  return pow( max( k, 0.004 ), - cbzEyeR.z ) * smoothstep( 0.0, 0.010, nl ) * ( 1.0 + cbzEyeR.w * back * smoothstep( 0.80, 0.90, max( alb.r, max( alb.g, alb.b ) ) ) );",
+      "}", "",
+    ].join("\n") + SC.lights_pars_begin;
+    const SPOT = "getSpotLightInfo( spotLight, geometryPosition, directLight );";
+    SC.lights_fragment_begin = SC.lights_fragment_begin.replace(SPOT, SPOT +
+      "\n\t\tif ( cbzEyeR.z > 0.0 ) directLight.color *= cbzLampOn( dot( geometryNormal, directLight.direction ), dot( geometryViewDir, directLight.direction ), material.diffuseColor );");
     SC.lights_fragment_begin += [
       "",
       "#if defined( RE_IndirectDiffuse )",
@@ -718,15 +742,16 @@
     const farAir = programUniforms({ cbzFarAir: 4 });
     CBZ.setFarAir = function (a, L, d0, d1) { if (+L > 0) farAir(a, L, d0, d1); else farAir(0, 0, 0, 0); };
 
-    /* CBZ.setNightEye(r, g, b, r0, r1, envCut, rod) — the eye in the dark
-       (installNightEye above, the rods in installToneMap). core/gfx.js calls
-       it every frame: the city's night, or all zeros. Steps are coarse on
+    /* CBZ.setNightEye(r, g, b, r0, r1, envCut, rod, rough, back) — the eye in
+       the dark (installNightEye above, the rods in installToneMap) and what a
+       lamp does to a rough or a pale surface (cbzLampOn). core/gfx.js calls it
+       every frame: the city's night, or all zeros. Steps are coarse on
        purpose: each new value is written into every program there is. */
     const eye = programUniforms({ cbzEye: 4, cbzEyeR: 4, cbzRod: 1 });
     const stepE = CBZ.isMobileDevice ? 0.02 : 0.01;
-    CBZ.setNightEye = function (r, g, b, r0, r1, envCut, rod) {
+    CBZ.setNightEye = function (r, g, b, r0, r1, envCut, rod, rough, back) {
       eye(q(r, 0, 4, stepE), q(g, 0, 4, stepE), q(b, 0, 4, stepE), q(envCut, 0, 1, 0.1),
-        q(r0, 0, 60, 0.5), q(r1, 0, 60, 0.5), 0, 0, q(rod, 0, 1, 0.05));
+        q(r0, 0, 60, 0.5), q(r1, 0, 60, 0.5), q(rough, 0, 0.9, 0.05), q(back, 0, 8, 0.25), q(rod, 0, 1, 0.05));
     };
 
     /* CBZ.setBlackLevel(k) — the film grade's lifted black (installToneMap's

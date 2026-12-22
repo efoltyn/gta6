@@ -23,8 +23,7 @@
 
    A DECAL LIGHTS THE ROAD AND NOTHING THAT STANDS ON IT. Two real lamps do
    that, inside core/lightpin.js's budget: the car YOU drive has the player's
-   own pair on its nose (systems/playerflashlight.js KIND.car; its head pool
-   stands down here), and the passing car that matters most to where you are
+   own pair on its nose (systems/playerflashlight.js KIND.car), and the passing car that matters most to where you are
    has the street's one spare (city/nighttorches.js). `_lampsOn` on a car is
    the word that its lamps burn: both read it, and so does every eye
    (systems/nightsight.js: stand in a car's headlights and you are lit).
@@ -216,12 +215,6 @@
     }
   }
 
-  // a slot drawn as nothing (its tail partner still burns in the same place)
-  function zeroSlot(m, slot) {
-    const n = m.userData.nw * m.userData.nl * 3, arr = m.geometry.attributes.position.array;
-    arr.fill(0, slot * n, (slot + 1) * n);
-  }
-
   CBZ.onUpdate(37.7, function () {
     const g = CBZ.game;
     // the isles' cars are the same city/vehicles.js records (world/island_vehicles.js)
@@ -250,9 +243,6 @@
     const cam = CBZ.camera.position;
     let n = 0, budget = RESAMPLE_BUDGET;
     const cars = CBZ.cityCars || [];
-    // the car with real lamps on its nose needs no painted ones
-    const PB = CBZ.playerFlashlight && CBZ.playerFlashlight.beam;
-    const real = PB && PB.on && PB.kind === "car" && CBZ.player ? CBZ.player._vehicle : null;
     for (let i = 0; i < cars.length && n < CAP; i++) {
       const c = cars[i];
       if (!lit(c)) { if (c) c._lampsOn = false; continue; }
@@ -286,8 +276,7 @@
         c._lampX = c.pos.x; c._lampZ = c.pos.z; c._lampH = h; c._lampBrake = brake;
       }
       const drape = f && ys && !c._lampFlat ? ys : null;
-      if (c === real) zeroSlot(head, n);
-      else writeSlot(head, n, hx, hz, h, HW, HEAD_LEN, drape, 0, carY + EPS + 0.03);
+      writeSlot(head, n, hx, hz, h, HW, HEAD_LEN, drape, 0, carY + EPS + 0.03);
       writeSlot(tail, n, tx, tz, h + Math.PI, TW, TL, drape, HV, carY + EPS + 0.03);
       n++;
     }
