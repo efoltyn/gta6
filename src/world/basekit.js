@@ -329,10 +329,24 @@
     pave("gravel", rect(AMX - 3.5, S - 12, AMX + 3.5, S - 9.5), "ammo-way");
     const AF = P.ammo = rect(AMX - 58, AMZ - 12.5, AMX + 58, S - 12);
     P.fences = [{ id: "ammo", x: AMX, z: AMZ, runs: [[AF.x0, AF.z0, AF.x1, AF.z0], [AF.x1, AF.z0, AF.x1, AF.z1], [AF.x1, AF.z1, AMX + 3.4, AF.z1], [AMX - 3.4, AF.z1, AF.x0, AF.z1], [AF.x0, AF.z1, AF.x0, AF.z0]] }];
-    P.booms.push({ gate: "ammo", x: AMX - 3.4, z: AF.z1, dx: 1, dz: 0, nx: 0, nz: -1, lane: "in", len: 6.6 });
+    P.booms.push({ gate: "ammo", x: AMX - 3.4, z: AF.z1, dx: 1, dz: 0, nx: 0, nz: -1, lane: "both", len: 6.6 });
     P.guards.push({ id: "ammo", x: AMX + 4.6, z: AF.z1 + 1.2, face: 0 });
     P.signs.push({ text: "ammo", x: AMX - 5.6, z: AF.z1 + 0.35, face: 4 }, { text: "ammo", x: AF.x1 + 0.4, z: AMZ + 4, face: 1 }, { text: "ammo", x: AF.x0 - 0.4, z: AMZ + 4, face: 3 });
     P.anchors.ammo = { x: AMX, z: AMZ + 13 };
+
+    /* ---------------- THE AIRFIELD'S FENCE ----------------
+       From the west wire round the fuel farm, along the south side of the gate
+       road, round the helicopters to the east wire. Vehicles go in at the cargo
+       lane (the tanks to the transport's ramp) and on the way round; on foot there
+       are two gaps in it, one with a man, one between the tower and the fire
+       station without. (Whoever had got through the wire walked up to the bomber.) */
+    const FZ = 10, CL = [E - 115.5, E - 94.5];
+    P.fences.push({ id: "field", x: 0, z: 90, runs: [[W + 9.4, 83, -166, 83], [-166, 83, -166, FZ], [-166, FZ, -93, FZ], [-89, FZ, 0, FZ], [3.4, FZ, CL[0], FZ], [CL[1], FZ, E - 50, FZ], [E - 50, FZ, E - 50, 18], [E - 50, 18, E - 9.9, 18], [E - 4.6, 18, E, 18], [W, 83, W + 4.1, 83]] });
+    P.gaps = [{ x: -91, z: FZ, w: 4 }, { x: 1.7, z: FZ, w: 3.4 }];
+    P.booms.push({ gate: "cargo", x: CL[0], z: FZ, dx: 1, dz: 0, nx: 0, nz: 1, lane: "both", len: 10.2 }, { gate: "cargo", x: CL[1], z: FZ, dx: -1, dz: 0, nx: 0, nz: 1, lane: "both", len: 10.2 });
+    P.booms.push({ gate: "track east", x: E - 9.9, z: 18, dx: 1, dz: 0, nx: 0, nz: 1, lane: "both", len: 5 }, { gate: "track west", x: W + 9.4, z: 83, dx: -1, dz: 0, nx: 0, nz: 1, lane: "both", len: 5 });
+    P.guards.push({ id: "flight", x: -95, z: FZ - 1.6, face: Math.PI }, { id: "cargo", x: CL[0] - 1.6, z: FZ - 1.4, face: Math.PI });
+    [[-98.5, 2], [-60, 2], [6.6, 2], [70, 2], [CL[1] + 3, 2], [-140, 2]].forEach(function (q) { P.signs.push({ text: "field", x: q[0], z: FZ - 0.35, face: 2 }); });
 
     /* ---------------- SUPPLY YARD ----------------
        Where the ammunition was, by the north gate: a warehouse open to the back

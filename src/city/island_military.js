@@ -395,9 +395,9 @@
         const a = G[i], mx = a.x + a.dx * a.len * 0.5, mz = a.z + a.dz * a.len * 0.5, q = D[a.gate] || (D[a.gate] = { army: armyAt(mx, mz), lorry: 1e9 });
         if (q.lorry === 1e9) { q.lorry = 1e8; const L = CBZ.cityCars; for (let k = 0; L && k < L.length; k++) { const c = L[k]; if (c && c.pos && !c.dead && !c.player && (c.ai || c.npcDriver) && Math.abs(c.v || 0) > 0.5) q.lorry = Math.min(q.lorry, Math.hypot(c.pos.x - mx, c.pos.z - mz)); } }
         // which side of the wire is he on: "in" is his lane when he comes from outside
-        const inside = (P.pos.x - a.x) * a.nx + (P.pos.z - a.z) * a.nz > 0, mine = !!car && (a.lane === "out") === inside, you = mine ? Math.hypot(P.pos.x - mx, P.pos.z - mz) : null;
+        const inside = (P.pos.x - a.x) * a.nx + (P.pos.z - a.z) * a.nz > 0, mine = !!car && (a.lane === "both" || (a.lane === "out") === inside), you = mine ? Math.hypot(P.pos.x - mx, P.pos.z - mz) : null;
         a.look = you != null && you < GATE_NEAR && v < 4 ? a.look + 0.25 : 0;
-        a.open = gateRule({ lane: a.lane, army: q.army, lorry: q.lorry, you: you, looked: a.look, trusted: trusted, level: level, stand: stand, hold: GATE.hold });
+        a.open = gateRule({ lane: a.lane === "both" ? inside ? "out" : "in" : a.lane, army: q.army, lorry: q.lorry, you: you, looked: a.look, trusted: trusted, level: level, stand: stand, hold: GATE.hold });
       }
     }
     for (let i = 0; i < G.length; i++) {
