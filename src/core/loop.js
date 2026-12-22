@@ -15,7 +15,7 @@
   const PHONE_STAG_VEH_RE = /^src\/(?:systems\/(?:verbs_strike|bodymove|grapple|bodydoors|swim)|city\/(?:interactions|boarding|vehicle_hold|blobshadows|clothingstore|turftags|fitout|govcomplex|officials|power|economy|housing|relationships|crime_witness))\.js:/;
   function classifyStag(u) {
     const s = (u && (u.source || u.__src)) || "";
-    const k = PHONE_STAG_ALWAYS_RE.test(s) ? 1 : (PHONE_STAG_VEH_RE.test(s) ? 2 : 0);
+    const k = (u && u.fn && u.fn._third) || PHONE_STAG_ALWAYS_RE.test(s) ? 1 : (PHONE_STAG_VEH_RE.test(s) ? 2 : 0);
     if (u) { u._phoneStag = k; u._dtBank = u._dtBank || 0; }
     return k;
   }

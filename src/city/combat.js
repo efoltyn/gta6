@@ -1376,7 +1376,7 @@
   // one frame in four on the time it banked)
   let _ageFrame = 0, _ageFarDt = 0;
   const _ageLists = [null, null, null];
-  CBZ.onUpdate(13, function (dt) {
+  (CBZ.onThird || CBZ.onUpdate)(13, function (dt) {
     if (!econ()) return;
     _ageFrame++;
     const nearL = CBZ.cityPedsNear && CBZ.cityPedsNear();
@@ -1423,7 +1423,7 @@
   // Only actors that have actually been hit carry these fields, so the common
   // case is a couple of cheap field checks. (Bleeding is systems/vitals.js's:
   // the blade's private hp drain that used to live here is gone.)
-  CBZ.onUpdate(14, function (dt) {
+  (CBZ.onThird || CBZ.onUpdate)(14, function (dt) {
     if (!econ()) return;
     const peds = CBZ.cityPeds, cops = CBZ.cityCops;
     const tickActor = function (a) {
@@ -1457,7 +1457,7 @@
   // that isn't (flag off, or a melee path outside peds.js). The decay loop at
   // the bottom is untouched and still owns both.
   let _telegraphT = 0;
-  CBZ.onUpdate(15, function (dt) {
+  (CBZ.onThird || CBZ.onUpdate)(15, function (dt) {
     if (g.mode !== "city" || g.state !== "playing" || P.dead) return;
     if (_telegraphT > 0) _telegraphT -= dt;
     let threat = null, bd = 2.9 * 2.9;

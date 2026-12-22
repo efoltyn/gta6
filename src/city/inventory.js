@@ -512,13 +512,29 @@
     root.add(prop);
     ped._invLootProp = prop;
   }
+  /* WHAT FELL OUT OF HIS POCKETS, A MOMENT AFTER HE FELL. It was made in the very step
+     he died: a wallet and a phone modelled and joined, 9 ms on top of everything else a
+     death sets going (phone profile, 2026-12-22). Now a third of a second later, a thing
+     a step, and laid down when both are there. */
+  const FALLEN = [];
+  if (CBZ.onUpdate) CBZ.onUpdate(36.9, function (dt) {
+    const q = FALLEN[0]; if (!q) return;
+    for (let i = 0; i < FALLEN.length; i++) FALLEN[i].t -= dt || 0.016;
+    if (q.t > 0) return;
+    const ped = q.ped, dl = ped && ped.dead && ped.deadLoot;
+    if (!dl || dl.looted || q.n >= 2) { FALLEN.shift(); if (ped) mountCorpseProp(ped); return; }
+    if (q.n++ === 0) { if (dl.cash > 0) { if (dl.cash >= 1500) assetProp(null, null, "cashpile", cashOpts(dl.cash)); else assetProp("Wallet", items()["Wallet"] || null, "wallet", null); } }
+    else { const sp = spillName(dl.items); if (sp) assetProp(sp, items()[sp] || null, null, null); }
+  });
+  // (the one thing nearly everybody has on him, made in an idle moment)
+  if (CBZ.afterBoot) CBZ.afterBoot(function () { if (CBZ.game && CBZ.game.mode === "city") assetProp("Wallet", items()["Wallet"] || null, "wallet", null); });
   function installCorpseLootWraps() {
     if (typeof CBZ.cityKillPed === "function" && !CBZ.cityKillPed._invLootWrap) {
       const origKill = CBZ.cityKillPed;
       const wrappedKill = function (ped) {
         const wasDead = !ped || ped.dead;
         const r = origKill.apply(this, arguments);
-        if (!wasDead && ped && ped.dead) mountCorpseProp(ped);
+        if (!wasDead && ped && ped.dead) FALLEN.push({ ped: ped, dl: null, t: 0.3, n: 0 });
         return r;
       };
       for (const k in origKill) if (Object.prototype.hasOwnProperty.call(origKill, k)) wrappedKill[k] = origKill[k];

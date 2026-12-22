@@ -2063,6 +2063,11 @@
       fn(d);
     };
   }
+  /* ONE STEP IN THREE, ON A PHONE. For work nobody can see happen: who has a shop to
+     stand in, whose guard is down again, which man in the queue is next. It gets the
+     time of the steps it sat out (core/loop.js _dtBank), a third of these run in each
+     step, and on a computer they run in every one. Not for anything that moves. */
+  CBZ.onThird = function (order, fn) { fn._third = true; CBZ.onUpdate(order, fn); };
   CBZ.onHz = function (hz, order, fn) { CBZ.onUpdate(order, wrapHz(hz, fn)); };
   CBZ.onAlwaysHz = function (hz, order, fn) { CBZ.onAlways(order, wrapHz(hz, fn)); };
   /* AFTER THE BOOT, IN IDLE TIME. Work a run needs soon but not before its

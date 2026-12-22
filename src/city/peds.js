@@ -3702,7 +3702,7 @@
       }
     }
   });
-  CBZ.onUpdate(35.4, function () {
+  (CBZ.onThird || CBZ.onUpdate)(35.4, function () {
     if (!CBZ.CONFIG.LAZY_VENDORS) return;
     if (CBZ.game && CBZ.game.mode !== "city") return;
     const A = pedArena();

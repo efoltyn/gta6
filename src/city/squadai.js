@@ -462,7 +462,7 @@
   //     Covers everyone WE own a slot for (_sqOwn, incl. companions) PLUS unshaped
   //     lone fighters (state==='fight'). Skips gangs.js-owned bodies. Budgeted.
   // =========================================================================
-  CBZ.onUpdate(34.59, function (dt) {
+  (CBZ.onThird || CBZ.onUpdate)(34.59, function (dt) {
     if (!on() || !inCity()) return;
     const peds = CBZ.cityPeds; if (!peds || !peds.length) return;
     const P = CBZ.player;

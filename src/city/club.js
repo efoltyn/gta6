@@ -688,7 +688,7 @@
   };
 
   // ---------- per-frame --------------------------------------------------
-  CBZ.onUpdate(36, function (dt) {
+  (CBZ.onThird || CBZ.onUpdate)(36, function (dt) {
     if (g.mode !== "city") return;
     if (g.state && g.state !== "playing") return;     // paused / menu
 
