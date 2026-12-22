@@ -191,7 +191,7 @@
   }
   // the other things on the glass the pills may not sit on (touch controls,
   // the radar, the pause button, the seat's way out)
-  const AVOID = ["#tstick", "#tbtns .tbtn", "#tveh .tvbtn", "#hudPauseBtn", "#cRadar", "#tExit", "#cWpn", "#hotbar", "#cTopRight"];
+  const AVOID = ["#tstick", "#tbtns .tbtn", "#tveh .tvbtn", "#hudPauseBtn", "#cRadar", "#tExit", "#cWpn", "#hotbar", "#cTopRight", "#survVerbs .svbtn", "#liftPanel", ".dz-btn", ".hm-verb"];
   function controls() {
     const out = [];
     for (const sel of AVOID) {

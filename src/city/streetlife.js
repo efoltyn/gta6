@@ -2192,6 +2192,7 @@
     C.dressRig(ch, look);
     ped.outfit = L.shirt;
   }
+  CBZ.paintPerson = paintRig;                      // (a real body made up as a painted one: a driver too, city/vehicles.js occPromoteSeat)
   function assign(ent, r) {
     const ped = ent.ped, g = mG[r];
     ent.row = r; ent.g = g; ent.gs = g >= 0 ? gSer[g] : 0;
