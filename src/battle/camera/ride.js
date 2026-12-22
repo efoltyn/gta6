@@ -373,13 +373,14 @@ RIDE.next = function () {
    are not drawn; everything below his collar is. */
 function rideHead(m) {
   const h = RIDE.hidden;
-  if (h && h !== m) { if (h.char && h.char.neck) h.char.neck.visible = true; h._carry = null; RIDE.hidden = null; }
+  if (h && h !== m) { if (h.char && h.char.neck) h.char.neck.visible = true; if (h && h.char) h.char._lieFlat = false; h._carry = null; RIDE.hidden = null; }
   /* HIS RIFLE IS UP WHERE HE CAN SEE IT. Carried low or slung it is two or
      three frame heights under the picture (projected off the real rig), so a
      man on the march was a floating camera. At the high ready his hands are
      just under the bottom edge (10 to 30 percent of half a frame) and the rifle
      goes up from them. */
-  if (m && m.char && m.char.neck && m.char.neck.isObject3D) { m.char.neck.visible = false; m._carry = "high"; RIDE.hidden = m; }
+  if (m && m.char && m.char.neck && m.char.neck.isObject3D) { m.char.neck.visible = false; m.char._lieFlat = true; m._carry = "high";      // (_lieFlat: systems/actorweapons.js props a prone man on his elbows; from his own eye that hides the rifle)
+    RIDE.hidden = m; }
 }
 function ridePaint() {
   if (RIDE.lid) RIDE.lid.style.opacity = RIDE.dark > 0.01 ? RIDE.dark.toFixed(2) : "0";
