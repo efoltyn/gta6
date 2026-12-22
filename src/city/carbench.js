@@ -6,7 +6,13 @@
      spec(S, b)            before the shell is lofted: sculpt, sweep, holes (city/carbody.js)
      dress(root, S, loft, M)   what stands on the shell; M: paint trim glass front tail chrome
      cabin                 its room's colours (city/playercars.js)
-     pit(I)                a group for the cabin, there only while somebody is near
+     pit(I, who)           a group for the cabin, there only while somebody is near
+     who(car)              whose it is: a word; each has a room of its own (city/carvista.js)
+     mine(car, body)       once for every such car: what only this one has
+     near(pit, car, body)  once each time its room comes: what else is there with it
+     sway(pit, car, dt)    every frame while somebody is near: what hangs or nods
+     livery(root)          what a fleet paints on it (the cab's squares)
+     plateY                how high the number plate sits at the back
      engine                { kind, fit(group, size) }: an engine one sees through glass, near only
      well                  the name of the group under that glass (it goes when the lid is up)
      voice                 its engine's voice (systems/audio.js ENGINES)
@@ -40,7 +46,8 @@
     disc: function (mat, o, d, r, n, dome) { d = unit(d); const s = unit(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), u = cross(s, d), top = add(o, d, dome || 0); for (let i = 0; i < n; i++) { const t0 = i / n * 6.2832, t1 = (i + 1) / n * 6.2832, c = (t) => add(add(o, s, Math.cos(t) * r), u, Math.sin(t) * r); this.tri(mat, top, c(t0), c(t1), d); } },
     // from loop A to loop B, seen from inside it
     wall: function (mat, A, B, mid) { for (let i = 0; i < A.length; i++) { const j = (i + 1) % A.length, m = mixV(mixV(A[i], A[j], 0.5), mixV(B[i], B[j], 0.5), 0.5); this.quad(mat, A[i], A[j], B[j], B[i], sub(mid, m)); } },
-    hang: function (root, zone, off) { for (const [mat, q] of this.h) { if (off) for (let i = 0; i < q.p.length; i += 3) { q.p[i] -= off[0]; q.p[i + 1] -= off[1]; q.p[i + 2] -= off[2]; } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(q.p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(q.n, 3)); if (q.c) g.setAttribute("color", new THREE.Float32BufferAttribute(q.c, 3)); const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; m.userData.hero = true; if (zone) m.userData.bodyZone = zone(mat); root.add(m); } },
+    hang: function (root, zone, off) { for (const [mat, q] of this.h) { if (off) for (let i = 0; i < q.p.length; i += 3) { q.p[i] -= off[0]; q.p[i + 1] -= off[1]; q.p[i + 2] -= off[2]; } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(q.p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(q.n, 3)); if (q.c) g.setAttribute("color", new THREE.Float32BufferAttribute(q.c, 3)); const m = new THREE.Mesh(g, mat); m.castShadow = false; m.userData.noSeal = true;      // (the same flags as the shell: then the merge lays paint to paint and black to black)
+      if (zone) m.userData.bodyZone = zone(mat); root.add(m); } },
   };
   // honeycomb over a polygon (x, y): thin ribs, laid by `at`
   function comb(B, mat, ring, cell, t, at, deep, to) {
@@ -65,7 +72,9 @@
   // a flat polygon with holes laid on a curved face z = f(x, y), shaded as the curve is; look: +1 forward, -1 aft
   Bench.prototype.sheet = function (mat, ring, holes, f, look) {
     const A = ring.map((q) => new THREE.Vector2(q[0], q[1])), H = (holes || []).map((h) => h.map((q) => new THREE.Vector2(q[0], q[1]))), T = THREE.ShapeUtils.triangulateShape(A, H), all = ring.concat(...(holes || [])), e = 0.004, at = (q) => V(q[0], q[1], f(q[0], q[1])), nn = (q) => { const dx = (f(q[0] + e, q[1]) - f(q[0] - e, q[1])) / (2 * e), dy = (f(q[0], q[1] + e) - f(q[0], q[1] - e)) / (2 * e); return unit([-dx * look, -dy * look, look]); };
-    for (const t of T) { const a = all[t[0]], b = all[t[1]], c = all[t[2]]; this.tri(mat, at(a), at(b), at(c), [0, 0, look], nn(a), nn(b), nn(c)); }
+    // (an edge that runs far across the bow is halved, by the same rule on both sides of it: no seam, and no triangle cuts through the curve)
+    const wide = (a, b) => Math.abs(a[0] - b[0]) > 0.16, half = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], put = (a, b, c) => { if (wide(a, b)) { const m = half(a, b); put(a, m, c); put(m, b, c); return; } if (wide(b, c)) return put(b, c, a); if (wide(c, a)) return put(c, a, b); this.tri(mat, at(a), at(b), at(c), [0, 0, look], nn(a), nn(b), nn(c)); };
+    for (const t of T) put(all[t[0]], all[t[1]], all[t[2]]);
   };
   /* CUT GLASS: a brilliant with eight sides. The light comes out of its table and every
      other facet; the facets between mirror what is round it. */
@@ -119,17 +128,18 @@
   function engineFor(H, style, stage) {
     const key = style + stage; if (engines.has(key)) return engines.get(key); const E = CBZ.engineBay, m = E && E.motor ? E.motor(H.engine.kind, stage) : null; if (m) { H.engine.fit(m, m.userData.size); m.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.userData.engineBay = true; } }); } engines.set(key, m); return m;
   }
-  function pitFor(H, style, I) { let p = pits.get(style); if (!p) { p = H.pit(I); p.name = "hero_pit"; p.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.geometry._shared = true; } }); pits.set(style, p); } return p; }
+  function pitFor(H, style, I, who) { const key = style + (who || ""); let p = pits.get(key); if (!p) { p = H.pit(I, who); p.name = "hero_pit"; p.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.geometry._shared = true; } }); pits.set(key, p); } return p; }
+  const alive = [];
   function tend(cam) {
-    const L = CBZ.cityCars || []; for (let i = 0; i < L.length; i++) {
+    alive.length = 0; const L = CBZ.cityCars || []; for (let i = 0; i < L.length; i++) {
       const c = L[i], g = c && c.group, style = g && g.userData && g.userData.carStyle, H = style && HERO[style]; if (!H || !(H.pit || H.engine)) continue; const v = g.userData.carVisual || g, dx = c.pos.x - cam.x, dy = (c.pos.y || 0) - cam.y, dz = c.pos.z - cam.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz), F = c._hero || (c._hero = { on: null, stage: -1, well: null });
-      if (F.root !== v) { F.root = v; F.well = null; F.on = null; F.pit = null; if (H.well) v.traverse((o) => { if (o.name === H.well) F.well = o; }); }
-      const I = v.userData && v.userData.cabinInfo, sit = !!(H.pit && I) && !c._husk && (c.player || d < (F.pit ? FAR : NEAR)); if (sit && !F.pit) { if (CBZ.isMobileDevice && CBZ.ensureCabin) CBZ.ensureCabin(c); F.pit = pitFor(H, style, I).clone(); v.add(F.pit); } else if (!sit && F.pit) { v.remove(F.pit); F.pit = null; } if (F.pit && H.live) H.live(F.pit, c);
+      if (F.root !== v) { F.root = v; if (H.mine) H.mine(c, v); F.well = null; F.on = null; F.pit = null; if (H.well) v.traverse((o) => { if (o.name === H.well) F.well = o; }); }
+      const I = v.userData && v.userData.cabinInfo, sit = !!(H.pit && I) && !c._husk && (c.player || d < (F.pit ? FAR : NEAR)); if (sit && !F.pit) { if (CBZ.isMobileDevice && CBZ.ensureCabin) CBZ.ensureCabin(c); F.pit = pitFor(H, style, I, H.who && H.who(c)).clone(); v.add(F.pit); if (H.near) H.near(F.pit, c, v); } else if (!sit && F.pit) { v.remove(F.pit); F.pit = null; } if (F.pit && H.live) H.live(F.pit, c); if (F.pit && H.sway) alive.push(c);
       if (!H.engine) continue; const E = CBZ.engineBay, open = !!(E && E.get && E.get(c, "rear")), P_ = c._parts, gone = !!(P_ && P_.motor), show = !open && !gone && !c._husk && d < (F.on ? FAR : NEAR), st = show && E && E.stageOf ? E.stageOf(c) : -1;
       if (F.well) F.well.visible = !open; if (show && (!F.on || F.stage !== st)) { if (F.on) v.remove(F.on); const m = engineFor(H, style, st); F.on = m ? m.clone() : null; F.stage = st; if (F.on) { F.on.name = "hero_engine"; F.on.userData.engineBay = true; v.add(F.on); } } else if (!show && F.on) { v.remove(F.on); F.on = null; F.stage = -1; }
     }
   }
-  let tendT = 0; if (CBZ.onUpdate) CBZ.onUpdate(37.94, function (dt) { if ((tendT -= dt) > 0 || !CBZ.camera) return; tendT = 0.25; tend(CBZ.camera.position); });
+  let tendT = 0; if (CBZ.onUpdate) CBZ.onUpdate(37.94, function (dt) { for (const c of alive) { const F = c._hero, H = F && F.pit && HERO[c.group && c.group.userData.carStyle]; if (H) H.sway(F.pit, c, dt); } if ((tendT -= dt) > 0 || !CBZ.camera) return; tendT = 0.25; tend(CBZ.camera.position); });
 
   CBZ.carBench = { P: P, line: line, lerp: lerp, clamp: clamp, ease: ease, V: V, sub: sub, add: add, cross: cross, dot: dot, unit: unit, mixV: mixV, Bench: Bench, comb: comb, flip: flip, orderRing: orderRing, round: round, seam: seam, strip: strip, atY: atY, std: std, flat: flat, dye: dye, lens: lensMat, glint: glintMat, tend: tend };
 })();

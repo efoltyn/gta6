@@ -63,7 +63,7 @@
       eye(B, S, M, C, s, m(lamp), f, w);
     }
     // the chin: a dark lip under the paint
-    { const yl = p[P.C0][1] + 0.010, x = [0, 0.25, 0.50, p[P.R][0]], b = [0, 0.25, 0.49, p[P.Lip][0]]; for (const s of [1, -1]) for (let i = 0; i < 3; i++) { B.quad(C.dark, at(s * x[i], y0 + 0.002, D - 0.006), at(s * x[i + 1], y0 + 0.002, D - 0.006), at(s * b[i + 1], yl, 0.004), at(s * b[i], yl, 0.004), front); B.quad(C.dark, at(s * b[i], yl, 0.004), at(s * b[i + 1], yl, 0.004), at(s * b[i + 1], yl, -0.20), at(s * b[i], yl, -0.20), [0, -1, 0]); } }
+    { const yl = p[P.C0][1] + 0.010, x = [0, 0.25, 0.50, p[P.R][0]], b = [0, 0.25, 0.49, p[P.Lip][0]]; for (const s of [1, -1]) for (let i = 0; i < 3; i++) { B.quad(C.dark, at(s * x[i], y0 + 0.002, D - 0.006), at(s * x[i + 1], y0 + 0.002, D - 0.006), at(s * b[i + 1], yl, 0.004), at(s * b[i], yl, 0.004), front); B.quad(C.dark, at(s * b[i], yl, 0.004), at(s * b[i + 1], yl, 0.004), at(s * b[i + 1], yl, -0.20), at(s * b[i], yl, -0.20), [0, -1, 0]); if (i === 2) B.quad(C.dark, at(s * x[3], y0 + 0.002, D - 0.006), at(s * x[3], y0 + 0.002, -0.006), at(s * b[3], yl, -0.006), at(s * b[3], yl, 0.004), [s, 0, 0]); } }
     grille(B, C, gr, zN);
   }
   function grille(B, C, gr, zN) {

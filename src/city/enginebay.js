@@ -50,13 +50,13 @@
      By silhouette, then by marque where one silhouette is shared (a Vista and
      a Voltra Ion are both "tesla-3"; a 901, a Kaze and an Apex "porsche"). */
   const ENGINE = {
-    hatch: "i4", van: "i4", "tesla-3": "ev", "tesla-s": "ev", kanzler: "v8", "tesla-x": "ev", "tesla-y": "ev", cybertruck: "ev",
+    hatch: "i4", vista: "i4", van: "i4", "tesla-3": "ev", "tesla-s": "ev", kanzler: "v8", "tesla-x": "ev", "tesla-y": "ev", cybertruck: "ev",
     suv: "v6", interceptor: "v6", ambulance: "v6", pickup: "v8", pursuit: "v8", muscle: "v8c", lowrider: "v8c",
     bearcat: "v8", semi: "i6", armored: "i6", tanker: "i6",
     porsche: "flat6", ferrari: "mid8", enzo: "mid12", aventador: "mid12", veyron: "mid12",
   };
   const BY_BRAND = {
-    "tesla-3": { bison: "i4", kotori: "i4", adler: "i4" }, "tesla-s": { bison: "v6" },
+    "tesla-3": { kotori: "i4", adler: "i4" }, "tesla-s": { bison: "v6" },
     "tesla-y": { bison: "v6" }, "tesla-x": { bison: "v6" }, porsche: { kotori: "v6", bison: "v8" },
   };
   const isRear = (k) => /^(flat6|mid)/.test(k || "");

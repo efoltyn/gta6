@@ -349,6 +349,12 @@
     // a door merely opening is a latch and a hinge, far below that.
     door_open: fx([K + "doorOpen_1.m4a"], 0.094, 0.12),   // 70 dB
     door_close: fx([K + "doorClose_1.m4a"], 0.12, 0.12),  // 85 dB
+    // the light kind (city/carvista.js): tin, a hollow behind it, and the window's rattle
+    car_door_tin: layers([
+      part([K + "doorClose_1.m4a"], 0.095, 1.04, 1.12, 0, { bass: 2 }),
+      part([O + "sfx100v2_door_03.m4a"], 0.045, 1.25, 1.36, 0.006, { lp: 2600 }),
+      part([K + "metalClick.m4a"], 0.016, 0.80, 0.92, 0.045),
+    ], 0.12),
     // a car's door is not a house's. The heavy kind (city/carkanzler.js): two hands of weight
     // meeting rubber, air going out of the room, and a quarter of a second later the lock drawing it home
     car_door_soft: layers([

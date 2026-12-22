@@ -71,7 +71,7 @@
   const KIND_BY_STYLE = {
     ferrari: "coupe2", enzo: "coupe2", aventador: "coupe2", veyron: "coupe2",
     porsche: "coupe4", muscle: "coupe4", lowrider: "coupe4",
-    "tesla-s": "sedan5", kanzler: "salon4", "tesla-3": "sedan5", "tesla-y": "sedan5", hatch: "sedan5",
+    "tesla-s": "sedan5", kanzler: "salon4", vista: "sedan5", "tesla-3": "sedan5", "tesla-y": "sedan5", hatch: "sedan5",
     "tesla-x": "suv6", suv: "suv7",
     cybertruck: "pickup6", van: "van3", semi: "cab2",
     // the emergency fleet (city/emergencykit.js): a cruiser seats five, an
