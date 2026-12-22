@@ -1230,6 +1230,11 @@
       job = JOB_RECAST[(r() * JOB_RECAST.length) | 0];
       jobRecast = true;
     }
+    // A CHILD HAS NO TRADE: births.js leaves `job` empty and level.js titles him
+    // by his age, and yet both rolls above dealt him one (a baby in a sleepsuit
+    // was a street vendor), with an addict's share on top. The rolls stay, so
+    // nothing after them on the stream moves; what they said does not.
+    if (isChild) { job = opts.job || null; jobRecast = false; traits.drugUser = !!opts.drugUser; }
     // MILITARY RANK: a soldier-costumed ped (island base troops, biome guards —
     // anyone cast with the soldier/military job that paints the camo + olive cap)
     // gets a real rank so level.js reads "Lv.36 Lieutenant", not "Civilian".

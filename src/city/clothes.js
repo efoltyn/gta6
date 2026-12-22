@@ -1705,7 +1705,9 @@
       sequins(T, top, 0, 0.80);
       for (const s of [-1, 1]) { T.poly("front", [[0.5, 0.80], [0.5 + s * 0.05, 0.80], [0.5 + s * 0.30, 0.10], [0.5 + s * 0.24, 0.06]], ac); }
       stones(T, "front", [[0.5, 0.20], [0.5, 0.32], [0.5, 0.44], [0.5, 0.56], [0.5, 0.68]], 0.022); T.rect("front", 0.18, 0, 0.64, 0.045, ac); T.rect("back", 0, 0, 1, 0.045, ac); T.rect("side", 0, 0, 1, 0.045, ac);
-      for (const col of ALL) { L.rect(col, 0, 0, 1, 0.155, tc); L.rect(col, 0, 0.140, 1, 0.022, ac); } sequins(L, top, 0, 0.13); tights(0.17);
+      for (const col of ALL) { L.rect(col, 0, 0, 1, 0.155, tc); L.rect(col, 0, 0.140, 1, 0.022, ac); } sequins(L, top, 0, 0.13);
+      // (all one costume to the shoe: plain dark tights over flat shoes were office trousers from across the street)
+      sequins(L, leg, 0.17, 1); for (const s of [0.44, 0.52]) L.rect("side", s, 0.165, 0.035, 0.835, ac); for (let y = 0.24; y < 0.97; y += 0.12) L.dot("side", 0.4975, y, 0.03, "#fff6d8");
       T.shade(); L.shade(); return { torso: 1, legs: 1, hips: 1, sleeves: "none", longGloves: c.gloves };
     }
     if (cut === "cabaret") {
