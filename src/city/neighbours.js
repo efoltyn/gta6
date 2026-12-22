@@ -64,7 +64,7 @@
   const flats = new Map();                                   // lot -> { U, id, rec, M }
   function beside(lot) {
     const had = flats.get(lot); if (had) return had.U;
-    const b = lot && lot.building, my = b && b._flat && b._flat.unit, S = my && CBZ.fitoutSiteOf ? CBZ.fitoutSiteOf(b) : null, fl = S && S.floors ? S.floors[my.floor] : null, L = (fl && fl.info && fl.info.units) || [];
+    const b = lot && lot.building, my = b && CBZ.cityHomeDoor ? CBZ.cityHomeDoor.unit(lot) : null, S = my && CBZ.fitoutSiteOf ? CBZ.fitoutSiteOf(b) : null, fl = S && S.floors ? S.floors[my.floor] : null, L = (fl && fl.info && fl.info.units) || [];
     let best = null, bd = 9; for (const U of L) {
       if (!U || U.id === my.id || U.home || U.hotel || !U.door) continue; const d = Math.hypot(U.door.x - my.door.x, U.door.z - my.door.z); if (d >= bd) continue;
       const T = CBZ.fitoutTenancy ? CBZ.fitoutTenancy(b.ox || 0, b.oz || 0, U) : null; if (T && !T.vacant) { bd = d; best = U; }
@@ -108,7 +108,7 @@
     for (let i = 0; i < L.length; i++) { const p = L[i], h = p && p._home; if (h && !h.house && !h.room && h.id === d.id && !p.dead && !p.rage && !p._ladder && p.state !== "flee" && p.state !== "fight") return p; }
     return null;
   }
-  function yours(d) { const lots = (CBZ.city && CBZ.city.arena && CBZ.city.arena.homeLots) || []; for (let i = 0; i < lots.length; i++) { const b = lots[i] && lots[i].building, u = b && b._flat && b._flat.unit; if (u && d.b && (d.b === b || d.b.group === b.group) && Math.abs((u.y || 0) - d.floorY) < 1 && CBZ.cityHomeDoor && CBZ.cityHomeDoor.room(lots[i])) return u; } return null; }
+  const yours = function (d) { return CBZ.cityHomeDoor ? CBZ.cityHomeDoor.storey(d) : null; };
   function knock(d) {
     const p = tenantAt(d); if (!p) return false;
     const h = CBZ.citySunHour ? CBZ.citySunHour() : 12, n = nightNo(), late = h >= 22 || h < 7, u = yours(d), t = trust(d.id), first = d._kn !== n + (late ? 0.5 : 0), K = MN() && MN().kit; d._kn = n + (late ? 0.5 : 0);

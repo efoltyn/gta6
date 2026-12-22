@@ -165,7 +165,9 @@
     // (through the wall it is a voice, not a face: systems/speech.js `wall`)
     try { return CBZ.speech.say(p, line, { wall: true, ear: loud ? 17 : 10, secs: 2.8 }); } catch (e) { return false; }
   }
-  function swing(r, want) { const d = r.door; if (d && !!d.open !== want && CBZ.cityUnitDoors) { try { CBZ.cityUnitDoors.setOpen(d, want, "body"); } catch (e) {} } }
+  function swing(r, want) {
+    const d = r.door; if (d && d.street) { const q = d.street; if (!!q.open !== want) { q.open = q.stay = want; q.noAuto = !want; q.hold = 0; } return; }      // (a house's own door, city/homedoor.js)
+    if (d && !!d.open !== want && CBZ.cityUnitDoors) { try { CBZ.cityUnitDoors.setOpen(d, want, "body"); } catch (e) {} } }
   function turnOn(p) { if (p._motelGuest && p._motelGuest.kind === "bag" && CBZ.actorHolster) { try { CBZ.actorHolster(p, false); } catch (e) {} } p.moveOrder = null; p.controlled = false; p.rage = you(); p.state = "fight"; }
 
   /* ---- the evening in that room, four times a second */
