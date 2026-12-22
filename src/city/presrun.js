@@ -112,7 +112,7 @@
     // they stop on the road, where it comes nearest to him, and not on the lawn
     let end = path.len, best = 1e9; for (let s = 30; s <= path.len; s += 3) { const a = G.pathAt(path, s), d = Math.hypot(a.x - p.pos.x, a.z - p.pos.z) + (CBZ.roadSegmentAt && !CBZ.roadSegmentAt(a.x, a.z, 1) ? 400 : 0); if (d < best) { best = d; end = s; } }
     const n = CBZ.deviceClass === "phone" || CBZ.isMobileDevice ? 4 : 6; Object.assign(E, { on: true, cars: [], men: [], P: path, s: SPACE + 8, v: 8, end: Math.max(SPACE + 12, end - 2), t: 0, out: false });
-    for (let i = 0; i < 2; i++) { const a = G.pathAt(path, Math.max(0, E.s - i * SPACE)), c = J.lorry({ x: a.x, z: a.z, h: a.h }); if (!c) continue; c._junta = false; const m = own(J, a.x, a.z); if (m && K.seatIn) safe(function () { K.seatIn(c, m, "driver"); }); E.cars.push({ car: c, off: -i * SPACE, driver: m, men: n, t: 0.6 + i * 0.35 }); }
+    for (let i = 0; i < 2; i++) { const a = G.pathAt(path, Math.max(0, E.s - i * SPACE)), c = J.lorry({ x: a.x, z: a.z, h: a.h }); if (!c) continue; c._junta = false; const m = own(J, a.x, a.z); if (m && K.seatIn && safe(function () { return K.seatIn(m, c, "driver"); }, false)) c.npcDriver = m;        /* (a car with a driver does not go to sleep: a phone hides one that stands a hundred and fifteen metres off, vehicles.js sleepable) */ E.cars.push({ car: c, off: -i * SPACE, driver: m, men: n, t: 0.6 + i * 0.35 }); }
     if (!E.cars.length) { E.on = false; return false; } return true;
   }
   function own(J, x, z, o) { const m = J.soldier(x, z, Object.assign({ src: "presrun" }, o || {})); if (!m) return null; m.organization = "military"; m._presStorm = false; m._campaignTarget = false; m._hisOwn = true; m._order = { kind: "own" }; return m; }
@@ -141,7 +141,7 @@
     }
     if (E.t > 12 && !left) escortOff();
   }
-  function escortOff() { E.on = false; for (const q of E.cars) if (q.driver && !q.driver.dead) { const K = CBZ.motorcade && CBZ.motorcade.kit; if (K && K.unseat) safe(function () { const h = q.car.heading || 0; K.unseat(q.driver, q.car.pos.x + Math.cos(h) * 2.2, q.car.pos.z - Math.sin(h) * 2.2); }); E.men.push({ p: q.driver, i: 99 }); } for (const e of E.men) { const q = e.p; if (!q || q.dead) continue; q._order = null; q.moveOrder = null; q.controlled = false; if (CBZ.leave && CBZ.leave.go) safe(function () { CBZ.leave.go(q, { tag: "own" }); }); } E.men = []; for (const q of E.cars) if (q.car) { q.car.persist = false; q.car.parked = true; q.car.abandoned = true; } E.cars = []; }
+  function escortOff() { E.on = false; for (const q of E.cars) if (q.car && q.car.npcDriver === q.driver) q.car.npcDriver = null; for (const q of E.cars) if (q.driver && !q.driver.dead) { const K = CBZ.motorcade && CBZ.motorcade.kit; if (K && K.unseat) safe(function () { const h = q.car.heading || 0; K.unseat(q.driver, q.car.pos.x + Math.cos(h) * 2.2, q.car.pos.z - Math.sin(h) * 2.2); }); E.men.push({ p: q.driver, i: 99 }); } for (const e of E.men) { const q = e.p; if (!q || q.dead) continue; q._order = null; q.moveOrder = null; q.controlled = false; if (CBZ.leave && CBZ.leave.go) safe(function () { CBZ.leave.go(q, { tag: "own" }); }); } E.men = []; for (const q of E.cars) if (q.car) { q.car.persist = false; q.car.parked = true; q.car.abandoned = true; } E.cars = []; }
 
   // ---- one friend ---------------------------------------------------------------------------------------------
   function rel(a, b) { return CBZ.relations && CBZ.relations.get ? safe(function () { return +CBZ.relations.get(a, b); }, 0) : 0; }
@@ -237,7 +237,8 @@
      put them there after a coup). */
   function house(r, p) {
     const s = CBZ.presidency && CBZ.presidency.site ? safe(CBZ.presidency.site, null) : null, D = CBZ.dissent; if (!s || !D || !D.holdSeat) return; const d = Math.hypot(s.cx - p.pos.x, s.cz - p.pos.z);
-    if (!X.home && d > 250 && d < 460 && !(CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn())) { D.holdSeat(rec(r.seat)); X.home = true; } else if (X.home && d > 620) { D.leaveSeat(); X.home = false; }
+    // (they form up a hundred and eighty metres before his door: not while he looks at that lawn, or from so far that it is a dot)
+    if (!X.home && d > 250 && d < 520 && (d > 430 || !CBZ.leave || !CBZ.leave.unseen || safe(function () { return CBZ.leave.unseen({ x: s.cx, y: 0, z: s.cz + 180 }); }, true)) && !(CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn())) { D.holdSeat(rec(r.seat), r.rebels); X.home = true; } else if (X.home && d > 620) { D.leaveSeat(); X.home = false; }
   }
   function verbs() {
     if (X.wired) return; const I = CBZ.interactions; if (!I || !I.registerZone || !CBZ.presidency || !CBZ.presidency.on) return; X.wired = true; CBZ.presidency.on("address", onAddress); CBZ.presidency.on("assassinated", function (e) { if (e && e.victim && e.victim.kind === "player") died(); });

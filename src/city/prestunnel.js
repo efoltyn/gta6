@@ -197,7 +197,7 @@
   function up(where) {                                              // "house" | "lockup"
     if (!T.in || T.busy) return false;
     veil(function () {
-      T.in = false; if (where === "lockup") { const h = T.hut; put(h.stand.x, h.y + 0.08, h.stand.z, h.yaw); T.out = true; T.outT = T.t; if (his()) radio(st() ? "You're outside the wall, sir. They're still turning your house over." : "You're outside the wall, sir."); } else { const q = T.spot; put(q.front.x, q.y + 0.02, q.front.z, Math.atan2(q.nx, q.nz)); T.want = 1; }
+      T.in = false; if (where === "lockup") { const h = T.hut; if (h.car && h.car._deferred && CBZ.cityMaterializeCar) safe(function () { CBZ.cityMaterializeCar(h.car); });        /* (a phone had not built it yet, and on a slow one never does) */ put(h.stand.x, h.y + 0.08, h.stand.z, h.yaw); T.out = true; T.outT = T.t; if (his()) radio(st() ? "You're outside the wall, sir. They're still turning your house over." : "You're outside the wall, sir."); } else { const q = T.spot; put(q.front.x, q.y + 0.02, q.front.z, Math.atan2(q.nx, q.nz)); T.want = 1; }
       if (where !== "lockup") home(0); else for (let i = T.with.length - 1; i >= 0; i--) { const w = T.with[i], h = T.hut; if (w.p.dead) continue; floor(w.p, h.stand.x + (i ? 0.9 : -0.6), h.stand.z + 0.7 * (i + 1), 0); if (w.p !== T.vp) { free(w.p); T.with.splice(i, 1); } }       // (his guard is the detail's again; she stays with him)
     });
     return true;
