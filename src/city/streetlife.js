@@ -841,7 +841,7 @@
   const gTX = new Float32Array(GMAX), gTZ = new Float32Array(GMAX);
   const gLat = new Float32Array(GMAX), gFileT = new Float32Array(GMAX), gNext = new Float32Array(GMAX), gLast = new Float32Array(GMAX);
   const gNxE = new Int32Array(GMAX).fill(-1), gPvE = new Int32Array(GMAX).fill(-1), gOnE = new Int32Array(GMAX).fill(-1);
-  const gNextE = new Int32Array(GMAX).fill(-1), gWaitN = new Int32Array(GMAX).fill(-1);
+  const gNextE = new Int32Array(GMAX).fill(-1), gWaitN = new Int32Array(GMAX).fill(-1), gPre = new Int32Array(GMAX).fill(-1), gPreE = new Int32Array(GMAX).fill(-1);      // (gPre: where it goes from the end of pavement gPreE, chosen before it is there)
   const gPX = new Float32Array(GMAX), gPZ = new Float32Array(GMAX), gTalk = new Uint8Array(GMAX), gTalkT = new Float32Array(GMAX);
   const gHurtT = new Float32Array(GMAX), gHX = new Float32Array(GMAX), gHZ = new Float32Array(GMAX), gWide = new Float32Array(GMAX), gU0 = new Float32Array(GMAX), gU1 = new Float32Array(GMAX);
   let gHi = 0, gCount = 0, SER = 1;
@@ -859,7 +859,7 @@
     let g = gFree.length ? gFree.pop() : (gHi < GMAX ? gHi++ : -1);
     if (g < 0) return -1;
     gUsed[g] = 1; gN[g] = 0; gSer[g] = SER++; gE[g] = -1; gOnE[g] = -1; gSpot[g] = -1; gStall[g] = 0; gFileT[g] = 0;
-    gT[g] = 0; gT2[g] = 0; gTalk[g] = 0; gTalkT[g] = 0; gKind0[g] = -1; gHurtT[g] = -99; gWaitN[g] = -1; gNext[g] = 0; gLast[g] = CLOCK; gWide[g] = 0;
+    gT[g] = 0; gT2[g] = 0; gTalk[g] = 0; gTalkT[g] = 0; gKind0[g] = -1; gHurtT[g] = -99; gWaitN[g] = -1; gPreE[g] = -1; gNext[g] = 0; gLast[g] = CLOCK; gWide[g] = 0;
     for (let k = 0; k < GM; k++) gMem[g * GM + k] = -1;
     gCount++;
     return g;
@@ -1633,31 +1633,35 @@
           if (gS[g] <= su && gS[g] + left >= su) { gS[g] = su; anchorOnEdge(g); arriveSpot(g, sp); return; }
         }
       }
-      const room = L - gS[g];
+      const room = L - gS[g], n = gDir[g] > 0 ? site.eb[e] : site.ea[e];
+      /* AT THE KERB. Who means to cross stops where he comes to it, behind whoever stands
+         there already, turns to the road where he stands, and goes. (The corner used to have
+         a waiting place of its own, in the crossing's line, and the whole formation swung
+         round it: everybody walked to a new spot and turned with his walk, right round and
+         back, at every kerb of every street.) */
+      if (gMode[g] === MODE.WALK && site.ek[e] === 0) {
+        const stop = 0.35 + site.nwait[n] * 1.15;
+        if (room - left < stop) {
+          if (gPreE[g] !== e) {
+            if (gSpot[g] < 0 && Math.hypot(site.nx[n] - gGX[g], site.nz[n] - gGZ[g]) < 6) pickGoal(g);
+            gPre[g] = chooseNext(g, n, e); gPreE[g] = e;
+          }
+          if (gPre[g] >= 0 && site.ek[gPre[g]] === 1) {
+            gS[g] = clamp(L - stop, gS[g], L); anchorOnEdge(g);
+            gMode[g] = MODE.WAIT; gT[g] = 0; gNextE[g] = gPre[g]; gPreE[g] = -1; gWaitN[g] = n; site.nwait[n] = Math.min(255, site.nwait[n] + 1);
+            const o = other(site, gNextE[g], n), cx = site.nx[o] - site.nx[n], cz = site.nz[o] - site.nz[n], cl = Math.hypot(cx, cz) || 1;
+            gTX[g] = cx / cl; gTZ[g] = cz / cl; asTheyStand(g);
+            return;
+          }
+        }
+      }
       if (left < room) { gS[g] += left; left = 0; break; }
       left -= room; gS[g] = L;
-      const n = gDir[g] > 0 ? site.eb[e] : site.ea[e];
       if (gMode[g] === MODE.CROSS) gMode[g] = MODE.WALK;   // over the road: back on the pavement
       // a far-off goal reached: the next one
       if (gSpot[g] < 0 && gMode[g] !== MODE.FLEE && Math.hypot(site.nx[n] - gGX[g], site.nz[n] - gGZ[g]) < 6) pickGoal(g);
-      const next = chooseNext(g, n, e);
+      const next = gPreE[g] === e ? gPre[g] : chooseNext(g, n, e); gPreE[g] = -1;
       if (next < 0) { gDir[g] = -gDir[g]; gS[g] = 0; break; }
-      if (site.ek[next] === 1 && gMode[g] !== MODE.FLEE) {
-        // the kerb: wait for the walk signal, together
-        gMode[g] = MODE.WAIT; gT[g] = 0; gNextE[g] = next;
-        gWaitN[g] = n; const q = site.nwait[n]; site.nwait[n] = Math.min(255, q + 1);
-        anchorOnEdge(g);
-        // queue back from the kerb by the groups already there: back along the
-        // crossing's own line, which is the pavement this corner continues
-        // (where there are no lights nobody waits longer than it takes to look: they stand beside each other at the kerb, not in a line behind it)
-        const back = 0.4 + (sigOk ? q * 1.15 : 0); if (!sigOk && q) gLat[g] = (q & 1 ? -1 : 1) * ((q + 1) >> 1) * 0.9;
-        const o = other(site, next, n);
-        const cx = site.nx[o] - site.nx[n], cz = site.nz[o] - site.nz[n], cl = Math.hypot(cx, cz) || 1;
-        gTX[g] = cx / cl; gTZ[g] = cz / cl;
-        gX[g] = site.nx[n] - gTX[g] * back; gZ[g] = site.nz[n] - gTZ[g] * back;
-        gT2[g] = back;
-        return;
-      }
       gDir[g] = site.ea[next] === n ? 1 : -1;
       gE[g] = next; gS[g] = 0;
       if (site.ek[next] === 1 && gMode[g] !== MODE.FLEE) gMode[g] = MODE.CROSS;   // (fleeing: straight over, still fleeing)
@@ -1795,13 +1799,17 @@
     gFX[g] = gTX[g]; gFZ[g] = gTZ[g];
     // the slots start where each one is standing and ease into the walking
     // formation: they gather as they set off, nobody is teleported to a slot
-    const ms = members(g, _ms), fx = gFX[g], fz = gFZ[g];
+    for (const r of members(g, _ms)) mStand[r] = 0;
+    asTheyStand(g);
+    return true;
+  }
+  // the way the group faces is the new one, and everybody's place in it is where he is
+  function asTheyStand(g) {
+    const ms = members(g, _ms2), t = stamp(); gFX[g] = gTX[g]; gFZ[g] = gTZ[g]; const fx = gFX[g], fz = gFZ[g];
     for (const r of ms) {
-      mStand[r] = 0;
-      const dx = S.x[r] - gX[g], dz = S.z[r] - gZ[g];
+      const a = mRig[r] >= 0 ? 0 : Math.min(0.6, Math.max(0, t - S.posT[r])), dx = S.x[r] + S.vx[r] * a - gX[g], dz = S.z[r] + S.vz[r] * a - gZ[g];
       mFwd[r] = dx * fx + dz * fz; mLat[r] = dx * -fz + dz * fx - gLat[g];
     }
-    return true;
   }
 
   // ================================================================ despawn
@@ -1864,13 +1872,15 @@
         const from = gWaitN[g] >= 0 ? gWaitN[g] : nodeAt(g);
         unwait(g);
         gDir[g] = site.ea[e2] === from ? 1 : -1;
-        gE[g] = e2; gS[g] = -(gT2[g] || 0); gMode[g] = MODE.CROSS;
+        // (from where they stand: as far back on the crossing's own line as the foremost of them)
+        let front = -9; for (const r of ms) front = Math.max(front, (S.x[r] - site.nx[from]) * gTX[g] + (S.z[r] - site.nz[from]) * gTZ[g]);
+        gE[g] = e2; gS[g] = clamp(front, -4, 0); gMode[g] = MODE.CROSS;
         enterEdge(g, e2);
-        anchorOnEdge(g);
+        anchorOnEdge(g); gLat[g] = 0; asTheyStand(g);
       } else if (gT[g] > 40) {
         // given up on this corner: go round the block instead
         unwait(g);
-        gMode[g] = MODE.WALK; gDir[g] = -gDir[g]; gS[g] = 0; anchorOnEdge(g); pickGoal(g);
+        gMode[g] = MODE.WALK; gDir[g] = -gDir[g]; gS[g] = Math.max(0, site.elen[gE[g]] - gS[g]); anchorOnEdge(g); asTheyStand(g); pickGoal(g);
       }
       formation(g);
     } else if (mode === MODE.STAND || mode === MODE.HELP) {
@@ -2027,13 +2037,13 @@
     for (let i = 0; i < ms.length; i++) {
       const r = ms[i];
       if (S.life[r] !== ST.ALIVE) continue;
-      if (!(mode === MODE.STAND || mode === MODE.HELP)) {
+      if (mode === MODE.WAIT) { slotTarget(g, r); mFace[r] = Math.atan2(gFX[g], gFZ[g]); }      // (nobody changes his place at the kerb)
+      else if (!(mode === MODE.STAND || mode === MODE.HELP)) {
         // formation slots ease (a file opening out after a lamp post)
-        const k = (flee ? 3.6 : 1.4) * dt;
+        const k = (flee ? 3.6 : mode === MODE.CROSS ? 0.5 : 1.4) * dt;      // (over the road they close up as they go)
         mLat[r] += clamp(mSLat[r] - mLat[r], -k, k);
         mFwd[r] += clamp(mSFwd[r] - mFwd[r], -k, k);
         slotTarget(g, r);
-        if (mode === MODE.WAIT) mFace[r] = Math.atan2(gFX[g], gFZ[g]);
       }
       if (mRig[r] >= 0) { rigFollow(r, g, dt); continue; }
       let tx = mTX[r], tz = mTZ[r];
@@ -2069,7 +2079,9 @@
       // heading: the way the body moves, else the way it was told to face
       let yawT;
       // (a step or two to where he waits he takes facing the road: at every kerb people turned right round, stepped back, and turned round again)
-      if (moving && speed > 0.3 && !(standing && d < 0.9)) yawT = Math.atan2(vx, vz);
+      // (walking he looks where the way goes and leans to where he steps: his heading was his step's alone, and whoever closed up to
+      // his wife swung forty degrees to and fro)
+      if (moving && speed > 0.3 && !(standing && d < 0.9)) { const w = standing || flee || d > 1.5 ? 0 : 0.9; yawT = Math.atan2(vx + gFX[g] * w, vz + gFZ[g] * w); }
       else yawT = standing ? mFace[r] : Math.atan2(gFX[g], gFZ[g]);
       let dy = yawT - S.yaw[r];
       dy = ((dy + Math.PI) % TAU + TAU) % TAU - Math.PI;
