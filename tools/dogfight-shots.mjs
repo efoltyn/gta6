@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+/* tools/dogfight-shots.mjs — LOOK AT A DOGFIGHT. Pictures and a log for a human eye.
+   One boot; you are put into an F-35 at 520 m over the country beside Fort Brandt with five
+   stars, and flown by the stick alone (CBZ.touchStickAxis, what a thumb does), as somebody who
+   has never played would: towards whoever is nearest. The world is stepped, not waited for.
+     node tools/dogfight-shots.mjs [--out dir] [--phone] [--seed 260811] [--secs 150]
+   Every two seconds a line for each enemy: who, what he is doing, how far, how fast, how high,
+   whether he is in front of you and you in front of him. Pictures: he turns hard near you, you
+   behind him, he behind you, one is hit, one goes down. */
+import { launch, sleep, ROOT } from "./lib/cdp.mjs";
+import { writeFileSync, mkdirSync } from "node:fs";
+import path from "node:path";
+const args = process.argv.slice(2), arg = (k, d) => { const i = args.indexOf(k); return i < 0 ? d : args[i + 1]; };
+const OUT = path.resolve(ROOT, arg("--out", "artifacts/dogfight")), PHONE = args.includes("--phone"), W = PHONE ? 393 : 1280, H = PHONE ? 852 : 720; mkdirSync(OUT, { recursive: true });
+const rig = await launch({ rafBudget: 0, gpu: arg("--gpu", "real"), window: W + "," + H }), T0 = Date.now(), t = () => ((Date.now() - T0) / 1000).toFixed(0) + "s";
+const J = async (e) => { try { return await rig.evl(e, true); } catch (er) { return "ERR " + er.message; } }, run = (js) => J("(function(){ " + js + " })()");
+const read = async (js) => { const r = await run("return JSON.stringify((function(){ " + js + " })());"); try { return JSON.parse(r); } catch (e) { console.log("  FAIL the page answered:", r); return null; } };
+const frames = async (n) => { const f = await J("CBZ.renderer.info.render.frame"); await rig.wait(`CBZ.renderer.info.render.frame >= ${(+f || 0) + n}`, 60000, 200); };
+async function shot(name) { await frames(5); const r = await rig.send("Page.captureScreenshot", { format: "png" }), f = path.join(OUT, (PHONE ? "phone-" : "") + name + ".png"); writeFileSync(f, Buffer.from((r.result || r).data, "base64")); console.log("  wrote", f, t()); }
+try {
+  await rig.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: PHONE });
+  if (PHONE) await rig.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await rig.open("index.html", "seed=" + arg("--seed", "260811") + "&cfg_PAUSE_ON_HIDDEN=0" + (PHONE ? "&device=phone" : ""));
+  await rig.wait("window.CBZ && CBZ.bootComplete && document.getElementById('playBtn')", 300000, 500); console.log("title", t());
+  await run("if (CBZ.setCityOrigin) CBZ.setCityOrigin('hustler'); var b = document.querySelector('[data-origin=\"hustler\"]'); if (b) b.click(); document.getElementById('playBtn').click(); return 1;");
+  await rig.wait("CBZ.game.state === 'playing' && CBZ.airPilot && CBZ._militaryBase && CBZ.citySpawnStolenJet", 300000, 800); console.log("in the city", t());
+  await run("CBZ.dayPhase(0.35); CBZ.airWantJet && CBZ.airWantJet(); return 1;");
+  let up = null; for (let k = 0; k < 80 && !up; k++) { up = await read("var B = CBZ._militaryBase, x = B.center.x + 1300, z = B.center.z + 900, c = CBZ.citySpawnStolenJet(x, z, 0.6, { owned: true }); if (!c) return null; c.pos.y = 520; c.onGround = false; c.airspeed = c.speed = 250; c.thr = 0.8; c.vx = Math.sin(0.6) * 250; c.vz = Math.cos(0.6) * 250; CBZ.player.pos.copy(c.pos); return { x: Math.round(x), z: Math.round(z), kind: c.kind };"); if (!up) await sleep(500); }
+  console.log("in the air", JSON.stringify(up) + (up ? "" : " NOT REACHED"), t());
+  // a thumb and nothing cleverer: the stick goes to whoever is nearest
+  await run(`var S = window.__df = { t: 0, st: { x: 0, y: 0 }, hurt: [] }, G = CBZ.game; CBZ.touchStickAxis = function () { return S.st; };
+    var d0 = CBZ.cityPlayerAircraftDamage; if (d0) CBZ.cityPlayerAircraftDamage = function (n) { S.hurt.push([+S.t.toFixed(1), Math.round(n)]); return d0.apply(this, arguments); };
+    S.step = function (n) { for (var i = 0; i < n * 20; i++) { G.wanted = 5; G.heat = 90000; var c = CBZ.player._aircraft; if (!c) { if (S.down == null) S.down = S.t; return; }
+      var L = CBZ.cityAirThreats().jets, b = null; for (var k = 0; k < L.length; k++) if (!b || L[k].dist < b.dist) b = L[k];
+      var x = 0, y = 0; if (b) { var dh = Math.atan2(b.x - c.pos.x, b.z - c.pos.z) - c.heading; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI; var e = Math.atan2(b.y - c.pos.y, Math.hypot(b.x - c.pos.x, b.z - c.pos.z)); x = Math.max(-1, Math.min(1, -dh * 1.6)); y = -Math.max(-0.7, Math.min(0.7, (e - c.pitch) * 1.8)); if (Math.abs(dh) > 0.8) y = -0.35; }
+      if (c.pos.y < 160) { y = -1; x *= 0.4; } S.st.x = x; S.st.y = y; if (c.thr < 0.85) c.thr += 0.02; if (S.fire) S.fire(c, b, i);
+      CBZ.stepSim(1 / 20); S.t += 0.05; } }; return 1;`);
+  const got = {}; let last = 0, n0 = 0, lost = null;
+  for (let k = 0; k < +arg("--secs", "150"); k++) {
+    await run("window.__df.step(1); return 1;"); await sleep(20);
+    const q = await read("var S = window.__df, c = CBZ.player._aircraft, L = CBZ.cityAirThreats(), nx, nz; if (!c) return { down: S.down }; nx = Math.sin(c.heading); nz = Math.cos(c.heading); return { t: Math.round(S.t), me: { v: Math.round(c.speed), y: Math.round(c.pos.y), hp: Math.round(c.hp), ammo: c.ammo }, msl: L.missiles.filter(function (m) { return m.inbound; }).length, jets: L.jets.map(function (j) { var dx = j.x - c.pos.x, dz = j.z - c.pos.z, d = Math.hypot(dx, dz) || 1, vh = Math.hypot(j.vx, j.vz) || 1; return { who: j.pilot, does: j.mode || j.phase, d: Math.round(j.dist), v: Math.round(j.speed), y: Math.round(j.y), hp: Math.round(j.hp), bank: +j.roll.toFixed(1), inFront: +((dx * nx + dz * nz) / d).toFixed(2), youInHis: +((-dx * j.vx - dz * j.vz) / d / vh).toFixed(2) }; }), hurt: S.hurt.splice(0) };");
+    if (!q) break; if (q.down != null) { lost = q.down; break; }
+    if (k % 2 === 0 || q.hurt.length) console.log("  " + JSON.stringify(q));
+    const near = q.jets.filter((j) => j.d < 700).sort((a, b) => a.d - b.d)[0], pic = async (n, c) => { if (c && !got[n]) { got[n] = 1; await shot(n); } };
+    if (near) { await pic("1-he-turns", near.inFront > 0.75 && Math.abs(near.bank) > 0.7 && near.d < 450); await pic("2-you-behind-him", near.inFront > 0.95 && near.youInHis < -0.7 && near.d < 450); if (near.inFront < -0.7 && near.youInHis > 0.8 && !got["3-he-behind-you"]) { await run("CBZ.keys['c'] = true; return 1;"); await pic("3-he-behind-you", true); await run("CBZ.keys['c'] = false; return 1;"); } await pic("4-he-is-hit", near.hp < 70 && near.inFront > 0.6); }
+    if (q.jets.length < n0) await pic("5-one-goes-down", true); n0 = q.jets.length; last = q.t;
+  }
+  console.log("  DOGFIGHT:", ["1-he-turns", "2-you-behind-him", "3-he-behind-you", "4-he-is-hit", "5-one-goes-down"].map((n) => n + (got[n] ? " yes" : " NOT REACHED")).join(", ") + "; " + (lost != null ? "you were brought down after " + Math.round(lost) + " s" : "you are still flying after " + last + " s")); console.log("errors", rig.errors.slice(0, 8));
+} catch (e) { console.log("FAILED:", e.message); } finally { await rig.close(); }
