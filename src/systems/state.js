@@ -869,6 +869,8 @@
     if (MB.state !== "built") return;
     if (!menuOn()) { if (g.state === "title") setTimeout(menuTurn, 500); return; }
     if (!menuQuiet()) { setTimeout(menuTurn, 120); return; }
+    // (what the card would make before the first step, config.js CBZ.beforePlay: here there is time)
+    if (CBZ.beforePlayStep && !MB.shelf) { const b = performance.now(); if (!CBZ.beforePlayStep()) MB.shelf = true; MB.ms += performance.now() - b; setTimeout(menuTurn, 30); return; }
     const A = CBZ.city && CBZ.city.arena;
     if (CBZ.programsAhead && CBZ.programsAhead(A && A.root)) setTimeout(menuTurn, 60);
     else { MB.state = "ready"; MB.linked = Math.round(performance.now()); }

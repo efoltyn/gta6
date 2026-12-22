@@ -371,7 +371,7 @@
     // before the batch pass ever sees it. No-op without ?slice=.
     if (CBZ.slice && CBZ.slicePrune) {
       if (CBZ.bootStep) CBZ.bootStep("city:slice");
-      try { CBZ.slicePrune(city.arena.root, colStart, platStart); } catch (e) { console.error("[slice prune]", e); }
+      try { yield* CBZ.stepped(CBZ.slicePrune, CBZ, [city.arena.root, colStart, platStart]); } catch (e) { console.error("[slice prune]", e); }
     }
     // CITY COLLIDER STAMP: the airport rect (x -370..290, z -280..40) — and
     // potentially other city content — OVERLAPS the prison arena's coordinate

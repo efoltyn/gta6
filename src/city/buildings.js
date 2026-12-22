@@ -10620,7 +10620,7 @@
 
   // Separate parcels keep the original shops, landmark reservations and lot ids.
   // Place only after the annex and the ground/water regions have been built.
-  CBZ.cityOutskirts = function (city) {
+  CBZ.cityOutskirts = CBZ.steps(function* (city) {              // (a house at a time: config.js)
     if (!CBZ.cityClearParcel || !city.homeLots || !city.shopLots) return;
     const occupied = city.lots.concat(city.annex && city.annex.lots || []);
     const metros=(CBZ.metroCities || []).concat(CBZ.metroCountryside || []);
@@ -10735,7 +10735,7 @@
         }
       }
     }
-    specs.forEach(function ([name,style,color,w,d,st,price,address],i) {
+    const place = function ([name,style,color,w,d,st,price,address],i) {
       let lot=estateSite(w,d,price ? null : {commercial:true,minDist:210});
       if (!price && !lot) for (let radius=210; radius<=1050 && !lot; radius+=32) {
         for (let k=0;k<36;k++) {
@@ -10830,8 +10830,9 @@
         }
       }
       occupied.push(lot); city.lots.push(lot);
-    });
-  };
+    };
+    for (let i = 0; i < specs.length; i++) { yield; place(specs[i], i); }
+  });
 
   // (a build that can stop, config.js CBZ.steps: at every parcel)
   CBZ.cityBuildings = CBZ.steps(function* (city) {

@@ -407,7 +407,7 @@
     let s = 4242421; return function () { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
   }
 
-  CBZ.addLandmass && CBZ.addLandmass(function (city) {
+  CBZ.addLandmass && CBZ.addLandmass(CBZ.steps(function* (city) {
     if (C.MARINA === false) return null;
     if (!city || !city.root) return null;
     // a rebuild re-runs this builder — drop stale state before anything else
@@ -716,6 +716,7 @@
       return p;
     }
 
+    yield;
     // =====================================================================
     //  1) THE QUAY — a fixed concrete apron along the landward edge. Every
     //     shore-side building sits on it; the pontoons hang off it.
@@ -793,6 +794,7 @@
       mergeAdd(boll, m(CLEAT));
     }
 
+    yield;
     // =====================================================================
     //  2) THE FLOATING PONTOONS — main walkway + finger berths.
     //     Built into ONE group anchored at (QX, 0, BZ) so the whole dock can
@@ -1059,6 +1061,7 @@
       }
     }
 
+    yield;
     // =====================================================================
     //  3) THE MED-MOOR QUAY — the superyacht basin. Stern-to the quay with a
     //     bow line out: a 34m yacht then occupies only its BEAM of quay
@@ -1114,6 +1117,7 @@
       mergeAdd(lines, m(0x1d1f22));
     }
 
+    yield;
     // =====================================================================
     //  4) SHORE FURNITURE — harbourmaster, chandlery, club terrace,
     //     travel-lift gantry over a lift well, hardstand yard.
@@ -2289,7 +2293,7 @@
     // answered by waterfield.js's boot-time fallback rule. A harbour builder
     // that runs first cannot know where the sea is. 97.5 is after the
     // coastline and before the late passes (98 / 98.6 / 99).
-  }, 97.5);
+  }), 97.5);
 
   /* ============================================================
      PART 3 — THE MARINA'S OWN HULLS (spawned after traffic)

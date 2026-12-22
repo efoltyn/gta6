@@ -581,7 +581,7 @@
   // ============================================================
   //  THE BUILD (late pass, from highways.js after every deck exists)
   // ============================================================
-  CBZ.buildInterchanges = function (city) {
+  CBZ.buildInterchanges = CBZ.steps(function* (city) {       // (one at a time: config.js)
     for (const r of _rigs) if (r && r.release) { try { r.release(); } catch (e) {} }
     _rigs = [];
     const list = _plans; _plans = [];
@@ -592,9 +592,10 @@
         else buildOne(G, city);
         built.push(G);
       } catch (e) { console.error("[interchange]", e); }
+      yield;
     }
     _plans = built;
-  };
+  });
   // plans belong to one world
   if (CBZ.addLandmass) CBZ.addLandmass(function () { _plans = []; }, -999);
 
