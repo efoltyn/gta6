@@ -185,7 +185,7 @@ export function makeWorld(o) {
   const SEATS = { driver: [0.42, 0.15], shotgun: [-0.42, 0.15], rearL: [0.42, -0.85], rearR: [-0.42, -0.85] };
   const seatOff = (c, id) => { const s = SEATS[id] || SEATS.rearR, h = c.heading; return { x: Math.cos(h) * s[0] + Math.sin(h) * s[1], z: -Math.sin(h) * s[0] + Math.cos(h) * s[1] }; };
   const doorOf = (c, id) => { const s = SEATS[id] || SEATS.rearR, h = c.heading, r = s[0] > 0 ? 1.5 : -1.5; return { x: c.pos.x + Math.cos(h) * r + Math.sin(h) * s[1], z: c.pos.z - Math.sin(h) * r + Math.cos(h) * s[1] }; };
-  CBZ.cityMakeCar = (x, z, h) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = h || 0; root.add(g); const c = { pos: g.position, group: g, heading: h || 0, v: 0, dead: false, seats: {}, model: { name: "car" }, _car: true }; CBZ.cityCars.push(c); return c; };
+  CBZ.cityMakeCar = (x, z, h) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = h || 0; root.add(g); const c = { pos: g.position, group: g, heading: h || 0, v: 0, dead: false, seats: {}, model: { name: "car" }, _car: true, _occFrame: true }; CBZ.cityCars.push(c); return c; };
   CBZ.cityAddParkedCar = (x, z, h) => CBZ.cityMakeCar(x, z, h); CBZ.carOccupancyClear = () => {};
   CBZ.cityScrapCar = (c) => { const i = CBZ.cityCars.indexOf(c); if (i >= 0) CBZ.cityCars.splice(i, 1); if (c.group.parent) c.group.parent.remove(c.group); };
   CBZ.npcLife = { attach(p, parent, a) { p._npcAttached = true; p._seatOff = null; void parent; void a; return true; }, detach(p) { p._npcAttached = false; p._seatOff = null; return true; } };
@@ -224,7 +224,7 @@ export function makeWorld(o) {
 
   // ---- the real systems on top ----------------------------------------------------
   quiet(() => {
-    for (const rel of ["src/systems/roadgraph.js", "src/city/roadrules.js", "src/entities/moves.js", "src/systems/brain.js", "src/systems/navgrid.js", "src/city/pednav.js", "src/systems/leave.js", "src/city/occupy.js", "src/city/garrison.js", "src/city/brain_protection.js"]) load(rel);
+    for (const rel of ["src/systems/roadgraph.js", "src/city/roadrules.js", "src/entities/moves.js", "src/systems/brain.js", "src/systems/navgrid.js", "src/city/pednav.js", "src/systems/leave.js", "src/city/occupy.js", "src/city/garrison.js", "src/city/security.js", "src/city/brain_protection.js"]) load(rel);
     for (let i = upd.length - 1; i >= 0; i--) if (upd[i].o === 37.2) upd.splice(i, 1);      // roadrules' traffic upkeep
     load("src/city/protection.js"); load("src/city/presidency.js"); load("src/city/president_office.js"); load("src/city/motorcade.js");
   });

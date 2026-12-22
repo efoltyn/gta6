@@ -587,7 +587,9 @@
     }
     det.gearTier = effTier; det.wageRate = GEAR[effTier].wage;
     det.memberCount = Math.min(HIRE_CAP, det.memberCount + 1);
-    // he sets out now (THE SHIFT, tickShift): by car, or on foot where no road goes
+    // he sets out now (THE SHIFT, tickShift): by car, or on foot where no road
+    // goes. Never "he was there already": that is for men you had before.
+    svcOf(det).mustered = true;
     if (CBZ.city) CBZ.city.note("Hired security (" + gear.weapon + ") · " + det.memberCount + "/" + HIRE_CAP + " on your detail. On his way to you.", 2.6);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return det;
@@ -1048,7 +1050,7 @@
   // his rifle and the posture went to alert, "drawn weapon", on a colleague)
   function friendly(p) {
     if (!p) return true;
-    if (p._coup) return false;                 // a minister in an announced coup is not his
+    if (p._coup || p._turned || p._presStorm) return false;      // a minister in an announced coup, a man who turned on him, is not his
     return !!(p._protUnit || p._protOff || p._powerOf || p._vipGuard || p.kind === "cop" || p.isFamily ||
       p.organization === "military" || p.organization === "state" || p._venueStaff || p.companion ||
       p._occupySrc === "motorcade" || p._presPublic || p._presRaid || p.swat || p._stateStaff || p._presStaff || p._presOfficer);
@@ -1114,8 +1116,24 @@
     else ped.pos.y = y || 0;
     if (CBZ.moves) CBZ.moves.reset(CBZ.moves.motor(ped), ped.pos);   // a teleport is not a stride
   }
+  /* ONE OF THEIR OWN IS NEVER THE TARGET. In the page (2026-12-22): gunmen at
+     the gate, and then four officers shot down by each other. A stray round
+     (city/peds.js crossfire) that catches a colleague does two things there:
+     the man hit takes his colleague for his attacker (struck: rage, mem), and
+     the shooter is booked for an assault (cityNpcOffense: npcWanted 1), which
+     makes him the "intruder" every other officer's post brain is looking for
+     (security.js citySecurityIntruder), and each of their rounds can catch the
+     next man. So before any brain of theirs is asked: whoever they hold against
+     each other is forgotten, and a man of the state shooting on duty is not a
+     wanted man. (A plotter, or one who turned on you, is no friend: friendly().) */
+  function keepFaith(q, state) {
+    if (q.rage && !q._order && friendly(q.rage)) { q.rage = null; if (q.state === "fight" || q.state === "confront") q.state = "walk"; }
+    if (q.mem && friendly(q.mem)) q.mem = null;
+    if (q._post && q._post.seen && friendly(q._post.seen)) q._post.seen = null;
+    if (state && (q.npcWanted || q.npcHeat)) { q.npcWanted = 0; q.npcHeat = 0; }
+  }
   function engage(ped, t) {
-    if (!t || t.dead) return;
+    if (!t || t.dead || friendly(t)) return;
     if (ped && ped._carries) return;  // the football aide does not fight (city/warroom.js THE FOOTBALL)
     release(ped);                     // the fight brain (peds.js + combat_iq) moves him now
     ped.rage = t; ped.state = "fight"; ped.path = null; ped.pause = 0; ped._boardRun = false;
@@ -1222,7 +1240,7 @@
   const MS = {
     site: null, sec: null, units: [], live: false, hostiles: [], hostileT: 0,
     challenge: null, gateHostile: null, gateHostileT: 0, pSide: 1, lampT: 0, gateLineT: 0,
-    lock: false, pen: false, overrun: false, day: null, reliefs: 0,
+    lock: false, pen: false, overrun: false, day: null, reliefs: 0, penT: -1e9,
   };
   function unitSpec(id, role, x, y, z, face, extra) {
     const u = { id: id, role: role, x: x, y: y || 0, z: z, face: face || 0, ped: null, lost: false, due: 0, inbound: false, serial: 0,
@@ -1264,6 +1282,8 @@
     return true;
   }
   // a lockdown post is manned in a lockdown, a pen post while the pen is open
+  const PEN_HOLD = 120;
+  function penNow() { return !!(CBZ.perimeter && CBZ.perimeter.penOpen && MS.site && CBZ.perimeter.penOpen(MS.site.id)); }
   function onDuty(u) { return !(u.lockdown && !MS.lock) && !(u.pen && !MS.pen); }
   function releasePosts() {
     for (let i = 0; i < MS.units.length; i++) dropUnit(MS.units[i]);
@@ -1278,6 +1298,18 @@
     // (you are too far off to see the house at all: he is off your map, not off shift)
     if (p.pos && eyeDist(p.pos.x, p.pos.z, p.pos.y || 0) > farOut()) { stopTravel(p); removePed(p); return; }
     leavePed(p, "protection:post");
+    if (OFF.length && OFF[OFF.length - 1].q === p) OFF[OFF.length - 1].u = u;
+  }
+  // he is wanted at his post again before he has got home: the same man turns round
+  function callBack(u) {
+    for (let i = 0; i < OFF.length; i++) {
+      const o = OFF[i], q = o.q;
+      if (o.u !== u || !q || q.dead || q._order) continue;
+      OFF.splice(i, 1); stopTravel(q);
+      q._protOff = false; q._protUnit = "mansion"; q._protRole = u.role; q._iOnly = true; u.inbound = true;
+      return q;
+    }
+    return null;
   }
   function spawnUnit(u, A, at) {
     if (!CBZ.cityPostNpc || !A || !A.root) return null;
@@ -1383,8 +1415,9 @@
       if (u.lost) {
         if (clock < u.due || !(MS.reliefs > 0) || (PRES.posture !== "normal" && PRES.threat)) continue;
       }
-      let q = null;
-      if (offstage(u.x, u.z, u.y, roof)) q = spawnUnit(u, A, null);
+      let q = u.lost ? null : callBack(u);
+      if (q) { /* he was on his way in */ }
+      else if (offstage(u.x, u.z, u.y, roof)) q = spawnUnit(u, A, null);
       else if (!roof && !sent) { const s = roomSpot(); if (s) { q = spawnUnit(u, A, s); sent = true; } }
       if (q) { u.ped = q; if (u.lost) { u.lost = false; MS.reliefs--; } }
     }
@@ -1597,7 +1630,7 @@
     const gx = G ? G.x : (MS.site ? MS.site.cx : 0);
     const gz = G ? G.z : (MS.site && MS.site.rect ? MS.site.rect.maxZ : 0);
     let total = 0, alive = 0, onPost = 0, coming = 0;
-    const list = [];
+    const list = [], pen = penNow();
     for (let i = 0; i < MS.units.length; i++) {
       const u = MS.units[i], q = u.ped;
       if (u.role === "patrol") {
@@ -1607,7 +1640,8 @@
         total++; if (!fallen(q)) { alive++; onPost++; list.push({ ped: q, d: d }); }
         continue;
       }
-      if (u.role !== "gate" || !onDuty(u)) continue;
+      // (a crowd that arrived this very frame has the six for it called already)
+      if (u.role !== "gate" || !(onDuty(u) || (u.pen && pen))) continue;
       total++;
       if (u.lost || fallen(q)) continue;
       alive++;
@@ -2470,6 +2504,8 @@
       // ---- "in": they get in, they drive, they pull in
       if (!L.length) { stopCar(c); k.st = "stand"; continue; }
       if (k.sub === "board") {
+        // (its cabin is built over a few frames; no seat to be had before that)
+        if (!c._occFrame && k.t < 8) { if (CBZ.cityWakeCar) { try { CBZ.cityWakeCar(c); } catch (e) {} } continue; }
         let seated = 0, driver = null;
         for (let i = 0; i < L.length; i++) {
           const q = L[i];
@@ -2479,8 +2515,8 @@
           let ok = false; try { ok = B.board(q, c, wheel ? { slot: "driver", role: "driver", run: true } : { role: "guard", run: true }); } catch (e) { ok = false; }
           if (!ok && !wheel) { q._secCar = null; q._protInbound = clock; }       // no seat for him: on foot
         }
-        if (k.t > 14 && !driver) { allOut(k); continue; }
-        if (!driver || (seated < L.length && k.t < 12)) continue;
+        if (k.t > 24 && !driver) { allOut(k); continue; }
+        if (!driver || (seated < L.length && k.t < 20)) continue;
         c.npcDriver = driver; driver.inCar = c; driver._cbzDriving = { car: c, security: true };
         c.ai = true; c.parked = false; c.pullover = 0; c.abandoned = false; k.sub = "drive"; k.t = 0; k.aim = null; k.follow = null;
         continue;
@@ -2573,7 +2609,7 @@
      it, on the phone when you could not. And when they are with you again. */
   const SEP = new Map();
   function sepLines(det, P, isPres) {
-    let st = SEP.get(det.id); if (!st) SEP.set(det.id, st = { on: false, t: 0, said: 0, eta: false, near: 0 });
+    let st = SEP.get(det.id); if (!st) SEP.set(det.id, st = { on: false, t: 0, said: 0, eta: false, met: false });
     const refs = det.memberPedRefs, sir = isPres ? "sir" : "boss";
     let nd = 1e9, by = null, close = 0, riding = 0;
     for (let i = 0; i < refs.length; i++) {
@@ -2586,6 +2622,8 @@
     }
     const alive = svcOf(det).men.length;
     if (!alive) { st.on = false; return; }
+    // the first of them to reach you says who he is
+    if (!st.met) { if (close && !riding) { st.met = true; if (by && by._protInbound != null) say(by, isPres ? "Secret Service, sir. We're with you." : "Sent by the firm. I'm with you, boss."); } return; }
     if (!st.on) {
       st.t = nd > 42 && !(isPres && indoorBuilding(P)) ? st.t + 0.5 : 0;
       if (st.t < 1.5 || clock - st.said < 40 || clock < 20) return;
@@ -2774,6 +2812,7 @@
       const q = peds[i];
       if (!q || q.dead) continue;
       if (q._order) { stopTravel(q); continue; }                    // city/orders.js has him (guarding / tailing / going after someone)
+      keepFaith(q, isPres);
       const leader = q._protRole === "shift-leader";
       const ki = leader ? -1 : k++;
       if (q._secCar && q._secCar.st === "in") continue;             // THE TEAM CAR has him
@@ -2931,7 +2970,8 @@
     if (doSpawn) {
       if (!MS.lock && lockActive()) MS.lock = true;
       else if (MS.lock && !lockActive() && pres() && typeof pres().lockdown === "function") MS.lock = false;
-      MS.pen = !!(CBZ.perimeter && CBZ.perimeter.penOpen && MS.site && CBZ.perimeter.penOpen(MS.site.id));
+      // the line stands on for a while after a crowd goes: they come back
+      if (penNow()) MS.penT = clock; MS.pen = clock - MS.penT < PEN_HOLD;
       tickPostSpawns(spawnAcc, A, P);
       if (playerIsPres) _officeRoom = readOfficeRoom();
       spawnAcc = 0;
@@ -2980,7 +3020,8 @@
         if (!u.ped || u.ped.dead) continue;
         // the President took him off his post (city/orders.js Follow): that
         // file walks him until Stand down, then the post brain has him again
-        if (u.ped._order) continue;
+        if (u.ped._order) { stopTravel(u.ped); continue; }
+        keepFaith(u.ped, true);
         if (u.role === "gate") driveGateUnit(u, dt);
         else if (u.role === "patrol") drivePatrolUnit(u, dt);
         else driveRoofUnit(u, dt);
