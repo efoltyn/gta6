@@ -208,6 +208,26 @@ print("\nWHAT CAN BE DONE TO A CAMP");
   CBZ.dayCount = dc; CBZ.game.mode = m0; if (CBZ.fuelHazards) CBZ.fuelHazards.detonateFuelMassive = fm;
 }
 
+print("\nSTILL SO TOMORROW (the city's own ledger, worldstate.js, through a reload)");
+{
+  const D = CBZ.militantDeeds, R = CBZ.militantRoad, S = M._t.S, g = CBZ.game, m0 = g.mode, dc = CBZ.dayCount; g.mode = "city"; let day = 30; CBZ.dayCount = () => day; const cl = CBZ.leave; CBZ.leave = null; CBZ.player.pos.set(0, 0, 0); if (CBZ.city.playerActor && CBZ.city.playerActor.pos) CBZ.city.playerActor.pos.set(0, 0, 0);
+  const run = (s) => { for (let t = 0; t < s; t += 0.25) { S.t += 0.25; R._t.tick(0.25); D._t.tick(0.25); } }, [a, b, c] = M.camps; M.camps.forEach((k) => { k.up = false; k.foe = null; }); if (CBZ.cityWorldReset) CBZ.cityWorldReset(); run(1);
+  ok(M.camps.every((k) => !k.dead && k.men.every((m) => m.alive)) && CBZ.cityWorldEnsure(), "a new life: three whole camps");
+  // what you did to them
+  const purse = Math.round(b.purse); D.take(b, "money"); D.take(b, "rifle"); D.take(b, "rifle"); D.fell(b); D.burn(b, null, 0.1); run(1); a.men.forEach((m) => { m.alive = false; }); D._t.hurt(a, 0, 0, 0); run(1); c.grudge = 1.75; c.men[4].alive = false; c.group.trucks[1].alive = false; c.group.trucks[1].men = 0; c.group.trucks[0].men = 2; c.group.trucks[0].rounds = 111; D.goods(c).captive = null; D.hold(c); S.pass = S.t + 600; run(5);
+  const w = CBZ.cityWorldEnsure(); ok(!!w.kites, "is in the ledger, " + JSON.stringify(w.kites || {}).length + " characters"); const saved = JSON.parse(JSON.stringify(w)), was = JSON.stringify(saved.kites), before = M.camps.map((k) => JSON.stringify(D.state(k))), grp = JSON.stringify(R.groups.map((k) => { const q = R.state(k); return [q.men, q.trucks]; }));
+  // two days go by, then the page is loaded again: another object, the calendar at nought, the camps as built
+  day = 32; run(4); const old = CBZ.cityWorldEnsure(), txt = JSON.parse(JSON.stringify(old)); day = 0; M._t.buildAll({ root }); g.cityWorld = txt; run(1);
+  const A = M.camps[0], B = M.camps[1], C2 = M.camps[2], sb = D.state(B), sc = D.state(C2);
+  ok(A.dead && !A.place.fire.lit, "the dead camp is dead, its fire out"); ok(sb.rifles === 10 && sb.fuel === 0 && B.place.scorched, "ten rifles are left in the second, its fuel is gone and the nets are black"); ok(sb.mast || B.place.mast.up === false, "its mast: " + (sb.mast ? "put up again after two days" : "down"));
+  ok(sc.grudge > 0.9 && !C2.men[4].alive && sc.captive, "the third still looks for you (" + sc.grudge.toFixed(2) + "), its headman is dead, somebody is in the cage"); const G = C2.group; ok(!G.trucks[1].alive && G.trucks[0].men === 2 && G.trucks[0].rounds === 111, "the truck you took is gone, two men and 111 rounds in the other"); ok(sb.money < purse, "the tent you emptied holds what came in since ($" + sb.money + ", it was $" + purse + ")");
+  day = 1; run(1); ok(A.dead, "a day later the first is still empty (three of four days)"); day = 2; run(1); ok(!A.dead && D.state(A).men > 6, "on the fourth day, counted through the reload, men have come (" + D.state(A).men + ")");
+  if (CBZ.cityWorldReset) CBZ.cityWorldReset(); run(1); ok(M.camps.every((k) => !k.dead && !k.grudge && k.men.every((m) => m.alive) && D.state(k).rifles === 12), "another life starts with whole camps");
+  // a camp nobody has come near (a phone has not built it) and a bomb beside it
+  const pl = B.place; B.place = null; D.blast(B.x + 40, B.z, { radius: 6, power: 1 }); ok(!B.dead && B.men.some((m) => m.alive), "a bomb 40 m from a camp that is not built yet does not wipe it out"); B.place = pl;
+  CBZ.dayCount = dc; g.mode = m0; CBZ.leave = cl;
+}
+
 if (shots) {
   const c = M.camps[+arg("camp", 0)], p = c.place;
   // the sand round it, on the game's own lattice spacing

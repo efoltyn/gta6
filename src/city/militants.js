@@ -155,8 +155,11 @@
 
   // ---- STAND A CAMP UP ------------------------------------------------------------
   function camp(site) {
-    return { id: site.id, x: site.x, z: site.z, road: site.road || null, site: site, place: null, men: [], up: false, foe: null, seenT: -1e9, seenX: 0, seenZ: 0,
-      warn: 0, warnT: 0, wary: 0, pass: 0, eye: 0, think: 0, dead: false, fuel: 1800, rifles: 12 };
+    // (its men from the first minute: a camp nobody has come near yet is still thirteen men, for a bomb and for the record)
+    const c = { id: site.id, x: site.x, z: site.z, road: site.road || null, site: site, place: null, men: [], up: false, foe: null, seenT: -1e9, seenX: 0, seenZ: 0,
+      warn: 0, warnT: 0, wary: 0, pass: 0, eye: 0, think: 0, dead: false };
+    for (let i = 0, n = phone() ? 8 : CAST.length; i < n; i++) c.men.push({ i: i, c: c, row: CAST[i], alive: true, ped: null, at: null, hp: 0, busy: 0 });
+    return c;
   }
   function stand(c, root) {
     if (c.place) return c.place;
@@ -164,14 +167,10 @@
     if (!c.place) return null;
     // the places behind the bags a man gets to with one bend from anywhere in the yard
     c.covers = c.place.posts.cover.filter(function (q) { return [[0, 4.5], [-6, 2], [6, 2], [0, -6]].every(function (y) { const a = c.place.w(y[0], y[1]); return clear(c, a.x, a.z, q.x, q.z) || bend(c, a.x, a.z, q.x, q.z); }); });
-    if (!c.men.length) {
-      const n = phone() ? 8 : CAST.length;
-      for (let i = 0; i < n; i++) c.men.push({ i: i, c: c, row: CAST[i], alive: true, ped: null, at: null, hp: 0, busy: 0 });
-    }
     if (CBZ.cityStaffPost && CBZ.cityStaffVenue) {
       const v = "kites:" + c.id;
       CBZ.cityStaffVenue(v, { stations: c.men.length, note: "the Kites' camp, " + c.id });
-      c.men.forEach(function (m) { if (m.alive) m.post = postOf(c, m, v); });
+      c.men.forEach(function (m) { m.post = postOf(c, m, v); if (!m.alive) m.post.lost = true; });
     }
     if (c.dead) { c.place.dead = true; c.place.fire.lit = false; MC.lights(c.place); }
     return c.place;

@@ -94,7 +94,14 @@
     for (let i = 0; i < n; i++) g.trucks.push({ i: i, g: g, alive: true, men: phone() ? 3 : 4, rounds: 300, shield: true, car: null, crew: [], mount: null, s: 0, out: false, paint: [0xb7a27c, 0xd6d1c2, 0x7b745a, 0x9b8f78][(k * 2 + i) % 4] });
     return g;
   }
-  function start() { GR.length = 0; T0.camps.forEach(function (c, k) { const g = group(c, k); c.group = g; GR.push(g); }); }
+  function start() { GR.length = 0; T0.camps.forEach(function (c, k) { const g = group(c, k); c.group = g; GR.push(g); if (c.rec && c.rec.g) restore(g, c.rec.g); }); }
+  // what the city's record keeps of a group (militantdeeds.js writes it): days as ages
+  function record(g) { const d = CBZ.dayCount ? +CBZ.dayCount() || 0 : 0; return { t: g.trucks.map(function (t) { return t.alive ? [t.men, t.mount && !t.mount.dead ? t.mount.rounds : t.rounds, (t.mount && !t.mount.dead ? t.mount.shield > 0 : t.shield) ? 1 : 0] : 0; }), l: g.lostDay == null ? 0 : Math.max(0, d - g.lostDay), r: Math.min(9, Math.max(0, d - g.raidDay)) }; }
+  function restore(g, r) {
+    const d = CBZ.dayCount ? +CBZ.dayCount() || 0 : 0, full = phone() ? 3 : 4; if (g.real) fold(g); g.foe = null; g.toll = null; g.over = 0; g.state = "home"; g.s = 0;
+    g.trucks.forEach(function (t, i) { const q = r && r.t ? r.t[i] : undefined; t.gone = t.taken = false; t.car = null; t.eng = 100; if (q === undefined) { t.alive = true; t.men = full; t.rounds = 300; t.shield = true; } else if (!q) { t.alive = false; t.men = 0; } else { t.alive = true; t.men = Math.min(full, q[0]); t.rounds = q[1]; t.shield = !!q[2]; } });
+    g.lostDay = d - (r && r.l || 0); g.raidDay = d - (r && r.r != null ? r.r : 9);
+  }
   function alive(g) { return g.trucks.some(function (t) { return t.alive && t.men > 0; }); }
   function plan(g) {
     const h = ((CBZ.cityHour ? CBZ.cityHour() : 12) - g.k * 0.7 + 24) % 24;
@@ -280,7 +287,7 @@
     call(g);
   }
   // the radio: the others hear it if this camp's mast stands and theirs does
-  function up(c) { return !(c.place && c.place.mast && c.place.mast.up === false) && !c.dead; }
+  function up(c) { return !(c.goods && c.goods.mast === false) && !(c.place && c.place.mast && c.place.mast.up === false) && !c.dead; }
   function call(g) {
     if (!up(g.c) || g.foe !== PA()) return;
     const P = you(); if (!P) return;
@@ -509,6 +516,6 @@
   }
   if (CBZ.onUpdate) CBZ.onUpdate(41.97, tick);
 
-  CBZ.militantRoad = { groups: GR, hostile: hostile, pay: pay, gunFor: gunFor, fold: fold, state: function (g) { return { id: g.id, state: g.state, real: g.real, x: Math.round(g.x), z: Math.round(g.z), men: g.trucks.reduce(function (n, t) { return n + (t.alive ? t.men : 0); }, 0), trucks: g.trucks.filter(function (t) { return t.alive; }).length, foe: !!g.foe, grudge: g.c.grudge || 0 }; },
+  CBZ.militantRoad = { groups: GR, hostile: hostile, pay: pay, gunFor: gunFor, fold: fold, record: record, restore: restore, state: function (g) { return { id: g.id, state: g.state, real: g.real, x: Math.round(g.x), z: Math.round(g.z), men: g.trucks.reduce(function (n, t) { return n + (t.alive ? t.men : 0); }, 0), trucks: g.trucks.filter(function (t) { return t.alive; }).length, foe: !!g.foe, grudge: g.c.grudge || 0 }; },
     _t: { step: step, tick: tick, slot: slot, plan: plan, routeOf: routeOf, blockOf: blockOf, start: start, realise: realise, tollStep: tollStep, huntStep: huntStep, call: call } };
 })();
