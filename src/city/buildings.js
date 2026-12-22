@@ -436,7 +436,7 @@
     if (!root) root = CBZ.scene;
     if (!root) return;
     const bySect = new Map();
-    const TRIM_SECT = 48;
+    const TRIM_SECT = CBZ.deviceClass === "phone" ? 192 : 48;      // (a phone is sent bar by bar, core/drawpack.js: small sectors only cost draws)
     for (const r of batch) {
       const k = Math.floor(r.x / TRIM_SECT) + "," + Math.floor(r.z / TRIM_SECT);
       let a = bySect.get(k); if (!a) { a = []; bySect.set(k, a); } a.push(r);

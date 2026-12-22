@@ -5429,7 +5429,7 @@
     const idxOf = function (mesh) {
       if (cur.has(mesh)) return cur.get(mesh);
       const ix = mesh.geometry && mesh.geometry.index;
-      let a = ix && ix.array;
+      let a = ix && (ix._cbzPkIndex ? ix._cbzPkArr : ix.array);
       if (!a && ix && K && K.get(ix)) {
         const b = K.get(ix), T = b.type === 5125 ? Uint32Array : b.type === 5123 ? Uint16Array : Uint8Array;
         a = new T(ix.count);
