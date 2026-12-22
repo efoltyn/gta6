@@ -29,7 +29,8 @@
        small-arms range on the west wire; the motor pool (maintenance sheds,
        hardstand, vehicles in ranks facing the gate road); the Patriot/HIMARS
        battery in HESCO revetments; the ammunition igloos behind traverses,
-       as far from the airfield as the wire allows.
+       beyond the runway, alone behind its own fence; a supply yard by the north
+       gate; a gravel track inside the wire all the way round.
 
    Every footprint in the plan is a rect, so overlap is CHECKABLE, and the
    check exists (tools/base-plan-check.mjs): no structure overlaps another,
@@ -134,7 +135,7 @@
     pave("apron", rect(W + 8, AZ1 - 41, AX0, AZ1), "has-pad");
     const hasZ = AZ1 - 20;
     for (let i = 0; i < 3; i++) {
-      const hx = W + 24 + i * 32;
+      const hx = W + 28 + i * 32;
       build("has", hx, hasZ, 32, 30, { id: "has" + i, inner: 22 });
       stand("fighter", hx, hasZ, 0, "Fighter Jet", { shelter: "has" + i, lead: AZ1 });
     }
@@ -199,6 +200,11 @@
     }
     P.roads = R;
 
+    /* THE WAY ROUND: a gravel track just inside the wire, all the way. A patrol
+       drives it; whoever comes through the wire crosses it. */
+    [[W + 4.5, N + 4.5, E - 5, N + 9], [E - 9.5, N + 9, E - 5, S - 5], [W + 4.5, S - 9.5, E - 9.5, S - 5], [W + 4.5, N + 9, W + 9, S - 9.5]].forEach(function (q, i) { pave("track", rect(q[0], q[1], q[2], q[3]), "track" + i); });
+    P.track = [[E - 7.2, N + 6.7], [E - 7.2, S - 7.2], [W + 6.7, S - 7.2], [W + 6.7, N + 6.7]];
+
     /* ---------------- MAIN GATE ---------------- */
     P.gates.push({ side: "east", x: E, z: 0, w: 26 });
     build("guardhouse", E - 14, -32, 8, 6, { id: "guardhouse", storeys: 1, color: 0x55603f, door: 1 });
@@ -213,21 +219,21 @@
     stand("truck", E - 19, -17.4, -Math.PI / 2, "Cargo Truck", { rank: "gate" });
     // who stands at it: the man with the list, the man who looks into the lorry
     P.guards = [{ id: "gate", x: E - 14.5, z: -5.1, face: Math.PI / 2, kind: "checkpoint" }, { id: "search", x: E - 13.6, z: -18.6, face: -Math.PI / 2 }];
-    P.signs = [{ text: "stop", x: E + 3, z: -14.2, face: 1 }, { text: "area", x: E + 14, z: -15.5, face: 1 }, { text: "area", x: E + 14, z: 15.5, face: 1 }, { text: "bay", x: E - 5, z: -21.5, face: 1 }];
-    build("watchtower", E - 9, -42, 3.4, 3.4, { id: "gatetower" });
+    P.signs = [{ text: "stop", x: E + 3, z: -14.2, face: 1 }, { text: "area", x: E + 14, z: -15.5, face: 1 }, { text: "area", x: E + 14, z: 15.5, face: 1 }, { text: "bay", x: E - 3.2, z: -18, face: 1 }];
+    build("watchtower", E - 14, -42, 3.4, 3.4, { id: "gatetower" });
     P.hesco.push({ x0: E - 4, z0: 15, x1: E - 4, z1: 24, layers: 2 });
     P.hesco.push({ x0: E - 4, z0: -15, x1: E - 4, z1: -32, layers: 2 });
-    // the barriers: x, z of the foot, the way the arm points, which lane it shuts
-    P.booms = [{ gate: "east", x: E - 4, z: -10.8, dx: 0, dz: 1, lane: "in" }, { gate: "east", x: E - 4, z: 10.8, dx: 0, dz: -1, lane: "out" }];
+    // the barriers: x, z of the foot, the way the arm points (dx, dz), the way in (nx, nz), which lane it shuts
+    P.booms = [{ gate: "east", x: E - 4, z: -10.8, dx: 0, dz: 1, nx: -1, nz: 0, lane: "in" }, { gate: "east", x: E - 4, z: 10.8, dx: 0, dz: -1, nx: -1, nz: 0, lane: "out" }];
     P.anchors.gate = { x: E - 4, z: 0 };
     if (NGX != null) {
       P.gates.push({ side: "north", x: NGX, z: N, w: 14 });
-      build("booth", NGX + 11, N + 8, 3.2, 3.2, { id: "northbooth" });
+      build("booth", NGX + 11, N + 12.5, 3.2, 3.2, { id: "northbooth" });
       P.hesco.push({ x0: NGX + 9, z0: N + 4, x1: NGX + 40, z1: N + 4, layers: 2 });
       P.hesco.push({ x0: NGX - 9, z0: N + 4, x1: NGX - 40, z1: N + 4, layers: 2 });
       // (one arm from each kerb: the single one left five metres of the road open)
-      P.booms.push({ gate: "north", x: NGX + 7.6, z: N + 4, dx: -1, dz: 0, lane: "out", len: 7.2 }, { gate: "north", x: NGX - 7.6, z: N + 4, dx: 1, dz: 0, lane: "in", len: 7.2 });
-      P.guards.push({ id: "northgate", x: NGX + 8.8, z: N + 11.6, face: Math.PI, kind: "checkpoint" });
+      P.booms.push({ gate: "north", x: NGX + 7.6, z: N + 4, dx: -1, dz: 0, nx: 0, nz: 1, lane: "out", len: 7.2 }, { gate: "north", x: NGX - 7.6, z: N + 4, dx: 1, dz: 0, nx: 0, nz: 1, lane: "in", len: 7.2 });
+      P.guards.push({ id: "northgate", x: NGX + 8.4, z: N + 12, face: Math.PI, kind: "checkpoint" });
       P.signs.push({ text: "stop", x: NGX - 9.5, z: N - 3, face: 2 }, { text: "area", x: NGX + 9.5, z: N - 12, face: 2 });
       P.anchors.northGate = { x: NGX, z: N + 6 };
     }
@@ -285,7 +291,7 @@
     build("radar", 36, -160, 6, 6, { id: "radar" });
 
     /* ---------------- RANGE (west wire) ---------------- */
-    build("range", W + 21, -143, 26, 166, { id: "range" });
+    build("range", W + 24, -143, 24, 166, { id: "range" });
 
     /* ---------------- MOTOR POOL ---------------- */
     [96, 140, 184].forEach(function (x, i) { build("shed", x, -119, 40, 18, { id: "mpshed" + i, h: 7 }); });
@@ -309,11 +315,39 @@
       build("revetment", x, -166, 16, 19, { id: "revet" + i, open: "+z" });
       stand(v[0], x, -167, 0, v[1], { shelter: "revet" + i });
     });
-    /* ---------------- AMMUNITION: igloos behind traverses ---------------- */
-    pave("gravel", rect(108, -216, 210, -198), "ammo-apron");
-    [120, 158, 196].forEach(function (x, i) { build("igloo", x, -226, 14, 18, { id: "igloo" + i }); });
-    P.hesco.push({ x0: 139, z0: -235, x1: 139, z1: -217, layers: 2, traverse: true });
-    P.hesco.push({ x0: 177, z0: -235, x1: 177, z1: -217, layers: 2, traverse: true });
+    /* ---------------- AMMUNITION ----------------
+       As far from everybody as the wire allows: beyond the runway, three hundred
+       metres from the nearest bed. Three earth-covered bunkers, an earth wall on
+       each side of every one, so that one going up is one and not three; doors
+       to the south, toward nobody. Its own fence, one way in off the track, a man
+       on it. (It stood fifty-five metres from the north gate, with the missile
+       launchers across the lane and a wall of sandbags between the doors.) */
+    const AMX = -78, AMZ = S - 33;
+    [-32, 0, 32].forEach(function (dx, i) { build("igloo", AMX + dx, AMZ, 14, 18, { id: "igloo" + i }); });
+    [-48, -16, 16, 48].forEach(function (dx, i) { build("earthwall", AMX + dx, AMZ - 1, 8, 20, { id: "earth" + i, h: 3.6 }); });
+    pave("gravel", rect(AMX - 50, AMZ + 9, AMX + 50, S - 12), "ammo-apron");
+    pave("gravel", rect(AMX - 3.5, S - 12, AMX + 3.5, S - 9.5), "ammo-way");
+    const AF = P.ammo = rect(AMX - 58, AMZ - 12.5, AMX + 58, S - 12);
+    P.fences = [{ id: "ammo", x: AMX, z: AMZ, runs: [[AF.x0, AF.z0, AF.x1, AF.z0], [AF.x1, AF.z0, AF.x1, AF.z1], [AF.x1, AF.z1, AMX + 3.4, AF.z1], [AMX - 3.4, AF.z1, AF.x0, AF.z1], [AF.x0, AF.z1, AF.x0, AF.z0]] }];
+    P.booms.push({ gate: "ammo", x: AMX - 3.4, z: AF.z1, dx: 1, dz: 0, nx: 0, nz: -1, lane: "in", len: 6.6 });
+    P.guards.push({ id: "ammo", x: AMX + 4.6, z: AF.z1 + 1.2, face: 0 });
+    P.signs.push({ text: "ammo", x: AMX - 5.6, z: AF.z1 + 0.35, face: 4 }, { text: "ammo", x: AF.x1 + 0.4, z: AMZ + 4, face: 1 }, { text: "ammo", x: AF.x0 - 0.4, z: AMZ + 4, face: 3 });
+    P.anchors.ammo = { x: AMX, z: AMZ + 13 };
+
+    /* ---------------- SUPPLY YARD ----------------
+       Where the ammunition was, by the north gate: a warehouse open to the back
+       road and rows of containers, where the lorries load and unload. (And a
+       maze nobody can see into, a few steps from the darkest corner of the wire.) */
+    build("shed", 128, -222, 44, 20, { id: "supply", h: 7.5 });
+    pave("gravel", rect(152, -238, 214, -198), "supply-yard"); pave("gravel", rect(106, -212, 152, -198), "supply-front");
+    P.boxes = [];
+    [-234.5, -228.2, -221.9, -215.6, -209.3].forEach(function (z, r) {
+      [159, 166.4, 173.8, 186.6, 194, 201.4, 208.8].forEach(function (x, i) {
+        const k = (r * 7 + i * 3) % 11; if (k === 4 || k === 9) return;                      // gaps to step into
+        P.boxes.push({ x: x, z: z, up: k === 0 || k === 5 || k === 7 ? 2 : 1, c: (r * 5 + i * 2) % 4 });
+      });
+    });
+    P.anchors.supply = { x: 128, z: -205 };
 
     /* ---------------- KEEP-OUTS + SITES FOR OTHER PACKAGES ---------------- */
     P.keepOut = rect(RW.x0 - 8, RW.z - RW.w / 2 - 2, RW.x1 + 8, RW.z + RW.w / 2 + 2);
@@ -678,7 +712,7 @@
   ====================================================================== */
   const SURF = {
     dirt: "#6b5d44", grass: "#5b6838", grassL: "#66733f", runway: "#2c2f33", taxi: "#35383c", road: "#3b3e41",
-    apron: "#8f8c84", hardstand: "#888579", lot: "#3d4043", gravel: "#857c69", concrete: "#9a978e",
+    apron: "#8f8c84", hardstand: "#888579", lot: "#3d4043", gravel: "#857c69", track: "#7b705a", concrete: "#9a978e",
     yellow: "#d9b02a", white: "#e7e5dc",
   };
   function paintGround(P, res, opt) {
@@ -717,7 +751,7 @@
     for (let z = -P.hz; z < P.hz; z += 12) R(rect(-P.hx, z, P.hx, z + 6), SURF.grassL);
     c.globalAlpha = 1;
     // pavements, in painting order
-    const ORDER = ["gravel", "grass", "concrete", "lot", "hardstand", "road", "apron", "taxi", "runway"];
+    const ORDER = ["track", "gravel", "grass", "concrete", "lot", "hardstand", "road", "apron", "taxi", "runway"];
     ORDER.forEach(function (k) {
       P.pave.forEach(function (p) {
         if (p.kind !== k) return;
@@ -993,6 +1027,30 @@
     K.root.add(g);
     host.solid(b.x, b.z - 1, w, d - 1, 0, 4.6, "igloo");
     return g;
+  }
+  // AN EARTH WALL, long along its deeper side: what is behind it stays standing
+  function earthWall(K, host, b) {
+    const THREE = T(), H = b.h || 3.6, along = b.d >= b.w, L = along ? b.d : b.w, W = along ? b.w : b.d, s = new THREE.Shape();
+    s.moveTo(-W / 2, 0); s.lineTo(W / 2, 0); s.lineTo(0.7, H); s.lineTo(-0.7, H); s.lineTo(-W / 2, 0);
+    const g = new THREE.ExtrudeGeometry(s, { depth: L - 3, bevelEnabled: false }); g.translate(0, 0, -(L - 3) / 2);
+    const B = new Batch(), m = cm(0x5b6438), ry = along ? 0 : Math.PI / 2; B.add(g, m, b.x, host.y || 0, b.z, ry);
+    [-1, 1].forEach(function (k) { const e = new THREE.ConeGeometry(W / 2, H, 10, 1, false); B.add(e, m, b.x + (along ? 0 : k * (L / 2 - 1.9)), (host.y || 0) + H / 2 - 0.05, b.z + (along ? k * (L / 2 - 1.9) : 0), 0, 0, 0, along ? 1 : 0.55, 1, along ? 0.55 : 1); });
+    B.flush(K.root, "base-earth");
+    // (the foot of its slope can be walked up, the wall not walked through)
+    const c = host.solid(b.x, b.z, along ? W * 0.62 : L - 1, along ? L - 1 : W * 0.62, 0, H * 0.72, "earth"); if (c) c.mat = "sand";
+  }
+  // SHIPPING CONTAINERS: twenty feet, doors at one end; one instanced mesh for the yard
+  function boxYard(K, host, L) {
+    if (!L.length) return null; const THREE = T(), BW = 6.06, BH = 2.59, BD = 2.44, y = host.y || 0, TINT = [0x4d573d, 0x7a4a34, 0x9a8a63, 0x3f5560];
+    const parts = new Batch(), m = own("boxes", function () { return new THREE.MeshLambertMaterial({ color: 0xffffff }); }); parts.box(m, 0, BH / 2, 0, BW, BH - 0.06, BD - 0.06);
+    for (let i = 0; i < 15; i++) [-1, 1].forEach(function (k) { parts.box(m, -BW / 2 + 0.35 + i * 0.383, BH / 2, k * (BD / 2 - 0.02), 0.2, BH - 0.3, 0.06); });      // its folded sides
+    [-1, 1].forEach(function (k) { [-1, 1].forEach(function (q) { parts.box(m, k * (BW / 2 - 0.08), BH / 2, q * (BD / 2 - 0.08), 0.16, BH, 0.16); }); parts.box(m, BW / 2 + 0.03, BH / 2, k * 0.3, 0.05, BH - 0.3, 0.05); });      // corner posts, the door bars
+    const box = parts.flush(new THREE.Group(), "x")[0], n = L.reduce(function (a, q) { return a + q.up; }, 0), im = new THREE.InstancedMesh(box.geometry, m, n), d = new THREE.Object3D(), col = new THREE.Color(); let i = 0;
+    L.forEach(function (q) {
+      for (let u = 0; u < q.up; u++) { d.position.set(q.x, y + u * BH, q.z); d.rotation.y = (q.c + u) % 2 ? Math.PI : 0; d.updateMatrix(); im.setMatrixAt(i, d.matrix); im.setColorAt(i++, col.setHex(TINT[(q.c + u) % 4])); }
+      host.solid(q.x, q.z, BW, BD, 0, BH * q.up, "container");
+    });
+    im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.castShadow = im.receiveShadow = true; im.name = "base-containers"; K.root.add(im); return im;
   }
   // OPEN-FRONT MAINTENANCE SHED: steel portal frames, a gabled roof, bays
   function shed(K, host, b) {
@@ -1381,6 +1439,7 @@
           case "tower": K.out.tower = tower(K, host, b); break;
           case "fuelfarm": fuelFarm(K, host, b); break;
           case "igloo": igloo(K, host, b); break;
+          case "earthwall": earthWall(K, host, b); break;
           case "shed": shed(K, host, b); break;
           case "radar": radar(K, host, b); break;
           case "range": range(K, host, b); break;
@@ -1408,6 +1467,7 @@
     }
     hescoRuns(K, host, runs);
     signBoards(K, host, P.signs || []);
+    boxYard(K, host, P.boxes || []);
     yield "hesco";
     if (host.merge !== false) K.out.drawCalls = mergeStatic(K.root, K.out.ground);
     return K.out;

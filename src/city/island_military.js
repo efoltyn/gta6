@@ -20,7 +20,8 @@
        the parade field, parking, four barracks on their street, the
        range on the west wire; the motor pool (sheds, hardstand, three
        ranks facing the gate road); Patriot/MLRS in HESCO revetments;
-       ammunition igloos behind traverses on the north wire.
+       ammunition igloos behind earth walls and a fence beyond the runway;
+       a supply yard of containers by the north gate.
      • WATCHTOWERS at the corners and the gate; HESCO wing walls.
    tools/base-plan-check.mjs audits the plan: no overlaps, every
    aircraft on pavement, nothing on the runway.
@@ -247,6 +248,11 @@
         id: "military:perimeter", name: "military-fence",
         solid: true, knockable: true, roadGap: true, barbed: true,
       });
+      // the fences inside it (the ammunition, the airfield): the plan's too
+      (PLAN && PLAN.fences || []).forEach(function (f) {
+        CBZ.airfieldParts.fence(root, f.runs.map(function (r) { return [CEN_X + r[0], CEN_Z + r[1], CEN_X + r[2], CEN_Z + r[3]]; }), {
+          height: 2.4, step: 3.2, center: { x: CEN_X + f.x, z: CEN_Z + f.z }, id: "military:" + f.id, name: "military-fence-" + f.id, solid: true, knockable: true, barbed: true });
+      });
       return;
     }
 
@@ -389,7 +395,7 @@
         const a = G[i], mx = a.x + a.dx * a.len * 0.5, mz = a.z + a.dz * a.len * 0.5, q = D[a.gate] || (D[a.gate] = { army: armyAt(mx, mz), lorry: 1e9 });
         if (q.lorry === 1e9) { q.lorry = 1e8; const L = CBZ.cityCars; for (let k = 0; L && k < L.length; k++) { const c = L[k]; if (c && c.pos && !c.dead && !c.player && (c.ai || c.npcDriver) && Math.abs(c.v || 0) > 0.5) q.lorry = Math.min(q.lorry, Math.hypot(c.pos.x - mx, c.pos.z - mz)); } }
         // which side of the wire is he on: "in" is his lane when he comes from outside
-        const inside = a.gate === "east" ? P.pos.x < a.x : P.pos.z > a.z, mine = !!car && (a.lane === "out") === inside, you = mine ? Math.hypot(P.pos.x - mx, P.pos.z - mz) : null;
+        const inside = (P.pos.x - a.x) * a.nx + (P.pos.z - a.z) * a.nz > 0, mine = !!car && (a.lane === "out") === inside, you = mine ? Math.hypot(P.pos.x - mx, P.pos.z - mz) : null;
         a.look = you != null && you < GATE_NEAR && v < 4 ? a.look + 0.25 : 0;
         a.open = gateRule({ lane: a.lane, army: q.army, lorry: q.lorry, you: you, looked: a.look, trusted: trusted, level: level, stand: stand, hold: GATE.hold });
       }
@@ -449,7 +455,7 @@
       const g = barrierModel(q.len || 9.5, 0), px = CEN_X + q.x, pz = CEN_Z + q.z;
       g.position.set(px, 0, pz); g.rotation.y = Math.atan2(q.dx, q.dz); g.userData.dynamic = true;
       root.add(g); col(px, pz, 0.5, 0.5, 0, 1.4);
-      GATE.arms.push({ gate: q.gate, lane: q.lane, x: px, z: pz, dx: q.dx, dz: q.dz, len: q.len || 9.5, node: g.userData.arm, up: 0, open: false, solid: null, broken: 0, look: 0, group: g });
+      GATE.arms.push({ gate: q.gate, lane: q.lane, x: px, z: pz, dx: q.dx, dz: q.dz, nx: q.nx == null ? -1 : q.nx, nz: q.nz || 0, len: q.len || 9.5, node: g.userData.arm, up: 0, open: false, solid: null, broken: 0, look: 0, group: g });
     });
     return { gx: gx };
   }
