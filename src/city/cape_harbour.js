@@ -318,29 +318,7 @@
       for (const g of one ? [one] : gs) { const m = new THREE.Mesh(g, lm); m.name = "cape-quay-lamps"; m.matrixAutoUpdate = false; m.updateMatrix(); root.add(m); }
     }
     H.flush("cape-harbour");
-    {
-      const W0 = 512, RH = W0 / words.length | 0, pos = [], uv = [], nor = [], ix = [];
-      const px = words.map(function (q) { const k = Math.min(RH - 4, (W0 - 4) * q.h / q.w); return [k * q.w / q.h, k]; });
-      const paint = function (c) {
-        c.clearRect(0, 0, W0, W0); c.textAlign = "center"; c.textBaseline = "middle";
-        words.forEach(function (q, i) {
-          const w = px[i][0], h = px[i][1], y = i * RH + 2;
-          if (q.bg) { c.fillStyle = q.bg; c.fillRect(0, y - 2, w + 4, h + 4); }
-          let fs = Math.round(h * 0.72); c.font = "bold " + fs + "px Georgia, serif"; const tw = c.measureText(q.t).width || 1; if (tw > w * 0.92) c.font = "bold " + Math.floor(fs * w * 0.92 / tw) + "px Georgia, serif";
-          c.fillStyle = "#f0ecdc"; c.fillText(q.t, 2 + w / 2, y + h * 0.53);
-        });
-      };
-      words.forEach(function (q, i) {
-        const c = Math.cos(q.r), n = Math.sin(q.r), o = pos.length / 3, u1 = (px[i][0] + 2) / W0, v0 = 1 - (i * RH + 2 + px[i][1]) / W0, v1 = 1 - (i * RH + 2) / W0;
-        for (const k of [[-1, -1, 2 / W0, v0], [1, -1, u1, v0], [1, 1, u1, v1], [-1, 1, 2 / W0, v1]]) { pos.push(q.x + c * k[0] * q.w / 2, q.y + k[1] * q.h / 2, q.z - n * k[0] * q.w / 2); nor.push(n, 0, c); uv.push(k[2], k[3]); }
-        ix.push(o, o + 1, o + 2, o, o + 2, o + 3);
-      });
-      let t = null; if (CBZ.lazyCanvasTexture) t = CBZ.lazyCanvasTexture(W0, W0, paint, { name: "cape-harbour-words" }); else { const cv = document.createElement("canvas"); cv.width = cv.height = W0; paint(cv.getContext("2d")); t = new THREE.CanvasTexture(cv); }
-      t.anisotropy = 4;
-      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
-      const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
-      m.name = "cape-harbour-words"; m.matrixAutoUpdate = false; m.updateMatrix(); root.add(m);
-    }
+    K.words(root, words, "cape-harbour-words");
 
     // ---- the ground behind the wall held as land, from 14 m in (see city/lowport_harbour.js), and who works on it
     for (let i = 0; i + 1 < line.length; i++) {
