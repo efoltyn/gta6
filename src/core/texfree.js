@@ -449,7 +449,9 @@
       },
       set: function (v) { if (v && typeof v.getContext === "function") { cv = v; cc = null; } },
     });
-    tex.onUpdate = function () { if (tex._cbzDropAfter) { tex._cbzDropAfter = false; if (cv) giveBack(cv); cv = null; cc = null; A.lazyReleased++; } };
+    // (and what is gone is not painted: the next to ask for it, a second upload or a lost
+    // context, was handed a new blank canvas)
+    tex.onUpdate = function () { if (tex._cbzDropAfter) { tex._cbzDropAfter = false; if (cv) giveBack(cv); cv = null; cc = null; painted = false; A.lazyReleased++; } };
     tex._cbzLazyW = w; tex._cbzLazyH = h;
     const rec = { tex: tex, w: w, h: h,
       paint: function () { if (!inPaint) tex.needsUpdate = true; return rec; },
