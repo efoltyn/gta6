@@ -51,7 +51,8 @@ export function street(o) {
     cityIsChild: (p) => !!p.child, isProtectedActor: (p) => !!p.child,
     hmFade: (cb) => { S.faded++; cb(); }, cityExitVehicle: () => { P.driving = false; P._vehicle = null; },
     vitals: { state: () => (P.dead ? "dead" : S.vit), ko: () => { S.vit = "ko"; S.koT = 4; }, fall: () => { S.lame = 1; }, lame: () => (S.lame ? 0.8 : 1), cuffable: () => S.vit !== "ok", nudgeUp() {} },
-    cityOwnsLot: () => false, cityPanicAt: () => S.panic || 0, economyMode: () => true,
+    cityOwnsLot: () => false, rayColliders: (x, y, z, dx, dy, dz, m, out) => (o.open ? null : (out.t = 9, out)), speech: { say: (a, l) => { (a && a.pos ? said : (S.windows = S.windows || [])).push(a && a.pos ? [a.name, l] : l); return true; } },
+    cityPanicAt: () => S.panic || 0, cityTagWitnesses: (x, z, sev, what, who) => { (S.seen = S.seen || []).push([what, who && who.name, !!(who && who._nightJob)]); }, economyMode: () => true,
   };
   CBZ.city = { playerActor: P, note: (t) => { S.note = t; }, big() {}, addCash: (v) => { CBZ.game.cash = Math.max(0, CBZ.game.cash + v); }, arena: { lots: [], shopLots: [], groundHeightAt: () => 0, districtAt: () => ({ kind: o.district || "projects" }), clampToCity() {} } };
   const win = { CBZ, console, Math, Date, performance: { now: () => S.now * 1000 }, setTimeout: (f) => f(), addEventListener() {} };
@@ -117,7 +118,8 @@ ok(M({ driving: true }) === 0 && M({ indoors: true }) === 0 && M({ child: true }
 
 sec("a walk through the dark with $900");
 {
-  const T = street(); T.crowd(24); const kid = T.ped(75, 6, { child: true, aggr: 0.9 });
+  let T, kid, day = 3; for (; day < 17; day++) { T = street({ day }); T.crowd(24); T.walk = { x: 1.6, z: 0 }; if (T.run(110, () => T.pack() && T.pack().state === "follow") != null) break; }
+  T = street({ day }); T.crowd(24); kid = T.ped(75, 6, { child: true, aggr: 0.9 });
   T.walk = { x: 1.6, z: 0 };
   const seen = new Set(); let behind = 0, foll = 0, lead = null;
   const t = T.run(110, () => { const k = T.pack(); if (!k) return false; seen.add(k.state); if (k.state === "follow") { foll++; if ((k.men[0].pos.x - T.P.pos.x) * Math.sign(T.walk.x) < 0) behind++; } if (k.state === "scene") { lead = k.men[0]; return true; } });
@@ -137,21 +139,22 @@ sec("a walk through the dark with $900");
   T.run(20); ok(!k.men.some((p) => p.rage) && k.men.every((p) => Math.hypot(p.pos.x - T.P.pos.x, p.pos.z - T.P.pos.z) > 18), "and they are away into the dark");
   T.run(60); ok(k.men.every((p) => !p.controlled && !p._nightJob), "then they are people on the street again");
 }
-const to = (state, o) => { const T = street(o); T.crowd(24); T.walk = { x: 1.6, z: 0 }; const t = T.run(140, () => { const k = T.pack(); return !!(k && k.state === state); }); T.ok = t != null; return T; };
+// a night on which it comes to that (the nights differ: a pack may stand where he walks into it, and never follow)
+const to = (state, o) => { let T = null; for (let d = 0; d < 14; d++) { T = street(Object.assign({ day: 3 + d }, o)); T.crowd(24); T.walk = { x: 1.6, z: 0 }; const t = T.run(110, () => { const k = T.pack(); return !!(k && k.state === state); }); T.ok = t != null && !(o && o.men && T.pack().men.length !== o.men); if (T.ok) break; } return T; };
 
 { // a street with nobody on it who would
   const T = street(); for (let i = 0; i < 30; i++) T.ped(8 + i * 11, (i % 2 ? 1 : -1) * 18, { aggr: 0.2, archetype: i % 3 ? "resident" : "tourist", job: "retail worker" });
   const made = []; T.CBZ.npcLife.spawnCity = (id, at, o) => { const p = T.ped(at.x, at.z, Object.assign({ name: "made" + made.length }, o)); made.push(p); return p; }; T.CBZ.npcLife.destroyCity = (p) => { T.CBZ.cityPeds.splice(T.CBZ.cityPeds.indexOf(p), 1); return true; }; T.CBZ.city.arena.root = {};
   T.walk = { x: 1.6, z: 0 }; T.N.force(); let men = null; T.run(60, () => { const k = T.pack(); if (k) men = k.men.slice(); return !!men; });
   ok(men && men.every((p) => made.includes(p) && p.aggr >= 0.6), "no shop assistant and no tourist ever turns robber: men are made for it when the street has none");
-  T.S.gun = true; T.run(40); T.walk = { x: 5, z: 0 }; T.run(40); ok(made.every((p) => !T.CBZ.cityPeds.includes(p)), "...and they go when nobody is looking"); }
+  T.S.gun = true; T.run(40); T.walk = { x: 5, z: 0 }; T.run(40); ok(made.filter((p) => !p.vagrant).every((p) => !T.CBZ.cityPeds.includes(p)), "...and they go when nobody is looking"); }
 
 sec("what gets rid of them");
 { const T = to("follow"); ok(T.ok, "(followed)"); T.S.gun = true; T.run(1.5); const k = T.pack(); ok(!k || k.state === "scatter" || k.state === "done", "a gun in your hand: gone"); ok(!T.S.blows, "...without a blow"); }
 { const T = to("follow"); T.P.pos.x = 1; T.walk.x = 0; const k = T.pack(); for (const p of k.men) p.pos.x = 1 - 11; T.run(9); ok(!T.pack() || /scatter|done/.test(T.pack().state), "standing under a lamp: they will not do it there"); }
 { const T = to("follow"); T.CBZ.cityCops.push({ pos: T.vec(T.P.pos.x + 12, 0), dead: false, kind: "cop", group: { position: T.vec(0, 0) } }); T.run(1.5); ok(!T.pack() || /scatter|done/.test(T.pack().state), "an officer round the corner: gone"); }
-{ const T = to("follow"); const k = T.pack(); k.hard = false; T.S.beam.on = true; T.S.beam.hits = () => true; T.run(2); ok(!T.pack() || /scatter|done/.test(T.pack().state), "your torch in their faces: gone"); }
-{ const T = to("follow"); const k = T.pack(); T.P.crouch = true; T.walk = { x: 0, z: 2.4 }; T.run(7); T.walk = { x: 0, z: 0 }; let st = {}; T.run(16, () => { if (T.pack()) st[T.pack().state] = 1; }); ok(st.lost && !st.scene && !T.pack(), "going low and slipping aside in the black: they lose you (" + Object.keys(st).join(", ") + ")"); }
+{ const T = to("follow", { men: 2 }); const k = T.pack(); k.hard = false; T.S.beam.on = true; T.S.beam.hits = () => true; T.run(2); ok(!T.pack() || /scatter|done/.test(T.pack().state), "your torch in their faces: gone"); }
+{ const T = to("follow"); const k = T.pack(); T.P.crouch = true; T.walk = { x: 0, z: k.men[0].pos.z > 0 ? -2.4 : 2.4 }; T.run(7); T.walk = { x: 0, z: 0 }; let st = {}; T.run(16, () => { if (T.pack()) st[T.pack().state] = 1; }); ok(st.lost && !st.scene && !T.pack(), "going low and slipping aside in the black: they lose you (" + Object.keys(st).join(", ") + ")"); }
 { let met = 0, robbed = 0, kept = 0; for (let i = 0; i < 6; i++) { const T = street({ day: 3 + i, cash: 1500, lamps: [-60, 2000] }); for (let q = 0; q < 60; q++) T.ped(20 + q * 26, (q % 2 ? 1 : -1) * (14 + q % 9), { aggr: 0.5 }); T.walk = { x: 5, z: 0 }; T.N.force(); const t = T.run(260, () => { const k = T.pack(); return !!(k && k.state === "scene"); }); if (t == null) continue; met++; T.walk = { x: 0, z: 5 }; T.run(20); if (T.CBZ.game.cash < 1500) robbed++; else kept++; }
   ok(met >= 3, "running everywhere does not keep you out of it: they step out in front (" + met + " nights of 6)");
   ok(kept >= robbed, "...but keep running and most of the time you keep your money (" + kept + " of " + met + ")"); }
@@ -170,8 +173,17 @@ sec("refusing them");
   ok((T.S.kicked || 0) - k0 <= 2, "you go down and they stop: it was the money they wanted");
   ok(!T.P.dead && T.P.hp > 0 && T.P.hp <= 0.35 * T.P.maxHp && T.S.lame, "you are alive, and hurt: " + T.P.hp + " of " + T.P.maxHp + ", and limping");
   ok(T.CBZ.game.cash === 0 && men.reduce((a, p) => a + p.cash, 0) >= cash, "every pocket is empty, and one of them has it");
+  ok((T.S.seen || []).some((q) => q[0] === "assault" && q[2]) && T.S.seen.some((q) => q[0] === "robbery" && q[2]), "whoever sees it is told who did it: them, not you");
   ok(T.S.faded === 1 && T.S.hour + T.S.day * 24 - h0 > 0.4, "you come round later, on the same ground");
   ok(M({ cash: 0, shows: 0, limp: true }) < 0.5, "and there is nothing left to come back for");
+  ok(/bank/.test(T.S.note || ""), "and he has learned where money is safe: " + JSON.stringify(T.S.note));
+}
+{ // does anybody hear
+  let shouts = 0, calls = 0, off = 0, n = 0;
+  for (let d = 0; d < 10; d++) { const T = to("scene", { day: 3 + d, district: "residential" }); if (!T.ok) continue; n++; T.walk = { x: 0, z: 0 }; const k = T.pack(); k.hard = false; T.CBZ.player.maxHp = T.CBZ.player.hp = 2000; T.run(40, () => !T.pack() || T.pack().state === "scatter"); if ((T.S.windows || []).length) shouts++; if (T.S.offence.filter((q) => q === "assault").length > 1) calls++; if (/shouted/.test(T.N.state().count.why + k.why)) off++; }
+  ok(n >= 6 && shouts >= n * 0.6 && calls >= 2, "in a street with windows somebody shouts (" + shouts + " nights of " + n + ") and somebody rings the police (" + calls + ")");
+  ok(off >= shouts * 0.6, "a crew with no stomach for it goes at the shout (" + off + ")");
+  const F = to("scene", { open: true }); F.walk = { x: 0, z: 0 }; F.run(25); ok(!(F.S.windows || []).length, "where nobody lives, nobody shouts");
 }
 {
   const T = to("scene"), k = T.pack(); T.walk = { x: 6, z: 0 }; k.hard = true; T.run(14);
@@ -194,6 +206,16 @@ sec("the homeless man in the dark");
   ok(a.path.length > 20 && b.path.length > 20, "he gets up and comes over");
   ok(a.path.slice(0, 100).join() === b.path.slice(0, 100).join() && a.first && a.first === b.first, "one of the harmless ones and one of the others: the same walk, the same words (" + JSON.stringify(a.first) + ")");
   ok(a.prov === 0 && b.prov === 1, "and only then do you find out which");
+}
+
+{ // a street with none in it, on a phone
+  const T = street({ cash: 0 }); T.CBZ.isMobileDevice = true; T.CBZ.city.arena.root = {}; const made = [];
+  T.CBZ.npcLife.spawnCity = (id, at, o) => { const p = T.ped(at.x, at.z, Object.assign({ name: "old" + made.length }, o)); made.push(p); return p; }; T.CBZ.npcLife.destroyCity = (p) => { T.CBZ.cityPeds.splice(T.CBZ.cityPeds.indexOf(p), 1); return true; };
+  T.run(30); ok(made.length === 1 && made[0].vagrant && !made[0].child && Math.hypot(made[0].pos.x - 60, made[0].pos.z) < 75, "none about: there is one in the next alley");
+  const U = street({ cash: 0 }); const f = U.ped(260, 10, { vagrant: true, _beg: { x: 260, z: 10 }, _bumHunter: false, baseSpeed: 0.8 }); U.run(30); ok(Math.hypot(f.pos.x - 60, f.pos.z) < 75 && f._begDay && f._begDay.x === 260, "or the nearest real one has moved nearer, and knows where he lives");
+  U.S.hour = 9; U.run(20); ok(f._beg.x === 260, "by day he is back on his own corner");
+  let bad = 0; for (let d = 0; d < 120; d++) { const V = street({ cash: 0, day: d }); V.CBZ.isMobileDevice = true; V.CBZ.city.arena.root = {}; V.CBZ.npcLife.spawnCity = (id, at, o) => V.ped(at.x, at.z, Object.assign({}, o)); V.run(9); if (V.CBZ.cityPeds.some((p) => p._bumHunter)) bad++; }
+  ok(bad > 6 && bad < 40, "about one in six of them is one of the others (" + bad + " of 120 nights)");
 }
 
 sec("tired");
@@ -229,6 +251,16 @@ sec("where you sleep");
   ok(woke && T.P.driving && k.men.every((p) => Math.hypot(p.pos.x - T.P.pos.x, p.pos.z - T.P.pos.z) < 5) && Z.find() === k.lead, "woken in the car: they are round it, and you can pay through the glass");
   k.hard = true; T.walk = { x: 12, z: 0 }; T.run(5); ok(T.P.driving && !T.S.blows && (!T.pack() || T.pack().state !== "scene"), "...or drive off");
   const N = street({ hour: 23, cash: 0 }); N.CBZ.game.tired = 80; N.run(1); N.CBZ.advanceClock(8 / 24); N.run(1); ok(N.CBZ.game.tired < 5, "a night slept somewhere this file never heard of rests you as well");
+}
+
+sec("the passer-by with a rifle (city/peds.js)");
+{
+  const src = fs.readFileSync(path.join(ROOT, "src/city/peds.js"), "utf8"), m = /if \((ped\.aggr >= \(B\.violent \|\| 0\.85\) && dpl < 12 && .*)\) \{\n/.exec(src), v = /let _vicT = -1e9[\s\S]*?return _vic;\n  \}/.exec(src);
+  const kill = new Function("ped", "dpl", "prov", "hot", "playerArmed", "grudge2", "host", "B", "return !!(" + m[1] + ")"), she = { aggr: 0.94, armed: true }, k = (o) => { o = Object.assign({ prov: 0, hot: false, gun: false, grudge: 0, host: 0 }, o); return kill(she, 8, o.prov, o.hot, o.gun, o.grudge, o.host, { violent: 0.88 }); };
+  ok(!k({}), "a violent stranger with a rifle, and no reason: she does not open fire on you for walking by");
+  ok(k({ gun: true }) && k({ grudge: 60 }) && k({ grudge: 25 }) && k({ host: 1 }) && k({ prov: 0.5 }), "a gun in your hand, something you did to her, or her crew's war with you: she may");
+  const C = { now: 0, nightStreet: null, vitals: { state: () => C.st }, player: {}, st: "ok" }, victim = new Function("CBZ", v[0] + "; return youAreTheVictim;")(C), at = (st, pack) => { C.now += 1000; C.st = st; C.nightStreet = pack ? { pack: () => ({ state: pack }) } : null; return victim(); };
+  ok(!at("ok") && at("ko") && at("down") && at("ok", "scene") && at("ok", "beat") && at("ok", "take") && !at("ok", "follow"), "being robbed, beaten, or lying in the street makes you the victim to everybody near");
 }
 
 sec("corners and officers");

@@ -95,7 +95,7 @@
     /* WHAT THEY DO NEXT. s: { t (s in this state), n, down (how many of them),
        hard, d, front (they are ahead of him), fast (he is running), seen, lostT, lit, litT, gun, cop, crowd, off (indoors or in a
        car), offT, lamped (s of your beam on them), score, lowT (s it has been too low),
-       shots (a gun going off about here), bolted (s they have all been running), beaten } */
+       shots (a gun going off about here), shout (s since a window opened), bolted (s they have all been running), beaten } */
     next: function (st, s) {
       if (st === "take") return null;                      // (it is done; the rest is you lying there)
       if (s.day) return ["done", "morning"];
@@ -124,7 +124,7 @@
       if (st === "follow") {
         if (s.lamped > 0.6) return s.hard || s.n > 2 ? ["close", "seen: now or never"] : ["scatter", "a light in their faces"];
         if (s.lowT > 4) return ["scatter", "not worth it"];     // (people about for a moment is not people about)
-        if (s.t > 6 && s.lit < DARK && s.crowd < 2 && s.d < 22) return ["close", "dark enough"];
+        if (s.t > 6 && s.lit < DARK && s.crowd < 2 && s.d < 22 && s.lostT < 1) return ["close", "dark enough"];
         return s.t > 60 ? ["scatter", "no good place"] : null;
       }
       if (st === "scene") return s.cop < 26 ? ["scatter", "police"] : s.crowd >= 4 && s.litT > 2 ? ["scatter", "people"] : null;
@@ -132,6 +132,7 @@
       if (st === "beat") {
         if (s.down * 2 >= s.n) return ["scatter", "half of them down"];
         if (s.beaten) return ["take", "he is down"];
+        if (s.shout > (s.hard ? 14 : 5)) return ["scatter", "somebody shouted"];
         if (s.bolted > 1.5) return ["scatter", "shots"];        // (somebody else brought a gun: they are gone already)
         if (s.litT > 1.2 && (s.crowd >= 3 || s.cop < 45)) return ["scatter", "people"];
         if (s.cop < 26 || (s.gun && !s.hard)) return ["scatter", s.gun ? "armed" : "police"];
@@ -201,7 +202,19 @@
     if (q) { if (q.inside) return -1; if (q.w < 30) return q.w < 9 ? 1 : 0.5; }
     const L = A.shopLots || [];
     for (let i = 0; i < L.length; i++) { const l = L[i]; if (Math.abs(l.cx - x) < 24 && Math.abs(l.cz - z) < 24) { const b = l.building || l, w = (b.w || l.w || 12) / 2 + 0.6, d = (b.d || l.d || 12) / 2 + 0.6; if (Math.abs((isFinite(b.ox) ? b.ox : l.cx) - x) < w && Math.abs((isFinite(b.oz) ? b.oz : l.cz) - z) < d) return -1; return 0.4; } }
-    return 0;
+    return underDeck(A, x, z) ? 0.8 : 0;
+  }
+  // under a road that is carried over the ground (a bridge, a flyover)
+  let decksOf = null, decks = [];
+  function underDeck(A, x, z) {
+    if (decksOf !== A) { decksOf = A; decks = (A.roads || []).filter(function (r) { return r && (r.elevated || r.deckLo != null) && isFinite(r.x) && isFinite(r.z); }); }
+    for (let i = 0; i < decks.length; i++) {
+      const r = decks[i], a = r.vertical ? z - r.z : x - r.x, b = r.vertical ? x - r.x : z - r.z;
+      if (Math.abs(a) > (r.len || 0) / 2 || Math.abs(b) > (r.w || 10) / 2 - 0.5) continue;
+      const deck = r.deckLo != null ? r.deckLo : r.y != null ? r.y : r.h != null ? r.h : NaN;
+      if (deck - groundY(A, x, z) > 3.4) return true;
+    }
+    return false;
   }
   const SPOT = { x: 0, z: 0, y: 0, lit: 1, ok: false };
   function darkSpot(A, x, z, y, r0, r1, tries, ahead, wide) {
@@ -219,7 +232,7 @@
   }
 
   /* ================================================================ WHAT THEY SEE OF YOU */
-  const S = { t: 0, n: 0, down: 0, hard: false, d: 99, front: false, fast: false, seen: false, lostT: 0, lit: 1, litT: 0, gun: false, cop: 99, crowd: 0, off: false, offT: 0, lamped: 0, score: 0, lowT: 0, shots: false, bolted: 0, beaten: false, day: false,
+  const S = { t: 0, n: 0, down: 0, hard: false, d: 99, front: false, fast: false, seen: false, lostT: 0, lit: 1, litT: 0, gun: false, cop: 99, crowd: 0, off: false, offT: 0, lamped: 0, score: 0, lowT: 0, shots: false, bolted: 0, shout: 0, beaten: false, day: false,
     cash: 0, shows: 0, alone: true, limp: false, tired: 0, rough: 0.5, level: 0, indoors: false, driving: false, child: false };
   let lastCash = null, showT = 0;
   function childPlayer(P) { return !!((CBZ.cityIsChild && CBZ.cityIsChild(P)) || (CBZ.charIsChild && CBZ.playerChar && CBZ.charIsChild(CBZ.playerChar))); }
@@ -263,7 +276,7 @@
     // a man walking is heard, and moves against what is behind him; one who
     // stands still, or goes low, is only as visible as he is lit
     const heard = P.crouch || P.prone || !(pace(P) > 1) ? 0 : pace(P) > 3 ? 32 : 23;
-    if (d > Math.max(34 * k, heard)) return false;
+    if (d > Math.max(34 * k * (P.crouch || P.prone ? 0.55 : 1), heard)) return false;
     return !(CBZ.wallBetween && CBZ.wallBetween(p.pos.x, p.pos.z, P.pos.x, P.pos.z, (P.pos.y || 0) + 1.4));
   }
 
@@ -361,8 +374,8 @@
       const p = made[i];
       if (p.dead) { made.splice(i, 1); continue; }
       if (p._nightJob || p.rage || p.companion || p.recruited || p.surrender || p.ko > 0 || !hidden(p.pos.x, p.pos.z)) continue;
-      const P = CBZ.player; if (P && P.pos && hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 60) continue;
-      if (nightOn() && (p.cash || 0) > 60) continue;                    // he has your money: he is somebody now, until you find him or the night is over
+      const P = CBZ.player; if (!P || !P.pos || hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 60) continue;
+      if (nightOn() && ((p.cash || 0) > 60 || p.vagrant && hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 160)) continue;                    // he has your money: he is somebody now, until you find him or the night is over
       made.splice(i, 1); try { CBZ.npcLife.destroyCity(p); } catch (e) {}
       return;
     }
@@ -422,6 +435,30 @@
       if (pa) p.target.set(pa.pos.x, 0, pa.pos.z);
     }
     if (CBZ.cityNpcOffense && k.lead) CBZ.cityNpcOffense(k.lead, 14, "assault");
+    seenBy(k, 45, "assault");
+  }
+  // whoever can see it, by the light there is, does what he would do: runs, films,
+  // steps in, calls it in (city/brain_city.js). A call brings an officer, and an
+  // officer ends it
+  function seenBy(k, sev, what) { const P = CBZ.player; if (CBZ.cityTagWitnesses && k.lead && P) { try { CBZ.cityTagWitnesses(P.pos.x, P.pos.z, sev, what, k.lead); } catch (e) {} } }
+  /* SOMEBODY HEARS IT. A beating makes noise, and in a street with windows one of
+     them opens: a shout from up there, and most of the time a call. The police
+     come late, as they do. A crew with no stomach for it goes at the shout; a
+     hard one hurries. In the worst quarters half the windows stay shut. */
+  const SHOUT = ["Hey! Leave him alone!", "I'm calling the police!", "What's going on down there?", "Get away from him!"], UP = {};
+  function shout(k, P, A) {
+    k.shouted = true;
+    if (hash(62) < (roughAt(A, P.pos.x, P.pos.z) >= 0.9 ? 0.5 : 0.12)) return;
+    const y = (P.pos.y || 0) + 4.6; let best = null;
+    if (CBZ.rayColliders) for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4 + 0.2, h = CBZ.rayColliders(P.pos.x, y, P.pos.z, Math.sin(a), 0, Math.cos(a), 26, UP);
+      if (h && UP.t > 3 && (!best || UP.t < best.t)) best = { t: UP.t, x: P.pos.x + Math.sin(a) * (UP.t - 0.3), y: y, z: P.pos.z + Math.cos(a) * (UP.t - 0.3) };
+    }
+    if (!best) return;                                    // no walls that high about: nobody lives here
+    k.voice = best; k.voiceT = k.t;
+    if (CBZ.speech && CBZ.speech.say) { try { CBZ.speech.say(best, SHOUT[Math.min(SHOUT.length - 1, (hash(63) * SHOUT.length) | 0)], { force: true, ear: 60, headY: 0 }); } catch (e) {} }
+    if (hash(64) < 0.75) k.callAt = k.t + 4 + 4 * hash(65);
+    count.shouts = (count.shouts || 0) + 1;
   }
   function scatter(k, P) {
     for (let i = 0; i < k.men.length; i++) {
@@ -435,7 +472,7 @@
   function empty(k, P) {
     const lead = talker(k), got = rules.take(g.cash | 0, true);
     for (const p of k.men) if (alive(p)) { p.rage = null; p.controlled = true; p._navOk = true; hold(p, P.pos.x, P.pos.z); }
-    if (lead) { go(lead, P.pos.x + 0.6, P.pos.z, 0); if (got > 0 && CBZ.city) { CBZ.city.addCash(-got); lead.cash = (lead.cash || 0) + got; k.loot = got; if (CBZ.sfx) CBZ.sfx("coin"); } if (CBZ.cityNpcOffense) CBZ.cityNpcOffense(lead, 22, "robbery"); }
+    if (lead) { go(lead, P.pos.x + 0.6, P.pos.z, 0); if (got > 0 && CBZ.city) { CBZ.city.addCash(-got); lead.cash = (lead.cash || 0) + got; k.loot = got; if (CBZ.sfx) CBZ.sfx("coin"); } if (CBZ.cityNpcOffense) CBZ.cityNpcOffense(lead, 22, "robbery"); seenBy(k, 60, "robbery"); }
     P.hp = Math.max(1, Math.min(P.hp, Math.round((P.maxHp || 200) * 0.3)));
     if (CBZ.vitals) { if (CBZ.vitals.fall) CBZ.vitals.fall(P, 4.4); if (CBZ.vitals.ko && CBZ.vitals.state(P) !== "dead") CBZ.vitals.ko(P, 4); }     // (a bad leg for a minute; and you stay down)
     count.beaten++; lastCash = g.cash | 0; coolT = 420 + 200 * hash(7);
@@ -446,8 +483,16 @@
       if (!guest() && CBZ.advanceClock) CBZ.advanceClock((40 + 25 * hash(8)) / (24 * 60));
       // they are long gone: whoever has it is about, somewhere dark
       for (const p of k.men) if (alive(p) && darkSpot(A, P.pos.x, P.pos.z, P.pos.y || 0, 70, 130, 10, null)) set(p, SPOT.x, SPOT.z, A);
-      done(k);
+      done(k); bankWord("They took what you had on you.");
     }, 900);
+  }
+  // what is in the bank (city/bank.js g.cityBank) nobody in the street can take:
+  // said once, when it has just been learned the hard way
+  let bankTold = false;
+  function bankWord(first) {
+    if (!CBZ.city || !CBZ.city.note) return;
+    CBZ.city.note(bankTold ? first : first + ((g.cityBank || 0) > 0 ? " What is in the bank is still there." : " A bank would have kept it."), bankTold ? 2.4 : 4);
+    bankTold = true;
   }
   function done(k) { k.men.forEach(letGo); setState(k, "done", k.why); if (pack === k) pack = null; }
   function fade(cb, ms) { if (CBZ.hmFade) CBZ.hmFade(cb, ms); else cb(); }
@@ -480,7 +525,7 @@
       k.offT = S.off ? (k.offT || 0) + sense : 0; S.offT = k.offT;
       k.lampT = k.men.some((p) => alive(p) && lampedBy(P, p)) ? (k.lampT || 0) + sense : 0; S.lamped = k.lampT;
       S.shots = !!(CBZ.cityPanicAt && CBZ.cityPanicAt(lead.pos.x, lead.pos.z) > 0.9);
-      k.boltT = k.state === "beat" && !k.men.some((p) => alive(p) && p.state !== "flee") ? (k.boltT || 0) + sense : 0; S.bolted = k.boltT;
+      k.boltT = k.state === "beat" && !k.men.some((p) => alive(p) && p.state !== "flee") ? (k.boltT || 0) + sense : 0; S.bolted = k.boltT; S.shout = k.voice ? k.t - k.voiceT : 0;
       /* BEATEN: out cold, on the floor, or three quarters of the way there by
          their hands. (Two men's fists would take a minute to knock you out by
          vitals' own count; nobody stands and hits a man that long.) */
@@ -492,6 +537,10 @@
         else if (to[0] === "take") { empty(k, P); setState(k, "take", to[1]); }
         else { setState(k, to[0], to[1]); if (to[0] === "scatter") scatter(k, P); }
       }
+    }
+    if (k.state === "beat") {
+      if (!k.shouted && k.t > 2.2 + 2.6 * k.nerve) shout(k, P, A);
+      if (k.callAt && k.t > k.callAt) { k.callAt = 0; k.called = true; count.calls = (count.calls || 0) + 1; if (CBZ.cityNpcOffense) CBZ.cityNpcOffense(lead, 30, "assault"); }      // (city/police.js sends somebody for a wanted man)
     }
     const st = k.state, sight = S.seen || k.lx == null || st === "scene" || st === "take", px = sight ? P.pos.x : k.lx, pz = sight ? P.pos.z : k.lz;
     if (st === "gather") {
@@ -582,6 +631,36 @@
   /* ================================================================ WHO STANDS WHERE
      The slow turn of the street at dusk and dawn, one body at a time, never one
      you can see. */
+  /* THERE IS ONE NEAR ANY ALLEY. The city has fourteen homeless men, in two
+     quarters of a map kilometres across, and a phone keeps the far ones out of
+     the world: on a phone you could walk a whole night and meet nobody. So when
+     you are among buildings at night and none is about, the nearest one nobody
+     can see is in an alley (or under a bridge) near you, and if there is nobody
+     to come, one is made, and goes with the morning. One in six is one of the
+     others, the same share as the city's own (city/peds.js isHunterBum). */
+  const ROUGH_COAT = [0x4a4438, 0x5a5244, 0x3e3a33, 0x6b5d4a];
+  let homeT = 8;
+  function homeless(A, P) {
+    if (S.off || S.child) return;
+    const L = CBZ.cityPeds || [], want = CBZ.isMobileDevice ? 1 : 2; let n = 0, far = null, fd = 1e9;
+    for (let i = 0; i < L.length; i++) {
+      const p = L[i]; if (!p || !p.vagrant || p.dead || !p.pos) continue;
+      const d = hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z);
+      if (d < 75) { if (++n >= want) return; } else if (d > 110 && d < fd && vagrantOk(p) && hidden(p.pos.x, p.pos.z)) { fd = d; far = p; }
+    }
+    if (!darkSpot(A, P.pos.x, P.pos.z, P.pos.y || 0, 18, 58, 10, null)) return;
+    const x = SPOT.x, z = SPOT.z;
+    if (!far) {
+      if (made.filter(function (q) { return q.vagrant; }).length >= 2 || !CBZ.npcLife || !CBZ.npcLife.spawnCity || !A.root) return;
+      const other = hash(52) < 1 / 6;
+      far = CBZ.npcLife.spawnCity("cityResident", { x: x, z: z, parent: A.root, rng: function () { return hash(51); } },
+        { archetype: "vagrant", job: "panhandling", armed: false, bounty: 0, wealth: 0.03, cash: (hash(53) * 9) | 0, aggr: other ? 0.92 : 0.08 + 0.18 * hash(54), snitch: 0.02, outfit: ROUGH_COAT[(hash(55) * 4) | 0] });
+      if (!far || far.child) return;
+      far.vagrant = true; far._role = "panhandler"; far.baseSpeed = 0.65 + 0.35 * hash(56); far._bumHunter = other; far._nightMade = true;
+      made.push(far); count.homeless = (count.homeless || 0) + 1;
+    } else if (!far._begDay) far._begDay = far._beg || { x: far.pos.x, z: far.pos.z };
+    far._beg = { x: x, z: z }; set(far, x, z, A);
+  }
   let turnT = 0, turnI = 0, dial = null, cornerT = 0;
   function turn(A, P, night) {
     // the night watch. (city/police.js reads the two numbers live; the extra
@@ -682,7 +761,7 @@
     const r = rules.night({ kind: where.kind, hunted: who.length > 0 && !!doorOf(where.lot), lit: lampOnly(x, z), rough: roughAt(A, x, z), cash: g.cash | 0, roll: H(Math.round(x) + d * 3.1, Math.round(z) - d * 1.7, 401), roll2: H(Math.round(z) + d * 2.3, Math.round(x) + d * 5.9, 402) });
     const out = { event: r.event, phase: null, tired: r.tired, note: null, broken: false, after: null };
     if (r.event === "rifled") {
-      out.note = "Somebody has been through your pockets.";
+      out.note = "Somebody has been through your pockets." + (bankTold ? "" : (g.cityBank || 0) > 0 ? " What is in the bank is still there." : " A bank would have kept it."); bankTold = true;
       out.after = function () { const lose = Math.round((g.cash | 0) * r.lose); if (lose > 0 && CBZ.city) CBZ.city.addCash(-lose); lastCash = g.cash | 0; count.rifled = (count.rifled || 0) + 1; };
     } else if (r.event) {
       // woken in the small hours: the night is not over and you have not slept it off
@@ -814,6 +893,7 @@
     senseT -= dt; let sense = 0;
     if (senseT <= 0) { sense = 0.2 - senseT; senseT = 0.2; look(A, P, sense); }
     if ((turnT -= dt) <= 0) { turnT = 0.5; turn(A, P, night); }
+    if (night && (homeT -= dt) <= 0) { homeT = 6; homeless(A, P); }
     if ((cornerT -= dt) <= 0) { cornerT = 2.5; corners(P, night); }
     if (sense && posted.length) toll(P);
     if (pack) run(pack, P, A, dt, sense);
