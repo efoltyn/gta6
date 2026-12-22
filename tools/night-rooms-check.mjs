@@ -32,7 +32,7 @@ for (const l of lots) { const v = l.building.vendorSpot; if (v && v.x != null) s
 const OUTDOORS = /bench|patio|towel|bedroll|lounger|picnic/i; let outside = 0;
 const seen = new Set(), pick = spots.filter((s) => { const k = Math.round(s[0] / 3) + "," + Math.round(s[1] / 3) + "," + Math.round(s[2] / 3); if (seen.has(k)) return false; seen.add(k); return true; });
 const who = { pos: { x: 0, y: 0, z: 0 } }; C.cityPeds = [who]; C.cityPedsNear = null; C.cityCops = [];
-const NS = C.nightSight, P = C.player, bad = new Map(), open = new Map(); let rooms = 0, n = { building: 0, walls: 0 }, dark = 0, lowest = 1; const t1 = Date.now();
+const NS = C.nightSight, P = C.player, bad = new Map(), open = new Map(); let rooms = 0, n = { building: 0, walls: 0 }, dark = 0, vacant = 0, lowest = 1; const t1 = Date.now();
 for (const [x, y, z, k] of pick) {
   const why = NS.roomAt ? NS.roomAt(x, z, y) : NS.indoors(x, z, y) ? "building" : "";
   const lid = why === "building" ? { d: 0 } : lidOver(x, y, z);
@@ -41,10 +41,12 @@ for (const [x, y, z, k] of pick) {
   rooms++; if (why) n[why]++;
   who.pos.x = x + 0.5; who.pos.y = y; who.pos.z = z + 0.5;
   P.pos.x = x; P.pos.y = y; P.pos.z = z; C.camera.position.set(x + 1, y + 1.7, z); night(why === "building" ? 0.2 : 1);
-  const v = C.lightAt(x, z, y); lowest = Math.min(lowest, v);
+  const v = C.lightAt(x, z, y), near = lots.filter((l) => Math.abs(l.cx - x) < 40 && Math.abs(l.cz - z) < 40).map((l) => l.building).filter((b) => b.w > 0 && Math.abs((b.ox || 0) - x) < b.w / 2 && Math.abs((b.oz || 0) - z) < b.d / 2); lowest = Math.min(lowest, v);
+  // (a flat nobody rents has no light, whoever is in it: city/household.js)
+  if (v < 0.6) { const q = near[0] && C.household && C.household.flatAt ? C.household.flatAt(near[0], P.pos) : null; if (q && q.t.vacant) { vacant++; continue; } }
   if (v < 0.6) { dark++; const w = nameNear(x, z) + "  (" + Math.round(x / 60) * 60 + ", " + Math.round(z / 60) * 60 + ")", b = bad.get(w) || { n: 0, k: new Set(), v: 1, e: "" }; b.n++; b.k.add(k); b.v = Math.min(b.v, v); b.e = b.e || x.toFixed(1) + "," + y.toFixed(1) + "," + z.toFixed(1) + " lid " + lid.d.toFixed(1) + " m " + ((lid.o && lid.o.name) || ""); bad.set(w, b); }
 }
-log(pick.length + " places, " + rooms + " under a lid: " + n.building + " by a building's footprint, " + n.walls + " by the walls round them (" + outside + " more are outdoors under a roof); " + dark + " dark; lowest " + lowest.toFixed(2) + " (" + Math.round((Date.now() - t1) / 1000) + " s)");
+log(pick.length + " places, " + rooms + " under a lid: " + n.building + " by a building's footprint, " + n.walls + " by the walls round them (" + outside + " more are outdoors under a roof); " + dark + " dark (and " + vacant + " in vacant flats, on purpose); lowest " + lowest.toFixed(2) + " (" + Math.round((Date.now() - t1) / 1000) + " s)");
 const list = [...bad].sort((a, b) => b[1].n - a[1].n); for (const [w, b] of process.argv.includes("--all") ? list : list.slice(0, 60)) log("  dark  " + String(b.n).padStart(4) + "  " + w + "  " + [...b.k].slice(0, 4).join(", ") + "  light " + b.v.toFixed(2) + "  e.g. " + b.e);
 // the houses (city/household.js): are they found, have they painted rooms behind their windows, and do those go with the household
 if (C.household && NS.house) {
