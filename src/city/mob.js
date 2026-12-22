@@ -291,7 +291,8 @@
   }
   // the store says this person was hit (a bomb, a round, a car, the crush):
   // out of the mob, there and then (the lists are tidied after the step)
-  function onLife(i, life) {
+  // o: whose doing it was, when somebody's: {by: "police" | "army" | an actor, byPlayer}
+  function onLife(i, life, cause, o) {
     const mi = amob[i];
     if (mi < 0) return;
     const m = MOBS[mi];
@@ -304,8 +305,14 @@
     }
     if (arig[i] >= 0) dropRig(i);
     amob[i] = -1; aact[i] = 0; agentsN--;
-    if (m) { m._culled = true; if (life === ST.DEAD) m.dead = (m.dead | 0) + 1; else m.hurt = (m.hurt | 0) + 1; }
+    if (m) {
+      m._culled = true;
+      if (life !== ST.DEAD) m.hurt = (m.hurt | 0) + 1;
+      else { m.dead = (m.dead | 0) + 1; if (!wasCop && o && (o.byPlayer || o.by === "police" || o.by === "army" || states(o.by))) m.slain = (m.slain | 0) + 1; }
+    }
   }
+  // is this somebody the state sent (a guard, an officer, a soldier), or the President himself?
+  function states(p) { return !!(p && typeof p === "object" && !p._mob && (p.isPlayer || p.kind === "cop" || p._protUnit || p._protRole || p.organization === "state" || p.organization === "military")); }
   function cull(m) {
     m._culled = false;
     m.agents = m.agents.filter(function (j) { return amob[j] === m.slot; });
@@ -1657,6 +1664,8 @@
       RIGS[arig[i]] = null; arig[i] = -1;
       m._culled = true;                       // taken out of the lists after the step loop
       ST.noteDead(i, null, {});
+      const by = (ped._vt && ped._vt.by) || (ped.mem && ped.mem.pos ? ped.mem : null);
+      if (aside[i] === 0 && states(by)) m.slain = (m.slain | 0) + 1;
       if (amob[i] >= 0) { amob[i] = -1; agentsN--; m.dead = (m.dead | 0) + 1; }
       return;
     }
@@ -2883,7 +2892,7 @@
       centroid: { x: m.centroid.x, z: m.centroid.z }, head: { x: m.head.x, z: m.head.z }, anger: +m.anger.toFixed(2),
       pressure: +m.pressure.toFixed(1), line: L ? { kind: L.kind, broken: L.broken, strength: +L.strength.toFixed(1), breakAt: +L.breakAt.toFixed(1), officers: L.officers.length } : null,
       total: m.total, mood: MOOD[m.mood], hot: Math.round(m.hotT), give: +m.give.toFixed(2), push: Math.round(m.push), hold: Math.round(m.holdF), top: m.top,
-      place: m.place, slogans: m.slogans.slice(), dead: m.dead | 0, hurt: m.hurt | 0, doorForced: !!m.doorForced, events: m.events.map(function (e) { return e.phase; }),
+      place: m.place, slogans: m.slogans.slice(), dead: m.dead | 0, slain: m.slain | 0, hurt: m.hurt | 0, doorForced: !!m.doorForced, events: m.events.map(function (e) { return e.phase; }),
     };
   }
   // the one "let go of what you hold" (peds.js cityKillPed calls it on every
@@ -2950,6 +2959,23 @@
       const m = typeof id === "string" ? mobById(id) : id;
       forceDoor(m || null, at);
       return true;
+    },
+    // who of a crowd stands in a car's way: a lane from (x, z) along (fx, fz),
+    // `len` m long and `half` m either side. null, or {n, d: how far the nearest is, mood, id}
+    ahead: function (x, z, fx, fz, len, half) {
+      let out = null;
+      for (let mi = 0; mi < MOBS.length; mi++) {
+        const m = MOBS[mi]; if (!m || m.gone) continue;
+        if (Math.hypot(m.centroid.x - x, m.centroid.z - z) > len + (m.knotR || 1) * 2 + 60) continue;
+        for (let k = 0; k < m.agents.length; k++) {
+          const i = m.agents[k]; if (amob[i] !== m.slot || aside[i] !== 0) continue;
+          const dx = ax[i] - x, dz = az[i] - z, a = dx * fx + dz * fz; if (a < 0 || a > len) continue;
+          const s = dx * fz - dz * fx; if (s > half || s < -half) continue;
+          if (!out) out = { n: 0, d: 1e9, mood: MOOD[m.mood], id: m.id };
+          out.n++; if (a < out.d) { out.d = a; out.mood = MOOD[m.mood]; out.id = m.id; }
+        }
+      }
+      return out;
     },
     lineGuards: function (id) {
       const m = mobById(id), out = [];

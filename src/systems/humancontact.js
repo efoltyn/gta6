@@ -370,6 +370,7 @@
     }
     // DOWN
     downs++;
+    a._downBy = o.source || null; a._downT = CBZ.now || 0;       // who it was, for whoever asks how he got there (true for a moment: read the two together)
     dropHeld(a, 1);
     let done = false;
     const after = afterDir(o, nx, nz);

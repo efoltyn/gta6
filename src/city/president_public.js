@@ -3584,8 +3584,9 @@
         news("The crowd outside the Executive Mansion grows angrier over " + R.what + ".");
       }
       if (!PROT.why) PROT.why = R;
-      // the dead among them
-      const dead = ms.dead | 0;
+      // the dead among them who were killed by his people, or by him (somebody
+      // run over by a car on the way here is a sad thing, not a reason)
+      const dead = ms.slain | 0;
       if (dead > PROT.dead) {
         const n = dead - PROT.dead; PROT.dead = dead; ORD.gatedead = T;
         why("dead", dead === 1 ? "a death at the gate" : "the dead at the gate", clamp(0.45 + dead * 0.08, 0, 1));

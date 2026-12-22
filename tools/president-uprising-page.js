@@ -38,10 +38,12 @@
     C.camera.updateMatrixWorld(); const now = new Set(); for (let i = 0; i < A.hi; i++) if (A.amob[i] >= 0) now.add(i);
     let k = 0; if (!cut) for (const i of now) if (!K.prev.has(i) && k++ < 300 && sees(S.x[i], S.y[i], S.z[i])) { K.popIn++; if (K.pops.length < 8) K.pops.push([+K.t.toFixed(1), Math.round(S.x[i] - P.pos.x), Math.round(S.z[i] - P.pos.z), A.aside[i] ? "officer" : "crowd"]); }
     K.prev = now; cut = false;
-    for (const q of PR._presidential().posts) { const p = q.ped; if (!p || K.ko.has(p) || !(p.dead || p.ko > 0)) continue; K.ko.add(p); const v = p._vt || {}; K.down.push([Math.round(K.t), who(p), p.dead ? "dead" : "down", "by " + (who(v.by) || "nobody named"), v.cause || "?"]); }
+    for (const q of PR._presidential().posts) { const p = q.ped; if (!p || K.ko.has(p) || !(p.dead || p.ko > 0)) continue; K.ko.add(p); const v = p._vt || {}, ran = p._downT != null && C.now - p._downT < 1500 ? p._downBy : null; let nr = null, nd = 2.2; for (const o of C.cityPeds) { if (o === p || o.dead || !o.pos) continue; const d = Math.hypot(o.pos.x - p.pos.x, o.pos.z - p.pos.z); if (d < nd) { nd = d; nr = o; } } K.down.push([Math.round(K.t), who(p), p.dead ? "dead" : "down", "by " + (who(v.by) || (ran ? "running into " + who(ran) : null) || "nobody named; nearest " + (nr ? who(nr) + " at " + nd.toFixed(1) + " m, " + (nr.speed || 0).toFixed(1) + " m/s, " + nr.state : "nobody")), v.cause || (ran ? "run into" : "?")]); }
     if (K.t0 == null && scene !== "opening") { const m = mob(); if (m && m.stage !== "disperse") K.t0 = K.t; }
   }
-  const step = async (n, fn) => { for (let i = 0; i < n; i++) { if (fn) fn(); C.stepSim(DT); K.t += DT; steps++; watch(); if (P.maxHp) P.hp = P.maxHp; if (steps % 30 === 0) await new Promise((r) => setTimeout(r, 0)); } };
+  class Stop extends Error {}
+  const alive = () => { if (C.game.mode !== "city" || C.game.state !== "playing") throw new Stop("the game is " + C.game.mode + " / " + C.game.state + ", not the city"); const c = C.presidency.current(); if (!c || c.kind !== "player") throw new Stop("he is not President any more"); };
+  const step = async (n, fn) => { for (let i = 0; i < n; i++) { if (steps % 15 === 0) alive(); if (fn) fn(); C.stepSim(DT); K.t += DT; steps++; watch(); if (P.maxHp) P.hp = P.maxHp; if (steps % 30 === 0) await new Promise((r) => setTimeout(r, 0)); } };
   const run = (s, fn) => step(Math.round(s / DT), fn), until = async (s, ok) => { const n = Math.round(s / DT); for (let i = 0; i < n; i++) { if (ok()) return +(i * DT).toFixed(1); await step(1); } return null; };
   const put = (x, y, z) => { P.pos.set(x, y || 0, z); P.vy = 0; P.grounded = true; if (C.playerChar) C.playerChar.group.position.copy(P.pos); cut = true; };
   const face = (x, z, pitch) => { C.cam.yaw = Math.atan2(P.pos.x - x, P.pos.z - z); if (pitch != null) C.cam.pitch = pitch; };
@@ -49,6 +51,7 @@
   const stand = () => { put(G.x - 4, 0, G.z - 13); face(G.x + 1, G.z + 12, 0.16); };
   const out = { scene, NOT_REACHED: null };
   if (C.setFPS) C.setFPS(false);
+  try {
   if (scene === "opening") { stand(); await run(60); }
   else if (scene === "gather") {
     const m0 = mob(); if (m0) M.disperse(m0.id, false);
@@ -58,9 +61,10 @@
   } else if (scene === "angry") { stand(); if (await until(240, () => { const m = mob(); return m && /angry|furious/.test(m.mood); }) == null) out.NOT_REACHED = "angry"; await run(7); }
   else if (scene === "push") { stand(); if (await until(240, () => { const m = mob(); return m && m.give > 2.4; }) == null) out.NOT_REACHED = "2.4 m of ground lost"; }
   else if (scene === "breach") { put(G.x - 9, 0, G.z - 34); face(G.x, G.z, 0.14); if (await until(300, () => { const m = mob(); return m && (m.stage === "breach" || m.stage === "inside"); }) == null) out.NOT_REACHED = "the breach"; await run(4); }
+  } catch (e) { if (!(e instanceof Stop)) throw e; out.NOT_REACHED = e.message; }
   const m = mob(), gd = PR.gateDefenseCount(), st = PP._state().prot, au = M.audit();
   let wall = 0, inside = 0; for (let i = 0; i < A.hi; i++) if (A.amob[i] >= 0 && !A.aside[i] && S.z[i] < G.z - 0.6 && S.z[i] > site.rect.minZ) { inside++; if (S.z[i] > G.z - 6 && Math.abs(S.x[i] - G.x) > 13.5) wall++; }
   Object.assign(out, { "since the first of them": K.t0 == null ? null : Math.round(K.t - K.t0) + " s", souls: m && m.size, bodies: m && m.agents, anger: m && m.anger, mood: m && m.mood, stage: m && m.stage, "ground lost": m && m.give, push: m && m.push, hold: m && m.hold,
-    "men at the gate": gd.onPost + " of " + gd.total, racksOver: st.racks, why: PP.why(), inside, throughTheWall: wall, popIn: K.popIn, pops: K.pops, radio: K.said.slice(-8), news: K.news.slice(-8), down: K.down.slice(-12), rigs: au.rigs, stepMs: au.stepMs, hitByThings: au.struck, posture: PR.posture("president"), t: Math.round(K.t) });
+    "men at the gate": gd.onPost + " of " + gd.total, racksOver: st.racks, why: PP.why(), slain: m && m.slain, deadOfAll: m && m.dead, inside, throughTheWall: wall, popIn: K.popIn, pops: K.pops, radio: K.said.slice(-8), news: K.news.slice(-8), down: K.down.slice(-12), rigs: au.rigs, stepMs: au.stepMs, hitByThings: au.struck, posture: PR.posture("president"), t: Math.round(K.t) });
   return JSON.stringify(out);
 })()

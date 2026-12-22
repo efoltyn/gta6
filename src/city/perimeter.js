@@ -42,6 +42,8 @@
      pen(siteId)                  the pen plan (below) or null
      openPen(siteId, who) / closePen(siteId, who) / penOpen(siteId)
      yieldPen(siteId, metres)     how much of the strip the crowd has won
+     keepBack(x, z, tx, tz)       an ambulance at (x,z) for somebody at (tx,tz):
+                                  has it come as near an open pen as it should?
    }
    pen plan = { id, gate:{x,z}, out:{x,z}, along:{x,z}, at:{x,z}, face,
      half, barricadeD, barricades:[{x,z,yaw,len}], officers:[{x,z,face}],
@@ -235,6 +237,20 @@
     }
     return o;
   }
+  /* WHERE A CAR WITH A LIGHT ON IT STOPS. Somebody is hurt in front of an open
+     pen: the ambulance does not drive up to the racks and stand between the
+     crowd and the gate (page, 2026-12-22: its open back was the picture), it
+     pulls up on the road short of the people and its crew walks in. True: it
+     has come far enough. */
+  const KEEP_BACK = 44;
+  function keepBack(x, z, tx, tz) {
+    const PL = pens();
+    for (let i = 0; i < PL.length; i++) {
+      const g = PL[i].gate;
+      if (Math.hypot(tx - g.x, tz - g.z) < KEEP_BACK + 14 && Math.hypot(x - g.x, z - g.z) < KEEP_BACK) return true;
+    }
+    return false;
+  }
   // the way out of the ground at (x,z): the nearest fence edge's normal
   function outward(x, z) {
     const s = inside(x, z, PAD + 2);
@@ -257,6 +273,7 @@
     penOpen: penOpen,
     breachPen: breachPen,
     yieldPen: yieldPen,
+    keepBack: keepBack,
     penBreached: function (siteId) { return !!BREACHED[siteId || "execmansion"]; },
     PAD: PAD,
   };

@@ -21,12 +21,22 @@
    or taken away, switched on or off, inside the true frustum and not behind a
    wall), jump (further in one step than legs or a car go, seen or within 15 m),
    beside (made or taken away within 15 m, unseen). `faults` is the sum: 0 is
-   the answer wanted. The picture at the end is taken looking at his people.  */
+   the answer wanted. The picture at the end is taken looking at his people.
+   NOT_REACHED says why a scene tested nothing (null is wanted): he is no longer
+   President, the city is no longer the game, or a step never came. A scene
+   starts and ends the same way: approval 70, no crowd at the gate, him on foot
+   on his own drive. `ended` lists what took him out of office, if anything did. */
 (async () => {
   const C = window.CBZ, P = C.player, g = C.game, scene = window.__sec || "lawn", DT = 1 / 30, HEAR = 15, SHARE = 0.0065;
   const site = C.presidency.site(), S = site.security, O = C.presidentOffice, PR = C.protection, V = new window.THREE.Vector3();
   const out = { scene, faults: 0, popIn: 0, popOut: 0, jump: 0, beside: 0, events: [], said: [], people: null };
-  let t = 0, steps = 0;
+  let t = 0, steps = 0; out.NOT_REACHED = null;
+  const K = window.__secK || (window.__secK = { ended: [] });
+  if (!K.hook) { K.hook = true; const on = C.presidency.on; if (on) for (const k of ["arrest", "impeach", "succession", "assassinated"]) on.call(C.presidency, k, (e) => K.ended.push([k, Math.round((C.now || 0) / 1000), JSON.stringify(e || {}).slice(0, 160)])); const f = C.setMode; if (f) C.setMode = function (m) { K.ended.push(["setMode " + m, Math.round((C.now || 0) / 1000), String(new Error().stack || "").split("\n").slice(2, 6).map((l) => l.trim().replace(/^at /, "").replace(/\(?https?:.*\/src\//, "(")).join(" < ")]); return f.apply(this, arguments); }; }
+  class Stop extends Error {}
+  const stop = (why) => { throw new Stop(why); };
+  const alive = () => { if (g.mode !== "city" || g.state !== "playing") stop("the game is " + g.mode + " / " + g.state + ", not the city: " + (K.ended.length ? K.ended.map((e) => e[0] + ": " + e[2]).join(" | ") : "nothing on the bus says why")); const c = C.presidency.current(); if (!c || c.kind !== "player") stop("he is not President any more"); };
+  const noCrowd = () => { try { C.politics.setApproval(70); const M = C.mob, st = C.presidentPublic._state().prot; if (M) for (const m of M.list()) M.disperse(m.id, false); st.until = 0; st.cooldownUntil = 1e9; } catch (e) { /* no crowd on this page */ } };
   // ---- could he be seen: head or chest inside the real frustum, tall enough, no wall between
   const sees = (p) => {
     const cam = C.camera, y = p.pos.y || 0, d = cam.position.distanceTo(p.pos); if (1.75 / (2 * d * Math.tan(cam.fov * Math.PI / 360)) < SHARE) return false;
@@ -58,7 +68,7 @@
   window.__secSay.length = 0;
   // ---- stepping, walking, turning. The world runs; the page breathes ten times a second of play
   let last = C.now;
-  const step = async (n, fn) => { for (let i = 0; i < n; i++) { if (fn) fn(i); C.stepSim(DT); t += DT; steps++; watch((C.now - last) / 1000); last = C.now; if (P.maxHp) P.hp = P.maxHp; if (steps % 30 === 0) await new Promise((r) => setTimeout(r, 0)); } };
+  const step = async (n, fn) => { for (let i = 0; i < n; i++) { if (steps % 15 === 0) alive(); if (fn) fn(i); C.stepSim(DT); t += DT; steps++; watch((C.now - last) / 1000); last = C.now; if (P.maxHp) P.hp = P.maxHp; if (steps % 30 === 0) await new Promise((r) => setTimeout(r, 0)); } };
   const run = (s, fn) => step(Math.round(s / DT), fn), until = async (s, ok) => { const n = Math.round(s / DT); for (let i = 0; i < n; i++) { if (ok()) return +(i * DT).toFixed(1); await step(1); } return null; };
   const yawTo = (x, z) => Math.atan2(P.pos.x - x, P.pos.z - z), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const put = (x, y, z) => { P.pos.set(x, y || 0, z); P.vy = 0; P.grounded = true; if (C.playerChar) C.playerChar.group.position.copy(P.pos); cut = true; };
@@ -69,11 +79,14 @@
   // everybody where he would be after a minute of him standing there, then the log opens
   const from = async (x, y, z, s) => { put(x, y, z); await run(s); quiet = false; };
   if (C.setFPS) C.setFPS(false);
+  try {
+  if (window.__secAfter) { window.__secAfter(); window.__secAfter = null; }
+  alive(); noCrowd();
   if (scene === "door") { await from(site.cx, 0.2, S.doors.mansion.z + S.doors.mansion.nz * 7, 45); await walk([outOf("mansion", 0), outOf("mansion", 7)], 2.6); await turn(C.cam.yaw + Math.PI, 0.3); out.together = await until(40, () => near(9) >= 4); }
   else if (scene === "lawn") { await from(site.cx - 30, 0, site.cz + 20, 40); await walk([{ x: site.cx + 30, z: site.cz + 40 }], 3); for (let i = 0; i < 3; i++) { await run(1.2); await turn(C.cam.yaw + Math.PI, 0.3); } await run(1.5); }
   else if (scene === "gate") { await from(A.x, 0, A.z - 5, 45); await walk([{ x: A.x, z: A.z + 7 }, { x: gt.x + 4, z: gt.z + 34 }], 2.8); await turn(C.cam.yaw + Math.PI, 0.3); await run(1.5); await walk([{ x: gt.x + 4, z: gt.z + 95 }], 6.5); await turn(C.cam.yaw + Math.PI, 0.3); out.together = await until(45, () => near(10) >= 4); }
   else if (scene === "shot") {
-    await from(site.cx + 4, 0, gt.z - 60, 40); out.before = det().map((q) => q.name); const q = det().sort((a, b) => dist(a.pos) - dist(b.pos))[1]; await turn(yawTo(q.pos.x, q.pos.z), 0.3);
+    await from(site.cx + 4, 0, gt.z - 60, 40); out.before = det().map((q) => q.name); const q = det().sort((a, b) => dist(a.pos) - dist(b.pos))[1]; if (!q) stop("fewer than two of his people were with him: " + out.before.join(", ")); await turn(yawTo(q.pos.x, q.pos.z), 0.3);
     C.cityKillPed(q, { fromX: q.pos.x + 6, fromZ: q.pos.z + 6, force: 5 }, "shot"); await run(4); out.fell = q.name; out.standing = det().length;
     out.nextManAfter = await until(300, () => det().length >= out.before.length); const m = det().find((p) => !out.before.includes(p.name)); if (m) { out.next = m.name; out.cameFrom = [m.pos.x, m.pos.y, m.pos.z].map((v) => +v.toFixed(0)); out.thatFarOff = Math.round(dist(m.pos)); out.withHimAfter = await until(120, () => dist(m.pos) < 10); await turn(yawTo(m.pos.x, m.pos.z), 0.3); }
   } else if (scene === "town" || scene === "left") {
@@ -88,7 +101,13 @@
     await from(site.cx + 3, 0, gt.z - 60, 20); const men = PR._presidential().posts.filter((p) => p.role === "gate" && p.ped).map((p) => p.ped); out.worst = 0;
     for (let k = 0; k + 1 < men.length && k < 3; k++) { if (C.cityNpcOffense) C.cityNpcOffense(men[k], 36, "assault"); if (C.cityStruck) C.cityStruck(men[k], men[k + 1], false); await run(6, () => { out.worst = Math.max(out.worst, men.filter((q) => q.rage && men.includes(q.rage)).length); }); } out.down = men.filter((q) => q.dead || q.ko > 0).length; out.men = men.length;
   }
+  if ("together" in out && out.together == null) out.NOT_REACHED = "his people never got back to him";
+  if ("arrived" in out && out.arrived == null) out.NOT_REACHED = "the column never got there";
   const L = det().sort((a, b) => dist(a.pos) - dist(b.pos)); if (L[0] && scene !== "lockdown") { await turn(yawTo(L[0].pos.x, L[0].pos.z), 0.3); await run(0.4); }
   out.people = det().map((q) => [q.name, q._protRole, Math.round(dist(q.pos)) + " m", drawn(q) ? "drawn" : "HIDDEN", q.inCar ? "in a car" : q.state]); out.posture = PR.posture("president"); out.said = window.__secSay.slice(0, 24); out.seconds = Math.round(t); out.leave = C.leave && C.leave.audit ? C.leave.audit().removedInView : null;
+  } catch (e) { if (!(e instanceof Stop)) throw e; out.NOT_REACHED = e.message; }
+  out.ended = K.ended.slice();
+  // the next scene begins where this one does: on foot, on his own drive (the picture is taken first: it is the last frame drawn)
+  window.__secAfter = () => { try { if (C.cityExitVehicle && (P.driving || P._vehicle)) C.cityExitVehicle(); if (C.motorcade && C.motorcade.active && C.motorcade.active()) C.motorcade.abort("scene over"); } catch (e) { /* nothing to end */ } };
   return JSON.stringify(out);
 })()

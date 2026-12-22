@@ -43,8 +43,13 @@
     if (!g || g.mode !== "escape") return false;
     g.jailSentence = 0; g._jailSentenceIn = 0; g._jailBailIn = 0;
     g.escapedConvict = false; g.escapedFromJail = false;
+    // he was brought here out of Gang City or off the islands: that is where he
+    // walks out to, saved world or not (the city makes one). The prison game's
+    // own ending is for a run that began in the prison. Page, 2026-12-22: a
+    // President taken from office was shown "Out in 00:00. Play again".
+    const sent = !!(g._cityArrestRun || g._arrestFrom);
     g._cityArrestRun = false;
-    if (!g.cityWorld) {
+    if (!g.cityWorld && !sent) {
       if (CBZ.winGame) { try { CBZ.winGame("route"); } catch (e) {} }
       return true;
     }

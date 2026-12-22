@@ -859,6 +859,7 @@
   function depart(R) {
     R.phase = "drive"; MC.phase = "drive"; MC.stopT = 0;
     MC.onCourt = false; MC.where = "away";                        // the column has left its stand
+    MC.shutSaid = false; MC.shutT = 0;
     detailSay("depart");
     if (CBZ.sfxAt) { const c = stateCar(); if (c) { try { CBZ.sfxAt("door_close", c.pos.x, c.pos.z, { volume: 0.5 }); } catch (e) {} } }
     emit("motorcade", { phase: "depart", to: R.to, route: R.route });
@@ -874,6 +875,42 @@
     if (why === "abort" && typeof R.onAbort === "function") { try { R.onAbort(R.handle, R.reason); } catch (e) {} }
     if (typeof R.onDone === "function") { try { R.onDone(R.handle, why); } catch (e) {} }
     // (home again the drivers stay at the wheel: manCars)
+  }
+
+  /* PEOPLE IN THE ROAD. A crowd at the Mansion's gate stands on the road he
+     leaves by. The column used to drive through it at the speed of the bend:
+     a massacre, and every one of them on his account (page, 2026-12-22: a ride
+     into town past the protest, and the President was taken from office and
+     put in a cell). People who are only shouting make way for a car that comes
+     at a walk; people who are angry stand where they are, and then this road
+     is closed: the man in front says so, once, and the car waits. Under fire it
+     goes at a pace that pushes people aside and puts nobody under a wheel. */
+  const ROAD_SHUT = ["They've closed the road, sir. We're not getting out this way.", "They won't move, sir. The helicopter's on the pad."];
+  function throughCrowd(dt, panic) {
+    MC.crowdT = (MC.crowdT || 0) - dt;
+    if (MC.crowdT <= 0) {
+      MC.crowdT = 0.2;
+      const M = CBZ.mob, L = M && M.ahead ? liveCars() : [];
+      let f = L[0]; for (let i = 1; i < L.length; i++) if (L[i].off > f.off) f = L[i];
+      if (MC.adv && !MC.adv.parked && carLive(MC.adv.car) && !MC.adv.car.player && M && M.ahead) { const c = MC.adv.car, h = c.heading, q = M.ahead(c.pos.x, c.pos.z, Math.sin(h), Math.cos(h), 16, 1.5); MC.advCap = !q || q.d > 14 ? Infinity : q.mood === "angry" || q.mood === "furious" ? (q.d < 4.5 ? 0 : 1.2) : 1.5; } else MC.advCap = Infinity;
+      const h = f && f.car ? f.car.heading : 0;
+      MC.crowd = f && f.car ? M.ahead(f.car.pos.x, f.car.pos.z, Math.sin(h), Math.cos(h), 9 + MC.v * 1.6, 1.5) : null;
+      MC.beside = f && f.car && !MC.crowd ? M.ahead(f.car.pos.x, f.car.pos.z, Math.sin(h), Math.cos(h), 12 + MC.v * 1.6, 4) : null;
+    }
+    const q = MC.crowd;
+    if (!q) { MC.shutT = 0; return MC.beside ? (panic ? 6 : 3.2) : Infinity; }        // people either side of the lane: past them, not at them
+    if (panic) return 2.1;
+    const hot = q.mood === "angry" || q.mood === "furious";
+    if (!hot) { MC.shutT = 0; return 1.5; }
+    if (q.d > 4.5) return Math.max(0.6, Math.sqrt(2 * BRAKE_N * (q.d - 4)));
+    MC.shutT = (MC.shutT || 0) + dt;
+    if (MC.shutT > 3 && !MC.shutSaid) {
+      MC.shutSaid = true;
+      const c = fc("state") || MC.cars[0], a = c && c.crew ? c.crew.filter(function (p) { return p && !p.dead; })[0] : null;
+      if (a && CBZ.citySay) { try { CBZ.citySay(a, ROAD_SHUT[0], "#d8e6ff", 3.4); } catch (e) {} }
+    }
+    if (MC.shutT > 12 && MC.shutSaid === true && heliAlive()) { MC.shutSaid = 2; const c = fc("state") || MC.cars[0], a = c && c.crew ? c.crew.filter(function (p) { return p && !p.dead; })[0] : null; if (a && CBZ.citySay) { try { CBZ.citySay(a, ROAD_SHUT[1], "#d8e6ff", 3.4); } catch (e) {} } }
+    return 0;
   }
 
   // ---- the per-frame drive -------------------------------------------------
@@ -899,6 +936,7 @@
         if (behind > -Infinity) vt = Math.min(vt, Math.sqrt(2 * brake * Math.max(0, A0.s - behind - ADV_GAP)));
       }
       if (MC.blocked && !panic) vt = 0;
+      vt = Math.min(vt, throughCrowd(dt, panic));
       const acc = panic ? ACC_E : ACC_N;
       MC.v += clamp(vt - MC.v, -brake * 1.5 * dt, acc * dt);
       if (MC.v < 0) MC.v = 0;
@@ -913,7 +951,7 @@
     const A = MC.adv;
     if (A && !A.parked && carLive(A.car) && !A.car.player && P) {
       const end = P.len;
-      let vt = Math.min(16, capAt(P, A.s, false) * 1.15, Math.sqrt(2 * BRAKE_N * Math.max(0, end - A.s)));
+      let vt = Math.min(16, capAt(P, A.s, false) * 1.15, Math.sqrt(2 * BRAKE_N * Math.max(0, end - A.s)), MC.advCap != null ? MC.advCap : Infinity);
       // never run into the back of the column (a new trip's path starts behind it)
       // Only a car wholly BEHIND the column (a new trip's path can start behind
       // it) holds back. One level with or ahead of any column car drives its

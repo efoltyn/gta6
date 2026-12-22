@@ -112,6 +112,21 @@ const SCENES = {
     const L = watch(W, 150); fault(L.breach != null, "300 people pushed nine men off the gate at " + L.breach + " s");
     return [W, L];
   },
+  /* he leaves by the road they stand on: shouting people make way at a walk and nobody is hurt; angry people do not, and the car waits */
+  ride() {
+    const more = {}; let last = null, L = null;
+    for (const [name, anger] of [["shouting", 0.3], ["angry", 0.68]]) {
+      const W = world(55), C = W.CBZ, M = C.mob; W.logging = false; W.run(6); W.P.pos.set(W.at.cx + 6, 0, W.site.cz - 2); W.run(45);
+      const id = C.presidentPublic.protests()[0].mob; M.setAnger(id, anger); M.temper(id, { top: anger }); C.presidentPublic._state().prot.until = 1e9; const n0 = M.get(id);
+      const hold = () => { M.setAnger(id, anger); }; const K = C.motorcade; K._boardPlayer(); K.run({ principal: "player", to: { x: W.at.cx + 60, z: W.at.gz + 260 }, name: "town" });
+      let top = 0, x = W.P.pos.x, z = W.P.pos.z, out = null; const t = W.until(150, () => { hold(); const v = Math.hypot(W.P.pos.x - x, W.P.pos.z - z) / W.dt; x = W.P.pos.x; z = W.P.pos.z; if (z > W.at.gz - 2 && z < W.at.gz + 60) top = Math.max(top, v); if (out == null && z > W.at.gz + 70) out = W.T; const a = K.active(); return !a || a.phase === "venue"; });
+      const m = M.get(id) || n0, hurt = (m.dead | 0) + (m.hurt | 0), shut = W.said.filter((q) => /closed the road/.test(q.line)).length;
+      more[name] = (out == null ? "never got past them" : "past them, " + (t == null ? "still on the road" : "there after " + t.toFixed(0) + " s")) + ", at most " + top.toFixed(1) + " m/s among them, " + hurt + " hurt or dead" + (shut ? ", told the road is closed" : "");
+      fault(hurt > 0, name + ": the column ran " + hurt + " people over"); if (name === "shouting") fault(out == null, "people who only shout did not let him pass"); else { fault(out != null, "the column drove through an angry crowd"); fault(!shut, "nobody told him the road is closed"); }
+      last = W; L = { first: 0, bornSouls: n0.size, bornBodies: n0.agents, bornAt: n0.anger, souls: [], anger: [], stages: [], max: anger, inView: 0 };
+    }
+    return [last, L, more];
+  },
 };
 
 const t0 = Date.now();
