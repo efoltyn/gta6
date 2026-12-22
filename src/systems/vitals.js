@@ -1129,6 +1129,10 @@
       R.blood < 1 || R.daze > 0.01 || R.riseT > 0 || R.colCD > 0 || R.critUsedT > 0 || R.bleeds.length > 0;
   }
   // active get-up input from physics.js (holding Space/WASD speeds up player recovery)
+  // brought round by people who know how (city/medics.js): bandaged, awake, on his feet again, a little pale
+  VT.bringRound = function (a) {
+    const R = peek(a); a.ko = 0; if (!R || R.dead) return !(a.dead); R.koT = 0; R.collapsed = false; R.critical = false; R.bleeds.length = 0; R.daze = Math.min(R.daze || 0, 0.3); R.blood = Math.max(R.blood || 0, 0.7); getUp(a); R.groggyT = K.GROGGY; return true;
+  };
   VT.nudgeUp = function (a, extraDt) {
     if (!isPlayer(a) || !(extraDt > 0)) return false;
     const R = peek(a);

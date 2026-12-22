@@ -1008,6 +1008,7 @@
     // map, so with one rally up the whole city's traffic, police and errands
     // crawled at walking pace, restarting from nothing every half second.
     if (o.car && !o.byPlayer && willBrake(o.car)) {
+      if (CBZ.road) return 0;                         // (city/roadsense.js holds every such car to the speed it can stop from)
       const F = footprint(o.car, _fpR);
       if (!(F.sp < 60)) return 0;                     // nothing driving goes this fast (a car flung by a blast)
       // ahead() counts from half a metre past its origin: start it a metre
