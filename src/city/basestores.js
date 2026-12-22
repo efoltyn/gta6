@@ -62,8 +62,10 @@
   }
   function def(id) { const L = CBZ.cityStorage && CBZ.cityStorage.AMMO_CRATES || []; for (let i = 0; i < L.length; i++) if (L[i].id === id) return L[i]; return null; }
   function carried() { const e = E(), L = CBZ.cityStorage && CBZ.cityStorage.AMMO_CRATES || []; const out = []; if (e && e.count) for (let i = 0; i < L.length; i++) for (let n = e.count(L[i].label) | 0; n > 0; n--) out.push(L[i]); return out; }
-  function ammo() { const b = book().bunk; let n = 0; for (let i = 0; i < b.length; i++) if (!b[i].gone) n++; return n / b.length; }
-  function fuel() { const b = book().fuel; let n = 0; for (let i = 0; i < b.length; i++) if (!b[i]) n++; return n / b.length; }
+  // (asked from anywhere, by a war three thousand metres off: while the fort does not stand, the days still count)
+  function stands() { const o = S.bunk[0] && S.bunk[0].o.group, b = o && o.parent; return !!(b && b.parent); }
+  function ammo() { if (!stands()) renew(); const b = book().bunk; let n = 0; for (let i = 0; i < b.length; i++) if (!b[i].gone) n++; return n / b.length; }
+  function fuel() { if (!stands()) renew(); const b = book().fuel; let n = 0; for (let i = 0; i < b.length; i++) if (!b[i]) n++; return n / b.length; }
 
   // ---- the parts the kit handed over (island_military.js host.stores) ------
   function take(parts) {
