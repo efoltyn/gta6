@@ -820,27 +820,63 @@
     try { f(cam); } finally { P.pos.copy(pos); cam.position.copy(eye); cam.updateMatrixWorld(true); }
   }
   /* A LOOK ROUND, UNSEEN. The first drawing of a place sends it to the card: every wall's
-     corners, every sign's paint, the clusters of the packer (core/drawpack.js). It was
-     done in the first frames behind the loading card; the menu does it an eighth of a
-     turn at a time (systems/state.js, once the programs are linked), by the game's own
-     drawing, into one pixel of the canvas behind the title, and draws that canvas as it
-     was in the same breath. */
+     corners, every sign's paint, the packer's clusters (core/drawpack.js); and the card
+     makes itself ready for each kind of thing it has never drawn, which it does when it
+     is told to draw and lets nothing past meanwhile. It was all in the first frames
+     behind the loading card. The menu does it (systems/state.js, once the programs are
+     linked) by the game's own drawing, into one pixel of the canvas behind the title,
+     which is drawn again as it was in the same breath: a few things at a time, eighth of
+     a turn by eighth, and the next few only when the card has done with these. (Sent
+     all at once it stood still for 0.8 s, with the title on it.) */
   city.lookRound = function* () {
-    const R = CBZ.renderer, A = city.arena;
-    if (!R || !R.setScissor || !city.startsAt || !A || !A.root || !CBZ.scene || !CBZ.player || !CBZ.camera) return;
+    const R = CBZ.renderer, A = city.arena, gl = R && R.isWebGLRenderer && R.getContext ? R.getContext() : null;
+    if (!gl || !R.setScissor || !city.startsAt || !A || !A.root || !CBZ.scene || !CBZ.player || !CBZ.camera) return;
+    const things = [], F = new THREE.Frustum(), M = new THREE.Matrix4();
+    A.root.visible = true;
+    A.root.traverseVisible(function (o) { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.layers.mask & 1) things.push(o); });
+    A.root.visible = false;
+    const done = new Set();
+    let lot = 24;
     for (let k = 0; k < 8; k++) {
-      yield;
-      asIfThere(function (cam) {
-        const q = cam.quaternion.clone(), far = cam.far, near = cam.near;
-        cam.quaternion.setFromAxisAngle(cam.up, k * Math.PI / 4); cam.near = 0.2; cam.far = CBZ.sight ? CBZ.sight().camFar : far; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
-        A.root.visible = true; R.setScissor(0, 0, 1, 1); R.setScissorTest(true);
-        try { R.render(CBZ.scene, cam); } catch (e) { console.error("[look round]", e); }
-        finally {
-          A.root.visible = false; R.setScissorTest(false);
-          cam.quaternion.copy(q); cam.near = near; cam.far = far; cam.updateProjectionMatrix();
+      let here = null, at = 0;
+      do {
+        yield;
+        const t0 = performance.now();
+        let sent = 0;
+        asIfThere(function (cam) {
+          const q = cam.quaternion.clone(), far = cam.far, near = cam.near, fov = cam.fov, aspect = cam.aspect;
+          cam.fov = 75; cam.aspect = 1;                      // (a phone held upright sees 30 degrees across: an eighth is 45)
+          cam.quaternion.setFromAxisAngle(cam.up, k * Math.PI / 4); cam.near = 0.2; cam.far = CBZ.sight ? CBZ.sight().camFar : far; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+          const away = [];
+          try {
+            if (!here) {
+              F.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+              here = things.filter(function (o) { return !done.has(o) && (o.frustumCulled === false || o.isSprite || F.intersectsObject(o)); });
+            }
+            const lotNow = new Set(here.slice(at, at + lot)); at += lot; sent = lotNow.size;
+            if (!sent) return;
+            for (const o of things) if (!lotNow.has(o)) { away.push(o, o.layers.mask); o.layers.mask = 0; } else done.add(o);
+            A.root.visible = true; R.setScissor(0, 0, 1, 1); R.setScissorTest(true);
+            R.render(CBZ.scene, cam);
+          } catch (e) { console.error("[look round]", e); }
+          finally {
+            for (let i = 0; i < away.length; i += 2) away[i].layers.mask = away[i + 1];
+            A.root.visible = false; R.setScissorTest(false);
+            cam.quaternion.copy(q); cam.near = near; cam.far = far; cam.fov = fov; cam.aspect = aspect; cam.updateProjectionMatrix();
+          }
+        });
+        if (!sent) break;
+        try { R.render(CBZ.scene, CBZ.camera); } catch (e) { console.error("[look round]", e); }
+        const took = performance.now() - t0;
+        // (has the card done with them? asked between two pictures of the menu)
+        let waits = 0;
+        if (gl.fenceSync) {
+          const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+          do { yield; waits++; } while (waits < 240 && gl.clientWaitSync(f, 0, 0) === gl.TIMEOUT_EXPIRED);
+          gl.deleteSync(f);
         }
-      });
-      try { R.render(CBZ.scene, CBZ.camera); } catch (e) { console.error("[look round]", e); }
+        lot = took > 24 || waits > 4 ? Math.max(4, lot >> 1) : took < 14 && waits < 3 ? Math.min(400, lot + (lot >> 1)) : lot;
+      } while (at < here.length);
     }
   };
   // (what the menu runs: the world, and all of the above)

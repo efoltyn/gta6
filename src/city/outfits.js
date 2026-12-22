@@ -952,6 +952,18 @@
       accent: rec.capAccent, metal: /police|corrections/.test(kind) ? "silver" : undefined });
   }
   CBZ.cityRoleHat = roleHat;
+  /* THE SAME DRESSING WITH PAUSES (for bodies made in a menu): the shoes, the hat, the
+     cloth and the hair are cut one after the other and kept, and then he is dressed in
+     them as anybody is. */
+  CBZ.cityDressSteps = function* (ch, c, rec) {
+    const HW = CBZ.headwear;
+    if (CBZ.footwear) CBZ.footwear.restyle(ch, rec || null, c);
+    yield;
+    if (rec && (rec.cop || rec.cap) && HW && HW.steps) { yield* HW.steps(ch, rec.hat || HW.kindFor((rec.id || "") + " " + (rec.who || "")) || "peaked:police"); yield; }
+    if (rec && !rec.composite && CBZ.cityApplyClothes) { CBZ.cityApplyClothes(ch, rec); yield; }
+    if (rec && rec.groom && CBZ.charGroom) { CBZ.charGroom(ch, rec.groom); yield; }
+    CBZ.cityRecolorRig(ch, c, rec);
+  };
   /* THE HATS OF WORK, made behind the loading card (config.js CBZ.beforePlay): those who
      are out when you arrive have theirs, but the first man to put on his hard hat, or
      the first patrol to turn up in helmets, had it cut and fitted while you looked
@@ -988,7 +1000,7 @@
           hairStyle: hairStyleFor({ seed: seed, sex: sex, band: "adult", job: c.job, archetype: c.archetype }) });
         yield;
         const fit = CBZ.cityOutfitFor({ archetype: c.archetype, job: c.job, gang: c.gang, rng: r, seed: seed, sex: sex, band: "adult" });
-        if (fit && fit.colors) CBZ.cityRecolorRig(ch, fit.colors, fit);
+        if (fit && fit.colors) yield* CBZ.cityDressSteps(ch, fit.colors, fit);
         yield;
         if (ch.setHandLod) ch.setHandLod(2);
       } catch (e) { console.error("[rehearsal] " + c.archetype, e); }

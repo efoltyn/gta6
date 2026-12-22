@@ -2119,12 +2119,15 @@
      started without one, makes these things when they are first wanted, as it always did:
      a piece is 10 to 60 ms on a phone, and in idle time that is a picture that stands
      still for no reason anybody can see. */
-  const beforePlayQ = [];
+  const beforePlayQ = []; let beforeIt = null;              // (one that hands back a generator is taken a piece at a time)
   CBZ.beforePlayStep = function () {                        // -> how many are left
-    const f = beforePlayQ.shift(); if (f) { try { f(); } catch (e) { console.error("[beforePlay]", e); } }
-    return beforePlayQ.length;
+    try {
+      if (beforeIt) { if (beforeIt.next().done) beforeIt = null; }
+      else { const f = beforePlayQ.shift(), r = f && f(); if (r && typeof r.next === "function") beforeIt = r; }
+    } catch (e) { beforeIt = null; console.error("[beforePlay]", e); }
+    return beforePlayQ.length + (beforeIt ? 1 : 0);
   };
-  CBZ.beforePlayDrop = function () { beforePlayQ.length = 0; };      // (the card is going up)
+  CBZ.beforePlayDrop = function () { beforePlayQ.length = 0; beforeIt = null; };      // (the card is going up)
   CBZ.beforePlay = function (fn) { beforePlayQ.push(fn); };
 
   /* ROUND THE PLACE WHERE HE WILL STAND. Some of the world is built by the first call of

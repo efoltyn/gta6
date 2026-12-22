@@ -354,7 +354,8 @@
       verts: pos.length / 3, tris: idx.length / 3,
     };
   }
-  function bake() {
+  /* (a body or a clip at a time for whoever has time, `bake.steps`: config.js CBZ.steps) */
+  const bake = (CBZ.steps || drained)(function* () {
     if (BAKE) return BAKE;
     if (!CBZ.human || !CBZ.human.build || !CBZ.animChar) return null;
     const t0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
@@ -362,6 +363,7 @@
     const rigs = [];
     let maxBones = 0;
     for (let b = 0; b < BODIES.length; b++) {
+      yield;
       const B = BODIES[b];
       const ch = CBZ.human.build({ build: B.build, hairStyle: B.hairStyle, longHair: B.longHair,
         skin: 0xc68642, torso: 0x8a939c, collar: 0x8a939c, arms: 0x8a939c, legs: 0x2a3446, hair: 0x2a1d16, shoes: 0x2b2b2b });
@@ -381,6 +383,7 @@
       const reg = CBZ.human.regions ? CBZ.human.regions(ch) : {};
       const regionOf = new Map();
       for (const k in reg) { const L = reg[k] || []; for (let i = 0; i < L.length; i++) regionOf.set(L[i], k); }
+      yield;
       ch.group.position.set(0, 0, 0); ch.group.rotation.set(0, 0, 0);
       const lod1 = mergeRig(ch, bones, regionOf, false);
       if (ch.setHandLod) ch.setHandLod(2);
@@ -436,6 +439,7 @@
       // Gang City gameplay where gait.js blocks treadmill mode on live city rigs.
       ch.gaitDir = { x: 0, z: 1 };
       for (let c = 0; c < CLIPS.length; c++) {
+        yield;
         const C = CLIPS[c], row0 = b * ROWS + C.row0;
         if (C.make) {
           ch.pose = null; ch.sitting = false; ch.seatRef = null; ch.soldier = null; ch.crouch = false; ch.pronePose = false; ch.phase = 0;
@@ -511,7 +515,8 @@
     };
     for (let b = 0; b < rigs.length; b++) rigs[b].ch = null;   // the bake rigs are garbage now
     return BAKE;
-  }
+  });
+  function drained(g) { return function () { const it = g.apply(this, arguments); let r; do r = it.next(); while (!r.done); return r.value; }; }      // (a page without config.js)
   function layout() {
     return {
       vat: { width: (BAKE ? BAKE.width : 0), height: ROWS * BODIES.length, rowsPerBody: ROWS, clips: CLIPS.length, format: "RGBA32F" },
