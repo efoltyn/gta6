@@ -428,6 +428,8 @@
      into the pools. */
   function carDrawn(c) { return !!(c && c.group && (c.group.visible || c._proxy)); }
   CBZ.cityCarDrawn = carDrawn;
+  // ...or in its far form while it has no body (src/frontier/far_forms.js): somebody may be looking at it all the same
+  function carShown(c) { return carDrawn(c) || !!(c && c._deferred && CBZ.farForms); }
   function seatCar(c, dt, extraY, near) {
     const base = terrainSeat(c, near == null ? carDrawn(c) : !!near, dt || 0);
     let y = base + (extraY || 0);
@@ -669,6 +671,13 @@
     if (((c.vertical ? ddz : ddx) >= 0 ? 1 : -1) !== c.dirSign) { _rt.dir = c.vertical ? (ddx > 0 ? 1 : -1) : (ddz > 0 ? 1 : -1); return 1; }
     return 0;
   }
+  /* IS THIS CROSSING ON MY ROAD? A highway written down in two pieces that meet at a crossing has it in the
+     list twice, and whoever asks for it gets the first: he who drove on the other piece was told it was not
+     his. He asked nobody for the way through and never turned off there (every town of the Frontier that a
+     route ends or begins in). The line decides, not the record. */
+  function ofRoad(J, r) { return J.a === r || J.b === r || (!r.elevated && (r.vertical ? Math.abs(J.x - r.x) < 3 && Math.abs(J.z - r.z) <= r.len / 2 + J.hb + 3 : Math.abs(J.z - r.z) < 3 && Math.abs(J.x - r.x) <= r.len / 2 + J.ha + 3)); }
+  // the piece of `road` that goes on from J in direction dir, or null
+  function legOf(road, J, dir) { if (!road) return null; const left = (q) => q.len / 2 - (q.vertical ? J.z - q.z : J.x - q.x) * dir; if (left(road) >= 30) return road; const c = CBZ.roadContinuation ? CBZ.roadContinuation(road, dir) : null; return c && left(c) >= 30 ? c : null; }
   // a crossing of the grid, as the derived ones are written down
   function boxOf(A, it) { return it._bx || (it._bx = { x: it.x, z: it.z, ha: it.hx || A.ROAD / 2, hb: it.hz || A.ROAD / 2, a: findRoad(A, true, it.x, it.z), b: findRoad(A, false, it.z, it.x) }); }
   // where he will leave the junction J, settled once, before he is there: { J, turn, dir, road, lane }
@@ -678,9 +687,9 @@
     if (c.destX == null || (Math.abs(c.destX - J.x) < 30 && Math.abs(c.destZ - J.z) < 30)) pickCarDest(c, A, offGrid);
     const over = r.len / 2 - ((r.vertical ? J.z - r.z : J.x - r.x) * c.dirSign), want = !!routeAt(c, J), dir = _rt.dir, must = c._mustTurn || (over < 24 && !(CBZ.roadContinuation && CBZ.roadContinuation(r, c.dirSign)));
     if (!road || !(must || (want && c.turnCD <= d / Math.max(4, c.v))) || (CBZ.roadOpen && !CBZ.roadOpen(road))) return q;
-    q.turn = true; q.road = road; q.dir = dir != null ? dir : rng() < 0.5 ? 1 : -1;
-    if (road.len / 2 - (w ? J.z - road.z : J.x - road.x) * q.dir < 30) q.dir = -q.dir;                    // (beginTurn's own rule: not into a dead end)
-    q.lane = laneOffset(road, q.dir, c.laneIdx != null ? c.laneIdx : 0); return q;
+    q.turn = true; q.dir = dir != null ? dir : rng() < 0.5 ? 1 : -1;
+    q.road = legOf(road, J, q.dir); if (!q.road) { q.dir = -q.dir; q.road = legOf(road, J, q.dir) || road; }           // (beginTurn's own rule: not into a dead end)
+    q.lane = laneOffset(q.road, q.dir, c.laneIdx != null ? c.laneIdx : 0); return q;
   }
   function IDM_ON() { return !CBZ.CONFIG || CBZ.CONFIG.TRAFFIC_IDM !== false; }
 
@@ -10170,7 +10179,7 @@
     q.T = T; q.x = c.pos.x; q.y = c.pos.y; q.z = c.pos.z; q.h = c.heading; q.v = c.v || 0; q.t = 0; q.seen = false;
   }
   function rollOn(c, dt) {
-    const q = c._roll; if (!q || !(q.T > 0) || !c.group || !carDrawn(c) || (c._proxyRec && c._proxyRec.inView === false)) return false;
+    const q = c._roll; if (!q || !(q.T > 0) || !c.group || !carShown(c) || (c._proxyRec && c._proxyRec.inView === false)) return false;
     if (!q.seen) {                                    // the first frame after a step: what did it do?
       q.seen = true; const x = c.pos.x - q.x, z = c.pos.z - q.z, l = Math.hypot(x, z), v = Math.abs(c.v || 0);
       if (l < 0.02 || v < 0.15 || l > 60 * q.T + 1) q.sp = 0;
@@ -11124,7 +11133,7 @@
       let offJ = null;
       if (offGrid && !it && CBZ.roadJunctionAt) {
         const J = CBZ.roadJunctionAt(c.pos.x, c.pos.z, 0);
-        if (J && (J.a === r || J.b === r)) offJ = J;
+        if (J && ofRoad(J, r)) offJ = J;
       }
       const distToInt = !it ? 1e9 : (r.vertical ? (it.z - c.pos.z) * c.dirSign : (it.x - c.pos.x) * c.dirSign);
       const red = !(it && it.noSignal) && CBZ.cityIsRed(r.vertical);   // (a bend has no lights)
@@ -11174,7 +11183,10 @@
       // (distToInt below the stop point by more than a metre) clears the box
       // instead of stopping in it.
       const redLookahead = Math.max(stopGap, stopBack) + 5 + Math.min(11, c.v * 0.75);
-      if (red && !panicking && distToInt > Math.max(1.2, stopBack - 1.0) && distToInt < redLookahead) {   // nobody waits for a light under fire
+      // (it turned as he was all but over the bar: he goes on through and the others let him. He braked, could not
+      // stop, and stood in the box of a street that had green)
+      c._late = red && it != null && distToInt > 0 && c.v > 3 && (distToInt - stopBack < c.v * c.v / 13 || c._late === true);
+      if (red && !c._late && !panicking && distToInt > Math.max(1.2, stopBack - 1.0) && distToInt < redLookahead) {   // nobody waits for a light under fire
         if (!c.reckless || c.driver.aggr < 0.8) {
           target = Math.min(target, Math.max(0, (distToInt - stopBack) * 1.25));
           // IDM_V2: a red light is a STATIONARY VIRTUAL LEADER parked on the
@@ -11202,10 +11214,10 @@
       // HIS WAY THROUGH THE CROSSING: he asks for it before he is at it (city/roadsense.js first), lights or
       // none. A green one says which street goes, not who of the two that face each other: whoever turned
       // left drove into the one coming, and the two stood locked in the box.
-      const stopsAtRed = red && it && distToInt > stopBack - 1 && (!c.reckless || c.driver.aggr < 0.8);
+      const stopsAtRed = red && !c._late && it && distToInt > stopBack - 1 && (!c.reckless || c.driver.aggr < 0.8);
       if (!A.noGrid && !panicking && !stopsAtRed && CBZ.road && CBZ.roadJunctionAt && !(it && it.noSignal)) {
         const reach = 14 + c.v * c.v / 5; let J = it ? (distToInt > 0 && distToInt - stopBack < reach ? boxOf(A, it) : null) : offJ;
-        for (let s = 13; !J && !it && s < reach + 13; s += 13) { const q = CBZ.roadJunctionAt(c.pos.x + (r.vertical ? 0 : c.dirSign * s), c.pos.z + (r.vertical ? c.dirSign * s : 0), 0); if (q && (q.a === r || q.b === r)) J = q; }
+        for (let s = 13; !J && !it && s < reach + 13; s += 13) { const q = CBZ.roadJunctionAt(c.pos.x + (r.vertical ? 0 : c.dirSign * s), c.pos.z + (r.vertical ? c.dirSign * s : 0), 0); if (q && ofRoad(q, r)) J = q; }
         const dJ = J ? (r.vertical ? J.z - c.pos.z : J.x - c.pos.x) * c.dirSign : -1, bar = !J ? 0 : it ? distToInt - stopBack : dJ - (r.vertical ? J.hb : J.ha) - 1.4 - halfLen;
         if (J && dJ > 0 && bar < reach) {
           if (!CBZ.road.first(c, J, planAt(c, A, J, dJ, offGrid), bar)) {
@@ -11408,7 +11420,8 @@
       const tight = !!(c._round || kerb), laneH = moveAxisZ ? (c.dirSign > 0 ? 0 : Math.PI) : (c.dirSign > 0 ? Math.PI / 2 : -Math.PI / 2), side = moveAxisZ ? c.dirSign : -c.dirSign;
       let nose = wrapPi(c.heading - laneH); if (nose > 1.5) nose = 1.5; else if (nose < -1.5) nose = -1.5;
       const skew = tight || Math.abs(nose) > 0.5; if (skew && !tight && c.v > 3.5) c.v = Math.max(3.5, c.v - 6 * dt);        // (still across the road after a knock: slowly, till he is straight)
-      const pull = Math.max(-2.6, Math.min(2.6, (latWant - latNow) * (tight ? 2.2 : 1.25))), most_ = tight ? 0.95 : c.reckless ? 0.36 : 0.3;
+      const wide = !tight && Math.abs(latWant - latNow) > 4.6; if (wide && c.v > 6) c.v = Math.max(6, c.v - 5 * dt);           // (thrown off his road: slowly, and straight back across to it)
+      const pull = wide ? 6 * Math.sign(latWant - latNow) : Math.max(-2.6, Math.min(2.6, (latWant - latNow) * (tight ? 2.2 : 1.25))), most_ = tight || wide ? 0.95 : c.reckless ? 0.36 : 0.3;
       const wantN = side * Math.max(-most_, Math.min(most_, Math.asin(Math.max(-1, Math.min(1, pull / Math.max(1.2, vAdv))))));
       const swing = Math.min(vAdv / (skew ? 3.25 : 5), (tight ? 6 : 4) / Math.max(1, vAdv)) * dt, nose1 = nose + Math.max(-swing, Math.min(swing, wantN - nose)), mid = (nose + nose1) / 2;
       const lat = latNow + side * Math.sin(mid) * vAdv * dt, go = c.dirSign * Math.cos(mid) * vAdv * dt;
@@ -11428,7 +11441,8 @@
       // the intersection — most cars turned at almost every corner, so traffic
       // read as aimless wandering instead of people going somewhere).
       const insideInt = it != null && Math.abs(c.pos.x - it.x) < (it.hx || A.ROAD / 2) + 0.5 && Math.abs(c.pos.z - it.z) < (it.hz || A.ROAD / 2) + 0.5;
-      if (insideInt && red && c.ranRedCD <= 0 && c.v > 4) {
+      if (c._late) c._through = true; else if (!insideInt) c._through = false;
+      if (insideInt && red && !c._through && c.ranRedCD <= 0 && c.v > 4) {
         c.ranRedCD = 3; ranRed(c);
       }
       // off-grid: inside the box of a derived junction on this road (no signal
@@ -11478,7 +11492,7 @@
         c.road = cont;
         c.lane = laneOffset(cont, c.dirSign, c.laneIdx != null ? c.laneIdx : 0);
         c._mustTurn = false; c._intActive = false;
-      } else if (along > lim && CBZ.road && !r.oneWay && !c._uturn && carDrawn(c)) {
+      } else if (along > lim && CBZ.road && !r.oneWay && !c._uturn && carShown(c)) {
         CBZ.road.turn(c);                       // round on an arc, where somebody may be looking (city/roadsense.js)
       } else if (along > lim) {
         c.dirSign *= -1;
@@ -11686,8 +11700,7 @@
     // don't turn INTO a dead end: if this direction runs out of road in a couple
     // of car lengths, take the other one (real drivers turn toward the city,
     // not the wall — and it kills the U-turn-right-after-turning read).
-    const intAlong = wantVertical ? it.z - road.z : it.x - road.x;
-    if (road.len / 2 - intAlong * newDir < 30) newDir = -newDir;
+    { const on_ = legOf(road, it, newDir); if (on_) road = on_; else { newDir = -newDir; road = legOf(road, it, newDir) || road; } }
     // keep the car's lane INDEX through the turn → its offset on the new road.
     const idx = c.laneIdx != null ? c.laneIdx : 0;
     const newLane = laneOffset(road, newDir, idx);
