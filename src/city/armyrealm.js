@@ -87,13 +87,22 @@ function cwSideAlive(t) {
   for (let i = 0; i < CITYWAR.forces.length; i++) { const F = CITYWAR.forces[i]; if (F.slot === t && !F.gone && F.alive > 0) return true; }
   return false;
 }
+/* WHO ON THIS SIDE IS AFTER YOU. Asked of the forces that stand there now, not of whoever opened the side: the
+   country's army at the front lets its President alone, and the platoon of the same army that comes for his chair
+   does not (city/dissent.js). While that is on the field the army is not his. */
+function cwAfterYou(sd) {
+  let any = false, w = false;
+  for (let i = 0; i < CITYWAR.forces.length; i++) { const F = CITYWAR.forces[i]; if (F.side !== sd || F.gone || !F.hostile) continue; any = true; if (F.hostile === "always") return "always"; if (F.hostile === "wanted") w = true; }
+  return any ? (w ? "wanted" : "never") : sd.hostile;
+}
 function cwHostile(sd) {
   if (!sd) return false;
-  if (sd.hostile === "always") return true;
+  const how = cwAfterYou(sd);
+  if (how === "always") return true;
   // (your hands are up: nobody of the state's shoots any more, whatever you did before. city/wayout.js)
   if (CBZ.cityHandsUp && CBZ.cityHandsUp()) return false;
   if (simT < sd.provokedUntil) return true;
-  if (sd.hostile === "wanted") return !!(CBZ.cityStars && CBZ.cityStars() >= sd.stars);
+  if (how === "wanted") return !!(CBZ.cityStars && CBZ.cityStars() >= sd.stars);
   return false;
 }
 
@@ -184,7 +193,7 @@ function cwSpawn(spec) {
   const from = Math.ceil(CITYWAR.next[slot] / 10) * 10;
   CITYWAR.next[slot] = from + n;
   const F = {
-    id: spec.id || ("force" + (++CITYWAR.seq)), name: spec.name || null, slot: slot, side: CITYWAR.sides[slot],
+    id: spec.id || ("force" + (++CITYWAR.seq)), name: spec.name || null, slot: slot, side: CITYWAR.sides[slot], hostile: spec.hostile || "never",
     roster: spec.roster, from: from, n: n, tier: spec.tier || "elite", gun: spec.gun || "carbine",
     spawnAt: { x: spec.at.x, z: spec.at.z }, heading: spec.heading != null ? spec.heading : 0,
     order: null, rows: [], gone: false, alive: n, vehicles: 0, dead: 0, fled: 0, routed: 0,
