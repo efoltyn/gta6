@@ -108,6 +108,7 @@
   // NO-FICTION NOTE: a `MISSILE_SPD = 60` used to sit here claiming to be the
   // "muzzle ejection speed for the dir hint" — it was referenced by NOTHING in
   // the repo (the real speed lives in city/aircraft.js's missileSpd()).
+  const GUN_ROUNDS = 480, FLARE_BURSTS = 8, GUN_HZ = 22, GUN_NEAR = 380;      // cannon rounds, bursts of flares, rounds a second, m: nearer than this the trigger is the gun
   const HELI_AMMO   = 38;          // missiles before resupply
   const JET_AMMO    = 24;
   const RESUPPLY_AT_BASE = true;   // landing on the pad/hangar tops you back up
@@ -462,6 +463,7 @@
       fireCD: 0,
       ammo: armed ? (kind === "jet" ? JET_AMMO : HELI_AMMO) : 0,
       maxAmmo: armed ? (kind === "jet" ? JET_AMMO : HELI_AMMO) : 0,
+      gun: GUN_ROUNDS, flares: FLARE_BURSTS, gunAcc: 0, trig: false,      // (the fighter's cannon; flares: whoever is armed)
       rotorSpin: 0,
       belly: opts.belly != null ? opts.belly : (grp.userData.belly || 1.0),
       groundOffset: opts.groundOffset != null ? opts.groundOffset : grp.userData.groundOffset,
@@ -660,7 +662,7 @@
     heli.heading = 0; heli.pitch = 0; heli.roll = 0;
     heli.vx = heli.vy = heli.vz = 0; heli.speed = 0; heli.yawRate = 0; heli.bank = 0; heli.autorotating = false;
     setCraftRotation(heli, 0, 0, 0);
-    if (RESUPPLY_AT_BASE) { heli.ammo = heli.maxAmmo; heli.hp = heli.maxHp; rearmRig(heli); }
+    if (RESUPPLY_AT_BASE) { heli.flares = FLARE_BURSTS; heli.ammo = heli.maxAmmo; heli.hp = heli.maxHp; rearmRig(heli); }
   }
 
   // base the F-35 on the deck hangar
@@ -682,7 +684,7 @@
     jet.vx = jet.vy = jet.vz = 0; jet.speed = JET_MIN; jet.throttle = JET_MIN;
     jet.airspeed = 0; jet.thr = null; jet.sag = 0; jet.onGround = true;
     setCraftRotation(jet, 0, hh, 0);
-    if (RESUPPLY_AT_BASE) { jet.ammo = jet.maxAmmo; jet.hp = jet.maxHp; rearmRig(jet); }
+    if (RESUPPLY_AT_BASE) { jet.gun = GUN_ROUNDS; jet.flares = FLARE_BURSTS; jet.ammo = jet.maxAmmo; jet.hp = jet.maxHp; rearmRig(jet); }
   }
 
   // the airframe's own stores back on their racks (the F-35's AMRAAMs)
@@ -1873,6 +1875,78 @@
     if (CBZ.cityCrime) { try { CBZ.cityCrime(120, { x: craft.pos.x, z: craft.pos.z, type: "shots-fired" }); } catch (e) {} }
   }
 
+  /* ONE TRIGGER FOR THE FIGHTER. A thumb has one place to rest and no time to choose:
+     with a red square further off than a gun reaches it lets a missile go; near him,
+     or with no square, it is the cannon for as long as it is held; and with nobody
+     else in the sky it is the missile it always was. [G] is the cannon, always. */
+  function fighter(craft) { return !!craft && craft.kind === "jet" && craft.airClass === "jet" && craft.armed !== false && !craft.civilian; }
+  const FOE = { t: -1, d: 1e9, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, on: false };
+  function foe(craft) {
+    const now = CBZ.now || 0; if (now < FOE.t + 60 && now >= FOE.t) return FOE.on ? FOE : null; FOE.t = now; FOE.on = false; FOE.d = 1700;
+    const T = CBZ.cityAirThreats ? CBZ.cityAirThreats() : null; if (!T) return null;
+    // the one before your nose counts double: that is who you mean
+    const cp = Math.cos(craft.pitch), nx = Math.sin(craft.heading) * cp, ny = Math.sin(craft.pitch), nz = Math.cos(craft.heading) * cp; let best = 1e9;
+    for (let k = 0; k < 2; k++) { const L = k ? T.helis : T.jets; for (let i = 0; i < L.length; i++) { const q = L[i]; if (q.dist > 1700) continue; const dot = ((q.x - craft.pos.x) * nx + (q.y - craft.pos.y) * ny + (q.z - craft.pos.z) * nz) / (q.dist || 1), s = q.dist * (dot > 0.8 ? 0.5 : 1); if (s < best) { best = s; FOE.on = true; FOE.d = q.dist; FOE.x = q.x; FOE.y = q.y; FOE.z = q.z; FOE.vx = q.vx || 0; FOE.vy = q.vy || 0; FOE.vz = q.vz || 0; } } }
+    return FOE.on ? FOE : null;
+  }
+  function triggerIs(craft) {
+    const f = foe(craft); if (!f) return craft.ammo > 0 ? "missile" : "gun";
+    const L = CBZ.lockonState ? CBZ.lockonState() : null; return L && L.locked && f.d > GUN_NEAR && craft.ammo > 0 ? "missile" : "gun";
+  }
+  CBZ.cityIsFighter = fighter;
+  // you and one of theirs in the air: the red square looks for him, not for what is parked below (systems/lockon.js)
+  CBZ.cityInDogfight = function () { const c = _aircraftFlying(); if (!fighter(c) || c.onGround) return false; const f = foe(c); return !!f && f.y > floorY(f.x, f.z) + 14; };
+  CBZ.cityAircraftTrigger = function (down) {
+    const c = _aircraftFlying(); if (!c) return false; if (!down) { c.trig = false; return true; }
+    if (fighter(c) && triggerIs(c) === "gun") c.trig = true; else fireMissile(c); return true;
+  };
+  CBZ.cityAircraftFlare = function () {
+    const c = _aircraftFlying(); if (!c || c.armed === false || !(c.flares > 0) || c.onGround || !CBZ.airFight || (c.flareT || 0) > (CBZ.now || 0)) return false;
+    c.flares--; c.flareT = (CBZ.now || 0) + 700; return CBZ.airFight.flares("you", c.pos.x, c.pos.y, c.pos.z, c.vx || 0, c.vy || 0, c.vz || 0);
+  };
+  const _shot = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, vx: 0, vy: 0, vz: 0, mine: true, by: null, dmg: 12 }, _ld = { x: 0, y: 0, z: 0, t: 0 };
+  /* THE CAMERA LEANS TO THE FIGHT. An upright phone shows thirty degrees: whoever was
+     not dead ahead was an arrow at the edge, and his smoke, his wing and his fall
+     happened beside the picture. So the view turns round your aeroplane towards him,
+     by as much as he would be outside of it and no more: he stands over your nose
+     against the sky, you stay in the middle. Behind you is behind you (the arrow, and
+     [C]). When he goes down it watches him fall (CBZ.airWatch, city/aircraft.js).
+     craft.lean / craft.tilt rad, craft.camFar 0..1 (systems/camera.js reads the two last). */
+  function leanTo(craft, dt) {
+    let want = 0, tilt = 0, far = 0;
+    if (fighter(craft) && !craft.onGround && CBZ.camera) {
+      const W = CBZ.airWatch, w = W && W.pos && (CBZ.now || 0) < W.until && (CBZ.now || 0) >= W.from ? W.pos : null, f = w || foe(craft);
+      const dx = f ? f.x - craft.pos.x : 0, dy = f ? f.y - craft.pos.y : 0, dz = f ? f.z - craft.pos.z : 0, h = Math.hypot(dx, dz);
+      if (f && h < 1200) {
+        const vh = (CBZ.camera.fov || 60) * Math.PI / 360, hh = Math.atan(Math.tan(vh) * (CBZ.camera.aspect || 1)); let a = Math.atan2(dx, dz) - craft.heading; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI;
+        far = 1; const b = Math.abs(a), e = Math.atan2(dy, h || 1);
+        if (b < 1.9) { want = Math.sign(a) * Math.min(1.35, Math.max(0, b - hh * 0.5)); tilt = -Math.sign(e) * Math.min(0.5, Math.max(0, Math.abs(e) - vh * 0.3)); }
+      }
+    }
+    const k = 1 - Math.exp(-dt * 2.8); craft.lean = (craft.lean || 0) + (want - (craft.lean || 0)) * k; craft.tilt = (craft.tilt || 0) + (tilt - (craft.tilt || 0)) * k; craft.camFar = (craft.camFar || 0) + (far - (craft.camFar || 0)) * (1 - Math.exp(-dt * 1.2));
+    return craft.lean;
+  }
+  // where he will be when your rounds are there, and how far your nose is off it (rad); null with nobody near enough
+  function leadOf(craft) {
+    const f = foe(craft); if (!f || f.d > 1150 || !CBZ.airFight) return null;
+    CBZ.airFight.lead(craft.pos.x, craft.pos.y, craft.pos.z, craft.vx || 0, craft.vy || 0, craft.vz || 0, f.x, f.y, f.z, f.vx, f.vy, f.vz, _ld);
+    const cp = Math.cos(craft.pitch), dx = _ld.x - craft.pos.x, dy = _ld.y - craft.pos.y, dz = _ld.z - craft.pos.z, d = Math.hypot(dx, dy, dz) || 1;
+    _ld.d = d; _ld.off = Math.acos(Math.max(-1, Math.min(1, (dx * Math.sin(craft.heading) * cp + dy * Math.sin(craft.pitch) + dz * Math.cos(craft.heading) * cp) / d))); return _ld;
+  }
+  function gunTick(craft, dt) {
+    const on = fighter(craft) && (craft.trig || !!(CBZ.keys && CBZ.keys["g"])) && craft.gun > 0 && !craft.onGround && CBZ.airFight; if (!on) { craft.gunAcc = 0; return; }
+    craft.gunAcc = Math.min(3, (craft.gunAcc || 0) + dt * GUN_HZ);
+    while (craft.gunAcc >= 1 && craft.gun > 0) {
+      craft.gunAcc -= 1; craft.gun--; const cp = Math.cos(craft.pitch), S = _shot; S.dx = Math.sin(craft.heading) * cp; S.dy = Math.sin(craft.pitch); S.dz = Math.cos(craft.heading) * cp;
+      // (nearly on him is on him: a thumb is not a hand. Two degrees and a half with a stick on glass, one with a mouse)
+      const L = leadOf(craft); if (L && L.off < (CBZ.touchMode ? 0.044 : 0.018)) { S.dx = (L.x - craft.pos.x) / L.d; S.dy = (L.y - craft.pos.y) / L.d; S.dz = (L.z - craft.pos.z) / L.d; }
+      S.x = craft.pos.x + S.dx * 8; S.y = craft.pos.y + S.dy * 8; S.z = craft.pos.z + S.dz * 8; S.vx = craft.vx || 0; S.vy = craft.vy || 0; S.vz = craft.vz || 0; CBZ.airFight.fire(S);
+      if ((craft.gun & 1) && CBZ.muzzleFlash) { try { CBZ.muzzleFlash({ x: S.x, y: S.y, z: S.z }, { scale: 1.3, dir: S, life: 0.04 }); } catch (e) {} }
+      if ((craft.gun % 3) === 0) { if (CBZ.sfx) CBZ.sfx("shoot_lmg", { pitch: 0.75, volume: 0.6 }); if (CBZ.shake) CBZ.shake(0.06); }
+      if (craft.gun % 60 === 0 && CBZ.cityCrime) { try { CBZ.cityCrime(40, { x: craft.pos.x, z: craft.pos.z, type: "shots-fired" }); } catch (e) {} }
+    }
+  }
+
   // Declared at LOAD, not on the first trigger pull, so CBZ.ordnanceAudit()
   // reports what the world is WIRED with rather than what has been shot.
   if (CBZ.ordnanceSite) {
@@ -1887,8 +1961,10 @@
     if (!activeCtx()) return;
     const craft = _aircraftFlying(); if (!craft) return;
     e.preventDefault();
-    fireMissile(craft);
+    CBZ.cityAircraftTrigger(true);
   });
+  addEventListener("mouseup", function (e) { if (e.button === 0) CBZ.cityAircraftTrigger(false); });
+  addEventListener("keydown", function (e) { if (!e.repeat && (e.key === "x" || e.key === "X") && activeCtx() && _aircraftFlying()) CBZ.cityAircraftFlare(); });
 
   // ============================================================
   //  FLIGHT UPDATE — runs AFTER physics (order 12, just past vehicles' 11) and
@@ -2690,13 +2766,17 @@
     }
     inp.yaw = (k["e"] ? 1 : 0) - (k["q"] ? 1 : 0);
     inp.thr = ((k[" "] || k["shift"]) ? 1 : 0) - (k["control"] ? 1 : 0);
+    // ONE THUMB FLIES, THE OTHER FIRES: nobody has a third for the throttle. In a fight,
+    // on glass, hands off the power buttons, the engine keeps the speed that turns best
+    // while you turn and gives everything when you do not.
+    if (ax && !inp.thr && fighter(craft) && !craft.onGround && CBZ.cityInDogfight()) { const hard = Math.abs(inp.roll) > 0.55, v = craft.airspeed || 0; inp.thr = hard ? (v > C.corner + 35 ? -1 : v < C.corner + 5 ? 1 : 0) : (craft.thr < 0.98 ? 1 : 0); if (hard && v > C.corner + 35 && craft.thr < 0.12) inp.thr = 0; }
 
     const env = _wingEnv;
     env.onGround = craft.onGround; env.agl = agl; env.authority = controlAuthority(craft);
     env.groundMul = (A && !craft.onGround && agl < C.span * 1.25) ? A.groundEffectMul(agl, C.span) : 1;
     if (!A || !A.planeStep) return;
     A.planeStep(craft, inp, dt, env, C);
-    craft.speed = craft.airspeed;
+    craft.speed = craft.airspeed; gunTick(craft, dt);
     craft.aoa = craft.stalled ? 24 : Math.abs(craft.pitch) * 12;
 
     // engine visuals: burner glow + throttle-driven plume
@@ -2948,10 +3028,10 @@
         !(CBZ.camRecenterSuspended && CBZ.camRecenterSuspended())) {
       // 0.04^dt: the chase swings in behind the nose with a ~0.3 s lag (it was
       // 0.15^dt, ~0.55 s, so a turn showed the camera catching up first)
-      CBZ.cam.yaw = CBZ.lerpAngle(CBZ.cam.yaw, craft.heading + Math.PI, 1 - Math.pow(0.04, dt));
+      CBZ.cam.yaw = CBZ.lerpAngle(CBZ.cam.yaw, craft.heading + Math.PI + leanTo(craft, dt), 1 - Math.pow(0.04, dt));
     }
     // resupply if you settle back onto the base
-    if (RESUPPLY_AT_BASE && craft.ammo < craft.maxAmmo) {
+    if (RESUPPLY_AT_BASE && (craft.ammo < craft.maxAmmo || craft.gun < GUN_ROUNDS || craft.flares < FLARE_BURSTS)) {
       const t = tower();
       // (an island's jet rearms on its island's runway stand, where it was
       // parked: the Isles have no tower, world/island_vehicles.js parkJet)
@@ -2961,7 +3041,7 @@
       if (base) {
         const bx = base.x, bz = base.z;
         if (Math.hypot(craft.pos.x - bx, craft.pos.z - bz) < 8 && craft.speed < 6) {
-          craft.ammo = craft.maxAmmo;
+          craft.ammo = craft.maxAmmo; craft.gun = GUN_ROUNDS; craft.flares = FLARE_BURSTS;
         }
       }
     }
@@ -3124,13 +3204,37 @@
     return { jets: th.jets.length, inboundMsl: inboundMsl };
   }
 
+  /* THE SIGHT AND THE WARNING. A small cross where your nose points, and, near him, a
+     ring where he will be when your rounds get there: put the cross in the ring. It
+     closes when it is there. No words. And you hear his lock: slow ticks while he is
+     looking at you, faster as it closes, one tone when a missile is on its way. */
+  let _sight = null, _tickT = 0;
+  function sight(craft, th, dt) {
+    if (typeof document === "undefined" || !document.body || !CBZ.camera) return;
+    const show = fighter(craft) && !craft.onGround && !campaignActive();
+    if (!_sight) {
+      if (!show) return; const mk = function (css) { const d = document.createElement("div"); d.style.cssText = "position:fixed;left:0;top:0;pointer-events:none;z-index:57;display:none;will-change:transform;box-sizing:border-box;" + css; document.body.appendChild(d); return d; };
+      _sight = { cross: mk("width:22px;height:22px;background:linear-gradient(#fff,#fff) 50% 50%/20px 2px no-repeat,linear-gradient(#fff,#fff) 50% 50%/2px 20px no-repeat,linear-gradient(#0009,#0009) 50% 50%/22px 5px no-repeat,linear-gradient(#0009,#0009) 50% 50%/5px 22px no-repeat;"), ring: mk("border:3px solid #ffb62e;border-radius:50%;box-shadow:0 0 0 1.5px rgba(0,0,0,.65),inset 0 0 0 1.5px rgba(0,0,0,.65);"), on: null };
+      _sight.cross.id = "airNose"; _sight.ring.id = "airLead";
+    }
+    const S = _sight, W = window.innerWidth || 1280, H = window.innerHeight || 720, put = function (el, x, y, z, r) {
+      _rwrToTgt.set(x, y, z); CBZ.camera.getWorldPosition(_rwrCamPos); CBZ.camera.getWorldDirection(_rwrCamDir); if (_rwrToTgt.sub(_rwrCamPos).dot(_rwrCamDir) <= 0) { el.style.display = "none"; return; }
+      _rwrProj.set(x, y, z).project(CBZ.camera); el.style.display = "block"; el.style.transform = "translate(" + ((_rwrProj.x * 0.5 + 0.5) * W - r).toFixed(1) + "px," + ((-_rwrProj.y * 0.5 + 0.5) * H - r).toFixed(1) + "px)";
+    };
+    if (!show) { S.cross.style.display = S.ring.style.display = "none"; return; }
+    const L = leadOf(craft), cp = Math.cos(craft.pitch), d = L ? L.d : 700; put(S.cross, craft.pos.x + Math.sin(craft.heading) * cp * d, craft.pos.y + Math.sin(craft.pitch) * d, craft.pos.z + Math.cos(craft.heading) * cp * d, 11);
+    if (L && L.off < 1.2 && craft.gun > 0) { const on = L.off < (CBZ.touchMode ? 0.044 : 0.018), r = on ? 14 : 19; if (S.on !== on) { S.on = on; S.ring.style.width = S.ring.style.height = r * 2 + "px"; S.ring.style.borderColor = on ? "#ff3b30" : "#ffb62e"; } put(S.ring, L.x, L.y, L.z, r); } else S.ring.style.display = "none";
+    // what you hear
+    let lock = 0, msl = 0; if (th) { for (let i = 0; i < th.jets.length; i++) lock = Math.max(lock, th.jets[i].lock || 0); for (let i = 0; i < th.missiles.length; i++) if (th.missiles[i].inbound) msl++; }
+    if ((_tickT -= dt) <= 0 && (msl || lock > 0.12)) { _tickT = msl ? 0.13 : 0.62 - 0.46 * lock; if (CBZ.sfx) try { CBZ.sfx("key", { pitch: msl ? 2.3 : 1.7, volume: msl ? 0.42 : 0.16 + 0.16 * lock }); } catch (e) {} }
+  }
   function drawHud(craft) {
     const el = hudEl(); if (!el) return;
-    if (!craft || campaignActive()) { el.style.display = "none"; hideRwr(); return; }
+    if (!craft || campaignActive()) { el.style.display = "none"; hideRwr(); if (_sight) _sight.cross.style.display = _sight.ring.style.display = "none"; return; }
     const alt = Math.max(0, craft.pos.y - floorY(craft.pos.x, craft.pos.z));
     el.style.display = "block";
     const hpPct = craft.maxHp > 0 ? Math.round(100 * craft.hp / craft.maxHp) : 100;
-    const rwr = updateAirRwr(craft);
+    const rwr = updateAirRwr(craft); sight(craft, CBZ.cityAirThreats ? CBZ.cityAirThreats() : null, CBZ.wallDt || 1 / 60);
     let warning = craft.autorotating ? "  ↻" : (craft.stalled ? "  ↘" : "");
     if (rwr && rwr.inboundMsl > 0) {
       warning += "  ⚠ MISSILE";
@@ -3147,10 +3251,10 @@
     // Instrument grammar, not a sentence: altitude, speed, ordnance, integrity.
     // No craft-name/ALT/SPD/MISSILES/HP label wall across the playfield.
     el.textContent = "↥" + alt.toFixed(0) + "m  ›" + (craft.speed || 0).toFixed(0) +
-      (craft.armed === false ? "" : "  ◉" + craft.ammo + "/" + craft.maxAmmo) +
+      (craft.armed === false ? "" : "  ◉" + craft.ammo + "/" + craft.maxAmmo + (fighter(craft) ? "  ▮" + craft.gun : "") + "  ✺" + craft.flares) +
       "  ♥" + hpPct + "%" + warning;
   }
-  function hideHud() { if (_hudEl) _hudEl.style.display = "none"; hideRwr(); }
+  function hideHud() { if (_hudEl) _hudEl.style.display = "none"; if (_sight) _sight.cross.style.display = _sight.ring.style.display = "none"; hideRwr(); }
 
   /* ============================================================
      THE FERRY: A PILOT FLIES YOUR HELICOPTER TO A PAD.

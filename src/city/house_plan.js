@@ -280,6 +280,13 @@
       plan.floors.push({ k: k, y: tops[k], ceil: tops[k] + ch, ceilH: ch, rooms: [], walls: [] });
     }
     if (U) { plan.flat = true; plan.unit = U; plan.s = (F.tHi + F.tLo) >= 0 ? 1 : -1; }
+    // A HOUSE DRAWN BY HAND (lot.ownPlan: frontier/estate_south.js): it fills the
+    // floors itself, with room() and snap() from here, and names its own spots
+    if (!U && lot && typeof lot.ownPlan === "function") {
+      plan.use = "house"; plan.kind = "own";
+      if (lot.ownPlan(plan, { room: room, snap: snap, PW: PW, DOOR_W: DOOR_W, DOOR_H: DOOR_H })) return plan;
+      for (const fl of plan.floors) { fl.rooms.length = 0; fl.walls.length = 0; } plan.stair = null; plan.kind = "hall";
+    }
     plan.use = U ? "house" : useOf(b, lot);
     if (plan.use !== "house" && lodging(plan, plan.use)) { plan.kind = plan.use; lodgingSpots(plan); return plan; }
     for (const fl of plan.floors) { fl.rooms.length = 0; fl.walls.length = 0; }

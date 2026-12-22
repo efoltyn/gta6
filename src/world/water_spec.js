@@ -4120,14 +4120,15 @@
       // the shade expects the floor behind it: composite it here, per channel
       "    float cosT = sqrt(max(0.0, 1.0 - (1.0 - dot(N, V) * dot(N, V)) / 1.7769));",
       "    vec3 Tr = exp(-(vec3(0.45, 0.09, 0.06) + 0.04) * uPoolDepth * (1.0 + 1.0 / max(cosT, 0.2)));",
-      "    vec3 c = sh.rgb * sh.a + bed * (1.0 - sh.a) * (Tr / max(Tr.g, 0.001));",
       "    if (uPoolSize.x>0.0) {",
       "      vec2 sides=(vec2(0.5)-abs(vBasin))*uPoolSize.xy;",
       "      float wall=uPoolSize.z>0.5 ? (0.5-length(vBasin))*uPoolSize.x : min(sides.x,sides.y);",
       "      float edge=exp(-max(0.0,wall)*2.8);",
-      "      c *= mix(vec3(1.0,0.76,0.98),vec3(0.62,0.33,0.54),edge);",
-      "      c += vec3(0.16,0.24,0.27)*amplitudeP*max(0.0,cos(frontP*21.0));",
+      // (on the basin, not on the sky the surface mirrors: from the side every pool was lilac)
+      "      bed *= mix(vec3(1.0,0.76,0.98),vec3(0.62,0.33,0.54),edge);",
       "    }",
+      "    vec3 c = sh.rgb * sh.a + bed * (1.0 - sh.a) * (Tr / max(Tr.g, 0.001));",
+      "    if (uPoolSize.x>0.0) c += vec3(0.16,0.24,0.27)*amplitudeP*max(0.0,cos(frontP*21.0));",
       "    if (uSwimmerPos.z > 0.0) {",
       "      vec2 q = p + N.xz * 0.10 * uSwimmerPos.z;",
       "      vec2 uvBody = (q - uSwimmerPos.xy) * vec2(1.0,-1.0)/3.4 + 0.5;",

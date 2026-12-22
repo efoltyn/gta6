@@ -258,6 +258,8 @@
     let V = Infinity, lat = Infinity;
     cv.members.forEach(function (m) { if (m.state !== "lost") { V = Math.min(V, m.cruise); lat = Math.min(lat, m.lat); } });
     if (!isFinite(V)) V = 10;
+    // a march at an ordered speed (a country at war): as fast as its slowest hull can hold on a road
+    if (cv.speed) { let top = Infinity; cv.members.forEach(function (m) { if (m.state !== "lost") top = Math.min(top, m.top * 0.9); }); if (isFinite(top)) V = Math.max(V, Math.min(top, cv.speed)); }
     if (kind === "terrain") V *= DOCTRINE.OFFROAD_K;
     cv.V = V;
     const town = new Uint8Array(n);
@@ -309,7 +311,7 @@
     if (!recs.length) return null;
     const cv = {
       id: ++SEQ, side: spec.side || null, host: H, members: marchOrder(recs), to: spec.to ? { x: spec.to.x, z: spec.to.z } : null,
-      route: spec.route || null, routeUsed: false, avoid: [], P: null, plan: null, V: 10, phase: "move", phaseT: 0, t: 0,
+      route: spec.route || null, routeUsed: false, speed: +spec.speed || 0, avoid: [], P: null, plan: null, V: 10, phase: "move", phaseT: 0, t: 0,
       manifest: [], lod: "full", lodT: 0, senseT: 0, threats: [], hits: [], T: null, dmin: Infinity, contact: null,
       contacts: 0, clearT: 0, ied: null, dismountAtEnd: spec.dismountAtEnd !== false, reroutes: 0,
       log: [], regroup: false, maxGrade: 0.36, bodyR: 2, planVer: 0, air: null, kz: null, done: false,
@@ -326,8 +328,9 @@
     if (spec.stage) {
       let colLen = 0;
       for (let k = 1; k < cv.members.length; k++) colLen += gapC(cv, k, false);
-      const dx = cv.to.x - from.x, dz = cv.to.z - from.z, d = Math.hypot(dx, dz) || 1;
-      const back = { x: from.x - dx / d * (colLen + 10), z: from.z - dz / d * (colLen + 10) };
+      // (stage "road": `from` is where its last hull stands, the rest of it up the road ahead: a column out of a gate)
+      const dx = cv.to.x - from.x, dz = cv.to.z - from.z, d = Math.hypot(dx, dz) || 1, L = spec.stage === "road" ? 0 : colLen + 10;
+      const back = { x: from.x - dx / d * L, z: from.z - dz / d * L };
       cv.plan = planLeg(cv, back, cv.to);
       cv.P = RG().path(cv.plan.pts, cv.plan.radii, null);
       profile(cv, cv.P, cv.plan.kind);

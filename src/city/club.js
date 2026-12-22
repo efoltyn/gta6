@@ -910,7 +910,12 @@
     } catch (e) {}
   }
 
+  /* ANOTHER HOUSE WITH A FLOOR TO DANCE ON plays the same system from its own door (frontier/renner_party.js):
+     while it does, the Velvet's own call stands back. */
+  let guestCall = false;
+  CBZ.venueBeat = function (dt, P, door, inRoom) { BEAT.guest = 4; guestCall = true; try { tickClubBeat(dt, P, { door: door }, inRoom); } finally { guestCall = false; } };
   function tickClubBeat(dt, P, club, inRoom) {
+    if (!guestCall && BEAT.guest > 0) { BEAT.guest--; return; }
     if ((CBZ.CONFIG && CBZ.CONFIG.CLUB_BEAT === false) || !P || !P.pos || !club || !club.door) {
       stopClubBeat(); return;
     }

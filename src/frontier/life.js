@@ -227,7 +227,9 @@
         out.push({x:door?door.x:l.cx,z:door?door.z:l.cz,label:b?b.name:"Home",kind:"home"});}
     }
     if(F.level>=5)out.push({x:-2920,z:-2350,label:"Fort Brandt",kind:"landmark"});
-    if(F.level>=6)for(const site of C.govComplexes||[])out.push({x:site.cx,z:site.cz,label:site.def.name,kind:"landmark"});
+    if(F.level>=6)for(const site of C.govComplexes||[]){const s=(F.capitals||[]).find(q=>q.id===site.def.id);out.push(s?{x:s.x,z:s.gate+12,label:s.name,kind:"landmark"}:{x:site.cx,z:site.cz,label:site.def.name,kind:"landmark"});}      // (by the name people use, and to the gate)
+    if(F.vane&&F.vane.built)out.push({x:F.vane.x+F.vane.way.x1+4,z:F.vane.z,label:F.vane.name,kind:"landmark"});
+    if(F.renner&&F.renner.built)out.push({x:F.renner.x+F.renner.wall.x1+14,z:F.renner.z+F.renner.gate.z,label:F.renner.name,kind:"landmark"});
     return out;
   };
   F.life=()=>{

@@ -111,7 +111,7 @@
       const a = at(r[0]), b = at(r[1]), l = len * (r[1] - r[0]), m = Math.max(1, Math.round(l / (len / n)));
       for (let i = 0; i <= m; i++) { const p = [a[0] + (b[0] - a[0]) * i / m, a[1] + (b[1] - a[1]) * i / m]; F.box(key, p[0], h / 2, p[1], 0.1, h, 0.1); }
       for (const ry of [h - 0.12, h * 0.48]) F.box(key, (a[0] + b[0]) / 2, ry, (a[1] + b[1]) / 2, alongX ? l : 0.05, 0.09, alongX ? 0.05 : l);
-      F.solid(Math.min(a[0], b[0]) - 0.06, Math.max(a[0], b[0]) + 0.06, Math.min(a[1], b[1]) - 0.06, Math.max(a[1], b[1]) + 0.06, 0, h);
+      F.solid(Math.min(a[0], b[0]) - 0.06, Math.max(a[0], b[0]) + 0.06, Math.min(a[1], b[1]) - 0.06, Math.max(a[1], b[1]) + 0.06, 0, h, { noLook: true });       // (posts and rails: seen through)
     }
   }
   // a gravestone: a slab on a base with a rounded, pointed or cross head
@@ -461,7 +461,7 @@
       const a = leg(sx, sz, 0), b = leg(sx, sz, H);
       F.box("conc", a[0], 0.2, a[1], 1.0, 0.4, 1.0);
       F.bar("steel", a[0], 0.4, a[1], b[0], H, b[1], 0.26);
-      F.solid(Math.min(a[0], b[0]) - 0.2, Math.max(a[0], b[0]) + 0.2, Math.min(a[1], b[1]) - 0.2, Math.max(a[1], b[1]) + 0.2, 0, H);
+      F.solid(Math.min(a[0], b[0]) - 0.2, Math.max(a[0], b[0]) + 0.2, Math.min(a[1], b[1]) - 0.2, Math.max(a[1], b[1]) + 0.2, 0, H, { noLook: true });
     }
     // three tiers of struts, a pair of tie rods crossed in every bay
     const tiers = [0.4, 5.3, 10.3, H];

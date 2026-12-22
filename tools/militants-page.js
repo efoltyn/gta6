@@ -40,7 +40,8 @@
   const car = (x, z, h) => { const v = C.cityMakeCar(x, z, h, false, C.cityEcon.carByName("Bison Frontier"), 0.2); v.road = null; v.ai = false; v.owned = true; v.pos.y = H(x, z); if (C.carOccupancyClear) C.carOccupancyClear(v); C.cityEnterVehicle(v, { instant: true }); return v; };
   const seen = () => c.place && c.men.filter((m) => m.ped && m.ped.group && m.ped.group.visible !== false).length >= Math.min(6, c.men.length);
   const far = Math.round(R._t.near() * 0.86);          // where a group becomes real (nearer on a phone)
-  const atBlock = async (d) => { C.cityHour(12.2); if (k.real) R.fold(k); k.state = "block"; k.set = false; k.toll = null; go(...at(d, 2)); return until(() => k.real && k.set && k.trucks.every((t) => !t.alive || t.car && (!t.mount || t.mount.turret || t.mount.dead)), 5); };
+  const atBlock = async (d) => { C.cityHour(12.2); go(...at(d, 2)); if (P.driving) await until(() => !P.driving, 3); await until(null, 0.6); go(...at(d, 2));          // (out of the last scene's car first: getting out puts you beside it)
+    quiet(); if (k.real) R.fold(k); k.state = "block"; k.set = false; k.toll = null; return until(() => k.real && k.set && k.trucks.every((t) => !t.alive || t.car && (!t.mount || t.mount.turret || t.mount.dead)), 5); };
   if (scene === "rim" || scene === "glow") {
     C.cityHour(scene === "rim" ? 10.6 : 1.1); const [x, z] = rim(52, 92); go(x, z); out.moment = await until(scene === "rim" ? seen : () => c.place && c.place.glow && c.place.glow.on, 6); quiet(); face(c.x, c.z, 0.06); await until(null, 1.5);
     out.men = c.men.map((m) => [m.row[0], m.at, !!m.ped, m.ped && m.ped.char && (m.ped.char.pose || m.ped.state)]); out.smoke = !!(c.place && c.place.smoke && c.place.smoke.visible);

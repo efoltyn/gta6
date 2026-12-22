@@ -1214,10 +1214,18 @@
     if (!g || !rig.shut.length) return false;
     t = Math.max(0, Math.min(1, +t || 0));
     g._cbzOpenT = t;
-    g.rotation.y = -g.userData.carDoor.side * DOOR_ARC * t;
+    const d = g.userData.carDoor; if (d.up) doorUp(g, d, t); else g.rotation.y = -d.side * DOOR_ARC * t;
     rigSplit(rig);
     return true;
   };
+  /* A DOOR THAT GOES UP (carDoor.up: a Falcone's): it comes out of its frame a hand's
+     breadth and then turns about the front of the car, tail first, to where it stands
+     by itself. up: { y, z } its pivot in the leaf's own frame, a: how far (rad). */
+  const _dp = new THREE.Vector3();
+  function doorUp(g, d, t) {
+    const e = t * t * (3 - 2 * t), out = Math.min(1, t * 4); g.rotation.order = "YXZ"; g.rotation.set(d.up.a * e, -d.side * 0.13 * out, 0);
+    _dp.set(0, -d.up.y, -d.up.z).applyEuler(g.rotation); g.position.set(d.hx + _dp.x, d.up.y + _dp.y, d.hz + d.up.z + _dp.z);
+  }
   /* The first leaf that opens (a door or the lid) hides the bake and hangs
      every live leaf; the last one shutting puts the bake back. */
   function rigSplit(rig) {
@@ -6938,6 +6946,7 @@
   function engineFlavor(car) {
     const feel = car._playerCarFeel, cls = feel && feel.class;
     if (cls === "motorcycle") return "bike";
+    if (CBZ.engineBay && CBZ.engineBay.kindOf && CBZ.engineBay.kindOf(car) === "mid12") return "v12";
     if (cls === "super" || cls === "sports") return "sports";
     if (cls === "muscle" || cls === "lowrider") return "muscle";
     if (cls === "suv" || cls === "van" || cls === "boat" || cls === "helicopter") return "truck";
