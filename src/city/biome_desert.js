@@ -162,6 +162,26 @@
     { x: CX + 250 * FSC, z: CZ + 300 * FSC, w: 200, d: 235, h: 28, rw: 62, rd: 74 },
     { x: CX + 40 * FSC, z: CZ + 400 * FSC, w: 320, d: 255, h: 44, rw: 100, rd: 80 },
   ];
+  /* THE HOLLOWS OFF THE ROAD (city/militantcamp.js stands the camps in them).
+     Three places a few hundred metres from a road with real dunes between: from
+     none of nine points along the nearest road can a tent top be seen, no bank
+     round them is steeper than 30 degrees, and a pickup can get in without a
+     slope over 12 (measured over the finished ground).
+     Offsets ride the footprint scale, like the buttes. `road`: the nearest point
+     of the road, where the tyre tracks leave it. The ground inside `flat` is
+     level and climbs back into the dunes over `rise`. */
+  const CAMPS = [
+    { id: "west", x: CX - 329.2 * FSC, z: CZ - 240.7 * FSC, road: { x: CX - 368.4 * FSC, z: CZ - 206.1 * FSC } },
+    { id: "south", x: CX + 156.9 * FSC, z: CZ + 257.3 * FSC, road: { x: CX + 95.8 * FSC, z: CZ + 233.8 * FSC } },
+    { id: "east", x: CX + 206.5 * FSC, z: CZ - 62.8 * FSC, road: { x: CX + 206.5 * FSC, z: HWY_Z } },
+  ];
+  CAMPS.forEach(function (c) { c.flat = 34; c.rise = 60; });
+  CAMPS.ground = desertHeightAt;           // (known before the desert is built)
+  CBZ.desertCamps = CAMPS;
+  const inHollow = function (x, z) {
+    for (let i = 0; i < CAMPS.length; i++) if (Math.hypot(x - CAMPS[i].x, z - CAMPS[i].z) < CAMPS[i].flat + 4) return true;
+    return false;
+  };
   const HAS_TOWN = typeof CBZ.buildTown === "function";
   function inTown(x, z) {
     return HAS_TOWN && x > TOWN.minX - 6 - TOWN_EDGE && x < TOWN.maxX + 6 + TOWN_EDGE && z > TOWN.minZ - 6 - TOWN_EDGE && z < TOWN.maxZ + 6 + TOWN_EDGE;
@@ -468,6 +488,12 @@
     }
     return _legs;
   }
+  // the basin's roads as lines (the plan's highways and this file's spine), and
+  // the pumps west of Dry Gulch: for whoever travels them (city/militants.js)
+  CBZ.desertRoads = function () {
+    return planLegs().map(function (r) { return r.pts; }).concat([[{ x: GAS_X - 150, z: HWY_Z }, { x: MAXX - 4, z: HWY_Z }]]);
+  };
+  CBZ.desertGas = { x: GAS_X, z: GAS_Z };
   function corridorGate(x, z) {
     if (CFG.DESERT_DUNES_V3 === false) return 1;
     const L = planLegs();
@@ -552,6 +578,10 @@
     // further down this file, and a pad that moved out from under them is
     // precisely the drift this file's footprint comment warns about.
     h *= flatRectFactor(x, z, CX - 220, CZ + 60, 48, 36, 34);
+    for (let i = 0; i < CAMPS.length; i++) {
+      const c = CAMPS[i], ex = x - c.x, ez = z - c.z, r = c.flat + c.rise;
+      if (ex * ex + ez * ez < r * r) h *= smooth01((Math.sqrt(ex * ex + ez * ez) - c.flat) / c.rise);
+    }
     h *= corridorGate(x, z);
     const edge = Math.min(x - MINX, MAXX - x, z - MINZ, MAXZ - z);
     h *= smooth01(edge / 34);
@@ -1575,7 +1605,7 @@
       const yaw = rng() * Math.PI;                    // drawn HERE like before (stream order)
       // a saguaro does not grow on the buttes' cliffs and caprock: its draws
       // are taken (the stream is the town's too) and it is simply not drawn
-      const onRock = desertMesaHeightAt(c.x, c.z) > 2.5;
+      const onRock = desertMesaHeightAt(c.x, c.z) > 2.5 || inHollow(c.x, c.z);   // (nor in somebody's camp)
       let seatRef = gy, parts = null;
       if (TREES2) {
         const oracle = CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt : function () { return 0; };
@@ -1730,7 +1760,7 @@
       // Keep the instance count/rng stream stable, but hide any candidate that
       // lands on a shared protected footprint or one of the solid natural
       // claims above. This clears roads and landmark yards as well as town lots.
-      dummy.position.set(sx, (inTown(sx, sz) || !openNature(sx, sz, s * 0.7)) ? -50 : (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(sx, sz) : 0) + 0.3, sz);
+      dummy.position.set(sx, (inTown(sx, sz) || inHollow(sx, sz) || !openNature(sx, sz, s * 0.7)) ? -50 : (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(sx, sz) : 0) + 0.3, sz);
       dummy.scale.set(s, s * 0.7, s); dummy.rotation.set(0, rot, 0);
       dummy.updateMatrix(); scrubIM.setMatrixAt(i, dummy.matrix);
     }
