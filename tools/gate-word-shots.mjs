@@ -2,9 +2,9 @@
 /* tools/gate-word-shots.mjs — A MAN WITHOUT A GUN WALKS PAST THE ARCH OF THE WHITE HOUSE. A film for a human eye.
    One boot (Frontier, a new settler, no gun, no stars), stepped. Three times past the arch, beside it, over the barrier arm (through the arch
    a man without a gun may go in, and nobody says a word):
-     1  he goes in at a quick walk, hears what he is told, stops about 20 m in and stands there for 15 s
+     1  he goes in at a quick walk, hears what he is told, stops there and then and stands for 15 s
      2  he turns round and walks out again, and stands 12 m outside the gate for 8 s
-     3  he goes in and on, whatever they say: they run after him and throw him down (empty hands), and that is right
+     3  he goes in and on, whatever they say: they run after him, throw him down (empty hands) and cuff him, and that is right
    Every second: where, health, stars, what was said to him, who aims at him.
      node tools/gate-word-shots.mjs [--phone] [--out dir] [--seed 90210] */
 import { launch, sleep, ROOT } from "./lib/cdp.mjs";
