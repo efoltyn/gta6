@@ -776,7 +776,7 @@
     if (CBZ.presRun && CBZ.presRun.on() && !CBZ.presRun.near()) return { ok: false, why: "No camera can get to you. Go to the Capitol or City Hall." };
     A.live = true; A.said = []; A.beat = 0; A.opts = null; A.phase = "intro"; A.waitT = 2.2; A.token++;
     A.set = opts.set || whereSet();
-    A.startedAt = CLOCK; A.reason = opts.reason || null;
+    A.startedAt = CLOCK; A.reason = opts.reason || null; { const P = player(); A.from = P && P.pos ? { x: P.pos.x, z: P.pos.z } : null; } A.idle = 0;
     A.staff = nearStaff();
     buildCrew(A.set);
     staffSay(A.staff || CREW.peds[0], "Cameras are rolling, sir. We are live on every network.");
@@ -812,7 +812,7 @@
     if (!A.live || A.phase !== "choosing" || !A.opts) return null;
     const s = A.opts[i | 0];
     if (!s) return null;
-    A.phase = "speaking";
+    A.phase = "speaking"; A.idle = 0;
     // picked by key, tap or from code: the reply buttons go either way
     if (CBZ.campaignUI && CBZ.campaignUI.clearDialogue) { try { CBZ.campaignUI.clearDialogue(); } catch (e) {} }
     if (s.verb === "end") { speak(s.line); setLine(s.line); A.waitT = 2.2; A.phase = "closing"; return s; }
@@ -1129,6 +1129,12 @@
     tickCrew(dt);
     // the seat went (resigned, removed): the feed cuts
     if (!seat() && A.phase !== "closing") { finish(true); return; }
+    /* IN THE STREET NOBODY HOLDS A CAMERA ON HIM FOR EVER (city/presrun.js). He says one thing and walks off, or stands
+       there: then that is what he has said, and the country has heard it. */
+    if (A.phase === "choosing" && A.set === "street" && A.said.length) {
+      const P = player(), at = A.from; A.idle = (A.idle || 0) + dt;
+      if (A.idle > 40 || (P && P.pos && at && Math.hypot(P.pos.x - at.x, P.pos.z - at.z) > 18)) { finish(true); return; }
+    }
     if (A.phase === "choosing") return;
     A.waitT -= dt;
     if (A.waitT > 0) return;
@@ -1141,7 +1147,9 @@
   CBZ.address = {
     begin: begin,
     choose: function (i) { return choose(i); },
-    options: function () { return A.opts ? A.opts.map(function (s) { return { verb: s.verb, label: s.label, line: s.line, target: s.target ? s.target.id : null, kind: s.kind || null }; }) : null; },
+    // (what stands there to be said NOW: while he speaks there is nothing. The old ones were still handed out, and whoever
+    // answered them, a page script, was not heard: one sentence of four, and the address never came to its end)
+    options: function () { return A.opts && A.phase === "choosing" ? A.opts.map(function (s) { return { verb: s.verb, label: s.label, line: s.line, target: s.target ? s.target.id : null, kind: s.kind || null }; }) : null; },
     // the harness and touch pick by verb+target when the order on screen is not known
     pick: function (verb, tid) {
       if (!A.opts) return null;

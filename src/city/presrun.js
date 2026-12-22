@@ -237,7 +237,8 @@
      put them there after a coup). */
   function house(r, p) {
     const s = CBZ.presidency && CBZ.presidency.site ? safe(CBZ.presidency.site, null) : null, D = CBZ.dissent; if (!s || !D || !D.holdSeat) return; const d = Math.hypot(s.cx - p.pos.x, s.cz - p.pos.z);
-    if (!X.home && d > 250 && d < 460 && !(CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn())) { D.holdSeat(rec(r.seat)); X.home = true; } else if (X.home && d > 620) { D.leaveSeat(); X.home = false; }
+    // (they form up a hundred and eighty metres before his door: not while he looks at that lawn, or from so far that it is a dot)
+    if (!X.home && d > 250 && d < 520 && (d > 430 || !CBZ.leave || !CBZ.leave.unseen || safe(function () { return CBZ.leave.unseen({ x: s.cx, y: 0, z: s.cz + 180 }); }, true)) && !(CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn())) { D.holdSeat(rec(r.seat), r.rebels); X.home = true; } else if (X.home && d > 620) { D.leaveSeat(); X.home = false; }
   }
   function verbs() {
     if (X.wired) return; const I = CBZ.interactions; if (!I || !I.registerZone || !CBZ.presidency || !CBZ.presidency.on) return; X.wired = true; CBZ.presidency.on("address", onAddress); CBZ.presidency.on("assassinated", function (e) { if (e && e.victim && e.victim.kind === "player") died(); });

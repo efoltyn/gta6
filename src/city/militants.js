@@ -359,6 +359,7 @@
       else if (ped.hp > m.hp) m.hp = ped.hp;
       if (!c.up && ped.rage && !ped.rage.dead && ped.rage.organization !== ORG) raise(c, ped.rage, "fight");
       if (ped.char) { const low = c.up && !!ped._iqDuck && !!ped._post && !(m.gun && m.gun.on); if (!!ped.char.crouch !== low && (low || ped._iqLow)) { ped.char.crouch = low; ped._iqLow = low; } }     // behind the bags while it is somebody else's turn
+      if (ped.pos && P) ped._farDraw = Math.hypot(ped.pos.x - P.x, ped.pos.z - P.z) < 150;      // (they shoot at a hundred metres and a phone drew them at fifty: you were shot at by an empty yard)
       if (m.via) past(c, m);
       if (!c.up) shift(c, m);
       else if (m.gun && CBZ.gunMount && !m.gun.on && m.gun.t.mount && Math.hypot(ped.pos.x - m.gun.x, ped.pos.z - m.gun.z) < 1.8) { if (ped._post && CBZ.cityPostRelease) CBZ.cityPostRelease(ped, "gun"); ped.rage = null; m.gun.on = CBZ.gunMount.man(m.gun.t.mount, ped); if (!m.gun.on) { m.gun = null; } }

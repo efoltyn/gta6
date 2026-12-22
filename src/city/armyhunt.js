@@ -351,7 +351,7 @@
   const V = 20;                            // m/s: 70 km/h, the column's own speed on the road
   let seq = 0, waveT = 0, wave = 0, quietT = 0, standT = 0;
   function phone() { return CBZ.deviceClass === "phone" || !!CBZ.isMobileDevice; }
-  function NEAR() { return phone() ? 250 : 330; }
+  function NEAR() { return 330; }                       // (a phone had 250, and a column that came into being there did so before your eyes)
   // (a phone: 26 with up to eight police beside you. At 20 four men got out of three trucks, the other eight were the crews)
   function CAP() { return phone() ? 26 : 44; }
   function path(a, b) {
@@ -420,6 +420,8 @@
     if (!setPath(c, goalOf(c) || q)) { const L2 = crossings(q, 50, 260), o = L2.length && L2[seq % L2.length]; if (!o || !setPath(c, o)) return false; c.goal = o; }        // (he was last seen at that very gate: the streets round it)
     COLS.push(c); wave++; stands(); return true;
   }
+  // its men and vehicles are files that come when somebody asks: with the order, not when it is there (they stood up before you, late)
+  function fetch() { const A = CBZ.army; if (!A) return; if (A.load) safe(function () { const q = A.load(); if (q && q.catch) q.catch(function () {}); }); if (A.loadUnits) safe(function () { const q = A.loadUnits(Object.keys(SEATS).filter(function (k) { return COLS.some(function (c) { return c.units[k] > 0; }); })); if (q && q.catch) q.catch(function () {}); }); }
   function send() {
     const Q = (g.wanted | 0) < 5 && quarry(); if (Q) return sendQuarry(Q);
     const b = bases()[0], L = b && ledger(b); if (!L || !L.counted) return false;
@@ -582,7 +584,7 @@
     if (c.state === "muster") { if (c.t < MUSTER) return true; const Y = formUp(c); if (!Y) return true; const to = goalOf(c) || c.goal; if (!setPath(c, to, Y)) return c.t < MUSTER + 60; c.x = Y[0].x; c.z = Y[0].z; c.state = "road"; c.t = 0; return true; }
     const d = dYou(c.x, c.z);
     if (c.state === "home") {
-      if (c.F && d > NEAR() + 60) { unreal(c); if (!setPath(c, c.home)) return false; }
+      if (c.F && d > NEAR() + 60 && (d > NEAR() + 220 || unseenAt(c))) { unreal(c); if (!setPath(c, c.home)) return false; }
       if (c.F) return true;
       c.s += V * dt; const q = c.path.at(c.s); c.x = q.x; c.z = q.z;
       return c.s < c.path.len - 1;                             // (in its place again: the ledger counts it as standing there)
@@ -597,7 +599,8 @@
         if (!(near && d < CLOSE)) c.s = Math.min(c.path.len, c.s + V * dt); const q = c.path.at(c.s); c.x = q.x; c.z = q.z;
         // you were seen somewhere else meanwhile: they turn off for it
         if ((c.turnT = (c.turnT || 0) + dt) > 6) { c.turnT = 0; const to = goalOf(c); if (to && hyp(to.x, to.z, c.goal.x, c.goal.z) > 110) setPath(c, to); }
-        if (near && (unseenAt(q) || c.shy > SHY_T)) makeReal(c);
+        // (at the edge of it at once: three hundred metres off a truck is a dozen points. Only one that is nearer already waits until you look away)
+        if (near && (d > NEAR() * 0.88 || unseenAt(q) || c.shy > SHY_T)) makeReal(c);
         if (c.s >= c.path.len - 1) { if (!c.F && d >= NEAR()) { c.state = "there"; c.t = 0; } else if (!c.F && (unseenAt(c) || c.shy > SHY_T)) makeReal(c); }
       } else {
         /* THE LAST OF THE ROAD. A column that is fired on drives THROUGH
@@ -614,7 +617,7 @@
     }
     if (c.state === "unload") { if (c.t > 3) { c.state = "there"; c.t = 0; } return true; }
     if (c.state === "there") {
-      if (c.F) { if (d > NEAR() + 170) unreal(c); else { const to = goal(); if (to) engage(c, to, dt); voices(c, dt); } }
+      if (c.F) { if (d > NEAR() + 170 && (d > NEAR() + 320 || unseenAt(c))) unreal(c); else { const to = goal(); if (to) engage(c, to, dt); voices(c, dt); } }
       else if (d < NEAR() && unseenAt(c)) { c.path = path(c, goalOf(c) || c) || c.path; c.s = 0; if (c.path) makeReal(c); }
       else { const to = goalOf(c); if (to && hyp(to.x, to.z, c.x, c.z) > 110 && setPath(c, to)) c.state = "road"; }
       return true;
@@ -663,7 +666,7 @@
     if (five) {
       quietT = 0; waveT -= dt;
       const most = (phone() ? 2 : 3) - (Q && (g.wanted | 0) < 5 ? 1 : 0);
-      if (waveT <= 0 && bases().length) { if (COLS.filter(function (c) { return c.state !== "home" && !c.lift; }).length < most) { waveT = send() ? WAVE_EVERY : 12; if (CBZ.army && CBZ.army.load) safe(function () { CBZ.army.load(); }); } else waveT = 6; }
+      if (waveT <= 0 && bases().length) { if (COLS.filter(function (c) { return c.state !== "home" && !c.lift; }).length < most) { waveT = send() ? WAVE_EVERY : 12; fetch(); } else waveT = 6; }
     } else if ((quietT += dt) > 6) for (let i = COLS.length - 1; i >= 0; i--) if (!goHome(COLS[i])) { unreal(COLS[i]); COLS.splice(i, 1); }
     for (let i = COLS.length - 1; i >= 0; i--) {
       const c = COLS[i]; c.acc = (c.acc || 0) + dt; if (c.acc < 0.25) continue; const d = c.acc; c.acc = 0;
