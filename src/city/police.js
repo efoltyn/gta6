@@ -2456,7 +2456,8 @@
           player: false, lens: !cBled,
         });
       }
-      let copRagged = false;
+      let copRagged = cop._ragSlot != null && !(cop._bf && cop._bf.on);      // (in the solver's hands already: he dies in that fall)
+      if (copRagged && CBZ.body && CBZ.body.phys) CBZ.body.phys(cop).down = 9999;
       // ONLY WHAT THROWS A BODY GETS THE LIMP VERLET ONE (a car, a blast: the
       // callers that pass a fling). A shot officer collapses in the one fall
       // (systems/bodyfall.js via the knockdown below), legs first, no spin.

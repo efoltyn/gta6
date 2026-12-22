@@ -691,6 +691,7 @@
     R.t = how === "kept" && fl.phase === "down" ? R.fallT : 0; R.still = 0;      // (he was lying there already: only now he is dead)
     R.tx0 = g.rotation.x || 0; R.tz0 = g.rotation.z || 0;   // any tumble it arrives with eases out
     R.seed = seed;
+    R.edge = o.landed || how === "kept" || rd.style === "wall" ? 0 : 1;          // (is there a floor where he is going to lie? asked once, in tick)
     R.bedTop = null;
     R.towelTop = null;
     R._tuckL = 0; R._tuckR = 0;
@@ -1138,6 +1139,21 @@
     if (anyMoved) g.updateMatrixWorld(true);
     return anyMoved;
   }
+  /* OVER A STAIR OR AN EDGE the lie the keys end in has no floor under it: he
+     lay out along the air above the steps like a plank. His knees have gone
+     and he is tipping; from there the body solver has him (city/ragdoll.js)
+     and he goes down the steps. No solver, no place in it, or a wall there:
+     he falls the keyed way as before. */
+  const EDGE = 0.22;             // the ground rises or drops this much per metre from his hips (a stair is 0.6)
+  function overEdge(a, ch, g, R) {
+    if (!CBZ.ragdollTake) return false;
+    const e = lieEnds(R), p = g.position, gy = p.y, hx = R.hx, hz = R.hz;
+    const dh = floorAt(p.x + hx * e[0], p.z + hz * e[0], gy + 0.6) - gy, df = floorAt(p.x - hx * e[1], p.z - hz * e[1], gy + 0.6) - gy;
+    if (Math.abs(dh) < EDGE * e[0] && Math.abs(df) < EDGE * e[1]) return false;
+    if (CBZ.collide && !lieClear(p.x, p.z, gy, hx, hz, e[0], e[1])) return false;
+    const down = dh < -EDGE * e[0], tip = down ? 3.6 : 1.8, go = down ? 2.0 : 0.7;    // (head first down the steps he has a long way to go)
+    return CBZ.ragdollTake(a, { vx: R.vx + hx * go, vy: down ? -1.0 : -1.4, vz: R.vz + hz * go, wx: hz * tip, wz: -hx * tip });
+  }
   function tick(a, dt) {
     const R = a && a._bf;
     if (!R || !R.on) return false;
@@ -1156,6 +1172,7 @@
     R.t += dt;
     const pos = g.position;
     const fall = ch.fall;
+    if (R.edge === 1 && R.t > R.fallT * 0.52) { R.edge = 2; if (overEdge(a, ch, g, R)) return true; }
     // ---- the pose: the rig's keyed collapse (animChar is skipped for a body
     //      this owns, so we run the pose layer ourselves) ----
     /* THE LAST BEAT OF A GET-UP blends into his own standing pose, so his own
