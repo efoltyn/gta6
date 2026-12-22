@@ -36,6 +36,13 @@ CBZ.crowdGPU = {
   clip: (id) => (typeof id === "number" ? CLIPS[id - 1] : CLIPS.find((c) => c.id === id)) || null,
   layer: (o) => (layers[o.name] = { live: [], next: null, begin() { this.next = []; }, add(x, y, z, yaw, lk, clip, ph) { this.next.push([x, y, z, yaw, clip, ph]); }, commit() { this.live = this.next; }, dispose() {}, clear() {} }),
 };
+/* (what massdraw.js needs beside addClip to register its falls: without these two
+   it registers none, and every man killed on his feet read here as snapped flat,
+   whatever the page does. --noclips: a crowd that takes no clips, to see that.
+   The falls themselves are measured by tools/npcwar-falls-check.mjs.) */
+if (process.argv.includes("--noclips")) CBZ.crowdGPU.addClip = undefined;
+CBZ.meleePoses = CBZ.meleePoses || { startFall() {}, react() {}, fallTimes: () => ({ fall: 0.9 }) };
+CBZ.animChar = CBZ.animChar || (() => {});
 await settle();
 const B = W.B(), DT = 1 / 60;
 const WHY = process.argv.includes("--why"), TAL = {}, tally = (k) => { TAL[k] = (TAL[k] || 0) + 1; };

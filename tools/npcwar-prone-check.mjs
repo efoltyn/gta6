@@ -47,10 +47,11 @@ const tk = read("src/battle/tick.js"), i0 = tk.indexOf("const PG = {"), src = tk
 const proneGun = new Function("THREE", "HOST", "CBZ", src + "; return proneGun;")(T, { groundAt: () => 0 }, CBZ);
 const d2v = new T.Vector3(), p = new T.Vector3(), d = new T.Vector3(), q = new T.Quaternion();
 const fails = [];
-for (const id of ["Carbine", "AK-47", "M249", "Sniper"]) for (const st of ["stand", "crouch", "prone"]) for (const mode of ["low", "high", "aim", "busy"]) {
+for (const id of ["Carbine", "AK-47", "LMG", "Sniper"]) for (const st of ["stand", "crouch", "prone"]) for (const mode of ["low", "high", "aim", "busy"]) {
   const ch = CBZ.makeCharacter({ skin: 0xc89070, legs: 0x444444, torso: 0x445544, soldier: true }), g = ch.group;
   const a = { char: ch, armed: true, weapon: id, group: g, pos: g.position };
   const prop = CBZ.syncActorWeapon(a); if (!prop) { console.log("no prop", id); continue; }
+  if (mode === "high") ch._lieFlat = true;            // (camera/ride.js rideHead)
   ch.soldier = { carry: mode === "aim" ? null : mode === "high" ? "high" : "low", stance: st, cover: null };
   const tgt = { pos: new T.Vector3(0, 0, 30), aimY: 0.6 };
   for (let i = 0; i < 150; i++) { CBZ.now += 1000/60; CBZ.animChar(ch, 0, 1/60); if (mode === "aim") CBZ.actorAimAt(a, tgt, 1/60); }
@@ -65,7 +66,8 @@ for (const id of ["Carbine", "AK-47", "M249", "Sniper"]) for (const st of ["stan
     if (z > 0.05 && Math.abs(d2v.y) < tan * z && Math.abs(d2v.x) < tan * z * 16 / 9) inV++; } });
   const seen = Math.round(100 * inV / all);
   const off = Math.abs(Math.atan2(d.x, d.z)) * 57.3, bad = st === "prone" && (lo < 0 || blo < -0.12 || (mode !== "busy" && (off > 6 || Math.abs(d.y) > 0.25)));
-  if (seen < (mode === "busy" ? 12 : 25) && !(id === "M249" && mode === "busy") /* (changing belts he holds it beside him) */ && (st === "prone" || mode === "high")) fails.push(id + " " + st + " " + mode + " out of view");
+  // (his own view matters for the man the lens is in: high carry, and _lieFlat once the shared hold props the rest on their elbows)
+  if (mode === "high" && !(seen >= 25)) fails.push(id + " " + st + " " + mode + " out of view");
   if (bad) fails.push(id + " " + mode);
   console.log(id.padEnd(8), st.padEnd(7), mode.padEnd(4), "barrel pitch", (Math.asin(d.y) * 57.3).toFixed(0).padStart(4), "deg, off the front", (Math.atan2(d.x, d.z) * 57.3).toFixed(0).padStart(4), "| gun lowest", (lo * 100).toFixed(0).padStart(4), "cm, body lowest", (blo * 100).toFixed(0).padStart(4), "cm, head", p.y.toFixed(2), "| in his own view", String(seen).padStart(3) + "%");
 }

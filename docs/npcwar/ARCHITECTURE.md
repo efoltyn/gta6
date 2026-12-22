@@ -787,6 +787,10 @@ battle over 320 men was fought by MID and FAR. That system and its worker are de
 - **Whole bodies**: a close battle has at most 120 of them (tablet 72, phone 40; `MASS.closeCap`,
   `MASS.govern`), but any squad with a man inside 22 m is whole whatever the cap says.
   `tools/npcwar-heads-check.mjs` measures the biggest stand-in head in view.
+  Where the crowd's near body is the light one with a face (`crowdGPU.tier().d0`), settingspanel.js
+  keeps it out to 46 m at every quality, so the blank head starts past where a face can be seen.
+- **Falls in the crowd**: three clips given to `CBZ.crowdGPU.addClip` (massdraw.js `addFalls`), where
+  the crowd takes clips; `tools/npcwar-falls-check.mjs` bakes and measures them.
 - **Lies behind his rifle** (tick.js `proneGun`): the shared two-hand hold is solved for an upright
   chest and pointed a prone man's barrel 81 degrees into the ground. `tools/npcwar-prone-check.mjs`.
 - **Throws a grenade** (`throwNade`, `stepNades`) at a man his rifle cannot reach; the men where it
