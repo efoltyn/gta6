@@ -8,6 +8,7 @@
      window.__lawTown = "river" (part of the town's name)
      window.__lawShot = async (name) => ...   called when somebody has got out near you (take the picture there)
 
+   "office" also says who moves each man: his post, custody, an order, a thief he is after.
    It robs the counter through the game's own verb (cityRacket.rob) and touches no stars and
    no heat: what comes is what comes. Every five seconds: stars, heat, the car on its way, how
    far the nearest officers are ("*": the sheriff's own); at the end why each drive ended.   */
@@ -16,10 +17,12 @@
   const step = window.__step || (async (s) => { if (window.__speed && __speed.step) __speed.step(Math.round(s * 60)); else await new Promise((r) => setTimeout(r, s * 1000)); }), D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), round = (n) => Math.round(n * 10) / 10;
   const look = (x, z) => { const y = Math.atan2(x - P.pos.x, z - P.pos.z); if (C.cam) { C.cam.yaw = y + Math.PI; C.cam.pitch = 0.05; } if (C.playerChar && C.playerChar.group) C.playerChar.group.rotation.y = y; }, put = (x, z) => { P.pos.set(x, C.cityGroundHeightAt ? C.cityGroundHeightAt(x, z) || 0 : 0, z); P.vy = 0; if (C.bodyTeleported) C.bodyTeleported(P); };
   const cops = () => C.cityCops.filter((c) => !c.dead).map((c) => [Math.round(D(c.pos, P.pos)), c._office === T.id ? (c._post ? "*door" : "*") : ""]).sort((a, b) => a[0] - b[0]).slice(0, 5).map((q) => q.join("")).join(" "), S = () => F.lawPosts().get(T.id) || { men: [] };
+  // who has this man's legs: his post, or whoever took him off it
+  const who = (c) => !c ? "nobody" : [c._post ? "post" : "NO POST", c._custodyJob ? "custody " + c._custodyJob : "", c._order ? "order " + (c._order.kind || "?") + (c._order.target ? " of " + (c._order.target.name || "?") : "") : "", c.npcTarget ? "after " + (c.npcTarget.name || "?") : "", c.giveUp ? "going home" : "", c._duty ? "duty" : "", c.searchT > 0 ? "searching" : "", c.rage ? "rage" : "", c._leaving || c._leave ? "leaving" : "", c.state, Math.round((c.speed || 0) * 10) / 10 + " m/s"].filter(Boolean).join(", ");
   if (C.cityHour) C.cityHour(11.5); g.wanted = 0; g.heat = 0; P.hp = P.maxHp || 100; F.lawLog.length = 0; const log = [];
   if (what === "office") {
     const n = p.posts[0]; put(p.x + n.fx * 24, p.z + n.fz * 24); let both = null;
-    for (let k = 0; k < 15; k++) { look(p.x, p.z); await step(2); const m = S().men.map((c, i) => c && !c.dead ? round(Math.hypot(c.pos.x - p.posts[i].x, c.pos.z - p.posts[i].z)) : null); log.push([(k + 1) * 2, m, !!S().car]); if (both == null && m.length === 2 && m.every((d) => d != null && d < 1.2)) { both = (k + 1) * 2; if (window.__lawShot) await window.__lawShot("office"); } }
+    for (let k = 0; k < 15; k++) { look(p.x, p.z); await step(2); const m = S().men.map((c, i) => c && !c.dead ? round(Math.hypot(c.pos.x - p.posts[i].x, c.pos.z - p.posts[i].z)) : null); log.push([(k + 1) * 2, m, S().car ? "car at the kerb" : S().coming ? "car " + Math.round(D(S().coming.pos, p.car)) + " m off" : "no car", S().men.map(who).join(" | ")]); if (both == null && m.length === 2 && m.every((d) => d != null && d < 1.2)) { both = (k + 1) * 2; if (window.__lawShot) await window.__lawShot("office"); } }
     return JSON.stringify({ what, town: T.name, office: p.name, bothAtTheDoorAfter: both, log });
   }
   const [lo, hi] = what === "near" ? [40, 130] : [190, 340], shops = A.shopLots.filter((l) => /^(food|clothing|barber|hardware|bar|pharmacy|electronics|pawn)$/.test(l.kind) && l.building && D({ x: l.cx, z: l.cz }, p) > lo && D({ x: l.cx, z: l.cz }, p) < hi).sort((a, b) => D({ x: a.cx, z: a.cz }, T) - D({ x: b.cx, z: b.cz }, T));
