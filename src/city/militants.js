@@ -1,0 +1,485 @@
+/* ============================================================
+   city/militants.js — THE KITES: who they are, where they are, what they know.
+
+   Owner (2026-12-22): "driving in sand biome is boring because there aren't
+   random pickup trucks with terrorists or camps of terrorists etc etc make it
+   crazy and way way smarter" ... "see how making things realer makes other
+   things matter more".
+
+   ONE ORGANISATION, TWO NAMES. The government already keeps a file on people in
+   this desert (city/presidency.js §4: faction id "cell", nine names and two
+   houses in Dry Gulch). These are that organisation's men outside the town, not
+   a second one: `organization = "cell"` is the stamp, so the army, the police and
+   the Bureau already know whose they are. Drivers never read the file. They call
+   them the Kites, after the birds that circle what stops moving.
+
+   THE PLACE is city/militantcamp.js. This file is the PEOPLE and the knowledge:
+
+   A DAY   Every man has a place for the day, the evening and the night (CAST).
+           By day a third of them sleep (they had the night), somebody cooks, one
+           has a rifle in pieces on a door across two drums. In the evening they
+           sit at the fire. At night two stand at the gate, two lie up on the lip
+           of the hollow, one listens to the radio and the rest are asleep. When
+           the hour turns they get up and WALK to the next place.
+
+   THEY SEE BY THE SAME LIGHT AS EVERYBODY (brain.sees: cone, range, the dark,
+           walls) plus three things that belong to the desert:
+             dunes      a crest between two people hides them, whatever the range
+             dust       a car driven fast off the road by day is a plume, seen
+                        from 420 m
+             headlights a lit car at night is seen from 380 m; the same car dark
+                        is a sound and a shape at 30
+           So by day you come in slowly, by night without lights, and both on foot
+           the last of it.
+
+   YOU ARE TOLD BEFORE YOU ARE SHOT AT. Seen inside 62 m of the camp you are
+           challenged, twice, with time to go; a drawn gun shortens it; inside the
+           wall nobody asks twice. What they remember (`wary`) shortens it too.
+
+   COST. A camp nobody is near is a few numbers. Its people are posts
+   (city/citystaff.js: minted past the drawn band, released beyond 320 m, the
+   killed stay dead), 13 to a camp and 8 on a phone; one thought for the whole
+   camp five times a second, one pair of eyes tested per thought.
+
+   PUBLIC  CBZ.militants = { camps, sees(ped, target, o), raise(camp, foe, why),
+     standDown(camp), campAt(x, z, r), roads(), log, on(fn), ORG, NAME, _t }
+============================================================ */
+(function () {
+  "use strict";
+  const CBZ = window.CBZ;
+  if (!CBZ) return;
+  const MC = CBZ.militantCamp;
+  if (!MC) return;
+  const CFG = CBZ.CONFIG = CBZ.CONFIG || {};
+  if (CFG.MILITANTS == null) CFG.MILITANTS = true;
+  const PI = Math.PI, ORG = "cell";
+  const phone = function () { return !!CBZ.isMobileDevice; };
+  const S = { camps: [], t: 0, log: [], fns: [], road: null };
+  const rng = CBZ.seedStream ? CBZ.seedStream("kites") : (function () { let s = 7; return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; })();
+  function pick(a) { return a[Math.min(a.length - 1, (rng() * a.length) | 0)]; }
+  function PA() { return (CBZ.city && CBZ.city.playerActor) || (CBZ.playerActor && CBZ.playerActor()) || CBZ.player || null; }
+  function wrap(a) { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; }
+  function say(ped, line, o) { if (ped && !ped.dead && line && CBZ.speech) CBZ.speech.say(ped, line, Object.assign({ ear: 60 }, o || {})); }
+  function event(what, d) {
+    const e = Object.assign({ what: what, t: S.t }, d || {});
+    S.log.push(e); if (S.log.length > 80) S.log.shift();
+    for (let i = 0; i < S.fns.length; i++) { try { S.fns[i](e); } catch (err) {} }
+    return e;
+  }
+  function hour() { return CBZ.cityHour ? CBZ.cityHour() : 12; }
+  function part(h) { return h < 6 || h >= 22 ? "n" : h < 18 ? "d" : "e"; }
+
+  // ---- WHO -------------------------------------------------------------------
+  // [name in the log, job, by day, in the evening, at night]
+  const CAST = [
+    ["gate day", "militant", "gate0", "sit0", "bed0"],
+    ["gate night", "militant", "bed1", "gate0", "gate0"],
+    ["second gate", "militant", "gate1", "gate1", "bed2"],
+    ["radio", "militant radio operator", "radio", "radio", "radio"],
+    ["head", "militant commander", "head", "sit1", "bed5"],
+    ["cook", "militant cook", "cook", "cook", "bed3"],
+    ["lookout", "militant", "look0", "sit2", "bed4"],
+    ["night lookout", "militant", "bed2", "look0", "look0"],
+    // (a phone has the eight above)
+    ["armourer", "militant armourer", "bench", "sit3", "look1"],
+    ["loader", "militant", "stash", "sit4", "gate1"],
+    ["idler", "militant", "sit0", "sit5", "bed1"],
+    ["driver", "militant driver", "talk0", "talk0", "sit0"],
+    ["driver's friend", "militant driver", "talk1", "talk1", "sit3"],
+  ];
+  // how a man holds himself at a place that is not a sentry's
+  const AT = { radio: "tend", cook: "tend", bench: "tend", stash: "tend", head: "foldarms", talk0: "talk", talk1: "foldarms" };
+  const AWAKE = /^(gate|look)/;
+  function station(c, name) {
+    const p = c.place.posts, k = name.replace(/\d+$/, ""), i = +(name.match(/\d+$/) || [0])[0];
+    if (k === "sit") return p.sit[i % p.sit.length];
+    if (k === "bed") return p.sleep[i % p.sleep.length];
+    if (k === "gate" || k === "look" || k === "talk") return p[k][i % p[k].length];
+    return p[k];
+  }
+  function want(m) {
+    const h = part(hour());
+    return h === "n" ? m.row[4] : h === "d" ? m.row[2] : m.row[3];
+  }
+
+  // ---- SEEING ------------------------------------------------------------------
+  // the sand between two heads
+  function duneBetween(ax, ay, az, bx, by, bz) {
+    const L = Math.hypot(bx - ax, bz - az);
+    if (L < 12) return false;
+    const n = Math.min(24, Math.ceil(L / 7));
+    for (let i = 1; i < n; i++) { const t = i / n; if (MC.ground(ax + (bx - ax) * t, az + (bz - az) * t) > ay + (by - ay) * t + 0.15) return true; }
+    return false;
+  }
+  // the car somebody sits in, if any
+  function carOf(a) { return a && ((a.isPlayer || a === PA() || a === CBZ.player) ? (CBZ.player && CBZ.player.driving ? CBZ.player._vehicle || null : null) : a.inCar || a._vehicle || null); }
+  function onRoad(x, z) {
+    const R = roads();
+    for (let i = 0; i < R.length; i++) for (let j = 0; j + 1 < R[i].length; j++) {
+      const a = R[i][j], b = R[i][j + 1], dx = b.x - a.x, dz = b.z - a.z, l = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / l));
+      if (Math.hypot(a.x + dx * t - x, a.z + dz * t - z) < 9) return true;
+    }
+    return false;
+  }
+  const ALWAYS = function () { return 1; };
+  /* What gives a car away, over and above being looked at: its lamps by night,
+     its dust by day. { range, why } or null. */
+  function signOf(a) {
+    const v = carOf(a);
+    if (!v) return null;
+    const night = CBZ.nightAmount || 0, sp = Math.abs(v.v || 0);
+    if (night > 0.35 && v._lampsOn) return { range: 380, why: "lights" };
+    const p = v.pos || a.pos;
+    if (night < 0.5 && sp > 11 && p && !onRoad(p.x, p.z)) return { range: 420, why: "dust" };
+    return null;
+  }
+  // does this man see that one: { why, d } or null. o.range: how far he can make out a person (70; a lookout 120)
+  function sees(ped, a, o) {
+    const p = a && a.pos; if (!ped || !ped.pos || !p) return null;
+    const dx = p.x - ped.pos.x, dz = p.z - ped.pos.z, d = Math.hypot(dx, dz), sign = d < 430 ? signOf(a) : null;
+    const range = sign ? sign.range : (o && o.range) || 70;
+    if (d > range) return null;
+    if (d > 12 && duneBetween(ped.pos.x, (ped.pos.y || 0) + 1.6, ped.pos.z, p.x, (p.y || 0) + (sign && sign.why === "dust" ? 3.2 : 1.2), p.z)) return null;
+    if (!CBZ.brain || !CBZ.brain.sees) return { why: sign ? sign.why : "seen", d: d };
+    const q = sign ? { range: range, light: ALWAYS, fovHalf: PI * 0.75 } : { range: range, fovHalf: o && o.wide ? PI : undefined };
+    return CBZ.brain.sees(ped, a, q) ? { why: sign ? sign.why : "seen", d: d } : null;
+  }
+
+  // ---- THE ROADS -----------------------------------------------------------------
+  function roads() {
+    if (S.road) return S.road;
+    const F = CBZ.frontier && CBZ.frontier.routes;
+    if (F) return (S.road = F.map(function (r) { return [{ x: r[0], z: r[1] }, { x: r[2], z: r[3] }]; }));
+    return (S.road = CBZ.desertRoads ? CBZ.desertRoads() : []);
+  }
+
+  // ---- STAND A CAMP UP ------------------------------------------------------------
+  function camp(site) {
+    return { id: site.id, x: site.x, z: site.z, road: site.road || null, site: site, place: null, men: [], up: false, foe: null, seenT: -1e9, seenX: 0, seenZ: 0,
+      warn: 0, warnT: 0, wary: 0, pass: 0, eye: 0, think: 0, dead: false, fuel: 1800, rifles: 12 };
+  }
+  function stand(c, root) {
+    if (c.place) return c.place;
+    c.place = MC.build(c.site, root);
+    if (!c.place) return null;
+    if (!c.men.length) {
+      const n = phone() ? 8 : CAST.length;
+      for (let i = 0; i < n; i++) c.men.push({ i: i, c: c, row: CAST[i], alive: true, ped: null, at: null, hp: 0, busy: 0 });
+    }
+    if (CBZ.cityStaffPost && CBZ.cityStaffVenue) {
+      const v = "kites:" + c.id;
+      CBZ.cityStaffVenue(v, { stations: c.men.length, note: "the Kites' camp, " + c.id });
+      c.men.forEach(function (m) { if (m.alive) m.post = postOf(c, m, v); });
+    }
+    if (c.dead) { c.place.dead = true; c.place.fire.lit = false; MC.lights(c.place); }
+    return c.place;
+  }
+  function postOf(c, m, venue) {
+    const st = station(c, want(m));
+    return CBZ.cityStaffPost({
+      venue: venue, id: venue + ":" + m.i, x: st.x, z: st.z, face: st.face, job: m.row[1], archetype: "militant", near: 210, far: 320,
+      opts: { pin: false, kind: "civilian", gender: "m", armed: true, weapon: m.row[0] === "head" ? "Pistol" : "AK-47", aggr: 0.82, hp: m.row[0] === "head" ? 170 : 130, wealth: 0.2, behavior: "defensive" },
+      at: function () { if (!m.ped) m.at = want(m); return station(c, m.at); },
+      seat: function () { return c.up ? null : /^sit/.test(m.at || "") ? station(c, m.at).seat : null; },
+      bed: function () { return c.up ? null : /^bed/.test(m.at || "") ? station(c, m.at).bed : null; },
+      alive: function () { return m.alive && !c.dead; },
+      after: function (ped) {
+        m.ped = ped; m.hp = ped.hp; m.busy = 0;
+        ped.organization = ORG; ped._cellRank = m.row[0] === "head" ? "emir" : "runner"; ped._kite = c.id; ped.ammo = 240;
+        if (c.up) { alarm(c, m); return; }
+        settle(c, m, true);
+      },
+      release: function (ped) { if (ped && ped._post && CBZ.cityPostRelease) CBZ.cityPostRelease(ped, "released"); if (m.ped === ped) m.ped = null; return false; },
+    });
+  }
+
+  // ---- A MAN AND HIS PLACE -----------------------------------------------------------
+  function hands(ped, away) { ped._gunHidden = !!away; ped._holstered = !!away; if (CBZ.syncActorWeapon && away) { try { CBZ.syncActorWeapon(ped); } catch (e) {} } }
+  // he has got there (or was put there): the seat, the cot, or the way he stands
+  function settle(c, m, placed) {
+    const ped = m.ped, st = station(c, m.at), k = m.at.replace(/\d+$/, "");
+    m.going = false;
+    if (k === "sit" || k === "bed") {
+      hands(ped, true); ped.asleep = k === "bed";
+      if (placed && (ped._propSeat || ped._propBed)) return;                       // (citystaff put him in it)
+      if (CBZ.cityPostRelease) CBZ.cityPostRelease(ped, "rests");
+      const ok = k === "sit" ? CBZ.propSit && CBZ.propSit(ped, st.seat) : CBZ.propSleep && CBZ.propSleep(ped, st.bed);
+      if (ok) return;
+      ped.asleep = false;                                                           // taken: he stands by it
+    }
+    if (AT[k] || AT[m.at]) { if (CBZ.setCharPose && ped.char) CBZ.setCharPose(ped.char, AT[m.at] || AT[k]); hands(ped, true); } else hands(ped, false);
+    post(c, m, st);
+  }
+  function post(c, m, st, o) {
+    const ped = m.ped, sentry = AWAKE.test(m.at || "");
+    if (!CBZ.cityPostStand) return;
+    CBZ.cityPostStand(ped, Object.assign({
+      x: st.x, z: st.z, face: st.face, kind: sentry ? "sentry" : "guard", radius: 0.8, leash: 22, senses: 60, returnT: 6, relaxed: false,
+      job: m.row[1], tag: "kites:" + c.id + ":" + m.i,
+      threat: function () { return foeOf(c, ped); },
+      // work is done facing it: only a sentry looks about
+      hold: sentry ? null : function (a, yaw, dt) {
+        a.path = null; a.finalGoal = null; a.state = "idle"; a.speed = 0; a.pause = Math.max(a.pause || 0, 2);
+        const w = c.up ? yaw : st.face, y = a.group.rotation.y;
+        a.group.rotation.y = CBZ.lerpAngle ? CBZ.lerpAngle(y, w, 1 - Math.pow(c.up ? 0.02 : 0.2, dt || 0.016)) : w;
+      },
+    }, o || {}));
+  }
+  function getUp(ped) {
+    ped.asleep = false;
+    if (CBZ.setCharPose && ped.char && ped.char.pose) CBZ.setCharPose(ped.char, "stand");
+    if (ped._propBed) { if (CBZ.propWake) CBZ.propWake(ped); return true; }
+    if (ped._propSeat) { if (CBZ.propStand) CBZ.propStand(ped); return true; }
+    return false;
+  }
+  // the hour turned: up, across the camp, and down again
+  function shift(c, m) {
+    const ped = m.ped, w = want(m);
+    if (!ped || ped.dead) return;
+    if (m.at !== w && !m.going) { getUp(ped); m.at = w; m.going = true; m.goT = 0; hands(ped, false); post(c, m, station(c, w), { radius: 0.7 }); return; }
+    if (!m.going) return;
+    const st = station(c, m.at); m.goT += 0.2;
+    if (Math.hypot(ped.pos.x - st.x, ped.pos.z - st.z) < 1.3 || m.goT > 45) settle(c, m, false);
+  }
+
+  // ---- ALARM -----------------------------------------------------------------------------
+  function foeOf(c, ped) {
+    const f = c.foe;
+    if (!c.up || !f || f.dead || !f.pos) return null;
+    if (S.t - c.seenT > 5) return null;                                              // lost him: hold and look, do not shoot at a memory
+    return Math.hypot(f.pos.x - ped.pos.x, f.pos.z - ped.pos.z) < 120 ? f : null;
+  }
+  function alarm(c, m) {
+    const ped = m.ped; if (!ped || ped.dead) return;
+    getUp(ped); hands(ped, false); m.going = false; m.rest = 0;
+    // each to the nearest bags nobody has yet; the gate and the lip stay where they are
+    if (AWAKE.test(m.at || "")) { post(c, m, station(c, m.at)); return; }
+    let best = null, bd = 1e9;
+    c.place.posts.cover.forEach(function (q) {
+      if (c.men.some(function (o) { return o !== m && o.cover === q && o.alive && o.ped; })) return;
+      let d = Math.hypot(q.x - ped.pos.x, q.z - ped.pos.z);
+      if (c.foe && c.foe.pos) { const fx = c.foe.pos.x - c.x, fz = c.foe.pos.z - c.z, L = Math.hypot(fx, fz) || 1; d -= ((q.x - c.x) * fx + (q.z - c.z) * fz) / L * 0.7; }   // (the side he is on)
+      if (d < bd) { bd = d; best = q; }
+    });
+    m.cover = best; if (best) post(c, m, best, { kind: "guard", radius: 1.2, leash: 26 });
+  }
+  function raise(c, foe, why) {
+    const fresh = !c.up;
+    c.up = true; c.upT = S.t; c.wary = S.t + 420; if (foe) { c.foe = foe; c.seenT = S.t; if (foe.pos) { c.seenX = foe.pos.x; c.seenZ = foe.pos.z; } }
+    if (!fresh) return false;
+    c.why = why || "seen"; c.warn = 0;
+    c.men.forEach(function (m) { if (m.ped) alarm(c, m); });
+    const crier = c.men.filter(function (m) { return m.ped && !m.ped.dead; }).sort(function (a, b) { return near(a.ped) - near(b.ped); })[0];
+    if (crier) say(crier.ped, pick(why === "shot" ? ["Shots! Get up, all of you!", "He's down! Up, everyone up!"] : ["Up! Get up, we have company!", "Take him! Now!"]), { force: true });
+    event("up", { camp: c.id, why: c.why, foe: foe && (foe === PA() ? "you" : foe.name || foe.kind || "?") });
+    return true;
+  }
+  function standDown(c) {
+    if (!c.up) return;
+    c.up = false; c.foe = null; c.warn = 0;
+    c.men.forEach(function (m) { m.cover = null; if (m.ped && !m.ped.dead) { m.ped.rage = null; m.at = null; m.going = false; } });       // (shift() sends each to his place)
+    event("down", { camp: c.id });
+  }
+  function near(ped) { const P = CBZ.player && CBZ.player.pos; return P && ped.pos ? Math.hypot(ped.pos.x - P.x, ped.pos.z - P.z) : 1e9; }
+
+  // ---- WHAT A CAMP THINKS, five times a second -----------------------------------------------
+  const FAR = 62, IN = 24;
+  const FIRST = ["That's far enough. Turn round.", "Stop there. Nothing here for you.", "You're lost. Go back the way you came."];
+  const LAST = ["Last time. Go.", "Walk away while you can.", "I won't say it again."];
+  function think(c, dt) {
+    const you = PA(), P = CBZ.player && CBZ.player.pos;
+    let live = 0;
+    for (let i = 0; i < c.men.length; i++) {
+      const m = c.men[i], ped = m.ped;
+      if (m.alive && (m.post && m.post.lost || ped && ped.dead)) { m.alive = false; m.ped = null; event("lost", { camp: c.id, man: m.row[0] }); if (!c.up) raise(c, killerOf(ped) || null, "shot"); else c.wary = S.t + 900; continue; }
+      if (!m.alive) continue;
+      live++;
+      if (!ped) continue;
+      // hit, or already at somebody's throat (peds.js: a body that is hurt turns on who did it)
+      if (ped.hp < m.hp - 0.5) { m.hp = ped.hp; raise(c, killerOf(ped), "shot"); }
+      else if (ped.hp > m.hp) m.hp = ped.hp;
+      if (!c.up && ped.rage && !ped.rage.dead && ped.rage.organization !== ORG) raise(c, ped.rage, "fight");
+      if (!c.up) shift(c, m);
+    }
+    if (!live) { if (!c.dead) over(c); return; }
+
+    // the eyes: the next man awake looks for you; when they are up, three do
+    let saw = null;
+    for (let n = 0, tries = 0; n < (c.up ? 3 : 1) && tries < c.men.length; tries++) {
+      const m = c.men[c.eye = (c.eye + 1) % c.men.length], ped = m.ped;
+      if (!ped || ped.dead || ped.asleep) continue;
+      n++;
+      const q = P && sees(ped, you, { range: /^look/.test(m.at || "") ? 130 : 75, wide: c.up || c.warn > 0 });
+      if (q) { saw = q; c.by = m; c.seenT = S.t; c.seenX = P.x; c.seenZ = P.z; break; }
+    }
+    if (c.up) {
+      if (c.foe && c.foe !== you && c.foe.pos && !c.foe.dead && c.men.some(function (m) { return m.ped && !m.ped.dead && Math.hypot(m.ped.pos.x - c.foe.pos.x, m.ped.pos.z - c.foe.pos.z) < 90; })) c.seenT = S.t;
+      if (c.foe && (c.foe.dead || c.foe.removed)) { c.foe = null; }
+      if (!c.foe) { const o = others(c); if (o) { c.foe = o; c.seenT = S.t; } else if (saw) c.foe = you; }
+      if (S.t - Math.max(c.seenT, c.upT) > 45) standDown(c);
+      return;
+    }
+    if ((c.oT = (c.oT || 0) - dt) <= 0) { c.oT = 1; const o = others(c); if (o) { raise(c, o, "raid"); return; } }
+    challenge(c, dt, saw, P, you);
+  }
+  // who did it, if he lived to know (peds.js struck()). A man dropped by one round
+  // out of the dark told nobody: they are all up, and nobody knows whom to shoot
+  function killerOf(ped) { const k = ped && (ped.rage || ped.mem); return k && k.pos && k.organization !== ORG ? k : null; }
+  // police, soldiers and anybody already shooting at one of theirs
+  function others(c) {
+    let best = null, bd = 80 * 80;
+    for (const L of [CBZ.cityCops, CBZ.cityPeds]) {
+      if (!L) continue;
+      for (let i = 0; i < L.length; i++) {
+        const a = L[i]; if (!a || a.dead || !a.pos || a.organization === ORG || a._kiteHeld) continue;
+        const dx = a.pos.x - c.x, dz = a.pos.z - c.z, d2 = dx * dx + dz * dz;
+        if (d2 > bd) continue;
+        if (L === CBZ.cityCops || a.milRank || a.organization === "military" || a.swat || a.rage && a.rage.organization === ORG) { bd = d2; best = a; }
+      }
+    }
+    return best;
+  }
+  function challenge(c, dt, saw, P, you) {
+    if (!P || S.t < c.pass) { c.warn = 0; return; }
+    const d = Math.hypot(P.x - c.x, P.z - c.z), armed = !!(CBZ.cityHasGun && CBZ.cityHasGun());
+    if (saw && d < 170 && !c.warn && (!c.spotT || S.t - c.spotT > 60)) {                       // he has been noticed, no more than that
+      c.spotT = S.t; event("spotted", { camp: c.id, why: saw.why, d: Math.round(d), by: c.by.row[0] });
+      if (d > FAR) say(c.by.ped, pick(saw.why === "lights" ? ["Lights. On the dune.", "Somebody's driving out there."] : saw.why === "dust" ? ["Dust. Somebody's coming.", "Car. Coming fast."] : ["Somebody's out there.", "I see one. On foot."]));
+    }
+    if (d > FAR + 10) { if (c.warn) event("left", { camp: c.id }); c.warn = 0; return; }
+    if (!c.warn) {
+      if (!saw || d > FAR) return;
+      c.warn = 1; c.warnT = 0; c.warnD = d;
+      say(gateMan(c), pick(FIRST), { force: true }); event("warned", { camp: c.id, d: Math.round(d) });
+      return;
+    }
+    if (S.t - c.seenT > 6) { c.warnT = Math.max(0, c.warnT - dt); return; }                      // out of sight: the clock does not run
+    const going = d > c.warnD + 0.25; c.warnD += (d - c.warnD) * Math.min(1, dt * 1.5);
+    c.warnT += dt * (going && d > IN ? 0.15 : 1) * (armed ? 2.2 : 1) * (d < IN ? 3 : 1);
+    const grace = S.t < c.wary ? 3 : 9;
+    if (c.warn === 1 && c.warnT > grace * 0.5) { c.warn = 2; say(gateMan(c), pick(LAST), { force: true }); }
+    if (c.warnT > grace) raise(c, you, d < IN ? "inside" : "stayed");
+  }
+  function gateMan(c) {
+    const P = CBZ.player.pos; let best = null, bd = 1e9;
+    c.men.forEach(function (m) { if (!m.ped || m.ped.dead || m.ped.asleep) return; const d = Math.hypot(m.ped.pos.x - P.x, m.ped.pos.z - P.z) + (AWAKE.test(m.at || "") ? 0 : 25); if (d < bd) { bd = d; best = m.ped; } });
+    return best;
+  }
+  // nobody left: the fire burns down and the place is only a place
+  function over(c) {
+    c.dead = true; c.up = false; c.foe = null; c.deadT = S.t; c.deadDay = CBZ.dayCount ? +CBZ.dayCount() || 0 : 0;
+    event("cleared", { camp: c.id });
+  }
+
+  // ---- THE FIRST MEETING ---------------------------------------------------------------------------
+  /* A man whose car they took, walking the hard shoulder back to the pumps. He is
+     a number on the road until you are near; then he walks, and when you stop by
+     him he tells you what the desert is. Three things, and each is true: what the
+     smoke is, that a man who pays drives on, that lights are seen. Another walks
+     it two days later. */
+  const TELL = [
+    ["They took my car. Two trucks, a gun on each.", "Smoke over the dunes, that's the Kites. Turn round.", "If they stop you, stop. They only want money.", "And at night, no lights. They see lights for miles."],
+    ["Walked since morning. Kites got my truck.", "See smoke out there? Don't go and look.", "I ran. Don't run. Pay them.", "After dark drive slow, lights off. That's how the locals do it."],
+  ];
+  const W = { on: false, L: null, s: 0, len: 0, side: 1, ped: null, said: 0, sayT: 0, day: -9, n: 0 };
+  function roadPath(a, b) {                       // along the roads from near a to near b (Dijkstra over their corners, once)
+    const N = [], E = [], R = roads();
+    R.forEach(function (L) { L.forEach(function (p, i) { N.push(p); E.push([]); if (i) { const k = N.length - 1, d = Math.hypot(p.x - L[i - 1].x, p.z - L[i - 1].z); E[k].push([k - 1, d]); E[k - 1].push([k, d]); } }); });
+    // where two lines meet: a corner of one close to the other's run
+    for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) { const d = Math.hypot(N[i].x - N[j].x, N[i].z - N[j].z); if (d < 45) { E[i].push([j, d + 1]); E[j].push([i, d + 1]); } }
+    function at(q) { let k = -1, bd = 1e9; N.forEach(function (p, i) { const d = Math.hypot(p.x - q.x, p.z - q.z); if (d < bd) { bd = d; k = i; } }); return k; }
+    const s = at(a), t = at(b), D = N.map(function () { return 1e9; }), prev = {}, open = new Set([s]); if (s < 0 || t < 0) return null; D[s] = 0;
+    while (open.size) { let u = -1; open.forEach(function (k) { if (u < 0 || D[k] < D[u]) u = k; }); open.delete(u); if (u === t) break; E[u].forEach(function (e) { if (D[u] + e[1] < D[e[0]]) { D[e[0]] = D[u] + e[1]; prev[e[0]] = u; open.add(e[0]); } }); }
+    if (D[t] >= 1e9) return null;
+    const P = []; for (let k = t; k != null; k = prev[k]) P.unshift({ x: N[k].x, z: N[k].z });
+    return P;
+  }
+  function along(L, s, side) {
+    for (let i = 0; i + 1 < L.length; i++) {
+      const dx = L[i + 1].x - L[i].x, dz = L[i + 1].z - L[i].z, d = Math.hypot(dx, dz);
+      if (s <= d || i + 2 === L.length) { const t = Math.min(1, s / (d || 1)), ux = dx / (d || 1), uz = dz / (d || 1); return { x: L[i].x + dx * t + uz * side, z: L[i].z + dz * t - ux * side, face: Math.atan2(dx, dz) }; }
+      s -= d;
+    }
+    return { x: L[0].x, z: L[0].z, face: 0 };
+  }
+  function walkerStart() {
+    const gas = CBZ.desertGas || (CBZ.frontier && CBZ.frontier.desertGas), from = S.camps.filter(function (c) { return c.road && !c.dead; })[0];
+    if (!gas || !from || !CBZ.cityStaffPost) return;
+    const L = roadPath(from.road, gas); if (!L) return;
+    let len = 0; for (let i = 0; i + 1 < L.length; i++) len += Math.hypot(L[i + 1].x - L[i].x, L[i + 1].z - L[i].z);
+    W.L = L; W.len = len; W.s = Math.max(0, len - 620); W.side = 8.5; W.said = 0; W.sayT = 0; W.gas = gas; W.on = true; W.n++;
+    if (W.post) W.post.lost = true;
+    CBZ.cityStaffVenue("kites:road", { stations: 1, note: "a man walking back to the pumps" });
+    W.post = CBZ.cityStaffPost({
+      venue: "kites:road", id: "kites:road:" + W.n, x: 0, z: 0, job: "stranded driver", archetype: "resident", near: 230, far: 340,
+      opts: { pin: false, kind: "civilian", armed: false, gender: "m", wealth: 0.3, aggr: 0.05 },
+      at: function () { return walkerAt(); }, alive: function () { return W.on; },
+      after: function (ped) { W.ped = ped; walkOn(ped); },
+      release: function (ped) { if (ped && ped._post && CBZ.cityPostRelease) CBZ.cityPostRelease(ped, "released"); W.ped = null; return false; },
+    });
+  }
+  function walkerAt() { return W.s >= W.len - 2 ? { x: W.gas.x + 5, z: W.gas.z - 3.5, face: PI } : along(W.L, W.s, W.side); }
+  function walkOn(ped) {
+    const q = W.s >= W.len - 14 ? { x: W.gas.x + 5, z: W.gas.z - 3.5, face: PI } : along(W.L, W.s + 12, W.side);
+    W.tx = q.x; W.tz = q.z;
+    if (CBZ.cityPostStand) CBZ.cityPostStand(ped, { x: q.x, z: q.z, face: q.face, kind: "guard", radius: 1.2, relaxed: true, senses: 20, tag: "kites:road", job: "stranded driver" });
+  }
+  function walkerTick(dt) {
+    if (!W.on) { const d = CBZ.dayCount ? +CBZ.dayCount() || 0 : 0; if (d - W.day >= 2) { W.day = d; walkerStart(); } return; }
+    const ped = W.ped;
+    if (!ped) { W.s = Math.min(W.len, W.s + 1.25 * dt); return; }
+    if (ped.dead) { W.on = false; W.ped = null; return; }
+    const P = CBZ.player && CBZ.player.pos; if (!P) return;
+    const d = Math.hypot(P.x - ped.pos.x, P.z - ped.pos.z), slow = Math.abs((CBZ.player.driving && CBZ.player._vehicle ? CBZ.player._vehicle.v : 0) || 0) < 5;
+    W.sayT -= dt;
+    if (d < 13 && slow && W.said < TELL[0].length) {                                             // he stops, turns to you and says it
+      if (!W.held) { W.held = true; if (CBZ.cityPostStand) CBZ.cityPostStand(ped, { x: ped.pos.x, z: ped.pos.z, face: Math.atan2(P.x - ped.pos.x, P.z - ped.pos.z), kind: "guard", radius: 1.5, relaxed: true, senses: 20, tag: "kites:road" }); }
+      if (ped._post) { const f = Math.atan2(P.x - ped.pos.x, P.z - ped.pos.z); ped._post.fx = Math.sin(f); ped._post.fz = Math.cos(f); }
+      if (W.sayT <= 0) { say(ped, TELL[W.n % TELL.length][W.said++], { force: true, secs: 3.6 }); W.sayT = 4.4; if (W.said === 1) event("told", { d: Math.round(d) }); }
+      return;
+    }
+    if (W.held && (d > 18 || W.said >= TELL[0].length && W.sayT < -2)) { W.held = false; walkOn(ped); }
+    if (W.held) return;
+    if (Math.hypot(ped.pos.x - W.tx, ped.pos.z - W.tz) < 1.6 && W.s < W.len) { W.s = Math.min(W.len, W.s + 12); walkOn(ped); }
+    if (W.s >= W.len && d > 260) { W.on = false; if (W.post) W.post.lost = true; }                // somebody gave him a lift
+  }
+
+  // ---- THE TICK ----------------------------------------------------------------------------------------
+  let acc = 0;
+  function tick(dt) {
+    if (!CFG.MILITANTS || !S.camps.length || !CBZ.game || CBZ.game.mode !== "city") return;
+    S.t += dt; acc += dt;
+    if (acc < 0.2) return;
+    const step = acc; acc = 0;
+    const P = CBZ.player && CBZ.player.pos; if (!P) return;
+    for (let i = 0; i < S.camps.length; i++) {
+      const c = S.camps[i];
+      if (!c.place || c.dead) { if (c.dead && c.place && c.place.fire.lit && S.t - c.deadT > 90) { c.place.fire.lit = false; c.place.dead = true; MC.lights(c.place); } continue; }
+      if (Math.hypot(P.x - c.x, P.z - c.z) < 460) think(c, step);
+      else if (c.up) standDown(c);
+    }
+    walkerTick(step);
+  }
+
+  function reset() { S.camps.length = 0; S.road = null; MC.reset(); W.on = false; W.ped = null; W.day = -9; W.post = null; }
+  function buildAll(city) {
+    if (!CFG.MILITANTS) return;
+    reset();
+    const root = (city && city.root) || CBZ.scene;
+    MC.sites().forEach(function (site) {
+      const c = camp(site); S.camps.push(c);
+      const R = { minX: site.x - 40, maxX: site.x + 40, minZ: site.z - 40, maxZ: site.z + 40 };
+      if (CBZ.sliceAt) { const j = CBZ.sliceAt(R, function () { stand(c, root); }, { name: "the Kites' camp, " + c.id }); if (j) j.noFree = true; }
+      else stand(c, root);
+    });
+  }
+  if (CBZ.addLandmass) CBZ.addLandmass(buildAll, 31.6);      // (after biome_desert.js: its ground and its height)
+  if (CBZ.onUpdate) CBZ.onUpdate(41.95, tick);               // (after garrison.js moved the men)
+
+  CBZ.militants = {
+    ORG: ORG, NAME: MC.NAME, camps: S.camps, log: S.log, sees: sees, raise: raise, standDown: standDown, roads: roads, signOf: signOf, onRoad: onRoad, roadPath: roadPath,
+    campAt: function (x, z, r) { return S.camps.find(function (c) { return Math.hypot(c.x - x, c.z - z) < (r || 40); }) || null; },
+    on: function (fn) { S.fns.push(fn); },
+    walker: W, _t: { S: S, CAST: CAST, think: think, tick: tick, buildAll: buildAll, station: station, want: want, part: part, duneBetween: duneBetween, along: along, stand: stand },
+  };
+})();
