@@ -301,6 +301,7 @@
   const ground=C.steps(function*(A) {                                        // (a strip of land at a time)
     A.mapTerrain={shoreAt:coast,heightAt:F.height,colorAt:F.colorAt,bounds:{minX:-5500,maxX:6800,minZ:-4400,maxZ:3500}};
     C.registerCityGroundHeight(F.height);
+    if(F.streetAt){F.streetClear();C.registerCityGroundHeight(F.streetAt,{name:"Frontier streets"});}       // (land.js: a town's own streets, six centimetres high)
     const surf=document.createElement("canvas");surf.width=surf.height=256;
     const ctx=surf.getContext("2d"),pix=ctx.createImageData(256,256);
     for(let i=0;i<65536;i++){

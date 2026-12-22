@@ -16,7 +16,7 @@
   "use strict";
   const F=C&&C.frontier;
   if(!F)return;
-  const GEO={},CELL=170;let MAT=null;
+  const GEO={},CELL=C.deviceClass==="phone"?340:170;let MAT=null;      // (a cell is a draw, and a cell of 170 m held eight trees)
   const mix=(a,b,t)=>a+(b-a)*t;
   function build(tris){                                   // [[x,y,z,r,g,b] x3 ...]
     const g=new THREE.BufferGeometry(),n=tris.length,p=new Float32Array(n*3),c=new Float32Array(n*3);
