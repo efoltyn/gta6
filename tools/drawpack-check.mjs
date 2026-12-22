@@ -29,8 +29,8 @@ const CBZ = (globalThis.CBZ = { CONFIG: {}, deviceClass: "phone", isMobileDevice
 load("src/vendor/three.r187.js"); const T = globalThis.THREE; load("src/core/instcull.js");
 
 /* ---- a GPU that remembers -------------------------------------------------- */
-let AB = null, vao = { el: null, at: {} }; const vao0 = vao, NAMES = ["position", "normal", "color", "instanceMatrix", "instanceColor"], draws = [];
-const LOC = { position: 0, normal: 1, color: 2, instanceMatrix: 3, instanceColor: 7 }, TYPE = { position: gl.FLOAT_VEC3, normal: gl.FLOAT_VEC3, color: gl.FLOAT_VEC3, instanceMatrix: gl.FLOAT_MAT4, instanceColor: gl.FLOAT_VEC3 };
+let AB = null, vao = { el: null, at: {} }; const vao0 = vao, NAMES = ["position", "normal", "color", "instanceMatrix", "instanceColor", "aTile"], draws = [];
+const LOC = { position: 0, normal: 1, color: 2, instanceMatrix: 3, instanceColor: 7, aTile: 8 }, TYPE = { position: gl.FLOAT_VEC3, normal: gl.FLOAT_VEC3, color: gl.FLOAT_VEC3, instanceMatrix: gl.FLOAT_MAT4, instanceColor: gl.FLOAT_VEC3, aTile: gl.FLOAT_VEC2 };
 const par0 = gl.getProgramParameter; gl.getProgramParameter = (p, e) => (e === gl.ACTIVE_ATTRIBUTES ? NAMES.length : par0(p, e));
 gl.getActiveAttrib = (p, i) => ({ name: NAMES[i], type: TYPE[NAMES[i]], size: 1 }); gl.getAttribLocation = (p, n) => (n in LOC ? LOC[n] : -1);
 gl.bindVertexArray = (v) => { vao = v ? v._vao || (v._vao = { el: null, at: {} }) : vao0; };
@@ -40,7 +40,7 @@ const bound = (t) => (t === gl.ARRAY_BUFFER ? AB : vao.el);
 gl.bufferData = (t, d) => { const b = bound(t); b.data = typeof d === "number" ? new Uint8Array(d) : new Uint8Array(d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength)); b.K = d.constructor; };
 let subs = 0; gl.bufferSubData = (t, off, d, so, n) => { const b = bound(t), k = d.BYTES_PER_ELEMENT, s = new Uint8Array(d.buffer, d.byteOffset + (so || 0) * k, (n || d.length - (so || 0)) * k); if (off + s.length > b.data.length) throw new Error("written past the end of a buffer"); b.data.set(s, off); subs += s.length; };
 const see = (b, K) => { if (!b || b._dead || !b.data) throw new Error("drawn from a buffer that is not there"); return new K(b.data.buffer, 0, b.data.length / K.BYTES_PER_ELEMENT); };
-gl.drawElementsInstanced = (m, n, ty, off, k) => draws.push({ n, off, k, el: see(vao.el, Uint16Array), im: see(vao.at[3], Float32Array), ic: vao.at[7] && vao.at[7].data ? see(vao.at[7], Float32Array) : null });
+gl.drawElementsInstanced = (m, n, ty, off, k) => draws.push({ n, off, k, el: see(vao.el, Uint16Array), im: see(vao.at[3], Float32Array), ic: vao.at[7] && vao.at[7].data ? see(vao.at[7], Float32Array) : null, tl: see(vao.at[8], Float32Array) });
 gl.drawElements = (m, n, ty, off) => draws.push({ n, off, k: 0, el: vao.el.K === Uint32Array ? see(vao.el, Uint32Array) : see(vao.el, Uint16Array) });
 
 const canvas = fakeCanvas(gl), R = new T.WebGLRenderer({ canvas, context: gl }); R.setSize(390, 844, false);
@@ -53,7 +53,8 @@ let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 21474836
 const N = 3000, geo = new T.BoxGeometry(1, 1, 1), pool = new T.InstancedMesh(geo, new T.MeshLambertMaterial(), N), M = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), v = new T.Vector3(), s = new T.Vector3(), col = new T.Color(), balls = [];
 const lay = (im, i, o) => { v.set((rnd() - 0.5) * 420, rnd() * 40, (rnd() - 0.5) * 420); s.set(0.03 + rnd() * rnd() * 3, 0.03 + rnd() * 3, 0.03 + rnd() * rnd() * 3); if (o) v.add(o); q.setFromEuler(e.set(0, rnd() * 6, rnd() * 0.4)); im.setMatrixAt(i, M.compose(v, q, s)); const d = [s.x, s.y, s.z].sort((a, b) => a - b); return { x: v.x, y: v.y, z: v.z, r: Math.hypot(...d) / 2, t: d[1] }; };
 for (let i = 0; i < N; i++) { balls[i] = lay(pool, i); pool.setColorAt(i, col.setRGB(i / N, (i % 97) / 97, (i % 31) / 31)); }
-scene.add(pool);
+{ const a = new Float32Array(N * 2); for (let i = 0; i < N; i++) { a[i * 2] = i; a[i * 2 + 1] = -i; } geo.setAttribute("aTile", new T.InstancedBufferAttribute(a, 2)); }      // (and a third thing per instance)
+scene.add(pool); const tile0 = geo.attributes.aTile;
 const B = 2600, mp = new Float32Array(B * 72), mi = new Uint16Array(B * 36), boxes = [];
 { const b = new T.BoxGeometry(1, 1, 1), P = b.attributes.position.array, X = b.index.array; for (let i = 0; i < B; i++) { const c = [(rnd() - 0.5) * 110, rnd() * 30, (rnd() - 0.5) * 110], d = [0.05 + rnd() * rnd() * 6, 0.05 + rnd() * 2, 0.05 + rnd() * rnd() * 6]; for (let k = 0; k < 24; k++) for (let a = 0; a < 3; a++) mp[i * 72 + k * 3 + a] = c[a] + P[k * 3 + a] * d[a]; for (let k = 0; k < 36; k++) mi[i * 36 + k] = X[k] + i * 24; const z = d.slice().sort((p, r) => p - r); boxes[i] = { x: c[0] + 30, y: c[1], z: c[2] - 20, r: Math.hypot(...d) / 2, t: z[1] }; } }
 const mg = new T.BufferGeometry(); mg.setAttribute("position", new T.BufferAttribute(mp, 3)); mg.setAttribute("normal", new T.BufferAttribute(new Float32Array(B * 72), 3)); mg.setIndex(new T.BufferAttribute(mi, 1));
@@ -66,7 +67,7 @@ const frustum = () => new T.Frustum().setFromProjectionMatrix(new T.Matrix4().mu
 const poolDraw = () => draws.find((d) => d.k > 0), meshDraw = () => draws.find((d) => !d.k);
 function drawnOf(d, im, n) {      // which of the owner's instances were drawn: each must be one of them, whole
   const a = im.instanceMatrix.array, at = new Map(); for (let i = 0; i < n; i++) at.set(a[i * 16 + 12] + "," + a[i * 16 + 14], i); const out = new Set(); let odd = 0, hue = 0;
-  for (let i = 0; i < d.k; i++) { const j = at.get(d.im[i * 16 + 12] + "," + d.im[i * 16 + 14]); if (j == null || out.has(j)) { odd++; continue; } for (let k = 0; k < 16; k++) if (d.im[i * 16 + k] !== a[j * 16 + k]) { odd++; break; } if (im.instanceColor) for (let k = 0; k < 3; k++) if (d.ic[i * 3 + k] !== im.instanceColor.array[j * 3 + k]) { hue++; break; } out.add(j); }
+  for (let i = 0; i < d.k; i++) { const j = at.get(d.im[i * 16 + 12] + "," + d.im[i * 16 + 14]); if (j == null || out.has(j)) { odd++; continue; } for (let k = 0; k < 16; k++) if (d.im[i * 16 + k] !== a[j * 16 + k]) { odd++; break; } if (im.instanceColor) for (let k = 0; k < 3; k++) if (d.ic[i * 3 + k] !== im.instanceColor.array[j * 3 + k]) { hue++; break; } if (d.tl[i * 2] !== j || d.tl[i * 2 + 1] !== -j) hue++; out.add(j); }
   return { out, odd, hue };
 }
 const look = (x, y, z, yaw, pitch) => { cam.position.set(x, y, z); cam.rotation.set(pitch, yaw, 0, "YXZ"); cam.updateMatrixWorld(true); };
@@ -82,10 +83,10 @@ for (let f = 0; f < 120; f++) {
   for (let i = 0; i < N; i++) { if (near(balls[i], fr)) inside++; if (must(balls[i], fr) && !D.out.has(i)) miss++; }
   const got = new Uint16Array(B); if (m) for (let i = m.off / 2; i < m.off / 2 + m.n; i += 3) { const b = (m.el[i] / 24) | 0; if (((m.el[i + 1] / 24) | 0) !== b || ((m.el[i + 2] / 24) | 0) !== b) mOdd++; got[b]++; }
   for (let i = 0; i < B; i++) { if (got[i] && got[i] !== 12) mOdd++; if (got[i]) mSent++; if (near(boxes[i], fr)) mIn++; if (must(boxes[i], fr) && !got[i]) mMiss++; }
-  if (pool.instanceMatrix !== im0 || pool.instanceColor !== ic0 || pool.count !== N || mg.index.array.length !== B * 36 || mg.drawRange.count !== Infinity) wrong++;
+  if (pool.instanceMatrix !== im0 || pool.instanceColor !== ic0 || pool.count !== N || geo.attributes.aTile !== tile0 || mg.index.array.length !== B * 36 || mg.drawRange.count !== Infinity) wrong++;
 }
 ok(!miss && inside > 4000, "every: each instance in the lens and thick enough is drawn", miss + " missing of " + inside + " in the lens over 120 cameras");
-ok(!odd && !hue, "every: once, where its owner put it, in its owner's colour", odd + " odd, " + hue + " in another's colour");
+ok(!odd && !hue, "every: once, where its owner put it, with its owner's colour and tile", odd + " odd, " + hue + " in another's colour");
 ok(!mMiss && !mOdd && mIn > 2000, "every: each box of the merged mesh, whole", mMiss + " missing, " + mOdd + " odd, of " + mIn);
 ok(sent < inside * 3.5 && mSent < mIn * 2.7, "few: not much else is sent", (sent / inside).toFixed(2) + " and " + (mSent / mIn).toFixed(2) + " times what the lens holds, of " + ((N * 120) / inside).toFixed(1) + " and " + ((B * 120) / mIn).toFixed(1));
 ok(!wrong, "back: the owner's arrays, count, index and range are his after every frame", wrong + " times not");

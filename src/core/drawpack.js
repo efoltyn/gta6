@@ -33,9 +33,10 @@
    is given the whole thing, as before. Phones only, Gang City and Frontier
    (game mode "city"), the WebGL renderer.
 
-   CBZ.CONFIG.DRAW_PACK = false   everything as it was (A/B in a running page)
+   CBZ.CONFIG.DRAW_PACK = false   everything as it was (A/B in a running page, or ?cfg_DRAW_PACK=0)
    userData.packAll  = true       this mesh is never divided
    userData.packGrow = 4          its shader moves its corners, never more than this many metres: it can be
+   userData.packReach = 70        a small-printed thing, not drawn from farther than this
    userData.packFar  = 1          a building's fittings: gone where the building stands as its far copy
    CBZ.drawPack.stats()           what the last frame did
    three's side: vendor/three.r187.js projectObject asks globalThis.__cbzPack
@@ -50,17 +51,18 @@
   if (CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK == null) CBZ.CONFIG.DRAW_PACK = true;
 
   const MIN_PX = 0.7;          // thinner than this on the screen: not drawn (CSS pixels)
-  const SMALL_PX = 1.4;        // a whole small mesh less than this across: not drawn
+  const SMALL_PX = 2.5;        // a whole mesh on its own less than this long, or a pixel thick: not drawn (it is a draw of its own)
   const SLACK = 0.07;          // rad: a cluster is packed this far outside the lens, so a slow turn re-uses the buffer
   const SLACK_M = 1.5;         // ... and this many metres
+  const HOLD = 0.026, HOLD_M = 0.5;      // ... and asked again only when the lens has turned or moved this much since
   const CELL = 18;             // m: a cluster's ground cell
-  const THICK = [0.1, 0.3, 1]; // m: thickness classes inside a cell (a window bar goes long before its wall)
+  const THICK = [0.06, 0.11, 0.2, 0.36, 0.65, 1.2];      // m: thickness classes inside a cell (a window bar goes long before its wall)
   const MESH_MIN = 1200;       // triangles: a smaller mesh is judged whole
   const HOT_AFTER = 3;         // rewritten in this many frames running: gathered one by one, every frame
 
   /* ---- the lens of this frame ------------------------------------------- */
   const V = { on: false, frame: 0, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0,
-    th: 1, sh: 1, tv: 1, sv: 1, th2: 1, sh2: 1, tv2: 1, sv2: 1, ph: 700, sun: false, sx: 0, sz: 0, sr: 0, far: 1e9, limit: 1e9 };
+    th: 1, sh: 1, tv: 1, sv: 1, th2: 1, sh2: 1, tv2: 1, sv2: 1, th1: 1, sh1: 1, tv1: 1, sv1: 1, epoch: 0, ex: 1e9, ey: 0, ez: 0, efx: 0, efy: 0, efz: 0, eux: 0, euy: 0, euz: 0, eph: 0, ph: 700, sun: false, sx: 0, sz: 0, sr: 0, far: 1e9, limit: 1e9, fog: 1e9, flim: 1e9, efog: 0 };
   const S = { frame: 0, asked: 0, skipped: 0, pools: 0, meshes: 0, hot: 0, clusters: 0, repacks: 0, bytes: 0, sent: 0, whole: 0, ms: 0, built: 0, buildMs: 0 };
 
   function lens(cam) {
@@ -74,16 +76,28 @@
     V.sh2 = Math.sqrt(1 + V.th2 * V.th2); V.sv2 = Math.sqrt(1 + V.tv2 * V.tv2);
     V.ph = (window.innerHeight || 800) * p[5] / 2;
     V.far = CBZ.sight && +CBZ.cityCullRadius > 0 ? CBZ.sight().detail + 50 : 1e9; V.limit = 1e9;
+    // past the fog's end a thing is one flat patch of the fog's own colour (a little
+    // farther for a raised eye, whose air is thinner: core/sight.js reach)
+    const F = CBZ.scene && CBZ.scene.fog; V.fog = F && F.isFog && F.far > 0 ? F.far * 1.06 + Math.max(0, V.y) * 2 : 1e9;
+    // A LENS THAT HAS HARDLY MOVED ASKS NOTHING. What was chosen holds until it has
+    // turned HOLD or gone HOLD_M (what is chosen has that much to spare)
+    V.th1 = Math.tan(Math.min(1.5, Math.atan(V.th) + HOLD)); V.tv1 = Math.tan(Math.min(1.5, Math.atan(V.tv) + HOLD)); V.sh1 = Math.sqrt(1 + V.th1 * V.th1); V.sv1 = Math.sqrt(1 + V.tv1 * V.tv1);
+    const C1 = Math.cos(HOLD), mx = V.x - V.ex, my = V.y - V.ey, mz = V.z - V.ez, rad = V.sun ? 1 : 0;
+    if (mx * mx + my * my + mz * mz > HOLD_M * HOLD_M || V.fx * V.efx + V.fy * V.efy + V.fz * V.efz < C1 || V.ux * V.eux + V.uy * V.euy + V.uz * V.euz < C1 || Math.abs(V.ph - V.eph) > V.eph * 0.01 || V.far !== V.efar || Math.abs(V.fog - V.efog) > 5 || rad) {
+      V.epoch++; V.ex = V.x; V.ey = V.y; V.ez = V.z; V.efx = V.fx; V.efy = V.fy; V.efz = V.fz; V.eux = V.ux; V.euy = V.uy; V.euz = V.uz; V.eph = V.ph; V.efar = V.far; V.efog = V.fog;
+    }
     // what is out of the picture may still throw its shadow into it
     const sun = CBZ.sun, R = CBZ.renderer, sc = sun && sun.shadow && sun.shadow.camera, t = sun && sun.target && sun.target.position;
     V.sun = !!(sun && sun.castShadow && R && R.shadowMap && R.shadowMap.enabled && sc && t);
     if (V.sun) { V.sx = t.x; V.sz = t.z; V.sr = Math.abs(sc.right || 110) * 1.42; }
   }
+  // (a far form has its fog turned down, world/terrain_overhaul.js: it is there to be seen past the end)
+  const foggy = (m) => !!(m && !Array.isArray(m) && m.fog !== false && !m.isShaderMaterial && !(m.userData && m.userData._cbzFogScaled));
   // a ball in the lens, and thick enough to see? wide: with the slack
   function seen(x, y, z, r, thick, wide, cast) {
     const dx = x - V.x, dy = y - V.y, dz = z - V.z, m = wide ? r + SLACK_M : r;
     const f = dx * V.fx + dy * V.fy + dz * V.fz;
-    let hit = f > -m;
+    let hit = f > -m && f - r <= V.flim;
     if (hit) {
       const a = Math.abs(dx * V.rx + dy * V.ry + dz * V.rz), b = Math.abs(dx * V.ux + dy * V.uy + dz * V.uz);
       hit = wide ? a <= f * V.th2 + m * V.sh2 && b <= f * V.tv2 + m * V.sv2 : a <= f * V.th + m * V.sh && b <= f * V.tv + m * V.sv;
@@ -98,7 +112,7 @@
   }
 
   /* ---- a pool's clusters -------------------------------------------------- */
-  const _v = new THREE.Vector3();
+  const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
   function protoOf(g, m) {
     let p = g._cbzProto;
     if (p) return p;
@@ -132,7 +146,7 @@
   const held = (a) => (a && !(a._cbzGO && a._cbzGone) ? a.array : null);
   const isPlain = (W) => { const e = W.elements; return e[0] === 1 && e[5] === 1 && e[10] === 1 && e[12] === 0 && e[13] === 0 && e[14] === 0 && e[1] === 0 && e[2] === 0 && e[4] === 0 && e[6] === 0 && e[8] === 0 && e[9] === 0; };
   const sameM = (a, e) => { for (let i = 0; i < 16; i++) if (a[i] !== e[i]) return false; return true; };
-  const klass = (t) => t < THICK[0] ? 0 : t < THICK[1] ? 1 : t < THICK[2] ? 2 : 3;
+  const klass = (t) => { let k = 0; while (k < 6 && t >= THICK[k]) k++; return k; };
 
   // clusters from cells: a Map key -> [members]; ball of each from its members' balls
   function Clusters(n) { this.n = n; this.b = new Float32Array(n * 5); this.at = new Uint32Array(n + 1); this.on = new Uint8Array(n); }
@@ -145,7 +159,7 @@
     let live = 0;
     for (let i = 0; i < n; i++) {
       if (!inst(a, i, p, W, plain)) continue;
-      const k = (Math.floor(I.x / CELL) * 73856093 ^ Math.floor(I.z / CELL) * 19349663 ^ Math.floor(I.y / (CELL * 1.5)) * 83492791) * 4 + klass(I.t);
+      const k = (Math.floor(I.x / CELL) * 73856093 ^ Math.floor(I.z / CELL) * 19349663 ^ Math.floor(I.y / (CELL * 1.5)) * 83492791) * 8 + klass(I.t);
       let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(i); key[i] = 1; live++;
     }
     const C = new Clusters(cells.size), ord = n > 65535 ? new Uint32Array(live) : new Uint16Array(live);
@@ -157,7 +171,7 @@
       for (let j = 0; j < m; j++) { inst(a, list[j], p, W, plain); const q = Math.sqrt((I.x - x) * (I.x - x) + (I.y - y) * (I.y - y) + (I.z - z) * (I.z - z)) + I.r; if (q > r) r = q; ord[w++] = list[j]; }
       C.b.set([x, y, z, r, t], ci * 5); C.at[ci + 1] = w; ci++;
     });
-    rec.C = C; rec.ord = ord; rec.n = n; rec.k = -1;
+    rec.C = C; rec.ord = ord; rec.n = n; rec.k = -1; rec.epoch = -1;
     rec.W = plain ? null : W.elements.slice();
     return true;
   }
@@ -179,7 +193,7 @@
       for (let j = 0; j < count; j++) { const v = x[from + j] * st; for (let c = 0; c < 3; c++) { const u = pa[v + c] * q; if (u < C0[c]) C0[c] = u; if (u > C1[c]) C1[c] = u; } }
       const w = C1[0] - C0[0], h = C1[1] - C0[1], d = C1[2] - C0[2];
       const t = count > 3 ? Math.max(Math.min(w, h), Math.min(Math.max(w, h), d)) * k : 1e6;
-      const key = (Math.floor((C0[0] + C1[0]) / 2 / cell) * 73856093 ^ Math.floor((C0[2] + C1[2]) / 2 / cell) * 19349663 ^ Math.floor((C0[1] + C1[1]) / 2 / cell) * 83492791) * 4 + klass(t);
+      const key = (Math.floor((C0[0] + C1[0]) / 2 / cell) * 73856093 ^ Math.floor((C0[2] + C1[2]) / 2 / cell) * 19349663 ^ Math.floor((C0[1] + C1[1]) / 2 / cell) * 83492791) * 8 + klass(t);
       let c = cells.get(key); if (!c) cells.set(key, c = { l: [], n: 0, t: 0, x0: 1e30, y0: 1e30, z0: 1e30, x1: -1e30, y1: -1e30, z1: -1e30 });
       c.l.push(from, count); c.n += count; if (t > c.t) c.t = t;
       if (C0[0] < c.x0) c.x0 = C0[0]; if (C0[1] < c.y0) c.y0 = C0[1]; if (C0[2] < c.z0) c.z0 = C0[2]; if (C1[0] > c.x1) c.x1 = C1[0]; if (C1[1] > c.y1) c.y1 = C1[1]; if (C1[2] > c.z1) c.z1 = C1[2];
@@ -199,27 +213,40 @@
     });
     // a merged mesh is its own (core/batch.js): one order is enough, and it stays in memory in place of the GPU's copy
     if (g._evictable && !X._cbzGO) X.array = out;
-    rec.C = C; rec.src = out; rec.attr = X; rec.ver = X.version; rec.pos = P; rec.k = -1;
+    rec.C = C; rec.src = out; rec.attr = X; rec.ver = X.version; rec.pos = P; rec.k = -1; rec.epoch = -1;
     rec.W = W.slice();
     return true;
   }
 
   /* ---- which clusters, and is the buffer it has still right --------------- */
-  function choose(rec, cast) {
-    const C = rec.C, b = C.b, on = C.on, at = C.at;
-    let need = 0, ok = rec.k >= 0;
-    for (let i = 0, o = 0; i < C.n; i++, o += 5) {
-      if (!seen(b[o], b[o + 1], b[o + 2], b[o + 3], b[o + 4], false, cast)) continue;
-      need += at[i + 1] - at[i];
-      if (!on[i]) ok = false;
+  // (the test of seen(), written out in the loop: twenty thousand of these a turn of the head)
+  function mark(C, on, wide, cast) {
+    const b = C.b, at = C.at, n = C.n, X = V.x, Y = V.y, Z = V.z, fx = V.fx, fy = V.fy, fz = V.fz, rx = V.rx, ry = V.ry, rz = V.rz, ux = V.ux, uy = V.uy, uz = V.uz;
+    const th = wide ? V.th2 : V.th1, sh = wide ? V.sh2 : V.sh1, tv = wide ? V.tv2 : V.tv1, sv = wide ? V.sv2 : V.sv1, M = wide ? SLACK_M : HOLD_M, px = V.ph / (wide ? MIN_PX * 0.85 : MIN_PX), lim = V.limit, flim = V.flim, sun = cast && V.sun;
+    let k = 0, ok = 1;
+    for (let i = 0, o = 0; i < n; i++, o += 5) {
+      const r = b[o + 3], m = r + M, dx = b[o] - X, dy = b[o + 1] - Y, dz = b[o + 2] - Z, f = dx * fx + dy * fy + dz * fz;
+      let hit = 0;
+      if (f > -m && f - m <= flim) {
+        const a = dx * rx + dy * ry + dz * rz, c = dx * ux + dy * uy + dz * uz, A = f * th + m * sh, B = f * tv + m * sv;
+        if (a <= A && a >= -A && c <= B && c >= -B) { const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - m; if (d <= 0.5 || (b[o + 4] * px >= d && d <= lim)) hit = 1; }
+      }
+      if (!hit && sun && Math.hypot(b[o] - V.sx, b[o + 2] - V.sz) - r < V.sr) hit = 1;
+      if (wide) on[i] = hit; else if (hit && !on[i]) ok = 0;
+      if (hit) k += at[i + 1] - at[i];
     }
-    S.clusters += C.n;
+    S.clusters += n;
+    return wide || ok ? k : -k;
+  }
+  function choose(rec, cast) {
+    if (rec.epoch === V.epoch && rec.lim === V.limit && rec.flim === V.flim) return rec.need;
+    rec.epoch = V.epoch; rec.lim = V.limit; rec.flim = V.flim;
+    const C = rec.C, r = mark(C, C.on, false, cast), need = Math.abs(r);
+    rec.need = need;
     if (!need) return 0;
-    if (ok && rec.k > need * 2 + 600) { if (++rec.fat > 20) ok = false; } else rec.fat = 0;      // (much more in it than the lens holds, for a while: pack it again)
-    if (ok) return need;
-    let k = 0;
-    for (let i = 0, o = 0; i < C.n; i++, o += 5) { const y = seen(b[o], b[o + 1], b[o + 2], b[o + 3], b[o + 4], true, cast) ? 1 : 0; on[i] = y; if (y) k += at[i + 1] - at[i]; }
-    rec.want = k; rec.k = -1; rec.fat = 0;
+    let ok = rec.k >= 0 && r > 0;
+    if (ok && rec.k > need * 2 + 600) { if (++rec.fat > 12) ok = false; } else rec.fat = 0;      // (much more in it than the lens holds, for a while: pack it again)
+    if (!ok) { rec.want = mark(C, C.on, true, cast); rec.k = -1; rec.fat = 0; }
     return need;
   }
   function freeGL(attr) {
@@ -237,6 +264,18 @@
   }
   function sent(a, n) { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; S.bytes += n * a.array.BYTES_PER_ELEMENT; S.repacks++; }
 
+  // what a pool carries per instance besides three's own two (a pinned picture, a tile): the same picks, in the same order
+  function extras(rec, im, pick, n) {
+    rec.xv = 0;
+    for (const k of rec.x) {
+      const q = im.geometry.attributes[k], sz = q.itemSize, src = q.array, out = room(rec, "x_" + k, n, sz, src.constructor, THREE.InstancedBufferAttribute), d = out.array;
+      out.normalized = q.normalized; if (q.gpuType !== undefined) out.gpuType = q.gpuType; rec.xv += q.version;
+      for (let w = 0; w < n; w++) { const u = pick[w] * sz, v = w * sz; for (let e = 0; e < sz; e++) d[v + e] = src[u + e]; }
+      sent(out, n * sz);
+    }
+  }
+  let picks = new Uint32Array(1024);
+  const pickRoom = (n) => { if (picks.length < n) picks = new Uint32Array(n * 2); return picks; };
   function gather(rec, im) {
     const C = rec.C, ord = rec.ord, n = rec.want, src = im.instanceMatrix.array, col = im.instanceColor, out = room(rec, "m", n, 16, Float32Array, THREE.InstancedBufferAttribute), d = out.array;
     const ca = col && col.array, cs = col ? col.itemSize : 0, co = ca ? room(rec, "c", n, cs, ca.constructor, THREE.InstancedBufferAttribute) : null;
@@ -250,6 +289,7 @@
       }
     }
     sent(out, w * 16); if (co) sent(co, w * cs);
+    if (rec.x) { const P = pickRoom(w); let z = 0; for (let i = 0; i < C.n; i++) if (C.on[i]) for (let j = C.at[i]; j < C.at[i + 1]; j++) P[z++] = ord[j]; extras(rec, im, P, w); }
     rec.k = w; rec.cv = col ? col.version : -1;
   }
   function gatherIndex(rec) {
@@ -268,14 +308,16 @@
     const a = im.instanceMatrix.array, n = im.count, p = protoOf(im.geometry, im.material), W = im.matrixWorld, plain = isPlain(W), cast = im.castShadow, col = im.instanceColor, ca = col && col.array, cs = col ? col.itemSize : 0;
     const out = room(rec, "m", n, 16, Float32Array, THREE.InstancedBufferAttribute), d = out.array, co = ca ? room(rec, "c", n, cs, ca.constructor, THREE.InstancedBufferAttribute) : null;
     if (co) co.normalized = col.normalized;
+    const P = rec.x ? pickRoom(n) : null;
     let w = 0;
     for (let i = 0; i < n; i++) {
       if (!inst(a, i, p, W, plain) || !seen(I.x, I.y, I.z, I.r, I.t, false, cast)) continue;
       const s = i * 16, t = w * 16; for (let e = 0; e < 16; e++) d[t + e] = a[s + e];
       if (co) { const u = i * cs, v = w * cs; for (let e = 0; e < cs; e++) co.array[v + e] = ca[u + e]; }
+      if (P) P[w] = i;
       w++;
     }
-    if (w) { sent(out, w * 16); if (co) sent(co, w * cs); }
+    if (w) { sent(out, w * 16); if (co) sent(co, w * cs); if (P) extras(rec, im, P, w); }
     rec.k = w; return w;
   }
 
@@ -293,7 +335,8 @@
     if (g.morphAttributes && g.morphAttributes.position && g.morphAttributes.position.length) return "morphs";
     if (o.isInstancedMesh) {
       if (o.morphTexture || !o.instanceMatrix || !o.instanceMatrix.array || !g.attributes.position) return "no matrices";
-      for (const k in g.attributes) if (g.attributes[k].isInstancedBufferAttribute) return "carries " + k + " per instance";      // (its order is the owner's)
+      // (what else it carries per instance goes along, if the geometry is this pool's alone)
+      for (const k in g.attributes) { const q = g.attributes[k]; if (q.isInstancedBufferAttribute && (q.meshPerAttribute !== 1 || !q.array || (g._cbzPoolOf && g._cbzPoolOf !== o))) return "carries " + k + " per instance, and shares it"; }
       return null;
     }
     return !o.isMesh || o.isSkinnedMesh || o.isBatchedMesh || g.isInstancedBufferGeometry ? "not a plain mesh" : !g.index ? "no index" : !g.attributes.position ? "no corners" : g.groups && g.groups.length ? "several materials" : null;
@@ -320,7 +363,7 @@
       if (!buildMesh(o, rec)) { g._cbzPackNo = true; return tiny(o, g); }
       g._cbzPk = rec; g.addEventListener("dispose", gone); S.built++; S.buildMs += performance.now() - t0;
     } else if (!sameM(rec.W, o.matrixWorld.elements)) { moveMesh(rec, o); }
-    S.meshes++; S.whole += n / 3; V.limit = 1e9;
+    S.meshes++; S.whole += n / 3; V.limit = 1e9; V.flim = foggy(o.material) ? V.fog : 1e9;
     if (!choose(rec, o.castShadow)) { S.skipped++; return true; }
     if (rec.k < 0) gatherIndex(rec);
     S.sent += rec.k / 3;
@@ -333,14 +376,20 @@
   function moveMesh(rec, o) {
     _m4.fromArray(rec.W).invert(); _m5.multiplyMatrices(o.matrixWorld, _m4);
     const b = rec.C.b; for (let i = 0; i < b.length; i += 5) { _v.set(b[i], b[i + 1], b[i + 2]).applyMatrix4(_m5); b[i] = _v.x; b[i + 1] = _v.y; b[i + 2] = _v.z; }
-    rec.W = o.matrixWorld.elements.slice(); rec.k = -1;
+    rec.W = o.matrixWorld.elements.slice(); rec.k = -1; rec.epoch = -1;
   }
   function tiny(o, g) {
-    const s = g.boundingSphere; if (!s || !(s.radius > 0) || s.radius > 1.5 || o.isSkinnedMesh || (o.userData && o.userData.packAll)) return false;
-    const e = o.matrixWorld.elements, k = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10])), r = s.radius * k;
+    const s = g.boundingSphere, reach = o.userData && o.userData.packReach;
+    if (reach && s && _v.copy(s.center).applyMatrix4(o.matrixWorld).distanceTo(_v2.set(V.x, V.y, V.z)) - s.radius > reach) { S.skipped++; return true; }
+    if (!s || !(s.radius > 0) || s.radius > 40 || o.isSkinnedMesh || (o.userData && o.userData.packAll)) return false;
+    const e = o.matrixWorld.elements, kx = Math.hypot(e[0], e[1], e[2]), ky = Math.hypot(e[4], e[5], e[6]), kz = Math.hypot(e[8], e[9], e[10]), r = s.radius * Math.max(kx, ky, kz);
     const c = s.center, dx = e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12] - V.x, dy = e[1] * c.x + e[5] * c.y + e[9] * c.z + e[13] - V.y, dz = e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14] - V.z;
-    if (r * 2 * V.ph >= SMALL_PX * Math.sqrt(dx * dx + dy * dy + dz * dz)) return false;
-    S.skipped++; return true;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - r; if (d < 8) return false;
+    if (dx * V.fx + dy * V.fy + dz * V.fz - r > V.fog && foggy(o.material)) { S.skipped++; return true; }
+    let small = r * 2 * V.ph < SMALL_PX * d;
+    if (!small && d > 20) { const p = protoOf(g, o.material); if (p) { const A = p.w * kx, B = p.h * ky, D = p.d * kz; small = Math.max(Math.min(A, B), Math.min(Math.max(A, B), D)) * V.ph < d; } }
+    if (small) S.skipped++;
+    return small;
   }
   function packPool(im) {
     let rec = im._cbzPk;
@@ -349,6 +398,7 @@
       if (!fit(im)) { im._cbzPk = null; return false; }
       im._cbzPk = rec = { C: null, k: -1, fat: 0, want: 0, ver: -1, cv: -1, runs: 0, last: 0, hot: false, seenV: im.instanceMatrix.version, tri: tris(im.geometry) };
       im.addEventListener("dispose", gone);
+      for (const k in im.geometry.attributes) if (im.geometry.attributes[k].isInstancedBufferAttribute) { (rec.x || (rec.x = [])).push(k); im.geometry._cbzPoolOf = im; }
     }
     if (!im.count) return true;
     if (im.boundingSphere === null) im.computeBoundingSphere();      // (three sorts by it, and rays start with it: measured on the whole pool, before the swap)
@@ -356,7 +406,7 @@
     if (ver !== rec.seenV) { rec.runs = V.frame - rec.last <= 2 ? rec.runs + 1 : 1; rec.last = V.frame; rec.seenV = ver; if (rec.runs >= HOT_AFTER) rec.hot = true; }
     else if (rec.hot && V.frame - rec.last > 90) { rec.hot = false; rec.runs = 0; rec.C = null; }
     S.whole += im.count * rec.tri;
-    V.limit = im.userData.packFar ? V.far : 1e9;
+    V.limit = im.userData.packFar ? V.far : 1e9; V.flim = foggy(im.material) ? V.fog : 1e9;
     if (rec.hot) {
       S.hot++;
       if (!gatherHot(rec, im)) { S.skipped++; return true; }
@@ -368,29 +418,32 @@
       }
       S.pools++;
       if (im.instanceColor && rec.cv !== im.instanceColor.version) rec.k = -1;
+      if (rec.x) { let q = 0; for (const k of rec.x) q += im.geometry.attributes[k].version; if (q !== rec.xv) rec.k = -1; }
       if (!choose(rec, im.castShadow)) { S.skipped++; return true; }
       if (rec.k < 0) gather(rec, im);
     }
     S.sent += rec.k * rec.tri;
     swapped.push(0, im, M, im.instanceColor, im.count);
     im.instanceMatrix = rec.m; if (im.instanceColor) im.instanceColor = rec.c; im.count = rec.k;
+    if (rec.x) for (const k of rec.x) { im.geometry._cbzPoolOf = im; const A = im.geometry.attributes; swapped.push(2, A, k, A[k], rec); A[k] = rec["x_" + k]; }
     return false;
   }
   const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
-  function drop(rec) { for (const k of ["m", "c", "i"]) if (rec[k]) { freeGL(rec[k]); rec[k] = null; } }
+  function drop(rec) { for (const k of ["m", "c", "i"].concat(rec.x ? rec.x.map((q) => "x_" + q) : [])) if (rec[k]) { freeGL(rec[k]); rec[k] = null; } }
 
-  function gone(e) { const rec = e.target._cbzPk; if (rec) { drop(rec); rec.k = -1; } }
+  function gone(e) { const o = e.target, rec = o._cbzPk; if (rec) { drop(rec); rec.k = -1; } if (o.geometry && o.geometry._cbzPoolOf === o) o.geometry._cbzPoolOf = null; }
 
   function putBack() {
     for (let i = 0; i < swapped.length;) {
       if (swapped[i] === 0) { const im = swapped[i + 1]; im.instanceMatrix = swapped[i + 2]; im.instanceColor = swapped[i + 3]; im.count = swapped[i + 4]; i += 5; }
+      else if (swapped[i] === 2) { swapped[i + 1][swapped[i + 2]] = swapped[i + 3]; i += 5; }
       else { const g = swapped[i + 1]; g.index = swapped[i + 2]; g.drawRange.count = Infinity; i += 4; }
     }
     swapped.length = 0;
   }
 
   /* ---- one frame ------------------------------------------------------------ */
-  const wanted = () => !!(CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK !== false && (CBZ.deviceClass === "phone" || CBZ.CONFIG.DRAW_PACK === "all") && CBZ.game && CBZ.game.mode === "city");
+  const wanted = () => { const v = CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK; return !!v && v !== "0" && (CBZ.deviceClass === "phone" || v === "all") && !!CBZ.game && CBZ.game.mode === "city"; };
   function begin(cam) {
     if (!cam || cam !== CBZ.camera || cam.isArrayCamera || !cam.isPerspectiveCamera || !wanted()) return false;
     if (cam.parent === null) cam.updateMatrixWorld();
@@ -419,6 +472,7 @@
   function again(L) {
     for (let i = 0; i < L.length;) {
       if (L[i] === 0) { const im = L[i + 1], rec = im._cbzPk; im.instanceMatrix = rec.m; if (im.instanceColor) im.instanceColor = rec.c; im.count = rec.k; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
+      else if (L[i] === 2) { L[i + 1][L[i + 2]] = L[i + 4]["x_" + L[i + 2]]; for (let j = 0; j < 5; j++) swapped.push(L[i + j]); i += 5; }
       else { const g = L[i + 1], rec = L[i + 3]; g.index = rec.i; g.drawRange.count = rec.k; for (let j = 0; j < 4; j++) swapped.push(L[i + j]); i += 4; }
     }
   }
