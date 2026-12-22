@@ -830,7 +830,7 @@
     if (!CBZ.frontier && CBZ.cityOutskirts) yield* CBZ.stepped(CBZ.cityOutskirts, CBZ, [city]);
     yield;
     if (CBZ.bootStep) CBZ.bootStep("city:props");
-    if (CBZ.cityProps && (!CBZ.frontier || CBZ.frontier.level>=2)) try { CBZ.cityProps(city); } catch (e) { console.error("[city props]", e); }
+    if (CBZ.cityProps && (!CBZ.frontier || CBZ.frontier.level>=2)) try { yield* CBZ.stepped(CBZ.cityProps, CBZ, [city]); } catch (e) { console.error("[city props]", e); }
 
     // ---- RED CURBS at hydrants (props.js just placed them): paint the curb
     //      beside every other hydrant — the fire lane explains itself and
