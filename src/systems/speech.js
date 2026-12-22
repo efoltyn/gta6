@@ -22,6 +22,8 @@
                 screen edge instead of vanishing (force implies it)
      ear        earshot override in metres
      headY      head height override (default: actor height or 1.85)
+     radio      a voice out of a set (city/nightradio.js): one line, never
+                broken, and never over a button of the touch screen
 
    RULES (owner, 2026-09-27: "move it above the head... you don't need to
    see the dialogue in the HUD"):
@@ -206,6 +208,7 @@
     s.el.textContent = line;
     s.el.classList.remove("out");
     s.el.classList.toggle("phone", !!opts.phone);
+    s.el.classList.toggle("radio", !!opts.radio);
     s.t = 0; s.life = life; s.d = d; s.opts = opts; s.phone = !!opts.phone;
     s.imp = !!(opts.important || opts.force);
     s.occT = 0;
@@ -260,6 +263,20 @@
   // where the answer buttons stand while a question is up (city/campaign_ui.js), else null
   let stackTop = 1e9, cardTop = 1e9;
   function answers() { const U = CBZ.campaignUI; try { return U && U.answersRect ? U.answersRect() : null; } catch (e) { return null; } }
+  /* A SET SPEAKS LOW (a dashboard, a nightstand), and low is where the thumbs
+     are. The buttons as they stand now, twice a second and only while it talks. */
+  const PRESS = "#tveh button,#tveh .tv-btn,#tbtns button,#tstick,#hotbar,#tExit,#cRadar,#cTopRight,#hudPauseBtn,.svbtn";
+  const press = { t: -1e9, r: [] };
+  function buttons() {
+    const t = Date.now(); if (t - press.t < 500) return press.r; press.t = t; press.r = [];
+    try { document.querySelectorAll(PRESS).forEach(function (el) { const q = el.getBoundingClientRect(); if (q.width > 2 && q.height > 2 && getComputedStyle(el).visibility !== "hidden") press.r.push(q); }); } catch (e) {}
+    return press.r;
+  }
+  function above(x, y, bw, bh) {
+    const R = buttons(), y0 = y;
+    for (let k = 0; k < 8; k++) { let hit = null; for (const r of R) if (x + bw / 2 > r.left - 6 && x - bw / 2 < r.right + 6 && y > r.top - 6 && y - bh < r.bottom + 6 && (!hit || r.top < hit.top)) hit = r; if (!hit) return y; y = hit.top - 8; if (y - bh < 6) break; }
+    return y - bh < 6 ? y0 : y;
+  }
   function place(s, dt) {
     const cam = CBZ.camera;
     if (!cam) { s.el.style.visibility = "hidden"; return; }
@@ -341,6 +358,11 @@
         }
         if (best) { if (best[1] < K.top) cardTop = best[1] - bh - 6; x = best[0]; y = best[1]; }
       }
+    }
+    if (s.opts.radio) {
+      const bw = s.el.offsetWidth || 0; if (bw * scale > w - 20) scale = (w - 20) / bw;
+      const hw = bw * scale / 2 + 8; x = hw * 2 < w ? Math.max(hw, Math.min(w - hw, x)) : w / 2;
+      y = above(x, y, bw * scale, (s.el.offsetHeight || 0) * scale);
     }
     s.el.style.visibility = "";
     s.el.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px) translate(-50%,-100%) scale(" + scale.toFixed(2) + ")";

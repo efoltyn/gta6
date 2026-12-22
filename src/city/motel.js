@@ -1115,6 +1115,11 @@
     S.add(new THREE.CylinderGeometry(0.06, 0.07, 0.2, 16), "ceramic", lx, 0.73, lz);
     S.add(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 8), "brass", lx, 0.9, lz);
     S.add(new THREE.CylinderGeometry(0.12, 0.17, 0.22, 20, 1, true), "shadeOn", lx, 1.05, lz);
+    // the radio beside it, its dial towards the bed (city/nightradio.js speaks out of it)
+    S.rbox("walnut", 0.1, 0.115, 0.2, 0.012, -1.77, 0.638, 0.185);
+    S.box("shadeOn", 0.003, 0.03, 0.15, -1.7195, 0.665, 0.185);
+    S.box("black", 0.002, 0.036, 0.15, -1.7195, 0.617, 0.185);
+    for (const kz of [-0.045, 0.045]) S.add(new THREE.CylinderGeometry(0.011, 0.011, 0.014, 10), "brass", -1.714, 0.617, 0.185 + kz, 0, 0, Math.PI / 2);
     // the room telephone on the front stand
     const px = LAY.STAND_B.x - 0.02, pz = LAY.STAND_B.z + 0.04;
     S.rbox("plastic", 0.2, 0.05, 0.16, 0.012, px, 0.605, pz, 0, 0.2, 0);
