@@ -197,6 +197,31 @@
         ["door:honest al", 2.6, 11.4, "shopper", { face: 2.6, as: "resident" }], ["door:honest al", 1.8, 12.0, "shopper", { face: 3.4, as: "resident" }], ["door:prairie", -2.2, 11.8, "farmer", { face: 3.6, as: "resident" }], ["door:westhaven motors", 2.4, 11.6, "shopper", { face: 2.8, as: "resident" }],
         ["breakfire", 1.1, 0.8, "scrap dealer"], ["breakfire", -1.0, 0.9, "mechanic"], ["stacks", 0.4, 3.6, "scrap dealer", { face: 3.14 }], ["door:two brothers", 3.4, 2.6, "mechanic", { face: 0.4 }], ["door:county salvage", -3.2, 2.6, "mechanic", { face: -0.3 }], ["bench", 0, 0, "farmer", { sit: 0, as: "resident" }], ["board", 0.5, 1.2, "farmer", { as: "resident" }]],
     },
+    // MESA VERDE: oil. The field and its flare south of the road, the company
+    // town facing it across the highway, and the mesa it is named after behind
+    7: {
+      palette: { ground: 0xb58f62, verge: 0xa3835a, road: 0x6f665a, wood: 0x7f6242, accent: 0x2f5a4a, sidewalk: 0xb09a78, edge: 0x7a5f42 }, biome: "desert", walls: "adobe", level: 46, poles: 1, wealth: 0.4, earth: { hex: 0x6f5a42, reach: 110, k: 0.72 }, surface: { street: "avenue", yard: "gravel" },
+      woods: { kind: "sage", step: 9, reach: 380, from: 16, inside: 240, top: 60, grade: 0.7, bare: 0.6, h: [0.6, 1.4], rare: { kind: "dead", share: 0.008, h: [4, 6] } },
+      knoll: [[-250, -330, 150, 96, 62, 0.42], [-60, -372, 84, 60, 44, 0.45], [310, -352, 118, 80, 54, 0.4]],
+      road: { half: 11, set: 9, line: [[-150, 0], [330, 0]] },
+      streets: [
+        { name: "Highway", highway: true, half: 11, pts: [[-60, 0], [330, 0]],
+          left: [186, 6, [shop("DERRICK DINER", "food", 0xb5533a), 20, 16], 3, [shop("ROUGHNECK SALOON", "bar", 0x5a3a2a, 2), 20, 18], 3, [shop("MESA SUPPLY", "hardware", 0x7a6a4a), 22, 18]],
+          right: [92, [shop("COMPANY FUEL", "gas", 0x2f5a4a), 30, 22], 90, [shop("PAYDAY LOANS", "pawn", 0xb79a3a), 16, 15], 3, [shop("TRUCK & RIG REPAIR", "chop", 0x5f6b70, 1, { opts: { showroom: true } }), 26, 22]] },
+        { name: "Company Street", half: 4.4, main: true, pts: [[124, -13], [128, -54], [116, -96], [140, -138], [176, -160]],
+          left: [22, [shop("MESA NATIONAL BANK", "bank", 0xcfb98a, 2), 22, 18], [shop("DESERT OUTFITTERS", "clothing", 0xb5713e), 16, 15], [home("Bunkhouse", 0x9a8a6a, { storeys: 2, rent: 55 }), 20, 18], [home("Bunkhouse", 0x8a7a5c, { storeys: 2, rent: 55 }), 20, 18]],
+          right: [22, [shop("COMPANY STORE", "food", 0x2f5a4a, 2), 20, 17], [shop("DR. HALE, PHARMACY", "pharmacy", 0xd8d2bc), 15, 15], [home("Foreman's House", 0xd8c49a, { rent: 140 }), 20, 22], [home("Bunkhouse", 0xa08e6c, { storeys: 2, rent: 55 }), 20, 18]] },
+        { name: "Camp Road", half: 3.6, surf: "dirt", lamps: 48, pts: [[134, -98], [176, -90], [216, -104], [262, -96], [300, -110]],
+          left: [18, [home("Trailer", 0xc9c0a8, { rent: 35 }), 20, 15], [home("Trailer", 0xb9b4a4, { rent: 35 }), 20, 15], [home("Trailer", 0xa8b0ac, { rent: 35 }), 20, 15], [home("Trailer", 0xd2c8ae, { rent: 35 }), 20, 15]], right: [16, [home("Trailer", 0xbfb59c, { rent: 35 }), 20, 15], [home("Trailer", 0x9fa8a4, { rent: 35 }), 20, 15], [home("Trailer", 0xc4baa2, { rent: 35 }), 20, 15], [home("SHACK", 0x86694a, { rent: 25 }), 13, 13]] },
+        { name: "Tank Road", half: 4.2, surf: "gravel", lamps: 56, pts: [[152, 13], [156, 46], [150, 78]] },
+      ],
+      oil: { x: 153, z: 146 }, jacks: [[-46, -40, 0.6], [-20, 62, 2.1], [6, 54, 1.2], [66, 108, 0.2], [262, 62, 2.8], [250, 100, 1.6], [250, 150, 0.4], [242, 196, 2.2], [40, 164, 1.0], [62, 206, 2.6]], mayor: { x: 92, z: -72 }, church: { x: 178, z: -196, nx: 0, nz: 1, style: "mission" },
+      view: { scene: [158, 26, 153, 140], street: [250, 3, 160, 60], end: [128, -58, 116, -130], row: [250, -100, 180, -92], road: [330, 5, 240, 20], night: [214, 14, 150, 130] },
+      park: [[104, -60, 1.6, "Bison Rampart"], [150, -84, 0.2, "Bison Hauler"], [252, -84, 1.5, "Bison Rampart"], [206, -118, 1.4, "Bison Frontier"], [172, 30, 0.1, "Bison Hauler"], [226, -17, 1.57, "Bison Rampart"]],
+      life: [["drums", "Tank Road", 0.4, 1, 0], ["board", "Company Street", 0.12, -1, 0, "board"], ["bench", "Company Street", 0.3, 1, 0, "bench"], ["fire", "Camp Road", 0.5, 1, 0, "campfire"], ["washing", "Camp Road", 0.3, -1, 0.3], ["washing", "Camp Road", 0.8, 1, 0.2], ["mast", "Tank Road", 0.8, 1, 0], ["mast", "by:company fuel", 0.2, 0, 0], ["junk", "Camp Road", 0.92, -1, 0.4], ["wreck", "by:truck & rig", 0.4, 0, 0.8], ["tyres", "by:truck & rig", 0.7, 0, 0], ["kennel", "Camp Road", 0.65, -1, 0], ["dumpster", "by:roughneck", 0.6, 0, 0], ["logs", "Tank Road", 0.15, -1, 0.2]],
+      people: [["oil", -36, -38, "roughneck", { face: 0.4 }], ["oil", -30, -46, "tanker driver", { face: 2.0 }], ["oil", 40, 16, "roughneck", { face: 0.6 }], ["oil", 46, 15, "roughneck", { face: -0.5 }], ["oil", 26, -4, "engineer", { face: 1.8, as: "professional" }], ["oil", 14, -20, "roughneck", { face: 0.9 }], ["oil", -8, -66, "gate guard", { face: 3.14, as: "professional", opts: { armed: true, weapon: "Pistol" } }],
+        ["campfire", 1.1, 0.8, "roughneck"], ["campfire", -1.0, 0.9, "roughneck"], ["campfire", 0.2, -1.2, "roughneck"], ["bench", 0, 0, "retired driller", { sit: 0, as: "resident" }], ["board", 0.5, 1.2, "roughneck"], ["door:roughneck", 2.2, 2.2, "roughneck", { face: 0.3 }], ["door:roughneck", -2.4, 2.4, "roughneck", { face: -0.2 }], ["door:derrick diner", 2.4, 2.4, "waitress", { face: 0 }]],
+    },
     // LANTERN KEY: the resort. Hotels along the front, palms, a beach, and the wheel
     // at the end of the pier, lit up where you can see it from the bridge
     5: {
@@ -246,7 +271,9 @@
   };
 
   // ground a town keeps for its own landmarks, and how much of it (metres from the middle)
-  const MARKS = F.MARKS = { mine: 17, tower: 8, stack: 8, church: 13, light: 9, barn: 17, mill: 5, stand: 6, gate: 27, auction: 34 };
+  const MARKS = F.MARKS = { mine: 17, tower: 8, stack: 8, church: 13, light: 9, barn: 17, mill: 5, stand: 6, gate: 27, auction: 34, oil: 70 };
+  // level ground a landmark needs past its town's own `level`, if more than the usual 14 m (the flare: 60 m all round it)
+  const FLAT = { oil: 34 };
   // the points as a smooth line (Catmull-Rom), a point every couple of metres
   function smooth(P) {
     if (P.length < 3) { const out = [], n = Math.max(1, Math.round(Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]) / 3)); for (let i = 0; i <= n; i++) out.push([P[0][0] + (P[1][0] - P[0][0]) * i / n, P[0][1] + (P[1][1] - P[0][1]) * i / n]); return out; }
@@ -345,7 +372,7 @@
   F.townReach = (i, x, z) => {
     const T = TOWNS[i], [, cx, cz] = F.places[i], L = raw[i] || (raw[i] = T.streets.map((s) => smooth(s.pts.map((p) => [p[0] + cx, p[1] + cz]))));
     let d = Infinity; for (const l of L) d = Math.min(d, near(l, x, z).d);
-    for (const k in MARKS) if (T[k]) d = Math.min(d, Math.hypot(x - cx - T[k].x, z - cz - T[k].z) - 14);
+    for (const k in MARKS) if (T[k]) d = Math.min(d, Math.hypot(x - cx - T[k].x, z - cz - T[k].z) - (FLAT[k] || 14));
     return d - T.level;
   };
   /* The ground a town has made of the ground: slag, dust, trodden snow. A colour
@@ -376,7 +403,7 @@
   const KNOLLS = Object.keys(TOWNS).filter((i) => TOWNS[i].knoll);
   F.knollAt = (x, z) => {
     let h = 0;
-    for (const i of KNOLLS) { const [, cx, cz] = F.places[i]; for (const [a, b, w, d, y] of TOWNS[i].knoll) { const u = (x - cx - a) / w, v = (z - cz - b) / d, q = 1 - u * u - v * v; if (q > 0) h = Math.max(h, y * q * q * (3 - 2 * q)); } }
+    for (const i of KNOLLS) { const [, cx, cz] = F.places[i]; for (const [a, b, w, d, y, mesa] of TOWNS[i].knoll) { const u = (x - cx - a) / w, v = (z - cz - b) / d, q = 1 - u * u - v * v; if (q > 0) { const m = mesa ? Math.min(1, q / mesa) : q; h = Math.max(h, y * m * m * (3 - 2 * m)); } } }
     return h;
   };
   /* How much faster the mountain climbs here than in open country: `valley` at a

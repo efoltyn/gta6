@@ -87,6 +87,8 @@
     if(D.border){F.borderPost?.(A,town,D.border);keep.push({x0:x0+D.border.x-22,x1:x0+D.border.x+12,z0:z0-20,z1:z0+20},{x0:x0+D.border.x-10,x1:x0+D.border.x+3,z0:z0-D.border.half,z1:z0+D.border.half});}
     if(D.wheel)F.bigWheel?.(A,town,D.wheel);
     F.forecourts?.(A,town,lay,PARKED);
+    if(D.oil){F.oilField?.(A,town,D.oil,D.jacks,PARKED);keep.push({x0:x0+D.oil.x-69,x1:x0+D.oil.x+69,z0:z0+D.oil.z-69,z1:z0+D.oil.z+69});}
+    for(const q of D.jacks||[])keep.push({x0:x0+q[0]-4,x1:x0+q[0]+4,z0:z0+q[1]-5,z1:z0+q[1]+5});
     if(D.auction){F.auctionYard?.(A,town,D.auction,PARKED);keep.push({x0:x0+D.auction.x-34,x1:x0+D.auction.x+34,z0:z0+D.auction.z-32,z1:z0+D.auction.z+26});}
     if(D.gate){watergate(D.gate);for(const s of [-1,1])keep.push({x0:x0+D.gate.x+s*19-6,x1:x0+D.gate.x+s*19+6,z0:z0+D.gate.z-7,z1:z0+D.gate.z+7});}
     if(D.barn){C.outskirts?.barn?.({root:A.root,x:x0+D.barn.x,y:0,z:z0+D.barn.z,ry:D.barn.ry||0});keep.push({x0:x0+D.barn.x-12,x1:x0+D.barn.x+12,z0:z0+D.barn.z-14,z1:z0+D.barn.z+14});}
@@ -223,6 +225,6 @@
   C.onUpdate&&C.onUpdate(41.8,dt=>{
     if(!PARKED.length||C.game.mode!=="city"||(t-=dt)>0)return;t=1.5;
     const p=C.player&&C.player.pos,A=C.city&&C.city.arena;if(!p||!A||A.kerbParked==null||!C.cityAddParkedCar)return;
-    for(const q of PARKED)if(!q.car&&q.A===A&&Math.abs(p.x-q.x)+Math.abs(p.z-q.z)<240)q.car=C.cityAddParkedCar(q.x,q.z,q.face,{modelName:q.model,model:q.make?q.make():null,color:q.color,force:q.wet})||{};
+    for(const q of PARKED)if(!q.car&&q.A===A&&Math.abs(p.x-q.x)+Math.abs(p.z-q.z)<240)q.car=q.spawn?q.spawn()||{}:C.cityAddParkedCar(q.x,q.z,q.face,{modelName:q.model,model:q.make?q.make():null,color:q.color,force:q.wet})||{};
   });
 })(window.CBZ);
