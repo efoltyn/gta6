@@ -859,7 +859,7 @@
     PZ: -1.6, PT: 0.1, BX: 0.25,
     BDOOR: { z0: -2.65, z1: -1.8, h: 2.03 },
     BWIN: { x0: -1.5, x1: -0.9, y0: 1.72, y1: 2.12 },
-    BOUT: { x0: -1.65, x1: -0.9, y0: 1.2, y1: 2.08 },          // over the tub of a room somebody may sleep in: a sash a man gets through (city/motelwindow.js)
+    BOUT: { x0: -1.75, x1: -0.85, y0: 1.2, y1: 2.08 },         // over the tub of a room somebody may sleep in: a sash a man gets through (city/motelwindow.js). He is 38 cm to a side (TUNE.playerRadius): under 78 cm the dive refuses it
   };
   U.OX = U.HX + U.WT; U.OZ = U.HZ + U.WT; U.AX = U.BX + U.PT;
   U.MOD = 2 * U.HX + U.WT; U.DEP = 2 * U.OZ;

@@ -40,6 +40,7 @@
      away()             "This is my motel." to men who came for a guest, or to a
                         man at a lock (city/motelwatch.js): they go, or they do not
      live()             the call, for tools
+     drop()             it is over, they go (tools, a new game)
    Flag: CONFIG.MOTEL_CALLERS (?cfg_MOTEL_CALLERS=0)
 ============================================================ */
 (function () {
@@ -349,5 +350,5 @@
     if (g.mode !== "city" || g.state !== "playing") { K = null; return; }
     if ((acc += dt || 0.016) < 0.2) return; const s = acc; acc = 0; step(s);
   });
-  CBZ.cityMotelCaller = { plan: plan, start: start, asks: asks, answer: answer, away: away, at: function (d) { return !!(K && d && d === K.d && !d.open && K.ph !== "wait" && K.ph !== "next" && K.ph !== "reckon"); }, live: function () { return K; }, last: function () { return LAST_CALL; } };
+  CBZ.cityMotelCaller = { plan: plan, start: start, asks: asks, answer: answer, away: away, at: function (d) { return !!(K && d && d === K.d && !d.open && K.ph !== "wait" && K.ph !== "next" && K.ph !== "reckon"); }, live: function () { return K; }, drop: function () { if (K) { K.onEnd = null; done("called off", true); } }, last: function () { return LAST_CALL; } };
 })();

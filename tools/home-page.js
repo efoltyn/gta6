@@ -17,6 +17,8 @@
   const lens = async (a, b) => { const c = C.cineCam; if (!c) return; Object.assign(c, { active: true, rigid: null, snap: true, x: a.x, y: a.y, z: a.z, lx: b.x, ly: b.y, lz: b.z }); await step(2); };
   const night = async (h) => { C.dayPhase(((h - 6) / 24 + 1) % 1); await step(4); };
   if (C.cineCam) C.cineCam.active = false; if (C.setFPS) C.setFPS(false);
+  // what the scene before left behind: a call, the stars and the officers they brought
+  { const g = C.game; if (C.cityMotelCaller) C.cityMotelCaller.drop(); g.wanted = 0; g.heat = 0; g.cityCopTarget = 0; if (C.cityArrestAbort) { try { C.cityArrestAbort(); } catch (e) {} } g.busted = false; if (C.clearCityCops) { try { C.clearCityCops(); } catch (e) {} } P._traversal = null; }
   try {
     const N = C.cityMotelNight, Q = C.cityMotelCaller, A = C.city.arena, kit = N.kit, lots = [...new Set([...(A.homeLots || []), ...(A.lots || [])])].filter((l) => l && l.building && !l.demolished);
     const pt = (r, q, h) => Object.assign(kit.at(r, q), { y: r.gy + (h || 0) });
