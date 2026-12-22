@@ -133,7 +133,10 @@
     // (a tree's picture card turns in its shader: what it can cover is its declared ball, world/treelod.js)
     if (m && m.userData && m.userData.cbzInstanceBounded && g.boundingSphere) { const s = g.boundingSphere, k = s.radius * 1.1547; return (g._cbzProto = { x: s.center.x, y: s.center.y, z: s.center.z, w: k, h: k, d: k }); }
     if (!g.boundingBox) g.computeBoundingBox();
-    const b = g.boundingBox; if (!b || !(b.max.x >= b.min.x)) return null;
+    let b = g.boundingBox;
+    // (an empty box may have been taken while its corners were away: once more, now they are here)
+    if (b && !(b.max.x >= b.min.x) && g.attributes.position && g.attributes.position.count && held(g.attributes.position)) { g.boundingBox = null; g.computeBoundingBox(); b = g.boundingBox; }
+    if (!b || !(b.max.x >= b.min.x)) return null;
     return (g._cbzProto = { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2, z: (b.min.z + b.max.z) / 2, w: b.max.x - b.min.x, h: b.max.y - b.min.y, d: b.max.z - b.min.z });
   }
   // instance i of a (column-major) matrix array, under the object's own matrix W: ball and thickness into I
@@ -380,6 +383,7 @@
   function gatherEach(rec, im, fresh) {
     GROW = im.userData.packGrow || 0;
     const a = im.instanceMatrix.array, n = im.count, p = protoOf(im.geometry, im.material), W = im.matrixWorld, plain = isPlain(W), cast = im.castShadow, P = pickRoom(n);
+    if (!a || !p) return -1;                           // (nobody can say where they are or how big: whole, as buildPool says)
     let w = 0;
     for (let i = 0; i < n; i++) if (inst(a, i, p, W, plain) && seen(I.x, I.y, I.z, I.r, I.t, true, cast)) P[w++] = i;
     let same = !fresh && rec.k === w && rec.pk && rec.pk.length >= w;
@@ -531,6 +535,24 @@
     if (small) S.skipped++;
     return small;
   }
+  /* A SAVING NEVER COSTS THE PICTURE. This runs inside the renderer, and a throw here was
+     no picture at all for as long as the thing was in view (first hour of Frontier, the
+     night before the second morning, 2026-12-22: a pool whose geometry had an empty box).
+     Whatever goes wrong with one thing, that thing is drawn whole from then on and is
+     written down with its name (CBZ.drawPack.odd). */
+  const oddOnes = [];
+  function odd(o, what) {
+    const r = o._cbzPk, g = o.geometry, p = g && g.attributes && g.attributes.position;
+    if (o.isInstancedMesh) { allOfIt(o); if (r) drop(r); o._cbzPk = null; }
+    if (oddOnes.length >= 40) return;
+    const chain = []; for (let q = o; q && chain.length < 5; q = q.parent) chain.push(q.name || q.type); let u = ""; try { u = JSON.stringify(o.userData).slice(0, 120); } catch (e) {}
+    const line = what + ": " + chain.join(" < ") + ", " + (g && (g.name || g.type)) + " of " + (p ? p.count : 0) + " corners" + (p && !held(p) ? " (not here)" : "") + (o.isInstancedMesh ? ", " + o.count + " times" : "") + " " + u;
+    if (oddOnes.indexOf(line) < 0) { oddOnes.push(line); console.warn("[drawpack] drawn whole, " + line); }
+  }
+  function ask(o, cam) {
+    if (o._cbzPkOdd) return false;
+    try { return pack(o, cam); } catch (e) { o._cbzPkOdd = true; try { odd(o, "threw " + (e && e.message)); } catch (e2) {} return false; }
+  }
   function packPool(im) {
     let rec = im._cbzPk;
     if (rec === null) return false;
@@ -556,7 +578,7 @@
       let q = 0; if (rec.x) for (const k of rec.x) q += im.geometry.attributes[k].version;
       const dressed = (im.instanceColor && rec.cv !== im.instanceColor.version) || (rec.x && q !== rec.xv);
       if (fresh || rec.C || dressed || rec.epoch !== V.epoch || rec.lim !== V.limit || rec.flim !== V.flim) {
-        gatherEach(rec, im, fresh || !!rec.C || dressed);
+        if (gatherEach(rec, im, fresh || !!rec.C || dressed) < 0) { odd(im, "no size"); return !im.geometry.attributes.position.count; }      // (not one corner: nothing to draw)
         rec.C = null; rec.ver = ver; rec.n = im.count; rec.W = isPlain(im.matrixWorld) ? null : im.matrixWorld.elements.slice();
         rec.epoch = V.epoch; rec.lim = V.limit; rec.flim = V.flim;
       }
@@ -565,7 +587,7 @@
       if (fresh || !rec.C) {
         if (poolMs >= TUNE.poolMs) { S.waited++; S.sent += im.count * rec.tri; allOfIt(im); return false; }      // (whole, until its turn)
         const t0 = performance.now();
-        if (!buildPool(im, rec)) { im._cbzPk = null; return false; }
+        if (!buildPool(im, rec)) { odd(im, "no size"); return false; }
         const ms = performance.now() - t0; rec.ver = ver; S.built++; S.buildMs += ms; poolMs += ms;
         const tr = CBZ.drawPack.trace; if (tr) { const k = (im.name || (im.material && im.material.name) || "pool") + " of " + im.count; tr[k] = (tr[k] || 0) + 1; }      // (tools: who makes it divide again)
       }
@@ -608,8 +630,8 @@
     return true;
   }
   function end() { V.on = false; V.cam = null; putBack(); }
-  self.__cbzPack = pack;
-  const API = CBZ.drawPack = { leave: null, tune: TUNE, begin: begin, end: end, pack: pack, why: why, stats: function () { return Object.assign({}, S); }, view: V };
+  self.__cbzPack = ask;
+  const API = CBZ.drawPack = { leave: null, tune: TUNE, begin: begin, end: end, pack: pack, why: why, odd: oddOnes, stats: function () { return Object.assign({}, S); }, view: V };
 
   // round the renderer's own frame. A picture taken inside it (a mirror) gets the whole of everything
   function wrap(R) {
