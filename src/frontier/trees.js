@@ -8,6 +8,7 @@
 
      F.grow(root, kind, points)   kind "fir" | "firSnow" | "sage" | "dead"
                                   points [{x, y, z, h, tint}]
+     F.highWood(root)             the wood on the Frostback Range, near and far
      F.treesFor(root, i)          the woods round drawn town i (towns.js `woods`):
                                   up the slope as far as a tree can stand, thick
                                   in the hollows, none on a road, a lot or a cliff */
@@ -93,19 +94,57 @@
     trunk(T,.020,.016,.09,[.110,.084,.060]);for(let k=0;k+1<ring.length;k++)for(let i=0;i<N;i++){const j=(i+1)%N,g=(.80+.36*r())*(.78+.26*k/8),c=[.034*g,.078*g,.036*g],d=[.046*g,.100*g,.046*g];T.push([...ring[k][i],...c],[...ring[k+1][i],...d],[...ring[k][j],...c],[...ring[k][j],...c],[...ring[k+1][i],...d],[...ring[k+1][j],...d]);}
     return build(T);
   }
+  // a fir a quarter of a mile off: two cones of the same height and girth, eight faces
+  function firFar(snow){
+    const T=[],ring=(y,R,t)=>[0,1,2,3].map(i=>{const a=i*1.5708+t;return[Math.cos(a)*R,y,Math.sin(a)*R];});
+    for(const [y0,R,y1,t,w] of [[.10,.185,.74,0,snow?.10:0],[.44,.125,1,.7854,snow?.30:0]]){const Q=ring(y0,R,t),c=[mix(.032,.62,w),mix(.060,.67,w),mix(.036,.72,w)],d=[mix(.024,.58,w*1.2),mix(.044,.63,w*1.2),mix(.030,.68,w*1.2)];for(let i=0;i<4;i++)T.push([0,y1,0,...d],[...Q[(i+1)%4],...c],[...Q[i],...c]);}
+    return build(T);
+  }
   const KIND={cypress,apple,palm,fir:()=>fir(false),firSnow:()=>fir(true),sage,dead,bloom};
   F.grow=(root,kind,points)=>{
     if(!points.length)return 0;
-    const geo=GEO[kind]||(GEO[kind]=KIND[kind]());geo._shared=true;MAT||(MAT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees"}));
-    const cells=new Map();for(const p of points){const k=Math.floor(p.x/CELL)+","+Math.floor(p.z/CELL);let a=cells.get(k);if(!a)cells.set(k,a=[]);a.push(p);}
+    const geo=GEO[kind]||(GEO[kind]=KIND[kind]());geo._shared=true;MAT||(MAT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees"}));if(!MAT.userData.air)leaf(MAT);
+    lay(root,kind,geo,MAT,points,CELL,"Frontier "+kind);return points.length;
+  };
+  // (what stands high stands in the mountain's air: land.js. It moves no corner, so what is out of view is still left out)
+  const leaf=m=>{F.highAir?.(m,null,"frontier-trees-1");m.userData.cbzInstanceBounded=true;return m;};
+  function lay(root,kind,geo,MAT,points,CELL,name){
+    const cells=new Map(),out=[];for(const p of points){const k=Math.floor(p.x/CELL)+","+Math.floor(p.z/CELL);let a=cells.get(k);if(!a)cells.set(k,a=[]);a.push(p);}
     const q=new THREE.Object3D(),c=new THREE.Color(),wide=LOW[kind]?1:1.08;
     for(const a of cells.values()){
       const m=new THREE.InstancedMesh(geo,MAT,a.length);
       a.forEach((p,i)=>{const s=C.hash01?C.hash01(p.x,p.z,0x51):.5;q.position.set(p.x,p.y-(LOW[kind]?.04:.02*p.h+.15),p.z);q.rotation.set((s-.5)*(kind==="palm"?.16:.05),s*6.28,(s*7%1-.5)*.05);q.scale.set(p.h*wide*(.86+.3*(s*3%1)),p.h,p.h*wide*(.86+.3*(s*3%1)));q.updateMatrix();m.setMatrixAt(i,q.matrix);const t=p.tint==null?1:p.tint;m.setColorAt(i,c.setRGB(t,t,t));});
-      m.name="Frontier "+kind;m.computeBoundingSphere();m.castShadow=!LOW[kind]&&C.deviceClass!=="phone";root.add(m);
+      m.name=name;out.push(m);m.computeBoundingSphere();m.castShadow=!LOW[kind]&&C.deviceClass!=="phone";root.add(m);
     }
-    return points.length;
+    return out;
+  }
+  /* THE WOOD ON THE RANGE. The mountain was grass, then rock, with a fir here and there. Where the land is painted as wood from
+     afar (land.js woodOf, the one formula) firs stand: near ones whole, and from SWAP on the same trees as eight faces each, a
+     few hundred to a draw, seen from any town. They pass into each other by the game's own crossfade (core/sight.js). */
+  const HIGH=[-2700,2300,-3060,-1180];
+  F.highWoodSteps=function*(root){
+    if(!F.woodAt)return 0;
+    const phone=C.deviceClass==="phone",step=phone?19:15,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,pts={fir:[],firSnow:[]},lifts=[];
+    for(let i=0;i<F.places.length;i++)if(F.layoutOf?.(i)?.def.ski&&F.liftLine)lifts.push(F.liftLine(i));
+    for(let gx=HIGH[0];gx<HIGH[1];gx+=step){yield;for(let gz=HIGH[2];gz<HIGH[3];gz+=step){
+      const x=gx+(H(gx,gz,0x71)-.5)*step*1.3,z=gz+(H(gz,gx,0x72)-.5)*step*1.3,y=F.height(x,z);if(y<34||y>285)continue;
+      if(F.woodAt(x,z)<.35+.4*H(x,z,0x73))continue;                 // (land this high is clear of every road, lot and shore: world.js levels it there)
+      if(F.reservedAt?.(x,z,6)||(F.cuts||[]).some(c=>c(x,z)))continue;const q=F.pisteAt&&F.pisteAt(x,z);if(q&&q.k>.3)continue;
+      if(lifts.some(l=>{const a=(x-l.a[0])*l.u[0]+(z-l.a[1])*l.u[1],b=Math.abs(-(x-l.a[0])*l.u[1]+(z-l.a[1])*l.u[0]);return a>-20&&a<l.L+20&&b<8;}))continue;
+      // (they grow smaller toward the tree line)
+      pts[z<-2050+120*H(x,z,0x74)?"firSnow":"fir"].push({x,y,z,h:(8+8*H(x,z,0x75))*(1-.45*Math.max(0,Math.min(1,(y-120)/150))),tint:.74+.42*H(x,z,0x76)});
+    }}
+    const SWAP={value:phone?300:430},make=which=>{const m=leaf(new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-wood-"+which}));C.sightFade?.(m,which,{anchor:"instance",swap:SWAP});return m;},near=make("near"),far=make("far");
+    far.userData._cbzFogScaled=true;                                              // (no fog takes it, so no one leaves it out for the fog's sake)
+    for(const k in pts){
+      if(!pts[k].length)continue;yield;
+      const g=GEO[k]||(GEO[k]=KIND[k]()),f=firFar(k==="firSnow");g._shared=f._shared=true;
+      for(const m of lay(root,k,g,near,pts[k],240,"Frontier wood"))m.userData.drawDist=SWAP.value+20;
+      yield;for(const m of lay(root,k,f,far,pts[k],1700,"Frontier wood, far")){m.castShadow=false;m.userData.dynamic=true;}
+    }
+    return pts.fir.length+pts.firSnow.length;
   };
+  F.highWood=root=>{const it=F.highWoodSteps(root);let r=it.next();while(!r.done)r=it.next();return r.value;};
   F.treesFor=(root,i)=>{const it=F.treesForSteps(root,i);let r=it.next();while(!r.done)r=it.next();return r.value;};
   F.treesForSteps=function*(root,i){
     const L=F.layoutOf?.(i),W=L&&L.def.woods;if(!W)return 0;

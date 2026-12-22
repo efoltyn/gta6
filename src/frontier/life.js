@@ -58,10 +58,13 @@
         if(F.reservedAt?.(x,z,6)||(F.cuts||[]).some(c=>c(x,z)))continue;                     // (nor on a road cut into the hill: estate_south.js F.cutRoad)
         // (a cliff grows no trees: they stood out of rock faces on their sides)
         if(Math.max(Math.abs(F.height(x+7,z)-F.height(x-7,z)),Math.abs(F.height(x,z+7)-F.height(x,z-7)))>15)continue;
-        woods[z<-2050+120*rng()?"firSnow":"fir"].push({x,y,z,h,tint});
+        const kind=z<-2050+120*rng()?"firSnow":"fir";
+        if(!F.woodAt||y<=46||z>-1180)woods[kind].push({x,y,z,h,tint});                         // (the range has a wood of its own: trees.js F.highWood)
       }
     }
     for(const k in woods)F.grow?.(A.root,k,woods[k]);              // (trees.js)
+    F.farLand?.(A.root);
+    if(F.highWood)C.sliceAt({minX:-9000,maxX:9000,minZ:-9000,maxZ:9000},()=>F.highWood(A.root),{name:"high wood",pure:true,defer:true,gen:()=>F.highWoodSteps(A.root)});
     // (the woods round a town, when one comes near: trees.js)
     F.towns.forEach((t,i)=>{const L=t.layout,W=L&&L.def.woods;if(!W||!F.treesFor)return;const r=W.reach+W.step*2;
       C.sliceAt({minX:t.x-r,maxX:t.x+r,minZ:t.z-r,maxZ:t.z+r},()=>F.treesFor(A.root,i),{name:"town woods "+i,pure:true,defer:true,gen:()=>F.treesForSteps(A.root,i)});});
