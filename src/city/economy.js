@@ -60,6 +60,7 @@
     "Phone Charger": { value: 15, tag: "goods" },
     Batteries:       { value: 5,  tag: "goods" },
     Newspaper:       { value: 2,  tag: "goods" },
+    Letter:          { value: 0,  tag: "key" },              // somebody's own (city/carthings.js): worth nothing to anybody else
     "Duct Tape":     { value: 6,  tag: "goods" },
     // what ties a man's hands (city/restrain.js): tape and ties are used up, cuffs come back
     "Zip Ties":      { value: 4,  tag: "goods" },
@@ -173,6 +174,8 @@
     "Flat TV":         { value: 340, tag: "valuable" },
     "Guitar Amp":      { value: 190, tag: "valuable" },
     "Power Drill":     { value: 120, tag: "valuable" },
+    "Deadbolt":        { value: 90, tag: "goods" },          // fitted at your own flat's door (city/homedoor.js)
+    "Steel Door":      { value: 1200, tag: "goods" },
     Toolbox:           { value: 90,  tag: "valuable" },
     Camera:            { value: 260, tag: "valuable" },
     "Game Console":    { value: 210, tag: "valuable" },
@@ -414,7 +417,7 @@
                   "Sandwich", "Chips", "Candy Bar", "Beef Jerky", "Gum", "Coffee", "Cigarettes", "Lighter", "Newspaper",
                   "Batteries", "Painkillers", "Bandage", "First Aid Kit", "Flashlight"],
     drugs:       ["Weed", "Pills"],
-    hardware:    ["Crowbar", "Lockpick", "Flashlight", "Batteries", "Duct Tape", "Zip Ties", "Power Drill", "Toolbox", "Hatchet",
+    hardware:    ["Deadbolt", "Steel Door", "Crowbar", "Lockpick", "Flashlight", "Batteries", "Duct Tape", "Zip Ties", "Power Drill", "Toolbox", "Hatchet",
                   "Pickaxe", "Bat", "Gas Can", "Motor Oil", "First Aid Kit", "Medkit", "Bandage", "Water"],
     electronics: ["Phone", "Laptop", "Burner Phone", "Phone Charger", "Batteries", "Camera", "Game Console", "Speakers",
                   "Boombox", "Flat TV"],
@@ -483,7 +486,8 @@
     { name: "Bison Apex",      brand: "bison", maker: "VLT",   value: 26000, rarity: 0.78, color: 0xd03b3b, s: 0.96, body: "coupe",  detailStyle: "porsche", designStyle: "apex" },
     { name: "Voltra Ion",      brand: "voltra", maker: "VLT",  value: 31000, rarity: 0.72, color: 0x67717b, s: 1.0,  body: "sedan",  detailStyle: "tesla-3", designStyle: "ion" },
     { name: "Voltra Halo",     brand: "voltra", maker: "VLT",  value: 39000, rarity: 0.78, color: 0x1470e3, s: 1.04, body: "suv",    detailStyle: "tesla-y", designStyle: "halo" },
-    { name: "Adler Kanzler",   brand: "adler", maker: "VLT",   value: 88000, rarity: 0.88, color: 0x1c2230, s: 1.1,  body: "sedan",  detailStyle: "kanzler", designStyle: "kanzler" },
+    { name: "Adler Kanzler",   brand: "adler", maker: "VLT",   value: 88000, rarity: 0.88, color: 0x18213c, s: 1.1,  body: "sedan",  detailStyle: "kanzler", designStyle: "kanzler",
+      paints: [[0x18213c, 50], [0x0e0f12, 28], [0x14281f, 7], [0x3a1016, 7], [0x5c6166, 8]] },     // (what it is ordered in: deep blue, then black),
     { name: "Voltra Surge",    brand: "voltra", maker: "VLT",  value: 54000, rarity: 0.86, color: 0xd1262f, s: 1.06, body: "sedan",  detailStyle: "tesla-s", designStyle: "surge" },
     { name: "Voltra Nova",     brand: "voltra", maker: "VLT",  value: 61000, rarity: 0.9,  color: 0x185bd6, s: 1.12, body: "suv",    detailStyle: "tesla-x", designStyle: "nova" },
     { name: "Voltra Colossus", brand: "voltra", maker: "VLT",  value: 68000, rarity: 0.91, color: 0xa8afb2, s: 1.18, body: "pickup", detailStyle: "cybertruck", designStyle: "colossus" },

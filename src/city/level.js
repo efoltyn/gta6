@@ -348,7 +348,7 @@
     // --- everything else the city already casts, normalised
     "office worker": "Office Worker", "accountant": "Accountant",
     "receptionist": "Receptionist", "executive": "Executive", "boss": "Boss",
-    "construction worker": "Builder", "dock worker": "Dock Worker",
+    "construction worker": "Builder", "dock worker": "Dock Worker", "docker": "Docker",
     "warehouse worker": "Warehouse Worker", "line cook": "Cook",
     "delivery driver": "Courier", "courier": "Courier",
     "personal trainer": "Trainer", "barber": "Barber", "mechanic": "Mechanic",

@@ -1,7 +1,7 @@
 /* ============================================================
    city/motelwindow.js: OUT BY THE BATHROOM WINDOW. (Gang City, Frontier)
 
-   Every motel room somebody may sleep in has a sash over the tub, 75 cm by
+   Every motel room somebody may sleep in has a sash over the tub, 90 cm by
    88 (city/motel.js rec.sash). From inside: "Climb out". Up onto the edge of the
    tub, the sash goes up into the wall, and through it head first, with the game's
    own move for that (systems/physics.js characterTraversal, `through`). Behind

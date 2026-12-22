@@ -419,7 +419,7 @@
   // friction ring is bare steel and whose hat is dull.
   const WHEEL_CH = {
     tread: 0, side: 1, alloy: 2, chrome: 3, rotor: 4, satin: 5, gloss: 6, dark: 7,
-    groove: 8, shoulder: 9, face: 10, pocket: 11, hat: 12, lip: 13,
+    groove: 8, shoulder: 9, face: 10, pocket: 11, hat: 12, lip: 13, silver: 14,
   };
   const WHEEL_RAMP = [
     [0.93, 0.00],   // 0  tread rubber
@@ -436,11 +436,13 @@
     [0.42, 0.55],   // 11 gunmetal-painted pockets / spoke flanks
     [0.62, 0.55],   // 12 rotor hat
     [0.08, 1.00],   // 13 polished lip
-    [0.93, 0.00],   // 14 spare (= tread)
+    [0.24, 0.42],   // 14 silver: bright on every tier, half metal over light paint (a full metal is black where there is no sky to mirror)
     [0.93, 0.00],   // 15 spare (= tread)
   ];
   CBZ.WHEEL_CH = WHEEL_CH;
   CBZ.WHEEL_RAMP_W = WHEEL_RAMP.length;
+  // NO WHEEL IS ALL MIRROR: on the two lowest tiers (a phone) there is no sky to mirror, and full metal is black
+  for (const k of ["alloy", "chrome", "rotor", "face", "lip"]) WHEEL_RAMP[WHEEL_CH[k]][1] = 0.5;
   let _wheelRamp = null;
   function wheelRamp() {
     if (_wheelRamp) return _wheelRamp;

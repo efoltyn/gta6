@@ -1747,7 +1747,8 @@
         camera.position.y += (Math.sin(chaseBuzzT * 23.1) * 0.6 + Math.sin(chaseBuzzT * 37.7) * 0.4) * a;
         camera.rotateZ((Math.sin(chaseBuzzT * 17.3) * 0.5 + Math.sin(chaseBuzzT * 29.9) * 0.5) * a * 0.12);
       }
-      fov = smoothDamp(fov, 66 + (roadCar ? CHASE_FOV_GAIN * spK : 0), fovV, 0.35, fdt); if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+      // (a dogfight on an upright phone: a wider lens, there is only a strip of sky to see him in)
+      fov = smoothDamp(fov, 66 + (roadCar ? CHASE_FOV_GAIN * spK : 0) + (craft && craft.camFar ? craft.camFar * (camera.aspect < 1 ? 12 : 4) : 0), fovV, 0.35, fdt); if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
       // AIRCRAFT BANK (CAM_AIR_BANK): lean the chase camera into a fraction of
       // the craft's roll — you feel the bank without the horizon whipping.
       // Cars publish no roll → bankK eases back to level. rotateZ runs AFTER

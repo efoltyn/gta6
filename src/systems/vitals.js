@@ -653,7 +653,7 @@
     // For the player in open modes (city/survival/gungame), hold a short knockdown
     // beat (2.5 s) rather than stranding them immobile on the floor for minutes.
     if (o.critical && !R.critical) {
-      R.critical = true;
+      R.critical = true; R.goAsked = false;
       if (isPlayer(a) && mode() !== "escape") {
         R.critDownT = 2.5;
         R.critUsedT = 16;
@@ -1080,7 +1080,9 @@
     if (!isPlayer(a) && R.critical && !R.collapsed && !(R.koT > 0) && !R.band && CBZ.bodyFall && CBZ.bodyFall.drag) {
       const by = R.by;
       const fp = by ? (isPlayer(by) ? (CBZ.player && CBZ.player.pos) : (by.pos || (by.group && by.group.position) || null)) : null;
-      try { CBZ.bodyFall.drag(a, dt, fp); } catch (e) { /* no rig */ }
+      // where to: the game knows its doors (asked once each time he is down)
+      if (!R.goAsked) { R.goAsked = true; const h = hook("crawlTo"); try { R.go = h ? h(a, fp) : null; } catch (e) { R.go = null; } }
+      try { if (CBZ.bodyFall.drag(a, dt, fp, R.go) && CBZ.voice && CBZ.voice.say && (R.callT = (R.callT || 1.2) - dt) <= 0) { R.callT = 7 + rng() * 5; CBZ.voice.say(a, "wounded"); } } catch (e) { /* no rig */ }
     }
     // hold a man on the floor for as long as this file says he is there (the
     // koMode brains read a.ko; the rig's fall is held by its long dur)

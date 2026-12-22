@@ -1914,20 +1914,26 @@
      happened beside the picture. So the view turns round your aeroplane towards him,
      by as much as he would be outside of it and no more: he stands over your nose
      against the sky, you stay in the middle. Behind you is behind you (the arrow, and
-     [C]). When he goes down it watches him fall (CBZ.airWatch, city/aircraft.js).
+     [C]). It turns AHEAD of him: smoothed twice it was 0.7 s behind a man who crosses
+     your sky at a radian a second, and he was in the picture a third of the time
+     (measured; now four fifths). When he goes down it watches him fall (CBZ.airWatch, city/aircraft.js).
      craft.lean / craft.tilt rad, craft.camFar 0..1 (systems/camera.js reads the two last). */
   function leanTo(craft, dt) {
-    let want = 0, tilt = 0, far = 0;
+    let want = 0, tilt = 0, far = 0; const L = craft.look || (craft.look = { a: null, ra: 0, h: craft.heading, rh: 0, side: false });
+    const wr = function (q) { while (q > Math.PI) q -= 2 * Math.PI; while (q < -Math.PI) q += 2 * Math.PI; return q; }, ek = 1 - Math.exp(-dt * 6);
+    if (dt > 0) L.rh += (Math.max(-1.6, Math.min(1.6, wr(craft.heading - L.h) / dt)) - L.rh) * ek; L.h = craft.heading;
     if (fighter(craft) && !craft.onGround && CBZ.camera) {
       const W = CBZ.airWatch, w = W && W.pos && (CBZ.now || 0) < W.until && (CBZ.now || 0) >= W.from ? W.pos : null, f = w || foe(craft);
       const dx = f ? f.x - craft.pos.x : 0, dy = f ? f.y - craft.pos.y : 0, dz = f ? f.z - craft.pos.z : 0, h = Math.hypot(dx, dz);
       if (f && h < 1200) {
         const vh = (CBZ.camera.fov || 60) * Math.PI / 360, hh = Math.atan(Math.tan(vh) * (CBZ.camera.aspect || 1)); let a = Math.atan2(dx, dz) - craft.heading; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI;
         far = 1; const b = Math.abs(a), e = Math.atan2(dy, h || 1);
-        if (b < 1.9) { want = Math.sign(a) * Math.min(1.35, Math.max(0, b - hh * 0.5)); tilt = -Math.sign(e) * Math.min(0.5, Math.max(0, Math.abs(e) - vh * 0.3)); }
+        if (L.a != null && dt > 0) L.ra += (Math.max(-1.6, Math.min(1.6, wr(a - L.a) / dt)) - L.ra) * ek; L.a = a; L.side = b < (L.side ? 2.05 : 1.85);
+        if (L.side) { want = Math.sign(a) * Math.min(1.35, Math.max(0, b - hh * 0.5)); if (Math.abs(want) > 0.02 && Math.abs(want) < 1.34) want += L.ra * 0.3; tilt = -Math.sign(e) * Math.min(0.5, Math.max(0, Math.abs(e) - vh * 0.3)); }
       }
     }
-    const k = 1 - Math.exp(-dt * 2.8); craft.lean = (craft.lean || 0) + (want - (craft.lean || 0)) * k; craft.tilt = (craft.tilt || 0) + (tilt - (craft.tilt || 0)) * k; craft.camFar = (craft.camFar || 0) + (far - (craft.camFar || 0)) * (1 - Math.exp(-dt * 1.2));
+    if (!far) { L.a = null; L.ra = 0; L.side = false; }
+    const k = 1 - Math.exp(-dt * 8), most = 2.6 * dt; craft.lean = (craft.lean || 0) + Math.max(-most, Math.min(most, (want - (craft.lean || 0)) * k)); craft.tilt = (craft.tilt || 0) + (tilt - (craft.tilt || 0)) * (1 - Math.exp(-dt * 4)); craft.camFar = (craft.camFar || 0) + (far - (craft.camFar || 0)) * (1 - Math.exp(-dt * 1.2));
     return craft.lean;
   }
   // where he will be when your rounds are there, and how far your nose is off it (rad); null with nobody near enough
@@ -3039,7 +3045,8 @@
         !(CBZ.camRecenterSuspended && CBZ.camRecenterSuspended())) {
       // 0.04^dt: the chase swings in behind the nose with a ~0.3 s lag (it was
       // 0.15^dt, ~0.55 s, so a turn showed the camera catching up first)
-      CBZ.cam.yaw = CBZ.lerpAngle(CBZ.cam.yaw, craft.heading + Math.PI + leanTo(craft, dt), 1 - Math.pow(0.04, dt));
+      const ln = leanTo(craft, dt), fk = craft.camFar || 0;      // (in a fight the view keeps up with the turn too)
+      CBZ.cam.yaw = CBZ.lerpAngle(CBZ.cam.yaw, craft.heading + Math.PI + ln + (craft.look ? craft.look.rh * 0.17 * fk : 0), 1 - Math.pow(0.04, dt * (1 + 0.8 * fk)));
     }
     // resupply if you settle back onto the base
     if (RESUPPLY_AT_BASE && (craft.ammo < craft.maxAmmo || craft.gun < GUN_ROUNDS || craft.flares < FLARE_BURSTS)) {

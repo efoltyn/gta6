@@ -723,6 +723,12 @@ const _vEnd = { x: 0, y: 0, z: 0 };
    of him and run in front of him, and he drove over them. Looked at eight times
    a second, as far ahead as he needs to stop. */
 const _vMates = [];
+// (his own men may be rows in the infantry's book, city/armyrealm.js F.rows: no body on the grid, a man all the same)
+function rowAhead(u, dx, dz, from, to, wide) {
+  const R = u.force && u.force.rows, C = STORE && STORE.cols; if (!R || !C || !R.length) return false; const d = Math.hypot(dx, dz) || 1, fx = dx / d, fz = dz / d;
+  for (let i = 0; i < R.length; i++) { const r = R[i]; if (C.life[r] !== 1 && C.life[r] !== 2) continue; const m = STORE.ref[r]; if (m && (m.vehicle || m.inVeh)) continue; const x = C.x[r] - u.pos.x, z = C.z[r] - u.pos.z, a = x * fx + z * fz; if (a > from && a < to && Math.abs(x * fz - z * fx) < wide + a * 0.012) return true; }
+  return false;
+}
 function mateAhead(u, thr) {
   if (u._aheadT != null && simT < u._aheadT && u._aheadT - simT < 0.2) return u._ahead;
   u._aheadT = simT + 0.12; u._ahead = false;
@@ -733,6 +739,7 @@ function mateAhead(u, thr) {
     const x = o.pos.x - u.pos.x, z = o.pos.z - u.pos.z, along = x * fx + z * fz;
     if (along > u.vlen * 0.5 && along < reach && Math.abs(x * fz - z * fx) < u.vwid + 0.55) u._ahead = true;
   }
+  if (!u._ahead) u._ahead = rowAhead(u, fx, fz, u.vlen * 0.5, reach, u.vwid + 0.55);
   return u._ahead;
 }
 function vehMove(u, sdt, ctrl) {
@@ -945,7 +952,7 @@ function vehFight(u, sdt) {
     if (w.kind !== "mg" && !w.indirect && !u.air && !t.air && hullInLane(u, t)) { W.cool = 0.5; u._laneHeld = simT; continue; }
     // and in a city, where the men go forward in FRONT of their vehicles, the gunner on the roof does not fire
     // through them either: every line ends at the same one man (of ten who came, he had shot six)
-    if (w.kind === "mg" && u.force && !u.air && !t.air && mateInLane(u, t, 1.6)) { W.cool = 0.25; continue; }
+    if (w.kind === "mg" && u.force && !u.air && !t.air && (mateInLane(u, t, 1.6) || rowAhead(u, t.pos.x - u.pos.x, t.pos.z - u.pos.z, 0, Math.min(dist - 0.6, 120), 2.2))) { W.cool = 0.25; continue; }
     // a gun with its own sector off the hull (a door gun: yawLo..yawHi from
     // the nose) never fires out of it, whatever its mount
     if (w.yawLo != null && w.yawHi != null && (rel < w.yawLo || rel > w.yawHi)) continue;

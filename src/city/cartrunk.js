@@ -366,6 +366,7 @@
         const was = st.openT;
         if (st.openT < st.want) st.openT = Math.min(st.want, st.openT + OPEN_S * dt);
         else if (st.openT > st.want) st.openT = Math.max(st.want, st.openT - SHUT_S * dt);
+        if (CBZ.carThings && (was <= 0.001) !== (st.openT <= 0.001)) CBZ.carThings.show(car, st.openT > 0.001);          // what lies in it is there while one can see in
         if (was <= 0.001 && st.openT > 0.001 && car.pos) sfxAt("door_open", car.pos.x, car.pos.z, { volume: 0.8 });
         if (was > 0.001 && st.openT <= 0.001 && car.pos) sfxAt("door_close", car.pos.x, car.pos.z, { volume: 1 });
         st.jolt = Math.max(0, st.jolt - dt);
@@ -569,6 +570,8 @@
     const open = !T.lid || lidOpen(car) > 0.5;
     const nb = bagsIn(car).length;
     if (open && (n > 0 || nb > 0)) return "Take out";
+    // what its owner left in it (city/carthings.js), one thing at a time
+    if (open && CBZ.carThings && CBZ.carThings.boot(car).length) return CBZ.carThings.verb(car);
     if (!T.lid) return null;
     return open ? "Shut" : "Open";
   }
@@ -615,6 +618,7 @@
       CBZ.prisonPrompt("car-trunk", "@cityTrunkStow", "Trunk", { at: _pin, d2: hit.d2 * 0.5, key: "F", bind: true, city: true });
       return;
     }
+    if (!T.lid && CBZ.carThings) CBZ.carThings.show(car, true);          // (a pickup's bed is always open)
     const verb = verbFor(car);
     if (!verb) return;
     pinCar = car;
@@ -647,6 +651,7 @@
       if (CBZ.interactions && CBZ.interactions.refresh) CBZ.interactions.refresh();
       return !!ok;
     }
+    if (open && CBZ.carThings && CBZ.carThings.boot(car).length) return CBZ.carThings.take(car);
     if (!T.lid) return false;
     lid(car, !open);
     // lifting a lid on a man in front of people is the moment they see him

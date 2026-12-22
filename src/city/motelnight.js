@@ -23,12 +23,21 @@
    six in the morning. Whoever left, was robbed or was killed stays so tonight.
    Bodies only while you are within seventy metres. Adults only.
 
+   AN INN HAS ONE TOO (place(), city/fitout_house.js): one of its guest rooms, not
+   the one the landlady lets, another each night, with the same people, the same
+   words and the same door. A room is a record: { x, z, gy, nx, nz (out of its
+   door), door, walk, site, label }; one that is not a motel's brings its own floor
+   along: spots, sill (inside the door), via (the mouth of its entry), bag, bagY,
+   inside(q). Whoever else sleeps in the inn is a tenant like one in a flat
+   (city/fitout_plans.js), behind a bolted door (door.lodger).
+
    Everything runs on the game's own clock (one tick, four times a second).
 
    API  CBZ.cityMotelNight
      tonight(lot)   { kind, quiet, gone, knocks, bag, people } | null
      someone(door)  is this the shut door of a room somebody is in
      knock(door)    you knock
+     place(lot, M)  a house with such rooms: M = { next (a getter), lets, any } -> M
      take(lot)      somebody else has them now (city/motelcaller.js) -> the people
      back(lot, L)   and gives them back
      takeBag(lot, by) by: whose pocket it goes into; nobody: yours
@@ -48,7 +57,8 @@
   const nightNo = function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; };          // (the sun's day turns over at six in the morning: one number for a whole night)
   const hour = function () { return CBZ.citySunHour ? CBZ.citySunHour() : 12; };
   const open = function () { const h = hour(); return h >= 19 || h < 6; };
-  const motelOf = function (lot) { return (lot && lot.building && lot.building.motelOf) || null; };
+  const HOUSES = new Map();                                    // lot -> { next, lets, any }: the inns
+  const motelOf = function (lot) { return (lot && lot.building && lot.building.motelOf) || HOUSES.get(lot) || null; };
   const you = function () { return (CBZ.city && CBZ.city.playerActor) || CBZ.player; };
   const pay = function (n) { if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(n); if (CBZ.sfx) CBZ.sfx("coin"); };
   const crime = function (n, q, type) { if (CBZ.cityCrime) { try { CBZ.cityCrime(n, { x: q.x, z: q.z, type: type }); } catch (e) {} } };
@@ -76,26 +86,27 @@
     const n = nightNo(); let R = REC.get(lot);
     if (R && R.night === n) return R;
     if (R) { away(R); mend(M); }
-    const kind = M && M.next ? draw(lot, n) : null, h = hash(lot.cx + n * 5.3, lot.cz, 0x6e3);
-    R = { night: n, lot: lot, kind: kind, h: h, peds: [], names: [], quiet: false, knocks: 0, raps: 0, gone: !kind, t: 2 + h * 3, line: Math.floor(h * 97), who: 0, at: 0,
+    const kind = M && (M.next || M.any) ? M.kind ? M.kind(n) : draw(lot, n) : null, h = hash(lot.cx + n * 5.3, lot.cz, 0x6e3);
+    R = { night: n, lot: lot, kind: kind, h: h, peds: [], names: M && M.names && kind ? M.names() : [], quiet: false, knocks: 0, raps: 0, gone: !kind, t: 2 + h * 3, line: Math.floor(h * 97), who: 0, at: 0,
       door: 0, answer: "", told: false, inside: 0, paid: false, off: null, lamp: null, bag: kind === "bag" ? { cash: 600 + Math.round(h * 36) * 50, taken: false, mesh: null, x: 0, z: 0 } : null };
     REC.set(lot, R);
     return R;
   }
 
   // the doors that were kicked in last night have been seen to
-  function mend(M) { for (const r of M ? M.lets.concat(M.next || []) : []) { const d = r.door; if (d) { d.forced = false; d.unlocked = false; d.kicks = 0; } if (r.sash && CBZ.cityMotelWindow) CBZ.cityMotelWindow.shut(r); } }
+  function mend(M) { for (const r of !M ? [] : M.inn ? Object.keys(M.rooms).map(function (k) { return M.rooms[k]; }) : M.lets.concat(M.next || [])) { const d = r.door; if (d) { d.forced = false; d.unlocked = false; d.kicks = d.knocks = 0; } if (r.sash && CBZ.cityMotelWindow) CBZ.cityMotelWindow.shut(r); } }
 
   // the room's own metres -> the world (its front points along nx, nz)
   function at(r, q) { return { x: r.x + r.nz * q[0] + r.nx * q[1], z: r.z - r.nx * q[0] + r.nz * q[1] }; }
   function inRoom(r, q) {
+    if (r.inside) return r.inside(q);
     const dx = q.x - r.x, dz = q.z - r.z, lx = dx * r.nz - dz * r.nx, lz = dx * r.nx + dz * r.nz;
     return Math.abs(lx) < 2.15 && Math.abs(lz) < 3.75 && Math.abs((q.y || 0) - (r.gy || 0)) < 1.6;
   }
 
   function body(r, R, i) {
     if (!CBZ.cityPostNpc) return null;
-    const q = at(r, SPOT[R.kind][0][i]), bag = R.kind === "bag", woman = R.kind === "couple" ? i === 1 : R.kind === "hiding" && R.h > 0.5;
+    const q = at(r, (r.spots || SPOT)[R.kind][0][i]), bag = R.kind === "bag", woman = R.kind === "couple" ? i === 1 : R.kind === "hiding" && R.h > 0.5;
     let p = null;
     try {
       p = CBZ.cityPostNpc(q.x, q.z, { job: "motel guest", archetype: bag ? "professional" : "worker", gender: woman ? "f" : "m", name: R.names[i] || undefined, wealth: 0.3, aggr: bag ? 0.75 : 0.25,
@@ -115,6 +126,13 @@
     if (p.target && p.target.set) p.target.set(q.x, 0, q.z);
     return d;
   }
+  // about his own room: round the corner of its entry, if it has one
+  function walk(p, r, q, v, face) {
+    const V = r.via; if (!V) return move(p, at(r, q), v, face);
+    const dx = p.pos.x - r.x, dz = p.pos.z - r.z, lx = dx * r.nz - dz * r.nx, lz = dx * r.nx + dz * r.nz;
+    if ((lz - V[1]) * (q[1] - V[1]) < -0.01 && Math.abs(lx - V[0]) > 0.22 && Math.hypot(lx - V[0], lz - V[1]) > 0.22) { move(p, at(r, V), v, null); return 99; }
+    return move(p, at(r, q), v, face);
+  }
   // his life is his own again
   function letGo(p) { if (!p) return; p.moveOrder = null; p.controlled = false; p._navOk = false; p._motelGuest = null; if (!p.dead && p.state === "idle") p.state = "walk"; }
   function away(R) {
@@ -130,15 +148,15 @@
     if (!want || B.taken) { if (B.mesh && B.mesh.parent) B.mesh.parent.remove(B.mesh); B.mesh = null; return; }
     if (B.mesh || !THREE || !CBZ.scene) return;
     if (!bagGeo) { bagGeo = new THREE.CapsuleGeometry(0.15, 0.34, 3, 10); bagGeo.rotateZ(Math.PI / 2); bagMat = new THREE.MeshLambertMaterial({ color: 0x23272b }); }
-    const m = new THREE.Mesh(bagGeo, bagMat), q = at(r, BAG);
-    m.position.set(q.x, (r.gy || 0) + 0.73, q.z); m.rotation.y = Math.atan2(r.nx, r.nz) + 0.4; m.castShadow = true; m.userData.dynamic = true;
+    const m = new THREE.Mesh(bagGeo, bagMat), q = at(r, r.bag || BAG);
+    m.position.set(q.x, (r.gy || 0) + (r.bagY || 0.73), q.z); m.rotation.y = Math.atan2(r.nx, r.nz) + 0.4; m.castShadow = true; m.userData.dynamic = true;
     CBZ.scene.add(m); B.mesh = m; B.x = q.x; B.z = q.z;
   }
   // the light in the room: one of the street's own (city/props.js lends its few real lights to the nearest bulbs)
   function lamp(R, r, want) {
     const A = CBZ.city && CBZ.city.arena, L = A && A._lightCandidates; if (!!R.lamp === want) return;
     if (!want) { const i = L ? L.indexOf(R.lamp) : -1; if (i >= 0) L.splice(i, 1); R.lamp = null; return; }
-    if (!L) return;
+    if (!L || r.spots) return;                                // (an inn's rooms have their own light, city/fitout_house.js)
     const q = at(r, LAMP); R.lamp = { x: q.x, y: (r.gy || 0) + 2.2, z: q.z, kind: "lamp", ref: { broken: false } }; L.push(R.lamp);
   }
 
@@ -147,7 +165,9 @@
     // (through the wall it is a voice, not a face: systems/speech.js `wall`)
     try { return CBZ.speech.say(p, line, { wall: true, ear: loud ? 17 : 10, secs: 2.8 }); } catch (e) { return false; }
   }
-  function swing(r, want) { const d = r.door; if (d && !!d.open !== want && CBZ.cityUnitDoors) { try { CBZ.cityUnitDoors.setOpen(d, want, "body"); } catch (e) {} } }
+  function swing(r, want) {
+    const d = r.door; if (d && d.street) { const q = d.street; if (!!q.open !== want) { q.open = q.stay = want; q.noAuto = !want; q.hold = 0; } return; }      // (a house's own door, city/homedoor.js)
+    if (d && !!d.open !== want && CBZ.cityUnitDoors) { try { CBZ.cityUnitDoors.setOpen(d, want, "body"); } catch (e) {} } }
   function turnOn(p) { if (p._motelGuest && p._motelGuest.kind === "bag" && CBZ.actorHolster) { try { CBZ.actorHolster(p, false); } catch (e) {} } p.moveOrder = null; p.controlled = false; p.rage = you(); p.state = "fight"; }
 
   /* ---- the evening in that room, four times a second */
@@ -164,14 +184,14 @@
     if (R.door > 0) {
       // you knocked: he comes to the door and says it to your face
       R.door -= dt;
-      if (move(A, at(r, DOOR), 1.6, out) < 0.5 && !R.told) { R.told = true; swing(r, true); speak(A, R.answer, true); }
+      if (walk(A, r, r.sill || DOOR, 1.6, out) < 0.5 && !R.told) { R.told = true; swing(r, true); speak(A, R.answer, true); }
       if (R.door <= 0) { swing(r, false); R.t = 6; }
       return;
     }
-    const S = SPOT[R.kind], s = S[R.at % S.length];
+    const S = (r.spots || SPOT)[R.kind], s = S[R.at % S.length];
     for (let i = 0; i < R.peds.length; i++) {
       const p = R.peds[i], o = R.peds[1 - i];
-      move(p, at(r, s[i]), couple ? 1.5 : 0.9, o ? Math.atan2(o.pos.x - p.pos.x, o.pos.z - p.pos.z) : s[i][1] > 3 ? out : out + Math.PI + 0.6);
+      walk(p, r, s[i], couple ? 1.5 : 0.9, o ? Math.atan2(o.pos.x - p.pos.x, o.pos.z - p.pos.z) : s[i][1] > 3 ? out : out + Math.PI + 0.6);
     }
     if ((R.t -= dt) > 0) return;
     const L = SAY[R.kind], say = L[R.line % L.length];
@@ -196,14 +216,21 @@
   }
 
   /* ---- your knuckles on the door */
-  function roomOf(d) { const r = d && d.motelRoom; return r && r.next && r.site ? r : null; }
+  function roomOf(d) { const r = d && d.motelRoom, M = r && r.site ? motelOf(r.site) : null; return M && M.next === r ? r : null; }
+  // a guest who only sleeps there (door.lodger -> him, or null when he is out or up and gone)
+  function sleeper(d) { const p = d && d.lodger && !d.open ? d.lodger() : null; return p && !p.dead && !p.rage && p.state !== "flee" ? p : null; }
   function someone(d) {
-    const r = roomOf(d); if (!r || !on() || d.open || !open()) return false;
-    const R = recOf(r.site, motelOf(r.site)); return !!(R.kind && !R.gone);
+    const r = roomOf(d); if (r && on() && !d.open && open()) { const R = recOf(r.site, motelOf(r.site)); if (R.kind && !R.gone) return r; }
+    return sleeper(d) || (CBZ.cityNeighbours && CBZ.cityNeighbours.tenantAt(d)) || null;             // (a flat's tenant, city/neighbours.js)
   }
   function knock(d) {
-    if (!someone(d)) return false;
-    const r = roomOf(d), R = REC.get(r.site), A = R.peds[0]; if (R.door > 0 || R.raps > 0) return false;
+    const at0 = someone(d); if (!at0) return false;
+    const r = at0 === roomOf(d) ? at0 : null; if (!r) {
+      const p = sleeper(d); if (!p) return CBZ.cityNeighbours.knock(d);
+      d.knocks = (d.knocks || 0) + 1; if (CBZ.sfxAt) CBZ.sfxAt("hit", d.x, d.z, { volume: 0.35 });
+      if (p) speak(p, d.knocks === 1 ? "What? It's the middle of the night." : d.knocks === 2 ? "Go away. I'll have the landlady up." : "I'm not opening.", true); return !!p;
+    }
+    const R = REC.get(r.site), A = R.peds[0]; if (R.door > 0 || R.raps > 0) return false;
     R.knocks++; R.raps = 3;
     if (!A) return true;
     if (R.kind === "couple") { const kind = R.knocks > 1 || R.h < 0.62; if (kind) R.quiet = true; R.answer = kind ? "Too loud? Yeah. Sorry. We're done." : "Mind your own room."; R.told = false; R.door = 6; }
@@ -220,14 +247,14 @@
   function off(R, r, dt) {
     const F = R.off, p = F.p; F.t += dt;
     if (p.dead || p.rage || p.ko > 0 || p.surrender || F.t > 14) { letGo(p); R.off = null; return; }
-    if (F.leg === 0) { if (move(p, at(r, DOOR), 2.4, null) < 0.5) { swing(r, true); F.leg = 1; } return; }
+    if (F.leg === 0) { if (walk(p, r, r.sill || DOOR, 2.4, null) < 0.5) { swing(r, true); F.leg = 1; } return; }
     if (move(p, r.walk, 3.4, null) > 0.6) return;
     letGo(p); R.off = null;
     if (CBZ.leave && CBZ.leave.go) { try { CBZ.leave.go(p, { tag: "motel-bag", run: true }); } catch (e) {} }
   }
 
   function noise(lot) {
-    const M = motelOf(lot); if (!M || !M.next || !on()) return null;
+    const M = motelOf(lot); if (!M || !(M.next || M.any) || !on()) return null;
     const R = recOf(lot, M); return !R.kind || R.gone || R.quiet ? "" : WALL[R.kind];
   }
 
@@ -257,6 +284,7 @@
     return B.cash;
   }
 
+  function place(lot, M) { if (M) HOUSES.set(lot, M); return HOUSES.get(lot) || null; }
   function take(lot) {
     const M = motelOf(lot), r = M && M.next, R = r ? recOf(lot, M) : null; if (!R || !R.kind || R.gone || !on()) return null;
     if (!R.peds.length) for (let i = 0; i < (R.kind === "couple" ? 2 : 1); i++) { const p = body(r, R, i); if (p) R.peds.push(p); }
@@ -272,7 +300,7 @@
     if (g.mode !== "city" || g.state !== "playing" || !CBZ.cityMotels) return;
     wire();
     const P = CBZ.player; if (!P || !P.pos) return;
-    const L = CBZ.cityMotels(), now = on() && open();
+    const L = CBZ.cityMotels(), now = on() && open(); HOUSES.forEach(function (M, lot) { L.push({ lot: lot, M: M }); });
     for (let i = 0; i < L.length; i++) {
       const lot = L[i].lot, r = L[i].M && L[i].M.next, d = r ? Math.hypot(P.pos.x - r.x, P.pos.z - r.z) : Infinity;
       if (!r || !now || d > FAR) { const o = REC.get(lot); if (o && (o.peds.length || o.off)) away(o); continue; }
@@ -284,9 +312,12 @@
     for (const R of REC.values()) if (R.night !== nightNo() && !L.some(function (q) { return q.lot === R.lot; })) { away(R); REC.delete(R.lot); }
   }
   CBZ.onUpdate(39.35, tick);
+  /* which of an inn's rooms it is tonight: labels in, one label out, another one every night */
+  function pick(lot, labels) { const n = labels.length; return n ? labels[(Math.floor(hash(lot.cx, lot.cz, 0x6e7) * n) + nightNo() * (n > 2 ? n - 1 : 1)) % n] : null; }
   CBZ.cityMotelNight = {
+    pick: pick, hours: function () { return on() && open(); },
     tonight: function (lot) { const M = motelOf(lot); if (!M) return null; const R = recOf(lot, M); return R.kind ? { kind: R.kind, quiet: R.quiet, gone: R.gone, knocks: R.knocks, bag: R.bag ? { cash: R.bag.cash, taken: R.bag.taken } : null, people: R.peds.slice() } : null; },
-    someone: someone, knock: knock, noise: noise, takeBag: function (lot, by) { const R = REC.get(lot); return R ? takeBag(R, by) : 0; }, take: take, back: back, _rec: REC,
+    placeOf: motelOf, someone: function (d) { return !!someone(d); }, knock: knock, noise: noise, takeBag: function (lot, by) { const R = REC.get(lot); return R ? takeBag(R, by) : 0; }, take: take, back: back, place: place, _rec: REC,
     kit: { at: at, inRoom: inRoom, move: move, letGo: letGo, speak: speak, swing: swing },       // (city/motelcaller.js: the same rooms, the same bodies)
   };
 })();

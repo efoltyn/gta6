@@ -102,6 +102,7 @@
       if(lay){F.townGround?.(A.root,lay);F.townExtras?.(A,town,lay);}             // (dress.js)
       town.shops=A.shopLots.slice(n);
       town.region=C.registerCityRegion(A,{name:name(i),biome:cfg.biome,kind:"rect",...(lay?lay.rect:{minX:x-76,maxX:x+76,minZ:z-76,maxZ:z+76})});
+      if(lay&&F.walks&&town.region)town.region.walked=true;
     });
   };
   /* GROUND KEPT FOR WHAT COMES NEXT (the board's F2 and D1). Nothing grows, is

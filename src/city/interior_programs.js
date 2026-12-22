@@ -1610,6 +1610,12 @@
           note("Unlocked " + d.label + ".", 1.8);
         },
       }, {
+        // a better lock for your own flat (city/homedoor.js)
+        id: "unit-door-fit", slot: "j",
+        canShow: function (d) { return !!(CBZ.cityHomeDoor && CBZ.cityHomeDoor.offer(d)); },
+        label: function (d) { return "Fit the " + CBZ.cityHomeDoor.offer(d).toLowerCase(); },
+        onSelect: function (d) { CBZ.cityHomeDoor.fit(d); },
+      }, {
         // the men outside want to know something (city/motelcaller.js)
         id: "unit-door-tell", slot: "i", bad: true,
         canShow: function (d) { return !!(CBZ.cityMotelCaller && CBZ.cityMotelCaller.asks(d)); },
@@ -1623,7 +1629,7 @@
       }, {
         // somebody is in there (city/motelnight.js: the room beside the cheap one)
         id: "unit-door-knock", slot: "e",
-        canShow: function (d) { return !!d && !d.open && !d.free && !unitMayOpen(d) && !!(CBZ.cityMotelNight && CBZ.cityMotelNight.someone(d)); },
+        canShow: function (d) { return !!d && !d.open && !unitMayOpen(d) && !!(CBZ.cityMotelNight && CBZ.cityMotelNight.someone(d)); },
         label: "Knock",
         onSelect: function (d) { CBZ.cityMotelNight.knock(d); },
       }, {
@@ -1673,14 +1679,15 @@
       }],
     });
     I.describe("unitdoor", function (d) {
-      if (d.free) return { label: "", note: "" };
+      if (d.free && !d.lodger) return { label: "", note: "" };
+      if (d.lodger) return { label: d.label.replace(/^r/, "R"), note: d.open || unitMayOpen(d) ? "" : "Bolted" };       // (a guest room of an inn, city/fitout_house.js)
       if (isOwnedHomeDoor(d)) {
         const lot = unitLot(d);
         const hName = lot && lot.building && lot.building.home && lot.building.home.name;
         return {
           label: (hName ? hName + " · " : "Your Apartment · ") + d.label,
           role: "YOUR HOME",
-          note: d.open ? "Open" : "Your apartment",
+          note: d.open ? "Open" : (CBZ.cityHomeDoor && CBZ.cityHomeDoor.word(d)) || "Your apartment",
         };
       }
       return { label: d.label, note: d.open ? "Open" : (unitMayOpen(d) ? "Your key fits" : "Locked. Neighbor's apartment.") };

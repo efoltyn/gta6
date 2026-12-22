@@ -169,6 +169,7 @@
     }
     return best || up || any;
   }
+  CBZ.cityLodgingLets = roomToLet;                             // the landlady's spare room: nobody else sleeps in it (city/fitout_house.js)
   function inRoom(plan, b, r, bed) {
     const p = toLocal(b, bed.x, bed.y, bed.z), F = plan.F;
     const d = F.dOf(p.x, p.z), t = F.tOf(p.x, p.z);

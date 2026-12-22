@@ -861,7 +861,7 @@
     if (bed.kind === "bedroll") kind = "ground";
     else if (bedOwned(bed)) {
       kind = "own";
-      if (typeof bed.isMine === "function") { try { if (bed.isMine()) kind = "motel"; } catch (e) {} }
+      if (typeof bed.isMine === "function" && !bed.homeBed) { try { if (bed.isMine()) kind = "motel"; } catch (e) {} }        // (homeBed: the tenant's own mattress, city/origins.js)
       if (CBZ.cityLodgingBedMine) { try { if (CBZ.cityLodgingBedMine(bed)) kind = "motel"; } catch (e) {} }
     }
     try { return NS.sleep({ kind: kind, x: bed.x, z: bed.z, lot: bed.lot || lotOf(bed) }); } catch (e) { return null; }

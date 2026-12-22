@@ -22,7 +22,7 @@
 
   let set = null;
   function mats(trim) {
-    if (!set) set = { deep: K.flat("vista-deep", 0x050607), rubber: K.flat("vista-rubber", 0x16181b), grey: K.flat("vista-grey", 0x2c2f33), bowl: K.flat("vista-bowl", 0x9ca3aa), amber: K.flat("vista-amber", 0xb03c04), clear: K.flat("vista-clear", 0xa8adb0), red: K.flat("vista-red", 0x6a0508), pane: pane() };
+    if (!set) set = { deep: K.flat("vista-deep", 0x050607), rubber: K.flat("vista-rubber", 0x16181b), grey: K.flat("vista-grey", 0x2c2f33), silver: K.flat("vista-silver", 0x9aa0a6), bowl: K.flat("vista-bowl", 0x9ca3aa), amber: K.flat("vista-amber", 0xb03c04), clear: K.flat("vista-clear", 0xa8adb0), red: K.flat("vista-red", 0x6a0508), pane: pane() };
     if (trim) set.dark = trim; if (!set.dark) set.dark = set.rubber; return set;
   }
   // ten summers: the plastic over the lamps has gone a little yellow and a little blind
@@ -48,14 +48,14 @@
     }
     // the two openings: dark, three slats each, a line of chrome over the upper one: that is all the jewellery it has
     const full = (R) => R.concat(R.slice().reverse().filter((q) => q[0] > 0.001).map((q) => [-q[0], q[1]])), g = full([[0, 0.608], G[0], G[1], G[2], [0, 0.714]]), j = full(jaw); for (const [R, o, dp] of [[g, 0, 0.10], [j, D, 0.14]]) { const A = R.map((q) => at(q[0], q[1], o)), E = R.map((q) => at(q[0] * 0.97, q[1], o - dp)); B.wall(C.deep, A, E, V(0, R === g ? 0.66 : 0.40, zN - 0.03)); B.poly(C.deep, R, null, (q) => at(q[0] * 0.97, q[1], o - dp), front); }
-    for (const y of [0.632, 0.658, 0.684]) run(C.rubber, y, -0.300, 0.300, -0.016, 0.009, 0.030, 4); for (const y of [0.372, 0.400, 0.428]) run(C.rubber, y, -0.405, 0.405, D - 0.022, 0.008, 0.034, 4); run(M.chrome, 0.712, -0.292, 0.292, 0.004, 0.012, 0.010, 4);
-    B.bar(M.chrome, at(-0.045, 0.660, 0.004), at(0.045, 0.660, 0.004), 0.030, 0.010, front);
+    for (const y of [0.632, 0.658, 0.684]) run(C.rubber, y, -0.300, 0.300, -0.016, 0.009, 0.030, 4); for (const y of [0.372, 0.400, 0.428]) run(C.rubber, y, -0.405, 0.405, D - 0.022, 0.008, 0.034, 4); run(C.silver, 0.712, -0.292, 0.292, 0.004, 0.012, 0.010, 4);
+    B.bar(C.silver, at(-0.045, 0.660, 0.004), at(0.045, 0.660, 0.004), 0.030, 0.010, front);
   }
   /* The lamp: two bowls pressed out of one sheet, a bulb in each, the outer corner orange. */
   function lampIn(B, M, C, s, ring, f, w) {
     const front = [0, 0, 1], cx = s * (0.35 + w - 0.03) / 2, cy = 0.660, Z = (x) => f(x) - 0.062, A = ring.map((q) => V(q[0], q[1], f(q[0]))), E = ring.map((q) => { const x = lerp(q[0], cx, 0.06); return V(x, lerp(q[1], cy, 0.10), Z(x)); });
     B.wall(C.bowl, A, E, V(cx, cy, f(cx) - 0.02)); B.sheet(C.bowl, E.map((q) => [q[0], q[1]]), null, Z, 1);
-    for (const x of [0.420, 0.530]) { const o = V(s * x, 0.657, Z(x) + 0.004), n = unit([s * 0.10, 0, 1]); B.tube(M.chrome, o, add(o, n, 0.034), 0.016, 0.044, 14, true); B.tube(C.bowl, add(o, n, 0.034), add(o, n, 0.028), 0.044, 0.049, 14); B.disc(M.front, add(o, n, 0.004), n, 0.024, 10, 0.016); }
+    for (const x of [0.420, 0.530]) { const o = V(s * x, 0.657, Z(x) + 0.004), n = unit([s * 0.10, 0, 1]); B.tube(C.silver, o, add(o, n, 0.034), 0.016, 0.044, 14, true); B.tube(C.bowl, add(o, n, 0.034), add(o, n, 0.028), 0.044, 0.049, 14); B.disc(M.front, add(o, n, 0.004), n, 0.024, 10, 0.016); }
     { const a = w - 0.078, b = w - 0.034, q = (x, y) => V(s * x, y, f(x) - 0.020); for (let i = 0; i < 3; i++) { const x0 = lerp(a, b, i / 3), x1 = lerp(a, b, (i + 1) / 3), xm = (x0 + x1) / 2, r = (x, y) => add(q(x, y), [0, 0, 0.010]); B.quad(C.amber, q(x0, 0.624), r(xm, 0.624), r(xm, 0.684), q(x0, 0.684), [-s, 0, 1]); B.quad(C.amber, r(xm, 0.624), q(x1, 0.624), q(x1, 0.684), r(xm, 0.684), [s, 0, 1]); } }
     B.sheet(C.pane, ring, null, (x) => f(x) + 0.001, 1); for (let i = 0; i < ring.length; i++) B.bar(C.rubber, add(A[i], front, 0.0), add(A[(i + 1) % ring.length], front, 0.0), 0.006, 0.006, front);
   }
@@ -72,10 +72,10 @@
       { const n = [0, 0.26, 0.50, w - 0.006]; for (let i = 0; i < 3; i++) B.bar(C.rubber, q(n[i], 0.540, 0.004), q(n[i + 1], 0.540, 0.004), 0.036, 0.016, back); const z = [zT, zT + 0.004, zT + 0.02, zT + 0.06, zT + 0.12, zT + 0.30, S.axles[1] - S.wheelR - 0.085]; strip(B, C.rubber, S, sec, s, z.map((e) => [e, atY(sec, e, 0.540)]), 0.036, 0.013); B.bar(C.red, q(w - 0.16, 0.455, 0.002), q(w - 0.05, 0.455, 0.002), 0.026, 0.008, back); }
     }
     // the boot's handle with its two little lamps over the plate; one pipe, bent down a little
-    B.bar(M.chrome, at(-0.17, 0.893, 0.008), at(0.17, 0.893, 0.008), 0.018, 0.020, back); B.quad(C.dark, at(-0.29, 0.725, 0.002), at(0.29, 0.725, 0.002), at(0.29, 0.880, 0.002), at(-0.29, 0.880, 0.002), back);
+    B.bar(C.silver, at(-0.17, 0.893, 0.008), at(0.17, 0.893, 0.008), 0.018, 0.020, back); B.quad(C.dark, at(-0.29, 0.725, 0.002), at(0.29, 0.725, 0.002), at(0.29, 0.880, 0.002), at(-0.29, 0.880, 0.002), back);
     { const o = V(-0.470, 0.262, zT + 0.10), e = V(-0.475, 0.246, zT - 0.012); B.tube(C.grey, o, e, 0.024, 0.024, 10); B.tube(C.deep, e, add(o, [0, 0, -0.02]), 0.021, 0.021, 10, true); B.disc(C.deep, add(o, [0, 0, -0.03]), back, 0.021, 10); }
     // its name: five letters of chromed plastic
-    { const h = 0.034, glyph = { V: [[0, 1, 0.5, 0], [0.5, 0, 1, 1]], I: [[0.5, 0, 0.5, 1]], S: [[1, 1, 0, 1], [0, 1, 0, 0.5], [0, 0.5, 1, 0.5], [1, 0.5, 1, 0], [1, 0, 0, 0]], T: [[0, 1, 1, 1], [0.5, 0, 0.5, 1]], A: [[0, 0, 0.5, 1], [0.5, 1, 1, 0], [0.25, 0.4, 0.75, 0.4]] }; let x = 0.462; for (const l of "VISTA") { const ww = l === "I" ? 0.006 : 0.023; for (const [a, b, c, d] of glyph[l]) B.bar(M.chrome, at(x - a * ww, 0.905 + b * h, 0.0035), at(x - c * ww, 0.905 + d * h, 0.0035), 0.0052, 0.005, back); x -= ww + 0.013; } }
+    { const h = 0.034, glyph = { V: [[0, 1, 0.5, 0], [0.5, 0, 1, 1]], I: [[0.5, 0, 0.5, 1]], S: [[1, 1, 0, 1], [0, 1, 0, 0.5], [0, 0.5, 1, 0.5], [1, 0.5, 1, 0], [1, 0, 0, 0]], T: [[0, 1, 1, 1], [0.5, 0, 0.5, 1]], A: [[0, 0, 0.5, 1], [0.5, 1, 1, 0], [0.25, 0.4, 0.75, 0.4]] }; let x = 0.462; for (const l of "VISTA") { const ww = l === "I" ? 0.006 : 0.023; for (const [a, b, c, d] of glyph[l]) B.bar(C.silver, at(x - a * ww, 0.905 + b * h, 0.0035), at(x - c * ww, 0.905 + d * h, 0.0035), 0.0052, 0.005, back); x -= ww + 0.013; } }
   }
 
   function side(B, S, sec, M, C) {
@@ -93,7 +93,7 @@
     if (d.row === 1) return;
     // the mirror: black plastic, a box with its edges taken off
     const z = b - 0.110, q = sec(z).pts, x = q[P.S][0], y = q[P.G0][1], cx = x + 0.105, cy = y + 0.072, r = (k, dz) => [[-0.088, -0.050], [0.070, -0.050], [0.092, -0.030], [0.092, 0.034], [0.066, 0.056], [-0.074, 0.056], [-0.092, 0.036], [-0.092, -0.036]].map((e) => V(s * (cx + e[0] * k), cy + e[1] * k, z + dz)); B.bar(C.dark, V(s * (x - 0.045), y + 0.004, z + 0.005), V(s * (x + 0.045), y + 0.036, z + 0.008), 0.055, 0.026, [0, 1, 0]);
-    const b0 = r(1, -0.038), b1 = r(1, 0.010), b2 = r(0.72, 0.058), mid = V(s * cx, cy, z); for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; B.quad(C.dark, b0[i], b0[j], b1[j], b1[i], sub(mixV(b0[i], b1[j], 0.5), mid)); B.quad(C.dark, b1[i], b1[j], b2[j], b2[i], sub(mixV(b1[i], b2[j], 0.5), mid)); } const flat = (R, mat, k, dz, to) => { const F = R.map((e) => V(lerp(s * cx, e[0], k), lerp(cy, e[1], k), e[2] + dz)); for (let i = 1; i < 7; i++) B.tri(mat, F[0], F[i], F[i + 1], to); }; flat(b2, C.dark, 1, 0, [0, 0, 1]); flat(b0, C.dark, 1, 0, [0, 0, -1]); flat(b0, M.chrome, 0.86, -0.002, [0, 0, -1]);
+    const b0 = r(1, -0.038), b1 = r(1, 0.010), b2 = r(0.72, 0.058), mid = V(s * cx, cy, z); for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; B.quad(C.dark, b0[i], b0[j], b1[j], b1[i], sub(mixV(b0[i], b1[j], 0.5), mid)); B.quad(C.dark, b1[i], b1[j], b2[j], b2[i], sub(mixV(b1[i], b2[j], 0.5), mid)); } const flat = (R, mat, k, dz, to) => { const F = R.map((e) => V(lerp(s * cx, e[0], k), lerp(cy, e[1], k), e[2] + dz)); for (let i = 1; i < 7; i++) B.tri(mat, F[0], F[i], F[i + 1], to); }; flat(b2, C.dark, 1, 0, [0, 0, 1]); flat(b0, C.dark, 1, 0, [0, 0, -1]); flat(b0, C.silver, 0.86, -0.002, [0, 0, -1]);
   }
 
   /* ---- WHOSE IT IS. Off the place where one first meets it: a parked car keeps its owner. */
@@ -188,13 +188,13 @@
   }
   function near(pit, c, v) {
     if (!marks) return; const r = (luck(c) * 31) % 1, t = who(c); let paint = null; if (r < 0.34) { v.traverse((o) => { if (!paint && o.isMesh && o.material && (o.material._bodyPaint || o.material._playerCarOwned)) paint = o.material; }); const d = marks.dents[Math.floor(r / 0.34 * 3) % 3]; const g = new THREE.Group(); g.name = "vista_dent"; if (paint) g.add(new THREE.Mesh(d[0], paint)); g.add(d[1].clone()); pit.add(g); pit.userData.dent = g; pit.userData.onDoor = d === marks.dents[0]; live(pit, c); }
-    if (t === "family") pit.add(marks.stick[1].clone()); else if (t === "student" || (t === "trade" && r > 0.5)) pit.add(marks.stick[0].clone());
+    if (t === "family") { const f = marks.stick[1].clone(); pit.add(f); pit.userData.onLid = f; live(pit, c); } else if (t === "student" || (t === "trade" && r > 0.5)) pit.add(marks.stick[0].clone());
   }
   // the dent is laid on the skin: it goes when its door swings open, and when a crash has moved the skin under it
-  function live(pit, c) { const u = pit.userData, g = u.dent; if (!g) return; if (u.onDoor && !u.leaf && pit.parent) u.leaf = pit.parent.getObjectByName("door_RL") || null; const k = c._crash, hit = !!k && Math.max(k.front || 0, k.rear || 0, k.left || 0, k.right || 0) > 0.02, open = !!u.leaf && u.leaf.visible && Math.abs(u.leaf.rotation.y) > 0.01; g.visible = !hit && !open; }
+  function live(pit, c) { const u = pit.userData, g = u.dent; if (u.onLid) u.onLid.visible = !(CBZ.carLidOpenT && CBZ.carLidOpenT(c) > 0.002) && !(c._crash && c._crash.rear > 0.02); if (!g) return; if (u.onDoor && !u.leaf && pit.parent) u.leaf = pit.parent.getObjectByName("door_RL") || null; const k = c._crash, hit = !!k && Math.max(k.front || 0, k.rear || 0, k.left || 0, k.right || 0) > 0.02, open = !!u.leaf && u.leaf.visible && Math.abs(u.leaf.rotation.y) > 0.01; g.visible = !hit && !open; }
   // what hangs from the mirror hangs down, whatever the car does; the dog says yes to every bend and every brake
   function sway(pit, c, dt) {
-    const u = pit.userData; if (u.leaf) live(pit, c); if (u.sw === undefined) { u.sw = pit.getObjectByName("sway") || null; u.nod = pit.getObjectByName("nod") || null; u.x = c.pos.x; u.z = c.pos.z; u.vf = u.vs = u.a = u.b = u.da = u.db = 0; } if (!u.sw && !u.nod) return; dt = Math.min(0.05, dt || 0.016); if (dt < 1e-4) return;
+    const u = pit.userData; if (u.leaf || u.onLid) live(pit, c); if (u.sw === undefined) { u.sw = pit.getObjectByName("sway") || null; u.nod = pit.getObjectByName("nod") || null; u.x = c.pos.x; u.z = c.pos.z; u.vf = u.vs = u.a = u.b = u.da = u.db = 0; } if (!u.sw && !u.nod) return; dt = Math.min(0.05, dt || 0.016); if (dt < 1e-4) return;
     const h = c.heading || 0, s = Math.sin(h), k = Math.cos(h), dx = (c.pos.x - u.x) / dt, dz = (c.pos.z - u.z) / dt; u.x = c.pos.x; u.z = c.pos.z; if (dx * dx + dz * dz > 8000) return; const vf = dx * s + dz * k, vs = dx * k - dz * s, af = clamp((vf - u.vf) / dt, -12, 12), as = clamp((vs - u.vs) / dt, -12, 12); u.vf = vf; u.vs = vs;
     const soft = u.nod ? 90 : 62, push = u.nod ? 3.2 : 5.0, damp = u.nod ? 2.2 : 1.1; u.da += (-soft * u.a - damp * u.da + af * push) * dt; u.db += (-soft * u.b - damp * u.db + as * push) * dt; u.a = clamp(u.a + u.da * dt, -0.7, 0.7); u.b = clamp(u.b + u.db * dt, -0.7, 0.7); const o = u.sw || u.nod; o.rotation.x = u.a; o.rotation.z = -u.b;
   }

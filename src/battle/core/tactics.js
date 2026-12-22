@@ -859,7 +859,15 @@
           for (let i = 0; i < movers.length; i++) { mx += movers[i].pos.x; mz += movers[i].pos.z; }
           mx /= movers.length; mz /= movers.length;
           let gx, gz;
-          if (t === "flank") {
+          if (t === "flank" && S.press) {
+            // ROUND HIM, on an arc: never nearer than `keep` (straight for the far point he ran past
+            // the man's nose, turned, and ran past it again), and there he stays and shoots
+            let wx = 0, wz = 0; for (let i = 0; i < watch.length; i++) { wx += watch[i].pos.x; wz += watch[i].pos.z; }
+            const am = Math.atan2(mx - tx, mz - tz), a0 = watch.length ? Math.atan2(wx / watch.length - tx, wz / watch.length - tz) : am;
+            let left = a0 + S.flankSide * 1.35 - am; while (left > Math.PI) left -= 2 * Math.PI; while (left < -Math.PI) left += 2 * Math.PI;
+            const r = Math.max(band, Math.min(band + 8, Math.hypot(mx - tx, mz - tz))), a = am + Math.max(-0.6, Math.min(0.6, left));
+            gx = tx + Math.sin(a) * r; gz = tz + Math.cos(a) * r;
+          } else if (t === "flank") {
             // swing round the enemy on the chosen side, at the band's edge
             const ang = Math.atan2(S.cx - tx, S.cz - tz) + S.flankSide * K.FLANK_ANG;
             const r = Math.max(band * 0.8, 30);
