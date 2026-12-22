@@ -10517,7 +10517,7 @@
   function shedTraffic(c) {
     return movingCar(c) && c.road && !c._routeDrive && !c.npcDriver && !c._patrolCar && !c._emergency &&
       !c._raceCar && !c._persist && !c.turning && !(c.wreckT > 0) && !c.pullover && !c.roadRageTarget &&
-      !(c.npcWanted > 0) && !c._heldBy && !c._disaster && shedable(c);
+      !(c.npcWanted > 0) && !c._heldBy && !c._disaster && !c._drvOut && !c._knock && !c._uturn && !c._round && !(c._crash && c._crash.on) && shedable(c);        // (nor one in the middle of something: its driver stands in the road beside it)
   }
   // one far traffic body back to its record (phone): true when one went
   function shedFarTraffic(camx, camz, px, pz, out2) {
@@ -10606,8 +10606,10 @@
        fog; whoever came meanwhile had none, stood before you unseen for a minute, and appeared at thirty
        metres. The farthest one nobody sees gives his up. */
     // (a parked one takes no moving car's place: the nearer of the two is built, and it is not kept waiting by one there is no room for)
+    // (and only in the frame the other one gets it: a slow phone builds one every TRAFFIC_SLOW_GAP)
+    const room = builds < maxBuilds || (slow && performance.now() / 1000 - _trafSlowAt >= TRAFFIC_SLOW_GAP);
     if (park && parkD2 <= bestD2) best = park;
-    else if (best && moving >= PHONE_TRAFFIC_BODIES && bestD2 > PHONE_DEF_NEAR2) {
+    else if (best && room && moving >= PHONE_TRAFFIC_BODIES && bestD2 > PHONE_DEF_NEAR2) {
       let far = null, fd = bestD2 * 1.21 + 400;
       for (let i = 0; i < all.length; i++) {
         const c = all[i]; if (!c || c._deferred || c._shed || !shedTraffic(c)) continue;
