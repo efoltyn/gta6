@@ -20,8 +20,9 @@
     if (C.speech && C.speech.phone) { const f = C.speech.phone; C.speech.phone = function (l) { K.said.push([Math.round(K.t), l]); return f.apply(this, arguments); }; }
     const O = C.presidentOffice; if (O && O.news) { const f = O.news; O.news = function (l) { K.news.push([Math.round(K.t), l]); return f.apply(this, arguments); }; }
   }
-  const wall = () => (performance.now() - T0) / 1000, step = async (n) => { for (let i = 0; i < n && wall() < 17; i++) { C.stepSim(DT); K.t += DT; if (i % 30 === 29) await new Promise((r) => setTimeout(r, 0)); } };
-  const until = async (s, ok) => { for (let i = 0; i < s / DT && wall() < 17; i++) { if (ok()) return true; await step(1); } return !!ok(); };
+  const LIMIT = scene === "fight" ? 45 : 17;                         // (a whole fight, all the way to its end)
+  const wall = () => (performance.now() - T0) / 1000, step = async (n) => { for (let i = 0; i < n && wall() < LIMIT; i++) { C.stepSim(DT); K.t += DT; if (i % 30 === 29) await new Promise((r) => setTimeout(r, 0)); } };
+  const until = async (s, ok) => { for (let i = 0; i < s / DT && wall() < LIMIT; i++) { if (ok()) return true; await step(1); } return !!ok(); };
   const d2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), out = { scene, NOT_REACHED: null };
   const lens = async (x, y, z, lx, ly, lz) => { const c = C.cineCam; if (!c || (C.cineBusy && C.cineBusy())) return; Object.assign(c, { active: true, rigid: null, snap: true, x, y, z, lx, ly, lz }); await step(1); };
   const free = () => { if (C.cineCam && C.cineCam.active && !(C.cineBusy && C.cineBusy())) C.cineCam.active = false; }; free(); if (C.setFPS) C.setFPS(false);

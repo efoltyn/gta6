@@ -164,6 +164,8 @@
     for (const q of J.cars || []) if (q.car && !q.walk) { q.car.persist = false; q.car.parked = true; } J.on = false; J.men = []; J.cars = []; J.pool = [];
   }
   if (CBZ.onUpdate) CBZ.onUpdate(39.29, tick);
-  CBZ.presJunta = { can: can, prepare: prepare, start: start, on: function () { return J.on && J.phase !== "over"; }, stop: stop, step: tick, _J: J,
+  // they are through the gate, or have been and hold it: the day's business and its pay wait
+  function inside() { return J.on && J.gated && J.phase !== "over"; }
+  CBZ.presJunta = { inside: inside, can: can, prepare: prepare, start: start, on: function () { return J.on && J.phase !== "over"; }, stop: stop, step: tick, _J: J,
     state: function () { return J.on ? { phase: J.phase, t: Math.round(J.t), to: Math.round(J.W.len - J.s), out: J.men.length, standing: J.men.filter(function (p) { return p && !p.dead && !(p.ko > 0); }).length, aboard: J.left, turned: J.turned, kind: J.kind, how: J.how, log: J.log.slice() } : null; } };
 })();

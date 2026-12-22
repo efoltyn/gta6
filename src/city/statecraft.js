@@ -960,7 +960,9 @@
     }
 
     // ---- THE PAYCHEQUE — out of a real purse, or not at all ----
-    if (S.paidDay !== d) {
+    // (not while soldiers or a crowd are in his house: city/presjunta.js, president_storm.js)
+    const taken = (CBZ.presJunta && CBZ.presJunta.on && CBZ.presJunta.on()) || (CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn());
+    if (S.paidDay !== d && !taken) {
       S.paidDay = d;
       const wage = SALARY[h.kind] || SALARY.city;
       const have = h.rec.treasury || 0;
