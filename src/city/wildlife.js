@@ -4370,8 +4370,14 @@
     };
   };
 
-  function tick(dt) {
+  /* FAR ANIMALS STRIDE, AND ARE DRAWN BETWEEN THEIR STEPS (CBZ.between, city/peds.js). On a phone the whole
+     file ran one frame in three, the deer beside you too, legs and all; with nobody within 160 m ten times a
+     second on every machine. Now the near ones step every frame, those past 45 m one in three, and whoever is
+     seen moves every frame. */
+  let herdT = 0;
+  function tick(dt, every) {
     if (!dt || dt > 0.5) dt = 0.05;
+    const BW = CBZ.game && CBZ.game.mode === "city" ? CBZ.between : null, far3 = !every && BW && CBZ.deviceClass === "phone" && CBZ.CONFIG.PHONE_AMBIENT_STAGGER !== false;
     // THE PHONE POOL (config.js CBZ.phonePool): an animal that is hidden and
     // well past its drawn band runs one frame in four on the time it banked
     const dtFrame = dt, wlPool = !!(CBZ.phonePool && CBZ.phonePool());
@@ -4379,7 +4385,7 @@
     const waterTime = ((typeof performance !== "undefined" ? performance.now() : Date.now()) * 0.001) % 3600;
     mmFrame++;                     // sea motion: one threat gather per frame
     venomTick(dt);                 // poison keeps draining after a venomous bite
-    updateHerds(dt);               // live centroid + mean heading + herd alarm
+    herdT += dt; if (!far3 || mmFrame % 3 === 0) { updateHerds(Math.min(0.5, herdT)); herdT = 0; }               // live centroid + mean heading + herd alarm
     if (!wrapsOk) installWraps();  // retry until the combat hooks exist (idempotent)
     if (SHOT.win > 0) SHOT.win -= dt;   // repeated-gunshot window cools here
     // (the whole-list predator recount that used to run here is gone with
@@ -4399,10 +4405,21 @@
       const a = animals[i], sp = a.species, grp = a.group;
       if (a.external) continue;      // dogs: in the registry for the GUNS, driven by dogs.js
       dt = dtFrame;
-      if (P && grp.visible === false && !a.ridden && !a.tamed && !a._seizedBy && !a._jawHeld) {
+      if (a._on && a._on.on) BW ? BW.back(a) : (a._on.on = false);
+      const own = !a.ridden && !a.tamed && !a._seizedBy && !a._jawHeld;
+      if (every && BW && own && grp.visible !== false && !a.dead) BW.note(a, every, every);
+      if (far3 && P && own && !a.dead && !(a._flinchT > 0)) {
+        const fx = grp.position.x - P.x, fz = grp.position.z - P.z;
+        if (fx * fx + fz * fz > 2025 && (grp.visible !== false || fx * fx + fz * fz <= farW2)) {
+          if (grp.visible !== false) BW.note(a, 3);
+          if (((i + mmFrame) % 3) !== 0) { a._farBank = (a._farBank || 0) + dtFrame; continue; }
+        }
+      }
+      if (a._farBank) { dt = Math.min(0.5, dt + a._farBank); a._farBank = 0; }
+      if (P && grp.visible === false && own) {
         const fx = grp.position.x - P.x, fy = grp.position.y - (P.y || 0), fz = grp.position.z - P.z;
         if (fx * fx + fy * fy + fz * fz > farW2) {
-          a._wlBank = (a._wlBank || 0) + dtFrame;
+          a._wlBank = (a._wlBank || 0) + dt;
           if (((i + mmFrame) & 3) !== 0) continue;
           dt = Math.min(0.5, a._wlBank);
         }
@@ -4941,7 +4958,7 @@
       (CBZ.onUpdateSorted || CBZ.onUpdate)(47.1, function (dt) {
         const d0 = (dt && dt < 0.5 ? dt : 0.016);
         const pl = CBZ.player;
-        const flyingHigh = !!(pl && pl._aircraft && pl.pos && pl.pos.y > 110);
+        const flyingHigh = !!(pl && pl._aircraft && pl.pos && pl.pos.y > 110); let waited = false;
         if (!flyingHigh && pl && pl.pos) {
           nearCheckT -= d0;
           if (nearCheckT <= 0) {
@@ -4964,13 +4981,13 @@
           flyAcc += d0;
           const waitDt = flyingHigh ? 0.25 : 0.1;
           if (flyAcc < waitDt) return;
-          dt = Math.min(0.5, flyAcc);
+          dt = Math.min(0.5, flyAcc); waited = true;
           flyAcc = 0;
         } else if (flyAcc > 0) {
           dt = Math.min(0.5, d0 + flyAcc);
           flyAcc = 0;
         }
-        tick(dt);
+        tick(dt, waited ? Math.max(2, Math.round(dt / d0)) : 0);
         breedAcc += (dt && dt < 0.5 ? dt : 0.016);
         if (breedAcc >= BREED_EVERY) { breedAcc = 0; breed(); }
       });

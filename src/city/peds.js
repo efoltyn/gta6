@@ -8076,10 +8076,10 @@
      where he went, so nobody slides back when he stops or turns. The offset is laid on after everything has
      moved (before pedinstance.js reads him) and taken off before he is stepped again. */
   const strideWalkers = [], turnBy = function (a) { return Math.atan2(Math.sin(a), Math.cos(a)); };
-  function between(p, every) {
+  function between(p, every, more) {                    // more: frames until he is stepped again, if nobody says so each frame
     let q = p._on; if (!q) q = p._on = { on: false, in: false, f: -1, ev: 1, k: 0, x: 0, y: 0, z: 0, h: 0, tx: 0, ty: 0, tz: 0, th: 0 };
     if (!q.in) { q.in = true; q.k = 0; q.x = q.tx = p.pos.x; q.y = q.ty = p.pos.y; q.z = q.tz = p.pos.z; q.h = q.th = p.group.rotation.y; strideWalkers.push(p); }
-    q.ev = every; q.f = frame;
+    q.ev = every; q.f = frame + (more || 0);
   }
   function setAt(p, x, y, z, h) { const a = p.pos, b = p.group.position; a.x = x; a.y = y; a.z = z; if (b !== a) { b.x = x; b.y = y; b.z = z; } p.group.rotation.y = h; }
   function walkBack(p) {
@@ -8087,6 +8087,7 @@
     // (whoever pushed him meanwhile keeps the push; whoever set him down elsewhere is right)
     if (Math.abs(a.x - q.x) < 1 && Math.abs(a.z - q.z) < 1) setAt(p, a.x === q.x ? q.tx : a.x + q.tx - q.x, a.y === q.y ? q.ty : a.y, a.z === q.z ? q.tz : a.z + q.tz - q.z, p.group.rotation.y === q.h ? q.th : p.group.rotation.y);
   }
+  CBZ.between = { note: between, back: walkBack };      // (for whoever else strides: city/wildlife.js, city/dogs.js)
   CBZ.onAlways(95.9, function (dt) {
     for (let i = strideWalkers.length - 1; i >= 0; i--) {
       const p = strideWalkers[i], q = p._on; if (q.on) walkBack(p);
@@ -8094,7 +8095,7 @@
       if (!go) {
         const h = g.rotation.y, far = Math.abs(a.x - q.x) + Math.abs(a.z - q.z) > 5;
         if (far) { q.x = a.x; q.y = a.y; q.z = a.z; q.h = h; q.k = 0; }
-        else if (q.f === frame) {                       // still on the stride: a step begins a new stretch
+        else if (q.f >= frame) {                       // still on the stride: a step begins a new stretch
           if (a.x !== q.tx || a.z !== q.tz || h !== q.th) q.k = q.ev;
           const k = q.k > 1 ? 1 / q.k : 1; if (q.k > 0) q.k--;
           q.x += (a.x - q.x) * k; q.y += (a.y - q.y) * k; q.z += (a.z - q.z) * k; q.h += turnBy(h - q.h) * k;

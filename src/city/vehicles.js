@@ -10122,7 +10122,7 @@
     if (!q.seen) {                                    // the first frame after a step: what did it do?
       q.seen = true; const x = c.pos.x - q.x, z = c.pos.z - q.z, l = Math.hypot(x, z), v = Math.abs(c.v || 0);
       if (l < 0.02 || v < 0.15 || l > 60 * q.T + 1) q.sp = 0;
-      else { q.ux = x / l; q.uz = z / l; q.uy = (c.pos.y - q.y) / l; q.sp = v; q.a = Math.max(-9, Math.min(6, (v - Math.abs(q.v)) / q.T)); let h = c.heading - q.h; h = Math.atan2(Math.sin(h), Math.cos(h)); q.w = Math.abs(h) < 0.6 ? h / q.T : 0; }
+      else { q.ux = x / l; q.uz = z / l; q.uy = (c.pos.y - q.y) / l; q.sp = v; q.a = Math.max(-9, Math.min(6, (v - Math.abs(q.v)) / q.T)); if (q.a < -0.3) q.a *= 1.5; /* (whoever brakes brakes harder at the end: a hand short, never past where he stops) */ let h = c.heading - q.h; h = Math.atan2(Math.sin(h), Math.cos(h)); q.w = Math.abs(h) < 0.6 ? h / q.T : 0; }
     }
     if (!(q.sp > 0)) return false;
     q.t += dt; const u = Math.min(q.t, 0.4), stop = q.a < 0 ? Math.min(u, -q.sp / q.a) : u, s = q.sp * stop + 0.5 * q.a * stop * stop;

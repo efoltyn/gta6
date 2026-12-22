@@ -101,7 +101,8 @@
     prot: new Uint8Array(CAP),       // 1 = a child (systems/childsafe.js: CHILDREN ARE NOT TARGETS): runs, never hurt
     panicT: new Float32Array(CAP), fleeX: new Float32Array(CAP), fleeZ: new Float32Array(CAP),
     hurtT: new Float32Array(CAP), deadT: new Float32Array(CAP), evt: new Int32Array(CAP),
-    posT: new Float32Array(CAP),     // store clock when an owner last wrote x/z (a sleeping far walker is drawn on from there)
+    turn: new Float32Array(CAP),     // rad/s he is turning at (the card turns him between cuts), 0 = as he stands
+    posT: new Float64Array(CAP),     // store clock when an owner last wrote x/z (a sleeping far walker is drawn on from there)
     drawn: new Uint8Array(CAP),      // 1 = the last cut DREW this body (crowdgpu layer.shown): what it holds may be drawn with it
     dodgeT: new Float32Array(CAP), dodgeX: new Float32Array(CAP), dodgeZ: new Float32Array(CAP),   // a car coming: step this way (world unit dir)
     wx: new Float32Array(CAP), wy: new Float32Array(CAP), wz: new Float32Array(CAP),
@@ -169,7 +170,9 @@
     h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d) >>> 0; h ^= h >>> 12;
     return (h >>> 0) / 4294967296;
   }
-  let CLOCK = 0;            // seconds of store time
+  let CLOCK = 0;            // seconds of store time, as of this file's last frame
+  // seconds of the frames' time NOW: the clock the card carries people on by (crowdgpu.js), whoever asks
+  function time() { const C = CBZ.crowdGPU; return C && C.time ? C.time() : CLOCK; }
   let SEQ = 1;              // event / roll salt
 
   // ---------------------------------------------------------------- groups
@@ -237,7 +240,7 @@
       onYield: o.onYield || null,      // (n) -> rows the owner gave back for a crowd nearer the player (make())
       seenT: CLOCK, hid: false,
       dodge: !!o.dodge,                // the owner steps its people out of a car's way itself (reads S.dodgeT)
-      moving: !!o.moving, cutDt: o.cutDt || (o.own ? 0.1 : 0.25),
+      moving: !!o.moving, beat: !!o.beat, cutDt: o.cutDt || (o.own ? 0.1 : 0.25),
       rows: [], layer: null, dirty: true, lastCut: -1e9, cutX: 1e9, cutZ: 1e9, m: null,
       released: false, dead: 0, hurt: 0, k: 0, gone: false, shown: true,
     };
@@ -292,7 +295,7 @@
     S.aff[r] = opts && opts.aff != null ? aff(opts.aff) : G.aff;
     S.grp[r] = G.ix; S.life[r] = ALIVE; S.own[r] = G.own ? 1 : 0; S.hide[r] = 0;
     S.prot[r] = opts && opts.prot ? 1 : 0;
-    S.vx[r] = 0; S.vz[r] = 0; S.panicT[r] = 0; S.hurtT[r] = 0; S.deadT[r] = 0; S.evt[r] = 0; S.posT[r] = CLOCK;
+    S.vx[r] = 0; S.vz[r] = 0; S.panicT[r] = 0; S.hurtT[r] = 0; S.deadT[r] = 0; S.evt[r] = 0; S.turn[r] = 0; S.posT[r] = time();
     gpos[r] = G.rows.length; G.rows.push(r);
     G.dirty = true; if (G.lifeOn) hashAge = 1e9;
     return r;
@@ -1284,6 +1287,8 @@
   // ---------------------------------------------------------------- the store's own motion: the panicked, the hurt, the stampede
   const _ld = [0, 0];
   let actAcc = 0, trampleRR = 0;
+  // he is where the card has carried him since he was last written: a new pace begins there
+  function carried(G, r) { const a = Math.min(0.6, Math.max(0, CLOCK - S.posT[r])); if (S.posT[r] > 0 && (S.vx[r] || S.vz[r])) rowMove(G, r, S.vx[r] * a, S.vz[r] * a); S.posT[r] = CLOCK; S.turn[r] = 0; }
   function tickActive(dt) {
     let w = 0;
     let crowded = false;
@@ -1309,8 +1314,7 @@
           const l = dirLocal(G, rx, rz, _ld);
           const seated = S.clip[r] === CLIP.sit || S.clip[r] === CLIP.sitCheer;
           const sp = (seated ? 2.2 : 3.6) + h01(r, 17, 3) * 1.0;
-          S.vx[r] = l[0] * sp; S.vz[r] = l[1] * sp;
-          rowMove(G, r, S.vx[r] * dt, S.vz[r] * dt); S.posT[r] = CLOCK;
+          carried(G, r); S.vx[r] = l[0] * sp; S.vz[r] = l[1] * sp;
           S.yaw[r] = Math.atan2(S.vx[r], S.vz[r]);
           gaits();
           S.phase[r] = ((S.phase[r] + dt * sp * GAITR / TAU) % 1 + 1) % 1;
@@ -1327,8 +1331,7 @@
           const crawl = S.clip[r] === CLIP.crawl;
           const sp = crawl ? 0.32 : 0.6;
           gaits();
-          S.vx[r] = l[0] * sp; S.vz[r] = l[1] * sp;
-          rowMove(G, r, S.vx[r] * dt, S.vz[r] * dt); S.posT[r] = CLOCK;
+          carried(G, r); S.vx[r] = l[0] * sp; S.vz[r] = l[1] * sp;
           S.yaw[r] = Math.atan2(S.vx[r], S.vz[r]);
           const rpm = crawl ? GAITC : GAITL;
           S.phase[r] = ((S.phase[r] + dt * sp * rpm / TAU) % 1 + 1) % 1; S.rate[r] = sp * rpm / TAU; S.pnow[r] = 1;
@@ -1528,16 +1531,17 @@
       if (lf === DEAD) { const li = L.add(S.x[r], S.y[r], S.z[r], S.yaw[r], S.look[r], CLIP.down, 0, 0, S.scale[r]); if (li >= 0) LROW[li] = r; continue; }
       const rate = S.rate[r];
       let ph = S.pnow[r] ? S.phase[r] - now * rate : S.phase[r];
-      let x = S.x[r], z = S.z[r];
+      let x = S.x[r], z = S.z[r], yaw = S.yaw[r], turn = S.turn[r];
+      if (turn) { const a = Math.min(0.15, Math.max(0, CLOCK - S.posT[r])); yaw += turn * a; turn *= (0.15 - a) / 0.15; }      // (cut in the middle of his turn: the rest of it)
       if ((S.vx[r] !== 0 || S.vz[r] !== 0) && S.posT[r] > 0) {
         // a moving body is written every few ticks (an owner's far band, this
         // file's 10 Hz runners): draw it on along its velocity from when it
         // was last written (the GPU carries on from here)
         const age = Math.min(0.6, Math.max(0, CLOCK - S.posT[r]));
         x += S.vx[r] * age; z += S.vz[r] * age; ph += age * rate;
-      }
-      const li = L.add(x, S.y[r], z, S.yaw[r], S.look[r], S.clip[r], ph, rate, S.scale[r], S.vx[r], S.vz[r]);
-      if (li >= 0) { LROW[li] = r; if (TAP) TAP(r, G, x, z, S.yaw[r], S.vx[r], S.vz[r]); }
+      } else if (G.beat && S.pnow[r]) ph += Math.min(0.6, Math.max(0, CLOCK - S.posT[r])) * rate;
+      const li = L.add(x, S.y[r], z, yaw, S.look[r], S.clip[r], ph, rate, S.scale[r], S.vx[r], S.vz[r], 0, turn);
+      if (li >= 0) { LROW[li] = r; if (TAP) TAP(r, G, x, z, yaw, S.vx[r], S.vz[r], turn); }
     }
     L.commit(cam && cam.isCamera ? cam : null);
     // who the GPU actually drew this cut: what they hold is drawn with them, never before them
@@ -1566,9 +1570,9 @@
       const fovNow = CBZ.camera && CBZ.camera.fov ? CBZ.camera.fov : 60;
       const fovJump = G.cutFov ? Math.abs(fovNow - G.cutFov) > 4 : false;
       const moving = G.own || G.moving || anyActive(G);
-      const want = fovJump || G.dirty && age > 0.05 || (moving && age >= G.cutDt) || (moved > 2.5 && age > 0.2) || (moved > 0.5 && age > 0.6) || age > 2;
+      const want = G.beat ? !CBZ.crowdGPU.beat || CBZ.crowdGPU.beat() || fovJump : fovJump || G.dirty && age > 0.05 || (moving && age >= G.cutDt - 0.02) || (moved > 2.5 && age > 0.2) || (moved > 0.5 && age > 0.6) || age > 2;
       if (!want) continue;
-      if (G.rows.length > budget && did > 0 && age < 0.6) continue;
+      if (G.rows.length > budget && did > 0 && age < 0.6 && !G.beat) continue;
       budget -= G.rows.length; did++;
       cut(G, null);
     }
@@ -1616,8 +1620,13 @@
 
   // ---------------------------------------------------------------- the frame
   function frame(dt) {
-    dt = Math.min(0.25, Math.max(0, dt || 0));
-    CLOCK += dt; hashAge += dt; _gore.n = 0;
+    /* On a phone this works on the crowd's beat (crowdgpu.js), the frame its walkers step: one frame in three
+       to six, on the time that has really passed. (One step in three from the loop gives
+       it and streetlife.js different frames, and never more than 0.15 s: people were cut a frame or two late.) */
+    const CG = CBZ.crowdGPU;
+    if (CG && CG.time) { if (DEVICE === "phone" && !CG.beat() && CBZ.game && CBZ.game.mode === "city") return; dt = Math.min(0.5, Math.max(0, CG.time() - CLOCK)); CLOCK = CG.time(); }
+    else { dt = Math.min(0.25, Math.max(0, dt || 0)); CLOCK += dt; }
+    hashAge += dt; _gore.n = 0;
     if (!live && !EVENTS.length) return;
     actAcc += dt;
     if (actAcc >= 0.1) { const d = actAcc; actAcc = 0; if (nAct) tickActive(d); }
@@ -1628,12 +1637,12 @@
     if (cleanT >= 5) { cleanT = 0; cleanup(); }
     cutAll();
   }
-  if (CBZ.onUpdate) CBZ.onThird(38.9, frame);
+  if (CBZ.onUpdate) CBZ.onUpdate(38.9, frame);        // (in every step, never one in three: on a phone it picks the crowd's beat itself)
 
   // ---------------------------------------------------------------- public
   CBZ.crowds = {
     S: S, FREE: FREE, ALIVE: ALIVE, HURT: HURT, DEAD: DEAD, CLIP: CLIP,
-    cap: function () { return CAP; }, device: DEVICE, make: make, clock: function () { return CLOCK; }, hi: function () { return hi; }, live: function () { return live; }, room: function () { return nFree; },
+    cap: function () { return CAP; }, device: DEVICE, make: make, clock: time, hi: function () { return hi; }, live: function () { return live; }, room: function () { return nFree; },
     group: group, aff: aff, affOf: function (i) { return AFFS[i] || null; }, clip: clipIx,
     blast: blast, ring: ring, nuke: nuke, ray: ray, shoot: shoot, runOver: runOver, pays: true, willBrake: willBrake, panic: panic, noteDead: noteDead,
     // run row r from (x, z) for `secs` without telling its owner (the owner's
