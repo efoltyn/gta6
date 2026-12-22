@@ -5101,7 +5101,7 @@
            stood out through the oval, so the hem of every jacket in the city
            ended in steps, cloth and trouser by turns. Square the oval until
            each thigh is inside it. */
-        if (part === "jacket" && y < S.hipY + 0.15 * S.pk) {
+        if (part === "jacket" && !spec.seated && y < S.hipY + 0.15 * S.pk) {
           const w = sm01((S.hipY + 0.15 * S.pk - y) / (0.10 * S.pk)), R = S.thighF + 0.014, h = S.P.hipX;
           r.zf = Math.max(r.zf, lerpN(r.zf, R + 0.004, w)); r.a = Math.max(r.a, lerpN(r.a, S.thighOut + 0.010, w));
           for (const g of [0.35, 0.6, 0.9]) { const x = (h + Math.sin(g) * R) / Math.max(r.a, h + R * 0.96), z = Math.cos(g) * R / r.zf; let k = r.n; while (k < 7 && Math.pow(x, k) + Math.pow(z, k) > 1) k += 0.15; r.n = lerpN(r.n, k, w); }
@@ -8698,6 +8698,12 @@
     jm.userData.torsoPart = next;
     if (jm.geometry && jm.geometry.userData && jm.geometry.userData.torso) jm.geometry = partGeometry(jm);
   }
+  // (a coat's skirts, an apron: entities/wornkit.js lays them over the lap)
+  function coatPosture(ch) {
+    const P = ch.parts, bx = ch.body ? ch.body.rotation.x : 0; if (!P || !P.ll || !P.rl) return;
+    const flex = Math.min(bx - P.ll.rotation.x, bx - P.rl.rotation.x), on = !!ch._wornKit.userData.seated;       // (both legs: a stride lifts one)
+    if (on ? flex < 0.6 : flex > 0.8) CBZ.wornKit.seat(ch, !on);
+  }
   const _gaitBody = {};
   function animChar(ch, speed, dt) {
     ch._ikUsed = false;
@@ -8751,6 +8757,7 @@
       ch._ikPose = ch.pose || ch._ikPose;
     }
     if (ch._jacketMesh) jacketPosture(ch);
+    if (ch._wornKit) coatPosture(ch);
     ankleSolve(ch, dt, false);
     // handed over from another pose system this third of a second (bodyfall.js rigEase)
     if (ch._ease && CBZ.rigEaseStep) CBZ.rigEaseStep(ch, ch.group, dt);

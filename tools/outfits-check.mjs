@@ -116,6 +116,23 @@ const parts = (ch) => { let n = 0; ch.group.traverse((o) => { if (o.isMesh && sh
   for (const band of ["child", "preteen", "teen"]) for (let s = 1; s < 60; s++) { const r = CBZ.cityOutfitFor({ seed: s, sex: "f", band, age: 14, archetype: "dancer", job: "dancer" }); if (r && (r.id === "stage" || r.worn)) { say(false, "adults only on the stage", band); break; } }
 }
 
+// ---- the law, the army, the trades ------------------------------------------------
+{
+  const of = (o) => CBZ.cityOutfitFor(Object.assign({ seed: 5, sex: "m", band: "adult", age: 40 }, o)), cat = CBZ.cityOutfitCatalog();
+  // six rungs, six looks, and a man with no rank is the patrolman he was
+  const ranks = [undefined, "corporal", "sergeant", "lieutenant", "captain", "chief"], seen = new Map();
+  for (const rank of ranks) { const r = of({ kind: "cop", cop: true, rank }), ch = body("m:average"); dress(ch, r); say(r.cop && r.id === "police", "a " + (rank || "patrolman") + " is the police"); seen.set(ch._clothesKey + "|" + r.hat, rank); say(r === of({ kind: "cop", cop: true, rank }), "one record a rank"); }
+  say(seen.size === 6, "every rung can be told", [...seen.keys()].join("  ")); say(of({ cop: true }) === cat.police && of({ cop: true, swat: true, rank: "sergeant" }) === cat.swat, "patrol and SWAT are the catalogue's own");
+  for (const [job, worn] of [["traffic police", "hivest"], ["riot police", "riotgear"]]) for (const how of [{ cop: true, job }, { job }]) { const r = of(how); say(r && r.worn === worn && r.cop, job + " " + (how.cop ? "as a cop" : "by his job"), r && r.worn); }
+  // the army by the job
+  for (const [job, want] of [["soldier", "rifleman"], ["medic", "medic"], ["machine gunner", "gunner"], ["sniper", "marksman"], ["lieutenant", "officer"]]) { const r = of({ archetype: "military", job }); say(r && r.kit === want, "army " + job, r && r.kit); }
+  say(of({ archetype: "military", job: "military general" }).uniform === "general" && of({ archetype: "military", job: "military police" }).hat === "beret" && of({ archetype: "military", job: "fighter pilot" }).name === "Flight Suit" && of({ archetype: "military", job: "motor pool mechanic" }).colors.torso === 0x4a5238, "a general, a gate, a pilot and a motor pool");
+  // the trades: what he works with is on him, and it is on nobody else's hip afterwards
+  const want = { chef: "apron", vendor: "bibapron", waiter: "apron", construction: "toolbelt", coveralls: "toolbelt", scrubs: "steth", doctor: "labcoat", ems: "medbag", firefighter: "airtank", mailman: "satchel", office: "pass", teller: "pass", housekeeping: "apron" };
+  for (const id in want) { const ch = body(id === "scrubs" ? "f:average" : "m:average"), n0 = parts(ch), r = cat[id]; dress(ch, r); say(r.worn === want[id] && ch._wornKit && ch._wornKit.userData.kind === want[id], id + " wears his " + want[id]); say(!r.hat || r.cap, id + ": a named hat is worn"); say(parts(ch) - n0 <= 7, id + ": parts", n0 + " -> " + parts(ch)); dress(ch, cat.police); say(!ch._wornKit, id + ": and it comes off"); }
+  say(of({ job: "bank teller" }) === cat.teller && of({ job: "line cook" }) === cat.chef && of({ job: "paramedic" }) === cat.ems, "asked for by the job");
+}
+
 // ---- the cloth, on every body, and how many shapes that is ----------------------
 {
   const PH = ["m:average", "m:slim", "m:athletic", "m:muscular", "m:heavy", "f:average", "f:slim", "f:athletic", "f:curvy", "f:heavy"], AGES = [28, 55, 75];
@@ -138,5 +155,15 @@ const parts = (ch) => { let n = 0; ch.group.traverse((o) => { if (o.isMesh && sh
     console.log("  " + kind.padEnd(10) + own.size + " bodies, " + sets.size + " shapes, " + tri + " triangles");
   }
 }
+// ---- sitting down: a coat goes over the lap and comes back ------------------------
+for (const [sex, spec] of [["m", { archetype: "vagrant", seed: 22 }], ["m", { archetype: "vagrant", seed: 141 }], ["m", { gang: "saints", job: "gang boss", seed: 2 }], ["f", { archetype: "vagrant", seed: 22 }]]) {
+  const r = CBZ.cityOutfitFor(Object.assign({ sex, band: "adult", age: 40 }, spec)), ch = body(sex + ":average"); dress(ch, r); for (let i = 0; i < 20; i++) CBZ.animChar(ch, 0, 1 / 30);
+  const up = ch._wornKit.geometry; ch.sitting = true; for (let i = 0; i < 60; i++) CBZ.animChar(ch, 0, 1 / 30); const down = ch._wornKit.geometry;
+  say(down !== up && ch._wornKit.userData.seated === true, r.worn + ": sat down, the coat with him");
+  // nothing of the cloth stands under the seat, where it went through chair and thigh
+  const p = down.attributes.position, S = ch.torsoShape, low = S.hipY - ch.profile.legW * 1.1; let under = 0; for (let i = 0; i < p.count; i++) if (p.getY(i) < low && p.getZ(i) < ch.profile.legUp * 0.8 && Math.abs(p.getX(i)) < S.thighOut) under++; say(under / p.count < 0.03, r.worn + ": nothing hangs through the seat", under + " of " + p.count);
+  ch.sitting = false; for (let i = 0; i < 90; i++) CBZ.animChar(ch, 0, 1 / 30); say(ch._wornKit.geometry === up, r.worn + ": up again, it hangs");
+}
+
 console.log((bad ? "FAIL " : "PASS ") + ok + " of " + (ok + bad));
 process.exit(bad ? 1 : 0);

@@ -743,12 +743,29 @@
   // city patrol: navy long-sleeve shirt and tie, silver nameplate, a thin
   // dark stripe down the trousers (entities/dutykit.js: silver shield, pistol)
   PAINT.police = function (P, c) {
-    const uni = (c && c.torso != null) ? c.torso : 0x24407a;
-    return dutyShirt(P, {
+    const uni = (c && c.torso != null) ? c.torso : 0x24407a, rank = c && c.rank, GOLD = "#e0b84a";
+    /* RANK IS SEEN ACROSS A STREET (city/outfits.js lawFit): stripes on the
+       sleeve of a corporal and a sergeant, a white shirt from lieutenant up,
+       the chief in a dark dress coat with stars and ribbons. */
+    if (rank === "chief") {
+      const neck = formalTorso(P.T, P.J, uni, tone(uni, -0.12), { shirt: 0xf1f2ec, tie: 0x10131c, lapelType: "notch", db: true, ctx: P.ctx });
+      const J = P.J, A = P.A, L = P.L;
+      for (const y of [0.50, 0.62, 0.74]) for (const s of [-1, 1]) J.dot("front", 0.5 + s * 0.11, y, 0.018, GOLD);
+      ["#b3282d", "#e8e4d8", "#2a5ea8", "#d8a93a", "#2f7a4a", "#8a3fa0"].forEach((h, i) => J.rect("front", 0.645 + (i % 3) * 0.055, 0.30 + ((i / 3) | 0) * 0.035, 0.048, 0.026, h));            // the ribbons
+      for (const s of [-1, 1]) for (let i = 0; i < 2; i++) J.dot("front", 0.5 + s * (0.235 + i * 0.045), 0.095 + i * 0.018, 0.016, GOLD);                                                       // the stars at the collar
+      formalLimbs(A, L, uni, (c && c.legs) || 0x141c33, false, { ctx: P.ctx });
+      for (const col of ["front", "back", "side"]) for (const y of [0.80, 0.845, 0.89]) A.rect(col, 0, y, 1, 0.022, GOLD); L.rect("side", 0.44, 0, 0.12, 1, GOLD);
+      return { torso: 1, arms: 1, legs: 1, jacket: 1, fp: 1, neck: neck, skirt: { hex: uni }, trousers: { hex: (c && c.legs) || 0x141c33 } };
+    }
+    const parts = dutyShirt(P, {
       shirt: uni, legs: (c && c.legs != null) ? c.legs : 0x1b2a44, tie: 0x16264a,
       stripe: [0.07, tone((c && c.legs != null) ? c.legs : 0x1b2a44, -0.5)],
-      patch: [tone(uni, -0.32), "#d4b04e", "#b9c6da"], tape: "#c4cad3",
+      patch: rank === "lieutenant" || rank === "captain" ? ["#1b2a44", "#d4b04e", "#b9c6da"] : [tone(uni, -0.32), "#d4b04e", "#b9c6da"], tape: rank ? "#e0b84a" : "#c4cad3",
     });
+    const n = rank === "sergeant" ? 3 : rank === "corporal" ? 2 : 0;
+    for (let i = 0; i < n; i++) { const y = 0.27 + i * 0.062; P.A.poly("side", [[0.10, y + 0.075], [0.5, y], [0.90, y + 0.075], [0.90, y + 0.112], [0.5, y + 0.037], [0.10, y + 0.112]], GOLD); }
+    if (rank === "lieutenant" || rank === "captain") { P.T.rect("side", 0.24, 0, 0.52, 0.085, "#1b2a44"); for (let i = 0; i < (rank === "captain" ? 2 : 1); i++) P.T.rect("side", 0.36 + i * 0.16, 0.010, 0.10, 0.066, GOLD); for (const x of [0.36, 0.60]) for (let i = 0; i < (rank === "captain" ? 2 : 1); i++) P.T.rect("front", x + i * 0.030, 0.085, 0.016, 0.040, GOLD); }
+    return parts;
   };
   PAINT.precinct = PAINT.police;             // the desk officer's (non-cop) copy of the patrol uniform
 
@@ -2103,7 +2120,12 @@
   // as the prison issue, in shop blue-grey. (Its blank white "name patch" and
   // the waist seam painted across the middle of the ribs are gone.)
   PAINT.coveralls = function (P, c) {
-    return jumpsuit(P, (c && c.torso != null) ? c.torso : 0x394a5a, {});
+    const parts = jumpsuit(P, (c && c.torso != null) ? c.torso : 0x394a5a, {});
+    // the day's oil: where he wipes his hands, kneels and leans under a car
+    let n = 91; const rnd = () => { n = (Math.imul(n, 1103515245) + 12345) >>> 0; return (n >>> 8) / 16777216; };
+    const oil = (R, col, x, y, r) => { for (let i = 0; i < 5; i++) R.dot(col, x + (rnd() - 0.5) * r * 1.6, y + (rnd() - 0.5) * r, r * (0.3 + 0.45 * rnd()), "rgba(12,12,14," + (0.16 + 0.12 * rnd()).toFixed(2) + ")"); };
+    if (!(c && c.clean)) { oil(P.T, "front", 0.30, 0.55, 0.14); oil(P.T, "front", 0.70, 0.40, 0.10); oil(P.T, "back", 0.5, 0.35, 0.30); oil(P.A, "front", 0.5, 0.78, 0.4); oil(P.A, "back", 0.5, 0.6, 0.4); oil(P.L, "front", 0.4, 0.20, 0.3); oil(P.L, "front", 0.5, 0.50, 0.34); oil(P.L, "side", 0.5, 0.15, 0.5); }
+    return parts;
   };
 
   // CHEF — white double-breasted jacket + a colored neckerchief.
@@ -2123,7 +2145,21 @@
     A.fill(white);
     hemBand(A, lo, 0.84, 0.03); hemBand(A, lo, 0.97, 0.03);          // turned-back cuffs
     A.shade();
-    return { torso: 1, arms: 1 };
+    // a kitchen's checked trousers
+    P.L.fill("#d9d9d4"); for (const col of ["front", "back", "side"]) { const nx = col === "side" ? 4 : 8; for (let i = 0; i < nx; i++) P.L.rect(col, i / nx, 0, 0.5 / nx, 1, "rgba(24,26,32,0.42)"); for (let y = 0; y < 1; y += 0.05) P.L.rect(col, 0, y, 1, 0.025, "rgba(24,26,32,0.42)"); } P.L.shade();
+    return { torso: 1, arms: 1, legs: 1 };
+  };
+
+  // BANK TELLER: shirt sleeves held by garters, a waistcoat, a tie, a pressed
+  // crease: a man who counts other people's money all day.
+  PAINT.teller = function (P, c) {
+    const vest = (c && c.torso != null) ? c.torso : 0x2d3340, tie = (c && c.accent != null) ? c.accent : 0x1f5a44, legs = (c && c.legs != null) ? c.legs : 0x2d3340, T = P.T, A = P.A, L = P.L, vc = hx(vest), sh = "#eef0ee";
+    T.fill(vc); T.poly("front", [[0.27, 0], [0.73, 0], [0.5, 0.46]], sh); T.poly("front", [[0.465, 0], [0.535, 0], [0.545, 0.36], [0.5, 0.44], [0.455, 0.36]], hx(tie)); for (let i = 0; i < 3; i++) T.poly("front", [[0.462, 0.10 + i * 0.09], [0.54, 0.06 + i * 0.09], [0.54, 0.075 + i * 0.09], [0.462, 0.115 + i * 0.09]], tone(tie, 0.35));
+    for (let i = 0; i < 4; i++) T.dot("front", 0.5, 0.49 + i * 0.075, 0.012, "#c9b26a"); for (const s of [-1, 1]) { T.rect("front", 0.5 + s * 0.24 - 0.06, 0.60, 0.12, 0.016, tone(vest, -0.4)); T.poly("front", [[0.5 + s * 0.23, 0], [0.5 + s * 0.245, 0], [0.5 + s * 0.015, 0.47], [0.5, 0.46]], tone(vest, -0.35)); } T.rect("side", 0, 0, 1, 0.10, sh); T.rect("back", 0.35, 0.66, 0.30, 0.03, tone(vest, -0.3)); T.poly("back", [[0, 0], [1, 0], [1, 0.05], [0, 0.05]], sh);
+    A.fill(sh); for (const col of ["front", "back", "side"]) { A.rect(col, 0, 0.36, 1, 0.045, "#2a2c33"); A.rect(col, 0, 0.90, 1, 0.10, "#d6dad8"); A.rect(col, 0, 0.90, 1, 0.012, "#b9bfbd"); }
+    L.fill(hx(legs)); L.rect("front", 0.49, 0.02, 0.02, 0.88, tone(legs, 0.14)); L.rect("side", 0.49, 0, 0.02, 1, tone(legs, -0.2));
+    T.shade(); A.shade(); L.shade();
+    const parts = { torso: 1, arms: 1, legs: 1 }; if (neckV2()) parts.neck = { tie: tie, w: 0.065 }; return parts;
   };
 
   // WAITER — black jacket over a black waistcoat, white shirt, black bow tie:
@@ -2176,10 +2212,7 @@
     T.rect("front", 0.49, 0.07, 0.02, 0.93, dark);                             // button placket
     flapPocket(T, "front", 0.12, WORK_ROW.pocket, 0.22, 0.14, blue);
     flapPocket(T, "front", 0.66, WORK_ROW.pocket, 0.22, 0.14, blue);
-    // the satchel strap: over the left shoulder, across the chest to the right
-    // hip, and down the back the same way (one strap, not a front sticker)
-    T.poly("front", [[0.1, 0], [0.2, 0], [0.84, TORSO_ROW.waist + 0.04], [0.72, TORSO_ROW.waist + 0.04]], "#6b4c2d");
-    T.poly("back", [[0.9, 0], [0.8, 0], [0.16, TORSO_ROW.waist + 0.04], [0.28, TORSO_ROW.waist + 0.04]], "#5e4328");
+    // (the bag and its strap are entities/wornkit.js's)
     T.shade();
     A.fill(hx(blue));
     A.rect("side", 0.2, 0.08, 0.6, 0.16, dark);                                // shoulder patch, outside of the sleeve
@@ -3179,6 +3212,8 @@
       if (si < 0 || si >= SUIT_STYLES.length) si = 0;
       return "suit|" + si;
     }
+    if (id === "police" && (c.rank || (c.torso != null && c.torso !== 0x24407a))) return "police|" + (c.rank || "") + "|" + (c.torso | 0) + "|" + (c.legs | 0);
+    if (id === "coveralls" && c.torso != null && (c.torso !== 0x3a4150 || c.clean)) return "coveralls|" + (c.torso | 0) + "|" + (c.clean ? 1 : 0);
     if (id === "stage") return "stage|" + (c.cut || "revue") + "|" + (c.torso | 0) + "|" + (c.accent | 0) + "|" + (c.legs | 0) + "|" + (c.coat != null ? c.coat | 0 : -1);
     if (id === "militant") return "militant|" + (c.cut || "field") + (c.legsCamo ? "+" : "") + "|" + (c.torso | 0) + "|" + (c.collar | 0) + "|" + (c.legs | 0);
     // sleeping rough: one atlas per man in the table (city/outfits.js ROUGH), not per person

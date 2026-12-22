@@ -195,7 +195,7 @@ for (const kind of KINDS) {
         if (!lod && form === "m") report.push([tag, tris]);
         // the main shell faces out: area-weighted normals point away from the head centre
         const gm = entry.geos.main;
-        if (gm && kind !== "hijab" && kind !== "headband") {
+        if (gm && kind !== "hijab" && kind !== "headband" && kind !== "plume") {      // (a tube round the brow: half of it faces in)
           const p = gm.attributes.position, n = gm.attributes.normal; let out = 0, tot = 0;
           for (let i = 0; i < p.count; i++) { const d = [p.getX(i) - 0, p.getY(i) - 0.3, p.getZ(i)]; const s = d[0] * n.getX(i) + d[1] * n.getY(i) + d[2] * n.getZ(i); tot++; if (s > 0) out++; }
           check(out / tot > 0.6, tag + " main shell faces outward (" + (out / tot).toFixed(2) + ")");
@@ -312,7 +312,7 @@ for (const kind of KINDS) for (const variant of VARIANTS[kind] || [""]) for (con
 
 // ---- 4 + 6: on real rigs
 const styles = CBZ.human.hairStyles();
-const CROWN = KINDS.filter((k) => k !== "headband" && k !== "hijab");
+const CROWN = KINDS.filter((k) => k !== "headband" && k !== "hijab" && k !== "plume");      // (a band has no crown: plumes stand behind one)
 function rigOf(o) { const r = CBZ.makeCharacter(Object.assign({ skin: 0xc89070, hair: 0x2a1c12, torso: 0x334455, legs: 0x223344 }, o)); r.group.updateMatrixWorld(true); return r; }
 let hairPairs = 0;
 for (const build of ["m", "f"]) {
