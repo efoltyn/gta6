@@ -1738,7 +1738,7 @@
   const _cOff = new THREE.Color(0x55564f), _cOn = new THREE.Color(0xfff2d2), _pOff = new THREE.Color(0x3f5a44), _pOn = new THREE.Color(0xa6ffb0);
   function lightTick() {
     if (!MAT.glow && !MAT.cone && !MAT.padlight) return;
-    const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
+    const n = CBZ.litAmount == null ? 0 : CBZ.litAmount;
     let k = (n - 0.32) / 0.3; k = k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
     if (Math.abs(k - _lastK) < 0.01) return;
     _lastK = k;

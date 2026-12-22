@@ -29,6 +29,9 @@
      tonight(lot)   { kind, quiet, gone, knocks, bag, people } | null
      someone(door)  is this the shut door of a room somebody is in
      knock(door)    you knock
+     take(lot)      somebody else has them now (city/motelcaller.js) -> the people
+     back(lot, L)   and gives them back
+     takeBag(lot, by) by: whose pocket it goes into; nobody: yours
      noise(lot)     what comes through the wall for a whole night: a line, "" for
                     quiet, null when this motel has no such room
    Flag: CONFIG.MOTEL_NIGHTS (?cfg_MOTEL_NIGHTS=0)
@@ -72,13 +75,16 @@
   function recOf(lot, M) {
     const n = nightNo(); let R = REC.get(lot);
     if (R && R.night === n) return R;
-    if (R) away(R);
+    if (R) { away(R); mend(M); }
     const kind = M && M.next ? draw(lot, n) : null, h = hash(lot.cx + n * 5.3, lot.cz, 0x6e3);
     R = { night: n, lot: lot, kind: kind, h: h, peds: [], names: [], quiet: false, knocks: 0, raps: 0, gone: !kind, t: 2 + h * 3, line: Math.floor(h * 97), who: 0, at: 0,
       door: 0, answer: "", told: false, inside: 0, paid: false, off: null, lamp: null, bag: kind === "bag" ? { cash: 600 + Math.round(h * 36) * 50, taken: false, mesh: null, x: 0, z: 0 } : null };
     REC.set(lot, R);
     return R;
   }
+
+  // the doors that were kicked in last night have been seen to
+  function mend(M) { for (const r of M ? M.lets.concat(M.next || []) : []) { const d = r.door; if (d) { d.forced = false; d.unlocked = false; d.kicks = 0; } if (r.sash && CBZ.cityMotelWindow) CBZ.cityMotelWindow.shut(r); } }
 
   // the room's own metres -> the world (its front points along nx, nz)
   function at(r, q) { return { x: r.x + r.nz * q[0] + r.nx * q[1], z: r.z - r.nx * q[0] + r.nz * q[1] }; }
@@ -241,13 +247,23 @@
       options: [{ id: "motel-bag-take", slot: "e", bad: true, label: "Take the bag", canShow: function (t) { return !!(t && t.R && !t.R.bag.taken); }, onSelect: function (t) { takeBag(t.R); } }] });
     if (I.describe) I.describe("motelbag", function () { return { label: "A holdall", note: "" }; });
   }
-  function takeBag(R) {
+  function takeBag(R, by) {
     const B = R.bag; if (!B || B.taken) return 0;
-    B.taken = true; bagMesh(R, null, false); pay(B.cash);
+    B.taken = true; bagMesh(R, null, false);
+    if (by) { by.cash = (by.cash | 0) + B.cash; return B.cash; }
+    pay(B.cash);
     if (CBZ.city && CBZ.city.note) CBZ.city.note("$" + B.cash.toLocaleString("en-US") + " in used notes.", 2.6);
     if (R.peds.some(function (p) { return p && !p.dead; })) crime(35, B, "burglary");
     return B.cash;
   }
+
+  function take(lot) {
+    const M = motelOf(lot), r = M && M.next, R = r ? recOf(lot, M) : null; if (!R || !R.kind || R.gone || !on()) return null;
+    if (!R.peds.length) for (let i = 0; i < (R.kind === "couple" ? 2 : 1); i++) { const p = body(r, R, i); if (p) R.peds.push(p); }
+    const L = R.peds.slice(); if (!L.length) return null;
+    for (const p of L) p._motelGuest = null; bagMesh(R, r, true); lamp(R, r, false); R.peds.length = 0; R.gone = true; return L;
+  }
+  function back(lot, L) { const R = REC.get(lot); if (!R || R.night !== nightNo()) { for (const p of L) letGo(p); return; } R.gone = false; R.quiet = true; R.t = 40; R.peds = L.filter(function (p) { return p && !p.dead; }); for (const p of R.peds) p._motelGuest = R; }
 
   let acc = 0;
   function tick(dt) {
@@ -270,6 +286,7 @@
   CBZ.onUpdate(39.35, tick);
   CBZ.cityMotelNight = {
     tonight: function (lot) { const M = motelOf(lot); if (!M) return null; const R = recOf(lot, M); return R.kind ? { kind: R.kind, quiet: R.quiet, gone: R.gone, knocks: R.knocks, bag: R.bag ? { cash: R.bag.cash, taken: R.bag.taken } : null, people: R.peds.slice() } : null; },
-    someone: someone, knock: knock, noise: noise, takeBag: function (lot) { const R = REC.get(lot); return R ? takeBag(R) : 0; }, _rec: REC,
+    someone: someone, knock: knock, noise: noise, takeBag: function (lot, by) { const R = REC.get(lot); return R ? takeBag(R, by) : 0; }, take: take, back: back, _rec: REC,
+    kit: { at: at, inRoom: inRoom, move: move, letGo: letGo, speak: speak, swing: swing },       // (city/motelcaller.js: the same rooms, the same bodies)
   };
 })();

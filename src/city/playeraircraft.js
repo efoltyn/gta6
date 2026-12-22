@@ -554,6 +554,8 @@
   // airframe trails smoke (tickDamageSmoke). The camera stays yours.
   function damageCraft(craft, dmg, fromX, fromZ) {
     if (!craft || craft.destroyed || dmg <= 0) return;
+    // (nothing left of it, and hit again: it comes apart)
+    if (craft.hp <= 0 && (craft.over = (craft.over || 0) + dmg) > 90 && !craft.onGround && _aircraftFlying() === craft) { crashCraft(craft); return; }
     craft.hp = Math.max(0, craft.hp - dmg);
     if (CBZ.shake) { try { CBZ.shake(Math.min(0.5, 0.08 + dmg * 0.01)); } catch (e) {} }
     if (CBZ.cockpitHitJolt) { try { CBZ.cockpitHitJolt(Math.min(1, 0.2 + dmg / 30)); } catch (e) {} }
@@ -2773,6 +2775,11 @@
     // while you turn and gives everything when you do not.
     if (ax && !inp.thr && fighter(craft) && !craft.onGround && CBZ.cityInDogfight()) { const hard = Math.abs(inp.roll) > 0.55, v = craft.airspeed || 0; inp.thr = hard ? (v > C.corner + 35 ? -1 : v < C.corner + 5 ? 1 : 0) : (craft.thr < 0.98 ? 1 : 0); if (hard && v > C.corner + 35 && craft.thr < 0.12) inp.thr = 0; }
 
+    /* NOTHING LEFT: the engine is gone. No thrust, a fire, half a hand on the stick: you
+       bring it down somewhere or you jump. (It flew on for a minute and a half and
+       climbed 500 m with no health at all: the film of 2026-12-22.) */
+    const dead = craft.maxHp > 0 && craft.hp <= 0 && !craft.onGround;
+    if (dead) { inp.thr = 0; craft.thr = Math.max(0, craft.thr - dt * 0.9); if (inp.pitch > 0) inp.pitch *= 0.5; if (!craft.told) { craft.told = true; if (CBZ.city && CBZ.city.note) CBZ.city.note("The engine is gone. Bring her down or jump.", 5); } } else craft.told = craft.told && craft.hp <= 0;
     const env = _wingEnv;
     env.onGround = craft.onGround; env.agl = agl; env.authority = controlAuthority(craft);
     env.groundMul = (A && !craft.onGround && agl < C.span * 1.25) ? A.groundEffectMul(agl, C.span) : 1;
@@ -2783,8 +2790,8 @@
 
     // engine visuals: burner glow + throttle-driven plume
     const ud = craft.group.userData;
-    if (ud.burn) ud.burn.scale.z = 1.2 + Math.sin(craft.rotorSpin += dt * 24) * 0.5 + (inp.thr > 0 ? 0.6 : 0);
-    powerJetPlumes(ud, 0.08 + craft.thr * 0.92, craft.rotorSpin, 1.55, 0.92);
+    if (ud.burn) ud.burn.scale.z = dead ? 0.02 : 1.2 + Math.sin(craft.rotorSpin += dt * 24) * 0.5 + (inp.thr > 0 ? 0.6 : 0);
+    powerJetPlumes(ud, dead ? 0 : 0.08 + craft.thr * 0.92, craft.rotorSpin, 1.55, 0.92);
     // legacy throttle field kept in the old m/s scale for HUD/exit paths
     craft.throttle = JET_MIN + craft.thr * (JET_MAX - JET_MIN);
   }

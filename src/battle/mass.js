@@ -353,7 +353,7 @@ MASS.removeRows = function (rows) {
 };
 /* A FORCE'S ORDER ON ITS ROWS: the squads they are in march on the order's
    point (an attack) or on the middle of their homes (hold, move, withdraw) */
-const ORDER_K = { hold: 1, move: 2, attack: 3, withdraw: 4 };
+const ORDER_K = { hold: 1, move: 2, attack: 3, press: 3, withdraw: 4 };
 MASS.orderRows = function (rows, order, homeOf) {
   if (!MASS.on || !MASS.I) return;
   const C = STORE.cols, k = order ? (ORDER_K[order.type] || 0) : 0;

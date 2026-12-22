@@ -109,7 +109,7 @@
     const g = CBZ.game, A = g && g.mode === "city" && CBZ.city && CBZ.city.arena;
     if (!A || !A.root) return;
     if (A !== world) { world = A; set = null; wait = 3; last = -1; count = 0; late.length = 0; fronts = []; served = -1; estates = 0; if (CBZ.nightSight) CBZ.nightSight.shopfronts(null); }
-    const n = CBZ.nightAmount || 0;
+    const n = CBZ.litAmount || 0;
     if (wait > 0) {
       if (n < 0.1 || g.state !== "playing") return;
       wait -= dt || 0;

@@ -14,10 +14,8 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE; if (!CBZ || !THREE) return;
-  const HERO = CBZ.carHero || (CBZ.carHero = {}), P = { C0: 0, A: 1, Wi: 2, Lip: 3, R: 4, F: 5, M: 6, S: 7, G0: 8, G0b: 9, G1: 10, R1: 11, R2: 12, RC: 13 };
-  // straight from key to key: planes meet in an edge
-  const line = (K) => (z) => { if (z <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (z <= K[i][0]) { const a = K[i - 1], b = K[i]; return a[1] + (b[1] - a[1]) * (z - a[0]) / (b[0] - a[0]); } return K[K.length - 1][1]; };
-  const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const K = CBZ.carBench; if (!K) return;
+  const HERO = CBZ.carHero, { P, line, lerp, clamp, ease, V, sub, add, cross, dot, unit, mixV, Bench, comb, flip, orderRing, seam, std } = K;
   /* half widths and heights along the car. tail -2.39, rear axle -1.41, door -0.62 .. 0.72, front axle 1.29, nose 2.39 */
   const xSill = line([[-2.39, 0.80], [-2.05, 0.93], [-1.41, 1.000], [-0.92, 0.985], [-0.60, 0.945], [0.10, 0.930], [0.72, 0.945], [1.29, 0.975], [1.80, 0.95], [2.12, 0.91], [2.39, 0.81]]);
   const xLow = line([[-2.39, 0.84], [-2.05, 0.96], [-1.41, 1.015], [-0.95, 1.000], [-0.66, 0.935], [-0.35, 0.895], [0.20, 0.905], [0.72, 0.950], [1.29, 0.985], [1.80, 0.965], [2.12, 0.925], [2.39, 0.83]]);
@@ -31,7 +29,6 @@
   const xFold = line([[-2.39, 0.50], [-1.10, 0.36], [0.99, 0.46], [2.39, 0.20]]);
 
   // the nose is an arrow, its corners a hand and a half behind the badge; the tail bows a little the other way
-  const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
   const sweep = (x, z) => (z > 1.70 ? -0.34 * Math.pow(Math.abs(x) / 0.85, 1.7) * ease((z - 1.70) / 0.69) : z < -1.95 ? 0.09 * Math.pow(Math.abs(x) / 0.86, 2) * ease((-1.95 - z) / 0.44) : 0);
   function sculpt(z, p, q) {
     const free = 1 - q.a, up = p[P.S][1];
@@ -50,34 +47,6 @@
     const flat = 1 - q.g, xf = Math.min(lerp(0.24, xFold(z), flat), p[P.R1][0] - 0.05); p[P.R2][0] = xf;
     p[P.R2][1] = Math.max(p[P.R2][1], lerp(p[P.R2][1], p[P.R1][1], 0.5)) + 0.012 * flat + 0.006 * q.g; p[P.RC][1] = p[P.R2][1] - 0.020 * flat - 0.026 * q.g;
   }
-
-  // ---- MAKING THINGS ------------------------------------------------------------------
-  const V = (x, y, z) => [x, y, z], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b, k) => [a[0] + b[0] * (k == null ? 1 : k), a[1] + b[1] * (k == null ? 1 : k), a[2] + b[2] * (k == null ? 1 : k)], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-  const mixV = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
-  /* A bench: everything of one material lies in one heap and becomes one mesh.
-     tri / quad: flat, facing `to`; poly: a flat polygon with holes; bar: a beam from
-     a to b; tube: a round one; wall: the inside of a hole, from loop to loop */
-  function Bench() { this.h = new Map(); }
-  Bench.prototype = {
-    m: function (mat) { let q = this.h.get(mat); if (!q) this.h.set(mat, q = { p: [], n: [] }); return q; },
-    tri: function (mat, a, b, c, to, na, nb, nc) { let n = unit(cross(sub(b, a), sub(c, a))); if (to && dot(n, to) < 0) { const t = b; b = c; c = t; const u = nb; nb = nc; nc = u; n = [-n[0], -n[1], -n[2]]; } const q = this.m(mat); q.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); for (const k of [na || n, nb || n, nc || n]) q.n.push(k[0], k[1], k[2]); },
-    quad: function (mat, a, b, c, d, to) { this.tri(mat, a, b, c, to); this.tri(mat, a, c, d, to); },
-    poly: function (mat, ring, holes, at, to) { const v2 = (L) => L.map((q) => new THREE.Vector2(q[0], q[1])), A = v2(ring), H = (holes || []).map(v2), T = THREE.ShapeUtils.triangulateShape(A, H), all = ring.concat(...(holes || [])); for (const t of T) this.tri(mat, at(all[t[0]]), at(all[t[1]]), at(all[t[2]]), to); },
-    bar: function (mat, a, b, w, h, up) { const d = unit(sub(b, a)), s = unit(cross(d, up || [0, 1, 0])), u = cross(s, d), c = (p, i, j) => add(add(p, s, i * w / 2), u, j * h / 2), A = [c(a, -1, -1), c(a, 1, -1), c(a, 1, 1), c(a, -1, 1)], B = [c(b, -1, -1), c(b, 1, -1), c(b, 1, 1), c(b, -1, 1)]; for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, m = mixV(mixV(A[i], A[j], 0.5), mixV(B[i], B[j], 0.5), 0.5); this.quad(mat, A[i], A[j], B[j], B[i], sub(m, mixV(a, b, 0.5))); } this.quad(mat, A[0], A[1], A[2], A[3], [-d[0], -d[1], -d[2]]); this.quad(mat, B[0], B[1], B[2], B[3], d); },
-    tube: function (mat, a, b, r0, r1, n, inside) { const d = unit(sub(b, a)), s = unit(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), u = cross(s, d), c = (p, r, t) => add(add(p, s, Math.cos(t) * r), u, Math.sin(t) * r), nn = (t) => { const q = add([s[0] * Math.cos(t), s[1] * Math.cos(t), s[2] * Math.cos(t)], u, Math.sin(t)); return inside ? [-q[0], -q[1], -q[2]] : q; }; for (let i = 0; i < n; i++) { const t0 = i / n * 6.2832, t1 = (i + 1) / n * 6.2832, A = c(a, r0, t0), B = c(a, r0, t1), C = c(b, r1, t1), D = c(b, r1, t0), q = nn((t0 + t1) / 2); this.tri(mat, A, B, C, q, nn(t0), nn(t1), nn(t1)); this.tri(mat, A, C, D, q, nn(t0), nn(t1), nn(t0)); } },
-    ribbon: function (mat, a, b, w, to) { const d = unit(sub(b, a)), s = cross(d, unit(to)), h = w / 2; this.quad(mat, add(a, s, h), add(b, s, h), add(b, s, -h), add(a, s, -h), to); },
-    disc: function (mat, o, d, r, n, dome) { d = unit(d); const s = unit(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), u = cross(s, d), top = add(o, d, dome || 0); for (let i = 0; i < n; i++) { const t0 = i / n * 6.2832, t1 = (i + 1) / n * 6.2832, c = (t) => add(add(o, s, Math.cos(t) * r), u, Math.sin(t) * r); this.tri(mat, top, c(t0), c(t1), d); } },
-    // from loop A to loop B, seen from inside it
-    wall: function (mat, A, B, mid) { for (let i = 0; i < A.length; i++) { const j = (i + 1) % A.length, m = mixV(mixV(A[i], A[j], 0.5), mixV(B[i], B[j], 0.5), 0.5); this.quad(mat, A[i], A[j], B[j], B[i], sub(mid, m)); } },
-    hang: function (root, zone) { for (const [mat, q] of this.h) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(q.p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(q.n, 3)); const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; m.userData.furia = true; if (zone) m.userData.bodyZone = zone(mat); root.add(m); } },
-  };
-  // honeycomb over a polygon (x, y): thin ribs, laid by `at`
-  function comb(B, mat, ring, cell, t, at, deep, to) {
-    const inside = (x, y) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i], b = ring[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
-    let x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (const q of ring) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); } const dx = cell * 1.732, dy = cell * 1.5;
-    for (let j = 0, y = y0; y <= y1 + dy; y += dy, j++) for (let x = x0 + (j & 1) * dx / 2; x <= x1 + dx; x += dx) { const v = (k) => [x + Math.sin(k * 1.0472) * cell, y + Math.cos(k * 1.0472) * cell]; for (const k of [0, 1, 2]) { const a = v(k), b = v(k + 1); if (!inside((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) || (!inside(a[0], a[1]) && !inside(b[0], b[1]))) continue; B.ribbon(mat, at(a), at(b), t, to); } }
-  }
-  const flip = (L) => L.map((q) => [-q[0], q[1]]).reverse();
 
   /* ---- THE NOSE. Two mouths under a beak: what is behind each is dark, a hand and a
      half deep, with a blade across it and the radiator's honeycomb at the end. */
@@ -98,8 +67,6 @@
     // the badge, where the two folds of the hood meet
     const by = p[P.RC][1] - 0.040; B.poly(C.gold, [[0.030, by + 0.024], [0.026, by - 0.018], [0, by - 0.040], [-0.026, by - 0.018], [-0.030, by + 0.024]], null, (q) => V(q[0], q[1], zN + 0.005), front);
   }
-  // a ring of points round the middle, in order
-  function orderRing(L) { let x = 0, y = 0; for (const q of L) { x += q[0] / L.length; y += q[1] / L.length; } const o = L.slice().sort((a, b) => Math.atan2(a[1] - y, a[0] - x) - Math.atan2(b[1] - y, b[0] - x)); return o.filter((q, i) => { const n = o[(i + 1) % o.length]; return Math.hypot(q[0] - n[0], q[1] - n[1]) > 1e-3; }); }
 
   /* ---- THE LAMPS. A bowl in the front wing under clear glass: a Y of light, a
      projector with a real lens in its ring, a row of small ones, cooling fins. */
@@ -160,14 +127,6 @@
     for (const s of [1, -1]) { B.bar(C.carbon, V(s * 0.72, yW - 0.01, -2.07), V(s * 0.72, yW - 0.005, -2.34), 0.010, 0.055, [0, 1, 0]); B.bar(C.carbon, V(s * 0.40, yt - 0.02, -2.06), V(s * 0.40, yW - 0.006, -2.20), 0.018, 0.055, [0, 0, 1]); }
   }
 
-  /* ---- SHUT LINES. Where two panels meet: a dark line as wide as a finger is thin, on
-     the skin, along stations and points of the section; the edges either side of it
-     are turned, so it catches a thread of light. */
-  function seam(B, S, sec, M, C, s, path) {
-    const at = (q) => { const p = sec(q[0]).pts, i = Math.floor(q[1]), t = q[1] - i, a = p[i], b = p[Math.min(P.RC, i + 1)], x = lerp(a[0], b[0], t); return V(s * x, lerp(a[1], b[1], t), q[0] + sweep(x, q[0])); };
-    const out = (q) => { const e = 0.012, a = at(q), b = at([q[0] + e, q[1]]), i = Math.floor(q[1]), c = at([q[0], q[1] - i > 0.5 ? q[1] - 0.2 : q[1] + 0.2]), n = unit(cross(sub(b, a), sub(c, a))), o = [a[0], a[1] - 0.45, 0]; return dot(n, o) < 0 ? [-n[0], -n[1], -n[2]] : n; };
-    for (let k = 0; k + 1 < path.length; k++) { const A = path[k], E = path[k + 1], n = Math.max(1, Math.ceil(Math.abs(E[0] - A[0]) / 0.09 + Math.abs(E[1] - A[1]))); for (let j = 0; j < n; j++) { const f = (t) => [lerp(A[0], E[0], t), lerp(A[1], E[1], t)], a = f(j / n), b = f((j + 1) / n), m = out(f((j + 0.5) / n)), pa = at(a), pb = at(b), d = unit(sub(pb, pa)), w = cross(d, m); B.ribbon(C.deep, add(pa, m, 0.0022), add(pb, m, 0.0022), 0.0055, m); for (const g of [1, -1]) B.quad(M.paint, add(add(pa, m, 0.0024), w, g * 0.0027), add(add(pb, m, 0.0024), w, g * 0.0027), add(add(pb, m, 0.0003), w, g * 0.0075), add(add(pa, m, 0.0003), w, g * 0.0075), add(m, w, g * 0.8)); } }
-  }
   function seams(B, S, sec, M, C) {
     for (const s of [1, -1]) {
       seam(B, S, sec, M, C, s, [[1.735, P.R], [1.755, P.F], [1.775, P.M], [1.80, P.S]]);                         // the nose, from the arch up to the lamp
@@ -224,27 +183,13 @@
     // piping down the seats, and straps
     for (const S of I.seatLayout.seats) for (const s of [1, -1]) { B.bar(C.warm, V(S.x + s * 0.125, S.cushionY + 0.145, S.z - 0.175), V(S.x + s * 0.105, S.cushionY + 0.52, S.z - 0.285), 0.010, 0.010, me); B.bar(C.warm, V(S.x + s * 0.125, S.cushionY + 0.030, S.z + 0.20), V(S.x + s * 0.125, S.cushionY + 0.040, S.z - 0.13), 0.010, 0.010, up); }
   }
-  let pit = null;
-  function pitFor(I) { if (!pit) { const B = new Bench(); pit = new THREE.Group(); cockpit(B, I, mats()); B.hang(pit); pit.name = "furia_cockpit"; pit.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.geometry._shared = true; } }); } return pit; }
-  const NEAR = 10, FAR = 13, engines = new Map();
-  function engineFor(stage) {
-    if (engines.has(stage)) return engines.get(stage); const E = CBZ.engineBay, m = E && E.motor ? E.motor("mid12", stage) : null; if (m) { const z = m.userData.size, k = Math.min(1, 0.45 / z.h, 0.86 / z.w, 0.95 / z.l); m.scale.setScalar(k); m.position.set(0, 0.405, -1.60); m.rotation.y = Math.PI; m.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.userData.engineBay = true; } }); } engines.set(stage, m); return m;
-  }
-  function tend(cam) {
-    const L = CBZ.cityCars || []; for (let i = 0; i < L.length; i++) {
-      const c = L[i], g = c && c.group; if (!g || !g.userData || g.userData.carStyle !== "aventador") continue; const v = g.userData.carVisual || g, dx = c.pos.x - cam.x, dy = (c.pos.y || 0) - cam.y, dz = c.pos.z - cam.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz), F = c._furia || (c._furia = { on: null, stage: -1, well: null });
-      if (!F.well || F.root !== v) { F.root = v; F.well = null; F.on = null; F.pit = null; v.traverse((o) => { if (o.name === "furia_well") F.well = o; }); }
-      const E = CBZ.engineBay, open = !!(E && E.get && E.get(c, "rear")), P_ = c._parts, gone = !!(P_ && P_.motor), show = !open && !gone && !c._husk && d < (F.on ? FAR : NEAR), st = show && E && E.stageOf ? E.stageOf(c) : -1;
-      const I = v.userData && v.userData.cabinInfo, sit = !!I && !c._husk && (c.player || d < (F.pit ? FAR : NEAR)); if (sit && !F.pit) { F.pit = pitFor(I).clone(); v.add(F.pit); } else if (!sit && F.pit) { v.remove(F.pit); F.pit = null; }
-      if (F.well) F.well.visible = !open; if (show && (!F.on || F.stage !== st)) { if (F.on) v.remove(F.on); const m = engineFor(st); F.on = m ? m.clone() : null; F.stage = st; if (F.on) { F.on.name = "furia_engine"; F.on.userData.engineBay = true; v.add(F.on); } } else if (!show && F.on) { v.remove(F.on); F.on = null; F.stage = -1; }
-    }
-  }
-  let tendT = 0; if (CBZ.onUpdate) CBZ.onUpdate(37.94, function (dt) { if ((tendT -= dt) > 0 || !CBZ.camera) return; tendT = 0.25; tend(CBZ.camera.position); });
-
   const DECK = { z0: -2.06, z1: -1.10 };
   const LAMP = { b0: 7, b1: 9, z0: 1.82, z1: 2.20 }, DUCT = { b0: 5, b1: 6, z0: -0.985, z1: -0.53 };
   HERO.aventador = {
-    tend: tend,
+    pit: function (I) { const B = new Bench(), g = new THREE.Group(); cockpit(B, I, mats()); B.hang(g); return g; },
+    well: "furia_well",
+    engine: { kind: "mid12", fit: function (m, z) { m.scale.setScalar(Math.min(1, 0.45 / z.h, 0.86 / z.w, 0.95 / z.l)); m.position.set(0, 0.405, -1.60); m.rotation.y = Math.PI; } },
+    voice: "v12",
     // black hide, sewn in the car's own orange
     cabin: { tone: { struct: [0.36, 0.36, 0.38], door: [0.34, 0.34, 0.36], dash: [0.30, 0.30, 0.32], carpet: [0.34, 0.33, 0.34], head: [0.62, 0.61, 0.60], leather: [0.24, 0.235, 0.235], trim: [1.15, 1.15, 1.2] }, seat: [0.40, 0.39, 0.40], insert: [1.55, 0.42, 0.20], seam: [2.0, 0.72, 0.14], badge: { tone: [1.9, 1.35, 0.4], sides: 6 } },
     spec: function (S, b) {
@@ -260,13 +205,8 @@
     },
   };
   let set = null;
-  // (the city's plastic and chrome are one material each, whatever colour is asked for: this car brings its own)
-  function std(name, color, rough, metal) { const m = new THREE.MeshStandardMaterial({ color: color, roughness: rough, metalness: metal, envMapIntensity: metal > 0.5 ? 1.1 : 0.6 }); m.name = name; m._shared = true; if (CBZ.ENV) m.envMap = CBZ.ENV; else if (CBZ.pbrTwins) CBZ.pbrTwins.push(m); return m; }
   function mats(trim) {
-    if (!set) set = { deep: new THREE.MeshLambertMaterial({ color: 0x040506 }), rib: new THREE.MeshLambertMaterial({ color: 0x1a1d21 }), carbon: std("furia-carbon", 0x0d0e11, 0.32, 0.15), steel: std("furia-steel", 0x8f9296, 0.30, 0.95), gold: std("furia-gold", 0xb8862e, 0.28, 0.95), warm: std("furia-warm", 0xa8430a, 0.62, 0), red: std("furia-red", 0x9c0f0d, 0.35, 0), lens: lensMat(), glint: new THREE.MeshLambertMaterial({ color: 0xf4f8ff, transparent: true, opacity: 0.34, depthWrite: false }) };
-    set.glint.name = "furia-glint"; set.glint._shared = true;
+    if (!set) set = { deep: new THREE.MeshLambertMaterial({ color: 0x040506 }), rib: new THREE.MeshLambertMaterial({ color: 0x1a1d21 }), carbon: std("furia-carbon", 0x0d0e11, 0.32, 0.15), steel: std("furia-steel", 0x8f9296, 0.30, 0.95), gold: std("furia-gold", 0xb8862e, 0.28, 0.95), warm: std("furia-warm", 0xa8430a, 0.62, 0), red: std("furia-red", 0x9c0f0d, 0.35, 0), lens: K.lens(), glint: K.glint() };
     set.deep._shared = set.rib._shared = true; set.deep.name = "furia-deep"; set.rib.name = "furia-rib"; if (trim) set.dark = trim; if (!set.dark) set.dark = set.rib; return set;
   }
-  let lens = null;
-  function lensMat() { if (!lens) { lens = new THREE.MeshStandardMaterial({ color: 0xd8e4ec, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0, depthWrite: false }); if (CBZ.ENV) lens.envMap = CBZ.ENV; else if (CBZ.pbrTwins) CBZ.pbrTwins.push(lens); lens.name = "furia-lens"; lens._shared = true; } return lens; }
 })();

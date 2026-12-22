@@ -1595,7 +1595,7 @@
           }
           return d.open || unitMayOpen(d);
         },
-        label: function (d) { return d.open ? "Close" : (d.free ? "Open" : "Unlock"); },
+        label: function (d) { return d.open ? "Close" : (d.free || (CBZ.cityMotelCaller && CBZ.cityMotelCaller.at(d)) ? "Open" : "Unlock"); },
         onSelect: function (d) {
           const note = (CBZ.city && CBZ.city.note) ? CBZ.city.note : function () {};
           if (d.free) { if (d.open || unitMayOpen(d)) unitSetOpen(d, !d.open); return; }
@@ -1609,6 +1609,17 @@
           unitSetOpen(d, true);
           note("Unlocked " + d.label + ".", 1.8);
         },
+      }, {
+        // the men outside want to know something (city/motelcaller.js)
+        id: "unit-door-tell", slot: "i", bad: true,
+        canShow: function (d) { return !!(CBZ.cityMotelCaller && CBZ.cityMotelCaller.asks(d)); },
+        label: "Next door",
+        onSelect: function () { CBZ.cityMotelCaller.answer(true); },
+      }, {
+        id: "unit-door-deny", slot: "k",
+        canShow: function (d) { return !!(CBZ.cityMotelCaller && CBZ.cityMotelCaller.asks(d)); },
+        label: "Nobody here",
+        onSelect: function () { CBZ.cityMotelCaller.answer(false); },
       }, {
         // somebody is in there (city/motelnight.js: the room beside the cheap one)
         id: "unit-door-knock", slot: "e",
@@ -1720,13 +1731,15 @@
   if (CBZ.onUpdate) CBZ.onUpdate(0.345, function () {
     if (CBZ.CONFIG.INTERIOR_LIGHT_DAY === false || !STRIPS.length) return;
     if (!CBZ.game || CBZ.game.mode !== "city") return;
-    const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
-    const q = Math.round(n * 40) / 40;
-    if (q === nightApplied) return;
-    nightApplied = q;
+    const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount, R = CBZ.lightRig && CBZ.lightRig.place;
+    // the lights out over the town (CBZ.blackout): from the street no strip is seen; in the room you stand in it burns
+    const out = R && R.room > 0.5 ? 0 : Math.round((CBZ.blackoutNow || 0) * 20) / 20;
+    const q = Math.round(n * 40) / 40, sig = q + out * 7;
+    if (sig === nightApplied) return;
+    nightApplied = sig;
     // 0.72x at noon (daylight through the glass swamps a ceiling strip and a
     // full-strength one reads as a light box) up to 1.28x at midnight.
-    const k = 0.72 + 0.56 * q;
+    const k = (0.72 + 0.56 * q) * (1 - 0.95 * out);
     for (let i = STRIPS.length - 1; i >= 0; i--) {
       const s = STRIPS[i];
       if (!s.m || !s.m.material || !stripLive(s.m)) { STRIPS.splice(i, 1); continue; }

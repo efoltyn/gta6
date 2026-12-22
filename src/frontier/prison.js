@@ -39,7 +39,9 @@
     });
     // ---- the towers: a shaft, a cabin of glass, a light on its roof
     for(const [x,z] of P.towers){const ox=x+Math.sign(x)*1.4,oz=z+Math.sign(z)*1.4;K.box("conc",ox,4.6,oz,2.9,9.2,2.9);K.box("concB",ox,9.4,oz,4.4,.4,4.4);K.box("glass",ox,10.7,oz,3.5,2.2,3.5);for(const a of [-1,1])for(const b of [-1,1])K.box("dark",ox+a*1.76,10.7,oz+b*1.76,.16,2.3,.16);K.box("dark",ox,12.0,oz,4.6,.3,4.6);K.box("snow",ox,12.24,oz,4.4,.2,4.4);for(const s of [-1,1]){K.box("steel",ox+s*2.1,10.05,oz,.05,.9,4.2);K.box("steel",ox,10.05,oz+s*2.1,4.2,.9,.05);}K.cyl("dark",ox,12.9,oz,.34,.34,.9,12);K.solid(ox-1.5,ox+1.5,oz-1.5,oz+1.5,0,12);
-      const b=new THREE.Group();b.position.set(X+ox,12.9,Z+oz);b.rotation.y=Math.atan2(-x,-z);b.name="tower light";b.userData.dynamic=true;b.visible=false;const c=new THREE.CylinderGeometry(3.4,.3,62,12,1,true);c.rotateX(Math.PI/2);c.translate(0,0,31);c.rotateX(.2);const mm=new THREE.Mesh(c,J.beamMat||(J.beamMat=new THREE.MeshBasicMaterial({color:0xfff2d8,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false})));mm.frustumCulled=false;b.add(mm);A.root.add(b);J.beams.push({b,y:b.rotation.y,k:H(x,z,4)*6});F.lightAt?.(A,X+x-Math.sign(x)*4,6,Z+z-Math.sign(z)*4,0);}
+      const lm=()=>new THREE.MeshBasicMaterial({vertexColors:true,color:0,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-6}),b=new THREE.Group(),arm=new THREE.Mesh(F.shaft(96,.3,.045),lm()),pool=new THREE.Mesh(F.glowDisc(),lm());b.position.set(X+ox,12.9,Z+oz);b.rotation.order="YXZ";b.name="tower light";b.add(arm);pool.name="tower light on the ground";for(const q of [b,arm,pool]){q.userData.dynamic=true;q.matrixAutoUpdate=true;q.frustumCulled=false;}arm.renderOrder=6;pool.renderOrder=5;b.visible=pool.visible=false;A.root.add(b,pool);
+      // where it looks, in turn: two places in the yard, two before the wall
+      J.beams.push({b,arm,pool,x:X+ox,z:Z+oz,k:H(x,z,4)*20,way:[[x*.45,z*.25],[x*.95+Math.sign(x)*15,z*.55],[x*.2,z*.62],[x+Math.sign(x)*21,z*.12]].map(q=>[X+q[0],Z+q[1]])});F.lightAt?.(A,X+x-Math.sign(x)*4,6,Z+z-Math.sign(z)*4,0);}
     // ---- the gatehouse outside, its sign
     K.box("conc",P.w+6.4,1.7,-9.6,6.4,3.4,5);K.box("dark",P.w+6.4,3.5,-9.6,7,.24,5.6);K.box("snow",P.w+6.4,3.7,-9.6,6.8,.18,5.4);K.box("glass",P.w+9.62,1.9,-9.6,.05,1.1,3);K.box("dark",P.w+6.4,1.15,-7.06,1,2.2,.05);K.box("lamp",P.w+6.4,2.9,-6.98,1.4,.12,.12);K.solid(P.w+3.2,P.w+9.6,-12.1,-7.1,0,3.5);F.lightAt?.(A,X+P.w+6.4,3.4,Z-6,0);for(const s of [-1,1]){K.box("yellow",P.w+2.6,.5,s*6.2,.4,1,.4);K.solid(P.w+2.3,P.w+2.9,s*6.2-.3,s*6.2+.3,0,1);}
     K.box("white",P.w+.62,4.3,12,.3,1.6,10.6);F.board?.(A,"RED BLUFF STATE PRISON",10.2,1.3,X+P.w+.79,4.3,Z+12,Math.PI/2,"#d8d3c4","#1f2326");
@@ -60,6 +62,13 @@
       [[56,-4,-1.57],[56,30,-2.2],[4,-42,.2],[70,-4.6,1.57]].forEach(([x,z,f],i)=>J.guards.push(post("g"+i,x,z,f,"prison officer","corrections",{always:true,opts:{armed:true,weapon:i===3?"Pistol":"Shotgun",wealth:.35,aggr:.3}})));
       [[18,-16,.6],[24,-14,-.4],[26,-24,1.4],[20,-28,2.4],[9.6,15.7,3.1],[11,12.4,0],[19.4,15.8,3.1],[28,12.3,.1],[38.6,22,3.1],[43,22.2,3.0],[50.6,-18.6,1.57]].forEach(([x,z,f],i)=>J.men.push(post("m"+i,x,z,f,"prisoner","inmate")));
     }
+  };
+  /* One searchlight: it stands on a place for two seconds and wanders to the next in five; when there is a hole in
+     the wall all four go to it. What one sees is the bright round on the ground; the shaft only when it comes one's way. */
+  F.prisonAim=(q,t,hole)=>{if(hole)return[hole.x+Math.sin(t*1.3+q.k)*7,hole.z+Math.cos(t*1.1+q.k)*7];const u=(t+q.k)/7,i=Math.floor(u),f=Math.max(0,Math.min(1,(u-i)*1.4-.4)),k=f*f*(3-2*f),a=q.way[i%4],b=q.way[(i+1)%4];return[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k];};
+  F.prisonLight=(J,q,e,st)=>{
+    const [tx,tz]=F.prisonAim(q,J.t,J.hole),dx=tx-q.x,dz=tz-q.z,l=Math.hypot(dx,dz)||1,yaw=Math.atan2(dx,dz),pitch=Math.atan2(12.8,l);q.b.rotation.set(pitch,yaw,0);const D=Math.hypot(l,12.8),ex=e.x-q.x,ey=(e.y||0)-12.9,ez=e.z-q.z,L=Math.hypot(ex,ey,ez)||1,c=(dx*ex-12.8*ey+dz*ez)/(D*L);
+    F.shaftTurn(q.arm,yaw,pitch,ex,ey,ez);q.arm.material.color.setScalar(st*(.10+.6*Math.pow(Math.max(0,c),6)));const r=.5+D*.075;q.pool.position.set(tx,.09,tz);q.pool.rotation.y=yaw;q.pool.scale.set(r,1,r*D/12.8*.62);q.pool.material.color.setScalar(st*.85*Math.min(1,34/D));
   };
   // ---- a length of it goes
   F.prisonBreach=(J,i,by)=>{
@@ -85,7 +94,7 @@
       // (ten minutes with nobody looking and the wall is made good)
       if(J.down&&d>700){if((J.away=(J.away||0)+dt)>600)mend(J);}else J.away=0;
       if(d>1400)continue;J.t+=dt;
-      const on=n>.15;J.beamMat.opacity=.14*Math.min(1,n*1.3);for(const q of J.beams){if(q.b.visible!==on)q.b.visible=on;if(on)q.b.rotation.y=q.y+Math.sin(J.t*.35+q.k)*(J.hole?1.5:.75);}
+      const on=n>.15,e=C.camera&&C.camera.position||p,st=Math.min(1,(n-.15)/.35);for(const q of J.beams){if(q.b.visible!==on)q.b.visible=q.pool.visible=on;if(on)F.prisonLight(J,q,e,st);}
       if(J.run&&E())for(let i=J.run.length-1;i>=0;i--){
         const r=J.run[i],b=r.b;if(!b||b.dead||b.ko>0||!b.pos){J.run.splice(i,1);continue;}if((r.wait-=dt)>0)continue;const h=J.hole,to=r.leg===0?{x:h.x-h.nx*4,z:h.z-h.nz*4}:r.leg===1?{x:h.x+h.nx*7+(i%3-1)*1.5,z:h.z+h.nz*7+(i%3-1)*1.5}:{x:h.x+h.nx*120+(i%5-2)*34,z:h.z+h.nz*120+(i%4-1.5)*34};
         b.staffPost=null;b.surrender=false;if(r.leg===1)E().through(b,to,4.6);else E().go(b,to.x,to.z,true);r.t=(r.t||0)+dt;

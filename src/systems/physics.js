@@ -3968,6 +3968,7 @@
     return st.slideT >= 0;
   }
 
+  let _deadMe = null;            // your body while it lies in the shared collapse (bodyfall.js)
   function updatePlayer(dt) {
     // ---- driving: a city vehicle owns the player's transform this frame.
     //      The city vehicle controller (city/vehicles.js) moves player.pos and
@@ -4099,35 +4100,34 @@
 
     /* DEAD, IN ANY MODE BUT THE PRISON (systems/capture.js is its own): a throw
        goes to the one body solver, a fall to the one collapse. player._death =
-       { vx, vy, vz (a speed = thrown), dir {x, z} (the blow), fall (bodyfall's
-       style / variant / rate / round), cause, wash (the water has him) }.
-       What was here spun the whole rig about its heels, flat on its back 30 cm
-       off the ground at the end, whatever had killed you. */
+       { vx, vy, vz (a speed = thrown), dir {x, z} (the blow), force, run {x, z}
+       (the way you were going), fall (bodyfall's style / variant / rate /
+       round), cause, wash (the water has him) }.
+       It is the collapse everybody else has, start and tick (bodyfall.js):
+       your own run carries you, a wall stops you, you lie along a slope. */
     const D = player._death;
+    if (!D && _deadMe) { if (CBZ.bodyFall) CBZ.bodyFall.clear(_deadMe); _deadMe = null; }
     if (D && CBZ.game.mode !== "escape") {
       if (player._traversal || player._traverseSurface) cancelTraversal(player, playerChar, false);
-      player.speed = 0; player.crouch = false; stanceReset();
+      player.speed = 0; player.vy = 0; player.crouch = false; player.prone = false; stanceReset();
+      playerChar.airPose = null; playerChar.landPose = null; player._airT = 0;
       if (!D.begun) {
         D.begun = true;
         const thrown = !D.landed && Math.hypot(D.vx || 0, D.vy || 0, D.vz || 0) > 2;
         if (thrown) D.vy = Math.min(D.vy || 0, 5.5);
-        if ((thrown || D.wash) && CBZ.playerThrow && CBZ.playerThrow(D)) return;
+        const off = player.pos.y - walkGroundAt(player.pos.x, player.pos.z, player.pos.y) > 0.35;      // dead in the air: he comes down as a body
+        if ((thrown || D.wash || off) && CBZ.playerThrow && CBZ.playerThrow(D)) return;
         const yw = playerChar.group.rotation.y, d = D.dir || (Math.hypot(D.vx || 0, D.vz || 0) > 0.3 ? { x: D.vx, z: D.vz } : { x: -Math.sin(yw), z: -Math.cos(yw) });
-        player.vy = 0;
-        if (CBZ.bodyFall && CBZ.bodyFall.floorOnly) CBZ.bodyFall.floorOnly(playerChar, Object.assign({ dirX: d.x, dirZ: d.z, dead: true, hold: true, cause: D.cause }, D.fall));
+        const A = CBZ.verbs && CBZ.verbs.playerActor ? CBZ.verbs.playerActor() : null;
+        if (A && CBZ.bodyFall) {
+          A._deathSeed = null;                                 // (you die more than once: no two the same)
+          playerChar.group.position.copy(player.pos);
+          if (CBZ.bodyFall.start(A, Object.assign({ dirX: d.x, dirZ: d.z, force: D.force != null ? D.force : 2, vx: D.run ? D.run.x : 0, vz: D.run ? D.run.z : 0,
+            dead: true, hold: true, cause: D.cause }, D.fall))) _deadMe = A;
+        }
       }
-      player.vy -= T.gravity * dt; player.pos.y += player.vy * dt;
-      const fy = walkGroundAt(player.pos.x, player.pos.z, player.pos.y);
-      if (player.pos.y <= fy) { player.pos.y = fy; player.vy = 0; }
-      resolveCollisions();
-      playerChar.group.position.copy(player.pos);
       playerChar.group.scale.y += (1 - playerChar.group.scale.y) * (1 - Math.pow(0.001, dt));
-      animChar(playerChar, 0, dt);
-      if (CBZ.fallFloorFit) CBZ.fallFloorFit(playerChar, playerChar.group);
-      if (CBZ.bodyFall && CBZ.bodyFall.unwall && (CBZ.collide || CBZ.sweepCircle)) {
-        CBZ.bodyFall.unwall(playerChar, playerChar.group, player.pos, dt);
-        playerChar.group.position.copy(player.pos);
-      }
+      if (_deadMe) { CBZ.bodyFall.tick(_deadMe, dt); player.pos.copy(playerChar.group.position); }
       return;
     }
 

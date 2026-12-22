@@ -46,12 +46,12 @@
     c.ref = ref; c.kind = kind; c.s = l * L.l * Math.sqrt(L.a * L.b) / (d + 9) * (0.4 + 0.6 * ahead);
   }
   function gather(A, night) {
-    nc = 0;
+    nc = 0; const lit = night * (1 - (CBZ.blackoutNow || 0));
     const pool = A._lightPool || [], C = A._lightCandidates || [], cars = CBZ.cityCars || [];
     for (let i = 0; i < pool.length; i++) { const p = pool[i], q = p && p.light; if (q && q.visible && p.boundTo && p.boundTo.kind !== "lamp") put(p, "signal", q.position.x, q.position.z, 1); }
-    for (let i = 0; i < C.length; i++) { const c = C[i]; if (c.kind === "lamp" && !(c.ref && c.ref.broken) && !c.dead) put(c, "lamp", c.x, c.z, night); }
+    for (let i = 0; i < C.length; i++) { const c = C[i]; if (c.kind === "lamp" && !(c.ref && c.ref.broken) && !c.dead) put(c, "lamp", c.x, c.z, lit); }
     const F = CBZ.shopGlow && CBZ.shopGlow.fronts ? CBZ.shopGlow.fronts() : null;
-    if (F) for (let i = 0; i < F.length; i++) put(F[i], "shop", F[i].x, F[i].z, night);
+    if (F) for (let i = 0; i < F.length; i++) put(F[i], "shop", F[i].x, F[i].z, lit);
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
       if (!c || !c._lampsOn || !c.pos || !c.group) continue;

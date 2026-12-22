@@ -29,12 +29,14 @@
     if(D.table>0&&!(now.hour>=18.5&&now.hour<21&&now.day===ev)){D.cash+=D.table;D.table=0;done.push("safe");}
     return done;
   };
+  // a new life: nobody has robbed him yet, nobody is dead (first_hour.js)
+  P.anew=()=>{if(F.data)delete F.data.renner;if(!P.base)return;for(const k in D)delete D[k];Object.assign(D,JSON.parse(P.base));if(F.data)F.data.renner=D;const l=P.life;if(l){l.dead=false;l.man=null;l.alarm=l.look=l.shownOut=0;l.pass=null;l.alarmed=false;}for(const q of F.parked||[])if(q.renner&&q.gone){q.gone=0;q.car=null;}};
   const loss=()=>D.loss||(D.loss={cash:0,watches:0,cars:0,book:false,seen:false});
   P.took=(what,n)=>{const l=loss();if(what==="book")l.book=true;else l[what]=(l[what]||0)+(n||1);const L=P.life;if(L&&(L.alarm>0||L.alarmed))l.seen=true;save();};
 
   let S=null,L=null,sf=null,where=null;
   function build(){
-    if(F.data){if(F.data.renner)Object.assign(D,F.data.renner);F.data.renner=D;}                 // (kept with the towns' names and deeds: places.js)
+    if(!P.base)P.base=JSON.stringify(D);if(F.data){if(F.data.renner)Object.assign(D,F.data.renner);F.data.renner=D;}                 // (kept with the towns' names and deeds: places.js)
     L=P.life;S=L.S;const T=window.THREE,b=S.shells.house&&S.shells.house.building,p=b&&b._house;if(!p||!T)return;where={};
     const at=(type,k,b,p)=>{const r=p.floors[k].rooms.find(q=>q.type===type);if(!r)return null;const q=p.F.P((r.d0+r.d1)/2,(r.t0+r.t1)/2);return{x:b.ox+q.x,y:p.floors[k].y,z:b.oz+q.z,r};};
     where.watches=at("wardrobe",1,b,p);

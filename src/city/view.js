@@ -473,7 +473,7 @@
       return;
     }
     if (A !== lastArena) { lastArena = A; nightMats = null; nightOn = false; }   // fresh build → recollect
-    const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
+    const n = CBZ.litAmount == null ? 0 : CBZ.litAmount;
     const want = nightOn ? n > 0.45 : n > 0.6;     // hysteresis — no thrash at the threshold
     if (want === nightOn) return;
     if (!nightMats) nightMats = collectNightMats(A);

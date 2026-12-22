@@ -89,6 +89,7 @@
     muscle: "Bison Stampede",
     lowrider: "Bison Eldorado",
     "tesla-s": "Voltra Surge",
+    kanzler: "Adler Kanzler",           // (labelled, not in STYLE_ORDER: saved [C] indices)
     "tesla-3": "Voltra Ion",
     "tesla-x": "Voltra Nova",
     "tesla-y": "Voltra Halo",
@@ -142,6 +143,8 @@
     muscle:     { class: "muscle", accel: 1.14, top: 1.10, turn: 0.92, grip: 0.88, brake: 0.95, drift: 1.35, roll: 0.7 },
     lowrider:   { class: "lowrider", accel: 0.92, top: 0.96, turn: 0.90, grip: 0.92, brake: 0.92, drift: 1.2, roll: 1.1 },
     "tesla-s":  { class: "sports", accel: 1.20, top: 1.08, turn: 1.04, grip: 1.10, brake: 1.05, drift: 0.9, roll: 0.5 },
+    // two tons and a half: it gathers itself, then nothing passes it; it leans before it turns
+    kanzler:    { class: "sedan",  accel: 1.08, top: 1.14, turn: 0.90, grip: 1.08, brake: 1.08, drift: 0.92, roll: 0.85 },
     "tesla-3":  { class: "sedan",  accel: 1.10, top: 1.00, turn: 1.02, grip: 1.04, brake: 1.0, drift: 0.95, roll: 0.6 },
     "tesla-x":  { class: "suv",    accel: 1.02, top: 0.96, turn: 0.86, grip: 0.92, brake: 0.95, drift: 1.0, roll: 1.0 },
     "tesla-y":  { class: "suv",    accel: 1.04, top: 0.98, turn: 0.90, grip: 0.94, brake: 0.96, drift: 1.0, roll: 0.95 },
@@ -299,7 +302,7 @@
         side: opts.double ? THREE.DoubleSide : THREE.FrontSide,
         vertexColors: !!opts.vcol,
       });
-    if (opts.vcol && !opts.basic) m.onBeforeCompile = shadeEmissive;
+    if (opts.vcol && !opts.basic) { m.onBeforeCompile = shadeEmissive; m.userData.glowByColor = true; }
     m._shared = true;
     mats.set(key, m);
     return m;
@@ -759,6 +762,7 @@
     lowrider:   { metalness: 0.70, roughness: 0.14, envMapIntensity: 1.5 },   // deep wet candy paint
     "tesla-s":  { metalness: 0.56, roughness: 0.30, envMapIntensity: 1.15 },
     "tesla-3":  { metalness: 0.56, roughness: 0.30, envMapIntensity: 1.15 },
+    kanzler:    { metalness: 0.58, roughness: 0.10, envMapIntensity: 1.55 },   // twelve coats, rubbed down between each
     "tesla-x":  { metalness: 0.54, roughness: 0.33, envMapIntensity: 1.1 },
     "tesla-y":  { metalness: 0.54, roughness: 0.33, envMapIntensity: 1.1 },
     hatch:      { metalness: 0.48, roughness: 0.38, envMapIntensity: 1.0 },
@@ -1595,7 +1599,7 @@
     A.box(0.06, 0.018, 0.022, gx - Math.sign(gx) * 0.12, dashTopY - 0.105, fz - 0.012, TONE.trim);
     // ---- CENTRE STACK: screen housing, climate row, down to the console --
     const scW = Math.min(0.28, cabW * 0.16), scH = scW * 0.6;
-    const scY = dashTopY - 0.075 - scH * 0.1, scZ = fz - 0.018;
+    const scY = dashTopY - 0.075 - scH * 0.1, scZ = fz - (own ? 0.044 : 0.018);
     // housing and glass share ONE frame, so the tilted glass can never dip into its bezel
     const scF = mtx(0, scY, scZ, -0.12, -0.15 * Math.sign(wheelX || 1), 0);
     A.put(rboxGeo(scW + 0.03, scH + 0.03, 0.035, 0.01), TONE.struct, scF.clone().multiply(mtx(0, 0, 0.012)));
@@ -1980,6 +1984,13 @@
                    tum: 0.79, rcN: 0.32, rcT: 0.28, bulge: 0.022, tuck: 0.012, doors: 2, bp: -1.60, sgR: -2.62, rows: 2,
                    hoodC: 0.04, roofC: 0.05, winF: 0.25, winR: 0.9, eTN: 0.06, eTT: 0.03, roll: 0.05, fp: 0.025,
                    lid: "boot", ant: true },
+    // the Kanzler (city/carkanzler.js): 5.36 m, three boxes, the front axle far ahead
+    // of the doors, the rear door longer than the front one, a boot with a level lid
+    kanzler:     { L: 5.36, W: 1.95, FO: 0.86, WB: 3.24, R: 0.37, WW: 0.255, gap: 0.032, yB: 0.15, nL: 0.05, tL: 0.09,
+                   cowl: -0.60, rf: -1.46, rr: -3.02, deck: -3.70, yN: 0.80, yC: 0.985, yD: 1.025, yT: 0.975, roof: 1.49,
+                   tum: 0.81, rcN: 0.16, rcT: 0.15, bulge: 0.012, tuck: 0.006, doors: 2, bp: -1.64, sgR: -2.96, rows: 2,
+                   hoodC: 0.05, roofC: 0.05, deckC: 0.03, winF: 0.22, winR: 0.32, eTN: 0.05, eTT: 0.045, roll: 0.045, hoodBow: 0.03, fp: 0.012,
+                   shIn: 0.062, shD: 0.045, cl: 0.004, cy: 0.72, lid: "boot", ant: false, fuel: false, seats: "salon4" },
     // -- compact hatch (Golf: 4.28 L, 2.64 WB, 1.46 H) --
     hatch:       { L: 4.20, W: 1.79, FO: 0.84, WB: 2.62, R: 0.315, WW: 0.215, gap: 0.04, yB: 0.16, nL: 0.08, tL: 0.10,
                    cowl: -0.50, rf: -1.34, rr: -2.66, deck: -3.26, yN: 0.72, yC: 0.99, yD: 1.02, yT: 1.00, roof: 1.47,
@@ -2086,7 +2097,7 @@
   };
   const BODY_COLOR = {
     "tesla-s": 0xd1262f, "tesla-3": 0x67717b, "tesla-x": 0x185bd6, "tesla-y": 0x1470e3,
-    porsche: 0xf3cf39, aventador: 0xf28c28, ferrari: 0xd1262f, enzo: 0xe02025, veyron: 0x202225,
+    kanzler: 0x1c2230, porsche: 0xf3cf39, aventador: 0xf28c28, ferrari: 0xd1262f, enzo: 0xe02025, veyron: 0x202225,
     muscle: 0x161922, lowrider: 0x7d2bd6, hatch: 0x2ec4d6, suv: 0x2e3a4a, pickup: 0xe24b4b, cybertruck: 0xa8afb2,
     interceptor: 0x111317, pursuit: 0x111317,
   };
@@ -2503,7 +2514,7 @@
       ? sharedMat("caliper-red", 0xc23030, { emissive: 0x2a0808, ei: 0.4 })
       : sharedMat("caliper-dk", 0x3a3f45);
     const rf = ({ ferrari: 0.72, enzo: 0.72, aventador: 0.73, veyron: 0.72, porsche: 0.71, muscle: 0.62, lowrider: 0.57,
-      hatch: 0.63, suv: 0.58, pickup: 0.56, "tesla-x": 0.64, "tesla-y": 0.64, interceptor: 0.62, pursuit: 0.62 })[style] || 0.67;
+      hatch: 0.63, suv: 0.58, pickup: 0.56, "tesla-x": 0.64, "tesla-y": 0.64, interceptor: 0.62, pursuit: 0.62, kanzler: 0.70 })[style] || 0.67;
     const own = CBZ.carHero && CBZ.carHero[style]; if (own && own.dress) own.dress(root, S, B, { paint: paint, trim: trim, glass: glass, front: lightFrontMat(), tail: lightTailMat(), chrome: chromeMat() });
     placeWheels(root, S, rimStyle, calMat, rf);
     root.userData.vehicleDims = { width: b.W, length: b.L, height: S.yRoof, wheelbase: b.WB };
@@ -3910,7 +3921,7 @@
     if (/cybertruck/i.test(name)) return "cybertruck";
     if (/f-150|f150|rampart|silverado|ram 1500|pickup|tacoma|tundra/i.test(name)) return "pickup";
     if (/cherokee|escalade|suburban|tahoe|suv|range/i.test(name)) return "suv";
-    if (/mercedes/i.test(name)) return "tesla-s";
+    if (/mercedes/i.test(name)) return "kanzler";
     if (/prius|civic|golf|hatch/i.test(name)) return "hatch";
     if (/caravan/i.test(name)) return "tesla-y";
     // body-class fallback so generic traffic still gets a fitting silhouette
