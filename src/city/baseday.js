@@ -105,6 +105,7 @@
   function tick(t, dt) {
     const U = t._squad, B = base(); if (!U || !B || !B.plan || !B.center || CBZ.CONFIG && CBZ.CONFIG.BASE_DAY === false) return false;
     const P = B.plan, cx = B.center.x, cz = B.center.z;
+    if (U.drive && CBZ.fortLorry && CBZ.fortLorry.man(t, U, dt)) return true;      // (he has the lorry: city/baselorry.js)
     if (U.beat != null) { if (D.phase === "alarm" ) { t.moveOrder = null; return false; } march(t, beat(P, U.beat, D.now), PATROL_V, cx, cz); relief(t, U); return true; }
     if (U.phase !== D.phase) {                    // not all at once: a man every third of a second
       U.wait = (U.wait == null ? (U.phase == null || D.phase === "alarm" ? 0.05 : 0.34) * U.i : U.wait) - dt; if (U.wait > 0 && U.phase != null) return U.phase !== "parade" ? act(t, U, P, cx, cz, dt) : false;

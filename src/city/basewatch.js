@@ -146,6 +146,7 @@
       const d = Math.hypot(q.pos.x - P.pos.x, q.pos.z - P.pos.z);
       const R = q.pos.y > 3 && q._post && q._post.y > 3 ? TOWER_R : SEE_R;
       if (d > R || d >= bd) continue; _see.range = R;
+      if (CBZ.fortLorry && CBZ.fortLorry.hides(P.pos, q.pos.x, q.pos.z)) continue;        // (under the canvas of the supply lorry)
       let ok = false;
       if (per && per.sees) { try { ok = per.sees(q, pa || P, _see); } catch (e) { ok = false; } }
       else ok = d < 20;
