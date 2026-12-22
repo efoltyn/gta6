@@ -524,7 +524,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 1. core engine -->
 <script src="src/core/scene.js?v=neutralhaze1"></script>
 <script src="src/core/prisonlazy.js?v=isleleak1022"></script>
-<script src="src/core/renderer.js?v=dark1222e"></script>
+<script src="src/core/renderer.js?v=roomlight1222f"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
@@ -554,7 +554,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/tunnels.js?v=tunnel1"></script>
 <!-- GROUND YOU CAN TAKE AWAY A BUCKET AT A TIME (bare ground only). -->
 <script src="src/systems/digsite.js?v=dig1"></script>
-<script src="src/core/lights.js?v=dark1222e"></script>
+<script src="src/core/lights.js?v=roomlight1222f"></script>
 <script src="src/core/sky.js?v=dark1222e"></script>
 <script src="src/core/daynight.js?v=dark1222e"></script>
 
@@ -906,7 +906,7 @@ document.body.appendChild(b);}}catch(e){}})();
      burn (core/lodlights.js), the moon, rooms, torches and headlights. After
      fixtures.js (it is a rig of it), brain.js (every eye reads it) and
      playerflashlight.js (whose beam it reads). -->
-<script src="src/systems/nightsight.js?v=roomlight1222d"></script>
+<script src="src/systems/nightsight.js?v=roomlight1222g"></script>
 <script src="src/world/prisonlook.js?v=day1122"></script>
 <!-- BODIES USE THE FURNITURE. The bunks in this wing had never once become
      propuse anchors (city/propuse.js loads 337 tags after world/cellblock.js,
@@ -2049,14 +2049,14 @@ document.body.appendChild(b);}}catch(e){}})();
      real fixtures) and freed when you leave. After storegoods (same lazy
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
-<script src="src/city/fitout.js?v=roomlight1222e+house1122r3+l3dh+ten1209+city1213+mem1220b+mem1220i"></script>
-<script src="src/city/fitout_plans.js?v=roomlight1222d+house1122r2+l3d+l3d3h+ten1209"></script>
+<script src="src/city/fitout.js?v=roomlight1222g+house1122r3+l3dh+ten1209+city1213+mem1220b+mem1220i"></script>
+<script src="src/city/fitout_plans.js?v=roomlight1222g+house1122r2+l3d+l3d3h+ten1209"></script>
 <script src="src/city/fitout_block.js?v=l3d1"></script>
 <script src="src/city/penthouse.js?v=l3d1+l3d3tw"></script>
 <script src="src/city/poolfloor.js?v=l3d1+city1213"></script>
 <!-- IS ANYBODY UP IN THAT HOUSE: one answer for its windows (interiorlight.js),
      for who the fit-out puts on the sofa or in the bed, and for the lamps. -->
-<script src="src/city/household.js?v=roomlight1222d"></script>
+<script src="src/city/household.js?v=roomlight1222g"></script>
 <script src="src/city/fitout_house.js?v=roomlight1222d+l3d3h+city1213"></script>
 <script src="src/city/fitout_work.js?v=fc1222+safe1203+civ3"></script>
 <script src="src/city/civic_rooms.js?v=rooms1205"></script>
@@ -3003,7 +3003,7 @@ document.body.appendChild(b);}}catch(e){}})();
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
-<script src="src/core/gfx.js?v=roomlight1222a"></script>
+<script src="src/core/gfx.js?v=roomlight1222f"></script>
 <script src="src/city/localinst.js?v=li2-ph7+nat3+lazyint1220+rule1220b"></script>
 <script src="src/core/profile.js?v=street1009"></script>
 <script src="src/core/fxwarm.js?v=warm1220+mem1220d+mem1220e+mem1220j"></script>

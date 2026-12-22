@@ -895,7 +895,7 @@
       }
     }
     // ---- THE OWNER'S ROOM: the default pieces stand down, placements draw in fitout.js
-    if (!vacant && !cleared) homeFolk(B, U, F, plan, salt);
+    if (!vacant && !cleared) homeFolk(B, U, F, plan);
   }
 
   /* ========================================================================
@@ -907,6 +907,7 @@
      an old man is in more than a student is): on the sofa by day (on his
      feet in the living room in a flat with no sofa), in bed at night. Some
      tenants keep a pistol (a dealer always does). It rides in his belt.
+     When he is up and when he is in bed is his own bedtime (city/household.js).
 
      BREAKING IN is the trespass ladder (CBZ.cityLadder, systems/brain.js
      demand): an unarmed tenant asks, warns, then throws you out the door
@@ -917,9 +918,24 @@
      ======================================================================== */
   const HOME_ODDS = { tidy: 0.6, messy: 0.6, family: 0.85, elder: 0.85, dealer: 0.8, student: 0.5 };
   const GUN_ODDS = { tidy: 0.25, messy: 0.35, family: 0.25, elder: 0.3, dealer: 1, student: 0.1 };
-  function homeFolk(B, U, F, plan, salt) {
-    if (H(salt, 31, 0x40E) >= (HOME_ODDS[plan.tenant] || 0.6)) return;     // out
-    const armed = H(salt, 37, 0x60A) < (GUN_ODDS[plan.tenant] || 0.2);
+  /* IS HE IN, asked before the floor is fitted (city/household.js: his windows
+     have to know it from across the street). bx, bz: the building in the world.
+     The roll has the building in it: it was the flat's number and storey alone,
+     so 3B was in, or out, in every block there is, and two equal blocks side by
+     side would have lit the same windows. x, z: this flat, for his bedtime.
+     null: not a tenant's flat (the home for sale or yours, a guest room). */
+  CBZ.fitoutTenancy = function (bx, bz, U) {
+    if (!U || U.home || U.hotel || U.playerTenant) return null;
+    const plan = U.plan || CBZ.fitoutUnitPlan(U, 0); if (!plan) return null;
+    const a = bx * 0.731 + (U.n | 0) * 7.1, b = bz * 0.397 + (U.floor | 0) * 3.3;
+    return { vacant: plan.tenant === "vacant", in: plan.tenant !== "vacant" && H(a, b + 31, 0x40E) < (HOME_ODDS[plan.tenant] || 0.6),
+      armed: H(a, b + 37, 0x60A) < (GUN_ODDS[plan.tenant] || 0.2), x: bx + (U.x0 + U.x1) / 2 + (U.floor | 0) * 311, z: bz + (U.z0 + U.z1) / 2 + (U.floor | 0) * 173 };
+  };
+  function homeFolk(B, U, F, plan) {
+    const T = CBZ.fitoutTenancy(B.ox, B.oz, U);
+    if (!T || !T.in) return;                                               // out
+    const armed = T.armed, HH = CBZ.household;
+    const isUp = function () { return !HH.abed(T.x, T.z); }, isAbed = function () { return HH.abed(T.x, T.z); };
     const home = {
       id: U.id, x0: B.ox + U.x0, x1: B.ox + U.x1, z0: B.oz + U.z0, z1: B.oz + U.z1, y: B.y0,
       dx: B.ox + U.door.x, dz: B.oz + U.door.z, inX: U.inX, inZ: U.inZ, door: null, warned: false,
@@ -927,16 +943,16 @@
     const opts = { resident: true, armed: armed, weapon: armed ? "Pistol" : null };
     const after = function (ped) { tenantIn(ped, home); };
     const bed = plan.bed;
-    if (U.bedRec && bed) B.person({ x: bed.x, z: bed.z, face: bed.yaw, bed: U.bedRec, when: "night", opts: opts, after: after });
+    if (U.bedRec && bed) B.person({ x: bed.x, z: bed.z, face: bed.yaw, bed: U.bedRec, when: HH ? isAbed : "night", opts: opts, after: after });
     const st = U._sofaSeat;
-    if (st && st.rec) { B.person({ x: st.x - B.ox, z: st.z - B.oz, face: st.face, seat: st.rec, when: "day", opts: opts, after: after }); return; }
+    if (st && st.rec) { if (B.person({ x: st.x - B.ox, z: st.z - B.oz, face: st.face, seat: st.rec, when: HH ? isUp : "day", opts: opts, after: after }) && HH) HH.seated(T.x, T.z); return; }
     // no sofa: standing in the middle of the flat, facing the way in
     const L = plan.living;
     const dd = L ? (L.d0 + L.d1) / 2 : F.D * 0.55, tt = (F.tLo + F.tHi) / 2;
     for (const off of [0, 0.6, -0.6]) {
       const p = F.P(dd + off, tt);
       if (!B.clear(p.x, p.z, 0.35)) continue;
-      B.person({ x: p.x, z: p.z, face: F.yaw(-1, 0), when: "day", opts: opts, after: after });
+      if (B.person({ x: p.x, z: p.z, face: F.yaw(-1, 0), when: HH ? isUp : "day", opts: opts, after: after }) && HH) HH.seated(T.x, T.z);
       return;
     }
   }

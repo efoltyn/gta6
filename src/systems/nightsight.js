@@ -193,17 +193,22 @@
     const p = ap.terminal.plan, g = Number.isFinite(ap.y) ? ap.y : 0, c = [[p.x0, p.z0], [p.x1, p.z0], [p.x0, p.z1], [p.x1, p.z1]].map(function (q) { return ap.toWorld(q[0], q[1]); });
     const X = c.map(function (q) { return q.x; }), Z = c.map(function (q) { return q.z; });
     putRoom({ b: ap, x0: Math.min.apply(0, X), x1: Math.max.apply(0, X), z0: Math.min.apply(0, Z), z1: Math.max.apply(0, Z), y0: g - 1, y1: g + (ap.terminal.eave || 9) + 2,
-      has: function (x, z) { const l = ap.toLocal(x, z); return l.lx > p.x0 && l.lx < p.x1 && l.lz > p.z0 && l.lz < p.z1; } });
+      has: function (x, z) { const l = ap.toLocal(x, z); return l.lx > p.x0 && l.lx < p.x1 && l.lz > p.z0 && l.lz < p.z1; },
+      box: function () { const m = ap.toWorld((p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2), a = +ap.yaw || 0; return { cx: m.x, cz: m.z, c: Math.cos(a), s: Math.sin(a), hx: (p.x1 - p.x0) / 2 + 0.3, hz: (p.z1 - p.z0) / 2 + 0.3, y0: g - 1, y1: g + (ap.terminal.eave || 9) + 8 }; } });
   }
   // a motel: raised and struck as you come and go in Frontier, so what stands on its lot is asked at the time
   function putMotel(l) {
     const b = l.building, h = Math.max(l.w || 0, l.d || 0, 60) / 2 + 6;
     putRoom({ b: b, l: l, x0: l.cx - h, x1: l.cx + h, z0: l.cz - h, z1: l.cz + h, y0: -1e9, y1: 1e9, has: function (x, z, y) {
-      const M = b.motelOf; if (!M) return false;
+      return !!unitAt(x, z, y);
+    }, box: function (x, z, y) { return unitAt(x, z, y); } });
+    // the room of it you are in, as a box
+    function unitAt(x, z, y) {
+      const M = b.motelOf; if (!M) return null;
       const U = CBZ.motelKit && CBZ.motelKit.U, hx = (U && U.HX || 2.15) + 0.1, hz = (U && U.HZ || 3.8) + 0.1, B = M.bays || [], o = M.office && M.office.room;
-      for (let i = 0; i < B.length; i++) { const r = B[i], ax = Math.abs(x - r.x), az = Math.abs(z - r.z); if ((r.nz ? ax < hx && az < hz : ax < hz && az < hx) && (y == null || y > r.gy - 0.6 && y < r.gy + 2.6)) return true; }
-      return !!(o && (x - o.a.x) * (x - o.b.x) < 0 && (z - o.a.z) * (z - o.b.z) < 0 && (y == null || y < (M.gy || 0) + 3));
-    } });
+      for (let i = 0; i < B.length; i++) { const r = B[i], ax = Math.abs(x - r.x), az = Math.abs(z - r.z); if ((r.nz ? ax < hx && az < hz : ax < hz && az < hx) && (y == null || y > r.gy - 0.6 && y < r.gy + 2.6)) return { cx: r.x, cz: r.z, hx: r.nz ? hx : hz, hz: r.nz ? hz : hx, y0: r.gy - 0.5, y1: r.gy + 2.9 }; }
+      return o && (x - o.a.x) * (x - o.b.x) < 0 && (z - o.a.z) * (z - o.b.z) < 0 && (y == null || y < (M.gy || 0) + 3) ? { cx: (o.a.x + o.b.x) / 2, cz: (o.a.z + o.b.z) / 2, hx: Math.abs(o.a.x - o.b.x) / 2 + 0.1, hz: Math.abs(o.a.z - o.b.z) / 2 + 0.1, y0: (M.gy || 0) - 0.5, y1: (M.gy || 0) + 3.2 } : null;
+    }
   }
   function takeLots(A) {
     const now = CBZ.now || 0;
@@ -240,7 +245,7 @@
   }
   function inBuilding(x, z, y) { return !!houseAt(x, z, y); }
 
-  const YOU = { x: 1e9, y: 0, z: 1e9, in: false, x0: 0, x1: 0, z0: 0, z1: 0 };
+  const YOU = { x: 1e9, y: 0, z: 1e9, in: false, lid: 0, x0: 0, x1: 0, z0: 0, z1: 0 };
   const LID = 22, WALL = 26;                 // m: a rotunda, a hangar, a hall
   let ray = null;
   // how far you can go that way before something stops you, up to `far`
@@ -254,10 +259,10 @@
     return h && h.length ? h[0].distance : far;
   }
   function enclosed(x, y, z, out) {
-    if (open(x, y + 1.5, z, 0, 1, 0, LID) > LID - 0.1) return false;
+    const lid = open(x, y + 1.5, z, 0, 1, 0, LID); if (lid > LID - 0.1) return false;
     const e = y + 1.3, a = open(x, e, z, 1, 0, 0, WALL), b = open(x, e, z, -1, 0, 0, WALL), c = open(x, e, z, 0, 0, 1, WALL), d = open(x, e, z, 0, 0, -1, WALL), M = WALL - 0.1;
     if ((a < M) + (b < M) + (c < M) + (d < M) < 3) return false;
-    if (out) { out.x0 = x - b - 0.3; out.x1 = x + a + 0.3; out.z0 = z - d - 0.3; out.z1 = z + c + 0.3; }
+    if (out) { out.x0 = x - b - 0.3; out.x1 = x + a + 0.3; out.z0 = z - d - 0.3; out.z1 = z + c + 0.3; out.lid = y + 1.5 + lid + 0.3; }
     return true;
   }
   /* IS ANYBODY'S LIGHT ON. Where people are, or a place is staffed, it is: a shop,
@@ -271,7 +276,18 @@
          strength gone).
      Asked for the building YOU are in only: anybody else who is asked about is
      himself the somebody who has the light on. */
-  const HERE = { r: null, y: 0, on: true };
+  const HERE = { r: null, f: null, y: 0, on: true };      // f: the flat of it, in a block (city/household.js)
+  // the box the room's light fills (core/renderer.js cbzRoom): the building's own, or the room measured round you, whose
+  // walls are only the nearest ones (so its edge is soft, and the next room is not cut off with a knife)
+  const BOX = { cx: 0, cz: 0, c: 1, s: 0, hx: 0, hz: 0, y0: 0, y1: 0, soft: 0 };
+  function setBox(y) {
+    const r = HERE.r;
+    if (r) {
+      const q = r.box ? r.box(HERE.x, HERE.z, y) : null; if (q) return Object.assign(BOX, { c: 1, s: 0, soft: 0.1 }, q);
+      const b = r.b, oy = Number.isFinite(b.oy) ? b.oy : 0; return Object.assign(BOX, { cx: (r.x0 + r.x1) / 2, cz: (r.z0 + r.z1) / 2, c: 1, s: 0, hx: (r.x1 - r.x0) / 2 + 0.45, hz: (r.z1 - r.z0) / 2 + 0.45, y0: r.y0 > -1e8 ? r.y0 : oy - 1.5, y1: r.y1 < 1e8 ? r.y1 + 0.7 : y + 6, soft: 0.1 });
+    }
+    return YOU.in ? Object.assign(BOX, { cx: (YOU.x0 + YOU.x1) / 2, cz: (YOU.z0 + YOU.z1) / 2, c: 1, s: 0, hx: (YOU.x1 - YOU.x0) / 2, hz: (YOU.z1 - YOU.z0) / 2, y0: y - 1, y1: YOU.lid, soft: 3 }) : null;
+  }
   function powered(l) {
     const b = l.building, S = CBZ.structure;
     if (b.abandoned && !b.gang) return false;
@@ -293,12 +309,13 @@
   // (a boarding house is a house by its plan and an inn by its use: it has its lights on)
   function aHouse(l) { const H = CBZ.cityHome, b = l.building; return !!b.home && !(b._house && b._house.use === "inn") && !!(b.isHouse || (H && H.isHouse ? H.isHouse(l) : (b.storeys || 9) <= 2)); }
   // (city/household.js is what its windows say to the street: the same answer in here)
-  function lightsOn(r) { const l = r.l; if (!l) return true; if (!powered(l)) return false; if (!aHouse(l)) return true; return CBZ.household ? CBZ.household.lit(l) !== false : yours(l) || someoneUp(l); }
+  function lightsOn(r) { const l = r.l; if (!l) return true; if (!powered(l)) return false; if (HERE.f) return CBZ.household.flatLit(HERE.f); if (!aHouse(l)) return true; return CBZ.household ? CBZ.household.lit(l) !== false : yours(l) || someoneUp(l); }
 
   function indoors(x, z, y) {
     if (YOU.in && (y == null || Math.abs(y - YOU.y) < 3) && (Math.abs(x - YOU.x) < 3 && Math.abs(z - YOU.z) < 3 || x > YOU.x0 && x < YOU.x1 && z > YOU.z0 && z < YOU.z1)) return true;
     const r = houseAt(x, z, y);
-    return !!r && (HERE.on || r !== HERE.r || y != null && Math.abs(y - HERE.y) >= 3);
+    if (!r || HERE.on || r !== HERE.r) return !!r;
+    const f = HERE.f; return f ? x < f.x0 || x > f.x1 || z < f.z0 || z > f.z1 || y != null && (y < f.y0 - 0.3 || y > f.y1) : y != null && Math.abs(y - HERE.y) >= 3;
   }
 
   /* ================================================================ THE BEAMS
@@ -428,7 +445,7 @@
     const pl = rig.place;
     if (!city() || !(rig.nightWeight(+CBZ.sunHeight || 0) > 0 || (CBZ.nightAmount || 0) > 0.05)) {
       if (pl.town || pl.room || pl.lit) pl.town = pl.room = pl.lit = 0;
-      askT = 0; YOU.in = false; HERE.r = null; HERE.on = true; NS.unlit = 0;
+      askT = 0; YOU.in = false; HERE.r = HERE.f = null; HERE.on = true; NS.unlit = 0;
       return;
     }
     const P = CBZ.player && CBZ.player.pos, C = CBZ.camera && CBZ.camera.position;
@@ -441,7 +458,8 @@
       YOU.x = P.x; YOU.y = P.y; YOU.z = P.z;
       const r = houseAt(P.x, P.z, P.y), onFoot = !(CBZ.player.driving || CBZ.player._aircraft);
       YOU.in = onFoot && !r && enclosed(P.x, P.y, P.z, YOU);      // (a footprint already answers: no rays)
-      HERE.r = r; HERE.y = P.y; HERE.on = !r || !onFoot || lightsOn(r);
+      HERE.r = r; HERE.x = P.x; HERE.z = P.z; HERE.y = P.y; HERE.f = r && CBZ.household && CBZ.household.flatAt ? CBZ.household.flatAt(r.b, P) : null; HERE.on = !r || !onFoot || lightsOn(r);
+      const bx = setBox(P.y); if (bx) pl.box = bx;                // (kept while the light fades: the eye leaves a room, the room stays where it is)
     }
     if (askT <= 0) {
       askT = 0.1;
@@ -482,7 +500,7 @@
     inside: function (x, z, y) { return !!houseAt(x, z, y) || indoors(x, z, y); },      // under a roof, lit or not
     // a lot's own: has it power, is it one household's house, is it yours, is somebody awake in it (city/household.js)
     powered: powered, house: aHouse, yours: yours, someoneUp: someoneUp,
-    unlitBox: function () { return HERE.r && !HERE.on ? HERE.r : null; },     // the building you stand in, when no light is on in it
+    unlitBox: function () { return HERE.r && !HERE.on ? (HERE.f && powered(HERE.r.l) ? HERE.f : HERE.r) : null; },     // the building (or the flat) you stand in, when no light is on in it
     // why a spot counts as a room: "building" (a footprint), "walls" (what stands round it), or "" (tools/night-rooms-check.mjs)
     roomAt: function (x, z, y) { return inBuilding(x, z, y) ? "building" : enclosed(x, y || 0, z, null) ? "walls" : ""; },
     minSight: MIN_SIGHT,

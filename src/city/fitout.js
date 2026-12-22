@@ -514,34 +514,34 @@
     "float fitMottle(vec3 p){ p = mod(p, 1024.0); return 0.955 + 0.06 * fitN(p * 0.9) + 0.03 * fitN(p * 3.1 + 17.0); }\n";
   const FIT_LIT = { value: 0.12 };
   /* A HOUSE WITH NO LIGHT ON (city/household.js, systems/nightsight.js): up to
-     four boxes on the ground, x0 z0 x1 z1, in which the rooms give off nothing
-     and the lamps are out. Asked at the vertices: a room is all in or all out. */
-  const FIT_DARK = { value: new Float32Array(16) };
-  for (let i = 0; i < 16; i++) FIT_DARK.value[i] = (i & 2) ? -1e9 : 1e9;
-  CBZ.fitoutDark = FIT_DARK.value;
-  const FIT_ON_HEAD = "uniform vec4 uFitDark[4];\nvarying float vFitOn;\n";
+     eight boxes (x0 z0 x1 z1, and floor and lid: a flat is dark, the one over it
+     is not) in which the rooms give off nothing and the lamps are out. Asked at the vertices: a room is all in or all out. */
+  const FIT_DARK = { value: new Float32Array(32) }, FIT_DARK_Y = { value: new Float32Array(16) };
+  for (let i = 0; i < 32; i++) FIT_DARK.value[i] = (i & 2) ? -1e9 : 1e9;
+  CBZ.fitoutDark = FIT_DARK.value; CBZ.fitoutDarkY = FIT_DARK_Y.value;
+  const FIT_ON_HEAD = "uniform vec4 uFitDark[8];\nuniform vec2 uFitDarkY[8];\nvarying float vFitOn;\n";
   const FIT_ON =
     "\n\tvec4 fitP = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n\tfitP = instanceMatrix * fitP;\n#endif\n\tfitP = modelMatrix * fitP;\n\tvFitOn = 1.0;\n" +
-    "\tfor (int i = 0; i < 4; i++) { vec4 q = uFitDark[i]; if (fitP.x > q.x && fitP.x < q.z && fitP.z > q.y && fitP.z < q.w) vFitOn = 0.08; }";
+    "\tfor (int i = 0; i < 8; i++) { vec4 q = uFitDark[i]; vec2 h = uFitDarkY[i]; if (fitP.x > q.x && fitP.x < q.z && fitP.z > q.y && fitP.z < q.w && fitP.y > h.x && fitP.y < h.y) vFitOn = 0.08; }";
   function glowShader(sh) {
-    sh.uniforms.uFitDark = FIT_DARK;
+    sh.uniforms.uFitDark = FIT_DARK; sh.uniforms.uFitDarkY = FIT_DARK_Y;
     sh.vertexShader = sh.vertexShader.replace("void main() {", FIT_ON_HEAD + "void main() {").replace("#include <project_vertex>", "#include <project_vertex>" + FIT_ON);
     sh.fragmentShader = sh.fragmentShader.replace("void main() {", "varying float vFitOn;\nvoid main() {").replace("#include <color_fragment>", "#include <color_fragment>\n\tdiffuseColor.rgb *= vFitOn;");
   }
   // a lamp somebody else built (city/buildings.js emisMat): its own light, out in a dark house
   function lampShader(sh) {
-    sh.uniforms.uFitDark = FIT_DARK;
+    sh.uniforms.uFitDark = FIT_DARK; sh.uniforms.uFitDarkY = FIT_DARK_Y;
     sh.vertexShader = sh.vertexShader.replace("void main() {", FIT_ON_HEAD + "void main() {").replace("#include <project_vertex>", "#include <project_vertex>" + FIT_ON);
     sh.fragmentShader = sh.fragmentShader.replace("void main() {", "varying float vFitOn;\nvoid main() {").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vFitOn;");
   }
   CBZ.fitoutLamp = function (m) { if (m && m.emissive && !m._fitLamp) { m._fitLamp = true; m.onBeforeCompile = lampShader; } return m; };
   function fitShader(sh) {
     sh.uniforms.uFitLit = FIT_LIT;
-    sh.uniforms.uFitDark = FIT_DARK;
+    sh.uniforms.uFitDark = FIT_DARK; sh.uniforms.uFitDarkY = FIT_DARK_Y;
     sh.vertexShader = sh.vertexShader
       .replace("void main() {", FIT_ON_HEAD + "varying vec3 vFitW;\nvoid main() {")
       .replace("#include <project_vertex>", "#include <project_vertex>\n\tvFitW = (modelMatrix * vec4(transformed, 1.0)).xyz;" + FIT_ON);
-    sh.fragmentShader = sh.fragmentShader
+    sh.fragmentShader = "#define CBZ_SELF_LIT\n" + sh.fragmentShader      // (its share of the room's light is uFitLit: core/renderer.js cbzRoom)
       .replace("void main() {", FIT_NOISE + "uniform float uFitLit;\nvarying float vFitOn;\nvarying vec3 vFitW;\nvoid main() {")
       .replace("#include <color_fragment>", "#include <color_fragment>\n\tdiffuseColor.rgb *= fitMottle(vFitW);")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * uFitLit * vFitOn;");
@@ -1660,7 +1660,7 @@
     if (LIVE.indexOf(s) < 0) LIVE.push(s);
     return s.live[k] || null;
   };
-  CBZ.fitoutLiveOn = function (b) { const s = b && SITES.get(siteKey(b)); if (!s || LIVE.indexOf(s) < 0) return false; for (const k in s.live) return true; return false; };     // is any floor of it fitted out now
+  CBZ.fitoutLiveOn = function (b, k) { const s = b && SITES.get(siteKey(b)); if (!s || LIVE.indexOf(s) < 0) return false; if (k != null) return !!s.live[k]; for (const q in s.live) return true; return false; };     // is any floor of it (or storey k) fitted out now
   CBZ.fitoutFloorY = floorTopOf;
   CBZ.fitoutRebuild = function (b, k) {
     const s = b && SITES.get(siteKey(b));
