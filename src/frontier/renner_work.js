@@ -32,7 +32,7 @@
   P.start=(kind)=>{
     const D=P.D,w=D.work={kind,day:day(),got:0};
     if(kind==="van"){const a=P.vanAt();W.van=null;goto(a.x,a.z,"The van");}
-    else{const L=(P.shops?P.shops():[]).filter(l=>l.building.name!=="THE HIRING HALL"),l=L[Math.floor((C.hash01?C.hash01(day(),D.done||0,0x91):.5)*L.length)];if(!l){D.work=null;return null;}w.shop=l.building.name;w.town=l.town||"";const d=l.building.door;goto(d?d.x:l.cx,d?d.z:l.cz,w.shop);}
+    else{const hers=F.fifthWants&&F.fifthWants(),L=hers?[hers]:(P.shops?P.shops():[]).filter(l=>l.building.name!=="THE HIRING HALL"),l=L[Math.floor((C.hash01?C.hash01(day(),D.done||0,0x91):.5)*L.length)];if(!l){D.work=null;return null;}w.shop=l.building.name;w.town=l.town||"";if(hers){w.fifth=true;F.fifthJob();}const d=l.building.door;goto(d?d.x:l.cx,d?d.z:l.cz,w.shop);}
     save();return w;
   };
   // the grey car: it stands in the court when you come with the van, and it is yours as far as the hall
@@ -43,7 +43,7 @@
     const l=hall(),d=l&&l.building.door;if(d&&!c.player&&Math.hypot(c.pos.x-d.x,c.pos.z-d.z)<45){c.owned=false;c.stolen=false;c._persist=false;D.lift=null;W.grey=null;save();return;}
     if(c.dead||c.exploded||c._sold||day()>D.lift.day&&P.now().n>9){const at=Math.hypot(c.pos.x-P.x,c.pos.z-P.z)<70;D.lift=null;W.grey=null;c.owned=false;if(at)return save();c.stolen=true;P.wronged("cash");note("Marek Holub asks where the grey car is.",3.4);}
   }
-  P.finish=(n)=>{const D=P.D;D.work=null;D.done=(D.done||0)+1;D.trust=(D.trust||0)+1;pay(n);save();};
+  P.finish=(n)=>{const D=P.D;D.work=null;D.done=(D.done||0)+1;D.trust=(D.trust||0)+1;D.last=day();pay(n);save();};
   // what the keeper of that bar has in the drawer: half of it, he keeps the rest and says so
   P.ask=l=>{const D=P.D;let n=0;try{n=C.cityTill&&C.cityTill.take?C.cityTill.take(l,{frac:.5,by:"renner"}).taken||0:0;}catch(e){}D.work.got=n||0;D.work.asked=true;save();return n;};
   // the pass a man of his has: the yard always; the cards on a Thursday once he trusts you
@@ -58,8 +58,8 @@
         const w=D.work;if(w&&w.kind==="envelope"&&!w.asked)for(const l of P.shops?P.shops():[])if(l.building.name===w.shop){const v=l.building.vendor;if(v&&!v.dead&&Math.hypot(v.pos.x-px,v.pos.z-pz)<4.6)o.push({who:"keeper",lot:l,ped:v,x:v.pos.x,y:1.2,z:v.pos.z});}return o.length?o:null;},
       reach:()=>4.6,dot:()=>-.3,name:r=>r.who==="marek"?"Marek Holub":"The keeper",
       verbs:[
-        {id:"renner-job",slot:"e",prio:11,label:()=>"Any work?",canShow:r=>r.who==="marek"&&!P.D.work,onSelect:r=>{const D=P.D;if(D.hunt){say(r.ped,"You have a nerve, coming here.");P.life&&P.hunters&&(P.hunters.cool=0);return;}const k=F.rennerJob(D.done||0,day()),w=P.start(k);if(!w){say(r.ped,"Not today.");return;}
-          say(r.ped,k==="van"?"White van, on the port road. It goes to the house, into the ring. Today. You don't look in the back.":"The "+cap(w.shop)+" is short this week. Ask him where it is. Then you come to me.",5.5);}},
+        {id:"renner-job",slot:"e",prio:11,label:()=>"Any work?",canShow:r=>r.who==="marek"&&!P.D.work,onSelect:r=>{const D=P.D;if(D.hunt){say(r.ped,"You have a nerve, coming here.");P.life&&P.hunters&&(P.hunters.cool=0);return;}if(D.cold>day()){say(r.ped,"Not for you. Ask me next week.");return;}const k=F.rennerJob(D.done||0,day()),w=P.start(k);if(!w){say(r.ped,"Not today.");return;}
+          say(r.ped,k==="van"?"White van, on the port road. It goes to the house, into the ring. Today. You don't look in the back.":w.fifth?"There is a paper shop in Rivergate. Gate News. She has not understood yet. A fifth of what is in the drawer. You explain it to her.":"The "+cap(w.shop)+" is short this week. Ask him where it is. Then you come to me.",5.5);}},
         {id:"renner-paid",slot:"e",prio:12,label:()=>"Here is the envelope. "+$(P.D.work.got),canShow:r=>r.who==="marek"&&!!P.D.work&&P.D.work.kind==="envelope"&&P.D.work.asked,onSelect:r=>{const D=P.D,n=D.work.got;if((g.cash||0)<n){say(r.ped,"And where is it?");return;}if(n>0&&!(C.city&&C.city.spend?C.city.spend(n):((g.cash-=n)>=0)))return;D.cash+=n;P.finish(Math.max(250,Math.round(n*.2)));say(r.ped,D.trust===1?"Good. The gate knows you from now on.":"Good.");}},
         {id:"renner-jobwhat",slot:"e",prio:10,label:()=>"What was it again?",canShow:r=>r.who==="marek"&&!!P.D.work&&!P.D.work.asked,onSelect:r=>{const w=P.D.work;say(r.ped,w.kind==="van"?"The white van. To the house.":"The "+cap(w.shop)+".");}},
         {id:"renner-askfor",slot:"e",prio:12,label:()=>"Renner's envelope",canShow:r=>r.who==="keeper",onSelect:r=>{const n=P.ask(r.lot);if(n>0){pay(n);say(r.ped,"That's half of what I have. Tell him it was a bad week.");note($(n)+" for Marek Holub.",3.4);}else{say(r.ped,"Look in the drawer! There is nothing. Somebody was here before you.");note("Nothing in the drawer. Marek will want to hear it.",3.4);}}},
@@ -67,6 +67,7 @@
   }
   const cap=s=>String(s||"").replace(/^THE /,"").toLowerCase().replace(/(^|[\s-])[a-z]/g,c=>c.toUpperCase());
   const marek=()=>{for(const m of [W.marek,P.life&&P.life.driver])if(m&&!m.dead&&!m._gone&&m.pos&&!m.rage&&!(m.ko>0))return m;return null;};
+  P.marek=marek;
   let acc=0,posted=false;
   if(C.onUpdate)C.onUpdate(41.898,dt=>{
     if((acc+=dt||0)<.5)return;acc=0;const D=P.D,p=C.player&&C.player.pos;if(!D||!p||!P.life||g.mode&&g.mode!=="city")return;wire();grey(D,p);

@@ -4611,6 +4611,7 @@
   // a coup, never because of a dice roll on how strong the emergency was.
   function coupLive() {
     const D = CBZ.dissent, Sm = CBZ.presStorm;
+    if (CBZ.presRun && CBZ.presRun.on()) return true;                          // (they have his house and look for him: city/presrun.js)
     try { if (D && D.status) { const q = D.status(); if (q && q.coupDay != null) return true; } } catch (e) {}
     try { if (D && D.stage && (D.stage() | 0) >= 4) return true; } catch (e) {}
     try { if (Sm && Sm.active && Sm.active() && Sm.audit && Sm.audit().kind === "coup") return true; } catch (e) {}
@@ -4656,7 +4657,7 @@
     emitEvent("succession", { successor: successor, day: day() });
     emitEvent("emergency", { level: (pol && pol.emergencyPowers) || 0, reason: "assassination" });
     for (let i = 0; i < SEAM.subs.length; i++) { try { SEAM.subs[i](payload); } catch (e) {} }
-    const who = victim.name, storm = !!(CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn()) && (CBZ.presStorm.army && CBZ.presStorm.army() ? "army" : "crowd");
+    const who = victim.name, storm = !!(CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn()) && (CBZ.presStorm.army && CBZ.presStorm.army() ? "army" : "crowd") || (wasPlayer && CBZ.presRun && CBZ.presRun.on() ? "run" : false);
     news(who + " is dead", { kind: "breaking" });
     if (successor.how === "junta") news("The army has taken the capital. " + successor.name + " speaks for the nation.", { kind: "breaking" });
     else if (successor.sid) news(successor.name + " sworn in", { kind: "breaking" });
@@ -4671,7 +4672,7 @@
             eyebrow: "LATE EDITION",
             title: "THE PRESIDENT IS DEAD",
             sub: successor.how === "junta" ? "The army holds the capital" : (successor.name ? successor.name + " takes the oath" : "The capital in lockdown"),
-            body: deathWords(cause, storm) + ", in the " + (st().terms > 1 ? "second" : "first") + " term. " + (storm === "army" ? "Soldiers stand in the rooms he lived in, and their trucks are on the drive." : storm ? "The crowd is still in the rooms he lived in." : "The Mansion gates are closed and soldiers stand at every road in."),
+            body: deathWords(cause, storm) + ", in the " + (st().terms > 1 ? "second" : "first") + " term. " + (storm === "run" ? "The soldiers who had his house had been looking for him ever since." : storm === "army" ? "Soldiers stand in the rooms he lived in, and their trucks are on the drive." : storm ? "The crowd is still in the rooms he lived in." : "The Mansion gates are closed and soldiers stand at every road in."),
           });
         } catch (e) {}
       }, 3200);
@@ -4682,7 +4683,7 @@
     const c = String(cause || "");
     const how = /beat|fist|stomp|kick/i.test(c) ? "Beaten to death" : /stab|knife|blade/i.test(c) ? "Stabbed" : /blast|bomb|explo|rocket|missile|grenade/i.test(c) ? "Killed by a bomb"
       : /crash|car|vehicle|run over|aircraft|plane|helicopter/i.test(c) ? "Killed in a crash" : /fall|fell/i.test(c) ? "Killed in a fall" : /drown/i.test(c) ? "Drowned" : /fire|burn/i.test(c) ? "Burned to death" : /shot|gun|sniper|street/i.test(c) ? "Shot" : "Killed";
-    return how + (storm === "army" ? " in his own house by soldiers of his own army" : storm ? " in his own house by the people who came through the gate" : "");
+    return how + (storm === "run" ? ", on the run from his own army" : storm === "army" ? " in his own house by soldiers of his own army" : storm ? " in his own house by the people who came through the gate" : "");
   }
   /* PUT OUT BY THE STREET (city/president_storm.js: they found him, and brought
      him out on the step). He is alive, and he is President no more: the seat goes
@@ -4712,7 +4713,7 @@
     if (wasPlayer && CBZ.campaignUI && CBZ.campaignUI.takeover) {
       setTimeout(function () {
         try {
-          CBZ.campaignUI.takeover({ eyebrow: "LATE EDITION", title: "THE PRESIDENT IS OUT",
+          CBZ.campaignUI.takeover({ eyebrow: "LATE EDITION", title: o.title || "THE PRESIDENT IS OUT",
             sub: successor.how === "junta" ? "The army holds the capital" : (successor.name ? successor.name + " takes the oath" : "Nobody holds the office"),
             body: o.line || "Dragged down the steps of the Executive Mansion by the people who came through its gate" + (o.why ? ", over " + o.why : "") + ". He was let go on the street, alive." });
         } catch (e) {}

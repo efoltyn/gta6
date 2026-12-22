@@ -464,7 +464,7 @@
     const s = CBZ.slice;
     if (!s) { fn(); return null; }
     if (s.stream && capturing && rectKeeps(rect)) { fn(); return null; }
-    const job = { rect: rect, fn: fn, steps: steps && steps.length > 1 ? steps : null, name: (opts && opts.name) || "", pure: !!(opts && opts.pure), state: "queued", parent: s.stream ? capturing : null };
+    const job = { rect: rect, fn: fn, steps: steps && steps.length > 1 ? steps : null, gen: (opts && opts.gen) || null, name: (opts && opts.name) || "", pure: !!(opts && opts.pure), state: "queued", parent: s.stream ? capturing : null };
     /* opts.defer: A DISTRICT IS NEVER BUILT INSIDE THE WORLD BUILD. A job
        whose rect is wider than a lot can touch the keep circle without lying
        inside it, and what the world build makes beyond that circle the prune
