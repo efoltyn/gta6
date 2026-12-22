@@ -12,7 +12,7 @@
     const all=[0,1],a=X.snap(plan.wins,["lo","hi"],5.7,5.2,6.2,all),b=X.snap(plan.wins,["lo","hi"],7.5,7.0,8.1,all),c0=a+h,c1=b-h,n=Math.round((plan.tops[1]-plan.tops[0])/.175),g=.235,dT=a-h,lane=[HALL-1.3,HALL];
     plan.floors.forEach(fl=>{fl.ceil=fl.y+3.0;fl.ceilH=3.0;});plan.g={hLo:-HALL,hHi:HALL,fD:dT,c0,c1,b0:b+h,lane,dS:dT-(n-1)*g};
     for(const k of all){const fl=plan.floors[k],half=(R,t0,t1)=>{const o=[f.tLo,f.tHi];f.tLo=t0;f.tHi=t1;bands(plan,X,k,[R]);f.tLo=o[0];f.tHi=o[1];for(const r of fl.rooms){r.ext.lo=r.t0<f.tLo+.01;r.ext.hi=r.t1>f.tHi-.01;}};
-      const L={d0:0,d1:a-h,door:"back",gaps:[],cells:k?[["sheeted",-6.6,{label:"the room"}],["bath",0,{label:"the bathroom"}]]:[["kitchen",-6.4,{gap:1,w:1.1,a:3.0}],["wc",0,{label:"the cloakroom"}]]},R={d0:0,d1:a-h,door:"back",gaps:[],cells:k?[["sheeted",0,{label:"the room"}]]:[["parlour",0,{label:"the morning room"}]]},
+      const L={d0:0,d1:a-h,door:"back",gaps:[],cells:k?[["sheeted",-6.6,{label:"the room"}],["bath",0,{label:"the bathroom"}]]:[["kitchen",-6.4,{gap:1,w:1.1,a:3.0,r:{also:"vcook"}}],["wc",0,{label:"the cloakroom"}]]},R={d0:0,d1:a-h,door:"back",gaps:[],cells:k?[["sheeted",0,{label:"the room"}]]:[["parlour",0,{label:"the morning room"}]]},
         B={d0:b+h,d1:D,door:"front",gaps:[],cells:k?[["hers",-3.6,{label:"her bedroom"}],["edmund",4.6,{label:"his room"}],["sheeted",13,{label:"the room"}]]:[["longtable",-4.6,{gap:1,w:1.5,r:{also:"silver"}}],["drawing",5.4,{gap:1,w:1.9,next:1.6}],["library",13,{label:"the library"}]]};
       half(L,f.tLo,-HALL-X.PW);half(R,HALL+X.PW,f.tHi);bands(plan,X,k,[B]);
       X.room(plan,k,k?"landing":"hall",0,c1,-HALL,HALL,{cor:{d0:c0,d1:c1,t0:f.tLo,t1:f.tHi},also:k?null:"oldhall"});
@@ -35,7 +35,7 @@
     const s=k.put(r,"lo",2.6,1.3,.42,.6);if(s){k.kit("credenza",s,{len:1.3,h:.82,deep:.4,n:2,tone:{wood:OLD}});const p=k.F.P(s.d,s.t);k.FP.tableLamp(k.B,p.x,p.z,k.fy+.83,{r:3.2,i:.5,rect:k.loc(r)});round(k,s.d+.4,k.fy+.86,s.t,.22,.04,SILVER);}
     canvas(k,r,"lo",2.6,k.fy+1.95,1.15,.8,0x5f7078,[[0,-.24,1.15,.3,0x2f434c],[.18,.02,.06,.42,0xc9c6ba],[.18,.24,.12,.07,0xb8432e],[-.3,-.05,.3,.1,0x3a3026]]);
     {const d=.45,t=-2.55;round(k,d,k.fy+.3,t,.26,.6,BRASS,{seg:10});for(let i=0;i<3;i++)round(k,d+(i-1)*.06,k.fy+.62,t+.03*i,.035,.8,[DARK,0x2f3f4a,OLD][i],{seg:6});}
-    stand(k,r,"butler",5.0,-2.1,-1,.3);
+    stand(k,r,"butler",5.0,-2.1,-1,.3);stand(k,r,"walk",3.4,-1,1,0);
   };
   // ---- the drawing room: his portrait over the fire, her piano at the window
   R.drawing=(r,k)=>{
@@ -53,6 +53,8 @@
     for(let i=0;i<4;i++)for(const s of [-1,1])furn(k,"chair",c.d+s*.86,t0+.6+i*1,-s,0,{tone:{wood:OLD,cloth:0x4a5a50}});furn(k,"chair",c.d,c.t+l/2+.5,0,-1,{tone:{wood:OLD,cloth:0x4a5a50}});seat(k,r,"place",furn(k,"armchair",c.d,t0-.62,0,1,{tone:{wood:OLD,cloth:0x4a5a50}}));
     const q=t0+.3;round(k,c.d,k.fy+.776,q,.27,.012,0xf4f1ea,{seg:14});for(const s of [-1,1])k.hb(c.d+s*.18,k.fy+.776,q,.018,.008,.19,SILVER);round(k,c.d+.24,k.fy+.86,q+.2,.055,.17,0xdfe8ea,{glass:true,seg:8});k.hb(c.d-.3,k.fy+.775,q,.12,.006,.16,PAPER);round(k,c.d,k.fy+.8,q+.55,.1,.05,SILVER);round(k,c.d,k.fy+.92,q+.55,.022,.22,0xf6efe0,{seg:6});crown(k,c.d,c.t,1.0,k.ceil-.62,6,5.5);
   };
+  // (where the cook stands: whatever is free before the run)
+  R.vcook=(r,k)=>{for(const [a,b] of [[.45,.62],[.6,.5],[.35,.4],[.7,.35]]){const d=r.d0+(r.d1-r.d0)*a,t=r.t0+(r.t1-r.t0)*b;if(k.free(r,{d0:d-.3,d1:d+.3,t0:t-.3,t1:t+.3})){stand(k,r,"cook",d,t,0,1);return;}}};
   // ---- silver on the sideboard beside it
   R.silver=(r,k)=>{const s=k.put(r,"lo",null,1.9,.48,.6,{noWin:true})||k.put(r,"front",r.t0+1.4,1.7,.48,.6)||k.put(r,"hi",null,1.7,.48,.6);if(!s)return;k.kit("credenza",s,{len:1.7,h:.9,deep:.46,n:4,tone:{wood:OLD}});k.plan.silverAt={d:s.d,t:s.t};if(k.plan.lot&&k.plan.lot.took&&k.plan.lot.took("silver"))return;const along=s.wall==="lo"||s.wall==="hi",at=(o,h,w,hh)=>round(k,s.d+(along?o:0),k.fy+.9+h,s.t+(along?0:o),w,hh,SILVER,{seg:10});for(const e of [-.6,.6]){at(e,.02,.16,.04);at(e,.2,.03,.34);for(const q of [-.1,0,.1]){at(e+q,.4,.045,.05);at(e+q,.48,.022,.12);}}at(0,.1,.26,.2);at(0,.24,.12,.08);at(-.3,.05,.3,.02);at(.32,.08,.14,.16);};
   // ---- the library: books to the ceiling, his globe, the safe behind the chair
@@ -60,7 +62,7 @@
     const c=mid(r);for(const [w,a,l] of [["lo",c.d,3.2],["front",r.t1-1.6,2.4],["hi",r.d0+1.6,2.2],["hi",r.d1-3.2,1.6]]){const b=k.put(r,w,a,l,.34,.5,{noWin:true});k.bookcase(r,b,l,2.65);}
     k.rug(c.d,c.t,3,3,0x5a3a30);bureau(k,r,"desk",c.d+.2,c.t,1,0,1.8);k.hb(c.d+.15,k.fy+.8,c.t-.1,.24,.012,.34,PAPER);k.hb(c.d+.05,k.fy+.81,c.t-.55,.2,.05,.28,0x5a1f1c);const p=k.F.P(c.d+.1,c.t+.62);k.FP.tableLamp(k.B,p.x,p.z,k.fy+.79,{r:3.6,i:.55,rect:k.loc(r)});
     {const d=r.d0+1.3,t=r.t0+1.2;if(k.free(r,{d0:d-.4,d1:d+.4,t0:t-.4,t1:t+.4})){round(k,d,k.fy+.35,t,.07,.7,OLD);round(k,d,k.fy+.03,t,.5,.06,OLD);ball(k,d,k.fy+1.02,t,.52,0x5f7f86,0xb9a878);round(k,d,k.fy+1.02,t,.66,.025,BRASS,{seg:18});for(const e of [-1,1])k.hb(d+e*.31,k.fy+.86,t,.03,.34,.03,OLD);keep(r,d,t,.4,.4);}}
-    furn(k,"armchair",r.d0+1.5,r.t1-2.9,1,-.4,{tone:{cloth:0x6b3a30,wood:OLD}});over(k,c.d,c.t,{kind:"dome",r:5.5,i:.4});
+    furn(k,"armchair",r.d1-1.2,r.t0+1.2,-.5,.8,{tone:{cloth:0x6b3a30,wood:OLD}});over(k,c.d,c.t,{kind:"dome",r:5.5,i:.4});
   };
   // ---- the morning room, where she writes her letters and listens to the shipping forecast
   R.parlour=(r,k)=>{
