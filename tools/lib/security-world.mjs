@@ -140,7 +140,7 @@ export function makeWorld(o) {
   CBZ.cityPersonWake = (p, on) => { if (p && on != null) p._recKeep = !!on; return p; };
   const _o = {};
   function move(p, dt) {
-    if (p.dead || p.inCar || p._npcAttached) return;
+    if (p.dead || p.inCar || p._npcAttached || p.ko > 0) return;
     const M = CBZ.moves, m = M.motor(p);
     if ((p.staffPost || p.vendor)) { M.step(m, p.pos, p.group.rotation.y, p.pos.x, p.pos.z, { speed: 0, stop: 0.3 }, dt); p.speed = 0; feet(p); return; }
     if (p.moveOrder && p.moveOrder.t > 0 && CBZ.now - p.moveOrder.t > 500) p.moveOrder = null;
@@ -236,11 +236,24 @@ export function makeWorld(o) {
   const PZ = CBZ.presidency;
   Object.assign(PZ, { seat: () => (seat.on ? { id: "republic", kind: "country", rec: {} } : null), current: () => (seat.on ? { kind: "player", seatId: "republic", sid: "player", ped: null, name: "You" } : seat.npc ? { kind: "npc", ped: seat.npc, seatId: "republic", sid: "x1", name: seat.npc.name } : { kind: "vacant" }), site: () => site, lockdown: () => ({ active: seat.lock }), emit(k, p) { (seat.bus[k] || []).forEach((f) => f(p)); }, on(k, f) { (seat.bus[k] = seat.bus[k] || []).push(f); }, onAssassinated() {}, serves: () => null });
   // the office and the staff keep no people of their own in this check
-  const KEEP = [0.02, 33.5, 33.6, 34, 34.3, 34.32, 34.9, 35.75, 35.795, 36.6, 36.63, 37, 41.915, 41.92, 41.96, 99.97];
+  const KEEP = [0.02, 33.5, 33.6, 34, 34.3, 34.32, 34.9, 35.75, 35.795, 36.6, 36.63, 37, 41.915, 41.92, 41.96, 42.5, 99.97];
   for (let i = upd.length - 1; i >= 0; i--) if (!KEEP.includes(upd[i].o)) upd.splice(i, 1);
+  const onUpd0 = (o0, fn) => upd.push({ o: o0, fn, i: upd.length });
   // of the office file only the walk through the house (its walkers) runs
   // THE CROWD (o.crowd): the real crowd store, the fence and its pen, the crowd engine, the political model and the President's public life
   // (city/perimeter.js, mob.js, politics.js, president_public.js), on a seat whose record is one plain country
+  // BODIES ARE SOLID TO EACH OTHER (o.contact): the real systems/humancontact.js, and who it puts on the floor (the fall itself is a stand-in: he lies there 1.4 s)
+  const floored = [];
+  if (o.contact) {
+    KEEP.push(10.8, 11.5, 11.6, 38);
+    const n = upd.length;
+    quiet(() => { load("src/systems/spatialgrid.js"); load("src/systems/humancontact.js"); });
+    for (let i = upd.length - 1; i >= n; i--) if (![10.8, 11.5, 11.6, 38].includes(upd[i].o)) upd.splice(i, 1);
+    CBZ.verbs = CBZ.verbs || {};
+    CBZ.verbs.react = () => true;
+    CBZ.verbs.knockdown = (a, q) => { if (a.isPlayer || a === P) return true; a.ko = Math.max(a.ko || 0, 1.4); let who = null, bd = 9; for (const b of CBZ.cityPeds) { if (b === a || b.dead) continue; const d = Math.hypot(b.pos.x - a.pos.x, b.pos.z - a.pos.z); if (d < bd) { bd = d; who = b; } } floored.push({ t: +T.toFixed(1), who: a.name, role: a._protRole || a.job, by: who ? who.name + " (" + (who._protRole || who.job) + ")" : null, ran: +Math.hypot(who ? who._bcVx || 0 : 0, who ? who._bcVz || 0 : 0).toFixed(1), at: [+(a.pos.x - P.pos.x).toFixed(1), +(a.pos.z - P.pos.z).toFixed(1)], power: q && q.power }); return true; };
+    onUpd0(33.9, (dt) => { for (const p of CBZ.cityPeds) if (p.ko > 0) p.ko = Math.max(0, p.ko - dt); });
+  }
   const crowdBits = { news: [], voice: null, rec: null };
   if (o.crowd) {
     CBZ.deviceClass = phone ? "phone" : "desktop";          // (config.js has its own idea of this machine)
@@ -310,7 +323,7 @@ export function makeWorld(o) {
   // ================================================================ THE CLOCK
   const byOrder = (a, b) => a.o - b.o || a.i - b.i;
   const W = {
-    CBZ, THREE, ctx, P, PA, site, S, city, seat, said, phoneLines, errors, events, guards, blocks, day: 3, dt: 1 / 20, scene: "boot", logging: false, minted: 0, gone: 0, teleports: 0, unseenMoves: [], plans: [], mints: [], pen: false, sees, lens, drive, by: {}, cpu: 0, frames: 0, SEATS, doorOf, crowd: crowdBits,
+    CBZ, THREE, ctx, P, PA, site, S, city, seat, said, phoneLines, errors, events, guards, blocks, day: 3, dt: 1 / 20, scene: "boot", logging: false, minted: 0, gone: 0, teleports: 0, unseenMoves: [], plans: [], mints: [], pen: false, sees, lens, drive, by: {}, cpu: 0, frames: 0, SEATS, doorOf, crowd: crowdBits, floored,
     get T() { return T; }, _upd: upd,
     det() { const d = CBZ.protection.get("off_republic"); return d ? d.memberPedRefs.filter((q) => q && !q.dead) : []; },
     look(yaw, pitch) { CBZ.cam.yaw = yaw; if (pitch != null) CBZ.cam.pitch = pitch; }, lookAt(x, z) { CBZ.cam.yaw = Math.atan2(P.pos.x - x, P.pos.z - z); },

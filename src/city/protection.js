@@ -613,6 +613,67 @@
   // President's. city/boarding.js still seats these bodies in your car.
   CBZ.onUpdate(35.75, function (dt) { tickSuborn(dt); });
 
+  /* NOBODY RUNS THROUGH A COLLEAGUE. In the page (2026-12-22): "vehicle on the
+     access road", and two seconds later an agent lies on the floor of the
+     President's own office, put there by nobody, with no attacker in the
+     house. Nobody had shot him and nobody was after him: the alert sends all
+     of them to his side at a run (5 to 6 m/s across a ten metre room), bodies
+     are solid (systems/humancontact.js), and at that closing speed the man who
+     is run into goes down and lies there. People who do this for a living look
+     where they run. After the orders are out, every guard of ours who is told
+     to run looks as far ahead as he needs to stop in: somebody there (a colleague, a guest,
+     the Chief, the President himself) and he eases off to what a shoulder can
+     take and goes round. Only the men near you, a few dozen pairs a frame. */
+  const NEARBY = [], LOOK_NEAR = 45, BRAKE = 4;           // m/s2 his legs can take off a run
+  let nearbyT = -1;
+  function tickLookAhead() {
+    const P = CBZ.player, L = CBZ.cityPeds;
+    if (!P || !P.pos || !L) return;
+    if (clock >= nearbyT) {
+      nearbyT = clock + 0.25; NEARBY.length = 0;
+      for (let i = 0; i < L.length; i++) {
+        const p = L[i];
+        if (!p || p.dead || p.inCar || p._npcAttached || !p.pos) continue;
+        if (Math.abs(p.pos.x - P.pos.x) < LOOK_NEAR && Math.abs(p.pos.z - P.pos.z) < LOOK_NEAR) NEARBY.push(p);
+      }
+      const A = CBZ.city && CBZ.city.playerActor; if (A && A.pos && !P.driving) NEARBY.push(A);
+    }
+    for (let i = 0; i < NEARBY.length; i++) {
+      const q = NEARBY[i];
+      if (!q._protRole || q.dead) continue;
+      const o = q.moveOrder, run = o ? o.speed : (q._boardRun ? (q.baseSpeed || 2) * 1.9 : 0);
+      if (run < 2.2) continue;
+      const tx = o ? o.x : (q.target ? q.target.x : q.pos.x), tz = o ? o.z : (q.target ? q.target.z : q.pos.z);
+      let dx = tx - q.pos.x, dz = tz - q.pos.z; const d = Math.sqrt(dx * dx + dz * dz);
+      if (d < 0.3) continue;
+      dx /= d; dz /= d;
+      // (on a routed run the goal is round the corner: ahead is where he is going now)
+      if (!o && (q.speed || 0) > 0.8 && q.group) { dx = Math.sin(q.group.rotation.y); dz = Math.cos(q.group.rotation.y); }
+      const reach = 1.1 + run * run / (2 * BRAKE);
+      let cap = run, side = 0, near = reach;
+      for (let k = 0; k < NEARBY.length; k++) {
+        const b = NEARBY[k];
+        if (b === q || b.dead || b === q.rage) continue;
+        const rx = b.pos.x - q.pos.x, rz = b.pos.z - q.pos.z, al = rx * dx + rz * dz;
+        if (al < 0.05 || al > reach) continue;
+        const lat = rx * dz - rz * dx;                              // + = he is on my right
+        if (lat > 0.85 || lat < -0.85 || Math.abs((b.pos.y || 0) - (q.pos.y || 0)) > 1.3) continue;
+        const h = b.group ? b.group.rotation.y : 0, his = (b.speed || 0) * (Math.sin(h) * dx + Math.cos(h) * dz);
+        // what he may still be doing here, to be down to a walk's shoulder at arm's length
+        const v = Math.max(1.2, his + 0.9 + Math.sqrt(2 * BRAKE * Math.max(0, al - 1)));
+        if (v < cap) cap = v;
+        if (al < near) { near = al; side = lat >= 0 ? -1 : 1; }
+      }
+      if (cap >= run) continue;
+      if (!o) { q._boardRun = false; continue; }
+      o.speed = cap;
+      const w = 0.9 * (1 - near / reach);
+      o.vffX += dz * side * w; o.vffZ -= dx * side * w;
+    }
+  }
+  // (after every file that gives a guard his orders this frame, before the mover reads them)
+  CBZ.onUpdate(42.5, function () { const gm = CBZ.game; if (gm && gm.mode === "city") tickLookAhead(); });
+
   // ============================================================
   //  ATTEMPT ESCALATION — Secret Service grows after failed attempts (see
   //  header: no combat.js/peds.js hook, just an hp-delta watch officials.js
