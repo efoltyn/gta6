@@ -816,7 +816,7 @@
   const gNxE = new Int32Array(GMAX).fill(-1), gPvE = new Int32Array(GMAX).fill(-1), gOnE = new Int32Array(GMAX).fill(-1);
   const gNextE = new Int32Array(GMAX).fill(-1), gWaitN = new Int32Array(GMAX).fill(-1);
   const gPX = new Float32Array(GMAX), gPZ = new Float32Array(GMAX), gTalk = new Uint8Array(GMAX), gTalkT = new Float32Array(GMAX);
-  const gHurtT = new Float32Array(GMAX), gHX = new Float32Array(GMAX), gHZ = new Float32Array(GMAX), gWide = new Float32Array(GMAX);
+  const gHurtT = new Float32Array(GMAX), gHX = new Float32Array(GMAX), gHZ = new Float32Array(GMAX), gWide = new Float32Array(GMAX), gU0 = new Float32Array(GMAX), gU1 = new Float32Array(GMAX);
   let gHi = 0, gCount = 0, SER = 1;
   const gFree = [];
 
@@ -1191,6 +1191,7 @@
     else if (kind === KIND.BENCH) n = rnd() < 0.45 && pairSeat(site, best) ? 2 : 1;
     else if (kind === KIND.BROWSE) n = rnd() < 0.35 ? 2 : 1;
     if (kind === KIND.CHAT && best.type === "front" && best.room < 1.25) n = Math.min(n, 3);
+    if (site.town && kind === KIND.CHAT && best.type === "door" && best.kd < 2.4) n = Math.min(n, 3);
     if (on) n = Math.max(1, Math.min(GM, on.n - ((rnd() * 2) | 0)));
     const g = allocGroup(); if (g < 0) return 0;
     gKind[g] = kind; gSite[g] = si; gSpot[g] = best.id; best.occ++;
@@ -1497,7 +1498,9 @@
         const hs = gDir[h] === d ? gS[h] : L - gS[h];
         const ah = hs - s;
         if (gMode[h] === MODE.STAND && gWide[h] > 0) {
-          if (ah > -1.5 && ah < 3.5) { const v = gLat[h] * d; _blk.push(v - gWide[h], v + gWide[h]); }
+          // (a queue is long: from its first man to its last)
+          const a0 = gU1[h] > gU0[h] ? (d > 0 ? gU0[h] : L - gU1[h]) - s : ah, a1 = gU1[h] > gU0[h] ? (d > 0 ? gU1[h] : L - gU0[h]) - s : ah;
+          if (a1 > -1.5 && a0 < 3.5) { const v = gLat[h] * d; _blk.push(v - gWide[h], v + gWide[h]); }
         } else if (gMode[h] === MODE.WALK || gMode[h] === MODE.CROSS) {
           if (gDir[h] !== d) { if (ah > 0 && ah < 7) { oncoming = true; gFileT[h] = Math.max(gFileT[h], 1.2); } }
           else if (ah > 0.3 && ah < 2.6 && gCur[h] < gCur[g]) slowTo = Math.min(slowTo, gCur[h]);
@@ -1617,8 +1620,14 @@
     const site = SITES[gSite[g]], ms = members(g, _ms), n = ms.length, kind = gKind[g];
     const e = sp.e, hw = site.ehw[e];
     const y = edgeY(site, e, sp.u);
-    const side = (sp.id & 1) ? 1 : -1;
-    gWide[g] = 0; gLat[g] = 0;
+    let side = (sp.id & 1) ? 1 : -1;
+    // (in a town: to the side of the door where the pavement goes on for as long as they need)
+    if (site.town && sp.type === "door") {
+      const need = kind === KIND.QUEUE ? 1.4 + n * 0.78 : 2.8, dir = sp.tx * site.etx[e] + sp.tz * site.etz[e] > 0 ? 1 : -1, L = site.elen[e];
+      const room = function (q) { return q * dir > 0 ? L - sp.u : sp.u; };
+      if (room(side) < need && room(-side) > room(side)) side = -side;
+    }
+    gWide[g] = 0; gLat[g] = 0; gU0[g] = gU1[g] = 0;
     for (let i = 0; i < n; i++) {
       const r = ms[i];
       let x = sp.x, z = sp.z, face = 0, clip = 0, yy = y;
@@ -1638,8 +1647,9 @@
       } else if (sp.type === "door") {
         const ex = sp.ex, ez = sp.ez, tx = sp.tx * side, tz = sp.tz * side;
         if (kind === KIND.CHAT) {
-          const out = clamp(sp.kd * 0.45, 1.2, 1.8), cx = sp.x + ex * out + tx * 1.7, cz = sp.z + ez * out + tz * 1.7;
-          const rr = Math.min(0.5 + 0.07 * n, out - 0.4), th = (rnd() * TAU) + i * TAU / n;
+          // (a town's shop doors are right on the pavement: a smaller circle, close to the wall)
+          const out = site.town ? clamp(sp.kd * 0.6, 0.85, 1.6) : clamp(sp.kd * 0.45, 1.2, 1.8), cx = sp.x + ex * out + tx * 1.7, cz = sp.z + ez * out + tz * 1.7;
+          const rr = site.town ? 0.5 : Math.min(0.5 + 0.07 * n, out - 0.4), th = (rnd() * TAU) + i * TAU / n;
           x = cx + Math.cos(th) * rr; z = cz + Math.sin(th) * rr; face = Math.atan2(cx - x, cz - z); clip = 1;
         } else if (kind === KIND.QUEUE) {
           x = sp.x + ex * 0.75 + tx * (1.0 + i * 0.78); z = sp.z + ez * 0.75 + tz * (1.0 + i * 0.78);
@@ -1672,6 +1682,12 @@
       mTX[r] = x; mTZ[r] = z; mTY[r] = yy; mFace[r] = face; mStand[r] = clip;
     }
     gX[g] = sp.x; gZ[g] = sp.z; gY[g] = sp.type === "place" ? sp.y : y;
+    // whoever stands at a door that opens on the pavement stands ON the pavement: people go round them
+    if (site.town && sp.type === "door" && n) {
+      let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+      for (let i = 0; i < n; i++) { const q = project(site, e, mTX[ms[i]], mTZ[ms[i]]); u0 = Math.min(u0, q.u); u1 = Math.max(u1, q.u); v0 = Math.min(v0, q.v); v1 = Math.max(v1, q.v); }
+      if (v0 - 0.3 < hw && v1 + 0.3 > -hw) { gU0[g] = u0 - 0.2; gU1[g] = u1 + 0.2; gLat[g] = (v0 + v1) / 2; gWide[g] = (v1 - v0) / 2 + 0.34; }
+    }
   }
   // done standing: walk on together from the spot's pavement
   function rejoin(g) {
