@@ -212,7 +212,13 @@
        braking throw them, their hinges and the wind slow them), a hanging
        bumper finds the road and grinds along it. */
     step: function (e, dt, sp) {
-      const S = e.shown; if (!S || (!S.swing && !S.hang)) return;
+      const S = e.shown, rims = sp > 5 && e.car._parts ? e.car._parts.gone | e.car._flats | 0 : 0; if (!S || (!S.swing && !S.hang && !rims)) return;
+      // a bare hub, a rim with no rubber left: they write their own line of sparks (and light what runs out beside them: carfluids.js)
+      if (rims && (S.rim = (S.rim || 0) - dt) <= 0 && CBZ.bulletImpact) {
+        S.rim = 0.07 + A.rng() * 0.06; const d = A.dimsOf(e.car.group), n = [0, 1, 2, 3].filter((i) => rims & 1 << i), i = n[(A.rng() * n.length) | 0];
+        _p.set((i & 1 ? -1 : 1) * d.width * 0.42, 0.05, (i & 2 ? -1 : 1) * (d.wheelbase || 2.8) / 2).applyMatrix4(e.car.group.matrixWorld);
+        CBZ.bulletImpact(_p, { x: 0, y: 1, z: 0 }, { kind: "spark", power: 0.6 + Math.min(0.9, sp * 0.03) });
+      }
       const c = e.car, root = rootOf(e), over = c._crash && c._crash.a, h = c.heading || 0, f = (c.vx || 0) * Math.sin(h) + (c.vz || 0) * Math.cos(h);
       const ax = dt > 0 ? Math.max(-30, Math.min(30, (f - (S.f || 0)) / dt)) : 0; S.f = f;
       if (S.swing) for (const id in S.swing) {

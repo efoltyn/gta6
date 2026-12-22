@@ -72,6 +72,9 @@
        ax az aw  bx bz bw   velocities after
        dvA dvB   change of each car's speed (what the people in it feel)
        E         kJ turned into bent metal
+     A.low / B.low: how much it gives by tipping (low(), below) when it is struck
+     sideways under its middle, along its own axis (A.ux, A.uz): a kerb stops the
+     wheels, not the car.
      Nothing is written on A or B: the caller hands the change over in time. */
   const bounce = (vn) => 0.04 + 0.28 * Math.exp(-vn / 3.2);
   function contact(A, B, nx, nz, px, pz, mu, out) {
@@ -85,7 +88,8 @@
     if (vn <= 0) return out;
     // how far a unit push along d at the point moves the point
     const give = function (dx, dz) { const ka = dx * raz - dz * rax, kb = dx * rbz - dz * rbx; return iA + iB + ka * ka * jA + kb * kb * jB; };
-    const kn = give(nx, nz), e = bounce(vn), J = (1 + e) * vn / kn;
+    const tilt = function (Q, i) { if (!Q || !Q.low) return 0; const s = nx * Q.ux + nz * Q.uz; return i * Q.low * s * s; };
+    const kn = give(nx, nz) + tilt(A, iA) + tilt(B, iB), e = bounce(vn), J = (1 + e) * vn / kn;
     // friction along the face, never more than it takes to stop the slip
     let tx = vx - nx * vn, tz = vz - nz * vn; const vt = Math.hypot(tx, tz); let Jt = 0;
     if (vt > 1e-4) { tx /= vt; tz /= vt; Jt = Math.min((mu == null ? 0.45 : mu) * J, vt / give(tx, tz)); }
@@ -216,8 +220,11 @@
   const tips = (ay, P) => Math.abs(ay) * P.h > G * (P.t / 2 + 0.03);
   /* A sideways blow that changes its speed by dv (m/s, toward local +x) landing
      y above the ground: the roll rate it leaves with. A kerb is low and trips
-     it; a bumper level with its middle only shoves it. */
-  const kick = (dv, y, P) => dv * (P.h - y) / ((P.W * P.W + P.H * P.H) / 12 + P.t * P.t / 4);
+     it; a bumper level with its middle only shoves it. `free`: it leaves the
+     ground doing it (a trip), else its far wheels hold it. */
+  const kick = (dv, y, P, free) => dv * (P.h - y) / ((P.W * P.W + P.H * P.H) / 12 + (free ? 0 : P.t * P.t / 4));
+  // and how much of the blow that swallows (contact's A.low)
+  const low = (y, P) => (P.h - y) * (P.h - y) * 12 / (P.W * P.W + P.H * P.H);
   function rolling(R, dt, ay, P, rock) {                                                // rock: rad/s^2 somebody inside gives it, throwing the wheel over
     const n = Math.max(1, Math.ceil(dt * 120 - 1e-6)), d = dt / n, k0 = (P.W * P.W + P.H * P.H) / 12;
     R.still = false; R.hit = 0;
@@ -401,7 +408,7 @@
   }
   const BELT = { front: 0.88, rear: 0.68, police: 0.92, crook: 0.25 };                    // who wears one
 
-  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, dig, digs, rideHeight, tips, kick, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, BELT };
+  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, dig, digs, rideHeight, tips, kick, low, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, BELT };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (root && root.CBZ) root.CBZ.crashPhys = API;
 })(typeof window !== "undefined" ? window : null);

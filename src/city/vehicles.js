@@ -6793,8 +6793,6 @@
     if (car._bk) return car._bk;
     car._bk = modelBodyKind(car.model); return car._bk;
   }
-  // 0 = pristine, 1 = totalled. engineHp starts at 100 and only falls.
-  function carDmg(car) { return 1 - Math.max(0, Math.min(100, car.engineHp == null ? 100 : car.engineHp)) / 100; }
   function vehicleCondition(car) {
     const engine = Math.max(0, Math.min(100, !car || car.engineHp == null ? 100 : car.engineHp));
     const cr = Math.max(0, Math.min(1, (car && car.crumple) || 0));
@@ -6944,7 +6942,6 @@
       else if (bk === "truck") { roll = 1.35; drift = 1.15; }
     }
     // (what damage does to it is not here: hurtOf, applied to the finished chassis)
-    const d = carDmg(car);
     // SURFACE: asphalt is the baseline; dirt/sand/snow/wet tarmac loosen the
     // tires' hold on the road. Sampled here (once per carDynamics call, i.e.
     // once a frame for the driven car) so callers don't each re-derive it.
@@ -6960,7 +6957,7 @@
       accel *= 1 + car._draft * 0.18;
       drag *= 1 - car._draft * 0.35;      // it is a DRAG reduction; say so
     }
-    return { accel, top, turn, grip, brake, dmg: d, roll, drift, wheelbase, steerLock, drag, rolling, surfMul: surf.mul, surfKind: surf.kind };
+    return { accel, top, turn, grip, brake, roll, drift, wheelbase, steerLock, drag, rolling, surfMul: surf.mul, surfKind: surf.kind };
   }
   function vehicleDims(car) {
     return (car && (car._visualDims || car.dims)) || { width: 2, length: 4.4, wheelbase: 2.7 };
@@ -7483,6 +7480,7 @@
           continue;
         }
       }
+      if (Cr && (Cr.a || Cr.p) && c.y1 != null && c.y1 - (span.feet == null ? 0 : span.feet + 0.9) < 0.5) continue;      // going over it: what tripped it is under it now
       if (Cr && Cr.post === c) { post = c; continue; }        // the pole it is wrapped round stands in its own notch
       _vcCand[n++] = c;
     }
@@ -8103,6 +8101,7 @@
   // a car as crashphys.js wants it, at the speed it will have when the blow it is still taking is over
   const _cbA = { m: 1, I: 1, x: 0, z: 0, vx: 0, vz: 0, w: 0 }, _cbB = { m: 1, I: 1, x: 0, z: 0, vx: 0, vz: 0, w: 0 };
   function bodyOf(car, o, box) {
+    o.low = 0;
     const d = vehicleDims(car), v = carVel(car), C = car._crash, T = C && C.T > 0;
     o.m = carKg(car); o.I = CP.yawI(o.m, d.width || 1.9, d.length || 4.6);
     o.x = box.cx; o.z = box.cz;
@@ -8179,7 +8178,7 @@
     }
     // the blow lands above or below its middle: it rocks on its springs, or goes over
     const P = rollOf(car), s = Math.sin(car.heading || 0), c = Math.cos(car.heading || 0);
-    const p = CP.kick((b.dx * c - b.dz * s), y, P);
+    const p = CP.kick((b.dx * c - b.dz * s), y, P, b.trip);
     if (Math.abs(p) > 0.9 || C.a) C.p += p; else if (car._susp) car._susp.rv += p * 0.5;
     if (car._susp) car._susp.pv += (b.dx * s + b.dz * c) * -0.12;                          // nose down as it stops
     if (car.player) {
@@ -8191,6 +8190,7 @@
       return;
     }
     // a knock its driver drives on from; a real one he does not drive out of until it is over
+    if (car._runaway && !car.abandoned && (car.ai || (car.npcDriver && !car.npcDriver.dead))) car._runaway = false;       // he has a foot for the brake now
     C.on = true; C.still = false;
     C.daze = Math.max(C.daze, b.dv < 1.5 ? 0.25 : Math.min(3.2, 0.3 + b.dv * 0.17));
     C.hard = Math.max(C.hard || 0, b.dv);
@@ -8327,7 +8327,7 @@
 
   const _co = {}, _ck = { a: 0, b: 0, Ea: 0, Eb: 0 }, _ba = {}, _bb = {};
   function share(b, dvx, dvz, vx, vz, w1, depth, w, ebs, slip, rel, col, second) {
-    b.dx = dvx; b.dz = dvz; b.dv = Math.hypot(dvx, dvz); b.v0x = vx - dvx; b.v0z = vz - dvz; b.vx = vx; b.vz = vz; b.w1 = w1; b.depth = depth; b.w = w; b.ebs = ebs; b.slip = slip; b.rel = rel; b.col = col; b.second = second;
+    b.dx = dvx; b.dz = dvz; b.dv = Math.hypot(dvx, dvz); b.v0x = vx - dvx; b.v0z = vz - dvz; b.vx = vx; b.vz = vz; b.w1 = w1; b.depth = depth; b.w = w; b.ebs = ebs; b.slip = slip; b.rel = rel; b.col = col; b.second = second; b.trip = false;
     return b;
   }
   // how much of two boxes lies face to face along the contact, and the sine between their faces
@@ -8377,7 +8377,10 @@
      found: only the speed INTO the face is the crash, the rest grinds along. */
   const _wb = VC.box(), _pushHit = { count: 0, nx: 0, nz: 1, px: 0, pz: 0, pen: 0, f: 0, col: null };
   function crashWall(car, hit, dt) {
-    const box = carBox(car, _rcA), A = bodyOf(car, _cbA, box), nx = -hit.nx, nz = -hit.nz;
+    const box = carBox(car, _rcA), A = bodyOf(car, _cbA, box), nx = -hit.nx, nz = -hit.nz, col = hit.col;
+    // a kerb, a block, a flower bed: it takes the wheels away and the rest goes on over it
+    const top = col && col.y1 != null ? col.y1 - (car.group ? car.group.position.y : 0) : 3, RP = rollOf(car), trip = top < RP.h;
+    A.low = trip ? CP.low(Math.max(0.05, top * 0.6), RP) : 0; A.ux = Math.cos(car.heading || 0); A.uz = -Math.sin(car.heading || 0);
     const o = CP.contact(A, null, nx, nz, hit.px, hit.pz, 0.35, _co);
     if (o.vn <= 0.02) return 0;
     const C = car._crash;
@@ -8386,16 +8389,16 @@
       grind(car, hit, o.slip, dt);
       return o.vn;
     }
-    const face = faceAt(car, nx, nz), Cr = crashOf(car), col = hit.col;
-    let over = 1.6, sn = 0, top = 3;
-    if (col) { VC.setColliderBox(_wb, col); meeting(box, _wb, nx, nz, _mt); over = _mt.over; sn = _mt.sn; if (col.y1 != null) top = col.y1 - (car.group ? car.group.position.y : 0); }
+    const face = faceAt(car, nx, nz), Cr = crashOf(car);
+    let over = 1.6, sn = 0;
+    if (col) { VC.setColliderBox(_wb, col); meeting(box, _wb, nx, nz, _mt); over = _mt.over; sn = _mt.sn; }
     const F = CP.faceOf(bodyKind(car), kindFace(face), col && col === Cr.post ? Cr.postD : Cr[face]);
     let w = CP.width(over, sn, 0.4), k = CP.crush(o.E, w, F, null, _ck);
     if (sn > 0.09) { w = CP.width(over, sn, k.a); k = CP.crush(o.E, w, F, null, _ck); }
     Cr.n = (Cr.n || 0) + 1; Cr.vIn = o.vn;                                                 // (the probes count these)
     const vn = o.vn, slip = o.slip, E = o.E, ebs = CP.barrier(k.Ea, A.m), hard = ebs >= CP.HARD, own = !!car.player;
     handOver(car, o.ax, o.az, o.aw, CP.rideTime(k.a, vn));
-    share(_ba, o.ax - A.vx, o.az - A.vz, o.ax, o.az, o.aw, k.a, w, ebs, slip, { x: A.vx, z: A.vz }, col, false);
+    share(_ba, o.ax - A.vx, o.az - A.vz, o.ax, o.az, o.aw, k.a, w, ebs, slip, { x: A.vx, z: A.vz }, col, false); _ba.trip = trip;
     takeHit(car, face, nx, nz, hit.px, hit.pz, top < 1 ? Math.max(0.05, top * 0.6) : CP.body(bodyKind(car)).b, _ba);
     crashShow(hit.px, hit.pz, vn, ebs, { x: hit.nx, z: hit.nz }, own);
     if (hard) crushGlass(car, box.cx, box.cz, ebs >= CP.TOTAL, nx, nz, vn);
@@ -8527,6 +8530,7 @@
       c.abandoned = true; c.npcWanted = 0; c.stolen = false; c.roadRageTarget = null; c.roadRageT = 0; c._routeDrive = null; c._rrDrive = null;
     }
     C.turns = C.thrown = 0;
+    if (done) c.crumple = Math.max(c.crumple || 0, 0.62);                                     // police.js, missions and the price list read this as a wreck: it is one
     if (c.abandoned) { c.ai = false; if (!c._playerLeft) evacuate(c); return; }
     // the rest limp: as fast as the motor, the tyres and what is dragging let them
     if (c.ai) { if (c._v0 == null) c._v0 = c.baseV || 9; const k = Hu.top * Math.min(Hu.gripF, Hu.gripR) / (1 + Hu.drag * 0.5); if (k < 0.97) { c.baseV = Math.max(1.6, Math.min(c.baseV || 9, c._v0 * k)); c.reckless = false; } }
@@ -10660,7 +10664,7 @@
          existing traffic case changes shape. */
       /* A CAR THAT HAS BEEN HIT IS NOBODY'S until it has come to rest: traffic,
          a parked car, a police unit, a roadblock, a burnt-out shell. */
-      if (c._crash && c._crash.on && !c.player && !c._disaster && (!c.dead || c._husk)) { slideCar(c, baseDt, A); continue; }
+      if (c._crash && c._crash.on && !c.player && !c._disaster && !c._wedgeFlip && (!c.dead || c._husk)) { slideCar(c, baseDt, A); continue; }
       const knockable = !c.ai && !c.player && !c.dead && (c._propParked || c._playerLeft || c.abandoned);
       const runaway = c.wreckT > 0 && (c._runaway === true || knockable);
       const routeActive = !!(c.ai && (c._routeDrive || (c.npcDriver && c.roadRageTarget)));
