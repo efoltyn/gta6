@@ -55,6 +55,34 @@ const parts = (ch) => { let n = 0; ch.group.traverse((o) => { if (o.isMesh && sh
   }
 }
 
+// ---- the crews --------------------------------------------------------------------
+{
+  say(CBZ.CITY && CBZ.CITY.gangs && CBZ.CITY.gangs.length >= 13, "the city's own crews (config.js)");
+  const atlases = new Set(), shapes = new Set();
+  for (const d of CBZ.CITY.gangs) {
+    const recs = new Map();
+    for (let s = 1; s < 80; s++) { const r = CBZ.cityOutfitFor({ seed: s, sex: s & 1 ? "m" : "f", band: "adult", age: 30, gang: d.id, job: "gang member" }); recs.set(r.worn + "|" + r.colors.cut + "|" + r.colors.torso + "|" + r.hat, r); if (r.id !== "gang:" + d.id || r.gang !== d.id || !r.tier) say(false, d.id + ": the record says whose it is", r.id); }
+    const boss = CBZ.cityOutfitFor({ seed: 3, sex: "m", band: "adult", age: 50, gang: d.id, job: "gang boss" });
+    say(recs.size === 2, d.id + ": two of each", String(recs.size));
+    say(boss && boss.gang === d.id && (["angels", "vipers", "brand"].includes(d.id) ? boss.worn !== "furcoat" : boss.worn === "furcoat"), d.id + ": a boss you can point at");
+    for (const r of [...recs.values(), boss]) {
+      const hexes = [r.colors.torso, r.colors.collar, r.colors.legs, r.colors.accent, r.colors.shoes, r.wornHex, r.capColor, r.capAccent, r.colors.gloves].filter((h) => h !== undefined);
+      say(hexes.every((h) => typeof h === "number" && isFinite(h)), d.id + ": every colour is a colour", JSON.stringify(hexes));
+      const ch = body("m:average"), n0 = parts(ch); dress(ch, r);
+      say(ch._clothesKey && ch._clothesKey.startsWith("crew|"), d.id + ": painted", ch._clothesKey); atlases.add(ch._clothesKey); shapes.add((r.colors.cut || "") + "/" + (r.worn || "-") + "/" + (r.hat || (r.rag === false ? "bare" : "rag")));
+      say(!r.worn || (ch._wornKit && ch._wornKit.visible), d.id + ": what stands off him is on"); say(parts(ch) - n0 <= 7, d.id + ": parts", n0 + " -> " + parts(ch));
+      if (r.wornHex != null && ch._wornKit && CBZ.wornKit.KINDS[r.worn].tint) say(ch._wornKit.material.color.getHex() === r.wornHex, d.id + ": in its own colour");
+      const seen = [r.colors.torso, r.colors.accent, r.colors.legs, r.capColor, r.wornHex, r.colors.collar, r.capAccent];
+      say(seen.includes(d.color) || seen.includes(d.accent) || d.id === "angels", d.id + ": wears the crew's colour");
+    }
+    for (const band of ["child", "teen"]) { const k = CBZ.cityOutfitFor({ seed: 5, band, age: 12, gang: d.id }); if (k && (k.gang || k.worn)) say(false, "no child in a crew's colours", band); }
+  }
+  // yours: one record whose colour you pick, a hoodie in it
+  { const ch = body("m:average"); dress(ch, { id: "gang:player", gang: "player", tier: "gang", colors: { torso: 0x7ed957, arms: 0x7ed957, legs: 0x23262c, collar: 0x141820, shoes: 0x191b20 } }); say(ch._clothesKey && ch._clothesKey.startsWith("crew|hoodie|"), "your own crew has a cut", ch._clothesKey); }
+  say(shapes.size >= 22, "crews are told apart by shape", String(shapes.size));
+  console.log("  crews: " + shapes.size + " silhouettes, " + atlases.size + " painted atlases");
+}
+
 // ---- the cloth, on every body, and how many shapes that is ----------------------
 {
   const PH = ["m:average", "m:slim", "m:athletic", "m:muscular", "m:heavy", "f:average", "f:slim", "f:athletic", "f:curvy", "f:heavy"], AGES = [28, 55, 75];

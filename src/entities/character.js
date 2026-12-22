@@ -5096,6 +5096,16 @@
           if (r.a < aFree - 1e-6) r.n = jacketFlankN(S, y, r, r.a - aHere);
           // (over the shoulder the section is jacketShoulderRings')
         }
+        /* AND OVER THE THIGHS. The section is one oval round both legs, and a
+           leg is round on its own side of the middle: its front outer quarter
+           stood out through the oval, so the hem of every jacket in the city
+           ended in steps, cloth and trouser by turns. Square the oval until
+           each thigh is inside it. */
+        if (part === "jacket" && y < S.hipY + 0.15 * S.pk) {
+          const w = sm01((S.hipY + 0.15 * S.pk - y) / (0.10 * S.pk)), R = S.thighF + 0.014, h = S.P.hipX;
+          r.zf = Math.max(r.zf, lerpN(r.zf, R + 0.004, w)); r.a = Math.max(r.a, lerpN(r.a, S.thighOut + 0.010, w));
+          for (const g of [0.35, 0.6, 0.9]) { const x = (h + Math.sin(g) * R) / Math.max(r.a, h + R * 0.96), z = Math.cos(g) * R / r.zf; let k = r.n; while (k < 7 && Math.pow(x, k) + Math.pow(z, k) > 1) k += 0.15; r.n = lerpN(r.n, k, w); }
+        }
         // the shoulder top rises with the shell (a jacket's rise eases in: a
         // step in ring height would stretch one band across the shoulder cap)
         if (part === "jacket") r.y += off * 0.9 * sm01((r.k - 0.9) / 0.2);
@@ -12243,7 +12253,7 @@
       let b = bd;
       if (!b) { b = new THREE.Mesh(beardGeometry(want, R.form), null); b.castShadow = false; b.name = "beard"; F.brow.parent.add(b); s.beard.push(b); if (rig.detail) rig.detail.push(b); }
       b.geometry = beardGeometry(want, R.form);
-      b.material = faceHairMat(g.beardHex != null ? g.beardHex : hex != null ? hex : 0x4a3526, want === "stubble" ? "stubble" : "beard");
+      b.material = faceHairMat(g.beardHex != null ? g.beardHex : hex != null ? hex : was.hairMat && was.hairMat.color ? was.hairMat.color.getHex() : 0x4a3526, want === "stubble" ? "stubble" : "beard");
       b.visible = true;
     } else if (bd) {
       if (was.beardGeo) { bd.geometry = was.beardGeo; bd.material = was.beardMat; bd.visible = was.beardShown; } else bd.visible = false;

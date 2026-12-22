@@ -312,6 +312,71 @@
                  colors: { legs: 0x14151a, torso: 0x16171c, collar: 0x24262e, arms: 0x16171c, shoes: 0x08090c, gloss: true } },
   };
 
+  /* ---- THE CREWS: ONE CUT EACH ----------------------------------------------------
+     Owner: "make all outfits of all roles in gang city much much better". Thirteen
+     crews wore one long sleeved vest and one cap in thirteen colours. Told apart
+     by colour alone, two reds and two golds were nobody's; what you see at thirty
+     metres is a shape. So each crew has its own: a varsity jacket, a hood and a
+     rag over the face, an open silk shirt, a padded gilet, a long coat. Two of
+     each, so a corner is not one man six times, and a boss you can point at.
+       cut      the painted layers (clothes.js PAINT.crew)
+       worn     what stands off the body (entities/wornkit.js), in wornHex
+       flag     the crew's colour where it shows most
+     $c / $a: the crew's own colour / accent out of the config. All marks invented. */
+  const BLACK = 0x17181c, WHITE = 0xe9e7e0;
+  const CREWS = {
+    // Crimson Row: varsity red, cream sleeves; or a red hood and a black rag
+    saints: [{ cut: "varsity", torso: "$c", accent: 0xe8e2d2, legs: BLACK, shoes: 0xf0eee8, hat: "bandana" }, { cut: "hoodie", up: 1, torso: "$c", legs: BLACK, shoes: 0xf0eee8, hat: "hood:mask", hatHex: "$c", hatAcc: BLACK }],
+    // Blue Reapers: blue from the neck to the shoes, the hood up, no face
+    reapers: [{ cut: "track", torso: "$c", accent: WHITE, legs: "$c", shoes: 0xf0eee8, hat: "hood:mask", hatHex: "$c", hatAcc: BLACK }, { cut: "track", torso: "$c", accent: WHITE, legs: "$c", shoes: 0xf0eee8, hat: "ballcap:back", hatHex: "$c" }],
+    // Corona Dorada: a gold silk shirt, open, tails out, white trousers
+    kings: [{ cut: "silk", torso: "$c", collar: WHITE, accent: BLACK, legs: 0xe4dfd2, shoes: BLACK, foot: "loafer", worn: "tails", rag: false, shades: 1 }, { cut: "silk", torso: BLACK, collar: WHITE, accent: "$c", legs: BLACK, shoes: BLACK, foot: "loafer", worn: "tails", wornHex: BLACK, hat: "trilby", hatHex: 0xe4dfd2, hatAcc: BLACK }],
+    // Greenstone Boys: big green padding, a black hood under it
+    stones: [{ cut: "puffer", torso: "$c", legs: 0x4a4d50, shoes: BLACK, foot: "work", worn: "gilet", hat: "beanie", hatHex: BLACK }, { cut: "hoodie", up: 1, torso: BLACK, legs: 0x4a4d50, shoes: BLACK, foot: "work", worn: "gilet", hat: "hood", hatHex: BLACK }],
+    // Ashgrove Disciples: long charcoal coats, black to the chin
+    disciples: [{ cut: "coat", torso: "$c", collar: BLACK, legs: BLACK, shoes: BLACK, foot: "combat", worn: "longcoat", hat: "beanie", hatHex: BLACK, gloves: 0x101114 }, { cut: "coat", torso: "$c", collar: BLACK, legs: BLACK, shoes: BLACK, foot: "combat", worn: "longcoat", hat: "trilby", hatHex: "$c", hatAcc: BLACK, gloves: 0x101114 }],
+    // Los Viboras: bare arms, a teal rag, a cane knife down the back
+    vipers: [{ cut: "tee", torso: "$c", accent: 0xe8d9a8, legs: 0xb9ab8c, shoes: 0x3a2c1f, foot: "work", worn: "machete", hat: "durag", hatHex: "$c" }, { cut: "tee", torso: WHITE, accent: "$c", legs: 0x4c5648, shoes: 0x3a2c1f, foot: "work", worn: "machete", hat: "headband", hatHex: "$c" }],
+    // Goldhand Lords: black, and gold where it catches the light
+    lords: [{ cut: "varsity", torso: BLACK, accent: "$c", legs: BLACK, shoes: "$c", hat: "durag", hatHex: BLACK }, { cut: "hoodie", torso: "$c", legs: BLACK, shoes: BLACK, worn: "gilet", wornHex: BLACK, hat: "ballcap", hatHex: BLACK, hatAcc: "$c" }],
+    // Bahia Sur: a navy check shirt on its top button, sand trousers
+    surenos: [{ cut: "check", torso: "$c", collar: WHITE, legs: 0xb39f78, shoes: BLACK, worn: "checktails", hat: "headband", hatHex: "$c" }, { cut: "check", torso: "$c", collar: WHITE, legs: 0xb39f78, shoes: BLACK, worn: "checktails", hat: "bandana:mask", hatHex: "$c", hatAcc: "$c" }],
+    // Canon Norte: dark red work jackets with a pale collar, a trucker's cap
+    nortenos: [{ cut: "work", torso: "$c", collar: 0x8a8d90, accent: 0xd8cfb8, legs: 0x3a4a5e, shoes: 0x3a2c1f, foot: "work", hat: "ballcap", hatHex: "$c", hatAcc: WHITE }, { cut: "check", torso: "$c", collar: 0x8a8d90, legs: 0x3a4a5e, shoes: 0x3a2c1f, foot: "work", worn: "checktails", hat: "beanie", hatHex: "$a" }],
+    // Arenal Cartel: tan suede, a stockman's hat, a plate of a buckle
+    cartel: [{ cut: "western", torso: "$c", collar: WHITE, legs: 0x3d5572, shoes: 0x4a2f1c, foot: "work", worn: "buckle", hat: "cowboy", hatHex: 0xd9c49a, hatAcc: 0x4a2f1c }, { cut: "western", torso: 0x5b3c25, collar: 0xd8b04c, legs: BLACK, shoes: 0x2a1a10, foot: "work", worn: "buckle", hat: "cowboy", hatHex: 0x2a1c14, hatAcc: 0xd8b04c }],
+    // Carrozza Family: chalk stripe, a wine shirt, a good hat
+    cosa: [{ cut: "suit", torso: 0x2b2c33, collar: "$c", accent: 0x101014, legs: 0x2b2c33, shoes: BLACK, foot: "oxford", hat: "fedora", hatHex: 0x24252b, hatAcc: "$c" }, { cut: "suit", torso: 0x2b2c33, collar: 0xe6e2d8, accent: "$c", legs: 0x2b2c33, shoes: BLACK, foot: "oxford", worn: "longcoat", wornHex: 0x2b2c33, rag: false }],
+    // Iron Saints MC: a leather with no sleeves, the wheel on its back
+    angels: [{ cut: "tee", torso: BLACK, accent: 0x2a2b30, legs: 0x2f3b4c, shoes: 0x1a1512, foot: "combat", worn: "cut", hat: "bandana", hatHex: BLACK, groom: { hair: "long", beard: "full" } }, { cut: "tee", torso: 0x6b6f75, accent: "$a", legs: 0x2f3b4c, shoes: 0x1a1512, foot: "combat", worn: "cut", rag: false, shades: 1, groom: { hair: "long", beard: "matted" } }],
+    // Ironwood Brotherhood: bone shirts to the neck, braces, shaved heads
+    brand: [{ cut: "braces", torso: "$c", accent: 0x2a2622, legs: 0x2b2c2f, shoes: 0x1a1512, foot: "combat", rag: false, groom: { hair: "buzz" } }, { cut: "work", torso: 0x2e2b27, collar: "$c", accent: "$c", legs: 0x2b2c2f, shoes: 0x1a1512, foot: "combat", rag: false, groom: { hair: "buzz" } }],
+    // (a crew nobody has drawn yet, yours among them: a hoodie and a gilet in its colour)
+    _: [{ cut: "hoodie", torso: "$c", legs: 0x23262c, shoes: 0xe9e7e0, hat: "bandana" }, { cut: "hoodie", torso: 0x2a2c31, legs: 0x23262c, shoes: 0x191b20, worn: "gilet", hat: "ballcap", hatHex: "$c" }],
+  };
+  // a boss: the crew's colour in a long coat with fur to the shoulders (a biker
+  // and a brawler dress like their men; only the men know which is which)
+  const CREW_BOSS = { cut: "coat", torso: "$c", collar: BLACK, legs: BLACK, shoes: BLACK, foot: "oxford", worn: "furcoat", rag: false, shades: 1 };
+  const NO_COAT = { angels: 1, vipers: 1, brand: 1 };
+  const _crew = Object.create(null);
+  function crewRecord(d, v, boss, fem) {
+    const cc = d.color != null ? d.color : 0xb079ea, ca = d.accent != null ? d.accent : 0x141820, own = CREWS[d.id] || CREWS._, R = boss && !NO_COAT[d.id] ? CREW_BOSS : own[v % own.length];
+    const key = d.id + "|" + (R === CREW_BOSS ? "boss" : v % own.length) + "|" + cc + "|" + ca + (fem && R.groom ? "|f" : "");
+    if (_crew[key]) return _crew[key];
+    const hex = (h, or) => (h === "$c" ? cc : h === "$a" ? ca : h != null ? h : or), torso = hex(R.torso, cc);
+    return (_crew[key] = {
+      id: "gang:" + d.id, name: (d.name || d.id) + " Colors", tier: "gang", who: d.name || d.id, price: 0, drip: R === CREW_BOSS ? 9 : 2, gang: d.id, flag: cc,
+      cap: !!R.hat, hat: R.hat, capColor: hex(R.hatHex, cc), capAccent: hex(R.hatAcc), rag: R.rag, footwear: R.foot || "sneaker",
+      worn: R.worn, wornHex: R.worn ? hex(R.wornHex, cc) : undefined, kit: R.shades ? { shades: true } : undefined, groom: fem ? undefined : R.groom,
+      colors: { cut: R.cut, up: R.up, torso, arms: torso, collar: hex(R.collar, ca), legs: hex(R.legs, 0x23262c), accent: hex(R.accent, ca), shoes: hex(R.shoes, 0x191b20), gloves: R.gloves },
+    });
+  }
+  function crewFit(spec, seed) {
+    const defs = (CBZ.CITY && CBZ.CITY.gangs) || [], d = defs.find(function (g) { return g.id === spec.gang; });
+    if (!d) return CAT["gang:" + spec.gang];                              // (your own crew keeps its one record: playergang.js)
+    return crewRecord(d, h32(seed, 211), !!(spec.isBoss || /\bboss\b/i.test(spec.job || "")), isFem(spec));
+  }
+
   // per-gang colors, generated off the live config so every crew's flag exists
   // exactly once (id: "gang:<gangId>"). Built lazily — config may load later.
   let _gangBuilt = false;
@@ -322,11 +387,7 @@
     for (const d of defs) {
       const id = "gang:" + d.id;
       if (CAT[id]) continue;
-      CAT[id] = {
-        id, name: (d.name || d.id) + " Colors", tier: "gang", who: d.name || d.id,
-        price: 0, drip: 2, gang: d.id,
-        colors: { legs: 0x23262c, torso: d.color != null ? d.color : 0xb079ea, collar: d.accent != null ? d.accent : 0x141820, arms: d.color != null ? d.color : 0xb079ea, shoes: 0x191b20 },
-      };
+      CAT[id] = crewRecord(d, 0);
     }
     _gangBuilt = true;
   }
@@ -819,7 +880,7 @@
     // accent). clothes.js owns the mesh; any non-gang fit clears a stale bandana
     // so a corpse-swap / re-dress can't leave one on the wrong body.
     if (CBZ.cityAttachBandana) {
-      if (rec && rec.gang) CBZ.cityAttachBandana(ch, c.torso != null ? c.torso : 0xb079ea);
+      if (rec && rec.gang && rec.rag !== false) CBZ.cityAttachBandana(ch, rec.flag != null ? rec.flag : c.torso != null ? c.torso : 0xb079ea);
       else if (ch._bandana) CBZ.cityAttachBandana(ch, null);
     }
     // the protective detail's sunglasses + earpiece; any other fit strips them
@@ -837,7 +898,7 @@
     if (CBZ.dutyKit) CBZ.dutyKit.wear(ch, rec || null);
     // WHAT HANGS OVER IT (entities/wornkit.js): rec.worn names it, a coat's
     // skirts, a blanket, a sack; any other fit takes it off.
-    if (CBZ.wornKit) CBZ.wornKit.wear(ch, rec && rec.worn);
+    if (CBZ.wornKit) CBZ.wornKit.wear(ch, rec && rec.worn, rec ? rec.wornHex : undefined);
     // THE LIFE BEHIND THE CLOTHES: a record that says what it did to the body
     // (rec.groom) is that person, not only his coat. Your own face stays yours,
     // and so does a dead man's who is left in somebody else's clothes: a body
@@ -2286,7 +2347,7 @@
   };
   function adultFitFor(spec) {
     if (spec.kind === "cop" || spec.cop) return spec.swat ? CAT.swat : CAT.police;
-    if (spec.gang && CAT["gang:" + spec.gang]) return CAT["gang:" + spec.gang];
+    if (spec.gang && CAT["gang:" + spec.gang]) return crewFit(spec, Math.abs((spec.seed | 0) || 0));
     if (spec.vendor || spec.job === "vendor") return CAT.vendor;
     const jf = jobFit(spec.job);
     const a = spec.archetype || "";
@@ -2579,7 +2640,7 @@
       });
     }
     if (p.kind === "cop") return p.swat ? CAT.swat : CAT.police;
-    if (p.gang && CAT["gang:" + p.gang]) return CAT["gang:" + p.gang];
+    if (p.gang && CAT["gang:" + p.gang]) return crewFit({ gang: p.gang, job: p.job, isBoss: p.isBoss, sex: pedSex(p) }, Math.abs(pedSeed(p) | 0));
     if (p.vendor) return CAT.vendor;
     // uniformed trades: the corpse-swap record carries the NAME of what you
     // saw (you take "Hospital Scrubs", not "their street clothes")

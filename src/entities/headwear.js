@@ -1421,7 +1421,7 @@
     return { P, cover: { band: (a) => B(a) - 0.3, rim: B, room: () => HA_HAIR, hideLong: true } };
   }
 
-  function buildBandana(lod, form) {
+  function buildBandana(lod, form, v) {
     // a cotton square tied over the head: smooth rounded crown + folded brow hem + knot & tails
     const H = Head(form), P = parts(), seg = Q(lod, 48, 22);
     const B = band([[0, 0.484], [1.57, 0.410], [PI, 0.324]]);
@@ -1449,7 +1449,26 @@
       }
       tube(P("tail"), tp, tn, (u) => lerp(0.056, 0.032, u), 0.0055, false, 4);
     }
-    return { P, cover: { band: B, room: () => HA_HAIR } };
+    if (v === "mask") faceRag(P, form, lod);
+    return { P, cover: { band: B, room: () => HA_HAIR, hideBeard: v === "mask" } };
+  }
+
+  // tied over the nose and mouth: a point of cloth down to the throat, folds from
+  // the bridge, its top edge turned over (the "mask" of a bandana and of a hood)
+  function faceRag(P, form, lod) {
+    const H = Head(form, { nose: true, neck: true }), nx = Q(lod, 16, 8), ny = Q(lod, 10, 5), G = [];
+    for (let j = 0; j <= ny; j++) {
+      const t = j / ny, row = [];
+      for (let i = 0; i <= nx; i++) {
+        const u = i / nx * 2 - 1, au = Math.abs(u), y = lerp(0.262 - 0.045 * au * au, -0.085 + 0.205 * Math.pow(au, 1.4), t), a = u * (1.42 - 0.12 * t);
+        const p = H.project([Math.sin(a) * 0.4, y, Math.cos(a) * 0.4], 0.012 + 0.016 * Math.sin(PI * t) * (1 - 0.6 * au) + (lod ? 0 : 0.0035 * Math.sin(u * 9 + t * 7)) + (j === 0 ? 0.004 : 0)).p;
+        // (it hangs from the nose and the cheekbones: it does not go in under them)
+        if (t > 0.45 && a > -1.1 && a < 1.1) { const z0 = G[Math.floor(ny * 0.45)][i][2]; p[2] = Math.max(p[2], lerp(z0, z0 - 0.06, (t - 0.45) / 0.55) * (1 - 0.5 * au * au) + p[2] * 0.5 * au * au); }
+        row.push(p);
+      }
+      G.push(row);
+    }
+    addGrid(P("accent"), G, false, (i, j, p) => [p[0], 0, p[2]]);
   }
 
   function buildHeadband(lod, form) {
@@ -1652,7 +1671,7 @@
      shoulders over the crown, its rim standing out in front of the face and
      hanging at the brow, so the face is at the end of a short tunnel. The
      inside is lined back to the skin, dark. Hair is in it; a beard is not. */
-  function buildHood(lod, form) {
+  function buildHood(lod, form, v) {
     const F = formOf(form), P = parts(), C2 = [0, 0.27, -0.03];
     const sdf = (x, y, z) => {
       let d = smin(skullSdf(F, x, y, z), earSdf(F, x, y, z), 0.05) - 0.034;
@@ -1708,7 +1727,8 @@
     addGrid(P("main"), Y, true, (i, j, p) => [p[0], 0.3, p[2]]);
     const H = Head(form, { ears: true, neck: true }), rim = G[0], back = rim.map((p) => H.project([p[0] * 0.96, p[1], p[2] - 0.10], 0.002).p);
     addGrid(P("inside"), [rim, rim.map((p, i) => V.lerp(p, back[i], 0.45)), back], true, (i, j, p) => [-p[0], 0.27 - p[1], 0.10]);
-    return { P, cover: { hide: true } };
+    if (v === "mask") faceRag(P, form, lod);
+    return { P, cover: { hide: true, hideBeard: v === "mask" } };
   }
 
   /* ---- HELMETS --------------------------------------------------------- */
@@ -2070,12 +2090,12 @@
     beanie: (l, f) => buildBeanie(l, f),
     beret: (l, f, v) => buildBeret(l, f, v),
     durag: (l, f) => buildDurag(l, f),
-    bandana: (l, f) => buildBandana(l, f),
+    bandana: (l, f, v) => buildBandana(l, f, v),
     headband: (l, f) => buildHeadband(l, f),
     turban: (l, f) => buildTurban(l, f),
     shemagh: (l, f, v) => buildShemagh(l, f, v),
     hijab: (l, f) => buildHijab(l, f),
-    hood: (l, f) => buildHood(l, f),
+    hood: (l, f, v) => buildHood(l, f, v),
     ballistic: (l, f, v) => buildBallistic(l, f, v),
     pasgt: (l, f) => buildPasgt(l, f),
     b6b47: (l, f) => build6b47(l, f),
