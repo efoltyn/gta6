@@ -86,6 +86,7 @@
     if (blink) return;                                      // a beacon, not a lamp
     let r, v, lamp = 0;
     if (key === "city-lamps" || key.lastIndexOf("town-lamps", 0) === 0) { r = key === "city-lamps" ? 19 : 16; v = 0.95; lamp = 1; }
+    else if (key.lastIndexOf("estate-lanterns", 0) === 0) { r = 7; v = 0.80; lamp = 0.3; }      // a lantern beside a door (city/shopglow.js)
     else if (key.charCodeAt(0) === 112 && key.lastIndexOf("panes:", 0) === 0) {      // "panes:"
       const h = y - groundY(x, z);
       if (h > 4.2 || h < -1) return;

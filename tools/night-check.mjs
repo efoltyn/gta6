@@ -431,6 +431,11 @@ try {
   ok(meshes === 2, "his torch is two draws");
 } catch (e) { ok(false, "real rig: " + (e && e.stack || e).toString().split("\n").slice(0, 3).join(" | ")); }
 
+{ // a lantern beside a door (city/shopglow.js "estate-lanterns"): its few steps, not a street lamp's
+  N.at(0, 6); N.stand(PLACE.desert); C.lodLights.lights("estate-lanterns:0", [{ x: PLACE.desert.x + 2, y: 2.6, z: PLACE.desert.z, s: 0.4, c: 0xffd29a, g: 6, f: 30 }]); N.settle(2.5); const near = C.lightAt(PLACE.desert.x + 1, PLACE.desert.z, 0), far = C.lightAt(PLACE.desert.x + 12, PLACE.desert.z, 0);
+  ok(near > 0.5 && far < 0.35, "a lantern by a door lights the step before it (" + near.toFixed(2) + "), not the drive (" + far.toFixed(2) + ")"); C.lodLights.drop("estate-lanterns:0"); N.settle(2);
+}
+
 /* --------------------------------------------------------------- 10 */
 console.log("\nthe headlight switch");
 {
