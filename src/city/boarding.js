@@ -1598,6 +1598,14 @@
     return true;
   };
 
+  // and in again, by the same door (a driver who had got out: city/roadsense.js)
+  CBZ.boardingBoard = function (p, car, slotId, done) {
+    if (!carArcOn() || !inCity() || !p || p.dead || !car || car.dead || !CBZ.moves || !CBZ.moves.board) return false;
+    const seat = seatById(car, slotId || "driver"); if (!seat || !seat.hinge) return false;
+    const V = carSpec(car, seat, p, {}); if (!V) return false;
+    return !!CBZ.moves.board(p, V, { onDone: function () { if (done) done(true); }, onAbort: function () { if (done) done(false); } });
+  };
+
   /* WHICH SEAT A PRESS MEANS. The door you are nearest decides it (city/
      carseats.js nearestDoor: the first free seat that door serves).
        drive  the wheel — yours, or somebody's you are about to drag out

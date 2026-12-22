@@ -436,7 +436,7 @@
       }
 
       if (m.state === "walk") {
-        if (!b || b.culled || b.collected || !b.dead) {
+        if (!b || b.culled || b.collected || !(b.dead || b._needsMedic)) {
           // pick the next body at this scene (nearest to the van, so the crew
           // works outward instead of criss-crossing the street)
           let next = null;
@@ -467,6 +467,11 @@
         m.t += dt;
         if (CBZ.setCharPose) CBZ.setCharPose(m.char, "tend");
         if (CBZ.animChar) CBZ.animChar(m.char, 0, dt);
+        // HE LIVES: they bring him round, and he gets up
+        if (b && !b.dead) {
+          if (m.t > 5) { b._needsMedic = false; b._morgueClaimed = false; b.ko = 0; if (CBZ.vitals && CBZ.vitals.bringRound) { try { CBZ.vitals.bringRound(b); } catch (e) {} } b.hp = Math.max(b.hp || 0, 60); if (CBZ.citySay) { try { CBZ.citySay(m, "There you are. Slowly.", null, 2.6); } catch (e) {} } if (CBZ.setCharPose) CBZ.setCharPose(m.char, "stand"); m.body = null; m.state = m.unit ? "board" : "leave"; m.t = 0; }
+          continue;
+        }
         if (m.t > WORK_T) {
           if (CBZ.setCharPose) CBZ.setCharPose(m.char, "stand");
           if (!b || b.culled || b.collected) { m.body = null; m.state = "walk"; m.t = 0; continue; }
