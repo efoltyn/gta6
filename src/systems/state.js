@@ -715,17 +715,27 @@
       return (info.programs ? info.programs.length : 0) + "|" + (V2 ? "" : info.memory.geometries + "|") + info.memory.textures;
     };
     let cheap = 0, n = 0, prev = performance.now(), lastSig = sig(), still = 0;
-    const deadline = prev + (CBZ.isMobileDevice && V2 ? 15000 : 25000);
+    const cap = CBZ.isMobileDevice && V2 ? 15000 : 25000;
+    let deadline = prev + cap;
+    // THE FIRST FRAME COMES IN TURNS while the card is up (core/loop.js, CBZ.cardUp: 1
+    // until it is whole, 2 after). None of them counts as a frame, and the cap runs from
+    // the end of the last: it ran from the end of the build, a slow phone's first frame
+    // alone was longer than that, and the card went up over two frames of five seconds
+    // each. (A first frame that never comes: a minute, and the card goes.)
+    CBZ.cardUp = 1;
+    const first = prev + 60000;
     // what is better made here than in the street (config.js CBZ.beforePlay): 60 ms of it
     // a frame, and no more than three seconds in all
     let left = CBZ.beforePlayStep ? 1 : 0, spent = 0;
     (function tick() {
-      const t = performance.now(), d = t - prev; prev = t; n++;
+      const t = performance.now(), d = t - prev; prev = t;
+      if (CBZ.cardUp === 1 && g.state === "playing" && t < first) { deadline = t + cap; lastSig = sig(); requestAnimationFrame(tick); return; }
+      n++;
       cheap = d < 90 ? cheap + 1 : 0;
       const s = sig();
       still = (s === lastSig) ? still + 1 : 0; lastSig = s;
       if (left && spent < 3000) { do left = CBZ.beforePlayStep(); while (left && performance.now() - t < 60); prev = performance.now(); spent += prev - t; if (left && t < deadline) { requestAnimationFrame(tick); return; } }
-      if ((cheap >= 3 && n >= 4) || (info && (V2 ? still >= 4 && n >= 5 : still >= 5 && n >= 6)) || t > deadline) { if (CBZ.beforePlayDrop) CBZ.beforePlayDrop(); done(); return; }
+      if ((cheap >= 3 && n >= 4) || (info && (V2 ? still >= 4 && n >= 5 : still >= 5 && n >= 6)) || t > deadline) { CBZ.cardUp = 0; if (CBZ.beforePlayDrop) CBZ.beforePlayDrop(); done(); return; }
       requestAnimationFrame(tick);
     })();
   }

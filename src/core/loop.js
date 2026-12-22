@@ -153,6 +153,29 @@
     }
   }
 
+  /* THE FIRST FRAME, IN PIECES. Everything in the city is called for the first
+     time in one frame, some seven hundred updaters and what each of them builds
+     then: 3.7 s in one piece on the Mac, twenty on a phone profile, the page dead
+     to the browser meanwhile. While the loading card is up (systems/state.js
+     CBZ.cardUp) that one pass is made in turns of a fifth of a second: the same
+     calls in the same order with the same dt, nothing in between them and nothing
+     drawn until the last one has had its turn. A run started without a card has
+     its first frame whole, as ever. */
+  const TURN_MS = 200;
+  let first = null;                            // the pass under way: { n: its number, dt }
+  let firsts = 0;
+  // true when every entry of the list has been called in this pass
+  function inTurn(list, until, dt) {
+    for (let i = 0; i < list.length; i++) {
+      const u = list[i];
+      if (u._first === first.n) continue;
+      if (performance.now() > until) return false;
+      u._first = first.n;
+      try { u.fn(dt); } catch (err) { console.error("[first]", err); }
+    }
+    return true;
+  }
+
   function loop(t) {
     if (pendingU.length || pendingA.length) settleFrameLists();
     /* LOOP HOLD (tools only — inert in play, undefined by default). While
@@ -217,6 +240,14 @@
     // skips recomposing it. Bumped here so a stamp is only ever good for ONE
     // frame — any system that stops stamping hands its subtrees straight back.
     CBZ._matrixOwnStamp = (CBZ._matrixOwnStamp || 0) + 1;
+    if (CBZ.cardUp === 1 && g.state === "playing" && !(CBZ.fixedStep && CBZ.fixedStep.on())) {      // (1: up, and no frame seen yet)
+      if (!first) { first = { n: ++firsts, dt: dt }; g.elapsed += dt; }
+      const until = work0 + TURN_MS;
+      if (!inTurn(CBZ.updaters, until, first.dt) || !inTurn(CBZ.always, until, first.dt)) { schedule(); return; }
+      first = null; CBZ.cardUp = 2;
+      draw(); CBZ.frameWorkMs = performance.now() - work0; schedule();
+      return;
+    }
     /* THE FIXED STEP (systems/fixedstep.js, survival only by default).
 
        Everything above measures TIME, which is right for one player on one
@@ -287,6 +318,12 @@
        and should pay for them — or call CBZ.renderFrame() to draw exactly
        one, which is the supported way to take a picture from a page booted
        with drawing off. */
+    draw();
+    if (CBZ.cardUp === 1 && g.state === "playing") CBZ.cardUp = 2;      // (a world on the fixed step: its first frame is whole)
+    CBZ.frameWorkMs = performance.now() - work0;
+    schedule();
+  }
+  function draw() {
     const drawing = !CBZ.CONFIG || CBZ.CONFIG.RENDER_FRAMES !== false;
     // CBZ.drawHeld: a page drawn OVER this one owns the screen (city/
     // frontline.js's battle). Skip the draw but keep the rAF pump, so the
@@ -301,8 +338,6 @@
         if (!renderErrSeen[m]) { renderErrSeen[m] = true; console.error("[render] " + m + "\n" + (err && err.stack || "")); }
       }
     }
-    CBZ.frameWorkMs = performance.now() - work0;
-    schedule();
   }
 
   /* ---- WHAT PUMPS THE LOOP, AND WHY IT IS NOT ALWAYS rAF ------------------
