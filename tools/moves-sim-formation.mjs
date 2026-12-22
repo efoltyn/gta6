@@ -18,7 +18,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // a stub world: enough CBZ for protection.js to load and publish CBZ.protection
 const UPD = [];
 const CBZ = { game: {}, now: 0, onUpdate(p, fn) { UPD.push([p, fn]); }, onNewDay() {} };
-const ctx = { window: { CBZ }, Math, console };
+const ctx = { window: { CBZ }, Math, console, setInterval: () => 0, clearInterval() {} };
 ctx.globalThis = ctx;
 vm.createContext(ctx);
 vm.runInContext(readFileSync(path.join(root, "src/entities/moves.js"), "utf8"), ctx);
@@ -213,7 +213,7 @@ function execOrder(q, nbrs, dt) {
       minPair = Math.min(minPair, Math.hypot(everyone[a].pos.x - everyone[b].pos.x, everyone[a].pos.z - everyone[b].pos.z));
     if (t > STOP + 0.5 && restAt < 0 && agents.length && agents.every((q) => q._mv && q._mv.speed < 0.05)) restAt = t;
   }
-  check("president: his detail of five comes on shift", n === 5, `${n} agents`);
+  check("president: his detail of six comes on shift", n === 6, `${n} agents`);
   check("president: slot error walking with him < 0.6 m", maxErrWalk < 0.6, `max ${maxErrWalk.toFixed(3)} m`);
   check("president: heading jumps < 5 (no zig-zag)", zig < 5, `${zig}`);
   check("president: nobody overlaps (agents and him, > 0.6 m)", minPair > 0.6, `min ${minPair.toFixed(2)} m`);

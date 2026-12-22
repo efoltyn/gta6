@@ -1062,7 +1062,8 @@
   function friendly(p) {
     if (!p) return true;
     if (p._coup || p._turned || p._presStorm) return false;      // a minister in an announced coup, a man who turned on him, is not his
-    return !!(p._protUnit || p._protOff || p._powerOf || p._vipGuard || p.kind === "cop" || p.isFamily ||
+    // (a visitor he sent for, from the road to the road: president_office.js badge)
+    return !!(p._presGuest || p._protUnit || p._protOff || p._powerOf || p._vipGuard || p.kind === "cop" || p.isFamily ||
       p.organization === "military" || p.organization === "state" || p._venueStaff || p.companion ||
       p._occupySrc === "motorcade" || p._presPublic || p._presRaid || p.swat || p._stateStaff || p._presStaff || p._presOfficer);
   }
@@ -1668,6 +1669,7 @@
     if (MS.overrun) return;
     if (exemptAtGate(p, playerIsPres)) {
       if (isPlayerBody(p)) { G.setLamp("pass"); MS.lampT = 0.9; gateSay(G, "Mr. President.", true); }
+      else if (p._presGuest) { G.setLamp("pass"); MS.lampT = 0.8; }
       return;
     }
     const inLane = p.pos.x >= G.lane.minX - 0.3 && p.pos.x <= G.lane.maxX;
@@ -2363,10 +2365,11 @@
     }
     // ---- out to him ----
     const home = isPres && onEstate(P.pos.x, P.pos.z, 12);
+    const fast = !!(P.driving || P._vehicle || P._aircraft) || PSTATE.speed > 6;
     let ride = null;
     for (let i = 0; i < men.length; i++) {
       const m = men[i];
-      if (m.st === "foot") { const s = footSpot(P); if (s) { const q = makeGuard(det, A, m, s.x, s.z, 0, null); if (q) q._protInbound = clock; return; } continue; }
+      if (m.st === "foot") { const s = fast ? null : footSpot(P); if (s) { const q = makeGuard(det, A, m, s.x, s.z, 0, null); if (q) q._protInbound = clock; return; } continue; }
       if (m.st !== "home" || clock < m.due) continue;
       if (home && guardRoom()) {
         const s = roomSpot(); if (!s) continue;                                 // you are in there, or looking in: he waits
@@ -2384,7 +2387,7 @@
     // is on his way round, and comes again from the house or by car
     for (let i = 0; i < men.length; i++) {
       const m = men[i], q = m.ped;
-      if (!q || q.dead || q._order || q.rage || q._secCar || !q._protFar || (CBZ.boardingHolds && CBZ.boardingHolds(q)) || onCut()) { m.best = null; m.hid = 0; continue; }
+      if (!q || !q._protFar || held(q) || onCut()) { m.best = null; m.hid = 0; continue; }
       const gap = hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z) + Math.abs((q.pos.y || 0) - (P.pos.y || 0)) * 3;
       if (m.best == null || gap < m.best - 2 || PSTATE.speed > 1.5) { m.best = gap; m.bestT = clock; m.hid = 0; continue; }
       if (clock - m.bestT < 25) continue;
@@ -2397,10 +2400,9 @@
     }
     // ---- left behind ---- (not on a cut: then they come with him, driveDetailAroundPlayer)
     if (onCut()) return;
-    const fast = !!(P.driving || P._vehicle || P._aircraft) || PSTATE.speed > 6;
     for (let i = men.length - 1; i >= 0; i--) {
       const m = men[i], q = m.ped;
-      if (!q || q.dead || q._order || q.rage || q._secCar || (CBZ.boardingHolds && CBZ.boardingHolds(q))) continue;
+      if (!q || held(q)) continue;
       if (home && onEstate(q.pos.x, q.pos.z, 12)) continue;                     // both at the house: he walks
       const gap = hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z);
       if (gap < 110 || (gap < 150 && !fast)) continue;
@@ -2411,6 +2413,12 @@
       for (let k = 0; k < CARS.length; k++) if (CARS[k].det === det && CARS[k].st === "away" && CARS[k].wait > 0 && CARS[k].men.length < 4) c = CARS[k];
       if (c) c.men.push(m); else newCar(det, [m], x, z, 14);
     }
+  }
+  // not to be sent round another way: under an order, in a fight, in a car, in
+  // somebody's hands, or lying hurt in the street (he is where he fell until he
+  // gets up or is taken to hospital)
+  function held(q) {
+    return !!(q.dead || q._order || q.rage || q._secCar || q.restraint || fallen(q) || (CBZ.boardingHolds && CBZ.boardingHolds(q)) || (CBZ.custody && CBZ.custody.holds && CBZ.custody.holds(q)));
   }
   function standOneDown(det, svc) {
     // the man still at home first, then the last on the list who is not the shift leader
@@ -2935,8 +2943,14 @@
       // ---- on another floor, or behind: he comes to him, by the stairs and
       // doors, at a run -----------
       if (d > 14 || dyP > 1.5 || q._protInbound != null) q._protFar = true;
-      else if (d < 5.2 || !(d > 5.5 && PSTATE.speed < 1.5)) { if (d < 5.2) q._protFar = false; q._protSlowT = 0; }
-      else if ((q._protSlowT = (q._protSlowT || 0) + dt) > 2.5) q._protFar = true;      // something stands between them
+      else if (d < 5.2) { q._protFar = false; q._protSlowT = 0; }
+      else if (!q._protFar) {
+        // measured to his own place in the diamond, not to the President: the
+        // man who walks ahead to the next door belongs seven metres off
+        const o = q.moveOrder, off = o ? hyp(o.x, o.z, q.pos.x, q.pos.z) : 0;
+        if (off < 3.5 || PSTATE.speed > 1.5) q._protSlowT = 0;
+        else if ((q._protSlowT += dt) > 2.5) q._protFar = true;                          // something stands between them
+      }
       if (q._protFar && (d > 5.2 || dyP > 1.5)) { travel(q, P.pos.x, P.pos.z, y, d > 9 || PSTATE.speed > 3, dt, null); if (d < 9 && dyP < 1.2) q._protInbound = null; continue; }
       q._protInbound = null; q._protFar = false;
       stopTravel(q);
