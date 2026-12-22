@@ -37,7 +37,8 @@
   function floor(x, z) { return CBZ.floorAt ? +safe(function () { return CBZ.floorAt(x, z, 80); }, 0) || 0 : 0; }
   function radio(line) { if (CBZ.speech && CBZ.speech.phone) safe(function () { CBZ.speech.phone(line, { secs: 3.4 }); }); }
   function flying() { const P = CBZ.player; return P && P._aircraft || null; }
-  function aboard() { const c = flying(); return c && V && V.rec && c.sourceRec === V.rec ? c : null; }
+  // (an airframe that cannot turn its own rotor flies as a stand-in with no record of its own: then it is the one he got into on the pad)
+  function aboard() { const c = flying(); if (!c || !V || !V.rec) return null; if (c.sourceRec !== V.rec && c !== V.craft && !(V.phase === "stand" && V.pad && d2(c.pos, V.pad) < 14)) return null; V.craft = c; return c; }
 
   // ---- a place to come down: flat, dry, open, off the road -----------------------------------
   const _q = [];
@@ -72,6 +73,15 @@
   function call() {
     const gt = can(); if (!gt.ok) return gt;
     const B = CBZ.worldPlan && CBZ.worldPlan.brandt, src = B ? { x: B.gateX - 240, z: B.z } : null;
+    /* THE ONE ON THE LAWN. A helicopter already stands on the pad he would use (the
+       head of state's own): nothing has to come, its crew takes him. It is lent to
+       him for the trip and stands there again afterwards. */
+    const P = you(), pad = CBZ.cityHelipads().slice().sort(function (a, b) { return d2(a, P) - d2(b, P); })[0], own = (CBZ.cityMilitaryVehicles || []).find(function (r) { return r && r.kind === "heli" && !r.destroyed && !r.taken && !r._ferry && r.pos && d2(r.pos, pad) < (pad.r || 10) + 4; });
+    if (own) {
+      V = { phase: "stand", t: T, war: gt.war, rec: own, lent: { owned: own.owned, hot: own.hot, reboard: own.reboard }, pad: { x: own.pos.x, z: own.pos.z }, lz: null, pilot: null, man: null, told: 0, said: null };
+      own.owned = true; own.hot = false; own.reboard = true;
+      return { ok: true, line: "She's standing on the pad, sir. Get in, and they take you behind our line." };
+    }
     const v = { phase: "call", t: T, war: gt.war, rec: null, pad: null, lz: null, pilot: null, man: null, told: 0, said: null };
     const r = CBZ.cityAssistant.sendHeli({ unitId: "uh60_black_hawk", name: "Black Hawk", src: src, from: "The General" }, function (craft, rec) { v.rec = rec; v.phase = "stand"; v.t = T; if (rec && rec.pos) v.pad = { x: rec.pos.x, z: rec.pos.z }; });
     if (!r.ok) return r;
@@ -158,6 +168,7 @@
   // ---- it goes ------------------------------------------------------------------------------------
   function leave() {
     const r = V.rec; if (flying()) return;
+    if (V.lent) { r.owned = V.lent.owned; r.hot = V.lent.hot; r.reboard = V.lent.reboard; if (V.man) { send(V.man); V.man = null; } V.phase = "over"; V = null; return; }
     if (r && !r.destroyed && r.pos && CBZ.airFerry && !r._ferry && !r.taken) {
       if (you() && d2(you(), r.pos) < 9 && T - V.t < 40) return;                        // (not over his head)
       const B = CBZ.worldPlan && CBZ.worldPlan.brandt, to = B ? { x: B.gateX - 240, z: B.z } : { x: r.pos.x + 3000, z: r.pos.z };
