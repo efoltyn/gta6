@@ -39,7 +39,8 @@
      CBZ.citySwitchLedger(id)       -> bool — park the active character's
        ledger, activate `id`'s (or mint it fresh). The [U] wheel + the title
        picker both route through this; caller restarts the run.
-     CBZ.cityOriginIntroActive()    -> bool, valid immediately after the
+     CBZ.cityOriginIntroActive()    -> bool: the opening is playing (false once its
+                                       camera is done), valid immediately after the
        cityOriginApply() call above — systems/state.js reads it to decide
        whether to arm first-person-after-intro for this run.
      CBZ.cityOriginIntroOpts()      -> null | {compact:true, ...} — passed
@@ -469,7 +470,14 @@
 
   // ---- active scripted-scene state (one at a time) --------------------------
   let scene = null;
-  let introActiveFlag = false;
+  // THE OPENING IS PLAYING. Raised by cityOriginApply for a run that begins
+  // with one (state.js reads it in the same breath, to start the camera), and
+  // put down by the tick below when that camera is done. It used to stay up
+  // for the whole life of anybody who began with an opening: "is the opening
+  // on?" was answered yes for the President's entire term, and everything that
+  // may only happen behind that curtain (guards appearing: city/protection.js;
+  // a fall that is not counted as one: core/sight.js) happened in front of him.
+  let introActiveFlag = false, introOverT = 0;
   let pendingTP = false;    // one-shot: disarm fpsmode's FP-after-intro on the first frame of the run
   let introOptsCache = null;
 
@@ -2389,7 +2397,7 @@
   };
   let lastBranch = "";
   function applyOriginCore(game) {
-    introActiveFlag = false; introOptsCache = null;
+    introActiveFlag = false; introOverT = 0; introOptsCache = null;
     clearScene(true);
     try {
       if (!CBZ.cityWorldEnsure) return { introActive: false };
@@ -2693,6 +2701,10 @@
     // its own guard clause so a story with no heat costs one comparison.
     if (g.mode === "city" && g.state === "playing") {
       if (pendingTP) { pendingTP = false; if (CBZ.disarmFPSAfterIntro) { try { CBZ.disarmFPSAfterIntro(); } catch (e) {} } }
+      if (introActiveFlag) {
+        introOverT = CBZ.camIntroActive && CBZ.camIntroActive() ? 0 : introOverT + dt;
+        if (introOverT > 0.25) { introActiveFlag = false; introOverT = 0; }
+      }
       tickHeat(dt); tickAirborne(dt);
     }
     if (RETIRING.length) { if (g.mode !== "city") clearScene(true); else tickRetiring(); }

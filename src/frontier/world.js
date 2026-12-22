@@ -124,7 +124,7 @@
       districtIndexAt:x=>x < -52?0:x<52?1:2};
   };
   // Use one survey for visible terrain, wheel support and wildlife.
-  const step=20, heights=new Map();
+  const step=20;
   function coast(x,z) {
     let m=min(3720-abs(x),3600-abs(z+500))+155*sin(x/233+z/365)+85*cos(z/120-x/515);
     if(abs(x)>3650)for(const [a,b,w,h] of F.islands){
@@ -142,6 +142,8 @@
     F.places.forEach(([,u,v],i)=>{if(max(abs(x-u),abs(z-v))-(F.townSpan?F.townSpan(i):420)<dist)dist=min(dist,F.hasLayout?.(i)?F.townReach(i,x,z):max(abs(x-u),abs(z-v))-180);});
     for(const [u,v] of Object.values(F.government))dist=min(dist,max(abs(x-u)-175,abs(z-v)-190));
     for(const p of F.plots)dist=min(dist,max(abs(x-p.x),abs(z-p.z))-40);
+    // (ground kept for a camp or a base is level in its middle, the dunes left standing round it: places.js F.reserved)
+    for(const q of F.reserved||[])if(q.flat)dist=min(dist,Math.hypot(x-q.x,z-q.z)-q.flat+11);                      // (24 m past it: the heights between two points of the grid are a slope)
     for(const m of F.motels||(F.motels=F.motelSites()))dist=min(dist,max(abs(x-m.x),abs(z-m.z))-30);
     for(const c of F.crewLots||(F.crewLots=F.crewSites()))dist=min(dist,max(abs(x-c.x),abs(z-c.z))-24);
     dist=min(dist,max(abs(x+224)-55,abs(z+1046)-44));
@@ -153,8 +155,8 @@
     if(edge<0)return max(-14,edge*.22);
     if(abs(x)>3850)return 0;
     const reach=clearance(x,z);
-    const k=smooth((reach-35)/160)*smooth(edge/100);
-    if(!k)return 0;
+    const k=smooth((reach-35)/160)*smooth(edge/100),hill=F.knollAt?F.knollAt(x,z)*smooth((reach-38)/75):0;
+    if(!k)return hill;
     const ridges=C.mtnRidgeMF?C.mtnRidgeMF(x,z,{cell:560,oct:4,warp:175,sharp:1.45,salt:113}):1-abs(2*noise(x,z,460)-1);
     const line=z+2380+310*sin(x/770)+180*cos(x/350);
     const range=smooth(1-abs(line)/1120)*smooth((x+3170)/1200)*smooth((2780-x)/1220);
@@ -162,7 +164,7 @@
     const dune=4+19*Math.pow(.5+.5*cos(x/47+z/95+2*noise(x,z,190)),2)+14*noise(x,z,320);
     const hills=4+30*noise(x,z,480)+5*noise(x,z,110);
     // (a valley town's walls stand up behind its last houses: towns.js)
-    return k*(smooth((reach-25)*(F.valleyAt?F.valleyAt(x,z):1)/430)*rock+mix(hills,dune,smooth((x-1050)/600)));
+    return hill+k*(smooth((reach-25)*(F.valleyAt?F.valleyAt(x,z):1)/430)*rock+mix(hills,dune,smooth((x-1050)/600)));
   }
   /* THE LAND COVER, ONE function for the ground mesh (below) and the full map
      (systems/fullmap.js reads A.mapTerrain.colorAt).
@@ -265,10 +267,14 @@
     paint(mapCol,x,z,y,n,r.slope,r.conc,r.hold,r.face).getRGB(mapRGB,THREE.SRGBColorSpace);
     return mapRGB;
   };
+  // (a survey point is worked out once. They were kept in a Map: a quarter of a
+  //  million entries, 12 MB of a phone's memory for 1.4 MB of heights)
+  const HI=360,HJ=246,HW=2*HI+1,grid=new Float32Array(HW*(2*HJ+1)).fill(NaN);
   function vertex(i,j){
-    const key=i+1024*j;
-    if(!heights.has(key))heights.set(key,elevation(i*step,j*step));
-    return heights.get(key);
+    if(i<-HI||i>HI||j<-HJ||j>HJ)return elevation(i*step,j*step);
+    const k=(j+HJ)*HW+i+HI;
+    if(grid[k]!==grid[k])grid[k]=elevation(i*step,j*step);
+    return grid[k];
   }
   F.height=function(x,z){
     if(abs(x)>7000||abs(z)>4800)return 0;
@@ -368,7 +374,7 @@
       for(const b of legacy)if(b.bootKey==="lm:dogs.js")add("dogs",b.fn);
     }
     if(level>=5)for(const b of legacy)if(/^lm:island_military\.js/.test(b.bootKey))add("fort",b.fn);
-    if(level>=5)reuse(["strategic.js"]);
+    if(level>=5)reuse(["strategic.js","militants.js"]);                    // (militants.js: the camps on F.reserved's camp plots)
     if(level>=6)for(const b of legacy)if(/^lm:govcomplex\.js/.test(b.bootKey))add("government",b.fn);
     if(level>=1) for(const b of legacy)if(b.bootKey==="lm:highways.js#2")add("highway decks",b.fn);
     if(level>=2)add("venues",a=>C.games?._claimAndMount(a));

@@ -23,6 +23,7 @@ import { writePng } from "./png.mjs";
 /* The static batches let go of their vertex arrays once the GPU has them
    (core/batch.js): remember each one as it goes up. */
 export function keepArrays(G) {
+  if (G.CBZ) G.CBZ.keepTextures = true;                 // (src/frontier/land.js lets go of its pictures too)
   G.THREE.BufferAttribute.prototype.onUpload = function (cb) { this.onUploadCallback = function () { this._kept = this.array; cb.call(this); }; return this; };
 }
 const back = (a) => { if (a && !a.array && a._kept) { a.array = a._kept; return a; } return null; };
@@ -118,7 +119,8 @@ export function shoot(G, o) {
   }
   const tc = new THREE.Color(), lent = [];
   (function walk(ob) {
-    if (!ob.visible) return; if (ob.matrixAutoUpdate) ob.updateMatrix(); if (ob.parent) ob.matrixWorld.multiplyMatrices(ob.parent.matrixWorld, ob.matrix); else ob.matrixWorld.copy(ob.matrix);
+    if (!ob.visible && !ob._cbzScopeHidden) return;        // (core/viewscope.js switches off what the GAME's camera cannot see; this one stands elsewhere)
+    if (ob.matrixAutoUpdate) ob.updateMatrix(); if (ob.parent) ob.matrixWorld.multiplyMatrices(ob.parent.matrixWorld, ob.matrix); else ob.matrixWorld.copy(ob.matrix);
     if (ob.isMesh && !ob.userData.metroFar && !(o.skip && o.skip(ob))) {       // (the far city's stand-ins fade themselves out up close, in their shader)
       if (ob.isInstancedMesh) for (let i = 0; i < ob.count; i++) { ob.getMatrixAt(i, IM); M.multiplyMatrices(ob.matrixWorld, IM); if (Math.abs(IM.elements[0]) + Math.abs(IM.elements[1]) + Math.abs(IM.elements[2]) < 1e-5) continue; if (ob.instanceColor) ob.getColorAt(i, tc); mesh(ob, M.clone(), ob.instanceColor ? tc : null); }
       else mesh(ob, ob.matrixWorld, null);

@@ -344,7 +344,7 @@
     // tight sector sphere above specifically so off-screen glass sectors can
     // skip their whole draw and vertex workload.
     im.frustumCulled = true;
-    im.userData.glassPool = true;
+    im.userData.glassPool = true; im.userData.packFar = 1;      // (core/drawpack.js: gone where its building stands as a far copy)
     return im;
   }
   function buildGlassPools() {
@@ -468,6 +468,7 @@
       im.frustumCulled = true;
       im.name = "facade-trim";
       im.userData.glassPool = true;              // the pane pools' lifecycle (distance sweep, audits)
+      im.userData.packFar = 1;
       // Keep window frames, mullions, sills, lintels, canopies & stoops across street blocks.
       im.userData.drawDist = CBZ.isMobileDevice ? 85 : 160;
       root.add(im); glassPools.push(im);
@@ -522,6 +523,7 @@
     im.castShadow = false; im.receiveShadow = true; im.renderOrder = 0;
     im.frustumCulled = true;
     im.userData.masonryPool = true;    // non-empty userData → core/batch.js skips it
+    im.userData.packFar = 1;
     return im;
   }
   function buildMasonryPools() {
@@ -6077,6 +6079,50 @@
     }
     const structBoxes = [];                       // [x0,x1,y0,y1,z0,z1] of every structural box
     const roundRecs = [];                         // the caps of round primitives (columns, cones), as thin boxes
+    /* THE HOUSE NUMBER LIES ON WHAT COVERS THE WALL. It was hung 12 cm out from
+       every wall, before the front was dressed: on a bare wall a sheet of paper
+       in the air, on a ranch or a trailer buried behind the siding, on a tower's
+       recessed shop front in the open. Asked for by the door (facadeOpenings),
+       it is placed when the whole front stands: beside the door where it was
+       meant to be, or as much further along as it takes to find a flat piece of
+       wall its own size. 3 cm proud. Nowhere flat: no number. */
+    const numWant = [];
+    function hangNumbers() {
+      const LISTS = [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed];
+      for (const q of numWant) {
+        const nrm = q[3], alongX = Math.abs(nrm.z) > 0.5, s = alongX ? nrm.z : nrm.x, y = q[1], wall = (alongX ? q[2] : q[0]) - s * 0.12, t0 = alongX ? q[0] : q[2];
+        const hw = q[4].length * q[5] * 0.34 + 0.01, hh = q[5] / 2 + 0.01, away = Math.sign(t0 - (alongX ? localDoor.x : localDoor.z)) || 1;
+        const near = [];            // [t0, t1, y0, y1, inner, outer] of every box about there
+        const take = function (r) {
+          if (r[2] > y + hh || r[3] < y - hh) return;
+          const a = alongX ? r[0] : r[4], b = alongX ? r[1] : r[5]; if (b < t0 - 1.6 || a > t0 + 1.6) return;
+          const c = alongX ? r[4] : r[0], d = alongX ? r[5] : r[1], i = s > 0 ? c - wall : wall - d, o = s > 0 ? d - wall : wall - c;
+          if (o > -0.45 && i < 0.7) near.push([a, b, r[2], r[3], i, o]);
+        };
+        for (const L of LISTS) for (const r of L) take(r);
+        // (a lantern, a bell pull, anything small and round hung by the door is a mesh of its own and in none of the lists)
+        for (const m of bgroup.children) {
+          const g = m.isMesh && !m.isInstancedMesh && m.geometry; if (!g || !g.attributes.position || g.attributes.position.count > 400) continue;
+          if (!g.boundingBox) g.computeBoundingBox(); const B = g.boundingBox, k = m.scale, w = (B.max.x - B.min.x) * k.x, h = (B.max.y - B.min.y) * k.y, d = (B.max.z - B.min.z) * k.z; if (!(Math.max(w, h, d) < 1.2)) continue;
+          take([m.position.x + B.min.x * k.x, m.position.x + B.max.x * k.x, m.position.y + B.min.y * k.y, m.position.y + B.max.y * k.y, m.position.z + B.min.z * k.z, m.position.z + B.max.z * k.z]);
+        }
+        // the outermost face at a spot, through everything that hangs together from the wall out; what stands off it (a post, an awning) is in front
+        const face = function (t, yy) {
+          let o = -1, more = true;
+          while (more) { more = false; for (const b of near) if (t > b[0] && t < b[1] && yy > b[2] && yy < b[3] && b[5] > o + 0.001 && b[4] < (o < -0.9 ? 0.06 : o + 0.04)) { o = b[5]; more = true; } }
+          for (const b of near) if (t > b[0] && t < b[1] && yy > b[2] && yy < b[3] && b[4] > o + 0.001) return -1;
+          return o;
+        };
+        let put = null;
+        for (let k = 0; k <= 12 && !put; k++) {
+          const t = t0 + away * k * 0.1, f = face(t, y); if (f < -0.9) continue;
+          if (near.some(function (b) { return b[5] > f + 0.026 && b[0] < t + hw && b[1] > t - hw && b[2] < y + hh && b[3] > y - hh; })) continue;      // (a lantern, a pilaster's edge: something in front of part of it)
+          if ([[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh], [-hw, 0], [hw, 0]].every(function (e) { return Math.abs(face(t + e[0], y + e[1]) - f) < 0.026; })) put = [t, wall + s * (f + 0.03)];
+        }
+        if (put && CBZ.facadeNumber) CBZ.facadeNumber(bgroup, ox + (alongX ? put[0] : put[1]), y, oz + (alongX ? put[1] : put[0]), nrm, q[4], q[5]);
+      }
+      numWant.length = 0;
+    }
     function lbox(lx, ly, lz, bw, bh, bd, col, o) {
       o = o || {};
       if (shaftRects.length && !o.stair && !o.los && !o._clipped) {
@@ -7020,7 +7066,7 @@
         if (CBZ.cityInteriorGlow) CBZ.cityInteriorGlow(bgroup, ox + x, y, oz + z, ww, hh, nrm, o);
       },
       lamp: function (x, y, z, bw, bh, bd, col) { lbox(x, y, z, bw, bh, bd, col, { emissive: col, ei: 0.95, cast: false }); },
-      number: function (x, y, z, nrm, text, hh) { if (CBZ.facadeNumber) CBZ.facadeNumber(bgroup, ox + x, y, oz + z, nrm, text, hh); },
+      number: function (x, y, z, nrm, text, hh) { numWant.push([x, y, z, nrm, String(text), hh || 0.18]); },      // (hung when the front is finished: hangNumbers)
       plat: function (x0, x1, z0, z1, top) {
         const p = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, top: top };
         CBZ.platforms.push(p); plats.push(p);
@@ -7437,6 +7483,19 @@
       // ran across it goes as well (reach)
       if (backDoor) holes.push({ s: backDoor.s, t0: backDoor.t - DOORW / 2, t1: backDoor.t + DOORW / 2, y0: -1, y1: DOORH, reach: 0.6 });
       if (kitRecs.length) FO.cutRecs(kitRecs, holes, { w: w, d: d, wt: WT, isGlass: kitIsGlass });
+      /* A HOUSE'S PAINTED PANES. What stands proud of the wall (a bay, a turret, a
+         dormer, a gable's attic window) is a box in the glass colour with nothing
+         behind it: two black windows on the front of a lit house. Each gets the
+         painted room every other window has, on its outer face, and goes with the
+         household (city/household.js). Houses only: a tower's crown has thousands; and
+         not the villa's tower (an open arcade) nor the Greek gable's loft light. */
+      if (CBZ.cityInteriorGlow && kitGlass && storeys <= 4 && dressedId && dressedId !== "romanvilla" && dressedId !== "greekrev" && (HOUSE_STYLES[dressedId] || TOWNHOUSE_STYLES[dressedId])) for (const r of kitRecs) {
+        const alongX = r[3] > r[5], span = alongX ? r[3] : r[5], thin = alongX ? r[5] : r[3];
+        if (!kitGlass.has(r[6] >>> 0) || thin > 0.14 || span < 0.3 || r[4] < 0.5) continue;
+        const c = alongX ? r[2] : r[0];
+        for (const s of Math.abs(c) > 0.3 ? [Math.sign(c)] : [-1, 1])                         // (a pane faces away from the middle of the house: tools/painted-pane-check.mjs)
+          CBZ.cityInteriorGlow(bgroup, ox + r[0] + (alongX ? 0 : s * thin / 2), r[1], oz + r[2] + (alongX ? s * thin / 2 : 0), span / 1.04, r[4] / 1.04, alongX ? { x: 0, z: s } : { x: s, z: 0 }, { lit: false, warm: 0.8, inset: -0.01, keep: true });
+      }
       for (const r of kitRecs) dbox(r[0], r[1], r[2], r[3], r[4], r[5], r[6]);
       kitRecs.length = 0;
       if (kitTint) {
@@ -7496,6 +7555,7 @@
       fePlan: fePlan,                                // the fire escape this shell was built for (its face, landings, doors), or null
       kitFlankSigns: kitFlankSigns,                  // [{s, y, h, w, proj}] name bands on side walls (building-local), or null
       shopBays: shopBays.length ? shopBays : null,   // a shop front's glazed bays on the door face, [t0, t1, y0, y1] in the face's tangent (signAwning hangs an awning over each)
+      rollBay: (function (r) { return r ? { s: r.s, t0: r.t0, t1: r.t1, y1: r.y1 } : null; })(bays.find(function (q) { return q.rollup; })),   // a drive-in bay's opening: whoever pulls its shutter down (city/modshop.js)
       // the back door (opts.backDoor), building-local on the back wall's outer
       // face + its INWARD normal (like localDoor), its face and t; or null
       backDoor: backDoor && backDoor.x != null ? { x: backDoor.x, z: backDoor.z, nx: backDoor.nx, nz: backDoor.nz, s: backDoor.s, t: backDoor.t } : null,
@@ -7568,6 +7628,7 @@
        live V8 sites of the phone boot (trim 11 MB, flushDeco 9 MB, a share of
        lbox's 21 MB). Their one reader, flushDeco, ran above; fixedPlanes
        holds its own copy when it was asked for. */
+    if (numWant.length) hangNumbers();
     structBoxes.length = 0; veneerRecs.length = 0; roundRecs.length = 0; trimLocal.length = 0; decoFixed.length = 0;
     return built;
   }
@@ -11303,21 +11364,7 @@
             (shop.kind === "bank" || shop.kind === "casino" || shop.kind === "jewelry") ? 2 : 1);
         if (shop.chop) {
           chopShop = lot;
-          // a drive-in sell bay just outside the door
-          lot.building.chopZone = { x: door.x + door.nx * 5, z: door.z + door.nz * 5, r: 5.5 };
-          // ===== THE MOD GARAGE / WAR-MACHINE BAY (city/modshop.js) =====
-          // The chop shop only DELETES a car for cash. Right alongside it we
-          // stamp a second drive-in bay — the customs/weapon workshop — so the
-          // player can KEEP a car by turning it into a war machine (respray,
-          // armor plating, rocket booster, roof turret, rocket launcher, perf).
-          // Offset down the wall-tangent from the chop bay so the two bays read
-          // as distinct lanes of the same garage; modshop.js registers the zone
-          // and the menu off this descriptor. (Mirror of the chopZone block.)
-          lot.building.modZone = {
-            x: door.x + door.nx * 5 - door.nz * 7,
-            z: door.z + door.nz * 5 + door.nx * 7,
-            r: 5.5,
-          };
+          // (the lift and the bay are the garage's: city/modshop.js, city/chopshop.js)
         }
         if (shop.realtor) realtor = lot;
         // ===== THE GUN STORE — the walk-in armory (city/gunstore.js) =====

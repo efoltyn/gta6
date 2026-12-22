@@ -1514,8 +1514,8 @@
     const mx = CHF * 0.4, mz = -CHF * 0.4, yb = H + CH + 0.6;
     steel.push(put(new THREE.CylinderGeometry(0.07, 0.1, 6.0, 6), mx, yb + 3.0, mz));
     for (let k = 0; k < 3; k++) steel.push(put(new THREE.CylinderGeometry(0.02, 0.02, 1.6, 4), mx, yb + 2.2 + k * 1.2, mz, k * 0.7, 0, Math.PI / 2));
-    white.push(put(new THREE.SphereGeometry(0.7, 12, 8), -CHF * 0.35, yb + 1.3, -CHF * 0.4));
-    white.push(put(new THREE.CylinderGeometry(0.45, 0.5, 0.5, 10), -CHF * 0.35, yb + 0.75, -CHF * 0.4));
+    white.push(put(new THREE.SphereGeometry(0.7, 12, 8), -CHF * 0.35, yb + 0.95, -CHF * 0.4));
+    white.push(put(new THREE.CylinderGeometry(0.45, 0.5, 0.5, 10), -CHF * 0.35, yb + 0.24, -CHF * 0.4));      // (its foot on the roof: it hung half a metre over it)
     addMerged(g, conc, P.concreteMat(o.tint), { cast: true });
     addMerged(g, dark, cmat(0x2c3238), { cast: true });
     addMerged(g, steel, P.steelMat(0xc3c8cc), { cast: true });
@@ -2907,28 +2907,48 @@
     // floor slab
     conc.push(put(boxM(hallW, 0.05, D, 1), hx0 + hallW / 2, 0.025, 0));
     const plats = [[hx0 + hallW / 2, 0, hallW, D, 0.05]];
-    // crew block: two storeys with framed windows, mullions, sills, and parapet coping
-    const cx0 = hx0 + hallW, cw = W - hallW, ch = 7.6;
-    brick.push(put(boxM(cw, ch, D, 1), cx0 + cw / 2, ch / 2, 0));
+    /* CREW BLOCK: two storeys of offices and bunks. It was a solid block with
+       its panes and its front door laid ON the face. The front is a wall with
+       holes in it now: the windows sit 16 cm back over a dark room, and the
+       staff door is a shut steel leaf in its own reveal, with its frame, pull,
+       kick plate, threshold and a lamp under the canopy. */
+    const cx0 = hx0 + hallW, cw = W - hallW, ch = 7.6, RV = 0.34;
+    brick.push(put(boxM(cw, ch, D - RV, 1), cx0 + cw / 2, ch / 2, -RV / 2));
     dark.push(put(boxM(cw + 0.3, 0.28, D + 0.3, 1), cx0 + cw / 2, ch + 0.14, 0));
-    dark.push(put(boxM(cw + 0.2, 0.55, D + 0.2, 1), cx0 + cw / 2, 0.275, 0));
     cols.push([cx0 + cw / 2, 0, cw, D, 0, 0, ch]);
+    const dX = cx0 + cw - 2, DW = 1.12, DHT = 2.16, holes = [{ x0: dX - DW / 2, x1: dX + DW / 2, y0: 0, y1: DHT }];
     for (const y of [1.85, 5.2]) for (let x = cx0 + 1.6; x < cx0 + cw - 1.1; x += 2.6) {
-      if (!addKitGlass(g, o, x, y, zF + 0.05, 1.48, 1.42, 0.06, 0, false)) {
-        glassG.push(put(new THREE.BoxGeometry(1.48, 1.42, 0.06), x, y, zF + 0.04));
-      }
-      dark.push(put(boxM(1.68, 0.12, 0.22, 1), x, y - 0.76, zF + 0.08));
-      dark.push(put(boxM(1.68, 0.10, 0.16, 1), x, y + 0.75, zF + 0.06));
-      dark.push(put(boxM(0.08, 1.48, 0.14, 1), x - 0.76, y, zF + 0.06));
-      dark.push(put(boxM(0.08, 1.48, 0.14, 1), x + 0.76, y, zF + 0.06));
-      dark.push(put(boxM(0.06, 1.42, 0.10, 1), x, y, zF + 0.06));
+      const h = { x0: x - 0.74, x1: x + 0.74, y0: y - 0.71, y1: y + 0.71, win: true };
+      if (y > 3 || h.x1 < dX - DW / 2 - 0.02 || h.x0 > dX + DW / 2 + 0.02) holes.push(h);
     }
-    // glazed entry vestibule door with canopy
-    if (!addKitGlass(g, o, cx0 + cw - 2, 1.12, zF + 0.05, 1.28, 2.15, 0.06, 0, false)) {
-      glassG.push(put(new THREE.BoxGeometry(1.28, 2.15, 0.06), cx0 + cw - 2, 1.12, zF + 0.04));
+    // the front wall, round its holes: one pier or spandrel a piece
+    const xs = [cx0, cx0 + cw]; for (const h of holes) xs.push(h.x0, h.x1);
+    xs.sort(function (a, b) { return a - b; });
+    for (let k = 0; k + 1 < xs.length; k++) {
+      const a = xs[k], b = xs[k + 1], m = (a + b) / 2; if (b - a < 0.01) continue;
+      let y = 0; const cut = holes.filter(function (h) { return h.x0 < m && h.x1 > m; }).sort(function (p, q) { return p.y0 - q.y0; });
+      for (const h of cut.concat([{ y0: ch, y1: ch }])) { if (h.y0 - y > 0.01) brick.push(put(boxM(b - a, h.y0 - y, RV, 1), m, (y + h.y0) / 2, zF - RV / 2)); y = h.y1; }
     }
-    dark.push(put(boxM(1.52, 2.32, 0.12, 1), cx0 + cw - 2, 1.16, zF + 0.01));
-    dark.push(put(boxM(2.4, 0.14, 1.3, 1), cx0 + cw - 2, 2.55, zF + 0.65));
+    // (the plinth stops at the door)
+    dark.push(put(boxM(cw + 0.2, 0.55, D - RV, 1), cx0 + cw / 2, 0.275, -RV / 2 - 0.1));
+    for (const e of [[cx0 - 0.1, dX - DW / 2 - 0.1], [dX + DW / 2 + 0.1, cx0 + cw + 0.1]]) dark.push(put(boxM(e[1] - e[0], 0.55, RV + 0.2, 1), (e[0] + e[1]) / 2, 0.275, zF - RV / 2));
+    for (const h of holes) {
+      if (!h.win) continue; const x = (h.x0 + h.x1) / 2, y = (h.y0 + h.y1) / 2;
+      dark.push(put(boxM(1.48, 1.42, 0.02, 1), x, y, zF - RV + 0.012));                  // the unlit room behind
+      if (!addKitGlass(g, o, x, y, zF - 0.16, 1.44, 1.38, 0.04, 0, false)) glassG.push(put(new THREE.BoxGeometry(1.44, 1.38, 0.04), x, y, zF - 0.16));
+      dark.push(put(boxM(1.68, 0.1, 0.36, 1), x, h.y0 - 0.05, zF - 0.08));                // sill, out over the wall
+      for (const e of [[x, h.y1 - 0.03, 1.48, 0.06], [x, h.y0 + 0.03, 1.48, 0.06], [h.x0 + 0.03, y, 0.06, 1.42], [h.x1 - 0.03, y, 0.06, 1.42], [x, y, 0.05, 1.42]]) dark.push(put(boxM(e[2], e[3], 0.09, 1), e[0], e[1], zF - 0.16));
+    }
+    const leaf = [], zD = zF - 0.2;
+    leaf.push(put(boxM(DW - 0.14, DHT - 0.1, 0.06, 1), dX, (DHT - 0.1) / 2 + 0.03, zD));
+    for (const e of [[dX - DW / 2 + 0.035, DHT / 2, 0.07, DHT], [dX + DW / 2 - 0.035, DHT / 2, 0.07, DHT], [dX, DHT - 0.035, DW, 0.07]]) dark.push(put(boxM(e[2], e[3], 0.14, 1), e[0], e[1], zD));
+    dark.push(put(boxM(DW - 0.2, 0.26, 0.012, 1), dX, 0.2, zD + 0.036));                  // kick plate
+    dark.push(put(boxM(0.2, 0.62, 0.012, 1), dX - 0.26, 1.52, zD + 0.036));               // the wired-glass slot
+    dark.push(put(new THREE.CylinderGeometry(0.016, 0.016, 0.34, 8), dX + 0.36, 1.05, zD + 0.085));
+    for (const y of [0.91, 1.19]) dark.push(put(boxM(0.02, 0.02, 0.07, 1), dX + 0.36, y, zD + 0.06));
+    conc.push(put(boxM(DW + 0.3, 0.05, 0.7, 1), dX, 0.025, zF + 0.02));                   // threshold
+    dark.push(put(boxM(2.4, 0.14, 1.3, 1), dX, 2.55, zF + 0.65));                          // canopy
+    lit.push(put(new THREE.BoxGeometry(0.6, 0.05, 0.16), dX, 2.455, zF + 0.55));
     // watch room: on the crew block roof, glazed on four sides, raked
     {
       const wx = cx0 + cw / 2, wz = zF - 4.5, ww = Math.min(cw - 1, 8), wd = 6;
@@ -2976,6 +2996,7 @@
     addMerged(g, shutterUp, P.concreteMat(0x52575e), { cast: true });
     addMerged(g, glassG, P.glassMat(0.42), { cast: false, receive: false });
     addMerged(g, red, P.cladMat(0x9e231d), { cast: true });
+    addMerged(g, leaf, P.steelMat(0x7a2a24), {});
     addMerged(g, lit, lamp(0xfff2d8, 0.2, 1.2, root), {});
     return { group: g, cols: cols, plats: plats, bays: bays, w: W, d: D };
   };
@@ -3096,7 +3117,7 @@
       else glassG.push(put(new THREE.BoxGeometry(2.3, H - 0.4, 0.05), lx, H / 2, lz + 1.05));
       cols.push([lx, lz, 2.3, 2.1, 0, 0, H]);
       dark.push(put(new THREE.BoxGeometry(1.8, 2.3, 1.7), lx, 1.2, lz - 0.05));
-      steel.push(put(new THREE.BoxGeometry(0.04, 2.0, 0.04), lx - 0.6, H - 1.2, lz), put(new THREE.BoxGeometry(0.04, 2.0, 0.04), lx + 0.6, H - 1.2, lz));
+      for (const e of [-1, 1]) steel.push(put(new THREE.BoxGeometry(0.04, 2.24, 0.04), lx + e * 0.6, H - 1.1, lz));      // up into the shaft's roof
       for (let L = 0; L <= NL; L++) {
         const y = L * FH, zf = lz + 1.1;
         for (const e of [-1, 1]) {
@@ -3113,7 +3134,7 @@
           conc.push(put(boxM(coreW - 0.3, 0.25, 1.5, 1), cx - sg * 0.15, y - 0.125, zc + 3.15));
           plats.push([cx - sg * 0.15, zc + 3.15, coreW - 0.3 + 0.3, 1.5, y]);
         }
-        lit.push(put(new THREE.BoxGeometry(0.9, 0.04, 0.16), cx, y + FH - 0.3, zc + 3.15));
+        lit.push(put(new THREE.BoxGeometry(0.9, 0.04, 0.16), cx, L < NL ? y + FH - 0.27 : H - 0.02, zc + 3.15));      // on the slab over it, or the roof
       }
       // the stair: slot A climbs away from the lobby to the half landing, slot B climbs back
       const n = 5, rise = FH / (2 * n), going = 0.3, zs = zc + 3.9, zl = zs + n * going;
@@ -4478,7 +4499,7 @@
           gs.push(q);
         }
         dark.push(put(new THREE.BoxGeometry(1.6, 1.6, 0.1), f.x, f.y, f.z));
-        steel.push(put(new THREE.CylinderGeometry(0.015, 0.015, ySof(z0) - f.y - 0.8, 4), f.x, (ySof(z0) + f.y + 0.8) / 2, f.z));
+        steel.push(put(new THREE.CylinderGeometry(0.015, 0.015, ySof(f.z) - f.y - 0.8, 4), f.x, (ySof(f.z) + f.y + 0.8) / 2, f.z));      // to the ceiling over the board, not over the glass wall
       }
       const sm = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex });
       P.glow(sm, 0.4, 1.0, root);

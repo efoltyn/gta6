@@ -128,7 +128,12 @@
   };
   // SWEEP: a tube along a polyline [{x,y,z,r}], parallel-transported frame.
   // th0/th1 cut a partial arc (visors); cap0/cap1 close the ends.
+  // ROUND THINGS HAVE FEWER SIDES ON A PHONE. A hydrant was 1,154 triangles and a
+  // lamp post 474, on a screen where the post is four pixels wide across the street
+  // (the normals are round either way: only the outline has corners).
+  const PHONE = CBZ.deviceClass === "phone", sides = (n) => (PHONE && n > 6 ? Math.max(6, Math.ceil(n * 0.6)) : n);
   Proto.prototype.sweep = function (path, seg, colHex, o) {
+    seg = sides(seg);
     o = o || {};
     const col = hexRGB(colHex);
     const th0 = o.th0 != null ? o.th0 : 0, th1 = o.th1 != null ? o.th1 : Math.PI * 2;
@@ -180,6 +185,7 @@
   // half-ellipsoid dome over (cx,cy,cz); dir +1 bulges up, -1 down; closed
   // by a flat ellipse on its base plane when `base` is a colour
   Proto.prototype.dome = function (rx, ry, rz, segU, segV, colHex, cx, cy, cz, dir, baseHex) {
+    segU = sides(segU); if (PHONE && segV > 3) segV = Math.max(3, Math.ceil(segV * 0.7));
     const col = hexRGB(colHex);
     dir = dir || 1;
     const pt = (phi, lam) => {

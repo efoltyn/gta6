@@ -49,7 +49,9 @@
   function dataTex(data,w,h,srgb){
     const t=new THREE.DataTexture(data,w,h,THREE.RGBAFormat,THREE.UnsignedByteType);
     t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=PHONE()?4:8;
-    if(srgb&&THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t;
+    if(srgb&&THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;
+    // the card has it: a phone does not keep a second copy (a tool that draws in Node does)
+    t.onUpdate=()=>{if(!C.keepTextures&&PHONE()&&t.image){t.image={data:null,width:w,height:h};t.onUpdate=null;C.freedStaticArrays=true;}};return t;
   }
   F.landNoise=()=>TEX||(TEX=dataTex(bytes(),N,N,false));
 
@@ -126,7 +128,7 @@
   };
 
   // ---- streets, yards, paths --------------------------------------------------
-  const LEN=24,EDGE=1.7,SKINS={},lerp3=(o,c,t)=>{o[0]+=(c[0]-o[0])*t;o[1]+=(c[1]-o[1])*t;o[2]+=(c[2]-o[2])*t;},mul=(o,k)=>{o[0]*=k;o[1]*=k;o[2]*=k;};
+  const LEN=24,EDGES={avenue:3.1,slum:3.1},edge=k=>EDGES[k]||1.7,SKINS={},lerp3=(o,c,t)=>{o[0]+=(c[0]-o[0])*t;o[1]+=(c[1]-o[1])*t;o[2]+=(c[2]-o[2])*t;},mul=(o,k)=>{o[0]*=k;o[1]*=k;o[2]*=k;};
   const o=[0,0,0];
   function ruts(m,l,half){
     const wob=(S(0,.31,l/LEN)-.5)*.55,cs=half>4?[-half/2,half/2]:[0];let r=0;
@@ -161,6 +163,32 @@
       const v=mix(104,140,h)*(.86+.2*a)*(.9+.2*g);o[0]=v*1.0;o[1]=v*.985;o[2]=v*.95;lerp3(o,[52,50,47],gap*.8);lerp3(o,[70,74,78],sm(.56,.82,b)*.5);const r=ruts(m,l,half);lerp3(o,[92,90,86],r*.3);
       lerp3(o,[96,92,80],sm(-.5,.3,e)*.55);return 1-sm(.05,.55,e+(g-.5)*.35+(b-.5)*.3);
     },
+    // a city street: patched asphalt, a worn centre line, a granite kerb, a pavement of slabs
+    avenue(m,l,half,hurt){
+      const a=S(0,m/24+.2,l/LEN),b=S(0,m/8+.5,l*3/LEN),g=S(2,m/6,l*4/LEN),e=Math.abs(m)-half,dirt=hurt?.34:0;
+      if(e<0){
+        const p=S(0,m/11+.6,l*2/LEN),v=mix(74,58,a)*(.86+.28*g);o[0]=v;o[1]=v*.99;o[2]=v*.985;
+        lerp3(o,[46,46,48],sm(.57,.60,p)*(1-sm(.70,.73,p))*.7);const c=S(1,m/3.1+S(2,m/2,l*12/LEN)*.05,l*8/LEN);mul(o,1-(hurt?.55:.34)*sm(hurt?.93:.965,.996,c));
+        lerp3(o,[38,37,36],sm(.6,.85,b)*.5);if(half>4&&!hurt){const y=Math.max(sm(.10,.05,Math.abs(m-.16)),sm(.10,.05,Math.abs(m+.16)));lerp3(o,[176,146,62],y*(.45+.5*b)*sm(.25,.45,g+b*.3));}
+        lerp3(o,[96,93,88],sm(-1.1,-.05,e)*(.25+.35*g));if(hurt){lerp3(o,[104,88,66],sm(.50,.74,S(0,m/9+.9,l*3/LEN))*.75);lerp3(o,[44,38,32],sm(.76,.80,S(0,m/7+.1,l*3/LEN))*.85);}
+        const mx=Math.hypot(m-half*.45,(l%12)-6);if(mx<.42)mul(o,mx>.34?.55:.8);return 1;
+      }
+      if(e<.24){const v=mix(150,128,g)*(1-dirt*.6*b)*((l%1.2)<.035?.6:1);o[0]=v;o[1]=v*.985;o[2]=v*.95;if(hurt&&S(0,.7,l*5/LEN)>.62){o[0]=88;o[1]=76;o[2]=60;}return 1;}
+      const sx=Math.abs(((e/1.35)%1)-.5)*2,sl=Math.abs(((l/1.5)%1)-.5)*2,j=Math.max(sm(.955,.99,sx),sm(.96,.99,sl)),h=S(2,Math.floor(e/1.35)*.31+(m>0?.5:0),Math.floor(l/1.5)*.173),v=mix(146,122,h)*(.88+.2*g);
+      o[0]=v;o[1]=v*.982;o[2]=v*.945;lerp3(o,[84,80,73],sm(.5,.85,b)*(.5+dirt));lerp3(o,[66,64,60],j*.75);if(S(2,m/.9,l*27/LEN)>.80)mul(o,.72);if(hurt){lerp3(o,[96,86,62],sm(.52,.72,S(0,m/5+.3,l*5/LEN))*.8);mul(o,1-.4*sm(.93,.99,S(1,m/3,l*8/LEN)));}
+      return 1-sm(2.35,3.0,e+(g-.5)*(hurt?1.2:.3));
+    },
+    slum(m,l,half){return PAINT.avenue(m,l,half,true);},
+    // old asphalt with no kerb, bleached by the sun: a runway, an apron, a car lot. Patches, sealed cracks, oil, sand at its edges
+    tarmac(m,l,half){
+      const strip=half!=null,U=strip?24:6,V=strip?LEN:6,a=S(0,m/U+.3,l/V),b=S(0,m*3/U+.7,l*3/V),g=S(2,m*4/U,l*4/V),f=S(2,m*8/U,l*8/V),v=mix(112,92,a)*(.80+.24*g+.16*f);o[0]=v*1.01;o[1]=v;o[2]=v*.965;
+      const p=S(0,m*2/U+.15,l*2/V+.4);lerp3(o,[66,65,66],sm(.60,.62,p)*(1-sm(.70,.72,p))*.75);                                  // patches
+      const c=Math.max(sm(.955,.985,S(1,m*2/U+S(2,m*3/U,l*3/V)*.05,l*2/V)),sm(.965,.99,S(1,m*3/U+.4,l*3/V+.2)));lerp3(o,[38,37,38],c*(strip?.85:.42));   // cracks, run with tar (fainter on a yard: its picture repeats every six metres)
+      lerp3(o,[52,49,46],sm(.70,.90,b)*.55);
+      if(!strip)return 1;const e=Math.abs(m)-half;lerp3(o,[150,126,88],sm(-2.6,-.1,e)*(.35+.6*b));return 1-sm(-.25,.9,e+(g-.5)*1.1);
+    },
+    // a lawn somebody is paid to mow
+    lawn(m,l){const a=S(0,m/6,l/6),t=S(2,m/.75,l/.75),g=S(2,m/1.5,l/1.5),w=Math.floor(m/1)%2?1.09:.93;o[0]=mix(86,74,a)*w;o[1]=mix(112,98,a)*w;o[2]=mix(50,42,a)*w;mul(o,.72+.34*t+.24*g);return 1;},
     // two wheel tracks through grass
     lane(m,l,half){
       const a=S(0,m/24+.4,l/LEN),b=S(0,m/8+.8,l*3/LEN),g=S(2,m/6,l*4/LEN),t=S(2,m/1.4,l*17/LEN),e=Math.abs(m)-half,w=(S(0,.31,l/LEN)-.5)*.5,d=Math.min(Math.abs(m-.85-w),Math.abs(m+.85-w)),k=sm(.75,.3,d+(b-.5)*.3);
@@ -181,7 +209,7 @@
   };
   F.streetSkin=(kind,half)=>{
     const key=kind+"|"+(half||0);if(SKINS[key])return SKINS[key];
-    const flat=kind==="trodden"||kind==="gravel"||kind==="slabs",q=PHONE()?2:1,w=(flat?256:512)/q,h=(flat?256:1024)/q,TW=flat?6:2*(half+EDGE),L=flat?6:LEN,d=new Uint8Array(w*h*4);
+    const flat=kind==="trodden"||kind==="gravel"||kind==="slabs"||kind==="lawn"||(kind==="tarmac"&&half==null),q=PHONE()?2:1,w=(flat?256:512)/q,h=(flat?256:1024)/q,TW=flat?6:2*(half+edge(kind)),L=flat?6:LEN,d=new Uint8Array(w*h*4);
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=(y*w+x)*4,al=PAINT[kind]((x+.5)/w*TW-(flat?0:TW/2),(y+.5)/h*L,half);d[k]=Math.max(0,Math.min(255,o[0]));d[k+1]=Math.max(0,Math.min(255,o[1]));d[k+2]=Math.max(0,Math.min(255,o[2]));d[k+3]=255*al;}
     const m=new THREE.MeshLambertMaterial({map:dataTex(d,w,h,true),vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:flat?-1:-2,polygonOffsetUnits:flat?-2:-4});
     m.name="frontier-"+key;return SKINS[key]=m;
@@ -197,7 +225,7 @@
   F.ribbon=(root,lines,kind,order)=>{
     const by={};for(const l of lines)(by[l.half]||(by[l.half]=[])).push(l);
     for(const k in by){
-      const half=+k,pos=[],uv=[],al=[],idx=[],W=half+EDGE;
+      const half=+k,pos=[],uv=[],al=[],idx=[],W=half+edge(kind);
       for(const l of by[k]){
         let s=0;const n=l.pts.length,at0=pos.length/3,tot=l.pts.reduce((q,p,i)=>q+(i?Math.hypot(p[0]-l.pts[i-1][0],p[1]-l.pts[i-1][1]):0),0);
         l.pts.forEach((p,i)=>{
@@ -209,14 +237,15 @@
       add(root,geo(pos,uv,al,idx),F.streetSkin(kind,half),"street "+kind,order||1);
     }
   };
-  /* Worn ground: patches [{x, z, w, d}] and paths [{path: [[x, z]...], half}] as one mesh, ragged at the rim. */
+  /* Worn ground: patches [{x, z, w, d}] and paths [{path: [[x, z]...], half}] as one mesh, ragged at the rim
+     (a path that is `crisp` keeps its width and its edge: a pavement). */
   F.patch=(root,list,kind)=>{
     const pos=[],uv=[],al=[],idx=[];
     for(const p of list){
       const at0=pos.length/3;
       if(p.path){
         const n=p.path.length;let s=0;p.path.forEach((q,i)=>{const a=p.path[Math.max(0,i-1)],b=p.path[Math.min(n-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1,nx=-dz/L,nz=dx/L;if(i)s+=Math.hypot(q[0]-p.path[i-1][0],q[1]-p.path[i-1][1]);
-          [-1,-.55,0,.55,1].forEach((u,j)=>{const w=p.half*(1+(S(0,q[0]/11+j*.2,q[1]/11)-.5)*.5),x=q[0]+nx*u*w,z=q[1]+nz*u*w;pos.push(x,.03+(1-Math.abs(u))*.012,z);uv.push(x/6,z/6);al.push(Math.abs(u)===1?0:u===0?.95:.6);if(i<n-1&&j<4){const k=at0+i*5+j;idx.push(k,k+1,k+5,k+1,k+6,k+5);}});});
+          [-1,-.55,0,.55,1].forEach((u,j)=>{const w=p.crisp?(p.halves?p.halves[i]:p.half):p.half*(1+(S(0,q[0]/11+j*.2,q[1]/11)-.5)*.5),x=q[0]+nx*u*w,z=q[1]+nz*u*w;pos.push(x,.03+(1-Math.abs(u))*.012,z);uv.push(x/6,z/6);al.push(p.crisp?1:Math.abs(u)===1?0:u===0?.95:.6);if(i<n-1&&j<4){const k=at0+i*5+j;idx.push(k,k+1,k+5,k+1,k+6,k+5);}});});
         continue;
       }
       const nx=Math.max(4,Math.round(p.w/2.4)),nz=Math.max(4,Math.round(p.d/2.4));
@@ -241,14 +270,18 @@
     const by={};for(const l of lay.lanes)if(!l.main)(by[l.surf||surf.street]||(by[l.surf||surf.street]=[])).push({pts:l.pts,half:l.half,fade0:.5,fade1:7});
     for(const k in by)F.ribbon(root,by[k],k,1);
     F.ribbon(root,lay.lanes.filter(l=>l.main).map(l=>({pts:l.pts,half:l.half,fade0:2,fade1:9})),surf.street,2);
+    const yards={};
     const list=[];
     for(const l of lay.lots.concat(lay.dead)){
-      const home=l.pick&&l.pick.lotKind==="home",g=home?3.2:2.2;list.push({x:l.cx,z:l.cz,w:l.w+g,d:l.d+g});
+      const home=l.pick&&l.pick.lotKind==="home",g=home?3.2:2.2;(l.yard?(yards[l.yard]||(yards[l.yard]=[])):list).push({x:l.cx,z:l.cz,w:l.w+g,d:l.d+g});
       const a=[l.door.x-l.door.nx*1.2,l.door.z-l.door.nz*1.2],b=[l.laneTarget.x,l.laneTarget.z],n=Math.max(2,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2));
       list.push({path:Array.from({length:n+1},(_,i)=>[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n]),half:home?1.5:2.4});
     }
+    // ... and both sides of the street are paved: to the shops' doors, and out to the quay (their street edge is the kerb: harbour.js)
+    if(D.kerbs)for(const q of F.footways(lay))list.unshift({path:q.pts,half:q.half,halves:q.halves,crisp:true});
     // a quay is paved from the street to the water
-    if(D.bay&&F.rim){const [,x0,z0]=F.places[lay.id],[bx,bz]=D.bay[0];list.unshift({path:F.rim(lay).map(p=>{const dx=p[0]-x0-bx,dz=p[1]-z0-bz,n=Math.hypot(dx,dz);return[p[0]+dx/n*11,p[1]+dz/n*11];}),half:12.5});}
+    if(D.bay&&F.rim&&!D.beach){const [,x0,z0]=F.places[lay.id],[bx,bz]=D.bay[0];list.unshift({path:F.rim(lay).map(p=>{const dx=p[0]-x0-bx,dz=p[1]-z0-bz,n=Math.hypot(dx,dz);return[p[0]+dx/n*11,p[1]+dz/n*11];}),half:12.5});}
+    for(const k in yards)F.patch(root,yards[k],k);
     F.patch(root,list,surf.yard);
   };
 })(window.CBZ);

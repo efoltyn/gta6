@@ -554,7 +554,7 @@ console.log("-- 12. vehicles.js wakeSlice 1/frame cap on phone");
   w.C.cityRoadY = () => 0;
   w.C.boxGeom = (bw, bh, bd) => new w.T.BoxGeometry(bw, bh, bd);
   for (const f of ["src/systems/spatialgrid.js", "src/world/materials.js", "src/world/carfx.js", "src/city/carlamps.js", "src/city/carparts.js",
-    "src/city/carbody.js", "src/city/carwheels.js", "src/city/carseats.js", "src/city/playercars.js", "src/city/carlod.js", "src/city/vehicles.js"]) {
+    "src/city/carbody.js", "src/city/carwheels.js", "src/city/carseats.js", "src/city/playercars.js", "src/city/carlod.js", "src/city/crashphys.js", "src/city/vehicles.js"]) {
     w.run(f);
   }
   const { C } = w;

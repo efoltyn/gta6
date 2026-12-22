@@ -57,7 +57,7 @@
   function movable(p) {
     return !!(p && p.pos && p.target && !p.dead && !(p.ko > 0) && !p.inCar
       && (!p.controlled || p._navOk || p.state === "fight" || p.state === "flee" || !!p._order)
-      && !p.vendor && !p.staffPost && !p._parked
+      && ((!p.vendor && !p.staffPost) || p._keepFree) && !p._parked            // (a keeper let go of his post walks like anybody else: city/peds.js, keepers.js)
       && !p._traversal && !(p.enterT > 0) && !(p.char && p.char.sitting)
       && WALKING[p.state]);
   }

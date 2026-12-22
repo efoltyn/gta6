@@ -218,7 +218,10 @@
        between those walls takes it, whoever built it, and nothing outside does.
        Strongest on what faces up, least on the ceiling itself. Not on top of
        the eye's own near light (the larger of the two), and not on a surface
-       that already gives off its room's light (CBZ_SELF_LIT).
+       that already gives off its room's light (CBZ_SELF_LIT). The outer side of
+       the outer wall is not the room's either: what looks out of the box within
+       half a metre of its edge (a closed door, its frame, the pane over it) has
+       the street's light and nothing else.
        THE NEAREST BIG FIRE (cbzFlameA/C, CBZ.setFlameLight, city/flare.js): one
        light far too large for a lamp, in the same place and for the same reason.
        It goes round the corner of a face a little (a flame is metres across). */
@@ -233,10 +236,13 @@
       "}",
       "vec3 cbzRoom( const in vec3 view, const in vec3 n ) {",
       "  vec3 w = ( view - viewMatrix[ 3 ].xyz ) * mat3( viewMatrix );",
-      "  vec2 d = w.xz - cbzRoomA.xy;",
-      "  d = abs( vec2( d.x * cbzRoomA.z - d.y * cbzRoomA.w, d.x * cbzRoomA.w + d.y * cbzRoomA.z ) ) - cbzRoomB.xy;",
+      "  vec2 d = w.xz - cbzRoomA.xy, m = ( n * mat3( viewMatrix ) ).xz;",
+      "  d = vec2( d.x * cbzRoomA.z - d.y * cbzRoomA.w, d.x * cbzRoomA.w + d.y * cbzRoomA.z );",
+      "  m = vec2( m.x * cbzRoomA.z - m.y * cbzRoomA.w, m.x * cbzRoomA.w + m.y * cbzRoomA.z ) * sign( d );",
+      "  d = abs( d ) - cbzRoomB.xy;",
+      "  m = smoothstep( 0.35, 0.75, m ) * smoothstep( - 0.50, - 0.42, d ) * step( cbzRoomC.w, 0.5 );",       // what faces the street: a door leaf, its frame, a pane
       "  float o = max( max( d.x, d.y ), max( cbzRoomB.z - w.y, w.y - cbzRoomB.w ) ), up = dot( n, viewMatrix[ 1 ].xyz );",
-      "  return cbzRoomC.rgb * ( 1.0 - smoothstep( 0.0, cbzRoomC.w, o ) ) * ( 0.80 + ( up > 0.0 ? 0.20 : 0.17 ) * up );",
+      "  return cbzRoomC.rgb * ( 1.0 - max( m.x, m.y ) ) * ( 1.0 - smoothstep( 0.0, cbzRoomC.w, o ) ) * ( 0.80 + ( up > 0.0 ? 0.20 : 0.17 ) * up );",
       "}",
       "float cbzLampOn( const in float nl, const in float lv, const in vec3 alb ) {",
       "  float k = clamp( nl, 0.0, 1.0 );",
