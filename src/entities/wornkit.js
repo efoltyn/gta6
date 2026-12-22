@@ -503,6 +503,20 @@
     pass: { build(M, B) { const e = necklace(M, B, 0.0040, 0x2a5ea8, 0.055, 0.26), x = 0, y = (e[0][1] + e[1][1]) / 2, z = Math.max(e[0][2], e[1][2]); M.cord([e[0], [x, y - 0.012 * B.m, z + 0.004], e[1]], 0.0040 * B.m, 0x2a5ea8, 4); bar(M, [x, y - 0.015 * B.m, z + 0.006], [x, y - 0.100 * B.m, z + 0.006], 0.058 * B.m, 0.004 * B.m, 0xf2f2ee); bar(M, [x, y - 0.026 * B.m, z + 0.010], [x, y - 0.056 * B.m, z + 0.010], 0.026 * B.m, 0.003 * B.m, 0x8a6a52); } },
     // a traffic officer's: a yellow vest with two bright bands
     hivest: { build(M, B) { vest(M, B, { hex: 0xd3dc22, off: 0.016, down: 0.050, gap: [0.05, 0.05], zip: 0x9aa018, bands: 0xe8ebe6 }); } },
+    // who parks your car: a brass ring of keys at the hip, a pad of claim tickets in the belt
+    keyring: { build(M, B) {
+      const m = B.m; beltOf(M, B, 0x15161a, 0.016);
+      const c = onBelt(B, 1.15, -0.050, 0.030), ring = []; for (let i = 0; i <= 14; i++) { const a = i / 14 * TAU; ring.push([c[0], c[1] + Math.cos(a) * 0.036 * m, c[2] + Math.sin(a) * 0.036 * m]); } M.cord(ring, 0.0045 * m, 0xc9a13e, 5);
+      for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.34, t = [c[0] + 0.004 * (i - 2) * m, c[1] - 0.034 * m, c[2] + Math.sin(a) * 0.020 * m], e = [t[0], t[1] - 0.062 * m, t[2] + Math.sin(a) * 0.045 * m]; bar(M, t, e, 0.017 * m, 0.005 * m, i & 1 ? 0xb9bec6 : 0xd6b04a); }
+      const p = onBelt(B, -0.62, 0.030, 0.022), q = onBelt(B, -0.62, -0.060, 0.024); bar(M, p, q, 0.070 * m, 0.012 * m, 0xf1efe6); bar(M, p, [p[0], p[1] - 0.016 * m, p[2]], 0.074 * m, 0.016 * m, 0x8a1f24);
+    } },
+    // off a dock: a radio with its aerial at one hip, a steel bale hook at the other
+    dockbelt: { build(M, B) {
+      const m = B.m; beltOf(M, B, 0x2b2c30, 0.026);
+      const a = onBelt(B, 1.35, 0.052, 0.040), b = onBelt(B, 1.35, -0.080, 0.044); bar(M, a, b, 0.062 * m, 0.036 * m, 0x17181b); bar(M, [a[0], a[1], a[2] - 0.016 * m], [a[0] + 0.004, a[1] + 0.130 * m, a[2] - 0.020 * m], 0.013 * m, 0.013 * m, 0x0e0f11); bar(M, [a[0], a[1] - 0.012 * m, a[2]], [a[0], a[1] - 0.050 * m, a[2]], 0.040 * m, 0.040 * m, 0xd8821e);
+      const h = onBelt(B, -1.35, 0.030, 0.040), k = [[h[0], h[1], h[2]], [h[0], h[1] - 0.090 * m, h[2]]]; for (let i = 0; i <= 9; i++) { const g = i / 9 * Math.PI * 1.15; k.push([h[0], h[1] - 0.120 * m - Math.sin(g) * 0.062 * m, h[2] + (1 - Math.cos(g)) * 0.052 * m]); } M.cord(k, (i) => (i > 9 ? 0.0045 : 0.0085) * m, 0xaab0b8, 5);
+      bar(M, [h[0], h[1] + 0.012 * m, h[2] - 0.055 * m], [h[0], h[1] + 0.012 * m, h[2] + 0.055 * m], 0.028 * m, 0.028 * m, 0x7a4a24);
+    } },
     // riot: hard plates over the chest and the shoulders
     riotgear: { build(M, B) { vest(M, B, { hex: 0x1c1f24, off: 0.034, down: -0.010, gap: [0.02, 0.02], zip: 0x0e0f11, web: 1 }); const S = B.S, m = B.m; for (const s of [-1, 1]) { const rows = []; for (let r = 0; r <= 4; r++) { const t = r / 4, row = []; for (let k = 0; k <= 8; k++) { const g = lerp(-1.5, 1.5, k / 8), R = (S.R + 0.022 * m) * (0.75 + 0.35 * Math.sin(Math.PI * (0.25 + 0.5 * t))); row.push([s * (S.AX - 0.10 * m + (0.10 * m + R * Math.cos(g) * 0.95) * (0.55 + 0.45 * t)), S.shoulderY + 0.085 * m * (1 - t) + 0.02 * m - 0.10 * m * t, Math.sin(g) * R * 1.15, r === 4 ? 0x0f1013 : 0x24282e, 0, 0]); } rows.push(row); } M.sheet(rows, false); } } },
     // ---- the stage ----

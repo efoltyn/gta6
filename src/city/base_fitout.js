@@ -552,7 +552,7 @@
      BARRACKS (44 x 16, two storeys): a hall at the door, a dormitory bay
      either side, the washroom behind the hall
   ================================================================ */
-  function fitBarracks(sh) {
+  function fitBarracks(sh, id) {
     const job = shellJob(sh, "barracks-fitout"), f = job.fr, hw = f.hw, D = f.D;
     const bunks = [], lockers = [], foot = [];
     for (let s = 0; s < Math.max(1, sh.storeys); s++) {
@@ -625,6 +625,9 @@
     job.instance(locker, lockers.map(toL));
     job.instance(footlocker, foot.map(toL));
     for (const q of lockers) solidF(job, f, q[0], q[1], 0.9, 0.5, q[2], q[2] + 1.9);
+    // the lower bunks of the ground floor are beds: the men sleep in them (city/baseday.js), and so can you
+    const R = CBZ.fortRooms || (CBZ.fortRooms = { beds: {}, seats: [] }), own = R.beds[id || "barracks0"] = [];
+    if (CBZ.propRegisterBed) for (const q of bunks) { if (q[2] > f.y(0) + 0.5) continue; const p = fx(f, q[0], q[1]), w = job.toWorld(p.x, p.z), a = f.yaw + q[3]; const r = CBZ.propRegisterBed(w.x, (w.y || 0) + q[2], w.z, -Math.sin(a), -Math.cos(a), 1.9, (w.y || 0) + q[2] + 0.52, "bunk", null); if (r) own.push(r); }
     return job.flush("barracks-fitout");
   }
   // a collider wX (across) x dZ (deep) at frame (X, Z), turned into the shell's axes
@@ -672,6 +675,8 @@
         for (const sx of [-1, 1]) { p.box("wood", 0.32, 0.04, 2.4, sx * 0.68, 0.45, 0); for (const sz of [-1, 1]) p.box("steel", 0.04, 0.43, 0.25, sx * 0.68, 0.22, sz * 1.0); }
         p.box("chrome", 0.1, 0.12, 0.1, 0, 0.83, 0.2); p.box("paper", 0.1, 0.15, 0.06, 0, 0.84, -0.1);
       }, 2.0, 2.4, 0.8);
+      const R = CBZ.fortRooms || (CBZ.fortRooms = { beds: {}, seats: [] });
+      if (CBZ.propRegisterSeat) for (const sx of [-1, 1]) for (const dz of [-0.8, 0, 0.8]) { const p = fx(f, x + sx * 0.68, z + dz), w = job.toWorld(p.x, p.z), c = Math.cos(f.yaw), n = Math.sin(f.yaw), r = CBZ.propRegisterSeat(w.x, (w.y || 0) + f.y(0), w.z, Math.atan2(-sx * c, sx * n), "bench", null, { cushion: 0.47 }); if (r) R.seats.push(r); }
     }
     prop(job, hw - 0.06, 3.0, -Math.PI / 2, extinguisher);
     prop(job, hw - 0.06, D - 3.0, -Math.PI / 2, function (p) { noticeBoard(p, 1.6); });
@@ -862,6 +867,29 @@
      on +z, `bays` bays, back wall at -d/2). It had one brown block and one
      red block in each bay for a bench and a tool chest.
   ================================================================ */
+  /* THE SUPPLY WAREHOUSE: racks to the roof along the back, pallets in rows before them,
+     the front third of the floor free for whoever carries (city/baseday.js). It was
+     furnished as a third workshop: benches and vices, and eight men carrying crates out of it. */
+  function palletLoad(k) {
+    return function (p) {
+      for (const z of [-0.4, 0, 0.4]) p.box("wood", 1.2, 0.1, 0.1, 0, 0.05, z); for (let i = 0; i < 6; i++) p.box("wood", 0.16, 0.03, 0.96, -0.52 + i * 0.208, 0.115, 0);
+      if (k === 2) { for (const sx of [-1, 1]) for (const sz of [-1, 1]) { p.cyl(sx * sz > 0 ? "olive" : "blue", 0.27, 0.27, 0.86, sx * 0.29, 0.56, sz * 0.26, 14); p.cyl("dark", 0.28, 0.28, 0.03, sx * 0.29, 0.99, sz * 0.26, 14); } return; }
+      const n = k === 1 ? 2 : 3; for (let y = 0; y < n; y++) for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const o = ((y * 3 + sx + sz * 2 + k) % 3) * 0.012; p.box(k === 3 ? "paper" : "olive", 0.56, 0.36, 0.45, sx * 0.3 + o, 0.32 + y * 0.375, sz * 0.24 - o); p.box("dark", 0.57, 0.03, 0.46, sx * 0.3 + o, 0.47 + y * 0.375, sz * 0.24 - o); }
+    };
+  }
+  function fitSupply(group, toWorld, w, d) {
+    const job = Job(group, toWorld, null), bays = Math.max(2, Math.round(w / 13)), bw = w / bays, zb = -d / 2 + 0.3;
+    for (let i = 0; i < bays; i++) {
+      const x0 = -w / 2 + i * bw;
+      for (let n = 0; n < 5; n++) prop(job, x0 + 1.7 + n * 2.45, zb + 0.6, 0, function (p) {
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.box("steel", 0.08, 4.4, 0.08, sx * 1.14, 2.2, sz * 0.45);
+        for (const y of [0.2, 1.6, 3.0]) { p.box("yellow", 2.3, 0.1, 0.06, 0, y, 0.46); p.box("steel", 2.3, 0.05, 0.92, 0, y, 0); for (let k = 0; k < 3; k++) { const h = ((i * 7 + n * 5 + k * 3 + y * 10) | 0) % 7; if (h === 3) continue; p.box(h % 3 ? "olive" : "paper", 0.62, 0.5 + (h % 4) * 0.13, 0.7, -0.75 + k * 0.75, y + 0.05 + (0.5 + (h % 4) * 0.13) / 2, 0); } }
+      }, 2.4, 1.0, 4.4);
+      for (let r = 0; r < 2; r++) for (let n = 0; n < 5; n++) { const h = (i * 5 + r * 3 + n * 7) % 9; if (h === 4) continue; prop(job, x0 + 2 + n * 2.2, zb + 3.6 + r * 2.7, 0, palletLoad(h % 4), 1.25, 1.05, 1.2); }
+      prop(job, x0 + 0.2, d / 4, Math.PI / 2, extinguisher);
+    }
+    return job.flush("supply-fitout");
+  }
   function fitShed(group, toWorld, w, d) {
     const job = Job(group, toWorld, null);
     const bays = Math.max(2, Math.round(w / 13)), bw = w / bays, zb = -d / 2 + 0.3;
@@ -946,14 +974,14 @@
     shell: function (sh, id) {
       if (!sh || !sh.group || !KIT() || !KIT().fit) return null;
       if (id === "hq") return run(id, fitHQ, [sh]);
-      if (/^barracks/.test(id)) return run(id, fitBarracks, [sh]);
+      if (/^barracks/.test(id)) return run(id, fitBarracks, [sh, id]);
       if (id === "mess") return run(id, fitMess, [sh]);
       if (id === "airops") return run(id, fitOps, [sh]);
       if (id === "guardhouse") return run(id, fitGuard, [sh]);
       return null;
     },
     towerCab: function (group, toWorld, cx, y, cz, r, well) { if (!KIT() || !KIT().fit) return null; return run("tower", fitTowerCab, [group, toWorld, cx, y, cz, r, well || null]); },
-    shed: function (group, toWorld, w, d) { if (!KIT() || !KIT().fit) return null; return run("shed", fitShed, [group, toWorld, w, d]); },
+    shed: function (group, toWorld, w, d, id) { if (!KIT() || !KIT().fit) return null; return run("shed", id === "supply" ? fitSupply : fitShed, [group, toWorld, w, d]); },
     hangar: function (group, toWorld, w, d, seed) { if (!KIT() || !KIT().fit) return null; return run("hangar", fitHangar, [group, toWorld, w, d, seed]); },
     // the pen and the small props, for other small buildings (the marina's
     // harbour office, the dock gatehouse): job(group, toWorld(x, z) -> {x, y, z}, cols)

@@ -189,7 +189,8 @@
     while (i > 0 && _d[i - 1] > d) { _w[i] = _w[i - 1]; _d[i] = _d[i - 1]; i--; }
     _w[i] = p; _d[i] = d;
   }
-  function stands(p) { return p && p.pos && !p.dead && !(p.ko > 0) && !p.inCar && !(p.enterT > 0) && p.group && p.group.visible; }
+  // (a man asleep in his bunk threw the shadow of a man standing in front of the lockers)
+  function stands(p) { return p && p.pos && !p.dead && !(p.ko > 0) && !p._propBed && !p._propLie && !p.inCar && !(p.enterT > 0) && p.group && p.group.visible; }
   function pick(B, bi, holder) {
     nw = 0;
     const far = Math.min(B.reach || 20, 30);
@@ -221,7 +222,7 @@
   function drive(S, B, dt) {
     const p = S.who, x = p.pos.x, z = p.pos.z, dx = x - B.ox, dz = z - B.oz, d = Math.sqrt(dx * dx + dz * dz) || 1e-3, ux = dx / d, uz = dz / d;
     S.k = S.seen ? Math.min(1, S.k + dt * 7) : Math.max(0, S.k - dt * 7);
-    const y0 = p.pos.y, h = MAN * (p.group && p.group.scale ? p.group.scale.y || 1 : 1), hl = Math.max(0.25, B.oy - y0);
+    const y0 = p.pos.y, h = MAN * (p.group && p.group.scale ? p.group.scale.y || 1 : 1) * (p._propSeat && p.state === "sit" ? 0.74 : 1), hl = Math.max(0.25, B.oy - y0);
     // how strong the light is on him is how black his shadow is
     const e = S.k * (B.kind === "phone" ? 0.55 : 0.95) * (1 - step((B.reach || 20) * 0.45, (B.reach || 20) * 0.95, d));
     let far = hl > h + 0.05 ? Math.min(LONG, d * h / (hl - h)) : LONG;

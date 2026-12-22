@@ -132,6 +132,28 @@
     const k = room < 30 ? 1 : P.stick;
     O.roll = r * k; O.pitch = p * k; O.yaw = 0;
   }
+  /* PAST YOU, NOT THROUGH YOU. Whoever is new at this pulls his nose straight at the
+     nearest one; two jets nose to nose close at 500 m/s, and two fights in three ended
+     as one ball of fire (the film of 2026-12-22: 22 s, full health).
+     The one who has flown before gets out of the way, whatever else he wanted: he
+     works out where the two of you will be nearest, and goes to the other side of it. */
+  const PASS_T = 1.2, PASS_M = 40;         // s ahead, m between you (earlier or wider, and he gives his place behind you away: measured)
+  function pass(P, me, w, nx, ny, nz, dt) {
+    if (P.passT > 0) P.passT -= dt;
+    if (F.sees && F.d < 1500) {
+      const rx = F.x - me.x, ry = F.y - me.y, rz = F.z - me.z, vx = F.vx - nx * me.v, vy = F.vy - ny * me.v, vz = F.vz - nz * me.v, vv = vx * vx + vy * vy + vz * vz, t = vv > 1 ? -(rx * vx + ry * vy + rz * vz) / vv : -1;
+      if (t > 0 && t < PASS_T) {
+        const mx = rx + vx * t, my = ry + vy * t, mz = rz + vz * t, m = Math.hypot(mx, my, mz);
+        if (m < PASS_M) {
+          // away from where you will be; dead on, to his own side. Up or down as it lies, never into the ground
+          const cx = nz, cz = -nx; let s = -(mx * cx + mz * cz); if (!(P.passT > 0)) P.ps = Math.abs(s) > 6 ? (s > 0 ? 1 : -1) : P.side; P.passT = 0.35;
+          P.pu = my < -4 || me.y - w.floor < 160 ? 0.5 : my > 4 ? -0.35 : 0.35;
+        }
+      }
+    }
+    if (!(P.passT > 0)) return false;
+    steer(P, me, w, nx + nz * P.ps * 1.6, P.pu, nz - nx * P.ps * 1.6, true, dt); P.out.roll = clamp(-P.ps, -1, 1); P.out.pitch = me.y - w.floor < 90 ? 1 : 0.9; return true;
+  }
   function throttle(P, me, want) { P.out.thr = me.v < want - 6 ? 1 : me.v > want + 14 ? -1 : 0; }
 
   function think(P, me, foe, w, dt) {
@@ -186,6 +208,7 @@
       }
       O.missile = P.lock >= 1;
     }
+    if (pass(P, me, w, nx, ny, nz, dt)) O.gun = O.gun && F.d > 220;
     O.mode = P.mode; return O;
   }
 

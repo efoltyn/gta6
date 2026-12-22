@@ -1683,6 +1683,8 @@
   function exitAircraftWithDoors() {
     const P = CBZ.player;
     const craft = P && P._aircraft;
+    if (craft && craft._auto && !craft.onGround) return;      // (nobody opens that door in the air)
+    if (craft && craft._auto) { const f = craft._auto; craft._auto = null; f.phase = "failed"; if (f.onFail) f.onFail("left"); }
     if (!craft || !CBZ.aircraftDoorArc) { exitAircraft(); return; }
     CBZ.aircraftDoorArc.exitCraft(craft, exitAircraft);
   }
@@ -1894,6 +1896,8 @@
     const L = CBZ.lockonState ? CBZ.lockonState() : null; return L && L.locked && f.d > GUN_NEAR && craft.ammo > 0 ? "missile" : "gun";
   }
   CBZ.cityIsFighter = fighter;
+  // you and one of theirs in the air: the red square looks for him, not for what is parked below (systems/lockon.js)
+  CBZ.cityInDogfight = function () { const c = _aircraftFlying(); if (!fighter(c) || c.onGround) return false; const f = foe(c); return !!f && f.y > floorY(f.x, f.z) + 14; };
   CBZ.cityAircraftTrigger = function (down) {
     const c = _aircraftFlying(); if (!c) return false; if (!down) { c.trig = false; return true; }
     if (fighter(c) && triggerIs(c) === "gun") c.trig = true; else fireMissile(c); return true;
@@ -1903,6 +1907,27 @@
     c.flares--; c.flareT = (CBZ.now || 0) + 700; return CBZ.airFight.flares("you", c.pos.x, c.pos.y, c.pos.z, c.vx || 0, c.vy || 0, c.vz || 0);
   };
   const _shot = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, vx: 0, vy: 0, vz: 0, mine: true, by: null, dmg: 12 }, _ld = { x: 0, y: 0, z: 0, t: 0 };
+  /* THE CAMERA LEANS TO THE FIGHT. An upright phone shows thirty degrees: whoever was
+     not dead ahead was an arrow at the edge, and his smoke, his wing and his fall
+     happened beside the picture. So the view turns round your aeroplane towards him,
+     by as much as he would be outside of it and no more: he stands over your nose
+     against the sky, you stay in the middle. Behind you is behind you (the arrow, and
+     [C]). When he goes down it watches him fall (CBZ.airWatch, city/aircraft.js).
+     craft.lean / craft.tilt rad, craft.camFar 0..1 (systems/camera.js reads the two last). */
+  function leanTo(craft, dt) {
+    let want = 0, tilt = 0, far = 0;
+    if (fighter(craft) && !craft.onGround && CBZ.camera) {
+      const W = CBZ.airWatch, w = W && W.pos && (CBZ.now || 0) < W.until && (CBZ.now || 0) >= W.from ? W.pos : null, f = w || foe(craft);
+      const dx = f ? f.x - craft.pos.x : 0, dy = f ? f.y - craft.pos.y : 0, dz = f ? f.z - craft.pos.z : 0, h = Math.hypot(dx, dz);
+      if (f && h < 1200) {
+        const vh = (CBZ.camera.fov || 60) * Math.PI / 360, hh = Math.atan(Math.tan(vh) * (CBZ.camera.aspect || 1)); let a = Math.atan2(dx, dz) - craft.heading; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI;
+        far = 1; const b = Math.abs(a), e = Math.atan2(dy, h || 1);
+        if (b < 1.9) { want = Math.sign(a) * Math.min(1.35, Math.max(0, b - hh * 0.5)); tilt = -Math.sign(e) * Math.min(0.5, Math.max(0, Math.abs(e) - vh * 0.3)); }
+      }
+    }
+    const k = 1 - Math.exp(-dt * 2.8); craft.lean = (craft.lean || 0) + (want - (craft.lean || 0)) * k; craft.tilt = (craft.tilt || 0) + (tilt - (craft.tilt || 0)) * k; craft.camFar = (craft.camFar || 0) + (far - (craft.camFar || 0)) * (1 - Math.exp(-dt * 1.2));
+    return craft.lean;
+  }
   // where he will be when your rounds are there, and how far your nose is off it (rad); null with nobody near enough
   function leadOf(craft) {
     const f = foe(craft); if (!f || f.d > 1150 || !CBZ.airFight) return null;
@@ -2743,6 +2768,10 @@
     }
     inp.yaw = (k["e"] ? 1 : 0) - (k["q"] ? 1 : 0);
     inp.thr = ((k[" "] || k["shift"]) ? 1 : 0) - (k["control"] ? 1 : 0);
+    // ONE THUMB FLIES, THE OTHER FIRES: nobody has a third for the throttle. In a fight,
+    // on glass, hands off the power buttons, the engine keeps the speed that turns best
+    // while you turn and gives everything when you do not.
+    if (ax && !inp.thr && fighter(craft) && !craft.onGround && CBZ.cityInDogfight()) { const hard = Math.abs(inp.roll) > 0.55, v = craft.airspeed || 0; inp.thr = hard ? (v > C.corner + 35 ? -1 : v < C.corner + 5 ? 1 : 0) : (craft.thr < 0.98 ? 1 : 0); if (hard && v > C.corner + 35 && craft.thr < 0.12) inp.thr = 0; }
 
     const env = _wingEnv;
     env.onGround = craft.onGround; env.agl = agl; env.authority = controlAuthority(craft);
@@ -2782,6 +2811,7 @@
   const _heliIn = { cycF: 0, cycR: 0, pedal: 0, coll: 0 };
   const _heliEnv = { top: 0, vlift: 0, authority: 1, onGround: false, autorotating: false, sink: 0 };
   function flyHeliV2(craft, dt) {
+    if (craft._auto) { autoStep(craft, dt); return; }         // you are in the back: the pilot flies
     const k = CBZ.keys || {};
     craft.perfVmax = HELI_TOP;   // published for the derived airspeed gauge (touch dial)
 
@@ -2887,7 +2917,8 @@
     craft.pos.z += craft.vz * dt;
     attempted.copy(craft.pos);
     const airframeHit = sweptAirframeImpact(craft, sweepFrom, attempted);
-    if (airframeHit && resolveAirframeImpact(craft, sweepFrom, attempted, airframeHit)) return;
+    if (airframeHit && craft._auto) pilotStops(craft._auto, craft, sweepFrom, airframeHit);
+    else if (airframeHit && resolveAirframeImpact(craft, sweepFrom, attempted, airframeHit)) return;
     // landing surface: terrain OR the roof / deck under us, every frame (the
     // query is a grid lookup now), swept from the higher of the two bellies
     craft._roof = roofUnder(craft, Math.max(sweepFrom.y, craft.pos.y) - craft.belly);
@@ -3001,7 +3032,7 @@
         !(CBZ.camRecenterSuspended && CBZ.camRecenterSuspended())) {
       // 0.04^dt: the chase swings in behind the nose with a ~0.3 s lag (it was
       // 0.15^dt, ~0.55 s, so a turn showed the camera catching up first)
-      CBZ.cam.yaw = CBZ.lerpAngle(CBZ.cam.yaw, craft.heading + Math.PI, 1 - Math.pow(0.04, dt));
+      CBZ.cam.yaw = CBZ.lerpAngle(CBZ.cam.yaw, craft.heading + Math.PI + leanTo(craft, dt), 1 - Math.pow(0.04, dt));
     }
     // resupply if you settle back onto the base
     if (RESUPPLY_AT_BASE && (craft.ammo < craft.maxAmmo || craft.gun < GUN_ROUNDS || craft.flares < FLARE_BURSTS)) {
@@ -3187,7 +3218,7 @@
     const show = fighter(craft) && !craft.onGround && !campaignActive();
     if (!_sight) {
       if (!show) return; const mk = function (css) { const d = document.createElement("div"); d.style.cssText = "position:fixed;left:0;top:0;pointer-events:none;z-index:57;display:none;will-change:transform;box-sizing:border-box;" + css; document.body.appendChild(d); return d; };
-      _sight = { cross: mk("width:16px;height:16px;background:linear-gradient(#dff4ff,#dff4ff) 50% 50%/16px 1.5px no-repeat,linear-gradient(#dff4ff,#dff4ff) 50% 50%/1.5px 16px no-repeat;opacity:.85;filter:drop-shadow(0 0 1px #000);"), ring: mk("border:2px solid #ffd27a;border-radius:50%;box-shadow:0 0 4px rgba(0,0,0,.6);"), on: null };
+      _sight = { cross: mk("width:22px;height:22px;background:linear-gradient(#fff,#fff) 50% 50%/20px 2px no-repeat,linear-gradient(#fff,#fff) 50% 50%/2px 20px no-repeat,linear-gradient(#0009,#0009) 50% 50%/22px 5px no-repeat,linear-gradient(#0009,#0009) 50% 50%/5px 22px no-repeat;"), ring: mk("border:3px solid #ffb62e;border-radius:50%;box-shadow:0 0 0 1.5px rgba(0,0,0,.65),inset 0 0 0 1.5px rgba(0,0,0,.65);"), on: null };
       _sight.cross.id = "airNose"; _sight.ring.id = "airLead";
     }
     const S = _sight, W = window.innerWidth || 1280, H = window.innerHeight || 720, put = function (el, x, y, z, r) {
@@ -3195,8 +3226,8 @@
       _rwrProj.set(x, y, z).project(CBZ.camera); el.style.display = "block"; el.style.transform = "translate(" + ((_rwrProj.x * 0.5 + 0.5) * W - r).toFixed(1) + "px," + ((-_rwrProj.y * 0.5 + 0.5) * H - r).toFixed(1) + "px)";
     };
     if (!show) { S.cross.style.display = S.ring.style.display = "none"; return; }
-    const L = leadOf(craft), cp = Math.cos(craft.pitch), d = L ? L.d : 700; put(S.cross, craft.pos.x + Math.sin(craft.heading) * cp * d, craft.pos.y + Math.sin(craft.pitch) * d, craft.pos.z + Math.cos(craft.heading) * cp * d, 8);
-    if (L && L.off < 1.2 && craft.gun > 0) { const on = L.off < (CBZ.touchMode ? 0.044 : 0.018), r = on ? 11 : 16; if (S.on !== on) { S.on = on; S.ring.style.width = S.ring.style.height = r * 2 + "px"; S.ring.style.borderColor = on ? "#ff3b30" : "#ffd27a"; } put(S.ring, L.x, L.y, L.z, r); } else S.ring.style.display = "none";
+    const L = leadOf(craft), cp = Math.cos(craft.pitch), d = L ? L.d : 700; put(S.cross, craft.pos.x + Math.sin(craft.heading) * cp * d, craft.pos.y + Math.sin(craft.pitch) * d, craft.pos.z + Math.cos(craft.heading) * cp * d, 11);
+    if (L && L.off < 1.2 && craft.gun > 0) { const on = L.off < (CBZ.touchMode ? 0.044 : 0.018), r = on ? 14 : 19; if (S.on !== on) { S.on = on; S.ring.style.width = S.ring.style.height = r * 2 + "px"; S.ring.style.borderColor = on ? "#ff3b30" : "#ffb62e"; } put(S.ring, L.x, L.y, L.z, r); } else S.ring.style.display = "none";
     // what you hear
     let lock = 0, msl = 0; if (th) { for (let i = 0; i < th.jets.length; i++) lock = Math.max(lock, th.jets[i].lock || 0); for (let i = 0; i < th.missiles.length; i++) if (th.missiles[i].inbound) msl++; }
     if ((_tickT -= dt) <= 0 && (msl || lock > 0.12)) { _tickT = msl ? 0.13 : 0.62 - 0.46 * lock; if (CBZ.sfx) try { CBZ.sfx("key", { pitch: msl ? 2.3 : 1.7, volume: msl ? 0.42 : 0.16 + 0.16 * lock }); } catch (e) {} }
@@ -3404,19 +3435,7 @@
     c.pos.x += c.vx * dt; c.pos.y += c.vy * dt; c.pos.z += c.vz * dt;
     _fAtt.copy(c.pos);
     const hit = (f.phase === "spool" || f.phase === "down") ? null : sweptAirframeImpact(c, _fFrom, _fAtt);
-    if (hit) {
-      c.pos.copy(_fFrom);
-      if ((hit.ny || 0) > 0.6) {
-        // a deck under the skids: it is down on it
-        if (c.vy < 0) c.vy = 0;
-        c.onGround = true;
-      } else {
-        // the pilot sees the wall: stop short, climb over it
-        c.vx = 0; c.vz = 0; if (c.vy < 0) c.vy = 0;
-        f.cruiseY = Math.max(f.cruiseY, c.pos.y + 15);
-        if (f.phase === "approach" || f.phase === "descend") f.phase = "climb";
-      }
-    }
+    if (hit) pilotStops(f, c, _fFrom, hit);
     c._roof = roofUnder(c, Math.max(_fFrom.y, c.pos.y) - c.belly);
     const gy = floorY(c.pos.x, c.pos.z), surfY = c._roof == null ? gy : Math.max(gy, c._roof);
     const minY = surfY + restOf(c);
@@ -3430,11 +3449,54 @@
     } else if (f.dead && c.onGround && f.phase !== "spool") {
       ferryLanded(f, surfY);
     }
-    // no progress in a long while (boxed in by towers it cannot see over): set down here
+    boxedIn(f, c, dt, surfY);
+  }
+  function pilotStops(f, c, from, hit) {
+    c.pos.copy(from);
+    if ((hit.ny || 0) > 0.6) {
+      // a deck under the skids: it is down on it
+      if (c.vy < 0) c.vy = 0;
+      c.onGround = true;
+    } else {
+      // the pilot sees the wall: stop short, climb over it
+      c.vx = 0; c.vz = 0; if (c.vy < 0) c.vy = 0;
+      f.cruiseY = Math.max(f.cruiseY, c.pos.y + 15);
+      if (f.phase === "approach" || f.phase === "descend") f.phase = "climb";
+    }
+  }
+  // no progress in a long while (boxed in by towers it cannot see over): set down here
+  function boxedIn(f, c, dt, surfY) {
     const d = Math.hypot(f.to.x - c.pos.x, f.to.z - c.pos.z);
     if (d < f.best - 1) { f.best = d; f.stall = 0; } else if (f.phase !== "spool" && f.phase !== "down" && f.phase !== "descend") f.stall += dt;
     if (f.stall > 40) { f.to.x = c.pos.x; f.to.z = c.pos.z; f.to.y = surfY; f.phase = "descend"; f.hold = c.heading; f.stall = 0; f.best = 0; }
   }
+  /* ============================================================
+     YOU ARE FLOWN. The helicopter you sit in, its own crew at the controls:
+     the ferry's pilot (ferryInputs) on your own flight step, so it is the same
+     machine in the same air, with you aboard. While he has a place to go your
+     keys do nothing and nobody gets out in the air; on the ground it is an
+     ordinary parked helicopter again.
+       CBZ.airFlyTo({ to: {x, z, y?}, onLanded, onFail }) -> { phase(), to(x, z), craft } or null
+     ============================================================ */
+  function autoStep(c, dt) {
+    const f = c._auto; f.t += dt;
+    if (c.destroyed || (c.maxHp > 0 && c.hp <= 0)) { c._auto = null; f.phase = "failed"; if (f.onFail) f.onFail("lost"); return; }
+    heliPhysics(c, ferryInputs(f, dt), dt);
+    const gy = floorY(c.pos.x, c.pos.z);
+    boxedIn(f, c, dt, c._roof == null ? gy : Math.max(gy, c._roof));
+    if (f.phase === "down" && (f.downT += dt) > 1.2) { c._auto = null; c.vx = c.vy = c.vz = 0; f.phase = "landed"; if (f.onLanded) f.onLanded(c); }
+  }
+  CBZ.airFlyTo = function (o) {
+    const c = _aircraftFlying();
+    if (!c || c.kind !== "heli" || c.destroyed || !o || !o.to) return null;
+    const f = c._auto = { craft: c, rec: null, to: { x: o.to.x, y: o.to.y != null ? o.to.y : floorY(o.to.x, o.to.z), z: o.to.z }, pilot: null, phase: c.onGround ? "spool" : "climb", t: 0,
+      onLanded: o.onLanded || null, onFail: o.onFail || null, cruiseY: ferryCruiseY(c.pos.x, c.pos.z, o.to.x, o.to.z), best: 1e9, stall: 0, downT: 0, hold: c.heading || 0, dead: false };
+    return {
+      craft: c, phase: function () { return f.phase; },
+      // the place has moved: he turns for it, unless he is already coming down
+      to: function (x, z) { if (c._auto !== f || f.phase === "descend" || f.phase === "down") return false; f.to = { x: x, y: floorY(x, z), z: z }; f.best = 1e9; f.cruiseY = Math.max(f.cruiseY, ferryCruiseY(c.pos.x, c.pos.z, x, z)); if (f.phase === "approach") f.phase = "cruise"; return true; },
+    };
+  };
   function ferryOff(f) {
     const i = ferries.indexOf(f); if (i >= 0) ferries.splice(i, 1);
     f.craft._ferry = null; f.craft._noPilot = false;

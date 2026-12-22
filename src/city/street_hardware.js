@@ -573,7 +573,9 @@
     if (!s || !s.center) return 12;
     return Math.hypot(s.center.x, s.center.y, s.center.z) + s.radius;
   }
-  function cellOf(x, z) { return Math.floor(x / CELL) + "," + Math.floor(z / CELL); }
+  // (a phone is sent instance by instance, core/drawpack.js: small cells there only cost draws)
+  const CELLS = PHONE ? CELL * 3 : CELL;
+  function cellOf(x, z) { return Math.floor(x / CELLS) + "," + Math.floor(z / CELLS); }
   // o: {cast, receive, order, userData, perMesh(im, count)}
   function chunked(name, geo, mat, items, o) {
     o = o || {};
@@ -665,6 +667,7 @@
       const hideHighAir = camY > 420 && (isLens || isMicro || isLampOrMast || nm.indexOf("signal") === 0 || nm.indexOf("kerb-tree") === 0);
       for (let i = 0; i < set.meshes.length; i++) {
         const m = set.meshes[i], c = m._cellC;
+        if (PHONE) m.userData.drawDist = md || 0;      // (each lamp and hydrant by its own distance: core/drawpack.js)
         let vis = set.enabled && !hideHighAir;
         if (vis && md && c && cam) vis = Math.hypot(c.x - cam.x, (c.y || 0) - camY, c.z - cam.z) - c.r < md;
         if (vis && occOn && !shFrame && m._cellBox) {

@@ -6978,8 +6978,9 @@
   /* ---- WAITING WITH ONE'S BACK TO A WALL ------------------------------------
      Everybody on the street who stopped stood in the open like a post. One in six
      (and it is always the same ones) goes to a wall that is near when he has
-     nothing on, turns round, lets his back down on it with his arms folded or his
-     hands in his pockets, stays a while and walks on. Anything that happens
+     nothing on, or to a railing or a parked car (his seat against it), turns round,
+     lets his back down on it with his arms folded, his hands in his pockets or a
+     cigarette, stays a while and walks on. Anything that happens
      outranks it: think() only gets here when nothing has. The body is
      entities/character.js leanBack. */
   const _lnHit = {}, _lnO = { filter: function (c) { return !c._street && !c._bd && !c.door && !c.car && !c.ent; } }, LEAN_D = 0.36, LEAN_BACK = 0.13, LEAN_H = 1.3;
@@ -6988,18 +6989,37 @@
     const x = ped.pos.x, y = ped.pos.y || 0, z = ped.pos.z;
     for (let i = 0; i < 4; i++) {
       const dx = i === 0 ? 1 : i === 1 ? -1 : 0, dz = i === 2 ? 1 : i === 3 ? -1 : 0;      // (the city's walls run along x and z)
-      const c = CBZ.rayColliders(x, y + LEAN_H, z, dx, 0, dz, 4.5, _lnHit, _lnO); if (!c) continue;
+      let H = LEAN_H, c = CBZ.rayColliders(x, y + LEAN_H, z, dx, 0, dz, 4.5, _lnHit, _lnO);
+      if (!c) {                                            // (nothing that high: a railing, a low wall)
+        c = CBZ.rayColliders(x, y + 0.7, z, dx, 0, dz, 4.5, _lnHit, _lnO); const top = c && c.y1 != null ? c.y1 - y : 0;
+        if (!(top > 0.82 && top < 1.3)) continue; H = top - 0.05;
+      }
       const t = _lnHit.t; if (t < 0.4 || !(Math.abs(_lnHit.nx) > 0.98 || Math.abs(_lnHit.nz) > 0.98)) continue;
       // flat and whole where his back and his seat go: the same wall a shoulder to each side, and low down
       let flat = true;
-      for (let s = -1; s <= 1 && flat; s += 2) for (let h = 0; h < 2 && flat; h++) { const q = CBZ.rayColliders(x + dz * 0.32 * s, y + (h ? LEAN_H : 0.6), z + dx * 0.32 * s, dx, 0, dz, 5, _lnHit, _lnO); flat = !!q && Math.abs(_lnHit.t - t) < 0.04; }
+      for (let s = -1; s <= 1 && flat; s += 2) for (let h = 0; h < 2 && flat; h++) { const q = CBZ.rayColliders(x + dz * 0.32 * s, y + (h ? H - 0.03 : 0.6), z + dx * 0.32 * s, dx, 0, dz, 5, _lnHit, _lnO); flat = !!q && Math.abs(_lnHit.t - t) < 0.04; }
       if (!flat) continue;
       const sx = x + dx * (t - LEAN_D), sz = z + dz * (t - LEAN_D);
       // not in anybody's doorway, and not on top of somebody
       let free = true; const near = CBZ.queryCollidersNear ? CBZ.queryCollidersNear(sx, sz, 1.7, _doorNear) : null;
       if (near) for (let k = 0; k < near.length && free; k++) if (near[k]._street || near[k]._bd) free = false;
       if (free && nearestActor(ped, 6, function (o) { return Math.hypot(o.pos.x - sx, o.pos.z - sz) < 1.1; })) free = false;
-      if (free) return { x: sx, z: sz, nx: -dx, nz: -dz };
+      if (free) return { x: sx, z: sz, nx: -dx, nz: -dz, h: H };
+    }
+    return carSpot(ped);
+  }
+  // the near side of a car that is parked and empty, by its front door
+  function carSpot(ped) {
+    const cars = CBZ.cityCars; if (!cars) return null;
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i]; if (!c || !c.pos || c.dead || c.player || c.driver || c._driver || Math.abs(c.v || 0) > 0.02 || c.burning || c.onFire) continue;
+      const px = ped.pos.x - c.pos.x, pz = ped.pos.z - c.pos.z; if (px * px + pz * pz > 36 || Math.abs((c.pos.y || 0) - (ped.pos.y || 0)) > 0.6) continue;
+      const D = c.model || {}, w = D.w || 1.9, l = D.l || 4.3; if ((D.h || 1.45) < 1.2 || w < 1.4 || l > 7) continue;
+      const h = c.heading != null ? c.heading : 0, fx = Math.sin(h), fz = Math.cos(h), side = px * fz - pz * fx; if (Math.abs(side) < w / 2 + 0.2) continue;      // (he is beside it already, on the pavement's side)
+      const s = side > 0 ? 1 : -1, nx = fz * s, nz = -fx * s, along = l * 0.10, sx = c.pos.x + fx * along + nx * (w / 2 + LEAN_D), sz = c.pos.z + fz * along + nz * (w / 2 + LEAN_D);
+      const near = CBZ.queryCollidersNear ? CBZ.queryCollidersNear(sx, sz, 0.45, _doorNear) : null, y = ped.pos.y || 0; let free = true;
+      if (near) for (let k = 0; k < near.length && free; k++) { const b = near[k]; if (b.minX != null && b.maxX > sx - 0.4 && b.minX < sx + 0.4 && b.maxZ > sz - 0.4 && b.minZ < sz + 0.4 && !(b.y1 < y + 0.3) && !(b.y0 > y + 1.8)) free = false; }
+      if (free && !nearestActor(ped, 7, function (o) { return Math.hypot(o.pos.x - sx, o.pos.z - sz) < 1.1; })) return { x: sx, z: sz, nx: nx, nz: nz, h: 0.95, car: c };
     }
     return null;
   }
@@ -7010,13 +7030,15 @@
     ped._leanNext = now + 25000 + roleHash(ped, 0x1EA6) * 60000;
     if (roleHash(ped, 0x1EA4) > 0.17 || ped._role === "jogger" || ped.child || ped.staffPost || ped.guard || ped.companion || ped.partner || ped.controlled || ped.moveOrder || !ped.char || !ped.char.model) return false;
     const s = leanSpot(ped); if (!s) return false;
-    ped._lean = { x: s.x, z: s.z, nx: s.nx, nz: s.nz, ph: 0, t: now, secs: 14 + roleHash(ped, 0x1EA7) * 26, pose: roleHash(ped, 0x1EA8) < 0.55 ? "foldarms" : "tellPockets" };
+    ped._lean = { x: s.x, z: s.z, nx: s.nx, nz: s.nz, h: s.h || LEAN_H, car: s.car || null, cx: s.car ? s.car.pos.x : 0, cz: s.car ? s.car.pos.z : 0, ph: 0, t: now, secs: 14 + roleHash(ped, 0x1EA7) * 26, pose: roleHash(ped, 0x1EA8) < 0.42 ? "foldarms" : roleHash(ped, 0x1EA8) < 0.72 ? "smoke" : "tellPockets" };
     return true;
   }
   function endLean(ped) { const L = ped._lean; ped._lean = null; if (ped.moveOrder && ped.moveOrder._ln) ped.moveOrder = null; if (L && ped.char && ped.char.pose === L.pose) ped.char.pose = null; }
   function tickLean(ped) {
     const L = ped._lean, now = CBZ.now || 0, d = Math.hypot(ped.pos.x - L.x, ped.pos.z - L.z); L.at = now;
-    if (now - L.t > (L.ph === 2 ? L.secs * 1000 : 7000) || (L.ph > 0 && d > 0.45)) { endLean(ped); ped.state = "walk"; return false; }
+    if (now - L.t > (L.ph === 2 ? L.secs * 1000 : 7000) || (L.ph > 0 && d > 0.45) ||
+        (L.car && (L.car.dead || L.car.player || L.car.driver || Math.hypot(L.car.pos.x - L.cx, L.car.pos.z - L.cz) > 0.06))) { endLean(ped);      // (somebody wants his car)
+      ped.state = "walk"; return false; }
     ped.path = null; ped.finalGoal = null; ped.pause = 0.3; if (!ped._cr) { ped._cr = LEAN_D - 0.02; ped._crT = now; }
     if (L.ph === 0) {
       let o = ped.moveOrder; if (!o || !o._ln) o = ped.moveOrder = { _ln: true, x: 0, z: 0, speed: 0, stop: 0.1, face: null, strafe: false, vffX: 0, vffZ: 0, leg: false, t: 0 };
@@ -7030,7 +7052,7 @@
     if (L.ph === 1) { if (off < 0.12) { L.ph = 2; L.t = now; } return true; }
     // how far back: until his shoulders are on it
     const gap = Math.max(0, (ped.pos.x - L.x) * L.nx + (ped.pos.z - L.z) * L.nz + LEAN_D - LEAN_BACK), k = ped.char.group.scale.y || 1;
-    ped.char.leanTilt = Math.asin(Math.min(0.26, gap / (LEAN_H * k))); ped.char.leanAt = now;
+    ped.char.leanTilt = Math.asin(Math.min(0.26, gap / (L.h * k))); ped.char.leanAt = now;
     if (!ped.char.pose) ped.char._lnPose = ped.char.pose = L.pose;
     return true;
   }

@@ -878,17 +878,20 @@
   const PILOT_REACH = 170;
   function militaryPilot(rec) {
     const troops = CBZ.militaryPersonnel ? CBZ.militaryPersonnel() : (CBZ.cityMilitaryPersonnel || []);
-    let best = null, bd = Infinity;
+    let best = null, bd = Infinity, off = null, od = Infinity;
     for (let i = 0; i < troops.length; i++) {
       const p = troops[i];
       if (!p || p.dead || p._milPilot || p._airPilot || (CBZ.body && CBZ.body.busy && CBZ.body.busy(p))) continue;
       if (p.inCar || p._npcAttached || p.surrender || (p.ko || 0) > 0) continue;
       if (CBZ.boardingHolds && CBZ.boardingHolds(p)) continue;
       const d = Math.hypot(p.pos.x - rec.pos.x, p.pos.z - rec.pos.z);
-      if (boardOn() && d > PILOT_REACH) continue;
+      if (boardOn() && d > PILOT_REACH) { if (d < od) { od = d; off = p; } continue; }
       if (d < bd) { bd = d; best = p; }
     }
-    return best;
+    // (nobody stands near it: he comes from further off, and where nobody watches the
+    // apron nobody sees how long he took. One jet went up and the base had no second
+    // pilot, with forty men on it.)
+    return best || (off && !playerNear(rec, BOARD_VIEW) ? off : null);
   }
   // ============================================================
   //  CREW — a gunship is flown by PEOPLE, and the people are real game NPCs.
@@ -3054,6 +3057,7 @@
     j.fired = true;                           // a dying jet never gets its missile off
     if (j.burn) j.burn.visible = false;       // flame out; the smoke trail takes over
     closeJetContrails(j);
+    CBZ.airWatch = { pos: j.pos, from: CBZ.now || 0, until: (CBZ.now || 0) + 5200 };                  // (the camera watches him fall: city/playeraircraft.js leanTo)
     if (CBZ.airWound) { CBZ.airWound.clear(j); CBZ.airWound.down(j, how || "gun", j.dir); }        // a wing, or fire; and he gets out, or not
     if (j.pos) shakeNear(j.pos.x, j.pos.y, j.pos.z, 0.4, 170);
     if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(60);
@@ -3743,7 +3747,9 @@
 
       // Seamlessly transition between ground-strafe and 3D air-to-air dogfight
       // if the player takes off or lands mid-pursuit.
-      if (airDogfight && (j.phase === "inbound" || j.phase === "attack" || j.phase === "egress")) {
+      // (called home and called back: whoever is whole and has fuel turns round)
+      const back = j.phase === "return" && stars >= JET_STAR && j.hp >= j.maxHp * 0.4 && j.life < 260 && j.pos.y > 25;
+      if (airDogfight && (back || j.phase === "inbound" || j.phase === "attack" || j.phase === "egress")) {
         j.phase = "dogfight"; j.phaseT = 0; j.fly = null;
       } else if (!airDogfight && j.phase === "dogfight") {
         j.phase = "inbound"; j.phaseT = 0; j.fly = null;
@@ -3751,6 +3757,10 @@
 
       if (j.phase === "dogfight") {
         const o = flyPilot(j, liveAim, dt); if (!o) { j.phase = "inbound"; continue; }
+        // A PILOT WHO SEES YOU SEES YOU: your stars do not go grey while he is behind you
+        // (city/armyhunt.js: every eye of theirs is one "last seen"). They did, in the
+        // middle of a turning fight, and he broke off and landed.
+        if (j.mind.t - j.mind.knows < 1 && (j.sayT = (j.sayT || 0) - dt) <= 0 && CBZ.armyEyes && CBZ.armyEyes.report) { j.sayT = 0.5; CBZ.armyEyes.report("air", j); }
         plume(j, 0.35 + 0.85 * (j.fly.thr || 0)); if (CBZ.airWound) CBZ.airWound.smoke(j, dt);
         j.missileCD = (j.missileCD || 0) - dt; j.gunCD = (j.gunCD || 0) - dt;
         if (o.missile && j.ammo > 0 && j.missileCD <= 0) { j.ammo--; j.missileCD = 7 + rng() * 5; j.mind.lock = 0; fireJet(j, true); }
@@ -3796,7 +3806,7 @@
       } else if (j.phase === "landing") {
         const runwayZ = j.home.z + 22;
         const tx = j.home.x + 8, tz = runwayZ;
-        seekPoint(j, tx, tz, 0.58);
+        seekPoint(j, tx, tz, 0.58 + 0.9 * Math.max(0, Math.min(1, (60 - j.speed) / 40)));      // (slow, he comes round tighter: he could orbit his own runway)
         const d = Math.hypot(tx - j.pos.x, tz - j.pos.z);
         const targetSpeed = Math.max(16, Math.min(48, d * 0.55));
         j.speed += (targetSpeed - j.speed) * Math.min(1, dt * 1.2); fly(j, j.speed);
@@ -3805,7 +3815,9 @@
         j.group.rotation.x += ((j.pos.y > 1 ? 0.08 : 0) - j.group.rotation.x) * Math.min(1, dt * 2);
         j.group.rotation.z *= Math.pow(0.05, dt);
         plume(j, 0.42);
-        if (d < 8 && j.pos.y < 1.3) { j.pos.y = 0; j.phase = "taxiHome"; j.phaseT = 0; j.speed = 7; }
+        // (on the ground and near it is there: at sixteen metres a second he turned circles
+        // of twenty-seven round a spot he had to come within eight of, for ever)
+        if ((d < 8 || (d < 70 && j.speed < 24)) && j.pos.y < 1.3 + d * 0.06) { j.pos.y = 0; j.phase = "taxiHome"; j.phaseT = 0; j.speed = 7; }
       } else if (j.phase === "taxiHome") {
         const d = Math.hypot(j.home.x - j.pos.x, j.home.z - j.pos.z);
         seekPoint(j, j.home.x, j.home.z, 0.7);
@@ -3890,7 +3902,7 @@
         vx: j.dir.x * (j.speed || 0), vy: j.dir.y * (j.speed || 0), vz: j.dir.z * (j.speed || 0),
         heading: j.heading || 0, pitch: j.pitch || 0, roll: j.roll || 0,
         speed: j.speed || 0, phase: j.phase, ammo: j.ammo || 0,
-        mode: j.mind ? j.mind.mode : null, lock: j.mind && j.ammo > 0 && j.missileCD < 1 ? j.mind.lock || 0 : 0, pilot: j.mind && CBZ.airPilot ? CBZ.airPilot.name(j.mind) : null,
+        mode: j.mind && j.phase === "dogfight" ? j.mind.mode : null, lock: j.mind && j.ammo > 0 && j.missileCD < 1 ? j.mind.lock || 0 : 0, pilot: j.mind && CBZ.airPilot ? CBZ.airPilot.name(j.mind) : null,
         dist: Math.hypot(dx, dy, dz), hp: j.hp, maxHp: j.maxHp,
         label: "F-35",
       });

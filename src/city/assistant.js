@@ -698,6 +698,15 @@
     e.ferry = h; e.pilot = p; e.phase = "fly"; e.t = 0;
     return true;
   }
+  /* A HELICOPTER THAT IS NOT YOURS COMES FOR YOU (the army's, for the head of
+     state): the same pilot, pads and flight; `onStand(craft, rec)` once it stands.
+     spec = { unitId, name, src: {x, z} where it is kept, from: who tells you } */
+  function sendHeli(spec, onStand) {
+    if (current()) return { ok: false, why: "There is one on its way already." };
+    const r = bringHeli({ kind: "heli", label: spec.name, spec: { name: spec.name, unitId: spec.unitId }, src: spec.src }, "army", spec.from);
+    if (r.ok) ERR[ERR.length - 1].onStand = onStand;
+    return r;
+  }
   function landed(e) {
     STATS.landed++;
     const p = e.pilot, c = e.ferry && e.ferry.craft;
@@ -709,6 +718,7 @@
       p.state = "idle"; p.speed = 0;
     }
     e.craft = c;
+    if (e.onStand) { const f = e.onStand; e.onStand = null; safe(function () { f(c, c && c.sourceRec); }); }
     const onPad = c && c.pos && Math.hypot(c.pos.x - e.pad.x, c.pos.z - e.pad.z) < (e.pad.r || 8) + 6;
     if (onPad) { text(e.from, "The " + e.label + " is on " + (e.pad.name || "the pad") + "."); gps(e.pad.x, e.pad.z, e.label); }
     else if (c && c.pos) { text(e.from, "Had to put the " + e.label + " down short of the pad. It's marked."); gps(c.pos.x, c.pos.z, e.label); }
@@ -768,7 +778,7 @@
       const recTaken = c && c.sourceRec && c.sourceRec.taken;
       if (p && !p.dead && !e.saidHi && dist(p.pos, me) < 6 && Math.abs(p.pos.y - me.y) < 3) {
         e.saidHi = true; e.hiT = e.t;
-        if (CBZ.citySay) safe(function () { CBZ.citySay(p, "She's fuelled. All yours.", "#ffffff", 2.4); });
+        if (CBZ.citySay) safe(function () { CBZ.citySay(p, e.who === "army" ? "After you, sir." : "She's fuelled. All yours.", "#ffffff", 2.4); });
       }
       if (boarded || recTaken || (e.saidHi && e.t - e.hiT > 4) || e.t > 600 || dist(me, e.pad) > 500) {
         goes(p, e.onRoof);
@@ -987,7 +997,7 @@
 
   CBZ.cityAssistant = {
     script: script, vehicles: vehicles, busy: function () { return !!current(); }, cancel: cancel,
-    deliverNew: deliverNew, deliverHeli: deliverHeli, dropNear: dropNear, isHeli: isHeliSpec,
+    deliverNew: deliverNew, deliverHeli: deliverHeli, sendHeli: sendHeli, dropNear: dropNear, isHeli: isHeliSpec,
     name: function () { return nameOf("assistant"); },
     errands: function () { return ERR.map(function (e) { return { id: e.id, kind: e.kind, who: e.who, phase: e.phase, label: e.label, spot: e.spot, pad: e.pad, car: e.car || null, t: e.t }; }); },
     stats: function () { return Object.assign({}, STATS, { live: ERR.length, leaving: LEAVING.length }); },
