@@ -145,7 +145,8 @@
         radome: { lx: 400, lz: 182, h: 14 },
         ils: { end: 0, locDist: 70, gsOffset: 60, gsSide: -1 },
         approach: [{ end: 0, len: 420, flashers: 5 }, { end: 1, len: 420, flashers: 0 }],
-        masts: [[-102, 152], [-34, 152], [34, 152], [102, 152], [-120, 292], [0, 292], [120, 292]],
+        // (none at 0,292: the link road into town starts there, down the middle of the car park)
+        masts: [[-102, 152], [-34, 152], [34, 152], [102, 152], [-120, 292], [-42, 292], [42, 292], [120, 292]],
         windsocks: [[-250, 55, 0.9], [250, 55, 0.9]],
         ulds: [[-345, 128, 0, 1], [-341, 125, 0, 1], [-330, 128, Math.PI / 2, 0], [-326, 128, Math.PI / 2, 1]],
       },

@@ -1254,6 +1254,7 @@
     }
     const TH = 1.7 * s;
     p.put(0, y0, 0, 0.035, TH * 0.78, 0.035, P.trunk, RP ? { cyl: 0.6 } : null);      // trunk
+    p.put(0, y0 + TH * 0.78, 0, 0.018, TH * 0.19, 0.018, P.trunk, RP ? { cyl: 0.7 } : null);   // ... and its leader, up to the top leaves (they hung in the air over a trunk that had stopped)
     // ONE TREE, ONE GREEN. Thin leaf boxes laid at any height and offset come
     // to rest a few mm apart in one plane; in three greens (and with two limbs
     // through the canopy) those pairs flickered for depth. A tree's leaves are
