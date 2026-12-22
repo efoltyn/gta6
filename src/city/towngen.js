@@ -264,6 +264,24 @@
     by.forEach(function (geos, col) { mergeAdd(root, geos, cmat(col), { cast: col !== 0x14171a }); });
   }
   CBZ.townWell = townWell;          // (the lab's asset kit shoots it alone)
+  /* A HARBOUR TOWN'S SQUARE HAS A SHIP'S ANCHOR ON IT, the old kind: a timber
+     stock across the top, an iron shank, two curved arms with their flukes,
+     the ring, set upright in two courses of stone with a few links of its
+     chain left lying round the foot. */
+  function townAnchor(root, x, y, z, stone, wood) {
+    const by = new Map(), IRON = 0x23282b, put = function (g, col) { g.translate(x, y, z); let a = by.get(col); if (!a) by.set(col, a = []); a.push(g); };
+    const B = function (w, h, d, px, py, pz, col, rx, rz) { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); g.translate(px, py, pz); put(g, col); };
+    const low = (((stone >> 16 & 255) * 0.8) << 16) | (((stone >> 8 & 255) * 0.8) << 8) | ((stone & 255) * 0.8);
+    B(2.3, 0.34, 2.3, 0, 0.17, 0, low); B(1.6, 0.36, 1.6, 0, 0.52, 0, stone);
+    B(0.2, 2.5, 0.2, 0, 1.95, 0, IRON);                                              // the shank, into the stone
+    { const g = new THREE.TorusGeometry(0.98, 0.1, 6, 16, 2.0); g.rotateZ(-Math.PI / 2 - 1.0); g.translate(0, 1.82, 0); put(g, IRON); }      // the arms, in one curve
+    for (const s of [-1, 1]) { B(0.5, 0.07, 0.5, s * 0.8, 1.32, 0, IRON, 0, s * 0.95); B(0.12, 0.34, 0.12, s * 0.93, 1.5, 0, IRON, 0, s * -0.5); }         // a fluke and its bill
+    B(0.28, 0.26, 2.3, 0, 3.0, 0, wood); for (const s of [-0.75, -0.35, 0.35, 0.75]) B(0.32, 0.3, 0.06, 0, 3.0, s, IRON);      // the stock, square to the arms, and its bands
+    { const g = new THREE.TorusGeometry(0.2, 0.035, 6, 14); g.translate(0, 3.38, 0); put(g, IRON); }
+    for (let i = 0; i < 9; i++) { const a = 0.5 + i * 0.3, g = new THREE.TorusGeometry(0.13, 0.035, 5, 10); if (i & 1) g.rotateX(1.1); else g.rotateX(Math.PI / 2); g.rotateY(-a); g.translate(Math.cos(a) * 0.62, 0.74, Math.sin(a) * 0.62); put(g, IRON); }
+    by.forEach(function (geos, col) { mergeAdd(root, geos, cmat(col), { cast: true }); });
+  }
+  CBZ.townAnchor = townAnchor;
   // a guarded step of the plan failed: say so, and keep it where a check can read it
   function twarn(tag, e) {
     (CBZ._townWarn = CBZ._townWarn || []).push(tag + ": " + ((e && e.stack) || e));
@@ -785,7 +803,7 @@
           try {
             FR = TP.fringe({ S: SP, cx: cx, cz: cz, free: fringeFree, salt: 7,
               gap: fl === "desert" ? 0.45 : 0.28,
-              sites: Object.assign({ church: true, school: cols * rows >= 4, tower: fl !== "snow" && fl !== "port" && cfg.shopDress !== "adobe" }, cfg.sites || null) });
+              sites: Object.assign({ church: true, school: cols * rows >= 4, tower: fl !== "snow" && fl !== "port" && fl !== "fishing" && cfg.shopDress !== "adobe" }, cfg.sites || null) });
           } catch (e) { FR = null; twarn("fringe " + cfg.name, e); }
           if (!PLAN && fcache && FR) fcache[fkey] = FR;
         }
@@ -1695,6 +1713,9 @@
         // a real pole with the nation's flag on it (city/flags.js), not a bare post
         if (CBZ.flags) CBZ.flags.pole(root, { x: sx, y: Y0, z: sz, height: 9, base: true });
         solid(sx, sz, 0.6, 0.6, 9);
+      } else if (cfg.squarePrefab === "anchor") {
+        townAnchor(root, sx, Y0, sz, pal.stone != null ? pal.stone : 0x8b8f92, WOOD);
+        solid(sx, sz, 2.4, 2.4, Y0 + 3.4);
       } else {
         townWell(root, sx, Y0, sz, pal.stone != null ? pal.stone : 0x9a8d72, WOOD);
         solid(sx, sz, 2.4, 2.4, Y0 + 1.0);              // the drum (posts and roof stand over it)
