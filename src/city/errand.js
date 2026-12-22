@@ -35,20 +35,24 @@
     const b = lot && lot.building, N = CBZ.cityNav;
     if (!b) return null;
     let d = null;
-    try { d = !b.motelOf && N && N.doorFor ? N.doorFor(lot) : null; } catch (e) { d = null; }
+    try { d = !b.motelOf && !b.fuelStation && N && N.doorFor ? N.doorFor(lot) : null; } catch (e) { d = null; }
     if (!d || d.nx == null) d = b.door;
     if (!d || d.x == null) return null;
     // which way is in: toward the counter, whatever sign the door's normal was written with
     const v = b.vendorSpot || { x: lot.cx, z: lot.cz }, L = Math.hypot(d.nx || 0, d.nz || 0) || 1;
     let nx = (d.nx || 0) / L, nz = (d.nz || 0) / L;
     if (!nx && !nz) nx = 1;
-    if ((v.x - d.x) * nx + (v.z - d.z) * nz < 0) { nx = -nx; nz = -nz; }
+    const outside = (v.x - d.x) * nx + (v.z - d.z) * nz < 0;
+    if (outside) { nx = -nx; nz = -nz; }
     /* WHERE THE WALL IS. The mainland writes a door as a point 1.6 m inside it,
        a town as one 1.6 m outside, a motel as its office's: the wall itself is
-       the shell's own face, and the way through it is a straight line. */
+       the shell's own face, and the way through it is a straight line. A
+       filling station is the exception: its shop stands at the back of the
+       forecourt, so its wall is 1.6 m from the point, on the side the normal
+       says (a mainland normal points in, a town's out). */
     const M = b.motelOf, wd = M && M.office ? M.office.door : null, cx = b.ox != null ? b.ox : lot.cx, cz = b.oz != null ? b.oz : lot.cz;
     const half = Math.abs(nx) > 0.5 ? (b.w || lot.w || 14) / 2 : (b.d || lot.d || 14) / 2;
-    const t = (cx - nx * half - d.x) * nx + (cz - nz * half - d.z) * nz;
+    const t = b.fuelStation ? (outside ? 1.6 : -1.6) : (cx - nx * half - d.x) * nx + (cz - nz * half - d.z) * nz;
     const wall = wd ? { x: wd.x, z: wd.z } : { x: d.x + nx * t, z: d.z + nz * t };
     const at = function (m) { return { x: wall.x + nx * m, z: wall.z + nz * m }; };
     return { out: at(-2.6), door: wall, inside: at(1.9), counter: b.counterFront || (b.vendorSpot ? toward(v, at(1.8), 1.9) : at(3)), nx: nx, nz: nz };

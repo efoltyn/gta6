@@ -225,6 +225,14 @@ function motel(W, label) {
   W.run(3); W.at(car.pos.x, car.pos.z + 10); car.jam = true; W.run(5);
   ok(run.phase !== "car" && !t.inCar && !car.npcDriver && t.cash >= run.loot, "car: stopped, he is out of it and running, the money still on him", run.phase);
 }
+// ---- the door, however its builder wrote it down: the wall is where the wall is
+{
+  const W = world(), E = W.C.cityErrand, lot = (door, more) => ({ cx: 0, cz: 0, w: 14, d: 14, kind: "food", building: Object.assign({ w: 14, d: 14, door, vendorSpot: { x: 0, z: -4.6 } }, more) });
+  const wall = (l) => { const w = E.wayIn(l); return w && +w.door.z.toFixed(2) + (w.out.z > w.door.z && w.inside.z < w.door.z ? "" : " (inside out)"); };
+  ok(wall(lot({ x: 0, z: 5.4, nx: 0, nz: -1 })) === "7", "door: the mainland's point inside it"); ok(wall(lot({ x: 0, z: 8.6, nx: 0, nz: 1 })) === "7", "door: a town's point outside it");
+  const st = { fuelStation: true, vendorSpot: { x: 0, z: -6 } };
+  ok(wall(lot({ x: 0, z: -1.4, nx: 0, nz: 1 }, st)) === "-3" && wall(lot({ x: 0, z: -4.6, nx: 0, nz: -1 }, st)) === "-3", "door: a filling station's shop, at the back of its forecourt", wall(lot({ x: 0, z: -1.4, nx: 0, nz: 1 }, st)));
+}
 // ---- buy
 {
   const W = world({ customers: true }), { C } = W, lot = W.shop("food", 0, 0);
