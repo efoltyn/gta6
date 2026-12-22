@@ -1711,10 +1711,11 @@
         let skipVis = false;
         if (_camFrOn) {
           _pedSph.center.set(gx, gy, gz); _pedSph.radius = 2.4;
-          if (!_camFr.intersectsSphere(_pedSph)) skipVis = true;
+          if (!_camFr.intersectsSphere(_pedSph) && !(_lensOn && _lensFr.intersectsSphere(_pedSph))) skipVis = true;
         }
         if (!skipVis && _occOn && CBZ.isSphereOccluded(gx, gy, gz, 1.85)) skipVis = true;
         if (skipVis) {
+          r.unseen = stamp;
           parkRig(r);
           if (_own) g._cbzMatrixOwnedFrame = _own;
           continue;
@@ -1870,6 +1871,10 @@
   const _camFr = new THREE.Frustum(), _camPM = new THREE.Matrix4();
   const _pedSph = new THREE.Sphere(), _pedV = new THREE.Vector3();
   let _camFrOn = false;
+  // the lens that took the last picture, when it was not the one cut for (a film
+  // camera, a scope, a tool): whoever it sees is in the next cut as well
+  const _lensFr = new THREE.Frustum(), _lensPM = new THREE.Matrix4();
+  let _lensOn = false, _lensAt = -9;
   /* HOLES ARE CLOSED UP. A slot somebody left is used again by the next man, but
      until there is one it is still sent to the GPU, a whole trunk or skull of
      triangles shrunk to a point: a crowd that had all gone over to their light
@@ -1984,7 +1989,7 @@
     if (_camFrOn && !p.mesh.castShadow && p.bValid) {
       _pedV.set(p.bx, p.by, p.bz);
       _pedSph.set(_pedV, p.br);
-      wantVis = _camFr.intersectsSphere(_pedSph);
+      wantVis = _camFr.intersectsSphere(_pedSph) || (_lensOn && _lensFr.intersectsSphere(_pedSph));
     }
     if (p.mesh.visible !== wantVis) p.mesh.visible = wantVis;
   }
@@ -2030,7 +2035,34 @@
   let _cutFor = null, _cutOn = false;
   CBZ.pedInstanceView = function (camera, force) {
     if (!camera || !_cutOn || CBZ.CONFIG.PED_INSTANCED === false) return false;
-    if (!force && camera === _cutFor && _cutM.equals(camera.matrixWorld) && _cutP.equals(camera.projectionMatrix)) return false;
+    const same = camera === _cutFor && _cutM.equals(camera.matrixWorld) && _cutP.equals(camera.projectionMatrix);
+    if (same && !force) return false;
+    if (!same) {
+      /* ANOTHER LENS THAN THE ONE CUT FOR. The crowd was cut again for it every
+         time, and everybody the game's camera had not in view was put away and
+         taken out again, each frame, for as long as a picture was taken by any
+         other. The next cut takes this lens in; this one is only made again if
+         somebody it left out is in the picture. */
+      _lensPM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      _lensFr.setFromProjectionMatrix(_lensPM); _lensAt = stamp;
+      if (!force) {
+        let missing = false;
+        for (const r of rigs.values()) {
+          if (r.unseen !== stamp || !r.group) continue;
+          _pedSph.center.set(r.group.position.x, (r.group.position.y || 0) + 1, r.group.position.z); _pedSph.radius = 1.6;
+          if (_lensFr.intersectsSphere(_pedSph)) { missing = true; break; }
+        }
+        if (!missing) {
+          // (a set of parts the first camera had none of in view was left out whole)
+          pools.forEach(function (p) {
+            if (!p.mesh || p.mesh.visible || !(p.next > 0) || !p.bValid) return;
+            _pedSph.center.set(p.bx, p.by, p.bz); _pedSph.radius = p.br;
+            if (_lensFr.intersectsSphere(_pedSph)) p.mesh.visible = true;
+          });
+          return false;
+        }
+      }
+    }
     tick(0, camera);
     return true;
   };
@@ -2085,7 +2117,8 @@
     } else {
       _camFrOn = false;
     }
-    _occOn = !lens && !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());   // (the occluders were drawn for the game's own camera)
+    _lensOn = !lens && stamp - _lensAt <= 2;
+    _occOn = !lens && !_lensOn && !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());   // (the occluders were drawn for the game's own camera)
     // the loop bumps CBZ._matrixOwnStamp once per frame; a stamp equal to it
     // is only ever good for THIS frame, so nothing here needs a teardown path
     _own = CBZ.CONFIG.PED_MATRIX_OWN !== false ? (CBZ._matrixOwnStamp || 0) : 0;
@@ -2406,6 +2439,91 @@
       }
     });
     return { ok: bad === 0, instances: n, mismatched: bad, worst: worst };
+  };
+  /* WHAT THE CROWD IS DRAWN AS, RIGHT NOW. Read only: call it after a picture has
+     been taken (CBZ.renderFrame, or any frame of play).
+       CBZ.crowdAudit()        every number below
+     tier    full / middle head / light body / far head, of those in the picture
+     px      heads in device pixels and as big as they are to the eye
+     colour, shadow   draws and thousands of triangles by part: `sets` are the
+             instanced ones, `own` the parts that drew themselves
+     why     what kept a body out of the sets
+     ready   what the title screen makes beforehand */
+  CBZ.crowdAudit = function (list) {
+    const L = list || CBZ.bots || [], cam = CBZ.camera, R = CBZ.renderer, dom = R && R.domElement, sun = CBZ.sun;
+    const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sp = new THREE.Sphere();
+    pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); fr.setFromProjectionMatrix(pm);
+    const triOf = (g) => (g.index ? g.index.count : g.attributes.position ? g.attributes.position.count : 0) / 3;
+    const shown = (o) => { for (let p = o; p; p = p.parent) if (p.visible === false) return false; return true; };
+    const sees = (o) => { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); return fr.intersectsSphere(sp.copy(g.boundingSphere).applyMatrix4(o.matrixWorld)); };
+    const partOf = (ch, o) => {
+      if (o === ch.head) return "skull";
+      const P = ch.parts, l = P.ll && P.ll.userData, r = P.rl && P.rl.userData;
+      for (let p = o; p; p = p.parent) {
+        if (p === ch.neck) return o.userData.hairStyle ? "hair" : (o.name || "face").replace(/[0-9_.:-]+.*/, "") || "face";
+        if ((l && p === l.foot) || (r && p === r.foot)) return "foot";
+        if (/hand/i.test(p.name)) return "hand";
+        if (p === P.la || p === P.ra) return "arm"; if (p === P.ll || p === P.rl) return "leg";
+      }
+      return "trunk";
+    };
+    const out = { stamp: stamp, device: CBZ.deviceClass, level: CBZ.qualityLevel, canvas: dom ? dom.width + "x" + dom.height + " css " + dom.clientWidth + "x" + dom.clientHeight : "?",
+      fov: +(+cam.fov).toFixed(1), aspect: +(+cam.aspect).toFixed(3), sunShadow: !!(sun && sun.castShadow) && !!(R && R.shadowMap && R.shadowMap.enabled), shadowFrom: (CBZ.pedLOD || {}).shadow,
+      people: L.length, noBody: 0, dead: 0, inPicture: 0, tier: {}, dyingTier: {}, hands: {}, castsShadow: 0, measured: 0, px: null, eyePx: null,
+      colour: { people: { sets: 0, own: 0, kTris: 0 }, world: { draws: 0, kTris: 0 } }, shadow: { people: { sets: 0, own: 0, kTris: 0 }, world: { draws: 0, kTris: 0 } },
+      parts: {}, why: { fading: 0, parked: 0, fallback: 0, notYetBound: 0, drawsItself: 0 }, lensCut: _lensOn, ready: {} };
+    const px = [], eye = [], poolPart = new Map(), mine = new Set(), add = (o, k, v) => { o[k] = (o[k] || 0) + v; };
+    for (const b of L) {
+      const ch = b && b.char; if (b && b.dead) out.dead++;
+      if (!ch || !ch.group) { out.noBody++; continue; }
+      const r = rigs.get(ch.group), p = ch._pxAt != null ? ch._px : -1;
+      if (p >= 0) out.measured++;
+      if (b._pedFade) out.why.fading++; if (r && r.parked) out.why.parked++; if (r && r.selfDrawn) out.why.drawsItself++; if (!r || !r.recs.length) out.why.notYetBound++;
+      if (b._rigSlot && b._rigSlot.shadowOn) out.castsShadow++;
+      const inside = p > 0 && shown(ch.group);
+      if (inside) {
+        out.inPicture++; px.push(p); eye.push(CBZ.rigEyePx ? CBZ.rigEyePx(ch) : p);
+        const F = ch.faceRest, t = (ch._tierAt === 2 ? "light body" : "full body") + ", " + (!F ? "?" : !F.near ? "far head" : F.mid ? "middle head" : "real head");
+        add(b.dead ? out.dyingTier : out.tier, t, 1); add(out.hands, ch._handAt === 2 ? "light" : "full", 1);
+      }
+      ch.group.traverse(function (o) {
+        if (!o.isMesh) return; mine.add(o);
+        const n = partOf(ch, o), rec = o._pinst;
+        if (rec && !rec.parked && rec.slot >= 0) { if (!poolPart.has(rec.pool)) poolPart.set(rec.pool, {}); add(poolPart.get(rec.pool), n, 1); return; }
+        if (o.layers.mask === HIDE_MASK || (r && r.parked) || !shown(o)) return;
+        const P = out.parts[n] || (out.parts[n] = { sets: 0, own: 0, kTris: 0 }), t = triOf(o.geometry) / 1000;
+        if (sees(o)) { P.own++; P.kTris += t; out.colour.people.own++; out.colour.people.kTris += t; out.why.fallback++; }
+        if (out.sunShadow && o.castShadow) { out.shadow.people.own++; out.shadow.people.kTris += t; }
+      });
+    }
+    const sets = new Set();
+    pools.forEach(function (p) {
+      if (!p.mesh) return; sets.add(p.mesh);
+      if (!p.mesh.count || !shown(p.mesh)) return;
+      const by = Object.entries(poolPart.get(p) || { others: 1 }).sort((a, b) => b[1] - a[1])[0][0], t = triOf(p.mesh.geometry) * p.mesh.count / 1000;
+      const P = out.parts[by] || (out.parts[by] = { sets: 0, own: 0, kTris: 0 });
+      P.sets++; P.kTris += t; out.colour.people.sets++; out.colour.people.kTris += t;
+      if (out.sunShadow && p.mesh.castShadow) { out.shadow.people.sets++; out.shadow.people.kTris += t; }
+    });
+    const W = {};
+    CBZ.scene.traverse(function (o) {
+      if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.geometry || mine.has(o) || sets.has(o) || !o.layers.test(cam.layers) || !shown(o) || (o.isInstancedMesh && !o.count)) return;
+      const t = triOf(o.geometry) * (o.isInstancedMesh ? o.count : 1) / 1000;
+      if (o.frustumCulled === false || (o.isInstancedMesh && o.boundingSphere ? fr.intersectsSphere(sp.copy(o.boundingSphere).applyMatrix4(o.matrixWorld)) : sees(o))) {
+        out.colour.world.draws++; out.colour.world.kTris += t;
+        let n = o; while (n && !n.name) n = n.parent; const k = (n && n.name || o.type).replace(/[0-9.:_-]+$/, "").slice(0, 28); W[k] = W[k] || [0, 0]; W[k][0]++; W[k][1] += t;
+      }
+      if (out.sunShadow && o.castShadow) { out.shadow.world.draws++; out.shadow.world.kTris += t; }
+    });
+    out.worldTop = Object.entries(W).sort((a, b) => b[1][0] - a[1][0]).slice(0, 14).map((e) => e[0] + " " + e[1][0] + " draws " + Math.round(e[1][1]) + "k");
+    const span = (a) => { a.sort((x, y) => x - y); return a.length ? { far: +a[0].toFixed(1), middle: +a[a.length >> 1].toFixed(1), near: +a[a.length - 1].toFixed(1) } : null; };
+    out.px = span(px); out.eyePx = span(eye);
+    const G = CBZ.gait || {}, WK = G.shareWalks; let full = 0; if (WK) WK.forEach((t) => { if (t.full === true || (t.at && t.at.every(Boolean))) full++; });
+    out.ready = Object.assign({ walks: WK ? full + " whole of " + WK.size : "none" }, CBZ.crowdPrepared ? CBZ.crowdPrepared() : {});
+    const tidy = (o) => { for (const k in o) { if (typeof o[k] === "number") o[k] = +o[k].toFixed(1); else if (o[k] && typeof o[k] === "object" && !Array.isArray(o[k])) tidy(o[k]); } };
+    tidy(out.colour); tidy(out.shadow); tidy(out.parts);
+    out.renderer = R && R.info && R.info.render ? { calls: R.info.render.calls, kTris: Math.round(R.info.render.triangles / 1000) } : null;
+    return out;
   };
   CBZ.pedInstanceAudit = function () {
     let active = 0, capacity = 0, live = 0, boxPools = 0, unitPools = 0, blackPools = 0, pagedPools = 0;

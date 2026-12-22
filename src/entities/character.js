@@ -6312,7 +6312,10 @@
        animChar whether it is still worth its fine hands, limbs and hair: by
        how tall his head is on the screen that draws him (systems/facial.js
        rigHeadPx, with hysteresis), or, on a page without faces, by the old
-       26/30 m from the camera. The player's own rig stays near. */
+       26/30 m from the camera. The player's own rig stays near.
+       WHO ASKS: facial.js's tick, once it is there. It was animChar's 24th call
+       alone, and a body thrown or dead has no animChar, a far walker one in
+       three: they kept the full body for seconds, or for good. */
     /* HIS LIGHT BODY, MADE WHILE HE IS. Its geometry is baked the first time it is
        worn, and a crowd puts theirs on together, in the first second anybody
        sees them. Worn once and taken off again, it is there. */
@@ -6322,8 +6325,8 @@
     };
     const LIGHT = CBZ.deviceClass === "phone" ? 18 : 13;      // (a phone's crowd on one set of parts: two sets are twice the draws)
     let lodTick = (Math.random() * 24) | 0, lodNow = 1, handNow = 1;
-    rig._autoLod = function () {
-      if (++lodTick < 24) return;
+    rig._autoLod = function (asked) {
+      if (!asked && (CBZ.rigTiers || ++lodTick < 24)) return;      // (facial.js asks, where it measures: rigTiers)
       lodTick = 0;
       const cam = CBZ.camera;
       if (!cam || rig === CBZ.playerChar) return;
@@ -6340,6 +6343,7 @@
         const d2 = dx * dx + dy * dy + dz * dz;
         hand = want = lodNow === 2 ? (d2 < 26 * 26 ? 1 : 2) : (d2 > 30 * 30 ? 2 : 1);
       }
+      rig._tierAt = want; rig._handAt = hand;
       if (hand !== handNow) { handNow = hand; rig._tierN = (rig._tierN | 0) + 1; setBodyHandLod(rig, hand); }
       if (want !== lodNow) { lodNow = want; rig._tierN = (rig._tierN | 0) + 1; setLimbLod(rig, want); setHairLod(rig, want); setTorsoLod(rig, want); }
     };

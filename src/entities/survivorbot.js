@@ -1821,6 +1821,7 @@
     if (_titleT < 40) { _titleT++; return; }                   // (the page is still putting itself together)
     prepare();
   });
+  CBZ.crowdPrepared = function () { return { rehearsedFalls: _reh + " of " + REHEARSALS, prepared: _titleT < 0, preparing: _titleT }; };
   // somebody who goes straight through the title has the rest of it while the match loads
   CBZ.crowdReady = function (ms) {
     if (_titleT < 0 || !CBZ.gait || !CBZ.gait.practise) return;
