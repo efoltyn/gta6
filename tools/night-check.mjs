@@ -174,6 +174,15 @@ console.log("\nrooms that are on nobody's lot list (the Mansion, a bunker, a tow
   ok(at(box(8, 12, 3.2, 3)) > 0.85 && at(box(8, 12, 3.2, 2)) < 0.1 && at(box(8, 12, 99, 4)) < 0.1, "one side open is still a room; a bridge on two walls, or a yard with no lid, is not");
   C.camClearDist = undefined; const A = C.city.arena, was = A.annex; A.annex = { lots: [{ cx: D.x, cz: D.z, building: { w: 20, d: 20, h: 9, oy: 0 } }] }; N.settle(3);
   ok(C.lightAt(D.x, D.z, 0) > 0.85, "a building that went up after the first question is found (it was one picture, taken once)"); A.annex = was; N.settle(3); ok(C.lightAt(D.x, D.z, 0) < 0.1, "...and forgotten when it is gone");
+  // a terminal 160 m long on a field that lies crooked: its plan is its own record (city/airport_kit.js)
+  const yaw = 0.5, c = Math.cos(yaw), s = Math.sin(yaw), ap = { toWorld: (lx, lz) => ({ x: D.x + lx * c + lz * s, z: D.z - lx * s + lz * c }), toLocal: (wx, wz) => { const dx = wx - D.x, dz = wz - D.z; return { lx: dx * c - dz * s, lz: dx * s + dz * c }; }, terminal: { plan: { x0: -80, x1: 80, z0: -15, z1: 15 }, eave: 11 } };
+  C.airports = [ap]; N.settle(3); const hall = ap.toWorld(70, 0), apron = ap.toWorld(70, 24);
+  ok(C.lightAt(hall.x, hall.z, 4.6) > 0.85 && C.lightAt(apron.x, apron.z, 0) < 0.1, "a terminal's gate hall, 70 m from its middle, is lit; the apron beside it is not"); C.airports = [];
+  // a motel (city/motel.js M.bays, M.office.room): no building size, no solid ceiling, and in Frontier not standing until you come near
+  const B = { motel: true, motelOf: null }; A.annex = { lots: [{ cx: D.x, cz: D.z, w: 40, d: 40, building: B }] }; N.settle(3); const before = C.lightAt(D.x + 8.5, D.z + 1.5, 0.2);
+  B.motelOf = { gy: 0, bays: [{ x: D.x + 5, z: D.z, gy: 0.2, nx: 1, nz: 0 }], office: { room: { a: { x: D.x - 4, z: D.z - 6 }, b: { x: D.x - 12, z: D.z - 12 } } } }; N.settle(1);
+  ok(before < 0.1 && C.lightAt(D.x + 8.5, D.z + 1.5, 0.2) > 0.85 && C.lightAt(D.x + 5, D.z + 3, 0.2) < 0.1, "a motel room is lit along its own length as soon as it stands, not the car park beside it");
+  ok(C.lightAt(D.x - 8, D.z - 9, 0) > 0.85, "...and so is its office"); A.annex = was; N.settle(3);
 }
 
 /* ---------------------------------------------------------------- 5 */

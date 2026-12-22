@@ -168,7 +168,9 @@
      the Mansion, the Capitol, the outer districts and every town raised later
      were not in it, and at night their rooms were the open street, a visitor two
      metres off under a burning chandelier a black shape. This list is every lot
-     the arena has, and it is taken again when there are more of them.
+     the arena has, and it is taken again when there are more of them. With it
+     the rooms whose builders keep a record of their own and no building size: an
+     airfield's terminal (its halls are longer than any ray), a motel's rooms.
 
      THE ROOM ITSELF, where YOU stand: not everything with rooms is on a lot (a
      bunker, a motel, a barracks, a hangar). A lid overhead and walls on at least
@@ -179,37 +181,64 @@
      you is in the same light. Five short rays, three times a second, at night. */
   const LOTS = { of: null, n: -1, at: 0, grid: new Map() }, LC = 48;
   function lotLists(A) { const X = A.annex || {}; return [A.lots, A.shopLots, A.homeLots, X.lots, X.shopLots, X.homeLots]; }
+  function putRoom(r) {
+    for (let cx = Math.floor(r.x0 / LC); cx <= Math.floor(r.x1 / LC); cx++) for (let cz = Math.floor(r.z0 / LC); cz <= Math.floor(r.z1 / LC); cz++) {
+      const k = cx * 100003 + cz, c = LOTS.grid.get(k); if (c) c.push(r); else LOTS.grid.set(k, [r]);
+    }
+  }
+  // a room by two opposite corners in the world, floor and lid
+  function putCorners(b, p, q, y0, y1) { if (p && q) putRoom({ b: b, x0: Math.min(p.x, q.x), x1: Math.max(p.x, q.x), z0: Math.min(p.z, q.z), z1: Math.max(p.z, q.z), y0: y0, y1: y1 }); }
+  // a terminal: its plan is in the field's own metres, and a field may lie crooked
+  function putTerminal(ap) {
+    const p = ap.terminal.plan, g = Number.isFinite(ap.y) ? ap.y : 0, c = [[p.x0, p.z0], [p.x1, p.z0], [p.x0, p.z1], [p.x1, p.z1]].map(function (q) { return ap.toWorld(q[0], q[1]); });
+    const X = c.map(function (q) { return q.x; }), Z = c.map(function (q) { return q.z; });
+    putRoom({ b: ap, x0: Math.min.apply(0, X), x1: Math.max.apply(0, X), z0: Math.min.apply(0, Z), z1: Math.max.apply(0, Z), y0: g - 1, y1: g + (ap.terminal.eave || 9) + 2,
+      has: function (x, z) { const l = ap.toLocal(x, z); return l.lx > p.x0 && l.lx < p.x1 && l.lz > p.z0 && l.lz < p.z1; } });
+  }
+  // a motel: raised and struck as you come and go in Frontier, so what stands on its lot is asked at the time
+  function putMotel(l) {
+    const b = l.building, h = Math.max(l.w || 0, l.d || 0, 60) / 2 + 6;
+    putRoom({ b: b, x0: l.cx - h, x1: l.cx + h, z0: l.cz - h, z1: l.cz + h, y0: -1e9, y1: 1e9, has: function (x, z, y) {
+      const M = b.motelOf; if (!M) return false;
+      const U = CBZ.motelKit && CBZ.motelKit.U, hx = (U && U.HX || 2.15) + 0.1, hz = (U && U.HZ || 3.8) + 0.1, B = M.bays || [], o = M.office && M.office.room;
+      for (let i = 0; i < B.length; i++) { const r = B[i], ax = Math.abs(x - r.x), az = Math.abs(z - r.z); if ((r.nz ? ax < hx && az < hz : ax < hz && az < hx) && (y == null || y > r.gy - 0.6 && y < r.gy + 2.6)) return true; }
+      return !!(o && (x - o.a.x) * (x - o.b.x) < 0 && (z - o.a.z) * (z - o.b.z) < 0 && (y == null || y < (M.gy || 0) + 3));
+    } });
+  }
   function takeLots(A) {
     const now = CBZ.now || 0;
     if (LOTS.of === A && now - LOTS.at < 2000 && now >= LOTS.at) return;
     LOTS.at = now;
-    const lists = lotLists(A); let n = 0;
+    const lists = lotLists(A), fields = (CBZ.airports || []).filter(function (ap) { return ap.terminal && ap.terminal.plan && ap.toLocal; }); let n = fields.length * 100000;
     for (let i = 0; i < lists.length; i++) if (Array.isArray(lists[i])) n += lists[i].length;
     if (LOTS.of === A && LOTS.n === n) return;
     LOTS.of = A; LOTS.n = n; LOTS.grid.clear();
     const seen = new Set();
     for (let i = 0; i < lists.length; i++) if (Array.isArray(lists[i])) for (const l of lists[i]) {
-      const b = l && l.building; if (!b || seen.has(b) || !(b.w > 0 && b.d > 0)) continue;
+      const b = l && l.building; if (!b || seen.has(b)) continue;
       seen.add(b);
+      if (b.motel || b.motelOf) putMotel(l);
+      if (b.room) putCorners(b, b.room.a, b.room.b, -2, 6);
+      if (!(b.w > 0 && b.d > 0)) continue;
       const x = Number.isFinite(b.ox) ? b.ox : l.cx, z = Number.isFinite(b.oz) ? b.oz : l.cz; if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
-      const r = { b: b, x0: x - b.w / 2 + 0.4, x1: x + b.w / 2 - 0.4, z0: z - b.d / 2 + 0.4, z1: z + b.d / 2 - 0.4 };
-      for (let cx = Math.floor(r.x0 / LC); cx <= Math.floor(r.x1 / LC); cx++) for (let cz = Math.floor(r.z0 / LC); cz <= Math.floor(r.z1 / LC); cz++) {
-        const k = cx * 100003 + cz, c = LOTS.grid.get(k); if (c) c.push(r); else LOTS.grid.set(k, [r]);
-      }
+      putRoom({ b: b, x0: x - b.w / 2 + 0.4, x1: x + b.w / 2 - 0.4, z0: z - b.d / 2 + 0.4, z1: z + b.d / 2 - 0.4, y0: -1e9, y1: b.h > 0 ? (Number.isFinite(b.oy) ? b.oy : 0) + b.h - 0.6 : 1e9 });
     }
+    fields.forEach(putTerminal);
   }
-  function inBuilding(x, z, y) {
-    const A = CBZ.city && CBZ.city.arena; if (!A) return false;
+  // the record of the building round this spot, or null
+  function houseAt(x, z, y) {
+    const A = CBZ.city && CBZ.city.arena; if (!A) return null;
     takeLots(A);
     const c = LOTS.grid.get(Math.floor(x / LC) * 100003 + Math.floor(z / LC));
     if (c) for (let i = 0; i < c.length; i++) {
-      const r = c[i], b = r.b;
-      if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1 || b.park || b._down) continue;
-      if (y != null && b.h > 0 && y > (Number.isFinite(b.oy) ? b.oy : 0) + b.h - 0.6) continue;
-      return true;
+      const r = c[i];
+      if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1 || r.b.park || r.b._down) continue;
+      if (y != null && (y < r.y0 || y > r.y1) || r.has && !r.has(x, z, y)) continue;
+      return r;
     }
-    return false;
+    return null;
   }
+  function inBuilding(x, z, y) { return !!houseAt(x, z, y); }
 
   const YOU = { x: 1e9, y: 0, z: 1e9, in: false, x0: 0, x1: 0, z0: 0, z1: 0 };
   const LID = 22, WALL = 26;                 // m: a rotunda, a hangar, a hall
