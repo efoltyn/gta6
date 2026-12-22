@@ -22,6 +22,7 @@
                     "camp"    the aid tent, somebody carried in
                     "siren"   a street at lunch, three seconds into the siren
                     "empty"   the same street half a minute later
+                    "clear"   forty seconds after the even note (siren, empty, clear: in this order, one page)
                     "shut"    a shop at noon whose man has been called up
                     "names"   the board beside the town hall door
                     "mother"  one of theirs at the President's gate
@@ -60,10 +61,10 @@
       await loaded(); await fast(() => { const m = hulls(true); return m && Math.abs(sOf(m[0]) - (home > 0 ? O.s0 : O.s1)) > 900; }, 120);
       const m0 = hulls(true); if (m0) { const s = sOf(m0[0]) + home * 95, q = along(s, home * 11), b = along(s - home * 60, 0); go(q.x, q.z); face(b.x, b.z, 0.05); out.moment = await until(() => { const m = hulls(true); return m && m.some((v) => Math.hypot(v.x - q.x, v.z - q.z) < 24); }, 14, 0.05); face(b.x, b.z, 0.05); }
       const m = hulls(true); out.kmh = m && m.map((v) => Math.round(v.v * 3.6)); out.hulls = m && m.map((v) => v.def.id);
-    } else if (scene === "siren" || scene === "empty") {
+    } else if (scene === "siren" || scene === "empty" || scene === "clear") {
       // a busy street at lunch; the siren; the same street half a minute later
       if (P._aircraft && C.cityPlayerAircraftExit) C.cityPlayerAircraftExit(); const L = (C.city.arena.lots || []).filter((l) => l.building && l.building.door && /food|clothing|bank|shop|electronics/.test(l.kind || "")), l = L.sort((a, b) => Math.hypot(a.cx, a.cz) - Math.hypot(b.cx, b.cz))[0], d = l && l.building.door, n = () => { const q = C.streetLife.audit(), h = C.warHome.state(); return { street: q.rows, running: h.running, inside: h.inside, phase: h.phase }; };
-      if (scene === "siren") { C.cityHour(12.6); go(d.x - d.nx * 5 + d.nz * 14, d.z - d.nz * 5 - d.nx * 14); face(d.x - d.nx * 5 - d.nz * 30, d.z - d.nz * 5 + d.nx * 30, 0.06); await until(null, 7, 0.1); out.before = n(); C.warHome.siren(true); await until(null, 3.2, 0.05); out.now = n(); out.moment = out.before.street > 10; } else { await until(null, 26, 0.1); out.now = n(); out.moment = out.now.street < 40; C.warHome.siren(false); }
+      if (scene === "siren") { C.cityHour(12.6); go(d.x - d.nx * 5 + d.nz * 14, d.z - d.nz * 5 - d.nx * 14); face(d.x - d.nx * 5 - d.nz * 30, d.z - d.nz * 5 + d.nx * 30, 0.06); await until(null, 7, 0.1); out.before = n(); C.warHome.siren(true); await until(null, 3.2, 0.05); out.now = n(); out.moment = out.before.street > 10; } else if (scene === "empty") { await until(null, 26, 0.1); out.now = n(); out.moment = out.now.phase === "warn" && out.now.street < 40; } else { out.before = n(); C.warHome.siren(false); await until(null, 40, 0.1); out.now = n(); out.moment = out.now.phase === "none" && out.now.street > out.before.street + 5; }
     } else if (scene === "shut" || scene === "names" || scene === "mother") {
       // the ones who were called up: a shut shop at noon, the board at the town hall, his mother at the gate
       if (P._aircraft && C.cityPlayerAircraftExit) C.cityPlayerAircraftExit(); const K = C.warCalled, w = PW.activeWarFor(me); C.cityHour(12); K.step(0.5); for (let i = 0; i < 480; i++) K.step(0.5);
