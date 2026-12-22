@@ -224,7 +224,7 @@
     if(!idx.length)return null;const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.setAttribute("color",new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeBoundingSphere();
     const o=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,name:"frontier-wash"}));o.name=name;o.renderOrder=4;o.visible=false;o.userData.dynamic=true;root.add(o);WASH.push({o,x:cx/m,z:cz/m,far:far||700,n:-1});return o;
   };
-  if(C.onUpdate)C.onUpdate(41.88,()=>{if(!WASH.length)return;const n=Math.max(0,Math.min(1,((C.nightAmount||0)-.15)/.6)),p=C.player&&C.player.pos;for(const w of WASH){const on=n>0&&!!p&&Math.abs(p.x-w.x)<w.far&&Math.abs(p.z-w.z)<w.far;if(w.o.visible!==on)w.o.visible=on;if(on&&Math.abs(w.n-n)>.01){w.n=n;w.o.material.color.setScalar(n);}}});
+  if(C.onUpdate)C.onUpdate(41.88,()=>{if(!WASH.length)return;const n=Math.max(0,Math.min(1,((C.nightAmount||0)-.15)/.6)),p=C.player&&C.player.pos;for(const w of WASH){const on=n>0&&!!p&&!(w.o.userData.off&&w.o.userData.off())&&Math.abs(p.x-w.x)<w.far&&Math.abs(p.z-w.z)<w.far;if(w.o.visible!==on)w.o.visible=on;if(on&&Math.abs(w.n-n)>.01){w.n=n;w.o.material.color.setScalar(n);}}});
   /* A FIRE'S FLAMES: tongues that sway, tear off and thin out to nothing, eight
      moments of them worked out once (no picture file, no canvas), on three upright
      planes through one another: one draw a fire. (They were three cones, and by night

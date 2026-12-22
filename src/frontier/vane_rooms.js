@@ -15,7 +15,7 @@
       const L={d0:0,d1:a-h,door:"back",gaps:[],cells:k?[["sheeted",-6.6,{label:"the room"}],["bath",0,{label:"the bathroom"}]]:[["kitchen",-6.4,{gap:1,w:1.1,a:3.0,r:{also:"vcook"}}],["wc",0,{label:"the cloakroom"}]]},R={d0:0,d1:a-h,door:"back",gaps:[],cells:k?[["sheeted",0,{label:"the room"}]]:[["parlour",0,{label:"the morning room"}]]},
         B={d0:b+h,d1:D,door:"front",gaps:[],cells:k?[["hers",-3.6,{label:"her bedroom"}],["edmund",4.6,{label:"his room"}],["sheeted",13,{label:"the room"}]]:[["longtable",-4.6,{gap:1,w:1.5,r:{also:"silver"}}],["drawing",5.4,{gap:1,w:1.9,next:1.6}],["library",13,{label:"the library"}]]};
       half(L,f.tLo,-HALL-X.PW);half(R,HALL+X.PW,f.tHi);bands(plan,X,k,[B]);
-      X.room(plan,k,k?"landing":"hall",0,c1,-HALL,HALL,{cor:{d0:c0,d1:c1,t0:f.tLo,t1:f.tHi},also:k?null:"oldhall"});
+      X.room(plan,k,k?"landing":"hall",0,c1,-HALL,HALL,{cor:{d0:c0,d1:c1,t0:f.tLo,t1:f.tHi},also:k?"windowlamp":"oldhall"});
       fl.walls.push({across:true,at:a,from:f.tLo,to:-HALL-X.PW,gaps:L.gaps},{across:true,at:a,from:HALL+X.PW,to:f.tHi,gaps:R.gaps},{across:true,at:b,from:f.tLo,to:f.tHi,gaps:B.gaps});for(const s of [-1,1])fl.walls.push({across:false,at:s*(HALL+h),from:0,to:a+h,gaps:[]});}
     plan.s=-1;plan.stair={lane,inner:lane[0],wall:lane[1],open:-1,dS:dT-(n-1)*g,dT,g,n,flights:[{k:0,y0:plan.tops[0],y1:plan.tops[1],rise:(plan.tops[1]-plan.tops[0])/n}]};
     const lib=plan.floors[0].rooms.find(r=>r.type==="library"),hers=plan.floors[1].rooms.find(r=>r.type==="hers");
@@ -37,6 +37,8 @@
     {const d=.45,t=-2.55;round(k,d,k.fy+.3,t,.26,.6,BRASS,{seg:10});for(let i=0;i<3;i++)round(k,d+(i-1)*.06,k.fy+.62,t+.03*i,.035,.8,[DARK,0x2f3f4a,OLD][i],{seg:6});}
     stand(k,r,"butler",5.0,-2.1,-1,.3);stand(k,r,"walk",3.4,-1,1,0);
   };
+  // on the landing a small table under the window over the door, and on it the lamp she lights for him
+  R.windowlamp=(r,k)=>{const d=.42,t=.55;round(k,d,k.fy+.36,t,.07,.72,OLD);round(k,d,k.fy+.72,t,.5,.04,OLD);const p=k.F.P(d,t);k.FP.tableLamp(k.B,p.x,p.z,k.fy+.74,{r:3.6,i:.6,rect:k.loc(r)});keep(r,d,t,.35,.35);};
   // ---- the drawing room: his portrait over the fire, her piano at the window
   R.drawing=(r,k)=>{
     const c=mid(r);k.rug(c.d,c.t,4.4,5.6,0x3a4650);k.rug(c.d,c.t,4.1,5.3,0x8c7f6c);
