@@ -71,8 +71,8 @@
     carlot: 1, chop: 1, casino: 1, bar: 1, bank: 1, cityhall: 1, raceway: 1,
     courthouse: 1, federal: 1, cityannex: 1, postoffice: 1, dmv: 1,
     library: 1, firestation: 1, drugs: 1,
-    // a boarding house is rooms to let (city/lodging.js), not a shop floor
-    lodging: 1,
+    // a boarding house and a motel are rooms to let (city/lodging.js), not a shop floor
+    lodging: 1, motel: 1,
     // the Coliseum Fight Club is a boxing gym (city/arena_fights.js), not a shop
     arena: 1,
   };
