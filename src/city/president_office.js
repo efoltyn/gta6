@@ -1772,8 +1772,8 @@
   }
   function pushFront(x, z, y, r) {
     const L = CBZ.cityDoorsGet ? CBZ.cityDoorsGet() : [];
-    if (y > 1.6) return;
-    for (let i = 0; i < L.length; i++) { const d = L[i]; if (d && !d.demolished && !d.home && Math.abs(d.wx - x) < r && Math.abs(d.wz - z) < r) { d.open = true; d.hold = Math.max(d.hold || 0, 1.6); } }
+    // (a door up in a building, the balcony's, knows its own height)
+    for (let i = 0; i < L.length; i++) { const d = L[i]; if (d && !d.demolished && !d.home && (d.doorY != null ? Math.abs(d.doorY - 1.5 - y) < 1.2 : y < 1.6) && Math.abs(d.wx - x) < r && Math.abs(d.wz - z) < r) { d.open = true; d.hold = Math.max(d.hold || 0, 1.6); } }
   }
   function clampI(v, n) { return v < 0 ? 0 : v > n - 1 ? n - 1 : v; }
   // the whole way: floor, stairs, floor. Every point carries its height.
@@ -1784,14 +1784,21 @@
         (Math.hypot(p.x - q.x, p.z - q.z) < 2.5 ? [{ x: q.x, z: q.z }] : null);
       return L ? L.map(function (w) { return { x: w.x, z: w.z, y: y, door: !!w.door }; }) : null;
     };
-    if (Math.abs(ay - by) < 0.9) {
-      const L = leg(a, b, by);
-      if (L || ay < 1.2 || deep) return L;
-      // the same height in another building (his office, your balcony): down, across and up
-      const W = wingDoor();
-      const down = W ? houseRoute(a, W.out, true) : null, up = down ? houseRoute(W.out, b, true) : null;
-      return up ? down.concat(up) : null;
+    // FROM ONE BUILDING TO ANOTHER (his office to your balcony, the Oval to
+    // the Situation Room, the gate to the wing): out by its front door, over
+    // the grounds, in by the other's. One plan over the whole estate would be
+    // a long search, and every leg of this one is a short one.
+    if (!deep) {
+      const A = houseOf(a), B = houseOf(b);
+      if (A !== B) {
+        const o1 = A ? frontStep(A) : null, o2 = B ? frontStep(B) : null;
+        if ((A && !o1) || (B && !o2)) return null;
+        const r1 = A ? houseRoute(a, o1, true) : [], r3 = B ? houseRoute(o2, b, true) : null;
+        if (!r1 || (B && !r3)) return null;
+        return r1.concat(outsideRoute(o1 || a, o2 || b), r3 || []);
+      }
     }
+    if (Math.abs(ay - by) < 0.9) return leg(a, b, by);
     let R = null;
     try { R = CBZ.stairs && CBZ.stairs.route ? CBZ.stairs.route({ x: a.x, y: ay, z: a.z }, { x: b.x, y: by, z: b.z }) : null; } catch (e) { R = null; }
     if (!R || !R.length) return null;
@@ -1872,6 +1879,16 @@
   }
   function inCustody(p) { try { return !!(p.restraint || (CBZ.custody && CBZ.custody.holds && CBZ.custody.holds(p))); } catch (e) { return false; } }
   function estate() { const p = P(); try { return p && p.site ? p.site() : null; } catch (e) { return null; } }
+  // which of the estate's houses a spot is in (a balcony is part of its house)
+  function houseOf(q) {
+    const s = estate(), F = (s && s.security && s.security.footprints) || [], pad = (q.y || 0) > 1.2 ? 4 : 0;
+    for (let i = 0; i < F.length; i++) if (q.x > F[i].minX - pad && q.x < F[i].maxX + pad && q.z > F[i].minZ - pad && q.z < F[i].maxZ + pad) return F[i].name;
+    return null;
+  }
+  function frontStep(name) {
+    const s = estate(), d = s && s.security && s.security.doors ? s.security.doors[name] : null;
+    return d ? { x: d.x - d.nx * 4.6, y: 0.1, z: d.z - d.nz * 4.6 } : null;
+  }
   // the West Wing's own front door: the step outside it and the one inside
   function wingDoor() {
     const s = estate(), d = s && s.security && s.security.doors ? s.security.doors.wing : null;
@@ -1880,13 +1897,13 @@
   // the way from here to the street: out of the room, down, over the grounds,
   // through the arch (the way he came in, backwards)
   function streetRoute(p) {
-    const W = wingDoor(), G = gateway();
-    if (!W || !G) return null;
-    const a = houseRoute(p, W.out);
+    const G = gateway();
+    if (!G) return null;
+    const a = houseRoute(p, { x: G.inn.x, y: 0, z: G.inn.z });
     if (!a) return null;
     // the arch, and back round the barriers (or straight) to the road
     const L = guestLane(), k = L ? L.at(L.len) : { x: G.stand.x, z: G.stand.z + 10 };
-    return a.concat(outsideRoute(W.out, G.inn), [{ x: G.arch.x, z: G.arch.z, y: 0 }], approach(k).reverse(), [{ x: k.x + 2.2, z: k.z, y: 0 }]);
+    return a.concat([{ x: G.arch.x, z: G.arch.z, y: 0 }], approach(k).reverse(), [{ x: k.x + 2.2, z: k.z, y: 0 }]);
   }
   function outsideRoute(a, b) { const L = planFloor(a, b, 0.1, 14, 0.7) || planFloor(a, b, 0.1, 30, 0.45); return (L || [{ x: b.x, z: b.z }]).map(function (w) { return { x: w.x, z: w.z, y: 0 }; }); }
   // he leaves the estate: on foot, by the doors, and off the world unseen
@@ -2289,19 +2306,14 @@
     GUEST.phase = "walk"; GUEST.t = 0;
     if (!s || !rec) { turnBack("gone"); return; }
     if (inRoom(p)) { GUEST.phase = "wait"; return; }              // the Chief at his place by the wall: he is in the room already
-    const to = { x: s.x, y: rec.floorY, z: s.z }, W = wingDoor(), up = (p.pos.y || 0) > 2;
-    const inWing = W && !up && houseInside(p.pos);
-    let pts = null;
-    if (!up && W && !inWing) { const b = houseRoute(W.out, to); pts = b ? outsideRoute(p.pos, W.out).concat(b) : null; }
-    else pts = houseRoute(p.pos, to);
-    walkHouse(p, { x: to.x, y: to.y, z: to.z, pts: pts || undefined }, { tag: "guest", done: function (ok) {
+    const to = { x: s.x, y: rec.floorY, z: s.z };
+    walkHouse(p, to, { tag: "guest", done: function (ok) {
       if (GUEST.ped !== p || GUEST.phase !== "walk") return;
       if (!ok && !(Math.abs((p.pos.y || 0) - rec.floorY) < 1 && Math.hypot(p.pos.x - to.x, p.pos.z - to.z) < 4)) { turnBack("gone"); return; }
       GUEST.phase = "wait"; GUEST.t = 0;
       MT().place(GUEST.v, "waiting");
     } });
   }
-  function houseInside(q) { const s = estate(), F = (s && s.security && s.security.footprints) || []; return F.some(function (f) { return f.name === "wing" && q.x > f.minX && q.x < f.maxX && q.z > f.minZ && q.z < f.maxZ; }); }
   function clearGuest() { GUEST.v = null; GUEST.who = null; GUEST.ped = null; GUEST.phase = null; GUEST.car = null; GUEST.driver = null; GUEST.seat = null; GUEST.back = null; GUEST.lent = null; GUEST.posted = false; GUEST.t = 0; }
   function guestMatter() {
     return { id: "visit:" + GUEST.v.id, topic: "visit", visit: GUEST.v, who: { name: GUEST.ped.name, role: GUEST.who.role || "guest" }, expires: 60, born: CLOCK, yes: { label: "" }, no: { label: "" }, line: "",
