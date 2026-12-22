@@ -113,7 +113,7 @@
   // is an accessor: whatever callback is assigned still runs, after the mark.
   // It sits on BufferAttribute because r128's instanceMatrix is a plain
   // BufferAttribute (InstancedBufferAttribute came later).
-  function uploaded() { this._cbzUploaded = true; if (this._cbzWas) CBZ.held.again(this); const f = this._cbzUploadCb; if (f) return f.apply(this, arguments); }
+  function uploaded() { this._cbzUploaded = true; if (this._cbzWas) CBZ.held.asItWas(this); const f = this._cbzUploadCb; if (f) return f.apply(this, arguments); }
   Object.defineProperty(THREE.BufferAttribute.prototype, "onUploadCallback", {
     configurable: true,
     get: function () { return uploaded; },
