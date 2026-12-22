@@ -483,6 +483,9 @@
 
   function playerDrip() { return CBZ.cityPlayerDrip ? (CBZ.cityPlayerDrip() || 0) : 0; }
 
+  // AN ARMED ROBBERY IS TWO STARS (wanted.js CRIME): the keeper you point it at rings, and he saw your face. Reports are
+  // weighed in heat, severity x 1.6, and the second star starts at 650. This said 170: 272 heat, no star at all.
+  const ROBBERY = 410;
   function robCounter(lot, opts) {
     if (!on() || !lot || g.mode !== "city") return false;
     opts = opts || {};
@@ -523,7 +526,7 @@
       v.rage = pa || null; v.state = "fight"; v.fear = 0; v.surrender = false; v.poseHandsUp = false;
       note("" + (v.name || "The keeper") + " goes for the iron under the counter!", 2.4);
       if (CBZ.cityAlarm) CBZ.cityAlarm(door.x, door.z, 22, 1.4, pa);
-      if (CBZ.cityCrime) CBZ.cityCrime(200, { instant: true, x: door.x, z: door.z, type: "store robbery" });
+      if (CBZ.cityCrime) CBZ.cityCrime(ROBBERY, { instant: true, x: door.x, z: door.z, type: "store robbery" });
       recordRob(lot, "player", 0);
       const rr = recFor(lot);
       respondToRob(lot, rr, rr.robs[rr.robs.length - 1], "player", null);
@@ -549,12 +552,13 @@
     if (v && CBZ.citySay) CBZ.citySay(v, take > 0 ? "Take it, take it and GO." : "There's nothing IN it, man!", "#ffb09b", 2.2);
 
     // heat + panic
-    if (CBZ.cityCrime) CBZ.cityCrime(resisted ? 220 : (armed ? 170 : 90), { instant: armed, x: door.x, z: door.z, type: armed ? "store robbery" : "till grab" });
+    if (CBZ.cityCrime) CBZ.cityCrime(resisted || armed ? ROBBERY : 90, { instant: armed, x: door.x, z: door.z, type: armed ? "store robbery" : "till grab" });
     if (CBZ.cityAlarm) CBZ.cityAlarm(door.x, door.z, 22, resisted ? 1.4 : 1, pa);
     if (CBZ.cityPanic && armed) CBZ.cityPanic(door.x, door.z, 1.2, pa);
     if (CBZ.cityTagWitnesses) CBZ.cityTagWitnesses(door.x, door.z, armed ? 60 : 35, "robbery");
     CBZ.city.addRespect(resisted ? 4 : 2);
-    if (CBZ.citySpawnCop && armed && (resisted || Math.random() < 0.5)) {
+    // (Frontier's sheriff comes from his office, src/frontier/law.js: nobody appears in an empty street)
+    if (CBZ.citySpawnCop && armed && !(CBZ.frontier && CBZ.frontier.lawStation) && (resisted || Math.random() < 0.5)) {
       const ang = Math.random() * Math.PI * 2, dd = 26 + Math.random() * 10;
       CBZ.citySpawnCop(door.x + Math.cos(ang) * dd, door.z + Math.sin(ang) * dd, false);
     }
