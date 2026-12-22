@@ -407,7 +407,7 @@
       html =
         pill("tvLeft", "LEFT", "tv-big tv-steer") + pill("tvRight", "RIGHT", "tv-big tv-steer") +
         pedal("tvCarBrake", "BRAKE", "tv-brake") + pedal("tvGas", "GAS", "tv-gas") +
-        pill("tvTilt", "TILT OFF", "tv-sm tv-tilt") + SEAT_BTN + VIEW_BTN +
+        pill("tvTilt", "TILT OFF", "tv-sm tv-tilt") + SEAT_BTN + VIEW_BTN + pill("tvLamps", "LIGHTS", "tv-sm tv-tilt") +
         // THE WINDOW: shown only in the seat view with a gun in hand
         // (city/view.js CAR_FP_LEAN). Hold = lean out and fire.
         FIRE_BTN;
@@ -470,6 +470,7 @@
     if (q("tvGas")) holdBtn(q("tvGas"), "w");
     if (q("tvCarBrake")) holdBtn(q("tvCarBrake"), "s");
     if (q("tvTilt")) tapBtn(q("tvTilt"), () => { setTilt(!tiltOn); });
+    if (q("tvLamps")) tapBtn(q("tvLamps"), () => { if (CBZ.carLights) CBZ.carLights(); paintLamps(q("tvLamps")); });
     if (q("tvUp")) holdBtn(q("tvUp"), " ");
     if (q("tvDown")) holdBtn(q("tvDown"), "control");
     // throttle reuses the heli's power grammar (Space up / Ctrl down) so the
@@ -874,6 +875,9 @@
       el.style.width = r.w + "px"; el.style.height = r.h + "px";
     }
   }
+  // the headlight switch is there when there is dark to switch them on for (city/carlamps.js)
+  function lampsOk(seat) { const L = CBZ.touchLayout; return !!CBZ.carLights && (CBZ.nightAmount || 0) > 0.25 && !(L && L.lampsFit && !L.lampsFit(window.innerWidth || 800, window.innerHeight || 600, seat)); }
+  function paintLamps(b) { const c = CBZ.player && CBZ.player._vehicle, on = !!(c && !c.lightsOff); if (!b || b._lit === on) return; b._lit = on; b.classList.toggle("tilt-on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
   // THE CAR AND THE SHOTGUN SEAT: the same table (touchLayout.deck, kinds
   // "drive" / "pax"), the same drop, the same exit slot.
   function refreshCarDeck() {
@@ -884,12 +888,13 @@
     clusterEl = cl;
     const els = car
       ? { steerL: q("tvLeft"), steerR: q("tvRight"), brake: q("tvCarBrake"), gas: q("tvGas"),
-          tilt: q("tvTilt"), seat: q("tvSeat"), view: q("tvView"), fire: q("tvFire"), dial: dial, cluster: cl }
+          tilt: q("tvTilt"), seat: q("tvSeat"), view: q("tvView"), lamps: q("tvLamps"), fire: q("tvFire"), dial: dial, cluster: cl }
       : { take: q("tvSeat"), view: q("tvView"), dial: dial, cluster: cl };
     const present = car
-      ? { steerL: 1, steerR: 1, brake: 1, gas: 1, tilt: !!els.tilt, seat: !!els.seat, view: carViewOk(),
+      ? { steerL: 1, steerR: 1, brake: 1, gas: 1, tilt: !!els.tilt, seat: !!els.seat, view: carViewOk(), lamps: lampsOk(!!els.seat),
           fire: carFireOk(), dial: !!(dial && dial.style.display !== "none"), exit: 1, cluster: !!cl }
       : { take: !!els.take, view: carViewOk(), dial: !!(dial && dial.style.display !== "none"), exit: 1, cluster: !!cl };
+    if (car && present.lamps) paintLamps(els.lamps);
     for (const id in els) if (id !== "dial" && id !== "cluster" && els[id]) show(els[id], present[id]);
     const L = CBZ.touchLayout;
     if (!L || !L.deck) return;
@@ -1123,6 +1128,7 @@
     V("vehicle-exit", { ctx: "drive/air/boat/pax", key: "F/E", hook: "seatExit" }); W("vehicle-exit", "#tExit");
     V("cockpit-view", { ctx: "air", key: "V", hook: "cockpitToggleView" }); W("cockpit-view", "#tvView");
     V("driver-seat", { ctx: "drive", key: "V", hook: "carFpToggle" }); W("driver-seat", "#tvView");
+    V("headlights", { ctx: "drive", key: "L", hook: "carLights" }); W("headlights", "#tvLamps");
     V("heli-collective", { ctx: "heli", key: "Space/Ctrl", hook: null }); W("heli-collective", "#tvUp/#tvDown");
     V("wing-throttle", { ctx: "wing", key: "Space/Ctrl", hook: null }); W("wing-throttle", "#tvThrUp/#tvThrDn");
     V("air-missile", { ctx: "air", key: "LMB", hook: "cityAircraftFireMissile" }); W("air-missile", "#tvFire");

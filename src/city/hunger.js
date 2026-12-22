@@ -1,10 +1,10 @@
 /* ============================================================
-   city/hunger.js — street survival: HUNGER (slow) + TIREDNESS (night).
-   Hunger drains slowly and food fixes it. The real pressure is the
-   day/night cycle: once night falls you get tired if you stay up &
-   about (CBZ.nightAmount drives it) — resting/standing still is
-   sleeping, which recovers it, and daytime is restful. Stay awake,
-   exhausted, through the night and it eats your health.
+   city/hunger.js — street survival: HUNGER (slow) + TIREDNESS (hours awake).
+   Hunger drains slowly and food fixes it. Tiredness is how long you have
+   been up: a day of it and your legs go. Sleep fixes it and nothing else
+   does, and where you sleep is the question (city/nightstreet.js): your
+   own bed or a room you paid for is safe, a car is a risk, a bench gets
+   you robbed.
 
    EATING IS A VERB YOU CAN DO (FOOD_EAT_V2, 2026-07-28). OWNER: "there's
    no way to eat... we made logic for food, for skinning an animal. We
@@ -43,13 +43,7 @@
   const AUTO = { hungry: 35, fed: 70, hurt: 0.35, eatCD: 2.5, medCD: 4 };
   let autoEatT = 0, autoMedT = 0;
 
-  function isResting(P) {
-    if (P.driving) return false;
-    if (P.sprint) return false;
-    const k = CBZ.keys;
-    const moving = (P.speed || 0) > 0.6 || (k && (k["w"] || k["a"] || k["s"] || k["d"]));
-    return !moving;     // standing still = sleeping/resting
-  }
+  let downT = false;           // he died since the last tick: what comes next has slept
 
   // ============================================================
   //  THE CHEW — one live meal at a time. `given` is what has already been
@@ -102,7 +96,7 @@
   CBZ.onUpdate(32, function (dt) {
     if (g.mode !== "city") { meal = null; return; }
     const P = CBZ.player;
-    if (P.dead) { meal = null; return; }
+    if (P.dead) { meal = null; downT = true; return; }
     tickMeal(dt);
     const C = CBZ.CITY;
     // sprinting burns through food faster
@@ -118,29 +112,26 @@
       P.hp = Math.max(5, P.hp - C.starveDmg * dt);
     }
 
-    // ---- TIREDNESS: night wears you down; resting (standing still) sleeps it
-    //      off. 0 = wide awake, 100 = dead on your feet. ----
-    const night = CBZ.nightAmount || 0;            // 0 day .. 1 deep night
-    const resting = isResting(P);
-    let rate;
-    if (resting) rate = -(C.tireRest || 5) * (0.5 + night);          // sleeping: deeper at night
-    else if (night > 0.42) rate = (C.tireNight || 1.15) * (night + 0.2); // up at night: tire
-    else rate = -1.4;                                                 // up in daylight: mild recovery
-    g.tired = Math.max(0, Math.min(100, (g.tired == null ? 0 : g.tired) + rate * dt));
-
-    // exhaustion effects: no sprinting, then your body starts giving out
-    // tired legs: the tank shrinks (60% at 70 tired, 35% at 100), never to a
-    // stub. The old cap of 8 (a third of a second of sprint) hit within a
-    // minute of nightfall and read as "stamina is broken".
+    // ---- TIREDNESS: hours awake, by the city's own clock, whatever the hour
+    //      and whatever you do. 0 = slept, 70 = up since yesterday morning
+    //      (about seventeen hours, half an hour and a bit of play), 100 = a
+    //      full day and night. Only sleep takes it off (city/propuse.js: a bed;
+    //      city/nightstreet.js: a car, a bench, and what that costs).
+    //      It used to climb only after dark, go away by standing still for a
+    //      few seconds, and kill you at 100: a meter to babysit that made a bed
+    //      worth nothing.
+    if (downT) { downT = false; g.tired = Math.min(g.tired || 0, 15); }     // out of a hospital bed
+    const was = g.tired == null ? 0 : g.tired, hour = CBZ.hourSeconds ? CBZ.hourSeconds() : 120;
+    g.tired = Math.max(0, Math.min(100, was + (100 / (C.awakeHours || 24)) * dt / hour));
+    // the one effect: tired legs. The tank shrinks (60% at 70 tired, 35% at
+    // 100), never to a stub, and it never costs you health.
     if (g.tired > 70) {
       const capK = 0.6 - 0.25 * Math.min(1, (g.tired - 70) / 30);
       const cap = (P.maxStamina || (CBZ.CITY && CBZ.CITY.staminaMax) || 100) * capK;
       if ((P.stamina || 0) > cap) P.stamina = cap;
+      if (was <= 70 && CBZ.city && CBZ.city.note) CBZ.city.note("You need sleep.", 2.6);
     }
-    if (g.tired >= 100 && g.invuln <= 0) {
-      P.hp -= (C.tireExhaustDmg || 1.4) * dt;
-      if (P.hp <= 0 && CBZ.cityKillPlayer) CBZ.cityKillPlayer("collapsed from exhaustion");
-    }
+    if (was < 98 && g.tired >= 98 && CBZ.city && CBZ.city.note) CBZ.city.note("You can hardly stay on your feet.", 2.6);
 
     autoUse(P, dt);
 

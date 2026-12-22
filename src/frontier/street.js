@@ -58,6 +58,9 @@
       T.box(k,x,y,q,w,.50,3.7-h*.35,a,0,(g-.5)*.05);T.box("dark",x,y+.02,q,w*1.02,.16,2.5,a,0,(g-.5)*.05);T.box(k,x+(g-.5)*.2,y+.235,q-.15,w*.84,.12,2.0,a+.05,(h-.5)*.10,(h-.5)*.14);T.box(k,x,y-.02,q+1.62,w*.93,.30,.7,a-.08,.22*(h-.3),(g-.5)*.12);T.box("rust",x-(g-.5)*.4,y+.05,q-1.72,w*.8,.26,.5,a+.1,-.2,.08);
       for(const s of [-1,1]){T.ring("tyre",x+s*w*.46,y-.05,q+1.15+s*.1,.19,.09,0,.35*s);T.box("steel",x+s*w*.49,y-.12,q-.5,.06,.10,1.7,a,.03*s,0);}T.box("glass",x+(h-.5)*.5,y+.27,q+.75,.55,.03,.32,.4,.3,0);}
       T.solid(2.15,2.05,2.1);},
+    // a rack of skis and boards stood in the snow; a snowman somebody's children made
+    skis(T,o){for(const s of [-1,1]){T.box("timber",s*1.5,.7,0,.09,1.4,.09);T.box("timber",s*1.5,.05,.3,.09,.09,.7);}for(const y of [.62,1.25])T.box("plank",0,y,-.04,3.1,.09,.07);const c=["clA","blue","clC","clD","tealB","amberC"];for(let i=0;i<11;i++){const h=H(i,o.n,41),x=-1.32+i*.262,k=c[Math.floor(h*6)];if(i%4===3){T.box(k,x,.82,.12,.24,1.5,.03,0,-.13);}else for(const s of [-1,1])T.box(k,x+s*.05,.9,.12,.07,1.72,.025,0,-.13);}T.solid(1.6,.35,1.6);},
+    snowman(T,o){for(const [y,r] of [[.42,.52],[1.08,.37],[1.55,.25]]){const g=new THREE.SphereGeometry(r,14,10);g.scale(1,.92,1);g.translate(0,y,0);T.put("snow",g);}T.cyl("dark",0,1.78,0,.3,.03,14);T.cyl("dark",0,1.92,0,.19,.26,14);T.cyl("orange",0,1.54,.33,.035,.2,6,Math.PI/2,0,.005);for(const s of [-1,1]){T.ball("dark",s*.09,1.62,.22,.028);T.box("bark",s*.58,1.2,0,.62,.035,.035,0,0,s*.5);}for(let i=0;i<3;i++)T.ball("dark",0,.95+i*.14,.36-.02*i,.03);T.box("clC",0,1.33,0,.52,.09,.5,.2);T.box("clC",.2,1.14,.3,.12,.36,.05,0,0,.1);T.solid(.45,.45,1.7);},
     junk(T,o){T.box("white",0,.45,0,.62,.9,.6,.3,0,.12);T.box("dark",.02,.62,.31,.4,.3,.02,.3);T.cyl("rust",1.0,.3,.3,.3,.85,12,Math.PI/2,.3);T.box("steel",-1.0,.3,.35,1.7,.05,.7,.5,.25);T.cyl("steel",.5,.24,-.9,.42,.48,12,0,0,.5);for(let i=0;i<6;i++)T.cyl(i%2?"rust":"steel",-.4+i*.21,.07,1.0+(i%3)*.12,.045,.13,8,i%2?Math.PI/2:0);T.solid(.9,.6,.8);return 1.9;},
     // a coal heap and the shovel in it
     coal(T){T.heap("coal",0,0,2.1,1.15,.85);T.heap("coal",1.5,.8,1.1,.6);T.box("timber",.5,1.1,.9,.05,1.3,.05,0,.4,.2);T.box("steel",.36,.55,.66,.28,.34,.03,0,.4,.2);T.solid(1.6,1.3,.8);return 2.5;},
@@ -136,7 +139,7 @@
       for(let k=0;k<40;k++)for(let q=0;q<16;q++){const a=at*TAU+(q%2?1:-1)*Math.ceil(q/2)*TAU/16,x=m.x+Math.cos(a)*(m.w+r+.6+k*.9),z=m.z+Math.sin(a)*(m.d+r+.6+k*.9);if(free(x,z,r*.9))return{x,z,ry:Math.atan2(m.x-x,m.z-z)};}
       return null;
     }
-    const SIZE={crushed:2.7,logs:3,fire:2,plough:4.3,wreck:2.7,tyres:1.6,junk:1.9,coal:2.5,tubs:2.8,washing:2.7,bench:1.4,board:1.4,kennel:1.6,drums:1.4,mast:.7,pots:1.9,nets:2.1,fishboxes:1.5,upturned:2.3,anchor:1.5,crane:2.4,gulls:2.3,stall:1.9,luggage:1.3,umbrella:2.1,lifeguard:1.9,surfboards:1.9,volley:6.2,icecart:1.3,tractor:2.2,bales:2.5,applecrates:1.6,scarecrow:1.2,hydrant:.5,dumpster:1.6,newsstand:1.7,statue:2.1,fountain:3,gatehouse:1.9,shanty:1.9,burnt:5.2};
+    const SIZE={skis:1.8,snowman:1,crushed:2.7,logs:3,fire:2,plough:4.3,wreck:2.7,tyres:1.6,junk:1.9,coal:2.5,tubs:2.8,washing:2.7,bench:1.4,board:1.4,kennel:1.6,drums:1.4,mast:.7,pots:1.9,nets:2.1,fishboxes:1.5,upturned:2.3,anchor:1.5,crane:2.4,gulls:2.3,stall:1.9,luggage:1.3,umbrella:2.1,lifeguard:1.9,surfboards:1.9,volley:6.2,icecart:1.3,tractor:2.2,bales:2.5,applecrates:1.6,scarecrow:1.2,hydrant:.5,dumpster:1.6,newsstand:1.7,statue:2.1,fountain:3,gatehouse:1.9,shanty:1.9,burnt:5.2};
     let n=0;
     // ---- where somebody lives rough (F.campsOf): a drum fire with free ground round it, two shelters, what they own
     for(const [cx,cz] of D.camps||[]){
@@ -207,15 +210,38 @@
     if(k.has(id))return;k.add(id);                         // (the parcel can be raised again: one light all the same)
     L.push({im:null,i:0,x,z,y,h:Math.max(4.2,y),ang:ang||0});
   };
-  // a fire's flames, moved while you are near
-  const FIRES=[];let clock=0;
-  F.fireAt=(A,x,y,z)=>{
-    const f=new THREE.Group();f.position.set(x,y,z);
-    for(const [k,w,h,col] of [[0,.2,.62,0xff7a1e],[1,.15,.46,0xffa83a],[2,.09,.3,0xffe08a]]){const g=new THREE.ConeGeometry(w,h,7,1,true);g.translate(0,h/2,0);const q=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.82,depthWrite:false,side:THREE.DoubleSide}));q.position.set((k-1)*.05,0,(k%2)*.05);f.add(q);}
-    f.name="street fire";f.userData.dynamic=true;A.root.add(f);FIRES.push(f);
+  /* A FIRE'S FLAMES: tongues that sway, tear off and thin out to nothing, eight
+     moments of them worked out once (no picture file, no canvas), on three upright
+     planes through one another: one draw a fire. (They were three cones, and by night
+     a gold pyramid stood on every drum.) `size` 1: a drum's; 6: the mill's burner.  */
+  const FW=48,FH=72,FN=8;
+  F.flamePixels=()=>{
+    const D=new Uint8Array(FW*FN*FH*4),T=Math.PI*2,sm=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x);};
+    // (everything turns a whole number of times over the eight, so that the last runs into the first)
+    const n=(x,y,t)=>.5+.22*Math.sin(x*7+3*y-T*t*2+1.3*Math.sin(y*5+T*t))+.16*Math.sin(x*13-y*9+T*t*3+2)+.12*Math.sin(x*23+y*17-T*t*4+.7);
+    for(let f=0;f<FN;f++)for(let y=0;y<FH;y++)for(let x=0;x<FW;x++){
+      const t=f/FN,u=(x+.5)/FW*2-1,v=(y+.5)/FH;let I=0;
+      for(const [c,w,h,ph] of [[0,.50,.97,0],[-.34,.34,.62,.35],[.36,.32,.70,.7],[.08,.26,.80,.5]]){                 // one tall tongue, two at its sides, one in front
+        const q=v/h,top=1-q;if(top<=0)continue;const sway=c*(1-.55*q)+.16*q*Math.sin(T*(t+ph)+q*3.2)+.07*q*q*Math.sin(T*(2*t+ph)+q*8),W=w*Math.pow(top,.62)*(.62+.38*Math.sin(Math.min(1,q*2.6+.25)*Math.PI*.5+.2)),d=Math.abs(u-sway)/Math.max(.02,W);
+        I=Math.max(I,(1-d*d)*sm(0,.34,top)+(n(u,v*1.3-.0,t+ph)-.5)*(.35+.9*q)*(1-Math.min(1,d*.6)));
+      }
+      I*=sm(0,.06,v+.03);const a=sm(.06,.42,I)*(1-.35*v),k=(y*FW*FN+f*FW+x)*4,hot=sm(.42,1.02,I*(1.16-.95*v)),mid=sm(.05,.6,I);
+      D[k]=Math.round(214+41*mid);D[k+1]=Math.round(50+84*mid+104*hot);D[k+2]=Math.round(12+16*mid+138*hot);D[k+3]=Math.round(255*Math.max(0,Math.min(1,a*.94)));
+    }
+    return{data:D,w:FW*FN,h:FH,frames:FN};
+  };
+  const FIRES=[];let clock=0,LOOKS=null,flameGeo=null;
+  function looks(){
+    if(LOOKS)return LOOKS;const q=F.flamePixels();LOOKS=[0,3,5].map(ph=>{const t=new THREE.DataTexture(q.data,q.w,q.h,THREE.RGBAFormat);if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearFilter;t.repeat.set(1/FN,1);t.needsUpdate=true;const m=new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,side:THREE.DoubleSide,name:"flames"});m._shared=true;return{t,m,ph};});
+    const P=[],U=[],I=[];for(let k=0;k<3;k++){const a=k*Math.PI/3,c=Math.cos(a)*.5,s=Math.sin(a)*.5,o=k*4,e=.5/FW/FN;P.push(-c,0,-s,c,0,s,c,1,s,-c,1,-s);U.push(.02,.01,.98,.01,.98,.99,.02,.99);I.push(o,o+1,o+2,o,o+2,o+3);}
+    flameGeo=new THREE.BufferGeometry();flameGeo.setAttribute("position",new THREE.Float32BufferAttribute(P,3));flameGeo.setAttribute("uv",new THREE.Float32BufferAttribute(U,2));flameGeo.setIndex(I);flameGeo.computeVertexNormals();flameGeo._shared=true;return LOOKS;
+  }
+  F.fireAt=(A,x,y,z,size)=>{
+    const L=looks(),k=size||1,q=L[Math.floor(H(x,z,0xf1a)*L.length)%L.length],f=new THREE.Mesh(flameGeo,q.m);f.position.set(x,y,z);f.scale.set(.66*k,.86*k,.66*k);f.rotation.y=H(x,z,0xf1b)*3;f.name="street fire";f.userData.dynamic=true;f._k=k;A.root.add(f);FIRES.push(f);return f;
   };
   C.onUpdate&&C.onUpdate(41.9,dt=>{
     const p=C.player&&C.player.pos;if(!p||!FIRES.length||C.game.mode!=="city")return;clock+=dt;
-    for(const f of FIRES)if(Math.abs(p.x-f.position.x)+Math.abs(p.z-f.position.z)<110)f.children.forEach((q,k)=>{const s=1+.22*Math.sin(clock*(9+k*4.3)+k*2)+.13*Math.sin(clock*(23-k*5));q.scale.set(1.1-.12*s,s,1.1-.12*s);q.rotation.y=clock*(1.4+k);});
+    for(const q of LOOKS)q.t.offset.x=(Math.floor(clock*11+q.ph)%FN)/FN;
+    for(const f of FIRES)if(Math.abs(p.x-f.position.x)+Math.abs(p.z-f.position.z)<90+60*f._k){const k=f._k;f.scale.y=k*(.86+.10*Math.sin(clock*7.3+f.position.x)+.06*Math.sin(clock*13.1));f.rotation.y+=dt*.25;}
   });
 })(window.CBZ);

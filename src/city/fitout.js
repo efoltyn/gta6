@@ -1580,6 +1580,8 @@
     if (!list.length || !CBZ.cityStaffPost || CFG.INTERIOR_LIFE_V1 === false) return;
     if (!PEOPLE.opened) { PEOPLE.opened = true; if (CBZ.cityStaffVenue) CBZ.cityStaffVenue("fitout", { stations: 0, note: "people at home and at work" }); }
     const wx = site.wx != null ? site.wx : (site.b.ox || 0), wz = site.wz != null ? site.wz : (site.b.oz || 0);
+    // (a building on a crooked street is turned about its middle after it is drawn: so are the people in it)
+    const turn = +site.b.frameYaw || 0, tc = Math.cos(turn), ts = Math.sin(turn);
     for (let i = 0; i < list.length; i++) {
       if (PEOPLE.live >= PEOPLE_MAX) break;
       const sp = list[i];
@@ -1588,7 +1590,7 @@
       rec.posted = (rec.posted | 0) + 1;
       CBZ.cityStaffPost({
         venue: "fitout", id: "fit:" + site.key + ":" + k + ":" + i + ":" + (++PEOPLE.serial),
-        x: wx + sp.x, z: wz + sp.z, face: sp.face || 0, job: sp.job || null,
+        x: wx + sp.x * tc + sp.z * ts, z: wz - sp.x * ts + sp.z * tc, face: (sp.face || 0) + turn, job: sp.job || null,
         seat: sp.seat || null, bed: sp.bed || null, pose: sp.pose || null,
         opts: Object.assign({ floorY: floorTopOf(site.b, k) }, sp.opts || {}),
         near: 34, far: 48,

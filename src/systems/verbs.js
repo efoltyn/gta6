@@ -1908,6 +1908,7 @@
     const AR = CBZ.arrest;
     const st = S.cst || (AR && AR.contest ? (S.cst = AR.contest.begin(S.opts.seed)) : null);
     if (!st) return;
+    if (S.opts.prog0 > 0 && !S._p0) { S._p0 = true; st.prog = Math.min(0.8, S.opts.prog0); }      // (what he had won before he was thrown down: arrest.js)
     if (!canStruggle(S)) {
       // his brace still shows (a man re-setting his grip), nothing is fought
       st.beat = (st.beat + dt * AR.CONTEST.BEAT) % 1;
