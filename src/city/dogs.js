@@ -151,6 +151,7 @@
     dogs.push(d);
     return d;
   }
+  CBZ.cityRemoveDog = function (d) { if (d && !d.tamed && dogs.indexOf(d) >= 0) { removeDog(d); return true; } return false; };      // (out of sight: the caller's word)
   CBZ.citySpawnDog = function (o) { return o && isFinite(o.x) && isFinite(o.z) ? makeDog(o) : null; };
 
   function removeDog(d) {
