@@ -16,7 +16,8 @@
    WHAT HE WANTS. Get behind you, guns on (attack). When he has turned himself slow or
    gains nothing any more: away, nose down, get the speed back, come round again (extend).
    Gone past you from behind: nose up, throttle back, let you come out in front (over).
-   Somebody behind him: into that side, as hard as he can (break). Hit: down and
+   Another one is already behind you: wide of you and a little higher, until it is his
+   turn (cover). Somebody behind him: into that side, as hard as he can (break). Hit: down and
    away, weaving (dive). Lost you: to where you must be (search).
    A ROOKIE AND AN ACE differ in how fast they notice, how hard they dare to pull,
    how often they look round, how well they count their speed and how steady the
@@ -28,6 +29,7 @@
        me    { x,y,z, heading, pitch, roll, v, hp 0..1 }
        foe   { x,y,z, vx,vy,vz } or null
        world { floor (what he must stay above here and ahead), hit (he was hit since the last call),
+               wait (somebody else has his turn),
                missile null | { eta, d, side, x,y,z } (one is on its way to him) }
      name(pilot) -> "rookie" | "pilot" | "ace" }
    Pure: no scene, no player, no Math.random. Used by city/aircraft.js.
@@ -98,6 +100,7 @@
     if (P.mode === "break" && P.mt < 2.2) return;
     if (P.mode === "extend") { if ((v > mix(235, 290, P.s) && P.mt > 2.5) || P.mt > 7.5 || F.d > 2000) go(P, "attack"); return; }
     if (!F.sure) { go(P, "search"); return; }
+    if (w.wait) { go(P, "cover"); return; } if (P.mode === "cover") { P.gain = null; P.circle = 0; go(P, "attack"); return; }
     // gone past him from behind: nose up, throttle back, let him come out in front again
     if (P.mode === "over") { if (P.mt < 1.8) return; } else if (P.was > 0.5 && F.ahead < 0.2 && F.d < 260) { P.was = 0; go(P, "over"); return; }
     P.was = F.ahead > 0.6 && F.d < 500 ? F.tail : P.was * 0.9 || 0;
@@ -175,6 +178,10 @@
       // away from him, a little down, everything forward
       const b = F.d < 1e8 ? Math.atan2(-F.ux, -F.uz) : me.heading, off = clamp(wrap(b - me.heading), -0.7, 0.7), q = me.heading + off;
       steer(P, me, w, Math.sin(q), me.y - w.floor > 300 ? -0.16 : 0.02, Math.cos(q), false, dt); throttle(P, me, 420);
+    } else if (P.mode === "cover") {
+      // a kilometre off, beside where you are going, a little higher: he watches
+      const h = Math.atan2(-F.ux, -F.uz) + P.side * 0.7, x = F.x + F.vx * 2 + Math.sin(h) * 1000 - me.x, y = F.y + 140 - me.y, z = F.z + F.vz * 2 + Math.cos(h) * 1000 - me.z, d = Math.hypot(x, y, z) || 1;
+      steer(P, me, w, x / d, clamp(y / d, -0.25, 0.25), z / d, false, dt); throttle(P, me, F.d > 1500 ? 380 : 270);
     } else if (P.mode === "over") {
       steer(P, me, w, F.ux, 0.55, F.uz, false, dt); throttle(P, me, 150);
     } else if (P.mode === "dive") {

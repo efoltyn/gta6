@@ -3613,6 +3613,21 @@
       if (!best) return null;
       _ms.eta = eta; _ms.d = Math.hypot(best.x - j.pos.x, best.y - j.pos.y, best.z - j.pos.z); _ms.x = best.x; _ms.y = best.y; _ms.z = best.z; _ms.side = Math.sin(Math.atan2(best.x - j.pos.x, best.z - j.pos.z) - j.heading) >= 0 ? 1 : -1; return _ms;
     }
+    /* ONE AT A TIME. Three of them on one tail from the first minute to the last is no
+       fight (the film of 2026-12-22: 110 s of it). One has his turn; the others stay
+       wide and watch. He loses it when he leaves you, when he is hit, or when he has
+       had it long enough; then it is the nearest one's. And nobody goes on shooting
+       at an aeroplane that is on its way down. */
+    const TURN_T = 26;                     // s
+    function turnTick(dt) {
+      const c = player() && player()._aircraft, up = jets.filter(function (j) { return !j.downed && j.phase === "dogfight" && j.mind; }); let h = updateJets.turn;
+      if (c && c.hp <= 0) { updateJets.turn = "nobody"; return; } if (h === "nobody") h = null;
+      if (h && (up.indexOf(h) < 0 || (h.turnT += dt) > TURN_T || /extend|break|dive|search/.test(h.mind.mode) && h.turnT > 4)) { if (up.length > 1 || up.indexOf(h) < 0) { h.restT = 9; h = null; } else h.turnT = 0; }
+      if (!h) { const p = player() && player().pos; let b = 1e9; if (p) for (let i = 0; i < up.length; i++) { const j = up[i], d = Math.hypot(j.pos.x - p.x, j.pos.y - p.y, j.pos.z - p.z) + (j.restT > 0 ? 3000 : 0); if (d < b) { b = d; h = j; } } if (h) h.turnT = 0; }
+      for (let i = 0; i < up.length; i++) if (up[i].restT > 0) up[i].restT -= dt;
+      updateJets.turn = h;
+    }
+    turnTick(dt);
     function flyPilot(j, foe, dt) {
       const A = CBZ.aeroPhysics, C = CBZ.cityWingRow && CBZ.cityWingRow("jet"); if (!CBZ.airPilot || !A || !A.planeStep || !C) return null;
       const st = j.fly || (j.fly = { airspeed: Math.max(90, j.speed), thr: 1, heading: j.heading, pitch: j.pitch || 0, roll: j.roll || 0 });
@@ -3632,7 +3647,7 @@
         }
       }
       _me.x = j.pos.x; _me.y = j.pos.y; _me.z = j.pos.z; _me.heading = st.heading; _me.pitch = st.pitch; _me.roll = st.roll; _me.v = st.airspeed; _me.hp = j.hp / j.maxHp;
-      _wd.floor = Math.max(here, j.round ? 0 : j.ahead); _wd.hit = !!j.wasHit; j.wasHit = false; _wd.missile = missileOn(j);
+      _wd.floor = Math.max(here, j.round ? 0 : j.ahead); _wd.hit = !!j.wasHit; j.wasHit = false; _wd.wait = !!updateJets.turn && updateJets.turn !== j; _wd.missile = missileOn(j);
       const o = CBZ.airPilot.think(M, _me, foe, _wd, dt);
       // (two of them do not fly into each other)
       for (let k = 0; k < jets.length; k++) { const q = jets[k]; if (q === j || q.downed || !q.pos || Math.abs(q.pos.y - j.pos.y) > 60) continue; const dx = q.pos.x - j.pos.x, dz = q.pos.z - j.pos.z; if (dx * dx + dz * dz < 110 * 110) o.roll = Math.sin(Math.atan2(dx, dz) - st.heading) >= 0 ? 1 : -1; }
