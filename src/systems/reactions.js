@@ -279,6 +279,18 @@
     const ch = a && a.char;
     return !!(ch && ((ch.hitReact && ch.hitReact.on) || (ch.fall && ch.fall.on) || (ch.footStep && ch.footStep.on)));
   }
+  /* KNEES THAT GIVE WAY LET THE HIPS DOWN; THE FEET STAY WHERE THEY STAND. The dip
+     was laid on the two shins after the feet had been solved onto the ground: both
+     feet jumped fifteen centimetres back in one frame and hung nine off the floor
+     for half a second, on everybody who was shoved, hit or shot at close range.
+     While the gait has the feet it is told how far the knees give, and lets him
+     down on them (entities/gait.js post); a body it does not have keeps the old way. */
+  function kneesGive(a, r, low, dl, dr) {
+    const ch = a.char;
+    if (ch && ch._gFootW > 0.98) { ch._gDip = Math.max(ch._gDip || 0, dl, dr); return; }
+    if (low.ll) { const b0 = low.ll.rotation.x, w = Math.max(0, b0 + dl); r.lowLlOff += w - b0; low.ll.rotation.x = w; }
+    if (low.rl) { const b0 = low.rl.rotation.x, w = Math.max(0, b0 + dr); r.lowRlOff += w - b0; low.rl.rotation.x = w; }
+  }
   // fire a fresh recoil + flash for `a`, flinching away from the player.
   function trigger(a, r) {
     if (rigReacting(a)) { restoreHead(r, a); return; }
@@ -784,8 +796,7 @@
             }
             if (low) {
               const dip = JAIL_HIT_KNEE * amp;
-              if (low.ll) { const b0 = low.ll.rotation.x, w = Math.max(0, b0 + dip); r.lowLlOff += w - b0; low.ll.rotation.x = w; }
-              if (low.rl) { const b0 = low.rl.rotation.x, w = Math.max(0, b0 + dip * 0.82); r.lowRlOff += w - b0; low.rl.rotation.x = w; }
+              kneesGive(a, r, low, dip, dip * 0.82);
             }
             // Guards carry the torch in the semantic right hand. The left arm
             // absorbs the hit/clutches inward; inmates use the same readable
@@ -852,11 +863,7 @@
               // registers and a heavy blow reads as a real leg-buckling stagger.
               // CLAMP-AND-TRACK (>=0, and store the delta actually applied —
               // see the get-up branch for why a raw += can transiently go negative).
-              if (low) {
-                const kdip = STAG_KNEE * amp;
-                if (low.ll) { const b0 = low.ll.rotation.x, w = Math.max(0, b0 + kdip); r.lowLlOff += w - b0; low.ll.rotation.x = w; }
-                if (low.rl) { const b0 = low.rl.rotation.x, w = Math.max(0, b0 + kdip); r.lowRlOff += w - b0; low.rl.rotation.x = w; }
-              }
+              if (low) kneesGive(a, r, low, STAG_KNEE * amp, STAG_KNEE * amp);
               // ARMS WINDMILL for balance — amp² so it's near-silent on a light
               // flinch and only really kicks in once a hit is heavy enough that
               // stagAmp rides high (a big shove/knockdown-adjacent hit).

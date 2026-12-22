@@ -1227,7 +1227,12 @@
       const leg = i ? ch.parts.rl : ch.parts.ll;
       _hip[i].x = leg.position.x; _hip[i].y = leg.position.y; _hip[i].z = leg.position.z;
     }
-    const low0 = (G.tread || G.carried ? (G.ry = null, 0) : risen(G, grp.position.y, dt)) / g.s * W0;
+    let low0 = (G.tread || G.carried ? (G.ry = null, 0) : risen(G, grp.position.y, dt)) / g.s * W0;
+    if (ch._gDip > 0 || G.dip > 0) {                 // (a blow has his knees give: systems/reactions.js kneesGive)
+      const d = ch._gDip > 0 ? (g.T + g.S) * (1 - Math.cos(0.5 * Math.min(1.6, ch._gDip + 0.15))) : 0;
+      G.dip = damp(G.dip || 0, d, d > (G.dip || 0) ? 26 : 14, dt); if (!d && G.dip < 0.001) G.dip = 0;
+      ch._gDip = 0; low0 += G.dip * W0;
+    }
     if (low0) { ch.body.position.y -= low0; ch.parts.ll.position.y -= low0; ch.parts.rl.position.y -= low0; _hip[0].y -= low0; _hip[1].y -= low0; }
     /* REACH: THE HEEL COMES UP BEFORE THE HIPS COME DOWN. A trailing foot
        the straight leg can no longer reach used to be reached by lowering

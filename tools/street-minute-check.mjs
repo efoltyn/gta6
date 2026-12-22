@@ -100,8 +100,10 @@ S["walks, shot, runs"] = { secs: 7, run: (a, t) => { if (t > 2 && !a._c) { a._c 
 S["hands up, down again"] = { secs: 8, run: (a, t) => { const up = T(t, 1, 4.5); a.poseHandsUp = up; a.surrender = up; a.char.handsUp = up; a.stay(); } };
 S["hands up, runs"] = { secs: 7, run: (a, t) => { const up = T(t, 1, 3.5); a.poseHandsUp = up; a.surrender = up; a.char.handsUp = up; a.state = t > 3.5 ? "flee" : "idle"; if (t < 3.5) a.stay(); else a.go(0, -60, 5.2); } };
 S["covers his head"] = { secs: 7, run: (a, t) => { a.char.pose = T(t, 1, 4) ? "coverHead" : null; a.stay(); } };
-S["shoved, stays up"] = { secs: 5, run: (a, t) => { if (t > 1 && !a._h) { a._h = 1; if (CBZ.body && CBZ.body.hit) CBZ.body.hit(a, { x: 0, z: 1, force: 3 }); } a.stay(); } };
-S["knocked down, gets up"] = { secs: 12, run: (a, t) => { if (t > 1 && !a._h) { a._h = 1; if (CBZ.body && CBZ.body.knock) CBZ.body.knock(a, { x: 0, z: 1 }, 5); else if (CBZ.body && CBZ.body.throw) CBZ.body.throw(a, 0, 3, 5); } if (CBZ.body && CBZ.body.busy && CBZ.body.busy(a)) return; a.stay(); } };
+S["shoved, stays up"] = { secs: 5, run: (a, t) => { if (t > 1 && !a._h) { a._h = 1; CBZ.body.hit(a, { dir: { x: 0, z: 1 }, force: 3 }); } a.stay(); } };
+S["shoved from the side"] = { secs: 5, run: (a, t) => { if (t > 1 && !a._h) { a._h = 1; CBZ.body.hit(a, { dir: { x: 1, z: 0.2 }, force: 5 }); } a.stay(); } };
+S["knocked down, gets up"] = { secs: 12, run: (a, t) => { if (t > 1 && !a._h) { a._h = 1; CBZ.body.hit(a, { dir: { x: 0.2, z: 1 }, force: 5, knockdown: 1.3 }); } if (CBZ.body.busy(a)) return; if (t > 8) a.go(0, 60, 1.35); else a.stay(); } };
+S["knocked over backwards"] = { secs: 12, run: (a, t) => { if (t > 1 && !a._h) { a._h = 1; CBZ.body.hit(a, { dir: { x: 0.1, z: -1 }, force: 6, knockdown: 1.3 }); } if (CBZ.body.busy(a)) return; a.stay(); } };
 S["dances"] = { secs: 8, run: (a, t) => { a.char.pose = T(t, 1, 6) ? "dance" : null; a.stay(); } };
 
 const rows = [], who = [["m", {}], ["f", { build: "f", physique: "slim" }]];
