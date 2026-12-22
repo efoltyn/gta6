@@ -272,18 +272,20 @@ if (want("doorway")) for (const b of shells) for (const d of b.doors || []) {
   }
 }
 if (want("road")) {
-  const seen = new Set();
+  const seen = new Set(), FT = C.frontier, lanes = FT && FT.layoutOf ? FT.places.map((q, i) => { try { return FT.layoutOf(i); } catch (e) { return null; } }).filter((l) => l && l.rect.maxX > X - R && l.rect.minX < X + R && l.rect.maxZ > Z - R && l.rect.minZ < Z + R).flatMap((l) => l.lanes) : [];
+  // (a drawn Frontier town's street is a line with a width; its road records are boxes laid along it)
+  const onLane = (x, z) => !lanes.length || lanes.some((l) => l.pts.some((p, i) => { if (!i) return false; const a = l.pts[i - 1], dx = p[0] - a[0], dz = p[1] - a[1], k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - dx * k, z - a[1] - dz * k) < l.half - 0.4; }));
   for (const r of A.roads || []) {
     if (!r || r.elevated || r.tunnel || !(r.len > 0) || !isFinite(r.x)) continue; const w = (r.w || r.width || 10) / 2 - 0.5, h = r.len / 2, y = r.y || 0;
     const x0 = r.vertical ? r.x - w : r.x - h, x1 = r.vertical ? r.x + w : r.x + h, z0 = r.vertical ? r.z - h : r.z - w, z1 = r.vertical ? r.z + h : r.z + w; if (x0 > X + R || x1 < X - R || z0 > Z + R || z1 < Z - R) continue;
-    for (const e of inBox(Math.max(x0, X - R), Math.min(x1, X + R), y + 0.5, y + 1.8, Math.max(z0, Z - R), Math.min(z1, Z + R))) { const mx = (e.x0 + e.x1) / 2, mz = (e.z0 + e.z1) / 2; if (seen.has(e) || !near(mx, mz)) continue; seen.add(e); const deck = C.floorAt ? C.floorAt(mx, mz, y + 5) : y;      /* (a bridge's beams are under its deck) */
+    for (const e of inBox(Math.max(x0, X - R), Math.min(x1, X + R), y + 0.5, y + 1.8, Math.max(z0, Z - R), Math.min(z1, Z + R))) { const mx = (e.x0 + e.x1) / 2, mz = (e.z0 + e.z1) / 2; if (seen.has(e) || !near(mx, mz) || lanes.length && !/highway/i.test(r.district || "") && !onLane(mx, mz)) continue; seen.add(e); const deck = C.floorAt ? C.floorAt(mx, mz, y + 5) : y;      /* (a bridge's beams are under its deck) */
       if (e.y1 < deck + 0.35 || e.y0 > deck + 1.9) continue; if (/^stunt-ramp|cone|barrier|bollard/i.test(e.tag)) continue; /* (put there to be there: city/stuntjumps.js, road works) */
       // (a lamp's arm is over the road, its foot is not: an instance is asked by its own corners)
       if (e.inst != null) { const P = e.o.geometry.attributes.position; e.o.getMatrixAt(e.inst, im); im.premultiply(e.o.matrixWorld); let on = false; for (let i = 0; i < P.count && !on; i++) { v.fromBufferAttribute(P, i).applyMatrix4(im); on = v.x > x0 && v.x < x1 && v.z > z0 && v.z < z1 && v.y > deck + 0.3 && v.y < deck + 2.2; } if (!on) continue; } put1("road", srcFor(e.o).split(" < ")[0] + "|" + e.tag, e.tag + " " + dim(e) + " on " + (r.name || r.owner || r.district || "a road") + "; " + srcFor(e.o), mid(e), Math.max(e.x1 - e.x0, e.z1 - e.z0)); }
   }
 }
-if (want("parked")) for (const c of C.cityCars || []) {
-  const p = c && c.pos || (c && c.group && c.group.position); if (!p || c.v > 0.2 || !near(p.x, p.z)) continue; const yaw = c.heading != null ? c.heading : c.group ? c.group.rotation.y : 0, L = (c.len || 4.4) / 2 - 0.5, W = (c.wid || 1.8) / 2 - 0.3, ex = Math.abs(Math.sin(yaw)) * L + Math.abs(Math.cos(yaw)) * W, ez = Math.abs(Math.cos(yaw)) * L + Math.abs(Math.sin(yaw)) * W;
+let stood = 0; if (want("parked")) for (const c of C.cityCars || []) {
+  const p = c && c.pos || (c && c.group && c.group.position); if (!p || c.v > 0.2 || !near(p.x, p.z)) continue; stood++; const yaw = c.heading != null ? c.heading : c.group ? c.group.rotation.y : 0, L = (c.len || 4.4) / 2 - 0.5, W = (c.wid || 1.8) / 2 - 0.3, ex = Math.abs(Math.sin(yaw)) * L + Math.abs(Math.cos(yaw)) * W, ez = Math.abs(Math.cos(yaw)) * L + Math.abs(Math.sin(yaw)) * W;
   for (const q of C.colliders) { if (!q || q.y0 > (p.y || 0) + 1.1 || q.y1 < (p.y || 0) + 0.5 || q.maxX < p.x - ex || q.minX > p.x + ex || q.maxZ < p.z - ez || q.minZ > p.z + ez || q.car || q.ref && moving.has(q.ref)) continue; const s = q.ref ? srcFor(q.ref) : q.tag || "a solid"; put1("parked", String(c.kind || c.name || "car") + "|" + s.split(" < ")[0], (c.kind || c.name || "car") + " inside " + (q.ref && q.ref.name || q.tag || "a solid") + "; " + s, f1(p.x) + "," + f1(p.y || 0) + "," + f1(p.z), 1); break; }
 }
 
@@ -320,13 +322,14 @@ if (want("through")) {
     }
     // through a flat thing overhead: more than its own top bracket on both sides of it
     if (pole || dx < 0.8 && dz < 0.8) for (const f of inBox(cx - 0.05, cx + 0.05, e.y0 + 1.2, e.y1 - 0.35, cz - 0.05, cz + 0.05)) {
+      if (f.tri) { let on = false; for (let k = 0; k < f.tri.length && !on; k += 6) on = f.tri[k + 1] - f.tri[k] > 0.3 && f.tri[k + 5] - f.tri[k + 4] > 0.3 && cx > f.tri[k] + 0.15 && cx < f.tri[k + 1] - 0.15 && cz > f.tri[k + 4] + 0.15 && cz < f.tri[k + 5] - 0.15; if (!on) continue; }      // (a cornice is a ring: a pipe up beside it is not through it)
       const fx = f.x1 - f.x0, fz = f.z1 - f.z0, fy = f.y1 - f.y0; if (f.o === e.o || fy > 0.5 || Math.min(fx, fz) < 0.7 || fx * fz < 1.2 || f.y0 < e.y0 + 1.2 || f.y1 > e.y1 - 0.35) continue; if (cx - f.x0 < 0.15 || f.x1 - cx < 0.15 || cz - f.z0 < 0.15 || f.z1 - cz < 0.15) continue;
       put1("through", "flat|" + srcFor(e.o).split(" < ")[0] + srcFor(f.o).split(" < ")[0], (tree ? "a trunk" : "a pole") + " " + dim(e) + " through " + f.tag + " " + dim(f) + "; " + srcFor(e.o) + " and " + srcFor(f.o), mid(f), fx * fz); break;
     }
   }
 }
 
-let total = 0; if (want("step") || want("seat")) say("  doors asked " + asked + ", seats asked " + sat);
+let total = 0; if (want("step") || want("seat")) say("  doors asked " + asked + ", seats asked " + sat + ", parked cars asked " + stood);
 for (const k of ["floats", "bare", "board", "fight", "doorway", "road", "through", "parked", "step", "seat"]) {
   if (!want(k)) continue; const F = [...(found[k] || new Map()).values()].sort((a, b) => b.size - a.size || b.n - a.n), n = F.reduce((s, e) => s + e.n, 0); total += n;
   say((n ? "FOUND " : "ok    ") + k.padEnd(8) + n + (F.length !== n ? " (" + F.length + " kinds)" : ""));
