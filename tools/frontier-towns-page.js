@@ -31,6 +31,16 @@
                    runway, "marigold:street" Flightline Road, "marigold:road", "marigold:night"
                    "pine:street" Lodge Road, "pine:end" and "pine:scene" the lift and the run, "pine:top" from
                    the top station, "pine:row" the chalets, "pine:road", "pine:night"
+                   "timber:scene" the mill, "timber:street" Mill Street, "timber:end", "timber:row" the
+                   cabins, "timber:road", "timber:night" the burner glowing
+                   "cold:street" Barracks Street, "cold:row" the army houses, "cold:end" the surplus yard,
+                   "cold:scene" the tank on its plinth, "cold:trail" the back way to the fort, "cold:night"
+                   "red:end" the prison down its road, "red:yard" inside the wall, "red:bluff" from the
+                   side, "red:street" Court Street, "red:row" the trailers, "red:road", "red:night" the
+                   tower lights, "red:hole" five seconds after a bomb at the wall
+                   "south:scene" the quay, "south:quay" the ship, "south:boxes" between the stacks,
+                   "south:open" a box with its doors open, "south:end" the gate, "south:street" Dock Street,
+                   "south:row" Rope Street, "south:road", "south:night"
                    "copper:..."    the same ones                                  */
 (async () => {
   const C = window.CBZ, F = C.frontier, P = C.player, [who, from] = String(window.__ft || "iron:street").split(":"), PLACE = { house: ["The Executive Mansion", 770, -910, { sign: [690, -697, 800, -704], road: [770, -704, 770, -900], gate: [770, -768, 770, -860], front: [770, -838, 770, -930], air: [640, -640, 770, -920, 130] }],
@@ -55,7 +65,9 @@
     return JSON.stringify({ scene: window.__ft, place: T.name, shells, meshes, middleToRoad: Math.round(road), onTheMap: map, people: C.cityPeds.filter((p) => !p.dead && Math.abs(p.pos.x - T.x) < half && Math.abs(p.pos.z - T.z) < half).length, wanted: C.game.wanted, at: [Math.round(P.pos.x), +P.pos.y.toFixed(1), Math.round(P.pos.z)], errors: window.__speed && __speed.errs });
   }
   const V = L && L.def.view && L.def.view[from];                                // a town may say where it is best seen from
-  if (V) { await go(T.x + V[0], T.z + V[1], 7); look(T.x + V[2], T.z + V[3], 0.04); await step(0.6); }
+  if (from === "hole") { const J = F.prisons[0], W = F.prisonPlan, x = J.x + 26, z = J.z + W.d; await go(x + 18, z + 22, 9); C.cityExplosion(x, z + 0.8, { radius: 6, power: 1, byPlayer: false }); await step(5); P.hp = P.maxHp || 100; look(x, z, 0.03); await step(0.4); }
+  else if (from === "open") { const Q = F.ports[0], b = Q.B.find((b) => !b.level && !b.open && F.portCargo(T.id, b, Q.day) === "phones"), x = Q.x + b.x + b.door * 11, z = Q.z + b.z + 1.3; await go(x, z, 8); F.portOpen(Q, b, true); look(Q.x + b.x, Q.z + b.z, 0.05); await step(0.6); }
+  else if (V) { await go(T.x + V[0], T.z + V[1], 7); look(T.x + V[2], T.z + V[3], 0.04); await step(0.6); }
   else if (from === "air") { await go(cx, cz, 7); const s = Math.max(R.maxX - R.minX, R.maxZ - R.minZ); window.__ftcam.on = { eye: [cx - s * 0.62, 90 + s * 0.42, cz - s * 0.5], at: [cx + s * 0.04, 0, cz + s * 0.03] }; await step(2); }
   else if (from === "road") { const x = T.x - (alongX ? 105 : 6), z = T.z - (alongX ? 5 : 105); await go(x, z, 6); look(T.x + (alongX ? 40 : 0), T.z + (alongX ? 4 : 40)); await step(0.6); }
   else if (from === "pier") { const [px, pz, dx, dz, n] = L.def.piers[0]; await go(T.x + px + dx * 8, T.z + pz + dz * 8, 6); P.pos.y = 0.45; look(T.x + px + dx * n + dz * 14, T.z + pz + dz * n + dx * 14, 0.06); await step(0.8); }
