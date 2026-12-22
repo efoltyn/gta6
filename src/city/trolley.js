@@ -14,9 +14,10 @@
    the trolley stays where it stopped, in the way of anybody walking, and he,
    or another of the camp, comes back for it when it is quiet.
 
-   WHO LIVES THERE. Gang City's camps have peds.js's homeless. A town that is not
-   Gang City (Frontier) says how many a camp has, folk: 2 or 3, and they are
-   made when you come within CALL metres, out of your sight, the same people the
+   WHO LIVES THERE. Gang City's camps have whoever of peds.js's homeless is about;
+   where that is fewer than two (a phone has sixty people for the whole city, and
+   a camp was a fire with nobody at it) the camp has its own. A town that is not
+   Gang City (Frontier) says how many a camp has, folk: 2 or 3. They are made when you come within CALL metres, out of your sight, the same people the
    same camp had before, and go when you are far away.
 
    What a camp gives (CBZ.cityCamps): x, z where its fire is, and cart: { x, z,
@@ -130,8 +131,10 @@
       folk.splice(i, 1); try { L.destroyCity(p); } catch (e) {} return;
     }
     for (let i = 0; i < camps.length; i++) {
-      const k = camps[i], want = Math.min(4, (k.folk | 0) - (k._lost || 0)); if (!(want > 0) || hyp(k.x - P.x, k.z - P.z) > CALL) continue;
-      let have = 0; const used = {}; for (const f of folk) if (f.camp === k) { have++; used[f.n] = 1; } if (have >= want) continue;
+      const k = camps[i], own = k.folk == null, want = Math.min(4, (own ? k.cart ? 2 : 0 : k.folk | 0) - (k._lost || 0)); if (!(want > 0) || hyp(k.x - P.x, k.z - P.z) > CALL) continue;
+      let have = 0; const used = {}; for (const f of folk) if (f.camp === k) { have++; used[f.n] = 1; }
+      if (own && have < want) for (const p of CBZ.cityPeds || []) if (p && p.vagrant && !p.dead && !p._campFolk && !p._parked && p.pos && hyp(p.pos.x - k.x, p.pos.z - k.z) < 40) have++;
+      if (have >= want) continue;
       let n = 0; while (used[n]) n++;
       for (let t = 0; t < 6; t++) {
         const a = h01(k.x + n * 3.7, k.z, 61 + t) * 6.283, r = 1.6 + h01(k.x, k.z + n * 5.1, 67 + t) * (k.r || 3.6), x = k.x + Math.cos(a) * r, z = k.z + Math.sin(a) * r; if (!unseen(x, z)) continue;

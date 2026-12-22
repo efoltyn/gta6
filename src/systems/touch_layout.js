@@ -336,7 +336,7 @@
       { id: "tilt", x: "L", row: "util", stack: 1 },
       { id: "seat", x: { right: ["tilt"] }, row: "util", stack: 1 },
       { id: "view", x: { right: ["seat", "tilt"] }, row: "util", stack: 1 },
-      { id: "lamps", x: { right: ["view", "seat", "tilt"] }, row: "util", stack: 1 },
+      { id: "lamps", x: { right: ["view", "seat", "tilt"] }, row: "util", stack: 1, tall: { id: "lamps", x: "L", stack: 1 } },
     ],
     driveHigh: [
       { id: "gas", x: "R", floor: 1 },
@@ -350,7 +350,7 @@
       { id: "tilt", x: "L", row: "util", stack: 1 },
       { id: "seat", x: { right: ["tilt"] }, row: "util", stack: 1 },
       { id: "view", x: { right: ["seat", "tilt"] }, row: "util", stack: 1 },
-      { id: "lamps", x: { right: ["view", "seat", "tilt"] }, row: "util", stack: 1 },
+      { id: "lamps", x: { right: ["view", "seat", "tilt"] }, row: "util", stack: 1, tall: { id: "lamps", x: "L", stack: 1 } },
     ],
     // THE SHOTGUN SEAT: TAKE THE WHEEL under the right thumb, VIEW inboard,
     // the dial beside them on the floor (or on TAKE when the bar is wide)
@@ -448,7 +448,9 @@
       }
       for (const r of group) { r.y = yb - r.h; placed.push(r); }
     }
-    const table = DECK_TABLES[name];
+    // a phone held upright has the height and not the width: what would be the fourth pill in a row has its own
+    // over it (`tall`). In the row, it reached under the dial and carried all four up into the middle of the road
+    const table = o.H > o.W && o.W < 600 ? DECK_TABLES[name].map((e) => e.tall || e) : DECK_TABLES[name];
     for (let i = 0; i < table.length; ) {
       const row = table[i].row, stack = !!table[i].stack;
       const group = [];
@@ -511,10 +513,10 @@
   }
   function flightDeck(o) { return deck(Object.assign({}, o, { kind: "flight" })); }
 
-  /* A fourth pill over the steering (LIGHTS beside TILT, SEAT and VIEW) reaches
-     into the road on the smallest phone held sideways (an iPhone SE, 667 px).
+  /* On the smallest phone (an iPhone SE, 375 x 667, either way up) a fourth pill
+     beside TILT, SEAT and VIEW reaches into the road or shrinks everything else.
      There the headlight switch waits while somebody rides along: SEAT has its place. */
-  function lampsFit(W, H, seat) { return !(seat && W > H && W < 700 && H < 480); }
+  function lampsFit(W, H, seat) { return !(seat && Math.min(W, H) < 380 && Math.max(W, H) < 700); }
   const api = { lampsFit: lampsFit, verbColumn: verbColumn, exitSlot: exitSlot, deck: deck, flightDeck: flightDeck, STORE_CELL: STORE_CELL, overlaps: overlaps, inside: inside };
   if (typeof module === "object" && module && module.exports) module.exports = api;
   if (root) {

@@ -95,6 +95,8 @@ for (const s of SCREENS) {
         ok(!!out, tag + ": solved");
         if (!out) continue;
         solved++;
+        // the headlight switch comes at dusk: nothing under the player's thumbs may move when it does
+        if (present.lamps) { const day = L.deck({ W: s.W, H: s.H, safe: s.safe, present: Object.assign({}, present, { lamps: 0 }), avoid, kind, sizes: { cluster: { w: clW, h: 52 } } }); const moved = day ? Object.keys(day.rects).filter((id) => { const a = day.rects[id], b = out.rects[id]; return !b || Math.abs(a.x - b.x) > 1 || Math.abs(a.y - b.y) > 1; }) : ["all"]; ok(!moved.length, tag + ": LIGHTS moved " + moved); }
         const ids = Object.keys(out.rects);
         const dropped = out.dropped || [];
         ok(dropped.every((id) => id === "cluster"), tag + ": only the cluster may be let go, not " + dropped);
@@ -131,5 +133,5 @@ for (const s of SCREENS) {
 console.log(report.join("\n"));
 if (fail) { console.log(fails.slice(0, 25).join("\n")); if (fails.length > 25) console.log(`... ${fails.length - 25} more`); }
 console.log(`CAR-DECK-LAYOUT: ${fail ? "FAIL" : "OK"} ${pass} passed, ${fail} failed (${solved} layouts)`);
-console.log(`  (${waits} combinations where the headlight switch waits for the passenger to get out: iPhone SE sideways)`);
+console.log(`  (${waits} combinations where the headlight switch waits for the passenger to get out: iPhone SE)`);
 process.exit(fail ? 1 : 0);
