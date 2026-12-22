@@ -9695,6 +9695,7 @@
         if (ch.parts.ra) { ch.parts.ra.rotation.x = damp(ch.parts.ra.rotation.x, armX + stw * 0.18, sr, dt); ch.parts.ra.rotation.z = damp(ch.parts.ra.rotation.z, -armZ - (ch.armWear || 0) + stw * 0.10, sr, dt); ch.parts.ra.rotation.y = damp(ch.parts.ra.rotation.y, 0, sr, dt); ch.parts.ra.position.z = damp(ch.parts.ra.position.z, SEAT_PROTRACT, sr, dt); }
         setElbow(J.la, elb - stw * 0.10, sr); setElbow(J.ra, elb + stw * 0.10, sr);
         if (ch.neck) { ch.neck.rotation.x = damp(ch.neck.rotation.x, neckX, sr, dt); ch.neck.rotation.z = damp(ch.neck.rotation.z, 0, sr, dt); }
+        const sat = ch.sitPose && CBZ.charPoses && CBZ.charPoses[ch.sitPose]; if (sat) sat(ch, dt);        // (what he does with his hands sitting there: city/supper.js)
         lockCharacterHips(ch);
         return;   // seated pose owns the whole rig
       }
