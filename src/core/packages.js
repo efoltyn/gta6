@@ -645,7 +645,19 @@
       const hw = venue.lot ? Math.max(40, (venue.lot.w || 30) * 0.5 + 40) : 120;
       const hd = venue.lot ? Math.max(40, (venue.lot.d || 30) * 0.5 + 40) : 120;
       const rect = (venue.anchor && venue.anchor.bounds) || { minX: ox - hw, maxX: ox + hw, minZ: oz - hd, maxZ: oz + hd };
-      const job = CBZ.sliceAt(rect, runBuild, { name: "gamepkg " + def.id });
+      /* A PLACE THAT IS LATE IS MADE LIKE ANY OTHER STREET. Its anchor was not there when
+         the world was built (Fort Brandt's plan), so it is mounted in play; near enough
+         to be kept it was built whole in that step. Now it waits for the streamer, which
+         comes by it in its frames, and in its steps if it publishes them (def.steps, a
+         generator over the same build). */
+      const playing = !!(CBZ.game && CBZ.game.state === "playing");
+      const gen = typeof def.steps === "function" ? function* () {
+        if (entry._built) return;
+        try { yield* def.steps(ctx, venue); } catch (err) { console.error("[gamepkg:" + def.id + "] build failed", err); }
+        entry._built = true;
+        if (venue._dirtyColliders && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      } : null;
+      const job = CBZ.sliceAt(rect, runBuild, { name: "gamepkg " + def.id, gen: gen, defer: playing });
       if (job) job.noFree = true;
       return;
     }

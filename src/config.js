@@ -2105,15 +2105,17 @@
      once and kept, and it was made in the step you met them: a gun nobody had held yet
      17 ms, its hold 23, a hard hat 27 (phone profile, 2026-12-22). These run while the
      card is still up (systems/state.js waitForCheapFrames), most wanted first, a few a
-     frame; what it has no time for, and a run started without a card, gets them in idle
-     time like any afterBoot task. */
+     frame. NEVER WHILE YOU PLAY: what the card had no time for (three seconds), and a run
+     started without one, makes these things when they are first wanted, as it always did:
+     a piece is 10 to 60 ms on a phone, and in idle time that is a picture that stands
+     still for no reason anybody can see. */
   const beforePlayQ = [];
   CBZ.beforePlayStep = function () {                        // -> how many are left
     const f = beforePlayQ.shift(); if (f) { try { f(); } catch (e) { console.error("[beforePlay]", e); } }
     return beforePlayQ.length;
   };
-  function beforePlayRest() { if (CBZ.beforePlayStep()) CBZ.afterBoot(beforePlayRest); }
-  CBZ.beforePlay = function (fn) { beforePlayQ.push(fn); if (beforePlayQ.length === 1) CBZ.afterBoot(beforePlayRest); };
+  CBZ.beforePlayDrop = function () { beforePlayQ.length = 0; };      // (the card is going up)
+  CBZ.beforePlay = function (fn) { beforePlayQ.push(fn); };
 
   // ---- THE ONE QUALITY KNOB (owner rule: NO hardcoded content budgets). ----
   // Every content system (decal pools, gore counts, rain density, LOD draw

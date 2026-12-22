@@ -142,6 +142,18 @@
   function seatBlob(o) {
     return o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && !o.children.length && o.onBeforeRender === NOOP_RENDER;
   }
+  /* A PART WITH NOT ONE CORNER is nothing to see and nothing to pool: it was a draw of its
+     own, and the packed drawing could not say how big it is (r45, towns, 2026-12-22). Who
+     makes it is written down once a kind: CBZ.carBare, "part < parents, car". */
+  const bareSaid = CBZ.carBare = [];
+  function noteBare(o) {
+    if (bareSaid.length >= 24) return;
+    const chain = []; let q = o, car = ""; for (; q && chain.length < 6; q = q.parent) { chain.push(q.name || q.type); const u = q.userData; if (u) { if (u.carStyle || u.style || u.playerCarStyle) car = u.carStyle || u.style || u.playerCarStyle; for (const k in u) if (/^(cut|hood|lid|door|glass|plate|engineBay|vcMerge|noSeal|carGlass|_cbzCarGlass)/.test(k)) chain[chain.length - 1] += "." + k; } }
+    const g = o.geometry, line = chain.join(" < ") + ", car " + (car || (_car && _car.model && (_car.model.name || _car.model.body)) || "?") + (_car && _car._crash ? ", crashed" : "") + (_car && _car.dead ? ", a wreck" : "") + ", " + (g.name || g.type) + (g._shared ? ", shared" : "") + (g.boundingSphere ? ", ball " + (+g.boundingSphere.radius).toFixed(2) : "");
+    if (bareSaid.indexOf(line) < 0) { bareSaid.push(line); console.warn("[cars] a part with no corners: " + line); }
+  }
+  let _car = null;                              // (the car acquire() is looking at)
+  function kids(o) { const ch = o.children; for (let i = 0; i < ch.length; i++) if (!collect(ch[i])) return false; return true; }
   function collect(o) {
     // HIDDEN IS A STATE TOO. A node that is off now (a dark lightbar, a
     // headlamp cone, a promoted seat's blob) is remembered, and the proxy
@@ -161,6 +173,7 @@
       if (o.onBeforeRender !== NOOP_RENDER) return false;
       const geo = o.geometry;
       if (!geo || !geo.isBufferGeometry || !geo.attributes.position) return false;
+      if (!geo.attributes.position.count) { noteBare(o); return kids(o); }
       if (geo._cbzFar) { _cabSeen = true; if (_cabOff) return true; }   // past the far cut: glass and body only
       if (geo.morphAttributes && geo.morphAttributes.position && geo.morphAttributes.position.length) return false;
       const m = o.material;
@@ -172,9 +185,7 @@
       }
       _found.push(o);
     } else if (o.isPoints || o.isLine || o.isSprite || o.isLOD) return false;
-    const ch = o.children;
-    for (let i = 0; i < ch.length; i++) if (!collect(ch[i])) return false;
-    return true;
+    return kids(o);
   }
 
   /* ---- the shared paint --------------------------------------------------
@@ -642,7 +653,7 @@
     const L = CBZ.carLod, lod = !!(L && L.wantLod(d2, false));
     let lodPending = false;
     _found.length = 0; _keys.length = 0; _sigs.length = 0; _negs.length = 0; _geos.length = 0; _hid.length = 0;
-    const ok = collect(grp); _mover = false; grp.visible = wasVis;
+    _car = c; const ok = collect(grp); _car = null; _mover = false; grp.visible = wasVis;
     if (!ok || !_found.length) { _found.length = 0; _hid.length = 0; c._proxyRetry = frame + 120; return false; }
     // world matrices straight from the transforms (updateWorldMatrix is not
     // subject to core/matrixskip's hidden/stamped skips)
@@ -660,6 +671,7 @@
       if (lod) {
         const lg = L.lodOf(geo, L.relScale(o, grp), m);
         if (lg) geo = lg; else lodPending = true;
+        if (!geo.attributes.position.count) continue;      // (all of it smaller than the far shape is exact: nothing left from here)
       }
       if (canFoldChassis && paint && foldablePaint(o, m, neg, sig)) {
         const relM = new THREE.Matrix4().multiplyMatrices(_gi, o.matrixWorld);
