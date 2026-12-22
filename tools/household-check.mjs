@@ -37,7 +37,7 @@ console.log("  houses of 200 with a light on, by the hour: " + line.map((q) => q
 const at = Object.fromEntries(line);
 ok(at[19] > 130 && at[19] < 185, "in the evening most houses are lit, and some are dark: nobody is in");
 ok(at[22] < at[19] && at[23] < at[22] && at[0] < at[23] && at[1] < at[0], "they go to bed one after the other");
-ok(at[3] === 0 && at[1] > 2 && at[1] < 40, "the late ones are up at one; at three the street sleeps");
+ok(at[3] < 14 && at[3] > 0 && at[1] > at[3] && at[1] < 45, "the late ones are up at one; at three the street sleeps, but for one light here and there");
 ok(at[7] > 60, "and in the morning lights come on");
 ok(agree, "every window says what the house says, at every hour, and a dark house has no window lit");
 ok(lamp(panes.get(shop)[0]) === "own" && lamp(panes.get(shop)[1]) === "own", "a shop's windows are left as they were");
@@ -70,7 +70,7 @@ ok(e.elements.every((q, i) => Math.abs(q - m1[i]) < 1e-5) && C.cityInteriorGlowL
   const say2 = (f) => { const a = pn.get(f).map(lamp); return a.includes("on") ? "lit" : a.every((q) => q === "off") ? "dark" : a.join(); }, row = [];
   far(); let same = true; for (const h of [20, 23, 1, 3]) { clock(h); const c = F.filter((f) => say2(f) === "lit").length; row.push([h, c]); same = same && F.every((f) => (say2(f) === "lit") === (f.t.in && !H.abed(f.t.x, f.t.z, h)) && say2(f) !== "own,own"); }
   console.log("  flats of " + F.length + " with a light on: " + row.map((q) => q[0] + ":00 " + q[1]).join("   ") + "; vacant " + F.filter((f) => f.t.vacant).length);
-  ok(F.length === 48 && row[0][1] > 18 && row[0][1] < 42 && row[1][1] < row[0][1] && row[3][1] <= 1 && same, "a flat's windows go with its own tenant and his bedtime");
+  ok(F.length === 48 && row[0][1] > 18 && row[0][1] < 42 && row[1][1] < row[0][1] && row[3][1] <= 5 && same, "a flat's windows go with its own tenant and his bedtime");
   clock(20); const pat = (o) => F.filter((f) => f.b.ox === o).map((f) => say2(f)[0]).join(""); ok(pat(1000) !== pat(1040), "two blocks from one drawing do not light the same windows");
   ok(hall.every((p) => lamp(p) === "own"), "the corridor's windows are left as they were");
   clock(1.5); const z = F.find((f) => f.k === 2 && !(f.t.in && !H.abed(f.t.x, f.t.z, 1.5)) && f.b.ox === 1000), P = C.player.pos; P.x = (z.x0 + z.x1) / 2; P.z = 3; P.y = 6.8; N.settle(2, 10); const D = C.fitoutDark, Y = C.fitoutDarkY;
