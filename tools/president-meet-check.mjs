@@ -151,11 +151,12 @@ function sit(w) {
       if (o.guard && Z.plot()) Z.guardPlot(); if (o.save && Z.plot() && !w.saved) { w.saved = true; Z.apply(JSON.parse(JSON.stringify(Z.serialize()))); } if (Z._att.armed) { heard.push({ k: "struck", day: d, gate: !!Z._att.armed.at.gate }); Z._att.armed = null; } }
     return heard;
   };
-  const n = (h, k, p) => h.filter((e) => e.k === k && (!p || e.phase === p));
+  const n = (h, k, p) => h.filter((e) => e.k === k && (!p || e.phase === p) && !e.again);
   const quiet = life({}); ok(!n(quiet, "struck").length && !n(quiet, "plot").length, "200 days with no war, nobody killed, no fury, the cell short of guns: nobody attacks");
   const war = life({ war: 1, days: 300 }), W = n(war, "plot", "warned"), X = n(war, "struck");
   ok(X.length > 0 && W.length === X.length, "at war they come: " + X.length + " times in 300 days, each one announced (" + W.length + ")");
   ok(X.every((e, i) => e.day - W[i].day === 2) && W.every((e) => e.cause === "war"), "two days after the warning, and the warning says why");
+  const A2 = war.filter((e) => e.again); ok(A2.length === W.length && A2.every((e, i) => e.day === W[i].day + 1), "nobody answered: they ring once more, the day before, every time (" + A2.length + ")");
   ok(W.length && W[0].day >= 6 && X[0].day >= 8, "never in the first days of a term: warned on day " + (W[0] || {}).day + ", struck on day " + (X[0] || {}).day);
   ok(X.every((e, i) => !i || e.day - X[i - 1].day >= 16), "and seldom: " + X.map((e) => e.day).join(", "));
   const mad = life({ movement: 75, supply: 5, days: 300 }); ok(n(mad, "plot", "warned").some((e) => e.cause === "anger" && e.who === "Communists") && !n(life({ movement: 40, supply: 5, days: 300 }), "plot").length, "an enraged part of the country plots, a grumbling one does not");

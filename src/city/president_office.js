@@ -1160,6 +1160,7 @@
     // round the d-pad, a bar running out. Silence lets it lapse (ignore()).
     if (m.topic !== "schedule" && (m.kind === "security" || m.urgent || /^(general|bureau|foreign)$/.test(m.who.role))) {
       meta.cinematic = true;
+      if (m.wait > 0) meta.timeout = m.wait;                         // (a threat days away is not an eight-second question)
     }
     const UI = CBZ.campaignUI;
     if (!UI || !UI.say || !by) { ignore(m, source); if (onDone) onDone(null); return; }
@@ -3081,19 +3082,32 @@
   }
   /* INTELLIGENCE COMES FIRST (city/presidency.js THE PLOT): the CIA Director
      says it, or whoever of the others still has the job, days before it comes. */
-  function plotCall(e) {
+  function plotVoice() {
     const PS = CBZ.presidentStaff, free = function (r) { return !(PS && PS.vacant && PS.vacant(r)); };
-    const role = ["cia", "bureau", "ss", "general", "chief"].filter(free)[0];
+    return ["cia", "bureau", "ss", "general", "chief"].filter(free)[0] || null;
+  }
+  // he said he would call when they had them
+  function plotOver(e) {
+    const role = plotVoice();
+    if (!role) return null;
+    return offer({
+      id: "p:plotover:" + day(), via: "phone", topic: "security", who: whoOf(role), expires: 200, briefOnly: true,
+      line: e.phase === "over" ? "It's over, sir. There is nobody left to do it."
+        : e.gate ? "We have them, sir. Three men and their rifles, on the road to the house." : "We have them, sir. A truck full of men and guns, outside Dry Gulch.",
+    });
+  }
+  function plotCall(e) {
+    const role = plotVoice();
     if (!role) return null;
     const why = e.cause === "war" ? "It is about the war. The money comes from " + (e.who || "abroad") + "."
       : e.cause === "killing" ? "It is about " + (e.who || "the man you had killed") + ". They want to pay you back."
       : e.cause === "anger" ? "Some of the " + (e.who || "angry ones") + " have stopped shouting and started buying guns."
       : "The cell in the Saltlands has all the guns it needs.";
     return offer({
-      id: "p:plot:" + day(), via: "phone", urgent: true, topic: "security", who: whoOf(role), expires: 150,
-      line: "Sir, we think somebody is planning something " + (e.gate ? "at the house" : "at the Dry Gulch market") + ". " + why + " We have a few days at most.",
+      id: "p:plot:" + day(), via: "phone", urgent: true, topic: "security", who: whoOf(role), expires: 150, wait: 25,
+      line: e.again ? "Sir, it is about the attack " + (e.gate ? "on the house" : "at the market") + ". You never gave us your word, and it is tomorrow." : "Sir, we think somebody is planning something " + (e.gate ? "at the house" : "at the Dry Gulch market") + ". " + why + " We have a few days at most.",
       yes: { label: "Stop them", reply: "We'll watch every road. I'll call you when we have them.", run: function () { const p = P(); if (p && p.guardPlot) p.guardPlot(); } },
-      no: { label: "Wait", reply: "Then keep away from the windows, sir." },
+      no: { label: "Wait", reply: "Then keep away from the windows, sir.", run: function () { const p = P(); if (p && p.letPlot) p.letPlot(); } },
       missedLine: "Intelligence called about a threat. Nobody picked up.",
     });
   }
@@ -3190,7 +3204,7 @@
       if (n) news(n[0], { cat: n[1], poll: e.key === "address" });
       _btns = null;
     });
-    on("plot", function (e) { if (e && e.phase === "warned" && seated()) plotCall(e); });
+    on("plot", function (e) { if (!e || !seated()) return; if (e.phase === "warned") plotCall(e); else if (e.phase === "stopped" || e.phase === "over") plotOver(e); });
     on("attack-armed", function (e) {
       if (e && e.eta != null && seated()) armedAide(e);
     });
