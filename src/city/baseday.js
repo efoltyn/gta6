@@ -145,14 +145,14 @@
   const SHIFTS = [6, 14, 22];
   function shiftAt(h) { let n = 2; for (let i = 0; i < SHIFTS.length; i++) if (h >= SHIFTS[i]) n = i; return n; }
   function relief(t, U) {
-    if (U.beat < 6 || U.beat > 7 || !D.due || t._shift === D.shift) return; const L = CBZ.cityMilitaryPersonnel || [];
+    if (U.beat < 6 || U.beat > 7 || !D.due || t._shift === D.shift) return; const L = CBZ.cityMilitaryPersonnel || []; let left = 0;
     for (let i = 0; i < L.length; i++) {
-      const q = L[i]; if (!q || q.dead || q.rage || !q._handOver || q._shift === D.shift || Math.hypot(q.pos.x - t.pos.x, q.pos.z - t.pos.z) > 48) continue;
+      const q = L[i]; if (!q || q.dead || !q._handOver || q._shift === D.shift) continue; left++; if (q.rage || Math.hypot(q.pos.x - t.pos.x, q.pos.z - t.pos.z) > 48) continue;
       const Y = CBZ.player && CBZ.player.pos, near = Y && Math.hypot(Y.x - q.pos.x, Y.z - q.pos.z) < 60; t.moveOrder = null; t._squad = null; q._squad = U; q._handOver(t); t._shift = q._shift = D.shift;
       if (near && CBZ.citySay) { try { CBZ.citySay(t, i % 2 ? "I've got it. Go and eat." : "Relieving you. Anything?"); CBZ.citySay(q, i % 2 ? "About time." : "Quiet. All yours."); } catch (e) {} }
       return;
     }
-    D.due = false;                                // (nobody left to relieve)
+    if (!left) D.due = false;
   }
   // into the house and onto his own bench or bunk; out of sight he is simply there
   function indoors(t, U, q, x, z, d, cx, cz, dt) {
