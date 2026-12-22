@@ -988,7 +988,8 @@
   function friendly(p) {
     if (!p) return true;
     if (p._coup || p._turned || p._presStorm) return false;      // a minister in an announced coup, a man who turned on him, is not his
-    return !!(p._protUnit || p._powerOf || p._vipGuard || p.kind === "cop" || p.isFamily ||
+    // (a visitor he sent for, from the road to the road: president_office.js badge)
+    return !!(p._presGuest || p._protUnit || p._powerOf || p._vipGuard || p.kind === "cop" || p.isFamily ||
       p.organization === "military" || p.organization === "state" || p._venueStaff || p.companion ||
       p._occupySrc === "motorcade" || p._presPublic || p._presRaid || p.swat || p._stateStaff || p._presStaff || p._presOfficer);
   }
@@ -1559,6 +1560,7 @@
     if (MS.overrun) return;
     if (exemptAtGate(p, playerIsPres)) {
       if (isPlayerBody(p)) { G.setLamp("pass"); MS.lampT = 0.9; gateSay(G, "Mr. President.", true); }
+      else if (p._presGuest) { G.setLamp("pass"); MS.lampT = 0.8; }
       return;
     }
     const inLane = p.pos.x >= G.lane.minX - 0.3 && p.pos.x <= G.lane.maxX;
