@@ -923,6 +923,7 @@
     if (CBZ.tattoo) CBZ.tattoo.refresh(ch);
     // Role watch follows the outfit immediately (including boot-spawned guards)
     if (CBZ.wristwatch && CBZ.wristwatch.restyle && rec) CBZ.wristwatch.restyle(ch, rec);
+    ch._fitOn = { colors: c, rec: rec || null };                 // (what he has on: a repair puts THIS back)
     return true;
   }
   CBZ.cityRecolorRig = recolorRig;
@@ -3109,14 +3110,19 @@
   function repairOutfit(ped) {
     const ch = ped.char;
     if (!CBZ.cityClothesBare(ch)) return false;
-    const base = { torso: liveTorsoHex(ped), legs: JEAN };
+    const base = { torso: liveTorsoHex(ped), legs: JEAN }, was = ch._fitOn || null, shown = was ? null : sampleRigColors(ch);
+    if (shown) { const fore = readColor(ch.skinSlots.armsLower); if (fore != null && fore !== shown.arms) shown.forearms = fore; }       // (a short sleeve stays short)
     // (1) give the body back a renderable set of garments. clothes.js owns this:
     //     it strips through the ONE sanctioned strip path first, then installs
     //     live flat materials on anything still drawing nothing.
     if (CBZ.cityClothesRepairRig) CBZ.cityClothesRepairRig(ch, base);
-    // (2) put WHO THEY ARE back on top, through the ordinary dressing path — a
-    //     repaired officer must still come out looking like an officer.
-    redressPed(ped);
+    // (2) put WHAT THEY HAD ON back on top, through the ordinary dressing path — a
+    //     repaired officer must still come out looking like an officer, and a
+    //     passer-by like himself. (It asked the wardrobe who he is instead: a man
+    //     in his own pullover who had been given the trade "construction worker"
+    //     after he was dressed came out in a hi-vis vest and other trousers.)
+    const opts = ped._crowd ? { iso: true } : null;
+    if (was) dressRig(ch, was.colors, was.rec, opts); else if (shown) dressRig(ch, shown, { id: "basics", colors: shown }, opts); else redressPed(ped);
     _integRepaired++;
     // (3) if the identity's OWN look is the thing that cannot render, the body
     //     keeps the default look and is never dressed in that look again. This
@@ -3289,7 +3295,7 @@
           if (MATOK && m && m.map && !MATOK(m)) out.deadTex++;
           if (DRAWS) {
             const held = DRAWS(mesh);
-            if (held !== null) { out.instHeld++; if (held === false) out.instHoles++; }
+            if (held !== null) { out.instHeld++; if (held === false && !(CBZ.cityLimbOff && CBZ.cityLimbOff(mesh))) out.instHoles++; }
           }
         }
       }
