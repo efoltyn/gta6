@@ -48,6 +48,17 @@
       T.push(A,[x+px,y*.86,z+pz,.215*c,.218*c,.150*c],[x-px,y,z-pz,.255*c,.252*c,.180*c],A,[x-px,y,z-pz,.225*c,.225*c,.160*c],[x+px,y*.86,z+pz,.195*c,.196*c,.135*c]);}
     return build(T);
   }
+  // a clump of desert marigold: grey leaves at the foot, a dozen orange heads over them
+  function bloom(){
+    const T=[],r=seeded(23);
+    // the leaves: a low grey-green cushion
+    for(let k=0;k<14;k++){const a=k/14*6.2832+r()*.4,L=.30+r()*.22,e=.12+r()*.16,x=Math.cos(a)*L,z=Math.sin(a)*L,w=.085+r()*.04,px=-Math.sin(a)*w,pz=Math.cos(a)*w,c=.8+r()*.45,A=[x*.05,.03+r()*.05,z*.05,.13*c,.15*c,.085*c];T.push(A,[x+px,e*.8,z+pz,.24*c,.27*c,.16*c],[x-px,e,z-pz,.27*c,.30*c,.18*c]);}
+    // the heads: flat orange stars just over them, thick in the middle
+    for(let k=0;k<20;k++){const a=r()*6.2832,L=.48*Math.sqrt(r()),x=Math.cos(a)*L,z=Math.sin(a)*L,y=.30+.13*r()-.16*L,w=.055+.022*r(),q=.9+.35*r(),c=[.95*q,(.33+.15*r())*q,.02],d=[.72*q,.20*q,.012],u=r()*6;
+      for(const t of [0,3.1416]){const p=u+t;T.push([x+Math.cos(p)*w,y,z+Math.sin(p)*w,...c],[x+Math.cos(p+2.0944)*w,y+.012,z+Math.sin(p+2.0944)*w,...d],[x+Math.cos(p+4.1888)*w,y+.012,z+Math.sin(p+4.1888)*w,...c]);}}
+    return build(T);
+  }
+  const LOW={sage:1,bloom:1};                       // (ground cover: no shadow, nothing to walk into)
   function dead(){
     const T=[],r=seeded(5),limb=(a,b,w,c)=>{const d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],L=Math.hypot(...d),u=Math.abs(d[1])/L>.9?[1,0,0]:[-d[2]/Math.hypot(d[0],d[2]),0,d[0]/Math.hypot(d[0],d[2])],v=[(d[1]*u[2]-d[2]*u[1])/L,(d[2]*u[0]-d[0]*u[2])/L,(d[0]*u[1]-d[1]*u[0])/L],at=(p,k,s)=>[0,1,2].map(q=>p[q]+(u[q]*Math.cos(k*2.0944)+v[q]*Math.sin(k*2.0944))*s);
       for(let k=0;k<3;k++)T.push([...at(a,k,w),...c],[...at(b,k,w*.45),...c],[...at(a,k+1,w),...c],[...at(a,k+1,w),...c],[...at(b,k,w*.45),...c],[...at(b,k+1,w*.45),...c]);};
@@ -62,23 +73,37 @@
     for(let i=0;i<12;i++){const a=r()*6.2832,e=-.5+r()*1.2,R=.31,x=Math.cos(a)*Math.cos(e)*R,y=.62+Math.sin(e)*R*.85,z=Math.sin(a)*Math.cos(e)*R,s=.016,k=[.42,.030,.018];T.push([x,y+s,z,...k],[x+s*Math.sin(a),y-s,z-s*Math.cos(a),...k],[x-s*Math.sin(a),y-s,z+s*Math.cos(a),...k]);}
     return build(T);
   }
-  const KIND={apple,fir:()=>fir(false),firSnow:()=>fir(true),sage,dead};
+  // a coconut palm: a trunk with a lean to it, a crown of fronds that droop
+  function palm(){
+    const T=[],r=seeded(19),c=[.180,.142,.098];let p=[0,0,0],w=.030;
+    for(let i=0;i<6;i++){const q=[p[0]+.014+i*.006,p[1]+.155,p[2]+.004*i],v=w*.90;for(let k=0;k<6;k++){const a=k/6*6.2832,b=(k+1)/6*6.2832,A=[p[0]+Math.cos(a)*w,p[1],p[2]+Math.sin(a)*w],B=[p[0]+Math.cos(b)*w,p[1],p[2]+Math.sin(b)*w],D=[q[0]+Math.cos(a)*v,q[1],q[2]+Math.sin(a)*v],E=[q[0]+Math.cos(b)*v,q[1],q[2]+Math.sin(b)*v],d=i%2?c:c.map(x=>x*.82);T.push([...A,...d],[...D,...d],[...B,...d],[...B,...d],[...D,...d],[...E,...d]);}p=q;w=v;}
+    const N=C.deviceClass==="phone"?9:12;
+    for(let f=0;f<N;f++){
+      const a=f/N*6.2832+r()*.3,L=.36+.09*r(),ca=Math.cos(a),sa=Math.sin(a);let q=[p[0],p[1],p[2]],h=.10+.12*r()-(f%3===0?.12:0);
+      for(let k=0;k<4;k++){const st=L/4,n=[q[0]+ca*st,q[1]+h*st*2.2,q[2]+sa*st],w0=.062*(1-Math.abs(k-1.2)/3.6),w1=k===3?0:.062*(1-Math.abs(k-.2)/3.6),g=k%2?1:.86,d=[.070*g,.150*g,.046*g],e=[.098*g,.185*g,.058*g];
+        for(const s of [-1,1]){const A=[...q],B=[q[0]-sa*w0*s,q[1]-.030,q[2]+ca*w0*s],D=[...n],E=[n[0]-sa*w1*s,n[1]-.030,n[2]+ca*w1*s];T.push([...A,...e],[...B,...d],[...D,...e],[...D,...e],[...B,...d],[...E,...d]);}
+        q=n;h-=.30;}
+    }
+    for(let i=0;i<4;i++){const a=i*1.57,x=p[0]+Math.cos(a)*.03,z=p[2]+Math.sin(a)*.03,y=p[1]-.03,s=.022,k=[.16,.105,.05];T.push([x,y+s,z,...k],[x+s,y-s,z,...k],[x-s*.5,y-s,z+s,...k],[x,y+s,z,...k],[x-s*.5,y-s,z+s,...k],[x-s*.5,y-s,z-s,...k]);}
+    return build(T);
+  }
+  const KIND={apple,palm,fir:()=>fir(false),firSnow:()=>fir(true),sage,dead,bloom};
   F.grow=(root,kind,points)=>{
     if(!points.length)return 0;
     const geo=GEO[kind]||(GEO[kind]=KIND[kind]());MAT||(MAT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees"}));
     const cells=new Map();for(const p of points){const k=Math.floor(p.x/CELL)+","+Math.floor(p.z/CELL);let a=cells.get(k);if(!a)cells.set(k,a=[]);a.push(p);}
-    const q=new THREE.Object3D(),c=new THREE.Color(),wide=kind==="sage"?1:1.08;
+    const q=new THREE.Object3D(),c=new THREE.Color(),wide=LOW[kind]?1:1.08;
     for(const a of cells.values()){
       const m=new THREE.InstancedMesh(geo,MAT,a.length);
-      a.forEach((p,i)=>{const s=C.hash01?C.hash01(p.x,p.z,0x51):.5;q.position.set(p.x,p.y-(kind==="sage"?.04:.02*p.h+.15),p.z);q.rotation.set((s-.5)*.05,s*6.28,(s*7%1-.5)*.05);q.scale.set(p.h*wide*(.86+.3*(s*3%1)),p.h,p.h*wide*(.86+.3*(s*3%1)));q.updateMatrix();m.setMatrixAt(i,q.matrix);const t=p.tint==null?1:p.tint;m.setColorAt(i,c.setRGB(t,t,t));});
-      m.name="Frontier "+kind;m.computeBoundingSphere();m.castShadow=kind!=="sage"&&C.deviceClass!=="phone";root.add(m);
+      a.forEach((p,i)=>{const s=C.hash01?C.hash01(p.x,p.z,0x51):.5;q.position.set(p.x,p.y-(LOW[kind]?.04:.02*p.h+.15),p.z);q.rotation.set((s-.5)*(kind==="palm"?.16:.05),s*6.28,(s*7%1-.5)*.05);q.scale.set(p.h*wide*(.86+.3*(s*3%1)),p.h,p.h*wide*(.86+.3*(s*3%1)));q.updateMatrix();m.setMatrixAt(i,q.matrix);const t=p.tint==null?1:p.tint;m.setColorAt(i,c.setRGB(t,t,t));});
+      m.name="Frontier "+kind;m.computeBoundingSphere();m.castShadow=!LOW[kind]&&C.deviceClass!=="phone";root.add(m);
     }
     return points.length;
   };
   F.treesFor=(root,i)=>{
     const L=F.layoutOf?.(i),W=L&&L.def.woods;if(!W)return 0;
     const [,cx,cz]=F.places[i],H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,phone=C.deviceClass==="phone",step=W.step*(phone?1.7:1),noise=(x,z,f)=>F._landTest?F._landTest.S(0,x/f+.37,z/f+.11):.5,pts=[],rare=[];
-    const keep=L.lots.concat(L.dead);
+    const keep=L.lots.concat(L.dead),off=LOW[W.kind]?13:17;                     // (flowers come up to the shoulder; a tree stands off it)
     // an orchard stands in lines
     if(W.rows){
       for(const [x0,z0,x1,z1] of W.rows)for(let x=x0;x<=x1;x+=W.step*(phone?1.35:1))for(let z=z0;z<=z1;z+=W.step*.82){
@@ -89,23 +114,36 @@
       }
       return F.grow(root,W.kind,pts);
     }
+    // an avenue of them, both sides of a street
+    if(W.avenue){
+      const s=L.lanes.find(l=>l.name===W.avenue[0]);
+      if(s&&F.along)for(const sg of [-1,1])F.along(s.pts,W.avenue[1],6).forEach(p=>{
+        const o=s.half+3.7,X=p.x-p.uz*sg*o,Z=p.z+p.ux*sg*o;
+        if(keep.some(l=>Math.abs(l.cx-X)<l.w/2+.4&&Math.abs(l.cz-Z)<l.d/2+.4||Math.hypot(l.door.x-X,l.door.z-Z)<3.4)||L.lanes.some(q=>q!==s&&q.pts.some(v=>Math.hypot(v[0]-X,v[1]-Z)<q.half+3)))return;
+        pts.push({x:X,y:F.height(X,Z),z:Z,h:W.h[0]+(W.h[1]-W.h[0])*H(X,Z,0x5e),tint:.85+.3*H(X,Z,0x5f)});
+      });
+    }
     for(let gx=-W.reach;gx<=W.reach;gx+=step)for(let gz=-W.reach;gz<=W.reach;gz+=step){
       const a=H(cx+gx,cz+gz,0x52),b=H(cz+gz,cx+gx,0x53),x=cx+gx+(a-.5)*step*1.5,z=cz+gz+(b-.5)*step*1.5,open=F.clearance(x,z);
+      if(F.reservedAt?.(x,z,6))continue;
       const town=F.townReach(i,x,z)+L.def.level;                       // metres from the nearest street
-      if(town<W.from||open<-W.inside||Math.hypot(gx,gz)>W.reach||F.coast(x,z)<40)continue;
-      if(keep.some(l=>Math.abs(l.cx-x)<l.w/2+3&&Math.abs(l.cz-z)<l.d/2+3)||F.routes.some(([u,v,s,t])=>x>Math.min(u,s)-17&&x<Math.max(u,s)+17&&z>Math.min(v,t)-17&&z<Math.max(v,t)+17))continue;
+      if(town<W.from||open<-W.inside||Math.hypot(gx,gz)>W.reach||F.coast(x,z)<(W.shore||40))continue;
+      if(keep.some(l=>Math.abs(l.cx-x)<l.w/2+3&&Math.abs(l.cz-z)<l.d/2+3)||F.routes.some(([u,v,s,t])=>x>Math.min(u,s)-off&&x<Math.max(u,s)+off&&z>Math.min(v,t)-off&&z<Math.max(v,t)+off))continue;
       if((F.motels||[]).concat(F.crewLots||[],F.plots).some(m=>Math.abs(m.x-x)<27&&Math.abs(m.z-z)<27))continue;
+      // (nor among the cars a dealer has standing before his front)
+      if(keep.some(l=>{if(!(l.pick&&l.pick.sale))return false;const u=x-l.door.x,v=z-l.door.z,o=u*l.door.nx+v*l.door.nz,s=Math.abs(-u*l.door.nz+v*l.door.nx);return o>-2&&o<25&&s<(l.door.nx?l.d:l.w)/2+10;}))continue;
+      if((L.def.pads||[]).some(q=>x-cx>q[0]-2&&x-cx<q[1]+2&&z-cz>q[2]-2&&z-cz<q[3]+2))continue;
       if(Object.keys(F.MARKS).some(k=>L.def[k]&&Math.hypot(x-cx-L.def[k].x,z-cz-L.def[k].z)<(k==="stack"?62:F.MARKS[k]+11)))continue;
       const y=F.height(x,z),grade=Math.max(Math.abs(F.height(x+7,z)-F.height(x-7,z)),Math.abs(F.height(x,z+7)-F.height(x,z-7)))/14;
       if(y>W.top+70*(noise(x,z,90)-.5)||grade>W.grade)continue;
-      if(L.def.bay&&F.coast(x,z)<14)continue;
-      const thick=noise(x,z,150)*.75+noise(x,z,47)*.25+(W.up?Math.min(.22,y/160):0);if(thick<W.bare+.22*(H(x,z,0x54)-.5))continue;
+      if(L.def.bay&&F.coast(x,z)<(W.shore||14))continue;
+      const thick=(W.drift?noise(x,z,44)*.7+noise(x,z,15)*.3:noise(x,z,150)*.75+noise(x,z,47)*.25)+(W.up?Math.min(.22,y/160):0);            // (drift: flowers come up in swathes, not evenly)if(thick<W.bare+.22*(H(x,z,0x54)-.5))continue;
       const h=W.h[0]+(W.h[1]-W.h[0])*Math.pow(H(x,z,0x55),1.4);
-      (W.rare&&H(x,z,0x56)<W.rare.share?rare:pts).push({x,y,z,h,tint:W.kind==="sage"?.6+.8*H(x,z,0x57):.78+.44*H(x,z,0x57)});
+      (W.rare&&H(x,z,0x56)<W.rare.share?rare:pts).push({x,y,z,h,tint:LOW[W.kind]?.6+.8*H(x,z,0x57):.78+.44*H(x,z,0x57)});
     }
     if(rare.length){for(const p of rare)p.h=W.rare.h[0]+(W.rare.h[1]-W.rare.h[0])*H(p.x,p.z,0x58);F.grow(root,W.rare.kind,rare);}
     // (a trunk you walk into, where people walk)
-    if(C.colliders&&W.kind!=="sage")for(const p of pts)if(F.townReach(i,p.x,p.z)<70)C.colliders.push({minX:p.x-.22,maxX:p.x+.22,minZ:p.z-.22,maxZ:p.z+.22,y0:p.y,y1:p.y+p.h*.7,noCam:true});
+    if(C.colliders&&!LOW[W.kind])for(const p of pts)if(F.townReach(i,p.x,p.z)<70)C.colliders.push({minX:p.x-.22,maxX:p.x+.22,minZ:p.z-.22,maxZ:p.z+.22,y0:p.y,y1:p.y+p.h*.7,noCam:true});
     return F.grow(root,W.kind,pts)+rare.length;
   };
 })(window.CBZ);

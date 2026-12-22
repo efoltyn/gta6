@@ -356,15 +356,21 @@ MASS.orderRows = function (rows, order, homeOf) {
 MASS.rebuildSquads = function () { MASS.buildSquads(); };
 
 /* ---------------------------------------------------------------- squads (what gets a rig) */
+/* A squad is men of the core: they get rigs when you are near and give them
+   back when you leave. A hull, an animal and the man you play are the page's
+   own bodies and never in one. `ext` says so, but only from the core's next
+   step on (massSyncExt); a force is booked into squads before that, so the
+   body itself is asked as well. Booked like men, a column's hulls were
+   demoted when you drove off: gone from `men`, nobody dead. */
+function massOwn(r) { const C = STORE.cols, m = STORE.ref[r]; return !!((C.ext && C.ext[r]) || (m && !m.puppet)); }
 MASS.buildSquads = function () {
   const C = STORE.cols;
   let n = 0;
-  for (let r = 0; r < STORE.rows; r++) if (C.squad[r] >= n && !(C.ext && C.ext[r])) n = C.squad[r] + 1;
+  for (let r = 0; r < STORE.rows; r++) if (C.squad[r] >= n && !massOwn(r)) n = C.squad[r] + 1;
   const mem = new Int32Array(n * 10).fill(-1), cnt = new Uint8Array(n);
   for (let r = 0; r < STORE.rows; r++) {
     const q = C.squad[r];
-    // (a hull is no soldier, also before the core has been told so: a force that has just been made)
-    if (q < 0 || C.life[r] === 0 || cnt[q] >= 10 || (C.ext && C.ext[r]) || (STORE.ref[r] && STORE.ref[r].vehicle)) continue;
+    if (q < 0 || C.life[r] === 0 || cnt[q] >= 10 || massOwn(r)) continue;
     mem[q * 10 + cnt[q]++] = r;
   }
   MASS.sq = { n: n, mem: mem, cnt: cnt, cx: new Float32Array(n), cz: new Float32Array(n), men: new Int32Array(n),
@@ -1268,6 +1274,7 @@ function massDemote(q, w) {
     const m = STORE.ref[r];
     if (C.tier[r] !== 0) continue;
     if (!m) { C.tier[r] = w; continue; }
+    if (!m.puppet) continue;             // (taken over since the squad was booked: YOU, MASS.release)
     if (m.dead) continue;                // the dead keep their rig where they fell
     if (m.you || (typeof STUDY !== "undefined" && STUDY.m === m)) continue;
     C.tier[r] = w;

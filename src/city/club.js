@@ -1603,6 +1603,9 @@
 
     // ---- DANCE FLOOR CROWD (GPU-instanced dancers, deterministic layout) -------
     const fallbackDancers = [];
+    // two on the corners of the riser on the DJ's side are paid to dance, in costume
+    // (posted with the staff below): their places come out of the guests' number
+    const stage = !dfInfo ? [] : (isPhone() ? [1] : [1, -1]).map(function (e) { return W(dfInfo.dfL + s * (dfInfo.dfH - 0.34), dfInfo.dfD + e * (dfInfo.dfH - 0.34)); });
     if (dfInfo) {
       const span = Math.max(1.2, 2 * (dfInfo.dfH - 0.30));
       const cols = Math.max(2, Math.min(5, Math.floor(span / 0.76)));
@@ -1646,7 +1649,7 @@
         }
       }
       cands.sort(function (a, b2) { return a.prio - b2.prio; });
-      const slots = cands.slice(0, Math.min(nightCap, cands.length));
+      const slots = cands.filter(function (c) { return !stage.some(function (q) { return Math.hypot(c.x - q.x, c.z - q.z) < 0.7; }); }).slice(0, Math.max(0, nightCap - stage.length));
       const CG = CBZ.crowdGPU;
       const gpuOk = !!(CBZ.crowds && CG && CG.look && (!CG.ok || CG.ok()));
       if (gpuOk && slots.length) {
@@ -1709,6 +1712,13 @@
           opts: { wealth: 0.44, outfit: 0x1a1418, aggr: 0.15 },
         });
       }
+      stage.forEach(function (q, i) {
+        addStaff({
+          venue: "club", id: "club:" + key + ":stage:" + i, job: "dancer", archetype: "dancer",
+          x: q.x, z: q.z, face: yawFace(-s, 0), pose: i ? "danceB" : "dance", alive: clubIsNight,
+          opts: { floorY: FF + 0.085, wealth: 0.4, aggr: 0.05, gender: i ? "m" : "f" },
+        });
+      });
       if (secSpot) {
         addStaff({
           venue: "club", id: "club:" + key + ":security", job: "club security", archetype: "merchant",

@@ -92,7 +92,8 @@ export function meshQuads(THREE, root, opts) {
         continue;
       }
       if (pend && isBoxChunks) quads.push(pend);
-      pend = { pts: pts, ax: a, sg: sg, off: off, u0: u0, u1: u1, v0: v0, v1: v1, key: look, vc: vc, tr: transparent,
+      const cA = vc && g.attributes.color, v0i = I ? I[t * 3] : t * 3;
+      pend = { rgb: cA && cA.array ? [cA.getX(v0i), cA.getY(v0i), cA.getZ(v0i)] : null, pts: pts, ax: a, sg: sg, off: off, u0: u0, u1: u1, v0: v0, v1: v1, key: look, vc: vc, tr: transparent,
         src: (o.name || (g._cbzBoxSource ? "deco" : g.type || "")) + "#" + look, dbl: side === 2, q: [+(v[0].x).toFixed(2), +(v[0].y).toFixed(2), +(v[0].z).toFixed(2)] };
     }
     if (pend && isBoxChunks) quads.push(pend);

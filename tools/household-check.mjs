@@ -86,6 +86,13 @@ ok(e.elements.every((q, i) => Math.abs(q - m1[i]) < 1e-5) && C.cityInteriorGlowL
   C.cityInteriorGlowDrop(j); C.structure = null; far(); N.settle(1, 10);
 }
 
+// a bay's panes (city/buildings.js: a painted room on each, nothing real behind it)
+{
+  const l = houses.find((q) => q.cz === 0 && q.cx > 100 && H.up(q.cx, q.cz, 21) && !H.up(q.cx, q.cz, 3)), pane = C.cityInteriorGlow(C.city.arena.root, l.cx - 2, 1.5, l.cz + 6 + 2.5, 1, 1.4, { x: 0, z: 1 }, { lit: false, warm: 0.8, inset: -0.01, keep: true }), plain = C.cityInteriorGlow(C.city.arena.root, l.cx + 2, 1.5, l.cz + 6 + 2.5, 1, 1.4, { x: 0, z: 1 }, { lit: false, warm: 0.8 });
+  far(); clock(21); const a = says(l), p1 = lamp(pane); C.cityInteriorGlowHideBox(l.cx - 6.5, l.cx + 6.5, 0, 3, l.cz - 7, l.cz + 9.5, true); const near2 = lamp(pane), gone = lamp(plain); C.cityInteriorGlowHideBox(l.cx - 6.5, l.cx + 6.5, 0, 3, l.cz - 7, l.cz + 9.5, false); clock(3); const p3 = lamp(pane);
+  ok(a === "lit" && p1 !== "own" && p3 === "off" && near2 !== "gone" && gone === "gone" && lamp(plain) === "own", "the pane of a bay two and a half metres before the wall goes with its house, and is not taken away when you come close; somebody else's window there is left alone");
+}
+
 // the flats
 {
   const F = H.flats(), pn = new Map(), hall = []; for (const f of F) { const x = (f.x0 + f.x1) / 2, y = f.y0 + 1.9, a = []; for (const dx of [-1.4, 1.4]) a.push(C.cityInteriorGlow(C.city.arena.root, x + dx, y, 7, 1.3, 1.5, { x: 0, z: 1 }, { lit: dx < 0, warm: 1 })); pn.set(f, a); hall.push(C.cityInteriorGlow(C.city.arena.root, x, y, -7, 1.3, 1.5, { x: 0, z: -1 }, { lit: true, warm: 1 })); }
