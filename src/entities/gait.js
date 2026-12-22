@@ -780,8 +780,8 @@
   // leg's reach (model units; <= 0: it reaches). _nz: the ankle's fore/aft
   // from its hip (model frame, - = behind)
   let _nz = 0, _nyaw = 0;
-  function needOf(ch, G, g, i, F) {
-    toModel(ch, G, F.ax, F.ay, F.az, _p);
+  function needOf(ch, G, g, i, F, ahead) {
+    if (ahead) toModel(ch, G, F.lx, F.ly, F.lz, _p); else toModel(ch, G, F.ax, F.ay, F.az, _p);
     const tx = _p.x - _hip[i].x, ty = _p.y - _hip[i].y, tz = _p.z - _hip[i].z;
     const R = g.dmax * g.dmax - tx * tx - tz * tz;
     // (along the FOOT's heading: rolling up on the toe only brings the ankle
@@ -789,6 +789,24 @@
     const fa = (F.sw ? F.yaw : F.cyaw) - _nyaw;
     _nz = tx * Math.sin(fa) + tz * Math.cos(fa);
     return R > 0 ? -ty - Math.sqrt(R) : -ty - 0.05;
+  }
+  /* THE BODY RISES, IT IS NOT PUT UP. The root takes a kerb or a tread in the
+     frame it is over it (it has to: what is solid under him is asked at his
+     root), and the whole man went up 14 or 18 cm with it in a sixtieth of a
+     second, at every kerb on every street. His feet are solved onto the ground
+     whatever his hips do, so the drawn body follows the root the way a climber's
+     does: the front knee takes the step bent and lifts him. A spring with the
+     climb's own mean speed fed forward, so a long flight is not climbed in a
+     crouch. -> metres the body still is under (+) or over (-) its root. */
+  function risen(G, y, dt) {
+    if (G.ry == null || !G.init || Math.abs(y - G.ry) > 0.45 || !(dt > 0)) { if (!(dt > 0) && G.ry != null && Math.abs(y - G.ry) <= 0.45) return clamp(y - G.ry, -0.10, 0.24); G.ry = G.ry0 = y; G.rv = G.rf = 0; return 0; }
+    G.rf = damp(G.rf, (y - G.ry0) / dt, 2.2, dt); G.ry0 = y;
+    let e = y - G.ry;
+    if (Math.abs(e) < 1e-5 && Math.abs(G.rv) < 1e-4 && Math.abs(G.rf) < 1e-4) { G.ry = y; G.rv = G.rf = 0; return 0; }
+    const w = 11, n = dt > 0.034 ? 3 : 1, h = dt / n;
+    for (let i = 0; i < n; i++) { G.rv += (w * w * (y - G.ry) + 2 * w * (G.rf - G.rv)) * h; G.ry += G.rv * h; }
+    e = clamp(y - G.ry, -0.10, 0.24); G.ry = y - e;
+    return e;
   }
   // pitch a planted foot about this frame's contact and re-place its ankle
   function rollTo(g, F, psi) {
@@ -928,7 +946,7 @@
     if (want === 0 && G.w < 0.02) G.w = 0;
     const W0 = G.w;
     if (W0 <= 0) {
-      G.init = false; ch._gFootW = 0; ch._gFeetNow = false;
+      G.init = false; G.ry = null; ch._gFootW = 0; ch._gFeetNow = false;
       for (const k of LEGS) {
         const leg = ch.parts[k];
         if (leg && leg.rotation.order !== "XYZ") { leg.rotation.y = 0; leg.rotation.order = "XYZ"; }
@@ -1043,6 +1061,9 @@
         swingTarget(ch, G, g, i, F, tRem);
         const psiT = F.idle ? 0 : tdPsi(M, dir * alongK);
         ankleFrom(g, F.tx, F.ty, F.tz, F.tyaw, psiT, _ank);
+        // (the landing as it will lie under the hips when they get there: REACH lets them down to it in good time)
+        const go = moving && !F.idle ? tRem : 0;
+        F.lx = _ank.x - G.vx * go; F.ly = _ank.y; F.lz = _ank.z - G.vz * go;
         // a run's foot stays back early in the swing (the heel folds up
         // behind) and whips through late; a walk carries it evenly
         const dly = F.idle ? 0 : 0.14 * M.wRun;
@@ -1145,6 +1166,8 @@
       const leg = i ? ch.parts.rl : ch.parts.ll;
       _hip[i].x = leg.position.x; _hip[i].y = leg.position.y; _hip[i].z = leg.position.z;
     }
+    const low0 = (G.tread || G.carried ? (G.ry = null, 0) : risen(G, grp.position.y, dt)) / g.s * W0;
+    if (low0) { ch.body.position.y -= low0; ch.parts.ll.position.y -= low0; ch.parts.rl.position.y -= low0; _hip[0].y -= low0; _hip[1].y -= low0; }
     /* REACH: THE HEEL COMES UP BEFORE THE HIPS COME DOWN. A trailing foot
        the straight leg can no longer reach used to be reached by lowering
        the whole body to it. A person's trailing foot rolls up onto its toe
@@ -1158,9 +1181,17 @@
     let need = 0, rollI = -1, rollN = 0;
     for (let i = 0; i < 2; i++) {
       const F = G.feet[i];
-      const wgt = F.sw ? sstep(0.55, 0.85, F.u) : 1;
       F.over = false;
-      if (wgt <= 0) continue;
+      if (F.sw) {
+        /* A STEP IS SAT INTO, NOT FALLEN INTO. The hips waited until the foot was
+           nearly down and then came down for it in three frames, two centimetres
+           a frame, twice a second. Where the foot will land is known from the
+           moment it leaves, and so is how low the hips must be by then: they are
+           let down over the second half of the swing. */
+        const w1 = ease((F.u - 0.68) / 0.31), a1 = w1 > 0 ? needOf(ch, G, g, i, F, true) * w1 : 0, w2 = sstep(0.80, 1, F.u), a2 = w2 > 0 ? needOf(ch, G, g, i, F) * w2 : 0;
+        need = Math.max(need, a1, a2);
+        continue;
+      }
       let dn = needOf(ch, G, g, i, F);
       /* A FOOT THE HIPS CANNOT REACH IS NOT STOOD ON. The hips come down for
          a planted foot as far as 45% of the hip height. A foot that asks for
@@ -1171,7 +1202,7 @@
          foot is first stood back on the floor under it; if it still cannot
          be reached it is picked up and put down under him, the way a person
          does, instead of the hips sinking to it. */
-      if (!F.sw && dn > 0.22 * g.hipY) {
+      if (dn > 0.22 * g.hipY) {
         const q = G.tread ? null : groundY(F.x, F.z, grp.position.y + 0.6);
         if (q != null && q > F.y + 0.02 && q <= grp.position.y + 0.25) {
           F.y = q;
@@ -1186,12 +1217,12 @@
         }
       }
       // (the planted foot furthest behind the hip, flat or already rolling up)
-      if (canRoll && !F.sw && !F.idle && F.psi >= 0 && _nz < -0.10 * g.hipY && dn > rollN) {
+      if (canRoll && !F.idle && F.psi >= 0 && _nz < -0.10 * g.hipY && dn > rollN) {
         if (rollI >= 0) need = Math.max(need, rollN);
         rollI = i; rollN = dn;
         continue;
       }
-      if (dn > 0) need = Math.max(need, dn * wgt);
+      if (dn > 0) need = Math.max(need, dn);
     }
     if (rollI >= 0) {
       const F = G.feet[rollI], leg = rollI ? ch.parts.rl : ch.parts.ll;
@@ -1244,7 +1275,7 @@
     }
     const dropW = G.drop * W0, shW = shift * W0;
     ch.body.position.y -= dropW; ch.body.position.x += shW;
-    G.shy = -dropW; G.shx = shW;
+    G.shy = -dropW - low0; G.shx = shW;
     for (let i = 0; i < 2; i++) { _hip[i].y -= dropW; _hip[i].x += shW; }
     ch.parts.ll.position.y -= dropW; ch.parts.rl.position.y -= dropW;
     ch.parts.ll.position.x += shW; ch.parts.rl.position.x += shW;

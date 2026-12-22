@@ -14,6 +14,8 @@
               doing (degrees at 60 frames a second)
      fast     the furthest it turned in one frame at all
      slide    how far a planted foot travelled over the ground, cm a second
+     bump     the hardest the chest was thrown up or down in one frame, cm (a kerb,
+              a stair, a seat: a body rises over a few frames, it does not jump)
      sink     how far a sole went under the ground, cm
      still    the longest a walking, talking or turning man's upper body did not
               move at all, s
@@ -54,7 +56,7 @@ function walker(o = {}) {
   // one frame of city/peds.js move(): where, how fast, which way he should face
   a.go = (tx, tz, spd, face, extra) => { opt.speed = spd || 0; opt.stop = 0.45; opt.leg = !!(extra && extra.leg); opt.accel = spd > 3 ? 5.5 : 3.6; opt.face = null; opt.strafe = !!(extra && extra.strafe); let rest = null; if (face != null) { if (CBZ.moves.look && !(spd > 0.05) && !(extra && extra.square)) rest = face; else opt.face = face; }
     if (!CBZ.moves.busy(a)) { CBZ.moves.step(m, a.pos, a.group.rotation.y, tx, tz, opt, DT); a.group.rotation.y = m.yaw; if (rest != null) a.group.rotation.y = CBZ.moves.look(m, a.group.rotation.y, rest, DT); }
-    if (o.floor) a.pos.y = o.floor(a.pos.x, a.pos.z); a.speed = m.speed; a._gs = m.gs != null ? m.gs : m.speed; };
+    if (o.floor) CBZ.moves.feet(a, a.pos, DT); a.speed = m.speed; a._gs = m.gs != null ? m.gs : m.speed; };
   a.stay = (face, extra) => a.go(a.pos.x, a.pos.z, 0, face, extra); a.m = m; return a;
 }
 /* THE GAME'S ORDER: what runs before the people (reactions take last frame's
@@ -103,9 +105,9 @@ S["dances"] = { secs: 8, run: (a, t) => { a.char.pose = T(t, 1, 6) ? "dance" : n
 
 const rows = [], who = [["m", {}], ["f", { build: "f", physique: "slim" }]];
 for (const name in S) {
-  if (ONLY && !name.includes(ONLY)) continue; const sc = S[name], R = { name, jump: 0, fast: 0, slide: 0, sink: 0, still: 0, two: 0, at: {} };
+  if (ONLY && !name.includes(ONLY)) continue; const sc = S[name], R = { name, jump: 0, fast: 0, bump: 0, slide: 0, sink: 0, still: 0, two: 0, at: {} };
   for (const [tag, body] of who) {
-    const a = walker({ floor: sc.floor, body }), ch = a.char, N = nodes(ch); let prev = null, vel = null, foot = null, slide = 0, quiet = 0, moved = 0;
+    const a = walker({ floor: sc.floor, body }), ch = a.char, N = nodes(ch); let prev = null, vel = null, cy = null, cv = 0, foot = null, slide = 0, quiet = 0, moved = 0;
     for (let i = 0; i < 40; i++) frame(() => a.stay());                           // (he settles first)
     const F = Math.round(sc.secs / DT);
     for (let f = 0; f < F; f++) {
@@ -113,6 +115,7 @@ for (const name in S) {
       const now = N.map((o) => (o ? o.quaternion.clone() : null)), ang = [], d = []; let up = 0;
       if (prev) for (let j = 0; j < N.length; j++) { if (!now[j]) continue; _q.copy(prev[j]).invert().premultiply(now[j]); if (_q.w < 0) _q.set(-_q.x, -_q.y, -_q.z, -_q.w); const s = Math.hypot(_q.x, _q.y, _q.z), an = 2 * Math.atan2(s, _q.w); const w = s > 1e-9 ? new THREE.Vector3(_q.x / s, _q.y / s, _q.z / s).multiplyScalar(an) : new THREE.Vector3(); d[j] = w; ang[j] = an * DEG; if (UPPER.includes(j)) up = Math.max(up, ang[j]); }
       if (prev && vel) for (let j = 0; j < N.length; j++) if (d[j]) { const jm = d[j].clone().sub(vel[j]).length() * DEG, note = () => tag + " " + t.toFixed(2) + "s " + JOINTS[j] + " " + ang[j].toFixed(0) + " deg" + (CBZ.gait && ch._ab ? " (" + ch._ab + "/" + ch._aa + ")" : "") + " by " + [...new Set(W.filter((q) => q.j === j && q.a > 1).map((q) => q.who + " " + q.a.toFixed(0)))].slice(-4).join(" < "); if (jm > R.jump) { R.jump = jm; R.at.jump = note(); } if (ang[j] > R.fast) { R.fast = ang[j]; R.at.fast = note(); } if (V && jm > 9) (R.list = R.list || []).push("jump " + jm.toFixed(0) + ": " + note()); }
+      { ch.body.updateWorldMatrix(true, false); const y = _w.set(0, 1.5, 0).applyMatrix4(ch.body.matrixWorld).y; if (cy != null) { const b = Math.abs(y - cy - cv) * 100; if (f > 1 && b > R.bump) { R.bump = b; R.at.bump = tag + " " + t.toFixed(2) + "s " + ((y - cy) * 100).toFixed(1) + " cm in a frame"; } cv = y - cy; } cy = y; }
       // two owners, one joint, opposite ways
       for (let j = 0; j < N.length; j++) { const w = W.filter((q) => q.j === j && q.a > 3 && !/^takeOut /.test(q.who) && !(/reactions\.js/.test(q.who) && W.some((z) => z.j === j && /^takeOut /.test(z.who)))), by = [...new Set(w.map((q) => q.who.split(" ")[1].split(":")[0]))]; if (by.length > 1) { const p = w[0], e = w[w.length - 1], back = 2 * Math.acos(Math.min(1, Math.abs(p.from.dot(e.to)))) * DEG; if (back < Math.max(p.a, e.a) * 0.5) { R.two++; R.at.two = tag + " " + t.toFixed(2) + "s " + JOINTS[j] + ": " + w.map((q) => q.who + " " + q.a.toFixed(0)).slice(0, 5).join(", "); } } }
       const vx = Math.hypot(a.pos.x - x0, a.pos.z - z0) / DT, onFeet = !(CBZ.body && CBZ.body.busy && CBZ.body.busy(a)) && !ch.sitting && !ch.lying && Math.abs(a.group.rotation.x) < 0.1;
@@ -125,9 +128,9 @@ for (const name in S) {
   }
   rows.push(R);
 }
-const score = (r) => r.jump / 12 + Math.max(0, r.fast - 12) / 12 + r.slide / 2 + r.sink / 3 + r.still / 0.5 + r.two / 10; rows.sort((a, b) => score(b) - score(a));
+const score = (r) => r.jump / 12 + Math.max(0, r.fast - 12) / 12 + r.bump / 2 + r.slide / 2 + r.sink / 3 + r.still / 0.5 + r.two / 10; rows.sort((a, b) => score(b) - score(a));
 const p = (x, n) => String(typeof x === "number" ? x.toFixed(1) : x).padStart(n);
-console.log("scene                       jump   fast  slide   sink  still    two");
-for (const r of rows) { console.log(r.name.padEnd(26), p(r.jump, 5), p(r.fast, 6), p(r.slide, 6), p(r.sink, 6), p(r.still, 6), String(r.two).padStart(6), r.err ? "  " + r.err : ""); if (V || ONLY) { for (const k in r.at) console.log("     " + k + ": " + r.at[k]); for (const l of (r.list || []).slice(0, 40)) console.log("       " + l); } }
+console.log("scene                       jump   fast   bump  slide   sink  still    two");
+for (const r of rows) { console.log(r.name.padEnd(26), p(r.jump, 5), p(r.fast, 6), p(r.bump, 6), p(r.slide, 6), p(r.sink, 6), p(r.still, 6), String(r.two).padStart(6), r.err ? "  " + r.err : ""); if (V || ONLY) { for (const k in r.at) console.log("     " + k + ": " + r.at[k]); for (const l of (r.list || []).slice(0, 40)) console.log("       " + l); } }
 const uniq = [...new Set(v.errors.map((e) => String(e).split("\n")[0]))]; if (uniq.length) console.log("errors: " + uniq.slice(0, 6).join(" | "));
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify(rows.map(({ list, ...r }) => r), null, 1));
