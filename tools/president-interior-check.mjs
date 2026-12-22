@@ -71,10 +71,10 @@ const CBZ = ctx.CBZ = {
   onUpdate() {}, onAlways() {}, _lm: [], addLandmass(fn, order) { this._lm.push({ fn, order }); },
   markCollidersDirty() {}, markPlatformsDirty() {},
 };
-CBZ.mat = CBZ.cmat;
+CBZ.mat = CBZ.cmat; CBZ.cityPools = { add() {} };   // (city/pools.js water: not this check's)
 // FIGHTS=<file>: the state plans file who drew each finish piece (the dump names them)
 if (process.env.FIGHTS) CBZ.FIN_TRACE = true;
-for (const rel of ["src/systems/stairs.js", "src/city/buildings_civic.js", "src/city/buildings.js", "src/city/fitout.js", "src/city/interior_programs.js",
+for (const rel of ["src/systems/stairs.js", "src/city/buildings_civic.js", "src/city/facade_openings.js", "src/city/buildings.js", "src/city/fitout.js", "src/city/interior_programs.js",
   "src/city/elevators.js", "src/city/furniture.js", "src/world/roombuild.js", "src/city/govcomplex.js"]) load(rel);
 
 let fails = 0, passes = 0;
