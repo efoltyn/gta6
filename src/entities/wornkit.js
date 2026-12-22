@@ -577,6 +577,7 @@
   }
 
   const GEO = Object.create(null);
+  (CBZ.wornShelves || (CBZ.wornShelves = [])).push(GEO);             // (character.js geoForget)
   /* SITTING DOWN. Cloth under the hips stood straight through the thighs and the
      chair. In front of him it goes along the thighs and hangs over the knee, at
      the sides it slides down beside them, behind it is under him. (The legs of

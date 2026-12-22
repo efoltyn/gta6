@@ -517,7 +517,8 @@
   }
 
   /* ============================================================ THE CARRIER */
-  const GEO = Object.create(null);
+  const GEO = Object.create(null), KNEE = Object.create(null);
+  (CBZ.wornShelves || (CBZ.wornShelves = [])).push(GEO, KNEE);       // (what nobody wears any more goes: character.js geoForget)
   function geometry(ch, loadout, kitHex, lod) {
     const L = LOADOUTS[loadout], S = ch && ch.torsoShape;
     if (!L || !L.carrier || !S || !S.at || !ch.torsoFrontZ || !CBZ.bodySection) return null;
@@ -792,12 +793,11 @@
   }
 
   /* ---- KNEE PADS: a cup on the front of each shin's top, a strap round the back */
-  const KNEE = new Map();
   function kneeGeometry(g, kit, m) {
     const Lm = g && g.userData && g.userData.limb;
     if (!Lm || !CBZ.humanLimbHalfAt) return null;
     const key = Lm.y0.toFixed(4) + "|" + Lm.sy.toFixed(4) + "|" + Lm.sx.toFixed(4) + "|" + Lm.sz.toFixed(4) + "|" + kit;
-    if (KNEE.has(key)) return KNEE.get(key);
+    if (KNEE[key]) return KNEE[key];
     const B = new Builder();
     const clr = 0.003 * m, T = 0.016 * m, top = Lm.y0 + 0.02 * m, bot = Lm.y0 - 0.13 * m;
     const half = (y) => CBZ.humanLimbHalfAt(g, Math.min(Lm.y0, y));
@@ -827,7 +827,7 @@
     }
     for (let i = 0; i < 12; i++) B.q(sr[i][1], sr[i + 1][1], sr[i + 1][0], sr[i][0]);
     const out = B.geometry();
-    KNEE.set(key, out);
+    KNEE[key] = out;
     return out;
   }
   /* ---- BANDS on the upper arm: ID tape in the side's colour, a medic's armband */
