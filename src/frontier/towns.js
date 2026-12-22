@@ -246,6 +246,29 @@
       people: [["tower", 33, -29, "aircraft broker", { face: 1.57, as: "professional", opts: { wealth: 0.7 } }], ["tower", 26, -112, "aircraft mechanic", { face: 1.2 }], ["tower", 22, -92, "aircraft mechanic", { face: 0.4 }], ["tower", 44, -164, "pilot", { face: 2.4, as: "professional" }], ["tower", 60, -110, "fuel hand", { face: 0.8 }], ["tower", 45, -76, "pilot", { face: 1.9, as: "professional" }],
         ["bonefire", 1.1, 0.8, "salvager"], ["bonefire", -1.0, 0.9, "salvager"], ["bench", 0, 0, "retired pilot", { sit: 0, as: "resident" }], ["board", 0.5, 1.2, "pilot", { as: "professional" }], ["door:windsock", 2.2, 2.2, "waitress", { face: 0 }], ["door:propwash", 2.4, 2.2, "pilot", { face: 0.3, as: "professional" }], ["door:boneyard", 2.6, 2.4, "salvager", { face: 0.2 }]],
     },
+    // PINECREST: under the highest slopes. A lift, a run down to the lodge, and the
+    // chalets of people who are here two weeks a year
+    2: {
+      palette: { ground: 0xdfe4e8, verge: 0xcfd6dc, road: 0x8f949a, wood: 0x6a4a32, accent: 0x9a3a2c, sidewalk: 0xc9ccd0, edge: 0xb9bfc5 }, biome: "pinecrest", walls: "timber", level: 26, valley: 1.15, boards: true, poles: -1, wealth: 0.8, surface: { street: "snow", yard: "trodden" },
+      woods: { kind: "firSnow", step: 10, reach: 430, from: 24, inside: 60, top: 170, grade: 0.95, bare: 0.42, up: true, h: [7, 16] },
+      streets: [
+        { name: "Lodge Road", half: 4.6, main: true, pts: [[-13, 118], [-56, 122], [-104, 138], [-140, 168], [-160, 198]],
+          left: [[shop("PINECREST FUEL", "gas", 0x7a3a2c), 28, 21], [shop("POWDER & EDGE", "clothing", 0x2f5f7a, 2), 20, 17], [shop("THE HOT TODDY", "bar", 0x6a3a2c, 2), 19, 17], [home("Hotel Edelweiss", 0x8a5a3a, { storeys: 4, rent: 260, opts: { stairs: true, dress: { style: "queenanne" } } }), 26, 22]],
+          right: [[shop("FONDUE HOUSE", "food", 0x8a4a32, 2), 20, 17], [shop("SUMMIT SAVINGS", "bank", 0x7f7468, 2), 22, 18], [shop("SILVER FIR JEWELLERS", "jewelry", 0x4a5f6a, 2), 17, 17], [shop("SLOPESIDE CAFE", "food", 0xb08a5a), 17, 15], [shop("MOUNTAIN PHARMACY", "pharmacy", 0xc9c4b4), 15, 15]] },
+        { name: "Chalet Way", half: 3.8, grand: true, wealth: 0.95, lamps: 36, pts: [[-104, 138], [-150, 112], [-204, 116], [-252, 92], [-296, 104]],
+          left: [14, [home("Chalet", 0x7a4a2e, { storeys: 2, rent: 640, opts: { stairs: true, dress: { style: "queenanne" } } }), 27, 25], 5, [home("Chalet", 0x6a4632, { storeys: 2, rent: 690, opts: { stairs: true, dress: { style: "manor" } } }), 28, 26], 5, [home("Chalet", 0x8a5a38, { storeys: 2, rent: 620, opts: { stairs: true, dress: { style: "queenanne" } } }), 27, 25]],
+          right: [16, [home("Chalet", 0x5f4030, { storeys: 2, rent: 720, opts: { stairs: true, dress: { style: "manor" } } }), 28, 26], 5, [home("Chalet", 0x83553a, { storeys: 2, rent: 660, opts: { stairs: true, dress: { style: "queenanne" } } }), 27, 25], 5, [home("Chalet", 0x74492f, { storeys: 2, rent: 640, opts: { stairs: true, dress: { style: "manor" } } }), 28, 26]] },
+        { name: "Season Row", half: 3.4, lamps: 46, pts: [[13, 74], [52, 82], [98, 72], [136, 84]],
+          left: [10, [home("Staff Lodge", 0x6b5a48, { storeys: 2, rent: 45 }), 20, 17], [home("Staff Lodge", 0x5f5244, { storeys: 2, rent: 45 }), 20, 17], [home("Cabin", 0x74583f, { rent: 60 }), 15, 15], [home("Cabin", 0x6a5038, { rent: 60 }), 15, 15]], right: [14, [shop("THE LAST CHAIR", "bar", 0x5a4030), 17, 15], [home("Cabin", 0x7d6046, { rent: 60 }), 15, 15], [shop("SECOND TRACKS", "pawn", 0x5f6b70), 16, 15]] },
+      ],
+      // the run: from the top station down to the lodge; the lift stands straight beside it
+      ski: { half: 15, run: [[-640, 372], [-598, 340], [-548, 336], [-500, 304], [-452, 306], [-408, 272], [-362, 276], [-318, 246], [-270, 250], [-222, 228]], base: [-206, 212], head: [-628, 398] },
+      mayor: { x: -60, z: 96 }, church: { x: 62, z: 122, nx: -1, nz: 0, style: "chapel" },
+      view: { street: [-34, 121, -110, 146], end: [-150, 184, -300, 260], scene: [-190, 200, -420, 300], row: [-150, 113, -240, 100], road: [-4, 20, -60, 130], night: [-60, 122, -140, 166], top: [-622, 366, -400, 280] },
+      park: [[-30, 106, 1.5, "Bison Frontier"], [-84, 118, 1.2, "Voltra Halo"], [-126, 176, 0.6, "Bison Frontier"], [-176, 128, 1.5, "Voltra Nova"], [-228, 116, 1.8, "Adler 901 Turbo"], [70, 92, 1.4, "Bison Hauler"], [40, 64, 0.2, "Bison Rampart"]],
+      life: [["plough", "Lodge Road", 0.05, 1, 0.4], ["fire", "Lodge Road", 0.88, 1, 0, "lodgefire"], ["bench", "Lodge Road", 0.80, -1, 0, "bench1"], ["bench", "Lodge Road", 0.5, 1, 0, "bench2"], ["board", "Lodge Road", 0.93, -1, 0, "board"], ["skis", "Lodge Road", 0.84, -1, 0, "skis"], ["skis", "by:powder", 0.3, 0, 0], ["skis", "by:hot toddy", 0.3, 0, 0], ["skis", "by:hotel edel", 0.3, 0, 0], ["logs", "Season Row", 0.4, 1, 0.1], ["logs", "Chalet Way", 0.15, 1, 0.2], ["snowman", "Chalet Way", 0.5, -1, 0], ["snowman", "Lodge Road", 0.62, -1, 0.3], ["fire", "Season Row", 0.7, -1, 0, "stafffire"], ["mast", "by:pinecrest fuel", 0.2, 0, 0], ["mast", "Season Row", 0.5, 1, 0], ["dumpster", "by:hotel edel", 0.7, 0, 0]],
+      people: [["lodgefire", 1.1, 0.8, "skier", { as: "resident" }], ["lodgefire", -1.0, 0.9, "skier", { as: "resident" }], ["lodgefire", 0.1, -1.3, "ski instructor", { as: "professional" }], ["bench1", 0, 0, "skier", { sit: 0, as: "resident" }], ["bench2", 0, 0, "tourist", { sit: 1, as: "resident" }], ["board", 0.5, 1.2, "skier", { as: "resident" }], ["skis", 0.4, 1.6, "ski instructor", { as: "professional" }], ["stafffire", 1.0, 0.8, "lift hand"], ["stafffire", -1.0, 0.9, "chambermaid"], ["door:hot toddy", 2.2, 2.2, "skier", { face: 0.3, as: "resident" }], ["door:fondue", -2.2, 2.4, "waiter", { face: 0 }], ["door:hotel edel", 2.6, 2.6, "doorman", { face: 0, as: "professional" }]],
+    },
     // LANTERN KEY: the resort. Hotels along the front, palms, a beach, and the wheel
     // at the end of the pier, lit up where you can see it from the bridge
     5: {
@@ -433,6 +456,27 @@
     let h = 0;
     for (const i of KNOLLS) { const [, cx, cz] = F.places[i]; for (const [a, b, w, d, y, mesa] of TOWNS[i].knoll) { const u = (x - cx - a) / w, v = (z - cz - b) / d, q = 1 - u * u - v * v; if (q > 0) { const m = mesa ? Math.min(1, q / mesa) : q; h = Math.max(h, y * m * m * (3 - 2 * m)); } } }
     return h;
+  };
+  /* A SKI RUN CUT INTO THE MOUNTAIN. `ski` {half, run, base, head}: the run's line
+     from the top station down (metres from the town), half its groomed width. It
+     follows the mountain, smoothed, always falling and never steeper than 31
+     degrees; the mountain is left as it is from 46 m to either side. */
+  const SKI = Object.keys(TOWNS).filter((i) => TOWNS[i].ski), runs = {};
+  F.skiRun = (i) => {
+    if (runs[i]) return runs[i]; const S = TOWNS[i].ski, [, cx, cz] = F.places[i], pts = smooth(S.run.map((p) => [p[0] + cx, p[1] + cz])), cum = [0];
+    for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1])); const len = cum[cum.length - 1];
+    
+    let h = pts.map((p) => F.country(p[0], p[1])); for (let q = 0; q < 3; q++) h = h.map((_, k) => { let a = 0, n = 0; for (let j = Math.max(0, k - 7); j <= Math.min(h.length - 1, k + 7); j++) { a += h[j]; n++; } return a / n; });
+    const y = h.slice(); y[y.length - 1] = 0; for (let k = y.length - 2; k >= 0; k--) { const d = cum[k + 1] - cum[k]; y[k] = Math.min(y[k + 1] + 0.60 * d, Math.max(y[k + 1] + 0.10 * d, h[k])); }
+    return (runs[i] = { pts, len, half: S.half, y, cum });
+  };
+  F.pisteAt = (x, z) => {
+    for (const i of SKI) {
+      const [, cx, cz] = F.places[i], S = TOWNS[i].ski; if (x < cx + S.run[0][0] - 90 || x > cx + 40 || z > cz + S.run[0][1] + 90 || z < cz + 90) continue;
+      const R = F.skiRun(i); let bd = Infinity, y = 0; for (let k = 0; k + 1 < R.pts.length; k++) { const a = R.pts[k], b = R.pts[k + 1], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); if (d < bd) { bd = d; y = R.y[k] + (R.y[k + 1] - R.y[k]) * t; } }
+      const q = Math.max(0, Math.min(1, (R.half + 46 - bd) / 40)); if (q > 0) return { y, k: q * q * (3 - 2 * q), d: bd };
+    }
+    return null;
   };
   /* How much faster the mountain climbs here than in open country: `valley` at a
      valley town's streets, easing to 1 by 700 m out. */
