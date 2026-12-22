@@ -117,6 +117,7 @@ function frame(dt) {
   animFrame(dt, realDt);               // the rigs follow the sim (src/battle/tick.js)
   stepKill(realDt);                     // ...on WALL time: see THE KILL CAM
   stepCamera(dt);
+  if (MASS.on) MASS.lensMoved();        // a cut: the men in the new frame have their bodies before it is drawn
   if (SEA.on) seaUnderwater();          // after the camera moved, before the draw
   stepRes(dt);
 

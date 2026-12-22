@@ -50,6 +50,7 @@ const MASS = {
   caps: null, opt: {}, sq: null, schedAt: -9, ghosts: new Map(), ghostSweepT: 0,
   cnt: { alive: [0, 0], fighting: [0, 0], routing: [0, 0], beasts: [0, 0], pNow: [0, 0], cx: [0, 0], cz: [0, 0], ax: [0, 0], az: [0, 0], at: -1 },
   pending: [], promoteMs: 4, stats: { promoted: 0, demoted: 0, ghosts: 0, ms: { sync: 0, step: 0, events: 0, sched: 0, draw: 0 } },
+  park: new Map(), deadUp: [], lens: null,
   ctx: null, unitOf: null, acc: 0, DT: 0.1, vis: [], ext: [], fullRows: [],
 };
 (function () {
@@ -72,6 +73,7 @@ function massIsRow(team, i) {
 /* ---------------------------------------------------------------- begin */
 MASS.reset = function () {
   if (CBZ.massDraw && CBZ.massDraw.reset) CBZ.massDraw.reset();
+  MASS.park.forEach(function (m) { massDropObj(m); }); MASS.park.clear(); MASS.deadUp.length = 0; MASS.lens = null;
   MASS.on = false; MASS.I = MASS.T = null; MASS.rows = 0; MASS.sq = null; MASS.pending.length = 0;
   MASS.ghosts.clear(); MASS.schedAt = -9; MASS.cnt.at = -1; MASS.acc = 0;
   MASS.sqIds = null; MASS.unitTypes = null; MASS.vis.length = 0; MASS.ext.length = 0;
@@ -219,6 +221,7 @@ MASS.begin = function (asBench, how) {
   spawnQueue.length = 0;
   MASS.spawnAll();
   MASS.buildSquads();
+  MASS.aheadDone = false;
   // (each army's middle first: the first order is "advance on HIM", not on the world's origin)
   MASS.count(true); MASS.com();
   massOrders(true);
@@ -304,6 +307,7 @@ MASS.removeRows = function (rows) {
     const m = STORE.ref[r];
     if (m) { const k = men.indexOf(m); if (k >= 0) men.splice(k, 1); massDropObj(m); STORE.ref[r] = null; }
     MASS.ghosts.delete(r);
+    if (MASS.park.has(r)) { massDropObj(MASS.park.get(r)); MASS.park.delete(r); }
     C.life[r] = 3;
     STORE.free(r);
   }
@@ -468,7 +472,9 @@ function massEvents(E, n) {
         const g = MASS.ghosts.get(a);
         if (g) { g.dead = true; g.hp = 0; }
         if (CBZ.massDraw) CBZ.massDraw.died(a);
+        if (MASS.park.has(a)) { const pk = MASS.park.get(a); MASS.park.delete(a); massDropObj(pk); }
       }
+      if (CBZ.massDraw && CBZ.massDraw.fell) CBZ.massDraw.fell(a, ty === EV.kill);
       if (ARMY[team]) MO.deathShock(ARMY[team], (MASS.unitOf[C.unit[a]] || {}).w || 1);
       // the page's own men standing next to him felt it
       const near = fineNear(C.x[a], C.z[a], 7, _mates7);
@@ -509,6 +515,7 @@ function massEvents(E, n) {
       ARMY[team].fled++;
       const g = MASS.ghosts.get(a);
       if (g) g.fled = true;
+      if (MASS.park.has(a)) { const pk = MASS.park.get(a); MASS.park.delete(a); massDropObj(pk); }
       const m = STORE.ref[a];
       if (m && m.puppet) { m.fled = true; m.group.visible = false; }
       if (CBZ.massDraw) CBZ.massDraw.gone(a);
@@ -902,7 +909,7 @@ function puppetSync(m, dt) {
   let d = C.heading[r] - m.yaw;
   while (d > Math.PI) d -= Math.PI * 2;
   while (d < -Math.PI) d += Math.PI * 2;
-  m.yaw += d * Math.min(1, dt * 24);
+  m.yaw += d * Math.min(1, dt * 18);
   m.group.rotation.y = m.yaw;
   const p = C.postT[r] > 0 ? C.postTo[r] : C.post[r];
   const st = C.down[r] ? "prone" : (((m.speed > 3.0 && mv === MV.rush) || mv === MV.drag) && p === 0 ? "rush" : _PSTANCE[p] || "stand");
@@ -979,11 +986,114 @@ function puppetFalls(m, dead, by) {
   }
   killMan(m, _pf);
 }
-function massBuild() {
+/* THE FACES. A crowd body has no eyes and no mouth (it is made to be looked at
+   from fifty metres), so a man near the lens must be a rig on the frame the
+   lens arrives, not a few frames after it. Two things used to break that on
+   every cut: the rigs were scheduled for where the lens HAD been, and a rig
+   that dropped out of range was destroyed, so coming back to him meant
+   building him again, three squads a frame. The picture was a blank man who
+   turned into a person. Now:
+     PARKED   a rig that is not needed is taken out of the scene and kept, and
+              comes back on the frame it is wanted (up to the device's own cap
+              of rigs alive)
+     AHEAD    a battle that fits under the cap has every one of its men built
+              in the quiet of its first seconds (MASS.ahead)
+     THE CUT  when the lens jumps, the bodies are settled for the new place
+              after it has moved and before the frame is drawn (MASS.lensMoved),
+              with a longer budget: one long frame on a cut is not seen */
+function massPark(r, m) {
+  // (with an air war on, a man is registered as a thing a bomb can find: rebuilt, not parked)
+  if (m.ordTgt || !m.group || m.dead || MASS.park.size >= MASS.caps.full) { massDropObj(m); return; }
+  const L = squads[m.team] && squads[m.team][m.sq];
+  if (L) { const k = L.indexOf(m); if (k >= 0) L.splice(k, 1); }
+  if (m.group.parent) m.group.parent.remove(m.group);
+  MASS.park.set(r, m);
+}
+function massUnpark(r) {
+  const m = MASS.park.get(r);
+  if (!m) return null;
+  MASS.park.delete(r);
+  CBZ.scene.add(m.group);
+  m.tgt = null; m.sees = false; m._rel = false; m._lieK = 0; m._massWait = false;
+  if (m.char) { m.char.fall = null; m.char.soldier = null; m._woundSet = false; }
+  return m;
+}
+// a rig that has just come up is already in his posture: he was lying there all along
+function massSettlePose(m) {
+  const ch = m.char;
+  if (!ch || !CBZ.animChar) return;
+  try {
+    soldierRig(m);
+    if (m.downed && CBZ.bodyFall && CBZ.bodyFall.floorOnly && m.speed < 0.12) CBZ.bodyFall.floorOnly(ch, { dirX: Math.sin(m.yaw), dirZ: Math.cos(m.yaw), dead: false, ko: false, hold: true });
+    ch._proneB = m.stance === "prone" && !(ch.fall && ch.fall.on) ? 1 : 0;
+    m._lieK = m.stance === "prone" || m.downed ? 1 : 0;
+    for (let i = 0; i < 5; i++) CBZ.animChar(ch, m.speed, 0.2);
+  } catch (e) {}
+}
+MASS.ahead = function (ms) {
   const Q2 = MASS.sq, C = STORE.cols;
-  const lim = performance.now() + MASS.promoteMs;
+  if (!Q2 || MASS.total > MASS.caps.full || MASS.aheadDone || (AIR && AIR.on)) return;
+  const lim = performance.now() + ms;
+  for (let q = 0; q < Q2.n; q++) for (let j = 0; j < Q2.cnt[q]; j++) {
+    const r = Q2.mem[q * 10 + j], l = C.life[r];
+    if (l !== 1 || STORE.ref[r] || MASS.park.has(r) || MASS.park.size >= MASS.caps.full) continue;
+    const m = massMakeObj(r);
+    if (m) massPark(r, m);
+    if (performance.now() > lim) return;
+  }
+  MASS.aheadDone = true;
+};
+/* after the camera has moved this frame, before it is drawn (loop.js) */
+MASS.lensMoved = function () {
+  if (!MASS.on || !MASS.sq || !CBZ.camera) return;
+  const p = CBZ.camera.position, L = MASS.lens || (MASS.lens = { x: p.x, z: p.z });
+  const far = Math.hypot(p.x - L.x, p.z - L.z);
+  L.x = p.x; L.z = p.z;
+  if (far < 8) return;
+  MASS.schedAt = simT;
+  massSchedule(0);
+  massBuild(MASS.caps.promote >= 3 ? 24 : 12, true);
+  for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.puppet) puppetSync(m, 1); }
+  if (CBZ.massDraw) CBZ.massDraw.frame(0);
+};
+/* THE DEAD NEAR THE LENS HAVE FACES TOO: a crowd corpse the lens walks up to
+   becomes a rig lying the way his fall left him, one a frame, nearest first. */
+function massRaiseDead() {
+  const C = STORE.cols, D = CBZ.massDraw;
+  if (!D || !D.on || !CBZ.camera || !(CBZ.bodyFall && CBZ.bodyFall.start) || corpses.length >= CORPSE_MAX) return;
+  const cp = CBZ.camera.position;
+  if (simT - (MASS.deadScanT || -9) > 0.5 || (MASS.deadScanT || 0) > simT) {
+    MASS.deadScanT = simT; MASS.deadUp.length = 0;
+    for (let r = 0, n = STORE.rows; r < n; r++) {
+      if (C.life[r] !== 4 || C.tier[r] === 0 || !D.inDead[r]) continue;
+      const d2 = (C.x[r] - cp.x) * (C.x[r] - cp.x) + (C.z[r] - cp.z) * (C.z[r] - cp.z);
+      if (d2 < 26 * 26) MASS.deadUp.push([d2, r]);
+    }
+    MASS.deadUp.sort(function (a, b) { return b[0] - a[0]; });
+  }
+  const it = MASS.deadUp.pop();
+  if (!it) return;
+  const r = it[1];
+  if (C.tier[r] === 0 || STORE.ref[r]) return;
+  const m = massMakeObj(r);
+  if (!m) return;
+  m.row = r; m.yaw = C.heading[r]; m.pos.set(C.x[r], HOST.groundAt(C.x[r], C.z[r]), C.z[r]); m.group.rotation.y = m.yaw;
+  const back = D.fellBack && D.fellBack(r), s = back ? -1 : 1;
+  m.dead = true; m.hp = 0; m.armed = false; m.dieT = 0;
+  try {
+    CBZ.bodyFall.start(m, { dirX: Math.sin(m.yaw) * s, dirZ: Math.cos(m.yaw) * s, force: 1, dead: true, hold: true });
+    for (let i = 0; i < 40 && !CBZ.bodyFall.asleep(m); i++) CBZ.bodyFall.tick(m, 0.1);
+  } catch (e) {}
+  if (m._weaponProp) m._weaponProp.visible = false;
+  STORE.ref[r] = m; C.tier[r] = 0; m.group.visible = true;
+  men.push(m); corpses.push(m);
+  D.died(r);
+}
+function massBuild(ms, now) {
+  const Q2 = MASS.sq, C = STORE.cols;
+  const lim = performance.now() + (ms || MASS.promoteMs);
   let squads = 0;
-  while (MASS.pending.length && squads < MASS.caps.promote * 2) {
+  while (MASS.pending.length && (now || squads < MASS.caps.promote * 2)) {
     const q = MASS.pending[0];
     if (Q2.want[q] !== 0 || Q2.tier[q] === 0) { massAbandon(q); MASS.pending.shift(); Q2.building[q] = 0; continue; }
     let done = true;
@@ -1005,11 +1115,13 @@ function massAbandon(q) {
   for (let j = 0; j < Q2.cnt[q]; j++) {
     const r = Q2.mem[q * 10 + j];
     const m = STORE.ref[r];
-    if (m && m._massWait && C.tier[r] !== 0) { massDropObj(m); STORE.ref[r] = null; }
+    if (m && m._massWait && C.tier[r] !== 0) { massPark(r, m); STORE.ref[r] = null; }
   }
 }
 function massMakeObj(r) {
   const C = STORE.cols, team = C.side[r] ? "blue" : "red", i = C.spawnI[r];
+  const kept = massUnpark(r);
+  if (kept) return kept;
   const m = makeMan(team, i);
   if (!m) return null;
   // the rig is a picture of the row: out of every brain the page runs
@@ -1030,6 +1142,7 @@ function massPromote(q) {
     m.yaw = C.heading[r]; m.group.rotation.y = m.yaw;
     m._mc = 1; m._mw = (MASS.unitOf[C.unit[r]] || {}).w || 1;
     puppetSync(m, 1);
+    massSettlePose(m);
     if (CBZ.massDraw) CBZ.massDraw.handoff(r, m, true);
     m.group.visible = true;
     C.tier[r] = 0;
@@ -1058,7 +1171,7 @@ function massDemote(q, w) {
     if (k >= 0) men.splice(k, 1);
     let g = null;
     for (let i = 0; i < men.length; i++) if (men[i].tgt === m) men[i].tgt = g || (g = massGhost(r));
-    massDropObj(m);
+    massPark(r, m);
     STORE.ref[r] = null;
     MASS.stats.demoted++;
   }
@@ -1077,6 +1190,7 @@ function massDropObj(m) {
     try { STUDIO.drop(m.group); } catch (e) {}
   }
 }
+const _view = { x: 0, z: 1, zoom: 1 };
 function massSchedule(dt) {
   const Q2 = MASS.sq, C = STORE.cols;
   if (!Q2) return;
@@ -1086,18 +1200,32 @@ function massSchedule(dt) {
   // the man the lens is on keeps his rig: a demoted subject was a frozen
   // picture the director kept framing until its next cut
   if (typeof cam !== "undefined" && cam && cam.followM && cam.followM.row != null && !cam.followM.dead) { const q = C.squad[cam.followM.row]; if (q >= 0 && q < Q2.n) Q2.forced[q] = 1; }
+  const cp = CBZ.camera ? CBZ.camera.position : { x: HOST.cx, z: HOST.cz };
   for (let q = 0; q < Q2.n; q++) {
-    let x = 0, z = 0, k = 0;
+    let x = 0, z = 0, k = 0, nb = 70 * 70, nr = -1;
     for (let j = 0; j < Q2.cnt[q]; j++) {
       const r = Q2.mem[q * 10 + j], l = C.life[r];
       if (l !== 1 && l !== 2) continue;
       x += C.x[r]; z += C.z[r]; k++;
+      const d2 = (C.x[r] - cp.x) * (C.x[r] - cp.x) + (C.z[r] - cp.z) * (C.z[r] - cp.z);
+      if (d2 < nb) { nb = d2; nr = r; }
     }
     Q2.men[q] = k;
-    if (k) { Q2.cx[q] = x / k; Q2.cz[q] = z / k; }
+    // where the squad is, for the lens: its middle, or the man of it who is right
+    // here (a wounded man his squad had left behind lay at the lens's feet with no
+    // face, because the other nine were a hundred metres on)
+    if (nr >= 0) { Q2.cx[q] = C.x[nr]; Q2.cz[q] = C.z[nr]; } else if (k) { Q2.cx[q] = x / k; Q2.cz[q] = z / k; }
   }
-  const cp = CBZ.camera ? CBZ.camera.position : { x: HOST.cx, z: HOST.cz };
-  CBZ.battleLod.schedule(Q2, cp.x, cp.z, dt, { full: MASS.caps.full, mid: 0 }, { fullR: MASS.opt.fullr || 0, midR: 1 });
+  let view = null;
+  if (CBZ.camera && CBZ.camera.getWorldDirection && _evV) {
+    CBZ.camera.getWorldDirection(_evV);
+    const l = Math.hypot(_evV.x, _evV.z);
+    // (a lens looking straight down looks at everything round it)
+    if (l > 0.35) { _view.x = _evV.x / l; _view.z = _evV.z / l; _view.zoom = CBZ.camera.fov > 0 ? 54 / Math.max(10, CBZ.camera.fov) : 1; view = _view; }
+  }
+  CBZ.battleLod.schedule(Q2, cp.x, cp.z, dt, { full: MASS.caps.full, mid: 0 }, { fullR: MASS.opt.fullr || 0, midR: 1, view: view });
+  // (nearest the lens first: what is built this frame is what the frame shows)
+  if (MASS.pending.length > 1) MASS.pending.sort(function (a, b) { return (Q2.cx[a] - cp.x) * (Q2.cx[a] - cp.x) + (Q2.cz[a] - cp.z) * (Q2.cz[a] - cp.z) - (Q2.cx[b] - cp.x) * (Q2.cx[b] - cp.x) - (Q2.cz[b] - cp.z) * (Q2.cz[b] - cp.z); });
   for (let q = 0; q < Q2.n; q++) {
     let w = Q2.want[q] === 0 ? 0 : 2;
     const cur = Q2.tier[q];
@@ -1123,6 +1251,7 @@ MASS.frame = function (dt) {
   }
   if (simT - MASS.schedAt >= 0.25 || MASS.schedAt < 0) { MASS.schedAt = simT; massSchedule(0.25); }
   massBuild();
+  if (!MASS.pending.length) { MASS.ahead(3); massRaiseDead(); }
   for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.puppet) puppetSync(m, dt); }
   massDrawRounds(dt);
   const t1 = performance.now();
