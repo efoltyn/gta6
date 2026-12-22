@@ -1461,6 +1461,6 @@
     let r = it.next();
     while (!r.done) r = it.next();
   }
-  fortBuild.steps = function (city) { return fortSteps(city, false); };
+  fortBuild.steps = function (city, whole) { return fortSteps(city, !!whole); };      // (whole: the world's own building in pieces, config.js CBZ.stepped)
   if (CBZ.addLandmass) CBZ.addLandmass(fortBuild, 22);
 })();

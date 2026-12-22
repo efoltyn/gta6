@@ -1634,6 +1634,7 @@
   let acc = 0;
   const plan = { want: [], wi: 0, out: [], oi: 0, soon: false };
   let stepping = null;              // the job in steps now in flight
+  let firstMs = 0, firstN = 0;      // a forced plan in turns: the ms of the turns before, the parcels
   CBZ.streamStats = { built: 0, parked: 0, queued: 0, recentres: 0, lastJobMs: 0, maxJobMs: 0,
     ms: { plan: 0, unpark: 0, build: 0, park: 0, free: 0 }, frameMaxMs: 0 };
   // the streamer's own cost per frame (ms), last 600 frames: CBZ.streamPerf()
@@ -1698,7 +1699,9 @@
   }
   // THE PLAN (10 Hz): re-centre, what is wanted (nearest first, what lies
   // ahead counts as nearer), what is in view now (done now), what goes
-  function planTick(force) {
+  // `ms` (with force): stop after so long and answer false, to be asked again (a parcel is
+  // never left half built; what is built is not asked for twice)
+  function planTick(force, ms) {
     const s = CBZ.slice; if (!s || !s.stream) return;
     const P = CBZ.player; if (!P || !P.pos) return;
     const t0 = performance.now();
@@ -1765,11 +1768,13 @@
     let soon = false;
     const urgentOverflow = [];
     const rest = [];
-    const list = force ? (CBZ.streamStats.first = []) : null;      // a forced plan's jobs, for the tools: name, ms, metres
+    const list = force ? (firstN && CBZ.streamStats.first || (CBZ.streamStats.first = [])) : null;      // a forced plan's jobs, for the tools: name, ms, metres
     for (const j of want) {
       if (j.state === "built") continue;           // a parent's run built it inline
       if (force) {
-        const b0 = performance.now(); while (!bringIn(j, false)) {}
+        const b0 = performance.now();
+        if (ms && b0 - t0 > ms) { CBZ.streamStats.ms.plan += b0 - t0; firstMs += b0 - t0; return false; }
+        while (!bringIn(j, false)) {} firstN++;
         if (list.length < 90) list.push([j.name || "?", Math.round(performance.now() - b0), Math.round(j._key)]);
         continue;
       }
@@ -1833,7 +1838,7 @@
        it, ms, jobs it brought in]. A second row, or a first number that is
        not 0, is a forced plan somebody ran during play (a tool's teleport:
        tools/speed.mjs settle). */
-    if (force) { const F = CBZ.streamStats.forced || (CBZ.streamStats.forced = []); if (F.length < 8) F.push([playFrames, Math.round(pms), want.length]); }
+    if (force) { const F = CBZ.streamStats.forced || (CBZ.streamStats.forced = []); if (F.length < 8) F.push([playFrames, Math.round(pms + firstMs), firstN]); firstMs = 0; firstN = 0; }
     let b = 0, p = 0, qd = 0;
     for (const j of jobs) { if (j.state === "built") b++; else if (j.state === "parked") p++; else qd++; }
     CBZ.streamStats.built = b; CBZ.streamStats.parked = p; CBZ.streamStats.queued = qd;
@@ -1903,9 +1908,7 @@
   }
   // force = everything now (a boot, a teleport, tools); otherwise only the
   // plan (the frames do the work)
-  CBZ.streamTick = function (force) {
-    planTick(!!force);
-  };
+  CBZ.streamTick = function (force, ms) { return planTick(!!force, ms) !== false; };
   // Force-build any queued/parked jobs covering (x, z) within radius r — used
   // by Pilot origin so picking a Fort Brandt jet/bomber or airport aircraft
   // always builds its base even when switching from another part of the map.

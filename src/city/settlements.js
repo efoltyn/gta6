@@ -473,11 +473,11 @@
   // =========================================================================
   if (CBZ.cityWorldGeo && !CBZ.cityWorldGeo._settlementsWrapped) {
     const _orig = CBZ.cityWorldGeo;
-    const wrapped = function (city) {
+    const wrapped = CBZ.steps(function* (city) {
       CBZ.settlements = [];
       CBZ._settlementArena = (CBZ.CONFIG.SETTLEMENTS_V2 !== false) ? city : null;
-      return _orig.apply(this, arguments);
-    };
+      return yield* CBZ.stepped(_orig, this, arguments);
+    });
     wrapped._settlementsWrapped = true;
     CBZ.cityWorldGeo = wrapped;
   }

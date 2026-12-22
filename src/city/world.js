@@ -45,8 +45,12 @@
   function armRng() { rng = CBZ.seedStream ? CBZ.seedStream("world") : (function () { let s = 90210; return function () { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; })(); }
   armRng();
 
-  CBZ.buildCity = function (startX, startZ) {
-    if (city) return city;
+  // (a build that can stop, config.js CBZ.steps: between its parts and between the
+  // builders of the land; `city` is set long before the end, so whoever asks for the
+  // finished one asks CBZ.buildCity, which finishes it; a builder that asks gets it as it is)
+  let whole = null;
+  CBZ.buildCity = CBZ.steps(function* (startX, startZ) {
+    if (whole) return whole;
     if (CBZ.cityPools) CBZ.cityPools.reset();
     // loading-meter checkpoints (systems/bootprogress.js) — AFTER the memo
     // guard: a cached call is free and must not report a build step.
@@ -807,18 +811,22 @@
     // the far night lights (core/lodlights.js) start empty with this world;
     // every builder below registers its own real lights into it
     if (CBZ.lodLights) CBZ.lodLights.reset(city);
+    yield;
     if (CBZ.bootStep) CBZ.bootStep("city:buildings");
     if (CBZ.cityBuildings && (!CBZ.frontier || CBZ.frontier.level>=2)) try { CBZ.cityBuildings(city); } catch (e) { console.error("[city buildings]", e); }
+    yield;
     if (CBZ.bootStep) CBZ.bootStep("city:expansion");
     if (!CBZ.frontier && CBZ.cityExpansion) try { CBZ.cityExpansion(city); } catch (e) { console.error("[city expansion]", e); }
     // worldmap.js: 3 new islands (speedway/airport/military) + 4 biome
     // landmasses (desert/forest/farmland/snow). Runs AFTER the original island
     // so it can read city.maxX/annex and register its own walkable regions.
     if (CBZ.frontier) CBZ.frontier.prepare(city);
-    if (CBZ.cityWorldGeo) try { CBZ.cityWorldGeo(city); } catch (e) { console.error("[city worldgeo]", e); }
+    yield;
+    if (CBZ.cityWorldGeo) try { yield* CBZ.stepped(CBZ.cityWorldGeo, CBZ, [city]); } catch (e) { console.error("[city worldgeo]", e); }
     // No procedural horizon/backdrop terrain is built. Elevation must be owned
     // by a reachable registered landmass and its shared ground-height oracle.
     if (!CBZ.frontier && CBZ.cityOutskirts) CBZ.cityOutskirts(city);
+    yield;
     if (CBZ.bootStep) CBZ.bootStep("city:props");
     if (CBZ.cityProps && (!CBZ.frontier || CBZ.frontier.level>=2)) try { CBZ.cityProps(city); } catch (e) { console.error("[city props]", e); }
 
@@ -943,8 +951,10 @@
     // ---- THE WATERFRONT WITH A PURPOSE (city/beach.js): sand beach +
     //      boardwalk + pier in the south seawall gap and a painted parking
     //      apron. Runs last, after the seawall and landmass builders. ----
+    yield;
     if (CBZ.bootStep) CBZ.bootStep("city:beach");
     if (!CBZ.frontier && CBZ.cityBuildBeach) try { CBZ.cityBuildBeach(city); } catch (e) { console.error("[city beach]", e); }
+    yield;
     if (CBZ.bootStep) CBZ.bootStep("city:finish");
 
     // =====================================================================
@@ -1192,6 +1202,6 @@
     })();
 
     root.visible = false;     // hidden until city mode activates
-    return city;
-  };
+    return (whole = city);
+  }, function () { return city; });
 })();

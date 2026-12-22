@@ -66,7 +66,7 @@
     roleButtons.forEach((btn) => btn.classList.toggle("active", btn.dataset.role === g.role));
   }
 
-  function setMode(id) {
+  const setMode = CBZ.steps(function* (id) {           // (a build that can stop: config.js)
     // Momentary hit-stop / finisher slow-mo must never survive an arrest,
     // escape, retry, or mode transition.
     CBZ.hitstop = 0;
@@ -101,7 +101,7 @@
     document.body.classList.toggle("mode-city", g.mode === "city");
     document.body.classList.toggle("mode-gungame", g.mode === "gungame");
     const m = CBZ.modes[g.mode];
-    if ((g.mode === "survival" || g.mode === "sharksim" || g.mode === "archipelago" || g.mode === "city" || g.mode === "gungame") && m && m.build) { try { m.build(); } catch (e) { console.error("[mode build]", e); } }
+    if ((g.mode === "survival" || g.mode === "sharksim" || g.mode === "archipelago" || g.mode === "city" || g.mode === "gungame") && m && m.build) { try { yield* CBZ.stepped(m.build, m); } catch (e) { console.error("[mode build]", e); } }
     // GUN GAME borrows worlds it never builds: the prison stays visible when
     // its JAIL map is chosen, the disaster island when ISLAND is (the match
     // reset re-applies this per the picker; CBZ.gungameWorlds is the truth).
@@ -130,10 +130,11 @@
     // leaving city cleanly cancels any in-progress WASTED/spectate state so the
     // kill-cam HUD + global respawn listeners can't leak into another mode.
     if (g.mode !== "city" && CBZ.cityDeathReset) CBZ.cityDeathReset();
-  }
+  });
   CBZ.setMode = setMode;
 
-  function resetGame() {
+  // (a build that can stop, config.js CBZ.steps: inside the mode's own reset)
+  const resetGame = CBZ.steps(function* () {
     if (CBZ.bootStep) CBZ.bootStep("boot:reset");
     CBZ.hitstop = 0;
     CBZ.slowmo = 0;
@@ -258,10 +259,10 @@
     } // end escape-only reset
 
     const m = CBZ.modes[mode];
-    if (m && m.reset) { try { m.reset(g); } catch (e) { console.error("[mode reset]", e); } }
+    if (m && m.reset) { try { yield* CBZ.stepped(m.reset, m, [g]); } catch (e) { console.error("[mode reset]", e); } }
 
     CBZ.hideHint();
-  }
+  });
 
   function setText(id, v) { const e = document.getElementById(id); if (e) e.textContent = v; }
 
@@ -390,7 +391,7 @@
         // start populates it — one presented operation, one meter, so this
         // path can never freeze the result screen with nothing on it.
         if (CBZ.bootComplete && bootMeterOn() && !bootBusy) {
-          present("city", false, function () { setMode("city"); startRun(); });
+          present("city", false, CBZ.steps(function* () { yield* setMode.steps("city"); yield* startRun.steps(); }));
         } else {
           setMode("city");
           if (CBZ.startRun) CBZ.startRun();
@@ -596,7 +597,7 @@
     btn.addEventListener("pointerup", run);
   }
 
-  function startRun() {
+  const startRun = CBZ.steps(function* () {
     // Never start on a partially-parsed game: the PLAY button exists in the
     // DOM long before the last script tag runs, and a start in that window
     // builds a fraction of the world (late-tag landmasses never register)
@@ -605,7 +606,7 @@
     if (!CBZ.bootComplete) return;
     // Release title keyart bitmaps BEFORE buildCity/resetGame peak on mobile
     syncTitleArt(false);
-    CBZ.initAudio(); resetGame(); setState("playing");
+    CBZ.initAudio(); yield* resetGame.steps(); setState("playing");
     screens.title.classList.add("hidden");
     // CITY origin intro: city/mode.js's reset() (just run inside resetGame())
     // already called CBZ.cityOriginApply and knows whether a fresh character's
@@ -636,7 +637,7 @@
     if (g.mode === "escape" && !arrestIntake) g._cityArrestRun = false;
     if (!plainCitySandbox && !arrestIntake) CBZ.startIntro(introOpts);
     CBZ.requestLock();
-  }
+  });
   CBZ.startRun = startRun;
 
   // =======================================================================
@@ -756,13 +757,31 @@
     bootBusy = true;
     if (!worldOnly) syncTitleArt(false);
     CBZ.bootMeter.show(mode, worldOnly);
+    const built = function () {
+      waitForCheapFrames(function () {
+        CBZ.bootMeter.finish(function () { bootBusy = false; });
+      });
+    };
+    /* THE BUILD IN PIECES (config.js CBZ.steps). It was one task of 10 s in the city and 7
+       in Frontier on a Mac, 49 and 34 at a quarter of its speed, and a phone may take a
+       page that is silent for so long for a dead one. After every piece past a fifteenth
+       of a second the browser has its turn (the card moves where no worker draws it, a
+       touch is answered); the game's own loop stands still between them (core/loop.js
+       loopHold: nothing walks through half a world). */
     const run = function () {
-      try { work(); }
-      finally {
-        waitForCheapFrames(function () {
-          CBZ.bootMeter.finish(function () { bootBusy = false; });
-        });
-      }
+      if (!work.steps) { try { work(); } finally { built(); } return; }
+      const it = work.steps(), door = typeof MessageChannel === "function" ? new MessageChannel() : null;
+      const again = door ? function () { door.port2.postMessage(0); } : function () { setTimeout(turn, 0); };
+      const over = function () { CBZ.loopHold = false; if (door) door.port1.close(); built(); };
+      const turn = function () {
+        const t0 = performance.now();
+        try { do { if (it.next().done) { over(); return; } } while (performance.now() - t0 < 66); }
+        catch (e) { over(); throw e; }
+        again();
+      };
+      if (door) door.port1.onmessage = turn;
+      CBZ.loopHold = true;
+      turn();
     };
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
@@ -789,7 +808,7 @@
       // the archipelago stands its spawn island whole on first selection
       || (id === "archipelago" && CBZ.archipelago && !CBZ.archipelago.state().built);
     if (!heavy || !bootMeterOn()) { setMode(id); return; }
-    present(id, true, function () { setMode(id); }, id === "city" && !prisonHeavy ? cityBakesGate() : null);
+    present(id, true, CBZ.steps(function* () { yield* setMode.steps(id); }), id === "city" && !prisonHeavy ? cityBakesGate() : null);
   }
   CBZ.presentModeSwitch = presentModeSwitch;
 

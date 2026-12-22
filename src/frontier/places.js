@@ -78,11 +78,11 @@
     if(rec)rec.name=name(i);
     return rec;
   }
-  F.settlements=A=>{
-    F.places.forEach(([,x,z,recipe],i)=>{
+  F.settlements=C.steps(function*(A){                                                  // (a town at a time: config.js)
+    for(const [i,[,x,z,recipe]] of F.places.entries()){
       const town={id:i,x,z,seat:register(i),name:name(i)};
       F.towns.push(town);
-      if(!i)return;
+      if(!i)continue;
       const cfg=Object.assign({},C.CITY_TEMPLATES[recipe],{arena:A,cx:x,cz:z,name:name(i),id:"frontier"+i,
         district:"frontier"+i,pattern:"grid",plan:"grid",streetStyle:"town",cols:2,rows:2,
         blockW:34,blockD:34,roadW:14,density:i>7?.62:.84,fringe:i<8,integratedSkyline:false,skyline:{townMax:2},
@@ -106,8 +106,9 @@
       town.shops=A.shopLots.slice(n);
       town.region=C.registerCityRegion(A,{name:name(i),biome:cfg.biome,kind:"rect",...(lay?lay.rect:{minX:x-76,maxX:x+76,minZ:z-76,maxZ:z+76})});
       if(lay&&F.walks&&town.region)town.region.walked=true;
-    });
-  };
+      yield;
+    }
+  });
   /* GROUND KEPT FOR WHAT COMES NEXT (the board's F2 and D1). Nothing grows, is
      built or is laid on it: the groves (life.js), a town's woods (trees.js) and
      the towns' own check all ask F.reservedAt. Whoever builds one of these reads

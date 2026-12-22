@@ -352,7 +352,8 @@
     return fallback;
   }
 
-  function build() {
+  // (a build that can stop, and so is reset below: config.js CBZ.steps)
+  const build = CBZ.steps(function* () {
     if (city.built) return;
     // every program the live scene already needs starts linking on the GPU
     // now, behind the build (core/fxwarm.js)
@@ -360,7 +361,8 @@
     const colStart = CBZ.colliders ? CBZ.colliders.length : 0;
     const platStart = CBZ.platforms ? CBZ.platforms.length : 0;
     const bootOrigin = resolveBootStreamOrigin(g);
-    city.arena = CBZ.buildCity(bootOrigin.x, bootOrigin.z);
+    city.arena = yield* CBZ.stepped(CBZ.buildCity, CBZ, [bootOrigin.x, bootOrigin.z]);
+    yield;
     // CITY SLICES (core/slice.js): drop what was drawn past the keep circle
     // before the batch pass ever sees it. No-op without ?slice=.
     if (CBZ.slice && CBZ.slicePrune) {
@@ -392,7 +394,7 @@
        and therefore none of the recursion the marker existed to prevent. */
     CBZ.registerGroundBase("city", function (x, z) { return city.arena.groundHeightAt(x, z); });
     city.built = true;
-  }
+  });
   city.build = build;
 
   // is anything held at the eye this frame? (the on-foot near plane, @94 below)
@@ -716,8 +718,11 @@
     label: "City",
     objective: "Make money any way you can, hustle, steal, deal, or go legit. Obey the lights or run them. Cops escalate to 5 stars; get cuffed and you're off to jail.",
     build,
-    reset(game) {
-      build();
+    /* WHERE IT MAY STOP: while the world is built and merged, and again once the life is
+       on its feet and the first parcels are built round it. Not in between: there the
+       purse is empty and not yet given back, and a page that is closed then saves. */
+    reset: CBZ.steps(function* (game) {
+      yield* CBZ.stepped(build, null);
       const A = city.arena;
       const campaignMode = !!(CBZ.cityCampaignActive && CBZ.cityCampaignActive());
       // Collapse the city's thousands of static decoration boxes into a handful
@@ -727,6 +732,7 @@
       // lazily, long after the page-load event that triggers that pass.
       if (CBZ.bootStep) CBZ.bootStep("city:batch");   // loading meter, see systems/bootprogress.js
       if (CBZ.batchStaticUnder) CBZ.batchStaticUnder(A.root);
+      yield;
       // LOCAL_INSTANCING (city/localinst.js): collapse the repeated static props
       // batch LEFT (emissive/transparent/textured trim) into per-tile
       // InstancedMesh pools. Runs AFTER batch (only sees leftovers) and BEFORE
@@ -748,6 +754,7 @@
       // queue (core/fxwarm.js) has not, so the GPU links them during pop /
       // traffic instead of inside the first frame.
       if (CBZ.shaderQueue) CBZ.shaderQueue(A.root, { full: true, depth: true });
+      yield;
       if (A.reset) A.reset();
       if (CBZ.fx) CBZ.fx.clear();
       if (CBZ.clearGore) CBZ.clearGore();
@@ -1036,13 +1043,13 @@
          the camera had come. (The camera places itself in the first frame, as ever.) */
       if (CBZ.camera && !campaignMode) CBZ.camera.position.set(P.pos.x, (P.pos.y || 0) + 2.2, P.pos.z);
       if (CBZ.slice && CBZ.slice.stream && CBZ.streamTick) {
-        try { CBZ.streamTick(true); } catch (e) { console.error("[stream first tick]", e); }
+        try { while (!CBZ.streamTick(true, 60)) yield; } catch (e) { console.error("[stream first tick]", e); }
       }
       // the spawned run (peds, traffic, the first streamed tick): its new
       // programs link now, not inside the first frame (core/fxwarm.js)
       if (CBZ.shaderQueueWorld) { try { CBZ.shaderQueueWorld(); } catch (e) { console.error("[shader queue]", e); } }
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-    },
+    }),
     winStats(game) {
       return [
         { label: "Cash", value: "$" + (game.cash || 0) },
