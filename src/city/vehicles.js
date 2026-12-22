@@ -616,6 +616,23 @@
     bMax: 9.0,      // physical limit — the only hard clamp in the model
     delta: 4,       // acceleration exponent (canonical)
   };
+  /* WHAT A DRIVER TAKES A CORNER AT: what his tyres hold there (city/groundgrip.js)
+     and how high his load stands; the man running from the police a third more. And
+     he slows down for it BEFORE it, at a foot's worth of braking, if he is going to
+     turn: the route is known before the box (routeAt), the brake used to be hit in
+     it, at two g. */
+  const CORNER = { semi: 0.66, truck: 0.74, van: 0.88, suv: 0.93, pickup: 0.92, coupe: 1.08 };
+  function cornerV(c) { const m = c._mul || 1; return (c.reckless ? 11 : 8) * (CORNER[bodyKind(c)] || 1) * Math.sqrt(m); }
+  function easeTo(c, v1, dist) { const b = 2.8 * (0.3 + 0.7 * (c._mul || 1)) * (c.reckless ? 1.8 : 1); return Math.sqrt(v1 * v1 + 2 * b * Math.max(0, dist)); }
+  // does his way go off here? -> 0 straight on, 1 it does; the way he would rather go in _rt.dir
+  const _rt = { dir: null };
+  function routeAt(c, node) {
+    const ddx = c.destX - node.x, ddz = c.destZ - node.z, wantV = Math.abs(ddz) > Math.abs(ddx); _rt.dir = null;
+    if (wantV !== c.vertical) { _rt.dir = wantV ? (ddz > 0 ? 1 : -1) : (ddx > 0 ? 1 : -1); return 1; }
+    // right axis, wrong way -> turn off toward the larger cross component (two staircase turns flip a grid car around)
+    if (((c.vertical ? ddz : ddx) >= 0 ? 1 : -1) !== c.dirSign) { _rt.dir = c.vertical ? (ddx > 0 ? 1 : -1) : (ddz > 0 ? 1 : -1); return 1; }
+    return 0;
+  }
   function IDM_ON() { return !CBZ.CONFIG || CBZ.CONFIG.TRAFFIC_IDM !== false; }
 
   // One IDM evaluation. `s` is the bumper gap to the hazard (pass 1e6 for the
@@ -623,9 +640,11 @@
   function idmAccel(v, v0, s, dv, c) {
     const aggr = (c && c.driver && c.driver.aggr) || 0.3;
     // a maniac tailgates and accelerates hard; a cautious driver leaves room.
-    const T = c && c.reckless ? 0.5 : (1.9 - aggr * 1.1);
-    const a = IDM.a * (c && c.reckless ? 1.35 : (0.85 + aggr * 0.5));
-    const b = IDM.b * (c && c.reckless ? 1.25 : 1);
+    // (and on snow or in the rain: a longer gap, a lighter foot on either pedal)
+    const m = c && c._mul ? c._mul : 1;
+    const T = (c && c.reckless ? 0.5 : (1.9 - aggr * 1.1)) * (1 + 1.1 * (1 - m));
+    const a = IDM.a * (c && c.reckless ? 1.35 : (0.85 + aggr * 0.5)) * (0.45 + 0.55 * m);
+    const b = IDM.b * (c && c.reckless ? 1.25 : 1) * (0.4 + 0.6 * m);
     const free = 1 - Math.pow(v / Math.max(0.5, v0), IDM.delta);
     // s* may not go below the jam distance, and a NEGATIVE closing rate (the
     // leader pulling away) must not be allowed to shrink the desired gap below
@@ -634,7 +653,7 @@
     const sStar = Math.max(IDM.s0, IDM.s0 + v * T + (v * dv) / (2 * Math.sqrt(a * b)));
     const ratio = sStar / Math.max(0.3, s);
     const acc = a * (free - ratio * ratio);
-    return Math.max(-IDM.bMax, Math.min(a, acc));
+    return Math.max(-IDM.bMax * Math.min(1, 0.1 + 0.9 * m), Math.min(a, acc));
   }
   CBZ.cityTrafficIDM = idmAccel;      // exported so the airside/service AI can share it
   // Where a car's CENTRE stops for a red, measured back from the junction
@@ -10734,11 +10753,11 @@
 
       // ---- mid-turn: arc smoothly through the intersection (no snap) ----
       if (c.turning) {
-        let tv = Math.min(c.baseV, c.turning.vMax || (c.reckless ? 11 : 8));   // ease off to corner (a slip ramp carries its own)
+        let tv = Math.min(c.baseV, c.turning.vMax ? c.turning.vMax * Math.sqrt(c._mul || 1) : cornerV(c));   // ease off to corner (a slip ramp carries its own)
         // yield mid-arc: don't sweep the turn into a car crossing the box
         const blk = carAhead(c);
         if (blk && blk.gap < 5) tv = Math.min(tv, Math.max(0.8, blk.v * 0.5));
-        c.v += Math.max(-20 * dt, Math.min(12 * dt, tv - c.v));
+        c.v += Math.max(-(2 + 8 * (c._mul || 1)) * dt, Math.min(6 * dt, tv - c.v));
         c.v = Math.max(0.8, c.v);
         advanceTurn(c, dt);
         c.vx = Math.sin(c.heading) * c.v; c.vz = Math.cos(c.heading) * c.v;   // see the lane branch
@@ -10784,7 +10803,8 @@
       }
 
       // ---- desired speed: cruise, modulated by lights, following, stops ----
-      let target = panicStop ? 0 : (panicking ? c.baseV * 1.6 : c.baseV);
+      const mul = c._mul = CBZ.ground ? CBZ.ground.pace(c) : 1, calm = c.reckless ? 0.6 + 0.4 * mul : 0.42 + 0.58 * mul;      // how fast he dares, here and in this weather
+      let target = panicStop ? 0 : (panicking ? c.baseV * 1.6 : c.baseV) * calm;
       // IDM_V2 collects the frame's most restrictive constraint as an
       // ACCELERATION rather than as a speed cap (see the block above idmAccel).
       // Each hazard below folds its own virtual-leader term in with Math.min;
@@ -11013,6 +11033,15 @@
         }
       }
 
+      // HE IS GOING TO TURN THERE: off the gas in time, and into it at what the road holds
+      if (!panicking && c.v > 5) {
+        const node = distToInt < 48 && distToInt > 0 ? it : offJ, dN = !node ? 1e9 : node === it ? distToInt - (it.hx || A.ROAD / 2) : (r.vertical ? offJ.z - c.pos.z : offJ.x - c.pos.x) * c.dirSign - offJ.ha;
+        if (node && dN > -1 && dN < 48 && !c._intActive) {
+          if (c.destX == null || (Math.abs(c.destX - node.x) < 30 && Math.abs(c.destZ - node.z) < 30)) pickCarDest(c, A, offGrid);
+          if (c._mustTurn || (c.turnCD <= dN / Math.max(4, c.v) && routeAt(c, node))) target = Math.min(target, easeTo(c, cornerV(c), dN));
+        }
+      }
+
       // ---- THE INTEGRATOR ---------------------------------------------------
       // Legacy: a symmetric clamp toward `target` — a bang-bang controller that
       // is either flat out or flat off, which is most of why traffic read as
@@ -11035,8 +11064,9 @@
         c.v = Math.max(0, c.v + acc * dt);
         // hard caps still win: a pull-over that says STOP means stop, and no
         // driver exceeds what the lights/peds block computed for them.
-        if (target <= 0.05) c.v = Math.max(0, Math.min(c.v, vPrev - IDM.bMax * dt));
-        else if (c.v > target) c.v = Math.max(target, vPrev - IDM.bMax * dt);
+        const most = IDM.bMax * Math.min(1, 0.1 + 0.9 * (c._mul || 1));            // (nobody stops on snow as on a dry road)
+        if (target <= 0.05) c.v = Math.max(0, Math.min(c.v, vPrev - most * dt));
+        else if (c.v > target) c.v = Math.max(target, vPrev - most * dt);
       } else {
         const accel = (target > c.v ? 12 : 22) * (c.reckless ? 1.3 : 1);
         c.v += Math.max(-accel * dt, Math.min(accel * dt, target - c.v));
@@ -11129,21 +11159,7 @@
         // distance (the grid staircase citynav uses for peds). On arrival it
         // picks a fresh destination and drives on — traffic goes SOMEWHERE.
         if (c.destX == null || (Math.abs(c.destX - node.x) < 30 && Math.abs(c.destZ - node.z) < 30)) pickCarDest(c, A, offGrid);
-        const ddx = c.destX - node.x, ddz = c.destZ - node.z;
-        const wantV = Math.abs(ddz) > Math.abs(ddx);
-        let wantTurn = false, prefDir = null;
-        if (wantV !== c.vertical) {
-          wantTurn = true;
-          prefDir = wantV ? (ddz > 0 ? 1 : -1) : (ddx > 0 ? 1 : -1);
-        } else {
-          // right axis, wrong way → turn off toward the larger cross
-          // component (two staircase turns flip a grid car around)
-          const alongSign = (c.vertical ? ddz : ddx) >= 0 ? 1 : -1;
-          if (alongSign !== c.dirSign) {
-            wantTurn = true;
-            prefDir = c.vertical ? (ddx > 0 ? 1 : -1) : (ddz > 0 ? 1 : -1);
-          }
-        }
+        const wantTurn = !!routeAt(c, node), prefDir = _rt.dir;
         if (c.v > 1 && (c._mustTurn || (c.turnCD <= 0 && wantTurn))) {
           beginTurn(c, node, A, prefDir, insideJ ? offJ : null);
           if (c.turning) c._mustTurn = false;
