@@ -647,6 +647,8 @@
       return n;
     },
     records: function () { return placed.slice(); },
+    // what stands here by the plan, built or not (city/armyhunt.js counts by it)
+    list: function () { return (FLEET.stands || []).map(function (q) { return { id: q.id, kind: q.s && q.s.kind }; }); },
     // hulls built so far, hulls still queued, and how often the queue was held for distance
     work: function () { return { state: FLEET.state, parked: fleetWork.parked, queued: (FLEET.queue || []).length, waits: fleetWork.waits }; },
   };

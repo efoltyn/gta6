@@ -2768,6 +2768,8 @@
     // the campaign declutter (flag off → class off → legacy hidden-HUD).
     if (_v2Body !== v2()) { _v2Body = v2(); try { document.body.classList.toggle("wanted-stars-v2", _v2Body); } catch (e) {} }
     g.cityCopTarget = COP_TARGET[Math.min(5, g.wanted | 0)];
+    // THE ARMY IS THERE (city/armyhunt.js): the police step back and keep the corners
+    if ((g.wanted | 0) >= 5 && CBZ.armyHunt && CBZ.armyHunt.near() > 0) g.cityCopTarget = Math.min(g.cityCopTarget, COP_TARGET[3]);
     // BOUNTIES_V2 contract brain rides this same tick (no new update order)
     try { bountyTick(dt); } catch (e) {}
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
