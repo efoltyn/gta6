@@ -9183,7 +9183,8 @@
         const hitDmg = CBZ.cityWildlifeCarHit(an, {
           v: vmag, vx: car.vx, vz: car.vz, lethal: CRASH.pedLethal,
           fromX: car.pos.x, fromZ: car.pos.z,
-          by: car.player ? null : (car.npcDriver || null),
+          // (nobody named means the player: every taxi that clipped a stray at the lights had been him)
+          by: car.player ? null : (car.npcDriver || car),
         });
         if (hitDmg > 0) {
           if (CBZ.shake) CBZ.shake((car.player ? 0.18 : 0.1) + Math.min(0.6, vmag * 0.02));

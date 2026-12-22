@@ -517,7 +517,7 @@
     const dmg = Math.max(1, Math.round((w && w.damage || 20) * (hit && hit.head ? (w && w.headMult || 2) : 1) * fall));
     d.hp -= dmg;
     if (hit && hit.point && CBZ.gore && CBZ.gore.spray) { try { CBZ.gore.spray(hit.point, 0.8, hit.dir || null); } catch (e) {} }
-    const byPlayer = playerDid(w);
+    const byPlayer = playerDid(w), car = !!(w && w.cause === "hit by a car");
     const by = byPlayer ? (PA() || CBZ.player) : w.by;
     if (byPlayer) d.hurtByYou = true;
     if (d.hp <= 0) { if (byPlayer) cruelty(d, true); dogDie(d, hit, w, by); return { head: !!(hit && hit.head), down: true, dmg: dmg }; }
@@ -529,7 +529,7 @@
         // YOUR dog: it does not turn on you. It cowers, and trust breaks.
         d.loyalty -= 0.45; d.fleeT = 2.5; d.fleeFrom = by;
         if (d.loyalty <= 0) runOff(d);
-      } else if (d.role === "stray" && d.hp < d.maxHp * 0.35) { d.fleeT = 6; d.fleeFrom = by; }
+      } else if (car || (d.role === "stray" && d.hp < d.maxHp * 0.35)) { d.fleeT = 6; d.fleeFrom = by; }      // (nor does a dog attack a car)
       else {
         const first = !d.aggro;
         dogAggro(d);
@@ -542,7 +542,7 @@
       }
     } else if (by && !by.dead) {
       // somebody else hurt it: it fights him, or runs if it is badly hurt
-      if (d.hp < d.maxHp * 0.35) { d.fleeT = 5; d.fleeFrom = by; }
+      if (car || !posOf(by) || d.hp < d.maxHp * 0.35) { d.fleeT = 5; d.fleeFrom = by; }
       else { d._hurtBy = by; d._hurtT = 6; }
     }
     return { head: !!(hit && hit.head), down: false, dmg: dmg };
@@ -845,6 +845,7 @@
       if (dist < 7 && t < 0.3) {
         // keeps its distance and watches you
         d.mood.alert = 0.6;
+        if (dist < 3.4 && d.barkCD <= 0) { sfxDog("growl", d); d.barkCD = 2.6 + rng() * 2; d.mood.aggr = 0.4; }
         if (dist < 4.5) { d.heading = Math.atan2(d.pos.z - P.z, d.pos.x - P.x); dogMove(d, WALK * 1.3, dt, false); return; }
         faceTo(d, P.x, P.z, dt); return;
       }
