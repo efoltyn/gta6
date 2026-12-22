@@ -22,7 +22,7 @@ export const ALB = {                       // linear, as the game's hexes are re
   asphalt: [0.11, 0.11, 0.12], grass: [0.18, 0.26, 0.10], sand: [0.78, 0.66, 0.45],
   skin: [0.70, 0.50, 0.40], shirt: [0.30, 0.32, 0.36], wall: [0.62, 0.58, 0.52],
 };
-const DIR = { up: [0, 1, 0], down: [0, -1, 0], x: [1, 0, 0], "-x": [-1, 0, 0], z: [0, 0, 1] };
+const DIR = { up: [0, 1, 0], down: [0, -1, 0], x: [1, 0, 0], "-x": [-1, 0, 0], z: [0, 0, 1], "-z": [0, 0, -1] };
 
 export function bootNight(o) {
   const root = o.root;
@@ -94,7 +94,10 @@ export function bootNight(o) {
       if (R && (where || dist != null)) {
         const P = CBZ.player.pos, w = where || { x: P.x, y: face === "up" ? P.y : P.y + 1.2, z: P.z + 5.2 - dist }, b = R.b, dx = w.x - b.cx, dz = w.z - b.cz;
         const o = Math.max(Math.abs(dx * b.c - dz * b.s) - b.hx, Math.abs(dx * b.s + dz * b.c) - b.hz, b.y0 - w.y, w.y - b.y1), t = Math.max(0, Math.min(1, o / Math.max(0.05, b.soft)));
-        for (let i = 0; i < 3; i++) room[i] = R.c[i] * (1 - t * t * (3 - 2 * t)) * (0.8 + (n[1] > 0 ? 0.2 : 0.17) * n[1]) / Math.PI;
+        // (what looks out of the box within half a metre of its edge is the street's: a closed door, the pane over it)
+        const px = dx * b.c - dz * b.s, pz = dx * b.s + dz * b.c, sm = (a, z, v) => { const k = Math.max(0, Math.min(1, (v - a) / (z - a))); return k * k * (3 - 2 * k); };
+        const out = b.soft > 0.5 ? 0 : Math.max(sm(0.35, 0.75, (n[0] * b.c - n[2] * b.s) * Math.sign(px)) * sm(-0.5, -0.42, Math.abs(px) - b.hx), sm(0.35, 0.75, (n[0] * b.s + n[2] * b.c) * Math.sign(pz)) * sm(-0.5, -0.42, Math.abs(pz) - b.hz));
+        for (let i = 0; i < 3; i++) room[i] = R.c[i] * (1 - out) * (1 - t * t * (3 - 2 * t)) * (0.8 + (n[1] > 0 ? 0.2 : 0.17) * n[1]) / Math.PI;
       }
       const L7 = seen.flame, fire = [0, 0, 0];
       if (L7 && (where || dist != null)) {

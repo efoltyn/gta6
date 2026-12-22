@@ -159,7 +159,10 @@ sec("what gets rid of them");
   ok(met >= 3, "running everywhere does not keep you out of it: they step out in front (" + met + " nights of 6)");
   ok(kept >= robbed, "...but keep running and most of the time you keep your money (" + kept + " of " + met + ")"); }
 { const T = street({ hour: 13 }); T.crowd(24); T.walk = { x: 0.3, z: 0 }; T.run(90); ok(!T.pack(), "at one in the afternoon: nobody"); }
-{ const T = to("scene"); T.walk = { x: 0, z: 0 }; T.S.panic = 1.4; T.run(1); ok(!T.S.blows && (!T.pack() || /scatter|done/.test(T.pack().state)), "somebody lets off a gun up the street: gone"); }
+{ const T = to("scene"); T.walk = { x: 0, z: 0 }; const k = T.pack(), B = T.CBZ.brain, bang = (who) => { for (const p of k.men) B.register(p); return B.perception.noise(T.P.pos.x + 30, T.P.pos.z, 48, "gunshot", who); };
+  T.S.panic = 1.4; T.run(1); ok(T.pack() === k && !/scatter|done/.test(k.state), "two people running from them do not send them home (" + k.state + ")");
+  bang(k.men[0]); T.run(0.6); ok(T.pack() === k && !/scatter|done/.test(k.state), "nor does a shot of their own");
+  const n = bang({ name: "somebody" }); T.run(1); ok(n > 0 && (!T.pack() || /scatter|done/.test(T.pack().state)), "somebody else lets off a gun up the street: gone"); }
 { const T = to("scene"); T.walk = { x: 0, z: 0 }; T.run(40, () => T.pack() && T.pack().state === "beat" && T.S.blows > 2); const k = T.pack(); for (const p of k.men) p.rage = null; T.run(2, () => { for (const p of k.men) if (p.pos) p.state = "flee"; return false; }); ok(!T.pack() || /scatter|done/.test(T.pack().state), "a stranger with a rifle joins in and they run: it is over, and he still has his money ($" + T.CBZ.game.cash + ")"); }
 { const T = to("scene"); T.walk = { x: 0, z: 0 }; T.CBZ.cityCops.push({ pos: T.vec(T.P.pos.x + 15, 0), dead: false, kind: "cop", group: { position: T.vec(0, 0) } }); T.run(2); ok(!T.S.blows && (!T.pack() || /scatter|done/.test(T.pack().state)), "an officer walks in on it: gone, and your money with you ($" + T.CBZ.game.cash + ")"); }
 { const T = to("follow"); const k = T.pack(), men = k.men.slice(); T.S.hour = 8; T.run(14); ok(!T.pack() && men.every((p) => !p.controlled && !p._nightJob), "daylight sends them home"); }

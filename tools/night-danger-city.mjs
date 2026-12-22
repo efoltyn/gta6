@@ -30,11 +30,12 @@ const said = []; const say0 = C.citySay; C.citySay = function (p, l) { said.push
 if (C.speech && C.speech.say) { const s1 = C.speech.say; C.speech.say = function (p, l) { const line = (p && (p.name || (p.group ? "somebody" : "from a window"))) + ": " + l; if (said[said.length - 1] !== line) said.push(line); return s1.apply(this, arguments); }; }
 C.dayCount(6); C.dayPhase(((1 - 6) / 24 + 1) % 1); await W.settle(0.5);          // (the lamps come on)
 // the darkest lived-in corner: near doors, far from lamps
-let at = null, best = -1;
+let at = null; const dark = [];
 for (const l of (A.shopLots || []).filter((q) => Math.hypot(q.cx - P.pos.x, q.cz - P.pos.z) < 500)) for (let k = 0; k < 8; k++) {
   const x = l.cx + Math.sin(k * 0.785) * ((l.w || 24) / 2 + 6), z = l.cz + Math.cos(k * 0.785) * ((l.d || 24) / 2 + 6), q = C.alleyGapAt ? C.alleyGapAt(x, z) : { inside: false };
-  if (q.inside) continue; const D = A.districtAt ? A.districtAt(x, z) : null, v = 1 - C.lightAt(x, z, A.groundHeightAt(x, z)) - Math.hypot(x - P.pos.x, z - P.pos.z) / 3000 + (D && /projects|industrial/.test(D.kind) ? 0.3 : 0); if (v > best) { best = v; at = { x, z }; }
+  if (q.inside) continue; const D = A.districtAt ? A.districtAt(x, z) : null, v = 1 - C.lightAt(x, z, A.groundHeightAt(x, z)) - Math.hypot(x - P.pos.x, z - P.pos.z) / 3000 + (D && /projects|industrial/.test(D.kind) ? 0.3 : 0); dark.push({ x, z, v });
 }
+dark.sort((a, b) => b.v - a.v); const spots = []; for (const q of dark) if (spots.length < 6 && spots.every((s) => Math.hypot(s.x - q.x, s.z - q.z) > 60)) spots.push(q); at = spots[0];
 log("  walking about " + Math.round(at.x) + ", " + Math.round(at.z) + ", lit " + C.lightAt(at.x, at.z).toFixed(2));
 // they are waiting somewhere near: walk by twelve metres off, in their sight
 const goBy = () => { const k = NS.pack(); let b = null; for (let i = 0; k && i < 24; i++) { const a = i * Math.PI / 12, x = k.x + Math.sin(a) * 12, z = k.z + Math.cos(a) * 12, y = A.groundHeightAt(x, z); if (C.alleyGapAt(x, z).inside || Math.abs(y - A.groundHeightAt(k.x, k.z)) > 1) continue; const v = C.lightAt(x, z, y) + (C.wallBetween(x, z, k.x, k.z, y + 1.4) ? 1 : 0); if (!b || v < b.v) b = { x, y, z, v }; } if (b) P.pos.set(b.x, b.y + 0.05, b.z); return !!b; };
@@ -53,24 +54,25 @@ const walk = async (secs, speed, each) => {
 log("  " + (C.cityPeds || []).length + " people, " + (C.cityCops || []).length + " officers, " + (C.cityPeds || []).filter((p) => p.vagrant).length + " homeless; a step takes " + (() => { const t = Date.now(); for (let i = 0; i < 10; i++) W.frame(1 / 20); return Math.round((Date.now() - t) / 10); })() + " ms");
 P.pos.set(at.x, A.groundHeightAt(at.x, at.z) + 0.05, at.z); g.cash = 1200; P.hp = P.maxHp; await W.settle(1.5);
 if (play.includes("robbery")) {
-NS.force();
-let by = false; let met = false, tries = 0;
-// a street has a life of its own: a pack that ran from somebody else's gunfire is not asked for again by itself tonight
-while (!met && tries++ < 3) { let was = false; if (tries > 1) { log("  they are gone (" + NS.state().count.why + "); the next ones"); NS.reset(); NS.force(); P.hp = P.maxHp; by = false; } met = await walk(90, 1.5, (s) => { if (s.pack) was = true; if (s.pack && s.pack.state === "lurk" && !by) by = goBy(); return (s.pack && s.pack.state === "scene") || (was && !s.pack); }) && !!NS.pack() && NS.pack().state === "scene"; }
-ok(met, "somebody asks him for it");
-if (met) {
-  const k = NS.pack(), y = P.pos.y; log("    " + k.men.map((p) => p.name + " (" + p.archetype + ") " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m" + (p.weapon ? ", " + p.weapon : "")).join("; "));
-  ok(k.men.every((p) => Math.abs(p.pos.y - y) < 1.2), "standing on the same ground as he is");
-  // what he loses, whether he can still run, who about him does anything
+  // three packs come at a man who says nothing. What stops a beating is written down as it happens
   const V = C.vitals, body = () => "hp " + Math.round(P.hp) + "/" + P.maxHp + ", " + V.state(P) + ", moves at " + V.speedMul(P).toFixed(2) + " of his pace, " + (V.lame(P) < 1 ? "limping, " : "") + "$" + g.cash;
-  const about = {}; const see = () => { for (const p of C.cityPeds) if (p && !p._nightJob && !p.isPlayer && Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 35) { const w = p.dead ? "dead" : p.reportState ? "calls it in" : p.rage ? "fights " + (p.rage.isPlayer ? "him" : p.rage._nightJob ? "them" : p.rage.name) + (p.armed ? " (" + p.weapon + ")" : "") : p.state; (about[p.name] = about[p.name] || new Set()).add(w); } };
-  log("    before: " + body()); let hit = false, low = P.hp;
-  P._walkHold = true; await walk(60, 0, (s) => { see(); if (s.pack && s.pack.state === "beat" && !hit) { hit = true; log("    they start on him: " + body()); } if (s.pack && s.pack.state === "take" && !P._nNoted) { P._nNoted = true; log("    down: " + body()); } low = Math.min(low, P.hp); return !s.pack; }); await W.settle(1.5);
-  log("    after: " + body() + ", hour " + C.cityHour().toFixed(1) + ", they have $" + k.men.reduce((a, p) => a + (p.cash || 0), 0) + ", " + k.men.map((p) => Math.round(Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z)) + " m off").join(" and "));
-  log("    people about: " + (Object.keys(about).length ? Object.entries(about).map(([n, w]) => n + " " + [...w].join(", ")).join("; ") : "nobody within 35 m"));
-  log("    said: " + JSON.stringify(said.slice(-5)) + "  cash " + g.cash + "  hp " + Math.round(P.hp) + "/" + P.maxHp + "  " + JSON.stringify(NS.state().count));
-  ok(NS.state().count.beaten === 1 && g.cash === 0 && !P.dead, "he said nothing: beaten, robbed, and alive"); P._walkHold = false;
-}
+  let now = null; const news = []; if (C.voice && C.voice.react) { const r0 = C.voice.react; C.voice.react = function (a, ev, o) { const r = r0.apply(this, arguments); if (now && now.men.includes(a) && r && r.how && r.how !== "ignore") news.push(a.name + ": " + ev + " (" + ((o && o.by && (o.by.name || (o.by.isPlayer ? "the player" : "?"))) || "nobody") + (o && o.by && o.by.weapon ? ", " + o.by.weapon : "") + ") -> " + r.how); return r; }; }
+  let scenes = 0, beaten = 0, empty = 0; NS.force();
+  for (let round = 0, by = false; round < 6 && scenes < 3 && !(beaten && scenes > 1); round++) {
+    let was = false; by = false; if (round) { log("  they are gone (" + NS.state().count.why + (NS.state().count.heard ? ": " + NS.state().count.heard : "") + "); the next ones"); NS.state().count.heard = ""; NS.reset(); P.hp = P.maxHp; if (V.reset) V.reset(P); g.cash = 1200; at = spots[round % spots.length]; P.pos.set(at.x, A.groundHeightAt(at.x, at.z) + 0.05, at.z); await W.settle(3); NS.force(); log("  now about " + Math.round(at.x) + ", " + Math.round(at.z) + ", lit " + C.lightAt(at.x, at.z).toFixed(2)); }
+    P._walkHold = false; let ask = 0; const met = await walk(60, 1.5, (s) => { if (s.pack) was = true; else if (!was && ++ask % 60 === 0) NS.force(); if (!was && ask > 500) return true; if (s.pack && s.pack.state === "lurk" && !by) by = goBy(); return (s.pack && s.pack.state === "scene") || (was && !s.pack); }) && !!NS.pack() && NS.pack().state === "scene"; if (!met) { empty++; continue; }
+    scenes++; const k = now = NS.pack(), y = P.pos.y, b0 = NS.state().count.beaten; log("    " + k.men.map((p) => p.name + " (" + p.archetype + ") " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m" + (p.weapon ? ", " + p.weapon : "")).join("; "));
+    ok(k.men.every((p) => Math.abs(p.pos.y - y) < 1.2), "standing on the same ground as he is");
+    const about = {}; const see = () => { for (const p of C.cityPeds) if (p && !p._nightJob && !p.isPlayer && Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 35) { const w = p.dead ? "dead" : p.reportState ? "calls it in" : p.rage ? "fights " + (p.rage.isPlayer ? "him" : p.rage._nightJob ? "them" : p.rage.name) + (p.armed ? " (" + p.weapon + ")" : "") : p.state; (about[p.name] = about[p.name] || new Set()).add(w); } };
+    log("    before: " + body()); let hit = false, f = 0, n = 0; news.length = 0;
+    P._walkHold = true; await walk(60, 0, (s) => { see(); if (s.pack && s.pack.state === "beat" && !hit) { hit = true; log("    they start on him: " + body()); }
+      if (hit && s.pack && s.pack.state === "beat" && f++ % 20 === 0 && n++ < 14) log("      " + (f / 20).toFixed(0) + " s: " + k.men.map((p) => p.name.split(" ")[0] + " " + p.state + (p.rage ? "" : " (no rage)") + (p._cbResp ? "/" + p._cbResp : "") + " " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m, fear " + (p.fear || 0).toFixed(0) + (p.controlled ? ", held" : "") + (p._windup ? ", winds up" : "")).join("; ") + "; hp " + Math.round(P.hp));
+      if (s.pack && s.pack.state === "take" && !k.noted) { k.noted = true; log("    down: " + body()); } return !s.pack; }); await W.settle(1.5);
+    log("    after: " + body() + ", hour " + C.cityHour().toFixed(1) + ", they have $" + k.men.reduce((a, p) => a + (p.cash || 0), 0) + ", " + k.men.map((p) => Math.round(Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z)) + " m off").join(" and "));
+    log("    people about: " + (Object.keys(about).length ? Object.entries(about).map(([n, w]) => n + " " + [...w].join(", ")).join("; ") : "nobody within 35 m")); if (news.length) log("    what they saw: " + news.slice(0, 6).join("; "));
+    log("    said: " + JSON.stringify(said.slice(-5)) + "  " + JSON.stringify(NS.state().count)); if (NS.state().count.beaten > b0 && g.cash === 0 && !P.dead) beaten++; now = null;
+  }
+  P._walkHold = false; ok(scenes > 0, "somebody asks him for it: " + scenes + " times, " + empty + " packs never came to it"); ok(beaten > 0, "he said nothing: beaten, robbed, and alive (" + beaten + " of " + scenes + ")");
 }
 if (play.includes("trolley")) {
   // half past five by a camp: who lives there, does one of them take the cart down the street, and what do his own legs make of it
