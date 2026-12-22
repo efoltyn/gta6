@@ -21,8 +21,8 @@
   if (what === "ray") {
     C.cityHour(13); const m = (C.cityMotels ? C.cityMotels() : []).map((q) => q.lot.building.door).filter(Boolean).sort((a, b) => Math.hypot(a.x, a.z - 600) - Math.hypot(b.x, b.z - 600))[0];
     put(m.x - m.nx * 46, m.z - m.nz * 46); look(m.x - m.nx * 90, m.z - m.nz * 90); let r = null; for (let i = 0; i < 24 && !r; i++) { await step(0.5); r = C.cityPeds.find((p) => p.name === "Ray" && !p.dead); }
-    if (r) { put(r.pos.x - m.nx * 4.5 + m.nz * 2, r.pos.z - m.nz * 4.5 - m.nx * 2); look(r.pos.x, r.pos.z); await step(1.5); look(r.pos.x, r.pos.z); await step(0.3); } card();
-    return JSON.stringify({ scene: what, ray: r ? [r.pos.x, r.pos.z].map((v) => +v.toFixed(1)) : false, motel: [m.x, m.z].map(Math.round), at: [P.pos.x, P.pos.z].map((v) => +v.toFixed(1)), driving: !!P.driving });
+    if (r) { put(r.pos.x - m.nx * 3 + m.nz * 1.2, r.pos.z - m.nz * 3 - m.nx * 1.2); look(r.pos.x, r.pos.z); await step(1.5); look(r.pos.x, r.pos.z); await step(0.3); } card();
+    return JSON.stringify({ scene: what, ray: r ? [r.pos.x, r.pos.z].map((v) => +v.toFixed(1)) : false, motel: [m.x, m.z].map(Math.round), at: [P.pos.x, P.pos.z].map((v) => +v.toFixed(1)), driving: !!P.driving, bar: [...document.querySelectorAll("#survVerbs.show .svbtn")].map((b) => b.textContent).reverse() });
   }
   if (what === "stopnight") { put(S.x + 9, S.z + 9); look(S.x + 60, S.z + 60); await step(8); look(740, -900, 0.03); await step(1); card(); return JSON.stringify({ scene: what, at: [P.pos.x, P.pos.z].map((v) => +v.toFixed(1)), driving: !!P.driving, dead: !!P.dead, hurt: hurt.slice(0, 8) }); }
   F.arrive(C.game); await step(what === "arrive" ? 1.2 : what === "coach" ? 7.5 : 5);
@@ -35,6 +35,8 @@
     const c = N.car, x = what === "town" ? 190 : S.x - 40; c.pos.x = x; c.pos.z = -694; if (c.group) c.group.position.set(x, c.group.position.y, -694); c.heading = -Math.PI / 2; P.pos.x = x; P.pos.z = -694; await step(what === "town" ? 3 : 2.4); card();
     // from her side and a little from the front: she sits on the right, he drives west, so the eye stands north-west of it
     if (C.camFreeLook) C.camFreeLook(true); look(P.pos.x + 16, P.pos.z + 40, 0.02); await step(0.5); look(P.pos.x + 16, P.pos.z + 40, 0.02); await step(0.1);
+    // ("ride": out of his own eyes, over to her)
+    if (what === "ride" && C.setFPS) { C.setFPS(true); look(P.pos.x - 5, P.pos.z - 14, 0.04); await step(0.4); look(P.pos.x - 5, P.pos.z - 14, 0.04); await step(0.1); }
   }
   return JSON.stringify({ scene: what, at: [P.pos.x, P.pos.y, P.pos.z].map((v) => +v.toFixed(1)), cash: C.game.cash, hour: +C.cityHour().toFixed(2), card: seen(), nells: hers(), wheel: N.ped && C.interactions && C.interactions.candidateFor(N.ped) ? C.interactions.wheelOf(C.interactions.candidateFor(N.ped)).map((o) => o.label).slice(0, 4) : null, nell: N.ped ? { phase: N.phase, in: !!N.in, at: [N.ped.pos.x, N.ped.pos.z].map((v) => +v.toFixed(1)), lines: N.k } : null, truck: N.car ? [N.car.pos.x, N.car.pos.z].map((v) => +v.toFixed(1)) : null, driving: !!P.driving, bar: [...document.querySelectorAll("#survVerbs.show .svbtn")].map((b) => b.textContent).reverse(), hurt: hurt.slice(0, 6) });
 })()

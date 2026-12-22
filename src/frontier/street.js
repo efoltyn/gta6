@@ -220,7 +220,7 @@
      first in the bar by the thumb (`offer`: city/interactions.js).                                          */
   F.fixtures=spec=>{
     const I=C.interactions,row=p=>{const l=p&&p.pos&&spec.list({ped:p},p.pos.x,p.pos.z);return l&&l.find(r=>r.ped===p)||null;};
-    const hang=p=>{const h=p._offers||(p._offers={});if(h[spec.id])return;h[spec.id]=true;for(const v of spec.verbs||[])I.registerFor(p,Object.assign({},v,{prio:(v.prio||0)+120,offer:true,forceYes:true,campaignSafe:true,
+    const hang=p=>{const h=p._offers||(p._offers={});if(h[spec.id])return;h[spec.id]=true;for(const v of spec.verbs||[])I.registerFor(p,Object.assign({},v,{prio:(v.prio||0)+120,offer:true,say:true,forceYes:true,campaignSafe:true,
       label:q=>{const r=row(q);return r?typeof v.label==="function"?v.label(r):v.label:"";},canShow:q=>{const r=row(q);return !!r&&(!v.canShow||!!v.canShow(r));},onSelect:q=>{const r=row(q);if(r)v.onSelect(r);}}));};
     return I.registerFixtures(Object.assign({},spec,{list:(ctx,px,pz)=>{const l=spec.list(ctx,px,pz);if(!l)return null;const o=[];for(const r of l)if(r.ped)hang(r.ped);else o.push(r);return o.length?o:null;}}));
   };
