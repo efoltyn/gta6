@@ -1295,12 +1295,15 @@
      open hoods and for the few cars in crashdeform's ledger, never for a whole
      car. */
   const pools = [], POOLS = 8; let poolGeo = null, poolMat = null, poolDead = false;
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "coolant-film", order: 46,           // (its picture, before the first radiator splits)
+    ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && CBZ.warmStandIn); },
+    make: function () { return poolMesh() ? [CBZ.warmStandIn(poolMat, "nu")] : []; } });
   function poolMesh() {
     if (poolDead) return null;
     if (!poolMat) {
       try {
         // water on tarmac: you see the road through it, darker, a breath of green, and a wet edge that thins to nothing
-        const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const x = cv.getContext("2d");
+        const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const x = cv.getContext("2d", { willReadFrequently: true });
         const edge = (k, seed) => { x.beginPath(); for (let i = 0; i <= 90; i++) { const a = i / 90 * Math.PI * 2, r = (92 + Math.sin(a * 2 + seed) * 10 + Math.sin(a * 5 + seed * 2.1) * 9 + Math.sin(a * 11 + seed * 3.7) * 5 + Math.sin(a * 23 + seed) * 2.5) * k; const X = S / 2 + Math.cos(a) * r, Y = S / 2 + Math.sin(a) * r; if (i) x.lineTo(X, Y); else x.moveTo(X, Y); } x.closePath(); };
         for (let i = 0; i < 9; i++) { edge(1.16 - i * 0.035, 1.3); x.fillStyle = "rgba(16,46,14,0.052)"; x.fill(); }                    // many thin coats: the edge feathers
         edge(0.80, 1.3); x.strokeStyle = "rgba(60,120,44,0.10)"; x.lineWidth = 5; x.stroke();

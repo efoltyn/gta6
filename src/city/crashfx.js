@@ -3354,4 +3354,18 @@
     // default (FX_WALL_WOUNDS); the jet, spall and slab dust above are the read.
     if (P >= 1) addBlastWound(x, y0, z, ax, 0, az, 30 + rng() * 25);
   };
+
+  /* THE PICTURES A FIRST CRASH OR A FIRST FIRE SHOWS, BEFORE IT (core/fxwarm.js,
+     the declared warm sets). Nine of them were painted and sent to the graphics
+     card in the frame of the hit: the first tyre that smoked asked for all the
+     fire's and all the smoke's. The real puffs' material on stand-ins. */
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "blast-pictures", order: 41,
+    ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && CBZ.warmStandIn); },
+    make: function () {
+      const A = CBZ.cityBlastPuffAssets(), puff = function (t) { return CBZ.warmStandIn(new THREE.SpriteMaterial({ map: t, depthWrite: false, depthTest: true, transparent: true, opacity: 0 }), "", "s"); };
+      if (!scorchTex) scorchTex = makeScorchTexture();
+      return [A.flame, A.smoke].concat(A.fireTex, A.smokeB).map(puff).concat([
+        CBZ.warmStandIn(new THREE.PointsMaterial({ size: 0.1, transparent: true, opacity: 0, map: burstDot(), depthWrite: false, blending: THREE.AdditiveBlending }), "", "p"),
+        CBZ.warmStandIn(new THREE.MeshBasicMaterial({ map: scorchTex, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), "nu")]);
+    } });
 })();
