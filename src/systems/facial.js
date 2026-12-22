@@ -124,6 +124,8 @@
   const MOODS = {
     n:     { lidU: 0,     lidL: 0,     closed: 0, brow: "n", browY: 0,      mouth: "n",       open: 0,     blink: 1.0, look: true },
     smile: { lidU: 0.04,  lidL: 0.10,  closed: 0, brow: "n", browY: 0.003,  mouth: "smile",   open: 0,     blink: 1.0, look: true },
+    stern: { lidU: 0.09,  lidL: 0.05,  closed: 0, brow: "a", browY: -0.005, mouth: "n",       open: 0,     blink: 1.2, look: true },
+    grief: { lidU: 0.16,  lidL: 0.10,  closed: 0, brow: "f", browY: 0.004,  mouth: "n",       open: 0.003, blink: 0.7, look: true },
     angry: { lidU: 0.17,  lidL: 0.13,  closed: 0, brow: "a", browY: -0.010, mouth: "n",       open: 0,     blink: 1.6, look: true },
     fear:  { lidU: -0.22, lidL: -0.04, closed: 0, brow: "f", browY: 0.013,  mouth: "fear",    open: 0.012, blink: 2.0, look: true },
     hurt:  { lidU: 0.30,  lidL: 0.20,  closed: 0.7, brow: "a", browY: -0.009, mouth: "grimace", open: 0.007, blink: 9, look: false },
@@ -190,7 +192,7 @@
       yaw: 0, pitch: 0, verge: 0, sYaw: 0, sPitch: 0, nextSacc: now + Math.random() * 1500,
       tgt: new THREE.Vector3(), hasTgt: false, nextPick: 0, look: 0, lastMood: "n",
       idleYaw: 0, idlePitch: 0,
-      addYaw: 0, addPitch: 0,
+      addYaw: 0, addPitch: 0, gx: 0, gy: 0, gz: 0,      // (what the look adds to the neck, and what the words do)
       murmur: Math.random() * 6.28, murOn: false, murT: now + Math.random() * 3000,
       pose: { blink: 0, lidU: 0, lidL: 0, yaw: 0, pitch: 0, verge: 0, open: 0, mouth: "n", brow: "n", browY: 0 },
     };
@@ -198,6 +200,16 @@
   }
 
   function isSpeaking(rig, now) { const s = rig._say; return !!(s && now - s.t0 < s.text.length / (s.rate || SPEAK_RATE) * 1000 + 150); }
+  // the sentence he is in: { at, kind }, or null; and since when (seconds)
+  let _since = 0;
+  function saying(rig, now) {
+    const s = rig._say; if (!s || !s.parts || !isSpeaking(rig, now)) return null;
+    const f = (now - s.t0) / 1000 * s.rate; let q = s.parts[0]; for (let i = 1; i < s.parts.length; i++) if (s.parts[i].at <= f) q = s.parts[i];
+    _since = (f - q.at) / s.rate; return q;
+  }
+  CBZ.saying = function (rig) { const q = saying(rig, CBZ.now || 0); return q ? { kind: q.kind, at: q.at, t: _since } : null; };
+  // WHAT HE SAYS SHOWS IN HIS FACE, unless he is in the middle of something worse
+  const SAY_MOOD = { offer: "smile", greet: "smile", thanks: "smile", threaten: "angry", grieve: "grief", stop: "stern", refuse: "stern" };
 
   // what is this person looking at? writes st.tgt, returns true, or false for "nothing"
   function pickTarget(rig, a, st, mood, now) {
@@ -216,6 +228,9 @@
         if (CBZ.player && headPoint(CBZ.player, st.tgt)) return true;
       }
     }
+    // whom he is talking to, and a moment longer: he wants to see how it is taken
+    const own = rig._say;
+    if (own && own.to && now - own.t0 < own.ms + 1600 && headPoint(own.to, st.tgt)) return true;
     const me = rigPos(rig), mx = me.x, mz = me.z;
     // a voice nearby: people look at whoever is talking
     const sp = CBZ.speech && CBZ.speech.speakers ? CBZ.speech.speakers() : null;
@@ -226,7 +241,8 @@
         if (!x || x === a || x === rig || x.char === rig) continue;
         const p = (x.group && x.group.position) || x.pos;
         if (!p) continue;
-        const d = (p.x - mx) * (p.x - mx) + (p.z - mz) * (p.z - mz);
+        let d = (p.x - mx) * (p.x - mx) + (p.z - mz) * (p.z - mz);
+        const S = x.char && x.char._say; if (S && S.to && (S.to === a || (rig._facePlayer && S.to === CBZ.player))) d *= 0.2;      // (it is said to him)
         if (d < bd) { bd = d; best = x; }
       }
       if (best && headPoint(best, st.tgt)) return true;
@@ -260,9 +276,10 @@
     const H = HU();
     const st = stateOf(rig, now);
     const a = rig._faceActor || null;
-    const mood = moodOf(rig, a, now);
+    let mood = moodOf(rig, a, now);
+    const speaking = isSpeaking(rig, now), part = speaking ? saying(rig, now) : null, since = _since;
+    if (part && (mood === "n" || mood === "smile") && SAY_MOOD[part.kind]) mood = SAY_MOOD[part.kind];
     const M = MOODS[mood] || MOODS.n;
-    const speaking = isSpeaking(rig, now);
     if (mood !== st.lastMood) { st.lastMood = mood; st.nextPick = 0; }
     if ((frame + (rig._faceIx | 0)) % 30 === 0) syncLidTone(rig);
 
@@ -336,6 +353,7 @@
       if (so >= 0) {
         open = so > 0.02 ? Math.max(open * 0.5, 0.003 + so * (rig._say.loud ? 0.036 : 0.027)) : 0;
         if (mood === "angry") shape = so > 0.4 && rig._say.loud ? "snarl" : "n";
+        else if (mood === "smile" && so > 0.25) shape = "n";
       }
     } else if (a && (a.aiState === "socialize" || a.state === "chat") && mood === "smile") {
       // a pair talking with no line on screen: murmur in bursts
@@ -348,7 +366,7 @@
     }
     if (mood === "angry" && (rig.punchT > 0 || rig.kickT > 0)) { shape = "snarl"; open = Math.max(open, 0.006); }
     st.open = damp(st.open, open, speaking ? 45 : 12, dt);
-    st.browY = damp(st.browY, M.browY + (speaking ? 0.002 * Math.sin(now * 0.004) : 0), 8, dt);
+    st.browY = damp(st.browY, M.browY + (speaking ? 0.002 * Math.sin(now * 0.004) + (part && part.kind === "ask" ? 0.008 : 0) : 0), 8, dt);
 
     const p = st.pose;
     p.blink = Math.max(st.closed, blink);
@@ -359,10 +377,15 @@
     H.facePose(rig, p);
 
     // ---- the head follows the eyes (additive neck offset, never the player's own) ----
-    const neck = rig.neck;
-    if (neck && !rig._facePlayer) {
-      neck.rotation.x -= st.addPitch;
-      neck.rotation.y -= st.addYaw;
+    // ..and he nods to his own words, shakes it to a no, puts it on one side to a question.
+    // Your own head turns to whoever talks to you, as long as nothing else wants it.
+    const neck = rig.neck, you = !!rig._facePlayer;
+    if (neck) {
+      neck.rotation.x -= st.addPitch + st.gx;
+      neck.rotation.y -= st.addYaw + st.gy;
+      neck.rotation.z -= st.gz;
+      st.gx = st.gy = st.gz = 0;
+      if (you && (rig.aimingPose || rig.carryPose || rig.riding || rig.swimming || rig.skydiving || (rig.fall && rig.fall.on) || !(CBZ.speech && CBZ.speech.speakers && CBZ.speech.speakers().length))) st.hasTgt = false;
       st.look = damp(st.look, st.hasTgt ? 1 : 0, 5, dt);
       let yawOff = 0, pitchOff = 0;
       if (st.look > 0.002 && neck.parent && neck.parent.matrixWorld) {
@@ -378,6 +401,15 @@
       }
       st.addYaw = damp(st.addYaw, yawOff, 6, dt);
       st.addPitch = damp(st.addPitch, pitchOff, 6, dt);
+      if (part && M.look) {
+        const u = since, k = part.kind, env = (a0, len) => { const q = (u - a0) / len; return q > 0 && q < 1 ? Math.sin(q * Math.PI) : 0; };
+        if (k === "refuse") st.gy = Math.sin(u * 10.5) * 0.17 * env(0, 1.2);
+        else if (k === "ask") { st.gz = 0.10 * Math.min(1, u * 3) * ((rig.standSide || 1) < 0 ? -1 : 1); st.gx = -0.05 * Math.min(1, u * 3); }
+        else if (k === "grieve") { st.gx = 0.24 * Math.min(1, u * 2); st.gy = Math.sin(u * 2.6) * 0.09; }
+        else if (k === "threaten" || k === "stop") st.gx = 0.10 * env(0, 0.4) - 0.05;
+        else st.gx = 0.10 * env(0.05, 0.42) + 0.06 * env(1.0, 0.4);
+        neck.rotation.x += st.gx; neck.rotation.y += st.gy; neck.rotation.z += st.gz;
+      }
       neck.rotation.x += st.addPitch;
       neck.rotation.y += st.addYaw;
     }
@@ -387,8 +419,8 @@
   function releaseNeck(rig) {
     const st = rig._fa;
     if (!st || !st.v2 || !rig.neck) return;
-    rig.neck.rotation.x -= st.addPitch; rig.neck.rotation.y -= st.addYaw;
-    st.addPitch = 0; st.addYaw = 0; st.look = 0;
+    rig.neck.rotation.x -= st.addPitch + st.gx; rig.neck.rotation.y -= st.addYaw + st.gy; rig.neck.rotation.z -= st.gz;
+    st.addPitch = 0; st.addYaw = 0; st.look = 0; st.gx = st.gy = st.gz = 0;
   }
 
   /* ---- HOW TALL IS HIS HEAD ON THE SCREEN? --------------------------------

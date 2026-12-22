@@ -22,6 +22,11 @@
                 screen edge instead of vanishing (force implies it)
      ear        earshot override in metres
      headY      head height override (default: actor height or 1.85)
+     to         whom it is said to (an actor); else worked out: you, when he is dealing
+                with you, whoever spoke last beside him, whoever stands nearest
+     act        what kind of thing it is, for his hand and his face, when the words do
+                not show it: offer, ask, refuse, threaten, grieve, greet, stop, go,
+                thanks, tell (KINDS below)
      radio      a voice out of a set (city/nightradio.js): one line, never
                 broken, and never over a button of the touch screen
 
@@ -172,6 +177,44 @@
     return !g || g.state === undefined || g.state === "playing";
   }
 
+  /* ---- WHAT KIND OF THING IS SAID --------------------------------------------
+     Read off the words, sentence by sentence: his hand (entities/poses.js SAYING) and
+     his face (systems/facial.js) do something with it. The first that fits; a caller
+     who knows better says opts.act. */
+  const KINDS = [
+    ["grieve", /\b(my|our) (son|boy|girl|kid|baby|daughter|husband|wife|brother|sister|mother|father|mom|dad|man)\b.*\b(dead|gone|missing|killed|shot|took|taken|lost|buried|never)|\b(killed|shot|took|buried) (him|her|my|our)\b|\b(he|she)('s| is) (dead|gone)\b|\boh,? god\b|\bplease,? god\b|never came (home|back)|\bi miss (him|her)\b|\bfuneral\b|what have you done/],
+    ["threaten", /\bor (else|i('| wi)ll)\b|\bi('| wi)ll (kill|break|cut|shoot|end|bury|hurt|burn)\b|don't (make me|you (dare|ever))|last (chance|warning)|you('re| are) (dead|finished|done)\b|watch (it|yourself|your)|\bi warned\b|\bback off\b|get (lost|out|off)\b|touch (me|my|her|him|that)\b|\b(pay|paid) (me|up)\b|\byou owe\b|not going to (ask|say it) (again|twice)|next time|say that again|you picked the wrong/],
+    ["refuse", /^(no|nope|nah|never|not (today|for|a|my|here|any)|forget it|sorry, no|closed)\b|\bwe're closed\b|\bi (don't|won't|can't|will not|cannot)\b|\bcan't (do|help|sell)|\bleave me\b|no deal|not for sale/],
+    ["stop", /^(stop|halt|freeze|hold it|hold on|wait|stay|easy|hands|drop|down)\b|\bhands (up|where)\b/],
+    ["go", /^(go|run|move|come on|come with|this way|over here|over there|follow|get (in|up|down|back)|in there|out|keep (moving|walking))\b/],
+    ["thanks", /\b(thank|thanks|bless you|much obliged|i owe you one)\b/],
+    ["offer", /\$ ?\d|\bdollars?\b|\b(take|have) (it|this|one|a|some|your)\b|\bhere('s| is| you| are)\b|^here\b|\bfor you\b|\bi('| wi)ll (pay|give|take you|show|throw)\b|\bwant (a|some|to|one|work)\b|\b(a|some) (job|work|room|bed|ride|coffee)\b|\bcome in\b|\bsit( down)?\b|\bbuy\b|\bcash\b/],
+    ["ask", /\?["')]*$/],
+    ["greet", /^(hey|hi|hello|morning|afternoon|evening|good (morning|afternoon|evening|night)|welcome|howdy)\b/],
+    ["you", /^(you|sir|ma'am|miss|mister|kid|son|friend)[.!,]?$/],
+  ];
+  function kindOf(s) { s = s.toLowerCase().trim(); for (let i = 0; i < KINDS.length; i++) if (KINDS[i][1].test(s)) return KINDS[i][0]; return "tell"; }
+  // [{ at: the letter it starts with, kind }]
+  function partsOf(line, act) {
+    const out = [], re = /[^.!?]+[.!?]*["')]*\s*/g; let m;
+    while ((m = re.exec(line))) if (/[a-z0-9]/i.test(m[0])) out.push({ at: m.index, kind: act || kindOf(m[0]) });
+    return out.length ? out : [{ at: 0, kind: act || "tell" }];
+  }
+  // whom he says it to
+  const lastSaid = { spk: null, t: -1e9 };
+  function toWhom(s, opts, now) {
+    if (opts.to) return opts.to;
+    if (isPlayer(s)) return null;
+    const p = spot(s), P = CBZ.player; if (!p) return null;
+    if (P && P.pos && !P.dead && (opts.force || engaged(s)) && playerDist(p) < 16) return P;
+    const L = lastSaid.spk; if (L && L !== s && now - lastSaid.t < 9000) { const q = spot(L); if (q && Math.hypot(q.x - p.x, q.z - p.z) < 6) return isPlayer(L) ? P : L; }
+    let best = null, bd = 3.6 * 3.6; const list = CBZ.cityPeds || CBZ.npcs || [];
+    for (let i = 0; i < list.length; i++) { const x = list[i]; if (!x || x === s || x.dead || !x.group || !x.group.visible) continue; const q = x.pos || x.group.position, d = (q.x - p.x) * (q.x - p.x) + (q.z - p.z) * (q.z - p.z); if (d < bd) { bd = d; best = x; } }
+    // (you, when you are about as near: he is saying it to be heard)
+    if (P && P.pos && !P.dead) { const d = playerDist(p); if (d < 7 && (!best || d * d < bd * 2.2)) return P; }
+    return best;
+  }
+
   // ---- say ----------------------------------------------------------------
   function say(spk, text, opts) {
     opts = opts || {};
@@ -216,8 +259,14 @@
     said++;
     // THE MOUTH SAYS IT: systems/facial.js opens the speaker's lips in time
     // with these words (rig._say), and the people around him look at him
-    const rig = rigOf(spk);
-    if (rig && rig.faceRest) rig._say = { t0: CBZ.now || 0, text: line, rate: 14, loud: line.indexOf("!") >= 0 };
+    const rig = rigOf(spk), now = CBZ.now || 0;
+    if (rig && rig.faceRest && !opts.phone) {
+      // (for as long as it stands there: it was fourteen letters a second, and then two seconds of a shut mouth under the words)
+      const ms = Math.max(700, life * 1000 - 350);
+      rig._say = { t0: now, text: line, rate: Math.max(7, Math.min(17, line.length / (ms / 1000))), ms, loud: line.indexOf("!") >= 0, to: toWhom(spk, opts, now), parts: partsOf(line, opts.act), n: (rig._say ? rig._say.n | 0 : 0) + 1 };
+      if (rig._fa) rig._fa.nextPick = 0;
+    }
+    lastSaid.spk = spk; lastSaid.t = now;
     return true;
   }
   function rigOf(s) {
@@ -473,6 +522,7 @@
     stopAll: stopAll,
     say: say,
     speakers: speakers,
+    kindOf: kindOf,
     phone: phone,
     clear: clear,
     words: words,
