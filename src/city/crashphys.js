@@ -377,7 +377,31 @@
   // a tyre on what others have spilt: share of the grip that is left
   const SLICK = { oil: 0.28, fuel: 0.55 };
 
-  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, dig, digs, rideHeight, tips, kick, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL };
+  /* ---- 9. THE PEOPLE IN IT ---------------------------------------------------
+     dv: how much the car's speed changed under them. w: { belt, bag (an airbag
+     in front of him), rear (a back seat), face the car was hit on, near (he sits
+     at the side that was hit), intr (metres of door in his lap), rolls (quarter
+     turns), hole (there is no glass left to stop him), u 0..1 (his own luck: the
+     caller's, so it is the same every time) }.
+     harm is in hundredths of a life: under 4 nothing, under 25 shaken, under 100
+     hurt, over that dead. A belt and a bag make 35 mph into a wall a bad day;
+     without either it is the end of it. out: he goes through the screen or the
+     side window. */
+  function inside(dv, w, out) {
+    out = out || {};
+    // (in a bump in town your own arms hold you; from about 6 m/s they do not)
+    let e = dv * (w.belt ? (w.bag ? 0.8 : 1) : 1 + (w.rear ? 0.45 : 0.65) * clamp((dv - 6) / 6, 0, 1));
+    if (w.face === "rear") e *= 0.62;                                                     // the seat catches him
+    if (w.near) e = e * 1.25 + (w.intr || 0) * 22;
+    if (w.rolls) e += w.rolls * (w.belt ? 1.2 : 3);
+    const h = Math.max(0, e - 12); out.harm = (3 * Math.max(0, e - 6) + 0.35 * h * h) * (0.8 + 0.4 * w.u);
+    out.out = w.belt ? null : w.face === "front" && !w.rear && dv > (w.hole ? 10 : 14) ? "front" : w.rolls && w.hole && w.u < 0.45 ? "side" : null;
+    out.word = out.harm < 4 ? "fine" : out.harm < 25 ? "shaken" : out.harm < 100 ? "hurt" : "dead";
+    return out;
+  }
+  const BELT = { front: 0.88, rear: 0.68, police: 0.92, crook: 0.25 };                    // who wears one
+
+  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, dig, digs, rideHeight, tips, kick, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, BELT };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (root && root.CBZ) root.CBZ.crashPhys = API;
 })(typeof window !== "undefined" ? window : null);

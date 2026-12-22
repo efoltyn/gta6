@@ -177,6 +177,19 @@ head("What breaks where it is hit");
   ok("a round through a headlamp puts that one out", parts(c).lamps === 1 && c._lampSide === -1, "broken " + parts(c).lamps); clear(); CBZ.nightAmount = 0;
 }
 
+head("A bullet hole is in the metal");
+{
+  const c = put("Bison Vista", 0, 0); let host = null; c.group.updateMatrixWorld(true); const v = [0, 1, 2].map(() => new THREE.Vector3());
+  // a hole laid on one triangle of the hood and one on the front bumper, as gunfx.js lays them
+  const lay = (want) => { let got = null; c.group.traverse((o) => { if (got || !o.geometry || !o.material || !o.material._bodyPaint) return; const P = o.geometry.attributes.position; for (let i = 0; i + 2 < P.count; i += 3) { v.forEach((q, k) => q.fromBufferAttribute(P, i + k)); const m = v[0].clone().add(v[1]).add(v[2]).divideScalar(3); if (!want(m.clone().applyMatrix4(o.matrixWorld))) continue; const g = new THREE.BufferGeometry().setFromPoints(v.map((q) => q.clone().lerp(m, 0.7))), h = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); h._bulletHole = true; h.userData.decal = h.userData.goreDecal = true; h.matrixAutoUpdate = false; g.computeBoundingSphere(); o.add(h); got = h; host = o; return; } }); return got; };
+  const hood = lay((m) => m.y > 0.8 && m.z > 1.2 && m.z < 1.7 && Math.abs(m.x) < 0.4), bump = lay((m) => m.y < 0.42 && m.y > 0.3 && m.z > 2.1 && Math.abs(m.x) < 0.5);
+  const L = c.dims.length / 2; cols = [{ minX: -9, maxX: 9, minZ: L + 0.3, maxZ: L + 2 }]; go(c, 0, 13); run(1.5); c.group.updateMatrixWorld(true);
+  const near = (h) => { const P = h.geometry.attributes.position, m = new THREE.Vector3(); for (let i = 0; i < 3; i++) m.add(v[0].fromBufferAttribute(P, i)); m.divideScalar(3).applyMatrix4(h.matrixWorld); let d = 9; const T = new THREE.Triangle(), q = new THREE.Vector3(); c.group.traverse((o) => { if (!o.geometry || !o.visible || !o.material || !o.material._bodyPaint) return; const Q = o.geometry.attributes.position, ix = o.geometry.index; for (let i = 0; i + 2 < (ix ? ix.count : Q.count); i += 3) { const g = (k) => (ix ? ix.getX(i + k) : i + k); T.a.fromBufferAttribute(Q, g(0)).applyMatrix4(o.matrixWorld); if (T.a.distanceToSquared(m) > 1) continue; T.b.fromBufferAttribute(Q, g(1)).applyMatrix4(o.matrixWorld); T.c.fromBufferAttribute(Q, g(2)).applyMatrix4(o.matrixWorld); T.closestPointToPoint(m, q); d = Math.min(d, q.distanceTo(m)); } }); return d; };
+  const up = (h) => { let o = h; while (o && o !== c.group) o = o.parent; return !!o; }, onLid = !!hood && /^hood_/.test(hood.parent && hood.parent.name || "");
+  ok("a hole in the hood goes up with the hood, still in it", !!hood && onLid && near(hood) < 0.05, hood ? "on " + (hood.parent && hood.parent.name) + ", " + f(near(hood) * 100, 1) + " cm off the metal" : "no hood found");
+  ok("one in the bumper goes with the bumper", !!bump && (!up(bump) || near(bump) < 0.05), bump ? (up(bump) ? "on the car" : "gone with it") : "no bumper found"); clear();
+}
+
 head("How it drives then");
 {
   const P = CBZ.player; const go4 = (set, t = 4, v = 14) => { const c = put("Bison Vista", 0, 0); c._propParked = false; c.player = true; P.driving = true; P._vehicle = c; P.pos = new THREE.Vector3(); c.v = v; c.vz = v; c.vx = 0; CBZ.keys = { w: true }; set(c); run(t); const o = { x: c.pos.x, v: c.v }; P.driving = false; P._vehicle = null; c.player = false; CBZ.keys = {}; clear(); return o; };
@@ -202,6 +215,36 @@ head("What runs out of it");
   // a trail to it, lit at the far end
   const c = put("Bison Vista", 0, 0), q = put("Bison Rampart", 0, -5.7); go(q, 0, 21); run(0.8); W.scrap(q); c._propParked = false; c.vz = 6; c.v = 6; c.wreckT = 9; c._runaway = true; run(3, () => { if (FH) FH.step(dt); }); const trail = FH ? FH.puddles.filter((p) => p.slick === "fuel") : [];
   ok("a holed tank leaves a trail", trail.length > 1, trail.length + " puddles"); if (trail.length) { FH.igniteAt(trail[0].x, trail[0].z, 0.5); for (let i = 0; i < 60; i++) { FH.step(0.1); W.update(37.95, 0.1); } } ok("light the far end of it and the fire comes to the car", !!c._onFire && c._burnsOut === true, "on fire " + !!c._onFire); clear(); if (FH) FH.clearFx();
+}
+
+head("The people in it");
+{
+  const CP = CBZ.crashPhys, fare = (dv, w) => (CP ? CP.inside(dv, Object.assign({ belt: true, bag: false, rear: false, face: "front", near: false, intr: 0, rolls: 0, hole: false, u: 0.5 }, w)) : { harm: -1, word: "?", out: "?" });
+  const a = fare(16, { bag: true }), b = fare(16, { belt: false }), c = fare(5, { belt: false }), s1 = fare(9, { face: "left", near: true, intr: 0.3 }), s2 = fare(9, { face: "left" });
+  ok("35 mph into a wall, belt and bag: shaken; without: through the screen, badly hurt or dead", a.word === "shaken" && b.harm > 90 && b.out === "front", f(a.harm, 0) + ", " + f(b.harm, 0) + " " + b.out);
+  ok("a bump in town hurts nobody", c.harm >= 0 && c.harm < 10, f(c.harm, 0)); ok("hit in the side, the one at that door has it worst", s1.harm > s2.harm * 2 && s2.harm >= 0, f(s1.harm, 0) + " against " + f(s2.harm, 0));
+
+  // on real cars: people in the seats
+  let kills = [], thrown = [], belts = 0; const Vec = THREE.Vector3;
+  CBZ.hash01 = (x, z, salt) => (salt >= 960 && salt < 1040 ? (belts ? 0 : 0.99) : 0.5);
+  CBZ.cityKillPed = (p, o, why) => { p.dead = true; p.hp = 0; kills.push([p.name, why]); }; CBZ.cityUnseat = (p) => { p._npcAttached = false; if (p.group.parent) p.group.parent.remove(p.group); CBZ.scene.add(p.group); };
+  CBZ.ragdollThrow = (p, v, at) => { thrown.push({ p, v, at: at.clone(), inCar: p.inCar, held: p.controlled, ko: p.ko, world: p.group.parent === CBZ.scene }); return true; };
+  const man = (car, slot, o) => { const S = CBZ.carSeats.seat(car, slot), p = Object.assign({ name: slot, hp: 100, maxHp: 100, dead: false, ko: 0, fear: 0, pos: new Vec(), group: new THREE.Group(), inCar: car, controlled: true, _npcAttached: true, _occCar: car }, o); car.group.add(p.group); const st = { slot, side: S.side, row: S.row, ped: p, blob: null }; p._occSeat = st; car.occ.seats.push(st); car.occ.rigs++; if (slot === "driver") { car.npcDriver = p; car._occOwnsDriver = true; } return p; };
+  const full = (v, set) => { const c = put("Bison Vista", 0, 0), L = c.dims.length / 2; c._propParked = false; c.ai = true; c.occ = { hx: 3, hz: 4, seats: [], rigs: 0 }; const who = set(c); cols = [{ minX: -9, maxX: 9, minZ: L + 0.3, maxZ: L + 2 }]; go(c, 0, v); c._runaway = true; kills = []; thrown = []; run(0.5); return { c, who }; };
+  belts = 1; let r = full(16, (c) => [man(c, "driver"), man(c, "shotgun")]);
+  ok("both belted at 36 mph: nobody dies, nobody leaves the car", kills.length === 0 && thrown.length === 0 && r.who.every((p) => p.inCar === r.c), kills.length + " dead, " + thrown.length + " thrown, hp " + r.who.map((p) => f(p.hp, 0)).join(" ")); clear();
+  belts = 0; r = full(16, (c) => [man(c, "driver"), man(c, "shotgun")]); const t = thrown[0];
+  ok("neither belted: both go through the screen, at the speed the car had", thrown.length === 2 && t.v.vz > 11 && t.v.vz <= 16 && t.v.vy > 0, thrown.length + " thrown" + (t ? ", " + f(t.v.vz, 1) + " m/s" : ""));
+  ok("let go by the car in every record, in the world, over its hood and not in the wall", !!t && !t.inCar && !t.held && t.world && !r.c.npcDriver && t.at.y > 0.9 && t.at.z + 0.45 < r.c.dims.length / 2 + 0.3, t ? f(t.at.y) + " m up, " + f(t.at.z - r.c.pos.z) + " m ahead of its middle" : ""); clear();
+  r = full(16, (c) => [man(c, "driver", { child: true }), man(c, "rearL"), man(c, "rearR")]); ok("never a child, whatever happened", !r.who[0].dead && r.who[0].hp >= 60 && !thrown.some((q) => q.p.child), "hp " + f(r.who[0].hp, 0)); clear();
+  belts = 1; r = full(33, (c) => [man(c, "driver"), man(c, "shotgun")]); ok("74 mph is the end of the driver, belt or not, and he stays where he sat", r.who[0].dead && thrown.length === 0, kills.map((k) => k.join(": ")).join("; ")); clear();
+  // over, and out
+  { const c = put("Bison Frontier", 0, 0); c._propParked = false; c.ai = true; c.occ = { hx: 3, hz: 4, seats: [], rigs: 0 }; const who = [man(c, "driver"), man(c, "rearL")]; biome = "farmland"; go(c, 11, 0); c._runaway = true; run(12); const alive = who.filter((p) => !p.dead), over = c._crash && Math.abs(Math.sin(c._crash.a / 2)) > 0.4;
+    ok("rolled over: whoever lives climbs out of it", over && alive.length > 0 && alive.every((p) => !p.inCar && !p.controlled) && !c.npcDriver && c.abandoned === true, alive.length + " alive, out " + alive.filter((p) => !p.inCar).length + ", over " + over); clear(); }
+  // you
+  const P = CBZ.player, you = (sec) => { const c = put("Bison Vista", 0, 0), L = c.dims.length / 2; c._propParked = false; c.player = true; P.driving = true; P._vehicle = c; P.dead = false; P.pos = new Vec(); c.v = c.vz = 14; c._beltT = sec; cols = [{ minX: -9, maxX: 9, minZ: L + 0.3, maxZ: L + 2 }]; let hurt = 0, flung = 0; CBZ.cityHurtPlayer = (d) => { hurt += d; }; CBZ.body = { fling: () => { flung++; } }; CBZ.cityExitVehicle = () => { P.driving = false; P._vehicle = null; c.player = false; }; run(0.6); P.driving = false; P._vehicle = null; c.player = false; clear(); return { hurt, flung }; };
+  const strapped = you(20), loose = you(0); ok("you, at 31 mph, belted: shaken at worst", strapped.hurt < 25 && !strapped.flung, strapped.hurt + " hurt"); ok("jumped in and floored it: out through the screen", loose.flung === 1 && loose.hurt > strapped.hurt, loose.hurt + " hurt, thrown " + loose.flung);
+  CBZ.hash01 = null; CBZ.ragdollThrow = null; CBZ.cityKillPed = null;
 }
 
 console.log("\n" + (fails ? fails + " of " + n + " FAILED" : "OK " + n + " checks: cars crash like cars")); process.exit(fails ? 1 : 0);

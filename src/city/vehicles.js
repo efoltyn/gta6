@@ -2645,6 +2645,7 @@
       if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(ped); } catch (e) {} }
     }
     occStat.promoted++;
+    if (seat.harm > 0) seatHurt(c, seat, null, null);                                      // he was in a crash before you came near enough to see him
     return true;
   }
   function occPromote(c, all) {
@@ -4892,7 +4893,7 @@
        door in one frame; a seated body the camera can see instead climbs
        out through that door on the shared car beats (boarding.js ->
        CBZ.moves.alight), ending on the same kerb spot. */
-    if (wasSeated && !p.dead && CBZ.boardingAlight) {
+    if (wasSeated && !p.dead && !opts.crawl && CBZ.boardingAlight) {                        // (nobody steps down from a car on its roof)
       try {
         CBZ.boardingAlight(p, c, seat.slot, {
           fast: !!opts.fast,
@@ -6574,7 +6575,7 @@
     if (car.npcDriver) ejectNpcDriver(car);
     const P = CBZ.player;
     P.driving = true; P._vehicle = car;
-    car.player = true; car.ai = false; car.pullover = 0;
+    car.player = true; car.ai = false; car.pullover = 0; car._beltT = 0;
     car.roadRageTarget = null; car.roadRageT = 0; car._routeDrive = null; car._rrDrive = null;
     // THE WHEEL IS YOURS in the one seat map; anybody the jack left aboard
     // (a frozen passenger) keeps his own seat
@@ -7692,6 +7693,7 @@
     // (a wall ricochet, a PIT, a respawn, marine_helm handing a beached hull
     // back) — forward speed from car.v, sideways from the world velocity.
     rideDown(car, dt);                 // a crash is a tenth of a second long
+    if (!(car._beltT > BELT_T)) car._beltT = (car._beltT || 0) + dt;
     const S = car._dyn || (car._dyn = CD.newState());
     const DP = car._dynP = CD.params(D, (car._playerCarFeel && car._playerCarFeel.class) || bodyKind(car), car._dynP);
     if (car._perfGearTorque) DP.torque = car._perfGearTorque;   // modshop Stage N reshapes the band
@@ -8184,8 +8186,8 @@
       C.aids = Math.max(C.aids, b.dv > 2.5 ? Math.min(1.6, 0.3 + b.dv * 0.09) : 0);
       const f = b.vx * s + b.vz * c, u = b.vx * c - b.vz * s;
       if (b.dv > 2.5 && (Math.abs(u) > 2.5 || Math.abs(b.w1) > 1.2 || Math.abs(f) < 1)) C.on = true;
-      hurtInside(car, b);
       car.lastCrashScore = Math.max(car.lastCrashScore || 0, Math.round(sev));
+      peopleHit(car, b, face, fold, 0); hurtInside(car, b, face, fold, 0);
       return;
     }
     // a knock its driver drives on from; a real one he does not drive out of until it is over
@@ -8195,14 +8197,124 @@
     car.wreckT = Math.max(car.wreckT || 0, C.daze);
     car.pullover = 0; car.turning = false;                                                 // whatever it was doing
     if (car._proxy && CBZ.cityWakeCar) CBZ.cityWakeCar(car);
-    if (b.dv > 21 && car.npcDriver && !car.npcDriver.dead && !car.abandoned) killNpcDriverInCar(car);
+    peopleHit(car, b, face, fold, 0);
   }
-  // what the change of speed does to you in there
-  function hurtInside(car, b) {
-    if (!canHurtDriver() || b.dv < 7) return;
-    const soft = Math.max(0.68, 1 - (car.armor || 0) * 0.75);
-    const dmg = Math.round(Math.min(170, ((b.dv - 7) * 3 + Math.max(0, b.dv - 14) * 5) * soft));
-    if (dmg > 0) hurtDriver(dmg, car.pos.x, car.pos.z, "car crash", false, null, b.dv < 18);
+  /* ---- THE PEOPLE IN IT. crashphys.js inside() says how each fares, by his belt,
+     his seat, the side that was hit and how far the door came in. You put your
+     belt on once you are under way: jump in and floor it and you have none. */
+  const BELT_T = 7, _iw = { belt: true, bag: false, rear: false, face: null, near: false, intr: 0, rolls: 0, hole: false, u: 0 }, _io = {};
+  function fare(car, b, face, fold, row, side, z, belt, u, rolls) {
+    const w = _iw, P = car._parts, G = CBZ.carGlass, id = (row ? "R" : "F") + (side > 0 ? "L" : "R"); w.belt = belt; w.face = face; w.rear = row > 0; w.rolls = rolls || 0; w.u = u;
+    w.bag = face === "front" && row === 0 && !/semi|truck/.test(bodyKind(car)) && !car._raceCar;
+    w.near = !!fold && fold.side && side !== 0 && (fold.p.x > 0) === (side > 0); w.intr = w.near ? CP.intrusion(fold, side * (vehicleDims(car).width || 1.9) * 0.42, z) * (1 - (car.armor || 0)) : 0;
+    w.hole = !!(G && G.isBroken(car, face === "front" ? "windshield" : "door_" + id)) || !!(P && P.doors[id] >= 2);
+    return CP.inside(b.dv, w, _io);
+  }
+  function hurtInside(car, b, face, fold, rolls) {
+    if (!canHurtDriver()) return;
+    const S = playerSeatOf(car), o = fare(car, b, face, fold, (S && S.row) || 0, S ? S.side || 0 : 1, (S && S.z) || 0, (car._beltT || 0) > BELT_T, carHash(car.pos.x, car.pos.z, 911), rolls), out = o.out, dmg = Math.round(o.harm);
+    if (dmg >= 6) hurtDriver(dmg, car.pos.x, car.pos.z, rolls ? "rolled the car" : "car crash", false, null, dmg < 100);
+    if (out && !CBZ.player.dead) throwYou(car, out, b);
+  }
+  // everybody else in it. A face behind glass is made a person only if something happens to him that you can see.
+  function peopleHit(car, b, face, fold, rolls) {
+    if (b.dv < 4 && !rolls) return;
+    const seats = car.occ && car.occ.seats, drv = car.npcDriver; let drvIn = false;
+    if (seats) for (let i = 0; i < seats.length; i++) {
+      const st = seats[i]; if (st.gone || (st.ped && st.ped.dead)) continue;
+      if (st.ped && st.ped === drv) drvIn = true;
+      const p = st.ped, kid = !!(p && p.child), S = SEATS() && SEATS().seat(car, st.slot), u = carHash(car.occ.hx + (rolls || 0) * 7, car.occ.hz, 900 + i * 13);
+      const crook = !!(p && (p._njCarjack || p._dbRole || p.gang)), belt = kid || carHash(car.occ.hx, car.occ.hz, 960 + i * 17) < (crook ? CP.BELT.crook : car._crewIn ? CP.BELT.police : st.row ? CP.BELT.rear : CP.BELT.front);
+      const o = fare(car, b, face, fold, st.row || 0, S ? S.side || 0 : st.side, (S && S.z) || 0, belt, u, rolls), harm = kid ? Math.min(20, o.harm) : o.harm, out = kid ? null : o.out;
+      if (harm < 4) continue;
+      st.harm = (st.harm || 0) + harm;
+      if (!p && (st.harm >= 100 || out) && nearCam2(car.pos.x, car.pos.z, 45)) { const h = st.harm; st.harm = 0; if (!occPromoteSeat(car, st)) st.ped = null; st.harm = h; }
+      if (st.ped) seatHurt(car, st, out, b);
+      else if (st.harm >= 100 && st.slot === "driver") { car.abandoned = true; car.npcWanted = 0; }
+    }
+    // a man with no seat record (a thief, a scripted driver)
+    if (drv && !drv.dead && !drvIn && car.npcDriver === drv) {
+      const o = fare(car, b, face, fold, 0, 1, 0, carHash(car.pos.x, car.pos.z, 961) < CP.BELT.crook, carHash(car.pos.x, car.pos.z, 917), rolls);
+      if (o.harm >= (drv.hp || 100)) killNpcDriverInCar(car); else if (o.harm > 25) { drv.hp = Math.max(1, (drv.hp || 100) - o.harm); drv.fear = Math.max(drv.fear || 0, 6); }
+    }
+  }
+  // what has added up on this seat, on the person in it (also when a hurt stranger is first seen close: occPromoteSeat)
+  function seatHurt(car, st, out, b) {
+    const p = st.ped, harm = st.harm || 0; if (!p || p.dead || !(harm > 0)) return;
+    st.harm = 0; const mine = !!car._burnByPlayer, v = carVel(car), l = Math.hypot(v.x, v.z) || 1, dir = { x: v.x / l, y: 0, z: v.z / l };
+    if (out && !p.child && nearCam2(car.pos.x, car.pos.z, 60) && throwOut(car, st, out, b, harm)) return;
+    if (p.kind === "cop" && CBZ.cityHurtCop) { CBZ.cityHurtCop(p, harm, { byPlayer: mine, dir: dir, force: 0 }); return; }
+    if (harm >= (p.hp || 100)) {
+      if (p === car.npcDriver) killNpcDriverInCar(car);
+      else if (CBZ.cityKillPed) CBZ.cityKillPed(p, { dir: dir, force: 0, fling: 0, byPlayer: mine }, "killed in the crash");
+      return;
+    }
+    p.hp = Math.max(1, (p.hp || 100) - harm); p.fear = Math.max(p.fear || 0, 5); p.alarmed = Math.max(p.alarmed || 0, 5);
+    if (harm > 55 && p === car.npcDriver) car.abandoned = true;                               // in no state to drive
+  }
+  /* OUT THROUGH THE GLASS, by the bodies' own solver (city/ragdoll.js
+     ragdollThrow): he keeps the speed the car had before the hit, which is more
+     than it has now, so he goes on over the hood and into whatever it was. The
+     body starts from the pose he sat in, wholly clear of the car. At most two of a car, never a child. */
+  function throwOut(car, st, how, b, harm) {
+    const p = st.ped, C = crashOf(car); if (!CBZ.ragdollThrow || (C.thrown || 0) >= 2) return false;
+    const s = Math.sin(car.heading || 0), c = Math.cos(car.heading || 0), d = vehicleDims(car), sd = st.side || 1, front = how === "front";
+    const x = front ? sd * 0.36 : sd * ((d.width || 1.9) / 2 + 0.55), z = front ? (d.length || 4.6) * 0.24 : -0.1, vx = b.v0x || 0, vz = b.v0z || 0;
+    C.thrown = (C.thrown || 0) + 1;
+    if (SEATS()) SEATS().release(car, st.slot);
+    if (p._npcAttached && CBZ.cityUnseat) { try { CBZ.cityUnseat(p, { state: "walk", keepPose: true }); } catch (e) {} }
+    seatLeft(car, st, p);
+    p.pos.set(car.pos.x + c * x + s * z, (car.group ? car.group.position.y : 0) + (front ? (d.height || 1.5) * 0.68 : 0.5), car.pos.z - s * x + c * z);
+    if (p.group) { p.group.position.copy(p.pos); p.group.visible = true; }
+    const dead = harm >= (p.hp || 100);
+    if (dead && p.kind === "cop" && CBZ.cityHurtCop) CBZ.cityHurtCop(p, harm + 200, { byPlayer: !!car._burnByPlayer, dir: { x: s, y: 0, z: c }, force: 0 });
+    else if (dead && CBZ.cityKillPed) CBZ.cityKillPed(p, { dir: { x: s, y: 0, z: c }, force: 0, fling: 0, byPlayer: !!car._burnByPlayer }, "thrown from the car");
+    else { p.hp = Math.max(1, (p.hp || 100) - harm); p.fear = 9; }
+    if (!p.dead) p.ko = Math.max(p.ko || 0, 3 + harm * 0.05);                                 // read when he comes to rest: how long he lies there
+    const v = { vx: vx * 0.9 + (front ? 0 : c * sd * 2.8), vy: front ? 2.4 : 1.4, vz: vz * 0.9 - (front ? 0 : s * sd * 2.8) };
+    let ok = false; try { ok = !!CBZ.ragdollThrow(p, v, p.pos); } catch (e) {}
+    if (!ok) { const gy = CBZ.floorAt ? +CBZ.floorAt(p.pos.x, p.pos.z) || 0 : 0; p.pos.y = gy; if (p.group) p.group.position.copy(p.pos); }      // no slot for him: he lies where he came out
+    if (st.slot === "driver") car.abandoned = true;
+    return true;
+  }
+  // the seat is empty now, and every record says so (chase.js reads npcDriver, inCar and controlled)
+  function seatLeft(car, st, p) {
+    p.inCar = null; p.controlled = false; p._occCar = null; p._occSeat = null;
+    st.ped = null; st.spawned = false; st.frozen = false; st.gone = true; if (st.blob) st.blob.visible = false;
+    if (car.npcDriver === p) { car.npcDriver = null; car._occOwnsDriver = false; }
+    if (car.occ) car.occ.rigs = Math.max(0, car.occ.rigs - 1);
+    if (car._occRigged && (!car.occ || car.occ.rigs <= 0)) { car._occRigged = false; occRigCars = Math.max(0, occRigCars - 1); }
+  }
+  // you, the same way: the shared launch, then physics.js owns you (city/passengerseat.js jumps the same way)
+  function throwYou(car, how, b) {
+    if (!CBZ.body || !CBZ.body.fling || !CBZ.cityExitVehicle) return;
+    const P = CBZ.player, s = Math.sin(car.heading || 0), c = Math.cos(car.heading || 0), d = vehicleDims(car), front = how === "front", vx = b.v0x || 0, vz = b.v0z || 0, v = Math.hypot(vx, vz), C = crashOf(car), k = { vx: car.vx || 0, vz: car.vz || 0, spin: car._yawRate || 0 };
+    CBZ.cityExitVehicle();
+    if (P.driving) return;                                                                    // (somewhere you cannot be put out)
+    car.vx = k.vx; car.vz = k.vz; car.v = Math.hypot(k.vx, k.vz); car.spin = k.spin; C.on = true; C.still = false; car.abandoned = true;      // it goes on without you
+    const z = front ? (d.length || 4.6) * 0.24 : 0, x = front ? 0.36 : (d.width || 1.9) / 2 + 0.6; P.pos.x = car.pos.x + c * x + s * z; P.pos.z = car.pos.z - s * x + c * z;
+    P.pos.y = (car.group ? car.group.position.y : 0) + (front ? (d.height || 1.5) * 0.68 : 0.4);
+    if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.position.copy(P.pos);
+    try { CBZ.body.fling(P, { dir: v > 1 ? { x: vx / v, z: vz / v } : { x: c, z: -s }, force: Math.max(4, Math.min(15, v * 0.6)), up: 1.6 + Math.min(2, v * 0.05) }); } catch (e) {}
+    if (CBZ.city && CBZ.city.note) CBZ.city.note("No belt.", 1.6);
+  }
+  /* THEY GET OUT OF IT, one after the other: a car that is not going anywhere, on
+     its wheels, its side or its roof. Whoever was upside down goes out on his
+     hands and knees; the hurt take their time. */
+  const leaving = [];
+  function evacuate(c) { if (leaving.indexOf(c) < 0) { c._outT = 0.4; leaving.push(c); } }
+  function leaveTick(dt) {
+    for (let i = leaving.length - 1; i >= 0; i--) {
+      const c = leaving[i]; if (!c.group || !c.group.parent || c.player || c.dead) { leaving.splice(i, 1); continue; }
+      if ((c._outT -= dt) > 0) continue;
+      c._outT = 0.55; const over = CP.lying(c._crash ? c._crash.a : 0) !== 0, near = nearCam2(c.pos.x, c.pos.z, 45), seats = (c.occ && c.occ.seats) || []; let st = null;
+      for (let k = 0; k < seats.length && !st; k++) { const q = seats[k]; if (q.gone || (q.ped && (q.ped.dead || q.ped.hostage)) || (!q.ped && (q.harm || 0) >= 100)) continue; if (!near && !q.ped) { q.gone = true; if (q.blob) q.blob.visible = false; continue; } st = q; }
+      if (!st) { if (c.npcDriver && !c.npcDriver.dead) ejectNpcDriver(c); leaving.splice(i, 1); continue; }
+      if (!st.ped && !occPromoteSeat(c, st)) { st.gone = true; if (st.blob) st.blob.visible = false; continue; }
+      const p = st.ped; if (!p || p.dead) continue;
+      const hurt = p.hp < (p.maxHp || 100) * 0.6; occStepOut(c, st, { state: "walk", crawl: over });
+      p.fear = Math.max(p.fear || 0, 4); if (over || hurt) p.ko = Math.max(p.ko || 0, over ? 1.6 : 0.8);
+    }
   }
   function crashShow(x, z, v, ebs, dir, own) {
     const hard = ebs >= CP.HARD, cat = ebs >= CP.TOTAL;
@@ -8215,7 +8327,7 @@
 
   const _co = {}, _ck = { a: 0, b: 0, Ea: 0, Eb: 0 }, _ba = {}, _bb = {};
   function share(b, dvx, dvz, vx, vz, w1, depth, w, ebs, slip, rel, col, second) {
-    b.dx = dvx; b.dz = dvz; b.dv = Math.hypot(dvx, dvz); b.vx = vx; b.vz = vz; b.w1 = w1; b.depth = depth; b.w = w; b.ebs = ebs; b.slip = slip; b.rel = rel; b.col = col; b.second = second;
+    b.dx = dvx; b.dz = dvz; b.dv = Math.hypot(dvx, dvz); b.v0x = vx - dvx; b.v0z = vz - dvz; b.vx = vx; b.vz = vz; b.w1 = w1; b.depth = depth; b.w = w; b.ebs = ebs; b.slip = slip; b.rel = rel; b.col = col; b.second = second;
     return b;
   }
   // how much of two boxes lies face to face along the contact, and the sine between their faces
@@ -8334,6 +8446,7 @@
     } else _rl.still = true;
     return _rl.still && !S.vx && !S.vz && !S.w;
   }
+  const _rb = { dv: 0, v0x: 0, v0z: 0 };
   // a side or a roof comes down on the road
   function landed(car, C, v) {
     if (CBZ.cityCarImpact) {                                                                // that side of it is stove in
@@ -8348,6 +8461,9 @@
         CBZ.cityCarImpact(car, up, into, 6, { depth: dep, fold: CP.foldOf(face, k, 0, -Math.sign(k), 0, dep, L * 0.7, W, L), vel: { x: 0, z: 0 } });
       }
     }
+    // every edge it lands on throws them about in there
+    _rb.dv = Math.min(8, v * 1.6); _rb.v0x = car.vx || 0; _rb.v0z = car.vz || 0; C.turns = (C.turns || 0) + 1;
+    peopleHit(car, _rb, null, null, C.turns); if (car.player) hurtInside(car, _rb, null, null, C.turns);
     if (!nearCam2(car.pos.x, car.pos.z, 90)) return;
     const over = CP.lying(C.a);
     crashBurst(car.pos.x, car.pos.z, 4 + v * 3, v > 2.6, false, { x: 0, z: 0 });
@@ -8408,10 +8524,10 @@
     if (c._husk) return;
     const done = finished(c, C), Hu = _hurtB;
     if (done && !c.abandoned && c.ai) {
-      if (c.npcDriver && !c.npcDriver.dead) ejectNpcDriver(c);
       c.abandoned = true; c.npcWanted = 0; c.stolen = false; c.roadRageTarget = null; c.roadRageT = 0; c._routeDrive = null; c._rrDrive = null;
     }
-    if (c.abandoned) { c.ai = false; return; }
+    C.turns = C.thrown = 0;
+    if (c.abandoned) { c.ai = false; if (!c._playerLeft) evacuate(c); return; }
     // the rest limp: as fast as the motor, the tyres and what is dragging let them
     if (c.ai) { if (c._v0 == null) c._v0 = c.baseV || 9; const k = Hu.top * Math.min(Hu.gripF, Hu.gripR) / (1 + Hu.drag * 0.5); if (k < 0.97) { c.baseV = Math.max(1.6, Math.min(c.baseV || 9, c._v0 * k)); c.reckless = false; } }
     const r = c.road; if (!c.ai || !r || c._routeDrive || c.npcDriver && c.roadRageTarget) return;
@@ -8595,7 +8711,7 @@
     }
   }
   // run after the player (order 11) and the AI traffic (order 37) have moved
-  CBZ.onUpdate(37.6, function (dt) { if (CBZ.vehicleModeOn(g.mode)) resolveCars(dt); });
+  CBZ.onUpdate(37.6, function (dt) { if (CBZ.vehicleModeOn(g.mode)) { resolveCars(dt); if (leaving.length) leaveTick(dt); } });
 
   /* A CAR AT WALKING PACE IS STILL 1.4 TONNES (systems/humancontact.js,
      CBZ.bodyImpact.car: the same impulse law every body-to-body contact
