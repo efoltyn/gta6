@@ -144,6 +144,7 @@
     for(const p of F.plots)dist=min(dist,max(abs(x-p.x),abs(z-p.z))-40);
     // (ground kept for a camp or a base is level in its middle, the dunes left standing round it: places.js F.reserved)
     for(const q of F.reserved||[])if(q.flat)dist=min(dist,Math.hypot(x-q.x,z-q.z)-q.flat+11);                      // (24 m past it: the heights between two points of the grid are a slope)
+    if(F.rennerReach)dist=min(dist,F.rennerReach(x,z)+6);                                                          // (the cove: estate_south.js)
     for(const m of F.motels||(F.motels=F.motelSites()))dist=min(dist,max(abs(x-m.x),abs(z-m.z))-30);
     for(const c of F.crewLots||(F.crewLots=F.crewSites()))dist=min(dist,max(abs(x-c.x),abs(z-c.z))-24);
     dist=min(dist,max(abs(x+224)-55,abs(z+1046)-44));
@@ -151,7 +152,7 @@
   }
   F.clearance=clearance;
   function elevation(x,z) {
-    const h=country(x,z),q=F.pisteAt?F.pisteAt(x,z):null;return q?mix(h,q.y,q.k):h;                 // (a ski run cut into it: towns.js)
+    const h=country(x,z),q=(F.pisteAt?F.pisteAt(x,z):null)||(F.rennerCut?F.rennerCut(x,z):null);return q?mix(h,q.y,q.k):h;                 // (a ski run cut into it: towns.js; a drive: estate_south.js)
   }
   F.country=(x,z)=>country(x,z);
   function country(x,z) {
@@ -159,7 +160,7 @@
     if(edge<0)return max(-14,edge*.22);
     if(abs(x)>3850)return 0;
     const reach=clearance(x,z);
-    const k=smooth((reach-35)/160)*smooth(edge/100),hill=F.knollAt?F.knollAt(x,z)*smooth((reach-38)/75):0;
+    const k=smooth((reach-35)/160)*smooth(edge/100),hill=(F.knollAt?F.knollAt(x,z)*smooth((reach-38)/75):0)+(F.rennerRim?F.rennerRim(x,z):0);
     if(!k)return hill;
     const ridges=C.mtnRidgeMF?C.mtnRidgeMF(x,z,{cell:560,oct:4,warp:175,sharp:1.45,salt:113}):1-abs(2*noise(x,z,460)-1);
     const line=z+2380+310*sin(x/770)+180*cos(x/350);

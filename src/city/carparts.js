@@ -1172,6 +1172,7 @@
     return parts;
   }
   function applyBrandFace(root, brandKey, ctx) {
+    if (ctx && CBZ.carHero && CBZ.carHero[ctx.style] && CBZ.carHero[ctx.style].dress) { plate(root, ctx, -1, ctx.heroPlateY || 0.62, 0.0); return; }      // it has a face of its own (city/carfuria.js), built with the body
     const face = FACES[brandKey] || FACES.bison;
     let per = faceCache.get(ctx);
     if (!per) { per = new Map(); faceCache.set(ctx, per); }
@@ -1393,7 +1394,7 @@
       // a body that wears something other than its marque's signature wheel
       // (carwheels.js styles): the lowrider on laced wire, a work van on
       // steelies, the muscle car on a five-spoke, the German coupe on a mesh
-      const own = { lowrider: "wire", van: "steel", muscle: "sport5", porsche: "mesh",
+      const own = { lowrider: "wire", van: "steel", muscle: "sport5", porsche: "mesh", aventador: "wye",
         interceptor: "steel", pursuit: "steel", ambulance: "steel", firetruck: "sixlug", bearcat: "steel" }[styleOrBrand];
       if (own) return own;
       const b = BRANDS[styleOrBrand] || BRANDS[STYLE_BRAND[styleOrBrand]];

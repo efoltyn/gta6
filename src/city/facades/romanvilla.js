@@ -37,8 +37,9 @@
       if (!HP) return;
       const H = HP.begin(ctx, F);
       const FH = H.FH, ST = H.ST, df = H.df, S = df.span;
-      const stucco = H.tint(H.pick(0x4e01, STUCCO), 0.05), stuccoD = HP.shade(stucco, 0.88);
-      const dado = H.pick(0x4e02, DADO), tile = H.pick(0x4e03, TILE), tile2 = HP.mix(tile, 0x5a3424, 0.3);
+      const own = ctx.dress || {};                                  // (an owner may say his colour: dress.stucco, dress.dado)
+      const stucco = H.tint(own.stucco != null ? own.stucco : H.pick(0x4e01, STUCCO), 0.05), stuccoD = HP.shade(stucco, 0.88);
+      const dado = own.dado != null ? own.dado : H.pick(0x4e02, DADO), tile = H.pick(0x4e03, TILE), tile2 = HP.mix(tile, 0x5a3424, 0.3);
       const stone = HP.mix(0xd9d0bc, stucco, 0.2);
       const SK = 0.12;
       const porOn = !H.noDoor && !H.driveIn && !ctx.grid && S >= 9;

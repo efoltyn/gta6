@@ -623,8 +623,8 @@ function vehPickTarget(u) {
   // an aircraft looks as far as its longest weapon reaches (a bomber
   // releases kilometres short of the mark, a Hellfire flies 8 km)
   // (a jet looks out to 16 km: a B-52 at 9 km lets go 10 km short)
-  const range = u.air ? (u.def.drive === "rotor" ? Math.min(Math.max(u.reach, 1500), 8000) : 16000)
-    : main && main.range ? Math.min(main.range, 1600) : 600;
+  const range = Math.min(HOST.sightMax || Infinity, u.air ? (u.def.drive === "rotor" ? Math.min(Math.max(u.reach, 1500), 8000) : 16000)
+    : main && main.range ? Math.min(main.range, 1600) : 600);
   _vc.length = 0;
   for (let k = 0; k < men.length; k++) {
     const o = men[k];
@@ -1454,6 +1454,11 @@ function stepRotor(u, sdt) {
       }
       if (u.dismounted) { H.ph = "transit"; H.lz = null; H.bp = null; }
     } else H.ph = "transit";
+  } else if (!(t && u.sees) && HOST.escort && (H.esc = HOST.escort(u))) {
+    // ITS COLUMN IS ON THE ROAD: over the verge beside the first hull, a little ahead of it
+    const e = H.esc, sx = Math.sin(e.h), cz = Math.cos(e.h), side = u.i & 1 ? 1 : -1;
+    gx = e.x + sx * 50 + cz * 38 * side; gz = e.z + cz * 50 - sx * 38 * side; wantAGL = nap + 14; face = e.h;
+    H.ph = "transit"; H.bp = null;
   } else {
     const stand = heliStand(u, t);
     // the mark has moved off this position's geometry: plan again
