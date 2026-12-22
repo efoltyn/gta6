@@ -895,7 +895,7 @@
       : F.cityClerk(S.lot);
     const cs = S.cs;
     return F.till({
-      clerk: clerk, where: o.where || (S.island ? "isle" : "city"),
+      clerk: clerk, where: o.where || (S.island ? "isle" : CBZ.cityPlaceKey ? CBZ.cityPlaceKey(S.lot) : "city"),
       inStore: function (x, z) { return inStore(S, x, z, 0.6); },
       // the last couple of metres to the street door
       nearDoor: function (x, z) {

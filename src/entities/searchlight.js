@@ -36,15 +36,11 @@
   // This file's CONFIG defaults are published at parse: other files read
   // them before (or without) the prison ever being built.
   if (CBZ.CONFIG.JAIL_SEARCHLIGHT_DETECT == null) CBZ.CONFIG.JAIL_SEARCHLIGHT_DETECT = true;
-  // Built when the prison is first needed, as if at this script's parse
-  // point (core/prisonlazy.js). Body left at its old indent.
-  CBZ.definePrison("entities/searchlight.js", function () {
-  const scene = CBZ.prisonRoot || CBZ.scene;
-
-  // searchlights are real SENSORS when this is on: systems/detection.js
-  // consumes CBZ.litBySearchlight (heat + guard pings), and down in update()
-  // the beam that is actually holding the player flushes red as feedback.
-
+  /* THE SHARED SOFT LIGHT IS NOT THE PRISON'S. It sat inside the lazy build
+     below, so from the day the prison stopped being built with the page
+     (core/prisonlazy.js) nothing outside it had these: the torch you buy in
+     the city found no CBZ.softPoolMaterial and laid a flat white SQUARE on
+     the ground, with no beam in the air at all. Made at parse, for any game. */
   /* ==========================================================
      1. SHARED SOFT LIGHT
      ========================================================== */
@@ -163,6 +159,15 @@
   CBZ.softBeamMaterial = softBeamMaterial;
   CBZ.softPoolMaterial = softPoolMaterial;
   CBZ.softBeamTime = BEAM_TIME;
+
+  // Built when the prison is first needed, as if at this script's parse
+  // point (core/prisonlazy.js). Body left at its old indent.
+  CBZ.definePrison("entities/searchlight.js", function () {
+  const scene = CBZ.prisonRoot || CBZ.scene;
+
+  // searchlights are real SENSORS when this is on: systems/detection.js
+  // consumes CBZ.litBySearchlight (heat + guard pings), and down in update()
+  // the beam that is actually holding the player flushes red as feedback.
 
   /* ==========================================================
      2. THE LAMP

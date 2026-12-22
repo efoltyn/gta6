@@ -80,8 +80,17 @@
     }
     return out;
   }
-  function sellTotal(kind) { let t = 0; for (const s of sellable(kind)) t += CBZ.cityEcon.sellPrice(s.name, kind) * (isWorn(s.name) ? Math.max(0, s.n - 1) : s.n); return t; }
-  function sellAll(kind) {
+  // what this counter gives for n of a thing: goods he knows are stolen go at the
+  // hot price. (The one-tap row paid clean money for anything, so there was no
+  // reason to carry it a town over, or to haggle at a pawnbroker's glass.)
+  function pays(name, n, kind, lot) {
+    const each = CBZ.cityEcon.sellPrice(name, kind);
+    const rec = CBZ.cityHotNewest && CBZ.cityHotKnown ? CBZ.cityHotNewest(name) : null;
+    const hot = rec && CBZ.cityHotKnown(rec, CBZ.cityPlaceKey(lot)) ? Math.min(n, CBZ.cityHotCount(name)) : 0;
+    return each * (n - hot) + Math.max(1, Math.round(each * (CBZ.cityHotCut || 1))) * hot;
+  }
+  function sellTotal(kind, lot) { let t = 0; for (const s of sellable(kind)) { const n = isWorn(s.name) ? Math.max(0, s.n - 1) : s.n; if (n > 0) t += pays(s.name, n, kind, lot); } return t; }
+  function sellAll(kind, lot) {
     const econ = CBZ.cityEcon; let got = 0, n = 0;
     // the single fattest piece in the batch gets the headline when it is a score
     let jackpotItem = null, jackpotEach = 0;
@@ -89,7 +98,7 @@
       // never sell the last copy of something you're flexing
       let sellN = s.n; if (isWorn(s.name)) sellN = Math.max(0, s.n - 1);
       if (sellN <= 0) continue;
-      const p = econ.sellPrice(s.name, kind); got += p * sellN; econ.take(s.name, sellN); n += sellN;
+      const p = econ.sellPrice(s.name, kind); got += pays(s.name, sellN, kind, lot); econ.take(s.name, sellN); n += sellN;
       if (p > jackpotEach) { jackpotEach = p; jackpotItem = s.name; }
       if (econ.bumpFenceRep && (s.name && (econ.ITEMS[s.name].tag === "valuable" || econ.ITEMS[s.name].tag === "wearable"))) econ.bumpFenceRep(sellN);
     }
@@ -216,11 +225,20 @@
   //  The sum of every till in the world therefore cannot exceed what the
   //  city actually spent. The money printer is closed by ARITHMETIC.
   //
-  //  NOBODY TICKS. A till is not simulated per frame — it is INTEGRATED on
-  //  demand from a trading curve, so a thousand shops cost nothing and only
-  //  the drawer you are standing at is ever evaluated. Balance =
-  //  flow × ∫curve from the last clear to now, and a robbery just moves the
-  //  "last clear" mark. That is also what makes it byte-identical per seed.
+  //  THE DRAWER MOVES BY THE SALE (owner, 2026-12-21: "their cash register
+  //  just fills up $1 at a time, very unrealistically"). The takings used to
+  //  be a smooth integral of the trading curve read on demand, so the number
+  //  beside "Take" crept. A shop's day is a list of SALES now (dayBook): a
+  //  basket of things this trade stocks, at their prices, at a minute the
+  //  trading curve chose. The drawer is the shift's change float plus what has
+  //  been rung up since the last drop. It is still nobody's per-frame work: a
+  //  day's list is dealt once, the first time somebody asks about that shop on
+  //  that day, from the seed, and a balance is two binary searches.
+  //  Taking money is an entry in the same book, so a dollar robbed out of the
+  //  drawer is a dollar the drop safe never gets. (It used to get it anyway:
+  //  a diner robbed every twenty minutes paid out six times what it sold.)
+  //  Where somebody can see the counter, city/customers.js attends the shop
+  //  and the only sales are the ones a person walks in and pays for.
   //
   //  THE LADDER (the gun-room gradient, applied to money — see CLAUDE.md's
   //  WHY CONSTITUTION, LAW 1): three cash points, same arithmetic, three
@@ -256,7 +274,7 @@
   const TILL = {
     food: 120, gas: 160, electronics: 600, pharmacy: 380, jewelry: 1400, clothing: 220,
     pawn: 400, hardware: 140, drugs: 500, gym: 90, barber: 70, bar: 350,
-    casino: 2200, security: 300, lodging: 180,
+    casino: 2200, security: 300, lodging: 180, motel: 260,
     guns: 480, store: 240, eyewear: 260, transit: 180,
     paintball: 180, arena: 420, raceway: 360, racepark: 480,
   };
@@ -302,7 +320,7 @@
   const CURVES = {
     retail: { win: [7, 21], base: 0.10, humps: [[12, 1.00, 2.6], [17, 1.15, 2.2]] },
     meal:   { win: [6, 23], base: 0.08, humps: [[8, 0.55, 1.0], [12.5, 1.35, 1.1], [19, 1.05, 1.4]] },
-    night:  { win: [17, 4], base: 0.06, humps: [[22, 1.00, 2.0], [1.5, 1.25, 2.2]] },
+    night:  { win: [9, 4], base: 0.06, humps: [[22, 1.00, 2.0], [1.5, 1.25, 2.2]] },
     flow:   { win: [0, 24], base: 0.35, humps: [[8, 0.80, 1.2], [17.5, 0.90, 1.4]] },
   };
   const _cum = {};
@@ -364,7 +382,7 @@
     hardware: { cat: "goods", cls: "retail" }, pawn: { cat: "goods", cls: "retail" },
     barber: { cat: "goods", cls: "retail" },  gym: { cat: "goods", cls: "retail" },
     store: { cat: "goods", cls: "retail" },   eyewear: { cat: "goods", cls: "retail" },
-    transit: { cat: "goods", cls: "flow" },   lodging: { cat: "goods", cls: "flow" },
+    transit: { cat: "goods", cls: "flow" },   lodging: { cat: "goods", cls: "flow" }, motel: { cat: "goods", cls: "flow" },
     paintball: { cat: "goods", cls: "retail" }, arena: { cat: "goods", cls: "night" },
     raceway: { cat: "goods", cls: "retail" }, racepark: { cat: "goods", cls: "retail" },
     chop: { cat: "goods", cls: "retail" },    carlot: { cat: "luxury", cls: "retail" },
@@ -589,18 +607,161 @@
   }
   CBZ.cityTillFlow = flowOf;
 
+  // ---- THE SALES BOOK --------------------------------------------------------
+  // What people hand notes over for at this counter: the trade's stock at its
+  // live price, and the services that are not on a shelf. How often each one is
+  // a CASH sale follows the two rules this file already runs on: customers fall
+  // as the price rises (the sqrt in grossOf) and cash falls as it rises
+  // (cashShare), so a gun shop's drawer is mostly ammunition and now and then a
+  // pistol. ADDING A SERVICE IS A ROW.
+  const SERVICE = {
+    gas: [["Fuel", 20, 3], ["Fuel", 30, 3], ["Fuel", 45, 2], ["Fuel", 60, 1]],
+    lodging: [["A room for the night", 35, 4], ["Two nights", 70, 1]],
+    motel: [["A room for the night", 45, 4], ["Two nights", 90, 1]],
+    gym: [["Day pass", 12, 4], ["A month", 45, 1]], hospital: [["A visit", 60, 2]],
+    casino: [["Chips", 40, 2], ["Chips", 100, 2]], transit: [["A fare", 3, 5], ["A day pass", 12, 1]],
+    jewelry: [["Watch battery", 12, 1], ["Ring sized", 45, 1]], electronics: [["Phone screen", 60, 1]],
+    security: [["Keys cut", 8, 2]], pawn: [["A loan paid back", 60, 2], ["A loan paid back", 120, 1]],
+    arena: [["A ticket", 25, 4], ["Two tickets", 50, 3]], raceway: [["A ticket", 20, 3]], racepark: [["Track time", 40, 3]], paintball: [["A game", 25, 3]],
+  };
+  // drinks are not stock either: priced off the bar's own ticket
+  function serviceOf(kind) {
+    if (kind === "bar") { const d = Math.max(4, Math.round(ticketOf("bar"))); return [["A beer", d, 5], ["Two beers", d * 2, 4], ["A round", d * 4, 2], ["Whiskey", d + 4, 3]]; }
+    if (kind === "barber") return HAIRCUTS.map(function (h) { return [h.name, h.cost, 3]; });
+    return SERVICE[kind] || [];
+  }
+  function lcg(h) { let v = (h * 4294967296) >>> 0; return function () { v = (v + 0x6D2B79F5) >>> 0; let t = Math.imul(v ^ (v >>> 15), 1 | v); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  // the places a hash salt keeps apart. (NUMBERS: core/seed.js reads a salt as
+  // an integer, so the strings this file used to pass were all salt 0, and
+  // every cycle of a shop turned over in the same minute.)
+  const SALT = { drop: 7101, bankN: 7102, bankAt: 7103, vault: 7104, reserve: 7105, day: 7200 };
+  function h01(lot, salt) { return CBZ.hash01 ? CBZ.hash01(lot.cx || 0, lot.cz || 0, salt) : 0.5; }
+  // sixty-four baskets this trade sells, equally likely, and what they average.
+  // Re-dealt when the sky turns a day, at that day's prices.
+  const _bask = {};
+  function basketsOf(kind, day) {
+    const B = _bask[kind];
+    if (B && B.day === day) return B;
+    const E = CBZ.cityEcon, goods = [];
+    const w = function (p) { return cashShare(p) * Math.sqrt(TICKET_REF / p); };
+    for (const name of (E && E.stockFor ? E.stockFor(kind) : []) || []) { const p = Math.round(E.buyPrice(name) || 0); if (p > 0) goods.push({ name: name, price: p, w: w(p) }); }
+    for (const r of serviceOf(kind)) goods.push({ name: r[0], price: Math.round(r[1]), w: w(r[1]) * r[2], one: true });
+    if (!goods.length) goods.push({ name: "Something small", price: Math.max(3, Math.round(ticketOf(kind))), w: 1, one: true });
+    let W = 0; for (const x of goods) W += x.w;
+    let kh = 0; for (let i = 0; i < kind.length; i++) kh = (kh * 31 + kind.charCodeAt(i)) | 0;
+    const r = lcg(CBZ.hash01 ? CBZ.hash01(day, kh % 9973, 7300) : 0.5);
+    // (stratified: basket i stands at its own 64th of the weight, so the dear
+    // things are in the deal exactly as often as their weight says)
+    const at = function (u) { let t = u * W; for (const x of goods) { if ((t -= x.w) <= 0) return x; } return goods[goods.length - 1]; };
+    const list = []; let sum = 0;
+    for (let i = 0; i < 64; i++) {
+      const a = at((i + r()) / 64), n = a.one || a.price > 12 ? 1 : 1 + ((r() * 2.6) | 0);
+      const basket = { name: a.name, n: n, amt: a.price * n };
+      // small things are bought with other small things
+      if (!a.one && a.price <= 25) { for (let k = 0; k < 2; k++) { if (r() > 0.55) continue; const b = at(r()); if (b === a || b.one || b.price > 25) continue; basket.amt += b.price; basket.name += " and " + b.name; break; } }
+      list.push(basket); sum += basket.amt;
+    }
+    return (_bask[kind] = { day: day, list: list, mean: sum / 64 });
+  }
+  // the hour of the day by which `u` average-trading hours have passed
+  function curveHour(cls, u) {
+    const cum = curveTable(cls);
+    let lo = 0, hi = BINS;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= u) lo = m; else hi = m; }
+    const c = cum[lo + 1] - cum[lo];
+    return (lo + (c > 0 ? (u - cum[lo]) / c : 0)) * BW;
+  }
+  // dayBook(lot, d) -> { t: [hours], amt: [..], cum: [..], b: [baskets] }, dealt
+  // once. The day's takings are the flow the lot has that day; whatever the
+  // market does later, a sale that was made stays made.
+  const BOOK_DAYS = 9;
+  function dayBook(lot, d) {
+    const s = cashState(lot), B = s.books || (s.books = new Map());
+    let k = B.get(d);
+    if (k) return k;
+    const T = TRADE[lot.kind], cls = T ? T.cls : "retail", G = basketsOf(lot.kind, d);
+    const r = lcg(CBZ.hash01 ? CBZ.hash01((lot.cx || 0) + d * 0.7, lot.cz || 0, SALT.day + (d % 997)) : 0.5);
+    const want = flowOf(lot) * 24 / Math.max(1, G.mean), n = Math.floor(want) + (r() < want % 1 ? 1 : 0);
+    k = { t: [], amt: [], cum: [0], b: [] };
+    for (let i = 0; i < n; i++) {
+      const b = G.list[(r() * 64) | 0];
+      k.t.push(d * 24 + curveHour(cls, (i + r()) / n * 24)); k.amt.push(b.amt); k.b.push(b); k.cum.push(k.cum[i] + b.amt);
+    }
+    B.set(d, k);
+    if (B.size > BOOK_DAYS) { const now = Math.floor(absH() / 24); for (const q of Array.from(B.keys())) if (q < now - 7 || q > now + 1) B.delete(q); }
+    return k;
+  }
+  function firstAfter(t, a) { let lo = 0, hi = t.length; while (lo < hi) { const m = (lo + hi) >> 1; if (t[m] <= a) lo = m + 1; else hi = m; } return lo; }
+  // what the book says was rung up in (a, b]
+  function bookSum(lot, a, b) {
+    let sum = 0;
+    if (!(b > a)) return 0;
+    for (let d = Math.floor(a / 24), e = Math.floor(b / 24); d <= e; d++) { const k = dayBook(lot, d); sum += k.cum[firstAfter(k.t, b)] - k.cum[firstAfter(k.t, a)]; }
+    return sum;
+  }
+  // what actually went in: the book, except while the shop was attended, when
+  // it is the sales somebody made (city/customers.js)
+  function rungUp(lot, a, b) {
+    const s = cashState(lot);
+    let sum = bookSum(lot, a, b);
+    for (const m of s.seen) { const x = Math.max(a, m.a), y = Math.min(b, m.b); if (y > x) sum -= bookSum(lot, x, y); }
+    for (const e of s.sold) if (e.t > a && e.t <= b) sum += e.amt;
+    return sum;
+  }
+  // the same, as a list: [{ t, amt, name }]
+  function salesOf(lot, a, b) {
+    const s = cashState(lot), out = [];
+    for (let d = Math.floor(a / 24), e = Math.floor(b / 24); d <= e; d++) {
+      const k = dayBook(lot, d);
+      for (let i = firstAfter(k.t, a); i < k.t.length && k.t[i] <= b; i++) if (!s.seen.some(function (m) { return k.t[i] > m.a && k.t[i] <= m.b; })) out.push({ t: k.t[i], amt: k.amt[i], name: k.b[i].name });
+    }
+    for (const e of s.sold) if (e.t > a && e.t <= b) out.push({ t: e.t, amt: e.amt, name: e.name });
+    return out.sort(function (x, y) { return x.t - y.t; });
+  }
+  // the next sale the book has down after `t`: who city/customers.js sends in
+  function nextSale(lot, t) {
+    for (let d = Math.floor(t / 24), e = d + 2; d < e; d++) { const k = dayBook(lot, d), i = firstAfter(k.t, t); if (i < k.t.length) return { t: k.t[i], amt: k.amt[i], name: k.b[i].name }; }
+    return null;
+  }
+  // attend(lot, true): from now on only sale() puts money in this drawer
+  function openSeen(s) { const m = s.seen[s.seen.length - 1]; return m && m.b === Infinity ? m : null; }
+  function attend(lot, on) {
+    if (!lot || !canRobTill(lot.kind)) return;
+    const s = cashState(lot), now = absH(), m = openSeen(s);
+    if (on && !m) { tidy(s, now); s.seen.push({ a: now, b: Infinity }); }
+    else if (!on && m) m.b = now;
+  }
+  function attended(lot) { return !!(lot && lot._cash && openSeen(lot._cash)); }
+  function sale(lot, o) {
+    if (!lot || !o || !(o.amt > 0) || !canRobTill(lot.kind) || (!attended(lot) && !o.you)) return false;     // (o.you: what you hand over yourself is never one of the book's own sales)
+    cashState(lot).sold.push({ t: absH(), amt: Math.round(o.amt), name: o.name || "" });
+    return true;
+  }
+  // money put back into a shop (city/racket.js: what a thief was run down for)
+  function deposit(lot, n) {
+    n = Math.floor(n || 0);
+    if (!lot || !(n > 0) || !canRobTill(lot.kind)) return 0;
+    cashState(lot).outs.push({ t: absH(), pt: "safe", amt: -n, kept: 0 });
+    return n;
+  }
+  // the entries a bank run has carried off
+  function tidy(s, now) {
+    const old = now - 24 * 7;
+    if (s.sold.length > 40) s.sold = s.sold.filter(function (e) { return e.t > old; });
+    if (s.outs.length > 20) s.outs = s.outs.filter(function (e) { return e.t > old; });
+    if (s.seen.length > 12) s.seen = s.seen.filter(function (m) { return m.b > old; });
+  }
+
   // ---- the cash points -----------------------------------------------------
   const DROP_H = 2;            // a keeper drops the drawer into the safe ~2-hourly
   const HIT_FADE_DAYS = 3;     // PACE days (core/daynight.js) a shop remembers being stuck up
-  // `reg`/`safe`/`vault` are NULL until somebody actually empties that point.
-  // They used to initialise to 0, which reads as "this drawer was emptied at
-  // hour zero" and truncated every untouched shop's window — the second half
-  // of the boot bug. A shop nobody has robbed is governed by its scheduled
-  // clear alone, which is what makes a world you just arrived in already hold
-  // the morning's takings.
+  // The register and the safe are one book: `sold` is what was rung up while
+  // somebody watched, `seen` when that was, `outs` every dollar that left ({t,
+  // pt, amt}; a stick-up's `kept` is what the robber did not get, which the
+  // shop put in the safe). The vault keeps its own mark: it is not trade.
   function cashState(lot) {
-    return lot._cash || (lot._cash = { reg: null, regTook: 0, regMark: -1, safe: null, safeTook: 0, safeMark: -1,
-                                       vault: null, vaultTook: 0, vaultMark: -1, hits: 0, hitAt: -1e9 });
+    return lot._cash || (lot._cash = { sold: [], seen: [], outs: [], float: null, floatAt: -1, books: null,
+                                       vault: null, vaultTook: 0, vaultMark: -1, hits: 0, hitAt: -1e9, hits0: 0, hitAt0: -1e9 });
   }
   // THE ANTI-FARM RULE, AND IT IS A REAL RETAIL BEHAVIOUR, NOT A COOLDOWN:
   // a shop that has just been robbed starts dropping the drawer more often
@@ -619,39 +780,92 @@
     const f = Math.min(1, 1 - age / fadeH);
     return f > 0 ? s.hits * f : 0;
   }
-  function dropHours(lot) { return DROP_H / (1 + hitsNow(lot)); }
-  // the deposit run: 1-3 game days, DETERMINISTIC per lot (world data → hash,
+  /* HOW OFTEN THE DRAWER IS DROPPED in one ordinary shift: 1, or more for a shop
+     that has been robbed lately. It is settled when the shift begins, off what
+     the shop remembered THEN. (It read the grudge as it stood this second: the
+     grudge fades, so the shift's start moved with every read and a robbed drawer
+     flickered; and the robbery itself moved it, so the drawer's money dropped
+     into a safe you had that moment emptied.) */
+  function hitsAt(s, at) {
+    const h = s.hitAt <= at ? s.hits : s.hits0, t = s.hitAt <= at ? s.hitAt : s.hitAt0;
+    if (!CBZ.CONFIG.TILL_HIT_MEMORY || !(h > 0)) return 0;
+    return h * Math.max(0, Math.min(1, 1 - (at - t) / (HIT_FADE_DAYS * CBZ.PACE_DAY_SECONDS / CBZ.hourSeconds())));
+  }
+  function shiftOf(lot, now) { return boundary(now, DROP_H, h01(lot, SALT.drop)); }
+  function dropsPer(lot, now) { return 1 + Math.ceil(hitsAt(cashState(lot), shiftOf(lot, now == null ? absH() : now)) - 0.001); }
+  function dropHours(lot, now) { return DROP_H / dropsPer(lot, now); }
+  // the deposit run: 1-3 game days, DETERMINISTIC per lot (world data -> hash,
   // never Math.random), with its own phase so the whole city does not bank at
-  // the same minute. The safe is fattest right before the pickup — that is a
+  // the same minute. The safe is fattest right before the pickup: that is a
   // thing you can learn about a place, which is the point.
-  function bankHours(lot) {
-    const h = CBZ.hash01 ? CBZ.hash01(lot.cx || 0, lot.cz || 0, "tillbank") : 0.5;
-    return 24 * (1 + Math.floor(h * 3));
-  }
-  function lotPhase(lot, salt) {
-    return (CBZ.hash01 ? CBZ.hash01(lot.cx || 0, lot.cz || 0, salt) : 0.5);
-  }
+  function bankHours(lot) { return 24 * (1 + Math.floor(h01(lot, SALT.bankN) * 3)); }
   // most recent scheduled boundary of a cycle, in absolute game hours
   function boundary(now, period, phase) {
     const off = phase * period;
     return Math.floor((now - off) / period) * period + off;
   }
-  // window start for a point: the later of its scheduled clear and the last
-  // time somebody emptied it.
-  function windowStart(lot, pt, now) {
-    const s = cashState(lot);
-    let robbed = pt === "register" ? s.reg : pt === "safe" ? s.safe : s.vault;
-    // A MARK IN THE FUTURE IS NONSENSE, AND IT IS PERMANENTLY FATAL: the
-    // window would be empty forever and that till would never trade again.
-    // The only way to get one is the day clock re-anchoring under us (a world
-    // rebuild, a loaded save, a fresh run resetting CBZ.now), so treat it as
-    // never-robbed rather than trusting a stale reading.
-    if (robbed != null && robbed > now) robbed = null;
-    // the vault's own cycle is a QUERY, not a constant: a reserve banks
-    // quarterly and a branch weekly (see vaultCycleH / the RESERVE header).
-    const sched = pt === "register" ? boundary(now, dropHours(lot), lotPhase(lot, "tilldrop"))
-                : pt === "safe" ? boundary(now, bankHours(lot), lotPhase(lot, "tillbankph"))
-                : boundary(now, vaultCycleH(lot), lotPhase(lot, "tillvault"));
+  // when the drawer was last dropped, and when the bank last called
+  function shiftStart(lot, now) {
+    const b = shiftOf(lot, now), sub = dropHours(lot, now);
+    return b + Math.floor((now - b) / sub + 1e-9) * sub;
+  }
+  function bankStart(lot, now) { return boundary(boundary(now, bankHours(lot), h01(lot, SALT.bankAt)), DROP_H, h01(lot, SALT.drop)); }
+  // An entry in the future is the day clock re-anchored under us (a world
+  // rebuild, a loaded save): that book belongs to another world.
+  function sane(lot, now) {
+    const s = cashState(lot), f = function (e) { return e.t <= now + 1e-6; };
+    if (s.outs.length && !s.outs.every(f)) s.outs = s.outs.filter(f);
+    if (s.sold.length && !s.sold.every(f)) s.sold = s.sold.filter(f);
+    if (s.seen.length && s.seen.some(function (m) { return m.a > now + 1e-6; })) s.seen = s.seen.filter(function (m) { return m.a <= now; });
+    return s;
+  }
+  // what the drops of [a, b) left in the safe, less everything taken on the way
+  function dropped(lot, s, a, b, now) {
+    let v = rungUp(lot, a, b);
+    for (const e of s.outs) if (e.t > a && e.t <= now) {
+      if (e.pt === "safe") v -= e.amt;
+      else if (e.t <= b) v -= e.amt;                    // (what he left behind was dropped with the rest)
+      else v += e.kept || 0;                            // secured the moment he ran
+    }
+    return v;
+  }
+  // the drop safe before anybody ran it short: every drop since the bank call.
+  // A shop robbed of its float owes itself that float across the bank call too.
+  function safeRaw(lot, now, s) {
+    const a = bankStart(lot, now);
+    let owed = 0;
+    if (s.outs.length && s.outs[0].t <= a) { const a0 = bankStart(lot, a - 0.01); owed = Math.min(0, dropped(lot, s, a0, a, a)); }
+    return owed + dropped(lot, s, a, shiftStart(lot, now), now);
+  }
+  /* THE CHANGE FLOAT a shift opens on, in fives, held still for the shift (it
+     read the live flow, so it crept with the market). It comes out of the
+     safe's drops: a shop robbed of its float opens the next one short until it
+     has traded it back. */
+  function floatOf(lot, now, s) {
+    const at = shiftStart(lot, now);
+    if (s.floatAt !== at) {
+      const full = Math.max(65, 5 * Math.round(Math.max(flowOf(lot) * 1.15, (TILL[lot.kind] || 120) * 0.55) / (1 + (dropsPer(lot, now) - 1) * 0.45) / 5));
+      s.floatAt = at;
+      s.float = Math.max(0, Math.min(full, full + safeRaw(lot, now, s)));
+    }
+    return s.float;
+  }
+  function drawerNow(lot, now, s) {
+    const a = shiftStart(lot, now);
+    let v = floatOf(lot, now, s) + rungUp(lot, a, now);
+    for (const e of s.outs) if (e.pt === "register" && e.t > a) v -= e.amt + (e.kept || 0);
+    return v;
+  }
+  // The safe, as somebody opening it finds it. The drawer can never be below
+  // nothing: if the book says it is, the difference is the safe's, so the two
+  // always add up to what the shop has.
+  function safeNow(lot, now, s) { return safeRaw(lot, now, s) + Math.min(0, drawerNow(lot, now, s)); }
+  // window start for the vault: the later of its scheduled clear and the last
+  // time somebody emptied it. Its cycle is a QUERY, not a constant: a reserve
+  // banks quarterly and a branch weekly (see vaultCycleH / the RESERVE header).
+  function vaultStart(lot, now) {
+    const s = cashState(lot), sched = boundary(now, vaultCycleH(lot), h01(lot, SALT.vault));
+    const robbed = s.vault != null && s.vault <= now ? s.vault : null;
     return robbed == null ? sched : Math.max(robbed, sched);
   }
   // which cash points does this place have?
@@ -728,46 +942,18 @@
       out.amount = out.of = Math.round(base * mul);
       return out;
     }
-    const T = TRADE[src.kind];
-    const now = absH(), flow = flowOf(src), s = cashState(src);
-    let hrs = 0;
-    let openFloat = 0;
-    if (pt === "register") {
-      const sched = boundary(now, dropHours(src), lotPhase(src, "tilldrop"));
-      const robbed = (s.reg != null && s.reg <= now) ? s.reg : null;
-      const wsReg = robbed == null ? sched : Math.max(robbed, sched);
-      hrs = curveInteg(T ? T.cls : "retail", wsReg, now);
-      // Every real register opens its shift with a working change float ($1s-$20s
-      // + coin tray) so untouched shops (including night venues or shops right
-      // after a scheduled drop) actually hold cash. Robbing it clears s.reg = now
-      // (>= sched) so the float drops honestly to $0 until the next shift.
-      if (robbed == null || robbed < sched) {
-        const baseF = Math.max(flow * 1.15, (TILL[src.kind] || 120) * 0.55);
-        openFloat = Math.max(65, Math.round(baseF / (1 + hitsNow(src) * 0.45)));
-      }
-    } else if (pt === "safe") {
-      // the safe holds what has DROPPED since the deposit run — never what is
-      // still sitting in the drawer, so the two can't double-count.
-      const to = boundary(now, dropHours(src), lotPhase(src, "tilldrop"));
-      hrs = curveInteg(T ? T.cls : "retail", windowStart(src, "safe", now), to);
-    } else {
-      const vRobbed = (s.vault != null && s.vault <= now) ? s.vault : null;
-      hrs = curveInteg("retail", windowStart(src, "vault", now), now);
+    const now = absH(), s = sane(src, now);
+    if (pt === "vault") {
+      const ws = vaultStart(src, now);
+      let hrs = curveInteg("retail", ws, now);
       // An untouched bank vault always holds real working reserves rather than
       // hashing to $0 right after a weekly/quarterly cycle boundary.
-      if (vRobbed == null && (src.kind === "bank" || src.kind === "casino")) {
-        hrs = Math.max(hrs, vaultCycleH(src) * 0.30);
-      }
-    }
-    let amt = openFloat + flow * Math.max(0, hrs);
-    if (pt === "vault") amt = vaultAmount(src, hrs, amt);
-    // a take already made against THIS window comes off before we answer
-    const key = pt === "register" ? "regTook" : pt === "safe" ? "safeTook" : "vaultTook";
-    const mk = pt === "register" ? "regMark" : pt === "safe" ? "safeMark" : "vaultMark";
-    const ws = windowStart(src, pt, now);
-    if (s[mk] !== ws) { s[key] = 0; s[mk] = ws; }
-    out.of = Math.round(amt);
-    out.amount = Math.max(0, Math.round(amt - s[key]));
+      if ((s.vault == null || s.vault > now) && (src.kind === "bank" || src.kind === "casino")) hrs = Math.max(hrs, vaultCycleH(src) * 0.30);
+      const amt = vaultAmount(src, hrs, flowOf(src) * Math.max(0, hrs));
+      if (s.vaultMark !== ws) { s.vaultTook = 0; s.vaultMark = ws; }
+      out.of = Math.round(amt);
+      out.amount = Math.max(0, Math.round(amt - s.vaultTook));
+    } else out.amount = out.of = Math.max(0, Math.round(pt === "register" ? drawerNow(src, now, s) : safeNow(src, now, s)));
     if (!(out.amount > 0)) {
       out.why = (src.kind && shopShutSoft(src)) ? "shut, the drawer's dropped for the night" : "already emptied";
     }
@@ -858,7 +1044,7 @@
       if (!L || L.demolished || L.kind !== "bank" || !L.building) continue;
       // frontage is this file's own size measure; the hash is a stable
       // tie-break, never a re-roll.
-      const w = frontage(L) + (CBZ.hash01 ? CBZ.hash01(L.cx, L.cz, "tillreserve") * 0.5 : 0);
+      const w = frontage(L) + (CBZ.hash01 ? CBZ.hash01(L.cx, L.cz, SALT.reserve) * 0.5 : 0);
       if (w > bw) { bw = w; best = L; }
     }
     _resLot = best;
@@ -983,38 +1169,31 @@
       if (typeof sp.drain === "function") { try { sp.drain(want, src); } catch (e) {} }
       else src._tillBal = Math.max(0, (src._tillBal || 0) - want);
     } else {
-      const s = cashState(src), now = absH();
-      const key = h.point === "register" ? "regTook" : h.point === "safe" ? "safeTook" : "vaultTook";
-      const mk = h.point === "register" ? "regMark" : h.point === "safe" ? "safeMark" : "vaultMark";
-      if (want >= h.amount || opts.rob) {
-        // ROB IT AND IT IS EMPTY. A stick-up clears the point outright even if
-        // a resisting clerk only let you reach half of it — what you did not
-        // grab, the shop secures the instant you run, and the business is
-        // billed only for what actually left with you. That is the owner's
-        // rule stated literally, and it is why there is no cooldown anywhere
-        // in this file: the emptiness IS the cooldown.
-        //
-        // The clear mark moves to NOW, so the balance restarts from zero and
-        // refills at the rate this place really trades. The partial-take
-        // counter MUST be zeroed in the same breath — the integral now starts
-        // at `now`, so a stale `regTook` would be subtracted from a fresh
-        // window and the drawer would read $0 forever; the shop would never
-        // come back.
-        s[h.point === "register" ? "reg" : h.point === "safe" ? "safe" : "vault"] = now;
-        s[key] = 0; s[mk] = now;
+      const s = cashState(src), now = absH(), robbed = want >= h.amount || opts.rob;
+      if (h.point === "vault") {
+        // the clear mark moves to NOW and the vault refills at the rate the
+        // money really arrives; a partial take is remembered against its cycle
+        if (robbed) { s.vault = now; s.vaultTook = 0; s.vaultMark = now; }
+        else s.vaultTook += want;
       } else {
-        // A NON-HOSTILE PARTIAL TAKE (a wage out of the drawer) leaves the
-        // window alone and just remembers what has come out of it, so it is
-        // exactly conservative.
-        s[key] = (s[key] || 0) + want;
+        // ROB IT AND IT IS EMPTY. A stick-up clears the point outright even if
+        // a resisting clerk only let you reach half of it: what you did not
+        // grab, the shop secures the instant you run (out of the drawer into
+        // the safe), and the business is billed only for what actually left
+        // with you. There is no cooldown anywhere in this file: the emptiness
+        // IS the cooldown, and the next customer's money is the first in it.
+        // A non-hostile take (a wage, protection) is only the money it took.
+        tidy(s, now);
+        s.outs.push({ t: now, pt: h.point, amt: want, kept: robbed && h.point === "register" ? h.amount - want : 0 });
       }
       // THE SHOP ONLY REMEMBERS BEING ROBBED. `opts.rob` is what arms the
       // drop-more-often response, so collecting a wage out of the same drawer
-      // does not make the keeper start banking hourly — and, because
-      // shortening the drop cycle moves the drawer's window (the money is
-      // still in the world, it is just in the SAFE now), a non-hostile take
-      // is also exactly conservative on the register.
-      if (opts.rob && (h.point === "register" || h.point === "safe")) { s.hits = Math.min(6, hitsNow(src) + 1); s.hitAt = now; }
+      // does not make the keeper start banking hourly.
+      if (opts.rob && (h.point === "register" || h.point === "safe")) {
+        const h = hitsNow(src);
+        if (s.hitAt <= shiftOf(src, now)) { s.hits0 = s.hits; s.hitAt0 = s.hitAt; }      // (what it remembered when this shift began)
+        s.hits = Math.min(6, h + 1); s.hitAt = now;
+      }
       books(src, want, h.point);
     }
     // A HOSTILE TAKE BY YOUR HAND IS A ROBBERY, whatever was robbed: a
@@ -1051,6 +1230,9 @@
     points: pointsOf, flow: flowOf, hits: hitsNow, districtCash: districtCash,
     districtOf: tillDistrict, demand: demandOf, clockReset: tillClockReset,
     now: absH,
+    // THE SALES (see THE SALES BOOK): what was sold in (a, b], in hours; what
+    // the book has down next; and, for a shop somebody can see, who rings it up
+    sales: salesOf, next: nextSale, attend: attend, attended: attended, sale: sale, deposit: deposit,
     // WHAT GRADE OF VAULT THIS IS, and the city-scale number behind it. Read by
     // city/bank.js (a strongroom vs a cash centre — different door, different
     // room, different guard) and city/casino.js (the count room). The MONEY and
@@ -1064,9 +1246,9 @@
     nextClear: function (lot, pt) {
       if (!lot || lot._tillSpec) return 0;
       const now = absH();
-      const per = pt === "safe" ? bankHours(lot) : pt === "vault" ? vaultCycleH(lot) : dropHours(lot);
-      const ph = lotPhase(lot, pt === "safe" ? "tillbankph" : pt === "vault" ? "tillvault" : "tilldrop");
-      return boundary(now, per, ph) + per - now;
+      if (pt !== "safe" && pt !== "vault") return shiftStart(lot, now) + dropHours(lot) - now;
+      const per = pt === "safe" ? bankHours(lot) : vaultCycleH(lot);
+      return boundary(now, per, h01(lot, pt === "safe" ? SALT.bankAt : SALT.vault)) + per - now;
     },
   };
   // RATCHET. `minted` is the money-printer detector and is PINNED AT 0: it
@@ -1430,8 +1612,8 @@
       }
     }
     // ---- what he buys
-    const sell = sellTotal(kind);
-    if (sell > 0) add("sell", (kind === "pawn" ? "Fence " : "Sell ") + fmt$(sell), function (vv) { if (sellAll(kind) > 0) vsay(vv, "Pleasure."); });
+    const sell = sellTotal(kind, lot);
+    if (sell > 0) add("sell", (kind === "pawn" ? "Fence " : "Sell ") + fmt$(sell), function (vv) { if (sellAll(kind, lot) > 0) vsay(vv, "Pleasure."); });
     // ---- the price, the job, the crew
     // (a jeweller's pieces are priced on their cards: nothing there is rung up to be talked down)
     if (canRobTill(kind) && kind !== "jewelry" && !haggleOf(v) && (econ.stockFor(kind) || []).length) add("haggle", "Haggle", haggle);
@@ -1506,6 +1688,18 @@
     if (!SHUT_KINDS[lot.kind]) return false;
     return h < 7 || h >= 21;
   }
+
+  /* IS ANYBODY SERVING. A trade's clerk keeps his trade's hours: the shutters
+     above, then the window its customers come in (the trading curves). Clerks
+     used to go home at dusk whatever they sold, so a bar's busiest hours had
+     nobody behind the bar (city/peds.js staffs the counters off this). */
+  CBZ.cityShopOpenNow = function (lot) {
+    if (!lot || shopShut(lot)) return false;
+    const T = TRADE[lot.kind];
+    if (!T) return (CBZ.nightAmount == null ? 0 : CBZ.nightAmount) < 0.5;
+    const w = CURVES[T.cls].win, h = CBZ.citySunHour ? CBZ.citySunHour() : 12;
+    return w[0] < w[1] ? h >= w[0] && h < w[1] : h >= w[0] || h < w[1];
+  };
 
   // the QUIET TILL: the keeper's dead or gone and the drawer is just sitting
   // there. Reaching over the counter is petty theft, not a stick-up — the

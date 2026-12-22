@@ -1309,6 +1309,11 @@
       }
     }
     if (s.lampIdx != null && CBZ.lodLights) CBZ.lodLights.kill("city-lamps", s.lampIdx);
+    if (s.townIdx != null) {
+      if (lampPools.glow && s.poolIdx != null) { lampPools.glow.setMatrixAt(s.poolIdx, _zeroM4); lampPools.glow.instanceMatrix.needsUpdate = true; }
+      if (s.head) { s.head.setMatrixAt(s.headIdx, _zeroM4); s.head.instanceMatrix.needsUpdate = true; }        // the lit head itself (city/towngen.js)
+      if (CBZ.lodLights) CBZ.lodLights.kill("town-lamps", s.townIdx);
+    }
     if (s.bulb) s.bulb.material = deadLampM;
     if (s.glow) s.glow.visible = false;
   }
@@ -3017,7 +3022,13 @@
     // 3.2 m past the bulb toward the road puts the far rim 3.5 m beyond the
     // centreline and the kerb-side rim at 11.5 m, still on the footway (it
     // ends at 11), never inside a shop.
-    const LAMP_POOL_HEX = 0xffc88a, LAMP_POOL_K = 0.42, LAMP_POOL_ALONG = 32, LAMP_POOL_ACROSS = 16, LAMP_POOL_SHIFT = 3.2;
+    // 2026-12-22, the dark city: K 0.28, ALONG 28 and a steeper pool
+    // (street_hardware.js poolMaterial). "No black gaps" was right for a night
+    // whose only dark was between lamps; now that dark is the point, and the
+    // real lamps near you (the pooled PointLights below) light the asphalt
+    // itself instead of painting over it.
+    const LAMP_POOL_HEX = 0xffc88a, LAMP_POOL_K = 0.28, LAMP_POOL_ALONG = 28, LAMP_POOL_ACROSS = 16, LAMP_POOL_SHIFT = 3.2;
+    if (HW) HW.LAMP = { hex: LAMP_POOL_HEX, k: LAMP_POOL_K, along: LAMP_POOL_ALONG, across: LAMP_POOL_ACROSS, shift: LAMP_POOL_SHIFT };   // (city/shopglow.js: the lamps of towns built later)
     const SIG_POOL = { red: [0xff2a1c, 0.16], yel: [0xffae00, 0.13], grn: [0x1cff8e, 0.11] };
     const lampBulbSpots = [];                     // {x,z,ang} per luminaire; index == lampIdx
     const lampPosts = [];                         // pole instances (the full lamp prototype)
@@ -3152,13 +3163,17 @@
       // TOWN LAMPS (towngen.js) light their own streets, and this walk skips
       // those roads (r.litByTown), so the town heads' road light comes from
       // here: the same pool at the village head's height (6.2 m vs 8.4 m,
-      // footprint scaled by that 0.74). Appended after the signals: they are
-      // not shootable, so no lampIdx bookkeeping.
+      // footprint scaled by that 0.74). Appended after the signals, so each
+      // remembers its own place in the pool (lampIdx is the downtown lamps').
+      let ti = 0;
       for (const t of city._townLampHeads || []) {
+        lightCandidates.push({ x: t.x, y: t.y, z: t.z, kind: "lamp", ref: t });   // a town's lamp is a real light close by, like the city's
         const k = Math.max(0.5, Math.min(1, t.h / 8.4));
         const al = LAMP_POOL_ALONG * k, ac = LAMP_POOL_ACROSS * k, sh = LAMP_POOL_SHIFT * k;
         const cx = t.x + Math.sin(t.ang) * sh, cz = t.z + Math.cos(t.ang) * sh;
         const py = HW.seatY(city, cx, cz, t.ang, al, ac);
+        // a town's lamp can be shot out too: its pool, and its light (killLamp)
+        shootables.push({ type: "lamp", x: t.x, z: t.z, y: t.y, r: 0.7, bulb: null, glow: null, lampIdx: null, townIdx: ti++, poolIdx: items.length, head: t.im || null, headIdx: t.i, broken: false });
         items.push({ x: cx, y: py, z: cz, ry: t.ang, sx: al, sz: ac, color: LAMP_POOL_HEX, k: LAMP_POOL_K,
           nz: -sh, h: Math.max(3, t.y - py) });
       }
@@ -4811,7 +4826,7 @@
       const pool = [];
       for (let i = 0; i < POOL_SIZE; i++) {
         const roadRealism = !CBZ.CONFIG || CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false;
-        const pl = new THREE.PointLight(0xffe0a0, 0, roadRealism ? 18 : 16, 2);
+        const pl = new THREE.PointLight(0xffe0a0, 0, roadRealism ? 18 : 16, 2);        // (decay: a hooded lamp's while it serves one, see below)
         pl.castShadow = false;
         pl.visible = false;
         root.add(pl);
@@ -4872,17 +4887,18 @@
           slot.light.position.set(pick.c.x, pick.c.y, pick.c.z);
           if (pick.c.kind === "signal") {
             slot.light.color.setHex(colorForHead(pick.c.head));
-            slot.light.intensity = 0.55;
+            slot.light.intensity = 0.55; slot.light.decay = 2;
           } else {
             slot.light.color.setHex(0xffe0a0);
             // The old 0.85/16 m light was technically on but disappeared into
             // the city's bright ambient night. Keep the bounded eight-light
             // pool; give each selected cobra head enough reach to paint its
             // own patch of road after the global fill is removed.
-            // The road under every head is painted by the additive light
-            // pools now; this real light only has to reach what a decal
-            // cannot (walls, cars, people), so it no longer doubles the pool.
-            slot.light.intensity = (CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false ? 2.2 : 0.85) * nightK;
+            // The painted pool is the lamp at a distance; close by, this is
+            // the lamp: walls, cars, people and the road's own texture.
+            slot.light.intensity = (CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false ? 3.0 : 0.85) * nightK;
+            // a cobra head shines down: the shop front to the first floor, not the storeys over it
+            slot.light.decay = CBZ.LAMP_DECAY ? CBZ.LAMP_DECAY.hood : 2;
           }
           slot.light.visible = slot.light.intensity > 0.01;
         }

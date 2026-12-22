@@ -199,8 +199,8 @@
 
   // ---------------------------------------------------------------- state
   const ST = { open: false, app: "home", tradeQty: 1,
-    scroll: { news: 0, calls: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0 },
-    maxScroll: { news: 0, calls: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0 },
+    scroll: { news: 0, calls: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
+    maxScroll: { news: 0, calls: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
     zTab: "all", zSort: "asc", zSel: null, cTab: "cars", cSort: "asc", cSel: null,
     camTab: "owned", camId: null,
     hits: [], dirty: true, paintT: 0, toast: null, toastOk: false, toastUntil: 0, fpFrame: -9, frame: 0, buzzUntil: 0, ringT: 0, opens: 0, taps: 0 };
@@ -469,6 +469,44 @@
     ctx.fillStyle = "#ef4444";
     ctx.beginPath(); ctx.arc(x + s * 0.75, y + s * 0.27, s * 0.068, 0, Math.PI * 2); ctx.fill();
   }
+  // ---- ROUNDS: who pays you, what is waiting, who is in trouble (city/racket.js) --
+  function rounds() { try { return CBZ.cityRacketBook ? CBZ.cityRacketBook() : { stores: 0, owed: 0, trib: 0, trouble: 0, rows: [] }; } catch (e) { return { stores: 0, owed: 0, trib: 0, trouble: 0, rows: [] }; } }
+  function iconRounds(x, y, s) {                         // an envelope
+    ctx.fillStyle = "#f1e3c0"; rr(x + s * 0.17, y + s * 0.29, s * 0.66, s * 0.44, 6); ctx.fill();
+    ctx.strokeStyle = "#6b4a14"; ctx.lineWidth = 6; ctx.beginPath();
+    ctx.moveTo(x + s * 0.2, y + s * 0.33); ctx.lineTo(x + s * 0.5, y + s * 0.55); ctx.lineTo(x + s * 0.8, y + s * 0.33); ctx.stroke();
+  }
+  const ROUND_INK = { robbed: "#ff5b4f", owed: "#ffb84d", wavering: "#ff8a5c", short: "#ffb84d", ready: "#7fe0a5", quiet: "#8a93a3" };
+  function drawRounds() {
+    header("Rounds");
+    const B = rounds(), cash = function (n) { return "$" + Math.round(n || 0).toLocaleString("en-US"); };
+    if (!B.rows.length) { list("rounds", [emptyRow("Nobody pays you yet.")]); return; }
+    const rows = [function (y) {
+      font(46, "800"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText(cash(B.owed), 32, y + 14);
+      font(24, "500"); ctx.fillStyle = C.dim; ctx.fillText("waiting on your round  ·  " + cash(B.trib) + " a day", 32, y + 68);
+      return 118;
+    }];
+    for (const r of B.rows) rows.push(function (y) {
+      const h = 112, ink = ROUND_INK[r.state] || C.dim;
+      ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(44, y + 36, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.textAlign = "left"; ctx.textBaseline = "top";
+      font(30, "700"); ctx.fillStyle = C.text; ctx.fillText(lines(r.name, CW - 210, 1)[0] || r.name, 68, y + 18);
+      font(23, "500"); ctx.fillStyle = C.dim; ctx.fillText(r.owner + (r.town ? ", " + r.town : ""), 68, y + 54);
+      font(23, "600"); ctx.fillStyle = ink; ctx.fillText(r.line, 68, y + 80);
+      font(26, "700"); ctx.fillStyle = C.dim; ctx.textAlign = "right"; ctx.fillText(cash(r.trib) + "/day", CW - 30, y + 20);
+      ctx.fillStyle = C.line; ctx.fillRect(32, y + h - 1, CW - 64, 2);
+      // a tap sets the route there: the door, or the man himself while he runs
+      hit(0, y, CW, h, function () {
+        const run = r.state === "robbed" && CBZ.cityThief ? CBZ.cityThief.live().filter(function (q) { return q.lot === r.lot; })[0] : null;
+        const at = run ? run.last : r;
+        if (CBZ.fullMap && CBZ.fullMap.setWaypoint) { try { CBZ.fullMap.setWaypoint(at.x, at.z, run ? "Thief, last seen" : r.name, { exact: true }); } catch (e) {} }
+        if (CBZ.city && CBZ.city.note) CBZ.city.note("GPS set: " + (run ? "the thief" : r.name) + ".", 1.8);
+      }, true);
+      return h;
+    });
+    list("rounds", rows);
+  }
+
   function drawHome() {
     const Ap = A();
     const un = Ap ? Ap.unread() : { news: 0, calls: 0, social: 0 };
@@ -494,6 +532,7 @@
         ctx.strokeStyle = "#65efba"; ctx.lineWidth = 8; ctx.beginPath();
         ctx.moveTo(x+18,y+85); ctx.lineTo(x+46,y+55); ctx.lineTo(x+65,y+67); ctx.lineTo(x+s-18,y+28); ctx.stroke();
       }, n: 0 },
+      { id: "rounds", label: "Rounds", col: "#6b4a14", icon: iconRounds, n: rounds().trouble },
     ];
     const COLS = 3, S = 118, GAP = 34, x0 = (CW - S * COLS - GAP * (COLS - 1)) / 2, y0 = 320;
     tiles.forEach(function (t, i) {
@@ -1667,6 +1706,7 @@
     else if (ST.app === "calls") { syncCamFeed(null); drawCalls(); }
     else if (ST.app === "social") { syncCamFeed(null); drawSocial(); }
     else if (ST.app === "stocks") { syncCamFeed(null); drawStocks(); }
+    else if (ST.app === "rounds") { syncCamFeed(null); drawRounds(); }
     else if (ST.app === "zillow") { syncCamFeed(null); drawZillow(); }
     else if (ST.app === "carvana") { syncCamFeed(null); drawCarvana(); }
     else if (ST.app === "cams") drawCams();
@@ -2011,7 +2051,7 @@
     const moved = ST.app === "zillow" && ST.zSort === "nearest" && !ST.zSel && pos &&
       Math.hypot(pos.x - nearestX, pos.z - nearestZ) >= 1;
     ST.paintT += dt;
-    const live = !!(ST.app === "stocks" || moved || ring || (Ap && Ap.conv()));
+    const live = !!(ST.app === "stocks" || ST.app === "rounds" || moved || ring || (Ap && Ap.conv()));
     const toastDone = !!(ST.toast && (ST.clock || 0) >= ST.toastUntil);
     if (toastDone) { ST.toast = null; ST.dirty = true; }
     if (ST.dirty || (live ? ST.paintT > 0.25 : (ST.paintT > 1.0 && clockText() !== lastClock))) paint();

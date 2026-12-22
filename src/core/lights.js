@@ -346,6 +346,11 @@
     const bi = 0.34 * (si / 1.18);
     bounce.color.copy(hemi.groundColor).lerp(sc, 0.45);
     bounce.intensity = CBZ.CONFIG.GFX_BOUNCE_LIGHT ? bi * (tier().bounce != null ? tier().bounce : 1) : 0;
+    // the city's night goes in HERE, at the first write of the frame, so the
+    // sea, the rain and the smoke (which read these lights long before
+    // cityFrame runs) are lit by the same night the street is
+    if (CBZ.game && CBZ.game.mode === "city" && CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false) cityNight();
+    else place.night = 0;
     return sc;
   }
 
@@ -374,9 +379,113 @@
     sunTarget.position.set(fx, fy, fz);
   }
 
+  /* ---------------- THE CITY'S NIGHT IS A PLACE, NOT A LEVEL --------------
+     Owner: "way smarter and better darkness which makes flashlights matter".
+
+     WHAT WAS WRONG, measured through the real tone map (tools/night-check.mjs,
+     the "before" column): one number dimmed the whole map by the sun's depth.
+     So midnight grass under a full moon came out (7,16,22) and under no moon
+     (5,12,21), downtown and the desert were lit exactly alike, the moon's key
+     was cut by 78% at midnight, when it stands highest, and what you really
+     saw at any distance was the haze, a mid blue (60,93,136) at every hour
+     of the night. Nowhere was dark, so no lamp and no torch was worth having.
+
+     NOW THE NIGHT IS ADDED UP FROM WHAT IS THERE:
+       stars     the floor: a sky with no moon in it lights nothing you can
+                 see. A field at new moon IS black.
+       moon      the key (with its shadows) and a share of the sky, by its
+                 PHASE and its height, and less by the cloud in front of it.
+       town      the light a lit town throws about by itself (every lamp and
+                 window, scattered): warm, only where the lamps are thick
+                 (place.town, systems/nightsight.js counts them round the eye).
+                 Cloud over a town gives some of it back.
+       the eye   what you make out within a few steps, and only once you have
+                 been in the dark a while (core/gfx.js, the adaptation).
+     `place` is written once a frame by systems/nightsight.js and eased there;
+     with nobody writing it the city is simply open country. */
+  const place = {
+    town: 0,          // 0..1 how thick the lamps are round the eye
+    room: 0,          // 0..1 the eye is inside a lit building
+    lit: 0,           // 0..1 how lit the spot you stand on is (lamps, beams)
+    moon: 0,          // 0..1 moonlight reaching the ground now
+    cloud: 0,         // 0..1 how much of the sky is closed
+    night: 0,         // 0..1 how much of the night grade is in
+  };
+  // irradiance, in the rig's own units (colour x intensity)
+  const NIGHT = {
+    star: 0.012, moonSky: 0.040, town: 0.105, townCloud: 0.045, moonKey: 0.34,
+    cool: [0.56, 0.74, 1.10], warm: [1.10, 0.98, 0.84],
+    gndCool: 0.42, gndWarm: 0.62,        // what comes back up off the ground, as a share
+  };
+  const _nSky = new THREE.Color(), _nGnd = new THREE.Color();
+  // how much of the night grade applies at a sun height: none while the sky is
+  // still lit, all of it once nautical twilight is over
+  function nightWeight(up) { return smooth(-0.05, -0.27, up); }
+  // the moon's light on the ground: phase (a half moon gives far less than
+  // half), height, cloud
+  function moonLight(up, cloud) {
+    return Math.pow(_illum, 1.6) * smooth(MOON.from, MOON.full, -up) * (1 - 0.9 * cloud);
+  }
+  function cityNight() {
+    const up = signedUp(CBZ.dayness != null ? CBZ.dayness : 1);
+    const N = place.night = nightWeight(up);
+    const W = CBZ.weather;
+    const cloud = place.cloud = W && W.overcast > 0 ? Math.min(1, W.overcast) : 0;
+    const moon = place.moon = moonLight(up, cloud);
+    if (N <= 0) return;
+    const T = place.town, c = NIGHT.cool, w = NIGHT.warm;
+    const cool = (NIGHT.star + NIGHT.moonSky * moon) * (1 - 0.35 * cloud * (1 - moon));
+    const warm = NIGHT.town * T + NIGHT.townCloud * T * cloud;
+    _nSky.setRGB(cool * c[0] + warm * w[0], cool * c[1] + warm * w[1], cool * c[2] + warm * w[2]);
+    _nGnd.setRGB(cool * c[0] * NIGHT.gndCool + warm * w[0] * NIGHT.gndWarm,
+      cool * c[1] * NIGHT.gndCool + warm * w[1] * NIGHT.gndWarm,
+      cool * c[2] * NIGHT.gndCool + warm * w[2] * NIGHT.gndWarm);
+    // blend IRRADIANCE, not colour and level apart (a bright blue at a low
+    // level and a dim grey do not meet in the middle), then split it again so
+    // the level still means "how bright" to everybody who reads it (the rain,
+    // the dust, the sea): the colour's strongest channel goes to 0.40 at night,
+    // what the night table's own sky has
+    const h0 = hemi.intensity, C = hemi.color, G = hemi.groundColor;
+    const c0 = Math.max(1e-3, C.r, C.g, C.b), ref = c0 * (1 - N) + 0.40 * N;
+    C.multiplyScalar(h0 * (1 - N)).add(_nSky.multiplyScalar(N));
+    G.multiplyScalar(h0 * (1 - N)).add(_nGnd.multiplyScalar(N));
+    const lvl = Math.max(1e-4, C.r, C.g, C.b) / ref;
+    C.multiplyScalar(1 / lvl); G.multiplyScalar(1 / lvl);
+    hemi.intensity = lvl;
+    // the key: the moon at its own strength (the twilight has no key at all)
+    if (keyIsMoon(up)) {
+      sun.intensity = NIGHT.moonKey * moon;
+      bounce.intensity = 0.34 * (sun.intensity / 1.18) * (tier().bounce != null ? tier().bounce : 1) * (CBZ.CONFIG.GFX_BOUNCE_LIGHT ? 1 : 0);
+    }
+  }
+
+  /* cityHaze(out): THE AIR AT NIGHT, in place of daynight.js's midnight haze
+     (0x16243f, which is linear light: it came out of the tone map as a mid
+     blue, brighter than anything it hung in front of). `out` is the hour's
+     fog colour; the night's share of it becomes what is really in the air:
+     starlight, the moon's own glow by its phase, a town's light on its haze.
+     It stays a little over the land's own level, so a ridge, a roof line and
+     a man on a road stand as shapes against the sky. core/sky.js takes the
+     dome down by citySky() to match (its horizon IS this colour). */
+  const HAZE = { star: 0.0135, moon: 0.024, town: 0.026, townCloud: 0.022, cool: [0.62, 0.84, 1.28], warm: [1.16, 0.98, 0.86] };
+  function cityHaze(out) {
+    const N = CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false ? nightWeight(signedUp(1)) : 0;
+    if (N <= 0) return out;
+    const T = place.town, c = HAZE.cool, w = HAZE.warm;
+    const a = HAZE.star + HAZE.moon * place.moon, b = T * (HAZE.town + HAZE.townCloud * place.cloud);
+    _nSky.setRGB(a * c[0] + b * w[0], a * c[1] + b * w[1], a * c[2] + b * w[2]);
+    return out.lerp(_nSky, N);
+  }
+  // what is left of the authored night dome (1 = all of it): a moonless sky is
+  // close to black, a full moon lights the whole air
+  function citySky() {
+    const N = CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false ? nightWeight(signedUp(1)) : 0;
+    return 1 - N * (1 - (0.20 + 0.42 * place.moon + 0.10 * place.town));
+  }
+
   /* cityFrame(focus) — the ENTIRE per-frame city light override in one call:
-     re-aim the sun onto the player, ride the shared day keyframes, apply the
-     city-only night grade, and use the tier-owned shadow frustum.            */
+     re-aim the sun onto the player, ride the shared day keyframes (the city's
+     night is in them), and use the tier-owned shadow frustum.               */
   function cityFrame(focus) {
     if (!focus) return;
     const k = CBZ.dayness != null ? CBZ.dayness : 1;
@@ -384,18 +493,6 @@
     daylight(k, d, CBZ.sunTint || (CBZ.sunTint = new THREE.Color()));
     // GOLDEN HOUR used to be a city-only patch here; daylight() now runs the
     // real colour-temperature curve for every mode, so it is not repeated.
-    if (CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false) {
-      // Preserve the noon keyframe exactly. As the sun falls, remove the flat
-      // global fill that made midnight asphalt as legible as daytime; street
-      // fixtures in props.js now carry that readability locally instead.
-      const signedSun = Number(CBZ.sunHeight);
-      const deep = Number.isFinite(signedSun)
-        ? Math.max(0, Math.min(1, -signedSun))
-        : (1 - k) * (1 - k);
-      sun.intensity *= 1 - 0.78 * deep;
-      hemi.intensity *= 1 - 0.60 * deep;   // moonlight: the street stays readable, lamps still own it
-      bounce.intensity *= 1 - 0.76 * deep;
-    }
     // THE SUN MOVES. This used to be a constant offset (70, 146, -50): the
     // city's key light hung at the same ~60 degree noon angle all day and all
     // night, so golden hour had short noon shadows and midnight was lit from
@@ -420,6 +517,11 @@
     keyIsMoon: keyIsMoon,
     keyDir: keyDir,
     moonIllum: function () { return _illum; },
+    cityHaze: cityHaze,
+    citySky: citySky,
+    place: place,                 // the city's night, by where the eye is (systems/nightsight.js writes town/room/lit)
+    nightWeight: nightWeight,
+    moonLight: moonLight,
     aimSun: aimSun,
     aimBounce: aimBounce,
     cityFrame: cityFrame,

@@ -3709,8 +3709,9 @@
       }
       const vs = b.vendorSpot;
       const dx = vs.x - P.pos.x, dz = vs.z - P.pos.z, d2 = dx * dx + dz * dz;
-      // (the pumps and a boarding house's front desk never shut)
-      const openNow = open || lot.kind === "gas" || lot.kind === "lodging";
+      // each trade keeps its own hours, the ones its till trades by (city/shops.js):
+      // a bar's busiest hours are after dark, a front desk never shuts
+      const openNow = CBZ.cityShopOpenNow ? CBZ.cityShopOpenNow(lot) : (open || lot.kind === "gas" || lot.kind === "lodging");
       const want = openNow && d2 <= VEND_IN2;
       const v = b.vendor;
       if (v) {
@@ -6570,6 +6571,8 @@
       if (CBZ.cityBrain.threat(ped, src, thx, thz, foeArmed, aiming, src ? null : "panic")) return;
     }
 
+    if (fleeing(ped)) return;                              // he runs until he is there or it is over
+
     // ---- posted guards: gangs hold turf; private security protects businesses ----
     if (active && ped.guard) {
       const intruder = ped.gang ? turfIntruder(ped, px, pz, playerArmed)
@@ -6771,8 +6774,26 @@
   // If cityNav is ABSENT, or it can't produce a usable escape, we fall straight
   // through to _fleeFallback — the ORIGINAL away-vector heuristic, byte-for-byte,
   // so a world without citynav.js behaves exactly as it does today.
+  /* A RUN IS A COMMITMENT. Seven callers start a flee, and only some of them
+     kept a hold on it; the routine at the foot of think() took everybody else
+     straight back to a walk on the next think, the panic field
+     (cityevents.js) set them running again the frame after, and the legs
+     swapped gait 30 times a second (measured, tools/npc-trace.mjs: 264 swaps
+     among 18 people in 8 s of a quiet street). So the hold is made here, once,
+     for every caller, and fleeing() is the one answer to "is he done?". */
+  function fleeing(ped) {
+    if (ped.state !== "flee") return false;
+    const t = ped.target, far = !!(ped.path && ped.path.length) || (t && Math.hypot(t.x - ped.pos.x, t.z - ped.pos.z) > 1.2);
+    const scared = (ped.panic || 0) > 0.4;
+    if (far) return scared || (ped._fleeTill || 0) > (CBZ.now || 0);
+    // he got where he was running to. Still terrified: another leg of it.
+    if (!scared || ped._panicSrcX === undefined) return false;
+    fleeFrom(ped, ped._panicSrcX, ped._panicSrcZ);
+    return true;
+  }
   function fleeFrom(ped, x, z) {
     ped.state = "flee";
+    ped._fleeTill = (CBZ.now || 0) + 2000 + ((ped.pos.x * 7.3 + ped.pos.z * 3.1) % 1 + 1) % 1 * 1400;   // no rng draw: the stream is shared
     let routed = false;
     // (the islands have no city nav graph: their own doors and walls, the
     // clear-path sampler below)

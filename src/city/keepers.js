@@ -537,7 +537,10 @@
     if (t - k.lastCovered > 45) { k.held = false; k.fear = Math.max(0, k.fear - dt * 0.05); }
     // shooting in the room, or he just called it in: he gets down behind his counter
     const panic = CBZ.cityPanicAt ? CBZ.cityPanicAt(p.pos.x, p.pos.z) : 0;
-    if (panic > 0.35 || (k.alarmed && t - (p._keepAlarmAt || 0) < 20)) {
+    // (down at one level and up at a lower one: at a single line a dying panic
+    // had him ducking and standing by turns)
+    k.duck = panic > (k.duck ? 0.12 : 0.35);
+    if (k.duck || (k.alarmed && t - (p._keepAlarmAt || 0) < 20)) {
       p.poseCower = Math.max(p.poseCower || 0, 1.2);
       // a hard enough panic with the gunman close and nobody covering him: he runs
       if (!p.armed && panic > 1.1 && playerArmed() && d2(p, Pl.pos.x, Pl.pos.z) < 14 * 14 && (p.nerve || 0.5) < 0.6) {

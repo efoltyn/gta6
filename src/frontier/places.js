@@ -85,6 +85,9 @@
       const cfg=Object.assign({},C.CITY_TEMPLATES[recipe],{arena:A,cx:x,cz:z,name:name(i),id:"frontier"+i,
         district:"frontier"+i,pattern:"grid",plan:"grid",streetStyle:"town",cols:2,rows:2,
         blockW:34,blockD:34,roadW:14,density:i>7?.62:.84,fringe:i<8,integratedSkyline:false,skyline:{townMax:2},
+        // somewhere to sell what you lifted, never more than a town away (the
+        // draws gave the whole map one pawnbroker outside Juniper)
+        wants:[1,4,5,7,8,10,12,15].includes(i)?["pawn"]:null,
         rng:C.seedStream("frontier-town-"+i),gates:[{x:x+55,z,horiz:true,half:10},{x:x-55,z,horiz:true,half:10},
           {x,z:z+55,horiz:false,half:10},{x,z:z-55,horiz:false,half:10}]});
       const n=A.shopLots.length;
@@ -92,6 +95,38 @@
       town.shops=A.shopLots.slice(n);
       town.region=C.registerCityRegion(A,{name:name(i),biome:cfg.biome,kind:"rect",minX:x-76,maxX:x+76,minZ:z-76,maxZ:z+76});
     });
+  };
+  // the motels (world.js F.motelSites), each a streamed parcel and a shop like
+  // any other from the first minute: a till, a clerk, two rooms that are let
+  F.lodgings=A=>{
+    for(const m of F.motels||(F.motels=F.motelSites())){
+      m.lot=C.cityMotelStand?.(A,{name:m.name,x:m.x,z:m.z,nx:m.nx,nz:m.nz,hw:15,hd:15,reach:11.5,
+        district:m.town==null?"frontier-road":"frontier"+m.town,town:m.town==null?null:name(m.town)});
+      if(m.town!=null)F.towns[m.town].motel=m.lot;
+    }
+  };
+  // the crew houses (world.js F.crewSites): derelict lots like Gang City's, so
+  // every system that seats, arms, raids or robs a crew finds one in each town
+  F.crewHouses=A=>{
+    const walls=[0x8b5a44,0x6f6a62,0x7b6a50,0x5f6b70];
+    for(const c of F.crewLots||(F.crewLots=F.crewSites())){
+      const w=14,d=13,side=c.nz<0?0:c.nz>0?1:c.nx<0?2:3,dp=c.nz?d:w;
+      const door={x:c.x+c.nx*(dp/2-1.6),z:c.z+c.nz*(dp/2-1.6),nx:-c.nx,nz:-c.nz};
+      const bd={name:"Gang Hideout",sign:0x555555,side,door,abandoned:true,gang:null,storeys:1,owner:{type:"gang",id:null,name:null,buyable:false},
+        stash:{x:c.x-c.nx*3,z:c.z-c.nz*3,looted:false,cash:450,drugs:2,weapon:null,mesh:null}};
+      const lot=c.lot={cx:c.x,cz:c.z,w:20,d:20,kind:"abandoned",district:"frontier"+c.town,town:name(c.town),grid:false,building:bd};
+      A.lots.push(lot);A.abandonedLots.push(lot);F.towns[c.town].crewLot=lot;F.crewYard?.(A,c,lot);
+      const raise=()=>{
+        const keys=Object.keys(bd).filter(k=>!bd._own||bd._own.includes(k)),b=C.cityMakeBuilding(A.root,c.x,c.z,w,d,1,walls[c.town%4],side,{facade:"office",stairs:false,keepPlanes:true,dress:{style:"garage",accent:0x3a3d40}});
+        if(!b)return;
+        if(!bd._own)Object.defineProperty(bd,"_own",{value:keys});
+        const keep={};for(const k of bd._own)keep[k]=bd[k];
+        Object.assign(bd,b,keep);
+        C.fitoutDeclareBuilding?.(b,"hideout",{door:b.localDoor});
+        bd.raiseYard?.();
+      };
+      if(C.sliceAt)C.sliceAt({minX:c.x-18,maxX:c.x+18,minZ:c.z-18,maxZ:c.z+18},raise,{name:"crew house "+c.name});else raise();
+    }
   };
   F.estates=A=>{
     const sites=[[-850,-667,"Maple Farm"],[1170,-732,"Meadow House"],[2432,135,"Dry Creek"],

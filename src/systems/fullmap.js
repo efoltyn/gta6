@@ -1686,6 +1686,7 @@
     postoffice: { c: "#6fa2e0", r: 58, n: "Post Office",       g: GLYPH.civic,    poi: 1 },
     dmv:       { c: "#9fc08a", r: 56, n: "Records & Licensing", g: GLYPH.civic,   poi: 1 },
     hotel:     { c: "#e0b3ff", r: 63, n: "Hotel",              g: GLYPH.bed,      poi: 1 },
+    motel:     { c: "#7fc7c4", r: 59, n: "Motel",              g: GLYPH.bed,      poi: 1 },
     // --- ordinary trades (below LANDMARK): revealed once you zoom in ---
     gas:       { c: "#ff6b6b", r: 50, n: "Gas Station",        g: GLYPH.pump,     poi: 1 },
     food:      { c: "#ff9e6b", r: 48, n: "Food",               g: GLYPH.cutlery,  poi: 1 },
@@ -3597,11 +3598,13 @@
     if (d.kind === "town") return "town";
     if (d.kind === "lot") return d.owned ? "land" : "lot";
     if (d.kind === "home") return d.owned ? "home" : "estate";
+    if (d.kind === "motel") return "motel";
     return /fort|brandt|armory|base\b/i.test(d.label) ? "fort" : "cityhall";
   }
   function frontierSub(d) {
     const money = function (n) { return n > 0 ? " · $" + Math.round(n).toLocaleString("en-US") : ""; };
     if (d.kind === "town") return "Town";
+    if (d.kind === "motel") return "Motel · rooms $45";
     if (d.kind === "lot") return d.owned ? (d.built ? String(d.built) : "Your land") : "Land for sale" + money(d.price);
     if (d.kind === "home") return d.owned ? "Your home" : "House for sale" + money(d.price);
     return "Landmark";
@@ -3634,7 +3637,7 @@
       const ik = frontierIcon(d), mine = ik === "land" || ik === "home";
       const sx = p.x(d.x), sy = p.z(d.z);
       if (sx < -m || sx > W + m || sy < -m || sy > H + m) continue;
-      const minor = !mine && (ik === "lot" || ik === "estate");
+      const minor = !mine && (ik === "lot" || ik === "estate" || ik === "motel");
       if (minor && sc < 0.085) continue;   // the survey's lots once a town is more than a dot
       const size = ik === "town" ? (sc < 0.07 ? 7.5 : 8.5) : mine ? 8.5 : (ik === "fort" || ik === "cityhall") ? 8 : 6.5;
       // at street scale a town IS its streets and buildings: its name stands
