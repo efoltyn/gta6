@@ -39,7 +39,7 @@ export function street(o) {
     advanceClock: (d) => { S.hour += d * 24; while (S.hour >= 24) { S.hour -= 24; S.day++; } },
     lightAt: (x) => { let v = 0.04; for (const l of lampAt) v = Math.max(v, 0.95 * Math.max(0, 1 - Math.abs(x - l) / 13)); return S.beam.on ? Math.max(v, 0.5) : v; },
     nightTrack: (ob, x) => 0.5 + 0.5 * Math.max(0.23, Math.min(1, CBZ.lightAt(x))),
-    nightSight: { inBeam: (B, x, z) => !!(B.on && B.hits && B.hits(x, z)), indoors: () => 0 },
+    nightSight: { inBeam: (B, x, z) => !!(B.on && B.hits && B.hits(x, z)), inside: () => 0 },
     playerFlashlight: { beam: S.beam },
     hash01: (x, z, s) => { const q = Math.sin(x * 127.1 + z * 311.7 + (s || 0) * 74.7) * 43758.5453; return q - Math.floor(q); },
     npcMintSafe: () => true, alleyGapAt: () => ({ w: 6, ax: 6, az: 40, inside: false }), wallBetween: () => false,

@@ -240,7 +240,7 @@
   function look(A, P, dt) {
     const x = P.pos.x, z = P.pos.z, y = P.pos.y || 0;
     S.driving = !!(P.driving || P._aircraft);
-    S.indoors = !!(CBZ.nightSight && CBZ.nightSight.indoors && CBZ.nightSight.indoors(x, z, y));
+    S.indoors = !!(CBZ.nightSight && CBZ.nightSight.inside && CBZ.nightSight.inside(x, z, y));      // (a dark house is still a house)
     S.off = S.driving || S.indoors;
     S.lit = lightAt(x, z, y);
     S.gun = !!(CBZ.cityHasGun && CBZ.cityHasGun()) || !!(CBZ.isAimingWeapon && CBZ.isAimingWeapon());
