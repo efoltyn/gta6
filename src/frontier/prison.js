@@ -51,7 +51,7 @@
     {const [x,z]=P.phones;for(let i=0;i<4;i++){K.box("steel",x,1.35,z+i*1.3,.5,1.1,.7);K.box("blue",x-.26,1.4,z+i*1.3,.03,.6,.4);}K.box("steel",x+.1,.45,z+1.95,.2,.9,5);K.solid(x-.2,x+.4,z-.5,z+4.5,0,2);}
     for(const s of [-1,1]){K.box("yellow",0,.04,s*(P.d-5),P.w*2-10,.012,.16);K.box("yellow",s*(P.w-5),.04,0,.16,.012,P.d*2-10);}
     F.finishPaint(K,M,{lamp:false});
-    if(C.markCollidersDirty)C.markCollidersDirty();
+    if(C.markCollidersDirty)C.markCollidersDirty();F.farOff?.(X,Z,1500,[J.wall,J.gate,J.rubble]);
     // ---- the men in the yard, and who watches them
     if(C.cityStaffPost){
       const day=()=>{const h=C.cityHour?C.cityHour():12;return h>8&&h<18.5&&!J.hole;};if(C.cityStaffVenue)C.cityStaffVenue("prison"+town.id,{stations:15,note:"the yard at "+town.name});

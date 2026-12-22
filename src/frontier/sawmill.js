@@ -39,7 +39,7 @@
     P.stacks.forEach(([x,z],i)=>{const n=5+Math.floor(H(x,z,5)*4);for(let j=0;j<n;j++){for(let k=0;k<6;k++)K.box((j+k)%2?"plank":"plankB",x+(k-2.5)*.42,.3+j*.36,z,.4,.26,6.4);for(const s of [-2.4,0,2.4])K.box("timber",x,.13+j*.36,z+s,2.6,.08,.1);}K.box("snow",x,.3+n*.36-.1,z,2.6,.12,6.3);K.solid(x-1.35,x+1.35,z-3.2,z+3.2,0,n*.36);});
     {const [x,z]=P.loader;for(const s of [-1,1]){K.box("dark",x+s*1.05,.45,z,.5,.9,3.6);}K.box("yellow",x,1.5,z+.3,2.2,1.3,3);K.box("dark",x,2.6,z+.9,1.4,1.2,1.4);K.bar("yellow",x,1.9,z-1,x,4.6,z-3.6,.4,.4);K.bar("yellow",x,4.6,z-3.6,x,2.4,z-5.6,.34,.34);for(const s of [-1,1])K.bar("steel",x+s*.5,2.4,z-5.6,x+s*.3,1.2,z-5.9,.14,.14);K.solid(x-1.4,x+1.4,z-1.8,z+2,0,3);}
     for(const [x,z] of P.trucks){K.box("dark",x,1.05,z,.9,.22,11);for(const q of [-4.4,-3.2,3.4,4.6])for(const s of [-1,1])K.cyl("dark",x+s*.98,.52,z+q,.52,.52,.34,16,0,Math.PI/2);for(const q of [-4,3.6])for(const s of [-1,1])K.box("steel",x+s*1.15,2.1,z+q,.1,1.9,.1);for(let j=0;j<4;j++)for(let i=0;i<4-(j>2?1:0);i++)log(x+(i-(3-(j>2?1:0))/2)*.56,1.45+j*.5,z,.27,10.4,"z",i+j);K.solid(x-1.2,x+1.2,z-5.4,z+5.4,0,3.2);}
-    F.finishPaint(K,M,{ember:false,lamp:false});
+    F.farOff?.(X,Z,1400,F.finishPaint(K,M,{ember:false,lamp:false}));
   };
   // ---- Coldwater
   F.surplusYard=(A,town,at)=>{
@@ -55,7 +55,7 @@
     for(let i=0;i<10;i++){const x=-5.4+(i%3)*1.2,z=11-(i%2)*1.3-Math.floor(i/6)*.2,y=.35+Math.floor(i/6)*.7;K.box("wood",x,y,z,1.1,.66,1.1,(H(i,1,2)-.5)*.2);K.box("white",x,y,z-.56,.6,.16,.02);}K.solid(-6.2,-2.4,9,12,0,1.4);for(let i=0;i<9;i++)K.box("oliveB",-6.2+i*.36,.24,2.2,.2,.46,.34);for(let i=0;i<12;i++)K.put("olive",new THREE.SphereGeometry(.17,8,5,0,Math.PI*2,0,Math.PI/2).translate(-5+(i%4)*.32,.02+Math.floor(i/8)*.16,-3+(Math.floor(i/4)%2)*.34));
     // the fence, wire on top, its gate open on the street
     const W=22,D=16,run=(x0,z0,x1,z1)=>{const l=Math.hypot(x1-x0,z1-z0),n=Math.round(l/3),ax=x0!==x1;for(let i=0;i<=n;i++)K.cyl("steel",x0+(x1-x0)*i/n,1.2,z0+(z1-z0)*i/n,.05,.05,2.4,6);for(const y of [.2,1.2,2.2,2.5])K.box("steel",(x0+x1)/2,y,(z0+z1)/2,ax?l:.025,.03,ax?.025:l);K.solid(Math.min(x0,x1)-.05,Math.max(x0,x1)+.05,Math.min(z0,z1)-.05,Math.max(z0,z1)+.05,0,2.4);};run(-W,-D,-4,-D);run(4,-D,W,-D);run(-W,D,W,D);run(-W,-D,-W,D);run(W,-D,W,D);
-    F.finishPaint(K,M,{lamp:false});
+    F.farOff?.(X,Z,1000,F.finishPaint(K,M,{lamp:false}));
   };
   // a tank on a plinth where two roads meet: somebody's war, in the snow
   F.tankPlinth=(A,x,z,ry)=>{
