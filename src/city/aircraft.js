@@ -1469,11 +1469,11 @@
       try { CBZ.smokeTrail.shared().close(m.trail.tube); } catch (e) {}
       m.trail.tube = null;
     }
-    m.trail.on = false; m.out = false;
+    m.trail.on = false; m.out = false; m.lure = null; m.spent = false; m.fooled = false; m.last = null;
     const baseSpd = (opts && opts.baseSpeed > 0) ? opts.baseSpeed : 0;
     if (type === "aam") {
       // Air-to-air missiles must actually outrun a Mach-cruising jet/bomber
-      m.spd = Math.max(missilePaceOn() ? 330 : 120, baseSpd + (missilePaceOn() ? 175 : 65));
+      m.spd = Math.max(missilePaceOn() ? 330 : 120, baseSpd + (missilePaceOn() ? 290 : 65));
       m.maxLife = (opts && opts.maxLife > 0) ? opts.maxLife : 6.2;
     } else {
       m.spd = Math.max(missileSpd(), baseSpd * 0.85 + (missilePaceOn() ? 130 : MISSILE_SPD));
@@ -2428,6 +2428,14 @@
   // leaves the rail (a real seeker has to acquire first).
   const HOMING_TURN_RATE = 1.8;     // rad/s
   const HOMING_ARM_T     = 0.35;    // s before the seeker starts steering
+  // the aircraft a missile is after: "you", or his record; null when it is after something on the ground
+  function airTarget(m, tp) {
+    if (!m.byPlayer) { const P = player(), c = P && P._aircraft; return c && !c.destroyed && !c.onGround ? "you" : null; }
+    if (!tp) return m.last || null;
+    let best = null, bd = 144; const near = function (q) { if (!q || q.downed || !q.pos) return; const d = (q.pos.x - tp.x) * (q.pos.x - tp.x) + (q.pos.y - tp.y) * (q.pos.y - tp.y) + (q.pos.z - tp.z) * (q.pos.z - tp.z); if (d < bd) { bd = d; best = q; } };
+    for (let i = 0; i < jets.length; i++) near(jets[i]);
+    return (m.last = best);
+  }
   function updateMissiles(dt, r) {
     for (let i = missiles.length - 1; i >= 0; i--) {
       const m = missiles[i];
@@ -2446,12 +2454,18 @@
       const p = m.group.position;
       const sp = m.spec, half = sp.L / 2;
       const curSpd = m.spd > 0 ? m.spd : missileSpd();
-      const seekerAlive = m.life < (sp.burn + 1.4);
+      const seekerAlive = m.type === "aam" || m.life < (sp.burn + 1.4);
       // ---- HOMING: proportional-nav-lite. Only re-aims if the launcher gave
       // us a live `seek` getter and the seeker still has flight energy.
       if (!m.route && m.seek && m.life > HOMING_ARM_T && seekerAlive && CBZ.aeroPhysics) {
-        const tp = m.seek();
-        if (tp) {
+        let tp = m.seek();
+        // at another aircraft it follows what it can see, turns as fast as it can and no
+        // faster, and takes a flare for an engine (city/airfight.js)
+        const who = m.type === "aam" && CBZ.airFight ? airTarget(m, tp) : null;
+        if (who) {
+          tp = CBZ.airFight.seeker(m, who, tp); if (CBZ.airFight.spent(m)) m.spent = true;
+          if (tp) { const nd = CBZ.aeroPhysics.homingSteer(m.dir, tp.x - p.x, tp.y - p.y, tp.z - p.z, CBZ.airFight.rate(m), dt); m.dir.set(nd.x, nd.y, nd.z); m.group.lookAt(p.x + nd.x, p.y + nd.y, p.z + nd.z); }
+        } else if (tp) {
           const baseTurn = m.seek.turnRate || HOMING_TURN_RATE;
           const speedMul = m.type === "aam"
             ? Math.max(1.0, Math.min(2.3, curSpd / 150))
@@ -2535,7 +2549,7 @@
         return false;
       }
       // detonate ONLY on genuine impact: ground, building/vehicle, or real proximity fuse.
-      let hit = routeHit, airburst = false, hx = p.x, hy = p.y, hz = p.z;
+      let hit = routeHit || !!m.spent, airburst = !!m.spent, hx = p.x, hy = p.y, hz = p.z;
       let hitCol = null, hitNormal = null;
       if (routeHit && m.route) {
         hx = m.route.p3.x; hy = m.route.p3.y; hz = m.route.p3.z;
@@ -3496,7 +3510,7 @@
       phase: boardOn() ? "board" : "spool", boardT: 0, launchT: 2.6, heading: claim.home.heading,
       pitch: 0, roll: 0, speed: 0, phaseT: 0,
       // 5★ Air-to-Air Dogfight state
-      ammo: 4, missileCD: 1.8, gunCD: 0.45, gunBurst: 0,
+      ammo: 4, missileCD: 1.8, gunCD: 0.45, gunBurst: 0, flares: 3,
       // who sits in it: the first ones up are young, and whoever comes after men you shot down is better (city/airpilot.js)
       skill: Math.min(1, 0.08 + 0.17 * airKills + rng() * 0.22), mind: null, fly: null, wasHit: false,
       slot: freeSlot,
@@ -3617,7 +3631,7 @@
         const t = d / Math.max(80, (m.spd || 300) - (j.dir.x * dx + j.dir.y * dy + j.dir.z * dz) / d * j.speed); if (t < eta) { eta = t; best = p; }
       }
       if (!best) return null;
-      _ms.eta = eta; _ms.x = best.x; _ms.y = best.y; _ms.z = best.z; _ms.side = Math.sin(Math.atan2(best.x - j.pos.x, best.z - j.pos.z) - j.heading) >= 0 ? 1 : -1; return _ms;
+      _ms.eta = eta; _ms.d = Math.hypot(best.x - j.pos.x, best.y - j.pos.y, best.z - j.pos.z); _ms.x = best.x; _ms.y = best.y; _ms.z = best.z; _ms.side = Math.sin(Math.atan2(best.x - j.pos.x, best.z - j.pos.z) - j.heading) >= 0 ? 1 : -1; return _ms;
     }
     function flyPilot(j, foe, dt) {
       const A = CBZ.aeroPhysics, C = CBZ.cityWingRow && CBZ.cityWingRow("jet"); if (!CBZ.airPilot || !A || !A.planeStep || !C) return null;
@@ -3682,29 +3696,14 @@
         CBZ.sfx("rumble", { dist: d, ghost: true });
       }
     }
-    function fireJetCannon(j, liveAim) {
-      const P0 = player(); if (!P0) return;
-      const from = { x: j.pos.x + j.dir.x * 6.5, y: j.pos.y - 0.25 + j.dir.y * 6.5, z: j.pos.z + j.dir.z * 6.5 };
-      const py = (P0.pos.y || 0) + 1.4;
-      const d3 = Math.hypot(P0.pos.x - from.x, py - from.y, P0.pos.z - from.z);
-      const tof = Math.min(0.6, d3 / 750);
-      const spread = Math.max(2.2, d3 * 0.022);
-      const hitP = Math.max(0.14, Math.min(0.38, 0.38 * (160 / Math.max(120, d3))));
-      const hitRoll = rng() < hitP;
-      const to = hitRoll
-        ? { x: P0.pos.x, y: py, z: P0.pos.z }
-        : {
-            x: P0.pos.x + (liveAim.vx || 0) * tof + (rng() - 0.5) * spread * 2,
-            y: py + (liveAim.vy || 0) * tof + (rng() - 0.5) * spread * 1.4,
-            z: P0.pos.z + (liveAim.vz || 0) * tof + (rng() - 0.5) * spread * 2,
-          };
-      if (CBZ.tracer) {
-        CBZ.tracer(from, to, { muzzleScale: 1.5, hit: hitRoll, shooter: j, weapon: "m134_door", targetActor: P0 });
-      }
-      if (CBZ.sfx && d3 < 420) CBZ.sfx("shoot_lmg", { dist: d3, ghost: true, pitch: 0.72, volume: 0.95 });
-      if (hitRoll && CBZ.cityPlayerAircraftDamage) {
-        try { CBZ.cityPlayerAircraftDamage(4 + rng() * 4, j.pos.x, j.pos.z); } catch (e) {}
-      }
+    // his cannon: along his nose, and it hits what is there (city/airfight.js)
+    const _rd = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, vx: 0, vy: 0, vz: 0, mine: false, by: null, dmg: 5, r: 5 };
+    function fireJetCannon(j) {
+      if (!CBZ.airFight) return;
+      _rd.x = j.pos.x + j.dir.x * 7; _rd.y = j.pos.y + j.dir.y * 7; _rd.z = j.pos.z + j.dir.z * 7; _rd.dx = j.dir.x; _rd.dy = j.dir.y; _rd.dz = j.dir.z;
+      _rd.vx = j.dir.x * j.speed; _rd.vy = j.dir.y * j.speed; _rd.vz = j.dir.z * j.speed; _rd.by = j; CBZ.airFight.fire(_rd);
+      if (CBZ.muzzleFlash && (j.gunBurst & 1)) { try { CBZ.muzzleFlash({ x: _rd.x, y: _rd.y, z: _rd.z }, { scale: 1.6, dir: j.dir, life: 0.04 }); } catch (e) {} }
+      if (CBZ.sfx && (j.gunBurst & 1)) { const P0 = CBZ.player, d = P0 && P0.pos ? Math.hypot(P0.pos.x - _rd.x, P0.pos.y - _rd.y, P0.pos.z - _rd.z) : 999; if (d < 700) CBZ.sfx("shoot_lmg", { dist: d, ghost: true, pitch: 0.7, volume: 0.9 }); }
     }
 
     for (let i = jets.length - 1; i >= 0; i--) {
@@ -3778,11 +3777,11 @@
         const o = flyPilot(j, liveAim, dt); if (!o) { j.phase = "inbound"; continue; }
         plume(j, 0.35 + 0.85 * (j.fly.thr || 0));
         j.missileCD = (j.missileCD || 0) - dt; j.gunCD = (j.gunCD || 0) - dt;
-        if (o.missile && j.ammo > 0 && j.missileCD <= 0) { j.ammo--; j.missileCD = 7 + rng() * 5; fireJet(j, true); }
-        if (o.gun || j.gunBurst > 0) {
-          if ((j.gunBurst || 0) <= 0 && j.gunCD <= 0) j.gunBurst = 4 + ((rng() * 3) | 0);
-          if (j.gunBurst > 0 && j.gunCD <= 0) { j.gunBurst--; j.gunCD = j.gunBurst > 0 ? 0.08 : 0.9 + rng() * 0.8; fireJetCannon(j, liveAim); }
-        }
+        if (o.missile && j.ammo > 0 && j.missileCD <= 0) { j.ammo--; j.missileCD = 7 + rng() * 5; j.mind.lock = 0; fireJet(j, true); }
+        if (o.flare && j.flares > 0 && CBZ.airFight) { j.flares--; CBZ.airFight.flares(j, j.pos.x, j.pos.y, j.pos.z, j.dir.x * j.speed, j.dir.y * j.speed, j.dir.z * j.speed); }
+        // a burst is half a second, then he looks where it went
+        if ((j.gunBurst || 0) <= 0 && o.gun && j.gunCD <= 0) j.gunBurst = 8 + ((rng() * 5) | 0);
+        while (j.gunBurst > 0 && j.gunCD <= 0) { fireJetCannon(j); j.gunCD += --j.gunBurst > 0 ? 0.05 : 0.7 + rng() * 0.7; }
         // home: badly hit and got away, or the fuel is gone
         if ((j.hp < j.maxHp * 0.4 && o.mode !== "dive" && o.mode !== "break") || j.life > 260) { j.phase = "return"; j.phaseT = 0; }
       } else if (j.phase === "inbound" || j.phase === "attack") {
@@ -3914,7 +3913,7 @@
         vx: j.dir.x * (j.speed || 0), vy: j.dir.y * (j.speed || 0), vz: j.dir.z * (j.speed || 0),
         heading: j.heading || 0, pitch: j.pitch || 0, roll: j.roll || 0,
         speed: j.speed || 0, phase: j.phase, ammo: j.ammo || 0,
-        mode: j.mind ? j.mind.mode : null, pilot: j.mind && CBZ.airPilot ? CBZ.airPilot.name(j.mind) : null,
+        mode: j.mind ? j.mind.mode : null, lock: j.mind && j.ammo > 0 && j.missileCD < 1 ? j.mind.lock || 0 : 0, pilot: j.mind && CBZ.airPilot ? CBZ.airPilot.name(j.mind) : null,
         dist: Math.hypot(dx, dy, dz), hp: j.hp, maxHp: j.maxHp,
         label: "F-35",
       });

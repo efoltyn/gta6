@@ -24,11 +24,11 @@
 
    PUBLIC: CBZ.airPilot = {
      make(skill 0..1, seed) -> pilot,
-     think(pilot, me, foe, world, dt) -> { pitch, roll, yaw, thr, gun, missile, mode }
+     think(pilot, me, foe, world, dt) -> { pitch, roll, yaw, thr, gun, missile, flare, mode }
        me    { x,y,z, heading, pitch, roll, v, hp 0..1 }
        foe   { x,y,z, vx,vy,vz } or null
        world { floor (what he must stay above here and ahead), hit (he was hit since the last call),
-               missile null | { eta, x,y,z } (one is on its way to him) }
+               missile null | { eta, d, side, x,y,z } (one is on its way to him) }
      name(pilot) -> "rookie" | "pilot" | "ace" }
    Pure: no scene, no player, no Math.random. Used by city/aircraft.js.
 ============================================================ */
@@ -43,12 +43,11 @@
 
   const SIGHT = 2800;                 // m
   const TAIL = -0.5;                  // cos: what lies within 60 degrees of his tail he does not see
-  const FORGET = 7;                   // s until he no longer trusts where you were going
 
   function make(skill, seed) {
     const s = clamp(skill == null ? 0.4 : +skill, 0, 1);
     const P = { s: s, r: (((seed | 0) || 1) * 48271) & 0x7fffffff, t: 0, mode: "attack", mt: 0, side: 1, knows: -1e9,
-      react: mix(0.95, 0.2, s), stick: mix(0.66, 1, s), look: mix(11, 2.4, s), steady: mix(0.05, 0.006, s), slow: mix(110, 190, s),
+      react: mix(0.95, 0.2, s), stick: mix(0.58, 1, s), look: mix(11, 2.4, s), steady: mix(0.085, 0.006, s), forget: mix(1.6, 9, s) /* s until he no longer trusts where you were going */, slow: mix(110, 190, s), hang: mix(105, 155, s),
       seen: null, eyeT: 0, glance: 0, lookT: 0, wob: 0, circle: 0, hitT: -1e9, fearT: -1e9, dodge: 0, out: { pitch: 0, roll: 0, yaw: 0, thr: 0, gun: false, missile: false, mode: "attack" } };
     P.lookT = P.look * (0.3 + 0.7 * roll(P)); P.side = roll(P) < 0.5 ? -1 : 1; P.wob = roll(P) * 6.28;
     return P;
@@ -71,7 +70,7 @@
         F.sees = true; P.knows = P.t; const S = P.seen || (P.seen = {}); S.x = foe.x; S.y = foe.y; S.z = foe.z; S.vx = foe.vx || 0; S.vy = foe.vy || 0; S.vz = foe.vz || 0;
       }
     }
-    const S = P.seen; F.sure = !!S && P.t - P.knows < FORGET; if (!S) { F.d = 1e9; return; }
+    const S = P.seen; F.sure = !!S && P.t - P.knows < P.forget; if (!S) { F.d = 1e9; return; }
     const k = Math.min(4, P.t - P.knows);
     F.vx = S.vx; F.vy = S.vy; F.vz = S.vz; F.x = S.x + S.vx * k; F.y = S.y + S.vy * k * 0.5; F.z = S.z + S.vz * k;
     const x = F.x - me.x, y = F.y - me.y, z = F.z - me.z, d = F.d = Math.hypot(x, y, z) || 1, v = Math.hypot(F.vx, F.vy, F.vz) || 1;
@@ -86,7 +85,7 @@
     const v = me.v, slow = v < P.slow;
     // he is behind me, his nose on me, and I know it
     const hunted = F.sure && P.t - P.knows < 2.5 && F.ahead < 0.1 && F.tail < -0.75 && F.d < 950;
-    const msl = w.missile && w.missile.eta < mix(2.2, 3.2, P.s);
+    const msl = w.missile && P.warn > P.late && w.missile.eta < mix(2.2, 3.2, P.s);
     if (w.hit) { P.hitT = P.t; if (me.hp < 0.75 || roll(P) < 0.5) { go(P, "dive"); P.dodge = 0; } else go(P, "break"); return; }
     if (msl) { if (P.mode !== "break") { go(P, "break"); P.side = w.missile.side || P.side; } return; }
     if (P.mode === "dive") { if (P.mt > mix(7, 4.5, P.s)) go(P, slow ? "extend" : "attack"); return; }
@@ -114,25 +113,39 @@
     const O = P.out, h = Math.hypot(dx, dz) || 1, low = me.y - w.floor;
     let wantP = Math.atan2(dy, h); const err = wrap(Math.atan2(dx, dz) - me.heading), a = Math.abs(err); P.err = err;
     // a hard turn starts nose low: pulling lifts it, and the way down is speed
-    if (hard && a > 0.5 && low > 220) wantP = Math.min(wantP, 0) - (low > 500 ? 0.3 : 0.2);
+    // (not when he has to go up after somebody)
+    if (hard && a > 0.5 && low > 220 && wantP < 0.25) wantP = Math.min(wantP, 0) - (low > 500 ? 0.3 : 0.2);
+    // nobody hangs in the air: too slow is nose down, whoever is up there
+    if (me.v < P.hang && low > 130) wantP = Math.min(wantP, -0.1 - (P.hang - me.v) / 160);
     // THE GROUND, before anything else
     const sink = -Math.sin(me.pitch) * me.v, room = low - sink * mix(1.6, 2.2, P.s);
     if (room < 70) wantP = Math.max(wantP, clamp((70 - room) / 160, 0.12, 0.7));
-    let r = clamp(-err * 2.4, -1, 1); if (room < 0) r *= 0.35;
+    // HE FLIES THE TURN, NOT THE ERROR: as fast as you wander across his sky, and a bit
+    // more to catch up. (By the error alone he hung at your tail, twenty degrees
+    // beside it, for as long as you went round.)
+    const to = Math.atan2(dx, dz), los = P.lh == null || !(dt > 0) ? 0 : clamp(wrap(to - P.lh) / dt, -1.4, 1.4); P.lh = to; P.lr = (P.lr || 0) + (los - (P.lr || 0)) * Math.min(1, dt * 5);
+    const need = err * 1.8 + (hard ? P.lr * mix(0.35, 1, P.s) : 0), n = Math.abs(need);
+    let r = clamp(-need / 0.72, -1, 1); if (room < 0) r *= 0.35;
     let p;
-    if (hard && a > 0.22 && me.pitch < wantP + 0.32) p = clamp(a * 1.4, 0.3, 1); else p = clamp((wantP - me.pitch) * 3.2, -1, 1);
+    if (hard && n > 0.55 && me.pitch < wantP + 0.32) p = clamp((n - 0.35) / 0.55, 0.3, 1); else p = clamp((wantP - me.pitch) * 3.2, -1, 1);
     if (room < 0) p = 1;
     const k = room < 30 ? 1 : P.stick;
-    O.roll = r * k; O.pitch = p * k; O.yaw = 0; void dt;
+    O.roll = r * k; O.pitch = p * k; O.yaw = 0;
   }
   function throttle(P, me, want) { P.out.thr = me.v < want - 6 ? 1 : me.v > want + 14 ? -1 : 0; }
 
   function think(P, me, foe, w, dt) {
-    const O = P.out; P.t += dt; P.mt += dt; O.gun = O.missile = false; w = w || {}; if (w.floor == null) w.floor = 0;
+    const O = P.out; P.t += dt; P.mt += dt; O.gun = O.missile = O.flare = false; w = w || {}; if (w.floor == null) w.floor = 0;
     look(P, me, foe, w, dt);
     P.beatT = (P.beatT || 0) - dt; if (P.beatT <= 0 || w.hit) { P.beat = mix(0.34, 0.12, P.s); P.beatT = P.beat; decide(P, me, w); }
     const cp = Math.cos(me.pitch), nx = Math.sin(me.heading) * cp, ny = Math.sin(me.pitch), nz = Math.cos(me.heading) * cp;
     P.wob += dt * 1.7;
+    // THE LOCK: it has to look at you for a while before it lets go (P.lock 0..1; you hear it)
+    const may = F.sees && F.d > 260 && F.d < 1500 && F.ahead > 0.9 && F.tail > mix(-0.6, 0.1, P.s) && P.mode === "attack";
+    P.lock = clamp((P.lock || 0) + (may ? dt / mix(3.4, 1.8, P.s) : -dt * 1.5), 0, 1);
+    // flares: an ace when they work, a rookie when he notices, which is often too late
+    // (and nobody notices at once: every missile finds him looking somewhere else for a while)
+    if (w.missile) { if (!(P.warn > 0)) P.late = P.react * (0.7 + 2.2 * roll(P)); P.warn = (P.warn || 0) + dt; if (P.warn > P.late && w.missile.d < mix(1500, 750, P.s) && w.missile.d > mix(60, 280, P.s) && P.t - (P.flareT == null ? -9 : P.flareT) > 2.6) { P.flareT = P.t; O.flare = true; } } else P.warn = 0;
     if (P.mode === "break") {
       // across: into the side he comes from (or square to the missile), and down a little
       const b = me.heading + P.side * 1.5; steer(P, me, w, Math.sin(b), me.y - w.floor > 260 ? -0.18 : 0.05, Math.cos(b), true, dt); throttle(P, me, 400);
@@ -150,9 +163,10 @@
       const b = (F.d < 1e8 ? Math.atan2(F.ux, F.uz) : me.heading) + Math.sin(P.wob * 0.35) * 0.5; steer(P, me, w, Math.sin(b), 0.08, Math.cos(b), false, dt); throttle(P, me, 270);
     } else {
       // ATTACK. Behind him: the gun's lead. Beside or before him: the place he will have left, so that you end up behind.
-      let x, y, z; const near = F.tail > 0.35 && F.d < 750, tof = F.d / 900;
-      if (near) { x = F.x + F.vx * tof; y = F.y + F.vy * tof; z = F.z + F.vz * tof; }
-      else { const lag = clamp(F.d * 0.38, 60, 420), t = clamp(F.d / 420, 0, 2.2); x = F.x + F.vx * t - F.vx / F.v * lag; y = F.y + F.vy * t * 0.4 + 25; z = F.z + F.vz * t - F.vz / F.v * lag;
+      // (his rounds carry his own speed: what counts is how the other one moves against him)
+      let x, y, z; const near = F.tail > 0.35 && F.d < 750, tof = F.d / 1000;
+      if (near) { x = F.x + (F.vx - nx * me.v) * tof; y = F.y + (F.vy - ny * me.v) * tof; z = F.z + (F.vz - nz * me.v) * tof; }
+      else { const far = F.d > 900, lag = far ? 300 : F.tail < -0.3 ? F.d * 0.3 : F.d * 0.08, t = clamp(F.d / 520, 0, 2); x = F.x + F.vx * t - F.vx / F.v * lag; y = F.y + F.vy * t * 0.5 + (far ? 25 : 0); z = F.z + F.vz * t - F.vz / F.v * lag;
         if (F.tail < -0.7 && F.ahead > 0.8) { x += Math.cos(me.heading) * 70 * P.side; z -= Math.sin(me.heading) * 70 * P.side; } }      // (nose to nose: past each other)
       x -= me.x; y -= me.y; z -= me.z; const d = Math.hypot(x, y, z) || 1, e = P.steady;
       // his hand is not a vice
@@ -164,8 +178,13 @@
       if (near && F.d < 320 && close > mix(120, 60, P.s)) want = F.v - 60;
       throttle(P, me, want);
       const dot = (x * nx + y * ny + z * nz) / d;
-      O.gun = F.sees && near && F.d < 620 && dot > Math.cos(mix(0.075, 0.03, P.s));
-      O.missile = F.sees && F.d > 260 && F.d < 1300 && F.ahead > mix(0.86, 0.94, P.s) && (F.tail > mix(-0.2, 0.3, P.s));
+      O.gun = F.sees && near && F.d < 620 && dot > Math.cos(mix(0.06, 0.022, P.s));
+      // across his nose or straight at him: whoever knows how fires then too
+      if (!near && F.sees && me.v > P.hang && P.s > 0.4 && F.d < 560 && F.d > 90) {
+        const t = F.d / 1000, lx = F.x + (F.vx - nx * me.v) * t - me.x, ly = F.y + (F.vy - ny * me.v) * t - me.y, lz = F.z + (F.vz - nz * me.v) * t - me.z, l = Math.hypot(lx, ly, lz) || 1, on = (lx * nx + ly * ny + lz * nz) / l;
+        if (on > Math.cos(mix(0.05, 0.03, P.s))) O.gun = true; else if (on > 0.9) steer(P, me, w, lx / l, ly / l, lz / l, true, dt);
+      }
+      O.missile = P.lock >= 1;
     }
     O.mode = P.mode; return O;
   }
