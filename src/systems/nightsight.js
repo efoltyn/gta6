@@ -86,6 +86,7 @@
     if (blink) return;                                      // a beacon, not a lamp
     let r, v, lamp = 0;
     if (key === "city-lamps" || key.lastIndexOf("town-lamps", 0) === 0) { r = key === "city-lamps" ? 19 : 16; v = 0.95; lamp = 1; }
+    else if (key.lastIndexOf("estate-lanterns", 0) === 0) { r = 7; v = 0.80; lamp = 0.3; }      // a lantern beside a door (city/shopglow.js)
     else if (key.charCodeAt(0) === 112 && key.lastIndexOf("panes:", 0) === 0) {      // "panes:"
       const h = y - groundY(x, z);
       if (h > 4.2 || h < -1) return;
@@ -336,7 +337,7 @@
     if (YOU.in && (y == null || Math.abs(y - YOU.y) < 3) && (Math.abs(x - YOU.x) < 3 && Math.abs(z - YOU.z) < 3 || x > YOU.x0 && x < YOU.x1 && z > YOU.z0 && z < YOU.z1)) return true;
     const r = houseAt(x, z, y);
     if (!r || HERE.on || r.b !== HERE.r.b) return !!r;
-    const f = HERE.f; return f ? x < f.x0 || x > f.x1 || z < f.z0 || z > f.z1 || y != null && (y < f.y0 - 0.3 || y > f.y1) : y != null && Math.abs(y - HERE.y) >= 3;
+    const f = HERE.f; return f ? x < f.x0 || x > f.x1 || z < f.z0 || z > f.z1 || f.own && !f.own(x, z, 0) || y != null && (y < f.y0 - 0.3 || y > f.y1) : y != null && Math.abs(y - HERE.y) >= 3;
   }
 
   /* ================================================================ THE BEAMS
@@ -363,7 +364,8 @@
       const c = cars[i];
       if (!c || !c._lampsOn || !c.pos) continue;
       const dx = x - c.pos.x, dz = z - c.pos.z, d2 = dx * dx + dz * dz;
-      if (d2 > HEAD_REACH * HEAD_REACH || d2 < 0.01) continue;
+      if (d2 > HEAD_REACH * HEAD_REACH) continue;
+      if (d2 < 7) return true;                       // the car itself: whoever sits in it, or stands at its door, is seen by its own lamps
       const f = dx * Math.sin(c.heading) + dz * Math.cos(c.heading);
       if (f > 1 && f * f > HEAD_COS * HEAD_COS * d2) return true;
     }

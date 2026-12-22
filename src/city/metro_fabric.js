@@ -214,7 +214,7 @@
     // VARIANT (high bits, see VARIANTS): 0 is the plain style
     "  float vr = floor( vMfU.w / 256.0 + 0.001 );",
     "  float u = vMfU.x, v = vMfU.y, top = vMfU.z, bays = vMfU.w - vr * 256.0;",
-    "  float vW = mod( vr, 4.0 ), vH = mod( floor( vr / 4.0 ), 4.0 ), vVac = mod( floor( vr / 16.0 ), 2.0 ), vHome = mod( floor( vr / 32.0 ), 2.0 );",
+    "  float vW = mod( vr, 4.0 ), vH = mod( floor( vr / 4.0 ), 4.0 ), vVac = mod( floor( vr / 16.0 ), 2.0 ), vHome = mod( floor( vr / 32.0 ), 2.0 ), vOne = mod( floor( vr / 64.0 ), 2.0 );",
     "  float seed = floor( vMfC.a * 255.0 + 0.5 );",
     "  vec3 N = normalize( vMfN );",
     "  vec3 Vd = normalize( vMfV );",
@@ -247,6 +247,8 @@
     "  float glassy = 0.0;",      // opaque-glass area (spandrels): reflects, never lit
     // (a home goes to bed: uMfHome, city/household.js share(); core/lodlights.js VS_WINDOWS says the same of its dot)
     "  float litP = mix( mix( 0.52 - 0.2 * uMfLate, 0.66 - 0.54 * uMfLate, fOFF ), uMfHome, vHome * ( 1.0 - fOFF ) );",
+    // one household behind one door: all of it is up, or none; then six windows in ten (houseRoll below is the same roll)
+    "  litP = mix( litP, 0.6 * step( mfH( vec3( seed, 19.0, 3.0 ) ), uMfHome / 0.6 ), vOne );",
     "  float litK = 1.0;",
     "  float wall = step( 3.5, mode ) * ( 1.0 - step( 13.5, mode ) ) + step( 14.5, mode ) * ( 1.0 - step( 15.5, mode ) ) + step( 19.5, mode );",
     "  vec3 stoneL = mix( base, vec3( 0.86, 0.83, 0.76 ), 0.55 );",
@@ -945,6 +947,8 @@
     a = f32(a + d); b = f32(b + d); c = f32(c + d);
     return fr(f32(f32(a + b) * c));
   }
+  // a house's household by its seed: up while this is under share / 0.6 (city/household.js); the shaders' own roll
+  function houseRoll(P, i) { const b = P && P.bldgs && P.bldgs[i]; return b ? mfHjs(seedOf(b), 19, 3) : null; }
   function winCells(ax, az, bx, bz, nx, nz, y0, y1, bays) {
     if (!WIN_MODES[bMode] || (bFl & F_BLANK) || ((bVar >> 4) & 1) || bays > 255 || !CBZ.lodLights) return;
     const fh = bFh / 10, top = bTop / 16;
@@ -956,7 +960,7 @@
     const L = Math.hypot(qx, qz) || 1;
     const faceId = Math.floor((((Math.atan2(qz / L, qx / L) * 0.63662 + 4.5) % 4) + 4) % 4);
     const key = bSeed + faceId * 37 + bMode * 5;
-    const office = (bFl & F_OFFICE) ? 1 : 0, maxP = (office ? 0.66 : 0.52) + 0.03;
+    const one = (bVar >> 6) & 1, office = (bFl & F_OFFICE) ? 1 : 0, maxP = (office ? 0.66 : one ? 0.6 : 0.52) + 0.03;
     const keep = CBZ.lodLights.windowKeep ? CBZ.lodLights.windowKeep() : 1;
     winNeed((f1 - f0 + 1) * bays);
     for (let fl = f0; fl <= f1; fl++) {
@@ -969,7 +973,7 @@
         const k = WN++, k3 = k * 3, k4 = k * 4;
         WP[k3] = tX + lx * tC + lz * tS; WP[k3 + 1] = y + tY; WP[k3 + 2] = tZ - lx * tS + lz * tC;
         WA[k4] = bSeed; WA[k4 + 1] = bMode; WA[k4 + 2] = c; WA[k4 + 3] = fl;
-        WB[k4] = qx + 128; WB[k4 + 1] = qz + 128; WB[k4 + 2] = bBay; WB[k4 + 3] = office | (((bVar >> 5) & 1) << 1);
+        WB[k4] = qx + 128; WB[k4 + 1] = qz + 128; WB[k4 + 2] = bBay; WB[k4 + 3] = office | (((bVar >> 5) & 1) << 1) | (one << 2);
       }
     }
   }
@@ -1797,10 +1801,12 @@
       else if (kind === "elevator" || b.type === "silo") { v.silo = true; v.wall = pick(PAL.concrete, 661); }
       else v.wall = shade(b.wall, 0.92 + 0.16 * h(662));
     } else return null;
-    v.vbits = (v.vW & 3) | ((v.vH & 3) << 2) | (b.vacant ? 16 : 0) | (livedIn(b) ? 32 : 0);
+    v.vbits = (v.vW & 3) | ((v.vH & 3) << 2) | (b.vacant ? 16 : 0) | (livedIn(b) ? (b.type === "house" ? 96 : 32) : 0);
     return neighbour(v, prev, h);
   }
-  // SOMEBODY LIVES HERE (variant bit 32): its windows go out at bedtime. A hotel is a block of flats by its type, and has its night porter.
+  // SOMEBODY LIVES HERE (variant bit 32): its windows go out at bedtime. ONE HOUSEHOLD (bit 64, a house): together.
+  // (The seven bits are the last there are: 127 * 256 + 255 is the most an Int16 holds.)
+  // A hotel is a block of flats by its type, and has its night porter.
   const WORKS = { hotel: 1, factory: 1, powerhouse: 1, "elevator-head": 1 };
   function livedIn(b) { return (b.type === "house" || b.type === "row" || b.type === "apt") && !WORKS[b.kind]; }
   function rowVariant(P, b, g, era, h, pick, prev) {
@@ -1818,7 +1824,7 @@
     v.vH = [0, 1, 1, 3, 2][(h(676) * 5) | 0];
     v.bayWin = !b.shop && h(677) < 0.35 && (b.st || 2) >= 2;
     v.cornice = 0.25 + 0.3 * h(678);
-    v.vbits = (v.vW & 3) | ((v.vH & 3) << 2) | (b.vacant ? 16 : 0) | (livedIn(b) ? 32 : 0);
+    v.vbits = (v.vW & 3) | ((v.vH & 3) << 2) | (b.vacant ? 16 : 0) | (livedIn(b) ? (b.type === "house" ? 96 : 32) : 0);
     return neighbour(v, prev, h);
   }
   // not the same as the building before it on the street
@@ -1827,7 +1833,7 @@
     if (prev.wall === v.wall && prev.vbits === v.vbits && prev.style === v.style && prev.painted === v.painted) {
       v.wall = shade(v.wall, h(690) < 0.5 ? 0.86 : 1.12);
       v.vW = (v.vW + 1) & 3; v.vH = (v.vH + (v.vW === 0 ? 1 : 0)) & 3;
-      v.vbits = (v.vbits & 48) | (v.vW & 3) | ((v.vH & 3) << 2);
+      v.vbits = (v.vbits & 112) | (v.vW & 3) | ((v.vH & 3) << 2);
     }
     return v;
   }
@@ -4215,7 +4221,7 @@
     disposeTile: disposeTile, trim: trim, material: material, fadeMaterial: fadeMaterial, tick: tick, uniforms: U,
     cutBuilding: cutBuilding, cutAcquire: metroCutAcquire, cutRelease: metroCutRelease, cutOwners: metroCutOwners,
     nearHex: nearHex, applyCut: applyCut, afterCols: afterCols, setMaterial: setMaterial, tileOfBuilding: tileOfBuilding,
-    houseParts: houseParts, houseSpec: houseSpec,
+    houseParts: houseParts, houseSpec: houseSpec, houseRoll: houseRoll,
     // A private single-house tile for Zillow. Never add it to the streamed
     // tile registry or the collider list, or interrupt a suspended tile job.
     housePortrait(P, i) {
