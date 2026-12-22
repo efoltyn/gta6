@@ -58,7 +58,9 @@
   const CELL = 18;             // m: a cluster's ground cell
   const THICK = [0.06, 0.11, 0.2, 0.36, 0.65, 1.2];      // m: thickness classes inside a cell (a window bar goes long before its wall)
   const MESH_MIN = 1200;       // triangles: a smaller mesh is judged whole
-  const HOT_AFTER = 3;         // rewritten in this many frames running: gathered one by one, every frame
+  const FEW = 96;              // a pool no bigger is asked instance by instance: no clusters to make
+  const HOT_AFTER = 3;         // so is one rewritten this many times in a row (people, traffic, a street being built)
+  const DIVIDE = 3;            // pools divided a frame; the others wait their turn, asked one by one
 
   /* ---- the lens of this frame ------------------------------------------- */
   const V = { on: false, frame: 0, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0,
@@ -302,23 +304,25 @@
     }
     sent(out, w); rec.k = w;
   }
-  // a pool somebody rewrites every frame: each instance on its own, no clusters
-  function gatherHot(rec, im) {
+  // each instance on its own, no clusters. fresh: its owner has written since
+  function gatherEach(rec, im, fresh) {
     GROW = im.userData.packGrow || 0;
-    const a = im.instanceMatrix.array, n = im.count, p = protoOf(im.geometry, im.material), W = im.matrixWorld, plain = isPlain(W), cast = im.castShadow, col = im.instanceColor, ca = col && col.array, cs = col ? col.itemSize : 0;
-    const out = room(rec, "m", n, 16, Float32Array, THREE.InstancedBufferAttribute), d = out.array, co = ca ? room(rec, "c", n, cs, ca.constructor, THREE.InstancedBufferAttribute) : null;
-    if (co) co.normalized = col.normalized;
-    const P = rec.x ? pickRoom(n) : null;
+    const a = im.instanceMatrix.array, n = im.count, p = protoOf(im.geometry, im.material), W = im.matrixWorld, plain = isPlain(W), cast = im.castShadow, P = pickRoom(n);
     let w = 0;
-    for (let i = 0; i < n; i++) {
-      if (!inst(a, i, p, W, plain) || !seen(I.x, I.y, I.z, I.r, I.t, false, cast)) continue;
-      const s = i * 16, t = w * 16; for (let e = 0; e < 16; e++) d[t + e] = a[s + e];
-      if (co) { const u = i * cs, v = w * cs; for (let e = 0; e < cs; e++) co.array[v + e] = ca[u + e]; }
-      if (P) P[w] = i;
-      w++;
+    for (let i = 0; i < n; i++) if (inst(a, i, p, W, plain) && seen(I.x, I.y, I.z, I.r, I.t, true, cast)) P[w++] = i;
+    let same = !fresh && rec.k === w && rec.pk && rec.pk.length >= w;
+    for (let i = 0; same && i < w; i++) if (rec.pk[i] !== P[i]) same = false;
+    if (same || !w) { rec.k = w; return w; }      // (the same ones, as they were: the buffer stands)
+    if (!rec.pk || rec.pk.length < w) rec.pk = new Uint32Array(Math.ceil(w * 1.4)); rec.pk.set(P.subarray(0, w));
+    const col = im.instanceColor, ca = col && col.array, cs = col ? col.itemSize : 0, out = room(rec, "m", w, 16, Float32Array, THREE.InstancedBufferAttribute), d = out.array, co = ca ? room(rec, "c", w, cs, ca.constructor, THREE.InstancedBufferAttribute) : null;
+    if (co) co.normalized = col.normalized;
+    for (let v = 0; v < w; v++) {
+      const s = P[v] * 16, t = v * 16; for (let e = 0; e < 16; e++) d[t + e] = a[s + e];
+      if (co) { const u = P[v] * cs, y = v * cs; for (let e = 0; e < cs; e++) co.array[y + e] = ca[u + e]; }
     }
-    if (w) { sent(out, w * 16); if (co) sent(co, w * cs); if (P) extras(rec, im, P, w); }
-    rec.k = w; return w;
+    sent(out, w * 16); if (co) sent(co, w * cs); if (rec.x) extras(rec, im, P, w);
+    rec.cv = col ? col.version : -1; rec.k = w;
+    return w;
   }
 
   /* ---- what may be divided ------------------------------------------------- */
@@ -345,7 +349,7 @@
 
   /* ---- the renderer asks: false = draw it (as handed back), true = leave it out */
   const swapped = [];
-  let builds = 0;
+  let builds = 0, divided = 0;
   function pack(o, cam) {
     if (!V.on || !(o.isMesh) || cam !== V.cam) return false;
     S.asked++;
@@ -359,7 +363,7 @@
       if (!fit(o) || (g.drawRange && g.drawRange.count !== Infinity)) { g._cbzPackNo = true; return tiny(o, g); }
       if (builds >= 2 || !held(X) || !held(g.attributes.position)) return tiny(o, g);      // (two a frame: a new street comes in whole for a moment)
       builds++; const t0 = performance.now();
-      rec = { o: o, C: null, k: -1, fat: 0, want: 0 };
+      rec = { o: o, C: null, k: -1, fat: 0, want: 0, epoch: -1, lim: 0, flim: 0, need: 0 };
       if (!buildMesh(o, rec)) { g._cbzPackNo = true; return tiny(o, g); }
       g._cbzPk = rec; g.addEventListener("dispose", gone); S.built++; S.buildMs += performance.now() - t0;
     } else if (!sameM(rec.W, o.matrixWorld.elements)) { moveMesh(rec, o); }
@@ -396,25 +400,36 @@
     if (rec === null) return false;
     if (rec === undefined) {
       if (!fit(im)) { im._cbzPk = null; return false; }
-      im._cbzPk = rec = { C: null, k: -1, fat: 0, want: 0, ver: -1, cv: -1, runs: 0, last: 0, hot: false, seenV: im.instanceMatrix.version, tri: tris(im.geometry) };
+      im._cbzPk = rec = { C: null, k: -1, fat: 0, want: 0, ver: -1, cv: -1, runs: 0, last: -99, n: -1, W: undefined, xv: 0, epoch: -1, lim: 0, flim: 0, need: 0, pk: null, tri: tris(im.geometry) };
       im.addEventListener("dispose", gone);
       for (const k in im.geometry.attributes) if (im.geometry.attributes[k].isInstancedBufferAttribute) { (rec.x || (rec.x = [])).push(k); im.geometry._cbzPoolOf = im; }
     }
     if (!im.count) return true;
     if (im.boundingSphere === null) im.computeBoundingSphere();      // (three sorts by it, and rays start with it: measured on the whole pool, before the swap)
     const M = im.instanceMatrix, ver = M.version;
-    if (ver !== rec.seenV) { rec.runs = V.frame - rec.last <= 2 ? rec.runs + 1 : 1; rec.last = V.frame; rec.seenV = ver; if (rec.runs >= HOT_AFTER) rec.hot = true; }
-    else if (rec.hot && V.frame - rec.last > 90) { rec.hot = false; rec.runs = 0; rec.C = null; }
     S.whole += im.count * rec.tri;
     V.limit = im.userData.packFar ? V.far : 1e9; V.flim = foggy(im.material) ? V.fog : 1e9;
-    if (rec.hot) {
+    const moved = rec.W ? !sameM(rec.W, im.matrixWorld.elements) : rec.W === undefined || !isPlain(im.matrixWorld);
+    const fresh = moved || ver !== rec.ver || rec.n !== im.count;
+    if (fresh) { rec.runs = V.frame - rec.last <= 12 ? rec.runs + 1 : 1; rec.last = V.frame; }
+    else if (rec.runs && V.frame - rec.last > 90) rec.runs = 0;
+    const few = im.count <= FEW;
+    if (few || rec.runs >= HOT_AFTER || ((fresh || !rec.C) && divided >= DIVIDE)) {
       S.hot++;
-      if (!gatherHot(rec, im)) { S.skipped++; return true; }
+      let q = 0; if (rec.x) for (const k of rec.x) q += im.geometry.attributes[k].version;
+      const dressed = (im.instanceColor && rec.cv !== im.instanceColor.version) || (rec.x && q !== rec.xv);
+      if (fresh || rec.C || dressed || rec.epoch !== V.epoch || rec.lim !== V.limit || rec.flim !== V.flim) {
+        gatherEach(rec, im, fresh || !!rec.C || dressed);
+        rec.C = null; rec.ver = ver; rec.n = im.count; rec.W = isPlain(im.matrixWorld) ? null : im.matrixWorld.elements.slice();
+        rec.epoch = V.epoch; rec.lim = V.limit; rec.flim = V.flim;
+      }
+      if (!rec.k) { S.skipped++; return true; }
     } else {
-      if (!rec.C || rec.ver !== ver || rec.n !== im.count || (rec.W ? !sameM(rec.W, im.matrixWorld.elements) : !isPlain(im.matrixWorld))) {
-        const t0 = performance.now();
+      if (fresh || !rec.C) {
+        const t0 = performance.now(); divided++;
         if (!buildPool(im, rec)) { im._cbzPk = null; return false; }
         rec.ver = ver; S.built++; S.buildMs += performance.now() - t0;
+        const tr = CBZ.drawPack.trace; if (tr) { const k = (im.name || (im.material && im.material.name) || "pool") + " of " + im.count; tr[k] = (tr[k] || 0) + 1; }      // (tools: who makes it divide again)
       }
       S.pools++;
       if (im.instanceColor && rec.cv !== im.instanceColor.version) rec.k = -1;
@@ -431,7 +446,7 @@
   const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
   function drop(rec) { for (const k of ["m", "c", "i"].concat(rec.x ? rec.x.map((q) => "x_" + q) : [])) if (rec[k]) { freeGL(rec[k]); rec[k] = null; } }
 
-  function gone(e) { const o = e.target, rec = o._cbzPk; if (rec) { drop(rec); rec.k = -1; } if (o.geometry && o.geometry._cbzPoolOf === o) o.geometry._cbzPoolOf = null; }
+  function gone(e) { const o = e.target, rec = o._cbzPk; if (rec) { drop(rec); rec.k = -1; rec.pk = null; if (!rec.C) rec.epoch = -1; } if (o.geometry && o.geometry._cbzPoolOf === o) o.geometry._cbzPoolOf = null; }
 
   function putBack() {
     for (let i = 0; i < swapped.length;) {
@@ -447,7 +462,7 @@
   function begin(cam) {
     if (!cam || cam !== CBZ.camera || cam.isArrayCamera || !cam.isPerspectiveCamera || !wanted()) return false;
     if (cam.parent === null) cam.updateMatrixWorld();
-    V.on = true; V.cam = cam; V.frame++; builds = 0; lens(cam);
+    V.on = true; V.cam = cam; V.frame++; builds = divided = 0; lens(cam);
     S.frame = V.frame; S.asked = S.skipped = S.pools = S.meshes = S.hot = S.clusters = S.repacks = S.bytes = S.sent = S.whole = 0;
     return true;
   }
