@@ -210,6 +210,7 @@
     const cam = CBZ.camera.position;
     const dd = (c.pos.x - cam.x) * (c.pos.x - cam.x) + (c.pos.z - cam.z) * (c.pos.z - cam.z);
     if (dd > 60 * 60) return;
+    if (CBZ.road && CBZ.road.horn) CBZ.road.horn(c);          // (and whoever stands before it hears it)
     if (dd < 34 * 34 && CBZ.sfx && Math.random() < 0.6) CBZ.sfx("horn", { dist: Math.sqrt(dd) });   // a real two-note horn, distance-attenuated
   }
   function updateHonks(dt) {
