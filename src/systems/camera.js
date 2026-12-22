@@ -1305,6 +1305,7 @@
   }
 
   // the numbers, for a probe: `span`/`ceil` are the live room measurement.
+  CBZ.camEnclosed = function () { return encK; };      // 0 in the open .. 1 in a small room (city/mode.js: how near the lens may cut)
   CBZ.camRoomAudit = function () {
     return {
       span: roomSpan, ceil: roomCeil, enc: encK, boom: roomBoom(),

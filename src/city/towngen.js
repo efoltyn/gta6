@@ -1348,7 +1348,9 @@
           // T2 — a vendor STANDS at a counter just inside the door (mirror
           // buildings.js vsx/vsz: a couple metres in from the door face) and the
           // lot carries a REAL shop record Zillow/shops/peds-staffing consume.
-          const ins = Math.min(w, d) / 2 - 2.6;
+          // (behind where the plain counter will stand, below: 2.8 m off the back wall and he 1.2 behind it. It said 2.6 off the
+          // shorter side: the middle of the counter)
+          const ins = (lt.door.nx ? w : d) / 2 - 1.6;
           bb.vendorSpot = { x: lt.cx - lt.door.nx * ins, z: lt.cz - lt.door.nz * ins, face: Math.atan2(lt.door.nx, lt.door.nz) };
           bb.shop = { kind: sk, name: pick.name || "Shop", sign: color };
           // trade-specific flags shops.js / careers feature-detect on the building

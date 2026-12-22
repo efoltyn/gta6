@@ -218,15 +218,19 @@
     configurable: true, enumerable: true,
     get: function () {
       let v = this._cbzArr;
-      if (v == null && this._cbzGone) {
-        v = goRead(this);
-        if (v) { this._cbzArr = v; this._cbzGone = false; GO.live.add(this); }
+      if (v == null) {
+        if (this._cbzZ) { v = CBZ.held.open(this); if (this._cbzGO) GO.live.add(this); }        // (packed, core/heldpack.js)
+        else if (this._cbzGone && this._cbzGO) {
+          v = goRead(this);
+          if (v) { this._cbzArr = v; this._cbzGone = false; GO.live.add(this); }
+        }
       }
       this._cbzSeen = GO.tick;
       return v;
     },
-    set: function (v) { this._cbzArr = v; this._cbzGone = !v; if (v) GO.live.add(this); else GO.live.delete(this); },
+    set: function (v) { this._cbzArr = v; this._cbzZ = null; this._cbzGone = !v; if (v && this._cbzGO) GO.live.add(this); else GO.live.delete(this); },
   };
+  CBZ.arrayDoor = GO_ARRAY;             // (core/heldpack.js hangs the same one on what it packs)
   function goDrop(a) {
     const gl = goGL(), K = gl && self.__cbzGLAttr.get(gl), b = K && K.get(a);
     if (!b || !b.buffer || b.version !== a.version || !a._cbzArr) return false;   // not on the GPU as it stands
@@ -245,11 +249,11 @@
     let n = 0;
     for (const k of names) {
       const a = k === "index" ? g.index : g.attributes[k];
-      if (!a || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a._cbzGO || (a._cbzLazyAttr && !a._cbzLazyDone) || !a.array || a.usage !== 35044) continue;
+      if (!a || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a._cbzGO || (a._cbzLazyAttr && !a._cbzLazyDone) || a.usage !== 35044) continue;
+      if (a._cbzHeld ? !(a._cbzArr || a._cbzZ) : !a.array) continue;                 // (_cbzHeld: the door hangs already, core/heldpack.js)
       a._cbzGO = true;
-      const arr = a.array;
-      Object.defineProperty(a, "array", GO_ARRAY);
-      a._cbzArr = arr; a._cbzGone = false; a._cbzSeen = GO.tick;
+      if (!a._cbzHeld) { const arr = a.array; Object.defineProperty(a, "array", GO_ARRAY); a._cbzArr = arr; }
+      a._cbzGone = false; a._cbzSeen = GO.tick;
       // (r128 gives every attribute a no-op upload hook; whatever is there still runs, first)
       if (a._cbzUploaded) goPend.push(a); else { a._cbzPrevCb = a._cbzUploadCb || null; a.onUpload(goUploaded); }
       n++;
@@ -289,7 +293,8 @@
     const g = it.g, parts = [];
     const M = self.__cbzGLAttr, K = M && M.get(gl);
     const add = function (a) {
-      if (!a || a._cbzPkIndex || a.array || a._cbzQ || a._cbzQn) return true;      // (_cbzPkIndex: core/drawpack.js keeps it in JS)
+      // (_cbzPkIndex: core/drawpack.js keeps it in JS. One that is on the card alone is what this is for: never ask it for its array)
+      if (!a || a._cbzPkIndex || (a._cbzGO ? a._cbzArr || a._cbzZ : a.array) || a._cbzQ || a._cbzQn) return true;
       const b = K && K.get(a); if (!b || !b.buffer) return false;
       const T = b.type === 5126 ? Float32Array : b.type === 5125 ? Uint32Array : b.type === 5123 || b.type === 5131 ? Uint16Array : b.type === 5121 ? Uint8Array : b.type === 5120 ? Int8Array : b.type === 5122 ? Int16Array : null;
       if (!T) return false;

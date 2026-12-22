@@ -50,7 +50,9 @@
   const PI = Math.PI, GR = [], T0 = K._t.S, along = K._t.along;
   const rng = CBZ.seedStream ? CBZ.seedStream("kites:road") : Math.sin;
   const phone = function () { return !!CBZ.isMobileDevice; };
-  const NEAR = function () { return phone() ? 230 : 330; }, FAR = function () { return phone() ? 330 : 450; };
+  // (a phone made them at 230 m and a truck six metres long is twenty points tall there, in open sand: the same distance for everybody.
+  //  In plain view they come into being only out at the edge of it, SHY)
+  const NEAR = function () { return 330; }, FAR = function () { return phone() ? 430 : 450; }, SHY = 0.9, SEEN = 150;
   function pick(a) { return a[Math.min(a.length - 1, (rng() * a.length) | 0)]; }
   function wrap(a) { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; }
   function PA() { return (CBZ.city && CBZ.city.playerActor) || CBZ.player; }
@@ -138,6 +140,11 @@
     car.pos.y = MC.ground(q.x, q.z);
     if (CBZ.carOccupancyClear) CBZ.carOccupancyClear(car);
     t.car = car; t.s = Math.max(0, g.s - t.i * 17); t.crew.length = 0; t.out = false; t.parked = false;
+    /* A PHONE MAKES A CAR WITHOUT A BODY past sixty metres, and builds one for a car that stands only when you are 60 m
+       from it, 24 m when ten others are built, and never on a slow frame (vehicles.js pumpPhoneDeferred). So a checkpoint
+       was two men on an empty road and the pickups came out of the air before your windscreen, with nobody at the wheel:
+       the crew is given its seats here, and a car without a cabin has none. These two have their bodies from the start. */
+    if (car._deferred && CBZ.cityMaterializeCar) { try { CBZ.cityMaterializeCar(car); } catch (e) {} }
     whenBuilt(car, function (c) { const v = (c.group.userData && c.group.userData.carVisual) || c.group, P = v.userData && v.userData.partCtx, d = (c.group.userData && c.group.userData.vehicleDims) || c.dims || {}; if (P && P.bed && MC.dressTruck) MC.dressTruck(v, P.bed, d.width || 2.03); });
     /* THE GUN GOES ON WHEN THERE IS A BED TO PUT IT ON. A car's body is built after the car (vehicles.js _deferred), and
        until then nobody knows where its bed is: every pickup whose body came a moment late drove without its gun for
@@ -196,12 +203,13 @@
       t.car = null;
     });
     if (g.props) { if (g.props.parent) g.props.parent.remove(g.props); g.props = null; }
-    backInCamp(g); g.board = null; g.real = false; g.toll = null;
+    backInCamp(g); g.board = null; g.real = false; g.toll = null; g.due = null;
   }
   function realise(g) {
     const have = GR.filter(function (o) { return o.real && o.state !== "home"; }).length; if (have >= 2 && g.state !== "home") return;
-    let ok = false;
-    g.trucks.forEach(function (t) { if (t.alive && t.men > 0 && !t.car) ok = mint(g, t) || ok; });
+    // one truck and its men a thought (a fifth of a second): two car bodies and six people in one frame are a phone's stumble
+    let ok = false; g.due = g.trucks.filter(function (t) { return t.alive && t.men > 0 && !t.car; });
+    while (g.due.length && !ok) ok = mint(g, g.due.shift());
     if (!ok) return;
     g.real = true;
     if (g.state === "block" || g.state === "cut") setBlock(g, true);
@@ -376,6 +384,8 @@
         } else if (p.hp < p._hp - 0.5) { p._hp = p.hp; const k = p.rage || p.mem; if (!g.foe && k && k.pos && !ours(g, k)) hostile(g, k, "shot"); }
       }
       if (c.engineHp != null && c.engineHp < (t.eng == null ? 100 : t.eng) - 4 && !g.foe && you() && dist(you(), c.pos) < 150) hostile(g, PA(), "shot"); t.eng = c.engineHp == null ? 100 : c.engineHp;
+      // (whoever was given a seat before the car had one, or lost it with the body: in he goes)
+      if (!c._deferred && !c._shed) for (const p of t.crew) if (p.inCar === c && !p.dead && !p._npcAttached && p._role !== "gun") { let ok = false; try { ok = CBZ.carOccupancySeat && CBZ.carOccupancySeat(c, p._role, p, { armed: true, spawned: false }); } catch (e) { ok = false; } if (ok && p.group) p.group.visible = true; }
       const riders = t.crew.filter(function (p) { return p._npcAttached; }), driver = t.crew.find(function (p) { return p._role === "driver"; });
       // the wheel: the next man slides over (six seconds with nobody at it)
       if (!driver && riders.length && !c.dead) { t.noDrive = (t.noDrive || 0) + 0.2; if (t.noDrive > 6) { const n = riders.find(function (p) { return p._role !== "gun"; }); if (n) { if (n._occSeat) { n._occSeat.ped = null; n._occSeat.gone = true; n._occSeat = null; } aboard(t, n, "driver"); t.noDrive = 0; } } } else t.noDrive = 0;
@@ -475,9 +485,12 @@
     else if (g.state === "home") { g.x = c.x; g.z = c.z; }
     else { const q = g.state === "cut" ? g.cut : g.state === "back" ? (g.next === "block" && g.block || c) : { x: g.sx, z: g.sz }, d = Math.hypot(q.x - g.x, q.z - g.z), v = g.state === "back" ? 13 : 19; if (d > 6) { g.h = Math.atan2(q.x - g.x, q.z - g.z); g.x += Math.sin(g.h) * Math.min(d, v * dt); g.z += Math.cos(g.h) * Math.min(d, v * dt); } else if (g.state === "back") { g.state = g.next || "home"; g.next = null; } else if (g.state === "cut" && (g.t += dt) > 150) { g.state = "back"; } else if (g.state === "raid" || g.state === "hunt" || g.state === "seek") { if ((g.t += dt) > 60) calm(g); } }
     const d = dist(P, g);
-    if (!g.real && d < NEAR() && !(g.state === "home" && !c.place)) { if (d > NEAR() * 0.72 || unseen(g.x, g.z)) realise(g); }
+    if (!g.real && d < NEAR() && !(g.state === "home" && !c.place)) { if (d > NEAR() * SHY || unseen(g.x, g.z)) realise(g); }
     else if (g.real && d > FAR() && g.trucks.every(function (t) { return !t.car || dist(P, t.car.pos) > FAR() - 40 && unseen(t.car.pos.x, t.car.pos.z); })) { fold(g); return; }
     if (!g.real) return;
+    if (g.due && g.due.length) { const t = g.due.shift(); if (t.alive && t.men > 0 && !t.car && mint(g, t) && g.set && (g.state === "block" || g.state === "cut")) setBlock(g, true); }
+    // on foot they are seen from as far as they see you (a phone draws nobody past fifty metres who is not marked: peds.js)
+    for (const t of g.trucks) for (const p of t.crew) if (!p.dead && !p._npcAttached && p.pos) p._farDraw = dist(P, p.pos) < SEEN;
 
     // called ahead by the radio they wait for you dark (carlamps.js `lightsOff`), and light up when they come
     g.trucks.forEach(function (t) { if (t.car) t.car.lightsOff = g.state === "cut"; });

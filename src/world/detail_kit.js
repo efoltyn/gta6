@@ -1226,11 +1226,11 @@
     const prev = CBZ.cityProps;
     if (typeof prev === "function") {
       if (prev._worldDetailWrapped) return true;
-      const wrapped = function (city) {
+      const wrapped = CBZ.steps(function* (city) {
         let out;
-        try { out = prev.apply(this, arguments); } finally { runPasses(city); }
+        try { out = yield* CBZ.stepped(prev, this, arguments); yield; } finally { runPasses(city); }
         return out;
-      };
+      });
       for (const k in prev) { if (/Wrapped$/.test(k)) wrapped[k] = prev[k]; }
       wrapped._worldDetailWrapped = true;
       CBZ.cityProps = wrapped;
