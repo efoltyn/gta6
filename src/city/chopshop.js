@@ -181,7 +181,7 @@
       yield* wait(S, 2.6, (t) => hang(c0.x, c0.y + (top - c0.y) * ease(t), c0.z));
       const d = Math.hypot(L.x - c0.x, L.z - c0.z); yield* wait(S, d / 0.8, (t) => hang(c0.x + (L.x - c0.x) * ease(t), top, c0.z + (L.z - c0.z) * ease(t)));
       yield* wait(S, 2.2, (t) => hang(L.x, top + (L.y - top) * ease(t), L.z)); if (C) C.visible = false;
-    } else if (m && !far(S)) {
+    } else if (m && !far(S) && within(m, c0, 3.4)) {                      // (you came back halfway: he takes hold only of what he stands at)
       const E = CBZ.cityErrand, away = 0.75; take(S, m, o, M);
       const dx = L.x - S.bay.x, dz = L.z - S.bay.z, d = Math.hypot(dx, dz) || 1, tx = L.x - dx / d * away, tz = L.z - dz / d * away; E.go(m, tx, tz); let t = 0; const max = 5 + Math.hypot(m.pos.x - tx, m.pos.z - tz);
       while (Math.hypot(m.pos.x - tx, m.pos.z - tz) > 0.7 && t < max) { t += S.dt; if (!manOf(S)) break; yield 0; }
@@ -190,6 +190,7 @@
     }
     place(o, M, L.x, L.y, L.z, q1); o.updateMatrixWorld(true); sfx("thud", { volume: 0.4 }); return L.i;
   }
+  const within = (m, p, r) => Math.hypot(m.pos.x - p.x, m.pos.z - p.z) < r;
   // he takes hold of it (half a second: from where it is into his arms) and it goes where he goes
   function take(S, m, o, M) { S.carry = { o: o, M: M, m: m, rel: m.group.quaternion.clone().invert().multiply(o.quaternion), q0: o.quaternion.clone(), c0: _v.copy(M.c).multiply(o.scale).applyQuaternion(o.quaternion).add(o.position).clone(), k: 0 }; pose(m, "carryPart"); }
   function carryStep(S) {
@@ -271,7 +272,7 @@
     if (!it && f.steps) {                                    // a job in pieces: each cut, carried and fixed by itself
       for (const q of f.steps(c, J.tier)) {
         if (S.halt || !S.car) break; const m = manOf(S), s = spotOf(S, q.at); let o = null, M = null; yield* walk(S, bench.x, bench.z); try { o = q.piece ? q.piece() : null; } catch (e) { o = null; }
-        if (o) { M = measure(o); world().add(o); place(o, M, bench.x, S.bay.y + 0.8, bench.z, o.quaternion.clone()); if (m && !far(S)) take(S, m, o, M); }
+        if (o) { M = measure(o); world().add(o); place(o, M, bench.x, S.bay.y + 0.8, bench.z, o.quaternion.clone()); if (m && !far(S) && within(m, bench, 3)) take(S, m, o, M); }
         yield* walk(S, s.sx, s.sz); S.carry = null; if (!S.car) { if (o && o.parent) o.parent.remove(o); return; }
         q.put(); const g = c._plateG && o && c._plateG[o.userData.plate]; if (o) { if (g) yield* seatIt(S, o, M, g); if (o.parent) o.parent.remove(o); drop3(o); }
         yield* labour(S, q.at, q.sec, f.how || "wrench");
@@ -285,7 +286,7 @@
     if (it) { const i = S.floor.indexOf(it); if (i >= 0) S.floor.splice(i, 1); restack(S, it.spot); }
     const s = spotOf(S, f.at || f.place), m = manOf(S);
     if (o) { M = measure(o); if (!o.parent) { world().add(o); place(o, M, bench.x, S.bay.y + 0.6, bench.z, o.quaternion.clone()); }
-      if (m && !far(S)) take(S, m, o, M); }
+      if (m && !far(S) && within(m, bench, 3)) take(S, m, o, M); }
     yield* walk(S, s.sx, s.sz); S.carry = null;
     if (o) { const c0 = _v.copy(M.c).multiply(o.scale).applyQuaternion(o.quaternion).add(o.position).clone(), y = S.bay.y + S.h + s.y; yield* wait(S, 0.8, (t) => place(o, M, c0.x + (s.x - c0.x) * t, c0.y + (y - c0.y) * t, c0.z + (s.z - c0.z) * t, o.quaternion)); if (o.parent) o.parent.remove(o); if (!it) drop3(o); }
     if (!S.car) return;
