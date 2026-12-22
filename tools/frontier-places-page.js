@@ -14,7 +14,7 @@
                                      stateresidence, stateprivate; the West Wing: cabinetroom, ovaloffice. The Capitol:
                                      rotunda, capitolfloor, chamber, chambergallery. ("house:nightin:ovaloffice" at ten at night)
                    "house:back"      round behind
-                   "house:night"     the front at ten at night
+                   "house:night"     from before the gate at ten at night (inside it one is shot at, and rightly)
      fort: approach, gate, grounds, door and hall are the headquarters; "fort:barracks", "fort:hangar", "fort:armory", "fort:night"
    The JSON of every scene also carries: people near you, their jobs, your stars, the floor you stand on.           */
 (async () => {
@@ -49,11 +49,13 @@
     const ox = b.ox != null ? b.ox : b.group.position.x, oz = b.oz != null ? b.oz : b.group.position.z, fy = b.floorTops && b.floorTops[f] != null ? b.floorTops[f] : f * (b.FH || 3.6) + 0.14, free = (x, z) => !b.clearFloorPoint || b.clearFloorPoint(x, z, 0.7, f);
     // stand on that floor and let it be furnished
     await stand(ox, fy + 0.05, oz, 0.1); for (let i = 0; i < 12; i++) { await step(0.5); P.pos.set(ox, fy + 0.05, oz); P.vy = 0; if (C.game) { C.game.wanted = 0; C.game.heat = 0; } P.hp = P.maxHp || 100; }
-    let best = null; for (let u = -0.42; u <= 0.42; u += 0.06) for (let v = -0.42; v <= 0.42; v += 0.06) { const d = Math.hypot(u * b.w, v * b.d); if (d > (best ? best.d : 0) && free(u * b.w, v * b.d)) best = { d, x: ox + u * b.w, z: oz + v * b.d }; }
+    // the spot from which the middle is in plain sight, as far off as there is one (from the furthest corner one looked at a partition)
+    const hit = {}, sees = (x, z) => { const dx = ox - x, dz = oz - z, l = Math.hypot(dx, dz); return l < 1 || !C.rayColliders || !C.rayColliders(x, fy + 1.5, z, dx / l, 0, dz / l, l - 0.6, hit, { any: true }); };
+    let best = null; for (let u = -0.46; u <= 0.46; u += 0.04) for (let v = -0.46; v <= 0.46; v += 0.04) { const x = ox + u * b.w, z = oz + v * b.d, d = Math.hypot(u * b.w, v * b.d); if (d > (best ? best.d : 1.5) && d < 24 && free(u * b.w, v * b.d) && sees(x, z)) best = { d, x, z }; } note.back = best ? n1(best.d) : null;
     at = best ? [best.x, best.z] : [ox + b.w * 0.3, oz + b.d * 0.3]; to = [ox, oz]; y = fy + 0.05; note.floor = f; note.building = b.name || null; note.dressed = b._govDressed == null ? null : b._govDressed;
     if (C.setFPS) C.setFPS(true); P.hp = P.maxHp || 100; await stand(at[0], y, at[1], 0.2); look(to[0], to[1], 0.06); await step(1.2); P.pos.set(at[0], y, at[1]); look(to[0], to[1], 0.06); await step(0.3);
     return JSON.stringify(Object.assign({ scene: window.__fp, at: [n1(P.pos.x), n1(P.pos.y), n1(P.pos.z)], people: crowd(), stars: g.wanted | 0 }, note)); }
-  else if (what === "approach") { at = SITE.up; to = [SITE.x, SITE.z]; } else if (what === "gate") { at = SITE.gate; to = [SITE.x, SITE.z]; } else if (what === "grounds" || what === "night") { at = SITE.in; to = [ways.x, ways.z]; }
+  else if (what === "approach") { at = SITE.up; to = [SITE.x, SITE.z]; } else if (what === "gate") { at = SITE.gate; to = [SITE.x, SITE.z]; } else if (what === "night" && who !== "fort") { at = [SITE.gate[0], SITE.gate[1] + 6]; to = [ways.x, ways.z]; } else if (what === "grounds" || what === "night") { at = SITE.in; to = [ways.x, ways.z]; }
   else if (what === "door") { at = [ways.x + nx * 6, ways.z + nz * 6]; to = [ways.x, ways.z]; } else if (what === "hall") { at = [ways.x - nx * 2.2, ways.z - nz * 2.2]; to = [ways.x - nx * 14, ways.z - nz * 14]; }
   else if (what === "back") { at = [main.x - nx * (Math.max(main.w, main.d) / 2 + 24), main.z - nz * (Math.max(main.w, main.d) / 2 + 24)]; to = [main.x, main.z]; }
   else { const s = shells.find((q) => new RegExp(what, "i").test(q.name)); if (!s) return JSON.stringify({ place: who, error: "no such view", buildings: shells.map((q) => q.name) }); const d = s.door || { x: s.x, z: s.z + s.d / 2 + 8 }; at = [d.x + (d.x - s.x) * 0.5, d.z + (d.z - s.z) * 0.5]; to = [s.x, s.z]; note.building = s.name; }

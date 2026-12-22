@@ -121,4 +121,5 @@
     over(k,c.d,c.t-.8,{kind:"strip",len:1.4,r:5});over(k,c.d,c.t+1,{kind:"strip",len:1.4,r:5});
   };
   void far;
+  if(C.frontier)C.frontier.roomKit={mid,over,keep,furn,plant,round,crown,canvas,ship,bottles,seat,stand,OAK,DARK,BRASS,STEEL,PAPER};          // (the next house draws with the same hands: vane_rooms.js)
 })(window.CBZ);

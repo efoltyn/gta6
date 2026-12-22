@@ -3599,7 +3599,7 @@
     if (d.kind === "lot") return d.owned ? "land" : "lot";
     if (d.kind === "home") return d.owned ? "home" : "estate";
     if (d.kind === "motel") return "motel";
-    return /fort|brandt|armory|base\b/i.test(d.label) ? "fort" : /renner/i.test(d.label) ? "hq" : "cityhall";
+    return /fort|brandt|armory|base\b/i.test(d.label) ? "fort" : /renner|vane rock/i.test(d.label) ? "hq" : "cityhall";
   }
   function frontierSub(d) {
     const money = function (n) { return n > 0 ? " · $" + Math.round(n).toLocaleString("en-US") : ""; };
