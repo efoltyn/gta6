@@ -268,7 +268,8 @@
   let seq = 0, waveT = 0, wave = 0, quietT = 0, standT = 0;
   function phone() { return CBZ.deviceClass === "phone" || !!CBZ.isMobileDevice; }
   function NEAR() { return phone() ? 250 : 330; }
-  function CAP() { return phone() ? 20 : 44; }
+  // (a phone: 26 with up to eight police beside you. At 20 four men got out of three trucks, the other eight were the crews)
+  function CAP() { return phone() ? 26 : 44; }
   function path(a, b) {
     const kit = CBZ.motorcade && CBZ.motorcade.kit, RG = CBZ.roadGraph, R = kit && kit.roadRoute ? safe(function () { return kit.roadRoute(a, b); }) : null;
     if (!R || !R.pts || R.pts.length < 2 || !RG || !RG.path) return null;
