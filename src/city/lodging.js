@@ -195,8 +195,7 @@
     v.cash = (v.cash | 0) + rate();
     if (CBZ.sfx) CBZ.sfx("coin");
     R.lot = lot; R.room = r; R.plan = plan; R.motel = null; R.until = checkout();
-    say(v, "Room " + (r.n || "") + ". " + where(r) + (CBZ.cityInn && !CBZ.cityInn.late() ? ". I lock up at eleven." : ". Checkout's noon."));      // (city/innhour.js)
-    if (CBZ.city.note) CBZ.city.note("Room " + (r.n || "") + " is yours until noon. Sleep in its bed.", 3.0);
+    say(v, "Room " + (r.n || "") + ". " + where(r) + (CBZ.cityInn && !CBZ.cityInn.late() ? ". It's yours till noon, and I lock up at eleven." : ". It's yours till noon."));      // (city/innhour.js ; she says it, and no note says it after her)
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
 

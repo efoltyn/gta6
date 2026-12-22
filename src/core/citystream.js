@@ -42,7 +42,8 @@
        { name, pure: true when fn only adds objects + colliders/platforms
          and nothing else holds what it made (then it can be freed and re-run),
          defer: true for a job wider than a lot (a district): it is never
-         run inside the world build, the streamer builds it (see sliceAt) }.
+         run inside the world build, the streamer builds it (see sliceAt),
+         see: true for what has no far copy: it stands out to the haze (more, below) }.
        Nothing may depend synchronously on fn having run.
 
    ?stream=1 streams (opt-in for now, see CFG.CITY_STREAM below); without it
@@ -468,7 +469,7 @@
     const s = CBZ.slice;
     if (!s) { fn(); return null; }
     if (s.stream && capturing && rectKeeps(rect)) { fn(); return null; }
-    const job = { rect: rect, fn: fn, steps: steps && steps.length > 1 ? steps : null, gen: (opts && opts.gen) || null, name: (opts && opts.name) || "", pure: !!(opts && opts.pure), state: "queued", parent: s.stream ? capturing : null };
+    const job = { rect: rect, fn: fn, steps: steps && steps.length > 1 ? steps : null, gen: (opts && opts.gen) || null, name: (opts && opts.name) || "", pure: !!(opts && opts.pure), state: "queued", parent: s.stream ? capturing : null, see: seesFar(opts && opts.name, opts) };
     /* opts.defer: A DISTRICT IS NEVER BUILT INSIDE THE WORLD BUILD. A job
        whose rect is wider than a lot can touch the keep circle without lying
        inside it, and what the world build makes beyond that circle the prune
@@ -485,6 +486,21 @@
     if (s.stream) jobs.push(job);         // later, when the player comes near
     return job;
   };
+
+  /* WHAT HAS NO FAR COPY IS THERE BEFORE THE HAZE LETS IT BE SEEN. The keep circle is the ring where near things take
+     over from far ones, on a phone some 300 m. In Gang City the metro's tiles stand past it. Frontier has far copies of
+     its houses and of nothing else: a road, a town's streets, its poles and woods, a smelter's chimney of 42 m, a jail's
+     towers came into clear air at 300 m (a chimney 90 pixels high). Such a job (`see`) is wanted out to where the fog
+     closes, and stays as far. In Frontier that is every job but a house's (COPIED); elsewhere whoever asks for it. */
+  const COPIED = /^(town lot|shell|bank dress|casino)\b/;
+  function seesFar(name, opts) { return opts && opts.see != null ? !!opts.see : !!CBZ.FRONTIER && !COPIED.test(name || ""); }
+  function more(j) {
+    if (!j.see || !CBZ.slice) return 0;
+    const SG = CBZ.sight(), v = SG.airborne ? 0 : CBZ.slice.view();
+    // (what is laid in many steps, a town's ground, its woods, begins a little sooner: five seconds of road on a slow phone)
+    return v > 0 ? Math.max(0, SG.far + ((j.gen || j.steps) && !(CBZ.memory && CBZ.memory.tight) ? 142 : 12) - v) : 0;
+  }
+  CBZ.streamMore = more;
 
   /* A JOB ITS OWNER DECIDES ABOUT (city/house_metro.js: a metro suburb's
      house made real while the player is on its street). Built now, under the
@@ -619,7 +635,7 @@
       // Never dispose a geometry whose CPU arrays were already freed (unpark would
       // crash WebGL reading null.byteLength); when disposing, clear _cbzUploaded so
       // freeStaticArrays / gpuOnlyAttrs know the buffer must upload before dropping.
-      if (!g || !g.dispose || !g.attributes || g._cbzFreed || g._shared || (g.userData && g.userData._shared) || !reuploadable(g)) return;
+      if (!g || !g.dispose || !g.attributes || g._shared || (g.userData && g.userData._shared) || !reuploadable(g)) return;
       g.dispose();
       for (const k in g.attributes) if (g.attributes[k]) g.attributes[k]._cbzUploaded = false;
       if (g.index) g.index._cbzUploaded = false;
@@ -961,7 +977,7 @@
     while (st.length) { const o = st.pop(), ch = o.children; all.push(o); for (let i = 0; i < ch.length; i++) if (!isBody(ch[i])) st.push(ch[i]); }
     for (let i = 0; i < all.length; i++) {
       const o = all[i];
-      if (o.isInstancedMesh) { o.count = 0; o.instanceMatrix = (nothing(), NILM); o.instanceColor = null; if (o.dispose) o.dispose(); }
+      if (o.isInstancedMesh) { if (o.dispose) o.dispose(); o.count = 0; o.instanceMatrix = (nothing(), NILM); o.instanceColor = null; }
       if (o.geometry) { o.geometry = nothing(); o._cbzPk = undefined; }
       o.parent = null; o.children = []; o.visible = false; o.userData = { _cbzFreed: true };
     }
@@ -1253,7 +1269,8 @@
      on the GPU its normal / colour / uv / material arrays are dropped. A lost
      GL context cannot re-upload them: systems/glcontext.js reloads the page
      at the player's position instead (CBZ.freedStaticArrays says so). */
-  function dropArray() { this.array = null; CBZ.freedStaticArrays = true; }
+  // (a phone packs it instead: core/heldpack.js after)
+  function dropArray() { if (CBZ.held && CBZ.held.after(this)) return; this.array = null; CBZ.freedStaticArrays = true; }
   const KEEP = { position: 1 };
   /* opts.merged: a root whose merged meshes nothing far-culls (the prison:
      core/farcull.js is city-only, so no batch there is ever evicted and
@@ -1433,14 +1450,14 @@
                 g.computeBoundingSphere = g.computeBoundingBox = function () {};
                 o.raycast = function () {};
                 const ix = g.index;
-                if (ix && !ix._cbzGO && hasArray(ix)) { if (ix._cbzUploaded) { ix.array = null; CBZ.freedStaticArrays = true; } else ix.onUpload(dropArray); }
+                if (ix && !ix._cbzGO && hasArray(ix)) { if (ix._cbzUploaded) dropArray.call(ix); else ix.onUpload(dropArray); }
               }
               else if (o.raycast === window.THREE.Mesh.prototype.raycast) o.raycast = raycastBare;
               for (const k in g.attributes) {
                 if (KEEP[k] && !gpuOnly) continue;
                 const a = g.attributes[k];
                 if (!a || a._cbzGO || a._cbzKeep || a.isInterleavedBufferAttribute || !hasArray(a)) continue;
-                if (a._cbzUploaded) { a.array = null; CBZ.freedStaticArrays = true; } else a.onUpload(dropArray);
+                if (a._cbzUploaded) dropArray.call(a); else a.onUpload(dropArray);
                 n++;
               }
             }
@@ -1523,7 +1540,7 @@
   const prunedCells = new Map();
   const jobOfTop = new WeakMap();
   function prunedJob(name, rect) {
-    const job = { rect: rect, name: name, pure: false, state: "parked", _needsBatch: true, objs: [], cols: [], plats: [] };
+    const job = { rect: rect, name: name, pure: false, state: "parked", _needsBatch: true, objs: [], cols: [], plats: [], see: seesFar(name) };
     prunedJobs.push(job); jobs.push(job);
     return job;
   }
@@ -1660,9 +1677,9 @@
   /* A PHONE NEAR ITS LIMIT LETS GO, FARTHEST FIRST. Safari closes the page between
      1,000 and 1,500 MB, without a word; core/heldpack.js adds up what the world holds
      every few seconds (CBZ.memory.mb) and asks here.
-       tight 1 (from 660 MB)   nothing is kept past the keep circle for the way back,
+       tight 1 (from 690 MB)   nothing is kept past the keep circle for the way back,
                                and what nobody reads is packed at once;
-       tight 2 (from 760 MB)   the haze closes in by up to a quarter (core/sight.js),
+       tight 2 (from 770 MB)   the haze closes in by up to a quarter (core/sight.js),
                                a little a second: what stands farthest goes first.
      Each lets go again a good way under where it began, so that it does not swing. */
   const LIMIT = 700;
@@ -1671,7 +1688,7 @@
   CBZ.memoryWatch = function (M) {
     if (!CBZ.isMobileDevice || CFG.MEMORY_WATCH === false) { M.tight = 0; CBZ.memoryView = 1; return; }
     M.limit = LIMIT;
-    const was = M.tight, up = M.mb > LIMIT + 60 ? 2 : M.mb > LIMIT - 40 ? 1 : 0, down = M.mb < LIMIT - 80 ? 0 : M.mb < LIMIT + 10 ? 1 : 2;
+    const was = M.tight, up = M.mb > LIMIT + 70 ? 2 : M.mb > LIMIT - 10 ? 1 : 0, down = M.mb < LIMIT - 50 ? 0 : M.mb < LIMIT + 20 ? 1 : 2;
     M.tight = up > was ? up : Math.min(was, down);
     if (M.tight !== was) { const L = CBZ.streamStats.tight || (CBZ.streamStats.tight = []); L.push([Math.round(M.mb), was, M.tight]); if (L.length > 24) L.shift(); }
   };
@@ -1754,9 +1771,9 @@
   function takeOut(j) {
     if (held(j)) return;                              // (asked for after the plan listed it)
     const t0 = performance.now();
-    if (j.state === "built" && j.objs && !rectKeeps(j.rect, past(HYST) + (j.spill || 0))) { park(j); const ms = performance.now() - t0; CBZ.streamStats.ms.park += ms; slowNote(j, "park", ms); }
+    if (j.state === "built" && j.objs && !rectKeeps(j.rect, past(HYST) + (j.spill || 0) + more(j))) { park(j); const ms = performance.now() - t0; CBZ.streamStats.ms.park += ms; slowNote(j, "park", ms); }
     const t1 = performance.now();
-    if (j.state === "parked" && j.fn && !j.noFree && !rectKeeps(j.rect, past(FREE_DIST))) { freeJob(j); const ms = performance.now() - t1; CBZ.streamStats.ms.free += ms; slowNote(j, "free", ms); }
+    if (j.state === "parked" && j.fn && !j.noFree && !rectKeeps(j.rect, past(FREE_DIST) + more(j))) { freeJob(j); const ms = performance.now() - t1; CBZ.streamStats.ms.free += ms; slowNote(j, "free", ms); }
   }
   // THE PLAN (10 Hz): re-centre, what is wanted (nearest first, what lies
   // ahead counts as nearer), what is in view now (done now), what goes
@@ -1792,7 +1809,7 @@
     for (let i = 0; i < jobs.length; i++) {
       const j = jobs[i];
       if (j.state === "built") continue;
-      if (((VIEW > 0 || force) && jobKeeps(j, spillOf(j))) ||
+      if (((VIEW > 0 || force) && jobKeeps(j, spillOf(j) + more(j))) ||
           (airLM && isAirLandmark(j) && airLandmarkInRange(j, EYE.x, EYE.z, AH, lead, spillOf(j))) ||
           held(j)) {
         want.push(j);
@@ -1832,6 +1849,12 @@
     const list = force ? (firstN && CBZ.streamStats.first || (CBZ.streamStats.first = [])) : null;      // a forced plan's jobs, for the tools: name, ms, metres
     for (const j of want) {
       if (j.state === "built") continue;           // a parent's run built it inline
+      // (the first plan stands behind the card, and everybody waits for it: what is past the near ring and out of the picture
+      // comes in the frames after, nearest first)
+      if (force && more(j) > 0 && CBZ.sightCanSee) {
+        const r = j.rect, d = Math.sqrt(Math.min(jobDist(j, EYE.x, EYE.z), jobDist(j, P.pos.x, P.pos.z))), w = Math.hypot(r.maxX - r.minX, r.maxZ - r.minZ) / 2;
+        if (d > VIEW + spillOf(j) && (d > EYE.far || !CBZ.sightCanSee((r.minX + r.maxX) / 2, null, (r.minZ + r.maxZ) / 2, w))) { rest.push(j); continue; }
+      }
       if (force) {
         const b0 = performance.now();
         if (ms && b0 - t0 > ms) { CBZ.streamStats.ms.plan += b0 - t0; firstMs += b0 - t0; return false; }
@@ -1839,7 +1862,7 @@
         if (list.length < 90) list.push([j.name || "?", Math.round(performance.now() - b0), Math.round(j._key)]);
         continue;
       }
-      const sp = spillOf(j), Vs = (VIEW + sp) * (VIEW + sp), Ss = (SOON + sp) * (SOON + sp);
+      const sp = spillOf(j), mr = more(j), Vs = (VIEW + sp) * (VIEW + sp), Ss = (SOON + sp + mr) * (SOON + sp + mr);
       const isHold = held(j);
       if (!isHold && VIEW > 0 && !EYE.airborne && !inAircraft && (jobDist(j, EYE.x, EYE.z) < Vs || jobDist(j, P.pos.x, P.pos.z) < Vs)) {
         if (inSteps(j) && CFG.STREAM_URGENT_STEPS !== false) {
@@ -1880,10 +1903,10 @@
     const out = [];
     for (const j of jobs) {
       const keepAirLM = (airLM && isAirLandmark(j) && airLandmarkInRange(j, EYE.x, EYE.z, AH, lead, past(HYST) + (j.spill || 0))) || held(j);
-      if (j.state === "built" && j.objs && !keepAirLM && !rectKeeps(j.rect, past(HYST) + (j.spill || 0))) out.push(j);
+      if (j.state === "built" && j.objs && !keepAirLM && !rectKeeps(j.rect, past(HYST) + (j.spill || 0) + more(j))) out.push(j);
       // a parked job this far out is freed outright (it re-runs if the player
       // comes back); pruned boot content has no fn and stays parked
-      else if (j.state === "parked" && j.fn && !j.noFree && !keepAirLM && !rectKeeps(j.rect, past(FREE_DIST))) out.push(j);
+      else if (j.state === "parked" && j.fn && !j.noFree && !keepAirLM && !rectKeeps(j.rect, past(FREE_DIST) + more(j))) out.push(j);
     }
     plan.out = out; plan.oi = 0;
     if (force) {
@@ -1944,7 +1967,7 @@
       const j = plan.want[plan.wi++];
       const lm = isAirLandmark(j);
       if (j.state === "built") continue;
-      if (!jobKeeps(j, spillOf(j)) && !held(j)) {
+      if (!jobKeeps(j, spillOf(j) + more(j)) && !held(j)) {
         const EYE2 = CBZ.sight();
         if (!(lm && (EYE2.airborne || (P0 && P0._aircraft)) && airLandmarkInRange(j, EYE2.x, EYE2.z, null, 0, spillOf(j)))) continue;
       }

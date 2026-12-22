@@ -90,7 +90,7 @@
   C.onUpdate&&C.onUpdate(41.96,dt=>{
     if(!FIELDS.length||g.mode!=="city"||(t-=dt)>0)return;t=1;
     const p=C.player&&C.player.pos,A=C.city&&C.city.arena,I=C.interactions;if(!p||!A)return;
-    for(const f of FIELDS)if(f.A===A)for(const q of f.planes)if(!q.rec&&!q.failed&&C.citySpawnMilitaryUnit&&C.airframes&&Math.abs(p.x-q.x)+Math.abs(p.z-q.z)<340){
+    for(const f of FIELDS)if(f.A===A)for(const q of f.planes)if(!q.rec&&!q.failed&&C.citySpawnMilitaryUnit&&C.airframes&&(d=>d<(C.sight?C.sight().far:340)+70&&(q.tried||(q.tried=1,d<250)||!C.sightMayStand||C.sightMayStand(q.x,q.z,6)))(Math.hypot(p.x-q.x,p.z-q.z))){
       try{q.rec=C.citySpawnMilitaryUnit(null,q.x,q.z,q.face,{civilAirframe:q.type,name:q.name,hot:true,y:0});}catch(e){console.error("[marigold]",e);}
       if(!q.rec){q.failed=true;continue;}
       const d=q.rec.aircraftDims||{length:8.3,fuselage:1.2,height:2.7},s=Math.abs(Math.sin(q.face))>.7,a=(d.length||8)*.42,b=(d.fuselage||1.2)*.6,col={minX:q.x-(s?a:b),maxX:q.x+(s?a:b),minZ:q.z-(s?b:a),maxZ:q.z+(s?b:a),y0:.2,y1:Math.min(3.2,(d.height||2.7)*.8),ref:null,veh:q.rec.group};

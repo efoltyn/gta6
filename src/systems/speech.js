@@ -35,7 +35,8 @@
      - one line per speaker; a new line replaces his old one
      - at most MAX lines on screen; the nearest speakers win
      - a few words: whole sentences that fit two short lines, else the first
-       clause, else nothing. Never a wall of text.
+       clause, else nothing. Never a wall of text. (What is meant to be heard goes
+       on in the next breath: say() WHAT IS MEANT TO BE HEARD.)
      - scales down and fades out with distance; fades when a wall is between
        you and the speaker
      - the player does not narrate himself. Lines with no one in the world to
@@ -170,7 +171,7 @@
     if (s && s.el.parentNode) s.el.parentNode.removeChild(s.el);
     live.splice(i, 1);
   }
-  function clear() { while (live.length) drop(live.length - 1); }
+  function clear() { while (live.length) drop(live.length - 1); TAIL.forEach(function (t) { clearTimeout(t); }); TAIL.clear(); }
 
   function playing() {
     const g = CBZ.game;
@@ -230,9 +231,16 @@
     if (d > ear) { refused++; return false; }
     const raw = words(text, spk);
     if (!raw || (!opts.phone && !opts.aloud && isNarration(spk, raw))) { narration++; return false; }
-    const line = few(raw);
+    /* WHAT IS MEANT TO BE HEARD IS SAID TO ITS END, a breath at a time. A few words over a head is the rule, and for a passer-by
+       it is enough; but the same rule took the end off every order that came over the radio: "They know where you are." and not
+       "Move.", "It's over." and not "Stay where you are till we've been through every room.", and a first sentence of fifty-seven
+       letters was not said at all. The telephone, whoever is forced or important, and a line somebody gave its two and a half
+       seconds go on in the next breath. A new line from the same mouth ends it. */
+    const mouth = opts.phone ? "phone" : spk; hush(mouth);
+    const breaths = !opts.radio && raw.length > CHARS && (opts.phone || opts.force || opts.important || +opts.secs >= 2.6) ? pieces(raw) : null;
+    const line = breaths && breaths.length > 1 ? breaths[0] : few(raw);
     if (!line) { refused++; return false; }
-    const life = Math.min(4, Math.max(1.6, (+opts.secs || (1.2 + line.length * 0.045))));
+    const life = breaths && breaths.length > 1 ? secsOf(line) + 0.2 : Math.min(4, Math.max(1.6, (+opts.secs || (1.2 + line.length * 0.045))));
     let s = null;
     for (let i = 0; i < live.length; i++) if (live[i].spk === spk) { s = live[i]; break; }
     if (!s) {
@@ -267,8 +275,11 @@
       if (rig._fa) rig._fa.nextPick = 0;
     }
     lastSaid.spk = spk; lastSaid.t = now;
+    if (breaths && breaths.length > 1) TAIL.set(mouth, setTimeout(function () { TAIL.delete(mouth); say(spk, breaths.slice(1).join(" "), Object.assign({}, opts, { force: true, secs: 0 })); }, (life - 0.2) * 1000));
     return true;
   }
+  const TAIL = new Map();                          // mouth -> the timer of its next breath
+  function hush(mouth) { const t = TAIL.get(mouth); if (t != null) { clearTimeout(t); TAIL.delete(mouth); } }
   function rigOf(s) {
     if (!s) return null;
     if (isPlayer(s)) return CBZ.playerChar || null;
@@ -513,7 +524,7 @@
     const last = bits.length ? bits.pop() : "";
     return lines(bits.map(function (t) { return { by: by, line: t }; }), function () { fn(last); });
   }
-  function stopAll() { while (running.length) running.pop().stop(); }
+  function stopAll() { while (running.length) running.pop().stop(); TAIL.forEach(function (t) { clearTimeout(t); }); TAIL.clear(); }
 
   CBZ.speech = {
     pieces: pieces,

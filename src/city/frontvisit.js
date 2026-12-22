@@ -164,7 +164,7 @@
   }
   // the salute: the right arm up and across, the hand at the brim, while he looks at you (after the pose)
   // ...and he looks at you while you stand before him (his post turned him the way he had come)
-  if (CBZ.onAlways) CBZ.onAlways(61.4, function (dt) { if (!V || !V.man || V.man.dead) return; const P = you(); if (V.near && P && V.man.group && d2(P, V.man.pos) < 9) { V.man.group.rotation.y = Math.atan2(P.x - V.man.pos.x, P.z - V.man.pos.z); } if (!(V.salute > 0)) return; V.salute -= dt; const p = V.man, r = p && !p.dead && p.char && p.char.parts && p.char.parts.ra; if (r) { r.rotation.x = -2.55; r.rotation.z = 0.9; } });
+  if (CBZ.onAlways) CBZ.onAlways(61.4, function (dt) { if (!V || !V.man || V.man.dead) return; const P = you(); if (V.near && P && V.man.group && d2(P, V.man.pos) < 9) { V.man.group.rotation.y = Math.atan2(P.x - V.man.pos.x, P.z - V.man.pos.z); } const p = V.man, ch = p.char; if (!ch || !CBZ.saluteArm || !(V.salute > 0 || ch._saluting)) return; V.salute = Math.max(0, (V.salute || 0) - dt); CBZ.saluteArm(ch, Math.min(1, V.salute / 0.3)); });
 
   // ---- it goes ------------------------------------------------------------------------------------
   function leave() {

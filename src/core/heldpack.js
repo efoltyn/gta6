@@ -20,6 +20,12 @@
    The door is core/batch.js's (GO_ARRAY, the arrays that live on the card alone):
    one `array` for all three, here, packed, or on the card.
 
+   THE SAME FOR WHAT THE CARD HAS. An array used to be thrown away once the card had it
+   and fetched back when somebody asked, which waits for the card. Now it is packed
+   instead (after): a fifth of its size, and nobody waits for anything. And so the card
+   need not keep what nobody draws (leave): what has not been drawn for a while, and is
+   not standing in front of you, leaves it, and its next draw sends it again.
+
    It walks the scene and the parked districts a little every frame, and adds up what
    it meets: CBZ.memory, the one number the game can watch (see WHAT IT COMES TO).
 ============================================================ */
@@ -80,12 +86,13 @@
 
   /* ---- one array at a time, a chunk at a time --------------------------------- */
   let job = null;                      // { h, src, W, st, o, parts, v, seen }
-  const queue = [];
+  const queue = [], fresh = [];        // (fresh: the card has them since just now)
+  let freshB = 0;
   function begin(h, st) {
     const src = h._cbzArr; if (!src) return null;
     return { h: h, src: src, W: words(src), st: st, o: 0, parts: [], v: h.version, seen: h._cbzSeen };
   }
-  const moved = (J) => J.h._cbzArr !== J.src || J.h.version !== J.v || J.h._cbzSeen !== J.seen;
+  const moved = (J) => J.h._cbzArr !== J.src || J.h.version !== J.v || (!J.f && J.h._cbzSeen !== J.seen);
   function step(J) {                   // false: more to do
     const src = J.src, B = src.byteLength, n = Math.min(CHUNK, B - J.o);
     let s;
@@ -99,7 +106,12 @@
   }
   function finish(J) {
     const h = J.h, src = J.src; let z = 0; for (const p of J.parts) z += p.length;
-    if (z > src.byteLength * 0.8) { h._cbzNoPack = true; return; }
+    if (z > src.byteLength * 0.8) {
+      // (nothing in it repeats. One the card has goes as it always did: core/batch.js, core/citystream.js)
+      h._cbzNoPack = true;
+      if (J.f && h._cbzOn && h._cbzOn.version === h.version) { h._cbzArr = null; h._cbzGone = !!h._cbzGO; CBZ.freedStaticArrays = true; }
+      return;
+    }
     h._cbzZ = { p: J.parts, T: src.constructor, n: src.length, st: J.W ? J.st : 0, z: z, at: tick(), r: new WeakRef(src.buffer), o: src.byteOffset };
     h._cbzArr = null; if (h._cbzGO) h._cbzGone = false;
     S.packed++;
@@ -116,8 +128,35 @@
       const W = Z.st ? words(a) : null, st = Z.st; if (W) for (let i = st; i < W.length; i++) W[i] += W[i - st];
     }
     h._cbzZ = null; h._cbzArr = a;
+    h._cbzWas = Z; Z.v = h.version; Z.at = tick(); was.push(h);
     S.opened++; S.openMs += performance.now() - t0;
     return a;
+  }
+  // opened for the card and for nobody else (core/instcull.js, from inside three's upload): it is packed as it was
+  const was = [];
+  function again(h) {
+    const Z = h._cbzWas; h._cbzWas = null;
+    if (!Z || !h._cbzArr || Z.v !== h.version || Z.at !== tick()) return;
+    Z.r = new WeakRef(h._cbzArr.buffer); Z.o = h._cbzArr.byteOffset; Z.at = tick();
+    h._cbzArr = null; h._cbzZ = Z; if (h._cbzGO) h._cbzGone = false;
+    S.packed++;
+  }
+  /* The card has it (core/batch.js goDrop, core/citystream.js dropArray): packed, soon.
+     True when that is seen to; false, and the caller throws it away as before. */
+  function after(h) {
+    if (!on()) return false;
+    if (h._cbzZ) return true;
+    if (!h._cbzGO && !h._cbzHeld && !hang(h, "array")) return false;
+    const a = h._cbzArr; if (!a || h._cbzNoPack || h._cbzPkIndex) return false;
+    if (a.byteLength >= MIN && !h._cbzFresh) { h._cbzFresh = true; fresh.push(h); freshB += a.byteLength; }
+    return true;
+  }
+  function hang(h, key) {
+    const d = Object.getOwnPropertyDescriptor(h, key), a = d && !d.get ? d.value : null;
+    if (!a || !a.buffer || !(a.buffer instanceof ArrayBuffer)) return false;
+    Object.defineProperty(h, key, CBZ.arrayDoor);
+    h._cbzArr = a; h._cbzHeld = true; h._cbzSeen = tick(); h._cbzHv = h.version;
+    return true;
   }
   const tick = () => (CBZ.gpuOnlyStats ? CBZ.gpuOnlyStats.tick : 0);
 
@@ -127,17 +166,15 @@
      hung and nothing else; from then on it is known when it was last read. */
   function look(h, key, st, unseen, rest) {
     if (h._cbzZ) { if (tick() - h._cbzZ.at > 7200 && h._cbzZ.r.deref()) { open(h); h._cbzNoPack = true; S.inHand++; } return; }
-    if (h._cbzNoPack || h._cbzPkIndex) return;
+    if (h._cbzNoPack || h._cbzFresh || (h._cbzPkIndex && !h._cbzHeld)) return;
     if (!h._cbzGO && !h._cbzHeld) {
       const d = Object.getOwnPropertyDescriptor(h, key), a = d && !d.get ? d.value : null;
-      if (!a || !a.buffer || a.byteLength < MIN || !(a.buffer instanceof ArrayBuffer)) return;
-      Object.defineProperty(h, key, CBZ.arrayDoor);
-      h._cbzArr = a; h._cbzHeld = true; h._cbzSeen = tick(); h._cbzHv = h.version;
+      if (a && a.byteLength >= MIN) hang(h, key);
       return;
     }
     const a = h._cbzArr; if (!a || a.byteLength < MIN) return;
     if (h._cbzHv !== h.version) { h._cbzHv = h.version; h._cbzSeen = tick(); return; }           // (written since: it is somebody's work)
-    if (!unseen && !h._cbzUploaded) return;                                                      // (in view and not drawn yet: its turn is next)
+    if (!unseen && !h._cbzOn && !h._cbzUploaded && !h._cbzPkIndex) return;                                                      // (in view and not drawn yet: its turn is next)
     if (tick() - (h._cbzSeen || 0) < (unseen ? rest : rest * 2)) return;
     if (h._cbzAsk) return;
     h._cbzAsk = true; queue.push(h, st);
@@ -154,20 +191,21 @@
      A page cannot ask a phone how much it holds (Safari does not say). But nearly all
      of it hangs in the scene or in a parked district, and this walk passes it every few
      seconds: the arrays in JS, the packed ones, what is on the card, and how many things
-     there are. CBZ.memory.mb is their sum over a start that does not move (the scripts,
-     the engine, the sky). Near the limit (core/citystream.js asks) the farthest
+     there are. CBZ.memory.mb is their sum over a start (base) that this walk cannot see:
+     the scripts, the engine, every record that hangs in no scene (weighed 22 Dec: 340 at
+     the start of play, more after an hour). What is on the card is exact, buffer by buffer. Near the limit (core/citystream.js asks) the farthest
      districts are let go first. */
-  const M = CBZ.memory = { mb: 0, arrays: 0, card: 0, things: 0, parked: 0, limit: 0, tight: 0, at: 0, base: 270, packed: 0, packedTo: 0 };          // (packed: what the packed ones would take open, and what they take)
+  const M = CBZ.memory = { mb: 0, arrays: 0, card: 0, things: 0, parked: 0, limit: 0, tight: 0, at: 0, base: 360, packed: 0, packedTo: 0 };          // (packed: what the packed ones would take open, and what they take)
   const THING = 1150;                  // bytes a scene object takes with its record (three's own object, weighed), before its arrays
   let turn = 0, sum = null;
+  const FRAME_B = function () { const c = CBZ.renderer && CBZ.renderer.domElement; return c ? c.width * c.height * 36 : 0; };      // (the picture itself: colour and depth, four times over, and once to show)
   function count(h) {                  // an array, once a turn
     if (h._cbzTurn === turn) return; h._cbzTurn = turn;
     const Q = h._cbzQ, d = h._cbzGO || h._cbzHeld || h._cbzPkIndex ? null : Object.getOwnPropertyDescriptor(h, "array");
-    const a = h._cbzPkIndex ? h._cbzPkArr : d ? d.value : h._cbzArr;
-    if (a) h._cbzBytes = a.byteLength;                       // (what it weighs, known while it is here)
+    const a = h._cbzPkIndex && !h._cbzHeld ? h._cbzPkArr : d ? d.value : h._cbzArr;
+    if (a) h._cbzBytes = a.byteLength;
     if (h._cbzZ) { sum.raw += h._cbzZ.n * h._cbzZ.T.BYTES_PER_ELEMENT; sum.z += h._cbzZ.z; }
     sum.js += a ? a.byteLength : h._cbzZ ? h._cbzZ.z : Q ? (Q._cbzZ ? (sum.raw += h.count * 6, sum.z += Q._cbzZ.z, Q._cbzZ.z) : h.count * 6) : 0;
-    if (h._cbzUploaded || h._cbzPkIndex) sum.card += h._cbzBytes || h.count * h.itemSize * 2;
   }
 
   const stack = [];                    // [object, unseen] pairs still to walk
@@ -179,7 +217,7 @@
   function shelf(L) {
     const one = function (v) {
       if (!v || typeof v !== "object") return;
-      if (v.attributes) { for (const k in v.attributes) { const a = v.attributes[k]; if (a && !a.isInterleavedBufferAttribute) count(a); } if (v.index) count(v.index); lookGeo(v, true, REST); }
+      if (v.attributes) { v._cbzMet = turn; for (const k in v.attributes) { const a = v.attributes[k]; if (a && !a.isInterleavedBufferAttribute) count(a); } if (v.index) count(v.index); lookGeo(v, true, REST); }
       else for (const k in v) if (v[k] && v[k].isBufferGeometry) one(v[k]);
     };
     if (L instanceof Map) L.forEach(one); else for (const k in L) one(L[k]);
@@ -187,51 +225,126 @@
   function again() {
     if (sum) {
       const px = CBZ.renderer && CBZ.renderer.info ? CBZ.renderer.info.memory.textures : 0;
-      M.arrays = sum.js / 1048576; M.card = sum.card / 1048576 + px * 0.36; M.things = sum.n; M.parked = sum.away; M.packed = sum.raw / 1048576; M.packedTo = sum.z / 1048576;
+      M.arrays = sum.js / 1048576; M.card = (cardB + FRAME_B()) / 1048576 + px * 0.3; M.things = sum.n; M.parked = sum.away; M.packed = sum.raw / 1048576; M.packedTo = sum.z / 1048576;
       M.mb = M.base + M.arrays + M.card + M.things * THING / 1048576; M.at = tick();
       if (CBZ.memoryWatch) try { CBZ.memoryWatch(M); } catch (e) {}
     }
-    turn++; sum = { js: 0, card: 0, n: 0, away: 0, raw: 0, z: 0 };
+    turn++; sum = { js: 0, n: 0, away: 0, raw: 0, z: 0 };
     if (CBZ.scene) stack.push(CBZ.scene, false);
     const J = CBZ.streamJobs;
     for (const L of (CBZ.heldShelves || []).concat(CBZ.wornShelves || [])) shelves.push(L);
     if (J) for (const j of J) if (j.state === "parked" && j.objs) for (const it of j.objs) if (it.o && !it.o.parent) stack.push(it.o, 2);
+  }
+  // stands, and has not been in the picture yet, and is a good way off: opened when it is
+  function farOff(o, g) {
+    const s = g.boundingSphere, c = CBZ.camera; if (!s || !c || o.isInstancedMesh) return false;
+    const e = o.matrixWorld.elements, p = s.center, x = e[0] * p.x + e[4] * p.y + e[8] * p.z + e[12] - c.position.x, z = e[2] * p.x + e[6] * p.y + e[10] * p.z + e[14] - c.position.z;
+    const r = 120 + s.radius; return x * x + z * z > r * r;
   }
   function walk(until) {
     let n = 0;
     while (n < 400) {
       if (!stack.length && shelves.length) { shelf(shelves.pop()); if (performance.now() > until) return; continue; }
       if (!stack.length) { again(); if (!stack.length) return; if (n) return; }
-      const unseen0 = stack.pop(), o = stack.pop(), unseen = unseen0 || o.visible === false; n++; sum.n++; if (unseen0 === 2) sum.away++;
+      // (a body's own parts stand on a layer no lens looks at: entities/pedinstance.js draws them from its own pages)
+      const unseen0 = stack.pop(), o = stack.pop(), unseen = unseen0 || o.visible === false, dark = unseen || !(o.layers.mask & 1); n++; sum.n++; if (unseen0 === 2) sum.away++;
       const rest = unseen0 === 2 || M.tight ? 60 : REST;          // (a parked district is nobody's to read)
       const g = o.geometry;
-      if (g && g.attributes && !o.isSkinnedMesh) {
+      if (g) { g._cbzMet = turn; if (!dark) g._cbzMetV = turn; if (o.isInstancedMesh) { o._cbzMet = turn; if (!dark) o._cbzMetV = turn; } }
+      if (g && g.attributes) {
         for (const k in g.attributes) { const a = g.attributes[k]; if (a && !a.isInterleavedBufferAttribute) count(a); }
         if (g.index) count(g.index);
-        if (!(o.userData && o.userData.dynamic)) lookGeo(g, unseen, rest);
-        if (o.isInstancedMesh) { const m = o.instanceMatrix, c = o.instanceColor; if (m) { count(m); if (plain(m)) look(m, "array", 16, unseen, rest); } if (c) { count(c); if (plain(c)) look(c, "array", c.itemSize, unseen, rest); } }
+        if (!(o.userData && o.userData.dynamic)) lookGeo(g, dark || farOff(o, g), rest);
+        if (o.isInstancedMesh) { const m = o.instanceMatrix, c = o.instanceColor; if (m) { count(m); if (plain(m)) look(m, "array", 16, dark, rest); } if (c) { count(c); if (plain(c)) look(c, "array", c.itemSize, dark, rest); } }
       }
       const ch = o.children; for (let i = 0; i < ch.length; i++) stack.push(ch[i], unseen0 === 2 ? 2 : unseen);
       if (!(n & 63) && performance.now() > until) return;
     }
   }
+  // what waits in JS for its turn after an upload is never more than this
+  const BACKLOG = 24 * 1048576;
+  function settled(h) { h._cbzFresh = false; freshB = Math.max(0, freshB - (h._cbzOn ? h._cbzOn.size : 0)); if (!fresh.length) freshB = 0; }
   function work(until) {
     do {
       if (!job) {
-        if (!queue.length) return;
-        const st = queue.pop(), h = queue.pop(); h._cbzAsk = false; job = begin(h, st); if (!job) continue;
+        if (fresh.length) { const h = fresh.shift(); if (!h._cbzArr) { settled(h); continue; } job = begin(h, h.itemSize || 1); job.f = true; }
+        else if (queue.length) { const st = queue.pop(), h = queue.pop(); h._cbzAsk = false; job = begin(h, st); if (!job) continue; }
+        else return;
       }
-      if (moved(job)) { job = null; continue; }
-      if (step(job)) { const J = job; job = null; finish(J); }
-    } while (performance.now() < until);
+      const J = job;
+      if (moved(J)) { job = null; if (J.f) settled(J.h); continue; }
+      if (step(J)) { job = null; if (J.f) settled(J.h); finish(J); }
+    } while (performance.now() < until || freshB > BACKLOG);
   }
   const on = () => CFG.HELD_PACKED !== false && !!CBZ.isMobileDevice && !!CBZ.arrayDoor && typeof WeakRef === "function";
+  /* ---- WHAT THE CARD HAS -------------------------------------------------------
+     Three never takes a buffer off the card by itself. A shape that left the scene and
+     was not disposed stays, with its corners, for as long as the page lives; so did a
+     machine from Fort Brandt when you had been back downtown for an hour, a street that
+     was parked, and the places of a pool that has only been drawn packed ever since
+     (core/drawpack.js). On a phone after two trips: 248 MB of buffers, 86 at the start in
+     the same street (weighed 22 Dec). tools/three/build.mjs hands every buffer in here
+     when it is made and when it goes, with the frame it was last drawn in. */
+  const CARD = self.__cbzCard, list = []; let cardB = 0, at = 0;
+  if (CARD && CBZ.isMobileDevice) {
+    CARD.put = function (d, a) { d.a = a; d.g = CARD.g; d.o = CARD.o; a._cbzOn = d; list.push(d); cardB += d.size; };
+    CARD.take = function (d, a) { cardB -= d.size; if (a._cbzOn === d) a._cbzOn = null; d.a = d.g = d.o = null; };
+  }
+  // may it go: it stands nowhere any more (10 s), it is hidden or waits on a shelf (15 s), or, when memory is short, it is behind you (30 s)
+  function past(x, idle) {
+    if (!(x._cbzMet >= turn - 1)) return idle > 600;
+    if (!(x._cbzMetV >= turn - 1)) return idle > 900;
+    return M.tight > 0 && idle > 1800;
+  }
+  const flags = (g) => { for (const k in g.attributes) if (g.attributes[k]) g.attributes[k]._cbzUploaded = false; if (g.index) g.index._cbzUploaded = false; };
+  function leave(d, idle) {
+    const a = d.a, g = d.g, o = d.o, K = d.k;
+    if (o) {
+      const own = a === o.instanceMatrix || a === o.instanceColor;
+      if (past(o, idle)) { o.dispose(); if (d.a) K.remove(a); return true; }
+      if (own ? o._cbzPk && o._cbzPk.m : !a._cbzPack) { K.loose(o); K.remove(a); return true; }     // (drawn packed since; or another has taken its place)
+      return false;
+    }
+    if (!g || !K.forget) return false;
+    if (a._cbzPack) { if (idle > 900 && CBZ.drawPack && CBZ.drawPack.let) { CBZ.drawPack.let(g); if (d.a) K.remove(a); return true; } return false; }
+    let own = g.index === a; for (const k in g.attributes) if (g.attributes[k] === a) own = true;
+    if (!own) { K.remove(a); return true; }                                   // (the shape has other corners now)
+    if (!past(g, idle)) return false;
+    if (!CBZ.geoReuploadable || !CBZ.geoReuploadable(g)) {                      // (on the card alone: it has to be fetched first, a piece at a time)
+      if (!g._cbzBack && CBZ.batchQueueEvict && a === g.attributes.position && a._cbzUploaded) { g._cbzBack = true; CBZ.batchQueueEvict(g, function () { const n = a._cbzOn; return !!n && tick() - n.at > 600; }, function () { g._cbzBack = false; if (d.a) { K.forget(g); flags(g); } }); }
+      return false;
+    }
+    const now = tick(); for (const k in g.attributes) { const n = g.attributes[k]._cbzOn; if (n && now - n.at < 300) return false; }      // (corners it shares with one that is drawn)
+    if (CBZ.drawPack && CBZ.drawPack.let) CBZ.drawPack.let(g);
+    K.forget(g); flags(g); S.left = (S.left || 0) + 1;
+    for (const k in g.attributes) if (plain(g.attributes[k])) after(g.attributes[k]); if (g.index && plain(g.index)) after(g.index);      // (whoever keeps it on a shelf of his own keeps it packed)
+    return true;
+  }
+  function sweep() {
+    const now = tick();
+    for (let n = Math.min(list.length, 160), off = 0; n > 0 && off < 6 && list.length; n--) {
+      if (at >= list.length) at = 0;
+      const d = list[at];
+      if (!d.a) { list[at] = list[list.length - 1]; list.pop(); continue; }
+      at++;
+      const idle = now - d.at; if (idle > 300 && leave(d, idle)) off++;
+    }
+  }
   function frame(dt) {
-    if (!on() || !CBZ.game || CBZ.game.state !== "playing") return;
-    const t0 = performance.now(), late = dt > 0.045 && !M.tight;
-    walk(t0 + (late ? 0.1 : 0.3)); work(t0 + (late ? 0.2 : M.tight ? 2.5 : 1));
+    if (!on()) return;
+    if (CARD) CARD.t = tick();
+    for (let i = 0; i < was.length; i++) was[i]._cbzWas = null; was.length = 0;
+    const play = !!CBZ.game && CBZ.game.state === "playing"; if (!play && !fresh.length && !job) return;
+    const t0 = performance.now(), late = dt > 0.045 && !M.tight && !CBZ.cardUp;
+    if (play) { walk(t0 + (late ? 0.1 : 0.3)); sweep(); }
+    work(t0 + (CBZ.cardUp ? 8 : late ? 0.2 : M.tight ? 2.5 : fresh.length ? 1.6 : 1));
     S.packMs += performance.now() - t0;
   }
   if (CBZ.onAlways) CBZ.onAlways(99.97, frame);
-  CBZ.held = { stats: S, open: open, frame: frame };
+  /* What is on the card and stands nowhere, by name: [MB, buffers, name]. For whoever looks for the next one. */
+  function strays() {
+    const by = {}; for (const d of list) { if (!d.a) continue; const x = d.o || d.g; if (x && x._cbzMet >= turn - 1) continue; const k = x ? x.name || (d.o ? "pool" : "shape") + " " + (d.g && d.g.type || "") : "?"; const e = by[k] || (by[k] = [0, 0, k]); e[0] += d.size / 1048576; e[1]++; }
+    return Object.values(by).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 40);
+  }
+  CBZ.held = { stats: S, open: open, after: after, again: again, frame: frame, card: function () { return { mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576 }; }, strays: strays };
 })();

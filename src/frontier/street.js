@@ -269,7 +269,8 @@
   F.fixtures=spec=>{
     if(!OFFERED.length)(C.dockWords=C.dockWords||[]).push(()=>{if(thumb.n--<=0){thumb.n=6;thumb.v=things();}return thumb.v;});
     const I=C.interactions,row=p=>{const l=p&&p.pos&&spec.list({ped:p},p.pos.x,p.pos.z);return l&&l.find(r=>r.ped===p)||null;};
-    const hang=p=>{const h=p._offers||(p._offers={});if(h[spec.id])return;h[spec.id]=true;for(const v of spec.verbs||[])I.registerFor(p,Object.assign({},v,{prio:(v.prio||0)+120,offer:true,say:true,forceYes:true,campaignSafe:true,
+    const hang=p=>{const h=p._offers||(p._offers={});if(h[spec.id])return;h[spec.id]=true;if(spec.name)(p._calls=p._calls||[]).push(q=>{const r=row(q);return r?spec.name(r):"";});      // (and what he is called while he plays it: city/roles.js titleOf)
+    for(const v of spec.verbs||[])I.registerFor(p,Object.assign({},v,{prio:(v.prio||0)+120,offer:true,say:true,forceYes:true,campaignSafe:true,
       label:q=>{const r=row(q);return r?typeof v.label==="function"?v.label(r):v.label:"";},canShow:q=>{const r=row(q);return !!r&&(!v.canShow||!!v.canShow(r));},onSelect:q=>{const r=row(q);if(r)v.onSelect(r);}}));};
     OFFERED.push(spec);return I.registerFixtures(Object.assign({},spec,{list:(ctx,px,pz)=>{const l=spec.list(ctx,px,pz);if(!l)return null;const o=[];for(const r of l)if(r.ped)hang(r.ped);else o.push(r);return o.length?o:null;}}));
   };

@@ -72,10 +72,10 @@
       if (here) take(); else { out = true; O.walkHouse(p, { x: q.x, y: y, z: q.z }, { tag: "statevisit", done: take }); }
     }
   }
-  // the salute: from the car's coming round the court until he is in at the door, and again when he goes (city/frontvisit.js's arm)
+  // the salute: from the car's coming round the court until he is in at the door, and again when he goes
   function saluteStep(dt) {
-    const c = stateCar(), d = K() && K().door(), who = V.phase === "coming" || V.phase === "going" ? c : V.phase === "greet" || V.phase === "toCar" ? V.ped : null, on = !!(who && who.pos && d && hyp(who.pos, d) < 26); V.sal = Math.max(0, Math.min(1, (V.sal || 0) + (on ? dt : -dt) / 0.4)); if (!(V.sal > 0)) return; const k = V.sal * V.sal * (3 - 2 * V.sal);
-    for (let i = 0; i < V.guard.length; i++) { const p = V.guard[i], r = p && p._gh && !p.dead && !(p.ko > 0) && p.char && p.char.parts && p.char.parts.ra; if (r) { r.rotation.x += (-2.55 - r.rotation.x) * k; r.rotation.z += (0.9 - r.rotation.z) * k; } }
+    const c = stateCar(), d = K() && K().door(), who = V.phase === "coming" || V.phase === "going" ? c : V.phase === "greet" || V.phase === "toCar" ? V.ped : null, on = !!(who && who.pos && d && hyp(who.pos, d) < 26); V.sal = Math.max(0, Math.min(1, (V.sal || 0) + (on ? dt : -dt) / 0.4)); const k = V.sal * V.sal * (3 - 2 * V.sal); if (!CBZ.saluteArm) return;
+    for (let i = 0; i < V.guard.length; i++) { const p = V.guard[i], ch = p && p.char; if (ch && (k > 0 || ch._saluting)) CBZ.saluteArm(ch, p._gh && !p.dead && !(p.ko > 0) ? k : 0); }      // (entities/salute.js)
   }
   // it is over: gone where nobody looks; and before your eyes they march in at the door they came out of, one after the other
   function dropGuard(hard) {
@@ -109,6 +109,7 @@
     if (CBZ.flags && CBZ.flags.car) safe(function () { const D = S.dims || (S.group.userData && S.group.userData.vehicleDims) || {}, w = D.width || 2, l = D.length || 4.9, h = D.height || 1.45; for (let s = -1; s <= 1; s += 2) CBZ.flags.car(S.group, { id: V.cid, x: s * w * 0.4, y: h * 0.55, z: l * 0.41 }); });
     if (CBZ.bulletproofCar) CBZ.bulletproofCar(S, true); S.engineHp = 420; S.armor = 0.35;
     V.ped = H.body(V.cid, { x: S.pos.x + 2, z: S.pos.z }, 0); V.partner = H.partnerBody(V.cid, { x: S.pos.x + 3, z: S.pos.z }, 0);
+    [V.ped, V.partner].forEach(function (p) { if (p) p._presGuest = true; });      // (one of yours for this evening: his button says "Shake hands", and not Tackle, Shove and Punch under it, city/interactions.js)
     if (!V.ped || !k.seatIn(V.ped, S, "rearR")) { gone(true); return false; } if (V.partner && !k.seatIn(V.partner, S, "rearL")) { unpost(V.partner); V.partner = null; } return true;
   }
   function stateCar() { const q = V.cars.filter(function (c) { return c.role === "state"; })[0]; return q ? q.c : null; }
@@ -247,7 +248,7 @@
     sendHome: sendHome, guest: function () { return V.phase && V.phase !== "off" && V.phase !== "back" ? V.head : null; },      // (for the crowd at the gate)
     invite: invite, canAsk: canAsk, mood: mood, plan: function () { return book().plan || null; }, person: person, takeBack: takeBack, shake: shake,
     cars: function () { return V.cars.length ? V.cars.map(function (q) { return q.c; }) : null; }, ped: function () { return V.ped; }, partner: function () { return V.partner; }, spot: function () { const k = K(), d = k && k.door(); return d ? { x: d.x, z: d.z - 4.2 } : null; },
-    state: function () { return { phase: V.phase, cid: V.cid, t: +V.t.toFixed(1), s: Math.round(V.s), gate: Math.round(V.gate || 0), stop: Math.round(V.stop || 0), v: +V.v.toFixed(1), cars: V.cars.length, guard: V.guard.filter(Boolean).length, stands: !!V.stands, met: !!V.met, how: V.how || null }; },
+    state: function () { return { phase: V.phase, cid: V.cid, t: +V.t.toFixed(1), s: Math.round(V.s), gate: Math.round(V.gate || 0), stop: Math.round(V.stop || 0), v: +V.v.toFixed(1), cars: V.cars.length, guard: V.guard.filter(Boolean).length, stands: !!V.stands, met: !!V.met, hand: V.shake ? +(V.shake.t || 0).toFixed(2) : null, how: V.how || null }; },
     // for a film, and for whoever cannot wait until seven
     now: function (cid, s) { const b = book(), H = HS(), L = H.list(); cid = cid || (L[0] || {}).cid; if (!cid || !H.of(cid) || V.phase) return false; b.plan = { cid: cid, t: now() + (s == null ? 40 : s) / (secs(1) || 2880), sid: H.of(cid).sid, asked: day() }; return true; },
     _in: { leave: leave, walk: walk, speak: speak, news: news, tell: tell, unseen: unseen, hyp: hyp, door: function () { const k = K(); return k ? k.door() : null; }, hall: inside, book: book, safe: safe, unpost: unpost, shut: shut },
