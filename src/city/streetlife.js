@@ -781,8 +781,17 @@
       if (w > 3.2 || d > 3.2 || (c.y0 != null && c.y0 > 1.6) || (c.y1 != null && c.y1 < 0.25)) continue;      // (a house is no obstacle on a pavement: the pavement goes round it)
       out.push({ x: (c.minX + c.maxX) / 2, z: (c.minZ + c.maxZ) / 2, r: Math.max(0.12, Math.max(w, d) / 2) });
     }
+    // a car with two wheels on the pavement, or all four (the plans of six towns park twelve so):
+    // they walked through it (page r49/feet: somebody up to his chest in a car)
+    let n = 0;
+    for (const c of CBZ.cityCars || []) {
+      if (!c || !c.pos || !(c._propParked || c._kerbParked) || c.player || c.pos.x < s.minX || c.pos.x > s.maxX || c.pos.z < s.minZ || c.pos.z > s.maxZ) continue;
+      const h = c.heading || 0; n++; for (const k of [-1.7, 0, 1.7]) out.push({ x: c.pos.x + Math.sin(h) * k, z: c.pos.z + Math.cos(h) * k, r: 0.95 });
+    }
+    s.nCar = n;
     binObstacles(s, out);
   }
+  function parkedIn(s) { let n = 0; for (const c of CBZ.cityCars || []) if (c && c.pos && (c._propParked || c._kerbParked) && !c.player && c.pos.x > s.minX && c.pos.x < s.maxX && c.pos.z > s.minZ && c.pos.z < s.maxZ) n++; return n; }
 
   // ---- the hour on every pavement
   function refreshDensity(site, h) {
@@ -1578,7 +1587,8 @@
     if (slowTo < 1e9) gCur[g] = Math.min(gCur[g], slowTo + 0.05);
     if (!_blk.length) return want;
     // the free intervals of [-hw, hw] and the nearest one to `want` that fits
-    const lo0 = -hw + 0.12, hi0 = hw - 0.12;
+    // (in a town whoever finds the pavement shut steps out into the road and round: the street is on the pavement's left)
+    const out = site.town ? 1.9 : 0, lo0 = -hw + 0.12 - (d > 0 ? out : 0), hi0 = hw - 0.12 + (d > 0 ? 0 : out), wantIn = clamp(want, -hw + 0.12, hw - 0.12);
     let bestC = want, bestD = 1e9, fits = false, wide = -1, wideC = want;
     // sweep: candidate interval edges
     const cuts = [lo0, hi0];
@@ -1596,7 +1606,7 @@
       for (let j = i + 1; j + 1 < cuts.length; j++) { const mm = (cuts[j] + cuts[j + 1]) / 2; let f2 = true; for (let k = 0; k < _blk.length; k += 2) if (mm > _blk[k] && mm < _blk[k + 1]) { f2 = false; break; } if (!f2) break; B = cuts[j + 1]; }
       if (B - A > wide) { wide = B - A; wideC = (A + B) / 2; }
       if (B - A >= 2 * w) {
-        const c = clamp(want, A + w, B - w), dd = Math.abs(c - want);
+        const c = clamp(want, A + w, B - w), dd = Math.abs(c - wantIn);
         if (dd < bestD) { bestD = dd; bestC = c; fits = true; }
       }
     }
@@ -1836,7 +1846,7 @@
          house next door (page r48/feet: a runner ninety centimetres deep in its plinth). The
          group waits on the spot until the last of them is out. */
       const wide = curHw(g) + 0.12;
-      for (const r of ms) if (Math.abs(mLat[r] - mSLat[r]) > 0.1 && Math.abs(gLat[g] + mLat[r]) > wide) { gCur[g] = 0; break; }
+      for (const r of ms) if (Math.abs(mLat[r] - mSLat[r]) > 0.1 && Math.abs(mLat[r]) > wide) { gCur[g] = 0; break; }
       gLat[g] += clamp(lane - gLat[g], -1.2 * dt, 1.2 * dt);
       stepAnchor(g, dt);
     } else if (mode === MODE.WAIT) {
@@ -2502,7 +2512,7 @@
       for (let i = 0; i < SITES.length; i++) if (SITES[i] && SITES[i].src === T) k = i;
       if (k < 0 && d < R + 120) { const s = siteForTown(T); if (s) addSite(s); }
       else if (k >= 0 && d > R + 420) dropSite(k);
-      else if (k >= 0 && d < R && SITES[k].nCol !== (CBZ.colliders || []).length && CLOCK - (SITES[k].colT || -99) > 6) { SITES[k].colT = CLOCK; townProps(SITES[k]); }
+      else if (k >= 0 && d < R && (SITES[k].nCol !== (CBZ.colliders || []).length || SITES[k].nCar !== parkedIn(SITES[k])) && CLOCK - (SITES[k].colT || -99) > 6) { SITES[k].colT = CLOCK; townProps(SITES[k]); }
     }
   }
   function addSite(s) {

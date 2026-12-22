@@ -2667,7 +2667,7 @@
     const root = (pedArena() && pedArena().root) || CBZ.scene;
     root.add(ped.group);
     CBZ.cityPeds.push(ped);
-    b.vendor = lot._keeper = ped;
+    b.vendor = lot._keeper = ped; ped._vsX = vs.x; ped._vsZ = vs.z;
     return ped;
   }
   /* ONE BODY OFF THE ROSTER (a vendor whose shop shut, an island townsman
@@ -3783,6 +3783,12 @@
         // (systems/leave.js's rule: off the screen, behind a wall, or past
         // the farthest a watched rig is still drawn)
         const gone = CBZ.leave ? CBZ.leave.unseen(v.pos || vs) : vendorPlaceSafe(vs.x, vs.z);
+        // THE COUNTER CAME AFTER HIM. A town's shop is a record long before its shell stands, and the keeper was posted
+        // where the record thought his counter would be: when the shell came, with its own plan, he stood in the middle
+        // of it to the belt, for as long as he lived. He goes behind it while nobody looks.
+        if (gone && v._vsX != null && Math.hypot(v._vsX - vs.x, v._vsZ - vs.z) > 0.25 && !v.rage && Math.hypot(v.pos.x - v._vsX, v.pos.z - v._vsZ) < 0.8) {
+          v.pos.x = v._vsX = vs.x; v.pos.z = v._vsZ = vs.z; v.group.rotation.y = vs.face; if (v._mv && CBZ.moves && CBZ.moves.reset) CBZ.moves.reset(v._mv, v.pos); if (CBZ.bodyTeleported) CBZ.bodyTeleported(v);
+        }
         if (!(openNow && d2 <= VEND_KEEP2) && gone) { removeVendor(v); b.vendor = null; }
         continue;
       }
