@@ -82,7 +82,7 @@
   const G_SLIDE_FLOOR = 9.0;     // m/s^2 once he is on the floor (a skid, and it stops)
   const MAX_SLIDE = 7;           // m/s cap on the root's carried speed
   const SLOPE_MAX = 0.45;        // rad: the most the lying body tilts to the ground under it
-  const SETTLE_T = 0.45;         // s still on the floor before the pose freezes
+  const SETTLE_T = 0.45, SETTLE_FAR = 0.1;      // s still on the floor before the pose freezes (a small one: FIT_EYE)
   const HEAD_BACK = 1.0;         // m from the hips to the crown, lying on the back (measured off the rig)
   const HEAD_FACE = 0.95;        // ...face down
   const FEET_BACK = 0.62;        // m from the hips to the soles, lying on the back
@@ -90,6 +90,9 @@
   const END_R = 0.22;            // radius of each end against walls
   const TAU = Math.PI * 2;
 
+  // which way he sprawls is his own, not the machine's: who fell where, in what order
+  let seedN = 0;
+  function seedAt(p) { return ((Math.imul((p.x * 512) | 0, 73856093) ^ Math.imul((p.z * 512) | 0, 19349663) ^ Math.imul(++seedN, 83492791)) >>> 0) % 6283 / 1000; }
   function wrap(a) { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; }
   function MP() { return CBZ.meleePoses || null; }
   function floorAt(x, z, y) {
@@ -126,6 +129,233 @@
     out.err = Math.abs(wrap(Math.atan2(ux, uz) - ha));   // how far off the push the head lands
     return out;
   }
+
+  /* ---- ONE BODY, TWO WRITERS, NO POP: CBZ.rigEase(ch, group) --------------
+     A body handed from one pose system to another (the solver lays a living man
+     down, city/ragdoll.js; the cheap flight lands) is in one pose on this frame
+     and another on the next: his arms jumped to where the keyed lie wants them.
+     rigEase remembers how his trunk lies and where his hips are, in the world,
+     and how every joint is bent; for EASE_T after, whatever pose the new owner
+     writes is blended out of that one, joint by joint (as joints: two poses a
+     body can take, and everything between them is one too). Called after the pose is written (tick, below;
+     animChar for the player's own body), and it takes its own offset back out
+     before the next, so the writer never sees it. */
+  const EASE_T = 0.38;
+  let _eT = null;
+  function easeTmp() {
+    const T = window.THREE;
+    return _eT || (_eT = { q: [], p: new T.Vector3(), s: new T.Vector3(), m: new T.Quaternion(), g: new T.Quaternion(), i: new T.Quaternion(), h: new T.Vector3(), a: new T.Vector3() });
+  }
+  const EASE_ON = [-1, 0, 0, 0, 2, 3, 0, 0, 6, 7];             // which bone each hangs from (the legs from the trunk too)
+  function asJoints(q, tmp) { for (let k = 9; k > 0; k--) q[k].premultiply(tmp.copy(q[EASE_ON[k]]).invert()); }
+  function easeNodes(ch) { const P = ch.parts, L = ch.low; return [ch.body, ch.neck, P.la, P.ra, L.la, L.ra, P.ll, P.rl, L.ll, L.rl]; }
+  function hipsOf(ch, out) { const a = ch.parts.ll.matrixWorld.elements, b = ch.parts.rl.matrixWorld.elements; return out.set((a[12] + b[12]) / 2, (a[13] + b[13]) / 2, (a[14] + b[14]) / 2); }
+  CBZ.rigEase = function (ch, g) {
+    const T = window.THREE;
+    if (!T || !ch || !g || !ch.body || !ch.neck || !ch.parts || !ch.low || !ch.parts.ll) return false;
+    const E = easeTmp(), e = ch._ease || (ch._ease = { q: Array.from({ length: 10 }, () => new T.Quaternion()), off: new T.Vector3(), d: new T.Vector3(), t: 0 });
+    if (ch.model) ch.model.position.sub(e.d);
+    e.d.set(0, 0, 0);
+    up(ch.neck); up(ch.low.la); up(ch.low.ra); up(ch.low.ll); up(ch.low.rl);
+    const N = easeNodes(ch);
+    for (let k = 0; k < 10; k++) N[k].matrixWorld.decompose(E.p, e.q[k], E.s);
+    asJoints(e.q, E.i);
+    hipsOf(ch, e.off);                                       // in the world: the root is about to be put somewhere else
+    e.tied = false; e.t = EASE_T; e.w = 1;
+    // the solver throws an arm a little past what a man does on purpose, and is
+    // drawn doing it: the everyday clamp comes back with the end of the blend,
+    // not on its first frame
+    e.free = !!ch.parts.la._solved;
+    ch._ffQ = null;                                          // (what the floor fit had put on his joints is in the pose just remembered)
+    return true;
+  };
+  function unbound(ch, on) { ch.parts.la._solved = ch.parts.ra._solved = ch.neck._solved = on; }
+  CBZ.rigEaseStep = function (ch, g, dt) {
+    const e = ch && ch._ease;
+    if (!e || !g || !ch.model) return;
+    const E = easeTmp(), N = easeNodes(ch), M = ch.model;
+    M.position.sub(e.d); e.d.set(0, 0, 0);
+    if (!e.tied) { e.tied = true; e.off.sub(g.position); }   // ..and rides the new root from here (he may still be sliding)
+    e.t -= dt;
+    if (e.t <= 0) { if (e.free) unbound(ch, false); ch._ease = null; return; }
+    if (e.free) unbound(ch, true);
+    let w = e.t / EASE_T; w = w * w * (3 - 2 * w);
+    up(ch.neck); up(ch.low.la); up(ch.low.ra); up(ch.low.ll); up(ch.low.rl);
+    while (E.q.length < 10) E.q.push(new window.THREE.Quaternion());
+    for (let k = 0; k < 10; k++) N[k].matrixWorld.decompose(E.p, E.q[k], E.s);
+    asJoints(E.q, E.i);
+    // (from where the joint is drawn NOW, the share of the way that is left: two
+    // poses half a turn apart have no one way between them, and measured from
+    // the start each time an arm changed its mind and was on the other side)
+    const go = 1 - w / e.w; e.w = w;
+    for (let k = 0; k < 10; k++) E.q[k].copy(e.q[k].slerp(E.q[k], go));
+    hipsOf(ch, E.h);
+    E.a.copy(g.position).add(e.off).sub(E.h).multiplyScalar(w);
+    M.matrixWorld.decompose(E.p, E.m, E.s);
+    // the trunk hangs from the model, and so do the legs, which were remembered off the trunk
+    ch.body.quaternion.copy(E.i.copy(E.m).invert()).multiply(E.q[0]);
+    for (let k = 1; k < 10; k++) { if (k === 6 || k === 7) N[k].quaternion.copy(ch.body.quaternion).multiply(E.q[k]); else N[k].quaternion.copy(E.q[k]); }
+    if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
+    // the hips' way back, in the model's own parent
+    g.matrixWorld.decompose(E.p, E.g, E.s);
+    E.a.applyQuaternion(E.g.invert()); E.a.set(E.a.x / (E.s.x || 1), E.a.y / (E.s.y || 1), E.a.z / (E.s.z || 1));
+    e.d.copy(E.a); M.position.add(e.d);
+  };
+
+  /* ---- THE KEYED FALL MEETS THE FLOOR: CBZ.fallFloorFit(ch, group) ---------
+     The collapse is a string of authored poses and none of them knows where the
+     ground is: on the way down the toes went 16 cm into it as he dropped to his
+     knees, a hand 14 cm as he hit it, and at rest his chest and seat hung 8 cm
+     over it (tools/body-motion-check.mjs: deep, float). So, after the pose:
+       · his TRUNK comes down onto its own measured surface as he lands (the
+         model is shifted; the offset is ours and is taken back out first);
+       · each LIMB that is under is lifted at the joint above it, in the order it
+         is hung: knee at the hip, shoe at the ankle, shin at the knee; elbow at
+         the shoulder, hand at the elbow. Only up, only what is under. The
+         corrections fade out where a joint has no leverage (a straight leg
+         cannot lift its own foot), so nothing snaps from one frame to the next;
+         what they leave is taken by the whole body, a few centimetres up.
+     Six floor queries a frame, for the second or two he is falling. */
+  const FIT_EYE = 14;
+  let _fT = null;
+  const _fd = { toe: 0.18, heel: 0.08, sole: 0.07, fore: 0.035, arm: 0.045, shin: 0.05, thigh: 0.07, front: 0.12, rear: 0.12, wide: 0.19 };
+  /* only the bones that are read: a whole body is a hundred nodes, most of them
+     hair, buttons and fingers, and three works every one out again before it
+     draws. up = down to this node from the root; down = from here to that leaf. */
+  function up(o) { if (o) o.updateWorldMatrix(true, false); }
+  const _path = [];
+  function down(node, leaf) {
+    let n = 0;
+    for (let q = leaf; q && q !== node && n < 12; q = q.parent) _path[n++] = q;
+    node.updateWorldMatrix(false, false);
+    while (n > 0) _path[--n].updateWorldMatrix(false, false);
+  }
+  function lift(node, joint, end, d, leaf) {                        // turn `node` about its joint so that `end` rises by (up to) d
+    const F = _fT;
+    F.r.subVectors(end, joint);
+    const h = Math.hypot(F.r.x, F.r.z);
+    if (h < 1e-3) return;
+    F.ax.set(-F.r.z / h, 0, F.r.x / h);                      // (r x up): turning about it raises r by h per radian
+    node.matrixWorld.decompose(F.p, F.q, F.s);
+    F.q.premultiply(F.q2.setFromAxisAngle(F.ax, Math.min(0.7, d * h / (h * h + 0.02))));
+    node.parent.matrixWorld.decompose(F.p, F.q2, F.s);
+    node.quaternion.copy(F.q2.invert().multiply(F.q));
+    down(node, leaf);
+  }
+  function at(o, out) { return out.setFromMatrixPosition(o.matrixWorld); }
+  function hinge(node, end, d, lo, hi, leaf) {                      // the same for a joint that only bends about x
+    const F = _fT;
+    at(node, F.b); F.x.set(1, 0, 0).transformDirection(node.matrixWorld);
+    F.r.subVectors(end, F.b);
+    const rise = F.x.z * F.r.x - F.x.x * F.r.z;                 // (x cross r).y: how the end rises as it turns
+    node.rotation.x = Math.max(lo, Math.min(hi, node.rotation.x + d * rise / (rise * rise + 0.03)));
+    down(node, leaf);
+  }
+  function dropFit(ch) { if (ch && ch._ffY && ch.model) ch.model.position.y -= ch._ffY; if (ch) { ch._ffY = 0; if (ch._ffQ && !(ch.fall && ch.fall.on)) ch._ffQ = null; } }
+  CBZ.fallFloorDrop = dropFit;                               // (animChar: a rig that is not falling wears no offset of ours)
+  CBZ.fallFloorFit = function (ch, g, land, dt) {
+    const T = window.THREE;
+    if (!T || !ch || !ch.parts || !ch.low || !g || !ch.model) return;
+    const F = _fT || (_fT = { r: new T.Vector3(), ax: new T.Vector3(), p: new T.Vector3(), s: new T.Vector3(), q: new T.Quaternion(), q2: new T.Quaternion(), a: new T.Vector3(), b: new T.Vector3(), c: new T.Vector3(), x: new T.Vector3() });
+    const D = CBZ.bodyDims ? CBZ.bodyDims(ch) : _fd, P = ch.parts, L = ch.low, S = ch.sockets || {};
+    const had = ch._ffY || 0, same = ch.fall && ch._ffOf === ch.fall && ch.fall.on && ch.fall.phase === "getup", most = 1.3 * (dt > 0 ? Math.min(0.05, dt) : 1 / 60);
+    ch._ffOf = ch.fall;
+    dropFit(ch);
+    // (the walk writes a thigh yaw-first, and yaw-first a folded thigh past level
+    // reads as one turned right round: whoever blends from these angles next
+    // would swing it the long way)
+    for (const q of [P.ll, P.rl]) if (q && q.rotation.order !== "XYZ") q.rotation.reorder("XYZ");
+    up(P.la); up(P.ra); up(P.ll); up(P.rl);
+    const y0 = g.position.y + 0.6, gs = g.matrixWorld.elements[5] ? Math.hypot(g.matrixWorld.elements[4], g.matrixWorld.elements[5], g.matrixWorld.elements[6]) || 1 : 1;
+    const move = (dy) => { ch._ffY += dy / gs; ch.model.position.y += dy / gs; };
+    // his whole body is not moved faster than a body moves either (up again
+    // half way down, the floor's hold on him came all at once)
+    const ease = () => { const to = ch._ffY; if (same && Math.abs(to - had) > most) { const d = had + Math.sign(to - had) * most - to; ch._ffY += d; ch.model.position.y += d; } };
+    if (land == null) {
+      const M = MP();
+      land = M && M.landed ? M.landed(ch) : 0;
+    }
+    if (land > 0) {
+      at(P.la, F.a); at(P.ra, F.b); const sh = F.a.add(F.b).multiplyScalar(0.5);
+      at(P.ll, F.b); at(P.rl, F.c); const hp = F.b.add(F.c).multiplyScalar(0.5);
+      const e = ch.body.matrixWorld.elements, k = 1 / (wsc(ch.body));
+      const zx = e[8] * k, zy = e[9] * k, zz = e[10] * k, xy = e[1] * k;
+      let gap = 9;
+      const side = Math.abs(xy) * D.wide * 0.55;
+      for (let n = 0; n < 2; n++) {                            // chest, seat
+        const u = n ? 0.02 : 0.80, x = hp.x + (sh.x - hp.x) * u, y = hp.y + (sh.y - hp.y) * u, z = hp.z + (sh.z - hp.z) * u;
+        const t = (zy < 0 ? D.front : D.rear) * (n ? 1.02 : 0.98), low = y - Math.abs(zy) * t - side - (1 - Math.abs(zy)) * 0.05;
+        const r = low - floorAt(x + (zy < 0 ? zx : -zx) * t, z + (zy < 0 ? zz : -zz) * t, y0);
+        if (r < gap) gap = r;
+      }
+      if (gap < 0.3) move(-Math.max(-0.12, Math.min(0.16, gap)) * land);
+    }
+    /* THE LIMBS ONE BY ONE only for somebody near enough to see it: a hand ten
+       centimetres into the grass is two pixels of a body fifteen pixels long. */
+    if (CBZ.rigEyePx && CBZ.rigEyePx(ch) < FIT_EYE) { ease(); return; }
+    // what each joint was before we touched it (see the end)
+    const feet = [P.ll.userData.foot || L.ll, P.rl.userData.foot || L.rl], hands = [S.leftHand || L.la, S.rightHand || L.ra];
+    up(feet[0]); up(feet[1]);
+    const J = fitJoints(ch), raw = F.raw || (F.raw = J.map(() => new T.Quaternion()));
+    for (let k = 0; k < J.length; k++) if (J[k]) raw[k].copy(J[k].quaternion);
+    let left = 0;
+    for (let k = 0; k < 2; k++) {
+      const thigh = k ? P.rl : P.ll, shin = k ? L.rl : L.ll, foot = thigh.userData && thigh.userData.foot;
+      if (!shin) continue;
+      at(thigh, F.a); at(shin, F.b);
+      let d = floorAt(F.b.x, F.b.z, y0) + D.shin * 0.9 - F.b.y;
+      if (d > 0.002) lift(thigh, F.a, F.b, d, feet[k]);
+      if (!foot) continue;
+      const w = wsc(foot), put = (z) => F.c.set(0, (-D.sole + 0.02) / w, z / w).applyMatrix4(foot.matrixWorld);
+      put(D.toe - 0.03);
+      const fy = floorAt(F.c.x, F.c.z, y0) + 0.02;
+      d = fy - F.c.y;
+      // the shoe folds, as far as a shoe does; then the shin comes up at the knee; then the thigh
+      if (d > 0.002) { hinge(foot, F.c, d, -0.35, 0.9, foot); put(D.toe - 0.03); d = fy - F.c.y; }
+      if (d > 0.002) { hinge(shin, F.c, d, 0, 2.5, foot); put(D.toe - 0.03); d = fy - F.c.y; }
+      if (d > 0.002) { at(thigh, F.a); lift(thigh, F.a, F.c, d, foot); put(D.toe - 0.03); d = fy - F.c.y; }
+      if (d > left) left = d;
+      // a heel: lying down his leg comes up off it, standing the rest of him does
+      put(-D.heel + 0.03); const hy = floorAt(F.c.x, F.c.z, y0) + 0.02;
+      d = hy - F.c.y;
+      if (d > 0.002 && land > 0) { at(thigh, F.a); lift(thigh, F.a, F.c, d, foot); put(-D.heel + 0.03); d = hy - F.c.y; }
+      if (d > left) left = d;
+    }
+    if (left > 0.002) move(Math.min(0.14, left) * (1 - 0.8 * Math.max(0, land)));
+    ease();
+    up(hands[0]); up(hands[1]);
+    for (let k = 0; k < 2; k++) {
+      const arm = k ? P.ra : P.la, fore = k ? L.ra : L.la, hand = k ? S.rightHand : S.leftHand;
+      if (!arm || !fore) continue;
+      at(arm, F.a); at(fore, F.b);
+      let d = floorAt(F.b.x, F.b.z, y0) + D.arm * 0.9 - F.b.y;
+      if (d > 0.002) lift(arm, F.a, F.b, d, hands[k]);
+      if (!hand) continue;
+      at(hand, F.c); const hy = floorAt(F.c.x, F.c.z, y0) + 0.045;
+      d = hy - F.c.y;
+      if (d > 0.002) { at(fore, F.b); lift(fore, F.b, F.c, d, hand); at(hand, F.c); d = hy - F.c.y; }
+      if (d > 0.002) { at(arm, F.a); lift(arm, F.a, F.c, d, hand); }
+    }
+    if (CBZ.human && CBZ.human.clampArm && !(ch._ease && ch._ease.free)) CBZ.human.clampArm(ch);
+    /* NO JOINT IS CORRECTED FASTER THAN A JOINT MOVES. A hand that comes through
+       the floor right under its own elbow has to be brought a long way round to
+       come up a little, and it was, in one frame. Each joint's correction is
+       remembered and follows what is asked of it. */
+    const was = ch._ffQ && ch._ffQ.at === ch.fall ? ch._ffQ : (ch._ffQ = J.map(() => new T.Quaternion())), step = (land > 0 ? 20 : 9) * (dt > 0 ? Math.min(0.05, dt) : 1 / 60);
+    was.at = ch.fall;
+    for (let k = 0; k < J.length; k++) {
+      if (!J[k]) continue;
+      F.q.copy(raw[k]).invert().multiply(J[k].quaternion);
+      const a = was[k].angleTo(F.q), st = k < 6 ? step : step * 0.55;      // (6 on: the arms, two joints long and nothing resting on them)
+      if (a > st) { was[k].slerp(F.q, st / a); J[k].quaternion.copy(raw[k]).multiply(was[k]); }
+      else was[k].copy(F.q);
+    }
+  };
+  function fitJoints(ch) {
+    const P = ch.parts, L = ch.low, f = (l) => (l.userData && l.userData.foot) || null;
+    return [P.ll, L.ll, f(P.ll), P.rl, L.rl, f(P.rl), P.la, L.la, P.ra, L.ra];
+  }
+  function wsc(o) { const e = o.matrixWorld.elements; return Math.hypot(e[4], e[5], e[6]) || 1; }
 
   /* ---- is a straight lie from the hips clear of walls? ---- */
   const _pt = { x: 0, y: 0, z: 0 };
@@ -192,8 +422,13 @@
     } else if (o.zone === "legL" || o.zone === "legR") rate = 1.0;
     else if (o.zone === "armL" || o.zone === "armR") rate = 0.9;
     if (running) rate = Math.max(rate, 1.12);
+    // what took him, when no round did (modes/survival.js FALLS): the legs of a
+    // man choking or freezing give out slowly, a roof takes them at once
+    if (o.style && !r.round) style = o.style;
+    if (o.rate > 0) rate *= o.rate;
     // no two the same: a seeded tenth either way
     rate *= 0.92 + 0.16 * (0.5 + 0.5 * Math.sin(seed * 7.13));
+    if (style === "drop") rate = Math.min(rate, 1.2);     // (that clock is a free fall already)
     r.style = style; r.rate = rate;
     r.shove = r.round ? (0.22 + 0.28 * E + (r.close ? 1.7 : 0)) * (o.zone === "head" ? 0.35 : 1) : -1;
     if (o.cause === "bled out") r.shove = 0;
@@ -297,7 +532,7 @@
       }
       const dl = Math.hypot(dx, dz);
       if (dl > 1e-6) { dx /= dl; dz /= dl; }
-      const seed = a._deathSeed != null ? a._deathSeed : (a._deathSeed = Math.random() * 6.28);
+      const seed = a._deathSeed != null ? a._deathSeed : (a._deathSeed = seedAt(pos));
       const rd = readRound(o, 0, seed);
       const dead = !!(o.dead || a.dead);
       const yawNew = Math.atan2(-ux, -uz);          // lieBack puts head along (-sin yaw, -cos yaw) = (ux, uz)
@@ -330,7 +565,7 @@
       if (CBZ.charAnkleSolve) CBZ.charAnkleSolve(ch, 0.001, false);
 
       const R = a._bf = a._bf || {};
-      R.on = true; R.asleep = false; R.dead = dead;
+      R.on = true; R.asleep = false; R.up = false; R.dead = dead;
       R.variant = "back"; R.side = 1; R.style = "";
       R.yaw0 = yawNew; R.drift = 0; R.hx = ux; R.hz = uz;
       R.vx = dx * 0.18; R.vz = dz * 0.18;
@@ -351,7 +586,7 @@
     const dl = Math.hypot(dx, dz);
     if (dl > 1e-6) { dx /= dl; dz /= dl; }
     const f = o.force != null ? Math.max(0, +o.force || 0) : 4;
-    const seed = a._deathSeed != null ? a._deathSeed : (a._deathSeed = Math.random() * 6.28);
+    const seed = a._deathSeed != null ? a._deathSeed : (a._deathSeed = seedAt(pos));
     const mv = moverVel(a, o);
     const runSp = Math.hypot(mv[0], mv[1]);
     const rd = readRound(o, runSp, seed);
@@ -368,6 +603,12 @@
     if (Math.hypot(ux, uz) < 0.05) { ux = dx; uz = dz; }
     const yaw0 = g.rotation.y || 0;
     let P = plan(yaw0, ux, uz, _pl);
+    if (o.variant && runSp < 1.5) {
+      // on his knees and then his face, or down on his seat and back, whatever the push
+      P.variant = o.variant === "face" ? "face" : "back"; P.drift = 0;
+      const k = P.variant === "face" ? 1 : -1;
+      P.hx = Math.sin(yaw0) * k; P.hz = Math.cos(yaw0) * k;
+    }
     // A LEG GOES: he goes over toward it (the keyed falls fall to his left
     // for side +1; parts.rl is his left leg)
     if (o.zone === "legL") P.side = 1; else if (o.zone === "legR") P.side = -1;
@@ -419,7 +660,7 @@
     // the round goes into the part it found, and turns the shoulders
     if (rd.round && how !== "kept") roundKick(ch, g, o, dx, dz, rd.E);
     const R = a._bf = a._bf || {};
-    R.on = true; R.asleep = false; R.dead = dead;
+    R.on = true; R.asleep = false; R.up = false; R.dead = dead;
     R.variant = P.variant; R.side = P.side; R.style = rd.style;
     R.yaw0 = yaw0; R.drift = P.drift; R.hx = P.hx; R.hz = P.hz;
     R.vx = vx; R.vz = vz;
@@ -443,7 +684,7 @@
     const g = ch.group, yaw = g.rotation.y || 0;
     let dx = o.dirX || 0, dz = o.dirZ || 0;
     if (!(dx || dz)) { dx = -Math.sin(yaw); dz = -Math.cos(yaw); }
-    const seed = Math.random() * 6.28;
+    const seed = seedAt(g.position);
     const rd = readRound(o, o.runSp || 0, seed);
     const P = plan(yaw, dx, dz, _pl);
     if (o.zone === "legL") P.side = 1; else if (o.zone === "legR") P.side = -1;
@@ -595,6 +836,8 @@
     const V = _V || (_V = new THREE.Vector3());
     const baseY = pos.y || 0;
     const ox0 = pos.x, oz0 = pos.z;
+    // nothing solid within a body's length of him: nothing to be got out of
+    if (CBZ.solidNear && !(R && (R._tuckL > 0.01 || R._tuckR > 0.01)) && !CBZ.solidNear(pos.x, baseY + 0.4, pos.z, 1.7, 1.4)) return false;
 
     // 0) Keep the root/hips clear of solid walls & parked cars first so anchor -> extremity sweeps
     //    always originate on the valid side of every thin wall.
@@ -891,7 +1134,16 @@
     const fall = ch.fall;
     // ---- the pose: the rig's keyed collapse (animChar is skipped for a body
     //      this owns, so we run the pose layer ourselves) ----
-    M.react(ch, dt, false, ch.low || {});
+    /* THE LAST BEAT OF A GET-UP blends into his own standing pose, so his own
+       pose runs under it. (Without it that beat blended into itself: he stayed
+       in a crouch for a third of a second and was then upright in one frame,
+       knees through 65 degrees.) */
+    const upright = !R.dead && !!CBZ.animChar && M.standing(ch);
+    if (upright) {
+      if (!R.up) { R.up = true; if (CBZ.gait) CBZ.gait.reset(ch); if (ch._gv) ch._gv.w = 0; ch._gFeetNow = true; }   // stands on the feet he rose on, not where he last walked
+      CBZ.animChar(ch, 0, dt);
+    }
+    else M.react(ch, dt, false, ch.low || {});
     const down = !fall || !fall.on || fall.phase === "down";
     const jolting = !!(M.limpBusy && M.limpBusy(ch));
     if (fall && fall.on) {
@@ -906,7 +1158,7 @@
     // body this owns, so solve them here off the pose just written: slack and
     // pointing away on the back, instep to the floor face down, flat again
     // through the get-up. Frozen with the rest of the body once asleep.
-    if (CBZ.charAnkleSolve) CBZ.charAnkleSolve(ch, dt, false);
+    if (CBZ.charAnkleSolve && !upright) CBZ.charAnkleSolve(ch, dt, false);
     // ---- the turn: eased through the collapse, about the hips' vertical ----
     const k = Math.min(1, R.t / Math.max(0.2, R.fallT * 0.85));
     const ek = k * k * (3 - 2 * k);
@@ -989,12 +1241,17 @@
         if (a.pos && a.pos !== pos) { a.pos.x = pos.x; a.pos.y = pos.y; a.pos.z = pos.z; }
       }
     }
+    if (ch._ease && !upright) CBZ.rigEaseStep(ch, g, dt);
+    // (sat against a wall, his back is on the wall: only the limbs)
+    { const kk = Math.min(1, R.t / Math.max(0.2, R.fallT)), up = fall && fall.phase === "getup" ? M.landed(ch) : 1;
+      CBZ.fallFloorFit(ch, g, R.style === "wall" ? 0 : up * Math.max(0, Math.min(1, (kk - 0.62) / 0.38)), dt); }
     // ---- sleep: on the floor, not sliding, the collapse played out ----
     const settlingWall = uwMoved && R.t < R.fallT + 2.8;
-    const still = down && !jolting && !settlingWall && Math.hypot(R.vx, R.vz) < 0.05;
+    const still = down && !jolting && !settlingWall && !ch._ease && Math.hypot(R.vx, R.vz) < 0.05;
     R.still = still ? R.still + dt : 0;
-    if (R.still > SETTLE_T && fall && fall.phase === "down" && (R.dead || fall.hold)) R.asleep = true;
+    if (R.still > (CBZ.rigEyePx && CBZ.rigEyePx(ch) < FIT_EYE ? SETTLE_FAR : SETTLE_T) && fall && fall.phase === "down" && (R.dead || fall.hold)) R.asleep = true;
     if (!fall || !fall.on) {                         // a living man finished his get-up
+      dropFit(ch);
       R.on = false;
       g.rotation.x = 0; g.rotation.z = 0;
       return false;
@@ -1083,6 +1340,7 @@
     if (!a || !a._bf) return;
     a._bf.on = false; a._bf.asleep = false;
     const ch = rigOf(a);
+    dropFit(ch);
     if (ch && ch.fall && ch.fall.on) {
       ch.fall.on = false; ch.fall.phase = ""; ch.fall.dead = false;
       // the collapse dropped the model inside the group (meleeposes' setModel,

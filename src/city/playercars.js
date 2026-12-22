@@ -3665,6 +3665,7 @@
     let template = procTemplates.get(style);
     if (!template) {
       _cabinStyle = style;                 // dressCabin: which seat model to upholster
+      const loft0 = CBZ.carBody && CBZ.carBody.last;
       if (style === "van") template = makeVan();
       // SEMI_TRUCK_V1 off → no builder answers, so the fleet placer below finds
       // nothing to place and no semi exists. Deliberately NOT a fallback to a
@@ -3685,6 +3686,10 @@
       else if (CBZ.marineHulls && CBZ.marineHulls.buildable(style)) template = CBZ.marineHulls.build(style);
       else if (style === "boat") template = makeBoat();
       else template = makeRoadCar(style);
+      // where this body's hood is cut (carbody.js hoodCut), for city/enginebay.js.
+      // Filed by style: on the template it would be copied for every car.
+      const loft1 = CBZ.carBody && CBZ.carBody.last;
+      if (loft1 && loft1 !== loft0 && loft1.hood) CBZ.carBody.hoods.set(style, loft1.hood);
       markGlassOrder(template);
       // THE FULL FACE CONTEXT STAYS WITH THE TEMPLATE. Object3D.clone deep-
       // copies userData through JSON, so a partCtx carrying the paint material

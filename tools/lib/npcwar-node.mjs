@@ -102,6 +102,9 @@ function mkEl(tag, doc) {
     toDataURL() { return "data:image/png;base64,AAAA"; },
     setAttribute() {}, focus() {}, click() { (e._ev.click || []).forEach((f) => f({ target: e })); },
     requestPointerLock() {},
+    insertAdjacentHTML() {}, insertAdjacentElement(p, c) { return c; }, append() {}, prepend() {}, remove() {}, replaceChildren() {},
+    getAttribute() { return null; }, hasAttribute() { return false; }, removeAttribute() {}, blur() {}, scrollIntoView() {}, dispatchEvent() { return true; },
+    matches() { return false; }, contains() { return false; },
   };
   Object.defineProperty(e, "innerHTML", { get() { return e._html; }, set(v) { e._html = String(v); } });
   Object.defineProperty(e, "firstElementChild", { get() { return e.children[0] || doc._generic(); } });
@@ -124,6 +127,7 @@ function mkDoc() {
   doc.querySelectorAll = () => [];
   doc.addEventListener = () => {};
   doc.body = mkEl("body", doc); doc.head = mkEl("head", doc);
+  doc.documentElement = mkEl("html", doc);          // (the page's first inline script marks ?auto=1 on it)
   doc.pointerLockElement = null;
   doc.exitPointerLock = () => {};
   // the armoury's script tags "load" at once: the real files were run above
@@ -232,7 +236,17 @@ export function boot(url, opts) {
       g.userData.charRig = {};
       return g;
     },
-    town: () => null, raise: () => null, heightfield: () => null, settle() {}, hud: () => ({}),
+    /* opts.town: a stand-in downtown for the city map: eight blocks a side, every
+       block one solid house, the roads in the town's own record form. Without it
+       the city is bare ground, as it always was here. */
+    town: (o) => {
+      if (!opts.town) return null;
+      const n = 8, b = (o && o.blockW) || 44, w = (o && o.roadW) || 15, p = b + w, X = (o && o.at && o.at.x) || 0, Z = (o && o.at && o.at.z) || 0, L = n * p, roads = [];
+      for (let k = 0; k <= n; k++) { const a = -L / 2 + k * p; roads.push({ x: X + a, z: Z, len: L, w, vertical: true }, { x: X, z: Z + a, len: L, w, vertical: false }); }
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const cx = X - L / 2 + p * (i + 0.5), cz = Z - L / 2 + p * (j + 0.5), h = b / 2 - 3; (CBZ.colliders || (CBZ.colliders = [])).push({ minX: cx - h, maxX: cx + h, minZ: cz - h, maxZ: cz + h, y0: 0, y1: 12 }); }
+      return { roads, rect: { minX: X - L / 2, maxX: X + L / 2, minZ: Z - L / 2, maxZ: Z + L / 2 } };
+    },
+    raise: () => null, heightfield: () => null, settle() {}, hud: () => ({}),
     // an aircraft is a point with a velocity here; its controls answer and do nothing
     fly: (k, o) => {
       const af = { pos: new THREE.Vector3(o && o.at ? o.at.x : 3000, o && o.at ? o.at.y : 330, o && o.at ? o.at.z : 0), vel: new THREE.Vector3(-165, 0, 0), speed: 165, heading: 0 };
@@ -293,6 +307,12 @@ export function boot(url, opts) {
     return out;
   };
   CBZ.micro = {
+    // (opts.town: what stands in the street is solid, as microboot makes it)
+    addBoxCollider: opts.town ? (cx, cy, cz, w, h, d, o) => {
+      const y = (o && o.yaw) || 0, c = Math.abs(Math.cos(y)), q = Math.abs(Math.sin(y)), hw = w / 2, hd = d / 2, ex = hw * c + hd * q, ez = hw * q + hd * c;
+      const b = Object.assign({ cx, cz, hw, hd, minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez, y0: cy - h / 2, y1: cy + h / 2 }, o);
+      (CBZ.colliders || (CBZ.colliders = [])).push(b); return b;
+    } : () => {},
     boot() {}, onFrame(fn) { frameHooks.push(fn); }, input, pauseKey: "Space",
     segmentBlocked: BOXR.length ? (ax, ay, az, bx, by, bz) => { for (const b of boxesNow()) if (segBox3(ax, ay, az, bx, by, bz, b)) return true; return false; } : () => false,
     resolveCircle: BOXR.length ? (p, r, y) => {
@@ -307,8 +327,7 @@ export function boot(url, opts) {
         } else { p.x = cx + dx / d * r; p.z = cz + dz / d * r; }
       }
     } : () => {},
-    addBoxCollider() {},
-    colliderContains: (c, x, z, pad) => { pad = pad || 0; return x >= c.minX - pad && x <= c.maxX + pad && z >= c.minZ - pad && z <= c.maxZ + pad; },
+    colliderContains: (c, x, z, pad) => { pad = pad || 0; if (c.yaw) { const co = Math.cos(c.yaw), si = Math.sin(c.yaw), dx = x - c.cx, dz = z - c.cz; return Math.abs(dx * co - dz * si) <= c.hw + pad && Math.abs(dx * si + dz * co) <= c.hd + pad; } return x >= c.minX - pad && x <= c.maxX + pad && z >= c.minZ - pad && z <= c.maxZ + pad; },
     queryColliders: boxQuery,
     sun, skyDome: null, renderer: null, fps: 60, sfx: { tone() {} }, lock() { input.locked = true; }, unlock() { input.locked = false; },
     touch: null, stop() {},

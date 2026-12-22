@@ -4089,7 +4089,6 @@
   "src/city/brain_city.js",
   "src/city/brain_protection.js",
   "src/systems/brain_prison.js",
-  "src/entities/pedinstance.js",
   "src/city/occupy.js",
   "src/city/childhood.js",
   "src/city/level.js",
@@ -4153,7 +4152,6 @@
   "src/city/armored.js",
   "src/city/death.js",
   "src/city/camera.js",
-  "src/city/ragdoll.js",
   "src/city/leaderboard.js",
   "src/city/zillow.js",
   "src/city/bank.js",
@@ -4505,6 +4503,8 @@
   "src/world/water_impact.js",
   "src/core/groundmask.js",
   "src/systems/volfx.js",
-  "src/city/crashfx.js"
+  "src/city/crashfx.js",
+  "src/entities/pedinstance.js",
+  "src/city/ragdoll.js"
  ]
 }

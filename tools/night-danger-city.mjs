@@ -54,7 +54,9 @@ log("  " + (C.cityPeds || []).length + " people, " + (C.cityCops || []).length +
 P.pos.set(at.x, A.groundHeightAt(at.x, at.z) + 0.05, at.z); g.cash = 1200; P.hp = P.maxHp; await W.settle(1.5);
 if (play.includes("robbery")) {
 NS.force();
-let by = false; const met = await walk(240, 1.5, (s) => { if (s.pack && s.pack.state === "lurk" && !by) by = goBy(); return s.pack && s.pack.state === "scene"; });
+let by = false; let met = false, tries = 0;
+// a street has a life of its own: a pack that ran from somebody else's gunfire is not asked for again by itself tonight
+while (!met && tries++ < 3) { let was = false; if (tries > 1) { log("  they are gone (" + NS.state().count.why + "); the next ones"); NS.reset(); NS.force(); P.hp = P.maxHp; by = false; } met = await walk(90, 1.5, (s) => { if (s.pack) was = true; if (s.pack && s.pack.state === "lurk" && !by) by = goBy(); return (s.pack && s.pack.state === "scene") || (was && !s.pack); }) && !!NS.pack() && NS.pack().state === "scene"; }
 ok(met, "somebody asks him for it");
 if (met) {
   const k = NS.pack(), y = P.pos.y; log("    " + k.men.map((p) => p.name + " (" + p.archetype + ") " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m" + (p.weapon ? ", " + p.weapon : "")).join("; "));
@@ -105,5 +107,6 @@ ok(robbed >= 3, robbed + " of 5 nights on a bench there cost him something");
 if (NS.pack()) { const k = NS.pack(); log("    woken by " + k.men.map((p) => p.name + " (" + p.archetype + ") " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m").join("; ")); }
 }
 const all = [...new Set(W.errors.map((e) => String(e).split("\n")[0].slice(0, 120)))]; log("  errors in the whole page: " + W.errors.length + (all.length ? ": " + all.slice(0, 6).join(" | ") : ""));
+{ const st = [...new Set(W.errors.map((e) => String(e).split("\n").filter((l) => /\.js:\d+/.test(l)).slice(0, 4).map((l) => l.trim().replace(/.*\/src\//, "")).join("  <-  ")))].filter(Boolean); for (const q of st.slice(0, 5)) log("    at " + q); }
 const E = errs(); ok(!E.length, "nothing threw" + (E.length ? ":\n        " + E.slice(0, 6).join("\n        ") : ""));
 log(fails ? "FAIL " + fails : "ALL PASS"); process.exit(fails ? 1 : 0);
