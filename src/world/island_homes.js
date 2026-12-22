@@ -265,44 +265,38 @@
     if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
     return false;
   }
-  function ensureFlatBuilt(F) {
+  // the flat upstairs of a phone's house: begun when he comes near and made while he walks
+  // up (disaster_arena.js CBZ.sliceLater); `now`: he has just let or bought it, all of it
+  function ensureFlatBuilt(F, now) {
     const Z = F && F._lazy;
     const b = F && F.b, IV = CBZ.islandVenue, FIT = CBZ.islandFit;
+    if (Z && Z.job && !Z.job.over) { if (now) Z.job.now(); return true; }
     if (!Z || Z.built || Z.disposed || !b || isIslandBldDown(b) || !b.group || !IV || !FIT) return false;
     Z.built = true;
-    try { IV.clear(b, Z.top); } catch (e) {}
-    const c0 = CBZ.colliders ? CBZ.colliders.length : 0;
-    const p0 = CBZ.platforms ? CBZ.platforms.length : 0;
-    const b0 = CBZ.propBeds ? CBZ.propBeds.length : 0;
-    const s0 = CBZ.propSeats ? CBZ.propSeats.length : 0;
-    const K = FIT.kit(b, { name: "flats" });
-    let L = null;
-    try {
-      for (let k = 1; k < Z.top; k++) flatWall(b, k, K);
-      const it = flat(b, Z.top, K, true);
-      let r = it.next();
-      while (!r.done) r = it.next();
-      L = r.value;
-      const out = K.flush();
-      if (CBZ.gpuOnlyAttrs && out) {
-        for (let i = 0; i < out.length; i++) {
-          const m = out[i];
-          if (m && m.isMesh && m.geometry && !m.geometry._shared && !(m.name && /glass|lit|sign/.test(m.name))) {
-            CBZ.gpuOnlyAttrs(m.geometry, ["normal", "color"]);
-          }
-        }
-      }
-    } catch (e) { console.error("[island flat lazy]", e); }
-    if (L) {
-      F.flat = L;
-      for (const r of L.beds) { r.isMine = function () { return mine(F); }; r.home = b; }
-      F.stashAt.x = L.stash.x; F.stashAt.z = L.stash.z; F.stashAt.y = L.stash.y;
-    }
-    if (CBZ.colliders && CBZ.colliders.length > c0) for (let i = c0; i < CBZ.colliders.length; i++) Z.cols.push(CBZ.colliders[i]);
-    if (CBZ.platforms && CBZ.platforms.length > p0) for (let i = p0; i < CBZ.platforms.length; i++) Z.plats.push(CBZ.platforms[i]);
-    if (CBZ.propBeds && CBZ.propBeds.length > b0) for (let i = b0; i < CBZ.propBeds.length; i++) Z.beds.push(CBZ.propBeds[i]);
-    if (CBZ.propSeats && CBZ.propSeats.length > s0) for (let i = s0; i < CBZ.propSeats.length; i++) Z.seats.push(CBZ.propSeats[i]);
+    Z.job = CBZ.sliceLater(flatSteps(F), {
+      alive: function () { return !Z.disposed && !isIslandBldDown(b); },
+      took: function (g) { for (const k in g) for (const c of g[k]) Z[k].push(c); },
+    });
+    if (now) Z.job.now();
     return true;
+  }
+  function* flatSteps(F) {
+    const Z = F._lazy, b = F.b, IV = CBZ.islandVenue, FIT = CBZ.islandFit;
+    try { IV.clear(b, Z.top); } catch (e) {}
+    const K = FIT.kit(b, { name: "flats" });
+    for (let k = 1; k < Z.top; k++) { flatWall(b, k, K); if (late()) yield 0; }
+    const L = yield* flat(b, Z.top, K, true);
+    const out = yield* K.flushSteps();
+    if (CBZ.gpuOnlyAttrs && out) {
+      for (let i = 0; i < out.length; i++) {
+        const m = out[i];
+        if (m && m.isMesh && m.geometry && !m.geometry._shared && !(m.name && /glass|lit|sign/.test(m.name))) CBZ.gpuOnlyAttrs(m.geometry, ["normal", "color"]);
+      }
+    }
+    if (!L) return;
+    F.flat = L;
+    for (const r of L.beds) { r.isMine = function () { return mine(F); }; r.home = b; }
+    F.stashAt.x = L.stash.x; F.stashAt.z = L.stash.z; F.stashAt.y = L.stash.y;
   }
   function dropLazyFlat(F) {
     const Z = F && F._lazy;
@@ -385,7 +379,7 @@
     const r = H[F.key] || (H[F.key] = { stash: { cash: 0, guns: [] } });
     r.seized = false; r.seizedDay = null;
     r.mode = "rent"; r.rent = F.rent; r.paidTo = pace() + 7;
-    ensureFlatBuilt(F);
+    ensureFlatBuilt(F, true);
     if (CBZ.sfx) { try { CBZ.sfx("coin"); } catch (e) {} }
   }
   function buy(f) {
@@ -397,7 +391,7 @@
     const r = r0 || (H[F.key] = { stash: { cash: 0, guns: [] } });
     r.seized = false; r.seizedDay = null;
     r.mode = "own"; r.paidTo = Infinity;
-    ensureFlatBuilt(F);
+    ensureFlatBuilt(F, true);
     if (CBZ.sfx) { try { CBZ.sfx("coin"); } catch (e) {} }
   }
   function stashOf(F) { const r = homes()[F.key]; return r ? (r.stash || (r.stash = { cash: 0, guns: [] })) : null; }

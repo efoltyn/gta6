@@ -187,7 +187,6 @@
 
   const lazyOffices = [];
   const LAZY_R = 25;
-  function drainGen(it) { if (!it) return; for (let r = it.next(); !r.done; r = it.next()) {} }
   function markGpuOnly(meshes) {
     if (!CBZ.gpuOnlyAttrs || !meshes) return;
     for (let i = 0; i < meshes.length; i++) {
@@ -205,28 +204,29 @@
     if (g0 && g0.userData && (g0.userData._cbzDown || g0.userData._cbzGroupHidden)) return true;
     return false;
   }
-  function buildLazyFloor(rec, k) {
+  // one at a time, made while he comes (disaster_arena.js CBZ.sliceLater); `now`: he stands on it
+  function buildLazyFloor(rec, k, now) {
     const b = rec && rec.b, IV = CBZ.islandVenue, FIT = CBZ.islandFit;
     if (!rec || rec.disposed || rec.built.has(k) || k < 1 || k >= rec.n || !b || isIslandBldDown(b) || !b.group || !IV || !FIT) return false;
     rec.built.add(k);
+    rec.job = CBZ.sliceLater(floorSteps(rec, k), {
+      alive: function () { return !rec.disposed && !isIslandBldDown(b); },
+      took: function (g) { for (const c of g.cols || []) rec.cols.push(c); for (const c of g.plats || []) rec.plats.push(c); for (const c of g.seats || []) rec.seats.push(c); },
+    });
+    rec.jobK = k;
+    if (now) rec.job.now();
+    return true;
+  }
+  function* floorSteps(rec, k) {
+    const b = rec.b, IV = CBZ.islandVenue, FIT = CBZ.islandFit;
     try { IV.clear(b, k); } catch (e) {}
-    const c0 = CBZ.colliders ? CBZ.colliders.length : 0;
-    const p0 = CBZ.platforms ? CBZ.platforms.length : 0;
-    const s0 = CBZ.propSeats ? CBZ.propSeats.length : 0;
     const K = FIT.kit(b, { name: "office" });
     const MK = (!rec.isTower || k <= 3) ? FIT.meshKit() : null;
-    try {
-      if (rec.isTower) drainGen(towerFloor(b, k, K, MK, null));
-      else smallFloor(b, k, K, MK);
-      const outM = MK ? FIT.flushMesh(b, MK, "island-office") : null;
-      const outK = K.flush();
-      markGpuOnly(outM);
-      markGpuOnly(outK);
-    } catch (e) { console.error("[island office lazy]", e); }
-    if (CBZ.colliders && CBZ.colliders.length > c0) for (let i = c0; i < CBZ.colliders.length; i++) rec.cols.push(CBZ.colliders[i]);
-    if (CBZ.platforms && CBZ.platforms.length > p0) for (let i = p0; i < CBZ.platforms.length; i++) rec.plats.push(CBZ.platforms[i]);
-    if (CBZ.propSeats && CBZ.propSeats.length > s0) for (let i = s0; i < CBZ.propSeats.length; i++) rec.seats.push(CBZ.propSeats[i]);
-    return true;
+    if (rec.isTower) yield* towerFloor(b, k, K, MK, null);
+    else smallFloor(b, k, K, MK);
+    yield 0;
+    if (MK) markGpuOnly(yield* FIT.flushMeshSteps(b, MK, "island-office"));
+    markGpuOnly(yield* K.flushSteps());
   }
   function dropLazy(rec) {
     rec.disposed = true;
@@ -365,7 +365,8 @@
       const dz = Math.max(0, Math.abs(pz - b.z) - (b.d || 12) / 2);
       const d = Math.hypot(dx, dz);
       if (d > LAZY_R) continue;
-      if (!rec.built.has(1)) { buildLazyFloor(rec, 1); return; }
+      const busy = !!(rec.job && !rec.job.over);
+      if (!rec.built.has(1)) { if (!busy) buildLazyFloor(rec, 1); return; }
       if (d < 3.0) {
         const fh = (b.interior && b.interior.fyOf && b.interior.fyOf[1]) || (CBZ.islandBuilding && CBZ.islandBuilding.FH) || 3.4;
         const pk = Math.max(0, Math.round((py - (b.gy || 0)) / fh));
@@ -379,10 +380,11 @@
         const want = [pk, dest, pk + 1, pk - 1];
         for (let wi = 0; wi < want.length; wi++) {
           const fk = want[wi];
-          if (fk >= 1 && fk < rec.n && !rec.built.has(fk)) { buildLazyFloor(rec, fk); return; }
+          if (wi === 0 && busy && rec.jobK === fk) { rec.job.now(); return; }            // (he is up there already)
+          if (fk >= 1 && fk < rec.n && !rec.built.has(fk)) { if (busy) { if (wi) return; rec.job.now(); } buildLazyFloor(rec, fk, !wi); return; }
         }
         if (!rec.isTower) {
-          for (let fk = 2; fk < rec.n; fk++) if (!rec.built.has(fk)) { buildLazyFloor(rec, fk); return; }
+          for (let fk = 2; fk < rec.n; fk++) if (!rec.built.has(fk)) { if (!busy) buildLazyFloor(rec, fk); return; }
         }
       }
     }
