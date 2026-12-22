@@ -324,11 +324,12 @@
     if (lost > 24 && g.state === "hunt") { g.state = "seek"; g.t = 0; event("lost", { group: g.id }); }
     if (g.state === "seek" && saw) { g.state = "hunt"; event("found", { group: g.id }); }
     if (g.state === "seek" && g.t > 38 || lost > 75 || Math.hypot(f.pos.x - g.x, f.pos.z - g.z) > 900) { event("gaveup", { group: g.id }); calm(g); return; }
+    g.still = !car || Math.hypot(car.vx || 0, car.vz || 0) < 2 ? (g.still || (car ? 0 : 1.3)) + dt : 0;                       // on foot, or stopped with the engine running
     g.trucks.forEach(function (t) {
       const c = t.car; if (!c || t.gone || leaving(t, g)) return; const d = Math.hypot(f.pos.x - c.pos.x, f.pos.z - c.pos.z), out = t.crew.filter(function (p) { return !p.dead && !p._npcAttached; });
       if (g.state === "seek") { const a = g.t * 0.22 + t.i * 2.1; drive(t, { x: g.sx + Math.sin(a) * 46, z: g.sz + Math.cos(a) * 46 }, 13, 10); return; }
       // on foot or stopped: they do not run over you, they stop at forty metres and get out; the gun stays manned
-      if (!car && d < 46 && saw) { if (!t.parked) { park(t); t.crew.slice().forEach(function (p, k) { if (!p.dead && p._npcAttached && (p._role === "shotgun" || p._role === "rearR")) { dismount(t, p); const s = k & 1 ? 1 : -1, h = c.heading; stand(g, p, c.pos.x + Math.cos(h) * 2.6 * s - Math.sin(h) * 2, c.pos.z - Math.sin(h) * 2.6 * s - Math.cos(h) * 2, Math.atan2(f.pos.x - c.pos.x, f.pos.z - c.pos.z)); } }); } return; }
+      if (g.still > 1.2 && d < 46 + Math.abs(c.v || 0) * 0.7 && saw) { if (!t.parked) { if (Math.abs(c.v || 0) > 1) { lead(t, Math.sin(c.heading), Math.cos(c.heading), 0.01); return; } park(t); t.crew.slice().forEach(function (p, k) { if (!p.dead && p._npcAttached && (p._role === "shotgun" || p._role === "rearR")) { dismount(t, p); const s = k & 1 ? 1 : -1, h = c.heading; stand(g, p, c.pos.x + Math.cos(h) * 2.6 * s - Math.sin(h) * 2, c.pos.z - Math.sin(h) * 2.6 * s - Math.cos(h) * 2, Math.atan2(f.pos.x - c.pos.x, f.pos.z - c.pos.z)); } }); } return; }
       const vv = car ? Math.hypot(car.vx || 0, car.vz || 0) : 0; if (out.length && (d > 70 || vv > 5) && !boarded(g, t) && t.bT < 9) return;       // you drive off: everybody in first, nine seconds at most
       const h = c.heading, dx = f.pos.x - c.pos.x, dz = f.pos.z - c.pos.z;
       const same = vv > 3 && (car.vx * Math.sin(h) + car.vz * Math.cos(h)) / vv > (t.turn ? 0.95 : 0.2);                                       // (in front of you and going your way is not the wrong way)
@@ -467,7 +468,7 @@
     else if (g.state === "home") { g.x = c.x; g.z = c.z; }
     else { const q = g.state === "cut" ? g.cut : g.state === "back" ? (g.next === "block" && g.block || c) : { x: g.sx, z: g.sz }, d = Math.hypot(q.x - g.x, q.z - g.z), v = g.state === "back" ? 13 : 19; if (d > 6) { g.h = Math.atan2(q.x - g.x, q.z - g.z); g.x += Math.sin(g.h) * Math.min(d, v * dt); g.z += Math.cos(g.h) * Math.min(d, v * dt); } else if (g.state === "back") { g.state = g.next || "home"; g.next = null; } else if (g.state === "cut" && (g.t += dt) > 150) { g.state = "back"; } else if (g.state === "raid" || g.state === "hunt" || g.state === "seek") { if ((g.t += dt) > 60) calm(g); } }
     const d = dist(P, g);
-    if (!g.real && d < NEAR() && !(g.state === "home" && !c.place)) { if (d > 240 && d < NEAR() || unseen(g.x, g.z)) realise(g); }
+    if (!g.real && d < NEAR() && !(g.state === "home" && !c.place)) { if (d > NEAR() * 0.72 || unseen(g.x, g.z)) realise(g); }
     else if (g.real && d > FAR() && g.trucks.every(function (t) { return !t.car || dist(P, t.car.pos) > FAR() - 40 && unseen(t.car.pos.x, t.car.pos.z); })) { fold(g); return; }
     if (!g.real) return;
 
@@ -540,5 +541,5 @@
   if (CBZ.onUpdate) CBZ.onUpdate(41.97, tick);
 
   CBZ.militantRoad = { groups: GR, hostile: hostile, pay: pay, gunFor: gunFor, fold: fold, record: record, restore: restore, state: function (g) { return { id: g.id, state: g.state, real: g.real, x: Math.round(g.x), z: Math.round(g.z), men: g.trucks.reduce(function (n, t) { return n + (t.alive ? t.men : 0); }, 0), trucks: g.trucks.filter(function (t) { return t.alive; }).length, foe: !!g.foe, grudge: g.c.grudge || 0 }; },
-    _t: { step: step, tick: tick, slot: slot, plan: plan, routeOf: routeOf, blockOf: blockOf, start: start, realise: realise, tollStep: tollStep, huntStep: huntStep, call: call } };
+    _t: { near: NEAR, step: step, tick: tick, slot: slot, plan: plan, routeOf: routeOf, blockOf: blockOf, start: start, realise: realise, tollStep: tollStep, huntStep: huntStep, call: call } };
 })();

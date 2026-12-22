@@ -206,10 +206,8 @@
     return S;
   }
 
-  // how hard loose ground holds a wheel that is dragged sideways through it (g), and when that is a thing at all
-  const DIG = { dirt: 1.05, grass: 1.05, sand: 1.0, snow: 0.35 };
-  const dig = (kind) => DIG[kind] || 0;
-  const digs = (side, kind) => dig(kind) > 0 && Math.abs(side) > 13;
+  // dragged sideways through loose ground (dig: city/groundgrip.js, g) fast enough that it ploughs
+  const digs = (side, dig) => dig > 0 && Math.abs(side) > 13;
 
   /* ---- 5. OVER -------------------------------------------------------------
      A car seen from behind is a box on one of its edges. R: { a, p }: how far
@@ -463,7 +461,7 @@
   }
   const BELT = { front: 0.88, rear: 0.68, police: 0.92, crook: 0.25 };                    // who wears one
 
-  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, dig, digs, rideHeight, tips, kick, scoop, low, POST, give, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, STEEL, plateHit, plated, ROCKET, push, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, BELT };
+  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, digs, rideHeight, tips, kick, scoop, low, POST, give, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, STEEL, plateHit, plated, ROCKET, push, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL, inside, BELT };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (root && root.CBZ) root.CBZ.crashPhys = API;
 })(typeof window !== "undefined" ? window : null);

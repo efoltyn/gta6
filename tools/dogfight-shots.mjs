@@ -32,7 +32,9 @@ try {
     var d0 = CBZ.cityPlayerAircraftDamage; if (d0) CBZ.cityPlayerAircraftDamage = function (n) { S.hurt.push([+S.t.toFixed(1), Math.round(n)]); return d0.apply(this, arguments); };
     S.step = function (n) { for (var i = 0; i < n * 20; i++) { G.wanted = 5; G.heat = 90000; var c = CBZ.player._aircraft; if (!c) { if (S.down == null) S.down = S.t; return; }
       var L = CBZ.cityAirThreats().jets, b = null; for (var k = 0; k < L.length; k++) if (!b || L[k].dist < b.dist) b = L[k];
-      var x = 0, y = 0; if (b) { var dh = Math.atan2(b.x - c.pos.x, b.z - c.pos.z) - c.heading; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI; var e = Math.atan2(b.y - c.pos.y, Math.hypot(b.x - c.pos.x, b.z - c.pos.z)); x = Math.max(-1, Math.min(1, -dh * 1.6)); y = -Math.max(-0.7, Math.min(0.7, (e - c.pitch) * 1.8)); if (Math.abs(dh) > 0.8) y = -0.35; }
+      var x = 0, y = 0; if (b) { var dh = Math.atan2(b.x - c.pos.x, b.z - c.pos.z) - c.heading; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI; var e = Math.atan2(b.y - c.pos.y, Math.hypot(b.x - c.pos.x, b.z - c.pos.z)); x = Math.max(-1, Math.min(1, -dh * 1.6)); y = -Math.max(-0.7, Math.min(0.7, (e - c.pitch) * 1.8));
+        // (a turn is flown level, and nobody hangs in the air: the first film climbed to 4900 m and stood there)
+        if (c.speed < 130) y = 0.5; else if (Math.abs(dh) > 0.8) y = -Math.max(-0.5, Math.min(0.6, (Math.max(-0.2, Math.min(0.2, e)) - c.pitch) * 1.6 + 0.15)); }
       if (c.pos.y < 160) { y = -1; x *= 0.4; } S.st.x = x; S.st.y = y; if (c.thr < 0.85) c.thr += 0.02; if (S.fire) S.fire(c, b, i);
       CBZ.stepSim(1 / 20); S.t += 0.05; } }; return 1;`);
   // the trigger, as a thumb has it: held while the cross is near the ring, a tap when the square is red; flares when it screams
