@@ -155,9 +155,14 @@
     if (L.state === "away") { if (trip >= 0) return; const q = L.paths || (L.paths = ways(B.plan)), x = B.center.x + q.home.pts[0][0], z = B.center.z + q.home.pts[0][1]; if (!hidden(x, z)) return; if (!L.man || L.man.dead) L.man = pick(); if (!L.man) return; L.man._squad.drive = true; go("home"); c.pos.x = x; c.pos.z = z; c.heading = -Math.PI / 2; away(false); L.loaded = true; return; }
     drive(dt);
   }
+  // put it on its way at once, `before` metres short of its papers (a film, a page script)
+  function stage(leg, before) {
+    const c = L.car; if (!c || !L.base) return false; if (!L.man || L.man.dead) L.man = pick(); if (!L.man) return false; L.man._squad.drive = true; if (L.man._squad.beat != null) return false;
+    go(leg); L.s = Math.max(0, (L.P.stopS || 0) - (before == null ? 30 : before)); const q = CBZ.roadGraph.pathAt(L.P.path, L.s); c.pos.x = q.x; c.pos.z = q.z; c.heading = q.h; if (c._gone) away(false); else if (L.man.inCar !== c) seat(); kit().poseCar(c, { x: q.x, z: q.z, h: q.h }, 0); return true;
+  }
   function K0() { const c = L.car, K = kit(); L.v = 0; if (K) K.poseCar(c, { x: c.pos.x, z: c.pos.z, h: c.heading }, 0); }
   if (CBZ.onUpdate) CBZ.onUpdate(36.64, tick);     // (after the traffic, with the President's column: city/motorcade.js)
 
-  CBZ.fortLorry = { rules: { ways: ways, due: due, wish: wish, TRIPS: TRIPS }, man: man, hides: hides, inBack: inBack, car: function () { return L.car; },
+  CBZ.fortLorry = { rules: { ways: ways, due: due, wish: wish, TRIPS: TRIPS }, man: man, stage: stage, hides: hides, inBack: inBack, car: function () { return L.car; },
     state: function () { return { state: L.state, s: L.s, of: L.P && L.P.path ? L.P.path.len : 0, v: L.v, man: L.man ? L.man.name || true : null, papers: L.papers, block: L.block, x: L.car ? L.car.pos.x : null, z: L.car ? L.car.pos.z : null }; } };
 })();
