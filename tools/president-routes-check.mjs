@@ -139,7 +139,7 @@ for (const [f, t] of WAYS) {
   const ow2 = console.warn, thrown = []; console.warn = (...a) => thrown.push(a.map((x) => (x && x.stack ? x.stack.split("\n").slice(0, 3).join(" < ") : x)).join(" "));
   load("src/city/politics.js"); load("src/city/president_staff.js"); load("src/city/president_meet.js");
   const M = CBZ.presidentMeet, d = O.deskPoint(), me = CBZ.player.pos; me.set(L.presidentialDesk.x - ov.approach.nx * 1.1, ov.floorY, L.presidentialDesk.z - ov.approach.nz * 1.1);
-  let asked = null; CBZ.campaignUI = { say: (w, l, c) => new Promise((r) => { asked = { l, c, r }; }), clearDialogue() { asked = null; }, replies: () => null };
+  let asked = null; CBZ.campaignUI = { say: (w, l, c, meta) => new Promise((r) => { asked = { w, l, c, r, meta }; }), clearDialogue() { asked = null; }, replies: () => null };
   CBZ.sayThen = (a, l, f) => f(l);
   // one tick: everybody walks his order (a stand-in for peds.js), the staff, the office, the leavers go
   const officeTick = ticks.find((t) => t.o === 38.785).fn, staffTick = ticks.find((t) => t.o === 36.25).fn;
@@ -213,11 +213,14 @@ for (const [f, t] of WAYS) {
     ok(!M.expected("biz:c1") && told.length === 1, "lost twice: you are told: " + told.join(" | ")); await run(4); }
   // INTELLIGENCE RINGS, AND WHAT YOUR ANSWER DOES (the page run pressed before the
   // answers were up, and nothing was stopped: guarded stayed false)
+  // (the speech system's own test for narration, which drops a line: it must not take ours for it)
+  const SRC = fs.readFileSync(ROOT + "/src/systems/speech.js", "utf8"), cutf = (n) => { const i = SRC.indexOf("  function " + n + "("); return SRC.slice(i, SRC.indexOf("\n  }\n", i) + 4); }, SPEECH = new Function(cutf("nameOf") + cutf("isNarration") + "return isNarration;")(), heard = []; CBZ.speech = { say: (by, l) => { heard.push({ w: by, l }); asked = { w: by, l, c: [], r() {} }; return true; } };
   { const Z = CBZ.presidency, S = Z._state(), O_ = O, ev = []; for (const k of ["plot", "attack-armed"]) Z.on(k, (e) => ev.push(k + ":" + (e.phase || (e.gate ? "gate" : "market")))); const M_ = O_._M; M_.phoneQ.length = 0; M_.folders.length = 0; M_.aideQ.length = 0; M_.lastCallEnd = -1e9;
     S.roster.length = 0; S.roster.push({ sid: "c1", name: "A", rank: "bomber" }); S.rosterSeeded = true;
     const ring = async () => { M_.lastCallEnd = -1e9; const at = await run(90, () => O_.ringing()); if (at == null) return null; O_._answer(); await run(0.2); return asked; };
     const warn = (due) => { S.plot = { made: due - 2, due, gate: true, cause: "war", who: "Kesh", guarded: false, answer: null, again: false }; Z.emit("plot", { phase: "warned", gate: true, cause: "war", who: "Kesh", due }); };
-    warn(50); let q = await ring(); ok(q && /planning something at the house/.test(q.l) && q.c.map((c) => c.label).join() === "Stop them,Wait", "the phone rings: " + (q && q.l)); await answers("yes"); await run(6); ok(Z.plot() && Z.plot().guarded && Z.plot().answer === "stop", "\"Stop them\": the roads are watched");
+    warn(50); let q = await ring(); ok(q && /planning something at the house/.test(q.l) && q.c.map((c) => c.label).join() === "Stop them,Wait", "the phone rings: " + (q && q.l));
+    { const w = O_._room.phone.getWorldPosition(new VEC()), v = q.w; ok(O_.audit().line === "speaker" && v && v.pos && v.pos.distanceTo(w) < 0.01 && !(q.meta && q.meta.phone) && q.l.startsWith("This is " + v.name + ". ") && !SPEECH(v, q.l), "from across the room it is on the speaker: the words come from the telephone on the desk, and he says who he is: \"" + q.l.slice(0, 48) + "\""); } await answers("yes"); await run(6); ok(Z.plot() && Z.plot().guarded && Z.plot().answer === "stop", "\"Stop them\": the roads are watched");
     // on its day: caught, on most days; look for one of each
     let caught = null, slipped = null; for (let d = 50; d < 90 && (caught == null || slipped == null); d++) { S.plot = { made: d - 2, due: d, gate: true, cause: "war", who: "Kesh", guarded: true, answer: "stop", again: false }; ev.length = 0; Z._att.armed = null; Z._tickCellDay(d); if (ev[0] === "plot:stopped" && caught == null) caught = d; else if (ev[0] === "attack-armed:gate" && slipped == null) slipped = d; if (ev[0] === "plot:stopped" && caught === d) { q = await ring(); ok(q && /We have them, sir/.test(q.l) && !Z._att.armed, "on its day they are caught, no attack comes, and he rings as he said: " + (q && q.l)); await run(8); } }
     ok(caught != null && slipped != null, "mostly caught, now and then one gets through (day " + slipped + ")");
