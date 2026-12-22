@@ -2011,6 +2011,8 @@
       const out = n % 2 ? 1 : -1;                              // la out = +z, ra out = -z
       if (lead) lead.rotation.z = lerp(lead.rotation.z, out * 2.5, 0.85 * reach);
       if (lo) lo.rotation.x = lerp(lo.rotation.x, -1.2, 1 - reach);   // bent while it pulls
+      // (rolled so that the bend lies ALONG the floor: face down an elbow folds into it)
+      if (lead) { const q = out * 0.7 * (1 - reach); lead.quaternion.multiply(_rollQ.set(0, Math.sin(q), 0, Math.cos(q))); }
       if (other) other.rotation.z = lerp(other.rotation.z, -out * 0.9, 0.6);
       if (ch.neck) ch.neck.rotation.x -= 0.30;                   // the head up off the floor
       const knee = n % 2 ? LO.ll : LO.rl;                          // the opposite knee comes up and pushes

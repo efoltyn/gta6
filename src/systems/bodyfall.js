@@ -1619,35 +1619,45 @@
      first, in pulls with a rest between (MP's dragPose plays the limbs, this
      moves the root through the one mover). Never toward what shot him, never
      while hands are on him, a few metres and he is spent.
-     drag(a, dt, from{x,z}?) -> true while he is dragging
+     With somewhere to go (to {x, z}: a doorway, the game says which) he turns
+     himself toward it as he pulls, and it takes him as far as that.
+     drag(a, dt, from{x,z}?, to{x,z}?) -> true while he is dragging
      ============================================================ */
-  const DRAG_CYC = 1.5, DRAG_V = 0.6, DRAG_MAX = 3.5;
+  const DRAG_CYC = 1.5, DRAG_V = 0.6, DRAG_MAX = 3.5, DRAG_FAR = 13, DRAG_TURN = 0.75;
   const _dgO = { posture: "down", radius: 0.3, feet: 0.05, height: 0.5, cars: false,
     out: { hit: false, nx: 0, nz: 0, c: null, pushed: false, landed: false, y: 0, floor: 0 } };
-  function drag(a, dt, from) {
+  function drag(a, dt, from, to) {
     const ch = rigOf(a), g = grpOf(a);
     const f = ch && ch.fall;
     const d = ch ? ch._drag : null;
     const held = !!(CBZ.verbs && typeof CBZ.verbs.held === "function" && CBZ.verbs.held(a));
     const ok = !!(g && f && f.on && f.phase === "down" && !f.ko && (f.variant === "back" || f.variant === "face") &&
       !a.dead && !a.isPlayer && !(a._bf && a._bf.on) && !held && !a.cuffed && !(ch && ch.cuffed));
-    if (!ok || (d && d.went >= DRAG_MAX)) { if (d) d.on = false; a._dragT = 0; return false; }
+    const tx = to ? to.x - (g ? g.position.x : 0) : 0, tz = to ? to.z - (g ? g.position.z : 0) : 0, td = Math.hypot(tx, tz);
+    if (!ok || (d && d.went >= (to ? DRAG_FAR : DRAG_MAX)) || (to && td < 0.9)) { if (d) d.on = false; a._dragT = 0; return false; }
     const D = d || (ch._drag = { on: false, t: 0, went: 0 });
-    const ya = g.rotation.y || 0, hs = f.variant === "face" ? 1 : -1;
+    const hs = f.variant === "face" ? 1 : -1;
+    let ya = g.rotation.y || 0;
+    const ph = ((D.t + dt) % DRAG_CYC) / DRAG_CYC;
+    const pull = ph > 0.45 ? Math.sin((ph - 0.45) / 0.55 * Math.PI) : 0;
+    let off = 0;
+    if (to) {
+      // (his head leads: round toward the door a bit with every pull)
+      off = Math.atan2(tx * hs, tz * hs) - ya; off = Math.atan2(Math.sin(off), Math.cos(off));
+      ya += Math.max(-DRAG_TURN * pull * dt, Math.min(DRAG_TURN * pull * dt, off)); g.rotation.y = ya;
+    }
     const hx = Math.sin(ya) * hs, hz = Math.cos(ya) * hs;
-    if (!D.on && from && from.x != null) {
+    if (!to && !D.on && from && from.x != null) {
       // his head points back at the gun: he lies still rather than crawl to it
       const ax = g.position.x - from.x, az = g.position.z - from.z;
       if (ax * hx + az * hz < -0.2 * Math.hypot(ax, az)) return false;
     }
     D.on = true; D.t += dt; a._dragT = 0.25;
-    const ph = (D.t % DRAG_CYC) / DRAG_CYC;
-    const pull = ph > 0.45 ? Math.sin((ph - 0.45) / 0.55 * Math.PI) : 0;
-    const step = DRAG_V * pull * dt;
+    const step = DRAG_V * pull * dt * (to ? Math.max(0.15, Math.cos(off)) : 1);
     if (step > 0) {
       if (CBZ.bodyMove) {
         const sw = CBZ.bodyMove(g.position, hx * step, 0, hz * step, _dgO);
-        if (sw && sw.hit) D.went = DRAG_MAX;                // up against something: he stops there
+        if (sw && sw.hit) D.went = to && td > 1.6 ? D.went + 0.5 * dt : DRAG_FAR;                // up against something: he stops there (or gets along it, for a while)
       } else { g.position.x += hx * step; g.position.z += hz * step; }
       D.went += step;
     }

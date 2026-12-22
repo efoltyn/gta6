@@ -3963,6 +3963,7 @@
         CBZ.cityKillPed(a, { fromX: fx, fromZ: fz, attacker: att, byPlayer: byPlayer, force: o.force != null ? o.force : 2, zone: o.zone, cal: o.cal, point: o.point }, cause || "bled out");
         return !!a.dead;
       },
+      crawlTo: crawlTo,
       safe: function (p) {
         if (p.alarmed > 3 || p.restraint || p.surrender) return false;
         if (p.kind === "cop") return !(p.curTarget || p.npcTarget || p.rage);   // an officer on a suspect finishes that first
@@ -3971,6 +3972,21 @@
         return !(p.rage || p.fleeing || p.state === "flee" || p.state === "fight" || p.state === "confront");
       },
     });
+  }
+  /* WHERE A MAN WHO CANNOT STAND CRAWLS TO: the nearest door within a dozen
+     metres that does not lie toward the gun; no door, the nearest wall. */
+  function crawlTo(ped, gun) {
+    const A = pedArena(), x = ped.pos.x, z = ped.pos.z; let best = null, bd = 12;
+    const L = (A && A.lots) || [];
+    for (let i = 0; i < L.length; i++) {
+      const D = L[i].building && !L[i].demolished && L[i].building.door; if (!D || D.x == null) continue;
+      const dx = D.x - x, dz = D.z - z, d = Math.hypot(dx, dz);
+      if (d >= bd || d < 1.2 || Math.abs((L[i].building.baseY || 0) - (ped.pos.y || 0)) > 1.5) continue;
+      if (gun && dx * (gun.x - x) + dz * (gun.z - z) > 0.3 * d * Math.hypot(gun.x - x, gun.z - z)) continue;
+      bd = d; best = D;
+    }
+    if (best) return { x: best.x, z: best.z };
+    const s = leanSpot(ped); return s && !(gun && (s.x - x) * (gun.x - x) + (s.z - z) * (gun.z - z) > 0) ? { x: s.x, z: s.z } : null;
   }
   // THE AID SCAN (1 Hz): a man down and bleeding, and a gang-mate or his
   // partner close by with nothing better to do, is sent over (think() walks
