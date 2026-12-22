@@ -46,6 +46,15 @@
   function up(x, z, h) { if (h == null) h = hour(); return home(x, z, h) && !abed(x, z, h); }
   function asleep(x, z, h) { if (h == null) h = hour(); return home(x, z, h) && abed(x, z, h); }
 
+  /* THE FAR CITY'S HOMES are painted (city/metro_fabric.js, and their dots,
+     core/lodlights.js) and have no household, only a share of windows lit:
+     this many of a hundred at this hour, every window at its own moment. More
+     of them stay up than here: a skyline is a thousand streets. */
+  function share(h) {
+    if (h == null) h = hour(); const t = h < 12 ? h + 24 : h, s = function (a, b) { const q = Math.max(0, Math.min(1, (t - a) / (b - a))); return q * q * (3 - 2 * q); };
+    return h >= 12 || h < 2 ? 0.52 - 0.40 * s(22, 26) : 0.12 + 0.32 * s(29.5, 31.5);
+  }
+
   // ---------------------------------------------------------------- the houses
   const NEAR = 40, SHARE = 0.6;
   let list = [], of = null, ln = -1, at = 0, stepT = 0, nearT = 0;
@@ -140,6 +149,6 @@
     boxes(P);
   });
 
-  CBZ.household = { home: home, up: up, asleep: asleep, abed: function (x, z, h) { return abed(x, z, h == null ? hour() : h); }, bedtime: bedtime, lit: lit, flatAt: flatAt, flatLit: flatLit, flats: function () { takeFlats(); return flats; },
+  CBZ.household = { home: home, up: up, asleep: asleep, abed: function (x, z, h) { return abed(x, z, h == null ? hour() : h); }, bedtime: bedtime, share: share, lit: lit, flatAt: flatAt, flatLit: flatLit, flats: function () { takeFlats(); return flats; },
     seated: function (x, z) { seats.set(key(x, z), CBZ.now || 0); } };      // the fit-out has put him on his sofa (city/fitout_house.js)
 })();
