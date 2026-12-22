@@ -458,7 +458,10 @@
     // written to the fog here) and core/farcull.js reads cityCullRadius every
     // sweep. Survival/prison fog is owned per-frame by their own overrides.
     CBZ.cityFogFar = q.fog;
-    CBZ.cityCullRadius = q.cull;
+    // (a phone changes to the far copy of a building sooner: past 200 m on a
+    // screen 390 points wide the trim of a real one is under a pixel, and
+    // seventeen of them across the bay were 370,000 triangles)
+    CBZ.cityCullRadius = CBZ.deviceClass === "phone" ? Math.round(q.cull * 0.77) : q.cull;
     resPend = null;   // (the next window's frame rate is the new tier's, not a pixel step's)
     for (const fn of qListeners) { try { fn(qLevel); } catch (e) { console.error("[quality listener]", e); } }
     const stamp = typeof performance !== "undefined" ? performance.now() : Date.now();
