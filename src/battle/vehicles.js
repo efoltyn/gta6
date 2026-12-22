@@ -520,7 +520,10 @@ function thinkVehicle(u) {
       (spawnQueue.length === 0 || simT > 5 || u.vs.mobility)) {
     const ref = u.tgt && !u.tgt.dead ? u.tgt.pos : com;
     const d = Math.hypot(ref.x - u.pos.x, ref.z - u.pos.z);
-    if (d < (S.dismountAt || 150) || u.vs.mobility) vehDismount(u);
+    // TOLD TO DIG IN: out they get, however far off he is. (By the distance alone the men of a Bradley sat in it with the
+    // enemy in sight at five hundred metres, and the line they had been told to hold was empty)
+    const dig = u.order && u.order.dig && Math.abs(u.speed || 0) < 1;
+    if (d < (S.dismountAt || 150) || dig || u.vs.mobility) vehDismount(u);
   }
   if (u.air) return;
   // a drone carrier: a rack truck holds until its cells are empty, a
