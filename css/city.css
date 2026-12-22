@@ -219,7 +219,7 @@ body.touch.mode-city #interact .itouch-act:active{ background:var(--verb-press);
 }
 .vpill.bad{ border-color:var(--verb-bad-rim, rgba(255,150,130,.62)); color:var(--verb-bad-ink, #ffd6cc); }
 /* More: quiet, the rest of the verbs behind it */
-.vpill.more{ min-height:38px; min-width:72px; padding:0 14px; font-size:13px; border-style:dashed; opacity:.9; }
+.vpill.more{ min-height:44px; min-width:72px; padding:0 14px; font-size:13px; border-style:dashed; opacity:.9; }
 .vpill:active{ background:var(--verb-press, rgba(127,231,255,.26)); transform:scale(.96); }
 /* keyboard/mouse/pad steering: one visible state */
 .vpill.on{ border-color:var(--verb-rim-lead, #7fe7ff); box-shadow:0 0 0 2px var(--verb-rim-lead, #7fe7ff), 0 2px 12px rgba(0,0,0,.38); }
