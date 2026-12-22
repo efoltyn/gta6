@@ -1109,10 +1109,14 @@
     // the flag false to bring the painted basics seams back for nobodies.
     const _plain = !CBZ.CONFIG || CBZ.CONFIG.CITY_PLAIN_CIVVIES == null || !!CBZ.CONFIG.CITY_PLAIN_CIVVIES;
     let _castFit = null, _deferredFit = null;
+    // ONE PERSON, ONE WARDROBE: dealt off his colours and his name (off the colours
+    // alone fifteen men of a crew were one man), kept in the record for every
+    // later re-dress (outfits.js pedSeed). No draw on the random stream.
+    let fitSeed = (skin ^ outfit) | 0; for (let i = 0; i < nm.length; i++) fitSeed = (Math.imul(fitSeed, 31) + nm.charCodeAt(i)) | 0;
     if (CBZ.cityOutfitFor && CBZ.cityRecolorRig) {
       // age/band ride along so the wardrobe can refuse to put a four-year-old
       // in a tailored suit or a hi-vis work vest. Absent = adult, as before.
-      const fit = CBZ.cityOutfitFor({ archetype, affluent, job: opts.job, gang: opts.gang, vendor: opts.vendor, rng: r, seed: (skin ^ outfit) | 0, sex: gender, age: ageYears, band: (ch && ch.band) || "adult" });
+      const fit = CBZ.cityOutfitFor({ archetype, affluent, job: opts.job, gang: opts.gang, vendor: opts.vendor, rng: r, seed: fitSeed, sex: gender, age: ageYears, band: (ch && ch.band) || "adult" });
       if (fit && fit.colors) {
         if (ch) CBZ.cityRecolorRig(ch, fit.colors, fit);
         else _deferredFit = fit;
@@ -1307,7 +1311,7 @@
       // the cast outfit id this body was dressed in at spawn (a uniform/gang/
       // business fit), so outfits.js redressPed knows to strip cast paint when
       // the body later reverts to an ordinary civilian. null = plain civilian.
-      _castFit: _castFit,
+      _castFit: _castFit, _fitSeed: fitSeed,
       _spawnHidden: !!spawnHidden,
       _rigSeed: _rigSeed,
     };
