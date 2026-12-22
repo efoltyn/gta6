@@ -9801,6 +9801,20 @@
         }
       }
     }
+    /* ---- PEOPLE. A car on a laid route (a marshal's, the one you sent for, a van with
+       boxes) looked out for cars and for walls and for nobody on foot: traffic brakes for
+       whoever is in its lane, this ran them down. In no hurry it comes to rest a stride
+       before them and waits; after somebody, with the siren on, it still does not drive
+       through a body it can stop for (but the one it is after). */
+    if (!holdingStandoff && wantV > 0.4 && !rd.ram && rd.mode !== "driveby") {
+      const hot = !!car.reckless || rd.mode === "pursuit", v1 = Math.abs(car.v || 0);
+      const look = hot ? 4.5 + v1 * v1 / 13 : Math.min(21, 7.5 + v1 * 0.95);
+      const ah = personAhead(car, Math.sin(car.heading || 0), Math.cos(car.heading || 0), look, rd.target || null);
+      if (ah < look) {
+        const v = Math.sqrt(2 * (hot ? 6.5 : 3.4) * Math.max(0, ah - 4.4));
+        if (v < wantV) { wantV = v; waitingTraffic = true; }
+      }
+    }
     if ((rd.passT || 0) > 0) rd.passT = Math.max(0, rd.passT - dt);
     const passWant = (rd.passT || 0) > 0 ? 3.2 : 0;
     rd.passLat = (rd.passLat || 0) + Math.max(-2.6 * dt, Math.min(2.6 * dt, passWant - (rd.passLat || 0)));
@@ -10612,6 +10626,23 @@
     _wildReach = 1.55 + ms * 0.75;          // runOver's widest per-animal reach this frame
     _wildBodyGrid.rebuild(_wildLive, _bodyVec);
     return _wildBodyGrid;
+  }
+  // how far ahead (from the car's middle) the nearest person on foot stands in its lane, or 1e9
+  const _aheadCand = [];
+  function personAhead(car, fx, fz, look, but) {
+    bodyGrids();
+    let best = 1e9;
+    const mid = (0.5 + look) * 0.5, x = car.pos.x, z = car.pos.z;
+    const see = function (px, pz) {
+      const dx = px - x, dz = pz - z, ah = dx * fx + dz * fz;
+      if (ah > 0.8 && ah < look && ah < best && Math.abs(dz * fx - dx * fz) < 1.75) best = ah;
+    };
+    const L = bodiesNear(_pedBodyGrid, _aheadCand, x + fx * mid, z + fz * mid, Math.sqrt((look - mid) * (look - mid) + 4));
+    for (let i = 0; i < L.length; i++) { const p = L[i]; if (p.dead || p.inCar || p === but || p._npcAttached) continue; see(p.pos.x, p.pos.z); }
+    const P = CBZ.player;
+    if (P && P.pos && !P.driving && !P.dead && !(but && but.isPlayer)) see(P.pos.x, P.pos.z);
+    if (CBZ.crowds && CBZ.crowds.ahead) { const a = CBZ.crowds.ahead(x, z, fx, fz, look, 1.75); if (a < best) best = a; }
+    return best;
   }
   // every body whose cell can hold a hit within `r` of (x,z), in roster order
   function bodiesNear(grid, buf, x, z, r) {

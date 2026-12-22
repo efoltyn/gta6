@@ -532,7 +532,8 @@
     return pass.map((x) => x.o);
   }
   function proposalOf(o, t, ctx) {
-    return stripTargetName(String(labelOf(o, t, ctx) || "Continue").replace(/[?.!]+$/, ""), t);
+    // (what one says keeps its question mark: "Any work" is not a question)
+    return stripTargetName(String(labelOf(o, t, ctx) || "Continue").replace(o.say ? /\.+$/ : /[?.!]+$/, ""), t);
   }
   function keyRow(key, hold, o, t, ctx) {
     const proposal = proposalOf(o, t, ctx);
