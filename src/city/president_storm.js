@@ -846,7 +846,7 @@
       let best = null, bd = 9;
       // somebody of theirs is on him already: that one first
       if (H.taken > 1 && (g0._stormN | 0) > 0) for (let k = 0; k < H.bands.length && !best; k++) for (let j = 0; j < H.bands[k].men.length; j++) { const p = H.bands[k].men[j]; if (able(p) && p.rage === g0 && hy(p.pos, g0.pos) < 3) { best = p; break; } }
-      if (!best) for (let k = 0; k < H.bands.length; k++) for (let j = 0; j < H.bands[k].men.length; j++) { const p = H.bands[k].men[j]; if (!able(p) || !(hasHim(p) || p.rage === H.him.a)) continue; const d = hy(p.pos, g0.pos) + (p._onMe && p._onMe !== g0 && able(p._onMe) ? 3 : 0); if (d < bd && canSee(g0.pos, p.pos)) { bd = d; best = p; } }
+      if (!best) for (let k = 0; k < H.bands.length; k++) for (let j = 0; j < H.bands[k].men.length; j++) { const p = H.bands[k].men[j]; if (!able(p) || !(hasHim(p) || p.rage === H.him.a || p._turned)) continue; const d = hy(p.pos, g0.pos) + (p._onMe && p._onMe !== g0 && able(p._onMe) ? 3 : 0); if (d < bd && canSee(g0.pos, p.pos)) { bd = d; best = p; } }
       if (!best) continue;
       best._onMe = g0; g0.moveOrder = null; g0.controlled = false; g0.path = null; g0.pause = 0; g0.rage = best; g0.state = "fight"; if (g0.target && g0.target.set) g0.target.set(best.pos.x, 0, best.pos.z);
     }
@@ -1234,7 +1234,7 @@
     start: start,
     active: function () { return ST.on || H.on; },
     // the people through the gate (city/president_public.js breachGate); their ways through the house, one a call, before they are
-    crowd: crowd, ready: ready, stop: stopCrowd, crowdOn: function () { return H.on; },
+    crowd: crowd, ready: ready, stop: stopCrowd, crowdOn: function () { return H.on; }, army: function () { return H.on && H.army; },
     // the three words, while they stand (a phone's thumb bar shows them): { name, set: [{ id, label, fn }] }
     words: function () { return ASK.dock; },
     hasHim: function () { return !!(H.on && H.hold && H.hold.S && H.hold.S.phase !== "approach"); },

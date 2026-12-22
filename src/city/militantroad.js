@@ -139,7 +139,14 @@
     if (CBZ.carOccupancyClear) CBZ.carOccupancyClear(car);
     t.car = car; t.s = Math.max(0, g.s - t.i * 17); t.crew.length = 0; t.out = false; t.parked = false;
     whenBuilt(car, function (c) { const v = (c.group.userData && c.group.userData.carVisual) || c.group, P = v.userData && v.userData.partCtx, d = (c.group.userData && c.group.userData.vehicleDims) || c.dims || {}; if (P && P.bed && MC.dressTruck) MC.dressTruck(v, P.bed, d.width || 2.03); });
-    t.mount = CBZ.gunMount ? CBZ.gunMount.fit(car, { on: "bed", rounds: t.rounds, shield: t.shield }) : null;
+    /* THE GUN GOES ON WHEN THERE IS A BED TO PUT IT ON. A car's body is built after the car (vehicles.js _deferred), and
+       until then nobody knows where its bed is: every pickup whose body came a moment late drove without its gun for
+       good (page, r43/pickup: two trucks, no mount). */
+    t.mount = null; whenBuilt(car, function (c) {
+      if (t.car !== c || t.mount || c._yours || !CBZ.gunMount) return;
+      t.mount = CBZ.gunMount.fit(c, { on: "bed", rounds: t.rounds, shield: t.shield }); if (!t.mount || g.state === "home") return;
+      const p = t.crew.find(function (q) { return !q.dead && q._npcAttached && q._role === "rearR"; }) || t.crew.find(function (q) { return !q.dead && q._npcAttached && q._role === "shotgun"; }); if (p) { dismount(t, p); aboard(t, p, "gun"); }
+    });
     if (g.state !== "home") for (let i = 0; i < Math.min(t.men, SEAT.length); i++) aboard(t, person(g, t, SEAT[i], q.x, q.z), SEAT[i]);
     if (g.state === "home") park(t, q);
     return true;
