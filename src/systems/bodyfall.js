@@ -419,7 +419,7 @@
     else if (o.zone === "torso" || (!o.zone && r.round)) {
       if (E >= 1.15 && !running) { style = "fold"; rate = 0.95 + 0.1 * Math.min(2, E); }
       else rate = 0.82 + 0.12 * Math.min(1.5, E);
-    } else if (o.zone === "legL" || o.zone === "legR") rate = 1.0;
+    } else if (o.zone === "legL" || o.zone === "legR") { rate = 1.0; if (!running) style = "leg"; }
     else if (o.zone === "armL" || o.zone === "armR") rate = 0.9;
     if (running) rate = Math.max(rate, 1.12);
     // what took him, when no round did (modes/survival.js FALLS): the legs of a
@@ -433,6 +433,30 @@
     r.shove = r.round ? (0.22 + 0.28 * E + (r.close ? 1.7 : 0)) * (o.zone === "head" ? 0.35 : 1) : -1;
     if (o.cause === "bled out") r.shove = 0;
     return r;
+  }
+  /* WHAT TOOK HIM, for readRound: a kill record (city/peds.js, police.js,
+     death.js: what the gun, the brain or systems/vitals.js knew) and the cause
+     in words. The city's knockdown dropped it, so a round in the chest, one in
+     the leg and a fist all played one film. No place named and a point given:
+     the point says where. Only a round is a round: a fist and a blade keep
+     their push. */
+  const ZONE_OF = { head: "head", neck: "head", jaw: "head", chest: "torso", belly: "torso", abdomen: "torso", body: "torso", torso: "torso",
+    armL: "armL", armR: "armR", legL: "legL", legR: "legR" };
+  function roundOf(a, imp, cause) {
+    const c = ("" + (cause || "")).toLowerCase(), i = imp || {};
+    const shot = i.cal > 0 || !!i.wkey || /shot|gunned|sprayed|drive-by|sniper|bullet/.test(c);
+    const f = { cause: c };
+    if (!shot || /bled|stab|beat/.test(c)) return f;
+    f.cal = i.cal > 0 ? i.cal : 1; f.wkey = i.wkey || ""; f.dist = i.dist; f.point = i.point || null;
+    f.zone = i.headshot || i.head || /headshot/.test(c) ? "head" : ZONE_OF[i.zone] || null;
+    if (!f.zone && i.point && CBZ.verbs && CBZ.verbs.shotZone) f.zone = CBZ.verbs.shotZone(a, i.point);
+    return f;
+  }
+  // A LEG GOES: he goes over toward it (the plain falls fall to his left for
+  // side +1; the leg's own is written for the right one, like the kneel)
+  function legSide(o, P, rd) {
+    const s = o.zone === "legL" ? 1 : o.zone === "legR" ? -1 : 0;
+    if (s) P.side = rd.style === "leg" ? -s : s;
   }
   // a wall (or a shut door, a locker) this close behind the line he falls along
   function wallBehind(px, pz, py, hx, hz) {
@@ -615,9 +639,7 @@
       const k = P.variant === "face" ? 1 : -1;
       P.hx = Math.sin(yaw0) * k; P.hz = Math.cos(yaw0) * k;
     }
-    // A LEG GOES: he goes over toward it (the keyed falls fall to his left
-    // for side +1; parts.rl is his left leg)
-    if (o.zone === "legL") P.side = 1; else if (o.zone === "legR") P.side = -1;
+    legSide(o, P, rd);
     const py = pos.y || 0;
     // A WALL A STEP BEHIND HIM: he goes back into it and slides down it, and
     // sits dead against it. Never lying through it, never bent 30 degrees off
@@ -665,8 +687,8 @@
     R.variant = P.variant; R.side = P.side; R.style = rd.style;
     R.yaw0 = yaw0; R.drift = P.drift; R.hx = P.hx; R.hz = P.hz;
     R.vx = vx; R.vz = vz;
-    R.t = 0; R.still = 0;
     R.fallT = M.fallTimes(P.variant, rd.style, rd.rate).fall;   // seconds, on this death's clock
+    R.t = how === "kept" && fl.phase === "down" ? R.fallT : 0; R.still = 0;      // (he was lying there already: only now he is dead)
     R.tx0 = g.rotation.x || 0; R.tz0 = g.rotation.z || 0;   // any tumble it arrives with eases out
     R.seed = seed;
     R.bedTop = null;
@@ -688,7 +710,7 @@
     const seed = seedAt(g.position);
     const rd = readRound(o, o.runSp || 0, seed);
     const P = plan(yaw, dx, dz, _pl);
-    if (o.zone === "legL") P.side = 1; else if (o.zone === "legR") P.side = -1;
+    legSide(o, P, rd);
     const dead = !!o.dead;
     // a living rig laid down via floorOnly should not default to hold=true unless
     // explicitly requested (a caller that wants to pin the player sets hold:true)
@@ -1611,7 +1633,7 @@
   }
 
   CBZ.bodyFall = {
-    plan, start, tick, getUp, poke, clear, resume, unwall, floorOnly, drag,
+    plan, start, tick, getUp, poke, clear, resume, unwall, floorOnly, drag, roundOf,
     active(a) { return !!(a && a._bf && a._bf.on); },
     asleep(a) { return !!(a && a._bf && a._bf.on && a._bf.asleep); },
     FALL_DRIFT,

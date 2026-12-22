@@ -390,7 +390,8 @@
       // radiation, tornado, venom, car crash, etc.) with NO attacker: never
       // inherit a stale shooter from seconds earlier.
       if (!attacker) { g._cityKiller = null; g._cityKillerActor = null; }
-      CBZ.cityKillPlayer(reason || "killed", { fromX, fromZ, dmg, headshot, attacker: attacker || null });
+      CBZ.cityKillPlayer(reason || "killed", { fromX, fromZ, dmg, headshot, attacker: attacker || null,
+        zone: hit && hit.zone, cal: hit && hit.cal, wkey: hit && hit.wkey, dist: hit && hit.dist, point: hit && hit.point });
     }
   };
 
@@ -505,6 +506,7 @@
   };
   function clearPlayerFall() {
     const P = CBZ.player, ch = CBZ.playerChar;
+    if (CBZ.bodyFall && CBZ.city && CBZ.city.playerActor) CBZ.bodyFall.clear(CBZ.city.playerActor);
     if (P) { P._offFeetT = 0; P._kdGrace = 0; }
     if (ch) {
       if (ch.fall) { ch.fall.on = false; ch.fall.phase = ""; ch.fall.hold = false; ch.fall.dead = false; }
@@ -557,7 +559,7 @@
       },
       playerKill: function (cause, o) {
         o = o || {};
-        CBZ.cityKillPlayer(cause || "bled out", { fromX: o.fromX, fromZ: o.fromZ, dmg: 8, attacker: o.by || null });   // a weak slump, not a launch
+        CBZ.cityKillPlayer(cause || "bled out", { fromX: o.fromX, fromZ: o.fromZ, dmg: 8, attacker: o.by || null, zone: o.zone, cal: o.cal, point: o.point });   // a weak slump, not a launch
       },
     });
   }
@@ -599,6 +601,23 @@
     // NOT be overwritten to "You hit the pavement".
     if (/falling|fallout|sinkhole|crater|broken roof|down the shaft/.test(r)) return false;
     return /\bfell\b|\bfall\b|\bsplat\b|\bimpact\b|\bpavement\b/.test(r);
+  }
+
+  /* WHO IS THROWN, AND WHO GOES DOWN. The street's own rule (peds.js
+     cityKillPed): a blast, a car, a shotgun across a table and a fall throw a
+     body, and the limp one takes it (ragdoll.js). Whoever is shot, stabbed,
+     beaten, or bleeds or chokes to death goes down in the one collapse
+     (bodyfall.js, through physics.js). Every death of YOURS used to go to the
+     limp one: shot from behind you arched back toward the gun and folded up
+     on your knees. A body that is off its feet already (in the air, in the
+     water, prone, thrown by the car that is killing it) stays the limp one's. */
+  function goesDown(reason, imp) {
+    const P = CBZ.player, r = ("" + (reason || "")).toLowerCase();
+    if (P._ragOn || P.prone || P._swim || P.grounded === false || isExplosionCause(reason) || isImpactCause(reason)) return false;
+    if (CBZ.waterSubmergence && CBZ.waterSubmergence(P.pos.x, P.pos.y + 0.9, P.pos.z) > 0) return false;
+    if (imp && imp.wkey === "shotgun" && (imp.dist != null ? imp.dist : 99) < 7) return false;
+    return hitKind(null, r, imp && imp.fromX, imp && imp.fromZ, imp && imp.attacker) !== "other" ||
+      /bled|venom|poison|starv|thirst|radiat|hypotherm|froze|heat|burn|fire|electr|shock|overdose|execut/.test(r);
   }
 
   // ============================================================
@@ -791,7 +810,8 @@
     // When it engages, P._death collapses to a landed sentinel so physics.js's
     // spin-fling never fights the points. Falls back to the legacy fling cleanly.
     let ragged = false;
-    if (CBZ.cityRagdoll && CBZ.playerChar && CBZ.city && CBZ.city.playerActor) {
+    const folds = !!CBZ.bodyFall && goesDown(reason, imp);
+    if (!folds && CBZ.cityRagdoll && CBZ.playerChar && CBZ.city && CBZ.city.playerActor) {
       let mag = splatDeath ? 3.5 : Math.min(18, 5 + (imp && imp.dmg != null ? imp.dmg : 25) * 0.14);
       if (isExplosionCause(reason)) mag = 24;             // a blast LIFTS you
       _ragD.x = fx; _ragD.y = 0; _ragD.z = fz;
@@ -811,7 +831,11 @@
       }
     }
     // spinning ragdoll fling (physics.js handles player._death in non-escape modes)
-    P._death = ragged ? {
+    const moving = Math.abs(performance.now() - (P._velAt || 0)) < 250;      // the stride you were in
+    P._death = folds ? {
+      vx: 0, vy: 0, vz: 0, landed: false, dir: { x: fx, z: fz }, force: imp && imp.fromX != null ? 6 : 1, cause: ("" + (reason || "")).toLowerCase(),
+      run: moving ? { x: P._velX || 0, z: P._velZ || 0 } : null, fall: CBZ.bodyFall.roundOf(CBZ.city && CBZ.city.playerActor, imp, reason),
+    } : ragged ? {
       // verlet owns the body — physics.js just idles in its landed branch
       vx: 0, vz: 0, vy: 0, spin: 0, spin2: 0, t: 0, landed: true, seed: Math.random() * 6.28,
     } : splatDeath ? {
@@ -828,7 +852,7 @@
       t: 0, landed: false, seed: Math.random() * 6.28,
     };
     if (P._phys) { P._phys.air = false; P._phys.down = 0; P._phys.kx = P._phys.kz = 0; P._phys._downEl = 0; }
-    clearPlayerFall();
+    if (!folds) clearPlayerFall();              // (down on the floor already, he dies lying there)
     if (CBZ.shake) CBZ.shake(splatDeath ? 1.9 : Math.min(1.8, 0.85 + 0.35 * fK));
     if (CBZ.sfx) CBZ.sfx("ko");
     // a blast death plays at full speed: the body is thrown by the blow, fast.

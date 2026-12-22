@@ -645,7 +645,7 @@
     const cause = kind === "stab" || kind === "slash" ? "stabbed" : (zone === "head" ? "headshot" : "shot");
     if (H.lethal || R.riddle >= K.RIDDLED) {
       res.outcome = "dead";
-      if (o.noKill !== true) kill(a, cause, { by: o.by, fromX: o.fromX, fromZ: o.fromZ, melee: kind === "stab" || kind === "slash" ? "blade" : null });
+      if (o.noKill !== true) kill(a, cause, { by: o.by, fromX: o.fromX, fromZ: o.fromZ, melee: kind === "stab" || kind === "slash" ? "blade" : null, zone: zone, cal: kind === "bullet" ? o.cal || 1 : 0, point: o.point });
       return res;
     }
     // THE GAME'S HP RAN OUT but nothing vital was hit: he goes down, awake,

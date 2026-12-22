@@ -3956,11 +3956,11 @@
         if (a.kind === "cop") {
           // (no fromX: combat.js's LOS gate drops a cop hit whose shooter is walled off
           // right now, and a man bleeding out is not being shot this frame)
-          if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, 1e6, { attacker: att || (byPlayer ? CBZ.city.playerActor : null), byPlayer: byPlayer, force: 2, cause: cause || "bled out" });
+          if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, 1e6, { attacker: att || (byPlayer ? CBZ.city.playerActor : null), byPlayer: byPlayer, force: 2, cause: cause || "bled out", zone: o.zone, cal: o.cal });
           return !!a.dead;
         }
         if (!CBZ.cityKillPed) return false;
-        CBZ.cityKillPed(a, { fromX: fx, fromZ: fz, attacker: att, byPlayer: byPlayer, force: o.force != null ? o.force : 2 }, cause || "bled out");
+        CBZ.cityKillPed(a, { fromX: fx, fromZ: fz, attacker: att, byPlayer: byPlayer, force: o.force != null ? o.force : 2, zone: o.zone, cal: o.cal, point: o.point }, cause || "bled out");
         return !!a.dead;
       },
       safe: function (p) {
@@ -4189,7 +4189,7 @@
       } else if (CBZ.body.knockdown) {
         // no direction at all (a bleed-out, a heart attack): he folds where he stands
         if (!hasDir) { const yw = (ped.group && ped.group.rotation.y) || 0; kdx = -Math.sin(yw); kdz = -Math.cos(yw); }
-        CBZ.body.knockdown(ped, { dir: { x: kdx, z: kdz }, force: hasDir ? hitForce : 1, t: 9999 });
+        CBZ.body.knockdown(ped, { dir: { x: kdx, z: kdz }, force: hasDir ? hitForce : 1, t: 9999, fall: CBZ.bodyFall && CBZ.bodyFall.roundOf(ped, imp, cause) });
       }
     }
     // attribute the kill: a real actor (player or NPC) is the offender; a
@@ -4507,7 +4507,8 @@
       _plHit.power = melee && res ? res.power : 0.6;
       _plHit.blocked = !!(res && res.blocked);
       _plHit.heavy = !!(res && res.heavy);
-      _plHit.cal = att.swat ? 1.1 : 0.9;
+      _plHit.cal = melee ? 0 : att.swat ? 1.1 : 0.9;
+      _plHit.wkey = !melee && /shotgun/i.test(att.weapon || "") ? "shotgun" : ""; _plHit.dist = Math.hypot(tgt.pos.x - fx, tgt.pos.z - fz);
       if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(dmg, fx, fz, att.kind === "cop" ? "gunned down" : att._stormer ? (melee ? "beaten to death by the crowd" : "shot by the crowd") : (melee ? "beaten in the street" : "killed in the street"), false, att, false, _plHit);
       if (melee && res && (CBZ.player.dead || (CBZ.vitals && CBZ.vitals.cuffable(CBZ.player)))) res.reaction = "none";
       if (!lawfulSecurityAct(att, tgt) && CBZ.cityNpcOffense) CBZ.cityNpcOffense(att, melee ? 22 : 40, melee ? "assault" : "shots-fired");
