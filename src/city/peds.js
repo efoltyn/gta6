@@ -4465,6 +4465,7 @@
       if (!down && CBZ.propWake) { try { CBZ.propWake(tgt); } catch (e) {} }
     } else if (tgt.char && tgt.char.sitting) leaveSit(tgt);   // a struck desk worker is off the seat NOW (C3 interrupt)
     if (down) { tgt.rage = null; return; }
+    if (CBZ.cityBrain && CBZ.cityBrain.blow) CBZ.cityBrain.blow(att, tgt);      // (two people are at it here: the street gathers round, brain_city.js)
     tgt.alarmed = Math.max(tgt.alarmed || 0, 6); tgt.fear = Math.min(10, (tgt.fear || 0) + 2);
     tgt.mem = att;                                     // who did it: the threat the brain reads
     const dare = CBZ.citySizeUpHit ? CBZ.citySizeUpHit(tgt, att) : true;
@@ -6439,7 +6440,12 @@
     const ddx = ped.pos.x - px, ddz = ped.pos.z - pz, dpl = Math.hypot(ddx, ddz);
     const playerArmed = !!(CBZ.cityHasGun && CBZ.cityHasGun());
     const playerThreat = !P.dead && (((g.wanted | 0) >= 1 && playerArmed &&
-      !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(ped))) || (P._fighting > 0 && !youAreTheVictim()));   // (hitting back at men who are robbing you frightens nobody)   // armed in his own uniform: one of his
+      !(CBZ.cityDisguiseFriend && CBZ.cityDisguiseFriend(ped))) ||
+      // YOUR FISTS ARE FOR THE MAN YOU ARE HITTING. A punch at somebody was a threat to
+      // everybody within fourteen metres: four ran from it, the rest ran because they
+      // saw those run, and the bold ones took a swing at you for it. With something in
+      // your hand it still is; bare fists frighten who stands right beside you.
+      (P._fighting > 0 && (g.cityMeleeWeapon || playerArmed || dpl < 2) && !youAreTheVictim()));   // (hitting back at men who are robbing you frightens nobody)   // armed in his own uniform: one of his
     const bnd = band(ped.aggr);
     if (ped.reactCD > 0) ped.reactCD -= dt;
 
@@ -7240,6 +7246,11 @@
     const by = vActor(ctx.by);
     // WHOEVER IS AT WORK STAYS AT HIS PLACE (keepers.js has his fear, staffThink
     // stands him back up): sent off, he took one step and was put back, over and over
+    // whoever stands and watches a fight has made up his mind about it: only something worse moves him
+    if (ped._cbResp === "watch" && how !== "watch" && CBZ.cityBrain && CBZ.cityBrain.unwatch) {
+      if (how === "glance" || how === "walkOff" || how === "hurry" || how === "backOff" || how === "ignore") return true;
+      CBZ.cityBrain.unwatch(ped);
+    }
     if (ped.staffPost && !ped._keepFree) how = how === "walkOff" || how === "hurry" || how === "backOff" || how === "watch" ? "glance" : how === "sprint" ? "cower" : how;
     switch (how) {
       case "ignore": return true;

@@ -1137,6 +1137,8 @@
     return false;
   }
   function push(a, x, z, fx, fz, why, ring, w) {
+    const CB = CBZ.cityBrain;
+    if (why !== "gun" && CB && CB.fistsAt && CB.fistsAt(x, z)) return;      // (he runs from a fist fight, and they can see that)
     const t = now();
     ring = Math.min(255, ring | 0);
     if (merge(a, x, z, fx, fz, t, why, ring, w)) return;
