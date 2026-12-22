@@ -217,6 +217,7 @@
     };
     const rug = function (d, t, sd, st, col) { hb(d, fy + 0.006, t, sd, 0.012, st, col, { faces: 4 }); };
     const art = function (r, w, a, y, wide, high, col) {
+      if (winsOn(r, w).some(function (q) { return q.a1 > a - wide / 2 - 0.04 && q.a0 < a + wide / 2 + 0.04; })) return;        // (no print hangs across a window)
       rw(r, w, a, y, 0.015, wide, high, 0.03, 0x1d1b19);
       rw(r, w, a, y, 0.032, wide - 0.08, high - 0.08, 0.004, 0xf2eee6);
       rw(r, w, a, y, 0.036, wide - 0.2, high - 0.2, 0.004, col);

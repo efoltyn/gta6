@@ -39,6 +39,8 @@
       const who = scene === "coat" && S.up ? S.up.q.p.pos : T.mid, a = Math.atan2(T.inside.x - T.mid.x, T.inside.z - T.mid.z); await lens({ x: T.mid.x + Math.sin(a + 0.5) * 2.5, y: T.y + 1.95, z: T.mid.z + Math.cos(a + 0.5) * 2.5 }, { x: (T.mid.x + who.x) / 2, y: T.y + 1.0, z: (T.mid.z + who.z) / 2 });
     } else if (scene === "late" || scene === "gun") {
       if (scene === "gun") { const E = C.cityEcon; if (E && E.add && !(g.cityWeapons && g.cityWeapons.Pistol) && C.cityGiveWeapon) C.cityGiveWeapon("Pistol", 12); g.cityHolstered = false; g.cityMeleeWeapon = null; out.gun = !!(C.cityHasGun && C.cityHasGun()); }
+      // (the door may still stand open from the scene before: he steps back till the latch has fallen)
+      if (dr.open || !C.cityInn.shut(lot)) { await stay(dr.wx + nx * 8, dr.wz + nz * 8); await until(40, () => !dr.open && C.cityInn.shut(lot) && !C.cityInn._K()); }
       await stay(dr.wx + nx * 1.3, dr.wz + nz * 1.3); see(dr.wx, dr.wz); await step(1); const I = C.interactions, cur = I && I.current && I.current(); out.row = cur && cur.kind; out.shut = C.cityInn.shut(lot); if (!C.cityInn.knock()) throw new Error("he cannot knock: shut " + out.shut + ", leaf " + (dr.open ? "open" : "shut") + ", " + H(P.pos.x - dr.wx, P.pos.z - dr.wz).toFixed(1) + " m from it");
       let t = 0; for (; t < 26 && !(K.said.length > 1); t += 0.25) await step(0.25); out.waited = t + " s"; await step(0.8); out.open = !!dr.open; const y = gy(); await lens({ x: dr.wx + nx * 6.5 + nz * 2.6, y: y + 1.9, z: dr.wz + nz * 6.5 - nx * 2.6 }, { x: dr.wx, y: y + 1.3, z: dr.wz });
     } else throw new Error("no such scene");
