@@ -36,12 +36,26 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf("--" + k); return i >= 0 && argv[i + 1] != null ? argv[i + 1] : d; };
 const OUT = opt("out", "/tmp/npc-trace"), SECS = +opt("secs", 20), TAG = opt("tag", "city");
-const host = JSON.parse(await readFile(path.join(ROOT, "tools/.cityhost.json"), "utf8"));
-const API = `http://127.0.0.1:${host.port || host.api || 7801}`;
-const ev = async (expr) => {
-  const r = await fetch(API + "/eval", { method: "POST", body: JSON.stringify({ expr }) });
-  const j = await r.json(); if (j.err) throw new Error(String(j.err).slice(0, 600)); return j.v;
-};
+/* --boot "frontier=1" starts its own world on the real GPU (about half a minute); without it, a running tools/cityhost.mjs is used. */
+let rig = null, ev;
+if (opt("boot", null) != null) {
+  const { launch, sleep } = await import("./lib/cdp.mjs");
+  rig = await launch({ rafBudget: 0, gpu: "real", window: "960,600" });
+  // the updaters keep their file:line only when Debug was on at load
+  await rig.send("Page.addScriptToEvaluateOnNewDocument", { source: "try{localStorage.setItem('CBZ_SETTINGS_V1',JSON.stringify({debug:true}))}catch(e){}" });
+  await rig.open("index.html", "seed=90210&cfg_PAUSE_ON_HIDDEN=0&" + opt("boot", ""));
+  await rig.wait("window.CBZ && CBZ.bootComplete && document.getElementById('playBtn')", 240000, 400);
+  if (opt("origin", "")) await rig.evl(`(CBZ.setCityOrigin && CBZ.setCityOrigin("${opt("origin")}"), 1)`);
+  await rig.evl("document.getElementById('playBtn').click(), 1");
+  await rig.wait("CBZ.game && CBZ.game.state==='playing' && CBZ.city && CBZ.city.arena", 300000, 800);
+  await sleep(3000);
+  await rig.evl("(CBZ.debugView && CBZ.debugView.set(false), window.requestAnimationFrame = () => 0, 1)");
+  ev = async (expr) => { const v = await rig.evl(`JSON.stringify((function(){ try { return { v: (function(){ ${expr.includes("return ") ? expr : "return (" + expr + ")"} })() }; } catch (e) { return { err: String(e && e.stack || e) }; } })())`); const j = JSON.parse(v); if (j.err) throw new Error(j.err.slice(0, 600)); return j.v; };
+} else {
+  const host = JSON.parse(await readFile(path.join(ROOT, "tools/.cityhost.json"), "utf8"));
+  const API = `http://127.0.0.1:${host.port || 7801}`;
+  ev = async (expr) => { const r = await fetch(API + "/eval", { method: "POST", body: JSON.stringify({ expr }) }); const j = await r.json(); if (j.err) throw new Error(String(j.err).slice(0, 600)); return j.v; };
+}
 
 const INPAGE = String(function () {
   const CBZ = window.CBZ, DT = 1 / 30, R2 = 60 * 60;
@@ -194,6 +208,8 @@ for (const n of names) {
 await ev("window.__NT.off(); return 1");
 const kinds = await report();
 console.log(`\n${kinds} kinds of glitch -> ${path.join(OUT, TAG + ".md")}`);
+
+if (rig) { try { await rig.close(); } catch (e) {} process.exit(0); }
 
 // written after every scene, so a run cut short still leaves its findings
 async function report() {
