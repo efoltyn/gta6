@@ -2299,6 +2299,8 @@
   // ---- NPC offender registry (the city polices its own) -------------------
   CBZ.cityNpcOffense = function (ped, heat, type) {
     if (!ped || ped.dead || ped.isPlayer) return;
+    // (one of the state's own is not a wanted man to an officer: peds.js stateMan)
+    if (CBZ.cityStateMan && CBZ.cityStateMan(ped)) return;
     ped.npcHeat = (ped.npcHeat || 0) + (heat || 10);
     ped.npcWanted = ped.npcHeat > 130 ? 3 : ped.npcHeat > 60 ? 2 : ped.npcHeat > 22 ? 1 : 0;
   };
@@ -3897,7 +3899,7 @@
       // hunting a zip-tied suspect would shoot the body you're delivering.
       if (p.dead || p.restraint || (p.npcWanted | 0) < 1) continue;
       const d = Math.hypot(cp.x - p.pos.x, cp.z - p.pos.z);
-      if (d > 60) continue;
+      if (d > 60 || (CBZ.cityStateMan && CBZ.cityStateMan(p))) continue;
       // he has to KNOW about this one: already on him, a witness called it in,
       // or he sees him himself.
       // (or HEARD him: a man firing within earshot in the last few seconds —

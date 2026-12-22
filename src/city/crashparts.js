@@ -121,9 +121,12 @@
     for (const q of parts) { q.geo.applyMatrix4(M.multiplyMatrices(toRoot, q.mesh.matrixWorld)); q.geo.applyMatrix4(back); const k = new THREE.Mesh(q.geo, q.mesh.material); k.castShadow = false; k.userData.engineBay = true; k.renderOrder = q.mesh.renderOrder; g.add(k); }
     return g;
   }
-  // off the car and onto the road (systems/debris.js: a body like any other)
+  // off the car and onto the road (systems/debris.js: a body like any other),
+  // or into the hands of whoever undid the bolts (take, below)
+  let hands = null;
   function drop(e, obj, kind, up, out, spin) {
     const c = e.car, h = c.heading || 0; obj.updateWorldMatrix(true, true);
+    if (hands) { obj.matrixWorld.decompose(obj.position, obj.quaternion, obj.scale); if (obj.parent) obj.parent.remove(obj); hands.push(obj); return; }
     if (CBZ.debris && CBZ.debris.adopt) {
       try {
         const v = new V3((c.vx || 0) * 0.55 + Math.cos(h) * out, up, (c.vz || 0) * 0.55 - Math.sin(h) * out);
@@ -220,7 +223,29 @@
       for (let i = 0; i < 2; i++) if (P.mirrors & 1 << i && !(S.mirrors & 1 << i)) { S.mirrors |= 1 << i; mirror(e, i, d); if (one) return true; }
       for (const end of ["front", "rear"]) if (P.bump[end] > S.bump[end]) { bumper(e, end, d, P.bump[end]); S.bump[end] = P.bump[end]; if (one) return true; }
       for (const id in P.doors) if (P.doors[id] > (S.doors[id] || 0)) { door(e, id, P.doors[id]); S.doors[id] = P.doors[id]; if (one) return true; }
+      if (P.hood && !S.hood) { S.hood = 1; if (CBZ.engineBay && !hands && !(e.lids && e.lids.front)) { const l = CBZ.engineBay.take(e.car); if (l) drop(e, l, "metal", 2, 0.6); } }
       return false;
+    },
+    /* THE SAME PART, WITH A SPANNER (city/chopshop.js): "door:FL", "wheel:0..3",
+       "bump:front", "hood", "motor". It is written down as missing exactly as if
+       a crash had torn it off, and the piece itself, dents and paint and all, is
+       handed over in the world's frame. Null: it is not there to take. */
+    take: function (e, what) {
+      const P = CBZ.carBroken(e.car), q = String(what).split(":"), k = q[0], n = q[1]; let got = null;
+      if (k === "motor") {
+        if (P.motor || !CBZ.engineBay) return null;
+        const E = CBZ.carEngine(e.car); if (!E.kind) return null;
+        P.motor = 1; got = CBZ.engineBay.motor(E.kind, E.stage); if (got) { got.position.set(E.at.x, E.at.y - got.userData.size.h * 0.9, E.at.z); got.rotation.y = e.car.heading || 0; }
+        const H = CBZ.engineBay.get(e.car, E.rear ? "rear" : "front"); if (H) CBZ.engineBay.setStage(H, H.stage);
+        return got;
+      }
+      if (k === "hood") { if (P.hood || !CBZ.engineBay) return null; got = CBZ.engineBay.take(e.car); if (got) { P.hood = 1; st(e).hood = 1; } return got; }
+      if (k === "door") { if (P.doors[n] === 3) return null; P.doors[n] = 3; }
+      else if (k === "wheel") { if (P.gone & 1 << n) return null; P.gone |= 1 << n; }
+      else if (k === "bump") { if (P.bump[n] === 2) return null; P.bump[n] = 2; }
+      else return null;
+      hands = []; try { X.show(e); } finally { got = hands[hands.length - 1] || null; hands = null; }
+      return got;
     },
     /* near the camera only: the doors swing with the car (its own turning and
        braking throw them, their hinges and the wind slow them), a hanging

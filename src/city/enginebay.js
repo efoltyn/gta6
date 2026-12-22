@@ -630,7 +630,8 @@
     K.stain = false;
   }
 
-  function buildBay(F, kind, st) {
+  // `out`: the engine is not in it (the chop shop has it on a stand): its mounts, its hoses and a hole
+  function buildBay(F, kind, st, away) {
     const K = new Kit(), d = F.dir, boot = kind === "boot";
     const lo = Math.min(F.zw, F.ze), hi = Math.max(F.zw, F.ze);
     const topQ = F.q.top, CLR = 0.062;
@@ -717,11 +718,13 @@
     }
     const yb = yT - Z.H * k, xc = E.across ? clamp(-0.05, -(XA - wid * k / 2), XA - wid * k / 2) : 0;
     // across: the belts face the right wing, the gearbox the left (offside left out of the light)
-    K.push(xc, yb, zc, E.across ? -Math.PI / 2 : E.tail ? Math.PI : 0, k);
-    K.push(-Z.cx, 0, -Z.cz);
-    E.draw(K, st, o);
-    K.pop(); K.pop();
-    note("engine", xc, yT, zc, wid * k / 2, Math.max(yF, yb), len * k / 2);
+    if (!away) {
+      K.push(xc, yb, zc, E.across ? -Math.PI / 2 : E.tail ? Math.PI : 0, k);
+      K.push(-Z.cx, 0, -Z.cz);
+      E.draw(K, st, o);
+      K.pop(); K.pop();
+      note("engine", xc, yT, zc, wid * k / 2, Math.max(yF, yb), len * k / 2);
+    }
     out.at = [xc, yT - 0.12, zc]; out.k = k;
     // its mounts, out to the wings (or down to the frame rails of a tractor)
     [1, -1].forEach(function (s) {
@@ -729,7 +732,7 @@
       K.box("M", 0x26282b, Math.min(xi, xo), Math.max(xi, xo), F.rail ? 0.80 : y, F.rail ? 0.86 : y + 0.05, z - 0.05, z + 0.05, 0.01);
       K.cyl("D", RUB, [xo * 0.86, F.rail ? 0.86 : y + 0.05, z], [xo * 0.86, (F.rail ? 0.86 : y + 0.05) + 0.03, z], 0.032, 0.03, 8, 2);
     });
-    if (st >= 1 && st < 3) drawMess(K, F, st, { x: xc, z: zc });
+    if (st >= 1 && st < 3 && !away) drawMess(K, F, st, { x: xc, z: zc });
     const eng = { x0: xc - wid * k / 2, x1: xc + wid * k / 2, top: yT, z0: zc - len * k / 2, z1: zc + len * k / 2, front: zc + d * len * k / 2, rear: zc - d * len * k / 2 };
 
     if (front) {
@@ -872,11 +875,11 @@
 
   // ---- the caches: per body, engine and state; the ones nobody has open go first
   const bays = new Map(), unders = new Map(), BAY_CACHE = 10;
-  function bayOf(F, kind, st) {
-    const key = F.key + "|" + kind + "|" + st;
+  function bayOf(F, kind, st, away) {
+    const key = F.key + "|" + kind + "|" + st + (away ? "|away" : "");
     let b = bays.get(key);
     if (b) { bays.delete(key); bays.set(key, b); return b; }
-    b = buildBay(F, kind, st); b.key = key; b.uses = 0;
+    b = buildBay(F, kind, st, away); b.key = key; b.uses = 0;
     bays.set(key, b);
     if (bays.size > BAY_CACHE) for (const q of bays) { if (bays.size <= BAY_CACHE) break; if (q[1].uses <= 0 && q[1] !== b) { for (const c in q[1].geos) { if (CBZ.carLodForget) CBZ.carLodForget(q[1].geos[c]); q[1].geos[c].dispose(); } bays.delete(q[0]); } }
     return b;
@@ -1200,8 +1203,9 @@
   }
   // the bay for what the engine is now
   function setStage(H, st) {
-    if (H.stage === st) return false;
-    const B = bayOf(H.F, H.kind, st);
+    const away = !!(H.kind !== "boot" && H.car && H.car._parts && H.car._parts.motor);
+    if (H.stage === st && H.away === away) return false;
+    const B = bayOf(H.F, H.kind, st, away); H.away = away;
     dropBay(H);
     B.uses++; count.built++;
     H.stage = st; H.bayRef = B; H.bay = {};
@@ -1230,6 +1234,24 @@
     if (H.lid) { if (H.lid.parent) H.lid.parent.remove(H.lid); for (const r of H.recs) r.mesh.geometry.dispose(); }
     if (dropOnly) return;
     for (const c of H.cuts) { const g = c.mesh.geometry; if (g !== c.was) { c.mesh.geometry = c.was; if (g.dispose) g.dispose(); } if (c.rec) c.rec.base = c.wasBase; }
+  }
+  /* BY HAND: unbolted and handed over, where it is, in the world's own frame
+     (the caller stands it somewhere). The hole stays open, as after a crash. */
+  function takeLid(car) {
+    let H = get(car, "front");
+    if (!H) { if (!CBZ.carHoodPose(car, 0.2)) return null; H = get(car, "front"); }
+    if (!H || H.gone || !H.lid) return null;
+    const lid = H.lid; H.gone = true; H.hold = null; H.lid = null; H.crash = "gone";
+    lid.updateWorldMatrix(true, true); lid.matrixWorld.decompose(lid.position, lid.quaternion, lid.scale); lid.parent.remove(lid);
+    H.recs = H.recs.filter((q) => { let o = q.mesh; while (o && o !== lid) o = o.parent; return !o; });
+    return lid;
+  }
+  // the engine by itself, standing on its sump at 0
+  function motorOf(kind, st) {
+    const d = ENG_OF[kind]; if (!d) return null;
+    const K = new Kit(), g = new THREE.Group(), Z = sizeOf(kind); K.push(-Z.cx, 0, -Z.cz); ENG[d[0]].draw(K, Math.min(st || 0, 2), d[1]); K.pop();
+    for (const ch in K.ch) { const C = K.ch[ch]; if (!C.p.length) continue; if (st >= 3) for (let i = 0; i < C.c.length; i++) C.c[i] = C.c[i] * 0.14 + 0.012; const q = geoOf(C.p, C.n, C.c); q._shared = false; g.add(meshOf(q, ch === "M" ? matM() : matD(), "motor_" + ch)); }
+    g.name = "motor"; g.userData.size = { w: Z.W, h: Z.H, l: Z.L }; return g;
   }
   // torn off: the lid leaves as ONE loose panel and the hole stays open
   function loseLid(H, vx, vy, vz, spin) {
@@ -1383,7 +1405,7 @@
     open: openHood, close: closeHood, get: get, angle: angle, setStage: setStage, stageOf: stageOf, lose: loseLid,
     kindOf: kindOf, frameOf: frameOf, frameFor: frameFor, leak: leak, tick: tick, poolsReset: poolsReset, isRear: isRear,
     has: function (car, end) { return !!CBZ.carHoodSpec(car, end || "front"); },
-    build: buildBay, KINDS: Object.keys(ENG_OF),
+    take: takeLid, motor: motorOf, build: buildBay, KINDS: Object.keys(ENG_OF),
     audit: function () { return { opened: count.open, built: count.built, bays: bays.size, lids: unders.size, frames: frames.size, pools: pools.length }; },
   };
 })();
