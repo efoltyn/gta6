@@ -140,6 +140,7 @@
       }
     }
     nearestLamp = Math.sqrt(near);
+    if (CBZ.bigFlame) dark *= 1 - CBZ.bigFlame.level(x, z, y);       // a gas flare, a burning tank (city/flare.js)
     return 1 - dark;
   }
   /* A TOWN'S GLOW, 0..1: how thick the lamps are within a couple of blocks.

@@ -218,10 +218,19 @@
        between those walls takes it, whoever built it, and nothing outside does.
        Strongest on what faces up, least on the ceiling itself. Not on top of
        the eye's own near light (the larger of the two), and not on a surface
-       that already gives off its room's light (CBZ_SELF_LIT). */
+       that already gives off its room's light (CBZ_SELF_LIT).
+       THE NEAREST BIG FIRE (cbzFlameA/C, CBZ.setFlameLight, city/flare.js): one
+       light far too large for a lamp, in the same place and for the same reason.
+       It goes round the corner of a face a little (a flame is metres across). */
     SC.lights_pars_begin = [
       "uniform vec4 cbzEye;", "uniform vec4 cbzEyeR;",
       "uniform vec4 cbzRoomA;", "uniform vec4 cbzRoomB;", "uniform vec4 cbzRoomC;",       // middle x z and heading cos sin; half sizes, floor, lid; light, soft edge m
+      "uniform vec4 cbzFlameA;", "uniform vec4 cbzFlameC;",       // where, and how far it reaches; its light
+      "vec3 cbzFlame( const in vec3 view, const in vec3 n ) {",
+      "  vec3 v = ( viewMatrix * vec4( cbzFlameA.xyz, 1.0 ) ).xyz - view;",
+      "  float d = length( v ), t = max( 0.0, 1.0 - d / cbzFlameA.w );",
+      "  return cbzFlameC.rgb * t * t * clamp( ( dot( n, v ) / max( d, 0.01 ) + 0.15 ) / 1.15, 0.0, 1.0 );",
+      "}",
       "vec3 cbzRoom( const in vec3 view, const in vec3 n ) {",
       "  vec3 w = ( view - viewMatrix[ 3 ].xyz ) * mat3( viewMatrix );",
       "  vec2 d = w.xz - cbzRoomA.xy;",
@@ -277,6 +286,7 @@
       "  #ifndef CBZ_SELF_LIT",
       "  if ( cbzRoomC.w > 0.0 ) cbzNear = max( cbzNear, cbzRoom( - vViewPosition, geometryNormal ) );",
       "  #endif",
+      "  if ( cbzFlameA.w > 0.0 ) cbzNear += cbzFlame( - vViewPosition, geometryNormal );",
       "  irradiance += cbzNear;",
       "#endif",
       "",
@@ -793,7 +803,7 @@
   }
   const q = function (v, lo, hi, step) { v = +v; if (!Number.isFinite(v)) v = 0; v = v < lo ? lo : (v > hi ? hi : v); return Math.round(v / step) * step; };
   if (!WEBGL) {
-    CBZ.setFogAniso = CBZ.setFarAir = CBZ.setBlackLevel = CBZ.setWorldLook = CBZ.setGrade = CBZ.setNightEye = CBZ.setRoomLight = function () {};
+    CBZ.setFogAniso = CBZ.setFarAir = CBZ.setBlackLevel = CBZ.setWorldLook = CBZ.setGrade = CBZ.setNightEye = CBZ.setRoomLight = CBZ.setFlameLight = function () {};
   } else {
     // 0.65 keeps the look-up multiplier at or above 0.35, which is the clamp
     // Kd/c -> 1 needs; 2.5 is a downward range of 1/3.5 of the level one,
@@ -828,6 +838,11 @@
       room(q(b.cx, -1e5, 1e5, 0.1), q(b.cz, -1e5, 1e5, 0.1), b.c, b.s, q(b.hx, 0, 1e4, 0.1), q(b.hz, 0, 1e4, 0.1), q(b.y0, -1e4, 1e4, 0.1), q(b.y1, -1e4, 1e4, 0.1),
         q(r, 0, 4, 0.05), q(g, 0, 4, 0.05), q(bl, 0, 4, 0.05), Math.max(0.05, b.soft || 0));
     };
+
+    /* CBZ.setFlameLight(x, y, z, reach, r, g, b) — the nearest big fire
+       (installNightEye). city/flare.js is its one caller; reach 0 is none. */
+    const flame = programUniforms({ cbzFlameA: 4, cbzFlameC: 4 });
+    CBZ.setFlameLight = function (x, y, z, w, r, g, b) { flame(q(x, -1e5, 1e5, 0.1), q(y, -1e4, 1e4, 0.1), q(z, -1e5, 1e5, 0.1), q(w, 0, 1e3, 0.5), q(r, 0, 8, 0.08), q(g, 0, 8, 0.04), q(b, 0, 8, 0.02), 0); };
 
     /* CBZ.setBlackLevel(k) — the film grade's lifted black (installToneMap's
        LIFT), taken away by k, 0..1. core/gfx.js is its one caller, every

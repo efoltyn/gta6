@@ -54,7 +54,7 @@ function boot(mode, more) {
   const N = bootNight({
     root: ROOT, mode, document: doc, config: Object.assign({ LIGHT_BUDGET_POINT: 8, LIGHT_BUDGET_SPOT: 4 }, more && more.config),
     files: ["src/core/lightpin.js", "src/core/lodlights.js", "src/systems/brain.js", "src/systems/fixtures.js", "src/entities/searchlight.js", "src/weapons/flashlight.js",
-      "src/systems/playerflashlight.js", "src/systems/nightsight.js", "src/city/nighttorches.js", "src/city/beamshadows.js"],
+      "src/systems/playerflashlight.js", "src/systems/nightsight.js", "src/city/nighttorches.js", "src/city/beamshadows.js", "src/city/flare.js"],
     cbz: Object.assign({
       city: { arena: { groundHeightAt: () => 0, lots: [{ cx: 0, cz: 24, building: { w: 20.8, d: 20.8, h: 12, oy: 0 } }] } },
       towerHeadY: 18, prisonTowers: [], cityCars: [], cityPeds: [], cityCops: [], guards: [], clearLineOfFire: () => true, floorAt: () => 0, groundAt: () => 0,
@@ -201,6 +201,22 @@ console.log("\nrooms that are on nobody's lot list (the Mansion, a bunker, a tow
   house.home.owned = true; const home = here(); house.home.owned = false; ok(dead < 0.1 && home > 0.85, "a dead man lights nothing; your own house is lit when you are in it");
   delete house.home; const shop = here(); C.structure = { state: () => ({ stage: 4, frac: 0.7 }) }; const hit = here(); C.structure = null; ok(shop > 0.85 && hit < 0.1, "a shop is lit, and out when the building is shot to pieces");
   house.abandoned = true; house.gang = null; const ruin = here(); house.gang = "x"; ok(ruin < 0.1 && here() > 0.85, "a derelict is dark until a gang holds it"); A.annex = was; N.settle(3); ok(NS.unlit === 0, "outside, nothing is left switched off");
+}
+
+/* ---------------------------------------------------------------- 4c */
+console.log("\na gas flare on a thirty-metre stack, in the desert, no moon (city/flare.js)");
+{
+  const D = PLACE.desert, S = { x: D.x + 60, z: D.z }, sand = (dx) => N.surface(ALB.sand, "up", 6, { x: S.x + dx, y: 0, z: S.z }), tank = (nx) => N.surface(ALB.wall, nx, 20, { x: S.x - 20, y: 4, z: S.z }), lvl = (dx) => C.lightAt(S.x + dx, S.z, 0), drops = [], LL = C.lodLights, was = LL.lights; let filed = 0;
+  LL.lights = function (k) { if (k === "flares") filed++; return was.apply(this, arguments); };
+  N.at(0, 6); N.stand(D); N.settle(2); const s0 = sand(0), v0 = lvl(10); const f = C.bigFlame({ x: S.x, y: 30, z: S.z, r: 60, c: 0xff8a3c }), again = C.bigFlame({ x: S.x + 0.2, y: 30, z: S.z, r: 60, c: 0xff8a3c });
+  f.k = 0.9; N.settle(20); const [s1, s2, s3] = [sand(5), sand(40), sand(75)], to = tank("x"), away = tank("-x"); const lv = [10, 40, 58, 75].map((d) => lvl(d)); f.k = 0; N.settle(0.3); const s4 = sand(75); f.k = 0.9; N.settle(0.3);      // (the same eye, as long in the dark, without it)
+  console.log("    sand under it " + s0 + " -> " + s1 + ", at 40 m " + s2 + ", at 75 m " + s3 + "; a tank's side toward it " + to + ", its other side " + away + "; how lit a man is at 10, 40, 58, 75 m: " + lv.map((q) => q.toFixed(2)).join(", "));
+  ok(s1[0] > 110 && s1[0] > s1[1] * 1.25 && s1[1] > s1[2] * 1.3 && s2[0] > 35 && s2[0] < s1[0] && Math.abs(lumOf(s3) - lumOf(s4)) < 1, "the sand is orange under it, less at 40 m, and night again past its reach");
+  ok(lumOf(to) > 2.5 * lumOf(away), "a tank is lit on the side that faces it");
+  ok(v0 < 0.1 && lvl(10) > 0.8 && lvl(40) > 0.3 && lvl(75) < 0.1, "and a man standing there can be seen");
+  ok(again === f && filed === 1 && LL.count("flares") === 1, "asked for twice it is one flame, filed once");
+  f.k = null; for (let i = 0; i < 60; i++) { N.settle(0.1); drops.push(f.now); } ok(Math.max(...drops) - Math.min(...drops) > 0.12 && Math.min(...drops) > 0.6 && filed === 1, "left alone it breathes, slowly, and the lamp list is not written again for it");
+  N.at(12, 6); N.settle(2); ok(!N.seen.flame, "by day it lights nothing"); N.at(0, 6); f.off(); N.settle(2); ok(!N.seen.flame && lvl(10) < 0.1 && LL.count("flares") === 0, "put out, it is dark there again"); LL.lights = was;
 }
 
 /* ---------------------------------------------------------------- 5 */
