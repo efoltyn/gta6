@@ -1318,6 +1318,16 @@
       else layoutInterior(lot);
     } catch (e) {}
   }
+  /* HOW FAR HE IS, SQUARED: from the middle of the house, or on a phone, whose reach is
+     short, from its WALLS as if it were a 28 m one: the wider the house, the nearer to its
+     door he stood before the hall behind it was furnished. */
+  function away2(lot, P) {
+    let dx = Math.abs(P.pos.x - lot.cx), dz = Math.abs(P.pos.z - lot.cz);
+    const b = lot.building;
+    if (CBZ.isMobileDevice && b && b.w > 28) dx = Math.max(0, dx - (b.w - 28) / 2);
+    if (CBZ.isMobileDevice && b && b.d > 28) dz = Math.max(0, dz - (b.d - 28) / 2);
+    return dx * dx + dz * dz;
+  }
   if (CBZ.onUpdate) CBZ.onUpdate(38.7, function () {
     const P = CBZ.player, g = CBZ.game;
     if (!P || !P.pos || !g || g.mode !== "city") return;
@@ -1330,8 +1340,7 @@
         const tops = lot.building.floorTops;
         const slabY = (tops && tops[0] != null) ? tops[0] : 0;
         if (mob && Math.abs(py - slabY) > VERT_BUILD_R) continue;
-        const dx = P.pos.x - lot.cx, dz = P.pos.z - lot.cz;
-        if (dx * dx + dz * dz < LAYOUT_R * LAYOUT_R) {
+        if (away2(lot, P) < LAYOUT_R * LAYOUT_R) {
           PENDING_LAY.splice(i, 1);
           runLayout(lot);
           if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
@@ -1348,7 +1357,7 @@
       }
       const slabY = L.F ? L.F.slab : 0;
       const dy = Math.abs(py - slabY);
-      const dx = P.pos.x - lot.cx, dz = P.pos.z - lot.cz, d2 = dx * dx + dz * dz;
+      const d2 = away2(lot, P);
       if (!L.group && !L.failed && d2 < BUILD_R * BUILD_R && (!mob || dy < VERT_BUILD_R)) {
         try { build(lot); } catch (e) { L.failed = true; }
       } else if (L.group && (d2 > FREE_R * FREE_R || (mob && dy > VERT_FREE_R))) {
