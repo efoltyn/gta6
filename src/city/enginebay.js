@@ -1331,12 +1331,12 @@
   function leak(car, dt, near) {
     const L = car._engLeak || (car._engLeak = { t: 0, water: 1, pool: null, oil: 0 });
     const k = kindOf(car); if (!k || car._husk) return;
-    const hp = hpOf(car); if (hp >= 85) { L.water = 1; L.pool = null; return; }
+    const hp = hpOf(car), P = car._parts, W = car._fluid; if (hp >= 85 && !(P && P.cool)) { L.water = 1; L.pool = null; return; }
     const F = frameFor(car, "front"), root = rootOf(car); if (!F || !root || !near) return;
     const slow = Math.abs(car.v || 0) < 1.2;
     L.t -= dt; if (L.t > 0) { if (L.pool && slow && L.pool.r < L.pool.max * 0.995) grow(L.pool, dt); return; }
     if (L.water <= 0) { L.t = 1; return; }
-    L.t = 0.34 + 0.2 * hash(car.pos.x, L.water, car.pos.z); L.water -= 0.0032;                       // about two minutes of water
+    L.t = 0.34 + 0.2 * hash(car.pos.x, L.water, car.pos.z); if (W && P && P.cool) L.water = W.water / 7; else L.water -= 0.0032;   // a holed one is counted by city/carfluids.js, which cooks the engine when it is gone; else about two minutes
     _at.set((hash(L.water, 1, 2) - 0.5) * 0.5, F.top(0, F.z1) - 0.02, F.z1 - F.dir * 0.10);
     root.updateWorldMatrix(true, false); root.localToWorld(_at);
     if (CBZ.cityCrashSmoke) CBZ.cityCrashSmoke(_at.x, _at.y - 0.45, _at.z, { count: 1, scale: 0.5, shade: 0.82 });
@@ -1344,7 +1344,7 @@
     // the drip: under the crack, always the same one while the car stands
     _at.set(0.05, 0, F.z1 - F.dir * 0.14); root.localToWorld(_at);
     if (!L.pool || Math.hypot(L.pool.x - _at.x, L.pool.z - _at.z) > 0.6) L.pool = newPool(_at.x, _at.z, car.pos.y);
-    if (hp <= 60 && k !== "ev" && CBZ.fuelHazards && L.oil < 1) { L.oil = 1; const e = CBZ.carEngine(car); try { CBZ.fuelHazards.spawnOilPuddle(e.at.x, e.at.z, { y: car.pos.y, radius: 0.6, startR: 0.2 }); } catch (err) {} }
+    if (hp <= 60 && k !== "ev" && CBZ.carFluids && CBZ.crashPhys && L.oil < 1) { L.oil = 1; const Q = CBZ.crashPhys.partsOf(car); Q.oil = Math.max(Q.oil, 0.25); CBZ.carFluids.add(car); }     // a block as torn as that loses its oil
   }
   function groundY(x, z, ref) {
     const A = CBZ.city && CBZ.city.arena; let g = NaN;

@@ -2347,7 +2347,7 @@
         else if (PARTS()) PARTS().show(e);
       }
       // a split radiator steams with the hood shut too (an open one is tick's)
-      if (EB && car.engineHp < 85 && !EB.get(car, "front")) EB.leak(car, dt, nearLeak(car));
+      if (EB && (car.engineHp < 85 || (car._parts && car._parts.cool)) && !EB.get(car, "front")) EB.leak(car, dt, nearLeak(car));
       if (e.shown && PARTS() && camDist2(e) < 70 * 70) PARTS().step(e, dt, sp);
     }
   });

@@ -39,14 +39,14 @@ export function carWorld(o = {}) {
   const THREE = ctx.THREE;
   CBZ.scene = new THREE.Scene(); CBZ.camera = new THREE.PerspectiveCamera(60, 1.7, 0.1, 500); CBZ.camera.position.set(0, 1.7, 6);
   for (const f of (o.files || []).concat(["src/world/materials.js", "src/world/carfx.js", "src/city/economy.js", "src/city/carlamps.js", "src/city/carparts.js", "src/city/carbody.js", "src/city/carwheels.js",
-    "src/city/carseats.js", "src/city/playercars.js", "src/city/enginebay.js", "src/city/crashdeform.js", "src/city/crashparts.js", "src/city/emergencykit.js", "src/city/fueltanker.js", "src/city/carlod.js", "src/city/cardyn.js", "src/city/crashphys.js", "src/city/vehicles.js", "src/city/armored.js"])) load(f);
+    "src/city/carseats.js", "src/city/playercars.js", "src/city/enginebay.js", "src/city/crashdeform.js", "src/city/crashparts.js", "src/city/emergencykit.js", "src/city/fueltanker.js", "src/city/fuel_hazards.js", "src/city/carfluids.js", "src/city/carlod.js", "src/city/cardyn.js", "src/city/crashphys.js", "src/city/vehicles.js", "src/city/armored.js"])) load(f);
   const models = CBZ.cityEcon.CARS.map((m) => ({ name: m.name, style: CBZ.cityInferCarStyle(m), model: m }));
   const M = CBZ.emergencyKit.models, one = (m) => (Array.isArray(m) ? m[0] : m);
   for (const k of ["interceptor", "pursuit", "ambulance", "bearcat", "firetruck"]) { const m = one(M[k]); if (m) models.push({ name: k, style: CBZ.cityInferCarStyle(m), model: m }); }
   for (const s of ["semi", "armored", "tanker"]) models.push({ name: s, style: s, model: { name: s, detailStyle: s, body: s === "semi" ? "semi" : "truck", color: 0xb0b8c0, s: 1 } });
   return {
     CBZ, THREE, ctx, models, load,
-    tick(dt, n = 1) { for (let i = 0; i < n; i++) for (const u of ups) if (u[0] > 37.8 && u[0] < 37.95) u[1](dt); },
+    tick(dt, n = 1) { for (let i = 0; i < n; i++) for (const u of ups) if (u[0] > 37.8 && u[0] < 37.96) u[1](dt); },
     // run one updater by its order (38: vehicles.js's smoke and fire)
     update(order, dt, n = 1) { for (let i = 0; i < n; i++) for (const u of ups) if (u[0] === order) u[1](dt); },
     make(q, x = 0, z = 0) {

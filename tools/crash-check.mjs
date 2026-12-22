@@ -19,7 +19,7 @@ CBZ.CITY = CBZ.CITY || { road: 9 };
 CBZ.playerChar = { group: new THREE.Group() };
 const put = (name, x, z, h = 0) => { const c = W.make(W.models.find((m) => m.name === name), x, z); c.heading = h; c.group.rotation.y = h; c._propParked = true; return c; };
 const go = (c, vx, vz) => { c.vx = vx; c.vz = vz; c.v = Math.hypot(vx, vz); c.wreckT = 9; };
-const clear = () => { while (CBZ.cityCars.length) W.scrap(CBZ.cityCars[0]); cols = []; biome = "asphalt"; };
+const clear = () => { while (CBZ.cityCars.length) W.scrap(CBZ.cityCars[0]); cols = []; biome = "asphalt"; if (CBZ.fuelHazards) CBZ.fuelHazards.clearFx(); };
 const run = (t, fn) => { for (let i = 0; i < Math.round(t * 60); i++) { W.update(0.01, dt); if (CBZ.player.driving) W.update(11, dt); W.update(37, dt); W.update(37.6, dt); W.tick(dt); if (fn && fn(i * dt) === false) break; } };
 const kg = (c) => (CBZ.carKg ? CBZ.carKg(c) : c.mass * 1350);
 const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
@@ -183,6 +183,25 @@ head("How it drives then");
   const whole = go4(() => {}), half = go4((c) => { c.engineHp = 30; }), dead = go4((c) => { c.engineHp = 0; }), bent = go4((c) => { if (!CBZ.crashPhys) return; const p = CBZ.crashPhys.partsOf(c); p.cam[0] = 0.35; p.toe[0] = 0.2; });
   ok("whole, it runs straight", Math.abs(whole.x) < 0.3, f(whole.x) + " m in 4 s"); ok("a bent left front wheel takes it left", bent.x > 1.5, f(bent.x, 1) + " m");
   ok("a motor at 30 pulls worse", half.v < whole.v - 2, f(half.v, 1) + " against " + f(whole.v, 1) + " m/s"); ok("a dead one does not pull at all", dead.v < 14, f(dead.v, 1) + " m/s");
+}
+
+head("What runs out of it");
+{
+  const CP = CBZ.crashPhys, P0 = () => (CP ? CP.newParts() : {}), age = (P, t, w, hp = 74) => { if (!CP) return { hp: -1, F: {} }; const F = CP.newFluids(30); for (let i = 0; i < t * 5; i++) hp -= CP.fluids(F, P, hp, 0.2, Object.assign({ running: true, sparks: false, ev: false }, w)); return { hp, F }; };
+  const holed = P0(); holed.cool = 0.6; const a = age(holed, 60), b = age(holed, 240), off = age(holed, 240, { running: false });
+  ok("a holed radiator: a minute on it still runs well, four minutes on it is cooked", a.hp > 70 && b.hp < 20 && b.hp > -30, f(a.hp, 0) + ", then " + f(b.hp, 0)); ok("switched off it does not cook", off.hp > 73, f(off.hp, 0));
+  const tank = P0(); tank.fuel = 0.4; ok("petrol running out and no spark: no fire", !age(tank, 60, {}).F.fire); ok("petrol and sparks: fire", age(tank, 2, { sparks: true }).F.fire === "fuel"); ok("sparks and a sound tank: none", CP && !age(P0(), 60, { sparks: true }).F.fire);
+  let lit = 0; for (let i = 0; i < 24; i++) { const c = put("Bison Vista", 0, 0), L = c.dims.length / 2; cols = [{ minX: -9, maxX: 9, minZ: L + 0.3, maxZ: L + 2 }]; go(c, 0, 30); run(0.4); for (let k = 0; k < 10; k++) W.update(38, 0.1); if (c._onFire) lit++; clear(); }
+  ok("two dozen cars with their noses in: none burns by chance", lit === 0, lit + " of 24 on fire");
+  { const c = put("Bison Vista", 0, 0); c._propParked = false; c.ai = true; c.v = c.vz = 12; c.engineHp = 0.05; if (CBZ.cityEngineWear) CBZ.cityEngineWear(c, 1); let jerk = 0, v0 = 12; run(14, () => { jerk = Math.max(jerk, v0 - c.v); v0 = c.v; });
+    ok("a motor that dies under way rolls out and is left there", c.abandoned === true && c.pos.z > 25 && jerk < 1.2, f(c.pos.z, 0) + " m, hardest frame " + f(jerk)); clear(); }
+  // oil on the road
+  const FH = CBZ.fuelHazards; if (FH) FH.clearFx();
+  const slick = (kind) => { const c = put("Bison Vista", 0, 0); c._propParked = false; c.ai = true; c.v = 15; c.vz = 15; if (kind && FH) for (let z = -1; z < 3; z++) { const p = FH.spawnOilPuddle(0, z * 1.2, { radius: 1.6, startR: 1.6 }); if (p) p.slick = kind; } W.update(37.95, 0.2); const spun = !!(c._crash && c._crash.on), g = CBZ.cityCarSurfaceGrip(c).mul; clear(); if (FH) FH.clearFx(); return { spun, g }; };
+  const dry = slick(null), oil = slick("oil"); ok("traffic on somebody's oil lets go of the road, on dry tarmac it does not", oil.spun && !dry.spun, "oil " + oil.spun + ", dry " + dry.spun); ok("and so do your tyres", oil.g < dry.g * 0.4, f(oil.g) + " against " + f(dry.g));
+  // a trail to it, lit at the far end
+  const c = put("Bison Vista", 0, 0), q = put("Bison Rampart", 0, -5.7); go(q, 0, 21); run(0.8); W.scrap(q); c._propParked = false; c.vz = 6; c.v = 6; c.wreckT = 9; c._runaway = true; run(3, () => { if (FH) FH.step(dt); }); const trail = FH ? FH.puddles.filter((p) => p.slick === "fuel") : [];
+  ok("a holed tank leaves a trail", trail.length > 1, trail.length + " puddles"); if (trail.length) { FH.igniteAt(trail[0].x, trail[0].z, 0.5); for (let i = 0; i < 60; i++) { FH.step(0.1); W.update(37.95, 0.1); } } ok("light the far end of it and the fire comes to the car", !!c._onFire && c._burnsOut === true, "on fire " + !!c._onFire); clear(); if (FH) FH.clearFx();
 }
 
 console.log("\n" + (fails ? fails + " of " + n + " FAILED" : "OK " + n + " checks: cars crash like cars")); process.exit(fails ? 1 : 0);

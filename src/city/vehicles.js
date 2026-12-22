@@ -5922,11 +5922,8 @@
         else igniteCar(car, false, { fuseOnly: true });     // "gun"/"fire": the existing 2.4-4.6 s cook-off
         return;
       }
-      // a crash that guts the motor DISABLES it (smoking wreck). A fire only
-      // sometimes develops — post-crash fires are rare (~0.2% of crashes) — and
-      // when it does it cooks off slowly, never an instant bump-to-fireball.
+      // a crash that guts the motor DISABLES it: a smoking wreck
       car._smoking = true;
-      maybeCrashFire(car, true);
       return;
     }
     if (fromGun) {
@@ -5935,21 +5932,12 @@
       // fuel line); the fuse is the ordinary weapon-fire one, so there is time
       // to run or to shoot it again.
       if (car.engineHp <= FIRE_AT && !car._onFire) igniteCar(car, false);
-    } else if (car.engineHp <= FIRE_AT) maybeCrashFire(car, false);   // badly-crashed: a CHANCE to ignite
+    }
     if (car.engineHp <= SMOKE_AT) car._smoking = true;
   }
-  // CRASH-INDUCED FIRE — rare and slow, per real-world data (vehicle fires occur
-  // in only ~0.2% of all crashes / ~2.9% of fatal ones, and post-crash fires
-  // build over minutes, they do NOT instant-detonate). A badly-wrecked car only
-  // SOMETIMES catches fire; disabled = the common outcome. `gutted` (engine fully
-  // dead) carries a higher chance than merely fire-threshold damage.
-  function maybeCrashFire(car, gutted) {
-    car._smoking = true;                          // a hurt-enough motor always wisps
-    if (car._onFire || car.dead || car._exploded || car._crashFireRolled) return;
-    car._crashFireRolled = true;                  // roll once per wreck (re-bumps don't re-roll)
-    const chance = gutted ? 0.18 : 0.06;          // most wrecks just smoke + die
-    if (Math.random() < chance) igniteCar(car, true);
-  }
+  /* A CRASH FIRE HAS A CAUSE: running petrol and a spark, oil on a cooking
+     engine (city/carfluids.js, by city/crashphys.js fluids). A gutted motor only
+     smokes. */
   // crashFire = a slow post-crash burn (long cook-off); otherwise a weapon/molotov
   // fire that cooks off in a few seconds as before.
   // opts (all optional, all CAR_COOKOFF_V2 era — a 2-argument call is
@@ -6482,7 +6470,20 @@
     if (!car || car.dead) return;
     if (car.engineHp == null || car.engineHp > FIRE_AT) car.engineHp = FIRE_AT;
     if (byPlayer) car._burnByPlayer = true;
-    igniteCar(car, false, opts);
+    igniteCar(car, !!(opts && opts.crash), opts);
+  };
+  // PUBLIC: a motor running itself to death (no water, no oil: city/carfluids.js). Not a blow: nobody did it.
+  CBZ.cityEngineWear = function (car, n) {
+    if (!car || car.dead) return;
+    car.engineHp = Math.max(0, (car.engineHp == null ? 100 : car.engineHp) - n);
+    if (car.engineHp <= SMOKE_AT) car._smoking = true;
+    if (car.engineHp <= 0 && !car.player && car.ai) { const C = crashOf(car); C.on = true; C.daze = Math.max(C.daze, 1); }     // it rolls to a stop, and settle() finds it dead
+  };
+  // PUBLIC: the tyres let go of the road (oil): it slides until they have it again
+  CBZ.cityCarLoose = function (car, spin, t) {
+    if (!car || car.dead || car.player) return;
+    const C = crashOf(car), v = carVel(car); C.on = true; C.still = false; C.daze = Math.max(C.daze, t || 0.4); C.hard = Math.max(C.hard || 0, 4.5);     // he stands on the brake, which is the wrong thing to do
+    car.vx = v.x; car.vz = v.z; car.spin = spin; car.wreckT = Math.max(car.wreckT || 0, C.daze); car.turning = false;
   };
   // PUBLIC: read damage stage for HUD/minimap. 0 intact,1 dented,2 smoke,3 fire
   CBZ.cityCarStage = function (car) {
@@ -6864,7 +6865,9 @@
       const wetLoss = kind === "asphalt" ? 0.3 : kind === "grass" ? 0.22 : 0.08;
       mul *= 1 - wetLoss * wet;
     }
-    return { mul: Math.max(0.32, mul), kind };
+    // what somebody spilt here (city/carfluids.js): oil is worse than ice
+    const slick = CBZ.carFluids ? CBZ.carFluids.grip(car) : 1;
+    return { mul: Math.max(0.32, mul) * slick, kind };
   }
   CBZ.cityCarSurfaceGrip = surfaceGripMul;
 
@@ -8060,13 +8063,14 @@
        post postF postD        the thin thing it is wrapped round, and how deep
        T dvx dvz dw            the change of speed still to be handed over: a
                                crumple zone takes a tenth of a second to fold
-       on                      nobody steers it: slideCar (thrown, for you) does
-       daze                    s its driver sits there after it has stopped
+       on                      nobody steers it: slideCar (thrown, for you) does,
+                               until it has stopped (still) and its driver has
+                               his wits back (daze, s)
        a p y                   how far over it has rolled, how fast, its lift
        aids                    s your stability control stays out of it */
   function crashOf(car) {
     return car._crash || (car._crash = { front: 0, rear: 0, left: 0, right: 0, post: null, postF: "front", postD: 0,
-      T: 0, dvx: 0, dvz: 0, dw: 0, on: false, daze: 0, a: 0, p: 0, y: 0, aids: 0, t: 0 });
+      T: 0, dvx: 0, dvz: 0, dw: 0, on: false, still: false, daze: 0, hard: 0, a: 0, p: 0, y: 0, aids: 0 });
   }
   // everybody in it, and what it carries (car.loadKg: plates, a gun on the roof, a load)
   function peopleIn(car) {
@@ -8157,6 +8161,8 @@
       CP.partsOf(car).flats = car._flats | 0;
       CP.breakParts(car._parts, fold, _spec, b.ebs, function (k, i) { if (k === "flat") { car._flats |= 1 << i; emitTireSmoke(car, i & 1 ? -1 : 1); } });
       C.jam = CP.drive(100, car._parts, 0, _hurtB).lock | car._parts.gone;
+      if (car._raceCar && b.ebs * 2 >= CRASH.raceForceFire) car._parts.fuel = 1;            // a race car's fuel cell holds longer than a tank, not for ever
+      if (CBZ.carFluids) CBZ.carFluids.add(car);
     }
     if (b.ebs > 1.2) {
       crumpleCar(car, Math.min(0.9, (b.ebs - 1) * 0.028), { x: nx, z: nz });
@@ -8183,7 +8189,7 @@
       return;
     }
     // a knock its driver drives on from; a real one he does not drive out of until it is over
-    C.on = true; C.t = 0;
+    C.on = true; C.still = false;
     C.daze = Math.max(C.daze, b.dv < 1.5 ? 0.25 : Math.min(3.2, 0.3 + b.dv * 0.17));
     C.hard = Math.max(C.hard || 0, b.dv);
     car.wreckT = Math.max(car.wreckT || 0, C.daze);
@@ -8360,10 +8366,9 @@
     const lock = c._husk ? 15 : c._runaway || light ? 0 : someone ? 15 : c.ai || c.stolen ? 0 : 12;
     setBrake(c, someone && lock === 15);
     if (!C.on || C.T <= 0) c.wreckT = (c.wreckT || 0) - dt;
-    C.t += dt;
     if (c.vx == null) { c.vx = Math.sin(c.heading) * (c.v || 0); c.vz = Math.cos(c.heading) * (c.v || 0); }
     S.h = c.heading || 0; S.vx = c.vx || 0; S.vz = c.vz || 0; S.w = c.spin || 0;
-    const rest = thrownStep(c, C, S, lock, c._runaway ? 1.7 : 0.6, 0, dt);
+    const rest = thrownStep(c, C, S, lock, c._runaway ? 1.7 : light && c.engineHp <= 8 ? 2.6 : 0.6, 0, dt);     // (its driver brakes a car that has died on him)
     c.heading = wrapPi(S.h); c.vx = S.vx; c.vz = S.vz; c.spin = S.w; c.v = Math.hypot(S.vx, S.vz);
     c.pos.x += c.vx * dt; c.pos.z += c.vz * dt;
     if (collideVehicle(c) > 0.0005 && c._wallHit && c._wallHit.count) crashWall(c, c._wallHit, dt);
@@ -8381,23 +8386,27 @@
     moverVis(c, dx * dx + dz * dz);
     // a knock, and the tyres have it again: its driver never lost it
     const u = c.vx * Math.cos(c.heading) - c.vz * Math.sin(c.heading), fwd = c.vx * Math.sin(c.heading) + c.vz * Math.cos(c.heading);
-    const held = light && C.T <= 0 && Math.abs(u) < 0.8 && Math.abs(c.spin) < 0.4 && fwd > -0.5;
+    const held = light && C.T <= 0 && !finished(c, C) && Math.abs(u) < 0.8 && Math.abs(c.spin) < 0.4 && fwd > -0.5;
     if (!(rest && C.T <= 0) && !held) {
       if (C.on || c._runaway || !someone) c.wreckT = Math.max(c.wreckT, 0.12, C.daze);       // still going: nobody has it
       if (c.wreckT > 0) return;
     }
-    if (C.on) { C.on = false; c.wreckT = held ? 0 : C.daze; }
+    if (C.on && !C.still) { C.still = true; c.wreckT = held ? 0 : C.daze; }                     // it has stopped; he sits there a moment
     if (c._runaway && rest) { c._runaway = false; c.wreckT = 0; }
     if (c.wreckT > 0) return;
+    C.on = C.still = false;
     C.daze = 0; C.hard = 0; c.spin = 0; c.wreckT = 0;
     settle(c, C);
+  }
+  // a front wheel gone, two rears gone, a motor with nothing left: nobody is driving that anywhere (_hurtB: the rest of what is wrong with it)
+  function finished(c, C) {
+    const Hu = hurtOf(c, _hurtB), lost = c._parts ? c._parts.gone : 0;
+    return CP.lying(C.a) !== 0 || Hu.power < 0.2 || (lost & 3) !== 0 || lost === 12 || Hu.drag > 3.2 || C.front > 0.8;
   }
   // it has stopped and the driver has his wits back: drive on, or get out
   function settle(c, C) {
     if (c._husk) return;
-    const Hu = hurtOf(c, _hurtB), P = c._parts, lost = P ? P.gone : 0;
-    // (a front wheel gone, two rears gone, a motor with nothing left: he is not driving that anywhere)
-    const done = CP.lying(C.a) !== 0 || Hu.power < 0.2 || (lost & 3) || lost === 12 || Hu.drag > 3.2 || C.front > 0.8;
+    const done = finished(c, C), Hu = _hurtB;
     if (done && !c.abandoned && c.ai) {
       if (c.npcDriver && !c.npcDriver.dead) ejectNpcDriver(c);
       c.abandoned = true; c.npcWanted = 0; c.stolen = false; c.roadRageTarget = null; c.roadRageT = 0; c._routeDrive = null; c._rrDrive = null;
@@ -8431,7 +8440,8 @@
     if (car._v0 != null) { car.baseV = car._v0; car._v0 = null; }
     if (car.group) car.group.scale.set(1, 1, 1);
     if (CBZ.cityCarImpactReset) CBZ.cityCarImpactReset(car);
-    car._parts = null; inflate(car);
+    car._parts = null; inflate(car); car._smoking = false;
+    if (CBZ.carFluids) CBZ.carFluids.drop(car);
     car._parkX = null;
   };
   function collisionSupport(car, nx, nz) {

@@ -347,7 +347,37 @@
   }
   const lampsLeft = (P) => (P ? 2 - (P.lamps & 1) - (P.lamps >> 1 & 1) : 2);
 
-  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, dig, digs, rideHeight, tips, kick, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, power, drive, lampsLeft };
+  /* ---- 8. WHAT RUNS OUT OF IT ------------------------------------------------
+     F: { water, oil, fuel: litres, hot 0..1, spark, smoulder, fire }. An engine
+     without water cooks in three quarters of a minute, one without oil grinds
+     itself to death; both only while it runs. A FIRE has a reason:
+       "fuel"     petrol is running out and something is throwing sparks beside
+                  it (a hub, a rim, a side or a roof on the road)
+       "engine"   oil is running onto an engine that is cooking
+       "battery"  an electric car's pack was crushed: it takes its time, and
+                  then it burns
+     w: { running, sparks, ev }. Returns what the motor loses in dt (of 100). */
+  const FULL = { water: 7, oil: 5 }, RUN = { cool: 0.10, oil: 0.07, fuel: 0.28 };           // litres a second out of a part that is wholly open
+  function newFluids(fuel) { return { water: FULL.water, oil: FULL.oil, fuel: fuel == null ? 40 : fuel, hot: 0, spark: 0, smoulder: 0, fire: null }; }
+  function fluids(F, P, hp, dt, w) {
+    F.water = Math.max(0, F.water - P.cool * RUN.cool * (1 + F.hot) * dt); F.oil = Math.max(0, F.oil - P.oil * RUN.oil * dt);
+    const fuel = !w.ev && F.fuel > 0 ? P.fuel : 0; F.fuel = Math.max(0, F.fuel - fuel * RUN.fuel * dt);
+    let loss = 0;
+    F.hot = clamp(F.hot + (w.running && !w.ev && F.water < 1.5 ? dt / 45 : -dt / 40), 0, 1);
+    if (w.running && F.hot >= 1) loss += 0.9 * dt;
+    if (w.running && !w.ev && F.oil < 0.4) loss += 1.6 * dt;
+    if (!F.fire) {
+      F.spark = fuel > 0.05 && w.sparks ? F.spark + dt : Math.max(0, F.spark - dt);
+      const cook = w.ev ? P.fuel > 0.3 : P.oil > 0.2 && F.oil > 0.2 && w.running && (F.hot > 0.7 || hp <= 15);
+      F.smoulder = cook ? F.smoulder + dt : Math.max(0, F.smoulder - dt);
+      if (F.spark > 0.4) F.fire = "fuel"; else if (F.smoulder > (w.ev ? 14 : 8)) F.fire = w.ev ? "battery" : "engine";
+    }
+    return loss;
+  }
+  // a tyre on what others have spilt: share of the grip that is left
+  const SLICK = { oil: 0.28, fuel: 0.55 };
+
+  const API = { G, BODY, body, kg, yawI, bounce, contact, FACE, faceOf, depthFor, crush, barrier, HARD, TOTAL, engineLoss, width, rideTime, slide, dig, digs, rideHeight, tips, kick, rolling, lying, foldOf, intrusion, newParts, partsOf, breakParts, PER, power, drive, lampsLeft, newFluids, fluids, SLICK, FULL };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (root && root.CBZ) root.CBZ.crashPhys = API;
 })(typeof window !== "undefined" ? window : null);
