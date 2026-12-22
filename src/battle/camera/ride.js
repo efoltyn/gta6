@@ -46,7 +46,7 @@ const RIDE = {
   x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, vyaw: 0, vpitch: 0, fresh: true, eyes: null,
   ads: 0, still: 0, exert: 0, fear: 0, hurt: 0, cap: 1, crackT: -99, flashT: -99, lookT: 0, look: null, relT: 0,
   deadT: 0, dark: 0, wantDark: 0, lid: null, rim: null, scan: 0,
-  evT: 0, hardT: 0, tryT: -9, viewT: -9, mateT: -9, openT: 0, skip: null, skips: 0, log: [], foe: null, foeT: -9, foeAt: 0, mates: null, matesT: -9, grit: 0, daze: 0, gritEl: null, filt: "", sayT: -9, sq0: null,
+  evT: 0, hardT: 0, tryT: -9, viewT: -9, mateT: -9, clearT: -9, openT: 0, skip: null, skips: 0, log: [], foe: null, foeT: -9, foeAt: 0, mates: null, matesT: -9, grit: 0, daze: 0, gritEl: null, filt: "", sayT: -9, sq0: null,
 };
 const RIDE_SKIP = Q.get("skip") !== "0", RIDE_DULL = 4, RIDE_LONG = 6.5;
 CBZ.npcwar.onBoot(function () {
@@ -71,6 +71,21 @@ const _rpF = [], _rpB = [];
    with a yard of sand in front of him. */
 const RIDE_NEAR = 46;
 // friends the lens would have in it: any squad's, three to eighteen metres off, ahead of him (four is plenty)
+/* SOMEBODY ACROSS THE LENS. Men lie shoulder to shoulder, and the dead lie where
+   they fell: a back a foot from his face was the right half of the picture for
+   eight seconds (filmed 2026-12-22). Anybody down on the ground, or anybody at
+   all, inside a long arm's reach and ahead of him. */
+function rideCrowded(r, C, yaw) {
+  const t = C.tgt[r], a = yaw != null ? yaw : t >= 0 ? Math.atan2(C.x[t] - C.x[r], C.z[t] - C.z[r]) : C.heading[r], hx = Math.sin(a), hz = Math.cos(a);
+  for (let o = 0; o < STORE.rows; o++) {
+    if (o === r || (C.life[o] !== 1 && C.life[o] !== 4)) continue;
+    const dx = C.x[o] - C.x[r], dz = C.z[o] - C.z[r], d2 = dx * dx + dz * dz;
+    // (a man lying is as long as he is tall: his middle can be a metre and a half off and his boots at the lens)
+    const reach = C.down[o] || C.life[o] === 4 || C.post[o] === 2 ? 1.5 : 1.1;
+    if (d2 < reach * reach && dx * hx + dz * hz > 0.05 * Math.sqrt(d2)) return true;
+  }
+  return false;
+}
 function rideMates(r, C) {
   const t = C.tgt[r], hx = t >= 0 ? C.x[t] - C.x[r] : Math.sin(C.heading[r]), hz = t >= 0 ? C.z[t] - C.z[r] : Math.cos(C.heading[r]), l = Math.hypot(hx, hz) || 1;
   let n = 0;
@@ -144,7 +159,7 @@ function ridePick(team, from, not) {
     // the likeliest dozen, and what each of them has in front of him
     _rpB.sort(function (a, b) { return a[0] - b[0]; });
     for (let k = 0; k < _rpB.length && k < 24; k++) {
-      const v = rideSees(_rpB[k][1], C), mt = rideMates(_rpB[k][1], C), s = _rpB[k][0] - (v ? 70 + 12 * v : 0) - 8 * mt + (mt ? 0 : 45) + 32 * rideWalled(_rpB[k][1], C);
+      const v = rideSees(_rpB[k][1], C), mt = rideMates(_rpB[k][1], C), s = _rpB[k][0] - (v ? 70 + 12 * v : 0) - 8 * mt + (mt ? 0 : 45) + (rideCrowded(_rpB[k][1], C) ? 60 : 0) + 32 * rideWalled(_rpB[k][1], C);
       if (s < bs) { bs = s; br = _rpB[k][1]; }
     }
     if (br >= 0) best = { row: br };
@@ -210,7 +225,9 @@ function rideSkip(first, pass) {
     if (simT < RIDE.tryT && simT > RIDE.tryT - 1) return;
     RIDE.tryT = simT + 0.6;
     const n = ridePick(RIDE.team, null, RIDE.m);
-    if (n && n !== RIDE.m && n.row != null && n.row >= 0 && STORE && rideSees(n.row, STORE.cols)) {
+    // (with nothing at all in his own picture, or somebody's back across it, a man among his mates will do)
+    const poor = simT - Math.max(RIDE.viewT, RIDE.mateT) > 1.2 || simT - RIDE.clearT > 0.6;
+    if (n && n !== RIDE.m && n.row != null && n.row >= 0 && STORE && !rideCrowded(n.row, STORE.cols) && (rideSees(n.row, STORE.cols) || (poor && rideMates(n.row, STORE.cols) > 1))) {
       RIDE.passed++; RIDE.skips++; rideTake(n, null); RIDE.dark = 0; RIDE.wantDark = 0; RIDE.openT = simT; rideEvent("open");
       return;
     }
@@ -322,6 +339,7 @@ function rideRound(m, C, r) {
     }
   }
   R.sq0 = now_; R.sqOf = q;
+  if (!rideCrowded(r, C, R.yaw)) R.clearT = simT;
   // somebody of his own in the picture is something to look at too
   for (let o = 0, hx = Math.sin(R.yaw), hz = Math.cos(R.yaw); o < STORE.rows; o++) {
     if (o === r || C.side[o] !== C.side[r] || C.life[o] !== 1) continue;
@@ -354,7 +372,7 @@ function rideTake(m, from) {
   RIDE.cap = 1; RIDE.crackT = RIDE.flashT = -99; RIDE.lookT = 0; RIDE.wantDark = 0;
   if (!m) return;
   if (m.row != null && m.row >= 0 && STORE) { const C = STORE.cols; RIDE.cap = C.cap[m.row]; RIDE.crackT = C.crackT[m.row]; }
-  RIDE.sq0 = null; RIDE.foe = null; RIDE.lookIn = 0; RIDE.evT = RIDE.hardT = RIDE.viewT = simT;
+  RIDE.sq0 = null; RIDE.foe = null; RIDE.lookIn = 0; RIDE.evT = RIDE.hardT = RIDE.viewT = RIDE.clearT = simT;
   if (from) { RIDE.look.copy(from.pos); RIDE.look.y += 0.4; RIDE.lookT = 1.3; }       // (the man you were)
   lockTo(m);
   cam.fpIdle = 9;
@@ -380,6 +398,20 @@ function rideHappensNow() {
   if (!m || !(MASS.on && STORE && m.row != null && m.row >= 0)) return rideFirstContact();
   const C = STORE.cols, r = m.row;
   return simT - C.crackT[r] < 3 || simT - C.flashT[r] < 3 || (C.tgt[r] >= 0 && C.expo[r] > 0);
+}
+/* THE LAST OF IT. It is over (scoring.js endWar, before the card comes up): the
+   last thing seen is men, the ones still standing, not an empty crossing. */
+function rideLast() {
+  const m = RIDE.m;
+  if (!RIDE.on || !(MASS.on && STORE)) return;
+  const C = STORE.cols, ok = function (n) { return n && n.row != null && n.row >= 0 && !rideCrowded(n.row, C) && (rideMates(n.row, C) > 0 || rideSees(n.row, C) > 0); };
+  if (m && !m.dead && !m.downed && !m.fled && ok(m)) return;
+  for (const t of [RIDE.team, RIDE.team === "red" ? "blue" : "red"]) {
+    const n = ridePick(t, null, m);
+    if (!ok(n)) continue;
+    if (n !== m) { RIDE.team = t; RIDE.passed++; rideTake(n, null); RIDE.dark = 0; RIDE.wantDark = 0; RIDE.skip = null; RIDE.openT = simT; }
+    return;
+  }
 }
 RIDE.stop = function () { if (!RIDE.on && !RIDE.hidden) return; RIDE.on = false; RIDE.m = null; RIDE.skip = null; MASS.onLand = MASS.onNade = null; rideHead(null); RIDE.wantDark = 0; RIDE.dark = 0; RIDE.hurt = RIDE.grit = RIDE.daze = 0; ridePaint(); };
 RIDE.next = function () {
@@ -428,6 +460,7 @@ function rideAlive(dt) {
     RIDE.deadT = 0; RIDE.wantDark = 0;
     // nothing has happened to him for a while: on to the next thing that does
     if (!over && speed > 0 && RIDE.dark < 0.1 && MASS.on && m.row >= 0 && ((simT - RIDE.openT > 2.6 && simT - Math.max(RIDE.viewT, RIDE.mateT) > 1.5 && simT - RIDE.hardT > 0.7) ||      // (nothing in the picture)
+      (simT - RIDE.openT > 1.2 && simT - RIDE.clearT > 0.8) ||                                                                     // (somebody's back across it)
       (simT - RIDE.openT > 5 && simT - RIDE.viewT > 4 && simT - RIDE.hardT > 2.2)))                                                                       // (his mates, and no war)
       rideSkip(false, true);
     else if (!over && speed > 0 && RIDE.dark < 0.1 && (simT - RIDE.evT > RIDE_DULL || simT - RIDE.hardT > RIDE_LONG)) rideSkip(false);

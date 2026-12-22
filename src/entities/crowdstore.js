@@ -521,7 +521,7 @@
         try { CBZ.goreBleedAt(S.wx[r], (S.wy[r] || 0) + 0.12, S.wz[r], { lps: 0.006 + h01(r, 3, 9) * 0.006, tau: 30 }); } catch (e) {}
       }
     }
-    if (G.onLife) { try { G.onLife(r, to, cause); } catch (e) {} }
+    if (G.onLife) { try { G.onLife(r, to, cause, o); } catch (e) {} }
     return true;
   }
 
@@ -1088,7 +1088,8 @@
     const q = ++qid, salt = carSalt++;
     const lx = F.fz, lz = -F.fx;                  // the car's left-right axis
     let knocked = 0, real = 0;
-    const ev = { byPlayer: !!c.player, by: c.player ? null : (c.npcDriver || null), fromX: F.x, fromZ: F.z, x: F.x, z: F.z };
+    // (a man driven somewhere in the back of a car has not run anybody over)
+    const ev = { byPlayer: !!c.player && !(CBZ.cityPaxAboard && CBZ.cityPaxAboard(c)), by: c.player ? null : (c.npcDriver || null), fromX: F.x, fromZ: F.z, x: F.x, z: F.z };
     const routineAi = !!(c.ai && !c.player && !c.reckless && !c._attackCar);
     let aiAhead = false;
     const c0x = Math.floor((mx - R) / CELL), c1x = Math.floor((mx + R) / CELL), c0z = Math.floor((mz - R) / CELL), c1z = Math.floor((mz + R) / CELL);
