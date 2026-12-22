@@ -85,6 +85,7 @@
     vec3 rock=mix(vec3(0.070,0.069,0.069),vec3(0.176,0.167,0.153),smoothstep(0.20,0.80,band*0.34+a1.r*0.24+mass*0.42));
     rock=mix(rock,vec3(0.150,0.121,0.093),smoothstep(0.62,0.86,a1.b*0.4+band*0.6)*0.40);
     rock*=(0.70+0.55*a2.b)*(1.0-0.13*smoothstep(0.80,0.99,jt)*smoothstep(0.35,0.62,a1.r))*(1.0-0.12*smoothstep(0.90,0.99,a2.g)*smoothstep(0.62,0.40,a1.b+a1.r*0.4-0.2))*(0.88+0.20*smoothstep(0.30,0.55,seam));
+    rock*=mix(uCliffC,vec3(1.0),smoothstep(0.55,1.0,distance(lp.xz,uCliff.xy)/uCliff.z));
     vec3 base=mix(diffuseColor.rgb,rock,rk);
     float north=smoothstep(0.0,1.0,(-lp.z-1730.0+230.0*top)/590.0);
     float line=mix(360.0,150.0,north)+(a1.r-0.5)*130.0-ln.z*-40.0;
@@ -107,8 +108,8 @@
     const band=S(0,.37+(x+z)*.0004,bed/71),seam=S(0,.71+(x-z)*.0009,bed/19),mass=mix(S(0,x/330,y*.55/330),S(0,z/330,y*.55/330),wx),t=sm(.20,.80,band*.34+a1r*.24+mass*.42),br=sm(.62,.86,a1b*.4+band*.6)*.40,k=(.70+.55*a2b)*(1-.13*sm(.80,.99,jt)*sm(.35,.62,a1r))*(1-.12*sm(.90,.99,a2g)*(1-sm(.40,.62,a1b+a1r*.4-.2)))*(.88+.20*sm(.30,.55,seam));
     const north=sm(0,1,(-z-1730+230*top)/590),line=mix(360,150,north)+(a1r-.5)*130+nz*40,hold=1-sm(.20,.40,sl+(a2r-.5)*.20+(a1g-.6)*.10);
     const ledge=sm(.42,.60,mass+(a1g-.6)*.2)*sm(.62,.78,mix(S(0,x/61,bed/16),S(0,z/61,bed/16),wx)+(a2b-.5)*.18)*(1-sm(.34,.50,sl)),high=sm(-50,70,y-line),sn=Math.max(high*hold,ledge*rk*Math.max(north*.92,high)),w=.88+.18*a2b;
-    const lo=[.070,.069,.069],hi=[.176,.167,.153],bn=[.150,.121,.093],sw=[.62,.66,.71];
-    for(let i=0;i<3;i++)c[i]=mix(mix(c[i],mix(mix(lo[i],hi[i],t),bn[i],br)*k,rk),sw[i]*w,sn);
+    const lo=[.070,.069,.069],hi=[.176,.167,.153],bn=[.150,.121,.093],sw=[.62,.66,.71],cq=F.cliff,ck=cq?1-sm(.55,1,Math.hypot(x-cq.x,z-cq.z)/cq.reach):0;
+    for(let i=0;i<3;i++)c[i]=mix(mix(c[i],mix(mix(lo[i],hi[i],t),bn[i],br)*k*(ck?mix(1,cq.tint[i],ck):1),rk),sw[i]*w,sn);
   }
   /* Frontier's land material: the survey's point colours (linear), rock and snow
      over them per pixel. world.js paints its points without either (paint raw). */
@@ -117,13 +118,13 @@
     m.name="frontier-land";m.userData.soft=soft;
     m.onBeforeCompile=sh=>{
       if(sh.vertexShader.indexOf("#include <project_vertex>")<0||sh.fragmentShader.indexOf("#include <color_fragment>")<0)return;
-      sh.uniforms.uLandN={value:F.landNoise()};
+      sh.uniforms.uLandN={value:F.landNoise()};{const q=F.cliff;sh.uniforms.uCliff={value:new THREE.Vector3(q?q.x:0,q?q.z:0,q?q.reach:1)};sh.uniforms.uCliffC={value:q?new THREE.Vector3(...q.tint):new THREE.Vector3(1,1,1)};}
       sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
         .replace("#include <project_vertex>","#include <project_vertex>\nvLandW=(modelMatrix*vec4(transformed,1.0)).xyz;\nvLandN=mat3(modelMatrix)*objectNormal;");
-      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nuniform sampler2D uLandN;\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
+      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nuniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
         .replace("#include <color_fragment>","#include <color_fragment>"+LAND_GLSL);
     };
-    m.customProgramCacheKey=()=>"frontier-land-2";
+    m.customProgramCacheKey=()=>"frontier-land-3";
     return m;
   };
 

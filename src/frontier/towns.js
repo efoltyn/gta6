@@ -308,6 +308,31 @@
       life: [["fire", "Depot Road", 0.55, 1, 0, "depotfire"], ["bench", "Barracks Street", 0.3, 1, 0, "bench"], ["board", "Barracks Street", 0.16, -1, 0, "board"], ["dumpster", "by:last post", 0.6, 0, 0], ["dumpster", "by:furlough", 0.6, 0, 0], ["drums", "Depot Road", 0.8, -1, 0], ["tyres", "Depot Road", 0.3, 1, 0], ["junk", "Depot Road", 0.7, 1, 0.4], ["mast", "Depot Road", 0.5, -1, 0], ["washing", "Married Quarters", 0.4, 1, 0.2], ["washing", "Married Quarters", 0.7, -1, 0.2], ["snowman", "Married Quarters", 0.55, 1, 0.2], ["hydrant", "Barracks Street", 0.45, -1, 0], ["newsstand", "Barracks Street", 0.62, 1, 0]],
       people: [["door:last post", 2.2, 2.2, "soldier on leave", { face: 0.3, outfit: "soldier" }], ["door:last post", -2.3, 2.6, "soldier on leave", { face: -0.2, outfit: "soldier" }], ["door:furlough", 2.4, 2.4, "soldier on leave", { face: 0.2, outfit: "soldier" }], ["door:furlough", 3.4, 3.2, "bar girl", { face: 2.8, as: "resident" }], ["door:payday", 2.0, 2.2, "soldier on leave", { face: 0.4, outfit: "soldier" }], ["bench", 0, 0, "soldier on leave", { sit: 0, outfit: "soldier" }], ["board", 0.5, 1.2, "recruit", { as: "resident" }], ["depotfire", 1.1, 0.8, "surplus dealer"], ["depotfire", -1.0, 0.9, "drifter"], ["surplus", -10, -9, "surplus dealer", { face: 3.0 }], ["surplus", 6, 0, "mechanic", { face: 0.4 }], ["plinth", 5, -4, "veteran", { face: 2.4, as: "resident" }]],
     },
+    // RED BLUFF: the prison under the cliff, and everything that lives off it: bail,
+    // visiting hours, the Iron Saints, and the trailers where the families wait
+    8: {
+      palette: { ground: 0xcfc6bd, verge: 0xa58a78, road: 0x6f6b68, wood: 0x64503f, accent: 0x8a2f26, sidewalk: 0xaaa29a, edge: 0x927a6c }, biome: "pinecrest", walls: "brick", level: 24, valley: 1.55, poles: 1, wealth: 0.3, earth: { hex: 0x95604a, reach: 95, k: 0.55 }, surface: { street: "avenue", yard: "gravel" },
+      cliff: { reach: 760, tint: [2.15, 0.92, 0.6] },
+      woods: { kind: "fir", step: 13, reach: 420, from: 28, inside: 140, top: 150, grade: 0.9, bare: 0.55, up: true, h: [6, 13] },
+      pads: [[-264, -116, -208, -92]], prison: { x: -190, z: -150 },
+      road: { half: 11, set: 9, line: [[0, 40], [0, 260]] },
+      streets: [
+        { name: "County Road", highway: true, half: 11, pts: [[0, 40], [0, 260]],
+          left: [28, [shop("RED BLUFF FUEL", "gas", 0x8a2f26), 28, 21], 26, [shop("THE LAST MILE", "bar", 0x4a2f28, 2), 20, 18]], right: [26, [shop("SAINTS' CUSTOMS", "chop", 0x3c3a3a, 1, { opts: { showroom: true } }), 26, 22], 4, [shop("COUNTY LINE LIQUOR", "food", 0x7a5a3a), 17, 15], 4, [DEAD, 22, 18, "warehouse"]] },
+        { name: "Court Street", half: 4.4, main: true, pts: [[4, -13], [9, -58], [-6, -104], [4, -150], [40, -198]],
+          left: [6, [shop("THE HALO", "bar", 0x5a2320, 2), 19, 17], [shop("BLUFF PAWN & GUN", "guns", 0x6a5a48), 17, 15], 18, [shop("BLUFF SAVINGS", "bank", 0x8f8577, 2), 21, 17]],
+          right: [4, [shop("FREE BY FRIDAY BAIL BONDS", "pawn", 0xc29a2c), 17, 15], [shop("COUNTY STORE", "food", 0x5f6b58, 2), 20, 17], [shop("SHORT BACK BARBER", "barber", 0x3f5a78), 14, 14], [home("Guards' Quarters", 0x8f8b80, { storeys: 3, rent: 70, opts: { stairs: true } }), 22, 18], [DEAD, 18, 15]] },
+        { name: "Visitors Road", half: 3.8, lamps: 30, pts: [[-12, -118], [-50, -136], [-86, -150], [-114, -150]],
+          left: [4, [shop("VISITING HOURS DINER", "food", 0xb5533a), 19, 16], [home("Boarding House", 0x7a6a58, { storeys: 2, rent: 40 }), 20, 18]], right: [2, [shop("OUTSIDE CLOTHES", "clothing", 0x7a6a8a), 15, 14], [shop("SECOND CHANCE LOANS", "pawn", 0x9a4a32), 16, 15], [DEAD, 18, 15]] },
+        { name: "Widows' Row", half: 3.4, surf: "dirt", lamps: 50, pts: [[13, 158], [58, 166], [110, 154], [160, 168], [212, 158]],
+          left: [26, [home("Trailer", 0xb9b4a4, { rent: 30 }), 20, 9], [home("Trailer", 0xc2a58f, { rent: 30 }), 20, 9], 6, [home("Trailer", 0xa8b0ac, { rent: 30 }), 20, 9], [home("Trailer", 0xc9c0a8, { rent: 30 }), 20, 9]], right: [34, [home("Trailer", 0xb0a090, { rent: 30 }), 20, 9], [home("Trailer", 0xbdbdb0, { rent: 30 }), 20, 9], 8, [home("SHACK", 0x7a6a54, { rent: 25 }), 13, 13], [home("Trailer", 0xb8a898, { rent: 30 }), 20, 9]] },
+      ],
+      mayor: { x: 52, z: -96 }, church: { x: 74, z: -160, nx: -1, nz: 0, style: "chapel" },
+      view: { street: [5, -18, 2, -110], end: [-72, -143, -170, -150], row: [44, 164, 150, 160], road: [5, 270, -4, 60], night: [-84, -143, -150, -160], scene: [-138, -132, -190, -170], yard: [-142, -158, -170, -166], bluff: [-60, -100, -260, -190] },
+      park: [[-100, -138, 1.57, "Bison Rampart"], [-100, -160, 1.57, "Bison Vista"], [18, -90, 0.1, "Bison Stampede"], [-14, 176, 0.1, "Bison Hauler"], [80, 172, 1.4, "Bison Vista"], [150, 158, 1.8, "Kotori Pip"]],
+      life: [["bench", "Visitors Road", 0.62, 1, 0, "bench"], ["board", "Visitors Road", 0.5, -1, 0, "board"], ["fire", "Widows' Row", 0.5, 1, 0, "rowfire"], ["washing", "Widows' Row", 0.3, 1, 0.2], ["washing", "Widows' Row", 0.72, -1, 0.3], ["junk", "Widows' Row", 0.6, 1, 0.4], ["wreck", "Widows' Row", 0.93, -1, 0.7], ["dumpster", "by:halo", 0.6, 0, 0], ["dumpster", "by:last mile", 0.6, 0, 0], ["drums", "by:saints' customs", 0.3, 0, 0], ["tyres", "by:saints' customs", 0.7, 0, 0], ["hydrant", "Court Street", 0.4, -1, 0], ["newsstand", "Court Street", 0.3, 1, 0], ["mast", "Court Street", 0.9, 1, 0], ["mast", "by:red bluff fuel", 0.2, 0, 0], ["bench", "Court Street", 0.55, -1, 0, "bench2"]],
+      people: [["bench", 0, 0, "visitor", { sit: 0, as: "resident" }], ["bench", 1.6, 1.0, "visitor", { face: 2.6, as: "resident" }], ["board", 0.5, 1.2, "visitor", { as: "resident" }], ["door:visiting hours", 2.2, 2.2, "off-duty guard", { face: 0.3, outfit: "corrections" }], ["door:visiting hours", 3.2, 2.7, "off-duty guard", { face: -2.4, outfit: "corrections" }], ["door:free by friday", 2.0, 2.2, "bail bondsman", { face: 0.2, as: "professional" }], ["door:halo", 2.2, 2.3, "biker", { face: 0.3 }], ["door:halo", -2.2, 2.5, "biker", { face: -0.2 }], ["door:last mile", 2.4, 2.4, "biker", { face: 0.2 }], ["rowfire", 1.1, 0.8, "drifter"], ["rowfire", -1.0, 0.9, "resident", { as: "resident" }], ["bench2", 0, 0, "bailiff", { sit: 0, as: "professional" }]],
+    },
     // LANTERN KEY: the resort. Hotels along the front, palms, a beach, and the wheel
     // at the end of the pier, lit up where you can see it from the bridge
     5: {
@@ -467,6 +492,8 @@
   };
   /* The ground a town has made of the ground: slag, dust, trodden snow. A colour
      and how much of it, thinning out to the country (world.js paint). */
+  // (a town whose cliffs are not grey: the land's skin multiplies its rock by this)
+  F.cliff = null; for (const i in TOWNS) if (TOWNS[i].cliff) { const [, x, z] = F.places[i]; F.cliff = { x, z, reach: TOWNS[i].cliff.reach, tint: TOWNS[i].cliff.tint }; }
   const EARTHY = Object.keys(TOWNS).filter((i) => TOWNS[i].earth);
   F.earthAt = (x, z) => {
     for (const i of EARTHY) {
