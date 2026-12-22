@@ -4294,7 +4294,8 @@
     const loadScale = CBZ.handVerbs && CBZ.handVerbs.loadScale ? CBZ.handVerbs.loadScale() : 1;
     player.sprint = !overview && !mapOpen && !stunned && !player.crouch && hitSlow === 1 &&
       !!keys["shift"] && len > 0 && staminaReady && loadScale > 0.5 &&
-      !(CBZ.vitals && CBZ.vitals.weak(player) > 0.5);            // too much blood gone to run
+      !(CBZ.vitals && CBZ.vitals.weak(player) > 0.5) &&          // too much blood gone to run
+      !(playerChar.legHurt && playerChar.legHurt.sev > 0.45);    // ..and nobody runs on that leg
     const sprintSpeed = sprintSpeedNow();
     // a leg wound (city/death.js injury model) publishes player._moveScale (&lt;1)
     // so a shot-up player can't run away — the limp you SEE is also the limp you FEEL.
