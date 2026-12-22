@@ -3296,6 +3296,8 @@
       setStage(m, "confront", { line: m.line ? m.line.kind : "gate" });
       return true;
     },
+    // is this one of a crowd that is at it (with another crowd, or at the gate and in the house)?
+    brawl: function (ped) { for (let k = 0; k < RIGS.length; k++) { const R = RIGS[k]; if (R && R.ped === ped) { const m = MOBS[amob[R.i]]; return !!(m && ((m.clash && m.clash.on) || m.breached || m.stage === "confront")); } } return false; },
     beside: beside, between: between, mendDoors: mendDoors, broken: function () { return BROKEN.length; },
     promoteStormers: promoteStormers,
     forceDoor: function (id, at) {

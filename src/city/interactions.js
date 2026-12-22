@@ -1677,8 +1677,10 @@
       // HIS OWN PEOPLE STAND CLOSE TO HIM ALL DAY: the four big buttons lay over
       // the picture the whole time, for tackling the woman who guards him. For
       // them they come with his fists up (a guard, a blow), or when one of them
-      // is on the floor and wants picking up.
-      if (r && r.t && r.kind !== "down" && !((P._fighting || 0) > 0 || P._blocking) && CBZ.protection && CBZ.protection.his && CBZ.protection.his(r.t)) r = null;
+      // is on the floor and wants picking up. The same for the people of a crowd
+      // that is fighting: whoever only watches it is not asked whom to tackle.
+      if (r && r.t && r.kind !== "down" && !((P._fighting || 0) > 0 || P._blocking) &&
+        ((CBZ.protection && CBZ.protection.his && CBZ.protection.his(r.t)) || (r.t._mob && CBZ.mob && CBZ.mob.brawl && CBZ.mob.brawl(r.t)))) r = null;
     }
     let t = r && r.t, set = r && r.set;
     // a body: its Loot / Strip / Unstrap join (or, for the dead, make) the dock;
