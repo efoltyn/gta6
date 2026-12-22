@@ -3802,7 +3802,7 @@
       } else if (j.phase === "landing") {
         const runwayZ = j.home.z + 22;
         const tx = j.home.x + 8, tz = runwayZ;
-        seekPoint(j, tx, tz, 0.58);
+        seekPoint(j, tx, tz, 0.58 + 0.9 * Math.max(0, Math.min(1, (60 - j.speed) / 40)));      // (slow, he comes round tighter: he could orbit his own runway)
         const d = Math.hypot(tx - j.pos.x, tz - j.pos.z);
         const targetSpeed = Math.max(16, Math.min(48, d * 0.55));
         j.speed += (targetSpeed - j.speed) * Math.min(1, dt * 1.2); fly(j, j.speed);
@@ -3811,7 +3811,9 @@
         j.group.rotation.x += ((j.pos.y > 1 ? 0.08 : 0) - j.group.rotation.x) * Math.min(1, dt * 2);
         j.group.rotation.z *= Math.pow(0.05, dt);
         plume(j, 0.42);
-        if (d < 8 && j.pos.y < 1.3) { j.pos.y = 0; j.phase = "taxiHome"; j.phaseT = 0; j.speed = 7; }
+        // (on the ground and near it is there: at sixteen metres a second he turned circles
+        // of twenty-seven round a spot he had to come within eight of, for ever)
+        if ((d < 8 || (d < 70 && j.speed < 24)) && j.pos.y < 1.3 + d * 0.06) { j.pos.y = 0; j.phase = "taxiHome"; j.phaseT = 0; j.speed = 7; }
       } else if (j.phase === "taxiHome") {
         const d = Math.hypot(j.home.x - j.pos.x, j.home.z - j.pos.z);
         seekPoint(j, j.home.x, j.home.z, 0.7);
