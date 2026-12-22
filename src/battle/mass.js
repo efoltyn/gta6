@@ -192,7 +192,7 @@ function massSquadId(team, sq) {
   return id;
 }
 // (the settings panel writes the caps again after begin: it asks this too)
-MASS.closeCap = function (n) { return SET.gap && SET.gap <= 100 ? Math.min(n, { desktop: 120, tablet: 72, phone: 40 }[CBZ.battleLod.device()] || 120) : n; };
+MASS.closeCap = function (n) { return SET.gap && SET.gap <= 100 ? Math.min(n, (SET.redN + SET.blueN > 300 ? { desktop: 84, tablet: 60, phone: 40 } : { desktop: 120, tablet: 72, phone: 40 })[CBZ.battleLod.device()] || 84) : n; };
 MASS.begin = function (asBench, how) {
   const S = typeof SETTINGS !== "undefined" ? SETTINGS.cur : null;
   if (S && !asBench) SETTINGS.clampArmy();
@@ -232,6 +232,7 @@ MASS.begin = function (asBench, how) {
   MASS.ground = massGround(ext);
   MASS.cover = massCover(ext, MASS.ground);
   MASS.I = MASS.T = CBZ.battleInfantry.create(STORE, { ground: MASS.ground, cover: MASS.cover, seed: (lcg() * 0x7ffffffe) | 0 || 1 });
+  if (SET.gap && SET.gap <= 100) MASS.I.wave = { wait: 4, every: 12, men: { desktop: 90, tablet: 56, phone: 30 }[CBZ.battleLod.device()] || 90 };       // (a mass this close comes over the crest a hundred at a time: a hundred rifles stop fifty)
   if (HOST.street) MASS.I.lane = { z0: HOST.street.z0, z1: HOST.street.z1 };      // (a fight down one street: arenas/field.js)
   MASS.I.armySelf = false;                      // (the page steps one army morale over every body: morale.js)
   MASS.unitOf = [];
@@ -1026,7 +1027,8 @@ function puppetSync(m, dt) {
   }
   m.slot = m.speed > 0.3 ? "move" : "fire";
   if (m._cqbT > 0) m._cqbT -= dt;
-  if (C.reloadT[r] > 0 && !m._rel && m.char && CBZ.soldier && CBZ.soldier.reload) {
+  // (not the man the lens is in: his rifle, already up by his face, swung across the whole picture)
+  if (C.reloadT[r] > 0 && !m._rel && !m._carry && m.char && CBZ.soldier && CBZ.soldier.reload) {
     m._rel = true;
     try { CBZ.soldier.reload(m.char, { dur: Math.min(3, C.reloadT[r]) }); } catch (e) {}
   } else if (C.reloadT[r] <= 0) m._rel = false;
@@ -1237,6 +1239,7 @@ function massPromote(q) {
     const l = C.life[r];
     const m = STORE.ref[r];
     if (!m || (l !== 1 && l !== 2)) { if (m && m._massWait) { massDropObj(m); STORE.ref[r] = null; } continue; }
+    if (!m._massWait && C.tier[r] === 0) continue;                       // (whole already: rigOf)
     m._massWait = false;
     m.row = r;
     m.yaw = C.heading[r]; m.group.rotation.y = m.yaw;
@@ -1295,6 +1298,7 @@ const _view = { x: 0, z: 1, zoom: 1 };
 function massSchedule(dt) {
   const Q2 = MASS.sq, C = STORE.cols;
   if (!Q2) return;
+  if (SET.gap && SET.gap <= 100 && MASS.rows > 300 && !(Q2.hid && Q2.hid.length >= Q2.n)) Q2.hid = new Uint8Array(Q2.n + 16);
   Q2.forced.fill(0);
   if (typeof STUDY !== "undefined" && STUDY.m && STUDY.m.row != null) { const q = C.squad[STUDY.m.row]; if (q >= 0 && q < Q2.n) Q2.forced[q] = 1; }
   if (typeof YOU !== "undefined" && YOU.m && YOU.m.row != null) { const q = C.squad[YOU.m.row]; if (q >= 0 && q < Q2.n) Q2.forced[q] = 1; }
@@ -1318,6 +1322,20 @@ function massSchedule(dt) {
     // NOBODY WHOSE FACE CAN BE READ IS A STAND-IN, whatever the cap says. A whole man wears his full face to
     // 19 m (systems/facial.js NEAR_OUT2); past that he and the crowd's body have the same simple head.
     if (nr >= 0 && nb < 22 * 22) Q2.forced[q] = 1;
+    /* BEHIND THE RIDGE HE COSTS NOTHING. Three hundred men waiting below the
+       crest are nearer than half of those in plain sight; can the lens see the
+       nearest of the squad, or the farthest forward? */
+    if (Q2.hid) {
+      let h = 0;
+      if (nr >= 0 && nb > 24 * 24 && MASS.I && MASS.I.lineClear) {
+        h = 1;
+        for (let j = 0, n = 0; j < Q2.cnt[q] && h && n < 4; j += 3, n++) {
+          const r = n === 0 ? nr : Q2.mem[q * 10 + j];
+          if ((C.life[r] === 1 || C.life[r] === 2) && MASS.I.lineClear(cp.x, cp.y, cp.z, C.x[r], HOST.groundAt(C.x[r], C.z[r]) + 1.75, C.z[r])) h = 0;
+        }
+      }
+      Q2.hid[q] = h;
+    }
     if (nr >= 0) { Q2.cx[q] = C.x[nr]; Q2.cz[q] = C.z[nr]; } else if (k) { Q2.cx[q] = x / k; Q2.cz[q] = z / k; }
   }
   let view = null;
@@ -1327,7 +1345,7 @@ function massSchedule(dt) {
     // (a lens looking straight down looks at everything round it)
     if (l > 0.35) { _view.x = _evV.x / l; _view.z = _evV.z / l; _view.zoom = CBZ.camera.fov > 0 ? 54 / Math.max(10, CBZ.camera.fov) : 1; view = _view; }
   }
-  CBZ.battleLod.schedule(Q2, cp.x, cp.z, dt, { full: MASS.caps.full, mid: 0 }, { fullR: MASS.opt.fullr || 0, midR: 1, view: view });
+  CBZ.battleLod.schedule(Q2, cp.x, cp.z, dt, { full: MASS.caps.full, mid: 0 }, { fullR: MASS.opt.fullr || 0, midR: 1, view: view, hid: Q2.hid || null });
   // (nearest the lens first: what is built this frame is what the frame shows)
   if (MASS.pending.length > 1) MASS.pending.sort(function (a, b) { return (Q2.cx[a] - cp.x) * (Q2.cx[a] - cp.x) + (Q2.cz[a] - cp.z) * (Q2.cz[a] - cp.z) - (Q2.cx[b] - cp.x) * (Q2.cx[b] - cp.x) - (Q2.cz[b] - cp.z) * (Q2.cz[b] - cp.z); });
   for (let q = 0; q < Q2.n; q++) {
@@ -1421,7 +1439,23 @@ MASS.rigOf = function (best) {
   C.tier[best] = 0;
   men.push(m);
   const q = C.squad[best];
-  if (MASS.sq && q >= 0 && q < MASS.sq.n) MASS.sq.tier[q] = 0;
+  /* HIS WHOLE SQUAD WITH HIM. The squad used to be marked whole on the strength
+     of this one body, so nothing ever built the rest: the lens went into a man
+     and the nine round him stayed the crowd's drawn figures, six metres from his
+     eye (tools/npcwar-heads-check.mjs found it). A squad marked whole is whole. */
+  const Q2 = MASS.sq;
+  if (Q2 && q >= 0 && q < Q2.n && Q2.tier[q] !== 0) {
+    for (let j = 0; j < Q2.cnt[q]; j++) {
+      const r = Q2.mem[q * 10 + j], l = C.life[r];
+      if ((l !== 1 && l !== 2) || STORE.ref[r]) continue;
+      const o = massMakeObj(r);
+      if (o) { STORE.ref[r] = o; o.group.visible = false; o._massWait = true; }
+    }
+    massPromote(q);
+    Q2.building[q] = 0;
+    const k = MASS.pending.indexOf(q);
+    if (k >= 0) MASS.pending.splice(k, 1);
+  }
   return m;
 };
 

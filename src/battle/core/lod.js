@@ -105,6 +105,8 @@
         const al = (dx * vw.x + dz * vw.z) / d0;
         if (al > 0.6) d0 /= zm; else if (al < -0.2) d0 *= 1.35;
       }
+      // (opt.hid: the ground is between it and the lens, so whoever can be seen goes first)
+      if (opt.hid && opt.hid[q] && d0 > 24) d0 += 70;
       _d[q] = d0;
       _bins[Math.min(NB + 1, (_d[q] / binW) | 0)]++;
     }

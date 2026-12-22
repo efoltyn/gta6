@@ -337,6 +337,11 @@ function buildMap(id) {
        Abrams and thirty riflemen staring at a dune for five minutes. */
     const worldGround = groundAt;
     RIDGE.h = SET.gap && SET.gap <= 100 ? 5.6 : 0;
+    /* (Two equal sides meet across a broad bare top. Where one of them holds and
+       the other comes over, a broad top is a shooting gallery: they were a dark
+       line on the sky and died before they reached the slope. A sharp crest: they
+       are over it and coming down as soon as they are seen.) */
+    { const sharp = Math.max(SET.redN, SET.blueN) >= 1.5 * Math.min(SET.redN, SET.blueN); RIDGE.top = sharp ? 1.5 : 14; RIDGE.w = sharp ? 22 : 37; }
     { const F = massFormation(Math.max(SET.redN, SET.blueN)); RIDGE.back = Math.min(DUNE.R0, gap / 2 + 42 + F.deep * F.rowGap * 1.15); }
     // (close lines: the world's own long slopes are laid down too, or the rear ranks look over the ridge from one)
     const ground0 = RIDGE.h ? worldGround(cx, cz) : 0;

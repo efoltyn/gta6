@@ -339,7 +339,7 @@
       stats: { shots: [0, 0], hits: [0, 0], kills: [0, 0], downs: [0, 0], fled: [0, 0], thinks: 0, los: 0, rounds: 0 },
       led: { shotsAt: [0, 0, 0, 0, 0, 0, 0], hitsAt: [0, 0, 0, 0, 0, 0, 0], organs: { brain: 0, spine: 0, vital: 0, gut: 0, torso: 0, head: 0, limb: 0, plate: 0 },
         plate: 0, platePen: 0, firstShot: [-1, -1], firstHit: [-1, -1], firstSee: [-1, -1], firstSeeD: [0, 0], cracks: 0, aids: 0, posts: 0, rushes: 0, pins: 0 },
-      order: [{ kind: "advance", x: 0, z: 0 }, { kind: "advance", x: 0, z: 0 }], lane: null,
+      order: [{ kind: "advance", x: 0, z: 0 }, { kind: "advance", x: 0, z: 0 }], lane: null, wave: null,
       // the army's morale: the host's (it steps one over every body it has: I.armySelf = false),
       // else this sim's own, by the same rule (CBZ.brain.morale.armyStep) over its own men
       army: [armyRec(), armyRec()], armySelf: true,
@@ -1463,10 +1463,40 @@
          drop to a knee for a few seconds and fire past them; then others do. It
          takes more to stop a man in a crowd than a man on his own. (They used to
          halt at the lip, fifty metres short, a thousand dots on a skyline.) */
-      if (known && dd > 8 && dd < 140 && sq >= 0 && (task === TASK.base || task === TASK.bound || task === TASK.assault) && G.supp[r] < D.pinAt * 1.7 &&
-        G.reloadT[r] <= 0 && G.mag[r] > 0 && G.mv[r] !== MOVE.drag && massOf(sq, D) && orderOf(sq, G.side[r]).kind === "advance") {
-        const k = (simT / 5 + trait(r, 0x3AE)) | 0;
-        if (trait(r, 0x3B0 + (k & 63)) > 0.32) {
+      if (known && dd > 8 && dd < 140 && sq >= 0 && (task === TASK.base || task === TASK.bound || task === TASK.assault) && G.supp[r] < D.pinAt * (I.wave ? 3.4 : 1.7) &&
+        G.mv[r] !== MOVE.drag && massOf(sq, D) && orderOf(sq, G.side[r]).kind === "advance") {
+        const k = (simT / 5 + trait(r, 0x3AE)) | 0, go = I.wave ? waveOf(sq) : true;
+        /* TOGETHER, OR THEY DIE AT THE LIP. Crossing in ones and twos as each
+           came up, two hundred of them were shot on the skyline and nobody ever
+           saw one close. So (host: I.wave) they gather a few steps below the
+           crest, out of sight, and fifty of them go over at a time, and then
+           the next fifty (waveOf). */
+        // (one in ten stays up there and shoots; the line below has to keep its head down for something)
+        if (!go && trait(r, 0x3D1) < 0.9) {
+          if (G.mv[r] === MOVE.run && Math.hypot(G.gx[r] - G.x[r], G.gz[r] - G.z[r]) > 0.6) return;
+          if (simT > G.spotT[r]) {
+            G.spotT[r] = simT + 1.6 + rnd();
+            const sp = lipGoal(r, tx, tz, dd), sd = sp ? Math.hypot(sp.x - G.x[r], sp.z - G.z[r]) : 0, short = 15 + 8 * trait(r, 0x3C7);      // (well back: at the lip itself a man's head and shoulders are on the skyline)
+            if (sp && sd < short - 4 && dd > 20) {
+              // too far up: back down out of sight
+              if (G.cvk[r]) leaveSpot(r);
+              if (G.post[r] !== POST.stand && G.postT[r] <= 0) setPost(r, POST.stand, true);
+              const bk = short - sd;
+              G.gx[r] = G.x[r] - (tx - G.x[r]) / dd * bk; G.gz[r] = G.z[r] - (tz - G.z[r]) / dd * bk; G.mv[r] = MOVE.run;
+              return;
+            }
+            if (sd > short + 2) {
+              if (G.cvk[r]) leaveSpot(r);
+              if (G.post[r] !== POST.stand && G.postT[r] <= 0) setPost(r, POST.stand, true);
+              G.gx[r] = G.x[r] + (sp.x - G.x[r]) * (sd - short) / sd; G.gz[r] = G.z[r] + (sp.z - G.z[r]) * (sd - short) / sd; G.mv[r] = MOVE.run;
+              return;
+            }
+          }
+          G.mv[r] = MOVE.hold;
+          if (G.post[r] === POST.stand && G.postT[r] <= 0) setPost(r, POST.kneel);
+          return;
+        }
+        if (go && (I.wave || (G.reloadT[r] <= 0 && G.mag[r] > 0)) && trait(r, 0x3B0 + (k & 63)) > (I.wave ? 0.1 : 0.32)) {
           if (G.cvk[r]) leaveSpot(r);
           if (G.post[r] !== POST.stand && G.postT[r] <= 0) setPost(r, POST.stand, true);
           const L = Math.min(dd - 5, 16), wob = (trait(r, 0x3F1) - 0.5) * 5;
@@ -2738,7 +2768,7 @@
         const po = G.post[r];
         // a man moves in his posture: up to run, flat to crawl
         if (m !== MOVE.crawl && m !== MOVE.step && po !== POST.stand) { setPost(r, POST.stand, true); G.vx[r] = 0; G.vz[r] = 0; G.spd[r] = 0; continue; }
-        let sp = m === MOVE.rush ? SPEED.rush : m === MOVE.run ? SPEED.run : m === MOVE.crawl ? (dn ? 0.3 : po === POST.prone ? SPEED.crawl : 0.9) :
+        let sp = m === MOVE.rush ? SPEED.rush : m === MOVE.run ? (I.wave && l === LIFE.alive ? 4.3 : SPEED.run) : m === MOVE.crawl ? (dn ? 0.3 : po === POST.prone ? SPEED.crawl : 0.9) :
           m === MOVE.march ? SPEED.march : m === MOVE.step ? (po === POST.kneel ? 0.9 : 1.5) : m === MOVE.drag ? 1.0 : m === MOVE.glide ? 1.9 : SPEED.walk;
         if (!dn) sp *= 0.55 + 0.45 * Math.min(1, G.cap[r] / 0.8);
         let dx = G.gx[r] - G.x[r], dz = G.gz[r] - G.z[r];
@@ -2975,6 +3005,33 @@
       }
       SQ.task[sq] = TASK.gone;
     }
+    /* WHOSE WAVE IS IT. The first goes a few seconds after the first shot, the
+       next on the host's clock (I.wave = { wait, every, men }). The squads that go
+       are picked at the whistle from those within reach of the crest, the ones
+       nearest the enemy, until there are enough men; each goes until it is
+       through, or spent, and the squads behind it move up into its place. */
+    const WV = { n: -1, on: null, d: [] };
+    function waveOf(sq) {
+      const W = I.wave, a = I.led.firstShot[0], b = I.led.firstShot[1], f = a < 0 ? b : b < 0 ? a : Math.min(a, b);
+      if (f < 0) return false;
+      const n = Math.floor((I.simT - f - W.wait) / W.every);
+      if (n < 0) return false;
+      if (!WV.on || WV.on.length < SQ.n) WV.on = new Int32Array(SQ.n + 64).fill(-99);
+      if (n !== WV.n) {
+        WV.n = n; WV.d.length = 0;
+        const sd = SQ.side[sq];
+        for (let q = 0; q < SQ.n; q++) {
+          if (SQ.side[q] !== sd || SQ.task[q] === TASK.gone || SQ.task[q] === TASK.breakc || n - WV.on[q] < 4) continue;
+          const lead = SQ.lead[q];
+          if (lead < 0 || !fighting(lead)) continue;
+          const d = Math.hypot(SQ.thx[q] - SQ.cx[q], SQ.thz[q] - SQ.cz[q]);
+          if (d < 84) WV.d.push([d + 14 * trait(q + 0x70000, n), q]);
+        }
+        WV.d.sort(function (p, q) { return p[0] - q[0]; });
+        for (let k = 0, m = 0; k < WV.d.length && m < W.men; k++) { const q = WV.d[k][1]; WV.on[q] = n; for (let j = 0; j < 10; j++) { const o = SQ.mem[q * 10 + j]; if (o >= 0 && fighting(o)) m++; } }
+      }
+      return n - WV.on[sq] < 3;                               // (gone is gone: they do not turn round on the crest because the clock says so)
+    }
     // militia, a crowd of them, three to one or better (what that changes: squadTick)
     function massOf(sq, D) { const s = SQ.side[sq]; return D.press < 0.4 && liveN[s] >= 60 && liveN[s] >= 3 * Math.max(1, liveN[s ? 0 : 1]); }
     function squadTick(sq) {
@@ -3022,7 +3079,8 @@
          contact too. Only squads with contact of their own write it. */
       if (inContact && nt) platoonSay(SQ.side[sq], cx, cz, SQ.thx[sq], SQ.thz[sq]);
       else if (!inContact && !(SQ.lastC[sq] > 0 && I.simT - SQ.lastC[sq] < 10)) {
-        const p = platoonHear(SQ.side[sq], cx, cz);
+        // (a mass near enough to go over is under orders to wait for its turn, whether it has seen anybody or not)
+        const p = I.wave && massOf(sq, D) && o.x === o.x && (I.led.firstShot[0] >= 0 || I.led.firstShot[1] >= 0) && Math.hypot(o.x - cx, o.z - cz) < 118 ? { x: o.x, z: o.z } : platoonHear(SQ.side[sq], cx, cz);
         if (p) { SQ.lastC[sq] = I.simT; SQ.thx[sq] = p.x; SQ.thz[sq] = p.z; }
       }
       const losses = 1 - nFight / Math.max(1, SQ.cnt[sq]);

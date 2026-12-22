@@ -179,6 +179,25 @@ function rideFirstContact() {
   for (let i = 0; i < men.length; i++) { const m = men[i], t = m.tgt; if (m.puppet || m.dead || m.vehicle) continue; if ((m.lastShotT || -9) > simT - 0.2) return true; if (t && !t.dead && Math.hypot(t.pos.x - m.pos.x, t.pos.z - m.pos.z) < 14) return true; }
   return false;
 }
+/* NOT ON THE FIRST SHOT. That is one man on the crest by himself, and he was the
+   first twelve seconds of the clip: sand and the tip of a rifle. It opens when
+   there is somebody with the enemy in front of him and mates about him (or
+   twenty-five seconds after the first shot, whatever there is). */
+let _rrAt = -9;
+function rideReady() {
+  if (!rideFirstContact()) return false;
+  if (!(MASS.on && MASS.I && STORE)) return true;
+  const L = MASS.I.led.firstShot, f = L[0] < 0 ? L[1] : L[1] < 0 ? L[0] : Math.min(L[0], L[1]);
+  if (simT - f > 25) return true;
+  if (simT - _rrAt < 0.5 && simT >= _rrAt) return false;
+  _rrAt = simT;
+  const C = STORE.cols, sd = RIDE.team === "blue" ? 1 : 0;
+  for (let r = 0; r < STORE.rows; r++) {
+    if (C.side[r] !== sd || C.life[r] !== 1 || C.down[r] || (C.ext && C.ext[r]) || C.post[r] === 2 || C.tgt[r] < 0) continue;
+    if (rideMates(r, C) > 1 && rideSees(r, C) > 0 && rideWalled(r, C) < 2) return true;
+  }
+  return false;
+}
 /* THE CUT FORWARD. One man's war, with the waiting taken out of it. */
 function rideSkip(first, pass) {
   if (!RIDE_SKIP || RIDE.skip || over) return;
@@ -195,7 +214,7 @@ function rideSkipStep() {
     if (n && n.row != null && n.row >= 0 && STORE && rideSees(n.row, STORE.cols)) { R.passed++; rideTake(n, null); R.skip = null; R.skips++; R.wantDark = 0; R.dark = 1; R.openT = simT; rideEvent("open"); return; }
     K.pass = false;                                                 // (nobody has: on to when somebody does)
   }
-  const hit = warRoll(5, COARSE ? 16 : 30, K.first ? rideFirstContact : function () { return rideHappens(K.S); });
+  const hit = warRoll(5, CURTAIN.on ? 170 : COARSE ? 16 : 30, K.first ? rideReady : function () { return rideHappens(K.S); });
   K.done += warRoll.done;
   if (over) { R.skip = null; R.wantDark = 0; return; }
   if (!hit && K.done < K.max) return;
