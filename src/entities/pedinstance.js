@@ -1760,6 +1760,8 @@
     return r;
   }
 
+  // where a pooled figure was last DRAWN (tools/smooth-page.js), or null: not from the pools, or parked
+  CBZ.pedPoolAt = function (g, out) { const r = rigs.get(g); if (!r || !r.recs.length || r._lwX == null) return null; out.x = r._lwX; out.z = r._lwZ; out.yaw = r._lwR; out.on = !r.parked; return out; };
   function parkRig(r) {
     if (r.parked) return;
     r.parked = true; r.qAt = -1;
