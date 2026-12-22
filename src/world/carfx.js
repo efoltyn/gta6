@@ -441,6 +441,8 @@
   ];
   CBZ.WHEEL_CH = WHEEL_CH;
   CBZ.WHEEL_RAMP_W = WHEEL_RAMP.length;
+  // NO WHEEL IS ALL MIRROR: on the two lowest tiers (a phone) there is no sky to mirror, and full metal is black
+  for (const k of ["alloy", "chrome", "rotor", "face", "lip"]) WHEEL_RAMP[WHEEL_CH[k]][1] = 0.5;
   let _wheelRamp = null;
   function wheelRamp() {
     if (_wheelRamp) return _wheelRamp;
