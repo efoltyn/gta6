@@ -151,6 +151,10 @@
   }
   F.clearance=clearance;
   function elevation(x,z) {
+    const h=country(x,z),q=F.pisteAt?F.pisteAt(x,z):null;return q?mix(h,q.y,q.k):h;                 // (a ski run cut into it: towns.js)
+  }
+  F.country=(x,z)=>country(x,z);
+  function country(x,z) {
     const edge=coast(x,z);
     if(edge<0)return max(-14,edge*.22);
     if(abs(x)>3850)return 0;
