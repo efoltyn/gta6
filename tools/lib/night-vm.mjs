@@ -36,7 +36,7 @@ export function bootNight(o) {
     player: { pos: { x: 0, y: 0, z: 0 } }, camera: new THREE.PerspectiveCamera(60, 1.6, 0.2, 2000),
     onAlways: (ord, f) => upd.push({ o: ord, f, n: upd.length }), onUpdate: (ord, f) => upd.push({ o: ord, f, n: upd.length }),
     toneMappingOn: true, gfxTier: { lightGain: 1, exposure: 1, bounce: 1, shadowHalf: 150 }, now: 0,
-    setExposure(m) { seen.expo = 1.16 * m; }, setNightEye(...a) { seen.eye = a; }, setRoomLight(b, ...c) { seen.room = b && c[0] + c[1] + c[2] > 0.02 ? { b: Object.assign({}, b), c } : null; }, setBlackLevel(k) { seen.black = k; },
+    setExposure(m) { seen.expo = 1.16 * m; }, setNightEye(...a) { seen.eye = a; }, setFlameLight(...a) { seen.flame = a[3] > 0 ? a : null; }, setRoomLight(b, ...c) { seen.room = b && c[0] + c[1] + c[2] > 0.02 ? { b: Object.assign({}, b), c } : null; }, setBlackLevel(k) { seen.black = k; },
     requestShadowUpdate() {},
     definePrison() {},              // the prison is never built here, as in a city game (core/prisonlazy.js)
     skyDome: { material: { color: new THREE.Color() } },
@@ -96,9 +96,14 @@ export function bootNight(o) {
         const o = Math.max(Math.abs(dx * b.c - dz * b.s) - b.hx, Math.abs(dx * b.s + dz * b.c) - b.hz, b.y0 - w.y, w.y - b.y1), t = Math.max(0, Math.min(1, o / Math.max(0.05, b.soft)));
         for (let i = 0; i < 3; i++) room[i] = R.c[i] * (1 - t * t * (3 - 2 * t)) * (0.8 + (n[1] > 0 ? 0.2 : 0.17) * n[1]) / Math.PI;
       }
+      const L7 = seen.flame, fire = [0, 0, 0];
+      if (L7 && (where || dist != null)) {
+        const P = CBZ.player.pos, w = where || { x: P.x, y: face === "up" ? P.y : P.y + 1.2, z: P.z + 5.2 - dist }, v = [L7[0] - w.x, L7[1] - w.y, L7[2] - w.z], d = Math.hypot(...v), t = Math.max(0, 1 - d / L7[3]);
+        for (let i = 0; i < 3; i++) fire[i] = L7[4 + i] * t * t * Math.max(0, Math.min(1, (dot(n, v) / Math.max(0.01, d) + 0.15) / 1.15)) / Math.PI;
+      }
       const WARM = [1, 0.88, 0.63];
       return ["r", "g", "b"].map((c, i) => alb[i] * (lamp * WARM[i] + S.color[c] * S.intensity * nl + B.color[c] * B.intensity * nb
-        + (H.groundColor[c] + (H.color[c] - H.groundColor[c]) * w) * H.intensity + Math.max(E[i] * k, room[i])));
+        + (H.groundColor[c] + (H.color[c] - H.groundColor[c]) * w) * H.intensity + Math.max(E[i] * k, room[i]) + fire[i]));
     },
     // every burning spot light on a surface at p with normal n, seen from the
     // lens at eye: getSpotLightInfo + cbzLampOn (core/renderer.js)
