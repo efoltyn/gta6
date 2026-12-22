@@ -45,7 +45,10 @@
 
   function safe(fn, d) { try { const v = fn(); return v == null ? (d == null ? null : d) : v; } catch (e) { return d == null ? null : d; } }
   function hyp(ax, az, bx, bz) { return Math.hypot(ax - bx, az - bz); }
-  function on() { return g.mode === "city" && g.state === "playing" && (g.wanted | 0) >= 1; }
+  // (or a General's soldiers are after you, stars or none: city/presrun.js)
+  function quarry() { return (g.wanted | 0) < 1 && !!(CBZ.armyHunt && CBZ.armyHunt.quarry && CBZ.armyHunt.quarry()); }
+  function after() { return (g.wanted | 0) >= 1 || quarry(); }
+  function on() { return g.mode === "city" && g.state === "playing" && after(); }
   function note(t, s) { if (CBZ.city && CBZ.city.note) safe(function () { CBZ.city.note(t, s || 3); }); }
   function day() { return safe(function () { return CBZ.worldDay() | 0; }, 0); }
 
@@ -105,7 +108,7 @@
     if ((borderT -= dt) > 0) return; borderT = 1;
     const at = land(); if (!at) return;
     const S = store();
-    if (!on()) { HOMELAND = null; if (S[at] && day() - S[at].day <= REMEMBER && (g.wanted | 0) < S[at].stars) { const n = S[at].stars; delete S[at]; if (CBZ.cityRaiseStars) safe(function () { CBZ.cityRaiseStars(n, "still wanted here"); }); note("They have not forgotten you here.", 3.4); HOMELAND = at; } else if (S[at] && day() - S[at].day > REMEMBER) delete S[at]; return; }
+    if (!((g.wanted | 0) >= 1)) { HOMELAND = null; if (S[at] && day() - S[at].day <= REMEMBER && (g.wanted | 0) < S[at].stars) { const n = S[at].stars; delete S[at]; if (CBZ.cityRaiseStars) safe(function () { CBZ.cityRaiseStars(n, "still wanted here"); }); note("They have not forgotten you here.", 3.4); HOMELAND = at; } else if (S[at] && day() - S[at].day > REMEMBER) delete S[at]; return; }
     if (HOMELAND == null) { HOMELAND = at; return; }                                 // (whose stars these are)
     if (at === HOMELAND) return;
     const n = g.wanted | 0; S[HOMELAND] = { stars: Math.max(1, n - 1), day: day() }; HOMELAND = at;
@@ -141,14 +144,14 @@
   OFFER.alone = [OFFER];
   let offT = -1, offer_ = null;
   function offer() {
-    const P = CBZ.player; if (UP || g.busted || (g.wanted | 0) < 1 || !P || P.dead || P.driving || (CBZ.cuffedPlayer && CBZ.cuffedPlayer.on && CBZ.cuffedPlayer.on())) return null;
+    const P = CBZ.player; if (UP || g.busted || !after() || !P || P.dead || P.driving || (CBZ.cuffedPlayer && CBZ.cuffedPlayer.on && CBZ.cuffedPlayer.on())) return null;
     if (CLOCK >= offT) { offT = CLOCK + 0.25; const s = facing(); offer_ = s ? OFFER : null; if (s) OFFER.name = s.kind === "cop" ? "Police" : "Soldiers"; }
     return offer_;
   }
   function drop() { UP = null; g._citySurrender = false; if (CBZ.playerChar && !g.busted) CBZ.playerChar.handsUp = false; }
   function upStep(dt) {
     const P = CBZ.player; if (!UP) return;
-    if (!P || P.dead || g.busted || (g.wanted | 0) < 1) { UP = null; g._citySurrender = false; return; }
+    if (!P || P.dead || g.busted || !after()) { UP = null; g._citySurrender = false; return; }
     const gun = CBZ.isAimingWeapon && safe(function () { return CBZ.isAimingWeapon(); }, false);
     // RUNNING AWAY IS WHAT YOU DO, NOT WHAT IS DONE TO YOU. (P.speed is how fast you
     // want to go, systems/physics.js.) It used to be a distance from where you stood: the
@@ -161,12 +164,13 @@
     // An officer walks up and does it with his hands (city/law.js: the ladder is back). Only
     // where there is none, or none gets to you, it is over without one.
     UP.t += dt; if ((UP.lookT = (UP.lookT || 0) - dt) <= 0) { UP.lookT = 1; UP.cop = false; const K = CBZ.cityCops || []; for (let i = 0; i < K.length && !UP.cop; i++) UP.cop = !!K[i] && !K[i].dead && !(K[i].ko > 0) && !!K[i].pos && hyp(K[i].pos.x, K[i].pos.z, P.pos.x, P.pos.z) < 70; }
+    if (quarry()) { if (UP.t > 3.2 && CBZ.presRun.taken) { const s = facing(); drop(); CBZ.presRun.taken(s); } return; }        // (they are not the police: no station)
     if (UP.t > (UP.cop ? 40 : 4) && CBZ.cityBust && !(CBZ.arrest && CBZ.arrest.active && CBZ.arrest.active())) { UP.t = 0; safe(function () { CBZ.cityBust({ peaceful: true, _noTake: true }); }); }
   }
   function wire() {
     const I = CBZ.interactions; if (!I || !I.registerFixtures) return false;
     I.registerFixtures({ id: "soldiers", kind: "soldiers", prio: 40, reach: function () { return 80; }, dot: function () { return 0.35; }, name: function () { const s = facing(); return s && s.kind === "cop" ? "Police" : "Soldiers"; },
-      list: function () { const s = (g.wanted | 0) >= 1 && !UP ? facing() : null; return s ? [{ x: s.pos.x, z: s.pos.z, y: s.pos.y }] : null; },
+      list: function () { const s = after() && !UP ? facing() : null; return s ? [{ x: s.pos.x, z: s.pos.z, y: s.pos.y }] : null; },
       verbs: [{ id: "army-hands-up", prio: 90, forceYes: true, label: "Hands up", canShow: function () { return !UP && !g.busted; }, onSelect: function () { handsUp(); } }] });
     return true;
   }

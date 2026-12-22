@@ -570,7 +570,7 @@
 
     // ---- THE ARMY'S COLUMN, where somebody last saw it (city/armyhunt.js seen):
     //      two little hulls, fainter the longer ago that was ----
-    if (wanted >= 5 && CBZ.armyHunt) {
+    if ((wanted >= 5 || CBZ.armyHunt && CBZ.armyHunt.quarry && CBZ.armyHunt.quarry()) && CBZ.armyHunt) {
       const L = CBZ.armyHunt.seen();
       for (let k = 0; k < L.length; k++) blip(L[k].x, L[k].z, (x, y) => { ctx.globalAlpha = Math.max(0.3, 1 - L[k].ago / 24); ctx.fillStyle = "#ff9234"; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = 1; for (let j = -1; j <= 1; j += 2) { ctx.beginPath(); ctx.rect(x - 2.6, y + j * 3.6 - 2.4, 5.2, 4.8); ctx.fill(); ctx.stroke(); } ctx.globalAlpha = 1; }, true);
     }

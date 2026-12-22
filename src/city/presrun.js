@@ -129,6 +129,27 @@
     const r = R(); if (!r || r.asked) return { ok: false, why: "The line is dead." }; r.asked = { id: cid, what: "border" }; r.border = cid; return { ok: true, line: "My men at the line know your face. Get to us, and nobody follows you over it." };
   }
 
+  // ---- they look for him ---------------------------------------------------------------------------------------
+  /* The army's own hunt (city/armyhunt.js) from the gate of his own house, two trucks at a time, until battalions of his
+     stand between him and them. They begin where he was last seen: at the lock-up, if somebody came out of the ground
+     behind him, else at the house, and that is a lot of streets. */
+  function hunted() { const r = R(); if (!r || X.quiet || (r.heard && r.his > 0) || r.t < 22 || (CBZ.presTunnel && CBZ.presTunnel.inside()) || !X.gate) return null; Q.side = r.rebels; Q.from = X.gate; return Q; }
+  const Q = { side: null, from: null };
+  function gate() {
+    const s = CBZ.presidency && CBZ.presidency.site ? safe(CBZ.presidency.site, null) : null, p = P(), lk = g.cityLastKnown; X.gate = s && s.gate ? { x: s.gate.x, z: s.gate.z } : null; if (!X.gate || !p) return;
+    // (nobody has seen where he went; somebody has seen which way: halfway there, no further than two hundred and fifty metres from the gate)
+    if (!lk || !(CBZ.now - (lk.t || 0) < 20000)) { const dx = p.pos.x - X.gate.x, dz = p.pos.z - X.gate.z, l = Math.hypot(dx, dz) || 1, d = Math.min(250, Math.max(70, l * 0.5)); g.cityLastKnown = { x: X.gate.x + dx / l * d, z: X.gate.z + dz / l * d, t: CBZ.now }; }
+    if (CBZ.wayOut && CBZ.wayOut.describe) safe(CBZ.wayOut.describe);                                       // (what he looked like when he went)
+  }
+  /* EVERYBODY KNOWS HIS FACE. On foot among people by day somebody has rung them within a quarter of a minute; in a car,
+     in other clothes, in the dark or where nobody is, not. */
+  function tip(r, p, dt) {
+    if ((X.tipT = (X.tipT || 0) - dt) > 0) return; if (p.driving || p._vehicle || p._aircraft || !hunted()) { X.face = 0; return; } const L = CBZ.cityPeds || [], B = CBZ.brain && CBZ.brain.perception, R0 = CBZ.wayOut ? safe(function () { return CBZ.wayOut.range(18, "police"); }, 18) : 18; let n = 0, who = null;
+    for (let i = 0; i < L.length && n < 3; i++) { const q = L[i]; if (!q || q.dead || !q.pos || q.ko > 0 || q.asleep || q._presStorm || q.armyUnit || q._order || q._presStaff || q._protUnit) continue; if (Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) > R0) continue; if (B && B.sees && !safe(function () { return B.sees(q, p, { range: R0, eyeY: 1.5, targetY: 1.3 }); }, false)) continue; n++; who = q; }
+    X.face = Math.max(0, (X.face || 0) + (n ? dt * Math.min(2, 0.7 + n * 0.3) : -dt * 0.7)); if (X.face < 13) return; X.face = 0; X.tipT = 50; g.cityLastKnown = { x: p.pos.x, z: p.pos.z, t: CBZ.now }; if (who && CBZ.citySay) safe(function () { CBZ.citySay(who, "That's him. That's the President!", "#f2e6c8", 2.4); });
+    if (!r.told.tip) { r.told.tip = 1; X.after = (X.after || []).concat([{ t: 3, f: function () { radio("Somebody's rung them, sir. They know where you are. Move."); } }]); }
+  }
+
   // ---- the days -------------------------------------------------------------------------------------------------
   function newDay(r) {
     if (r.heard) return; const L = waiting(r); if (!L.length) return; const u = L[L.length - 1]; goes(r, u, "theirs"); news("The " + u.name + " goes over to " + r.general, { sub: "Nobody has seen the President" }); if (waiting(r).length) radio("The " + u.name + " has gone over, sir. They think you're dead. Let them see you.");
@@ -154,7 +175,9 @@
     if (X.F) keepClose(dt);
     if ((X.look -= dt) > 0) return; X.look = 0.5; const h = seat(); if (!h || h.id !== r.seat) { stop("no longer President"); return; } if (p.dead) return;
     if (day() !== r.lastDay) { r.lastDay = day(); newDay(r); }
+    if (!X.gate || X.of !== r) { X.of = r; X.gate = null; gate(); }
     house(r, p); if (below) return;
+    tip(r, p, 0.5); if (hunted()) tell(r, "hunt", 24, "They've got trucks out looking for you, sir. Stay off the main roads.");
     if (!r.heard) {
       tell(r, "wait", 6, function () { return waiting(r).length ? "Half the army hasn't picked a side, sir. They're waiting to see if you're alive." : null; });
       tell(r, "where", 13, "Get to the Capitol or City Hall, sir. Speak where they can see you.");
@@ -163,6 +186,6 @@
     if (!r.asked && r.t > 38 && !r.told.ring) { r.told.ring = 1; const c = friend(), A = CBZ.phoneApps, q = c && ask(c), L = c && A && A.contacts ? (safe(function () { return A.contacts(); }, []) || []).filter(function (k) { return k.id === "leader:" + c; })[0] : null; if (q && A && A.ring) A.ring({ key: "presrun:" + c, id: "leader:" + c, name: L ? L.name : nameOf(c), role: nameOf(c), line: q.line, choices: q.choices, voicemail: "You're alive, they say. Ring me." }); }
   }
   if (CBZ.onUpdate) CBZ.onUpdate(39.33, step);
-  CBZ.presRun = { on: function () { return !!R(); }, start: start, near: near, words: words, begin: begin, heard: heard, ask: ask, friend: friend, stop: stop, step: step, share: function () { const r = R(); return r ? share(r) : null; }, _X: X, _R: R,
-    state: function () { const r = R() || book().presRun; return r ? { on: !!r.on, over: r.over || null, t: Math.round(r.t), heard: r.heard, units: r.units.map(function (u) { return u.name + ": " + (u.side || "waiting"); }), asked: r.asked, soldiers: [mil(r.seat) && mil(r.seat).soldiers, mil(r.rebels) && mil(r.rebels).soldiers], escort: !!X.F, at: (near() || {}).id || null } : null; } };
+  CBZ.presRun = { hunted: hunted, on: function () { return !!R(); }, start: start, near: near, words: words, begin: begin, heard: heard, ask: ask, friend: friend, stop: stop, step: step, share: function () { const r = R(); return r ? share(r) : null; }, _X: X, _R: R,
+    state: function () { const r = R() || book().presRun; return r ? { on: !!r.on, over: r.over || null, t: Math.round(r.t), heard: r.heard, units: r.units.map(function (u) { return u.name + ": " + (u.side || "waiting"); }), asked: r.asked, soldiers: [mil(r.seat) && mil(r.seat).soldiers, mil(r.rebels) && mil(r.rebels).soldiers], escort: !!X.F, hunted: !!hunted(), at: (near() || {}).id || null } : null; } };
 })();

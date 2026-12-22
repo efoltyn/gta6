@@ -206,7 +206,7 @@
       const q = at(Math.min(T.tun.len, a.s + 2.6)); walk(p, sees && d < 3 ? h.x : q.x, sees && d < 3 ? h.z : q.z, sees ? 4.6 : 2.3);
     }
   }
-  function outAfter(a, S) { const h = T.hut, p = a.p; floor(p, h.stand.x, h.stand.z, 0); free(p); const d = Math.hypot(P().pos.x - p.pos.x, P().pos.z - p.pos.z); say(p, d < 60 ? "There he goes!" : "He had a car here."); if (d < 60 && (S.army || S.mean === "kill")) { p.rage = PA(); p.state = "fight"; p.huntPlayer = 1; } else if (CBZ.leave && CBZ.leave.go) safe(function () { CBZ.leave.go(p, { tag: "storm" }); }); }
+  function outAfter(a, S) { const h = T.hut, p = a.p; floor(p, h.stand.x, h.stand.z, 0); free(p); const d = Math.hypot(P().pos.x - p.pos.x, P().pos.z - p.pos.z); say(p, d < 60 ? "There he goes!" : "He had a car here."); if (d < 90 && CBZ.game) CBZ.game.cityLastKnown = { x: P().pos.x, z: P().pos.z, t: CBZ.now }; if (d < 60 && (S.army || S.mean === "kill")) { p.rage = PA(); p.state = "fight"; p.huntPlayer = 1; } else if (CBZ.leave && CBZ.leave.go) safe(function () { CBZ.leave.go(p, { tag: "storm" }); }); }
   function back(a) { const q = T.spot; if (a.down) floor(a.p, q.front.x + 0.6, q.front.z, q.y); if (CBZ.presStorm && CBZ.presStorm.rejoin) CBZ.presStorm.rejoin([a.p], T.spot.room); }
   function caught(p) {
     if (T.busy) return; const L = T.after.filter(function (a) { return a.down && !a.p.dead; }); say(p, "Got him!");
