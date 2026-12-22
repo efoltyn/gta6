@@ -19,7 +19,7 @@
    with wheel stops, a few cars. Every room is furnished (the bed, the
    dresser and its set, the table under the window, a real bathroom behind
    a real door, the vanity and the open closet); the hitman's
-   (city/hitman_room.js) is one of them, third along the back wing.
+   (city/hitman_room.js) is one of them, second or third along the back wing.
 
    THIS FILE
      the kit      textures, materials, the merged-mesh batcher and the
@@ -1978,7 +1978,9 @@
       for (let k = 0; k < nB; k++) cellsB.push(k === 0 ? { t: "room", w: MOD, kind: "manager", label: "MANAGER", sit: 0 } : { t: "room", w: MOD, label: String(++n), sit: k === 1 ? 1 : 0 });
       cellsB.push({ t: "blind", w: bL - fA, wall: true, phone: true, hollow: true });
       const cellsA = [{ t: "blind", w: fB + hw, wall: "ext", front: false, hollow: true }, { t: "alcove", w: aL - fB, wall: true }];
-      const open = site.noHit ? -1 : Math.min(nA - 1, 2);         // the hitman's: third along wing A
+      // the hitman's: third along wing A, but never the last two. The last is the cheap room and the one before it is lived in
+      // (city/motelnight.js). (On a 30 m block there are four, the third WAS the one beside the cheap one, and the city's only motel had no neighbour.)
+      const open = site.noHit ? -1 : Math.max(0, Math.min(nA - 3, 2));
       for (let k = 0; k < nA; k++) cellsA.push({ t: "room", w: MOD, label: String(++n), open: k === open, let: k !== open && (k === 0 || k >= nA - 2), next: k === nA - 2 && k > 0 && k !== open, wall: k === 0 ? "stucco" : true, sit: k === 0 ? 2 : k === nA - 1 ? 1 : 0 });
       M.keys = n; M.hitKey = open < 0 ? -1 : (nB - 1) + open;
       // the slabs: under each wing and its walk

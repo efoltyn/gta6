@@ -3,7 +3,7 @@
    Set by hand, and not what the pictures are about: the hour, which night it is, that you have paid, and who comes.
      couple / bag / hiding   nine in the evening, on the walk before the room beside the cheap one, the lens at the gap in its curtains
      bed                     in the cheap room at nine: the room, the neighbour through the wall in `said`
-     police / thief / askers / help   half past two, you stand in the cheap room between bed and table; until the door is open (help: you open it). The lens from the bathroom at the door
+     police / thief / askers / help   half past two, you stand in the cheap room between bed and table; until the door is open (help: you open it). The lens from the bathroom at the door; askers: from the bays at the two men before your door, at their second question
      men / handles           ten in the evening, the motel pays you: two men on the way to a guest's door with you in between, or a man at a lock; the lens over your shoulder
      window                  you go out over the tub: the lens behind the motel, he is halfway through */
 (async () => {
@@ -16,9 +16,12 @@
   const lens = async (a, b) => { const c = C.cineCam; if (!c) return; Object.assign(c, { active: true, rigid: null, snap: true, x: a.x, y: a.y, z: a.z, lx: b.x, ly: b.y, lz: b.z }); await step(2); };
   if (C.cineCam) C.cineCam.active = false; if (C.setFPS) C.setFPS(false);
   try {
-    const N = C.cityMotelNight, Q = C.cityMotelCaller; let best = null;
-    for (const e of C.cityMotels()) { if (!e.M) { put(e.lot.cx, e.lot.cz + 24, 0.2); await until(4, () => C.cityMotels().find((q) => q.lot === e.lot).M); } const M = C.cityMotels().find((q) => q.lot === e.lot).M; if (M && M.next && M.next.x != null && M.lets.some((r) => r.grade === "cheap")) { best = { lot: e.lot, M, name: e.name }; break; } }
-    if (!best) throw new Error("no motel with a room beside the cheap one"); const { lot, M } = best, next = M.next, mine = M.lets.find((r) => r.grade === "cheap"), y = mine.gy || 0; out.motel = best.name;
+    const N = C.cityMotelNight, Q = C.cityMotelCaller, all = () => C.cityMotels(), say = (e) => (e.name || "motel") + ": " + (e.M ? "rooms " + e.M.rooms.map((r) => r.label).join(" ") + "; let " + e.M.lets.map((r) => r.label + " " + r.grade).join(", ") + "; beside the cheap one " + (e.M.next ? e.M.next.label : "nobody") + "; hitman " + (e.M.hit ? e.M.hit.label : "none") : "not built"); let best = null;
+    // (his own beginning puts him somewhere a moment after the page is ready: put him in the court until he stays)
+    const stay = async (x, z) => { let back = -1; for (let i = 0; i < 14; i++) { if (Math.hypot(P.pos.x - x, P.pos.z - z) > 3 || P.pos.y > 4) { put(x, z, 0.2); back++; } await step(5); } return back; };
+    if (!all().length) { await step(40); if (!all().length && C.cityMotelEnsure) { C.cityMotelEnsure(); await step(5); } }
+    for (const e of all()) { if (!e.M) { await stay(e.lot.cx, e.lot.cz); await until(6, () => (all().find((q) => q.lot === e.lot) || {}).M); } const q = all().find((q) => q.lot === e.lot) || e; if (q.M && q.M.next && q.M.next.x != null && q.M.lets.some((r) => r.grade === "cheap")) { best = q; break; } }
+    out.motels = all().map(say); if (!best) throw new Error("no motel with a room beside the cheap one: " + (out.motels.join(" | ") || "the list is empty")); out.putBack = await stay(best.lot.cx, best.lot.cz); const { lot, M } = best, next = M.next, mine = M.lets.find((r) => r.grade === "cheap"), y = mine.gy || 0; out.motel = best.name;
     const at = (r, x, z, h) => Object.assign(N.kit.at(r, [x, z]), { y: y + (h || 0) }); if (Q.live()) await until(1, () => 0);
     const night = async (h) => { C.dayPhase(((h - 6) / 24 + 1) % 1); await step(3); }, who = async (k) => { let i = 0; for (; i < 30 && (N.tonight(lot) || {}).kind !== k; i++) C.dayCount(C.dayCount() + 1); if (i >= 30) throw new Error("no such guest"); };
     const kind = { couple: "couple", bag: "bag", hiding: "hiding", askers: "bag", help: "couple" }[scene];
@@ -40,8 +43,9 @@
       } else {
         await night(2.5); if (kind) { await who(kind); } const q = at(mine, 0.4, 0.7); put(q.x, q.z, y); await step(30); if (scene === "police") C.game.wanted = Math.max(2, C.game.wanted | 0);
         for (const d of [mine.door, next.door]) { d.forced = false; d.kicks = 0; if (d.open) C.cityUnitDoors.setOpen(d, false); }
-        if (!Q.start({ kind: scene, rec: mine, lot, wait: 0.6 })) throw new Error("nobody came"); const c = at(mine, 0.8, -1.3, 1.65), l = at(mine, 1.3, 3.6, 1.2);
+        if (!Q.start({ kind: scene, rec: mine, lot, wait: 0.6 })) throw new Error("nobody came"); let c = at(mine, 0.8, -1.3, 1.65), l = at(mine, 1.3, 3.6, 1.2);
         if (scene === "help") { await step(100); C.cityUnitDoors.setOpen(mine.door, true, "player"); await step(16); }
+        else if (scene === "askers") { if (!(await until(12, () => Q.live() && Q.live().n >= 2 && Q.asks(mine.door)))) out.NOT_REACHED = "they asked nothing"; await step(16); const I = C.interactions, cur = I && I.current && I.current(); out.row = cur && cur.kind; c = at(mine, -1.6, 8.6, 1.9); l = at(mine, 1.2, 4.4, 1.2); }
         else if (!(await until(24, () => mine.door.open || !Q.live()))) out.NOT_REACHED = "the door stayed shut"; else await step(8);
         await lens(c, l); const L = Q.live() || Q.last(); out.log = L && L.log; out.men = Q.live() ? Q.live().men.map((p) => (p.name || "an officer") + ", " + Math.hypot(p.pos.x - mine.door.x, p.pos.z - mine.door.z).toFixed(1) + " m from the door") : "over: " + (L && L.why);
       }
