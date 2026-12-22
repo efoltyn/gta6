@@ -93,12 +93,12 @@
        plan, and the view is worked out from the lens, the fog and the device each time:
        0.9 ms every seventh step on the phone profile. Once a frame for one place of the
        lens and of you is the same answer.) */
-    const at = [NaN, 0, 0, 0, 0, 0, 0, 0]; let view = 0;
+    const at = [NaN, 0, 0, 0, 0, 0, 0, 0, 0]; let view = 0;
     S.keepR = function () {
       const f = CBZ._matrixOwnStamp, c = CBZ.camera && CBZ.camera.position, p = CBZ.player && CBZ.player.pos;
       if (f == null || !c || !p) return S.r + S.view();
-      if (at[0] !== f || at[1] !== c.x || at[2] !== c.y || at[3] !== c.z || at[4] !== p.x || at[5] !== p.y || at[6] !== p.z || at[7] !== CBZ.cityCullRadius) {
-        view = S.view(); at[0] = f; at[1] = c.x; at[2] = c.y; at[3] = c.z; at[4] = p.x; at[5] = p.y; at[6] = p.z; at[7] = CBZ.cityCullRadius;
+      if (at[0] !== f || at[1] !== c.x || at[2] !== c.y || at[3] !== c.z || at[4] !== p.x || at[5] !== p.y || at[6] !== p.z || at[7] !== CBZ.cityCullRadius || at[8] !== CBZ.cityFogFar) {
+        view = S.view(); at[0] = f; at[1] = c.x; at[2] = c.y; at[3] = c.z; at[4] = p.x; at[5] = p.y; at[6] = p.z; at[7] = CBZ.cityCullRadius; at[8] = CBZ.cityFogFar;
       }
       return S.r + view;
     };
