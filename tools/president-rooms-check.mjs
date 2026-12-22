@@ -63,8 +63,8 @@ const CBZ = ctx.CBZ = {
   onUpdate(o, fn) { upd.push(fn); }, onAlways() {}, _lm: [], addLandmass(fn, order) { this._lm.push({ fn, order }); },
   markCollidersDirty() {}, markPlatformsDirty() {},
 };
-CBZ.mat = CBZ.cmat;
-for (const rel of ["src/city/flags.js", "src/systems/stairs.js", "src/city/buildings_civic.js", "src/city/buildings.js", "src/city/interior_programs.js",
+CBZ.mat = CBZ.cmat; CBZ.cityPools = { add() {} };   // (city/pools.js water: not this check's)
+for (const rel of ["src/city/flags.js", "src/systems/stairs.js", "src/city/buildings_civic.js", "src/city/facade_openings.js", "src/city/buildings.js", "src/city/interior_programs.js",
   "src/city/elevators.js", "src/city/furniture.js", "src/world/roombuild.js", "src/city/govcomplex.js"]) load(rel);
 
 let fails = 0, passes = 0;
