@@ -308,7 +308,9 @@ function routCheck(m, dt) {
     // it for most of a minute)
     // (he keeps running below: updateMorale lets him off the field once the
     // camera cannot see him)
-    if (fd > FLEE_GAPS * (HOST.gap || 150) || m.routT > 45) m.fled = true;
+    // (and he has run: seven hundred metres out the men who climbed from a burning truck were past that line before
+    // they stood up, and were gone from the field in the same second)
+    if (fd > FLEE_GAPS * (HOST.gap || 150) && m.routT > 20 || m.routT > 45) m.fled = true;
   }
   // THE RUN: away from their fighting centre, leaning toward his own start
   // edge, with a man-stable lateral so a broken line fans out instead of
