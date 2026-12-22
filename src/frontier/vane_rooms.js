@@ -12,7 +12,7 @@
     const all=[0,1],a=X.snap(plan.wins,["lo","hi"],5.7,5.2,6.2,all),b=X.snap(plan.wins,["lo","hi"],7.5,7.0,8.1,all),c0=a+h,c1=b-h,n=Math.round((plan.tops[1]-plan.tops[0])/.175),g=.235,dT=a-h,lane=[HALL-1.3,HALL];
     plan.floors.forEach(fl=>{fl.ceil=fl.y+3.0;fl.ceilH=3.0;});plan.g={hLo:-HALL,hHi:HALL,fD:dT,c0,c1,b0:b+h,lane,dS:dT-(n-1)*g};
     for(const k of all){const fl=plan.floors[k],half=(R,t0,t1)=>{const o=[f.tLo,f.tHi];f.tLo=t0;f.tHi=t1;bands(plan,X,k,[R]);f.tLo=o[0];f.tHi=o[1];for(const r of fl.rooms){r.ext.lo=r.t0<f.tLo+.01;r.ext.hi=r.t1>f.tHi-.01;}};
-      const L={d0:0,d1:a-h,door:"back",gaps:[],cells:k?[["sheeted",-6.6,{label:"the room"}],["bath",0,{label:"the bathroom"}]]:[["kitchen",-6.4,{gap:1,w:1.1,a:3.9}],["wc",0,{label:"the cloakroom"}]]},R={d0:0,d1:a-h,door:"back",gaps:[],cells:k?[["sheeted",0,{label:"the room"}]]:[["parlour",0,{label:"the morning room"}]]},
+      const L={d0:0,d1:a-h,door:"back",gaps:[],cells:k?[["sheeted",-6.6,{label:"the room"}],["bath",0,{label:"the bathroom"}]]:[["kitchen",-6.4,{gap:1,w:1.1,a:3.0}],["wc",0,{label:"the cloakroom"}]]},R={d0:0,d1:a-h,door:"back",gaps:[],cells:k?[["sheeted",0,{label:"the room"}]]:[["parlour",0,{label:"the morning room"}]]},
         B={d0:b+h,d1:D,door:"front",gaps:[],cells:k?[["hers",-3.6,{label:"her bedroom"}],["edmund",4.6,{label:"his room"}],["sheeted",13,{label:"the room"}]]:[["longtable",-4.6,{gap:1,w:1.5,r:{also:"silver"}}],["drawing",5.4,{gap:1,w:1.9,next:1.6}],["library",13,{label:"the library"}]]};
       half(L,f.tLo,-HALL-X.PW);half(R,HALL+X.PW,f.tHi);bands(plan,X,k,[B]);
       X.room(plan,k,k?"landing":"hall",0,c1,-HALL,HALL,{cor:{d0:c0,d1:c1,t0:f.tLo,t1:f.tHi},also:k?null:"oldhall"});
