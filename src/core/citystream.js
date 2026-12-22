@@ -270,7 +270,8 @@
   CBZ.streamBusHook = function (h) { if (h && busHooks.indexOf(h) < 0) busHooks.push(h); };
   function busList() {
     const out = [];
-    const add = function (arr, name) { if (Array.isArray(arr) && Object.isExtensible(arr) && out.every(function (e) { return e.arr !== arr; })) out.push({ arr: arr, name: name, n: arr.length }); };
+    const had = new Set();
+    const add = function (arr, name) { if (Array.isArray(arr) && !had.has(arr) && Object.isExtensible(arr)) had.add(arr), out.push({ arr: arr, name: name, n: arr.length }); };
     for (const k of Object.keys(CBZ)) { if (OWN_BUSES[k]) continue; const v = CBZ[k]; if (Array.isArray(v)) add(v, k); }
     const A = CBZ.city && CBZ.city.arena;
     if (A) for (const k of Object.keys(A)) { const v = A[k]; if (Array.isArray(v)) add(v, "arena." + k); }
@@ -1435,11 +1436,11 @@
     visit(root, false, false);
     const DECOR_RE = /^(downtown-quayside|street-footway|street-kerb|beach-structures|casino-fixtures|base-fixtures|interchange|highway|lift-penthouse|lift-still|exec-office|cityMotel|cityMotelRooms|stair-core|fitout:|jewelry-store|vault-fit|yacht_hold|fire-escape|airfield-dressing|jet-bridge)/;
     const _noopRaycast = function () {};
-    let losSet = null, colRefSet = null;
+    let losSet = null, colRefSet = null; const isRef = CBZ.colliderRefHas;      // (physics.js: whose box is it)
     if (cands && cands.length) {
       const L = CBZ.losBlockers || [], C = CBZ.colliders || [];
       if (L.length) { losSet = new Set(); for (let i = 0; i < L.length; i++) if (L[i]) losSet.add(L[i]); }
-      if (C.length) { colRefSet = new Set(); for (let i = 0; i < C.length; i++) if (C[i] && C[i].ref) colRefSet.add(C[i].ref); }
+      if (C.length && !isRef) { colRefSet = new Set(); for (let i = 0; i < C.length; i++) if (C[i] && C[i].ref) colRefSet.add(C[i].ref); }
       for (let i = 0; i < cands.length; i++) {
         const o = cands[i], g = o.geometry;
         if (geoRefs && geoRefs.get(g) !== 1) continue;
@@ -1450,7 +1451,7 @@
         for (let a = o, depth = 0; a && depth < 4; a = a.parent, depth++) {
           if (a.name && DECOR_RE.test(a.name)) { isDecor = true; break; }
         }
-        if (!u.terrain && !u.bld && !pu.bld && !(losSet && losSet.has(o)) && !(colRefSet && colRefSet.has(o)) && isDecor) {
+        if (!u.terrain && !u.bld && !pu.bld && !(losSet && losSet.has(o)) && isDecor && !(isRef ? isRef(o) : colRefSet && colRefSet.has(o))) {
           o.raycast = _noopRaycast;
           n += CBZ.gpuOnlyAttrs(g, ["position", "normal", "color", "uv", "uv2", "index"]);
         } else {

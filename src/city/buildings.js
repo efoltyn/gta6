@@ -4361,7 +4361,7 @@
       m.matrixWorld.multiplyMatrices(p.matrixWorld, m.matrix);
       if (R.slice[i]) CBZ.batchWallSliceSet(m, R.slice[i]);
       if (R.walls[i]) for (const e of R.walls[i]) e.walls.push(m);
-      if (R.cols[i]) for (const c of R.cols[i]) c.ref = m;
+      if (R.cols[i]) { for (const c of R.cols[i]) c.ref = m; if (CBZ.colliderRefSay) CBZ.colliderRefSay(m); }
       if (f & 4) losP.push(m);
       if (f & 64) ownP.push(m);
     }

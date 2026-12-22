@@ -1343,7 +1343,7 @@
         x: c.x, z: c.z, floorY: Y, top: H, col: col, root: grp,
         runX: !doorOnX, w: wPin, h: DH, hex: SRD.STEEL, hinge: hs, side: outS,   // swings out, into the corridor
         noForce: true, free: doorFree,
-        leaf: srLeaf({ w: SRD.E0 - 0.013, active: hs > 0, onMesh: function (m) { col.ref = m || null; } }),
+        leaf: srLeaf({ w: SRD.E0 - 0.013, active: hs > 0, onMesh: function (m) { col.ref = m || null; if (CBZ.colliderRefSay) CBZ.colliderRefSay(m); } }),
       }) : null;
       if (rec) ROOM.doorRecs.push(rec);
     }

@@ -412,6 +412,7 @@
     P.parent.add(m);
     P.mesh = m; P.cap = cap;
     for (let i = 0; i < P.recs.length; i++) if (P.recs[i].col) P.recs[i].col.ref = m;
+    if (CBZ.colliderRefSay) CBZ.colliderRefSay(m);
   }
   function poolGeo(G) {
     const THREE = window.THREE, src = G.geo;
