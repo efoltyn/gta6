@@ -174,6 +174,9 @@ for (const [f, t] of WAYS) {
     const a = M.answerFor("biz:c1"); ok(a.verdict === "no" && a.why === "held", "ring him in his cell: " + a.line); CBZ.cityUnpostNpc(p); }
   await call("biz:c1"); await run(220, () => phase() === "in:talk"); const back = me.clone(); me.set(me.x, 0.1, me.z + 60); t = await run(12, () => !M.expected("biz:c1")); ok(t != null && t > 4 && M.memory("biz:c1").wrong === "waited", "you walk out on him: he goes after " + (t || 0).toFixed(0) + " s and minds"); await run(4);
   await call("biz:c1"); t = await run(400, () => !M.expected("biz:c1")); ok(t != null && M.memory("biz:c1").wrong === "waited" && M.memory().trap.length === 0, "you never come: he waits, then leaves after " + (t || 0).toFixed(0) + " s"); me.copy(back); await run(4);
+  // killed at the check, and the man who takes over his company the same instant
+  { told.length = 0; await call("biz:c1"); await run(120, () => phase() === "check"); const p = O.guest().ped; p.npcWanted = 2; p.npcHeat = 80; await run(0.2); ok(!p.npcWanted && !p.npcHeat, "booked by the street on his way to you: to your guards he is nobody's wanted man");
+    const was = led.own.name; p.dead = true; led.own.name = "Somebody Else"; await run(2); ok(told.length === 1 && told[0].includes(was) && told[0].includes("killed"), "killed, and another holds his office at once: you are told of him, by name: " + told.join()); led.own.name = was; CBZ.cityUnpostNpc(p); await run(3); }
   // turned back, and why
   for (const [mk, un, say] of [[(p) => { p.state = "flee"; p._scared = true; }, null, "frightened"], [() => { CBZ.presStorm = { active: () => true }; }, () => { CBZ.presStorm = null; }, "shut"]]) {
     told.length = 0; await call("biz:c1"); await run(120, () => phase() === "check"); const p = O.guest() ? O.guest().ped : {}; mk(p);

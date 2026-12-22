@@ -2128,6 +2128,8 @@
   function comeUp(p, Pp, rec, dt) {
     const S = AIDE.come || (AIDE.come = { x: 0, z: 0, t: 0 });
     if (Math.hypot(Pp.pos.x - S.x, Pp.pos.z - S.z) > 0.6) { S.x = Pp.pos.x; S.z = Pp.pos.z; S.t = 0; return false; }
+    // he has come up once and agents stand between you: he says it from there
+    if (AIDE.cameTo === AIDE.m && Math.hypot(Pp.pos.x - p.pos.x, Pp.pos.z - p.pos.z) < 8) { AIDE.cameTo = null; aideTalk(); return true; }
     if ((S.t += dt) < 1.4) return false;
     S.t = -2;                                                      // (no way to him: look again in a while)
     const near = colsNear(Pp.pos.x - 4, Pp.pos.x + 4, Pp.pos.z - 4, Pp.pos.z + 4), a0 = Math.atan2(p.pos.x - Pp.pos.x, p.pos.z - Pp.pos.z);
@@ -2136,7 +2138,7 @@
       if (!inRoom({ pos: q }) || !clearLine(q, q, rec.floorY, 0.42, near)) continue;
       const pts = houseRoute(p.pos, q);
       if (!pts || !pts.length) continue;
-      AIDE.route = pts; AIDE.wp = 0; AIDE.stuck = 0; AIDE.lastD = Infinity; AIDE.phase = "enter";
+      AIDE.route = pts; AIDE.wp = 0; AIDE.stuck = 0; AIDE.lastD = Infinity; AIDE.phase = "enter"; AIDE.cameTo = AIDE.m;
       return true;
     }
     return false;
@@ -2177,7 +2179,9 @@
   function endVisit(v, how, ped, why) {
     const T = MT();
     if (!T || !v || !(!v.over || how === "died" || how === "detained")) return;
-    const first = v.over !== how, was = v.state, w = T.faceOf(v);      // (asked first: a killed Secretary's post is empty the moment it is filed)
+    // (who he is was kept when he set out: kill a governor and the next one
+    // holds the office the same instant, a Secretary's chair is empty)
+    const first = v.over !== how, was = v.state, w = v.face || T.faceOf(v);
     try { T.ended(v, how, { name: ped && ped.name }); } catch (e) { console.warn("[presoffice] visit", e); }
     if (first && (was !== "in" || v._left)) { try { tellWhy(v, w, how, why); } catch (e) { console.warn("[presoffice] why", e); } }
   }
@@ -2334,8 +2338,8 @@
   // the badge the gate reads, and no gun through it (his own comes back when he leaves)
   function badge(p, on) {
     if (on || !/^presstaff/.test(String(p._occupySrc || ""))) whole(p, !!on);      // (your own staff are held whole by president_staff.js)
-    if (on) { if (!p._guestWas) p._guestWas = { armed: p.armed, weapon: p.weapon, pass: p._govPass, iOnly: p._iOnly, nav: p._navOk }; p._presGuest = true; p._govPass = true; p.armed = false; p._iOnly = true; if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(p); } catch (e) {} } }
-    else { const w = p._guestWas; p._presGuest = false; if (w) { p.armed = w.armed; p.weapon = w.weapon; p._govPass = w.pass; p._iOnly = w.iOnly; p._navOk = w.nav; p._guestWas = null; } }
+    if (on) { if (!p._guestWas) p._guestWas = { armed: p.armed, weapon: p.weapon, pass: p._govPass, iOnly: p._iOnly, nav: p._navOk, wanted: p.npcWanted, heat: p.npcHeat }; p._presGuest = true; p.npcWanted = 0; p.npcHeat = 0; p._govPass = true; p.armed = false; p._iOnly = true; if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(p); } catch (e) {} } }
+    else { const w = p._guestWas; p._presGuest = false; if (w) { p.armed = w.armed; p.weapon = w.weapon; p._govPass = w.pass; p._iOnly = w.iOnly; p._navOk = w.nav; p.npcWanted = Math.max(p.npcWanted | 0, w.wanted | 0); p.npcHeat = Math.max(p.npcHeat || 0, w.heat || 0); p._guestWas = null; } }
   }
   function startGuest(v) {
     const T = MT(), who = T.faceOf(v), rec = ROOM.rec;
@@ -2398,6 +2402,7 @@
     if (!p) { GUEST.tryT = 4; return; }
     if (was) { GUEST.back = was.back; posted = was.posted; }
     badge(p, true);
+    v.face = who;
     GUEST.v = v; GUEST.who = who; GUEST.ped = p; GUEST.t = 0; GUEST.car = car; GUEST.posted = posted; GUEST.lent = lent; GUEST.said = false; GUEST.seat = null;
     T.place(v, "coming");
     if (car) GUEST.phase = "car";
@@ -2588,6 +2593,10 @@
     }
     const p = GUEST.ped;
     GUEST.t += dt;
+    // SAFE CONDUCT. A guard's post brain opens fire on anybody the street has
+    // booked (city/security.js citySecurityIntruder: npcWanted 1 is enough). A
+    // man you asked here is nobody's wanted man between the road and your desk.
+    if (p.npcWanted || p.npcHeat) { p.npcWanted = 0; p.npcHeat = 0; }
     if (p.dead) { walkCancel(p); const m = guestMatter(); noteEnd("died", p); endVisit(GUEST.v, "died", p); clearGuest(); guestOut(p, m); return; }
     if (inCustody(p)) { walkCancel(p); const m = guestMatter(); noteEnd("detained", p); endVisit(GUEST.v, "detained", p); clearGuest(); guestOut(p, m); return; }
     if (!inWorld(p)) {
@@ -3654,6 +3663,8 @@
     standableAt: function (x, z, y, R, list) { return clearLine({ x: x, z: z }, { x: x, z: z }, y, R || 0.45, list); },
     // anybody of the house walking anywhere in it (§ THE WALK THROUGH THE HOUSE)
     _outside: outsideRoute,
+    // harness: send whoever is on his way home again (the gate's own test)
+    _dismiss: function () { if (GUEST.v) turnBack("turnedback", null, "shut"); return !GUEST.v; },
     walkHouse: walkHouse, walkCancel: walkCancel, walkBusy: function (p) { return !!walkerOf(p); }, leaveHouse: leaveHouse, houseRoute: houseRoute,
     // who you sent for: where he is right now (§7b)
     guest: function () { return GUEST.v ? { id: GUEST.v.id, phase: GUEST.phase, ped: GUEST.ped, car: GUEST.car } : AIDE.m && AIDE.m.visit ? { id: AIDE.m.visit.id, phase: "in:" + AIDE.phase, ped: AIDE.ped, car: null } : null; },
