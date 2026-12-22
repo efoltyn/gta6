@@ -75,7 +75,8 @@
       for(const [x,z,s] of [[-10.3,.2,.42],[-10.4,1.0,.36],[-9.7,.4,.33],[2.4,.35,.3]]){const g=new THREE.SphereGeometry(s,9,7);g.scale(1,.82,.95);g.translate(X(x),s*.7,z);R.put("bag",g);}
       // ---- bare earth where they walk, and a line of bulbs from the roof to the gate
       const P0=[[-1.6,2.75,2.1],[-4,2.45,4.4],[-5.6,2.5,6.6],[-3.6,2.5,D]];for(let j=0;j+1<P0.length;j++){const a=P0[j],b2=P0[j+1];R.rod("dark",X(a[0]),a[1],a[2],X(b2[0]),b2[1],b2[2],.008,4);for(const t of [.25,.75])box("bulb",a[0]+(b2[0]-a[0])*t,a[1]+(b2[1]-a[1])*t-.07,a[2]+(b2[2]-a[2])*t,.07,.1,.07);}
-      R.finish({tin:L.corr(0x8a7a6a),tinB:L.corr(0x6f7a78),plank:L.wood(0x7c6a52),plankB:L.wood(0x655442),timber:L.wood(0x55453a),ply:L.wood(0xa9946f),plyB:L.wood(0x8f7a58),rust:L.paint(0x74402a),rustDk:L.paint(0x4d2f22),
+      R.finish({tin:L.corr(0x8a7a6a),tinB:L.corr(0x6f7a78),plank:L.paint(0x5b5347),plankB:L.paint(0x494237),timber:L.paint(0x3c352d),ply:L.paint(0x87795f),plyB:L.paint(0x6f634e),   /* (weathered, flat: the kit's grain ran down a 20 cm board as tiger stripes) */
+        rust:L.paint(0x74402a),rustDk:L.paint(0x4d2f22),
         ember:L.glow(0xff6a1c,1),bulb:L.glow(0xffd890,.9),dark:L.paint(0x1a1a1b),bucket:L.paint(0xb9b4a4),bottle:L.paint(0x3f5a34),cloth:L.paint(0x5d5244),clothDk:L.paint(0x493f35),ash:L.paint(0x8a8a86),tyre:L.paint(0x17171a),iron:L.paint(0x4b4f55),oil:L.decal(0x17140f,-1,-2),bag:L.paint(0x141518)},{bulb:false,oil:false,bottle:false});
       // the flames: three tongues, moved by the tick below
       const f=new THREE.Group(),fp=W(X(bx),bz);f.position.set(fp.x,.84,fp.z);
