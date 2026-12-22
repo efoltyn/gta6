@@ -961,6 +961,7 @@
      trolley), a second lift with a car up on it, a scrap skip, heavy racking
      of doors, bumpers, bonnets and seats, stacked tyres and leaning doors.
      ========================================================================== */
+  let FLOORM = null; const afterDark = function () { const h = CBZ.citySunHour ? CBZ.citySunHour() : 12; return h >= 19.5 || h < 5; };
   const GAR = { built: null, group: null, bounds: null, stats: null, cols: null };
   function isModHostDown(lot, b) {
     const bb = b || (lot && lot.building);
@@ -1039,10 +1040,10 @@
 
     // ---- the floor: sealed concrete, trench drain, stains ----
     at(0, halfIn, 0, -1);
-    k.box(0, 0.004, 0, 2 * Tf, 0.008, 2 * halfIn - 2 * wt, 0x8e8c86, "gloss");
     k.box(0, 0.0085, halfIn - wt - 1.2, 2 * Tf - 0.4, 0.002, 0.12, 0x2a2a2a, "metal");   // trench drain grate near the door
     const rr = KIT.rng(Math.round(ox * 11 + oz * 3));
-    for (let i = 0; i < 7; i++) k.cyl((rr() - 0.5) * (2 * Tf - 2), 0.0092, (rr() - 0.5) * (2 * halfIn - 4), 0.3 + rr() * 0.5, 0.3 + rr() * 0.5, 0.001, 0x6a6862, "gloss", 0, 0, 0, 14);
+    // fresh oil on the old: each drip a few that ran together, still wet
+    for (let i = 0; i < 9; i++) { const lx = i < 3 ? (rr() - 0.5) * 1.3 : (rr() - 0.5) * (2 * Tf - 2.5), lz = i < 3 ? halfIn - 6.2 - rr() * 2.6 : (rr() - 0.5) * (2 * halfIn - 4), r0 = 0.10 + rr() * 0.2; for (let j = 0; j < 5; j++) { const a = rr() * 6.28, d = j ? r0 * (0.5 + rr() * 0.7) : 0, r = r0 * (j ? 0.35 + rr() * 0.45 : 1); k.cyl(lx + Math.cos(a) * d, 0.0072 + j * 0.0002, lz + Math.sin(a) * d, r, r, 0.001, i % 3 === 2 ? 0x33302b : 0x1a1815, "gloss", 0, 0, 0, 12); } }
 
     // ---- the service desk (the room's counter) + its queue/staff side ----
     const C = KIT.counterOf(lot);
@@ -1122,7 +1123,6 @@
       lift = true;
       twoPost(0, bayDep, 0, true); mover = movers(0, bayDep); roll = shutter();
       take(-4.15, 4.15, bayDep - 2.9, bayDep + 2.9);                                  // the lift, and the floor either side of it
-      for (const e of [-1, 1]) { at(e * 3.1, bayDep, 0, -1); k.box(0, 0.0045, 0, 1.9, 0.003, 5.7, 0x77756f, "gloss"); }     // worn darker, where the parts lie
     }
     // what city/chopshop.js works with: the floor, the way in, where the six piles go, where the new parts stand
     out.bay = lift ? (function () {
@@ -1222,8 +1222,53 @@
       }
     } };
     const s = (CBZ.hash01 ? CBZ.hash01(lot.cx, lot.cz, "garside") : 0.3) < 0.5 ? -1 : 1;
-    wallRun(s, 1.2, back - 0.2, [chest, bench, chest]);
-    wallRun(-s, 1.2, back - 0.2, [compressor, drums, chest]);
+    /* WHAT STANDS ABOUT IN A SHOP THAT IS USED (2026-12-22, the coordinator's look at
+       it: "one wide pale floor with much emptiness"): along the walls what is waiting
+       for somebody, on the floor what he put down. */
+    const RUST = 0x6a4a34, DIRT = 0x3a3733, CAR = [0x8a1f24, 0x1c3a6a, 0xc8c5ba, 0x2a2c30, 0xb08a22, 0x2e5b41];
+    const col = function (i) { return CAR[(i + Math.abs(Math.round(ox * 3 + oz))) % CAR.length]; };
+    // bonnets and a boot lid leaning on the wall, the first one stripped to its primer
+    const lids = { len: 2.3, deep: 0.55, h: 1.3, draw: function () {
+      for (let i = 0; i < 4; i++) { const x = -0.55 + i * 0.36, z = 0.12 + i * 0.09, c = i === 3 ? 0x7d7a74 : col(i); k.box(x, 0.66, z + 0.12, 1.3, 1.28, 0.035, c, "gloss", -0.17, 0, (i % 2 ? 0.02 : -0.03)); k.box(x, 0.66, z + 0.095, 1.05, 1.0, 0.012, 0x34363a, "solid", -0.17, 0, 0); }
+      k.box(0.95, 0.12, 0.38, 0.32, 0.22, 0.3, 0x7d6240); k.box(0.95, 0.235, 0.38, 0.33, 0.012, 0.31, 0x8d7250);                 // a box of clips
+    } };
+    // windscreens on edge in an A-frame, chalked with what they are off
+    const screens = { len: 1.7, deep: 0.7, h: 1.2, draw: function () {
+      for (const e of [-0.7, 0.7]) { k.box(e, 0.5, 0.2, 0.05, 1.05, 0.05, 0x6a4a2a, "solid", 0.22, 0, 0); k.box(e, 0.5, 0.5, 0.05, 1.05, 0.05, 0x6a4a2a, "solid", -0.22, 0, 0); k.box(e, 0.08, 0.35, 0.05, 0.05, 0.66, 0x6a4a2a); }
+      for (let i = 0; i < 5; i++) { k.box(0.02 * i, 0.52, 0.26 + i * 0.045, 1.36, 0.8, 0.006, 0x5f7f86, "glass", -0.10, 0, 0.01 * i); k.box(0.02 * i, 0.13, 0.27 + i * 0.045, 1.36, 0.03, 0.012, 0x101112, "solid", -0.10, 0, 0.01 * i); }
+    } };
+    // exhausts and pipes stood in the corner of a rack, a bumper across two nails
+    const pipes = { len: 1.5, deep: 0.45, h: 1.8, draw: function () {
+      for (let i = 0; i < 6; i++) k.cyl(-0.55 + i * 0.2, 0.86, 0.16 + (i % 2) * 0.07, 0.027, 0.03, 1.72 - (i % 3) * 0.22, i % 2 ? RUST : 0x77716a, "metal", 0.09 + (i % 3) * 0.02, 0, (i - 2.5) * 0.035, 7);
+      for (const e of [-0.3, 0.35]) k.cyl(e, 0.3, 0.24, 0.085, 0.085, 0.5, RUST, "metal", 0.1, 0, e * 0.2, 10);
+      k.box(0, 1.72, 0.08, 1.42, 0.2, 0.12, col(2), "gloss", 0, 0, 0.03); for (const e of [-0.5, 0.5]) k.cyl(e, 1.63, 0.05, 0.01, 0.01, 0.12, 0x8a9096, "metal", Math.PI / 2, 0, 0, 5);
+    } };
+    // the corner where he sits: a car's back seat on a pallet, a crate, his radio, a coffee tin of ends
+    const corner = { len: 2.2, deep: 0.85, h: 0.95, draw: function () {
+      for (let i = 0; i < 5; i++) k.box(-0.35, 0.12, 0.12 + i * 0.16, 1.5, 0.022, 0.1, 0x8a6a42); for (const e of [-1, -0.35, 0.3]) k.box(e, 0.06, 0.44, 0.09, 0.1, 0.78, 0x7a5c38);
+      k.box(-0.35, 0.28, 0.45, 1.36, 0.17, 0.52, 0x4a3326); k.box(-0.35, 0.58, 0.2, 1.36, 0.52, 0.15, 0x4a3326, "solid", -0.2, 0, 0); for (const e of [-0.68, -0.02]) k.box(e, 0.37, 0.45, 0.02, 0.012, 0.5, 0x2e1f17);
+      k.box(0.72, 0.24, 0.42, 0.42, 0.46, 0.36, 0x9a7a4a); for (const y of [0.1, 0.24, 0.38]) k.box(0.72, y, 0.605, 0.42, 0.09, 0.012, 0xa98a58);
+      k.box(0.68, 0.6, 0.4, 0.3, 0.2, 0.11, 0x1c1d20, "gloss"); k.cyl(0.6, 0.59, 0.46, 0.062, 0.062, 0.012, 0x3a3c40, "metal", Math.PI / 2, 0, 0, 14); k.box(0.755, 0.62, 0.459, 0.1, 0.05, 0.006, 0xd8b45a, "glow"); k.box(0.68, 0.715, 0.4, 0.2, 0.02, 0.02, 0x2a2c30); k.cyl(0.8, 0.84, 0.38, 0.003, 0.003, 0.34, 0xa8aeb4, "metal", 0, 0, -0.35, 4);
+      k.cyl(0.86, 0.53, 0.52, 0.045, 0.045, 0.11, 0x8a2a20, "gloss", 0, 0, 0, 12); k.cyl(0.86, 0.588, 0.52, 0.04, 0.04, 0.004, 0x5a564e, "solid", 0, 0, 0, 12);
+    } };
+    // dead batteries on a pallet, an engine block nobody came back for
+    const pallet = { len: 1.6, deep: 0.95, h: 0.75, draw: function () {
+      for (let i = 0; i < 6; i++) k.box(0, 0.13, 0.1 + i * 0.16, 1.2, 0.022, 0.1, 0x8a6a42); for (const e of [-0.52, 0, 0.52]) k.box(e, 0.06, 0.5, 0.09, 0.1, 0.9, 0x7a5c38);
+      for (let i = 0; i < 5; i++) { const x = -0.42 + (i % 3) * 0.27, z = 0.26 + ((i / 3) | 0) * 0.24; k.box(x, 0.235, z, 0.24, 0.19, 0.17, i % 2 ? 0x17181b : 0x23262b, "gloss"); for (const e of [-0.07, 0.07]) k.cyl(x + e, 0.34, z, 0.012, 0.012, 0.03, 0x9aa0a6, "metal", 0, 0, 0, 6); }
+      k.box(0.36, 0.36, 0.62, 0.42, 0.34, 0.5, 0x4a4540, "metal"); for (let i = 0; i < 4; i++) k.cyl(0.36, 0.535, 0.44 + i * 0.12, 0.042, 0.042, 0.012, 0x121314, "solid", 0, 0, 0, 12); k.box(0.36, 0.2, 0.62, 0.34, 0.1, 0.46, RUST, "metal");
+    } };
+    wallRun(s, 1.2, back - 0.2, [chest, bench, chest, lids, corner, screens]);
+    wallRun(-s, 1.2, back - 0.2, [compressor, drums, chest, pipes, pallet, lids]);
+    // on the floor, where he was last at it: his board, a drain pan, a flattened box to kneel on, rags, the air hose from its reel
+    if (lift) {
+      const put = function (lat, dep, w, fn) { if (Math.abs(lat) < Tf - 0.6 && dep < back - 1) { at(lat, dep, Math.sin(w), Math.cos(w)); fn(); } };
+      put(-side0 * 4.75, bayDep + 2.2, 0.5, function () { k.box(0, 0.07, 0, 0.42, 0.03, 1.02, 0x8a1f1c, "gloss"); k.box(0, 0.1, 0.42, 0.34, 0.05, 0.14, 0x1c1c1c); for (const e of [-0.18, 0.18]) for (const z of [-0.44, 0, 0.44]) k.cyl(e, 0.03, z, 0.03, 0.03, 0.03, 0x121212, "solid", 0, 0, Math.PI / 2, 8); });
+      put(0.55, bayDep + 2.1, 0.2, function () { k.cyl(0, 0.045, 0, 0.22, 0.19, 0.08, 0x2a2c30, "gloss", 0, 0, 0, 16); k.cyl(0, 0.084, 0, 0.2, 0.2, 0.004, 0x0b0a09, "gloss", 0, 0, 0, 16); });
+      put(-0.8, bayDep - 3.5, 0.9, function () { k.box(0, 0.011, 0, 1.0, 0.004, 0.72, 0x7d684a); k.box(0.18, 0.0145, -0.1, 0.36, 0.002, 0.3, 0x3e3528); });
+      for (let i = 0; i < 5; i++) put((rr() - 0.5) * 9, 2 + rr() * (back - 4.5), rr() * 6, function () { k.box(0, 0.016, 0, 0.2 + rr() * 0.12, 0.014, 0.14 + rr() * 0.1, [0x7a2a22, 0x9a9282, 0x34506e][i % 3], "solid", 0.05, 0, 0.06); });
+      // the hose lies where it was dropped: from the wall across to the lift's post
+      { const P0 = [-s * (Tf - 0.4), 2.2], P1 = [-s * 2.1, bayDep - 0.4]; let q = P0; for (let i = 1; i <= 14; i++) { const t = i / 14, w = Math.sin(t * 9) * 0.32 * Math.sin(t * Math.PI), n = [P0[0] + (P1[0] - P0[0]) * t, P0[1] + (P1[1] - P0[1]) * t + w], dl = n[0] - q[0], dd = n[1] - q[1], L = Math.hypot(dl, dd); at((n[0] + q[0]) / 2, (n[1] + q[1]) / 2, dl / L, dd / L); k.cyl(0, 0.02, 0, 0.011, 0.011, L + 0.02, 0xb8860e, "solid", Math.PI / 2, 0, 0, 5); q = n; } }
+    }
     // the tyre rack against the back wall, beside the desk
     const rackL = 2.4;
     for (const side of [-1, 1]) {
@@ -1409,12 +1454,37 @@
 
     // ---- LED battens off the ceiling, over the bays and the benches ----
     const lampH = Math.min(CEIL - FF - 0.35, 3.6);
+    /* THE FLOOR IS ONE SKIN with what has happened to it in its colours: brightest under
+       the lamps and by the open door, dark along the walls; two dark tracks from the
+       door on to the lift; years of oil under where cars stand. By day and by night. */
+    const floorOf = function (L) {
+      const step = CBZ.isMobileDevice ? 0.62 : 0.42, NX = Math.ceil(2 * Tf / step), NZ = Math.ceil((back - wt) / step), P = new Float32Array((NX + 1) * (NZ + 1) * 3), N = new Float32Array(P.length), A = [new Float32Array(P.length), new Float32Array(P.length)], I = [];
+      const h = function (a, b) { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); }, noise = function (x, y) { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), c = v * v * (3 - 2 * v); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - c) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * c; };
+      const soft = function (d, r) { const t = Math.max(0, 1 - d / r); return t * t * (3 - 2 * t); }, stand = [[0, bayDep], [side0 * Math.min(Tf - 4.4, 7.0), Math.min(back - 8.5, 13.4)], [-side0 * Math.min(Tf - 2.4, 6.2), 5.2]];
+      let q = 0; for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++, q += 3) {
+        const lat = -Tf + 2 * Tf * i / NX, dep = wt + (back - wt) * j / NZ, w = W(lat, dep); P[q] = w.x; P[q + 1] = FF + 0.0055; P[q + 2] = w.z; N[q + 1] = 1;
+        let day = 0, dark = 0; for (const l of L) { const d2 = (lat - l[0]) * (lat - l[0]) + (dep - l[1]) * (dep - l[1]), g1 = 1 / (1 + d2 / 3.2); day += g1; if (l[2]) dark += 1 / (1 + d2 / 2.4) * (1 / (1 + d2 / 30)); }
+        const n1 = noise(lat * 0.55 + ox, dep * 0.55 + oz), n2 = noise(lat * 2.1 + oz, dep * 2.1 + ox), wall = Math.min(1, Math.min(Tf - Math.abs(lat), back - dep) / 1.5);
+        let dirt = (0.80 + 0.30 * n1) * (0.88 + 0.22 * n2) * (0.62 + 0.38 * wall);
+        const track = Math.max(soft(Math.abs(lat - 0.78), 0.34), soft(Math.abs(lat + 0.78), 0.34)) * (dep < bayDep + 1.8 ? 1 : 0); dirt *= 1 - 0.40 * track * (0.55 + 0.45 * n2);
+        for (const c of stand) dirt *= 1 - 0.46 * soft(Math.hypot((lat - c[0]) * 1.5, dep - c[1]), 2.9) * (0.45 + 0.75 * n2);
+        const door = Math.exp(-Math.max(0, dep - 0.5) / 3.4) * soft(Math.abs(lat), 5.5), a = (0.60 + 0.30 * Math.min(1.25, day) + 0.34 * door) * dirt, b = (0.13 + 0.80 * Math.min(1.1, dark)) * dirt;
+        for (let k2 = 0; k2 < 2; k2++) { const v = k2 ? b : a; A[k2][q] = 0.385 * v; A[k2][q + 1] = 0.373 * v; A[k2][q + 2] = 0.348 * v * (k2 ? 0.96 : 1); }
+        if (i < NX && j < NZ) { const o = j * (NX + 1) + i, u = o + NX + 1; I.push(o, o + 1, u, o + 1, u + 1, u); }
+      }
+      const g3 = new THREE.BufferGeometry(); g3.setAttribute("position", new THREE.BufferAttribute(P, 3)); g3.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g3.setAttribute("color", new THREE.BufferAttribute(A[0].slice(), 3)); g3.setIndex(new THREE.BufferAttribute(new Uint16Array(I), 1)); g3.computeBoundingSphere();
+      const m = new THREE.Mesh(g3, FLOORM || (FLOORM = Object.assign(new THREE.MeshPhongMaterial({ color: 0xffffff, vertexColors: true, shininess: 22, specular: 0x1c1c1c }), { _shared: true }))); m.receiveShadow = true; m.name = "garage-floor"; let was = false;
+      return { mesh: m, night: function (n) { if (n === was) return; was = n; const c = g3.attributes.color; c.array.set(A[n ? 1 : 0]); c.needsUpdate = true; } };
+    };
+    const lamps = [], kOff = KIT.create();                                      // (the tubes he switches off at night: a build of their own)
     const hang = function (lat, dep, len) {
+      const on = lift ? Math.abs(lat) < 4.4 && Math.abs(dep - bayDep) < 3.6 || (dep > back - 3.4 && Math.abs(lat) < 3) : true; lamps.push([lat, dep, on ? 1 : 0]);
       at(lat, dep, 0, -1);
       const drop = CEIL - FF - lampH;
       for (const e of [-1, 1]) k.cyl(0, lampH + drop / 2, e * (len / 2 - 0.1), 0.003, 0.003, drop, 0x6a6e74, "metal", 0, 0, 0, 4);
       k.box(0, lampH + 0.03, 0, 0.14, 0.05, len, 0xd8dade, "metal");
-      k.box(0, lampH, 0, 0.1, 0.012, len - 0.06, 0xf4f8ff, "glow");
+      if (on) k.box(0, lampH, 0, 0.1, 0.012, len - 0.06, 0xf4f8ff, "glow");
+      else { k.box(0, lampH + 0.002, 0, 0.096, 0.01, len - 0.08, 0x8d9298); const p = W(lat, dep); kOff.frame(p.x, FF, p.z, yawF(0, -1)); kOff.box(0, lampH - 0.001, 0, 0.1, 0.012, len - 0.06, 0xf4f8ff, "glow"); }
     };
     if (lampH > 2.4) {
       for (let lat = -(Tf - 1.2); lat <= Tf - 1.2 + 1e-6; lat += Math.max(2.6, (2 * Tf - 2.4) / 3)) {
@@ -1425,6 +1495,9 @@
     const group = new THREE.Group();
     k.build(group);
     if (mover) group.add(mover.root, roll.root);
+    const off = new THREE.Group(); kOff.build(off); off.name = "daylamps"; group.add(off); const ground = floorOf(lamps); group.add(ground.mesh);
+    // night: only the lamps over the lift and the desk burn, and the floor lies in their pools
+    out.night = function (n) { off.visible = !n; ground.night(n); };
     const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     if (!root) return false;
     root.add(group);
@@ -1444,7 +1517,8 @@
       group.add(v);
       (out.cars = out.cars || []).push(v);                 // (a car's geometry is the car cache's: never disposed here)
     }
-    out.bounds = { minX: ox - b.w / 2 - 3, maxX: ox + b.w / 2 + 3, minZ: oz - b.d / 2 - 3, maxZ: oz + b.d / 2 + 3 };
+    // seen from as far as anybody can look in at that door: it was hidden 3 m outside, and a car on the lift stood on air
+    out.bounds = { minX: ox - b.w / 2 - 3 - (inx > 0.5 ? 45 : 0), maxX: ox + b.w / 2 + 3 + (inx < -0.5 ? 45 : 0), minZ: oz - b.d / 2 - 3 - (inz > 0.5 ? 45 : 0), maxZ: oz + b.d / 2 + 3 + (inz < -0.5 ? 45 : 0) };
     out.lot = lot;
     if (out.bay && CBZ.chopShop) CBZ.chopShop.open(lot, out.bay);
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
@@ -1477,6 +1551,7 @@
       const B = GAR.bounds, x = P.pos.x, z = P.pos.z;
       const vis = x >= B.minX && x <= B.maxX && z >= B.minZ && z <= B.maxZ;
       if (GAR.group.visible !== vis) GAR.group.visible = vis;
+      if (vis && GAR.night) GAR.night(afterDark());
     }
   });
   /* THE TOWNS' CHOP SHOPS (Foundry Flats builds one): the same working
@@ -1501,6 +1576,7 @@
       const B = R.bounds, x = P.pos.x, z = P.pos.z;
       const vis = x >= B.minX && x <= B.maxX && z >= B.minZ && z <= B.maxZ;
       if (R.group.visible !== vis) R.group.visible = vis;
+      if (vis && R.night) R.night(afterDark());
     });
     tgarT -= dt || 0;
     if (tgarT > 0) return;
