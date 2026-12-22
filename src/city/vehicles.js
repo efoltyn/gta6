@@ -377,7 +377,13 @@
     // on it, it rides the support at the support's own rate
     let vy = (car._terrVy || 0) - 19.2 * dt;
     let y = prev + vy * dt;
-    if (y <= sup) { vy = Math.max(-30, Math.min(30, (sup - prev) / dt)); y = sup; }
+    // ...as fast as its own driving takes it up the slope under it, no faster. A kerb is fifteen
+    // centimetres in ONE frame: read as a rate that was nine metres a second, and a car that put a
+    // wheel on the pavement at a walking pace flew two metres high. A step is the springs' business.
+    if (y <= sup) {
+      const cv = Number.isFinite(car.vx) && Number.isFinite(car.vz) ? car.vx * (car._terrGX || 0) + car.vz * (car._terrGZ || 0) : (car.v || 0) * (fx * (car._terrGX || 0) + fz * (car._terrGZ || 0));
+      vy = Math.max(-30, Math.min(30, (sup - prev) / dt, Math.max(0, cv) * 1.15 + 0.35)); y = sup;
+    }
     car._terrY = y; car._terrVy = vy;
     return y;
   }
