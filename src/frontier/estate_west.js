@@ -26,7 +26,7 @@
     glass:{x:16,z:31,w:15,d:7},                           // the glasshouse, inside the garden wall
     garden:[-4,14,37,46],                                 // x0,z0,x1,z1: walls against the wind
     boat:{x:30,z:-46,w:7.5,d:13},                         // the boathouse, in the lee, doors to the water
-    tower:{x:-50,z:4,r:3.3,h:19},
+    tower:{x:-50,z:4,r:4.1,h:34},                          // (tall enough to be seen over the cliff, from Westhaven)
     knoll:{x:-50,z:4,r:34,h:6.2},
     graves:[-27,-22],
     way:{z:0,x0:74,x1:226,half:2.7,top:.16,low:-1.15},    // the causeway: from the rock to the foot of the cliff
@@ -74,12 +74,12 @@
       for(const s of [-1,1]){box("wood",g.x+.6,.78,g.z+s*2.4,g.w-3,.07,1.1);for(let i=0;i<5;i++)box("wood",x0+2.4+i*2.9,.38,g.z+s*2.4,.08,.76,.9);K.solid(x0+2.1,x0+g.w-.9,g.z+s*2.4-.55,g.z+s*2.4+.55,0,.85);for(let i=0;i<13;i++){const x=x0+2.4+i*.92,z=g.z+s*2.4+(H(i,s,5)-.5)*.5,h=.3+.3*H(i,s,8);K.cyl("red",x,.92,z,.13,.09,.22,8);K.cyl("green",x,1.02+h/2,z,.05+.15*H(i,s,7),.1,h,6);if(i%3===0)K.cyl("white",x,1.06+h,z,.1,.03,.08,7);}}
       K.cyl("red",x0+g.w-1.4,.3,g.z,.42,.3,.6,10);K.cyl("wood",x0+g.w-1.4,1.1,g.z,.04,.06,1.1,6);K.put("green",new THREE.IcosahedronGeometry(.62,1).translate(x0+g.w-1.4,2,g.z));}
     // ---- the light tower: a drum of stone on the high end, a gallery, the lantern behind glass; a ladder up its south side
-    {const t=P.tower,y=P.knoll.h-.3,h=t.h;for(let i=0;i<8;i++){const r0=t.r-.9*i/8,r1=t.r-.9*(i+1)/8;K.cyl(i%2?"white":"stoneC",t.x,y+h*(i+.5)/8,t.z,r1,r0,h/8+.01,22);}K.cyl("stoneB",t.x,y+.4,t.z,t.r+.25,t.r+.45,.9,22);
-      const top=y+h,rg=t.r-.3;K.cyl("stoneB",t.x,top+.16,t.z,rg+.15,t.r-.9,.34,22);K.plat(t.x-rg*.9,t.x+rg*.9,t.z-rg*.9,t.z+rg,top+.33);for(let i=0;i<24;i++){const a=(i+.5)/24*6.2832;if(Math.abs(a-Math.PI/2)<.24)continue;K.cyl("iron",t.x+Math.cos(a)*rg,top+.85,t.z+Math.sin(a)*rg,.025,.025,1.05,6);for(const v of [.75,1.36])box("iron",t.x+Math.cos(a)*rg,top+v,t.z+Math.sin(a)*rg,.04,.04,rg*6.2832/24+.03,-a);}
+    {const t=P.tower,y=P.knoll.h-.3,h=t.h;const N=11,tp=1.5;for(let i=0;i<N;i++){const r0=t.r-tp*i/N,r1=t.r-tp*(i+1)/N;K.cyl(i%2?"white":"stoneC",t.x,y+h*(i+.5)/N,t.z,r1,r0,h/N+.01,22);}K.cyl("stoneB",t.x,y+.4,t.z,t.r+.25,t.r+.45,.9,22);
+      const top=y+h,rg=3.0;K.cyl("stoneB",t.x,top+.16,t.z,rg+.15,t.r-tp,.34,22);K.plat(t.x-rg*.9,t.x+rg*.9,t.z-rg*.9,t.z+rg,top+.33);for(let i=0;i<24;i++){const a=(i+.5)/24*6.2832;if(Math.abs(a-Math.PI/2)<.24)continue;K.cyl("iron",t.x+Math.cos(a)*rg,top+.85,t.z+Math.sin(a)*rg,.025,.025,1.05,6);for(const v of [.75,1.36])box("iron",t.x+Math.cos(a)*rg,top+v,t.z+Math.sin(a)*rg,.04,.04,rg*6.2832/24+.03,-a);}
       for(const [a,b,c,d] of [[-rg,-rg+.12,-rg*.7,rg*.7],[rg-.12,rg,-rg*.7,rg*.7],[-rg*.7,rg*.7,-rg,-rg+.12],[-rg*.7,-.5,rg-.12,rg],[.5,rg*.7,rg-.12,rg]])K.solid(t.x+a,t.x+b,t.z+c,t.z+d,top+.33,top+1.4);
       K.cyl("stoneC",t.x,top+.75,t.z,1.3,1.3,.84,14);K.cyl("iron",t.x,top+1.6,t.z,.42,.5,.9,12);for(let i=0;i<10;i++){const a=i/10*6.2832;K.cyl("iron",t.x+Math.cos(a)*1.26,top+2.1,t.z+Math.sin(a)*1.26,.04,.04,1.9,6);}K.cyl("glass",t.x,top+2.1,t.z,1.23,1.23,1.86,20,0,0,true);K.cyl("red",t.x,top+3.5,t.z,.12,1.6,.95,16);K.cyl("iron",t.x,top+4.3,t.z,.05,.05,.9,6);K.solid(t.x-1.15,t.x+1.15,t.z-1.15,t.z+1.15,top+.3,top+3);
       for(let i=0;i<4;i++){const a=i*Math.PI/4,w=Math.abs(Math.cos(a))*t.r+Math.abs(Math.sin(a))*t.r*.42,d=Math.abs(Math.sin(a))*t.r+Math.abs(Math.cos(a))*t.r*.42;K.solid(t.x-w,t.x+w,t.z-d,t.z+d,y-1,top-.2);}
-      for(const s of [-.24,.24])box("iron",t.x+s,y+h/2+.5,t.z+t.r+.12,.05,h+2,.05);for(let i=0;i<Math.floor((h+1)/.3);i++)box("iron",t.x,y+.3+i*.3,t.z+t.r+.12,.46,.035,.035);for(let i=1;i<5;i++)box("iron",t.x,y+i*4.4,t.z+t.r-.1-.2*i,.5,.05,.5+.4*i);box("wood",t.x+t.r*.99,y+1.15,t.z,.12,2.2,1.1);for(const v of [5.5,11,16])box("slate",t.x+(t.r-.05*v+.02),y+v,t.z,.1,1,.5);
+      for(const s of [-.24,.24])box("iron",t.x+s,y+h/2+.5,t.z+t.r+.12,.05,h+2,.05);for(let i=1;i<Math.floor(h/3);i++)for(const s of [-.36,.36])box("iron",t.x+s,y+i*3+.6,t.z+t.r+.42,.04,.06,.66);for(let i=0;i<Math.floor((h+1)/.3);i++)box("iron",t.x,y+.3+i*.3,t.z+t.r+.12,.46,.035,.035);for(let i=1;i<Math.floor(h/4.4);i++){const o=tp*i*4.4/h;box("iron",t.x,y+i*4.4,t.z+t.r+.12-(o+.2)/2,.5,.05,o+.3);}box("wood",t.x+t.r*.99,y+1.15,t.z,.12,2.2,1.1);for(const v of [6,12.5,19,25.5,31])box("slate",t.x+(t.r-tp*v/h+.02),y+v,t.z,.1,1.1,.55);
       S.tower={x:X+t.x,z:Z+t.z,y:top+2.1,top:top+.33,foot:y};
       const spec={x:X+t.x,z:Z+t.z+t.r+.12,nx:0,nz:1,y0:F.height?F.height(X+t.x,Z+t.z+t.r+1.1):y,y1:top+.33,rungTop:top+1.3,top:{x:X+t.x,z:Z+t.z+rg-.6},name:"Light tower"};if(C.climb&&C.climb.add)C.climb.add(spec);else(C.ladderSpecs=C.ladderSpecs||[]).push(spec);}
     // ---- four graves with a view; one of them is empty

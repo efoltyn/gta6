@@ -77,9 +77,9 @@
     // the rooms ask who sits here
     for(const n in S.shells)S.shells[n].people=(k,r,tag,spot)=>{
       for(const q of P.inside[r.type+":"+tag]||[]){const him=q.who==="renner",w=him&&P.owner?P.owner():PEOPLE[q.who],arms=!!q.arm;
-        k.B.person({x:spot.x,z:spot.z,face:spot.face||0,seat:spot.seat||null,bed:spot.bed||null,pose:q.pose||null,job:q.job||"freight",when:()=>!(him&&life.dead)&&!!q.when(P.now()),
+        k.B.person({x:spot.x,z:spot.z,face:spot.face||0,seat:spot.seat||null,bed:spot.bed||null,pose:q.pose||null,job:q.job||"freight",when:()=>!(him&&life.dead)&&!!q.when(P.now())&&(!q.who||!F.body||F.body.may("renner:"+q.who,r.type+":"+tag)),
           opts:Object.assign(arms?looks(q.arm,{}):{wealth:him?1:.4,aggr:him?.3:.1,outfit:q.outfit},w?{name:w[0],gender:w[1],age:him?(P.D&&P.D.heir?36:58):{keeper:55,clerk:44,marshal:51}[q.who]}:q.gender?{gender:q.gender}:{},him?{hp:120}:{},spot.up?{floorY:k.plan.tops[0]+spot.up}:{}),
-          after:p=>{if(him){life.man=p;p._rennerHimself=true;}else if(arms){p._renner=1;p.ammo=40;}else p._rennerStaff=q.who||q.job;}});}
+          after:p=>{if(q.who&&F.body)F.body.mark("renner:"+q.who,r.type+":"+tag,p);if(him){life.man=p;p._rennerHimself=true;}else if(arms){p._renner=1;p.ammo=40;}else p._rennerStaff=q.who||q.job;}});}
     };
     // whose lamps are on: his own rooms while he is up or the house is at work, the salon on its nights, the lodge always
     const lit={house:d=>d.staff&&d.n>=17||d.he!=="bed"&&d.he!=="away",salon:d=>d.party,lodge:()=>true};
