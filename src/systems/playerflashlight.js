@@ -462,6 +462,7 @@
     low.getWorldQuaternion(_lq);
     hand.quaternion.copy(_lq.invert()).multiply(_hq);
     hand.position.set(0, fit.wristY, 0);
+    if (CBZ.charWristTwist) CBZ.charWristTwist(ch, arm);    // the forearm turns with the hand
     return hand;
   }
 
