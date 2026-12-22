@@ -6077,6 +6077,50 @@
     }
     const structBoxes = [];                       // [x0,x1,y0,y1,z0,z1] of every structural box
     const roundRecs = [];                         // the caps of round primitives (columns, cones), as thin boxes
+    /* THE HOUSE NUMBER LIES ON WHAT COVERS THE WALL. It was hung 12 cm out from
+       every wall, before the front was dressed: on a bare wall a sheet of paper
+       in the air, on a ranch or a trailer buried behind the siding, on a tower's
+       recessed shop front in the open. Asked for by the door (facadeOpenings),
+       it is placed when the whole front stands: beside the door where it was
+       meant to be, or as much further along as it takes to find a flat piece of
+       wall its own size. 3 cm proud. Nowhere flat: no number. */
+    const numWant = [];
+    function hangNumbers() {
+      const LISTS = [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed];
+      for (const q of numWant) {
+        const nrm = q[3], alongX = Math.abs(nrm.z) > 0.5, s = alongX ? nrm.z : nrm.x, y = q[1], wall = (alongX ? q[2] : q[0]) - s * 0.12, t0 = alongX ? q[0] : q[2];
+        const hw = q[4].length * q[5] * 0.34 + 0.01, hh = q[5] / 2 + 0.01, away = Math.sign(t0 - (alongX ? localDoor.x : localDoor.z)) || 1;
+        const near = [];            // [t0, t1, y0, y1, inner, outer] of every box about there
+        const take = function (r) {
+          if (r[2] > y + hh || r[3] < y - hh) return;
+          const a = alongX ? r[0] : r[4], b = alongX ? r[1] : r[5]; if (b < t0 - 1.6 || a > t0 + 1.6) return;
+          const c = alongX ? r[4] : r[0], d = alongX ? r[5] : r[1], i = s > 0 ? c - wall : wall - d, o = s > 0 ? d - wall : wall - c;
+          if (o > -0.45 && i < 0.7) near.push([a, b, r[2], r[3], i, o]);
+        };
+        for (const L of LISTS) for (const r of L) take(r);
+        // (a lantern, a bell pull, anything small and round hung by the door is a mesh of its own and in none of the lists)
+        for (const m of bgroup.children) {
+          const g = m.isMesh && !m.isInstancedMesh && m.geometry; if (!g || !g.attributes.position || g.attributes.position.count > 400) continue;
+          if (!g.boundingBox) g.computeBoundingBox(); const B = g.boundingBox, k = m.scale, w = (B.max.x - B.min.x) * k.x, h = (B.max.y - B.min.y) * k.y, d = (B.max.z - B.min.z) * k.z; if (!(Math.max(w, h, d) < 1.2)) continue;
+          take([m.position.x + B.min.x * k.x, m.position.x + B.max.x * k.x, m.position.y + B.min.y * k.y, m.position.y + B.max.y * k.y, m.position.z + B.min.z * k.z, m.position.z + B.max.z * k.z]);
+        }
+        // the outermost face at a spot, through everything that hangs together from the wall out; what stands off it (a post, an awning) is in front
+        const face = function (t, yy) {
+          let o = -1, more = true;
+          while (more) { more = false; for (const b of near) if (t > b[0] && t < b[1] && yy > b[2] && yy < b[3] && b[5] > o + 0.001 && b[4] < (o < -0.9 ? 0.06 : o + 0.04)) { o = b[5]; more = true; } }
+          for (const b of near) if (t > b[0] && t < b[1] && yy > b[2] && yy < b[3] && b[4] > o + 0.001) return -1;
+          return o;
+        };
+        let put = null;
+        for (let k = 0; k <= 12 && !put; k++) {
+          const t = t0 + away * k * 0.1, f = face(t, y); if (f < -0.9) continue;
+          if (near.some(function (b) { return b[5] > f + 0.026 && b[0] < t + hw && b[1] > t - hw && b[2] < y + hh && b[3] > y - hh; })) continue;      // (a lantern, a pilaster's edge: something in front of part of it)
+          if ([[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh], [-hw, 0], [hw, 0]].every(function (e) { return Math.abs(face(t + e[0], y + e[1]) - f) < 0.026; })) put = [t, wall + s * (f + 0.03)];
+        }
+        if (put && CBZ.facadeNumber) CBZ.facadeNumber(bgroup, ox + (alongX ? put[0] : put[1]), y, oz + (alongX ? put[1] : put[0]), nrm, q[4], q[5]);
+      }
+      numWant.length = 0;
+    }
     function lbox(lx, ly, lz, bw, bh, bd, col, o) {
       o = o || {};
       if (shaftRects.length && !o.stair && !o.los && !o._clipped) {
@@ -7020,23 +7064,7 @@
         if (CBZ.cityInteriorGlow) CBZ.cityInteriorGlow(bgroup, ox + x, y, oz + z, ww, hh, nrm, o);
       },
       lamp: function (x, y, z, bw, bh, bd, col) { lbox(x, y, z, bw, bh, bd, col, { emissive: col, ei: 0.95, cast: false }); },
-      /* THE HOUSE NUMBER LIES ON WHAT COVERS THE WALL THERE. It was hung 12 cm out
-         everywhere, clear of the thickest cladding: on a bare wall a sheet of paper
-         in the air. (3 cm proud: the resolver may step a face out by two.) */
-      number: function (x, y, z, nrm, text, hh) {
-        if (!CBZ.facadeNumber) return;
-        const alongX = Math.abs(nrm.z) > 0.5, s = alongX ? nrm.z : nrm.x, wall = (alongX ? z : x) - s * 0.12, t = alongX ? x : z, hw = String(text).length * (hh || 0.18) * 0.34, h2 = (hh || 0.18) / 2;
-        let out = 0;
-        const over = function (x0, x1, y0, y1, z0, z1) {
-          if (y1 < y - h2 + 0.01 || y0 > y + h2 - 0.01 || (alongX ? x1 : z1) < t - hw + 0.01 || (alongX ? x0 : z0) > t + hw - 0.01) return;
-          const o = s > 0 ? (alongX ? z1 : x1) - wall : wall - (alongX ? z0 : x0), i = s > 0 ? (alongX ? z0 : x0) - wall : wall - (alongX ? z1 : x1);
-          if (i < 0.1 && o > out && o < 0.4) out = o;
-        };
-        for (const L of [decoList, kitRecs]) for (const r of L) over(r[0] - r[3] / 2, r[0] + r[3] / 2, r[1] - r[4] / 2, r[1] + r[4] / 2, r[2] - r[5] / 2, r[2] + r[5] / 2);
-        for (const L of [decoFixed, trimLocal]) for (const r of L) over(r[0], r[1], r[2], r[3], r[4], r[5]);
-        const at = wall + s * (out + 0.03);
-        CBZ.facadeNumber(bgroup, ox + (alongX ? x : at), y, oz + (alongX ? at : z), nrm, text, hh);
-      },
+      number: function (x, y, z, nrm, text, hh) { numWant.push([x, y, z, nrm, String(text), hh || 0.18]); },      // (hung when the front is finished: hangNumbers)
       plat: function (x0, x1, z0, z1, top) {
         const p = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, top: top };
         CBZ.platforms.push(p); plats.push(p);
@@ -7584,6 +7612,7 @@
        live V8 sites of the phone boot (trim 11 MB, flushDeco 9 MB, a share of
        lbox's 21 MB). Their one reader, flushDeco, ran above; fixedPlanes
        holds its own copy when it was asked for. */
+    if (numWant.length) hangNumbers();
     structBoxes.length = 0; veneerRecs.length = 0; roundRecs.length = 0; trimLocal.length = 0; decoFixed.length = 0;
     return built;
   }
