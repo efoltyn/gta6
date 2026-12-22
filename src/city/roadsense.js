@@ -46,11 +46,12 @@
     const v = Math.abs(c.v || 0), h = half(c), fx = Math.sin(c.heading || 0), fz = Math.cos(c.heading || 0), len = clamp(6 + v + v * v / 9, 8, 46), y = c.pos.y || 0, L = people(), W = c._way || (c._way = { d: 0, p: null, down: false, crowd: false, cap: 0 });
     // (the slice of the street its way runs through)
     const x0 = c.pos.x + Math.min(0, fx * (len + h.l)) - 3, x1 = c.pos.x + Math.max(0, fx * (len + h.l)) + 3; let lo = 0, hi = L.length; while (lo < hi) { const m = (lo + hi) >> 1; if (L[m].pos.x < x0) lo = m + 1; else hi = m; }
-    let best = 1e9, who = null, down = false; for (let i = lo; i < L.length && L[i].pos.x <= x1; i++) { const p = L[i], dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z, a = dx * fx + dz * fz - h.l; if (a < -h.l || a > len || a >= best) continue; const dn = lies(p); if (Math.abs(dx * fz - dz * fx) > h.w + (dn ? 0.75 : 0.60)) continue; if (Math.abs((p.pos.y || 0) - y) > 2.6 || p === c.npcDriver || (c._routeDrive && p === c._routeDrive.target)) continue; best = a; who = p; down = dn; }
+    let best = 1e9, who = null, down = false, wl = 0; for (let i = lo; i < L.length && L[i].pos.x <= x1; i++) { const p = L[i], dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z, a = dx * fx + dz * fz - h.l; if (a < -h.l || a > len || a >= best) continue; const dn = lies(p); if (Math.abs(dx * fz - dz * fx) > h.w + (dn ? (c._round && c._round.p === p ? 0.55 : 0.75) : 0.60)) continue;          // (already steering by him: his real breadth)
+      if (Math.abs((p.pos.y || 0) - y) > 2.6 || p === c.npcDriver || (c._routeDrive && p === c._routeDrive.target)) continue; best = a; who = p; down = dn; wl = Math.abs(dx * fz - dz * fx); }
     let crowd = false; if (CBZ.crowds && CBZ.crowds.ahead) { const a = CBZ.crowds.ahead(c.pos.x + fx * (h.l - 1), c.pos.z + fz * (h.l - 1), fx, fz, Math.min(best, len) + 1, h.w + 0.6) - 1; if (a < best) { best = a; who = null; down = false; crowd = true; } }
     if (best > len) return null; const mul = c._mul || 1, gap = down ? GAP.down : GAP.up; W.d = Math.max(0, best); W.p = who; W.down = down; W.crowd = crowd; W.gap = gap; W.cap = Math.sqrt(2 * BRAKE * mul * Math.max(0, W.d - gap)); if (W.cap < 0.35) W.cap = 0;
     // (going round him he creeps, or he would never get the nose out)
-    if (c._round && c._round.p && c._round.p === who && W.d > 0.7) W.cap = Math.max(W.cap, 1.5);
+    if (c._round && c._round.p && c._round.p === who) { if (W.d > 0.7) W.cap = Math.max(W.cap, 1.5); else if (W.d > 0.12 && h.w + 0.5 - wl < W.d * 0.6) W.cap = Math.max(W.cap, 0.8); }          // (a hand's breadth to go: rolling on is what gives it to him, standing never does)
     // (he has seen his way past: as fast as he can still be out of that line when he gets there; it swerves before it brakes)
     const T = c._thread; if (T && W.p && T.free > W.d + 6 && W.d > 0.7) W.cap = Math.max(W.cap, Math.min(T.hot ? 24 : 9, W.d / (T.side / 2.6 + 0.45)));
     c._wayHit = true; return W;
@@ -113,9 +114,10 @@
     }
   }
   function rude(p, on) { const ch = p.char; if (!ch) return; if (CBZ.setCharPose && (on || ch.pose === "finger")) CBZ.setCharPose(ch, on ? "finger" : "stand"); if (ch.setHandPose) try { ch.setHandPose("r", on ? "finger" : "relaxed"); } catch (e) {} }
-  // the one you hold down
+  // the one you hold down. CBZ.playerHorn(car, secs): the same from a script or another button (a tap without secs)
+  let hornFor = 0; CBZ.playerHorn = function (car, secs) { const P = CBZ.player, c = P && P.driving ? P._vehicle : null; if (!c || (car && car !== c) || c.airClass || c.boat || c.dead) return false; hornFor = Math.max(hornFor, secs > 0 ? Math.min(6, secs) : 0.25); return true; };
   CBZ.onUpdate(33.2, function (dt) {
-    if (shy.length) shyTick(dt); const P = CBZ.player, c = P && P.driving ? P._vehicle : null, on = !!(c && !c.airClass && !c.boat && !c.dead && CBZ.keys && CBZ.keys.h && !CBZ.cityMenuOpen && !(c.mods && c.mods.launcher)); if (!on) { hornOn = 0; return; }
+    if (shy.length) shyTick(dt); const P = CBZ.player, c = P && P.driving ? P._vehicle : null, on = !!(c && !c.airClass && !c.boat && !c.dead && ((CBZ.keys && CBZ.keys.h) || hornFor > 0) && !CBZ.cityMenuOpen && !(c.mods && c.mods.launcher)); hornFor = Math.max(0, hornFor - dt); if (!on) { hornOn = 0; return; }
     if (!hornOn) { hornT = 0; hornOn = 1; } if (CBZ.hornHold) try { CBZ.hornHold(2); } catch (e) {} if ((hornT -= dt) <= 0) { hornT = 0.9; R.horn(c, true); }
   });
 
@@ -198,6 +200,16 @@
   R.shoo = function (c, W, dt) {
     const p = W && !W.down ? W.p : null; if (!p || Math.abs(c.v || 0) > 0.6 || W.d > 5) { c._shooT = Math.max(0, (c._shooT || 0) - dt); return; } c._shooT = (c._shooT || 0) + dt; if (c._shooT < 1.5 || p === CBZ.player || p.controlled || p.companion || p.restraint || !own()) return;
     if (!(c._shooH > 0)) { c._shooH = 1; if (CBZ.sfx) try { CBZ.sfx("horn", { dist: far(c.pos) }); } catch (e) {} } const fx = Math.sin(c.heading), fz = Math.cos(c.heading), l = (p.pos.x - c.pos.x) * fz - (p.pos.z - c.pos.z) * fx, s = (Math.abs(l) > 0.15 ? Math.sign(l) : 1) * (half(c).w + 1.3); order({ p: p }, c.pos.x + fz * s + fx * (half(c).l + 0.8), c.pos.z - fx * s + fz * (half(c).l + 0.8), 1.9, null);
+  };
+  /* A CAR THAT DRIVES AT SOMEBODY, on no lane and in no particular direction (city/police.js: a pursuit).
+     It swerves before it brakes: the smallest turn off its line that has nobody on it, and only when no
+     turn has does it stand on the brake. -> { h: the heading to want, cap: how fast, free } */
+  const TURN = [0, 0.07, -0.07, 0.14, -0.14, 0.23, -0.23, 0.34, -0.34, 0.48, -0.48, 0.66, -0.66], _sw = { h: 0, cap: 0, free: 0 };
+  R.swerve = function (c, want, but) {
+    const h = half(c), v = Math.abs(c.v || 0), look = 7 + v * 1.7, P = people(), N = [], y = c.pos.y || 0; for (let i = 0; i < P.length; i++) { const p = P[i]; if (p === but || p === c.npcDriver) continue; const dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z; if (dx * dx + dz * dz > look * look || Math.abs((p.pos.y || 0) - y) > 2.6) continue; N.push(dx, dz, h.w + (lies(p) ? 0.95 : 0.8)); }
+    if (!N.length) { c._swO = 0; c._thread = null; _sw.h = want; _sw.cap = 1e9; _sw.free = look; return _sw; }
+    let best = 0, bs = -1e9, bf = 0; for (const o of TURN) { const s = Math.sin(want + o), k = Math.cos(want + o); let f = look; for (let i = 0; i < N.length; i += 3) { const a = N[i] * s + N[i + 1] * k; if (a < -h.l || a - h.l > f || Math.abs(N[i] * k - N[i + 1] * s) > N[i + 2]) continue; f = Math.max(0, a - h.l); } const w = f - Math.abs(o) * 16 - Math.abs(o - (c._swO || 0)) * 9; if (w > bs) { bs = w; best = o; bf = f; } }
+    c._swO = best; _sw.h = want + best; _sw.free = bf; _sw.cap = bf > look - 1 ? 1e9 : Math.sqrt(2 * 9 * Math.max(0, bf - 2.2)); c._thread = { free: bf, side: Math.abs(best) * 3, hot: true, men: 1, near: bf, want: 0, off: 0, gap: bf }; return _sw;
   };
   /* A CAR ON A LAID ROUTE (city/vehicles.js stepRouteDrive: a guest, a van, a crew, a chase) looks for its
      way past people as a unit does. -> how far left of its line it wants to be, or null: nobody there. */
