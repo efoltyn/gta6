@@ -216,7 +216,7 @@
   function newState() {
     return {
       vx: 0, vy: 0, r: 0, steer: 0, delta: 0, gear: 0, rpm: IDLE_REV, shiftT: 0, shifted: false,
-      axF: 0, lt: 0, ltv: 0, brk: 0, lockF: 0, thK: 0, thT: 0, thY: null, ax: 0, ay: 0, alphaF: 0, alphaR: 0, sF: 0, sR: 0, wsF: 0, wsR: 0,
+      axF: 0, lt: 0, ltv: 0, brk: 0, lockF: 0, thK: 0, thT: 0, thY: null, thH: null, thIn: false, ax: 0, ay: 0, alphaF: 0, alphaR: 0, sF: 0, sR: 0, wsF: 0, wsR: 0,
       hbSlide: 0, hbHold: 0, esc: 0, tcs: 0, brakeSatF: 0, brakeSatR: 0, skid: 0, skidF: 0, skidR: 0, squeal: 0, beta: 0,
       heading: 0, throttleOut: 0, braking: false, reversing: false,
     };
@@ -508,7 +508,8 @@
                   give (HANDS): a long bend they follow, a corner is yours.
      line: { dh: heading of the car against the road's (rad, + = pointing to its
      left), off: m left of the road's middle, half: m to its edge, lane: m from one
-     lane's middle to the next (0: one lane), cross: a street goes off here } or null.
+     lane's middle to the next (0: one lane), cross: a street goes off here, rh: which
+     way the road runs } or null.
      Returns what goes into step()'s In.steer. */
   const OVER = 2.6, TURN_T = 1.15, HANDS = 0.5;
   function wheelFor(kap, v, P) {                                              // the share of the wheel that drives this bend (1/m)
@@ -518,22 +519,28 @@
   function thumb(S, key, line, P, dt, free) {
     const v = Math.max(0, S.vx), on = !!line && Math.abs(line.dh) < 0.8 && Math.abs(line.off) < line.half + 1.5;
     if (key) {
-      if (key !== S.thK) { S.thK = key; S.thT = 0; } S.thT += dt; S.thY = null;
+      if (key !== S.thK) { S.thK = key; S.thT = 0; S.thH = line ? line.rh : null; S.thIn = false; } S.thT += dt;
+      // HE HAS TURNED INTO THE STREET HE WANTED, and is still pressing: thumbs do. The hands straighten it there; to turn on he presses again
+      if (on && !free && !S.thIn && S.thH != null && Math.abs(Math.sin(line.rh - S.thH)) > 0.5 && -key * line.dh < 0.12 + 0.24 * Math.abs(S.r)) S.thIn = true;
+      if (S.thIn && on) return hands(S, line, P, v, 0.85);
+      S.thY = null;
       const quick = free || !on || (line.cross && (v < 9.5 || S.braking)), slow = clamp((v - 4) / 4, 0, 1), T = (quick ? 0.10 : TURN_T) * slow, u = clamp((S.thT - T) / (0.14 + 0.014 * v), 0, 1);
       if (u >= 1) return key;
       const A = clamp(OVER / Math.max(v, 1), 0.08, 0.2), dh = on ? line.dh : 0, r = clamp((key * A - dh) / 0.34, -0.5, 0.5), n = on ? clamp(wheelFor((r - 0.35 * (S.r - r)) / Math.max(v, 4), v, P), -0.8, 0.8) : key * 0.45;
       return n + (key - n) * u * u;
     }
-    S.thK = 0; S.thT = 0; if (v < 3) return 0;
-    if (on) {
+    S.thK = 0; S.thT = 0; S.thIn = false; if (v < 3) return 0;
+    if (on) return hands(S, line, P, v, HANDS);
+    S.thY = null; return clamp(wheelFor(-0.9 * S.r / Math.max(v, 4), v, P), -HANDS, HANDS);
+  }
+  // along the road it is on, in the lane it points into
+  function hands(S, line, P, v, give) {
       if (S.thY == null) {                                                    // where he is going, and the lane that is
         const room = Math.max(0, line.half - 1.3), y = clamp(line.off + v * 0.45 * Math.sin(line.dh), -room, room), w = line.lane || 0;
         S.thY = w > 0 ? clamp((Math.floor(y / w) + 0.5) * w, -room, room) : Math.abs(y) < 1.6 ? 0 : y;
       }
       const L = 4 + v * 0.62, a = clamp(Math.atan2(S.thY - line.off, L) - line.dh, -0.5, 0.5), kap = 2 * Math.sin(a) / L;
-      return clamp(wheelFor(kap - 0.25 * (S.r / Math.max(v, 4) - kap), v, P), -HANDS, HANDS);
-    }
-    S.thY = null; return clamp(wheelFor(-0.9 * S.r / Math.max(v, 4), v, P), -HANDS, HANDS);
+      return clamp(wheelFor(kap - 0.25 * (S.r / Math.max(v, 4) - kap), v, P), -give, give);
   }
 
   // ---- THE BODY on its springs ------------------------------------------

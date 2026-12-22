@@ -98,9 +98,18 @@
   /* THE ROAD AS WHOEVER DRIVES ON IT HAS IT, for the hands on the wheel (cardyn.js
      thumb): how far the car points off it, how far left of its middle it is, and
      whether a street goes off just ahead. null off the road. */
+  // on a crossing the car stands on two streets: the one it points along is the one it is on
+  function along(car, W) {
+    const B = C(), A = B && B.city && B.city.arena, R = (A && A.roads) || [], p = car.pos, sx = Math.sin(car.heading || 0), sz = Math.cos(car.heading || 0), def = (A && A.ROAD) || 18; let best = Math.abs(W.dx * sx + W.dz * sz);
+    if (best > 0.75) return W; let hit = null;
+    for (let i = 0; i < R.length; i++) { const r = R[i], c = Math.abs(r.vertical ? sz : sx); if (c <= best) continue; const half = (r.w != null ? r.w : def) / 2 + 1.5, u = r.vertical ? p.x - r.x : p.z - r.z, v = r.vertical ? p.z - r.z : p.x - r.x; if (u < half && u > -half && Math.abs(v) < r.len / 2 + 1) { best = c; hit = r; } }
+    if (hit) { const N = W.alt || (W.alt = {}); N.px = hit.vertical ? hit.x : p.x; N.pz = hit.vertical ? p.z : hit.z; N.dx = hit.vertical ? 0 : 1; N.dz = hit.vertical ? 1 : 0; N.half = (hit.w != null ? hit.w : def) / 2; N.lane = hit.laneW || N.half / Math.max(1, hit.lanesPerDir || Math.round(N.half / 3.6)); return N; }
+    if (B && B.frontier) for (const t of B.frontier.towns || []) { const L = t && t.layout, Q = L && L.rect; if (!Q || p.x < Q.minX - 6 || p.x > Q.maxX + 6 || p.z < Q.minZ - 6 || p.z > Q.maxZ + 6) continue; for (const l of L.lanes || []) if (alongLane(l.pts, (l.half || 4) + 1.5, p.x, p.z)) { const c = Math.abs(way.dx * sx + way.dz * sz); if (c > best) { best = c; Object.assign(hit = W.alt || (W.alt = {}), way); } } }
+    return hit || W;
+  }
   function line(car) {
-    under(car); const G = car._ground, W = G.way; if (!W) return null; const h = car.heading || 0, p = car.pos; let rh = Math.atan2(W.dx, W.dz), dh = h - rh; dh -= Math.PI * 2 * Math.round(dh / (Math.PI * 2)); if (Math.abs(dh) > Math.PI / 2) { rh += Math.PI; dh -= Math.sign(dh) * Math.PI; }
-    const o = G.line || (G.line = { dh: 0, off: 0, half: 0, lane: 0, cross: false, seen: false }); o.dh = dh; o.off = (p.x - W.px) * Math.cos(rh) - (p.z - W.pz) * Math.sin(rh); o.half = W.half; o.lane = W.lane;
+    under(car); const G = car._ground; if (!G.way) return null; const W = along(car, G.way), h = car.heading || 0, p = car.pos; let rh = Math.atan2(W.dx, W.dz), dh = h - rh; dh -= Math.PI * 2 * Math.round(dh / (Math.PI * 2)); if (Math.abs(dh) > Math.PI / 2) { rh += Math.PI; dh -= Math.sign(dh) * Math.PI; }
+    const o = G.line || (G.line = { dh: 0, off: 0, half: 0, lane: 0, rh: 0, cross: false, seen: false }); o.dh = dh; o.rh = rh; o.off = (p.x - W.px) * Math.cos(rh) - (p.z - W.pz) * Math.sin(rh); o.half = W.half; o.lane = W.lane;
     if (!o.seen) { o.seen = true; o.cross = false; const v = Math.max(4, Math.abs(car.v || 0)), sx = Math.sin(rh), sz = Math.cos(rh); for (const d of [2, 7, v * 0.9 + 6]) for (const s of [-1, 1]) { const e = W.half + 4; at(p.x + sx * d + Math.cos(rh) * (s * e - o.off), p.z + sz * d - Math.sin(rh) * (s * e - o.off)); if (way.on && Math.abs(way.dx * sx + way.dz * sz) < 0.7) o.cross = true; } }
     return o;
   }
