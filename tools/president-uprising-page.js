@@ -23,8 +23,8 @@
      lawn      ninety metres from the house, looking back at the gate, 12 s after the breach: thousands
                running for the house, the guards in front of the doors
      door      in front of the front door, from 14 m to the side: shoulders against it
-     hall      he goes to his office on foot; the picture is what is in the hall below, ten
-               seconds after the first of them is in
+     hall      his office, eight seconds after the first of them is in the house; `where` says
+               who is in and how far from him
      found     in his office, the moment after somebody has seen him
      step      on the step, in front of everybody (or: how else it ended, `storm.how`)
      after     25 s later: who is President, what the paper says, where he is and in what state
@@ -91,7 +91,7 @@
     const ST = C.presStorm, H = () => ST.house() || {}, D = site.security.doors, R = (k) => C.presidentInteriorRooms().find((r) => r.key === k), office = R("ovaloffice") || R("privatesuite"); K.hopsBad = K.hopsBad || 0;
     if (scene === "lawn") { if (!H().on) out.NOT_REACHED = "nobody is in"; put(D.mansion.x - 24, 0, D.mansion.z - D.mansion.nz * 30); face(G.x, G.z, 0.12); await run(8); }
     else if (scene === "door") { put(D.mansion.x - D.mansion.nz * 9 + 4, 0, D.mansion.z - D.mansion.nz * 9); face(D.mansion.x, D.mansion.z, 0.1); if (await until(90, () => (H().doors || []).some((d) => d.did > 12)) == null) out.NOT_REACHED = "nobody at a door"; }
-    else if (scene === "hall") { put(office.x, office.floorY, office.z); if (await until(120, () => H().inside > 0) == null) out.NOT_REACHED = "nobody inside"; const h = R("statehall"); await run(8); const p = C.cityPeds.find((q) => q._stormIn && !q.dead); if (p) { put(p.pos.x + 5, p.pos.y, p.pos.z + 4); face(p.pos.x, p.pos.z, 0.08); await run(0.4); } out.where = p ? [p.name, p.state] : null; put(office.x, office.floorY, office.z); }
+    else if (scene === "hall") { put(office.x, office.floorY, office.z); if (await until(120, () => H().inside > 0) == null) out.NOT_REACHED = "nobody inside"; await run(8); out.where = C.cityPeds.filter((q) => q._stormIn && !q.dead).slice(0, 15).map((q) => q.name + ", " + q.state + ", " + Math.round(Math.hypot(q.pos.x - office.x, q.pos.z - office.z)) + " m from him"); face(site.cx, site.cz + 20, 0.05); await step(2); }       // (he stays where he is: storm3 put him in the hall for the picture, two bands saw him there and looked for him in the wrong house)
     else if (scene === "found") { if (P.pos.y < 2 || Math.hypot(P.pos.x - office.x, P.pos.z - office.z) > 12) put(office.x, office.floorY, office.z); if (await until(330, () => H().seen > 0 || H().how) == null) out.NOT_REACHED = "nobody found him"; await run(1.2); const p = C.cityPeds.filter((q) => q._stormIn && !q.dead).sort((a, b) => Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z) - Math.hypot(b.pos.x - P.pos.x, b.pos.z - P.pos.z))[0]; if (p) face(p.pos.x, p.pos.z, 0.08); await step(2); }
     else if (scene === "step") { if (await until(240, () => H().phase === "out" || H().how) == null) out.NOT_REACHED = "neither the step nor an end"; if (H().phase === "out") { face(G.x, G.z, 0.1); await run(2); } }
     else { await run(25); out.president = C.presidency.current(); if (out.president) delete out.president.ped; out.alive = !P.dead; out.at = [P.pos.x - D.mansion.x, P.pos.y, P.pos.z - D.mansion.z].map((v) => +v.toFixed(0)); }
