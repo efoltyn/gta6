@@ -141,7 +141,7 @@
     // ---- where somebody lives rough (F.campsOf): a drum fire with free ground round it, two shelters, what they own
     for(const [cx,cz] of D.camps||[]){
       const X=x0+cx,Z=z0+cz,o={A,x0,z0,n:n++,ry:0,snow};mine.push({x:X,z:Z,r:4.9});THINGS.fire(thing(K,cx,cz,0),o);
-      let put=0;for(const [what,r,far,want] of [["shanty",1.9,6.7,2],["junk",1.5,6.4,3],["tyres",1.3,6.2,4]])for(let k=0;k<24&&put<want;k++){const a=(k*.62+H(X,Z,0x81+put)*TAU)%TAU,x=X+Math.cos(a)*far,z=Z+Math.sin(a)*far;if(!free(x,z,r))continue;mine.push({x,z,r});THINGS[what](thing(K,x-x0,z-z0,Math.atan2(X-x,Z-z)),{A,x0,z0,n:n++,ry:0,snow});put++;}
+      for(const [what,r,far,want] of [["shanty",1.9,7.0,2],["junk",1.5,6.7,1],["tyres",1.3,6.5,1]])for(let k=0,put=0;k<48&&put<want;k++){const a=(k*.31+H(X,Z,0x81+r*10)*TAU)%TAU,x=X+Math.cos(a)*far,z=Z+Math.sin(a)*far;if(!free(x,z,r))continue;mine.push({x,z,r});THINGS[what](thing(K,x-x0,z-z0,Math.atan2(X-x,Z-z)),{A,x0,z0,n:n++,ry:0,snow});put++;}
     }
     for(const q of D.life||[]){
       const [what,street,at,side,turn,tag,away]=q,r=SIZE[what]||2,p=street.startsWith("by:")?beside(street.slice(3),at,r):find(street,at,side||1,r,away||(what==="bench"||what==="board"?.3:.6));
