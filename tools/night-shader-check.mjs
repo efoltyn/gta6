@@ -49,6 +49,12 @@ const patches = {};
   const g = read("src/city/interiorlight.js"), d = g.indexOf("  var U_GLOW = {"), e = g.indexOf("  function roomShader(", d), h = g.indexOf("\n  }\n", e), c2 = vm.createContext({ THREE });
   vm.runInContext(g.slice(d, h + 4) + "\n;globalThis.roomShader = roomShader;", c2);
   const m = { userData: { uLit: { value: 1 }, uWarm: { value: 1 } } };
+  // the painted city's facade (city/metro_fabric.js), and the dots its windows become (core/lodlights.js)
+  const k = read("src/city/metro_fabric.js"), k0 = k.indexOf("  const MF_VARY = ["), k1 = k.indexOf("  function makeMaterial(", k0), k2 = k.indexOf("\n  }\n", k1), c3 = vm.createContext({ THREE, CBZ: {}, FOG_SCALE: 0.1, hook() {}, Math, M_DECK: 0 });
+  vm.runInContext(k.slice(k0, k2 + 4) + "\n;globalThis.makeMaterial = makeMaterial;", c3);
+  patches.facade = (sh) => c3.makeMaterial(null).onBeforeCompile(sh);
+  const q = read("src/core/lodlights.js"), q0 = q.indexOf("  const COMMON = ["), q1 = q.indexOf("  const VS_TRAFFIC", q0), c4 = vm.createContext({});
+  vm.runInContext(q.slice(q0, q1) + "\n;globalThis.vs = VS_WINDOWS;", c4); patches.dots = c4.vs;
   Object.assign(patches, { fit: ctx.fitShader, glow: ctx.glowShader, lamp: ctx.lampShader, room: (sh) => c2.roomShader.call(m, sh) });
 }
 
@@ -93,6 +99,11 @@ compile("a fitted room's chairs", "lambert", PHONE, ["USE_FOG", "USE_COLOR", "US
 compile("a fitted room's lamps", "basic", PHONE, ["USE_FOG", "USE_COLOR"], false, patches.glow);
 for (const d of [[], ["USE_INSTANCING"], ["USE_COLOR"]]) compile("a building's own lamp" + (d.length ? ", " + d[0] : ""), "lambert", PHONE, ["USE_FOG", ...d], false, patches.lamp);
 compile("the painted room behind a window", "basic", PHONE, ["USE_FOG", "USE_INSTANCING"], false, patches.room);
+compile("a painted facade", "lambert", PHONE, ["USE_FOG"], false, patches.facade);
+{
+  const v = path.join(tmp, "dots.vert"); fs.writeFileSync(v, ["#version 300 es", "#define attribute in", "#define varying out", "precision highp float;", "precision highp int;", "uniform mat4 modelMatrix, modelViewMatrix, projectionMatrix, viewMatrix;", "uniform vec3 cameraPosition;", "in vec3 position;", ""].join("\n") + patches.dots);
+  const r = spawnSync("glslangValidator", [v], { encoding: "utf8" }); say(r.status === 0, "the dots its windows become", r.status === 0 ? "" : (r.stdout + r.stderr).split("\n").filter((l) => /ERROR/.test(l)).slice(0, 6).join("\n"));
+}
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(bad ? "\n" + bad + " FAILED" : "\nall shaders compile");
 process.exit(bad ? 1 : 0);
