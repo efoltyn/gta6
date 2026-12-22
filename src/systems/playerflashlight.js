@@ -51,10 +51,21 @@
    the pool lands on the FIRST surface — a wall in front of you gets the
    pool, not the floor behind it — and the lit-dust cone ends there too.
 
-   BUILT ONCE, NEVER HIDDEN. r128 compiles the light count into every lit
-   program; the two SpotLights are made the first time you OWN a torch (the
+   BUILT ONCE, NEVER HIDDEN. The light count is compiled into every lit
+   program; the SpotLights are made the first time you OWN a light (the
    hitch lands on the pickup, not on the click), are pinned by core/lightpin.js
    (always inside the spot budget), and off is `intensity = 0`. Shadowless.
+
+   THREE LIGHTS, ONE RIG (the city's dark, core/lights.js cityNight):
+     torch   the Flashlight you buy: a white-hot spot that still lands at 40 m
+             inside a wide spill. It is what makes a black field crossable.
+     phone   what everybody has: the handset's own light, wide, weak, gone by
+             twelve metres, and it needs a free hand (a gun in your hand puts
+             it out). The hotbar's light cell is there after dark for anyone.
+     car     the lamps of the car you drive, on its nose, lighting the road
+             and whoever stands in it. Same lights, because a man at the wheel
+             is not holding a torch: the city never pays for both.
+   The prison keeps the torch it was tuned with (KIND.prison).
 
    YOU LIGHT YOURSELF UP. `CBZ.player.flashlightOn` is the same field a guard
    carries. systems/fixtures.js reads it twice: as a SENSOR the holder sees
@@ -62,8 +73,9 @@
    in the black is seen as though he stood under a lamp. The trade is real.
 
    Contract (the hotbar toggles through this; do not rename):
-     CBZ.playerFlashlight = { owned(), on(), toggle(), set(on) }
+     CBZ.playerFlashlight = { owned(), on(), toggle(), set(on), kind(), beam }
      CBZ.torchBeam = { cast(), lay() }        (see WHERE A BEAM LANDS)
+     CBZ.torchHold = { hand(), release() }    any rig, a torch in its fist
    Audit: CBZ.playerFlashlightAudit() -> { owned, on, lightBuilt, intensity, holder, aimDist, landsOn }
 ============================================================ */
 (function () {
@@ -74,7 +86,7 @@
   // ---- what counts as owning one, per mode --------------------------------
   const ITEM = { escape: "Guard Torch", city: "Flashlight" };
   function mode() { return (CBZ.game && CBZ.game.mode) || ""; }
-  function owned() {
+  function torchOwned() {
     const g = CBZ.game;
     if (!g) return false;
     const m = g.mode;
@@ -83,6 +95,14 @@
     if (m === "city" || m === "archipelago") return ((g.cityInv && g.cityInv[ITEM.city]) || 0) > 0;
     return false;
   }
+  // the handset's own light: in the city's pocket from dusk to dawn, for
+  // anybody with no torch (city/phone.js: every player carries a phone)
+  function phoneLight() {
+    return mode() === "city" && (CBZ.nightAmount || 0) > 0.3 && typeof CBZ.phoneBuildProp === "function";
+  }
+  function owned() { return torchOwned() || phoneLight(); }
+  // which light the switch throws: "torch" | "phone" | null
+  function kind() { return torchOwned() ? "torch" : phoneLight() ? "phone" : null; }
 
   let lit = false;
   function click() { if (CBZ.sfx) { try { CBZ.sfx("switch"); } catch (e) {} } }
@@ -107,12 +127,15 @@
   // where the lit beam is this frame: lens (o*) and where it lands (x, y, z).
   // systems/prisonnight.js asks it whether a point is inside the beam (being
   // in a beam is being lit, for every eye in the prison). One record, reused.
-  const BEAM = { on: false, ox: 0, oy: 0, oz: 0, x: 0, y: 0, z: 0, wall: false };
+  // reach / cos are the beam's own (systems/nightsight.js reads them): how far
+  // it still shows a man, and the cosine of its half-angle.
+  const BEAM = { on: false, ox: 0, oy: 0, oz: 0, x: 0, y: 0, z: 0, wall: false, reach: 15, cos: Math.cos(0.42), kind: null };
   CBZ.playerFlashlight = {
     owned: owned,
     on: function () { return lit && owned(); },
     toggle: toggle,
     set: set,
+    kind: kind,
     beam: BEAM,
   };
 
@@ -124,16 +147,30 @@
      Falloff: r128's legacy lights attenuate as (1 - d/distance)^decay, so a
      decay of 2 over 26 m gives the near-square roll-off a real beam has (65%
      at 5 m, 38% at 10 m, 18% at 15 m) and fades out instead of stopping. */
+  /* PER LIGHT. hot/spill: SpotLight angle, penumbra, intensity by day and by
+     night. dist/decay: r128's (1 - d/dist)^decay. The city's torch wants the
+     real inverse-square shape (bright at your feet, still there at 40 m), so
+     its cut-off is far out and its decay steep: 73% at 5 m, 52% at 10, 23% at
+     20, 8% at 30. pool: the additive cookie's gain: since r187 every lit
+     surface is lit per pixel, so in the city the lights themselves draw the
+     spot and the cookie is only the glare of its centre; the prison was
+     painted with the cookie and keeps it. reach: how far a beam still lands
+     on something you can make out (the cast, and every NPC's eyes). air: lit
+     dust from the side (tp) and from behind the light (fp). */
   const COLOR = 0xfff1d6;      // warm white LED
-  const HOT = { angle: 0.19, pen: 0.55, day: 0.22, night: 1.75 };
-  const SPILL = { angle: 0.50, pen: 0.95, day: 0.07, night: 0.55 };
-  const DIST = 26;             // m the light reaches at all
-  const DECAY = 2.0;
-  const POOL_ANGLE = 0.34;     // rad: the visible pool's radius (the spill's body)
-  const REACH = 22;            // m the beam looks for the surface it lands on
+  const KIND = {
+    prison: { color: COLOR, hot: [0.19, 0.55, 0.22, 1.75], spill: [0.50, 0.95, 0.07, 0.55], dist: 26, decay: 2,
+      pool: 0.36, poolA: 0.34, reach: 22, air: [0.15, 0.06], half: 0.42, near: 0 },
+    torch: { color: COLOR, hot: [0.17, 0.75, 0.25, 3.6], spill: [0.60, 1.0, 0.08, 0.85], dist: 60, decay: 3.6,
+      pool: 0.10, poolA: 0.17, reach: 42, air: [0.13, 0.05], half: 0.46, near: 7 },
+    phone: { color: 0xeaf1ff, hot: [0.62, 1.0, 0.05, 0.85], spill: [0.95, 1.0, 0.02, 0.28], dist: 15, decay: 2,
+      pool: 0, poolA: 0.5, reach: 11, air: [0.03, 0], half: 0.62, near: 3 },
+    car: { color: 0xfff0d2, hot: [0.24, 0.85, 0, 3.4], spill: [0.62, 1.0, 0, 1.15], dist: 85, decay: 3.4,
+      pool: 0, poolA: 0.2, reach: 60, air: [0.05, 0.02], half: 0.56, near: 9 },
+  };
+  function setOf(k) { return mode() === "escape" ? KIND.prison : KIND[k] || KIND.torch; }
   const AIM_MAX = 30;          // m the crosshair ray looks for what you are looking at
   const AIM_FAR = 16;          // m of focus when the crosshair looks at nothing
-  const BEAM_TP = 0.15, BEAM_FP = 0.06;  // lit-dust gain in the air (dark only)
   const SNAP = Math.cos(12 * Math.PI / 180);  // a settled torch within 12 deg of the aim points AT it
   // appearance units per real metre (weapons/appearances/sidearm.js GUN_K):
   // a rail torch is drawn at the gun's own scale
@@ -148,11 +185,12 @@
     arm: 0,             // 0..1 the holding arm's blend onto its target
     fpSeen: false,      // fpsmode ran the hook this frame
     fpView: null, fpHand: null, holder: "none",
+    set: null, one: false,   // the KIND the lights are set to; is there only one of them
     aimDist: AIM_FAR,   // camera -> what the crosshair is on (last frame), metres
     lands: "none",      // floor | wall | air (audit)
   };
-  function spot(a) {
-    const s = new THREE.SpotLight(COLOR, 0, DIST, a.angle, a.pen, DECAY);
+  function spot(color) {
+    const s = new THREE.SpotLight(color, 0, 26, 0.3, 0.5, 2);
     s.castShadow = false;
     s.userData.mover = true;
     s.userData.pinFirst = true;     // core/lightpin.js: always inside the spot budget
@@ -160,20 +198,34 @@
     CBZ.scene.add(s);
     return s;
   }
+  // turn the lights into another lamp: uniforms only, nothing recompiles
+  function setLamp(K) {
+    if (R.set === K) return;
+    R.set = K;
+    const put = function (l, a) { l.color.setHex(K.color); l.angle = a[0]; l.penumbra = a[1]; l.distance = K.dist; l.decay = K.decay; };
+    put(R.hot, K.hot); put(R.spill, K.spill);
+    // ONE LAMP is a phone's whole spot budget (config.js), and lightpin gives
+    // it to the first of the pair: alone, a hot spot is a keyhole. In the city
+    // that one lamp is a middling cone, peaked at its centre by a full
+    // penumbra, and the cookie stands in for the hot spot.
+    R.one = K !== KIND.prison && +CBZ.CONFIG.LIGHT_BUDGET_SPOT < 2;
+    if (R.one) { R.hot.angle = K.spill[0] * 0.7 + K.hot[0] * 0.3; R.hot.penumbra = 1; }
+    if (R.pool) R.pool.material.color.setHex(K.color);
+    if (R.cone) R.cone.material.color.setHex(K.color);
+  }
   function build() {
     if (R.built || !THREE || !CBZ.scene) return;
     R.built = true;
     R.target = new THREE.Object3D();
     R.target.userData.mover = true;
     CBZ.scene.add(R.target);
-    R.hot = spot(HOT);
-    R.spill = spot(SPILL);
+    R.hot = spot(COLOR);
+    R.spill = spot(COLOR);
 
     // THE POOL: the searchlights' soft cookie (hot core, faint reflector
     // rings, feathered edge), laid on WHATEVER the beam lands on and stretched
-    // along the beam into the ellipse a raking light really throws. r128
-    // Lambert is lit per VERTEX, so on a two-triangle floor the real spot is
-    // nearly invisible; the cookie is what you actually see.
+    // along the beam into the ellipse a raking light really throws. In the
+    // prison it IS the visible spot; in the city it is the glare at its centre.
     const poolMat = CBZ.softPoolMaterial ? CBZ.softPoolMaterial(COLOR, 0)
       : new THREE.MeshBasicMaterial({ color: COLOR, transparent: true, opacity: 0, depthWrite: false,
         blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
@@ -389,8 +441,8 @@
   const _hq = new THREE.Quaternion(), _lq = new THREE.Quaternion(), _gc = new THREE.Vector3();
   const _W = new THREE.Vector3(), _s = new THREE.Vector3(), _fz = new THREE.Vector3();
   // close `side`'s body hand on the torch with the lens along `dir`, its grip
-  // centre at world C, the arm solved to it (blend R.arm)
-  function holdInBodyHand(ch, side, C, dir, elbowHint, solveArm) {
+  // centre at world C, the arm solved to it (blend k)
+  function holdInBodyHand(ch, side, C, dir, elbowHint, solveArm, k) {
     const hand = bodyHand(ch, side);
     if (!hand) return null;
     const arm = side < 0 ? "l" : "r";
@@ -405,13 +457,28 @@
     _W.copy(_gc).multiplyScalar(fit.s * _s.x).applyQuaternion(_hq);
     _W.subVectors(C, _W);                                   // where the wrist crease must be
     _fz.set(0, 0, 1).applyQuaternion(_hq);                  // wrist -> elbow
-    try { CBZ.charArmTo.wrist(ch, _W, arm, _fz, R.arm); } catch (e) {}
+    try { CBZ.charArmTo.wrist(ch, _W, arm, _fz, k); } catch (e) {}
     low.updateWorldMatrix(true, false);
     low.getWorldQuaternion(_lq);
     hand.quaternion.copy(_lq.invert()).multiply(_hq);
     hand.position.set(0, fit.wristY, 0);
     return hand;
   }
+
+  /* THE SAME HOLD FOR ANYBODY (city/nighttorches.js: an officer, a guard, a
+     soldier): hand() closes that side's fist on `model` with its grip centre
+     at world C and the lens along dir, the arm blended in by k; release()
+     opens it again. One grip, one arm solve, whoever carries the light. */
+  CBZ.torchHold = {
+    hand: function (ch, side, C, dir, elbowHint, k, model) {
+      if (!CBZ.fpHands || !CBZ.fpHands.torchMount) return null;
+      // k ~ 0: carried where the arm already swings (a man running with it)
+      const hand = holdInBodyHand(ch, side, C, dir, elbowHint, k > 0.01, k);
+      if (hand) seatInHand(model, hand, side);
+      return hand;
+    },
+    release: function (ch, side) { if (ch && ch.setHandPose) ch.setHandPose(side < 0 ? "l" : "r", "relaxed"); },
+  };
 
   const _fwd = new THREE.Vector3(), _org = new THREE.Vector3(), _v = new THREE.Vector3();
   const _right = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _C = new THREE.Vector3();
@@ -473,7 +540,7 @@
     }
     // THE LENS POINTS AT WHAT THE CROSSHAIR IS ON, not parallel to the camera
     aimFrom(_C, _bf);
-    const hand = holdInBodyHand(ch, side, _C, _dir, _eh, !busy);
+    const hand = holdInBodyHand(ch, side, _C, _dir, _eh, !busy, R.arm);
     if (!hand) { t.visible = false; return null; }
     seatInHand(t, hand, side);
     R.holder = side < 0 ? "off-hand" : "right-hand";
@@ -513,7 +580,7 @@
     R.fpView = V;
     restoreFpHand(V);
     const t = R.fp;
-    const want = lit && owned() && V.vm.visible && !V.dying() && !!(CBZ.fpHands && CBZ.fpHands.torchMount);
+    const want = lit && torchOwned() && V.vm.visible && !V.dying() && !!(CBZ.fpHands && CBZ.fpHands.torchMount);
     const model = want ? V.model() : null;
     const gr = model && model.userData.grips;
     const kind = !want ? "" : model ? (gr && gr.hold ? "rail" : "off")
@@ -597,17 +664,69 @@
     return mode() === "city" && !!(CBZ.cityCam && CBZ.cityCam.fp);
   }
 
-  function hideAll() {
-    BEAM.on = false;
+  function lampsOff() {
+    BEAM.on = false; BEAM.kind = null;
     if (R.hot) R.hot.intensity = 0;
     if (R.spill) R.spill.intensity = 0;
     if (R.pool) R.pool.visible = false;
     if (R.cone) R.cone.visible = false;
+    R.lands = "none";
+  }
+  function handsOff() {
     if (R.world) R.world.visible = false;
     if (R.fp) R.fp.visible = false;
     releaseBodyHand(CBZ.playerChar);
+    phoneDown();
     R.holder = "none";
-    R.lands = "none";
+  }
+  function hideAll() { lampsOff(); handsOff(); }
+
+  /* ---- THE PHONE, HELD UP. The body already knows how a phone is held out in
+     front of the eyes (entities/character.js phoneHold "film"), which is
+     exactly how a man lights his way with one. A gun, a charge or the phone
+     being read has the hand: then the light is out, or (reading) it simply
+     shines from where the handset is. */
+  let phoneProp = null, phoneUp = false;
+  function phoneDown() {
+    if (phoneProp) phoneProp.visible = false;
+    if (!phoneUp) return;
+    phoneUp = false;
+    const PH = CBZ.human && CBZ.human.phoneHold, ch = CBZ.playerChar;
+    if (PH && ch && ch._phoneHold === "film") { try { PH.release(ch, "r"); } catch (e) {} }
+  }
+  function phoneFree() {
+    if (CBZ.tpHandWeapon && CBZ.tpHandWeapon()) return false;
+    return !itemInRight();
+  }
+  function reading() { try { return !!(CBZ.phoneIsOpen && CBZ.phoneIsOpen()); } catch (e) { return false; } }
+  function phoneHoldTp(ch) {
+    const H = CBZ.human;
+    if (!ch || !H || !H.phoneHold || !H.phoneSeat || reading() || armBusy(ch)) { phoneDown(); return false; }
+    if (!phoneProp) { try { phoneProp = CBZ.phoneBuildProp(); } catch (e) { phoneProp = null; } if (phoneProp) phoneProp.userData.dynamic = true; }
+    if (!phoneProp) return false;
+    if (H.phoneHold(ch, "film", { arm: "r" }) == null) { phoneDown(); return false; }
+    phoneUp = true;
+    H.phoneSeat(ch, phoneProp, { arm: "r" });
+    phoneProp.visible = true;
+    return true;
+  }
+
+  /* ---- THE CAR YOU DRIVE. city/carlamps.js says whether its lamps burn
+     (`_lampsOn`: a driven car, after dark). The lights go to its nose, along
+     the body's own nose-to-tail axis (so they climb with it), dipped to land
+     some thirty metres up the road. */
+  const _cf = new THREE.Vector3();
+  function lampsOfCar(P) {
+    const c = P.driving && !P._aircraft ? P._vehicle : null;
+    return c && c._lampsOn && c.group && !c.dead ? c : null;
+  }
+  function aimFromCar(c) {
+    const D = c.group.userData && c.group.userData.vehicleDims;
+    c.group.updateWorldMatrix(true, false);
+    c.group.getWorldDirection(_cf);
+    _org.copy(c.group.position).addScaledVector(_cf, (D && D.length ? D.length * 0.5 : 2.2) + 0.15);
+    _org.y += D && D.height ? Math.min(1.2, D.height * 0.44) : 0.66;
+    _fwd.copy(_cf); _fwd.y -= 0.028; _fwd.normalize();
   }
 
   /* THE CROSSHAIR POINT. One ray down the camera's look, started level with
@@ -636,7 +755,7 @@
     const cuffs = has && cuffed();
     if (cuffs && lit) { cuffLit = true; set(false); }
     else if (!cuffs && cuffLit) { cuffLit = false; if (has) set(true); }
-    if (has && !R.built) build();
+    if ((has || (m === "city" && (CBZ.nightAmount || 0) > 0.2)) && !R.built) build();
     const fpSeen = R.fpSeen;
     R.fpSeen = false;
     // the viewmodel skipped its pass (a car, a cutscene): nothing may stay
@@ -647,17 +766,33 @@
     }
     if (!R.built) return;
     const P = CBZ.player, cam = CBZ.camera;
-    if (P && P.flashlightOn !== lit) P.flashlightOn = lit;
     // a mode that swaps the scene root must not strand the rig
     if (R.hot.parent !== CBZ.scene && CBZ.scene) {
       CBZ.scene.add(R.target); CBZ.scene.add(R.hot); CBZ.scene.add(R.spill); CBZ.scene.add(R.pool);
       if (R.cone) CBZ.scene.add(R.cone);
     }
-    if (!lit || !P || !P.pos || !cam || P.dead) { hideAll(); return; }
+    if (!P || !P.pos || !cam || P.dead) { if (P) P.flashlightOn = false; hideAll(); return; }
+    const car = m === "city" ? lampsOfCar(P) : null;
+    const what = car ? "car" : lit ? kind() : null;
+    const shining = !!what && !(what === "phone" && !phoneFree());
+    // what everyone's eyes read (systems/fixtures.js, nightsight.js): a light
+    // in the HAND, and only while it shines
+    const inHand = shining && !car;
+    if (P.flashlightOn !== inHand) P.flashlightOn = inHand;
+    if (!shining) { hideAll(); return; }
+    const K = setOf(what);
+    setLamp(K);
 
     const fp = firstPerson();
-    cam.getWorldDirection(_fwd);
     cam.getWorldPosition(_camP);
+    if (car) {
+      handsOff();
+      R.holder = "car";
+      aimFromCar(car);
+      shine(K, what, P, fp, null);
+      return;
+    }
+    cam.getWorldDirection(_fwd);
     castAim(P);
     const ch = CBZ.playerChar;
 
@@ -666,9 +801,15 @@
     if (fp) {
       if (R.world) R.world.visible = false;
       releaseBodyHand(ch);
-      if (fpSeen && R.fp && R.fp.visible) { src = R.fp; R.holder = R.fpHand ? (R.fpHand === (R.fpView && R.fpView.handR) ? "right-hand" : "off-hand") : "rail"; }
+      phoneDown();
+      if (what === "torch" && fpSeen && R.fp && R.fp.visible) { src = R.fp; R.holder = R.fpHand ? (R.fpHand === (R.fpView && R.fpView.handR) ? "right-hand" : "off-hand") : "rail"; }
       else R.holder = "none";
+    } else if (what === "phone") {
+      if (R.world) R.world.visible = false;
+      releaseBodyHand(ch);
+      R.holder = phoneHoldTp(ch) ? "phone" : "none";
     } else {
+      phoneDown();
       src = holdThirdPerson(ch, P, dt);
       if (!src) { if (R.world) R.world.visible = false; releaseBodyHand(ch); R.holder = "none"; }
     }
@@ -700,55 +841,81 @@
       _right.crossVectors(_fwd, _up).normalize();
       _org.copy(_camP).addScaledVector(_right, 0.16).addScaledVector(_up, -0.2).addScaledVector(_fwd, 0.12);
       _fwd.subVectors(_aimP, _org).normalize();
+    } else if (R.holder === "phone") {
+      // the camera island on the handset's back, a hand's breadth ahead of it
+      phoneProp.updateWorldMatrix(true, false);
+      _org.set(0, 0.05, -0.01).applyMatrix4(phoneProp.matrixWorld);
+      _fwd.subVectors(_aimP, _org).normalize();
+      _org.addScaledVector(_fwd, 0.12);
     } else {
       // no reachable hand (rig without hands): chest height, just ahead
       _org.set(P.pos.x + _fwd.x * 0.35, P.pos.y + 1.3, P.pos.z + _fwd.z * 0.35);
       _fwd.subVectors(_aimP, _org).normalize();
     }
 
-    // ---- the lights -----------------------------------------------------
-    const dark = darkness(P.pos.x, P.pos.z);
-    R.hot.position.copy(_org);
-    R.spill.position.copy(_org);
-    R.target.position.copy(_org).addScaledVector(_fwd, 8);
-    R.hot.intensity = HOT.day + (HOT.night - HOT.day) * dark;
-    R.spill.intensity = SPILL.day + (SPILL.night - SPILL.day) * dark;
-    R.hot.updateMatrixWorld(); R.spill.updateMatrixWorld(); R.target.updateMatrixWorld();
-    if (src && src.userData.lensMat) src.userData.lensMat.emissiveIntensity = 1.2 + dark * 0.8;
+    shine(K, what, P, fp, src);
+  }
 
-    // ---- where it lands: the pool on the first surface, the dust up to it --
-    const h = cast(_org.x, _org.y, _org.z, _fwd.x, _fwd.y, _fwd.z, REACH, P.pos.y, BEAM_HIT);
+  // the lamps at _org down _fwd, whoever holds them; where they land; the air
+  function shine(K, what, P, fp, src) {
+    const dark = darkness(P.pos.x, P.pos.z);
+    // ---- where it lands -------------------------------------------------
+    const h = cast(_org.x, _org.y, _org.z, _fwd.x, _fwd.y, _fwd.z, K.reach, P.pos.y, BEAM_HIT);
     R.lands = h.hit ? (h.wall ? "wall" : "floor") : "air";
-    BEAM.on = true;
+    BEAM.on = true; BEAM.kind = what;
     BEAM.ox = _org.x; BEAM.oy = _org.y; BEAM.oz = _org.z;
     BEAM.x = h.x; BEAM.y = h.y; BEAM.z = h.z;
     BEAM.wall = !!(h.hit && h.wall);
-    if (h.hit && h.t > 0.25) {
-      const r = Math.max(0.18, h.t * Math.tan(POOL_ANGLE));
+    BEAM.reach = K === KIND.prison ? 15 : K.reach;
+    BEAM.cos = Math.cos(K.half);
+    // ---- the lights -----------------------------------------------------
+    // the eye stops down for a wall a metre away (K.near metres): without it
+    // a torch good for forty metres whites out everything within three
+    const near = K.near > 0 && h.hit ? Math.min(1, 0.30 + 0.70 * h.t / K.near) : 1;
+    R.hot.position.copy(_org);
+    R.spill.position.copy(_org);
+    R.target.position.copy(_org).addScaledVector(_fwd, 8);
+    R.hot.intensity = (K.hot[2] + (K.hot[3] - K.hot[2]) * dark) * near;
+    R.spill.intensity = R.one ? 0 : (K.spill[2] + (K.spill[3] - K.spill[2]) * dark) * near;
+    R.hot.updateMatrixWorld(); R.spill.updateMatrixWorld(); R.target.updateMatrixWorld();
+    if (src && src.userData.lensMat) src.userData.lensMat.emissiveIntensity = 1.2 + dark * 0.8;
+
+    // ---- the pool on the first surface, the dust up to it --
+    const gain = K.pool * (R.one ? 1.6 : 1);
+    if (gain > 0 && h.hit && h.t > 0.25) {
+      const r = Math.max(0.18, h.t * Math.tan(K.poolA));
       const cosI = lay(R.pool, h, _fwd.x, _fwd.y, _fwd.z, r);
       // irradiance ~ cos(incidence) / distance^2, softened so arm's length is
       // hot without whiting out, and nearly nothing in daylight
       const fall = 1 / (1 + (h.t / 6) * (h.t / 6));
-      R.pool.material.opacity = (0.02 + 0.36 * Math.pow(dark, 1.3)) * fall * (0.5 + 0.5 * cosI);
+      R.pool.material.opacity = (0.02 + gain * Math.pow(dark, 1.3)) * fall * (0.5 + 0.5 * cosI);
       R.pool.visible = R.pool.material.opacity > 0.004;
     } else {
       R.pool.visible = false;
     }
     if (R.cone) {
-      // lit dust needs a dark room to be seen at all
+      // lit dust needs a dark room to be seen at all; rain, snow and blown
+      // sand in the beam are what it is really seen by
       const k = Math.max(0, (dark - 0.35) / 0.65);
-      const op = (fp ? BEAM_FP : BEAM_TP) * k * k;
+      const op = K.air[fp ? 1 : 0] * k * k * (K === KIND.prison ? 1 : 1 + 2.4 * airThick());
       if (op > 0.003) {
-        const len = Math.max(0.5, h.hit ? h.t : REACH * 0.7);
-        const rEnd = len * Math.tan(POOL_ANGLE * 0.9);
+        const len = Math.max(0.5, Math.min(h.hit ? h.t : K.reach * 0.7, 26));
+        const rEnd = len * Math.tan((K === KIND.prison ? K.poolA : 0.30) * 0.9);
         R.cone.position.copy(_org);
         R.cone.quaternion.copy(_q.setFromUnitVectors(_up, _fwd));
         R.cone.scale.set(rEnd, len, rEnd);
-        R.cone.material.opacity = op;
+        R.cone.material.opacity = Math.min(0.5, op);
         R.cone.visible = true;
       } else R.cone.visible = false;
     }
   }
+  // how much there is in the air for a beam to light, 0..1
+  function airThick() {
+    const W = CBZ.weather;
+    if (!W) return 0;
+    return Math.min(1, Math.max(W.intensity || 0, (W.ashfall || 0), Math.max(0, ((W.wind || 0) - 9) / 16) * 0.7));
+  }
+  CBZ.torchBeam.airThick = airThick;
 
   // 54.7: after camera.js (50), fpsmode (52, which runs CBZ.fpTorchHold right
   // after its arms), holsterprops (54) and gunhands' off-hand pass (54.6), so
@@ -761,6 +928,7 @@
       owned: owned(),
       on: CBZ.playerFlashlight.on(),
       lightBuilt: !!R.hot,
+      kind: BEAM.on ? BEAM.kind : null,
       intensity: R.hot ? Math.round((R.hot.intensity + R.spill.intensity) * 1000) / 1000 : 0,
       holder: R.holder,
       aimDist: Math.round(R.aimDist * 100) / 100,

@@ -902,6 +902,11 @@ document.body.appendChild(b);}}catch(e){}})();
      CBZ.playerFlashlight. After weapons/flashlight.js (the model) and
      prisonnight.js (CBZ.prisonLights.level prices the dark). -->
 <script src="src/systems/playerflashlight.js?v=day1122"></script>
+<!-- HOW LIT IS THIS SPOT (CBZ.lightAt), for the city's night: the lamps that
+     burn (core/lodlights.js), the moon, rooms, torches and headlights. After
+     fixtures.js (it is a rig of it), brain.js (every eye reads it) and
+     playerflashlight.js (whose beam it reads). -->
+<script src="src/systems/nightsight.js?v=dark1221"></script>
 <script src="src/world/prisonlook.js?v=day1122"></script>
 <!-- BODIES USE THE FURNITURE. The bunks in this wing had never once become
      propuse anchors (city/propuse.js loads 337 tags after world/cellblock.js,
@@ -1655,6 +1660,9 @@ document.body.appendChild(b);}}catch(e){}})();
      After blobshadows.js (same pool shape) and before vehicles.js: it only
      READS the fleet at order 37.7, after vehicles.js has moved it at 37. -->
 <script src="src/city/carlamps.js?v=night1022"></script>
+<!-- everybody else's light: officers' torches, a passer-by's phone, and the one
+     real lamp that goes to whichever of them or of the headlights is on you -->
+<script src="src/city/nighttorches.js?v=dark1221"></script>
 <script src="src/city/medics.js?v=isleopen1022+floors1209+fix1214"></script>
 <script src="src/city/security.js?v=disg1122"></script>
 <script src="src/city/vips.js?v=mladdervoice1-ph7+pr4+pop1209"></script>

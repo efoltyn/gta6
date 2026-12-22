@@ -1418,6 +1418,9 @@
     const fogK = Math.max(intensity * 0.6, drv.fog);
     if (scene.fog && scene.fog.color && fogK > 0.001) {
       _fogTmp.setHex(drv.fogColor >= 0 ? drv.fogColor : FOG_DARK);
+      // rain at night hangs in the night's own air: this slate is a daylight
+      // grey, and it turned a wet midnight into a pale one
+      if (CBZ.lightRig && CBZ.lightRig.cityHaze && CBZ.game && CBZ.game.mode === "city") CBZ.lightRig.cityHaze(_fogTmp);
       scene.fog.color.lerp(_fogTmp, Math.min(0.85, fogK));
     }
 

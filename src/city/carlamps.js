@@ -12,7 +12,7 @@
    ground decals, each car's pool a small grid draped over the drawn
    street (see ON THE REAL GROUND below).
      • HEAD pool: one elongated warm cone per near car, from the front
-       bumper ~11 m down the road, widening and fading.
+       bumper 24 m down the road, widening and fading.
      • TAIL pool: a short red glow behind the rear bumper, brighter while
        the brake lamps are on (vehicles.js's setBrake flag).
    Both fade in with CBZ.nightAmount (lamps come on at dusk, not at a
@@ -21,8 +21,16 @@
    (world/carfx.js 'lightFront'/'lightTail') get their emissive pushed up
    at night in one write each, so the bulbs themselves read lit.
 
+   A DECAL LIGHTS THE ROAD AND NOTHING THAT STANDS ON IT. Two real lamps do
+   that, inside core/lightpin.js's budget: the car YOU drive has the player's
+   own pair on its nose (systems/playerflashlight.js KIND.car; its head pool
+   stands down here), and the passing car that matters most to where you are
+   has the street's one spare (city/nighttorches.js). `_lampsOn` on a car is
+   the word that its lamps burn: both read it, and so does every eye
+   (systems/nightsight.js: stand in a car's headlights and you are lit).
+
    Slots are refreshed every frame for cars inside LAMP_GATE of the
-   camera (a 25 + 9 vertex write per slot, zero allocation; the ground
+   camera (a 40 + 9 vertex write per slot, zero allocation; the ground
    under a pool is re-sampled only when its car moved/turned); the cap keeps
    the pool bounded no matter how big the fleet gets. Gang City and the isles;
    headless builds no meshes and the update no-ops.
@@ -34,7 +42,8 @@
 
   const CAP = 48;                 // per pool
   const LAMP_GATE2 = 75 * 75;     // acquire inside 75 m — past that a beam is a few pixels
-  const HEAD_LEN = 12, HEAD_W = 6.0, TAIL_LEN = 2.6, TAIL_W = 2.4;
+  const HEAD_LEN = 24, HEAD_W = 8.5, TAIL_LEN = 2.6, TAIL_W = 2.4;
+  const HEAD_GAIN = 0.5;          // additive, before the tone map: a road lit, not a white sheet at the bumper
   const NIGHT_ON = 0.18;          // nightAmount at which lamps begin to show
 
   /* ON THE REAL GROUND. The pools used to be flat quads at car y + 0.08, and
@@ -47,7 +56,7 @@
      3x3 neighbourhood, so a cell straddling the kerb rides at footway height
      (it hovers <= 0.13 m over the gutter, invisible for a soft additive glow)
      and nothing is ever buried. Slopes are followed, not staircased. */
-  const HNW = 5, HNL = 5;         // head grid: 1.5 m across x 3 m along at 6 x 12 m
+  const HNW = 5, HNL = 8;         // head grid: 2.1 m across x 3.4 m along at 8.5 x 24 m
   const TNW = 3, TNL = 3;         // tail grid
   const HV = HNW * HNL, TV = TNW * TNL;
   const EPS = 0.025;              // seat over the drawn surface (street_hardware seatY: 0.02) + polygonOffset below
@@ -65,8 +74,8 @@
     const g = cv.getContext("2d"), img = g.createImageData(W, H);
     for (let y = 0; y < H; y++) {
       const t = y / (H - 1);                       // 0 = near end (bumper), 1 = far end
-      const halfW = 0.22 + 0.78 * t;               // the cone opens up as it travels
-      const fall = Math.pow(1 - t, 1.5) * (0.35 + 0.65 * Math.min(1, t * 6));   // dark right at the bumper lip, peak just ahead
+      const halfW = 0.20 + 0.72 * t;               // the cone opens up as it travels
+      const fall = Math.pow(1 - t, 2.1) * (0.30 + 0.70 * Math.min(1, t * 9));   // dark right at the bumper lip, peak two metres ahead, a long tail
       for (let x = 0; x < W; x++) {
         const u = (x / (W - 1)) * 2 - 1;
         const lat = Math.exp(-Math.pow(u / halfW, 2) * 2.2);
@@ -99,7 +108,7 @@
     return tex;
   }
   // one merged mesh of CAP draped grids (nw across, nl along); positions are
-  // rewritten in world space each frame (48 x 25 verts, one small upload),
+  // rewritten in world space each frame (48 x 40 verts, one small upload),
   // unused slots fall off the end of the draw range.
   function pool(tex, color, nw, nl) {
     const vps = nw * nl, ips = (nw - 1) * (nl - 1) * 6;
@@ -207,6 +216,12 @@
     }
   }
 
+  // a slot drawn as nothing (its tail partner still burns in the same place)
+  function zeroSlot(m, slot) {
+    const n = m.userData.nw * m.userData.nl * 3, arr = m.geometry.attributes.position.array;
+    arr.fill(0, slot * n, (slot + 1) * n);
+  }
+
   CBZ.onUpdate(37.7, function () {
     const g = CBZ.game;
     // the isles' cars are the same city/vehicles.js records (world/island_vehicles.js)
@@ -218,7 +233,7 @@
     const k = night <= NIGHT_ON ? 0 : Math.min(1, (night - NIGHT_ON) / 0.35);
     if (k !== lastNight) {
       lastNight = k;
-      head.material.opacity = 1.0 * k;
+      head.material.opacity = HEAD_GAIN * k;
       tail.material.opacity = 0.62 * k;
       if (lampFront) lampFront.emissiveIntensity = baseFront + 1.9 * k;
       if (lampTail) lampTail.emissiveIntensity = baseTail + 1.2 * k;
@@ -235,6 +250,9 @@
     const cam = CBZ.camera.position;
     let n = 0, budget = RESAMPLE_BUDGET;
     const cars = CBZ.cityCars || [];
+    // the car with real lamps on its nose needs no painted ones
+    const PB = CBZ.playerFlashlight && CBZ.playerFlashlight.beam;
+    const real = PB && PB.on && PB.kind === "car" && CBZ.player ? CBZ.player._vehicle : null;
     for (let i = 0; i < cars.length && n < CAP; i++) {
       const c = cars[i];
       if (!lit(c)) { if (c) c._lampsOn = false; continue; }
@@ -249,7 +267,7 @@
       const brake = c._brakeOn ? 1.6 : 1;            // tail glow grows on the brakes
       const hx = c.pos.x + fx * (half - 0.2), hz = c.pos.z + fz * (half - 0.2);
       const tx = c.pos.x - fx * (half - 0.1), tz = c.pos.z - fz * (half - 0.1);
-      const HW = Math.max(HEAD_W, w * 2.3), TW = Math.max(TAIL_W, w * 1.15) * brake, TL = TAIL_LEN * brake;
+      const HW = Math.max(HEAD_W, w * 3), TW = Math.max(TAIL_W, w * 1.15) * brake, TL = TAIL_LEN * brake;
       // re-drape when the car has moved / turned / changed tail size since the
       // last sample; over the per-frame budget a car keeps its last drape
       let ys = c._lampY || null;
@@ -268,7 +286,8 @@
         c._lampX = c.pos.x; c._lampZ = c.pos.z; c._lampH = h; c._lampBrake = brake;
       }
       const drape = f && ys && !c._lampFlat ? ys : null;
-      writeSlot(head, n, hx, hz, h, HW, HEAD_LEN, drape, 0, carY + EPS + 0.03);
+      if (c === real) zeroSlot(head, n);
+      else writeSlot(head, n, hx, hz, h, HW, HEAD_LEN, drape, 0, carY + EPS + 0.03);
       writeSlot(tail, n, tx, tz, h + Math.PI, TW, TL, drape, HV, carY + EPS + 0.03);
       n++;
     }

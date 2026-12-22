@@ -55,6 +55,14 @@
      kill(key, i)                    one static light goes dark (shot out)
      windows(key, n, pos, a, b)      replace a window group (metro_fabric)
      drop(key)                       remove a group from every layer
+     version                         goes up whenever a static light comes,
+                                     goes or dies
+     each(fn)                        fn(key, x, y, z, size, gain, blink) for
+                                     every static light still burning: this IS
+                                     the list of the world's lamps, and
+                                     systems/nightsight.js reads "how lit is
+                                     this spot" off it (a lamp shot out leaves
+                                     a dark spot because it leaves this list)
      stats()
 ============================================================ */
 (function () {
@@ -277,12 +285,14 @@
   const LAYERS = [STATIC, WINDOWS, TRAFFIC];
 
   let CITY = null, ROOT = null;
+  const api = { version: 0 };
 
   // ---------------------------------------------------------------------
   //  STATIC LIGHTS
   // ---------------------------------------------------------------------
   function lights(key, list) {
     const n = list ? list.length : 0;
+    api.version++;
     STATIC.set(key, n, function (A, s) {
       const P = A.position, C = A.aCol, R = A.aPar;
       for (let i = 0; i < n; i++) {
@@ -298,8 +308,20 @@
     const g = STATIC.groups.get(key);
     if (!g || !(i >= 0) || i >= g.n) return;
     const k = g.s + i;
+    if (STATIC.arr.aPar[k * 4] > 0) api.version++;
     STATIC.arr.aPar[k * 4] = 0;
     STATIC.mark(k, k + 1);
+  }
+
+  function each(fn) {
+    if (!STATIC.cap) return;
+    const P = STATIC.arr.position, C = STATIC.arr.aCol, R = STATIC.arr.aPar;
+    STATIC.groups.forEach(function (g, key) {
+      for (let k = g.s; k < g.s + g.n; k++) {
+        const s = R[k * 4];
+        if (s > 0) fn(key, P[k * 3], P[k * 3 + 1], P[k * 3 + 2], s, C[k * 4 + 3] / 255 * 16, R[k * 4 + 1]);
+      }
+    });
   }
 
   // ---------------------------------------------------------------------
@@ -471,19 +493,21 @@
   }
 
   function reset(city) {
+    api.version++;
     CITY = city || null;
     ROOT = city && city.root ? city.root : null;
     for (const L of LAYERS) L.clear();
     roadsSeen = -1; shellsSeen = -1; sweepT = 0;
   }
-  function drop(key) { for (const L of LAYERS) L.drop(key); }
+  function drop(key) { api.version++; for (const L of LAYERS) L.drop(key); }
 
-  CBZ.lodLights = {
-    reset: reset, lights: lights, kill: kill, windows: windows, windowKeep: windowKeep, drop: drop, uniforms: U,
+  Object.assign(api, {
+    reset: reset, lights: lights, kill: kill, each: each, windows: windows, windowKeep: windowKeep, drop: drop, uniforms: U,
     stats: function () {
       return { static: STATIC.n, windows: WINDOWS.n, traffic: TRAFFIC.n, groups: STATIC.groups.size + WINDOWS.groups.size + TRAFFIC.groups.size,
         drawCalls: LAYERS.filter(function (L) { return L.pts && L.pts.visible && L.n > 0; }).length };
     },
-  };
+  });
+  CBZ.lodLights = api;
   if (CBZ.onAlways) CBZ.onAlways(96.5, tick);
 })();
