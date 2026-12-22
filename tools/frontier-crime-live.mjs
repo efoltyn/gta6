@@ -88,6 +88,8 @@ const B = C.cityRacketBook(); ok(B.rows.some((r) => r.lot === shop), "sign: he i
 go(T.x + 2, T.z + 14); await sim(3);
 // (a man on his way to a robbery can be stopped in the street like anybody: say why, and see the next one)
 let run = C.cityThief.start(shop);
+// (nobody free to do it this second is the town's own business: the game asks again, and so does this, for half a minute)
+for (let k = 0; k < 8 && !run; k++) { await sim(4); run = C.cityThief.start(shop); }
 for (let k = 0; k < 2 && run; k++) {
   await sim(50, () => !run.how && run.phase === "case"); if (!run.how) break; const p = run.ped;
   say("     " + p.name + " never got there: " + run.how + ", knocked down " + ((p.ko || 0) > 0) + ", fighting " + !!p.rage + ", dead " + !!p.dead + ", in the crowd " + C.cityPeds.includes(p)); C.cityThief.reset(); await sim(3); run = C.cityThief.start(shop);
