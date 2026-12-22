@@ -89,7 +89,7 @@ const SCENES = {
   /* the country turns on him, and he orders a curfew. How a furious crowd comes to be, and how long he has */
   fury() {
     const W = later(25), C = W.CBZ; if (C.presidency.emit) C.presidency.emit("order", { key: "curfew", ok: true });
-    const d0 = pen(W), n0 = d0.length; let dMin = 99; const L = watch(W, 600, () => { for (const z of pen(W)) dMin = Math.min(dMin, z); return false; }, 25);
+    const d0 = pen(W), n0 = d0.length; let dMin = 99; const L = watch(W, 600, (t, m, l) => { if (l.breach == null) for (const z of pen(W)) dMin = Math.min(dMin, z); return false; }, 25);      // (once it is lost they are at the house)
     fault(L.first == null, "nobody came"); fault(L.bornAt > 0.5, "the crowd was furious the moment it existed: anger " + L.bornAt); fault(L.bornSouls > 3000, L.bornSouls + " people in one frame");
     fault(L.inView > 0, L.inView + " people came into being on the lens"); fault(L.breach != null && L.breach - L.first < 150, "from nobody to through the gate in " + (L.breach - L.first).toFixed(1) + " s");
     fault(L.breach == null, "a country this angry, left alone for ten minutes, never went for the gate");
