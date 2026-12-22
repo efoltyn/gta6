@@ -409,6 +409,8 @@
       inmate: ["Get off me!", "Let go!"],
       law: ["Let go of me!", "You're making it worse."],
     },
+    // something blew up beside him
+    deaf: { "*": ["What? What?", "I can't hear you!", "My ears!"], kid: ["My ears hurt!"] },
     // on the floor or against a wall, with a hole in him
     wounded: { "*": ["Help! I'm shot!", "Somebody! Over here!", "My leg. I can't walk.", "Call somebody. Please."], law: ["Officer down!", "I'm hit!"], soldier: ["I'm hit!", "Medic!"], kid: ["It hurts!", "Help me!"] },
     carried: { "*": ["Someone help me!", "Help! Somebody help!", "Put me down!"] },

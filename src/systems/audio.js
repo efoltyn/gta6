@@ -1481,6 +1481,22 @@
     return src;
   }
 
+  /* YOUR EARS AFTER A BLAST (city/crashfx.js): the world goes dull and far off
+     and a thin tone stands in it, for a few seconds. k 0..1 how near it was. */
+  function deafen(k) {
+    if (!ctx || !pressureFilter || !pressureGain || !(k > 0.05)) return;
+    k = Math.min(1, k);
+    const t = ctx.currentTime, back = 2.5 + 6 * k;
+    try {
+      pressureFilter.frequency.cancelScheduledValues(t); pressureFilter.frequency.setValueAtTime(2600 - 2000 * k, t + 0.09);
+      pressureFilter.frequency.setValueAtTime(2600 - 2000 * k, t + 0.09 + back * 0.35); pressureFilter.frequency.exponentialRampToValueAtTime(22000, t + 0.09 + back);
+      pressureGain.gain.cancelScheduledValues(t); pressureGain.gain.setValueAtTime(0.75 - 0.4 * k, t + 0.09); pressureGain.gain.exponentialRampToValueAtTime(1, t + 0.09 + back);
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = "sine"; o.frequency.value = 3400;
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.006 + 0.008 * k, t + 0.12); g.gain.exponentialRampToValueAtTime(0.0001, t + back);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + back + 0.05);
+    } catch (e) {}
+  }
+  CBZ.audioDeafen = deafen;
   // ---- per-weapon voice for NPC/remote gunfire ------------------------------
   // CBZ.gunVoice(weaponName, dist): plays the right gun voice for whatever the
   // shooter is actually holding (names are the loose actor strings — "Pistol",

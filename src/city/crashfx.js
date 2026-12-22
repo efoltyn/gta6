@@ -2185,7 +2185,7 @@
         const cause = opts.cause ||
           (opts.ordnance === "nuke" ? "nuclear blast" : "explosion");
         tS = performance.now();
-        applyBlastDamage(x, z, gR, power, byPlayer, null, null, cause);
+        applyBlastDamage(x, z, gR, power, byPlayer, null, null, cause, elevated ? cy - 1.1 : gy);
         stg("fx.damage", tS);
       }
     }
@@ -2228,7 +2228,65 @@
   // crowd circle-kill, peds, cops, and the player, scaled by distance/power.
   // Both cityExplosion and cityAirstrikeExplosion route through this so they hurt
   // people identically. (force/fling let an airstrike fling bodies harder.)
-  function applyBlastDamage(x, z, R, power, byPlayer, force, fling, cause) {
+  /* WHOEVER LIVES THROUGH IT. One step outside the deadly ring nothing happened
+     to anybody: a man stood at three metres from a grenade and walked on. Now:
+       near (to R, six metres past the ring at most)  thrown, turning over in the
+         air, cut by what flew, down where he lands, up again on his own;
+       further (twice R)  knocked off his feet, away from it;
+       both get up DEAF: hands on their ears, no word reaches them, for a while.
+     A wall between is a wall. You are one of them. The nearest are thrown as
+     bodies (the solver's places are few); a bomb does not lay a district flat. */
+  const _lvHit = {}, _lvO = { filter: function (c) { return !c.car && !c.ent && !c._street; } };
+  function blastLiving(x, z, y, R, LR, power, byPlayer, cause) {
+    const B = CBZ.body, R1 = Math.min(R, LR + 6), R2 = Math.min(2 * R, LR + 14), phone = CBZ.deviceClass === "phone";
+    if (!B || !B.knockdown || !(R1 > 0)) return;
+    y = y == null ? floorAt(x, z) : y;
+    const L = [], see = function (a, me, cop) {
+      if (!a || a.dead || !a.pos || a.inCar || a._npcAttached || a._parked || a.culled || a.animal) return;
+      const dx = a.pos.x - x, dz = a.pos.z - z, d = Math.hypot(dx, dz);
+      if (d > R2 || Math.abs((a.pos.y || 0) - y) > 3.5) return;
+      if (d > 0.6 && CBZ.rayColliders && CBZ.rayColliders(x, y + 1.1, z, dx / d, 0, dz / d, d - 0.35, _lvHit, _lvO)) return;
+      L.push({ a, d, ux: d > 0.05 ? dx / d : 1, uz: d > 0.05 ? dz / d : 0, me, cop });
+    };
+    for (const p of CBZ.cityPeds || []) see(p);
+    for (const c of CBZ.cityCops || []) see(c, false, true);
+    for (const m of CBZ.cityMedics || []) see(m);
+    const P = CBZ.player, pa = CBZ.city && CBZ.city.playerActor;
+    if (P && pa && !P.dead && !P.driving && !P._aircraft && !P._swim && !P._vehicle) see(pa, true);
+    L.sort(function (p, q) { return p.d - q.d; });
+    let thrown = 0;
+    const one = function (v, i) {
+      const a = v.a; if (a.dead || i > (phone ? 14 : 30)) return;
+      if (v.d < R1) {
+        const k = 1 - Math.max(0, v.d - LR * 0.6) / Math.max(0.5, R1 - LR * 0.6), j = 0.85 + 0.3 * rng();
+        if (!v.me) {
+          const dmg = Math.round(60 * power * k * k * j) + 4;
+          if (v.cop) { if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, dmg, { fromX: x, fromZ: z, force: 2, fling: 0, byPlayer: byPlayer, cause: cause }); }
+          else {
+            if (a.hp != null) a.hp -= dmg;
+            // what flew: one hole, in a leg or an arm mostly
+            if (CBZ.vitals && k > 0.35) { const u = rng(); try { CBZ.vitals.wound(a, { kind: "blast", zone: u < 0.3 ? "legL" : u < 0.6 ? "legR" : u < 0.75 ? "armL" : u < 0.9 ? "armR" : "abdomen", cal: 0.6, critical: a.hp != null && a.hp <= 0, by: byPlayer ? pa : null, fromX: x, fromZ: z, dirX: v.ux, dirZ: v.uz }); } catch (e) {} }
+            if (!a.dead && a.hp != null && a.hp <= 0) a.hp = 1;                 // (down and bleeding: vitals has him)
+          }
+          if (a.dead) return;
+        }
+        // off his feet and over: so much of a turn as the time in the air allows
+        const up = (2.6 + 2.6 * k) * j, out = (2.8 + 3.4 * k) * j, air = (up + Math.sqrt(up * up + 31)) / 22, w = Math.min(9, 6.283 * (0.25 + 0.65 * k) / air) * (rng() < 0.35 ? -1 : 1);
+        const vel = { vx: v.ux * out, vy: up, vz: v.uz * out, wx: v.uz * w, wz: -v.ux * w, loose: 1.6 + 1.6 * k };
+        let ok = false;
+        if (v.me ? !!CBZ.playerThrow : (thrown < (phone ? 2 : 10) && CBZ.ragdollThrow)) { try { ok = v.me ? CBZ.playerThrow(vel) : CBZ.ragdollThrow(a, vel); } catch (e) { ok = false; } }
+        if (ok) thrown++; else B.hit(a, { dir: { x: v.ux, z: v.uz }, force: out, fling: up });
+      } else if (v.me ? v.d < R * 1.5 : true) {
+        B.knockdown(a, { dir: { x: v.ux, z: v.uz }, force: 3 + 2 * rng(), t: v.me ? 1.2 : 1.8 + 2.2 * rng(), fall: { ko: false }, forceDown: v.me });
+      }
+      if (v.me) { if (CBZ.audioDeafen) CBZ.audioDeafen(1 - 0.75 * v.d / R2); }
+      else if (CBZ.cityDeafen) CBZ.cityDeafen(a, 7 + 9 * (1 - v.d / R2) + 3 * rng());
+    };
+    // (a phone takes a few of them a frame, the nearest first)
+    const later = phone && CBZ.impact && CBZ.impact.later;
+    for (let i = 0; i < L.length; i++) { const v = L[i], n = i; if (!later || i < 2 || CBZ.impact.later("dmg.living", function () { one(v, n); }) === false) one(v, n); }
+  }
+  function applyBlastDamage(x, z, R, power, byPlayer, force, fling, cause, y) {
     force = force == null ? 9 : force; fling = fling == null ? 6 : fling;
     cause = cause || "explosion";
     // ---- THE OTHER ROSTERS (2026-08-06) ---------------------------------
@@ -2282,21 +2340,27 @@
       if (CBZ.cityRecordsWakeNear && LR <= 60 && !recordsLater(x, z, LR, force, fling, byPlayer, cause)) { try { CBZ.cityRecordsWakeNear(x, z, LR, "blast"); } catch (e) {} }
       tD = stg("dmg.wake", tD);
       const mob = !!(CBZ.isMobileDevice && CBZ.impact && CBZ.impact.later);
+      // how hard, by how far he stood from it: at his feet he is thrown over the
+      // street, at the rim of the deadly ring he is knocked off his legs
+      const hitOf = function (v) {
+        const d = Math.hypot(v.pos.x - x, v.pos.z - z) / Math.max(0.5, LR);
+        return { fromX: x, fromZ: z, force: force * (1.9 - 1.5 * Math.min(1, d)), fling: fling, byPlayer: byPlayer, cause: cause };
+      };
+      const reached = function (v) { if (!v || v.dead || !v.pos) return false; const dx = v.pos.x - x, dz = v.pos.z - z; return dx * dx + dz * dz <= LR2; };
       if (!mob) {
-        for (const p of (CBZ.cityPeds || []).slice()) { if (p.dead) continue; const dx = p.pos.x - x, dz = p.pos.z - z; if (dx * dx + dz * dz <= LR2 && CBZ.cityKillPed) CBZ.cityKillPed(p, { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer }, cause); }
-        for (const m of (CBZ.cityMedics || [])) { if (!m || m.dead) continue; const dx = m.pos.x - x, dz = m.pos.z - z; if (dx * dx + dz * dz <= LR2 && CBZ.cityKillPed) CBZ.cityKillPed(m, { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer }, cause); }
-        for (const c of (CBZ.cityCops || [])) { if (c.dead) continue; const dx = c.pos.x - x, dz = c.pos.z - z; if (dx * dx + dz * dz <= LR2 && CBZ.cityHurtCop) CBZ.cityHurtCop(c, 9999, { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer }); }
+        for (const p of (CBZ.cityPeds || []).slice()) if (reached(p) && CBZ.cityKillPed) CBZ.cityKillPed(p, hitOf(p), cause);
+        for (const m of (CBZ.cityMedics || [])) if (reached(m) && CBZ.cityKillPed) CBZ.cityKillPed(m, hitOf(m), cause);
+        for (const c of (CBZ.cityCops || [])) if (reached(c) && CBZ.cityHurtCop) CBZ.cityHurtCop(c, 9999, hitOf(c));
       } else {
         const vic = [];
         for (const p of (CBZ.cityPeds || [])) { if (!p || p.dead || !p.pos) continue; const dx = p.pos.x - x, dz = p.pos.z - z; if (dx * dx + dz * dz <= LR2) vic.push([0, p]); }
         for (const m of (CBZ.cityMedics || [])) { if (!m || m.dead || !m.pos) continue; const dx = m.pos.x - x, dz = m.pos.z - z; if (dx * dx + dz * dz <= LR2) vic.push([0, m]); }
         for (const c of (CBZ.cityCops || [])) { if (!c || c.dead || !c.pos) continue; const dx = c.pos.x - x, dz = c.pos.z - z; if (dx * dx + dz * dz <= LR2) vic.push([1, c]); }
-        const hitOpt = { fromX: x, fromZ: z, force: force, fling: fling, byPlayer: byPlayer };
         const applyVic = function (it) {
           const v = it[1];
           if (!v || v.dead) return;
-          if (it[0] === 0) { if (CBZ.cityKillPed) CBZ.cityKillPed(v, hitOpt, cause); }
-          else { if (CBZ.cityHurtCop) CBZ.cityHurtCop(v, 9999, hitOpt); }
+          if (it[0] === 0) { if (CBZ.cityKillPed) CBZ.cityKillPed(v, hitOf(v), cause); }
+          else { if (CBZ.cityHurtCop) CBZ.cityHurtCop(v, 9999, hitOf(v)); }
         };
         const syncN = Math.min(CBZ.deviceClass === "phone" ? 1 : 2, vic.length);
         for (let k = 0; k < syncN; k++) applyVic(vic[k]);
@@ -2315,6 +2379,7 @@
           : (d < R ? Math.round(85 * power * (1 - d / (R + 0.01))) : 0);
         if (dmg > 0 && CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(dmg, x, z, cause === "nuclear blast" ? "killed by a nuclear blast" : "caught in an explosion", false, null, false);
       }
+      if (cause !== "nuclear blast") blastLiving(x, z, y, R, LR, power, byPlayer, cause);
     }
 
     // ---- B5: STRUCTURAL BLAST DAMAGE — every player-built piece (systems/
