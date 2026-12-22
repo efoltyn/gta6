@@ -11185,7 +11185,7 @@
         // round something: slowly. Somebody else's turn on a narrow stretch: he waits before it. A siren: to the kerb
         if (c._round) target = Math.min(target, RS.pace(c));
         const hd = RS.hold(c); if (hd != null) { if (useIdm) idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.3, hd + IDM.s0), c.v, c)); if (hd < 0.8) target = 0; }
-        const Y = RS.yield(c); if (Y) { const l0 = r.vertical ? c.pos.x - r.x : c.pos.z - r.z; target = Math.min(target, Y.stop ? (Math.abs(Y.lat - l0) > 0.35 ? 2.6 : 0) : 6); }
+        const Y = RS.yield(c); if (Y) { const l0 = r.vertical ? c.pos.x - r.x : c.pos.z - r.z; target = Math.min(target, Y.stop ? (Math.abs(Y.lat - l0) > 0.35 ? 2.6 : 0) : Y.go || 6); }
       }
       if ((c._knock && !c._goes) || c._standing) target = 0;             // (he has just touched somebody, or is out of his car)
 
