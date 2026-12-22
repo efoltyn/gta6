@@ -80,9 +80,11 @@
   }
   function window_(l) {
     const v = lit(l); if (v === null && l._lampOff !== true) return;
-    const b = l.building, c = centre(l), h = span(b), y = Number.isFinite(b.oy) ? b.oy : 0, p = b.frameYaw ? 0.6 : 1.2;
+    // its windows stand in its walls; the panes of a bay, a turret or a porch gable up to three metres before them
+    const b = l.building, c = centre(l), h = span(b), y = Number.isFinite(b.oy) ? b.oy : 0, p = b.frameYaw ? 0.6 : 1.2, q = 2.9;
     l._lampOff = v === false;
-    if (CBZ.cityInteriorGlowLamp) CBZ.cityInteriorGlowLamp(c.x - h.x - p, c.x + h.x + p, y - 1, y + (b.h || 12) + 6, c.z - h.z - p, c.z + h.z + p, v === null ? null : v ? SHARE : 0);
+    if (CBZ.cityInteriorGlowLamp) CBZ.cityInteriorGlowLamp(c.x - h.x - q, c.x + h.x + q, y - 1, y + (b.h || 12) + 6, c.z - h.z - q, c.z + h.z + q, v === null ? null : v ? SHARE : 0,
+      function (x, z, keep) { return keep || Math.abs(x - c.x) < h.x + p && Math.abs(z - c.z) < h.z + p; });
   }
   const seats = new Map();
   function key(x, z) { return Math.round(x) + "," + Math.round(z); }

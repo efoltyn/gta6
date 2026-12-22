@@ -7437,6 +7437,19 @@
       // ran across it goes as well (reach)
       if (backDoor) holes.push({ s: backDoor.s, t0: backDoor.t - DOORW / 2, t1: backDoor.t + DOORW / 2, y0: -1, y1: DOORH, reach: 0.6 });
       if (kitRecs.length) FO.cutRecs(kitRecs, holes, { w: w, d: d, wt: WT, isGlass: kitIsGlass });
+      /* A HOUSE'S PAINTED PANES. What stands proud of the wall (a bay, a turret, a
+         dormer, a gable's attic window) is a box in the glass colour with nothing
+         behind it: two black windows on the front of a lit house. Each gets the
+         painted room every other window has, on its outer face, and goes with the
+         household (city/household.js). Houses only: a tower's crown has thousands; and
+         not the villa's tower (an open arcade) nor the Greek gable's loft light. */
+      if (CBZ.cityInteriorGlow && kitGlass && storeys <= 4 && dressedId && dressedId !== "romanvilla" && dressedId !== "greekrev" && (HOUSE_STYLES[dressedId] || TOWNHOUSE_STYLES[dressedId])) for (const r of kitRecs) {
+        const alongX = r[3] > r[5], span = alongX ? r[3] : r[5], thin = alongX ? r[5] : r[3];
+        if (!kitGlass.has(r[6] >>> 0) || thin > 0.14 || span < 0.3 || r[4] < 0.5) continue;
+        const c = alongX ? r[2] : r[0], half = (alongX ? d : w) / 2;
+        for (const s of Math.abs(c) > half - 0.1 ? [Math.sign(c)] : [-1, 1])                 // (a bay's cheek or a turret's pane may face either way)
+          CBZ.cityInteriorGlow(bgroup, ox + r[0] + (alongX ? 0 : s * thin / 2), r[1], oz + r[2] + (alongX ? s * thin / 2 : 0), span / 1.04, r[4] / 1.04, alongX ? { x: 0, z: s } : { x: s, z: 0 }, { lit: false, warm: 0.8, inset: -0.01, keep: true });
+      }
       for (const r of kitRecs) dbox(r[0], r[1], r[2], r[3], r[4], r[5], r[6]);
       kitRecs.length = 0;
       if (kitTint) {
