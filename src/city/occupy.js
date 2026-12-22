@@ -312,11 +312,13 @@
     if (!CBZ.groundAt) return null;
     try { const g = CBZ.groundAt(x, z, fromY); return Number.isFinite(g) ? g : null; } catch (e) { return null; }
   }
+  let _liftN = 0;
   const LIFT_ORDER = (CBZ.PRIO && CBZ.PRIO.after && CBZ.PRIO.PED_BRAIN != null)
     ? CBZ.PRIO.after(CBZ.PRIO.PED_BRAIN, 90) : 34.9;
   if (CBZ.onUpdate) CBZ.onUpdate(LIFT_ORDER, function (dt) {
     if (!CFG.OCCUPY_V1) return;
     dt = dt > 0 ? dt : 0.016;
+    _liftN++;
     for (let i = LIFTED.length - 1; i >= 0; i--) {
       const p = LIFTED[i];
       // a corpse leaves the sweep: holding a dead body at storey height means
@@ -342,6 +344,7 @@
         p._floorReal = !!p._floorSeen || (moved && !CBZ.cityAccessAt(p.pos.x, p.pos.y, p.pos.z));
       }
       if (p._floorReal) {
+        if (CBZ.deviceClass === "phone" && (i + _liftN) % 3) continue;      // (bookkeeping; whoever is HELD, below, is held in every step)
         // a resident: his feet are peds.js's; the storey is the one he is on
         if (!(p.pos.y > 0.2)) { p._occupyY = 0; p._floorReal = false; LIFTED.splice(i, 1); continue; }
         const onFlight = CBZ.stairs && CBZ.stairs.flightAt && CBZ.stairs.flightAt(p.pos.x, p.pos.z, p.pos.y);
@@ -1588,7 +1591,7 @@
   const ORDER = (CBZ.PRIO && CBZ.PRIO.after) ? CBZ.PRIO.after(CBZ.PRIO.POLICE, 7) : 35.07;
   // just after POLICE(35) so an alarm raised here is executed by the ped
   // brain (34) on the NEXT tick, exactly like aigoals.js's layering.
-  if (CBZ.onUpdate) CBZ.onUpdate(ORDER, function (dt) {
+  if (CBZ.onUpdate) CBZ.onThird(ORDER, function (dt) {
     if (!CFG.OCCUPY_V1) return;
     if (!CBZ.game || CBZ.game.mode !== "city") return;
     if (!REG.length) return;
@@ -1686,7 +1689,7 @@
      ====================================================================== */
   if (CFG.OCCUPY_CIVIC == null) CFG.OCCUPY_CIVIC = true;
   let civicDone = false;
-  if (CBZ.onUpdate) CBZ.onUpdate((CBZ.PRIO && CBZ.PRIO.after) ? CBZ.PRIO.after(CBZ.PRIO.POLICE, 8) : 35.08, function () {
+  if (CBZ.onUpdate) CBZ.onThird((CBZ.PRIO && CBZ.PRIO.after) ? CBZ.PRIO.after(CBZ.PRIO.POLICE, 8) : 35.08, function () {
     if (civicDone || !CFG.OCCUPY_V1 || !CFG.OCCUPY_CIVIC) return;
     if (!CBZ.game || CBZ.game.mode !== "city") return;
     const A = CBZ.city && CBZ.city.arena;

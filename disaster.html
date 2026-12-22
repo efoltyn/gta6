@@ -421,7 +421,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the GLTF/DRACO/RGBE/3MF loaders, BufferGeometryUtils, the meshlet
      pipeline). Built by tools/three/build.mjs from tools/three/entry.js; the
      r128 build and its separate loader scripts are gone. -->
-<script src="src/vendor/three.r187.js?v=perf1222m"></script>
+<script src="src/vendor/three.r187.js?v=perf1222s"></script>
 <!-- real frustum culling for InstancedMesh pools (every camera, shadow pass included); must precede every InstancedMesh -->
 <script src="src/core/instcull.js?v=diet1222b"></script>
 <!-- procedural backdrop terrain: noise (public-domain simplex/perlin) then
@@ -454,7 +454,7 @@ document.body.appendChild(b);}}catch(e){}})();
 ============================================================ -->
 
 <!-- 0. namespace + constants -->
-<script src="src/config.js?v=perf1222h+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a"></script>
+<script src="src/config.js?v=perf1222s+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a"></script>
 <!-- CITY SLICES (?slice=name|x,z,r): one piece of Gang City booted as its own world.
      Parses the URL only; with no slice every helper answers "keep". -->
 <script src="src/core/texfree.js?v=sweep1222h+mem1220c+mem1220f+shell1222+keep1222"></script>
@@ -585,7 +585,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- NEWS ONE (city/newsroom.js): the one news channel, its one canvas and
      the one TV set, shared by every screen in the game. Before world/lounge.js
      (the prison dayroom set) and every city/ room that hangs a TV. -->
-<script src="src/city/newsroom.js?v=perf1222n"></script>
+<script src="src/city/newsroom.js?v=perf1222s"></script>
 <!-- the NEWS ONE studio (city/newsstudio.js): the real anchor at a real desk,
      the field camera, and the one shared render behind every TV picture -->
 <script src="src/city/newsstudio.js?v=perf1222n+gov3"></script>
@@ -658,7 +658,7 @@ document.body.appendChild(b);}}catch(e){}})();
      through a shut door opens it if cleared (the city door kit, the prison
      door registry), is refused if not, and it shuts behind them. Asked by
      CBZ.moves.step and by systems/navgrid.js. -->
-<script src="src/systems/bodydoors.js?v=r23c+push1210"></script>
+<script src="src/systems/bodydoors.js?v=perf1222s+push1210"></script>
 <!-- A SOLDIER (entities/soldier.js): rifle carries, cover, reload, the throw,
      hit reactions, wounds, the dive and the crawl, on the shared body. -->
 <!-- SOLDIER KIT (entities/combatkit.js): plate carriers, helmets, eye pro,
@@ -681,7 +681,7 @@ document.body.appendChild(b);}}catch(e){}})();
      of typed arrays (position, clip, look, affiliation, alive/hurt/dead). It
      draws through crowdgpu.js, takes every blast, round, car and nuke through
      one damage path, and counts the dead for the news. After crowdgpu. -->
-<script src="src/entities/crowdstore.js?v=r29l+lane1212+mem1220j+mem1220k"></script>
+<script src="src/entities/crowdstore.js?v=perf1222s+lane1212+mem1220j+mem1220k"></script>
 <!-- CBZ.verbs: THE ONE library of what two people do to each other with their
      hands, for every game: grab, carry, throw, shove, tackle, cuff, frisk,
      drag, escort, choke, shield, mug (verbs.js), the bodies both of them wear
@@ -882,7 +882,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
-<script src="src/systems/bodymove.js?v=perf1222g+fix1214"></script>
+<script src="src/systems/bodymove.js?v=perf1222s+fix1214"></script>
 <!-- LADDERS (systems/climb.js): the one climb for every body; physics.js hands it the player while on one. -->
 <script src="src/systems/climb.js?v=speedway1009"></script>
 <!-- The tower post officers (entities/towerwatch.js): after guards.js, prisonkit.js (CBZ.prisonTowers) and climb.js. -->
@@ -1409,10 +1409,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/moves_posture.js?v=ar1223"></script>
 <!-- BED COVER: a sleeper goes under a real cloth duvet (systems/bedcover.js). -->
 <script src="src/systems/bedcover.js?v=night1222e"></script>
-<script src="src/city/economy.js?v=su1223"></script>
+<script src="src/city/economy.js?v=perf1222s"></script>
 <script src="src/city/clothes.js?v=r29a+neck1213+armourhats1213"></script>
-<script src="src/entities/dutykit.js?v=r30c"></script>
-<script src="src/entities/wornkit.js?v=r30c"></script>
+<script src="src/entities/dutykit.js?v=anatomy1122"></script>
+<script src="src/entities/wornkit.js?v=r29a"></script>
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
      act executor. Pure logic; wanted.js and police.js bind into it. -->
@@ -1679,7 +1679,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- The word on every button is a verb (city/verbword.js CBZ.cityVerbWord);
      before interactions.js, whose row renderer prints through it. -->
 <script src="src/city/verbword.js?v=btn1011"></script>
-<script src="src/city/interactions.js?v=fw11+leaf1209+aptflow1209+bagbody1210+trunkped1214+fix1214+front1220+chop1222"></script>
+<script src="src/city/interactions.js?v=perf1222s+leaf1209+aptflow1209+bagbody1210+trunkped1214+fix1214+front1220+chop1222"></script>
 <!-- THE VERB WHEEL (Q / a touch tap): everything you can do to the thing you
      look at, laid round it; orders about a third person start here. Reads
      city/interactions.js's wheelOf/fireOn. -->
@@ -1822,7 +1822,7 @@ document.body.appendChild(b);}}catch(e){}})();
      real fixtures) and freed when you leave. After storegoods (same lazy
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
-<script src="src/city/fitout.js?v=fw5+house1122r3+l3dh+ten1209+city1213+mem1220b+mem1220i"></script>
+<script src="src/city/fitout.js?v=perf1222s+house1122r3+l3dh+ten1209+city1213+mem1220b+mem1220i"></script>
 <script src="src/city/fitout_plans.js?v=r26c+house1122r2+l3d+l3d3h+ten1209"></script>
 <script src="src/city/fitout_block.js?v=l3d1"></script>
 <!-- IS ANYBODY UP IN THAT HOUSE: one answer for its windows (interiorlight.js),
@@ -1851,7 +1851,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- WHO HOLDS A BLOCK, SPRAYED ON ITS WALL (city/turftags.js): the set's letters in
      its colour on the front of every building it claims. Reads the lot record
      through CBZ.cityLotFront (playergang.js above). -->
-<script src="src/city/turftags.js?v=fc1222+phone3+mem1220c+mem1220e+mem1220i"></script>
+<script src="src/city/turftags.js?v=perf1222s+phone3+mem1220c+mem1220e+mem1220i"></script>
 <!-- sims-overhaul wave 1: drivable military hardware + smart team combat (self-contained, self-registering via CBZ.interactions) -->
 <!-- STRATEGIC LAYER part 2 — the B-2 (registers into the militaryvehicles
      seam above), the bunker-buster and the nuke. Conventional blasts use the
@@ -2079,7 +2079,7 @@ document.body.appendChild(b);}}catch(e){}})();
      from real anatomy, or the attacker's own built body; wounds.js strikes
      each tooth against the bitten body. Before wounds.js. -->
 <script src="src/systems/dentition.js?v=bite1122b"></script>
-<script src="src/systems/wounds.js?v=perf1222a+corpse1213+limbwrap1213"></script>
+<script src="src/systems/wounds.js?v=perf1222s+corpse1213+limbwrap1213"></script>
 <!-- BLOOD IS EARNED — the disaster island's trauma ledger + cause table.
      Owner-filmed: gore fired on EVERY survival death (a man who FROZE SOLID
      sprayed arterial red) and never for the violent, physical, player-caused
@@ -2681,7 +2681,7 @@ document.body.appendChild(b);}}catch(e){}})();
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
 <script src="src/core/gfx.js?v=roomlight1222q"></script>
-<script src="src/core/loop.js?v=perf1222m+hd1220+mem1220i+mem1220j"></script>
+<script src="src/core/loop.js?v=perf1222s+hd1220+mem1220i+mem1220j"></script>
 <script src="src/frontier/world.js?v=fw17&frontier1220+front1221+mtn1221+fc1221-feet"></script>
 <script src="src/frontier/land.js?v=fw18"></script>
 <script src="src/frontier/trees.js?v=fw18"></script>

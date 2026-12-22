@@ -1501,7 +1501,7 @@
       if (p._cbSig && (p._parked || p.culled)) release(p);
     }
   }
-  if (CBZ.onUpdate) CBZ.onUpdate(33.9, update);   // just before peds (34): the clock is fresh for every think
+  if (CBZ.onUpdate) CBZ.onThird(33.9, update);   // just before peds (34): the clock is fresh for every think
   function reset() {
     const peds = CBZ.cityPeds || [];
     for (let i = 0; i < peds.length; i++) if (peds[i]) release(peds[i]);

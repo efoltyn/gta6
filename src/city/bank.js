@@ -553,7 +553,7 @@
   // engine tick must run even when fixtures can't (no THREE / no onUpdate yet):
   // register it on its own so loans amortize regardless of the branch build.
   if (CBZ.onUpdate) {
-    CBZ.onUpdate(45.9, function (dt) {
+    CBZ.onThird(45.9, function (dt) {
       if (!g) return;
       // persistence plumbing runs regardless of play-state (and headless): the
       // save wraps must be installed so any commit stamps loans, and a ledger
@@ -1807,7 +1807,7 @@
   }
 
   // ---- per-frame: vis-gate the fixtures, keep the paper honest ------------------
-  CBZ.onUpdate(38.4, function (dt) {
+  CBZ.onThird(38.4, function (dt) {
     if (!g || !econOn()) { if (S.group && S.group.visible) S.group.visible = false; S.near = false; if (paperUp()) paperDown(); return; }
     wireFixtures();
     const P = CBZ.player;
@@ -3791,7 +3791,7 @@
     return sf;
   }
   let _siteNext = -1;
-  if (CBZ.onUpdate) CBZ.onUpdate(47.61, function () {
+  if (CBZ.onUpdate) CBZ.onThird(47.61, function () {
     if (!STORE_SITES.length || !g || g.mode !== "city") return;
     const Pl = CBZ.player;
     if (!Pl || !Pl.pos) return;

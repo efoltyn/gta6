@@ -1449,7 +1449,7 @@
      a slot we write this frame is read by the shipped brains on the next one.
      ====================================================================== */
   const TICK = (CBZ.PRIO && CBZ.PRIO.after) ? CBZ.PRIO.after(CBZ.PRIO.POLICE, 79) : 35.79;
-  if (CBZ.onUpdate) CBZ.onUpdate(TICK, function (dt) {
+  if (CBZ.onUpdate) CBZ.onThirdDriving(TICK, function (dt) {
     if (!on()) return;
     if (!g || g.mode !== "city") return;
     registerVerbs();

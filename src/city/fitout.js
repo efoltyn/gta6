@@ -1700,7 +1700,7 @@
   }
   const _fitCand = [];
   function _cmpFitDist(a, b2) { return a.dist - b2.dist; }
-  CBZ.onUpdate(37.7, function (dt) {
+  CBZ.onThirdDriving(37.7, function (dt) {
     const g = CBZ.game;
     if (!g || g.mode !== "city" || CFG.FITOUT === false) { if (LIVE.length) disposeAll(); return; }
     if (LIVE.length) {
