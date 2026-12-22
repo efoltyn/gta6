@@ -37,6 +37,13 @@ function stepMan(m, sdt) {
       if (!CBZ.wildlifeDeathStep || !CBZ.wildlifeDeathStep(m, sdt)) m.tumble = false;
       return;
     }
+    // the shared fall (systems/bodyfall.js), when no solver took him (death.js)
+    if (m.bodyfall) {
+      let on = false;
+      try { on = CBZ.bodyFall.tick(m, sdt); } catch (e) { on = false; }
+      if (!on || CBZ.bodyFall.asleep(m)) m.bodyfall = false;
+      return;
+    }
     if (m.dieT > 0 && m.dieT < 1) {
       m.dieT = Math.min(1, m.dieT + sdt * 2.4);
       const k = 1 - (1 - m.dieT) * (1 - m.dieT);

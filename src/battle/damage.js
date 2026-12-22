@@ -173,8 +173,12 @@ function killMan(m, imp) {
       emitWar("streak", { team: by.team, id: by.id, name: manName(by), kills: by.kills });
     }
   }
-  // sprawl: the rig's own death variety; the topple is ours (caller owns it)
-  if (m.char && CBZ.deathPose) { try { CBZ.deathPose(m.char, m.i * 3.7 + 1.3, lcg()); } catch (e) {} }
+  /* (NOT the sprawl. CBZ.deathPose used to be called here: it writes a finished
+     heap, arms flung and knees drawn up, onto a rig that is still standing, and
+     the ragdoll starts from the joints as they are drawn. So every man shot on
+     his feet flashed into a starfish, upright, and then fell. A body falls from
+     the pose it is in.) */
+  lcg();                                  // (the draw it took: the page's stream is what it was)
   m.dieT = 0.0001;
   m.dieDir = lcg() < 0.5 ? -1 : 1;
   if (m.vehicle) vehicleWrecked(m, imp);
@@ -186,8 +190,10 @@ function killMan(m, imp) {
     try {
       CBZ.scene.attach(prop);
       m._weaponProp = null; m._weaponPropId = null;
+      // (out of a hand that has let go: it falls with him, it is not thrown up in the air)
+      const lying = m.downed || m.stance === "prone";
       CBZ.weaponPhysics.drop(prop, {
-        vx: (lcg() - 0.5) * 2.4, vy: 1.6 + lcg(), vz: (lcg() - 0.5) * 2.4,
+        vx: (m._vx || (imp && imp.vx) || 0) * 0.6 + (lcg() - 0.5) * (lying ? 0.4 : 1.4), vy: (lying ? 0.1 : 0.35) + lcg() * 0.3, vz: (m._vz || (imp && imp.vz) || 0) * 0.6 + (lcg() - 0.5) * (lying ? 0.4 : 1.4),
         source: "npcwar-death",
       });
       dropGuns.push(prop);

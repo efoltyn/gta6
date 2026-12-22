@@ -482,10 +482,21 @@ function massEvents(E, n) {
     } else if (ty === EV.hit) {
       const m = STORE.ref[a];
       if (m && m.puppet && !m.dead && m.char && CBZ.soldier && CBZ.soldier.hit) {
-        const by = b >= 0 ? STORE.ref[b] || { pos: { x: C.x[b], z: C.z[b] } } : null;
-        let dx = 0, dz = 1;
-        if (by) { dx = m.pos.x - by.pos.x; dz = m.pos.z - by.pos.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; }
-        try { CBZ.soldier.hit(m.char, { sev: Math.min(1, v * 1.6 + 0.15), dirX: dx, dirZ: dz }); } catch (e) {}
+        // where it took him and the way it was going (the core's own trace), and what it leaves: a limp, a
+        // dead arm, a hand on the gut. Never the rig's own knock-down: whether he goes down is the core's to
+        // say, and a rig that fell on its own got up again while its man was still shooting.
+        if (!C.down[a]) {
+          try { CBZ.soldier.hit(m.char, { sev: Math.min(0.76, v * 1.2 + 0.15), dirX: Math.sin(C.hda[a]), dirZ: Math.cos(C.hda[a]), zone: v > 0.08 ? _HITZ[C.hz[a]] || undefined : undefined, running: false }); } catch (e) {}
+        }
+      }
+    } else if (ty === EV.vault || ty === EV.dive) {
+      const m = STORE.ref[a];
+      if (m && m.puppet && !m.dead && m.char && CBZ.soldier && camDist2(m.pos) < 120 * 120) {
+        const h = C.heading[a], dx = ty === EV.vault ? C.cpx[a] - C.x[a] : Math.sin(h), dz = ty === EV.vault ? C.cpz[a] - C.z[a] : Math.cos(h), l = Math.hypot(dx, dz) || 1;
+        try {
+          if (ty === EV.dive) CBZ.soldier.dive(m.char);
+          else CBZ.soldier.vault(m.char, { ledgeX: C.x[a] + dx / l * 0.6, ledgeZ: C.z[a] + dz / l * 0.6, top: MASS.I.groundAt(C.x[a], C.z[a]) + v, dirX: dx / l, dirZ: dz / l, span: Math.max(0.3, l - 1.2), dur: C.vlt[a] });
+        } catch (e) {}
       }
     } else if (ty === EV.crack) {
       const m = STORE.ref[a];
@@ -874,47 +885,99 @@ MASS.densest = function (team) {
    row's mark; it fires when the row fires (massShots), flinches when the row
    is hit, falls when the row falls (puppetFalls). */
 const _PSTANCE = ["stand", "crouch", "prone"];
+const _HITZ = ["", "head", "torso", "gut", "armL", "armR", "legL", "legR"];      // core/infantry.js HITZ
 function puppetSync(m, dt) {
-  const C = STORE.cols, r = m.row;
+  const C = STORE.cols, r = m.row, MV = MASS.I.MOVE;
   if (m.dead) return;
   const age = Math.max(0, Math.min(0.15, simT - (MASS.lastStepT || simT)));
   const x = C.x[r] + C.vx[r] * age, z = C.z[r] + C.vz[r] * age;
+  const mv = C.mv[r], over = C.vlt[r] > 0;
   m.speed = Math.hypot(C.vx[r], C.vz[r]);
-  m.pos.set(x, HOST.bodyY ? HOST.bodyY(m, x, z) : C.y[r], z);
-  // facing: his path while he moves, his mark while he fights
-  const tg = C.tgt[r];
-  let want = C.heading[r];
-  if (m.speed < 0.2) want = C.face[r];
-  if (tg >= 0 && m.speed < 0.2) want = Math.atan2(C.x[tg] - x, C.z[tg] - z);
-  let d = want - m.yaw;
+  // (over a wall his feet are as high as the core has them; otherwise on the drawn ground)
+  m.pos.set(x, (HOST.bodyY ? HOST.bodyY(m, x, z) : C.y[r]) + (over ? C.y[r] - MASS.I.groundAt(C.x[r], C.z[r]) : 0), z);
+  /* HE FACES WHERE THE CORE FACES HIM. The core turns a body at a man's rate;
+     the rig only smooths its thirtieth-of-a-second steps. (Before, the rig
+     picked its own facing, his path or his mark, and whipped from one to the
+     other whenever he stopped.) */
+  let d = C.heading[r] - m.yaw;
   while (d > Math.PI) d -= Math.PI * 2;
   while (d < -Math.PI) d += Math.PI * 2;
-  m.yaw += d * Math.min(1, dt * 8);
+  m.yaw += d * Math.min(1, dt * 24);
   m.group.rotation.y = m.yaw;
   const p = C.postT[r] > 0 ? C.postTo[r] : C.post[r];
-  const st = C.down[r] ? "prone" : (m.speed > 3.0 && p === 0 ? "rush" : _PSTANCE[p] || "stand");
+  const st = C.down[r] ? "prone" : (((m.speed > 3.0 && mv === MV.rush) || mv === MV.drag) && p === 0 ? "rush" : _PSTANCE[p] || "stand");
   if (m.stance !== st) setStance(m, st === "rush" ? "stand" : st);
   m.stance = st;
   m.downed = !!C.down[r];
   m.routed = C.life[r] === 2;
   m.hp = C.hp[r];
   m.mag = C.mag[r]; m.reloadT = C.reloadT[r];
-  // his mark, for the rifle's aim (animFrame lays it on with actorAimAt)
+  // what he is fighting from: the rig ducks behind it, comes up over it, leans round it (ai/squad.js soldierRig)
+  const k = m.downed || over ? 0 : C.cvk[r];
+  m.inCover = !!k && mv !== MV.rush && mv !== MV.run;
+  if (m.inCover) {
+    const P = m.post || (m.post = {});
+    P.low = k === 1; P.x = C.cvx[r]; P.z = C.cvz[r]; P.px = k === 2 ? C.cpx[r] : null; P.pz = C.cpz[r];
+  }
+  m.up = !k || C.up[r] === 1;
+  m.blind = !!k && !m.up && simT - C.flashT[r] < 0.8;
+  /* HIS MARK, for the rifle's aim (animFrame lays it on with actorAimAt): only
+     while he could be aiming at it. A man running, crawling, going down,
+     getting up, changing magazines or ducked carries his rifle; he does not
+     run with it laid on somebody behind him. */
+  const tg = C.tgt[r];
   m.tgt = tg >= 0 ? (STORE.ref[tg] || massGhost(tg)) : null;
-  m.sees = tg >= 0 && C.expo[r] > 0;
+  const free = m.up && !over && !m.downed && !m.routed && C.postT[r] <= 0 && C.reloadT[r] <= 0 && C.aidOn[r] < 0 &&
+    (mv === MV.hold || mv === MV.glide || mv === MV.step || mv === MV.walk);
+  m.sees = tg >= 0 && C.expo[r] > 0 && free;
+  if (!m.sees && free && C.lkT[r] > 0 && simT - C.flashT[r] < 2.5) {
+    // covering fire into a place: the rifle is on the place
+    const T = m._spot || (m._spot = { ghost: true, spot: true, row: -1, pos: V(), aimY: 0.6, eyeH: 1, losY: 0.6, headY: 0.8, dead: false, fled: false, used: 0 });
+    T.team = m.team === "red" ? "blue" : "red"; T.used = simT;
+    T.pos.set(C.lkx[r], HOST.groundAt(C.lkx[r], C.lkz[r]), C.lkz[r]);
+    m.tgt = T; m.sees = true;
+  }
   m.slot = m.speed > 0.3 ? "move" : "fire";
   if (m._cqbT > 0) m._cqbT -= dt;
-  m.inCover = false;
   if (C.reloadT[r] > 0 && !m._rel && m.char && CBZ.soldier && CBZ.soldier.reload) {
     m._rel = true;
     try { CBZ.soldier.reload(m.char, { dur: Math.min(3, C.reloadT[r]) }); } catch (e) {}
   } else if (C.reloadT[r] <= 0) m._rel = false;
+  // a wounded man who starts to drag himself off comes out of the fall he is lying in
+  if (m.downed && m.speed > 0.12 && m.char && m.char.fall && m.char.fall.on) { m.char.fall.on = false; m.char._proneB = 1; }
 }
+/* HE GOES DOWN. Dead: the page's death (killMan: the ragdoll, the rifle on the
+   ground, the kill cam), told where the round took him, which way it was going
+   and how he was moving. Wounded: his legs go from under him (the one fall
+   every person in the game has, systems/bodyfall.js) and he lies there; before,
+   a man shot down lay down, the way he does to take aim. */
+const _pf = { by: null, core: true, zone: null, dirX: 0, dirZ: 1, vx: 0, vz: 0, lying: false, cause: null, J: 0, dvx: 0, dvz: 0, dvy: 0 };
 function puppetFalls(m, dead, by) {
   if (m.dead) return;
-  if (!dead) { m.downed = true; setStance(m, "prone"); return; }
-  // the page's death: the rig's own sprawl, the ragdoll, the rifle on the ground, the kill cam
-  killMan(m, { by: by, core: true });
+  const C = STORE.cols, r = m.row;
+  const zone = _HITZ[C.hz[r]] || "torso", dx = Math.sin(C.hda[r]), dz = Math.cos(C.hda[r]);
+  if (!dead) {
+    m.downed = true; setStance(m, "prone");
+    if (m.char && CBZ.bodyFall && CBZ.bodyFall.floorOnly && camDist2(m.pos) < 200 * 200) {
+      // (a man who will drag himself off goes down onto his front)
+      const fwd = C.cap[r] > 0.12;
+      try { CBZ.bodyFall.floorOnly(m.char, { dirX: fwd ? Math.sin(m.yaw) : dx, dirZ: fwd ? Math.cos(m.yaw) : dz, zone: zone, dead: false, ko: false, hold: true }); } catch (e) {}
+      m._woundSet = true;            // (he is on the floor: no second pose for the wound)
+    }
+    return;
+  }
+  const L = MASS.lastBlast, blown = L && simT - L.t < 0.05 && Math.hypot(m.pos.x - L.x, m.pos.z - L.z) < L.R;
+  _pf.by = by; _pf.zone = zone; _pf.dirX = dx; _pf.dirZ = dz; _pf.lying = !!m.downed;
+  _pf.vx = C.vx[r]; _pf.vz = C.vz[r]; _pf.cause = null; _pf.J = 0; _pf.dvx = _pf.dvz = _pf.dvy = 0;
+  if (blown) {
+    /* thrown by the charge at his distance: the impulse goes with the blast's
+       own fall-off (Z = d / W^(1/3)), so the man on top of it flies and the one
+       at the edge is knocked over */
+    const d = Math.max(0.6, Math.hypot(m.pos.x - L.x, m.pos.z - L.z)), Z = d / Math.cbrt(L.W);
+    const dv = Math.min(12, 9 * Math.pow(1.5 / Math.max(0.6, Z), 1.5));
+    _pf.cause = "explosion"; _pf.J = dv * 80; _pf.dvx = dx * dv; _pf.dvz = dz * dv; _pf.dvy = dv * 0.45;
+  }
+  killMan(m, _pf);
 }
 function massBuild() {
   const Q2 = MASS.sq, C = STORE.cols;
@@ -1126,8 +1189,8 @@ MASS.takeRow = function (team, x, z) {
 MASS.blast = function (x, z, R, by, W) {
   if (!MASS.on || !MASS.I) return;
   const w = W > 0 ? W : 0.18 * Math.pow(Math.max(1, R) / 12, 3);
+  MASS.lastBlast = { t: simT, x: x, z: z, R: 12 * Math.cbrt(w / 0.18), W: w };     // (puppetFalls reads it)
   MASS.I.hurt({ kind: "blast", x: x, z: z, W: w, by: by && by.row != null ? by.row : -1 });
-  MASS.lastBlast = { t: simT, x: x, z: z, R: 12 * Math.cbrt(w / 0.18) };
   massEvents(MASS.I.events, MASS.I.nEv); MASS.I.nEv = 0;
 };
 CBZ.npcwar.onBoot(function () {
