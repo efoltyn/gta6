@@ -902,7 +902,7 @@
   }
 
   // ---- market drift: recovery + boom/bust events + rolling hot tips --------
-  CBZ.onUpdate(30, function (dt) {
+  CBZ.onThirdDriving(30, function (dt) {
     // prices move wherever the money is real (Gang City and the islands)
     if (!(CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city")) return;
     if (!g.cityDrugDist) return;
@@ -1382,7 +1382,7 @@
     maxLTV: 0.80,         // most you can borrow vs. value (1 - minDown)
   };
 
-  CBZ.onUpdate(30.2, function (dt) {
+  CBZ.onThirdDriving(30.2, function (dt) {
     if (!(CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city")) return;
     stepPropMarket(dt);
   });
@@ -1390,7 +1390,7 @@
   // ---- recurring upkeep/tax drain on the wealthy (a real money SINK) -------
   // Once you own property/business, you owe upkeep + tax every payTick. This
   // keeps the rich from sitting on a static pile — money must keep MOVING.
-  CBZ.onUpdate(30.4, function (dt) {
+  CBZ.onThirdDriving(30.4, function (dt) {
     if (g.mode !== "city") return;
     g._upkeepClock = (g._upkeepClock || 0) + dt;
     const tick = (E.payTick || 6);
@@ -1411,7 +1411,7 @@
   // on the first collection so the player learns the loop. CHEAP: one timer,
   // gated to city mode + actually holding turf.
   let _turfShown = false;
-  CBZ.onUpdate(30.6, function (dt) {
+  CBZ.onThirdDriving(30.6, function (dt) {
     if (g.mode !== "city") return;
     const rate = turfIncome();
     if (rate <= 0) { g._turfAcc = 0; return; }
@@ -1509,7 +1509,7 @@
   };
   // drive the rent tick from the city onUpdate (own slot, after the other
   // money ticks). Gated to city mode inside the function above.
-  CBZ.onUpdate(30.8, function (dt) { CBZ.cityRentTick(dt); });
+  CBZ.onThirdDriving(30.8, function (dt) { CBZ.cityRentTick(dt); });
 
   // --- the EQUIPPED-OUTFIT / DRIP API (the foundation everything else reads) --
   // Top-level globals so club.js (bouncer), shops.js (boutique equips on buy),

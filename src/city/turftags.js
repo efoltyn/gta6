@@ -438,7 +438,7 @@
     return out;
   };
 
-  if (CBZ.onUpdate) CBZ.onUpdate(46.3, function (dt) {
+  if (CBZ.onUpdate) CBZ.onThirdDriving(46.3, function (dt) {
     if (g.mode !== "city") { if (pool.length && pool[0].mesh.visible) for (const p of pool) p.mesh.visible = false; return; }
     t -= dt || 0;
     const P = CBZ.player;

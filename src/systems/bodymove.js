@@ -371,5 +371,5 @@
     frame: function () { return frame; },
     CORE: NET_CORE, TELE: NET_TELE,
   };
-  if (CBZ.onUpdate) CBZ.onUpdate(99.97, net);
+  if (CBZ.onUpdate) CBZ.onThirdDriving(99.97, net);
 })();

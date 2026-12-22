@@ -7798,7 +7798,7 @@
   // the leaf's swing — the only per-frame work this block does, and only while
   // a door is actually moving.
   if (CBZ.onUpdate) {
-    CBZ.onUpdate(38.75, function (dt) {
+    CBZ.onThirdDriving(38.75, function (dt) {
       for (let i = 0; i < SR.length; i++) {
         const v = SR[i];
         if (!v.pivot || v.swing === v.target) continue;
@@ -8164,7 +8164,7 @@
      ==================================================================== */
   let acc = 0;
   if (CBZ.onUpdate) {
-    CBZ.onUpdate(38.74, function (dt) {
+    CBZ.onThirdDriving(38.74, function (dt) {
       if (!on() || !SITES.length) return;
       const g = CBZ.game || window.g;
       if (g && g.mode !== "city") return;
@@ -8272,7 +8272,7 @@
      ==================================================================== */
   let parked = false;
   if (CBZ.onUpdate) {
-    CBZ.onUpdate(55.2, function () {
+    CBZ.onThirdDriving(55.2, function () {
       if (parked || !on()) return;
       if (!CBZ.cityMakeCar || !CBZ.cityEcon || !CBZ.cityEcon.CARS || !CBZ.city || !CBZ.city.arena) return;
       parked = true;

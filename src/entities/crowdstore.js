@@ -1628,7 +1628,7 @@
     if (cleanT >= 5) { cleanT = 0; cleanup(); }
     cutAll();
   }
-  if (CBZ.onUpdate) CBZ.onUpdate(38.9, frame);
+  if (CBZ.onUpdate) CBZ.onThird(38.9, frame);
 
   // ---------------------------------------------------------------- public
   CBZ.crowds = {

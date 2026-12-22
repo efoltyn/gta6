@@ -1683,7 +1683,7 @@
     N.paintAt = CLOCK; N.dirty = false;
     try { paint(); TEX.needsUpdate = true; } catch (e) {}
   }
-  if (typeof CBZ.onUpdate === "function") CBZ.onUpdate(48.5, tick);
+  if (typeof CBZ.onUpdate === "function") CBZ.onThird(48.5, tick);
 
   function paintNow() {
     if (!ensureCanvas()) return false;

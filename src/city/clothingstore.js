@@ -1335,7 +1335,7 @@
   };
 
   // ---- per-frame --------------------------------------------------------------
-  CBZ.onUpdate(38.6, function (dt) {
+  CBZ.onThirdDriving(38.6, function (dt) {
     const econOn = !!g && (CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city");
     const cityOn = econOn && (CBZ.cityArenaLive ? CBZ.cityArenaLive() : (g.mode === "city"));
     if (cityOn) ensureCity();
