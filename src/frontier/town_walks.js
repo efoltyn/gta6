@@ -4,7 +4,7 @@
    street comes in and every so often between, and a path along both sides of the highway,
    which is what the quarters of a town have between them.
 
-     F.walks(i)          {nodes:[[x,z]], edges:[[a,b,kind,ring]], rings:[...], doors:[...]}
+     F.walks(i)          {nodes:[[x,z]], edges:[[a,b,kind,ring]], rings:[...], doors:[...], places:[...]}
                          kind 0 a pavement, 1 a crossing; ring says how many and what for
      CBZ.walkTowns       what city/streetlife.js asks when he is near one
 
@@ -36,6 +36,27 @@
     const L=along(r.pts).length*STEP/50||1,ps=Math.min(1.3,shops/L),ph=Math.min(1.6,homes/L);
     return{mix:m,base:(.016+.05*ps+.014*ph)*(r.main?1.2:1)*(r.grand?.45:1),kind:ps>.7?"commercial":r.slum?"projects":"residential"};
   }
+  /* WHAT IS ON, AND WHEN. A door has its hours, and some have an hour of their own when people stand
+     before it; a place in the open is empty but for its hour. busy(h) gives what stands there then:
+       kind  QUEUE, CHAT, SMOKE, BROWSE, BUS (city/streetlife.js)    n  how many    kids  how many of them children
+       pull  people come here from the other streets                then  "in" or "home" when it is over     */
+  const HOURS={food:[6.5,21.5],bar:[11,2],casino:[16,4],bank:[9,16],clothing:[9,19],electronics:[9,19],jewelry:[10,18],hardware:[7,18],pawn:[9.5,18],guns:[9.5,18],barber:[9,18],pharmacy:[8,20],chop:[7.5,18],carlot:[9,18],realtor:[9,17],eyewear:[9,18],gym:[6,22]};
+  const at=L=>h=>{for(const [a,b,kind,n,o] of L)if(h>=a&&h<b)return Object.assign({kind,n,pull:true},o);return null;};
+  const BUSY={bank:at([[8.8,9.6,"QUEUE",4],[12,13.3,"QUEUE",4]]),bar:at([[17,19,"CHAT",3],[19,24,"SMOKE",3],[0,1.6,"SMOKE",3]])};
+  const OWN={
+    "GATE NEWS & TOBACCO":{hours:[7.5,19],busy:at([[7.6,10.4,"QUEUE",4],[12,13.4,"QUEUE",3]])},                              // (the papers, and Nell from ten)
+    "THE HIRING HALL":{hours:[12,19],busy:at([[12.4,13.9,"QUEUE",6],[13.9,17,"SMOKE",3]])},                                    // (Holub sits there from one)
+  };
+  F.weekday=()=>((C.dayCount?C.dayCount()|0:0)+1)%7;                                                                      // (0 is Monday)
+  // a school: the break and noon in its yard, and out through the gate at three to whoever is waiting there
+  const schoolDay=f=>h=>F.weekday()<5?f(h):null;
+  function school(D,X,Z){
+    const q=D.school,ry=Math.atan2(-(q.nx||0),-(q.nz==null?-1:q.nz)),c=Math.cos(ry),s=Math.sin(ry),at2=(a,b)=>[X+q.x+a*c+b*s,Z+q.z-a*s+b*c],W=(a,b)=>{const p=at2(a,b);return{x:p[0],z:p[1]};};
+    const yard=schoolDay(at([[10.05,10.9,"CHAT",5,{kids:5,then:"in",pull:false}],[12.2,13.05,"CHAT",5,{kids:4,then:"in",pull:false}],[14.5,15,"CHAT",5,{kids:4,then:"home",pull:false}]])),gate=at2(0,-17.1),inn=at2(0,-4.4),out=[];
+    for(const [a,b] of [[-4.4,-11.6],[4.6,-11.4],[10.6,-12.6]])out.push(Object.assign(W(a,b),{gate,inn,busy:yard,name:"the school yard"}));
+    const wait=schoolDay(at([[14.4,15,"CHAT",3],[15,15.6,"CHAT",5,{kids:3}]]));for(const a of [-7,6])out.push(Object.assign(W(a,-31),{type:"front",busy:wait,name:"the school gate"}));
+    return out;
+  }
   F.walks=i=>{
     if(i in made)return made[i];const lay=F.layoutOf(i);if(!lay)return made[i]=null;
     const R=lay.rect,roads=lay.lanes.map(l=>{const d=lay.def.streets.find(s=>s.name===l.name)||{};return{pts:l.pts,half:l.half,name:l.name,main:l.main,grand:!!d.grand,slum:d.wealth!=null&&d.wealth<.15};});
@@ -55,7 +76,7 @@
         S.forEach(([x,z,ux,uz],k)=>{
           const px=x+uz*sg*off,pz=z-ux*sg*off;
           if(!ok(px,pz)||within(r.G,px,pz,off-.3)){cur=null;return;}
-          if(!cur){cur={pts:[],k0:k,keep:new Set(),road:r,ring:rings.length};runs.push(cur);rings.push(Object.assign({hw:r.half<3.5?.7:.85,I:1,name:r.name,office:false,lot:null},u));
+          if(!cur){cur={pts:[],back:sg>0,keep:new Set(),road:r,ring:rings.length};runs.push(cur);rings.push(Object.assign({hw:r.half<3.5?.7:.85,I:1,name:r.name,office:false,lot:null},u));
             // the same side goes on beyond what came in there: over it
             if(last&&Math.hypot(px-last.end[0],pz-last.end[1])<36){const a=last.end,n=Math.ceil(Math.hypot(px-a[0],pz-a[1])/1.5);let clear=true;for(let t=1;t<n;t++)if(!free(a[0]+(px-a[0])*t/n,a[1]+(pz-a[1])*t/n))clear=false;if(clear)links.push([last,last.pts.length-1,cur,0,1]);}
           }
@@ -81,7 +102,7 @@
       const P=r.pts,cut=new Set([0,P.length-1,...r.keep]);
       const bend=(a,b)=>{let w=0,wi=-1;for(let k=a+1;k<b;k++){const dx=P[b][0]-P[a][0],dz=P[b][1]-P[a][1],l=Math.hypot(dx,dz)||1,d=Math.abs((P[k][0]-P[a][0])*dz-(P[k][1]-P[a][1])*dx)/l;if(d>w){w=d;wi=k;}}if(w>.3&&wi>0){cut.add(wi);bend(a,wi);bend(wi,b);}else if(b-a>12){const m=(a+b)>>1;cut.add(m);bend(a,m);bend(m,b);}};
       const K=[...cut].sort((a,b)=>a-b);for(let k=0;k+1<K.length;k++)bend(K[k],K[k+1]);
-      const Q=[...cut].sort((a,b)=>a-b);for(let k=0;k+1<Q.length;k++)edges.push([node(r,Q[k]),node(r,Q[k+1]),0,r.ring]);
+      const Q=[...cut].sort((a,b)=>a-b);for(let k=0;k+1<Q.length;k++){const a=node(r,Q[k]),b=node(r,Q[k+1]);edges.push(r.back?[b,a,0,r.ring]:[a,b,0,r.ring]);}      // (the street on its left hand, the houses on its right: whoever waits there faces the street)
     }
     const seen=new Set(),ways=[];for(const [a,b] of edges){ways[a]=(ways[a]||0)+1;ways[b]=(ways[b]||0)+1;}
     // (corners before crossings: four ways a node, no more)
@@ -91,8 +112,10 @@
     for(const [a,b,k] of edges)if(!k){const r=root(a);len.set(r,(len.get(r)||0)+Math.hypot(nodes[a][0]-nodes[b][0],nodes[a][1]-nodes[b][1]));}
     const keep=edges.filter(([a])=>(len.get(root(a))||0)>=70),now=new Map(),N=[],to=k=>{if(!now.has(k)){now.set(k,N.length);N.push(nodes[k]);}return now.get(k);};
     const E=keep.map(([a,b,k,r])=>[to(a),to(b),k,r]);
-    const doors=lay.lots.map(l=>({x:l.door.x,z:l.door.z,nx:l.door.nx,nz:l.door.nz,kind:l.pick.shopKind||null,home:l.pick.lotKind==="home",name:l.pick.name||"",street:l.street}));
-    return made[i]={nodes:N,edges:E,rings,doors};
+    const doors=lay.lots.map(l=>Object.assign({x:l.door.x,z:l.door.z,nx:l.door.nx,nz:l.door.nz,kind:l.pick.shopKind||null,home:l.pick.lotKind==="home",name:l.pick.name||"",street:l.street,hours:HOURS[l.pick.shopKind]||null,busy:BUSY[l.pick.shopKind]||null},OWN[l.pick.name]));
+    const D=lay.def,[,X,Z]=F.places[i],places=D.school?school(D,X,Z):[];
+    for(const [x,z] of D.stops||[])for(const d of [-1.4,1.6])places.push({type:"bus",x:X+x+d,z:Z+z,name:"the coach stop",busy:at([[6,21,"BUS",3]])});
+    return made[i]={nodes:N,edges:E,rings,doors,places};
   };
   C.walkTowns=F.places.map((p,i)=>i).filter(i=>F.hasLayout(i)).map(i=>({key:"town:"+i,id:i,name:F.places[i][0],get rect(){return F.layoutOf(i).rect;},walks:()=>F.walks(i)}));
 })(window.CBZ);
