@@ -845,6 +845,8 @@
     CBZ.streamBus(STANDING, "fortBrandtStanding");
     CBZ.streamBus(FORT_INTERIORS, "fortBrandtInteriors");
   }
+  // could you see the base from where you are, or soon? (always, where the world does not stream)
+  function fortNear() { return !CBZ.sliceKeepsRect || CBZ.sliceKeepsRect(MINX, MAXX, MINZ, MAXZ); }
   function fortStands() { return !!GAR.token && STANDING.indexOf(GAR.token) >= 0; }
   function spawnTrooper(spec) {
     if (!CBZ.cityMakePed) return null;
@@ -925,7 +927,13 @@
       const PL1 = CBZ.player;
       const skipAirSpawn = CBZ.deviceClass === "phone" && PL1 && PL1._aircraft &&
         (garrisonWork.ticks < 8 || ((PL1.pos && PL1.pos.y) || 0) > 25 || ((garrisonWork.ticks + 1) & 3) !== 0);
-      if (!skipAirSpawn) garrisonWork.spawned += garrisonSpawn(CBZ.CONFIG && CBZ.CONFIG.FORT_TROOP_PACE === false ? 2 : 1);
+      /* THREE KILOMETRES AWAY NOBODY COUNTS THEM. In Frontier the base stands
+         from the first minute and its men were made in the first forty frames
+         of a life in Juniper. Out of sight of it one takes his place every
+         forty frames, the first some seconds into the day; all at the usual pace once you come near it, or once the
+         whole army is after you. */
+      const wait = (garrisonWork.ticks < 300 || garrisonWork.ticks % 40) && !fortNear() && !(g && (g.wanted | 0) >= 4);
+      if (!skipAirSpawn && !wait) garrisonWork.spawned += garrisonSpawn(CBZ.CONFIG && CBZ.CONFIG.FORT_TROOP_PACE === false ? 2 : 1);
     }
     garrisonWork.ticks++;
     for (let i = 0; i < troops.length; i++) {
@@ -1452,10 +1460,11 @@
     /* THE GARRISON TAKES ITS PLACES. A build run to the end (the world
        build: a start at the base) stands the post, the gate and the patrols
        before it returns, as it always did, and the tick finishes the parade;
+       if it is in sight, that is: see garrisonTick;
        a build that arrived in pieces was not in sight, and the tick stands
        every man, one a frame, from the frame after the base is whole. */
     GAR.next = 0;
-    if (whole) garrisonSpawn(GARRISON_AT_ONCE);
+    if (whole && fortNear()) garrisonSpawn(GARRISON_AT_ONCE);
     return "records";
   }
   const GARRISON_AT_ONCE = 14;

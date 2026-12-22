@@ -96,7 +96,7 @@
   const KIND={cypress,apple,palm,fir:()=>fir(false),firSnow:()=>fir(true),sage,dead,bloom};
   F.grow=(root,kind,points)=>{
     if(!points.length)return 0;
-    const geo=GEO[kind]||(GEO[kind]=KIND[kind]());MAT||(MAT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees"}));
+    const geo=GEO[kind]||(GEO[kind]=KIND[kind]());geo._shared=true;MAT||(MAT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees"}));
     const cells=new Map();for(const p of points){const k=Math.floor(p.x/CELL)+","+Math.floor(p.z/CELL);let a=cells.get(k);if(!a)cells.set(k,a=[]);a.push(p);}
     const q=new THREE.Object3D(),c=new THREE.Color(),wide=LOW[kind]?1:1.08;
     for(const a of cells.values()){
@@ -106,7 +106,8 @@
     }
     return points.length;
   };
-  F.treesFor=(root,i)=>{
+  F.treesFor=(root,i)=>{const it=F.treesForSteps(root,i);let r=it.next();while(!r.done)r=it.next();return r.value;};
+  F.treesForSteps=function*(root,i){
     const L=F.layoutOf?.(i),W=L&&L.def.woods;if(!W)return 0;
     const [,cx,cz]=F.places[i],H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,phone=C.deviceClass==="phone",step=W.step*(phone?1.7:1),noise=(x,z,f)=>F._landTest?F._landTest.S(0,x/f+.37,z/f+.11):.5,pts=[],rare=[];
     const keep=L.lots.concat(L.dead),off=LOW[W.kind]?13:17;                     // (flowers come up to the shoulder; a tree stands off it)
@@ -129,11 +130,12 @@
         pts.push({x:X,y:F.height(X,Z),z:Z,h:W.h[0]+(W.h[1]-W.h[0])*H(X,Z,0x5e),tint:.85+.3*H(X,Z,0x5f)});
       });
     }
-    for(let gx=-W.reach;gx<=W.reach;gx+=step)for(let gz=-W.reach;gz<=W.reach;gz+=step){
-      const a=H(cx+gx,cz+gz,0x52),b=H(cz+gz,cx+gx,0x53),x=cx+gx+(a-.5)*step*1.5,z=cz+gz+(b-.5)*step*1.5,open=F.clearance(x,z);
+    for(let gx=-W.reach;gx<=W.reach;gx+=step){yield;for(let gz=-W.reach;gz<=W.reach;gz+=step){
+      if(Math.hypot(gx,gz)>W.reach)continue;
+      const a=H(cx+gx,cz+gz,0x52),b=H(cz+gz,cx+gx,0x53),x=cx+gx+(a-.5)*step*1.5,z=cz+gz+(b-.5)*step*1.5;
       if(F.reservedAt?.(x,z,6))continue;
       const town=F.townReach(i,x,z)+L.def.level;                       // metres from the nearest street
-      if(town<W.from||open<-W.inside||Math.hypot(gx,gz)>W.reach||F.coast(x,z)<(W.shore||40))continue;
+      if(town<W.from||F.coast(x,z)<(W.shore||40)||F.clearance(x,z)<-W.inside)continue;
       if(keep.some(l=>Math.abs(l.cx-x)<l.w/2+3&&Math.abs(l.cz-z)<l.d/2+3)||F.routes.some(([u,v,s,t])=>x>Math.min(u,s)-off&&x<Math.max(u,s)+off&&z>Math.min(v,t)-off&&z<Math.max(v,t)+off))continue;
       if((F.motels||[]).concat(F.crewLots||[],F.plots).some(m=>Math.abs(m.x-x)<27&&Math.abs(m.z-z)<27))continue;
       if(L.def.trail&&L.def.trail.some((p,k,T)=>{if(!k)return false;const a=T[k-1],dx=p[0]-a[0],dz=p[1]-a[1],t=Math.max(0,Math.min(1,((x-cx-a[0])*dx+(z-cz-a[1])*dz)/(dx*dx+dz*dz)));return Math.hypot(x-cx-a[0]-dx*t,z-cz-a[1]-dz*t)<2.6;}))continue;
@@ -148,8 +150,8 @@
       const thick=(W.drift?noise(x,z,44)*.7+noise(x,z,15)*.3:noise(x,z,150)*.75+noise(x,z,47)*.25)+(W.up?Math.min(.22,y/160):0);            // (drift: flowers come up in swathes, not evenly)if(thick<W.bare+.22*(H(x,z,0x54)-.5))continue;
       const h=W.h[0]+(W.h[1]-W.h[0])*Math.pow(H(x,z,0x55),1.4);
       (W.rare&&H(x,z,0x56)<W.rare.share?rare:pts).push({x,y,z,h,tint:LOW[W.kind]?.6+.8*H(x,z,0x57):.78+.44*H(x,z,0x57)});
-    }
-    if(rare.length){for(const p of rare)p.h=W.rare.h[0]+(W.rare.h[1]-W.rare.h[0])*H(p.x,p.z,0x58);F.grow(root,W.rare.kind,rare);}
+    }}
+    yield;if(rare.length){for(const p of rare)p.h=W.rare.h[0]+(W.rare.h[1]-W.rare.h[0])*H(p.x,p.z,0x58);F.grow(root,W.rare.kind,rare);}
     // (a trunk you walk into, where people walk)
     if(C.colliders&&!LOW[W.kind])for(const p of pts)if(F.townReach(i,p.x,p.z)<70)C.colliders.push({minX:p.x-.22,maxX:p.x+.22,minZ:p.z-.22,maxZ:p.z+.22,y0:p.y,y1:p.y+p.h*.7,noCam:true});
     return F.grow(root,W.kind,pts)+rare.length;

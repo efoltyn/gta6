@@ -52,8 +52,9 @@
       const n=8+Math.floor(rng()*50);
       const ox=i*340+160,oz=j*340+140;
       for(let k=0;k<n;k++){
-        const x=ox+310*(rng()-.5),z=oz+310*(rng()-.5),y=F.height(x,z),h=6+rng()*9,tint=.74+.5*rng();
-        if(F.clearance(x,z)<40||y>260||F.coast(x,z)<50||x>1250||z<-3360)continue;
+        const x=ox+310*(rng()-.5),z=oz+310*(rng()-.5),h=6+rng()*9,tint=.74+.5*rng();
+        if(x>1250||z<-3360||F.coast(x,z)<50||F.clearance(x,z)<40)continue;
+        const y=F.height(x,z);if(y>260)continue;
         if(F.reservedAt?.(x,z,6)||(F.cuts||[]).some(c=>c(x,z)))continue;                     // (nor on a road cut into the hill: estate_south.js F.cutRoad)
         // (a cliff grows no trees: they stood out of rock faces on their sides)
         if(Math.max(Math.abs(F.height(x+7,z)-F.height(x-7,z)),Math.abs(F.height(x,z+7)-F.height(x,z-7)))>15)continue;
@@ -61,7 +62,9 @@
       }
     }
     for(const k in woods)F.grow?.(A.root,k,woods[k]);              // (trees.js)
-    F.towns.forEach((t,i)=>{if(t.layout)F.treesFor?.(A.root,i);});
+    // (the woods round a town, when one comes near: trees.js)
+    F.towns.forEach((t,i)=>{const L=t.layout,W=L&&L.def.woods;if(!W||!F.treesFor)return;const r=W.reach+W.step*2;
+      C.sliceAt({minX:t.x-r,maxX:t.x+r,minZ:t.z-r,maxZ:t.z+r},()=>F.treesFor(A.root,i),{name:"town woods "+i,pure:true,defer:true,gen:()=>F.treesForSteps(A.root,i)});});
   }
   const buildOptions=[{floors:1,cost:450,title:"Cabin"},{floors:6,cost:5500,title:"Apartments"},{floors:24,cost:32000,title:"Skyscraper"}];
   function raise(p,k){

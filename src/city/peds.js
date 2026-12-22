@@ -1557,7 +1557,8 @@
   //  bucks?"), and any cop move-along just sets the usual flee/fear fields.
   //  Carved OUT of the ped budget (count stays flat). ped.vagrant flags them.
   // ============================================================
-  function spawnVagrants(A, count) {
+  function spawnVagrants(A, count) { for (const _ of vagrantSteps(A, count)); }
+  function* vagrantSteps(A, count) {                   // (a man a step: see the spawn job)
     if (!count || !A.lots || !A.lots.length) return;
     const kindOf = (l) => {
       const d = A.districtAt ? A.districtAt(l.cx, l.cz) : null;
@@ -1607,6 +1608,7 @@
       ped.baseSpeed = 0.65 + rng() * 0.35;     // the shuffle
       A.root.add(ped.group);
       CBZ.cityPeds.push(ped);
+      yield;
     }
   }
 
@@ -2457,10 +2459,12 @@
     CBZ.citySpawnDraining = true;
     // Slice finishSpawn() seeders across frames (safe now that makePed +
     // npcRevealSafe strictly block any in-POV pop-in) to eliminate the 312 ms hitch.
+    // One that returns a generator is taken a piece at a time: a vagrant, a gang
+    // with its house (a gang is on the list only when it is whole), a shop's guard.
     const finishSteps = [
-      function () { spawnVagrants(A, nVagrant); },
-      function () { if (CBZ.spawnCityGangs) CBZ.spawnCityGangs(); },
-      function () { if (CBZ.spawnCitySecurity) CBZ.spawnCitySecurity(); },
+      function () { return vagrantSteps(A, nVagrant); },
+      function () { return CBZ.spawnCityGangs && (CBZ.spawnCityGangs.steps || CBZ.spawnCityGangs)(); },
+      function () { return CBZ.spawnCitySecurity && (CBZ.spawnCitySecurity.steps || CBZ.spawnCitySecurity)(); },
       function () { if (CBZ.citySocialInit) CBZ.citySocialInit(); },
       function () { if (CBZ.spawnCityVips) CBZ.spawnCityVips(); },
       function () { if (CBZ.cityRampageReset) CBZ.cityRampageReset(); },
@@ -2481,6 +2485,13 @@
   //      0.5 → runs BEFORE the ped think tick so a body built this frame is
   //      already live for AI/render the same frame. No-op (one cheap null check)
   //      whenever there's no pending job, so the steady-state cost is nil. ----
+  /* BEHIND THE LOADING CARD THERE IS NOBODY TO SPARE. The fourteen vagrants came in one
+     frame (0.65 s, two and a half on a phone), the gangs and their houses in the next
+     (0.57 s), after the card had gone up. The card waits for the job now (systems/state.js
+     asks CBZ.citySpawnBusy), and while it is up the job takes an eighth of a second a
+     frame; in play its four milliseconds, as before. */
+  const _SPAWN_CARD_MS = 125;
+  CBZ.citySpawnBusy = function () { return !!_spawnJob; };
   let _spawnJob = null;
   const _SPAWN_BUDGET_MS = 4;     // ~a few rigs/frame; the full count lands in ~1-2s
   const _SPAWN_MAX_FRAME = 8;     // hard cap regardless of a coarse clock
@@ -2518,21 +2529,25 @@
     // abandoned city's queue is moot. Force-building the remainder here would
     // re-introduce a freeze on the exit frame — the exact hitch this removes.
     if (g.mode !== "city") { _spawnJob = null; return; }
-    const t0 = performance.now();
+    const t0 = performance.now(), card = !!CBZ.cardUp, budget = card ? _SPAWN_CARD_MS : _SPAWN_BUDGET_MS;
     let made = 0;
-    while (job.built < job.total && made < _SPAWN_MAX_FRAME) {
+    while (job.built < job.total && (card || made < _SPAWN_MAX_FRAME)) {
       job.makeOne();
       job.built++; made++;
-      if (performance.now() - t0 >= _SPAWN_BUDGET_MS) break;
+      if (performance.now() - t0 >= budget) break;
     }
     if (job.built >= job.total) {
       if (_spawnJob === job) {
-        if (job.finishSteps && job.finishIdx < job.finishSteps.length) {
+        if (job.finishSteps && (job.it || job.finishIdx < job.finishSteps.length)) {
           if (job.finishIdx === 0) CBZ.citySpawnDraining = false;
-          // At most ONE finish step per frame so gang/security/VIP seeders never stack
-          const fn = job.finishSteps[job.finishIdx++];
-          try { fn(); } catch (e) { console.error("[peds finishSpawn step]", e); }
-          if (job.finishIdx >= job.finishSteps.length && _spawnJob === job) _spawnJob = null;
+          // At most ONE piece per frame in play so gang/security/VIP seeders never stack
+          do {
+            try {
+              if (!job.it) { const it = job.finishSteps[job.finishIdx++](); job.it = it && it.next ? it : null; }
+              if (job.it && job.it.next().done) job.it = null;
+            } catch (e) { job.it = null; console.error("[peds finishSpawn step]", e); }
+          } while (card && _spawnJob === job && (job.it || job.finishIdx < job.finishSteps.length) && performance.now() - t0 < budget);
+          if (!job.it && job.finishIdx >= job.finishSteps.length && _spawnJob === job) _spawnJob = null;
         } else {
           _spawnJob = null;
           job.finish();

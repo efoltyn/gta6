@@ -99,7 +99,10 @@
         town.layout=lay;
       }
       town.site=C.buildTown(A.root,cfg);
-      if(lay){F.townGround?.(A.root,lay);F.townExtras?.(A,town,lay);}             // (dress.js)
+      // (its ground is laid when one comes near it, in pieces: the streets of all
+      // fifteen were painted before the first step, a second of the start)
+      if(lay&&F.townGround)C.sliceAt({...lay.rect},()=>F.townGround(A.root,lay),{name:"town ground "+i,pure:true,defer:true,gen:()=>F.townGroundSteps(A.root,lay)});
+      if(lay)F.townExtras?.(A,town,lay);                                       // (dress.js)
       town.shops=A.shopLots.slice(n);
       town.region=C.registerCityRegion(A,{name:name(i),biome:cfg.biome,kind:"rect",...(lay?lay.rect:{minX:x-76,maxX:x+76,minZ:z-76,maxZ:z+76})});
       if(lay&&F.walks&&town.region)town.region.walked=true;
