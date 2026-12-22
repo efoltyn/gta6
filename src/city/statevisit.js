@@ -24,7 +24,7 @@
   const CBZ = window.CBZ; if (!CBZ || CBZ.stateVisit) return;
   const THREE = window.THREE, g = CBZ.game || (CBZ.game = {});
   const FORM = [{ role: "police", off: 24 }, { role: "lead", off: 12 }, { role: "state", off: 0 }, { role: "follow", off: -12 }];
-  const HOUR = 19, WAIT = 50, NEAR = 2.7;            // o'clock; s he waits for you at the steps; m: a hand's length and a step
+  const ARM = 1.25, HOUR = 19, WAIT = 50, NEAR = 2.7;            // o'clock; s he waits for you at the steps; m: a hand's length and a step
   const V = { phase: null, t: 0, cid: null, cars: [], crew: [], P: null, s: 0, v: 0, gate: 0, stop: 0, end: 0, ped: null, partner: null, guard: [], visit: null, hold: 0, tries: 0, shake: null, fin: null, told: {}, met: false, stands: false };
   function safe(f, d) { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } }
   function HS() { return CBZ.headsOfState || null; }
@@ -77,7 +77,13 @@
     const c = stateCar(), d = K() && K().door(), who = V.phase === "coming" || V.phase === "going" ? c : V.phase === "greet" || V.phase === "toCar" ? V.ped : null, on = !!(who && who.pos && d && hyp(who.pos, d) < 26); V.sal = Math.max(0, Math.min(1, (V.sal || 0) + (on ? dt : -dt) / 0.4)); if (!(V.sal > 0)) return; const k = V.sal * V.sal * (3 - 2 * V.sal);
     for (let i = 0; i < V.guard.length; i++) { const p = V.guard[i], r = p && p._gh && !p.dead && !(p.ko > 0) && p.char && p.char.parts && p.char.parts.ra; if (r) { r.rotation.x += (-2.55 - r.rotation.x) * k; r.rotation.z += (0.9 - r.rotation.z) * k; } }
   }
-  function dropGuard(hard) { let left = 0; for (let i = 0; i < V.guard.length; i++) { const p = V.guard[i]; if (!p) continue; if (p.dead) { V.guard[i] = null; continue; } if (hard || unseen(p.pos.x, p.pos.z, p.pos.y)) { unpost(p); V.guard[i] = null; } else left++; } if (!left) V.guard = []; return !left; }
+  // it is over: gone where nobody looks; and before your eyes they march in at the door they came out of, one after the other
+  function dropGuard(hard) {
+    let left = 0; const O = CBZ.presidentOffice, hall = inside(); for (let i = 0; i < V.guard.length; i++) {
+      const p = V.guard[i]; if (!p) continue; if (p.dead) { V.guard[i] = null; continue; } if (hard || unseen(p.pos.x, p.pos.z, p.pos.y)) { if (p._ghIn && O && O.walkCancel) O.walkCancel(p); unpost(p); V.guard[i] = null; continue; }
+      if (!p._ghIn && hall && O && O.walkHouse && (V.ghT = (V.ghT || 0) - 1) <= 0) { V.ghT = 2; p._ghIn = true; p._gh = false; p.staffPost = null; O.walkHouse(p, { x: hall.x, y: 0.14, z: hall.z }, { tag: "statevisit", done: function (ok) { if (ok) p._ghDone = true; else p._ghIn = false; } }); } if (p._ghDone) { unpost(p); V.guard[i] = null; continue; } left++;
+    } if (!left) { V.guard = []; V.ghT = 0; } return !left;
+  }
 
   // ---- his cars -----------------------------------------------------------------------------------------------------
   // a stretch of road some three hundred metres from the gate that nobody looks at
@@ -150,14 +156,20 @@
   function hand(ch, p, q, k, y) { const CA = CBZ.charArmTo; if (!CA || !CA.plant || !ch || !_m) return; const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1; _f.set(dx / l, 0.12, dz / l); _n.set(-dz / l, 0, dx / l); _m.set((p.x + q.x) / 2, y, (p.z + q.z) / 2); safe(function () { CA.plant(ch, _m, "r", _n, _f, k, "grip"); }); }
   function letGo(ch) { const CA = CBZ.charArmTo; if (CA && CA.plantRelease && ch) safe(function () { CA.plantRelease(ch, "r"); }); }
   function shakeStep(dt) {
-    const S = V.shake, p = V.ped, P0 = CBZ.player; if (!S || !p || !P0) return; S.t += dt; const you = CBZ.playerChar, k = Math.min(1, S.t / 0.45, Math.max(0, (S.T - S.t) / 0.4)), y = (p.pos.y || 0) + 1.02 + (S.t > 0.45 && S.t < S.T - 0.4 ? Math.sin((S.t - 0.45) * 11) * 0.045 : 0);
+    const S = V.shake, p = V.ped, P0 = CBZ.player; if (!S || !p || !P0) return; const you = CBZ.playerChar, d = hyp(p.pos, P0.pos);
+    /* HE STEPS UP TO YOU FIRST. Two arms meet at a metre and a quarter and less; the button is there from three metres, and
+       from there each of them held out his hand to nobody. Then you look at each other. */
+    if (S.near == null) { S.w = (S.w || 0) + dt; if (d > ARM && S.w < 4 && !p.dead) { if ((S.go = (S.go || 0) - dt) <= 0) { S.go = 0.5; const q = { x: P0.pos.x + (p.pos.x - P0.pos.x) / d * 1.08, z: P0.pos.z + (p.pos.z - P0.pos.z) / d * 1.08 }; walk(p, q, [q]); } return; } S.near = d <= ARM + 0.15; const O = CBZ.presidentOffice; if (O && O.walkCancel) O.walkCancel(p); speak(p, S.line); }
+    if (!S.near) { V.shake = null; if (!p.dead) shaken(); return; }      // (you walked off, or something stands between: then it is a greeting)
+    const f = Math.atan2(P0.pos.x - p.pos.x, P0.pos.z - p.pos.z); if (p.group) p.group.rotation.y = f; if (you && you.group && !((P0.speed || 0) > 0.3)) { let a = f + Math.PI - you.group.rotation.y; a = Math.atan2(Math.sin(a), Math.cos(a)); you.group.rotation.y += a * Math.min(1, dt * 9); }
+    if (d > ARM + 0.4) S.t = Math.max(S.t, S.T - 0.3); S.t += dt; const k = Math.min(1, S.t / 0.45, Math.max(0, (S.T - S.t) / 0.4)), y = ((p.pos.y || 0) + (P0.pos.y || 0)) / 2 + 1.02 + (S.t > 0.45 && S.t < S.T - 0.4 ? Math.sin((S.t - 0.45) * 11) * 0.045 : 0);
     if (S.t < S.T && !p.dead) { hand(p.char || p.ch, p.pos, P0.pos, k, y); hand(you, P0.pos, p.pos, k, y); return; } letGo(p.char || p.ch); letGo(you); V.shake = null; if (!p.dead) shaken();
   }
   function offerHand() {
     const p = V.ped; if (V.wired === p || !CBZ.interactions || !CBZ.interactions.registerFor) return; V.wired = p;
     CBZ.interactions.registerFor(p, { id: "sv-shake", offer: true, slot: "e", prio: 70, campaignSafe: true, forceYes: true, label: "Shake hands", canShow: function () { return V.phase === "greet" && !V.shake && V.fin == null && !V.hold9 && !p.dead && hyp(p.pos, CBZ.player.pos) < NEAR + 0.6; }, onSelect: function () { shake(); } });
   }
-  function shake() { if (V.phase !== "greet" || V.shake || V.fin != null || !V.ped || V.ped.dead) return false; V.shake = { t: 0, T: 2.5 }; V.met = true; const H = HS(), m = H.mem(V.cid); speak(V.ped, H.say(V.cid, m.met ? "greetAgain" : "greet")); return true; }
+  function shake() { if (V.phase !== "greet" || V.shake || V.fin != null || !V.ped || V.ped.dead) return false; V.met = true; const H = HS(), m = H.mem(V.cid); V.shake = { t: 0, T: 2.5, near: null, line: H.say(V.cid, m.met ? "greetAgain" : "greet") }; return true; }
   function shaken() {
     const H = HS(), h = H.of(V.cid), m = H.mem(V.cid); m.met = (m.met || 0) + 1; H.feel(V.cid, 6, "shook"); if (V.partner && !V.partner.dead) speak(V.ped, H.say(V.cid, "partner")); if (h) news("The President receives " + h.name + " of " + h.country, "A handshake on the steps"); V.fin = 2.4;
   }
@@ -202,7 +214,7 @@
       if (!h || !p || !seat()) { dropGuard(true); end("off"); return; } const left = secs(p.t - now()), free = CBZ.motorcade.yieldCourt(true); postGuard();
       if (!V.told.soon) { V.told.soon = 1; tell(h.display + " of " + h.country + " is on the way from the airport, sir. You are expected at the foot of the steps."); }
       if (left > 0) return; if (shut() || !free) { V.hold += s; if (V.hold > 150) { news(h.country + ": the visit is called off", "The President's house was shut"); H.feel(V.cid, -8, "shut"); dropGuard(true); end("shut"); } return; }
-      V.hold = 0; if (bring(k)) { V.phase = "coming"; V.t = 0; } else if (++V.tries > 60) { dropGuard(true); end("road"); } return;
+      V.hold = 0; if (bring(k)) { V.phase = "coming"; V.t = 0; } else if (++V.tries > 60) { tell(h.display + " has turned back at the airport, sir. There was no way through to us."); const G = V.guard; dropGuard(); end("road"); V.guard = G.filter(Boolean); } return;
     }
     if (V.ped && V.ped.dead && V.phase !== "off") { V.phase = "off"; V.t = 0; V.how = "killed"; if (CBZ.stateTalk) CBZ.stateTalk.died(V.cid, V.head); return; }
     if (V.phase === "coming" && !V.told.gate && V.s > V.gate - 60) { V.told.gate = 1; tell(h.display + " is at the gate, sir."); }
@@ -217,7 +229,7 @@
       if (ok(V.ped) && ok(V.partner)) { V.phase = "going"; V.t = 0; const G = k.gateOut(1); V.gate2 = k.projectS(V.P, G.x, G.z, V.stop + 20); }
     }
     if (V.phase === "going" && V.s > V.gate2) dropGuard();
-    if (V.phase === "off" || ((V.phase === "going" || V.phase === "back") && V.s >= V.end - 1)) { const a = dropGuard(), c = gone(false); if (a && c) end(); else if (V.t > 300) { dropGuard(true); gone(true); end(); } }
+    if (V.phase === "off" || ((V.phase === "going" || V.phase === "back") && V.s >= V.end - 1)) { dropGuard(); if (gone(false)) end(); else if (V.t > 300) { gone(true); end(); } }      // (the guard goes in by itself, and nobody waits for it)
   }
   let acc = 0;
   if (CBZ.onUpdate) {
