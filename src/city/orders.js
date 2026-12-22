@@ -183,6 +183,7 @@
             return;
           }
         }
+        if (o.kind === "attack" && !lineOfFire(a, o, t, dt)) return;
         if (a.rage !== t) { a.rage = t; a.state = "fight"; }
         return;
       }
@@ -833,9 +834,44 @@
      his hands up on their own account: they hold him there, guns on him, and one
      of them tells you. Kill again, and they do it. Detain, and he is taken. No
      word from you for ten seconds, and they take him. Your own crew asks nobody. */
+  // Every man of the state who aims at him stops: the ones you sent, and a guard
+  // who had him in his sights for a reason of his own.
+  function holdFire(t) {
+    for (const L of [CBZ.cityPeds, CBZ.cityCops]) for (let i = 0; L && i < L.length; i++) {
+      const q = L[i]; if (!q || q.dead || q === t || !stateMan(q) || q.rage !== t) continue;                // (an officer after him for a crime still comes and cuffs him: police.js)
+      q.rage = null; if (q.state === "fight") q.state = "idle";
+      q.attackCD = Math.max(q.attackCD || 0, 0.6);
+    }
+  }
+  /* NOBODY SHOOTS THROUGH HIS OWN PEOPLE. Six men run after one down a lane in a
+     line, and a round finds whoever stands near its way (city/peds.js crossfire,
+     1.6 m): three of a detail were put down by the men behind them. He holds
+     while anybody is in the way (one of his own, a passer-by, you), and after a
+     second he steps out to the side and looks again. */
+  const WAY_R = 1.7;
+  function inTheWay(a, t) {
+    const ax = a.pos.x, az = a.pos.z, len = hyp(ax, az, t.pos.x, t.pos.z) || 1, dx = (t.pos.x - ax) / len, dz = (t.pos.z - az) / len;
+    const side = function (p, r) { const rx = p.pos.x - ax, rz = p.pos.z - az, al = rx * dx + rz * dz, off = rx * dz - rz * dx; return al > 1.2 && al < len + 3 && Math.abs(off) <= r ? (off || 0.01) : 0; };
+    const P = CBZ.player; if (P && P.pos && !P.dead) { const s = side(P, 1); if (s) return s; }
+    const L = CBZ.cityPeds || [];
+    for (let i = 0; i < L.length; i++) { const p = L[i]; if (!p || p === a || p === t || p.dead || p._parked || p.isPlayer || p.inCar || !p.pos) continue; const s = side(p, WAY_R); if (s) return s; }
+    return 0;
+  }
+  function lineOfFire(a, o, t, dt) {
+    if (!a.armed) return true;
+    if ((o.lineT = (o.lineT || 0) - (dt || 0)) <= 0) { o.lineT = 0.15; o.way = inTheWay(a, t); }
+    if (!o.way) { o.held = 0; return true; }
+    a.attackCD = Math.max(a.attackCD || 0, 0.25);
+    if ((o.held = (o.held || 0) + (dt || 0)) < 1) return true;            // (he keeps his place, gun up, and does not fire)
+    const len = hyp(a.pos.x, a.pos.z, t.pos.x, t.pos.z) || 1, k = o.way > 0 ? -1 : 1, dx = (t.pos.x - a.pos.x) / len, dz = (t.pos.z - a.pos.z) / len;
+    if (a.rage === t) { a.rage = null; if (a.state === "fight") a.state = "walk"; }
+    if (CBZ.protection && CBZ.protection.moveToward) CBZ.protection.moveToward(a, a.pos.x + dz * k * 4 + dx * 2, a.pos.z - dx * k * 4 + dz * 2, 4.2, dt);
+    return false;
+  }
   function mercy(a, t, dt) {
     if (PF.target !== t || PF.mode !== "kill" || PF.by !== "president" || PF.sure || !stateMan(a) || !(CBZ.hunted && CBZ.hunted.quit(t))) return false;
     a.rage = null; if (a.state === "fight") a.state = "idle";
+    if ((PF.holdT = (PF.holdT || 0) - (dt || 0)) <= 0) { PF.holdT = 0.1; holdFire(t); }
     const d = hyp(a.pos.x, a.pos.z, t.pos.x, t.pos.z);
     if (d > 4.5) follow(a, t, 4, dt);
     else { if (CBZ.protection && CBZ.protection.release) CBZ.protection.release(a); a.speed = 0; if (a.group) a.group.rotation.y = Math.atan2(t.pos.x - a.pos.x, t.pos.z - a.pos.z); a.poseAimBack = !!a.armed; }
@@ -1301,7 +1337,7 @@
 
   CBZ.cityOrders2 = {
     give: give, clear: clear, worksForYou: worksForYou, attackerOf: attackerOf,
-    order: order, send: send, standDown: standDown, threaten: threaten,
+    order: order, send: send, standDown: standDown, threaten: threaten, holdFire: holdFire,
     // a man executed in the President's custody: the same bill as a death under the order
     billKill: function (t) { if (t && presSeat()) bill(t); },
     // the same order, by its old name (president_public.js escorts a protester)

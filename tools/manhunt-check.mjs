@@ -150,5 +150,19 @@ console.log("F. somebody tells them where he is");
   ok(W.until(() => team(W).some((a) => a.rage === t), 25), "they go there and find him");
 }
 
+console.log("G. nobody shoots through his own people, or at a man with his hands up");
+{
+  // (seen in the page: four of them run after him in a line down a lane, three of them put down by each other)
+  const run = (extra) => { const W = world({ crossfire: true, count: true }); for (const [n, x] of [["Agent Vance", -2], ["Agent Moss", -6]]) W.detail.push(W.mkPed(n, x, 0.4, { job: "secret service", _protUnit: "off_republic", armed: true, weapon: "Pistol", ammo: 30 })); W.detail[0].pos.set(2, 0, 0.3); W.detail[1].pos.set(6, 0, -0.3); const t = W.mkPed("Marco Bell", 16, 0, { hp: 9999 }); let x = 16; W.each = (dt) => { x += 3 * dt; t.pos.set(x, 0, 0); }; if (extra) extra(W, t); W.CBZ.cityOrders2.order({ by: "president", verb: "kill", target: t }); W.step(16 * 30); const r = W.rounds || []; return { stray: r.filter((q) => q.stray), n: r.length }; };
+  const a = run(); ok(a.stray.length === 0 && a.n > 3, "four agents in a line behind him: " + a.n + " rounds, " + a.stray.length + " into each other");
+  const b = run((W) => { for (let i = 0; i < 6; i++) W.mkPed("Somebody " + i, 14 + i * 9, i % 2 ? 1 : -1, { job: "clerk" }); }); ok(b.stray.length === 0 && b.n > 0, "with people in the street: " + b.n + " rounds, " + b.stray.length + " into them");
+  // one of the detail who has no order from you, but has him in his sights already
+  const W = world({ hunted: true, count: true }), t = W.mkPed("Dale Morrow", 9, 0, { job: "clerk", hp: 9999 }), other = W.mkPed("Agent Pratt", 4, 6, { job: "secret service", _protUnit: "off_republic", armed: true, weapon: "Pistol", ammo: 30 });
+  t.group.rotation.y = -Math.PI / 2; W.CBZ.cityOrders2.order({ by: "president", verb: "kill", target: t }); const h = W.CBZ.manhunt.of(t) || W.CBZ.manhunt.open(t, { verb: "kill" });
+  for (let i = 0; i < 90 && !W.CBZ.hunted.quit(t); i++) { W.step(1); if (h.prey && h.prey.knows) h.prey.act = "freeze"; if (h.prey) h.prey.wait = 0; other.rage = t; }
+  const at = W.clock; other.rage = t; other._aim = 2; let asked = null; for (let i = 0; i < 9 * 30; i++) { if (i % 20 === 0) other.rage = t; W.step(1); if (asked == null && W.said.some((q) => /Still want it done/.test(q.line))) asked = W.clock; }
+  const after = (W.rounds || []).filter((q) => q.t > at + 0.001); ok(W.CBZ.hunted.quit(t) || asked != null, "he gives up"); ok(asked != null && asked - at < 1, "they ask you " + (asked == null ? "never" : (asked - at).toFixed(2) + " s later")); ok(after.length === 0, "from the moment his hands are up nobody fires: " + after.length + " rounds (" + [...new Set(after.map((q) => q.by))].join(", ") + ")");
+}
+
 console.log((fails ? "MANHUNT: " + fails + " FAILED, " : "MANHUNT: OK ") + passes + " passed");
 process.exit(fails ? 1 : 0);

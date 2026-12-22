@@ -40,6 +40,7 @@
 
   const NOTICE_R = 30, LOOK_EVERY = 0.5, PLAN_EVERY = 1.5;
   const FACE_R = 4.6;                 // m: a gun this near is the end of running, sooner or later
+  const AIM_R = 18;                   // m: men sent to kill stop and shoot from here; one who stands still puts his hands up before that, not at arm's length
   let CLOCK = 0;
   function safe(fn, d) { try { const v = fn(); return v == null ? (d == null ? null : d) : v; } catch (e) { return d == null ? null : d; } }
   function hyp(ax, az, bx, bz) { return Math.hypot(ax - bx, az - bz); }
@@ -184,6 +185,8 @@
     const t = h.t; p.quit = true; p.hiding = false; letGo(p);
     t.rage = null; t.surrender = true; t.surrenderT = Math.max(t.surrenderT || 0, 12); t.poseHandsUp = true; if (t.char) t.char.handsUp = true;
     t.controlled = true; t.speed = 0; t.path = null; if (t.target && t.target.set) t.target.set(t.pos.x, 0, t.pos.z);
+    // whoever has him in his sights takes his finger off, the crew you sent or not
+    if (CBZ.cityOrders2 && CBZ.cityOrders2.holdFire) safe(function () { CBZ.cityOrders2.holdFire(t); });
     sayOnce(p, "quit", WORDS[who(t)].quit);
     if (CBZ.presidency && CBZ.presidency.emit) safe(function () { CBZ.presidency.emit("hunted", { phase: "quit", name: t.name || null, verb: verbOf(h) }); });
   }
@@ -211,7 +214,7 @@
     if ((p.wait -= dt) > 0) return;
     const n = nearest(h), ago = seenAgo(h), kill = verbOf(h) === "kill";
     if (p.act === "stay") return;                                   // (the arrest is city/custody.js's from here)
-    if (p.act === "freeze") { t.poseCower = Math.max(t.poseCower || 0, 1); t.speed = 0; if (n && n.d < FACE_R) giveUp(h, p); return; }
+    if (p.act === "freeze") { t.poseCower = Math.max(t.poseCower || 0, 1); t.speed = 0; if (n && n.d < (kill ? AIM_R : FACE_R) && (n.d < FACE_R || ago < 1)) giveUp(h, p); return; }
     if (p.act === "fight") {
       if (n && t.rage !== n.a) { if (CBZ.cityBrain && CBZ.cityBrain.unholster) safe(function () { CBZ.cityBrain.unholster(t); }); t.rage = n.a; t.state = "fight"; t.fear = 0; }
       // hurt, and nobody of his left: he runs after all
