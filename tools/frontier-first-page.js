@@ -17,7 +17,7 @@
   if (P.driving && C.cityExitVehicle) { C.cityExitVehicle(); await step(3); } card();
   const hurt = C.__fhHurt || (C.__fhHurt = []); if (!C.__fhWrap && C.cityHurtPlayer) { const o = C.cityHurtPlayer; C.__fhWrap = 1; C.cityHurtPlayer = function (d, x, z, why, hs, by) { hurt.push([Math.round(d), why || "", by ? (by.name || by.kind || "?") + ", " + (by.job || by.archetype || "") + (by.weapon ? ", " + by.weapon : "") + (by.inCar ? ", in a car" : "") : "nobody"]); return o.apply(this, arguments); }; } hurt.length = 0;
   if (C.setFPS) C.setFPS(false); C.cityHour(what === "stopnight" ? 22 : 10.3); C.game.wanted = 0; C.game.heat = 0;
-  if (C.camFreeLook) C.camFreeLook(false); const hers = () => C.cityPeds.filter((p) => p._nell && !p.dead).length, seen = () => (C.controls && C.controls.open && C.controls.open()) || "";
+  if (C.camFreeLook) C.camFreeLook(false); if (C.carFpSetView) C.carFpSetView(false); const hers = () => C.cityPeds.filter((p) => p._nell && !p.dead).length, seen = () => (C.controls && C.controls.open && C.controls.open()) || "";
   if (what === "ray") {
     C.cityHour(13); const m = (C.cityMotels ? C.cityMotels() : []).map((q) => q.lot.building.door).filter(Boolean).sort((a, b) => Math.hypot(a.x, a.z - 600) - Math.hypot(b.x, b.z - 600))[0];
     put(m.x - m.nx * 46, m.z - m.nz * 46); look(m.x - m.nx * 90, m.z - m.nz * 90); let r = null; for (let i = 0; i < 24 && !r; i++) { await step(0.5); r = C.cityPeds.find((p) => p.name === "Ray" && !p.dead); }
@@ -36,7 +36,7 @@
     // from her side and a little from the front: she sits on the right, he drives west, so the eye stands north-west of it
     if (C.camFreeLook) C.camFreeLook(true); look(P.pos.x + 16, P.pos.z + 40, 0.02); await step(0.5); look(P.pos.x + 16, P.pos.z + 40, 0.02); await step(0.1);
     // ("ride": out of his own eyes, over to her)
-    if (what === "ride" && C.setFPS) { C.setFPS(true); look(P.pos.x - 5, P.pos.z - 14, 0.04); await step(0.4); look(P.pos.x - 5, P.pos.z - 14, 0.04); await step(0.1); }
+    if (what === "ride" && C.carFpSetView) { C.carFpSetView(true); await step(0.3); look(P.pos.x - 5, P.pos.z - 14, 0.04); await step(0.4); look(P.pos.x - 5, P.pos.z - 14, 0.04); await step(0.1); }
   }
   return JSON.stringify({ scene: what, at: [P.pos.x, P.pos.y, P.pos.z].map((v) => +v.toFixed(1)), cash: C.game.cash, hour: +C.cityHour().toFixed(2), card: seen(), nells: hers(), wheel: N.ped && C.interactions && C.interactions.candidateFor(N.ped) ? C.interactions.wheelOf(C.interactions.candidateFor(N.ped)).map((o) => o.label).slice(0, 4) : null, nell: N.ped ? { phase: N.phase, in: !!N.in, at: [N.ped.pos.x, N.ped.pos.z].map((v) => +v.toFixed(1)), lines: N.k } : null, truck: N.car ? [N.car.pos.x, N.car.pos.z].map((v) => +v.toFixed(1)) : null, driving: !!P.driving, bar: [...document.querySelectorAll("#survVerbs.show .svbtn")].map((b) => b.textContent).reverse(), hurt: hurt.slice(0, 6) });
 })()

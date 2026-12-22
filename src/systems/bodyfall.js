@@ -716,6 +716,7 @@
     const rd = readRound(o, o.runSp || 0, seed);
     const P = plan(yaw, dx, dz, _pl);
     legSide(o, P, rd);
+    if (P.variant === "back" && !rd.style && MP().blowFall) { const b = MP().blowFall(ch); if (b) { rd.style = b.style; P.side = b.side; } }      // (a fist put you down)
     const dead = !!o.dead;
     // a living rig laid down via floorOnly should not default to hold=true unless
     // explicitly requested (a caller that wants to pin the player sets hold:true)

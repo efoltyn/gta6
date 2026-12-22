@@ -177,7 +177,7 @@
   /* ---- the door is open, or they have you: what each of them came for */
   function found(p) {
     if (K.kind === "police") {
-      if (K.about) { if (CBZ.cityCrime && !(g.wanted | 0)) { try { CBZ.cityCrime(60, { x: p.pos.x, z: p.pos.z, type: "murder", instant: true }); } catch (e) {} } CBZ.cityMissed.cleared(K.about); }
+      if (K.about) { if (!(g.wanted | 0)) CBZ.cityMissed.accuse(CBZ.cityMissed.charge(K.about), p.pos); CBZ.cityMissed.cleared(K.about); }
       speak(p, "Hands! Let me see your hands!"); done("they have you"); return; }        // (with stars on you an officer without a post arrests you: city/police.js)
     if (K.kind === "hunters") { if (K.gang) fight("they have you"); else threat(p, "rob", { demand: ["Give it back."], warn: ["I know it was you."], show: ["Last chance."] }, Math.min(g.cash | 0, Math.max(40, Math.round((g.cash | 0) * 0.5)))); return; }
     if (K.kind === "thief") {

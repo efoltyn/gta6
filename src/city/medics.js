@@ -285,6 +285,18 @@
     m.body = null;
   }
 
+  // so badly hurt that he does not just get up
+  function grave(b) {
+    if (!(CBZ.cityHospital && CBZ.cityHospital.admit) || b === CBZ.player) return false; const V = CBZ.vitals, R = V && V.peek ? V.peek(b) : null;
+    return (b.hp != null && b.hp < 45) || !!(R && (R.critical || (R.blood != null && R.blood < 0.65)));
+  }
+  // in the van: the hospital writes him down and he is off the street; if it will not have him, he is brought round at the tailgate
+  function taken(b, m) {
+    let ok = false; try { ok = !!CBZ.cityHospital.admit(b, { byPlayer: !!b._byPlayer, cause: b._koCause || "found", unit: m.unit }); } catch (e) { ok = false; } b._needsMedic = false;
+    if (ok) { b.culled = true; if (CBZ.cityDespawnPed) CBZ.cityDespawnPed(b); return; }
+    b.pos.set(m.pos.x, m.pos.y || 0, m.pos.z); if (b.group) b.group.position.copy(b.pos); b.ko = 0; if (CBZ.vitals && CBZ.vitals.bringRound) { try { CBZ.vitals.bringRound(b); } catch (e) {} } b.hp = Math.max(b.hp || 0, 60);
+  }
+
   // ---- who still needs collecting -----------------------------------------
   function claimedBy(p) {
     for (let j = 0; j < medics.length; j++) if (!medics[j].dead && medics[j].body === p) return true;
@@ -436,7 +448,7 @@
       }
 
       if (m.state === "walk") {
-        if (!b || b.culled || b.collected || !b.dead) {
+        if (!b || b.culled || b.collected || !(b.dead || b._needsMedic)) {
           // pick the next body at this scene (nearest to the van, so the crew
           // works outward instead of criss-crossing the street)
           let next = null;
@@ -467,6 +479,14 @@
         m.t += dt;
         if (CBZ.setCharPose) CBZ.setCharPose(m.char, "tend");
         if (CBZ.animChar) CBZ.animChar(m.char, 0, dt);
+        // HE LIVES. Out cold and no more: they bring him round, and he gets up. Badly hurt: they
+        // take him along, if there is a hospital to take him to (CBZ.cityHospital, city/hospital.js)
+        if (b && !b.dead) {
+          b.ko = Math.max(b.ko || 0, 3);
+          if (m.t > 5 && m.unit && grave(b)) { if (CBZ.setCharPose) CBZ.setCharPose(m.char, "stand"); if (CBZ.citySay) { try { CBZ.citySay(m, "He's coming with us.", null, 2.4); } catch (e) {} } m.state = "carry"; m.t = 0; continue; }
+          if (m.t > 5) { b._needsMedic = false; b._morgueClaimed = false; b.ko = 0; if (CBZ.vitals && CBZ.vitals.bringRound) { try { CBZ.vitals.bringRound(b); } catch (e) {} } b.hp = Math.max(b.hp || 0, 60); if (CBZ.citySay) { try { CBZ.citySay(m, "There you are. Slowly.", null, 2.6); } catch (e) {} } if (CBZ.setCharPose) CBZ.setCharPose(m.char, "stand"); m.body = null; m.state = m.unit ? "board" : "leave"; m.t = 0; }
+          continue;
+        }
         if (m.t > WORK_T) {
           if (CBZ.setCharPose) CBZ.setCharPose(m.char, "stand");
           if (!b || b.culled || b.collected) { m.body = null; m.state = "walk"; m.t = 0; continue; }
@@ -491,6 +511,7 @@
           // reached. It stays on the ground and another unit can come for it.
           dropBody(m); m.state = "board"; m.t = 0;
         } else walkTo(m, r.x, r.z, dt, CARRY_SPEED);
+        if (b && !b.dead) b.ko = Math.max(b.ko || 0, 5);          // (he does not wake on somebody's shoulder)
         holdBody(m, dt);
         continue;
       }
@@ -513,7 +534,8 @@
           if (b) {
             if (CBZ.ragdollUnpin) { try { CBZ.ragdollUnpin(b); } catch (e) {} }
             b._morgueClaimed = false;
-            if (CBZ.morgueOnCollected) CBZ.morgueOnCollected(b);
+            if (!b.dead) taken(b, m);
+            else if (CBZ.morgueOnCollected) CBZ.morgueOnCollected(b);
             else b.collected = true;     // peds.js / police.js cull the collected body
           }
           m.body = null; m.state = "walk"; m.t = 0;

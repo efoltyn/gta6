@@ -100,9 +100,11 @@
     if (m.calls) {
       if (m.t > 1.4 && !m.said) { m.said = 1; safe(function () { return CBZ.speech.say(p, "I saw that! I'm calling the police!", { secs: 3, force: true, ear: 60 }); }, 0); }
       if (m.t > 5 && m.said === 1) { m.said = 2; if (p.group) p.group.rotation.y += Math.PI; }                                     // (he turns to the telephone)
-      if (m.t > 10) { r.st = "told"; save(); if (!r.mask && CBZ.cityCrime) { inside = true; safe(function () { CBZ.cityCrime(50, { x: P.x, z: P.z, type: r.what, instant: true }); }, 0); inside = false; } tellMissed(r); goes(true); }
+      if (m.t > 10) { r.st = "told"; save(); if (!r.mask && CBZ.cityCrime) { inside = true; rings(r, P); inside = false; } tellMissed(r); goes(true); }
     } else if (m.t > (m.stay || 3.5)) goes(true);
   }
+  // (he saw it with his own eyes: the crime's own stars, city/missed.js accuse)
+  function rings(r, q) { if (CBZ.cityMissed && CBZ.cityMissed.accuse) CBZ.cityMissed.accuse(r.what, q, 50); else safe(function () { CBZ.cityCrime(50, { x: q.x, z: q.z, type: r.what, instant: true, firsthand: true }); }, 0); }
   function tellMissed(r) { if (!r.c || r.mask || !CBZ.cityMissed) return; const c = CBZ.cityMissed.list().filter(function (q) { return q.id === r.c; })[0]; if (c && CBZ.cityMissed.told) CBZ.cityMissed.told(c); }
   // she stands down there asking, and he is at his window tonight
   function calls(c) {
@@ -125,7 +127,7 @@
     E.hold(p); S = { r: r, p: p, ph: "come", t: 0, go: 0, log: [] }; rows(p); return true;
   }
   function leaves() { const s = S; S = null; if (!s) return; if (s.p.dead) return; if (CBZ.cityErrand) CBZ.cityErrand.free(s.p); if (CBZ.leave && CBZ.leave.go) safe(function () { return CBZ.leave.go(s.p, { tag: "window-man" }); }, 0); }
-  function tells(r) { r.st = "told"; save(); if (r.c) tellMissed(r); else if (CBZ.cityCrime) { inside = true; safe(function () { CBZ.cityCrime(50, { x: r.x, z: r.z, type: r.what, instant: true }); }, 0); inside = false; } }
+  function tells(r) { r.st = "told"; save(); if (r.c) tellMissed(r); else if (CBZ.cityCrime) { inside = true; rings(r, r); inside = false; } }
   function day(dt, P) {
     const s = S, r = s.r, p = s.p; s.t += dt; if (p.dead || p.ko > 0 || p.rage || p.surrender || p.state === "flee" || p.state === "fight") { r.st = p.dead ? "closed" : r.st; save(); S = null; if (!p.dead) { p.controlled = false; p._navOk = false; } return; }
     if (hyp(P, p.pos) > 90) { leaves(); return; }

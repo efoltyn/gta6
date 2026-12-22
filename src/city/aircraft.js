@@ -3599,7 +3599,7 @@
        he wants), on the player's own flight model and the player's own row. He was
        on rails here: 1.48 rad/s at any speed for nothing, always knowing where you
        are, 210 m behind you. */
-    const _me = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, v: 0, hp: 1 }, _wd = { floor: 0, hit: false, missile: null }, _ms = { eta: 0, x: 0, y: 0, z: 0, side: 1 }, _env = { onGround: false, agl: 100, authority: 1, groundMul: 1 };
+    const _me = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, v: 0, hp: 1 }, _wd = { floor: 0, hit: false, missile: null }, _tl = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }, _ms = { eta: 0, x: 0, y: 0, z: 0, side: 1 }, _env = { onGround: false, agl: 100, authority: 1, groundMul: 1 };
     function groundUnder(x, z) { return Math.max(CBZ.floorAt ? +CBZ.floorAt(x, z) || 0 : 0, roofTopAt(x, z)); }
     // a missile of yours that is on its way to him: how long he has, and from which side
     function missileOn(j) {
@@ -3648,6 +3648,14 @@
       }
       _me.x = j.pos.x; _me.y = j.pos.y; _me.z = j.pos.z; _me.heading = st.heading; _me.pitch = st.pitch; _me.roll = st.roll; _me.v = st.airspeed; _me.hp = j.hp / j.maxHp;
       _wd.floor = Math.max(here, j.round ? 0 : j.ahead); _wd.hit = !!j.wasHit; j.wasHit = false; _wd.wait = !!updateJets.turn && updateJets.turn !== j; _wd.missile = missileOn(j);
+      /* THE FORT'S RADAR, over the radio, every three seconds until he sees you himself. Under
+         45 m the trees hide you from it: then it is somebody on the ground who saw you go over,
+         every nine seconds and a few hundred metres off. */
+      _wd.told = null; j.radioT = (j.radioT == null ? 0 : j.radioT) - dt;
+      if (foe && j.radioT <= 0) {
+        const low = foe.y - groundUnder(foe.x, foe.z) < 45, e = low ? 700 : 0; j.radioT = low ? 9 : 3;
+        _tl.x = foe.x + (e ? (rng() - 0.5) * e : 0); _tl.y = foe.y; _tl.z = foe.z + (e ? (rng() - 0.5) * e : 0); _tl.vx = foe.vx || 0; _tl.vy = foe.vy || 0; _tl.vz = foe.vz || 0; _wd.told = _tl;
+      }
       const o = CBZ.airPilot.think(M, _me, foe, _wd, dt);
       // (two of them do not fly into each other)
       for (let k = 0; k < jets.length; k++) { const q = jets[k]; if (q === j || q.downed || !q.pos || Math.abs(q.pos.y - j.pos.y) > 60) continue; const dx = q.pos.x - j.pos.x, dz = q.pos.z - j.pos.z; if (dx * dx + dz * dz < 110 * 110) o.roll = Math.sin(Math.atan2(dx, dz) - st.heading) >= 0 ? 1 : -1; }

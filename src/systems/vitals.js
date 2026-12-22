@@ -358,7 +358,7 @@
     const power = o.power != null ? o.power : 0.6;
     let hit = power * zm * wm * K.DAZE_SCALE * (o.heavy ? 1.25 : 1) * (o.mul != null ? o.mul : 1) / tough;
     if (pl) hit *= 0.55; // player stays on their feet through ordinary brawls instead of dropping in 2 punches
-    R.lastHitT = clock;
+    R.lastHitT = R.fistT = clock;
     if (o.by) R.by = o.by;
     if (R.band) cancel(R);
     wake(R);
@@ -653,7 +653,7 @@
     // For the player in open modes (city/survival/gungame), hold a short knockdown
     // beat (2.5 s) rather than stranding them immobile on the floor for minutes.
     if (o.critical && !R.critical) {
-      R.critical = true; R.goAsked = false;
+      R.critical = true; R.goAsked = false; markDown(R);
       if (isPlayer(a) && mode() !== "escape") {
         R.critDownT = 2.5;
         R.critUsedT = 16;
@@ -665,6 +665,16 @@
     } else if (R.critical) res.outcome = "down";
     return res;
   };
+  /* HE WAS DOWN, AND LIVED. critical and collapsed are gone the moment he is
+     wrapped, and with them went every trace that he had nearly died of it. This
+     stays for as long as he lives: the first time he went down of a wound, who
+     had done it and what it was. VT.wasDown(a) -> { at, by, kind, zone } | null */
+  function markDown(R) {
+    if (R.bad) return;
+    let w = null; for (let i = 0; i < R.bleeds.length; i++) if (!w || (R.bleeds[i].rate0 || 0) > (w.rate0 || 0)) w = R.bleeds[i];
+    if (w) R.bad = { at: clock, by: R.by || null, kind: w.kind, zone: w.zone };
+  }
+  VT.wasDown = function (a) { const R = peek(a); return R && R.bad && !R.dead && !deadOf(a) ? R.bad : null; };
   function trimBleeds(R) {
     // merge the smallest when a body is riddled: no list grows without bound
     if (R.bleeds.length <= 24) return;
@@ -1022,7 +1032,7 @@
     // blood collapse: unconscious, and held there until the blood comes back
     // (for the player in open modes, a brief collapse beat so blood loss can't softlock them for minutes)
     if (!R.collapsed && R.blood < K.BLOOD_COLLAPSE && !(openPlayer && R.colCD > 0)) {
-      R.collapsed = true;
+      R.collapsed = true; markDown(R);
       if (R.band) cancel(R);
       if (openPlayer) { R.colDownT = 2.8; fallDown(a, 2.8, _bo, false); }
       else fallDown(a, 9999, _bo, false);
@@ -1119,6 +1129,10 @@
       R.blood < 1 || R.daze > 0.01 || R.riseT > 0 || R.colCD > 0 || R.critUsedT > 0 || R.bleeds.length > 0;
   }
   // active get-up input from physics.js (holding Space/WASD speeds up player recovery)
+  // brought round by people who know how (city/medics.js): bandaged, awake, on his feet again, a little pale
+  VT.bringRound = function (a) {
+    const R = peek(a); a.ko = 0; if (!R || R.dead) return !(a.dead); R.koT = 0; R.collapsed = false; R.critical = false; R.bleeds.length = 0; R.daze = Math.min(R.daze || 0, 0.3); R.blood = Math.max(R.blood || 0, 0.7); getUp(a); R.groggyT = K.GROGGY; return true;
+  };
   VT.nudgeUp = function (a, extraDt) {
     if (!isPlayer(a) || !(extraDt > 0)) return false;
     const R = peek(a);
@@ -1157,7 +1171,8 @@
     }
     const w = weak(R);
     const since = clock - R.lastHitT;
-    let fl = since >= 0 && since < 0.6 ? 1 - since / 0.6 : 0;
+    // (a blow has its own answer, the head thrown by it: the flinch pressed his chin down on it and he looked at his shoes)
+    let fl = since >= 0 && since < 0.6 && R.fistT !== R.lastHitT ? 1 - since / 0.6 : 0;
     if (CBZ.suppressionLevel) { try { fl = Math.max(fl, CBZ.suppressionLevel(a) || 0); } catch (e) { /* gunfx off */ } }
     const fp = isPlayer(a) && CBZ.fps && CBZ.fps.active;   // first person: your view, not a pose
     const on = !fp && state(a) === "ok" && (gut + chest + armL + armR + w + fl) > 0.02;

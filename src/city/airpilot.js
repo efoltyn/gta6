@@ -13,6 +13,10 @@
    HE SEES WHAT HE COULD SEE. Forward and to the sides, not behind him: for that he
    has to look round, and a rookie seldom does. What he does not see he remembers
    for a few seconds, where you were going, and then he looks for you.
+   THE GROUND TELLS HIM. Whoever is sent up hears over the radio where you are, every few
+   seconds, until he sees you himself (world.told), and goes there. (His eye reaches 2800 m;
+   a man who took off four kilometres from you had never seen you, knew nothing, and flew
+   straight on for good: 40 to 85 km in three minutes.)
    WHAT HE WANTS. Get behind you, guns on (attack). When he has turned himself slow or
    gains nothing any more: away, nose down, get the speed back, come round again (extend).
    Gone past you from behind: nose up, throttle back, let you come out in front (over).
@@ -29,7 +33,7 @@
        me    { x,y,z, heading, pitch, roll, v, hp 0..1 }
        foe   { x,y,z, vx,vy,vz } or null
        world { floor (what he must stay above here and ahead), hit (he was hit since the last call),
-               wait (somebody else has his turn),
+               wait (somebody else has his turn), told null | { x,y,z, vx,vy,vz } (the ground has just said where you are),
                missile null | { eta, d, side, x,y,z } (one is on its way to him) }
      name(pilot) -> "rookie" | "pilot" | "ace" }
    Pure: no scene, no player, no Math.random. Used by city/aircraft.js.
@@ -57,7 +61,7 @@
   function go(P, m) { if (P.mode !== m) { P.mode = m; P.mt = 0; if (m === "break" || m === "extend") P.circle = 0; } }
 
   // ---- what he sees -------------------------------------------------------------
-  const F = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, d: 1e9, ux: 0, uy: 0, uz: 0, ahead: 0, tail: 0, nose: 0, sees: false, sure: false };
+  const F = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, d: 1e9, ux: 0, uy: 0, uz: 0, ahead: 0, tail: 0, nose: 0, sees: false, sure: false, told: false };
   function look(P, me, foe, w, dt) {
     const cp = Math.cos(me.pitch), nx = Math.sin(me.heading) * cp, ny = Math.sin(me.pitch), nz = Math.cos(me.heading) * cp;
     F.sees = false;
@@ -72,8 +76,11 @@
         F.sees = true; P.knows = P.t; const S = P.seen || (P.seen = {}); S.x = foe.x; S.y = foe.y; S.z = foe.z; S.vx = foe.vx || 0; S.vy = foe.vy || 0; S.vz = foe.vz || 0;
       }
     }
-    const S = P.seen; F.sure = !!S && P.t - P.knows < P.forget; if (!S) { F.d = 1e9; return; }
-    const k = Math.min(4, P.t - P.knows);
+    if (w.told) { const T = P.told || (P.told = {}); T.x = w.told.x; T.y = w.told.y; T.z = w.told.z; T.vx = w.told.vx || 0; T.vy = w.told.vy || 0; T.vz = w.told.vz || 0; P.toldT = P.t; }
+    let S = P.seen, at = P.knows; F.sure = !!S && P.t - P.knows < P.forget; F.told = false;
+    if (!F.sure && P.told && (!S || P.toldT > at)) { S = P.told; at = P.toldT; F.told = true; }
+    if (!S) { F.d = 1e9; return; }
+    const k = Math.min(F.told ? 8 : 4, P.t - at);
     F.vx = S.vx; F.vy = S.vy; F.vz = S.vz; F.x = S.x + S.vx * k; F.y = S.y + S.vy * k * 0.5; F.z = S.z + S.vz * k;
     const x = F.x - me.x, y = F.y - me.y, z = F.z - me.z, d = F.d = Math.hypot(x, y, z) || 1, v = Math.hypot(F.vx, F.vy, F.vz) || 1;
     F.ux = x / d; F.uy = y / d; F.uz = z / d;
@@ -189,7 +196,9 @@
       const b = me.heading + P.side * 0.8; steer(P, me, w, Math.sin(b), me.y - w.floor > 240 ? -0.5 : 0.04, Math.cos(b), false, dt); throttle(P, me, 420);
     } else if (P.mode === "search" || F.d > 1e8) {
       // to where you must be, a slow weave, a little higher
-      const b = (F.d < 1e8 ? Math.atan2(F.ux, F.uz) : me.heading) + Math.sin(P.wob * 0.35) * 0.5; steer(P, me, w, Math.sin(b), 0.08, Math.cos(b), false, dt); throttle(P, me, 270);
+      // (told from the ground: straight there, at its height, with everything the engine has; the weave is for when he is near)
+      const go = F.told && F.d < 1e8, far = go && F.d > 1500, b = (F.d < 1e8 ? Math.atan2(F.ux, F.uz) : me.heading) + Math.sin(P.wob * 0.35) * (far ? 0.06 : 0.5);
+      steer(P, me, w, Math.sin(b), go ? clamp(F.uy + 0.03, -0.3, 0.32) : 0.08, Math.cos(b), go && Math.abs(wrap(b - me.heading)) > 0.5, dt); throttle(P, me, far ? 440 : 270);
     } else {
       // ATTACK. Behind him: the gun's lead. Beside or before him: the place he will have left, so that you end up behind.
       // (his rounds carry his own speed: what counts is how the other one moves against him)

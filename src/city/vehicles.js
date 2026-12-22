@@ -3116,41 +3116,44 @@
     return true;
   }
   CBZ.carDriverRelease = releaseDriver;
-  /* DEAD AT THE WHEEL. Whoever dies in his seat stays in it. The street's
+  /* DEAD IN YOUR SEAT. Whoever dies in his seat stays in it. The street's
      drivers did (npclife.js slumps them); you were put out on the road first
-     and fell over beside the car. Your head goes down on the wheel, the car
-     rolls on with nobody driving it, and you stay with it until the hospital.
-     push {x, z}: the way the round was going. False = no seat to stay in (a
-     bike, a boat, a passenger), and the old way out. */
+     and fell over beside the car. At the wheel your head goes down on it and
+     the car rolls on with nobody driving it; in any other seat you sink where
+     you sit, and somebody who is driving drives on. You stay with the car until
+     the hospital. push {x, z}: the way the round was going. False = no seat to
+     stay in (a bike, a boat), and the old way out. */
   let deadAt = null;
   CBZ.cityDieAtWheel = function (push, head) {
     const P = CBZ.player, car = P && P._vehicle, ch = CBZ.playerChar;
     // (his seat and his size in it are worked out here: whether the drive loop had already sat him down this frame does not matter)
     const ci = car && car.group && !car.dead ? cabinFrame(car) : null;
-    if (!P || !P.driving || !ch || !ci || paxIn(car)) return false;
-    const seat = playerSeatOf(car), v = car.v || 0, vx = car.vx, vz = car.vz;
+    if (!P || !P.driving || !ch || !ci) return false;
+    // somebody else has the wheel (a cab, a friend): the car is his, nothing about how it goes is touched
+    const seat = playerSeatOf(car), npcRide = !!(CBZ.cityPaxNpcRide && CBZ.cityPaxNpcRide(car)), driven = npcRide || !!(car.npcDriver && !car.npcDriver.dead), v = car.v || 0, vx = car.vx, vz = car.vz;
     const fit = drv.car === car ? drv.fit : fitSeatedRig(ch, seat ? { cushionY: seat.cushionY, floorY: ci.floorY, eye: seat.eye, roofY: seat.roofY } : ci);
-    P.driving = false; P._vehicle = null;
-    if (CBZ.carSeats) CBZ.carSeats.releaseRef(car, P);
+    P.driving = false; P._vehicle = null;                  // (the chair stays his: carseats.js asks cityDeadAtWheel)
     if (CBZ.carAudio) CBZ.carAudio.stop();
-    if (car._skid) car._skid.on = false;
-    if (CBZ.cityDemotePlayerCar) CBZ.cityDemotePlayerCar(car);
+    if (car._skid && !driven) car._skid.on = false;
+    if (CBZ.cityDemotePlayerCar && !npcRide) CBZ.cityDemotePlayerCar(car);
     releaseDriver();                                       // (the first person's hidden head and hands come back)
     if (CBZ.cityPaxRelease) CBZ.cityPaxRelease(car);
-    car.player = false; car.ai = false; setBrake(car, false);
+    car.player = false;
+    if (!driven) { car.ai = false; setBrake(car, false); }
     // nobody has it: the coasting a bailed-out car does (passengerseat.js), until it stops or meets something
-    car.v = v; car.vx = vx != null ? vx : Math.sin(car.heading || 0) * v; car.vz = vz != null ? vz : Math.cos(car.heading || 0) * v;
-    car._runaway = v > 0.5; car.abandoned = true; if (v > 0.5) car.wreckT = Math.max(car.wreckT || 0, 9);
+    if (!driven) { car.v = v; car.vx = vx != null ? vx : Math.sin(car.heading || 0) * v; car.vz = vz != null ? vz : Math.cos(car.heading || 0) * v;
+    car._runaway = v > 0.5; car.abandoned = true; if (v > 0.5) car.wreckT = Math.max(car.wreckT || 0, 9); }
     deadAt = { car, seat, fit, push: push || null, head: !!head, slumped: false };
     holdDead();
     return true;
   };
+  CBZ.cityDeadAtWheel = function (car) { return !!deadAt && deadAt.car === car; };
   function holdDead() {
     const D = deadAt, P = CBZ.player, ch = CBZ.playerChar;
     if (!D) return;
     const car = D.car, ci = car.group && car.group.parent && !car.dead ? cabinFrame(car) : null;
     if (!P.dead || !ci) {                                  // out of the hospital; or the car is gone, or blew up with you in it
-      deadAt = null; releaseDriver();
+      deadAt = null; if (CBZ.carSeats) CBZ.carSeats.releaseRef(car, P); releaseDriver();
       if (P.dead && CBZ.cityRagdoll && CBZ.city && CBZ.city.playerActor) CBZ.cityRagdoll(CBZ.city.playerActor, null, { x: Math.cos(car.heading || 0), y: 0.3, z: -Math.sin(car.heading || 0) }, 22);
       return;
     }
@@ -3159,7 +3162,7 @@
     P.pos.set(car.pos.x, car.group.position.y, car.pos.z); P.vy = 0;
     if (D.slumped || !CBZ.charSeatSlump) return;
     D.slumped = true;
-    const h = car.heading || 0, p = D.push, o = { driver: true, door: D.seat && D.seat.x < 0 ? -1 : 1, head: D.head };
+    const h = car.heading || 0, p = D.push, sx = D.seat ? D.seat.x : 1, o = { driver: !D.seat || !!D.seat.isDriver, door: Math.abs(sx) < 0.2 ? 0 : sx < 0 ? -1 : 1, head: D.head };
     if (p) o.push = { x: p.x * Math.cos(h) - p.z * Math.sin(h), z: p.x * Math.sin(h) + p.z * Math.cos(h) };       // in his own frame
     const lies = CBZ.charSeatSlump(ch, rng() * 9 + 1, o);
     if (lies && lies.wheel) CBZ.carHornLean(car, null);
@@ -5364,6 +5367,20 @@
     }
     return n;
   };
+  /* THE DRIVER GETS OUT AND COMES BACK (city/roadsense.js): his seat is kept for him,
+     his car stands where it is. carDriverOut -> the man, or null (nobody real can be
+     made of him: a service car, no seats, the budget spent). */
+  CBZ.carDriverOut = function (c) {
+    if (!c || c.dead || c._drvOut || !c.occ || !occOn() || occServiceRole(c) || (c.npcDriver && !c._occOwnsDriver)) return null;
+    occPromote(c, true); let st = null; for (let i = 0; i < c.occ.seats.length; i++) if (c.occ.seats[i].slot === "driver") st = c.occ.seats[i];
+    const p = st && st.ped; if (!p || p.dead || p.hostage || st.frozen || p.child) return null;
+    const spawned = st.spawned; occStepOut(c, st, { state: "idle", stumble: false }); p.controlled = true; c._drvOut = { p: p, st: st, spawned: spawned }; return p;
+  };
+  CBZ.carDriverIn = function (c, p) {
+    const o = c && c._drvOut; if (!o || o.p !== p) return false; const st = o.st; st.gone = false; if (SEATS()) SEATS().claim(c, st.slot, { kind: "npc", ref: p, ambient: st });
+    if (occSeatPed(c, st, p, { spawned: o.spawned })) { if (!c._occRigged) { c._occRigged = true; occRigCars++; } return true; } p.controlled = false; st.gone = true; return false;
+  };
+  CBZ.carDoorSpot = function (c) { const s = occDoorSpot(c, 1, 0, null, "driver"); return { x: s.x, z: s.z }; };
   CBZ.carOccupancyHeld = function (c) {
     if (!c || !c.occ) return null;
     for (let i = 0; i < c.occ.seats.length; i++) {
@@ -8422,6 +8439,7 @@
     const A = bodyOf(a, _cbA, _rcA), B = bodyOf(b, _cbB, _rcB), o = CP.contact(A, B, nx, nz, px, pz, 0.45, _co);
     if (o.vn <= 0.02) return;
     if (o.vn < 1.2) { nudge(a, o.ax, o.az, o.aw); nudge(b, o.bx, o.bz, o.bw); return; }
+    if (CBZ.road && CBZ.road.met) CBZ.road.met(a, b, o.vn, px, pz);
     meeting(_rcA, _rcB, nx, nz, _mt);
     const fa = faceAt(a, nx, nz), fb = faceAt(b, -nx, -nz), Ca = crashOf(a), Cb = crashOf(b);
     const Fa = steel(a, fa, CP.faceOf(bodyKind(a), kindFace(fa), Ca[fa])), Fb = steel(b, fb, CP.faceOf(bodyKind(b), kindFace(fb), Cb[fb]));
@@ -9786,6 +9804,20 @@
         }
       }
     }
+    /* ---- PEOPLE. A car on a laid route (a marshal's, the one you sent for, a van with
+       boxes) looked out for cars and for walls and for nobody on foot: traffic brakes for
+       whoever is in its lane, this ran them down. In no hurry it comes to rest a stride
+       before them and waits; after somebody, with the siren on, it still does not drive
+       through a body it can stop for (but the one it is after). */
+    if (!holdingStandoff && wantV > 0.4 && !rd.ram && rd.mode !== "driveby") {
+      const hot = !!car.reckless || rd.mode === "pursuit", v1 = Math.abs(car.v || 0);
+      const look = hot ? 4.5 + v1 * v1 / 13 : Math.min(21, 7.5 + v1 * 0.95);
+      const ah = personAhead(car, Math.sin(car.heading || 0), Math.cos(car.heading || 0), look, rd.target || null);
+      if (ah < look) {
+        const v = Math.sqrt(2 * (hot ? 6.5 : 3.4) * Math.max(0, ah - 4.4));
+        if (v < wantV) { wantV = v; waitingTraffic = true; }
+      }
+    }
     if ((rd.passT || 0) > 0) rd.passT = Math.max(0, rd.passT - dt);
     const passWant = (rd.passT || 0) > 0 ? 3.2 : 0;
     rd.passLat = (rd.passLat || 0) + Math.max(-2.6 * dt, Math.min(2.6 * dt, passWant - (rd.passLat || 0)));
@@ -10598,6 +10630,23 @@
     _wildBodyGrid.rebuild(_wildLive, _bodyVec);
     return _wildBodyGrid;
   }
+  // how far ahead (from the car's middle) the nearest person on foot stands in its lane, or 1e9
+  const _aheadCand = [];
+  function personAhead(car, fx, fz, look, but) {
+    bodyGrids();
+    let best = 1e9;
+    const mid = (0.5 + look) * 0.5, x = car.pos.x, z = car.pos.z;
+    const see = function (px, pz) {
+      const dx = px - x, dz = pz - z, ah = dx * fx + dz * fz;
+      if (ah > 0.8 && ah < look && ah < best && Math.abs(dz * fx - dx * fz) < 1.75) best = ah;
+    };
+    const L = bodiesNear(_pedBodyGrid, _aheadCand, x + fx * mid, z + fz * mid, Math.sqrt((look - mid) * (look - mid) + 4));
+    for (let i = 0; i < L.length; i++) { const p = L[i]; if (p.dead || p.inCar || p === but || p._npcAttached) continue; see(p.pos.x, p.pos.z); }
+    const P = CBZ.player;
+    if (P && P.pos && !P.driving && !P.dead && !(but && but.isPlayer)) see(P.pos.x, P.pos.z);
+    if (CBZ.crowds && CBZ.crowds.ahead) { const a = CBZ.crowds.ahead(x, z, fx, fz, look, 1.75); if (a < best) best = a; }
+    return best;
+  }
   // every body whose cell can hold a hit within `r` of (x,z), in roster order
   function bodiesNear(grid, buf, x, z, r) {
     buf.length = 0;
@@ -10835,14 +10884,20 @@
       if (c.ranRedCD > 0) c.ranRedCD -= dt;
       if (c.turnCD > 0) c.turnCD -= dt;
 
+      // nobody at the wheel: he is out on the road (city/roadsense.js), his car waits for him
+      if (c._drvOut) { c.v = 0; c.vx = 0; c.vz = 0; c.turning = false; seatCar(c, dt); setBrake(c, carDrawn(c)); continue; }
+      // turning round in the street, there being no way on
+      if (c._uturn && CBZ.road) { if (CBZ.road.stepTurn(c, dt)) { seatCar(c, dt); rollWheels(c, dt); const ux = c.pos.x - CBZ.camera.position.x, uz = c.pos.z - CBZ.camera.position.z; moverVis(c, ux * ux + uz * uz); setBrake(c, false); continue; } }
+
       // ---- mid-turn: arc smoothly through the intersection (no snap) ----
       if (c.turning) {
         let tv = Math.min(c.baseV, c.turning.vMax ? c.turning.vMax * Math.sqrt(c._mul || 1) : cornerV(c));   // ease off to corner (a slip ramp carries its own)
         // yield mid-arc: don't sweep the turn into a car crossing the box
         const blk = carAhead(c);
         if (blk && blk.gap < 5) tv = Math.min(tv, Math.max(0.8, blk.v * 0.5));
+        const inWay = CBZ.road ? CBZ.road.way(c) : null; if (inWay) tv = Math.min(tv, inWay.cap);
         c.v += Math.max(-(2 + 8 * (c._mul || 1)) * dt, Math.min(6 * dt, tv - c.v));
-        c.v = Math.max(0.8, c.v);
+        c.v = Math.max(inWay ? 0 : 0.8, c.v);
         advanceTurn(c, dt);
         c.vx = Math.sin(c.heading) * c.v; c.vz = Math.cos(c.heading) * c.v;   // see the lane branch
         seatCar(c, dt);
@@ -11035,7 +11090,8 @@
       const ahead = carAhead(c);
       if (ahead) {
         const gap = ahead.gap;
-        if (useIdm) {
+        if (c._round && c._round.car === ahead.car) target = Math.min(target, gap > 0.5 ? 1.6 : 0);      // (he is steering out from behind it)
+        else if (useIdm) {
           idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.3, gap), c.v - ahead.v, c));
         } else {
           const staticGap = Math.max(2.4, (TR().follow || 8) * 0.45);
@@ -11063,59 +11119,17 @@
       if (c._pullHoldT > 0) { c._pullHoldT -= dt; target = 0; }
       if (c._pullFleeT > 0) { c._pullFleeT -= dt; target = Math.max(target, c.baseV * 1.5); idmDesired = target; }
 
-      // PEDESTRIANS: a normal driver brakes for someone in their lane ahead; a
-      // RECKLESS one (the aggression stat maxed out) keeps their foot down and
-      // mows them over — the personality spectrum's extreme is a maniac.
-      if ((!c.reckless || c.driver.aggr < 0.8) && c.pullover !== 4) {
-        const fwx = r.vertical ? 0 : c.dirSign, fwz = r.vertical ? c.dirSign : 0;
-        const pedLookahead = Math.min(19, 7 + c.v * 0.7);
-        const dangerGap = 2.5 + c.v * 0.22;
-        let brake = 0;
-        brakeAt = 1e9;                       // distance to the nearest body in lane
-        // candidates around the middle of the lane box (ahead 0.5..look, 2 m either side)
-        const midA = (0.5 + pedLookahead) * 0.5;
-        const lane = bodiesNear(_pedBodyGrid, _laneCand, c.pos.x + fwx * midA, c.pos.z + fwz * midA,
-          Math.sqrt((pedLookahead - midA) * (pedLookahead - midA) + 4));
-        for (let i = 0; i < lane.length && brake < 1; i++) {
-          const p = lane[i]; if (p.dead || p.inCar) continue;
-          const dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z, ah = dx * fwx + dz * fwz;
-          if (ah > 0.5 && ah < pedLookahead && Math.abs(dx * -fwz + dz * fwx) < 2.0) {
-            brake = ah < dangerGap ? 1 : Math.max(brake, 0.5);
-            if (ah < brakeAt) brakeAt = ah;
-          }
-        }
-        if (brake < 1 && !CBZ.player.driving && !CBZ.player.dead) {
-          const dx = CBZ.player.pos.x - c.pos.x, dz = CBZ.player.pos.z - c.pos.z, ah = dx * fwx + dz * fwz;
-          if (ah > 0.5 && ah < pedLookahead && Math.abs(dx * -fwz + dz * fwx) < 2.0) {
-            brake = ah < dangerGap ? 1 : Math.max(brake, 0.5);
-            if (ah < brakeAt) brakeAt = ah;
-          }
-        }
-        // the crowd store's people (city/streetlife.js on the crosswalk, a
-        // march in the road): the same lane box, asked of its spatial hash
-        if (brake < 1 && CBZ.crowds && CBZ.crowds.ahead) {
-          const ah = CBZ.crowds.ahead(c.pos.x, c.pos.z, fwx, fwz, pedLookahead, 2.0);
-          if (ah < pedLookahead) {
-            brake = ah < dangerGap ? 1 : Math.max(brake, 0.5);
-            if (ah < brakeAt) brakeAt = ah;
-          }
-        }
-        if (brake >= 1) target = 0; else if (brake > 0) target = Math.min(target, c.v * 0.3);
-        // IDM_V2: the person in the road is a third virtual leader, at the
-        // distance they actually are. `brakeAt` is set alongside `brake` above.
-        if (useIdm && brake > 0 && brakeAt < 1e8) {
-          idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.3, brakeAt - 1.4), c.v, c));
-        }
-      } else if (CBZ.crowds && CBZ.crowds.ahead && CBZ.crowds.willBrake(c)) {
-        // the maniac and the man running from the police cut people up and jump
-        // the lights; into a street full of people neither of them drives
-        const fwx = r.vertical ? 0 : c.dirSign, fwz = r.vertical ? c.dirSign : 0, look = Math.min(30, 7 + c.v * 1.2);
-        const ah = CBZ.crowds.ahead(c.pos.x, c.pos.z, fwx, fwz, look, 2.0);
-        if (ah < look) {
-          target = ah < 2.5 + c.v * 0.4 ? 0 : Math.min(target, c.v * 0.5);
-          if (useIdm) idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.3, ah - 1.4), c.v, c));
-        }
+      // SOMEBODY IN HIS WAY, standing or lying (city/roadsense.js: one sense and one rule for
+      // everything that drives): one more thing to stop before, as the car ahead is
+      const RS = CBZ.road, W = RS ? RS.way(c) : null;
+      if (W) { if (useIdm) idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.3, W.d - W.gap + IDM.s0), c.v, c)); target = Math.min(target, W.cap); if (c._round && W.cap > 0) { idmA = 1; } }
+      if (RS && r) {
+        // round something: slowly. Somebody else's turn on a narrow stretch: he waits before it. A siren: to the kerb
+        if (c._round) target = Math.min(target, RS.pace(c));
+        const hd = RS.hold(c); if (hd != null) { if (useIdm) idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.3, hd + IDM.s0), c.v, c)); if (hd < 0.8) target = 0; }
+        const Y = RS.yield(c); if (Y) { const l0 = r.vertical ? c.pos.x - r.x : c.pos.z - r.z; target = Math.min(target, Y.stop ? (Math.abs(Y.lat - l0) > 0.35 ? 2.6 : 0) : 6); }
       }
+      if (c._knock || c._standing) target = 0;             // (he has just touched somebody, or is out of his car)
 
       // HE IS GOING TO TURN THERE: off the gas in time, and into it at what the road holds
       if (!panicking && c.v > 5) {
@@ -11195,15 +11209,15 @@
       // oncoming chicken-pass), a car mid-turn, or one pulling over — those OWN
       // their lane this frame. WHY: right-hand driving is the law of the road;
       // recklessness is the deviation ON TOP, not the default.
-      if ((!c.reckless || c._driveby) && (c._rageT || 0) <= 0 && !c.turning && !c.pullover && !c.roadRageTarget) {
+      if ((!c.reckless || c._driveby) && (c._rageT || 0) <= 0 && !c._round && !kerbed(c) && !c.turning && !c.pullover && !c.roadRageTarget) {
         const want = laneOffset(r, c.dirSign, c.laneIdx != null ? c.laneIdx : 0);
         if (c.lane * want < 0 || Math.abs(c.lane) < 0.2) c.lane = want;   // crossed over (or zeroed) → back to the right
       }
-      const latWant = c.lane + sway;
+      const kerb = CBZ.road ? CBZ.road.yield(c) : null, latWant = kerb ? kerb.lat : c.lane + sway;
       // faster car corrects faster. A calm (non-weaving) car corrects MORE
       // briskly so a recovered/crossed lane is reclaimed promptly instead of
       // drifting; reckless cars keep the gentler rate so their weave still reads.
-      const latRate = c.reckless ? (1.6 + Math.abs(c.v) * 0.24) : (2.2 + Math.abs(c.v) * 0.3);
+      const latRate = c._round || kerb ? Math.min(2.4, 0.6 + Math.abs(c.v) * 0.8) : c.reckless ? (1.6 + Math.abs(c.v) * 0.24) : (2.2 + Math.abs(c.v) * 0.3);      // (at a crawl he steers round, he does not slide)
       const lat = latNow + Math.max(-latRate * dt, Math.min(latRate * dt, latWant - latNow));
       if (moveAxisZ) c.pos.x = r.x + lat; else c.pos.z = r.z + lat;
 
@@ -11276,6 +11290,8 @@
         c.road = cont;
         c.lane = laneOffset(cont, c.dirSign, c.laneIdx != null ? c.laneIdx : 0);
         c._mustTurn = false; c._intActive = false;
+      } else if (along > lim && CBZ.road && !r.oneWay && !c._uturn && carDrawn(c)) {
+        CBZ.road.turn(c);                       // round on an arc, where somebody may be looking (city/roadsense.js)
       } else if (along > lim) {
         c.dirSign *= -1;
         c.lane = -c.lane;                       // back onto the right-hand side
@@ -11333,6 +11349,7 @@
     }
   });
 
+  function kerbed(c) { return !!(CBZ.road && CBZ.road.yield(c)); }
   // nearest car directly ahead of `c` — scanned in c's OWN heading frame, so it
   // sees EVERYTHING in its path: the car it's following, cross traffic sweeping
   // the intersection, a car mid-turn, the player's dumped getaway car. The old

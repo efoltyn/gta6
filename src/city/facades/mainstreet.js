@@ -68,6 +68,8 @@
     forest:   [["timber", 0.65], ["brick", 0.20], ["painted", 0.15]],
     port:     [["painted", 0.45], ["brick", 0.35], ["timber", 0.20]],
     fishing:  [["timber", 0.65], ["painted", 0.25], ["brick", 0.10]],
+    highland: [["painted", 0.75], ["adobe", 0.15], ["brick", 0.10]],
+    hillkingdom: [["adobe", 0.85], ["painted", 0.15]],
     factory:  [["brick", 0.80], ["painted", 0.20]],
     finance:  [["brick", 0.45], ["painted", 0.55]],
     neon:     [["painted", 0.70], ["brick", 0.30]],
@@ -87,6 +89,11 @@
     fishing: [0xe4e1d6, 0x4f7f8c, 0x9c3b30, 0xd2a843, 0x8fb0b4, 0x3c5f70, 0xc7cdc6],
   };
 
+  // a highland town paints its fronts strong, every shop its own
+  const PAINTED_BY = {
+    highland: [0x3f9c97, 0xd9694a, 0xe2b33c, 0x5f9bc4, 0xe6dcc0, 0xc7607a, 0x6fa35a, 0xb5583a],
+  };
+
   function weighted(r, list) {
     let tot = 0;
     for (const e of list) tot += e[1];
@@ -97,7 +104,7 @@
   function flavourOf(spec) { const f = spec && spec.flavor; return KINDS[f] ? f : "generic"; }
   function kindOf(h, fl) { return weighted(h(0x3a51), KINDS[fl] || KINDS.generic); }
   function wallOf(h, kind, fl) {
-    const p = (kind === "timber" && TIMBER_BY[fl]) || WALLS[kind] || WALLS.brick;
+    const p = (kind === "timber" && TIMBER_BY[fl]) || (kind === "painted" && PAINTED_BY[fl]) || WALLS[kind] || WALLS.brick;
     return p[Math.min(p.length - 1, (h(0x3a52) * p.length) | 0)];
   }
 

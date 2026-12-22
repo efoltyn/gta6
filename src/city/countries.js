@@ -232,7 +232,7 @@
           id: "keshtown", name: "Keshtown", subtitle: "Royal Capital", capital: true, tier: "capital",
           cx: 1900 + _OK.dx, cz: -1600 + _OK.dz, hx: 100, hz: 95,
           cols: 3, rows: 3, blockW: 42, blockD: 38, roadW: 13,
-          baseTemplate: "harvestmarket", densityBase: 0.6,   // X5: capitals stay low-rise harvestmarket, not hut-village (task: "keep capitals as-is")
+          baseTemplate: "keshtown", densityBase: 0.6,   // its own recipe (city/citytemplates.js); it was the farm market town's
           // base 5 * wealthFactor(.35)=.7775 -> round(3.9)=4 (task's own "low-rise maxS 4")
           skylineBase: { minStoreys: 1, maxStoreys: 5, towerFrac: 0.08, megaChance: false, townMax: 4 },
         },
@@ -298,7 +298,7 @@
           id: "mbeyacity", name: "Mbeya City", subtitle: "Federal Capital", capital: true, tier: "capital",
           cx: -2200 + _OM.dx, cz: -1200 + _OM.dz, hx: 95, hz: 88,
           cols: 3, rows: 3, blockW: 40, blockD: 36, roadW: 12,
-          baseTemplate: "harvestmarket", densityBase: 0.55,  // X5: capitals stay low-rise harvestmarket, not hut-village (task: "keep capitals as-is")
+          baseTemplate: "mbeyacity", densityBase: 0.55,  // its own recipe (city/citytemplates.js); it was the farm market town's
           skylineBase: { minStoreys: 1, maxStoreys: 4, towerFrac: 0.06, megaChance: false, townMax: 3 },
         },
         {

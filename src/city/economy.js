@@ -174,6 +174,7 @@
     "Flat TV":         { value: 340, tag: "valuable" },
     "Guitar Amp":      { value: 190, tag: "valuable" },
     "Power Drill":     { value: 120, tag: "valuable" },
+    "Flowers":         { value: 14, tag: "goods" },            // for somebody in a hospital bed (city/hospital.js)
     "Deadbolt":        { value: 90, tag: "goods" },          // fitted at your own flat's door (city/homedoor.js)
     "Steel Door":      { value: 1200, tag: "goods" },
     Toolbox:           { value: 90,  tag: "valuable" },
@@ -437,7 +438,7 @@
     // a motel clerk's side of the counter (the rooms are city/lodging.js's too)
     motel:       ["Coffee", "Soda", "Chips", "Candy Bar", "Newspaper"],
     bank:        [],
-    hospital:    ["Bandage", "Painkillers", "First Aid Kit", "Medkit", "Body Armor", "Water"],
+    hospital:    ["Flowers", "Bandage", "Painkillers", "First Aid Kit", "Medkit", "Body Armor", "Water"],
     realtor:     [],
     chop:        [],
     casino:      [],

@@ -33,6 +33,14 @@
    to it (tune.poolMs, tune.meshMs), a big mesh over several frames; what waits
    is drawn whole, as it would be without this file.
 
+   THE SAME PIECE MANY TIMES IS ONE DRAW (twins, CBZ.CONFIG.DRAW_TWIN). A
+   building keeps what can be shot or cut out of it as a mesh of its own: every
+   roof, the floors a lift goes through, a sill, a step. They are one box in one
+   paint, each a draw. For the length of the frame those of one geometry and one
+   material are drawn as a pool, gathered from the very meshes the renderer has
+   just asked about: one that was hidden, cut or taken away is not asked about,
+   and so is not in it.
+
    Another camera (the CCTV feed, the phone's own lens, the water's mirror)
    is given the whole thing, as before. Phones only, Gang City and Frontier
    (game mode "city"; the others by name, see wanted), the WebGL renderer.
@@ -55,6 +63,8 @@
   if (!THREE || !THREE.InstancedMesh) return;
   if (CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK == null) CBZ.CONFIG.DRAW_PACK = true;   // on since a struck building gives up the same pieces and draws the same picture both ways (tools/diet-page.js, 22 Dec)
 
+  if (CBZ.CONFIG && CBZ.CONFIG.DRAW_TWIN == null) CBZ.CONFIG.DRAW_TWIN = false;  // off until a struck building draws the same picture both ways in the page
+
   const MIN_PX = 0.5;          // thinner than this on the screen: not drawn (CSS pixels; at 0.7 the bars of a sash window went at 50 m, and you could tell)
   // CBZ.drawPack.tune, to try others in a running page. small, thin (px): a whole mesh on its own shorter, or thinner,
   // than this is not drawn (it is a draw of its own). poolMs, meshMs: time a frame for dividing pools, and big meshes.
@@ -73,7 +83,7 @@
   /* ---- the lens of this frame ------------------------------------------- */
   const V = { on: false, frame: 0, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0,
     th: 1, sh: 1, tv: 1, sv: 1, th2: 1, sh2: 1, tv2: 1, sv2: 1, th1: 1, sh1: 1, tv1: 1, sv1: 1, epoch: 0, ex: 1e9, ey: 0, ez: 0, efx: 0, efy: 0, efz: 0, eux: 0, euy: 0, euz: 0, eph: 0, ph: 700, sun: false, sx: 0, sz: 0, sr: 0, far: 1e9, limit: 1e9, fog: 1e9, flim: 1e9, efog: 0 };
-  const S = { frame: 0, asked: 0, skipped: 0, pools: 0, meshes: 0, hot: 0, clusters: 0, repacks: 0, bytes: 0, sent: 0, whole: 0, ms: 0, built: 0, buildMs: 0, waiting: 0, waited: 0 };
+  const S = { frame: 0, asked: 0, skipped: 0, pools: 0, meshes: 0, hot: 0, clusters: 0, repacks: 0, bytes: 0, sent: 0, whole: 0, ms: 0, built: 0, buildMs: 0, waiting: 0, waited: 0, twins: 0, twinned: 0 };
 
   function lens(cam) {
     const e = cam.matrixWorld.elements, p = cam.projectionMatrix.elements;
@@ -477,10 +487,11 @@
     }
     S.asked++;
     if (API.leave && API.leave(o)) { if (o.isInstancedMesh) allOfIt(o); return false; }      // (tools: this one whole, please)
+    if (o._cbzTwinOf) return !fill(o._cbzTwinOf);
     if (o.isInstancedMesh) return packPool(o);
     const g = o.geometry, X = g.index, n = X ? X.count : 0;
-    // small and whole: is there a pixel of it?
-    if (n < MESH_MIN * 3 || g._cbzPackNo) return tiny(o, g);
+    // small and whole: is there a pixel of it? and are there more of it?
+    if (n < MESH_MIN * 3 || g._cbzPackNo) return tiny(o, g) || (TW.on && twin(o, g));
     let rec = g._cbzPk;
     // (its owner draws part of it himself: his range, his business)
     if (g.drawRange && (g.drawRange.count !== Infinity || g.drawRange.start)) { if (rec) { drop(rec); rec.k = -1; } return tiny(o, g); }
@@ -577,6 +588,91 @@
     if (rec.x) for (const k of rec.x) { im.geometry._cbzPoolOf = im; const A = im.geometry.attributes; swapped.push(2, A, k, A[k], rec); A[k] = rec["x_" + k]; }
     return false;
   }
+  /* ---- the same piece many times ------------------------------------------- */
+  /* The pool draws with the pieces' OWN material, not a copy: `kin` is an object
+     whose prototype it is, so its colour, its glow at dusk and its place in the
+     sort (material.id) are the owner's at every moment, while the renderer keeps
+     it a program of its own and never has to swap one material between two.
+     The root stands at a whole-numbered point near the lens and the pieces are
+     placed from there, so a wall 8 km from the map's middle is as steady as when
+     it was drawn alone. It is the scene's last child: by the time the renderer
+     comes to it, it has asked about everybody. */
+  const TW = { on: false, root: null, by: new WeakMap(), kin: new WeakMap(), all: [], warm: [], x: 0, y: 0, z: 0 };
+  const PLAIN = THREE.Material.prototype.onBeforeCompile, AFTER = THREE.Object3D.prototype.onAfterRender;
+  const OFTEN = 3;            // fewer than this last frame: each draws itself, as before
+  function kinOf(m) { let k = TW.kin.get(m); if (!k) { k = Object.create(m); TW.kin.set(m, k); } return k; }
+  // (may it? asked once for a mesh with this geometry, this material and these flags)
+  function sort(o, g, m) {
+    const t = { g: g, m: m, rs: o.receiveShadow, ro: o.renderOrder, p: o.parent, f: null };
+    if (!m || Array.isArray(m) || m.isShaderMaterial || m.isRawShaderMaterial || m.transparent || m.transmission > 0 || (m.onBeforeCompile !== PLAIN && !(m.userData && m.userData.twinOk))) return t;
+    if (!g.attributes.position || g.isInstancedBufferGeometry || (g.morphAttributes && g.morphAttributes.position) || o.isSkinnedMesh || o.isBatchedMesh || o.onBeforeRender !== NOOP || o.onAfterRender !== AFTER || o.customDepthMaterial) return t;
+    if (o.userData && (o.userData.packAll || o.userData.noTwin)) return t;
+    for (let p = o.parent; p; p = p.parent) if (p.isGroup && p.renderOrder) return t;                 // (drawn in a place of its group's own)
+    let M = TW.by.get(g); if (!M) TW.by.set(g, (M = new WeakMap()));
+    let L = M.get(m); if (!L) M.set(m, (L = []));
+    let f = L.find((q) => q.rs === t.rs && q.ro === t.ro);
+    if (!f) { f = { g: g, m: m, rs: t.rs, ro: t.ro, frame: -1, seen: 0, last: 0, k: 0, im: null, cap: 0, dirty: false, ready: false, asked: false, idle: 0 }; L.push(f); }
+    t.f = f; return t;
+  }
+  function twin(o, g) {
+    const m = o.material; let t = o._cbzTw;
+    if (!t || t.g !== g || t.m !== m || t.rs !== o.receiveShadow || t.ro !== o.renderOrder || t.p !== o.parent) t = o._cbzTw = sort(o, g, m);
+    const f = t.f; if (!f || m.transparent || !m.visible || (g.drawRange && (g.drawRange.start || g.drawRange.count !== Infinity))) return false;
+    if (f.frame !== V.frame) { f.last = f.frame === V.frame - 1 ? f.seen : 0; f.frame = V.frame; f.seen = f.k = 0; f.dirty = false; }
+    f.seen++;
+    if (f.last < OFTEN) return false;
+    if (!f.ready) { if (!f.asked) { f.asked = true; TW.warm.push(f); } return false; }                 // (its program is on its way)
+    const e = o.matrixWorld.elements;
+    // (turned inside out: the pool would show the back of it)
+    if ((e[0] * (e[5] * e[10] - e[6] * e[9]) - e[4] * (e[1] * e[10] - e[2] * e[9]) + e[8] * (e[1] * e[6] - e[2] * e[5])) <= 0) return false;
+    // (a hole in the ground, core/groundmask.js, eats a mesh near it and never a pool)
+    if (TW.holes && e[13] < 6) return false;
+    if (f.k >= f.cap) room2(f);
+    const a = f.im.instanceMatrix.array, k = f.k++ * 16;
+    for (let i = 0; i < 16; i++) { const v = Math.fround(i === 12 ? e[12] - TW.x : i === 13 ? e[13] - TW.y : i === 14 ? e[14] - TW.z : e[i]); if (a[k + i] !== v) { a[k + i] = v; f.dirty = true; } }
+    S.twinned++;
+    return true;
+  }
+  function room2(f) {
+    const cap = Math.max(16, f.cap * 2), old = f.im, im = new THREE.InstancedMesh(f.g, kinOf(f.m), cap);
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (old) im.instanceMatrix.array.set(old.instanceMatrix.array); else TW.all.push(f);
+    im.name = "draw-twins"; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = f.rs; im.renderOrder = f.ro; im.matrixAutoUpdate = false;
+    im.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1); im.boundingBox = new THREE.Box3(); im.raycast = function () {}; im.count = 0; im._cbzTwinOf = f; im.userData.dynamic = true; im.userData.noBatch = true;
+    if (old) { TW.root.remove(old); old.dispose(); }
+    TW.root.add(im); im.matrixWorld.copy(TW.root.matrixWorld); f.im = im; f.cap = cap; f.dirty = true;
+  }
+  // the renderer has come to the pool itself: everybody who is in it has been asked about
+  function fill(f) {
+    if (f.frame !== V.frame || !f.k) return false;
+    f.im.count = f.k; f.idle = 0;
+    if (f.dirty) { const m = f.im.instanceMatrix; m.clearUpdateRanges(); m.addUpdateRange(0, f.k * 16); m.needsUpdate = true; f.dirty = false; }
+    S.twins++; S.sent += f.k * tris(f.g); S.whole += f.k * tris(f.g);
+    return true;
+  }
+  function twinsBegin() {
+    const v = CBZ.CONFIG && CBZ.CONFIG.DRAW_TWIN, sc = CBZ.scene; TW.on = !!v && v !== "0" && !!sc;
+    if (!TW.on) return;
+    if (!TW.root) { TW.root = new THREE.Group(); TW.root.name = "draw-twins"; TW.root.userData.dynamic = true; TW.root.matrixAutoUpdate = false; }
+    const R = TW.root, L = sc.children;
+    if (L[L.length - 1] !== R) { const i = R.parent === sc ? L.indexOf(R) : -1; if (i >= 0) { L.splice(i, 1); L.push(R); } else sc.add(R); }
+    const H = CBZ.groundMaskAudit && CBZ.groundMaskSlotted ? CBZ.groundMaskSlotted() : null; TW.holes = !!(H && (H.length || H.size));
+    if (Math.abs(V.x - TW.x) > 48 || Math.abs(V.y - TW.y) > 48 || Math.abs(V.z - TW.z) > 48 || !TW.set) { TW.set = true; TW.x = Math.round(V.x / 16) * 16; TW.y = Math.round(V.y / 16) * 16; TW.z = Math.round(V.z / 16) * 16; R.matrix.makeTranslation(TW.x, TW.y, TW.z); R.matrixWorld.copy(R.matrix); for (const q of R.children) q.matrixWorld.copy(R.matrix); }
+    R.visible = true;
+  }
+  function twinsEnd() {
+    if (!TW.root) return;
+    TW.root.visible = false;
+    // one program a frame, linked off the main thread where the phone can (until it is there each piece draws itself)
+    const f = TW.warm.shift();
+    if (f) {
+      room2(f); f.im.count = 1; const R = CBZ.renderer, go = () => { f.ready = true; };
+      if (R && R.compileAsync) { TW.root.visible = true; try { R.compileAsync(f.im, V.lens || CBZ.camera, CBZ.scene).then(go, go); } catch (e) { go(); } TW.root.visible = false; } else go();
+      f.im.count = 0;
+    }
+    // what nobody has had three of for a while gives its buffer back
+    if ((V.frame & 63) === 0) for (let i = TW.all.length - 1; i >= 0; i--) { const q = TW.all[i]; if (V.frame - q.frame < 600) continue; TW.root.remove(q.im); q.im.dispose(); q.im = null; q.cap = 0; q.ready = q.asked = false; TW.all.splice(i, 1); }
+  }
+
   const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
   function drop(rec) { for (const k of ["m", "c", "i"].concat(rec.x ? rec.x.map((q) => "x_" + q) : [])) if (rec[k]) { freeGL(rec[k]); rec[k] = null; } }
 
@@ -600,10 +696,11 @@
     if (!cam || cam !== CBZ.camera || cam.isArrayCamera || !cam.isPerspectiveCamera || !wanted()) return false;
     if (cam.parent === null) cam.updateMatrixWorld();
     V.on = true; V.cam = cam; V.frame++; poolMs = 0; S.waited = 0; lens(cam); takeTurns();
-    S.frame = V.frame; S.asked = S.skipped = S.pools = S.meshes = S.hot = S.clusters = S.repacks = S.bytes = S.sent = S.whole = 0;
+    S.frame = V.frame; S.asked = S.skipped = S.pools = S.meshes = S.hot = S.clusters = S.repacks = S.bytes = S.sent = S.whole = S.twins = S.twinned = 0;
+    twinsBegin();
     return true;
   }
-  function end() { V.on = false; V.cam = null; putBack(); }
+  function end() { V.on = false; V.lens = V.cam; V.cam = null; putBack(); twinsEnd(); }
   self.__cbzPack = pack;
   const API = CBZ.drawPack = { leave: null, tune: TUNE, begin: begin, end: end, pack: pack, why: why, stats: function () { return Object.assign({}, S); }, view: V };
 
@@ -619,8 +716,8 @@
     function frame(scene, cam, args) {
       if (V.on || scene !== CBZ.scene || !begin(cam)) {
         if (!V.on) return draw.apply(this, args);
-        const keep = swapped.slice(), c = V.cam; putBack(); V.on = false;
-        try { return draw.apply(this, args); } finally { V.on = true; V.cam = c; again(keep); }
+        const keep = swapped.slice(), c = V.cam, tw = TW.root && TW.root.visible; putBack(); V.on = false; if (tw) TW.root.visible = false;
+        try { return draw.apply(this, args); } finally { V.on = true; V.cam = c; if (tw) TW.root.visible = true; again(keep); }
       }
       try { return draw.apply(this, args); } finally { end(); }
     }
