@@ -1301,6 +1301,12 @@
      tapered fluted-read post, a collar, a hexagonal lantern that is the only
      lit part, and its cap. Iron is ONE instanced draw for every standard in
      the world; the glass is a second. */
+  /* WHERE THE LAMPS OF THE STATE'S HOUSES STAND: {x, y, z, wide}. A standard on a
+     drive, the lantern in a portico and those beside a door glowed and lit
+     nothing: the whole estate was black at night with its lamps on. The city's
+     night (city/shopglow.js) serves this list like a town's lamps. Emptied when
+     the world is built again. */
+  const ESTATE_LAMPS = CBZ.estateLamps = [];
   let _lampG = null;
   function lampGeos() {
     if (_lampG) return _lampG;
@@ -1324,7 +1330,7 @@
     // the lamp standards lining the ceremonial approaches never did, so the
     // avenue you drove up was the one thing on the estate you could drive
     // through. city/towngen.js already collides its own town lamp posts.
-    for (let i = 0; i < pts.length; i++) col(pts[i].x, pts[i].z, 0.52, 0.52, 0, 4.4);
+    for (let i = 0; i < pts.length; i++) { col(pts[i].x, pts[i].z, 0.52, 0.52, 0, 4.4); ESTATE_LAMPS.push({ x: pts[i].x, y: (pts[i].y || 0) + 4.59, z: pts[i].z, wide: 13 }); }
   }
 
   /* ====================================================================
@@ -3254,6 +3260,7 @@
         kit.box(0x24282c, q.x, (yl + 0.9 + cy) / 2, q.z, 0.05, cy - yl - 0.9, 0.05);
         kit.box(0x24282c, q.x, yl + 0.86, q.z, 0.5, 0.1, 0.5);
         kit.box("lit:" + 0xffe0a8 + ":0.85", q.x, yl + 0.45, q.z, 0.4, 0.7, 0.4);
+        ESTATE_LAMPS.push({ x: ox + q.x, y: (G.position.y || 0) + yl + 0.05, z: oz + q.z, wide: 11 });
         kit.box(0x24282c, q.x, yl + 0.05, q.z, 0.46, 0.1, 0.46);
       }
       info.portico = { cols: n, outer: outer, depth: depth, top: yb + rise, R: R };
@@ -3334,6 +3341,7 @@
       kit.box(0x24282c, qb.x, L.y - 0.1, qb.z, L.f.horiz ? 0.08 : 0.14, 0.08, L.f.horiz ? 0.14 : 0.08);
       kit.box(0x24282c, q.x, L.y + 0.33, q.z, 0.3, 0.08, 0.3);
       kit.box("lit:" + 0xffdfa0 + ":0.85", q.x, L.y + 0.08, q.z, 0.24, 0.42, 0.24);
+      { const qo = facePt(L.f, L.t, L.n + 0.4); ESTATE_LAMPS.push({ x: ox + qo.x, y: (G.position.y || 0) + L.y + 0.08, z: oz + qo.z, wide: 7 }); }
       kit.box(0x24282c, q.x, L.y - 0.16, q.z, 0.28, 0.08, 0.28);
     }
 
@@ -7857,7 +7865,7 @@
 
     // a rebuild re-runs this builder; start from an empty ledger so stale
     // records can never be counted by the audit or re-staffed by the tick.
-    SITES.length = 0; _bays.length = 0; _shells.length = 0; ESTATE_GROUND.length = 0;
+    SITES.length = 0; _bays.length = 0; _shells.length = 0; ESTATE_GROUND.length = 0; ESTATE_LAMPS.length = 0;
     if (Array.isArray(city._authoredSurfaceBounds)) {
       city._authoredSurfaceBounds = city._authoredSurfaceBounds.filter(function (b) { return b && !b.govOwner; });
     } else {
