@@ -1940,7 +1940,7 @@
     if (!merge) return 0;
     const by = new Map();
     for (const m of parent.children) {
-      if (!m.isMesh || m.isInstancedMesh || Array.isArray(m.material)) continue;
+      if (!m.isMesh || m.isInstancedMesh || Array.isArray(m.material) || m.geometry.morphTargetsRelative) continue;
       let L = by.get(m.material);
       if (!L) by.set(m.material, (L = []));
       L.push(m);

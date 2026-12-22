@@ -140,10 +140,21 @@
     return actor;
   }
 
+  // is he where he is for a reason (city/millionaires.js asks this too, before it makes somebody rich)
+  function placed(actor) {
+    return !!(actor.organization || actor.milRank || actor._post || actor._part || actor._occupySrc || actor._occupyGarrison ||
+      actor._venueStaff || actor._regionLife || actor._protUnit || actor._local || actor.vagrant || actor.bounty > 0);
+  }
   function draftableCity(actor) {
     if (!actor || !actor.group || actor.dead || actor.isPlayer || actor.vendor || actor.gang) return false;
     const band = actor.band || (actor.char && actor.char.band);
     if (actor.child || (band && band !== "adult") || (CBZ.isProtectedActor && CBZ.isProtectedActor(actor))) return false;
+    // WHO IS SOMEWHERE FOR A REASON STAYS THERE. Anybody ninety metres off would do, the first on
+    // the roster: a rifleman of Fort Brandt and a beggar of Juniper, taken out of their places
+    // four kilometres apart, rode past the coach stop in one car, and when they got out the one
+    // shot at the other with his rifle. A soldier, an officer, a man of the state, whoever has a
+    // post, an errand or a part of his own, a hunter out in his woods, somebody with no roof: no.
+    if (placed(actor)) return false;
     return !!(actor.kind === "civilian" && !actor.controlled && !actor.companion && !actor.recruited &&
       !actor.staffPost &&                                   // (somebody on a post stays on it: a passing car took the clerk for its driver)
       !actor._crowd && !actor._parked && !actor._npcAttached && !actor._scene && !actor.inCar &&
@@ -756,7 +767,7 @@
     registerCity: registerCity,
     spawnCity: spawnCity,
     claimCity: claimCity,
-    draftableCity: draftableCity,
+    draftableCity: draftableCity, placed: placed,
     attach: attach,
     detach: detach,
     release: release,

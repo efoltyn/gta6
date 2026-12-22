@@ -251,13 +251,17 @@
     }
     return false;
   }
+  const on = function () { return !!S && S.ph === "you" && !S.said; }, ROWS = [
+    { id: "missed-never", slot: "e", prio: 60, label: function () { return "Never seen " + (S ? HIM(S.c) : "him"); }, ok: on, a: function () { return "never"; } },
+    { id: "missed-what", slot: "i", prio: 59, label: function () { return "What happened?"; }, ok: function () { return on() && !S.asked; }, a: function () { return "what"; } },
+    { id: "missed-money", slot: "j", prio: 58, label: function () { return "Give $" + MONEY; }, ok: function () { return on() && (g.cash | 0) >= MONEY; }, a: function () { return "money"; } },
+    { id: "missed-me", slot: "k", prio: 57, label: function () { return S && S.c.me ? "It was me" : "I saw who did it"; }, ok: on, a: function () { return S.c.me ? "me" : "saw"; } }];
   function rows(p) {
-    const I = CBZ.interactions; if (!I || !I.registerFor || p._missedRows) return; p._missedRows = true; const on = function () { return !!S && S.p === p && S.ph === "you" && !S.said; };
-    I.registerFor(p, { id: "missed-never", slot: "e", prio: 60, campaignSafe: true, label: "Never seen " + HIM(S.c), canShow: on, onSelect: function () { answer("never"); } });
-    I.registerFor(p, { id: "missed-what", slot: "i", prio: 59, campaignSafe: true, label: "What happened?", canShow: function () { return on() && !S.asked; }, onSelect: function () { answer("what"); } });
-    I.registerFor(p, { id: "missed-money", slot: "j", prio: 58, campaignSafe: true, label: "Give $" + MONEY, canShow: function () { return on() && (g.cash | 0) >= MONEY; }, onSelect: function () { answer("money"); } });
-    I.registerFor(p, { id: "missed-me", slot: "k", prio: 57, campaignSafe: true, label: function () { return S && S.c.me ? "It was me" : "I saw who did it"; }, canShow: on, onSelect: function () { answer(S.c.me ? "me" : "saw"); } });
+    const I = CBZ.interactions; if (!I || !I.registerFor || p._missedRows) return; p._missedRows = true; const his = function () { return !!S && S.p === p; };
+    for (const r of ROWS) I.registerFor(p, { id: r.id, slot: r.slot, prio: r.prio, campaignSafe: true, label: r.label, canShow: function () { return his() && r.ok(); }, onSelect: function () { answer(r.a()); } });
   }
+  // the same answers by the thumb (city/interactions.js)
+  (CBZ.dockWords = CBZ.dockWords || []).push(function () { return on() ? { name: (S.c.g === "f" ? "Her " : "His ") + S.c.rel.k, set: ROWS.filter(function (r) { return r.ok(); }).map(function (r) { return { id: r.id, label: r.label(), fn: function () { answer(r.a()); } }; }) } : null; });
 
   /* ---- the sheet on the lamp post */
   const ROUND = 0.158; let paper = null; const UP = new Map();                     // case -> what hangs there
