@@ -31,6 +31,7 @@
 
    PUBLIC  CBZ.militantDeeds = { blast(x, z, o), burn(c, by), fell(c), take(c, what),
      free(c), feud(a, b), captive(c), state(c) }
+           and its part of the city's record: `kites` in worldstate.js's ledger
 ============================================================ */
 (function () {
   "use strict";
@@ -67,11 +68,11 @@
     scorch(c);
   }
   // what it looks like afterwards: the drums gone to black hoops, the nets and the near tents burnt, a fire that lasts
-  function scorch(c) {
+  function scorch(c, cold) {
     const p = c.place; if (!p || !p.canvas || p.scorched) return; p.scorched = true;
     const f = p.fuel, black = function (m, r, all) { const A = m.geometry.attributes, P = A.position, C = A.color; for (let i = 0; i < P.count; i += 3) { const d = Math.hypot(P.getX(i) - f.x, P.getZ(i) - f.z); if (d > r) continue; const k = Math.max(0.12, d / r * (all ? 0.55 : 0.9)); for (let j = i; j < i + 3; j++) { const l = (C.getX(j) + C.getY(j) + C.getZ(j)) / 3; C.setXYZ(j, l * k * 0.9, l * k * 0.82, l * k * 0.74); if (all && d < r * 0.62 && ((i / 3) * 7) % 5 < 3) P.setY(j, p.y - 0.5); } } C.needsUpdate = true; P.needsUpdate = true; };
     black(p.canvas, 14, true); black(p.mesh, 11, false);
-    if (CBZ.volfx && CBZ.volfx.fire) { try { CBZ.volfx.fire(f.x, p.y + 0.2, f.z, { r: 2.2, h: 5.5, life: 70 }); CBZ.volfx.fire(f.x - 4, p.y + 0.2, f.z + 2, { r: 1.2, h: 3, life: 45 }); } catch (e) {} }
+    if (!cold && CBZ.volfx && CBZ.volfx.fire) { try { CBZ.volfx.fire(f.x, p.y + 0.2, f.z, { r: 2.2, h: 5.5, life: 70 }); CBZ.volfx.fire(f.x - 4, p.y + 0.2, f.z + 2, { r: 1.2, h: 3, life: 45 }); } catch (e) {} }
   }
 
   // ---- THE MAST -----------------------------------------------------------------------
@@ -220,19 +221,65 @@
     }
     c.purse = (c.purse || 0) + n * (180 + Math.round(hash(d, i + 3) * 320));
     if (q.burnt && d - q.burntDay >= 3) { q.burnt = false; q.fuel = 900; q.hp = 4; if (c.place) c.place.fuel.full = true; }
-    if (c.place && c.place.mast.up === false && d - q.mastDay >= 2 && !(you() && dist(you(), c) < 300)) { c.place.mast.up = true; const m = c.place.mast.mesh; m.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.place.mast.face); }
+    if (!c.place && q.mast === false && d - q.mastDay >= 2) q.mast = true;
+    if (c.place && c.place.mast.up === false && d - q.mastDay >= 2 && !(you() && dist(you(), c) < 300)) { q.mast = true; c.place.mast.up = true; const m = c.place.mast.mesh; m.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.place.mast.face); }
     if (q.captive && !q.captive.free && d - q.captive.day >= 3) { c.purse += 1200 + Math.round(hash(d, i) * 5200); event("ransom", { camp: c.id }); if (q.captive.post) q.captive.post.lost = true; q.captive = null; }
     else if (!q.captive && hash(d, i + 11) < 0.4) hold(c);
     c.men.forEach(function (m) { if (!m.alive && !m.ped && hash(d, m.i + i * 20) < 0.3 && !(you() && dist(you(), c) < 400)) { m.alive = true; if (m.post) m.post.lost = false; } });        // new men, a few a day
     c.grudge = Math.max(0, (c.grudge || 0) - 0.25);
   }
+  // ---- STILL SO TOMORROW ------------------------------------------------------------------------------------
+  /* The city's own record (worldstate.js: the ledger the garages and the banks are
+     in) keeps under `kites` what was done to them: who is dead, whose truck is
+     gone, what is left in the tent, whom they are looking for. The days in it are
+     AGES, not dates: the sky's calendar begins at nought with every page, and a
+     camp that has been empty for two days must be empty for two more, not for
+     thirty. Another ledger under us (a new life, another character) and they are
+     as that one says, which for a new one is: nothing has happened yet. */
+  const REC = { w: null, last: "", t: 0 };
+  function since(v) { return v == null || v < -50 ? null : Math.max(0, Math.min(99, day() - v)); }
+  function record() {
+    const o = { v: 1, pass: Math.round(Math.max(0, (S.pass || 0) - S.t) / 10) * 10, c: {} };
+    each(function (c) {
+      const q = goods(c), h = q.captive && !q.captive.free ? q.captive : null, G = c.group;
+      o.c[c.id] = { m: c.men.map(function (m) { return m.alive || m.away ? 1 : 0; }).join(""), d: c.dead ? since(c.deadDay) : null, gr: Math.round((c.grudge || 0) * 100) / 100, gd: since(c.gDay), $: Math.round(c.purse || 0), rf: q.rifles, fu: Math.round(q.fuel),
+        b: q.burnt ? since(q.burntDay) : null, ma: q.mast === false ? since(q.mastDay) : null, h: h ? [since(h.day), h.id] : null, g: G ? CBZ.militantRoad.record(G) : c.rec && c.rec.g || null };
+    });
+    return o;
+  }
+  function restore(k) {
+    const d = day(); S.pass = S.t + (k && k.pass || 0);
+    each(function (c) {
+      const r = k && k.c && k.c[c.id] || null; if (c.up) K.standDown(c); if (c.goods && c.goods.captive && c.goods.captive.post) c.goods.captive.post.lost = true;
+      c.goods = null; c.purse = 0; const q = goods(c); c.rec = r; c.pass = S.pass; c.warn = 0; c.wary = 0; c.dressed = null; if (r) q.first = true;
+      c.men.forEach(function (m, i) { m.away = false; m.alive = r && r.m ? r.m[i] !== "0" : true; if (m.post) m.post.lost = !m.alive; });
+      c.dead = !!(r && r.d != null); c.told = c.dead; c.deadDay = d - (r && r.d || 0); c.deadT = S.t - 1e4; c.grudge = r ? r.gr || 0 : 0; c.gDay = r && r.gd != null ? d - r.gd : null;
+      if (r) { c.purse = r.$ || 0; q.rifles = r.rf; q.fuel = r.fu; q.burnt = r.b != null; q.burntDay = d - (r.b || 0); if (r.ma != null) { q.mast = false; q.mastDay = d - r.ma; } if (r.h) q.captive = { day: d - r.h[0], id: r.h[1], ped: null, said: 0, t: 0 }; }
+      if (c.group && CBZ.militantRoad) CBZ.militantRoad.restore(c.group, r && r.g);
+    });
+  }
+  // a camp that is built after the fact looks it (a phone builds it when you come near; a new life finds it whole)
+  function dress(c) {
+    const p = c.place, q = goods(c), key = [c.dead, q.burnt, q.mast === false].join(); if (!p || c.dressed === key && p.dressed) return; c.dressed = key; p.dressed = true;
+    if (c.dead && !p.dead && S.t - c.deadT > 90 || !c.dead && p.dead) { p.dead = c.dead; p.fire.lit = !c.dead; MC.lights(p); }
+    if (q.burnt && !p.scorched) { p.fuel.full = false; scorch(c, true); }
+    if (q.mast === false && p.mast.up !== false) { p.mast.up = false; const a = Math.atan2(p.x - p.mast.x, p.z - p.mast.z) + 2.4; p.mast.mesh.quaternion.setFromAxisAngle(new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), 1.53).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.mast.face)); }
+    else if (q.mast !== false && p.mast.up === false && !falling.length) { p.mast.up = true; p.mast.mesh.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.mast.face); }
+  }
+  function keep(dt) {
+    const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : null; if (!w) return;
+    if (REC.w !== w || REC.camp !== S.camps[0]) { REC.w = w; REC.camp = S.camps[0]; restore(w.kites); REC.last = JSON.stringify(record()); return; }
+    if ((REC.t += dt) < 3) return; REC.t = 0; const o = record(), s = JSON.stringify(o); if (s === REC.last) return;
+    REC.last = s; w.kites = o; if (CBZ.cityWorldMarkDirty) { try { CBZ.cityWorldMarkDirty(); } catch (e) {} }
+  }
+
   let acc = 0;
   function tick(dt) {
     if (!CBZ.CONFIG.MILITANTS || !g || g.mode !== "city" || !S.camps.length) return;
-    fall(dt); acc += dt; if (acc < 0.25) return; const s = acc; acc = 0; hook(); wire();
+    fall(dt); acc += dt; if (acc < 0.25) return; const s = acc; acc = 0; hook(); wire(); keep(s);
     const d = day(), P = you();
     each(function (c, i) {
-      const q = goods(c); daily(c, i, d);
+      const q = goods(c); daily(c, i, d); dress(c);
       if (q.fuse > 0 && (q.fuse -= s) <= 0) boom(c);
       if (c.dead && !c.told) gone(c, c.group && c.grudge > 0 ? PA() : null);
       const h = q.captive; if (!h) { if (q.first == null) { q.first = true; if (hash(Math.round(c.z), 17) < 0.6) hold(c); } return; }
@@ -244,5 +291,5 @@
   if (CBZ.onUpdate) CBZ.onUpdate(41.96, tick);
 
   CBZ.militantDeeds = { blast: blast, burn: burn, fell: fell, take: take, free: free, hold: hold, feud: feud, captive: function (c) { return goods(c).captive || null; }, goods: goods,
-    state: function (c) { const q = goods(c); return { id: c.id, dead: c.dead, men: c.men.filter(function (m) { return m.alive; }).length, money: Math.round(c.purse || 0), rifles: q.rifles, fuel: q.burnt ? 0 : q.fuel, mast: !(c.place && c.place.mast.up === false), captive: !!q.captive, grudge: c.grudge || 0 }; }, _t: { tick: tick, daily: daily, hurt: hurt, near: nearestThing } };
+    state: function (c) { const q = goods(c); return { id: c.id, dead: c.dead, men: c.men.filter(function (m) { return m.alive; }).length, money: Math.round(c.purse || 0), rifles: q.rifles, fuel: q.burnt ? 0 : q.fuel, mast: !(c.place && c.place.mast.up === false), captive: !!q.captive, grudge: c.grudge || 0 }; }, _t: { tick: tick, daily: daily, hurt: hurt, near: nearestThing, record: record, restore: restore, keep: keep, REC: REC } };
 })();
