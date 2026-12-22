@@ -174,10 +174,10 @@
       woods: { kind: "fir", step: 15, reach: 400, from: 26, inside: 130, top: 60, grade: 0.7, bare: 0.72, h: [6, 11] },
       road: { half: 11, set: 23, line: [[-330, 0], [330, 0]] },
       streets: [
-        { name: "Motor Mile West", highway: true, half: 11, yard: "avenue", pts: [[-322, 0], [-22, 0]],
+        { name: "Motor Mile West", highway: true, half: 11, yard: "tarmac", pts: [[-322, 0], [-22, 0]],
           left: [[lot("PRAIRIE TRUCKS", 0x3f5a78, 1, 0.9, ["Bison Rampart", "Bison Hauler", "Bison Frontier", "Bison Rampart", "Bison Rampart", "Bison Frontier", "Bison Hauler", "Voltra Colossus", "Bison Rampart", "Bison Hauler"]), 30, 21], 14, [shop("THE BLUE PLATE", "food", 0x7fa0a8), 18, 15], 14, [lot("HONEST AL'S USED CARS", 0xc9a23a, 1, 0.5, ["Kotori Sprout", "Bison Vista", "Kotori Pip", "Bison Vista", "Bison Hauler", "Kotori Sprout", "Metro Cab", "Kotori Pip", "Bison Vista", "Kotori Kaze", "Bison Stampede", "Kotori Sprout"]), 24, 18], 16, [shop("AUTO CREDIT BANK", "bank", 0xa8a294, 2), 24, 18]],
           right: [[shop("MILE FUEL", "gas", 0xb0412f), 30, 22], 12, [lot("SECOND CHANCE AUTO", 0x8a5a3a, 1, 0.6, ["Bison Vista", "Kotori Kaze", "Bison Stampede", "Kotori Pip", "Bison Eldorado", "Bison Vista", "Kotori Sprout", "Bison Rampart"]), 24, 18]] },
-        { name: "Motor Mile East", highway: true, half: 11, yard: "avenue", pts: [[22, 0], [322, 0]],
+        { name: "Motor Mile East", highway: true, half: 11, yard: "tarmac", pts: [[22, 0], [322, 0]],
           left: [100, 14, [shop("THE DIPSTICK", "bar", 0x5a4a3a), 19, 16], 92, [lot("GRAND MARQUE", 0xd8d4c8, 2, 1, ["Falcone Rondine", "Adler 901 Turbo", "Falcone Furia", "Vitesse Millenne", "Adler Kanzler", "Falcone Tempesta"]), 30, 22]],
           right: [4, [shop("PARTS BARN", "hardware", 0x7a3a2c, 1), 26, 20], 12, [lot("WESTHAVEN MOTORS", 0x9aa7ad, 2, 1, ["Bison Vista", "Bison Stampede", "Voltra Ion", "Voltra Halo", "Bison Apex", "Voltra Surge", "Bison Frontier", "Voltra Nova", "Bison Eldorado", "Kotori Kaze"]), 34, 22], 16, [shop("CHROME & CUSTOM", "chop", 0x7a2f6a, 1, { opts: { showroom: true } }), 26, 22], 12, [shop("PAWN & TITLE LOANS", "pawn", 0xb79a3a), 17, 16]] },
         { name: "Auction Road", half: 4.4, main: true, pts: [[-150, 13], [-154, 70], [-140, 126], [-104, 166], [-62, 184]],
@@ -226,7 +226,7 @@
     // the apron, a field of dead airliners past the runway, and a town that lives off both
     10: {
       palette: { ground: 0xc19a5e, verge: 0xb58a45, road: 0x7a7266, wood: 0x8a6a44, accent: 0xd0761f, sidewalk: 0xc2ab84, edge: 0x7a6346 }, biome: "desert", walls: "painted", level: 40, poles: 1, wealth: 0.55, earth: { hex: 0xc58a34, reach: 170, k: 0.5 }, surface: { street: "avenue", yard: "gravel" },
-      woods: { kind: "bloom", step: 3.3, reach: 300, from: 5, inside: 300, top: 60, grade: 0.6, bare: 0.5, drift: 1, h: [0.6, 1.15], rare: { kind: "sage", share: 0.06, h: [0.6, 1.3] } },
+      woods: { kind: "bloom", step: 2.7, reach: 270, from: 5, inside: 270, top: 60, grade: 0.6, bare: 0.53, drift: 1, h: [0.75, 1.35], rare: { kind: "sage", share: 0.06, h: [0.6, 1.3] } },
       road: { half: 11, set: 9, line: [[0, -190], [0, 150]] },
       streets: [
         { name: "Highway", highway: true, half: 11, pts: [[0, -196], [0, 120]],

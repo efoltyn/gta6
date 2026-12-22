@@ -15,7 +15,7 @@
   const PLAN=F.airPlan={
     hangars:[[176,-104,24,20],[176,-70,24,20],[176,-36,24,20]],                       // middle, front (along the runway), depth
     apron:[186,238,-124,34],
-    planes:[["single",206,-108,-1.571,"Cessna 172 Skyhawk",140000],["single",206,-88,-1.571,"Cessna 172 Skyhawk",118000],["single",206,-20,-1.571,"Cessna 172 Skyhawk",96000],["bizjet",212,8,-1.571,"Gulfstream G650 Jet",2400000],["single",206,-64,-1.571,"Crop Duster",74000]],
+    planes:[["single",206,-108,1.571,"Cessna 172 Skyhawk",140000],["single",206,-88,1.571,"Cessna 172 Skyhawk",118000],["single",206,-20,1.571,"Cessna 172 Skyhawk",96000],["bizjet",212,8,1.571,"Gulfstream G650 Jet",2400000],["single",206,-64,1.571,"Crop Duster",74000]],
     pumps:[230,-58],hut:[196,30],sock:[284,-40],
     yard:{cols:[318,366,414],rows:[-176,-128,-80,-32],half:23}};
   if(!window.THREE)return;
@@ -40,13 +40,13 @@
     const x0=town.x,z0=town.z,L=O.mats(),K=new O.Frame(A.root,x0,0,z0,0),S=D.strip,P=PLAN,len=S.z1-S.z0,mid=(S.z0+S.z1)/2;
     const M={paint:L.paint(0xc9c6b8),yellow:L.paint(0xc2962e),steel:L.paint(0x7b7f81),tin:L.paint(0x9a9c96),tinB:L.paint(0x7f827c),dark:L.paint(0x25272a),rust:L.paint(0x6e4028),wood:L.paint(0x6b5a44),white:L.paint(0xc8c4b6),red:L.paint(0xa33a2a),green:L.paint(0x3f5a48),conc:L.paint(0x8c867a),lamp:L.glow(0xffe6b8,1),edge:L.glow(0xfff0c8,1),blue:L.glow(0x4a7cff,1)};
     // ---- the runway: old asphalt, its numbers and its broken line, lamps down both edges
-    F.ribbon(A.root,[{pts:Array.from({length:Math.round(len/6)+1},(_,i)=>[x0+S.x,z0+S.z0+i*len/Math.round(len/6)]),half:S.half},{pts:[[x0+S.x,z0-58],[x0+P.apron[1]-2,z0-58]],half:5}],"lane",2);
-    for(let z=S.z0+44;z<S.z1-40;z+=18)K.box("paint",S.x,.055,z,.34,.012,9);
-    for(const s of [-1,1]){const e=s<0?S.z0:S.z1;for(let i=-4;i<=4;i++)if(i)K.box("paint",S.x+i*1.75,.055,e-s*12,.9,.012,14);const c=(a,b,w,d)=>K.box("paint",S.x+a,.055,e-s*29+b,w,.012,d);if(s<0){c(-1.7,0,.6,6);c(.9,0,.6,6);c(2.3,-2.7,2.8,.6);c(2.3,0,2.8,.6);c(3.4,1.4,.6,2.8);c(2.3,2.7,2.8,.6);}else{c(-1.6,2.7,2.8,.6);c(-1.6,-2.7,2.8,.6);c(-2.8,0,.6,6);c(-.5,0,.6,6);c(-1.6,0,2.4,.6);c(1.8,0,.6,6);}}
+    F.ribbon(A.root,[{pts:Array.from({length:Math.round(len/6)+1},(_,i)=>[x0+S.x,z0+S.z0+i*len/Math.round(len/6)]),half:S.half},{pts:[[x0+S.x,z0-58],[x0+P.apron[1]-2,z0-58]],half:5}],"tarmac",2);
+    for(let z=S.z0+44;z<S.z1-40;z+=18)K.box("paint",S.x,.078,z,.34,.012,9);
+    for(const s of [-1,1]){const e=s<0?S.z0:S.z1;for(let i=-4;i<=4;i++)if(i)K.box("paint",S.x+i*1.75,.078,e-s*12,.9,.012,14);const c=(a,b,w,d)=>K.box("paint",S.x+a,.078,e-s*29+b,w,.012,d);if(s<0){c(-1.7,0,.6,6);c(.9,0,.6,6);c(2.3,-2.7,2.8,.6);c(2.3,0,2.8,.6);c(3.4,1.4,.6,2.8);c(2.3,2.7,2.8,.6);}else{c(-1.6,2.7,2.8,.6);c(-1.6,-2.7,2.8,.6);c(-2.8,0,.6,6);c(-.5,0,.6,6);c(-1.6,0,2.4,.6);c(1.8,0,.6,6);}}
     const bulbs=[];for(let z=S.z0;z<=S.z1;z+=26)for(const s of [-1,1])bulbs.push([S.x+s*(S.half+1.4),z]);for(const [x,z] of bulbs){K.cyl("yellow",x,.16,z,.05,.07,.32,6);K.box("edge",x,.36,z,.13,.12,.13);}
     for(let i=0;i<bulbs.length;i+=6)F.lightAt?.(A,x0+bulbs[i][0],4.2,z0+bulbs[i][1],0);
     // ---- the apron: lines where a plane stands, tie-downs
-    F.patch(A.root,[{x:x0+(P.apron[0]+P.apron[1])/2,z:z0+(P.apron[2]+P.apron[3])/2,w:P.apron[1]-P.apron[0]+4,d:P.apron[3]-P.apron[2]+4}],"lane");
+    F.patch(A.root,[{x:x0+(P.apron[0]+P.apron[1])/2,z:z0+(P.apron[2]+P.apron[3])/2,w:P.apron[1]-P.apron[0]+4,d:P.apron[3]-P.apron[2]+4}],"tarmac");
     for(const [t,x,z] of P.planes){K.box("yellow",x+4,.05,z,16,.012,.16);K.box("yellow",x-4,.05,z,.16,.012,5);if(t==="single")for(const s of [-1,1]){K.cyl("steel",x,.06,z+s*4.2,.12,.12,.08,8);K.rod("dark",x,.1,z+s*4.2,x,1.9,z+s*3.4,.018,4);}}
     // ---- three barrel hangars of corrugated iron, one with its doors shut
     P.hangars.forEach(([x,z,w,d],i)=>{

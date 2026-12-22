@@ -51,10 +51,11 @@
   // a clump of desert marigold: grey leaves at the foot, a dozen orange heads over them
   function bloom(){
     const T=[],r=seeded(23);
-    for(let k=0;k<9;k++){const a=r()*6.2832,L=.34+r()*.2,x=Math.cos(a)*L,z=Math.sin(a)*L,px=-Math.sin(a)*.07,pz=Math.cos(a)*.07,c=.8+r()*.4,A=[0,.02,0,.10*c,.115*c,.06*c];T.push(A,[x+px,.2,z+pz,.20*c,.225*c,.12*c],[x-px,.26,z-pz,.22*c,.24*c,.13*c]);}
-    for(let k=0;k<11;k++){const a=r()*6.2832,L=.1+.46*Math.sqrt(r()),x=Math.cos(a)*L,z=Math.sin(a)*L,y=.40+.26*r()*(1-L),w=.10+.035*r(),q=.9+.35*r(),c=[.92*q,(.31+.13*r())*q,.018],d=[.66*q,.19*q,.012],u=r()*6;
-      for(let i=0;i<3;i++){const b=u+i*2.0944,v=b+2.0944;T.push([x,y+.03,z,...c],[x+Math.cos(v)*w,y,z+Math.sin(v)*w,...(i%2?c:d)],[x+Math.cos(b)*w,y,z+Math.sin(b)*w,...c]);}
-      T.push([x*.5,.05,z*.5,.12,.15,.07],[x+.014,y,z,.14,.17,.08],[x-.014,y,z,.14,.17,.08]);}
+    // the leaves: a low grey-green cushion
+    for(let k=0;k<14;k++){const a=k/14*6.2832+r()*.4,L=.30+r()*.22,e=.12+r()*.16,x=Math.cos(a)*L,z=Math.sin(a)*L,w=.085+r()*.04,px=-Math.sin(a)*w,pz=Math.cos(a)*w,c=.8+r()*.45,A=[x*.05,.03+r()*.05,z*.05,.13*c,.15*c,.085*c];T.push(A,[x+px,e*.8,z+pz,.24*c,.27*c,.16*c],[x-px,e,z-pz,.27*c,.30*c,.18*c]);}
+    // the heads: flat orange stars just over them, thick in the middle
+    for(let k=0;k<20;k++){const a=r()*6.2832,L=.48*Math.sqrt(r()),x=Math.cos(a)*L,z=Math.sin(a)*L,y=.30+.13*r()-.16*L,w=.055+.022*r(),q=.9+.35*r(),c=[.95*q,(.33+.15*r())*q,.02],d=[.72*q,.20*q,.012],u=r()*6;
+      for(const t of [0,3.1416]){const p=u+t;T.push([x+Math.cos(p)*w,y,z+Math.sin(p)*w,...c],[x+Math.cos(p+2.0944)*w,y+.012,z+Math.sin(p+2.0944)*w,...d],[x+Math.cos(p+4.1888)*w,y+.012,z+Math.sin(p+4.1888)*w,...c]);}}
     return build(T);
   }
   const LOW={sage:1,bloom:1};                       // (ground cover: no shadow, nothing to walk into)

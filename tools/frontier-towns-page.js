@@ -22,6 +22,12 @@
                    "fort:sign" where the military road leaves the highway, "fort:road",
                    "fort:gate", "fort:inside", "fort:air"
                    "key:street" the Esplanade, "key:end" the pier and the wheel, "key:row" the beach
+                   "west:street" the lots on the Motor Mile, "west:scene" (and "west:end") the auction,
+                   "west:row" the breakers, "west:road", "west:night"
+                   "mesa:scene" the oil field from its gate, "mesa:street" the field from the highway,
+                   "mesa:end" Company Street and the mesa, "mesa:row" the camp, "mesa:night" the flare
+                   "marigold:scene" the apron, "marigold:end" the airliners, "marigold:row" down the
+                   runway, "marigold:street" Flightline Road, "marigold:road", "marigold:night"
                    "copper:..."    the same ones                                  */
 (async () => {
   const C = window.CBZ, F = C.frontier, P = C.player, [who, from] = String(window.__ft || "iron:street").split(":"), PLACE = { house: ["The Executive Mansion", 770, -910, { sign: [690, -697, 800, -704], road: [770, -704, 770, -900], gate: [770, -768, 770, -860], front: [770, -838, 770, -930], air: [640, -640, 770, -920, 130] }],

@@ -1857,7 +1857,8 @@
       root.add(grp);
       const dims = grp.userData.aircraftDims || null;
       const rec = {
-        group: grp, pos: grp.position, heading: heading || 0,
+        // (as everywhere in this file, the MODEL's yaw: without its offset a plane swung a quarter turn as you got in)
+        group: grp, pos: grp.position, heading: (heading || 0) + yawOff,
         kind: isHeli ? "heli" : "plane", model: { name: name },
         civilian: true, airframeType: type,
         flightKind: isHeli ? "heli" : (type === "narrowbody" || type === "widebody" ? "airliner" : "privatejet"),

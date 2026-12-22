@@ -576,10 +576,13 @@
          way they reach a pump. It goes once.
      ============================================================ */
   const tanks = CBZ.fuelTanks = CBZ.fuelTanks || [];
+  let tankCrimeAt = -1e9;
   function detonateTank(t, opts) {
     if (!t || t.destroyed || t.detonateQueued) return false;
     t.detonateQueued = true;
     const byPlayer = !!(opts && opts.byPlayer);
+    // one charge for a tank farm, not one a tank
+    if (byPlayer && CBZ.cityCrime && !((CBZ.now || 0) - tankCrimeAt < 9000)) { tankCrimeAt = CBZ.now || 0; try { CBZ.cityCrime(150, { x: t.x, z: t.z, type: "bombing" }); } catch (e) {} }
     timers.push({ t: opts && opts.delay != null ? opts.delay : 0.2, fn: function () {
       if (t.destroyed) return;
       t.destroyed = true;

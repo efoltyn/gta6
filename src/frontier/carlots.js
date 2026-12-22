@@ -37,7 +37,7 @@
   F.forecourts=(A,town,lay,PARKED)=>{
     // the ground they stand on: paved from the shop's front to the road
     const paved=lay.lots.filter(l=>l.pick&&l.pick.sale).map(l=>{const nx=l.door.nx,nz=l.door.nz,run=(nx?l.d:l.w)+14;return{x:l.door.x+nx*11,z:l.door.z+nz*11,w:nx?23:run,d:nx?run:23};});
-    if(paved.length&&F.patch)F.patch(A.root,paved,"lane");
+    if(paved.length&&F.patch)F.patch(A.root,paved,"tarmac");
     for(const l of lay.lots){
       const s=l.pick&&l.pick.sale;if(!s)continue;
       F.forecourtSpots(l).slice(0,s.cars.length).forEach((p,i)=>{
@@ -110,7 +110,7 @@
     const b=up(p),q=p&&p.goal;if(!b||!q)return true;
     const d=Math.hypot(b.pos.x-q.x,b.pos.z-q.z);
     if(d<.7){if(b._auction){E().free(b);b._auction=false;}b.staffPost={x:q.x,z:q.z,face:q.face};b.state="idle";b.speed=0;p.goal=null;return true;}
-    b._auction=true;E().go(b,q.x,q.z,false);return false;
+    b._auction=true;b.staffPost=null;E().go(b,q.x,q.z,false);return false;                       // (his post comes off while he walks: it holds him where it is)
   }
   const funds=()=>(g.cash||0)+(g.cityBank||0);
   function pay(n){if(funds()<n)return false;const c=Math.min(g.cash||0,n);g.cash=(g.cash||0)-c;if(n>c)g.cityBank=(g.cityBank||0)-(n-c);if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();return true;}
