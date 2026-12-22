@@ -380,8 +380,9 @@
   function packsOf(g, may) {
     const ix = g.index, p = g.attributes.position; if (!p) return null;
     const nC = ix ? ix.count : p.count; if (nC < BIG * 3) return null;
-    let C = g._losPacks;
-    if (C && C.ix === ix && C.p === p && C.n === nC && C.iv === (ix ? ix.version : 0) && C.pv === p.version) return C;
+    // (whoever changes corners or triangles where they lie says so to the card, by the version)
+    let C = g._losPacks; const iv = ix ? ix.version : 0, pv = p.isInterleavedBufferAttribute ? p.data.version : p.version;
+    if (C && C.ix === ix && C.p === p && C.n === nC && C.iv === iv && C.pv === pv) return C;
     if (!may) return null;                                             // (its corners are not to be had now)
     const m = Math.ceil(nC / PACK3), B = new Float32Array(m * 6);
     for (let k = 0; k < m; k++) {
@@ -394,7 +395,7 @@
       const px = pad(x0, x1), py = pad(y0, y1), pz = pad(z0, z1);
       B[o] = x0 - px; B[o + 1] = y0 - py; B[o + 2] = z0 - pz; B[o + 3] = x1 + px; B[o + 4] = y1 + py; B[o + 5] = z1 + pz;
     }
-    C = { ix: ix, p: p, n: nC, iv: ix ? ix.version : 0, pv: p.version, B: B, m: m };
+    C = { ix: ix, p: p, n: nC, iv: iv, pv: pv, B: B, m: m };
     Object.defineProperty(g, "_losPacks", { value: C, configurable: true, writable: true, enumerable: false });
     return C;
   }
