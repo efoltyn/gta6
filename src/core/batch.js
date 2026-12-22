@@ -865,7 +865,6 @@
      per-group slice ledgers (vertex offset + count, used by batchWallHide and
      batchHideGroup to zero a slice's positions) mean exactly what they did. */
   const _nm3 = new THREE.Matrix3();
-  function q8(v) { v = Math.round(v * 255); return v < 0 ? 0 : v > 255 ? 255 : v; }
   const _SP = new Float32Array(72), _SN = new Float32Array(72);   // one trim box (city/buildings.js _cbzBoxSource)
   function bakeMergeV2(meshes, quantPos) {
     let nPos = 0, nIdx = 0;

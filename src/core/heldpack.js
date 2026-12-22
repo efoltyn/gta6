@@ -134,7 +134,7 @@
   }
   // opened for the card and for nobody else (core/instcull.js, from inside three's upload): it is packed as it was
   const was = [];
-  function again(h) {
+  function asItWas(h) {
     const Z = h._cbzWas; h._cbzWas = null;
     if (!Z || !h._cbzArr || Z.v !== h.version || Z.at !== tick()) return;
     Z.r = new WeakRef(h._cbzArr.buffer); Z.o = h._cbzArr.byteOffset; Z.at = tick();
@@ -222,7 +222,7 @@
     };
     if (L instanceof Map) L.forEach(one); else for (const k in L) one(L[k]);
   }
-  function again() {
+  function newTurn() {
     if (sum) {
       const px = CBZ.renderer && CBZ.renderer.info ? CBZ.renderer.info.memory.textures : 0;
       M.arrays = sum.js / 1048576; M.card = (cardB + FRAME_B()) / 1048576 + px * 0.3; M.things = sum.n; M.parked = sum.away; M.packed = sum.raw / 1048576; M.packedTo = sum.z / 1048576;
@@ -245,7 +245,7 @@
     let n = 0;
     while (n < 400) {
       if (!stack.length && shelves.length) { shelf(shelves.pop()); if (performance.now() > until) return; continue; }
-      if (!stack.length) { again(); if (!stack.length) return; if (n) return; }
+      if (!stack.length) { newTurn(); if (!stack.length) return; if (n) return; }
       // (a body's own parts stand on a layer no lens looks at: entities/pedinstance.js draws them from its own pages)
       const unseen0 = stack.pop(), o = stack.pop(), unseen = unseen0 || o.visible === false, dark = unseen || !(o.layers.mask & 1); n++; sum.n++; if (unseen0 === 2) sum.away++;
       const rest = unseen0 === 2 || M.tight ? 60 : REST;          // (a parked district is nobody's to read)
@@ -346,5 +346,5 @@
     const by = {}; for (const d of list) { if (!d.a) continue; const x = d.o || d.g; if (x && x._cbzMet >= turn - 1) continue; const k = x ? x.name || (d.o ? "pool" : "shape") + " " + (d.g && d.g.type || "") : "?"; const e = by[k] || (by[k] = [0, 0, k]); e[0] += d.size / 1048576; e[1]++; }
     return Object.values(by).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 40);
   }
-  CBZ.held = { stats: S, open: open, after: after, again: again, frame: frame, card: function () { return { mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576 }; }, strays: strays };
+  CBZ.held = { stats: S, open: open, after: after, asItWas: asItWas, frame: frame, card: function () { return { mb: cardB / 1048576, buffers: list.length, waits: freshB / 1048576 }; }, strays: strays };
 })();
