@@ -5771,11 +5771,37 @@
     const t = rig.skinSlots && rig.skinSlots.torso && rig.skinSlots.torso[0], spec = t && t.userData.torsoPart;
     return sleeveCapGeometry(S, side, S.P.armOutZ || 0, uv, spec ? spec.lod : 1);
   };
+  const torsoParts = (rig, s) => [].concat(s.torso || [], s.collar || [], s.pelvis || [], s.stripes || [], rig._jacketMesh ? [rig._jacketMesh] : []);
+  /* CUT BEFORE HE PUTS IT ON. Whoever came inside thirty metres had his near coat, shirt,
+     collar and hips cut in that one step, 6 to 14 ms for each new cut of clothes (phone
+     profile, downtown, 2026-12-22): walking down a street was a hitch every few people.
+     -> true when every piece for that distance lies ready. If not, this frame's three
+     milliseconds go to the next piece, whoever's it is, and he keeps what he has on. */
+  let _cutAt = -1, _cutMs = 0;
+  function lodReady(rig, lod) {
+    lod = lod >= 2 ? 2 : 1;
+    const s = rig && rig.skinSlots, f = CBZ._matrixOwnStamp;
+    if (!s || f == null) return true;
+    if (f !== _cutAt) { _cutAt = f; _cutMs = 0; }
+    const list = torsoParts(rig, s);
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i], spec = m && m.userData && m.userData.torsoPart;
+      if (!spec || spec.lod === lod) continue;
+      const flat = m.userData._cbzFlat, worn = m.geometry && m.geometry.userData && m.geometry.userData.torso;
+      bareSpec(m, spec);
+      for (const paint of [worn ? m.userData.limbPaint || null : undefined, flat && flat.g && flat.g.userData && flat.g.userData.torso ? null : undefined]) {
+        if (paint === undefined || TORSO_GEO[spec.key + "|" + lod + "|" + (paint ? paint.key : "-")]) continue;
+        if (_cutMs >= 3) return false;
+        const t = performance.now(); torsoBake(spec, lod, paint); _cutMs += performance.now() - t;
+      }
+    }
+    return true;
+  }
   function setTorsoLod(rig, lod) {
     lod = lod >= 2 ? 2 : 1;
     const s = rig && rig.skinSlots;
     if (!s) return;
-    const list = [].concat(s.torso || [], s.collar || [], s.pelvis || [], s.stripes || [], rig._jacketMesh ? [rig._jacketMesh] : []);
+    const list = torsoParts(rig, s);
     for (let i = 0; i < list.length; i++) {
       const m = list[i], spec = m && m.userData && m.userData.torsoPart;
       if (!spec || spec.lod === lod) continue;
@@ -6473,6 +6499,7 @@
     // one distance LOD for the whole body: the hands (fphands body LODs) and
     // the limb lofts (LIMBS block) swap together
     rig.setHandLod = function (lod) { rig._lodExt = true; rig._tierN = (rig._tierN | 0) + 1; setBodyHandLod(rig, lod); setLimbLod(rig, lod); setHairLod(rig, lod); setTorsoLod(rig, lod); };
+    rig.lodReady = function (lod) { return lodReady(rig, lod); };
     /* A rig no system LODs (every mode but the city crowd) checks every 24th
        animChar whether it is still worth its fine hands, limbs and hair: by
        how tall his head is on the screen that draws him (systems/facial.js
