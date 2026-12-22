@@ -1037,6 +1037,7 @@
   };
   CBZ.crowdGPU = {
     ok: function () { return initGPU(); },
+    atlas: function () { return initGPU() && bakeAtlas(); },       // (the far crowd's picture: once, for who has time)
     bake: bake,
     addClip: addClip,
     layout: layout,

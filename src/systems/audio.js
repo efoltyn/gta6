@@ -644,7 +644,7 @@
 
   function initAudio() {
     if (ctx) {
-      if (ctx.state === "suspended") ctx.resume();
+      if (ctx.state !== "running" && ctx.state !== "closed") ctx.resume();      // ("suspended"; an iPhone says "interrupted" too)
       return;
     }
     const AC = window.AudioContext || window.webkitAudioContext;

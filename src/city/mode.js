@@ -783,9 +783,70 @@
     // non-position arrays (core/citystream.js)
     if (CBZ.freeStaticArrays) { try { CBZ.freeStaticArrays(A.root); } catch (e) { console.error("[free arrays]", e); } }
   };
+  /* THE STREETS ROUND HIM, BEFORE HE IS THERE. The last thing a reset does is to build
+     what he will see from where he stands (the streamer's first tick, below): 1.3 s in the
+     city, all of it after PLAY. Where the standing choice begins is known before: a life
+     that is taken up again where it was left, a new one at its own address. For as long
+     as the streamer is asked, he and the lens stand there; nothing else sees them there.
+     Another choice, and that corner is built then, as ever. */
+  function address() {
+    const boot = resolveBootStreamOrigin(g), C = CBZ.CITY || { center: { x: 0, z: -700 } };
+    let at = { x: boot.x, y: 0, z: boot.z };
+    if (boot.x === C.center.x && boot.z === C.center.z && !g.escapedConvict && CBZ.cityOriginWhere) {      // (no place of its own in there: the address)
+      try { at = CBZ.cityOriginWhere(g.cityOrigin || "exec") || at; } catch (e) { console.error("[origin where]", e); }
+    }
+    return at;
+  }
+  const roundHim = function* () {
+    const P = CBZ.player, cam = CBZ.camera, S = CBZ.slice;
+    if (!S || !S.stream || !CBZ.streamTick || !P || !P.pos || !cam) return;
+    const x = S.x, z = S.z, r = S.r;
+    city.startsAt = address();
+    for (let done = false; !done;) {
+      asIfThere(function () { try { done = CBZ.streamTick(true, 8); } catch (e) { done = true; console.error("[stream ahead]", e); } });
+      yield;
+    }
+    // (and what others build of the world round him: config.js CBZ.atStart)
+    for (const f of CBZ.atStartList || []) { asIfThere(function () { try { f(); } catch (e) { console.error("[at start]", e); } }); yield; }
+    if (CBZ.farcullAtStart) asIfThere(function () { try { CBZ.farcullAtStart(); } catch (e) { console.error("[at start]", e); } });
+    S.x = x; S.z = z; S.r = r;            // (the reset finds the middle where the build put it; its own first tick moves it to him)
+  };
+  // (he has chosen somebody else meanwhile, who begins somewhere else)
+  city.startMoved = function () { const a = city.startsAt; if (!a) return false; const b = address(); return Math.hypot(a.x - b.x, a.z - b.z) > 60; };
+  city.goThere = roundHim;
+  function asIfThere(f) {
+    const P = CBZ.player, cam = CBZ.camera, at = city.startsAt, pos = P.pos.clone(), eye = cam.position.clone();
+    P.pos.set(at.x, at.y, at.z); cam.position.set(at.x, at.y + 2.2, at.z); cam.updateMatrixWorld(true);
+    try { f(cam); } finally { P.pos.copy(pos); cam.position.copy(eye); cam.updateMatrixWorld(true); }
+  }
+  /* A LOOK ROUND, UNSEEN. The first drawing of a place sends it to the card: every wall's
+     corners, every sign's paint, the clusters of the packer (core/drawpack.js). It was
+     done in the first frames behind the loading card; the menu does it an eighth of a
+     turn at a time (systems/state.js, once the programs are linked), by the game's own
+     drawing, into one pixel of the canvas behind the title, and draws that canvas as it
+     was in the same breath. */
+  city.lookRound = function* () {
+    const R = CBZ.renderer, A = city.arena;
+    if (!R || !R.setScissor || !city.startsAt || !A || !A.root || !CBZ.scene || !CBZ.player || !CBZ.camera) return;
+    for (let k = 0; k < 8; k++) {
+      yield;
+      asIfThere(function (cam) {
+        const q = cam.quaternion.clone(), far = cam.far, near = cam.near;
+        cam.quaternion.setFromAxisAngle(cam.up, k * Math.PI / 4); cam.near = 0.2; cam.far = CBZ.sight ? CBZ.sight().camFar : far; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+        A.root.visible = true; R.setScissor(0, 0, 1, 1); R.setScissorTest(true);
+        try { R.render(CBZ.scene, cam); } catch (e) { console.error("[look round]", e); }
+        finally {
+          A.root.visible = false; R.setScissorTest(false);
+          cam.quaternion.copy(q); cam.near = near; cam.far = far; cam.updateProjectionMatrix();
+        }
+      });
+      try { R.render(CBZ.scene, CBZ.camera); } catch (e) { console.error("[look round]", e); }
+    }
+  };
   // (what the menu runs: the world, and all of the above)
   const early = function* () { yield* CBZ.stepped(build, null); yield* settle(); const A = city.arena; if (!A || !A.root) return;
     if (CBZ.cityLiftsBuild && A.lots) yield* CBZ.stepped(CBZ.cityLiftsBuild, null, [A]);       // (they stand on the settled world, as at the first step)
+    yield* roundHim();
     city.settled = A.root; A.root.visible = false; };                                          // (not drawn under the menu)
 
   CBZ.registerMode("city", {

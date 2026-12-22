@@ -1980,6 +1980,7 @@
     }
     for (const t of BUILT.M.tiles) builtShow(t);
   }
+  if (CBZ.atStart) CBZ.atStart(builtSweep);                 // (config.js: from the menu, round where he will stand)
   // every frame: arriving shells dissolve their copies away; the texture goes up
   function builtFrame(dt) {
     if (!BUILT.M) return;
