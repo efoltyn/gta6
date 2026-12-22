@@ -363,8 +363,12 @@ function vehPutOnField(u, man, k, lee) {
     const along = (((k >> 1) % 4) - 1.5) * Math.min(1.7, u.vlen * 0.45), out = u.vwid + 1.0 + (k % 2) * 0.9;
     cover = { x: u.pos.x + fx * along + lx * sideSign * out, z: u.pos.z + fz * along + lz * sideSign * out };
   }
+  if (MASS.on && MASS.landMan(man, x, z, u.h)) return false;                  // a man of the infantry core from here on (mass.js)
   man.pos.set(x, HOST.groundAt(x, z), z);
-  if (man.group) { man.group.visible = true; man.group.rotation.y = u.h; }
+  /* HE IS IN THE WAR'S BOOKS AGAIN: his row in the unit store, as spawn.js spawnOne gives one to a man who starts on foot
+     (a man in a hull has none). Without it the enemy's infantry could not see the men who got out, and the army, counted
+     off the rows, had just lost every one of them: twelve men climbed out of a truck and ran, with nobody on the field. */
+  if (STORE && (man.row == null || man.row < 0)) { man.row = STORE.alloc(man.team, "man"); STORE.sync(man.row, man); if (MASS.on) STORE.cols.squad[man.row] = massSquadId(man.team, man.sq); }
   man.yaw = u.h;
   man.target.set(x, 0, z);
   man.home = { x: x, z: z };
@@ -390,10 +394,11 @@ function vehDismount(u, lee) {
     const man = CBZ.vehicleDrive.unseat(u.seats, seat);
     if (u.air) {                                  // an airdrop: they come down under the aircraft
       const x = u.pos.x + (lcg() - 0.5) * 30, z = u.pos.z + (lcg() - 0.5) * 30;
-      vehPutOnField({ pos: { x: x, y: 0, z: z }, h: u.h, vlen: 0 }, man, k++);
-    } else vehPutOnField(u, man, k++, lee);
+      if (vehPutOnField({ pos: { x: x, y: 0, z: z }, h: u.h, vlen: 0 }, man, k++) === false) continue;
+    } else if (vehPutOnField(u, man, k++, lee) === false) continue;
     out.push(man);
   }
+  if (MASS.on) MASS.landed(u.force);
   u.dismounted = true;
   return out;
 }
@@ -441,6 +446,7 @@ function vehBailOut(u, catastrophic) {
     man.supp = Math.min(SUPP_CAP, (man.supp || 0) + 0.8);
     vehPutOnField(u, man, k++);
   }
+  if (MASS.on) MASS.landed(u.force);
 }
 
 /* ------------------------------------------------------------- the step */

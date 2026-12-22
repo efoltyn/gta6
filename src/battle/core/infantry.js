@@ -276,7 +276,7 @@
       for (const s of ["e0", "e1"]) { S.col(s + "o", I32, -1); S.col(s + "t", F); S.col(s + "v", F); S.col(s + "k", U8); S.col(s + "x", F); S.col(s + "z", F); S.col(s + "X", F); S.col(s + "Z", F); }
       S.col("acqT", F); S.col("aimT", F); S.col("cool", F); S.col("burst", U8);
       S.col("mag", I16); S.col("ammo", I16); S.col("reloadT", F); S.col("heat", F); S.col("rngE", F); S.col("rngTgt", I32, -1);
-      S.col("supp", F); S.col("stress", F); S.col("cap", F); S.col("bleed", F); S.col("down", U8); S.col("aidBy", I32, -1); S.col("aidOn", I32, -1); S.col("aidEnd", F);
+      S.col("supp", F); S.col("dgx", F); S.col("dgz", F); S.col("dgs", U8); S.col("stress", F); S.col("cap", F); S.col("bleed", F); S.col("down", U8); S.col("aidBy", I32, -1); S.col("aidOn", I32, -1); S.col("aidEnd", F);
       S.col("pin", U8); S.col("flashT", F, -99); S.col("thinkAt", F); S.col("contactT", F, -99); S.col("crackT", F, -99);
       S.col("hitX", F); S.col("hitZ", F); S.col("shots", I32); S.col("hits", I32);
       S.col("plF", U8); S.col("plB", U8); S.col("plS", U8); S.col("helm", U8);
@@ -320,7 +320,7 @@
         e0o: c.e0o, e0t: c.e0t, e0v: c.e0v, e0k: c.e0k, e0x: c.e0x, e0z: c.e0z, e0X: c.e0X, e0Z: c.e0Z,
         e1o: c.e1o, e1t: c.e1t, e1v: c.e1v, e1k: c.e1k, e1x: c.e1x, e1z: c.e1z, e1X: c.e1X, e1Z: c.e1Z,
         acqT: c.acqT, aimT: c.aimT, cool: c.cool, burst: c.burst, mag: c.mag, ammo: c.ammo, reloadT: c.reloadT, heat: c.heat, rngE: c.rngE, rngTgt: c.rngTgt,
-        supp: c.supp, stress: c.stress, cap: c.cap, bleed: c.bleed, down: c.down, aidBy: c.aidBy, aidOn: c.aidOn, aidEnd: c.aidEnd, pin: c.pin,
+        supp: c.supp, dgx: c.dgx, dgz: c.dgz, dgs: c.dgs, stress: c.stress, cap: c.cap, bleed: c.bleed, down: c.down, aidBy: c.aidBy, aidOn: c.aidOn, aidEnd: c.aidEnd, pin: c.pin,
         flashT: c.flashT, thinkAt: c.thinkAt, contactT: c.contactT, crackT: c.crackT, hitX: c.hitX, hitZ: c.hitZ, shots: c.shots, hits: c.hits,
         plF: c.plF, plB: c.plB, plS: c.plS, helm: c.helm, inF: c.inF, inB: c.inB, inS: c.inS, inH: c.inH, plSo: c.plSo, inSo: c.inSo, vx: c.vx, vz: c.vz,
         spd: c.spd, postAt: c.postAt, cvk: c.cvk, cvp: c.cvp, cvl: c.cvl, cvx: c.cvx, cvz: c.cvz, cpx: c.cpx, cpz: c.cpz,
@@ -406,7 +406,7 @@
     const SQ = { n: 0, side: new U8(0), mem: new I32(0), cnt: new U8(0), task: new U8(0), at: new F(0), lead: new I32(0),
       cx: new F(0), cz: new F(0), contact: new F(0), bound: new U8(0), boundT: new F(0), thx: new F(0), thz: new F(0), hurt: new U8(0), fx: new F(0), fz: new F(0),
       lostT: new F(0), brkX: new F(0), brkZ: new F(0), brkT: new F(0), lastC: new F(0),
-      oK: new U8(0), oX: new F(0), oZ: new F(0), fireT: new F(0), flX: new F(0), flZ: new F(0), flT: new F(0), anc: new U8(0), nadT: new F(0) };
+      oK: new U8(0), oD: new U8(0), oX: new F(0), oZ: new F(0), fireT: new F(0), flX: new F(0), flZ: new F(0), flT: new F(0), anc: new U8(0), nadT: new F(0) };
     const TASK = { advance: 0, contact: 1, base: 2, bound: 3, assault: 4, hold: 5, breakc: 6, gone: 7, overwatch: 8, flank: 9 };
     I.TASK = TASK;
     let sqCap = 0;
@@ -431,8 +431,8 @@
     I.squadOrder = function (sq, o) {
       if (sq < 0) return;
       sqGrow(sq + 1);
-      if (!o) { SQ.oK[sq] = 0; return; }
-      SQ.oK[sq] = o.kind === "hold" ? 2 : o.kind === "move" ? 3 : 1; SQ.oX[sq] = o.x; SQ.oZ[sq] = o.z;
+      if (!o) { SQ.oK[sq] = 0; SQ.oD[sq] = 0; return; }
+      SQ.oK[sq] = o.kind === "hold" ? 2 : o.kind === "move" ? 3 : 1; SQ.oX[sq] = o.x; SQ.oZ[sq] = o.z; SQ.oD[sq] = o.dig ? 1 : 0;
     };
     function orderOf(sq, side) {
       if (sq >= 0 && SQ.oK[sq]) { _sqo.kind = SQ.oK[sq] === 2 ? "hold" : SQ.oK[sq] === 3 ? "move" : "advance"; _sqo.x = SQ.oX[sq]; _sqo.z = SQ.oZ[sq]; return _sqo; }
@@ -1413,6 +1413,12 @@
              on a knee facing the enemy. */
           const o = I.order[G.side[r] ? 0 : 1], ex = sideX[G.side[r] ? 0 : 1], ez = sideZ[G.side[r] ? 0 : 1]; void o;
           if (!known && liveN[G.side[r] ? 0 : 1]) G.face[r] = Math.atan2(ex - G.x[r], ez - G.z[r]);
+          // told to dig in: first to his own place in the line (mass.js orderRows), then down
+          if (G.dgs[r] && sq >= 0 && SQ.oD[sq] && !G.cvk[r]) {
+            const d = Math.hypot(G.dgx[r] - G.x[r], G.dgz[r] - G.z[r]);
+            if (d > 1 && G.rushT[r] < 40) { G.gx[r] = G.dgx[r]; G.gz[r] = G.dgz[r]; G.mv[r] = d > 10 ? MOVE.run : MOVE.walk; if (G.post[r] !== POST.stand && G.postT[r] <= 0) setPost(r, POST.stand); return; }
+            G.dgs[r] = 0; G.mv[r] = MOVE.hold; G.gx[r] = G.x[r]; G.gz[r] = G.z[r];
+          }
           if (G.mv[r] === MOVE.crawl || G.mv[r] === MOVE.walk) {
             if (Math.hypot(G.gx[r] - G.x[r], G.gz[r] - G.z[r]) > 0.4) return;
             G.mv[r] = MOVE.hold;
@@ -1425,7 +1431,9 @@
             if (sp && sp.k) takeSpot(r, sp);
           }
           G.mv[r] = MOVE.hold;
-          if (G.post[r] === POST.stand && G.postT[r] <= 0) setPost(r, POST.kneel);    // a held position is held low
+          // a held position is held low; told to dig in (order.dig) three in four lie flat in the grass, unless what they are behind is higher
+          const low = sq >= 0 && SQ.oD[sq] && !G.cvk[r] && trait(r, 0xD16) < 0.75 ? POST.prone : POST.kneel;
+          if (G.postT[r] <= 0 && (G.post[r] === POST.stand || low === POST.prone && G.post[r] !== low)) setPost(r, low);
           return;
         }
         if (G.cvk[r]) leaveSpot(r);

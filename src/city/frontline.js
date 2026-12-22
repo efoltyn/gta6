@@ -464,14 +464,14 @@
     S.cmd = what === "withdraw" ? "hold" : what; S.cmdT = T;
     emit("army-ordered", { warId: warId, side: id, order: what, mine: id === you() });
     if (what === "attack") {
-      if (fighting) { C.open = true; S.forces.forEach(function (F) { if (stand(F)) A.orderForce(F, { type: "attack", at: { x: e.x, z: e.z } }); }); }
+      if (fighting) { C.open = true; S.forces.forEach(function (F) { if (stand(F)) { F._dug = false; A.orderForce(F, { type: "attack", at: { x: e.x, z: e.z } }); } }); }
       else if (C.phase === "rest") C.called = Math.min(C.called, T - REST);
       else reform(C);
       const odds = q.men / Math.max(1, e.men);
       return { ok: true, line: odds < 0.7 ? "With " + q.men + " against " + e.men + "? ... Yes, sir." : fighting ? "They're out of their holes and going at him, sir." : "They go as soon as they stand, sir. They don't wait for the rest." };
     }
     if (what === "hold") {
-      if (fighting) S.forces.forEach(function (F) { if (stand(F)) { const w = whereIs(F); A.orderForce(F, { type: "hold", at: { x: w.x, z: w.z }, face: { x: e.x, z: e.z } }); } });
+      if (fighting) S.forces.forEach(function (F) { if (stand(F)) digIn(C, t, F, null, { x: e.x, z: e.z }); });
       else if (C.phase === "march") reform(C);
       return { ok: true, line: e.men && e.men < q.men * WEAK ? "They dig in, sir. But he's the weaker one: he may not come." : "They dig in, sir. Let him come to us." };
     }
@@ -489,6 +489,7 @@
     T2.forEach(function (t) { C.side[t].forces.forEach(function (F) { if (F.ready && !F.gone) toPlace(C, t, F); }); });
   }
   function toPlace(C, t, F) {
+    F._dug = false;
     const holds = C.spec.hold === t, to = placeOf(C.war, C.side[t].id, holds ? HOLD_BACK : ATTACK_BACK), w = whereIs(F), d = Math.hypot(w.x - to.x, w.z - to.z), hulls = CBZ.army.status(F).vehicles > 0;
     if (d > 60 && (moving(F) || hulls)) CBZ.army.orderForce(F, { type: "route", route: wayTo(C, w, to), speed: MARCH, dismount: holds });
     else if (d > 60) CBZ.army.orderForce(F, { type: "move", at: { x: to.x, z: to.z }, face: to.face });
@@ -552,6 +553,8 @@
     emit("column-left", { warId: C.war.id, side: S.id, sideName: nameOf(S.id), n: n, mine: S.id === you(), headline: text, text: text });
     return F;
   }
+  // the holder goes to ground where his column stopped: a line across the road, hulls behind it (armyrealm.js cwLayout)
+  function digIn(C, t, F, at, face) { const w = at || whereIs(F); F._dug = true; CBZ.army.orderForce(F, { type: "hold", dig: true, at: { x: w.x, z: w.z }, heading: Math.atan2(face.x - w.x, face.z - w.z) }); }
   function plan(C) {
     const s = C.spec = specFor(C.war, day(), { you: C.mine ? C.side.red.id : null }); if (!s) return s;
     // who was told to hold holds, who was told to attack comes; both holding is settled in march()
@@ -567,7 +570,7 @@
     const H = sum(C.side[h]), AA = sum(C.side[a]), at = { x: H.x, z: H.z };
     T2.forEach(function (t) { const q = t === h ? H : AA; C.side[t].base = { n: Math.max(1, q.men), dead: q.dead, fled: q.fled }; C.spec[t].n = Math.max(1, q.men); C.side[t].sent = null; });
     C.spec.x = Math.round(at.x); C.spec.z = Math.round(at.z);
-    C.side[h].forces.forEach(function (F) { const w = whereIs(F); A.orderForce(F, { type: "hold", at: { x: w.x, z: w.z }, face: { x: AA.x, z: AA.z } }); });
+    C.side[h].forces.forEach(function (F) { if (!F._dug || moving(F)) digIn(C, h, F, null, { x: AA.x, z: AA.z }); });
     C.side[a].forces.forEach(function (F) { A.orderForce(F, { type: "attack", at: at }); });
     C.day = C.spec.day;
     emitStarted(C.war, C.spec, near(at.x, at.z));
@@ -580,7 +583,7 @@
       const S = C.side[t];
       if (!S.sent && C.contactT != null && C.mine) { const full = committed(PW().militaryOf(S.id)); S.sent = S.base.n < full * 1.15 && send(C, t, Math.min(S.base.n * RESERVE, full * 1.6 - S.base.n)) || true; }
       // they are here: into it
-      if (S.sent && S.sent !== true && S.sent.ready && !moving(S.sent) && !S.sent._in) { S.sent._in = true; const o = sum(C.side[other(t)], true); A.orderForce(S.sent, t === h ? { type: "hold", at: { x: whereIs(S.sent).x, z: whereIs(S.sent).z }, face: { x: o.x, z: o.z } } : { type: "attack", at: { x: o.x, z: o.z } }); }
+      if (S.sent && S.sent !== true && S.sent.ready && !moving(S.sent) && !S.sent._in) { S.sent._in = true; const o = sum(C.side[other(t)], true); if (t === h) digIn(C, t, S.sent, null, { x: o.x, z: o.z }); else A.orderForce(S.sent, { type: "attack", at: { x: o.x, z: o.z } }); }
     });
     // nobody met anybody for half a minute: the attacker looks again where they are
     const a = other(h);
@@ -660,6 +663,8 @@
     if (HS.forces.concat(AS.forces).some(function (F) { return F.gone; })) { C.refused++; again(C, 45); return; }
     if (!H.ready || !AA.ready) { if (age > 120) again(C, 60); return; }
     if (!H.men || !AA.men) { if (age > 30) { C.phase = "rest"; C.called = T - REST; C.dayGo = true; } return; }
+    // the holders are up first: they dig in while they wait
+    HS.forces.forEach(function (F) { if (F.ready && !F._dug && !moving(F) && T - (F._born || (F._born = T)) > 3) { const p = placeOf(C.war, HS.id, HOLD_BACK); digIn(C, h, F, null, p.face); } });
     const up = AS.forces.every(function (F) { return !moving(F); }), dug = HS.forces.some(function (F) { return !moving(F); });
     /* TOLD TO HOLD, AND THE OTHER IS THE WEAKER: he does not run at men who have dug
        in. Nobody fights; after four minutes both countries are a little more tired

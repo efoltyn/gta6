@@ -317,6 +317,23 @@ MASS.addRows = function (team, from, n) {
   if (CBZ.massDraw && CBZ.massDraw.added) CBZ.massDraw.added(rows);
   return rows;
 };
+/* A RIFLEMAN WHO GETS OUT OF A HULL (vehicles.js vehPutOnField), in a host that
+   fields forces: from here on he is a man of the core like those who walked. He
+   was the page's own body with the page's own brain, five kilometres from
+   anybody: a hundred of them were a phone's whole frame. Returns false for
+   whoever the core does not do (a launcher, bare hands). */
+MASS.landMan = function (man, x, z, h) {
+  const F = man.force; if (!MASS.on || !F || !F.rows || !F.homeOf || man.beast || man.vehicle || !MASS_GUNS[pickGun(gunChoiceAt(man.team, man.i), man.i)]) return false;
+  const r = massAddRow(man.team, man.i, { x: x, z: z }, 1), C = STORE.cols;
+  C.heading[r] = h; if (C.cap) C.cap[r] = Math.max(0.55, Math.min(1, man.hp / (man.maxHp || 1)));
+  F.rows.push(r); if (F.rowSet) F.rowSet.add(r);
+  massDropObj(man); man.group = null; man.row = null;
+  if (CBZ.massDraw && CBZ.massDraw.added) CBZ.massDraw.added([r]);
+  F.landed = true;
+  return true;
+};
+// once the last of them is out: their squads, and the order they came with
+MASS.landed = function (F) { if (!F || !F.landed) return; F.landed = false; MASS.buildSquads(); MASS.orderRows(F.rows, F.order, function (r, i) { return F.homeOf(i); }); };
 MASS.removeRows = function (rows) {
   if (!MASS.on) return;
   const C = STORE.cols;
@@ -344,13 +361,14 @@ MASS.orderRows = function (rows, order, homeOf) {
     if (q < 0) continue;
     let p = order && order.at ? order.at : null;
     if (homeOf && k && k !== 3) { const h = homeOf(r, C.spawnI[r]); if (h) p = h; }
+    if (C.dgs) { C.dgs[r] = order && order.dig && p ? 1 : 0; if (C.dgs[r]) { C.dgx[r] = p.x; C.dgz[r] = p.z; } }
     if (!p) continue;
     const a = acc.get(q) || { x: 0, z: 0, n: 0 };
     a.x += p.x; a.z += p.z; a.n++;
     acc.set(q, a);
   }
   acc.forEach(function (a, q) {
-    MASS.I.squadOrder(q, k === 0 ? null : { kind: k === 3 ? "advance" : k === 2 ? "move" : "hold", x: a.x / a.n, z: a.z / a.n });
+    MASS.I.squadOrder(q, k === 0 ? null : { kind: k === 3 ? "advance" : k === 2 ? "move" : "hold", x: a.x / a.n, z: a.z / a.n, dig: !!(order && order.dig) });
   });
 };
 MASS.rebuildSquads = function () { MASS.buildSquads(); };

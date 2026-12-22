@@ -230,7 +230,10 @@ function stepMan(m, sdt) {
   // STANCE (src/battle/fire.js): a belt-fed gun or a sniper rifle goes prone
   // on its bipod, a rifleman shooting far takes a knee
   const ws = weaponStance(m, tgt, spd);
-  if (stanceStep(m, spd, sdt)) { /* set */ }
+  // told to dig in: flat in the grass where he lies, one in four on a knee, up only when that is the one way to a shot
+  const dug = m.order && m.order.dig && m.home && spd <= 0.1 && !m.routed && !m.fists && Math.hypot(m.pos.x - m.home.x, m.pos.z - m.home.z) < 18;
+  if (dug && m.eyeH0 != null) { const st = m.crouchBlind || (m.i & 3) === 3 ? "crouch" : "prone"; if (m.stance !== st) setStance(m, st); }
+  else if (stanceStep(m, spd, sdt)) { /* set */ }
   else if (m.routed || m.fists) { if (m.stance !== "stand") setStance(m, "stand"); }
   else if (m.slot === "hull" && m.hull) m.up = workHull(m, sdt);
   else if (ws) { if (m.stance !== ws) setStance(m, ws); }
