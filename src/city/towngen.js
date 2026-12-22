@@ -1108,7 +1108,7 @@
            builds two storeys where a poor one builds a bungalow, and each
            wears a house grammar of its own kind. Pure geometry: no rng draw. */
         const HK = !isShop && CBZ.cityHouse ? CBZ.cityHouse : null, HUTS = RURAL && !LAY;
-        const hWealth = HK && !HUTS ? HK.wealth({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district, wealth: cfg.wealth,
+        const hWealth = HK && !HUTS ? HK.wealth({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district, wealth: lt.wealth != null ? lt.wealth : cfg.wealth,
           building: { home: { rent: pick.rent != null ? pick.rent : 90 } } }) : 0.5;
         const hTier = HK && !HUTS ? HK.tierOf(hWealth) : "mid";
         /* WHAT KIND OF HOME (city/house_plan.js plans it inside): a SHACK is a
@@ -1137,14 +1137,14 @@
         const shopFlavor = comp ? comp.flavor : (CBZ.settlementFlavorOf ? CBZ.settlementFlavorOf(cfg) : "generic");
         const townStyle = cfg.shopDress && storeysBase <= 4 ? { style: cfg.shopDress }
           : storeys <= 2 && !baseOpts0.showroom && !baseOpts0.garageGround && CBZ.facadeDef && CBZ.facadeDef("mainstreet")
-            ? { style: "mainstreet", flavor: shopFlavor } : null;
+            ? { style: "mainstreet", flavor: shopFlavor, material: (pick.walls || (LAY && LAY.def && LAY.def.walls)) || undefined } : null;
         const baseOpts = townStyle && isShop && baseOpts0.dress === undefined
           ? Object.assign({}, baseOpts0, { dress: townStyle }) : baseOpts0;
         // its shell is painted in what that grammar builds this lot of (the
         // shop front's piers are the shell's own wall); the trade's colour
         // stays on the sign
         const shellColor = baseOpts.dress && baseOpts.dress.style === "mainstreet" && CBZ.mainstreetWall
-          ? CBZ.mainstreetWall(lt.cx, lt.cz, shopFlavor) : color;
+          ? CBZ.mainstreetWall(lt.cx, lt.cz, shopFlavor, pick.walls || (LAY && LAY.def && LAY.def.walls)) : color;
         /* THE SHELL FITS ITS FACADE ON ITS OWN LOT. A town lot is its parcel
            (the footway runs round the block outside it, the next lot abuts
            it), and the shell used to be the lot less 0.75 m a side whatever
@@ -1642,13 +1642,30 @@
       if (kit && !pl.lt.fringe) pl.lotRec.street = { footway: FOOTWAY, yLot: LOT_Y, ground: true };
       else if (!kit) pl.lotRec.street = { footway: 0, yLot: 0.03, rural: true };
     }
+    /* A PARCEL IS A SHOP, OR IN A DRAWN TOWN (cfg.layout) UP TO FOUR NEIGHBOURS.
+       What a parcel leaves over after its merge (the window trim, the panes, the
+       house numbers, the loose dressing) is one set of draws a parcel, whatever is
+       in it: at Rivergate's exchange 130 of a phone's 591 draws, one set a shop.
+       Shops side by side on one street are raised as one job in steps
+       (core/citystream.js: a shop a frame, all of them in the scene at once). */
+    const parcels = [];
     for (const pl of plannedLots) {
+      const hw = pl.w / 2 + 6, hd = pl.d / 2 + 6, r = { minX: pl.lt.cx - hw, maxX: pl.lt.cx + hw, minZ: pl.lt.cz - hd, maxZ: pl.lt.cz + hd };
       pl.lateShell = false;
-      if (CBZ.sliceAt) {
-        const hw = pl.w / 2 + 6, hd = pl.d / 2 + 6;
-        CBZ.sliceAt({ minX: pl.lt.cx - hw, maxX: pl.lt.cx + hw, minZ: pl.lt.cz - hd, maxZ: pl.lt.cz + hd }, function () { pl.buildShell(pl.lateShell); }, { name: "town lot " + (cfg.name || "") });
-      } else pl.buildShell(false);
-      pl.lateShell = true;
+      let put = null;
+      if (LAY && pl.lt.street) for (const q of parcels) {
+        if (q.lots.length > 3 || q.street !== pl.lt.street || q.side !== pl.lt.doorSide) continue;
+        const u = { minX: Math.min(q.rect.minX, r.minX), maxX: Math.max(q.rect.maxX, r.maxX), minZ: Math.min(q.rect.minZ, r.minZ), maxZ: Math.max(q.rect.maxZ, r.maxZ) };
+        if (u.maxX - u.minX > 104 || u.maxZ - u.minZ > 104 || Math.min(u.maxX - u.minX, u.maxZ - u.minZ) > 52) continue;      // (a row, not a quarter of the town)
+        q.rect = u; q.lots.push(pl); put = q; break;
+      }
+      if (!put) parcels.push({ rect: r, lots: [pl], street: pl.lt.street, side: pl.lt.doorSide });
+    }
+    for (const q of parcels) {
+      const fns = q.lots.map(function (pl) { return function () { pl.buildShell(pl.lateShell); }; });
+      if (CBZ.sliceAt) CBZ.sliceAt(q.rect, fns.length > 1 ? fns : fns[0], { name: "town lot " + (cfg.name || "") });
+      else for (const f of fns) f();
+      for (const pl of q.lots) pl.lateShell = true;
     }
     flushCanopies();
 

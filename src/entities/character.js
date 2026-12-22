@@ -2124,7 +2124,9 @@
     out[0] = x / l; out[1] = y / l; out[2] = 0.88 / l;
     return out;
   }
-  function skullGeometry(F, ni, tier, stub) {                // tier: 0 near, 1 far, 2 middle
+  // life: 0 none, 1 a day's growth (a man's), 2 hard living, 3 that, in a hood's shadow
+  function skullGeometry(F, ni, tier, life) {                // tier: 0 near, 1 far, 2 middle
+    const stub = life >= 1 && F.id === "m", hard = life >= 2, hood = life >= 3;
     const far = tier === 1, H = far ? HEAD_GRID.far : tier === 2 ? HEAD_GRID.mid : HEAD_GRID.near, R = 0.18, C = 0.12;
     const gx = H.x.slice(1).reverse().map((v) => -v).concat(H.x), gy = H.u.map((v) => v - 0.30), gz = H.z, L = [gx, gy, gz];
     const g = new THREE.BoxGeometry(2, 2, 2, gx.length - 1, gy.length - 1, gz.length - 1);
@@ -2206,13 +2208,24 @@
         o[0] += (F.id === "m" ? 0.10 : 0.05) * gss(ax, 0.030) * gss(u - N[0] + 0.002, 0.008);                                                    // under the nose
         o[0] += 0.16 * gss(ax - 0.078, 0.014) * gss(u - T.mouth - 0.002, 0.012) + 0.20 * gss(ax, 0.046) * gss(u - T.mouth + LIP_H[F.id][1] + 0.006, 0.007);
         // (a day's growth: from the sideburn down across the cheek to the mouth, and the lip)
+        if (hard) {
+          // (HARD LIVING, see CBZ.charGroom: eyes sunk in dark rings, hollow
+          // cheeks, lines down to the mouth, dirt where a hand wipes it)
+          const n = 0.5 + 0.5 * Math.sin(x * 15 + 1.4 * Math.sin(y * 13 + 1.7)) * Math.sin(y * 21 + 1.2 * Math.sin(x * 11 + 0.6));
+          o[0] += 0.85 * gss(ax - E.x, 0.064) * gss(u - E.y + 0.020, 0.036) + 0.40 * gss(ax - 0.034, 0.028) * gss(u - E.y, 0.045)
+            + 0.62 * gss(ax - 0.160, 0.046) * gss(u - 0.150, 0.060) + 0.20 * gss(ax - 0.088 - 0.25 * (T.mouth + 0.06 - u), 0.010) * sm01((N[0] + 0.01 - u) / 0.02) * sm01((u - T.mouth + 0.02) / 0.02)
+            + 0.62 * sm01((n - 0.50) / 0.26) * (gss(u - 0.46, 0.060) + gss(ax - 0.17, 0.060) * gss(u - 0.225, 0.050) + 0.7 * gss(ax, 0.05) * gss(u - 0.05, 0.03)) + 0.12;
+          o[1] *= 1.7;                                          // (the wind has been at it)
+        }
+        // (a hood's own shadow: from the cheekbones up there is hardly a face)
+        if (hood) o[0] += 0.95 * sm01((u - 0.165) / 0.120) + 0.22;
         if (stub) o[0] += 0.17 * Math.max(sm01((T.mouth + 0.030 + 0.125 * cl01((ax - 0.06) / 0.17) - u) / 0.050) * (1 - 0.85 * gss(ax, 0.075) * gss(u - T.mouth, 0.018)), 0.9 * gss(ax, 0.075) * gss(u - T.mouth - 0.034, 0.013)) * sm01((z - 0.02) / 0.05);
         // (a woman's cheeks have colour in them, and her whole face a little: a pale
         // one under a blue sky was grey)
         const fair = F.id === "f" ? 1 : 0;
         o[1] = fair * 0.085 * sm01((z - 0.05) / 0.10) * sm01(u / 0.05) + soft * ((0.095 + 0.105 * fair) * gss(ax - 0.150, 0.070 + 0.012 * fair) * gss(u - 0.215, 0.052) + 0.10 * gss(ax, 0.036) * gss(u - N[0] - 0.022, 0.028)
           + S[1] + 0.04 * gss(ax, 0.05) * gss(u - 0.045, 0.03) + 0.34 * gss(ax, 0.062) * gss(u - T.mouth, 0.024));                                  // (the lips' colour runs a little into the skin)
-        o[3] = 0.85 * gss(ax, 0.011) * sm01((u - N[0] - 0.012) / 0.02) * sm01((N[1] + 0.03 - u) / 0.05) + 0.55 * gss(ax - 0.150, 0.045) * gss(u - 0.262, 0.026) + 0.30 * gss(ax, 0.09) * gss(u - 0.41, 0.045);
+        o[3] = (hood ? 0.1 : 1) * (0.85 * gss(ax, 0.011) * sm01((u - N[0] - 0.012) / 0.02) * sm01((N[1] + 0.03 - u) / 0.05) + 0.55 * gss(ax - 0.150, 0.045) * gss(u - 0.262, 0.026) + 0.30 * gss(ax, 0.09) * gss(u - 0.41, 0.045));
       }
       // the scalp's own tone, starting a finger's breadth outside the hairline:
       // the roots show through the skin there, and a shaved head wears it whole
@@ -2220,14 +2233,15 @@
       o[0] += 0.45 * sm01((jawLift(z) + 0.022 - u) / 0.05);                                                             // under the jaw
     });
   }
-  // shade: the same head with a day's growth in the skin of the jaw (men only)
+  // shade: the same head with what its life has painted into the skin: 1 a day's
+  // growth on the jaw (men only), 2 hard living, 3 that in the shadow of a hood
   function headGeometry(form, nose, tier, shade) {           // tier: 0 / false near, 1 / true far, 2 middle
     const fk = HEAD_FORMS[form] ? form : "m";
     const ni = Math.max(0, Math.min(2, nose | 0));
     tier = tier === true ? 1 : tier | 0;
     const far = tier > 0;                                    // (the ears and the neck of a small head are the light ones)
-    const st = !!shade && !far && fk === "m";
-    return shared("head|" + fk + "|" + ni + (tier === 1 ? "|far" : tier === 2 ? "|mid" : "|near") + (st ? "|stubble" : ""), function () {
+    const st = shade >= 2 ? shade | 0 : (shade && !far && fk === "m" ? 1 : 0);
+    return shared("head|" + fk + "|" + ni + (tier === 1 ? "|far" : tier === 2 ? "|mid" : "|near") + (st ? ["", "|stubble", "|hard", "|hood"][st] : ""), function () {
       const F = HEAD_FORMS[fk];
       const parts = [skullGeometry(F, ni, tier, st)];
       // EARS — a real ear each side (see earGeometry), inside HAIR_EAR
@@ -2349,8 +2363,10 @@
     });
   }
   const _eyeMats = Object.create(null);
-  function eyeMat(hex) {
-    let m = _eyeMats[hex];
+  // raw: a drinker's eye, the white gone yellow and the veins up
+  function eyeMat(hex, raw) {
+    const ek = raw ? hex + "|raw" : hex;
+    let m = _eyeMats[ek];
     if (m) return m;
     let map = null;
     try {
@@ -2369,13 +2385,13 @@
           // SCLERA: bright at the front, shading into the corners (the lids and
           // the socket shadow it), a warm pink at the very edge
           let gr = x.createRadialGradient(C, C, 0, C, C, C);
-          gr.addColorStop(0, "#f3efe7"); gr.addColorStop(0.42, "#ece6dc");
-          gr.addColorStop(0.70, "#d6cabd"); gr.addColorStop(1, "#a88d82");
+          if (raw) { gr.addColorStop(0, "#d8c9a4"); gr.addColorStop(0.42, "#cdb68f"); gr.addColorStop(0.62, "#bf8a70"); gr.addColorStop(1, "#8a4a3e"); }
+          else { gr.addColorStop(0, "#f3efe7"); gr.addColorStop(0.42, "#ece6dc"); gr.addColorStop(0.70, "#d6cabd"); gr.addColorStop(1, "#a88d82"); }
           x.fillStyle = gr; x.fillRect(0, 0, S, S);
           // a few fine veins from the corners
           x.lineWidth = 0.8;
-          for (let i = 0; i < 9; i++) {
-            const a0 = (i < 5 ? Math.PI : 0) + (rnd() - 0.5) * 1.1;
+          for (let i = 0; i < (raw ? 26 : 9); i++) {
+            const a0 = (i < (raw ? 13 : 5) ? Math.PI : 0) + (rnd() - 0.5) * 1.1;
             let r = 58, a = a0;
             x.strokeStyle = "rgba(176,70,64," + (0.16 + rnd() * 0.14).toFixed(2) + ")";
             x.beginPath(); x.moveTo(C + Math.cos(a) * r, C + Math.sin(a) * r);
@@ -2413,7 +2429,7 @@
     // Phong: the specular highlight off a light is the WET look of a real eye
     m = lookMat(new THREE.MeshPhongMaterial({ color: map ? 0xffffff : 0xe6e0d4, map: map, specular: 0x3c3c3c, shininess: 80 }));
     m._shared = true;
-    _eyeMats[hex] = m;
+    _eyeMats[ek] = m;
     return m;
   }
 
@@ -2448,10 +2464,11 @@
   }
   // one upper ("U") or lower ("L") lid pair, in the lid mesh's frame (origin on
   // the eyes' shared centre line: x 0, y EYE.y, z = eyeball centre)
-  function lidGeometry(kind, shape, form, mid) {
+  function lidGeometry(kind, shape, form, mid, life) {
     const fk = FACE[form] ? form : "m";
     const si = Math.max(0, Math.min(2, shape | 0));
-    return shared("lid|" + kind + "|" + si + "|" + fk + (mid ? "|mid" : ""), function () {
+    const dark = life >= 3 ? 0.95 : life >= 2 ? 0.30 : 0;       // (the skin round them is: headGeometry's shade)
+    return shared("lid|" + kind + "|" + si + "|" + fk + (mid ? "|mid" : "") + (dark ? "|" + dark : ""), function () {
       const S = lidShape(si, fk), R = eyeR(fk);
       const up = kind === "U";
       const rad = R * (up ? 1.04 : 1.065), rim = R * 1.01;
@@ -2505,7 +2522,7 @@
       const rl = ey.r * 1.045, rx = rl * kx;
       bakeFx(g, 0, function (i, x, y, z, o) {
         const S = eyeShade(fk, Math.abs(x) * kx, y + ey.y, true), row = (i % (NE + 2)) - 1;
-        o[0] = S[0]; o[1] = S[1];
+        o[0] = S[0] + dark; o[1] = S[1];
         // (the crease: where the lid runs in under the brow's skin)
         const dx = Math.abs(x) * kx - ey.x, e = Math.hypot(dx / (rx * 0.86), y / (rl * (y > 0 ? 0.82 : 0.72)));
         if (up && y > 0) o[0] += (fk === "f" ? 0.42 : 0.34) * gss(e - 0.99, 0.085) * sm01((rx * 0.80 - Math.abs(dx)) / (rx * 0.25)) * (fk === "c" ? 0.5 : 1);
@@ -2683,8 +2700,20 @@
     });
   }
   // a row of teeth, curving back round the arch: "U" hangs down from y 0, "L" stands up
-  function teethGeometry(which) {
+  // bad: what is left of them: some gone, the rest no two alike
+  const LEFT_U = [0.9, 0.45, 1, 0, 1.15, 0.7, 0.95, 0, 0.8, 0.5], LEFT_L = [0.6, 1, 0, 0.9, 0.5, 1.1, 0.8, 0, 1, 0.4];
+  function teethGeometry(which, bad) {
     const up = which === "U";
+    if (bad) return shared("teeth|" + (up ? "U" : "L") + "|bad", function () {
+      const P = [], I = [], L = up ? LEFT_U : LEFT_L, NX = L.length;
+      for (let i = 0; i < NX; i++) {
+        if (!L[i]) continue;
+        const a = P.length / 3, w = 0.86, x0 = (-1 + 2 * (i + (1 - w) / 2) / NX) * TEETH_W / 2, x1 = (-1 + 2 * (i + (1 + w) / 2) / NX) * TEETH_W / 2;
+        for (const x of [x0, x1]) { const t = 2 * x / TEETH_W, z = -0.006 * t * t, h = TEETH_H * 1.05 * (1 - 0.35 * t * t) * L[i] * (x === x0 ? 1 : 0.86); P.push(x, 0, z + 0.002, x, up ? -h : h, z); }
+        windTri(P, I, a, a + 1, a + 3, 0, 0, 1); windTri(P, I, a, a + 3, a + 2, 0, 0, 1);
+      }
+      return gridGeo(P, I);
+    });
     return shared("teeth|" + (up ? "U" : "L"), function () {
       const P = [], I = [], NX = 10;
       for (let i = 0; i <= NX; i++) {
@@ -2699,7 +2728,7 @@
       return gridGeo(P, I);
     });
   }
-  const LASH = 0x17110e, TEETH = 0xe2dac8, CAVITY = 0x2a0e0d;
+  const LASH = 0x17110e, TEETH = 0xe2dac8, TEETH_BAD = 0x8d7443, CAVITY = 0x2a0e0d;
   function defaultEyeShape(skin, hair) { const h = hashN(skin ^ 0x5bd1e995, hair) % 10; return h < 3 ? 0 : (h < 8 ? 1 : 2); }
 
   /* THE FACE'S POSE — the ONE writer of every face transform (facial.js calls
@@ -2718,7 +2747,7 @@
     f.eyeL.rotation.set(-pitch, yaw + verge, 0);
     f.eyeR.rotation.set(-pitch, yaw - verge, 0);
     const bl = Math.max(0, Math.min(1, p.blink || 0));
-    const upOpen = Math.min(R.lidClose, (p.lidU || 0) - pitch * 0.55);
+    const upOpen = Math.min(R.lidClose, (p.lidU || 0) + (R.heavy || 0) - pitch * 0.55);
     f.lidUp.rotation.x = upOpen + (R.lidClose - upOpen) * bl;
     f.lidLow.rotation.x = -(p.lidL || 0) - pitch * 0.22 - bl * 0.12;
     // mouth
@@ -2776,7 +2805,7 @@
     // (a middle head's lids, eyes and lips are one shape each to within three
     // millimetres, a quarter of a pixel: see kin)
     const as = (g, make) => (mid ? kin(g, make, 0.0043) : g);
-    f.lidUp.geometry = as(lidGeometry("U", R.eyeShape, R.form, mid), "lid up"); f.lidLow.geometry = as(lidGeometry("L", R.eyeShape, R.form, mid), "lid low");
+    f.lidUp.geometry = as(lidGeometry("U", R.eyeShape, R.form, mid, R.shade), "lid up" + (R.shade | 0)); f.lidLow.geometry = as(lidGeometry("L", R.eyeShape, R.form, mid, R.shade), "lid low" + (R.shade | 0));
     f.eyeL.geometry = f.eyeR.geometry = as(eyeballGeometry(R.form, mid), "eye");
     f.mouth.geometry = as(lipGeometry("U", R.lipExpr, R.form, mid || !R.near), "lip up"); f.lipLow.geometry = as(lipGeometry("L", R.lipExpr, R.form, mid || !R.near), "lip low");
     return true;
@@ -2801,6 +2830,9 @@
             thick: [[0, 0.030], [0.5, 0.024], [1.0, 0.014], [1.46, 0.007]] },
     stubble: { phi: 1.46, NP: 22, NS: 7, top: [[0, 0.118], [0.26, 0.124], [0.40, 0.152], [0.58, 0.190], [0.85, 0.214], [1.15, 0.244], [1.46, 0.320]],
                thick: [[0, 0.0024]], flat: true },
+    // (never cut: up over the cheeks, thick, no edge to it; what hangs is beardHang's)
+    matted: { phi: 1.46, NP: 28, NS: 10, top: [[0, 0.120], [0.26, 0.130], [0.40, 0.168], [0.58, 0.215], [0.85, 0.244], [1.15, 0.275], [1.46, 0.345]],
+              thick: [[0, 0.052], [0.5, 0.046], [1.0, 0.034], [1.46, 0.016]] },
     goatee: { phi: 0.36, NP: 8, NS: 8, top: [[0, 0.116], [0.2, 0.120], [0.36, 0.130]], thick: [[0, 0.022], [0.36, 0.012]] },
   };
   function beardShell(F, S, seed) {
@@ -2858,6 +2890,25 @@
     g.computeVertexNormals();
     return g;
   }
+  /* A BEARD NOBODY HAS CUT: from the jaw it hangs in ropes, no two of a length,
+     stuck together, down onto the collar. Locks of the hair's own kind. */
+  function beardHang(F, parts) {
+    const C = [0, 0.22, 0.02], hit = { p: [0, 0, 0], n: [0, 0, 0] }, N = 11;
+    // (and over the mouth: nobody has trimmed that either)
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
+      const x0 = 0.012 + 0.030 * i, pts = [];
+      for (let k = 0; k <= 5; k++) { const t = k / 5; skullHit(F, C, hairUnit(s * (x0 + (0.050 + 0.030 * i) * t), 0.212 - 0.22 - (0.030 + 0.075 * t) * t - 0.012 * i, 0.30), hit); pts.push([hit.p[0], hit.p[1], hit.p[2] + 0.018 * (1 - 0.4 * t)]); }
+      parts.push(flatUV(finishGeo(hairTube(pts, (q) => [0.040 * (1 - 0.6 * q), 0.026 * (1 - 0.5 * q)], 5, 0.002, i, () => [0, 0, 1])), 0.5, 0.5));
+    }
+    for (let i = 0; i < N; i++) {
+      const u = i / (N - 1) * 2 - 1, phi = u * 0.92, th = -0.86 + 0.16 * hairHash(i, 41), ct = Math.cos(th), au = Math.abs(u);
+      skullHit(F, C, [Math.sin(phi) * ct, Math.sin(th), Math.cos(phi) * ct], hit);
+      const p = [hit.p[0] + hit.n[0] * 0.012, hit.p[1] + 0.022, hit.p[2] + hit.n[2] * 0.012], L = (0.285 - 0.15 * au * au) * (0.70 + 0.55 * hairHash(i, 43)), sx = (hairHash(i, 47) - 0.5) * 0.05, pts = [];
+      for (let k = 0; k <= 6; k++) { const s = k / 6; pts.push([p[0] * (1 - 0.26 * s) + sx * s * s, p[1] - L * s, p[2] + 0.030 * Math.sin(Math.PI * Math.min(1, s * 1.25)) - 0.050 * s * s]); }
+      const w = 0.070 + 0.022 * hairHash(i, 53);
+      parts.push(flatUV(finishGeo(hairTube(pts, (s) => { const k = s < 0.25 ? lerpN(0.7, 1, s / 0.25) : lerpN(1, 0.30, sm01((s - 0.35) / 0.65)); return [w * k, 0.054 * k]; }, 6, 0.007, i * 1.9, () => [Math.sin(phi), 0, Math.cos(phi)])), 0.5, 0.5));
+    }
+  }
   function beardGeometry(style, form) {
     const fk = HEAD_FORMS[form] ? form : "m";
     return shared("beard|" + style + "|" + fk, function () {
@@ -2878,7 +2929,8 @@
       };
       if (BEARD_SHELLS[style]) {
         parts.push(beardShell(F, BEARD_SHELLS[style], style.length * 7 + fk.charCodeAt(0)));
-        if (style !== "stubble") moustache();
+        if (style === "matted") beardHang(F, parts);
+        if (style !== "stubble" && style !== "matted") moustache();
       } else if (style === "moustache") {
         moustache();
       }
@@ -5043,6 +5095,16 @@
           r.a = Math.max(aHere + jacketHug(S, y), Math.min(r.a, armIn(y)));
           if (r.a < aFree - 1e-6) r.n = jacketFlankN(S, y, r, r.a - aHere);
           // (over the shoulder the section is jacketShoulderRings')
+        }
+        /* AND OVER THE THIGHS. The section is one oval round both legs, and a
+           leg is round on its own side of the middle: its front outer quarter
+           stood out through the oval, so the hem of every jacket in the city
+           ended in steps, cloth and trouser by turns. Square the oval until
+           each thigh is inside it. */
+        if (part === "jacket" && !spec.seated && y < S.hipY + 0.15 * S.pk) {
+          const w = sm01((S.hipY + 0.15 * S.pk - y) / (0.10 * S.pk)), R = S.thighF + 0.014, h = S.P.hipX;
+          r.zf = Math.max(r.zf, lerpN(r.zf, R + 0.004, w)); r.a = Math.max(r.a, lerpN(r.a, S.thighOut + 0.010, w));
+          for (const g of [0.35, 0.6, 0.9]) { const x = (h + Math.sin(g) * R) / Math.max(r.a, h + R * 0.96), z = Math.cos(g) * R / r.zf; let k = r.n; while (k < 7 && Math.pow(x, k) + Math.pow(z, k) > 1) k += 0.15; r.n = lerpN(r.n, k, w); }
         }
         // the shoulder top rises with the shell (a jacket's rise eases in: a
         // step in ring height would stretch one band across the shoulder cap)
@@ -8636,6 +8698,12 @@
     jm.userData.torsoPart = next;
     if (jm.geometry && jm.geometry.userData && jm.geometry.userData.torso) jm.geometry = partGeometry(jm);
   }
+  // (a coat's skirts, an apron: entities/wornkit.js lays them over the lap)
+  function coatPosture(ch) {
+    const P = ch.parts, bx = ch.body ? ch.body.rotation.x : 0; if (!P || !P.ll || !P.rl) return;
+    const flex = Math.min(bx - P.ll.rotation.x, bx - P.rl.rotation.x), on = !!ch._wornKit.userData.seated;       // (both legs: a stride lifts one)
+    if (on ? flex < 0.6 : flex > 0.8) CBZ.wornKit.seat(ch, !on);
+  }
   const _gaitBody = {};
   function animChar(ch, speed, dt) {
     ch._ikUsed = false;
@@ -8689,6 +8757,7 @@
       ch._ikPose = ch.pose || ch._ikPose;
     }
     if (ch._jacketMesh) jacketPosture(ch);
+    if (ch._wornKit) coatPosture(ch);
     ankleSolve(ch, dt, false);
     // handed over from another pose system this third of a second (bodyfall.js rigEase)
     if (ch._ease && CBZ.rigEaseStep) CBZ.rigEaseStep(ch, ch.group, dt);
@@ -10305,6 +10374,8 @@
       if (lh.sev < 0.5) lh.sev = Math.max(0, lh.sev - dt * (0.5 / 20));
       if (lh.sev <= 0.001 || lh.t <= 0) { ch.legHurt = null; lh = null; }
     }
+    const fresh = !!lh;
+    if (!lh && ch.limp) lh = ch.limp;               // (an old one, for good: CBZ.charGroom)
     // STALE-FLAG GUARD: a pooled rig promoted with legGone still set for a
     // frame walks folded face-down; the hidden leg mesh is ground truth.
     if (ch.legGone) {
@@ -10314,7 +10385,7 @@
     const legGone = ch.legGone;                     // -1 left / +1 right / 0|undef
     const hurtSide = lh ? lh.side : 0;
     const sev = lh ? Math.min(1, lh.sev) : 0;
-    ch.limpSpeedMul = legGone ? 0.0 : (1 - sev * 0.5);
+    ch.limpSpeedMul = legGone ? 0.0 : (fresh ? 1 - sev * 0.5 : 1);
 
     // ---- legs: opposed hip swing + biomechanical knee flexion ----
     const legRate = 16, armRate = 14;
@@ -10590,7 +10661,7 @@
       const gd = GA.guard || 0;
       const brL = Math.sin(ch.breath * 1.9);
       const brR = Math.sin(ch.breath * 1.9 + 0.7);
-      const basePitch = -0.04 - 0.18 * cb - 0.10 * latK * mv - 0.08 * backK0 * mv;
+      const basePitch = -0.04 - (ch.stoop || 0) * 0.85 * (1 - cb) - 0.18 * cb - 0.10 * latK * mv - 0.08 * backK0 * mv;
       const laTarget = (basePitch + rawL * mv + (1 - mv) * brL * 0.014) * (1 - gd) - gd * 0.55;
       const raTarget = (basePitch + rawR * mv + (1 - mv) * brR * 0.012) * (1 - gd) - gd * 0.55;
       const carryZ = ch.armOutZ != null ? ch.armOutZ : 0.105;
@@ -10710,6 +10781,7 @@
     // flat sprint ~13; the start's extra lean is the measured acceleration's)
     let leanTarget = (norm * 0.07 + run2 * 0.06 + run3 * 0.10) * (1 - 1.4 * backK) + cb * 0.16;
     if (GB) leanTarget = leanTarget * (1 - 0.6 * aimK) + 0.05 * aimK + GB.lean;
+    if (ch.stoop) leanTarget += ch.stoop * (1 - aimK) * (1 - cb) * (1 - 0.5 * run2);      // (bent by years of cold: CBZ.charGroom)
     ch.lean = damp(ch.lean, leanTarget, 8, dt);
     ch.body.rotation.x = ch.lean;
     // shoulders counter-rotate the stride (right shoulder leads the left
@@ -12155,6 +12227,64 @@
       done = true;
     }
     return done;
+  };
+
+  /* WHAT A LIFE HAS DONE TO A BODY (the wardrobe's `groom`, city/outfits.js).
+     A man who sleeps in the street is not a clean face in a dirty coat: the
+     hair is matted, the beard was never cut, the teeth went, the eyes are in
+     dark rings, he is bent and one leg drags. All of it is this body's own
+     shapes swapped for others that are as shared as they were: no new draw but
+     the beard's, on a man who had none.
+       hair     a HAIR_STYLES id        hairHex, beardHex   colours
+       beard    a beard style (men)     teeth  "bad"
+       life     2 hard living, 3 in a hood's shadow (headGeometry's shade)
+       stoop    rad he is bent forward  limp   {side, sev} an old one
+       lip      a painted mouth (the stage)
+     null puts back what he was built with (a pooled body is somebody else now). */
+  CBZ.charGroom = function (rig, g) {
+    const s = rig && rig.skinSlots, R = rig && rig.faceRest, F = rig && rig.face;
+    if (!s || !R || !R.v2 || !F || rig.child || R.form === "c" || R.form === "t") return false;
+    let was = rig._groom0;
+    if (!g && !was) return false;
+    const hair = (s.hair || [])[0], bd = (s.beard || (s.beard = []))[0];
+    if (!was) was = rig._groom0 = { hair: CBZ.charHairStyle(rig), hairMat: hair && hair.material, browMat: F.brow && F.brow.material, beardGeo: bd && bd.geometry, beardMat: bd && bd.material, shade: R.shade, beardShown: bd ? bd.visible : false };
+    if (rig._groomed === g) return true;
+    rig._groomed = g || null;
+    // hair
+    const style = g && g.hair || was.hair, hex = g && g.hairHex != null ? g.hairHex : null;
+    if (hair && style && CBZ.charHairStyle(rig) !== style) CBZ.charRestyleHair(rig, style);
+    if (hair) { if (hex != null) hair.material = cmat(hex, { hair: true }); else if (was.hairMat) hair.material = was.hairMat; }
+    if (F.brow) F.brow.material = hex != null ? faceHairMat(browTone(hex, rig.skinTone), "brow") : was.browMat;
+    // beard (one on a man who had none is one part more)
+    const want = g && g.beard && R.form === "m" ? g.beard : null;
+    if (want) {
+      let b = bd;
+      if (!b) { b = new THREE.Mesh(beardGeometry(want, R.form), null); b.castShadow = false; b.name = "beard"; F.brow.parent.add(b); s.beard.push(b); if (rig.detail) rig.detail.push(b); }
+      b.geometry = beardGeometry(want, R.form);
+      b.material = faceHairMat(g.beardHex != null ? g.beardHex : hex != null ? hex : was.hairMat && was.hairMat.color ? was.hairMat.color.getHex() : 0x4a3526, want === "stubble" ? "stubble" : "beard");
+      b.visible = true;
+    } else if (bd) {
+      if (was.beardGeo) { bd.geometry = was.beardGeo; bd.material = was.beardMat; bd.visible = was.beardShown; } else bd.visible = false;
+    }
+    if (rig._hw && CBZ.headwear) CBZ.headwear.setHidden(rig, "groom", false);      // (under the hat he has on: the new hair is not pressed yet)
+    // the skin, the lids that match it, the teeth
+    R.shade = g && g.life ? g.life : was.shade;
+    if (rig.head && rig.head.geometry && rig.head.geometry._shared) rig.head.geometry = headGeometry(R.form, R.nose, R.near ? (R.mid ? 2 : 0) : 1, R.shade);
+    F.lidUp.geometry = lidGeometry("U", R.eyeShape, R.form, !!R.mid, R.shade); F.lidLow.geometry = lidGeometry("L", R.eyeShape, R.form, !!R.mid, R.shade);
+    if (R.mid) { const n = R.shade | 0; kin(F.lidUp.geometry, "lid up" + n, 0.0043); kin(F.lidLow.geometry, "lid low" + n, 0.0043); }
+    const M = rig.mouthIn, bad = !!(g && g.teeth === "bad");
+    if (M && M.teethUp && !!rig._badTeeth !== bad) { rig._badTeeth = bad; M.teethUp.geometry = teethGeometry("U", bad); M.teethLow.geometry = teethGeometry("L", bad); M.teethUp.material = M.teethLow.material = cmat(bad ? TEETH_BAD : TEETH); }
+    // the eyes under it, and the lips the cold has split
+    const em = F.eyeL && F.eyeL.material; if (was.eye === undefined) { was.eye = em; was.lip = F.mouth.material; }
+    const tired = !!(g && g.life), ik = tired && was.eye ? Object.keys(_eyeMats).find((k) => _eyeMats[k] === was.eye) : null;
+    F.eyeL.material = F.eyeR.material = ik != null && ik.indexOf("|") < 0 ? eyeMat(+ik, true) : was.eye;
+    F.mouth.material = F.lipLow.material = g && g.lip != null ? cmat(g.lip) : tired ? cmat(mixHex(mixHex(lipTone(rig.skinTone, "m"), rig.skinTone, 0.45), 0x3a2620, R.shade >= 3 ? 0.45 : 0.24)) : was.lip;
+    R.heavy = tired ? 0.17 : 0;
+    // how he stands and walks
+    rig.stoop = g && g.stoop || 0;
+    rig.limp = g && g.limp || null;
+    rig._tierN = (rig._tierN | 0) + 1;             // (pedinstance.js: his parts changed, walk him)
+    return true;
   };
 
   CBZ.makeCharacter = function (c) {

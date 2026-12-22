@@ -16,7 +16,7 @@
   F.lumps=(R,h,D)=>{
     const g=new THREE.SphereGeometry(1,18,7,0,TAU,0,Math.PI/2),p=g.attributes.position;
     for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),r=Math.hypot(x,z),a=Math.round(Math.atan2(z,x)*9)/9,n=H(Math.round(Math.cos(a)*40),Math.round(Math.sin(a)*40),17+Math.round(y*7))-.5,k=1+n*(.12+.26*(1-y));p.setXYZ(i,x*k*R,Math.max(0,(1-Math.pow(r,.86))*h*(1+n*.35)),z*k*D);}
-    g.computeVertexNormals();return g;
+    g.computeVertexNormals();g.userData.mottle=.9;return g;
   };
   // a thing of boxes and rounds, built in its own frame (front +z) and set down turned
   function thing(K,x,z,ry){
@@ -29,6 +29,7 @@
       ball(k,a,y,b,r){const g=new THREE.SphereGeometry(r,7,5);g.translate(a,y,b);set(k,g);},
       heap(k,a,b,R,h,q){set(k,F.lumps(R,h,R*(q||.8)).translate(a,-.04,b));},
       w(a,b){return{x:x+a*Math.cos(ry)+b*Math.sin(ry),z:z-a*Math.sin(ry)+b*Math.cos(ry)};},
+      wall(p,hw,hd,h){const c=Math.abs(Math.cos(ry)),s=Math.abs(Math.sin(ry)),X=hw*c+hd*s,Z=hw*s+hd*c;K.solid(p.x-X,p.x+X,p.z-Z,p.z+Z,0,h);},
       // solid over its own footprint, as the nearest upright box
       solid(hw,hd,h){const c=Math.abs(Math.cos(ry)),s=Math.abs(Math.sin(ry)),X=hw*c+hd*s,Z=hw*s+hd*c;K.solid(x-X,x+X,z-Z,z+Z,0,h);},
     };
@@ -51,6 +52,12 @@
       for(const s of [-1,1])for(const z of [-1.35,1.35])T.box("conc",s*.62,.2,z,.4,.4,.2);T.box("cloth",-.36,.98,-.15,.5,.16,.5);T.ring("tyre",1.35,.12,1.1,.27,.11,Math.PI/2);T.solid(.95,2.2,1.35);return 2.7;},
     tyres(T,o){[[0,0,4],[.75,.2,2],[.2,.8,3]].forEach(([a,b,n])=>{for(let j=0;j<n;j++)T.ring("tyre",a+(H(a+j,b,3)-.5)*.1,.12+j*.21,b,.27,.11,Math.PI/2);});T.solid(.7,.7,.7);return 1.6;},
     // what was carried out and left: a stove, a cot, a tub, tins
+    // four cars gone through the press, one on another
+    crushed(T,o){const c=["faded","rust","blue","clC","dumpA","clD"];for(let r=0;r<2;r++)for(let j=0;j<4-(r+o.n)%2;j++){const h=H(o.n+r*7,j,31),g=H(j,o.n+r*3,32),x=(r-.5)*2.1,y=.27+j*.52,w=1.82-g*.14,k=c[Math.floor(h*c.length)],a=(h-.5)*.12,q=(g-.5)*.26;
+      // the pan with the sills folded up, the roof pressed down on the seats, and what was squeezed out between
+      T.box(k,x,y,q,w,.50,3.7-h*.35,a,0,(g-.5)*.05);T.box("dark",x,y+.02,q,w*1.02,.16,2.5,a,0,(g-.5)*.05);T.box(k,x+(g-.5)*.2,y+.235,q-.15,w*.84,.12,2.0,a+.05,(h-.5)*.10,(h-.5)*.14);T.box(k,x,y-.02,q+1.62,w*.93,.30,.7,a-.08,.22*(h-.3),(g-.5)*.12);T.box("rust",x-(g-.5)*.4,y+.05,q-1.72,w*.8,.26,.5,a+.1,-.2,.08);
+      for(const s of [-1,1]){T.ring("tyre",x+s*w*.46,y-.05,q+1.15+s*.1,.19,.09,0,.35*s);T.box("steel",x+s*w*.49,y-.12,q-.5,.06,.10,1.7,a,.03*s,0);}T.box("glass",x+(h-.5)*.5,y+.27,q+.75,.55,.03,.32,.4,.3,0);}
+      T.solid(2.15,2.05,2.1);},
     junk(T,o){T.box("white",0,.45,0,.62,.9,.6,.3,0,.12);T.box("dark",.02,.62,.31,.4,.3,.02,.3);T.cyl("rust",1.0,.3,.3,.3,.85,12,Math.PI/2,.3);T.box("steel",-1.0,.3,.35,1.7,.05,.7,.5,.25);T.cyl("steel",.5,.24,-.9,.42,.48,12,0,0,.5);for(let i=0;i<6;i++)T.cyl(i%2?"rust":"steel",-.4+i*.21,.07,1.0+(i%3)*.12,.045,.13,8,i%2?Math.PI/2:0);T.solid(.9,.6,.8);return 1.9;},
     // a coal heap and the shovel in it
     coal(T){T.heap("coal",0,0,2.1,1.15,.85);T.heap("coal",1.5,.8,1.1,.6);T.box("timber",.5,1.1,.9,.05,1.3,.05,0,.4,.2);T.box("steel",.36,.55,.66,.28,.34,.03,0,.4,.2);T.solid(1.6,1.3,.8);return 2.5;},
@@ -73,11 +80,36 @@
     // ---- the water's edge
     pots(T,o){for(let j=0;j<3;j++)for(let i=0;i<4-j;i++){const a=(i-(3-j)/2)*.78,y=.25+j*.46,q=(H(i,j,o.n)-.5)*.2;T.box("dark",a,y-.2,0,.7,.05,.52,q);for(const s of [-1,0,1])T.ring("potwire",a+s*.3,y,0,.22,.018,0,0);for(const b of [-.24,.24])T.box("potwire",a,y+.02,b,.68,.02,.02,q);T.box("netA",a,y,0,.6,.34,.36,q);}for(let i=0;i<5;i++)T.ball("float",1.7+(i%3)*.26,.16+(i>2?.24:0),.2+(i%2)*.24,.15);T.solid(1.5,.4,1.3);return 1.9;},
     nets(T){for(const s of [-1,1]){T.box("timber",s*1.7,.9,0,.09,1.8,.09);}T.box("timber",0,1.75,0,3.5,.08,.08);for(let i=0;i<9;i++)T.box(i%2?"netA":"netB",-1.45+i*.36,1.18-(i%3)*.07,(i%2-.5)*.14,.3,1.05+(i%3)*.14,.05,(i%3-1)*.25);T.heap("netB",.4,.9,.95,.5,.7);for(let i=0;i<7;i++)T.ball("float",-.3+i*.24,.42-(i%3)*.12,.9+((i*3)%4)*.14,.1);T.solid(1.75,.2,1.7);return 2.1;},
+    // herring gulls, standing about as if they paid for it
+    gulls(T,o){for(let i=0;i<6;i++){const a=(H(i,o.n,21)-.5)*4.4,b=(H(o.n,i,22)-.5)*4.4,t=H(i,3,o.n)*TAU,c=Math.cos(t),s=Math.sin(t),at=(k,f,y,w,h,d)=>T.box(k,a+f*s,y,b+f*c,w,h,d,t);at("white",0,.27,.13,.13,.3);at("gullG",-.03,.32,.17,.07,.3);at("white",.16,.42,.09,.1,.1);at("amberD",.24,.41,.03,.03,.09);at("dark",-.2,.3,.05,.03,.14);for(const q of [-.03,.03])at("amberD",0,.1,.02,.2,.02);}return 2.3;},
     fishboxes(T,o){for(let i=0;i<9;i++){const c=i%3,j=(i/3)|0;if(j>H(c,o.n,4)*3)continue;T.box("fishbox",(c-1)*.86,.18+j*.35,0,.8,.33,.5,(H(i,o.n,5)-.5)*.16);T.box("white",(c-1)*.86,.33+j*.35,0,.7,.03,.4);}T.solid(1.25,.3,.9);return 1.5;},
     upturned(T,o){const g=new THREE.SphereGeometry(1,12,6,0,TAU,0,Math.PI/2);g.scale(.8,.62,2.1);g.translate(0,.22,0);T.put(o.n%2?"hullA":"hullB",g);T.box("wood",0,.84,0,.07,.08,3.9);for(const z of [-1.1,1.1])T.box("timber",0,.12,z,1.9,.2,.18);T.solid(.75,2,.85);return 2.3;},
     anchor(T){T.box("stoneB",0,.2,0,1.9,.4,1.3);T.box("iron",0,1.35,0,.16,2.1,.14,0,0,.12);T.ring("iron",.14,2.5,0,.2,.045,0,0);T.box("iron",.1,2.1,0,.12,.12,1.4);for(const s of [-1,1]){T.box("iron",-.12+s*.42,.62,0,.95,.15,.14,0,0,s*.62);T.box("iron",-.12+s*.82,1.0,0,.3,.34,.05,0,0,s*.62);}T.solid(.95,.65,1.2);return 1.5;},
     // a harbour derrick: the cab on its pedestal, the jib over the water, a hook on its wire
     crane(T,o){T.box("stoneB",0,.3,0,3,.6,3);T.cyl("steel",0,1.5,0,.7,2.0,14);T.box("orange",0,3.4,-.5,2.2,1.9,3);T.box("glass",0,3.7,1.02,1.6,1,.05);T.box("steel",0,3.6,-2.4,2,1.3,1);T.box("steel",.45,6.6,4.0,.16,.16,9.6,0,-.72);T.box("steel",-.45,6.6,4.0,.16,.16,9.6,0,-.72);for(let i=0;i<7;i++)T.box("steel",0,3.9+i*.92,.95+i*1.05,.9,.08,.08);T.box("dark",0,6.9,7.8,.03,6,.03);T.box("iron",0,3.8,7.8,.3,.45,.3);T.box("steel",0,5.6,-.6,.12,2.6,.12);T.solid(1.6,1.6,4.6);return 2.4;},
+    // ---- a city's
+    hydrant(T){T.cyl("red",0,.32,0,.12,.64,12);T.cyl("red",0,.68,0,.16,.08,12);T.ball("red",0,.72,0,.12);T.cyl("red",0,.45,0,.08,.42,10,0,Math.PI/2);T.cyl("steel",0,.04,0,.17,.08,12);T.solid(.16,.16,.8);return .5;},
+    dumpster(T,o){const k=o.n%2?"dumpA":"dumpB";T.box(k,0,.78,0,1.9,1.15,1.15);T.box("dark",0,.14,0,1.7,.14,1);T.box("dark",-.3,1.42,-.05,1.25,.05,1.2,0,-.1);T.box("dark",.62,1.62,-.42,.62,.05,.7,0,-1.0);for(const [a,b,q] of [[1.25,.3,.3],[1.35,-.3,.26],[-1.2,.4,.28]])T.heap("bag",a,b,q,q*1.5,1);T.solid(1,.6,1.35);return 1.6;},
+    newsstand(T){T.box("dumpB",0,1.2,-.35,2.4,2.4,1);T.box("dark",0,1.45,.17,2.1,1.1,.04);T.box("plank",0,.86,.42,2.4,.06,.7);T.box("clC",0,2.5,.35,2.7,.05,1.5,0,.16);for(let i=0;i<8;i++)T.box(i%2?"paper":"paperB",-1.0+i*.29,.92,.42,.24,.05,.32);for(let i=0;i<7;i++)T.box(["clA","clC","clB","paper"][i%4],-.9+i*.3,1.5,.2,.22,.3,.02);T.solid(1.2,.8,2.4);return 1.7;},
+    statue(T){T.box("stoneB",0,.2,0,3,.4,3);T.box("stone",0,1.3,0,1.5,1.9,1.5);T.box("stone",0,2.32,0,1.8,.16,1.8);T.cyl("bronze",0,3.0,0,.32,1.25,10,0,0,.24);T.box("bronze",0,3.95,0,.66,.8,.36);T.ball("bronze",0,4.58,0,.2);T.box("bronze",.42,4.2,.12,.16,.75,.16,0,-.4,-.6);T.box("bronze",-.4,3.8,0,.16,.75,.16,0,0,.15);T.solid(1.5,1.5,.42);T.solid(.8,.8,4.6);return 2.1;},
+    fountain(T){T.cyl("stone",0,.28,0,2.6,.56,24);T.cyl("water",0,.50,0,2.3,.1,24);T.cyl("stone",0,.9,0,.3,1.2,12);T.cyl("stone",0,1.5,0,1.0,.14,20,0,0,1.1);T.cyl("stone",0,1.95,0,.16,.8,10);T.ball("water",0,2.45,0,.2);T.solid(2.5,2.5,.6);return 3;},
+    // the lodge at the bottom of the hill: a striped barrier up, a man in it who writes your name down
+    gatehouse(T){T.box("stone",0,1.3,0,2.2,2.6,2.2);T.box("glass",0,1.7,1.12,1.5,.9,.03);T.box("roofD",0,2.72,0,2.8,.16,2.8);T.box("lampOn",0,2.5,1.25,.5,.1,.12);T.box("steel",1.9,.55,.4,.22,1.1,.22);for(let i=0;i<7;i++)T.box(i%2?"red":"white",1.9,1.2+i*.62,.4,.1,.62,.07);T.solid(1.15,1.15,2.6);return 1.9;},
+    // what people live in down here: pallets, a tarp, a mattress
+    shanty(T,o){for(const s of [-1,1])T.box(s>0?"plankB":"tin",s*1.25,.85,0,.05,1.7,2.1,s*.03);T.box("plank",0,.85,-1.05,2.5,1.7,.05);T.box("tin",.62,.85,1.05,1.25,1.7,.05);T.box(o.n%2?"tarp":"clC",0,1.82,0,3,.05,2.8,.04,.07,.03);T.box("cloth",-.45,.12,-.2,.95,.2,1.8,.1);for(let i=0;i<4;i++)T.box("dark",-1.1+i*.7,1.92,(i%2-.5)*1.6,.34,.12,.2,i);T.cyl("bucketM",1.7,.2,.9,.17,.36,10);T.solid(1.35,1.15,1.75);return 1.9;},
+    // a house that burned: three corners of brick, a stair to nothing, black timbers
+    burnt(T){for(const [a,b,w,h,d] of [[-3.4,-2,.35,4.2,3.6],[-2,-3.7,3,3.1,.35],[3.4,-2.4,.35,2.3,2.6],[2.2,-3.7,2.4,3.6,.35],[-3.4,2.6,.35,1.4,2.2],[3.4,2.4,.35,3.3,2.4]])T.box("sooty",a,h/2,b,w,h,d);for(let i=0;i<6;i++)T.box("sooty",-1.6,.1+i*.2,1.6-i*.3,1,.2+i*.02,.3);T.box("coal",0,.06,0,6.8,.12,7.4);for(const [a,b,q,z] of [[-1,-.6,.5,.35],[1.4,.4,-.7,.5],[.3,-1.8,1.4,.28],[1.8,2.3,.2,.62]])T.box("coal",a,.42,b,.2,.22,3.6,q,z);T.heap("coal",.8,1.2,1.3,.6);T.heap("coal",-1.8,-2.1,1.1,.5);T.solid(3.6,3.9,.12);for(const [a,b,w,d] of [[-3.4,-2,.3,1.9],[-2,-3.7,1.6,.3],[3.4,-2.4,.3,1.4],[2.2,-3.7,1.3,.3],[3.4,2.4,.3,1.3]]){const p=T.w(a,b);T.wall(p,w,d,2.3);}return 5.2;},
+    // ---- a market's, a border's
+    stall(T,o){const c=["clC","tarp","clD","neonT"][o.n%4];for(const a of [-1.1,1.1])for(const b of [-.6,.7])T.box("timber",a,1.05,b,.07,2.1,.07);T.box(c,0,2.16,.12,2.7,.05,1.9,0,.14);T.box(c,0,1.95,1.06,2.7,.3,.03,0,.1);T.box("plank",0,.85,.35,2.3,.06,.9);T.box("clothS",0,.45,.8,2.3,.74,.03);
+      for(let i=0;i<12;i++){const a=-.95+(i%6)*.38,b=.16+((i/6)|0)*.36,k=["apple","appleB","hay","netA","clB","clA"][(i+o.n)%6];if(i%2)T.box(k,a,.96,b,.28,.16,.26,i);else{T.box("plankB",a,.93,b,.32,.12,.28);for(let q=0;q<4;q++)T.ball(k,a-.08+(q%2)*.16,1.0,b-.06+((q/2)|0)*.13,.06);}}for(let i=0;i<4;i++)T.box(["clA","clC","clB","clD"][i],-.8+i*.52,1.62,-.58,.42,.7,.03);T.solid(1.2,.7,1);return 1.9;},
+    luggage(T,o){[[0,0,.6,.42,.8,"clB"],[.7,.1,.5,.66,.3,"rustB"],[-.62,.15,.52,.5,.34,"clC"],[.1,.62,.46,.3,.6,"cloth"],[0,-.02,.5,.3,.62,"clD",.42]].forEach(([a,b,w,h,d,k,y])=>{T.box(k,a,(y||0)+h/2,b,w,h,d,(H(a*9,b*7,o.n)-.5)*.6);T.box("dark",a,(y||0)+h+.03,b,.2,.04,.05);});T.solid(.9,.5,.6);return 1.3;},
+    // ---- a beach's
+    umbrella(T,o){const c=[["clC","white"],["tealB","white"],["amberC","white"]][o.n%3];T.cyl("white",0,1.15,0,.035,2.3,8);for(let i=0;i<10;i++){const a=i/10*TAU,g=new THREE.BufferGeometry(),b=(i+1)/10*TAU,R=1.55;g.setAttribute("position",new THREE.Float32BufferAttribute([0,2.42,0,Math.cos(b)*R,1.96,Math.sin(b)*R,Math.cos(a)*R,1.96,Math.sin(a)*R,0,2.4,0,Math.cos(a)*R,1.94,Math.sin(a)*R,Math.cos(b)*R,1.94,Math.sin(b)*R],3));g.setAttribute("uv",new THREE.Float32BufferAttribute(new Array(12).fill(0),2));g.computeVertexNormals();g.setIndex([0,1,2,3,4,5]);T.put(c[i%2],g);}
+      o.seats=[];for(const s of [-1,1]){const a=s*.95;T.box("white",a,.3,.15,.66,.06,1.5);T.box("white",a,.52,-.82,.66,.06,.72,0,.85);for(const q of [-.5,.75])for(const e of [-.28,.28])T.box("white",a+e,.14,q,.05,.28,.05);T.box(s>0?"clB":"clC",a,.345,.2,.56,.03,1.25);const p=T.w(a,-.1);o.seats.push(C.propRegisterSeat?.(o.x0+p.x,0,o.z0+p.z,o.ry,"bench",null,{cushion:.36,floorBelow:0}));}T.solid(1.3,.75,.35);return 2.1;},
+    lifeguard(T){for(const s of [-1,1])for(const q of [-1,1])T.box("white",s*.85,1.3,q*.85,.14,2.6,.14);T.box("plank",0,2.6,0,2.2,.12,2.2);T.box("red",0,3.1,-1.02,2.2,.9,.06);for(const s of [-1,1])T.box("white",s*1.05,3.05,0,.06,.07,2.1);T.box("white",0,3.05,1.05,2.1,.07,.06);T.box("clC",0,4.55,0,2.7,.1,2.6,0,.08);for(const s of [-1,1])for(const q of [-1,1])T.box("white",s*1,3.6,q*1,.08,1.9,.08);for(let i=0;i<6;i++)T.box("white",0,.4+i*.42,1.5-i*.09,.7,.05,.1);T.ring("orange",.98,3.1,1.12,.3,.07,0,0);T.cyl("white",-.95,5.4,-.9,.03,1.6,6);T.box("red",-.6,5.95,-.9,.7,.42,.03);T.solid(1,1,2.6);return 1.9;},
+    surfboards(T,o){T.box("timber",0,.5,0,3.4,.07,.07);T.box("timber",0,1.2,-.16,3.4,.07,.07);for(const s of [-1,1])T.box("timber",s*1.6,.65,-.08,.08,1.3,.3);for(let i=0;i<7;i++){const g=new THREE.SphereGeometry(1,8,6);g.scale(.25,1.12,.035);g.rotateX(-.16);g.translate(-1.35+i*.45,1.12,.02);T.put(["clC","tealB","white","amberC","clB","neonT","clD"][(i+o.n)%7],g);}T.solid(1.7,.2,1.4);return 1.9;},
+    volley(T){for(const s of [-1,1])T.cyl("white",s*4.4,1.25,0,.05,2.5,8);for(let i=0;i<4;i++)T.box("clA",0,1.5+i*.27,0,8.8,.02,.02);for(let i=0;i<18;i++)T.box("clA",-4.25+i*.5,1.9,0,.015,.84,.015);for(const s of [-1,1]){T.box("tealB",0,.012,s*6.4,9,.012,.06);T.box("tealB",s*4.5,.012,0,.06,.012,12.8);}T.ball("amberC",1.6,.13,2.1,.13);return 6.2;},
+    icecart(T){T.box("white",0,.72,0,1.5,.8,.8);T.box("clC",0,1.14,0,1.6,.06,.9);T.box("tealB",0,.6,.41,1.4,.3,.02);for(const s of [-1,1]){T.ring("dark",s*.5,.3,.44,.26,.04,0,0);T.cyl("white",s*.62,1.7,0,.025,1.2,6);}T.box("clC",0,2.32,0,1.9,.05,1.3,0,.05);T.box("white",0,2.22,.62,1.9,.2,.02);T.ball("clD",.4,1.32,.1,.12);T.ball("clC",.55,1.3,-.1,.1);T.solid(.8,.45,1.2);return 1.3;},
     // ---- a farm's
     tractor(T){for(const s of [-1,1]){T.ring("tyre",s*.85,.82,-.8,.6,.22,0,0);T.cyl("orange",s*.85,.82,-.8,.42,.2,12,0,Math.PI/2);T.ring("tyre",s*.62,.42,1.35,.3,.12,0,0);T.cyl("orange",s*.62,.42,1.35,.2,.14,10,0,Math.PI/2);T.box("red",s*.85,1.45,-.8,.42,.08,1.2);}
       T.box("red",0,1.15,.95,.72,.62,1.7);T.box("dark",0,1.12,1.82,.6,.5,.05);T.box("steel",0,.7,.3,.4,.3,3);T.box("dark",0,1.15,-.85,.55,.12,.5);T.box("dark",0,1.42,-1.1,.55,.5,.08);T.box("steel",0,1.62,-.1,.05,.6,.05,0,-.4);T.ring("dark",0,1.86,-.24,.2,.025,1.2,0);T.cyl("steel",.24,1.8,1.2,.04,.9,8);T.solid(.95,1.8,1.9);return 2.2;},
@@ -104,19 +136,25 @@
       for(let k=0;k<40;k++)for(let q=0;q<16;q++){const a=at*TAU+(q%2?1:-1)*Math.ceil(q/2)*TAU/16,x=m.x+Math.cos(a)*(m.w+r+.6+k*.9),z=m.z+Math.sin(a)*(m.d+r+.6+k*.9);if(free(x,z,r*.9))return{x,z,ry:Math.atan2(m.x-x,m.z-z)};}
       return null;
     }
-    const SIZE={logs:3,fire:2,plough:4.3,wreck:2.7,tyres:1.6,junk:1.9,coal:2.5,tubs:2.8,washing:2.7,bench:1.4,board:1.4,kennel:1.6,drums:1.4,mast:.7,pots:1.9,nets:2.1,fishboxes:1.5,upturned:2.3,anchor:1.5,crane:2.4,tractor:2.2,bales:2.5,applecrates:1.6,scarecrow:1.2};
+    const SIZE={crushed:2.7,logs:3,fire:2,plough:4.3,wreck:2.7,tyres:1.6,junk:1.9,coal:2.5,tubs:2.8,washing:2.7,bench:1.4,board:1.4,kennel:1.6,drums:1.4,mast:.7,pots:1.9,nets:2.1,fishboxes:1.5,upturned:2.3,anchor:1.5,crane:2.4,gulls:2.3,stall:1.9,luggage:1.3,umbrella:2.1,lifeguard:1.9,surfboards:1.9,volley:6.2,icecart:1.3,tractor:2.2,bales:2.5,applecrates:1.6,scarecrow:1.2,hydrant:.5,dumpster:1.6,newsstand:1.7,statue:2.1,fountain:3,gatehouse:1.9,shanty:1.9,burnt:5.2};
     let n=0;
+    // ---- where somebody lives rough (F.campsOf): a drum fire with free ground round it, two shelters, what they own
+    for(const [cx,cz] of D.camps||[]){
+      const X=x0+cx,Z=z0+cz,o={A,x0,z0,n:n++,ry:0,snow};mine.push({x:X,z:Z,r:4.9});THINGS.fire(thing(K,cx,cz,0),o);
+      for(const [what,r,far,want] of [["shanty",1.9,7.0,2],["junk",1.5,6.7,1],["tyres",1.3,6.5,1]])for(let k=0,put=0;k<48&&put<want;k++){const a=(k*.31+H(X,Z,0x81+r*10)*TAU)%TAU,x=X+Math.cos(a)*far,z=Z+Math.sin(a)*far;if(!free(x,z,r))continue;mine.push({x,z,r});THINGS[what](thing(K,x-x0,z-z0,Math.atan2(X-x,Z-z)),{A,x0,z0,n:n++,ry:0,snow});put++;}
+    }
     for(const q of D.life||[]){
-      const [what,street,at,side,turn,tag]=q,r=SIZE[what]||2,p=street.startsWith("by:")?beside(street.slice(3),at,r):find(street,at,side||1,r,what==="bench"||what==="board"?.3:.6);
+      const [what,street,at,side,turn,tag,away]=q,r=SIZE[what]||2,p=street.startsWith("by:")?beside(street.slice(3),at,r):find(street,at,side||1,r,away||(what==="bench"||what==="board"?.3:.6));
       if(!p)continue;const ry=p.ry+(turn||0),o={A,x0,z0,n:n++,ry,snow};mine.push({x:p.x,z:p.z,r});
       THINGS[what](thing(K,p.x-x0,p.z-z0,ry),o);if(tag)spots[tag]={x:p.x,z:p.z,ry,seats:o.seats};
     }
     // ---- round every house: wood by the wall, washing, a dog (its fence comes with it: city/house_yard.js)
     lay.lots.filter(l=>l.pick&&l.pick.lotKind==="home").forEach((l,i)=>{
       const nx=l.door.nx,nz=l.door.nz,tx=-nz,tz=nx,run=(nx?l.d:l.w)/2,deep=(nx?l.w:l.d)/2,h=H(l.cx,l.cz,0x61),X=l.cx-x0,Z=l.cz-z0,at=(a,b)=>[X+tx*a+nx*b,Z+tz*a+nz*b],trailer=/trailer/i.test(l.pick.name);
-      if(!trailer||h>.6){const s=h<.5?1:-1,p=at(s*(run-.75),-deep*.45),T=thing(K,p[0],p[1],Math.atan2(nx,nz)+Math.PI/2);for(let j=0;j<4;j++)for(let k=0;k<8;k++)T.cyl((j+k)%3?"bark":"barkB",-1.05+k*.29+(j%2)*.1,.14+j*.24,0,.125,.95,6,Math.PI/2);if(snow)T.box("snow",0,1.12,0,2.4,.1,1.0);T.solid(1.25,.5,1.1);}
-      if(i%3===0){const b=at(0,-deep-3.2);if(free(x0+b[0],z0+b[1],2.4)){mine.push({x:x0+b[0],z:z0+b[1],r:2.7});THINGS.washing(thing(K,b[0],b[1],Math.atan2(nx,nz)),{n:i});}}
-      if(i%4===2){const s=h<.5?-1:1,b=at(s*(run+1.5),-1);if(free(x0+b[0],z0+b[1],1.2)){mine.push({x:x0+b[0],z:z0+b[1],r:1.6});THINGS.kennel(thing(K,b[0],b[1],Math.atan2(nx,nz)),{x0,z0,n:i});}}
+      if(l.grand){const g=at(0,deep-.4);F.lightAt(A,x0+g[0],3,z0+g[1],0);}                // (its wall and iron gate are the yard's own: city/house_yard.js)
+      if(!l.grand&&(!trailer||h>.6)){const s=h<.5?1:-1,p=at(s*(run-.75),-deep*.45),T=thing(K,p[0],p[1],Math.atan2(nx,nz)+Math.PI/2);for(let j=0;j<4;j++)for(let k=0;k<8;k++)T.cyl((j+k)%3?"bark":"barkB",-1.05+k*.29+(j%2)*.1,.14+j*.24,0,.125,.95,6,Math.PI/2);if(snow)T.box("snow",0,1.12,0,2.4,.1,1.0);T.solid(1.25,.5,1.1);}
+      if(i%3===0&&!l.grand&&l.pick.storeys<3){const b=at(0,-deep-3.2);if(free(x0+b[0],z0+b[1],2.4)){mine.push({x:x0+b[0],z:z0+b[1],r:2.7});THINGS.washing(thing(K,b[0],b[1],Math.atan2(nx,nz)),{n:i});}}
+      if(i%4===2&&!l.grand&&l.pick.storeys<3){const s=h<.5?-1:1,b=at(s*(run+1.5),-1);if(free(x0+b[0],z0+b[1],1.2)){mine.push({x:x0+b[0],z:z0+b[1],r:1.6});THINGS.kennel(thing(K,b[0],b[1],Math.atan2(nx,nz)),{x0,z0,n:i});}}
     });
     // ---- a shop's blank side: a drain, the meter, what came off the last truck
     lay.lots.filter(l=>l.pick&&l.pick.shopKind&&l.pick.shopKind!=="gas").concat(lay.dead).forEach((l,i)=>{
@@ -141,13 +179,26 @@
       if(!p&&tag.startsWith("door:")){const l=lay.lots.find(l=>l.pick&&l.pick.name.toLowerCase().includes(tag.slice(5)));if(l)p={x:l.door.x,z:l.door.z,ry:Math.atan2(l.door.nx,l.door.nz)};}
       if(!p&&D[tag])p={x:x0+D[tag].x,z:z0+D[tag].z,ry:0};if(!p)return;
       const co=Math.cos(p.ry),si=Math.sin(p.ry),x=p.x+a*co+b*si,z=p.z-a*si+b*co,seat=o&&o.sit!=null&&p.seats?p.seats[o.sit]:null,face=o&&o.face!=null?p.ry+o.face:Math.atan2(p.x-x,p.z-z);
-      post(i,seat?seat.x:x,seat?seat.z:z,seat?seat.face:face,{job,archetype:(o&&o.as)||"laborer",seat,opts:{wealth:.25,aggr:.3,outfit:o&&o.outfit}});
+      post(i,seat?seat.x:x,seat?seat.z:z,seat?seat.face:face,{job,archetype:(o&&o.as)||"laborer",seat,opts:Object.assign({wealth:.25,aggr:.3,outfit:o&&o.outfit},o&&o.opts)});
     });
   };
   // the colours all of it is made of
   F.streetPaints=L=>({bark:L.paint(0x5a4433),barkB:L.paint(0x6d5743),snow:L.paint(0xdfe4e8),timber:L.paint(0x463a2e),plank:L.paint(0x6b5f4d),plankB:L.paint(0x564b3c),rust:L.paint(0x6e4028),rustB:L.paint(0x4c2e21),ember:L.glow(0xff6a1c,1),tyre:L.paint(0x17171a),steel:L.paint(0x4f5357),
-    orange:L.paint(0xb8571c),glass:L.paint(0x22303a),dark:L.paint(0x18191b),grit:L.paint(0x7b7468),amber:L.glow(0xffa020,.5),lamp:L.paint(0xd8d8cc),faded:L.paint(0x5f7276),conc:L.conc(0x8a857b),cloth:L.paint(0x57493a),white:L.paint(0xb9b8b0),coal:L.paint(0x1b1b1d),ore:L.paint(0x6e6052),lampOn:L.glow(0xffe2b0,1.1),potwire:L.paint(0x8a7a55),red:L.paint(0x9a2f24),hay:L.paint(0xb49a55),hayB:L.paint(0xa08648),apple:L.paint(0x9c2a22),appleB:L.paint(0xb8a03a),neonA:L.glow(0xff3b30,1.5),neonB:L.glow(0x35b8ff,1.5),
-    clA:L.paint(0xb9bcc0),clB:L.paint(0x3f5470),clC:L.paint(0x8c3b32),clD:L.paint(0xc7c0ac),paper:L.paint(0xd9d3c0),paperB:L.paint(0xc4bfa4),tin:L.corr(0x77716a),blue:L.paint(0x2f4a63),pipe:L.paint(0x4a4d50),meter:L.paint(0x868a8c)});
+    orange:L.paint(0xb8571c),glass:L.paint(0x22303a),dark:L.paint(0x18191b),grit:L.paint(0x7b7468),amber:L.glow(0xffa020,.5),lamp:L.paint(0xd8d8cc),faded:L.paint(0x5f7276),conc:L.conc(0x8a857b),cloth:L.paint(0x57493a),white:L.paint(0xb9b8b0),coal:L.paint(0x1b1b1d),ore:L.paint(0x6e6052),lampOn:L.glow(0xffe2b0,1.1),tealB:L.paint(0x2f8f92),amberC:L.paint(0xe0a03a),neonT:L.paint(0xb8478a),clothS:L.paint(0x6a5a48),gullG:L.paint(0x8d9499),amberD:L.paint(0xc98a2a),potwire:L.paint(0x8a7a55),dumpA:L.paint(0x2f4a3a),dumpB:L.paint(0x35435a),bag:L.paint(0x141518),bronze:L.paint(0x4f5a4a),water:L.paint(0x2c5866),roofD:L.paint(0x3c4046),tarp:L.paint(0x2f5b8a),bucketM:L.paint(0xb9b4a4),sooty:L.paint(0x3a2c27),stone:L.conc(0x9a968b),stoneB:L.conc(0x6d6a62),red:L.paint(0x9a2f24),hay:L.paint(0xb49a55),hayB:L.paint(0xa08648),apple:L.paint(0x9c2a22),appleB:L.paint(0xb8a03a),neonA:L.glow(0xff3b30,1.5),neonB:L.glow(0x35b8ff,1.5),
+    brassN:L.paint(0xa87a2c),wireN:L.paint(0x141517),clA:L.paint(0xb9bcc0),clB:L.paint(0x3f5470),clC:L.paint(0x8c3b32),clD:L.paint(0xc7c0ac),paper:L.paint(0xd9d3c0),paperB:L.paint(0xc4bfa4),tin:L.corr(0x77716a),blue:L.paint(0x2f4a63),pipe:L.paint(0x4a4d50),meter:L.paint(0x868a8c)});
+  /* THE CAMPS, for whoever lives in them (the city's own list, CBZ.cityCamps:
+     peds.js and aigoals.js send people there, city/trolley.js pushes the cart).
+     A camp is {x, z, r, folk, cart:{x, z, yaw}}: the fire, how far round it they
+     stand, how many, where the cart is parked. Written when the towns are planned;
+     city/props.js starts the list anew when it runs, so it is looked at again. */
+  const CAMPS=[];
+  F.campsOf=i=>{const D=F.layoutOf?.(i)?.def,[,x0,z0]=F.places[i];return(D&&D.camps||[]).map(([x,z,cx,cz,yaw])=>({x:x0+x,z:z0+z,r:3.6,folk:3,town:i,cart:{x:x0+x+cx,z:z0+z+cz,yaw}}));};
+  let campT=0;
+  C.onUpdate&&C.onUpdate(41.89,dt=>{
+    if(C.game.mode!=="city"||(campT-=dt)>0)return;campT=3;if(!C.city?.arena||!F.layoutOf)return;
+    if(!CAMPS.length)F.places.forEach((_,i)=>CAMPS.push(...F.campsOf(i)));
+    const L=C.cityCamps||(C.cityCamps=[]);for(const c of CAMPS)if(!L.includes(c))L.push(c);
+  });
   /* SOMETHING THAT LIGHTS THE GROUND: a drum fire, a sign, a yard lamp. The town
      lamps' own list (city/props.js, city/shopglow.js) gives it a pool on the
      ground, a real light when you are near and a point of light from far off. */

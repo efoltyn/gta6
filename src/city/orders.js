@@ -184,7 +184,6 @@
             return;
           }
         }
-        if (o.kind === "attack" && !lineOfFire(a, o, t, dt)) return;
         if (a.rage !== t) { a.rage = t; a.state = "fight"; }
         return;
       }
@@ -843,34 +842,6 @@
       q.rage = null; if (q.state === "fight") q.state = "idle";
       q.attackCD = Math.max(q.attackCD || 0, 0.6);
     }
-  }
-  /* NOBODY SHOOTS THROUGH HIS OWN PEOPLE. Six men run after one down a lane in a
-     line, and a round finds whoever stands near its way (city/peds.js crossfire,
-     1.6 m): three of a detail were put down by the men behind them. He holds
-     while anybody is in the way (one of his own, a passer-by, you), and after a
-     second he steps out to the side and looks again. */
-  const WAY_R = 1.7;
-  function inTheWay(a, t) {
-    const ax = a.pos.x, az = a.pos.z, len = hyp(ax, az, t.pos.x, t.pos.z) || 1, dx = (t.pos.x - ax) / len, dz = (t.pos.z - az) / len;
-    const side = function (p, r) { const rx = p.pos.x - ax, rz = p.pos.z - az, al = rx * dx + rz * dz, off = rx * dz - rz * dx; return al > 1.2 && al < len + 3 && Math.abs(off) <= r ? (off || 0.01) : 0; };
-    const P = CBZ.player; if (P && P.pos && !P.dead) { const s = side(P, 1); if (s) return s; }
-    const L = CBZ.cityPeds || [];
-    for (let i = 0; i < L.length; i++) { const p = L[i]; if (!p || p === a || p === t || p.dead || p._parked || p.isPlayer || p.inCar || !p.pos) continue; const s = side(p, WAY_R); if (s) return s; }
-    return 0;
-  }
-  function lineOfFire(a, o, t, dt) {
-    if (!a.armed) return true;
-    // THE ONE RULE is at the trigger (city/peds.js cityInLane, for every shooter):
-    // where it is loaded this one is silent, and can be deleted
-    if (CBZ.cityInLane) return true;
-    if ((o.lineT = (o.lineT || 0) - (dt || 0)) <= 0) { o.lineT = 0.15; o.way = inTheWay(a, t); }
-    if (!o.way) { o.held = 0; return true; }
-    a.attackCD = Math.max(a.attackCD || 0, 0.25);
-    if ((o.held = (o.held || 0) + (dt || 0)) < 1) return true;            // (he keeps his place, gun up, and does not fire)
-    const len = hyp(a.pos.x, a.pos.z, t.pos.x, t.pos.z) || 1, k = o.way > 0 ? -1 : 1, dx = (t.pos.x - a.pos.x) / len, dz = (t.pos.z - a.pos.z) / len;
-    if (a.rage === t) { a.rage = null; if (a.state === "fight") a.state = "walk"; }
-    if (CBZ.protection && CBZ.protection.moveToward) CBZ.protection.moveToward(a, a.pos.x + dz * k * 4 + dx * 2, a.pos.z - dx * k * 4 + dz * 2, 4.2, dt);
-    return false;
   }
   /* WHAT YOU MUST HEAR. A voice carries 14 m (systems/speech.js) and a line that
      does not is dropped without a word: from 14 to 22 m "near" men asked you and

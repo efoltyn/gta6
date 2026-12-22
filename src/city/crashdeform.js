@@ -125,7 +125,7 @@
   // scratch (no per-impact allocation beyond the one-time rest snapshots)
   let _inv = null, _pt = null, _dir = null, _gInv = null, _gp = null, _wp = null, _wq = null;
   let _fwd = null, _vel = null;   // eviction off-screen test + directional-crumple scratch
-  let flapGeo = null, flapFallbackMat = null, bumperMat = null;
+  const deadTailMats = new Map();
   const deadHeadMats = new Map();   // live headlight material -> smashed-dark counterpart
   const frostMats = new Map();      // glass material -> crazed/frosted counterpart
   function ensureScratch() {
@@ -239,11 +239,10 @@
     for (let i = fading.length - 1; i >= 0; i--) if (fading[i].fadeT >= FADE_T) { release(fading[i], false); fading.splice(i, 1); }
     if (damaged.length - fading.length >= MAX_CARS()) startFade(evictPick());   // distance-aware eviction, faded not snapped
     const e = {
-      car, meshes: null, heads: null, glass: null,
+      car, meshes: null, glass: null,
       front: 0, rear: 0, sideL: 0, sideR: 0, total: 0,
-      lids: null, hits: null, door: null, bump: null,
-      lightsOut: false, frosted: false, nudged: false,
-      wheelPop: null, bendApplied: false, bendRotZ: 0, bendRotX: 0, bendScale: null,
+      lids: null, hits: null, shown: null, due: 0, panes: null, behind: false, frosted: false, nudged: false,
+      wheels0: null, lined: false, bendApplied: false, bendRotZ: 0, bendRotX: 0, bendScale: null,
       fading: false, fadeT: 0,
       // ---- aircraft-only state (unset for cars; costs one hidden-class slot) ----
       air: false, airGroup: null, airDims: null, airShear: 0, airWound: null, airBurn: 0,
@@ -266,17 +265,6 @@
     fading.push(e);
   }
 
-  function removeFlap(f) {
-    if (!f) return;
-    if (f.real) { try { CBZ.carDoorPose(f.root, f.id, 0); } catch (e) {} return; }
-    if (f.pivot && f.pivot.parent) f.pivot.parent.remove(f.pivot);
-  }
-  // the hung door's angle (rad off shut): the real door through its own verb,
-  // the legacy flap through its pivot (which spans +z, hence the PI)
-  function setDoorSag(f, ang) {
-    if (f.real) { try { CBZ.carDoorPose(f.root, f.id, ang / 1.15); } catch (e) {} return; }
-    f.pivot.rotation.y = Math.PI - f.side * ang;
-  }
   // dropOnly: the car is being torn down anyway — just forget it, touch nothing
   function release(e, dropOnly) {
     const i = damaged.indexOf(e);
@@ -284,12 +272,13 @@
     const fi = fading.indexOf(e);
     if (fi >= 0) fading.splice(fi, 1);
     e.fading = false;
-    removeFlap(e.door); removeFlap(e.bump);
-    e.door = e.bump = null;
+    if (PARTS() && !e.air) PARTS().reset(e, dropOnly);
     dropLids(e, dropOnly);
-    unpopWheel(e);
     unbendChassis(e);
     if (dropOnly) return;
+    if (e.wheels0) { for (const q of e.wheels0) { q.w.position.x -= q.x; q.w.position.z -= q.z; } e.wheels0 = null; }
+    // the metal is straight again, so the box it collides with is whole again
+    { const C = !e.air && e.car && e.car._crash; if (C) { C.front = C.rear = C.left = C.right = 0; C.post = null; C.jam = 0; } if (!e.air && e.car) e.car._parts = null; }
     if (e.meshes) for (let m = 0; m < e.meshes.length; m++) {
       const r = e.meshes[m], mesh = r.mesh;
       if (r.own) continue;                                // the lid and the bay went with dropLids
@@ -314,7 +303,6 @@
         }
       } catch (err) {}
     }
-    if (e.heads) for (let h = 0; h < e.heads.length; h++) e.heads[h].mesh.material = e.heads[h].mat;
     if (e.glass) for (let gl = 0; gl < e.glass.length; gl++) e.glass[gl].mesh.material = e.glass[gl].mat;
     if (e.car && CBZ.carGlass && CBZ.carGlass.resetCar) CBZ.carGlass.resetCar(e.car);
   }
@@ -383,30 +371,74 @@
     }
     return geo;
   }
-  CBZ.carPanelCopy = panelCopy;               // city/enginebay.js cuts a hood out of one
-  function snapshot(e, root, budget) {
-    if (budget == null) budget = OUTER_BUDGET;
-    const list = [];
-    collect(root, list);
-    e.meshes = [];
-    for (let i = 0; i < list.length; i++) {
-      const mesh = list[i];
-      let orig = null, geo = mesh.geometry;
-      // a far car wearing its simplified twin (carlod.js) dents its REAL body
-      if (geo._carLodSrc) { geo = geo._carLodSrc; mesh.geometry = geo; }
-      if (geo._shared) {                      // box rig / [C]-cycle template cache
-        orig = geo;
-        geo = panelCopy(geo);
-        if (mesh.material._bodyPaint || mesh.material._playerCarOwned) refine(geo);
-        mesh.geometry = geo;
-      } else ensureFloatNormal(geo);
-      // craters move verts up to the outer budget past the rest hull — widen the
-      // cull sphere once so a deformed fender can't flicker out at screen edge
-      let bsr = null;
-      if (geo.boundingSphere && geo.boundingSphere.radius != null) { bsr = geo.boundingSphere.radius; geo.boundingSphere.radius += budget; }
-      e.meshes.push({ mesh, orig, bsr, base: new Float32Array(geo.attributes.position.array) });
+  /* A BULLET HOLE IS IN THE METAL. gunfx.js lays each on its panel's own
+     triangles and puts it back on them after a dent; but a panel that is cut or
+     given more corners has other triangles, and the hole was left standing in the
+     air. Before a hit every hole on the car joins the ledger: it folds with it. */
+  function holes(e) {
+    for (let i = 0, n = e.meshes.length; i < n; i++) {
+      const ch = e.meshes[i].mesh.children;
+      for (let k = 0; k < ch.length; k++) { const h = ch[k], P = h._bulletHole && h.geometry && h.geometry.attributes.position; if (P && !e.meshes.some(function (r) { return r.mesh === h; })) { h.updateMatrixWorld(true); e.meshes.push({ mesh: h, orig: null, bsr: null, base: new Float32Array(P.array), n: e.hitN || 0, keepN: true, extra: true, hole: true }); } }
     }
   }
+  CBZ.carPanelCopy = panelCopy;               // city/enginebay.js cuts a hood out of one
+  /* THE LEDGER. One record a mesh: { mesh, orig (the shared geometry it wore),
+     base (its shape before any of this), n (the last hit it has taken) }. A mesh
+     gets its own copy only when a hit reaches it, and takes its hits when its turn
+     comes: a crash bends twenty meshes, the biggest of them copied, given corners
+     and relit, and all of it on the frame of the contact was a freeze on a phone.
+     The paint goes first; the rest follow over the next few frames, while the car
+     is still riding down its own nose. */
+  function snapshot(e, root, budget) {
+    const list = [];
+    collect(root, list);
+    const paint = function (m) { return m.material._bodyPaint || m.material._playerCarOwned ? 1 : 0; };
+    if (!e.air) list.sort(function (a, b) { return paint(b) - paint(a); });
+    e.meshes = list.map(function (mesh) { return { mesh: mesh, orig: null, bsr: null, base: null, n: e.hitN || 0, budget: budget == null ? OUTER_BUDGET : budget }; });
+    if (e.air) for (let i = 0; i < e.meshes.length; i++) ready(e, e.meshes[i]);
+  }
+  function ready(e, r) {
+    const lined = e.lined && r.mesh.name === "cabin_room" && !r.lined;
+    if (r.base && !lined) return r;
+    const mesh = r.mesh; let geo = lined && r.orig ? r.orig : mesh.geometry;
+    // a far car wearing its simplified twin (carlod.js) dents its REAL body
+    if (geo._carLodSrc) { geo = geo._carLodSrc; mesh.geometry = geo; }
+    if (geo._shared) {                      // box rig / [C]-cycle template cache
+      r.orig = geo;
+      if (mesh.geometry !== geo && !mesh.geometry._shared) mesh.geometry.dispose();
+      geo = panelCopy(geo);
+      /* The cabin's lining is a few long planes a hand inside the skin. Caved in
+         with it they stayed straight between their far corners and came out through
+         the door: a car struck in the side gets a lining that can bend. */
+      if (lined) { r.lined = true; r.n = 0; if (geo.index) { const g = geo.toNonIndexed(); g._shared = false; g.boundingSphere = geo.boundingSphere; geo = g; } refine(geo); }
+      else if (mesh.material._bodyPaint || mesh.material._playerCarOwned) refine(geo);
+      mesh.geometry = geo;
+    } else { if (lined) r.lined = true; ensureFloatNormal(geo); }
+    // craters move verts up to the outer budget past the rest hull — widen the
+    // cull sphere once so a deformed fender can't flicker out at screen edge
+    if (r.bsr == null && geo.boundingSphere && geo.boundingSphere.radius != null) { r.bsr = geo.boundingSphere.radius; geo.boundingSphere.radius += r.budget; }
+    r.base = new Float32Array(geo.attributes.position.array);
+    return r;
+  }
+  // can this hit touch this mesh at all? asked of its bounds, in the car's own frame
+  const _rv = typeof THREE !== "undefined" ? new THREE.Vector3() : null;
+  function reaches(e, r, h) {
+    const geo = r.mesh.geometry._carLodSrc || r.mesh.geometry; if (!geo.boundingSphere && geo.computeBoundingSphere) geo.computeBoundingSphere();
+    const S = geo.boundingSphere; if (!S) return true;
+    _rv.copy(S.center).applyMatrix4(r.mesh.matrixWorld).applyMatrix4(_gInv); const rad = S.radius * 1.1 + 0.05, x = _rv.x - h.p.x, z = _rv.z - h.p.z;
+    if (h.fold) { const f = h.fold, a = x * f.n.x + z * f.n.z, b = Math.abs(x * f.n.z - z * f.n.x); if (a - rad < f.reach && b - rad < f.half + 0.30 + f.depth * 0.55) return true; if (!h.both) return false; }
+    const y = _rv.y - h.p.y; return Math.sqrt(x * x + y * y + z * z) < h.R * h.st + rad;
+  }
+  // give a mesh every hit it has not had
+  function catchUp(e, r) {
+    if (e.lined && r.mesh.name === "cabin_room" && !r.lined) ready(e, r);
+    if (r.n >= (e.hitN || 0) && (r.base || !r.lined)) return;
+    const grp = e.car.group; r.mesh.updateWorldMatrix(true, false); _gInv.copy(grp.matrixWorld).invert();
+    for (let i = 0; i < e.hits.length; i++) { const h = e.hits[i]; if (h.i <= r.n) continue; if (r.base || reaches(e, r, h)) { ready(e, r); replay(e, [r], h.i - 1, h.i); } }
+    r.n = e.hitN;
+  }
+  // everything, now: somebody is about to cut into it
+  function settle(e) { if (!e.behind) return; e.behind = false; if (!ensureScratch()) return; e.car.group.updateWorldMatrix(true, true); for (let i = 0; i < e.meshes.length; i++) catchUp(e, e.meshes[i]); }
 
   // ---- material reads: dead lamps + frosted glass ------------------------
   function isHeadMat(m) {
@@ -436,21 +468,12 @@
     return out;
   }
   function findMats(e, root) {
-    e.heads = []; e.glass = [];
+    e.glass = [];
     root.traverse(function (o) {
       const m = o.material;
       if (!m || Array.isArray(m) || !o.geometry) return;
-      if (isHeadMat(m)) e.heads.push({ mesh: o, mat: m });
-      else if (isGlassMat(m)) e.glass.push({ mesh: o, mat: m });
+      if (!isHeadMat(m) && isGlassMat(m)) e.glass.push({ mesh: o, mat: m });
     });
-  }
-  function killHeadlights(e) {
-    if (e.lightsOut || !e.heads) return;
-    e.lightsOut = true;
-    for (let i = 0; i < e.heads.length; i++) {
-      const h = e.heads[i];
-      h.mesh.material = swappedMat(h.mat, deadHeadMats, { color: 0x23282d, emissive: 0x05070a, ei: 0.15 });
-    }
   }
   // Shared procedural laminated safety-glass crazing texture for crashed windshields
   let _crazeTex = null;
@@ -502,7 +525,7 @@
     if (e.frosted) return;
     e.frosted = true;
     if (e.car && CBZ.carGlass && CBZ.carGlass.crash) {
-      try { CBZ.carGlass.crash(e.car, { severity: "crash" }); return; } catch (err) {}
+      (e.panes || (e.panes = [])).push(null); e.due = Math.max(e.due, 1); return;            // all of it, a pane a frame (the tick)
     }
     if (!e.glass) return;
     const ct = crazeTex();
@@ -595,11 +618,13 @@
   CBZ.cityCarFrost = function (car, opts) {
     if (car && car._proxy && CBZ.cityWakeCar) CBZ.cityWakeCar(car);   // a proxied car (carinstances.js) takes its dents as its real self
     if (dead || !car || !car.group) return;
-    if (CBZ.carGlass && CBZ.carGlass.blast) {
+    const slow = !!(opts && opts.slow);                     // a car rolling over loses them one after the other, a blast takes them all at once
+    if (!slow && CBZ.carGlass && CBZ.carGlass.blast) {
       try { CBZ.carGlass.blast(car, opts || {}); return; } catch (err) {}
     }
     const e = entryFor(car, true);
     if (!e) return;
+    if (slow) { if (!e.allGlass) { e.allGlass = true; (e.panes || (e.panes = [])).push({ all: true }); e.due = Math.max(e.due, 1); } return; }
     const root = (car.group.userData && car.group.userData.carVisual) || car.group;
     if (!e.meshes) { if (!ensureScratch()) return; snapshot(e, root); findMats(e, root); }
     frostGlass(e);
@@ -634,7 +659,7 @@
     //     or blackened panes. Lamps die.
     if (e.glass) for (let i = 0; i < e.glass.length; i++) { const gm = e.glass[i].mesh; if (gm) gm.visible = false; }
     if (CBZ.carGlass && CBZ.carGlass.burnOut) { try { CBZ.carGlass.burnOut(car); } catch (err) {} }
-    killHeadlights(e);
+    partsOf(car).lamps = 15;
     // (2b) the tyres burnt off: every wheel is bare dull steel now (vehicles.js
     //      applyFlatVisual already drops it onto the rim)
     root.traverse(function (o) {
@@ -648,48 +673,15 @@
     // (4) one corner is on the ground, and the frame is no longer straight.
     //     The tallies are forced past the file's own BEND_THRESHOLD rather
     //     than a new number being invented for wrecks.
-    if (!e.wheelPop) popWheel(e, root, opts.rearWheel ? false : true);
+    { const P = partsOf(car), i = opts.rearWheel ? 2 : 0; if (!P.cam[i] && !P.cam[i + 1]) P.cam[i + (rng() < 0.5 ? 1 : 0)] = 0.6; }
     e.front = Math.max(e.front, 1.1); e.rear = Math.max(e.rear, 0.9);
     e.sideL = Math.max(e.sideL, 0.7); e.sideR = Math.max(e.sideR, 0.8);
     e.total = Math.max(e.total, BEND_THRESHOLD + 1.4);
     bendChassis(e, root, d);
+    e.due = 1;
     return true;
   };
 
-  // ---- hung panels: door / bumper ----------------------------------------
-  // ONE shared unit box (hinge at z=0, panel spanning +z); mesh.scale sizes it
-  // per car, so 14 cars' worth of flaps cost one geometry total.
-  function ensureFlapGeo() {
-    if (flapGeo) return true;
-    try {
-      flapGeo = new THREE.BoxGeometry(1, 1, 1);
-      flapGeo.translate(0, 0, 0.5);
-      flapGeo._shared = true;
-      flapFallbackMat = new THREE.MeshLambertMaterial({ color: 0x3a3f46 });
-      flapFallbackMat._shared = true;
-      bumperMat = new THREE.MeshLambertMaterial({ color: 0x16181c });
-      bumperMat._shared = true;
-    } catch (e) { return false; }
-    return true;
-  }
-  function paintMatOf(root) {
-    let found = null;
-    root.traverse(function (o) {
-      if (found || !o.material || Array.isArray(o.material)) return;
-      if (o.material._playerCarOwned) found = o.material;
-    });
-    return found || flapFallbackMat;
-  }
-  function spawnFlap(root, mat, px, py, pz, sx, sy, sz) {
-    const pivot = new THREE.Group();
-    pivot.position.set(px, py, pz);
-    const mesh = new THREE.Mesh(flapGeo, mat);
-    mesh.scale.set(sx, sy, sz);
-    mesh.castShadow = false;
-    pivot.add(mesh);
-    root.add(pivot);
-    return { pivot, mesh };
-  }
   /* ---- THE LIDS: the hood, and the engine cover of a rear-engined car -----
      city/enginebay.js cuts the lid out of this car's own (dented) body, hangs
      it on its hinge and builds what is under it. This keeps how far the crash
@@ -725,6 +717,7 @@
     let H = L.H;
     if (!H) {
       const had = EB.get(car, L.end);
+      settle(e); for (const r of e.meshes) if (!r.base && zSpan(e, r, F.zMin - 0.4, F.zMax + 0.4)) ready(e, r);
       H = L.H = EB.open(car, L.end, { recs: e.meshes, own: panelCopy, later: true });
       if (!H) { L.dead = true; return; }
       if (had && had.lid) EB.angle(had, 0);
@@ -739,6 +732,12 @@
     L.stale = L.st === 3 && !H.gone && H.stage < 0;          // the bay first: nobody is to see an empty hole
     if (L.stale) return;
     if (L.st === 3 && !H.gone) { const f = L.fly || { x: 0, y: 1, z: 0 }; EB.lose(H, f.x, f.y, f.z, f.w); prune(e); }
+  }
+  // does any of this mesh lie between these two stations of the car?
+  function zSpan(e, r, z0, z1) {
+    const S = (r.mesh.geometry._carLodSrc || r.mesh.geometry).boundingSphere; if (!S) return true;
+    r.mesh.updateWorldMatrix(true, false); _rv.copy(S.center).applyMatrix4(r.mesh.matrixWorld).applyMatrix4(_gInv.copy(e.car.group.matrixWorld).invert());
+    return _rv.z + S.radius > z0 && _rv.z - S.radius < z1;
   }
   // the lid folds along the crease a hood is made to fold at
   function buckle(H, F, amt) {
@@ -764,16 +763,17 @@
     if (!fresh.length || !e.hits || !e.hits.length || !ensureScratch()) return;
     const keep = H.lid ? H.ang : 0;
     if (H.lid && keep) CBZ.engineBay.angle(H, 0);
-    replay(e, fresh, 0);
+    replay(e, fresh, 0); for (let i = 0; i < H.recs.length; i++) H.recs[i].n = e.hitN || 0;
     if (H.lid && keep) CBZ.engineBay.angle(H, keep);
   }
   // give these meshes every hit the car has taken since hit number `since`
-  function replay(e, recs, since) {
+  function replay(e, recs, since, upto) {
     const grp = e.car.group;
     grp.updateWorldMatrix(true, true);
-    const M = grp.matrixWorld, p = new THREE.Vector3(), n = new THREE.Vector3(), t = new THREE.Vector3();
+    const _wm = new THREE.Matrix4(), M = grp.matrixWorld, p = new THREE.Vector3(), n = new THREE.Vector3(), t = new THREE.Vector3();
     for (let i = 0; i < e.hits.length; i++) {
-      const h = e.hits[i]; if (h.i <= since) continue;
+      const h = e.hits[i]; if (h.i <= since || (upto && h.i > upto)) continue;
+      if (h.fold) { foldMeshes(recs, _wm.copy(M).invert(), h.fold); if (!h.both) continue; }
       p.copy(h.p).applyMatrix4(M); n.copy(h.n).transformDirection(M); t.copy(h.t); if (t.lengthSq() > 0) t.transformDirection(M);
       carveMeshes({ meshes: recs }, p, n.x, n.y, n.z, t.x, t.y, t.z, h.st, h.sq, h.R, h.amp, h.cz, h.cy, OUTER_BUDGET, CABIN_BUDGET);
     }
@@ -782,18 +782,49 @@
      must be made in this ledger's copy of the body, and a body whose hood was
      cut or put back while it is in the ledger keeps its dents. */
   function ledgerOf(car) { for (let i = 0; i < damaged.length; i++) if (damaged[i].car === car) return damaged[i].meshes ? damaged[i] : null; return null; }
+  // the parts it breaks: which (car._parts) is city/crashphys.js's word, how they look city/crashparts.js's
+  const PARTS = function () { return CBZ.carDents.parts; }, partsOf = function (car) { return car._parts || (car._parts = CBZ.crashPhys.newParts()); };
   CBZ.carDents = {
-    recs: function (car) { const e = ledgerOf(car); return e ? e.meshes : null; },
+    api: { settle: settle, ready: ready, adopt: function (e, mesh) { const r = { mesh: mesh, orig: null, bsr: null, base: new Float32Array(mesh.geometry.attributes.position.array), n: e.hitN || 0, extra: true }; e.meshes.push(r); mesh.geometry.computeBoundingSphere(); mesh.geometry.boundingSphere.radius += 1; if (e.hits && e.hits.length) replay(e, [r], 0); },
+      rng: rng, dimsOf: dimsOf, isHeadMat: isHeadMat, far: function (e, m) { return camDist2(e) > m * m; },
+      deadLamp: function (m, head) { return swappedMat(m, head ? deadHeadMats : deadTailMats, head ? { color: 0x23282d, emissive: 0x05070a, ei: 0.15 } : { color: 0x2a1315, emissive: 0x060101, ei: 0.1 }); } },
+    // a part went that no panel shows (a lamp shot out, a mirror taken off on a wall)
+    show: function (car) { const e = entryFor(car, true), grp = car.group; if (!e || !grp) return; if (!e.meshes) { const root = (grp.userData && grp.userData.carVisual) || grp; snapshot(e, root); findMats(e, root); } e.due = 1; },
+    recs: function (car) { const e = ledgerOf(car); if (e) { settle(e); for (const r of e.meshes) ready(e, r); } return e ? e.meshes : null; },
     opened: function (car, H) { const e = ledgerOf(car); H.hitN = e ? e.hitN || 0 : 0; if (e) { H.onFresh = function () { adoptLid(e, H); }; adoptLid(e, H); } },
     closed: function (car, H) {
       const e = ledgerOf(car); if (!e) return;
       prune(e);
       for (let i = 0; i < H.cuts.length; i++) {
         const c = H.cuts[i], r = e.meshes.find(function (q) { return q.mesh === c.mesh; }); if (!r) continue;
+        r.n = e.hitN || 0;
         if (!c.rec) { const g0 = c.mesh.geometry, g = panelCopy(g0); r.orig = g0._shared ? g0 : null; c.mesh.geometry = g; r.base = new Float32Array(g.attributes.position.array); }
         if (e.hits && ensureScratch()) replay(e, [r], c.rec ? H.hitN : 0);
       }
     },
+  };
+  /* THE DOORS A CRASH LEAVES HANGING ARE THE ONES IT HIT. vehicles.js draws
+     shut doors as one baked mesh and hangs the live leaves the moment one of
+     them moves (or its window breaks): those leaves were built whole, so they
+     take every hit the car has had, shut, before anybody sees them swing. */
+  function adoptLate(e, meshes, leaves) {
+    if (!e.meshes || !e.hits || !e.hits.length || !ensureScratch()) return;
+    const fresh = [], turned = [];
+    for (let i = 0; i < meshes.length; i++) {
+      const mesh = meshes[i]; if (e.meshes.some(function (r) { return r.mesh === mesh; })) continue;
+      let orig = null, geo = mesh.geometry; if (geo._carLodSrc) geo = mesh.geometry = geo._carLodSrc;
+      if (geo._shared) { orig = geo; geo = mesh.geometry = refine(panelCopy(geo)); } else ensureFloatNormal(geo);
+      if (geo.boundingSphere) geo.boundingSphere.radius += OUTER_BUDGET;
+      const r = { mesh: mesh, orig: orig, bsr: null, base: new Float32Array(geo.attributes.position.array), n: e.hitN || 0, budget: OUTER_BUDGET }; e.meshes.push(r); fresh.push(r);
+    }
+    if (!fresh.length) return;
+    for (const g of leaves || []) { turned.push([g, g.rotation.x, g.rotation.y]); g.rotation.x = g.rotation.y = 0; }
+    replay(e, fresh, 0);
+    for (const q of turned) { q[0].rotation.x = q[1]; q[0].rotation.y = q[2]; q[0].updateMatrixWorld(true); }
+  }
+  CBZ.carDents.late = function (vis, meshes, leaves) {
+    for (let i = 0; i < damaged.length; i++) { const e = damaged[i], g = !e.air && e.car && e.car.group; if (!g || (g !== vis && g.userData.carVisual !== vis)) continue;
+      const list = []; for (const m of meshes || leaves) collect(m, list); adoptLate(e, list, leaves); return; }
   };
   function dropLids(e, dropOnly) {
     if (!e.lids) return;
@@ -823,91 +854,6 @@
     if (L.ang < 0) { L.ang = 0; L.vel *= -0.25; }
     EB.angle(H, L.ang);
   }
-  function spawnDoor(e, root, d, side) {
-    if (e.door || !ensureFlapGeo()) return;
-    /* A CAR WITH REAL DOORS SAGS ITS REAL DOOR. playercars.js builds hinged
-       doors into every road car and SUV now, so a side impact swings the
-       struck flank's front door open on its own hinge — skin, card, window
-       and all — instead of bolting a painted slab beside a shut one. The
-       flap below stays for the bodies that have no door to sag. */
-    const specs = CBZ.carDoors ? CBZ.carDoors(root) : null;
-    if (specs) {
-      let spec = null;
-      for (let i = 0; i < specs.length; i++) if (specs[i].side === side && (!spec || specs[i].row < spec.row)) spec = specs[i];
-      if (spec) {
-        e.door = { real: true, root: root, id: spec.id, side: side, ph: rng() * 6.28 };
-        setDoorSag(e.door, 0.55);
-        return;
-      }
-    }
-    const paint = paintMatOf(root);
-    const f = spawnFlap(root, paint, side * d.width * 0.5, d.height * 0.36, d.length * 0.12,
-      0.055, d.height * 0.38, d.length * 0.24);
-    f.side = side;
-    f.ph = rng() * 6.28;
-    f.pivot.rotation.y = Math.PI - side * 0.55;   // hinged at the front edge, sagging open
-    e.door = f;
-  }
-  function spawnBumper(e, root, d, sgn) {
-    if (e.bump || !ensureFlapGeo()) return;
-    const tilt = (rng() < 0.5 ? 1 : -1) * (0.38 + rng() * 0.14);
-    /* A LOFTED BODY WEARS ITS OWN BUMPER, crushed with the rest of it: the
-       black slab hung in front of it was a second one. Its low corner still
-       drags and throws sparks. (Taking the real cover off is the hood's cutter,
-       CBZ.engineBay, pointed at the fascia.) */
-    if (root.userData && root.userData.loftBody) { e.bump = { pivot: null, cx: (tilt > 0 ? -1 : 1) * d.width * 0.40, cz: sgn * (d.length * 0.5 - 0.05), sparkT: 0 }; return; }
-    const f = spawnFlap(root, bumperMat, 0, 0.4, sgn * (d.length * 0.5 + 0.04),
-      d.width * 0.85, 0.09, 0.2);
-    f.pivot.rotation.z = tilt;
-    // the corner that reaches the road — where the sparks live while driving
-    f.cx = (tilt > 0 ? -1 : 1) * d.width * 0.43;
-    f.cz = sgn * (d.length * 0.5 + 0.1);
-    f.sparkT = 0;
-    e.bump = f;
-  }
-  // ---- consequence-ladder addition: a POPPED / LEANING WHEEL at high
-  // front/rear cumulative damage. Reuses the same playerWheels tagging
-  // playercars.js/vehicles.js already hang off the visual root (the flat-tire
-  // system reads the identical list) — we don't build new geometry, we just
-  // tilt + sink the corner wheel mesh that's already there, same cheap
-  // transform-only trick the flat-tire squash uses. front=+z corner pair,
-  // rear=-z corner pair (matches the e.front/e.rear classification above).
-  function findCornerWheels(root, front) {
-    const ud = root.userData || {};
-    let list = ud.playerWheels;
-    if (!list) { list = []; root.traverse(function (o) { if (o.userData && o.userData.playerWheel) list.push(o); }); }
-    const out = [];
-    for (let i = 0; i < list.length; i++) {
-      const w = list[i];
-      if (front && w.position.z > 0) out.push(w);
-      else if (!front && w.position.z <= 0) out.push(w);
-    }
-    return out;
-  }
-  function popWheel(e, root, front) {
-    if (e.wheelPop) return;                      // one popped corner is plenty of read
-    const wheels = findCornerWheels(root, front);
-    if (!wheels.length) return;
-    // pick the wheel deterministically (no Math.random() — same seeded rng)
-    const w = wheels[Math.floor(rng() * wheels.length) % wheels.length];
-    if (!w || w._wheelPopped) return;
-    w._wheelPopped = true;
-    const r = (w.geometry && w.geometry.parameters && w.geometry.parameters.radiusTop) || 0.4;
-    const lean = (w.position.x > 0 ? 1 : -1) * (0.55 + rng() * 0.25);   // splays outward
-    e.wheelPop = {
-      w, baseRotZ: w.rotation.z, baseRotX: w.rotation.x, baseY: w.position.y,
-      lean, drop: r * 0.85,
-    };
-    w.rotation.z = (w.rotation.z || 0) + lean;
-    w.position.y -= e.wheelPop.drop;              // sinks toward the road on a snapped strut
-  }
-  function unpopWheel(e) {
-    const wp = e.wheelPop; if (!wp || !wp.w) { e.wheelPop = null; return; }
-    wp.w.rotation.z = wp.baseRotZ; wp.w.rotation.x = wp.baseRotX; wp.w.position.y = wp.baseY;
-    wp.w._wheelPopped = false;
-    e.wheelPop = null;
-  }
-
   // ---- consequence-ladder addition: CHASSIS BEND at very high cumulative
   // damage. Cheap — no new geometry: a small non-uniform scale + skew shear
   // applied to the car's OWN visual root transform (the group every panel
@@ -962,8 +908,7 @@
   // severity). opts.r: override crater radius (ballistic dents pass ~0.25).
   // opts.vel: OPTIONAL explicit world-space closing-velocity {x,z} (m/s-ish) —
   // when omitted we read car.vx/car.vz off the SAME record every call site
-  // already passes (vehicles.js carCrash/wreckCar/collisionImpulse all set
-  // these before calling us), falling back to heading*v for records that only
+  // already passes (vehicles.js crashCars and crashWall pass it as opts.vel), falling back to heading*v for records that only
   // track a scalar speed. This is what makes the crater DIRECTIONAL: a
   // glancing sideswipe (velocity mostly TANGENT to dir) rakes a long gouge
   // down the panel, a square head-on (velocity mostly PARALLEL to dir) stays
@@ -1068,6 +1013,67 @@
       }
     }
   }
+  /* A CRUSHED END IS SHORTER, NOT DIMPLED. A crash (opts.depth, metres, from
+     city/crashphys.js) folds the car like the film of a crash test: what it
+     hit stands `depth` inside where the bumper was, the metal in front of it
+     is packed up against it, and everything back to `reach` gives in
+     proportion, so the nose ends at the wall, the hood rides up in folds, the
+     wings go out and the cabin stays. h is crashphys.js foldOf's (a pole leaves
+     a V and a wall a flat face), the same fold that says which parts broke.
+     A function of place alone, so no seam opens between two parts. */
+  const FOLD_MAX = 1.25, SIN = new Float32Array(256); for (let i = 0; i < 256; i++) SIN[i] = Math.sin(i / 40.7437);
+  function foldAt(h, x, y, z, out) {
+    const D = CBZ.crashPhys.intrusion(h, x, z); out.d = D; if (!D) return out;
+    const nx = h.n.x, nz = h.n.z, dx = x - h.p.x, dz = z - h.p.z, a = Math.max(0, dx * nx + dz * nz), l = dx * nz - dz * nx;
+    // (how far in it goes varies across the face, never with depth: skin, lining and engine keep their order)
+    const s = D * (1 + 0.10 * SIN[(l * 9.3 + y * 7.7) * 40.7437 & 255]), t = h.side ? 0 : (l > 1 ? 1 : l < -1 ? -1 : l) * D * 0.11;
+    out.x = nx * s + nz * t; out.z = nz * s - nx * t;
+    out.y = D * (y > 0.42 ? 1 : 0.25) * (0.10 * SIN[(a * 11 + l * 3.1) * 40.7437 & 255] + 0.05);
+    return out;
+  }
+  const _fd = { d: 0, x: 0, y: 0, z: 0 };
+  let _mg = null, _gm = null;
+  function foldMeshes(recs, gInv, h) {
+    if (!_mg) { _mg = new THREE.Matrix4(); _gm = new THREE.Matrix4(); }
+    for (let m = 0; m < recs.length; m++) {
+      const rec = recs[m], mesh = rec.mesh; let geo = mesh.geometry;
+      if (!geo || !geo.attributes || !geo.attributes.position) continue;
+      _mg.multiplyMatrices(gInv, mesh.matrixWorld);
+      const bs = geo.boundingSphere;
+      if (bs && bs.center) { _wp.copy(bs.center).applyMatrix4(_mg); const a = (_wp.x - h.p.x) * h.n.x + (_wp.z - h.p.z) * h.n.z; if (a - bs.radius * 1.05 > h.reach) continue; }
+      if (rec.shared && geo === rec.shared) { geo = mesh.geometry = geo.clone(); geo._shared = false; }
+      _gm.copy(_mg).invert();
+      const M = _mg.elements, I = _gm.elements, attr = geo.attributes.position, pos = attr.array, base = rec.base; let moved = false;
+      // (most of a car is out of reach: that is asked in the mesh's own numbers, first)
+      const nx = h.n.x, nz = h.n.z, a0 = M[0] * nx + M[2] * nz, a1 = M[4] * nx + M[6] * nz, a2 = M[8] * nx + M[10] * nz, a3 = (M[12] - h.p.x) * nx + (M[14] - h.p.z) * nz - h.reach;
+      const b0 = M[0] * nz - M[2] * nx, b1 = M[4] * nz - M[6] * nx, b2 = M[8] * nz - M[10] * nx, b3 = (M[12] - h.p.x) * nz - (M[14] - h.p.z) * nx, wide = h.half + 0.30 + h.depth * 0.55;
+      for (let o = 0, N = attr.count * 3; o < N; o += 3) {
+        const px = pos[o], py = pos[o + 1], pz = pos[o + 2];
+        if (a0 * px + a1 * py + a2 * pz + a3 >= 0) continue;
+        const b = b0 * px + b1 * py + b2 * pz + b3; if (b > wide || b < -wide) continue;
+        const x = M[0] * px + M[4] * py + M[8] * pz + M[12], y = M[1] * px + M[5] * py + M[9] * pz + M[13], z = M[2] * px + M[6] * py + M[10] * pz + M[14];
+        if (!foldAt(h, x, y, z, _fd).d) continue;
+        let ox = px - base[o] + I[0] * _fd.x + I[4] * _fd.y + I[8] * _fd.z, oy = py - base[o + 1] + I[1] * _fd.x + I[5] * _fd.y + I[9] * _fd.z, oz = pz - base[o + 2] + I[2] * _fd.x + I[6] * _fd.y + I[10] * _fd.z;
+        // the cage round the people gives a little, never like a wing
+        const lim = Math.abs(z) < h.cz && y > h.cy ? (h.side ? 0.30 : CABIN_BUDGET) : FOLD_MAX, l = Math.sqrt(ox * ox + oy * oy + oz * oz);
+        if (l > lim) { const k = lim / l; ox *= k; oy *= k; oz *= k; }
+        pos[o] = base[o] + ox; pos[o + 1] = base[o + 1] + oy; pos[o + 2] = base[o + 2] + oz; moved = true;
+      }
+      if (moved) { attr.needsUpdate = true; if (!rec.keepN) panelNormals(geo, pos, base); }
+    }
+  }
+  // the wheels are bolted to what has just moved
+  function foldWheels(e, root, h) {
+    const list = (root.userData && root.userData.playerWheels) || [];
+    for (let i = 0; i < list.length; i++) {
+      const w = list[i]; if (w.parent !== root) continue;
+      foldAt(h, w.position.x, 0.6, w.position.z, _fd); if (!_fd.d) continue;
+      if (!e.wheels0) e.wheels0 = [];
+      if (!e.wheels0.some(function (q) { return q.w === w; })) e.wheels0.push({ w: w, x: 0, z: 0 });
+      const q = e.wheels0.find(function (k) { return k.w === w; }), k = _fd.d + Math.max(0, h.depth - 0.35) * (_fd.d / h.depth) * 1.1, dx = h.n.x * k, dz = h.n.z * k;     // (the tyre goes back under the arch, not out through the bumper)
+      w.position.x += dx; w.position.z += dz; q.x += dx; q.z += dz;
+    }
+  }
   /* ONLY THE METAL THAT MOVED IS RELIT. A body's triangles share no vertices,
      so computeVertexNormals gave every one of them its own flat normal: one
      scrape on a wing and the whole car, roof to boot, turned into facets. A
@@ -1128,37 +1134,51 @@
       }
     }
 
-    carveMeshes(e, point, wdx, wdy, wdz, tanX, tanY, tanZ, stretch, squash,
-      R, amp, cabinZ, cabinY, OUTER_BUDGET, CABIN_BUDGET);
-
-    // ---- classify the hit in GROUP space + run the consequence ladder ----
     _gInv.copy(grp.matrixWorld).invert();
+    // a crash folds the end it hit; a scrape, a round and a fist leave a dent
+    const fold = (opts && opts.fold) || null, depth = opts && opts.depth != null ? opts.depth : -1;
+    if (fold) {
+      fold.cz = cabinZ; fold.cy = cabinY;
+      if (fold.side) e.lined = true;
+      holes(e);
+      foldWheels(e, root, fold);
+    }
+    // ---- classify the hit in GROUP space + run the consequence ladder ----
     // remembered in the car's own frame: a bay built later takes the same dents
-    { const H = e.hits || (e.hits = []); if (H.length >= 12) H.shift();
+    { const H = e.hits || (e.hits = []); if (H.length >= 12) { settle(e); H.shift(); }
       H.push({ i: (e.hitN = (e.hitN || 0) + 1), p: new THREE.Vector3(point.x, point.y, point.z).applyMatrix4(_gInv), n: new THREE.Vector3(wdx, wdy, wdz).transformDirection(_gInv),
-        t: glance > 0 ? new THREE.Vector3(tanX, tanY, tanZ).transformDirection(_gInv) : new THREE.Vector3(), st: stretch, sq: squash, R: R, amp: amp, cz: cabinZ, cy: cabinY }); }
+        t: glance > 0 ? new THREE.Vector3(tanX, tanY, tanZ).transformDirection(_gInv) : new THREE.Vector3(), st: stretch, sq: squash, R: depth >= 0 ? Math.min(R, 0.9) : R, amp: depth >= 0 ? Math.min(0.06, amp) : amp, cz: cabinZ, cy: cabinY, fold: fold, both: !!fold && glance > 0.6 }); }
+    e.behind = true; if (!fold) settle(e);                                                // a dent is small; a crash takes its turn (the tick below)
     _gp.set(point.x, point.y, point.z).applyMatrix4(_gInv);
-    const frac = amp / OUTER_BUDGET;
+    const frac = depth >= 0 ? depth / 0.65 : amp / OUTER_BUDGET;                          // 0.65 m gone: that end is done for
     let fwdKick = 0;
     if (_gp.z > d.length * 0.18) { e.front = Math.min(2, e.front + frac); fwdKick = 1; }
     else if (_gp.z < -d.length * 0.18) e.rear = Math.min(2, e.rear + frac);
     else if (_gp.x >= 0) e.sideR = Math.min(2, e.sideR + frac);
     else e.sideL = Math.min(2, e.sideL + frac);
     e.total += frac;
+    // (what a crash broke it has said itself: only the other knocks count toward the ladder below)
+    const K = e.knock || (e.knock = { front: 0, rear: 0, sideL: 0, sideR: 0 });
+    if (!fold) K[_gp.z > d.length * 0.18 ? "front" : _gp.z < -d.length * 0.18 ? "rear" : _gp.x >= 0 ? "sideR" : "sideL"] += frac;
 
-    if (e.front > 0.5) killHeadlights(e);                    // night reads: the stare goes dark
     const ballistic = !!(opts && opts.r && opts.r < 0.5);     // a round or a knee dents a hood, it does not spring it
     if (fwdKick && !ballistic && e.front > 0.3) setLid(e, car, "front", e.front >= 1.5 || energy >= 30 ? 3 : e.front >= 0.62 ? 2 : 1, dir.x || 0, dir.z || 0, energy);
     if (_gp.z < -d.length * 0.18 && !ballistic && e.rear > 0.4) setLid(e, car, "rear", e.rear >= 1.6 || energy >= 34 ? 3 : e.rear >= 0.8 ? 2 : 1, dir.x || 0, dir.z || 0, energy);
-    if (e.sideR > 0.55) spawnDoor(e, root, d, 1);
-    else if (e.sideL > 0.55) spawnDoor(e, root, d, -1);
-    if (e.front > 0.65) spawnBumper(e, root, d, 1);
-    else if (e.rear > 0.65) spawnBumper(e, root, d, -1);
-    if (e.front > 0.45 || e.rear > 0.6 || e.sideL > 0.8 || e.sideR > 0.8) frostGlass(e);
-    // a popped/leaning wheel once one end takes a real beating (front strut
-    // folds under a hard nose hit, rear axle under a hard rear/T-bone hit)
-    if (e.front >= 1.3) popWheel(e, root, true);
-    else if (e.rear >= 1.3) popWheel(e, root, false);
+    /* A crash says what it broke (car._parts, crashphys.js breakParts). Anything
+       else that beats on a car (a quake, a fist, a shark) breaks parts by how
+       badly that end or side of it has been knocked about. */
+    if (!fold && !ballistic) {
+      const P = partsOf(car), D = CBZ.carDoors && CBZ.carDoors(root), hang = function (s) { const q = D && D.filter(function (k) { return k.side === s; }).sort(function (a, b) { return a.row - b.row; })[0]; if (q && !(P.doors[q.id] >= 2)) P.doors[q.id] = 2; };
+      if (K.front > 0.5) P.lamps |= 3;
+      if (K.sideR > 0.55) hang(1); else if (K.sideL > 0.55) hang(-1);                        // (this file's R is +x)
+      if (K.front > 0.65) P.bump.front = Math.max(P.bump.front, 1); else if (K.rear > 0.65) P.bump.rear = Math.max(P.bump.rear, 1);
+      for (const i of K.front >= 1.3 ? [0, 1] : K.rear >= 1.3 ? [2, 3] : []) if (!P.cam[i ^ 1]) P.cam[i] = Math.max(P.cam[i], 0.6);
+    }
+    /* THE CRASH IS SPREAD OVER ITS FRAMES (the tick at the end of this file): the
+       metal folds mesh by mesh, the hood is cut, the bay built, then the panes go
+       and the parts come off one at a time: a fifth of a second, all of it inside
+       the bang, and no frame of it a freeze. */
+    e.due = 2; if (fold) (e.panes || (e.panes = [])).push(fold); else if (K.front > 0.45 || K.rear > 0.6 || K.sideL > 0.8 || K.sideR > 0.8) frostGlass(e);
     // very high cumulative damage bends the whole chassis (transform-only —
     // see bendChassis), evaluated AFTER this hit's tallies are folded in
     if (e.total >= BEND_THRESHOLD) bendChassis(e, root, d);
@@ -2075,10 +2095,14 @@
       }
       const pwr = Math.max(0.65, Math.min(2.2, (o && o.power) || (0.85 + ((o && o.cal) || 1) * 0.25)));
       const area = F.w * F.h;
-      const pieces = isLam
+      const few = CBZ.isMobileDevice ? 0.55 : 1, pieces = Math.round(few * (isLam
         ? Math.max(14, Math.min(22, Math.round(11 + area * 12)))
-        : Math.max(10, Math.min(16, Math.round(8 + area * 12)));
-      try {
+        : Math.max(10, Math.min(16, Math.round(8 + area * 12)))));
+      /* A phone breaks one window of a car into real pieces; the others of the same
+         crash go as the shower of crumbs a side window is anyway. */
+      st.cut = (st.cut || 0) + 1;
+      if (CBZ.isMobileDevice && st.cut > 1 && CBZ.debris.glassSpray) { try { CBZ.debris.glassSpray(wCenter.x, wCenter.y, wCenter.z, { style: isLam ? "laminated" : "tempered", color: 0xe8f9ff, dir: dir, power: pwr, spread: Math.max(0.2, F.w * 0.4), cascade: true }); } catch (e) {} }
+      else try {
         CBZ.debris.shatter({ geometry: cgUnitBox(), matrixWorld: worldM, material: pane.origMat }, {
           kind: "glass",
           glassStyle: isLam ? "laminated" : "tempered",
@@ -2195,15 +2219,35 @@
       }
       return { pane: pane.id, type: pane.type, broken: false, cracked: true, crazed: pane.crazed, hits: pane.hits, hp: pane.hp };
     },
+    /* A PANE GOES WHEN ITS FRAME BENDS. The windows of the door that was hit, not
+       of the one across from it; the screen crazes when the nose is driven back
+       and only comes out when it is driven back far. h: crashphys.js foldOf. */
+    // `one`: a single step of it (cut the panes out, or break one), true while there is more
+    fold: function (car, h, one) {
+      if (dead || !car || !car.group || h.depth < (h.side ? 0.06 : 0.24)) return one ? false : 0;
+      const had = _cgState.get(car), st = ensureCarGlass(car); if (!st || !st.panes.size) return one ? false : 0;
+      if (one && st !== had) return true;
+      const inv = new THREE.Matrix4().copy(car.group.matrixWorld).invert(), p = new THREE.Vector3(), rack = Math.max(0, h.depth - 0.25) * 0.12; let n = 0;
+      for (const pane of st.panes.values()) {
+        if (pane.broken || !pane.host || !pane.frame) continue;
+        pane.host.updateWorldMatrix(true, false); p.set(pane.frame.cx, pane.frame.cy, pane.frame.cz).applyMatrix4(pane.host.matrixWorld).applyMatrix4(inv);
+        const b = CBZ.crashPhys.intrusion(h, p.x, p.z) + rack, lam = pane.id === "windshield";
+        if (b > (lam ? 0.09 : 0.05)) { shatterCarPane(car, st, pane, { power: 0.9 + b, silent: n > 0 }); n++; if (one) return true; }
+        else if (lam && b > 0.018 && !pane.crazed) { pane.crazed = true; pane.hp = Math.min(pane.hp, 1.0); if (pane.mesh) { ensurePaneUVs(pane.mesh.geometry); pane.mesh.material = laminatedCrazeMat(pane.origMat); } n++; if (one) return true; }
+      }
+      return one ? false : n;
+    },
     crash: function (car, o) {
       if (dead || !car || !car.group) return 0;
       o = o || {};
-      const st = ensureCarGlass(car);
+      const had = _cgState.get(car), st = ensureCarGlass(car);
       if (!st || !st.panes.size) return 0;
+      if (o.one && st !== had) return 1;                           // `one`: a step at a time, 0 when it is all done
       let n = 0;
       const severe = !!(o.catastrophic || (o.severity === "catastrophic") || (car.crumple || 0) > 0.65);
       st.panes.forEach(function (pane) {
-        if (pane.broken) return;
+        if (pane.broken || (o.one && (n || pane.asked))) return;
+        if (o.one) pane.asked = true;
         if (pane.id === "windshield") {
           if (severe) {
             shatterCarPane(car, st, pane, { power: 1.4, silent: true });
@@ -2227,8 +2271,8 @@
       if (!st || !st.panes.size) return 0;
       let n = 0;
       st.panes.forEach(function (pane) {
-        if (pane.broken) return;
-        shatterCarPane(car, st, pane, { power: 1.6, dir: o.dir || null, silent: true });
+        if (pane.broken || (o.one && n)) return;
+        shatterCarPane(car, st, pane, { power: o.one ? 0.9 : 1.6, dir: o.dir || null, silent: !o.one });
         n++;
       });
       return n;
@@ -2304,13 +2348,6 @@
       attr.needsUpdate = true;
     }
     if (e.lids) for (const end in e.lids) { const L = e.lids[end]; if (L.H && L.H.lid) CBZ.engineBay.angle(L.H, L.ang * keep); }
-    if (e.door) setDoorSag(e.door, 0.55 * keep);
-    if (e.bump && e.bump.pivot) e.bump.pivot.rotation.z *= keep;
-    if (e.wheelPop && e.wheelPop.w) {
-      const wp = e.wheelPop, w = wp.w;
-      w.rotation.z = wp.baseRotZ + (wp.lean) * keep;
-      w.position.y = wp.baseY - wp.drop * keep;
-    }
     if (e.bendApplied && e.bendScale && entGroup(e)) {
       const grp = entGroup(e), root = (grp.userData && grp.userData.carVisual) || grp;
       if (e.air) {
@@ -2336,7 +2373,8 @@
     const c = CBZ.camera && CBZ.camera.position, p = car.pos; if (!c || !p) return false;
     const dx = p.x - c.x, dz = p.z - c.z; return dx * dx + dz * dz < 60 * 60;
   }
-  const _sparkPos = { x: 0, y: 0.12, z: 0 }, _sparkUp = { x: 0, y: 1, z: 0 };
+  // what a frame gives to a crash, ms (one piece is always done, however long it takes)
+  const SHARE = CBZ.isMobileDevice ? 4 : 7, now = function () { return performance.now(); };
   CBZ.onUpdate(37.9, function (dt) {
     // every vehicle world (config.js CBZ.VEHICLE_MODES): the island's cars dent too
     const vw = !g || (CBZ.vehicleModeOn ? CBZ.vehicleModeOn(g.mode) : g.mode === "city");
@@ -2344,6 +2382,8 @@
     const EB = CBZ.engineBay;
     if (EB) EB.tick(dt, nearLeak);
     if (!damaged.length) return;
+    // (what the people in it cost this frame, vehicles.js wardTick, comes out of the same share)
+    const spent = CBZ.crashSpent || 0, t0 = now() - spent; let did = spent > SHARE * 0.5; CBZ.crashSpent = 0;
     wob += dt;
     // drain any fading entries first
     if (fading.length) for (let i = fading.length - 1; i >= 0; i--) {
@@ -2357,24 +2397,24 @@
       if (entGone(e)) { release(e, true); continue; }
       if (e.air) { stepAirBurn(e, dt, cam); continue; }   // airframes have no flaps/bumper
       const sp = Math.abs(car.v || 0);
-      if (e.lids) for (const end in e.lids) stepLid(e, e.lids[end], dt, sp);
-      // a split radiator steams with the hood shut too (an open one is tick's)
-      if (EB && car.engineHp < 85 && !EB.get(car, "front")) EB.leak(car, dt, nearLeak(car));
-      if (!e.door && !e.bump) continue;
-      if (e.door) setDoorSag(e.door, 0.55 + Math.sin(wob * 5.5 + e.door.ph) * Math.min(0.2, 0.04 + sp * 0.014));
-      if (e.bump && sp > 4 && cam) {
-        e.bump.sparkT -= dt;
-        if (e.bump.sparkT <= 0) {
-          e.bump.sparkT = 0.1 + rng() * 0.08;
-          const dxc = car.pos.x - cam.x, dzc = car.pos.z - cam.z;
-          if (dxc * dxc + dzc * dzc < 60 * 60 && CBZ.bulletImpact) {
-            const h = car.heading || 0, ch = Math.cos(h), sh = Math.sin(h);
-            _sparkPos.x = car.pos.x + e.bump.cx * ch + e.bump.cz * sh;
-            _sparkPos.z = car.pos.z - e.bump.cx * sh + e.bump.cz * ch;
-            CBZ.bulletImpact(_sparkPos, _sparkUp, { kind: "spark", power: 0.7 + Math.min(0.8, sp * 0.03) });
-          }
-        }
+      // the metal first, as much of it as this frame has room for
+      if (e.behind) {
+        car.group.updateWorldMatrix(true, true); let left = false;
+        for (let k = 0; k < e.meshes.length; k++) { const r = e.meshes[k]; if (r.n >= e.hitN && !(e.lined && r.mesh.name === "cabin_room" && !r.lined)) continue; if (did && now() - t0 > SHARE) { left = true; break; } did = true; catchUp(e, r); }
+        e.behind = left;
       }
+      if (e.behind) continue;
+      const free = !did || now() - t0 < SHARE * 0.5;
+      if (e.lids) for (const end in e.lids) { const L = e.lids[end]; if (free || (L.H && !L.stale)) stepLid(e, L, dt, sp); }
+      // then the glass and the parts, one thing a frame (out of the camera's reach they wait until somebody can see it)
+      if (e.due && free && camDist2(e) < LID_NEAR2) {
+        if (e.due > 1) e.due--;
+        else if (e.panes && e.panes.length) { did = true; if (!(e.panes[0] && e.panes[0].all ? CBZ.carGlass.blast(car, { one: true }) : e.panes[0] ? CBZ.carGlass.fold(car, e.panes[0], true) : CBZ.carGlass.crash(car, { severity: "crash", one: true }))) e.panes.shift(); }
+        else if (PARTS() && PARTS().show(e, true)) did = true; else e.due = 0;
+      }
+      // a split radiator steams with the hood shut too (an open one is tick's)
+      if (EB && (car.engineHp < 85 || (car._parts && car._parts.cool)) && !EB.get(car, "front")) EB.leak(car, dt, nearLeak(car));
+      if (e.shown && PARTS() && camDist2(e) < 70 * 70) PARTS().step(e, dt, sp);
     }
   });
 })();
