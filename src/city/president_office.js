@@ -1860,6 +1860,14 @@
     p.controlled = true; p.staffPost = null;
     return true;
   }
+  // the next place on his way that is out of the doorway he is stuck in, if nobody sees him go from here to there
+  function pastIt(w, p) {
+    const L = CBZ.leave; if (!L || !L.unseen || (w.past || 0) >= 3 || !L.unseen(p.pos)) return null;
+    for (let i = Math.min(w.i, w.i0 == null ? w.i : w.i0); i < w.pts.length; i++) { const q = w.pts[i], d = Math.hypot(q.x - p.pos.x, q.z - p.pos.z); if (d > 9) return null; if (q.door || q.stair || d < 1.2) continue; if (!L.unseen({ x: q.x, y: q.y || 0, z: q.z })) return null; w.i = i; return q; }
+    return null;
+  }
+  // (for whoever wants to know why somebody stands still: the film tools)
+  function walkInfo(p) { const w = walkerOf(p); return w ? { i: w.i, n: w.pts.length, at: w.pts[w.i] || null, next: w.pts[w.i + 1] || null, stuck: +w.stuck.toFixed(1), looks: w.plans, past: w.past || 0 } : null; }
   function walkCancel(p) { for (let i = WALKERS.length - 1; i >= 0; i--) if (WALKERS[i].p === p) WALKERS.splice(i, 1); }
   function tickWalkers(dt) {
     for (let k = WALKERS.length - 1; k >= 0; k--) {
@@ -1882,7 +1890,15 @@
       } else if (w.stuck > 3.2) {
         // something is in the way that the plan did not know (a man, a moved
         // chair): look again from here; four looks and he gives it up
-        if (++w.plans > 4) { end(false); continue; }
+        if (!w.plans) w.i0 = w.i;                                       // (where it was he could not get on: every look below tries a point further)
+        if (++w.plans > 4) {
+          // four looks, and he is stuck: where nobody can see it, neither here nor there, he
+          // is past it (a door's leaf, a chair, a man who stands in the way: the Vice
+          // President stood behind his own front door until his oath was over). In view he
+          // gives up, as before.
+          const n2 = pastIt(w, p); if (!n2) { end(false); continue; }
+          p.pos.x = n2.x; p.pos.z = n2.z; if (n2.y != null && p.group) p.pos.y = n2.y; w.plans = 0; w.best = Infinity; w.stuck = 0; w.past = (w.past || 0) + 1; go(w, p, w.pts[w.i]); continue;
+        }
         const n = w.plans % 2 === 0 && w.i < w.pts.length - 1 ? null : houseRoute(p.pos, w.to);
         w.best = Infinity; w.stuck = 0;
         if (n && !w.o.fixed) { w.pts = n; w.i = 0; } else w.i++;
@@ -3748,7 +3764,7 @@
     _outside: outsideRoute,
     // harness: send whoever is on his way home again (the gate's own test)
     _dismiss: function () { if (GUEST.v) turnBack("turnedback", null, "shut"); return !GUEST.v; },
-    walkHouse: walkHouse, walkCancel: walkCancel, walkBusy: function (p) { return !!walkerOf(p); }, leaveHouse: leaveHouse, houseRoute: houseRoute, houseOf: houseOf, bodyFor: guestBody,
+    walkHouse: walkHouse, walkCancel: walkCancel, walkInfo: walkInfo, walkBusy: function (p) { return !!walkerOf(p); }, leaveHouse: leaveHouse, houseRoute: houseRoute, houseOf: houseOf, bodyFor: guestBody,
     // who you sent for: where he is right now (§7b)
     guest: function () { return GUEST.v ? { id: GUEST.v.id, phase: GUEST.phase, ped: GUEST.ped, car: GUEST.car } : AIDE.m && AIDE.m.visit ? { id: AIDE.m.visit.id, phase: "in:" + AIDE.phase, ped: AIDE.ped, car: null } : null; },
     // still carrying him to the chair (the run's first seconds, before he has
