@@ -57,9 +57,9 @@
   // an apple tree, pruned open: a short trunk, a round crown in three lobes, the crop on it
   function apple(){
     const T=[],r=seeded(9),c=[.120,.092,.066];trunk(T,.034,.022,.36,c);
-    const lobe=(x,y,z,R)=>{const g=new THREE.IcosahedronGeometry(1,1),p=g.attributes.position;for(let i=0;i<p.count;i+=3){const v=[0,1,2].map(k=>{const a=p.getX(i+k),b=p.getY(i+k),d=p.getZ(i+k),q=.82+.32*(((Math.sin(a*12.9+b*78.2+d*37.7)*43758.5)%1+1)%1),t=.75+.35*Math.max(0,b)+.12*(q-1);return[x+a*R*q,y+b*R*.82*q,z+d*R*q,.070*t,.128*t,.042*t];});T.push(...v);}};
-    lobe(0,.68,0,.27);lobe(.17,.58,.08,.21);lobe(-.15,.60,-.11,.21);
-    for(let i=0;i<20;i++){const a=r()*6.2832,e=-.5+r()*1.2,R=.31,x=Math.cos(a)*Math.cos(e)*R,y=.62+Math.sin(e)*R*.85,z=Math.sin(a)*Math.cos(e)*R,s=.016,k=[.42,.030,.018];T.push([x,y+s,z,...k],[x+s*Math.sin(a),y-s,z-s*Math.cos(a),...k],[x-s*Math.sin(a),y-s,z+s*Math.cos(a),...k]);}
+    const lobe=(x,y,z,R,fine)=>{const g=new THREE.IcosahedronGeometry(1,fine?1:0),p=g.attributes.position;for(let i=0;i<p.count;i+=3){const v=[0,1,2].map(k=>{const a=p.getX(i+k),b=p.getY(i+k),d=p.getZ(i+k),q=.82+.32*(((Math.sin(a*12.9+b*78.2+d*37.7)*43758.5)%1+1)%1),t=.75+.35*Math.max(0,b)+.12*(q-1);return[x+a*R*q,y+b*R*.82*q,z+d*R*q,.070*t,.128*t,.042*t];});T.push(...v);}};
+    lobe(0,.68,0,.27,C.deviceClass!=="phone");lobe(.17,.58,.08,.21);lobe(-.15,.60,-.11,.21);
+    for(let i=0;i<12;i++){const a=r()*6.2832,e=-.5+r()*1.2,R=.31,x=Math.cos(a)*Math.cos(e)*R,y=.62+Math.sin(e)*R*.85,z=Math.sin(a)*Math.cos(e)*R,s=.016,k=[.42,.030,.018];T.push([x,y+s,z,...k],[x+s*Math.sin(a),y-s,z-s*Math.cos(a),...k],[x-s*Math.sin(a),y-s,z+s*Math.cos(a),...k]);}
     return build(T);
   }
   const KIND={apple,fir:()=>fir(false),firSnow:()=>fir(true),sage,dead};

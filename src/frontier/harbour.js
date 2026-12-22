@@ -34,6 +34,16 @@
     // a rowing boat with its oars in
     dory(T,k){T.put(["hullB","white","hullA"][k%3],hull([[-2.1,.62,.5,.42],[-1,.85,.62,.38],[.6,.86,.6,.42],[1.7,.5,.28,.55],[2.3,.05,.02,.72]],.2));for(const z of [-1.2,.05,1.1])T.box("wood",0,.28,z,1.35,.04,.24);for(const s of [-1,1])T.beam("wood",s*.35,.38,-1.6,s*.5,.42,1.2,.05);T.ball("float",0,.3,1.6,.16);return [.9,2.3,.6];},
   };
+  // where the ground stops along the town's side of the bay, in the world, the street's way round
+  F.rim=lay=>{
+    const [,x0,z0]=F.places[lay.id],[bx,bz,bw,bh]=lay.def.bay[0],rim=[];
+    for(let a=196;a<=346;a+=1.5){
+      const t=a*Math.PI/180;let ux=Math.cos(t)*bw,uz=Math.sin(t)*bh,x=x0+bx+ux,z=z0+bz+uz;
+      for(let i=0;i<5;i++){const n=Math.hypot(ux,uz),c=F.coast(x,z)-1.4;x+=-ux/n*c;z+=-uz/n*c;}       // slid to where the ground really ends
+      rim.push([x,z]);
+    }
+    return rim;
+  };
   F.harbour=(K,A,town,lay)=>{
     const D=lay.def,x0=town.x,z0=town.z;
     const thing=(x,z,ry,y)=>{const set=(k,g)=>{g.rotateY(ry);g.translate(x,y,z);K.put(k,g);};return{
@@ -45,12 +55,7 @@
       beam(k,a,b,c,a1,b1,c1,t){const L=Math.hypot(a1-a,b1-b,c1-c),g=new THREE.BoxGeometry(t,t,L),q=new THREE.Object3D();q.position.set((a+a1)/2,(b+b1)/2,(c+c1)/2);q.lookAt(a1,b1,c1);q.updateMatrix();g.applyMatrix4(q.matrix);set(k,g);},
     };};
     // ---- the quay: a coping of dressed stone where the ground stops, its wall going down, bollards, ladders, tyres
-    const [bx,bz,bw,bh]=D.bay[0],rim=[];
-    for(let a=196;a<=346;a+=1.5){
-      const t=a*Math.PI/180;let ux=Math.cos(t)*bw,uz=Math.sin(t)*bh,x=x0+bx+ux,z=z0+bz+uz;
-      for(let i=0;i<5;i++){const n=Math.hypot(ux,uz),c=F.coast(x,z)-1.4;x+=-ux/n*c;z+=-uz/n*c;}       // slid to where the ground really ends
-      rim.push([x-x0,z-z0]);
-    }
+    const rim=F.rim(lay).map(p=>[p[0]-x0,p[1]-z0]);
     let run=0;
     for(let i=0;i+1<rim.length;i++){
       const [ax,az]=rim[i],[cx,cz]=rim[i+1],L=Math.hypot(cx-ax,cz-az),ry=Math.atan2(-(cz-az),cx-ax),mx=(ax+cx)/2,mz=(az+cz)/2,T=thing(mx,mz,ry,0);

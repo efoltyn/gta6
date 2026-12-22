@@ -238,7 +238,8 @@
   F.townGround=(root,lay)=>{
     const D=lay.def,surf=D.surface||{street:"dirt",yard:"gravel"};
     // side streets first, the main one over their mouths
-    F.ribbon(root,lay.lanes.filter(l=>!l.main).map(l=>({pts:l.pts,half:l.half,fade0:.5,fade1:7})),surf.street,1);
+    const by={};for(const l of lay.lanes)if(!l.main)(by[l.surf||surf.street]||(by[l.surf||surf.street]=[])).push({pts:l.pts,half:l.half,fade0:.5,fade1:7});
+    for(const k in by)F.ribbon(root,by[k],k,1);
     F.ribbon(root,lay.lanes.filter(l=>l.main).map(l=>({pts:l.pts,half:l.half,fade0:2,fade1:9})),surf.street,2);
     const list=[];
     for(const l of lay.lots.concat(lay.dead)){
@@ -246,6 +247,8 @@
       const a=[l.door.x-l.door.nx*1.2,l.door.z-l.door.nz*1.2],b=[l.laneTarget.x,l.laneTarget.z],n=Math.max(2,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2));
       list.push({path:Array.from({length:n+1},(_,i)=>[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n]),half:home?1.5:2.4});
     }
+    // a quay is paved from the street to the water
+    if(D.bay&&F.rim){const [,x0,z0]=F.places[lay.id],[bx,bz]=D.bay[0];list.unshift({path:F.rim(lay).map(p=>{const dx=p[0]-x0-bx,dz=p[1]-z0-bz,n=Math.hypot(dx,dz);return[p[0]+dx/n*11,p[1]+dz/n*11];}),half:12.5});}
     F.patch(root,list,surf.yard);
   };
 })(window.CBZ);

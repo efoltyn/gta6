@@ -68,7 +68,7 @@
           left: [[home("Fisherman's Cottage", 0xb5654a), 15, 17], [home("Fisherman's Cottage", 0x8fa9b5), 15, 17], 4, [shop("NET LOFT", "hardware", 0x6b5a48), 16, 16], [shop("THE DROWNED BELL", "bar", 0x2f4a52, 2), 16, 16], [shop("SALT & PLEDGE", "pawn", 0x5f6b70), 16, 16], [shop("HARBOUR BANK", "bank", 0x8b8478, 2), 21, 17], [shop("CAPE CHANDLERY", "hardware", 0x35505c), 17, 16], 12, [shop("THE GALLEY", "food", 0xa9573c), 17, 16], [shop("OILSKINS", "clothing", 0xb99a3a), 16, 16],
             [shop("HARPOON & GUN", "guns", 0x46525a), 17, 16], [shop("BAY FUEL", "gas", 0x5a6a72), 28, 21], 4, [home("Captain's House", 0xe3ddd0, { storeys: 2, rent: 160 }), 20, 22], 14, [home("Fisherman's Cottage", 0x7d9a7f), 15, 17], 6, [home("Fisherman's Cottage", 0xd7c08a), 15, 17], 5, [home("Fisherman's Cottage", 0x9b5a52), 15, 17], 9, [home("Fisherman's Cottage", 0xc7d1cb), 15, 17], 6, [home("Fisherman's Cottage", 0x6f8f9f), 15, 17], 12, [home("Fisherman's Cottage", 0xb98a4e), 15, 17]],
           right: [150, [shop("FISH MARKET", "food", 0x4d7480), 21, 13], 40, [shop("BOAT SHED", "chop", 0x7a5a44, 1, { opts: { showroom: true } }), 20, 14], 30, [DEAD, 24, 14]] },
-        { name: "Cape Lane", half: 3, lamps: 52, pts: [[40, 238], [38, 290], [52, 360], [42, 430], [64, 505], [96, 572]],
+        { name: "Cape Lane", half: 3, lamps: 52, surf: "lane", pts: [[40, 238], [38, 290], [52, 360], [42, 430], [64, 505], [96, 572]],
           left: [24, [home("Fisherman's Cottage", 0x9b5a52), 14, 15], 10, [home("Fisherman's Cottage", 0xd9cfae), 14, 15], 18, [home("Fisherman's Cottage", 0x6f8f9f), 14, 15], 20, [home("Fisherman's Cottage", 0xb98a4e), 14, 15]], right: [150, [home("Fisherman's Cottage", 0xc7d1cb), 14, 15], 16, [home("Fisherman's Cottage", 0x8c6a5a), 14, 15]] },
         { name: "Ferry Lane", half: 3.4, pts: [[206, 12], [204, 34], [198, 58]] },
       ],
@@ -76,7 +76,7 @@
       piers: [[214, 84, 0, 1, 58], [292, 86, 0, 1, 66], [66, 300, 1, 0, 44], [434, 312, -1, 0, 46]],
       boats: [["trawler", 220, 118, 0, 0], ["trawler", 285.5, 128, 3.14, 1], ["trawler", 298.5, 112, 0, 2], ["dory", 209, 104, 0.1, 0], ["dory", 209.4, 122, -0.1, 1], ["dory", 92, 304, 1.57, 2], ["trawler", 402, 306, 1.57, 1], ["dory", 414, 317, 1.5, 0], ["trawler", 240, 230, 0.7, 2]],
       moor: [[298.5, 138, 0, "Speedboat"], [86, 295.5, 1.57, "Speedboat"]],
-      life: [["pots", "Harbour Street", 0.30, -1, 0.3, "pots"], ["nets", "Harbour Street", 0.42, -1, 0, "nets"], ["fishboxes", "Harbour Street", 0.50, -1, 0], ["fishboxes", "by:fish market", 0.1, 0, 0], ["upturned", "Harbour Street", 0.36, -1, 0.5], ["anchor", "Harbour Street", 0.47, 1, 0], ["bench", "Harbour Street", 0.56, -1, 3.14, "bench"], ["board", "Harbour Street", 0.45, -1, 0, "board"], ["pots", "Harbour Street", 0.66, -1, 0], ["crane", "Harbour Street", 0.60, -1, 3.14],
+      life: [["pots", "Harbour Street", 0.30, -1, 0.3, "pots"], ["nets", "Harbour Street", 0.42, -1, 0, "nets"], ["fishboxes", "Harbour Street", 0.50, -1, 0], ["fishboxes", "by:fish market", 0.1, 0, 0], ["upturned", "Harbour Street", 0.36, -1, 0.5], ["anchor", "Harbour Street", 0.47, 1, 0], ["bench", "Harbour Street", 0.56, -1, 3.14, "bench"], ["board", "Harbour Street", 0.45, -1, 0, "board"], ["pots", "Harbour Street", 0.66, -1, 0], ["fishboxes", "Harbour Street", 0.55, -1, 0.4], ["nets", "Harbour Street", 0.53, -1, 0.3], ["upturned", "Harbour Street", 0.58, -1, 1.3], ["pots", "Harbour Street", 0.40, -1, 0.2], ["fishboxes", "Harbour Street", 0.63, -1, 0.1], ["drums", "Harbour Street", 0.51, -1, 0], ["bench", "Harbour Street", 0.38, -1, 3.14], ["crane", "Harbour Street", 0.60, -1, 3.14],
         ["fire", "Harbour Street", 0.72, -1, 0, "fire"], ["upturned", "Cape Lane", 0.4, -1, 0.8], ["pots", "Cape Lane", 0.7, -1, 0.2], ["nets", "Cape Lane", 0.25, 1, 0], ["mast", "by:fish market", 0.3, 0, 0], ["drums", "by:boat shed", 0.2, 0, 0], ["mast", "by:bay fuel", 0.2, 0, 0], ["logs", "by:boat shed", 0.6, 0, 1]],
       people: [["nets", -1.2, 1.3, "fisherman"], ["nets", 1.3, 1.2, "fisherman"], ["pots", 0.6, 1.9, "fisherman"], ["door:drowned bell", 2.1, 2.1, "deckhand", { face: 0.6 }], ["door:drowned bell", 2.9, 2.9, "deckhand", { face: -2.3 }], ["door:fish market", -2.2, 2.2, "fishmonger", { face: 0.2 }], ["bench", 0, 0, "old captain", { sit: 0, as: "resident" }], ["board", 0.4, 1.3, "deckhand"], ["fire", 1.1, 0.7, "fisherman"], ["fire", -1.0, 0.9, "deckhand"], ["light", 6, 5, "lighthouse keeper", { face: 2.4 }], ["door:galley", -1.9, 2.1, "deckhand", { face: -0.6 }]],
     },
@@ -184,7 +184,7 @@
     const lanes = [], records = [];
     for (const s of streets) {
       if (s.highway) continue;
-      lanes.push({ pts: s.line, half: s.half, main: !!s.main, name: s.name, lamps: s.lamps });
+      lanes.push({ pts: s.line, half: s.half, main: !!s.main, name: s.name, lamps: s.lamps, surf: s.surf });
       for (let k = 0; k + 1 < s.line.length;) {
         let e = k + 1; const hz = (a, b) => Math.abs(s.line[b][0] - s.line[a][0]) >= Math.abs(s.line[b][1] - s.line[a][1]), H = hz(k, e);
         while (e + 1 < s.line.length && hz(e, e + 1) === H && Math.hypot(s.line[e + 1][0] - s.line[k][0], s.line[e + 1][1] - s.line[k][1]) < 20) e++;
