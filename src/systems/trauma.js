@@ -225,9 +225,12 @@
 
   // ---- emission --------------------------------------------------------------
   // sev is in ledger units past the bar; everything visual scales off it.
+  // (a crowd's body parts are placed by the joint: entities/pedinstance.js WHAT RIDES)
+  function fresh(a) { if (CBZ.pedInstanceFresh && a.group && !a.isPlayer) CBZ.pedInstanceFresh(a.group); }
   function bleed(a, sev, o) {
     o = o || {};
     const p = a.pos; if (!p) return;
+    fresh(a);
     const y = p.y + (o.y != null ? o.y : 1.0);
     const amt = Math.max(0.3, Math.min(1.9, 0.4 + sev * 0.9));
     if (CBZ.goreImpact) {
@@ -320,6 +323,7 @@
       if (!on() || !a || !a.pos || !CBZ.gore) return false;
       const pr = profile(cause);
       const o = a.isPlayer ? CBZ.player : a;
+      fresh(a);
       // THE MARK IS THE POINT FOR THE BLOODLESS ROWS — frost, char, ash, soak,
       // pallor. It runs before the blood branch so a death that draws no blood
       // still leaves a body you can read from across the slope.
