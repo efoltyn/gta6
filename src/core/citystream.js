@@ -1349,7 +1349,9 @@
           !ca.isInstancedBufferAttribute && !ca.normalized && ca.itemSize === 3 && ca.usage === 35044) {
         const cd = Object.getOwnPropertyDescriptor(ca, "array");
         const arr = cd && !cd.get ? cd.value : null;
-        if (arr instanceof Float32Array && arr.length > 0) {
+        // (a colour brighter than 1, some car parts have 1.3, does not go into a byte: it was cut, and they stood darker on a phone)
+        let over = false; if (arr) for (let k = 0; k < arr.length && !over; k++) over = arr[k] > 1.002;
+        if (!over && arr instanceof Float32Array && arr.length > 0) {
           const qC = new Uint8Array(arr.length);
           for (let k = 0; k < arr.length; k++) {
             const q = Math.round(arr[k] * 255);
