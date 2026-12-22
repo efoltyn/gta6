@@ -635,7 +635,8 @@
     const at = actor && actor.group && actor.group.position, P = CBZ.player;
     if (!at || !P || !P.pos) return false;
     if (Math.abs((at.y || 0) - (P.pos.y || 0)) > 0.9) return false;
-    const R = (P.radius || 0.38) + MARK_R + STEP_IN_GAP + STEP_IN_MAX + 0.06;
+    // his half-width, a gap, and the lean and half step a lift takes
+    const R = (P.radius || 0.38) + 0.36 + 0.1 + 0.6 + 0.06;
     const dx = at.x - P.pos.x, dz = at.z - P.pos.z;
     return dx * dx + dz * dz <= R * R;
   }
