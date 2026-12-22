@@ -1688,7 +1688,7 @@
     // a man whom a crowd has by the arms is not asked whether he would like to
     // strip the one who lies beside him
     if (CBZ.presStorm && CBZ.presStorm.hasHim && CBZ.presStorm.hasHim()) { handsDockOff(); return; }
-    let r = H.held();
+    let r = H.held(); const inHands = !!r;
     // SOMEBODY IS WAITING FOR YOUR ANSWER: the answers are buttons in the same
     // place (campaign_ui.js), so nobody is offered to be tackled over them, not
     // the one who stands beside him and not himself. A man in your hands stays
@@ -1714,6 +1714,11 @@
       const B = bodyVerbsFor(r ? t : null);
       if (B.set.length && B.t) { t = B.t; set = r ? r.set.concat(B.set) : B.set; }
     }
+    // SOMEBODY OF THE STATE'S HAS YOU IN HIS SIGHTS: giving up is under the thumb. (A
+    // tap on the man himself, forty metres off, while he shoots, is not a way to do it:
+    // on a phone nobody could. city/wayout.js offer, null when nobody has you.)
+    const up = !inHands && CBZ.wayOut && CBZ.wayOut.offer ? CBZ.wayOut.offer() : null;
+    if (up) { H.dock.show(set && set.length ? [up].concat(set).slice(0, 5) : up.alone, { name: up.name, off: r ? r.off : undefined }); handDock = true; return; }
     if (!t || !set || !set.length) { handsDockOff(); return; }
     const nm = t.name || (t.data && t.data.name) || "";
     H.dock.show(set, { name: typeof nm === "string" ? nm : "", off: r ? r.off : undefined });
