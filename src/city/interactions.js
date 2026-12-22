@@ -1677,6 +1677,9 @@
     const hk = H.game ? H.game() : null;
     if (g.state !== "playing" || !P || P.dead || CBZ.cityMenuOpen || pilotingAircraft() ||
       (CBZ.verbWheel && CBZ.verbWheel.isOpen()) || (hk && hk.can && !hk.can())) { handsDockOff(); return; }
+    // a man whom a crowd has by the arms is not asked whether he would like to
+    // strip the one who lies beside him
+    if (CBZ.presStorm && CBZ.presStorm.hasHim && CBZ.presStorm.hasHim()) { handsDockOff(); return; }
     let r = H.held();
     // SOMEBODY IS WAITING FOR YOUR ANSWER: the answers are buttons in the same
     // place (campaign_ui.js), so nobody is offered to be tackled over them, not
@@ -1686,7 +1689,16 @@
       let A = null; try { A = CBZ.campaignUI && CBZ.campaignUI.replies ? CBZ.campaignUI.replies() : null; } catch (e) { A = null; }
       if (A && A.labels && A.labels.length) { handsDockOff(); return; }
     }
-    if (!r && !(CBZ.cityHasGun && CBZ.cityHasGun())) r = H.near();
+    if (!r && !(CBZ.cityHasGun && CBZ.cityHasGun())) {
+      r = H.near();
+      // HIS OWN PEOPLE STAND CLOSE TO HIM ALL DAY: the four big buttons lay over
+      // the picture the whole time, for tackling the woman who guards him. For
+      // them they come with his fists up (a guard, a blow), or when one of them
+      // is on the floor and wants picking up. The same for the people of a crowd
+      // that is fighting: whoever only watches it is not asked whom to tackle.
+      if (r && r.t && r.kind !== "down" && !((P._fighting || 0) > 0 || P._blocking) &&
+        ((CBZ.protection && CBZ.protection.his && CBZ.protection.his(r.t)) || (r.t._mob && CBZ.mob && CBZ.mob.brawl && CBZ.mob.brawl(r.t)))) r = null;
+    }
     let t = r && r.t, set = r && r.set;
     // a body: its Loot / Strip / Unstrap join (or, for the dead, make) the dock;
     // a drawn gun does not hide them (the shooting is over, the pockets are not)

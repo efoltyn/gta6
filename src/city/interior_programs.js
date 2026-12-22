@@ -4774,7 +4774,7 @@
   }
   const NOCAST = { cast: false };
   const SOLID = { cast: false, solid: true };
-  const OVAL_CAST = { cast: true };
+  const OVAL_CAST = { cast: true }, OVAL_WALL = { cast: true, los: true, inner: true };      // (the wall itself stops a look and a round)
   // how far a drawn structural box stands inside the solid one its finish
   // covers (see stateWall). 3 cm: a face 3.6 cm behind the plaster is
   // separate on any depth buffer at any distance inside a room.
@@ -5081,7 +5081,8 @@
       const sh = { d0: 0, d1: 0, l0: 0, l1: 0, y0: head ? WALL_INSET : 0, y1: 0 };
       if (axis === "d") { sh.d0 = sh.d1 = WALL_INSET; sh.l0 = openA ? WALL_INSET : 0; sh.l1 = openC ? WALL_INSET : 0; }
       else { sh.l0 = sh.l1 = WALL_INSET; sh.d0 = openA ? WALL_INSET : 0; sh.d1 = openC ? WALL_INSET : 0; }
-      const o2 = { cast: true, solid: true, shrink: frameShrink(F, sh) };
+      // (los: a look and a round stop at it too. It held a body and nothing else: guards shot through it, and a man was seen from the next room.)
+      const o2 = { cast: true, solid: true, los: true, inner: true, shrink: frameShrink(F, sh) };
       if (axis === "d") F.box(at, (a + c) / 2, y0, y1, T, c - a, col, o2);
       else F.box((a + c) / 2, at, y0, y1, c - a, T, col, o2);
       WALL_TALLY.solid++;
@@ -6053,8 +6054,8 @@
         const whole = parts.length === 1 && parts[0][0] === 0 && parts[0][1] === 1;
         if (win && whole) {
           const yb = ov.sill || 0.8, yt = Math.min(H - 0.5, ov.head || 3.1);
-          seg(a, c, 0, yb, wallOff, wallDep, col);
-          seg(a, c, yt, H, wallOff, wallDep, col);
+          seg(a, c, 0, yb, wallOff, wallDep, col, OVAL_WALL);
+          seg(a, c, yt, H, wallOff, wallDep, col, OVAL_WALL);
           // the window unit, on the inner face
           const pa = F.P(a.d, a.l), pc = F.P(c.d, c.l), cc = F.P(dc, lc);
           const vx = pc.x - pa.x, vz = pc.z - pa.z, L = Math.hypot(vx, vz);
@@ -6065,7 +6066,7 @@
           fseg("plaster", a, c, 0, yb, 0.003, 0.006, paint, true);
           fseg("plaster", a, c, yt, H, 0.003, 0.006, paint, true);
         } else {
-          const fm = seg(a, c, 0, H, wallOff, wallDep, col);
+          const fm = seg(a, c, 0, H, wallOff, wallDep, col, OVAL_WALL);
           facets++;
           if (fm) {
             // colliders every half metre along the facet: an ellipse is not a box
@@ -6121,10 +6122,10 @@
         if (!p) continue;
         if (g.dir === "d+" || g.dir === "d-") {
           const a = Math.min(p.d, g.to), z2 = Math.max(p.d, g.to);
-          if (z2 - a > 0.05) { F.box((a + z2) / 2, c, 0, H, z2 - a, T, col, { cast: true, solid: true, shrink: frameShrink(F, { l0: WALL_INSET, l1: WALL_INSET, d0: WALL_INSET, d1: WALL_INSET }) }); F.fbox("plaster", (a + z2) / 2, c, 0, H, z2 - a, T + 0.012, paint); }
+          if (z2 - a > 0.05) { F.box((a + z2) / 2, c, 0, H, z2 - a, T, col, { cast: true, solid: true, los: true, inner: true, shrink: frameShrink(F, { l0: WALL_INSET, l1: WALL_INSET, d0: WALL_INSET, d1: WALL_INSET }) }); F.fbox("plaster", (a + z2) / 2, c, 0, H, z2 - a, T + 0.012, paint); }
         } else {
           const a = Math.min(p.l, g.to), z2 = Math.max(p.l, g.to);
-          if (z2 - a > 0.05) { F.box(c, (a + z2) / 2, 0, H, T, z2 - a, col, { cast: true, solid: true, shrink: frameShrink(F, { d0: WALL_INSET, d1: WALL_INSET, l0: WALL_INSET, l1: WALL_INSET }) }); F.fbox("plaster", c, (a + z2) / 2, 0, H, T + 0.012, z2 - a, paint); }
+          if (z2 - a > 0.05) { F.box(c, (a + z2) / 2, 0, H, T, z2 - a, col, { cast: true, solid: true, los: true, inner: true, shrink: frameShrink(F, { d0: WALL_INSET, d1: WALL_INSET, l0: WALL_INSET, l1: WALL_INSET }) }); F.fbox("plaster", c, (a + z2) / 2, 0, H, T + 0.012, z2 - a, paint); }
         }
       }
       // an arch head over the gap in the curve

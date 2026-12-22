@@ -4507,7 +4507,7 @@
       _plHit.blocked = !!(res && res.blocked);
       _plHit.heavy = !!(res && res.heavy);
       _plHit.cal = att.swat ? 1.1 : 0.9;
-      if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(dmg, fx, fz, att.kind === "cop" ? "gunned down" : (melee ? "beaten in the street" : "killed in the street"), false, att, false, _plHit);
+      if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(dmg, fx, fz, att.kind === "cop" ? "gunned down" : att._stormer ? (melee ? "beaten to death by the crowd" : "shot by the crowd") : (melee ? "beaten in the street" : "killed in the street"), false, att, false, _plHit);
       if (melee && res && (CBZ.player.dead || (CBZ.vitals && CBZ.vitals.cuffable(CBZ.player)))) res.reaction = "none";
       if (!lawfulSecurityAct(att, tgt) && CBZ.cityNpcOffense) CBZ.cityNpcOffense(att, melee ? 22 : 40, melee ? "assault" : "shots-fired");
       return;
@@ -4640,9 +4640,10 @@
      frame, with what is in his hand (struck(), then this tick), before his own
      post has had a word in it: one shove at the gate, one man shot dead. The
      state's people keep their fingers off the trigger for a member of a crowd
-     who carries nothing, unless they were ordered to (city/orders.js) or he is
-     one of those who broke in: they have their hands for him. */
-  function handsForHim(att, tgt) { return !!(tgt._mob && !tgt.armed && !tgt._stormer && !att._order && stateMan(att)); }
+     who carries nothing, unless they were ordered to (city/orders.js), or he is
+     inside the house, or they are being beaten to death: they have their hands
+     for him. */
+  function handsForHim(att, tgt) { return !!(tgt._mob && !tgt.armed && !tgt._stormIn && !att._order && stateMan(att) && !(tgt._stormer && att.hp < (att.maxHp || 100) * 0.4)); }
   function mateInLane(att, tgt, d) {
     const st = stateMan(att);
     if (!(d > 1.4) || !(st || att.gang || att.faction)) return 0;
@@ -6019,6 +6020,10 @@
   function reactToPlayer(ped, dpl, playerArmed, bnd) {
     const P = CBZ.player, B = A0();
     if (P.dead || youAreTheVictim()) { ped.approach = null; return false; }
+    // The street's own ideas (a beating, a lifted wallet, "You hiring?") are for the street. One of a crowd is there for something else, and nobody asks a
+    // man for work whom others have by the arms. (Page, storm7: put out of office alive, and beaten to death a quarter of a minute later by a woman of the
+    // crowd who had taken him for a passer-by; and "I can drive. I can keep quiet." on his own doorstep.) Whoever he hits still hits back: struck().
+    if (ped._mob || ped._stormer || (CBZ.verbs && CBZ.verbs.playerHeld && CBZ.verbs.playerHeld())) { ped.approach = null; ped._windup = null; return false; }
     // a reaction "intent" already in flight: an approacher walking up to you.
     // (runs even on cooldown — the cooldown only gates picking a NEW intent.)
     if (ped.approach) {

@@ -6174,7 +6174,8 @@
       if (o.los) { CBZ.losBlockers.push(m); losMeshes.push(m); }
       // the shell's structure (walls, slabs, parapets, the foundation): fixed
       // planes no dressing may share (facadeOpenings.resolveCoplanar)
-      if (o.los || o.fixed) structBoxes.push([lx - bw / 2, lx + bw / 2, ly - bh / 2, ly + bh / 2, lz - bd / 2, lz + bd / 2]);
+      // (inner: a partition between two rooms stops a look, and is no plane the outside is dressed against)
+      if ((o.los && !o.inner) || o.fixed) structBoxes.push([lx - bw / 2, lx + bw / 2, ly - bh / 2, ly + bh / 2, lz - bd / 2, lz + bd / 2]);
       return m;
     }
 

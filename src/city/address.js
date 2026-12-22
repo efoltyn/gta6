@@ -903,7 +903,11 @@
     // without spilling into the gate or facing into the east fence
     let at = { x: P.at.x, z: P.at.z }, face = P.face;
     if (P.id === "mansion") openMansionPen();
-    if (P.id === "mansion" && CBZ.presidentPublic && CBZ.presidentPublic.protests && CBZ.presidentPublic.protests().length) {
+    // (a crowd that is against him is there already: his people come up the same
+    // street and stand down it from them, in his colours, over a minute or two)
+    const across = P.id === "mansion" && CBZ.presidentPublic && CBZ.presidentPublic.acrossFrom ? CBZ.presidentPublic.acrossFrom(size) : null;
+    if (across) { at = { x: across.x, z: across.z }; face = across.face; for (let i = 0; i < G.length; i++) { G[i].color = colorOf(myParty()); G[i].shirt = 0.72; G[i].cap = 0.6; } }
+    else if (P.id === "mansion" && CBZ.presidentPublic && CBZ.presidentPublic.protests && CBZ.presidentPublic.protests().length) {
       const pen = CBZ.perimeter ? CBZ.perimeter.pen("execmansion") : null;
       if (pen && pen.along && pen.out) {
         const gz = pen.gate ? pen.gate.z : (P.at.z - 8.2);
@@ -916,12 +920,13 @@
     }
     const id = CBZ.mob.form({ at: at, face: face, size: size, side: "supporters", groups: G, slogans: slogansFor(stolen, "supporters"),
       flag: CBZ.flags && CBZ.flags.home ? CBZ.flags.home() : null, violent: stolen ? 0.55 : 0.18, anger: stolen ? 0.65 : 0.42,
-      kind: stolen ? "march" : "rally", place: P.name,
+      kind: stolen ? "march" : "rally", place: P.name, arrive: across ? { secs: 95, first: 30 } : null,
       width: P.id === "capitol" ? 22 : 16 });
     if (!id) {
       if (P.id === "mansion") closeMansionPen();
       return null;
     }
+    if (across) CBZ.presidentPublic.theirsAndHis(id, size, !o.own);
     S().lastRally = { id: id, place: P.id, day: day(), size: size };
     if (CBZ.transfer && CBZ.transfer.onRally) { try { CBZ.transfer.onRally(id, P.id, size); } catch (e) {} }
     else if (P.route) CBZ.mob.march(id, P.route, false);
