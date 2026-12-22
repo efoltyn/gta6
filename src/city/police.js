@@ -3003,6 +3003,23 @@
     // (CUT: "🚓 Pursuit unit moving to intercept!" — radio chatter you can't
     // hear, about a cruiser you're about to SEE in your mirror.)
   }
+  /* A CHASE IS WHAT TWO CARS CAN DO. A unit was given a pace once, from your car's traffic cruise and
+     your stars: 34 to 54 mph, whatever you did. Now it goes as fast as you do and a little more, up to what
+     its own car can (CBZ.cityCarPerf: a patrol car about 130). A Furia leaves it on a straight, a Kanzler
+     hardly, a van never. It keeps to the streets while it is far and drives AT you only from close by, so
+     it is by corners that you lose it; four hundred metres behind, it has lost you. */
+  const CHASE_NEAR = 26, CHASE_LOST = 400, CHASE_LAT = 7.4;
+  function chasePerf(c) { return CBZ.cityCarPerf ? CBZ.cityCarPerf(c) : { top: 40, brake: 9, pull: function (v) { return Math.max(0, 7 * (1 - v / 46)); } }; }
+  function chasePace(tv, d, F) { return Math.min(F.top, Math.max(9, tv + 4 + Math.max(0, d - 12) * 0.16)); }
+  // the streets, to where you will be: city/vehicles.js stepRouteDrive drives it. -> false: no street to take
+  function chaseByStreet(c, tgt, tv, d, F) {
+    if (!CBZ.cityRouteDrive || !CBZ.roadGraph) return false; const lead = tv > 4 ? 2.2 + 26 / tv : 0, lx = (tgt.vx || 0) * lead, lz = (tgt.vz || 0) * lead, x = tgt.pos.x + lx, z = tgt.pos.z + lz; let rd = c._routeDrive;
+    if (!rd || !rd._chase) { rd = CBZ.cityRouteDrive(c, { mode: "pursuit", target: CBZ.city && CBZ.city.playerActor, goalX: x, goalZ: z, topV: F.top, capTop: F.top, latA: CHASE_LAT, brakeA: Math.min(8.5, F.brake), allowOffRoad: true, offRoadTopV: 13, dirty: true }); if (!rd) return false; rd._chase = 1; c.ai = true; c.reckless = true; c.turning = null; }
+    rd.leadX = lx; rd.leadZ = lz; rd.topV = chasePace(tv, d, F); rd.pull = F.pull(Math.abs(c.v || 0)); return true;
+  }
+  function chaseOffStreet(c) { if (c._routeDrive && c._routeDrive._chase) { c._routeDrive = null; c.ai = false; c._thread = null; } }
+  // whoever is after somebody with the bar on: the traffic draws aside for them too (city/roadsense.js)
+  CBZ.cityPursuers = function () { return pursuers; };
   function updatePursuers(dt) {
     const P = CBZ.player, stars = g.wanted | 0;
     const pc = (P && P.driving && P._vehicle && !P._vehicle.dead) ? P._vehicle : null;
@@ -3013,6 +3030,7 @@
       const tgt = pc && (stars >= 3 || (c && c._unitResp && stars >= 1)) ? pc : null;
       if (!c || c.dead || c.player || c._roadblock || c.wreckT > 0 || !tgt) {
         // a unit is let go to updateUnits (it stops and its crew gets out, or it stands down)
+        if (c) chaseOffStreet(c);
         if (c && !c.dead && !c.player && !c._unitResp) { c._pursuit = false; c.ai = true; c.reckless = false; c.abandoned = false; }
         pursuers.splice(i, 1); continue;
       }
@@ -3021,17 +3039,23 @@
       const side = (i % 2) ? 1 : -1;
       const px = -Math.cos(tgt.heading || 0), pz = Math.sin(tgt.heading || 0);   // perpendicular to target heading
       const behX = -Math.sin(tgt.heading || 0), behZ = -Math.cos(tgt.heading || 0);
-      const aimX = tgt.pos.x + behX * 1.2 + px * side * 1.1;
-      const aimZ = tgt.pos.z + behZ * 1.2 + pz * side * 1.1;
+      // (from three stars on it means to put you off the road; before that it sits on your tail, the bar in your mirror)
+      const ram = stars >= 3, back = ram ? 1.2 : 8.5, off = ram ? 1.1 : 0;
+      const aimX = tgt.pos.x + behX * back + px * side * off;
+      const aimZ = tgt.pos.z + behZ * back + pz * side * off;
       const dx = aimX - c.pos.x, dz = aimZ - c.pos.z, d = Math.hypot(dx, dz) || 1;
+      const F = chasePerf(c), tv = Math.hypot(tgt.vx || 0, tgt.vz || 0), street = !!(c._routeDrive && c._routeDrive._chase);
+      if (d > CHASE_LOST) { chaseOffStreet(c); if (c._unitResp) c._lostYou = true; else { c._pursuit = false; c.ai = true; c.reckless = false; c.road = null; } pursuers.splice(i, 1); continue; }
+      if ((d > (street ? CHASE_NEAR : CHASE_NEAR + 12) || (CBZ.cityDriveClear && !CBZ.cityDriveClear(c, tgt.pos.x, tgt.pos.z))) && chaseByStreet(c, tgt, tv, d, F)) continue;
+      chaseOffStreet(c);
       let want = Math.atan2(dx / d, dz / d), cap = 1e9;
       // people on foot are not what it is after: it swerves past them, and brakes when it cannot (city/roadsense.js)
       if (CBZ.road && CBZ.road.swerve) { const S = CBZ.road.swerve(c, want, null); want = S.h; cap = S.cap; if (cap < 1.5 && Math.abs(c.v || 0) < 1) { if ((c._hootT = (c._hootT || 0) + dt) > 0.6) { c._hootT = -1.2; if (CBZ.road.horn) CBZ.road.horn(c); if (CBZ.sfx) try { CBZ.sfx("horn", { dist: Math.hypot(c.pos.x - P.pos.x, c.pos.z - P.pos.z) }); } catch (e) {} } } }
-      c.heading = lerpAngle(c.heading || 0, want, 1 - Math.pow(0.0006, dt));
+      { const h0 = c.heading || 0, h1 = lerpAngle(h0, want, 1 - Math.pow(0.0006, dt)), most = 9 / Math.max(4, Math.abs(c.v || 0)) * dt; let dh = h1 - h0; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI; c.heading = h0 + Math.max(-most, Math.min(most, dh)); }          // (its tyres hold no more than yours)
       // accelerate up to pursuit speed; ease near contact so it nudges, not teleports
-      const cruise = Math.min(c.baseV, cap);
-      c.v = c.v + Math.max(-22 * dt, Math.min(16 * dt, cruise - (c.v || 0)));
-      c.v = Math.max(Math.min(2, cap), c.v);
+      const cruise = Math.min(ram ? chasePace(tv, d, F) : Math.min(F.top, Math.max(0, tv + (dx * Math.sin(c.heading || 0) + dz * Math.cos(c.heading || 0)) * 0.7)), cap);
+      c.v = c.v + Math.max(-22 * dt, Math.min((F.pull(Math.abs(c.v || 0)) + 1) * dt, cruise - (c.v || 0)));
+      c.v = Math.max(ram ? Math.min(2, cap) : 0, c.v);
       c.pos.x += Math.sin(c.heading) * c.v * dt;
       c.pos.z += Math.cos(c.heading) * c.v * dt;
       // full oriented hull (body circle + front probe) — these are real cars
@@ -3220,7 +3244,7 @@
   }
   function unitStop(car) {
     const r = car._unitResp;
-    const pi = pursuers.indexOf(car); if (pi >= 0) pursuers.splice(pi, 1);
+    const pi = pursuers.indexOf(car); if (pi >= 0) pursuers.splice(pi, 1); chaseOffStreet(car);
     r.phase = "stop"; r.t = 0;
     // Human reaction beat before the brakes lock and officers reach for latches
     r.reactT = (r.shotHit ? 0.22 : 0.34) + rng() * 0.12;
@@ -3232,7 +3256,7 @@
   }
   function unitStandDown(car) {
     const i = _responding.indexOf(car); if (i >= 0) _responding.splice(i, 1);
-    const pi = pursuers.indexOf(car); if (pi >= 0) pursuers.splice(pi, 1);
+    const pi = pursuers.indexOf(car); if (pi >= 0) pursuers.splice(pi, 1); chaseOffStreet(car);
     if (car._rbBar && CBZ.emergencyKit) CBZ.emergencyKit.dark(car._rbBar);
     if (CBZ.carSetBrake) CBZ.carSetBrake(car, false);
     const r = car._unitResp; car._unitResp = null;
@@ -3421,6 +3445,7 @@
       if (car._rbBar && CBZ.emergencyKit) { r.flashT += dt; CBZ.emergencyKit.flash(car._rbBar, r.flashT); }
       if (r.phase === "pursue") {
         if (pursuers.indexOf(car) >= 0) continue;
+        if (car._lostYou) { car._lostYou = false; unitStandDown(car); continue; }          // (four hundred metres behind: it has lost you)
         // updatePursuers let it go: it hit something (a PIT is a crash too),
         // you left your car, or the stars went
         if (car._crash && car._crash.on) continue;      // still sliding from the hit: vehicles.js slideCar has it

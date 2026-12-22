@@ -144,9 +144,9 @@
     lowrider:   { class: "lowrider", accel: 0.92, top: 0.96, turn: 0.90, grip: 0.92, brake: 0.92, drift: 1.2, roll: 1.1 },
     "tesla-s":  { class: "sports", accel: 1.20, top: 1.08, turn: 1.04, grip: 1.10, brake: 1.05, drift: 0.9, roll: 0.5 },
     // the front wheels pull, and there is not much to pull with: it goes where one points it and takes its time
-    vista:      { class: "compact", accel: 1.18, top: 1.10, turn: 1.0, grip: 1.0, brake: 1.0, drift: 1.0, roll: 0.80 },
+    vista:      { class: "compact", accel: 0.87, top: 1.10, turn: 1.0, grip: 1.0, brake: 1.0, drift: 1.0, roll: 0.80 },
     // two tons and a half: it gathers itself, then nothing passes it; it leans before it turns
-    kanzler:    { class: "sedan",  accel: 1.08, top: 1.14, turn: 0.90, grip: 1.08, brake: 1.08, drift: 0.92, roll: 0.85 },
+    kanzler:    { class: "sedan",  accel: 0.93, top: 1.14, turn: 0.90, grip: 1.08, brake: 1.08, drift: 0.92, roll: 0.85 },
     "tesla-3":  { class: "sedan",  accel: 1.10, top: 1.00, turn: 1.02, grip: 1.04, brake: 1.0, drift: 0.95, roll: 0.6 },
     "tesla-x":  { class: "suv",    accel: 1.02, top: 0.96, turn: 0.86, grip: 0.92, brake: 0.95, drift: 1.0, roll: 1.0 },
     "tesla-y":  { class: "suv",    accel: 1.04, top: 0.98, turn: 0.90, grip: 0.94, brake: 0.96, drift: 1.0, roll: 0.95 },
@@ -168,7 +168,7 @@
     // the emergency fleet: police-package cruisers are tuned up from their
     // civilian classes (heavier brakes, stiffer springs); the heavies drive
     // like what they weigh — an 18 t pumper, a 9 t armoured truck
-    interceptor: { class: "suv",    accel: 1.10, top: 1.06, turn: 0.94, grip: 1.00, brake: 1.08, drift: 0.95, roll: 0.80 },
+    interceptor: { class: "suv",    accel: 1.10, top: 1.19, turn: 0.94, grip: 1.00, brake: 1.08, drift: 0.95, roll: 0.80 },
     pursuit:     { class: "muscle", accel: 1.16, top: 1.12, turn: 1.00, grip: 1.04, brake: 1.08, drift: 1.10, roll: 0.55 },
     ambulance:   { class: "van",    accel: 0.80, top: 0.86, turn: 0.72, grip: 0.80, brake: 0.82, drift: 1.10, roll: 1.35 },
     firetruck:   { class: "van",    accel: 0.62, top: 0.80, turn: 0.58, grip: 0.74, brake: 0.66, drift: 1.20, roll: 1.45 },
@@ -192,6 +192,7 @@
     }
     return DEFAULT_FEEL;
   }
+  CBZ.cityFeelFor = feelFor;
 
   // ---- SHINY MATERIAL API ---------------------------------------------------
   // world/carfx.js (loads BEFORE this file) publishes CBZ.vehicleMat(role,color,
