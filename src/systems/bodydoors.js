@@ -223,7 +223,7 @@
   function palm(actor, ch, leaf, K, y, key, hinge) {
     const V = CBZ.verbs, T3 = CBZ.THREE || (typeof THREE !== "undefined" ? THREE : null), p = posOf(actor);
     if (!V || !V.touch || !V.touchSurface || !T3 || !p || !ch || !ch.group || !leaf) { K._palmL = null; return false; }
-    if (!_pq) { _pq = new T3.Vector3(); _pn = new T3.Vector3(); }
+    if (!_pq) _pq = new T3.Vector3(); if (!_pn) _pn = new T3.Vector3();
     if (!K._palmL || K._palmOf !== actor || K._palmLeaf !== leaf) {
       _pp.x = p.x; _pp.y = y; _pp.z = p.z; K._palmArm = null;
       if (hinge) {
@@ -269,6 +269,45 @@
     const r = rec._palmL ? Math.max(0.35, Math.hypot(rec._palmL.x + leaf.position.x, rec._palmL.z + leaf.position.z)) : 0.6;
     // (past seventy degrees it is out of his arm's way: he lets go, and it swings the rest itself)
     return Math.min(0.72, Math.asin(Math.max(0, Math.min(1, (arm - s) / r))) / Math.max(0.5, Math.abs(ang || 1.6)));
+  }
+  /* AND PULLED, WHEN IT COMES TOWARDS HIM (a shop's door from inside). It is ajar as
+     he puts his hand out, he takes it by its edge a step and a half before the
+     doorway and swings it past himself to the wall as he walks on: the edge is in
+     front of him at 55 degrees and beside him when it is open, never further than
+     an arm. s0: where he has it in his hand; s1: where it is all the way open. */
+  let _pe = null;
+  function pull(rec, who, s, leaf, ang, dt) {
+    const V = CBZ.verbs, T3 = CBZ.THREE || (typeof THREE !== "undefined" ? THREE : null), hinge = leaf && leaf.parent;
+    if (rec._pw !== who) { rec._pw = who; rec._pt = 0; rec._ps = s; rec._palmL = null; rec._pe = null; }
+    rec._pt += dt || 0.016;
+    if (!T3 || !hinge || !walksAt(who) || s < 0.1 || s > 2.6 || rec._pt > 4) return null;
+    if (s < rec._ps - 0.02) { rec._ps = s; rec._pt = 0; }
+    if (!rec._pe || rec._plf !== leaf && rec._peOf !== leaf) {
+      // the leaf's free edge, in its hinge's frame, and the side of it he is on
+      const g = leaf.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox; leaf.updateMatrix();
+      let far = 0, ex = 0, ez = 0; const q = new T3.Vector3();
+      for (let i = 0; i < 4; i++) { q.set(i & 1 ? b.max.x : b.min.x, 0, i & 2 ? b.max.z : b.min.z).applyMatrix4(leaf.matrix); const d = Math.hypot(q.x, q.z); if (d > far) { far = d; ex = q.x; ez = q.z; } }
+      const ax = Math.abs(ex) > Math.abs(ez), half = ax ? Math.abs(ez) : Math.abs(ex), L = Math.abs(ax ? ex : ez), sg = Math.sign(ax ? ex : ez);
+      hinge.getWorldPosition(q); const p = who.pos, l = hinge.worldToLocal(q.set(p.x, q.y, p.z)), sd = Math.sign(ax ? l.z : l.x) || 1;
+      rec._pe = ax ? { x: sg * (L - 0.12), z: sd * (half + 0.02), nx: 0, nz: sd, r: L - 0.12 } : { x: sd * (half + 0.02), z: sg * (L - 0.12), nx: sd, nz: 0, r: L - 0.12 }; rec._peOf = leaf;
+    }
+    const E = rec._pe, k = bodyK(who.char), full = Math.abs(ang || 1.6), A0 = 0.96;
+    // (who comes close by the hinge has the whole leaf going past him: he takes it sooner)
+    hinge.getWorldPosition(_pq || (_pq = new T3.Vector3())); const by = Math.sqrt(Math.max(0, (_pq.x - who.pos.x) * (_pq.x - who.pos.x) + (_pq.z - who.pos.z) * (_pq.z - who.pos.z) - s * s));
+    const early = Math.max(0, Math.min(0.35, (0.62 - by) * 1.2)) * (E.r > 0.9 ? 1 : 0), s0 = E.r * 0.82 + 0.52 * k + early, s1 = Math.max(0.45, E.r * 0.86) + early;
+    who._mv.doorSlow = 0.12;
+    if (s < s0 + 0.32 && V && V.touch) {
+      if (!_pn) _pn = new T3.Vector3(); if (!_pe) _pe = new T3.Vector3(0, 1, 0);
+      hinge.updateWorldMatrix(true, false); const y = (who.pos.y || 0) + 1.12 * k; hinge.getWorldPosition(_pq); const ly = y - _pq.y;
+      _pq.set(E.x, ly, E.z); hinge.localToWorld(_pq); _pn.set(E.nx, 0, E.nz).transformDirection(hinge.matrixWorld);
+      const yaw = who.char.group.rotation.y, dx = _pq.x - who.pos.x, dz = _pq.z - who.pos.z, lat = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+      if (dx * Math.sin(yaw) + dz * Math.cos(yaw) > 0.02 && Math.hypot(dx, dz) < 0.86) {
+        if (!rec._pArm) { const P = who.char.parts || {}, d2 = function (o) { o.getWorldPosition(_pe); return (_pe.x - _pq.x) * (_pe.x - _pq.x) + (_pe.z - _pq.z) * (_pe.z - _pq.z); }; hinge.getWorldPosition(_pq); rec._pArm = P.la && P.ra && d2(P.la) < d2(P.ra) ? "l" : "r"; _pq.set(E.x, ly, E.z); hinge.localToWorld(_pq); }
+        _pe.set(0, 1, 0); V.touch(who, { point: _pq, normal: _pn, axis: _pe, kind: "handle", sustain: true, key: "door", step: false, arm: rec._pArm }); nHands++; rec._palmL = rec._pe;
+      } else rec._palmL = null;
+    }
+    const a = s >= s0 ? A0 * Math.max(0, Math.min(1, (s0 + 0.35 - s) / 0.35)) : A0 + (full - A0) * Math.max(0, Math.min(1, (s0 - s) / Math.max(0.1, s0 - s1)));
+    return Math.min(1, a / full);
   }
   function bodyK(ch) { const k = ch.group && ch.group.scale ? ch.group.scale.y : 1; return k > 0.3 && k < 1.6 ? k : 1; }
 
@@ -427,7 +466,7 @@
   CBZ.bodyDoors = {
     tag: tag, near: near, untag: untag, ahead: ahead, passable: passable, may: may, isOpen: isOpen,
     sync: prisonSync, tick: tick, isOfficer: isOfficer, openerNear: openerNear, prisonMay: prisonMay,
-    playerStep: playerStep, palm: palm, push: push, walksAt: walksAt,
+    playerStep: playerStep, palm: palm, push: push, pull: pull, walksAt: walksAt,
     opened: function () { return OPENED.length; },
     stats: function () {
       const top = Array.from(REFUSED_AT.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5);

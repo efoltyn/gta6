@@ -297,7 +297,7 @@
      the dial beside the brake, the small pills over the steering. */
   const DECK_SIZE = {
     pwrUp: { w: 100, h: 66 }, pwrDn: { w: 100, h: 66 },
-    fire: { w: 84, h: 84 }, bomb: { w: 70, h: 70 },
+    fire: { w: 84, h: 84 }, bomb: { w: 70, h: 70 }, flare: { w: 62, h: 62 },
     view: { w: 60, h: 48 }, dial: { w: 118, h: 118 },
     steerL: { w: 92, h: 70 }, steerR: { w: 92, h: 70 },
     gas: { w: 88, h: 120 }, brake: { w: 80, h: 84 },
@@ -374,6 +374,7 @@
       { id: "dial", x: { left: ["fire", "pwrUp"] } },
       { id: "pwrDn", x: { flush: ["pwrUp"] } },
       { id: "bomb", x: { over: ["fire"] } },
+      { id: "flare", x: { over: ["fire"] } },
       { id: "view", x: { over: ["dial"] } },
       { id: "stores", x: "R", stack: 1 },
       { id: "exit", x: "R", stack: 1 },
@@ -383,6 +384,7 @@
       { id: "fire", x: { left: ["pwrUp"] }, floor: 1 },
       { id: "pwrDn", x: { flush: ["pwrUp"] } },
       { id: "bomb", x: { over: ["fire"] } },
+      { id: "flare", x: { over: ["fire"] } },
       { id: "view", x: "R" },
       { id: "dial", x: "L" },
       { id: "stores", x: "R", stack: 1 },

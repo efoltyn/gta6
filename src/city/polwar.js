@@ -43,23 +43,12 @@
    front.position reaching 0/1.
 
    ADAPTATIONS FROM THE WAVE PROMPT (recorded here, not silently):
-     - FRONTS, REAL vs FALLBACK: worldmap.js's causeway/bridge regions all
-       connect biomes WITHIN the republic's own mainland territory (desert
-       <-> speedway, forest <-> Fort Brandt, snow <-> speedway, farmland <->
-       desert — see each biome_*.js's own header) or are simply absent: X3's
-       countries.js is explicit that the 4 new countries (veridia/kesh/
-       solara/mbeya) have "NO causeways to the mainland... reachable by air/
-       boat" (that file's own SITES comment). Net result: among the 5
-       country-kind records that exist THIS wave, no registered causeway/
-       bridge region ever sits between any two of them, so every front this
-       wave resolves through the documented FALLBACK — the straight
-       midpoint between the two sides' capital anchors (findCausewayBetween()
-       below still does the real search first, for free, against
-       CBZ.city.arena.regions by name match + on-segment projection — it is
-       the machinery X6b's civil war needs, since a country literally
-       splitting its OWN mainland territory in two very much DOES have a
-       real causeway between the fragments; it simply has nothing to find
-       yet). anchorForPolity() resolves ANY polity id (rect-bearing state/
+     - THE FRONT is a point on the road between the two sides (city/
+       frontline.js frontAt: gate to gate on the city's own road graph,
+       always on land), at `position` along it: 0 = sides[0] has lost, 1 =
+       sides[1] has. pushFront moves both. With no road between them it is
+       the nearest land on the line between their anchors.
+       anchorForPolity() resolves ANY polity id (rect-bearing state/
        city/federal records directly; a country via its COUNTRIES-table
        capital settlement, "republic" via its libertyville city record, and
        a generic fallback — the centroid of member cities via the parent
@@ -300,7 +289,7 @@
   }
 
   // ============================================================
-  //  GEOGRAPHY — capital anchors + the causeway/midpoint front pick.
+  //  GEOGRAPHY — capital anchors + the front's place.
   // ============================================================
   function capitalOf(countryId) {
     if (countryId === "republic") {
@@ -333,34 +322,12 @@
     }
     return { x: 0, z: 0 };
   }
-  // real causeway/bridge search: any registered region (city/worldmap.js's
-  // CBZ.registerCityRegion) whose name mentions causeway/bridge AND whose
-  // centre projects onto the segment between the two anchors (t in [.02,.98])
-  // within a plausible corridor width — see file header for why this finds
-  // nothing among today's 5 countries, but is real machinery for X6b.
-  function findCausewayBetween(a, b) {
-    const A = CBZ.city && CBZ.city.arena;
-    const regs = A && A.regions;
-    if (!regs || !regs.length) return null;
-    const abx = b.x - a.x, abz = b.z - a.z, len2 = abx * abx + abz * abz || 1;
-    let best = null, bestD = Infinity;
-    for (let i = 0; i < regs.length; i++) {
-      const r = regs[i];
-      if (!r.name || !/causeway|bridge/i.test(r.name)) continue;
-      const rcx = (r.minX + r.maxX) / 2, rcz = (r.minZ + r.maxZ) / 2;
-      const t = ((rcx - a.x) * abx + (rcz - a.z) * abz) / len2;
-      if (t < 0.02 || t > 0.98) continue;
-      const px = a.x + abx * t, pz = a.z + abz * t;
-      const d = Math.hypot(rcx - px, rcz - pz);
-      if (d > 500) continue;
-      if (d < bestD) { bestD = d; best = { x: rcx, z: rcz }; }
-    }
-    return best;
-  }
-  function placeFront(anchorA, anchorB) {
-    const cw = findCausewayBetween(anchorA, anchorB);
-    if (cw) return { x: cw.x, z: cw.z, real: true };
-    return { x: (anchorA.x + anchorB.x) / 2, z: (anchorA.z + anchorB.z) / 2, real: false };
+  // the front: on the road between the two (city/frontline.js frontAt), on land
+  function placeFront(aId, bId, position) {
+    const F = CBZ.frontline, q = F && F.frontAt ? F.frontAt(aId, bId, position == null ? 0.5 : position) : null;
+    if (q) return { x: q.x, z: q.z, real: !!q.road };
+    const a = anchorForPolity(aId), b = anchorForPolity(bId);
+    return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, real: false };
   }
 
   // ============================================================
@@ -418,8 +385,7 @@
     const aggressor = (mulA * milA.readiness >= mulB * milB.readiness) ? aId : bId;
     const intensity = isFinite(opts.intensity) ? clampNum(0.4, 3, opts.intensity)
       : clampNum(0.5, 3, 1 + (Math.max(mulA, mulB) - 1) * 0.6);
-    const anchorA = anchorForPolity(aId), anchorB = anchorForPolity(bId);
-    const fg = placeFront(anchorA, anchorB);
+    const fg = placeFront(aId, bId, 0.5);
     const front = { id: "front" + (S.nextFrontId++), x: fg.x, z: fg.z, real: fg.real, position: 0.5, collapsedSide: null };
     const day = CBZ.worldDay ? CBZ.worldDay() : 0;
     const war = {
@@ -438,7 +404,7 @@
     }
     const label = nameOf(aId) + " declares war on " + nameOf(bId);
     // no banner: the TV reports it off the "war-declared" event below
-    if (CBZ.cityFeed) CBZ.cityFeed("" + label + (front.real ? ", the front opens at the causeway." : ", the front opens at the border."), "#ff6a5e");
+    if (CBZ.cityFeed) CBZ.cityFeed("" + label + ", and both armies are on the road.", "#ff6a5e");
     war.log.push({ day: day, kind: "declared", text: label });
     emitBus("war-declared", {
       warId: war.id, attacker: aId, attackerName: nameOf(aId), defender: bId, defenderName: nameOf(bId), target: bId,
@@ -673,6 +639,15 @@
   // ============================================================
   //  PER-WAR DAILY TICK
   // ============================================================
+  /* A COUNTRY THAT CAN STAND NO MORE GIVES UP: asked after every battle
+     (frontline.js apply) and every day. If both are past it, the wearier. */
+  function exhausted(war) {
+    if (!war || war.ended) return false;
+    const a = war.sides[0], b = war.sides[1], fa = war.fatigue[a] || 0, fb = war.fatigue[b] || 0;
+    if (Math.max(fa, fb) < FATIGUE_T) return false;
+    endWar(war.id, fa >= fb ? a : b, "war exhaustion");
+    return true;
+  }
   function tickWar(war, day) {
     if (war.ended) return;
     const aId = war.sides[0], bId = war.sides[1];
@@ -697,8 +672,7 @@
     }
 
     tickFatigue(war, aId); tickFatigue(war, bId);
-    if (war.fatigue[aId] >= FATIGUE_T) { endWar(war.id, aId, "war exhaustion"); return; }
-    if (war.fatigue[bId] >= FATIGUE_T) { endWar(war.id, bId, "war exhaustion"); return; }
+    if (exhausted(war)) return;
 
     checkConscription(aId, day); checkConscription(bId, day);
     checkDesperate(aId, war, day); checkDesperate(bId, war, day);
@@ -758,6 +732,7 @@
     f.position = clampNum(0, 1, f.position + (w.sides[0] === attackerId ? shift : -shift));
     if (f.position <= 0) f.collapsedSide = w.sides[0];
     else if (f.position >= 1) f.collapsedSide = w.sides[1];
+    else { const q = placeFront(w.sides[0], w.sides[1], f.position); f.x = q.x; f.z = q.z; f.real = q.real; }
     if (f.collapsedSide) endWar(w.id, f.collapsedSide, "front collapse");
   }
   function strikeOn(targetId, attackerId, power) {
@@ -855,7 +830,7 @@
     declareWar: declareWar,
     endWar: endWar,
     warsOf: warsOf,
-    frontsOf: frontsOf,
+    frontsOf: frontsOf, warOf: warOf, exhausted: exhausted,
     militaryOf: militaryOf,
     activeWarFor: activeWarFor,
     allWars: allWars,
@@ -887,7 +862,7 @@
     // harness/test-only hooks — not part of the public contract (mirrors
     // regimes.js's own _forceGov / militia.js's own _forceCrackdown precedent).
     _state: state, _combatPower: combatPower, _anchorForPolity: anchorForPolity,
-    _findCausewayBetween: findCausewayBetween, _capitalOf: capitalOf,
+    _capitalOf: capitalOf,
     _forceDesperate: function (id, kind) {
       const rec = CBZ.polity.get(id), mil = ensureMilitary(id);
       const w = activeWarFor(id);

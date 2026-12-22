@@ -1279,7 +1279,7 @@
   CBZ.pedInstanceForget = function (g) { const r = g && rigs.get(g); if (r) dropRig(r); };
   CBZ.pedInstanceReveal = function (obj) {
     if (!obj || !obj.traverse) return obj;
-    obj.traverse(function (o) { if (o.layers && o.layers.mask === HIDE_MASK) o.layers.mask = 1; });
+    obj.traverse(function (o) { if (o.layers && o.layers.mask === HIDE_MASK && !o._wset) o.layers.mask = 1; });      // (a wound that a set of its own draws stays off: systems/wounds.js)
     return obj;
   };
 
@@ -1456,7 +1456,7 @@
     for (let i = 0; i < c0.length; i++) st.push(c0[i]);
     while (st.length) {
       const o = st.pop();
-      if (o.visible === false) continue;
+      if (o.visible === false || o._wset) continue;         // (a wound is drawn by the wounds' own sets: systems/wounds.js)
       if (o.matrixAutoUpdate) o.updateMatrix();
       // Compose from the PARENT'S freshly-written matrixWorld, never from
       // this node's own (which may be a frame stale, or never written at

@@ -4988,9 +4988,9 @@
     if (v < 0.25) return false;
     const va = vx * dr.inx + vz * dr.inz; if (va * across > 0 || Math.abs(va) < v * 0.3) return false;
     const T = Math.abs(across / va), at = side + (vz * dr.inx - vx * dr.inz) * T;         // where he crosses the door's line
-    if (Math.abs(at) > half + 0.45 || Math.abs(across) > 1.1 + v * 0.55) return false;
-    // from the side it opens away from: with his hand
-    if (across < 0 && (!dr._who || dr._pw !== dr._who) && CBZ.bodyDoors && CBZ.bodyDoors.walksAt && CBZ.bodyDoors.walksAt(pd)) dr._who = pd;
+    if (Math.abs(at) > half + 0.45 || Math.abs(across) > (across > 0 ? 1.35 : 1.1) + v * 0.55) return false;
+    // with his hand: pushed from the side it opens away from, pulled from the other
+    if ((!dr._who || dr._pw !== dr._who) && CBZ.bodyDoors && CBZ.bodyDoors.walksAt && CBZ.bodyDoors.walksAt(pd)) dr._who = pd;
     return true;
   }
   const _pvA = new THREE.Vector3(), _pvB = new THREE.Vector3();
@@ -5208,9 +5208,10 @@
         const sg = dr.swingSign || 1;
         // pushed open by a hand, a leaf is as far open as he has come (systems/bodydoors.js push)
         if (target === 1 && dr._who && !playerNear) {
-          const wp = dr._who.pos, s = wp ? -((wp.x - dr.wx) * dr.inx + (wp.z - dr.wz) * dr.inz) : -9;
+          const wp = dr._who.pos, into = wp ? (wp.x - dr.wx) * dr.inx + (wp.z - dr.wz) * dr.inz : 9; if (dr._pw !== dr._who) { dr._pull = into > 0; dr._pArm = null; }
+          const s = wp ? (dr._pull ? into : -into) : -9;
           if (dr._pw !== dr._who || !dr._plf) dr._plf = dr.leaf2 && wp && dr.pivot2 && nearer(dr.pivot2, dr.pivot, wp) ? dr.leaf2 : dr.leaf;      // (of two leaves, the one he started on)
-          const lim = sg > 0 && CBZ.bodyDoors ? CBZ.bodyDoors.push(dr, dr._who, s, dr._plf, dr.maxAng, dt) : null;
+          const lim = sg > 0 && CBZ.bodyDoors ? CBZ.bodyDoors[dr._pull ? "pull" : "push"](dr, dr._who, s, dr._plf, dr.maxAng, dt) : null;
           if (lim == null) dr._who = null; else target = Math.max(dr.t, lim);
         }
         const rate = (dr._who ? 9.5 : 0) + 6.5 + (dr.open && playerNear ? (CBZ.player.speed || 0) * 2.2 : 0);
@@ -5237,7 +5238,7 @@
       // broadphase dirty, so every door that swung near you cost a full
       // grid rebuild — tens of ms — on the next collide: a hitch per door.)
       // (or as soon as a hand has it moving: he is right behind it)
-      if (dr.colIn && (dr.t > 0.30 || (dr._who && dr._pw === dr._who && dr._palmL && dr._ps < 0.6))) {
+      if (dr.colIn && (dr.t > 0.30 || (dr._who && dr._pw === dr._who && dr._palmL && !dr._pull && dr._ps < 0.6))) {
         CBZ.colliderRemove(dr.col);
         dr.colIn = false;
         // the doorway is open; the leaf standing in the room is solid (systems/doorleaf.js)

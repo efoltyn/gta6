@@ -403,7 +403,7 @@
      The same for a President who is not you, while you are near enough to see it.
      ============================================================ */
   const H = { on: false };
-  const BAND = 5, SIGHT = 22, LOOK_T = 3.4;
+  const BAND = 5, SIGHT = 22, LOOK_T = 3.4, HOLD_MAX = 100;
   const now = function () { return (CBZ.now || 0) / 1000; };
   const phone = function () { return CBZ.deviceClass === "phone"; };
   function hy(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
@@ -568,6 +568,9 @@
   // ---- those in the way
   function blockers() {
     const T = H.block || (H.block = []); T.length = 0;
+    // he has told them to put their hands down, and they do; when it turns out that this will kill him, they do not for long
+    if (H.truce && H.mean === "kill" && H.t - (H.turned || 0) > 5) { H.truce = false; note("his men do not stand by any longer"); }
+    if (H.truce) return T;
     // (a man who has been beaten to the ground and has no gun is not in anybody's way any more, whether he gets up or not: two bands of five
     // fought the same four officers in front of the West Wing for five minutes, down and up again; page, storm3)
     const seen = new Set(), add = function (q) { if (q && !q.dead && q.pos && !(q.ko > 0) && !seen.has(q) && !q._stormer && !(H.down.has(q) && !q.armed)) { seen.add(q); T.push(q); } }, Pr = CBZ.protection;
@@ -586,7 +589,9 @@
     // he stands there, in front of them, and his men have empty hands: whoever is not between them or has not laid hands on this man is let be. (Eight
     // guards round him, nine seconds of fists with each: that was the time he had.)
     const q = himPos(), dh = q ? hy(p.pos, q) : 99, there = dh < 9 && Math.abs((q.y || 0) - (p.pos.y || 0)) < 1.6 && canSee(p.pos, q, himLow());
-    for (let i = 0; i < T.length; i++) { const g0 = T[i]; if (there && !g0.armed && g0.rage !== p && !between(p.pos, q, g0.pos)) continue; if (g0.dead || g0.ko > 0 || (p._st && p._st.skip === g0 && p._st.skipT > now()) || Math.abs((g0.pos.y || 0) - (p.pos.y || 0)) > 1.8 || (g0._stormN | 0) >= 3 && p.rage !== g0) continue; const d = hy(g0.pos, p.pos); if (d < bd) { bd = d; best = g0; } }
+    // (once he has been torn from them they know better: whoever has his hands free keeps one of the guards off the two who hold him)
+    const screen = H.taken > 1 && !!H.hold;
+    for (let i = 0; i < T.length; i++) { const g0 = T[i]; if (there && !screen && !g0.armed && g0.rage !== p && !between(p.pos, q, g0.pos)) continue; if (g0.dead || g0.ko > 0 || (p._st && p._st.skip === g0 && p._st.skipT > now()) || Math.abs((g0.pos.y || 0) - (p.pos.y || 0)) > 1.8 || (g0._stormN | 0) >= 3 && p.rage !== g0) continue; const d = hy(g0.pos, p.pos); if (d < bd) { bd = d; best = g0; } }
     return best && canSee(p.pos, best.pos) ? best : null;
   }
   function fightHim(p, t, isHim) {
@@ -668,7 +673,7 @@
       if (p.rage && p.rage === H.him.a) { if (!(H.mean === "kill" || H.armed) || himDead() || !canSee(p.pos, himPos(), himLow())) backFromFight(p); continue; }
       if (g0) {
         if (p.rage !== g0) { fightHim(p, g0); g0._stormN = (g0._stormN | 0) + 1; p._st.fT = now(); }
-        else if (!p.armed && (!g0.armed || !p._stormIn) && now() - p._st.fT > 9) { p._st.skip = g0; p._st.skipT = now() + 12; if (g0._stormN) g0._stormN--; backFromFight(p); }      // (fists against fists, and nobody falls: he did not come here for this man, he goes past him)
+        else if (!(H.taken > 1 && H.hold) && !p.armed && (!g0.armed || !p._stormIn) && now() - p._st.fT > 9) { p._st.skip = g0; p._st.skipT = now() + 12; if (g0._stormN) g0._stormN--; backFromFight(p); }      // (fists against fists, and nobody falls: he did not come here for this man, he goes past him)
         continue;
       }
       if (p.rage) { if (p.rage._stormN) p.rage._stormN--; backFromFight(p); }
@@ -828,11 +833,13 @@
   /* HIS MEN DO NOT STAND BY. A gun or none: whoever of them is in the room takes
      hold of the one who has him, or who is on him. */
   function guardsAnswer() {
-    const q = himPos(), T = H.block || []; if (!q || H.phase === "over") return;
+    const q = himPos(), T = H.block || []; if (!q || H.phase === "over" || H.truce) return;       // (he has told them to stop)
     for (let i = 0; i < T.length; i++) {
       const g0 = T[i]; if (!g0 || g0.dead || g0.ko > 0 || !g0.pos || (g0.rage && !g0.rage.dead) || hy(g0.pos, q) > 8 || Math.abs((g0.pos.y || 0) - (q.y || 0)) > 1.6) continue;
       let best = null, bd = 9;
-      for (let k = 0; k < H.bands.length; k++) for (let j = 0; j < H.bands[k].men.length; j++) { const p = H.bands[k].men[j]; if (!able(p) || !(hasHim(p) || p.rage === H.him.a)) continue; const d = hy(p.pos, g0.pos) + (p._onMe && p._onMe !== g0 && able(p._onMe) ? 3 : 0); if (d < bd && canSee(g0.pos, p.pos)) { bd = d; best = p; } }
+      // somebody of theirs is on him already: that one first
+      if (H.taken > 1 && (g0._stormN | 0) > 0) for (let k = 0; k < H.bands.length && !best; k++) for (let j = 0; j < H.bands[k].men.length; j++) { const p = H.bands[k].men[j]; if (able(p) && p.rage === g0 && hy(p.pos, g0.pos) < 3) { best = p; break; } }
+      if (!best) for (let k = 0; k < H.bands.length; k++) for (let j = 0; j < H.bands[k].men.length; j++) { const p = H.bands[k].men[j]; if (!able(p) || !(hasHim(p) || p.rage === H.him.a)) continue; const d = hy(p.pos, g0.pos) + (p._onMe && p._onMe !== g0 && able(p._onMe) ? 3 : 0); if (d < bd && canSee(g0.pos, p.pos)) { bd = d; best = p; } }
       if (!best) continue;
       best._onMe = g0; g0.moveOrder = null; g0.controlled = false; g0.path = null; g0.pause = 0; g0.rage = best; g0.state = "fight"; if (g0.target && g0.target.set) g0.target.set(best.pos.x, 0, best.pos.z);
     }
@@ -846,8 +853,18 @@
     if (!S) { H.noHold = (H.noHold | 0) + 1; return false; }
     offWalk(p); p.moveOrder = null; p.controlled = true;
     if (!h.player) { offWalk(h.a); h.a.moveOrder = null; h.a.controlled = true; h.a.path = null; h.a.rage = null; h.a.state = "walk"; }
-    H.hold = { S: S, a: p, b: null, pts: null, i: 0, t: 0 }; H.taken++; H.fresh = H.t; H.sayT = 0; shout(p, "take", 2.6); note("held by " + (p.name || "?"));
+    H.hold = { S: S, a: p, b: null, pts: null, i: 0, t: 0 }; H.taken++; H.fresh = H.t; if (H.heldAt == null) H.heldAt = H.t; H.sayT = 0; shout(p, "take", 2.6); note("held by " + (p.name || "?"));
     return true;
+  }
+  /* SEVEN SECONDS IN ONE PLACE (three abreast on a stair, a chair, a guard in the
+     doorway): the one who has him takes him along by himself, along the way they
+     know, whoever stands there. The way was found for a walking man, so it goes
+     through no wall. */
+  function carry(K, q, w, d, ux, uz, dt) {
+    const A = K.a.pos, s = Math.min(d, 1.5 * dt), k = Math.min(1, s / Math.max(d, 0.05)), up = ((w.y || 0) - (q.y || 0)) * k;
+    for (const o of [A, q]) { o.x += ux * s; o.z += uz * s; o.y = (o.y || 0) + up; }
+    K.a.moveOrder = null; K.a.path = null; if (K.a.target && K.a.target.set) K.a.target.set(A.x, 0, A.z);
+    if (K.a.group) K.a.group.rotation.y = Math.atan2(ux, uz);
   }
   function tickHold(dt) {
     const K = H.hold, V = CBZ.verbs, q = himPos(); if (!K) return;
@@ -862,7 +879,7 @@
     if (K.S.phase === "approach" && K.t > 4) {                         // a table between them: he lets that be, and goes round
       try { V.release(K.S); } catch (e) {} if (V.cancel) { try { V.cancel(K.S); } catch (e) {} } K.a._st && (K.a._st.no = now() + 3); H.hold = null; return;
     }
-    if (!K.b && K.S.phase !== "approach" && V.assist) { let best = null, bd = 6; for (let k = 0; k < H.bands.length; k++) for (let i = 0; i < H.bands[k].men.length; i++) { const p = H.bands[k].men[i]; if (p !== K.a && able(p) && p.state !== "fight" && hy(p.pos, q) < bd && Math.abs((p.pos.y || 0) - (q.y || 0)) < 1) { bd = hy(p.pos, q); best = p; } } if (best) { offWalk(best); best.moveOrder = null; if (V.assist(best, K.S)) K.b = best; } }
+    if (!K.b && !K.carry && K.S.phase !== "approach" && V.assist) { let best = null, bd = 6; for (let k = 0; k < H.bands.length; k++) for (let i = 0; i < H.bands[k].men.length; i++) { const p = H.bands[k].men[i]; if (p !== K.a && able(p) && p.state !== "fight" && hy(p.pos, q) < bd && Math.abs((p.pos.y || 0) - (q.y || 0)) < 1) { bd = hy(p.pos, q); best = p; } } if (best) { offWalk(best); best.moveOrder = null; if (V.assist(best, K.S)) K.b = best; } }
     if (K.b && !able(K.b)) { if (V.unassist) V.unassist(K.b); K.b = null; }
     if (H.phase === "out") return;                                  // (they stand with him between them)
     if (!K.pts && K.S.phase !== "approach" && K.t > 0.6) {
@@ -878,6 +895,9 @@
     if (d < (K.i < K.pts.length - 1 ? 0.34 : 0.8)) { K.i++; K.pd = null; K.stuck = 0; if (K.i >= K.pts.length) onTheStep(); return; }          // (three abreast through a doorway: no corner is cut)
     if (K.pd == null || d < K.pd - 0.02) { K.pd = d; K.stuck = 0; } else K.stuck += dt;
     // no way on (somebody, a chair, a door): the way out again from where they are; the third time one point further along it
+    if (!K.at || hy(K.at, q) > 2 || Math.abs((K.at.y || 0) - (q.y || 0)) > 1) K.at = { x: q.x, y: q.y || 0, z: q.z, t: K.t };       // (two metres further on, whatever way)
+    if (K.t - K.at.t > 7 && !K.carry) { K.carry = true; note("they carry him"); if (K.b && V.unassist) { V.unassist(K.b); K.b = null; } }
+    if (K.carry) { carry(K, q, w, d, dx / d, dz / d, dt); return; }
     if (K.stuck > 3.5) { K.stuck = 0; K.pd = null; if ((K.again = (K.again | 0) + 1) % 3) K.pts = null; else if (K.i < K.pts.length - 1) K.i++; return; }
     const ux = dx / d, uz = dz / d, work = K.S.verb === "drag" ? 0 : K.S.work || 0.6;
     // (his own legs go nowhere by themselves meanwhile: city/wanted.js marchTo does the same)
@@ -935,6 +955,73 @@
     if ((SHOT.badT += 0.15) > 0.55) { const x = SHOT.x, z = SHOT.z; findShot(); if (CBZ.cineCam && Math.hypot(SHOT.x - x, SHOT.z - z) > 0.8) CBZ.cineCam.snap = true; }
   }
 
+  /* ---- WHAT HE CAN DO WHILE THEY HAVE HIM
+     Three words, and each can go either way. What decides: whether he ever
+     answered them at the gate (spoke to them, met their leader, gave in), whether
+     people have died of it, how angry they are, and a little the man who has him.
+       Plead      he gives his word on what they came for. They believe him: it is
+                  done (president_public.js giveIn), they let go of him, and he is
+                  still President. They do not: a blow, and on they go.
+       Stop them  he calls his men off. His men obey. The crowd has what it wants
+                  and nobody else is hurt, and nobody hands him to the law for the
+                  dead afterwards; or, with blood on it, somebody sees that nobody
+                  is in the way any more.
+       Resign     he is not the President any more from that word on. They let go
+                  of him there; or it is not enough, and the law has him as well.
+     No answer is an answer: they take him out. */
+  const ASK = { open: null, t: 0 };
+  function takeBackAsk() {
+    const UI = CBZ.campaignUI; if (!ASK.open) return;
+    const D = UI && UI.state ? UI.state().dialogue : null; if (D && D === ASK.open && UI.clearDialogue) { try { UI.clearDialogue(); } catch (e) {} }
+    ASK.open = null;
+  }
+  function askHim() {
+    const K = H.hold, UI = CBZ.campaignUI;
+    if (!K || !H.him.player || K.S.phase === "approach" || H.phase === "over" || H.done1 || !able(K.a)) { takeBackAsk(); return; }
+    if (ASK.open) { const D = UI && UI.state ? UI.state().dialogue : null; if (D !== ASK.open) ASK.open = null; else return; }
+    if (K.t < 1.4 || now() < ASK.t || !UI || !UI.say || (UI.state && UI.state().dialogue)) return;
+    const L = []; if (!H.did.plead) L.push({ id: "plead", label: "Plead" });
+    if (!H.truce && (H.block || []).some(function (q) { return q && !q.dead && !(q.ko > 0) && q.pos && hy(q.pos, himPos()) < 12; })) L.push({ id: "stop", label: "Stop them" });
+    L.push({ id: "resign", label: "Resign" });
+    const W = H.mean === "kill" || H.blood >= 0.35 ? ["People are dead. Say something.", "Look at me. Say it to me."] : ["Now you talk to us. Go on.", "What have you got to say?", "Well? We're listening now."];
+    let pr = null; try { pr = UI.say(K.a.name || "", W[(H.sayN | 0) % W.length], L, { actor: K.a, timeout: false }); } catch (e) { pr = null; }
+    ASK.t = now() + 9; if (!pr || !pr.then) return;
+    ASK.open = UI.state ? UI.state().dialogue : null;
+    pr.then(function (c) { ASK.open = null; ASK.t = now() + 7; if (c && H.hold && H.phase !== "over" && !H.done1) answer(c); });
+  }
+  // the same man on the same day answers the same way: no dice
+  function mood(p, salt) { const s = (p && p.name || "") + salt + (CBZ.worldDay ? CBZ.worldDay() | 0 : 0); let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); h ^= h >>> 15; return ((h >>> 0) % 1000) / 1000 - 0.5; }
+  function letLoose(line) { const K = H.hold, V = CBZ.verbs; H.hold = null; if (!K) return; if (K.b && V.unassist) V.unassist(K.b); try { V.release(K.S); } catch (e) {} if (line) say(K.a, line, 3.4); }
+  function answer(c) {
+    const K = H.hold, a = K.a, blood = Math.min(1, H.blood + H.killed * 0.07); let r = false;
+    if (H.did[c]) return; H.did[c] = 1;
+    if (c === "plead") {
+      say(PA(), "Listen to me. You'll have it. You have my word, in front of all of you.", 3.2);
+      const good = 0.42 + (H.heard ? 0.3 : -0.12) - blood * 0.7 - ((H.anger || 0.9) - 0.85) * 1.2 + mood(a, "plead") * 0.3 > 0.3;
+      let g0 = null; if (good) { try { g0 = CBZ.presidentPublic && CBZ.presidentPublic.crowdGive ? CBZ.presidentPublic.crowdGive() : null; } catch (e) { g0 = null; } }
+      r = !!(g0 && g0.ok); note("he gives his word: " + (r ? "they let go of him" : good ? "it is not his to give" : "they do not believe him"));
+      if (r) { letLoose("You said it. Everybody heard it. We'll hold you to that."); over("gave"); return; }
+      say(a, good ? "You can't even do that? Then what are you for?" : H.heard ? "You gave us your word before." : "Now you talk? You had a gate to talk at.", 3.2);
+      H.will = Math.min(1.2, H.will + 0.05); if (CBZ.cityHurtPlayer) { try { CBZ.cityHurtPlayer(9, a.pos.x, a.pos.z, "beaten by the crowd", false, a, true); } catch (e) {} }
+    } else if (c === "stop") {
+      say(PA(), "Stop! All of you. Hands down. Nobody else gets hurt for me.", 3.2); H.truce = true;
+      const T = H.block || []; for (let i = 0; i < T.length; i++) { const q = T[i]; if (!q || q.dead) continue; q.rage = null; q._stormN = 0; if (q.state === "fight" || q.state === "confront") q.state = "idle"; }
+      for (let k = 0; k < H.bands.length; k++) for (let i = 0; i < H.bands[k].men.length; i++) { const p = H.bands[k].men[i]; if (p.state === "fight" && p.rage !== H.him.a) backFromFight(p); }
+      r = blood * 0.9 - (H.heard ? 0.25 : 0) + mood(a, "stop") * 0.2 < 0.3; note("he calls his men off: " + (r ? "and nobody else is hurt" : "and somebody sees that nobody is in the way"));
+      if (r) { H.spared = true; H.will = Math.max(H.will, 0.6); say(a, "That's the first right thing you've done.", 3); }
+      else { letLoose("Nobody left to hide behind."); H.mean = "kill"; H.turned = H.t; }
+    } else {
+      say(PA(), "All right. All right! I resign. From this minute.", 3.2);
+      r = blood + mood(a, "resign") * 0.2 < 0.4; note("he resigns: " + (r ? "they let go of him" : "it is not enough for them"));
+      let S = null; const Pz = CBZ.presidency; H.done1 = true; H.told.resigned = 1;
+      if (Pz && Pz.oust) { try { S = Pz.oust({ how: "resigned in the hands of the crowd", why: H.what, line: "He said it in his own house, with their hands on him: he resigns." + (r ? " They let him go." : " The police were waiting for him outside.") }); } catch (e) { console.error("[storm] oust", e); } }
+      H.after = S; if (CBZ.presGame && CBZ.presGame.end) { try { CBZ.presGame.end("resigned"); } catch (e) {} }
+      try { CBZ.mob.react("roar", H.mob); } catch (e) {} tell("The President resigns with the crowd's hands on him.");
+      if (r) { letLoose("Then go. Go on. You're nobody now, like the rest of us."); over("ousted"); }
+      else { H.charge = true; say(a, "Resign? You'll answer for them first.", 3); if (H.phase === "out") H.outT = 4.5; }
+    }
+  }
+
   // ---- in front of everybody
   function onTheStep() {
     if (H.phase === "out") return;
@@ -947,15 +1034,16 @@
     // (torn loose, or the man who held him has been shot, before it was said and done: they are after him again. It stood still for ever here.)
     if (!H.hold && !H.done1) { H.phase = "in"; return; }
     H.outT += dt;
-    if (!H.done1 && H.outT > 4.5) {
-      H.done1 = true;
+    // (as long as he has not answered they wait a little for it: the whole lawn is listening)
+    if (!H.done1 && H.outT > (ASK.open ? 11 : 4.5)) {
+      H.done1 = true; H.outT = Math.max(H.outT, 4.5); H.saidT = H.outT;
       const h = H.him, Pz = CBZ.presidency; let r = null;
       if (Pz && Pz.oust) { try { r = Pz.oust({ how: "dragged out of his house by the crowd", why: H.what, line: H.told.story }); } catch (e) { console.error("[storm] oust", e); } }
       if (CBZ.presGame && CBZ.presGame.end && h.player) { try { CBZ.presGame.end("revolution"); } catch (e) {} }
-      if (H.blood >= 0.35 && h.player && Pz && Pz.charge) H.charge = true;
+      if (H.blood >= 0.35 && !H.spared && h.player && Pz && Pz.charge) H.charge = true;
       H.after = r;
     }
-    if (H.outT > 7) {
+    if (H.done1 && H.outT > (H.saidT || 4.5) + 2.5) {
       const K = H.hold, V = CBZ.verbs; H.hold = null;
       if (K) { if (K.b && V.unassist) V.unassist(K.b); try { V.release(K.S); } catch (e) {} }
       if (K) say(K.a, H.charge ? "The law can have him." : "Now walk. Go on. Like the rest of us.", 3.2);
@@ -981,7 +1069,9 @@
     else if (how === "hidden") { tell("The crowd leaves the Executive Mansion. It never found the President."); radio("hidden", "They're leaving, sir. God knows how they missed you. Don't move till we come for you."); }
     // everybody who went in goes out the way he came
     for (let k = 0; k < H.bands.length; k++) sendOut(H.bands[k], how === "driven" ? 4.2 : 2.3);
-    if (how === "ousted" && H.him && H.him.player) letHimBe();
+    takeBackAsk();
+    if (how === "gave") tell("The President gives the crowd his word in his own house, and they let him go.");
+    if ((how === "ousted" || how === "gave") && H.him && H.him.player) letHimBe();
     if (how === "driven") { const l = H.bands[0] && lead(H.bands[0]); H.sayT = 0; if (l) shout(l, "rout", 3); }
     if (H.ended) { try { H.ended(how, { killed: H.killed, blood: H.blood }); } catch (e) { console.error("[storm]", e); } }
   }
@@ -991,7 +1081,7 @@
      it is told, and who it was. */
   const AFTER = { until: 0, told: false };
   function letHimBe() {
-    AFTER.until = now() + 240; AFTER.told = false;
+    if (H.how === "ousted") { AFTER.until = now() + 240; AFTER.told = false; }
     const A = H.him && H.him.a, L = CBZ.cityPeds || [];
     for (let i = 0; i < L.length; i++) { const p = L[i]; if (p && p.rage && p.rage === A && (p._stormer || p._mob)) backFromFight(p); }
     const T = H.block || []; for (let i = 0; i < T.length; i++) { const q = T[i]; if (q && q.rage && q.rage._stormer) { q.rage = null; if (q.state === "fight") q.state = "idle"; } }
@@ -1032,8 +1122,17 @@
     }
     if (H.scan <= 0) { H.scan = 0.25; eyes(); if (H.last) for (let k = 0; k < H.bands.length; k++) if (H.bands[k].told && now() > H.bands[k].told) { H.bands[k].told = 0; toHim(H.bands[k]); } }
     if (H.hold) tickHold(dt); else finishHim(dt);
+    if (H.him.player) askHim();
     for (let k = H.bands.length - 1; k >= 0; k--) tickBand(H.bands[k], dt);
     if (H.phase === "out") { tickOut(dt); return; }
+    /* IT IS SETTLED WITHIN TWO MINUTES of the first hand on him (page, storm2: held
+       at 126 s and still held at 350, on a stair, his men at it and nobody the
+       stronger). Either they have him then, and it is said to him there, in his own
+       house; or he has kept out of their hands, and they lose heart. */
+    if (H.heldAt != null && H.t - H.heldAt > HOLD_MAX) {
+      if (H.hold && H.hold.S && H.hold.S.phase !== "approach") { note("here and now"); onTheStep(); return; }
+      if (H.will > 0.19) { note("he has kept out of their hands"); H.will = 0.19; }
+    }
     // THEIR NERVE: a man brave enough to break a door down is not brave for ever
     if (H.inT) H.will -= dt * (H.last ? 0.0006 : H.t - H.inT > 200 ? 0.003 : 0.0008);
     /* IT NEVER JUST GOES ON. A minute and a half in which no door gave, no room was
@@ -1051,6 +1150,7 @@
       return;
     }
     if (stale) { if (!H.told.stale) { H.told.stale = 1; note("nothing new"); } H.will -= dt * 0.016; } else H.told.stale = 0;
+    if (H.will < 0.2 && H.done1) { over("ousted"); return; }             // (he has resigned already: they have what they came for)
     if (H.will < 0.2) { over(stale && H.killed * 2 < H.sent ? (himGone() ? "empty" : "hidden") : "driven"); return; }      // (most of them lie dead: that is not "they never found him")
     if (himGone()) { if (!H.goneT) { H.goneT = H.t; note("he is gone"); } } else H.goneT = 0;
     // the next five, from those who stand at the door (while there is anything left to look for)
@@ -1091,7 +1191,7 @@
     const h0 = houseOf(him.player ? P().pos : him.a.pos); D.sort(function (a, b) { return (b.name === h0 ? 1 : 0) - (a.name === h0 ? 1 : 0); });
     Object.assign(H, { on: true, t: 0, mob: o.mob, gate: o.gate, him: him, what: o.what || "you", blood: o.blood || 0, line: o.line || null, ended: o.ended || null, mean: (o.blood || 0) >= 0.6 ? "kill" : "take",
       will: Math.min(1.1, 0.3 + (o.anger || 0.8) * 0.6 + (o.blood || 0) * 0.2), doors: D, bands: [], bandN: 0, sent: 0, max: phone() ? 3 : 5, phase: "in", told: {}, last: null, heard: null, hold: null, inT: 0, goneT: 0, emptyT: 0, scan: 0, waveT: 0, blockT: 0, guards: null, block: [], down: new Set(),
-      fresh: 0, killed: 0, hisKills: 0, lastFell: null, armed: false, finds: 0, onHim: 0, known: 0, spot: null, again: 0, taken: 0, searched: 0, done1: false, charge: false, after: null, how: null, outT: 0, overT: 0, sayT: 0, planT: 0, seenBy: null });
+      fresh: 0, killed: 0, hisKills: 0, lastFell: null, armed: false, finds: 0, onHim: 0, heldAt: null, truce: false, did: {}, spared: false, saidT: 0, heard: !!o.heard, anger: o.anger || 0.9, known: 0, spot: null, again: 0, taken: 0, searched: 0, done1: false, charge: false, after: null, how: null, outT: 0, overT: 0, sayT: 0, planT: 0, seenBy: null });
     const L = rooms(); for (let i = 0; i < L.length; i++) { L[i].done = false; L[i].by = null; L[i].tries = 0; }
     ST.log = []; ST.t = 0; note("the crowd is in: " + H.mean + ", blood " + H.blood.toFixed(2) + ", nerve " + H.will.toFixed(2));
     return true;

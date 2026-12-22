@@ -2046,6 +2046,17 @@
         : pressButton(key);
       if (!r || !r.ok || !r.picking) warAnswer(r, role);
     };
+    /* THE ARMY IS COMMANDED FROM THE MAP (city/frontline.js order): attack, hold,
+       withdraw, each once there are men out there to obey it. The General at the
+       table says what it means; the wall and the blocks show it. */
+    const tell = function (what, label, prio) {
+      const war = function () { const W = CBZ.warroom, PW = CBZ.polwar, us = W && W.enemy && W.enemy() ? W.nation() : null; return us && PW ? PW.activeWarFor(us) : null; };
+      return {
+        id: "pres-map-" + what, prio: prio, campaignSafe: true, label: label,
+        canShow: function () { const w = war(); if (!w || !CBZ.frontline || !CBZ.frontline.order) return false; const q = CBZ.frontline.status(); return !!q.phase && q.order !== what && !(q.order == null && what !== "withdraw" && q.phase !== "muster" && q.holds === (what === "hold")); },
+        onSelect: function () { const w = war(); if (!w) return; warAnswer(CBZ.frontline.order(w.id, CBZ.warroom.nation(), what), "general"); warMapDirty = true; paintBoard(); },
+      };
+    };
     const markMap = function () { if (CBZ.fullMap && CBZ.fullMap.open) { try { CBZ.fullMap.open(); } catch (e) {} } };
     CBZ.interactions.registerZone({
       id: "pres-war-phone", kind: "preswarphone", radius: 1.6, prio: 14,
@@ -2077,13 +2088,13 @@
         label: "Airstrike",
         onSelect: function () { pickStrike("strike", "general"); },
       }, {
-        // THE FRONT (city/frontline.js): today's battle on the line, in NPC
-        // War, with you in it. Only while there is a war to go to.
+        // THE FRONT (city/frontline.js): marked on your map, wherever it is
+        // today. Only while there is a war to go to.
         id: "pres-map-front", slot: "f", prio: 19, campaignSafe: true,
         label: "Front",
         canShow: function () { return !!(CBZ.frontline && CBZ.warroom && CBZ.warroom.enemy()); },
-        onSelect: function () { const r = CBZ.frontline.go(); if (!r.ok) warAnswer(r, "general"); },
-      }, {
+        onSelect: function () { warAnswer(CBZ.frontline.go(), "general"); },          // (where it is, and what they are doing there)
+      }, tell("attack", "Attack", 18.6), tell("hold", "Hold", 18.4), tell("withdraw", "Withdraw", 18.2), {
         id: "pres-map-mark", hold: true, prio: 18, campaignSafe: true,
         label: "Mark",
         canShow: function () { return !!(CBZ.fullMap && CBZ.fullMap.open); },
@@ -2761,15 +2772,26 @@
       let fp = null;
       try { const sp = w && CBZ.frontline && CBZ.frontline.specFor ? CBZ.frontline.specFor(w, day()) : null; if (sp) fp = { x: sp.x, z: sp.z, where: sp.where || null }; } catch (e) { fp = null; }
       if (!fp && w && w.fronts && w.fronts[0]) fp = { x: w.fronts[0].x, z: w.fronts[0].z, where: null };
+      // THE WAR'S ROAD (frontline.js warRoad): from our gate to theirs, in our direction
+      const RD = w && CBZ.frontline && CBZ.frontline.warRoad ? CBZ.frontline.warRoad(w.sides[0], w.sides[1]) : null, RG = CBZ.roadGraph;
+      if (RD && RG && RG.pathAt) {
+        S.road = [];
+        for (let q = RD.s0; q < RD.s1; q += 220) { const p = RG.pathAt(RD.P, q); S.road.push({ x: p.x, z: p.z }); }
+        const e = RG.pathAt(RD.P, RD.s1); S.road.push({ x: e.x, z: e.z });
+        if (w.sides[0] !== us) S.road.reverse();
+      }
       if (fp && capU && capF) {
         let dx = capF.x - capU.x, dz = capF.z - capU.z;
+        // (the line runs across the road the war is fought on, not across the map)
+        if (S.road) { let k = 0, bd = Infinity; for (let i = 0; i < S.road.length; i++) { const d = Math.hypot(S.road[i].x - fp.x, S.road[i].z - fp.z); if (d < bd) { bd = d; k = i; } } const a = S.road[Math.max(0, k - 2)], b = S.road[Math.min(S.road.length - 1, k + 2)]; if (Math.hypot(b.x - a.x, b.z - a.z) > 40) { dx = b.x - a.x; dz = b.z - a.z; } S.frontK = k; }
         const L = Math.hypot(dx, dz) || 1;
         dx /= L; dz /= L;
         S.front = { x: fp.x, z: fp.z, dx: dx, dz: dz, len: L, where: fp.where };
       }
       let fs = null;
       try { fs = CBZ.frontline && CBZ.frontline.status ? CBZ.frontline.status() : null; } catch (e) { fs = null; }
-      if (fs && fs.battle && isFinite(fs.battle.x)) S.battle = { x: fs.battle.x, z: fs.battle.z, called: !!fs.battle.called };
+      if (fs && fs.battle && isFinite(fs.battle.x)) S.battle = { x: fs.battle.x, z: fs.battle.z, called: !!fs.battle.called, fell: fs.battle.called ? null : fs.battle.fell };
+      if (fs) { S.phase = fs.phase; S.battles = fs.battles; S.order = fs.order; S.units = (fs.columns || []).map(function (c) { return { side: c.mine ? "us" : "them", x: c.x, z: c.z, h: c.h || 0, men: c.men, vehicles: c.vehicles, dead: c.dead, moving: c.moving, contact: c.contact }; }); }
     }
     const LG = st().strikes || [];
     for (let i = 0; i < LG.length; i++) {
@@ -2799,7 +2821,9 @@
         const it = war.items[i];
         marks.push({ x: it.x, z: it.z, ink: it.side, tag: it.tag, shape: it.kind, pin: it.pin, side: it.side, done: it.done });
       }
-      if (war.battle) marks.push({ x: war.battle.x, z: war.battle.z, ink: "them", tag: "BATTLE TODAY", shape: "battle", pin: null, side: "them" });
+      if (war.battle) marks.push({ x: war.battle.x, z: war.battle.z, ink: "them", tag: war.battle.called ? "THE LAST BATTLE" : "BATTLE", shape: "battle", pin: null, side: "them" });
+      // the men, where they are this second: on the screen as the staff's own signs (the table has blocks for them)
+      (war.units || []).forEach(function (q) { marks.push({ x: q.x, z: q.z, ink: q.side, tag: q.men + " MEN" + (q.vehicles ? ", " + q.vehicles + " VEH" : ""), shape: "unit", side: q.side, h: q.h, moving: q.moving, live: true }); });
     }
     return { rects: rects, marks: marks, line: (T.wall && T.wall.ordered) ? wallLine() : null, war: war };
   }
@@ -2884,6 +2908,12 @@
         cc.closePath(); cc.fill();
       } else { cc.setLineDash([3, 3]); ring(R); cc.setLineDash([]); ring(2.5); }
       if (m.shape === "nuke") ring(R + 5);
+    } else if (m.shape === "unit") {
+      // the infantry's box and cross on a vehicle's wheels, an arrow when it is on the road
+      cc.fillStyle = K.sea; cc.fillRect(px - 9, pz - 6, 18, 12); cc.strokeRect(px - 9, pz - 6, 18, 12);
+      cc.lineWidth = 1.2; cc.beginPath(); cc.moveTo(px - 9, pz - 6); cc.lineTo(px + 9, pz + 6); cc.moveTo(px + 9, pz - 6); cc.lineTo(px - 9, pz + 6); cc.stroke();
+      cc.fillStyle = col; for (const e of [-5, 0, 5]) { cc.beginPath(); cc.arc(px + e, pz + 8.5, 1.6, 0, Math.PI * 2); cc.fill(); }
+      if (m.moving) { const ux = Math.sin(m.h || 0), uz = Math.cos(m.h || 0), x1 = px + ux * 24, z1 = pz + uz * 24; cc.lineWidth = 2.4; cc.beginPath(); cc.moveTo(px + ux * 12, pz + uz * 12); cc.lineTo(x1, z1); cc.stroke(); cc.beginPath(); cc.moveTo(x1 + ux * 5, z1 + uz * 5); cc.lineTo(x1 - uz * 4, z1 + ux * 4); cc.lineTo(x1 + uz * 4, z1 - ux * 4); cc.closePath(); cc.fill(); }
     } else if (m.shape === "battle") {
       cc.lineWidth = 2.6;
       cc.beginPath(); cc.moveTo(px - 7, pz - 7); cc.lineTo(px + 7, pz + 7); cc.moveTo(px + 7, pz - 7); cc.lineTo(px - 7, pz + 7); cc.stroke();
@@ -2961,8 +2991,12 @@
       const cap = W0.items.find(function (q) { return q.kind === "capital" && q.side === "us"; });
       if (cap) {
         const x0 = MX(cap.x), z0 = MZ(cap.z), x1 = MX(f.x) - ux * 10, z1 = MZ(f.z) - uz * 10;
-        cc.strokeStyle = K.us; cc.lineWidth = 2; cc.setLineDash([7, 5]);
-        cc.beginPath(); cc.moveTo(x0, z0); cc.lineTo(x1, z1); cc.stroke(); cc.setLineDash([]);
+        cc.lineWidth = 2; cc.setLineDash([7, 5]);
+        if (W0.road) {                                                     // our stretch of it in our ink, theirs in theirs
+          const k = W0.frontK || 0;
+          for (const half of [[0, k, K.us], [k, W0.road.length - 1, K.them]]) { cc.strokeStyle = half[2]; cc.beginPath(); for (let i = half[0]; i <= half[1]; i++) { const px = MX(W0.road[i].x), pz = MZ(W0.road[i].z); if (i > half[0]) cc.lineTo(px, pz); else cc.moveTo(px, pz); } cc.stroke(); }
+        } else { cc.strokeStyle = K.us; cc.beginPath(); cc.moveTo(x0, z0); cc.lineTo(x1, z1); cc.stroke(); }
+        cc.strokeStyle = K.us; cc.setLineDash([]);
         cc.beginPath(); cc.moveTo(x1 + ux * 2, z1 + uz * 2); cc.lineTo(x1 - ux * 9 + nx * 6, z1 - uz * 9 + nz * 6); cc.lineTo(x1 - ux * 9 - nx * 6, z1 - uz * 9 - nz * 6); cc.closePath(); cc.fill();
       }
     }
@@ -2988,14 +3022,15 @@
       cc.fillStyle = hex; cc.fillText(text, px, ty + 11);
     };
     // every symbol first, then every tag over them (in a crowd of symbols a
-    // later one printed over an earlier one's name)
+    // later one printed over an earlier one's name). A sheet of paper does not
+    // move: the men on it are the blocks (warMapUnits)
     for (let i = 0; i < S.marks.length; i++) {
-      const m = S.marks[i];
+      const m = S.marks[i]; if (PR && m.live) continue;
       m.px = MX(m.x); m.pz = MZ(m.z);
       mapSymbol(cc, m, m.px, m.pz, K[m.ink] || K.label, K);
     }
     if (W0 && W0.front) placeTag(MX(W0.front.x), MZ(W0.front.z) - 8, "FRONT" + (W0.front.where ? ", " + String(W0.front.where).toUpperCase() : ""), K.them);
-    for (let i = 0; i < S.marks.length; i++) { const m = S.marks[i]; if (m.tag) placeTag(m.px, m.pz, m.tag, K[m.ink] || K.label); }
+    for (let i = 0; i < S.marks.length; i++) { const m = S.marks[i]; if (m.tag && !(PR && m.live)) placeTag(m.px, m.pz, m.tag, K[m.ink] || K.label); }
     if (!PR) {
       // the legend - what the colours on this map mean
       cc.textAlign = "left"; cc.font = "12px " + FONT;
@@ -3014,6 +3049,16 @@
     return F;
   }
 
+  // THE WAR IN ONE LINE: who is where, what is left of it, what it has cost, how much each country can still stand
+  function warLine() {
+    let W = null; try { W = warScene(); } catch (e) { W = null; }
+    const PW = CBZ.polwar, w = W && W.foe && PW && PW.activeWarFor ? PW.activeWarFor(W.us) : null;
+    if (!w) return "WAR        none";
+    const of = function (side) { return (W.units || []).reduce(function (o, q) { if (q.side === side) { o.men += q.men; o.veh += q.vehicles; } return o; }, { men: 0, veh: 0 }); }, a = of("us"), b = of("them");
+    const what = W.phase === "fight" ? "FIGHTING NOW" : W.phase === "march" ? (W.battles ? "moving up" : "both columns on the road") : W.phase === "rest" ? "quiet" : "the army is getting ready";
+    const dead = function (id) { const m = PW.militaryOf(id); return (m && m.warDead) || 0; }, tired = function (id) { return Math.min(99, Math.round(w.fatigue[id] || 0)); }, now = W.battle && W.battle.fell;
+    return "WAR        " + what + (W.order ? ", ordered to " + W.order : "") + ": " + a.men + " men and " + a.veh + " vehicles against " + b.men + " and " + b.veh + ", dead " + (dead(W.us) + (now ? now.red : 0)) + " to " + (dead(W.foe) + (now ? now.blue : 0)) + ", weary " + tired(W.us) + "% to " + tired(W.foe) + "%";
+  }
   // ---- the board - painted on events, never per frame --------------------
   // the wall paints itself when it is next drawn (core/texfree.js paintWith):
   // a situation room nobody is in holds no 4 MB canvas
@@ -3057,9 +3102,10 @@
       "EMERGENCY  " + (T.emergency > 0 ? Math.round(T.emergency) + "% of emergency powers in force" : "none declared"),
       "THREAT     " + threat,
       "THE WALL   " + (T.wall ? (T.wall.ordered ? T.wall.built + "/" + T.wall.total + " sections, " + (T.wall.manned ? "gaps manned" : "gaps open") + (W && W.breaches ? ", " + W.breaches + " breached" : "") : "not ordered") : "no machinery"),
+      warLine(),
       "BUREAU     " + (T.raid ? ("raid " + T.raid) : (S.raidsOrdered ? S.raidsWon + " won / " + S.raidsLost + " lost" : "standing by")),
     ];
-    for (let i = 0; i < lines.length; i++) cc.fillText(fit(lines[i], COLW - 56), 28, 104 + i * 40);
+    for (let i = 0; i < lines.length; i++) if (lines[i]) cc.fillText(fit(lines[i], COLW - 56), 28, 104 + i * 40);
     cc.fillStyle = "#5f708a"; cc.font = "20px monospace";
     cc.fillText(fit("DAY " + T.day + (T.seat
       ? " ,  TERM ENDS " + (T.termDay != null ? "DAY " + T.termDay : "none") + (T.impeachDay != null ? " ,  IMPEACHMENT VOTE DAY " + T.impeachDay : "")
@@ -3076,6 +3122,8 @@
      the seats, the threat), mounted on a board, held at its corners by brass
      weights, a steel rule and dividers on it (srWarMapBoard, in the room's
      mesh). Its pins and unit blocks stand where their symbols are printed.
+     Between those stand the blocks: the two armies themselves, twelve men to a
+     block, where they are this minute (warMapUnits).
      It is painted and pinned again on the war's events (WARMAP_EVENTS on this
      file's bus), on a new day and when the room is built, never per frame;
      the canvas itself is painted when it is next drawn (core/texfree.js), so
@@ -3084,7 +3132,7 @@
   const WARMAP_EVENTS = {
     "war-declared": 1, "war-ended": 1, "airstrike-ordered": 1, "airstrike": 1, "nuke-launched": 1, "nuke": 1,
     "bunker-built": 1, "bunker-strike-ordered": 1, "bunker-strike": 1, "leader-killed": 1, "aircraft-delivered": 1,
-    "battle-started": 1, "battle-ended": 1, "attack-armed": 1, "attack": 1, "raid": 1, "sworn": 1, "order": 1, "cell-death": 1,
+    "battle-started": 1, "battle-ended": 1, "column-left": 1, "attack-armed": 1, "attack": 1, "raid": 1, "sworn": 1, "order": 1, "cell-death": 1,
   };
   let warMapDirty = false;
   // THE STRIKE LOG: every strike ordered by us or on us, and whether it has
@@ -3196,6 +3244,7 @@
     try { M.countries = CBZ.countryList ? (CBZ.countryList(true) || []).length : 0; } catch (e) { M.countries = 0; }
     M.refreshes++;
     warMapPins(M);
+    M.unitSig = null; warMapUnits(M);
     if (M.tex.paintWith) M.tex.paintWith(function () { paintWarSheet(M); });
     else { paintWarSheet(M); M.tex.paint(); }
   }
@@ -3226,21 +3275,34 @@
       srPin(P, q[0], y, q[1], COL[m.ink] || COL.us, m.pin === "flag");
       M.pinned++;
     }
-    // the unit blocks along the front: ours behind our line, theirs behind theirs
-    const W0 = M.scene.war;
-    if (W0 && W0.front) {
-      const f = W0.front, nx = -f.dz, nz = f.dx, hp = frontHalf(f) * F.sc, fx = F.MX(f.x), fz = F.MZ(f.z);
-      const psi = Math.atan2(-nz, nx);
-      for (const sd of [1, -1]) for (let k = -1; k <= 1; k++) {
-        const t = k * Math.min(0.85, 30 / Math.max(1, hp)), back = 13 + (k === 0 ? 7 : 0);
-        const q = toMap(fx + nx * hp * t - f.dx * back * sd, fz + nz * hp * t - f.dz * back * sd);
-        if (!onSheet(q)) continue;
-        srBlock(P, q[0], y, q[1], psi, sd > 0 ? COL.us : COL.them);
-        M.pinned++;
-      }
-    }
     GR.flush(null, { b: B });
     for (let i = 0; i < M.pins.children.length; i++) M.pins.children[i].name = "situation-room-war-pins-mesh";
+  }
+  /* THE BLOCKS ARE THE ARMY: one to every twelve men, standing where those men
+     are (city/frontline.js status), in file on the road, abreast in a fight.
+     The staff shifts them every few seconds while the President is in the
+     room; a side that is losing has fewer of them each time he looks. */
+  function warMapUnits(M) {
+    const GR = CBZ.govRooms, W0 = M.scene && M.scene.war; if (!GR || !GR.pen || !GR.flush || !M.frame || !M.pins) return;
+    let U = []; try { const L = W0 && W0.foe ? warScene() : null; U = (L && L.units) || []; } catch (e) { U = []; }
+    const F = M.frame, toMap = function (px, pz) { return [(px / M.CW - 0.5) * M.MW, (pz / M.CH - 0.5) * M.ML]; };
+    const at = [], key = [];
+    U.forEach(function (q) {
+      if (!(q.men > 0) && !(q.vehicles > 0)) return;
+      // on the road in file behind its lead; at the front abreast, ours on our side of it and theirs on theirs
+      const f0 = W0.front, road = q.moving || !f0, n = clamp(Math.ceil(q.men / 12), 1, 6), p = toMap(F.MX(q.x), F.MZ(q.z)), ux = road ? Math.sin(q.h) : f0.dx, uz = road ? Math.cos(q.h) : f0.dz, off = road ? 0 : q.side === "us" ? -0.013 : 0.013;
+      for (let k = 0; k < n; k++) {
+        const b = road ? -k * 0.021 : off, a = road ? 0 : k - (n - 1) / 2, x = p[0] + ux * b - uz * a * 0.03, f = p[1] + uz * b + ux * a * 0.03;
+        if (Math.abs(x) < M.MW / 2 - 0.02 && Math.abs(f) < M.ML / 2 - 0.02) { at.push([x, f, Math.atan2(-ux, uz), q.side]); key.push(Math.round(x * 250) + "," + Math.round(f * 250) + q.side); }
+      }
+    });
+    const sig = key.join(" "); if (sig === M.unitSig) return; M.unitSig = sig;
+    if (!M.units) { M.units = new THREE.Group(); M.units.name = "situation-room-war-units"; M.units.userData.mover = true; (M.pins.parent || ROOM.group).add(M.units); }
+    for (let i = M.units.children.length - 1; i >= 0; i--) { const o = M.units.children[i]; M.units.remove(o); if (o.geometry) o.geometry.dispose(); }
+    if (!at.length) return;
+    const B = { group: M.units }, Y0 = ROOM.floorY || 0, P = GR.pen(B, M.x, Y0, M.z, M.yaw), y = M.y - Y0;
+    for (let i = 0; i < at.length; i++) srBlock(P, at[i][0], y, at[i][1], at[i][2], at[i][3] === "us" ? 0x2a5ea8 : 0xb3352c);
+    GR.flush(null, { b: B });
   }
   // THE SHEET: the paper, its classification, the title block, the map in
   // its ruled frame with the north point and the scale, the key under it
@@ -4372,7 +4434,7 @@
   // ============================================================
   //  §7  THE TICKS — one update slot, throttled inside; one day tick.
   // ============================================================
-  let doorT = 0, embodyT = 0, boardT = 0;
+  let doorT = 0, embodyT = 0, boardT = 0, unitT = 0;
   // 38.78 — free (38.7 is a shared band, 38.72 officialdom, 38.74 govcomplex,
   // 38.76 cashstore, 38.8 empire; measured by grep before claiming).
   if (CBZ.onUpdate) CBZ.onUpdate(38.78, function (dt) {
@@ -4399,6 +4461,9 @@
       // it prints have been drawn up (borders.js builds them a slice a frame)
       const WM = ROOM.warMap;
       if (WM && (warMapDirty || (!WM.countries && CBZ.countryList && (CBZ.countryList(true) || []).length))) warMapRefresh();
+      // the staff shifts the blocks while he is in the room
+      unitT -= 0.12;
+      if (WM && inside && unitT <= 0) { unitT = 3; warMapUnits(WM); }
     }
     embodyT -= dt;
     if (embodyT <= 0) { embodyT = 2.0; embodySafehouses(); }
