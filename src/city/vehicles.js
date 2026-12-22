@@ -5991,6 +5991,7 @@
       car.roadRageTarget = null; car.roadRageT = 0; car.pullover = 0;
       car._routeDrive = null; car._rrDrive = null;
       car.wreckT = Math.max(car.wreckT || 0, 0.8);
+      evacuate(car);                                           // and whoever was in it with him
       if (CBZ.cityScare) { try { CBZ.cityScare(ped, { pos: car.pos }, { bias: 0.9, seat: true }); } catch (e) {} }
     }
     // A BURNING CAR IS A THING PEOPLE BACK AWAY FROM. peds.js's decaying
@@ -8307,6 +8308,7 @@
     for (let i = leaving.length - 1; i >= 0; i--) {
       const c = leaving[i]; if (!c.group || !c.group.parent || c.player || c.dead) { leaving.splice(i, 1); continue; }
       if ((c._outT -= dt) > 0) continue;
+      if (Math.hypot(c.vx || 0, c.vz || 0) > 1.5) { c._outT = 0.2; continue; }                // nobody steps out of it while it is still going
       c._outT = 0.55; const over = CP.lying(c._crash ? c._crash.a : 0) !== 0, near = nearCam2(c.pos.x, c.pos.z, 45), seats = (c.occ && c.occ.seats) || []; let st = null;
       for (let k = 0; k < seats.length && !st; k++) { const q = seats[k]; if (q.gone || (q.ped && (q.ped.dead || q.ped.hostage)) || (!q.ped && (q.harm || 0) >= 100)) continue; if (!near && !q.ped) { q.gone = true; if (q.blob) q.blob.visible = false; continue; } st = q; }
       if (!st) { if (c.npcDriver && !c.npcDriver.dead) ejectNpcDriver(c); leaving.splice(i, 1); continue; }
@@ -8481,14 +8483,14 @@
     const C = crashOf(c), S = _sl;
     rideDown(c, dt);
     const drv = c.npcDriver, someone = !!(drv && !drv.dead) || (!c.abandoned && (c.ai || (!c._propParked && !c._playerLeft && peopleIn(c) > 0)));
-    const light = someone && !c._runaway && (C.hard || 0) < 4 && !C.a;
+    const light = someone && !c._runaway && (C.hard || 0) < 4 && !C.a, nowhere = !c.road && !c._routeDrive && !c.roadRageTarget;
     // a driver stands on the brake; a parked car has its handbrake on; a runaway rolls, in gear; bare rims do not turn
     const lock = c._husk ? 15 : c._runaway || light ? 0 : someone ? 15 : c.ai || c.stolen ? 0 : 12;
     setBrake(c, someone && lock === 15);
     if (!C.on || C.T <= 0) c.wreckT = (c.wreckT || 0) - dt;
     if (c.vx == null) { c.vx = Math.sin(c.heading) * (c.v || 0); c.vz = Math.cos(c.heading) * (c.v || 0); }
     S.h = c.heading || 0; S.vx = c.vx || 0; S.vz = c.vz || 0; S.w = c.spin || 0;
-    const rest = thrownStep(c, C, S, lock, c._runaway ? 1.7 : light && c.engineHp <= 8 ? 2.6 : 0.6, 0, dt);     // (its driver brakes a car that has died on him)
+    const rest = thrownStep(c, C, S, lock, c._runaway ? 1.7 : light && (nowhere || c.engineHp <= 8) ? 2.6 : 0.6, 0, dt);     // (its driver brakes a car that has died on him, or that has no road to go back to)
     c.heading = wrapPi(S.h); c.vx = S.vx; c.vz = S.vz; c.spin = S.w; c.v = Math.hypot(S.vx, S.vz);
     c.pos.x += c.vx * dt; c.pos.z += c.vz * dt;
     if (collideVehicle(c) > 0.0005 && c._wallHit && c._wallHit.count) crashWall(c, c._wallHit, dt);
@@ -8506,7 +8508,7 @@
     moverVis(c, dx * dx + dz * dz);
     // a knock, and the tyres have it again: its driver never lost it
     const u = c.vx * Math.cos(c.heading) - c.vz * Math.sin(c.heading), fwd = c.vx * Math.sin(c.heading) + c.vz * Math.cos(c.heading);
-    const held = light && C.T <= 0 && !finished(c, C) && Math.abs(u) < 0.8 && Math.abs(c.spin) < 0.4 && fwd > -0.5;
+    const held = light && !nowhere && C.T <= 0 && !finished(c, C) && Math.abs(u) < 0.8 && Math.abs(c.spin) < 0.4 && fwd > -0.5;
     if (!(rest && C.T <= 0) && !held) {
       if (C.on || c._runaway || !someone) c.wreckT = Math.max(c.wreckT, 0.12, C.daze);       // still going: nobody has it
       if (c.wreckT > 0) return;

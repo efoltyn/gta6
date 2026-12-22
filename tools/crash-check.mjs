@@ -125,7 +125,7 @@ head("Traffic");
 {
   const c = put("Bison Hauler", 0, 0); c._propParked = false; c.ai = true; biome = "farmland"; go(c, 17, 0); c._runaway = true; run(9);
   ok("a van on its side is nobody's traffic any more", c.abandoned === true && c.ai === false && c._crash && Math.abs(Math.sin(c._crash.a / 2)) > 0.5, "abandoned " + c.abandoned); clear();
-  const a = put("Bison Vista", 0, 0), b = put("Bison Vista", 0, 5.3); b._propParked = false; b.ai = true; go(a, 0, 4); a._runaway = true; let free = null; run(3, (t) => { if (free == null && t > 0.3 && b._crash && !b._crash.on && !(b.wreckT > 0)) free = t; });
+  const a = put("Bison Vista", 0, 0), b = put("Bison Vista", 0, 5.3); b._propParked = false; b.ai = true; b.roadRageTarget = { dead: true, pos: b.pos };      /* (somewhere to be: a car with nowhere to go just stops) */ go(a, 0, 4); a._runaway = true; let free = null; run(3, (t) => { if (free == null && t > 0.3 && b._crash && !b._crash.on && !(b.wreckT > 0)) free = t; });
   ok("a driver nudged at 9 mph has his car back within the second", free != null && free < 1.5 && !b.abandoned, free == null ? "never" : f(free) + " s"); clear();
 }
 
@@ -241,6 +241,8 @@ head("The people in it");
   // over, and out
   { const c = put("Bison Frontier", 0, 0); c._propParked = false; c.ai = true; c.occ = { hx: 3, hz: 4, seats: [], rigs: 0 }; const who = [man(c, "driver"), man(c, "rearL")]; biome = "farmland"; go(c, 11, 0); c._runaway = true; run(12); const alive = who.filter((p) => !p.dead), over = c._crash && Math.abs(Math.sin(c._crash.a / 2)) > 0.4;
     ok("rolled over: whoever lives climbs out of it", over && alive.length > 0 && alive.every((p) => !p.inCar && !p.controlled) && !c.npcDriver && c.abandoned === true, alive.length + " alive, out " + alive.filter((p) => !p.inCar).length + ", over " + over); clear(); }
+  { const c = put("Bison Vista", 0, 0); c._propParked = false; c.ai = true; c.occ = { hx: 3, hz: 4, seats: [], rigs: 0 }; const who = [man(c, "driver"), man(c, "shotgun"), man(c, "rearL")]; const sc = CBZ.CONFIG.CAR_COOKOFF_V2; CBZ.CONFIG.CAR_COOKOFF_V2 = true; CBZ.cityCarIgnite(c, false, { crash: true, fuse: 20, burnsOut: true }); run(4); CBZ.CONFIG.CAR_COOKOFF_V2 = sc;
+    ok("a car on fire empties, the passengers too", who.every((p) => !p.inCar), who.map((p) => p.name + (p.inCar ? " inside" : " out")).join(", ")); clear(); }
   // you
   const P = CBZ.player, you = (sec) => { const c = put("Bison Vista", 0, 0), L = c.dims.length / 2; c._propParked = false; c.player = true; P.driving = true; P._vehicle = c; P.dead = false; P.pos = new Vec(); c.v = c.vz = 14; c._beltT = sec; cols = [{ minX: -9, maxX: 9, minZ: L + 0.3, maxZ: L + 2 }]; let hurt = 0, flung = 0; CBZ.cityHurtPlayer = (d) => { hurt += d; }; CBZ.body = { fling: () => { flung++; } }; CBZ.cityExitVehicle = () => { P.driving = false; P._vehicle = null; c.player = false; }; run(0.6); P.driving = false; P._vehicle = null; c.player = false; clear(); return { hurt, flung }; };
   const strapped = you(20), loose = you(0); ok("you, at 31 mph, belted: shaken at worst", strapped.hurt < 25 && !strapped.flung, strapped.hurt + " hurt"); ok("jumped in and floored it: out through the screen", loose.flung === 1 && loose.hurt > strapped.hurt, loose.hurt + " hurt, thrown " + loose.flung);
