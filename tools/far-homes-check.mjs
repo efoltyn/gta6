@@ -21,8 +21,14 @@ const w = { CBZ: { onUpdate() {}, dayCount: () => 3 }, console, Math }; w.window
 vm.runInContext(cut(M, "  const WORKS = {", "WORKS[b.kind]; }") + "\n;globalThis.lives = livedIn;", cx); vm.runInContext(read("src/city/household.js"), cx);
 const T = (t, k) => w.lives({ type: t, kind: k }), homes = [["house", "house-wood"], ["row", ""], ["apt", "apartment"], ["apt", undefined]], not = [["apt", "hotel"], ["apt", "factory"], ["office", "office"], ["tower", ""], ["tower", "prewar-tower"], ["civic", "school"], ["ware", ""], ["strip", ""], ["mall", ""]];
 ok(homes.every((q) => T(...q)) && not.every((q) => !T(...q)), "houses, terraces and flats are homes; a hotel, an office, a tower, a school, a works and a shop are not");
-ok(/v\.vbits = \(v\.vbits & 48\)/.test(M), "two alike side by side are told apart without losing it");
+ok(/v\.vbits = \(v\.vbits & 112\)/.test(M), "two alike side by side are told apart without losing it");
 ok(/vbits: r\.isHouse \|\| r\.lived \? 32 : 0/.test(R) && /vbits: r\.lived \? 32 : 0/.test(R) && /lived: livedIn\(b, lot\)/.test(R), "the far stand-in of a real building says what its lot says");
+// a house is one household: the whole of it is up or none, and the real house keeps it
+const one = (src, u) => { const m = src.match(/"  litP = mix\( litP, ([^"]*), (vOne|one) \);"/); if (!m) throw new Error("the one-household line"); return m[1].replace(/\s+/g, "").replace(u, "HOME"); };
+ok(one(M, "uMfHome") === one(L, "uHome") && /one = mod\( floor\( aWinB\.w \/ 4\.0 \), 2\.0 \)/.test(L) && /vOne = mod\( floor\( vr \/ 64\.0 \), 2\.0 \)/.test(M), "the window and its dot agree on it: " + one(M, "uMfHome"));
+ok(127 * 256 + 255 <= 32767 && /maxP = \(office \? 0\.66 : one \? 0\.6 : 0\.52\)/.test(M), "it fits the packed value, and every cell it can light has its dot");
+{ const H = w.CBZ.household; let agree = 0, all = 0, lit = {}; for (let k = 0; k < 255; k++) { const u = (k + 0.5) / 255; H.painted(k * 40, 77, u); for (const h of [19, 21, 23, 0, 1, 3, 5, 7]) { all++; if (H.up(k * 40, 77, h) === (u < H.share(h) / 0.6) && !(H.up(k * 40, 77, h) && H.asleep(k * 40, 77, h))) agree++; if (H.up(k * 40, 77, h)) lit[h] = (lit[h] | 0) + 1; } }
+  console.log("    suburb houses of 255 with somebody up: " + [19, 23, 0, 1, 3, 7].map((h) => h + ":00 " + (lit[h] | 0)).join("   ")); ok(agree === all, "the house you walk up to has the household its painting had, at every hour"); }
 // a night
 const S = w.CBZ.household.share, row = []; let worst = 0, last = null; for (let h = 17; h < 32; h += 1 / 60) { const v = S(h % 24); if (last != null) worst = Math.max(worst, Math.abs(v - last)); last = v; }
 for (const h of [18, 22, 23, 0, 1, 2, 4, 5.5, 6, 7]) row.push(h + ":00 " + Math.round(S(h) * 100) + "%"); console.log("    homes lit: " + row.join("   ").replace("5.5:00", "5:30"));

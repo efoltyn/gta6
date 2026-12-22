@@ -976,6 +976,7 @@
       e.built = built;
       const keep = new Set();
       for (const dr of built.doors || []) if (dr && dr.col) keep.add(dr.col);
+      if (CBZ.household && MF.houseRoll) CBZ.household.painted(Q.x, Q.z, MF.houseRoll(P, i));      // who is up in it: as its painting said
       if (built.lbox) { try { HK.furnish(built, lot); } catch (err) { if (window.console) console.warn("[metro house]", err); } }
       try { mergeHouseCols(built, m.c0, keep); } catch (err) { if (window.console) console.warn("[metro house cols]", err); }
       if (X) turnAll(X, root, m);

@@ -42,9 +42,15 @@
   function bedtime(x, z) { const r = roll(x, z, 2); return r < 0.04 ? 40 : r < 0.12 ? 26 + roll(x, z, 3) : 21 + 3.5 * roll(x, z, 3); }      // (40: not tonight)
   function rises(x, z) { return 5.5 + 2 * h01(Math.round(x), Math.round(z), 4); }
   function abed(x, z, h) { const t = h < 12 ? h + 24 : h; return t >= bedtime(x, z) && !(h < 12 && h >= rises(x, z)); }
-  function home(x, z, h) { if (h == null) h = hour(); return roll(x, z, 1) < (h >= 9 && h < 17 ? IN_DAY : IN); }
-  function up(x, z, h) { if (h == null) h = hour(); return home(x, z, h) && !abed(x, z, h); }
-  function asleep(x, z, h) { if (h == null) h = hour(); return home(x, z, h) && abed(x, z, h); }
+  /* A HOUSE THAT WAS PAINTED A MOMENT AGO (a metro suburb's: city/house_metro.js)
+     has the household its painting had: one roll, up while it is under the share
+     of the far homes that are lit (city/metro_fabric.js houseRoll). So a lit
+     house is still lit when you have walked up to it. */
+  const painted = new Map();
+  function paintedUp(u, h) { return u < share(h) / 0.6 && !(h >= 9 && h < 17 && u >= IN_DAY); }
+  function home(x, z, h) { if (h == null) h = hour(); const u = painted.get(key(x, z)); if (u != null) return u < (h >= 9 && h < 17 ? IN_DAY : 0.52 / 0.6); return roll(x, z, 1) < (h >= 9 && h < 17 ? IN_DAY : IN); }
+  function up(x, z, h) { if (h == null) h = hour(); const u = painted.get(key(x, z)); if (u != null) return paintedUp(u, h); return home(x, z, h) && !abed(x, z, h); }
+  function asleep(x, z, h) { if (h == null) h = hour(); if (painted.has(key(x, z))) return home(x, z, h) && !up(x, z, h); return home(x, z, h) && abed(x, z, h); }
 
   /* THE FAR CITY'S HOMES are painted (city/metro_fabric.js, and their dots,
      core/lodlights.js) and have no household, only a share of windows lit:
@@ -154,5 +160,6 @@
   });
 
   CBZ.household = { home: home, up: up, asleep: asleep, abed: function (x, z, h) { return abed(x, z, h == null ? hour() : h); }, bedtime: bedtime, share: share, lit: lit, flatAt: flatAt, flatLit: flatLit, flats: function () { takeFlats(); return flats; },
+    painted: function (x, z, u) { if (u == null) return; if (painted.size > 4000) painted.clear(); painted.set(key(x, z), u); },      // (city/house_metro.js, as it raises one)
     seated: function (x, z) { seats.set(key(x, z), CBZ.now || 0); } };      // the fit-out has put him on his sofa (city/fitout_house.js)
 })();
