@@ -149,7 +149,8 @@ const INPAGE = String(function () {
           const fwd = (x - r.x) * Math.sin(y) + (z - r.z) * Math.cos(y);
           r.back = v > 1.4 && fwd / DT < -1.2 && mv < 1 ? r.back + DT : 0; if (r.back > 0.4 && once("back", 3)) put(r, "backwards", `${ab}/${aa}`, { mps: +v.toFixed(2) });
           const ran = ch._animAt != null && ch._animAt !== r.at; r.froz = !ran && v > 0.4 ? r.froz + DT : 0; if (r.froz > 0.3 && once("froz", 3)) put(r, "frozen", `last branch ${ab}`, { mps: +v.toFixed(2) });
-          if (ab === "locomotion" && CBZ.floorAt) { let f = null; try { f = CBZ.floorAt(x, z, gy + 0.6); } catch (e) {} const off = f == null ? 0 : gy - f; r.hgt = Math.abs(off) > 0.4 && Math.abs(off) < 6 ? r.hgt + DT : 0; if (r.hgt > 0.5 && once("hgt", 4)) put(r, "height", off > 0 ? "floating" : "sunk", { off: +off.toFixed(2) }); }
+          if (ab === "locomotion" && CBZ.floorAt) { let f = null; try { f = (CBZ.groundAt || CBZ.floorAt)(x, z, gy + 0.6); }      // (groundAt knows the storeys: floorAt called everybody upstairs a man in the air)
+            catch (e) {} const off = f == null ? 0 : gy - f; r.hgt = Math.abs(off) > 0.4 && Math.abs(off) < 6 ? r.hgt + DT : 0; if (r.hgt > 0.5 && once("hgt", 4)) put(r, "height", off > 0 ? "floating" : "sunk", { off: +off.toFixed(2) }); }
         }
       }
       r.j.set(A);
