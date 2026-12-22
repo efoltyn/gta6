@@ -8869,6 +8869,7 @@
   function animChar(ch, speed, dt) {
     if (ch._lnN && ch.neck) { ch.neck.rotation.x -= ch._lnN; ch._lnN = 0; }
     if (ch._hg) holdLegOff(ch);
+    if (ch._sy) CBZ.sayHand.off(ch);
     ch._ikUsed = false;
     if (ch.feet) for (let i = 0; i < 2; i++) {
       const foot = i ? ch.feet.rl : ch.feet.ll;
@@ -8911,6 +8912,7 @@
     // pelvis 26 cm below them. The leg roots go where the pelvis draws its
     // hip joints (THE LEGS HANG FROM THE PELVIS'S OWN HIP JOINTS).
     if (ch.legHurt || ch._hgK) holdLeg(ch, ch._abSpd || 0, dt);
+    if ((ch._say || ch._sy) && CBZ.sayHand) CBZ.sayHand.on(ch, dt);            // (one hand goes with the words: entities/poses.js SAYING)
     legRootsFollow(ch);
     if (ch.leanAt != null || ch._lnK) leanBack(ch, dt, ch._abSpd || 0);
     // THE FEET PLANT: the legs solved onto their footfalls, after every pose

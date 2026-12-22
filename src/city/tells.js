@@ -379,7 +379,25 @@
       w = out || p.vendor || p.staffPost || p.controlled || p._covered ? "easy" : p.kind === "cop" ? "belt" : p._way || (p._way = wayOf(p));
       if (!ch.standSide) ch.standSide = pedHash(p, 0x7E12) < 0.62 ? -1 : 1;
     }
-    ch.standWay = w;
+    ch.standWay = w; ch._temper = p.aggr || 0;             // (and how big his hands are when he talks: poses.js SAYING)
+  }
+  /* 5. WHO TALKS TURNS TO WHOM HE TALKS TO, and who is talked to turns round. Eyes and head
+     do that by themselves (systems/facial.js) as far as a neck goes; past forty degrees a
+     man who stands and is his own turns on his feet. At most three speak at a time. */
+  const TURN = 0.70;
+  function turnTo(p, q) {
+    if (!q || !own(p) || (p.speed || 0) > 0.2 || p.staffPost || p.controlled && p._arc || p.guard && p.armed) return;
+    const x = q.x - p.pos.x, z = q.z - p.pos.z; if (x * x + z * z < 0.16) return;
+    let d = Math.atan2(x, z) - p.group.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
+    if (Math.abs(d) > (p._turning ? 0.12 : TURN)) { p._turning = true; faceAt(p, q.x, q.z, 0.06); } else p._turning = false;
+  }
+  function talkers() {
+    const L = CBZ.speech && CBZ.speech.speakers ? CBZ.speech.speakers() : null; if (!L) return;
+    for (let i = 0; i < L.length; i++) {
+      const p = L[i], S = p && p.char && p.char._say; if (!S || !S.to || !p.pos) continue;
+      const to = S.to, q = to.pos || (to.group && to.group.position); if (!q) continue;
+      turnTo(p, q); if (to !== CBZ.player && !to.isPlayer) turnTo(to, p.pos);
+    }
   }
 
   // classify ONE ped -> "wary" | "stare" | "greet" | null.
@@ -469,6 +487,7 @@
       if (!tick(p, dt, P)) { drop(i); continue; }
     }
 
+    talkers();
     // ---- classify on a cadence, near the camera only -----------------------
     _scanT -= dt;
     if (_scanT > 0) return;
