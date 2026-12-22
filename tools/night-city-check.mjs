@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* tools/night-city-check.mjs — THE NIGHT IN THE REAL CITY, in plain node
-   (tools/lib/city-node.mjs: every script of the page, the real world, no
-   pixels). ~3 minutes to boot; one at a time on a 16 GB Mac.
+   (tools/lib/city-node.mjs, from feat/frontier-crime: every script of the
+   page, the real world, no pixels). ~3 minutes to boot; one at a time on a 16 GB Mac.
 
      nice -n 10 node --max-old-space-size=4096 tools/night-city-check.mjs            Gang City
      nice -n 10 node --max-old-space-size=4096 tools/night-city-check.mjs frontier
