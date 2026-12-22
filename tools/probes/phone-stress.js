@@ -445,10 +445,10 @@
     var hit = false, hitRow = null, info = { v: v0, lane: num(best.sc, 1), wall: { x: num(best.fx, 0), z: num(best.fz, 0), h: num(best.b.y1 - best.b.y0, 0) } };
     R.phase("car-run");
     R.step(o.runFrames || 240, function () { alive(); k2.w = true; k2.s = k2.a = k2.d = false; car.v = v0; car.heading = hw; },
-      function (row) { if (car._wallCD > 0 || car.dead || P._vehicle !== car || Math.abs(car.v) < v0 * 0.5) { hit = true; hitRow = row; return true; } return false; });
+      function (row) { if ((car._crash && car._crash.n > 0) || car.dead || P._vehicle !== car || Math.abs(car.v) < v0 * 0.5) { hit = true; hitRow = row; return true; } return false; });
     keysOff();
     info.hit = hit; info.impactStepMs = hitRow ? num(hitRow.ms) : null; info.impactTop = hitRow ? hitRow.top : null;
-    info.distToWall = num((car.pos.x - best.fx) * best.nx + (car.pos.z - best.fz) * best.nz, 1); info.wallIn = num(car._wallLastIn, 1);
+    info.distToWall = num((car.pos.x - best.fx) * best.nx + (car.pos.z - best.fz) * best.nz, 1); info.wallIn = num(car._crash && car._crash.vIn, 1);
     R.phase("car-aftermath"); R.step(o.afterFrames || 240);
     info.engineHp = num(car.engineHp, 0); info.onFire = !!car._onFire; info.playerDead = !!P.dead; info.playerHp = num(P.hp, 0); info.stillDriving = P._vehicle === car;
     if (!hit) info.notStaged = "the car never met a wall in " + (o.runFrames || 240) + " frames (still " + info.distToWall + " m out)";

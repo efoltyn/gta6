@@ -41,6 +41,9 @@
      outward(x, z)                {x,z} the way out of the ground at (x,z)
      pen(siteId)                  the pen plan (below) or null
      openPen(siteId, who) / closePen(siteId, who) / penOpen(siteId)
+     yieldPen(siteId, metres)     how much of the strip the crowd has won
+     keepBack(x, z, tx, tz)       an ambulance at (x,z) for somebody at (tx,tz):
+                                  has it come as near an open pen as it should?
    }
    pen plan = { id, gate:{x,z}, out:{x,z}, along:{x,z}, at:{x,z}, face,
      half, barricadeD, barricades:[{x,z,yaw,len}], officers:[{x,z,face}],
@@ -146,14 +149,19 @@
     for (const id in PENS) {
       if (BREACHED[id]) continue;
       const W = PENS[id]; let on = false; for (const k in W) if (W[k]) { on = true; break; }
-      if (on) { const p = pen(id); if (p) L.push(p); }
+      if (on) { const p = pen(id); if (p) { p.lost = LOST[id] || 0; L.push(p); } }
     }
     return L;
   }
+  /* GROUND LOST. A crowd shoving at the racks wins the strip behind them a
+     metre at a time (city/mob.js, the barrier): the no-go strip in front of the
+     fence is that much narrower, until there is only the fence. */
+  const LOST = Object.create(null);     // siteId -> metres of the strip that are the crowd's now
+  function yieldPen(siteId, d) { const id = siteId || "execmansion"; d = Math.max(0, +d || 0); if (Math.abs((LOST[id] || 0) - d) < 0.02 && (d > 0) === (LOST[id] > 0)) return; LOST[id] = d; _pensDirty = true; }
   let _pensDirty = true;
   function pens() { if (_pensDirty) { _penCache.list = openPens(); _pensDirty = false; } return _penCache.list; }
-  function openPen(siteId, who) { const id = siteId || "execmansion"; (PENS[id] || (PENS[id] = {}))[who || "any"] = true; BREACHED[id] = false; _pensDirty = true; return pen(id); }
-  function closePen(siteId, who) { const id = siteId || "execmansion"; const W = PENS[id]; if (W) delete W[who || "any"]; if (!penOpen(id) || who === "protest") BREACHED[id] = false; _pensDirty = true; }
+  function openPen(siteId, who) { const id = siteId || "execmansion"; (PENS[id] || (PENS[id] = {}))[who || "any"] = true; BREACHED[id] = false; LOST[id] = 0; _pensDirty = true; return pen(id); }
+  function closePen(siteId, who) { const id = siteId || "execmansion"; const W = PENS[id]; if (W) delete W[who || "any"]; if (!penOpen(id) || who === "protest") { BREACHED[id] = false; LOST[id] = 0; } _pensDirty = true; }
   function penOpen(siteId) { const W = PENS[siteId || "execmansion"]; if (!W) return false; for (const k in W) if (W[k]) return true; return false; }
   function breachPen(siteId) {
     const id = siteId || "execmansion";
@@ -210,23 +218,38 @@
       const q = PL[i], A = q.apron, R = q.rect;
       if (inRect(A, o.x, o.z, 0.3)) {
         // out of the apron goes OUT, toward the pen, never in through the gate
-        if (q.out.z > 0) o.z = A.maxZ + 0.3; else if (q.out.z < 0) o.z = A.minZ - 0.3;
-        else if (q.out.x > 0) o.x = A.maxX + 0.3; else o.x = A.minX - 0.3;
-        o.moved = true;
+        // (as far as it is still the guards': what the crowd has won is the crowd's)
+        const g0 = q.gate, a = (o.x - g0.x) * q.out.x + (o.z - g0.z) * q.out.z, lim = q.barricadeD + 0.9 - q.lost;
+        if (a < lim) { o.x += q.out.x * (lim - a); o.z += q.out.z * (lim - a); o.moved = true; }
       }
       if (R) {
-        if (q.out.z > 0 && o.x >= R.minX - PAD && o.x <= R.maxX + PAD && o.z >= q.gate.z - 0.5 && o.z < q.gate.z + 7.4) {
-          o.z = q.gate.z + 7.4; o.moved = true;
-        } else if (q.out.z < 0 && o.x >= R.minX - PAD && o.x <= R.maxX + PAD && o.z <= q.gate.z + 0.5 && o.z > q.gate.z - 7.4) {
-          o.z = q.gate.z - 7.4; o.moved = true;
-        } else if (q.out.x > 0 && o.z >= R.minZ - PAD && o.z <= R.maxZ + PAD && o.x >= q.gate.x - 0.5 && o.x < q.gate.x + 7.4) {
-          o.x = q.gate.x + 7.4; o.moved = true;
-        } else if (q.out.x < 0 && o.z >= R.minZ - PAD && o.z <= R.maxZ + PAD && o.x <= q.gate.x + 0.5 && o.x > q.gate.x - 7.4) {
-          o.x = q.gate.x - 7.4; o.moved = true;
+        const F = Math.max(PAD, 7.4 - q.lost);          // gate.z + 7.4 while the racks stand
+        if (q.out.z > 0 && o.x >= R.minX - PAD && o.x <= R.maxX + PAD && o.z >= q.gate.z - 0.5 && o.z < q.gate.z + F) {
+          o.z = q.gate.z + F; o.moved = true;
+        } else if (q.out.z < 0 && o.x >= R.minX - PAD && o.x <= R.maxX + PAD && o.z <= q.gate.z + 0.5 && o.z > q.gate.z - F) {
+          o.z = q.gate.z - F; o.moved = true;
+        } else if (q.out.x > 0 && o.z >= R.minZ - PAD && o.z <= R.maxZ + PAD && o.x >= q.gate.x - 0.5 && o.x < q.gate.x + F) {
+          o.x = q.gate.x + F; o.moved = true;
+        } else if (q.out.x < 0 && o.z >= R.minZ - PAD && o.z <= R.maxZ + PAD && o.x <= q.gate.x + 0.5 && o.x > q.gate.x - F) {
+          o.x = q.gate.x - F; o.moved = true;
         }
       }
     }
     return o;
+  }
+  /* WHERE A CAR WITH A LIGHT ON IT STOPS. Somebody is hurt in front of an open
+     pen: the ambulance does not drive up to the racks and stand between the
+     crowd and the gate (page, 2026-12-22: its open back was the picture), it
+     pulls up on the road short of the people and its crew walks in. True: it
+     has come far enough. */
+  const KEEP_BACK = 44;
+  function keepBack(x, z, tx, tz) {
+    const PL = pens();
+    for (let i = 0; i < PL.length; i++) {
+      const g = PL[i].gate;
+      if (Math.hypot(tx - g.x, tz - g.z) < KEEP_BACK + 14 && Math.hypot(x - g.x, z - g.z) < KEEP_BACK) return true;
+    }
+    return false;
   }
   // the way out of the ground at (x,z): the nearest fence edge's normal
   function outward(x, z) {
@@ -249,6 +272,8 @@
     closePen: closePen,
     penOpen: penOpen,
     breachPen: breachPen,
+    yieldPen: yieldPen,
+    keepBack: keepBack,
     penBreached: function (siteId) { return !!BREACHED[siteId || "execmansion"]; },
     PAD: PAD,
   };

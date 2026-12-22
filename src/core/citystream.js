@@ -297,7 +297,11 @@
     const root = cityRoot(), scene = CBZ.scene;
     // what is already pending pools up now, so the job's pools hold only its own panes
     if (!(opt && opt.noPre) && CBZ.cityFlushPools) { try { CBZ.cityFlushPools(); } catch (e) {} }
-    const r0 = root ? root.children.length : 0, s0 = scene ? scene.children.length : 0;
+    // WHICH, not how many: a builder that takes something old off the root (a pool
+    // it replaces) shifted the count by one, and the first thing it had made, the
+    // building itself, slipped under it: in no job, so never merged (277 draws for
+    // one shop), and never freed with its parcel.
+    const had = root ? new Set(root.children) : null, hadS = scene ? new Set(scene.children) : null;
     const c0 = (CBZ.colliders || []).length, p0 = (CBZ.platforms || []).length;
     // the broadphase grid was current before the job: index only what it appends
     const gridWas = !!(CBZ.colliderGridInSync && CBZ.colliderGridInSync()), lastCol = c0 ? CBZ.colliders[c0 - 1] : null;
@@ -317,12 +321,12 @@
       const items = b.arr.slice(b.n);
       (DATA_BUSES[b.name] || DATA_BUSES[b.name.replace(/^arena\./, "")] ? R.data : R.bus).push({ arr: b.arr, items: items });
     }
-    if (root) for (let i = r0; i < root.children.length; i++) {
+    if (root) for (let i = 0; i < root.children.length; i++) {
       const o = root.children[i];
-      if (CBZ.sliceCityPool(o)) continue;
+      if (had.has(o) || CBZ.sliceCityPool(o)) continue;
       R.objs.push({ o: o, parent: root });
     }
-    if (scene) for (let i = s0; i < scene.children.length; i++) { const o = scene.children[i]; if (o !== root) R.objs.push({ o: o, parent: scene }); }
+    if (scene) for (let i = 0; i < scene.children.length; i++) { const o = scene.children[i]; if (o !== root && !hadS.has(o)) R.objs.push({ o: o, parent: scene }); }
     R.cols = (CBZ.colliders || []).slice(c0);
     R.plats = (CBZ.platforms || []).slice(p0);
     if (gridWas && R.cols.length && CBZ.colliderIndexAppended && (c0 === 0 || CBZ.colliders[c0 - 1] === lastCol)) CBZ.colliderIndexAppended(c0);

@@ -31,7 +31,7 @@ function curtainStill() {
   const e = CURTAIN.el = document.createElement("div"), sky = STILL_SKY[SET.map] || ["#4a78ad", "#dccdb0", "#c2b190"];
   e.id = "warCurtain";
   const p = document.createElement("i"), t = document.createElement("b");
-  p.style.background = (STILLS[SET.map] ? "url(../src/battle/stills/" + SET.map + ".jpg?v=1) center/cover no-repeat, " : "") +
+  p.style.background = (STILLS[SET.map] ? "url(../src/battle/stills/" + SET.map + ".jpg?v=2) center/cover no-repeat, " : "") +
     "linear-gradient(" + sky[0] + " 0%, " + sky[1] + " 52%, " + sky[2] + " 53%, " + sky[2] + " 100%)";
   t.textContent = "MOVING UP";
   e.appendChild(p); e.appendChild(t);
