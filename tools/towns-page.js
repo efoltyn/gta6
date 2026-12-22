@@ -10,7 +10,7 @@
      <town>_green    the green and what stands on it
      <town>_church   the church
      <town>_out      the end of Main Street, looking on down the road
-     <town>_quay     ten metres short of where that road ends
+     <town>_quay     on the quay, where the town has one; else ten metres short of where that road ends
      <town>_at_X_Y_Z_AX_AY_AZ   an eye and what it looks at, for anything else
    What comes back: the shops of the town by name and trade, its homes, and what the console was told. */
 (async () => {
@@ -28,18 +28,23 @@
   const lots = () => (A.lots || []).filter((l) => l && l.building && Math.hypot(l.cx - c[0], l.cz - c[1]) < 260), look = (...q) => { window.__townCam = q; };
   try {
     let n = -1, same = 0; for (let i = 0; i < 60 && (same < 4 || !n); i++) { stand(c[0], c[1]); await step(10); const m = lots().length; same = m === n ? same + 1 : 0; n = m; }
-    const roads = (C.city.roads || A.roads || []).filter((r) => r && !r.owner && isFinite(r.x) && Math.hypot(r.x - c[0], r.z - c[1]) < 160), main = roads.find((r) => r.main) || roads.sort((p, q) => q.len - p.len)[0] || { x: c[0], z: c[1], len: 120, vertical: false }, d = main.vertical ? [0, 1] : [1, 0], M = [main.x, main.z];
+    const roads = (C.city.roads || A.roads || []).slice().filter((r) => r && !r.owner && isFinite(r.x) && Math.hypot(r.x - c[0], r.z - c[1]) < 160), main = roads.find((r) => r.main) || roads.sort((p, q) => q.len - p.len)[0] || { x: c[0], z: c[1], len: 120, vertical: false }, d = main.vertical ? [0, 1] : [1, 0], M = [main.x, main.z];
     // out of town is the way the main street's road goes on: another road's end lies on that end of it
-    const end = (s) => [M[0] + d[0] * s * main.len / 2, M[1] + d[1] * s * main.len / 2], on = (s) => { const e = end(s); let b = null; for (const r of C.city.roads || []) { if (!r || r === main || !isFinite(r.x) || !!r.vertical !== !!main.vertical || Math.abs(main.vertical ? r.x - e[0] : r.z - e[1]) > 6) continue; const lo = (main.vertical ? r.z : r.x) - r.len / 2, hi = lo + r.len, v = main.vertical ? e[1] : e[0], far = s > 0 ? hi : lo; if (lo - 8 <= v && hi + 8 >= v && (far - v) * s > 20 && (!b || r.owner)) b = { r, far }; } return b; };
+    const end = (s) => [M[0] + d[0] * s * main.len / 2, M[1] + d[1] * s * main.len / 2], all = C.city.roads || A.roads || [], on = (s) => { const e = end(s); let b = null; for (const r of all) { if (!r || r === main || !isFinite(r.x) || !!r.vertical !== !!main.vertical || Math.abs(main.vertical ? r.x - e[0] : r.z - e[1]) > 6) continue; const lo = (main.vertical ? r.z : r.x) - r.len / 2, hi = lo + r.len, v = main.vertical ? e[1] : e[0], far = s > 0 ? hi : lo; if (lo - 8 <= v && hi + 8 >= v && (far - v) * s > 20 && (!b || r.owner)) b = { r, far }; } return b; };
     const s = on(1) ? 1 : on(-1) ? -1 : 1, e = end(s), go = on(s), side = [-d[1] * 4.8, d[0] * 4.8], name = (o, re) => { let b = null, bd = 1e9; C.scene.traverse((m) => { if (!m.name || !re.test(m.name)) return; const q = new T.Box3().setFromObject(m); if (q.isEmpty()) return; const p = q.getCenter(new T.Vector3()), l = Math.hypot(p.x - c[0], p.z - c[1]); if (l < 320 && l < bd) { bd = l; b = { o: m, q, p }; } }); return b; };
+    /* AN EYE THAT SEES IT: from round about `t` (what to look at), at distance r, the first place
+       that is inside nothing and has nothing between, nearest to where `w` asks from. */
+    const eye = (t, r, y, w, skip) => { const L = (C.colliders || []).filter((q) => q && isFinite(q.minX) && Math.abs((q.minX + q.maxX) / 2 - t[0]) < r + 40 && Math.abs((q.minZ + q.maxZ) / 2 - t[2]) < r + 40 && !(q.y1 < y - 0.4) && !(q.y0 > y + 1) && !(skip && q.minX > skip.min.x - 1 && q.maxX < skip.max.x + 1 && q.minZ > skip.min.z - 1 && q.maxZ < skip.max.z + 1)), B = lots().map((l) => ({ minX: l.cx - (l.building.w || l.w || 8) / 2, maxX: l.cx + (l.building.w || l.w || 8) / 2, minZ: l.cz - (l.building.d || l.d || 8) / 2, maxZ: l.cz + (l.building.d || l.d || 8) / 2 })).concat(L), a0 = Math.atan2(w[1] - t[2], w[0] - t[0]);
+      let best = null; for (const k of [1, 0.75, 1.25, 0.55]) { for (let i = 0; i < 48; i++) { const a = a0 + (i & 1 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 24, x = t[0] + Math.cos(a) * r * k, z = t[2] + Math.sin(a) * r * k; let hits = 0; for (let j = 0; j <= 30 && !(hits && best); j++) { const f = j / 34, px = x + (t[0] - x) * f, pz = z + (t[2] - z) * f, m = j ? 0.1 : 1.2; if (skip && px > skip.min.x && px < skip.max.x && pz > skip.min.z && pz < skip.max.z) break; for (const q of B) if (px > q.minX - m && px < q.maxX + m && pz > q.minZ - m && pz < q.maxZ + m) hits += j ? 1 : 100; } if (!hits) return [x, y, z]; if (!best || hits < best.h) best = { h: hits, p: [x, y, z] }; } } out.crowded = true; return best.p; };
     out.main = { at: M.map(Math.round), len: Math.round(main.len), vertical: !!main.vertical, leaves: e.map(Math.round), on: go && (go.r.name || go.r.owner || go.r.district || "a road") };
     if (view === "at") { const q = at.map(Number); stand(q[0], q[2]); look(...q); }
     else if (view === "back") { stand(M[0], M[1]); look(M[0] + side[0], 1.7, M[1] + side[1], M[0] - d[0] * s * 40, 2.6, M[1] - d[1] * s * 40); }
     else if (view === "out") { stand(e[0] - d[0] * s * 6, e[1] - d[1] * s * 6); look(e[0] - d[0] * s * 6, 1.8, e[1] - d[1] * s * 6, e[0] + d[0] * s * 60, 2.4, e[1] + d[1] * s * 60 + side[1] * 0.4); }
+    else if (view === "quay" && C.harbourViews && C.harbourViews[id]) { const q = C.harbourViews[id]; stand(q[0], q[2]); look(...q); }
     else if (view === "quay") { const f = go ? go.far - 10 * s : 0, q = main.vertical ? [M[0], go ? f : e[1]] : [go ? f : e[0], M[1]]; stand(q[0], q[1]); look(q[0], 1.9, q[1], q[0] + d[0] * s * 40, 2.2, q[1] + d[1] * s * 40); }
     else if (view === "green" || view === "church") { let q = null;
-      if (view === "church") { const h = name(null, /town-church/); if (h) { const z = h.q.max.y - h.q.min.y, fr = [Math.sign(c[0] - h.p.x) || 1, Math.sign(c[1] - h.p.z) || 1]; q = [h.p.x + fr[0] * 24, 3.2, h.p.z + fr[1] * 20, h.p.x, z * 0.36, h.p.z]; out.church = h.p.toArray().map(Math.round); } }
-      else { const g = (A.lots || []).concat(C.city.squares || []).find((l) => l && (l.park || l.square) && Math.hypot((l.cx ?? l.x) - c[0], (l.cz ?? l.z) - c[1]) < 120), sign = name(null, /diegetic-sign$/); const p = g ? [g.cx ?? g.x, g.cz ?? g.z] : sign ? [sign.p.x, sign.p.z] : c; q = [p[0] + 9, 2.2, p[1] + 9, p[0], 1.6, p[1]]; out.green = p.map(Math.round); }
+      if (view === "church") { const h = name(null, /town-church/); if (h) { const z = h.q.max.y - h.q.min.y, t = [h.p.x, z * 0.4, h.p.z]; q = eye(t, 30, 1.8, M, h.q).concat(t); out.church = h.p.toArray().map(Math.round); } }
+      else { const g = Object.values(A._townSquares || {}).sort((a, b) => Math.hypot(a.x - c[0], a.z - c[1]) - Math.hypot(b.x - c[0], b.z - c[1]))[0]; if (!g) return JSON.stringify(Object.assign(out, { error: "no green" })); const p = [g.x, g.z], t = [g.x, 1.7, g.z]; q = eye(t, 9, 2.0, M, null).concat(t); out.green = p.map(Math.round); }
       if (q) { stand(q[0], q[2]); look(...q); } }
     else { stand(M[0], M[1]); look(M[0] + side[0], 1.7, M[1] + side[1], M[0] + d[0] * s * 40, 2.6, M[1] + d[1] * s * 40); }
     await step(60);

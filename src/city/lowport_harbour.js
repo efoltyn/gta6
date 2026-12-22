@@ -481,6 +481,8 @@
     }
 
     H.flush("lowport-harbour");
+    // where one sees it best from, for whoever takes its picture
+    { const e = at(-18, -10), q = at(-42, 9); (CBZ.harbourViews = CBZ.harbourViews || {}).lowport = [e.x, Y + 2.0, e.z, q.x, 1.6, q.z]; }
 
     // THE QUAY'S GROUND (see THE GROUND at the top), in discs set square to
     // each 10 m stretch of face (it bends up to 20 degrees off the coast's
@@ -511,6 +513,11 @@
     // the swim takes a player standing there for one in the sea)
     for (const p of jettyDecks) CBZ.registerCityRegion(city, { name: "Lowport Jetty Link", subtitle: "Fishing Harbour", kind: "rect", mapLabel: false,
       minX: p.minX, maxX: p.maxX, minZ: p.minZ, maxZ: p.maxZ, pad: 0.2 });
+    if (CBZ.registerWorkAnchor) {      // who lands the catch: from the boats to the market and back
+      const o = at(uR + 6, -8);
+      CBZ.registerWorkAnchor({ biome: "lowport", kind: "dock", role: "docker", hires: true, x: o.x, z: o.z, cap: 4, home: at(uR + 2, -18),
+        spots: [at(30, -3), at(uR + 6, -19), at(-36, -3), at(uR - 6, -10), at(4, -8)] });
+    }
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }, 36);
 })();

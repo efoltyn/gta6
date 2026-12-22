@@ -436,6 +436,7 @@
       var dx = a.x - px, dz = a.z - pz;
       var reach = ringOut();
       if (dx * dx + dz * dz > reach * reach) continue;
+      if (a.hires && !onShift(a.role)) continue;          // nobody turns up for a shift that is over
       cands.push(a);
     }
     if (!cands.length) return null;
@@ -443,7 +444,16 @@
     // spawn at the anchor's home if it has one (reads as "arriving for work"),
     // else just off the anchor itself.
     var base = pick.home || { x: pick.x, z: pick.z };
-    return { x: base.x + (Math.random() - 0.5) * 6, z: base.z + (Math.random() - 0.5) * 6 };
+    return { x: base.x + (Math.random() - 0.5) * 6, z: base.z + (Math.random() - 0.5) * 6, role: pick.hires ? pick.role : null };
+  }
+  /* A PLACE THAT HIRES (an anchor with `hires`: a quay, a works): whoever is
+     brought on at its door has come to work there, so he has its job, and only
+     while that job's hours run. A biome's cast knows what lives in the town,
+     not that this corner of it is a dock. */
+  function onShift(job) {
+    var J = CBZ.cityJobs && CBZ.cityJobs[job], h = CBZ.citySunHour ? CBZ.citySunHour() : null;
+    if (!J || !J.hours || h == null) return true;
+    return J.hours[0] <= J.hours[1] ? h >= J.hours[0] && h < J.hours[1] : h >= J.hours[0] || h < J.hours[1];
   }
 
   // ---- spawn one ambient NPC for a biome, near the player ------------------
@@ -459,6 +469,7 @@
     var castFn = CAST[biome]; if (!castFn) return false;
     var opts;
     try { opts = castFn(rng) || {}; } catch (e) { opts = {}; }
+    if (pt.role) { opts.job = pt.role; opts.archetype = "resident"; opts.armed = false; delete opts.weapon; delete opts.outfit; }
     var ped;
     try { ped = CBZ.cityMakePed(pt.x, pt.z, rng, opts); } catch (e) { return false; }
     if (!ped || !ped.group) return false;
