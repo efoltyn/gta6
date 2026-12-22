@@ -3136,7 +3136,7 @@
       // SLIM COLLIDER, matched to the 0.155 m butt of the shaft.
       const col = solidCollider(x, z, 0.17, null);
       city.streetProps.push({ x, z, type: "lamp" });
-      const rec = registerLamp(x, z, ang, y0);
+      const rec = registerLamp(x, z, ang, y0); rec.px = x; rec.pz = z; rec.ang = ang;            // (its post; city/missed.js hangs a sheet on it)
       lampBrk.push({ i: lampPosts.length - 1, x, y: y0, z, ang, rec, col });
     }
     for (const m of mastLums) m.rec = registerLamp(m.x, m.z, m.ang, m.y);
