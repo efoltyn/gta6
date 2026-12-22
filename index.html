@@ -25,14 +25,14 @@
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/hud.css?v=nr1222+nukerocket1213+trunkped1214+fix1214+front1221">
 <link rel="stylesheet" href="css/survival_hud.css?v=pace1015">
-<link rel="stylesheet" href="css/screens.css?v=noobj1022">
-<link rel="stylesheet" href="css/shark_title.css?v=noobj1022">
-<link rel="stylesheet" href="css/mobile.css?v=glass1222a+front1221">
+<link rel="stylesheet" href="css/screens.css?v=thumb1222b">
+<link rel="stylesheet" href="css/shark_title.css?v=thumb1222b">
+<link rel="stylesheet" href="css/mobile.css?v=thumb1222b+front1221">
 <link rel="stylesheet" href="css/inventory.css?v=haskbd1014">
 <link rel="stylesheet" href="css/city.css?v=glass1222a">
-<link rel="stylesheet" href="css/campaign.css?v=glass1222a">
+<link rel="stylesheet" href="css/campaign.css?v=thumb1222b">
 <link rel="stylesheet" href="css/interact_touch.css?v=glass1222a">
-<link rel="stylesheet" href="css/title_hub.css?v=rail1031">
+<link rel="stylesheet" href="css/title_hub.css?v=thumb1222b">
 </head>
 <body class="campaign-build">
 <script>
@@ -465,7 +465,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=dark1222a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=fw19+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j+mem1220k+mem1220l+mem1220m+front1221+shell1222+thin1222+keep1222"></script>
+<script src="src/core/citystream.js?v=fw20+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j+mem1220k+mem1220l+mem1220m+front1221+shell1222+thin1222+keep1222"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -1068,7 +1068,7 @@ document.body.appendChild(b);}}catch(e){}})();
      thread cannot repaint during that). Must load BEFORE state.js, which
      shows it, and before the city modules that call CBZ.bootStep(). -->
 <script src="src/systems/bootprogress.js?v=perf1222x"></script>
-<script src="src/systems/state.js?v=perf1222ze"></script>
+<script src="src/systems/state.js?v=thumb1222b"></script>
 <!-- AN APP GETS INTERRUPTED AND A TAB DOES NOT. WKWebView drops the WebGL
      context under memory pressure and hands it back later; three.js rebuilds
      its own GL resources, but nothing told the GAME, so a hundred survivors
@@ -1483,7 +1483,7 @@ document.body.appendChild(b);}}catch(e){}})();
      dressing through the city streamer. island_airport.js (Halloran) and
      airport_capeharbor.js are specs; both builders run at worldgen, after
      this file has parsed. -->
-<script src="src/city/airport_kit.js?v=perf1222ze+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k"></script>
+<script src="src/city/airport_kit.js?v=fw20+pr4-ph8+fit1+sites3+gnd1209+fences1213+mem1220b+mem1220k"></script>
 <!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
 <script src="src/city/outskirts_kit.js?v=r24b+gnd1209"></script>
 <!-- WHAT STANDS AT THE EDGE OF A TOWN (city/townkit.js): the church, the school, the water tower, garden sheds, field gates, a village's gateway and compound fences. Needs outskirts_kit above; called by towngen.js at worldgen. -->
@@ -1554,7 +1554,7 @@ document.body.appendChild(b);}}catch(e){}})();
      binds CBZ.wildlifeTraits once, at load); absent, the engine falls
      straight back to the species constant. -->
 <script src="src/city/wildlife_traits.js?v=indiv1"></script>
-<script src="src/city/wildlife.js?v=fw19&frontier1220+fa1221"></script>
+<script src="src/city/wildlife.js?v=fw20&frontier1220+fa1221"></script>
 <script src="src/city/wildlife_tame.js?v=pet1209a+fa1221"></script>
 <!-- an animal is a solid body measured off its mesh, and it can jump -->
 <script src="src/city/animal_body.js?v=body1209f"></script>
@@ -1734,7 +1734,7 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=fw19+perf1222u+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221+real78803b+fc1221+engine1222"></script>
+<script src="src/city/vehicles.js?v=fw20+perf1222u+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221+real78803b+fc1221+engine1222"></script>
 <script src="src/city/carinstances.js?v=r35g+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=war1222zh+fx1029"></script>
@@ -2341,7 +2341,7 @@ document.body.appendChild(b);}}catch(e){}})();
      same way. After phone_apps.js (contacts/script call into it), vehicles.js,
      playeraircraft.js, storage.js, realestate.js, boarding.js. -->
 <script src="src/city/assistant.js?v=war1222e+assist1212d"></script>
-<script src="src/city/killfeed.js?v=glass1222a"></script>
+<script src="src/city/killfeed.js?v=thumb1222b"></script>
 <!-- THE MORGUE (DEATH_DROPS_V2 / CORPSE_PERSIST / EMS_RESPONSE): what a death
      leaves behind and who comes for it. Wraps cityKillPed + cityHurtCop the
      same way killfeed.js does — so it loads AFTER killfeed, leaving the feed
@@ -2357,7 +2357,7 @@ document.body.appendChild(b);}}catch(e){}})();
      worldstate.js, wanted.js, outfits.js, combat.js, police.js, death.js,
      bank.js, housing.js, minicities.js, citytemplates.js and club.js — all
      already loaded above — so it goes last in the city block. -->
-<script src="src/city/origins.js?v=perf1222ze&frontier1220+front1221"></script>
+<script src="src/city/origins.js?v=thumb1222b&frontier1220+front1221"></script>
 <!-- The one hitman pipe + the motel room HQ (wall of marks, gear case, the
      tiered ladder of marks) — activities' Crime doors and the campaign's
      merged opening both route through it. -->
@@ -3126,14 +3126,17 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/fxwarm.js?v=perf1222y+mem1220d+mem1220e+mem1220j"></script>
 <script src="src/city/cctv.js?v=r35c+mem1220l"></script>
 <script src="src/core/loop.js?v=perf1222s+hd1220+mem1220i+mem1220j"></script>
-<script src="src/frontier/world.js?v=perf1222x&frontier1220+front1221+mtn1221+fc1221-feet"></script>
-<script src="src/frontier/land.js?v=fw19"></script>
-<script src="src/frontier/trees.js?v=fw18"></script>
+<script src="src/frontier/world.js?v=fw20&frontier1220+front1221+mtn1221+fc1221-feet"></script>
+<script src="src/frontier/land.js?v=fw20"></script>
+<script src="src/frontier/trees.js?v=fw20"></script>
 <script src="src/frontier/towns.js?v=r29e"></script>
 <script src="src/frontier/far_walls.js?v=fw19"></script>
+<script src="src/frontier/far_car_shapes.js?v=fw20"></script>
+<script src="src/frontier/far_motel.js?v=fw20"></script>
+<script src="src/frontier/far_forms.js?v=fw20"></script>
 <script src="src/frontier/town_walks.js?v=fw1-kerb"></script>
 <script src="src/frontier/locals.js?v=fw11"></script>
-<script src="src/frontier/first_hour.js?v=fw19"></script>
+<script src="src/frontier/first_hour.js?v=fw20"></script>
 <script src="src/frontier/capital.js?v=r26a"></script>
 <script src="src/frontier/estate_rooms.js?v=ft1333"></script>
 <script src="src/frontier/estate_south.js?v=ft1333"></script>
@@ -3149,11 +3152,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/vane_night.js?v=fw5"></script>
 <script src="src/frontier/vane_light.js?v=fw13"></script>
 <script src="src/frontier/vane_will.js?v=fh2"></script>
-<script src="src/frontier/places.js?v=perf1222x&frontier1220+fa1221+fc1221"></script>
+<script src="src/frontier/places.js?v=fw20&frontier1220+fa1221+fc1221"></script>
 <script src="src/frontier/street.js?v=r35b"></script>
 <script src="src/frontier/harbour.js?v=ft1320"></script>
 <script src="src/frontier/hulks.js?v=fl2301"></script>
-<script src="src/frontier/border.js?v=ft1320"></script>
+<script src="src/frontier/border.js?v=fw20"></script>
 <script src="src/frontier/resort.js?v=r34c"></script>
 <script src="src/frontier/carlots.js?v=ft1240"></script>
 <script src="src/frontier/oil.js?v=fl2302"></script>
@@ -3163,7 +3166,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/prison.js?v=fh2"></script>
 <script src="src/frontier/port.js?v=tl1"></script>
 <script src="src/frontier/dress.js?v=fw19"></script>
-<script src="src/frontier/yards.js?v=fw19"></script>
+<script src="src/frontier/yards.js?v=fw20"></script>
 <script src="src/frontier/thrift.js?v=ft1321"></script>
 <script src="src/frontier/law.js?v=fw19+mn3"></script>
 <script src="src/frontier/town_work.js?v=r35d+mn3"></script>

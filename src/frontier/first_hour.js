@@ -73,7 +73,8 @@
     if(C.markCollidersDirty)C.markCollidersDirty();
   };
   // it stands at the kerb, shuts its door, and pulls out east, past the turn to the white house
-  function coachIn(wait){if(!coach)return;const c=coach;c.on=true;c.x=S.x-3.5;c.v=0;c.wait=wait;c.day=day();c.G.visible=true;c.G.position.set(c.x,0,S.z-9.5);solid(true);}
+  const deck=(x,z)=>C.cityGroundHeightAt?C.cityGroundHeightAt(x,z):0;       // (the highway's asphalt lies nine centimetres high)
+  function coachIn(wait){if(!coach)return;const c=coach;c.on=true;c.x=S.x-3.5;c.v=0;c.wait=wait;c.day=day();c.G.visible=true;c.G.position.set(c.x,deck(c.x,S.z-9.5),S.z-9.5);solid(true);}
   function solid(on){const c=coach.col;if(on){c.minX=coach.x-5.5;c.maxX=coach.x+5.5;if(!coach.has){coach.has=true;C.colliderAdd?C.colliderAdd(c):C.colliders.push(c);}}else if(coach.has){coach.has=false;if(C.colliderRemove)C.colliderRemove(c);else{const i=C.colliders.indexOf(c);if(i>=0)C.colliders.splice(i,1);}}}
   function coachTick(dt){
     const c=coach;if(!c)return;const p=C.player.pos;
@@ -81,7 +82,7 @@
     if((c.wait-=dt)>0)return;if(c.has){solid(false);if(C.sfxAt)C.sfxAt("door_close",c.x+4,S.z-8,{});}
     // (somebody stands before it: it waits)
     const dx=p.x-c.x;if(dx>4&&dx<11+c.v*1.1&&Math.abs(p.z-(S.z-9.5-c.out*4))<2.2){c.v=Math.max(0,c.v-dt*9);}else c.v=Math.min(21,c.v+dt*(c.v<6?1.5:1.1));
-    c.x+=c.v*dt;c.out=Math.max(0,Math.min(1,(c.x-S.x+1)/26));const e=c.out*c.out*(3-2*c.out);c.G.position.set(c.x,0,S.z-9.5-e*2.6);c.G.rotation.y=Math.PI/2+Math.sin(c.out*Math.PI)*.10;for(const w of c.wh)w.rotation.x+=c.v*dt/.5;
+    c.x+=c.v*dt;c.out=Math.max(0,Math.min(1,(c.x-S.x+1)/26));const e=c.out*c.out*(3-2*c.out);c.G.position.set(c.x,deck(c.x,S.z-9.5-e*2.6),S.z-9.5-e*2.6);c.G.rotation.y=Math.PI/2+Math.sin(c.out*Math.PI)*.10;for(const w of c.wh)w.rotation.x+=c.v*dt/.5;
     if(c.x>1500||Math.hypot(p.x-c.x,p.z-S.z)>900){c.on=false;c.G.visible=false;}
   }
 
