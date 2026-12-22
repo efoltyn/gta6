@@ -175,6 +175,21 @@
     }
     return OPEN.length;
   }
+  /* THE MENU HAS THE WORLD BUILT (systems/state.js): what is shown in it is asked for while
+     he still reads, few at a time, and linked before there is a card. true: not yet done. */
+  CBZ.programsAhead = function (root) {
+    if (!LAZY || !CBZ.scene || !root) return false;
+    if (CBZ.renderer) CBZ.renderer.cbzDeferUnlinked = true;
+    pollOpen(24, 1);
+    let more = OPEN.length > 0;
+    if (OPEN.length < 6) {
+      const was = root.visible; root.visible = true;               // (its lights and its shapes as in play; nothing is drawn)
+      try { const rep = queue(CBZ.scene, { limit: 6 - OPEN.length, shown: true }); if (rep && rep.objects) more = true; }
+      catch (e) { more = false; console.error("[fxwarm]", e); }
+      finally { root.visible = was; }
+    }
+    return more || !!(CBZ.peopleLinked && !CBZ.peopleLinked());
+  };
   /* THE CARD ASKS: CAN IT GO? (systems/state.js; ms: since the first whole frame.) Not
      while anything in view is left out of the picture: with the people first and a
      limit of ten seconds a slow driver had the card go up over Nell, whole, in a white
