@@ -34,7 +34,7 @@
   };
   // what the worlds call their ground
   const STREET = { snow: "packed", setts: "setts", lane: "dirt", dirt: "dirt", slum: "dirt", gravel: "dirt", avenue: "asphalt", tarmac: "asphalt", slabs: "asphalt", trodden: "packed", lawn: "grass" };
-  const COUNTRY = { desert: "sand", beach: "sand", coast: "sand", snow: "snow", foundry: "snow", forest: "dirt", farmland: "grass", wilds: "grass", wilderness: "grass", village: "grass" };
+  const COUNTRY = { desert: "sand", beach: "sand", coast: "sand", snow: "snow", forest: "dirt", farmland: "grass", wilds: "grass", wilderness: "grass", village: "grass" };
   const PARK = /park|green|garden|lawn|field|golf|cemetery/;
   const C = () => root && root.CBZ;
 
@@ -79,7 +79,7 @@
   function under(car) {
     const G = car._ground || (car._ground = { x: 1e9, z: 1e9, on: "asphalt" }), p = car.pos, B = C(), dx = p.x - G.x, dz = p.z - G.z;
     if (dx * dx + dz * dz > 2.2) { G.x = p.x; G.z = p.z; G.on = at(p.x, p.z); }
-    const W = (B && B.weather) || {}, snowing = W.snow || 0, wet = Math.max(W.wetness || 0, W.groundWater || 0, (W.intensity || 0) * (1 - snowing));
+    const W = (B && B.weather) || {}, snowing = W.snow || 0, wet = Math.max(W.wetness || 0, (W.groundWater || 0) * 40, (W.intensity || 0) * (1 - snowing));      // (groundWater: metres of it standing)
     hold(G.on, car.v, wet, W.snowCover, G); if (B && B.carFluids) G.mul *= B.carFluids.grip(car);                    // oil is worse than ice
     return G;
   }
