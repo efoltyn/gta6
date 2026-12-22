@@ -32,7 +32,7 @@
   const MIN = 2048;                    // bytes: under this the paper weighs more than the present
   const CHUNK = 32768;                 // bytes packed in one go
   const REST = 600;                    // frames unread before an unseen array is packed
-  const S = { packed: 0, opened: 0, openMs: 0, packMs: 0, rawMB: 0, heldMB: 0, inHand: 0 };
+  const S = { packed: 0, opened: 0, openMs: 0, packMs: 0, inHand: 0 };
 
   /* ---- the packing: bytes seen before are named by how far back they stand --- */
   const HB = 13, HT = new Int32Array(1 << HB);
@@ -102,7 +102,7 @@
     if (z > src.byteLength * 0.8) { h._cbzNoPack = true; return; }
     h._cbzZ = { p: J.parts, T: src.constructor, n: src.length, st: J.W ? J.st : 0, z: z, at: tick(), r: new WeakRef(src.buffer), o: src.byteOffset };
     h._cbzArr = null; if (h._cbzGO) h._cbzGone = false;
-    S.packed++; S.rawMB += src.byteLength / 1048576; S.heldMB += z / 1048576;
+    S.packed++;
   }
   // (core/batch.js GO_ARRAY asks) the array again: the very one, if anybody still has it
   function open(h) {
@@ -116,7 +116,7 @@
       const W = Z.st ? words(a) : null, st = Z.st; if (W) for (let i = st; i < W.length; i++) W[i] += W[i - st];
     }
     h._cbzZ = null; h._cbzArr = a;
-    S.packed--; S.rawMB -= a.byteLength / 1048576; S.heldMB -= Z.z / 1048576; S.opened++; S.openMs += performance.now() - t0;
+    S.opened++; S.openMs += performance.now() - t0;
     return a;
   }
   const tick = () => (CBZ.gpuOnlyStats ? CBZ.gpuOnlyStats.tick : 0);
@@ -157,7 +157,7 @@
      there are. CBZ.memory.mb is their sum over a start that does not move (the scripts,
      the engine, the sky). Near the limit (core/citystream.js asks) the farthest
      districts are let go first. */
-  const M = CBZ.memory = { mb: 0, arrays: 0, card: 0, things: 0, parked: 0, limit: 0, tight: 0, at: 0, base: 270 };
+  const M = CBZ.memory = { mb: 0, arrays: 0, card: 0, things: 0, parked: 0, limit: 0, tight: 0, at: 0, base: 270, packed: 0, packedTo: 0 };          // (packed: what the packed ones would take open, and what they take)
   const THING = 1150;                  // bytes a scene object takes with its record (three's own object, weighed), before its arrays
   let turn = 0, sum = null;
   function count(h) {                  // an array, once a turn
@@ -165,7 +165,8 @@
     const Q = h._cbzQ, d = h._cbzGO || h._cbzHeld || h._cbzPkIndex ? null : Object.getOwnPropertyDescriptor(h, "array");
     const a = h._cbzPkIndex ? h._cbzPkArr : d ? d.value : h._cbzArr;
     if (a) h._cbzBytes = a.byteLength;                       // (what it weighs, known while it is here)
-    sum.js += a ? a.byteLength : h._cbzZ ? h._cbzZ.z : Q ? (Q._cbzZ ? Q._cbzZ.z : h.count * 6) : 0;
+    if (h._cbzZ) { sum.raw += h._cbzZ.n * h._cbzZ.T.BYTES_PER_ELEMENT; sum.z += h._cbzZ.z; }
+    sum.js += a ? a.byteLength : h._cbzZ ? h._cbzZ.z : Q ? (Q._cbzZ ? (sum.raw += h.count * 6, sum.z += Q._cbzZ.z, Q._cbzZ.z) : h.count * 6) : 0;
     if (h._cbzUploaded || h._cbzPkIndex) sum.card += h._cbzBytes || h.count * h.itemSize * 2;
   }
 
@@ -186,11 +187,11 @@
   function again() {
     if (sum) {
       const px = CBZ.renderer && CBZ.renderer.info ? CBZ.renderer.info.memory.textures : 0;
-      M.arrays = sum.js / 1048576; M.card = sum.card / 1048576 + px * 0.36; M.things = sum.n; M.parked = sum.away;
+      M.arrays = sum.js / 1048576; M.card = sum.card / 1048576 + px * 0.36; M.things = sum.n; M.parked = sum.away; M.packed = sum.raw / 1048576; M.packedTo = sum.z / 1048576;
       M.mb = M.base + M.arrays + M.card + M.things * THING / 1048576; M.at = tick();
       if (CBZ.memoryWatch) try { CBZ.memoryWatch(M); } catch (e) {}
     }
-    turn++; sum = { js: 0, card: 0, n: 0, away: 0 };
+    turn++; sum = { js: 0, card: 0, n: 0, away: 0, raw: 0, z: 0 };
     if (CBZ.scene) stack.push(CBZ.scene, false);
     const J = CBZ.streamJobs;
     for (const L of (CBZ.heldShelves || []).concat(CBZ.wornShelves || [])) shelves.push(L);

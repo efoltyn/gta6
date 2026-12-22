@@ -766,9 +766,10 @@
   function geoBytes(g) {
     let n = 0;
     // (a GPU-only attribute, core/batch.js gpuOnlyAttrs, is sized by its count: reading .array would read it back)
-    for (const k in g.attributes) { const a = g.attributes[k]; if (!a || a.isInterleavedBufferAttribute) continue; if (a._cbzGO) n += a.count * a.itemSize * 4; else if (a.array) n += a.array.byteLength; }
-    if (g.index && g.index.array) n += g.index.array.byteLength;
-    return n;
+    // and so is a packed one, core/heldpack.js: to be asked its size is no reason to open it)
+    const of = (a) => (!a || a.isInterleavedBufferAttribute ? 0 : a._cbzGO || a._cbzHeld ? a._cbzBytes || a.count * a.itemSize * (a === g.index ? 2 : 4) : a.array ? a.array.byteLength : 0);
+    for (const k in g.attributes) n += of(g.attributes[k]);
+    return n + of(g.index);
   }
   CBZ.uploadSteps = function* (root, opts) {
     const r = CBZ.renderer;
