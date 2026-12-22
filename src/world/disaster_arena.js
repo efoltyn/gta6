@@ -4318,8 +4318,8 @@
     }
     /* THE SHUT DOORS ARE DRAWN AS ONE. Every frame, leaf and pane in a street was
        a draw call of its own (48 of the 209 a phone made for the island), and
-       nearly all of them stand shut all match. So each island's doors are also
-       one mesh, and its glass another, and whatever is in those is left out of
+       nearly all of them stand shut all match. So two dozen doors at a time are
+       also one mesh, and their glass another, and whatever is in those is left out of
        the picture while the picture is taken. NOTHING ELSE CHANGES: every door
        is still its own mesh, visible, where it was, for everything that asks
        (the hand that opens it, the ray of a tap, a house coming down). Asked
@@ -4339,10 +4339,15 @@
       return true;
     }
     function under(o, top) { for (; o; o = o.parent) if (o === top) return true; else if (o.visible === false) return false; return false; }
+    // (a lot of doors at a time and a lot a picture: a whole island's at once was
+    // a picture that came late)
+    const LOT = 24;
     function joinDoors(root) {
-      const pieces = [], M = new THREE.Matrix4(), inv = new THREE.Matrix4(), N = new THREE.Matrix3(), v = new THREE.Vector3();
+      let lot = 0;
+      const pieces = [], M = new THREE.Matrix4(), inv = new THREE.Matrix4();
       for (const D of DOORS) {
         if (D.asked || D.g.parent !== root) continue;
+        if (++lot > LOT) break;
         D.asked = true;
         const L = doorPieces(D);
         if (L.every(function (q) { return q.m && q.m.parent === D.g && readable(q.m) && (!q.m.children[0] || readable(q.m.children[0])); })) for (const q of L) pieces.push(q);
@@ -4354,19 +4359,26 @@
         let n = 0; for (const m of src) if (m) n += m.geometry.attributes.position.count;
         if (!n) return null;
         const P = new Float32Array(n * 3), R = new Float32Array(n * 3), C = glass ? null : new Uint8Array(n * 3), I = n > 65535 ? new Uint32Array(n) : new Uint16Array(n);
-        let at = 0;
+        let at = 0, x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
         for (let i = 0; i < src.length; i++) {
           const m = src[i]; if (!m) continue;
           const q = pieces[i], A = m.geometry.attributes, c = A.position.count, a0 = q.leaf ? q.leaf.m.rotation.y : 0;
           // (where it stands shut, whatever way it is swinging as this is made)
           if (a0) q.leaf.m.rotation.y = 0;
-          m.updateWorldMatrix(true, false); M.multiplyMatrices(inv, m.matrixWorld); N.getNormalMatrix(M);
+          m.updateWorldMatrix(true, false); M.multiplyMatrices(inv, m.matrixWorld);
           if (a0) { q.leaf.m.rotation.y = a0; m.updateWorldMatrix(true, false); }
-          for (let k = 0; k < c; k++) {
-            v.fromBufferAttribute(A.position, k).applyMatrix4(M).toArray(P, (at + k) * 3);
-            v.fromBufferAttribute(A.normal, k).applyMatrix3(N).normalize().toArray(R, (at + k) * 3);
-            I[at + k] = at + k;
+          // (fifty thousand corners in the first picture of an island: straight
+          // off the numbers. A house is turned, never stretched, so its normals
+          // turn as its corners do)
+          const e = M.elements, p = A.position.array, r = A.normal.array, f = A.normal.normalized ? 1 / 127 : 1;
+          for (let k = 0, o = at * 3; k < c * 3; k += 3, o += 3) {
+            const x = p[k], y = p[k + 1], z = p[k + 2], u = r[k] * f, w = r[k + 1] * f, t = r[k + 2] * f;
+            const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], Z = e[2] * x + e[6] * y + e[10] * z + e[14];
+            P[o] = X; P[o + 1] = Y; P[o + 2] = Z;
+            if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z;
+            R[o] = e[0] * u + e[4] * w + e[8] * t; R[o + 1] = e[1] * u + e[5] * w + e[9] * t; R[o + 2] = e[2] * u + e[6] * w + e[10] * t;
           }
+          for (let k = 0; k < c; k++) I[at + k] = at + k;
           if (C) C.set(A.color.array, at * 3);
           q[glass ? "g0" : "p0"] = at; q[glass ? "gn" : "pn"] = c;
           at += c;
@@ -4376,7 +4388,7 @@
         g.setAttribute("normal", new THREE.BufferAttribute(R, 3));
         if (C) g.setAttribute("color", new THREE.BufferAttribute(C, 3, true));
         g.setIndex(new THREE.BufferAttribute(I, 1)); g.index.setUsage(THREE.DynamicDrawUsage);
-        g.computeBoundingSphere();
+        g.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2);
         const first = src.find(Boolean), one = new THREE.Mesh(g, first.material);
         one.name = glass ? "island-doors-shut-glass" : "island-doors-shut";
         one.castShadow = false; one.receiveShadow = first.receiveShadow; one.renderOrder = first.renderOrder;
@@ -4407,7 +4419,7 @@
     function beforeDoors() {
       afterDoors();
       const S = CBZ.scene;
-      for (let i = 0; i < DOORS.length; i++) if (!DOORS[i].asked && DOORS[i].g.parent && under(DOORS[i].g, S)) joinDoors(DOORS[i].g.parent);
+      for (let i = 0; i < DOORS.length; i++) if (!DOORS[i].asked && DOORS[i].g.parent && under(DOORS[i].g, S)) { joinDoors(DOORS[i].g.parent); break; }
       for (let i = SHUT.sets.length - 1; i >= 0; i--) {
         const B = SHUT.sets[i];
         // (an island taken down takes its doors with it; nothing here may hold on to it)

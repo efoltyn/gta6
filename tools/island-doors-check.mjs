@@ -4,7 +4,7 @@
    every way. For every picture it adds up what is drawn, triangle by triangle, and
    holds it against every door where it really stands: none missing, none twice,
    none a millimetre off, the same colours, the same normals.
-     shut          all of it in two draws
+     shut          all of it in a handful of draws
      opened        E at a door, somebody walking through one, one shut again
      the house     moved, tilted, hidden, taken away, its door given another paint
      asked for     every door is visible, in its place, and a ray finds it
@@ -71,9 +71,11 @@ function grid(L) {
 }
 const step = (n) => { for (let i = 0; i < n; i++) { CBZ.now += 16.7; for (const f of ups) f(1 / 60); } };
 
+for (let i = 0; i < 3; i++) { CBZ.scene.updateMatrixWorld(); if (CBZ.scene.onBeforeRender) { CBZ.scene.onBeforeRender({}, CBZ.scene, CBZ.camera, null); CBZ.scene.onAfterRender({}, CBZ.scene, CBZ.camera); } }      // (made a lot a picture)
+const SETS = 6;                // sixty doors, two dozen a set, glass apart
 const alone = every().length + every().filter((m) => m.children.length).length;
-picture("a street of shut doors (" + alone + " draws one by one)", 2);
-picture("the next picture", 2);
+picture("a street of shut doors (" + alone + " draws one by one)", SETS);
+picture("the next picture", SETS);
 ok(every().every((m) => m.visible && m.parent && (!m.children[0] || m.children[0].visible)), "between pictures every door is there to be asked");
 { // E at a door: stand before it, on its street side
   const D = doors[7]; D.g.updateWorldMatrix(true, false);
@@ -82,18 +84,18 @@ ok(every().every((m) => m.visible && m.parent && (!m.children[0] || m.children[0
   CBZ.player.pos.sub(root.position);
   const used = CBZ._islandDoorUse(); CBZ.player.pos.set(500, 0, 500); step(10);
   ok(used && Math.abs(D.leaves[0].m.rotation.y) > 0.05, "E opens it");
-  picture("swinging", 2 + 4); step(120); picture("standing open", 2 + 4);
+  picture("swinging", SETS + 4); step(120); picture("standing open", SETS + 4);
   ok(Math.abs(D.leaves[0].m.rotation.y) > 1, "and it stays open");
-  D.t = 0; step(200); ok(D.leaves[0].m.rotation.y === 0, "shut again"); picture("shut again", 2);
+  D.t = 0; step(200); ok(D.leaves[0].m.rotation.y === 0, "shut again"); picture("shut again", SETS);
 }
 { const D = doors[22]; D.g.updateWorldMatrix(true, false); const b = { pos: new T.Vector3(0, 0, D.zc - 0.3).applyMatrix4(D.g.matrixWorld).sub(root.position), dead: false }; CBZ.bots.push(b); step(60);
-  ok(Math.abs(D.leaves[1].m.rotation.y) > 0.5, "somebody walks into one and it gives"); picture("walked through", 2 + 4); CBZ.bots.length = 0; }
-houses[3].position.y -= 0.6; picture("a house that has sunk", 2 + 4 + 6);
-houses[4].rotation.z = 0.2; picture("a house that leans", 2 + 4 + 12);
-houses[5].visible = false; picture("a house hidden", 2 + 4 + 12);
-root.remove(houses[6]); picture("a house taken down", 2 + 4 + 12);
-{ const m = doors[9].leaves[0].m, was = m.material; m.material = was.clone(); m.material.name = "other"; picture("a leaf in another paint", 2 + 4 + 14); m.material = was; }
-houses[5].visible = true; houses[3].position.y += 0.6; houses[4].rotation.z = 0; picture("and all of it put back", 2 + 4);
+  ok(Math.abs(D.leaves[1].m.rotation.y) > 0.5, "somebody walks into one and it gives"); picture("walked through", SETS + 4); CBZ.bots.length = 0; }
+houses[3].position.y -= 0.6; picture("a house that has sunk", SETS + 4 + 6);
+houses[4].rotation.z = 0.2; picture("a house that leans", SETS + 4 + 12);
+houses[5].visible = false; picture("a house hidden", SETS + 4 + 12);
+root.remove(houses[6]); picture("a house taken down", SETS + 4 + 12);
+{ const m = doors[9].leaves[0].m, was = m.material; m.material = was.clone(); m.material.name = "other"; picture("a leaf in another paint", SETS + 4 + 14); m.material = was; }
+houses[5].visible = true; houses[3].position.y += 0.6; houses[4].rotation.z = 0; picture("and all of it put back", SETS + 4);
 { const D = doors[13], ray = new T.Raycaster(), c = new T.Vector3(); CBZ.scene.updateMatrixWorld(true); new T.Box3().setFromObject(D.leaves[0].m).getCenter(c);
   const from = new T.Vector3(0, 0, -5).applyQuaternion(D.g.getWorldQuaternion(new T.Quaternion())).add(c); ray.set(from, c.clone().sub(from).normalize());
   const hit = ray.intersectObjects(CBZ.scene.children, true)[0]; ok(hit && D.leaves.some((l) => hit.object === l.m || hit.object.parent === l.m), "a ray at a shut door finds the door itself (or its pane)"); }
