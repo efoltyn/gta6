@@ -1309,12 +1309,34 @@
 
   // ---- slot binding -----------------------------------------------------
 
+  /* THE SET A SHAPE AND A MATERIAL BELONG TO, remembered. The key is a hundred
+     letters put together from both, and thirty people wounded in one frame ask
+     for a few dozen of them five hundred times. (Not a garment out of a texture
+     page: its page is the key.) */
+  const known = new WeakMap();
+  // (whatever the key is made of, and the version three.js counts up when a
+  // material is changed in a way its shader must know about)
+  const SAME = ["version", "opacity", "emissiveIntensity", "roughness", "metalness", "alphaTest", "side", "flatShading", "_cbzLook", "fog", "depthWrite", "transparent"];
+  function setOf(o) {
+    const M = known.get(o.geometry), m = o.material, e = M && M.get(m), em = m.emissive;
+    if (!e || e.cast !== o.castShadow || e.recv !== o.receiveShadow || e.order !== o.renderOrder || e.unit !== o.geometry._cbzUnit ||
+        (em && (em.r !== e.er || em.g !== e.eg || em.b !== e.eb)) || pools.get(e.pool.key) !== e.pool) return null;
+    for (let i = 0; i < SAME.length; i++) if (e.same[i] !== m[SAME[i]]) return null;
+    return e.pool;
+  }
+  function know(o, pool) {
+    let M = known.get(o.geometry); if (!M) known.set(o.geometry, M = new WeakMap());
+    const m = o.material, em = m.emissive;
+    M.set(m, { pool: pool, cast: o.castShadow, recv: o.receiveShadow, order: o.renderOrder, unit: o.geometry._cbzUnit,
+      same: SAME.map(function (k) { return m[k]; }), er: em ? em.r : 0, eg: em ? em.g : 0, eb: em ? em.b : 0 });
+  }
   function bind(rig, o) {
     const L = boxLocal(o.geometry);
     const ps = pageable(o.material) ? slotFor(o.material.map) : null;
     if (ps === DEFER) return null;          // paged on a later frame (slotFor); the body draws itself meanwhile
-    const key = keyOf(o, L, ps);
-    let p = pools.get(key);
+    let p = o.material.map ? null : setOf(o);
+    const key = p ? p.key : keyOf(o, L, ps);
+    if (!p) { p = pools.get(key); if (p && !o.material.map) know(o, p); }
     if (!p) {
       p = makePool(o, key, L, ps);
       // Pool table full. Don't rebuild this mesh's key string every frame
