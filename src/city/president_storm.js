@@ -508,6 +508,7 @@
   // he is out of their reach: over the wall and away, in the air, in a car that is outside
   function himGone() {
     const q = himPos(), R = mansionRect(), p = P(); if (!q || !R) return true;
+    if (H.him.player && CBZ.presTunnel && CBZ.presTunnel.inside()) return true;       // (behind the cupboard: city/prestunnel.js)
     if (H.him.player && p && p._aircraft && (q.y || 0) > 6) return true;
     return q.x < R.minX - 14 || q.x > R.maxX + 14 || q.z < R.minZ - 14 || q.z > R.maxZ + 14;
   }
@@ -1200,7 +1201,7 @@
     }
     // every room looked through, and he was in none of them
     const L = rooms(), left = L.filter(function (r) { return r.way && !r.done; }).length;
-    if (H.inT && !left && !H.last && H.bands.every(function (b) { return /^(wait|in|lawn|to|door)$/.test(b.st); })) {
+    if (H.inT && !left && !H.last && !(CBZ.presTunnel && CBZ.presTunnel.chased()) && H.bands.every(function (b) { return /^(wait|in|lawn|to|door)$/.test(b.st); })) {
       H.emptyT = (H.emptyT || 0) + dt;
       if (H.emptyT > 3 && !H.told.gone) { H.told.gone = 1; const l = H.bands[0] && lead(H.bands[0]); H.sayT = 0; if (l) shout(l, "gone", 3); }
       if (H.emptyT > 7) over(himGone() ? "empty" : "hidden");
@@ -1247,6 +1248,12 @@
       for (let i = 0; i < L.length; i++) { turn(L[i]); L[i].organization = "junta"; L[i]._turned = true; enlist(L[i], b); L[i]._stormIn = !!houseOf(L[i].pos); }
       ST.turned.length = 0; H.bands.push(b); H.sent += L.length; H.last = { x: q.x, y: q.y || 0, z: q.z, t: now(), house: houseOf(q) }; note(k + " of his guard are theirs"); say(L[0], "I'm sorry, sir. It's over.", 3); radio("turned", "Some of our own are with them, sir!");
       return k;
+    },
+    // those who went after him down the way out are back (city/prestunnel.js): with him, or without (`room`: where they come up)
+    rejoin: function (men, room) {
+      if (!H.on || H.phase === "over" || !men || !men.length) return false; const q = himPos(), p0 = men[0].pos, b = { id: ++H.bandN, men: men, st: room ? "in" : "him", door: H.doors[0], room: null, at: null, t: 0, pts: null, crumbs: [], walk: false, planT: 0, house: houseOf(p0) };
+      for (let i = 0; i < men.length; i++) { const p = men[i]; p._st = { b: b, t: 0, bd: 1e9, side: 0.5 }; p._stormer = true; p._stormIn = true; p.rage = null; p.controlled = true; } b.at = joinAt(p0); H.bands.push(b); H.fresh = H.t;
+      if (!room) { H.known++; H.last = { x: q.x, y: q.y || 0, z: q.z, t: now(), house: houseOf(q) }; H.spot = H.last; note("they have him out of the way out"); } return true;
     },
     // he gives himself up (city/presjunta.js: the General has asked him): he resigns where he stands, and nobody has to find him
     giveUp: function () { if (!H.on || H.phase === "over" || H.done1 || !H.him || !H.him.player) return false; comesOf("resign"); return true; },

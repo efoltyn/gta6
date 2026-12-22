@@ -3179,8 +3179,9 @@
   }
   const _form = [];
   function driveDetailAroundPlayer(det, ps, dt, isPres) {
-    const P = CBZ.player, peds = det.memberPedRefs, n = peds.length;
-    const principal = playerActor();
+    const down = isPres && CBZ.presTunnel ? CBZ.presTunnel.standIn() : null;       // (he has gone down behind the cupboard: they stand before it; prestunnel.js)
+    const P = down || CBZ.player, peds = det.memberPedRefs, n = peds.length;
+    const principal = down || playerActor();
     const inCar = !!(P.driving || P._vehicle || P._aircraft);
     const bld = isPres ? indoorBuilding(P) : null;
     const room = bld ? officeRoom() : null;
