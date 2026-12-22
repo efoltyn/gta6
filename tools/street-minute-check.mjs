@@ -67,7 +67,7 @@ const PEDS = 34, U = v.updaters.filter((u) => !/physics\.js$/.test(u.file)), cal
 function frame(decide) {
   CBZ.now += DT * 1000; for (const u of U) if (u.order < PEDS) call(u);
   const a = v.actors[0]; if (decide) decide();
-  if (!(CBZ.body && CBZ.body.busy && CBZ.body.busy(a))) CBZ.animChar(a.char, a._gs || 0, DT);
+  if (!(CBZ.body && CBZ.body.busy && CBZ.body.busy(a)) && !CBZ.moves.busy(a)) CBZ.animChar(a.char, a._gs || 0, DT);      // (a man sitting down is animated by the sequencer: moves_posture.js)
   for (const u of U) if (u.order >= PEDS) call(u); for (const [, f] of always) f(DT); CBZ.scene.updateMatrixWorld(true);
 }
 

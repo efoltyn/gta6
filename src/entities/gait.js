@@ -424,6 +424,16 @@
       const b0 = (F0.x - x) * vxn + (F0.z - z) * vzn, b1 = (F1.x - x) * vxn + (F1.z - z) * vzn;
       const lead = b0 < b1 ? 0 : 1;                       // the foot further back lifts first
       if (!F0.sw && !F1.sw) ch.phase = (TD[lead] + G.M.duty + 0.001) * TAU;
+      else {
+        /* SETTING OFF WITH A FOOT IN THE AIR (he turned round, he was shoved, he
+           had just stopped): the clock starts from that foot. It was left where it
+           stood, so the foot in the air came down and was told it had been stood
+           on for half a second (heel up, knee folded, in one frame), and the other
+           one lifted "at two thirds of its swing", fifteen centimetres further on. */
+        const i = F0.sw ? 0 : 1, F = i ? F1 : F0;
+        ch.phase = (TD[i] + G.M.duty + (1 - G.M.duty) * Math.min(0.98, F.u)) * TAU;
+        if (F.idle) { F.idle = false; F.stopped = false; F.cl0 = G.M.duty; F.pcl = null; F.hx = null; }
+      }
     }
     G.moving = movingNow;
     return tread ? told : v;
@@ -1044,8 +1054,10 @@
           // to get the foot through, else it waits for the next one)
           const u0 = (cl - DU) / (1 - DU);
           if ((1 - u0) * (1 - DU) / M.fc > 0.07) {
-            liftFoot(F, (1 - DU) / M.fc, F.psi);
-            F.idle = false; F.cl0 = DU; F.u = u0;
+            // (late: its swing is what is left of it, from where it stands)
+            liftFoot(F, (1 - DU) * (1 - (u0 > 0.12 ? u0 : 0)) / M.fc, F.psi);
+            F.idle = false;
+            if (u0 > 0.12) { F.cl0 = cl; F.u = 0; } else { F.cl0 = DU; F.u = u0; }
           }
         } else if (cl > 0.45 * DU) {
           /* EARLY TOE-OFF. A trailing foot whose knee has folded deep or whose
@@ -1308,7 +1320,8 @@
       if (dn > 0) need = Math.max(need, dn);
     }
     need = Math.min(need, g.hipY * 0.45);
-    if (need > G.drop) G.drop = need; else G.drop = damp(G.drop, need, 16, dt);
+    // (he is let down, never dropped: 0.8 m/s, as a man going down on a bent knee)
+    if (need > G.drop) G.drop = dt > 0 ? Math.min(need, G.drop + 0.8 * dt / g.s) : need; else G.drop = damp(G.drop, need, 16, dt);
     // the weight over the stance foot (sideways), metres -> model units
     let shift = 0;
     if (!G.carried) {
