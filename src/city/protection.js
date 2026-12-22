@@ -15,11 +15,14 @@
      diamond around you (point, two flanks, tail, the leader at your
      shoulder), at your pace (they run when you run), looking OUTWARD. The
      diamond tightens to 2 m in a crowd and goes single file through a
-     doorway. They never appear in front of you: a body that has fallen far
-     behind is moved up only while neither end is on screen. Inside the
+     doorway. They are six named people and always somewhere real: beside
+     you, on their way to you by the stairs and doors, in the follow car, or in
+     the guard room (THE SHIFT). Outrun them and you are alone until they
+     catch up, and they tell you so. Nobody is ever made, moved up or taken
+     away where you could see or hear it (OFFSTAGE). Inside the
      Mansion or the West Wing they do not crowd you: two stand either side
      of the door of your office upstairs, the rest hold the building doors.
-   · Anyone else near the Mansion (within 180 m of its grounds): uniformed
+   · Anyone else near the Mansion: uniformed
      officers at the gate, a counter-sniper and a spotter on each of two roof
      corners, and two agents walking the inside of the perimeter wall.
    · THE GATE: walk in through the magnetometer arch (the only way in on
@@ -54,15 +57,14 @@
      lane and everybody stays at alert.
 
    BODIES AND RANGES
-   · the player President's detail: 5 standing (the record's runtime
+   · the player President's detail: PRES_BASE standing (the record's runtime
      `standing`), plus one body per "bigger detail" order (memberCount, the
-     only number militia.js counts). A fallen agent is off the Service's
-     roster; replacements are dispatched after minutes and walk in from out
-     of sight (THE SERVICE'S ROSTER below).
+     only number militia.js counts).
    · Mansion posts: 3 gate officers (+2 in a lockdown, +6 facing the crowd
      at the protest pen while one is open, city/perimeter.js), 4 on the roof,
-     2 on the wall walk. Spawned within 180 m of the grounds, released past
-     260 m, killed stays dead until the next day.
+     2 on the wall walk. There from further off than you can make a man out
+     (postsNear) until you are well away again (postsFar); a man who falls is
+     relieved from the guard room, minutes later, RELIEFS a day.
    · an NPC President keeps power.js's ring (tier 5: six officers); this
      file never adds a second ring, it only moves those officers' slots.
    · decisions run at 4-5 Hz; only walking runs per frame.
@@ -258,7 +260,7 @@
     MS.overrun = false;
     MS.challenge = null;
     MS.gateHostile = null;
-    CARS.length = 0; OFF.length = 0; HIREDS.length = 0; SEP.clear(); WAYS.clear(); cutT = 2; _cx = null;
+    CARS.length = 0; OFF.length = 0; HIREDS.length = 0; SEP.clear(); WAYS.clear(); WARM.length = 0; WARM.sec = null; warmAt = 0; cutT = 2; _cx = null;
   }
   function state() {
     if (!g.protection) reset();
@@ -378,6 +380,16 @@
     return "hired security";
   }
 
+  // every field this file writes on a man, there from his first frame and in one
+  // order: men who picked them up one by one, each at his own moment, were a
+  // dozen different shapes to the engine, and every read of them cost double
+  function ready(q) {
+    q._secMan = null; q._secCar = null; q._secWay = null; q._secNoWay = 0; q._rideT = 0;
+    q._protFar = false; q._protSlowT = 0; q._protInbound = null; q._protIndoor = null; q._protOff = false; q._protRole = null; q._protUnit = null;
+    q._subornT = 0; q._boardRun = false; q.staffPost = q.staffPost || null; q._order = q._order || null; q.moveOrder = null; q.npcHeat = 0; q.npcWanted = 0; q.mem = null;
+    q._navOk = true;             // walking an errand he is routed round walls and through doors (city/pednav.js skips a `controlled` body without it)
+    if (CBZ.cityPersonWake) { try { CBZ.cityPersonWake(q, true); } catch (e) {} }   // never a far record: he is somewhere, whole
+  }
   // ONE MAKER OF A GUARD'S BODY. `man` is his line on the roster (THE SHIFT
   // below): the same seed and name every time, so the man who comes back is the
   // man who left. The caller has already asked offstage() about the place, so
@@ -401,9 +413,7 @@
     } catch (e) { q = null; }
     if (!q) return null;
     q.controlled = true; q.ammo = gear.ammo; q.maxHp = gear.hp;
-    q._protUnit = detail.id;
-    q._navOk = true;             // walking an errand he is routed round walls and through doors (city/pednav.js skips a `controlled` body without it)
-    if (CBZ.cityPersonWake) { try { CBZ.cityPersonWake(q, true); } catch (e) {} }   // never a far record: he is somewhere, whole
+    ready(q); q._protUnit = detail.id;
     // a Secret Service agent is his job: only his own verbs (city/orders.js:
     // Stand down / Hold / Follow / Clear room), never the
     // street's Flirt / Mug / Pickpocket
@@ -1022,8 +1032,9 @@
     if (Array.isArray(L)) for (let i = 0; i < L.length; i++) if (L[i] && L[i].id === "execmansion" && L[i].rect) return L[i];
     return null;
   }
-  // read at the 2 Hz spawn beat, not per frame (the export copies every room)
-  let _officeRoom = null;
+  // read now and then, not per frame (the export copies every room of the
+  // estate): every half second until the office is there, then every five
+  let _officeRoom = null, _officeAt = -99;
   function officeRoom() { return _officeRoom; }
   function readOfficeRoom() {
     if (!CBZ.presidentInteriorRooms) return null;
@@ -1329,9 +1340,8 @@
     try { q = CBZ.cityPostNpc(sx, sz, o); } catch (e) { q = null; }
     if (!q) return null;
     q.controlled = true; q.ammo = u.role === "counter-sniper" ? 40 : 120; q.maxHp = 170;
-    q._protUnit = "mansion"; q._protRole = u.role; q.organization = "state"; q.organizationLoyalty = 100;
-    q._navOk = true; q.baseSpeed = Math.max(q.baseSpeed || 0, 2.1);
-    if (CBZ.cityPersonWake) { try { CBZ.cityPersonWake(q, true); } catch (e) {} }
+    ready(q); q._protUnit = "mansion"; q._protRole = u.role; q.organization = "state"; q.organizationLoyalty = 100;
+    q.baseSpeed = Math.max(q.baseSpeed || 0, 2.1);
     q.nameKnown = false;
     // on post: no street verbs. They take the President's orders about a man
     // (city/orders.js Attack); the gate officer clears a protest
@@ -2369,6 +2379,22 @@
       if (ride.length < 4) ride.push(m);
     }
     if (ride) { const o = homeOf(det, P, isPres); newCar(det, ride, o.x, o.z, 14); }
+    // ---- he cannot get to him ---- (a fence, a roof, a shut yard). He gives
+    // that way up: out of your sight for a good while and well away from you, he
+    // is on his way round, and comes again from the house or by car
+    for (let i = 0; i < men.length; i++) {
+      const m = men[i], q = m.ped;
+      if (!q || q.dead || q._order || q.rage || q._secCar || !q._protFar || (CBZ.boardingHolds && CBZ.boardingHolds(q)) || onCut()) { m.best = null; m.hid = 0; continue; }
+      const gap = hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z) + Math.abs((q.pos.y || 0) - (P.pos.y || 0)) * 3;
+      if (m.best == null || gap < m.best - 2 || PSTATE.speed > 1.5) { m.best = gap; m.bestT = clock; m.hid = 0; continue; }
+      if (clock - m.bestT < 25) continue;
+      m.hid = gap > LEAVE_AWAY && (offScreen(q.pos.x, q.pos.z, q.pos.y || 0) || hiddenBehind(q.pos.x, q.pos.z, q.pos.y || 0, true)) ? (m.hid || 0) + 0.5 : 0;
+      if (m.hid < LEAVE_HIDDEN) continue;
+      const x = q.pos.x, z = q.pos.z;
+      m.best = null; m.hid = 0;
+      if (home) { unbody(det, m, "home"); m.due = clock + 15; } else { unbody(det, m, "car"); newCar(det, [m], x, z, 14); }
+      return;
+    }
     // ---- left behind ---- (not on a cut: then they come with him, driveDetailAroundPlayer)
     if (onCut()) return;
     const fast = !!(P.driving || P._vehicle || P._aircraft) || PSTATE.speed > 6;
@@ -2674,8 +2700,9 @@
   }
   const HSPOT = {};
   function houseSpot(key, mark, atY) {
-    const rooms = CBZ.presidentInteriorRooms ? CBZ.presidentInteriorRooms() : [], id = key + mark + (atY != null ? Math.round(atY) : "");
+    const id = key + mark + (atY != null ? Math.round(atY) : "");
     if (HSPOT[id] !== undefined && clock < HSPOT[id].until) return HSPOT[id].s;
+    const rooms = CBZ.presidentInteriorRooms ? CBZ.presidentInteriorRooms() : [];
     let s = null;
     for (let i = 0; i < rooms.length; i++) if (rooms[i] && rooms[i].key === key && rooms[i].landmarks && rooms[i].landmarks[mark]) {
       const m = rooms[i].landmarks[mark], y = atY != null ? atY : rooms[i].floorY || 0, O = CBZ.presidentOffice;
@@ -2704,19 +2731,70 @@
   }
   function onEstate(x, z, m) { const R = MS.site && MS.site.rect; return !!R && inRect(R, x, z, m || 0); }
   function stepOf(name) { const d = MS.sec && MS.sec.doors[name]; return d ? { x: d.x - d.nx * 4.6, y: 0.1, z: d.z - d.nz * 4.6 } : null; }
-  const WAYS = new Map();
-  let planAt = 0;
-  function wayFor(O, a, b) {
-    const f = MS.sec.footprints, key = [a.x, a.z, a.y || 0, b.x, b.z, b.y || 0].map(function (v) { return Math.round(v / 0.8); }).join();
-    const w = WAYS.get(key);
-    // (rooms are fitted out as you come near: a way planned through a bare shell is asked for again)
-    if (w && clock - w.t < 90) return w.pts;
-    if (clock < planAt) return undefined;
-    planAt = clock + 0.3;
+  /* THE WAYS THEY WALK, KEPT. One plan through the house is 20 ms on a Mac with
+     the whole city's boxes in the list, a tenth of a second on a phone. There
+     are only a handful of places they walk between (the two posts at the office,
+     the two front steps, the guard room, the landing and the foot of the
+     stair), so each pair is planned once, both directions from the one plan, in
+     the first seconds of a run (warmWays), and a man who is somewhere between
+     joins the way already known at the nearest point he can walk straight to.
+     Only a man with no known way in reach has one planned for him, and a way
+     somebody could not finish is thrown away. */
+  const WAYS = new Map(), WARM = [];
+  let planAt = 0, warmAt = 0;
+  function sameSpot(a, b, r) { return Math.abs((a.y || 0) - (b.y || 0)) < 0.8 && hyp(a.x, a.z, b.x, b.z) < r; }
+  function wayKey(a, b) { return [a.x, a.z, a.y || 0, b.x, b.z, b.y || 0].map(function (v) { return Math.round(v * 2); }).join(); }
+  function planWay(O, a, b) {
     let pts = null; try { pts = O.houseRoute({ x: a.x, y: a.y || 0, z: a.z }, { x: b.x, y: b.y || 0, z: b.z }); } catch (e) { pts = null; }
-    if (WAYS.size > 40) WAYS.clear();
-    WAYS.set(key, { pts: pts, t: clock }); void f;
+    if (WAYS.size > 48) WAYS.clear();
+    WAYS.set(wayKey(a, b), { a: { x: a.x, y: a.y || 0, z: a.z }, b: { x: b.x, y: b.y || 0, z: b.z }, pts: pts, t: clock });
+    if (pts) WAYS.set(wayKey(b, a), { a: { x: b.x, y: b.y || 0, z: b.z }, b: { x: a.x, y: a.y || 0, z: a.z }, pts: pts.slice(0, -1).reverse().concat([{ x: a.x, y: a.y || 0, z: a.z }]), t: clock });
     return pts;
+  }
+  const _seeHit = {};
+  function straight(q, w) {
+    const dx = w.x - q.x, dz = w.z - q.z, L = Math.hypot(dx, dz), y = (q.y || 0) + 0.7;
+    if (L < 0.4 || !CBZ.rayColliders) return L < 0.4;
+    for (let k = -1; k <= 1; k++) { const ox = q.x - dz / L * 0.3 * k, oz = q.z + dx / L * 0.3 * k; if (CBZ.rayColliders(ox, y, oz, dx / L, 0, dz / L, L, _seeHit, { any: true })) return false; }
+    return true;
+  }
+  function wayFor(O, a, b) {
+    let best = null, bi = 0, bl = 1e9;
+    WAYS.forEach(function (w) {
+      if (!w.pts || !sameSpot(w.b, b, 1.2)) return;
+      if (sameSpot(w.a, a, 1.2)) { best = w; bi = 0; bl = -1; return; }
+      if (bl < 0) return;
+      // the point nearest the end that he can walk straight to from here
+      for (let i = w.pts.length - 1; i >= 0; i--) {
+        const p = w.pts[i];
+        if (Math.abs((p.y || 0) - (a.y || 0)) > 0.4 || hyp(p.x, p.z, a.x, a.z) > 9) continue;
+        if (p.stair && i > 0 && w.pts[i - 1].stair) continue;                    // a flight is taken from its foot (or its head)
+        if (w.pts.length - i < bl && straight(a, p)) { best = w; bi = i; bl = w.pts.length - i; }
+        if (best === w) break;
+      }
+    });
+    if (best) return best.pts.slice(bi).map(function (p) { return { x: p.x, y: p.y, z: p.z, door: p.door, stair: p.stair }; });
+    const w = WAYS.get(wayKey(a, b));
+    if (w && !w.pts && clock - w.t < 20) return null;                             // asked a moment ago: there is none
+    if (clock < planAt) return undefined;
+    planAt = clock + 0.6;
+    return planWay(O, a, b);
+  }
+  // somebody could not get along it: the house has changed (a room fitted out since)
+  function badWay(b) { WAYS.forEach(function (w, k) { if (sameSpot(w.a, b, 1.2) || sameSpot(w.b, b, 1.2)) WAYS.delete(k); }); }
+  // the first seconds of a run, one a second and a half, while the city is still being peopled
+  function warmWays() {
+    const O = CBZ.presidentOffice, room = _officeRoom;
+    if (!O || !O.houseRoute || !room || !MS.sec || clock < warmAt || clock < 1) return;
+    if (WARM.sec !== MS.sec) {
+      WARM.sec = MS.sec; WARM.length = 0;
+      const R = guardRoom(), w = stepOf("wing"), m = stepOf("mansion"), land = houseSpot("stateresidence", "landing", 4.5), foot = houseSpot("statehall", "grandStair", null);
+      const pin = officeDoorPost(room, true), pout = officeDoorPost(room, false);
+      if (pout && w) WARM.push([pout, w]); if (pin && w) WARM.push([pin, w]);
+      if (R && m) WARM.push([R.spots[0], m]); if (land && m) WARM.push([land, m]); if (foot && m) WARM.push([foot, m]);
+    }
+    const n = WARM.shift(); warmAt = clock + (n ? 1.5 : 1e9);
+    if (n) planWay(O, n[0], n[1]);
   }
   function stopTravel(q) {
     if (!q || !q._secWay) return;
@@ -2746,7 +2824,7 @@
           if (pts && pts.length) {
             const me = q._secWay = { x: to.x, y: to.y, z: to.z, t: clock };
             release(q);
-            const ok = O.walkHouse(q, { x: to.x, y: to.y, z: to.z, pts: pts }, { tag: "security", speed: run ? 4.4 : 2.3, done: function (got) { if (q._secWay === me) q._secWay = null; if (!got) q._secNoWay = clock + 3; } });
+            const ok = O.walkHouse(q, { x: to.x, y: to.y, z: to.z, pts: pts }, { tag: "security", speed: run ? 4.4 : 2.3, done: function (got) { if (q._secWay === me) q._secWay = null; if (!got) { q._secNoWay = clock + 3; badWay(to); } } });
             if (ok) return d;
             q._secWay = null;
           }
@@ -2973,13 +3051,13 @@
       // the line stands on for a while after a crowd goes: they come back
       if (penNow()) MS.penT = clock; MS.pen = clock - MS.penT < PEN_HOLD;
       tickPostSpawns(spawnAcc, A, P);
-      if (playerIsPres) _officeRoom = readOfficeRoom();
+      if (playerIsPres && (!_officeRoom || clock - _officeAt > 5)) { _officeRoom = readOfficeRoom(); _officeAt = clock; }
       spawnAcc = 0;
     }
     if (doSpawn) hiredDetails(playerIsPres);
     if (pdet) keepShift(pdet, A, P, true, doSpawn);
     if (!P.dead) for (let i = 0; i < HIREDS.length; i++) keepShift(HIREDS[i], A, P, false, doSpawn);
-    if (doSpawn) watchRoom(P);
+    if (doSpawn) { watchRoom(P); if (playerIsPres) warmWays(); }
     if (CARS.length && (carAcc += dt) >= 0.25) { tickCars(carAcc); carAcc = 0; }
     if (OFF.length) tickOff(dt);
 

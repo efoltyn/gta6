@@ -288,7 +288,7 @@ export function makeWorld(o) {
   // ================================================================ THE CLOCK
   const byOrder = (a, b) => a.o - b.o || a.i - b.i;
   const W = {
-    CBZ, THREE, ctx, P, PA, site, S, city, seat, said, phoneLines, errors, events, guards, blocks, day: 3, dt: 1 / 20, scene: "boot", logging: false, minted: 0, gone: 0, teleports: 0, unseenMoves: [], mints: [], pen: false, sees, lens, drive, by: {}, cpu: 0, frames: 0, SEATS, doorOf,
+    CBZ, THREE, ctx, P, PA, site, S, city, seat, said, phoneLines, errors, events, guards, blocks, day: 3, dt: 1 / 20, scene: "boot", logging: false, minted: 0, gone: 0, teleports: 0, unseenMoves: [], plans: [], mints: [], pen: false, sees, lens, drive, by: {}, cpu: 0, frames: 0, SEATS, doorOf,
     get T() { return T; }, _upd: upd,
     det() { const d = CBZ.protection.get("off_republic"); return d ? d.memberPedRefs.filter((q) => q && !q.dead) : []; },
     look(yaw, pitch) { CBZ.cam.yaw = yaw; if (pitch != null) CBZ.cam.pitch = pitch; }, lookAt(x, z) { CBZ.cam.yaw = Math.atan2(P.pos.x - x, P.pos.z - z); },
@@ -316,6 +316,8 @@ export function makeWorld(o) {
   };
   quiet(() => { try { PZ._buildRoom(); } catch (e) { errors.push("sit room " + e.message); } });
   CBZ.markCollidersDirty();
+  // a way planned through the house is a hitch: how many, once the run is ten seconds old
+  { const O = CBZ.presidentOffice, f = O.houseRoute; O.houseRoute = function () { const t0 = process.hrtime.bigint(), r = f.apply(this, arguments); if (W.logging && T > 10) W.plans.push(+(Number(process.hrtime.bigint() - t0) / 1e6).toFixed(1)); return r; }; }
   placeCamera();
   return W;
 }
