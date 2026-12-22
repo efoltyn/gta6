@@ -8455,12 +8455,13 @@
     if (CBZ.cityCarImpact) {                                                                // that side of it is stove in
       const q = CP.lying(C.a), d = vehicleDims(car);
       crumpleCar(car, Math.min(0.12, v * 0.03), null);
+      const P = CP.partsOf(car); P.roof = Math.min(1, P.roof + v * (q === 2 ? 0.17 : 0.05));
       if (q === 2) CBZ.cityCarImpact(car, { x: car.pos.x, y: (car.group ? car.group.position.y : 0) - (d.height || 1.5), z: car.pos.z }, { x: 0, y: 1, z: 0 }, Math.min(16, 5 + v * 3), { r: 1.7 });
       else if (q) {
         const k = (q === 1 ? -1 : 1) * (d.width || 1.9) / 2, up = new THREE.Vector3(k, (d.height || 1.5) * 0.45, 0), into = new THREE.Vector3(-Math.sign(k), 0, 0);
         if (car.group) { car.group.updateMatrixWorld(true); up.applyMatrix4(car.group.matrixWorld); into.transformDirection(car.group.matrixWorld); }
         const dep = Math.min(0.14, v * 0.03), W = d.width || 1.9, L = d.length || 4.6, face = k > 0 ? "left" : "right";
-        const P = CP.partsOf(car); P.mirrors |= k > 0 ? 1 : 2;                                 // it lands on it
+        P.mirrors |= k > 0 ? 1 : 2;                                 // it lands on it
         CBZ.cityCarImpact(car, up, into, 6, { depth: dep, fold: CP.foldOf(face, k, 0, -Math.sign(k), 0, dep, L * 0.7, W, L), vel: { x: 0, z: 0 } });
       }
     }

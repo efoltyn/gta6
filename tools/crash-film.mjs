@@ -41,7 +41,7 @@ async function run(profile, scenes) {
       const t = Date.now(), name = (phone ? "phone-" : "") + s, shots = []; let v = "";
       const shot = async () => { const u = String(await rig.evl("__film.shot()")); const f = path.join(dir, `.${name}-${shots.length}.jpg`); writeFileSync(f, Buffer.from(u.slice(u.indexOf(",") + 1), "base64")); shots.push(f); };
       await rig.evl(`window.__cr=${JSON.stringify(s)}; window.__crfilm=1; window.__crrun=null; window.__out=null; Promise.resolve((0,eval)(${JSON.stringify(src)})).then(r=>{window.__out=r}, e=>{window.__out='ERR '+(e&&e.stack||e)}); 1`);
-      for (let i = 0; i < 200 && !v; i++) { await sleep(400); v = await rig.evl("window.__out || ''"); }
+      for (let i = 0; i < 600 && !v; i++) { await sleep(400); v = await rig.evl("window.__out || ''"); }
       if (!/^\{/.test(v) || !(await rig.evl("!!(window.__crrun && window.__crrun.a)"))) { console.log(name, "NOT SET UP", String(v).slice(0, 400)); continue; }
       await rig.evl("CBZ.renderFrame(), 1"); await sleep(600); await shot();                                       // before (the first drawing of it also links what it needs)
       const c = JSON.parse(await rig.evl(`__film.toContact(${phone})`)); await shot();

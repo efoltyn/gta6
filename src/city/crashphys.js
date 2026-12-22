@@ -273,8 +273,10 @@
        toe cam        rad, a bent wheel   rub     0..1, a wheel jammed in its arch
        doors          { id: 1 jammed, 2 hanging, 3 off }
        bump           front/rear: 0 on, 1 one end down, 2 off; bumpX which end
-       cool fuel oil  0..1, how badly that holds what is in it */
-  function newParts() { return { lamps: 0, mirrors: 0, gone: 0, toe: [0, 0, 0, 0], cam: [0, 0, 0, 0], rub: [0, 0, 0, 0], doors: {}, bump: { front: 0, rear: 0 }, bumpX: { front: 1, rear: 1 }, cool: 0, fuel: 0, oil: 0, flats: 0 }; }
+       cool fuel oil  0..1, how badly that holds what is in it
+       roof           0..1, how far the roof has come down (what is bolted to
+                      it stands until about 0.5) */
+  function newParts() { return { lamps: 0, mirrors: 0, gone: 0, toe: [0, 0, 0, 0], cam: [0, 0, 0, 0], rub: [0, 0, 0, 0], doors: {}, bump: { front: 0, rear: 0 }, bumpX: { front: 1, rear: 1 }, cool: 0, fuel: 0, oil: 0, roof: 0, flats: 0 }; }
   const partsOf = (car) => car._parts || (car._parts = newParts());
   /* c: { W, L, wb, t, rear (its engine is behind the seats), doors: [{ id, side,
      z0, z1 }] }. Marks P; says what broke this time in `say` (kind, which). */

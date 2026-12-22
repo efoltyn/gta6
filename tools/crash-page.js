@@ -49,7 +49,7 @@
   if (window.__crundo) { window.__crundo(); window.__crundo = null; }
   const dark = /^(lamp|dark|film-lamp)$/.test(scene), long = /^film-(truck|petrol|roll)$/.test(scene); if (C.dayPhase) C.dayPhase(dark ? 0.75 : 0.22); C.game.wanted = 0; if (P.maxHp) P.hp = P.maxHp;
   // open, dry, level ground, 14 m of it, a new spot every time
-  const Y = (x, z) => (C.floorAt ? +C.floorAt(x, z, 3) || 0 : 0), solid = (x, z, r) => (C.colliders || []).some((c) => { const X = c.minX != null ? Math.max(c.minX - x, 0, x - c.maxX) : Math.abs(c.cx - x) - Math.max(c.hw, c.hd), Z = c.minZ != null ? Math.max(c.minZ - z, 0, z - c.maxZ) : Math.abs(c.cz - z) - Math.max(c.hw, c.hd); return Math.max(X, 0) ** 2 + Math.max(Z, 0) ** 2 < r * r && !(c.y0 > 3); });
+  const Y = (x, z) => (C.floorAt ? +C.floorAt(x, z, 3) || 0 : 0), near = [], solid = (x, z, r) => (C.queryCollidersNear ? C.queryCollidersNear(x, z, r, near) || near : C.colliders || []).some((c) => { const X = c.minX != null ? Math.max(c.minX - x, 0, x - c.maxX) : Math.abs(c.cx - x) - Math.max(c.hw, c.hd), Z = c.minZ != null ? Math.max(c.minZ - z, 0, z - c.maxZ) : Math.abs(c.cz - z) - Math.max(c.hw, c.hd); return Math.max(X, 0) ** 2 + Math.max(Z, 0) ** 2 < r * r && !(c.y0 > 3); });
   // (and inside the city proper: past its edge the game holds traffic back, and a sliding car with it)
   const inCity = (x, z) => { const A = C.city.arena, q = { x, y: y1(x, z), z }; if (A.clampToCity) A.clampToCity(q, 2.6); return Math.hypot(q.x - x, q.z - z) < 0.01; }, y1 = Y;
   const used = window.__crused || (window.__crused = []), home = window.__crhome || (window.__crhome = [P.pos.x, P.pos.z]); let at = null;
