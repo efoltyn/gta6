@@ -550,7 +550,10 @@
     _hc.copy(m.color);
     const ca = o.geometry && o.geometry.attributes && o.geometry.attributes.color;
     const f = h.face;
-    // gpu-only buffers (core/streetkit gpuOnlyAttrs) have no CPU copy left
+    // (its colours are on the card alone, core/batch.js: reading three of them brings the whole
+    // street's back and waits for the card, in the frame of the shot. Then nobody knows: the kind
+    // of ground and the material say what flies)
+    if (m.vertexColors && ca && ca._cbzGO && !ca._cbzArr) return undefined;
     if (m.vertexColors && ca && f && ca.array && ca.array.length && Math.max(f.a, f.b, f.c) < ca.count) {
       _hc.r *= (ca.getX(f.a) + ca.getX(f.b) + ca.getX(f.c)) / 3;
       _hc.g *= (ca.getY(f.a) + ca.getY(f.b) + ca.getY(f.c)) / 3;
