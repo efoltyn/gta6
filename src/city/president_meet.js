@@ -191,7 +191,8 @@
     return r ? person("reporter", "press", r.name, "News One reporter", { sid: r.sid, gender: r.gender, notable: 0.5 }) : null;
   }
   function envoy(cid) {
-    const m = M(), rec = polGet(cid);
+    // (the President game's countries are the real world's, not these)
+    const m = M(), rec = CBZ.presGame && CBZ.presGame.on ? null : polGet(cid);
     if (!rec || rec.dissolved) return null;
     if (!m.envoys[cid]) m.envoys[cid] = mintPerson("envoy:" + cid, null, "ambassador");
     const r = m.envoys[cid];

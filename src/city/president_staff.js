@@ -323,7 +323,10 @@
     const who = person(role);
     if (!who) return null;
     const r = dismiss(role, { via: "face", ped: ped });
-    if (!r.ok) return r;
+    if (!r.ok) {                       // the Vice President, who was elected too
+      if (r.why && ped) { if (CBZ.sayLines) { try { CBZ.sayLines([{ by: CBZ.player, line: "I need your resignation.", aloud: true }, { by: ped, line: r.why }], null); } catch (e) {} } else say(ped, r.why, 3); }
+      return r;
+    }
     const mine = PLAYER_LINES[hash(role + who.name) % 2] + surname(who.name) + ".";
     if (CBZ.sayLines) { try { CBZ.sayLines([{ by: CBZ.player, line: mine, aloud: true }, { by: ped, line: r.line }], null); } catch (e) {} }
     else say(ped, r.line, 3);
@@ -332,7 +335,7 @@
   function wire(p, role) {
     if (!p || !CBZ.interactions || !CBZ.interactions.registerFor) return;
     CBZ.interactions.registerFor(p, { id: "pres-dismiss-" + role, prio: 6, wheel: true, campaignSafe: true, forceYes: true,
-      label: "Dismiss", canShow: function () { return !!seat() && !p.dead && !vacant(role); },
+      label: role === "vp" ? "Ask to resign" : "Dismiss", canShow: function () { return !!seat() && !p.dead && !vacant(role); },
       onSelect: function () { dismissFace(role, p); } });
   }
 
@@ -965,6 +968,8 @@
     for (const k of ["chief", "press", "vp"]) {
       const p = W[k];
       if (!p) continue;
+      // (he is out with you at a rally, not up here)
+      if (k === "vp" && seat() && VP.at === "stage" && (vpPlan() || {}).key === "stage") continue;
       if (p.dead || !p.pos || !CBZ.leave || CBZ.leave.unseen(p.pos)) {
         for (let i = IN.length - 1; i >= 0; i--) if (IN[i].ped === p) IN.splice(i, 1);
         unpost(p); W[k] = null;
@@ -1011,7 +1016,8 @@
     let A = null;
     try { A = PP && PP.now ? PP.now() : null; } catch (e) { A = null; }
     const st = A && A.who === "player" && A.place && A.place.stage && isFinite(A.place.x) ? A.place : null;
-    if (st && P && P.pos && Math.hypot(P.pos.x - st.x, P.pos.z - st.z) < 70) {
+    // (he is there before you can see the stage)
+    if (st && P && P.pos && Math.hypot(P.pos.x - st.x, P.pos.z - st.z) < postR() + 20) {
       const f = st.face != null ? st.face : 0, rx = Math.cos(f), rz = -Math.sin(f), fx = Math.sin(f), fz = Math.cos(f);
       const O = Ofc(), y = Math.hypot(P.pos.x - st.x, P.pos.z - st.z) < 6 ? P.pos.y : (st.y || 0);
       // a step behind his shoulder, on whichever side of him there is floor
@@ -1129,11 +1135,12 @@
       if (!plan) return;
       // he is posted where his day has him if nobody is looking there, else
       // behind his own door, and walks from it
-      const far = plan.key === "office" ? !vpNear(postR()) : !vpNear(postR() + 60);
+      const Pp = CBZ.player;
+      const far = plan.key === "stage" ? !(Pp && Pp.pos && Math.hypot(Pp.pos.x - plan.x, Pp.pos.z - plan.z) < postR() + 25) : plan.key === "office" ? !vpNear(postR()) : !vpNear(postR() + 60);
       if (far) return;
       let at = plan;
       if (seenAt2(at)) {
-        const o = vpOffice(), L = o && o.landmarks;
+        const o = vpOffice(), L = o && Math.hypot(o.x - plan.x, o.z - plan.z) < 200 ? o.landmarks : null;
         at = L ? [{ x: L.chair.x, z: L.chair.z, y: o.floorY }, { x: L.doorIn.x, z: L.doorIn.z, y: o.floorY }].filter(function (q) { return !seenAt2(q); })[0] : null;
         if (!at) return;
       }
