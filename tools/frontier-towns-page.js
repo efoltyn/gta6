@@ -21,7 +21,8 @@
                    "capitol:sign", "capitol:road", "capitol:front", "capitol:air"
                    "fort:sign" where the military road leaves the highway, "fort:road",
                    "fort:gate", "fort:inside", "fort:air"
-                   "key:street" the Esplanade, "key:end" the pier and the wheel, "key:row" the beach
+                   "key:street" the Esplanade, "key:end" the pier and the wheel, "key:row" the beach,
+                   "key:night" along the front after dark, "key:nightsea" the pier and the wheel from the beach
                    "copper:..."    the same ones                                  */
 (async () => {
   const C = window.CBZ, F = C.frontier, P = C.player, [who, from] = String(window.__ft || "iron:street").split(":"), PLACE = { house: ["The Executive Mansion", 770, -910, { sign: [690, -697, 800, -704], road: [770, -704, 770, -900], gate: [770, -768, 770, -860], front: [770, -838, 770, -930], air: [640, -640, 770, -920, 130] }],
@@ -30,7 +31,7 @@
     T = PLACE ? { name: PLACE[0], x: PLACE[1], z: PLACE[2] } : F.towns.find((t) => t.name.toLowerCase().includes(who)), L = T.layout, R = L ? L.rect : { minX: T.x - 60, maxX: T.x + 60, minZ: T.z - 60, maxZ: T.z + 60 };
   const step = async (s) => { if (window.__speed && __speed.step) __speed.step(Math.round(s * 60)); else await new Promise((r) => setTimeout(r, s * 1000)); };
   if (!window.__ftcam) { window.__ftcam = { on: null }; C.onAlways(9999, () => { const q = window.__ftcam.on; if (q && C.camera) { C.camera.position.set(...q.eye); C.camera.lookAt(...q.at); C.camera.updateMatrixWorld(true); } }); }
-  if (C.cityHour) C.cityHour(from === "night" ? 22 : 11.5);
+  if (C.cityHour) C.cityHour(/^night/.test(from) ? 22 : 11.5);
   window.__ftcam.on = null; if (P.maxHp) P.hp = P.maxHp; C.game.wanted = 0;
   const look = (x, z, pitch) => { const y = Math.atan2(x - P.pos.x, z - P.pos.z); if (C.cam) { C.cam.yaw = y + Math.PI; C.cam.pitch = pitch == null ? 0.08 : pitch; } if (C.playerChar && C.playerChar.group) C.playerChar.group.rotation.y = y; };
   const go = async (x, z, s) => { P.pos.set(x, C.cityGroundHeightAt ? C.cityGroundHeightAt(x, z) || 0 : 0, z); await step(s); P.pos.x = x; P.pos.z = z; };

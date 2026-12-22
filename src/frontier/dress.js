@@ -140,8 +140,9 @@
       }
       if(D.woods&&D.woods.kind==="firSnow")for(const s of lay.lanes)berm(K,s);
       F.streetLife?.(K,A,town,lay,(x,z,r)=>clear(x,z,r)&&poles.every(q=>Math.hypot(q.x-x,q.z-z)>r+.4)&&!(D.stack&&Math.hypot(x-x0-D.stack.x,z-z0-D.stack.z)<4+r)&&F.routes.every(([a,b,u,v])=>x<Math.min(a,u)-12-r||x>Math.max(a,u)+12+r||z<Math.min(b,v)-12-r||z>Math.max(b,v)+12+r));
-      if(D.ghost)ghost(D.ghost);
+      for(const q of [].concat(D.ghost||[]))ghost(q);
       if(D.bay)F.harbour?.(K,A,town,lay);
+      if(D.wheel)F.resortNight?.(K,A,town,lay);
       if(D.mill)mill(K,D.mill);
       const own=Object.assign({},F.harbourPaints?.(L),F.streetPaints?.(L)),snowy=hex=>new THREE.MeshLambertMaterial({color:hex,map:F.streetSkin("trodden").map});
       F.finishPaint(K,{...own,pole:L.paint(0x4a3d30),pin:L.paint(0x8f979a),can:L.paint(0x747b7e),wire:L.paint(0x16171a),joist:L.paint(0x3f372d),plank:L.paint(0x71624c),plankB:L.paint(0x5e513f),tinM:L.paint(0x9aa0a2),redM:L.paint(0x9a2f24),berm:snowy(0xf0f2f5),bermB:snowy(0xc9c4bb),
@@ -168,13 +169,13 @@
     }
     // the company's name along a brick wall, forty winters old
     function ghost(q){
-      const l=lay.lots.find(l=>l.pick&&l.pick.shopKind===q.on);if(!l||typeof document==="undefined")return;
+      const l=lay.lots.find(l=>l.pick&&(l.pick.shopKind===q.on||l.pick.name===q.on));if(!l||typeof document==="undefined")return;
       const c=document.createElement("canvas"),W=1024,h=112;c.width=W;c.height=h;const x=c.getContext("2d");x.clearRect(0,0,W,h);
       x.fillStyle="rgba(228,220,198,.86)";x.fillRect(0,0,W,6);x.fillRect(0,h-6,W,6);x.textAlign="center";x.textBaseline="middle";x.font="700 74px Georgia, 'Times New Roman', serif";x.fillText(q.text[0],W/2,h/2+2,W-40);
       x.globalCompositeOperation="destination-out";for(let i=0;i<900;i++){x.fillStyle="rgba(0,0,0,"+(.15+.6*H(i,3,1)).toFixed(2)+")";x.fillRect(H(i,1,2)*W,H(i,2,3)*h,2+H(i,4,5)*22,1+H(i,5,6)*3);}
       const t=new THREE.CanvasTexture(c);if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
       // on the side the highway sees first
-      const tx=-l.door.nz,tz=l.door.nx,far=s=>Math.hypot(l.cx+tx*s*5-x0,l.cz+tz*s*5-z0),s=far(1)<far(-1)?1:-1,run=(l.door.nx?l.d:l.w)/2-.75,deep=(l.door.nx?l.w:l.d)-3;
+      const tx=-l.door.nz,tz=l.door.nx,far=s=>Math.hypot(l.cx+tx*s*5-x0,l.cz+tz*s*5-z0),s=q.side||(far(1)<far(-1)?1:-1),run=(l.door.nx?l.d:l.w)/2-.75,deep=(l.door.nx?l.w:l.d)-3;
       const m=new THREE.Mesh(new THREE.PlaneGeometry(deep,deep*h/W),new THREE.MeshLambertMaterial({map:t,transparent:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}));
       m.position.set(l.cx+tx*s*(run+.05),3.55,l.cz+tz*s*(run+.05));m.rotation.y=Math.atan2(tx*s,tz*s);m.name="painted wall";A.root.add(m);
     }
