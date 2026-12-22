@@ -969,21 +969,30 @@
        Resign     he is not the President any more from that word on. They let go
                   of him there; or it is not enough, and the law has him as well.
      No answer is an answer: they take him out. */
-  const ASK = { open: null, t: 0 };
+  // On a phone the three words stand in the thumb's bar at the bottom, where Loot and Strip do (interactions.js asks words()): in the middle they lay over the
+  // head of the man who holds him. Elsewhere they ride on that man like any other answer.
+  const ASK = { open: null, t: 0, dock: null, then: null };
   function takeBackAsk() {
-    const UI = CBZ.campaignUI; if (!ASK.open) return;
+    const UI = CBZ.campaignUI; ASK.dock = null; if (!ASK.open) return;
     const D = UI && UI.state ? UI.state().dialogue : null; if (D && D === ASK.open && UI.clearDialogue) { try { UI.clearDialogue(); } catch (e) {} }
     ASK.open = null;
   }
   function askHim() {
     const K = H.hold, UI = CBZ.campaignUI;
     if (!K || !H.him.player || K.S.phase === "approach" || H.phase === "over" || H.done1 || !able(K.a)) { takeBackAsk(); return; }
+    if (ASK.dock || ASK.then) return;
     if (ASK.open) { const D = UI && UI.state ? UI.state().dialogue : null; if (D !== ASK.open) ASK.open = null; else return; }
-    if (K.t < 1.4 || now() < ASK.t || !UI || !UI.say || (UI.state && UI.state().dialogue)) return;
+    if (K.t < 1.4 || now() < ASK.t || (UI && UI.state && UI.state().dialogue)) return;
     const L = []; if (!H.did.plead) L.push({ id: "plead", label: "Plead" });
     if (!H.truce && (H.block || []).some(function (q) { return q && !q.dead && !(q.ko > 0) && q.pos && hy(q.pos, himPos()) < 12; })) L.push({ id: "stop", label: "Stop them" });
     L.push({ id: "resign", label: "Resign" });
     const W = H.mean === "kill" || H.blood >= 0.35 ? ["People are dead. Say something.", "Look at me. Say it to me."] : ["Now you talk to us. Go on.", "What have you got to say?", "Well? We're listening now."];
+    if (CBZ.touchMode) {
+      H.sayT = now() + 3; say(K.a, W[(H.sayN | 0) % W.length], 3);
+      ASK.dock = { name: K.a.name || "", set: L.map(function (w) { return { id: "storm-" + w.id, label: w.label, fn: function () { if (!ASK.dock) return; ASK.dock = null; ASK.t = now() + 7; answer(w.id); } }; }) };
+      return;
+    }
+    if (!UI || !UI.say) return;
     let pr = null; try { pr = UI.say(K.a.name || "", W[(H.sayN | 0) % W.length], L, { actor: K.a, timeout: false }); } catch (e) { pr = null; }
     ASK.t = now() + 9; if (!pr || !pr.then) return;
     ASK.open = UI.state ? UI.state().dialogue : null;
@@ -992,11 +1001,21 @@
   // the same man on the same day answers the same way: no dice
   function mood(p, salt) { const s = (p && p.name || "") + salt + (CBZ.worldDay ? CBZ.worldDay() | 0 : 0); let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); h ^= h >>> 15; return ((h >>> 0) % 1000) / 1000 - 0.5; }
   function letLoose(line) { const K = H.hold, V = CBZ.verbs; H.hold = null; if (!K) return; if (K.b && V.unassist) V.unassist(K.b); try { V.release(K.S); } catch (e) {} if (line) say(K.a, line, 3.4); }
+  // he says it, and two seconds later comes what it does: one voice at a time
   function answer(c) {
-    const K = H.hold, a = K.a, blood = Math.min(1, H.blood + H.killed * 0.07); let r = false;
-    if (H.did[c]) return; H.did[c] = 1;
+    if (!H.hold || H.phase === "over" || H.done1 || H.did[c] || ASK.then) return;
+    H.did[c] = 1; H.sayT = now() + 5.5;
+    say(PA(), c === "plead" ? "Listen to me. You'll have it. You have my word." : c === "stop" ? "Stop! Hands down. Nobody else gets hurt for me." : "All right. All right! I resign. From this minute.", 2.1);
+    ASK.then = { c: c, at: now() + 2.2 };
+  }
+  function tickAnswer() {
+    const T = ASK.then; if (!T || now() < T.at) return; ASK.then = null;
+    if (H.phase === "over" || H.done1 || himDead() || (!H.hold && T.c !== "resign")) return;
+    comesOf(T.c);
+  }
+  function comesOf(c) {
+    const K = H.hold, a = K ? K.a : H.seenBy || (H.bands[0] && lead(H.bands[0])), blood = Math.min(1, H.blood + H.killed * 0.07); let r = false;
     if (c === "plead") {
-      say(PA(), "Listen to me. You'll have it. You have my word, in front of all of you.", 3.2);
       const good = 0.42 + (H.heard ? 0.3 : -0.12) - blood * 0.7 - ((H.anger || 0.9) - 0.85) * 1.2 + mood(a, "plead") * 0.3 > 0.3;
       let g0 = null; if (good) { try { g0 = CBZ.presidentPublic && CBZ.presidentPublic.crowdGive ? CBZ.presidentPublic.crowdGive() : null; } catch (e) { g0 = null; } }
       r = !!(g0 && g0.ok); note("he gives his word: " + (r ? "they let go of him" : good ? "it is not his to give" : "they do not believe him"));
@@ -1004,14 +1023,13 @@
       say(a, good ? "You can't even do that? Then what are you for?" : H.heard ? "You gave us your word before." : "Now you talk? You had a gate to talk at.", 3.2);
       H.will = Math.min(1.2, H.will + 0.05); if (CBZ.cityHurtPlayer) { try { CBZ.cityHurtPlayer(9, a.pos.x, a.pos.z, "beaten by the crowd", false, a, true); } catch (e) {} }
     } else if (c === "stop") {
-      say(PA(), "Stop! All of you. Hands down. Nobody else gets hurt for me.", 3.2); H.truce = true;
+      H.truce = true;
       const T = H.block || []; for (let i = 0; i < T.length; i++) { const q = T[i]; if (!q || q.dead) continue; q.rage = null; q._stormN = 0; if (q.state === "fight" || q.state === "confront") q.state = "idle"; }
       for (let k = 0; k < H.bands.length; k++) for (let i = 0; i < H.bands[k].men.length; i++) { const p = H.bands[k].men[i]; if (p.state === "fight" && p.rage !== H.him.a) backFromFight(p); }
       r = blood * 0.9 - (H.heard ? 0.25 : 0) + mood(a, "stop") * 0.2 < 0.3; note("he calls his men off: " + (r ? "and nobody else is hurt" : "and somebody sees that nobody is in the way"));
       if (r) { H.spared = true; H.will = Math.max(H.will, 0.6); say(a, "That's the first right thing you've done.", 3); }
       else { letLoose("Nobody left to hide behind."); H.mean = "kill"; H.turned = H.t; }
     } else {
-      say(PA(), "All right. All right! I resign. From this minute.", 3.2);
       r = blood + mood(a, "resign") * 0.2 < 0.4; note("he resigns: " + (r ? "they let go of him" : "it is not enough for them"));
       let S = null; const Pz = CBZ.presidency; H.done1 = true; H.told.resigned = 1;
       if (Pz && Pz.oust) { try { S = Pz.oust({ how: "resigned in the hands of the crowd", why: H.what, line: "He said it in his own house, with their hands on him: he resigns." + (r ? " They let him go." : " The police were waiting for him outside.") }); } catch (e) { console.error("[storm] oust", e); } }
@@ -1035,7 +1053,7 @@
     if (!H.hold && !H.done1) { H.phase = "in"; return; }
     H.outT += dt;
     // (as long as he has not answered they wait a little for it: the whole lawn is listening)
-    if (!H.done1 && H.outT > (ASK.open ? 11 : 4.5)) {
+    if (!H.done1 && !ASK.then && H.outT > (ASK.open || ASK.dock ? 11 : 4.5)) {
       H.done1 = true; H.outT = Math.max(H.outT, 4.5); H.saidT = H.outT;
       const h = H.him, Pz = CBZ.presidency; let r = null;
       if (Pz && Pz.oust) { try { r = Pz.oust({ how: "dragged out of his house by the crowd", why: H.what, line: H.told.story }); } catch (e) { console.error("[storm] oust", e); } }
@@ -1069,7 +1087,7 @@
     else if (how === "hidden") { tell("The crowd leaves the Executive Mansion. It never found the President."); radio("hidden", "They're leaving, sir. God knows how they missed you. Don't move till we come for you."); }
     // everybody who went in goes out the way he came
     for (let k = 0; k < H.bands.length; k++) sendOut(H.bands[k], how === "driven" ? 4.2 : 2.3);
-    takeBackAsk();
+    takeBackAsk(); ASK.then = null;
     if (how === "gave") tell("The President gives the crowd his word in his own house, and they let him go.");
     if ((how === "ousted" || how === "gave") && H.him && H.him.player) letHimBe();
     if (how === "driven") { const l = H.bands[0] && lead(H.bands[0]); H.sayT = 0; if (l) shout(l, "rout", 3); }
@@ -1122,7 +1140,7 @@
     }
     if (H.scan <= 0) { H.scan = 0.25; eyes(); if (H.last) for (let k = 0; k < H.bands.length; k++) if (H.bands[k].told && now() > H.bands[k].told) { H.bands[k].told = 0; toHim(H.bands[k]); } }
     if (H.hold) tickHold(dt); else finishHim(dt);
-    if (H.him.player) askHim();
+    if (H.him.player) { tickAnswer(); askHim(); }
     for (let k = H.bands.length - 1; k >= 0; k--) tickBand(H.bands[k], dt);
     if (H.phase === "out") { tickOut(dt); return; }
     /* IT IS SETTLED WITHIN TWO MINUTES of the first hand on him (page, storm2: held
@@ -1203,6 +1221,8 @@
     active: function () { return ST.on || H.on; },
     // the people through the gate (city/president_public.js breachGate); their ways through the house, one a call, before they are
     crowd: crowd, ready: ready, stop: stopCrowd, crowdOn: function () { return H.on; },
+    // the three words, while they stand (a phone's thumb bar shows them): { name, set: [{ id, label, fn }] }
+    words: function () { return ASK.dock; },
     hasHim: function () { return !!(H.on && H.hold && H.hold.S && H.hold.S.phase !== "approach"); },
     _shot: function () { return SHOT.on ? { x: SHOT.x, y: SHOT.y, z: SHOT.z, way: lensBlocked(SHOT.x, SHOT.y, SHOT.z, shotAt()) } : null; },
     house: function () {
