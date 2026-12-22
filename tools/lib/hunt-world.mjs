@@ -93,7 +93,15 @@ export function world(o) {
         const clear = !hit(p.pos.x, p.pos.z, t.pos.x, t.pos.z);
         if (!clear || hyp(p, t) > 14) legs(p, t.pos.x, t.pos.z, 4.6, DT, 1);
         p._aim = clear && hyp(p, t) < 25 ? (p._aim || 0) + DT : 0;
-        if (W.guns && p._aim > 1.2) CBZ.cityKillPed(t);
+        if (p.attackCD > 0) p.attackCD -= DT;
+        // (count: nobody dies, every round is written down; crossfire: peds.js, a
+        // round finds whoever stands within 1.6 m of its way. Here all of them do)
+        if (W.guns && !(p.attackCD > 0) && p._aim > (o.count ? 0.5 : 1.2)) {
+          const len = hyp(p, t) || 1, dx = (t.pos.x - p.pos.x) / len, dz = (t.pos.z - p.pos.z) / len;
+          const got = o.crossfire ? peds.find((q) => { if (q === p || q === t || q.dead) return false; const rx = q.pos.x - p.pos.x, rz = q.pos.z - p.pos.z, al = rx * dx + rz * dz; return al > 1.5 && al < len + 3 && Math.abs(rx * dz - rz * dx) <= 1.6; }) : null;
+          if (o.count) { p._aim = 0; (W.rounds = W.rounds || []).push({ t: W.clock, by: p.name, at: t.name, hands: !!t.surrender, stray: got ? got.name : null }); }
+          else CBZ.cityKillPed(got || t);
+        }
       } else if (p.state === "flee" && !p.restraint) legs(p, p.target.x, p.target.z, p.flee || 4.6, DT, 0.5);
     }
   } };
