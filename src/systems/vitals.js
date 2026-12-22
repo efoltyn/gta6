@@ -653,7 +653,7 @@
     // For the player in open modes (city/survival/gungame), hold a short knockdown
     // beat (2.5 s) rather than stranding them immobile on the floor for minutes.
     if (o.critical && !R.critical) {
-      R.critical = true; R.goAsked = false;
+      R.critical = true; R.goAsked = false; markDown(R);
       if (isPlayer(a) && mode() !== "escape") {
         R.critDownT = 2.5;
         R.critUsedT = 16;
@@ -665,6 +665,16 @@
     } else if (R.critical) res.outcome = "down";
     return res;
   };
+  /* HE WAS DOWN, AND LIVED. critical and collapsed are gone the moment he is
+     wrapped, and with them went every trace that he had nearly died of it. This
+     stays for as long as he lives: the first time he went down of a wound, who
+     had done it and what it was. VT.wasDown(a) -> { at, by, kind, zone } | null */
+  function markDown(R) {
+    if (R.bad) return;
+    let w = null; for (let i = 0; i < R.bleeds.length; i++) if (!w || (R.bleeds[i].rate0 || 0) > (w.rate0 || 0)) w = R.bleeds[i];
+    if (w) R.bad = { at: clock, by: R.by || null, kind: w.kind, zone: w.zone };
+  }
+  VT.wasDown = function (a) { const R = peek(a); return R && R.bad && !R.dead && !deadOf(a) ? R.bad : null; };
   function trimBleeds(R) {
     // merge the smallest when a body is riddled: no list grows without bound
     if (R.bleeds.length <= 24) return;
@@ -1022,7 +1032,7 @@
     // blood collapse: unconscious, and held there until the blood comes back
     // (for the player in open modes, a brief collapse beat so blood loss can't softlock them for minutes)
     if (!R.collapsed && R.blood < K.BLOOD_COLLAPSE && !(openPlayer && R.colCD > 0)) {
-      R.collapsed = true;
+      R.collapsed = true; markDown(R);
       if (R.band) cancel(R);
       if (openPlayer) { R.colDownT = 2.8; fallDown(a, 2.8, _bo, false); }
       else fallDown(a, 9999, _bo, false);
