@@ -19,6 +19,9 @@
      road      something solid standing on a carriageway
      through   a tree or a pole up through a roof, an awning or a wall
      parked    a parked car inside something solid
+     step      a door with no floor behind it or before it, or with the ground
+               higher than its sill
+     seat      a seat with its back to the room: a wall where the knees go
 
    Each finding says which file and line put the thing there.
 
@@ -254,13 +257,15 @@ if (want("fight")) {
   }
 }
 
+// (which way is out of a door)
+const doorOut = (b, d) => { if (isFinite(d.inx) && isFinite(d.inz)) return [-d.inx, -d.inz]; const ax = d.wx - b.ox, az = d.wz - b.oz; return Math.abs(ax) / b.w > Math.abs(az) / b.d ? [Math.sign(ax), 0] : [0, Math.sign(az)]; };
 /* ---- doorway, road, parked ------------------------------------------------ */
 const shells = (A.root.userData.shells || []).filter((b) => b && b.group && near(b.ox, b.oz, 20) && (() => { for (let p = b.group; p; p = p.parent) if (p === C.scene) return true; })());
 const CELL2 = 4, pg = new Map(); parts.forEach((e, i) => { const wideOne = e.x1 - e.x0 > 60 || e.z1 - e.z0 > 60; if (wideOne) return; for (let a = Math.floor(e.x0 / CELL2); a <= Math.floor(e.x1 / CELL2); a++) for (let b = Math.floor(e.z0 / CELL2); b <= Math.floor(e.z1 / CELL2); b++) { const k = a * 8192 + b; let L = pg.get(k); if (!L) pg.set(k, L = []); L.push(e); } });
 const inBox = (x0, x1, y0, y1, z0, z1) => { const out = new Set(); for (let a = Math.floor(x0 / CELL2); a <= Math.floor(x1 / CELL2); a++) for (let b = Math.floor(z0 / CELL2); b <= Math.floor(z1 / CELL2); b++) for (const e of pg.get(a * 8192 + b) || []) { if (e.x1 < x0 || e.x0 > x1 || e.y1 < y0 || e.y0 > y1 || e.z1 < z0 || e.z0 > z1) continue; if (e.tri) { const q = e.tri; let hit = false; for (let k = 0; k < q.length && !hit; k += 6) hit = q[k + 1] >= x0 && q[k] <= x1 && q[k + 3] >= y0 && q[k + 2] <= y1 && q[k + 5] >= z0 && q[k + 4] <= z1; if (!hit) continue; } out.add(e); } return out; };
 if (want("doorway")) for (const b of shells) for (const d of b.doors || []) {
-  if (!d || !isFinite(d.wx) || !near(d.wx, d.wz)) continue; let nx = d.nx, nz = d.nz; if (!isFinite(nx) || !isFinite(nz)) { const ax = d.wx - b.ox, az = d.wz - b.oz; if (Math.abs(ax) / b.w > Math.abs(az) / b.d) { nx = Math.sign(ax); nz = 0; } else { nx = 0; nz = Math.sign(az); } }
-  const y = (d.y0 || 0) + b.group.matrixWorld.elements[13];
+  if (!d || !isFinite(d.wx) || !near(d.wx, d.wz)) continue; const [nx, nz] = doorOut(b, d);
+  const y = (d.doorY || 0) + b.group.matrixWorld.elements[13];
   for (const s of [1, -1]) {
     const ax = d.wx + nx * 0.75 * s, az = d.wz + nz * 0.75 * s, hw = 0.32, hd = 0.25, ex = nx ? hd : hw, ez = nx ? hw : hd;
     for (const e of inBox(ax - ex, ax + ex, y + 0.4, y + 1.7, az - ez, az + ez)) { const m = Array.isArray(e.o.material) ? e.o.material[0] : e.o.material; if (m && m.transparent) continue; put1("doorway", srcFor(e.o).split(" < ")[0] + "|" + s, (s > 0 ? "outside" : "inside") + " a door: " + e.tag + " " + dim(e) + "; " + srcFor(e.o), f1(d.wx) + "," + f1(y) + "," + f1(d.wz), 1); }
@@ -282,6 +287,27 @@ if (want("parked")) for (const c of C.cityCars || []) {
   for (const q of C.colliders) { if (!q || q.y0 > (p.y || 0) + 1.1 || q.y1 < (p.y || 0) + 0.5 || q.maxX < p.x - ex || q.minX > p.x + ex || q.maxZ < p.z - ez || q.minZ > p.z + ez || q.car || q.ref && moving.has(q.ref)) continue; const s = q.ref ? srcFor(q.ref) : q.tag || "a solid"; put1("parked", String(c.kind || c.name || "car") + "|" + s.split(" < ")[0], (c.kind || c.name || "car") + " inside " + (q.ref && q.ref.name || q.tag || "a solid") + "; " + s, f1(p.x) + "," + f1(p.y || 0) + "," + f1(p.z), 1); break; }
 }
 
+/* ---- step: a door that opens on nothing ----------------------------------- */
+// (what a foot finds at a spot, as the body itself asks: systems/physics.js; reach is a step up)
+const foot = (x, z, y) => { const h = C.groundAt ? +C.groundAt(x, z, y + 0.1) : NaN; return Number.isFinite(h) ? h : ground(x, z); };
+let asked = 0, sat = 0; const colNear = (C.colliders || []).filter((q) => q && q.maxX > X - R - 2 && q.minX < X + R + 2 && q.maxZ > Z - R - 2 && q.minZ < Z + R + 2 && !(q.ref && moving.has(q.ref)));
+if (want("step")) for (const b of shells) for (const d of b.doors || []) {
+  if (!d || !isFinite(d.wx) || !near(d.wx, d.wz) || d.bay || d.vehicle) continue; const n = doorOut(b, d); asked++;
+  const y = (d.doorY || 0) + b.group.matrixWorld.elements[13];
+  for (const s of [1, -1]) {
+    const x = d.wx + n[0] * 0.8 * s, z = d.wz + n[1] * 0.8 * s, h = foot(x, z, y), side = s > 0 ? "outside" : "inside";
+    if (y - h > 0.45) put1("step", "drop|" + side + (b.name || "") + (b.style || ""), "a door " + f1(y - h) + " m over what is " + side + "; " + srcFor(b.group), f1(x) + "," + f1(y) + "," + f1(z), y - h);
+    else if (ground(x, z) - y > 0.45 && y < ground(b.ox, b.oz) + 1.5) put1("step", "sunk|" + side + (b.name || ""), "the ground " + side + " is " + f1(ground(x, z) - y) + " m over a door's sill; " + srcFor(b.group), f1(x) + "," + f1(y) + "," + f1(z), ground(x, z) - y);
+  }
+}
+
+/* ---- seat: a wall where the knees go --------------------------------------- */
+if (want("seat")) for (const s of C.propSeats || []) {
+  if (!s || !near(s.x, s.z) || !isFinite(s.y)) continue; sat++; const fx = Math.sin(s.face), fz = Math.cos(s.face); let hit = null;
+  for (const t of [0.3, 0.42, 0.54]) { const x = s.x + fx * t, z = s.z + fz * t; hit = hit || colNear.find((q) => q.y0 <= s.y + 0.35 && q.y1 >= s.y + 1.7 && x > q.minX && x < q.maxX && z > q.minZ && z < q.maxZ); }
+  if (hit) put1("seat", s.kind + "|" + (s._src || ""), "a " + s.kind + " facing a wall, " + ((hit.ref && hit.ref.name) || "collider") + " " + f1(hit.maxX - hit.minX) + "x" + f1(hit.y1 - hit.y0) + "x" + f1(hit.maxZ - hit.minZ), f1(s.x) + "," + f1(s.y) + "," + f1(s.z), 1);
+}
+
 /* ---- through: a tree or a pole up through a building, an awning ----------- */
 if (want("through")) {
   const TREE = /tree|trunk|bark|palm|wood$|crown|canopy|leaf|foliage/i;
@@ -300,8 +326,8 @@ if (want("through")) {
   }
 }
 
-let total = 0;
-for (const k of ["floats", "bare", "board", "fight", "doorway", "road", "through", "parked"]) {
+let total = 0; if (want("step") || want("seat")) say("  doors asked " + asked + ", seats asked " + sat);
+for (const k of ["floats", "bare", "board", "fight", "doorway", "road", "through", "parked", "step", "seat"]) {
   if (!want(k)) continue; const F = [...(found[k] || new Map()).values()].sort((a, b) => b.size - a.size || b.n - a.n), n = F.reduce((s, e) => s + e.n, 0); total += n;
   say((n ? "FOUND " : "ok    ") + k.padEnd(8) + n + (F.length !== n ? " (" + F.length + " kinds)" : ""));
   for (const e of F.slice(0, SHOW)) say("        " + (e.n > 1 ? "x" + e.n + " " : "") + e.line + "  at " + e.at); if (F.length > SHOW) say("        and " + (F.length - SHOW) + " kinds more");
