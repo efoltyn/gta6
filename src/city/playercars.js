@@ -841,6 +841,14 @@
     belt: [0.84, 0.85, 0.9], mirror: [0.5, 0.58, 0.68], pedal: [1.6, 1.6, 1.62],
     grille: [0.55, 0.55, 0.56], lamp: [2.4, 2.3, 2.1],
   };
+  /* A CAR WITH A FILE OF ITS OWN BRINGS ITS OWN ROOM (CBZ.carHero[style].cabin):
+       tone   what differs from TONE (a black dash, a cream headliner); also
+              `door` (the cards), `dash` (the slab under the glass)
+       seat insert   its hide
+       seam   a thread's colour: round the wheel, along the doors and the dash
+       wood   a strip of it across the dash and along the doors
+       badge  what sits in the middle of the wheel */
+  const TONES = TONE, roomOf = (style) => { const H = CBZ.carHero && CBZ.carHero[style]; return (H && H.cabin) || null; };
   // upholstery per seat model: the body, and the centre insert panels
   const THEMES = {
     coupe2: { seat: [1.02, 1.0, 0.99], insert: [1.75, 0.5, 0.42] },     // black hide, red inserts
@@ -1400,7 +1408,7 @@
     return info;
   }
   function buildCabinMeshes(root, o, Lay, D, sharedGeo) {
-    const theme = THEMES[Lay.kind] || THEMES.sedan5;
+    const own = roomOf(root.userData._cabinSpec && root.userData._cabinSpec.style), theme = Object.assign({}, THEMES[Lay.kind] || THEMES.sedan5, own || {}), TONE = own && own.tone ? Object.assign({}, TONES, own.tone) : TONES;
     const A = cabinAcc();
     const cabW = D.cabW, halfW = D.halfW, zR = D.zR, zF = D.zF, cl = D.cl, cz = D.cz;
     const beltY = D.beltY, roofY = D.roofY, gh = D.gh, zTR = D.zTR, zTF = D.zTF;
@@ -1438,7 +1446,7 @@
       }
       segs.forEach(function (sg) {
         const len = sg[1] - sg[0], zc = (sg[0] + sg[1]) * 0.5, xw = s * (halfW - 0.08);
-        A.box(0.06, wallH, len, xw, floorY + wallH * 0.5, zc, TONE.struct);             // card
+        A.box(0.06, wallH, len, xw, floorY + wallH * 0.5, zc, TONE.door || TONE.struct);             // card
         if (len < 0.35) return;
         A.rbox(0.06, 0.06, len * 0.9, 0.02, xw - s * 0.05, beltY - 0.06, zc, TONE.trim);  // belt ledge
         A.rbox(0.06, 0.07, Math.min(0.42, len * 0.5), 0.025, xw - s * 0.06, beltY - 0.22, zc, TONE.leather);  // armrest
@@ -1553,12 +1561,15 @@
     // ---- DASH: a deep slab to the glass, a sloped padded top, a rolled
     //      leading edge, a knee wall, and a HOOD over the cluster ----------
     const dW = cabW - 0.12;
-    A.box(dW, 0.15, dashD, 0, dashTopY - 0.075, dashZ, TONE.struct);
-    A.rbox(dW, 0.04, dashD * 0.96, 0.015, 0, dashTopY - 0.008, dashZ + 0.01, TONE.struct, 0.1);     // top pad, falling to the glass
-    A.put(new THREE.CylinderGeometry(0.05, 0.05, dW - 0.02, 10), TONE.struct, mtx(0, dashTopY - 0.035, fz + 0.03, 0, 0, Math.PI / 2));   // the roll
+    const DASH = TONE.dash || TONE.struct;
+    A.box(dW, 0.15, dashD, 0, dashTopY - 0.075, dashZ, DASH);
+    A.rbox(dW, 0.04, dashD * 0.96, 0.015, 0, dashTopY - 0.008, dashZ + 0.01, DASH, 0.1);     // top pad, falling to the glass
+    A.put(new THREE.CylinderGeometry(0.05, 0.05, dW - 0.02, 10), DASH, mtx(0, dashTopY - 0.035, fz + 0.03, 0, 0, Math.PI / 2));   // the roll
     const kneeH = Math.max(0.10, dashTopY - 0.15 - (floorY + 0.28));
     A.rbox(dW, kneeH, 0.12, 0.03, 0, (dashTopY - 0.15 + floorY + 0.28) * 0.5, fz + 0.12, TONE.struct);
     A.box(dW, 0.022, 0.02, 0, dashTopY - 0.085, fz - 0.004, TONE.trim);                         // satin accent strip
+    if (theme.wood) { A.rbox(dW, 0.062, 0.022, 0.008, 0, dashTopY - 0.128, fz - 0.010, theme.wood); A.box(dW, 0.004, 0.006, 0, dashTopY - 0.163, fz - 0.018, TONE.chrome); }
+    if (theme.seam) A.box(dW - 0.04, 0.0035, 0.004, 0, dashTopY - 0.062, fz - 0.018, theme.seam);       // the hide is sewn along the roll
     // the cluster: a bezel, the atlas face, and a hood that shades it
     const clW = Math.min(0.32, cabW * 0.19), clH = clW * 0.32;
     const clY = dashTopY - clH * 0.1, clZ = fz - 0.04;
@@ -1674,6 +1685,8 @@
     // ---- THE WHEEL: a live group so it can turn ----------------------------
     const W = cabinAcc();
     W.ring(wheelR, 0.024, null, TONE.leather);                                                // the rim
+    if (theme.seam) W.ring(wheelR - 0.0225, 0.0022, null, theme.seam);                         // and its thread, on the inside, where a hand feels it
+    if (theme.badge) { W.put(new THREE.CylinderGeometry(0.021, 0.021, 0.006, theme.badge.sides || 6), theme.badge.tone, mtx(0, 0.004, -0.037, Math.PI / 2, 0, 0)); W.ring(0.024, 0.0022, mtx(0, 0.004, -0.037, 0, 0, 0), TONE.chrome); }
     W.rbox(0.12, 0.10, 0.06, 0.03, 0, 0, 0.012, TONE.struct);                                 // hub
     W.rbox(0.09, 0.07, 0.02, 0.012, 0, 0, -0.025, TONE.leather);                              // horn pad
     [1, -1].forEach(function (s) {
@@ -2146,17 +2159,22 @@
   /* ---- the door leaf as a hinged group (the contract boarding.js,
      vehicles.js bakeShutDoors / CBZ.carDoorPose, view.js lean and
      crashdeform's door sag all pose) ---------------------------------- */
+  let _loftStyle = null;                 // whose doors are being hung (makeRoadCar)
   function loftDoor(root, D, paint, glass, dark) {
     const d = D.spec, side = d.side;
     const hx = D.hx, hz = d.z1;
     const g = new THREE.Group();
     g.name = "door_" + d.id;
     g.position.set(hx, 0, hz);
+    const own = roomOf(_loftStyle), base = own && own.tone ? own.tone.door || own.tone.struct || null : null, tones = new Map();
+    const tint = (g, t) => { if (own && t) tones.set(g, t); return g; };
     const darkGeos = D.geos.dark ? [D.geos.dark] : [];
     const len = d.z1 - d.z0, zc = (d.z0 + d.z1) * 0.5;
     const inner = Math.abs(D.hx) - 0.075;          // the card's inner face
     const box = (w, h, dd, x, y, z) => { const b = new THREE.BoxGeometry(w, h, dd).toNonIndexed(); b.translate(x, y, z); return b; };
-    darkGeos.push(box(0.05, 0.07, len * 0.42, side * (inner - 0.025), D.belt - 0.13, zc - 0.04));   // armrest
+    darkGeos.push(tint(box(0.05, 0.07, len * 0.42, side * (inner - 0.025), D.belt - 0.13, zc - 0.04), own && own.seat));   // armrest
+    if (own && own.wood) darkGeos.push(tint(box(0.012, 0.045, len * 0.74, side * (inner - 0.004), D.belt - 0.062, zc - 0.02), own.wood));
+    if (own && own.seam) { darkGeos.push(tint(box(0.005, 0.0045, len * 0.76, side * (inner - 0.002), D.belt - 0.20, zc - 0.02), own.seam)); darkGeos.push(tint(box(0.005, 0.0045, len * 0.40, side * (inner - 0.051), D.belt - 0.112, zc - 0.04), own.seam)); }
     darkGeos.push(box(0.04, 0.16, len * 0.30, side * (inner - 0.02), D.y0 + 0.17, zc + 0.02));      // door pocket
     darkGeos.push(box(0.03, 0.03, 0.09, side * (inner - 0.035), D.belt - 0.10, zc - 0.10));         // window switch pod
     darkGeos.push(box(0.04, 0.03, 0.14, side * (inner - 0.02), D.belt - 0.24, zc + 0.14));          // pull
@@ -2174,7 +2192,10 @@
       const list = geos.filter(Boolean).map((x) => (x.index ? x.toNonIndexed() : x));
       if (!list.length) return null;
       const geo = concatGeos(list);
-      if (shade) shadeDoorCard(geo, D.y0, D.belt);
+      if (shade) {
+        shadeDoorCard(geo, D.y0, D.belt);
+        if (own) { const c = geo.attributes.color; let o = 0; geos.filter(Boolean).forEach((x, i) => { const n = list[i].attributes.position.count, t = tones.get(x) || base; if (t) for (let k = o; k < o + n; k++) c.setXYZ(k, Math.min(1, c.getX(k) * t[0]), Math.min(1, c.getY(k) * t[1]), Math.min(1, c.getZ(k) * t[2])); o += n; }); }
+      }
       geo.translate(-hx, 0, -hz);
       geo._shared = true;
       const m = new THREE.Mesh(geo, mat);
@@ -2399,7 +2420,7 @@
     root.userData.loftBody = true;
     // the doors, cut from the shell (see carbody.js pass 4)
     const cabDark = cabinMat();
-    B.doors.forEach(function (D) { loftDoor(root, D, paint, glass, cabDark); });
+    _loftStyle = style; B.doors.forEach(function (D) { loftDoor(root, D, paint, glass, cabDark); }); _loftStyle = null;
     // the boot lid / tailgate, cut from the shell too (carbody.js cutLid)
     if (B.lid) loftLid(root, B.lid, paint, glass, trim);
     // the cabin, read off the same shell

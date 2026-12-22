@@ -109,6 +109,9 @@
     B.wall(C.dark, edge, deep, add(c, out, -0.03)); for (let i = 1; i + 1 < deep.length; i++) B.tri(C.deep, deep[0], deep[i], deep[i + 1], out);
     // glass over it, exactly where the skin would be
     for (let k = 0; k < 2; k++) for (let i = H.b0; i <= H.b1; i++) B.quad(C.lens, add(q(zs[k], i), out, 0.001), add(q(zs[k], i + 1), out, 0.001), add(q(zs[k + 1], i + 1), out, 0.001), add(q(zs[k + 1], i), out, 0.001), out);
+    // what of the sky lies on it: one broad band across and a thin one beside it, as bright as the day is
+    { const row = (z, t) => { const f = H.b0 + t * (H.b1 + 1 - H.b0), i = Math.min(H.b1, Math.floor(f)); return mixV(q(z, i), q(z, i + 1), f - i); }, g = (t, v) => { const k = v < 0.5 ? 0 : 1; return add(mixV(row(zs[k], t), row(zs[k + 1], t), v * 2 - k), out, 0.004); };
+      for (const [t0, t1, w] of [[0.60, 0.76, 0.15], [0.51, 0.67, 0.045]]) for (let k = 0; k < 6; k++) { const v0 = 0.05 + k * 0.15, v1 = v0 + 0.15, m0 = t0 + (t1 - t0) * v0, m1 = t0 + (t1 - t0) * v1; B.quad(C.glint, g(m0, v0), g(m0 + w, v0), g(m1 + w, v1), g(m1, v1), out); } }
     for (let i = 0; i < edge.length; i++) B.bar(C.carbon, add(edge[i], out, 0.001), add(edge[(i + 1) % edge.length], out, 0.001), 0.009, 0.007, out);
     // inside: along (to the nose), across (to the badge)
     const fo = unit(sub(mixV(q(H.z1, H.b0), q(H.z1, H.b1 + 1), 0.5), mixV(q(H.z0, H.b0), q(H.z0, H.b1 + 1), 0.5))), ac = unit(cross(out, fo)), k = ac[0] * s < 0 ? 1 : -1, at = (u, v, h) => add(add(add(c, fo, u), ac, v * k), out, h);
@@ -242,6 +245,8 @@
   const LAMP = { b0: 7, b1: 9, z0: 1.82, z1: 2.20 }, DUCT = { b0: 5, b1: 6, z0: -0.985, z1: -0.53 };
   HERO.aventador = {
     tend: tend,
+    // black hide, sewn in the car's own orange
+    cabin: { tone: { struct: [0.36, 0.36, 0.38], door: [0.34, 0.34, 0.36], dash: [0.30, 0.30, 0.32], carpet: [0.34, 0.33, 0.34], head: [0.62, 0.61, 0.60], leather: [0.24, 0.235, 0.235], trim: [1.15, 1.15, 1.2] }, seat: [0.40, 0.39, 0.40], insert: [1.55, 0.42, 0.20], seam: [2.0, 0.72, 0.14], badge: { tone: [1.9, 1.35, 0.4], sides: 6 } },
     spec: function (S, b) {
       S.sculpt = sculpt; S.crisp = true; S.fenderPeak = 0.028; S.hoodCrown = 0.03; S.deckCrown = 0.03; S.rcNose = 0.16; S.rcTail = 0.10; S.sideIntake = false; S.trackHalf = 0.985 - 0.02 - b.WW / 2;
       for (const d of S.doors) d.up = { y: 0.60, z: -0.10, a: 1.18 };                          // they go up, about a pivot behind the front wheel
@@ -258,7 +263,8 @@
   // (the city's plastic and chrome are one material each, whatever colour is asked for: this car brings its own)
   function std(name, color, rough, metal) { const m = new THREE.MeshStandardMaterial({ color: color, roughness: rough, metalness: metal, envMapIntensity: metal > 0.5 ? 1.1 : 0.6 }); m.name = name; m._shared = true; if (CBZ.ENV) m.envMap = CBZ.ENV; else if (CBZ.pbrTwins) CBZ.pbrTwins.push(m); return m; }
   function mats(trim) {
-    if (!set) set = { deep: new THREE.MeshLambertMaterial({ color: 0x040506 }), rib: new THREE.MeshLambertMaterial({ color: 0x1a1d21 }), carbon: std("furia-carbon", 0x0d0e11, 0.32, 0.15), steel: std("furia-steel", 0x8f9296, 0.30, 0.95), gold: std("furia-gold", 0xb8862e, 0.28, 0.95), warm: std("furia-warm", 0xa8430a, 0.62, 0), red: std("furia-red", 0x9c0f0d, 0.35, 0), lens: lensMat() };
+    if (!set) set = { deep: new THREE.MeshLambertMaterial({ color: 0x040506 }), rib: new THREE.MeshLambertMaterial({ color: 0x1a1d21 }), carbon: std("furia-carbon", 0x0d0e11, 0.32, 0.15), steel: std("furia-steel", 0x8f9296, 0.30, 0.95), gold: std("furia-gold", 0xb8862e, 0.28, 0.95), warm: std("furia-warm", 0xa8430a, 0.62, 0), red: std("furia-red", 0x9c0f0d, 0.35, 0), lens: lensMat(), glint: new THREE.MeshLambertMaterial({ color: 0xf4f8ff, transparent: true, opacity: 0.34, depthWrite: false }) };
+    set.glint.name = "furia-glint"; set.glint._shared = true;
     set.deep._shared = set.rib._shared = true; set.deep.name = "furia-deep"; set.rib.name = "furia-rib"; if (trim) set.dark = trim; if (!set.dark) set.dark = set.rib; return set;
   }
   let lens = null;
