@@ -149,7 +149,7 @@
   function placeHeld(k) {
     // size the sheet to fit the view at distance d, whatever the fov / aspect
     const cam = CBZ.camera; const m = H.mesh; if (!cam || !m || !H.canvas) return;
-    const d = Math.max(0.45, (cam.near || 0.1) * 3);
+    const d = 0.45;                          // (through the held things' own lens, city/mode.js: the world's near plane does not matter)
     const vh = 2 * d * Math.tan((cam.fov || 60) * Math.PI / 360);
     const vw = vh * (cam.aspect || 1.6);
     const ar = H.canvas.width / H.canvas.height;
