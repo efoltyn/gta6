@@ -335,8 +335,8 @@
       { id: "cluster", x: "R", stack: 1 },
       { id: "tilt", x: "L", row: "util", stack: 1 },
       { id: "seat", x: { right: ["tilt"] }, row: "util", stack: 1 },
-      { id: "view", x: { right: ["seat", "tilt"] }, row: "util", stack: 1 },
-      { id: "lamps", x: { right: ["view", "seat", "tilt"] }, row: "util", stack: 1, tall: { id: "lamps", x: "L", stack: 1 } },
+      { id: "view", x: { right: ["seat", "tilt"] }, row: "util", stack: 1, two: { id: "view", x: "L", row: "util2", stack: 1 } },
+      { id: "lamps", x: { right: ["view", "seat", "tilt"] }, row: "util", stack: 1, tall: { id: "lamps", x: "L", stack: 1 }, two: { id: "lamps", x: { right: ["view"] }, row: "util2", stack: 1 } },
     ],
     driveHigh: [
       { id: "gas", x: "R", floor: 1 },
@@ -349,8 +349,8 @@
       { id: "cluster", x: "R", stack: 1 },
       { id: "tilt", x: "L", row: "util", stack: 1 },
       { id: "seat", x: { right: ["tilt"] }, row: "util", stack: 1 },
-      { id: "view", x: { right: ["seat", "tilt"] }, row: "util", stack: 1 },
-      { id: "lamps", x: { right: ["view", "seat", "tilt"] }, row: "util", stack: 1, tall: { id: "lamps", x: "L", stack: 1 } },
+      { id: "view", x: { right: ["seat", "tilt"] }, row: "util", stack: 1, two: { id: "view", x: "L", row: "util2", stack: 1 } },
+      { id: "lamps", x: { right: ["view", "seat", "tilt"] }, row: "util", stack: 1, tall: { id: "lamps", x: "L", stack: 1 }, two: { id: "lamps", x: { right: ["view"] }, row: "util2", stack: 1 } },
     ],
     // THE SHOTGUN SEAT: TAKE THE WHEEL under the right thumb, VIEW inboard,
     // the dial beside them on the floor (or on TAKE when the bar is wide)
@@ -450,7 +450,7 @@
     }
     // a phone held upright has the height and not the width: what would be the fourth pill in a row has its own
     // over it (`tall`). In the row, it reached under the dial and carried all four up into the middle of the road
-    const table = o.H > o.W && o.W < 600 ? DECK_TABLES[name].map((e) => e.tall || e) : DECK_TABLES[name];
+    const table = o.H > o.W && o.W < 600 ? DECK_TABLES[name].map((e) => o.two && e.two || e.tall || e) : DECK_TABLES[name];
     for (let i = 0; i < table.length; ) {
       const row = table[i].row, stack = !!table[i].stack;
       const group = [];
@@ -474,7 +474,14 @@
       for (let j = i + 1; j < ids.length; j++) if (overlaps(r, rects[ids[j]], 2)) score += 100;
       score += hits(r, avoid, 2) * 50;
     }
-    return { table: name, s: s, rects: rects, score: score };
+    // THE SMALL PILLS BELONG OVER THE STEERING. A row too wide for the gap beside the
+    // dial came to rest on top of the dial, in the middle of the car and the road
+    // (two things in the hotbar were enough on an upright phone). `lift`: how far
+    // the lowest of them hangs over the thumb; a smaller deck without it is better
+    let lift = 0;
+    const st = rects.steerL, near = st && ["tilt", "seat", "view"].map((id) => rects[id]).filter(Boolean);
+    if (near && near.length) lift = Math.max(0, Math.round(st.y - Math.max(...near.map((r) => r.y + r.h)) - gap - 3));
+    return { table: name, s: s, rects: rects, score: score, lift: lift };
   }
   const DECK_KINDS = {
     flight: ["wide", "tall"],
@@ -488,12 +495,15 @@
     // the screen's own scale: an iPad is 1, a phone ~0.8
     const s0 = clamp(Math.min(o.W, o.H) / 480, 0.74, 1);
     let best = null;
-    const keep = (r) => { if (!best || r.score < best.score) best = r; return r.score === 0; };
+    const keep = (r) => { if (!best || r.score < best.score || r.score === best.score && r.lift < best.lift) best = r; return r.score === 0 && !r.lift; };
     if (o.kind === "drive" || o.kind === "pax") {
       // a seat's tables are preferences, not shapes: full-size controls in
       // the second table beat shrunken ones in the first
       for (let s = s0; s >= 0.7 - 1e-6; s -= 0.04)
         for (const name of pair) if (keep(solveDeck(o, name, +s.toFixed(3)))) return best;
+      // still over the dial on the smallest upright phone: VIEW goes up a row, TILT and SEAT stay by the thumb
+      if (best && best.lift && !o.two && o.H > o.W) { const r = deck(Object.assign({}, o, { two: 1 })); if (r && r.score <= best.score && r.lift < best.lift) return r; }
+      if (best && best.score === 0) return best;
       // nothing fits (a sideways phone under a hotbar that fills the bottom
       // edge): the deck lets go of what only reads out — the cluster goes
       // back to its own corner — before it lets a control leave the glass
@@ -513,10 +523,10 @@
   }
   function flightDeck(o) { return deck(Object.assign({}, o, { kind: "flight" })); }
 
-  /* On the smallest phone (an iPhone SE, 375 x 667, either way up) a fourth pill
-     beside TILT, SEAT and VIEW reaches into the road or shrinks everything else.
-     There the headlight switch waits while somebody rides along: SEAT has its place. */
-  function lampsFit(W, H, seat) { return !(seat && Math.min(W, H) < 380 && Math.max(W, H) < 700); }
+  /* A fourth pill beside TILT, SEAT and VIEW reaches into the road on the smallest
+     phone held sideways (an iPhone SE, 667 px). There the headlight switch waits
+     while somebody rides along: SEAT has its place. */
+  function lampsFit(W, H, seat) { return !(seat && W > H && W < 700); }
   const api = { lampsFit: lampsFit, verbColumn: verbColumn, exitSlot: exitSlot, deck: deck, flightDeck: flightDeck, STORE_CELL: STORE_CELL, overlaps: overlaps, inside: inside };
   if (typeof module === "object" && module && module.exports) module.exports = api;
   if (root) {
