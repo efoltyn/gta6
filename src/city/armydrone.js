@@ -97,6 +97,22 @@
     } catch (e) { S = null; }
   }
 
+  /* THE HANGAR has as many as are not up there and not lost. None of them comes
+     or goes while you look at it. */
+  let standT = 0, hidden = -1;             // (-1: not looked yet, a save may have lost one)
+  function hangar(dt) {
+    if ((standT -= dt) > 0) return; standT = 1.5;
+    const F = CBZ.fortBrandtFleet, L = F && F.scenery ? safe(function () { return F.scenery(); }) : null, B = L && L.length ? books() : null; if (!B) return;
+    let away = B.lost + (D && !D.downed ? 1 : 0); hidden = 0;
+    for (let i = 0; i < L.length; i++) {
+      const q = L[i], G = q.group; if (q.id !== "mq9_reaper" || !G) continue;
+      const show = !(away > 0); if (!show) { away--; hidden++; }
+      if (G.visible === show) continue;
+      if ((CBZ.leave && CBZ.leave.unseen && !safe(function () { return CBZ.leave.unseen({ x: G.position.x, y: 0, z: G.position.z }, { minDistance: 30 }); }, false))) { hidden++; continue; }
+      G.visible = show;
+    }
+  }
+
   // ---- it flies --------------------------------------------------------------------------------
   function launch() {
     const f = fort(); if (!f) return;
@@ -135,6 +151,7 @@
     const live = g.mode === "city" && g.state === "playing", five = live && (g.wanted | 0) >= 5;
     if ((humT -= dt) <= 0) { humT = 0.5; hum(); }
     if (!live) { if (D) end(); return; }
+    if (five || D || hidden !== 0) hangar(dt);
     if (five) {
       fiveT += dt; if (waitT > 0) waitT -= dt;
       const B = D ? null : books();
