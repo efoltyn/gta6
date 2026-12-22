@@ -85,14 +85,23 @@ function streetSpawner(roads, cx, cz, side, gap) {
     return r.vertical && (r.x - cx) * side > 24;
   }).sort(function (a, b) { return Math.abs(a.x - want) - Math.abs(b.x - want); }).slice(0, 3);
   if (!lanes.length) return null;
+  /* A SQUAD FORMS UP TOGETHER, between two crossings: ten men in two files
+     along one block, so there are houses between them and the other side and
+     mates within a few steps. (Each man used to go to the next street and the
+     next 38 m along it: a squad was spread over three streets and four hundred
+     metres, and stood on the crossings, in each other's sights down the cross
+     streets, from the first second.) The nearest street fills first, from the
+     middle out; then the one behind it. */
+  const zs = (roads || []).filter(function (r) { return !r.vertical; }).map(function (r) { return r.z; }).sort(function (a, b) { return a - b; });
+  const mids = [];
+  for (let k = 1; k < zs.length; k++) if (zs[k] - zs[k - 1] > 30) mids.push((zs[k] + zs[k - 1]) / 2);
+  if (!mids.length) for (let k = -5; k <= 5; k++) mids.push(cz + k * 36);
+  mids.sort(function (a, b) { return Math.abs(a - cz) - Math.abs(b - cz) || (a - b) * side; });
   return function (i) {
-    const L = lanes[i % lanes.length];
-    const k = (i / lanes.length) | 0;
-    const row = k % 11, rank = (k / 11) | 0;
-    const t = (row - 5) * (L.len / 13);
-    const off = ((rank % 2) ? 1 : -1) * Math.min(L.w * 0.3, 3.4) + (sWorld() - 0.5) * 1.4;
-    const along = ((rank / 2) | 0) * 3.2 * side;         // ranks stack BEHIND
-    return { x: L.x + off + along, z: L.z + t + (sWorld() - 0.5) * 1.4 };
+    const sq = (i / 10) | 0, slot = i % 10;
+    const L = lanes[((sq / mids.length) | 0) % lanes.length], z = mids[sq % mids.length], rank = (sq / (mids.length * lanes.length)) | 0;
+    const file = slot & 1 ? 1 : -1;
+    return { x: L.x + file * Math.min(L.w * 0.3, 3.4) + (sWorld() - 0.5) * 0.9, z: z + side * (((slot >> 1) - 2) * 3.4 + (rank ? (rank & 1 ? 1.7 : -1.7) : 0)) + (sWorld() - 0.5) * 0.9 };
   };
 }
 

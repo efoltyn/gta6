@@ -47,7 +47,7 @@ punch (`MOB.FORCE`); nothing else about a fist or an animal changed.
 The known FAR row (50 men v a gorilla) is OUT, not FAR: its interval now reaches the band.
 
 The riflemen changed how they fight (cover, lanes of fire, the rhythm of fire and movement,
-grenades: ARCHITECTURE.md 9), not what a round or a wound does. No number in `DOCTRINE`,
+coming up to where they can see, grenades: ARCHITECTURE.md 9), not what a round or a wound does. No number in `DOCTRINE`,
 `ballistics.js` or `armour.js` moved. Grenades are new to them (the page's own men always had
 them): two a trained man, one a militiaman, none a civilian, one throw a squad every 9 to 16 s, only
 at a man out of sight 13 to 36 m off, by the M67's own blast rule.

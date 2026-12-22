@@ -45,8 +45,10 @@ async function war(ride, extra) {
     B.advance(DT, DT); R.t += DT;
     if (ride && R.t > 0.2) {
       const s = B.rideState(), c = W.CBZ.camera.position;
-      R.frames++;
       const ok = s.on && s.id != null;
+      // (nobody of the side left on his feet: there is no man to be in)
+      if (!ok && !G(W, "(() => { const C = STORE.cols; for (let r = 0; r < STORE.rows; r++) if (!C.side[r] && C.life[r] === 1 && !C.down[r]) return true; return false; })()")) continue;
+      R.frames++;
       if (ok) R.in++; else { R.g += DT; R.gap = Math.max(R.gap, R.g); }
       if (ok) R.g = 0;
       if (ok && s.team !== "red") R.wrong++;

@@ -62,7 +62,7 @@ for (let t = 0; t < SECS; t += DT) {
         const y0 = yaw.get(r);
         if (y0 != null && Math.abs(wrap(now.h - y0)) / DT > 10) { M.spin++; if (WHY) tally("spin mv" + C.mv[r] + " life" + C.life[r] + " down" + C.down[r] + " " + Math.round(Math.abs(wrap(now.h - y0)) / DT)); }
         yaw.set(r, now.h);
-        if (C.flashT[r] !== fired.get(r)) { if (fired.has(r)) { M.shots++; const tx = C.tgt[r] >= 0 ? C.x[C.tgt[r]] : C.lkx[r], tz = C.tgt[r] >= 0 ? C.z[C.tgt[r]] : C.lkz[r]; if (Math.abs(wrap(Math.atan2(tx - x, tz - z) - now.h)) > 1.31) { M.behind++; if (WHY) tally("behind t" + S.simT.toFixed(1) + " row" + r + " tgt" + C.tgt[r] + " mv" + C.mv[r] + " post" + C.post[r] + " core off " + Math.round(Math.abs(wrap(Math.atan2(tx - x, tz - z) - C.heading[r])) * 57.3) + " dist " + Math.round(Math.hypot(tx - x, tz - z)) + " sameTgt " + (lastT.get(r) === C.tgt[r])); } } fired.set(r, C.flashT[r]); }
+        if (C.flashT[r] !== fired.get(r)) { if (fired.has(r) && C.tgt[r] >= 0) { M.shots++; const tx = C.tgt[r] >= 0 ? C.x[C.tgt[r]] : C.lkx[r], tz = C.tgt[r] >= 0 ? C.z[C.tgt[r]] : C.lkz[r]; if (Math.abs(wrap(Math.atan2(tx - x, tz - z) - now.h)) > 1.31) { M.behind++; if (WHY) tally("behind t" + S.simT.toFixed(1) + " row" + r + " tgt" + C.tgt[r] + " mv" + C.mv[r] + " post" + C.post[r] + " core off " + Math.round(Math.abs(wrap(Math.atan2(tx - x, tz - z) - C.heading[r])) * 57.3) + " dist " + Math.round(Math.hypot(tx - x, tz - z)) + " sameTgt " + (lastT.get(r) === C.tgt[r])); } } fired.set(r, C.flashT[r]); }
       }
     } else {
       yaw.delete(r);

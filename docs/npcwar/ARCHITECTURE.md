@@ -130,7 +130,7 @@ change it only in coordination.
 | `src/battle/player.js` | YOU: taking over a man (and a crew seat) | player control |
 | `src/battle/camera/camera.js` | the director (hero, charge, establish, general, tripod, round), follow, lock / first person, the point man | camera |
 | `src/battle/camera/feel.js` | the operator: handheld sway by shot, recoil kick from the unit on the lens, blast concussion that lands at the speed of sound, first-person ride (tracks, rotor, head bob); `?feel=0/1` | camera |
-| `src/battle/camera/ride.js` | `RIDE`: one soldier's eyes for a whole battle (`?cam=ride`, `ride:a`, `ride:b`, the SOLDIER button, R): first person where his head is drawn, his breath, his flinch, his wounds, down with him when he dies and on in the nearest mate. It opens on contact and cuts forward over quiet stretches by running the battle on behind a dark picture (loop.js `warRoll`; `?skip=0` leaves them in). It never changes what a man decides; cutting forward does change how the page slices its own timers, so only a `skip=0` ride is the same battle to the round | camera |
+| `src/battle/camera/ride.js` | `RIDE`: one soldier's eyes for a whole battle (`?cam=ride`, `ride:a`, `ride:b`, the SOLDIER button, R): first person where his head is drawn, his breath, his flinch, his wounds, down with him when he dies and on in the nearest mate. A page opened as a ride (or `?gap=N`, 100 or less) forms the sides up 60 m apart with one ridge between them (arenas/erg.js `RIDGE`, its own turned twin through the centre) and squads 22 m apart (mass.js `massFormation`); every other battle keeps its map's distance. It opens on contact, leaves a man who has nothing in front of him, and cuts forward over quiet stretches by running the battle on behind a dark picture (loop.js `warRoll`; `?skip=0` leaves them in). It never changes what a man decides; cutting forward does change how the page slices its own timers, so only a `skip=0` ride is the same battle to the round | camera |
 | `src/battle/camera/study.js` | the study desk (one body, locked) | camera |
 | `src/battle/camera/killcam.js` | the kill cam | camera |
 | `src/battle/hud.js` | the lens card, camera modes, pointer input, render resolution | HUD |
@@ -777,6 +777,12 @@ battle over 320 men was fought by MID and FAR. That system and its worker are de
 - **Has a body** (`moveAll`). He turns at a man's rate, sets off and pulls up over a few strides,
   goes round walls and mates, vaults what he can (0.55-1.3 m), and never walks through either.
   `heading` is where his body faces, always; `face` is where he wants it.
+- **Comes up to where he can see** (`lipGoal`): with nobody in sight for a few seconds and the enemy
+  over a crest, he goes up his own lane to the first place he would see their ground from, two or
+  three of a squad at a time. Before, both sides stopped 28 m short of a ridge and one man in ten
+  had anybody to shoot at.
+- **Lies behind his rifle** (tick.js `proneGun`): the shared two-hand hold is solved for an upright
+  chest and pointed a prone man's barrel 81 degrees into the ground. `tools/npcwar-prone-check.mjs`.
 - **Throws a grenade** (`throwNade`, `stepNades`) at a man his rifle cannot reach; the men where it
   lands get away from it or get flat. The page draws it from `I.nadeFx` (mass.js `massNadeFx`).
 - **Never shoots through a mate** (`clearShot`, `mateInLane`): a lane as wide as he sprays, looked
