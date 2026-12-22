@@ -459,7 +459,7 @@
     const S = C.side[t], o = C.side[other(t)], q = sum(S), e = sum(o), f = C.war.fronts[0], back = id === C.war.sides[0] ? f.position : 1 - f.position;
     if (!q.men) return { ok: false, why: C.phase === "muster" ? "They are still forming up at the gate, sir. Give them a minute." : "There is nobody up there to give it to, sir." };
     if (what === "withdraw" && back <= GIVE + 0.02) return { ok: false, why: "Behind them is the gate, sir. There is nowhere left to go." };
-    if (S.cmd === what && what !== "withdraw" || what === "attack" && C.spec && C.spec.hold !== t) return { ok: false, why: what === "attack" ? "They are at it, sir." : "They are dug in, sir. They stay there." };
+    if (S.cmd === what && what !== "withdraw" || what === "attack" && C.spec && C.spec.hold !== t) { S.cmd = what; return { ok: false, why: what === "attack" ? "They are at it, sir." : "They are dug in, sir. They stay there." }; }      // (nothing new for them, but it stands: they do not think better of it)
     const fighting = C.phase === "fight", stand = function (F) { return F.ready && !F.gone && !moving(F); };
     S.cmd = what === "withdraw" ? "hold" : what; S.cmdT = T;
     emit("army-ordered", { warId: warId, side: id, order: what, mine: id === you() });

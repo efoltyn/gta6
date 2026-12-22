@@ -14,13 +14,17 @@
                     "road"    at the roadside 900 m on as it goes by
                     "map"     the table in the Situation Room: the blocks
                     "wall"    its screen: both columns, the line of words
-                    "meet"    behind our line as the battle begins; out.ms:
-                              the page's own frame times
+                    "fly"     in the Black Hawk on the way there
+                    "captain" on the ground behind our line, he reports
+                    "line"    our men dug in across the road
+                    "meet"    sixty metres behind them as the enemy comes and
+                              his first hull burns; out.ms: the page's frame times
+                    "camp"    the aid tent, somebody carried in
                     "after"   the field when it is over; who holds it, who fell
 
    One command, from a worktree root:
      node ~/harness/out/gta6/wave3/scenes.mjs <outdir> --origin president --file tools/war-page.js
-       --var __war --scenes roads,gate,road,map,wall,meet,after [--params device=phone]   */
+       --var __war --scenes roads,gate,road,map,wall,fly,captain,line,meet,camp,after [--params device=phone]   */
 (async () => {
   const C = window.CBZ, P = C.player, g = C.game, FL = C.frontline, PW = C.polwar, RG = C.roadGraph, scene = window.__war || "", T0 = performance.now(), out = { scene, moment: null };
   const me = C.warroom && C.warroom.nation && C.warroom.nation(); if (!me) return JSON.stringify({ err: "you are not the President: boot with --origin president" });
@@ -54,15 +58,32 @@
     } else if (scene === "map" || scene === "wall") {
       const R = C.presidency._room, M = R && R.warMap; if (!M) { out.err = "the room is not built"; }
       else { const s = Math.sin(M.yaw), c = Math.cos(M.yaw); go(M.x + s * (scene === "map" ? 0.95 : 0.2), M.z + c * (scene === "map" ? 0.95 : 0.2), (R.floorY || 0) + 0.02); await until(null, 4); if (scene === "map") face(M.x - s * 0.1, M.z - c * 0.1, 0.95); else { let b = null; R.group.traverse((o) => { if (o.isMesh && o.material && o.material.map && o.material.map === R.board.tex) b = o; }); let p = { x: M.x - s * 6, z: M.z - c * 6 }; if (b) { b.geometry.computeBoundingBox(); p = b.localToWorld(b.geometry.boundingBox.getCenter(new window.THREE.Vector3())); } out.screen = !!b; face(p.x, p.z, -0.06); } await until(null, 0.6, 0.05); out.moment = true; out.blocks = M.units && M.units.children.length; }
+    } else if (scene === "fly" || scene === "captain") {
+      // from the pad at home: the call, the machine on the pad, you in it (its own crew flies), the captain at the other end
+      const V = C.frontVisit, pads = C.cityHelipads(), h0 = { x: 0, z: 0 }, S0 = C.presidency.site && C.presidency.site(), at = S0 ? { x: S0.cx, z: S0.cz } : h0, pad = pads.sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))[0];
+      if (V.state().phase == null) { go(pad.x + 16, pad.z + 12); await until(null, 1); out.call = V.call(); } const v0 = V.state(); if (v0.phase === "call") { const y = P.pos.y; await until(() => V.state().phase === "stand", 110, 0.1); void y; } out.stood = V.state().phase;
+      if (V.state().phase === "stand" && !P._aircraft) { const rec = V.state().rec; go(rec.pos.x + 4, rec.pos.z); C.citySpawnFlyableFromProp(rec); await until(() => V.state().phase === "air", 4, 0.05); }
+      const c = P._aircraft, lz = V.state().lz; out.air = V.state().phase; out.lz = lz && [Math.round(lz.x), Math.round(lz.z), lz.side];
+      if (scene === "fly") { out.moment = await until(() => c && c.pos.y - H(c.pos.x, c.pos.z) > 26 && c.speed > 22, 40, 0.05); await until(null, 1.5, 0.05); out.high = c && Math.round(c.pos.y - H(c.pos.x, c.pos.z)); out.kmh = c && Math.round(c.speed * 3.6); }
+      else { if (c && lz && V.state().phase === "air") { const d = Math.hypot(lz.x - c.pos.x, lz.z - c.pos.z); if (d > 420) { c.pos.x = lz.x - (lz.x - c.pos.x) / d * 420; c.pos.z = lz.z - (lz.z - c.pos.z) / d * 420; c.pos.y = H(c.pos.x, c.pos.z) + 48; } }          // (the middle of the way is only way)
+        out.landed = await until(() => V.state().phase === "ground", 80, 0.05); if (P._aircraft && C.cityPlayerAircraftExit) { C.cityPlayerAircraftExit(); await until(() => !P._aircraft, 5, 0.05); }
+        const m = V.state().man; if (m) { const q = V.state().rec.pos, d = Math.hypot(m.pos.x - q.x, m.pos.z - q.z) || 1; go(q.x + (m.pos.x - q.x) / d * 9, q.z + (m.pos.z - q.z) / d * 9); face(m.pos.x, m.pos.z, 0.05); out.moment = await until(() => V.state().told >= 1, 14, 0.05); face(m.pos.x, m.pos.z, 0.05); await until(null, 0.4, 0.05); face(m.pos.x, m.pos.z, 0.05); } out.report = V.report(); }
+    } else if (scene === "line") {
+      // told to hold: they are out of their hulls and down across the road
+      if (P._aircraft && C.cityPlayerAircraftExit) C.cityPlayerAircraftExit(); go(P.pos.x + 3000, P.pos.z); await loaded(); out.order = FL.order(w.id, me, "hold"); await fast(() => { const v = st(); return v.columns.some((q) => q.mine && !q.moving) && force(true).some((F) => F._dug); }, 900); await fast(null, 25);
+      const F = force(true).find((q) => q._dug), B = F ? A.realm.bodies(F.rf) : [], f = FL.frontAt(w.sides[0], w.sides[1], w.fronts[0].position); if (B.length) { const c = B.reduce((n, b) => ({ x: n.x + b.x / B.length, z: n.z + b.z / B.length }), { x: 0, z: 0 }), d = Math.hypot(f.x - c.x, f.z - c.z) || 1, ux = (f.x - c.x) / d, uz = (f.z - c.z) / d; go(c.x - ux * 13 + uz * 16, c.z - uz * 13 - ux * 16); face(c.x + ux * 14 - uz * 22, c.z + uz * 14 + ux * 22, 0.08); await until(null, 5, 0.1); face(c.x + ux * 14 - uz * 22, c.z + uz * 14 + ux * 22, 0.08); await until(null, 0.4, 0.05); }
+      const b2 = F ? A.realm.bodies(F.rf) : []; out.posts = { stand: b2.filter((b) => b.post === 0).length, knee: b2.filter((b) => b.post === 1).length, flat: b2.filter((b) => b.post === 2).length, bodies: b2.filter((b) => b.m).length }; out.moment = b2.length > 0 && out.posts.flat >= out.posts.stand;
     } else if (scene === "meet") {
-      // until the two are a kilometre apart; then him beside our road where our first hull is about to be, and the whole world runs
-      await loaded(); const gap = () => { const a = st().columns, u = a.filter((c) => c.mine), t = a.filter((c) => !c.mine); let d = 1e9; for (const p of u) for (const q of t) d = Math.min(d, Math.hypot(p.x - q.x, p.z - q.z)); return d; };
-      await fast(() => gap() < 1050 || st().phase === "fight", 900); out.gap = Math.round(gap()); const m0 = hulls(true), n0 = lead(); if (m0 || n0) { const s = sOf(m0 ? m0[0] : n0) + (m0 ? home * 60 : -home * 30), q = along(s, home * 12), e = along(s + home * 200, 0); go(q.x, q.z); face(e.x, e.z, 0.05); }
-      out.moment = await until(() => st().phase === "fight" && st().columns.some((c) => c.contact), 60, 0.1);
-      const us = (A.realm ? force(true).flatMap((F) => A.realm.units(F.rf)) : []).filter((u) => !u.dead && !u.air), em = st().columns.filter((c) => !c.mine).sort((a, b) => Math.hypot(a.x - P.pos.x, a.z - P.pos.z) - Math.hypot(b.x - P.pos.x, b.z - P.pos.z))[0];
-      if (us.length && em) { us.sort((a, b) => Math.hypot(a.pos.x - em.x, a.pos.z - em.z) - Math.hypot(b.pos.x - em.x, b.pos.z - em.z)); const n = us[0].pos, d = Math.atan2(em.x - n.x, em.z - n.z); go(n.x - Math.sin(d) * 19 + Math.cos(d) * 6, n.z - Math.cos(d) * 19 - Math.sin(d) * 6); face(em.x, em.z, 0.05); out.nearest = Math.round(Math.hypot(n.x - em.x, n.z - em.z)); } await until(null, 2.5, 0.05); if (em) face(em.x, em.z, 0.05);
+      // they come at our dug-in line; he stands sixty metres behind it, where he can see the first hull that burns
+      go(P.pos.x + 3000, P.pos.z); await loaded(); FL.order(w.id, me, "hold"); FL.order(w.id, w.sides.find((q) => q !== me), "attack"); const F0 = () => force(true).find((q) => q._dug) || force(true)[0], gap = () => { const a = st().columns, u = a.filter((c) => c.mine && !c.moving), t = a.filter((c) => !c.mine && c.men > 0); let d = 1e9; for (const p of u) for (const q of t) d = Math.min(d, Math.hypot(p.x - q.x, p.z - q.z)); return d; };
+      await fast(() => gap() < 640 && !!F0() && F0()._dug, 900); out.gap = Math.round(gap()); const mid = (B) => B.reduce((n, b) => ({ x: n.x + b.x / B.length, z: n.z + b.z / B.length }), { x: 0, z: 0 }), foe = () => st().columns.filter((c) => !c.mine && c.men > 0).sort((a, b) => Math.hypot(a.x - P.pos.x, a.z - P.pos.z) - Math.hypot(b.x - P.pos.x, b.z - P.pos.z))[0];
+      const B = F0() ? A.realm.bodies(F0().rf) : [], e0 = foe(); if (B.length && e0) { const c = mid(B), d = Math.hypot(e0.x - c.x, e0.z - c.z) || 1; go(c.x - (e0.x - c.x) / d * 60 + (e0.z - c.z) / d * 14, c.z - (e0.z - c.z) / d * 60 - (e0.x - c.x) / d * 14); face(e0.x, e0.z, 0.04); }
+      const lost = () => force(false).flatMap((F) => (F.rf ? A.realm.units(F.rf) : [])).find((u) => u.vehicle && u.dead); out.moment = await until(() => !!lost() || st().columns.some((c) => !c.mine && c.dead > 3), 150, 0.1); const L = lost(), e1 = L ? L.pos : foe(); out.burning = L ? [L.def.id, Math.round(Math.hypot(L.pos.x - P.pos.x, L.pos.z - P.pos.z))] : null; if (e1) face(e1.x, e1.z, 0.04); await until(null, 2, 0.05); if (e1) face(e1.x, e1.z, 0.04);
       const ms = []; let last = performance.now(); await new Promise((done) => { const f2 = () => { const t = performance.now(); ms.push(t - last); last = t; heal(); if (ms.length > 120 || wall() > 20) done(); else requestAnimationFrame(f2); }; requestAnimationFrame(f2); });
       const a = ms.slice(10).sort((x, y) => x - y); if (a.length) out.ms = { p50: +a[a.length >> 1].toFixed(1), p95: +a[Math.floor(a.length * 0.95)].toFixed(1), max: +a[a.length - 1].toFixed(1), frames: a.length };
+    } else if (scene === "camp") {
+      // the aid tent: stand by it until somebody is carried in (or lies there)
+      const q = FL.placeOf(w, me, (st().holds === false ? FL.ATTACK_BACK : FL.HOLD_BACK) + 130); go(q.x, q.z); await until(() => C.frontCamp.state(), 5, 0.1); const k = C.frontCamp.state(); if (k) { const a = k.w(5.5, -8.5), b = k.w(-0.5, 1.5); go(a.x, a.z); face(b.x, b.z, 0.08); out.moment = await until(() => { const v = C.frontCamp.state(); return v && (v.team === "back" && Math.hypot(C.frontCamp._k().team.a.pos.x - v.x, C.frontCamp._k().team.a.pos.z - v.z) < 22 || v.brought > 0); }, 150, 0.1) || C.frontCamp.state().lying > 0; const T1 = C.frontCamp._k().team, c = T1 && T1.phase === "back" ? T1.G.position : b; face(c.x, c.z, 0.08); await until(null, 0.5, 0.05); face(c.x, c.z, 0.08); const v = C.frontCamp.state(); out.camp = { lying: v.lying, carried: v.carried, brought: v.brought, team: v.team }; }
     } else if (scene === "after") {
       const x0 = P.pos.x, z0 = P.pos.z; go(x0 + 2600, z0); out.moment = await fast(() => st().phase !== "fight", 700); const n = lead(), dead = (A.realm && A.realm.corpseNear) ? A.realm.corpseNear(st().battle ? st().battle.x : x0, st().battle ? st().battle.z : z0, 400) : null; const q = dead && dead.pos ? dead.pos : n; if (q) { go(q.x + 9, q.z + 7); face(q.x, q.z, 0.12); } await until(null, 1.5, 0.05); if (q) face(q.x, q.z, 0.12); }
     const v = st(); out.phase = v.phase; out.battle = v.battle; out.columns = v.columns.map((c) => (c.mine ? "us " : "them ") + c.men + " men " + c.vehicles + " hulls at " + Math.round(c.x) + "," + Math.round(c.z) + (c.moving ? " moving" : "") + (c.contact ? " in contact" : "") + ", " + c.dead + " dead"); out.position = w.fronts[0].position; out.log = w.log.slice(-4).map((l) => l.text); if (C.army.ready) { const A = C.army.audit(); out.engine = { simT: A.simT, men: A.men, rows: A.rows }; }
