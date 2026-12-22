@@ -458,8 +458,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- CITY SLICES (?slice=name|x,z,r): one piece of Gang City booted as its own world.
      Parses the URL only; with no slice every helper answers "keep". -->
 <script src="src/core/texfree.js?v=sweep1222h+mem1220c+mem1220f+shell1222+keep1222"></script>
-<script src="src/core/drawcheck.js?v=pf0930a"></script>
-<script src="src/core/bakecache.js?v=beach1020-ph7b-ph8-pop1+airhz1220"></script>
+<script src="src/core/drawcheck.js?v=r29e"></script>
+<script src="src/core/bakecache.js?v=r29e+airhz1220"></script>
 <script src="src/core/rectgrid.js?v=phonefit1"></script>
 <script src="src/core/slice.js?v=perf1222g+bld1122g+bld1123a+lo1123+front1221+shell1222"></script>
 <!-- WHAT THE CAMERA CAN SEE: the one fog/horizon + full-detail rule every spawner,
@@ -626,7 +626,7 @@ document.body.appendChild(b);}}catch(e){}})();
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=look1123"></script>
   <script src="src/entities/character.js?v=perf1222h"></script>
-  <script src="src/entities/headwear.js?v=r28d"></script>
+  <script src="src/entities/headwear.js?v=r29e"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
   <script src="src/entities/jewelry_kit.js?v=r187a+mem1220b"></script>
   <!-- sunglasses FITTED to the head they are worn on (every pair: bling, the detail kit, the portrait, warlord); after character.js + jewelry_kit.js (its street environment) -->
@@ -947,7 +947,7 @@ document.body.appendChild(b);}}catch(e){}})();
      interactions.js: its capture-phase keys must run ahead of the pinned
      prompts' bound keys while you stand in a car. -->
 <script src="src/systems/liftpanel.js?v=lpanel1022+aptflow1209+bagbody1210"></script>
-<script src="src/systems/interactions.js?v=take1123+trunkped1214+fix1214"></script>
+<script src="src/systems/interactions.js?v=r29e+trunkped1214+fix1214"></script>
 <!-- A door opened off the clock is noticed (systems/prisondoorwatch.js); after interactions.js (the door registry). -->
 <script src="src/systems/prisondoorwatch.js?v=jailv1001"></script>
 <!-- THE LIFT, AS A MACHINE (no THREE, no DOM): call / go / park, the doors'
@@ -1180,7 +1180,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the-hole rects, the facade scan + cut, the no-shared-plane pass and the
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
-<script src="src/city/facade_openings.js?v=diet1222b+house1122"></script>
+<script src="src/city/facade_openings.js?v=r29e+house1122"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
      register ONE style and must load after it. The generalisation of what
@@ -2681,11 +2681,11 @@ document.body.appendChild(b);}}catch(e){}})();
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
 <script src="src/core/gfx.js?v=roomlight1222q"></script>
-<script src="src/core/loop.js?v=perf1222h+hd1220+mem1220i+mem1220j"></script>
-<script src="src/frontier/world.js?v=fh1&frontier1220+front1221+mtn1221+fc1221"></script>
-<script src="src/frontier/land.js?v=ft1331"></script>
-<script src="src/frontier/trees.js?v=ft1331"></script>
-<script src="src/frontier/towns.js?v=in1223"></script>
+<script src="src/core/loop.js?v=r29e+hd1220+mem1220i+mem1220j"></script>
+<script src="src/frontier/world.js?v=r29e&frontier1220+front1221+mtn1221+fc1221-feet"></script>
+<script src="src/frontier/land.js?v=r29e"></script>
+<script src="src/frontier/trees.js?v=r29e"></script>
+<script src="src/frontier/towns.js?v=r29e"></script>
 <script src="src/frontier/town_walks.js?v=fw1"></script>
 <script src="src/frontier/locals.js?v=fw11"></script>
 <script src="src/frontier/first_hour.js?v=fw15"></script>
@@ -2704,7 +2704,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/vane_night.js?v=fw5"></script>
 <script src="src/frontier/vane_light.js?v=fw13"></script>
 <script src="src/frontier/vane_will.js?v=fh2"></script>
-<script src="src/frontier/places.js?v=fh1&frontier1220+fa1221+fc1221"></script>
+<script src="src/frontier/places.js?v=r29e&frontier1220+fa1221+fc1221"></script>
 <script src="src/frontier/street.js?v=fw15"></script>
 <script src="src/frontier/harbour.js?v=ft1320"></script>
 <script src="src/frontier/hulks.js?v=dark1222a"></script>
@@ -2717,7 +2717,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/sawmill.js?v=ft1270"></script>
 <script src="src/frontier/prison.js?v=fh2"></script>
 <script src="src/frontier/port.js?v=tl1"></script>
-<script src="src/frontier/dress.js?v=tl1"></script>
+<script src="src/frontier/dress.js?v=tl1-feet"></script>
 <script src="src/frontier/yards.js?v=fy1222b"></script>
 <script src="src/frontier/thrift.js?v=ft1321"></script>
 <script src="src/frontier/law.js?v=fw13"></script>
@@ -2729,7 +2729,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/packs.js?v=fw14"></script>
 <!-- what is in the boxes of that van, by night too, and what a shop is short of when one is gone (city/nightgoods.js) -->
 <script src="src/city/nightgoods.js?v=nw1223"></script>
-<script src="src/frontier/life.js?v=fh1&frontier1220+front1221+fc1221"></script>
+<script src="src/frontier/life.js?v=r29e&frontier1220+front1221+fc1221"></script>
 <script src="src/main.js?v=sharkmode1"></script>
 </body>
 </html>
