@@ -463,7 +463,17 @@
      panel is flat, so its matrix's Z column is free to say it: length 1 as
      the layer, 0.5 off, 2 on (all zero is a panel that is gone, and stays
      gone). A panel the fit-out has hidden gets it for when it comes back.
-     Nothing is written that did not change. (city/household.js) */
+     Nothing is written that did not change, and what did goes to the GPU once a
+     second (a layer is 384 KB, and on a night somewhere somebody is always just
+     going to bed). (city/household.js) */
+  var lampDirty = [], lampAt = 0;
+  function lampFlush() {
+    if (!lampDirty.length) return;
+    var now = CBZ.now || 0; if (now - lampAt < 1000 && now >= lampAt) return;
+    lampAt = now;
+    for (var i = 0; i < lampDirty.length; i++) lampDirty[i].instanceMatrix.needsUpdate = true;
+    lampDirty.length = 0;
+  }
   CBZ.cityInteriorGlowLamp = function (minX, maxX, y0, y1, minZ, maxZ, share) {
     if (!built) return 0;
     var found = [], n = 0, pick = -1, low = 2;
@@ -482,7 +492,7 @@
       var want = share == null ? 1 : share > 0 && (f[3] < share || j === pick) ? 2 : 0.5;
       if (Math.abs(len - want) < 0.01) continue;
       b[q + 8] = zx / len * want; b[q + 9] = zy / len * want; b[q + 10] = zz / len * want; n++;
-      if (!f[4]) f[0].instanceMatrix.needsUpdate = true;
+      if (!f[4] && lampDirty.indexOf(f[0]) < 0) lampDirty.push(f[0]);
     }
     return n;
   };
@@ -954,6 +964,7 @@
     }
     roomsForCamera();
     if (!built) return;
+    lampFlush();
     var n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
     // quantize so we only write the shared materials when the value moves —
     // turns this into a no-op on the vast majority of frames.
