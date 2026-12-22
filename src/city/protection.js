@@ -3015,13 +3015,14 @@
 
     // ---- per frame: bodies ----
     if (MS.live) {
+      // (all of them first: the first man's brain must not find the second still "wanted")
+      for (let i = 0; i < MS.units.length; i++) { const q = MS.units[i].ped; if (q && !q.dead && !q._order) keepFaith(q, true); }
       for (let i = 0; i < MS.units.length; i++) {
         const u = MS.units[i];
         if (!u.ped || u.ped.dead) continue;
         // the President took him off his post (city/orders.js Follow): that
         // file walks him until Stand down, then the post brain has him again
         if (u.ped._order) { stopTravel(u.ped); continue; }
-        keepFaith(u.ped, true);
         if (u.role === "gate") driveGateUnit(u, dt);
         else if (u.role === "patrol") drivePatrolUnit(u, dt);
         else driveRoofUnit(u, dt);
