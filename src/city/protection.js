@@ -1458,7 +1458,13 @@
       goTo(q, u.x, u.z, false, dt, null, true, ch.who);
       return;
     }
-    if (q._post && CBZ.cityPostTick) { release(q); try { CBZ.cityPostTick(q, dt); return; } catch (e) {} }
+    if (q._post && CBZ.cityPostTick) {
+      release(q);
+      // (the post brain asks security.js who is wanted here, and its answer may
+      // be a friend: a visitor with a mark on him. Forgotten again before the
+      // body acts on it, which is next frame)
+      try { CBZ.cityPostTick(q, dt); if (q.rage) keepFaith(q, true); return; } catch (e) {}
+    }
     const t = gateThreatFor(q);
     if (t) { engage(q, t); return; }
     disengage(q);
