@@ -1543,24 +1543,39 @@
      welded by position), leaving the seams themselves in place so the atlas
      UVs stay per face. A plain computeVertexNormals would crease every rounded
      edge down its middle. */
-  function finishGeo(g) {
-    const pos = g.attributes.position, idx = g.index, n = pos.count;
-    const key = new Int32Array(n), map = new Map();
+  function plain3(at) {
+    if (at.itemSize === 3 && !at.isInterleavedBufferAttribute && !at.normalized && at.array && at.array.length >= at.count * 3) return at.array;
+    const A = new Float32Array(at.count * 3); for (let i = 0; i < at.count; i++) { A[i * 3] = at.getX(i); A[i * 3 + 1] = at.getY(i); A[i * 3 + 2] = at.getZ(i); } return A;
+  }
+  /* WHICH CORNERS ARE THE SAME POINT (to 1/20000): key[i] = the number of the point corner i
+     sits on, in the order the points are met; returns how many there are. It wrote a
+     string a corner ("123,-45,678") and there were two of these to every part of every
+     body baked: a fifth of the 15 to 30 ms a man's new coat cost in one step (phone
+     profile, 2026-12-22). The same three whole numbers, as one. */
+  function weld(P, n, key) {
+    const map = new Map();
     for (let i = 0; i < n; i++) {
-      const k = Math.round(pos.getX(i) * 2e4) + "," + Math.round(pos.getY(i) * 2e4) + "," + Math.round(pos.getZ(i) * 2e4);
+      const x = Math.round(P[i * 3] * 2e4), y = Math.round(P[i * 3 + 1] * 2e4), z = Math.round(P[i * 3 + 2] * 2e4);
+      const k = x > -65536 && x < 65536 && y > -65536 && y < 65536 && z > -65536 && z < 65536 ? ((x + 65536) * 131072 + y + 65536) * 131072 + z + 65536 : x + "," + y + "," + z;
       let id = map.get(k);
       if (id === undefined) { id = map.size; map.set(k, id); }
       key[i] = id;
     }
-    const acc = new Float64Array(map.size * 3);
-    const tri = idx ? idx.count : n;
+    return map.size;
+  }
+  function finishGeo(g) {
+    const pos = g.attributes.position, idx = g.index ? g.index.array : null, n = pos.count, P = plain3(pos);
+    const key = new Int32Array(n), m = weld(P, n, key), acc = new Float64Array(m * 3);
+    const tri = idx ? g.index.count : n;
     for (let t = 0; t < tri; t += 3) {
-      const a = idx ? idx.getX(t) : t, b = idx ? idx.getX(t + 1) : t + 1, c = idx ? idx.getX(t + 2) : t + 2;
-      const ax = pos.getX(a), ay = pos.getY(a), az = pos.getZ(a);
-      const ux = pos.getX(b) - ax, uy = pos.getY(b) - ay, uz = pos.getZ(b) - az;
-      const vx = pos.getX(c) - ax, vy = pos.getY(c) - ay, vz = pos.getZ(c) - az;
+      const a = idx ? idx[t] : t, b = idx ? idx[t + 1] : t + 1, c = idx ? idx[t + 2] : t + 2;
+      const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
+      const ux = P[b * 3] - ax, uy = P[b * 3 + 1] - ay, uz = P[b * 3 + 2] - az;
+      const vx = P[c * 3] - ax, vy = P[c * 3 + 1] - ay, vz = P[c * 3 + 2] - az;
       const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
-      for (const v of [a, b, c]) { const o = key[v] * 3; acc[o] += fx; acc[o + 1] += fy; acc[o + 2] += fz; }
+      let o = key[a] * 3; acc[o] += fx; acc[o + 1] += fy; acc[o + 2] += fz;
+      o = key[b] * 3; acc[o] += fx; acc[o + 1] += fy; acc[o + 2] += fz;
+      o = key[c] * 3; acc[o] += fx; acc[o + 1] += fy; acc[o + 2] += fz;
     }
     const nrm = g.attributes.normal;
     for (let i = 0; i < n; i++) {
@@ -1579,25 +1594,18 @@
      neighbourhood cannot see (the armpit, under the jaw) and the blush. */
   const _fx = [0, 0, 0, 0];
   function bakeFx(g, gain, fn) {
-    const pos = g.attributes.position, nor = g.attributes.normal, idx = g.index, n = pos.count, key = new Int32Array(n), map = new Map();
-    for (let i = 0; i < n; i++) {
-      const k = Math.round(pos.getX(i) * 2e4) + "," + Math.round(pos.getY(i) * 2e4) + "," + Math.round(pos.getZ(i) * 2e4);
-      let id = map.get(k);
-      if (id === undefined) { id = map.size; map.set(k, id); }
-      key[i] = id;
-    }
-    const m = map.size, A = new Float32Array(m), W = new Float32Array(m), tri = idx ? idx.count : n;
+    const pos = g.attributes.position, idx = g.index ? g.index.array : null, n = pos.count, P = plain3(pos), N = plain3(g.attributes.normal), key = new Int32Array(n);
+    const m = weld(P, n, key), A = new Float32Array(m), W = new Float32Array(m), tri = idx ? g.index.count : n;
     const edge = function (a, b) {
-      const dx = pos.getX(b) - pos.getX(a), dy = pos.getY(b) - pos.getY(a), dz = pos.getZ(b) - pos.getZ(a), l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const a3 = a * 3, b3 = b * 3, ka = key[a], kb = key[b], dx = P[b3] - P[a3], dy = P[b3 + 1] - P[a3 + 1], dz = P[b3 + 2] - P[a3 + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (l < 1e-7) return;
-      A[key[a]] += (dx * nor.getX(a) + dy * nor.getY(a) + dz * nor.getZ(a)) / l; W[key[a]]++;
-      A[key[b]] -= (dx * nor.getX(b) + dy * nor.getY(b) + dz * nor.getZ(b)) / l; W[key[b]]++;
+      A[ka] += (dx * N[a3] + dy * N[a3 + 1] + dz * N[a3 + 2]) / l; W[ka]++;
+      A[kb] -= (dx * N[b3] + dy * N[b3 + 1] + dz * N[b3 + 2]) / l; W[kb]++;
     };
-    const each = (f) => { for (let t = 0; t < tri; t += 3) { const a = idx ? idx.getX(t) : t, b = idx ? idx.getX(t + 1) : t + 1, c = idx ? idx.getX(t + 2) : t + 2; f(a, b); f(b, c); f(c, a); } };
-    each(edge);
+    for (let t = 0; t < tri; t += 3) { const a = idx ? idx[t] : t, b = idx ? idx[t + 1] : t + 1, c = idx ? idx[t + 2] : t + 2; edge(a, b); edge(b, c); edge(c, a); }
     for (let i = 0; i < m; i++) A[i] = W[i] ? A[i] / W[i] : 0;
-    const B = new Float32Array(m), C = new Float32Array(m);
-    each((a, b) => { B[key[a]] += A[key[b]]; C[key[a]]++; B[key[b]] += A[key[a]]; C[key[b]]++; });
+    const B = new Float32Array(m), C = new Float32Array(m), near = function (a, b) { const ka = key[a], kb = key[b]; B[ka] += A[kb]; C[ka]++; B[kb] += A[ka]; C[kb]++; };
+    for (let t = 0; t < tri; t += 3) { const a = idx ? idx[t] : t, b = idx ? idx[t + 1] : t + 1, c = idx ? idx[t + 2] : t + 2; near(a, b); near(b, c); near(c, a); }
     const D = new Uint8Array(n * 4), by = (v) => Math.round(255 * (v < 0 ? 0 : v > 1 ? 1 : v));
     for (let i = 0; i < n; i++) {
       const k = key[i], c = 0.55 * A[k] + 0.45 * (C[k] ? B[k] / C[k] : 0);
@@ -1806,7 +1814,7 @@
     const gx = skullG(F, x + e, u, z, 1) - g, gy = skullG(F, x, u + e, z, 1) - g, gz = skullG(F, x, u, z + e, 1) - g;
     return g * e / Math.max(e * 1.2, Math.sqrt(gx * gx + gy * gy + gz * gz));
   }
-  for (const fk in HEAD_FORMS) { const F = HEAD_FORMS[fk]; F.sdf = (x, u, z) => skullSdfF(F, x, u, z); }      // (entities/headwear.js fits hats to it)
+  for (const fk in HEAD_FORMS) { const F = HEAD_FORMS[fk]; F.sdf = (x, u, z) => skullSdfF(F, x, u, z); F.lev = (x, u, z) => skullG(F, x, u, z, 1); }      // (entities/headwear.js fits hats to it)
   // where a ray from o (inside the skull) along unit d leaves it: writes the
   // surface point and its outward normal into out = {p:[3], n:[3]}
   function skullHit(F, o, d, out) {

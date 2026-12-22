@@ -821,7 +821,7 @@
       // an undrawn LOS box (the city's invisible ground plane, a collider proud
       // of a facade) is looked past to what is drawn behind it
       const drawn = r.obj ? losDrawn(r.obj) : true;
-      const vs = CBZ.surfaceHit(x0, y0, z0, r.dx, r.dy, r.dz, Math.min(BACKSTOP, best + (drawn ? 0.4 : 3)));
+      const vs = CBZ.surfaceHit(x0, y0, z0, r.dx, r.dy, r.dz, Math.min(BACKSTOP, best + (drawn ? 0.4 : 3)), !r.mine);
       if (!vs && !drawn) return false;
       if (vs) {
         best = vs.distance; r.obj = vs.object; r.mat = vs.material; r.ground = false; r.exact = true;

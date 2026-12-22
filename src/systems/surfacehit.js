@@ -302,7 +302,7 @@
       const g = gridQueue[gridQi];
       if (!g.attributes || !g.attributes.position || !bindGeo(g)) { gridQi++; continue; }
       const J = jobOf(g);
-      while (!J.ready) { stepJob(J, 20000); if (performance.now() - t0 > ms) return; }
+      while (!J.ready) { stepJob(J, CBZ.isMobileDevice ? 3000 : 20000); if (performance.now() - t0 > ms) return; }
       gridQi++;
     }
     gridQueue = null;
@@ -383,6 +383,13 @@
   }
   const _m3 = new THREE.Matrix3();
 
+  /* SOMEBODY ELSE'S ROUND CAN WAIT. A mesh nobody has shot at yet has no grid, and the
+     round that met it made the whole of it: 42 ms in one step for a stray bullet down the
+     street, on a phone (2026-12-22). A `soft` query looks past such a mesh for now (the
+     caller has the plain wall behind it) and leaves it on the list; the grid is made a
+     slice a frame, and from then on every round finds it. Your own shot never waits. */
+  let soft = false;
+  function wantGrid(g) { if (!gridQueue) { gridQueue = []; gridQi = 0; } if (gridQueue.indexOf(g, gridQi) < 0) gridQueue.push(g); }
   function testEntry(ent, far) {
     const o = ent.o;
     const g = o.geometry;
@@ -421,6 +428,7 @@
       }
       return;
     }
+    if (soft && !jobOf(g).ready) { wantGrid(g); return; }
     const tg = triGridOf(g);
     tg.stamp = (tg.stamp + 1) >>> 0;
     if (tg.stamp === 0) { tg.stamps.fill(0); tg.stamp = 1; }
@@ -501,7 +509,9 @@
   }
 
   /* THE QUERY. Returns the pooled `best` or null. */
-  CBZ.surfaceHit = function (ox, oy, oz, dx, dy, dz, far) {
+  // (patient: a mesh without a grid is passed over, and gets one: see SOMEBODY ELSE'S ROUND)
+  CBZ.surfaceHit = function (ox, oy, oz, dx, dy, dz, far, patient) {
+    soft = !!patient;
     lastShotT = nowS();
     if (!cur) { if (!building) startBuild(); return null; }   // first shot of a session: the index is on its way
     const l = Math.hypot(dx, dy, dz);
