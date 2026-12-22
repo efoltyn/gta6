@@ -3014,7 +3014,7 @@
       const j = jets[i];
       if (!j || j.downed || !j.pos) continue;
       const dx = j.pos.x - x, dy = j.pos.y - y, dz = j.pos.z - z;
-      if (dx * dx + dy * dy + dz * dz <= radius * radius) { damageJet(j, dmg); any = true; }
+      if (dx * dx + dy * dy + dz * dz <= radius * radius) { damageJet(j, dmg, "missile"); any = true; }
     }
     for (let i = EXTRA.length - 1; i >= 0; i--) { const c = EXTRA[i]; if (c.downed) continue; const dx = c.pos.x - x, dy = c.pos.y - y, dz = c.pos.z - z; if (dx * dx + dy * dy + dz * dz <= radius * radius) { c.hurt(dmg); any = true; } }
     if (any && CBZ.armyEyes && CBZ.armyEyes.air) CBZ.armyEyes.air.shot();         // (a rocket beside it is a shot at it)
@@ -3042,60 +3042,36 @@
   // ---- JET SHOOT-DOWN: mirrors the gunship's damage→down→fall→detonate arc.
   //      Same design rationale as damageHeli: a 5★ jet you could only hide from
   //      was a wall; one you can swat out of its strafe run is a power fantasy.
-  function damageJet(j, dmg) {
+  function damageJet(j, dmg, how) {
     if (!j || j.downed) return;
     j.hp -= dmg; j.wasHit = true;
     if (CBZ.bulletImpact && j.pos) { try { CBZ.bulletImpact({ x: j.pos.x, y: j.pos.y, z: j.pos.z }, { x: 0, y: 1, z: 0 }, { kind: "spark", power: 1.2 }); } catch (e) {} }
-    if (j.hp <= 0) downJet(j);
+    if (j.hp <= 0) downJet(j, how);
   }
-  function downJet(j) {
+  function downJet(j, how) {
     if (!j || j.downed) return;               // idempotent — one death per airframe
     j.downed = true; airKills++;
     j.fired = true;                           // a dying jet never gets its missile off
     if (j.burn) j.burn.visible = false;       // flame out; the smoke trail takes over
     closeJetContrails(j);
-    j.vy = 1.2;                               // a lurch up, then gravity owns it
-    j.rollRate = (rng() < 0.5 ? -1 : 1) * (2.2 + rng() * 2.2);   // wing-loss death roll
-    j.smokeCD = 0;
-    if (CBZ.sfx) CBZ.sfx("explosion");
+    if (CBZ.airWound) { CBZ.airWound.clear(j); CBZ.airWound.down(j, how || "gun", j.dir); }        // a wing, or fire; and he gets out, or not
     if (j.pos) shakeNear(j.pos.x, j.pos.y, j.pos.z, 0.4, 170);
     if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(60);
     if (CBZ.cityFlavor) CBZ.cityFlavor("You shot down a military fighter jet!", "#ff8b6b");
   }
-  // ballistic wreck ride-down (same shape as fallHeli): momentum bleeds off,
-  // gravity + roll take over, smoke trails, and it detonates ON whatever it
-  // hits — rooftop or street — with the same CONTAINED crash blast as the heli
-  // (the block-leveling airstrike blast stays reserved for missiles).
-  // Returns true once it has impacted (caller despawns).
+  // the wreck on its way down (city/airwound.js): it keeps going the way it went, and
+  // comes down on whatever is there: a facade at its own height, a roof, the street.
+  // What is left of it lies there. Returns true when it is over (the caller lets it go).
   function fallJet(j, dt) {
-    j.vy -= 17 * dt;
-    j.crashSpd = Math.max(22, (j.crashSpd || JET_SPEED) - 40 * dt);
-    const step = j.crashSpd * dt;
-    j.pos.x += j.dir.x * step; j.pos.z += j.dir.z * step;
-    j.pos.y += j.vy * dt;
-    j.group.rotation.z += j.rollRate * dt;               // death roll
-    j.group.rotation.x += dt * 0.55;                     // nose falls through the horizon
-    j.smokeCD -= dt;
-    if (j.smokeCD <= 0) {
-      j.smokeCD = 0.05;
-      if (CBZ.cityCrashSmoke) { try { CBZ.cityCrashSmoke(j.pos.x, j.pos.y, j.pos.z); } catch (e) {} }
-    }
-    // A dying fast mover hits a facade at its actual altitude. The previous
-    // roof-only sample teleported every side impact to the roofline, making
-    // jets appear to pass through the building before exploding on top.
-    const facade = crashFacadeAt(j.pos.x, j.pos.y, j.pos.z);
-    if (facade) {
-      wreckImpact(j.pos.x, j.pos.y, j.pos.z, true);
-      shakeNear(j.pos.x, j.pos.y, j.pos.z, 0.8, 170);
-      return true;
-    }
-    const surf = Math.max(CBZ.floorAt ? CBZ.floorAt(j.pos.x, j.pos.z) : 0, roofTopAt(j.pos.x, j.pos.z));
-    if (j.pos.y <= surf + 1.2) {
-      wreckImpact(j.pos.x, surf + 1.0, j.pos.z, surf > (CBZ.floorAt ? CBZ.floorAt(j.pos.x, j.pos.z) : 0) + 0.5);
-      shakeNear(j.pos.x, surf + 1.0, j.pos.z, 0.6, 150);
-      return true;
-    }
-    return false;
+    const W = CBZ.airWound; if (!W || !j.fallen) return true;
+    const gr = CBZ.floorAt ? +CBZ.floorAt(j.pos.x, j.pos.z) || 0 : 0, surf = Math.max(gr, roofTopAt(j.pos.x, j.pos.z)), D = j.fallen;
+    const how = W.fall(j, dt, surf); if (how === "burst") { wreckImpact(j.pos.x, j.pos.y, j.pos.z, false, D.vx, D.vz); shakeNear(j.pos.x, j.pos.y, j.pos.z, 0.6, 220); return true; }
+    const facade = !how && crashFacadeAt(j.pos.x, j.pos.y, j.pos.z);
+    if (facade) { W.clear(j); wreckImpact(j.pos.x, j.pos.y, j.pos.z, true, D.vx, D.vz); shakeNear(j.pos.x, j.pos.y, j.pos.z, 0.8, 170); return true; }
+    if (!how) return false;
+    wreckImpact(j.pos.x, surf + 1.0, j.pos.z, surf > gr + 0.5, D.vx, D.vz); shakeNear(j.pos.x, surf + 1.0, j.pos.z, 0.6, 150);
+    if (CBZ.spawnHeliWreck && j.group) { try { CBZ.spawnHeliWreck(j.group, j.pos.x, surf, j.pos.z, { inPlace: !!j.sourceRec, heading: j.group.rotation.y }); } catch (e) {} }
+    return true;
   }
 
   // tallest collider top under (x,z) — buildings register wall/slab colliders with
@@ -3505,7 +3481,7 @@
       // shoot-down state — mirrors the gunship's (hp / downed / falling wreck).
       // Lighter than the heli: one rocket splash (90) or a sustained rifle rake
       // drops it, which is fair for a target you only have a ~6s window on.
-      hp: 70, maxHp: 70, downed: false, vy: 0, rollRate: 0, smokeCD: 0, crashSpd: JET_SPEED,
+      hp: 70, maxHp: 70, downed: false,
       sourceRec: claim.rec, pilot: claim.pilot, home: claim.home, crew: claim.crew || [],
       phase: boardOn() ? "board" : "spool", boardT: 0, launchT: 2.6, heading: claim.home.heading,
       pitch: 0, roll: 0, speed: 0, phaseT: 0,
@@ -3573,7 +3549,7 @@
 
   function despawnJet(j, crashed) {
     if (!j) return;
-    closeJetContrails(j);
+    closeJetContrails(j); if (CBZ.airWound) CBZ.airWound.clear(j);
     // UNSEAT BEFORE DISPOSING. releaseMilitary detaches the pilot's rig and
     // puts him back on the ground; a body still parented into the airframe
     // when disposeGroup ran would have its geometry freed underneath it. (The
@@ -3775,7 +3751,7 @@
 
       if (j.phase === "dogfight") {
         const o = flyPilot(j, liveAim, dt); if (!o) { j.phase = "inbound"; continue; }
-        plume(j, 0.35 + 0.85 * (j.fly.thr || 0));
+        plume(j, 0.35 + 0.85 * (j.fly.thr || 0)); if (CBZ.airWound) CBZ.airWound.smoke(j, dt);
         j.missileCD = (j.missileCD || 0) - dt; j.gunCD = (j.gunCD || 0) - dt;
         if (o.missile && j.ammo > 0 && j.missileCD <= 0) { j.ammo--; j.missileCD = 7 + rng() * 5; j.mind.lock = 0; fireJet(j, true); }
         if (o.flare && j.flares > 0 && CBZ.airFight) { j.flares--; CBZ.airFight.flares(j, j.pos.x, j.pos.y, j.pos.z, j.dir.x * j.speed, j.dir.y * j.speed, j.dir.z * j.speed); }
@@ -3805,6 +3781,7 @@
         j.group.rotation.z *= Math.pow(0.05, dt); plume(j, 0.92);
         if (j.phaseT > 3.5) { j.phase = "return"; j.phaseT = 0; }
       } else if (j.phase === "return") {
+        if (CBZ.airWound) CBZ.airWound.smoke(j, dt);
         const ax = j.home.x - 95, az = j.home.z + 22;
         const d = Math.hypot(ax - j.pos.x, az - j.pos.z);
         seekPoint(j, ax, az, 0.72);
