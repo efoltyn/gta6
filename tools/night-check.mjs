@@ -109,6 +109,22 @@ ok(L(MN + "highway", "haze") > L(MN + "highway", "far") + 5, "...but a shape aga
 ok(L(MN + "highway", "haze") < 0.25 * lumOf(B[MN + "highway"].haze), "the blue wash is gone: the sky's edge was " + B[MN + "highway"].haze);
 for (const p of ["highway", "desert", "alley"]) ok(L(MN + p, "near") >= 14 && L(MN + p, "body") >= 28, "you can still walk: " + p + ", ground " + A[MN + p].near + ", your own body " + A[MN + p].body);
 
+// the dome itself (core/sky.js, with a canvas that remembers its gradients)
+{
+  const grads = [], ctx = new Proxy({}, { get: (t, k) => (k === "createLinearGradient" || k === "createRadialGradient") ? () => { const q = []; grads.push(q); return { addColorStop: (a, c) => q.push([a, c]) }; } : k === "createImageData" || k === "getImageData" ? (a, b, w, h) => ({ data: new Uint8ClampedArray(4 * (w && h ? w * h : a * b)) }) : k in t ? t[k] : () => {}, set: (t, k, x) => { t[k] = x; return true; } });
+  const S = bootNight({ root: ROOT, sky: true, document: { createElement: () => ({ width: 1, height: 1, getContext: () => ctx }) }, globals: { Image: class { set src(x) {} } }, cbz: { renderer: { isWebGLRenderer: true, shadowMap: {} }, isMobileDevice: true } });
+  const sky = (day, town) => {
+    S.CBZ.lightRig.place.town = town; S.at(0, day); S.settle(9); grads.length = 0; S.CBZ.skySync();
+    const t = S.CBZ.skyDome.material.color, q = grads.find((z) => z.length >= 3) || [], px = (z) => { const m = String(z[1]).match(/[\d.]+/g).slice(0, 3); return S.screen(m.map((x, i) => x / 255 * [t.r, t.g, t.b][i])); };
+    let stars = 0; S.CBZ.skyDome.parent.traverse((o) => { if (o.isPoints && o.visible) stars = o.material.color.r; });
+    return { zen: px(q[0]), edge: px(q[q.length - 1]), haze: S.haze(), stars };
+  };
+  const dark = sky(6, 0), moon = sky(2, 0), town = sky(6, 1);
+  console.log("  the sky, straight up and at its edge: no moon " + dark.zen + " / " + dark.edge + ", full moon " + moon.zen + " / " + moon.edge + ", over a town " + town.zen + " / " + town.edge);
+  ok(lumOf(dark.edge) < lumOf(moon.edge) && dark.stars > 0.7 && moon.stars < dark.stars && town.stars < 0.15, "stars over the empty road (" + dark.stars.toFixed(2) + "), fewer under a moon (" + moon.stars.toFixed(2) + "), hardly any over a town (" + town.stars.toFixed(2) + ")");
+  ok([dark, moon, town].every((q) => q.edge.every((x, i) => Math.abs(x - q.haze[i]) <= 3)), "no seam: the sky's edge is the haze");
+}
+
 /* ---------------------------------------------------------------- 3 */
 console.log("\nout of a lit shop onto the desert road, no moon");
 N.at(0, 6); N.stand(PLACE.shop); N.settle(14);

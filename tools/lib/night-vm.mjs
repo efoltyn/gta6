@@ -47,8 +47,9 @@ export function bootNight(o) {
   const win = { CBZ, THREE, location: { search: "" }, addEventListener() {}, console, performance, URLSearchParams, Math, Date };
   win.window = win; win.self = win; win.globalThis = win;
   if (o.document) win.document = o.document;
+  Object.assign(win, o.globals || {});
   const ctx = vm.createContext(win);
-  for (const f of ["src/core/lights.js", "src/core/daynight.js", "src/core/gfx.js", ...(o.files || [])]) {
+  for (const f of ["src/core/lights.js", ...(o.sky ? ["src/core/sky.js"] : []), "src/core/daynight.js", "src/core/gfx.js", ...(o.files || [])]) {
     const p = path.join(root, f);
     if (fs.existsSync(p)) vm.runInContext(fs.readFileSync(p, "utf8"), ctx, { filename: f });
   }
