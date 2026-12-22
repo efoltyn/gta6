@@ -2467,6 +2467,7 @@
   function lawFit(spec) {
     if (spec.swat) return CAT.swat;
     const job = spec.job || "";
+    if (/sheriff|deputy/i.test(job)) return CAT.sheriff;                 // (a county man is sworn in like any other, and is not in city blue)
     if (/\briot\b/i.test(job)) return dressed("riot", CAT.police, { hat: "riot", capColor: 0x14161b, worn: "riotgear", colors: { torso: 0x20242c, arms: 0x20242c, legs: 0x1b1e25, collar: 0x14171c, gloves: 0x121417 } });
     if (/traffic|crossing|school patrol/i.test(job)) return dressed("traffic", CAT.police, { capColor: 0xeef0f2, worn: "hivest", colors: { gloves: 0xeef0f2 } });
     const R = LAW_RANK[spec.rank];
@@ -3134,8 +3135,8 @@
      in a clean tee). This walk already looks at everybody on screen every few
      seconds, so it asks for them, once a life. */
   function fellOnHardTimes(p) {
-    // (a cop is dressed when he is made and gets his rank a line later)
-    if (p.kind === "cop" && !p.swat && (p.copRank || null) !== (p._rankShown || null) && !p._wornOutfit) { p._rankShown = p.copRank || null; redressPed(p); return; }
+    // (a cop is dressed when he is made and gets his rank, and his county, a line later)
+    if (p.kind === "cop" && !p.swat && !p._wornOutfit) { const now = (p.copRank || "") + "|" + (p.job || ""); if (now !== (p._rankShown || "|")) { p._rankShown = now; redressPed(p); return; } }
     if (p.archetype !== "vagrant") { if (p._roughAsked) p._roughAsked = false; return; }
     if (p._roughAsked || p._castFit === "homeless" || p._wornOutfit || p._outfitPinned) return;
     p._roughAsked = true;
