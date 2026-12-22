@@ -31,6 +31,11 @@ console.log("A. the description");
   const s = X.soldier(0, 40, Math.PI); X.secs(3); ok(!X.CBZ.armyEyes.sees(), "a soldier 40 m off looks straight at you and does not know you"); s.pos.z = 8; X.secs(1.5); ok(X.CBZ.armyEyes.sees() && X.K.k() === 1, "8 m off he does, and now this is what you look like");
   const Y = mk(); start(Y, 2); seenThenLost(Y); const c = Y.cop(0, 30, Math.PI), LAW = Y.CBZ.cityLaw; ok(LAW.sight(c, PA(Y), 40, false), "an officer 30 m off knows you"); Y.CBZ.cityOutfitRev = 9; Y.secs(1); ok(!LAW.sight(c, PA(Y), 40, false) && LAW.sight(c, PA(Y), 40, true), "in other clothes he does not notice you; one who is on your heels is not fooled");
 }
+{
+  // a gun on the roof is a gun on the roof, in any colour (city/modshop.js car.mods); without it the paint counts again
+  const go = (mods, then) => { const Q = mk(), c = car(0x992222); c.mods = mods; Q.P.driving = true; Q.P._vehicle = c; start(Q, 4); seenThenLost(Q); then(c); Q.secs(1); return Q.K.k(); }; const spray = (c) => { c.color = 0x2b2f36; };
+  ok(go({ turret: true }, spray) === 1, "a turret on it: no paint hides that"); ok(go({ launcher: { ammo: 4 } }, spray) === 1, "nor rockets"); ok(go({ turret: true }, (c) => { spray(c); c.mods.turret = false; }) < 0.2, "taken off, and in another colour: another car"); ok(go({}, (c) => { spray(c); c.mods.turret = true; }) < 0.2, "bolted on since they saw it: they are not looking for one with a gun"); const h = go({ armor: "heavy" }, spray), l = go({}, spray); ok(h > l && h < 0.5, "heavy armour: known from closer than a gun, further than plain paint (" + (75 * h).toFixed(0) + " m, not " + (75 * l).toFixed(0) + ")");
+}
 console.log("B. a witness");
 {
   const W = mk(); start(W, 3); seenThenLost(W); const q = { pos: { x: 6, y: 0, z: 6 }, group: { rotation: { y: -2.35 } }, hp: 100, job: "clerk" }; W.CBZ.cityPeds.push(q); W.CBZ.cityOutfitRev = 2; W.secs(1); ok(W.K.state().telling === 1 && W.K.k() < 0.3, "somebody watched you change: " + W.notes[W.notes.length - 1]); W.secs(11); ok(W.K.k() === 1, "ten seconds later they know: " + W.notes[W.notes.length - 1]);

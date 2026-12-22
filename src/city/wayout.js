@@ -52,9 +52,11 @@
   // ---- what you look like now ----------------------------------------------------------
   function now() {
     const P = CBZ.player || {}, v = P.driving && P._vehicle ? P._vehicle : null;
-    return { car: v ? { v: v, color: v.color != null ? v.color : (v.model && v.model.color) || 0 } : null, fit: String(CBZ.cityOutfitRev || 0) + ":" + (g.cityOutfitId || "") };
+    return { car: v ? { v: v, color: v.color != null ? v.color : (v.model && v.model.color) || 0, gun: !!(v.mods && (v.mods.turret || v.mods.launcher)), plate: !!(v.mods && (v.mods.wedge || v.mods.armor === "heavy")) } : null, fit: String(CBZ.cityOutfitRev || 0) + ":" + (g.cityOutfitId || "") };
   }
-  function sameCar(a, b) { return !!a && !!b && a.v === b.v && a.color === b.color; }
+  // (city/modshop.js car.mods) a turret or rockets on the roof are known in any
+  // colour, until they come off; heavy plates give it away from close by (k)
+  function sameCar(a, b) { return !!a && !!b && a.v === b.v && (a.color === b.color || (a.gun && b.gun)); }
   function differs(a, b) { return !a || !b || (a.car || b.car ? !sameCar(a.car, b.car) && !(b.car && !a.car && a.fit === b.fit) : a.fit !== b.fit); }
   function crowd() {
     const P = CBZ.player, L = CBZ.cityPeds || []; if (!P || !P.pos || P.driving || Math.abs(P.speed || 0) > 3) return 0;
@@ -66,7 +68,7 @@
   function k(who) {
     if (!D || CLOCK - seenAt < SEEN_T) return 1;
     const n = now(); let v = 1;
-    if (n.car) v = sameCar(n.car, D.car) ? 1 : D.car ? 0.14 : 0.3;                 // (you were on foot: they look for no car at all)
+    if (n.car) v = sameCar(n.car, D.car) ? 1 : D.car ? (n.car.v === D.car.v && n.car.plate && D.car.plate ? 0.3 : 0.14) : 0.3;                 // (you were on foot: they look for no car at all)
     else if (n.fit !== D.fit) v = 0.26;
     if (v < 1 && who && who !== "air" && CBZ.cityDisguiseOrg && safe(function () { return CBZ.cityDisguiseOrg(); }) === who) v *= 0.5;
     if (CROWD >= 5) v *= 0.55;
