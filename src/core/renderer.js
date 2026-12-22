@@ -604,6 +604,27 @@
     let n = 0; for (const k of keys) n += names[k];
     const sent = new Float32Array(n), v = new Float32Array(n);
     let sentLen = -1, sentLast = null;
+    // programs the driver is still linking. Asking one for its uniforms WAITS
+    // for the link (core/fxwarm.js: 0.3 to 1.2 s on the frame a new effect
+    // came in), so they are left here and asked again next call; nothing is
+    // drawn with them until they are linked anyway (cbzDeferUnlinked).
+    const waiting = new Set();
+    const send = function (p) {
+      let m;
+      try { m = p.getUniforms().map; } catch (e) { return false; }
+      if (!m) return false;
+      let o = 0, bound = false;
+      for (const k of keys) {
+        const u = m[k], w = names[k];
+        if (u) {
+          if (!bound) { gl.useProgram(p.program); bound = true; }
+          if (w === 1) gl.uniform1f(u.addr, v[o]); else gl.uniform4f(u.addr, v[o], v[o + 1], v[o + 2], v[o + 3]);
+        }
+        o += w;
+      }
+      return bound;
+    };
+    const linked = function (p) { return p.cbzLinked === true || !p.isReady || p.isReady() === true; };
     return function () {
       let quiet = true, same = true;
       for (let i = 0; i < n; i++) {
@@ -616,23 +637,21 @@
       if (!list) return;
       const len = list.length;
       const last = len ? list[len - 1] : null;
-      if (same && (quiet || (len === sentLen && last === sentLast))) return;
-      const start = (same && sentLen > 0 && len > sentLen && list[sentLen - 1] === sentLast) ? sentLen : 0;
+      if (same && quiet) { waiting.clear(); return; }                       // a fresh program is born at 0
+      const grown = len !== sentLen || last !== sentLast;
+      if (same && !grown && !waiting.size) return;
       let touched = false;
-      for (let i = start; i < len; i++) {
-        const p = list[i];
-        if (!p || !p.program || !p.getUniforms) continue;
-        let m;
-        try { m = p.getUniforms().map; } catch (e) { continue; }
-        if (!m) continue;
-        let o = 0, bound = false;
-        for (const k of keys) {
-          const u = m[k], w = names[k];
-          if (u) {
-            if (!bound) { gl.useProgram(p.program); bound = touched = true; }
-            if (w === 1) gl.uniform1f(u.addr, v[o]); else gl.uniform4f(u.addr, v[o], v[o + 1], v[o + 2], v[o + 3]);
-          }
-          o += w;
+      waiting.forEach(function (p) {
+        if (!p.program) { waiting.delete(p); return; }                        // let go before it was ever linked
+        if (linked(p)) { waiting.delete(p); if (send(p)) touched = true; }
+      });
+      if (!same || grown) {
+        const start = (same && sentLen > 0 && len > sentLen && list[sentLen - 1] === sentLast) ? sentLen : 0;
+        for (let i = start; i < len; i++) {
+          const p = list[i];
+          if (!p || !p.program || !p.getUniforms) continue;
+          if (!linked(p)) { waiting.add(p); continue; }
+          if (send(p)) touched = true;
         }
       }
       if (touched) { try { renderer.state.useProgram(null); } catch (e) {} }
