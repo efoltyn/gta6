@@ -468,7 +468,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=dark1222a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=fw19+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j+mem1220k+mem1220l+mem1220m+front1221+shell1222+thin1222+keep1222"></script>
+<script src="src/core/citystream.js?v=fw20+house1122r2-ph2+nat3+held1220+impact1220+defer1220+step1220+mem1220d+mem1220e+mem1220f+mem1220i+mem1220j+mem1220k+mem1220l+mem1220m+front1221+shell1222+thin1222+keep1222"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -1373,7 +1373,7 @@ document.body.appendChild(b);}}catch(e){}})();
      hunger scalar wildlife.js spends. Must load BEFORE the engine (it
      binds CBZ.wildlifeTraits once, at load); absent, the engine falls
      straight back to the species constant. -->
-<script src="src/city/wildlife.js?v=fw19&frontier1220+fa1221"></script>
+<script src="src/city/wildlife.js?v=fw20&frontier1220+fa1221"></script>
 <!-- an animal is a solid body measured off its mesh, and it can jump -->
 <script src="src/city/animal_body.js?v=body1209f"></script>
 <!-- THE ONE DOG: city/dogmodel.js is the dog API (CBZ.dogModel) over the dog
@@ -1505,7 +1505,7 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=fw19+perf1222u+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221+real78803b+fc1221+engine1222"></script>
+<script src="src/city/vehicles.js?v=fw20+perf1222u+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221+real78803b+fc1221+engine1222"></script>
 <script src="src/city/carinstances.js?v=perf1222r+nat3+front1221"></script>
 <script src="src/city/playeraircraft.js?v=bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
@@ -2684,14 +2684,17 @@ document.body.appendChild(b);}}catch(e){}})();
      finished before it promotes materials. -->
 <script src="src/core/gfx.js?v=roomlight1222q"></script>
 <script src="src/core/loop.js?v=perf1222s+hd1220+mem1220i+mem1220j"></script>
-<script src="src/frontier/world.js?v=perf1222x&frontier1220+front1221+mtn1221+fc1221-feet"></script>
-<script src="src/frontier/land.js?v=fw19"></script>
-<script src="src/frontier/trees.js?v=fw18"></script>
+<script src="src/frontier/world.js?v=fw20&frontier1220+front1221+mtn1221+fc1221-feet"></script>
+<script src="src/frontier/land.js?v=fw20"></script>
+<script src="src/frontier/trees.js?v=fw20"></script>
 <script src="src/frontier/towns.js?v=r29e"></script>
 <script src="src/frontier/far_walls.js?v=fw19"></script>
+<script src="src/frontier/far_car_shapes.js?v=fw20"></script>
+<script src="src/frontier/far_motel.js?v=fw20"></script>
+<script src="src/frontier/far_forms.js?v=fw20"></script>
 <script src="src/frontier/town_walks.js?v=fw1-kerb"></script>
 <script src="src/frontier/locals.js?v=fw11"></script>
-<script src="src/frontier/first_hour.js?v=fw19"></script>
+<script src="src/frontier/first_hour.js?v=fw20"></script>
 <script src="src/frontier/capital.js?v=r26a"></script>
 <script src="src/frontier/estate_rooms.js?v=ft1333"></script>
 <script src="src/frontier/estate_south.js?v=ft1333"></script>
@@ -2707,7 +2710,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/vane_night.js?v=fw5"></script>
 <script src="src/frontier/vane_light.js?v=fw13"></script>
 <script src="src/frontier/vane_will.js?v=fh2"></script>
-<script src="src/frontier/places.js?v=perf1222x&frontier1220+fa1221+fc1221"></script>
+<script src="src/frontier/places.js?v=fw20&frontier1220+fa1221+fc1221"></script>
 <script src="src/frontier/street.js?v=r35b"></script>
 <script src="src/frontier/harbour.js?v=ft1320"></script>
 <script src="src/frontier/hulks.js?v=fl2301"></script>
@@ -2721,7 +2724,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/prison.js?v=fh2"></script>
 <script src="src/frontier/port.js?v=tl1"></script>
 <script src="src/frontier/dress.js?v=fw19"></script>
-<script src="src/frontier/yards.js?v=fw19"></script>
+<script src="src/frontier/yards.js?v=fw20"></script>
 <script src="src/frontier/thrift.js?v=ft1321"></script>
 <script src="src/frontier/law.js?v=fw19"></script>
 <script src="src/frontier/town_work.js?v=fw12"></script>

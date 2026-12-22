@@ -15,6 +15,7 @@
   const F=C&&C.frontier;
   if(!F)return;
   const YARDS=F.yards=[], H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5;
+  let FLAT=null;
   F.crewYard=(A,c,lot)=>{
     const half=c.nz?7:6.5,dp=c.nz?6.5:7,ry=Math.atan2(c.nx,c.nz),ox=c.x+c.nx*dp,oz=c.z+c.nz*dp,co=Math.round(Math.cos(ry)),si=Math.round(Math.sin(ry));
     const W=(x,z)=>({x:ox+x*co+z*si,z:oz-x*si+z*co}),m=H(c.x,c.z,0x9a1)<.5?1:-1;      // m: which hand the fire is on
@@ -75,13 +76,21 @@
       for(const [x,z,s] of [[-10.3,.2,.42],[-10.4,1.0,.36],[-9.7,.4,.33],[2.4,.35,.3]]){const g=new THREE.SphereGeometry(s,9,7);g.scale(1,.82,.95);g.translate(X(x),s*.7,z);R.put("bag",g);}
       // ---- bare earth where they walk, and a line of bulbs from the roof to the gate
       const P0=[[-1.6,2.75,2.1],[-4,2.45,4.4],[-5.6,2.5,6.6],[-3.6,2.5,D]];for(let j=0;j+1<P0.length;j++){const a=P0[j],b2=P0[j+1];R.rod("dark",X(a[0]),a[1],a[2],X(b2[0]),b2[1],b2[2],.008,4);for(const t of [.25,.75])box("bulb",a[0]+(b2[0]-a[0])*t,a[1]+(b2[1]-a[1])*t-.07,a[2]+(b2[2]-a[2])*t,.07,.1,.07);}
-      R.finish({tin:L.corr(0x8a7a6a),tinB:L.corr(0x6f7a78),plank:L.paint(0x5b5347),plankB:L.paint(0x494237),timber:L.paint(0x3c352d),ply:L.paint(0x87795f),plyB:L.paint(0x6f634e),   /* (weathered, flat: the kit's grain ran down a 20 cm board as tiger stripes) */
+      // (twenty-five materials were twenty-five draws a yard, seen from six hundred metres. What is one plain colour is one mesh, the colour in its corners)
+      const plain={},kinds={tin:L.corr(0x8a7a6a),tinB:L.corr(0x6f7a78),plank:L.paint(0x5b5347),plankB:L.paint(0x494237),timber:L.paint(0x3c352d),ply:L.paint(0x87795f),plyB:L.paint(0x6f634e),   /* (weathered, flat: the kit's grain ran down a 20 cm board as tiger stripes) */
         rust:L.paint(0x74402a),rustDk:L.paint(0x4d2f22),
-        ember:L.glow(0xff6a1c,1),bulb:L.glow(0xffd890,.9),dark:L.paint(0x1a1a1b),bucket:L.paint(0xb9b4a4),bottle:L.paint(0x3f5a34),cloth:L.paint(0x5d5244),clothDk:L.paint(0x493f35),ash:L.paint(0x8a8a86),tyre:L.paint(0x17171a),iron:L.paint(0x4b4f55),oil:L.decal(0x17140f,-1,-2),bag:L.paint(0x141518)},{bulb:false,oil:false,bottle:false});
+        ember:L.glow(0xff6a1c,1),bulb:L.glow(0xffd890,.9),dark:L.paint(0x1a1a1b),bucket:L.paint(0xb9b4a4),bottle:L.paint(0x3f5a34),cloth:L.paint(0x5d5244),clothDk:L.paint(0x493f35),ash:L.paint(0x8a8a86),tyre:L.paint(0x17171a),iron:L.paint(0x4b4f55),oil:L.decal(0x17140f,-1,-2),bag:L.paint(0x141518)};
+      for(const k in R.bk){const q=kinds[k];if(!q||q.map||q.transparent||q.polygonOffset||q.emissive&&q.emissive.getHex())continue;
+        for(const g of R.bk[k]){const n=g.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)q.color.toArray(a,i*3);g.setAttribute("color",new THREE.BufferAttribute(a,3));(plain.flat||(plain.flat=[])).push(g);}
+        delete R.bk[k];}
+      if(plain.flat){R.bk.flat=plain.flat;kinds.flat=FLAT||(FLAT=new THREE.MeshLambertMaterial({vertexColors:true,name:"frontier-yard"}));}
+      const made=R.finish(kinds,{bulb:false,oil:false});
+      // (a bulb, an ember, a spot of oil: nothing past a hundred and seventy metres)
+      Y.small=made&&made.children?made.children.filter(q=>/^(bulb|ember|oil)$/.test(q.name)):[];for(const q of Y.small){q.userData.dynamic=true;q.visible=false;}
       // the flames: three tongues, moved by the tick below
       const f=new THREE.Group(),fp=W(X(bx),bz);f.position.set(fp.x,.84,fp.z);
       for(const [k,w,h,col] of [[0,.2,.62,0xff7a1e],[1,.15,.46,0xffa83a],[2,.09,.3,0xffe08a]]){const g=new THREE.ConeGeometry(w,h,7,1,true);g.translate(0,h/2,0);const q=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.82,depthWrite:false,side:THREE.DoubleSide}));q.position.set((k-1)*.05,0,(k%2)*.05);q.frustumCulled=true;f.add(q);}
-      f.name="crew fire";f.userData.dynamic=true;A.root.add(f);Y.fire=f;
+      f.name="crew fire";f.userData.dynamic=true;A.root.add(f);Y.fire=f;f.visible=false;
       for(const q of b.hang)if(q.sit&&C.propRegisterSeat)q.seat=C.propRegisterSeat(q.x,0,q.z,q.face,"sofa",null,{cushion:.5,floorBelow:0});
     };
   };
@@ -92,7 +101,7 @@
     clock+=dt;const tick=(slow-=dt)<=0;if(tick)slow=1.5;
     for(const Y of YARDS){
       const d=Math.abs(p.x-Y.x)+Math.abs(p.z-Y.z);
-      if(Y.fire&&d<120)Y.fire.children.forEach((q,k)=>{const s=1+.22*Math.sin(clock*(9+k*4.3)+k*2)+.13*Math.sin(clock*(23-k*5));q.scale.set(1.1-.12*s,s,1.1-.12*s);q.rotation.y=clock*(1.4+k);});
+      if(Y.fire&&Y.fire.visible!==d<170){Y.fire.visible=d<170;for(const q of Y.small||[])q.visible=d<170;}if(Y.fire&&d<120)Y.fire.children.forEach((q,k)=>{const s=1+.22*Math.sin(clock*(9+k*4.3)+k*2)+.13*Math.sin(clock*(23-k*5));q.scale.set(1.1-.12*s,s,1.1-.12*s);q.rotation.y=clock*(1.4+k);});
       if(!tick||C.city?.arena!==Y.A)continue;
       const far=(C.sight?C.sight().far:190)+80,wide=Math.hypot(p.x-Y.x,p.z-Y.z);
       if(wide<far&&Y.A.kerbParked!=null&&C.cityAddParkedCar)for(const q of Y.cars)if((!q.car||q.car.dead&&d>120)&&(!Y.up||!C.sightMayStand||C.sightMayStand(q.x,q.z,3))){const car=C.cityAddParkedCar(q.x,q.z,q.face,{modelName:["Bison Hauler","Bison Stampede","Bison Vista","Bison Rampart"][H(q.x,q.z,0x9a4)*4|0]});q.car=car||q.car||{};}

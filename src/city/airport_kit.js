@@ -100,18 +100,19 @@
   function BGU() { return THREE.BufferGeometryUtils; }
   // attribute-normalising merge: every piece gets position/normal/uv and is
   // non-indexed, so shapes from different generators always merge
-  function norm(g) {
+  function norm(g, vc) {                      // (vc: the material takes its colour from the corners)
     if (g.index) g = g.toNonIndexed();
     if (!g.attributes.normal) g.computeVertexNormals();
     if (!g.attributes.uv) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-    for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal" && k !== "uv") g.deleteAttribute(k);
+    for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal" && k !== "uv" && !(vc && k === "color")) g.deleteAttribute(k);
+    if (vc && !g.attributes.color) g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
     return g;
   }
-  function mergeGeos(geos) {
+  function mergeGeos(geos, vc) {
     const U = BGU();
     if (!geos.length || !U || !U.mergeBufferGeometries) return null;
     const list = [];
-    for (let i = 0; i < geos.length; i++) if (geos[i]) list.push(norm(geos[i]));
+    for (let i = 0; i < geos.length; i++) if (geos[i]) list.push(norm(geos[i], vc));
     if (!list.length) return null;
     const m = U.mergeBufferGeometries(list);
     for (const g of list) g.dispose();
@@ -120,7 +121,7 @@
   function addMerged(parent, geos, material, opts) {
     if (!geos || !geos.length) return null;
     opts = opts || {};
-    const g = mergeGeos(geos);
+    const g = mergeGeos(geos, !!(material && material.vertexColors));
     if (g) {
       if (CBZ.deviceClass === "phone") {
         const na = g.attributes && g.attributes.normal;

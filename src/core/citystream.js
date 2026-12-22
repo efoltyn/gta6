@@ -491,8 +491,8 @@
      over from far ones, on a phone some 300 m. In Gang City the metro's tiles stand past it. Frontier has far copies of
      its houses and of nothing else: a road, a town's streets, its poles and woods, a smelter's chimney of 42 m, a jail's
      towers came into clear air at 300 m (a chimney 90 pixels high). Such a job (`see`) is wanted out to where the fog
-     closes, and stays as far. In Frontier that is every job but a house's (COPIED); elsewhere whoever asks for it. */
-  const COPIED = /^(town lot|shell|bank dress|casino)\b/;
+     closes, and stays as far. In Frontier that is every job but a house's or a motel's (COPIED); elsewhere whoever asks for it. */
+  const COPIED = /^(town lot|shell|bank dress|casino|motel)\b/;
   function seesFar(name, opts) { return opts && opts.see != null ? !!opts.see : !!CBZ.FRONTIER && !COPIED.test(name || ""); }
   function more(j) {
     if (!j.see || !CBZ.slice) return 0;
