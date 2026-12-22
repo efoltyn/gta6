@@ -155,16 +155,48 @@
     for (const s of [1, -1]) { B.bar(C.carbon, V(s * 0.72, yW - 0.01, -2.07), V(s * 0.72, yW - 0.005, -2.34), 0.010, 0.055, [0, 1, 0]); B.bar(C.carbon, V(s * 0.40, yt - 0.02, -2.06), V(s * 0.40, yW - 0.006, -2.20), 0.018, 0.055, [0, 0, 1]); }
   }
 
+  /* ---- THE ENGINE UNDER GLASS. The deck is open over it: four louvres of glass in
+     frames of carbon, each a finger over the next so the heat gets out, a well under
+     them with a brace across, and in it the V12 the engine bay would show you
+     (city/enginebay.js motor), in the state it is in. The engine is there only when
+     somebody is near enough to see it; lift the lid and the bay's own takes over. */
+  function louvres(B, S, sec, M, C) {
+    const up = [0, 1, 0], row = (z, k) => { const p = sec(z).pts, xe = p[P.R1][0] - 0.004, xf = p[P.R2][0]; return [[-xe, p[P.R1][1]], [-xf, p[P.R2][1]], [0, p[P.RC][1] + 0.006], [xf, p[P.R2][1]], [xe, p[P.R1][1]]].map((q) => V(q[0], q[1] + k, z)); };
+    const n = 4, step = (DECK.z1 - DECK.z0) / n; for (let i = 0; i < n; i++) { const za = DECK.z1 - i * step, zb = za - step - (i < n - 1 ? 0.035 : 0), a = row(za, -0.004), b = row(Math.max(zb, DECK.z0), i < n - 1 ? 0.026 : 0.002);
+      for (let k = 0; k < 4; k++) { B.quad(C.lens, a[k], a[k + 1], b[k + 1], b[k], up); B.bar(C.carbon, b[k], b[k + 1], 0.022, 0.014, up); B.bar(C.carbon, a[k], a[k + 1], 0.012, 0.010, up); } for (const k of [0, 4]) B.bar(C.carbon, a[k], b[k], 0.026, 0.014, up); for (const k of [1, 3]) B.bar(C.carbon, a[k], b[k], 0.010, 0.010, up); }
+  }
+  function well(B, S, sec, C) {
+    const y0 = 0.40, L = [], T = [], zs = [DECK.z1, lerp(DECK.z1, DECK.z0, 0.5), DECK.z0]; for (const z of zs) { const p = sec(z).pts; T.push([p[P.R1][0], p[P.R1][1] - 0.010, z]); } const up = T.map((q) => V(q[0], q[1], q[2])).concat(T.slice().reverse().map((q) => V(-q[0], q[1], q[2]))), lo = up.map((q) => V(q[0] * 0.97, y0, clamp(q[2], DECK.z0 + 0.03, DECK.z1 - 0.03)));
+    B.wall(C.deep, up, lo, V(0, 0.65, (DECK.z0 + DECK.z1) / 2)); B.quad(C.deep, V(-0.5, y0, DECK.z0), V(0.5, y0, DECK.z0), V(0.5, y0, DECK.z1), V(-0.5, y0, DECK.z1), [0, 1, 0]);
+    const y = sec(-1.55).pts[P.R1][1] - 0.055; for (const s of [1, -1]) B.tube(C.gold, V(s * 0.46, y - 0.02, DECK.z1 - 0.06), V(-s * 0.46, y - 0.05, DECK.z0 + 0.10), 0.013, 0.013, 8); B.disc(C.steel, V(0, y - 0.012, lerp(DECK.z1 - 0.06, DECK.z0 + 0.10, 0.5)), [0, 1, 0], 0.045, 6, 0.006);
+  }
+  const NEAR = 10, FAR = 13, engines = new Map();
+  function engineFor(stage) {
+    if (engines.has(stage)) return engines.get(stage); const E = CBZ.engineBay, m = E && E.motor ? E.motor("mid12", stage) : null; if (m) { const z = m.userData.size, k = Math.min(1, 0.45 / z.h, 0.86 / z.w, 0.95 / z.l); m.scale.setScalar(k); m.position.set(0, 0.405, -1.60); m.rotation.y = Math.PI; m.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.userData.engineBay = true; } }); } engines.set(stage, m); return m;
+  }
+  function tend(cam) {
+    const L = CBZ.cityCars || []; for (let i = 0; i < L.length; i++) {
+      const c = L[i], g = c && c.group; if (!g || !g.userData || g.userData.carStyle !== "aventador") continue; const v = g.userData.carVisual || g, dx = c.pos.x - cam.x, dy = (c.pos.y || 0) - cam.y, dz = c.pos.z - cam.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz), F = c._furia || (c._furia = { on: null, stage: -1, well: null });
+      if (!F.well || F.root !== v) { F.root = v; F.well = null; F.on = null; v.traverse((o) => { if (o.name === "furia_well") F.well = o; }); }
+      const E = CBZ.engineBay, open = !!(E && E.get && E.get(c, "rear")), P_ = c._parts, gone = !!(P_ && P_.motor), show = !open && !gone && !c._husk && d < (F.on ? FAR : NEAR), st = show && E && E.stageOf ? E.stageOf(c) : -1;
+      if (F.well) F.well.visible = !open; if (show && (!F.on || F.stage !== st)) { if (F.on) v.remove(F.on); const m = engineFor(st); F.on = m ? m.clone() : null; F.stage = st; if (F.on) { F.on.name = "furia_engine"; F.on.userData.engineBay = true; v.add(F.on); } } else if (!show && F.on) { v.remove(F.on); F.on = null; F.stage = -1; }
+    }
+  }
+  let tendT = 0; if (CBZ.onUpdate) CBZ.onUpdate(37.94, function (dt) { if ((tendT -= dt) > 0 || !CBZ.camera) return; tendT = 0.25; tend(CBZ.camera.position); });
+
+  const DECK = { z0: -2.06, z1: -1.10 };
   const LAMP = { b0: 7, b1: 9, z0: 1.82, z1: 2.20 }, DUCT = { b0: 5, b1: 6, z0: -0.985, z1: -0.53 };
   HERO.aventador = {
+    tend: tend,
     spec: function (S, b) {
       S.sculpt = sculpt; S.crisp = true; S.fenderPeak = 0.055; S.hoodCrown = 0.03; S.deckCrown = 0.03; S.rcNose = 0.16; S.rcTail = 0.10; S.sideIntake = false; S.trackHalf = 0.985 - 0.02 - b.WW / 2;
-      S.openNose = S.openTail2 = true; S.sweep = sweep; S.hoodXk = 0.64; S.yNose = 0.435; S.hoodKeys = [[1.62, 0.625], [2.14, 0.505]]; S.holes = [{ b0: LAMP.b0, b1: LAMP.b1, z0: LAMP.z0, z1: LAMP.z1 }, { b0: DUCT.b0, b1: DUCT.b1, z0: DUCT.z0, z1: DUCT.z1 }];
+      S.openNose = S.openTail2 = true; S.sweep = sweep; S.hoodXk = 0.64; S.yNose = 0.435; S.hoodKeys = [[1.62, 0.625], [2.14, 0.505]]; S.holes = [{ b0: LAMP.b0, b1: LAMP.b1, z0: LAMP.z0, z1: LAMP.z1 }, { b0: DUCT.b0, b1: DUCT.b1, z0: DUCT.z0, z1: DUCT.z1 }, { b0: 11, b1: 12, z0: DECK.z0, z1: DECK.z1 }];
       S.extraStations = [-2.05, -0.95, -0.62, -0.35, 0.10, 0.45, (LAMP.z0 + LAMP.z1) / 2];
     },
     dress: function (root, S, loft, M) {
       const mat = CBZ.carParts.mat, C = { dark: M.trim, deep: mat("furia-deep", "plastic", 0x060708), carbon: mat("furia-carbon", "plastic", 0x1b1d21), rib: mat("furia-rib", "plastic", 0x2c3035), steel: mat("furia-steel", "chrome", 0x8b8f94), gold: mat("furia-gold", "chrome", 0xc9a24a), lens: lensMat() }, B = new Bench(), sec = loft.section;
-      nose(B, S, sec, M, C); for (const s of [1, -1]) { lamp(B, S, sec, M, C, s); duct(B, S, sec, M, C, s); } tail(B, S, sec, M, C); B.hang(root);
+      nose(B, S, sec, M, C); for (const s of [1, -1]) { lamp(B, S, sec, M, C, s); duct(B, S, sec, M, C, s); } tail(B, S, sec, M, C); louvres(B, S, sec, M, C); B.hang(root);
+      const W = new Bench(), g = new THREE.Group(); g.name = "furia_well"; g.userData.engineBay = true; well(W, S, sec, C); W.hang(g); root.add(g);      // (a group of its own: it goes when the lid is lifted)
     },
   };
   let lens = null;
