@@ -59,7 +59,7 @@ function cwNav(cx, cz) {
 function cwNavFollow() {
   if (simT - CITYWAR.navT < 6) return;
   let x = 0, z = 0, n = 0;
-  for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.dead || m.air) continue; x += m.pos.x; z += m.pos.z; n++; }
+  for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.dead || m.air || m._cvMarker) continue; x += m.pos.x; z += m.pos.z; n++; }        // (a column far away on its road needs no map)
   if (!n) return;
   x /= n; z /= n;
   if (Math.hypot(x - CITYWAR.navAt.x, z - CITYWAR.navAt.z) > CW_NAV_R * 0.55) cwNav(x, z);
@@ -177,7 +177,9 @@ function cwSpawn(spec) {
     spawnAt: { x: spec.at.x, z: spec.at.z }, heading: spec.heading != null ? spec.heading : 0,
     order: null, rows: [], gone: false, alive: n, vehicles: 0, dead: 0, fled: 0, routed: 0,
     contact: false, arrived: false, cx: spec.at.x, cz: spec.at.z, born: simT,
+    nMen: 0, men: 0, killed: 0, hullsDead: 0, fledFull: 0, rowSet: new Set(),
   };
+  for (let j = 0; j < n; j++) if (R.kindAt(spec.roster, j) === "men") F.nMen++;
   F.homeOf = function (i) { return cwHome(F, i); };
   cwLayout(F);
   F.order = cwOrderRec(F, spec.order || { type: "hold", at: spec.at, heading: F.heading });
@@ -195,6 +197,7 @@ function cwSpawn(spec) {
   const m0 = men.length;
   if (MASS.on) F.rows = MASS.addRows(slot, from, n);
   else for (let j = 0; j < n; j++) spawnOne(slot, from + j);   // no tier sim: every body FULL
+  for (let j = 0; j < F.rows.length; j++) F.rowSet.add(F.rows[j]);
   MASS.orderRows(F.rows, F.order, function (r, i) { return F.homeOf(i); });
   // the FULL units it brought (hulls, the men on foot beside them): on the
   // army's books now, so morale.js never mistakes the field for a new war
@@ -446,26 +449,38 @@ function cwBook(now) {
   const C = STORE.cols;
   for (let k = 0; k < CITYWAR.forces.length; k++) {
     const F = CITYWAR.forces[k];
-    let alive = 0, dead = 0, fled = 0, routed = 0, x = 0, z = 0, nx = 0, veh = 0, contact = false;
+    /* EVERY MAN ON THE ROSTER IS STANDING, DEAD OR GONE. The men in the hulls are
+       in no list while they ride (vehicles.js vehStow), and a crew has no row of
+       its own: a column of sixty stood on the books as nine, and nobody who died
+       in a Bradley was ever counted. The riders are read off the seats, and who
+       is neither standing nor fled is dead. */
+    let men0 = 0, fled = 0, routed = 0, hullsDead = 0, x = 0, z = 0, nx = 0, veh = 0, contact = false;
     for (let j = 0; j < F.rows.length; j++) {
       const r = F.rows[j], l = C.life[r];
-      if (l === 1 || l === 2) { alive++; x += C.x[r]; z += C.z[r]; nx++; if (l === 2) routed++; if (C.tier[r] !== 0 && C.tgt && C.tgt[r] >= 0) contact = true; }
-      else if (l === 4) dead++;
+      if (l === 1 || l === 2) { men0++; x += C.x[r]; z += C.z[r]; nx++; if (l === 2) routed++; if (C.tier[r] !== 0 && C.tgt && C.tgt[r] >= 0) contact = true; }
       else if (l === 3) fled++;
     }
     for (let i = 0; i < men.length; i++) {
       const m = men[i];
       if (m.force !== F) continue;
-      if (m.tgt && !m.tgt.dead) contact = true;
-      if (m.row != null && m.row >= 0 && !m.vehicle) continue;      // counted as a row
-      if (m.dead) { if (m.vehicle) dead++; continue; }
-      if (m.vehicle) veh++;
-      else { alive++; if (m.routed) routed++; }
+      if (m.tgt && !m.tgt.dead && !m.dead) contact = true;
+      if (m.vehicle) {
+        if (m.dead) { hullsDead++; continue; }
+        veh++; x += m.pos.x; z += m.pos.z; nx++;
+        for (let q = 0; q < m.seats.length; q++) { const p = m.seats[q].man; if (p && !p.dead) { men0++; x += m.pos.x; z += m.pos.z; nx++; } }
+        continue;
+      }
+      if (F.rowSet.has(m.row)) continue;                              // counted as a row
+      if (m.fled) { if (!m._fledBook) { m._fledBook = true; F.fledFull++; } continue; }
+      if (m.dead) continue;
+      men0++; if (m.routed) routed++;
       x += m.pos.x; z += m.pos.z; nx++;
     }
     if (nx) { F.cx = x / nx; F.cz = z / nx; }
     const was = F.alive;
-    F.alive = alive + veh; F.vehicles = veh; F.dead = dead; F.fled = fled; F.routed = routed;
+    fled += F.fledFull;
+    F.men = men0; F.killed = Math.max(0, F.nMen - men0 - fled); F.hullsDead = Math.max(F.hullsDead, hullsDead);
+    F.alive = men0 + veh; F.vehicles = veh; F.dead = F.killed + F.hullsDead; F.fled = fled; F.routed = routed;
     if (contact && !F.contact) cwEmit("contact", F);
     F.contact = contact;
     if (was > 0 && F.alive === 0) cwEmit("destroyed", F);
