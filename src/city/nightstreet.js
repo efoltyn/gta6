@@ -841,6 +841,8 @@
       out.after = function () { if (!CBZ.cityMotelCaller.start(caller, who) && r.event === "door") atDoor(who, where.lot, P, A, room, r.warned); };
       return out;
     }
+    // (your own flat's wall is no thicker: the two next door, city/neighbours.js)
+    if (!r.event && flat && CBZ.cityMotelNight) { const q = CBZ.cityMotelNight.noise(where.lot); if (q) { out.note = q; out.tired = Math.max(out.tired, 14); } }
     if (r.event === "rifled") {
       out.note = "Somebody has been through your pockets." + (bankTold ? "" : (g.cityBank || 0) > 0 ? " What is in the bank is still there." : " A bank would have kept it."); bankTold = true;
       out.after = function () { const lose = Math.round((g.cash | 0) * r.lose); if (lose > 0 && CBZ.city) CBZ.city.addCash(-lose); lastCash = g.cash | 0; count.rifled = (count.rifled || 0) + 1; };
