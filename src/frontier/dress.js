@@ -87,6 +87,7 @@
     if(D.border){F.borderPost?.(A,town,D.border);keep.push({x0:x0+D.border.x-22,x1:x0+D.border.x+12,z0:z0-20,z1:z0+20},{x0:x0+D.border.x-10,x1:x0+D.border.x+3,z0:z0-D.border.half,z1:z0+D.border.half});}
     if(D.wheel)F.bigWheel?.(A,town,D.wheel);
     if(D.strip)F.airstrip?.(A,town,D);
+    if(D.ski){F.skiHill?.(A,town,town.id);for(const e of [D.ski.base,D.ski.head])keep.push({x0:x0+e[0]-9,x1:x0+e[0]+9,z0:z0+e[1]-9,z1:z0+e[1]+9});}
     for(const [a,b,c,d] of D.pads||[])keep.push({x0:x0+a,x1:x0+b,z0:z0+c,z1:z0+d});
     F.forecourts?.(A,town,lay,PARKED);
     if(D.oil){F.oilField?.(A,town,D.oil,D.jacks,PARKED);keep.push({x0:x0+D.oil.x-69,x1:x0+D.oil.x+69,z0:z0+D.oil.z-69,z1:z0+D.oil.z+69});}

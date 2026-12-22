@@ -58,6 +58,9 @@
       T.box(k,x,y,q,w,.50,3.7-h*.35,a,0,(g-.5)*.05);T.box("dark",x,y+.02,q,w*1.02,.16,2.5,a,0,(g-.5)*.05);T.box(k,x+(g-.5)*.2,y+.235,q-.15,w*.84,.12,2.0,a+.05,(h-.5)*.10,(h-.5)*.14);T.box(k,x,y-.02,q+1.62,w*.93,.30,.7,a-.08,.22*(h-.3),(g-.5)*.12);T.box("rust",x-(g-.5)*.4,y+.05,q-1.72,w*.8,.26,.5,a+.1,-.2,.08);
       for(const s of [-1,1]){T.ring("tyre",x+s*w*.46,y-.05,q+1.15+s*.1,.19,.09,0,.35*s);T.box("steel",x+s*w*.49,y-.12,q-.5,.06,.10,1.7,a,.03*s,0);}T.box("glass",x+(h-.5)*.5,y+.27,q+.75,.55,.03,.32,.4,.3,0);}
       T.solid(2.15,2.05,2.1);},
+    // a rack of skis and boards stood in the snow; a snowman somebody's children made
+    skis(T,o){for(const s of [-1,1]){T.box("timber",s*1.5,.7,0,.09,1.4,.09);T.box("timber",s*1.5,.05,.3,.09,.09,.7);}for(const y of [.62,1.25])T.box("plank",0,y,-.04,3.1,.09,.07);const c=["clA","blue","clC","clD","tealB","amberC"];for(let i=0;i<11;i++){const h=H(i,o.n,41),x=-1.32+i*.262,k=c[Math.floor(h*6)];if(i%4===3){T.box(k,x,.82,.12,.24,1.5,.03,0,-.13);}else for(const s of [-1,1])T.box(k,x+s*.05,.9,.12,.07,1.72,.025,0,-.13);}T.solid(1.6,.35,1.6);},
+    snowman(T,o){for(const [y,r] of [[.42,.52],[1.08,.37],[1.55,.25]]){const g=new THREE.SphereGeometry(r,14,10);g.scale(1,.92,1);g.translate(0,y,0);T.put("snow",g);}T.cyl("dark",0,1.78,0,.3,.03,14);T.cyl("dark",0,1.92,0,.19,.26,14);T.cyl("orange",0,1.54,.33,.035,.2,6,Math.PI/2,0,.005);for(const s of [-1,1]){T.ball("dark",s*.09,1.62,.22,.028);T.box("bark",s*.58,1.2,0,.62,.035,.035,0,0,s*.5);}for(let i=0;i<3;i++)T.ball("dark",0,.95+i*.14,.36-.02*i,.03);T.box("clC",0,1.33,0,.52,.09,.5,.2);T.box("clC",.2,1.14,.3,.12,.36,.05,0,0,.1);T.solid(.45,.45,1.7);},
     junk(T,o){T.box("white",0,.45,0,.62,.9,.6,.3,0,.12);T.box("dark",.02,.62,.31,.4,.3,.02,.3);T.cyl("rust",1.0,.3,.3,.3,.85,12,Math.PI/2,.3);T.box("steel",-1.0,.3,.35,1.7,.05,.7,.5,.25);T.cyl("steel",.5,.24,-.9,.42,.48,12,0,0,.5);for(let i=0;i<6;i++)T.cyl(i%2?"rust":"steel",-.4+i*.21,.07,1.0+(i%3)*.12,.045,.13,8,i%2?Math.PI/2:0);T.solid(.9,.6,.8);return 1.9;},
     // a coal heap and the shovel in it
     coal(T){T.heap("coal",0,0,2.1,1.15,.85);T.heap("coal",1.5,.8,1.1,.6);T.box("timber",.5,1.1,.9,.05,1.3,.05,0,.4,.2);T.box("steel",.36,.55,.66,.28,.34,.03,0,.4,.2);T.solid(1.6,1.3,.8);return 2.5;},
@@ -136,7 +139,7 @@
       for(let k=0;k<40;k++)for(let q=0;q<16;q++){const a=at*TAU+(q%2?1:-1)*Math.ceil(q/2)*TAU/16,x=m.x+Math.cos(a)*(m.w+r+.6+k*.9),z=m.z+Math.sin(a)*(m.d+r+.6+k*.9);if(free(x,z,r*.9))return{x,z,ry:Math.atan2(m.x-x,m.z-z)};}
       return null;
     }
-    const SIZE={crushed:2.7,logs:3,fire:2,plough:4.3,wreck:2.7,tyres:1.6,junk:1.9,coal:2.5,tubs:2.8,washing:2.7,bench:1.4,board:1.4,kennel:1.6,drums:1.4,mast:.7,pots:1.9,nets:2.1,fishboxes:1.5,upturned:2.3,anchor:1.5,crane:2.4,gulls:2.3,stall:1.9,luggage:1.3,umbrella:2.1,lifeguard:1.9,surfboards:1.9,volley:6.2,icecart:1.3,tractor:2.2,bales:2.5,applecrates:1.6,scarecrow:1.2,hydrant:.5,dumpster:1.6,newsstand:1.7,statue:2.1,fountain:3,gatehouse:1.9,shanty:1.9,burnt:5.2};
+    const SIZE={skis:1.8,snowman:1,crushed:2.7,logs:3,fire:2,plough:4.3,wreck:2.7,tyres:1.6,junk:1.9,coal:2.5,tubs:2.8,washing:2.7,bench:1.4,board:1.4,kennel:1.6,drums:1.4,mast:.7,pots:1.9,nets:2.1,fishboxes:1.5,upturned:2.3,anchor:1.5,crane:2.4,gulls:2.3,stall:1.9,luggage:1.3,umbrella:2.1,lifeguard:1.9,surfboards:1.9,volley:6.2,icecart:1.3,tractor:2.2,bales:2.5,applecrates:1.6,scarecrow:1.2,hydrant:.5,dumpster:1.6,newsstand:1.7,statue:2.1,fountain:3,gatehouse:1.9,shanty:1.9,burnt:5.2};
     let n=0;
     // ---- where somebody lives rough (F.campsOf): a drum fire with free ground round it, two shelters, what they own
     for(const [cx,cz] of D.camps||[]){
