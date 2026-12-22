@@ -11,6 +11,7 @@
      C. the hunt: who goes where you were, who holds the crossings, how they
         search, and how long you live in front of them
      D. the roadblock comes from somewhere (the real city/police.js)
+     E. the drone, the map, the streets
    Exit 0 = ok.
 ============================================================ */
 import { readFileSync, existsSync } from "node:fs";
@@ -122,6 +123,27 @@ console.log("D. the roadblock");
   // it goes, and who lived is in the reserve again
   a.C.game.wanted = 0; a.C.game.heat = 0; for (let i = 0; i < 40; i++) a.W.secs(1); ok(!a.C.cityCops.some((q) => q._rbForce) && a.C.cityPoliceForce().alive === a.before, "when it goes they are back with the others");
   const says = []; const W = world(); W.CBZ.city.note = (t) => says.push(t); for (const n of [1, 2, 3, 4, 5]) { W.secs(1); W.CBZ.cityRaiseStars(n, n === 5 ? "military" : "x"); } ok(says.filter((t) => /star/.test(t)).length === 5 && says.every((t) => (t.match(/\./g) || []).length <= 2), "every star is one sentence: " + says.filter((t) => /star/.test(t)).join(" / "));
+}
+console.log("E. the drone, the map, the streets");
+{
+  const go = (o) => { const W = world({ army: true, files: ["src/city/wayout.js", "src/city/armydrone.js"].concat((o && o.files) || []) }), C = W.CBZ; W.P.pos.set(-200, 0, 165); if (o && o.setup) o.setup(W); W.secs(1); W.five(); C.game.heat = 90000; return W; }, D = (W) => (W.CBZ.armyDrone ? W.CBZ.armyDrone.state() : { phase: "none" });
+  const hold = (W) => { W.CBZ.game.heat = 90000; W.CBZ.game.wanted = 5; }, till = (W, p, n) => { for (let i = 0; i < n; i++) { hold(W); W.secs(1); if (D(W).phase === p) return i + 1; } return null; };
+  const W = go(); ok(D(W).phase === "base", "it stands at the fort first (" + D(W).phase + ")"); const t = till(W, "over", 160); ok(t > 40, "it comes over you after " + t + " s, by its own way from the fort"); const y = D(W).y; ok(y > 150 && y < 320, "it circles " + (y || 0).toFixed(0) + " m up");
+  // it follows what it was shown
+  const see = (W) => W.CBZ.armyEyes.sees("air"), C = W.CBZ; C.game.cityLastKnown = { x: W.P.pos.x, z: W.P.pos.z, t: C.now }; C.armyEyes.report("ground"); W.light = 0.02; let held = 0; for (let i = 0; i < 20; i++) { hold(W); W.P.pos.x += 2; W.secs(1); if (see(W)) held++; } ok(held > 16, "shown to it, you run in the dark and it keeps you: " + held + " of 20 s");
+  W.roof = [W.P.pos.x - 6, W.P.pos.z - 6, W.P.pos.x + 6, W.P.pos.z + 6]; W.secs(8); ok(!see(W), "under a roof it has lost you"); for (let i = 0; i < 40; i++) { hold(W); W.secs(1); } W.roof = null; W.P.pos.x += 150; let back = 0; for (let i = 0; i < 20; i++) { hold(W); W.secs(1); if (see(W)) back++; } ok(back === 0, "a while later and 150 m away it does not know you from anybody (" + back + " s)");
+  // a crowd
+  const Y = go(); till(Y, "over", 160); Y.CBZ.armyEyes.report("ground"); Y.secs(2); const a0 = see(Y); for (let i = 0; i < 7; i++) Y.CBZ.cityPeds.push({ pos: { x: Y.P.pos.x + Math.sin(i) * 3, y: 0, z: Y.P.pos.z + Math.cos(i) * 3 }, dead: false }); Y.secs(10); ok(a0 && !see(Y), "it had you, and among seven people it has not");
+  // shot down: the fort has one less, and the other one comes
+  const Z = go({ setup: (W) => { W.stands.push("mq9_reaper"); } }); till(Z, "over", 160); const L = Z.CBZ.armyHunt.ledger(), n0 = L.drones.have, X = (Z.CBZ.cityAirExtras || [])[0]; ok(!!X && X.pos.y > 100 && X.radius > 1, "it can be aimed at"); if (X) X.hurt(500); Z.secs(20); ok(L.drones.lost === 1 && n0 === 2, "shot down it is written off (" + (L.drones && L.drones.lost) + " of " + n0 + ")"); ok(till(Z, "over", 260) != null, "and the other one comes"); const X2 = Z.CBZ.cityAirExtras[0]; if (X2) X2.hurt(500); Z.secs(20); ok(till(Z, "over", 260) == null, "after that the fort has none left"); ok(!Object.keys(Z.CBZ.armyHunt.ledger().have).includes("mq9_reaper"), "and it never drives down the road with the trucks");
+  // your stars are gone: it goes home
+  const Q = go(); till(Q, "over", 160); Q.CBZ.game.heat = 0; Q.CBZ.game.wanted = 0; let home = null; for (let i = 0; i < 90 && home == null; i++) { Q.secs(1); if (D(Q).phase === "base") home = i; } ok(home != null && !Q.CBZ.cityAirExtras.length, "your stars are gone: it is home after " + home + " s"); if (W.err || Y.err || Z.err || Q.err) console.log("   (threw: " + (W.err || Y.err || Z.err || Q.err).stack.split("\n").slice(0, 3).join(" | ") + ")");
+}
+{
+  // THE MAP has a column where somebody last SAW it
+  const W = world({ army: true }), H = () => W.CBZ.armyHunt; W.P.pos.set(300, 0, 160); W.secs(1); W.five(); W.CBZ.game.heat = 90000; for (let i = 0; i < 60 && !H().columns().some((c) => c.state === "road"); i++) W.secs(1); W.secs(3); ok(H().seen().length === 0, "a column nobody has seen is not on the map"); const c = H().columns()[0]; const p = { pos: { x: c.x + 60, y: 0, z: c.z }, dead: false }; W.CBZ.cityPeds.push(p); W.secs(2); const s = H().seen()[0]; ok(!!s, "somebody by the road sees it: it is"); W.CBZ.cityPeds.length = 0; W.secs(8); const s2 = H().seen()[0], n = H().columns()[0]; ok(!!s2 && Math.hypot(s2.x - n.x, s2.z - n.z) > 60 && s2.ago > 5, "then it stays where it was seen, not where it is (" + (s2 ? Math.hypot(s2.x - n.x, s2.z - n.z).toFixed(0) : "?") + " m behind)"); W.secs(25); ok(H().seen().length === 0, "and after a while it is gone from it");
+  // THE STREETS: people run from soldiers, once and away from them, and nobody blames you for it
+  const Y = world({ army: true }), run = []; Y.CBZ.cityPanic = (x, z, pw, by) => { run.push({ x, z, by, t: Y.clock }); return 1; }; Y.P.pos.set(300, 0, 160); Y.secs(1); Y.five(); Y.CBZ.game.heat = 90000; ok(!Y.CBZ.armyHunt.hush || !Y.CBZ.armyHunt.hush(), "the police have their sirens on until the army is there"); for (let i = 0; i < 300 && !Y.forces.length; i++) Y.secs(1); ok(!run.length, "nobody runs before it is there"); Y.secs(30); ok(!!Y.CBZ.armyHunt.hush && Y.CBZ.armyHunt.hush(), "then the sirens stop"); ok(run.length > 1 && run.length < 14 && run.every((q) => !q.by), "and the street empties in front of it: " + run.length + " times in 30 s, on nobody's account"); Y.CBZ.game.heat = 0; Y.CBZ.game.wanted = 0; Y.secs(90); ok(!Y.CBZ.armyHunt.hush(), "when they are gone it is an ordinary street again");
 }
 console.log((fails ? "FIVESTAR: " + fails + " FAILED, " : "FIVESTAR: OK ") + passes + " passed"); process.exit(fails ? 1 : 0);
 }

@@ -54,7 +54,7 @@
    a second.
 
    PUBLIC: CBZ.armyEyes = { sees(kind?), last(), beam(from, dt), light(), hit(dmg, imp, by) }
-           CBZ.armyHunt = { columns(), ledger(base?), near(), seen(), home() }
+           CBZ.armyHunt = { columns(), ledger(base?), near(), seen(), hush(), home() }
    Check: node tools/fivestar-check.mjs
 ============================================================ */
 (function () {
@@ -171,9 +171,10 @@
     const F = CBZ.fortBrandtFleet, list = F && F.list ? safe(function () { return F.list(); }) : null;
     if (!L) L = S[b.id] = { have: {}, lost: {}, men: MEN, menLost: 0, day: day() };
     if (list && list.length && !L.counted) { L.have = {}; list.forEach(function (q) { if (SEATS[q.id]) L.have[q.id] = (L.have[q.id] || 0) + 1; }); L.counted = true; }
+    if (list && list.length && !L.drones) L.drones = { have: list.filter(function (q) { return q.id === "mq9_reaper"; }).length, lost: 0 };      // (city/armydrone.js; they stand in the hangar and drive nowhere)
     L.out = {}; COLS.forEach(function (c) { if (c.base === b.id) for (const k in c.units) L.out[k] = (L.out[k] || 0) + c.units[k]; });
     // new ones arrive, slowly
-    const d = day(); if (d - L.day >= RESUPPLY) { L.day = d; for (const k in L.lost) if (L.lost[k] > 0) { L.lost[k]--; break; } L.menLost = Math.max(0, L.menLost - 12); }
+    const d = day(); if (d - L.day >= RESUPPLY) { L.day = d; for (const k in L.lost) if (L.lost[k] > 0) { L.lost[k]--; break; } L.menLost = Math.max(0, L.menLost - 12); if (L.drones && L.drones.lost > 0) L.drones.lost--; }
     return L;
   }
   function free(L, k) { return (L.have[k] || 0) - (L.out[k] || 0) - (L.lost[k] || 0); }
@@ -402,8 +403,21 @@
     if (c.state === "muster") return;
     const L = CBZ.cityPeds || []; let n = c.F && dYou(c.x, c.z) < 260 && !(CBZ.clearLineOfFire && !safe(function () { const P = CBZ.player; return CBZ.clearLineOfFire(P.pos.x, (P.pos.y || 0) + 1.6, P.pos.z, c.x, 2.2, c.z); }, true));
     for (let i = 0; i < L.length && !n; i++) { const q = L[i]; if (q && !q.dead && q.pos && hyp(q.pos.x, q.pos.z, c.x, c.z) < 90) n = true; }
-    if (n) c.seenAt = CLOCK;
+    if (n) { c.seenAt = CLOCK; c.seenX = c.x; c.seenZ = c.z; }
   }
+  /* SOLDIERS IN YOUR STREET. Whoever is not in this gets out of their way, a few
+     times, from the front of the column; it is nobody's crime (no offender). And
+     where the army is the police turn their sirens off: it is quiet, and you hear
+     engines. */
+  let clearT = 0;
+  function streets(dt) {
+    if ((clearT -= dt) > 0) return; clearT = 3;
+    for (let i = 0; i < COLS.length; i++) {
+      const c = COLS[i]; if (!c.F || c.state === "home" || (c.clears | 0) >= 9 || dYou(c.x, c.z) > 230) continue;
+      c.clears = (c.clears | 0) + 1; if (CBZ.cityPanic) safe(function () { CBZ.cityPanic(c.x, c.z, 2.2, null); });
+    }
+  }
+  function hush() { for (let i = 0; i < COLS.length; i++) if (COLS[i].F && COLS[i].state !== "home") return true; return false; }
   if (CBZ.onUpdate) CBZ.onUpdate(38.74, function (dt) {
     dt = dt || 0; const five = g.mode === "city" && g.state === "playing" && (g.wanted | 0) >= 5;
     if (!five && !COLS.length) { waveT = 0; wave = 0; quietT = 0; return; }
@@ -418,12 +432,14 @@
       if (!stepCol(c, d)) { unreal(c); COLS.splice(i, 1); stands(); continue; }
       if ((c.lookT = (c.lookT || 0) - d) <= 0) { c.lookT = 1; look(c); }
     }
+    streets(dt);
     if ((standT -= dt) <= 0) { standT = 2; stands(); }
   });
   CBZ.armyHunt = {
     columns: function () { return COLS.map(function (c) { return { id: c.id, state: c.state, x: c.x, z: c.z, men: c.men, units: Object.assign({}, c.units), real: !!c.F, job: c.job, post: c.post, spot: c.spots ? c.spots.L[c.spots.i % c.spots.L.length] : null, toGo: c.path ? Math.round(c.path.len - c.s) : null, seen: CLOCK - c.seenAt < 20, wave: c.wave }; }); },
     // for the map: only what somebody has seen
-    seen: function () { return COLS.filter(function (c) { return CLOCK - c.seenAt < 20; }).map(function (c) { return { x: c.x, z: c.z, men: c.men, n: c.n }; }); },
+    seen: function () { return COLS.filter(function (c) { return CLOCK - c.seenAt < 20; }).map(function (c) { return { x: c.seenX, z: c.seenZ, ago: CLOCK - c.seenAt, men: c.men, n: c.n }; }); },
+    hush: hush,
     ledger: function (id) { const b = bases().filter(function (q) { return !id || q.id === id; })[0]; return b ? ledger(b) : null; },
     // soldiers of a column round you now (city/wanted.js: the police step back)
     near: function () { return realMen(); },
@@ -431,5 +447,7 @@
     _cols: COLS,
   };
 
-  CBZ.armyEyes = { sees: sees, last: function () { return last; }, beam: beam, light: function () { return BEAM.on ? { x: BEAM.x, z: BEAM.z, r: BEAM_R } : null; }, hit: hit };
+  CBZ.armyEyes = { sees: sees, ago: function () { return CLOCK - Math.max(SAW.ground, SAW.air); },
+    // another eye of theirs has you (city/armydrone.js)
+    report: function (kind, by) { const P = CBZ.player; if (on() && P && P.pos && !P.dead) saw(P, kind === "air" ? "air" : "ground", by); }, last: function () { return last; }, beam: beam, light: function () { return BEAM.on ? { x: BEAM.x, z: BEAM.z, r: BEAM_R } : null; }, hit: hit };
 })();

@@ -3176,7 +3176,7 @@
       };
       _responding.push(car);
       if (CBZ.cityWakeCar) { try { CBZ.cityWakeCar(car); } catch (e) {} }
-      if (CBZ.sfxAt) CBZ.sfxAt("siren", car.pos.x, car.pos.z);
+      if (CBZ.sfxAt && !armyThere()) CBZ.sfxAt("siren", car.pos.x, car.pos.z);
     }
     if (info && (info.kind === "shot" || info.kind === "blast")) r.shotHit = true;
     r.seen = r.seen || !!seen;
@@ -3634,6 +3634,8 @@
      needs that many left, and gives back who lives), they need the time the drive
      from the station takes, and nobody sees them arrive: where the near spot is in
      front of your eyes the wall stands further down the road. */
+  // where the army is, the police turn their sirens off (city/armyhunt.js hush)
+  function armyThere() { return !!(CBZ.armyHunt && CBZ.armyHunt.hush && CBZ.armyHunt.hush()); }
   function rbCanBe(x, z, stars, near) {
     if (forcePool < (stars >= 4 ? 4 : 3)) return false;
     const st = CBZ.cityPoliceStation ? CBZ.cityPoliceStation() : null;
@@ -3718,7 +3720,7 @@
     // (CUT: the 📻 "wall it off" subtitle — police-net traffic the suspect
     // can't hear. The wall sells itself: the siren below, then a row of
     // light-bars strobing across the lane ahead of you.)
-    if (CBZ.sfxAt) CBZ.sfxAt("siren", RB.x, RB.z);
+    if (CBZ.sfxAt && !armyThere()) CBZ.sfxAt("siren", RB.x, RB.z);
     return true;
   }
   function rbAbort() {        // a half-staged wall is torn straight back down

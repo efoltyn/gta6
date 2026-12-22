@@ -1573,6 +1573,7 @@
       if (!j || j.downed || !j.pos) continue;
       if (cb(j, lockSeekFor(j), j.pos.x, j.pos.y, j.pos.z, craftRadius(j, 3.2), "aircraft") === false) return;
     }
+    for (let i = 0; i < EXTRA.length; i++) { const c = EXTRA[i]; if (!c.downed && cb(c, lockSeekFor(c), c.pos.x, c.pos.y, c.pos.z, c.radius || 4, "aircraft") === false) return; }
   };
 
   /* ==========================================================================
@@ -2953,6 +2954,9 @@
   // dir must be normalized. Which craft the ray struck is remembered so the
   // cityAircraftDamage call that immediately follows lands on the right frame.
   let lastRayCraft = null;
+  // whatever else of theirs is up there (city/armydrone.js): { pos, radius, downed, hurt(dmg) }
+  const EXTRA = CBZ.cityAirExtras || (CBZ.cityAirExtras = []);
+  CBZ.cityAirWreck = wreckImpact;
   CBZ.cityAircraftRayTest = function (ox, oy, oz, dx, dy, dz, range) {
     let best = null, bestT = Infinity, bestCraft = null;
     const test = function (craft, rad) {
@@ -2967,6 +2971,7 @@
     };
     test(heli, craftRadius(heli, 3.6));
     for (let i = 0; i < jets.length; i++) test(jets[i], craftRadius(jets[i], 3.2));
+    for (let i = 0; i < EXTRA.length; i++) test(EXTRA[i], EXTRA[i].radius || 4);
     lastRayCraft = bestCraft;
     return best;
   };
@@ -2975,7 +2980,7 @@
     // (splash callers and older paths never ray-tested first).
     const c = lastRayCraft;
     if (c && c !== heli) {
-      if (jets.indexOf(c) >= 0) damageJet(c, dmg);
+      if (jets.indexOf(c) >= 0) damageJet(c, dmg); else if (c.hurt && EXTRA.indexOf(c) >= 0) c.hurt(dmg);
       return;   // the ray hit a jet (possibly gone by now) — never misroute to the heli
     }
     damageHeli(dmg, fromX, fromZ);
@@ -2993,6 +2998,7 @@
       const dx = j.pos.x - x, dy = j.pos.y - y, dz = j.pos.z - z;
       if (dx * dx + dy * dy + dz * dz <= radius * radius) { damageJet(j, dmg); any = true; }
     }
+    for (let i = EXTRA.length - 1; i >= 0; i--) { const c = EXTRA[i]; if (c.downed) continue; const dx = c.pos.x - x, dy = c.pos.y - y, dz = c.pos.z - z; if (dx * dx + dy * dy + dz * dz <= radius * radius) { c.hurt(dmg); any = true; } }
     return any;
   };
 
