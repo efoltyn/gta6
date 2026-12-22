@@ -21,7 +21,7 @@
 
    IT IS EXACT, NOT A FAR COPY. The vertices, the materials and the order of
    draws are the game's own; nothing changes shape at a distance. What goes
-   is outside the frustum, or thinner than MIN_PX of a CSS pixel.
+   is outside the frustum, or thinner than half a CSS pixel (MIN_PX).
 
    NOBODY ELSE NEEDS TO KNOW. The owner's arrays are put back when the frame
    is drawn (end), so every setMatrixAt, raycast, count or index in the game
@@ -50,7 +50,7 @@
   if (!THREE || !THREE.InstancedMesh) return;
   if (CBZ.CONFIG && CBZ.CONFIG.DRAW_PACK == null) CBZ.CONFIG.DRAW_PACK = true;
 
-  const MIN_PX = 0.7;          // thinner than this on the screen: not drawn (CSS pixels)
+  const MIN_PX = 0.5;          // thinner than this on the screen: not drawn (CSS pixels; at 0.7 the bars of a sash window went at 50 m, and you could tell)
   const SMALL_PX = 2.5;        // a whole mesh on its own less than this long, or a pixel thick: not drawn (it is a draw of its own)
   const SLACK = 0.07;          // rad: a cluster is packed this far outside the lens, so a slow turn re-uses the buffer
   const SLACK_M = 1.5;         // ... and this many metres
@@ -386,7 +386,7 @@
     const s = g.boundingSphere, reach = o.userData && o.userData.packReach;
     if (reach && s && _v.copy(s.center).applyMatrix4(o.matrixWorld).distanceTo(_v2.set(V.x, V.y, V.z)) - s.radius > reach) { S.skipped++; return true; }
     if (!s || !(s.radius > 0) || s.radius > 40 || o.isSkinnedMesh || (o.userData && o.userData.packAll)) return false;
-    const e = o.matrixWorld.elements, kx = Math.hypot(e[0], e[1], e[2]), ky = Math.hypot(e[4], e[5], e[6]), kz = Math.hypot(e[8], e[9], e[10]), r = s.radius * Math.max(kx, ky, kz);
+    const e = o.matrixWorld.elements, kx = Math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]), ky = Math.sqrt(e[4] * e[4] + e[5] * e[5] + e[6] * e[6]), kz = Math.sqrt(e[8] * e[8] + e[9] * e[9] + e[10] * e[10]), r = s.radius * Math.max(kx, ky, kz);
     const c = s.center, dx = e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12] - V.x, dy = e[1] * c.x + e[5] * c.y + e[9] * c.z + e[13] - V.y, dz = e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14] - V.z;
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - r; if (d < 8) return false;
     if (dx * V.fx + dy * V.fy + dz * V.fz - r > V.fog && foggy(o.material)) { S.skipped++; return true; }
@@ -408,7 +408,8 @@
     if (im.boundingSphere === null) im.computeBoundingSphere();      // (three sorts by it, and rays start with it: measured on the whole pool, before the swap)
     const M = im.instanceMatrix, ver = M.version;
     S.whole += im.count * rec.tri;
-    V.limit = im.userData.packFar ? V.far : 1e9; V.flim = foggy(im.material) ? V.fog : 1e9;
+    // (drawDist: how far its owner wants it seen. The pool is judged by its nearest corner, core/instcull.js; here each cluster is)
+    V.limit = Math.min(im.userData.packFar ? V.far : 1e9, im.userData.drawDist || 1e9); V.flim = foggy(im.material) ? V.fog : 1e9;
     const moved = rec.W ? !sameM(rec.W, im.matrixWorld.elements) : rec.W === undefined || !isPlain(im.matrixWorld);
     const fresh = moved || ver !== rec.ver || rec.n !== im.count;
     if (fresh) { rec.runs = V.frame - rec.last <= 12 ? rec.runs + 1 : 1; rec.last = V.frame; }

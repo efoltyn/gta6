@@ -60,7 +60,7 @@ const B = 2600, mp = new Float32Array(B * 72), mi = new Uint16Array(B * 36), box
 const mg = new T.BufferGeometry(); mg.setAttribute("position", new T.BufferAttribute(mp, 3)); mg.setAttribute("normal", new T.BufferAttribute(new Float32Array(B * 72), 3)); mg.setIndex(new T.BufferAttribute(mi, 1));
 const merged = new T.Mesh(mg, new T.MeshLambertMaterial()); merged.position.set(30, 0, -20); scene.add(merged); const mi0 = mi.slice();
 
-const PH = 844 / 2 / Math.tan(Math.PI / 6), MIN = 0.7;
+const PH = 844 / 2 / Math.tan(Math.PI / 6), MIN = 0.5;
 const must = (b, fr) => { const S = new T.Sphere(new T.Vector3(b.x, b.y, b.z), b.r); return fr.intersectsSphere(S) && b.t * PH > MIN * 1.001 * Math.max(0.5, S.center.distanceTo(cam.position) - b.r); };
 const near = (b, fr) => { const S = new T.Sphere(new T.Vector3(b.x, b.y, b.z), b.r); return fr.intersectsSphere(S); };
 const frustum = () => new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
