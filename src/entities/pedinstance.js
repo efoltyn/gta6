@@ -1144,6 +1144,27 @@
     return poolRoot;
   }
 
+  // the material a set draws with: the part's own, white, tinted per instance
+  function setMaterial(src) {
+    const mat = src.clone();
+    if (mat.color) mat.color.setRGB(1, 1, 1);
+    mat.vertexColors = true;
+    mat._shared = false;              // ours alone; never handed to the caches
+    return mat;
+  }
+  /* WHAT A PART WILL LOOK LIKE TO THE DRIVER IN A SET, for whoever declares it
+     ahead of its first use (core/fxwarm.js warmSets): drawn in a set it is
+     another shader than drawn alone, and the first thirty people wounded in
+     one frame waited a fifth of a second for theirs. Made of what makePool
+     makes a set of, so the two are the same program. */
+  CBZ.pedInstanceStandIn = function (o) {
+    const L = boxLocal(o.geometry);
+    const im = new THREE.InstancedMesh(tintGeo(L ? (o.geometry._cbzUnit ? o.geometry._cbzUnit.geo : unitBox()) : o.geometry), setMaterial(o.material), 1);
+    im.setColorAt(0, WHITE);
+    im.castShadow = false; im.receiveShadow = !!o.receiveShadow; im.renderOrder = o.renderOrder || 0; im.frustumCulled = false;
+    im.name = "pedinst-stand-in";
+    return im;
+  };
   function makePool(o, key, L, ps) {
     if (pools.size >= MAX_POOLS) return null;
     const src = o.material;
@@ -1159,10 +1180,7 @@
        must carry a white one or every instance renders black. That is what
        tintGeo() above supplies, and it is the same fix city/crowd.js's
        tintUnit carries for the same reason. */
-    const mat = src.clone();
-    if (mat.color) mat.color.setRGB(1, 1, 1);
-    mat.vertexColors = true;
-    mat._shared = false;              // ours alone; never handed to the caches
+    const mat = setMaterial(src);
     // A box pool draws the SHARED unit cube; every other pool draws the
     // exact geometry its members carry. Both go through tintGeo so the
     // instance tint has a white attribute to multiply (see above).

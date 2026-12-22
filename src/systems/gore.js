@@ -6856,6 +6856,14 @@
   }
 
   const limbRigs = CBZ.goreLimbs = [];
+  // the stump of a torn limb, alone and in a set, before the first one is torn
+  // (core/fxwarm.js, THE DECLARED WARM SETS)
+  let stumpL = null;
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({
+    id: "stumps", order: 9, keep: true,
+    ready: function () { return !!CBZ.scene && !!CBZ.pedInstanceStandIn; },
+    make: function () { if (!stumpL) { const m = new THREE.Mesh(stumpGeo(), stumpMat()); stumpL = [CBZ.pedInstanceStandIn(m), m]; } return stumpL; },
+  });
 
   function restoreRecord(r) {
     if (!r) return;

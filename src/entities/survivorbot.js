@@ -562,7 +562,20 @@
     // one spare body of every build among them practises the walks (gait.js practise)
     if (CBZ.gait && CBZ.gait.practise) for (let i = 0; i < CBZ.bots.length; i++) if (CBZ.gait.shareKey(CBZ.bots[i].char)) CBZ.gait.practise(makeCharacter(CBZ.bots[i]._spec));
     CBZ.crowdReady(350);
+    woundsReady();
   };
+  /* AND WHAT THEY WILL BLEED. The first thirty people killed in one frame drew
+     four kinds of thing nobody had drawn yet, and that picture was a fifth of a
+     second late. Their shaders are declared where they are made (systems/
+     wounds.js, systems/gore.js: warmSets), for the first second of any game;
+     here they are asked for with the crowd, while the island loads. */
+  function woundsReady() {
+    if (!CBZ.shaderQueue || !CBZ.warmSets) return;
+    for (const d of CBZ.warmSets) {
+      if (d.id !== "wounds" && d.id !== "stumps") continue;
+      try { if (d.ready()) { const g = new THREE.Group(); for (const o of d.make()) g.add(o); CBZ.shaderQueue(g, { full: true }); } } catch (e) {}
+    }
+  }
 
   /* WHAT THE CROWD'S SCHEDULE IS DOING. Both numbers are match state that no
      one outside this file could see, and both have already been a divergence:

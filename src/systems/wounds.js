@@ -554,6 +554,24 @@
   });
   MAT_CLOTH._shared = true;
   const RO_CLOTH = 0.15;              // over its soak, under the flesh it shows
+  /* WHAT THE FIRST WOUND DRAWS, ready before it (core/fxwarm.js, THE DECLARED
+     WARM SETS). Every scrap is one of two shaders, flesh or torn cloth, each
+     drawn as the crowd's sets draw it (entities/pedinstance.js) and by itself
+     (bent round a limb it is one of a kind): four in all, whatever the colour.
+     The other shapes ride along, to be on the GPU as well. */
+  let warmL = null;
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({
+    id: "wounds", order: 8, keep: true,
+    ready: function () { return !!CBZ.scene && !!CBZ.pedInstanceStandIn; },
+    make: function () {
+      if (warmL) return warmL;
+      const one = function (g, mat) { return new THREE.Mesh(g, mat); };
+      warmL = [CBZ.pedInstanceStandIn(one(G_WOUND, MAT_FRESH)), CBZ.pedInstanceStandIn(one(G_CLOTH_HOLE, MAT_CLOTH)), one(G_WOUND, MAT_FRESH), one(G_CLOTH_HOLE, MAT_CLOTH)];
+      for (const g of [G_ENTRY, G_EXIT, G_SLIT].concat(G_RING)) warmL.push(one(g, MAT_FRESH));
+      warmL.push(one(G_CLOTH_TEAR, MAT_CLOTH), one(G_CLOTH_SLIT, MAT_CLOTH));
+      return warmL;
+    },
+  });
   const CLOTH_HOLE_K = 2.3;           // cloth hole radius ÷ entry-wound radius
   const SLIT_MAX_FRAC = 0.40;         // a slit's LENGTH, as a fraction of the face width
   const SOAK_CREEP_T = 40;            // skin marks (bites): how long their stain wicks
