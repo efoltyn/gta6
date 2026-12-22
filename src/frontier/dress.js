@@ -116,7 +116,7 @@
     const lines=lay.lanes.map(s=>({pts:s.pts,half:s.half,s,main:s.main}));
     // (a town along a road has its poles there too: the road's own stretch, or the whole width of the town)
     if(D.road){const a=D.road.line?[x0+D.road.line[0][0],z0+D.road.line[0][1]]:[R.minX-30,z0],b=D.road.line?[x0+D.road.line[1][0],z0+D.road.line[1][1]]:[R.maxX+30,z0],n=Math.max(2,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/4)),q=Array.from({length:n+1},(_,i)=>[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n]);lines.push({pts:[a,b],half:14.4,main:true,road:true});lay.roadLine={pts:q.filter(p=>p[0]>=R.minX&&p[0]<=R.maxX&&p[1]>=R.minZ&&p[1]<=R.maxZ),half:12.5};}
-    for(const q of D.park||[])PARKED.push({x:x0+q[0],z:z0+q[1],face:q[2],model:q[3],A,car:null});
+    for(const q of D.park||[]){const k=F.atKerb?F.atKerb(town.id,x0+q[0],z0+q[1],q[2]):{x:x0+q[0],z:z0+q[1],face:q[2]};PARKED.push({x:k.x,z:k.z,face:k.face,model:q[3],A,car:null});}
     const raise=()=>{
       const O=C.outskirts;if(!O?.Frame||!C.airfieldParts)return;
       const L=O.mats(),K=new O.Frame(A.root,x0,0,z0,0),X=x=>x-x0,Z=z=>z-z0,poles=[];
