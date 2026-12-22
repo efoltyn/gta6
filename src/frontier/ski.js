@@ -23,7 +23,7 @@
     return{a,b,L,u,towers:T,at};
   };
   if(!window.THREE)return;
-  const THREE=window.THREE,g=C.game,HILLS=[],m=new THREE.Matrix4(),q=new THREE.Quaternion(),AY=new THREE.Vector3(0,1,0),v=new THREE.Vector3(),one=new THREE.Vector3(1,1,1);
+  const THREE=window.THREE,g=C.game,HILLS=F.skiHills=[],m=new THREE.Matrix4(),q=new THREE.Quaternion(),AY=new THREE.Vector3(0,1,0),v=new THREE.Vector3(),one=new THREE.Vector3(1,1,1);
   const lift=F.lift={state:"none",hill:null,chair:-1,s:0};
   // chair k at time t: which side of the cable it is on, how far along, and where
   function chair(H,k,t){const W=H.W,loop=2*W.L;let s=(k*loop/H.n+t*V)%loop;const up=s<W.L,d=up?s:loop-s,p=W.at(d),o=up?1.75:-1.75;return{up,d,x:p.x-W.u[1]*o,y:p.y-HANG,z:p.z+W.u[0]*o,ry:Math.atan2(W.u[0],W.u[1])+(up?0:Math.PI)};}
