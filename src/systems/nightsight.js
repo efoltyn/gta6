@@ -363,7 +363,8 @@
       const c = cars[i];
       if (!c || !c._lampsOn || !c.pos) continue;
       const dx = x - c.pos.x, dz = z - c.pos.z, d2 = dx * dx + dz * dz;
-      if (d2 > HEAD_REACH * HEAD_REACH || d2 < 0.01) continue;
+      if (d2 > HEAD_REACH * HEAD_REACH) continue;
+      if (d2 < 7) return true;                       // the car itself: whoever sits in it, or stands at its door, is seen by its own lamps
       const f = dx * Math.sin(c.heading) + dz * Math.cos(c.heading);
       if (f > 1 && f * f > HEAD_COS * HEAD_COS * d2) return true;
     }

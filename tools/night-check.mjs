@@ -27,7 +27,7 @@ import { bootNight, ALB, lumOf } from "./lib/night-vm.mjs";
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const BASE = arg("--base") || "23a20de6a";
-let fails = 0, checks = 0;
+let fails = 0, checks = 0; const M0 = {};
 const ok = (c, msg) => { checks++; if (!c) fails++; console.log((c ? "  ok    " : "  FAIL  ") + msg); return c; };
 const pad = (v, n) => String(v).padEnd(n);
 
@@ -54,7 +54,7 @@ function boot(mode, more) {
   const N = bootNight({
     root: ROOT, mode, document: doc, config: Object.assign({ LIGHT_BUDGET_POINT: 8, LIGHT_BUDGET_SPOT: 4 }, more && more.config),
     files: ["src/core/lightpin.js", "src/core/lodlights.js", "src/systems/brain.js", "src/systems/fixtures.js", "src/entities/searchlight.js", "src/weapons/flashlight.js",
-      "src/systems/playerflashlight.js", "src/systems/nightsight.js", "src/city/nighttorches.js", "src/city/beamshadows.js", "src/city/flare.js"],
+      "src/systems/playerflashlight.js", "src/systems/nightsight.js", "src/city/nighttorches.js", "src/city/beamshadows.js", "src/city/flare.js"].concat(more && more.files || []),
     cbz: Object.assign({
       city: { arena: { groundHeightAt: () => 0, lots: [{ cx: 0, cz: 24, building: { w: 20.8, d: 20.8, h: 12, oy: 0 } }] } },
       towerHeadY: 18, prisonTowers: [], cityCars: [], cityPeds: [], cityCops: [], guards: [], clearLineOfFire: () => true, floorAt: () => 0, groundAt: () => 0,
@@ -430,6 +430,23 @@ try {
   let meshes = 0; torch.traverse((o) => { if (o.isMesh) meshes++; });
   ok(meshes === 2, "his torch is two draws");
 } catch (e) { ok(false, "real rig: " + (e && e.stack || e).toString().split("\n").slice(0, 3).join(" | ")); }
+
+/* --------------------------------------------------------------- 10 */
+console.log("\nthe headlight switch");
+{
+  const crimes = [], calls = []; let cop = null;
+  const M = boot("city", { files: ["src/city/carlamps.js"], cbz: { vehicleMat: (k) => (M0[k] = M0[k] || new N0.THREE.MeshLambertMaterial({ emissive: 0xffffff, emissiveIntensity: 0.9 })), cityLaw: { copWitness: () => cop }, cityCrime: (n, o) => crimes.push(o.type), speech: { say: (a, l) => calls.push(l) } } }), K = M.CBZ;
+  M.at(0, 6); M.stand(PLACE.desert); K.game.state = "playing"; K.game.wanted = 0;
+  const TH = M.THREE, G = new TH.Group(), lens = new TH.Mesh(new TH.BoxGeometry(0.3, 0.2, 0.1), K.vehicleMat("lightFront")), car = { pos: { x: PLACE.desert.x, y: 0, z: PLACE.desert.z }, group: G, heading: Math.PI, v: 12, player: true };
+  G.position.set(car.pos.x, 0, car.pos.z); G.rotation.y = Math.PI; G.add(lens); K.scene.add(G); K.cityCars.push(car); K.player.driving = true; K.player._vehicle = car; M.settle(3);
+  const eye = [car.pos.x, 2.4, car.pos.z + 6], road = () => M.spots(ALB.asphalt, [car.pos.x, 0, car.pos.z - 9], [0, 1, 0], eye).reduce((a, q) => a + q, 0), sees = () => K.lightAt(car.pos.x, car.pos.z, 0), key = (k) => { for (const f of M.win.listen.keydown || []) f({ key: k, preventDefault() {}, target: null }); };
+  const r0 = road(), v0 = sees(); ok(car._lampsOn && lens.material.emissiveIntensity > 2, "driving at night: they are on, the lenses burn"); ok(v0 > 0.9, "...and whoever looks for you sees the car (" + v0.toFixed(2) + ")");
+  key("l"); M.settle(1); const r1 = road(), v1 = sees(); ok(car.lightsOff && !car._lampsOn && r1 < 0.2 * r0 && lens.material.emissiveIntensity < 0.3, "L: dark road (" + r0.toFixed(0) + " -> " + r1.toFixed(0) + "), dull lenses"); ok(v1 < 0.35, "...and you are as hard to see as the night (" + v1.toFixed(2) + ")");
+  M.settle(12); ok(!calls.length && !crimes.length, "nobody about: nobody minds");
+  cop = { kind: "cop" }; M.settle(2); ok(calls.length === 1 && !crimes.length, "an officer who sees it says so: " + JSON.stringify(calls[0])); key("l"); M.settle(10); ok(car._lampsOn && !crimes.length && calls.length === 1, "lights on: that was all");
+  key("l"); M.settle(12); ok(crimes.length === 1 && crimes[0] === "red-light", "drive on past him in the dark: a traffic violation, once"); key("l"); M.settle(0.5); ok(lens.material === M0.lightFront, "the lens is the shared one again");
+  K.player.driving = false; K.player._vehicle = null; const was = car.lightsOff; key("l"); ok(car.lightsOff === was, "on foot the key is not his");
+}
 
 console.log("\n" + (fails ? "FAIL " + fails + " of " : "ALL ") + checks + " checks" + (fails ? "" : " pass"));
 fs.rmSync(baseTree, { recursive: true, force: true });

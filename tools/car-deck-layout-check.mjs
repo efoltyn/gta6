@@ -76,9 +76,9 @@ function oldDriveArea(s) {
   return gw * gh + bw * bh + 3 * 92 * 46 + dw * dw + 2 * sw * 72;
 }
 
-const OPTIONAL = { drive: ["tilt", "seat", "view", "fire", "dial", "cluster"], pax: ["view", "dial", "cluster"] };
+const OPTIONAL = { drive: ["tilt", "seat", "view", "lamps", "fire", "dial", "cluster"], pax: ["view", "dial", "cluster"] };
 const BASE = { drive: ["steerL", "steerR", "brake", "gas", "exit"], pax: ["take", "exit"] };
-let solved = 0;
+let solved = 0, waits = 0;
 const report = [];
 for (const s of SCREENS) {
   for (const kind of ["drive", "pax"]) {
@@ -87,6 +87,7 @@ for (const s of SCREENS) {
       const present = {};
       for (const id of BASE[kind]) present[id] = 1;
       opt.forEach((id, i) => { if (mask & (1 << i)) present[id] = 1; });
+      if (present.lamps && !L.lampsFit(s.W, s.H, !!present.seat)) { waits++; continue; }     // (the deck does not show it then)
       for (const [clW, bar] of [[96, 3], [144, 3], [188, 3], [144, 6], [144, 9]]) {
         const avoid = hud(s, bar);
         const out = L.deck({ W: s.W, H: s.H, safe: s.safe, present, avoid, kind, sizes: { cluster: { w: clW, h: 52 } } });
@@ -130,4 +131,5 @@ for (const s of SCREENS) {
 console.log(report.join("\n"));
 if (fail) { console.log(fails.slice(0, 25).join("\n")); if (fails.length > 25) console.log(`... ${fails.length - 25} more`); }
 console.log(`CAR-DECK-LAYOUT: ${fail ? "FAIL" : "OK"} ${pass} passed, ${fail} failed (${solved} layouts)`);
+console.log(`  (${waits} combinations where the headlight switch waits for the passenger to get out: iPhone SE sideways)`);
 process.exit(fail ? 1 : 0);

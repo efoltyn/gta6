@@ -301,7 +301,7 @@
     view: { w: 60, h: 48 }, dial: { w: 118, h: 118 },
     steerL: { w: 92, h: 70 }, steerR: { w: 92, h: 70 },
     gas: { w: 88, h: 120 }, brake: { w: 80, h: 84 },
-    tilt: { w: 88, h: 48 }, seat: { w: 68, h: 48 },
+    tilt: { w: 88, h: 48 }, seat: { w: 68, h: 48 }, lamps: { w: 72, h: 48 },
     take: { w: 176, h: 62 },
   };
   const STORE_CELL = { w: 66, h: 46, gap: 3, pad: 3 };
@@ -336,6 +336,7 @@
       { id: "tilt", x: "L", row: "util", stack: 1 },
       { id: "seat", x: { right: ["tilt"] }, row: "util", stack: 1 },
       { id: "view", x: { right: ["seat", "tilt"] }, row: "util", stack: 1 },
+      { id: "lamps", x: { right: ["view", "seat", "tilt"] }, row: "util", stack: 1 },
     ],
     driveHigh: [
       { id: "gas", x: "R", floor: 1 },
@@ -349,6 +350,7 @@
       { id: "tilt", x: "L", row: "util", stack: 1 },
       { id: "seat", x: { right: ["tilt"] }, row: "util", stack: 1 },
       { id: "view", x: { right: ["seat", "tilt"] }, row: "util", stack: 1 },
+      { id: "lamps", x: { right: ["view", "seat", "tilt"] }, row: "util", stack: 1 },
     ],
     // THE SHOTGUN SEAT: TAKE THE WHEEL under the right thumb, VIEW inboard,
     // the dial beside them on the floor (or on TAKE when the bar is wide)
@@ -509,7 +511,11 @@
   }
   function flightDeck(o) { return deck(Object.assign({}, o, { kind: "flight" })); }
 
-  const api = { verbColumn: verbColumn, exitSlot: exitSlot, deck: deck, flightDeck: flightDeck, STORE_CELL: STORE_CELL, overlaps: overlaps, inside: inside };
+  /* A fourth pill over the steering (LIGHTS beside TILT, SEAT and VIEW) reaches
+     into the road on the smallest phone held sideways (an iPhone SE, 667 px).
+     There the headlight switch waits while somebody rides along: SEAT has its place. */
+  function lampsFit(W, H, seat) { return !(seat && W > H && W < 700 && H < 480); }
+  const api = { lampsFit: lampsFit, verbColumn: verbColumn, exitSlot: exitSlot, deck: deck, flightDeck: flightDeck, STORE_CELL: STORE_CELL, overlaps: overlaps, inside: inside };
   if (typeof module === "object" && module && module.exports) module.exports = api;
   if (root) {
     const CBZ = root.CBZ || (root.CBZ = {});
