@@ -6366,6 +6366,12 @@
           if (f.horiz) { m.position.set(0, cy, f.out * (halfN + 0.62)); m.rotation.y = f.out > 0 ? 0 : Math.PI; }
           else { m.position.set(f.out * (halfN + 0.62), cy, 0); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
           m.renderOrder = 3; bgroup.add(m);
+          // the stone boss it is set in, from the wall out to its face: the
+          // seal was a sheet of paper hung 34 to 62 cm off the wall
+          const boss = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.06, r * 1.14, 0.63, 28), CBZ.cmat ? CBZ.cmat(TRIM) : new THREE.MeshLambertMaterial({ color: TRIM }));
+          if (f.horiz) { boss.position.set(0, cy, f.out * (halfN + 0.295)); boss.rotation.x = f.out * Math.PI / 2; }
+          else { boss.position.set(f.out * (halfN + 0.295), cy, 0); boss.rotation.z = -f.out * Math.PI / 2; }
+          boss.castShadow = false; boss.receiveShadow = true; bgroup.add(boss);
         },
       };
       /* THE PARCEL LINE. opts.reach = how far past the wall the parcel runs
@@ -6392,6 +6398,13 @@
           };
         };
         const inside = function (x, z, r) { return x - r >= -LXn - 1e-3 && x + r <= LXp + 1e-3 && z - r >= -LZn - 1e-3 && z + r <= LZp + 1e-3; };
+        // a member at an angle cannot be cut back to the line: across it, it is
+        // dropped (it was the one thing the fence let through: the stringers of
+        // a stair whose balcony had been cut away, a brace inside the neighbour)
+        const beam0 = ctxC.beam;
+        ctxC.beam = function (x0, y0, z0, x1, y1, z1) { if (inside(x0, z0, 0) && inside(x1, z1, 0)) return beam0.apply(this, arguments); };
+        // how far a dressing may stand out from face s before the fence cuts it
+        ctxC.room = function (s) { return PARTY && PARTY[s] ? 0 : RR; };
         ctxC.dbox = clipBox(ctxC.dbox);
         ctxC.lbox = clipBox(ctxC.lbox);
         ctxC.solid = clipBox(ctxC.solid);

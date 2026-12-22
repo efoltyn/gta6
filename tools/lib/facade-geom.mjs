@@ -44,7 +44,7 @@ export function meshQuads(THREE, root, opts) {
     // pair consecutive triangles into rectangles (every box face is two)
     let pend = null;
     let bx0 = Infinity, by0 = Infinity, bz0 = Infinity, bx1 = -Infinity, by1 = -Infinity, bz1 = -Infinity;
-    let boxCount = 0;
+    let boxCount = 0, slant = false;
     const isBoxChunks = !!(g._cbzBoxSource) || (g.type === "BoxGeometry") || (g.parameters && g.parameters.width != null && g.parameters.depth != null && g.parameters.height != null) ||
       mergedBoxes(P, I, nTri);
     for (let t = 0; t < nTri; t++) {
@@ -65,8 +65,10 @@ export function meshQuads(THREE, root, opts) {
         if (v[k].y < by0) by0 = v[k].y; if (v[k].y > by1) by1 = v[k].y;
         if (v[k].z < bz0) bz0 = v[k].z; if (v[k].z > bz1) bz1 = v[k].z;
       }
+      if (Math.max(Math.abs(nx), Math.abs(ny), Math.abs(nz)) <= 0.999) slant = true;
       if (isBoxChunks && (t % 12) === 11) {
-        if (!transparent) boxes.push({ x0: bx0, x1: bx1, y0: by0, y1: by1, z0: bz0, z1: bz1, look: look });
+        if (!transparent) boxes.push({ x0: bx0, x1: bx1, y0: by0, y1: by1, z0: bz0, z1: bz1, look: look, slant: slant });
+        slant = false;
         bx0 = by0 = bz0 = Infinity; bx1 = by1 = bz1 = -Infinity; boxCount++;
       }
       const a = Math.abs(nx) > 0.999 ? 0 : Math.abs(ny) > 0.999 ? 1 : Math.abs(nz) > 0.999 ? 2 : -1;
@@ -218,6 +220,9 @@ export function paneVisible(p, nrm, boxes, reach, bar) {
     let blocked = false;
     for (let k = 0; k < boxes.length && !blocked; k++) {
       const b = boxes[k];
+      // (a member at an angle, a brace or a stair's stringer: its bounds are a
+      // sheet as big as its run, the member itself is a hand wide)
+      if (b.slant) continue;
       // thin bars (mullions, muntins, frame members) do not "cover" a window
       const tw = ax === 0 ? Math.min(b.z1 - b.z0, b.y1 - b.y0) : Math.min(b.x1 - b.x0, b.y1 - b.y0);
       if (tw <= bar) continue;
