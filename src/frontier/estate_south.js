@@ -42,23 +42,32 @@
   F.rennerReach=(x,z)=>{const [a,b,c,d]=P.level,u=x-P.x,v=z-P.z;return Math.hypot(Math.max(a-u,0,u-b),Math.max(c-v,0,v-d));};
   // steep behind the wall, and handing over to the country's own height by two hundred metres
   F.rennerRim=(x,z)=>{const d=F.rennerReach(x,z);return d<=5||d>200?0:26*sm((d-5)/38)*(1-sm((d-58)/138));};
-  let way=null;
-  F.rennerDrive=()=>{
-    if(way)return way;const Q=P.drive,n=Q.length,q=k=>Q[Math.max(0,Math.min(n-1,k))],L=[];
-    for(let i=0;i+1<n;i++){const [a,b,c,d]=[q(i-1),q(i),q(i+1),q(i+2)],m=Math.max(2,Math.round(Math.hypot(c[0]-b[0],c[1]-b[1])/6));for(let k=0;k<m;k++){const t=k/m,f=u=>.5*(2*b[u]+(c[u]-a[u])*t+(2*a[u]-5*b[u]+4*c[u]-d[u])*t*t+(3*b[u]-a[u]-3*c[u]+d[u])*t*t*t);L.push({x:P.x+f(0),z:P.z+f(1)});}}
-    L.push({x:P.x+Q[n-1][0],z:P.z+Q[n-1][1]});
-    // never above the land, never steeper than its grade: from the highway up, from the gate up, the lower of the two
-    const ds=L.map((p,k)=>k?Math.hypot(p.x-L[k-1].x,p.z-L[k-1].z):0),h=L.map(p=>Math.max(0,F.country?F.country(p.x,p.z):0));let y=0;
-    L.forEach((p,k)=>{y=Math.min(h[k],y+P.grade*ds[k]);p.y=k?y:0;});y=0;for(let k=L.length-1;k>=0;k--){y=k===L.length-1?0:Math.min(L[k].y,y+P.grade*ds[k+1]);L[k].y=y;}
-    // (and no corner in it from one length to the next)
-    for(let r=0;r<3;r++)for(let k=1;k<L.length-1;k++)L[k].y=Math.min(h[k],(L[k-1].y+2*L[k].y+L[k+1].y)/4);
-    return way=L;
+  /* A ROAD CUT INTO A HILL, for whoever has one (world.js asks every one in F.cuts for the height it wants):
+       {x, z, pts, grade, box, still}   points off x, z; never steeper than grade; the box it lies in; `still` 0..1 where it moves nothing
+     line() the way in short lengths with its height, at(x, z) {y, k} */
+  F.cuts=F.cuts||[];
+  F.cutRoad=o=>{
+    let way=null;const sm=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+    const line=()=>{
+      if(way)return way;const Q=o.pts,n=Q.length,q=k=>Q[Math.max(0,Math.min(n-1,k))],L=[];
+      for(let i=0;i+1<n;i++){const [a,b,c,d]=[q(i-1),q(i),q(i+1),q(i+2)],m=Math.max(2,Math.round(Math.hypot(c[0]-b[0],c[1]-b[1])/6));for(let k=0;k<m;k++){const t=k/m,f=u=>.5*(2*b[u]+(c[u]-a[u])*t+(2*a[u]-5*b[u]+4*c[u]-d[u])*t*t+(3*b[u]-a[u]-3*c[u]+d[u])*t*t*t);L.push({x:o.x+f(0),z:o.z+f(1)});}}
+      L.push({x:o.x+Q[n-1][0],z:o.z+Q[n-1][1]});
+      // never above the land, never steeper than its grade: from the one end up, from the other up, the lower of the two
+      const ds=L.map((p,k)=>k?Math.hypot(p.x-L[k-1].x,p.z-L[k-1].z):0),h=L.map(p=>Math.max(0,F.country?F.country(p.x,p.z):0));let y=0;
+      L.forEach((p,k)=>{y=Math.min(h[k],y+o.grade*ds[k]);p.y=k?y:0;});y=0;for(let k=L.length-1;k>=0;k--){y=k===L.length-1?0:Math.min(L[k].y,y+o.grade*ds[k+1]);L[k].y=y;}
+      // (and no corner in it from one length to the next)
+      for(let r=0;r<3;r++)for(let k=1;k<L.length-1;k++)L[k].y=Math.min(h[k],(L[k-1].y+2*L[k].y+L[k+1].y)/4);
+      return way=L;
+    };
+    const at=(x,z)=>{
+      const u=x-o.x,v=z-o.z,B=o.box;if(u<B[0]||u>B[1]||v<B[2]||v>B[3])return null;const L=line();let bd=1e9,y=0;
+      for(let k=0;k+1<L.length;k++){const a=L[k],b=L[k+1],dx=b.x-a.x,dz=b.z-a.z,t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1))),d=Math.hypot(x-a.x-dx*t,z-a.z-dz*t);if(d<bd){bd=d;y=a.y+(b.y-a.y)*t;}}
+      const k=(1-sm((bd-12)/26))*(o.still?o.still(x,z):1);return k>0?{y,k,d:bd}:null;
+    };
+    F.cuts.push(at);return{line,at};
   };
-  F.rennerCut=(x,z)=>{
-    const u=x-P.x,v=z-P.z;if(u<20||u>175||v<-545||v>10)return null;const L=F.rennerDrive();let bd=1e9,y=0;
-    for(let k=0;k+1<L.length;k++){const a=L[k],b=L[k+1],dx=b.x-a.x,dz=b.z-a.z,t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1))),d=Math.hypot(x-a.x-dx*t,z-a.z-dz*t);if(d<bd){bd=d;y=a.y+(b.y-a.y)*t;}}
-    const k=(1-sm((bd-12)/26))*sm(F.rennerReach(x,z)/12);return k>0?{y,k,d:bd}:null;           // (it lifts nothing inside the wall)
-  };
+  const drive=F.cutRoad({x:P.x,z:P.z,pts:P.drive,grade:P.grade,box:[20,175,-545,10],still:(x,z)=>sm(F.rennerReach(x,z)/12)});             // (it lifts nothing inside the wall)
+  F.rennerDrive=drive.line;F.rennerCut=drive.at;
   /* ---- THE ROOMS, by hand (house_plan.js lot.ownPlan). d: metres in from the front wall, t: along it, from the
      door. A band of rooms is [type, t where it ends, what else]; the doors all give on the passage. */
   const bands=(plan,X,k,rows)=>{
