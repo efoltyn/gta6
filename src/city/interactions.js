@@ -1664,6 +1664,14 @@
     if (g.state !== "playing" || !P || P.dead || CBZ.cityMenuOpen || pilotingAircraft() ||
       (CBZ.verbWheel && CBZ.verbWheel.isOpen()) || (hk && hk.can && !hk.can())) { handsDockOff(); return; }
     let r = H.held();
+    // SOMEBODY IS WAITING FOR YOUR ANSWER: the answers are buttons in the same
+    // place (campaign_ui.js), so nobody is offered to be tackled over them, not
+    // the one who stands beside him and not himself. A man in your hands stays
+    // there, with Throw / Carry / Drop.
+    if (!r) {
+      let A = null; try { A = CBZ.campaignUI && CBZ.campaignUI.replies ? CBZ.campaignUI.replies() : null; } catch (e) { A = null; }
+      if (A && A.labels && A.labels.length) { handsDockOff(); return; }
+    }
     if (!r && !(CBZ.cityHasGun && CBZ.cityHasGun())) r = H.near();
     let t = r && r.t, set = r && r.set;
     // a body: its Loot / Strip / Unstrap join (or, for the dead, make) the dock;

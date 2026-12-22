@@ -92,7 +92,7 @@
       hour: hour(), day: day(), auth: auth, enemy: enemy(),
       impeachIn: st.impeachDay != null ? Math.max(0, st.impeachDay - day()) : null,
       party: con ? con.presParty : null, congress: con,
-      danger: !!(storm || (lock && lock.active) || (st.threat && st.threat.armed)),
+      danger: !!(storm || safe(function () { return CBZ.presidentOffice.shut(); }, null) || (lock && lock.active) || (st.threat && st.threat.armed)),
       fear: safe(function () { return +Pol().fear() || 0; }, 0),
       stage: safe(function () { return CBZ.dissent.stage() | 0; }, 0),
       campaign: !!(st.election && st.election.campaigning),
@@ -229,14 +229,11 @@
     if (!P) return null;
     if (P.role) { const S = PS(); const b = S && S.bodyOf ? safe(function () { return S.bodyOf(P.role); }, null) : null; if (b) return b; }
     if (P.kind === "gang") { const q = gangOf(P.org); return q && q.boss && !q.boss.dead && q.boss.pos ? q.boss : null; }
-    const L = CBZ.cityPeds || [];
-    for (let i = 0; i < L.length; i++) {
-      const q = L[i];
-      if (!q || q.dead || !q.pos) continue;
-      if (P.sid && (q._sid === P.sid || q._congress === P.sid)) return q;
-      if (P.kind === "met" && q.name === P.name && q.nameKnown) return q;
-    }
-    return null;
+    // (the far ones too: city/peds.js keeps them off the roster while they
+    // sleep, and a governor nobody found there was made a second time)
+    const is = function (q) { return !!(q && !q.dead && q.pos && ((P.sid && (q._sid === P.sid || q._congress === P.sid)) || (P.kind === "met" && q.name === P.name && q.nameKnown))); };
+    if (CBZ.cityPersonsEach) return CBZ.cityPersonsEach(is) || null;
+    return (CBZ.cityPeds || []).find(is) || null;
   }
 
   // ================================================================
