@@ -3130,8 +3130,7 @@
     if (!P || !P.driving || !ch || !ci || paxIn(car)) return false;
     const seat = playerSeatOf(car), v = car.v || 0, vx = car.vx, vz = car.vz;
     const fit = drv.car === car ? drv.fit : fitSeatedRig(ch, seat ? { cushionY: seat.cushionY, floorY: ci.floorY, eye: seat.eye, roofY: seat.roofY } : ci);
-    P.driving = false; P._vehicle = null;
-    if (CBZ.carSeats) CBZ.carSeats.releaseRef(car, P);
+    P.driving = false; P._vehicle = null;                  // (the chair stays his: carseats.js asks cityDeadAtWheel)
     if (CBZ.carAudio) CBZ.carAudio.stop();
     if (car._skid) car._skid.on = false;
     if (CBZ.cityDemotePlayerCar) CBZ.cityDemotePlayerCar(car);
@@ -3145,12 +3144,13 @@
     holdDead();
     return true;
   };
+  CBZ.cityDeadAtWheel = function (car) { return !!deadAt && deadAt.car === car; };
   function holdDead() {
     const D = deadAt, P = CBZ.player, ch = CBZ.playerChar;
     if (!D) return;
     const car = D.car, ci = car.group && car.group.parent && !car.dead ? cabinFrame(car) : null;
     if (!P.dead || !ci) {                                  // out of the hospital; or the car is gone, or blew up with you in it
-      deadAt = null; releaseDriver();
+      deadAt = null; if (CBZ.carSeats) CBZ.carSeats.releaseRef(car, P); releaseDriver();
       if (P.dead && CBZ.cityRagdoll && CBZ.city && CBZ.city.playerActor) CBZ.cityRagdoll(CBZ.city.playerActor, null, { x: Math.cos(car.heading || 0), y: 0.3, z: -Math.sin(car.heading || 0) }, 22);
       return;
     }
