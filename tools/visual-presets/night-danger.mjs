@@ -4,7 +4,7 @@
      ba --preset night-danger --before-ref 23a20de6a --subjects followed,asked
 
    One in the morning, no moon, $1200 in his pocket, the darkest lived-in block
-   of town. The street is run (not posed) until the thing happens.
+   of town, the game's own camera. The street is run (not posed) until the thing happens.
      waiting   three men in a dark place, from where you would come (your torch)
      followed  looking back along the street at who is behind you
      asked     the man who talks, and the others where you would run
@@ -31,13 +31,15 @@ async function stage(input) {
     for (let i = 0; i < 600 && C.game.state !== "playing"; i++) await wait(200);
     if (!C.city || !C.city.arena) return { ok: false, err: "the city did not load" };
     window.requestAnimationFrame = () => 0; await wait(300);
-    const A = C.city.arena, lamps = (A.streetProps || []).filter((p) => p && p.type === "lamp"), c = { x: C.player.pos.x, z: C.player.pos.z };
-    let at = null, best = -1e9;
-    for (const l of (A.shopLots || []).slice(0, 300)) for (let k = 0; k < 8; k++) {
+    const A = C.city.arena, c = { x: C.player.pos.x, z: C.player.pos.z };
+    // one in the morning first, and a moment of it: then "dark" means what the game means by it
+    C.dayCount(6); C.dayPhase(((1 - 6) / 24 + 1) % 1); for (let i = 0; i < 20; i++) C.stepSim(1 / 30);
+    let at = null, best = -1e9; const G = (x, z) => (A.groundHeightAt ? A.groundHeightAt(x, z) : 0), lightAt = C.lightAt || (() => 0.1);
+    for (const l of A.shopLots || []) { if (Math.hypot(l.cx - c.x, l.cz - c.z) > 600) continue; for (let k = 0; k < 8; k++) {
       const x = l.cx + Math.sin(k * 0.785) * ((l.w || 24) / 2 + 6), z = l.cz + Math.cos(k * 0.785) * ((l.d || 24) / 2 + 6), q = C.alleyGapAt ? C.alleyGapAt(x, z) : { inside: false };
-      if (q.inside) continue; let d = 60; for (const p of lamps) d = Math.min(d, Math.hypot(p.x - x, p.z - z));
-      const v = d - Math.hypot(x - c.x, z - c.z) / 40; if (v > best) { best = v; at = { x, z }; }
-    }
+      if (q.inside || (C.cityNav && C.cityNav.indoorLotAt && C.cityNav.indoorLotAt(x, z))) continue;
+      const D = A.districtAt ? A.districtAt(x, z) : null, v = 1 - lightAt(x, z, G(x, z)) + (D && /projects|industrial/.test(D.kind) ? 0.3 : 0) - Math.hypot(x - c.x, z - c.z) / 3000; if (v > best) { best = v; at = { x, z }; }
+    } }
     M = window.__danger = { A, at };
     const canvas = C.renderer.domElement; M.hide = () => { for (const el of document.body.children) if (el !== canvas && !el.contains(canvas)) el.style.visibility = "hidden"; };
   }
@@ -62,20 +64,21 @@ async function stage(input) {
     if (NS) { const fade = C.hmFade; C.hmFade = (cb) => cb(); for (let i = 0; i < 14 && !k(); i++) { g.cash = 1200; C.dayCount(20 + i); C.dayPhase(((23 - 6) / 24)); NS.reset(); NS.rough(s.want === "bench" ? "bench" : "car"); } C.hmFade = fade; found = !!k(); step(1.6, 0); C.dayCount(6); C.dayPhase(((3 - 6) / 24 + 1) % 1); step(0.1, 0); }
     look = P.pos;
   } else if (NS) {
-    NS.force();
-    found = step(s.want === "beggar" ? 150 : 260, s.want === "beggar" ? 0.7 : 1.5, () => { const q = state(); return s.want === "beggar" ? q.beggar && q.beggar.said : q.pack && q.pack.state === s.want && (s.want !== "lurk" || q.pack.d < 20); });
+    NS.force(); let by = false;
+    // once they wait somewhere, he walks by twelve metres off, in their sight
+    const goBy = () => { const q = k(); let b = null; for (let i = 0; q && i < 24; i++) { const n = i * Math.PI / 12, x = q.x + Math.sin(n) * 12, z = q.z + Math.cos(n) * 12, y = gy(x, z); if (C.alleyGapAt(x, z).inside || Math.abs(y - gy(q.x, q.z)) > 1) continue; const v = C.lightAt(x, z, y) + (C.wallBetween(x, z, q.x, q.z, y + 1.4) ? 1 : 0); if (!b || v < b.v) b = { x, y, z, v }; } if (b) P.pos.set(b.x, b.y + 0.05, b.z); return true; };
+    found = step(s.want === "beggar" ? 150 : 260, s.want === "beggar" ? 0.7 : 1.5, () => { const q = state(); if (s.want !== "beggar" && q.pack && q.pack.state === "lurk" && !by) by = goBy(); return s.want === "beggar" ? q.beggar && q.beggar.said : q.pack && q.pack.state === s.want && (s.want !== "lurk" || q.pack.d < 20); });
     if (s.want === "scene") step(1.2, 0); if (s.want === "follow") step(3, 1.5);
     who = s.want === "beggar" ? (C.cityPeds || []).filter((p) => p._nightJob && p._nightJob.kind === "beggar")[0] : k() && k().lead;
   } else step(6, 1.5);
   const at2 = who && who._nightCorner ? who._nightCorner : who ? who.pos : look || { x: P.pos.x - Math.sin(a) * 9, z: P.pos.z - Math.cos(a) * 9 };
-  if (s.torch && C.playerFlashlight) { if (C.cam) C.cam.yaw = Math.atan2(P.pos.x - at2.x, P.pos.z - at2.z); C.playerFlashlight.set(true); for (let i = 0; i < 20; i++) { if (C.cam) C.cam.yaw = Math.atan2(P.pos.x - at2.x, P.pos.z - at2.z); C.stepSim(1 / 60); } }
-  M.hide();
-  const cam = C.camera, dx = at2.x - P.pos.x, dz = at2.z - P.pos.z, d = Math.hypot(dx, dz) || 1, y = gy(P.pos.x, P.pos.z);
-  cam.aspect = input.width / input.height; cam.fov = 55; cam.updateProjectionMatrix();
-  if (s.want === "bench" || s.want === "window") { cam.position.set(P.pos.x + 4.6, y + 2.0, P.pos.z + 4.2); cam.lookAt(P.pos.x, y + 0.9, P.pos.z); }
-  else if (s.want === "scene" || s.want === "beggar") { cam.position.set(P.pos.x - dx / d * 2.6 - dz / d * 2.4, y + 1.9, P.pos.z - dz / d * 2.6 + dx / d * 2.4); cam.lookAt(at2.x, y + 1.3, at2.z); }
-  else { cam.position.set(P.pos.x - dx / d * 2.8 + dz / d * 0.7, y + 1.9, P.pos.z - dz / d * 2.8 - dx / d * 0.7); cam.lookAt(at2.x, y + 1.1, at2.z); }
-  cam.updateMatrixWorld(true); if (C.skySync) C.skySync();
+  // the game's own camera, turned to them, and a few frames of the street after the
+  // turn: what is drawn of a body is chosen by where the camera stood last frame
+  if (s.torch && C.playerFlashlight) C.playerFlashlight.set(true);
+  const cam = C.camera, off = { scene: 0.45, beggar: 0.45, bench: 0.9, window: 1.1 }[s.want] || 0;
+  cam.aspect = input.width / input.height; cam.updateProjectionMatrix();
+  for (let i = 0; i < 24; i++) { if (C.cam) { C.cam.yaw = Math.atan2(P.pos.x - at2.x, P.pos.z - at2.z) + off; C.cam.pitch = 0.06; } P.hp = P.maxHp || 200; g.wanted = 0; try { C.stepSim(1 / 60); } catch (e) {} }
+  M.hide(); if (C.skySync) C.skySync();
   for (let i = 0; i < 3; i++) C.renderFrame();
   const men = k() ? k().men.map((p) => ({ name: p.name, d: Math.round(Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z) * 10) / 10, y: Math.round((p.pos.y - gy(p.pos.x, p.pos.z)) * 100) / 100, seen: !!(p.group && p.group.visible), state: p.state, weapon: p.weapon || null })) : [];
   return { ok: true, found: !!found, at: { x: Math.round(P.pos.x), z: Math.round(P.pos.z) }, lit: C.lightAt ? C.lightAt(P.pos.x, P.pos.z, P.pos.y) : null, state: state(), men, metrics: { men: men.length, drawCalls: C.renderer.info.render.calls } };
