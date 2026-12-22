@@ -80,7 +80,7 @@
   function witness() {
     const P = CBZ.player, L = CBZ.cityPeds || [], B = CBZ.brain && CBZ.brain.perception; let n = 0;
     for (let i = 0; i < L.length && n < 10; i++) {
-      const q = L[i]; if (!q || q.dead || !q.pos || q.ko > 0 || q.asleep || q._dormant || q.companion || q.recruited || q.kind === "cop") continue;
+      const q = L[i]; if (!q || q.dead || !q.pos || q.ko > 0 || q.asleep || q._dormant || q.companion || q.recruited || q.kind === "cop" || (q.vendor && q.vendor.kind === "chop")) continue;      // (a chop shop lives on having seen nothing)
       const d = hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z); if (d > 25) continue; n++;
       if (B && B.sees ? safe(function () { return B.sees(q, P, { range: 25, eyeY: 1.5, targetY: 1.2 }); }, false) : d < 12) return q;
     }
