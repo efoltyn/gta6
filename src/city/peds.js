@@ -6183,10 +6183,11 @@
     // The street's own ideas (a beating, a lifted wallet, "You hiring?") are for the street. One of a crowd is there for something else, and nobody asks a
     // man for work whom others have by the arms. (Page, storm7: put out of office alive, and beaten to death a quarter of a minute later by a woman of the
     // crowd who had taken him for a passer-by; and "I can drive. I can keep quiet." on his own doorstep.) Whoever he hits still hits back: struck().
-    // Nor of a man at his post: a shop's guard left his door to sell a passer-by his own telephone. A crew's sentry is hostile by his own rules (below).
-    if (!ped.gang && (ped._post || ped.guard && ped.kind === "security")) { ped.approach = null; ped._windup = null; return false; }
-    // (nor is somebody who is on duty: a man of the President's own detail offered him seventeen dollars for his torch, page r46/lockup)
-    if (ped._mob || ped._stormer || ped._part || ped._protUnit || ped._order || ped._presStaff || ped._presOfficer || ped._hisOwn || stateMan(ped) || (CBZ.verbs && CBZ.verbs.playerHeld && CBZ.verbs.playerHeld())) { ped.approach = null; ped._windup = null; return false; }
+    // Nor does whoever has a part of his own: a man on his post, in a uniform, at his work. (A shop's guard left his door to sell a passer-by his own telephone,
+    // and an agent of the Secret Service offered the President seventeen dollars for his torch.) A crew's sentry is hostile by his own rules (below).
+    const own = ped._part || (!ped.gang && (ped._post || ped.guard && ped.kind === "security")) || ped._occupySrc || ped._occupyGarrison || ped._protUnit || ped._order || ped._presStaff || ped._presOfficer ||
+      ped._hisOwn || ped.organization || ped.milRank || ped._venueStaff || ped.vendor || stateMan(ped);
+    if (ped._mob || ped._stormer || own || (CBZ.verbs && CBZ.verbs.playerHeld && CBZ.verbs.playerHeld())) { ped.approach = null; ped._windup = null; return false; }
     // a reaction "intent" already in flight: an approacher walking up to you.
     // (runs even on cooldown — the cooldown only gates picking a NEW intent.)
     if (ped.approach) {
