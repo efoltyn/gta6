@@ -109,11 +109,18 @@
       for (const u of U) {
         const t = u._tenancy !== undefined ? u._tenancy : (u._tenancy = CBZ.fitoutTenancy(bx, bz, u)); if (!t) continue;
         const f = { b: b, l: s.lot, k: q.k, t: t, x0: bx + u.x0, x1: bx + u.x1, z0: bz + u.z0, z1: bz + u.z1, y0: u.y - 0.1, y1: (tops && tops[q.k + 1] != null ? tops[q.k + 1] : u.y + (b.FH || 3.4)) - 0.1 };      // (slab to slab: the shop's ceiling lights hang 20 cm under this floor, and were out with it)
+        const yaw = +b.frameYaw || 0;
+        if (yaw) {                                 // its street lies crooked: the box is the turned flat's, and what is in it is asked in its own metres
+          const c = Math.cos(yaw), s = Math.sin(yaw), q0 = { x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1 };
+          f.own = function (x, z, pad) { const dx = x - bx, dz = z - bz, lx = bx + dx * c - dz * s, lz = bz + dx * s + dz * c; return lx > q0.x0 - pad && lx < q0.x1 + pad && lz > q0.z0 - pad && lz < q0.z1 + pad; };
+          const P4 = [[u.x0, u.z0], [u.x1, u.z0], [u.x0, u.z1], [u.x1, u.z1]].map(function (p) { return [bx + p[0] * c + p[1] * s, bz - p[0] * s + p[1] * c]; });
+          f.x0 = Math.min.apply(0, P4.map(function (p) { return p[0]; })); f.x1 = Math.max.apply(0, P4.map(function (p) { return p[0]; })); f.z0 = Math.min.apply(0, P4.map(function (p) { return p[1]; })); f.z1 = Math.max.apply(0, P4.map(function (p) { return p[1]; }));
+        }
         flats.push(f); const k = key(bx, bz), a = byLot.get(k); if (a) a.push(f); else byLot.set(k, [f]);
       }
     }
   }
-  function inFlat(f, p, pad) { return p.x > f.x0 - pad && p.x < f.x1 + pad && p.z > f.z0 - pad && p.z < f.z1 + pad && (p.y || 0) > f.y0 - 0.3 && (p.y || 0) < f.y1; }
+  function inFlat(f, p, pad) { return p.x > f.x0 - pad && p.x < f.x1 + pad && p.z > f.z0 - pad && p.z < f.z1 + pad && (p.y || 0) > f.y0 - 0.3 && (p.y || 0) < f.y1 && (!f.own || f.own(p.x, p.z, pad)); }
   function flatAt(b, p) { takeFlats(); const a = byLot.get(key(b.ox || 0, b.oz || 0)); if (a) for (const f of a) if (inFlat(f, p, 0)) return f; return null; }
   function flatLit(f) {
     if (f.l && CBZ.nightSight && !CBZ.nightSight.powered(f.l)) return false;
@@ -122,7 +129,7 @@
     const k = key(f.t.x, f.t.z), t = seats.get(k); if (t != null) { if (CBZ.fitoutLiveOn && CBZ.fitoutLiveOn(f.b, f.k)) { if ((CBZ.now || 0) - t > 3000) return false; } else seats.delete(k); }
     return f.t.in && !abed(f.t.x, f.t.z, hour());
   }
-  function flatWindow(f) { if (CBZ.cityInteriorGlowLamp) CBZ.cityInteriorGlowLamp(f.x0 - 0.6, f.x1 + 0.6, f.y0, f.y1, f.z0 - 0.6, f.z1 + 0.6, flatLit(f) ? SHARE : 0); }
+  function flatWindow(f) { if (CBZ.cityInteriorGlowLamp) CBZ.cityInteriorGlowLamp(f.x0 - 0.6, f.x1 + 0.6, f.y0, f.y1, f.z0 - 0.6, f.z1 + 0.6, flatLit(f) ? SHARE : 0, f.own ? function (x, z) { return f.own(x, z, 0.6); } : null); }
   function city() { return CBZ.game && CBZ.game.mode === "city" && CBZ.city && CBZ.city.arena; }
   const NONE = [1e9, 1e9, -1e9, -1e9];
   function boxes(P) {

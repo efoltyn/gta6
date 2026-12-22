@@ -325,7 +325,7 @@
     if (YOU.in && (y == null || Math.abs(y - YOU.y) < 3) && (Math.abs(x - YOU.x) < 3 && Math.abs(z - YOU.z) < 3 || x > YOU.x0 && x < YOU.x1 && z > YOU.z0 && z < YOU.z1)) return true;
     const r = houseAt(x, z, y);
     if (!r || HERE.on || r.b !== HERE.r.b) return !!r;
-    const f = HERE.f; return f ? x < f.x0 || x > f.x1 || z < f.z0 || z > f.z1 || y != null && (y < f.y0 - 0.3 || y > f.y1) : y != null && Math.abs(y - HERE.y) >= 3;
+    const f = HERE.f; return f ? x < f.x0 || x > f.x1 || z < f.z0 || z > f.z1 || f.own && !f.own(x, z, 0) || y != null && (y < f.y0 - 0.3 || y > f.y1) : y != null && Math.abs(y - HERE.y) >= 3;
   }
 
   /* ================================================================ THE BEAMS

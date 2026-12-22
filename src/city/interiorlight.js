@@ -529,14 +529,14 @@
     for (var i = 0; i < lampDirty.length; i++) lampDirty[i].instanceMatrix.needsUpdate = true;
     lampDirty.length = 0;
   }
-  CBZ.cityInteriorGlowLamp = function (minX, maxX, y0, y1, minZ, maxZ, share) {
+  CBZ.cityInteriorGlowLamp = function (minX, maxX, y0, y1, minZ, maxZ, share, inside) {      // inside(x, z): which of them, on a crooked street
     if (!built) return 0;
     var found = [], n = 0, pick = -1, low = 2;
     eachPanelIn(minX, maxX, minZ, maxZ, function (k, im, i) {
       var id = k + ":" + i; if (BROKEN[id]) return;
       var sv = HIDDEN[id], a = sv || im.instanceMatrix.array, o = sv ? 0 : i * 16;
       if (a[o] === 0 && a[o + 5] === 0) return;
-      if (a[o + 12] < minX || a[o + 12] > maxX || a[o + 14] < minZ || a[o + 14] > maxZ || a[o + 13] < y0 || a[o + 13] > y1) return;
+      if (a[o + 12] < minX || a[o + 12] > maxX || a[o + 14] < minZ || a[o + 14] > maxZ || a[o + 13] < y0 || a[o + 13] > y1 || inside && !inside(a[o + 12], a[o + 14])) return;
       var s = Math.sin(a[o + 12] * 12.9898 + a[o + 13] * 78.233 + a[o + 14] * 37.719) * 43758.5453, h = s - Math.floor(s);
       if (h < low) { low = h; pick = found.length; }
       found.push([im, a, o, h, !!sv]);
