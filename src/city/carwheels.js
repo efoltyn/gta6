@@ -193,6 +193,7 @@
     }
   }
 
+  const lerpN = (a, b, t) => a + (b - a) * t;
   function pt(r, y, col, ch, crease) { return { r: r, y: y, col: col, ch: ch, crease: !!crease }; }
 
   // one quad with per-corner normals (winding fixed by Acc.tri)
@@ -272,6 +273,7 @@
     steel:   { face: 0.30, lugs: 4, metal: "steel" },
     aero:    { face: 0.62, lugs: 0, metal: "alloy" },
     wire:    { face: 0.02, lugs: 0, metal: "chrome" },
+    wye:     { face: 0.52, lugs: 0, metal: "alloy", twoTone: true, drilled: true, lock: true },     // the Falcone's: five Ys and one nut
   };
   const SEG_SIDE = 24, SEG_RIM = 20, SEG_HUB = 10, SEG_ROTOR = 14, TREAD_N = 24;
 
@@ -376,7 +378,7 @@
     lathe(acc, [pt(0, -0.74 * h, COL.shield, CH.satin), pt(rr * 1.04, -0.74 * h, COL.shield, CH.satin)], 16);
 
     // ---- HUB boss + centre cap ----------------------------------------------
-    const rHub = rr * (S === "wire" ? 0.24 : S === "steel" ? 0.30 : 0.34);
+    const rHub = rr * (S === "wye" ? 0.27 : S === "wire" ? 0.24 : S === "steel" ? 0.30 : 0.34);
     const rise = S === "wire" ? 0.30 * h : S === "aero" || S === "steel" ? 0.02 * h : 0.10 * h;
     const yH = yF + rise;                                 // hub face sits proud of the lip end: concave spokes
     const rCap = rHub * 0.5;
@@ -411,7 +413,20 @@
         }, extra.col || faceC, extra.ch == null ? faceCh : extra.ch);
       }
     }
-    if (S === "sport5") spokes(5, rr * 0.22, rr * 0.30, 0);
+    if (S === "wye") {
+      // five Ys: a stem from the hub, two arms that part and reach the lip; dark, with a machined edge down each arm
+      for (let i = 0; i < 5; i++) {
+        const a = i / 5 * Math.PI * 2, rj = rr * 0.52, yj = lerpN(yH, yF, 0.45), dark = COL.pocket, dc = CH.pocket;
+        spoke(acc, { a0: a, a1: a, r0: s0, r1: rj + rr * 0.03, w0: rr * 0.20, w1: rr * 0.17, yf0: yH, yf1: yj, t: t * 1.1, caps: false }, dark, dc);
+        for (const k of [-1, 1]) {
+          spoke(acc, { a0: a + k * 0.085, a1: a + k * 0.40, r0: rj - rr * 0.02, r1: s1, w0: rr * 0.115, w1: rr * 0.135, yf0: yj, yf1: yF, t: t, caps: false }, dark, dc);
+          spoke(acc, { a0: a + k * 0.150, a1: a + k * 0.445, r0: rj, r1: s1, w0: rr * 0.030, w1: rr * 0.040, yf0: yj + 0.0025, yf1: yF + 0.0025, t: 0.006, caps: false, back: false }, faceC, faceCh);
+        }
+      }
+      // one nut holds it: six-sided, with a groove round it
+      const nut = [0.62, 0.30, 0.06];
+      lathe(acc, [pt(rHub * 0.62, yH + 0.004, nut, CH.gloss), pt(rHub * 0.60, yH + 0.030, nut, CH.gloss, true), pt(rHub * 0.40, yH + 0.034, nut, CH.gloss, true), pt(rHub * 0.36, yH + 0.026, COL.pocket, CH.pocket, true), pt(0, yH + 0.026, COL.pocket, CH.pocket)], 6, { smooth: false });
+    } else if (S === "sport5") spokes(5, rr * 0.22, rr * 0.30, 0);
     else if (S === "twin10") { spokes(5, rr * 0.09, rr * 0.12, 0, { phase: -0.13 }); spokes(5, rr * 0.09, rr * 0.12, 0, { phase: 0.13 }); }
     else if (S === "turbine") spokes(10, rr * 0.10, rr * 0.17, 0.50);
     else if (S === "sixlug") spokes(6, rr * 0.24, rr * 0.28, 0, { t: t * 1.25 });

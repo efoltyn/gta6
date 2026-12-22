@@ -2080,7 +2080,7 @@
   const PAINT_OPTS_EXTRA = { cybertruck: { metalness: 0.86, roughness: 0.32, envMapIntensity: 1.2 }, suv: { metalness: 0.45, roughness: 0.42, envMapIntensity: 0.9 }, pickup: { metalness: 0.46, roughness: 0.40, envMapIntensity: 0.95 } };
 
   // the full loft spec for a body row (absolute z), doors laid out on it
-  function loftSpec(b) {
+  function loftSpec(b, style) {
     const zF = b.L / 2 - b.FO, zR = zF - b.WB;
     const Ra = b.R + b.gap;
     const W2 = b.W / 2;
@@ -2138,6 +2138,7 @@
       });
     });
     if (b.bed) S.bed = { z0: -b.L / 2 + b.bed.z0, z1: zF + b.bed.z1, floorY: b.bed.floor };
+    const H = CBZ.carHero && CBZ.carHero[style]; if (H && H.spec) H.spec(S, b);      // a car with a file of its own (city/carfuria.js)
     return S;
   }
   function lerpN(a, b, t) { return a + (b - a) * t; }
@@ -2189,7 +2190,7 @@
     if (gm) { gm.userData.carGlass = true; gm.userData.carPaneId = "door_" + d.id; }
     g.userData.carDoor = {
       id: d.id, side: side, row: d.row, z0: d.z0, z1: d.z1, len: len,
-      hx: hx, hz: hz, y0: D.y0, belt: D.belt, y1: D.y1,
+      hx: hx, hz: hz, y0: D.y0, belt: D.belt, y1: D.y1, up: d.up,
       // the pull bar's axis centre in THIS group's frame (it swings with the
       // leaf), its run (the car's length) and the skin's outward lean there:
       // where a hand closes on it (city/boarding.js, CBZ.verbs.touch "handle")
@@ -2387,7 +2388,7 @@
     const glass = glassMat();
     const trim = roleMat("body-trim", "plastic", 0x14171c);
     const under = trim;                        // underbody + wheel-well liner: same black, one bucket
-    const S = loftSpec(b);
+    const S = loftSpec(b, style);
     const B = CBZ.carBody.loft(S);
     const P = CBZ.carBody.P;
     addBody(root, B.geos.paint, paint, "body");
@@ -2438,11 +2439,11 @@
     // mirrors at the A-pillar base, plates/lamps/grilles come with the brand face
     // on the front door, just behind its leading edge (the A-pillar base)
     const fd = S.doors.filter((d) => d.row === 0)[0];
-    addMirrors(root, B.section, fd ? fd.z1 - 0.1 : S.zCowl - 0.12, paint, trim);
+    if (!(CBZ.carHero && CBZ.carHero[style] && CBZ.carHero[style].dress)) addMirrors(root, B.section, fd ? fd.z1 - 0.1 : S.zCowl - 0.12, paint, trim);
     // per-model accents that ride the shell
     const top = (z) => B.section(z).pts[P.RC][1];
     const wingZ = -b.L / 2 + 0.22;
-    if (style === "aventador" || style === "porsche" || style === "enzo") {
+    if (style === "porsche" || style === "enzo") {
       const yT = top(wingZ);
       const span = b.W * (style === "enzo" ? 0.9 : 0.78);
       [1, -1].forEach(function (sd) { addShaped(root, 0.04, 0.10, 0.08, sd * span * 0.38, yT + 0.05, wingZ + 0.02, trim); });
@@ -2482,6 +2483,7 @@
       : sharedMat("caliper-dk", 0x3a3f45);
     const rf = ({ ferrari: 0.72, enzo: 0.72, aventador: 0.73, veyron: 0.72, porsche: 0.71, muscle: 0.62, lowrider: 0.57,
       hatch: 0.63, suv: 0.58, pickup: 0.56, "tesla-x": 0.64, "tesla-y": 0.64, interceptor: 0.62, pursuit: 0.62 })[style] || 0.67;
+    const own = CBZ.carHero && CBZ.carHero[style]; if (own && own.dress) own.dress(root, S, B, { paint: paint, trim: trim, glass: glass, front: lightFrontMat(), tail: lightTailMat(), chrome: chromeMat() });
     placeWheels(root, S, rimStyle, calMat, rf);
     root.userData.vehicleDims = { width: b.W, length: b.L, height: S.yRoof, wheelbase: b.WB };
     root.userData.partCtx = loftCtx(style, S, B, b, paint);
