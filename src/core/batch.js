@@ -249,11 +249,11 @@
     let n = 0;
     for (const k of names) {
       const a = k === "index" ? g.index : g.attributes[k];
-      if (!a || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a._cbzGO || (a._cbzLazyAttr && !a._cbzLazyDone) || !a.array || a.usage !== 35044) continue;
+      if (!a || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a._cbzGO || (a._cbzLazyAttr && !a._cbzLazyDone) || a.usage !== 35044) continue;
+      if (a._cbzHeld ? !(a._cbzArr || a._cbzZ) : !a.array) continue;                 // (_cbzHeld: the door hangs already, core/heldpack.js)
       a._cbzGO = true;
-      const arr = a.array;
-      Object.defineProperty(a, "array", GO_ARRAY);
-      a._cbzArr = arr; a._cbzGone = false; a._cbzSeen = GO.tick;
+      if (!a._cbzHeld) { const arr = a.array; Object.defineProperty(a, "array", GO_ARRAY); a._cbzArr = arr; }
+      a._cbzGone = false; a._cbzSeen = GO.tick;
       // (r128 gives every attribute a no-op upload hook; whatever is there still runs, first)
       if (a._cbzUploaded) goPend.push(a); else { a._cbzPrevCb = a._cbzUploadCb || null; a.onUpload(goUploaded); }
       n++;

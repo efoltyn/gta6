@@ -125,7 +125,7 @@
   /* `h` holds one array under `key`: an attribute's `array`, or the 16-bit places of a
      parked wall (core/citystream.js _cbzQ.q). The first time it is met its door is
      hung and nothing else; from then on it is known when it was last read. */
-  function look(h, key, st, unseen, urgent) {
+  function look(h, key, st, unseen, rest) {
     if (h._cbzZ) { if (tick() - h._cbzZ.at > 7200 && h._cbzZ.r.deref()) { open(h); h._cbzNoPack = true; S.inHand++; } return; }
     if (h._cbzNoPack || h._cbzPkIndex) return;
     if (!h._cbzGO && !h._cbzHeld) {
@@ -138,16 +138,16 @@
     const a = h._cbzArr; if (!a || a.byteLength < MIN) return;
     if (h._cbzHv !== h.version) { h._cbzHv = h.version; h._cbzSeen = tick(); return; }           // (written since: it is somebody's work)
     if (!unseen && !h._cbzUploaded) return;                                                      // (in view and not drawn yet: its turn is next)
-    if (tick() - (h._cbzSeen || 0) < (urgent ? REST / 6 : unseen ? REST : REST * 2)) return;
+    if (tick() - (h._cbzSeen || 0) < (unseen ? rest : rest * 2)) return;
     if (h._cbzAsk) return;
     h._cbzAsk = true; queue.push(h, st);
   }
   const STATIC = 35044;
   const plain = (a) => a && !a.isInterleavedBufferAttribute && a.usage === STATIC && !a._cbzKeep && !(a._cbzLazyAttr && !a._cbzLazyDone);
-  function lookGeo(g, unseen, urgent) {
+  function lookGeo(g, unseen, rest) {
     const A = g.attributes;
-    for (const k in A) { const a = A[k]; if (!plain(a)) continue; if (a._cbzQ) look(a._cbzQ, "q", 3, true, urgent); else look(a, "array", a.itemSize, unseen, urgent); }
-    if (g.index && plain(g.index)) look(g.index, "array", 1, unseen, urgent);
+    for (const k in A) { const a = A[k]; if (!plain(a)) continue; if (a._cbzQ) look(a._cbzQ, "q", 3, true, rest); else look(a, "array", a.itemSize, unseen, rest); }
+    if (g.index && plain(g.index)) look(g.index, "array", 1, unseen, rest);
   }
 
   /* ---- WHAT IT COMES TO ---------------------------------------------------------
@@ -157,7 +157,7 @@
      there are. CBZ.memory.mb is their sum over a start that does not move (the scripts,
      the engine, the sky). Near the limit (core/citystream.js asks) the farthest
      districts are let go first. */
-  const M = CBZ.memory = { mb: 0, arrays: 0, card: 0, things: 0, parked: 0, limit: 0, tight: 0, at: 0, base: 190 };
+  const M = CBZ.memory = { mb: 0, arrays: 0, card: 0, things: 0, parked: 0, limit: 0, tight: 0, at: 0, base: 270 };
   const THING = 1150;                  // bytes a scene object takes with its record (three's own object, weighed), before its arrays
   let turn = 0, sum = null;
   function count(h) {                  // an array, once a turn
@@ -173,28 +173,29 @@
   function again() {
     if (sum) {
       const px = CBZ.renderer && CBZ.renderer.info ? CBZ.renderer.info.memory.textures : 0;
-      M.arrays = sum.js / 1048576; M.card = sum.card / 1048576 + px * 0.4; M.things = sum.n; M.parked = sum.away;
+      M.arrays = sum.js / 1048576; M.card = sum.card / 1048576 + px * 0.36; M.things = sum.n; M.parked = sum.away;
       M.mb = M.base + M.arrays + M.card + M.things * THING / 1048576; M.at = tick();
       if (CBZ.memoryWatch) try { CBZ.memoryWatch(M); } catch (e) {}
     }
     turn++; sum = { js: 0, card: 0, n: 0, away: 0 };
     if (CBZ.scene) stack.push(CBZ.scene, false);
     const J = CBZ.streamJobs;
-    if (J) for (const j of J) if (j.state === "parked" && j.objs) for (const it of j.objs) if (it.o && !it.o.parent) stack.push(it.o, true);
+    if (J) for (const j of J) if (j.state === "parked" && j.objs) for (const it of j.objs) if (it.o && !it.o.parent) stack.push(it.o, 2);
   }
   function walk(until) {
     let n = 0;
     while (n < 400) {
       if (!stack.length) { again(); if (!stack.length) return; if (n) return; }
-      const unseen0 = stack.pop(), o = stack.pop(), unseen = unseen0 || o.visible === false; n++; sum.n++; if (unseen0) sum.away++;
+      const unseen0 = stack.pop(), o = stack.pop(), unseen = unseen0 || o.visible === false; n++; sum.n++; if (unseen0 === 2) sum.away++;
+      const rest = unseen0 === 2 || M.tight ? 60 : REST;          // (a parked district is nobody's to read)
       const g = o.geometry;
       if (g && g.attributes && !o.isSkinnedMesh) {
         for (const k in g.attributes) { const a = g.attributes[k]; if (a && !a.isInterleavedBufferAttribute) count(a); }
         if (g.index) count(g.index);
-        if (!(o.userData && o.userData.dynamic)) lookGeo(g, unseen, M.tight > 0);
-        if (o.isInstancedMesh) { const m = o.instanceMatrix, c = o.instanceColor; if (m) { count(m); if (plain(m)) look(m, "array", 16, unseen, M.tight > 0); } if (c) { count(c); if (plain(c)) look(c, "array", c.itemSize, unseen, M.tight > 0); } }
+        if (!(o.userData && o.userData.dynamic)) lookGeo(g, unseen, rest);
+        if (o.isInstancedMesh) { const m = o.instanceMatrix, c = o.instanceColor; if (m) { count(m); if (plain(m)) look(m, "array", 16, unseen, rest); } if (c) { count(c); if (plain(c)) look(c, "array", c.itemSize, unseen, rest); } }
       }
-      const ch = o.children; for (let i = 0; i < ch.length; i++) stack.push(ch[i], unseen);
+      const ch = o.children; for (let i = 0; i < ch.length; i++) stack.push(ch[i], unseen0 === 2 ? 2 : unseen);
       if (!(n & 63) && performance.now() > until) return;
     }
   }

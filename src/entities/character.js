@@ -12551,7 +12551,7 @@
         const g = C[k];
         if (!g) continue;
         if (seen.has(g) || g._cbzWornAt == null) { g._cbzWornAt = now; continue; }
-        if (now - g._cbzWornAt > GEO_IDLE) { delete C[k]; n++; out.add(g); }
+        if (now - g._cbzWornAt > (CBZ.memory && CBZ.memory.tight ? GEO_IDLE / 4 : GEO_IDLE)) { delete C[k]; n++; out.add(g); }
       }
     });
     if (n) KIN.forEach(function (list) { let w = 0; for (let i = 0; i < list.length; i++) if (!out.has(list[i])) list[w++] = list[i]; list.length = w; });
