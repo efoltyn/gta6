@@ -182,7 +182,7 @@
     bank: "Teller", pawn: "Pawnbroker", guns: "Gun dealer", jewelry: "Jeweler", bar: "Bartender",
     barber: "Barber", hospital: "Nurse", food: "Cook", gas: "Clerk", drugs: "Dealer", hardware: "Clerk",
     electronics: "Clerk", pharmacy: "Pharmacist", clothing: "Clerk", carlot: "Car dealer", chop: "Chop shop", gym: "Trainer",
-    casino: "Cashier", realtor: "Realtor", security: "Security desk", lodging: "Desk clerk",
+    casino: "Cashier", realtor: "Realtor", security: "Security desk", lodging: "Desk clerk", motel: "Desk clerk",
   };
   const GUARD = { "vault guard": "Vault guard", "sheriff's deputy": "Deputy", "soldier": "Soldier", "ranger": "Ranger", "park ranger": "Ranger" };
   function titleOf(p) {
@@ -226,7 +226,8 @@
   I.describe("ped", header);
   I.describe("ped:gunpoint", header);
   I.describe("cop", header);
-  I.describe("vendor", header);
+  // (a keeper's card says whose book he is on: city/racket.js)
+  I.describe("vendor", function (p) { const h = header(p); if (p && p.vendor && CBZ.cityRacketNote) h.note = CBZ.cityRacketNote(p.vendor); return h; });
   CBZ.cityPedRole = pedRole;
   CBZ.cityPersonTitle = titleOf;
 

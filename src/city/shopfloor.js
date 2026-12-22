@@ -93,6 +93,19 @@
     L.splice(Math.max(0, L.length - (n || 1)));
     if (!L.length) delete hotMap()[name];
   };
+  /* WHERE, AND WHO HAS HEARD. A town is a place of its own: what you lifted in
+     Red Bluff is Red Bluff's, and the pawnbroker one town over has not heard
+     (every shop on the map used to be "city", so there was nowhere to take it).
+     A theft this fresh, or a man the police are looking for, is known anywhere. */
+  const HEARD_S = { town: 90, else: 600 };
+  CBZ.cityPlaceKey = function (lot) { return lot && lot.town ? "town:" + lot.town : "city"; };
+  CBZ.cityHotKnown = function (rec, where) {
+    if (!rec) return false;
+    if (rec.where === where || (g.wanted | 0) > 0) return true;
+    const far = /^town:/.test(String(rec.where)) || /^town:/.test(String(where));
+    return now() - (rec.t || 0) < (far ? HEARD_S.town : HEARD_S.else);
+  };
+  CBZ.cityHotCut = 0.45;        // what a buyer pays for goods he knows are hot, of the clean price
   // where a theft happened: the island it happened on, or Gang City
   function whereKey(I) { return I ? (I.id != null ? I.id : (I.name || "isle")) : "city"; }
 

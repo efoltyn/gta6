@@ -2460,7 +2460,7 @@
     const clerk = SF() ? SF().cityClerk(lot) : null;
     const P = gs.plan || null;
     return makeStore({
-      kind: "city", lot: lot, gs: gs, plan: P, fy: floorY(lot.building), root: arena.root || CBZ.scene, clerk: clerk, where: "city",
+      kind: "city", lot: lot, gs: gs, plan: P, fy: floorY(lot.building), root: arena.root || CBZ.scene, clerk: clerk, where: CBZ.cityPlaceKey ? CBZ.cityPlaceKey(lot) : "city",
       // in the shop: the sales floor and the back room (the hall past the staff door is out of it)
       inStore: function (x, z) { return x >= B.minX - 0.6 && x <= B.maxX + 0.6 && z >= B.minZ - 0.6 && z <= B.maxZ + 0.6; },
       nearDoor: P ? function (x, z) { const q = P.plan(x, z); return q.v < P.wt + 2.4 && Math.abs(q.u - P.doorU) < 2.4; } : null,
