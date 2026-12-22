@@ -68,7 +68,10 @@
     for(;;){let k=-1,bd=1e9;for(let q=0;q<N.length;q++)if(!V[q]&&D[q]<bd){bd=D[q];k=q;}if(k<0)return null;if(k===t)break;V[k]=1;for(const q of J[k]){const d=D[k]+Math.hypot(N[k][0]-N[q][0],N[k][1]-N[q][1]);if(d<D[q]){D[q]=d;B[q]=k;}}}
     const W=[];for(let k=t;k>=0;k=B[k])W.unshift(N[k]);
     const O=W.map((q,k)=>{const a=W[Math.max(0,k-1)],b=W[Math.min(W.length-1,k+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,o=k&&k<W.length-1?q[2]>=1000?3.4:1.5:0;return{x:q[0]-(b[1]-a[1])/l*o,z:q[1]+(b[0]-a[0])/l*o};});
-    O.unshift({x:ax,z:az});return O.filter((q,k)=>!k||k===O.length-1||Math.hypot(q.x-O[k-1].x,q.z-O[k-1].z)>3);
+    O.unshift({x:ax,z:az});
+    // every eleven metres, and each point drawn toward its neighbours: a line a car can hold some speed on
+    const R=[];O.forEach((q,k)=>{const l=R[R.length-1];if(!l||k===O.length-1||Math.hypot(q.x-l.x,q.z-l.z)>11)R.push(q);});
+    return R.map((q,k)=>{const a=R[k-1],b=R[k+1];return a&&b?{x:q.x*.5+(a.x+b.x)*.25,z:q.z*.5+(a.z+b.z)*.25}:q;});
   };
   if(!window.THREE)return;
   const THREE=window.THREE,g=C.game;
@@ -84,8 +87,10 @@
   // ---- the two on the step, and their car
   const POSTS=new Map();let t=0,call=0;
   function stand(p,k,A){
-    const q=p.posts[k];if(C.npcMintSafe&&!C.npcMintSafe(q.x,q.z,24))return null;
-    const c=C.citySpawnCop(q.x,q.z,false);if(!c)return null;c.pos.set(q.x,A.groundHeightAt?A.groundHeightAt(q.x,q.z)||0:0,q.z);if(c.group)c.group.rotation.y=Math.atan2(q.fx,q.fz);F.deputize(c,p);
+    // at his post when nobody looks, or from round the side of the office when you do: he walks to it (a door you were
+    // looking at stayed empty for as long as you looked)
+    const q=p.posts[k],safe=(x,z,d)=>!C.npcMintSafe||C.npcMintSafe(x,z,d),e=safe(q.x,q.z,24)?q:p.exits.slice(1).map(e=>({x:e.x+e.nx*(1.4+k*1.1),z:e.z+e.nz*(1.4+k*1.1)})).find(e=>safe(e.x,e.z,10));if(!e)return null;
+    const c=C.citySpawnCop(e.x,e.z,false);if(!c)return null;c.pos.set(e.x,A.groundHeightAt?A.groundHeightAt(e.x,e.z)||0:0,e.z);if(C.bodyTeleported)C.bodyTeleported(c);if(c.group)c.group.rotation.y=Math.atan2(q.fx,q.fz);F.deputize(c,p);
     c._post=C.cityPostStand?C.cityPostStand(c,{x:q.x,z:q.z,fx:q.fx,fz:q.fz,relaxed:true,kind:"watch",tag:"sheriff:"+p.town+":"+k,job:"sheriff's deputy"}):{x:q.x,z:q.z,fx:q.fx,fz:q.fz,mount:null,mountT:0,relaxed:true};return c;
   }
   function cruiser(p){
@@ -109,32 +114,42 @@
   // (the streets out here bend, and the city's route finder does not know them for roads: it went across country and stuck
   // between two houses. The way is laid here, in the right-hand lane; its driver follows it)
   function route(c,p,x,z){
-    const W=F.streetWay(p.town,c.pos.x,c.pos.z,x,z),G=C.roadGraph,o={mode:"goto",goalX:x,goalZ:z,topV:18,offRoadTopV:15,stopDist:10,allowOffRoad:true};
-    if(W&&G&&G.path&&W.length>1){const e=W[W.length-1];o.goalX=e.x;o.goalZ=e.z;try{const P=G.path(W,W.map((q,k)=>k&&k<W.length-1?9:0),null);o.route={P,capC:P.caps(18,4.6,5.2,1),kind:"road",tx:e.x,tz:e.z,at:C.now||0,ver:0};o.s=G.projectS(P,c.pos.x,c.pos.z,0,Math.min(P.len,40));o.dirty=false;}catch(err){o.route=null;}}
+    const W=F.streetWay(p.town,c.pos.x,c.pos.z,x,z),G=C.roadGraph,o={mode:"goto",goalX:x,goalZ:z,topV:20,offRoadTopV:20,stopDist:10,allowOffRoad:true};
+    if(W&&G&&G.path&&W.length>1){const e=W[W.length-1];o.goalX=e.x;o.goalZ=e.z;try{const P=G.path(W,W.map((q,k)=>k&&k<W.length-1?14:0),null);o.route={P,capC:P.caps(20,6.2,6,1),kind:"road",tx:e.x,tz:e.z,at:C.now||0,ver:0};o.s=G.projectS(P,c.pos.x,c.pos.z,0,Math.min(P.len,40));o.dirty=false;}catch(err){o.route=null;}}
     c._routeDrive=null;return C.cityRouteDrive(c,o);
   }
-  function send(p,S,A,P){
+  function send(p,S,A,at){
     const c=S.car;if(!c||c.dead||c.player||c._unitResp||!C.cityRouteDrive)return;
-    if(C.cityWakeCar){try{C.cityWakeCar(c);}catch(e){}}c._propParked=false;c._parkX=c._parkZ=c._parkH=null;c._crewIn=true;c.police=true;c.ai=true;c.reckless=true;c.abandoned=false;c.v=1.5;c.baseV=17;c.road=null;route(c,p,P.x,P.z);
-    S.car=null;S.cw=240;RUNS.push({c,p,A,phase:"go",t:0,ask:0,still:0,x:c.pos.x,z:c.pos.z,gx:P.x,gz:P.z,flash:0});if(C.sfxAt)C.sfxAt("siren",c.pos.x,c.pos.z);
+    if(C.cityWakeCar){try{C.cityWakeCar(c);}catch(e){}}c._propParked=false;c._parkX=c._parkZ=c._parkH=null;c._crewIn=true;c.police=true;c.ai=true;c.reckless=true;c.abandoned=false;c.v=1.5;c.baseV=17;c.road=null;route(c,p,at.x,at.z);
+    S.car=null;S.cw=240;RUNS.push({c,car:c,town:p.town,stars:g.wanted|0,what:g.cityCrimeLabel||null,at:{x:at.x,z:at.z},seen:C.now||0,p,A,phase:"go",t:0,ask:0,still:0,x:c.pos.x,z:c.pos.z,gx:at.x,gz:at.z,flash:0});if(C.sfxAt)C.sfxAt("siren",c.pos.x,c.pos.z);
   }
   F.lawRuns=()=>RUNS;
+  // why the last ones ended (for whoever looks at it: tools/frontier-law-page.js)
+  const LOG=F.lawLog=[];
+  function over(i,why){const r=RUNS[i];LOG.push({town:r.town,why,secs:Math.round(r.t),left:C.player?Math.round(Math.hypot(r.c.pos.x-C.player.pos.x,r.c.pos.z-C.player.pos.z)):null});if(LOG.length>6)LOG.shift();RUNS.splice(i,1);}
+  /* THEY COME TO WHERE IT HAPPENED, or where you were last seen, and they come all the way. A robbery's two stars fade
+     in half a minute when nobody sees you and the drive takes longer: a car that turned round with the stars never got
+     anywhere. When they find you still standing there they know you: the keeper described you.                     */
   C.onUpdate&&C.onUpdate(41.69,dt=>{
-    if(g.mode!=="city"||!C.cityCars)return;const A=C.city&&C.city.arena,you=C.player,P=you&&you.pos;if(!A||!P)return;const stars=g.wanted|0;
+    if(g.mode!=="city"||!C.cityCars)return;const A=C.city&&C.city.arena,you=C.player,P=you&&you.pos;if(!A||!P)return;const stars=g.wanted|0,last=g.cityLastKnown,now=C.now||0;
     if(stars>0&&!you.dead&&(call-=dt)<=0){
-      call=1.5;const p=F.lawAt(P.x,P.z),S=p&&POSTS.get(p.town);
-      if(S&&S.car&&!RUNS.some(r=>r.p===p)&&(Math.hypot(p.x-P.x,p.z-P.z)>FAR||you.driving))send(p,S,A,P);
+      call=1.5;const at=last&&now-last.t<9e4?last:P,p=F.lawAt(at.x,at.z),S=p&&POSTS.get(p.town);
+      if(S&&S.car&&!RUNS.some(r=>r.p===p)&&(Math.hypot(p.x-at.x,p.z-at.z)>FAR||you.driving))send(p,S,A,at);
     }
     for(let i=RUNS.length-1;i>=0;i--){
-      const r=RUNS[i],c=r.c;if(r.A!==A||c.dead||c._exploded||C.cityCars.indexOf(c)<0){RUNS.splice(i,1);continue;}
+      const r=RUNS[i],c=r.c;if(r.A!==A||c.dead||c._exploded||C.cityCars.indexOf(c)<0){over(i,r.A!==A?"another world":c.dead||c._exploded?"the car is wrecked":"the car is gone");continue;}
       const crew=c._unitResp&&c._unitResp.crew;if(crew)for(const o of crew)if(o&&o._office==null)F.deputize(o,r.p);
-      if(r.phase==="out"){if(!c._unitResp||c.player)RUNS.splice(i,1);continue;}
-      if(c.player){RUNS.splice(i,1);continue;}
+      if(c.player){over(i,"you have their car");continue;}
+      if(r.phase==="out"){if(!c._unitResp)over(i,r.why||"done");continue;}
       r.t+=dt;r.flash+=dt;if(c._rbBar&&C.emergencyKit&&C.emergencyKit.flash)C.emergencyKit.flash(c._rbBar,r.flash);
-      if((r.ask-=dt)<=0){r.ask=1.2;if(Math.hypot(P.x-r.gx,P.z-r.gz)>12||!c._routeDrive){r.gx=P.x;r.gz=P.z;route(c,r.p,P.x,P.z);}if(Math.hypot(c.pos.x-r.x,c.pos.z-r.z)<2.5)r.still+=1.2;else{r.still=0;r.x=c.pos.x;r.z=c.pos.z;}}
-      const d=Math.hypot(c.pos.x-P.x,c.pos.z-P.z);
-      const e=c._routeDrive;if(d<34||stars<1||e&&e.route&&e.route.kind==="road"&&Math.hypot(c.pos.x-e.goalX,c.pos.z-e.goalZ)<13||r.t>80||r.still>7){                                                     // there, or as near as the road goes: they get out and come on foot
-        r.phase="out";c.reckless=false;c._routeDrive=null;c.road=null;c.ai=false;if(stars>0&&C.cityPoliceUnitSaw)C.cityPoliceUnitSaw(c);else{c.v=0;if(C.cityClearRouteDrive){c.ai=true;c.baseV=9;C.cityClearRouteDrive(c,true);}c._patrolCar=true;if(c._rbBar&&C.emergencyKit&&C.emergencyKit.dark)C.emergencyKit.dark(c._rbBar);}
+      if(stars>0){r.stars=Math.max(r.stars,Math.min(3,stars));if(g.cityCrimeLabel)r.what=g.cityCrimeLabel;if(last&&last.t>r.seen){r.seen=last.t;r.at={x:last.x,z:last.z};}}
+      if((r.ask-=dt)<=0){r.ask=1.2;if(Math.hypot(r.at.x-r.gx,r.at.z-r.gz)>12||!c._routeDrive){r.gx=r.at.x;r.gz=r.at.z;route(c,r.p,r.at.x,r.at.z);}if(Math.hypot(c.pos.x-r.x,c.pos.z-r.z)<2.5)r.still+=1.2;else{r.still=0;r.x=c.pos.x;r.z=c.pos.z;}}
+      const d=Math.hypot(c.pos.x-P.x,c.pos.z-P.z),to=Math.hypot(c.pos.x-r.at.x,c.pos.z-r.at.z),e=c._routeDrive,end=e&&e.route&&e.route.kind==="road"&&Math.hypot(c.pos.x-e.goalX,c.pos.z-e.goalZ)<13;
+      if((stars>0||d<30)&&d<34||to<20||end||r.t>100||r.still>7){                                  // there, or as near as the road goes: they get out and come on foot
+        r.why=d<34?"there, and so are you":to<34||end?"there":r.t>100?"a hundred seconds on the road":"stuck";r.phase="out";c.reckless=false;c._routeDrive=null;c.road=null;c.ai=false;
+        const L=C.cityLaw,knows=stars<1&&!you.dead&&!g.cityMasked&&d<48&&(!L||!L.unitSees||L.unitSees(c,P.x,P.z,60,true));if(knows&&C.cityRaiseStars){C.cityRaiseStars(r.stars,r.what||"Wanted");r.why+=" (they know you)";}
+        if((g.wanted|0)>0&&C.cityPoliceUnitSaw)C.cityPoliceUnitSaw(c);
+        else{c.v=0;if(C.cityClearRouteDrive){c.ai=true;c.baseV=9;C.cityClearRouteDrive(c,true);}c._patrolCar=true;if(c._rbBar&&C.emergencyKit&&C.emergencyKit.dark)C.emergencyKit.dark(c._rbBar);}
       }
     }
   });
