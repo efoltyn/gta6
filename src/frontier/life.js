@@ -47,32 +47,20 @@
   // first word only, and "Build $450" does not say what gets built).
   const asIs=s=>{C.cityVerbWord?.keep?.(s);return s;};
   function forest(A){
-    const rng=C.seedStream("frontier-groves"),trunk=new THREE.CylinderGeometry(.16,.27,1,6);
-    const crown=new THREE.ConeGeometry(1,1,7);
-    const tm=new THREE.MeshLambertMaterial({color:0x664838});
-    const mat=new THREE.MeshLambertMaterial({color:0xffffff});
-    const q=new THREE.Object3D(),colors=[0x2e624e,0x285341,0x426e45,0x587d46,0x426559];
+    const rng=C.seedStream("frontier-groves"),woods={fir:[],firSnow:[]};
     for(let i=-10;i<5;i++)for(let j=-12;j<10;j++){
-      const points=[];
       const n=8+Math.floor(rng()*50);
       const ox=i*340+160,oz=j*340+140;
       for(let k=0;k<n;k++){
-        const x=ox+310*(rng()-.5),z=oz+310*(rng()-.5),y=F.height(x,z);
+        const x=ox+310*(rng()-.5),z=oz+310*(rng()-.5),y=F.height(x,z),h=6+rng()*9,tint=.74+.5*rng();
         if(F.clearance(x,z)<40||y>260||F.coast(x,z)<50||x>1250||z<-3360)continue;
-        points.push([x,y,z,5+rng()*10,colors[Math.floor(rng()*colors.length)]]);
+        // (a cliff grows no trees: they stood out of rock faces on their sides)
+        if(Math.max(Math.abs(F.height(x+7,z)-F.height(x-7,z)),Math.abs(F.height(x,z+7)-F.height(x,z-7)))>15)continue;
+        woods[z<-2050+120*rng()?"firSnow":"fir"].push({x,y,z,h,tint});
       }
-      if(!points.length)continue;
-      const logs=new THREE.InstancedMesh(trunk,tm,points.length),leaves=new THREE.InstancedMesh(crown,mat,points.length*2);
-      points.forEach(([x,y,z,h,color],k)=>{
-        q.position.set(x,y+.18*h-1,z);q.scale.set(1,.42*h+2,1);q.updateMatrix();logs.setMatrixAt(k,q.matrix);
-        for(let b=0;b<2;b++){
-          const r=h*(b?.16:.23);
-          q.position.y=y+h*(b?.75:.48);q.scale.set(r,h*.58,r);q.updateMatrix();
-          leaves.setMatrixAt(k*2+b,q.matrix);leaves.setColorAt(k*2+b,new THREE.Color(color).multiplyScalar(b?1.15:1));
-        }
-      });
-      logs.name="Frontier trunks";leaves.name="Frontier firs";A.root.add(logs,leaves);
     }
+    for(const k in woods)F.grow?.(A.root,k,woods[k]);              // (trees.js)
+    F.towns.forEach((t,i)=>{if(t.layout)F.treesFor?.(A.root,i);});
   }
   const buildOptions=[{floors:1,cost:450,title:"Cabin"},{floors:6,cost:5500,title:"Apartments"},{floors:24,cost:32000,title:"Skyscraper"}];
   function raise(p,k){

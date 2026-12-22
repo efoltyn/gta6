@@ -33,26 +33,35 @@
     // IRON PASS: up a valley on one crooked street, the company at the bottom,
     // the bars in the middle, the miners' rows off it, the mine at the top
     9: {
-      palette: { ground: 0x57524a, verge: 0x4d4a40, road: 0x6a6257, wood: 0x6b5a44, accent: 0x7a4a2c, sidewalk: 0x6a655c, edge: 0x7b7974 }, biome: "foundry", level: 22, valley: 2.4, boards: true, poles: -1, earth: { hex: 0x8d8a85, reach: 46, k: 0.62 },
+      palette: { ground: 0x57524a, verge: 0x4d4a40, road: 0x6a6257, wood: 0x6b5a44, accent: 0x7a4a2c, sidewalk: 0x6a655c, edge: 0x7b7974 }, biome: "foundry", level: 22, valley: 1.65, boards: true, poles: -1, surface: { street: "snow", yard: "trodden" },
+      woods: { kind: "firSnow", step: 9.4, reach: 430, from: 24, inside: 40, top: 190, grade: 1.05, bare: 0.40, up: true, h: [6, 15] }, earth: { hex: 0x8d8a85, reach: 46, k: 0.62 },
       park: [[-10.5, 74, 0.25, "Bison Hauler"], [-1.8, 116, 2.4, "Bison Hauler"], [27.5, 172, 0.1, "Bison Rampart"], [-52, 105, 1.6, "Bison Vista"], [8, 226, 2.9, "Bison Hauler"]],
       streets: [
         { name: "Pass Street", half: 4.8, main: true, pts: [[0, 12], [0, 34], [-15, 64], [-9, 98], [17, 130], [25, 168], [5, 204], [0, 236]],
           left: [[shop("PASS FUEL", "gas", 0x5a544a), 26, 20], [shop("IRON PASS HARDWARE", "hardware", 0x6b5a44), 16, 15], [shop("THE LAST SHIFT", "bar", 0x6a4a32, 2), 15, 15],
             [shop("ASSAY & LOAN", "pawn", 0x5f6b70), 15, 15], 4, [home("Foreman's House", 0x8a7a62, { rent: 120 }), 20, 24], [shop("BLASTING SUPPLY", "guns", 0x504a40), 15, 15], [home("Miner's House", 0x7d6f5a), 17, 20], [home("Miner's House", 0x74685a), 17, 20]],
           right: [6, [shop("COMPANY DINER", "food", 0x8a5a3a), 16, 15], [shop("MINERS' BANK", "bank", 0x736d63, 2), 22, 18], [shop("PASS OUTFITTERS", "clothing", 0x6f6a62), 15, 15],
-            [shop("SECOND SHAFT BAR", "bar", 0x5a3d2c), 15, 15], 6, [home("Bunkhouse", 0x6b5a44, { storeys: 2, rent: 55 }), 20, 18], [home("Miner's House", 0x7d6f5a), 17, 20], [home("Miner's House", 0x6d6252), 17, 20]] },
+            [shop("UNION HALL TAP", "bar", 0x6a3a2c, 2), 19, 17], 6, [home("Bunkhouse", 0x6b5a44, { storeys: 2, rent: 55 }), 20, 18], [home("Miner's House", 0x7d6f5a), 17, 20], [home("Miner's House", 0x6d6252), 17, 20]] },
         { name: "Miners Row", half: 3.2, lamps: 44, pts: [[-14, 92], [-46, 100], [-82, 94], [-112, 104]],
           left: [8, [home("SHACK", 0x6b5a44, { rent: 40 }), 13, 14], [home("SHACK", 0x74624a, { rent: 40 }), 13, 14], [home("SHACK", 0x5f523f, { rent: 40 }), 13, 14], [home("SHACK", 0x6b5a44, { rent: 40 }), 13, 14]],
           right: [14, [home("SHACK", 0x74624a, { rent: 40 }), 13, 14], [home("SHACK", 0x6b5a44, { rent: 40 }), 13, 14], [home("SHACK", 0x5f523f, { rent: 40 }), 13, 14]] },
         { name: "Tailings Road", half: 3.2, pts: [[22, 132], [54, 140], [92, 130]],
           left: [12, [home("Miner's House", 0x74685a), 17, 18], [home("Miner's House", 0x7d6f5a), 17, 18]], right: [18, [home("SHACK", 0x6b5a44, { rent: 40 }), 13, 14], [home("SHACK", 0x74624a, { rent: 40 }), 13, 14]] },
       ],
-      mine: { x: 0, z: 256, ry: 0 }, mayor: { x: 7, z: 30 }, tower: { x: 58, z: 104 },
+      mine: { x: 0, z: 256, ry: 0 }, mayor: { x: 7, z: 30 }, tower: { x: 58, z: 104 }, church: { x: 116, z: 128, nx: -1, nz: 0, style: "chapel" },
+      ghost: { on: "bank", text: ["IRON PASS COAL & COPPER CO."] },
+      // [thing, street, how far along it, side, turned by, name for `people`]
+      life: [["plough", "Pass Street", 0.06, 1, 0.5, "plough"], ["fire", "Pass Street", 0.90, 1, 0, "minefire"], ["tubs", "Pass Street", 0.96, -1, 0.3], ["coal", "Pass Street", 0.86, -1, 0], ["logs", "Pass Street", 0.78, 1, 1.57], ["logs", "Tailings Road", 0.75, 1, 1.2], ["logs", "Miners Row", 0.95, -1, 1.7],
+        ["bench", "Pass Street", 0.30, 1, 0, "bench"], ["board", "Pass Street", 0.42, -1, 0, "board"], ["fire", "Miners Row", 0.45, 1, 0, "rowfire"], ["drums", "Pass Street", 0.93, -1, 0], ["junk", "Miners Row", 0.8, 1, 0.6], ["tyres", "Pass Street", 0.10, -1, 0], ["coal", "Tailings Road", 0.4, -1, 0]],
+      // [where, metres right, metres out, job, more]: they face the thing unless told otherwise
+      people: [["minefire", -1.1, 0.9, "miner"], ["minefire", 1.2, 0.8, "miner"], ["minefire", 0.1, -1.3, "miner"], ["mine", -7, -7, "miner", { face: 0.6 }], ["mine", 9, -9, "miner", { face: 3.4 }], ["door:last shift", 2.2, 2.0, "miner", { face: 0.9 }], ["door:last shift", 3.1, 2.7, "miner", { face: -2.2 }],
+        ["door:union hall", -2.4, 2.1, "miner", { face: 0.3 }], ["board", 0.5, 1.2, "miner"], ["bench", 0, 0, "retired miner", { sit: 0, as: "resident" }], ["rowfire", 1.1, 0.7, "miner"], ["rowfire", -0.9, 1.1, "resident", { as: "resident" }], ["plough", 2.4, 2.6, "plough driver"], ["door:hardware", 2.0, 1.8, "shop hand", { face: 0 }], ["door:diner", -1.9, 2.0, "miner", { face: -0.7 }]],
     },
     // COPPER BEND: what is left of it. The smelter shut, the highway did not:
     // a strip of fronts along the road, most of them boarded, trailers behind
     11: {
-      palette: { ground: 0xb79a6c, verge: 0xa88d63, road: 0x8d7650, wood: 0x9c7b4e, accent: 0x8a5a3a, sidewalk: 0xb8a884, edge: 0x6e5a42 }, biome: "desert", level: 46, dying: true, poles: 1, earth: { hex: 0x6f5a43, reach: 120, k: 0.9 },
+      palette: { ground: 0xb79a6c, verge: 0xa88d63, road: 0x8d7650, wood: 0x9c7b4e, accent: 0x8a5a3a, sidewalk: 0xb8a884, edge: 0x6e5a42 }, biome: "desert", level: 46, dying: true, poles: 1, surface: { street: "dirt", yard: "gravel" },
+      woods: { kind: "sage", step: 7.5, reach: 300, from: 16, inside: 200, top: 60, grade: 0.6, bare: 0.52, h: [0.7, 1.7], rare: { kind: "dead", share: 0.018, h: [5, 9] } }, earth: { hex: 0x6f5a43, reach: 270, k: 0.92 },
       park: [[-8, -16.5, 0.4, "Bison Hauler"], [-52, -17, 2.6, "Bison Stampede"], [20, 16.5, 3.4, "Bison Hauler"], [44, 79, 1.5, "Bison Vista"]],
       road: { half: 11, set: 8 },           // it has no street of its own at the front: the lots stand along the highway
       streets: [
@@ -64,6 +73,10 @@
           right: [34, [home("Trailer", 0xd8d2c0, { rent: 45 }), 20, 16], 14, [home("SHACK", 0x8d6f48, { rent: 35 }), 13, 14], 6, [home("Trailer", 0xc4b99c, { rent: 45 }), 20, 16]] },
       ],
       stack: { x: -62, z: 78 }, mayor: { x: 8, z: 18 },
+      life: [["wreck", "by:salvage", 0.25, 0, 0.7], ["wreck", "by:salvage", 0.12, 0, 2.3], ["wreck", "by:salvage", 0.40, 0, 1.2], ["tyres", "by:salvage", 0.0, 0, 0], ["wreck", "Smelter Road", 0.55, 1, 0.4], ["wreck", "Smelter Road", 0.92, -1, 1.1], ["wreck", "Highway", 0.33, 1, 1.9], ["junk", "Smelter Road", 0.40, -1, 0.5], ["junk", "Highway", 0.62, -1, 2.1], ["bench", "Highway", 0.56, 1, 0, "bench"],
+        ["fire", "Smelter Road", 0.70, 1, 0, "lanefire"], ["fire", "by:stack", 0.10, 0, 0, "hallfire"], ["board", "Highway", 0.45, 1, 0, "board"], ["drums", "Smelter Road", 0.25, 1, 0], ["junk", "by:stack", 0.95, 0, 1.2], ["wreck", "by:stack", 0.85, 0, 0.2], ["drums", "by:stack", 0.20, 0, 0.4], ["logs", "Smelter Road", 0.82, -1, 1.5]],
+      people: [["bench", 0, 0, "smelterman", { sit: 0, as: "resident" }], ["bench", 0, 0, "smelterman", { sit: 1, as: "resident" }], ["lanefire", 1.1, 0.8, "drifter"], ["lanefire", -1.0, 0.9, "drifter"], ["hallfire", 1.0, 0.7, "drifter"], ["hallfire", -1.1, 0.6, "drifter"], ["hallfire", 0.2, -1.2, "scrapper"],
+        ["door:smeltermen", 2.1, 2.2, "smelterman", { face: 0.4 }], ["door:salvage", -3.2, 3.0, "scrapper", { face: 1.1 }], ["door:diner", 2.0, 2.2, "trucker", { face: -0.5 }], ["board", -0.4, 1.3, "drifter"]],
     },
   };
 
@@ -98,7 +111,7 @@
     if (!T) return undefined;
     const [, cx, cz] = F.places[i], streets = T.streets.map((s) => Object.assign({}, s, { line: smooth(s.pts.map((p) => [p[0] + cx, p[1] + cz])) }));
     const taken = [], lots = [], dead = [], keep = (r) => taken.every((q) => r.x1 + 1.2 < q.x0 || r.x0 - 1.2 > q.x1 || r.z1 + 1.2 < q.z0 || r.z0 - 1.2 > q.z1);
-    for (const k of ["mine", "tower", "stack"]) if (T[k]) { const h = k === "mine" ? 17 : 8; taken.push({ x0: cx + T[k].x - h, x1: cx + T[k].x + h, z0: cz + T[k].z - h, z1: cz + T[k].z + h }); }
+    for (const k of ["mine", "tower", "stack", "church"]) if (T[k]) { const h = k === "mine" ? 17 : k === "church" ? 13 : 8; taken.push({ x0: cx + T[k].x - h, x1: cx + T[k].x + h, z0: cz + T[k].z - h, z1: cz + T[k].z + h }); }
     // the motel and the crew house by the road are this town's too
     for (const m of F.motels || (F.motels = F.motelSites())) if (m.town === i) taken.push({ x0: m.x - 16, x1: m.x + 16, z0: m.z - 16, z1: m.z + 16 });
     // (a crew's yard: 12 either way along the road, from the back of the house to its fence)
@@ -154,7 +167,7 @@
   F.townReach = (i, x, z) => {
     const T = TOWNS[i], [, cx, cz] = F.places[i], L = raw[i] || (raw[i] = T.streets.map((s) => smooth(s.pts.map((p) => [p[0] + cx, p[1] + cz]))));
     let d = Infinity; for (const l of L) d = Math.min(d, near(l, x, z).d);
-    for (const k of ["mine", "tower", "stack"]) if (T[k]) d = Math.min(d, Math.hypot(x - cx - T[k].x, z - cz - T[k].z) - 14);
+    for (const k of ["mine", "tower", "stack", "church"]) if (T[k]) d = Math.min(d, Math.hypot(x - cx - T[k].x, z - cz - T[k].z) - 14);
     return d - T.level;
   };
   /* The ground a town has made of the ground: slag, dust, trodden snow. A colour

@@ -190,7 +190,7 @@
   let PAL=null;
   const SUN=(()=>{const l=Math.hypot(-.36,.83,.43);return [-.36/l,.83/l,.43/l];})();
   const _bare={v:0};
-  function paint(col,x,z,y,n,slope,conc,hold,face){
+  function paint(col,x,z,y,n,slope,conc,hold,face,raw){       // raw: no rock and no snow line, the land skin (land.js) puts those on per pixel
     const P=PAL||(PAL={forest:new THREE.Color(0x3a4930),meadow:new THREE.Color(0x60703e),dry:new THREE.Color(0x8b7b53),
       dune:new THREE.Color(0xc8a874),beach:new THREE.Color(0xc4b08a),conifer:new THREE.Color(0x26332a),
       winter:new THREE.Color(0xe6ebee),winterShade:new THREE.Color(0xc6d1d8),
@@ -218,9 +218,10 @@
       // forested flanks (the north's carry snow in their clearings) up to a
       // ragged treeline, bare alpine ground above it
       P.sc.copy(P.conifer).lerp(P.forest,smooth((n-.35)/.4)*(1-north*.6));
-      P.sc.lerp(P.winter,north*smooth((n-.62)/.2)*.55);
+      P.sc.lerp(P.winter,north*(raw?.35+.5*smooth((n-.38)/.3):smooth((n-.62)/.2)*.55));
       P.sc.lerp(P.alpine,smooth((y-150-110*n)/110));
       col.lerp(P.sc,m);
+      if(!raw){
       let bare=0;
       if(C.mtnStrataTint){
         bare=C.mtnStrataTint(rc,x,z,y,slope,face,{rock:P.granite,rockDark:P.graniteDark,step:22,dip:36,dipCell:920,dipCell2:240,
@@ -235,6 +236,7 @@
           concave:conc,gully:140,spine:.42,patch:.3,patchCell:170,slopeHold:hold});
         rc.copy(P.coldSnow).lerp(P.snow,.68+face*.29).lerp(P.shadeSnow,(1-face)*.22);
         col.lerp(rc,cover*m);
+      }
       }
     }
     // the beach
@@ -284,7 +286,7 @@
     }
     ctx.putImageData(pix,0,0);
     const tex=new THREE.CanvasTexture(surf);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
-    const mat=new THREE.MeshLambertMaterial({vertexColors:true,map:tex,flatShading:false});
+    const mat=F.landSkin?F.landSkin({map:tex}):new THREE.MeshLambertMaterial({vertexColors:true,map:tex});
     // Shade gullies and dune faces at the survey resolution. No grass meshes.
     const col=new THREE.Color();
     const ix=[];
@@ -307,7 +309,7 @@
           const g2=Math.hypot(e2-w2,s2-n2)/80;
           hold=1-1/Math.sqrt(1+g2*g2);
         }
-        paint(col,x,z,y,n,slope,conc,hold,face);
+        paint(col,x,z,y,n,slope,conc,hold,face,!!F.landSkin);
         // a little relief in the paint for the far view (the real sun lights
         // the rest): the mottle's own value swing, the hollows a shade darker
         col.multiplyScalar(.9+.16*n-.1*max(0,conc));

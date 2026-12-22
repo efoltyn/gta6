@@ -1618,7 +1618,8 @@
       const LITE = CBZ.facadeLite ? CBZ.facadeLite() : false, STEP = LITE ? 5 : 2.5;
       const DIRT = mixHex(pal.road != null ? pal.road : 0x5a4f3e, 0, 0.45);
       const trackG = [], fringeG = [];
-      if (VP) for (const L of VP.lanes) {
+      if (LAY && LAY.ground) { /* its own (cfg.layout.ground: src/frontier/land.js townGround) */ }
+      else if (VP) for (const L of VP.lanes) {
         trackG.push(polyTrackGeo(L.pts, L.half, 0.05, 0x71a));
         fringeG.push(polyTrackGeo(L.pts, L.half + 1.3, 0.04, 0x71b));
       }
@@ -1763,7 +1764,7 @@
     //      from the plot's front to the lane. An empty plot stays grass. One
     //      merged mesh for the village. (A kerbed town's lots are 5b's.)
     // =====================================================================
-    if (!kit) {
+    if (!kit && !(LAY && LAY.ground)) {
       const yardG = [];
       const n = (CBZ.facadeLite && CBZ.facadeLite()) ? 10 : 16;
       for (const lt of lots) {

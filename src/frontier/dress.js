@@ -27,7 +27,7 @@
   F.townExtras=(A,town,lay)=>{
     const D=lay.def,x0=town.x,z0=town.z,all=lay.lots.concat(lay.dead),R=lay.rect;
     const keep=all.map(box);
-    for(const m of F.motels||[])if(m.town===town.id)keep.push({x0:m.x-15,x1:m.x+15,z0:m.z-15,z1:m.z+15});
+    for(const m of F.motels||[])if(m.town===town.id){keep.push({x0:m.x-15,x1:m.x+15,z0:m.z-15,z1:m.z+15});/* and its drive out to the road */const a=m.x+m.nx*15,b=m.z+m.nz*15,c=m.x+m.nx*32,d=m.z+m.nz*32,w=9;keep.push({x0:Math.min(a,c)-(m.nx?0:w),x1:Math.max(a,c)+(m.nx?0:w),z0:Math.min(b,d)-(m.nz?0:w),z1:Math.max(b,d)+(m.nz?0:w)});}
     for(const m of F.crewLots||[])if(m.town===town.id)keep.push({x0:m.x-12,x1:m.x+12,z0:m.z-(m.nz<0?17:12),z1:m.z+(m.nz>0?17:12)});
     // clear of every lot, the way from every door to its street, and every street
     const clear=(x,z,r,own)=>keep.every(k=>x<k.x0-r||x>k.x1+r||z<k.z0-r||z>k.z1+r)
@@ -52,13 +52,19 @@
     if(D.mine)C.outskirts?.mineHead?.({root:A.root,x:x0+D.mine.x,y:0,z:z0+D.mine.z,ry:D.mine.ry||0});
     if(D.tower)C.townKit?.waterTower?.({root:A.root,x:x0+D.tower.x,z:z0+D.tower.z,nx:0,nz:-1,w:16,d:16,name:town.name});
 
+    if(D.church)C.townKit?.church?.({root:A.root,x:x0+D.church.x,y:0,z:z0+D.church.z,nx:D.church.nx,nz:D.church.nz,w:16,d:22,name:town.name,style:D.church.style});
+    if(D.church)keep.push({x0:x0+D.church.x-13,x1:x0+D.church.x+13,z0:z0+D.church.z-13,z1:z0+D.church.z+13});
+    if(D.mine)keep.push({x0:x0+D.mine.x-14,x1:x0+D.mine.x+14,z0:z0+D.mine.z-7,z1:z0+D.mine.z+15});
+    if(D.stack){const q=D.stack;keep.push({x0:x0+q.x-4,x1:x0+q.x+4,z0:z0+q.z-4,z1:z0+q.z+4},{x0:x0+q.x-10,x1:x0+q.x+8,z0:z0+q.z+9,z1:z0+q.z+45},{x0:x0+q.x-52,x1:x0+q.x-14,z0:z0+q.z-10,z1:z0+q.z+34});}
+    if(D.tower)keep.push({x0:x0+D.tower.x-6,x1:x0+D.tower.x+6,z0:z0+D.tower.z-6,z1:z0+D.tower.z+6});
+
     // ---- the street's own things, one parcel
     const lines=lay.lanes.map(s=>({pts:s.pts,half:s.half,s,main:s.main}));
-    if(D.road)lines.push({pts:[[R.minX-30,z0],[R.maxX+30,z0]],half:14.4,main:true,road:true});
+    if(D.road){lines.push({pts:[[R.minX-30,z0],[R.maxX+30,z0]],half:14.4,main:true,road:true});const q=[];for(let x=R.minX;x<=R.maxX;x+=4)q.push([x,z0]);lay.roadLine={pts:q,half:12.5};}
     for(const q of D.park||[])PARKED.push({x:x0+q[0],z:z0+q[1],face:q[2],model:q[3],A,car:null});
     const raise=()=>{
       const O=C.outskirts;if(!O?.Frame||!C.airfieldParts)return;
-      const L=O.mats(),K=new O.Frame(A.root,x0,0,z0,0),X=x=>x-x0,Z=z=>z-z0;
+      const L=O.mats(),K=new O.Frame(A.root,x0,0,z0,0),X=x=>x-x0,Z=z=>z-z0,poles=[];
       // poles down one side of the main road, three wires, a transformer now and then
       for(const ln of lines){
         if(!ln.main)continue;
@@ -67,6 +73,7 @@
           let at=null;
           for(const [slide,o] of [[0,1.5],[3,1.5],[-3,1.5],[6,1.5],[-6,1.5],[0,2.6]]){const x=p.x+p.ux*slide+p.uz*sg*(ln.half+o),z=p.z+p.uz*slide-p.ux*sg*(ln.half+o);if(clear(x,z,.35,ln.s)){at={x,z};break;}}
           if(!at)return;                                      // (the wire just spans it)
+          poles.push(at);
           const lean=(H(at.x,at.z,0xa11)-.5)*(D.dying?.09:.03),TOP=8.6,tx=X(at.x)+lean*TOP,tz=Z(at.z);
           K.rod("pole",X(at.x),0,tz,tx,TOP,tz,.13,8);K.solid(X(at.x)-.16,X(at.x)+.16,tz-.16,tz+.16,0,TOP);
           const a={x:-p.uz,z:p.ux};                            // the cross arm: across the road's run
@@ -85,16 +92,51 @@
           const deep=Math.min(2.3,l.laneGap+.5),o=deep/2-.7,hr=run/2-.65;put("joist",o,.07,run-1.3,.13,deep);
           for(let q=0;q<Math.round((run-1.2)/.32);q++){const c=-run/2+.76+q*.32;K.box(q%3?"plank":"plankB",ex+nx*o+(nx?0:c),.148,ez+nz*o+(nx?c:0),nx?deep+.06:.29,.026,nx?.29:deep+.06);}
           const cx=ex+nx*o,cz=ez+nz*o;K.plat(cx-(nx?deep/2:hr),cx+(nx?deep/2:hr),cz-(nx?hr:deep/2),cz+(nx?hr:deep/2),.16);
-        }else if(D.road&&l.laneGap<14)put("gravel",(l.laneGap-.6)/2,.012,run+1.5,.02,l.laneGap+.6);
+        }
       }
       if(D.stack)smelter(K,D.stack);
       if(D.mine){
         const m=D.mine;
         for(const [x,z,n] of [[-16,-20,4],[17,-24,3]]){for(let j=0;j<n;j++)for(let i=0;i<5-j;i++)K.rod("pole",m.x+x+(i-(4-j)/2)*.42,.2+j*.36,m.z+z-2.6,m.x+x+(i-(4-j)/2)*.42,.2+j*.36,m.z+z+2.6,.2,7);K.solid(m.x+x-1.1,m.x+x+1.1,m.z+z-2.7,m.z+z+2.7,0,1.4);}
       }
-      K.finish({pole:L.paint(0x4a3d30),pin:L.paint(0x8f979a),can:L.paint(0x747b7e),wire:L.paint(0x16171a),joist:L.paint(0x3f372d),plank:L.paint(0x71624c),plankB:L.paint(0x5e513f),gravel:L.decal(0x5d5141,-1,-2),
-        brick:L.paint(0x7a4030),brickDk:L.paint(0x4d2d24),rust:L.paint(0x6e4430),steel:L.paint(0x4c4744),slag:L.paint(0x2b2927),conc:L.conc(0x7d766b)},{wire:false,gravel:false});
+      if(D.woods&&D.woods.kind==="firSnow")for(const s of lay.lanes)berm(K,s);
+      F.streetLife?.(K,A,town,lay,(x,z,r)=>clear(x,z,r)&&poles.every(q=>Math.hypot(q.x-x,q.z-z)>r+.4)&&!(D.stack&&Math.hypot(x-x0-D.stack.x,z-z0-D.stack.z)<4+r)&&F.routes.every(([a,b,u,v])=>x<Math.min(a,u)-12-r||x>Math.max(a,u)+12+r||z<Math.min(b,v)-12-r||z>Math.max(b,v)+12+r));
+      if(D.ghost)ghost(D.ghost);
+      const own=F.streetPaints?.(L)||{},snowy=hex=>new THREE.MeshLambertMaterial({color:hex,map:F.streetSkin("trodden").map});
+      K.finish({...own,pole:L.paint(0x4a3d30),pin:L.paint(0x8f979a),can:L.paint(0x747b7e),wire:L.paint(0x16171a),joist:L.paint(0x3f372d),plank:L.paint(0x71624c),plankB:L.paint(0x5e513f),berm:snowy(0xf0f2f5),bermB:snowy(0xc9c4bb),
+        brick:L.paint(0x7a4030),brickDk:L.paint(0x4d2d24),rust:L.paint(0x6e4430),steel:L.paint(0x4c4744),slag:L.paint(0x2b2927),conc:L.conc(0x7d766b)},{wire:false,ember:false,snow:false,berm:false,bermB:false,paper:false,paperB:false});
     };
+    // the snow the plough threw up: long low banks along both sides of a street,
+    // open where a path or a side street comes in, rounded, tailing off at the ends
+    function berm(K,s){
+      const PROF=[[-.85,0],[-.5,.62],[-.05,1],[.45,.66],[1.0,0]];
+      for(const sg of [-1,1]){
+        const row=along(s.pts,1.25,1).map(p=>{const nx=-p.uz*sg,nz=p.ux*sg,o=s.half+1.0+(H(Math.round(p.x/3),Math.round(p.z/3),0xa21)-.5)*.3;return{x:p.x+nx*o,z:p.z+nz*o,nx,nz};});
+        let run=[];const flush=()=>{if(run.length>=5)bank(K,run);run=[];};
+        row.forEach(q=>{if(clear(q.x,q.z,.7,s)&&H(Math.round(q.x/9),Math.round(q.z/9),0xa22)>.22)run.push(q);else flush();});flush();
+      }
+      function bank(K,run){
+        const n=run.length,P=[],U=[],I=[];
+        run.forEach((q,i)=>{const end=Math.min(1,Math.min(i,n-1-i)/2.2),h=(.20+.17*H(Math.round(q.x/4),Math.round(q.z/4),0xa23))*end;
+          PROF.forEach(([a,y],k)=>{const w=(H(q.x+k,q.z,0xa24)-.5)*.16;P.push(q.x-x0+q.nx*(a+w)*(.55+.45*end),.005+h*y*(1+w*1.6),q.z-z0+q.nz*(a+w)*(.55+.45*end));U.push(q.x/3+a/3,q.z/3+a/5);if(i<n-1&&k<4){const b=i*5+k;I.push(b,b+1,b+5,b+1,b+6,b+5);}});});
+        // wound to face up whichever side of the street it is
+        const v=(a,b)=>P[a*3+b],up=(v(I[1],2)-v(I[0],2))*(v(I[2],0)-v(I[0],0))-(v(I[1],0)-v(I[0],0))*(v(I[2],2)-v(I[0],2));
+        if(up<0)for(let k=0;k<I.length;k+=3){const t=I[k+1];I[k+1]=I[k+2];I[k+2]=t;}
+        const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(P,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(U,2));g.setIndex(I);g.computeVertexNormals();K.put(H(run[0].x,run[0].z,0xa25)<.3?"bermB":"berm",g);
+      }
+    }
+    // the company's name along a brick wall, forty winters old
+    function ghost(q){
+      const l=lay.lots.find(l=>l.pick&&l.pick.shopKind===q.on);if(!l||typeof document==="undefined")return;
+      const c=document.createElement("canvas"),W=1024,h=112;c.width=W;c.height=h;const x=c.getContext("2d");x.clearRect(0,0,W,h);
+      x.fillStyle="rgba(228,220,198,.86)";x.fillRect(0,0,W,6);x.fillRect(0,h-6,W,6);x.textAlign="center";x.textBaseline="middle";x.font="700 74px Georgia, 'Times New Roman', serif";x.fillText(q.text[0],W/2,h/2+2,W-40);
+      x.globalCompositeOperation="destination-out";for(let i=0;i<900;i++){x.fillStyle="rgba(0,0,0,"+(.15+.6*H(i,3,1)).toFixed(2)+")";x.fillRect(H(i,1,2)*W,H(i,2,3)*h,2+H(i,4,5)*22,1+H(i,5,6)*3);}
+      const t=new THREE.CanvasTexture(c);if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
+      // on the side the highway sees first
+      const tx=-l.door.nz,tz=l.door.nx,far=s=>Math.hypot(l.cx+tx*s*5-x0,l.cz+tz*s*5-z0),s=far(1)<far(-1)?1:-1,run=(l.door.nx?l.d:l.w)/2-.75,deep=(l.door.nx?l.w:l.d)-3;
+      const m=new THREE.Mesh(new THREE.PlaneGeometry(deep,deep*h/W),new THREE.MeshLambertMaterial({map:t,transparent:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}));
+      m.position.set(l.cx+tx*s*(run+.05),3.55,l.cz+tz*s*(run+.05));m.rotation.y=Math.atan2(tx*s,tz*s);m.name="painted wall";A.root.add(m);
+    }
     // the smelter: 42 m of chimney seen from ten kilometres off, the hall it
     // stood beside down to its ribs, and the black heaps it left
     function smelter(K,s){
@@ -106,7 +148,7 @@
       for(let j=0;j<11;j++){const h=[3.4,3.1,1.2,.8,2.4,3.6,1.6,.6,1.1,2.8,3.2][j];K.box(j%3?"brick":"brickDk",hx-W-.35,h/2,hz-15+j*3,.4,h,3.02);K.solid(hx-W-.6,hx-W-.1,hz-16.5+j*3,hz-13.5+j*3,0,h);}
       K.bar("rust",hx-3,.3,hz-8,hx+5.5,2.2,hz-3,.3,.3);K.bar("steel",hx+1,.25,hz+3,hx-5,.4,hz+9,.26,.26);
       for(const [x,z] of [[4,9],[5.2,9.6],[-5,-11],[2,12.5]]){K.cyl("rust",hx+x,.5,hz+z,.32,.32,.9,12);K.solid(hx+x-.3,hx+x+.3,hz+z-.3,hz+z+.3,0,.95);}
-      for(const [x,z,r,h] of [[-34,10,15,6.5],[-26,24,11,4.6],[-42,-2,9,3.4]]){const g=new THREE.SphereGeometry(1,16,6,0,Math.PI*2,0,Math.PI/2);g.scale(r,h,r*.8);g.translate(s.x+x,-.1,s.z+z);K.put("slag",g);K.solid(s.x+x-r*.62,s.x+x+r*.62,s.z+z-r*.5,s.z+z+r*.5,0,h*.62);}
+      for(const [x,z,r,h] of [[-34,10,15,6.5],[-26,24,11,4.6],[-42,-2,9,3.4]]){K.put("slag",F.lumps(r,h,r*.8).translate(s.x+x,-.1,s.z+z));K.solid(s.x+x-r*.62,s.x+x+r*.62,s.z+z-r*.5,s.z+z+r*.5,0,h*.62);}
     }
     if(C.sliceAt)C.sliceAt({minX:R.minX-30,maxX:R.maxX+30,minZ:R.minZ-12,maxZ:R.maxZ+12},raise,{name:"street "+town.name});else raise();
   };

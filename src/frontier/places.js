@@ -93,11 +93,12 @@
           {x,z:z+55,horiz:false,half:10},{x,z:z-55,horiz:false,half:10}]});
       const n=A.shopLots.length,lay=F.layoutOf?.(i);
       if(lay){
+        lay.ground=!!F.townGround;
         Object.assign(cfg,{layout:lay,palette:lay.def.palette,biome:lay.def.biome,plan:"grid",fringe:false,wants:null});
         town.layout=lay;
       }
       town.site=C.buildTown(A.root,cfg);
-      if(lay)F.townExtras?.(A,town,lay);             // (dress.js)
+      if(lay){F.townGround?.(A.root,lay);F.townExtras?.(A,town,lay);}             // (dress.js)
       town.shops=A.shopLots.slice(n);
       town.region=C.registerCityRegion(A,{name:name(i),biome:cfg.biome,kind:"rect",...(lay?lay.rect:{minX:x-76,maxX:x+76,minZ:z-76,maxZ:z+76})});
     });
