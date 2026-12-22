@@ -43,8 +43,9 @@
   // one channel at (u, v), 1 = one tile
   function S(c,u,v){
     const B=BYTES||bytes();u=(u-Math.floor(u))*N-.5;v=(v-Math.floor(v))*N-.5;
-    const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,i0=(i+N)%N,i1=(i+1)%N,j0=(j+N)%N*N,j1=(j+1)%N*N;
-    return(mix(mix(B[(j0+i0)*4+c],B[(j0+i1)*4+c],a),mix(B[(j1+i0)*4+c],B[(j1+i1)*4+c],a),b))/255;
+    // (u and v are never under -1, N is 256; asked eight times a pixel)
+    const i=(u+1|0)-1,j=(v+1|0)-1,a=u-i,b=v-j,i0=((i&255)<<2)+c,i1=((i+1&255)<<2)+c,j0=(j&255)<<10,j1=(j+1&255)<<10,p=B[j0+i0],q=B[j1+i0],r=p+(B[j0+i1]-p)*a;
+    return(r+(q+(B[j1+i1]-q)*a-r)*b)/255;
   }
   function dataTex(data,w,h,srgb){
     const t=new THREE.DataTexture(data,w,h,THREE.RGBAFormat,THREE.UnsignedByteType);
@@ -130,7 +131,7 @@
 
   // ---- streets, yards, paths --------------------------------------------------
   const LEN=24,EDGES={avenue:3.1,slum:3.1},edge=k=>EDGES[k]||1.7,SKINS={},lerp3=(o,c,t)=>{o[0]+=(c[0]-o[0])*t;o[1]+=(c[1]-o[1])*t;o[2]+=(c[2]-o[2])*t;},mul=(o,k)=>{o[0]*=k;o[1]*=k;o[2]*=k;};
-  const o=[0,0,0];
+  const o=new Float64Array(3);
   function ruts(m,l,half){
     const wob=(S(0,.31,l/LEN)-.5)*.55,cs=half>4?[-half/2,half/2]:[0];let r=0;
     for(const c of cs)for(const q of [-.78,.78]){const d=Math.abs(m-c-q-wob*(c<0?1:-.7));r=Math.max(r,sm(.44,.13,d));}
@@ -217,13 +218,19 @@
       const a=S(0,m/6,l/6),b=S(0,m/2+.3,l/2),g=S(2,m/1.5,l/1.5),f=S(2,m/.75,l/.75);o[0]=mix(140,112,a);o[1]=mix(124,97,a);o[2]=mix(101,78,a);mul(o,.62+.42*g+.36*f);lerp3(o,[72,60,48],sm(.6,.9,b)*.5);return 1;
     },
   };
-  F.streetSkin=(kind,half)=>{
+  /* A SKIN IS PAINTED PIXEL BY PIXEL (30 to 60 ms each, four times that on a
+     phone), so everything here that lays one is a generator too: a town's ground
+     is laid when one comes near it, a few rows of its streets a frame (places.js,
+     core/citystream.js). The plain names run to the end, as they always did. */
+  const all=it=>{let r=it.next();while(!r.done)r=it.next();return r.value;};
+  F.streetSkin=(kind,half)=>SKINS[kind+"|"+(half||0)]||all(skinSteps(kind,half));
+  function* skinSteps(kind,half){
     const key=kind+"|"+(half||0);if(SKINS[key])return SKINS[key];
     const flat=kind==="trodden"||kind==="gravel"||kind==="marl"||kind==="terrace"||kind==="slabs"||kind==="lawn"||(kind==="tarmac"&&half==null),q=PHONE()?2:1,w=(flat?256:512)/q,h=(flat?256:1024)/q,TW=flat?6:2*(half+edge(kind)),L=flat?6:LEN,d=new Uint8Array(w*h*4);
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=(y*w+x)*4,al=PAINT[kind]((x+.5)/w*TW-(flat?0:TW/2),(y+.5)/h*L,half);d[k]=Math.max(0,Math.min(255,o[0]));d[k+1]=Math.max(0,Math.min(255,o[1]));d[k+2]=Math.max(0,Math.min(255,o[2]));d[k+3]=255*al;}
+    for(let y=0;y<h;y++){if(y&&!(y&7)){yield;if(SKINS[key])return SKINS[key];}for(let x=0;x<w;x++){const k=(y*w+x)*4,al=PAINT[kind]((x+.5)/w*TW-(flat?0:TW/2),(y+.5)/h*L,half);d[k]=Math.max(0,Math.min(255,o[0]));d[k+1]=Math.max(0,Math.min(255,o[1]));d[k+2]=Math.max(0,Math.min(255,o[2]));d[k+3]=255*al;}}
     const m=new THREE.MeshLambertMaterial({map:dataTex(d,w,h,true),vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:flat?-1:-2,polygonOffsetUnits:flat?-2:-4});
-    m.name="frontier-"+key;return SKINS[key]=m;
-  };
+    m.name="frontier-"+key;m._shared=true;return SKINS[key]=m;             // (shared: a town that is let go does not take the paint of the others with it)
+  }
   function geo(pos,uv,al,idx){
     const g=new THREE.BufferGeometry(),n=pos.length/3,c=new Float32Array(n*4).fill(1),nr=new Float32Array(n*3);
     for(let i=0;i<n;i++){c[i*4+3]=al[i];nr[i*3+1]=1;}
@@ -232,7 +239,8 @@
   }
   function add(root,g,mat,name,order){const m=new THREE.Mesh(g,mat);m.name=name;m.receiveShadow=true;m.renderOrder=order||0;m.matrixAutoUpdate=false;m.updateMatrix();root.add(m);return m;}
   /* Streets of one width and kind as one mesh. lines: [{pts, half, fade0, fade1}] */
-  F.ribbon=(root,lines,kind,order)=>{
+  F.ribbon=(root,lines,kind,order)=>all(ribbonSteps(root,lines,kind,order));
+  function* ribbonSteps(root,lines,kind,order){
     const by={};for(const l of lines)(by[l.half]||(by[l.half]=[])).push(l);
     for(const k in by){
       const half=+k,pos=[],uv=[],al=[],idx=[],W=half+edge(kind);
@@ -244,12 +252,13 @@
           [-1,-.72,-.36,0,.36,.72,1].forEach((u,j)=>{const x=p[0]+nx*u*W,z=p[1]+nz*u*W;pos.push(x,[.012,.034,.055,.062,.055,.034,.012][j]+(l.land?F.height(x,z)+.05:0),z);uv.push((u+1)/2,s/LEN);al.push(f);if(i<n-1&&j<6){const q=at0+i*7+j;idx.push(q,q+1,q+7,q+1,q+8,q+7);}});
         });
       }
-      add(root,geo(pos,uv,al,idx),F.streetSkin(kind,half),"street "+kind,order||1);
+      const skin=yield* skinSteps(kind,half);add(root,geo(pos,uv,al,idx),skin,"street "+kind,order||1);yield;
     }
-  };
+  }
   /* Worn ground: patches [{x, z, w, d}] and paths [{path: [[x, z]...], half}] as one mesh, ragged at the rim
      (a path that is `crisp` keeps its width and its edge: a pavement). */
-  F.patch=(root,list,kind)=>{
+  F.patch=(root,list,kind)=>all(patchSteps(root,list,kind));
+  function* patchSteps(root,list,kind){
     const pos=[],uv=[],al=[],idx=[];
     for(const p of list){
       const at0=pos.length/3;
@@ -264,8 +273,9 @@
         pos.push(x,.022,z);uv.push(x/6,z/6);al.push(rim===0?0:rim===1?.55+.45*S(0,x/9,z/9):1);if(i<nx&&j<nz){const q=at0+j*(nx+1)+i;idx.push(q,q+1,q+nx+1,q+1,q+nx+2,q+nx+1);}
       }
     }
-    if(idx.length)add(root,geo(pos,uv,al,idx),F.streetSkin(kind),"ground "+kind,0);
-  };
+    if(!idx.length)return;yield;const skin=yield* skinSteps(kind);add(root,geo(pos,uv,al,idx),skin,"ground "+kind,0);yield;
+  }
+  F.layGround={all,ribbon:ribbonSteps,patch:patchSteps};
   F._landTest={S,soft,PAINT,o,LAND_GLSL};
 })(window.CBZ);
 /* A drawn town's ground: its streets, the yard every building stands in, the
@@ -274,12 +284,13 @@
   "use strict";
   const F=C&&C.frontier;
   if(!F)return;
-  F.townGround=(root,lay)=>{
+  F.townGround=(root,lay)=>F.layGround.all(F.townGroundSteps(root,lay));
+  F.townGroundSteps=function*(root,lay){const {ribbon,patch}=F.layGround;
     const D=lay.def,surf=D.surface||{street:"dirt",yard:"gravel"};
     // side streets first, the main one over their mouths
     const by={};for(const l of lay.lanes)if(!l.main)(by[l.surf||surf.street]||(by[l.surf||surf.street]=[])).push({pts:l.pts,half:l.half,fade0:.5,fade1:7});
-    for(const k in by)F.ribbon(root,by[k],k,1);
-    F.ribbon(root,lay.lanes.filter(l=>l.main).map(l=>({pts:l.pts,half:l.half,fade0:2,fade1:9})),surf.street,2);
+    for(const k in by)yield* ribbon(root,by[k],k,1);
+    yield* ribbon(root,lay.lanes.filter(l=>l.main).map(l=>({pts:l.pts,half:l.half,fade0:2,fade1:9})),surf.street,2);
     const yards={};
     const list=[];
     for(const l of lay.lots.concat(lay.dead)){
@@ -291,7 +302,7 @@
     if(D.kerbs)for(const q of F.footways(lay))list.unshift({path:q.pts,half:q.half,halves:q.halves,crisp:true});
     // a quay is paved from the street to the water
     if(D.bay&&F.rim&&!D.beach&&!D.port){const [,x0,z0]=F.places[lay.id],[bx,bz]=D.bay[0];list.unshift({path:F.rim(lay).map(p=>{const dx=p[0]-x0-bx,dz=p[1]-z0-bz,n=Math.hypot(dx,dz);return[p[0]+dx/n*11,p[1]+dz/n*11];}),half:12.5});}
-    for(const k in yards)F.patch(root,yards[k],k);
-    F.patch(root,list,surf.yard);
+    for(const k in yards)yield* patch(root,yards[k],k);
+    yield* patch(root,list,surf.yard);
   };
 })(window.CBZ);
