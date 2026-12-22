@@ -760,7 +760,8 @@
      walkedout       you left the room while he was talking
      detained / died / stormed / resigned / turnedback (the gate closed) */
   function ended(v, how, o) {
-    if (!v || v.over) return;
+    const hurt = how === "died" || how === "detained";
+    if (!v || v.over === how || (v.over && !hurt)) return;        // (a visit already over can still end worse)
     v.over = how;
     const L = diary(), i = L.indexOf(v); if (i >= 0) { L.splice(i, 1); keep(); }
     const P = who(v.id) || { id: v.id, name: (v.sub && v.sub.name) || (o && o.name) || "", notable: 0.3, kind: "met" };

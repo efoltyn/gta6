@@ -18,11 +18,13 @@
      death     killed in front of your desk: the body stays, the visit is over,
                and the rest of the country has heard
      walkout   you leave the room while he is talking: he sees himself out
+     table     you go down to the Situation Room: the Vice President comes too
+     stage     you speak from the balcony: he stands at your shoulder
    And for every body of the house, every tick: nobody appears, vanishes or
    jumps where the camera can see it.
 
    It cannot say how any of it LOOKS. It is heavy: a boot of the estate slice
-   (minutes) and about seven minutes of world time. Run it alone.
+   (minutes) and about ten minutes of world time. Run it alone.
      node --max-old-space-size=4096 tools/president-visit-check.mjs [-v] [--only vp,guest,...]
    ============================================================ */
 import { bootCity } from "./lib/city-node.mjs";
@@ -40,6 +42,13 @@ for (let i = 0; i < 400 && !(C.game.state === "playing" && C.presidency && C.pre
 // from here the sim is stepped, never drawn, and the world outside the walls is let go
 W.sb.requestAnimationFrame = W.sb.window.requestAnimationFrame = () => 0; W.frame(1 / 30); W.frame(1 / 30);
 for (let i = C.updaters.length - 1; i >= 0; i--) if ([38.792, 38.9, 39, 38.5, 60, 99.25, 38.2, 14.7, 46.4, 55.2, 42.7, 92].includes(C.updaters[i].order)) C.updaters.splice(i, 1);
+for (let i = C.always.length - 1; i >= 0; i--) if ([94, 96, 50, 94.6, 999.4, 999.9, 999.5, 88, 1.3].includes(C.always[i].order)) C.always.splice(i, 1);
+// what is left and still costs a frame its time, and is not about people, doors or the office, stands down too
+{
+  const KEEP = [33.45, 33.6, 33.8, 34, 34.3, 34.9, 36.2, 36.25, 36.4, 36.6, 38.785], cost = new Map(), N = 5;
+  for (let k = 0; k < N; k++) for (const u of C.updaters.slice()) { const t = process.cpuUsage(); try { u.fn(1 / HZ); } catch (e) {} const q = process.cpuUsage(t); cost.set(u, (cost.get(u) || 0) + (q.user + q.system) / 1000 / N); }
+  for (const [u, c] of cost) if (c > 0.6 && !KEEP.includes(u.order)) C.updaters.splice(C.updaters.indexOf(u), 1);
+}
 const R = C.presidency.site().rect;
 function trim() { for (const p of C.cityPeds.slice()) if (p.pos.x < R.minX - 25 || p.pos.x > R.maxX + 25 || p.pos.z < R.minZ - 25 || p.pos.z > R.maxZ + 90) { if (!p._presGuest && C.cityUnpostNpc) C.cityUnpostNpc(p); } }
 
@@ -72,10 +81,18 @@ async function until(want, sec, sees) {
   const t = await run(sec, () => { const g = G(), ph = g ? g.phase : null; if (ph !== last) { last = ph; if (ph) { L.push(ph); note(ph + (g.ped ? "  " + g.ped.name + " @" + at(g.ped) : "")); } } if (sees) sees(g); return ph === want; });
   return { t, L };
 }
-async function say(id, sec = 9) {
-  const t = await run(sec, () => { const r = C.campaignUI.replies && C.campaignUI.replies(); return r && r.actor; });
-  if (t == null) return false;
-  C.campaignUI.choose(id); await run(0.3); return true;
+// answer him: the first of `want` that is on offer, until the visit is over
+async function talkThrough(id, want, sec = 60) {
+  const did = [];
+  await run(sec, () => {
+    const v = M.expected(id), r = C.campaignUI.replies && C.campaignUI.replies();
+    if (!v) return true;
+    if (!r || !r.actor || !r.labels || !r.labels.length) return false;
+    const L = M.menu(v), c = want.map((w) => L.find((o) => o.id === w)).find((o) => o && (o.id === "again" ? false : !did.includes(o.id))) || L.find((o) => o.id === "bye" || o.id === "c:no") || L[0];
+    did.push(c.id); note("you: " + c.label); C.campaignUI.choose(c.id);
+    return false;
+  });
+  return did;
 }
 const doing = (k) => !only || only.includes(k);
 const free = async () => { await run(60, () => !G() && !C.presidentStaff.audit().vpJob && O().audit().aide == null); };
@@ -97,8 +114,7 @@ if (doing("vp")) {
   const a = M.ask("vp"); ok(a.verdict === "now", "he will come: " + a.line);
   const u = await until("in:talk", 60);
   ok(u.t != null, "he walks from his desk to yours in " + (u.t || 0).toFixed(0) + " s: " + u.L.join(" > "));
-  const r = await say("favour"); ok(r, "he has something to say and waits for your answer");
-  await say("f:truth"); await say("bye", 12);
+  const did = await talkThrough("vp", ["favour", "f:truth", "bye"]); ok(did.join() === "favour,f:truth,bye" && !M.expected("vp"), "he answers and is done: " + did.join(" > "));
   await run(70, () => S.audit().vpAt === "office" && !S.audit().vpJob);
   ok(S.vpHere() === vp && inVp(vp) && S.audit().vpAt === "office", "and he is back in his own office: " + at(vp));
 }
@@ -114,8 +130,7 @@ if (doing("guest")) {
   ok(arch, "he walks through the arch"); ok(stairs, "and up the stairs");
   ok(u.t != null, "and stands in front of your desk after " + (u.t || 0).toFixed(0) + " s: " + u.L.join(" > "));
   ok(body && body.name === P.name && C.presidency.lockdown && C.protection.posture("president") === "normal", "it is him, and nobody has drawn on him: posture " + C.protection.posture("president"));
-  await say("bye", 9) ; await say("favour", 2);
-  if (phase() === "in:talk") { await say("f:back", 9); await say("c:no", 5); await say("bye", 12); }
+  const did = await talkThrough(P.id, ["favour", "f:back", "c:no", "bye"]); ok(did.length >= 3, "you talk: " + did.join(" > "));
   const t = await run(200, () => C.cityPeds.indexOf(body) < 0);
   ok(!M.expected(P.id), "the visit is over");
   ok(t != null, "he walks out and is gone from the world, unseen, after " + (t || 0).toFixed(0) + " s");
@@ -144,6 +159,26 @@ if (doing("walkout")) {
   await run(12, () => !M.expected("cia")); ok(!M.expected("cia") && M.memory("cia").wrong === "waited", "you go; five seconds later so does he, and he minds");
   const t = await run(120, () => C.cityPeds.indexOf(p) < 0); ok(t != null, "he leaves by himself, unseen, after " + (t || 0).toFixed(0) + " s");
   P.pos.copy(back); if (C.playerChar) C.playerChar.group.position.copy(P.pos);
+}
+if (doing("table")) {
+  console.log("THE SITUATION ROOM");
+  await free(); await run(3);
+  const Z = C.presidency.sitRoom(), P = C.player, back = P.pos.clone();
+  ok(!!Z, "the Situation Room is there");
+  if (Z) {
+    const cx = (Z.rect.minX + Z.rect.maxX) / 2, cz = (Z.rect.minZ + Z.rect.maxZ) / 2;
+    P.pos.set(Z.doorPt ? Z.doorPt.x + (cx - Z.doorPt.x) * 0.3 : cx, Z.floorY, Z.doorPt ? Z.doorPt.z + (cz - Z.doorPt.z) * 0.3 : cz); if (C.playerChar) C.playerChar.group.position.copy(P.pos);
+    ok(Z.inRoom(P.pos.x, P.pos.z), "you are in it");
+    const t = await run(170, () => S.audit().vpAt === "table"), q = S.vpHere();
+    ok(t != null && Z.inRoom(q.pos.x, q.pos.z), "the Vice President comes down and takes his place at the table after " + (t || 0).toFixed(0) + " s: " + (q ? at(q) : "nobody") + " " + JSON.stringify(S.vpPlan()));
+  }
+  P.pos.copy(back); if (C.playerChar) C.playerChar.group.position.copy(P.pos);
+}
+if (doing("stage")) {
+  console.log("AT YOUR SIDE");
+  await run(2); const id = C.presidentPublic._startNow("speech"); ok(!!id, "a speech from the balcony");
+  const t = await run(170, () => S.audit().vpAt === "stage"), q = S.vpHere(), P = C.player;
+  ok(t != null && Math.hypot(q.pos.x - P.pos.x, q.pos.z - P.pos.z) < 3 && Math.abs(q.pos.y - P.pos.y) < 0.6, "he stands at your shoulder after " + (t || 0).toFixed(0) + " s: " + (q ? at(q) : "nobody") + ", you " + at(P) + " " + JSON.stringify(S.vpPlan()));
 }
 ok(!pops.length, "nobody appeared, vanished or jumped in view" + (pops.length ? ": " + [...new Set(pops)].slice(0, 8).join("; ") : ""));
 const errs = W.errors.filter((e) => /president|presidency|phone_apps|interior_programs/.test(String(e.where) + String(e.e && e.e.stack)));

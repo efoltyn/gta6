@@ -1777,13 +1777,21 @@
   }
   function clampI(v, n) { return v < 0 ? 0 : v > n - 1 ? n - 1 : v; }
   // the whole way: floor, stairs, floor. Every point carries its height.
-  function houseRoute(a, b) {
+  function houseRoute(a, b, deep) {
     const ay = a.y || 0, by = b.y || 0;
     const leg = function (p, q, y) {
-      const L = planFloor(p, q, y, 7, 0.46) || planFloor(p, q, y, 7, 0.34) || planFloor(p, q, y, 22, 0.4) || [{ x: q.x, z: q.z }];
-      return L.map(function (w) { return { x: w.x, z: w.z, y: y, door: !!w.door }; });
+      const L = planFloor(p, q, y, 7, 0.46) || planFloor(p, q, y, 7, 0.34) || planFloor(p, q, y, 22, 0.4) || planFloor(p, q, y, 45, 0.34) ||
+        (Math.hypot(p.x - q.x, p.z - q.z) < 2.5 ? [{ x: q.x, z: q.z }] : null);
+      return L ? L.map(function (w) { return { x: w.x, z: w.z, y: y, door: !!w.door }; }) : null;
     };
-    if (Math.abs(ay - by) < 0.9) return leg(a, b, by);
+    if (Math.abs(ay - by) < 0.9) {
+      const L = leg(a, b, by);
+      if (L || ay < 1.2 || deep) return L;
+      // the same height in another building (his office, your balcony): down, across and up
+      const W = wingDoor();
+      const down = W ? houseRoute(a, W.out, true) : null, up = down ? houseRoute(W.out, b, true) : null;
+      return up ? down.concat(up) : null;
+    }
     let R = null;
     try { R = CBZ.stairs && CBZ.stairs.route ? CBZ.stairs.route({ x: a.x, y: ay, z: a.z }, { x: b.x, y: by, z: b.z }) : null; } catch (e) { R = null; }
     if (!R || !R.length) return null;
@@ -1792,7 +1800,7 @@
     for (let i = 0; i < R.length; i++) {
       const w = R[i];
       // a hop along one floor is planned round its walls; a flight is walked as it is
-      if (Math.abs(w.y - cur.y) < 0.12 && Math.hypot(w.x - cur.x, w.z - cur.z) > 1.0) { const L = leg(cur, w, w.y); for (let k = 0; k < L.length; k++) out.push(L[k]); }
+      if (Math.abs(w.y - cur.y) < 0.12 && Math.hypot(w.x - cur.x, w.z - cur.z) > 1.0) { const L = leg(cur, w, w.y); if (!L) return null; for (let k = 0; k < L.length; k++) out.push(L[k]); }
       else out.push({ x: w.x, z: w.z, y: w.y, stair: true });
       cur = w;
     }
@@ -1986,7 +1994,7 @@
         onSelect: function () { aideTalk(); } });
     }
     AIDE.ped = ped; AIDE.m = m; AIDE.phase = "enter"; AIDE.t = 0; AIDE.stuck = 0; AIDE.lastD = Infinity;
-    AIDE.standW = st; AIDE.talking = false; AIDE.lent = lent;
+    AIDE.standW = st; AIDE.talking = false; AIDE.lent = lent; AIDE.visitM = null; AIDE.goneT = 0;
     AIDE.route = lent && inRoom(ped)
       ? (clearLine(ped.pos, st, rec.floorY, 0.42) ? [{ x: st.x, z: st.z }] : aisle(ped.pos, st).concat([{ x: st.x, z: st.z }]))
       : entryRoute(st);
@@ -2023,6 +2031,10 @@
     }
     AIDE.ped = null; AIDE.m = null; AIDE.phase = null; AIDE.talking = false; AIDE.out = null; AIDE.lent = null; AIDE.route = null; AIDE.visitM = null;
   }
+  function clearOfDoor(p) {
+    const D = doorway(), rec = ROOM.rec;
+    return !!(D && rec && p.pos && !inRoom(p) && (p.pos.y < rec.floorY - 1 || (Math.hypot(p.pos.x - D.out2.x, p.pos.z - D.out2.z) > 4.5 && Math.hypot(p.pos.x - D.door.x, p.pos.z - D.door.z) > 5)));
+  }
   function tickAide(dt) {
     for (let i = M.aideQ.length - 1; i >= 0; i--) {
       const m = M.aideQ[i];
@@ -2030,7 +2042,8 @@
     }
     const rec = ROOM.rec;
     // the last one is still on his way out: the next waits for the doorway
-    if (AIDE.out && (AIDE.out.dead || !(CBZ.leave && CBZ.leave.busy(AIDE.out)))) AIDE.out = null;
+    // (well clear of it is enough: a visitor has a long way still to go)
+    if (AIDE.out && (AIDE.out.dead || !(CBZ.leave && CBZ.leave.busy(AIDE.out)) || clearOfDoor(AIDE.out))) AIDE.out = null;
     if (!AIDE.ped) {
       if (!AIDE.out && M.aideQ.length && rec && inOffice(rec) && !READ.f && !M.onCall) {
         // urgent first
@@ -2110,7 +2123,7 @@
   const CARS = [];                     // cars at the kerb whose man has gone: { c, d } (off the world unseen)
   const GONE = [];                     // people on their way out (their doors open in front of them)
   function MT() { return CBZ.presidentMeet || null; }
-  function endVisit(v, how, ped) { const T = MT(); if (T && v && !v.over) { try { T.ended(v, how, { name: ped && ped.name }); } catch (e) { console.warn("[presoffice] visit", e); } } }
+  function endVisit(v, how, ped) { const T = MT(); if (T && v && (!v.over || how === "died" || how === "detained")) { try { T.ended(v, how, { name: ped && ped.name }); } catch (e) { console.warn("[presoffice] visit", e); } } }
   function unseenAt(x, y, z) { return !CBZ.leave || CBZ.leave.unseen({ x: x, y: y || 0, z: z }); }
   // the checkpoint (govcomplex.js gateCheckpoint): where you wait, the arch, the step inside it, the kerb
   function gateway() {
@@ -2212,6 +2225,7 @@
     const R = (estate() || {}).rect;
     const here = p && p.pos && R && p.pos.x > R.minX && p.pos.x < R.maxX && p.pos.z > R.minZ && p.pos.z < R.maxZ;
     if (p && inCustody(p)) { endVisit(v, "gone"); return; }
+    if (p && (p.inCar || p.ko > 0)) { GUEST.tryT = 4; return; }
     if (house) {
       const S = CBZ.presidentStaff;
       if (p && here && /^(vp|chief|press)$/.test(who.role)) { p = S && S.lend ? S.lend(who.role) : null; if (!p) { GUEST.tryT = 3; return; } lent = who.role; }
@@ -2322,7 +2336,7 @@
       return;
     }
     p._iOnly = true;
-    AIDE.out = p; GONE.push(p);
+    AIDE.out = p; GONE.push({ p: p, v: m.visit });
     const back = m.back;
     leaveHouse(p, "presoffice:guest", { remove: function (q) {
       badge(q, false);
@@ -2352,7 +2366,7 @@
     const drop = function (how) {
       if (v.stop) v.stop();
       endVisit(v, how, p);
-      AIDE.ped = null; AIDE.m = null; AIDE.phase = null; AIDE.talking = false; AIDE.route = null; AIDE.lent = null;
+      AIDE.ped = null; AIDE.m = null; AIDE.phase = null; AIDE.talking = false; AIDE.route = null; AIDE.lent = null; AIDE.visitM = null;
       if (m.car) CARS.push({ c: m.car, d: m.driver || null, p: p, t: 0 });
       if (!p.dead && how !== "detained") guestOut(p, Object.assign({}, m, { car: null }));
     };
@@ -2379,14 +2393,22 @@
     ++SAY_TOKEN;                                                   // the last caller's "clear the line" is not for this one
     T.talk(v, ped, function (how) {
       AIDE.talking = false;
-      if (how === "detained") return;                              // the agents have him: visitBroken sees the cuffs
+      if (how === "detained") {                                    // the agents have him: visitBroken sees it; if nobody came, he goes
+        M.later.push({ at: CLOCK + 5, fn: function () { if (AIDE.ped === ped) { endVisit(v, "stormed", ped); aideOut(); } } });
+        return;
+      }
       endVisit(v, how, ped);
       M.later.push({ at: CLOCK + (how === "stormed" ? 1.2 : 2.4), fn: function () { if (AIDE.ped === ped && AIDE.phase === "talk") aideOut(); } });
     });
   }
   function tickGuests(dt) {
     const T = MT();
-    for (let i = GONE.length - 1; i >= 0; i--) { if (CBZ.leave && CBZ.leave.busy(GONE[i])) doorsFor(GONE[i]); else GONE.splice(i, 1); }
+    for (let i = GONE.length - 1; i >= 0; i--) {
+      const q = GONE[i], bad = q.p.dead ? "died" : inCustody(q.p) ? "detained" : null;
+      if (bad) { endVisit(q.v, bad, q.p); GONE.splice(i, 1); }        // killed or taken on his way out counts the same
+      else if (CBZ.leave && CBZ.leave.busy(q.p)) doorsFor(q.p);
+      else GONE.splice(i, 1);
+    }
     // a car whose man has gone pulls away, or is gone when nobody looks at it
     for (let i = CARS.length - 1; i >= 0; i--) {
       const q = CARS[i], K = CBZ.motorcade && CBZ.motorcade.kit;

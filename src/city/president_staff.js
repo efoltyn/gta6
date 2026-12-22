@@ -1013,12 +1013,19 @@
     const st = A && A.who === "player" && A.place && A.place.stage && isFinite(A.place.x) ? A.place : null;
     if (st && P && P.pos && Math.hypot(P.pos.x - st.x, P.pos.z - st.z) < 70) {
       const f = st.face != null ? st.face : 0, rx = Math.cos(f), rz = -Math.sin(f), fx = Math.sin(f), fz = Math.cos(f);
-      const near = Math.hypot(P.pos.x - st.x, P.pos.z - st.z) < 6;
-      return { key: "stage", x: st.x + rx * 1.6 - fx * 0.7, z: st.z + rz * 1.6 - fz * 0.7, y: near ? P.pos.y : (st.y || 0), face: f };
+      const O = Ofc(), y = Math.hypot(P.pos.x - st.x, P.pos.z - st.z) < 6 ? P.pos.y : (st.y || 0);
+      // a step behind his shoulder, on whichever side of him there is floor
+      for (const q of [[1.5, -0.7], [-1.5, -0.7], [1.1, -1.2], [-1.1, -1.2], [0, -1.5]]) {
+        const x = st.x + rx * q[0] + fx * q[1], z = st.z + rz * q[0] + fz * q[1];
+        let g0 = y; try { g0 = CBZ.groundAt ? CBZ.groundAt(x, z, y + 0.4) : y; } catch (e) {}
+        if (Math.abs(g0 - y) < 0.35 && (!O || !O.standableAt || O.standableAt(x, z, y, 0.35))) return { key: "stage", x: x, z: z, y: y, face: f };
+      }
     }
     // at the table: you are in the Situation Room, he takes the end of it
     let R = null;
-    try { R = Zp && Zp.sitRoom && P && P.pos ? Zp.sitRoom() : null; } catch (e) { R = null; }
+    // (only asked with you on that floor of the house: asking builds the room)
+    const E = Zp && Zp.site ? (function () { try { return (Zp.site() || {}).rect; } catch (e) { return null; } })() : null;
+    if (E && P && P.pos && (P.pos.y || 0) < 2.5 && P.pos.x > E.minX && P.pos.x < E.maxX && P.pos.z > E.minZ && P.pos.z < E.maxZ) { try { R = Zp.sitRoom ? Zp.sitRoom() : null; } catch (e) { R = null; } }
     if (R && R.rect && R.inRoom && P && P.pos && Math.abs((P.pos.y || 0) - R.floorY) < 2 && R.inRoom(P.pos.x, P.pos.z)) {
       const at = vpTableSpot(R);
       if (at) return at;
