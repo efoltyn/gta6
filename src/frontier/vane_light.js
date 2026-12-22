@@ -24,8 +24,9 @@
   P.ready=()=>!!(D.parts.lens&&D.parts.burner&&D.parts.key);
   // ---- what she says, one thing a visit
   P.topic=(D,d)=>{
+    if(D.ask===1&&D.askOn===d)return null;                                                            // (what she wants she says the second time he comes)
     if(D.light)return D.saidLit?null:(D.saidLit=true,"I slept. Do you know how long it is since I slept? ... It goes over the ceiling. Every seven seconds.");
-    if(D.ask===0){D.ask=1;return"You are looking at the tower. Everybody does. It has not burned since he went out to see to it.";}
+    if(D.ask===0){D.ask=1;D.askOn=d;return"You are looking at the tower. Everybody does. It has not burned since he went out to see to it.";}
     if(D.ask===1){D.ask=2;return"The lens went to Lantern Key, to SALT & PLEDGE. A burner one could get in Southport, at RIGGING & TOOL. The key hangs in his room. I have never asked anybody. I am asking you.";}
     if(P.ready())return"You have it? All of it? Then go up before I change my mind.";
     const w=[!D.parts.lens&&"the lens",!D.parts.burner&&"the burner",!D.parts.key&&"the key in his room"].filter(Boolean);return"Still "+w.join(" and ")+"? There is no hurry. There has not been for thirty-one years.";
