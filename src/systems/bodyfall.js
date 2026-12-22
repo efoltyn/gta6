@@ -455,9 +455,12 @@
   // A LEG GOES: he goes over toward it (the plain falls fall to his left for
   // side +1; the leg's own is written for the right one, like the kneel)
   function legSide(o, P, rd) {
+    if (o.side) { P.side = o.side < 0 ? -1 : 1; return; }            // (the caller knows which)
     const s = o.zone === "legL" ? 1 : o.zone === "legR" ? -1 : 0;
     if (s) P.side = rd.style === "leg" ? -s : s;
   }
+  // on his seat with his back on something, dead ("wall") or hurt and awake ("hurt"): not lying
+  function sat(style) { return style === "wall" || style === "hurt"; }
   // a wall (or a shut door, a locker) this close behind the line he falls along
   function wallBehind(px, pz, py, hx, hz) {
     for (let t = 0.28; t <= 1.12; t += 0.28) if (blockedAt(px + hx * t, pz + hz * t, py, 0.20)) return true;
@@ -645,7 +648,8 @@
     // sits dead against it. Never lying through it, never bent 30 degrees off
     // the round to dodge it.
     if (P.variant === "back" && runSp < 2.2 && CBZ.collide && wallBehind(pos.x, pos.z, py, -Math.sin(yaw0), -Math.cos(yaw0))) {
-      rd.style = "wall"; rd.rate = Math.min(rd.rate, 1.1);
+      if (rd.style !== "hurt") rd.style = "wall";
+      rd.rate = Math.min(rd.rate, 1.1);
       P.drift = 0; P.hx = -Math.sin(yaw0); P.hz = -Math.cos(yaw0);
       const sp = Math.max(0.9, Math.hypot(vx, vz));
       vx = P.hx * sp; vz = P.hz * sp;                       // into the wall: the mover stops him on it
@@ -655,7 +659,7 @@
     // allows either side. Nothing clear? Keep the natural fall: he goes down
     // against the wall and the ends resolve out of it on the floor (tick).
     const ends0 = P.variant === "face" ? [HEAD_FACE, FEET_FACE] : [HEAD_BACK, FEET_BACK];
-    if (rd.style !== "wall" && CBZ.collide && !lieClear(pos.x, pos.z, py, P.hx, P.hz, ends0[0], ends0[1])) {
+    if (!sat(rd.style) && CBZ.collide && !lieClear(pos.x, pos.z, py, P.hx, P.hz, ends0[0], ends0[1])) {
       const base = Math.atan2(P.hx, P.hz) - P.drift;       // the undrifted head direction
       const DR = [FALL_DRIFT, -FALL_DRIFT, FALL_DRIFT * 0.5, -FALL_DRIFT * 0.5];
       for (let i = 0; i < DR.length; i++) {
@@ -691,7 +695,7 @@
     R.t = how === "kept" && fl.phase === "down" ? R.fallT : 0; R.still = 0;      // (he was lying there already: only now he is dead)
     R.tx0 = g.rotation.x || 0; R.tz0 = g.rotation.z || 0;   // any tumble it arrives with eases out
     R.seed = seed;
-    R.edge = o.landed || how === "kept" || rd.style === "wall" ? 0 : 1;          // (is there a floor where he is going to lie? asked once, in tick)
+    R.edge = o.landed || how === "kept" || sat(rd.style) ? 0 : 1;          // (is there a floor where he is going to lie? asked once, in tick)
     R.bedTop = null;
     R.towelTop = null;
     R._tuckL = 0; R._tuckR = 0;
@@ -1238,7 +1242,7 @@
     const kd = fall && fall.phase === "getup" ? Math.max(0, 1 - (fall.gt || 0) / 0.8)
       : down ? 1 : Math.min(1, k * 1.2);
     // sat against a wall he sits on the floor: nothing to lie along
-    if (kd > 0.3 && R.style !== "wall") {
+    if (kd > 0.3 && !sat(R.style)) {
       let fh = floorAt(pos.x + hx * ends[0], pos.z + hz * ends[0], gy + 0.6);
       let ff = floorAt(pos.x - hx * ends[1], pos.z - hz * ends[1], gy + 0.6);
       // On upper floors (e.g. Oval Office), a probe just past a wall or stair lip
@@ -1268,7 +1272,8 @@
     //      joint + mid-segment against solid building/interior/door/car colliders,
     //      plus 13-capsule mesh separation & stacking against nearby corpses. ----
     let uwMoved = false;
-    if (CBZ.collide || CBZ.sweepCircle) {
+    // (not one who sits with his back ON the wall: it held him a quarter of a metre off it, leaning on air)
+    if ((CBZ.collide || CBZ.sweepCircle) && !sat(R.style)) {
       uwMoved = !!unwall(ch, g, pos, dt, R);
       if (a.pos && a.pos !== pos) { a.pos.x = pos.x; a.pos.y = pos.y; a.pos.z = pos.z; }
     }
@@ -1277,7 +1282,7 @@
       if (ucMoved) {
         uwMoved = true;
         // Re-check walls/cars right after corpse separation so we never push into a wall
-        if (CBZ.collide || CBZ.sweepCircle) unwall(ch, g, pos, dt, R);
+        if ((CBZ.collide || CBZ.sweepCircle) && !sat(R.style)) unwall(ch, g, pos, dt, R);
         pos.y = floorAt(pos.x, pos.z, pos.y + 0.5) + (R.corpseLift || 0);
         if (a.pos && a.pos !== pos) { a.pos.x = pos.x; a.pos.y = pos.y; a.pos.z = pos.z; }
       }
@@ -1285,7 +1290,7 @@
     if (ch._ease && !upright) CBZ.rigEaseStep(ch, g, dt);
     // (sat against a wall, his back is on the wall: only the limbs)
     { const kk = Math.min(1, R.t / Math.max(0.2, R.fallT)), up = fall && fall.phase === "getup" ? M.landed(ch) : 1;
-      CBZ.fallFloorFit(ch, g, R.style === "wall" ? 0 : up * Math.max(0, Math.min(1, (kk - 0.62) / 0.38)), dt); }
+      CBZ.fallFloorFit(ch, g, sat(R.style) ? 0 : up * Math.max(0, Math.min(1, (kk - 0.62) / 0.38)), dt); }
     // ---- sleep: on the floor, not sliding, the collapse played out ----
     const settlingWall = uwMoved && R.t < R.fallT + 2.8;
     const still = down && !jolting && !settlingWall && !ch._ease && Math.hypot(R.vx, R.vz) < 0.05;

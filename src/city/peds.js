@@ -6870,7 +6870,7 @@
     if (ped._notedT > 0) ped._notedT -= dt;
 
     // somebody with nothing on puts his back to a wall for a while
-    if (ped._lean ? tickLean(ped) : (active && dpl < 60 && startLean(ped))) return;
+    if (ped._lean ? tickLean(ped) : (active && dpl < 60 && (startHurtSit(ped) || startLean(ped)))) return;
 
     // social: idle peds near each other pause to chat
     if (ped.chatT <= 0 && rng() < 0.04) {
@@ -7017,6 +7017,26 @@
     ped._lean = { x: s.x, z: s.z, nx: s.nx, nz: s.nz, ph: 0, t: now, secs: 14 + roleHash(ped, 0x1EA7) * 26, pose: roleHash(ped, 0x1EA8) < 0.55 ? "foldarms" : "tellPockets" };
     return true;
   }
+  /* SHOT IN THE LEG, AND THE STREET IS QUIET AGAIN: he does not walk it off. He
+     limps to the nearest wall, turns round, lets himself down against it with a
+     hand on the leg, and calls. Half a minute later he pulls himself up and limps
+     on; a while after that he sits down again, if it is still bad. */
+  function startHurtSit(ped) {
+    const lh = ped.char && ped.char.legHurt, now = CBZ.now || 0;
+    if (!lh || lh.sev < 0.32 || now < (ped._hurtNext || 0) || ped.child || ped.controlled || ped.moveOrder || ped.partner || ped.companion || !CBZ.bodyFall) return false;
+    const s = leanSpot(ped); ped._hurtNext = now + (s ? 70000 : 2500);        // (no wall here: a few more steps)
+    if (!s) return false;
+    ped._lean = { x: s.x, z: s.z, nx: s.nx, nz: s.nz, ph: 0, t: now, secs: 22 + roleHash(ped, 0x1EA9) * 14, hurt: lh.side };
+    return true;
+  }
+  function sitHurt(ped, L) {
+    const p = CBZ.body && CBZ.body.phys ? CBZ.body.phys(ped) : null; if (!p) return;
+    // (into the wall behind him; side: the keys are written for the right leg)
+    if (!CBZ.bodyFall.start(ped, { dirX: -L.nx, dirZ: -L.nz, force: 0, dead: false, ko: false, hold: true, style: "hurt", variant: "back", side: L.hurt < 0 ? 1 : -1 })) return;
+    p.down = L.secs; p.air = false; ped.speed = 0; ped.state = "idle"; ped.alarmed = 0;
+    if (CBZ.voice && CBZ.voice.say) CBZ.voice.say(ped, "wounded");
+    ped.char.legHurt.sev *= 0.8;
+  }
   function endLean(ped) { const L = ped._lean; ped._lean = null; if (ped.moveOrder && ped.moveOrder._ln) ped.moveOrder = null; if (L && ped.char && ped.char.pose === L.pose) ped.char.pose = null; }
   function tickLean(ped) {
     const L = ped._lean, now = CBZ.now || 0, d = Math.hypot(ped.pos.x - L.x, ped.pos.z - L.z); L.at = now;
@@ -7031,7 +7051,7 @@
     ped.speed = 0; ped.state = "idle"; ped.target.set(ped.pos.x, 0, ped.pos.z);
     const yaw = Math.atan2(L.nx, L.nz); faceYaw(ped, yaw, 0.8);
     const off = Math.abs(((yaw - ped.group.rotation.y + Math.PI) % 6.2832 + 6.2832) % 6.2832 - Math.PI);
-    if (L.ph === 1) { if (off < 0.12) { L.ph = 2; L.t = now; } return true; }
+    if (L.ph === 1) { if (off < 0.12) { if (L.hurt) { endLean(ped); sitHurt(ped, L); return true; } L.ph = 2; L.t = now; } return true; }
     // how far back: until his shoulders are on it
     const gap = Math.max(0, (ped.pos.x - L.x) * L.nx + (ped.pos.z - L.z) * L.nz + LEAN_D - LEAN_BACK), k = ped.char.group.scale.y || 1;
     ped.char.leanTilt = Math.asin(Math.min(0.26, gap / (LEAN_H * k))); ped.char.leanAt = now;
