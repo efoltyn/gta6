@@ -55,6 +55,7 @@
     if(bad){rec.bad=day();return["They say you cleaned out "+bad+". Walk on.","I know what you did at "+bad+". So does everybody.","We had a quiet street until you went into "+bad+"."][(rec.k||0)%3];}
     if(rec.bad!=null&&day()-rec.bad<3)return"";
     const n=++rec.n;if(n===1)return"";if(n===2)return hail(h);
+    if(n===3&&!rec.first)return["Back again. Good.","You again. That is how I like it.",hail(h)+" The same as last time?"][(rec.k||0)%3];
     if(n===3)return[hail(h)+" "+rec.first+", since we keep meeting.","You are about a good deal. "+rec.first+".",rec.first+" is the name. You have a face one remembers."][(rec.k||0)%3];
     const K=heard();for(const [id,t,on,line] of NEWS)if(t===town&&(K[id]||0)<2&&!(rec.told||"").includes(id)&&on()){K[id]=(K[id]||0)+1;rec.told=(rec.told||"")+" "+id;return line;}
     const L=TALK[town]||[],k=rec.t||0;if(k<L.length){rec.t=k+1;return L[(k+(rec.k||0))%L.length];}return hail(h);
@@ -63,7 +64,9 @@
   F.badName=town=>{const T=F.towns&&F.towns[town];if(!T||!T.shops||!C.cityVendorRefuses)return null;for(const l of T.shops){let r=false;try{r=!!C.cityVendorRefuses({vendor:l});}catch(e){}if(r&&l.building&&l.building.name)return nice(l.building.name);}return null;};
   // ---------------------------------------------------------------- the bodies
   F.local=(p,o)=>{
-    if(!p||!o||!o.id)return;const M=mem(),r=M[o.id]||(M[o.id]={n:0,d:-99,k:Math.floor(H(o.id.length*3.1+[...o.id].reduce((a,c)=>a*31+c.charCodeAt(0)&65535,7),o.town||0,0xc1)*997)});
+    if(!p||!o||!o.id)return;const M=mem();if(M[o.id]&&M[o.id].dead)delete M[o.id];              // (a shop goes on when its keeper is dead: the next one knows nothing of you)
+    const r=M[o.id]||(M[o.id]={n:0,d:-99,k:Math.floor(H(o.id.length*3.1+[...o.id].reduce((a,c)=>a*31+c.charCodeAt(0)&65535,7),o.town||0,0xc1)*997)});
+    if(o.job==="keeper"){r.first="";p._local=o.id;LIVE.set(o.id,{p,o,r});return;}                // (the city names him by his trade)
     if(r.name)p.name=r.name;else if(p.name)r.name=String(p.name);r.first=String(r.name||"").split(" ")[0]||"Sam";p.nameKnown=r.n>=3;p._local=o.id;LIVE.set(o.id,{p,o,r});
   };
   const free=p=>p&&!p.dead&&!p._gone&&!p._dormant&&!(p.ko>0)&&!p.rage&&!p.restraint&&!(p.alarmed>0)&&!/flee|fight|confront|surrender/.test(p.state||"");
@@ -74,7 +77,7 @@
       const p=q.p;if(p.dead){if(!q.r.dead){q.r.dead=true;if(F.save)try{F.save();}catch(e){}}LIVE.delete(id);continue;}if(p._gone||!p._dormant&&C.cityPeds&&C.cityPeds.indexOf(p)<0){LIVE.delete(id);continue;}
       if(now()-q.r.d<AGAIN||P.driving||(g.wanted|0)>0||!p.pos||Math.abs(p.pos.x-you.x)>5||Math.abs(p.pos.z-you.z)>5||Math.abs((p.pos.y||0)-(you.y||0))>1.6||!free(p)||C.cityHasGun&&C.cityHasGun())continue;
       if(C.npcOccluded&&C.camera&&C.npcOccluded(p.pos.x,p.pos.y||0,p.pos.z,C.camera))continue;
-      q.r.d=now();p._faceT=1.5;const s=F.localSays(q.r,q.o.town,hour(),F.badName(q.o.town));p.nameKnown=q.r.n>=3;if(s&&C.citySay)C.citySay(p,s,null,Math.min(7,2+s.length*.05));if(F.save)try{F.save();}catch(e){}break;
+      q.r.d=now();p._faceT=1.5;const s=F.localSays(q.r,q.o.town,hour(),F.badName(q.o.town));if(q.r.first)p.nameKnown=q.r.n>=3;if(s&&C.citySay)C.citySay(p,s,null,Math.min(7,2+s.length*.05));if(F.save)try{F.save();}catch(e){}break;
     }
     // whoever keeps a shop here knows you as well
     const i=F.townHere?F.townHere(you.x,you.z):-1,T=i>=0&&F.towns&&F.towns[i];if(T&&T.shops)for(let k=0;k<T.shops.length;k++){const l=T.shops[k],v=l.building&&l.building.vendor;if(v&&!v._local&&v.pos&&Math.abs(v.pos.x-you.x)<7&&Math.abs(v.pos.z-you.z)<7)F.local(v,{id:"keeper:"+i+":"+nice(l.building.name),town:i,job:"keeper"});}
