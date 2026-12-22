@@ -942,6 +942,19 @@
       return;
     }
     const wanted = g.wanted | 0;
+    // HE GIVES UP: IT LETS GO, STANDS THREE METRES OFF AND BARKS (city/wayout.js
+    // cityHandsUp), until somebody has him or he runs. That is how they are trained.
+    if (wanted > 0 && P && CBZ.cityHandsUp && CBZ.cityHandsUp() && hyp(P.x, P.z, d.pos.x, d.pos.z) < 40) {
+      if (CBZ.predatorRelease) CBZ.predatorRelease(d, "called off");
+      if (CBZ.predatorBreakOff) CBZ.predatorBreakOff(d, 1);
+      d.aggro = false; d.state = "wander"; d.companionBusy = true; d.mood.alert = 1; d.look = P;
+      const far = hyp(P.x, P.z, d.pos.x, d.pos.z), to = Math.atan2(P.z - d.pos.z, P.x - d.pos.x);
+      if (far > 4.2) { d.heading = to; dogMove(d, TROT, dt, true); }
+      else if (far < 2.2) { d.heading = to + Math.PI; dogMove(d, 1.2, dt, false); }
+      else { faceTo(d, P.x, P.z, dt); dogMove(d, 0, dt, false); }
+      if (d.barkCD <= 0) { d.bark = true; d.barkCD = 0.9 + rng() * 0.8; sfxDog("bark", d); }
+      return;
+    }
     if (wanted > 0 && P && !(CBZ.player && CBZ.player.dead) && hyp(P.x, P.z, d.pos.x, d.pos.z) < 140) {
       d.aggro = true; d.state = "charge";
       huntPlayer(d, dt); return;

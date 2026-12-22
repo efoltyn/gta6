@@ -4809,12 +4809,20 @@
      turns at it (a turn is a few seconds, then he lets somebody else). From four
      stars on; a car is a bigger thing to hit. Below that there are few enough. */
   const TURN = [], TURN_T = 3000, IDLE_T = 900, REST_T = 9000;      // ms
+  let turnEnd = -1e9;                   // when the last turn was over: from the ring nobody takes the next one for GAP_T (your moment to run)
+  const GAP_T = 1100;
   let turnAsked = -1e9;                 // when somebody was last told "not now" (two lone officers do not wait for anybody)
   function fireTurn(c) {
     const stars = g.wanted | 0, P = CBZ.player; if (stars < 4) return true;
-    const now = CBZ.now || 0, cap = (stars >= 5 ? 2 : 3) * (P && P.driving ? 2 : 1);
-    for (let i = TURN.length - 1; i >= 0; i--) { const q = TURN[i]; if (q.c.dead || now - q.t > IDLE_T || now < q.t || now - q.from > TURN_T) { q.c._turnRest = now - turnAsked < 1500 && now >= turnAsked ? now + REST_T : 0; TURN.splice(i, 1); } }
+    const now = CBZ.now || 0, wait = ringed();
+    // (the army has it: from the ring one at a time; and where its soldiers are, nobody, unless you come at them)
+    if (wait && CBZ.armyHunt.near() > 0 && P && P.pos && c.pos && Math.hypot(c.pos.x - P.pos.x, c.pos.z - P.pos.z) > 10) return false;
+    // (he has had you for four seconds and you do not move: they have the range, and nobody waits for anybody)
+    const still = wait && (c._eyeT || 0) > 4 && (P.speed || 0) < 0.6;
+    const cap = wait ? (still ? 3 : 1) : (stars >= 5 ? 2 : 3) * (P && P.driving ? 2 : 1);
+    for (let i = TURN.length - 1; i >= 0; i--) { const q = TURN[i]; if (q.c.dead || now - q.t > IDLE_T || now < q.t || now - q.from > TURN_T) { q.c._turnRest = now - turnAsked < 1500 && now >= turnAsked ? now + REST_T : 0; turnEnd = now; TURN.splice(i, 1); } }
     for (let i = 0; i < TURN.length; i++) if (TURN[i].c === c) { TURN[i].t = now; return true; }
+    if (wait && !still && now - turnEnd < GAP_T && now >= turnEnd) return false;
     if ((c._turnRest || 0) > now && now - turnAsked < 1500) return false;
     if (TURN.length >= cap) { turnAsked = now; return false; }
     TURN.push({ c: c, t: now, from: now }); return true;
@@ -4825,19 +4833,19 @@
      round the corner this very moment, that half of you is behind it, or that it is
      dark. From four stars on, on foot, that counts: the first rounds go past you
      and are the warning. 1 = you stand in the open in daylight. */
-  const BREATH = 1.1;                   // s he must have had you before one can hit
+  const BREATH = 1.4;                   // s he must have had you before one can hit (half of it at arm's length)
   function clean(c, dist) {
     const P = CBZ.player; if ((g.wanted | 0) < 4 || !P || P.driving) return 1;
-    if ((c._eyeT || 0) < BREATH && dist > 5) return 0;
+    if (c._eyeT != null && c._eyeT < (dist > 5 ? BREATH : BREATH / 2)) return 0;
     let k = 1; const L = CBZ.clearLineOfFire;
-    if (L && dist > 3) {
+    if (L && dist > 1.6) {
       const nx = (P.pos.z - c.pos.z) / dist * 0.42, nz = -(P.pos.x - c.pos.x) / dist * 0.42, ey = (c.pos.y || 0) + 1.4, py = P.pos.y || 0; let hid = 0;
       if (!L(c.pos.x, ey, c.pos.z, P.pos.x + nx, py + 1.25, P.pos.z + nz)) hid++;
       if (!L(c.pos.x, ey, c.pos.z, P.pos.x - nx, py + 1.25, P.pos.z - nz)) hid++;
       if (!L(c.pos.x, ey, c.pos.z, P.pos.x, py + 0.45, P.pos.z)) hid++;
       k = [1, 0.5, 0.28, 0.15][hid];
     }
-    if ((P.speed || 0) > 3.4) k *= 0.7;                                   // (and you are running: a smaller share of a small one)
+    if ((P.speed || 0) > 3.4) k *= 0.45;                                  // (a man running, at twenty metres, off the shoulder)
     else if (P.crouch && dist > 10) k *= 0.75;
     if (!(CBZ.cityChopperPaints && CBZ.cityChopperPaints()) && !(CBZ.armyEyes && CBZ.armyEyes.light && CBZ.armyEyes.light()) && CBZ.lightAt) { const l = +CBZ.lightAt(P.pos.x, P.pos.z); if (l >= 0) k *= 0.4 + 0.6 * Math.min(1, l); }
     return k;
@@ -4848,7 +4856,8 @@
      the others stand where they are, twenty to forty metres off, and shoot when you
      show yourself. They used to come round every corner at once, and a man who did
      everything right was dead after a minute, before a single soldier was there. */
-  const SHUT_IN = 20, SHUT_OUT = 40, PAIR = [], CORNER_T = 5;
+  const SHUT_IN = 20, SHUT_OUT = 40, PAIR = [], CORNER_T = 5, PAIR_IN = 13, REACH = 27;      // (a rifleman among them reaches 30 m)
+  function ringed() { const P = CBZ.player, A = CBZ.armyHunt; return (g.wanted | 0) >= 5 && !!P && !P.driving && !!(A && A.coming && A.coming()); }
   let pairAt = -1;
   function pairOf(c) {
     if (copClock - pairAt > 0.5 || copClock < pairAt) {
@@ -4859,12 +4868,13 @@
     return PAIR.indexOf(c);
   }
   function ring(c, dx, dz, dist, dt, near) {
-    const P = CBZ.player, A = CBZ.armyHunt;
-    if ((g.wanted | 0) < 5 || !P || P.driving || !(A && A.coming && A.coming())) return false;
+    if (!ringed()) return false;
     const n = pairOf(c);
     if (n >= 0) {
       // (the two who follow: the first goes round the corner, the second when he is there)
-      if (c.sees) { c._cornerT = 0; return false; }
+      // and they keep their distance: they are there to see where you are, not to take
+      // you at arm's length (most of what he lost he lost between five and twelve metres)
+      if (c.sees) { c._cornerT = 0; if (dist < PAIR_IN) stepTo(c, -dx, -dz, c.baseSpeed * 0.5, dt, near); else if (dist > REACH) stepTo(c, dx, dz, c.baseSpeed, dt, near); else holdFace(c, dx, dz, dt, near); return true; }
       c._cornerT = (c._cornerT || 0) + dt;
       if (c._cornerT > CORNER_T * (1 + n)) return false;
       holdFace(c, dx, dz, dt, near); return true;

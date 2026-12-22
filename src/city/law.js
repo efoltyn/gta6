@@ -475,6 +475,10 @@
   // ============================================================
   L.roe = function (c, tgt, isPlayer, stars, firedUpon, arrestFirst) {
     if (isPlayer) {
+      // HE GIVES UP: whatever he did, it is the ladder again, and one of them walks up
+      // with the cuffs (city/wayout.js cityHandsUp). At four and five stars there was
+      // no ladder at all, so nobody shot him, and nobody came for him either.
+      if (CBZ.cityHandsUp && CBZ.cityHandsUp()) return "nonlethal";
       if (stars >= 4 || firedUpon) return "shoot";
       // no Chief holds the stand-down order: they are quicker to it, and still say it
       // first. (It was "shoot" from two stars on: a man who robbed a till and then

@@ -105,17 +105,22 @@
     return slant < AIR_R * (L > 0.6 ? 1 : 0.25 + L * 0.6);
   }
   // ---- what a round at you does ----------------------------------------------------------
-  const FIRE_MAX = 62, WARN_T = 2.4, CLOSE_T = 7;            // health a second; s over your head; s until they have the range
+  const FIRE_MAX = 34, WARN_T = 2.4, CLOSE_T = 7;            // health a second; s over your head; s until they have the range
   const FIRE = { from: -99, any: -99, bank: 0, at: 0, roll: 90017 };
   function roll() { FIRE.roll = (Math.imul(FIRE.roll, 1103515245) + 12345) & 0x7fffffff; return FIRE.roll / 0x7fffffff; }
-  function contact() { if (CLOCK - FIRE.any > 6) FIRE.from = CLOCK; FIRE.any = CLOCK; }
+  // (four seconds out of their sight and they must find the range again: whoever
+  // moves from cover to cover gets the warning every time. The drone sees you all
+  // the while, but it does not hold their rifles: it used to count, and nobody who
+  // had once been found got a second warning.)
+  function contact() { if (CLOCK - FIRE.any > 4) FIRE.from = CLOCK; FIRE.any = CLOCK; }
   function hit(dmg, imp, by) {
     const P = CBZ.player; if (!(dmg > 0) || !P || !P.pos) return dmg;
     if (imp && (imp.cause === "bomb" || imp.kind === "blast")) return Math.min(dmg, 95);
     contact();
     if (CBZ.wayOut && CBZ.wayOut.holding()) return 0;                      // your hands are up
     const t = CLOCK - FIRE.from, d = by && by.pos ? hyp(by.pos.x, by.pos.z, P.pos.x, P.pos.z) : 40, k = Math.max(0, Math.min(1, (t - WARN_T) / CLOSE_T)), sp = Math.abs(P.speed || 0);
-    FIRE.bank = Math.min(FIRE_MAX * 0.7, FIRE.bank + (CLOCK - FIRE.at) * FIRE_MAX); FIRE.at = CLOCK;
+    const max = FIRE_MAX * (sp > 5 ? 0.6 : sp > 2 ? 0.8 : P.crouch ? 0.85 : 1);
+    FIRE.bank = Math.min(max * 0.7, FIRE.bank + (CLOCK - FIRE.at) * max); FIRE.at = CLOCK;
     if (t < WARN_T) return 0;
     const L = CBZ.lightAt ? safe(function () { return CBZ.lightAt(P.pos.x, P.pos.z); }, 1) : 1;
     const p = (0.05 + 0.2 * k) * (d > 180 ? 0.12 : d > 90 ? 0.5 : 1) * (sp > 5 ? 0.42 : sp > 2 ? 0.7 : 1) * (P.crouch ? 0.75 : 1) * (0.5 + 0.5 * L);
@@ -124,7 +129,7 @@
     FIRE.bank -= v; return v > 1 ? v : 0;
   }
   function saw(P, kind, by) {
-    contact(); SAW[kind] = CLOCK; last = { x: P.pos.x, z: P.pos.z, t: CLOCK, by: kind, who: by || null };
+    if (kind !== "air") contact(); SAW[kind] = CLOCK; last = { x: P.pos.x, z: P.pos.z, t: CLOCK, by: kind, who: by || null };
     g.cityLastKnown = { x: P.pos.x, z: P.pos.z, t: CBZ.now };
   }
   function sees(kind) { return on() && (kind ? CLOCK - SAW[kind] < HOLD : CLOCK - Math.max(SAW.ground, SAW.air) < HOLD); }

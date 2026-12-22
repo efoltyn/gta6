@@ -117,7 +117,12 @@
   // ================================================================
   //  HANDS UP
   // ================================================================
-  function facing() { const E = CBZ.armyEyes, l = E && E.sees && E.sees("ground") ? E.last() : null, s = l && l.who; return s && !s.dead && s.pos ? s : null; }
+  function facing() { const E = CBZ.armyEyes, l = E && E.sees && E.sees("ground") ? E.last() : null, s = l && l.who; if (s && !s.dead && s.pos) return s;
+    // the police stand further off now (city/police.js ring): whoever of them has you in
+    // his sight is somebody to give up to. (Close by, the officer's own menu has it.)
+    const P = CBZ.player, K = CBZ.cityCops || []; let b = null, bd = 45;
+    if (P && P.pos) for (let i = 0; i < K.length; i++) { const c = K[i]; if (!c || c.dead || !c.sees || !c.pos || c.ko > 0) continue; const d = hyp(c.pos.x, c.pos.z, P.pos.x, P.pos.z); if (d > 6 && d < bd) { bd = d; b = c; } }
+    return b; }
   function handsUp() {
     const P = CBZ.player; if (!P || UP || P.driving) return false;
     UP = { x: P.pos.x, z: P.pos.z, t: 0 }; g._citySurrender = true; if (CBZ.playerChar) CBZ.playerChar.handsUp = true;
@@ -128,22 +133,30 @@
      you in theirs already? Whoever asks it before he shoots stops in the same frame:
      the soldiers (city/armyrealm.js cwHostile), officers and SWAT (city/police.js
      fireAt), guards and garrison (city/peds.js npcAttack), both helicopters
-     (city/armyhunt.js air). A gang asks nobody. */
+     (city/armyhunt.js air), and the police dog (city/dogs.js k9Brain). A gang asks
+     nobody. */
   CBZ.cityHandsUp = function () { return !!UP || !!g.busted || !!g._citySurrender || !!(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on && CBZ.cuffedPlayer.on()); };
   function drop() { UP = null; g._citySurrender = false; if (CBZ.playerChar && !g.busted) CBZ.playerChar.handsUp = false; }
   function upStep(dt) {
     const P = CBZ.player; if (!UP) return;
     if (!P || P.dead || g.busted || (g.wanted | 0) < 1) { UP = null; g._citySurrender = false; return; }
     const gun = CBZ.isAimingWeapon && safe(function () { return CBZ.isAimingWeapon(); }, false);
-    if (gun || P.driving || hyp(P.pos.x, P.pos.z, UP.x, UP.z) > 1.6) { drop(); return; }
+    // RUNNING AWAY IS WHAT YOU DO, NOT WHAT IS DONE TO YOU. (P.speed is how fast you
+    // want to go, systems/physics.js.) It used to be a distance from where you stood: the
+    // police dog dragged him three metres with his hands up, that was "he runs", and all
+    // of them fired again.
+    if ((P.speed || 0) > 0.6) UP.ran = (UP.ran || 0) + P.speed * dt;
+    if (gun || P.driving || UP.ran > 1.6) { drop(); return; }
     // (they stay up until somebody has you: the arrest takes a moment, and in that
     // moment nobody knew any more that you had given up. 180 rounds in twelve seconds)
-    UP.t += dt; if (UP.t > 4 && !UP.asked && CBZ.cityBust) { UP.asked = true; safe(function () { CBZ.cityBust({ peaceful: true, _noTake: true }); }); }
-    if (UP && UP.asked && UP.t > 12) UP.asked = false, UP.t = 0;
+    // An officer walks up and does it with his hands (city/law.js: the ladder is back). Only
+    // where there is none, or none gets to you, it is over without one.
+    UP.t += dt; if ((UP.lookT = (UP.lookT || 0) - dt) <= 0) { UP.lookT = 1; UP.cop = false; const K = CBZ.cityCops || []; for (let i = 0; i < K.length && !UP.cop; i++) UP.cop = !!K[i] && !K[i].dead && !(K[i].ko > 0) && !!K[i].pos && hyp(K[i].pos.x, K[i].pos.z, P.pos.x, P.pos.z) < 70; }
+    if (UP.t > (UP.cop ? 40 : 4) && CBZ.cityBust && !(CBZ.arrest && CBZ.arrest.active && CBZ.arrest.active())) { UP.t = 0; safe(function () { CBZ.cityBust({ peaceful: true, _noTake: true }); }); }
   }
   function wire() {
     const I = CBZ.interactions; if (!I || !I.registerFixtures) return false;
-    I.registerFixtures({ id: "soldiers", kind: "soldiers", prio: 40, reach: function () { return 80; }, dot: function () { return 0.35; }, name: function () { return "Soldiers"; },
+    I.registerFixtures({ id: "soldiers", kind: "soldiers", prio: 40, reach: function () { return 80; }, dot: function () { return 0.35; }, name: function () { const s = facing(); return s && s.kind === "cop" ? "Police" : "Soldiers"; },
       list: function () { const s = (g.wanted | 0) >= 1 && !UP ? facing() : null; return s ? [{ x: s.pos.x, z: s.pos.z, y: s.pos.y }] : null; },
       verbs: [{ id: "army-hands-up", prio: 90, forceYes: true, label: "Hands up", canShow: function () { return !UP && !g.busted; }, onSelect: function () { handsUp(); } }] });
     return true;
