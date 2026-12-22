@@ -376,8 +376,15 @@
     }
     // an arterial never runs alongside a freeway (it would share its verge):
     // a line that close is dropped and the superblock simply grows
+    /* ...AND FAR ENOUGH OFF FOR THE BRIDGES BESIDE IT TO COME DOWN. Every street
+       that crosses a freeway goes over it, and its ramp is 60 to 90 m long. With
+       40 m between them the avenue along Kingsport's Coast Freeway met all seven
+       of those ramps half way up: it ran into a wall 3.2 m high, went on behind
+       the other wall, and the traffic drove through both. (The owner's uniform
+       city keeps its lines; its three ramps are only made short enough.) */
+    const RAMP_ROOM = 6 + 72 + 3;                   // bridge end, ramp, a car's length of level road
     function hugs(ax, v) {
-      for (const c of corridors) if (c.ax === ax && Math.abs(c.at - v) < c.half + tier.artW / 2 + 40) return true;
+      for (const c of corridors) if (c.ax === ax && Math.abs(c.at - v) < c.half + tier.artW / 2 + (c.grade || spec.uniform ? 40 : RAMP_ROOM)) return true;
       return false;
     }
     for (let k = xs.length - 1; k >= 0; k--) if (hugs("x", xs[k])) xs.splice(k, 1);
@@ -1046,7 +1053,7 @@
               const o = P.overpasses[oi];
               if (o.street !== e[0].id) continue;
               const coord = e[0].axis === "x" ? qz : qx;
-              if (coord >= o.a0 - 92 && coord <= o.a1 + 92) { onOvp = true; break; }
+              if (coord >= o.a0 - (o.ramp || 90) - 2 && coord <= o.a1 + (o.ramp || 90) + 2) { onOvp = true; break; }
             }
             if (onOvp) continue;
           }
@@ -2942,6 +2949,18 @@
         P.overpasses.push({ street: s.id, axis: s.axis, at: s.at, over: c.name, fwAxis: c.ax, fwAt: c.at, a0: along - c.half - 6, a1: along + c.half + 6, w: s.w, k: s.k });
       }
     }
+    // a ramp is 90 m, or as long as the next street across leaves it (never under 60: one in eight)
+    for (const o of P.overpasses) {
+      let room = 90;
+      for (const t of P.streets) {
+        if (!t.axis || t.axis === o.axis || t.pts.length !== 2) continue;
+        const lo = Math.min(t.a0, t.a1), hi = Math.max(t.a0, t.a1), h = t.w / 2;
+        if (o.at < lo - 1 || o.at > hi + 1) continue;
+        const d = t.at > o.a1 ? t.at - h - o.a1 : t.at < o.a0 ? o.a0 - t.at - h : 1e9;
+        if (d < room + 3) room = d - 3;
+      }
+      o.ramp = Math.max(60, r2(room));
+    }
     // diamond interchanges: the overpasses nearest the CBD and the midtown,
     // one per freeway leg (never two within 1.2 km on one leg)
     (function pickInterchanges() {
@@ -2985,8 +3004,8 @@
           else if (o.axis === "x") fx = b.x < o.at ? b.x + b.w / 2 : b.x - b.w / 2;
           else fz = b.z < o.at ? b.z + b.d / 2 : b.z - b.d / 2;
           const d = o.axis === "x"
-            ? segDist(fx, fz, o.at, o.a0 - 92, o.at, o.a1 + 92)
-            : segDist(fx, fz, o.a0 - 92, o.at, o.a1 + 92, o.at);
+            ? segDist(fx, fz, o.at, o.a0 - o.ramp - 2, o.at, o.a1 + o.ramp + 2)
+            : segDist(fx, fz, o.a0 - o.ramp - 2, o.at, o.a1 + o.ramp + 2, o.at);
           if (d <= 18) return false;
         }
         return true;
@@ -3377,6 +3396,18 @@
     }
     P.ms = Date.now() - T0;
     P.stats = stats(P);
+    // no tree stands in a house (a park's trees are planted before the last houses round it are)
+    {
+      const G = new Map(), C = 64, key = function (i, j) { return i * 100003 + j; };
+      for (const b of P.bldgs) { const r = Math.hypot(b.w, b.d) / 2; for (let i = Math.floor((b.x - r) / C); i <= Math.floor((b.x + r) / C); i++) for (let j = Math.floor((b.z - r) / C); j <= Math.floor((b.z + r) / C); j++) { const k = key(i, j); let l = G.get(k); if (!l) G.set(k, l = []); l.push(b); } }
+      P.trees = P.trees.filter(function (t) {
+        for (const b of G.get(key(Math.floor(t.x / C), Math.floor(t.z / C))) || []) {
+          const c = Math.cos(b.rot || 0), n = Math.sin(b.rot || 0), dx = t.x - b.x, dz = t.z - b.z;
+          if (Math.abs(dx * c - dz * n) < b.w / 2 + 0.4 && Math.abs(dx * n + dz * c) < b.d / 2 + 0.4) return false;
+        }
+        return true;
+      });
+    }
     return P;
   }
 

@@ -3062,7 +3062,8 @@
       for (const road of city.roads) {
         if (road === own) continue;
         const half = road.len / 2 + 0.7;
-        const travelHalf = ((road.lanesPerDir || 2) * (road.laneW || 3.6)) + 0.7;
+        // (a freeway has no kerb to stand on: its whole deck, hard shoulder and all)
+        const travelHalf = (road.district === "highway" && road.median ? road.w / 2 : (road.lanesPerDir || 2) * (road.laneW || 3.6)) + 0.7;
         if (road.vertical) {
           if (Math.abs(x - road.x) < travelHalf && Math.abs(z - road.z) < half) return true;
         } else if (Math.abs(z - road.z) < travelHalf && Math.abs(x - road.x) < half) return true;

@@ -72,7 +72,7 @@
   const PAD_R = 6;          // pad corner radius at an arterial junction
   const RJ = 6;             // junction leg stub: the kerb returns live inside it
   const PAR_H = 1.07, PAR_W = 0.4;
-  const RAMP_LEN = 90;      // == metro.js roadRecords ramp / CBZ.roadDeckY
+  const RAMP_LEN = 90;      // == metro.js roadRecords ramp / CBZ.roadDeckY (shorter where the plan says: overpass `ramp`)
   const CORR_PAD = 10;      // freeway corridor exclusion = half + 10 (blocks keep the same clearance)
   const BANK = 14;          // land stops this far outside the river's half width (the continent carves the bank)
   const CELL = 32;          // floor bucket
@@ -231,7 +231,7 @@
         const o = s.ovs[i];
         if (a <= o.lo || a >= o.hi) continue;
         const d = Math.min(a - o.lo, o.hi - a);
-        const t = Y.deck * Math.min(1, d / RAMP_LEN);
+        const t = Y.deck * Math.min(1, d / o.rl);
         if (t > y) y = t;
       }
       return y;
@@ -285,11 +285,12 @@
       if (!s) continue;
       let c = null;
       for (const cc of P.corridors || []) if (cc.name === o.over && Math.abs(cc.at - o.fwAt) < 0.5) c = cc;
-      const ov = { s: s, o: o, b0: o.a0, b1: o.a1, lo: Math.max(s.a0, o.a0 - RAMP_LEN), hi: Math.min(s.a1, o.a1 + RAMP_LEN),
+      const rl = o.ramp || RAMP_LEN, ov = { s: s, o: o, rl: rl, b0: o.a0, b1: o.a1, lo: Math.max(s.a0, o.a0 - rl), hi: Math.min(s.a1, o.a1 + rl),
         fwAt: o.fwAt, half: c ? c.half : 15.3, slipGaps: [] };
       s.ovs.push(ov); S.ovps.push(ov);
       // a junction ON the ramp cannot be at grade: the crossing street dead-ends
-      // at the retaining wall (reported to the integrator)
+      // at the retaining wall. (The plan leaves the ramps room now, metroplan.js
+      // RAMP_ROOM and `ramp`: none is left. This is what would happen.)
       for (const nn of s.nodes) if (nn.pos > ov.lo - nn.hc && nn.pos < ov.hi + nn.hc) nn.n.skip = true;
     }
 
@@ -712,7 +713,7 @@
       else { const t = (d - sl.plateau) / sl.L; g = 1 - t * t * (3 - 2 * t); }
       return Y.fw + 0.022 + (top - Y.fw - 0.022) * g;
     }
-    function deckOn(ov, a) { const d = Math.min(a - ov.lo, ov.hi - a); return d <= 0 ? 0 : Y.deck * Math.min(1, d / RAMP_LEN); }
+    function deckOn(ov, a) { const d = Math.min(a - ov.lo, ov.hi - a); return d <= 0 ? 0 : Y.deck * Math.min(1, d / ov.rl); }
     S.slipY = slipY;
 
     // ---------------- rail: sections, elevation, crossings, bridges, stations -------
@@ -1678,7 +1679,7 @@
       if (d.w1 && a1 - a0 > 5.5) st.push(a1 - 5);
       for (const o of s.ovs) {
         for (let a = Math.ceil(o.lo / 4) * 4; a < o.hi; a += 4) if (a > a0 && a < a1) st.push(a);
-        const kink = Y.road / Y.deck * RAMP_LEN;             // where the linear ramp leaves the road level
+        const kink = Y.road / Y.deck * o.rl;             // where the linear ramp leaves the road level
         for (const b of [o.lo, o.lo + kink, o.b0, o.b1, o.hi - kink, o.hi]) if (b > a0 && b < a1) st.push(b);
       }
       st.push(a1);
