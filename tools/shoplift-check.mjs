@@ -58,6 +58,11 @@ ok(row(near) < clean * 0.5 && row(far) < clean * 0.5, "sell: minutes old, everyb
 wait(120); const a = row(near), b = row(far); ok(a < clean * 0.5 && b === clean, "sell: later, only the town it came from", "$" + a + " here, $" + b + " one town over");
 g.wanted = 2; ok(row(far) < clean * 0.5, "sell: with the police after you, nobody pays clean money"); g.wanted = 0;
 ok(row(junk) === clean, "sell: Gang City's own broker is another town to Red Bluff");
+// ---- who buys what (a motel desk offered $48,603 for the valuables in your pocket)
+{ const had = Object.assign({}, g.cityInv); for (const k of Object.keys(g.cityInv)) delete g.cityInv[k]; E.add("Tennis Bracelet", 1); E.add("Flat TV", 1); let x = 600; const buys = (k) => row(shop(k, "Red Bluff", (x += 40)));
+  const no = ["motel", "food", "bar", "barber", "hardware", "gas"].filter((k) => buys(k) > 0); ok(!no.length, "buys: nobody at a desk, a bar or a pump deals in jewellery and televisions", no.join(", ") || "none of six");
+  const J = E.sellPrice("Tennis Bracelet", "jewelry"), T = E.sellPrice("Flat TV", "electronics"); ok(buys("jewelry") === J && buys("electronics") === T && buys("pawn") > J, "buys: a jeweller takes the bracelet, an electronics shop the set, a pawnbroker both", "$" + J + ", $" + T);
+  for (const k of Object.keys(g.cityInv)) delete g.cityInv[k]; Object.assign(g.cityInv, had); }
 // ---- safe
 { const z = zones.filter((q) => q.id === "shop-counter-open")[0], opt = z && z.options.filter((o) => o.id === "till-safe")[0], hw = shop("hardware", "Red Bluff", 400); at(400, -3);
   ok(z && !z.find(400, -3), "safe: with the clerk standing there it is not offered"); hw.building.vendor = null; const t = z && z.find(400, -3), held = C.cityTill.holds(hw, { point: "safe" }).amount;
