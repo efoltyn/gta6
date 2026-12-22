@@ -232,8 +232,10 @@
   };
   CBZ.arrayDoor = GO_ARRAY;             // (core/heldpack.js hangs the same one on what it packs)
   function goDrop(a) {
+    if (a._cbzZ) { GO.live.delete(a); return true; }                                             // (packed already, core/heldpack.js)
     const gl = goGL(), K = gl && self.__cbzGLAttr.get(gl), b = K && K.get(a);
     if (!b || !b.buffer || b.version !== a.version || !a._cbzArr) return false;   // not on the GPU as it stands
+    if (CBZ.held && CBZ.held.after(a)) { GO.live.delete(a); return true; }                       // (packed instead: nobody has to fetch it back)
     GO.droppedMB += a._cbzArr.byteLength / 1048576; GO.dropped++;
     a._cbzArr = null; a._cbzGone = true;
     GO.live.delete(a);
@@ -1758,7 +1760,8 @@
     }
     _rpOut.length = 0;
   }
-  function dropUploaded() { this.array = null; CBZ.freedStaticArrays = true; }
+  // (a phone packs it instead: core/heldpack.js after)
+  function dropUploaded() { if (CBZ.held && CBZ.held.after(this)) return; this.array = null; CBZ.freedStaticArrays = true; }
   function buildRoom(m) {
     const R = m._cbzRoom, g = m.geometry;
     if (R.built) { m._cbzPacked = false; return; }
@@ -2879,7 +2882,7 @@
               o.raycast = _noop;
               const ix = g.index;
               if (ix && ix.array) {
-                if (ix._cbzUploaded) { ix.array = null; CBZ.freedStaticArrays = true; }
+                if (ix._cbzUploaded) dropUploaded.call(ix);
                 else ix.onUpload(dropUploaded);
               }
             }
@@ -2887,7 +2890,7 @@
               if (!gpuOnly && k === "position") continue;
               const a = g.attributes[k];
               if (!a || a.isInterleavedBufferAttribute || !a.array) continue;
-              if (a._cbzUploaded) { a.array = null; CBZ.freedStaticArrays = true; }
+              if (a._cbzUploaded) dropUploaded.call(a);
               else a.onUpload(dropUploaded);
               freed++;
             }
