@@ -257,6 +257,9 @@
     return dx * dx + dz * dz < 0.5;
   }
 
+  // where the answer buttons stand while a question is up (city/campaign_ui.js), else null
+  let stackTop = 1e9;
+  function answers() { const U = CBZ.campaignUI; try { return U && U.answersRect ? U.answersRect() : null; } catch (e) { return null; } }
   function place(s, dt) {
     const cam = CBZ.camera;
     if (!cam) { s.el.style.visibility = "hidden"; return; }
@@ -314,6 +317,18 @@
       if (s.occ) alpha *= 0.28;
       if (edge) alpha = Math.max(alpha, 0.8);
     }
+    /* THE ANSWERS HAVE THEIR PLACE, THE WORDS STAND ABOVE IT. A line whose head
+       is behind the answer buttons, or that rides the edge beside them, was
+       read through "Stop them" (page run 2026-12-22, a phone). */
+    const A = answers();
+    if (A) {
+      const bw = (s.el.offsetWidth || 0) * scale, bh = (s.el.offsetHeight || 0) * scale;
+      if (x + bw / 2 > A.left - 8 && x - bw / 2 < A.right + 8 && y > A.top - 10 && y - bh < A.bottom + 10) {
+        y = Math.max(bh + 8, Math.min(A.top - 12, stackTop));
+        stackTop = y - bh - 6;                                       // (two of them: one above the other)
+        x = Math.max(bw / 2 + 8, Math.min(w - bw / 2 - 8, x));
+      }
+    }
     s.el.style.visibility = "";
     s.el.style.transform = "translate(" + Math.round(x) + "px," + Math.round(y) + "px) translate(-50%,-100%) scale(" + scale.toFixed(2) + ")";
     s.el.style.setProperty("--a", alpha.toFixed(2));
@@ -327,9 +342,12 @@
     if (!live.length) return;
     if (!playing()) { clear(); return; }
     if (CBZ.camera) CBZ.camera.updateMatrixWorld();
+    stackTop = 1e9;
     for (let i = live.length - 1; i >= 0; i--) {
       const s = live[i];
       s.t += dt;
+      // the question stays to be read for as long as it waits for its answer
+      if (s.opts.asking && answers()) s.t = Math.min(s.t, s.life * 0.5);
       if (s.t >= s.life || (!s.phone && downed(s.spk))) { drop(i); continue; }
       if (s.t > s.life - 0.3 && !s.el.classList.contains("out")) s.el.classList.add("out");
       if (!s.phone) { const p = spot(s.spk); if (p) s.d = playerDist(p); }
