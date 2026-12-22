@@ -155,7 +155,7 @@
   // a chair nobody has and nobody is on his way to: by the thumb as well (on a phone it was a tap on the chair, and the bar offered to tackle whoever sat beside it)
   function chair() {
     const P = CBZ.player; if (!S || !R || !P || !P.pos || P.dead || P._propSeat || P._propBed || !R.has(P.pos, 0.4) || CBZ.propArcActive && CBZ.propArcActive(P)) return null; let best = null, bd = 1.5;
-    for (const q of R.seats) { if (q.occupant || S.at.some(function (w) { return w.seat === q && w.st !== "gone" && w.st !== "leave"; })) continue; const d = hyp(q, P.pos); if (d < bd) { bd = d; best = q; } } return best;
+    for (const q of R.seats) { if (q.occupant || S.at.some(function (w) { return w.seat === q && /^(wait|walk|sit)$/.test(w.st); })) continue; const d = hyp(q, P.pos); if (d < bd) { bd = d; best = q; } } return best;
   }
   CBZ.dockWords.push(function () { const q = chair(); return q ? { name: S.lot.building.vendor && S.lot.building.vendor.name || "", set: [{ id: "supper-chair", label: "Sit down", fn: function () { if (CBZ.propSit) CBZ.propSit(CBZ.player, q); } }] } : null; });
 
