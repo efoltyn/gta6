@@ -2519,7 +2519,7 @@
     if (MOTEL) tend(MOTEL, live);
     for (const e of STOOD) if (e.M && e.M.group.parent) tend(e.M, live);
     if (!live || !MATS) return;
-    const nt = CBZ.nightAmount == null ? 0 : Math.max(0, Math.min(1, CBZ.nightAmount));
+    const nt = CBZ.litAmount == null ? 0 : Math.max(0, Math.min(1, CBZ.litAmount));
     if (Math.abs(nt - _nt) <= 0.03) return;
     _nt = nt;
     MATS.signMotel.emissiveIntensity = 0.06 + nt * 0.7; MATS.signBoard.emissiveIntensity = 0.04 + nt * 0.6;

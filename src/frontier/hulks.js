@@ -99,5 +99,5 @@ vHulkN=mat3(modelMatrix)*normal;
   };
   // the lit windows come up with the dark (one material: the lamps' own hour)
   let last=-1;
-  C.onUpdate&&C.onUpdate(41.96,()=>{const n=Math.max(0,Math.min(1,((C.nightAmount||0)-.12)/.5));if(GLOW&&Math.abs(n-last)>.01){last=n;GLOW.color.setScalar(n*.95);GLOW.visible=n>.02;}});
+  C.onUpdate&&C.onUpdate(41.96,()=>{const n=Math.max(0,Math.min(1,((C.litAmount||0)-.12)/.5));if(GLOW&&Math.abs(n-last)>.01){last=n;GLOW.color.setScalar(n*.95);GLOW.visible=n>.02;}});
 })(window.CBZ);

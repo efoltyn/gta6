@@ -41,7 +41,7 @@
   };
   let acc=0;
   if(C.onUpdate)C.onUpdate(41.899,dt=>{
-    if((acc+=dt||0)<1.5)return;acc=0;const p=C.player&&C.player.pos;if(!p||C.game&&C.game.mode&&C.game.mode!=="city"||(C.nightAmount||0)<.12)return;
+    if((acc+=dt||0)<1.5)return;acc=0;const p=C.player&&C.player.pos;if(!p||C.game&&C.game.mode&&C.game.mode!=="city"||(C.litAmount||0)<.12)return;
     for(const s of SITES){if(!s.A||Math.abs(p.x-s.x)>420||Math.abs(p.z-s.gate)>420)continue;if(!F.capitalLight(s.A,s))continue;const h=C.cityHour?C.cityHour():20,share=h>=6&&h<s.late?.8:.22;if(C.cityInteriorGlowLamp)for(const q of s.box)C.cityInteriorGlowLamp(q[0],q[1],-1,q[4],q[2],q[3],share);}
   });
 })(window.CBZ);

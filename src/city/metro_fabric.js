@@ -740,7 +740,7 @@
   let lateT = 0;
   function tick(dt) {
     const n = CBZ.nightAmount == null ? 0 : Math.max(0, Math.min(1, CBZ.nightAmount));
-    U.uMfNight.value = n;
+    U.uMfNight.value = n * (1 - (CBZ.blackoutNow || 0));
     dt = +dt || 0.016;
     const hour = typeof CBZ.hourSeconds === "function" ? Math.max(1, CBZ.hourSeconds()) : 60;
     if (n > 0.85) lateT = Math.min(1, lateT + dt / (hour * 5));

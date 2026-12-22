@@ -1024,7 +1024,7 @@
     roomsForCamera();
     if (!built) return;
     lampFlush();
-    var n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
+    var n = CBZ.litAmount == null ? 0 : CBZ.litAmount;
     // quantize so we only write the shared materials when the value moves —
     // turns this into a no-op on the vast majority of frames.
     var q = Math.round(n * 40) / 40;
