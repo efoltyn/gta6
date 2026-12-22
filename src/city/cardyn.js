@@ -181,7 +181,9 @@
     P.fBias = FRONT_BIAS;                // (why a tall car pushes wide is its weight now, not a number for it)
     P.rBias = clamp(1 - REAR_DRIFT_K * (drift - 1), 0.85, 1.08);   // FEEL drift 1.35 (muscle) -> rear 0.96: loose, not a spinner
     const turnMul = clamp((D.turn || 2.6) / 2.6, 0.4, 1.7);
-    P.alphaPeak = (0.085 + 0.035 * roll) / Math.sqrt(turnMul);   // stiff sidewalls peak early
+    const gr = D.ground || null;         // city/groundgrip.js: how it drags, how late it lets go, what a slide keeps
+    P.rollRes = ROLL_RES + (gr ? gr.roll : 0); P.slide = gr ? gr.slide : SLIDE_RATIO;
+    P.alphaPeak = (0.085 + 0.035 * roll) / Math.sqrt(turnMul) * (gr ? gr.soft : 1);   // stiff sidewalls peak early
     P.steerLock = D.steerLock || 0.56;
     P.steerRate = Math.sqrt(turnMul);
     P.top = Math.max(5, D.top || 35);
@@ -216,9 +218,9 @@
   // tyre lateral force shape, in units of the axle's lateral budget.
   // s = slip / peak slip. Rises (stiffness 2/peak), peaks at s=1, falls to
   // SLIDE_RATIO by s = 1+SLIDE_SPAN.
-  function tyreShape(s) {
+  function tyreShape(s, slide) {
     const m = s < 0 ? -s : s;
-    const f = m <= 1 ? m * (2 - m) : 1 - (1 - SLIDE_RATIO) * Math.min(1, (m - 1) / SLIDE_SPAN);
+    const f = m <= 1 ? m * (2 - m) : 1 - (1 - (slide || SLIDE_RATIO)) * Math.min(1, (m - 1) / SLIDE_SPAN);
     return s < 0 ? -f : f;
   }
 
@@ -349,7 +351,7 @@
         latCapF *= latF0;
         const s = alphaF / P.alphaPeak;
         if (Math.abs(s) > sFmax) sFmax = Math.abs(s);
-        FyF = -latCapF * tyreShape(s);
+        FyF = -latCapF * tyreShape(s, P.slide);
       }
       S.alphaF = alphaF;
 
@@ -376,13 +378,13 @@
           latCapR *= latR0;
           const s = alphaR / P.alphaPeak;
           if (Math.abs(s) > sRmax) sRmax = Math.abs(s);
-          FyR = -latCapR * tyreShape(s);
+          FyR = -latCapR * tyreShape(s, P.slide);
         }
       }
       S.alphaR = alphaR;
 
       // ---- body forces (per unit mass) ------------------------------------
-      const drag = (air ? 0 : ROLL_RES * clamp(avx, 0, 1)) + P.cd * vx * vx;
+      const drag = (air ? 0 : P.rollRes * clamp(avx, 0, 1)) + P.cd * vx * vx;
       let Fx = FxF * cd - FyF * sd + FxR - drag * sgn;
       const FyFb = FxF * sd + FyF * cd;
       const Fy = FyFb + FyR;

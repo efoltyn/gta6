@@ -6815,65 +6815,9 @@
   }
   CBZ.cityVehicleCondition = vehicleCondition;
 
-  // ---- SURFACE-DEPENDENT GRIP ------------------------------------------------
-  // GTA-r128 tarmac is the implicit default everywhere; nothing previously asked
-  // "what's actually under this car". Roads carry a `district` tag already used
-  // by traffic.js's far-seeder (highway/desert/snow/farmland/forest/town/island/
-  // bridge, or untagged = city grid asphalt) — cheap, already-loaded data, zero
-  // new colliders. A car still glued to its lane (the common case: ~all ambient
-  // traffic, the player on a road) reads its OWN road's district for free. A car
-  // that's left the road network entirely (the player free-roaming a beach/
-  // field, a wrecked AI car spun onto the sidewalk) falls back to
-  // CBZ.cityBiomeAt(x,z) — a short linear scan over the registered landmasses
-  // (a handful of entries), so still cheap and only paid off-road. Rain
-  // (CBZ.weather.intensity) layers a wet-asphalt penalty on top of whichever
-  // surface we land on — pavement loses the most (it has the most grip to lose),
-  // a dirt/sand road barely changes (already loose).
-  const SURFACE_GRIP = {
-    asphalt: 1.0, dirt: 0.74, sand: 0.62, snow: 0.5, grass: 0.7,
-  };
-  function districtSurface(d) {
-    if (d === "desert") return "sand";
-    if (d === "snow") return "snow";
-    if (d === "farmland" || d === "forest") return "dirt";
-    return "asphalt";   // highway / city grid / town / island / bridge / untagged
-  }
-  function biomeSurface(b) {
-    if (b === "desert") return "sand";
-    if (b === "snow") return "snow";
-    if (b === "forest" || b === "farmland") return "dirt";
-    if (b === "city") return "grass";    // off the paved lane but still in town = verge/sidewalk planter
-    return "asphalt";                    // purpose-built islands (speedway/airport/military/etc) are paved
-  }
-  function surfaceFor(car) {
-    const r = car && car.road;
-    if (r) {
-      // still within (roughly) this road's width of its stored centreline? keep
-      // reading ITS district even off to the shoulder a touch — exactly matches
-      // what the AI lane-keeper already treats as "on this road".
-      const A = CBZ.city && CBZ.city.arena;
-      const half = (A && A.ROAD ? A.ROAD : 9) * 0.7;
-      const lat = r.vertical ? car.pos.x - r.x : car.pos.z - r.z;
-      if (Math.abs(lat) < half) return districtSurface(r.district);
-    }
-    if (CBZ.cityBiomeAt) return biomeSurface(CBZ.cityBiomeAt(car.pos.x, car.pos.z));
-    return "asphalt";
-  }
-  // PUBLIC: surface grip multiplier (0..1] for a car right now — read by the
-  // friction-circle math below and exposed for HUD/debug or other modules.
-  function surfaceGripMul(car) {
-    const kind = surfaceFor(car);
-    let mul = SURFACE_GRIP[kind] || 1.0;
-    // wet asphalt sheds grip fast; an already-loose surface has less to lose.
-    const wet = (CBZ.weather && CBZ.weather.intensity) || 0;
-    if (wet > 0) {
-      const wetLoss = kind === "asphalt" ? 0.3 : kind === "grass" ? 0.22 : 0.08;
-      mul *= 1 - wetLoss * wet;
-    }
-    // what somebody spilt here (city/carfluids.js): oil is worse than ice
-    const slick = CBZ.carFluids ? CBZ.carFluids.grip(car) : 1;
-    return { mul: Math.max(0.32, mul) * slick, kind };
-  }
+  // ---- WHAT IS UNDER IT: city/groundgrip.js, the one table and the one answer
+  const TARMAC = { kind: "asphalt", mul: 1, roll: 0, soft: 1, slide: 0.8, dig: 0, wet: 0 };          // (a page without that file)
+  function surfaceGripMul(car) { return CBZ.ground ? CBZ.ground.under(car) : TARMAC; }
   CBZ.cityCarSurfaceGrip = surfaceGripMul;
 
   // WHAT IS WRONG WITH IT, FOR WHOEVER DRIVES IT: crashphys.js's one table, read
@@ -6952,7 +6896,7 @@
     // tires' hold on the road. Sampled here (once per carDynamics call, i.e.
     // once a frame for the driven car) so callers don't each re-derive it.
     const surf = surfaceGripMul(car);
-    grip *= surf.mul;
+    grip *= surf.mul;                    // (how it drags and how it slides there: cardyn.js reads the same record)
     /* SLIPSTREAM. `_draft` (0..1) is written by racedrivers.js's one sweep over
        every car on track — the AI field AND this one — so the tow down a
        straight is symmetric and there is no second aero model living in the
@@ -6964,7 +6908,7 @@
       drag *= 1 - car._draft * 0.35;      // it is a DRAG reduction; say so
     }
     const stand = CP && !(feel && (feel.twoWheel || feel.marine)) ? rollOf(car) : null;                // how high its middle is and how wide it stands: the rollover's own numbers
-    return { accel, top, turn, grip, brake, roll, drift, wheelbase, steerLock, drag, rolling, surfMul: surf.mul, surfKind: surf.kind, h: stand ? stand.h : 0, t: stand ? stand.t : 0 };
+    return { accel, top, turn, grip, brake, roll, drift, wheelbase, steerLock, drag, rolling, surfMul: surf.mul, surfKind: surf.kind, ground: surf, h: stand ? stand.h : 0, t: stand ? stand.t : 0 };
   }
   function vehicleDims(car) {
     return (car && (car._visualDims || car.dims)) || { width: 2, length: 4.4, wheelbase: 2.7 };
@@ -7749,7 +7693,7 @@
     const Cr = car._crash;
     _dynIn.aidsOff = !!(Cr && Cr.aids > 0);
     if (Cr && Cr.aids > 0) Cr.aids -= dt;
-    if (Cr && !Cr.tip && (Cr.a || Cr.p || (Cr.on && Math.abs(S.vx) < 4.5) || CP.digs(S.vy, D.surfKind))) thrown(car, Cr, S, handbrake ? 12 : throttle * S.vx < 0 ? 15 : 0, steer, dt);
+    if (Cr && !Cr.tip && (Cr.a || Cr.p || (Cr.on && Math.abs(S.vx) < 4.5) || CP.digs(S.vy, D.ground.dig))) thrown(car, Cr, S, handbrake ? 12 : throttle * S.vx < 0 ? 15 : 0, steer, dt);
     else { CD.step(S, _dynIn, DP, dt); if (S.lt > 0.9 || S.lt < -0.9 || (Cr && Cr.tip)) onTwo(car, S, dt); }
     // what rubs, rubs: a tyre in its arch, a bare hub, a bumper on the road
     if (Hu.drag && !_dynIn.air) { const f = Hu.drag * dt; S.vx -= Math.abs(S.vx) < f ? S.vx : Math.sign(S.vx) * f; if (spd0 > 3 && (car._parts && (car._parts.gone || car._parts.bump.front === 1 || car._parts.bump.rear === 1))) car._scrapeAmt = Math.max(car._scrapeAmt || 0, Math.min(0.6, 0.2 + spd0 * 0.015)); }
@@ -8460,7 +8404,7 @@
   function thrownStep(car, C, S, lock, roll, rock, dt) {
     const d = vehicleDims(car), surf = surfaceGripMul(car), P = _slP;
     P.W = d.width || 1.9; P.L = d.length || 4.6; P.w2 = P.W * 0.42; P.l2 = (d.wheelbase || P.L * 0.6) / 2;
-    P.mu = surf.mul; P.lock = lock | (C.jam || 0); P.roll = roll; P.dig = CP.dig(surf.kind);
+    P.mu = surf.mul; P.lock = lock | (C.jam || 0); P.roll = roll; P.dig = surf.dig;
     P.steel = Math.abs(C.a) > 0.7;
     const v0 = S.vx * Math.cos(S.h) - S.vz * Math.sin(S.h);
     if (S.vx || S.vz || S.w) CP.slide(S, dt, P); else S.ay = 0;
