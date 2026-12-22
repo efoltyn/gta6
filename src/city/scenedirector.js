@@ -371,28 +371,13 @@
   //  Return true on a successful stage (the director commits to it).
   // ============================================================
 
-  // (a) STORE ROBBERY — a lone armed robber paths to a shop counter; the gunshot
-  //     beat makes the clerk + nearby shoppers flee. NPC self-wanteds (cops hunt
-  //     the robber, not the player). Distinct from aigoals' multi-man bank crews.
+  // (a) STORE ROBBERY — the one robbery there is (city/chase.js): a man walks in,
+  //     the keeper's hands go up, the drawer's real money leaves with him, and he
+  //     runs. This used to be a gunshot at the counter and a body told to flee,
+  //     with nothing taken and nothing to chase. He runs himself from here.
   function stageRobbery() {
-    const lot = nearRobbableShop(); if (!lot) return false;
-    const vs = lot.building.vendorSpot;
-    const robber = draftNear(vs.x, vs.z, 60) || makeAt(vs.x + (rng() - 0.5) * 4, vs.z + 6, {}, "cityResident");
-    if (!robber) return false;
-    tagScene(robber, "robber", "hostileAttacker", { weapon: "Pistol", ammo: 18 });
-    armBody(robber, "Pistol", 18);
-    robber.aggr = 0.9; robber.kind = "civilian"; robber.archetype = "thug";
-    robber.fear = 0; robber.alarmed = 0; robber.surrender = false;
-    // route to the counter: peds.js walks them there; we hold the target.
-    robber.state = "walk"; robber.path = null;
-    if (robber.target && robber.target.set) robber.target.set(vs.x, 0, vs.z);
-    robber._goalKind = "scene-rob";
-    SCENE.kind = "robbery"; SCENE.actors = [robber];
-    SCENE.anchor = { x: vs.x, z: vs.z, lot: lot };
-    SCENE.t = 0; SCENE.ttl = 40; SCENE.beatCD = 0;
-    if (CBZ.cityNpcOffense) CBZ.cityNpcOffense(robber, 70, "armed-robbery");
-    if ((robber.npcWanted | 0) < 2) robber.npcWanted = 2;
-    return true;
+    const lot = CBZ.cityThief ? nearRobbableShop() : null;
+    return !!(lot && CBZ.cityThief.start(lot)) && "own";
   }
 
   // (b) MASS SHOOTER — DELEGATE the spree to aigoals (it owns the brain + cap),
@@ -539,7 +524,7 @@
       else if (kind === "mugging") ok = stageMugging();
       else if (kind === "hobo") ok = stageHobo();
       else if (kind === "hitman") ok = stageHitman();
-      if (ok) return true;
+      if (ok) return ok;
     }
     return false;
   }
@@ -558,29 +543,6 @@
     if (an) {
       const P = playerActor();
       if (P && hyp(an.x - P.pos.x, an.z - P.pos.z) > Math.sqrt(FAR2) && outOfView(an.x, an.z)) { disband(); return; }
-    }
-
-    if (SCENE.kind === "robbery") {
-      // the robber reaches the counter → fire the stick-up beat ONCE (gunshot
-      // event scatters the clerk + shoppers), then they bolt with the heat.
-      const vs = SCENE.anchor;
-      const d = hyp(a0.pos.x - vs.x, a0.pos.z - vs.z);
-      if (!SCENE._popped) {
-        if (d < 3.2) {
-          SCENE._popped = true;
-          gunshotAt(vs.x, vs.z, 26, 1.0);
-          if (CBZ.cityCrime) { try { CBZ.cityCrime(0, { x: vs.x, z: vs.z, type: "robbery", silent: true }); } catch (e) {} }
-          feed("Store robbery in progress!", "#ff9a5a");
-          a0._goalKind = null;
-        } else if (a0.state === "idle" || (a0.target && hyp(a0.target.x - vs.x, a0.target.z - vs.z) > 1)) {
-          a0.state = "walk"; if (a0.target && a0.target.set) a0.target.set(vs.x, 0, vs.z); a0.path = null;
-        }
-      } else {
-        // after the score: the robber flees; disband when they're clear/offscreen.
-        if (!SCENE._fled) { SCENE._fled = true; if (CBZ.cityFleeFrom) CBZ.cityFleeFrom(a0, vs.x, vs.z); a0.state = "flee"; }
-        if (SCENE.t > 8 && outOfView(a0.pos.x, a0.pos.z)) disband();
-      }
-      return;
     }
 
     if (SCENE.kind === "shooter") {
@@ -683,7 +645,9 @@
     if (_tension > 0.25) { _cooldown = 4 + rng() * 4; return; }   // street hasn't settled — keep building
     if (!gatesOpen()) { _cooldown = 3 + rng() * 4; return; }
     const staged = tryStage();
-    if (staged) {
+    if (staged === "own") {
+      _cooldown = 70 + rng() * 50;   // a robbery runs itself (city/chase.js): nothing here to sustain, the street gets its rest
+    } else if (staged) {
       // committed — clear the per-scene one-shot latches.
       SCENE._popped = false; SCENE._fled = false; SCENE._broke = false;
     } else {

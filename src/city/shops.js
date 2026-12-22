@@ -728,6 +728,13 @@
     cashState(lot).sold.push({ t: absH(), amt: Math.round(o.amt), name: o.name || "" });
     return true;
   }
+  // money put back into a shop (city/racket.js: what a thief was run down for)
+  function deposit(lot, n) {
+    n = Math.floor(n || 0);
+    if (!lot || !(n > 0) || !canRobTill(lot.kind)) return 0;
+    cashState(lot).outs.push({ t: absH(), pt: "safe", amt: -n, kept: 0 });
+    return n;
+  }
   // the entries a bank run has carried off
   function tidy(s, now) {
     const old = now - 24 * 7;
@@ -1204,7 +1211,7 @@
     now: absH,
     // THE SALES (see THE SALES BOOK): what was sold in (a, b], in hours; what
     // the book has down next; and, for a shop somebody can see, who rings it up
-    sales: salesOf, next: nextSale, attend: attend, attended: attended, sale: sale,
+    sales: salesOf, next: nextSale, attend: attend, attended: attended, sale: sale, deposit: deposit,
     // WHAT GRADE OF VAULT THIS IS, and the city-scale number behind it. Read by
     // city/bank.js (a strongroom vs a cash centre — different door, different
     // room, different guard) and city/casino.js (the count room). The MONEY and
