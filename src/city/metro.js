@@ -1569,7 +1569,7 @@
         style: r.style || (r.masonry ? "brick" : "house"),
         wall: hexOf(r.color), glass: 0x46505a, roof: r.roof || r.roofKind || "gable", uniform: true,
         houseMode: houseMode, trim: 0xd8d5ce,
-        v: { bay: bay, par: r.par > 0.2 && r.par < 3 ? r.par : 0.9, vbits: 0, houseMode: houseMode, trim: 0xd8d5ce },
+        v: { bay: bay, par: r.par > 0.2 && r.par < 3 ? r.par : 0.9, vbits: r.isHouse || r.lived ? 32 : 0, houseMode: houseMode, trim: 0xd8d5ce },      // (32: somebody lives here, city/metro_fabric.js livedIn)
       };
     }
     const style = r.masonry ? (r.facade === "civic" || r.facade === "fortified" ? "stone" : "brick")
@@ -1578,7 +1578,7 @@
       type: (r.facade === "office" || r.facade === "retail") && st >= 4 ? "office" : "apt",
       x: r.x, z: r.z, y: r.y || 0, w: r.w, d: r.d, h: h, st: st, fh: fh,
       style: style, wall: hexOf(r.color), glass: 0x46505a, roof: roof === "mansard" ? "mansard" : "flat", uniform: true,
-      v: { bay: bay, par: r.par > 0.2 && r.par < 3 ? r.par : 0.9, vbits: 0 },
+      v: { bay: bay, par: r.par > 0.2 && r.par < 3 ? r.par : 0.9, vbits: r.lived ? 32 : 0 },      // (its type says only that it is no tall office; its lot says whether it is flats)
     };
   }
   // a record into the set, unless the place already has one (first wins)
@@ -1597,8 +1597,10 @@
     return { x: Number.isFinite(b.ox) ? b.ox : (lot ? +lot.cx : NaN), z: Number.isFinite(b.oz) ? b.oz : (lot ? +lot.cz : NaN),
       y: g && g.position ? g.position.y : 0, w: +b.w, d: +b.d, h: +b.h, storeys: b.storeys, fh: b.FH,
       color: (b.skin && b.skin.hex != null) ? b.skin.hex : b.wallColor, facade: b.facade, masonry: !!b.masonry, pattern: b.facadePattern, par: b.parapetH, grp: g, lot: lot || null,
-      isHouse: !!b.isHouse, roof: b.roofKind || b.roof || null, style: b.dressStyle || b.style || null };
+      isHouse: !!b.isHouse, lived: livedIn(b, lot), roof: b.roofKind || b.roof || null, style: b.dressStyle || b.style || null };
   }
+  // a house or a block of flats: its lot has a home in it. (Not sure: no.)
+  function livedIn(b, lot) { return !!(b.home || lot && lot.building && lot.building.home); }
   // Use the same distant shell as the streamed world until the full house loads.
   CBZ.cityParcelPortrait = function(lot) {
     const b=lot && lot.building;
@@ -1734,7 +1736,7 @@
             ? (b.farWallGraded ? b.farWall : (grade ? grade(b.farWall) : b.farWall))
             : (grade && typeof b.sign === "number" ? grade(b.sign) : b.sign);
           rec = builtPut({ x: lx, z: lz, y: 0, w: w, d: d, h: +b.h, storeys: b.storeys, color: col, facade: "office",
-            isHouse: !!b.isHouse, roof: b.roofKind || b.roof || null, style: b.dressStyle || b.style || null }, "lots");
+            isHouse: !!b.isHouse, lived: livedIn(b, lot), roof: b.roofKind || b.roof || null, style: b.dressStyle || b.style || null }, "lots");
         }
       }
       if (rec) rec.lot = lot;

@@ -632,30 +632,11 @@ console.log("\nTOTAL  types " + tot.types + "  openings " + tot.openings + "  re
   if (GATE) for (const w of worst) if (w.near < FIGHT_NEAR) gateFail.push(w.name + ": a layer gap visibly fights at " + Math.round(w.near) + " m (chase camera)");
 }
 
-// ------------------------------------------------- near/far LOD overlap
-/* A SHELL AND ITS DISTANCE PROXY DRAWN AT ONCE fight only where both are seen.
-   core/farcull.js shows the proxy box from RV - band (band >= 20 m) and hides
-   the shell past RV, RV = max(cull radius, fog.far + 30); the proxy is inset
-   (0.92 w/d, 0.98 h), so its faces are never in the shell's planes, and the
-   overlap must sit where the fog (smoothstep(fog.near, fog.far), renderer.js)
-   has already reached 1. Read off the live quality table, per tier. */
-{
-  const q = fs.readFileSync(ROOT + "/src/core/quality.js", "utf8");
-  const fc = fs.readFileSync(ROOT + "/src/core/farcull.js", "utf8");
-  const rows = [...q.matchAll(/fog:\s*(\d+),\s*cull:\s*(\d+)\s*\}/g)].map((m) => ({ fog: +m[1], cull: +m[2] }));
-  const inset = /scale\.set\(r\.w \* ([0-9.]+), r\.h \* ([0-9.]+), r\.d \* ([0-9.]+)\)/.exec(fc);
-  const rvRule = /fogEnd > R0 \? fogEnd : R0/.test(fc) && /fog\.far\) \|\| CBZ\.cityFogFar \|\| R0\) \+ 30/.test(fc);
-  console.log("\nLOD SWAP  (Gang City shell vs core/farcull.js distance proxy, on foot)");
-  console.log("  proxy inset " + (inset ? inset.slice(1).join(" / ") : "?") + "  (faces never in the shell's planes)   swap held to the fog's end: " + (rvRule ? "yes" : "NO"));
-  rows.forEach(function (r, i) {
-    const fogNear = Math.max(90, Math.round(r.fog * 0.16)), RV = rvRule ? Math.max(r.cull, r.fog + 30) : r.cull, enter = RV - 20;
-    const t = Math.max(0, Math.min(1, (enter - fogNear) / (r.fog - fogNear)));
-    const fogAt = t * t * (3 - 2 * t);
-    console.log("  tier " + i + "  fog " + fogNear + "-" + r.fog + " m  both drawn " + enter + "-" + RV + " m  fog there " + Math.round(fogAt * 100) + "%" + (fogAt < 0.999 ? "  <- the swap can be seen" : ""));
-    if (GATE && fogAt < 0.999) gateFail.push("LOD swap tier " + i + ": shell and proxy both drawn at " + enter + " m with fog at " + Math.round(fogAt * 100) + "%");
-  });
-  if (!inset && GATE) gateFail.push("LOD swap: proxy inset not found in core/farcull.js");
-}
+/* (There was a LOD SWAP table here. It read core/farcull.js for a proxy box each
+   shell was swapped for at a distance, and said "the swap can be seen" on every
+   tier long after there was no such box: far copies are city/metro.js's, faded
+   in and out by dither at the shared detail ring, core/sight.js sightFade, and
+   tools/lod-overlap-audit.mjs compares the two forms. Taken out 2026-12-22.) */
 
 // ------------------------------------------------- the sun's shadow grid
 /* THE SHADOW CAMERA, measured: load core/lights.js headless, walk the player

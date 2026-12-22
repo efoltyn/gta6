@@ -54,7 +54,7 @@ function boot(mode, more) {
   const N = bootNight({
     root: ROOT, mode, document: doc, config: Object.assign({ LIGHT_BUDGET_POINT: 8, LIGHT_BUDGET_SPOT: 4 }, more && more.config),
     files: ["src/core/lightpin.js", "src/core/lodlights.js", "src/systems/brain.js", "src/systems/fixtures.js", "src/entities/searchlight.js", "src/weapons/flashlight.js",
-      "src/systems/playerflashlight.js", "src/systems/nightsight.js", "src/city/nighttorches.js", "src/city/beamshadows.js"],
+      "src/systems/playerflashlight.js", "src/systems/nightsight.js", "src/city/nighttorches.js", "src/city/beamshadows.js", "src/city/flare.js"],
     cbz: Object.assign({
       city: { arena: { groundHeightAt: () => 0, lots: [{ cx: 0, cz: 24, building: { w: 20.8, d: 20.8, h: 12, oy: 0 } }] } },
       towerHeadY: 18, prisonTowers: [], cityCars: [], cityPeds: [], cityCops: [], guards: [], clearLineOfFire: () => true, floorAt: () => 0, groundAt: () => 0,
@@ -175,14 +175,53 @@ console.log("\nrooms that are on nobody's lot list (the Mansion, a bunker, a tow
   C.camClearDist = undefined; const A = C.city.arena, was = A.annex; A.annex = { lots: [{ cx: D.x, cz: D.z, building: { w: 20, d: 20, h: 9, oy: 0 } }] }; N.settle(3);
   ok(C.lightAt(D.x, D.z, 0) > 0.85, "a building that went up after the first question is found (it was one picture, taken once)"); A.annex = was; N.settle(3); ok(C.lightAt(D.x, D.z, 0) < 0.1, "...and forgotten when it is gone");
   // a terminal 160 m long on a field that lies crooked: its plan is its own record (city/airport_kit.js)
-  const yaw = 0.5, c = Math.cos(yaw), s = Math.sin(yaw), ap = { toWorld: (lx, lz) => ({ x: D.x + lx * c + lz * s, z: D.z - lx * s + lz * c }), toLocal: (wx, wz) => { const dx = wx - D.x, dz = wz - D.z; return { lx: dx * c - dz * s, lz: dx * s + dz * c }; }, terminal: { plan: { x0: -80, x1: 80, z0: -15, z1: 15 }, eave: 11 } };
+  const yaw = 0.5, c = Math.cos(yaw), s = Math.sin(yaw), ap = { yaw, toWorld: (lx, lz) => ({ x: D.x + lx * c + lz * s, z: D.z - lx * s + lz * c }), toLocal: (wx, wz) => { const dx = wx - D.x, dz = wz - D.z; return { lx: dx * c - dz * s, lz: dx * s + dz * c }; }, terminal: { plan: { x0: -80, x1: 80, z0: -15, z1: 15 }, eave: 11 } };
   C.airports = [ap]; N.settle(3); const hall = ap.toWorld(70, 0), apron = ap.toWorld(70, 24);
-  ok(C.lightAt(hall.x, hall.z, 4.6) > 0.85 && C.lightAt(apron.x, apron.z, 0) < 0.1, "a terminal's gate hall, 70 m from its middle, is lit; the apron beside it is not"); C.airports = [];
+  ok(C.lightAt(hall.x, hall.z, 4.6) > 0.85 && C.lightAt(apron.x, apron.z, 0) < 0.1, "a terminal's gate hall, 70 m from its middle, is lit; the apron beside it is not");
+  { // and it LOOKS lit, whoever built it: plain walls, plain ceiling, no light of their own
+    N.stand(hall); C.player.pos.y = 4.6; N.settle(3); const P3 = (lx, y, lz) => { const q = ap.toWorld(lx, lz); return { x: q.x, y, z: q.z }; }, L3 = (a, f, d, w) => N.surface(a, f, d, w);
+    const floor = L3(ALB.wall, "up", 6, P3(66, 4.6, 0)), roof = L3(ALB.wall, "down", 12, P3(60, 10.5, 0)), end = L3(ALB.wall, "z", 140, P3(-75, 6, 0)), far = L3(ALB.shirt, "z", 60, P3(10, 5.8, 0)), face = L3(ALB.skin, "z", 5, P3(66, 6, 2)), out = L3(ALB.wall, "z", 30, P3(66, 5, -30));
+    console.log("    the gate hall, plain materials: floor " + floor + "   ceiling " + roof + "   the far end, 140 m " + end + "   a man 60 m off " + far + "   a face 5 m off " + face + "   a wall outside the glass " + out);
+    ok([floor, roof, end].every((q) => lumOf(q) > 95) && lumOf(far) > 45 && lumOf(face) > 85, "floor, ceiling and far wall of it are lit by its lamps, and so is a man at the other end");
+    ok(lumOf(out) < 25, "the apron through the glass is still the night");
+    console.log("    a fitted wall, by its own light " + N.screen(ALB.wall.map((q) => q * 0.54)) + ", a plain one in the same room " + L3(ALB.wall, "z", 9, P3(62, 6, 0)));
+    C.player.pos.y = 0; N.stand(D); N.settle(3);
+  } C.airports = [];
   // a motel (city/motel.js M.bays, M.office.room): no building size, no solid ceiling, and in Frontier not standing until you come near
   const B = { motel: true, motelOf: null }; A.annex = { lots: [{ cx: D.x, cz: D.z, w: 40, d: 40, building: B }] }; N.settle(3); const before = C.lightAt(D.x + 8.5, D.z + 1.5, 0.2);
   B.motelOf = { gy: 0, bays: [{ x: D.x + 5, z: D.z, gy: 0.2, nx: 1, nz: 0 }], office: { room: { a: { x: D.x - 4, z: D.z - 6 }, b: { x: D.x - 12, z: D.z - 12 } } } }; N.settle(1);
   ok(before < 0.1 && C.lightAt(D.x + 8.5, D.z + 1.5, 0.2) > 0.85 && C.lightAt(D.x + 5, D.z + 3, 0.2) < 0.1, "a motel room is lit along its own length as soon as it stands, not the car park beside it");
   ok(C.lightAt(D.x - 8, D.z - 9, 0) > 0.85, "...and so is its office"); A.annex = was; N.settle(3);
+  { // from the path, into a lit house: whoever stands in it is lit, the porch is not
+    const HX = D.x + 20, hb = { w: 12, d: 10, h: 6, oy: 0, ox: HX, oz: D.z, storeys: 2, isHouse: true, home: { owned: false } }, hl = { cx: HX, cz: D.z, building: hb }, inn = { x: HX, y: 1.2, z: D.z }, porch = { x: HX, y: 1.2, z: D.z + 5.6 }, wall = { x: HX, y: 1.2, z: D.z + 5 }; let up = true; C.household = { lit: () => up, flatAt: () => null };
+    C.fitoutLive = () => [{ b: hb, lot: hl, dist: 5 }]; N.stand({ x: HX, z: D.z + 12 }); N.settle(3); const a = lumOf(N.surface(ALB.shirt, "z", 12, inn)), p = lumOf(N.surface(ALB.shirt, "z", 6, porch)), w = lumOf(N.surface(ALB.wall, "z", 7, wall)), leaf = { x: HX, y: 1.2, z: D.z + 4.6 }, dOut = lumOf(N.surface(ALB.wall, "z", 7, leaf)), dIn = lumOf(N.surface(ALB.wall, "-z", 7, leaf)); up = false; N.settle(1); const off = lumOf(N.surface(ALB.shirt, "z", 12, inn));
+    ok(a > 60 && p < 40 && off < 25, "a man in a lit living room, from the path: " + a.toFixed(0) + "; on the porch " + p.toFixed(0) + ", the front of the house " + w.toFixed(0) + "; with the light off " + off.toFixed(0)); ok(dOut < w + 3 && dIn > 2.5 * dOut, "its closed front door has the street's light outside (" + dOut.toFixed(0) + ") and the room's inside (" + dIn.toFixed(0) + ")"); C.fitoutLive = null; C.household = null; N.stand(D); N.settle(3);
+  }
+  // whose light is on
+  const house = { w: 12, d: 12, h: 6, oy: 0, storeys: 2, isHouse: true, home: { owned: false } }, lot = { cx: D.x, cz: D.z, building: house }, NS = C.nightSight, here = () => { N.settle(1.5); return C.lightAt(D.x, D.z, 0); };
+  A.annex = { lots: [lot] }; N.settle(3); const empty = here(), un = NS.unlit, pl = C.lightRig.place.room;
+  ok(empty < 0.1 && un > 0.9 && pl < 0.05 && NS.inside(D.x, D.z, 0) && !NS.indoors(D.x, D.z, 0), "a stranger's house with nobody up in it is dark: " + empty.toFixed(2) + ", its rooms give off " + (1 - un).toFixed(2));
+  const who = { pos: { x: D.x + 2, y: 0, z: D.z + 2 }, _propBed: {} }, pedsWas = C.cityPeds; C.cityPeds = [who]; const asleep = here(); who._propBed = null; const up = here(), un2 = NS.unlit;
+  ok(asleep < 0.1 && up > 0.85 && un2 < 0.1, "...they sleep in the dark, and whoever gets up puts the light on"); who.dead = true; const dead = here(); C.cityPeds = pedsWas;
+  house.home.owned = true; const home = here(); house.home.owned = false; ok(dead < 0.1 && home > 0.85, "a dead man lights nothing; your own house is lit when you are in it");
+  delete house.home; const shop = here(); C.structure = { state: () => ({ stage: 4, frac: 0.7 }) }; const hit = here(); C.structure = null; ok(shop > 0.85 && hit < 0.1, "a shop is lit, and out when the building is shot to pieces");
+  house.abandoned = true; house.gang = null; const ruin = here(); house.gang = "x"; ok(ruin < 0.1 && here() > 0.85, "a derelict is dark until a gang holds it"); A.annex = was; N.settle(3); ok(NS.unlit === 0, "outside, nothing is left switched off");
+}
+
+/* ---------------------------------------------------------------- 4c */
+console.log("\na gas flare on a thirty-metre stack, in the desert, no moon (city/flare.js)");
+{
+  const D = PLACE.desert, S = { x: D.x + 60, z: D.z }, sand = (dx) => N.surface(ALB.sand, "up", 6, { x: S.x + dx, y: 0, z: S.z }), tank = (nx) => N.surface(ALB.wall, nx, 20, { x: S.x - 20, y: 4, z: S.z }), lvl = (dx) => C.lightAt(S.x + dx, S.z, 0), drops = [], LL = C.lodLights, was = LL.lights; let filed = 0;
+  LL.lights = function (k) { if (k === "flares") filed++; return was.apply(this, arguments); };
+  N.at(0, 6); N.stand(D); N.settle(2); const s0 = sand(0), v0 = lvl(10); const f = C.bigFlame({ x: S.x, y: 30, z: S.z, r: 60, c: 0xff8a3c }), again = C.bigFlame({ x: S.x + 0.2, y: 30, z: S.z, r: 60, c: 0xff8a3c });
+  f.k = 0.9; N.settle(20); const [s1, s2, s3] = [sand(5), sand(40), sand(75)], to = tank("x"), away = tank("-x"); const lv = [10, 40, 58, 75].map((d) => lvl(d)); f.k = 0; N.settle(0.3); const s4 = sand(75); f.k = 0.9; N.settle(0.3);      // (the same eye, as long in the dark, without it)
+  console.log("    sand under it " + s0 + " -> " + s1 + ", at 40 m " + s2 + ", at 75 m " + s3 + "; a tank's side toward it " + to + ", its other side " + away + "; how lit a man is at 10, 40, 58, 75 m: " + lv.map((q) => q.toFixed(2)).join(", "));
+  ok(s1[0] > 110 && s1[0] > s1[1] * 1.25 && s1[1] > s1[2] * 1.3 && s2[0] > 35 && s2[0] < s1[0] && Math.abs(lumOf(s3) - lumOf(s4)) < 1, "the sand is orange under it, less at 40 m, and night again past its reach");
+  ok(lumOf(to) > 2.5 * lumOf(away), "a tank is lit on the side that faces it");
+  ok(v0 < 0.1 && lvl(10) > 0.8 && lvl(40) > 0.3 && lvl(75) < 0.1, "and a man standing there can be seen");
+  ok(again === f && filed === 1 && LL.count("flares") === 1, "asked for twice it is one flame, filed once");
+  f.k = null; for (let i = 0; i < 60; i++) { N.settle(0.1); drops.push(f.now); } ok(Math.max(...drops) - Math.min(...drops) > 0.12 && Math.min(...drops) > 0.6 && filed === 1, "left alone it breathes, slowly, and the lamp list is not written again for it");
+  N.at(12, 6); N.settle(2); ok(!N.seen.flame, "by day it lights nothing"); N.at(0, 6); f.off(); N.settle(2); ok(!N.seen.flame && lvl(10) < 0.1 && LL.count("flares") === 0, "put out, it is dark there again"); LL.lights = was;
 }
 
 /* ---------------------------------------------------------------- 5 */
@@ -314,6 +353,12 @@ ok(ph.road[0] > 25 && ph.road[0] < tq.road[0] && ph.man[1] > 60 && ph.man[3] < 1
   N.settle(4);
   const eye = [C.camera.position.x, C.camera.position.y, C.camera.position.z], p = [PLACE.desert.x, 1.1, wz], mid = (k) => lumOf(N.screen(N.spots(ALB.wall.map((q) => q * k), p, [0, 0, 1], eye)));
   ok(mid(1) > 200 && mid(1) - mid(0.8) >= 7, "a pale wall at 9 m: " + mid(1).toFixed(0) + ", and a board a fifth darker " + mid(0.8).toFixed(0) + ": the wall is still there in the hot middle");
+  // a white door five metres off, in the hall of a dark house and as a road sign out of doors
+  const A = C.city.arena, was = A.annex, dz = PLACE.desert.z - 5; const cast5 = C.rayColliders; C.rayColliders = (ox, oy, oz, dx, dy, dz2, maxT, out) => { const t = dz2 < 0 ? (dz - oz) / dz2 : 1e9; if (!(t > 0.03 && t < maxT)) return null; Object.assign(out, { hit: true, t, x: ox + dx * t, y: oy + dy * t, z: dz, nx: 0, ny: 0, nz: 1 }); return {}; };
+  const WHITE = [0.88, 0.87, 0.82], door = (k) => lumOf(N.screen(N.spots(WHITE.map((q) => q * k), [PLACE.desert.x, 1.4, dz], [0, 0, 1], eye))); N.settle(1); const sign = door(1);
+  A.annex = { lots: [{ cx: PLACE.desert.x, cz: PLACE.desert.z, building: { w: 14, d: 14, h: 6, oy: 0, storeys: 2, isHouse: true, home: { owned: false } } }] }; N.settle(4); const d1 = door(1), d2 = door(0.8);
+  ok(C.nightSight.unlit > 0.9 && d1 < 246 && d1 - d2 >= 6 && sign > d1, "a white door 5 m off in a dark hall: " + d1.toFixed(0) + ", a panel in it a fifth darker " + d2.toFixed(0) + "; a road sign there " + sign.toFixed(0));
+  A.annex = was; C.rayColliders = cast5; N.settle(3);
   C.rayColliders = null; C.playerFlashlight.set(false); C.game.cityInv = {}; N.settle(0.3);
 }
 let drawn = true; C.player.driving = false; C.player._vehicle = null; C.playerFlashlight.set(true); C.fpsArmed = () => drawn; C.cityHolster = () => { drawn = false; }; C.player.driving = false; C.player._vehicle = null; C.playerFlashlight.set(true); N.settle(0.3);

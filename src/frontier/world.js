@@ -374,7 +374,7 @@
       for(const b of legacy)if(b.bootKey==="lm:dogs.js")add("dogs",b.fn);
     }
     if(level>=5)for(const b of legacy)if(/^lm:island_military\.js/.test(b.bootKey))add("fort",b.fn);
-    if(level>=5)reuse(["strategic.js"]);
+    if(level>=5)reuse(["strategic.js","militants.js"]);                    // (militants.js: the camps on F.reserved's camp plots)
     if(level>=6)for(const b of legacy)if(/^lm:govcomplex\.js/.test(b.bootKey))add("government",b.fn);
     if(level>=1) for(const b of legacy)if(b.bootKey==="lm:highways.js#2")add("highway decks",b.fn);
     if(level>=2)add("venues",a=>C.games?._claimAndMount(a));

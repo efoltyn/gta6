@@ -79,20 +79,50 @@ function freeSpot(x, z, r) {
    So the lanes are chosen by how near they are to the declared start line
    (cx ± gap/2) instead of by how far out they can possibly be, and the
    number in the table above is finally the number on the ground. */
+/* ONE STREET (a close fight in the city, SET.gap). The two sides are at the two
+   ends of a straight street sixty metres apart, down the middle of it in two
+   files, with wrecks and barricades between them (arenas/dress.js street), and
+   the fight stays between the house fronts (STREET is handed to the core as its
+   lane, mass.js). Spread over a grid of blocks it was forty men looking for each
+   other through shop windows, and a man's own eyes saw a wall. */
+let STREET = null;
+function pickStreet(roads, cz) {
+  let b = null;
+  (roads || []).forEach(function (r) { if (!r.vertical && (r.len || 0) > 160 && (!b || Math.abs(r.z - cz) < Math.abs(b.z - cz))) b = r; });
+  return b ? { z: b.z, w: b.w || 14, z0: b.z - (b.w || 14) / 2 - 2.6, z1: b.z + (b.w || 14) / 2 + 2.6 } : null;
+}
+function streetEnds(S, cx, side, gap) {
+  return function (i) {
+    const sq = (i / 10) | 0, slot = i % 10, half = sq & 1 ? 1 : -1, rank = sq >> 1;
+    // (the far end is the near end turned about the middle of the street)
+    return { x: cx + side * (gap / 2 + rank * 15 + (slot >> 1) * 2.7 + (half > 0 ? 1.3 : 0)) + (sWorld() - 0.5) * 0.7,
+      z: S.z + side * half * (1.5 + (slot & 1) * 1.7) + (sWorld() - 0.5) * 0.4 };
+  };
+}
 function streetSpawner(roads, cx, cz, side, gap) {
   const want = cx + side * gap * 0.5;
   const lanes = (roads || []).filter(function (r) {
     return r.vertical && (r.x - cx) * side > 24;
   }).sort(function (a, b) { return Math.abs(a.x - want) - Math.abs(b.x - want); }).slice(0, 3);
   if (!lanes.length) return null;
+  /* A SQUAD FORMS UP TOGETHER, round the corner from a street that runs between
+     the two sides: ten men in two files, the first of them a few steps back from
+     the crossing, so there are houses between them and the other side, mates
+     within a few strides, and when they step out they are looking down a street. (Each man used to go to the next street and the
+     next 38 m along it: a squad was spread over three streets and four hundred
+     metres, and stood on the crossings, in each other's sights down the cross
+     streets, from the first second.) The nearest street fills first, from the
+     middle out; then the one behind it. */
+  const zs = (roads || []).filter(function (r) { return !r.vertical; }).map(function (r) { return r.z; }).sort(function (a, b) { return a - b; });
+  // (the far side is the near side turned about the centre: each stands on its own side of the crossing)
+  const mids = zs.map(function (z) { return z + side * 21; });
+  if (!mids.length) for (let k = -5; k <= 5; k++) mids.push(cz + k * 36);
+  mids.sort(function (a, b) { return Math.abs(a - cz) - Math.abs(b - cz) || (a - b) * side; });
   return function (i) {
-    const L = lanes[i % lanes.length];
-    const k = (i / lanes.length) | 0;
-    const row = k % 11, rank = (k / 11) | 0;
-    const t = (row - 5) * (L.len / 13);
-    const off = ((rank % 2) ? 1 : -1) * Math.min(L.w * 0.3, 3.4) + (sWorld() - 0.5) * 1.4;
-    const along = ((rank / 2) | 0) * 3.2 * side;         // ranks stack BEHIND
-    return { x: L.x + off + along, z: L.z + t + (sWorld() - 0.5) * 1.4 };
+    const sq = (i / 10) | 0, slot = i % 10;
+    const L = lanes[((sq / mids.length) | 0) % lanes.length], z = mids[sq % mids.length], rank = (sq / (mids.length * lanes.length)) | 0;
+    const file = slot & 1 ? 1 : -1;
+    return { x: L.x + file * Math.min(L.w * 0.3, 3.4) + (sWorld() - 0.5) * 0.9, z: z + side * (((slot >> 1) - 2) * 3.4 + (rank ? (rank & 1 ? 1.7 : -1.7) : 0)) + (sWorld() - 0.5) * 0.9 };
   };
 }
 
@@ -159,6 +189,7 @@ function venueDress(id, cx, cz, gap, g) {
     roads: town && town.roads, reach: gap * 0.5 + 110 };
   CBZ.battleDress.begin(ctx);                 // every map: the pools and the context, even where nothing is added
   if (id !== "city" || !town || !town.roads) return;
+  if (STREET) ctx.street = STREET;
   try { CBZ.battleDress.city(ctx); } catch (e) { console.warn("[battle] venue dressing failed:", e); }
 }
 
@@ -180,6 +211,7 @@ function buildMap(id) {
      (an orca's works out at 6.7 m/s, so 110 m of no-man's land is ~8 s of
      swimming before contact) and there is nothing to look at on the way. */
   let gap = { city: 170, island: 175, field: 180, dunes: 150, arena: 120, water: 110 }[id] || 150;
+  if (SET.gap && id !== "water") gap = SET.gap;
   let gapOverride = 0;      // measured venues size their own no-man's land
   let groundAt = function () { return 0; };
   let cx = 0, cz = 0, spawners = null;
@@ -304,7 +336,21 @@ function buildMap(id) {
        tank's eye never clears the ground (no crossing at all) left a lone
        Abrams and thirty riflemen staring at a dune for five minutes. */
     const worldGround = groundAt;
-    const ergRaw = function (x, z) { return worldGround(x, z) + duneDetail(x, z); };
+    RIDGE.h = SET.gap && SET.gap <= 100 ? 5.6 : 0;
+    /* (Two equal sides meet across a broad bare top. Where one of them holds and
+       the other comes over, a broad top is a shooting gallery: they were a dark
+       line on the sky and died before they reached the slope. A sharp crest: they
+       are over it and coming down as soon as they are seen.) */
+    { const sharp = Math.max(SET.redN, SET.blueN) >= 1.5 * Math.min(SET.redN, SET.blueN); RIDGE.top = sharp ? 1.5 : 14; RIDGE.w = sharp ? 22 : 37; }
+    { const F = massFormation(Math.max(SET.redN, SET.blueN)); RIDGE.back = Math.min(DUNE.R0, gap / 2 + 42 + F.deep * F.rowGap * 1.15); }
+    // (close lines: the world's own long slopes are laid down too, or the rear ranks look over the ridge from one)
+    const ground0 = RIDGE.h ? worldGround(cx, cz) : 0;
+    const ergRaw = function (x, z) {
+      const g = worldGround(x, z), d = duneDetail(x, z);
+      if (!RIDGE.h) return g + d;
+      const k = ridgeLay(x, z);
+      return ground0 + (g - ground0) * k + d * k + ridgeAt(x, z);
+    };
     FOLD.cx = cx; FOLD.cz = cz; FOLD.ground = true; FOLD.on = false;
     const ergGround = function (x, z) {
       const a = foldA((x - cx) * FOLD.src);
@@ -394,7 +440,8 @@ function buildMap(id) {
       // buffer. Ground that runs out to the fog is the honest answer here:
       // bare earth and scrub where the streets end, not a poured slab
       apron(town.rect.minX - 900, town.rect.maxX + 900, town.rect.minZ - 900, town.rect.maxZ + 900, 0x6a6353);
-      spawners = {
+      STREET = SET.gap && SET.gap <= 100 ? pickStreet(town.roads, cz) : null;
+      spawners = STREET ? { red: streetEnds(STREET, cx, -1, gap), blue: streetEnds(STREET, cx, 1, gap) } : {
         red: streetSpawner(town.roads, cx, cz, -1, gap),
         blue: streetSpawner(town.roads, cx, cz, 1, gap),
       };
@@ -444,7 +491,7 @@ function buildMap(id) {
     }
   }
 
-  if (gapOverride) gap = gapOverride;
+  if (gapOverride) gap = SET.gap ? Math.min(gapOverride, SET.gap) : gapOverride;
   /* EVERY OTHER GROUND (the yard, the downtown, a raised venue) is hard:
      a blast scorches it and breaks what stands on it, it does not dig. The
      dressing goes where the venue left open ground. */
@@ -522,6 +569,7 @@ function buildMap(id) {
     water: water, bodyY: bodyY, camFloor: camFloor,
     // THE ROADS a column routes on (systems/roadgraph.js): the downtown's
     // street records; every open ground has none and a column plans across it
+    street: id === "city" ? STREET : null,
     roads: (town && town.roads && town.roads.length) ? town.roads : null,
     /* TERRAIN JOINS THE SIGHT LINE — but only where groundAt is genuinely
        TERRAIN. The dunes map's height function is the desert's own analytic

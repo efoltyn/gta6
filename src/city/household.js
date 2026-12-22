@@ -1,0 +1,164 @@
+/* ============================================================
+   city/household.js — IS ANYBODY UP IN THAT HOUSE. (Gang City, Frontier)
+
+   From the street, at night, a window is how you tell whether somebody is
+   home. It did not tell: fifteen windows in a hundred glowed by a hash of
+   their place, all night, in houses where everybody slept or nobody was, and
+   whoever sat on the sofa inside had been there by day only.
+
+   ONE ANSWER, for the window, the people and the lamps:
+     CBZ.household.home(x, z)      somebody is in tonight (the house at x, z)
+     CBZ.household.up(x, z)        ...and awake now
+     CBZ.household.asleep(x, z)    ...and in bed
+   A FLAT in a block is the same (CBZ.fitoutTenancy says whether its tenant is
+   in): its own windows, its own dark. The corridor, the lobby, the laundry and
+   the shop below keep their lights.
+   A roll of the house and the night. They go to bed between nine and half
+   past twelve, one in twelve sits up till past two, one in twenty-five
+   does not sleep at all, and they are up again between half past five and half
+   past seven. No list, no bodies: the fit-out
+   (city/fitout_house.js) puts the person it finds here on the sofa or in the
+   bed when you come near, and systems/nightsight.js asks the same people
+   whether the light is on when you stand in the room.
+
+   WHAT IT MOVES: the painted rooms behind a house's windows
+   (city/interiorlight.js cityInteriorGlowLamp) and the light of a fitted
+   floor (city/fitout.js, up to eight dark boxes). When a floor is fitted out
+   the people in it are real, and then THEY are the answer: who is dead, gone
+   or thrown out of bed changes the window. A shop and an office keep their
+   windows, unless the building has no power (a derelict, or one shot to
+   pieces).
+   ============================================================ */
+(function () {
+  "use strict";
+  const CBZ = window.CBZ;
+  if (!CBZ || !CBZ.onUpdate) return;
+
+  function h01(a, b, c) { const s = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return s - Math.floor(s); }
+  function hour() { return CBZ.citySunHour ? CBZ.citySunHour() : (CBZ.nightAmount || 0) > 0.5 ? 1 : 12; }
+  function night() { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; }        // (turns at six in the morning: one night is one number)
+  const IN = 0.8, IN_DAY = 0.55;
+  function roll(x, z, k) { return h01(Math.round(x), Math.round(z), k + night() * 7.31); }
+  function bedtime(x, z) { const r = roll(x, z, 2); return r < 0.04 ? 40 : r < 0.12 ? 26 + roll(x, z, 3) : 21 + 3.5 * roll(x, z, 3); }      // (40: not tonight)
+  function rises(x, z) { return 5.5 + 2 * h01(Math.round(x), Math.round(z), 4); }
+  function abed(x, z, h) { const t = h < 12 ? h + 24 : h; return t >= bedtime(x, z) && !(h < 12 && h >= rises(x, z)); }
+  function home(x, z, h) { if (h == null) h = hour(); return roll(x, z, 1) < (h >= 9 && h < 17 ? IN_DAY : IN); }
+  function up(x, z, h) { if (h == null) h = hour(); return home(x, z, h) && !abed(x, z, h); }
+  function asleep(x, z, h) { if (h == null) h = hour(); return home(x, z, h) && abed(x, z, h); }
+
+  /* THE FAR CITY'S HOMES are painted (city/metro_fabric.js, and their dots,
+     core/lodlights.js) and have no household, only a share of windows lit:
+     this many of a hundred at this hour, every window at its own moment. More
+     of them stay up than here: a skyline is a thousand streets. */
+  function share(h) {
+    if (h == null) h = hour(); const t = h < 12 ? h + 24 : h, s = function (a, b) { const q = Math.max(0, Math.min(1, (t - a) / (b - a))); return q * q * (3 - 2 * q); };
+    return h >= 12 || h < 2 ? 0.52 - 0.40 * s(22, 26) : 0.12 + 0.32 * s(29.5, 31.5);
+  }
+
+  // ---------------------------------------------------------------- the houses
+  const NEAR = 40, SHARE = 0.6;
+  let list = [], of = null, ln = -1, at = 0, stepT = 0, nearT = 0;
+  const near = [];
+  function lots(A) {
+    const X = A.annex || {}, L = [A.lots, A.homeLots, X.lots, X.homeLots]; let n = 0;
+    for (const a of L) if (Array.isArray(a)) n += a.length;
+    if (of === A && ln === n) return;
+    of = A; ln = n; const seen = new Set(); list = []; near.length = 0;
+    for (const a of L) if (Array.isArray(a)) for (const l of a) if (l && l.building && !seen.has(l)) { seen.add(l); list.push(l); }
+  }
+  function centre(l) { const b = l.building; return { x: Number.isFinite(b.ox) ? b.ox : l.cx, z: Number.isFinite(b.oz) ? b.oz : l.cz }; }
+  // is there a light on in it: true, false, or null (not a house, and nothing wrong with it: leave its windows be)
+  function lit(l) {
+    const NS = CBZ.nightSight, b = l.building; if (!NS || !NS.house || b._down || !(b.w > 0 && b.d > 0)) return null;
+    if (!NS.powered(l)) return false;
+    if (!NS.house(l)) return null;
+    const c = centre(l), k = key(c.x, c.z);
+    if (NS.someoneUp(l)) { const q = seats.get(k); if (q) q.came = true; return true; }
+    if (NS.yours(l)) return youIn(l);
+    if (gone(k, b, null)) return false;
+    return up(c.x, c.z);
+  }
+  function window_(l) {
+    const v = lit(l); if (v === null && l._lampOff !== true) return;
+    // its windows stand in its walls; the panes of a bay, a turret or a porch gable up to three metres before them
+    const b = l.building, c = centre(l), h = span(b), y = Number.isFinite(b.oy) ? b.oy : 0, p = b.frameYaw ? 0.6 : 1.2, q = 2.9;
+    l._lampOff = v === false;
+    if (CBZ.cityInteriorGlowLamp) CBZ.cityInteriorGlowLamp(c.x - h.x - q, c.x + h.x + q, y - 1, y + (b.h || 12) + 6, c.z - h.z - q, c.z + h.z + q, v === null ? null : v ? SHARE : 0,
+      function (x, z, keep) { return keep || Math.abs(x - c.x) < h.x + p && Math.abs(z - c.z) < h.z + p; });
+  }
+  const seats = new Map();
+  function key(x, z) { return Math.round(x) + "," + Math.round(z); }
+  /* The one who sits up was given his seat in there, HE CAME, and he is not up any more: then the light is out. Until he
+     has come the household's word stands. (Nobody is put on a sofa you are looking at, so before a lit house he may not
+     come at all while you stand there: its light went out three seconds after you had walked up to it.) */
+  function gone(k, b, floor) { const q = seats.get(k); if (!q) return false; if (!(CBZ.fitoutLiveOn && CBZ.fitoutLiveOn(b, floor))) { seats.delete(k); return false; } return q.came; }
+  function youIn(l) { const P = CBZ.player && CBZ.player.pos; return !!P && CBZ.nightSight.within(l, P); }
+  // half the width and depth of it as it stands (a house on a crooked street is turned)
+  function span(b) { const a = +b.frameYaw || 0, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)); return { x: (b.w * c + b.d * s) / 2, z: (b.w * s + b.d * c) / 2 }; }
+  // ---------------------------------------------------------------- the flats
+  // one per tenant's flat there is, taken off the storeys' own plans; a block whose rooms are drawn later is asked again
+  let flats = [], flatsAt = -1e9, fat = 0; const byLot = new Map(), nearF = [];
+  function takeFlats() {
+    const now = CBZ.now || 0; if (now - flatsAt < 12000 && now >= flatsAt) return; flatsAt = now;
+    if (!CBZ.fitoutSites || !CBZ.fitoutTenancy) return;
+    flats = []; byLot.clear();
+    for (const q of CBZ.fitoutSites("residential")) {
+      const s = q.site, b = s.b, U = q.floor && q.floor.info && q.floor.info.units; if (!U || !b || b._down) continue;
+      const bx = b.ox || 0, bz = b.oz || 0, tops = b.floorTops;
+      for (const u of U) {
+        const t = u._tenancy !== undefined ? u._tenancy : (u._tenancy = CBZ.fitoutTenancy(bx, bz, u)); if (!t) continue;
+        const f = { b: b, l: s.lot, k: q.k, t: t, x0: bx + u.x0, x1: bx + u.x1, z0: bz + u.z0, z1: bz + u.z1, y0: u.y - 0.1, y1: (tops && tops[q.k + 1] != null ? tops[q.k + 1] : u.y + (b.FH || 3.4)) - 0.1 };      // (slab to slab: the shop's ceiling lights hang 20 cm under this floor, and were out with it)
+        flats.push(f); const k = key(bx, bz), a = byLot.get(k); if (a) a.push(f); else byLot.set(k, [f]);
+      }
+    }
+  }
+  function inFlat(f, p, pad) { return p.x > f.x0 - pad && p.x < f.x1 + pad && p.z > f.z0 - pad && p.z < f.z1 + pad && (p.y || 0) > f.y0 - 0.3 && (p.y || 0) < f.y1; }
+  function flatAt(b, p) { takeFlats(); const a = byLot.get(key(b.ox || 0, b.oz || 0)); if (a) for (const f of a) if (inFlat(f, p, 0)) return f; return null; }
+  function flatLit(f) {
+    if (f.l && CBZ.nightSight && !CBZ.nightSight.powered(f.l)) return false;
+    if (f.t.vacant) return false;
+    const k = key(f.t.x, f.t.z);
+    for (const L of [(CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, CBZ.cityCops]) if (L) for (let i = 0; i < L.length; i++) { const a = L[i]; if (a && a.pos && !a.dead && !(a.ko > 0) && !a._propBed && !a._propLie && !a.inCar && inFlat(f, a.pos, 0)) { const q = seats.get(k); if (q) q.came = true; return true; } }
+    if (gone(k, f.b, f.k)) return false;
+    return f.t.in && !abed(f.t.x, f.t.z, hour());
+  }
+  function flatWindow(f) { if (CBZ.cityInteriorGlowLamp) CBZ.cityInteriorGlowLamp(f.x0 - 0.6, f.x1 + 0.6, f.y0, f.y1, f.z0 - 0.6, f.z1 + 0.6, flatLit(f) ? SHARE : 0); }
+  function city() { return CBZ.game && CBZ.game.mode === "city" && CBZ.city && CBZ.city.arena; }
+  const NONE = [1e9, 1e9, -1e9, -1e9];
+  function boxes(P) {
+    const D = CBZ.fitoutDark, Y = CBZ.fitoutDarkY; if (!D || !Y) return;
+    let n = 0; const h = CBZ.nightSight && CBZ.nightSight.unlitBox ? CBZ.nightSight.unlitBox() : null;
+    const put = function (x0, z0, x1, z1, y0, y1) { if (n < D.length / 4) { D[n * 4] = x0; D[n * 4 + 1] = z0; D[n * 4 + 2] = x1; D[n * 4 + 3] = z1; Y[n * 2] = y0; Y[n * 2 + 1] = y1; n++; } };
+    if (h && !h.turned) { if (h.t) put(h.x0 - 0.05, h.z0 - 0.05, h.x1 + 0.05, h.z1 + 0.05, h.y0, h.y1); else put(h.x0 - 0.6, h.z0 - 0.6, h.x1 + 0.6, h.z1 + 0.6, -1e4, 1e4); }
+    if ((CBZ.nightAmount || 0) > 0.3) for (const l of near) { const b = l.building; if (!b || lit(l) !== false) continue; const c = centre(l), s = span(b); put(c.x - s.x - 0.3, c.z - s.z - 0.3, c.x + s.x + 0.3, c.z + s.z + 0.3, -1e4, 1e4); }
+    if ((CBZ.nightAmount || 0) > 0.3) for (const f of nearF) if (f !== h && !flatLit(f)) put(f.x0 - 0.05, f.z0 - 0.05, f.x1 + 0.05, f.z1 + 0.05, f.y0, f.y1);
+    for (; n < D.length / 4; n++) for (let k = 0; k < 4; k++) D[n * 4 + k] = NONE[k];
+  }
+  CBZ.onUpdate(37.6, function (dt) {
+    const A = city(); if (!A) return;
+    stepT -= dt || 0; nearT -= dt || 0;
+    if (stepT > 0) return;
+    stepT = 0.1; lots(A);
+    const P = CBZ.player && CBZ.player.pos; if (!P || !list.length) return;
+    // every house in turn, a few at a time: the cost does not grow with the city
+    const few = CBZ.isMobileDevice ? 4 : 8;
+    for (let i = 0; i < few; i++) { at = (at + 1) % list.length; window_(list[at]); }
+    takeFlats(); if (flats.length) for (let i = 0; i < few; i++) { fat = (fat + 1) % flats.length; flatWindow(flats[fat]); }
+    if (nearT > 0) return;
+    nearT = 0.35; near.length = 0;
+    for (const l of list) if (Math.abs(l.cx - P.x) < NEAR && Math.abs(l.cz - P.z) < NEAR) near.push(l);
+    // (the suburb's houses that are real just now: city/house_metro.js, city/metro_walkin.js)
+    const XL = CBZ.structure && CBZ.structure.extraLots; if (XL) for (const l of XL) if (l && l.building && l.building.group && near.indexOf(l) < 0) near.push(l);
+    near.sort(function (a, b) { return Math.hypot(a.cx - P.x, a.cz - P.z) - Math.hypot(b.cx - P.x, b.cz - P.z); });
+    for (const l of near) window_(l);
+    // the flats at hand: the ones you can see into, nearest first
+    nearF.length = 0; const py = P.y || 0;
+    for (const f of flats) { const dx = Math.max(f.x0 - P.x, 0, P.x - f.x1), dz = Math.max(f.z0 - P.z, 0, P.z - f.z1), dy = Math.max(f.y0 - py, 0, py - f.y1); f.d = dx + dz + dy * 2; if (f.d < 26) nearF.push(f); }
+    nearF.sort(function (a, b) { return a.d - b.d; }); if (nearF.length > 16) nearF.length = 16;
+    for (const f of nearF) flatWindow(f);
+    boxes(P);
+  });
+
+  CBZ.household = { home: home, up: up, asleep: asleep, abed: function (x, z, h) { return abed(x, z, h == null ? hour() : h); }, bedtime: bedtime, share: share, lit: lit, flatAt: flatAt, flatLit: flatLit, flats: function () { takeFlats(); return flats; },
+    seated: function (x, z) { seats.set(key(x, z), { came: false }); } };      // the fit-out has put him on his sofa (city/fitout_house.js)
+})();

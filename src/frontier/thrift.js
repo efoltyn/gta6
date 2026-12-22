@@ -9,6 +9,12 @@
    It is the piece's LAYER that is switched, not `visible`: doors, breakage, the
    night's lamps and the streamer all use `visible` for reasons of their own.
 
+   And the streets of the city over the river: from a town thirteen hundred metres
+   away, standing up, they are a line thinner than a pixel, and they were a sixth
+   of all the triangles in the picture. A flat thing goes when the picture of it is
+   under a pixel and a half high; get on a roof or into the air and it is back.
+
+     F.thriftFlat(o, eye) how high a flat mesh stands in the picture, in pixels
      F.thrift(lot)        the small pieces of a standing building (checks read it)
      F.thriftStats()      { pieces, off }                                          */
 (function(C){
@@ -32,12 +38,24 @@
     };
     g.updateWorldMatrix(true,true);walk(g);return L;
   };
-  F.thriftStats=()=>({pieces,off});
+  // looked at from height h at distance d, a floor of depth D is f*h*D/(d*(d+D)) high
+  const FLAT=/^(street-footway|mainland-city-surface|street-kerb)$/,FLATS=[];let flatA=null,flatT=0,flatOff=0;
+  F.thriftFlat=(o,eye)=>{
+    const s=o.geometry;if(!s)return Infinity;if(!s.boundingBox){if(!s.attributes.position||!s.attributes.position.array)return Infinity;s.computeBoundingBox();}
+    const b=s.boundingBox,m=o.matrixWorld.elements,dx=Math.max(0,b.min.x+m[12]-eye.x,eye.x-b.max.x-m[12]),dz=Math.max(0,b.min.z+m[14]-eye.z,eye.z-b.max.z-m[14]),d=Math.hypot(dx,dz),D=Math.hypot(b.max.x-b.min.x,b.max.z-b.min.z),h=Math.abs(eye.y-b.min.y-m[13]);
+    return d<1?Infinity:900*h*D/(d*(d+D));
+  };
+  function flats(A,eye){
+    if(A!==flatA){for(const q of FLATS)q.o.layers.mask=q.was;FLATS.length=0;flatT=0;}   // (a new game: let go of the old world)
+    if((flatT-=.35)<=0){flatA=A;flatT=3;for(const o of A.root.children)if(o.isMesh&&FLAT.test(o.name)&&!FLATS.some(q=>q.o===o))FLATS.push({o,was:o.layers.mask});for(let i=FLATS.length-1;i>=0;i--)if(!FLATS[i].o.parent){FLATS[i].o.layers.mask=FLATS[i].was;FLATS.splice(i,1);}}
+    flatOff=0;for(const q of FLATS){const m=F.thriftFlat(q.o,eye)<1.5?0:q.was;if(q.o.layers.mask!==m)q.o.layers.mask=m;if(!m)flatOff++;}
+  }
+  F.thriftStats=()=>({pieces,off,flats:FLATS.length,flatsOff:flatOff});
   let t=0;
   C.onUpdate&&C.onUpdate(41.95,dt=>{
     if(C.game.mode!=="city"||(t-=dt)>0)return;t=.35;
     const A=C.city&&C.city.arena,p=C.camera&&C.camera.position;if(!A||!p||!F.layoutOf)return;
-    pieces=off=0;
+    pieces=off=0;flats(A,p);
     for(const T of F.towns||[]){
       if(!T.layout||Math.abs(p.x-T.x)>700||Math.abs(p.z-T.z)>700)continue;
       const lots=T._thrift||(T._thrift=[]);

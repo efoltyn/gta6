@@ -22,21 +22,21 @@ export const ALB = {                       // linear, as the game's hexes are re
   asphalt: [0.11, 0.11, 0.12], grass: [0.18, 0.26, 0.10], sand: [0.78, 0.66, 0.45],
   skin: [0.70, 0.50, 0.40], shirt: [0.30, 0.32, 0.36], wall: [0.62, 0.58, 0.52],
 };
-const DIR = { up: [0, 1, 0], x: [1, 0, 0], "-x": [-1, 0, 0], z: [0, 0, 1] };
+const DIR = { up: [0, 1, 0], down: [0, -1, 0], x: [1, 0, 0], "-x": [-1, 0, 0], z: [0, 0, 1], "-z": [0, 0, -1] };
 
 export function bootNight(o) {
   const root = o.root;
   const require = createRequire(import.meta.url);
   const THREE = require(path.join(root, "src/vendor/three.r187.js"));
   const upd = [];
-  const seen = { eye: [0, 0, 0, 0, 0, 0, 0], black: 0, expo: 1 };
+  const seen = { eye: [0, 0, 0, 0, 0, 0, 0], black: 0, expo: 1, room: null };
   const CBZ = {
     CONFIG: Object.assign({}, o.config), scene: new THREE.Scene(), searchlights: [],
     game: { mode: o.mode || "city", state: "playing", cityInv: {}, inventory: {} },
     player: { pos: { x: 0, y: 0, z: 0 } }, camera: new THREE.PerspectiveCamera(60, 1.6, 0.2, 2000),
     onAlways: (ord, f) => upd.push({ o: ord, f, n: upd.length }), onUpdate: (ord, f) => upd.push({ o: ord, f, n: upd.length }),
     toneMappingOn: true, gfxTier: { lightGain: 1, exposure: 1, bounce: 1, shadowHalf: 150 }, now: 0,
-    setExposure(m) { seen.expo = 1.16 * m; }, setNightEye(...a) { seen.eye = a; }, setBlackLevel(k) { seen.black = k; },
+    setExposure(m) { seen.expo = 1.16 * m; }, setNightEye(...a) { seen.eye = a; }, setFlameLight(...a) { seen.flame = a[3] > 0 ? a : null; }, setRoomLight(b, ...c) { seen.room = b && c[0] + c[1] + c[2] > 0.02 ? { b: Object.assign({}, b), c } : null; }, setBlackLevel(k) { seen.black = k; },
     requestShadowUpdate() {},
     definePrison() {},              // the prison is never built here, as in a city game (core/prisonlazy.js)
     skyDome: { material: { color: new THREE.Color() } },
@@ -69,7 +69,7 @@ export function bootNight(o) {
     lamps: [],
     // what a matte surface sends back, before the tone map: `dist` metres from
     // the lens, straight ahead of it (the eye stands 5.2 m behind the body)
-    radiance(alb, face, dist) {
+    radiance(alb, face, dist, where) {
       const n = DIR[face] || DIR.up, S = CBZ.sun, B = CBZ.bounce, H = CBZ.hemi;
       const unit = (a, b) => { const v = [a.x - b.x, a.y - b.y, a.z - b.z], l = Math.hypot(...v) || 1; return v.map((q) => q / l); };
       const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -89,9 +89,24 @@ export function bootNight(o) {
         for (const L of N.lamps) { const v = [L.x - q[0], L.y - q[1], L.z - q[2]], r = Math.hypot(...v); if (r < 18) lamp += 2.2 * (1 - r / 18) ** 2 * Math.max(0, dot(n, v) / r); }
         lamp *= Math.max(0, Math.min(1, CBZ.nightAmount || 0));
       }
+      // the light under the ceiling of the building you stand in (core/renderer.js cbzRoom), at `where` or straight ahead
+      const R = seen.room, room = [0, 0, 0];
+      if (R && (where || dist != null)) {
+        const P = CBZ.player.pos, w = where || { x: P.x, y: face === "up" ? P.y : P.y + 1.2, z: P.z + 5.2 - dist }, b = R.b, dx = w.x - b.cx, dz = w.z - b.cz;
+        const o = Math.max(Math.abs(dx * b.c - dz * b.s) - b.hx, Math.abs(dx * b.s + dz * b.c) - b.hz, b.y0 - w.y, w.y - b.y1), t = Math.max(0, Math.min(1, o / Math.max(0.05, b.soft)));
+        // (what looks out of the box within half a metre of its edge is the street's: a closed door, the pane over it)
+        const px = dx * b.c - dz * b.s, pz = dx * b.s + dz * b.c, sm = (a, z, v) => { const k = Math.max(0, Math.min(1, (v - a) / (z - a))); return k * k * (3 - 2 * k); };
+        const out = b.soft > 0.5 ? 0 : Math.max(sm(0.35, 0.75, (n[0] * b.c - n[2] * b.s) * Math.sign(px)) * sm(-0.5, -0.42, Math.abs(px) - b.hx), sm(0.35, 0.75, (n[0] * b.s + n[2] * b.c) * Math.sign(pz)) * sm(-0.5, -0.42, Math.abs(pz) - b.hz));
+        for (let i = 0; i < 3; i++) room[i] = R.c[i] * (1 - out) * (1 - t * t * (3 - 2 * t)) * (0.8 + (n[1] > 0 ? 0.2 : 0.17) * n[1]) / Math.PI;
+      }
+      const L7 = seen.flame, fire = [0, 0, 0];
+      if (L7 && (where || dist != null)) {
+        const P = CBZ.player.pos, w = where || { x: P.x, y: face === "up" ? P.y : P.y + 1.2, z: P.z + 5.2 - dist }, v = [L7[0] - w.x, L7[1] - w.y, L7[2] - w.z], d = Math.hypot(...v), t = Math.max(0, 1 - d / L7[3]);
+        for (let i = 0; i < 3; i++) fire[i] = L7[4 + i] * t * t * Math.max(0, Math.min(1, (dot(n, v) / Math.max(0.01, d) + 0.15) / 1.15)) / Math.PI;
+      }
       const WARM = [1, 0.88, 0.63];
       return ["r", "g", "b"].map((c, i) => alb[i] * (lamp * WARM[i] + S.color[c] * S.intensity * nl + B.color[c] * B.intensity * nb
-        + (H.groundColor[c] + (H.color[c] - H.groundColor[c]) * w) * H.intensity + E[i] * k));
+        + (H.groundColor[c] + (H.color[c] - H.groundColor[c]) * w) * H.intensity + Math.max(E[i] * k, room[i]) + fire[i]));
     },
     // every burning spot light on a surface at p with normal n, seen from the
     // lens at eye: getSpotLightInfo + cbzLampOn (core/renderer.js)
@@ -114,7 +129,7 @@ export function bootNight(o) {
       return out;
     },
     screen(lin) { return toneMap(lin, seen.expo, seen.black, seen.eye[6] || 0); },
-    surface(alb, face, dist) { return N.screen(N.radiance(alb, face, dist)); },
+    surface(alb, face, dist, where) { return N.screen(N.radiance(alb, face, dist, where)); },
     haze() { const c = CBZ.scene.fog.color; return N.screen([c.r, c.g, c.b]); },
   };
   return N;

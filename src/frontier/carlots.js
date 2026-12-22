@@ -55,6 +55,13 @@
     b.group.updateMatrixWorld(true);b.group.worldToLocal(v.set(q.x,0,q.z));
     own.push({b,group:b.group,kind:"carlot",model:c.model,color:c.color,lx:v.x,ly:.05,lz:v.z,ang:q.face-(b.group.rotation.y||0),floorY:0,soldT:0,stock:1000+Math.floor(H(q.x,q.z,0x5a3)*8999),spawned:true,car:c,x:q.x,y:0,z:q.z,lot:L});
   }
+  // a string of flags from pole to pole, sagging
+  function bunting(K,s,e,col){
+    const D=Math.hypot(e[0]-s[0],e[1]-s[1]),n=Math.round(D/.95),ry=Math.atan2(e[0]-s[0],e[1]-s[1]),f=t=>[s[0]+(e[0]-s[0])*t,5.5-1.5*4*t*(1-t),s[1]+(e[1]-s[1])*t];
+    for(let i=0;i<8;i++){const p=f(i/8),q=f((i+1)/8);K.rod("wire",p[0],p[1],p[2],q[0],q[1],q[2],.012,3);}
+    for(let i=1;i<n;i++){const p=f(i/n),t=new THREE.BufferGeometry(),c=Math.cos(ry-Math.PI/2)*.19,z=-Math.sin(ry-Math.PI/2)*.19;
+      t.setAttribute("position",new THREE.Float32BufferAttribute([-c,0,-z, c,0,z, 0,-.42,0, c,0,z, -c,0,-z, 0,-.42,0],3));t.computeVertexNormals();t.setAttribute("uv",new THREE.Float32BufferAttribute(new Float32Array(12),2));t.translate(p[0],p[1]-.02,p[2]);K.put(col[i%3],t);}
+  }
   F.forecourtDress=(K,A,town,lay,clear)=>{
     const O=C.outskirts,x0=town.x,z0=town.z;
     for(const l of lay.lots){
@@ -69,39 +76,39 @@
       // strings of flags from pole to pole, sagging
       const col=[["clC","clA","amberC"],["blue","clA","clC"],["tealB","amberC","clA"]][Math.floor(H(l.cx,l.cz,0x5a4)*3)];
       for(const [a,b] of [[0,1],[2,3],[0,2],[1,3],[0,3]]){const s=P[a],e=P[b];if(!s||!e)continue;
-        const D=Math.hypot(e[0]-s[0],e[1]-s[1]),n=Math.round(D/.95),ry=Math.atan2(e[0]-s[0],e[1]-s[1]),f=t=>[s[0]+(e[0]-s[0])*t,5.5-1.5*4*t*(1-t),s[1]+(e[1]-s[1])*t];
-        for(let i=0;i<8;i++){const p=f(i/8),q=f((i+1)/8);K.rod("wire",p[0],p[1],p[2],q[0],q[1],q[2],.012,3);}
-        for(let i=1;i<n;i++){const p=f(i/n),t=new THREE.BufferGeometry(),c=Math.cos(ry-Math.PI/2)*.19,z=-Math.sin(ry-Math.PI/2)*.19;
-          t.setAttribute("position",new THREE.Float32BufferAttribute([-c,0,-z, c,0,z, 0,-.42,0, c,0,z, -c,0,-z, 0,-.42,0],3));t.computeVertexNormals();t.setAttribute("uv",new THREE.Float32BufferAttribute(new Float32Array(12),2));t.translate(p[0],p[1]-.02,p[2]);K.put(col[i%3],t);}
+        bunting(K,s,e,col);
       }
       // white lines between the cars
       for(const o of [16.4,6.6])for(let j=0;3.9+j*3.2<run-1.8;j++)for(const s of [1,-1]){const [x,z]=at(s*(3.9+j*3.2+1.6),o);K.box("clA",x,.034,z,nx?4.6:.09,.006,nx?.09:4.6);}
     }
   };
 
-  // ---- the auction yard: its middle at {x, z}, the gate north, the row of cars facing it
-  const N=10,W=31,DP=24,SLOT=5.5,HOURS=[9,18];
-  const at=(Y,x,z)=>({x:Y.x+x,z:Y.z+z}),slotX=i=>(i-(N-1)/2)*SLOT;
+  // ---- the auction yard: its middle at {x, z}, the gate north. Two rows of cars nose to
+  // nose across an aisle, a way straight in from the gate between them, the crowd in the aisle
+  const N=12,W=24,DP=16,HOURS=[9,18],BAY=[18.4,-11];
+  const at=(Y,x,z)=>({x:Y.x+x,z:Y.z+z}),slotX=i=>{const j=i%6;return j<3?-3.5-(2-j)*3.75:3.5+(j-3)*3.75;};
+  // row 0 against the stand, noses north; row 1 with its back to the gate. `nose`: where the bonnet ends, `s`: the way it looks
+  const slot=i=>i<6?{x:slotX(i),z:5.1,nose:2.7,s:-1,face:Math.PI}:{x:slotX(i),z:-7.7,nose:-5.3,s:1,face:0};
   const RUN=["Bison Vista","Kotori Pip","Bison Rampart","Bison Stampede","Bison Hauler","Kotori Kaze","Metro Cab","Bison Frontier","Kotori Sprout","Adler 901 Turbo","Bison Eldorado","Voltra Ion","Bison Apex","Bison Rampart"];
   const step=p=>p<1500?50:p<5000?100:p<20000?500:1000,round=p=>Math.max(200,Math.round(p/step(p))*step(p));
   F.auctionYard=(A,town,d,PARKED)=>{
     const Y={A,town,x:town.x+d.x,z:town.z+d.z,lots:[],bids:[],crew:null,cur:null,phase:"idle",t:0,price:0,next:0,leader:null,going:0,you:false,day:-1};
     for(let i=0;i<N;i++){
-      const p=at(Y,slotX(i),5.6),name=RUN[(i+Math.floor(H(p.x,p.z,0x5b0)*RUN.length))%RUN.length],k=.5+.45*H(p.x,p.z,0x5b1);
-      const q={x:p.x,z:p.z,face:Math.PI,model:name,make:()=>model(name,k),color:PAINTS[(H(p.x,p.z,0x5b2)*PAINTS.length)|0],A,car:null,i,sold:false,yard:Y};Y.lots.push(q);PARKED.push(q);
+      const S=slot(i),p=at(Y,S.x,S.z),name=RUN[(i+Math.floor(H(p.x,p.z,0x5b0)*RUN.length))%RUN.length],k=.5+.45*H(p.x,p.z,0x5b1);
+      const q={x:p.x,z:p.z,face:S.face,model:name,make:()=>model(name,k),color:PAINTS[(H(p.x,p.z,0x5b2)*PAINTS.length)|0],A,car:null,i,sold:false,yard:Y};Y.lots.push(q);PARKED.push(q);
     }
     YARDS.push(Y);
     if(F.patch)F.patch(A.root,[{x:Y.x,z:Y.z,w:W*2+2,d:DP*2+2}],"gravel");
     if(C.cityStaffPost){
-      if(C.cityStaffVenue)C.cityStaffVenue("auction"+town.id,{stations:15,note:"the auction at "+town.name});
+      if(C.cityStaffVenue)C.cityStaffVenue("auction"+town.id,{stations:16,note:"the auction at "+town.name});
       const post=(id,x,z,face,job,o)=>{const p=at(Y,x,z);return C.cityStaffPost(Object.assign({venue:"auction"+town.id,id:"auction"+town.id+":"+id,x:p.x,z:p.z,face,near:120,far:230,job,archetype:"laborer",opts:{wealth:.4,aggr:.2}},o));};
-      Y.crew={man:post("man",slotX(0)-1.7,1.9,Math.PI,"auctioneer",{archetype:"professional",opts:{wealth:.6,aggr:.2}}),clerk:post("clerk",slotX(0)+1.8,1.7,Math.PI,"auction clerk"),
-        buyers:[0,1,2,3,4,5,6,7].map(k=>{const p=spot(0,k);return post("b"+k,p.x,p.z,0,["car dealer","farmer","mechanic","car dealer","rancher","scrap dealer","driver","car dealer"][k],{archetype:"resident",opts:{wealth:.35+k*.05,aggr:.25}});})};
+      const S=slot(2);Y.crew={man:post("man",S.x-1.7,S.nose-.8,Math.PI,"auctioneer",{archetype:"professional",opts:{wealth:.6,aggr:.2}}),clerk:post("clerk",S.x+1.8,S.nose-1,Math.PI,"auction clerk"),
+        buyers:[0,1,2,3,4,5,6,7].map(k=>{const p=spot(2,k);return post("b"+k,p.x,p.z,0,["car dealer","farmer","mechanic","car dealer","rancher","scrap dealer","driver","car dealer"][k],{archetype:"resident",opts:{wealth:.35+k*.05,aggr:.25}});})};
     }
     return Y;
   };
   // where buyer k stands for car i: two loose ranks in front of it
-  function spot(i,k){return{x:slotX(i)+(k-3.5)*.98+(k%2)*.3,z:-1.5-(k%2)*1.35-(k%3)*.25};}
+  function spot(i,k){const S=slot(i);return{x:S.x+(k-3.5)*.86+(k%2)*.3,z:S.nose+S.s*(3.9+(k%2)*1.25+(k%3)*.22)};}
   const E=()=>C.cityErrand,up=p=>p&&p.ped&&!p.ped.dead&&!(p.ped.ko>0)&&!p.ped.rage&&!p.ped.surrender&&p.ped.state!=="flee"?p.ped:null;
   const say=(p,t,s)=>{const b=up(p);if(b&&C.citySay){try{C.citySay(b,t,null,{secs:s||1.7,force:true});}catch(e){}}};
   // send somebody to stand somewhere; he is pinned there again when he arrives
@@ -121,7 +128,7 @@
     Y.cur=q;Y.phase="walk";Y.t=0;Y.leader=null;Y.you=false;Y.going=0;Y.price=0;Y.next=round(worth(q)*.34);
     const lx=q.x-Y.x,flip=q.bay?-1:1,z=q.z-Y.z;
     if(q.bay){send(Y,Y.crew.man,lx-2.4,z,Math.PI/2);send(Y,Y.crew.clerk,lx-2.4,z+1.6,Math.PI/2);Y.crew.buyers.forEach((p,k)=>send(Y,p,lx-4.6-(k%2)*1.2,z+(k-3.5)*.95,Math.PI/2));}
-    else{send(Y,Y.crew.man,lx-1.75,1.9,Math.PI);send(Y,Y.crew.clerk,lx+1.8,1.7,Math.PI);Y.crew.buyers.forEach((p,k)=>{const s=spot(q.i,k);send(Y,p,s.x,s.z,0);});}
+    else{const S=slot(q.i);send(Y,Y.crew.man,lx-1.75,S.nose+S.s*.8,S.face);send(Y,Y.crew.clerk,lx+1.8,S.nose+S.s,S.face);Y.crew.buyers.forEach((p,k)=>{const s=spot(q.i,k);send(Y,p,s.x,s.z,S.face-Math.PI);});}
   }
   function sold(Y){
     const q=Y.cur,n=Y.price,c=q.car;Y.phase="rest";Y.t=0;
@@ -141,7 +148,7 @@
     if(Y.gone&&d>70){const c=Y.gone;Y.gone=null;if(!c.player&&!c.owned&&C.cityScrapCar)C.cityScrapCar(c);}
     if(d>75||h<HOURS[0]||h>=HOURS[1]||!up(M)){if(Y.you&&d>75)Y.you=false,Y.leader=null;if(Y.phase!=="idle"){Y.phase="idle";for(const q of [M,Y.crew.clerk,...Y.crew.buyers])if(q.ped&&q.ped._auction){E().free(q.ped);q.ped._auction=false;}}return;}
     Y.t+=dt;
-    if(Y.phase==="idle"||(Y.phase==="rest"&&Y.t>3.2)){const q=(Y.bay&&here(Y.bay)&&!Y.bay.sold&&!Y.bay.passed?Y.bay:null)||Y.lots.find(q=>!q.sold&&!q.passed&&here(q));if(q)start(Y,q);else if(Y.phase==="rest"&&!Y.done){Y.done=day;say(M,"That's the lot for today. See you in the morning.",3);}return;}
+    if(Y.phase==="idle"||(Y.phase==="rest"&&Y.t>3.2)){const q=(Y.bay&&here(Y.bay)&&!Y.bay.sold&&!Y.bay.passed?Y.bay:null)||[2,3,8,9,1,7,4,10,0,6,5,11].map(i=>Y.lots[i]).find(q=>q&&!q.sold&&!q.passed&&here(q));if(q)start(Y,q);else if(Y.phase==="rest"&&!Y.done){Y.done=day;say(M,"That's the lot for today. See you in the morning.",3);}return;}
     if(!Y.cur||(Y.phase!=="rest"&&!here(Y.cur))){Y.phase="rest";Y.t=1;return;}                  // somebody drove it away
     if(Y.phase==="walk"){
       let n=0;for(const q of [M,Y.crew.clerk,...Y.crew.buyers])if(walk(q))n++;
@@ -164,7 +171,7 @@
     Y.leader="you";Y.you=true;Y.price=Y.next;Y.next=round(Y.price+step(Y.price)*(Y.price<4000?1:2));Y.going=0;Y.t=0;Y.wait=2.4;say(Y.crew.man,money(Y.price)+", thank you. Do I hear "+money(Y.next)+"?",2.2);if(C.sfx)C.sfx("click");return true;
   };
   F.auctionEnter=(Y,car)=>{if(!Y||!car||car._hammered)return false;Y.bay={x:car.pos.x,z:car.pos.z,i:90,car,bay:true,hot:!car.owned,yours:!!car.owned,sold:false};say(Y.crew&&Y.crew.man,"One more in the bay. We'll take it next.",2.4);if(C.city&&C.city.note)C.city.note("It goes under the hammer next. The yard keeps a tenth.",4);return true;};
-  F.auctionBay=Y=>{const b=at(Y,21,-13);let best=null,bd=4;for(const c of C.cityCars||[]){if(!c||!c.pos||c.dead||c.player||c._hammered||!c.group||Y.lots.some(q=>q.car===c))continue;const d=Math.hypot(c.pos.x-b.x,c.pos.z-b.z);if(d<bd){bd=d;best=c;}}return best;};
+  F.auctionBay=Y=>{const b=at(Y,BAY[0],BAY[1]);let best=null,bd=4;for(const c of C.cityCars||[]){if(!c||!c.pos||c.dead||c.player||c._hammered||!c.group||Y.lots.some(q=>q.car===c))continue;const d=Math.hypot(c.pos.x-b.x,c.pos.z-b.z);if(d<bd){bd=d;best=c;}}return best;};
   let wired=false,acc=0;
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;
@@ -188,18 +195,20 @@
     const rail=(x1,z1,x2,z2)=>{const L=Math.hypot(x2-x1,z2-z1),n=Math.round(L/3),ax=x1!==x2;for(let i=0;i<=n;i++)box("timber",x1+(x2-x1)*i/n,.75,z1+(z2-z1)*i/n,.12,1.5,.12);for(const y of [.5,.95,1.38])box(y>1?"plank":"plankB",(x1+x2)/2,y,(z1+z2)/2,ax?L:.05,.15,ax?.05:L);solid(Math.min(x1,x2)-.08,Math.max(x1,x2)+.08,Math.min(z1,z2)-.08,Math.max(z1,z2)+.08,1.45);};
     rail(-W,-DP,-5.5,-DP);rail(5.5,-DP,W,-DP);rail(-W,DP,W,DP);rail(-W,-DP,-W,DP);rail(W,-DP,W,DP);
     for(const s of [-1,1]){box("timber",s*5.5,2.9,-DP,.3,5.8,.3);solid(s*5.5-.16,s*5.5+.16,-DP-.16,-DP+.16,5.8);}box("plankB",0,5.2,-DP,11.6,1.3,.12);box("timber",0,5.92,-DP,11.9,.14,.3);
-    // the stand: four steps of plank under a tin roof, along the south fence
-    for(let j=0;j<4;j++){box("plank",0,.45+j*.42,14.2+j*1.1,34,.08,.9);box("plankB",0,.24+j*.42,13.78+j*1.1,34,.4,.05);}solid(-17,17,13.7,18.2,1.2);
-    for(let i=0;i<6;i++){const x=-17+i*6.8;box("timber",x,2.6,18.5,.18,5.2,.18);box("timber",x,2.4,13.4,.18,4.8,.18);solid(x-.1,x+.1,13.3,13.5,4.8);}box("tin",0,5.05,15.9,36,.07,6.6,0,-.075);
+    // the stand: three steps of plank under a tin roof, along the south fence, close behind the row
+    for(let j=0;j<3;j++){box("plank",0,.45+j*.42,10.4+j*1.1,27,.08,.9);box("plankB",0,.24+j*.42,9.98+j*1.1,27,.4,.05);}solid(-13.5,13.5,9.9,13.2,1.2);
+    for(let i=0;i<5;i++){const x=-13.4+i*6.7;box("timber",x,2.4,13.6,.18,4.8,.18);box("timber",x,2.2,9.6,.18,4.4,.18);solid(x-.1,x+.1,9.5,9.7,4.4);}box("tin",0,4.7,11.6,28.4,.07,5.4,0,-.075);
     // the hut where you pay, the board with the running order, a table with the coffee
-    box("clD",-24,1.45,-15,6.4,2.7,3.2);box("roofD",-24,2.9,-15,6.9,.14,3.8);box("glass",-24.8,1.7,-13.38,2.2,1,.04);box("plank",-24.8,1.12,-13.2,2.4,.07,.5);box("clC",-22.2,1.2,-13.38,1,2.1,.05);solid(-27.2,-20.8,-16.6,-13.4,3);box("lampOn",-24.8,2.55,-13.3,1.8,.1,.12);
-    for(const s of [-1,1])box("timber",-15+s*1.5,1.3,-17,.12,2.6,.12);box("dark",-15,1.8,-17,3.1,1.7,.07);for(let i=0;i<7;i++){box("clA",-15.95,2.42-i*.2,-16.955,.5,.07,.01);box("paper",-14.6,2.42-i*.2,-16.955,1.5-.3*H(i,3,9),.07,.01);}solid(-16.6,-13.4,-17.1,-16.9,2.7);
-    box("plank",-17.5,.78,-13.4,1.8,.06,.7);for(const s of [-1,1])box("timber",-17.5+s*.8,.39,-13.4,.07,.78,.6);K.cyl("steel",X-17.9,.98,Z-13.4,.14,.14,.36,10);for(let i=0;i<5;i++)K.cyl("clA",X-17.4+i*.13,.85,Z-13.3+(i%2)*.12,.035,.03,.09,6);solid(-18.4,-16.6,-13.8,-13,.8);
+    box("clD",-19.4,1.45,-12,6.4,2.7,3.2);box("roofD",-19.4,2.9,-12,6.9,.14,3.8);box("glass",-20.2,1.7,-10.38,2.2,1,.04);box("plank",-20.2,1.12,-10.2,2.4,.07,.5);box("clC",-17.6,1.2,-10.38,1,2.1,.05);solid(-22.6,-16.2,-13.6,-10.4,3);box("lampOn",-20.2,2.55,-10.3,1.8,.1,.12);
+    for(const s of [-1,1])box("timber",-10+s*1.5,1.3,-14,.12,2.6,.12);box("dark",-10,1.8,-14,3.1,1.7,.07);for(let i=0;i<7;i++){box("clA",-10.95,2.42-i*.2,-13.955,.5,.07,.01);box("paper",-9.6,2.42-i*.2,-13.955,1.5-.3*H(i,3,9),.07,.01);}solid(-11.6,-8.4,-14.1,-13.9,2.7);
+    box("plank",-17,.78,-7.4,1.8,.06,.7);for(const s of [-1,1])box("timber",-17+s*.8,.39,-7.4,.07,.78,.6);K.cyl("steel",X-17.4,.98,Z-7.4,.14,.14,.36,10);for(let i=0;i<5;i++)K.cyl("clA",X-16.9+i*.13,.85,Z-7.3+(i%2)*.12,.035,.03,.09,6);solid(-17.9,-16.1,-7.8,-7,.8);
     // the bay: painted off, a board on a post
-    for(const s of [-1,1])box("amberC",21+s*1.75,.036,-13,.12,.008,6.2);for(const s of [-1,1])box("amberC",21,.036,-13+s*3.1,3.6,.008,.12);box("timber",24,1.2,-10.4,.1,2.4,.1);box("amberC",24,2.1,-10.34,1.5,.8,.05);box("dark",24,2.2,-10.3,1.1,.12,.01);box("dark",24,1.98,-10.3,.8,.1,.01);
-    // lot numbers on stakes, lamps on tall poles
-    for(let i=0;i<N;i++){const x=slotX(i)+2.2;box("timber",x,.5,2.9,.05,1,.05);box("clA",x,.95,2.87,.34,.26,.02);}
-    for(const [x,z] of [[-W+1,-6],[W-1,-6],[-10,-DP+1],[12,-DP+1],[-15,11.5],[15,11.5]]){K.cyl("steel",X+x,3.6,Z+z,.08,.1,7.2,8);K.solid(X+x-.12,X+x+.12,Z+z-.12,Z+z+.12,0,7);box("lampOn",x,7.1,z,.7,.14,.35);F.lightAt(A,town.x+X+x,7,town.z+Z+z,0);}
+    {const [bx,bz]=BAY;for(const s of [-1,1])box("amberC",bx+s*1.75,.036,bz,.12,.008,6.2);for(const s of [-1,1])box("amberC",bx,.036,bz+s*3.1,3.6,.008,.12);box("timber",bx+3,1.2,bz+2.6,.1,2.4,.1);box("amberC",bx+3,2.1,bz+2.66,1.5,.8,.05);box("dark",bx+3,2.2,bz+2.7,1.1,.12,.01);box("dark",bx+3,1.98,bz+2.7,.8,.1,.01);}
+    // lot numbers on stakes, a rope along each row to keep the hands off, flags over the aisle, lamps on tall poles
+    for(let i=0;i<N;i++){const S=slot(i),x=S.x+1.86,z=S.nose-S.s*.5;box("timber",x,.5,z,.05,1,.05);box("clA",x,.95,z+S.s*.03,.34,.26,.02);}
+    const P=[[-13.4,-5.4],[13.4,-5.4],[-13.4,2.8],[13.4,2.8]];
+    for(const [x,z] of [[-W+1,-5],[W-1,-5],...P]){K.cyl("steel",X+x,3.1,Z+z,.08,.1,6.2,8);K.solid(X+x-.12,X+x+.12,Z+z-.12,Z+z+.12,0,6.2);box("lampOn",x,6.1,z,.7,.14,.35);F.lightAt(A,town.x+X+x,6,town.z+Z+z,0);}
+    for(const [a,b] of [[0,3],[1,2],[0,1],[2,3]])bunting(K,[X+P[a][0],Z+P[a][1]],[X+P[b][0],Z+P[b][1]],["blue","clA","amberC"]);
   };
-  F.auctionSize={w:W,d:DP,n:N,slotX};
+  F.auctionSize={w:W,d:DP,n:N,slotX,slot,spot,bay:BAY};
 })(window.CBZ);

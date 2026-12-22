@@ -15,11 +15,14 @@
      diamond around you (point, two flanks, tail, the leader at your
      shoulder), at your pace (they run when you run), looking OUTWARD. The
      diamond tightens to 2 m in a crowd and goes single file through a
-     doorway. They never appear in front of you: a body that has fallen far
-     behind is moved up only while neither end is on screen. Inside the
+     doorway. They are six named people and always somewhere real: beside
+     you, on their way to you by the stairs and doors, in the follow car, or in
+     the guard room (THE SHIFT). Outrun them and you are alone until they
+     catch up, and they tell you so. Nobody is ever made, moved up or taken
+     away where you could see or hear it (OFFSTAGE). Inside the
      Mansion or the West Wing they do not crowd you: two stand either side
      of the door of your office upstairs, the rest hold the building doors.
-   · Anyone else near the Mansion (within 180 m of its grounds): uniformed
+   · Anyone else near the Mansion: uniformed
      officers at the gate, a counter-sniper and a spotter on each of two roof
      corners, and two agents walking the inside of the perimeter wall.
    · THE GATE: walk in through the magnetometer arch (the only way in on
@@ -54,15 +57,14 @@
      lane and everybody stays at alert.
 
    BODIES AND RANGES
-   · the player President's detail: 5 standing (the record's runtime
+   · the player President's detail: PRES_BASE standing (the record's runtime
      `standing`), plus one body per "bigger detail" order (memberCount, the
-     only number militia.js counts). A fallen agent is off the Service's
-     roster; replacements are dispatched after minutes and walk in from out
-     of sight (THE SERVICE'S ROSTER below).
+     only number militia.js counts).
    · Mansion posts: 3 gate officers (+2 in a lockdown, +6 facing the crowd
      at the protest pen while one is open, city/perimeter.js), 4 on the roof,
-     2 on the wall walk. Spawned within 180 m of the grounds, released past
-     260 m, killed stays dead until the next day.
+     2 on the wall walk. There from further off than you can make a man out
+     (postsNear) until you are well away again (postsFar); a man who falls is
+     relieved from the guard room, minutes later, RELIEFS a day.
    · an NPC President keeps power.js's ring (tier 5: six officers); this
      file never adds a second ring, it only moves those officers' slots.
    · decisions run at 4-5 Hz; only walking runs per frame.
@@ -258,6 +260,7 @@
     MS.overrun = false;
     MS.challenge = null;
     MS.gateHostile = null;
+    CARS.length = 0; OFF.length = 0; HIREDS.length = 0; SEP.clear(); WAYS.clear(); WARM.length = 0; WARM.sec = null; warmAt = 0; cutT = 2; _cx = null;
   }
   function state() {
     if (!g.protection) reset();
@@ -377,62 +380,73 @@
     return "hired security";
   }
 
-  // top up memberPedRefs to memberCount, spawning at (x,z) with the detail's
-  // current gear loadout. Cheap no-op once the roster is full.
-  // `standing` (runtime, never saved) is bodies the STATE owes a principal on
-  // top of memberCount: the President's detail of six. militia.js's headcount
-  // test reads memberCount only, so a standing detail never becomes a militia.
-  // `cap` (optional) = the most bodies this call may post: the Service sends
-  // a set number of replacements, not "up to the record"
+  // every field this file writes on a man, there from his first frame and in one
+  // order: men who picked them up one by one, each at his own moment, were a
+  // dozen different shapes to the engine, and every read of them cost double
+  function ready(q) {
+    q._secMan = null; q._secCar = null; q._secWay = null; q._secNoWay = 0; q._rideT = 0;
+    q._protFar = false; q._protSlowT = 0; q._protInbound = null; q._protIndoor = null; q._protOff = false; q._protRole = null; q._protUnit = null;
+    q._la = { o: null, s: 0, s0: 0, x: 0, z: 0, x0: 0, z0: 0 }; q._subornT = 0; q._boardRun = false; q.staffPost = q.staffPost || null; q._order = q._order || null; q.moveOrder = null; q.npcHeat = 0; q.npcWanted = 0; q.mem = null;
+    q._navOk = true;             // walking an errand he is routed round walls and through doors (city/pednav.js skips a `controlled` body without it)
+    if (CBZ.cityPersonWake) { try { CBZ.cityPersonWake(q, true); } catch (e) {} }   // never a far record: he is somewhere, whole
+  }
+  // ONE MAKER OF A GUARD'S BODY. `man` is his line on the roster (THE SHIFT
+  // below): the same seed and name every time, so the man who comes back is the
+  // man who left. The caller has already asked offstage() about the place, so
+  // he is drawn from the first frame: minted hidden, he walked out of the guard
+  // room as nobody and was switched on when you looked away.
+  function makeGuard(detail, A, man, x, z, y, face, spawnRng) {
+    if (!detail || !A || !A.root || !CBZ.cityMakePed) return null;
+    const gear = GEAR[clamp(detail.gearTier | 0, 0, 2)], job = jobFor(detail);
+    const o = {
+      src: "protection:detail", rng: man ? lcg(man.seed) : (spawnRng || rng), parent: A.root, controlled: true,
+      archetype: "security", job: job, wealth: 0.4,
+      armed: true, weapon: gear.weapon, aggr: 0.6, hp: gear.hp, allowVisibleSpawn: true,
+    };
+    if (man && man.name) { o.name = man.name; if (man.gender) o.gender = man.gender; }
+    if (y > 0.5) o.floorY = y;
+    if (face != null) o.face = face;
+    let q = null;
+    try {
+      if (CBZ.cityPostNpc) q = CBZ.cityPostNpc(x, z, o);
+      else { q = CBZ.cityMakePed(x, z, o.rng, o); if (q) { A.root.add(q.group); CBZ.cityPeds.push(q); } }
+    } catch (e) { q = null; }
+    if (!q) return null;
+    q.controlled = true; q.ammo = gear.ammo; q.maxHp = gear.hp;
+    ready(q); q._protUnit = detail.id;
+    // a Secret Service agent is his job: only his own verbs (city/orders.js:
+    // Stand down / Hold / Follow / Clear room), never the
+    // street's Flirt / Mug / Pickpocket
+    if (job === "secret service") q._iOnly = true;
+    // DRESS: the job IS the uniform. "secret service" / "hired security"
+    // cast city/outfits.js CAT.detail (black suit, white shirt, black tie,
+    // shades, earpiece) through jobFit inside cityPostNpc -> makePed, and
+    // every later re-dress re-reads the same job.
+    if (man) {
+      if (!man.name) { man.name = q.name; man.gender = q.gender; }
+      if (man.hp > 0) q.hp = Math.min(gear.hp, man.hp);
+      if (man.met) q.nameKnown = true;
+      man.ped = q; man.st = "out"; q._secMan = man;
+    }
+    if ((!man || !man.rel) && CBZ.cityRelShift) { CBZ.cityRelShift(q, "recruited", 0.5); if (man) man.rel = 1; }   // a fresh hire starts with SOME goodwill, not none
+    detail.memberPedRefs.push(q);
+    return q;
+  }
+  // top up memberPedRefs to memberCount round (x, z) for an owner who posts a
+  // detail with its principal (officials.js, militia.js). `standing` (runtime,
+  // never saved) is bodies the STATE owes a principal on top of memberCount:
+  // militia.js's headcount test reads memberCount only, so a standing detail
+  // never becomes a militia. A man who could be seen or heard arriving is not
+  // made here: driveEscort brings him in on foot from out of sight (joinEscort).
   function spawnMembers(detail, A, x, z, spawnRng, cap) {
-    if (!detail || !A || !A.root || !CBZ.cityMakePed) return 0;
-    const r = spawnRng || rng;
-    const gear = GEAR[clamp(detail.gearTier | 0, 0, 2)];
-    const want = Math.min(Math.max(0, (detail.memberCount | 0) + (detail.standing | 0)),
-      cap != null ? detail.memberPedRefs.length + Math.max(0, cap | 0) : 1e9);
+    if (!detail || !A || !A.root || x == null || z == null) return 0;
+    const want = Math.min(wantCount(detail), cap != null ? detail.memberPedRefs.length + Math.max(0, cap | 0) : 1e9);
     let guard = 0, made = 0;
-    const isPlaying = !!(CBZ.game && CBZ.game.state === "playing");
-    const allowVis = !isPlaying || isBootCurtain();
-    const originUnseen = !!(x != null && z != null && (!isPlaying || isUnseenSpot(x, z, 0, { minD: 12, allowOccluded: false }) || isUnseenSpot(x, z, 0, { minD: 12, occMinD: 6 })));
     while (detail.memberPedRefs.length < want && guard++ < HIRE_CAP + 8) {
-      const i = detail.memberPedRefs.length;
-      const ang = (i / Math.max(1, want)) * Math.PI * 2;
+      const i = detail.memberPedRefs.length, ang = (i / Math.max(1, want)) * Math.PI * 2;
       const px = x + Math.cos(ang) * 1.7, pz = z + Math.sin(ang) * 1.7;
-      const slotUnseen = !isPlaying || isUnseenSpot(px, pz, 0, { minD: 12, allowOccluded: false });
-      if (isPlaying && !slotUnseen && !originUnseen) break;
-      const sx = slotUnseen ? px : x;
-      const sz = slotUnseen ? pz : z;
-      let q = null;
-      try {
-        // THE SHARED POST (city/occupy.js) — same four lines, one call.
-        // Degrade-safe: without occupy.js the inline branch is the prior code.
-        const o = {
-          src: "protection:detail", rng: r, parent: A.root, controlled: true,
-          archetype: "security", job: jobFor(detail), wealth: 0.4,
-          armed: true, weapon: gear.weapon, aggr: 0.6, hp: gear.hp,
-          allowVisibleSpawn: allowVis,
-        };
-        if (CBZ.cityPostNpc) q = CBZ.cityPostNpc(sx, sz, o);
-        else {
-          q = CBZ.cityMakePed(sx, sz, r, o);
-          if (q) { A.root.add(q.group); CBZ.cityPeds.push(q); }
-        }
-      } catch (e) { q = null; }
-      if (!q) break;
-      q.controlled = true; q.ammo = gear.ammo; q.maxHp = gear.hp;
-      q._protUnit = detail.id;
-      // a Secret Service agent is his job: only his own verbs (city/orders.js:
-      // Stand down / Hold / Follow / Clear room), never the
-      // street's Flirt / Mug / Pickpocket
-      if (jobFor(detail) === "secret service") q._iOnly = true;
-      // DRESS: the job IS the uniform. "secret service" / "hired security"
-      // cast city/outfits.js CAT.detail (black suit, white shirt, black tie,
-      // shades, earpiece) through jobFit inside cityPostNpc -> makePed, and
-      // every later re-dress re-reads the same job. The old dressAs(q, "suit")
-      // here painted CAT.suit, whose painter picks a suit style off the rig id:
-      // that was the President's detail in tan / powder-blue / white suits.
-      if (CBZ.cityRelShift) CBZ.cityRelShift(q, "recruited", 0.5);   // a fresh hire starts with SOME goodwill, not none
-      detail.memberPedRefs.push(q);
+      if (!offstage(px, pz, 0)) break;
+      if (!makeGuard(detail, A, null, px, pz, 0, null, spawnRng)) break;
       made++;
     }
     return made;
@@ -450,16 +464,22 @@
      is over (he quit, was pulled, the detail stood down or is re-kitted) is
      let go through the shared brain (CBZ.cityDismiss: post, pin, orders,
      title off; a street body again) and walks; systems/leave.js takes him off
-     the world only when nobody can see him. Without those layers: removed. */
+     the world, and for a guard only once he is well away from you and has been
+     out of your sight for a while (it used to be the instant you turned round,
+     two metres off). On the Mansion's grounds he goes in to the guard room and
+     off shift there. Without those layers: removed. */
   function leavePed(p, tag) {
     if (!p || p.dead || !p.pos || !CBZ.leave) { removePed(p); return; }
-    release(p);
-    p._protUnit = null; p._protInbound = null; p._protIndoor = null; p._protRole = null;
+    stopTravel(p); release(p);
+    p._protUnit = null; p._protInbound = null; p._protIndoor = null; p._protRole = null; p._protFar = false;
+    if (p._secMan) { p._secMan.ped = null; p._secMan = null; }
+    if (offToGuardRoom(p, tag)) return;
     let walked = false;
     if (CBZ.cityDismiss && CBZ.cityPeds && CBZ.cityPeds.indexOf(p) >= 0) {
       try { walked = !!CBZ.cityDismiss(p, { familiar: ["state", "detail"], line: null, nod: 0.4, job: null }); } catch (e) { walked = false; }
     }
-    CBZ.leave.go(p, { tag: tag || "protection", remove: removePed, drive: !walked });
+    p._protOff = true;                                    // off shift, not a stranger with a gun: his own people know him until he is out of the world
+    CBZ.leave.go(p, { tag: tag || "protection", remove: removePed, drive: !walked, away: LEAVE_AWAY, hidden: LEAVE_HIDDEN });
   }
   // now: the world is going (teardown); else every member walks out
   function despawnMembers(detail, now) {
@@ -492,6 +512,7 @@
       if ((gd._subornT || 0) > 0) { release(gd); gd.state = "idle"; gd.speed = 0; continue; }   // stepped aside
       _escList.push(gd);
     }
+    joinEscort(detail, principal, dt);
     const ps = escortPosture(detail, principal);
     const env = envFor(ps, principal, detail.id);
     env.mode = mode || null;                     // a caller may force the slot table (door / crowd / open)
@@ -577,49 +598,97 @@
     }
     det.gearTier = effTier; det.wageRate = GEAR[effTier].wage;
     det.memberCount = Math.min(HIRE_CAP, det.memberCount + 1);
-    const A = arena(), P = CBZ.player;
-    if (A && P) {
-      const origin = unseenApproachSpot(P) || dispatchOrigin(P);
-      if (origin) {
-        const before = det.memberPedRefs.length;
-        spawnMembers(det, A, origin.x, origin.z, rng, 1);
-        for (let i = before; i < det.memberPedRefs.length; i++) {
-          const q = det.memberPedRefs[i];
-          if (q) { q._protInbound = clock; q._protProg = null; }
-        }
-      }
-    }
-    if (CBZ.city) CBZ.city.note("Hired security (" + gear.weapon + ") · " + det.memberCount + "/" + HIRE_CAP + " on your detail.", 2.6);
+    // he sets out now (THE SHIFT, tickShift): by car, or on foot where no road
+    // goes. Never "he was there already": that is for men you had before.
+    svcOf(det).mustered = true;
+    if (CBZ.city) CBZ.city.note("Hired security (" + gear.weapon + ") · " + det.memberCount + "/" + HIRE_CAP + " on your detail. On his way to you.", 2.6);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return det;
   }
 
   // order 35.75 — right after officials.js's 35.73 (both peek at "who's
-  // embodied right now" the same frame) and vips.js's 35.7. Hired security is
-  // the ONE flavor with no other module driving its spawn/follow, so it gets
-  // a full standalone tick; the sid-kind Secret Service details are driven
-  // inline by officials.js's own tick (see that file).
-  CBZ.onUpdate(35.75, function (dt) {
-    tickSuborn(dt);
-    const gm = CBZ.game; if (!gm || gm.mode !== "city") return;
-    const det = findPlayerDetail(); if (!det || det.memberCount <= 0) return;
-    const A = arena(); const P = CBZ.player; if (!A || !P || P.dead) return;
-    if (det.memberPedRefs.length < det.memberCount) {
-      const origin = unseenApproachSpot(P) || dispatchOrigin(P);
-      if (origin) {
-        const before = det.memberPedRefs.length;
-        spawnMembers(det, A, origin.x, origin.z, rng, det.memberCount - det.memberPedRefs.length);
-        for (let i = before; i < det.memberPedRefs.length; i++) {
-          const q = det.memberPedRefs[i];
-          if (q) { q._protInbound = clock; q._protProg = null; }
-        }
+  // embodied right now" the same frame) and vips.js's 35.7: the suborn
+  // windows. Who a hired detail is and how he gets to you is THE SHIFT
+  // (tickShift), and the follow is the security tick (35.795,
+  // driveDetailAroundPlayer): the same men, diamond, alert and shield as the
+  // President's. city/boarding.js still seats these bodies in your car.
+  CBZ.onUpdate(35.75, function (dt) { tickSuborn(dt); });
+
+  /* NOBODY RUNS THROUGH A COLLEAGUE. In the page (2026-12-22): "vehicle on the
+     access road", and two seconds later an agent lies on the floor of the
+     President's own office, put there by nobody, with no attacker in the
+     house. Nobody had shot him and nobody was after him: the alert sends all
+     of them to his side at a run (5 to 6 m/s across a ten metre room), bodies
+     are solid (systems/humancontact.js), and at that closing speed the man who
+     is run into goes down and lies there. People who do this for a living look
+     where they run. After the orders are out, every guard of ours who is told
+     to run looks as far ahead as he needs to stop in: somebody there (a colleague, a guest,
+     the Chief, the President himself) and he eases off to what a shoulder can
+     take and goes round. Everybody near you, and every man of ours wherever he
+     is (the gate is 130 m from the house, and two of its officers ran each
+     other down there on their way out to a crowd): a few dozen pairs a frame. */
+  const NEARBY = [], LOOK_NEAR = 45, BRAKE = 4;           // m/s2 his legs can take off a run
+  let nearbyT = -1;
+  function tickLookAhead() {
+    const P = CBZ.player, L = CBZ.cityPeds;
+    if (!P || !P.pos || !L) return;
+    if (clock >= nearbyT) {
+      nearbyT = clock + 0.25; NEARBY.length = 0;
+      for (let i = 0; i < L.length; i++) {
+        const p = L[i];
+        if (!p || p.dead || p.inCar || p._npcAttached || !p.pos) continue;
+        if (p._protRole || (Math.abs(p.pos.x - P.pos.x) < LOOK_NEAR && Math.abs(p.pos.z - P.pos.z) < LOOK_NEAR)) NEARBY.push(p);
       }
+      const A = CBZ.city && CBZ.city.playerActor; if (A && A.pos && !P.driving) NEARBY.push(A);
     }
-    // THE FOLLOW lives in the security tick (35.795, driveDetailAroundPlayer):
-    // the same diamond, alert and shield logic as the President's detail.
-    // city/boarding.js still seats these bodies in your car
-    // (CBZ.boardingHolds is honoured there).
-  });
+    for (let i = 0; i < NEARBY.length; i++) {
+      const q = NEARBY[i];
+      if (!q._protRole || q.dead) continue;
+      /* AN ORDER GIVEN ONCE IS NOT OURS TO KEEP. Most orders are written new
+         every frame, some (a man walking to a car's door) once: whatever was
+         eased or turned here last frame is taken off again first. Without that
+         the sidestep added up, frame on frame (page, 2026-12-22: two agents on
+         the Mansion's drive at 180 m/s), and an eased pace stayed eased. */
+      const o = q.moveOrder, m = q._la || (q._la = { o: null, s: 0, s0: 0, x: 0, z: 0, x0: 0, z0: 0, b: 0, b0: 0 });
+      if (m.b && q.baseSpeed === m.b) q.baseSpeed = m.b0; m.b = 0;
+      if (o && m.o === o) { if (o.speed === m.s) o.speed = m.s0; if (o.vffX === m.x) o.vffX = m.x0; if (o.vffZ === m.z) o.vffZ = m.z0; }
+      m.o = null;
+      const run = o ? o.speed : q.state === "walk" ? (q.baseSpeed || 2) * (q._boardRun ? 1.9 : 1) : 0;
+      if (!(run >= 2.2)) continue;
+      const tx = o ? o.x : (q.target ? q.target.x : q.pos.x), tz = o ? o.z : (q.target ? q.target.z : q.pos.z);
+      let dx = tx - q.pos.x, dz = tz - q.pos.z; const d = Math.sqrt(dx * dx + dz * dz);
+      if (d < 0.3) continue;
+      dx /= d; dz /= d;
+      // (on a routed run the goal is round the corner: ahead is where he is going now)
+      if (!o && (q.speed || 0) > 0.8 && q.group) { dx = Math.sin(q.group.rotation.y); dz = Math.cos(q.group.rotation.y); }
+      // (somebody who comes the other way at the same pace has to stop as well, and the gap closes twice as fast)
+      const stop = 1.1 + run * run / (2 * BRAKE), reach = 1.1 + run * run / BRAKE;
+      let cap = run, side = 0, near = reach;
+      for (let k = 0; k < NEARBY.length; k++) {
+        const b = NEARBY[k];
+        if (b === q || b.dead || b === q.rage) continue;
+        const rx = b.pos.x - q.pos.x, rz = b.pos.z - q.pos.z;
+        if (rx > reach || rx < -reach || rz > reach || rz < -reach) continue;
+        const al = rx * dx + rz * dz;
+        if (al < 0.05 || al > reach || (al > d + 1 && !(o && o.leg))) continue;                 // (beyond where he is going: he stops first)
+        const lat = rx * dz - rz * dx;                              // + = he is on my right
+        if (lat > 0.85 || lat < -0.85 || Math.abs((b.pos.y || 0) - (q.pos.y || 0)) > 1.3) continue;
+        const h = b.group ? b.group.rotation.y : 0, his = (b.speed || 0) * (Math.sin(h) * dx + Math.cos(h) * dz);
+        if (al > stop && his > -0.8) continue;
+        // what he may still be doing here, to be down to a walk's shoulder at arm's length
+        const v = Math.max(1.2, his + 0.9 + Math.sqrt(2 * BRAKE * Math.max(0, al - 1)));
+        if (v < cap) cap = v;
+        if (al < near) { near = al; side = lat >= 0 ? -1 : 1; }
+      }
+      if (cap >= run) continue;
+      if (!o) { q._boardRun = false; if (cap < q.baseSpeed) { m.b0 = q.baseSpeed; q.baseSpeed = m.b = cap; } continue; }
+      const w = 0.9 * (1 - near / reach);
+      m.o = o; m.s0 = o.speed; m.x0 = o.vffX || 0; m.z0 = o.vffZ || 0;
+      o.speed = m.s = cap; o.vffX = m.x = m.x0 + dz * side * w; o.vffZ = m.z = m.z0 - dx * side * w;
+    }
+  }
+  // (after every file that gives a guard his orders this frame, before the mover reads them)
+  CBZ.onUpdate(42.5, function () { const gm = CBZ.game; if (gm && gm.mode === "city") tickLookAhead(); });
 
   // ============================================================
   //  ATTEMPT ESCALATION — Secret Service grows after failed attempts (see
@@ -837,9 +906,157 @@
   }
   function isBootCurtain() {
     if (CBZ.game && CBZ.game.state !== "playing") return true;
-    if (CBZ.cityOriginIntroActive && CBZ.cityOriginIntroActive()) return true;
+    // (the opening's own camera. This asked cityOriginIntroActive, which is true
+    // for the WHOLE run of anybody who began with an opening, the President
+    // too: a curtain that never went up, so for his entire term every rule
+    // below answered "nobody is looking", and that is where his guards came
+    // from: page, 2026-12-22, five shields made 18 m in front of him)
+    if (CBZ.camIntroActive && CBZ.camIntroActive()) return true;
     return false;
   }
+  /* ------------------------------------------------------------
+     OFFSTAGE: MAY A GUARD COME INTO THE WORLD, OR GO OUT OF IT, HERE?
+     The one question, for every man this file makes or takes away and for the
+     motorcade's (motorcade.js unseen()). It used to be "is he off the screen
+     this instant and 12-16 m away": you turned round and a man stood on grass
+     that had been empty a second before, or the man beside you was gone.
+       nobody within HEAR of you, seen or not;
+       in the open only OPEN_OUT away and off your screen, or so far that he is
+       a speck (farOut) wherever you look;
+       indoors, behind walls: the guard room, a landing, a roof while you are
+       under one;
+       behind the curtain (before play starts) and on the frame the picture CUTS
+       (you were carried off by a fade) anywhere, and in the second after it
+       anywhere you are not looking: they were there before you.
+     It is asked twice a second at most, and only when somebody has to come or
+     go. isUnseenSpot below is the old, looser test: it is left for
+     president_public.js's crowds.
+     ------------------------------------------------------------ */
+  const HEAR = 15, OPEN_OUT = 95, LEAVE_AWAY = 25, LEAVE_HIDDEN = 6;
+  let cutT = 2, cutNow = false, _cx = null, _cy = 0, _cz = 0;
+  function onCut() { return isBootCurtain() || cutNow || (cutT > 0 && cutT <= 1.2); }
+  // a man on foot does not cover 25 m, or a storey, in one frame: he was moved
+  // (a fade, a lift, a new day, a respawn). True on that very frame, before it is drawn.
+  function watchCut(P, dt) {
+    if (cutT > 0) cutT -= dt;
+    const veh = !!(P.driving || P._vehicle || P._aircraft);
+    cutNow = _cx == null || (!veh && (hyp(P.pos.x, P.pos.z, _cx, _cz) > 25 || (P.grounded !== false && Math.abs((P.pos.y || 0) - _cy) > 2.6)));
+    if (cutNow) cutT = 1.4;                      // (0.2 s for the lens to follow him, then a second of "anywhere you are not looking")
+    _cx = P.pos.x; _cy = P.pos.y || 0; _cz = P.pos.z;
+    return cutNow;
+  }
+  function farOut() { const S = CBZ.sight ? CBZ.sight() : null, far = S && S.far ? S.far : 400; return Math.max(235, Math.min(290, far * 0.62)); }
+  function eyeDist(x, z, y) {
+    const P = CBZ.player && CBZ.player.pos, c = CBZ.camera && CBZ.camera.position;
+    const a = P ? Math.hypot(x - P.x, z - P.z, (y || 0) - (P.y || 0)) : 1e9, b = c ? Math.hypot(x - c.x, z - c.z, (y || 0) + 1 - c.y) : 1e9;
+    return a < b ? a : b;
+  }
+  function _roomFilter(c) {
+    if (!c || c._car || c.fence || c.bars || c.gate || c.glass || c.window || c.noOcclude || c.passable || c.trigger) return false;
+    const m = c.ref && c.ref.material;
+    return !(m && (m.transparent || m.opacity < 0.99));
+  }
+  const _roomOpts = { any: true, noCam: true, filter: _roomFilter, minT: 0 };
+  const HID = [[0, 1.64], [0, 0.5], [0.36, 1.15], [-0.36, 1.15]];
+  // every part of a standing man cut off from the lens by something solid
+  function hiddenBehind(x, z, y, indoors) {
+    const cam = CBZ.camera && CBZ.camera.position;
+    if (!cam || !CBZ.rayColliders) return false;
+    const ax = x - cam.x, az = z - cam.z, L = Math.hypot(ax, az) || 1;
+    _occBaseY = y;
+    for (let i = 0; i < HID.length; i++) {
+      const o = HID[i][0], dx = ax - az / L * o, dz = az + ax / L * o, dy = y + HID[i][1] - cam.y;
+      if (!CBZ.rayColliders(cam.x, cam.y, cam.z, dx, dy, dz, 0.97, null, indoors ? _roomOpts : _occOpts)) return false;
+    }
+    return true;
+  }
+  function offScreen(x, z, y) {
+    if (CBZ.camera && CBZ.camera.updateMatrixWorld) CBZ.camera.updateMatrixWorld();
+    if (CBZ.npcTransitionSafe) { try { return !!CBZ.npcTransitionSafe(x, z, { minDistance: 0, maxDistance: 1e6, y: y + 1.05 }); } catch (e) {} }
+    return !(CBZ.sightCanSee && CBZ.sightCanSee(x, y + 1.05, z, 1.2));
+  }
+  function offstage(x, z, y, indoors) {
+    y = y || 0;
+    if (isBootCurtain()) return true;
+    const d = eyeDist(x, z, y);
+    if (cutNow) return !CBZ.player || hyp(x, z, CBZ.player.pos.x, CBZ.player.pos.z) > 2;
+    if (onCut()) return d > 2.4 && (offScreen(x, z, y) || hiddenBehind(x, z, y, indoors));
+    if (d >= farOut()) return true;
+    if (d < HEAR) return false;
+    if (indoors) return hiddenBehind(x, z, y, true);
+    if (d >= OPEN_OUT && offScreen(x, z, y)) return true;
+    return d >= 70 && hiddenBehind(x, z, y, false);
+  }
+
+  /* THE GUARD ROOM: the Mansion's service hall, at the back of the house
+     behind the State Dining Room. The standby shift waits there, reliefs and
+     the reserve for a lockdown or a crowd walk out of it, and a man off duty
+     goes in and is off shift. Nobody comes or goes while you are in it, near
+     it, or have looked into it in the last few seconds. */
+  const ROOM = { sec: null, spots: [], again: 0, seenT: -99, outT: -99, chkT: 0, next: 0 };
+  function guardRoom() {
+    const sec = MS.sec, O = CBZ.presidentOffice;
+    if (!sec || !sec.footprints || !O || !O.houseRoute) return null;
+    if (ROOM.sec === sec && ROOM.spots.length) return ROOM;
+    if (clock < ROOM.again) return null;
+    ROOM.again = clock + 4; ROOM.sec = sec; ROOM.spots = [];
+    let F = null; for (let i = 0; i < sec.footprints.length; i++) if (sec.footprints[i].name === "mansion") F = sec.footprints[i];
+    const out = stepOf("mansion"), y = MS.site.layout && MS.site.layout.floorTops ? MS.site.layout.floorTops[0] : 0.14;
+    if (!F || !out) return null;
+    const L = O.colsNear ? O.colsNear(F.minX, F.minX + 12, F.minZ, F.minZ + 22) : null;
+    for (let z = F.minZ + 2; z < F.minZ + 14 && ROOM.spots.length < 4; z += 1.1) for (let x = F.minX + 3.6; x < F.minX + 8.6 && ROOM.spots.length < 4; x += 0.9) {
+      if (!standable(x, z, y, L) || ROOM.spots.some(function (s) { return hyp(s.x, s.z, x, z) < 1.4; })) continue;
+      if (!ROOM.spots.length) { let r = null; try { r = O.houseRoute({ x: x, y: y, z: z }, out); } catch (e) { r = null; } if (!r) continue; }
+      ROOM.spots.push({ x: x, z: z, y: y, face: 0 });
+    }
+    return ROOM.spots.length ? ROOM : null;
+  }
+  // 2 Hz while you are about the house: have you just looked in there?
+  function watchRoom(P) {
+    if (!ROOM.spots.length || !MS.sec || !houseAt(P.pos.x, P.pos.z)) return;
+    const s = ROOM.spots[0];
+    if (eyeDist(s.x, s.z, s.y) < 40 && !hiddenBehind(s.x, s.z, s.y, true)) ROOM.seenT = clock;
+  }
+  // the spot the next man out sets off from; null: not now
+  function roomSpot() {
+    const R = guardRoom();
+    if (!R || clock - R.outT < 1.2 || clock - R.seenT < 8) return null;
+    for (let k = 0; k < R.spots.length; k++) {
+      const s = R.spots[(R.next + k) % R.spots.length];
+      if (taken(s.x, s.z) || !offstage(s.x, s.z, s.y, true)) continue;
+      R.next = (R.next + k + 1) % R.spots.length; R.outT = clock;
+      return s;
+    }
+    return null;
+  }
+  // off duty on the Mansion's grounds: in to the guard room, and off shift there
+  const OFF = [];
+  /* THE MEN ON THE STRIP ARE ON THE GROUNDS TOO. They stand five metres in front of
+     the wall, and four was the reach of this question: four of the six for a crowd
+     were sent home like somebody off the street, which takes the state's badge off
+     a man and leaves him his SMG, and when the first of them walked in through the
+     arch with it her own colleagues opened fire on her, the roof too (page,
+     2026-12-22: sixteen shots at one of the gate's officers, nobody else there). */
+  const STRIP = 16;
+  function offToGuardRoom(q, tag) {
+    if (!q || !onEstate(q.pos.x, q.pos.z, STRIP) || (q.pos.y || 0) > 11 || !guardRoom()) return false;
+    q.controlled = true; q._navOk = true; q._protOff = true; q.staffPost = null; q.rage = null;
+    OFF.push({ q: q, tag: tag, t: 0, k: OFF.length });
+    return true;
+  }
+  function tickOff(dt) {
+    for (let i = OFF.length - 1; i >= 0; i--) {
+      const o = OFF[i], q = o.q;
+      o.t += dt;
+      if (!q || q.dead || (CBZ.cityPeds && CBZ.cityPeds.indexOf(q) < 0 && !q._dormant) || q._order || (CBZ.custody && CBZ.custody.holds && CBZ.custody.holds(q))) { if (q) { stopTravel(q); q._protOff = false; } OFF.splice(i, 1); continue; }
+      const R = guardRoom(), s = R && R.spots[o.k % R.spots.length];
+      if (!s || o.t > 150) { stopTravel(q); release(q); q._protOff = false; OFF.splice(i, 1); CBZ.leave.go(q, { tag: o.tag || "protection", remove: removePed, away: LEAVE_AWAY, hidden: LEAVE_HIDDEN }); continue; }
+      if (travel(q, s.x, s.z, s.y, false, dt, null) < 1.6 && clock - R.seenT > 4 && offstage(q.pos.x, q.pos.z, q.pos.y || 0, true)) { stopTravel(q); OFF.splice(i, 1); removePed(q); }
+    }
+  }
+  function lcg(seed) { let x = (seed | 0) & 0x7fffffff || 1; return function () { x = (x * 1103515245 + 12345) & 0x7fffffff; return x / 0x7fffffff; }; }
+  function strHash(t) { let h = 7; for (let i = 0; i < t.length; i++) h = (Math.imul(h, 31) + t.charCodeAt(i)) & 0x7fffffff; return h; }
+
   // Strict camera-aware unseen test. Never allows spawning/teleporting inside
   // the player's camera view at ANY renderable distance (controlled security
   // agents have renderImportant=true and draw well past 100 m).
@@ -866,7 +1083,6 @@
     }
     return false;
   }
-  function safeSpot(x, z, y) { return isUnseenSpot(x, z, y, { minD: 14, occMinD: 5 }); }
   const _colProbe = { x: 0, y: 0, z: 0 };
   function walkableSpot(x, z, y) {
     if (!isFinite(x) || !isFinite(z)) return false;
@@ -878,60 +1094,6 @@
       if (Math.abs(_colProbe.x - x) + Math.abs(_colProbe.z - z) > 0.15) return false;
     }
     return true;
-  }
-  // Find an unseen staging point near a target (tx, tz) where a ground officer
-  // can enter the world invisibly to the camera and walk onto their post.
-  // Pass 1 requires strictly off-frustum (never in front of the camera even behind fences);
-  // Pass 2 falls back to opaque solid building wall occlusion only if needed.
-  function stageSpotFor(tx, tz, ty, P, site) {
-    const base = CBZ.cam && isFinite(CBZ.cam.yaw) ? CBZ.cam.yaw : (P ? playerHeading(P) + Math.PI : 0);
-    for (let occPass = 0; occPass < 2; occPass++) {
-      const checkOpts = { minD: 16, occMinD: 10, allowOccluded: occPass === 1 };
-      // 1) Mansion flanks / behind gatehouse / around compound perimeter
-      if (site && site.rect) {
-        const R = site.rect, cx = (R.minX + R.maxX) * 0.5, cz = (R.minZ + R.maxZ) * 0.5;
-        const cands = [
-          { x: R.minX - 6, z: cz }, { x: R.maxX + 6, z: cz },
-          { x: cx, z: R.minZ - 6 }, { x: cx, z: R.maxZ + 6 },
-          { x: R.minX + 6, z: R.minZ + 6 }, { x: R.maxX - 6, z: R.minZ + 6 },
-          { x: R.minX + 6, z: R.maxZ - 6 }, { x: R.maxX - 6, z: R.maxZ - 6 },
-        ];
-        for (let i = 0; i < cands.length; i++) {
-          const c = cands[i];
-          if (hyp(c.x, c.z, tx, tz) > 85) continue;
-          if (CBZ.cityNav && CBZ.cityNav.indoorLotAt && CBZ.cityNav.indoorLotAt(c.x, c.z)) continue;
-          if (!walkableSpot(c.x, c.z, 0)) continue;
-          if (isUnseenSpot(c.x, c.z, 0, checkOpts)) return c;
-        }
-      }
-      // 2) Ring around the target, biased behind the camera's sightline
-      const radii = [22, 32, 44];
-      for (let ri = 0; ri < radii.length; ri++) {
-        const rad = radii[ri];
-        for (let k = 0; k < CATCH_A.length; k++) {
-          const a = base + CATCH_A[k];
-          const x = tx + Math.sin(a) * rad, z = tz + Math.cos(a) * rad;
-          if (CBZ.cityNav && CBZ.cityNav.indoorLotAt && CBZ.cityNav.indoorLotAt(x, z)) continue;
-          if (!walkableSpot(x, z, 0)) continue;
-          if (isUnseenSpot(x, z, 0, checkOpts)) return { x: x, z: z };
-        }
-      }
-    }
-    return null;
-  }
-  // Unseen nearby arrival spot for newly hired / reinforced player security.
-  function unseenApproachSpot(P) {
-    if (!P || !P.pos) return null;
-    if (isBootCurtain()) return { x: P.pos.x, z: P.pos.z };
-    const hb = playerHeading(P);
-    const bld = indoorBuilding(P);
-    if (bld) {
-      const dp = doorPost(bld, 0);
-      if (dp && isUnseenSpot(dp.x, dp.z, 0, { minD: 12, occMinD: 8 })) return dp;
-    }
-    const c = catchUpSpot(P, hb, 0);
-    if (c) return c;
-    return stageSpotFor(P.pos.x, P.pos.z, 0, P, MS.site);
   }
   function say(ped, text, col) {
     if (!ped || ped.dead || !CBZ.citySay) return;
@@ -959,8 +1121,9 @@
     if (Array.isArray(L)) for (let i = 0; i < L.length; i++) if (L[i] && L[i].id === "execmansion" && L[i].rect) return L[i];
     return null;
   }
-  // read at the 2 Hz spawn beat, not per frame (the export copies every room)
-  let _officeRoom = null;
+  // read now and then, not per frame (the export copies every room of the
+  // estate): every half second until the office is there, then every five
+  let _officeRoom = null, _officeAt = -99;
   function officeRoom() { return _officeRoom; }
   function readOfficeRoom() {
     if (!CBZ.presidentInteriorRooms) return null;
@@ -989,7 +1152,7 @@
     if (!p) return true;
     if (p._coup || p._turned || p._presStorm) return false;      // a minister in an announced coup, a man who turned on him, is not his
     // (a visitor he sent for, from the road to the road: president_office.js badge)
-    return !!(p._presGuest || p._protUnit || p._powerOf || p._vipGuard || p.kind === "cop" || p.isFamily ||
+    return !!(p._presGuest || p._protUnit || p._protOff || p._powerOf || p._vipGuard || p.kind === "cop" || p.isFamily ||
       p.organization === "military" || p.organization === "state" || p._venueStaff || p.companion ||
       p._occupySrc === "motorcade" || p._presPublic || p._presRaid || p.swat || p._stateStaff || p._presStaff || p._presOfficer);
   }
@@ -1046,6 +1209,7 @@
     if (faceAt) return order(ped, x, z, run ? RUN_SPEED : WALK_SPEED, yawTo(ped, faceAt.pos.x, faceAt.pos.z), true, 0, 0, 0.3);
     return order(ped, x, z, run ? RUN_SPEED : WALK_SPEED, arrived(ped) ? face : null, false, 0, 0, 0.3);
   }
+  // (only ever on a cut: driveDetailAroundPlayer)
   function teleport(ped, x, z, y) {
     ped.pos.x = x; ped.pos.z = z; ped.path = null; ped._boardRun = false;
     setTarget(ped, x, z);
@@ -1053,17 +1217,21 @@
     else ped.pos.y = y || 0;
     if (CBZ.moves) CBZ.moves.reset(CBZ.moves.motor(ped), ped.pos);   // a teleport is not a stride
   }
-  // catch-up: a body far from where it belongs moves there ONLY when BOTH its
-  // current position AND the destination are strictly out of camera sight.
-  // Never force-teleport in view on a timer.
-  function relocateIfFar(ped, x, z, y, far, dt) {
-    const d = hyp(ped.pos.x, ped.pos.z, x, z) + Math.abs((ped.pos.y || 0) - (y || 0)) * 4;
-    if (d < far) { ped._protLagT = 0; return false; }
-    if (isUnseenSpot(ped.pos.x, ped.pos.z, ped.pos.y, { minD: 12, occMinD: 5 }) &&
-        isUnseenSpot(x, z, y, { minD: 14, occMinD: 5 })) {
-      teleport(ped, x, z, y); ped._protLagT = 0; return true;
-    }
-    return false;
+  /* A SHOVE IS ANSWERED WITH A SHOVE. While a crowd without guns pushes at the
+     racks, the officers on that strip have it in their faces: hands on them,
+     fists, bottles. The street brain answers any blow with what it carries, and
+     a man on this gate carries an SMG: the first shove would have been a
+     massacre nobody ordered. They push back with their hands. A gun in the
+     crowd, the gate lost, or his order (city/orders.js, the captain's "Open
+     fire") is another matter. */
+  function handsOnly(q) {
+    const t = q.rage;
+    if (!t || !t._mob || t.armed || t._stormer || MS.overrun || q._order) return;
+    q.rage = null; if (q.mem === t) q.mem = null;
+    if (q.state === "fight" || q.state === "confront") q.state = "walk";
+    if (t.dead || (q._shoveT || 0) > clock || hyp(t.pos.x, t.pos.z, q.pos.x, q.pos.z) > 1.9) return;
+    q._shoveT = clock + 1.6 + rng() * 2;
+    if (CBZ.verbs && CBZ.verbs.strike) { try { CBZ.verbs.strike(q, t, { kind: "shove" }); } catch (e) {} }
   }
   /* ONE OF THEIR OWN IS NEVER THE TARGET. In the page (2026-12-22): gunmen at
      the gate, and then four officers shot down by each other. A stray round
@@ -1076,6 +1244,7 @@
      each other is forgotten, and a man of the state shooting on duty is not a
      wanted man. (A plotter, or one who turned on you, is no friend: friendly().) */
   function keepFaith(q, state) {
+    if (state) handsOnly(q);
     if (q.rage && !q._order && friendly(q.rage)) { q.rage = null; if (q.state === "fight" || q.state === "confront") q.state = "walk"; }
     if (q.mem && friendly(q.mem)) q.mem = null;
     if (q._post && q._post.seen && friendly(q._post.seen)) q._post.seen = null;
@@ -1181,18 +1350,18 @@
   }
 
   // ------------------------------------------------------------
-  //  THE MANSION POSTS — real bodies while the player is within 180 m of the
-  //  grounds, released past 260 m. Deterministic stations from the geometry
-  //  govcomplex.js published (site.security). Killed stays dead until the
-  //  next day (a replacement is on shift in the morning).
+  //  THE MANSION POSTS — real bodies from further off than you can make a man
+  //  out (postsNear) until you are well away again. Deterministic stations from
+  //  the geometry govcomplex.js published (site.security). A man who falls is
+  //  relieved from the guard room, minutes later (tickPostSpawns).
   // ------------------------------------------------------------
   const MS = {
     site: null, sec: null, units: [], live: false, hostiles: [], hostileT: 0,
     challenge: null, gateHostile: null, gateHostileT: 0, pSide: 1, lampT: 0, gateLineT: 0,
-    lock: false, pen: false, overrun: false, scanT: 0, gateT: 0, snipeT: 0,
+    lock: false, pen: false, overrun: false, day: null, reliefs: 0, penT: -1e9,
   };
   function unitSpec(id, role, x, y, z, face, extra) {
-    const u = { id: id, role: role, x: x, y: y || 0, z: z, face: face || 0, ped: null, lost: false, waitT: 0,
+    const u = { id: id, role: role, x: x, y: y || 0, z: z, face: face || 0, ped: null, lost: false, due: 0, inbound: false, serial: 0,
       lockdown: false, team: null, wp: 0, aimT: 0, fireT: 0, target: null, called: false };
     if (extra) for (const k in extra) u[k] = extra[k];
     return u;
@@ -1231,6 +1400,24 @@
     return true;
   }
   // a lockdown post is manned in a lockdown, a pen post while the pen is open
+  const PEN_HOLD = 120;
+  /* PUSHED BACK. A crowd that shoves at the racks wins the strip behind them a
+     metre at a time (city/mob.js, the barrier); the men on that strip give it
+     up a step at a time with it, an arm's length in front of the first row,
+     until their backs are at the gate. d = metres lost. */
+  function giveGround(d) {
+    const G = MS.sec && MS.sec.gate; if (!G) return;
+    d = Math.max(0, +d || 0);
+    if (Math.abs((MS.lostD || 0) - d) < 0.05 && !(d === 0 && MS.lostD)) return;
+    MS.lostD = d;
+    for (let i = 0; i < MS.units.length; i++) {
+      const u = MS.units[i]; if (!u.pen) continue;
+      if (u.x0 == null) { u.x0 = u.x; u.z0 = u.z; }
+      const D0 = (u.x0 - G.x) * G.outX + (u.z0 - G.z) * G.outZ, D = Math.min(D0, Math.max(0.7, 6.2 - d));
+      u.x = u.x0 + G.outX * (D - D0); u.z = u.z0 + G.outZ * (D - D0);
+      const rec = u.ped && u.ped._post; if (rec) { rec.x = u.x; rec.z = u.z; }
+    }
+  }
   function penNow() { return !!(CBZ.perimeter && CBZ.perimeter.penOpen && MS.site && CBZ.perimeter.penOpen(MS.site.id)); }
   function onDuty(u) { return !(u.lockdown && !MS.lock) && !(u.pen && !MS.pen); }
   function releasePosts() {
@@ -1239,16 +1426,32 @@
   }
   // a post stood down (off duty, the player far, a rebind): he walks off it
   function dropUnit(u) {
-    const p = u.ped; u.ped = null; u.target = null;
+    const p = u.ped; u.ped = null; u.target = null; u.inbound = false;
     if (!p) return;
     if (p._post && CBZ.cityPostRelease) { try { CBZ.cityPostRelease(p, "released"); } catch (e) {} }
     if (p.dead) return;
+    // (you are too far off to see the house at all: he is off your map, not off shift)
+    if (p.pos && eyeDist(p.pos.x, p.pos.z, p.pos.y || 0) > farOut()) { stopTravel(p); removePed(p); return; }
     leavePed(p, "protection:post");
+    if (OFF.length && OFF[OFF.length - 1].q === p) OFF[OFF.length - 1].u = u;
+  }
+  // he is wanted at his post again before he has got home: the same man turns round
+  function callBack(u) {
+    for (let i = 0; i < OFF.length; i++) {
+      const o = OFF[i], q = o.q;
+      if (o.u !== u || !q || q.dead || q._order) continue;
+      OFF.splice(i, 1); stopTravel(q);
+      q._protOff = false; q._protUnit = "mansion"; q._protRole = u.role; q._iOnly = true; u.inbound = true;
+      return q;
+    }
+    return null;
   }
   function spawnUnit(u, A, at) {
     if (!CBZ.cityPostNpc || !A || !A.root) return null;
+    // `at`: a spot in the guard room, and he walks out to his post (walkToPost)
     const sx = at ? at.x : u.x, sz = at ? at.z : u.z;
-    const o = { src: "protection:mansion", parent: A.root, face: u.face, controlled: true, wealth: 0.45, allowVisibleSpawn: isBootCurtain() };
+    // the same man on the same post until he falls (u.serial); drawn at once: offstage() has answered for the place
+    const o = { src: "protection:mansion", rng: lcg(strHash(u.id) + u.serial * 104729), parent: A.root, face: at ? at.face : u.face, controlled: true, wealth: 0.45, allowVisibleSpawn: true };
     if (u.role === "gate") {
       Object.assign(o, { kind: "security", archetype: "security", job: "uniformed division officer", armed: true, weapon: "SMG", aggr: 0.7, hp: 170 });
     } else if (u.role === "counter-sniper") {
@@ -1261,7 +1464,8 @@
     try { q = CBZ.cityPostNpc(sx, sz, o); } catch (e) { q = null; }
     if (!q) return null;
     q.controlled = true; q.ammo = u.role === "counter-sniper" ? 40 : 120; q.maxHp = 170;
-    q._protUnit = "mansion"; q._protRole = u.role; q.organization = "state"; q.organizationLoyalty = 100;
+    ready(q); q._protUnit = "mansion"; q._protRole = u.role; q.organization = "state"; q.organizationLoyalty = 100;
+    q.baseSpeed = Math.max(q.baseSpeed || 0, 2.1);
     q.nameKnown = false;
     // on post: no street verbs. They take the President's orders about a man
     // (city/orders.js Attack); the gate officer clears a protest
@@ -1271,7 +1475,12 @@
     // dress comes from the job (outfits.js jobFit): gate "uniformed division
     // officer" -> police uniform, "counter-sniper" -> all-black tactical with
     // gloves, "secret service" (agents + patrol) -> the detail's black suit.
-    if (u.role === "gate" && CBZ.cityPostStand) {
+    u.inbound = !!at;
+    if (u.role === "gate" && !at) standPost(u, q);
+    return q;
+  }
+  function standPost(u, q) {
+    if (CBZ.cityPostStand) {
       // THE SHARED POST RECORD (garrison.js) — its stationed brain (hold the
       // slot, leash, bolt and come back) runs this officer between challenges;
       // `driven` because this file decides when the brain gets the body.
@@ -1283,7 +1492,6 @@
         });
       } catch (e) {}
     }
-    return q;
   }
   function gateThreatFor(actor) {
     if (!actor || (actor._subornT || 0) > 0) return null;
@@ -1303,46 +1511,69 @@
     const dz = Math.max(R.minZ - P.pos.z, 0, P.pos.z - R.maxZ);
     return Math.sqrt(dx * dx + dz * dz) < r;
   }
+  /* WHO MANS A POST, AND HOW HE GETS THERE. A man is AT his post when you
+     come: the house is manned from further off than you can make anybody out
+     (POSTS_NEAR). Anybody called out later, the two lane men in a lockdown, the
+     six for a crowd at the gate, the relief for a man who fell, walks out of
+     the guard room and across the grounds, and walks back in when it is over.
+     A post is only simply manned where you could neither see nor hear it done
+     (offstage). A roof man has no stair to come by: his relief is up there the
+     next time you are indoors or away. RELIEFS men a day, minutes after the
+     loss, never while the shooting goes on. */
+  const RELIEF_T = [150, 300], RELIEFS = 6;
+  function postsNear() { return Math.max(POSTS_NEAR, farOut() + 25); }
+  function postsFar() { return postsNear() + 80; }
   function tickPostSpawns(dt, A, P) {
     const site = MS.site;
     if (!site || !MS.sec) return;
+    const day = today(); if (MS.day !== day) { MS.day = day; MS.reliefs = RELIEFS; }
     if (!MS.live) {
-      if (!nearMansion(site, P, POSTS_NEAR)) return;
+      if (!nearMansion(site, P, postsNear())) return;
       MS.live = true;
-    } else if (!nearMansion(site, P, POSTS_FAR)) { releasePosts(); return; }
+    } else if (!nearMansion(site, P, postsFar())) { releasePosts(); return; }
+    let sent = false;
     for (let i = 0; i < MS.units.length; i++) {
-      const u = MS.units[i];
+      const u = MS.units[i], roof = u.role === "counter-sniper";
       if (u.ped) {
-        if (u.ped.dead) { u.lost = true; if (u.ped._post && CBZ.cityPostRelease) { try { CBZ.cityPostRelease(u.ped, "dead"); } catch (e) {} } u.ped = null; continue; }
-        if (CBZ.cityPeds && CBZ.cityPeds.indexOf(u.ped) < 0) { u.ped = null; continue; }   // swept, not shot: re-man
-        if (!onDuty(u)) { dropUnit(u); }
+        if (u.ped.dead) {
+          if (u.ped._post && CBZ.cityPostRelease) { try { CBZ.cityPostRelease(u.ped, "dead"); } catch (e) {} }
+          stopTravel(u.ped);
+          u.ped = null; u.lost = true; u.serial++; u.inbound = false; u.due = clock + RELIEF_T[0] + rng() * (RELIEF_T[1] - RELIEF_T[0]);
+          continue;
+        }
+        if (CBZ.cityPeds && CBZ.cityPeds.indexOf(u.ped) < 0 && !u.ped._dormant) { u.ped = null; u.inbound = false; continue; }   // swept, not shot: re-man
+        if (!onDuty(u)) dropUnit(u);
         continue;
       }
-      if (u.lost) continue;
-      if (!onDuty(u)) continue;
-      if (CBZ.citySpawnDraining) continue;
-      // Never force-spawn inside camera view. If the post itself is strictly
-      // off-frustum, man it directly; for any ground post inside the camera
-      // cone (even near a gatehouse corner or iron fence), stage the officer
-      // at a strictly off-frustum flank/perimeter spot and let them walk in.
-      // Roof counter-snipers are pinned, so they simply wait until unseen.
-      if (isUnseenSpot(u.x, u.z, u.y, { minD: 16, allowOccluded: false })) {
-        u.ped = spawnUnit(u, A, null);
-        u.waitT = 0;
-      } else if (u.role !== "counter-sniper") {
-        const stg = stageSpotFor(u.x, u.z, u.y, P, site);
-        if (stg) {
-          u.ped = spawnUnit(u, A, stg);
-          u.waitT = 0;
-        }
+      if (!onDuty(u) || CBZ.citySpawnDraining) continue;
+      if (u.lost) {
+        if (clock < u.due || !(MS.reliefs > 0) || (PRES.posture !== "normal" && PRES.threat)) continue;
       }
+      let q = u.lost ? null : callBack(u);
+      if (q) { /* he was on his way in */ }
+      else if (offstage(u.x, u.z, u.y, roof)) q = spawnUnit(u, A, null);
+      else if (!roof && !sent) { const s = roomSpot(); if (s) { q = spawnUnit(u, A, s); sent = true; } }
+      if (q) { u.ped = q; if (u.lost) { u.lost = false; MS.reliefs--; } }
     }
+  }
+  // on his way out from the guard room; true while he is still walking
+  function walkToPost(u, dt) {
+    const q = u.ped;
+    if (!u.inbound) return false;
+    const w = u.role === "patrol" ? MS.sec.walk[u.wp % MS.sec.walk.length] : u;
+    if (hyp(q.pos.x, q.pos.z, w.x, w.z) < (u.role === "patrol" ? 6 : 2.2)) { u.inbound = false; stopTravel(q); if (u.role === "gate") standPost(u, q); return false; }
+    const t = gateThreatFor(q);
+    if (t && hyp(t.pos.x, t.pos.z, q.pos.x, q.pos.z) < 35) { stopTravel(q); engage(q, t); return true; }
+    disengage(q);
+    travel(q, w.x, w.z, 0, u.role === "gate", dt, null);
+    return true;
   }
 
   // ---- per-frame: the gate officers, the wall walk, the roof ----
   function driveGateUnit(u, dt) {
     const q = u.ped;
-    if ((q._subornT || 0) > 0) { release(q); q.state = "idle"; q.speed = 0; disengage(q); return; }
+    if ((q._subornT || 0) > 0) { stopTravel(q); release(q); q.state = "idle"; q.speed = 0; disengage(q); return; }
+    if (walkToPost(u, dt)) return;
     const ch = MS.challenge;
     if (ch && ch.who && !ch.who.dead && !ch.hostile) {
       // THE CHALLENGE: weapons up, eyes on him, nobody walks toward him.
@@ -1364,7 +1595,8 @@
   }
   function drivePatrolUnit(u, dt) {
     const q = u.ped, w = MS.sec.walk;
-    if ((q._subornT || 0) > 0) { release(q); q.state = "idle"; q.speed = 0; disengage(q); return; }
+    if ((q._subornT || 0) > 0) { stopTravel(q); release(q); q.state = "idle"; q.speed = 0; disengage(q); return; }
+    if (walkToPost(u, dt)) return;
     const t = gateThreatFor(q);
     if (t && hyp(t.pos.x, t.pos.z, q.pos.x, q.pos.z) < 35) { engage(q, t); return; }
     disengage(q);
@@ -1526,7 +1758,7 @@
                on the ground (a fallen man counts again when his relief is there)
        onPost  standing at the post; with nobody near enough to see the gate,
                every living man is
-       coming  alive and on the way: walking to his post, or called
+       coming  alive and on the way: walking out from the guard room, or called
        guards  the bodies there are, nearest the gate first */
   function fallen(q) {
     if (!q) return false;
@@ -1553,7 +1785,7 @@
       total++;
       if (u.lost || fallen(q)) continue;
       alive++;
-      if (q ? hyp(q.pos.x, q.pos.z, u.x, u.z) < 8 : !MS.live) onPost++; else coming++;
+      if (q ? !u.inbound : !MS.live) onPost++; else coming++;
       if (q) list.push({ ped: q, d: hyp(q.pos.x, q.pos.z, gx, gz) });
     }
     list.sort(function (a, b) { return a.d - b.d; });
@@ -1803,7 +2035,6 @@
       if (goTo(p, ox, oz, true, dt, null, false) < 1.4 || EV.t > 12) { EV.phase = "inside"; EV.t = 0; }
     } else if (EV.phase === "inside") {
       if (goTo(p, sec.safe.x, sec.safe.z, true, dt, Math.atan2(-door.nx, -door.nz), false) < 0.9 || EV.t > 10) {
-        if (EV.t > 10) teleport(p, sec.safe.x, sec.safe.z, 0);
         EV.phase = "hold"; EV.t = 0;
       }
     } else if (EV.phase === "hold") {
@@ -1812,8 +2043,7 @@
     } else if (EV.phase === "return") {
       const pin = EV.pin;
       if (!pin) { EV.phase = null; EV.ped = null; return; }
-      if (goTo(p, pin.x, pin.z, false, dt, pin.face, false) < 0.8 || EV.t > 40) {
-        if (EV.t > 40) teleport(p, pin.x, pin.z, 0);
+      if (goTo(p, pin.x, pin.z, false, dt, pin.face, false) < 0.8 || EV.t > 90) {
         release(p);
         p.staffPost = { x: pin.x, z: pin.z, face: pin.face };
         p.state = "idle"; p.speed = 0;
@@ -1952,8 +2182,8 @@
   }
   function doorPost(name, k) {
     const d = MS.sec && MS.sec.doors[name]; if (!d) return null;
-    const side = (k % 2) ? 1 : -1, lat = 1.4 * side;
-    return { x: d.x - d.nx * 3.4 + (-d.nz) * lat, z: d.z - d.nz * 3.4 + d.nx * lat, face: Math.atan2(-d.nx, -d.nz) };
+    const side = (k % 2) ? 1 : -1, lat = (1.4 + (k >> 1) * 1.5) * side;
+    return { x: d.x - d.nx * 3.4 + (-d.nz) * lat, z: d.z - d.nz * 3.4 + d.nx * lat, y: 0, face: Math.atan2(-d.nx, -d.nz) };
   }
   function nearDoor(x, z) {
     const sec = MS.sec; if (!sec) return false;
@@ -2025,8 +2255,8 @@
     }
     return best || post;
   }
-  function standable(x, z, y) {
-    const L = CBZ.colliders || [], r = 0.45;
+  function standable(x, z, y, list) {
+    const L = list || CBZ.colliders || [], r = 0.45;
     for (let i = 0; i < L.length; i++) {
       const c = L[i];
       if (!c || c.maxX < x - r || c.minX > x + r || c.maxZ < z - r || c.minZ > z + r) continue;
@@ -2071,56 +2301,74 @@
     const cx = A2.x + A2.nx * halfD, cz = A2.z + A2.nz * halfD;
     return { x: x, z: z, y: y, face: Math.atan2(cx - x, cz - z) };
   }
-  // put one of the pair straight on his door post (the opening shift, or a
-  // body that has to come up from the ground floor while nobody is looking)
-  function standOfficePost(q, post, tag, snap) {
-    if (snap) teleport(q, post.x, post.z, post.y);
+  // one of the pair has walked to his door post: he stands on it
+  function standOfficePost(q, post, tag) {
     if (CBZ.cityFloorPed) { try { CBZ.cityFloorPed(q, post.y); } catch (e) {} }
     release(q);
     q._protIndoor = tag; q.staffPost = { x: post.x, z: post.z, face: post.face };
     q.state = "idle"; q.speed = 0; q._boardRun = false;
-    if (snap && q.group) q.group.rotation.y = post.face;
   }
   function wantCount(det) { return Math.max(0, (det.memberCount | 0) + (det.standing | 0)); }
+
   /* ------------------------------------------------------------
-     THE SERVICE'S ROSTER. Owner (2026-10-09): "I keep killing all my
-     security and they keep spawning in around me. That's not realistic."
-     A fallen agent used to come back 20 s later, posted beside the
-     President. Now the Secret Service keeps a ROSTER for the detail
-     (svc.books: the agents assigned to him) and nobody is posted near him
-     after the opening shift:
-       · a dead agent is gone from the roster (books - 1). Killing one
-         yourself is an act (politics.act "kill" by "self"): the Service's
-         loyalty takes it, and the detail's size follows that loyalty
-         (politics.detailSize, read into det.standing every frame).
-       · replacements are DISPATCHED after minutes (an attack's losses:
-         2-4 min; agents you killed: 4-7 min). The missing men are posted
-         together at a real place out of sight (the Service's post at the
-         Mansion door, or a point 80-130 m off where you are not looking)
-         and WALK in, routed (q._protInbound), never teleported beside you.
-       · a sour Service sends one man where it owes more and says so on the
-         phone; below SVC_REFUSE it sends nobody ("We're not sending more men
-         to die, sir.").
-       · the roster refills by NEW HIRES, one per game day, up to what the
-         Service will stand round him; none while it is refusing.
-       · a Service that no longer believes in him pulls men off: an agent
-         past det.standing walks away and is gone once out of sight.
-     The opening shift (the detail's first muster of a run) is the one time
-     agents are posted at him: they are on duty when he takes office.
+     THE SHIFT. Owner (2026-10-09): "I keep killing all my security and they
+     keep spawning in around me. That's not realistic." and (2026-12-22):
+     "fixing random security spawn ins". Measured (tools/president-security-
+     check.mjs, the President's day on the real estate): the old detail was
+     bodies kept near him by moving them. An agent more than 45 m behind, or on
+     another floor, was put down 18-32 m from him whenever neither end was on
+     screen, so a man left at the Mansion stood beside him in town a second
+     after he stepped out of a car, agents left upstairs were set down in mid
+     air against the outside wall, and a fallen man's replacement never came.
+
+     Now a detail is a FIXED ROSTER OF NAMED PEOPLE (svc.men), and each of them
+     is always somewhere real:
+       home   in the guard room (the Mansion's service hall; a hired man: at
+              his firm), waiting to be sent
+       car    on the road to the President, or running to a car because he was
+              left behind: a place on the map moving at road pace. The car is
+              real from the moment anybody could see it (THE TEAM CAR)
+       foot   coming on foot, where no road goes
+       out    in the world, in his own body: on post, walking to it, in the
+              formation, in a seat
+     and moves between them on his legs, by the stairs and doors, or in a car.
+     Nobody is minted near you, moved up to you, or swapped for another man:
+     the one question every arrival and departure asks is offstage() above.
+       · THE OPENING SHIFT is the one time men are simply at their posts: when
+         the run starts, or when the picture cuts (you were taken somewhere by
+         a fade): they were there before you looked.
+       · OUTRUN THEM and you are without cover. They say so, come after you at
+         a run, and when you are out of reach they fetch a car and drive to you.
+       · A MAN WHO FALLS is gone. The Service sends one from the standby shift
+         (STANDBY men, two more a game day) after minutes: an attack's losses
+         2-4 min, agents YOU killed 4-7. He walks out of the guard room, or
+         comes by car. Killing one yourself is an act (politics.act "kill" by
+         "self"): the Service's loyalty takes it. A sour Service sends one man
+         where it owes more and says so; below SVC_REFUSE it sends nobody.
+       · A SERVICE THAT NO LONGER BELIEVES IN HIM pulls men off (det.standing,
+         politics.detailSize): they walk in to the guard room, off shift.
+       · A hired man who dies is off your payroll; hire another.
      ------------------------------------------------------------ */
   const SVC_REFUSE = 15;              // Secret Service loyalty under which nobody is sent
   const SVC_GRUDGE = 35;              // under this the Service sends one man and says so
   const SVC_ATTACK_T = [120, 240];    // s: replacements after an attack's losses
   const SVC_SELF_T = [240, 420];      // s: after agents YOU killed
-  const SVC_FAR = [80, 130];          // m: where a dispatched team is posted from
+  const STANDBY = 4;                  // men on the standby shift
+  const WORDS = ["Nobody", "One man", "Two men", "Three men", "Four men", "Five men", "Six men"];
   function ssLoyalty() {
     const PM = CBZ.politics;
     if (!PM || typeof PM.instLoyalty !== "function") return 85;
     try { const L = +PM.instLoyalty("ss"); return isFinite(L) ? L : 85; } catch (e) { return 85; }
   }
   function svcOf(det) {
-    if (!det._svc) det._svc = { books: wantCount(det), day: null, mustered: false, dueAt: null, selfKills: 0, pushDay: null };
+    if (!det._svc) det._svc = { seed: (rng() * 0x7fffffff) | 0, serial: 0, men: [], standby: STANDBY, day: null, mustered: false, dueAt: null, selfKills: 0, pushDay: null };
     return det._svc;
+  }
+  function newMan(det, st, due) {
+    const svc = svcOf(det), id = ++svc.serial;
+    const m = { id: id, seed: (svc.seed + id * 7919) & 0x7fffffff, name: null, gender: null, hp: null, lead: false, met: false, rel: 0, st: st || "home", due: due || 0, ped: null };
+    svc.men.push(m);
+    return m;
   }
   function today() { try { return CBZ.worldDay ? (CBZ.worldDay() | 0) : 0; } catch (e) { return 0; } }
   // the Director's voice: a line on the phone (people talk to you; no panel)
@@ -2128,12 +2376,14 @@
     if (CBZ.speech && CBZ.speech.phone) { try { CBZ.speech.phone(line, { secs: 3.2 }); return; } catch (e) {} }
     if (CBZ.city && CBZ.city.note) CBZ.city.note(line, 3);
   }
-  // a man of the detail fell: off the books, and the Service decides when
+  // a man of the detail fell: off the roster, and the Service decides when
   // (and whether) to send the next
-  function serviceLoss(det, q) {
-    const svc = svcOf(det);
-    svc.books = Math.max(0, svc.books - 1);
-    const byYou = !!(q && q._presByPlayer);
+  function manLost(det, q, isPres) {
+    const svc = svcOf(det), k = svc.men.indexOf(q._secMan);
+    if (k >= 0) svc.men.splice(k, 1);
+    q._secMan = null;
+    if (!isPres) { det.memberCount = Math.max(0, det.memberCount - 1); return; }     // his wage stops
+    const byYou = !!q._presByPlayer;
     if (byYou) {
       svc.selfKills++;
       // THE ACT (city/politics.js). presidency.js's kill-cause wrap reports
@@ -2143,227 +2393,658 @@
     }
     const span = byYou ? SVC_SELF_T : SVC_ATTACK_T;
     const at = clock + span[0] + rng() * (span[1] - span[0]);
-    // the team is sent once the LAST loss has been weighed: a later loss
-    // never brings it sooner, and a killing of yours pushes it back
+    // the next man is sent once the LAST loss has been weighed: a later loss
+    // never brings him sooner, and a killing of yours pushes him back
     svc.dueAt = svc.dueAt == null ? at : (byYou ? Math.max(svc.dueAt, at) : svc.dueAt);
-  }
-  // somewhere real and out of his sight a dispatched team is posted from
-  function dispatchOrigin(P) {
-    const ok = function (x, z) {
-      if (hyp(x, z, P.pos.x, P.pos.z) < 45) return false;
-      if (CBZ.cityNav && CBZ.cityNav.indoorLotAt && CBZ.cityNav.indoorLotAt(x, z)) return false;
-      if (!walkableSpot(x, z, 0)) return false;
-      return isUnseenSpot(x, z, 0, { minD: 45, allowOccluded: false });
-    };
-    // the Service's own post: the Mansion's front door
-    const dp = doorPost("mansion", 0);
-    if (dp && ok(dp.x, dp.z)) return dp;
-    const a0 = rng() * Math.PI * 2;
-    for (let k = 0; k < 16; k++) {
-      const a = a0 + k * 2.399, R = SVC_FAR[0] + (SVC_FAR[1] - SVC_FAR[0]) * ((k * 0.37) % 1);
-      const x = P.pos.x + Math.sin(a) * R, z = P.pos.z + Math.cos(a) * R;
-      if (ok(x, z)) return { x: x, z: z };
-    }
-    return null;
-  }
-  // the opening shift: where the first muster stands — strictly out of camera
-  // view during live play (never falls back to an in-view spot).
-  function musterSpot(P, isPres) {
-    const y = P.pos.y || 0;
-    if (y > 0.5) {
-      const dp = doorPost((isPres && indoorBuilding(P)) || "mansion", 0);
-      if (dp && isUnseenSpot(dp.x, dp.z, 0, { minD: 8, occMinD: 4.5 })) return { x: dp.x, z: dp.z };
-    }
-    if (isBootCurtain()) {
-      const h = playerHeading(P);
-      const x = P.pos.x - Math.sin(h) * 9, z = P.pos.z - Math.cos(h) * 9;
-      return { x: x, z: z };
-    }
-    const base = CBZ.cam && isFinite(CBZ.cam.yaw) ? CBZ.cam.yaw : playerHeading(P) + Math.PI;
-    const radii = [18, 24, 34];
-    for (let ri = 0; ri < radii.length; ri++) {
-      const R = radii[ri];
-      for (let k = 0; k < CATCH_A.length; k++) {
-        const a = base + CATCH_A[k];
-        const x = P.pos.x + Math.sin(a) * R, z = P.pos.z + Math.cos(a) * R;
-        if (CBZ.cityNav && CBZ.cityNav.indoorLotAt && CBZ.cityNav.indoorLotAt(x, z)) continue;
-        if (!walkableSpot(x, z, 0)) continue;
-        if (isUnseenSpot(x, z, 0, { minD: 15, occMinD: 6 })) return { x: x, z: z };
-      }
-    }
-    return dispatchOrigin(P);
-  }
-  // an open spot 18-32 m from him, strictly out of camera sight, outdoors, dry,
-  // with a clear walk to him (never inside view at any distance)
-  const CATCH_A = [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.8, -1.8, 2.25, -2.25, Math.PI];
-  function catchUpSpot(P, hb, y) {
-    const base = CBZ.cam && isFinite(CBZ.cam.yaw) ? CBZ.cam.yaw : hb + Math.PI;
-    for (let k = 0; k < CATCH_A.length * 2; k++) {
-      const a = base + CATCH_A[k % CATCH_A.length], R = k < CATCH_A.length ? 18 + (k % 3) * 2 : 26 + (k % 3) * 3;
-      const x = P.pos.x + Math.sin(a) * R, z = P.pos.z + Math.cos(a) * R;
-      if (CBZ.cityNav && CBZ.cityNav.indoorLotAt && CBZ.cityNav.indoorLotAt(x, z)) continue;
-      if (!walkableSpot(x, z, y || 0)) continue;
-      if (!isUnseenSpot(x, z, y || 0, { minD: 16, allowOccluded: false })) continue;
-      if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(x, (y || 0) + 1.2, z, P.pos.x, (P.pos.y || 0) + 1.2, P.pos.z)) continue;
-      return { x: x, z: z };
-    }
-    return null;
   }
   function officeStillPlacing() {
     const PO = CBZ.presidentOffice;
     if (!PO || typeof PO.placing !== "function") return false;
     try { return !!PO.placing(); } catch (e) { return false; }
   }
-  // he took office at his desk: place the two office-door agents ONLY at posts
-  // that are unseen (or during boot before play starts). If the inside post is
-  // currently in camera view during live play, stage that agent outside in the
-  // outer office behind the solid wall/door so he walks in naturally instead of
-  // popping in front of the player.
-  function postOpeningShift(det, P) {
-    if (!indoorBuilding(P)) return;
-    const room = readOfficeRoom();
-    if (!room || Math.abs((P.pos.y || 0) - (room.floorY || 0)) > 1.5) return;
-    _officeRoom = room;
-    assignRoles(det);
-    const O = CBZ.presidentOffice;
-    const D = O && O.doorway ? O.doorway() : null;
-    let k = 0;
-    for (let i = 0; i < det.memberPedRefs.length && k < 2; i++) {
-      const q = det.memberPedRefs[i];
-      if (!q || q.dead || q._protRole === "shift-leader") continue;
-      const inside = k === 0;
-      const post = officeDoorPost(room, inside);
-      k++;
-      if (!post) continue;
-      if (isBootCurtain() || isUnseenSpot(post.x, post.z, post.y, { minD: 10, occMinD: 4.5 })) {
-        standOfficePost(q, post, "portal", true);
-      } else if (D && D.out2 && isUnseenSpot(D.out2.x, D.out2.z, post.y, { minD: 4, occMinD: 3.5 })) {
-        // Behind the Oval Office wall in the outer office: let him walk in
-        teleport(q, D.out2.x, D.out2.z, post.y);
-        if (q.group) q.group.visible = true;
-        q._spawnHidden = false;
+  // the roster and the bodies agree: a body an owner took off the list (an
+  // order, a plotter, a militia) is off the shift; one put on it is a man of it
+  function reconcile(det) {
+    const svc = svcOf(det), refs = det.memberPedRefs;
+    for (let i = svc.men.length - 1; i >= 0; i--) {
+      const m = svc.men[i];
+      if (m.ped && refs.indexOf(m.ped) < 0) { if (m.ped._secMan === m) m.ped._secMan = null; svc.men.splice(i, 1); }
+    }
+    for (let i = 0; i < refs.length; i++) {
+      const q = refs[i];
+      if (q && !q.dead && (!q._secMan || svc.men.indexOf(q._secMan) < 0)) {
+        const m = newMan(det, "out", 0);
+        m.name = q.name || null; m.gender = q.gender || null; m.rel = 1; m.ped = q; q._secMan = m; q._navOk = true;
       }
     }
   }
-  function serviceTick(det, A, P, isPres) {
-    const svc = svcOf(det);
-    const cap = wantCount(det);                      // what the Service will stand round him now
-    const L = ssLoyalty();
-    // NEW HIRES: one a game day, up to what the Service will stand
-    const d = today();
+  // his body is out of the world and he is on his way by car (or was swept by
+  // a rebuild of the city: he is where he was, and comes again)
+  function unbody(det, m, st) {
+    const q = m.ped;
+    if (q) {
+      m.hp = q.hp; m.met = m.met || !!q.nameKnown;
+      const i = det.memberPedRefs.indexOf(q); if (i >= 0) det.memberPedRefs.splice(i, 1);
+      stopTravel(q); q._secMan = null; q._secCar = null;
+      if (!q.dead) removePed(q);
+    }
+    m.ped = null; m.st = st; m.due = clock;
+  }
+  // THE OPENING SHIFT: at their posts, round him, or just through the door
+  function musterPlace(det, P, isPres, i) {
+    const ki = i - 1, bld = isPres ? indoorBuilding(P) : null;
+    const s = bld ? station(P, bld, readOfficeRoom(), ki, i === 0) : null;
+    if (s && offstage(s.x, s.z, s.y, true)) return s;
+    if (s && s.tag === "portal") {
+      // his post by the desk is in plain view: he is the man coming in to take it
+      const O = CBZ.presidentOffice, D = O && O.doorway ? O.doorway() : null;
+      if (D && D.out2 && offstage(D.out2.x, D.out2.z, s.y, true)) return { x: D.out2.x, z: D.out2.z, y: s.y, face: s.face };
+    }
+    return s ? null : besideSpot(P, i);
+  }
+  // a spot a man could be standing on by him, out of your sight, on his floor
+  // (only ever asked behind the curtain or on a cut)
+  function besideSpot(P, i) {
+    const y = P.pos.y || 0, a0 = (CBZ.cam && isFinite(CBZ.cam.yaw) ? CBZ.cam.yaw : playerHeading(P) + Math.PI) + (i || 0) * 0.9;
+    for (let r = 2.6; r < 12; r += 1.6) for (let k = 0; k < 10; k++) {
+      const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.35, x = P.pos.x + Math.sin(a) * r, z = P.pos.z + Math.cos(a) * r;
+      if (!walkableSpot(x, z, y) || taken(x, z)) continue;
+      let g0 = y; if (CBZ.groundAt) { try { g0 = CBZ.groundAt(x, z, y + 0.4); } catch (e) { g0 = -99; } }
+      if (Math.abs(g0 - y) > 0.5) continue;
+      if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(x, y + 1.2, z, P.pos.x, y + 1.2, P.pos.z)) continue;
+      if (offstage(x, z, y, false)) return { x: x, z: z, y: y, face: playerHeading(P) };
+    }
+    return null;
+  }
+  function taken(x, z) {
+    const L = CBZ.cityPeds || [];
+    for (let i = 0; i < L.length; i++) { const p = L[i]; if (p && p.pos && !p.dead && Math.abs(p.pos.x - x) < 0.8 && Math.abs(p.pos.z - z) < 0.8) return true; }
+    return false;
+  }
+  // 2 Hz: who is on the shift, and getting the ones at home out to him
+  function tickShift(det, A, P, isPres) {
+    const svc = svcOf(det), men = svc.men, target = wantCount(det), d = today();
+    reconcile(det);
     if (svc.day == null) svc.day = d;
     if (d !== svc.day) {
       const days = Math.max(1, d - svc.day); svc.day = d;
-      if (L >= SVC_REFUSE && svc.books < cap) svc.books = Math.min(cap, svc.books + days);
+      if (ssLoyalty() >= SVC_REFUSE) svc.standby = Math.min(STANDBY, svc.standby + days * 2);
       svc.selfKills = Math.max(0, svc.selfKills - days);
     }
     if (CBZ.citySpawnDraining) return;
-    const want = Math.min(cap, svc.books);
-    const have = det.memberPedRefs.length;
     if (!svc.mustered) {
-      if (isPres && officeStillPlacing()) {
+      if (isPres && officeStillPlacing()) {                                     // he is still being shown to his desk
         if (svc.waitFrom == null) svc.waitFrom = clock;
         if (clock - svc.waitFrom < 6) return;
       }
-      if (have < want) {
-        const m = musterSpot(P, isPres);
-        if (!m || m.x == null) return;              // defer until an unseen spot exists; never spawn in view
-        spawnMembers(det, A, m.x, m.z, rng, want - have);
+      const want = svc.oldBooks != null ? Math.min(target, svc.oldBooks) : target;
+      while (men.length < want) newMan(det, "home", 0);
+      if (onCut()) for (let i = 0; i < men.length; i++) {
+        if (men[i].ped) continue;
+        const s = musterPlace(det, P, isPres, i);
+        if (s) makeGuard(det, A, men[i], s.x, s.z, s.y || 0, s.face);
       }
       svc.mustered = true;
-      if (isPres) postOpeningShift(det, P);
       return;
     }
-    // A SERVICE THAT NO LONGER BELIEVES IN HIM pulls men off the detail
-    if (have > cap) {
-      for (let i = det.memberPedRefs.length - 1; i >= 0 && det.memberPedRefs.length > cap; i--) {
-        const q = det.memberPedRefs[i];
-        if (!q || q._order || q._protRole === "shift-leader") continue;
-        det.memberPedRefs.splice(i, 1);
-        if (q.dead) continue;
-        unpostIndoor(q); release(q); disengage(q);
-        leavePed(q, "protection:pulled");
+    if (men.length > target) { standOneDown(det, svc); return; }
+    if (men.length < target) {
+      if (!isPres) while (men.length < target) newMan(det, "home", clock + 4);
+      else sendRelief(det, svc, target - men.length, d);
+    }
+    // ---- out to him ----
+    const home = isPres && onEstate(P.pos.x, P.pos.z, 12);
+    const fast = !!(P.driving || P._vehicle || P._aircraft) || PSTATE.speed > 6;
+    let ride = null;
+    for (let i = 0; i < men.length; i++) {
+      const m = men[i];
+      if (m.st === "foot") { const s = fast ? null : footSpot(P); if (s) { const q = makeGuard(det, A, m, s.x, s.z, 0, null); if (q) q._protInbound = clock; return; } continue; }
+      if (m.st !== "home" || clock < m.due) continue;
+      if (home && guardRoom()) {
+        const s = roomSpot(); if (!s) continue;                                 // you are in there, or looking in: he waits
+        const q = makeGuard(det, A, m, s.x, s.z, s.y, s.face);
+        if (q) q._protInbound = clock;
+        return;                                                                 // one at a time, through the door
       }
-      svc.books = Math.min(svc.books, cap);
+      if (home) { m.st = "foot"; continue; }
+      if (!ride) ride = [];
+      if (ride.length < 4) ride.push(m);
+    }
+    if (ride) { const o = homeOf(det, P, isPres); newCar(det, ride, o.x, o.z, 14); }
+    // ---- he cannot get to him ---- (a fence, a roof, a shut yard). He gives
+    // that way up: out of your sight for a good while and well away from you, he
+    // is on his way round, and comes again from the house or by car
+    for (let i = 0; i < men.length; i++) {
+      const m = men[i], q = m.ped;
+      if (!q || !q._protFar || held(q) || onCut()) { m.best = null; m.hid = 0; continue; }
+      const gap = hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z) + Math.abs((q.pos.y || 0) - (P.pos.y || 0)) * 3;
+      if (m.best == null || gap < m.best - 2 || PSTATE.speed > 1.5) { m.best = gap; m.bestT = clock; m.hid = 0; continue; }
+      if (clock - m.bestT < 25) continue;
+      m.hid = gap > LEAVE_AWAY && (offScreen(q.pos.x, q.pos.z, q.pos.y || 0) || hiddenBehind(q.pos.x, q.pos.z, q.pos.y || 0, true)) ? (m.hid || 0) + 0.5 : 0;
+      if (m.hid < LEAVE_HIDDEN) continue;
+      const x = q.pos.x, z = q.pos.z;
+      m.best = null; m.hid = 0;
+      if (home) { unbody(det, m, "home"); m.due = clock + 15; } else { unbody(det, m, "car"); newCar(det, [m], x, z, 14); }
       return;
     }
-    if (have >= want) return;
-    // the missing men come when the Service sends them, not before
+    // ---- left behind ---- (not on a cut: then they come with him, driveDetailAroundPlayer)
+    if (onCut()) return;
+    for (let i = men.length - 1; i >= 0; i--) {
+      const m = men[i], q = m.ped;
+      if (!q || held(q)) continue;
+      if (home && onEstate(q.pos.x, q.pos.z, 12)) continue;                     // both at the house: he walks
+      const gap = hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z);
+      if (gap < 110 || (gap < 150 && !fast)) continue;
+      if (!offstage(q.pos.x, q.pos.z, q.pos.y || 0, (q.pos.y || 0) > 1 || !!houseAt(q.pos.x, q.pos.z))) continue;
+      const x = q.pos.x, z = q.pos.z;
+      unbody(det, m, "car");
+      let c = null;
+      for (let k = 0; k < CARS.length; k++) if (CARS[k].det === det && CARS[k].st === "away" && CARS[k].wait > 0 && CARS[k].men.length < 4) c = CARS[k];
+      if (c) c.men.push(m); else newCar(det, [m], x, z, 14);
+    }
+  }
+  // not to be sent round another way: under an order, in a fight, in a car, in
+  // somebody's hands, or lying hurt in the street (he is where he fell until he
+  // gets up or is taken to hospital)
+  function held(q) {
+    return !!(q.dead || q._order || q.rage || q._secCar || q.restraint || fallen(q) || (CBZ.boardingHolds && CBZ.boardingHolds(q)) || (CBZ.custody && CBZ.custody.holds && CBZ.custody.holds(q)));
+  }
+  function standOneDown(det, svc) {
+    // the man still at home first, then the last on the list who is not the shift leader
+    for (let i = svc.men.length - 1; i >= 0; i--) if (!svc.men[i].ped && svc.men[i].st === "home") { svc.men.splice(i, 1); return; }
+    for (let i = svc.men.length - 1; i >= 0; i--) {
+      const m = svc.men[i], q = m.ped;
+      if (!q || q._order || q._protRole === "shift-leader" || q._secCar || (CBZ.boardingHolds && CBZ.boardingHolds(q))) continue;
+      const k = det.memberPedRefs.indexOf(q); if (k >= 0) det.memberPedRefs.splice(k, 1);
+      svc.men.splice(i, 1);
+      unpostIndoor(q); disengage(q);
+      leavePed(q, "protection:pulled");
+      return;
+    }
+  }
+  function sendRelief(det, svc, short, d) {
     if (svc.dueAt == null) svc.dueAt = clock + SVC_ATTACK_T[0] + rng() * (SVC_ATTACK_T[1] - SVC_ATTACK_T[0]);
     if (clock < svc.dueAt) return;
+    const L = ssLoyalty();
     if (L < SVC_REFUSE) {
       // nobody comes; the Director says so, once a day
       if (svc.pushDay !== d) { svc.pushDay = d; directorSays("We're not sending more men to die, sir."); }
       svc.dueAt = clock + 600;
       return;
     }
-    let n = want - have;
+    let n = Math.min(short, svc.standby);
+    if (n <= 0) {
+      if (svc.pushDay !== d) { svc.pushDay = d; directorSays("There's nobody left on standby, sir. More men come on tomorrow."); }
+      svc.dueAt = clock + 120;
+      return;
+    }
     if (L < SVC_GRUDGE || svc.selfKills >= 2) {
       // a sour Service sends one man where it owes more, and says so
       if (svc.pushDay !== d) { svc.pushDay = d; directorSays(svc.selfKills >= 2 ? "We're not sending more men to die, sir. You get one." : "One agent, sir. That's all I can spare."); }
-      n = Math.min(n, 1);
-    }
-    const o = dispatchOrigin(P);
-    if (!o) { svc.dueAt = clock + 2; return; }   // nowhere out of his sight right now: shortly
-    const before = det.memberPedRefs.length;
-    spawnMembers(det, A, o.x, o.z, rng, n);
-    for (let i = before; i < det.memberPedRefs.length; i++) {
-      const q = det.memberPedRefs[i];
-      if (q) { q._protInbound = clock; q._protProg = null; }
-    }
-    // whoever is still owed comes in a later car
-    svc.dueAt = det.memberPedRefs.length < want ? clock + 60 + rng() * 60 : null;
+      n = 1;
+    } else directorSays(WORDS[Math.min(n, 6)] + (n === 1 ? " is" : " are") + " on the way to you, sir.");
+    svc.standby -= n;
+    for (let i = 0; i < n; i++) newMan(det, "home", clock);
+    svc.dueAt = svc.men.length < wantCount(det) ? clock + 60 + rng() * 60 : null;
   }
-  // a dispatched man on his way in: routed to the President at a run; he
-  // joins the formation inside 8 m. Stuck (no progress for 20 s) while out
-  // of sight, he is moved up to a spot 30-37 m off, also out of sight.
-  function driveInbound(q, P, dt) {
-    const d = hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z) + Math.abs((q.pos.y || 0) - (P.pos.y || 0)) * 4;
-    if (d < 8) { q._protInbound = null; q._protProg = null; release(q); return false; }
-    const pr = q._protProg || (q._protProg = { d: d, t: clock });
-    if (d < pr.d - 1) { pr.d = d; pr.t = clock; }
-    else if (clock - pr.t > 20 && safeSpot(q.pos.x, q.pos.z, q.pos.y)) {
-      const a0 = rng() * Math.PI * 2;
-      for (let k = 0; k < 8; k++) {
-        const a = a0 + k * 0.785, R = 30 + k;
-        const x = P.pos.x + Math.sin(a) * R, z = P.pos.z + Math.cos(a) * R;
-        if (CBZ.cityNav && CBZ.cityNav.indoorLotAt && CBZ.cityNav.indoorLotAt(x, z)) continue;
-        if (!walkableSpot(x, z, 0)) continue;
-        if (!isUnseenSpot(x, z, (P.pos.y || 0) > 0.5 ? 0 : (P.pos.y || 0), { minD: 25, occMinD: 10 })) continue;
-        teleport(q, x, z, (P.pos.y || 0) > 0.5 ? 0 : (P.pos.y || 0));
-        break;
+  // where this detail's men are when they are not with you
+  function homeOf(det, P, isPres) {
+    if (isPres && MS.sec && MS.sec.gate) return { x: MS.sec.gate.x, z: MS.sec.gate.z + 12 };
+    const lots = (arena() && arena().shopLots) || [];
+    let best = null, bd = 2500;
+    for (let i = 0; i < lots.length; i++) { const l = lots[i]; if (!l || l.kind !== "security") continue; const q = hyp(l.cx, l.cz, P.pos.x, P.pos.z); if (q < bd) { bd = q; best = { x: l.cx, z: l.cz }; } }
+    return best || { x: P.pos.x + 420, z: P.pos.z + 420 };
+  }
+
+  /* THE TEAM CAR. One black SUV with up to four of them in it. Out of sight it
+     is a point on the map coming at road pace; inside ~170 m of him, when he is
+     standing still long enough to be driven to, it is a real car in a real lane
+     (CBZ.roadPick, unseen), they get in it by its doors, one of them drives it
+     on the city's one route driver (CBZ.cityRouteDrive), it pulls in at the
+     kerb nearest him (CBZ.cityKerbSpot) and they get out and walk to him. It
+     stands there: when he drives off again they run back to it and follow. */
+  const CARS = [], OFFICE_R = 1200;            // m: the furthest a car of theirs is from him, in any town
+  function newCar(det, men, x, z, wait) {
+    for (let i = 0; i < men.length; i++) men[i].st = "car";
+    const c = { det: det, men: men.slice(), st: "away", x: x, z: z, wait: wait, tryT: 0, tries: 0, c: null, t: 0, sub: null, aim: null, spot: null, idle: 0 };
+    CARS.push(c);
+    return c;
+  }
+  function carLive(c) { return !!(c && !c.dead && c.pos && CBZ.cityCars && CBZ.cityCars.indexOf(c) >= 0); }
+  function dropCar(k) { const i = CARS.indexOf(k); if (i >= 0) CARS.splice(i, 1); }
+  function scrap(c) {
+    if (!carLive(c) || c.player) return;
+    const K = CBZ.motorcade && CBZ.motorcade.kit;
+    if (K && K.removeCar) { try { K.removeCar(c); return; } catch (e) {} }
+    if (CBZ.cityScrapCar) { try { CBZ.cityScrapCar(c); } catch (e) {} }
+  }
+  function stopCar(c) {
+    if (!carLive(c)) return;
+    if (CBZ.cityClearRouteDrive) { try { CBZ.cityClearRouteDrive(c, false); } catch (e) {} }
+    c._routeDrive = null; if (!c.player) { c.ai = false; c.v = 0; c.vx = 0; c.vz = 0; c.parked = true; }
+  }
+  function bodies(k) { const o = []; for (let i = 0; i < k.men.length; i++) { const q = k.men[i].ped; if (q && !q.dead) o.push(q); } return o; }
+  function seatedIn(q, c) { return !!(q._cbzSeat && q._cbzSeat.veh === c && !q._cbzArc); }
+  function allOut(k) {
+    const L = bodies(k), B = CBZ.boarding;
+    for (let i = 0; i < L.length; i++) { const q = L[i]; q._secCar = null; q._protInbound = clock; q._cbzDriving = null; if (q._cbzSeat && B && B.alight) { try { B.alight(q); } catch (e) {} } }
+    if (k.c && k.c.npcDriver && L.indexOf(k.c.npcDriver) >= 0) k.c.npcDriver = null;
+    stopCar(k.c);
+    k.st = "stand"; k.sub = null; k.idle = 0;
+  }
+  function tickCars(dt) {
+    const P = CBZ.player, A = arena(), B = CBZ.boarding;
+    if (!P || !P.pos || !A) return;
+    const fast = PSTATE.speed > 7, riding = !!(P.driving || P._vehicle), air = !!P._aircraft;
+    for (let n = CARS.length - 1; n >= 0; n--) {
+      const k = CARS[n];
+      for (let i = k.men.length - 1; i >= 0; i--) { const m = k.men[i]; if (svcOf(k.det).men.indexOf(m) < 0 || (k.st !== "away" && !m.ped)) k.men.splice(i, 1); }
+      const isPres = k.det === PDET;
+      if (k.st === "away") {
+        if (!k.men.length) { dropCar(k); continue; }
+        k.wait -= dt; if (k.wait > 0 || air) continue;
+        let gap = hyp(k.x, k.z, P.pos.x, P.pos.z);
+        /* THE NEAREST CAR COMES. Four kilometres from the house it is not the
+           men he left on the lawn who get to him, five minutes later: the
+           Service has an office in every town he can walk about in, and the
+           car that comes is theirs, with their men in it. */
+        if (isPres && gap > OFFICE_R) {
+          const u = OFFICE_R / gap; k.x = P.pos.x + (k.x - P.pos.x) * u; k.z = P.pos.z + (k.z - P.pos.z) * u; gap = OFFICE_R; k.office = true;
+          for (let i = 0; i < k.men.length; i++) { const m = k.men[i]; m.name = m.gender = m.hp = null; m.met = false; m.rel = 0; m.seed = (m.seed * 31 + 7919) & 0x7fffffff; }
+        }
+        if (isPres && onEstate(P.pos.x, P.pos.z, 12)) {                         // he is home: so are they, by the back way in
+          for (let i = 0; i < k.men.length; i++) { k.men[i].st = "home"; k.men[i].due = clock + 6; }
+          dropCar(k); continue;
+        }
+        if (gap > 170) { const s = Math.min(gap - 165, 15 * dt); k.x += (P.pos.x - k.x) / gap * s; k.z += (P.pos.z - k.z) / gap * s; continue; }
+        if (fast || (k.tryT -= dt) > 0) continue;
+        k.tryT = 1;
+        if (!bringCar(k, P, A) && ++k.tries >= 12) { for (let i = 0; i < k.men.length; i++) k.men[i].st = "foot"; dropCar(k); }
+        continue;
       }
-      pr.d = 1e9; pr.t = clock;
+      const c = k.c, L = bodies(k), gap = c && c.pos ? hyp(c.pos.x, c.pos.z, P.pos.x, P.pos.z) : 1e9;
+      if (!carLive(c)) { for (let i = 0; i < L.length; i++) { L[i]._secCar = null; L[i]._protInbound = clock; } dropCar(k); continue; }
+      k.t += dt;
+      if (k.st === "stand") {
+        let by = false;
+        for (let i = 0; i < L.length; i++) if (hyp(L[i].pos.x, L[i].pos.z, c.pos.x, c.pos.z) < 70) by = true;
+        k.idle = by || c.player ? 0 : k.idle + dt;
+        if (k.idle > 12 && offstage(c.pos.x, c.pos.z, 0, false)) { scrap(c); dropCar(k); }
+        continue;
+      }
+      // ---- "in": they get in, they drive, they pull in
+      if (!L.length) { stopCar(c); k.st = "stand"; continue; }
+      if (k.sub === "board") {
+        // (its cabin is built over a few frames; no seat to be had before that)
+        if (!c._occFrame && k.t < 8) { if (CBZ.cityWakeCar) { try { CBZ.cityWakeCar(c); } catch (e) {} } continue; }
+        let seated = 0, driver = null;
+        for (let i = 0; i < L.length; i++) {
+          const q = L[i];
+          if (seatedIn(q, c)) { seated++; if (q._cbzSeat.id === "driver") driver = q; continue; }
+          if (q._cbzArc || !B || !B.board) continue;
+          const wheel = !L.some(function (o) { return (o._cbzSeat && o._cbzSeat.id === "driver") || (o._cbzArc && (o._cbzArc.id || (o._cbzArc.seat && o._cbzArc.seat.id)) === "driver"); });
+          let ok = false; try { ok = B.board(q, c, wheel ? { slot: "driver", role: "driver", run: true } : { role: "guard", run: true }); } catch (e) { ok = false; }
+          if (!ok && !wheel) { q._secCar = null; q._protInbound = clock; }       // no seat for him: on foot
+        }
+        if (k.t > 24 && !driver) { allOut(k); continue; }
+        if (!driver || (seated < L.length && k.t < 20)) continue;
+        c.npcDriver = driver; driver.inCar = c; driver._cbzDriving = { car: c, security: true };
+        c.ai = true; c.parked = false; c.pullover = 0; c.abandoned = false; k.sub = "drive"; k.t = 0; k.aim = null; k.follow = null;
+        continue;
+      }
+      const drv = c.npcDriver;
+      if (!drv || drv.dead || k.det.memberPedRefs.indexOf(drv) < 0) { allOut(k); continue; }
+      if (gap > 230 && offstage(c.pos.x, c.pos.z, 0, false)) {                  // lost him: a point on the map again
+        const x = c.pos.x, z = c.pos.z, M = k.men.slice();
+        for (let i = 0; i < M.length; i++) unbody(k.det, M[i], "car");
+        scrap(c); k.c = null; k.st = "away"; k.x = x; k.z = z; k.wait = 0; k.tries = 0; k.men = M;
+        continue;
+      }
+      if (riding || fast) {
+        // he is on the move: behind him, at his pace
+        if (k.follow !== P) { k.follow = P; k.aim = null; k.t = 0; route(c, { mode: "goto", target: CBZ.city.playerActor || P, goalX: P.pos.x, goalZ: P.pos.z, topV: 27, offRoadTopV: 9, stopDist: 11, allowOffRoad: true, dirty: true }); }
+        if (gap < 14 && PSTATE.speed < 1.5) c.v = Math.min(c.v || 0, 1);
+        continue;
+      }
+      const moved = k.aim ? hyp(k.aim.x, k.aim.z, P.pos.x, P.pos.z) : 1e9;
+      if (k.follow || moved > 45) {
+        k.follow = null; k.aim = { x: P.pos.x, z: P.pos.z }; k.t = 0;
+        k.spot = kerb(P.pos.x, P.pos.z, c) || { x: P.pos.x, z: P.pos.z };
+        route(c, { mode: "goto", target: null, goalX: k.spot.x, goalZ: k.spot.z, topV: 17, offRoadTopV: 6, stopDist: 0, allowOffRoad: true, dirty: true });
+      }
+      const rd = c._routeDrive, at = hyp(c.pos.x, c.pos.z, k.spot.x, k.spot.z), slow = Math.abs(c.v || 0) < 0.8;
+      if ((slow && (at < 4 || (rd && rd.arrived && k.t > 2) || (gap < 12 && k.t > 2))) || k.t > 95) allOut(k);
+      else if (!rd) k.follow = P;                                               // the driver lost his route: ask again
     }
-    goTo(q, P.pos.x, P.pos.z, true, dt, null, false);
+  }
+  function route(c, o) { if (CBZ.cityRouteDrive) { try { CBZ.cityRouteDrive(c, o); } catch (e) {} } }
+  function kerb(x, z, c) { if (!CBZ.cityKerbSpot) return null; try { return CBZ.cityKerbSpot(x, z, { reach: 160, ignore: c || null }); } catch (e) { return null; } }
+  function bringCar(k, P, A) {
+    if (!CBZ.boarding || !CBZ.boarding.board || !CBZ.cityRouteDrive || !CBZ.roadPick) { k.tries = 99; return false; }
+    const s = kerb(P.pos.x, P.pos.z); if (!s) return false;
+    let lane = null;
+    for (let i = 0; i < 4 && !lane; i++) {
+      let q = null; try { q = CBZ.roadPick({ near: { x: s.x, z: s.z }, minDist: 115, maxDist: 235, unseen: true, spacing: 9, tries: 24, rng: rng }); } catch (e) { q = null; }
+      if (q && (!q.road || q.road.district !== "highway") && offstage(q.x, q.z, 0, false)) lane = q;
+    }
+    if (!lane) return false;
+    const K = CBZ.motorcade && CBZ.motorcade.kit;
+    let c = null;
+    try { c = K && K.spawnCar ? K.spawnCar("follow", lane.x, lane.z, lane.heading) : CBZ.cityMakeCar(lane.x, lane.z, lane.heading, false, null, 0); } catch (e) { c = null; }
+    if (!c) return false;
+    if (k.det !== PDET) c._motorcade = null;
+    c._security = true; c._persist = true;
+    const h = lane.heading || 0, put = [[1.7, 0.4], [-1.7, 0.4], [1.7, -0.9], [-1.7, -0.9]];
+    k.c = c; k.st = "in"; k.sub = "board"; k.t = 0; k.tries = 0; k.spot = s;
+    for (let i = 0; i < k.men.length; i++) {
+      const o = put[i % 4], q = makeGuard(k.det, A, k.men[i], lane.x + Math.cos(h) * o[0] + Math.sin(h) * o[1], lane.z - Math.sin(h) * o[0] + Math.cos(h) * o[1], 0, h);
+      if (q) q._secCar = k;
+    }
     return true;
   }
-  // the shift leader (the CP, the body man) is the first living member and
-  // STAYS the same man until he falls
+  // the car they came in, standing near him: back in it, all who fit
+  function backToCar(det, q) {
+    for (let i = 0; i < CARS.length; i++) {
+      const k = CARS[i];
+      if (k.det !== det || !carLive(k.c) || k.c.player || !(k.st === "stand" || (k.st === "in" && k.sub === "board"))) continue;
+      if (hyp(k.c.pos.x, k.c.pos.z, q.pos.x, q.pos.z) > 45 || (k.st === "in" && bodies(k).length >= 4)) continue;
+      if (k.st === "stand") { k.st = "in"; k.sub = "board"; k.t = 0; k.men = []; }
+      if (k.men.indexOf(q._secMan) < 0) k.men.push(q._secMan);
+      q._secCar = k; stopTravel(q);
+      return true;
+    }
+    return false;
+  }
+  // coming on foot, where no road goes: from out of sight, a hundred metres off
+  function footSpot(P, tx, tz) {
+    const a0 = tx != null ? Math.atan2(tx - P.pos.x, tz - P.pos.z) : rng() * Math.PI * 2;
+    for (let k = 0; k < 16; k++) {
+      const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.42, R = 98 + (k * 17) % 45, x = P.pos.x + Math.sin(a) * R, z = P.pos.z + Math.cos(a) * R;
+      if (CBZ.cityNav && CBZ.cityNav.indoorLotAt && CBZ.cityNav.indoorLotAt(x, z)) continue;
+      if (!walkableSpot(x, z, 0) || !offstage(x, z, 0, false)) continue;
+      return { x: x, z: z };
+    }
+    return null;
+  }
+  // an officeholder's detail (officials.js) short of men: one walks up at a time
+  function joinEscort(det, principal, dt) {
+    if (det.memberPedRefs.length >= wantCount(det) || (det._joinT = (det._joinT || 0) - dt) > 0) return;
+    det._joinT = 2;
+    const P = CBZ.player, A = arena();
+    if (!P || !A || hyp(P.pos.x, P.pos.z, principal.pos.x, principal.pos.z) > 260) return;
+    const s = footSpot(P, principal.pos.x, principal.pos.z);
+    if (s) makeGuard(det, A, null, s.x, s.z, 0, null);
+  }
+
+  /* YOU HAVE LEFT THEM BEHIND, and they tell you: out loud when you could hear
+     it, on the phone when you could not. And when they are with you again. */
+  const SEP = new Map();
+  function sepLines(det, P, isPres) {
+    let st = SEP.get(det.id); if (!st) SEP.set(det.id, st = { on: false, t: 0, said: 0, eta: false, met: false });
+    const refs = det.memberPedRefs, sir = isPres ? "sir" : "boss";
+    let nd = 1e9, by = null, close = 0, riding = 0;
+    for (let i = 0; i < refs.length; i++) {
+      const q = refs[i]; if (!q || q.dead || q._order) continue;
+      const r = q._cbzSeat && !q._secCar;
+      const d = r ? 0 : hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z) + Math.abs((q.pos.y || 0) - (P.pos.y || 0)) * 3;
+      if (r) riding++;
+      if (d < nd) { nd = d; by = q; }
+      if (d < 14) close++;
+    }
+    const alive = svcOf(det).men.length;
+    if (!alive) { st.on = false; return; }
+    // the first of them to reach you says who he is
+    if (!st.met) { if (close && !riding) { st.met = true; if (by && by._protInbound != null) say(by, isPres ? "Secret Service, sir. We're with you." : "Sent by the firm. I'm with you, boss."); } return; }
+    if (!st.on) {
+      st.t = nd > 42 && !(isPres && indoorBuilding(P)) ? st.t + 0.5 : 0;
+      if (st.t < 1.5 || clock - st.said < 40 || clock < 20) return;
+      st.on = true; st.said = clock; st.eta = false;
+      if (P._aircraft) directorSays("We can't follow you up there, " + sir + ". We'll be here when you land.");
+      else if (by && nd < 65 && !(P.driving || P._vehicle)) say(by, isPres ? "Sir! Wait for us, sir!" : "Boss! Wait up!");
+      else directorSays(P.driving || P._vehicle ? "You've left your detail behind, " + sir + ". We're coming after you." : "You're on your own out there, " + sir + ". Stay where you are, we're coming.");
+      return;
+    }
+    if (!st.eta) for (let i = 0; i < CARS.length; i++) {
+      const k = CARS[i]; if (k.det !== det || k.st !== "away" || k.wait > 0) continue;
+      const s = Math.max(0, hyp(k.x, k.z, P.pos.x, P.pos.z) - 165) / 15 + 25;
+      st.eta = true; if (s > 45) directorSays((k.office ? "A car from the field office is on its way, " : "We're in the car, ") + sir + ". " + (s < 75 ? "A minute" : s < 150 ? "Two minutes" : Math.round(s / 60) + " minutes") + " out."); break;
+    }
+    if (close >= Math.min(2, alive) && !riding) { st.on = false; st.t = 0; if (by && nd < 14) say(by, isPres ? "With you, sir." : "With you, boss."); }
+    else if (riding) st.on = false;
+  }
+
+  // the shift leader (the CP, the body man) STAYS the same man until he falls;
+  // while he is on the road the first man there stands in for him
   function assignRoles(det) {
-    let lead = null;
-    for (let i = 0; i < det.memberPedRefs.length; i++) {
-      const q = det.memberPedRefs[i];
-      if (q && !q.dead && q._protRole === "shift-leader") { lead = q; break; }
-    }
-    for (let i = 0; i < det.memberPedRefs.length; i++) {
-      const q = det.memberPedRefs[i]; if (!q) continue;
-      if (!lead && !q.dead) lead = q;
-      q._protRole = q === lead ? "shift-leader" : "agent";
-    }
+    const men = svcOf(det).men, refs = det.memberPedRefs;
+    let lead = null, any = null;
+    for (let i = 0; i < men.length; i++) if (men[i].lead) any = men[i];
+    if (!any) for (let i = 0; i < men.length && !any; i++) if (men[i].ped && !men[i].ped.dead) { any = men[i]; any.lead = true; }
+    if (any && any.ped && !any.ped.dead) lead = any.ped;
+    for (let i = 0; i < refs.length && !lead; i++) if (refs[i] && !refs[i].dead) lead = refs[i];
+    for (let i = 0; i < refs.length; i++) if (refs[i]) refs[i]._protRole = refs[i] === lead ? "shift-leader" : "agent";
   }
   function unpostIndoor(q) {
     if (q._protIndoor) { q._protIndoor = null; q.staffPost = null; }
+  }
+  /* WHERE HE STANDS WHEN THE PRESIDENT IS INDOORS (null: he walks with him).
+     In his office: one man inside it, one in the outer office, the shift
+     leader and the rest at the two front doors. Upstairs in the residence: one
+     on the landing of his floor, one at the foot of the stair. Anywhere on a
+     ground floor: at that building's door, ready to go. (The pair used to hold
+     the empty Oval Office while he slept in the other house.) */
+  function station(P, bld, room, ki, leader) {
+    const y = P.pos.y || 0;
+    if (bld === "wing" && room && Math.abs(y - (room.floorY || 0)) < 1.5 && (ki === 0 || ki === 1)) {
+      const p = officeDoorPost(room, ki === 0); if (p) { p.tag = "portal"; return p; }
+    }
+    if (bld === "mansion" && y > 2.5 && ki === 0) { const s = houseSpot("stateresidence", "landing", y); if (s) return s; }
+    if (bld === "mansion" && y > 2.5 && ki === 1) { const s = houseSpot("statehall", "grandStair", null); if (s) return s; }
+    if (ki === 2) return doorPost(bld === "mansion" ? "wing" : "mansion", 0);
+    return doorPost(bld, leader ? 0 : ki === 0 ? 1 : ki === 1 ? 2 : ki);
+  }
+  const HSPOT = {};
+  function houseSpot(key, mark, atY) {
+    const id = key + mark + (atY != null ? Math.round(atY) : "");
+    if (HSPOT[id] !== undefined && clock < HSPOT[id].until) return HSPOT[id].s;
+    const rooms = CBZ.presidentInteriorRooms ? CBZ.presidentInteriorRooms() : [];
+    let s = null;
+    for (let i = 0; i < rooms.length; i++) if (rooms[i] && rooms[i].key === key && rooms[i].landmarks && rooms[i].landmarks[mark]) {
+      const m = rooms[i].landmarks[mark], y = atY != null ? atY : rooms[i].floorY || 0, O = CBZ.presidentOffice;
+      const L = O && O.colsNear ? O.colsNear(m.x - 4, m.x + 4, m.z - 4, m.z + 4) : null;
+      for (let r = 0.8; r < 3 && !s; r += 0.5) for (let k = 0; k < 10 && !s; k++) {
+        const x = m.x + Math.sin(k * 0.628) * r, z = m.z + Math.cos(k * 0.628) * r;
+        let g0 = y; if (CBZ.groundAt) { try { g0 = CBZ.groundAt(x, z, y + 0.4); } catch (e) { g0 = -99; } }
+        if (Math.abs(g0 - y) < 0.3 && standable(x, z, y, L)) s = { x: x, z: z, y: g0, face: Math.atan2(m.x - x, m.z - z) };
+      }
+      break;
+    }
+    HSPOT[id] = { s: s, until: clock + (s ? 60 : 5) };
+    return s;
+  }
+
+  // ---- GOING THERE ON HIS LEGS -------------------------------------------------
+  /* Inside the Mansion and the West Wing the way is president_office.js's walk
+     through the house (walkHouse: the storey's own walls, the stairs, the front
+     doors), planned once and kept (WAYS: the same posts are walked to all day).
+     Between the houses, and in the street, he is routed by the city's own
+     navigator (goTo). */
+  function houseAt(x, z) {
+    const F = MS.sec && MS.sec.footprints;
+    if (F) for (let i = 0; i < F.length; i++) if (inRect(F[i], x, z, 0)) return F[i].name;
+    return null;
+  }
+  function onEstate(x, z, m) { const R = MS.site && MS.site.rect; return !!R && inRect(R, x, z, m || 0); }
+  function stepOf(name) { const d = MS.sec && MS.sec.doors[name]; return d ? { x: d.x - d.nx * 4.6, y: 0.1, z: d.z - d.nz * 4.6 } : null; }
+  /* THE WAYS THEY WALK, KEPT. One plan through the house is 20 ms on a Mac with
+     the whole city's boxes in the list, a tenth of a second on a phone. There
+     are only a handful of places they walk between (the two posts at the office,
+     the two front steps, the guard room, the landing and the foot of the
+     stair), so each pair is planned once, both directions from the one plan, in
+     the first seconds of a run (warmWays), and a man who is somewhere between
+     joins the way already known at the nearest point he can walk straight to.
+     Only a man with no known way in reach has one planned for him, and a way
+     somebody could not finish is thrown away. */
+  const WAYS = new Map(), WARM = [];
+  let planAt = 0, warmAt = 0;
+  function sameSpot(a, b, r) { return Math.abs((a.y || 0) - (b.y || 0)) < 0.8 && hyp(a.x, a.z, b.x, b.z) < r; }
+  function wayKey(a, b) { return [a.x, a.z, a.y || 0, b.x, b.z, b.y || 0].map(function (v) { return Math.round(v * 2); }).join(); }
+  function planWay(O, a, b) {
+    let pts = null; try { pts = O.houseRoute({ x: a.x, y: a.y || 0, z: a.z }, { x: b.x, y: b.y || 0, z: b.z }); } catch (e) { pts = null; }
+    if (WAYS.size > 48) WAYS.clear();
+    WAYS.set(wayKey(a, b), { a: { x: a.x, y: a.y || 0, z: a.z }, b: { x: b.x, y: b.y || 0, z: b.z }, pts: pts, t: clock });
+    if (pts) WAYS.set(wayKey(b, a), { a: { x: b.x, y: b.y || 0, z: b.z }, b: { x: a.x, y: a.y || 0, z: a.z }, pts: pts.slice(0, -1).reverse().concat([{ x: a.x, y: a.y || 0, z: a.z }]), t: clock });
+    return pts;
+  }
+  const _seeHit = {};
+  function straight(q, w) {
+    const dx = w.x - q.x, dz = w.z - q.z, L = Math.hypot(dx, dz), y = (q.y || 0) + 0.7;
+    if (L < 0.4 || !CBZ.rayColliders) return L < 0.4;
+    for (let k = -1; k <= 1; k++) { const ox = q.x - dz / L * 0.3 * k, oz = q.z + dx / L * 0.3 * k; if (CBZ.rayColliders(ox, y, oz, dx / L, 0, dz / L, L, _seeHit, { any: true })) return false; }
+    return true;
+  }
+  function wayFor(O, a, b) {
+    let best = null, bi = 0, bl = 1e9;
+    WAYS.forEach(function (w) {
+      if (!w.pts || !sameSpot(w.b, b, 1.2)) return;
+      if (sameSpot(w.a, a, 1.2)) { best = w; bi = 0; bl = -1; return; }
+      if (bl < 0) return;
+      // the point nearest the end that he can walk straight to from here
+      for (let i = w.pts.length - 1; i >= 0; i--) {
+        const p = w.pts[i];
+        if (Math.abs((p.y || 0) - (a.y || 0)) > 0.4 || hyp(p.x, p.z, a.x, a.z) > 9) continue;
+        if (p.stair && i > 0 && w.pts[i - 1].stair) continue;                    // a flight is taken from its foot (or its head)
+        if (w.pts.length - i < bl && straight(a, p)) { best = w; bi = i; bl = w.pts.length - i; }
+        if (best === w) break;
+      }
+    });
+    if (best) return best.pts.slice(bi).map(function (p) { return { x: p.x, y: p.y, z: p.z, door: p.door, stair: p.stair }; });
+    const w = WAYS.get(wayKey(a, b));
+    if (w && !w.pts && clock - w.t < 20) return null;                             // asked a moment ago: there is none
+    if (clock < planAt) return undefined;
+    planAt = clock + 0.6;
+    return planWay(O, a, b);
+  }
+  // somebody could not get along it: the house has changed (a room fitted out since)
+  function badWay(b) { WAYS.forEach(function (w, k) { if (sameSpot(w.a, b, 1.2) || sameSpot(w.b, b, 1.2)) WAYS.delete(k); }); }
+  // the first seconds of a run, one a second and a half, while the city is still being peopled
+  function warmWays() {
+    const O = CBZ.presidentOffice, room = _officeRoom;
+    if (!O || !O.houseRoute || !room || !MS.sec || clock < warmAt || clock < 1) return;
+    if (WARM.sec !== MS.sec) {
+      WARM.sec = MS.sec; WARM.length = 0;
+      const R = guardRoom(), w = stepOf("wing"), m = stepOf("mansion"), land = houseSpot("stateresidence", "landing", 4.5), foot = houseSpot("statehall", "grandStair", null);
+      const pin = officeDoorPost(room, true), pout = officeDoorPost(room, false);
+      if (pout && w) WARM.push([pout, w]); if (pin && w) WARM.push([pin, w]);
+      if (R && m) WARM.push([R.spots[0], m]); if (land && m) WARM.push([land, m]); if (foot && m) WARM.push([foot, m]);
+    }
+    const n = WARM.shift(); warmAt = clock + (n ? 1.5 : 1e9);
+    if (n) planWay(O, n[0], n[1]);
+  }
+  function stopTravel(q) {
+    if (!q || !q._secWay) return;
+    q._secWay = null;
+    const O = CBZ.presidentOffice; if (O && O.walkCancel) { try { O.walkCancel(q); } catch (e) {} }
+  }
+  /* THERE IS ONE WAY THROUGH THE WALL ON FOOT, the arch beside the vehicle
+     lane. A man called out to the strip in front of the racks was given the
+     strip as his goal and nothing else: he walked to the wall nearest it and
+     stood behind it until the crowd had gone (page, 2026-12-22: four of the
+     nine never at their posts; tools/president-uprising-check.mjs, called:
+     none of the six). Somebody on the other side of the wall from where he is
+     going walks to this side of the arch, then to the other. null: no wall
+     between them. */
+  const _via = { x: 0, z: 0 };
+  function viaArch(q, x, z) {
+    const G = MS.sec && MS.sec.gate, R = MS.site && MS.site.rect;
+    if (!G || !G.arch || !R) return null;
+    const inn = function (a, b) { return a > R.minX && a < R.maxX && b > R.minZ && b < R.maxZ; };
+    const from = inn(q.pos.x, q.pos.z), to = inn(x, z);
+    const ox = G.outX || 0, oz = G.outZ || 0, px = q.pos.x - G.arch.x, pz = q.pos.z - G.arch.z, depth = (G.x - G.arch.x) * ox + (G.z - G.arch.z) * oz;   // (the wall's line, from the arch)
+    const D = px * ox + pz * oz - depth, lat = px * oz - pz * ox, IN = -5.2, OUT = 2;      // (one straight stride-through, short enough to be walked as an order)
+    const there = Math.abs(lat) < 0.8 && D > IN - 1.2 && D < OUT + 1;
+    // (in the passage he goes all the way through it: the wall's line is the middle of it, not the end)
+    if (from === to && !(there && (to ? D > IN + 0.5 : D < OUT - 0.5))) return null;
+    const k = depth + (there === to ? IN : OUT);
+    _via.x = G.arch.x + ox * k; _via.z = G.arch.z + oz * k;
+    return _via;
+  }
+  // take him toward (x, y, z); returns how far he still is
+  function travel(q, x, z, y, run, dt, face) {
+    y = y || 0;
+    const qy = q.pos.y || 0, d = hyp(q.pos.x, q.pos.z, x, z) + Math.abs(qy - y) * 3, O = CBZ.presidentOffice;
+    q.baseSpeed = run && d > 18 ? 3.2 : 2.5;
+    if (q._protIndoor || q.staffPost) unpostIndoor(q);
+    const v = MS.sec && !houseAt(q.pos.x, q.pos.z) ? viaArch(q, x, z) : null;
+    if (v) { stopTravel(q); goTo(q, v.x, v.z, run && hyp(v.x, v.z, q.pos.x, q.pos.z) > 9, dt, null); return d; }
+    if (O && O.walkHouse && MS.sec && d > 2.2) {
+      const here = houseAt(q.pos.x, q.pos.z), there = houseAt(x, z);
+      let to = null;
+      if (here && here !== there) to = stepOf(here);
+      else if (there && (here === there ? Math.abs(qy - y) > 1 || d > 5 : true)) {
+        if (here === there) to = { x: x, y: y, z: z };
+        else { const s = stepOf(there); if (hyp(s.x, s.z, q.pos.x, q.pos.z) > 2.6) { stopTravel(q); goTo(q, s.x, s.z, run, dt, null); return d; } to = { x: x, y: y, z: z }; }
+      }
+      if (to) {
+        const w = q._secWay;
+        if (w && O.walkBusy(q) && ((hyp(w.x, w.z, to.x, to.z) < 2.5 && Math.abs(w.y - to.y) < 1) || clock - w.t < 1.5)) return d;
+        if ((q._secNoWay || 0) < clock) {
+          const pts = wayFor(O, q.pos, to);
+          if (pts === undefined) { if (!w) { release(q); q.state = "idle"; q.speed = 0; setTarget(q, q.pos.x, q.pos.z); } return d; }     // his turn to be shown the way comes
+          if (pts && pts.length) {
+            const me = q._secWay = { x: to.x, y: to.y, z: to.z, t: clock };
+            release(q);
+            const ok = O.walkHouse(q, { x: to.x, y: to.y, z: to.z, pts: pts }, { tag: "security", speed: run ? 4.4 : 2.3, done: function (got) { if (q._secWay === me) q._secWay = null; if (!got) { q._secNoWay = clock + 3; badWay(to); } } });
+            if (ok) return d;
+            q._secWay = null;
+          }
+          q._secNoWay = clock + 3;
+        }
+        if (Math.abs(qy - y) > 1.5) { stopTravel(q); release(q); q.state = "idle"; q.speed = 0; setTarget(q, q.pos.x, q.pos.z); return d; }   // no way up yet: he waits where he is
+      }
+    }
+    stopTravel(q);
+    goTo(q, x, z, run, dt, face);
+    return d;
+  }
+
+  // ---- WITH HIM ------------------------------------------------------------------
+  // seats: his own car, then the column's follow and lead cars, then the car they came in
+  function takeSeat(det, q, P) {
+    const B = CBZ.boarding, veh = P._vehicle || P._aircraft;
+    if (!B || !B.board || !veh || (q._rideT || 0) > clock) return false;
+    q._rideT = clock + 0.8;
+    const O = { role: "guard", run: true }, go = function (c, r) { if (!c || !c.pos || hyp(c.pos.x, c.pos.z, q.pos.x, q.pos.z) > r) return false; let ok = false; try { ok = !!B.board(q, c, O); } catch (e) { ok = false; } if (ok) stopTravel(q); return ok; };
+    if (go(veh, 24)) return true;
+    if (veh._motorcade && CBZ.motorcade && CBZ.motorcade._convoy) {
+      const L = CBZ.motorcade._convoy();
+      // (not the advance car: it is on its way already, and two of them ran seventy metres down the drive after it; page, 2026-12-22)
+      for (const r of ["follow", "lead"]) for (let i = 0; i < L.length; i++) if (L[i].role === r && go(L[i].car, 60)) return true;
+    }
+    return backToCar(det, q);
+  }
+  // the column does not leave while his men are still getting in (motorcade.js asks)
+  function boardingNow() {
+    if (!PDET) return false;
+    const P = CBZ.player;
+    for (let i = 0; i < PDET.memberPedRefs.length; i++) {
+      const q = PDET.memberPedRefs[i]; if (!q || q.dead || q.ko > 0 || q._order) continue;
+      // (a man who could not get to one door tries the next car: he is not left on the court, running after it)
+      if (q._cbzArc || (!q._cbzSeat && P && P.pos && hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z) < 70 && Math.abs((q.pos.y || 0) - (P.pos.y || 0)) < 3)) return true;
+    }
+    return !!(PDET._ride && PDET._ride.on && clock - PDET._ride.t < 1.6 && PDET.memberPedRefs.length);
   }
   const _form = [];
   function driveDetailAroundPlayer(det, ps, dt, isPres) {
     const P = CBZ.player, peds = det.memberPedRefs, n = peds.length;
     const principal = playerActor();
-    const inCar = !!(P.driving || P._vehicle);
+    const inCar = !!(P.driving || P._vehicle || P._aircraft);
     const bld = isPres ? indoorBuilding(P) : null;
     const room = bld ? officeRoom() : null;
     const hot = ps.posture !== "normal" && !!(ps.threat && !ps.threat.dead);
     const y = P.pos.y || 0;
+    const ride = det._ride || (det._ride = { on: false, t: -99 });
+    if (ride.on !== inCar) { ride.on = inCar; ride.t = clock; }
     // HE WALKS OUT: the shift leader on the door calls it in, once, and the
     // detail closes round him (the formation below). Over his head, a radio
     // call, never a banner.
@@ -2384,86 +3065,102 @@
     for (let i = 0; i < n; i++) {
       const q = peds[i];
       if (!q || q.dead) continue;
-      if (q._order) continue;
-      keepFaith(q, isPres);                      // city/orders.js has the others (guarding / tailing / going after someone)
+      if (q._order) { stopTravel(q); continue; }                    // city/orders.js has him (guarding / tailing / going after someone)
+      keepFaith(q, isPres);
       const leader = q._protRole === "shift-leader";
       const ki = leader ? -1 : k++;
-      if (CBZ.boardingHolds && CBZ.boardingHolds(q)) continue;
-      if ((q._subornT || 0) > 0) { release(q); unpostIndoor(q); disengage(q); q.state = "idle"; q.speed = 0; continue; }
-      // ---- sent by the Service, still on his way in (serviceTick) ----------
-      if (q._protInbound != null && isPres && driveInbound(q, P, dt)) continue;
+      if (q._secCar && q._secCar.st === "in") continue;             // THE TEAM CAR has him
+      if (CBZ.boardingHolds && CBZ.boardingHolds(q)) {
+        // he rode with you: out he gets when you do
+        if (!inCar && q._cbzSeat && !q._cbzArc && Math.abs((q._cbzSeat.veh && q._cbzSeat.veh.v) || 0) < 0.6 && CBZ.boarding && CBZ.boarding.alight) { try { CBZ.boarding.alight(q); } catch (e) {} }
+        continue;
+      }
+      if ((q._subornT || 0) > 0) { stopTravel(q); release(q); unpostIndoor(q); disengage(q); q.state = "idle"; q.speed = 0; continue; }
+      if (q.state === "fight" && q.rage && !q.rage.dead) { stopTravel(q); if (hot) { _form.push(q); continue; } }
       if (hot) unpostIndoor(q);
-      // ---- he is driving: hold, and catch up when he gets out -----------
-      if (inCar && !hot) { if (!q._protIndoor) { q.state = "idle"; q.speed = 0; q._boardRun = false; setTarget(q, q.pos.x, q.pos.z); } continue; }
+      const d = hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z), dyP = Math.abs((q.pos.y || 0) - y);
+      // ---- the picture cut and you are somewhere else: he came with you
+      if (onCut() && !inCar && (d > 20 || dyP > 1.5)) {
+        const s = (bld && ps.posture === "normal" ? (function (t) { return t && offstage(t.x, t.z, t.y, true) ? t : null; })(station(P, bld, room, ki, leader)) : null) || (bld ? null : besideSpot(P, i));
+        if (s) { stopTravel(q); unpostIndoor(q); teleport(q, s.x, s.z, s.y || 0); q._protFar = false; q._protInbound = null; continue; }
+      }
+      // ---- he is driving: a seat with him if there is one, else after him ----
+      if (inCar) {
+        unpostIndoor(q);
+        if (clock - ride.t < 14 && PSTATE.speed < 4 && takeSeat(det, q, P)) continue;
+        if (d > 9) travel(q, P.pos.x, P.pos.z, 0, true, dt, null);
+        else { stopTravel(q); release(q); q.state = "idle"; q.speed = 0; q._boardRun = false; setTarget(q, q.pos.x, q.pos.z); }
+        q._protFar = true;
+        continue;
+      }
       // ---- indoors in the Mansion or the West Wing, calm: posts -----------
       if (bld && !hot && ps.posture === "normal") {
-        const dpost = (ki === 0 || ki === 1) ? officeDoorPost(room, ki === 0) : null;
-        if (dpost) {
-          // the office door: one inside it in sight of the desk, one outside
-          const x = dpost.x, z = dpost.z, face = dpost.face;
-          const dy = Math.abs((q.pos.y || 0) - room.floorY);
-          const dd = hyp(q.pos.x, q.pos.z, x, z) + dy * 4;
-          if (q._protIndoor === "portal" && dd < 1.2) { turnTo(q, face, dt); continue; }
-          q._protIndoor = null; q.staffPost = null;
-          if (dd < 0.5 || relocateIfFar(q, x, z, room.floorY, 0.8, dt)) standOfficePost(q, dpost, "portal");
-          else if (dy < 1.0) goTo(q, x, z, false, dt, face, false);   // same floor: walk to the post
-          else { release(q); q.state = "idle"; q.speed = 0; setTarget(q, q.pos.x, q.pos.z); }
-          continue;
-        }
-        unpostIndoor(q);
-        const other = bld === "mansion" ? "wing" : "mansion";
-        const dp = leader ? doorPost(bld, 0) : doorPost(ki === 2 ? other : bld, ki + 1);
-        if (dp) {
-          if ((q.pos.y || 0) > 1.0) { relocateIfFar(q, dp.x, dp.z, 0, 0.5, dt); continue; }
-          if (!relocateIfFar(q, dp.x, dp.z, 0, 60, dt)) goTo(q, dp.x, dp.z, false, dt, dp.face, false);
+        const s = station(P, bld, room, ki, leader);
+        if (s) {
+          const dd = hyp(q.pos.x, q.pos.z, s.x, s.z), dy = Math.abs((q.pos.y || 0) - s.y);
+          if (s.tag && q._protIndoor === s.tag && dd < 1.2 && dy < 1) { turnTo(q, s.face, dt); continue; }
+          if (q._protIndoor) unpostIndoor(q);
+          if (dd < 0.5 && dy < 1) {
+            stopTravel(q); q._protInbound = null; q._protFar = false;
+            if (s.tag) standOfficePost(q, s, s.tag); else goTo(q, s.x, s.z, false, dt, s.face, false);
+          } else travel(q, s.x, s.z, s.y, dd > 30, dt, s.face);
           continue;
         }
       }
       unpostIndoor(q);
-      // ---- on another floor, or hopelessly behind: come to him -----------
-      const hb = playerHeading(P);
-      const dyP = Math.abs((q.pos.y || 0) - y);
-      if (dyP > 1.5) {
-        // NEVER teleport an agent 2.2 m behind the player on steps/balconies/exits!
-        // Only relocate when genuinely stranded on another storey AND both source
-        // and an unseen catch-up spot (>=16 m out of view) are strictly unseen.
-        const distXZ = hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z);
-        if ((dyP > 2.4 || distXZ > 28) && isUnseenSpot(q.pos.x, q.pos.z, q.pos.y, { minD: 12, occMinD: 5 })) {
-          const c = y > 0.5
-            ? (function () { const O = CBZ.presidentOffice, D = O && O.doorway ? O.doorway() : null; return D && D.out2 && isUnseenSpot(D.out2.x, D.out2.z, y, { minD: 6, occMinD: 4.5 }) ? D.out2 : null; })()
-            : catchUpSpot(P, hb, y);
-          if (c) { teleport(q, c.x, c.z, y); continue; }
-        }
-        if (dyP <= 3.6) {
-          // Steps, portico, or short elevation diff: walk normally rather than popping
-          goTo(q, P.pos.x, P.pos.z, distXZ > 10, dt, null, false);
-        } else {
-          // Different building storey while still visible: hold cleanly until unseen
-          release(q); q.state = "idle"; q.speed = 0; setTarget(q, q.pos.x, q.pos.z);
-        }
-        continue;
+      // ---- on another floor, or behind: he comes to him, by the stairs and
+      // doors, at a run -----------
+      if (d > 14 || dyP > 1.5 || q._protInbound != null) q._protFar = true;
+      else if (d < 5.2) { q._protFar = false; q._protSlowT = 0; }
+      else if (!q._protFar) {
+        // measured to his own place in the diamond, not to the President: the
+        // man who walks ahead to the next door belongs seven metres off
+        const o = q.moveOrder, off = o ? hyp(o.x, o.z, q.pos.x, q.pos.z) : 0;
+        if (off < 3.5 || PSTATE.speed > 1.5) q._protSlowT = 0;
+        else if ((q._protSlowT += dt) > 2.5) q._protFar = true;                          // something stands between them
       }
-      // far behind on the street: while strictly out of sight (at ANY distance,
-      // never maxDistance:100), move to an unseen spot 18-32 m off and walk in.
-      if (hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z) > 45) {
-        const unseen = isUnseenSpot(q.pos.x, q.pos.z, q.pos.y, { minD: 12, occMinD: 6 });
-        const c = unseen ? catchUpSpot(P, hb, y) : null;
-        if (c) { teleport(q, c.x, c.z, y); continue; }
-        goTo(q, P.pos.x, P.pos.z, true, dt, null, false);
-        continue;
-      }
+      if (q._protFar && (d > 5.2 || dyP > 1.5)) { travel(q, P.pos.x, P.pos.z, y, d > 9 || PSTATE.speed > 3, dt, null); if (d < 9 && dyP < 1.2) q._protInbound = null; continue; }
+      q._protInbound = null; q._protFar = false;
+      stopTravel(q);
       _form.push(q);
     }
     // ---- THE FORMATION, THE SCAN, THE SHIELD: the detail brain -----------
     const B = DB(); if (!B || !principal) return;
-    const key = isPres ? "player:pres" : "player:hired";
+    const key = isPres ? "player:pres" : det.principal.kind === "player" ? "player:hired" : "det:" + det.id;
     B.escort(key, principal, _form, dt, envFor(ps, principal, key));
   }
 
   // ------------------------------------------------------------
   //  THE TICK
   // ------------------------------------------------------------
-  let scanAcc = 0, spawnAcc = 0, gateAcc = 0, busWired = false;
+  let scanAcc = 0, spawnAcc = 0, gateAcc = 0, carAcc = 0, busWired = false, PDET = null;
+  // the details that are the player's own: the one he hired, and (a governor, a
+  // mayor) the guards his office bought him (statecraft.js), who had nobody to
+  // walk them and stood where they were made
+  const HIREDS = [];
+  function hiredDetails(playerIsPres) {
+    HIREDS.length = 0;
+    const a = findPlayerDetail(); if (a && (a.memberCount > 0 || a.memberPedRefs.length)) HIREDS.push(a);
+    if (playerIsPres || !CBZ.gov || typeof CBZ.gov.holds !== "function") return;
+    let h = null; try { h = CBZ.gov.holds(); } catch (e) { h = null; }
+    const b = h && h.id ? get("off_" + h.id) : null;
+    if (b && b.memberCount > 0 && b.principal.kind === "sid") HIREDS.push(b);
+  }
+  function keepShift(det, A, P, isPres, slow) {
+    const refs = det.memberPedRefs;
+    for (let i = refs.length - 1; i >= 0; i--) {
+      const q = refs[i];
+      if (!q) { refs.splice(i, 1); continue; }
+      if (q.dead) { refs.splice(i, 1); stopTravel(q); manLost(det, q, isPres); continue; }
+      // swept by the world (the city was rebuilt under him), not killed: he is
+      // still on the shift, and comes again from where his kind come from
+      if (CBZ.cityPeds && CBZ.cityPeds.indexOf(q) < 0 && !q._dormant) { const m = q._secMan; refs.splice(i, 1); stopTravel(q); if (m) { m.ped = null; m.st = "home"; m.due = clock + 1; q._secMan = null; } }
+    }
+    if (!slow) return;
+    tickShift(det, A, P, isPres);
+    assignRoles(det);
+    sepLines(det, P, isPres);
+  }
   function wireBus() {
     const Pz = pres();
     if (busWired || !Pz || typeof Pz.on !== "function") return;
@@ -2512,48 +3209,39 @@
     const A = arena(), P = CBZ.player;
     if (!A || !P || !P.pos) return;
     trackPlayer(P, dt);
+    const cut = watchCut(P, dt);
     bindMansion();
     const cur = presCurrent();
     const playerIsPres = !!(cur && cur.kind === "player");
     const npcBody = cur && cur.kind === "npc" && cur.ped && !cur.ped.dead ? cur.ped : null;
     PRESBODY.b = playerIsPres ? playerActor() : npcBody;
     const pdet = playerIsPres && !P.dead ? presidentDetail(cur) : null;
+    PDET = pdet;
     // a president's standing detail stops standing the moment he stops being one
     const S = state();
     for (const id in S.details) {
       const d = S.details[id];
-      if (d !== pdet && d.standing) { d.standing = 0; while (d.memberPedRefs.length > wantCount(d)) { leavePed(d.memberPedRefs.pop(), "protection:stooddown"); } }
+      if (d !== pdet && d.standing && !(playerIsPres && P.dead)) { d.standing = 0; d._svc = null; while (d.memberPedRefs.length > wantCount(d)) { leavePed(d.memberPedRefs.pop(), "protection:stooddown"); } }
     }
 
     // ---- spawns (2 Hz) ----
     spawnAcc += dt;
-    const doSpawn = spawnAcc >= 0.5;
+    const doSpawn = spawnAcc >= 0.5 || cut;
     if (doSpawn) {
       if (!MS.lock && lockActive()) MS.lock = true;
       else if (MS.lock && !lockActive() && pres() && typeof pres().lockdown === "function") MS.lock = false;
-      MS.pen = !!(CBZ.perimeter && CBZ.perimeter.penOpen && MS.site && CBZ.perimeter.penOpen(MS.site.id));
+      // the line stands on for a while after a crowd goes: they come back
+      if (penNow()) MS.penT = clock; MS.pen = clock - MS.penT < PEN_HOLD;
       tickPostSpawns(spawnAcc, A, P);
-      if (playerIsPres) _officeRoom = readOfficeRoom();
+      if (playerIsPres && (!_officeRoom || clock - _officeAt > 5)) { _officeRoom = readOfficeRoom(); _officeAt = clock; }
       spawnAcc = 0;
     }
-    if (pdet) {
-      // prune the dead and the swept, then top the detail back up near him
-      for (let i = pdet.memberPedRefs.length - 1; i >= 0; i--) {
-        const q = pdet.memberPedRefs[i];
-        // swept by the world (a streaming drain), not killed: still on the
-        // books, so serviceTick dispatches him from out of sight rather than
-        // re-triggering an around-player opening muster
-        if (!q || (CBZ.cityPeds && CBZ.cityPeds.indexOf(q) < 0)) {
-          pdet.memberPedRefs.splice(i, 1);
-          if (q && !q.dead) { const svc = svcOf(pdet); svc.dueAt = Math.min(svc.dueAt != null ? svc.dueAt : clock, clock + 1); }
-          continue;
-        }
-        // a fallen agent is off the Service's roster (THE SERVICE'S ROSTER)
-        if (q.dead) { pdet.memberPedRefs.splice(i, 1); serviceLoss(pdet, q); }
-      }
-      if (doSpawn) serviceTick(pdet, A, P, true);
-      assignRoles(pdet);
-    }
+    if (doSpawn) hiredDetails(playerIsPres);
+    if (pdet) keepShift(pdet, A, P, true, doSpawn);
+    if (!P.dead) for (let i = 0; i < HIREDS.length; i++) keepShift(HIREDS[i], A, P, false, doSpawn);
+    if (doSpawn) { watchRoom(P); if (playerIsPres) warmWays(); }
+    if (CARS.length && (carAcc += dt) >= 0.25) { tickCars(carAcc); carAcc = 0; }
+    if (OFF.length) tickOff(dt);
 
     // ---- the threat scans (4 Hz) ----
     scanAcc += dt;
@@ -2569,7 +3257,7 @@
       const changed = settle(PRES, sd, floor);
       if (changed && body) onPosture(PRES, body, playerIsPres);
       // the hired detail (a player who is NOT the President)
-      const hd = playerIsPres ? null : findPlayerDetail();
+      const hd = playerIsPres ? null : HIREDS[0];
       if (hd && hd.memberPedRefs.length && !P.dead) {
         scanThreats(HIRED, playerActor(), true, hd.id);
         settle(HIRED, sd, 0);
@@ -2594,17 +3282,14 @@
         if (!u.ped || u.ped.dead) continue;
         // the President took him off his post (city/orders.js Follow): that
         // file walks him until Stand down, then the post brain has him again
-        if (u.ped._order) continue;
+        if (u.ped._order) { stopTravel(u.ped); continue; }
         if (u.role === "gate") driveGateUnit(u, dt);
         else if (u.role === "patrol") drivePatrolUnit(u, dt);
         else driveRoofUnit(u, dt);
       }
     }
     if (pdet && !P.dead) driveDetailAroundPlayer(pdet, PRES, dt, true);
-    else if (!P.dead) {
-      const hd = findPlayerDetail();
-      if (hd && hd.memberPedRefs.length) driveDetailAroundPlayer(hd, HIRED, dt, false);
-    }
+    if (!P.dead) for (let i = 0; i < HIREDS.length; i++) if (HIREDS[i].memberPedRefs.length) driveDetailAroundPlayer(HIREDS[i], HIRED, dt, false);
     if (npcBody) driveRing(npcBody, PRES, dt);
     driveNpcEvac(dt, PRES);
   });
@@ -2776,24 +3461,31 @@
     };
   }
 
-  // Dispatch a reinforcement onto a detail from a strictly unseen origin so
-  // ordering "Add to your detail" (statecraft.js) never pops a guard beside you.
-  function dispatchGuard(det, A, P, spawnRng) {
-    if (!det || !A || !P || !P.pos) return 0;
+  // "Add to your detail" (statecraft.js): the man is on the roster now and on
+  // his way (THE SHIFT), from the guard room or by car. Returns the men sent.
+  function dispatchGuard(det) {
+    if (!det) return 0;
     const svc = svcOf(det);
-    svc.books = Math.max(svc.books || 0, wantCount(det));
-    const origin = unseenApproachSpot(P) || dispatchOrigin(P);
-    if (!origin) {
-      svc.dueAt = Math.min(svc.dueAt != null ? svc.dueAt : clock + 1, clock + 1);
-      return 0;
+    if (!svc.mustered || svc.men.length >= wantCount(det)) return 0;             // the opening shift counts him already
+    newMan(det, "home", clock + 6);
+    return 1;
+  }
+  /* A CHANGE OF KIT IS NOT A CHANGE OF MEN. president_regime.js re-arms the
+     President's detail by despawning it "so the next spawn re-cuts them": six
+     men walked off and six strangers came. His own men are handed the new gun
+     instead, each when you are not looking at him (or when he is next off the
+     street), and nobody goes anywhere. Any other detail's bodies walk off. */
+  function despawnOrRekit(det, now) {
+    if (det && det === PDET && !now) {
+      const gear = GEAR[clamp(det.gearTier | 0, 0, 2)];
+      for (let i = 0; i < det.memberPedRefs.length; i++) {
+        const q = det.memberPedRefs[i]; if (!q || q.dead) continue;
+        q.weapon = gear.weapon; q.ammo = gear.ammo; q.maxHp = gear.hp; q.hp = Math.min(q.hp, gear.hp);
+        if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(q); } catch (e) {} }
+      }
+      return;
     }
-    const before = det.memberPedRefs.length;
-    const made = spawnMembers(det, A, origin.x, origin.z, spawnRng || rng, 1);
-    for (let i = before; i < det.memberPedRefs.length; i++) {
-      const q = det.memberPedRefs[i];
-      if (q) { q._protInbound = clock; q._protProg = null; }
-    }
-    return made;
+    despawnMembers(det, now);
   }
 
   // ============================================================
@@ -2801,8 +3493,12 @@
   // ============================================================
   CBZ.protection = {
     create, dissolve, details, get,
-    spawnMembers, despawnMembers, dropMember, driveEscort: driveDetail, moveToward,
+    spawnMembers, despawnMembers: despawnOrRekit, dropMember, driveEscort: driveDetail, moveToward,
     dispatchGuard, isUnseenSpot,
+    // may a guard come into the world, or leave it, here (the motorcade asks it too)
+    offstage: offstage, farOut: farOut,
+    // the President's men are still getting into the column's cars (motorcade.js waits for them)
+    boardingNow: boardingNow,
     // the one-mover seam for anybody walking a body beside a principal
     order: order, release: release, frameOf: frameOf,
     notePrincipalHp, attemptsOn,
@@ -2819,6 +3515,7 @@
     longShot: longShot,
     setGateOverrun: setGateOverrun,
     gateDefenseCount: gateDefenseCount,
+    giveGround: giveGround,
     _presidential: presidentialProbe,
     serialize: function () {
       const S = state();
@@ -2831,7 +3528,8 @@
           fundingSource: d.fundingSource, wageRate: d.wageRate, legalStatus: d.legalStatus,
           memberCount: d.memberCount, escalated: d._escalated || 0,
           // the Service's roster for this detail (THE SERVICE'S ROSTER)
-          svc: d._svc ? { books: d._svc.books | 0, day: d._svc.day, selfKills: d._svc.selfKills | 0 } : null,
+          svc: d._svc ? { v: 2, seed: d._svc.seed, serial: d._svc.serial, standby: d._svc.standby | 0, day: d._svc.day, selfKills: d._svc.selfKills | 0,
+            men: d._svc.men.map(function (m) { return { id: m.id, seed: m.seed, name: m.name, gender: m.gender, lead: m.lead, met: !!(m.met || (m.ped && m.ped.nameKnown)), hp: Math.round((m.ped ? m.ped.hp : m.hp) || 0) || null }; }) } : null,
         };
       }
       return { v: 1, nextId: S.nextId, details: out, attempts: Object.assign({}, S.attempts) };
@@ -2850,9 +3548,17 @@
           memberCount: m.memberCount | 0, gearTier: clamp(m.gearTier | 0, 0, 2),
           formation: m.formation || "escort", postings: (m.postings || []).map((p) => ({ x: p.x, z: p.z })),
           fundingSource: m.fundingSource || "treasury", wageRate: m.wageRate,
-          legalStatus: m.legalStatus || "state", _escalated: m.escalated || 0, _hpMemo: null,
-          _svc: m.svc ? { books: m.svc.books | 0, day: m.svc.day != null ? m.svc.day : null, mustered: false, dueAt: null, selfKills: m.svc.selfKills | 0, pushDay: null } : null,
+          legalStatus: m.legalStatus || "state", _escalated: m.escalated || 0, _hpMemo: null, _svc: null,
         };
+        // the same people come back on (a save from before the roster had names kept only how many)
+        if (m.svc) {
+          const v = svcOf(S.details[id]);
+          v.day = m.svc.day != null ? m.svc.day : null; v.selfKills = m.svc.selfKills | 0;
+          if (m.svc.men) {
+            v.seed = m.svc.seed | 0; v.serial = m.svc.serial | 0; v.standby = m.svc.standby != null ? m.svc.standby | 0 : STANDBY;
+            v.men = m.svc.men.map(function (q) { return { id: q.id, seed: q.seed, name: q.name, gender: q.gender, hp: q.hp, lead: !!q.lead, met: !!q.met, rel: 1, st: "home", due: 0, ped: null }; });
+          } else if (m.svc.books != null) v.oldBooks = m.svc.books | 0;
+        }
       }
     },
   };

@@ -70,6 +70,7 @@
       palette: { ground: 0x8d8f86, verge: 0x6f7560, road: 0x6d6c69, wood: 0x6b5a48, accent: 0x33505f, sidewalk: 0x8b8a84, edge: 0x7d7b74 }, biome: "port", level: 40, poles: -1, earth: { hex: 0x7f7c72, reach: 60, k: 0.5 }, surface: { street: "setts", yard: "slabs" },
       woods: { kind: "fir", step: 13, reach: 420, from: 30, inside: 60, top: 60, grade: 0.7, bare: 0.6, h: [6, 12] },
       bay: [[250, 330, 190, 250], [330, 760, 150, 400], [380, 1120, 260, 260]],
+      kerbs: true, hauled: [["trawler", 76, 200, 2.69, 1], ["dory", 98, 147, 0.55, 2], ["trawler", 427, 208, -2.69, 0]],      // (granite both sides of the setts; boats out of the water on blocks)
       streets: [
         { name: "Harbour Street", half: 4.4, main: true, pts: [[12, 262], [36, 246], [44, 222], [70, 169], [124, 101], [193, 60], [250, 50], [307, 59], [376, 101], [430, 169], [457, 234], [470, 300]],
           left: [[home("Fisherman's Cottage", 0xb5654a), 15, 17], [home("Fisherman's Cottage", 0x8fa9b5), 15, 17], 4, [shop("NET LOFT", "hardware", 0x6b5a48), 16, 16], [shop("THE DROWNED BELL", "bar", 0x2f4a52, 2), 16, 16], [shop("SALT & PLEDGE", "pawn", 0x5f6b70), 16, 16], [shop("HARBOUR BANK", "bank", 0x8b8478, 2), 21, 17], [shop("CAPE CHANDLERY", "hardware", 0x35505c), 17, 16], 12, [shop("THE GALLEY", "food", 0xa9573c), 17, 16], [shop("OILSKINS", "clothing", 0xb99a3a), 16, 16],
@@ -85,6 +86,8 @@
       boats: [["trawler", 220, 118, 0, 0], ["trawler", 285.5, 128, 3.14, 1], ["trawler", 298.5, 112, 0, 2], ["dory", 209, 104, 0.1, 0], ["dory", 209.4, 122, -0.1, 1], ["dory", 92, 304, 1.57, 2], ["trawler", 402, 306, 1.57, 1], ["dory", 414, 317, 1.5, 0], ["trawler", 240, 230, 0.7, 2]],
       moor: [[298.5, 138, 0, "Speedboat"], [86, 295.5, 1.57, "Speedboat"]],
       life: [["nets", "Harbour Street", 0.20, -1, 0, "nets"], ["pots", "Harbour Street", 0.235, -1, 0.3, "pots"], ["fishboxes", "Harbour Street", 0.17, -1, 0.2], ["gulls", "Harbour Street", 0.22, -1, 0], ["gulls", "Harbour Street", 0.52, -1, 0], ["fire", "Harbour Street", 0.15, -1, 0, "quayfire"], ["nets", "Harbour Street", 0.42, -1, 0], ["fishboxes", "Harbour Street", 0.50, -1, 0], ["fishboxes", "by:fish market", 0.1, 0, 0], ["upturned", "Harbour Street", 0.36, -1, 0.5], ["anchor", "Harbour Street", 0.47, 1, 0], ["bench", "Harbour Street", 0.56, -1, 3.14, "bench"], ["board", "Harbour Street", 0.45, -1, 0, "board"], ["pots", "Harbour Street", 0.66, -1, 0], ["fishboxes", "Harbour Street", 0.55, -1, 0.4], ["nets", "Harbour Street", 0.53, -1, 0.3], ["upturned", "Harbour Street", 0.58, -1, 1.3], ["pots", "Harbour Street", 0.40, -1, 0.2], ["fishboxes", "Harbour Street", 0.63, -1, 0.1], ["drums", "Harbour Street", 0.51, -1, 0], ["bench", "Harbour Street", 0.38, -1, 3.14], ["crane", "Harbour Street", 0.60, -1, 3.14],
+        // (out by the water: the quay is twenty metres deep, and what the boats need lies near the boats)
+        ["nets", "Harbour Street", 0.10, -1, 0.5, "", 9], ["pots", "Harbour Street", 0.13, -1, 0.1, "", 14], ["bench", "Harbour Street", 0.24, -1, 3.14, "", 13], ["fishboxes", "Harbour Street", 0.29, -1, 0.3, "", 12], ["pots", "Harbour Street", 0.33, -1, 0.7, "", 14], ["nets", "Harbour Street", 0.47, -1, 0.2, "", 14], ["pots", "Harbour Street", 0.49, -1, 0, "", 18], ["bench", "Harbour Street", 0.53, -1, 3.14, "", 17], ["gulls", "Harbour Street", 0.45, -1, 0, "", 15], ["fishboxes", "Harbour Street", 0.70, -1, 0.2, "", 12], ["nets", "Harbour Street", 0.76, -1, 0.9, "", 12],
         ["fire", "Harbour Street", 0.72, -1, 0, "fire"], ["upturned", "Cape Lane", 0.4, -1, 0.8], ["pots", "Cape Lane", 0.7, -1, 0.2], ["nets", "Cape Lane", 0.25, 1, 0], ["mast", "by:fish market", 0.3, 0, 0], ["drums", "by:boat shed", 0.2, 0, 0], ["mast", "by:bay fuel", 0.2, 0, 0], ["logs", "by:boat shed", 0.6, 0, 1]],
       people: [["nets", -1.2, 1.3, "fisherman"], ["nets", 1.3, 1.2, "fisherman"], ["pots", 0.6, 1.9, "fisherman"], ["door:drowned bell", 2.1, 2.1, "deckhand", { face: 0.6 }], ["door:drowned bell", 2.9, 2.9, "deckhand", { face: -2.3 }], ["door:fish market", -2.2, 2.2, "fishmonger", { face: 0.2 }], ["bench", 0, 0, "old captain", { sit: 0, as: "resident" }], ["board", 0.4, 1.3, "deckhand"], ["fire", 1.1, 0.7, "fisherman"], ["fire", -1.0, 0.9, "deckhand"], ["quayfire", 1.1, 0.8, "fisherman"], ["quayfire", -1.0, 0.9, "deckhand"], ["quayfire", 0.2, -1.3, "fisherman"], ["door:salt", 2.0, 2.0, "deckhand", { face: 0.8 }], ["light", 6, 5, "lighthouse keeper", { face: 2.4 }], ["door:galley", -1.9, 2.1, "deckhand", { face: -0.6 }]],
     },
@@ -190,8 +193,8 @@
           left: [14, [home("House", 0xd8cdb4), 18, 20], [home("House", 0x9fb0b8), 18, 20], [home("House", 0xc7a58a), 18, 20], [home("House", 0xb9c0a8), 18, 20], [shop("ORCHARD STREET GROCERY", "food", 0x8a5a3a), 15, 15]],
           right: [16, [home("House", 0xc9c2b0, { storeys: 2, rent: 120 }), 18, 20], [home("House", 0xa88f7a), 18, 20], [home("House", 0xd2c8a0), 18, 20], [home("House", 0x93a59a), 18, 20]] },
       ],
-      auction: { x: -58, z: 214 }, mayor: { x: -140, z: 60 }, church: { x: 60, z: -128, nx: 0, nz: 1, style: "chapel" },
-      view: { street: [-252, -13, -172, -30], end: [-58, 194, -50, 222], row: [96, 131, 180, 128], road: [250, 5, 150, 22], night: [-206, -8, -120, -34], scene: [-58, 196, -56, 220] },
+      auction: { x: -58, z: 206 }, mayor: { x: -140, z: 60 }, church: { x: 60, z: -128, nx: 0, nz: 1, style: "chapel" },
+      view: { street: [-252, -13, -172, -30], end: [-54, 186, -60, 204], row: [96, 131, 180, 128], road: [250, 5, 150, 22], night: [-206, -8, -120, -34], scene: [-58, 194, -58.6, 212] },
       park: [[-110, 128, 0.9, "Bison Hauler"], [-88, 142, 1.1, "Bison Rampart"], [-120, 178, 2.4, "Bison Hauler"], [30, 122, 1.6, "Bison Hauler"], [-60, -90, 1.5, "Bison Vista"]],
       life: [["wreck", "Breakers Lane", 0.18, 1, 0.4], ["crushed", "Breakers Lane", 0.30, -1, 0, "stacks", 2.6], ["crushed", "Breakers Lane", 0.42, -1, 0.1, "", 2.6], ["wreck", "Breakers Lane", 0.36, 1, 1.3], ["tyres", "Breakers Lane", 0.5, 1, 0], ["crushed", "Breakers Lane", 0.62, -1, 0, "", 2.6], ["crushed", "Breakers Lane", 0.7, -1, 0.05, "", 2.6], ["wreck", "Breakers Lane", 0.78, 1, 2.2], ["crane", "Breakers Lane", 0.55, -1, 0.8, "magnet"], ["junk", "Breakers Lane", 0.86, 1, 0.4], ["fire", "Breakers Lane", 0.66, 1, 0, "breakfire"], ["crushed", "Breakers Lane", 0.94, -1, 0, "", 2.6], ["kennel", "Breakers Lane", 0.24, -1, 0], ["drums", "Breakers Lane", 0.9, 1, 0],
         ["tyres", "by:two brothers", 0.2, 0, 0], ["wreck", "by:two brothers", 0.55, 0, 0.8], ["tyres", "by:county salvage", 0.7, 0, 0], ["wreck", "by:county salvage", 0.45, 0, 2.0], ["tyres", "by:chrome", 0.3, 0, 0], ["bench", "Auction Road", 0.3, 1, 0, "bench"], ["board", "Auction Road", 0.12, -1, 0, "board"], ["mast", "by:mile fuel", 0.2, 0, 0], ["mast", "Auction Road", 0.5, 1, 0], ["mast", "Breakers Lane", 0.35, 1, 0], ["hydrant", "Orchard Street", 0.3, 1, 0], ["washing", "Breakers Lane", 0.98, 1, 0.3]],
@@ -297,7 +300,7 @@
   };
 
   // ground a town keeps for its own landmarks, and how much of it (metres from the middle)
-  const MARKS = F.MARKS = { mine: 17, tower: 8, stack: 8, church: 13, light: 9, barn: 17, mill: 5, stand: 6, gate: 27, auction: 34, oil: 70 };
+  const MARKS = F.MARKS = { mine: 17, tower: 8, stack: 8, church: 13, light: 9, barn: 17, mill: 5, stand: 6, gate: 27, auction: 25, oil: 70 };
   // level ground a landmark needs past its town's own `level`, if more than the usual 14 m (the flare: 60 m all round it)
   const FLAT = { oil: 34 };
   // the points as a smooth line (Catmull-Rom), a point every couple of metres
@@ -405,6 +408,12 @@
   };
   /* The ground a town has made of the ground: slag, dust, trodden snow. A colour
      and how much of it, thinning out to the country (world.js paint). */
+  // the pumps nearest the desert highway: where a man goes whose car was taken on it (city/militants.js)
+  let gas; Object.defineProperty(F, "desertGas", { configurable: true, get() {
+    if (gas !== undefined) return gas; gas = null; let bd = Infinity;
+    for (const i in TOWNS) { const L = F.layoutOf(i); for (const l of L.lots) if (l.pick.shopKind === "gas") { const x = l.door.x + l.door.nx * 6, z = l.door.z + l.door.nz * 6, d = Math.hypot(x - 2400, Math.max(-700 - z, 0, z - 1900)); if (d < bd) { bd = d; gas = { x, z, town: +i, name: l.pick.name }; } } }
+    return gas;
+  } });
   const EARTHY = Object.keys(TOWNS).filter((i) => TOWNS[i].earth);
   F.earthAt = (x, z) => {
     for (const i of EARTHY) {
