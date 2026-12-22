@@ -3028,6 +3028,24 @@
       no: { label: "Stay", reply: "Then we'll stand in the doorway." },
     });
   }
+  /* INTELLIGENCE COMES FIRST (city/presidency.js THE PLOT): the CIA Director
+     says it, or whoever of the others still has the job, days before it comes. */
+  function plotCall(e) {
+    const PS = CBZ.presidentStaff, free = function (r) { return !(PS && PS.vacant && PS.vacant(r)); };
+    const role = ["cia", "bureau", "ss", "general", "chief"].filter(free)[0];
+    if (!role) return null;
+    const why = e.cause === "war" ? "It is about the war. The money comes from " + (e.who || "abroad") + "."
+      : e.cause === "killing" ? "It is about " + (e.who || "the man you had killed") + ". They want to pay you back."
+      : e.cause === "anger" ? "Some of the " + (e.who || "angry ones") + " have stopped shouting and started buying guns."
+      : "The cell in the Saltlands has all the guns it needs.";
+    return offer({
+      id: "p:plot:" + day(), via: "phone", urgent: true, topic: "security", who: whoOf(role), expires: 150,
+      line: "Sir, we think somebody is planning something " + (e.gate ? "at the house" : "at the Dry Gulch market") + ". " + why + " We have a few days at most.",
+      yes: { label: "Stop them", reply: "We'll watch every road. I'll call you when we have them.", run: function () { const p = P(); if (p && p.guardPlot) p.guardPlot(); } },
+      no: { label: "Wait", reply: "Then keep away from the windows, sir." },
+      missedLine: "Intelligence called about a threat. Nobody picked up.",
+    });
+  }
   function pressAide(drop) {
     const s = S();
     return offer({
@@ -3121,6 +3139,7 @@
       if (n) news(n[0], { cat: n[1], poll: e.key === "address" });
       _btns = null;
     });
+    on("plot", function (e) { if (e && e.phase === "warned" && seated()) plotCall(e); });
     on("attack-armed", function (e) {
       if (e && e.eta != null && seated()) armedAide(e);
     });
