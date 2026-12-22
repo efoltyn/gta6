@@ -81,7 +81,7 @@
   function menu(v) {
     set(v); if (v.step === "root") v.step = v.i < v.dem.length ? "dem" : "yours"; let L = [];
     if (v.step === "dem") { const o = DEM[v.dem[v.i]].opt; L = [["d:yes", o[0]], ["d:half", o[1]], ["d:no", o[2]]]; }
-    else if (v.step === "yours") L = [["y:ask", "Ask him for something"], ["bye", "Good night"], ["l:detain", "You are not going home"]];
+    else if (v.step === "yours") L = v.slip && v.slip !== 1 ? [["y:vp", "When did you see " + v.slip + "?"], ["y:ask", "Ask him for something"], ["bye", "Good night"]] : [["y:ask", "Ask him for something"], ["bye", "Good night"], ["l:detain", "You are not going home"]];
     else if (v.step === "wish") { const c = cidOf(v), m = HS().mem(c); L = [m.promise == null ? ["y:help", "If they come for me, help me"] : null, ["y:money", "Money for the treasury"], ["y:none", "Nothing"]].filter(Boolean); }
     const f = HS().of(cidOf(v)); return L.map(function (o) { return { id: o[0], label: f && f.gender === "f" ? o[1].replace("Ask him", "Ask her") : o[1] }; });
   }
@@ -92,11 +92,14 @@
       // half way: he takes it, or he hears a no in it
       if (a === "half" && like(id) < 30) { a = "no"; line = H.say(id, "nohalf"); }
       safe(function () { D[a](id); }); H.feel(id, FEEL[a] * (D.soft ? 0.8 : 1.3), a === "no" ? "no" : null); v.did.push(k + ":" + a); if (a === "no") v.nos++; line = line || H.say(id, v.last === a ? a + "2" : a); v.last = a; v.i++;
+      // your own deputy has talked to him, and he lets it slip (city/statetrouble.js)
+      const q = a !== "yes" && !v.slip && CBZ.stateTrouble ? CBZ.stateTrouble.vp(id) : null; if (q) { v.slip = q.name; line = q.slip; }
       // two times no, to somebody who had little patience with you: he gets up
       if (v.nos >= 2 && like(id) < (H.of(id).manner === "loud" ? 60 : H.of(id).manner === "warm" ? 34 : 46)) { return { line: H.say(id, "storm"), end: true, how: "stormed" }; }
       if (v.i < v.dem.length) { v.step = "dem"; return { line: line + " " + H.say(id, "second") + " " + DEM[v.dem[v.i]].ask(id) }; }
       v.step = "yours"; return { line: line + " " + H.say(id, "yours") };
     }
+    if (c === "y:vp") { v.slip = 1; return { line: (CBZ.stateTrouble && CBZ.stateTrouble.askedVp(id)) || H.say(id, "yours") }; }
     if (c === "y:ask") { v.step = "wish"; return { line: "" }; }
     const go = function (l) { return { line: l + " " + H.say(id, "leave"), end: true, how: "done" }; };
     if (c === "y:help") { if (like(id) < 58) { H.feel(id, -2); return go(H.say(id, "nohelp")); } H.mem(id).promise = day(); return go(H.say(id, "help")); }
@@ -141,7 +144,18 @@
     mass: function (n) { const m = book().massed[n.cid] = { day: day() }; ready(n.cid, 0.25); move(n.cid, "border", n.hard ? 20 : 10); news(name(n.cid) + " puts soldiers on the border", "The General is at the map"); general(n.cid, m); later(2, { k: "line", cid: n.cid, hard: n.hard || 0 }); },
     // two days they have looked at each other
     line: function (n) { const h = seat(), m = book().massed[n.cid]; delete book().massed[n.cid]; if (!h || !m) return; if (!m.off && rel(h.id, n.cid) <= (n.hard ? -20 : -45)) { war(n.cid, h.id); return; } ready(n.cid, -0.15); news(name(n.cid) + " takes its soldiers home", m.off ? "The President gave way" : "Nobody fired"); },
-    war: function (n) { const h = seat(); if (h) war(n.cid, h.id); },
+    // your guest is dead. If the Bureau found out this morning who had paid for it, the war is theirs and not yours
+    war: function (n) { const h = seat(), p = book().paid; if (!h) return; if (p && p.cid === n.cid && p.day === day() && war(n.cid, p.x)) { news(name(n.cid) + " declares war on " + name(p.x), "For the man they lost on the President's lawn"); return; } war(n.cid, h.id); },
+    // who had paid the man on the lawn (city/statetrouble.js)
+    gunman: function (n) { if (!n.x) { news("The man on the lawn does not talk", "The Bureau is still asking"); return; } if (CBZ.relations && CBZ.relations.event) safe(function () { CBZ.relations.event(n.cid, n.x, "insult", 30); }); move(n.x, "insult", 12); if (n.how === "dead") book().paid = { cid: n.cid, x: n.x, day: day() }; news("The man on the President's lawn was paid by " + name(n.x), n.how === "before" ? "He was caught before he could draw" : n.how === "alive" ? name(n.cid) + " calls it an act of war" : "And his guest is dead"); },
+    // you know, and your deputy knows that you know
+    vp: function (n) {
+      const S = CBZ.presidentStaff, A = CBZ.phoneApps, r = CBZ.stateTrouble && CBZ.stateTrouble.vpRec(); if (!A || !A.ring || !r || r.name !== n.name) return; const low = CBZ.presidentMeet && CBZ.presidentMeet._like ? safe(function () { return +CBZ.presidentMeet._like("vp"); }, 60) < 45 : false, nudge = function (d) { if (S && S.nudge) safe(function () { S.nudge("vp", d); }); };
+      A.ring({ key: "vpdinner:" + day(), id: "vp", name: r.name, role: "Vice President", line: "I hear the dinner with " + name(n.cid) + " went well. Did they say anything about me?", voicemail: "Just wondering how the dinner was.", choices: [
+        { id: "know", label: "I know about your lunch", run: function () { nudge(low ? -14 : 12); return { ok: true, line: low ? "Then you also know I am not the only one who thinks it is time." : "It was a mistake. I should have told you. It won't happen again." }; } },
+        { id: "out", label: "You are finished", run: function () { const q = S && S.dismiss ? safe(function () { return S.dismiss("vp", { via: "phone" }); }, null) : null; if (q && q.ok) { news("The Vice President goes", r.name + " had met " + name(n.cid) + " in secret"); return { ok: true, line: q.line || "You'll regret this." }; } nudge(-18); return { ok: false, why: (q && q.why) || "I was elected too. No." }; } },
+        { id: "nothing", label: "Not a word", run: function () { return { ok: true, line: "Good. ... Good." }; } }] });
+    },
   };
   function war(a, b) { const W = CBZ.polwar; if (!W || !W.declareWar || (W.activeWarFor && (W.activeWarFor(a) || W.activeWarFor(b)))) return false; return !!safe(function () { return W.declareWar(a, b, {}); }, null); }
   // the other one rings, and he is not amused
@@ -152,9 +166,9 @@
   function morning() {
     const b = book(), d = day(), h = seat(); if (!h) { b.next = []; b.deals = []; b.massed = {}; return; }                         // (what you promised is not the next one's to keep)
     if (b.day !== d) { if (b.day != null && d > b.day) for (let i = b.deals.length - 1; i >= 0; i--) { const q = b.deals[i], a = rec(h.id), c = rec(q.cid), n = Math.min(q.left, d - b.day); if (a) a.treasury = (a.treasury || 0) + q.ours * n; if (c) c.treasury = (c.treasury || 0) + q.his * n; if ((q.left -= n) <= 0 || rel(h.id, q.cid) < -50) b.deals.splice(i, 1); } b.day = d; }
-    const L = b.next.filter(function (n) { return n.day <= d; }); if (!L.length) return; b.next = b.next.filter(function (n) { return n.day > d; }); L.forEach(function (n) { if (NEXT[n.k] && (rec(n.cid) || n.k === "war")) safe(function () { NEXT[n.k](n); }); });
+    const L = b.next.filter(function (n) { return n.day <= d; }); if (!L.length) return; b.next = b.next.filter(function (n) { return n.day > d; }); L.sort(function (a, c) { return (c.k === "gunman") - (a.k === "gunman"); }); L.forEach(function (n) { if (NEXT[n.k] && (rec(n.cid) || n.k === "war")) safe(function () { NEXT[n.k](n); }); });
   }
   let acc = 0; if (CBZ.onUpdate) CBZ.onUpdate(36.66, function (dt) { if (!(g && g.mode === "city" && g.state === "playing") || (acc += dt || 0) < 1.5) return; acc = 0; morning(); });
 
-  CBZ.stateTalk = { menu: menu, act: act, hello: hello, ended: ended, like: like, demandsFor: demandsFor, massed: function (cid) { const m = book().massed; return cid ? m[cid] || null : m; }, morning: morning, died: function (cid, h) { h = h || HS().of(cid); if (h) died(cid, h); }, DEM: DEM };
+  CBZ.stateTalk = { menu: menu, act: act, hello: hello, ended: ended, like: like, demandsFor: demandsFor, rival: rival, massed: function (cid) { const m = book().massed; return cid ? m[cid] || null : m; }, morning: morning, died: function (cid, h) { h = h || HS().of(cid); if (h) died(cid, h); }, DEM: DEM };
 })();

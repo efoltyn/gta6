@@ -2145,6 +2145,11 @@
       // the motor court for a guest's column (city/statevisit.js): the two drives as points, a path over them with the grounds' own slow speed, and where the state car's door stands on it
       court: function (kind) { const s = mansion(); if (!s) return null; const pts = courtPoints(s, kind === "arr" ? "arr" : "dep"); return { pts: pts, radii: courtRadii(pts.length) }; },
       path: function (pts, radii) { const P = makePath(pts, radii, slowZones()); P.poly = pts; return P; }, pathAt: pathAt, capAt: capAt, projectS: projectS, carPoint: carPoint,
+      // a column that turns round in the road: its own stretch of the old path, the turn, and the way to `to` (buildTrip's own steps). { P, s } with s the state car's place on it
+      turned: function (P0, s, lo, hi, to) {
+        const a = Math.max(0, s + lo - 4), sl = pathSlice(P0, a, s + hi), pts = sl.pts, rad = sl.radii, L = pathAt(P0, s + hi), u = uTurn(L.x, L.z, L.h); for (let i = 1; i < u.length; i++) { pts.push(u[i]); rad.push(0); }
+        const r = roadRoute(u[u.length - 1], to); for (let i = 1; i < r.pts.length; i++) { pts.push(r.pts[i]); rad.push(r.radii[i] || 0); } rad[0] = 0; rad[rad.length - 1] = 0; const P = makePath(pts, rad, slowZones()); P.poly = pts; return { P: P, s: s - a };
+      },
       door: function () { const s = mansion(); return s ? doorWorld(s) : null; }, gateOut: function (m) { const s = mansion(); return s ? gateOut(s, m) : null; } },
     /* THE COURT IS WANTED FOR SOMEBODY ELSE'S CARS. Your own column stands in front of the steps. While this is on it is not
        put there, and what stands there goes while nobody looks (city/statevisit.js). Answers true when the court is free. */

@@ -1754,6 +1754,9 @@
     if (recent("gatedead", 4)) out.push("SAY THEIR NAMES", "HOW MANY MORE");
     if (recent("taxup")) out.push("TAX THE BILLIONAIRES", "NO NEW TAXES");
     if (recent("war") || recent("strike") || recent("nuke")) out.push("WAR CRIMINAL", "NO BLOOD FOR OIL");
+    // somebody they do not want in this house is on his way to it
+    const vg = CBZ.stateVisit && CBZ.stateVisit.guest ? pz(function () { return CBZ.stateVisit.guest(); }) : null;
+    if (vg) { const vn = String(vg.surname || "").toUpperCase(); return [vn + " GO HOME", vg.uniform ? "NO TABLE FOR TYRANTS" : "NOT IN OUR HOUSE", "NO DEAL WITH " + vn, "YOU EAT, WE PAY"]; }
     // the active national controversy leads the signs from minute one!
     const C = crisis();
     if (C && C.proSlogans) for (let i = 0; i < C.proSlogans.length; i++) out.push(C.proSlogans[i]);
@@ -2340,6 +2343,8 @@
     surveillance: { ask: "Stop listening to us.", label: "Stop the listening", say: "Nobody listens to your calls after tonight.", keep: "That program keeps you alive.", run: function () { return policyBack({ surveillance: -0.35, liberty: 0.15 }); } },
     nationalise: { ask: "Give people back what is theirs.", label: "Give it back", say: "What was taken will be given back.", keep: "Those companies belong to everybody now.", run: function () { return policyBack({ welfare: -0.2, taxes: -0.1 }); } },
     war: { ask: "Stop the war.", label: "End the war", say: "I am ending this war. Your sons are coming home.", keep: "We finish what they started.", run: function () { const r = pz(function () { return CBZ.warroom.peace(); }); return !!(r && r.ok); } },
+    // (somebody you have invited: city/statevisit.js. Once he is in the house it is too late)
+    visit: { ask: "Send him home.", label: "Send him home", say: "There is no dinner. He goes home tonight.", keep: "He is my guest, and he stays for dinner.", run: function () { const V = CBZ.stateVisit; return !!(V && V.sendHome && V.sendHome()); } },
     wall: { ask: "Stop building that wall.", label: "Stop the wall", say: "Not one more stone of it.", keep: "The wall gets built.", run: function () { return policyBack({ nation: -0.25 }); } },
   };
   const SORRY = { sorry: true, ask: "Say it. Say you did it.", label: "Say it was wrong", say: "I did that. It was wrong, and I can't undo it. There will be an inquiry, and it starts with me.", keep: "I did what had to be done." };
@@ -4253,9 +4258,10 @@
     },
     // a crowd at the gate now, for a reason another file owns (the President
     // game's own unrest, city/president_game.js); the cooldown still holds
-    protest: function (size, what) {
+    protest: function (size, what, key, w) {
       if (PROT.active || (PROT.cooldownUntil != null && now() < PROT.cooldownUntil)) return false;
-      return startProtest(size != null ? size : null, true, what ? { why: { key: "game", what: what, w: 0.4, t: now() } } : null);
+      if (key && what) why(key, what, w || 0.45);                  // (they remember it like anything else he did)
+      return startProtest(size != null ? size : null, true, what ? { why: { key: key || "game", what: what, w: w || 0.4, t: now() } } : null);
     },
     // what the street holds against him, heaviest first: [{key, what, w}]
     why: function () { const T = now(); return WHY.map(function (q) { return { key: q.key, what: q.what, w: +weighs(q, T).toFixed(2) }; }).filter(function (q) { return q.w > 0; }).sort(function (a, b) { return b.w - a.w; }); },
