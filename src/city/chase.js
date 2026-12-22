@@ -57,7 +57,7 @@
   // seconds and metres, in one place
   const T = {
     WALK_MAX: 45, HOLD: [2.6, 4.2], SPRINT: 14, SPRINT_K: 1, WIND_K: 0.72,     // he can sprint this long, then this much slower
-    SEES: 32, LOSE_R: 130, LOSE_T: 16, CORNER_R: 3.4, HIDE_T: [95, 150], CAR_R: 55, HOLE_R: 420, MAX_T: 260,
+    SEES: 32, LOSE_R: 130, LOSE_T: 16, CORNER_R: 3.4, HIDE_T: [95, 150], CAR_R: 55, OFF_ROAD: 9, HOLE_R: 420, MAX_T: 260,
   };
   let _st = null, _s = 0x51f3;
   function rng() { if (!_st && CBZ.seedStream) { try { _st = CBZ.seedStream("thief"); } catch (e) {} } if (_st) return _st(); _s = (_s * 1103515245 + 12345) & 0x7fffffff; return _s / 0x7fffffff; }
@@ -102,7 +102,7 @@
     for (const c of CBZ.cityCars || []) {
       if (!c || c.dead || c.player || c.ai || c.npcDriver || c.owned || c._cineLocked || c._raceCar || c.airClass || c.aircraft || !c.pos || Math.abs(c.v || 0) > 0.3) continue;
       if (CBZ.isMarineHull && CBZ.isMarineHull(c)) continue;
-      if (CBZ.roadSegmentAt && !CBZ.roadSegmentAt(c.pos.x, c.pos.z, 9)) continue;
+      if (CBZ.roadSegmentAt && !CBZ.roadSegmentAt(c.pos.x, c.pos.z, T.OFF_ROAD)) continue;
       const d = hyp(c.pos.x, c.pos.z, ped.pos.x, ped.pos.z);
       if (d < bd) { bd = d; best = c; }
     }
@@ -136,10 +136,21 @@
     const p = run.ped.pos;
     if (run.home) return { kind: "home", x: run.home.x, z: run.home.z };
     const c = !run.car && !run.dumped ? carFor(run.ped) : null;
-    if (c && rng() < 0.6) return { kind: "car", car: c, x: c.pos.x, z: c.pos.z };
+    if (c && rng() < 0.6) return toCar(c);
     const m = motelFor(p.x, p.z);
     if (m && !run.hid && rng() < 0.75) return { kind: "motel", lot: m.lot, room: m.room, x: m.room.walk.x, z: m.room.walk.z };
     return away(run);
+  }
+  /* AT THE DOOR, not at the middle of a solid car: the navigator keeps a man off
+     whatever he is sent into, so he circled it at four metres and never got in.
+     The driver's door, or the other side if a wall stands against that one. */
+  function toCar(c) {
+    const S = CBZ.carSeats, d = S && S.of && S.of(c) && (S.of(c).doors || []).filter(function (q) { return q.seats.indexOf("driver") >= 0; })[0];
+    const h = c.heading || 0, lx = d ? Math.abs(d.x) + 0.6 : 1.6, lz = d ? d.zc : 0.2, side = d ? d.side || 1 : 1;
+    const at = function (s) { return { x: c.pos.x + s * lx * Math.cos(h) + lz * Math.sin(h), z: c.pos.z - s * lx * Math.sin(h) + lz * Math.cos(h) }; };
+    const shut = function (q) { return (CBZ.colliders || []).some(function (b) { return b.minX < q.x + 0.3 && b.maxX > q.x - 0.3 && b.minZ < q.z + 0.3 && b.maxZ > q.z - 0.3 && (b.y1 == null || b.y1 > 0.5) && !(b.y0 > 1.8) && b.veh !== c.group; }); };
+    const a = at(side), q = shut(a) && !shut(at(-side)) ? at(-side) : a;
+    return { kind: "car", car: c, x: q.x, z: q.z };
   }
   function away(run) { const q = roadOut(run); return { kind: "road", x: q.x, z: q.z }; }
 
@@ -235,16 +246,21 @@
     const p = run.ped;
     if (run.car) leaveCar(run);
     run.how = how;
-    if (how === "gone" && p) { p.cash = Math.max(0, (p.cash | 0) - run.loot); p._rkLoot = 0; }      // spent, stashed, over the county line
+    if (how === "gone" && p) { p.cash = Math.max(0, (p.cash | 0) - onHim(run)); p._rkLoot = 0; }      // spent, stashed, over the county line
     if (how === "law") { p.cash = Math.max(0, (p.cash | 0) - run.loot); p._rkLoot = 0; if (CBZ.cityTill.deposit) CBZ.cityTill.deposit(run.lot, run.loot); }
     if (run.gang && how === "home") { run.gang.treasury = Math.min(8000, (run.gang.treasury || 0) + run.loot); p.cash = Math.max(0, (p.cash | 0) - run.loot); p._rkLoot = 0; }
     if (run.loot > 0 && CBZ.cityRacketChaseOver) { try { CBZ.cityRacketChaseOver(run.lot, how, run.loot, p, run.entry); } catch (e) {} }
     if (run.mine && (how === "gone" || how === "home" || how === "law") && CBZ.fullMap && CBZ.fullMap.clearWaypoint && run.pin && (!CBZ.fullMap.waypoint || CBZ.fullMap.waypoint("city") === run.pin)) { try { CBZ.fullMap.clearWaypoint("city"); } catch (e) {} }
   }
+  // what he still has of it, over what was in his pocket when he walked in
+  function onHim(run) { return Math.max(0, Math.min(run.loot, (run.ped.cash | 0) - (run.had | 0))); }
+  function won(run, n) {
+    const L = WON.filter(function (w) { return w.lot === run.lot; })[0];
+    if (L) { L.amt += n; L.day = dayNow(); } else WON.push({ lot: run.lot, amt: n, day: dayNow(), mine: run.mine });
+  }
   // the money has come off him, and you are the one standing there
   function yours(run) {
-    const L = WON.filter(function (w) { return w.lot === run.lot; })[0];
-    if (L) { L.amt += run.loot; L.day = dayNow(); } else WON.push({ lot: run.lot, amt: run.loot, day: dayNow(), mine: run.mine });
+    won(run, run.loot);
     if (CBZ.city && CBZ.city.note) CBZ.city.note("That's " + money(run.loot) + " of " + shopName(run.lot) + "'s. Give it back, or keep it.", 4);
     if (CBZ.fullMap && CBZ.fullMap.setWaypoint) { try { CBZ.fullMap.setWaypoint(run.way.out.x, run.way.out.z, shopName(run.lot), { exact: true }); } catch (e) {} }
     end(run, "caught");
@@ -255,7 +271,7 @@
     if (!c || c.dead || c.player || c.npcDriver || !CBZ.cityNpcTakeCar) return false;
     release(run); run.ped._thief = run;
     let ok = false;
-    try { ok = CBZ.cityNpcTakeCar(run.ped, c, null); } catch (e) { ok = false; }
+    try { ok = CBZ.cityNpcTakeCar(run.ped, c, null, { pad: T.OFF_ROAD }); } catch (e) { ok = false; }
     if (!ok) { run.dumped = true; return false; }
     run.car = c; run.phase = "car"; run.t = 0; run.stuck = 0; run.at = { x: c.pos.x, z: c.pos.z };
     const m = motelFor(c.pos.x, c.pos.z, 120), q = m && !run.hid ? { x: m.lot.cx, z: m.lot.cz, m: m } : roadOut(run);
@@ -304,7 +320,12 @@
       if (run.downT > 90) return end(run, "down");
       return;
     }
-    if (run.loot > 0 && (p.cash | 0) < run.loot) return dist(run) < 14 ? yours(run) : end(run, "gone");           // robbed, frisked, or he handed it over
+    // robbed, frisked, or he handed it over: his own money is not the shop's, and what leaves his pocket is the shop's first
+    if (run.loot > 0) {
+      const left = onHim(run), near = dist(run) < 14;
+      if (!left) return near ? yours(run) : end(run, "gone");
+      if (left < run.loot) { if (near) won(run, run.loot - left); run.loot = left; p._rkLoot = left; }        // only some of it: he still has the rest
+    }
     if (run.all > T.MAX_T && run.phase !== "corner") return end(run, "gone");
     // the law has him: what he had on him goes back where it came from
     if (p.restraint || (CBZ.custody && CBZ.custody.holds && CBZ.custody.holds(p))) return end(run, run.loot > 0 ? "law" : "stopped");
@@ -354,7 +375,8 @@
       run.breath = Math.max(-3, Math.min(T.SPRINT, run.breath));
       p.baseSpeed = run.base * (run.breath > 0 ? T.SPRINT_K : T.WIND_K) * (run.base < 1.9 ? 1.9 / run.base : 1);
       const pl = run.plan;
-      go(p, pl.x, pl.z);
+      // (the last steps to a car's door are a straight line, as a doorway is: the navigator gives a parked car a wide berth)
+      if (pl.kind === "car" && hyp(p.pos.x, p.pos.z, pl.x, pl.z) < 5.5) through(p, pl, 4); else go(p, pl.x, pl.z);
       // a look over the shoulder: a stride of slowing, and if you are there, that is what he does about it
       if ((run.lookT -= dt) <= 0) {
         run.lookT = 2.2 + rng() * 2.4; run.looks = (run.looks | 0) + 1;
@@ -362,7 +384,7 @@
       }
       const left = hyp(p.pos.x, p.pos.z, pl.x, pl.z);
       if (pl.kind === "car" && (pl.car.player || pl.car.dead || pl.car.npcDriver || hyp(pl.car.pos.x, pl.car.pos.z, pl.x, pl.z) > 3)) { run.dumped = true; run.plan = plan(run); return; }
-      if (pl.kind === "car" && left < 3.2) { if (!takeCar(run, pl.car)) run.plan = plan(run); return; }
+      if (pl.kind === "car" && left < 1.3) { if (!takeCar(run, pl.car)) run.plan = plan(run); return; }
       if (pl.kind === "motel" && left < 1.6) {
         // nobody goes to ground with you watching him do it
         if (sees && d < 22) { run.hid = true; run.plan = away(run); return; }
@@ -373,7 +395,8 @@
       if (pl.kind === "home" && left < 6) return end(run, "home");
       if (pl.kind === "road" && left < 8) { run.plan = plan(run); if (run.plan.kind === "road" && run.lostT > 6) return end(run, "gone"); }
       // stopped dead: by a wall he cannot get round, or by you
-      run.stuck = p.speed > 0.6 ? 0 : (run.stuck || 0) + dt;
+      // (by the ground he covers, not by the speed he means to have: he ran on the spot against a wall for six seconds)
+      if ((run.pace = (run.pace || 0) + dt) >= 0.5) { const w = run.was || p.pos, gone = hyp(p.pos.x, p.pos.z, w.x, w.z); run.stuck = gone > 0.3 * run.pace ? 0 : (run.stuck || 0) + run.pace; run.was = { x: p.pos.x, z: p.pos.z }; run.pace = 0; }
       if (run.stuck > 2.5) { run.stuck = 0; run.tries = (run.tries | 0) + 1; run.plan = away(run); if (d < 14 || run.tries > 4) return corner(run); }
       if (d < T.CORNER_R && run.breath < 1.5 && you && !you.driving) return corner(run);
       return;
@@ -482,6 +505,7 @@
   CBZ.cityThief = {
     start: start, live: function () { return RUNS.slice(); }, near: near, tune: T,
     recovered: function () { return WON.slice(); },
+    toCar: toCar,
     owes: function (lot) { const w = WON.filter(function (q) { return q.lot === lot; })[0]; return w ? w.amt : 0; },
     giveBack: function (lot) {
       const i = WON.findIndex(function (q) { return q.lot === lot; });
