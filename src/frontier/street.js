@@ -185,6 +185,16 @@
       post(i,seat?seat.x:x,seat?seat.z:z,seat?seat.face:face,{job,archetype:(o&&o.as)||"laborer",seat,opts:Object.assign({wealth:.25,aggr:.3,outfit:o&&o.outfit},o&&o.opts)});
     });
   };
+  /* ONE PERSON, ONE BODY. Somebody with a name who sits here at noon and there at four is two posts, and the one
+     who had to get up walked out of the house while the other already sat in his chair: four of her, once.
+       F.body.may(name, row)      may a body be made for him at this post: no, while another of him is about and seen
+       F.body.mark(name, row, p)  this one is he                                                                     */
+  const BODIES={};
+  F.body={
+    of:n=>{const q=BODIES[n];return q&&!q.p.dead&&(C.cityPeds||[]).includes(q.p)?q.p:null;},
+    may:(n,row)=>{const q=BODIES[n];if(!q||q.row===row||q.p.dead||!(C.cityPeds||[]).includes(q.p))return true;if(q.p.pos&&(!C.leave||!C.leave.unseen||C.leave.unseen(q.p.pos))&&!q.p.rage){if(C.cityUnpostNpc)C.cityUnpostNpc(q.p);delete BODIES[n];return true;}return false;},
+    mark:(n,row,p)=>{const q=BODIES[n];if(q&&q.p!==p&&!q.p.dead&&(C.cityPeds||[]).includes(q.p)&&C.cityUnpostNpc)C.cityUnpostNpc(q.p);BODIES[n]={p,row};}
+  };
   // the colours all of it is made of
   F.streetPaints=L=>({bark:L.paint(0x5a4433),barkB:L.paint(0x6d5743),snow:L.paint(0xdfe4e8),timber:L.paint(0x463a2e),plank:L.paint(0x6b5f4d),plankB:L.paint(0x564b3c),rust:L.paint(0x6e4028),rustB:L.paint(0x4c2e21),ember:L.glow(0xff6a1c,1),tyre:L.paint(0x17171a),steel:L.paint(0x4f5357),
     orange:L.paint(0xb8571c),glass:L.paint(0x22303a),dark:L.paint(0x18191b),grit:L.paint(0x7b7468),amber:L.glow(0xffa020,.5),lamp:L.paint(0xd8d8cc),faded:L.paint(0x5f7276),conc:L.conc(0x8a857b),cloth:L.paint(0x57493a),white:L.paint(0xb9b8b0),coal:L.paint(0x1b1b1d),ore:L.paint(0x6e6052),lampOn:L.glow(0xffe2b0,1.1),tealB:L.paint(0x2f8f92),amberC:L.paint(0xe0a03a),neonT:L.paint(0xb8478a),clothS:L.paint(0x6a5a48),gullG:L.paint(0x8d9499),amberD:L.paint(0xc98a2a),potwire:L.paint(0x8a7a55),dumpA:L.paint(0x2f4a3a),dumpB:L.paint(0x35435a),bag:L.paint(0x141518),bronze:L.paint(0x4f5a4a),water:L.paint(0x2c5866),roofD:L.paint(0x3c4046),tarp:L.paint(0x2f5b8a),bucketM:L.paint(0xb9b4a4),sooty:L.paint(0x3a2c27),stone:L.conc(0x9a968b),stoneB:L.conc(0x6d6a62),red:L.paint(0x9a2f24),hay:L.paint(0xb49a55),hayB:L.paint(0xa08648),apple:L.paint(0x9c2a22),appleB:L.paint(0xb8a03a),neonA:L.glow(0xff3b30,1.5),neonB:L.glow(0x35b8ff,1.5),

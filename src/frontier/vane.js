@@ -28,14 +28,14 @@
   P.outside=[["her",14.5,31,-Math.PI/2,d=>d.she==="glass"],["her",-2.55,-6,-Math.PI/2,d=>d.she==="bench"],["gardener",6.2,22.3,1.2,d=>d.staff&&d.n>=8&&d.n<13],["gardener",24,17.5,0,d=>d.staff&&d.n>=13]];
   const looks=w=>{const q=P.who[w];return{name:q.name,gender:q.gender,age:q.age,outfit:q.outfit,wealth:w==="her"?.9:.3,aggr:.02,hp:w==="her"?45:80};};
   F.vaneLife=S=>{
-    const L=P.life={S,tide:-1,her:null,staff:{}},live=f=>()=>!!f(P.now());
-    const mark=(w,p)=>{p._vane=w;if(w==="her")L.her=p;else L.staff[w]=p;if(P.arrived)P.arrived(w,p);};
+    const L=P.life={S,tide:-1,her:null,staff:{}},live=(f,w,row)=>()=>!!f(P.now())&&(!w||!F.body||F.body.may("vane:"+w,row));
+    const mark=(w,p,row)=>{p._vane=w;if(F.body)F.body.mark("vane:"+w,row,p);if(w==="her")L.her=p;else L.staff[w]=p;if(P.arrived)P.arrived(w,p);};
     if(C.cityStaffPost&&C.cityStaffVenue){C.cityStaffVenue("vane",{stations:P.outside.length,note:"the people of Vane Rock"});
-      P.outside.forEach(([w,x,z,face,when],i)=>C.cityStaffPost({venue:"vane",id:"vane:"+w+i,x:P.x+x,z:P.z+z,face,near:130,far:220,job:w==="her"?null:w,archetype:"laborer",alive:live(when),opts:looks(w),after:p=>mark(w,p)}));}
+      P.outside.forEach(([w,x,z,face,when],i)=>C.cityStaffPost({venue:"vane",id:"vane:"+w+i,x:P.x+x,z:P.z+z,face,near:130,far:220,job:w==="her"?null:w,archetype:"laborer",alive:live(when,w,"out"+i),opts:looks(w),after:p=>mark(w,p,"out"+i)}));}
     const lot=S.shells.house;if(lot){
       // whose lamps burn: hers while she is up, the kitchen while they are here
       lot.lit=()=>{const d=P.now();return d.up||d.staff&&d.n>16.5;};
-      lot.people=(k,r,tag,spot)=>{for(const q of P.inside[r.type+":"+tag]||[])k.B.person({x:spot.x,z:spot.z,face:spot.face||0,seat:spot.seat||null,bed:spot.bed||null,job:q.job||"",when:live(q.when),opts:looks(q.who),after:p=>{mark(q.who,p);if(q.who==="her"&&P.now().she==="walk")stroll(L,p);}});};}
+      lot.people=(k,r,tag,spot)=>{for(const q of P.inside[r.type+":"+tag]||[])k.B.person({x:spot.x,z:spot.z,face:spot.face||0,seat:spot.seat||null,bed:spot.bed||null,job:q.job||"",when:live(q.when,q.who,r.type+":"+tag),opts:looks(q.who),after:p=>{mark(q.who,p,r.type+":"+tag);if(q.who==="her"&&P.now().she==="walk")stroll(L,p);}});};}
     if(C.onUpdate)C.onUpdate(41.87,tick);
   };
   /* THE WALK AT THREE: down the hall, through the drawing room to the window with the tower in it, a while
