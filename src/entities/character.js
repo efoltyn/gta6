@@ -9358,19 +9358,19 @@
       // uses the opposite sign to relax inward. The old signs sent both arms
       // farther OUTBOARD and left a detached-looking hand above the sleeper.
       if (ch.parts.ra) {
-        ch.parts.ra.rotation.x = damp(ch.parts.ra.rotation.x, (tight ? -1.05 : fold ? -0.46 : -0.14) + br * 0.020, sr, dt);
+        ch.parts.ra.rotation.x = damp(ch.parts.ra.rotation.x, (L.flat ? 0.02 : tight ? -1.05 : fold ? -0.46 : -0.14) + br * 0.020, sr, dt);
         ch.parts.ra.rotation.y = damp(ch.parts.ra.rotation.y, 0, sr, dt);
         ch.parts.ra.rotation.z = damp(ch.parts.ra.rotation.z, (fold ? 0.68 : 0.18) + dv * 0.06, sr, dt);
         ch.parts.ra.position.z = damp(ch.parts.ra.position.z, fold ? 0.05 : 0.02, sr, dt);
       }
-      setElbow(J.ra, tight ? -1.55 : fold ? -1.10 : -0.40, sr);
+      setElbow(J.ra, L.flat ? -0.06 : tight ? -1.55 : fold ? -1.10 : -0.40, sr);
       if (ch.parts.la) {
-        ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, (tight ? -0.95 : -0.30) + br * 0.016, sr, dt);
+        ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, (L.flat ? 0.02 : tight ? -0.95 : -0.30) + br * 0.016, sr, dt);
         ch.parts.la.rotation.y = damp(ch.parts.la.rotation.y, 0, sr, dt);
         ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, -0.18 - dv * 0.05, sr, dt);
         ch.parts.la.position.z = damp(ch.parts.la.position.z, 0.04, sr, dt);
       }
-      setElbow(J.la, tight ? -1.45 : -0.58, sr);
+      setElbow(J.la, L.flat ? -0.06 : tight ? -1.45 : -0.58, sr);        // (flat: on his back in a hospital bed, the arms beside him)
 
       // HEAD. Chin tucks toward the chest (the universal sleeping curl) and
       // the crown tips toward the mattress so the cheek actually meets the

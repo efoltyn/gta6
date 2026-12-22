@@ -39,7 +39,7 @@
     if (!dr) return null; if (!dr._innLock) { const old = dr._playerLock; dr._innLock = best; dr._playerLock = function (q) { return shut(best) || !!(old && old(q)); }; }
     return { lot: best, dr: dr };
   }
-  function inside(lot) { const b = lot.building, P = CBZ.player && CBZ.player.pos; if (!P) return false; const a = +b.frameYaw || 0, c = Math.cos(a), s = Math.sin(a), dx = P.x - (b.ox != null ? b.ox : lot.cx), dz = P.z - (b.oz != null ? b.oz : lot.cz); return Math.abs(dx * c - dz * s) < (b.w || lot.w) / 2 && Math.abs(dx * s + dz * c) < (b.d || lot.d) / 2; }
+  function inside(lot) { const b = lot.building, P = CBZ.player && CBZ.player.pos; if (!P) return false; const a = +b.frameYaw || 0, c = Math.cos(a), s = Math.sin(a), dx = P.x - (b.ox != null ? b.ox : lot.cx), dz = P.z - (b.oz != null ? b.oz : lot.cz); return Math.abs(dx * c - dz * s) < (b.w || lot.w) / 2 - 0.3 && Math.abs(dx * s + dz * c) < (b.d || lot.d) / 2 - 0.3; }        // (0.3: who leans on the door is outside)
   function shut(lot) { return late() && !(K && K.lot === lot && K.open > T) && !inside(lot); }
   const guest = function (lot) { const R = CBZ.cityLodgingRental ? safe(CBZ.cityLodgingRental, null) : null; return !!(R && R.lot === lot); };
   const bad = function () { return (g.wanted | 0) > 0 || !!g.cityMasked || !!(CBZ.cityHasGun && CBZ.cityHasGun()) || !!(CBZ.cityMissed && CBZ.cityMissed.wants && CBZ.cityMissed.wants()); };
@@ -49,7 +49,7 @@
 
   const at = { x: 0, y: 0, z: 0, lot: null };
   function door() {
-    const P = CBZ.player, p = P && P.pos; if (!here || !p || P.driving || P.dead || !shut(here.lot) || here.dr.open) return null; const d = here.dr; if (Math.hypot(d.wx - p.x, d.wz - p.z) > 2.3) return null;
+    const P = CBZ.player, p = P && P.pos; if (!here || !p || P.driving || P.dead || !shut(here.lot) || here.dr.open) return null; const d = here.dr; if (Math.hypot(d.wx - p.x, d.wz - p.z) > 2.5) return null;
     at.x = d.wx; at.z = d.wz; at.y = (p.y || 0) + 1.2; at.lot = here.lot; return at;
   }
   function knock() {
@@ -65,6 +65,7 @@
     if (guest(K.lot)) { K.open = T + OPEN; say(K.raps > 2 ? "Last time. Next time you sleep in the road." : "Eleven, I said. Wipe your feet.", 3); }
     else if (K.raps > 2) { say("I told you no. Go and find a motel.", 3); return; }
     else { K.open = T + OPEN; say("A room? At this hour it's more. Come in, and quietly.", 3.4); }
+    log(K.lot).hush = T + 30;                              // (not in the same breath that the door locks behind him)
     const d = K.dr; d.noAuto = false; d.open = true; d.stay = true; d.hold = OPEN; if (CBZ.sfxAt) CBZ.sfxAt("door_open", d.wx, d.wz, { volume: 0.5 });
   }
 
@@ -74,7 +75,7 @@
       // (you are in, or you did not come: she lets the latch fall, but not on your heels)
       if (K.open && (T > K.open || inside(K.lot)) && Math.hypot(d.wx - P.x, d.wz - P.z) > (T > K.open + 8 ? 0.9 : 1.7)) { d.stay = false; d.open = false; d.hold = 0; K.open = 0; K.t = 1e3; } if (K.over && !K.open && K.t > K.come + 8) K = null; }
     // you go out after eleven: it locks behind you, and she says so the first time
-    if (here && late() && inside(here.lot) && !(K && K.open > T)) { const q = log(here.lot), d = here.dr, P = CBZ.player.pos; if (!q.told && Math.hypot(d.wx - P.x, d.wz - P.z) < 1.9) { q.told = true; const k = K; K = { lot: here.lot, dr: d, said: [] }; say("It's past eleven. That door locks behind you."); K = k; } }
+    if (here && late() && inside(here.lot) && !(K && K.open > T)) { const q = log(here.lot), d = here.dr, P = CBZ.player.pos; if (!q.told && T > (q.hush || 0) && Math.hypot(d.wx - P.x, d.wz - P.z) < 1.9) { q.told = true; const k = K; K = { lot: here.lot, dr: d, said: [] }; say("It's past eleven. That door locks behind you."); K = k; } }
   }
   function wire() {
     const I = CBZ.interactions; if (wired || !I || !I.registerZone) return; wired = true;
