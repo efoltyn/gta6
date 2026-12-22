@@ -1321,6 +1321,24 @@
     }
     return attrsChanged;
   };
+  /* STILL THERE FOR A BULLET. three's hit test reads the normals and the texture
+     places of the face it strikes, and those are what the phone gives away: a
+     ray at the annex's streets, its bridge or the quay walk threw, and whoever
+     shot it (gunfx, surfacehit, gore) took the throw for a miss: no mark, no
+     blood, on eight kinds of paving. Where, and which face, takes the positions
+     and the index, which stay. */
+  const bareOf = new WeakMap();
+  function raycastBare(ray, hits) {
+    const T = window.THREE, g = this.geometry, A = g && g.attributes; if (!A || !A.position) return;
+    let b = bareOf.get(g);
+    if (!b || b.attributes.position !== A.position || b.index !== g.index) {
+      b = new T.BufferGeometry(); b.setAttribute("position", A.position); if (g.index) b.setIndex(g.index);
+      bareOf.set(g, b);
+    }
+    b.groups = g.groups; b.drawRange = g.drawRange; b.boundingSphere = g.boundingSphere; b.boundingBox = g.boundingBox;
+    this.geometry = b;
+    try { T.Mesh.prototype.raycast.call(this, ray, hits); } finally { this.geometry = g; }
+  }
   CBZ.freeStaticArrays = function (root, opts) {
     if (!root || (CBZ.CONFIG && CBZ.CONFIG.FREE_STATIC_ARRAYS === false)) return 0;
     const allMerged = !!(opts && opts.merged);
@@ -1358,6 +1376,7 @@
                 const ix = g.index;
                 if (ix && !ix._cbzGO && ix.array) { if (ix._cbzUploaded) { ix.array = null; CBZ.freedStaticArrays = true; } else ix.onUpload(dropArray); }
               }
+              else if (o.raycast === window.THREE.Mesh.prototype.raycast) o.raycast = raycastBare;
               for (const k in g.attributes) {
                 if (KEEP[k] && !gpuOnly) continue;
                 const a = g.attributes[k];
