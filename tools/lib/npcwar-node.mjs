@@ -102,6 +102,9 @@ function mkEl(tag, doc) {
     toDataURL() { return "data:image/png;base64,AAAA"; },
     setAttribute() {}, focus() {}, click() { (e._ev.click || []).forEach((f) => f({ target: e })); },
     requestPointerLock() {},
+    insertAdjacentHTML() {}, insertAdjacentElement(p, c) { return c; }, append() {}, prepend() {}, remove() {}, replaceChildren() {},
+    getAttribute() { return null; }, hasAttribute() { return false; }, removeAttribute() {}, blur() {}, scrollIntoView() {}, dispatchEvent() { return true; },
+    matches() { return false; }, contains() { return false; },
   };
   Object.defineProperty(e, "innerHTML", { get() { return e._html; }, set(v) { e._html = String(v); } });
   Object.defineProperty(e, "firstElementChild", { get() { return e.children[0] || doc._generic(); } });
@@ -124,6 +127,7 @@ function mkDoc() {
   doc.querySelectorAll = () => [];
   doc.addEventListener = () => {};
   doc.body = mkEl("body", doc); doc.head = mkEl("head", doc);
+  doc.documentElement = mkEl("html", doc);          // (the page's first inline script marks ?auto=1 on it)
   doc.pointerLockElement = null;
   doc.exitPointerLock = () => {};
   // the armoury's script tags "load" at once: the real files were run above

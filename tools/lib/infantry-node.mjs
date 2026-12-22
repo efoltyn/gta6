@@ -20,7 +20,8 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
-const ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
+// NPCWAR_ROOT=<dir>: the game files of another tree (a before/after) under these tools
+const ROOT = process.env.NPCWAR_ROOT ? path.resolve(process.env.NPCWAR_ROOT) : path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
 const FILES = ["src/weapons/weapon-data.js", "src/weapons/ballistics.js", "src/systems/armour.js", "src/systems/brain.js",
   "src/battle/core/store.js", "src/battle/core/countries.js", "src/battle/core/infantry.js"];
 let SB = null;
@@ -85,6 +86,44 @@ export function field(o) {
     hgt[iz * w + ix] = (f(x, z) + f(-x, -z)) * 0.5;
   }
   return { x0: -half, z0: -half, cell, w, h: w, hgt };
+}
+
+/* COVER ON A FIELD, in the grid the page's host rasterizes (src/battle/mass.js
+   massCover): walls, crates and house blocks scattered in turned pairs, so
+   both starts get the same. kind: "walls" (waist walls and crates across no
+   man's land), "town" (house blocks 3 m high with waist walls between). */
+export function coverField(g, o) {
+  o = o || {};
+  const kind = o.kind || "walls", cell = 1, half = 260, w = half * 2;
+  const top = new Float32Array(w * w), mat = new Uint8Array(w * w), fill = new Float32Array(w * w);
+  const mats = ["concrete", "sand", "dirt", "wood", "cinder", "brick", "concrete", "steel", "rha", "snow"];
+  let s = (o.seed || 7) >>> 0;
+  const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  const boxes = [];
+  const box = (x, z, bw, bd, h, m) => {
+    for (const k of [1, -1]) {
+      const cx = x * k, cz = z * k;
+      boxes.push({ x0: cx - bw / 2, x1: cx + bw / 2, z0: cz - bd / 2, z1: cz + bd / 2, h, mat: mats[m] });
+      for (let iz = Math.floor(cz - bd / 2 + half); iz < cz + bd / 2 + half; iz++) for (let ix = Math.floor(cx - bw / 2 + half); ix < cx + bw / 2 + half; ix++) {
+        if (ix < 0 || iz < 0 || ix >= w || iz >= w) continue;
+        const px = -half + ix + 0.5, pz = -half + iz + 0.5;
+        if (Math.abs(px - cx) > bw / 2 + 0.01 || Math.abs(pz - cz) > bd / 2 + 0.01) continue;
+        const q = iz * w + ix;
+        if (h > top[q]) { top[q] = h; mat[q] = m; fill[q] = 1; }
+      }
+    }
+  };
+  const n = o.n || (kind === "town" ? 34 : 70);
+  for (let i = 0; i < n; i++) {
+    const x = (r() - 0.5) * 300, z = (r() - 0.5) * 260;
+    if (kind === "town" && i < 16) { box(Math.round(x / 22) * 22, Math.round(z / 22) * 22, 8 + 4 * r(), 8 + 4 * r(), 3.2, 5); continue; }
+    const along = r() < 0.5, len = 3 + Math.floor(r() * 6);
+    const tall = r() < 0.25;
+    if (tall) box(Math.round(x), Math.round(z), 2, 2, 1.7 + r(), 3);
+    else box(Math.round(x), Math.round(z), along ? 1 : len, along ? len : 1, 0.85 + r() * 0.3, 1);
+  }
+  void g;
+  return { x0: -half, z0: -half, cell, w, h: w, top, mat, mats, fill, boxes };
 }
 
 /* A SIDE off a real country (battle/core/countries.js): its rifle, its
