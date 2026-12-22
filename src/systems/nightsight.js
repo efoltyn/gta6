@@ -154,10 +154,35 @@
   }
 
   /* ================================================================ INDOORS
-     city/citynav.js knows every building's footprint. Inside one, at night,
+     city/citynav.js knows every lot building's footprint. Inside one, at night,
      the lights are on (city/fitout.js lights every room it draws after dark);
      on its roof you are outside. */
+  /* Not every room is on a lot (the White House, a base's barracks, a motel, a
+     bunker), so where YOU stand is also asked of the world itself: a ceiling
+     within reach overhead and walls on at least three sides. A bridge, a
+     canopy or a tree is a roof with no walls: outdoors. Five short rays, three
+     times a second, and only at night. */
+  const YOU = { x: 1e9, y: 0, z: 1e9, in: false };
+  let ray = null;
+  function hits(ox, oy, oz, dx, dy, dz, far) {
+    const blk = CBZ.losBlockers, TH = window.THREE;
+    if (!blk || !blk.length || !TH || !TH.Raycaster) return false;
+    if (!ray) ray = new TH.Raycaster();
+    ray.ray.origin.set(ox, oy, oz); ray.ray.direction.set(dx, dy, dz); ray.near = 0; ray.far = far;
+    const h = CBZ.losRaycast ? CBZ.losRaycast(ray, blk) : ray.intersectObjects(blk, false);
+    return !!(h && h.length);
+  }
+  function enclosed(x, y, z) {
+    if (!hits(x, y + 1.5, z, 0, 1, 0, 9)) return false;
+    let n = 0;
+    if (hits(x, y + 1.3, z, 1, 0, 0, 16)) n++;
+    if (hits(x, y + 1.3, z, -1, 0, 0, 16)) n++;
+    if (hits(x, y + 1.3, z, 0, 0, 1, 16)) n++;
+    if (n < 3 && hits(x, y + 1.3, z, 0, 0, -1, 16)) n++;
+    return n >= 3;
+  }
   function indoors(x, z, y) {
+    if (YOU.in && Math.abs(x - YOU.x) < 3 && Math.abs(z - YOU.z) < 3 && (y == null || Math.abs(y - YOU.y) < 3)) return true;
     const N = CBZ.cityNav;
     if (!N || !N.indoorLotAt) return false;
     const lot = N.indoorLotAt(x, z);
@@ -289,19 +314,24 @@
      Asked ten times a second, eased every frame: walking out of a lit town is
      a minute of road, not a switch. */
   const want = { town: 0, room: 0, lit: 0 };
-  let askT = 0;
+  let askT = 0, roomT = 0;
   if (rig && rig.place && CBZ.onAlways) CBZ.onAlways(1.9, function (dt) {
     const pl = rig.place;
     if (!city() || !(rig.nightWeight(+CBZ.sunHeight || 0) > 0 || (CBZ.nightAmount || 0) > 0.05)) {
       if (pl.town || pl.room || pl.lit) pl.town = pl.room = pl.lit = 0;
-      askT = 0;
+      askT = 0; YOU.in = false;
       return;
     }
     const P = CBZ.player && CBZ.player.pos, C = CBZ.camera && CBZ.camera.position;
     if (!P || !C) return;
     dt = dt > 0 ? Math.min(dt, 0.25) : 0;
     const first = askT === 0;
-    askT -= dt;
+    askT -= dt; roomT -= dt;
+    if (roomT <= 0) {
+      roomT = 0.33;
+      YOU.x = P.x; YOU.y = P.y; YOU.z = P.z;
+      YOU.in = !(CBZ.player.driving || CBZ.player._aircraft) && enclosed(P.x, P.y, P.z);
+    }
     if (askT <= 0) {
       askT = 0.1;
       const on = burning();

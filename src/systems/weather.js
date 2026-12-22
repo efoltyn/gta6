@@ -240,6 +240,12 @@
   const fallU = {
     uCam: { value: new THREE.Vector3() }, uBox: { value: BOX }, uOff: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3(0, -25, 0) },
     uMix: { value: new THREE.Vector3(0, 0, 0) }, uOp: { value: 0 }, uT: { value: 0 }, uCol: { value: new THREE.Color(1, 1, 1) },
+    // YOUR OWN LIGHT IN IT (systems/playerflashlight.js: the torch, the phone,
+    // the car you drive): lens + gain, the way it points + the cosine of its
+    // half-angle. A drop crossing the beam flares and is gone, and the ones
+    // outside it stay as dark as the night: that is what rain looks like from
+    // behind a torch. Gain 0 = no beam, no work.
+    uLo: { value: new THREE.Vector4(0, 0, 0, 0) }, uLd: { value: new THREE.Vector4(0, 0, 1, 0.9) },
   };
   const fallGeo = new THREE.InstancedBufferGeometry();
   (function () {
@@ -253,8 +259,8 @@
   const fallMat = new THREE.ShaderMaterial({
     uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), fallU),
     vertexShader: `
-      attribute vec4 aS; uniform vec3 uCam, uBox, uOff, uVel, uMix; uniform float uT;
-      varying vec2 vQ; varying float vA;
+      attribute vec4 aS; uniform vec3 uCam, uBox, uOff, uVel, uMix; uniform float uT; uniform vec4 uLo, uLd;
+      varying vec2 vQ; varying float vA; varying float vLit;
       #include <common>
       #include <fog_pars_vertex>
       void main() {
@@ -281,11 +287,16 @@
         vec3 e = abs( p - uCam ) / ( uBox * 0.5 );
         float edge = 1.0 - smoothstep( 0.72, 1.0, max( e.x, max( e.y, e.z ) ) );
         vA = edge * smoothstep( 0.5, 1.7, dist ) * min( 1.0, wd / px * mix( 1.5, 0.8, max( sn, ash ) ) );
+        vLit = 0.0;
+        if ( uLo.w > 0.0 ) {
+          vec3 l = p - uLo.xyz; float ld = length( l );
+          vLit = uLo.w * smoothstep( uLd.w, mix( uLd.w, 1.0, 0.75 ), dot( l, uLd.xyz ) / max( ld, 0.05 ) ) / ( 1.0 + ld * ld * 0.035 ) * smoothstep( 0.2, 1.2, ld );
+        }
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: `
-      uniform vec3 uMix, uCol; uniform float uOp; varying vec2 vQ; varying float vA;
+      uniform vec3 uMix, uCol; uniform float uOp; varying vec2 vQ; varying float vA; varying float vLit;
       #include <common>
       #include <fog_pars_fragment>
       void main() {
@@ -295,7 +306,7 @@
         float dot_ = max( 0.0, 1.0 - r2 ); dot_ *= dot_;
         float a = mix( rain, dot_, max( uMix.y, uMix.z ) ) * vA * uOp;
         if ( a < 0.004 ) discard;
-        gl_FragColor = vec4( uCol, a );
+        gl_FragColor = vec4( uCol + vec3( 1.0, 0.95, 0.84 ) * vLit, a );
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
@@ -382,6 +393,12 @@
       const r = hem ? hem.color.r : 0.85, g = hem ? hem.color.g : 0.9, b = hem ? hem.color.b : 1;
       const L = (k + sk) * (0.62 + 0.38 * snowMix);
       fallU.uCol.value.setRGB(r * L, g * L, b * L);
+      const B = CBZ.playerFlashlight && CBZ.playerFlashlight.beam, dark = CBZ.nightAmount || 0;
+      if (B && B.on && dark > 0.2) {
+        const bx = B.x - B.ox, by = B.y - B.oy, bz = B.z - B.oz, bl = Math.max(0.05, Math.sqrt(bx * bx + by * by + bz * bz));
+        fallU.uLo.value.set(B.ox, B.oy, B.oz, dark * (B.kind === "phone" ? 0.5 : 1.7));
+        fallU.uLd.value.set(bx / bl, by / bl, bz / bl, B.cos);
+      } else fallU.uLo.value.w = 0;
       if (ashMix > 0.001) fallU.uCol.value.lerp(_ashGrain.clone().multiplyScalar(Math.max(0.15, k)), ashMix);
     }
     // ---- splashes round your feet
