@@ -317,6 +317,14 @@
      (car._terrGX/_terrGZ) for the drive step's gravity along the hill. */
   const BELLY_CLEAR = 0.17;        // m, tyre contact to floor pan (a saloon's ~15-20 cm)
   const BUMPER_CLEAR = 0.24;       // m, tyre contact to the bumpers' lower edge
+  // the fall is over: the body goes down onto its springs, and yours hurts it if it was high
+  function touchDown(car, v) {
+    if (car._susp && CBZ.carDyn) CBZ.carDyn.suspKick(car._susp, -Math.min(v, 16) * LAND_HEAVE);
+    if (!car.player || v < 3) return;
+    if (CBZ.shake) CBZ.shake(Math.min(1.2, v * 0.05));
+    if (v > 4.5 && CBZ.sfx) CBZ.sfx(v > 15 ? "ko" : "jump");
+    if (v > 10) damageEngine(car, (v - 9) * 1.8, false);
+  }
   function terrainSeat(car, near, dt) {
     if (!TERRAIN_ON()) { car._terrY = 0; car._terrPitch = 0; car._terrRoll = 0; return 0; }
     const h = +car.heading || 0;
@@ -356,7 +364,9 @@
     }
     // the springs: the attitude eases (a car that has never been seated
     // takes the ground's at once: no drop-in from y=0 when it spawns on a hill)
-    const ka = dt > 0 ? 1 - Math.exp(-TERRAIN_ATT_EASE * dt) : 1;
+    // (in the air it points where it flies: its nose came down onto the ground under it and up the next hill with it)
+    if (near && car._offGround && dt > 0) { pitch = Math.max(-0.4, Math.min(0.4, -Math.atan2(car._terrVy || 0, Math.max(6, Math.abs(car.v || 0))) * 0.8)); roll = car._terrRoll || 0; }
+    const ka = dt > 0 ? 1 - Math.exp(-(car._offGround ? 2.4 : TERRAIN_ATT_EASE) * dt) : 1;
     car._terrPitch = car._terrPitch == null ? pitch : car._terrPitch + (pitch - car._terrPitch) * ka;
     car._terrRoll = car._terrRoll == null ? roll : car._terrRoll + (roll - car._terrRoll) * ka;
     // THE SUPPORT: the lowest ride height with every wheel, the floor pan and
@@ -372,7 +382,7 @@
         gN + tp * halfL - BUMPER_CLEAR, gT - tp * halfL - BUMPER_CLEAR);
     }
     const prev = car._terrY;
-    if (prev == null || !(dt > 0) || !Number.isFinite(prev)) { car._terrY = sup; car._terrVy = 0; return sup; }
+    if (prev == null || !(dt > 0) || !Number.isFinite(prev)) { car._terrY = sup; car._terrVy = 0; car._offGround = false; return sup; }
     // off the ground it falls (the drive step's own gravity, CBZ.PHYS.G_VEHICLE);
     // on it, it rides the support at the support's own rate
     let vy = (car._terrVy || 0) - 19.2 * dt;
@@ -382,8 +392,12 @@
     // wheel on the pavement at a walking pace flew two metres high. A step is the springs' business.
     if (y <= sup) {
       const cv = Number.isFinite(car.vx) && Number.isFinite(car.vz) ? car.vx * (car._terrGX || 0) + car.vz * (car._terrGZ || 0) : (car.v || 0) * (fx * (car._terrGX || 0) + fz * (car._terrGZ || 0));
-      vy = Math.max(-30, Math.min(30, (sup - prev) / dt, Math.max(0, cv) * 1.15 + 0.35)); y = sup;
-    }
+      // down again out of the air: onto its springs. And a kerb lifts the wheels at once, the body after them:
+      // it stays where it was and the springs bring it up (the whole car went up thirteen centimetres in one frame)
+      if (car._offGround && vy < -1.5 && near) touchDown(car, -vy);
+      const step = sup - prev - Math.abs(cv) * dt * 1.15 - 0.012; if (step > 0.015 && near && !car._offGround && car._susp) car._susp.h = Math.max(-0.16, car._susp.h - step);
+      vy = Math.max(-30, Math.min(30, (sup - prev) / dt, Math.max(0, cv) * 1.15 + 0.35)); y = sup; car._offGround = false;
+    } else if (y > sup + 0.05) car._offGround = true;
     car._terrY = y; car._terrVy = vy;
     return y;
   }
@@ -7879,7 +7893,7 @@
     _dynIn.brake = throttle < 0 ? -throttle : 0;
     _dynIn.handbrake = handbrake;
     _dynIn.steer = steer;
-    _dynIn.air = !!(car._airborne && (car._airY || 0) > 0.05);
+    _dynIn.air = !!(car._airborne && (car._airY || 0) > 0.05) || !!car._offGround;
     _dynIn.flatPull = Hu.pull + (Hu.shake ? Math.sin(car._bentT) * Hu.shake * 0.006 : 0);
     /* THE HILL PULLS. Gravity along the slope the wheels are on (terrainSeat's
        gradient, last frame's): climbing costs the engine g*sin(theta), so a
@@ -8008,12 +8022,7 @@
         const impactV = -car._airVy;
         car._airY = 0; car._airVy = 0; car._airborne = false;
         // the body slams down onto its springs and bounces back up
-        if (car._susp && CBZ.carDyn) CBZ.carDyn.suspKick(car._susp, -impactV * LAND_HEAVE);
-        if (impactV > 10) {
-          damageEngine(car, Math.max(0, (impactV - 9) * 1.8), false);
-          if (CBZ.shake) CBZ.shake(Math.min(1.4, impactV * 0.07));
-          if (impactV > 15 && CBZ.sfx) CBZ.sfx("ko");
-        }
+        touchDown(car, impactV);
       }
     }
     // ---- WALLS: only the speed going INTO one is the hit (crashWall)
