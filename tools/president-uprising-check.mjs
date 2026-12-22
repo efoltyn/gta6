@@ -160,8 +160,8 @@ const SCENES = {
   /* the same order against a furious avenue: they stand still and say so */
   stall() {
     const W = later(25), C = W.CBZ; C.presidency.emit("order", { key: "curfew", ok: true }); let t1 = null;
-    const L = watch(W, 330, (t, m) => { if (t1 == null && m && m.anger > 0.9 && m.size > 40000) { const r = C.presidentPublic.gateOrder("push"); if (r.line !== null) t1 = t; } return t1 != null && t > t1 + 80; });
-    const st = C.presidentPublic._state().prot; fault(st.told.cleared, "a dozen men drove sixty thousand furious people off the street"); fault(t1 != null && !st.told.stall && L.breach == null, "nobody told him it does not work");
+    const L = watch(W, 330, (t, m) => { if (t1 == null && m && m.anger > 0.8 && m.size > 40000) { const r = C.presidentPublic.gateOrder("push"); if (r.line !== null) t1 = t; } return t1 != null && t > t1 + 80; });
+    const st = C.presidentPublic._state().prot; fault(st.told.cleared, "a dozen men drove sixty thousand furious people off the street"); fault(t1 == null, "the order was never given: this scene tested nothing"); fault(L.breach != null && L.breach < t1 + 40, "the gate was lost " + (L.breach - t1).toFixed(0) + " s after the order: this scene tested nothing"); fault(!st.told.stall, "nobody told him it does not work");
     return [W, L, { "ordered at": t1 + " s", "told him": W.said.filter((q) => /move them/.test(q.line)).map((q) => q.line).join(" ") }];
   },
   /* the one who speaks for them steps out in his own body, and goes back in with what he was told */

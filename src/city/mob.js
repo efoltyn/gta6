@@ -654,7 +654,7 @@
                  place anybody gets in by once it is lost                    */
   function barOf(b) { return { men: b.men || null, guards: b.guards || null, width: +b.width || 24, depth: +b.depth || 6, iron: b.iron != null ? +b.iron : 3, gap: b.gap || null }; }
   const MAN = 2.2;               // what one man in a line holds, against 1 for a person pushing with all he has at the front
-  const GROUND = 0.16;           // m/s of ground at twice the push the line can hold
+  const GROUND = 0.08;           // m/s of ground at twice the push the line can hold (nine men and nobody coming: about a minute)
   function pushOf(m) {
     const abreast = Math.min(m.bar.width / 0.6, m.frontContacts / 5);
     const depth = 1 + 0.25 * Math.log2(1 + m.size / Math.max(1, abreast));      // the rows behind lean on the rows in front

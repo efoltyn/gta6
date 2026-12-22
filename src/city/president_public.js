@@ -2943,6 +2943,20 @@
     const lo = CBZ.mob.lineOf(PROT.mob);
     return !!(lo && !lo.broken);
   }
+  /* WHERE OFFICERS COME UP FROM: along the fence, on the strip the racks keep
+     clear, from as far off as you cannot see. They used to be sent in by the
+     road the crowd stands on and had to wade through it: half of them never
+     reached their place in the line. */
+  function flankFor() {
+    const gp = gatePoint(), pen = PROT.pen || penPlan(); if (!gp || !pen) return null;
+    const o = pen.out, t = pen.along;
+    for (let r = 70; r <= 190; r += 12) for (const sg of [1, -1]) {
+      const x = gp.x + t.x * r * sg + o.x * 3.4, z = gp.z + t.z * r * sg + o.z * 3.4;
+      if (CBZ.cityVehicleBlockedAt && CBZ.cityVehicleBlockedAt(x, z, 0.8)) continue;
+      if (spawnSafe(x, z, false)) return { x: x, z: z };
+    }
+    return null;
+  }
   // a line sent out to a crowd that has already won some of the strip forms up on what is left of it
   function lineAt(x, z, o) { const d = PROT.mob && CBZ.mob.give ? CBZ.mob.give(PROT.mob) : 0; return { x: x - o.x * d, z: z - o.z * d }; }
   function ensureShieldLine(n) {
@@ -2954,7 +2968,7 @@
     const lx = gp.x + o.x * d, lz = gp.z + o.z * d;
     let spawnAt = null;
     if (!spawnSafe(lx, lz, false)) {
-      spawnAt = entryFor(lx, lz, false);
+      spawnAt = flankFor() || entryFor(lx, lz, false);
       if (!spawnAt) return null;          // defer until an unseen staging spot exists
     }
     PROT.mobLine = CBZ.mob.line(PROT.mob, {
@@ -3002,7 +3016,7 @@
       let came = 0;
       if (!have) came = ensureShieldLine(12) ? 12 : 0;
       else {
-        const d1 = ((pen && pen.barricadeD) || 6.5) - 0.9, sp = entryFor(gp.x + o.x * d1, gp.z + o.z * d1, false);
+        const d1 = ((pen && pen.barricadeD) || 6.5) - 0.9, sp = flankFor() || entryFor(gp.x + o.x * d1, gp.z + o.z * d1, false);
         if (sp) came = CBZ.mob.reinforce(PROT.mob, 10, sp);
       }
       if (!came) return { ok: false, why: have ? "They have no more to send." : "Nobody can be got here yet." };
@@ -3395,7 +3409,7 @@
         const lx = gp.x + o.x * d, lz = gp.z + o.z * d;
         let spawnAt = null;
         if (!spawnSafe(lx, lz, false)) {
-          spawnAt = entryFor(lx, lz, false);
+          spawnAt = flankFor() || entryFor(lx, lz, false);
           if (!spawnAt) return;
         }
         PROT.mobLine = CBZ.mob.line(PROT.mob, { at: lineAt(lx, lz, o), spawnAt: spawnAt, face: Math.atan2(o.x, o.z), width: 16, n: 10, kind: LW.soldiers ? "army" : "police", gas: 2, retreat: { x: gp.x - o.x * 6, z: gp.z - o.z * 6 } });
