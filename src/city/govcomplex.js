@@ -6668,28 +6668,17 @@
     return out.slice(0, n || 10);
   }
 
-  /* THE ROAD IS DECLARED WHEN THE LAND IS, AND DRAWN WITH THE SITE. A site
-     that streams was linked as its last part, long after the ground had been
-     formed and the cities planned: on every phone's start La Finca's road lay
-     under a hill for 941 m (70 m of it over the deck), the Capitol's for 692,
-     the Defence Headquarters' for 676, and two office blocks stood across City
-     Hall's. `part`: "land" takes the way, its records and its regions at the
-     start (declareRoad); "deck" draws it, later; neither: both at once, as a
-     site built at the start always did. */
-  function linkRoad(city, site, rng, part) {
+  /* THE ROAD IS LAID WHEN THE LAND IS CLAIMED, whether the site stands yet or
+     not. A site that streams was linked as its last part, after its rooms. So
+     on every phone's start the ground was formed and the cities planned
+     without its road (La Finca's lay under a hill for 941 m, two office blocks
+     stood across City Hall's), and what one saw of it was a field: a road a
+     kilometre long that came when one stood at the fence at its end. It is a
+     road like any other: buildHighway takes it down here, and the late pass
+     (city/highways.js) draws it with all the rest, at the start. */
+  function linkRoad(city, site, rng) {
     if (CFG.GOV_COMPLEX_ROADS === false) return [];
     const root = city.root; if (!root) return [];
-    const deckOf = function (way, records) {
-      return CBZ.buildHighway(root, {
-        path: way, width: 18, lanesPerDir: 1, laneW: 4.2, median: false,
-        theme: "asphalt", guardrail: false, elevated: false, rng: rng,
-        cityRoads: records,
-      });
-    };
-    if (part === "deck") {
-      if (site._way && CBZ.buildHighway) { try { deckOf(site._way, []); } catch (e) { console.error("[govcomplex] road of " + site.id, e); } }
-      return site.roads;
-    }
     const g = site.gate;
     /* THE ROAD LEAVES THE GATE SQUARE ON. The two elbows tried here were
        "along z then x" and "along x then z" from the gate itself, so a
@@ -6836,11 +6825,14 @@
     }
     if (clean.length < 2) return [];
 
-    site._way = clean;
     let made = [];
-    if (CBZ.buildHighway && part !== "land") {
+    if (CBZ.buildHighway) {
       try {
-        const rec = deckOf(clean, city.roads);
+        const rec = CBZ.buildHighway(root, {
+          path: clean, width: 18, lanesPerDir: 1, laneW: 4.2, median: false,
+          theme: "asphalt", guardrail: false, elevated: false, rng: rng,
+          cityRoads: city.roads,
+        });
         made = (rec && rec.roads) ? rec.roads : [];
       } catch (e) { made = []; }
     }
@@ -8092,8 +8084,7 @@
         // ---- the road, then the people (once per world, idempotent on re-entry)
         if (!site._linkedOnce) {
           site._linkedOnce = true;
-          if (site._way) linkRoad(city, site, streamFor(def.id + ":road"), "deck");      // (declared at the start, below)
-          else site.roads = linkRoad(city, site, streamFor(def.id + ":road"));
+          if (!site._roadLaid) site.roads = linkRoad(city, site, streamFor(def.id + ":road"));      // (one that streams: laid already, below)
           if (def.household) AUDIT.householdStations += def.household.length;
           AUDIT.household += staffHousehold(city, site);
           if (CBZ.cityStaffStations) CBZ.cityStaffStations("govcomplex", AUDIT.householdStations);
@@ -8141,7 +8132,7 @@
       const streamIt = CFG.GOV_SITE_STREAM !== false && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt && CBZ.sliceKeepsRect &&
         !CBZ.sliceKeepsRect(site.rect.minX, site.rect.maxX, site.rect.minZ, site.rect.maxZ);
       if (streamIt) {
-        site.roads = linkRoad(city, site, null, "land");
+        site._roadLaid = true; site.roads = linkRoad(city, site, streamFor(def.id + ":road"));
         site.job = CBZ.sliceAt(site.rect, siteParts, { name: "gov site " + def.id });
         // Allow visited far govcomplex sites to free cleanly on mobile when player leaves
         if (site.job) site.job.noFree = !CBZ.isMobileDevice;
