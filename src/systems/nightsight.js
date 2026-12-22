@@ -475,7 +475,8 @@
     inHeadlights: inHeadlights,
     lampLevel: lampLevel,
     townGlow: townGlow,
-    indoors: indoors,
+    indoors: indoors,                    // in a lit room
+    inside: function (x, z, y) { return !!houseAt(x, z, y) || indoors(x, z, y); },      // under a roof, lit or not
     // why a spot counts as a room: "building" (a footprint), "walls" (what stands round it), or "" (tools/night-rooms-check.mjs)
     roomAt: function (x, z, y) { return inBuilding(x, z, y) ? "building" : enclosed(x, y || 0, z, null) ? "walls" : ""; },
     minSight: MIN_SIGHT,

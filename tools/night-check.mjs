@@ -186,7 +186,7 @@ console.log("\nrooms that are on nobody's lot list (the Mansion, a bunker, a tow
   // whose light is on
   const house = { w: 12, d: 12, h: 6, oy: 0, storeys: 2, isHouse: true, home: { owned: false } }, lot = { cx: D.x, cz: D.z, building: house }, NS = C.nightSight, here = () => { N.settle(1.5); return C.lightAt(D.x, D.z, 0); };
   A.annex = { lots: [lot] }; N.settle(3); const empty = here(), un = NS.unlit, pl = C.lightRig.place.room;
-  ok(empty < 0.1 && un > 0.9 && pl < 0.05, "a stranger's house with nobody up in it is dark: " + empty.toFixed(2) + ", its rooms give off " + (1 - un).toFixed(2));
+  ok(empty < 0.1 && un > 0.9 && pl < 0.05 && NS.inside(D.x, D.z, 0) && !NS.indoors(D.x, D.z, 0), "a stranger's house with nobody up in it is dark: " + empty.toFixed(2) + ", its rooms give off " + (1 - un).toFixed(2));
   const who = { pos: { x: D.x + 2, y: 0, z: D.z + 2 }, _propBed: {} }, pedsWas = C.cityPeds; C.cityPeds = [who]; const asleep = here(); who._propBed = null; const up = here(), un2 = NS.unlit;
   ok(asleep < 0.1 && up > 0.85 && un2 < 0.1, "...they sleep in the dark, and whoever gets up puts the light on"); who.dead = true; const dead = here(); C.cityPeds = pedsWas;
   house.home.owned = true; const home = here(); house.home.owned = false; ok(dead < 0.1 && home > 0.85, "a dead man lights nothing; your own house is lit when you are in it");
