@@ -98,6 +98,24 @@ const parts = (ch) => { let n = 0; ch.group.traverse((o) => { if (o.isMesh && sh
   for (const band of ["child", "preteen", "teen"]) for (let s = 1; s < 40; s++) { const r = CBZ.cityOutfitFor({ seed: s, band, age: 13, archetype: "militant", job: "militant" }); if (r && (r.id === "militant" || r.worn)) { say(false, "no child is a militant", band); break; } }
 }
 
+// ---- the stage --------------------------------------------------------------------
+{
+  for (const [sex, want] of [["f", 9], ["m", 3]]) {
+    const recs = new Set(); for (let s = 1; s < 400; s++) for (const spec of [{ job: "dancer" }, { archetype: "dancer" }, { job: "showgirl" }]) { const r = CBZ.cityOutfitFor(Object.assign({ seed: s, sex, band: "adult", age: 27 }, spec)); if (!r || r.id !== "stage") { say(false, "a dancer is dressed for the stage", JSON.stringify(spec) + " -> " + (r && r.id)); break; } recs.add(r); }
+    say(recs.size === want, "costumes, " + sex, String(recs.size));
+    for (const r of recs) {
+      const ch = body(sex + ":average"), n0 = parts(ch), skin = ch.skinTone; dress(ch, r);
+      say(ch._clothesKey && ch._clothesKey.startsWith("stage|"), "painted", ch._clothesKey); say(parts(ch) - n0 <= 8, r.colors.cut + ": parts", n0 + " -> " + parts(ch));
+      // a costume, not undress: the trunk, the hips and the legs are cloth on everybody
+      const s = ch.skinSlots, bare = (list) => (list || []).filter((m) => m.visible !== false && !m.material.map && m.material.color.getHex() === skin).length;
+      say(!bare(s.torso) && !bare(s.pelvis) && !bare(s.legs) && !bare(s.legsLower), r.colors.cut + ": covered from the collar to the shoe");
+      // and none of that cloth is the colour of her
+      const near = (h) => Math.hypot((h >> 16 & 255) - (skin >> 16 & 255), (h >> 8 & 255) - (skin >> 8 & 255), (h & 255) - (skin & 255)); say(near(r.colors.torso) > 40 && near(r.colors.legs) > 40, r.colors.cut + ": seen to be cloth");
+    }
+  }
+  for (const band of ["child", "preteen", "teen"]) for (let s = 1; s < 60; s++) { const r = CBZ.cityOutfitFor({ seed: s, sex: "f", band, age: 14, archetype: "dancer", job: "dancer" }); if (r && (r.id === "stage" || r.worn)) { say(false, "adults only on the stage", band); break; } }
+}
+
 // ---- the cloth, on every body, and how many shapes that is ----------------------
 {
   const PH = ["m:average", "m:slim", "m:athletic", "m:muscular", "m:heavy", "f:average", "f:slim", "f:athletic", "f:curvy", "f:heavy"], AGES = [28, 55, 75];

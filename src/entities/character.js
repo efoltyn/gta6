@@ -12232,6 +12232,7 @@
        beard    a beard style (men)     teeth  "bad"
        life     2 hard living, 3 in a hood's shadow (headGeometry's shade)
        stoop    rad he is bent forward  limp   {side, sev} an old one
+       lip      a painted mouth (the stage)
      null puts back what he was built with (a pooled body is somebody else now). */
   CBZ.charGroom = function (rig, g) {
     const s = rig && rig.skinSlots, R = rig && rig.faceRest, F = rig && rig.face;
@@ -12270,7 +12271,7 @@
     const em = F.eyeL && F.eyeL.material; if (was.eye === undefined) { was.eye = em; was.lip = F.mouth.material; }
     const tired = !!(g && g.life), ik = tired && was.eye ? Object.keys(_eyeMats).find((k) => _eyeMats[k] === was.eye) : null;
     F.eyeL.material = F.eyeR.material = ik != null && ik.indexOf("|") < 0 ? eyeMat(+ik, true) : was.eye;
-    F.mouth.material = F.lipLow.material = tired ? cmat(mixHex(mixHex(lipTone(rig.skinTone, "m"), rig.skinTone, 0.45), 0x3a2620, R.shade >= 3 ? 0.45 : 0.24)) : was.lip;
+    F.mouth.material = F.lipLow.material = g && g.lip != null ? cmat(g.lip) : tired ? cmat(mixHex(mixHex(lipTone(rig.skinTone, "m"), rig.skinTone, 0.45), 0x3a2620, R.shade >= 3 ? 0.45 : 0.24)) : was.lip;
     R.heavy = tired ? 0.17 : 0;
     // how he stands and walks
     rig.stoop = g && g.stoop || 0;

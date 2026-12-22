@@ -1667,6 +1667,61 @@
     return { torso: 1, arms: 1, legs: 1, jacket: 1, boxy: cut === "silk" || cut === "check" ? 0 : 1 };
   };
 
+  /* ---- THE STAGE ----------------------------------------------------------------------
+     A dancer's costume is made to be seen from the last row: stones, sequins,
+     satin, cut like a gymnast's and lined like one. Glamour, never undress:
+     the bodice closes at the collar bones, the legs are in tights or boots.
+       revue    a sequinned bodice and short trunks, tights     (worn: feathers)
+       cabaret  a satin waistcoat, a dress shirt front, a bow   (worn: tailcoat)
+       flapper  a beaded dress, stockings                       (worn: fringe)
+       gogo     a bright dress with a band of another, long boots (worn: swing)
+       disco    one piece of metal cloth, neck to ankle, a wide belt
+       show     a sequinned jacket over black, a stripe down the leg (men) */
+  PAINT.stage = function (P, c) {
+    const cut = c.cut || "revue", top = c.torso, acc = c.accent != null ? c.accent : 0xd9b24a, leg = c.legs != null ? c.legs : 0x2a2326, T = P.T, J = P.J, A = P.A, L = P.L, ALL = ["front", "back", "side"], tc = hx(top), ac = hx(acc);
+    // sequins: scales in rows, every one a little turned, so the cloth flickers as she moves
+    const sequins = (R, hex, y0, y1) => { const limb = R !== T && R !== J, dy = limb ? 0.05 : 0.021; let r = 0; for (let y = y0; y < y1; y += dy, r++) for (const col of ALL) { const n = (col === "front" ? 22 : 11) / (limb ? 3 : 1); for (let i = 0; i < n; i++) { const k = ((i * 7 + r * 5) % 11) / 11; R.rect(col, (i + (r & 1 ? 0.5 : 0)) / n, y, 0.62 / n, dy * 0.66, tone(hex, k > 0.8 ? 0.62 : k > 0.5 ? 0.20 : -0.16)); } } };
+    const stones = (R, col, pts, r) => { for (const p of pts) { R.dot(col, p[0], p[1], r * 1.5, tone(acc, -0.35)); R.dot(col, p[0], p[1], r, ac); R.dot(col, p[0] - r * 0.3, p[1] - r * 0.2, r * 0.4, "#ffffff"); } };
+    const tights = (y0) => { L.rect("side", 0.36, y0, 0.28, 1 - y0, "rgba(255,255,255,0.07)"); L.rect("front", 0.36, y0, 0.28, 1 - y0, "rgba(255,255,255,0.13)"); L.rect("back", 0.488, y0, 0.024, 1 - y0, tone(leg, -0.35)); };
+    T.fill(tc); L.fill(hx(leg));
+    if (cut === "revue") {
+      sequins(T, top, 0, 0.80);
+      for (const s of [-1, 1]) { T.poly("front", [[0.5, 0.80], [0.5 + s * 0.05, 0.80], [0.5 + s * 0.30, 0.10], [0.5 + s * 0.24, 0.06]], ac); }
+      stones(T, "front", [[0.5, 0.20], [0.5, 0.32], [0.5, 0.44], [0.5, 0.56], [0.5, 0.68]], 0.022); T.rect("front", 0.18, 0, 0.64, 0.045, ac); T.rect("back", 0, 0, 1, 0.045, ac); T.rect("side", 0, 0, 1, 0.045, ac);
+      for (const col of ALL) { L.rect(col, 0, 0, 1, 0.155, tc); L.rect(col, 0, 0.140, 1, 0.022, ac); } sequins(L, top, 0, 0.13); tights(0.17);
+      T.shade(); L.shade(); return { torso: 1, legs: 1, hips: 1, sleeves: "none", longGloves: c.gloves };
+    }
+    if (cut === "cabaret") {
+      T.poly("front", [[0.28, 0], [0.72, 0], [0.53, 0.42], [0.47, 0.42]], "#f2efe8"); for (const x of [0.44, 0.56]) T.rect("front", x, 0.05, 0.010, 0.22, "rgba(0,0,0,0.12)"); for (let i = 0; i < 2; i++) T.dot("front", 0.5, 0.20 + i * 0.09, 0.012, "#17181c"); paintBow(T, 0x17181c);
+      for (const s of [-1, 1]) T.poly("front", [[0.5 + s * 0.22, 0], [0.5 + s * 0.30, 0], [0.5 + s * 0.09, 0.44], [0.5 + s * 0.03, 0.42]], ac); for (let i = 0; i < 4; i++) T.dot("front", 0.5, 0.48 + i * 0.085, 0.014, ac); hemBand(T, tone(top, -0.3));
+      for (const col of ALL) { L.rect(col, 0, 0, 1, 0.155, tc); L.rect(col, 0, 0.140, 1, 0.020, tone(top, -0.35)); } tights(0.16); L.rect("side", 0.44, 0, 0.12, 0.15, ac);
+      J.fill(hx(c.coat != null ? c.coat : top)); for (const s of [-1, 1]) J.poly("front", [[0.5 + s * 0.20, 0], [0.5 + s * 0.33, 0], [0.5 + s * 0.40, 0.18], [0.5 + s * 0.30, 0.62]], ac); J.rect("back", 0.494, 0.1, 0.012, 0.9, "rgba(0,0,0,0.35)"); J.clear("cap", 0, 0, 1, 1); J.clearPoly("front", [[0.31, 0], [0.69, 0], [0.76, 1], [0.24, 1]]); for (const col of ALL) J.clear(col, 0, 0.84, 1, 0.16);
+      A.fill(hx(c.coat != null ? c.coat : top)); for (const col of ALL) { A.rect(col, 0, 0.88, 1, 0.09, ac); A.rect(col, 0, 0.97, 1, 0.03, "#f2efe8"); }
+      T.shade(); L.shade(); J.shade(); A.shade(); return { torso: 1, arms: 1, legs: 1, hips: 1, jacket: 1 };
+    }
+    if (cut === "flapper") {
+      sequins(T, top, 0.06, 0.80); for (const col of ALL) for (let y = 0.14; y < 0.76; y += 0.20) { const n = col === "front" ? 4 : 2; for (let i = 0; i < n; i++) { const x = i / n; T.poly(col, [[x, y], [x + 0.5 / n, y + 0.12], [x + 1 / n, y], [x + 1 / n, y + 0.025], [x + 0.5 / n, y + 0.145], [x, y + 0.025]], ac); } }
+      T.rect("front", 0, 0, 1, 0.05, ac); for (const col of ALL) L.rect(col, 0, 0, 1, 0.30, tone(top, -0.3)); tights(0.30); L.rect("front", 0, 0.955, 1, 0.045, ac);
+      T.shade(); L.shade(); return { torso: 1, legs: 1, hips: 1, sleeves: "none", longGloves: c.gloves };
+    }
+    if (cut === "gogo") {
+      for (const col of ALL) { T.rect(col, 0, 0.36, 1, 0.16, ac); T.rect(col, 0, 0.40, 1, 0.08, "#f4f1ea"); } T.rect("front", 0.30, 0, 0.40, 0.05, ac); hemBand(T, ac, 0.75, 0.05); T.dot("front", 0.5, 0.775, 0.035, "#f4f1ea");
+      for (const col of ALL) { L.rect(col, 0, 0, 1, 0.20, tc); L.rect(col, 0, 0.50, 1, 0.50, "#f4f1ea"); L.rect(col, 0, 0.50, 1, 0.020, "#cfcac0"); } L.rect("side", 0.47, 0.52, 0.06, 0.46, "#d8d3c8"); L.rect("front", 0.36, 0.20, 0.28, 0.30, "rgba(255,255,255,0.10)");
+      T.shade(); L.shade(); return { torso: 1, legs: 1, hips: 1, sleeves: "short" };
+    }
+    if (cut === "disco") {
+      A.fill(tc); L.fill(tc); sequins(T, top, 0, 0.80); sequins(A, top, 0, 0.88);
+      L.rect("front", 0.30, 0, 0.18, 1, tone(top, 0.34)); L.rect("front", 0.62, 0, 0.06, 1, tone(top, 0.16)); L.rect("front", 0.06, 0, 0.12, 1, tone(top, -0.22)); L.rect("back", 0.40, 0, 0.16, 1, tone(top, 0.26)); L.rect("back", 0.80, 0, 0.14, 1, tone(top, -0.2));      // (satin of metal: a leg's length of light)
+      T.poly("front", [[0.34, 0], [0.66, 0], [0.5, 0.22]], ac); hemBand(T, ac, 0.73, 0.09); T.dot("front", 0.5, 0.775, 0.045, "#fff6d8");
+      for (const col of ALL) A.rect(col, 0, 0.88, 1, 0.12, ac); L.rect("side", 0.40, 0, 0.20, 1, ac);
+      T.shade(); A.shade(); L.shade(); return { torso: 1, arms: 1, legs: 1, hips: 1 };
+    }
+    // show: his jacket
+    T.fill("#17181c"); T.poly("front", [[0.38, 0], [0.62, 0], [0.5, 0.22]], tone(0x17181c, 0.25)); J.fill(tc); sequins(J, top, 0, 1); for (const s of [-1, 1]) J.poly("front", [[0.5 + s * 0.14, 0], [0.5 + s * 0.30, 0], [0.5 + s * 0.35, 0.20], [0.5 + s * 0.14, 0.66]], ac); J.clear("cap", 0, 0, 1, 1); J.clearPoly("front", [[0.37, 0], [0.63, 0], [0.62, 1], [0.38, 1]]); A.fill(tc); sequins(A, top, 0, 0.92); for (const col of ALL) A.rect(col, 0, 0.92, 1, 0.08, ac);
+    L.rect("side", 0.43, 0, 0.14, 1, ac); L.rect("front", 0.494, 0, 0.012, 0.9, tone(leg, 0.12));
+    T.shade(); J.shade(); A.shade(); L.shade(); return { torso: 1, arms: 1, legs: 1, jacket: 1 };
+  };
+
   /* ---- THE MEN OUT OF THE DESERT -----------------------------------------------------
      No army's issue and no nation's or faith's marks: what they took, what they
      were given, what they had. c.cut:
@@ -3124,6 +3179,7 @@
       if (si < 0 || si >= SUIT_STYLES.length) si = 0;
       return "suit|" + si;
     }
+    if (id === "stage") return "stage|" + (c.cut || "revue") + "|" + (c.torso | 0) + "|" + (c.accent | 0) + "|" + (c.legs | 0) + "|" + (c.coat != null ? c.coat | 0 : -1);
     if (id === "militant") return "militant|" + (c.cut || "field") + (c.legsCamo ? "+" : "") + "|" + (c.torso | 0) + "|" + (c.collar | 0) + "|" + (c.legs | 0);
     // sleeping rough: one atlas per man in the table (city/outfits.js ROUGH), not per person
     if (id === "homeless") return "homeless|" + (c.look || "parka") + "|" + (c.torso | 0) + "|" + (c.collar | 0) + "|" + (c.legs | 0);
@@ -3897,13 +3953,14 @@
     if (ch._gloved == null && m && !m.map && m.color && m.color.getHex) return m.color.getHex();
     return ch.skinTone != null ? ch.skinTone : 0xcf9a72;
   }
-  function flatSleeves(ch, kind, hex) {
+  // glove: a glove to the elbow, in this colour (the hand is rec.colors.gloves)
+  function flatSleeves(ch, kind, hex, glove) {
     const s = ch.skinSlots, skin = rigSkin(ch);
     const sleeve = kind === "none" || hex == null ? skin : hex;
     const put = function (list, c) {
       if (list) for (let i = 0; i < list.length; i++) { const m = list[i]; if (m && !m.userData._cbzPart) m.material = cmat(c); }
     };
-    put(s.arms, sleeve); put(s.armsLower, skin);
+    put(s.arms, sleeve); put(s.armsLower, glove != null ? glove : skin);
   }
 
   /* THE SLEEVE HEADS (entities/character.js THE ARMHOLE AND THE SLEEVE HEAD):
@@ -4153,7 +4210,7 @@
     const xr = set.parts.fp ? tailorXR(ch) : 0;      // TAILORING: front (and fp===2: back) laid out in body units
     dress(s.torso, "torso", m, xr, set.parts.fp === 2);
     if (set.parts.arms) { dress(s.arms, "arm", m); dress(s.armsLower, "arm", m); }
-    else { restore(s.arms); restore(s.armsLower); if (set.parts.sleeves) flatSleeves(ch, set.parts.sleeves, set.bodyHex); }
+    else { restore(s.arms); restore(s.armsLower); if (set.parts.sleeves) flatSleeves(ch, set.parts.sleeves, set.bodyHex, set.parts.longGloves); }
     if (set.parts.legs) { dress(s.legs, "leg", m); dress(s.legsLower, "leg", m); }
     else { restore(s.legs); restore(s.legsLower); }
     // THE HIPS WEAR THE SKIRT. A dress / one-piece / derived-shorts garment

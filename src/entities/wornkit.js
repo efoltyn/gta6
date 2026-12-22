@@ -88,7 +88,9 @@
     if (!S || !P || !BS || !S.pel) return null;
     const hs = ch.group && ch.group.userData && ch.group.userData.humanScale, m = 1 / (hs > 0 ? hs : 0.7), rings = new Map();
     const ring = (y) => { const k = Math.round(y * 200); let r = rings.get(k); if (!r) rings.set(k, r = BS.outline(ch, y)); return r; };
-    const reach = (y, th) => { const q = BS.at(ring(y), ((th % TAU) + TAU) % TAU); return Math.hypot(q[0], q[1]); };
+    // (the outline knows a seat only roughly: what hangs over one has to clear it)
+    const seat = (y, th) => { const c = -Math.cos(th); return c > 0 && S.gluteBack && y > S.pBot && y < S.pTop + 0.03 ? S.gluteBack(y) * Math.pow(c, 0.7) * 0.9 : 0; };
+    const reach = (y, th) => { const q = BS.at(ring(y), ((th % TAU) + TAU) % TAU); return Math.hypot(q[0], q[1]) + seat(y, th); };
     return { S, P, m, ch, reach, out(y, th, off) { const r = reach(y, th) + (off || 0); return [Math.sin(th) * r, y, Math.cos(th) * r]; } };
   }
 
@@ -103,7 +105,7 @@
     for (let r = 0; r <= R; r++) {
       const t = r / R, row = [];
       for (let k = 0; k <= N; k++) {
-        const g = lerp(o.shut || 0.02, o.gap, Math.pow(t, 0.8)), th = lerp(g, TAU - g, k / N), y = lerp(yT, yB + hem[k], t);
+        const g = lerp(o.shut || 0.02, o.gap, Math.pow(t, 0.8)), th = lerp(g, TAU - g, k / N), low = o.back != null ? lerp(yB, Math.max(0.05 * B.m, S.hipY * (1 - o.back)), sm01((0.35 - Math.cos(th)) / 1.0)) : yB, y = lerp(yT, low + hem[k], t);
         // (over the hips it lies on them; under them it falls)
         const u = cl01((yH - y) / Math.max(0.1, yH - yB)), base = y > yH ? B.reach(y, th) : B.reach(yH, th);
         const side = Math.abs(Math.sin(th)), wave = Math.sin(th * 9 + 1.3 * Math.sin(th * 2 + o.seed)) * 0.6 + Math.sin(th * 17 + o.seed) * 0.4;
@@ -350,6 +352,18 @@
     }
   }
 
+  // a feather from a, along the direction d (unit), L long, w wide, curling by c toward (0, -1, back)
+  function feather(M, a, d, L, w, c, hex, seed) {
+    const K = 8, rows = [], s = Math.hypot(d[0], d[2]) || 1, u = Math.abs(d[1]) > 0.95 ? [1, 0, 0] : [d[2] / s, 0, -d[0] / s];
+    const v = [u[1] * d[2] - u[2] * d[1], u[2] * d[0] - u[0] * d[2], u[0] * d[1] - u[1] * d[0]];
+    for (let j = 0; j <= K; j++) {
+      const t = j / K, ww = w * Math.pow(Math.sin(Math.PI * Math.min(1, 0.08 + 0.90 * t)), 0.6), p = [a[0] + d[0] * L * t, a[1] + d[1] * L * t - c * L * t * t, a[2] + d[2] * L * t], row = [];
+      for (const q of [-1, -0.45, 0, 0.45, 1]) { const e = 1 + 0.14 * Math.sin(j * 4.7 + q * 6 + seed); row.push([p[0] + u[0] * ww * q * e + v[0] * 0.02 * q * q, p[1] + u[1] * ww * q * e + v[1] * 0.02 * q * q, p[2] + u[2] * ww * q * e + v[2] * 0.02 * q * q, dim(hex, (q === 0 ? 0.70 : 0.86 + 0.14 * hash(j * 5 + ((q * 4) | 0), seed)) * (0.86 + 0.14 * t)), 0, q === 0 ? 0.3 : 0]); }
+      rows.push(row);
+    }
+    M.sheet(rows, false);
+  }
+
   /* ---- THE KINDS ---------------------------------------------------------------
      plastic: drawn on the shiny material. bent: how far whoever wears it stoops
      (rad; his record in city/outfits.js reads it back, see STOOP below). */
@@ -421,6 +435,26 @@
       const z = B.reach(y, 0) + 0.026, disc = (a, b, zz, hex) => { const o = [], i = []; for (let k = 0; k <= 16; k++) { const g = k / 16 * TAU; o.push([Math.sin(g) * a * m, y + Math.cos(g) * b * m, zz - 0.004, dim(hex, 0.8), 0, 0]); i.push([0, y, zz + 0.006, hex, 0, 0]); } M.sheet([i, o], false); };
       disc(0.047, 0.033, z, 0xd8b04c); disc(0.030, 0.019, z + 0.008, 0xefe2b8);
     } },
+    // ---- the stage ----
+    // a showgirl's tail: feathers in a fan from the small of the back, over a short skirt of them
+    feathers: { tint: true, build(M, B) {
+      const S = B.S, m = B.m, y = S.pTop + 0.005 * m, zb = -B.reach(y, Math.PI) - 0.02;
+      for (let row = 0; row < 2; row++) for (let i = 0; i < (row ? 9 : 13); i++) {
+        const n = row ? 9 : 13, g = (i / (n - 1) * 2 - 1) * (row ? 1.15 : 1.45), up = row ? 0.10 : 0.95, bk = row ? -0.75 : -0.42, l = Math.hypot(Math.sin(g), up + 0.6 * Math.cos(g), bk), d = [Math.sin(g) / l, (up + 0.6 * Math.cos(g)) / l, bk / l];
+        feather(M, [Math.sin(g) * 0.10 * m, y - 0.02 * m * row, zb + 0.02 * Math.abs(g)], d, (row ? 0.44 : 0.80) * m, 0.068 * m, row ? 0.75 : 0.34, 0xffffff, i * 3 + row * 40);
+      }
+      for (let i = 0; i < 16; i++) { const th = lerp(0.95, TAU - 0.95, i / 15), p = B.out(S.pTop - 0.01 * m, th, 0.018), l = Math.hypot(Math.sin(th) * 0.55, -0.85, Math.cos(th) * 0.55); feather(M, p, [Math.sin(th) * 0.55 / l, -0.85 / l, Math.cos(th) * 0.55 / l], 0.25 * m, 0.045 * m, 0.10, 0xffffff, 90 + i); }
+    } },
+    // a dress of fringe: three tiers of threads that swing apart, to the knee
+    fringe: { tint: true, build(M, B) {
+      const S = B.S, m = B.m;
+      skirts(M, B, { hex: 0x9a9a9a, len: 0.40, flare: 0.04, off: 0.5, wave: 0.2, gap: 0.0, shut: 0.0, up: 0.0, torn: 0, seed: 7, dirt: 0 });
+      for (let tier = 0; tier < 3; tier++) { const N = 46, y0 = lerp(S.pTop + 0.005 * m, S.hipY * 0.72, tier / 2), L = 0.185 * m; for (let i = 0; i < N; i++) { const th = i / N * TAU, w = Math.PI / N * 0.86, r0 = B.reach(Math.max(S.hipY - 0.02, y0), th) + 0.046 + 0.030 * tier / 2, r1 = r0 + 0.022 + 0.030 * hash(i, tier), l = L * (0.88 + 0.2 * hash(i, tier + 4)), c = 0.78 + 0.22 * hash(i, tier + 9), at = (a, r, y, k) => [Math.sin(a) * r, y, Math.cos(a) * r, dim(0xffffff, c * k), 0, 0]; M.sheet([[at(th - w, r0, y0, 1), at(th + w, r0, y0, 1)], [at(th - w * 0.7, (r0 + r1) / 2 + 0.006, y0 - l * 0.5, 0.92), at(th + w * 0.7, (r0 + r1) / 2 + 0.006, y0 - l * 0.5, 0.92)], [at(th - w * 0.35, r1, y0 - l, 0.72), at(th + w * 0.35, r1, y0 - l, 0.72)]], false); } }
+    } },
+    // a short round skirt that stands out
+    swing: { tint: true, build(M, B) { skirts(M, B, { hex: 0xffffff, len: 0.36, flare: 0.34, off: 0.4, wave: 1.5, gap: 0.0, shut: 0.0, up: 0.02, torn: 0, seed: 12, dirt: 0, cols: 44 }); } },
+    // a tail coat: cut away in front, to the calf behind
+    tailcoat: { tint: true, build(M, B) { skirts(M, B, { hex: 0xffffff, len: 0.06, back: 0.62, flare: 0.06, off: 0.6, wave: 0.4, gap: 1.15, shut: 0.50, up: 0.06, torn: 0, seed: 33, dirt: 0 }); } },
     // ---- the men out of the desert ----
     // a chest rig: four long magazines across the belly, a harness, a radio
     rig: { build(M, B) { chestRig(M, B, 0x8a774e, 4); } },
@@ -471,7 +505,7 @@
     if (K.bent) { const k = Math.tan(K.bent), y0 = B.S.pTop; for (let i = 0; i < M.p.length; i += 3) if (M.p[i + 1] < y0) M.p[i + 2] += k * (y0 - M.p[i + 1]); }
     // whatever that did, cloth lies on a seat and not in it
     for (let i = 0; i < M.p.length; i += 3) {
-      const y = M.p[i + 1]; if (y > B.S.pTop + 0.02 || y < B.S.pBot) continue;
+      const y = M.p[i + 1]; if (y > B.S.pTop + 0.06 || y < B.S.pBot) continue;
       const x = M.p[i], z = M.p[i + 2], r = Math.hypot(x, z) || 1, need = B.reach(y, Math.atan2(x, z)) + 0.034;
       if (r < need) { M.p[i] = x * need / r; M.p[i + 2] = z * need / r; }
     }

@@ -2033,7 +2033,7 @@
     hunter: 1, ranger: 1, hiker: 1, farmer: 1, fisherman: 1, mariner: 1, lifeguard: 1,
     ski: 1, ski_patrol: 1, groundcrew: 1, cabincrew: 1, bartender: 1, driver: 1,
     housekeeping: 1, athletic: 1, pitcrew: 1, marshal: 1, racer: 1,
-    leather: 1, tactical: 1, designer: 1, suit: 1, tuxedo: 1, homeless: 1, militant: 1,
+    leather: 1, tactical: 1, designer: 1, suit: 1, tuxedo: 1, homeless: 1, militant: 1, stage: 1,
   };
   function minorBanned(rec) {
     if (!rec) return false;                      // null = plain civvies, always fine
@@ -2354,6 +2354,7 @@
     const jf = jobFit(spec.job);
     const a = spec.archetype || "";
     const seed = Math.abs((spec.seed | 0) || 0);
+    if (a === "dancer" || /\bdancer\b|\bshowgirl\b|\bburlesque\b|\bcabaret\b/i.test(spec.job || "")) return stageFit(spec, seed);
     if (a === "militant" || /\bmilitant\b|\binsurgent\b|\bguerrilla\b|\bterrorist\b/i.test(spec.job || "")) return militantFit(spec, seed);
     if (jf) {
       // An affluent whale with a white-collar job (executive/banker/lawyer/accountant)
@@ -2441,6 +2442,40 @@
       .filter(function (r) { return !!r; });
     if (!pool.length) return null;
     return pool[seed % pool.length];
+  }
+
+  /* ---- THE STAGE ---------------------------------------------------------------------
+     Owner: "make all outfits of all roles ... strippers". Dancers in this city are
+     on a stage, in costume: feathers, a top hat and tails, fringe, white boots,
+     metal cloth. Glamour and never undress (clothes.js PAINT.stage), adults only.
+     Asked for with job "dancer" / "showgirl" / "go-go dancer" / "burlesque" or
+     { archetype: "dancer" }. */
+  const RUBY = 0xb3122e, EMERALD = 0x0f7a54, SAPPHIRE = 0x1e3fae, GOLD = 0xd9a93a, SILVER = 0xc3c9d4, PINK = 0xe2478f, NOIR = 0x17181c, IVORY = 0xf2ece0;
+  const STAGE_F = [
+    { cut: "revue", torso: RUBY, accent: GOLD, legs: 0x5a3b34, worn: "feathers", wornHex: RUBY, hat: "plume", hatHex: RUBY, gloves: RUBY, hair: "bun" },
+    { cut: "revue", torso: SAPPHIRE, accent: SILVER, legs: 0x3b3a4c, worn: "feathers", wornHex: IVORY, hat: "plume", hatHex: IVORY, hatAcc: SILVER, gloves: IVORY, hair: "bun" },
+    { cut: "cabaret", torso: RUBY, coat: NOIR, accent: GOLD, legs: 0x232226, worn: "tailcoat", wornHex: NOIR, hat: "tophat", hatHex: NOIR, hatAcc: RUBY, gloves: IVORY, hair: "long" },
+    { cut: "cabaret", torso: NOIR, coat: EMERALD, accent: SILVER, legs: 0x232226, worn: "tailcoat", wornHex: EMERALD, hat: "tophat", hatHex: EMERALD, hatAcc: NOIR, gloves: NOIR, hair: "curly" },
+    { cut: "flapper", torso: GOLD, accent: NOIR, legs: 0x4a3830, worn: "fringe", wornHex: GOLD, hat: "plume:one", hatHex: NOIR, hatAcc: GOLD, gloves: NOIR, hair: "bob" },
+    { cut: "flapper", torso: EMERALD, accent: SILVER, legs: 0x3a3634, worn: "fringe", wornHex: EMERALD, hat: "plume:one", hatHex: IVORY, hatAcc: SILVER, gloves: IVORY, hair: "bob" },
+    { cut: "gogo", torso: PINK, accent: 0xf28c1e, legs: 0x6b4a40, shoes: IVORY, worn: "swing", wornHex: PINK, foot: "cowboy", hair: "long" },
+    { cut: "gogo", torso: 0x1aa3b8, accent: 0xf2c21e, legs: 0x5a4a48, shoes: IVORY, worn: "swing", wornHex: 0x1aa3b8, foot: "cowboy", hair: "bob" },
+    { cut: "disco", torso: SILVER, accent: 0x7b3fd0, legs: SILVER, shoes: SILVER, foot: "cowboy", hair: "curly" },
+  ];
+  const STAGE_M = [
+    { cut: "show", torso: GOLD, accent: NOIR, legs: NOIR, hat: "tophat", hatHex: NOIR, hatAcc: GOLD, gloves: IVORY },
+    { cut: "show", torso: RUBY, accent: NOIR, legs: NOIR, hat: "trilby", hatHex: NOIR, hatAcc: RUBY },
+    { cut: "disco", torso: 0x5a2fb0, accent: GOLD, legs: 0x5a2fb0, shoes: IVORY, foot: "cowboy", hair: "afro" },
+  ];
+  const _stage = Object.create(null);
+  function stageFit(spec, seed) {
+    const fem = isFem(spec), L = fem ? STAGE_F : STAGE_M, i = h32(seed, 227) % L.length, R = L[i], key = (fem ? "f" : "m") + i;
+    return _stage[key] || (_stage[key] = {
+      id: "stage", name: fem ? "Revue Costume" : "Showman's Sequins", tier: "fit", who: "the stage", price: 0, drip: 8, footwear: R.foot || "oxford", worn: R.worn, wornHex: R.wornHex,
+      cap: !!R.hat, hat: R.hat, capColor: R.hatHex, capAccent: R.hatAcc,
+      colors: { cut: R.cut, torso: R.torso, coat: R.coat, arms: R.coat != null ? R.coat : R.torso, collar: R.torso, accent: R.accent, legs: R.legs, shoes: R.shoes != null ? R.shoes : R.torso === GOLD ? GOLD : NOIR, gloves: R.gloves },
+      groom: { hair: R.hair, lip: fem ? 0xa3172b : undefined },
+    });
   }
 
   /* ---- THE MEN OUT OF THE DESERT ---------------------------------------------------

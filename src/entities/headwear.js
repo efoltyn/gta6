@@ -1164,6 +1164,7 @@
       cowboy:   { hc: 0.288, taper: 0.09, pinch: 0.044, crease: 0.068, side: 0.058, reach: 0.255, lat: 1.24, curl: 0.180, ribbon: 0.032 },
       bucket:   { hc: 0.228, taper: 0.14, round: 1, reach: 0.146, lat: 1.18, slope: 0.072 },
       sun:      { hc: 0.262, dome: 1, reach: 0.34, lat: 1.18, droop: 0.092, wave: 0.018, ribbon: 0.040 },
+      tophat:   { hc: 0.430, taper: -0.03, reach: 0.105, lat: 1.18, curl: 0.075, ribbon: 0.060 },
       campaign: { hc: 0.296, montana: 1, reach: 0.235, lat: 1.22, flat: 1, ribbon: 0.034 },
     }[kind];
     const bandY = kind === "bucket" || kind === "sun" ? band([[0, 0.460], [1.57, 0.436], [PI, 0.426]]) : HAT_BAND;
@@ -1495,6 +1496,26 @@
       tube(P("tail"), tp, tn, (u) => lerp(0.04, 0.026, u), 0.005, false, 4);
     }
     return { P, cover: { slice: [(a) => B(a) - 0.03, (a) => B(a) + 0.03], room: () => HA + 0.004 } };
+  }
+
+  /* PLUMES: a band of stones across the brow and feathers standing up behind it,
+     a fan of them (a showgirl's) or one at the temple (v "one", a flapper's). */
+  function buildPlume(lod, form, v) {
+    const H = Head(form), P = parts(), seg = Q(lod, 40, 20), B = band([[0, 0.492], [1.57, 0.452], [PI, 0.430]]), pts = [], nr = [], one = v === "one";
+    for (let i = 0; i < seg; i++) { const a = i / seg * TAU, pr = H.project(H.hitAE(a, H.bandE(a, B(a))), HA + 0.007); pts.push(pr.p); nr.push(pr.n); }
+    tube(P("accent"), pts, nr, one ? 0.030 : 0.042, 0.016, true, 6);
+    const jewel = H.project([one ? 0.22 : 0, B(0) + 0.012, 0.3], HA + 0.016); ellipsoidPart(P("accent"), jewel.p, jewel.n, [0, 1, 0], one ? 0.026 : 0.034, one ? 0.034 : 0.046, 0.016, 8);
+    const list = one ? [[0.30, 0.25, 0.34]] : [-1.12, -0.84, -0.56, -0.28, 0, 0.28, 0.56, 0.84, 1.12].map((g) => [g, 0.44 - 0.10 * Math.abs(g), 0]);
+    list.forEach(([g, L, side], n) => {
+      const root = side ? H.project([side, B(1) + 0.02, 0.16], HA + 0.014).p : [Math.sin(g) * 0.13, 0.555 - 0.05 * g * g, -0.045], G = [], K = Q(lod, 9, 5);
+      for (let j = 0; j <= K; j++) {
+        const t = j / K, w = (one ? 0.045 : 0.066) * Math.pow(Math.sin(PI * Math.min(1, 0.10 + 0.88 * t)), 0.65), bend = 0.16 * t * t * (one ? 1.3 : 1), cx = root[0] + Math.sin(g) * L * t, cy = root[1] + Math.cos(g) * L * t - (one ? 0 : 0.05 * t * t), cz = root[2] - bend, row = [];
+        for (const u of [-1, -0.5, 0, 0.5, 1]) { const ed = 1 + (lod ? 0 : 0.16 * Math.sin(j * 5.1 + u * 7 + n)); row.push([cx + Math.cos(g) * w * u * ed, cy - Math.sin(g) * w * u * ed - 0.016 * Math.abs(u), cz + 0.020 * u * u - (n & 1 ? 0.012 : 0)]); }
+        G.push(row);
+      }
+      slab(P, G, false, 0.004, () => [0, 0, 1], { top: "main", bottom: "main", edge: "main" });
+    });
+    return { P, cover: { slice: [(a) => B(a) - 0.026, (a) => B(a) + 0.026], room: () => HA + 0.004 } };
   }
 
   /* THE TURBAN: a length of cloth WOUND round the head, not a cap. Under it a
@@ -2109,6 +2130,8 @@
     cowboy: (l, f, v) => buildBrimmed(l, f, "cowboy", v),
     bucket: (l, f, v) => buildBrimmed(l, f, "bucket", v),
     sun: (l, f, v) => buildBrimmed(l, f, "sun", v),
+    tophat: (l, f, v) => buildBrimmed(l, f, "tophat", v),
+    plume: (l, f, v) => buildPlume(l, f, v),
     campaign: (l, f, v) => buildBrimmed(l, f, "campaign", v),
     hardhat: (l, f) => buildHardhat(l, f),
     beanie: (l, f) => buildBeanie(l, f),
@@ -2326,6 +2349,8 @@
     shemagh:   { surf: "twill", rough: 0.92, metal: 0.01, bump: 0.011 },
     hijab:     { surf: "twill", rough: 0.88, metal: 0.01, bump: 0.007 },
     hood:      { surf: "twill", rough: 0.95, metal: 0.00, bump: 0.012 },
+    tophat:    { surf: "satin", rough: 0.38, metal: 0.04, bump: 0.003, envI: 0.75 },
+    plume:     { surf: "satin", rough: 0.60, metal: 0.02, bump: 0.004, envI: 0.55 },
     balaclava: { surf: "knit",  rough: 0.96, metal: 0.00, bump: 0.018 },
     fedora:    { surf: "felt",  rough: 0.95, metal: 0.00, bump: 0.012 },
     trilby:    { surf: "felt",  rough: 0.95, metal: 0.00, bump: 0.012 },
@@ -2347,7 +2372,7 @@
     ballcap: [0x22262e], peaked: [0x1b2233, 0x0e0f12], milcap: [0x44503a], fedora: [0x3b3a38, 0x151414], trilby: [0x5a5550, 0x1b1a19],
     cowboy: [0x8a6a44, 0x3a2615], bucket: [0x6b7152], sun: [0xe6d3a3, 0x3a2e24], campaign: [0x8a7752, 0x4a3218], hardhat: [0xe8c020],
     beanie: [0x2a2d33], beret: [0x6a1a1e], durag: [0x121316], bandana: [0xa0282a], headband: [0xa0282a], turban: [0x1f3a6b],
-    shemagh: [0xd9d2c0, 0x121212], hijab: [0x2b2d3a], hood: [0x2f3136], balaclava: [0x17181b], ballistic: [0x4a4d3a], pasgt: [0x4c5236], b6b47: [0x55593f, 0x3b3d2e], riot: [0x14161b], moto: [0x121417, 0xc02828], race: [0xe8e8e8, 0xc41e1e],
+    shemagh: [0xd9d2c0, 0x121212], hijab: [0x2b2d3a], hood: [0x2f3136], balaclava: [0x17181b], tophat: [0x141518, 0x7a1b2c], plume: [0xf0ece2, 0xd9b24a], ballistic: [0x4a4d3a], pasgt: [0x4c5236], b6b47: [0x55593f, 0x3b3d2e], riot: [0x14161b], moto: [0x121417, 0xc02828], race: [0xe8e8e8, 0xc41e1e],
   };
   function roleMat(kind, role, color, accent) {
     const def = DEFAULTS[kind] || [0x333333];
