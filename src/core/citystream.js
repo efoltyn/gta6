@@ -994,6 +994,8 @@
       if (it && it.return) { try { it.return(); } catch (e) {} }               // (a resumable builder: its `finally`s run)
       adoptCapture(job, A);
     }
+    // (half settled: to the end first. A merge that was left lying would be taken up by the next one, over what is freed here)
+    if (job._settleIt) { try { while (!settlePiece(job)) {} } catch (e) {} job._settleIt = null; }
     job._settleStep = null; job._settleG = null;
     // its children first (built ones are freed; queued ones simply leave: the
     // parent's next run queues them again)
@@ -1188,7 +1190,7 @@
     if (L && own) for (let i = 0; i < own.length; i++) L.push(own[i]);
     try { fn(); } finally { if (L && own) L.length = n; }
   }
-  function settleGroup(job) {
+  function* settleGroup(job) {
     // LATE CONTENT IS BATCHED LIKE BOOT CONTENT. What the job added under the
     // city root moves into one identity group, and that group gets the same
     // passes the boot world got (core/batch.js merge, local instancing): a
@@ -1206,24 +1208,25 @@
         job._settleG = G;
         job.objs = job.objs.filter(function (it) { return mine.indexOf(it) < 0; });
         job.objs.push({ o: G, parent: root });
-        withBlockers(job, function () { try { CBZ.batchStaticUnder(G); } catch (e) { console.error("[stream batch " + (job.name || "?") + "]", e); } });
+        try { yield* CBZ.stepped(CBZ.batchStaticUnder, null, [G]); } catch (e) { console.error("[stream batch " + (job.name || "?") + "]", e); }
       }
     }
   }
-  function settleInstAndSpill(job) {
+  function* settleInstAndSpill(job) {
     const G = job._settleG;
     job._settleG = null;
-    if (G) withBlockers(job, function () { try { if (CBZ.instanceStaticUnder) CBZ.instanceStaticUnder(G); } catch (e) {} });
+    if (G && CBZ.instanceStaticUnder) try { yield* CBZ.stepped(CBZ.instanceStaticUnder, null, [G]); } catch (e) {}
     if (job.spill == null) { try { measureSpill(job); } catch (e) {} }
   }
-  function settleFreeze(job) {
+  function* settleFreeze(job) {
     for (const it of job.objs || []) {
       // a builder's cached geometry may have been packed away with a job
       // parked earlier (packing only sees what the scene draws at the time):
       // what this job draws comes back first, as unpark() does for its own
       try { expandTree(it.o); } catch (e) {}
-      try { CBZ.freeStaticArrays(it.o); } catch (e) {}
-      try { if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(it.o); } catch (e) {}
+      yield;
+      try { yield* CBZ.stepped(CBZ.freeStaticArrays, null, [it.o]); } catch (e) {}
+      try { if (CBZ.freezeStaticUnder) yield* CBZ.stepped(CBZ.freezeStaticUnder, null, [it.o]); } catch (e) {}
     }
   }
   function settleAttach(job) {
@@ -1243,20 +1246,29 @@
     job._settleG = null;
     job.state = "built";
   }
+  /* A PARCEL SETTLES IN PIECES of a few milliseconds (config.js CBZ.steps): merged, pooled,
+     its arrays given back, frozen. It was three pieces, and the first of a tower's was as
+     long as the tower is big. The merge and the pools see the parcel's own blockers
+     among the live ones for as long as each piece runs. */
+  function* settleMerge(job) { yield* settleGroup(job); yield; yield* settleInstAndSpill(job); }
+  // one piece; true when all of it is done but the joining
+  function settlePiece(job) {
+    if (!job._settleIt) { job._settleIt = [settleMerge(job), settleFreeze(job)]; job._settleStep = 0; }
+    const it = job._settleIt[job._settleStep];
+    let r; if (job._settleStep === 0) withBlockers(job, function () { r = it.next(); }); else r = it.next();
+    if (!r.done) return false;
+    if (++job._settleStep < 2) return false;
+    job._settleIt = null;
+    return true;
+  }
   function settleStep(job) {
-    const s = job._settleStep | 0;
     job.state = "building";
-    if (s === 0) { settleGroup(job); job._settleStep = 1; return false; }
-    if (s === 1) { settleInstAndSpill(job); job._settleStep = 2; return false; }
-    if (s === 2) { settleFreeze(job); job._settleStep = 3; return false; }
+    if (!settlePiece(job)) return false;
     settleAttach(job);
     return true;
   }
   function settle(job) {
-    const s = job._settleStep != null ? (job._settleStep | 0) : 0;
-    if (s <= 0) settleGroup(job);
-    if (s <= 1) settleInstAndSpill(job);
-    if (s <= 2) settleFreeze(job);
+    while (!settlePiece(job)) {}
     settleAttach(job);
   }
 
@@ -1867,7 +1879,11 @@
       if (force) {
         const b0 = performance.now();
         if (ms && b0 - t0 > ms) { CBZ.streamStats.ms.plan += b0 - t0; firstMs += b0 - t0; return false; }
-        while (!bringIn(j, false)) {} firstN++;
+        // (a tower is a second of work: the caller's time is up between two of its steps too.
+        // It keeps its place, stepping, and the next call goes on with it)
+        while (!bringIn(j, false)) if (ms && performance.now() - t0 > ms) { stepping = j; const d = performance.now() - t0; CBZ.streamStats.ms.plan += d; firstMs += d; return false; }
+        if (stepping === j) stepping = null;
+        firstN++;
         if (list.length < 90) list.push([j.name || "?", Math.round(performance.now() - b0), Math.round(j._key)]);
         continue;
       }
