@@ -1172,6 +1172,7 @@
     return parts;
   }
   function applyBrandFace(root, brandKey, ctx) {
+    if (ctx && CBZ.carHero && CBZ.carHero[ctx.style] && CBZ.carHero[ctx.style].dress) { plate(root, ctx, -1, ctx.heroPlateY || 0.62, 0.0); return; }      // it has a face of its own (city/carfuria.js), built with the body
     const face = FACES[brandKey] || FACES.bison;
     let per = faceCache.get(ctx);
     if (!per) { per = new Map(); faceCache.set(ctx, per); }
