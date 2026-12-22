@@ -6387,6 +6387,16 @@
           else { m.position.set(f.out * (halfN + 0.38), cy, 0); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
           m.renderOrder = 2; bgroup.add(m);
         },
+        // a painted panel on a wall: centre (t along the face, y), n off it, a
+        // shared textured material and the part of its sheet [u0, v0, u1, v1]
+        wallAd: function (f, t, y, w, h, n, mat, uv) {
+          const g = new THREE.PlaneGeometry(w, h), q = g.attributes.uv, o = f.out * (f.halfN + n);
+          for (let i = 0; i < q.count; i++) q.setXY(i, uv[0] + q.getX(i) * (uv[2] - uv[0]), uv[1] + q.getY(i) * (uv[3] - uv[1]));
+          const m = new THREE.Mesh(g, mat);
+          if (f.horiz) { m.position.set(t, y, o); m.rotation.y = f.out > 0 ? 0 : Math.PI; }
+          else { m.position.set(o, y, t); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
+          m.receiveShadow = true; m.name = "wall-ad"; bgroup.add(m);
+        },
         seal: function (f, cy, r, kind) {
           if (!CBZ.civicSealTex || r < 0.4) return;
           const halfN = (f.horiz ? d : w) / 2;
@@ -6434,6 +6444,8 @@
         ctxC.beam = function (x0, y0, z0, x1, y1, z1) { if (inside(x0, z0, 0) && inside(x1, z1, 0)) return beam0.apply(this, arguments); };
         // how far a dressing may stand out from face s before the fence cuts it
         ctxC.room = function (s) { return PARTY && PARTY[s] ? 0 : RR; };
+        const ad0 = ctxC.wallAd;
+        ctxC.wallAd = function (f, t, y, w, h, n) { if (ctxC.room(f.s) >= n) return ad0.apply(this, arguments); };
         ctxC.dbox = clipBox(ctxC.dbox);
         ctxC.lbox = clipBox(ctxC.lbox);
         ctxC.solid = clipBox(ctxC.solid);
