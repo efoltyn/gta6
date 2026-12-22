@@ -4,7 +4,11 @@
 	vec3 cbzSpotN;
 	float cbzSpotL;`).replace(POINT,POINT+`
 		if ( cbzEyeR.z > 0.0 && pointLight.decay > 2.05 && pointLight.decay < 2.15 ) directLight.color *= smoothstep( 0.18, 0.56, `+RISE+" );")+SPOT+["","		cbzSpotN = geometryNormal;","		if ( cbzEyeR.z > 0.0 ) {","			cbzSpotN = nonPerturbedNormal;","			cbzSpotL = dot( cbzSpotN, directLight.direction );","			directLight.color *= cbzLampOn( cbzSpotL, dot( geometryViewDir, directLight.direction ), material.diffuseColor ) * cbzGrain( dot( geometryNormal, directLight.direction ), cbzSpotL, length( vViewPosition ) );","			directLight.color *= cbzSkirt( smoothstep( spotLight.coneCos, spotLight.penumbraCos, dot( directLight.direction, spotLight.direction ) ) );","			if ( spotLight.decay > 3.05 && spotLight.decay < 3.25 ) directLight.color *= smoothstep( - 0.20, - 0.10, "+RISE+" );","		}"].join(`
-`)+src.slice(at+SPOT.length,end)+"RE_Direct( directLight, geometryPosition, cbzSpotN,"+src.slice(end+REST.length)}SC.lights_fragment_begin+=["","#if defined( RE_IndirectDiffuse )","  vec3 cbzNear = vec3( 0.0 );","  if ( cbzEyeR.y > 0.0 ) {","    float cbzEyeK = 1.0 - smoothstep( cbzEyeR.x, cbzEyeR.y, length( vViewPosition ) );","    cbzEyeK *= 0.55 + 0.45 * saturate( dot( geometryNormal, geometryViewDir ) );","    cbzEyeK *= 0.40 / ( 0.12 + dot( material.diffuseColor, vec3( 0.2126, 0.7152, 0.0722 ) ) );","    cbzNear = cbzEye.rgb * cbzEyeK;","  }","  #ifndef CBZ_SELF_LIT","  if ( cbzRoomC.w > 0.0 ) cbzNear = max( cbzNear, cbzRoom( - vViewPosition, geometryNormal ) );","  #endif","  if ( cbzFlameA.w > 0.0 ) cbzNear += cbzFlame( - vViewPosition, geometryNormal );","  irradiance += cbzNear;","#endif",""].join(`
+`)+src.slice(at+SPOT.length,end)+"RE_Direct( directLight, geometryPosition, cbzSpotN,"+src.slice(end+REST.length)}SC.lights_fragment_begin=`#if defined( CBZ_LOOK ) && defined( PHONG )
+	material.diffuseColor *= 1.0 - 0.49 * cbzEyeR.z;
+	material.specularColor *= 1.0 - 0.60 * cbzEyeR.z;
+#endif
+`+SC.lights_fragment_begin+["","#if defined( RE_IndirectDiffuse )","  vec3 cbzNear = vec3( 0.0 );","  if ( cbzEyeR.y > 0.0 ) {","    float cbzEyeK = 1.0 - smoothstep( cbzEyeR.x, cbzEyeR.y, length( vViewPosition ) );","    cbzEyeK *= 0.55 + 0.45 * saturate( dot( geometryNormal, geometryViewDir ) );","    cbzEyeK *= 0.40 / ( 0.12 + dot( material.diffuseColor, vec3( 0.2126, 0.7152, 0.0722 ) ) );","    cbzNear = cbzEye.rgb * cbzEyeK;","  }","  #ifdef CBZ_LOOK","  if ( cbzEyeR.z > 0.0 ) {","    float cbzFaceK = cbzEyeR.z * ( 1.0 - smoothstep( 6.0, 14.0, length( vViewPosition ) ) );","    cbzFaceK *= 0.55 + 0.45 * saturate( dot( geometryNormal, geometryViewDir ) );","    cbzFaceK *= 0.20 / ( 0.04 + dot( material.diffuseColor, vec3( 0.2126, 0.7152, 0.0722 ) ) );","    cbzNear = max( cbzNear, vec3( 1.02, 1.0, 1.04 ) * cbzFaceK );","  }","  #endif","  #ifndef CBZ_SELF_LIT","  if ( cbzRoomC.w > 0.0 ) cbzNear = max( cbzNear, cbzRoom( - vViewPosition, geometryNormal ) );","  #endif","  if ( cbzFlameA.w > 0.0 ) cbzNear += cbzFlame( - vViewPosition, geometryNormal );","  irradiance += cbzNear;","#endif",""].join(`
 `)}(),function(){if(!THREE.ShaderChunk)return;const wantHeight=!!CBZ.CONFIG.RENDER_HEIGHT_FOG_V1,wantGrade=!!(CBZ.CONFIG.RENDER_FOG_GRADE_V1&&toneMode);if(!wantHeight&&!wantGrade)return;const parsV=THREE.ShaderChunk.fog_pars_vertex,vtx=THREE.ShaderChunk.fog_vertex,parsF=THREE.ShaderChunk.fog_pars_fragment,frg=THREE.ShaderChunk.fog_fragment;if(typeof parsV!="string"||typeof vtx!="string"||typeof parsF!="string"||typeof frg!="string"||frg.indexOf("fogColor")<0)return;const CAM_Y="( -dot( viewMatrix[1].xyz, viewMatrix[3].xyz ) )";THREE.ShaderChunk.fog_pars_vertex=parsV+`
 #ifdef USE_FOG
   varying float cbzFogY;
@@ -13,6 +17,7 @@
 #endif
 `,THREE.ShaderChunk.fog_vertex=vtx+`
 #ifdef USE_FOG
+  vFogDepth = length( mvPosition.xyz );
   float cbzRelY = dot( mvPosition.xyz, viewMatrix[1].xyz );
   cbzFogY = `+CAM_Y+` + cbzRelY;
   cbzFogRaw = vFogDepth;
