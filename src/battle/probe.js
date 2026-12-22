@@ -599,6 +599,7 @@ CBZ.npcwar.onBoot(function () {
        hands the lens back; rideState() is where his eyes are and what they do. */
     ride: function (team) { if (team === false) { setCamMode("auto"); return null; } RIDE.start(team || null); return RIDE.state(); },
     rideState: function () { return RIDE.state(); },
+    still: function (on) { document.body.classList.toggle("still", on !== false); return true; },      // nothing over the picture (a still for the curtain: src/battle/stills)
     /* what building bodies cost, ms: every cut (its time, how many were built and
        how many came back from the park), the first five seconds, and after */
     bodies: function () { const K = MASS.cost, r = function (x) { return Math.round(x * 10) / 10; }; return { cuts: K.cuts.slice(), start: r(K.start), startMax: r(K.startMax), after: r(K.ahead), afterMax: r(K.aheadMax), built: K.built, parked: MASS.park.size, long: LONGF.slice(), cap: MASS.caps ? MASS.caps.full : 0, capCuts: MASS.gov ? MASS.gov.cuts : 0, curtain: CURTAIN.on ? "down" : CURTAIN.ms }; },

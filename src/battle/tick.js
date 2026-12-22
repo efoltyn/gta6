@@ -224,6 +224,7 @@ function animFrame(dt, realDt) {
        be stomped here every frame and the body would ride round the swing in
        a walk cycle. Held and airborne bodies get their own rig write instead
        — arms and legs fighting the grip, not strolling. */
+    if (m._rideQ) { m.group.quaternion.copy(m._rideQ); m._rideQ = null; m.group.rotation.y = m.yaw; }      // (camera/ride.js rideHold turned him to put his gun square to his own lens)
     if (m._pgOff) { m._pgOff = 0; m.group.rotation.y = m.yaw; }          // (proneGun, below, turned him off his facing for the last picture)
     if (m._apeHeld || m._apeFlying) {
       if (CBZ.apePoseVictim) { try { CBZ.apePoseVictim(m, dt); } catch (e) {} }

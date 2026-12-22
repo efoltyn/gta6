@@ -17,13 +17,27 @@ const CURTAIN = { on: false, el: null, t0: 0, n: 0, ok: 0, last: 0, ms: 0 };
 function curtainDown() {
   if (Q.get("curtain") === "0" || !document.body) return;
   CURTAIN.on = true; CURTAIN.t0 = performance.now(); CURTAIN.n = CURTAIN.ok = 0; CURTAIN.last = CURTAIN.t0;
-  if (!CURTAIN.el) {
-    CURTAIN.el = document.createElement("div"); CURTAIN.el.id = "warCurtain";
-    CURTAIN.el.textContent = "MOVING UP";
-    document.body.appendChild(CURTAIN.el);
-  }
+  curtainStill();
   CURTAIN.el.className = "";
 }
+/* ON A PICTURE, NOT ON BLACK. Four or five seconds of black with two words on it
+   is where a viewer leaves (filmed 2026-12-22). The place he is about to be in,
+   from the game itself, drifting slowly in; a map with no still of its own yet
+   gets its sky over its ground. A page opened straight into a battle (?auto=1)
+   shows it from the first moment, over the loading too. */
+const STILLS = { dunes: 1, city: 1 }, STILL_SKY = { snow: ["#7d95b2", "#dfe6ec", "#e6eaee"], grass: ["#2f63a3", "#bcd0dc", "#6f7d4a"], forest: ["#5d7f9c", "#b9c7bf", "#3b3a28"], water: ["#1b4c80", "#9dc0d4", "#1f5a72"], arena: ["#46586c", "#b4ac96", "#8d8872"] };
+function curtainStill() {
+  if (CURTAIN.el || !document.body) return;
+  const e = CURTAIN.el = document.createElement("div"), sky = STILL_SKY[SET.map] || ["#4a78ad", "#dccdb0", "#c2b190"];
+  e.id = "warCurtain";
+  const p = document.createElement("i"), t = document.createElement("b");
+  p.style.background = (STILLS[SET.map] ? "url(../src/battle/stills/" + SET.map + ".jpg?v=1) center/cover no-repeat, " : "") +
+    "linear-gradient(" + sky[0] + " 0%, " + sky[1] + " 52%, " + sky[2] + " 53%, " + sky[2] + " 100%)";
+  t.textContent = "MOVING UP";
+  e.appendChild(p); e.appendChild(t);
+  document.body.appendChild(e);
+}
+if (Q.get("auto") === "1" && /^ride/.test(SET.cam || "") && Q.get("curtain") !== "0" && document.body) curtainStill();
 function curtainUp() {
   if (!CURTAIN.on) return;
   CURTAIN.on = false; CURTAIN.ms = Math.round(performance.now() - CURTAIN.t0);

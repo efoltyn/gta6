@@ -388,6 +388,11 @@ body.full-map-open #speech, body.sim-view #speech{ display:none !important; }
   font:700 11px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.12em}
 
 /* the curtain over a battle's first frames (loop.js CURTAIN) */
-#warCurtain{position:fixed;inset:0;z-index:60;background:#070809;color:#8d9299;display:flex;align-items:center;justify-content:center;
-  font:600 13px/1 inherit;letter-spacing:.28em;transition:opacity .45s ease;pointer-events:none}
+#warCurtain{position:fixed;inset:0;z-index:60;overflow:hidden;background:#b9ab8e;transition:opacity .3s ease;pointer-events:none}
+#warCurtain i{position:absolute;inset:0;animation:warDrift 9s linear both}
+#warCurtain b{position:absolute;left:0;right:0;bottom:calc(26px + env(safe-area-inset-bottom,0px));text-align:center;color:#fff;opacity:.8;
+  font:600 12px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.28em;text-shadow:0 1px 6px rgba(0,0,0,.55)}
 #warCurtain.up{opacity:0}
+@keyframes warDrift{from{transform:scale(1.02)}to{transform:scale(1.12)}}
+/* __battle.still(true): the picture and nothing over it */
+body.still>*:not(canvas):not(:has(canvas)){visibility:hidden !important}

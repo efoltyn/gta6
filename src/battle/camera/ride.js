@@ -46,7 +46,7 @@ const RIDE = {
   x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, vyaw: 0, vpitch: 0, fresh: true, eyes: null,
   ads: 0, still: 0, exert: 0, fear: 0, hurt: 0, cap: 1, crackT: -99, flashT: -99, lookT: 0, look: null, relT: 0,
   deadT: 0, dark: 0, wantDark: 0, lid: null, rim: null, scan: 0,
-  evT: 0, hardT: 0, viewT: -9, mateT: -9, openT: 0, skip: null, skips: 0, log: [], foe: null, foeT: -9, foeAt: 0, mates: null, matesT: -9, grit: 0, daze: 0, gritEl: null, filt: "", sayT: -9, sq0: null,
+  evT: 0, hardT: 0, tryT: -9, viewT: -9, mateT: -9, openT: 0, skip: null, skips: 0, log: [], foe: null, foeT: -9, foeAt: 0, mates: null, matesT: -9, grit: 0, daze: 0, gritEl: null, filt: "", sayT: -9, sq0: null,
 };
 const RIDE_SKIP = Q.get("skip") !== "0", RIDE_DULL = 4, RIDE_LONG = 6.5;
 CBZ.npcwar.onBoot(function () {
@@ -201,7 +201,23 @@ function rideReady() {
 /* THE CUT FORWARD. One man's war, with the waiting taken out of it. */
 function rideSkip(first, pass) {
   if (!RIDE_SKIP || RIDE.skip || over) return;
-  RIDE.skip = { first: !!first, pass: !!pass, done: 0, max: first ? 150 : 12, S: rideNote(RIDE.m) };
+  if (!first) {
+    /* A CUT IS A CUT. He is left for somebody who has the enemy in front of him,
+       at once, with nothing in between: the picture used to dip to black for it,
+       and when nobody had, it stayed black while the battle was run on (four
+       seconds of it, filmed 2026-12-22). With nobody better off he stays where he
+       is. Only a real lull, ten seconds of nothing to anybody, is cut out. */
+    if (simT < RIDE.tryT && simT > RIDE.tryT - 1) return;
+    RIDE.tryT = simT + 0.6;
+    const n = ridePick(RIDE.team, null, RIDE.m);
+    if (n && n !== RIDE.m && n.row != null && n.row >= 0 && STORE && rideSees(n.row, STORE.cols)) {
+      RIDE.passed++; RIDE.skips++; rideTake(n, null); RIDE.dark = 0; RIDE.wantDark = 0; RIDE.openT = simT; rideEvent("open");
+      return;
+    }
+    if (simT - Math.max(RIDE.hardT, RIDE.openT, RIDE.viewT) < 10) return;
+    pass = false;
+  }
+  RIDE.skip = { first: !!first, pass: !!pass, done: 0, max: first ? 150 : 12, S: rideNote(RIDE.m), t0: performance.now(), rolled: 0 };
   RIDE.wantDark = 1;
 }
 function rideSkipStep() {
@@ -217,7 +233,9 @@ function rideSkipStep() {
   const hit = warRoll(5, CURTAIN.on ? 170 : COARSE ? 16 : 30, K.first ? rideReady : function () { return rideHappens(K.S); });
   K.done += warRoll.done;
   if (over) { R.skip = null; R.wantDark = 0; return; }
-  if (!hit && K.done < K.max) return;
+  // (behind a black picture for half a second and no longer; the opening has a still over it: loop.js CURTAIN)
+  const late = !CURTAIN.on && ++K.rolled > (COARSE ? 24 : 14);
+  if (!hit && !late && K.done < K.max) return;
   const m = R.m, bad = !m || m.dead || m.downed || m.fled || (m.group && !m.group.parent);
   if (K.first || !hit || bad) {
     // whoever is in the thick of it now; then on to the next thing that happens to HIM
@@ -225,7 +243,7 @@ function rideSkipStep() {
     if (!n) { R.skip = null; R.wantDark = 0; return; }
     if (n !== m) { if (!K.first) R.passed++; rideTake(n, null); }
     R.wantDark = 1; R.dark = 1;
-    if ((K.tries = (K.tries || 0) + 1) < 4 && (K.first || bad)) { K.first = false; K.done = 0; K.max = 12; K.S = rideNote(n); return; }
+    if (!late && (K.tries = (K.tries || 0) + 1) < 4 && (K.first || bad)) { K.first = false; K.done = 0; K.max = 12; K.S = rideNote(n); return; }
   }
   R.skip = null; R.skips++; R.wantDark = 0; R.fresh = true; R.openT = simT; rideEvent("open");
 }
@@ -373,7 +391,7 @@ RIDE.next = function () {
    are not drawn; everything below his collar is. */
 function rideHead(m) {
   const h = RIDE.hidden;
-  if (h && h !== m) { if (h.char && h.char.neck) h.char.neck.visible = true; if (h && h.char) h.char._lieFlat = false; h._carry = null; RIDE.hidden = null; }
+  if (h && h !== m) { rideBody(h, false); if (h._rideQ && h.group) { h.group.quaternion.copy(h._rideQ); h._rideQ = null; h.group.rotation.y = h.yaw || 0; } if (h.char && h.char.neck) h.char.neck.visible = true; if (h && h.char) h.char._lieFlat = false; h._carry = null; RIDE.hidden = null; }
   /* HIS RIFLE IS UP WHERE HE CAN SEE IT. Carried low or slung it is two or
      three frame heights under the picture (projected off the real rig), so a
      man on the march was a floating camera. At the high ready his hands are
@@ -384,7 +402,7 @@ function rideHead(m) {
 }
 function ridePaint() {
   if (RIDE.lid) RIDE.lid.style.opacity = RIDE.dark > 0.01 ? RIDE.dark.toFixed(2) : "0";
-  const w = Math.min(1, RIDE.hurt + (RIDE.on ? Math.max(0, 0.75 - RIDE.cap) * 0.9 : 0));
+  const w = Math.min(0.72, RIDE.hurt + (RIDE.on ? Math.max(0, 0.75 - RIDE.cap) * 0.9 : 0));     // (blood in his eyes, not a black picture)
   if (RIDE.rim) RIDE.rim.style.opacity = w > 0.02 ? w.toFixed(2) : "0";
   if (RIDE.gritEl) RIDE.gritEl.style.opacity = RIDE.grit > 0.02 ? Math.min(0.85, RIDE.grit).toFixed(2) : "0";
   /* HIS SIGHT GOES for a moment when he is hit or a burst goes off beside him */
@@ -403,8 +421,8 @@ function rideAlive(dt) {
   const gone = !m || m.fled || m.inVeh || (m.group && !m.group.parent);
   if (!gone && (m.dead || m.downed)) {
     RIDE.deadT += dt;
-    const hold = m.dead ? 1.8 : 2.5;            // (nine seconds of a tipped horizon and nothing to do was most of a clip)
-    RIDE.wantDark = RIDE.deadT > hold - 0.7 ? 1 : 0;
+    const hold = m.dead ? 1.05 : 1.25;          // (it has been nine seconds, and then two and a half; what is worth seeing of it is the first one)
+    RIDE.wantDark = RIDE.deadT > hold - 0.28 ? 1 : 0;
     if (RIDE.deadT < hold) return m;
   } else if (!gone) {
     RIDE.deadT = 0; RIDE.wantDark = 0;
@@ -413,21 +431,92 @@ function rideAlive(dt) {
       (simT - RIDE.openT > 5 && simT - RIDE.viewT > 4 && simT - RIDE.hardT > 2.2)))                                                                       // (his mates, and no war)
       rideSkip(false, true);
     else if (!over && speed > 0 && RIDE.dark < 0.1 && (simT - RIDE.evT > RIDE_DULL || simT - RIDE.hardT > RIDE_LONG)) rideSkip(false);
-    return m;
+    return RIDE.m;                              // (the man he is in now: a cut may just have changed him)
   }
   const at = m ? { x: m.pos.x, z: m.pos.z, sq: m.row != null && m.row >= 0 && STORE ? STORE.cols.sqd[m.row] : m.sq } : null;
   const n = ridePick(RIDE.team, at, m);
   if (!n) { RIDE.stop(); setCamMode("auto"); return null; }
   RIDE.passed++;
   rideTake(n, m && m.dead && Math.hypot(n.pos.x - m.pos.x, n.pos.z - m.pos.z) < 60 ? m : null);
-  RIDE.dark = 1;
+  RIDE.dark = 0.85; RIDE.wantDark = 0; RIDE.openT = simT;
   return n;
 }
 /* WHERE HIS EYES ARE AND WHERE THEY POINT. Writes cam.fpEye, fpDir, fpUp,
    fpRoll and wFov (camera.js frameFp calls it for every man in first person,
    ridden or not). */
+/* THE LENS IN HIS HEAD, AND THE GUN IN FRONT OF IT. A lens put where his eyes
+   are, with the arms left as the battle poses them, looked at its own rifle from
+   whatever side it happened to be on: thirty degrees up at the high ready, so
+   the sight stood beside the gun; a sleeve and a receiver over half the picture
+   when he lay down (filmed 2026-12-22; 32 to 47 percent of the frame, measured
+   on the real rig by tools/npcwar-view-check.mjs). So the view is built from the
+   gun, as he would hold it to use it:
+     THE HOLD  for this one picture he has it in the shoulder (CBZ.gunHold.ready,
+               the aimed hold every man uses) and square to the way he looks
+     THE EYE   stands at a fixed place about the gun's own sight anchor: a hand
+               above it and to its left, and, as he takes aim, straight behind it
+     HIMSELF   his chest, legs and upper arms are not drawn for his own lens
+               (rideBody): they are where a lens would be looking through them
+   The tool runs these functions as they stand here. Nothing in them reads or
+   changes what he decides. */
+const RIDE_EYE = { back: 0.32, up: 0.088, left: 0.095 };
+const _rl = { p: null, q: null, b: null, u: null, r: null, h: null, d: null, e: null };
+function rideArmed(m) {
+  const ch = m && m.char, w = m && m._weaponProp;
+  return !!(ch && w && w.visible && w.parent && !m.dead && !m.downed && !m.ragdoll && CBZ.gunHold && CBZ.gunHold.ready && CBZ.gunAnchors);
+}
+/* THE GUN IS ON THE LINE OF HIS LOOK, UPRIGHT, IN EVERY POSE. The hold is solved
+   against a chest, and a chest leans, crouches, lies down, is knocked about.
+   Correcting the arms for each of those was a list that never ended. Nothing of
+   him but the gun and the forearms is drawn here and the eye is placed by the
+   gun, so for this one picture the whole man is turned until the gun's own frame
+   is the lens's. animFrame (tick.js) turns him back before anything reads him. */
+function rideHold(m, yaw, pitch) {
+  if (!rideArmed(m)) return false;
+  const ch = m.char, g = m.group, w = m._weaponProp;
+  if (!CBZ.gunHold.ready(ch, w, true)) return false;
+  if (!_rl.b) for (const k of ["p", "b", "u", "r", "h"]) _rl[k] = new THREE.Vector3();
+  if (!_rl.q) { _rl.q = new THREE.Quaternion(); _rl.d = new THREE.Quaternion(); _rl.e = new THREE.Euler(0, 0, 0, "YXZ"); }
+  if (!m._rideQ) m._rideQ = g.quaternion.clone();
+  g.updateMatrixWorld(true);
+  w.getWorldQuaternion(_rl.q).invert();
+  _rl.e.set(pitch, yaw + Math.PI, 0);                                     // (a gun points down its own -Z, as a lens does)
+  g.quaternion.premultiply(_rl.d.setFromEuler(_rl.e).multiply(_rl.q));
+  g.updateMatrixWorld(true);
+  return true;
+}
+// where the lens stands: writes o.x, y, z; false when he has no gun up to look past (the lens is his head's then)
+function rideLens(m, yaw, pitch, ads, o) {
+  const prop = m._weaponProp, A = CBZ.gunAnchors.activeSight(prop), S = A && A.sight;
+  if (!S || !S.pos || !S.rear || !_rl.b) return false;
+  prop.localToWorld(_rl.p.copy(S.rear));                                  // the sight's own window
+  prop.getWorldQuaternion(_rl.q);
+  _rl.b.set(0, 0, -1).applyQuaternion(_rl.q); _rl.u.set(0, 1, 0).applyQuaternion(_rl.q); _rl.r.crossVectors(_rl.b, _rl.u);
+  // through a telescope there is nothing to show but the inside of a tube: he looks just over it
+  const tube = !!(A.optic && A.optic.mag > 2), k = ads * ads * (3 - 2 * ads);
+  const near = tube ? 0.30 : Math.max(0.2, S.eyeRelief || 0.2);          // (aiming: the eye where that sight wants it)
+  const back = RIDE_EYE.back + (near - RIDE_EYE.back) * k, up = RIDE_EYE.up + ((tube ? 0.062 : 0) - RIDE_EYE.up) * k, left = RIDE_EYE.left * (1 - k);
+  o.x = _rl.p.x - _rl.b.x * back + _rl.u.x * up - _rl.r.x * left;
+  o.y = _rl.p.y - _rl.b.y * back + _rl.u.y * up - _rl.r.y * left;
+  o.z = _rl.p.z - _rl.b.z * back + _rl.u.z * up - _rl.r.z * left;
+  return true;
+}
+/* what of him his own lens draws: the gun, the hands, the forearms. By layer,
+   mesh by mesh, so what hangs on a hidden part is still drawn. */
+function rideBody(m, own) {
+  const ch = m && m.char, g = m && m.group;
+  if (!ch || !g) return;
+  const armed = rideArmed(m), J = armed || (m.fists && !m.dead && !m.downed) ? ch.low || {} : {}, w = armed ? m._weaponProp : null;        // (down, or empty-handed: nothing of him)
+  g.traverse(function (o) {
+    if (!o.isMesh) return;
+    let keep = !own;
+    for (let u = o; !keep && u && u !== g; u = u.parent) if (u === w || u === J.ra || u === J.la) keep = true;
+    if (keep) o.layers.enable(0); else o.layers.disable(0);
+  });
+}
+/* END OF THE LENS */
 const RIDE_H = { stand: 1.62, crouch: 1.1, rush: 1.45, prone: 0.36 };
-const _rv = { a: null, b: null };
+const _rv = { a: null, b: null }, _ro = { x: 0, y: 0, z: 0 };
 function rideEyes(m, dt) {
   const R = RIDE, C = STORE && m.row != null && m.row >= 0 && MASS.on ? STORE.cols : null, r = m.row, ch = m.char;
   if (R.m !== m && !R.on) { R.m = m; R.fresh = true; R.exert = 0; R.hurt = 0; R.lookT = 0; R.ads = 0; }
@@ -493,7 +582,17 @@ function rideEyes(m, dt) {
     const bx = ex - _rv.b.x, bz = ez - _rv.b.z;
     if (Math.hypot(bx, bz) > 0.3) lie = Math.atan2(bx, bz);
   }
-  if (lie != null) { wy = lie + (m.dead ? 0 : 0.3 * Math.sin(simT * 0.7)); wp = 0.06; quick = 4.2; }
+  if (lie != null && CBZ.micro && CBZ.micro.segmentBlocked && !(typeof MAP !== "undefined" && MAP && MAP.terrainTrue)) {
+    // (he fell against a wreck: he looks the way that is open, or up)
+    if (!(R.lieFor === m)) {
+      R.lieFor = m; R.lieTurn = 0; R.lieUp = 0;
+      const shut = function (t) { return CBZ.micro.segmentBlocked(ex, ey + 0.08, ez, ex + Math.sin(lie + t) * 2.2, ey + 0.3, ez + Math.cos(lie + t) * 2.2); };
+      let ok = false; for (const t of [0, 0.8, -0.8, 1.6, -1.6, 2.5, -2.5]) if (!shut(t)) { R.lieTurn = t; ok = true; break; }
+      if (!ok) R.lieUp = 0.8;
+    }
+    lie += R.lieTurn; wp = R.lieUp;
+  }
+  if (lie != null) { wy = lie + (m.dead ? 0 : 0.3 * Math.sin(simT * 0.7)); wp = Math.max(0.06, wp); quick = 4.2; }
   else if (m.dead) { wy = R.yaw; wp = R.pitch * 0.9; quick = 2; }
   else if (R.lookT > 0 && !(R.lookIn > 0)) { R.lookT -= dt; at(R.look.x, R.look.y, R.look.z); quick = 6; }
   else if (m.reloadT > 0 && !m.downed && run < 1) {
@@ -530,6 +629,7 @@ function rideEyes(m, dt) {
     }
     R.mateN = corpses.length;
   }
+  const cut = R.fresh;
   if (R.fresh) { R.yaw = wy; R.pitch = wp; R.vyaw = R.vpitch = 0; R.roll = 0; R.fresh = false; }
   // a head has weight: a critically damped turn, never a snap (two steps keep it honest on a slow frame)
   for (let s = 0; s < 2; s++) {
@@ -546,11 +646,23 @@ function rideEyes(m, dt) {
   R.still = aiming && run < 0.3 ? R.still + dt : 0;
   R.ads += ((R.still > 0.3 ? 1 : 0) - R.ads) * Math.min(1, dt * (R.still > 0.3 ? 5 : 9));
   // ---- the lens
-  R.dark += (R.wantDark - R.dark) * Math.min(1, dt * (R.wantDark ? 6 : 3.2));
+  R.dark += (R.wantDark - R.dark) * Math.min(1, dt * (R.wantDark ? 11 : 7));
   ridePaint();
   const E = R.eyes, k = R.ads * R.ads * (3 - 2 * R.ads);
-  // (his cheek comes down onto the stock, over the bore)
-  E.set(R.x - Math.cos(R.yaw) * 0.05 * k, R.y - 0.035 * k, R.z + Math.sin(R.yaw) * 0.05 * k);
+  E.set(R.x, R.y, R.z);
+  /* the gun up, and the eye behind it (above). Its place is kept about his own
+     body, so a man running does not leave his rifle behind the lens. */
+  let gk = 0;
+  if (rideHold(m, R.yaw, R.pitch) && rideLens(m, R.yaw, R.pitch, R.ads, _ro)) {
+    gk = 1;
+    const ox = _ro.x - m.pos.x, oy = _ro.y - m.pos.y, oz = _ro.z - m.pos.z;
+    if (cut || !(R.gunK > 0.02)) { R.gx = ox; R.gy = oy; R.gz = oz; }
+    R.gx += (ox - R.gx) * kh; R.gy += (oy - R.gy) * kh; R.gz += (oz - R.gz) * kh;
+  }
+  R.gunK = cut ? gk : (R.gunK || 0) + (gk - (R.gunK || 0)) * Math.min(1, dt * 9);
+  if (R.gunK > 0.01) { const j = R.gunK; E.set(E.x + (m.pos.x + R.gx - E.x) * j, E.y + (m.pos.y + R.gy - E.y) * j, E.z + (m.pos.z + R.gz - E.z) * j); }
+  const up_ = gk + (m.dead || m.downed ? 2 : 0);
+  if (R.bodyOf !== m || R.bodyUp !== up_ || (R.bodyT = (R.bodyT || 0) - dt) < 0) { R.bodyOf = m; R.bodyUp = up_; R.bodyT = 0.5; rideBody(m, true); }        // (at once when he goes down; twice a second for a gun drawn, a pack dropped)
   if (!cam.fpEye) cam.fpEye = V();
   cam.fpEye.copy(E);
   cam.fpDir = R.yaw + cam.fpYaw;
