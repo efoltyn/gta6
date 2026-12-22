@@ -2741,6 +2741,14 @@
   // a row of teeth, curving back round the arch: "U" hangs down from y 0, "L" stands up
   // bad: what is left of them: some gone, the rest no two alike
   const LEFT_U = [0.9, 0.45, 1, 0, 1.15, 0.7, 0.95, 0, 0.8, 0.5], LEFT_L = [0.6, 1, 0, 0.9, 0.5, 1.1, 0.8, 0, 1, 0.4];
+  /* (they lie behind the lips, in the mouth's own shadow: the record says so, bakeFx.
+     Without it they were the brightest thing in a face at night) */
+  function inMouth(g) {
+    const n = g.attributes.position.count, D = new Uint8Array(n * 4);
+    for (let i = 0; i < n; i++) { D[i * 4] = 56; D[i * 4 + 3] = 128; }
+    g.setAttribute("bodyFx", new THREE.BufferAttribute(D, 4, true));
+    return g;
+  }
   function teethGeometry(which, bad) {
     const up = which === "U";
     if (bad) return shared("teeth|" + (up ? "U" : "L") + "|bad", function () {
@@ -2751,7 +2759,7 @@
         for (const x of [x0, x1]) { const t = 2 * x / TEETH_W, z = -0.006 * t * t, h = TEETH_H * 1.05 * (1 - 0.35 * t * t) * L[i] * (x === x0 ? 1 : 0.86); P.push(x, 0, z + 0.002, x, up ? -h : h, z); }
         windTri(P, I, a, a + 1, a + 3, 0, 0, 1); windTri(P, I, a, a + 3, a + 2, 0, 0, 1);
       }
-      return gridGeo(P, I);
+      return inMouth(gridGeo(P, I));
     });
     return shared("teeth|" + (up ? "U" : "L"), function () {
       const P = [], I = [], NX = 10;
@@ -2764,7 +2772,7 @@
         const a = i * 2;
         windTri(P, I, a, a + 1, a + 3, 0, 0, 1); windTri(P, I, a, a + 3, a + 2, 0, 0, 1);
       }
-      return gridGeo(P, I);
+      return inMouth(gridGeo(P, I));
     });
   }
   const LASH = 0x17110e, TEETH = 0xe2dac8, TEETH_BAD = 0x8d7443, CAVITY = 0x2a0e0d;

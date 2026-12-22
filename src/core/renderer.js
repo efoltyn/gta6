@@ -224,7 +224,18 @@
        the street's light and nothing else.
        THE NEAREST BIG FIRE (cbzFlameA/C, CBZ.setFlameLight, city/flare.js): one
        light far too large for a lamp, in the same place and for the same reason.
-       It goes round the corner of a face a little (a flame is metres across). */
+       It goes round the corner of a face a little (a flame is metres across).
+       A FACE AT NIGHT IS NOT A PAIR OF EYES. Under one and the same light the
+       white of an eye gave back nine times what dark skin does (a sclera of 0.9,
+       skin of 0.1; it sits in a socket under a lid and is nearer 0.5), and by day
+       the film curve hid it. Between two lamps, where the near light above is off,
+       the skin went to black and the whites stayed: Kim and Mabel, downtown at
+       22:48. So at night, for people only (CBZ_LOOK) and within a dozen metres of
+       the lens, what the eye can make out in a black field it can make out here
+       too: a little light with no source, evened harder over the tone of the skin
+       than the ground's, so that dark skin gets most of it and a fair one hardly
+       any. And whatever is wet (the only PHONG on a person: the eyes) gives back
+       what a real one does. By day nothing of this is there. */
     SC.lights_pars_begin = [
       "uniform vec4 cbzEye;", "uniform vec4 cbzEyeR;",
       "uniform vec4 cbzRoomA;", "uniform vec4 cbzRoomB;", "uniform vec4 cbzRoomC;",       // middle x z and heading cos sin; half sizes, floor, lid; light, soft edge m
@@ -279,7 +290,7 @@
         "\t\t}",
       ].join("\n") + src.slice(at + SPOT.length, end) + "RE_Direct( directLight, geometryPosition, cbzSpotN," + src.slice(end + REST.length);
     }
-    SC.lights_fragment_begin += [
+    SC.lights_fragment_begin = "#if defined( CBZ_LOOK ) && defined( PHONG )\n\tmaterial.diffuseColor *= 1.0 - 0.49 * cbzEyeR.z;\n\tmaterial.specularColor *= 1.0 - 0.60 * cbzEyeR.z;\n#endif\n" + SC.lights_fragment_begin + [
       "",
       "#if defined( RE_IndirectDiffuse )",
       "  vec3 cbzNear = vec3( 0.0 );",
@@ -289,6 +300,14 @@
       "    cbzEyeK *= 0.40 / ( 0.12 + dot( material.diffuseColor, vec3( 0.2126, 0.7152, 0.0722 ) ) );",
       "    cbzNear = cbzEye.rgb * cbzEyeK;",
       "  }",
+      "  #ifdef CBZ_LOOK",
+      "  if ( cbzEyeR.z > 0.0 ) {",
+      "    float cbzFaceK = cbzEyeR.z * ( 1.0 - smoothstep( 6.0, 14.0, length( vViewPosition ) ) );",
+      "    cbzFaceK *= 0.55 + 0.45 * saturate( dot( geometryNormal, geometryViewDir ) );",
+      "    cbzFaceK *= 0.20 / ( 0.04 + dot( material.diffuseColor, vec3( 0.2126, 0.7152, 0.0722 ) ) );",
+      "    cbzNear = max( cbzNear, vec3( 1.02, 1.0, 1.04 ) * cbzFaceK );",
+      "  }",
+      "  #endif",
       "  #ifndef CBZ_SELF_LIT",
       "  if ( cbzRoomC.w > 0.0 ) cbzNear = max( cbzNear, cbzRoom( - vViewPosition, geometryNormal ) );",
       "  #endif",
