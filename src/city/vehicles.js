@@ -3116,30 +3116,33 @@
     return true;
   }
   CBZ.carDriverRelease = releaseDriver;
-  /* DEAD AT THE WHEEL. Whoever dies in his seat stays in it. The street's
+  /* DEAD IN YOUR SEAT. Whoever dies in his seat stays in it. The street's
      drivers did (npclife.js slumps them); you were put out on the road first
-     and fell over beside the car. Your head goes down on the wheel, the car
-     rolls on with nobody driving it, and you stay with it until the hospital.
-     push {x, z}: the way the round was going. False = no seat to stay in (a
-     bike, a boat, a passenger), and the old way out. */
+     and fell over beside the car. At the wheel your head goes down on it and
+     the car rolls on with nobody driving it; in any other seat you sink where
+     you sit, and somebody who is driving drives on. You stay with the car until
+     the hospital. push {x, z}: the way the round was going. False = no seat to
+     stay in (a bike, a boat), and the old way out. */
   let deadAt = null;
   CBZ.cityDieAtWheel = function (push, head) {
     const P = CBZ.player, car = P && P._vehicle, ch = CBZ.playerChar;
     // (his seat and his size in it are worked out here: whether the drive loop had already sat him down this frame does not matter)
     const ci = car && car.group && !car.dead ? cabinFrame(car) : null;
-    if (!P || !P.driving || !ch || !ci || paxIn(car)) return false;
-    const seat = playerSeatOf(car), v = car.v || 0, vx = car.vx, vz = car.vz;
+    if (!P || !P.driving || !ch || !ci) return false;
+    // somebody else has the wheel (a cab, a friend): the car is his, nothing about how it goes is touched
+    const seat = playerSeatOf(car), npcRide = !!(CBZ.cityPaxNpcRide && CBZ.cityPaxNpcRide(car)), driven = npcRide || !!(car.npcDriver && !car.npcDriver.dead), v = car.v || 0, vx = car.vx, vz = car.vz;
     const fit = drv.car === car ? drv.fit : fitSeatedRig(ch, seat ? { cushionY: seat.cushionY, floorY: ci.floorY, eye: seat.eye, roofY: seat.roofY } : ci);
     P.driving = false; P._vehicle = null;                  // (the chair stays his: carseats.js asks cityDeadAtWheel)
     if (CBZ.carAudio) CBZ.carAudio.stop();
-    if (car._skid) car._skid.on = false;
-    if (CBZ.cityDemotePlayerCar) CBZ.cityDemotePlayerCar(car);
+    if (car._skid && !driven) car._skid.on = false;
+    if (CBZ.cityDemotePlayerCar && !npcRide) CBZ.cityDemotePlayerCar(car);
     releaseDriver();                                       // (the first person's hidden head and hands come back)
     if (CBZ.cityPaxRelease) CBZ.cityPaxRelease(car);
-    car.player = false; car.ai = false; setBrake(car, false);
+    car.player = false;
+    if (!driven) { car.ai = false; setBrake(car, false); }
     // nobody has it: the coasting a bailed-out car does (passengerseat.js), until it stops or meets something
-    car.v = v; car.vx = vx != null ? vx : Math.sin(car.heading || 0) * v; car.vz = vz != null ? vz : Math.cos(car.heading || 0) * v;
-    car._runaway = v > 0.5; car.abandoned = true; if (v > 0.5) car.wreckT = Math.max(car.wreckT || 0, 9);
+    if (!driven) { car.v = v; car.vx = vx != null ? vx : Math.sin(car.heading || 0) * v; car.vz = vz != null ? vz : Math.cos(car.heading || 0) * v;
+    car._runaway = v > 0.5; car.abandoned = true; if (v > 0.5) car.wreckT = Math.max(car.wreckT || 0, 9); }
     deadAt = { car, seat, fit, push: push || null, head: !!head, slumped: false };
     holdDead();
     return true;
@@ -3159,7 +3162,7 @@
     P.pos.set(car.pos.x, car.group.position.y, car.pos.z); P.vy = 0;
     if (D.slumped || !CBZ.charSeatSlump) return;
     D.slumped = true;
-    const h = car.heading || 0, p = D.push, o = { driver: true, door: D.seat && D.seat.x < 0 ? -1 : 1, head: D.head };
+    const h = car.heading || 0, p = D.push, sx = D.seat ? D.seat.x : 1, o = { driver: !D.seat || !!D.seat.isDriver, door: Math.abs(sx) < 0.2 ? 0 : sx < 0 ? -1 : 1, head: D.head };
     if (p) o.push = { x: p.x * Math.cos(h) - p.z * Math.sin(h), z: p.x * Math.sin(h) + p.z * Math.cos(h) };       // in his own frame
     const lies = CBZ.charSeatSlump(ch, rng() * 9 + 1, o);
     if (lies && lies.wheel) CBZ.carHornLean(car, null);
