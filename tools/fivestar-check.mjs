@@ -12,6 +12,7 @@
         search, and how long you live in front of them
      D. the roadblock comes from somewhere (the real city/police.js)
      E. the drone, the map, the streets
+     F. you stand at the gate and watch them leave
    Exit 0 = ok.
 ============================================================ */
 import { readFileSync, existsSync } from "node:fs";
@@ -144,6 +145,14 @@ console.log("E. the drone, the map, the streets");
   const W = world({ army: true }), H = () => W.CBZ.armyHunt; W.P.pos.set(300, 0, 160); W.secs(1); W.five(); W.CBZ.game.heat = 90000; for (let i = 0; i < 60 && !H().columns().some((c) => c.state === "road"); i++) W.secs(1); W.secs(3); ok(H().seen().length === 0, "a column nobody has seen is not on the map"); const c = H().columns()[0]; const p = { pos: { x: c.x + 60, y: 0, z: c.z }, dead: false }; W.CBZ.cityPeds.push(p); W.secs(2); const s = H().seen()[0]; ok(!!s, "somebody by the road sees it: it is"); W.CBZ.cityPeds.length = 0; W.secs(8); const s2 = H().seen()[0], n = H().columns()[0]; ok(!!s2 && Math.hypot(s2.x - n.x, s2.z - n.z) > 60 && s2.ago > 5, "then it stays where it was seen, not where it is (" + (s2 ? Math.hypot(s2.x - n.x, s2.z - n.z).toFixed(0) : "?") + " m behind)"); W.secs(25); ok(H().seen().length === 0, "and after a while it is gone from it");
   // THE STREETS: people run from soldiers, once and away from them, and nobody blames you for it
   const Y = world({ army: true }), run = []; Y.CBZ.cityPanic = (x, z, pw, by) => { run.push({ x, z, by, t: Y.clock }); return 1; }; Y.P.pos.set(300, 0, 160); Y.secs(1); Y.five(); Y.CBZ.game.heat = 90000; ok(!Y.CBZ.armyHunt.hush || !Y.CBZ.armyHunt.hush(), "the police have their sirens on until the army is there"); for (let i = 0; i < 300 && !Y.forces.length; i++) Y.secs(1); ok(!run.length, "nobody runs before it is there"); Y.secs(30); ok(!!Y.CBZ.armyHunt.hush && Y.CBZ.armyHunt.hush(), "then the sirens stop"); ok(run.length > 1 && run.length < 14 && run.every((q) => !q.by), "and the street empties in front of it: " + run.length + " times in 30 s, on nobody's account"); Y.CBZ.game.heat = 0; Y.CBZ.game.wanted = 0; Y.secs(90); ok(!Y.CBZ.armyHunt.hush(), "when they are gone it is an ordinary street again");
+}
+console.log("F. you watch the gate");
+{
+  // you stand 110 m outside the gate and look at it: they form up inside the walls, by the motor pool, and DRIVE out; nothing appears in front of your eyes, and nothing vanishes
+  const W = world({ army: true }), H = () => W.CBZ.armyHunt; W.CBZ._militaryBase.motorPool = { x: -1720, z: -56 }; W.P.pos.set(-1490, 0, 14); const seen = (p) => p.x > -1600; W.CBZ.leave.unseen = (p, q) => { const d = Math.hypot(p.x - W.P.pos.x, p.z - W.P.pos.z); return d > (q && q.minDistance || 0) && !seen(p); };
+  for (const p of W.parked) p.pos = p.group.position = { x: -1700, y: 0, z: -50 }; W.secs(1); W.five(); W.CBZ.game.heat = 90000; for (let i = 0; i < 90 && !W.forces.length; i++) W.secs(1); const F = W.forces[0]; ok(!!F && F.spec.at.x < -1650 && Math.abs(F.spec.at.z) < 8, "they start on the gate road by the motor pool, behind the walls (" + (F ? F.spec.at.x.toFixed(0) + "," + F.spec.at.z.toFixed(0) : "nowhere") + ")"); const R = F && F.orders.concat([F.spec.order]).filter((q) => q && q.route)[0]; ok(!!R && R.route.some((q) => Math.hypot(q.x + 1600, q.z) < 27) && R.route[0].x < -1600, "and their road goes out through the gate");
+  // the vehicles on the stands go when nobody looks at them
+  const Y = world({ army: true }); Y.P.pos.set(300, 0, 160); let look = true; Y.CBZ.leave.unseen = (p, q) => !(look && p.x < -1600) && Math.hypot(p.x - Y.P.pos.x, p.z - Y.P.pos.z) > (q && q.minDistance || 0); for (const p of Y.parked) p.pos = p.group.position = { x: -1700, y: 0, z: -50 }; Y.secs(1); Y.five(); Y.CBZ.game.heat = 90000; Y.secs(30); const gone = () => Y.parked.filter((p) => !p.group.visible).length; const g0 = gone(); look = false; Y.secs(6); ok(g0 === 0 && gone() >= 2, "no parked vehicle vanishes while you look at it (" + g0 + "), they are gone when you look again (" + gone() + ")");
 }
 console.log((fails ? "FIVESTAR: " + fails + " FAILED, " : "FIVESTAR: OK ") + passes + " passed"); process.exit(fails ? 1 : 0);
 }

@@ -158,7 +158,10 @@
   //  THE LEDGER — what a fort has, what is out, what is lost
   // ================================================================
   function day() { return safe(function () { return CBZ.worldDay() | 0; }, 0); }
-  function bases() { const B = CBZ._militaryBase; return B && B.gate ? [{ id: (CBZ.frontier && CBZ.frontier.on ? "frontier:" : "") + "fort-brandt", B: B, gate: B.gate }] : []; }
+  function bases() { const B = CBZ._militaryBase; return B && B.gate ? [{ id: (CBZ.frontier && CBZ.frontier.on ? "frontier:" : "") + "fort-brandt", B: B, gate: B.gate,
+    // where a column forms up: on the gate road beside the motor pool, inside the
+    // walls (world/basekit.js: the road runs straight from there to the gate)
+    yard: B.motorPool ? { x: B.motorPool.x, z: B.gate.z } : B.gate }] : []; }
   function store() { const w = g.cityWorld, host = w && w.version === 2 ? w : g; return host.armyLedger || (host.armyLedger = {}); }
   const SEATS = { hmmwv: 4, jltv: 4, maxxpro_mrap: 6, fmtv: 10, m35_truck: 10, stryker_apc: 9, bradley_ifv: 7, m1_abrams: 4 };
   const CREW = { hmmwv: 3, jltv: 3, maxxpro_mrap: 2, fmtv: 2, m35_truck: 2, stryker_apc: 2, bradley_ifv: 3, m1_abrams: 4 };
@@ -187,6 +190,8 @@
       const r = R[i], k = r && ((r.unitDef && r.unitDef.id) || r.unitId || r.id); if (!r || !SEATS[k] || r.destroyed) continue;
       if (r.taken && !r._armyOut) { continue; }               // (you took that one)
       const away = gone[k] > 0; if (away) gone[k]--;
+      // nothing vanishes from its stand, or comes back to it, in front of your eyes
+      const at = r.pos || (r.group && r.group.position); if (away !== !!r._armyOut && at && !unseenAt(at, 30)) continue;
       if (away && !r._armyOut) { r._armyOut = true; r.taken = true; if (r.group) r.group.visible = false; }
       else if (!away && r._armyOut) { r._armyOut = false; r.taken = false; if (r.group) r.group.visible = true; }
     }
@@ -208,6 +213,11 @@
     if (!R || !R.pts || R.pts.length < 2 || !RG || !RG.path) return null;
     const P = safe(function () { return RG.path(R.pts, R.radii && R.radii.length === R.pts.length ? R.radii : R.pts.map(function () { return 8; })); });
     return P && P.len > 1 ? { len: P.len, at: function (s) { return RG.pathAt(P, Math.max(0, Math.min(P.len, s))); } } : null;
+  }
+  // out through the gate first, then the road
+  function gated(b, to) {
+    const P = path(b.gate, to), x0 = b.yard.x, z0 = b.yard.z, dx = b.gate.x - x0, dz = b.gate.z - z0, L = Math.hypot(dx, dz); if (!P || L < 4) return P;
+    const h = Math.atan2(dx, dz); return { len: L + P.len, at: function (s) { return s < L ? { x: x0 + dx * Math.max(0, s) / L, z: z0 + dz * Math.max(0, s) / L, h: h } : P.at(s - L); } };
   }
   function goal() { const lk = g.cityLastKnown, P = CBZ.player; return lk && isFinite(lk.x) ? { x: lk.x, z: lk.z } : P && P.pos ? { x: P.pos.x, z: P.pos.z } : null; }
   const JOB = ["hunt", "ring", "hold", "hunt"];
@@ -252,12 +262,12 @@
     men = Math.min(men, L.men - L.menLost - COLS.reduce(function (a, c) { return a + c.men; }, 0));
     if (!n || men < 3) return false;
     const q = goal(); if (!q) return false;
-    COLS.push({ id: ++seq, base: b.id, home: { x: b.gate.x, z: b.gate.z }, units: units, n: n, men: men, state: "muster", t: 0, x: b.gate.x, z: b.gate.z, goal: q, path: null, s: 0, F: null, force: 0, seenAt: -99, wave: wave, job: JOB[Math.min(wave, JOB.length - 1)], post: null, spots: null });
+    COLS.push({ id: ++seq, base: b.id, home: { x: b.gate.x, z: b.gate.z }, units: units, n: n, men: men, state: "muster", t: 0, x: b.yard.x, z: b.yard.z, goal: q, path: null, s: 0, F: null, force: 0, seenAt: -99, wave: wave, job: JOB[Math.min(wave, JOB.length - 1)], post: null, spots: null });
     wave++; stands();
     return true;
   }
   function list(units) { return Object.keys(units).filter(function (k) { return units[k] > 0; }).map(function (k) { return k + "*" + units[k]; }); }
-  function setPath(c, to) { const p = path({ x: c.x, z: c.z }, to); if (!p) return false; c.path = p; c.s = 0; c.goal = { x: to.x, z: to.z }; return true; }
+  function setPath(c, to) { const b = c.state === "muster" && bases().filter(function (q) { return q.id === c.base; })[0], p = b ? gated(b, to) : path({ x: c.x, z: c.z }, to); if (!p) return false; c.path = p; c.s = 0; c.goal = { x: to.x, z: to.z }; return true; }
   // the road that is left. They stop SHORT of the place: nobody drives up to the
   // man he hunts, and a ring of soldiers round one man shoots its own (seen in the
   // real sim: one down in front of you with their bullet in him)
@@ -360,8 +370,8 @@
         c.s = Math.min(c.path.len, c.s + V * dt); const q = c.path.at(c.s); c.x = q.x; c.z = q.z;
         // you were seen somewhere else meanwhile: they turn off for it
         if ((c.turnT = (c.turnT || 0) + dt) > 6) { c.turnT = 0; const to = goalOf(c); if (to && hyp(to.x, to.z, c.goal.x, c.goal.z) > 110) setPath(c, to); }
-        if (d < NEAR() && (d > 60 || unseenAt(q))) makeReal(c);
-        if (c.s >= c.path.len - 1) { if (!c.F && d >= NEAR()) { c.state = "there"; c.t = 0; } else if (!c.F) makeReal(c); }
+        if (d < NEAR() && unseenAt(q)) makeReal(c);
+        if (c.s >= c.path.len - 1) { if (!c.F && d >= NEAR()) { c.state = "there"; c.t = 0; } else if (!c.F && unseenAt(c)) makeReal(c); }
       } else {
         /* THE LAST OF THE ROAD. A column that is fired on drives THROUGH
            (systems/convoy.js "push": it waits to be past the ambush). You are what
@@ -384,7 +394,7 @@
     return true;
   }
   function unload(c) { const cv = c.F && c.F.driver && c.F.driver.convoy; if (cv && CBZ.convoy && CBZ.convoy.order) safe(function () { CBZ.convoy.order(cv, { kind: "dismount" }); }); }
-  function unseenAt(q) { return !CBZ.leave || !CBZ.leave.unseen || !!safe(function () { return CBZ.leave.unseen({ x: q.x, y: 0, z: q.z }, { minDistance: 45 }); }, false); }
+  function unseenAt(q, near) { return !CBZ.leave || !CBZ.leave.unseen || !!safe(function () { return CBZ.leave.unseen({ x: q.x, y: 0, z: q.z }, { minDistance: near || 45 }); }, false); }
   // your stars are gone: back to the fort
   function goHome(c) {
     if (c.state === "home") return true; if (c.state === "muster") return false;
