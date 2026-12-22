@@ -261,7 +261,7 @@ MASS.open = function (o) {
   MASS.total = 0;
   STORE.reserve(o.capHint || 256);
   MASS.ground = null; MASS.cover = null;
-  MASS.I = MASS.T = CBZ.battleInfantry.create(STORE, { groundAt: o.groundAt || HOST.groundAt, seed: (lcg() * 0x7ffffffe) | 0 || 1 });
+  MASS.I = MASS.T = CBZ.battleInfantry.create(STORE, { groundAt: o.groundAt || HOST.groundAt, sight: HOST.sightMax, seed: (lcg() * 0x7ffffffe) | 0 || 1 });
   MASS.I.armySelf = false;
   MASS.unitOf = [];
   MASS.buildSquads();
