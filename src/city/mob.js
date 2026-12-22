@@ -977,6 +977,15 @@
   /* THE BREACH IS A PLACE. The wall is still a wall: whoever is outside it goes
      to the opening the men were standing in, lines up, squeezes through it,
      and only then runs for where the crowd is going. */
+  // and out again the way they came: nobody goes home through the wall
+  function outOfGap(m, i, v) {
+    const G = m.bar.gap, ox = G.out.x, oz = G.out.z, dx = ax[i] - G.x, dz = az[i] - G.z, out = dx * ox + dz * oz;
+    if (out > 1.2) return v;
+    const lat = dx * oz - dz * ox, to = (h01(i, 5, 7) - 0.5) * 2 * Math.max(0.5, G.half - 0.7);
+    const d = Math.abs(lat) > G.half - 0.4 && out > -9 ? -2.6 : 4;
+    atx[i] = G.x + ox * d + oz * to; atz[i] = G.z + oz * d - ox * to;
+    return Math.max(v, m.flee ? SPD.flee : SPD.walk * 1.5);
+  }
   function throughGap(m, i, v) {
     const G = m.bar.gap, ox = G.out.x, oz = G.out.z, dx = ax[i] - G.x, dz = az[i] - G.z, out = dx * ox + dz * oz;
     if (out < -0.8) return v;
@@ -985,11 +994,38 @@
     atx[i] = G.x + ox * d + oz * to; atz[i] = G.z + oz * d - ox * to;
     return Math.max(v, SPD.walk * 1.7);
   }
+  /* THE GROUND THEY HAVE WON, between the opening in the wall and the house: they
+     run to the doors (near them, not into them: only the ones with a whole body
+     go in, by the door, city/president_storm.js), a few deep, and stand on
+     ground that is free. yard(id, {x0, x1, z0, z1, doors: [{x, z, ox, oz}]}): one
+     look at what stands there, a cell a metre, kept as long as they do. */
+  function yardOf(o) {
+    const nx = Math.ceil(o.x1 - o.x0), nz = Math.ceil(o.z1 - o.z0); if (!(nx > 0 && nz > 0 && nx * nz < 90000)) return null;
+    const occ = new Uint8Array(nx * nz), C = CBZ.colliders || [];
+    for (let i = 0; i < C.length; i++) {
+      const c = C[i];
+      if (!c || c.maxX < o.x0 || c.minX > o.x1 || c.maxZ < o.z0 || c.minZ > o.z1 || (c.y1 != null && c.y1 < 0.45) || (c.y0 != null && c.y0 > 1.6)) continue;
+      const a0 = Math.max(0, Math.floor(c.minX - o.x0)), a1 = Math.min(nx - 1, Math.floor(c.maxX - o.x0)), b0 = Math.max(0, Math.floor(c.minZ - o.z0)), b1 = Math.min(nz - 1, Math.floor(c.maxZ - o.z0));
+      for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) occ[b * nx + a] = 1;
+    }
+    return { x0: o.x0, z0: o.z0, nx: nx, nz: nz, occ: occ, doors: o.doors || [] };
+  }
+  function yardHit(Y, x, z) { const a = Math.floor(x - Y.x0), b = Math.floor(z - Y.z0); return a >= 0 && b >= 0 && a < Y.nx && b < Y.nz && Y.occ[b * Y.nx + a] === 1; }
+  function yardSpot(m, i) {
+    const Y = m.yard, n = Math.max(1, m.agents.length), D = Y.doors[Y.doors.length > 1 && h01(i, 3, 7) < (Y.doors[1].w != null ? Y.doors[1].w : 0.4) ? 1 : 0], R = 7 + Math.sqrt(n) * 0.62;
+    for (let t = 0; t < 4; t++) {
+      const a = (h01(i, 4 + t, 7) - 0.5) * 2.5, r = 3.4 + Math.sqrt(h01(i, 9 + t, 7)) * R, c = Math.cos(a), s = Math.sin(a);
+      atx[i] = D.x + (D.ox * c - D.oz * s) * r; atz[i] = D.z + (D.oz * c + D.ox * s) * r;
+      if (!yardHit(Y, atx[i], atz[i])) break;
+    }
+    const wx = atx[i] - ax[i], wz = atz[i] - az[i];
+    return wx * wx + wz * wz > 36 ? 2.6 + h01(i, 5, 7) * 1.5 : SPD.walk;
+  }
   // the goal, then the perimeter: a goal on secured ground becomes the nearest
   // point outside it, and a crowd going home walks AWAY from the fence
   function desired(m, i) {
     const v = goal(m, i);
-    if (aside[i] === 0 && m.breached && m.bar && m.bar.gap && m.stage !== "disperse") return throughGap(m, i, v);
+    if (aside[i] === 0 && m.breached && m.bar && m.bar.gap) return m.stage === "disperse" ? outOfGap(m, i, v) : throughGap(m, i, v);
     if (aside[i] === 0 && walled(m)) {
       const out = (m.stage === "disperse" || agone[i]) && CBZ.perimeter.outward ? CBZ.perimeter.outward(atx[i], atz[i]) : null;
       if (out) { atx[i] = ax[i] + out.x * 30; atz[i] = az[i] + out.z * 30; }
@@ -1040,6 +1076,7 @@
       const wx = atx[i] - ax[i], wz = atz[i] - az[i];
       return wx * wx + wz * wz > 225 ? 1.75 : SPD.walk;      // (still coming down the street: a walk with somewhere to be)
     }
+    if (m.yard && (m.stage === "breach" || m.stage === "inside")) return yardSpot(m, i);
     if (m.stage === "inside" && m.insideAt) {
       const a = h01(i, 3, 7) * 6.283, r = 2 + h01(i, 4, 7) * (m.insideAt.r || 10);
       atx[i] = m.insideAt.x + Math.cos(a) * r; atz[i] = m.insideAt.z + Math.sin(a) * r;
@@ -1396,6 +1433,14 @@
         // nobody walks through the wall beside it
         const G = m.bar.gap, s0 = (ox0 - G.x) * G.out.x + (oz0 - G.z) * G.out.z, s1 = (nx - G.x) * G.out.x + (nz - G.z) * G.out.z;
         if ((s0 > 0) !== (s1 > 0) && Math.abs((nx - G.x) * G.out.z - (nz - G.z) * G.out.x) > G.half) { nx = ox0; nz = oz0; avx[i] = 0; avz[i] = 0; }
+        // nor through the house, the fountain, a hedge: along it
+        if (m.yard && yardHit(m.yard, nx, nz) && !yardHit(m.yard, ox0, oz0)) {
+          const side = h01(i, 6, 7) < 0.5 ? -1 : 1, st = Math.hypot(nx - ox0, nz - oz0);
+          if (!yardHit(m.yard, nx, oz0) && Math.abs(nx - ox0) > st * 0.3) nz = oz0;
+          else if (!yardHit(m.yard, ox0, nz) && Math.abs(nz - oz0) > st * 0.3) nx = ox0;
+          else if (Math.abs(avz[i]) > Math.abs(avx[i])) { nz = oz0; nx = ox0 + side * st; if (yardHit(m.yard, nx, nz)) nx = ox0; }
+          else { nx = ox0; nz = oz0 + side * st; if (yardHit(m.yard, nx, nz)) nz = oz0; }
+        }
       }
       ax[i] = nx; az[i] = nz;
       if (dodging && holdish) { const mx = nx - ox0, mz = nz - oz0; brx[i] += mx; brz[i] += mz; arx[i] += mx; arz[i] += mz; }
@@ -1750,7 +1795,7 @@
     // peds.js + pedNav + contextSteer steer cleanly around walls and crowds.
     // If the mob itself told a calm rig to flee (ACT.flee), hand off once to
     // cityFleeFrom so it routes properly instead of grinding walls on moveOrder.
-    if (busy) { ped.moveOrder = null; return; }
+    if (busy) { if (!ped._stormer) ped.moveOrder = null; return; }        // (a man who has gone in is walked by city/president_storm.js)
     if (aact[i] === ACT.flee && aside[i] === 0) {
       ped.moveOrder = null;
       const fx = S.panicT[i] > 0 ? S.fleeX[i] : (m.fleeFrom ? m.fleeFrom.x : m.centroid.x);
@@ -2488,12 +2533,12 @@
       // bullhorn calls it, the crowd answers
       let said = 0;
       for (let k = 0; k < RIGS.length && !said; k++) {
-        const R = RIGS[k]; if (!R || R.cop || !R.ped || amob[R.i] !== m.slot || arole[R.i] !== ROLE.leader) continue;
+        const R = RIGS[k]; if (!R || R.cop || !R.ped || amob[R.i] !== m.slot || arole[R.i] !== ROLE.leader || R.ped._stormer) continue;      // (those who are in the house have other things to shout)
         say(R.ped, line_, m.support ? "#f3e2b8" : "#ffb4a8", 2.6); said++;
       }
       for (let k = 0; k < RIGS.length && said < 3; k++) {
         const R = RIGS[k]; if (!R || R.cop || !R.ped || amob[R.i] !== m.slot) continue;
-        if (aact[R.i] !== 0 && aact[R.i] !== ACT.push) continue;
+        if ((aact[R.i] !== 0 && aact[R.i] !== ACT.push) || R.ped._stormer) continue;
         if (said === 0 || rng() < 0.35) { say(R.ped, line_, m.support ? "#f3e2b8" : "#ffb4a8", 2.6); said++; }
         const props = PP(); if (props && props.hype) { try { props.hype(R.ped, 2.4); } catch (e) {} }
       }
@@ -2545,7 +2590,7 @@
     if (flee) {
       const B = CBZ.cityBrain, f = m.fleeFrom || m.centroid;
       for (let k = 0; k < RIGS.length; k++) {
-        const R = RIGS[k]; if (!R || R.cop || amob[R.i] !== m.slot) continue;
+        const R = RIGS[k]; if (!R || R.cop || amob[R.i] !== m.slot || (R.ped && R.ped._stormer)) continue;
         if (aact[R.i] === ACT.cover) continue;                     // down low first; the brain sends him after
         if (B && B.perform) { try { B.perform(R.ped, "flee", { x: f.x, z: f.z, armed: !!m.fleeFrom }); } catch (e) {} }
       }
@@ -3001,7 +3046,8 @@
   // the one "let go of what you hold" (peds.js cityKillPed calls it on every
   // death, so a president_public protester's sign falls the same way)
   CBZ.dropHeldProp = dropHeldProp;
-  function promoteStormers(mobId, count) {
+  // near {x, z, r}: only people who are standing there now, and only new ones
+  function promoteStormers(mobId, count, near) {
     const m = mobById(mobId);
     if (!m || m.gone) return [];
     m.overrun = true;
@@ -3010,17 +3056,18 @@
     if (m.stage !== "breach" && m.stage !== "inside") setStage(m, "breach", { why: "overrun" });
     const want = clamp((count | 0) || 24, 1, Math.max(28, BUD.rigs));
     const out = [];
-    for (let k = 0; k < RIGS.length && out.length < want; k++) {
+    for (let k = 0; k < RIGS.length && out.length < want && !near; k++) {
       const R = RIGS[k];
       if (!R || R.cop || !R.ped || R.ped.dead || amob[R.i] !== m.slot) continue;
       if (R.ped._stormer) { akeep[R.i] = CLOCK + 60; out.push(R.ped); }
     }
     if (out.length >= want) return out;
     const cands = [];
-    const hx = m.head ? m.head.x : m.at.x, hz = m.head ? m.head.z : m.at.z;
+    const hx = near ? near.x : m.head ? m.head.x : m.at.x, hz = near ? near.z : m.head ? m.head.z : m.at.z;
     for (let k = 0; k < m.agents.length; k++) {
       const i = m.agents[k];
       if (amob[i] !== m.slot || aside[i] !== 0 || S.life[i] !== ST.ALIVE || aact[i] === ACT.down) continue;
+      if (near && (ax[i] - hx) * (ax[i] - hx) + (az[i] - hz) * (az[i] - hz) > near.r * near.r) continue;
       if (arig[i] >= 0) {
         const p = rigPed(i);
         if (p && !p.dead && !p._stormer) cands.push({ i: i, d2: (ax[i] - hx) * (ax[i] - hx) + (az[i] - hz) * (az[i] - hz) - 100 });
@@ -3205,6 +3252,14 @@
       return true;
     },
     // where the crowd goes once it is through the door: {x, z, r}
+    yard: function (id, o) { const m = mobById(id); if (!m || !o) return false; m.yard = yardOf(o); return !!m.yard; },
+    // one of those who went in is one of the crowd again, where he stands
+    outAgain: function (ped) {
+      if (!ped) return false;
+      ped._stormer = false; ped._stormIn = false;
+      for (let k = 0; k < RIGS.length; k++) if (RIGS[k] && RIGS[k].ped === ped) { akeep[RIGS[k].i] = CLOCK + 4; aact[RIGS[k].i] = 0; return true; }
+      return false;
+    },
     inside: function (id, at) { const m = mobById(id); if (!m || !at) return false; m.insideAt = { x: +at.x, z: +at.z, r: +at.r || 10 }; return true; },
     lineOf: function (id) { const m = mobById(id); return m && m.line ? { id: m.line.id, kind: m.line.kind, broken: m.line.broken, officers: m.line.officers.length, there: thereOf(m.line), took: m.line.took || 0, stalled: !!m.line.stalled } : null; },
     breakLine: function (lineId) { const L = lineById(lineId); if (!L) return false; breakLine(L, "ordered"); return true; },

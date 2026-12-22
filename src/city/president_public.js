@@ -3324,10 +3324,7 @@
     PROT.why = R;
     PROT.told = {};
     PROT.breached = false;
-    PROT.overrun = false;
-    PROT.overrunT = 0;
-    PROT.stormers = [];
-    PROT.stormRefillT = 0;
+    PROT.storm = false; PROT.stormHow = null; PROT.fleeAfter = false;
     PROT.lead = null; PROT.leadPed = null; PROT.heard = false; PROT.eased = 0;
     PROT.dead = 0; PROT.furyT = 0; PROT.tempT = 0; PROT.racks = 0; PROT.gate = null;
     PROT.size = clamp(Math.round(size != null ? size : 6 + a * 14), 4, 22);
@@ -3464,12 +3461,8 @@
     PROT.active = false;
     dropGateCommand(false);
     const flee = phase === "dispersed";
-    for (let i = 0; i < PROT.stormers.length; i++) {
-      const sp = PROT.stormers[i];
-      if (sp) { sp._stormer = false; sp._order = null; sp.huntPlayer = 0; sp._boardRun = false; }
-    }
-    PROT.stormers.length = 0;
-    PROT.overrun = false; PROT.overrunT = 0; PROT.stormRefillT = 0; PROT.endedAt = now();
+    PROT.storm = false; PROT.fleeAfter = false; PROT.endedAt = now();
+    if (CBZ.protection && CBZ.protection.fallBack && PROT.breached) { try { CBZ.protection.fallBack(null); } catch (e) {} }
     if (CBZ.protection && CBZ.protection.giveGround) { try { CBZ.protection.giveGround(0); } catch (e) {} }
     if (CBZ.protection && CBZ.protection.setGateOverrun) { try { CBZ.protection.setGateOverrun(false); } catch (e) {} }
     if (PROT.mob && CBZ.mob) { CBZ.mob.disperse(PROT.mob, flee); PROT.mob = null; PROT.mobLine = null; }
@@ -3484,213 +3477,58 @@
     PROT.slots = null;
     PROT.cooldownUntil = now() + pace(0.8);
     emit("protest", { phase: phase || "end", size: PROT.size, at: PROT.at ? { x: PROT.at.x, z: PROT.at.z } : null });
-    if (flee) news("Police break up the protest outside the Executive Mansion.");
+    if (flee && !PROT.stormHow) news("Police break up the protest outside the Executive Mansion.");
   }
   function disperseProtest() { endProtest("dispersed"); }
-  function initStormer(p, cur) {
-    if (!p || p.dead) return;
-    p._stormer = true;
-    p.aggr = 0.98;
-    p.fear = 0;
-    p.controlled = false;
-    p.moveOrder = null;
-    p.path = null;
-    p._boardRun = true;
-    p._order = { kind: "attack" };
-    p.huntPlayer = (cur && cur.kind === "player") ? 1 : 0;
-    if (p._pubProp && CBZ.dropHeldProp) { try { CBZ.dropHeldProp(p, null); } catch (e) {} }
-    if (CBZ.cityNpcOffense && !p._stormOffense) {
-      p._stormOffense = true;
-      try { CBZ.cityNpcOffense(p, 90, "storming the Executive Mansion"); } catch (e) {}
-    }
+  /* THE GATE IS LOST. The crowd runs for the house, the guards who can still run
+     are in front of its doors, and who goes in, what they look for and what they
+     do with him is city/president_storm.js's (THE CROWD COMES IN). This file says
+     what they came over, and what the country thinks of it afterwards. */
+  // people died of what he did: how much of their anger is that
+  function bloodNow() {
+    const T = now(); let b = 0;
+    for (let i = 0; i < WHY.length; i++) { const q = WHY[i]; if (/^dead$|^kill/.test(q.key) || /\b(killing|killed|dead|death|shot|bombing)\b/.test(q.what || "")) b += weighs(q, T); }
+    return clamp(b, 0, 1);
   }
-  /* THE ONLY WAY IN. A crowd crosses the fence only by breaking the line or
-     overwhelming Mansion gate defense. Then it is a real event: they force the
-     gate and doors, pour up the drive, loot fallen security guns, and hunt the
-     President. */
+  function overHim() {
+    const R = PROT.why || whyNow(), w = R ? R.what : "";
+    if (R && R.key === "curfew") return "You locked us in our own homes. Tell them who's President now. Nobody hears you? Nor do I.";
+    if (/war|bomb/.test(w)) return "Our sons came home in boxes, and you were in there having your dinner. You're done.";
+    if (/arrest|raid|deport/.test(w)) return "You had people taken out of their beds. Now it's your turn to be walked out.";
+    return w ? "This is about " + w + ". You wouldn't come out to us, so we came in to you. You're finished." : "Here he is! Look at him! He's not your President any more.";
+  }
   function breachGate() {
-    if (PROT.breached && PROT.overrun) return;
+    if (PROT.breached) return;
     PROT.breached = true;
-    PROT.overrun = true;
-    PROT.overrunT = 0;
-    PROT.until = Math.max(PROT.until, now() + pace(0.8));
-    if (CBZ.protection && CBZ.protection.setGateOverrun) { try { CBZ.protection.setGateOverrun(true); } catch (e) {} }
+    const Pr = CBZ.protection, s = site(), gp = gatePoint(), ms = CBZ.mob ? CBZ.mob.get(PROT.mob) : null;
+    if (Pr && Pr.setGateOverrun) { try { Pr.setGateOverrun(true); } catch (e) {} }
     if (CBZ.perimeter && CBZ.perimeter.breachPen) { try { CBZ.perimeter.breachPen("execmansion"); } catch (e) {} }
-    const s = site(), gp = gatePoint(); if (!s || !gp || !CBZ.mob) return;
-    const o = gateOutN(), sec = s.security || null, doors = sec && sec.doors ? sec.doors : null;
-    const mansionDoor = (doors && doors.mansion) || s.seatPoint || { x: s.cx, z: s.cz };
-    const wingDoor = doors && doors.wing ? doors.wing : null;
-    if (CBZ.mob.forceDoor) {
-      if (mansionDoor) { try { CBZ.mob.forceDoor(PROT.mob, mansionDoor); } catch (e) {} }
-      if (wingDoor) { try { CBZ.mob.forceDoor(PROT.mob, wingDoor); } catch (e) {} }
-    }
-    const cur = current();
-    const presPed = (cur && cur.kind === "npc" && cur.ped && !cur.ped.dead) ? cur.ped : ((CBZ.city && CBZ.city.playerActor) || CBZ.player);
-    let targetDoor = mansionDoor;
-    if (wingDoor && presPed && presPed.pos && distXZ(presPed.pos, wingDoor.x, wingDoor.z) < distXZ(presPed.pos, mansionDoor.x, mansionDoor.z)) {
-      targetDoor = wingDoor;
-    }
-    const forecourt = { x: (gp.x - o.x * 8 + targetDoor.x) * 0.5, z: (gp.z - o.z * 8 + targetDoor.z) * 0.5 };
-    const route = [
-      { x: gp.x + o.x * 2, z: gp.z + o.z * 2 },
-      { x: gp.x - o.x * 8, z: gp.z - o.z * 8 },
-      forecourt,
-      { x: targetDoor.x, z: targetDoor.z, door: true },
-    ];
-    if (CBZ.mob.promoteStormers) {
-      try {
-        const wave = CBZ.mob.promoteStormers(PROT.mob, 28) || [];
-        for (let i = 0; i < wave.length; i++) {
-          const p = wave[i];
-          if (p && !p.dead) {
-            initStormer(p, cur);
-            if (PROT.stormers.indexOf(p) < 0) PROT.stormers.push(p);
-          }
-        }
-      } catch (e) {}
-    }
-    try { CBZ.mob.march(PROT.mob, route, false); CBZ.mob.inside(PROT.mob, { x: targetDoor.x, z: targetDoor.z, r: 9 }); } catch (e) {}
-    if (CBZ.protection && CBZ.protection.alarm) {
-      try { CBZ.protection.alarm(gp.x, gp.z, "breach: protesters have overrun the gate!", { hostile: true }); } catch (e) {}
-    }
+    if (!s || !gp || !CBZ.mob) return;
+    const o = gateOutN(), sec = s.security || null, D = sec && sec.doors ? sec.doors : {}, F = (sec && sec.footprints) || [], R = PROT.why || whyNow();
+    // the ground between the wall and the house, and the two doors they run for
+    const doors = ["mansion", "wing"].filter(function (n) { return D[n]; }).map(function (n) { return { x: D[n].x, z: D[n].z, ox: -D[n].nx, oz: -D[n].nz, share: n === "mansion" ? 0.6 : 0.4, w: 0.4 }; });
+    const r = s.rect, pad = 34; let x0 = gp.x - 30, x1 = gp.x + 30, z0 = gp.z - 4, z1 = gp.z + 4;
+    for (let i = 0; i < F.length; i++) { x0 = Math.min(x0, F[i].minX - 4); x1 = Math.max(x1, F[i].maxX + 4); z0 = Math.min(z0, F[i].minZ); z1 = Math.max(z1, F[i].maxZ); }
+    x0 = Math.max(r.minX, x0 - pad); x1 = Math.min(r.maxX, x1 + pad); z0 = Math.max(r.minZ, z0); z1 = Math.min(r.maxZ - 1.5, z1);
+    if (doors.length) CBZ.mob.yard(PROT.mob, { x0: x0, x1: x1, z0: z0, z1: z1, doors: doors });
+    if (Pr && Pr.fallBack && doors.length) { try { Pr.fallBack(doors); } catch (e) { console.error("[pub] fall back", e); } }
+    const blood = bloodNow(), on = CBZ.presStorm && CBZ.presStorm.crowd && CBZ.presStorm.crowd({
+      mob: PROT.mob, gate: { x: gp.x, z: gp.z, ox: o.x, oz: o.z }, what: R ? R.what : "you", blood: blood, anger: ms ? ms.anger : 0.9, line: overHim(), ended: stormEnds });
+    PROT.storm = !!on;
+    PROT.until = Math.max(PROT.until, now() + pace(0.8));
+    if (Pr && Pr.alarm) { try { Pr.alarm(gp.x, gp.z, "breach: the crowd is through the gate", { hostile: true }); } catch (e) {} }
     shock(-2); scandalUp(3);
     news("Protesters break through the police line and overrun the Executive Mansion gate!");
     emit("protest", { phase: "breach", size: PROT.souls || PROT.size, at: { x: gp.x, z: gp.z } });
   }
-  const _secBlockers = [];
-  function gatherSecurityBlockers(cur, presPed) {
-    _secBlockers.length = 0;
-    const seen = new Set();
-    function add(g) {
-      if (!g || g.dead || !g.pos || seen.has(g)) return;
-      seen.add(g);
-      _secBlockers.push(g);
-    }
-    if (CBZ.protection && CBZ.protection.gateDefenseCount) {
-      try {
-        const gd = CBZ.protection.gateDefenseCount();
-        if (gd && Array.isArray(gd.guards)) for (let i = 0; i < gd.guards.length; i++) add(gd.guards[i]);
-      } catch (e) {}
-    }
-    if (cur && cur.seatId && CBZ.protection && CBZ.protection.get) {
-      try {
-        const det = CBZ.protection.get("off_" + cur.seatId);
-        if (det && Array.isArray(det.memberPedRefs)) for (let i = 0; i < det.memberPedRefs.length; i++) add(det.memberPedRefs[i]);
-      } catch (e) {}
-    }
-    add(PROT.captain);
-    if (PROT.mob && CBZ.mob && CBZ.mob.lineGuards) {
-      try {
-        const lg = CBZ.mob.lineGuards(PROT.mob) || [];
-        for (let i = 0; i < lg.length; i++) add(lg[i]);
-      } catch (e) {}
-    }
-    for (let i = 0; i < PROT.police.length; i++) add(PROT.police[i]);
-    if (presPed && CBZ.powerGuardsOf) {
-      try {
-        const pg = CBZ.powerGuardsOf(presPed) || [];
-        for (let i = 0; i < pg.length; i++) add(pg[i]);
-      } catch (e) {}
-    }
-    return _secBlockers;
-  }
-  function insideBuildingFor(pos, sec) {
-    if (!pos || !sec || !Array.isArray(sec.footprints)) return null;
-    for (let i = 0; i < sec.footprints.length; i++) {
-      const fp = sec.footprints[i];
-      if (fp && pos.x >= fp.minX && pos.x <= fp.maxX && pos.z >= fp.minZ && pos.z <= fp.maxZ) return fp;
-    }
-    return null;
-  }
-  function tickStormers(dt) {
-    if (!PROT.active || !PROT.overrun) return;
-    PROT.overrunT = (PROT.overrunT || 0) + dt;
-    const cur = current();
-    for (let i = PROT.stormers.length - 1; i >= 0; i--) {
-      const p = PROT.stormers[i];
-      if (!p || p.dead || (CBZ.cityPeds && CBZ.cityPeds.indexOf(p) < 0)) PROT.stormers.splice(i, 1);
-    }
-    PROT.stormRefillT = (PROT.stormRefillT || 0) - dt;
-    if (PROT.stormRefillT <= 0 && PROT.stormers.length < 24 && PROT.mob && CBZ.mob && CBZ.mob.promoteStormers) {
-      PROT.stormRefillT = 0.5;
-      try {
-        const wave = CBZ.mob.promoteStormers(PROT.mob, 24) || [];
-        for (let i = 0; i < wave.length; i++) {
-          const p = wave[i];
-          if (p && !p.dead) {
-            initStormer(p, cur);
-            if (PROT.stormers.indexOf(p) < 0) PROT.stormers.push(p);
-          }
-        }
-      } catch (e) {}
-    }
-    const presPed = (cur && cur.kind === "npc" && cur.ped && !cur.ped.dead) ? cur.ped
-      : (cur && cur.kind === "player" ? ((CBZ.city && CBZ.city.playerActor) || CBZ.player) : null);
-    const blockers = gatherSecurityBlockers(cur, presPed);
-    const s = site(), sec = s && s.security ? s.security : null;
-    const presFp = presPed && presPed.pos ? insideBuildingFor(presPed.pos, sec) : null;
-    const entryDoor = presFp && sec && sec.doors ? sec.doors[presFp.name] : null;
-    for (let i = 0; i < PROT.stormers.length; i++) {
-      const p = PROT.stormers[i];
-      if (!p || p.dead || !p.pos) continue;
-      p._stormer = true; p.controlled = false; p.moveOrder = null; p.fear = 0;
-      if (!p.armed && !p._pickingUp && CBZ.cityNearestDrop) {
-        const di = CBZ.cityNearestDrop(p.pos.x, p.pos.z, 26, { y: p.pos.y, ped: p });
-        if (di >= 0 && CBZ.cityDrops && CBZ.cityDrops[di]) {
-          const d = CBZ.cityDrops[di];
-          const wasLoot = (p.state === "loot");
-          if (p._pubProp && CBZ.dropHeldProp) { try { CBZ.dropHeldProp(p, null); } catch (e) {} }
-          d._claimedBy = p;
-          p.rage = null; p.moveOrder = null;
-          if (!wasLoot) p.path = null;
-          p.state = "loot"; p._boardRun = true;
-          if (p.target && p.target.set) p.target.set(d.x, 0, d.z);
-          if (Math.hypot(d.x - p.pos.x, d.z - p.pos.z) <= 2.2 && CBZ.cityPedTakeDrop) {
-            CBZ.cityPedTakeDrop(p, di, function (taker) {
-              if (!taker || taker.dead) return;
-              taker.state = "fight";
-              taker._boardRun = true;
-              taker._order = { kind: "attack" };
-            });
-          }
-          continue;
-        }
-      }
-      if (p.state === "loot" && !p._pickingUp) p.state = "fight";
-      if (p.state !== "loot" && !p._pickingUp) {
-        if (p._pubProp && CBZ.dropHeldProp) { try { CBZ.dropHeldProp(p, null); } catch (e) {} }
-        const maxR = p.armed ? 22 : 16;
-        let bestG = null, bd = maxR * maxR;
-        for (let k = 0; k < blockers.length; k++) {
-          const g0 = blockers[k];
-          if (!g0 || g0.dead || !g0.pos) continue;
-          if (Math.abs((g0.pos.y || 0) - (p.pos.y || 0)) > 4) continue;
-          const dx = g0.pos.x - p.pos.x, dz = g0.pos.z - p.pos.z, d2 = dx * dx + dz * dz;
-          if (d2 < bd) { bd = d2; bestG = g0; }
-        }
-        if (bestG) {
-          p.rage = bestG;
-          p.state = "fight";
-          p._order = { kind: "attack" };
-          p._boardRun = true;
-          p.huntPlayer = 0;
-          if (p.target && p.target.set) p.target.set(bestG.pos.x, 0, bestG.pos.z);
-        } else if (presPed && !presPed.dead && presPed.pos) {
-          p.rage = presPed;
-          p.state = "fight";
-          p._order = { kind: "attack" };
-          p._boardRun = true;
-          p.huntPlayer = (cur && cur.kind === "player") ? 1 : 0;
-          const distPres = distXZ(p.pos, presPed.pos.x, presPed.pos.z);
-          const stormerInSame = presFp && (p.pos.x >= presFp.minX && p.pos.x <= presFp.maxX && p.pos.z >= presFp.minZ && p.pos.z <= presFp.maxZ);
-          if (entryDoor && distPres > 38 && !stormerInSame && distXZ(p.pos, entryDoor.x, entryDoor.z) > 3.5) {
-            if (p.target && p.target.set) p.target.set(entryDoor.x, 0, entryDoor.z);
-          } else {
-            if (p.target && p.target.set) p.target.set(presPed.pos.x, 0, presPed.pos.z);
-          }
-        }
-      }
-    }
+  // what it leaves behind, whichever way it went
+  function stormEnds(how, q) {
+    PROT.storm = false; PROT.stormHow = how;
+    if (how === "driven") { if (q.killed) why("stormdead", q.killed === 1 ? "a death in the Mansion" : "the dead in the Mansion", clamp(0.4 + q.killed * 0.06, 0, 1)); shock(-3); }
+    else if (how === "empty") { shock(-4); why("ran", "the night you ran", 0.3); }
+    else if (how === "hidden") shock(-2.5);
+    // those who broke in and were shot at run; the others have had what they came for, or not, and walk home
+    PROT.until = now() + sec(how === "driven" ? 1 : how === "killed" || how === "ousted" ? 45 : 14); PROT.fleeAfter = how === "driven";
   }
   const CHANTS = {
     "NO CURFEW": "No curfew! No curfew!", "SOLDIERS OUT": "Soldiers out! Soldiers out!", "RESIGN": "Resign! Resign!",
@@ -3800,7 +3638,7 @@
         if (!PROT.told.newsAngry) { PROT.told.newsAngry = true; news("Bottles thrown at officers outside the Executive Mansion."); }
       } else if (PROT.told.angry && ms.mood === "calm") gateSays("ease", "It's going out of them, sir. They're stepping back from the racks.");
       if (ms.mood === "furious") {
-        PROT.furyT += dt;
+        PROT.furyT += dt; if (CBZ.presStorm && CBZ.presStorm.ready) CBZ.presStorm.ready();
         gateSays("furious", "Sir, they've stopped listening. If they come at us, " + gateMen().on + " men won't hold them long.");
         // nobody has given an order: he looks after his own men
         if (PROT.furyT > 14 && !hasLiveLine() && !PROT.told.shields) {
@@ -3838,14 +3676,15 @@
       CRIS.id = null; CRIS.how = null; PROT.endedAt = null;
     }
     if (PROT.active) {
-      if (C.kind === "vacant") { endProtest("end"); return; }
+      if (C.kind === "vacant" && !PROT.storm && !PROT.breached) { endProtest("end"); return; }
       haltTrafficAtProtest();
       // a curfew at night clears the street
-      if (curfewLive() && isNight() && policeLineWanted().want) { endProtest("dispersed"); return; }
+      if (PROT.storm) PROT.until = Math.max(PROT.until, T + sec(5));                  // they are in the house: nobody looks at the time
+      if (curfewLive() && isNight() && policeLineWanted().want && !PROT.breached) { endProtest("dispersed"); return; }
       const ms = PROT.mob && CBZ.mob ? CBZ.mob.get(PROT.mob) : null;
       if (PROT.mob && !ms) { PROT.mob = null; endProtest("end"); return; }
       // people go home when they have said it. Angry people do not look at the time
-      if (T >= PROT.until && !(ms && (ms.mood === "angry" || ms.mood === "furious") && !PROT.breached)) { endProtest("end"); return; }
+      if (T >= PROT.until && !(ms && (ms.mood === "angry" || ms.mood === "furious") && !PROT.breached)) { endProtest(PROT.fleeAfter ? "dispersed" : "end"); return; }
       if (isNight() && ms && !PROT.breached && ms.mood !== "furious") { endProtest("end"); return; }      // it is late, and they are not that angry
       fillProtest(false);
       if (ms) { tickCrowd(ms, T, dt); return; }            // the crowd chants for itself
@@ -4178,7 +4017,7 @@
     } else if (L) {
       endLive("cancel", "assassinated");
     }
-    if (PROT.active && at && distXZ(at, PROT.at.x, PROT.at.z) < 200) endProtest("dispersed");
+    if (PROT.active && at && !PROT.breached && distXZ(at, PROT.at.x, PROT.at.z) < 200) endProtest("dispersed");      // (the people who did it do not run from it)
   }
 
   // ============================================================
@@ -4195,12 +4034,8 @@
     releaseProtestBodies(true);
     for (let i = 0; i < PROT.drifting.length; i++) unpost(PROT.drifting[i].ped);
     PROT.drifting.length = 0;
-    for (let i = 0; i < PROT.stormers.length; i++) {
-      const sp = PROT.stormers[i];
-      if (sp) { sp._stormer = false; sp._order = null; sp.huntPlayer = 0; sp._boardRun = false; }
-    }
-    PROT.stormers.length = 0;
-    PROT.active = false; PROT.pen = null; PROT.breached = false; PROT.overrun = false; PROT.overrunT = 0; PROT.stormRefillT = 0; PROT.endedAt = null; PROT.pres = null;
+    if (CBZ.presStorm && CBZ.presStorm.stop && CBZ.presStorm.crowdOn()) CBZ.presStorm.stop();
+    PROT.active = false; PROT.pen = null; PROT.breached = false; PROT.storm = false; PROT.stormHow = null; PROT.fleeAfter = false; PROT.endedAt = null; PROT.pres = null;
     WHY.length = 0; CRIS.id = null; CRIS.how = null;
     if (CBZ.protection && CBZ.protection.setGateOverrun) { try { CBZ.protection.setGateOverrun(false); } catch (e) {} }
     if (CBZ.protection && CBZ.protection.giveGround) { try { CBZ.protection.giveGround(0); } catch (e) {} }
@@ -4222,7 +4057,6 @@
     tickCrowdPoses(dt);
     if (WALKING.length) tickWalkIn(dt);
     if (PANIC.length) tickPanic(dt);
-    if (PROT.active && PROT.overrun) tickStormers(dt);
     if (APP.live) tickLive(dt);
     if (T4 > 0) return;
     const step = 0.25 - T4;
@@ -4279,7 +4113,7 @@
     gateOrder: gateOrder,
     // giving them what they came for; the one who speaks for them (city/president_meet.js)
     crowdGive: function () { return PROT.active ? giveIn(false) : { ok: false, line: "" }; },
-    crowdLeader: crowdLeader, crowdLeaderBody: crowdLeaderBody, crowdLeaderBack: crowdLeaderBack, crowdLeaderTold: crowdLeaderTold,
+    askLeader: askLeader, crowdLeader: crowdLeader, crowdLeaderBody: crowdLeaderBody, crowdLeaderBack: crowdLeaderBack, crowdLeaderTold: crowdLeaderTold,
     crisisAnswered: function () { const C = crisis(); return !!(C && C.id === CRIS.id && CRIS.how); },
     // THE PROPS AND THE ROAR ARE SHARED (city/mob.js, city/address.js): a
     // marcher's sign, a supporter's flag, the placard and cheer poses, the

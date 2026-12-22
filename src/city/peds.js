@@ -4617,9 +4617,10 @@
      frame, with what is in his hand (struck(), then this tick), before his own
      post has had a word in it: one shove at the gate, one man shot dead. The
      state's people keep their fingers off the trigger for a member of a crowd
-     who carries nothing, unless they were ordered to (city/orders.js) or he is
-     one of those who broke in: they have their hands for him. */
-  function handsForHim(att, tgt) { return !!(tgt._mob && !tgt.armed && !tgt._stormer && !att._order && stateMan(att)); }
+     who carries nothing, unless they were ordered to (city/orders.js), or he is
+     inside the house, or they are being beaten to death: they have their hands
+     for him. */
+  function handsForHim(att, tgt) { return !!(tgt._mob && !tgt.armed && !tgt._stormIn && !att._order && stateMan(att) && !(tgt._stormer && att.hp < (att.maxHp || 100) * 0.4)); }
   function mateInLane(att, tgt, d) {
     const st = stateMan(att);
     if (!(d > 1.4) || !(st || att.gang || att.faction)) return 0;

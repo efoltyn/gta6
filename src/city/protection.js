@@ -1213,9 +1213,15 @@
      massacre nobody ordered. They push back with their hands. A gun in the
      crowd, the gate lost, or his order (city/orders.js, the captain's "Open
      fire") is another matter. */
+  /* WHO IS SHOT AT when a crowd is through the gate. Not the thousands on the
+     lawn, and not a man at the door with nothing in his hands: the officers
+     fall back in front of the doors and hold them with their hands. Somebody
+     who has a gun is; somebody who is inside the house is; and a man who is
+     being beaten to death by four of them does not go on using his hands. */
+  function broken(p) { return !!(p && p._stormer && (p.armed || p._stormIn)); }
   function handsOnly(q) {
     const t = q.rage;
-    if (!t || !t._mob || t.armed || t._stormer || MS.overrun || q._order) return;
+    if (!t || !t._mob || t.armed || broken(t) || q._order || (t._stormer && q.hp < (q.maxHp || 100) * 0.4)) return;
     q.rage = null; if (q.mem === t) q.mem = null;
     if (q.state === "fight" || q.state === "confront") q.state = "walk";
     if (t.dead || (q._shoveT || 0) > clock || hyp(t.pos.x, t.pos.z, q.pos.x, q.pos.z) > 1.9) return;
@@ -1241,11 +1247,13 @@
   }
   function engage(ped, t) {
     if (!t || t.dead || friendly(t)) return;
+    if (t._stormer && !broken(t) && !(ped && ped._order)) return;      // (hands: he meets the one who comes at him)
     if (ped && ped._carries) return;  // the football aide does not fight (city/warroom.js THE FOOTBALL)
     release(ped);                     // the fight brain (peds.js + combat_iq) moves him now
     ped.rage = t; ped.state = "fight"; ped.path = null; ped.pause = 0; ped._boardRun = false;
     ped.fear = 0; ped.alarmed = Math.max(ped.alarmed || 0, 8);
-    if (ped.armed && ped.ammo != null && ped.ammo < 8) ped.ammo = 60;
+    // (a man has another magazine on his belt; a house full of people is not over by then, and when it is gone it is gone)
+    if (ped.armed && ped.ammo != null && ped.ammo < 8 && !MS.overrun) ped.ammo = 60;
   }
   function disengage(ped) { if (ped.rage) { ped.rage = null; if (ped.state === "fight") ped.state = "walk"; } }
 
@@ -1407,6 +1415,25 @@
       const rec = u.ped && u.ped._post; if (rec) { rec.x = u.x; rec.z = u.z; }
     }
   }
+  /* THE LAST LINE IS THE DOOR. The gate is lost: whoever of its men can still run
+     runs for the house, and stands in front of its doors. doors: [{x, z, ox, oz,
+     share}] (ox, oz: out of the house); null: back to the gate. */
+  function fallBack(doors) {
+    const L = []; for (let i = 0; i < MS.units.length; i++) if (MS.units[i].role === "gate") L.push(MS.units[i]);
+    const men = L.filter(function (u) { return u.ped && !u.ped.dead; });
+    if (!doors) { for (let i = 0; i < L.length; i++) { const u = L[i]; if (!u.gate0) continue; u.x = u.gate0.x; u.z = u.gate0.z; u.face = u.gate0.face; u.gate0 = null; if (u.ped && !u.ped.dead) { u.inbound = true; } } return 0; }
+    let k = 0;
+    for (let d = 0; d < doors.length; d++) {
+      const D = doors[d], n = d === doors.length - 1 ? men.length - k : Math.round(men.length * (D.share || 0.5));
+      for (let j = 0; j < n && k < men.length; j++, k++) {
+        const u = men[k], s = (j % 2 ? -1 : 1) * Math.ceil(j / 2) * 1.05, r = 2.1 + (j > 4 ? 1.1 : 0);
+        if (!u.gate0) u.gate0 = { x: u.x0 != null ? u.x0 : u.x, z: u.z0 != null ? u.z0 : u.z, face: u.face };
+        u.x = D.x + D.ox * r - D.oz * s; u.z = D.z + D.oz * r + D.ox * s; u.face = Math.atan2(D.ox, D.oz); u.inbound = true;
+        if (u.ped._post && CBZ.cityPostRelease) { try { CBZ.cityPostRelease(u.ped, "fall back"); } catch (e) {} }
+      }
+    }
+    return k;
+  }
   function penNow() { return !!(CBZ.perimeter && CBZ.perimeter.penOpen && MS.site && CBZ.perimeter.penOpen(MS.site.id)); }
   function onDuty(u) { return !(u.lockdown && !MS.lock) && !(u.pen && !MS.pen); }
   function releasePosts() {
@@ -1534,7 +1561,7 @@
         if (!onDuty(u)) dropUnit(u);
         continue;
       }
-      if (!onDuty(u) || CBZ.citySpawnDraining) continue;
+      if (!onDuty(u) || CBZ.citySpawnDraining || MS.overrun) continue;
       if (u.lost) {
         if (clock < u.due || !(MS.reliefs > 0) || (PRES.posture !== "normal" && PRES.threat)) continue;
       }
@@ -1553,6 +1580,7 @@
     if (hyp(q.pos.x, q.pos.z, w.x, w.z) < (u.role === "patrol" ? 6 : 2.2)) { u.inbound = false; stopTravel(q); if (u.role === "gate") standPost(u, q); return false; }
     const t = gateThreatFor(q);
     if (t && hyp(t.pos.x, t.pos.z, q.pos.x, q.pos.z) < 35) { stopTravel(q); engage(q, t); return true; }
+    if (q.rage && q.rage._stormer && !q.rage.dead && hyp(q.rage.pos.x, q.rage.pos.z, q.pos.x, q.pos.z) < 2) return true;      // somebody has hold of him
     disengage(q);
     travel(q, w.x, w.z, 0, u.role === "gate", dt, null);
     return true;
@@ -1638,6 +1666,7 @@
     if (!best || fast < 2) {
       for (let i = 0; i < MS.hostiles.length; i++) {
         const h = MS.hostiles[i]; if (!h || h.dead) continue;
+        if (h._stormer && (h._stormIn || !h.armed)) continue;        // (from a roof he shoots at a gun he can see, not at a shape behind the house's windows)
         const d = hyp(h.pos.x, h.pos.z, sx, sz);
         if (d < bd) { bd = d; best = h; fast = 2; }
       }
@@ -1681,7 +1710,7 @@
       if (u.target !== c.t) { u.target = c.t; u.aimT = 0; u.called = false; }
       u.aimT += dtScan;
       if (u.spotter) {
-        if (!u.called) { u.called = true; say(q, c.why >= 2 ? "Shooter. I have him." : "Long gun. Watching him.", "#ffd6a0"); }
+        if (!u.called) { u.called = true; if (clock - (u.saidT || -99) > 9) { u.saidT = clock; say(q, c.why >= 2 ? "Shooter. I have him." : "Long gun. Watching him.", "#ffd6a0"); } }
         continue;
       }
       // the settle: an armed hostile gets under a second, a man merely
@@ -1880,7 +1909,7 @@
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
       if (!p || p.dead || friendly(p)) continue;
-      if (!(p._stormer || p.rampage || p.organization === "cell" || (p.armed && p.rage && (p.rage._protUnit || p.rage._powerOf || p.rage === PRESBODY.b)))) continue;
+      if (!(broken(p) || p.rampage || p.organization === "cell" || (p.armed && p.rage && (p.rage._protUnit || p.rage._powerOf || p.rage === PRESBODY.b)))) continue;
       if (hyp(p.pos.x, p.pos.z, cx, cz) > 420) continue;
       H.push(p);
       if (H.length >= 24) break;
@@ -1950,8 +1979,9 @@
       if (d < 5 && !p._protUnit && !p._powerOf) crowd++;
       if (friendly(p)) continue;
       const atHim = p.rage === body || (p.rage && (p.rage._protUnit === det || p.rage._powerOf));
+      if (p._stormer && !broken(p) && !atHim) { raise(ps, 1, "gate breach", p.pos.x, p.pos.z, p, false); continue; }
       if (p._stormer || p.rampage || p.organization === "cell" || atHim) {
-        if (p.armed) raise(ps, d < 30 ? 2 : 1, "armed attacker", p.pos.x, p.pos.z, p, true);
+        if (p.armed || p._stormIn) raise(ps, d < 30 ? 2 : 1, "armed attacker", p.pos.x, p.pos.z, p, true);
         else if (d < 14 || p._stormer) raise(ps, 1, p._stormer ? "gate breach" : "attacker", p.pos.x, p.pos.z, p, true);
       } else if (p.armed && d < DRAWN_R && (p.state === "fight" || p.state === "confront")) {
         raise(ps, 1, "drawn weapon", p.pos.x, p.pos.z, p, false);
@@ -2460,7 +2490,7 @@
       if (ssLoyalty() >= SVC_REFUSE) svc.standby = Math.min(STANDBY, svc.standby + days * 2);
       svc.selfKills = Math.max(0, svc.selfKills - days);
     }
-    if (CBZ.citySpawnDraining) return;
+    if (CBZ.citySpawnDraining || (isPres && MS.overrun)) return;               // (nobody is sent into a house full of people: those who are with him are those he has)
     if (!svc.mustered) {
       if (isPres && officeStillPlacing()) {                                     // he is still being shown to his desk
         if (svc.waitFrom == null) svc.waitFrom = clock;
@@ -3585,7 +3615,7 @@
     longShot: longShot,
     setGateOverrun: setGateOverrun,
     gateDefenseCount: gateDefenseCount,
-    giveGround: giveGround,
+    giveGround: giveGround, fallBack: fallBack,
     challenged: challenged,
     _presidential: presidentialProbe,
     serialize: function () {

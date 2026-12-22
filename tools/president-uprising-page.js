@@ -16,6 +16,24 @@
      push      they are at it: the racks going over, the officers giving ground
      breach    four seconds after the last of the ground is lost: through the vehicle lane, not the wall
 
+   and on from there (step three; he does nothing, so it ends the way it ends):
+
+     lawn      ninety metres from the house, looking back at the gate, 12 s after the breach: thousands
+               running for the house, the guards in front of the doors
+     door      in front of the front door, from 14 m to the side: shoulders against it
+     hall      he goes to his office on foot; the picture is what is in the hall below, ten
+               seconds after the first of them is in
+     found     in his office, the moment after somebody has seen him
+     step      on the step, in front of everybody (or: how else it ended, `storm.how`)
+     after     25 s later: who is President, what the paper says, where he is and in what state
+
+   or, INSTEAD of push and what follows, from a crowd that is angry (one boot each):
+
+     speak     he goes out to the gate, says it into the microphone, gives them what they came for:
+               a minute after, how many are left and how angry
+     leader    he sends for the one who speaks for them: the picture is the man in front of his desk
+     clear     he orders the street cleared while they are only shouting (use after opening)
+
    Every scene says: how long since the first of them came, how many are here (souls) and drawn
    (bodies), anger, mood, ground lost, men standing at the gate, racks over, what the radio and
    the news said, who came into being on the lens (popIn, 0 is the answer wanted), who of the
@@ -43,8 +61,8 @@
     if (K.t0 == null && scene !== "opening") { const m = mob(); if (m && m.stage !== "disperse") K.t0 = K.t; }
   }
   class Stop extends Error {}
-  const alive = () => { if (C.game.mode !== "city" || C.game.state !== "playing") throw new Stop("the game is " + C.game.mode + " / " + C.game.state + ", not the city"); const c = C.presidency.current(); if (!c || c.kind !== "player") throw new Stop("he is not President any more"); };
-  const step = async (n, fn) => { for (let i = 0; i < n; i++) { if (steps % 15 === 0) alive(); if (fn) fn(); C.stepSim(DT); K.t += DT; steps++; watch(); if (P.maxHp) P.hp = P.maxHp; if (steps % 30 === 0) await new Promise((r) => setTimeout(r, 0)); } };
+  const alive = () => { if (/^(step|after)$/.test(scene)) return; if (C.game.mode !== "city" || C.game.state !== "playing") throw new Stop("the game is " + C.game.mode + " / " + C.game.state + ", not the city"); const c = C.presidency.current(); if (!c || c.kind !== "player") throw new Stop("he is not President any more"); };
+  const step = async (n, fn) => { for (let i = 0; i < n; i++) { if (steps % 15 === 0) alive(); if (fn) fn(); C.stepSim(DT); K.t += DT; steps++; watch(); if (P.maxHp && !/^(found|step|after)$/.test(scene)) P.hp = P.maxHp; if (steps % 30 === 0) await new Promise((r) => setTimeout(r, 0)); } };
   const run = (s, fn) => step(Math.round(s / DT), fn), until = async (s, ok) => { const n = Math.round(s / DT); for (let i = 0; i < n; i++) { if (ok()) return +(i * DT).toFixed(1); await step(1); } return null; };
   const put = (x, y, z) => { P.pos.set(x, y || 0, z); P.vy = 0; P.grounded = true; if (C.playerChar) C.playerChar.group.position.copy(P.pos); cut = true; };
   const face = (x, z, pitch) => { C.cam.yaw = Math.atan2(P.pos.x - x, P.pos.z - z); if (pitch != null) C.cam.pitch = pitch; };
@@ -61,6 +79,19 @@
     if (await until(30, () => K.t0 != null) == null) out.NOT_REACHED = "nobody came"; else await run(40);
   } else if (scene === "angry") { stand(); if (await until(240, () => { const m = mob(); return m && /angry|furious/.test(m.mood); }) == null) out.NOT_REACHED = "angry"; await run(7); }
   else if (scene === "push") { stand(); if (await until(240, () => { const m = mob(); return m && m.give > 2.4; }) == null) out.NOT_REACHED = "2.4 m of ground lost"; }
+  else if (/^(lawn|door|hall|found|step|after)$/.test(scene)) {
+    const ST = C.presStorm, H = () => ST.house() || {}, D = site.security.doors, R = (k) => C.presidentInteriorRooms().find((r) => r.key === k), office = R("ovaloffice") || R("privatesuite"); K.hopsBad = K.hopsBad || 0;
+    if (scene === "lawn") { if (!H().on) out.NOT_REACHED = "nobody is in"; put(D.mansion.x - 24, 0, D.mansion.z - D.mansion.nz * 30); face(G.x, G.z, 0.12); await run(8); }
+    else if (scene === "door") { put(D.mansion.x - D.mansion.nz * 9 + 4, 0, D.mansion.z - D.mansion.nz * 9); face(D.mansion.x, D.mansion.z, 0.1); if (await until(90, () => (H().doors || []).some((d) => d.did > 12)) == null) out.NOT_REACHED = "nobody at a door"; }
+    else if (scene === "hall") { put(office.x, office.floorY, office.z); if (await until(120, () => H().inside > 0) == null) out.NOT_REACHED = "nobody inside"; const h = R("statehall"); await run(8); const p = C.cityPeds.find((q) => q._stormIn && !q.dead); if (p) { put(p.pos.x + 5, p.pos.y, p.pos.z + 4); face(p.pos.x, p.pos.z, 0.08); await run(0.4); } out.where = p ? [p.name, p.state] : null; put(office.x, office.floorY, office.z); }
+    else if (scene === "found") { if (P.pos.y < 2 || Math.hypot(P.pos.x - office.x, P.pos.z - office.z) > 12) put(office.x, office.floorY, office.z); if (await until(330, () => H().seen > 0 || H().how) == null) out.NOT_REACHED = "nobody found him"; await run(1.2); const p = C.cityPeds.filter((q) => q._stormIn && !q.dead).sort((a, b) => Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z) - Math.hypot(b.pos.x - P.pos.x, b.pos.z - P.pos.z))[0]; if (p) face(p.pos.x, p.pos.z, 0.08); await step(2); }
+    else if (scene === "step") { if (await until(240, () => H().phase === "out" || H().how) == null) out.NOT_REACHED = "neither the step nor an end"; if (H().phase === "out") { face(G.x, G.z, 0.1); await run(2); } }
+    else { await run(25); out.president = C.presidency.current(); if (out.president) delete out.president.ped; out.alive = !P.dead; out.at = [P.pos.x - D.mansion.x, P.pos.y, P.pos.z - D.mansion.z].map((v) => +v.toFixed(0)); }
+    out.storm = ST.house(); out.his = PR._presidential().posts.filter((p) => p.ped && !p.ped.dead && p.role === "gate").map((p) => Math.round(Math.hypot(p.ped.pos.x - D.mansion.x, p.ped.pos.z - D.mansion.z)) + " m from the front door, " + p.ped.state);
+  }
+  else if (scene === "speak") { put(G.x, 0, G.z - 5); if (await until(240, () => { const q = mob(); return q && /angry|furious/.test(q.mood); }) == null) out.NOT_REACHED = "angry"; const g0 = PP.crowdGive(); out.gave = g0 && (g0.why || g0.ok); await run(60); stand(); await run(1); }
+  else if (scene === "leader") { const r = PP.askLeader(); out.asked = r; const o = C.presidentInteriorRooms().find((q) => q.key === "ovaloffice"); put(o.x, o.floorY, o.z); let him = null; if (await until(200, () => { him = C.cityPeds.find((q) => q._crowdLeader || q._presGuest); return him && Math.hypot(him.pos.x - P.pos.x, him.pos.z - P.pos.z) < 7 && Math.abs(him.pos.y - P.pos.y) < 1; }) == null) out.NOT_REACHED = "he never came in"; if (him) face(him.pos.x, him.pos.z, 0.05); await run(1); }
+  else if (scene === "clear") { stand(); const r = PP.gateOrder("push"); out.ordered = r && (r.why || r.ok); if (await until(200, () => { const q = mob(); return !q || q.stage === "disperse" || q.cleared; }) == null) out.NOT_REACHED = "the street was never empty"; await run(6); }
   else if (scene === "breach") { put(G.x - 9, 0, G.z - 34); face(G.x, G.z, 0.14); if (await until(300, () => { const m = mob(); return m && (m.stage === "breach" || m.stage === "inside"); }) == null) out.NOT_REACHED = "the breach"; await run(4); }
   } catch (e) { if (!(e instanceof Stop)) throw e; out.NOT_REACHED = e.message; }
   const m = mob(), gd = PR.gateDefenseCount(), st = PP._state().prot, au = M.audit();
