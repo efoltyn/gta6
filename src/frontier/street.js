@@ -199,11 +199,22 @@
      who had to get up walked out of the house while the other already sat in his chair: four of her, once.
        F.body.may(name, row)      may a body be made for him at this post: no, while another of him is about and seen
        F.body.mark(name, row, p)  this one is he                                                                     */
-  const BODIES={};
+  // (asleep on a phone's budget he is off the list of people and still there: peds.js puts him back)
+  const BODIES={},here=q=>!!q&&!q.p.dead&&(!!q.p._dormant||(C.cityPeds||[]).includes(q.p));
   F.body={
-    of:n=>{const q=BODIES[n];return q&&!q.p.dead&&(C.cityPeds||[]).includes(q.p)?q.p:null;},
-    may:(n,row)=>{const q=BODIES[n];if(!q||q.row===row||q.p.dead||!(C.cityPeds||[]).includes(q.p))return true;if(q.p.pos&&(!C.leave||!C.leave.unseen||C.leave.unseen(q.p.pos))&&!q.p.rage){if(C.cityUnpostNpc)C.cityUnpostNpc(q.p);delete BODIES[n];return true;}return false;},
-    mark:(n,row,p)=>{const q=BODIES[n];if(q&&q.p!==p&&!q.p.dead&&(C.cityPeds||[]).includes(q.p)&&C.cityUnpostNpc)C.cityUnpostNpc(q.p);BODIES[n]={p,row};}
+    of:n=>here(BODIES[n])?BODIES[n].p:null,
+    may:(n,row)=>{const q=BODIES[n];if(!here(q)||q.row===row)return true;if(q.p.pos&&(!C.leave||!C.leave.unseen||C.leave.unseen(q.p.pos))&&!q.p.rage){if(C.cityUnpostNpc)C.cityUnpostNpc(q.p);delete BODIES[n];return true;}return false;},
+    mark:(n,row,p)=>{const q=BODIES[n];if(here(q)&&q.p!==p&&C.cityUnpostNpc)C.cityUnpostNpc(q.p);BODIES[n]={p,row};}
+  };
+  /* WHAT A PERSON OFFERS HANGS ON THE PERSON. registerFixtures is for things: a finger on somebody's body
+     asks the body, and what stood beside it as a thing of its own (Nell's "I can drive") was never found on
+     a phone. So a row of `list` with a `ped` puts its verbs on him, once, before the street's own; the rest
+     stay things. The verbs still get the row: it is asked for again where he stands.                       */
+  F.fixtures=spec=>{
+    const I=C.interactions,row=p=>{const l=p&&p.pos&&spec.list({ped:p},p.pos.x,p.pos.z);return l&&l.find(r=>r.ped===p)||null;};
+    const hang=p=>{const h=p._offers||(p._offers={});if(h[spec.id])return;h[spec.id]=true;for(const v of spec.verbs||[])I.registerFor(p,Object.assign({},v,{prio:(v.prio||0)+30,forceYes:true,campaignSafe:true,
+      label:q=>{const r=row(q);return r?typeof v.label==="function"?v.label(r):v.label:"";},canShow:q=>{const r=row(q);return !!r&&(!v.canShow||!!v.canShow(r));},onSelect:q=>{const r=row(q);if(r)v.onSelect(r);}}));};
+    return I.registerFixtures(Object.assign({},spec,{list:(ctx,px,pz)=>{const l=spec.list(ctx,px,pz);if(!l)return null;const o=[];for(const r of l)if(r.ped)hang(r.ped);else o.push(r);return o.length?o:null;}}));
   };
   // the colours all of it is made of
   F.streetPaints=L=>({bark:L.paint(0x5a4433),barkB:L.paint(0x6d5743),snow:L.paint(0xdfe4e8),timber:L.paint(0x463a2e),plank:L.paint(0x6b5f4d),plankB:L.paint(0x564b3c),rust:L.paint(0x6e4028),rustB:L.paint(0x4c2e21),ember:L.glow(0xff6a1c,1),tyre:L.paint(0x17171a),steel:L.paint(0x4f5357),

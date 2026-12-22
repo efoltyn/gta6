@@ -25,7 +25,7 @@
   F.viewReach=(x,z)=>{const ax=236,az=-694,bx=716,bz=-862,t=Math.max(0,Math.min(1,((x-ax)*(bx-ax)+(z-az)*(bz-az))/((bx-ax)**2+(bz-az)**2)));return Math.hypot(x-ax-(bx-ax)*t,z-az-(bz-az)*t)-24;};
   const day=()=>C.dayCount?C.dayCount()|0:0,hour=()=>C.cityHour?C.cityHour():12,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)C.citySay(p,t,null,s||4.2);},save=()=>{try{F.save&&F.save();}catch(e){}},pay=n=>{if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();},take=n=>C.city&&C.city.spend?!!C.city.spend(n):(g.cash||0)>=n&&((g.cash-=n),true),$=n=>"$"+Math.round(n).toLocaleString("en-US");
   let fresh=null;
-  F.arrive=game=>{const p=C.player.pos;p.set(S.x+7.6,.05,S.z-1.4);game.cash=S.purse;Object.assign(D,{came:true,nell:"",ride:-9,post:null,ray:null});if(F.data)F.data.first=D;for(const k of ["renner","vane"])if(F[k]&&F[k].anew)F[k].anew();                       // (whom one robbed or shot in another life is alive in this one)
+  F.arrive=game=>{if(F.nell)F.nell.clear();const p=C.player.pos;p.set(S.x+7.6,.05,S.z-1.4);game.cash=S.purse;Object.assign(D,{came:true,nell:"",ride:-9,post:null,ray:null});if(F.data)F.data.first=D;for(const k of ["renner","vane"])if(F[k]&&F[k].anew)F[k].anew();                       // (whom one robbed or shot in another life is alive in this one)
     fresh={t:0};save();return{x:p.x,z:p.z};};
 
   /* ---- WHAT SHE SAYS, AND WHERE. [where, line]: said once, in this order, when the car is there */
@@ -78,17 +78,20 @@
 
   // ---------------------------------------------------------------- Nell
   const N=F.nell={ped:null,car:null,phase:"",t:0,said:0,k:0,off:0};
+  // A NEW LIFE: nobody and nothing of the last one stands about (each arrival had put another of her, and another truck, beside the first)
+  N.clear=()=>{const p=N.ped;if(p){if(p._npcAttached&&C.npcLife)C.npcLife.detach(p,{parent:A&&A.root,state:"idle"});p.inCar=null;if(p.dead)p.collected=true;if(C.cityUnpostNpc)C.cityUnpostNpc(p);}
+    for(const c of [N.car,R.car])if(c&&!c._scrapped&&C.cityScrapCar)C.cityScrapCar(c);R.car=null;Object.assign(N,{ped:null,car:null,phase:"",t:0,said:0,k:0,off:0,in:false,has:false,hop:0,lift:0,tell:0,fast:false,pause:0});if(box)box.visible=false;};
   const shop=()=>{const T=F.towns&&F.towns[RIVER];return T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="GATE NEWS & TOBACCO");};
   const looks={name:"Nell Ferris",gender:"f",age:60,outfit:"denim_jacket",wealth:.25,aggr:.05};
-  const dress=p=>{p.nameKnown=true;p._nell=1;const la=p.char&&p.char.low&&p.char.low.la;if(la&&!p._cast){const m=new THREE.Mesh(new THREE.BoxGeometry(.13,.3,.13),new THREE.MeshLambertMaterial({color:0xe6e2d6}));m.position.y=-.14;la.add(m);p._cast=m;}};
+  const dress=(p,row)=>{F.body.mark("nell",row,p);p.nameKnown=row==="shop";p._nell=1;const la=p.char&&p.char.low&&p.char.low.la;if(la&&!p._cast){const m=new THREE.Mesh(new THREE.BoxGeometry(.13,.3,.13),new THREE.MeshLambertMaterial({color:0xe6e2d6}));m.position.y=-.14;la.add(m);p._cast=m;}};
   function meet(){
-    const p=C.cityPostNpc&&C.cityPostNpc(S.x+15.2,S.z-1.0,Object.assign({src:"first:nell",face:-Math.PI/2,archetype:"resident",kind:"civilian"},looks));if(!p)return false;N.ped=p;dress(p);p.controlled=true;p.state="idle";p.speed=0;
-    N.car=C.cityAddParkedCar?C.cityAddParkedCar(S.x+20.5,S.z-3.4,-Math.PI/2,{modelName:"Bison Rampart",color:0x5f7a68,force:true}):null;if(N.car)N.car._persist=true;if(box){box.position.set(S.x+13.4,.02,S.z-2.2);box.visible=true;}N.phase="wait";N.t=0;N.said=0;return true;
+    if(N.ped&&F.body.of("nell")===N.ped)return true;const p=C.cityPostNpc&&C.cityPostNpc(S.x+15.2,S.z-1.0,Object.assign({src:"first:nell",face:-Math.PI/2,archetype:"resident",kind:"civilian"},looks));if(!p)return false;N.ped=p;dress(p,"stop");p.controlled=true;p.state="idle";p.speed=0;
+    if(!N.car||N.car._scrapped)N.car=C.cityAddParkedCar?C.cityAddParkedCar(S.x+20.5,S.z-3.4,-Math.PI/2,{modelName:"Bison Rampart",color:0x5f7a68,force:true}):null;if(N.car)N.car._persist=true;if(box){box.position.set(S.x+13.4,.02,S.z-2.2);box.visible=true;}N.phase="wait";N.t=0;N.said=0;return true;
   }
   const sit=()=>{const p=N.ped,c=N.car;if(!p||!c||!C.npcLife||!C.carSeatPlacement)return false;const s=C.carSeatPlacement(c,"shotgun")||C.carSeatPlacement(c,"rearR");if(!s||!C.npcLife.attach(p,s.parent,s.anchor))return false;p.inCar=c;p.controlled=true;N.in=true;if(box){box.visible=false;N.has=true;}return true;};
   const out=()=>{const p=N.ped,c=N.car;if(!p||!N.in)return;if(p._npcAttached&&C.npcLife)C.npcLife.detach(p,{parent:A.root,state:"walk"});p.inCar=null;const h=c&&c.heading!=null?c.heading:0,x=(c?c.pos.x:p.pos.x)-Math.cos(h)*1.9,z=(c?c.pos.z:p.pos.z)+Math.sin(h)*1.9;p.pos.set(x,0,z);if(p.group){p.group.position.set(x,0,z);p.group.visible=true;}N.in=false;};
   const goHome=(x,z)=>{const p=N.ped;if(!p)return;p.controlled=false;if(C.cityPostStand)C.cityPostStand(p,{x,z,kind:"watch",relaxed:true,minStars:9,tag:"first:nell",radius:.8});};
-  F.nellYes=()=>{if(N.phase!=="wait")return;N.phase="go";N.t=0;N.k=0;if(N.car){N.car.owned=true;N.car.stolen=false;}say(N.ped,"Thank God. It pulls to the right. So did my husband.",4);if(box)N.lift=.001;save();};
+  F.nellYes=()=>{if(N.phase!=="wait")return;N.phase="go";N.t=0;N.k=0;if(N.car){N.car.owned=true;N.car.stolen=false;}N.ped.nameKnown=true;say(N.ped,"Nell. Thank God. It pulls to the right. So did my husband.",4.5);if(box)N.lift=.001;save();};
   function robbed(){N.phase="robbed";D.nell="robbed";const c=N.car;if(c){c.owned=false;c.stolen=true;}say(N.ped,"That is my truck! That is MY TRUCK!",5);if(C.cityCrime){try{C.cityCrime(60,{x:C.player.pos.x,z:C.player.pos.z,type:"gta",instant:true});}catch(e){}}if(N.ped)goHome(S.x+1,S.z-.6);save();}
   function there(){
     N.phase="there";N.t=0;D.nell="friend";D.ride=day();save();pay(S.fare);say(N.ped,"Sixty, as I said. Inside by eight. I mean that.",5);out();const l=shop(),d=l&&l.building.door;if(d)goHome(d.x-d.nx*.4,d.z-d.nz*.4);
@@ -107,8 +110,9 @@
       if(!c||c.dead||c.exploded||c._scrapped||c._sold){out();if(c&&c._sold)robbed();else{N.phase="over";say(m,"Thirty years I had that truck.",5);D.nell="wreck";save();}return;}
       if(!N.in){if(c.player){if(d<11){if((N.hop=(N.hop||0)+dt)>1.1)sit();}else if(d>26)robbed();}else{N.hop=0;const x=c.pos.x+1.6,z=c.pos.z-1.9;if(m._post==null&&C.cityPostStand){m.controlled=false;C.cityPostStand(m,{x,z,kind:"watch",relaxed:true,minStars:9,tag:"first:nell",radius:.9});}}return;}
       if(!c.player){if((N.off+=dt)>70){out();c.owned=false;N.phase="over";say(m,"I could have walked by now.",5);D.nell="";save();}return;}N.off=0;
+      const reads=!!(C.controls&&C.controls.open&&C.controls.open());if(reads)N.pause=Math.max(N.pause||0,1.2);   // (she waits until he has read how one drives)
       const x=c.pos.x,z=c.pos.z;if((N.pause=(N.pause||0)-dt)<=0){const i=F.nellSays(x,z,N.k);if(i>=0){N.k=i+1;N.pause=9;say(m,ROAD[i][1],6.5);}}
-      const v=Math.abs(c.v||0);if(v>34&&!N.fast){N.fast=true;N.pause=5;say(m,"It is post. It is not a heart.",3.5);}
+      const v=Math.abs(c.v||0);if(v>34&&!N.fast&&!reads){N.fast=true;N.pause=5;say(m,"It is post. It is not a heart.",3.5);}
       const l=shop(),q=l&&l.building.door;if(q&&Math.hypot(x-q.x,z-q.z)<21&&v<1.4)there();return;
     }
     if(N.phase==="there"){if(c&&c.owned&&!c._scrapped){const l=shop(),q=l&&l.building.door;if(!c.player){c.owned=false;c.stolen=false;}else if(q&&Math.hypot(c.pos.x-q.x,c.pos.z-q.z)>45){robbed();N.phase="over";}}
@@ -136,7 +140,7 @@
   let wired=false;
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;const near=(m,px,pz,r)=>m&&!m.dead&&!m._gone&&m.pos&&!(m.ko>0)&&!m.rage&&Math.hypot(m.pos.x-px,m.pos.z-pz)<r;
-    I.registerFixtures({id:"first-hour",kind:"firsthour",prio:10,
+    F.fixtures({id:"first-hour",kind:"firsthour",prio:10,
       list:(ctx,px,pz)=>{const o=[];if(C.player.driving)return null;if(N.phase==="wait"&&near(N.ped,px,pz,5))o.push({who:"ask",ped:N.ped,x:N.ped.pos.x,y:1.2,z:N.ped.pos.z});if(near(N.keep,px,pz,4.2))o.push({who:"nell",ped:N.keep,x:N.keep.pos.x,y:1.2,z:N.keep.pos.z});if(near(R.ped,px,pz,4))o.push({who:"ray",ped:R.ped,x:R.ped.pos.x,y:1.2,z:R.ped.pos.z});
         if(D.post===1&&box&&box.visible&&Math.hypot(box.position.x-px,box.position.z-pz)<2.6)o.push({who:"box",x:box.position.x,y:.6,z:box.position.z});return o.length?o:null;},
       reach:()=>5,dot:()=>-.2,name:r=>({ask:"A woman with her hand in plaster",nell:"Nell Ferris",ray:"A man by a car",box:"The post"})[r.who],
@@ -151,7 +155,7 @@
       ]});
   }
   // she stands in her shop, every day from eight to seven
-  let kept=false;function keep(){const l=shop();if(kept||!l||!C.interiorDoorPost||!C.cityStaffPost)return;const q=C.interiorDoorPost(l.building,3,1.7)||C.interiorDoorPost(l.building,3.4,-1.7)||C.interiorDoorPost(l.building,4.4,0);if(!q)return;kept=true;C.cityStaffPost({venue:"first",id:"first:nell",x:q.x,z:q.z,face:q.face,near:60,far:120,job:"newsagent",archetype:"merchant",alive:()=>{const h=hour();return h>=8&&h<19&&/friend|robbed/.test(D.nell)&&(N.phase==="over"||!N.phase||N.phase==="robbed"&&D.ride!==-9);},opts:Object.assign({occlusion:true},looks),after:p=>{N.keep=p;dress(p);}});}
+  let kept=false;function keep(){const l=shop();if(kept||!l||!C.interiorDoorPost||!C.cityStaffPost)return;const q=C.interiorDoorPost(l.building,3,1.7)||C.interiorDoorPost(l.building,3.4,-1.7)||C.interiorDoorPost(l.building,4.4,0);if(!q)return;kept=true;C.cityStaffPost({venue:"first",id:"first:nell",x:q.x,z:q.z,face:q.face,near:60,far:120,job:"newsagent",archetype:"merchant",alive:()=>{const h=hour();return h>=8&&h<19&&/friend|robbed/.test(D.nell)&&(N.phase==="over"||!N.phase||N.phase==="robbed"&&D.ride!==-9)&&F.body.may("nell","shop");},opts:Object.assign({occlusion:true},looks),after:p=>{N.keep=p;dress(p,"shop");}});}
 
   let acc=0,loaded=false;
   if(C.onUpdate)C.onUpdate(41.86,dt=>{
@@ -160,7 +164,7 @@
     if(fresh){
       // the first frame: the coach at the kerb, she by her truck, and he looks across the meadow at the white house
       if(fresh.t===0){coachIn(4.5);meet();const p=C.player.pos,y=Math.atan2(770-p.x,-930-p.z);if(C.cam){C.cam.yaw=y+Math.PI;C.cam.pitch=.04;}if(C.playerChar)C.playerChar.group.rotation.y=y;}
-      fresh.t+=dt;if(fresh.t>.6){if(!N.ped)meet();fresh=null;}
+      fresh.t+=dt;if(fresh.t>.6){meet();fresh=null;}
     }
     coachTick(dt);nellTick(dt);if((acc+=dt)<.5)return;const t=acc;acc=0;wire();keep();rayTick(t);
     if(D.post===1&&box&&!box.visible&&hour()>=10.3&&hour()<18){box.position.set(S.x+3.2,.02,S.z-1.6);box.visible=true;}
