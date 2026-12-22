@@ -349,6 +349,13 @@
     // a door merely opening is a latch and a hinge, far below that.
     door_open: fx([K + "doorOpen_1.m4a"], 0.094, 0.12),   // 70 dB
     door_close: fx([K + "doorClose_1.m4a"], 0.12, 0.12),  // 85 dB
+    // a car's door is not a house's. The heavy kind (city/carkanzler.js): two hands of weight
+    // meeting rubber, air going out of the room, and a quarter of a second later the lock drawing it home
+    car_door_soft: layers([
+      part([W + "thud_real.m4a"], 0.13, 0.56, 0.60, 0, { lp: 300, bass: 5, decay: 0.11 }),
+      part([K + "doorClose_2.m4a"], 0.050, 0.66, 0.70, 0.010, { lp: 1300 }),
+      part([O + "sfx100v2_lock_open_01.m4a"], 0.020, 0.58, 0.62, 0.26, { lp: 1500 }),
+    ], 0.12),
 
     // This cue is source-gated in city/buildings.js: only a pane directly
     // broken by the player may request it. Ambient damage, NPC fire, crashes,
@@ -974,6 +981,7 @@
   const ENGINES = {
     sports: { idleRPM: 950, maxRPM: 8400, cyl: 8, vol: 0.26, ex: 165, body: 560, q1: 3.2, q2: 2.4, resp: 0.035, rate: 1.16, intake: 0.5 },
     v12:    { idleRPM: 1050, maxRPM: 9000, cyl: 12, vol: 0.28, ex: 205, body: 720, q1: 3.0, q2: 2.7, resp: 0.026, rate: 1.32, intake: 0.62 },     // twelve small ones: high, smooth, and all lungs
+    limo:   { idleRPM: 580, maxRPM: 5800, cyl: 8, vol: 0.12, ex: 84, body: 290, q1: 2.4, q2: 1.6, resp: 0.075, rate: 0.84, intake: 0.16 },     // eight big ones behind three walls: one hears the tyres first
     muscle: { idleRPM: 720, maxRPM: 6200, cyl: 8, vol: 0.32, ex: 105, body: 360, q1: 3.6, q2: 2.2, resp: 0.06, rate: 0.92, intake: 0.4 },
     sedan:  { idleRPM: 820, maxRPM: 6000, cyl: 4, vol: 0.2, ex: 130, body: 430, q1: 3.0, q2: 2.0, resp: 0.05, rate: 1.0, intake: 0.35 },
     truck:  { idleRPM: 620, maxRPM: 4200, cyl: 8, vol: 0.32, ex: 88, body: 300, q1: 3.8, q2: 2.2, resp: 0.085, rate: 0.8, intake: 0.45 },

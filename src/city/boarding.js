@@ -459,6 +459,12 @@
   /* t 0 = shut flush with the flank, 1 = open. A car door swings about its
      LEADING edge, so the free end travels outboard and forward; the sign
      falls out of which flank the seat is on rather than being typed twice. */
+  // whose door it is: a car with a file of its own names the two sounds of it (CBZ.carHero[style].door)
+  function doorSound(car, shut) {
+    if (!CBZ.sfx) return; const u = car && car.group && car.group.userData, H = u && CBZ.carHero && CBZ.carHero[u.carStyle];
+    try { CBZ.sfx(H && H.door ? H.door[shut ? 1 : 0] : shut ? "door_close" : "door_open"); } catch (e) {}
+  }
+  CBZ.carDoorSound = doorSound;
   function poseLeaf(g, seat, t) {
     if (!g) return;
     t = Math.max(0, Math.min(1, t));
@@ -790,7 +796,7 @@
           keptOpenDoors.splice(i, 1);
           const cam = CBZ.camera && CBZ.camera.position;
           if (CBZ.sfx && cam && Math.hypot(v.pos.x - cam.x, v.pos.z - cam.z) < 35) {
-            try { CBZ.sfx("door_close"); } catch (e) {}
+            doorSound(v, true);
           }
         }
       } else {
@@ -1450,7 +1456,7 @@
           V._openSfx = true;
           const cam = CBZ.camera && CBZ.camera.position;
           if (!cam || !veh.pos || Math.hypot(veh.pos.x - cam.x, veh.pos.z - cam.z) < 42) {
-            try { CBZ.sfx("door_open"); } catch (e) {}
+            doorSound(veh, false);
           }
         }
       }
@@ -1458,7 +1464,7 @@
       else if (name === "step") { t = 1; }
       else if (name === "shut") {
         t = 1 - u; if (u < 0.7) hand = "shut";
-        if (u >= 1 && !V._shutSfx && actor === CBZ.player && CBZ.sfx) { V._shutSfx = true; try { CBZ.sfx("door_close"); } catch (e) {} }
+        if (u >= 1 && !V._shutSfx && actor === CBZ.player && CBZ.sfx) { V._shutSfx = true; doorSound(veh, true); }
       }
       if (leaf) poseLeaf(leaf, seat, t);
       if (hand) { try { carHand(actor, veh, seat, leaf, hand); } catch (e) {} }
@@ -1501,7 +1507,7 @@
         if (pArc === a) { a.phase = "close"; a.t = 0; }
         const c = a.commit; a.commit = null;
         if (c) { try { c(); } catch (e) {} }
-        if (CBZ.sfx) { try { CBZ.sfx("door_close"); } catch (e) {} }
+        if (CBZ.sfx) { doorSound(car, true); }
       },
       onAbort: function () {
         if (pArc === a) endPlayerArc();
@@ -1513,7 +1519,7 @@
       },
     });
     if (!ok) { if (pArc === a) pArc = null; if (job) CBZ.pullOut.cancel(job); return false; }
-    if (CBZ.sfx) { try { CBZ.sfx("door_open"); } catch (e) {} }
+    if (CBZ.sfx) { doorSound(car, false); }
     return true;
   }
   CBZ.onUpdate(33.45, function (dt) {
@@ -1798,13 +1804,13 @@
           const clear = function () { if (pArc === a) pArc = null; };
           if (V && CBZ.moves.alight(P, V, { onDone: clear, onAbort: function () { clear(); if (a.leaf) poseLeaf(a.leaf, seat, 0); } })) {
             pArc = a;
-            if (CBZ.sfx) { try { CBZ.sfx("door_open"); } catch (e) {} }
+            if (CBZ.sfx) { doorSound(car, false); }
           } else if (a.leaf) {
             // no body to climb out (a bail at speed, a death): the door just
             // swings shut behind wherever the exit put him
             a.phase = "close"; a.t = -0.45;
             pArc = a;
-            if (CBZ.sfx) { try { CBZ.sfx("door_close"); } catch (e) {} }
+            if (CBZ.sfx) { doorSound(car, true); }
           }
         }
       }

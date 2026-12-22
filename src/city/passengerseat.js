@@ -363,7 +363,7 @@
     } else {
       note((seat.row === 0 ? "You get in up front. " : "You get in the back. ") + "The driver keeps going." + keys, 2.4);
     }
-    if (CBZ.sfx) CBZ.sfx("door_close");
+    if (CBZ.carDoorSound) CBZ.carDoorSound(car, true); else if (CBZ.sfx) CBZ.sfx("door_close");
     return true;
   };
 

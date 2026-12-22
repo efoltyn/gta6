@@ -483,7 +483,7 @@
     { name: "Bison Apex",      brand: "bison", maker: "VLT",   value: 26000, rarity: 0.78, color: 0xd03b3b, s: 0.96, body: "coupe",  detailStyle: "porsche", designStyle: "apex" },
     { name: "Voltra Ion",      brand: "voltra", maker: "VLT",  value: 31000, rarity: 0.72, color: 0x67717b, s: 1.0,  body: "sedan",  detailStyle: "tesla-3", designStyle: "ion" },
     { name: "Voltra Halo",     brand: "voltra", maker: "VLT",  value: 39000, rarity: 0.78, color: 0x1470e3, s: 1.04, body: "suv",    detailStyle: "tesla-y", designStyle: "halo" },
-    { name: "Adler Kanzler",   brand: "adler", maker: "VLT",   value: 44000, rarity: 0.88, color: 0x1c2230, s: 1.1,  body: "sedan",  detailStyle: "tesla-s", designStyle: "kanzler" },
+    { name: "Adler Kanzler",   brand: "adler", maker: "VLT",   value: 44000, rarity: 0.88, color: 0x1c2230, s: 1.1,  body: "sedan",  detailStyle: "kanzler", designStyle: "kanzler" },
     { name: "Voltra Surge",    brand: "voltra", maker: "VLT",  value: 54000, rarity: 0.86, color: 0xd1262f, s: 1.06, body: "sedan",  detailStyle: "tesla-s", designStyle: "surge" },
     { name: "Voltra Nova",     brand: "voltra", maker: "VLT",  value: 61000, rarity: 0.9,  color: 0x185bd6, s: 1.12, body: "suv",    detailStyle: "tesla-x", designStyle: "nova" },
     { name: "Voltra Colossus", brand: "voltra", maker: "VLT",  value: 68000, rarity: 0.91, color: 0xa8afb2, s: 1.18, body: "pickup", detailStyle: "cybertruck", designStyle: "colossus" },

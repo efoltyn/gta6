@@ -6946,6 +6946,7 @@
   function engineFlavor(car) {
     const feel = car._playerCarFeel, cls = feel && feel.class;
     if (cls === "motorcycle") return "bike";
+    const own = CBZ.carHero && car.group && car.group.userData && CBZ.carHero[car.group.userData.carStyle]; if (own && own.voice) return own.voice;     // a car with a file of its own
     if (CBZ.engineBay && CBZ.engineBay.kindOf && CBZ.engineBay.kindOf(car) === "mid12") return "v12";
     if (cls === "super" || cls === "sports") return "sports";
     if (cls === "muscle" || cls === "lowrider") return "muscle";
