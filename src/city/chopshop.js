@@ -101,7 +101,7 @@
   }
   function release(S) {
     const c = S.car; if (!c) return; S.car = null; S.hot = false; S.tag = -1;
-    c._onLift = null; if (c._heldBy === S.hold) c._heldBy = null; c._cineLocked = false; c._propParked = true; c.v = c.vx = c.vz = 0;
+    litter(S); c._onLift = null; if (c._heldBy === S.hold) c._heldBy = null; c._cineLocked = false; c._propParked = true; c.v = c.vx = c.vz = 0;
   }
   // somebody wants to drive it away: only when it is down and nobody is at it
   function letGo(car) {
@@ -117,11 +117,27 @@
   function* wait(S, sec, fn, drop) { let t = 0; while (t < sec) { if (drop && dropIt(S)) return; t += S.dt; if (fn) fn(Math.min(1, t / sec)); yield 0; } }
   function face(m, x, z) { if (m && m.group) m.group.rotation.y = Math.atan2(x - m.pos.x, z - m.pos.z); }
   function pose(m, p) { if (m && m.char && CBZ.setCharPose) CBZ.setCharPose(m.char, p || "stand"); }
+  /* A KEEPER IS HELD TO HIS POST by the mover itself (city/peds.js: a vendor is
+     rooted) until he is let go, _keepFree. Free, he is routed round walls like
+     anybody (city/pednav.js). */
+  function send(m, x, z) { m._keepFree = true; CBZ.cityErrand.go(m, x, z); }
+  // round the car on the lift, not through it: by the corner that is nearest to his way
+  function round(S, p, x, z) {
+    const c = S.car, end = { x: x, z: z, last: true }; if (!c) return [end]; const D = dims(c), w = D.width / 2 + 0.5, l = D.length / 2 + 0.45, h = c.heading || 0, s = Math.sin(h), k = Math.cos(h), loc = (a, b) => { const u = a - c.pos.x, v = b - c.pos.z; return [k * u - s * v, s * u + k * v]; }, wor = (q) => ({ x: c.pos.x + k * q[0] + s * q[1], z: c.pos.z - s * q[0] + k * q[1] });
+    const hits = (a, b) => { for (let i = 1; i < 12; i++) { const t = i / 12, u = a[0] + (b[0] - a[0]) * t, v = a[1] + (b[1] - a[1]) * t; if (Math.abs(u) < w - 0.12 && Math.abs(v) < l - 0.12) return true; } return false; }, len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const A = loc(p.x, p.z), B = loc(x, z); if (!hits(A, B)) return [end]; const C = [[w, l], [-w, l], [w, -l], [-w, -l]]; let best = null, bl = 1e9;
+    for (const q of C) if (!hits(A, q) && !hits(q, B)) { const n = len(A, q) + len(q, B); if (n < bl) { bl = n; best = [q]; } }
+    if (!best) for (const q of C) for (const r of C) if (q !== r && !hits(A, q) && !hits(q, r) && !hits(r, B)) { const n = len(A, q) + len(q, r) + len(r, B); if (n < bl) { bl = n; best = [q, r]; } }
+    return (best || []).map(wor).concat([end]);
+  }
   function* walk(S, x, z) {
     const m = manOf(S), E = CBZ.cityErrand;
     if (!m || !E || far(S)) { yield* wait(S, 1.4); return; }
-    if (!S.carry) pose(m); E.go(m, x, z); let t = 0; const max = 5 + Math.hypot(m.pos.x - x, m.pos.z - z);          // (a way in his way: he works from where he got to)
-    while (Math.hypot(m.pos.x - x, m.pos.z - z) > 0.75 && t < max) { t += S.dt; if (!manOf(S)) return; yield 0; }
+    if (!S.carry) pose(m);
+    for (const q of round(S, m.pos, x, z)) {
+      send(m, q.x, q.z); let t = 0; const max = 5 + Math.hypot(m.pos.x - q.x, m.pos.z - q.z), r = q.last ? 0.75 : 0.5;          // (something in his way: he works from where he got to)
+      while (Math.hypot(m.pos.x - q.x, m.pos.z - q.z) > r && t < max) { t += S.dt; if (!manOf(S)) return; yield 0; }
+    }
     E.stand(m);
   }
   // a place on the car (its own frame: x left, z forward) and where he stands to reach it
@@ -191,9 +207,7 @@
       yield* wait(S, 2.2, (t) => hang(L.x, top + (L.y - top) * ease(t), L.z)); if (C) C.visible = false;
     } else if (m && !far(S) && within(m, c0, 3.4)) {                      // (you came back halfway: he takes hold only of what he stands at)
       const E = CBZ.cityErrand, away = 0.75; take(S, m, o, M);
-      const dx = L.x - S.bay.x, dz = L.z - S.bay.z, d = Math.hypot(dx, dz) || 1, tx = L.x - dx / d * away, tz = L.z - dz / d * away; E.go(m, tx, tz); let t = 0; const max = 5 + Math.hypot(m.pos.x - tx, m.pos.z - tz);
-      while (Math.hypot(m.pos.x - tx, m.pos.z - tz) > 0.7 && t < max) { t += S.dt; if (!manOf(S)) break; yield 0; }
-      E.stand(m); face(m, L.x, L.z); S.carry = null; pose(m, "tend"); from = _v.copy(M.c).multiply(o.scale).applyQuaternion(o.quaternion).add(o.position).clone(); const q2 = o.quaternion.clone();
+      const dx = L.x - S.bay.x, dz = L.z - S.bay.z, d = Math.hypot(dx, dz) || 1, tx = L.x - dx / d * away, tz = L.z - dz / d * away; yield* walk(S, tx, tz); void E; face(m, L.x, L.z); S.carry = null; pose(m, "tend"); from = _v.copy(M.c).multiply(o.scale).applyQuaternion(o.quaternion).add(o.position).clone(); const q2 = o.quaternion.clone();
       yield* wait(S, 0.7, (k) => place(o, M, from.x + (L.x - from.x) * k, from.y + (L.y - from.y) * k, from.z + (L.z - from.z) * k, _q.copy(q2).slerp(q1, ease(k)))); pose(m);
     }
     place(o, M, L.x, L.y, L.z, q1); o.updateMatrixWorld(true); sfx("thud", { volume: 0.4 }); return L.i;
@@ -248,7 +262,7 @@
     if (!S.car || dropIt(S)) return null;
     const o = CBZ.carDents && CBZ.carDents.take ? CBZ.carDents.take(c, p.id) : null; sfx(p.kind === "door" ? "door_open" : "thud", { volume: 0.5 });
     const pay = p.pay; let spot = 0, M = null;
-    if (o) { world().add(o); M = measure(o); spot = yield* bring(S, o, M, p.kind, motor); }
+    if (o) { world().add(o); S.loose = o; M = measure(o); spot = yield* bring(S, o, M, p.kind, motor); }
     if (motor && CBZ.carHoodPose && CBZ.carHoodState && CBZ.carHoodState(c) === "open") CBZ.carHoodPose(c, 0);
     const it = lay(S, { id: p.id, kind: p.kind, name: p.name, pay: pay, kg: p.kg, obj: o, M: M, t: M ? (motor ? M.s.y : M.t) : 0.2, spot: spot, y: o && M ? _v.copy(M.c).multiply(o.scale).applyQuaternion(o.quaternion).add(o.position).y : 0, mine: !!mine });
     if (!mine) paid(S, pay, p.name.charAt(0).toUpperCase() + p.name.slice(1) + ", " + money(pay) + ".");
@@ -297,7 +311,7 @@
     if (!it && f.steps) {                                    // a job in pieces: each cut, carried and fixed by itself
       for (const q of f.steps(c, J.tier)) {
         if (S.halt || !S.car) break; const m = manOf(S), s = spotOf(S, q.at); let o = null, M = null; yield* walk(S, bench.x, bench.z); try { o = q.piece ? q.piece() : null; } catch (e) { o = null; }
-        if (o) { M = measure(o); world().add(o); place(o, M, bench.x, S.bay.y + 0.8, bench.z, o.quaternion.clone()); if (m && !far(S) && within(m, bench, 3)) take(S, m, o, M); }
+        if (o) { M = measure(o); world().add(o); S.loose = o; place(o, M, bench.x, S.bay.y + 0.8, bench.z, o.quaternion.clone()); if (m && !far(S) && within(m, bench, 3)) take(S, m, o, M); }
         yield* walk(S, s.sx, s.sz); S.carry = null; if (!S.car) { if (o && o.parent) o.parent.remove(o); return; }
         q.put(); const g = c._plateG && o && c._plateG[o.userData.plate]; if (o) { if (g) yield* seatIt(S, o, M, g); if (o.parent) o.parent.remove(o); drop3(o); }
         yield* labour(S, q.at, q.sec, f.how || "wrench");
@@ -310,7 +324,7 @@
     try { o = it && it.obj ? it.obj : f.piece ? f.piece(c, J.tier) : null; } catch (e) { o = null; }
     if (it) { const i = S.floor.indexOf(it); if (i >= 0) S.floor.splice(i, 1); restack(S, it.spot); keep(S); }
     const s = spotOf(S, f.at || f.place), m = manOf(S);
-    if (o) { M = measure(o); if (!o.parent) { world().add(o); place(o, M, bench.x, S.bay.y + 0.6, bench.z, o.quaternion.clone()); }
+    if (o) { S.loose = o; M = measure(o); if (!o.parent) { world().add(o); place(o, M, bench.x, S.bay.y + 0.6, bench.z, o.quaternion.clone()); }
       if (m && !far(S) && within(m, bench, 3)) take(S, m, o, M); }
     yield* walk(S, s.sx, s.sz); S.carry = null;
     if (o) { const c0 = _v.copy(M.c).multiply(o.scale).applyQuaternion(o.quaternion).add(o.position).clone(), y = S.bay.y + S.h + s.y; yield* wait(S, 0.8, (t) => place(o, M, c0.x + (s.x - c0.x) * t, c0.y + (y - c0.y) * t, c0.z + (s.z - c0.z) * t, o.quaternion)); if (o.parent) o.parent.remove(o); if (!it) drop3(o); }
@@ -327,7 +341,7 @@
     const c = S.car, s = spotOf(S, f.at || f.place); yield* walk(S, s.sx, s.sz); yield* labour(S, f.at || f.place, f.sec * 0.6, "wrench"); if (!S.car) return;
     const pay = f.worth ? Math.round(f.worth(c)) : 0; let o = null; try { o = f.piece ? f.piece(c, null) : null; } catch (e) { o = null; }
     const stuff = f.off(c); if (stuff == null) return; let M = null, spot = 0;
-    if (o) { world().add(o); if (!o.position.lengthSq()) o.position.set(s.x, S.bay.y + S.h + s.y, s.z); o.rotation.y = c.heading || 0; M = measure(o); place(o, M, s.x, S.bay.y + S.h + s.y, s.z, o.quaternion.clone()); spot = yield* bring(S, o, M, "fit", true); }
+    if (o) { world().add(o); S.loose = o; if (!o.position.lengthSq()) o.position.set(s.x, S.bay.y + S.h + s.y, s.z); o.rotation.y = c.heading || 0; M = measure(o); place(o, M, s.x, S.bay.y + S.h + s.y, s.z, o.quaternion.clone()); spot = yield* bring(S, o, M, "fit", true); }
     lay(S, { id: "fit:" + f.id, kind: "fit", fit: f.id, name: f.name, pay: pay, kg: f.kg, obj: o, M: M, t: M ? M.s.y : 0.3, spot: spot, y: o && M ? _v.copy(M.c).applyQuaternion(o.quaternion).add(o.position).y : 0, mine: true, stuff: stuff, body: styleOf(c) });
   }
   const styleOf = (c) => (c.group && c.group.userData && c.group.userData.carStyle) || (c.model && c.model.name) || "";
@@ -346,6 +360,9 @@
     c._sold = true; const h = S.h; release(S); if (h > 0.05) { c._heldBy = S.hold; c._cineLocked = true; }
   }
   const heat = () => (CBZ.CITY && CBZ.CITY.econ && CBZ.CITY.econ.chopHeat) || 14;
+  /* SEEN BY THE LAW it is no rumour: enough for them to come (config.js starHeat; the
+     old 28 was a tenth of one star, and he drove on). A dear car is two. */
+  const wantedFor = (S) => { const T = (CBZ.CITY && CBZ.CITY.starHeat) || [0, 300, 650], v = S.car && S.car.model ? S.car.model.value || 0 : 0; return T[v >= 70000 ? 2 : 1] + 10; };
 
   function mount(S, car) {
     if (S.car === car) return true; if (S.car || S.job || tooBig(car)) return false;
@@ -373,9 +390,13 @@
     S.car = car; S.hot = !!car.stolen; car._onLift = S; car._heldBy = S.hold; car._cineLocked = true; J.placed = true; return true;
   }
   function stop(S) { if (S.job) S.halt = true; }
-  function endJob(S) { const m = manOf(S); if (S.carry) { S.carry = null; } if (S.chain) S.chain.visible = false; S.run = null; S.job = null; S.halt = false; pose(m); if (m && CBZ.cityErrand && m.controlled) homeward(S, m); if (S.car && S.h <= 0.05) S.car._cineLocked = false; }
+  // the piece that was on its way when a job was broken off: it does not hang in the air
+  function litter(S) { const o = S.loose; S.loose = null; S.carry = null; if (o && o.parent && !S.floor.some((p) => p.obj === o)) o.parent.remove(o); if (S.chain) S.chain.visible = false; }
+  function endJob(S) { const m = manOf(S); litter(S); if (S.chain) S.chain.visible = false; S.run = null; S.job = null; S.halt = false; pose(m); if (m && CBZ.cityErrand && m.controlled) homeward(S, m); if (S.car && S.h <= 0.05) S.car._cineLocked = false; }
   // back behind his counter, and then he is the keeper again
-  function homeward(S, m) { const v = S.lot.building.vendorSpot; if (!v) { CBZ.cityErrand.free(m); return; } S.home = { m: m, x: v.x, z: v.z, t: 0, face: v.face }; CBZ.cityErrand.go(m, v.x, v.z); }
+  function homeward(S, m) { const v = S.lot.building.vendorSpot; if (!v) { atPost(m, null); return; } S.home = { m: m, x: v.x, z: v.z, t: 0, face: v.face, way: round(S, m.pos, v.x, v.z) }; const q = S.home.way[0]; send(m, q.x, q.z); }
+  // the keeper again (from where he got to, if something was in his way: city/keepers.js walks him the rest)
+  function atPost(m, v) { CBZ.cityErrand.free(m); m.state = "idle"; if (!v || Math.hypot(m.pos.x - v.x, m.pos.z - v.z) < 0.9) { m._keepFree = false; if (v && v.face != null) { if (CBZ.cityPedFaceYaw) CBZ.cityPedFaceYaw(m, v.face, 1.5); else if (m.group) m.group.rotation.y = v.face; } } }
 
   // ---- WHO CAN SEE IT -----------------------------------------------------------------
   // the straight line from his eyes to the car, through the open door or not at all
@@ -388,7 +409,7 @@
     const v = S.car.model ? S.car.model.value || 0 : 0;
     if (S.tag === -1 && v >= 70000 && S.job.kind !== "whole") { S.tag = -2; S.tagIn = 9; }
     if (S.tag === -2 && (S.tagIn -= dt) <= 0) { S.tag = 60; say(S, "There's a tracker in this one. A minute, and they are at the door."); }
-    if (S.tag > 0 && (S.tag -= dt) <= 0) { S.tag = -3; if (CBZ.cityReport) CBZ.cityReport(Math.max(40, heat() * 2), { type: "chop", x: S.bay.x, z: S.bay.z }); }
+    if (S.tag > 0 && (S.tag -= dt) <= 0) { S.tag = -3; if (CBZ.cityReport) CBZ.cityReport(wantedFor(S), { type: "chop", x: S.bay.x, z: S.bay.z }); }
     if ((S.seenT -= dt) > 0) return; S.seenT = 0.5;
     /* Behind the half-shut door he sees nothing. But a strip of light under a door at
        that hour is a sign too: somebody who can see it from the street for a while
@@ -398,15 +419,15 @@
     if (S.coming) { S.coming.t -= 0.5; if (S.coming.a.dead) S.coming = null; else if (S.coming.t <= 0) { S.coming = null; S.sign = 0; caught(S); return; } }
     for (const a of CBZ.cityCops || []) if (a && !a.dead && a.pos && !(a.ko > 0) && sees(S, a)) { caught(S); return; }
   }
-  function caught(S) { S.seenT = 20; if (CBZ.cityCrime) CBZ.cityCrime(heat() * 2, { type: "chop", x: S.bay.x, z: S.bay.z, instant: true }); say(S, "Law, at the door."); S.halt = true; }
+  function caught(S) { S.seenT = 20; if (CBZ.cityCrime) CBZ.cityCrime(wantedFor(S), { type: "chop", x: S.bay.x, z: S.bay.z, instant: true }); say(S, "Law, at the door."); S.halt = true; }
   // the roller door: down to his hip while he works at night, up for a car
   function shut(S, dt) { const w = S.car && S.job && S.job.kind !== "wait" && night() ? 1 : 0, k = S.door || 0; if (k === w) return; if (k === 0 || k === 1) sfx("rumble", { volume: 0.3, pitch: 1.4 }); S.door = w > k ? Math.min(1, k + dt / 2.2) : Math.max(0, k - dt / 2.2); if (S.bay.door) S.bay.door(S.door); }
 
   function tick(S, dt) {
     S.dt = dt; const m = manOf(S), P = CBZ.player;
-    if (S.home) { const H = S.home; H.t += dt; if (H.m.dead || H.t > 20 || Math.hypot(H.m.pos.x - H.x, H.m.pos.z - H.z) < 0.6 || S.job) { if (!H.m.dead && !S.job && CBZ.cityErrand) { CBZ.cityErrand.free(H.m); if (H.m.group && H.face != null) H.m.group.rotation.y = H.face; } S.home = null; } }
+    if (S.home) { const H = S.home, q = H.way[0], d = Math.hypot(H.m.pos.x - q.x, H.m.pos.z - q.z); H.t += dt; if (!H.m.dead && H.way.length > 1 && d < 0.6) { H.way.shift(); send(H.m, H.way[0].x, H.way[0].z); } else if (H.m.dead || H.t > 26 || (q.last && d < 0.5) || S.job) { if (!H.m.dead && !S.job && CBZ.cityErrand) atPost(H.m, H); S.home = null; } }
     // somebody is shooting at him: he puts it down and runs like anybody
-    if (S.job && m && m.controlled && ((S.hp != null && m.hp < S.hp - 1) || m.alarmed > 0)) { S.scared = 14; pose(m); S.carry = null; if (CBZ.cityErrand) CBZ.cityErrand.free(m); }
+    if (S.job && m && m.controlled && ((S.hp != null && m.hp < S.hp - 1) || m.alarmed > 0)) { S.scared = 14; pose(m); litter(S); if (CBZ.cityErrand) CBZ.cityErrand.free(m); }
     S.hp = m ? m.hp : null;
     shut(S, dt); if (!S.job) { S.sign = 0; S.coming = null; }
     if (S.scared > 0) S.scared -= dt;
@@ -453,10 +474,10 @@
   function whole(S, car) {
     const c = car || S.car, L = sheet(c), R = [], go = (J) => () => start(S, J, c), big = tooBig(c); if (!L) return R;
     if (car && !big && !notNow(c)) R.push({ label: "Put it on the lift", run: go({ kind: "wait" }) });
-    R.push({ label: "Sell it as it stands " + money(L.whole + extras(c)), run: go({ kind: "whole" }) });
+    R.push({ label: "Sell it whole " + money(L.whole + extras(c)), run: go({ kind: "whole" }) });
     if (big) return R;
     if (notNow(c)) { R.push({ label: "Strip it, after dark", run: go({ kind: "strip" }) }); return R; }
-    if (L.strip > 0) R.push({ label: "Strip it for the parts " + money(L.strip + L.shell), run: go({ kind: "strip" }) });
+    if (L.strip > 0) R.push({ label: "Strip it " + money(L.strip + L.shell), run: go({ kind: "strip" }) });
     if (L.right.jobs.length && L.right.cost < (c.model ? c.model.value || 3000 : 3000)) R.push({ label: "Put it right " + money(L.right.cost), run: go({ kind: "right", price: L.right.cost }) });
     for (const k of cans(c)) R.push({ label: "Respray it " + k[0] + " " + money(RESPRAY), run: go({ kind: "paint", color: k[1], price: RESPRAY }) });
     return R.concat(car ? [] : fitRows(S, "man"));
@@ -485,7 +506,7 @@
       label: (t) => { const r = t && rows(t.S, t.where)[i], s = r ? r.label : ""; const K = CBZ.cityVerbWord; if (K && K.keep) K.keep(s); return s; }, onSelect: (t) => { const r = t && rows(t.S, t.where)[i]; memo.t = -1e9; if (r) r.run(); } });
     return out;
   }
-  const target = (S, where, key, x, z) => { const t = S.tg[key] || (S.tg[key] = { S: S }); t.where = where; t.x = x; t.z = z; t.pos = { x: x, y: S.bay.y + 1, z: z }; return t; };
+  const target = (S, where, key, x, z) => { const t = S.tg[key] || (S.tg[key] = { S: S }); t.where = where; t.x = x; t.z = z; t._keepClear = where !== "wheel" ? S.car : null; t.pos = { x: x, y: S.bay.y + 1, z: z }; return t; };
   function wire() {
     if (wire.done || !CBZ.interactions || !CBZ.interactions.registerZone) return; wire.done = true; const I = CBZ.interactions;
     I.registerZone({ id: "zone-chop-wheel", kind: "chopbay", prio: 14, driving: true, options: slots("chop-wheel-", 8), find: function (x, z) {
@@ -499,11 +520,9 @@
         const w = S.car ? placeAt(S, x, z) : null; if (w) { const s = spotOf(S, w === "left" ? "door:FL" : w === "right" ? "door:FR" : w); t = target(S, w, w, s.x, s.z); } }); return t; } });
     if (I.describe) { I.describe("chopbay", () => ({ label: "The lift", note: "" })); I.describe("chopcar", (t) => ({ label: t && t.where && t.where.name ? t.where.name.charAt(0).toUpperCase() + t.where.name.slice(1) : "On the lift", note: "" })); }
     // the man: what concerns the whole car
-    if (CBZ.cityCounterAsk) CBZ.cityCounterAsk(function (v, lot, kind, add) {
-      if (kind !== "chop") return; const S = shops.get(lot); if (!S || !S.bay) return;
-      if (!S.car && !S.job) { add("chop-how", "Sell or build a car", (m) => { if (CBZ.citySay) CBZ.citySay(m, "Drive it in and on to the lift. I'll look at it.", "#ffffff", 2.6); }); return; }
-      rows(S, "man").forEach((r, i) => add("chop-man-" + i, r.label, () => { memo.t = -1e9; r.run(); }));
-    });
+    const shopOf = (v) => (v && v.vendor && v.vendor.kind === "chop" ? shops.get(v.vendor) : null), his = (v) => { const S = shopOf(v); return S && S.bay && (S.car || S.job) ? rows(S, "man") : null; };
+    I.register("ped:vendor", { id: "chop-how", slot: "i", prio: 90, canShow: (v) => { const S = shopOf(v); return !!S && !!S.bay && !S.car && !S.job; }, label: "Sell or build a car", onSelect: (v) => { if (CBZ.citySay) CBZ.citySay(v, "Drive it in and on to the lift. I'll look at it.", "#ffffff", 2.6); } });
+    for (let i = 0; i < 8; i++) I.register("ped:vendor", { id: "chop-man-" + i, slot: ["i", "j", "k"][i], wheel: i > 2, prio: 90 - i, forceYes: true, canShow: (v) => { const R = his(v); if (R && v) v._keepClear = shopOf(v).car; return !!(R && R[i]); }, label: (v) => { const R = his(v), s = R && R[i] ? R[i].label : "", K = CBZ.cityVerbWord; if (K && K.keep) K.keep(s); return s; }, onSelect: (v) => { const R = his(v), r = R && R[i]; memo.t = -1e9; if (r) r.run(); } });
   }
   if (CBZ.onUpdate) CBZ.onUpdate(99.7, function () { if (g.mode === "city") wire(); });
 

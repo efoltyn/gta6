@@ -117,7 +117,7 @@
     rows: function (c) {
       const m = of(c); if (!m) return [{ label: "A 12.7 on the " + on, price: PRICE }]; const R = [];
       if (m.rounds < FULL - 20) R.push({ label: "Fill the belts, " + (FULL - Math.round(m.rounds)), price: Math.round((FULL - m.rounds) * ROUND), run: () => { m.rounds = FULL; if (!m.belt) m.belt = m.G.belt; own(c, m); if (CBZ.sfx) CBZ.sfx("reload"); } });
-      if (!(m.shield > 0)) R.push({ label: "A new shield for the gun", price: SHIELD, run: () => { m.shield = 60; if (m.shieldN) m.shieldN.visible = true; own(c, m); } }); return R;
+      if (!(m.shield > 0)) R.push({ label: "A new gun shield", price: SHIELD, run: () => { m.shield = 60; if (m.shieldN) m.shieldN.visible = true; own(c, m); } }); return R;
     },
     put: function (c) { (c.mods || (c.mods = {})).turret = { on: on, rounds: FULL, shield: true }; dress(c); }, piece: piece, has: (c) => !!of(c), off: taken,
     back: function (c, s) { (c.mods || (c.mods = {})).turret = { on: on, rounds: s.rounds, shield: s.shield }; dress(c); }, worth: (c) => { const m = of(c); return m ? PRICE * 0.5 + m.rounds * ROUND * 0.4 : 0; },
