@@ -7254,7 +7254,12 @@
     ]);
     stateWall(F, "l", lOvS, 0, dOut, [{ c: doorST, w: 1.1, leaf: true, swing: -1, label: "the study" }]);
     stateWall(F, "d", dStudy, -HW, lOvS, [{ c: -HW + 1.1, w: 0.9, leaf: true, swing: 1, label: "the dining room" }]);
-    stateWall(F, "d", dChief, -HW, lCor, []);
+    // THE VICE PRESIDENT'S OFFICE is the west half of what was one 17 m room
+    // for the chief of staff: a door off the outer office, thirty steps from
+    // the President's (president_staff.js keeps the Vice President in it)
+    const lVP = stateSnap(F, "d1", -2.4), doorVP = (-HW + lVP) / 2 - 0.4;
+    stateWall(F, "d", dChief, -HW, lCor, [{ c: doorVP, w: 1.2, leaf: true, swing: 1, label: "the Vice President's office" }]);
+    stateWall(F, "l", lVP, dChief, D, []);
     if (core && core.l0 > lCor + 0.05) F.box(coreD0 - ST_T / 2 - 0.01, (lCor + core.l0) / 2, 0, F.CL, ST_T, core.l0 - lCor, SP.ivory, SOLID);   // close the slot behind the core
     if (core) F.walls.push({ axis: "d", at: coreD0, from: lCor, to: HW, t: 0, ops: [{ c: F.mouths.length ? (F.mouths[0].l0 + F.mouths[0].l1) / 2 : (coreL0 + HW) / 2, w: 1.6, h: 2.3 }] });
     // ---- the oval's rectangle: a floor and a ceiling; its walls are behind the curve
@@ -7265,7 +7270,8 @@
     // ---- rooms round it
     const CO = stateRoom(F, { key: "wwhall", name: "West Wing Corridor", d0: 0, d1: Math.min(coreD0, D), l0: lCor, l1: HW, floor: SP.oak, drape: SP.navy });
     const OO = stateRoom(F, { key: "outeroffice", name: "Outer Oval Office", d0: dOut, d1: dChief, l0: -HW, l1: lCor, floor: SP.oak, drape: SP.rugGold });
-    const CS = stateRoom(F, { key: "chiefofstaff", name: "Chief of Staff's Office", d0: dChief, d1: D, l0: -HW, l1: lCor, floor: SP.oak, drape: SP.blue, wains: SP.walnut });
+    const CS = stateRoom(F, { key: "chiefofstaff", name: "Chief of Staff's Office", d0: dChief, d1: D, l0: lVP, l1: lCor, floor: SP.oak, drape: SP.blue, wains: SP.walnut });
+    const VO = stateRoom(F, { key: "vpoffice", name: "The Vice President's Office", d0: dChief, d1: D, l0: -HW, l1: lVP, floor: SP.oak, drape: SP.rugGold, wains: SP.cream });
     const STY = stateRoom(F, { key: "presstudy", name: "The President's Study", d0: 0, d1: dStudy, l0: -HW, l1: lOvS, floor: SP.oak, drape: SP.green, wains: SP.walnut });
     const PD = stateRoom(F, { key: "presdining", name: "Private Dining Room", d0: dStudy, d1: dOut, l0: -HW, l1: lOvS, floor: SP.oak, drape: SP.red });
 
@@ -7391,13 +7397,26 @@
     stateDome(F, outC, ooC, OO);
 
     // ---- CHIEF OF STAFF
-    const csC = (-HW + lCor) / 2;
-    usable += presidentialUse(statePiece(F, "desk", D - 2.9, csC + 1.0, F.face(-1, 0), { len: 1.8, tone: "exec" }));
-    usable += presidentialUse(statePiece(F, "table", dChief + 4.2, -HW + 3.5, F.latD, { len: 2.4, deep: 1.1, seats: 6, tone: "exec" }));
-    usable += presidentialUse(statePiece(F, "sofa", dChief + 4.6, lCor - ST_T / 2 - 0.5, F.face(0, -1), { len: 2.2, tone: "exec" }));
-    stateBookcase(F, "d", dChief + ST_T / 2, csC + 1.0, 1, 2.6, 2.5);
+    const csC = (lVP + lCor) / 2;
+    usable += presidentialUse(statePiece(F, "desk", D - 2.9, csC, F.face(-1, 0), { len: 1.8, tone: "exec" }));
+    usable += presidentialUse(statePiece(F, "table", dChief + 5.6, lVP + 2.6, F.latD, { len: 2.4, deep: 1.1, seats: 6, tone: "exec" }));
+    usable += presidentialUse(statePiece(F, "sofa", dChief + 6.6, lCor - ST_T / 2 - 0.5, F.face(0, -1), { len: 2.2, tone: "exec" }));
+    stateBookcase(F, "d", dChief + ST_T / 2, csC, 1, 2.6, 2.5);
     stateDome(F, dChief + 3.5, csC, CS);
     stateDome(F, D - 3.0, csC, CS);
+
+    // ---- THE VICE PRESIDENT: a desk facing the door, two chairs before it, a
+    // sofa along the partition, his books, the two flags behind him
+    const vpC = (-HW + lVP) / 2, vpD = D - 3.1;
+    stateRug(F, vpD - 2.6, vpC, 4.6, 4.4, SP.rugBlue, SP.rugGold, 0.2);
+    const vdesk = statePiece(F, "desk", vpD, vpC, F.face(-1, 0), { len: 1.9, tone: "exec" });
+    usable += presidentialUse(vdesk);
+    for (const e of [-1, 1]) usable += presidentialUse(statePiece(F, "armchair", vpD - 2.4, vpC + e * 1.05, F.face(1, 0), { tone: { cloth: 0x4c5d7a } }));
+    usable += presidentialUse(statePiece(F, "sofa", dChief + 4.4, lVP - ST_T / 2 - 0.5, F.face(0, -1), { len: 2.2, tone: "exec" }));
+    stateBookcase(F, "l", lVP - ST_T / 2, D - 2.6, -1, 2.2, 2.4);
+    for (const e of [-1, 1]) stateStandard(F, D - 0.75, vpC + e * 1.9, e < 0 ? "nation" : "standard", false, -e);
+    stateDome(F, dChief + 3.2, vpC, VO);
+    stateDome(F, D - 3.4, vpC, VO);
 
     // ---- STUDY and PRIVATE DINING
     const stC = (-HW + lOvS) / 2;
@@ -7451,6 +7470,10 @@
     presidentialProp("oval-pardon", "Pardon", "pardon", h, r, F.P(deskD, lc + 0.55));
     presidentialRoom("outeroffice", "Outer Oval Office", h, { x0: OO.rectL.x0, x1: OO.rectL.x1, z0: OO.rectL.z0, z1: OO.rectL.z1, y: r.y }, 0, 0, null, { secretary: secDesk });
     presidentialRoom("chiefofstaff", "Chief of Staff's Office", h, { x0: CS.rectL.x0, x1: CS.rectL.x1, z0: CS.rectL.z0, z1: CS.rectL.z1, y: r.y }, 0, 0, null, {});
+    presidentialRoom("vpoffice", "The Vice President's Office", h, { x0: VO.rectL.x0, x1: VO.rectL.x1, z0: VO.rectL.z0, z1: VO.rectL.z1, y: r.y }, 0, 0, null, {
+      desk: F.P(vpD, vpC), chair: F.P(vpD + 0.8, vpC), door: F.P(dChief, doorVP), doorIn: F.P(dChief + 1.3, doorVP), doorOut: F.P(dChief - 1.3, doorVP),
+      stand: F.P(vpD - 1.35, vpC),
+    });
     return stateOut(F);
   }
   // an office on a plate the plan above does not fit: still a room with a
