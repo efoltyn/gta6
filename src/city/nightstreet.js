@@ -256,6 +256,8 @@
     let cop = 99, crowd = 0, pals = 0;
     const cops = CBZ.cityCops || [], peds = CBZ.cityPeds || [];
     for (let i = 0; i < cops.length; i++) { const c = cops[i]; if (c && !c.dead && !c.inCar && c.pos) { const d = hyp(c.pos.x - x, c.pos.z - z); if (d < cop) cop = d; } }
+    // a cruiser with a crew in it (they are in no list of officers until they get out)
+    const units = CBZ.cityPoliceUnits ? CBZ.cityPoliceUnits() : null; if (units) for (let i = 0; i < units.length; i++) { const c = units[i]; if (c && c.pos && !c.dead) { const d = hyp(c.pos.x - x, c.pos.z - z); if (d < cop) cop = d; } }
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i]; if (!p || p.dead || p._nightJob || p.ko > 0 || p._parked || p.inCar || !p.pos) continue;
       const dx = p.pos.x - x, dz = p.pos.z - z; if (dx * dx + dz * dz > 196) continue;
