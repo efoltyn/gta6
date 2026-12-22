@@ -1337,7 +1337,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/mil_air.js?v=army1013m"></script>
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=war1222v"></script>
+<script src="src/city/army.js?v=r28a"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=warm1220"></script>
 <!-- WHAT FORT BRANDT HAS AND IS WITHOUT (city/basestores.js): three bunkers, the fuel tanks, the load on the lorry -->
@@ -1406,7 +1406,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- CBZ.moves POSTURE: the one sit / lie / stand / kneel / crouch / top-bunk
      climb sequencer for every game (propuse's verbs and the cell bunks call it).
      Right after propuse.js, whose CBZ.propArcActive / propLiePlace it backs. -->
-<script src="src/entities/moves_posture.js?v=towns1222+beach1207+copexit1213"></script>
+<script src="src/entities/moves_posture.js?v=bd1222+beach1207+copexit1213"></script>
 <!-- BED COVER: a sleeper goes under a real cloth duvet (systems/bedcover.js). -->
 <script src="src/systems/bedcover.js?v=night1222e"></script>
 <script src="src/city/economy.js?v=r27f+civ3+fc1221"></script>
@@ -1419,6 +1419,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE ONE ORGANISATION LAYER. CBZ.factions.declare({id,ranks,wage,admission,bind})
      = a joinable, rankable, paying outfit. MUST precede gangs.js, careers.js,
      playergang.js, promotion.js, heists.js and militia.js — all declare at parse. -->
+<!-- who is one of his own (city/ownhouse.js): before the street's brain -->
+<script src="src/city/ownhouse.js?v=oh1222"></script>
 <!-- THE STREET AS A CONFIGURATION OF CBZ.brain: bystanders become witnesses
      (social.crime), react on their own delay through threat.respond, gangs
      retaliate proportionally and rout on brain morale, gang standing is
@@ -1460,10 +1462,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- a lit shop's light on its own pavement -->
 <!-- city/wetmirror.js: the lamps, windows, headlights and beams that lie in a wet street at night (after shopglow, nighttorches; the shader half is systems/weather.js) -->
 <script src="src/city/aircraftphysics.js?v=dog1222+fly1221"></script>
-<script src="src/city/airfight.js?v=dog1222"></script>
+<script src="src/city/airfight.js?v=away1222a"></script>
 <script src="src/city/airwound.js?v=falls1222a"></script>
 <script src="src/city/airpilot.js?v=r27e"></script>
-<script src="src/city/roadsense.js?v=road1222"></script>
+<script src="src/city/roadsense.js?v=r28a"></script>
 <script src="src/city/carparts.js?v=r23c"></script>
 <script src="src/city/carbody.js?v=r23c+glass1213+engine1222"></script>
 <script src="src/city/carbench.js?v=kanzler1222"></script>
@@ -1501,9 +1503,9 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=fw2+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221+real78803b+fc1221+engine1222"></script>
+<script src="src/city/vehicles.js?v=r28a+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221+real78803b+fc1221+engine1222"></script>
 <script src="src/city/carinstances.js?v=fc1224+nat3+front1221"></script>
-<script src="src/city/playeraircraft.js?v=dog1222e+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e"></script>
+<script src="src/city/playeraircraft.js?v=away1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
      spec generator derives ~40 numbers from what already exists, taking the
      eye point from geometry the artists already placed (the modelled captain's
@@ -1650,11 +1652,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the people in the flats, who stay the same and remember (city/neighbours.js) -->
 <script src="src/city/neighbours.js?v=mn1222"></script>
 <!-- the man at the lit window (city/windowman.js) -->
-<script src="src/city/windowman.js?v=mn1222"></script>
+<script src="src/city/windowman.js?v=bd1222"></script>
 <!-- somebody waits for whoever you killed (city/missed.js) -->
-<script src="src/city/missed.js?v=nr1222"></script>
+<script src="src/city/missed.js?v=bd1222"></script>
 <!-- those who lived (city/hospital.js) -->
-<script src="src/city/hospital.js?v=nr1222"></script>
+<script src="src/city/hospital.js?v=bd1222"></script>
 <!-- one voice at night: the day, read out of its own books (city/nightradio.js) -->
 <script src="src/city/nightradio.js?v=nr1222"></script>
 <!-- a motel that pays you: its nights are your problem (city/motelwatch.js) -->
@@ -1673,7 +1675,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- The word on every button is a verb (city/verbword.js CBZ.cityVerbWord);
      before interactions.js, whose row renderer prints through it. -->
 <script src="src/city/verbword.js?v=btn1011"></script>
-<script src="src/city/interactions.js?v=fw1+leaf1209+aptflow1209+bagbody1210+trunkped1214+fix1214+front1220+chop1222"></script>
+<script src="src/city/interactions.js?v=bd1222+leaf1209+aptflow1209+bagbody1210+trunkped1214+fix1214+front1220+chop1222"></script>
 <!-- THE VERB WHEEL (Q / a touch tap): everything you can do to the thing you
      look at, laid round it; orders about a third person start here. Reads
      city/interactions.js's wheelOf/fireOn. -->
@@ -1823,7 +1825,7 @@ document.body.appendChild(b);}}catch(e){}})();
      for who the fit-out puts on the sofa or in the bed, and for the lamps. -->
 <script src="src/city/fitout_house.js?v=r26c+l3d3h+city1213"></script>
 <script src="src/city/fitout_work.js?v=fc1222+safe1203+civ3"></script>
-<script src="src/city/civic_rooms.js?v=rooms1205"></script>
+<script src="src/city/civic_rooms.js?v=bd1222"></script>
 <script src="src/city/civic_upper.js?v=upper1205"></script>
 <script src="src/city/downtown_rooms.js?v=dtrooms1205+civ3+regbag1208"></script>
 <script src="src/city/firehouse.js?v=civic1206"></script>
@@ -1872,7 +1874,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- CAPE HARBOR'S HARBOUR (city/cape_harbour.js): the avenue at the head of its main street run on to a quay with two portal cranes, a steamer and two sheds (order 45.6; built from kingsport_docks.js's harbour kit). -->
 <script src="src/city/cape_harbour.js?v=fw1700"></script>
 <!-- THE IRONWORKS OF FOUNDRY FLATS (city/foundry_works.js): at the west end of its main street, gate, casting hall, smoking chimney, three shifts (order 45.8). -->
-<script src="src/city/foundry_works.js?v=bp2020"></script>
+<script src="src/city/foundry_works.js?v=wk2040"></script>
 <!-- THE BORDER POST AT KESH JUNCTION, THE STOCKYARD AT COYLE SIDING (city/farm_town_works.js): each the last part of its town's own build (minicities.js townExtra). -->
 <script src="src/city/farm_town_works.js?v=bp2020"></script>
 <script src="src/city/metro_fabric.js?v=trolley1222n+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
@@ -2380,7 +2382,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- ...and on the road: the one gun mount (technical.js's DShK on any bed or roof:
      COMBINE's GUN MOUNT, the chop shop and the army use the same), then their
      pickups, the checkpoint, the chase, the radio and the grudge. -->
-<script src="src/city/gunmount.js?v=kites1222"></script>
+<script src="src/city/gunmount.js?v=war1222w+kites1222"></script>
 <script src="src/city/militantroad.js?v=dog1222b"></script>
 <!-- ...and what a camp has: the money, the arms, the fuel, the mast, somebody in the
      cage; what bombs, bullets and you can do to it, and what the days bring back. -->
@@ -2393,11 +2395,11 @@ document.body.appendChild(b);}}catch(e){}})();
      1.3 km beeline island_military.js used to order at 5 stars. Loads after
      island_military (the base publishes its own bounds), garrison (posts own
      their bodies and this file yields to them), squadai and peds. -->
-<script src="src/city/armyhunt.js?v=lamps1222a"></script>
+<script src="src/city/armyhunt.js?v=away1222a"></script>
 <script src="src/city/wayout.js?v=thumb1222"></script>
 <script src="src/city/armydrone.js?v=five1222"></script>
 <script src="src/city/armylift.js?v=five1222"></script>
-<script src="src/city/armylamps.js?v=lamps1222c"></script>
+<script src="src/city/armylamps.js?v=away1222a"></script>
 <!-- A BASE IS GUARDED BY PEOPLE: sentries who see you challenge, warn, order you off, report you, and only then is it hostile; a uniform of the garrison is not trespassing on sight. CBZ.cityBaseStanding(actor) is the one question. Replaces wanted.js's five-star zone. -->
 <script src="src/city/basewatch.js?v=milbase1222a"></script>
 <!-- PIRACY. Armed skiffs take a vessel, and the crew aboard it are the same

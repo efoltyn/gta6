@@ -98,19 +98,22 @@
   const BOSS_NICK = ["Lucky", "Scarface", "Teflon", "Big", "Diamond", "Capo", "Sosa",
     "Rico", "Cash", "Bugsy", "Dutch", "Whitey", "Ghost", "Iron", "Slick", "Cold", "Reaper", "King", "Snake"];
   function pick(a) { return a[(rng() * a.length) | 0]; }
+  // (the surnames are rare ones on purpose: with these first names the common ones, Washington, Coleman, Delgado,
+  // Ramirez, made a real ballplayer or boxer of every second man)
   // member names match each gang's ETHNICITY (config gangs carry `ethnicity`):
   // e.g. Corona Dorada + Los Víboras = Hispanic; Crimson Row/Reapers/Disciples/Greenstone = Black.
   const FIRST_BLACK = ["Marcus", "DeShawn", "Tyrone", "Jamal", "Darnell", "Maurice", "Terrell", "Andre", "Rashad", "Jerome", "Malik", "Demetrius", "Cedric", "Reggie", "Dontae", "Trey", "Keon", "Marlo", "Dre", "Avon", "Lamar", "Tremaine", "Quan", "Deon"];
-  const LAST_BLACK = ["Washington", "Banks", "Jefferson", "Booker", "Coleman", "Mosley", "Pruitt", "Carter", "Hollis", "Freeman", "Dawson", "Greer", "Mack", "Tate", "Childs", "Means", "Gaines", "Stroud", "Pickett", "Boyd"];
+  const LAST_BLACK = ["Whitlow", "Pruitt", "Ledbetter", "Mosley", "Hollis", "Gilyard", "Greer", "Broadnax", "Childs", "Means", "Gaines", "Pickett", "Loftin", "Peebles", "Boyd", "Merriweather", "Goodwyn", "Vinson", "Hairston", "Tisdale"];
   const FIRST_LATINO = ["Carlos", "Miguel", "Jose", "Luis", "Jesus", "Angel", "Hector", "Rafael", "Diego", "Javier", "Ramon", "Emilio", "Nico", "Mateo", "Tito", "Beto", "Marco", "Cesar", "Rey", "Flaco", "Chuy", "Eddie", "Junior"];
-  const LAST_LATINO = ["Reyes", "Cruz", "Vega", "Morales", "Rivera", "Castillo", "Guzman", "Herrera", "Ramirez", "Delgado", "Salazar", "Mendoza", "Ortiz", "Vargas", "Santos", "Pena", "Rosario", "Tavarez", "Nunez", "Batista"];
+  const LAST_LATINO = ["Barrientos", "Olvera", "Zamudio", "Arriola", "Saldivar", "Escamilla", "Montemayor", "Ybarra", "Carranza", "Quiroga", "Palomares", "Bustillos", "Zepeda", "Galarza", "Urrutia", "Villagran", "Cantera", "Benavente", "Solorio", "Tejeda"];
   function poolFor(eth) {
     if (eth === "latino") return [FIRST_LATINO, LAST_LATINO];
     if (eth === "black") return [FIRST_BLACK, LAST_BLACK];
     return [FIRST, LAST];   // mixed default (player crew / neutral / fallback)
   }
-  function makeName(eth) { const p = poolFor(eth); return pick(p[0]) + " " + pick(p[1]); }
-  function makeBossName(eth) { const p = poolFor(eth); return pick(p[0]) + " '" + pick(BOSS_NICK) + "' " + pick(p[1]); }
+  // (no pair that is a real player's or singer's full name: city/peds.js cityNamePair)
+  function makeName(eth) { const p = poolFor(eth), f = pick(p[0]), i = (rng() * p[1].length) | 0; return CBZ.cityNamePair ? CBZ.cityNamePair(f, p[1], i) : f + " " + p[1][i]; }
+  function makeBossName(eth) { const n = makeName(eth), k = n.indexOf(" "); return n.slice(0, k) + " '" + pick(BOSS_NICK) + "'" + n.slice(k); }
 
   // ============================================================
   //  REAL GANG RANK LADDER (researched: NY/Chicago "corporate pyramid")

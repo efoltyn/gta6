@@ -839,7 +839,7 @@
       // If a living NPC's brain flipped them off "sit" (flee, fight, hit, scare,
       // surrender) without explicitly waking them, start the smooth unroll/rise
       // sequence instead of fighting peds.js or snapping them upright.
-      if (a !== CBZ.player && a.state && a.state !== "sit") {
+      if (a !== CBZ.player && a.state && a.state !== "sit" && !a._bedfast) {        // (_bedfast: he cannot get up, city/hospital.js)
         if (CBZ.propWake) CBZ.propWake(a);
         else MV.stand(a);
         return;

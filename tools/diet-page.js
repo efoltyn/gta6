@@ -42,7 +42,7 @@
     const E = (window.__dietE = new Map()), clean = (s) => String(s).replace(/\?v=[^:)\s]*/g, "").replace(/https?:\/\/[^/]*\//g, ""), told = (a) => { const e = a.find((x) => x && x.stack), k = clean(a.map((x) => (x && x.stack ? x.message : typeof x === "string" ? x : "")).join(" ")).slice(0, 200), q = E.get(k); if (q) q.n++; else E.set(k, { n: 1, at: e ? clean(e.stack).split("\n").slice(1, 7).map((l) => l.trim()).join(" < ") : "", scene: window.__diet }); };
     const err = console.error; console.error = function () { told([].slice.call(arguments)); return err.apply(console, arguments); };
     window.addEventListener("error", (e) => told([e.error || e.message])); window.addEventListener("unhandledrejection", (e) => told([e.reason || "rejected"]));
-    window.__dietCam = null; C.onAlways(9999, () => { P.hp = P.maxHp || 100; if (C.game) C.game.wanted = 0; const q = window.__dietCam; if (q && C.camera) { C.camera.position.set(q.eye[0], q.eye[1], q.eye[2]); C.camera.lookAt(q.at[0], q.at[1], q.at[2]); C.camera.updateMatrixWorld(true); } });
+    window.__dietCam = null; for (const at of [94.5, 999.89]) C.onAlways(at, () => { P.hp = P.maxHp || 100; if (C.game) C.game.wanted = 0; const q = window.__dietCam; if (q && C.camera) { C.camera.position.set(q.eye[0], q.eye[1], q.eye[2]); C.camera.lookAt(q.at[0], q.at[1], q.at[2]); C.camera.updateMatrixWorld(true); } });
   }
   if (!await until(() => C.bootComplete && C.game && C.game.state === "playing" && C.city && C.city.arena, 120)) return JSON.stringify(Object.assign(out, { error: "never started" }));
   if (C.dayPhase) C.dayPhase(0.22);

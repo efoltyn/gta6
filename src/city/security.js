@@ -78,13 +78,14 @@
 
   CBZ.citySecurityIntruder = function (guard) {
     if (!guard || guard.dead) return null;
-    const mate = CBZ.cityColleagues;                                             // (one of his own firm is never the intruder, whatever he did)
-    if (guard.mem && !guard.mem.dead && guard.mem.pos && guard.alarmed > 0 && !(mate && mate(guard, guard.mem))) return guard.mem;
+    // (one of his own is no intruder, whatever he is wanted for: city/ownhouse.js)
+    const own = CBZ.ownHouse || function () { return ""; };
+    if (guard.mem && !guard.mem.dead && guard.mem.pos && guard.alarmed > 0 && !own(guard, guard.mem)) return guard.mem;
     let best = null, bd = 18 * 18;
     for (const p of CBZ.cityPeds) {
-      if (p === guard || p.dead || (p.npcWanted | 0) < 1 || (mate && mate(guard, p))) continue;
+      if (p === guard || p.dead || (p.npcWanted | 0) < 1) continue;
       const dx = p.pos.x - guard.pos.x, dz = p.pos.z - guard.pos.z, d2 = dx * dx + dz * dz;
-      if (d2 < bd) { bd = d2; best = p; }
+      if (d2 < bd && !own(guard, p)) { bd = d2; best = p; }
     }
     const actor = CBZ.city && CBZ.city.playerActor;
     // a guard you paid (city/roles.js Bribe) looks the other way until it runs out

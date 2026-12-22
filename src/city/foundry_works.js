@@ -24,20 +24,16 @@
    Laid out in the works' own frame: a goes west from the gate, b south of the
    street's line. The street is read off the road records. The meshes are the
    last part of the TOWN's own build (city/minicities.js townExtra), so they
-   come, park and go with it. The land and the road are said at every start by
-   the small builder at the bottom (order 45.8: after the towns, before the
-   continent, 97, which gives way to it). Built whole at every start instead,
-   the walls were parked as too far away and did not come back. Standing
-   pieces are one mesh a colour (CBZ.harbourKit). What moves (the ladle, the
+   come, park and go with it, and a start far away builds none of them. The
+   land and the road are said at every start by the small builder at the bottom
+   (order 45.8: after the towns, before the continent, 97, which gives way to
+   it). Standing pieces are one mesh a colour (CBZ.harbourKit). What moves (the ladle, the
    clock's hands, the smoke's clock) moves only while somebody is near.
 ============================================================ */
 (function () {
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !THREE || !CBZ.addLandmass) return;
-  // OFF: in the page the smoke stands and the walls do not (22 Dec). ?cfg_FOUNDRY_WORKS=1 to look for why
-  if (!CBZ.CONFIG || !CBZ.CONFIG.FOUNDRY_WORKS || CBZ.CONFIG.FOUNDRY_WORKS === "0") return;
-
   function flat(hex) {                       // a colour as one means it, for cmat, which takes a hex as linear
     const f = function (v) { v /= 255; return Math.round((v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)) * 255); };
     return (f((hex >> 16) & 255) << 16) | (f((hex >> 8) & 255) << 8) | f(hex & 255);
@@ -62,8 +58,8 @@
       uniforms: { uT: { value: 0 }, uOn: { value: 1 }, uCol: { value: new THREE.Color(o.col) }, uLight: { value: 1 }, uFog: { value: new THREE.Vector4(0.7, 0.75, 0.8, 0) }, uFar: { value: 1e9 }, uH: { value: 800 } },
       vertexShader: "attribute float aPhase; attribute vec2 aSeed; uniform float uT; uniform float uH; varying float vA; varying float vD; varying vec2 vS;\n" +
         "void main(){ float a = fract(uT / " + o.life.toFixed(1) + " + aPhase); float s = sqrt(a);\n" +
-        "vec3 p = vec3(" + o.lean.toFixed(1) + " * a * a + aSeed.x * (0.6 + " + (o.big * 0.4).toFixed(2) + " * a), " + o.rise.toFixed(1) + " * s + aSeed.y * a * 2.0, " + (o.lean * 0.25).toFixed(1) + " * a * a + aSeed.y * (0.6 + " + (o.big * 0.4).toFixed(2) + " * a));\n" +
-        "vec4 q = modelViewMatrix * vec4(p, 1.0); vD = -q.z; vS = aSeed; vA = smoothstep(0.0, 0.06, a) * pow(1.0 - a, 1.4);\n" +
+        "vec3 p = vec3(" + o.lean.toFixed(1) + " * a * a + aSeed.x * (0.6 + " + (o.big * 0.4).toFixed(2) + " * a), " + o.rise.toFixed(1) + " * pow(a, 0.8) + aSeed.y * a * 2.0, " + (o.lean * 0.25).toFixed(1) + " * a * a + aSeed.y * (0.6 + " + (o.big * 0.4).toFixed(2) + " * a));\n" +
+        "vec4 q = modelViewMatrix * vec4(p, 1.0); vD = -q.z; vS = aSeed; vA = smoothstep(0.0, 0.015, a) * pow(1.0 - a, 1.4);\n" +
         "float r = mix(" + o.small.toFixed(2) + ", " + o.big.toFixed(2) + ", s); gl_PointSize = clamp(r * projectionMatrix[1][1] * uH / max(1.0, vD), 1.0, 900.0); gl_Position = projectionMatrix * q; }",
       fragmentShader: "uniform vec3 uCol; uniform float uLight; uniform float uOn; uniform vec4 uFog; uniform float uFar; varying float vA; varying float vD; varying vec2 vS;\n" +
         "void main(){ vec2 c = gl_PointCoord * 2.0 - 1.0; float d = length(c); float e = d + 0.13 * sin(5.0 * atan(c.y, c.x) + vS.x * 9.0) + 0.09 * sin(9.0 * c.x + vS.y * 7.0); float a = smoothstep(1.0, 0.25, e) * vA * uOn * " + o.thick.toFixed(2) + ";\n" +
@@ -248,7 +244,7 @@
       const ring = function (col, r0, r1, y0, y1) { put(col, new THREE.CylinderGeometry(r1, r0, y1 - y0, 14), a, 0, (y0 + y1) / 2); }, r = function (y) { return 2.75 - 1.1 * (y - 6) / (T - 6); };
       ring(C.brick, r(6), r(T), 6.2, T); for (const y of [16, 27, 37]) ring(C.iron, r(y) + 0.06, r(y) + 0.06, y, y + 0.24); ring(C.cream, r(T - 7) + 0.05, r(T - 5) + 0.05, T - 7, T - 5); ring(C.dark, r(T - 2.4) + 0.12, r(T) + 0.42, T - 2.4, T - 0.6); ring(C.cream, r(T) + 0.5, r(T) + 0.5, T - 0.6, T); ring(C.coke, 1.2, 1.2, T, T + 0.05);
       if (!LITE) for (let y = 7; y < T - 3; y += 1.1) box(C.iron, a - r(y) - 0.1, 0, y, 0.3, 0.05, 0.5);                                       // the climbing irons
-      W.smoke = plume(GX - a, T + 0.5, GZ, { name: "works-smoke", n: LITE ? 34 : 60, life: 21, rise: 46, lean: 62, small: 1.7, big: 11, thick: 0.62, col: 0x9a948c }); root.add(W.smoke);
+      W.smoke = plume(GX - a, T - 0.4, GZ, { name: "works-smoke", n: LITE ? 34 : 60, life: 21, rise: 46, lean: 62, small: 1.7, big: 11, thick: 0.62, col: 0x9a948c }); root.add(W.smoke);
       W.steam = plume(GX - HA - 8, EAVE + 7, GZ - 9, { name: "works-steam", n: 18, life: 2.6, rise: 13, lean: 5, small: 0.5, big: 4, thick: 0.75, col: 0xf0f2f2 }); W.steam.visible = false; root.add(W.steam);
       box(C.iron, HA + 8, -9, EAVE + 5.4, 0.24, 3.2, 0.24);                                                                                      // the hooter's pipe
     }
