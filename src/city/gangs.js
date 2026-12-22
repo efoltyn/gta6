@@ -3480,8 +3480,6 @@
 
   // ---- per-gang upkeep: provoke/hostility decay, war timers, raider return ----
   let reviewT = 0;   // merit-review / loyalty-economy cadence (cheap, time-sliced)
-  // (the car of a drive-by moves: every frame)
-  CBZ.onUpdate(34.49, CBZ.everyFrame(function (dt) { if (g.mode === "city" && drivebys.length) updateDrivebys(dt); }));
   CBZ.onUpdate(34.5, function (dt) {
     if (g.mode !== "city") return;
     // GANG_PERSIST plumbing: install the ledger stamp wraps once, adopt a
@@ -3489,6 +3487,7 @@
     ensureGangSaveWraps();
     hydrateGangLedger();
     maybeApplyPersist();
+    updateDrivebys(dt);
     // DOOR-AWARE ATTACK ROUTING: walk walled-out attackers to the building DOOR
     // instead of grinding/straight-lining the facade toward a target inside.
     routeAttackersThruDoors(dt);

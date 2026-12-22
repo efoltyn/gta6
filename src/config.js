@@ -2071,8 +2071,6 @@
      time of the steps it sat out (core/loop.js _dtBank), a third of these run in each
      step, and on a computer they run in every one. Not for anything that moves. */
   CBZ.onThird = function (order, fn) { fn._third = true; CBZ.onUpdate(order, fn); };
-  // ...and what moves something people can see, in a file the phone's list slows down
-  CBZ.everyFrame = function (fn) { fn._every = true; return fn; };
   CBZ.onHz = function (hz, order, fn) { CBZ.onUpdate(order, wrapHz(hz, fn)); };
   CBZ.onAlwaysHz = function (hz, order, fn) { CBZ.onAlways(order, wrapHz(hz, fn)); };
   /* AFTER THE BOOT, IN IDLE TIME. Work a run needs soon but not before its

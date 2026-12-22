@@ -2644,7 +2644,7 @@
     }
     _pendingRevealGroups.length = 0;
   }
-  if (CBZ.onUpdate) CBZ.onUpdate(38.5, frame);
+  if (CBZ.onUpdate) CBZ.onUpdate(38.5, frame);        // (in every step, never one in three: it picks its own, the crowd's beat)
   if (CBZ.onAlways) CBZ.onAlways(94.8, flushPendingSpawns);
 
   // a city teardown drops every rig in CBZ.cityPeds: the pool goes with them

@@ -1621,8 +1621,8 @@
   // ---------------------------------------------------------------- the frame
   function frame(dt) {
     /* On a phone this works on the crowd's beat (crowdgpu.js), the frame its walkers step: one frame in three
-       to six, on the time that has really passed. (loop.js ran it and streetlife.js one frame in three each,
-       but not the same one, and never told them of more than 0.15 s: people were cut a frame or two late.) */
+       to six, on the time that has really passed. (One step in three from the loop gives
+       it and streetlife.js different frames, and never more than 0.15 s: people were cut a frame or two late.) */
     const CG = CBZ.crowdGPU;
     if (CG && CG.time) { if (DEVICE === "phone" && !CG.beat() && CBZ.game && CBZ.game.mode === "city") return; dt = Math.min(0.5, Math.max(0, CG.time() - CLOCK)); CLOCK = CG.time(); }
     else { dt = Math.min(0.25, Math.max(0, dt || 0)); CLOCK += dt; }
@@ -1637,7 +1637,7 @@
     if (cleanT >= 5) { cleanT = 0; cleanup(); }
     cutAll();
   }
-  if (CBZ.onUpdate) CBZ.onUpdate(38.9, frame);
+  if (CBZ.onUpdate) CBZ.onUpdate(38.9, frame);        // (in every step, never one in three: on a phone it picks the crowd's beat itself)
 
   // ---------------------------------------------------------------- public
   CBZ.crowds = {
