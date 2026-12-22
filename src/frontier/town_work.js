@@ -26,6 +26,7 @@
     if(!q||bd<.5)return null;const ux=(l.door.x-q.x)/bd,uz=(l.door.z-q.z)/bd,fx=uz,fz=-ux,o=s.half-1.25,x=q.x+ux*o+fx*3.4,z=q.z+uz*o+fz*3.4;
     return{x,z,fx,fz,via:{x:x-fx*15,z:z-fz*15},door:{x:l.door.x+l.door.nx*1.15,z:l.door.z+l.door.nz*1.15,nx:l.door.nx,nz:l.door.nz},lot:l,name:l.pick.name};
   }
+  F.kerbAt=(i,name)=>{const lay=F.layoutOf(i),l=lay&&lay.lots.find(l=>l.pick.name===name);return l?stand(lay,l):null;};
   F.vanJob=(i,p,V)=>{V=V||F.van;const want=V===F.visit?CALLS:WANTS;
     const lay=F.layoutOf(i);if(!lay)return null;const L=[];
     for(const l of lay.lots){if(!want[l.pick.shopKind]||l.pick.name===F.van.last||l.pick.name===F.visit.last||V===F.visit&&l.wealth!=null&&l.wealth<.15)continue;const d=hyp(l.door.x-p.x,l.door.z-p.z);if(d<12||d>105)continue;const s=stand(lay,l);if(s&&!(C.cityCars||[]).some(c=>c&&!c.dead&&hyp(c.pos.x-s.x,c.pos.z-s.z)<6.5))L.push([Math.abs(d-(V===F.visit?26:34))+H(l.cx+V.n*7.3,l.cz,0xa1)*40,s]);}
