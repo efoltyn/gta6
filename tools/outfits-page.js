@@ -22,20 +22,25 @@
    Written without the page: tell bodies what it says if a scene is empty.      */
 (async () => {
   const C = window.CBZ, A = C.city.arena, P = C.player, scene = window.__fc || "street", out = { scene }, raf = () => new Promise((r) => requestAnimationFrame(r)), wait = (s) => new Promise((r) => setTimeout(r, s * 1000));
+  const floor = (x, z) => { try { const y = C.floorAt ? +C.floorAt(x, z, 3) : 0; return isFinite(y) ? y : 0; } catch (e) { return 0; } };
   // the last scene's people go home
   const S = window.__held || (window.__held = { list: [], on: false });
   for (const p of S.list) { const i = C.cityPeds.indexOf(p); if (i >= 0) C.cityPeds.splice(i, 1); if (p.group && p.group.parent) p.group.parent.remove(p.group); } S.list.length = 0;
-  if (!S.on) { S.on = true; C.onUpdate(99, (dt) => { for (const p of S.list) { const v = p.__v || 0; if (v) { const y = p.group.rotation.y; p.pos.x += Math.sin(y) * v * dt; p.pos.z += Math.cos(y) * v * dt; if (p.__home && Math.hypot(p.pos.x - p.__home.x, p.pos.z - p.__home.z) > p.__far) { if (p.__back) { p.pos.x = p.__home.x; p.pos.z = p.__home.z; } else p.group.rotation.y += Math.PI; } } p.group.position.set(p.pos.x, p.__y || 0, p.pos.z); if (p.char) { p.char.sitting = !!p.__sit; try { C.animChar(p.char, v, dt); } catch (e) { out.err = String(e); } } } }); }
+  if (!S.on) { S.on = true; C.onUpdate(99, (dt) => { for (const p of S.list) { const v = p.__v || 0; if (v) { const y = p.group.rotation.y; p.pos.x += Math.sin(y) * v * dt; p.pos.z += Math.cos(y) * v * dt; if (p.__home && Math.hypot(p.pos.x - p.__home.x, p.pos.z - p.__home.z) > p.__far) { if (p.__back) { p.pos.x = p.__home.x; p.pos.z = p.__home.z; } else p.group.rotation.y += Math.PI; } } p.pos.y = floor(p.pos.x, p.pos.z); p.group.position.set(p.pos.x, p.pos.y, p.pos.z); if (p.char) { p.char.sitting = !!p.__sit; try { C.animChar(p.char, v, dt); } catch (e) { out.err = String(e); } } } if (S.list.length && C.playerChar && C.playerChar.group) C.playerChar.group.visible = false; }); }      // (you stand where the camera is: not in the picture)
   const night = /^(camp|militants)$/.test(scene); if (C.dayPhase) C.dayPhase(night ? 0.75 : 0.25);
   if (C.game) C.game.wanted = 0; if (C.cityClosePhone) C.cityClosePhone();
-  // an open stretch: nothing solid 9 m wide and as long as the scene needs
-  const deep = { corner: 34, militants: 64 }[scene] || 16, free = (x, z) => { try { return !C.solidNear(x, 1, z, 0.8, 0.8); } catch (e) { return true; } }; let at = null;
-  for (let k = 0; k < 400 && !at; k++) { const q = A.randomSidewalkPoint ? A.randomSidewalkPoint() : { x: P.pos.x, z: P.pos.z }; for (let a = 0; a < 8 && !at; a++) { const y = a * Math.PI / 4, dx = Math.sin(y), dz = Math.cos(y); let ok = true; for (let d = 1; d <= deep && ok; d += 2) for (const s of [-4, 0, 4]) if (!free(q.x + dx * d - dz * s, q.z + dz * d + dx * s)) { ok = false; break; } if (ok) at = { x: q.x, z: q.z, y }; } }
-  out.open = !!at; at = at || { x: P.pos.x, z: P.pos.z, y: 0 };
-  P.pos.set(at.x, P.pos.y || 0, at.z); await wait(3); P.pos.set(at.x, P.pos.y || 0, at.z);
+  /* AN OPEN STRETCH: pavement downtown with nothing solid 9 m wide and as long as
+     the scene needs, all on one level. A place far off has no walls yet, so each
+     candidate is gone to first and asked when it stands. */
+  const deep = { corner: 34, militants: 64 }[scene] || 16, free = (x, z, y) => { try { return !C.solidNear(x, y + 1, z, 0.8, 0.8); } catch (e) { return true; } }, home = S.home || (S.home = { x: P.pos.x, z: P.pos.z });
+  const open = (q) => { const y0 = floor(q.x, q.z); for (let a = 0; a < 16; a++) { const y = a * Math.PI / 8, dx = Math.sin(y), dz = Math.cos(y); let ok = true; for (let d = 1; d <= deep && ok; d += 1.5) for (const s of [-4.5, -2.2, 0, 2.2, 4.5]) { const x = q.x + dx * d - dz * s, z = q.z + dz * d + dx * s; if (Math.abs(floor(x, z) - y0) > 0.6 || !free(x, z, y0)) { ok = false; break; } } if (ok) return { x: q.x, z: q.z, y }; } return null; };
+  const stand = async (q, t) => { for (const k of [0, 1]) { P.pos.set(q.x, floor(q.x, q.z) + 0.05, q.z); P.vy = 0; P.vx = P.vz = 0; if (P.maxHp) P.hp = P.maxHp; await wait(k ? t : 0.3); } P.pos.set(q.x, floor(q.x, q.z), q.z); };
+  let at = S.at && S.at.deep >= deep ? S.at : null; if (at) await stand(at, 1);
+  for (let k = 0; k < 24 && !at; k++) { let q = null; for (let n = 0; n < 400 && !q; n++) { const c = A.randomSidewalkPoint ? A.randomSidewalkPoint() : { x: home.x, z: home.z }; if (Math.hypot(c.x - home.x, c.z - home.z) < 700 && open(c)) q = c; } if (!q) break; await stand(q, 2.5); at = open(q); if (at) S.at = Object.assign(at, { deep }); }
+  out.open = !!at; at = at || { x: P.pos.x, z: P.pos.z, y: 0 }; await stand(at, 0.5);
   const F = [Math.sin(at.y), Math.cos(at.y)], R = [-F[1], F[0]], place = (d, s) => ({ x: at.x + F[0] * d + R[0] * s, z: at.z + F[1] * d + R[1] * s });
   let seed = 7; const rng = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
-  const put = (d, s, opts, how) => { const q = place(d, s), p = C.cityMakePed(q.x, q.z, rng, Object.assign({ aggr: 0.1, armed: false, cash: 5 }, opts)); if (!p) return null; A.root.add(p.group); C.cityPeds.push(p); p.controlled = true; Object.assign(p, how); if (opts.rank) p.copRank = opts.rank; p.group.rotation.y = at.y + Math.PI + ((how && how.turn) || 0); p.__home = { x: q.x, z: q.z }; p.__far = (how && how.far) || 6; S.list.push(p); return p; };
+  const put = (d, s, opts, how) => { const q = place(d, s), p = C.cityMakePed(q.x, q.z, rng, Object.assign({ aggr: 0.1, armed: false, cash: 5 }, opts)); if (!p) return null; A.root.add(p.group); C.cityPeds.push(p); p.controlled = true; p.pos.y = floor(q.x, q.z); Object.assign(p, how); if (opts.rank) p.copRank = opts.rank; p.group.rotation.y = at.y + Math.PI + ((how && how.turn) || 0); p.__home = { x: q.x, z: q.z }; p.__far = (how && how.far) || 6; S.list.push(p); return p; };
   const wear = (p, rec) => { if (p && rec) { p._wornOutfit = rec; C.cityRedressPed(p); } }, cat = C.cityOutfitCatalog(), line = (n, i, gap) => (i - (n - 1) / 2) * gap, look = (d) => { if (C.cam) { C.cam.yaw = at.y + Math.PI; C.cam.pitch = d > 20 ? 0.02 : 0.05; } if (C.playerChar && C.playerChar.group) C.playerChar.group.rotation.y = at.y; };
   const vag = { archetype: "vagrant", job: "panhandling" }, gangs = (C.CITY.gangs || []).map((g) => g.id);
   if (scene === "camp" || scene === "campday") for (let i = 0; i < 6; i++) put(6 + (i % 2) * 1.4, line(6, i, 1.15), vag, { turn: line(6, i, 0.16), __v: i === 4 ? 0.7 : 0, far: 2 });
