@@ -81,6 +81,16 @@
     const L = live(), r = L && L.motel ? letRoom(L.lot, L.motel) : null;
     return L && L.motel ? { lot: L.lot, label: L.motel, grade: L.grade, door: r ? r.door : null, walk: r ? r.walk : null, nx: r ? r.nx : 0, nz: r ? r.nz : 0 } : null;
   };
+  /* YOUR CAR IN THE BAY BEFORE THE DOOR says somebody is in, to whoever tries doors (city/motelcaller.js, city/roomsafe.js) and to
+     whoever knows the car and is after you (city/nightstreet.js). It cuts both ways. */
+  CBZ.cityLodgingCarFront = function () {
+    const L = live(), r = L && L.motel ? letRoom(L.lot, L.motel) : null, C = CBZ.cityCars || []; if (!r || !r.walk) return null;
+    for (let i = 0; i < C.length; i++) {
+      const c = C[i]; if (!c || c.dead || c.player || !c.pos || !(c._playerLeft || c.owned)) continue;
+      const dx = c.pos.x - r.walk.x, dz = c.pos.z - r.walk.z, f = dx * r.nx + dz * r.nz; if (f > 0.5 && f < 8.5 && Math.abs(dx * r.nz - dz * r.nx) < 3.2) return c;
+    }
+    return null;
+  };
   // the lock knows who paid: said again whenever the building comes back
   let lockT = 0;
   function tendLock(dt) {

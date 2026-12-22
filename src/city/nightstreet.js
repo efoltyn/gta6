@@ -163,6 +163,8 @@
          noise   (a cheap room) half the night through the wall
          tried   (a cheap room) the door was open when you woke
        grade: what the room cost (city/lodging.js): "cheap" | "good" | null.
+       car: yours stands before the door (city/lodging.js cityLodgingCarFront): whoever
+       is after you knows it, and whoever tries doors goes to another one.
        next: what comes through the wall (city/motelnight.js: "" is quiet, null when
        nobody can say and the roll decides).
        poor: you wake half rested. warned: the clerk rang before they were at
@@ -172,9 +174,9 @@
       if (s.kind === "own" || s.kind === "motel" || s.kind === "bed") {
         // a clerk remembers a face for twenty dollars; your own door does not talk. One who is paid to stay awake sends fewer of them on, and rings
         const good = s.grade === "good", cheap = s.grade === "cheap";
-        if (s.hunted && s.roll < (s.kind === "own" || good ? 0.35 : cheap ? 0.8 : 0.6)) { out.event = "door"; out.warned = good; return out; }
+        if (s.hunted && s.roll < (s.kind === "own" || good ? 0.35 : cheap ? 0.8 : 0.6) + (s.car ? 0.15 : 0)) { out.event = "door"; out.warned = good; return out; }
         if (cheap) {
-          if (s.cash > 0 && s.roll > 0.92 - 0.12 * s.rough) { out.event = "tried"; out.lose = 0.3 + 0.3 * s.rough; out.tired = 20; out.poor = true; }
+          if (s.cash > 0 && s.roll > (s.car ? 0.97 : 0.92 - 0.12 * s.rough)) { out.event = "tried"; out.lose = 0.3 + 0.3 * s.rough; out.tired = 20; out.poor = true; }
           else if (s.next != null ? s.next : s.roll2 < 0.62) { out.event = "noise"; out.tired = 28; out.poor = true; }
           else out.tired = 8;
         }
@@ -825,7 +827,7 @@
     const who = hunters();
     const room = where.kind === "motel" && CBZ.cityLodgingRoom ? CBZ.cityLodgingRoom() : null;
     const next = room && room.lot === where.lot && CBZ.cityMotelNight ? CBZ.cityMotelNight.noise(where.lot) : null;       // who is behind the wall tonight
-    const r = rules.night({ next: next, kind: where.kind, grade: room && room.lot === where.lot ? room.grade : null, hunted: who.length > 0 && !!doorOf(where.lot), lit: lampOnly(x, z), rough: roughAt(A, x, z), cash: g.cash | 0, roll: H(Math.round(x) + d * 3.1, Math.round(z) - d * 1.7, 401), roll2: H(Math.round(z) + d * 2.3, Math.round(x) + d * 5.9, 402) });
+    const r = rules.night({ next: next, car: !!(room && room.lot === where.lot && CBZ.cityLodgingCarFront && CBZ.cityLodgingCarFront()), kind: where.kind, grade: room && room.lot === where.lot ? room.grade : null, hunted: who.length > 0 && !!doorOf(where.lot), lit: lampOnly(x, z), rough: roughAt(A, x, z), cash: g.cash | 0, roll: H(Math.round(x) + d * 3.1, Math.round(z) - d * 1.7, 401), roll2: H(Math.round(z) + d * 2.3, Math.round(x) + d * 5.9, 402) });
     // ONCE A NIGHT. (Woken at half past two and back in bed, the same night was asked again: half past two had gone, so he slept a
     // whole day to the next one and was woken to the same thing.) And not at an hour that has gone when he lies down.
     if (woke === d) { if (r.event === "door" || r.event === "window" || r.event === "hands") r.event = null; }
