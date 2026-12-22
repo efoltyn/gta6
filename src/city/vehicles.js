@@ -8171,8 +8171,7 @@
       if (CBZ.cityCarImpact) {
         const o = { depth: b.depth, fold: fold, vel: b.rel };
         const at = { x: px, y: (car.group ? car.group.position.y : 0) + (car.dims && car.dims.height || d.height || 1.5) * 0.4, z: pz }, into = { x: -nx, y: 0, z: -nz }, e = Math.max(b.ebs, Math.min(6, b.slip * 0.3));
-        if (b.second && CBZ.isMobileDevice && CBZ.impact && CBZ.impact.later) CBZ.impact.later(function () { if (!car.dead && car.group && car.group.parent) { try { CBZ.cityCarImpact(car, at, into, e, o); } catch (err) {} } }, "car.deform");
-        else CBZ.cityCarImpact(car, at, into, e, o);
+        CBZ.cityCarImpact(car, at, into, e, o);                                             // (crashdeform.js spreads what it costs over the next frames)
       }
       if (car._flats) applyFlatVisual(car);
       damageEngine(car, CP.engineLoss(b.ebs, face === (rearEngine(car) ? "rear" : "front")), false);
@@ -8229,15 +8228,30 @@
       const o = fare(car, b, face, fold, st.row || 0, S ? S.side || 0 : st.side, (S && S.z) || 0, belt, u, rolls), harm = kid ? Math.min(20, o.harm) : o.harm, out = kid ? null : o.out;
       if (harm < 4) continue;
       st.harm = (st.harm || 0) + harm;
-      if (!p && (st.harm >= 100 || out) && nearCam2(car.pos.x, car.pos.z, 45)) { const h = st.harm; st.harm = 0; if (!occPromoteSeat(car, st)) st.ped = null; st.harm = h; }
-      if (st.ped) seatHurt(car, st, out, b);
-      else if (st.harm >= 100 && st.slot === "driver") { car.abandoned = true; car.npcWanted = 0; }
+      const seen = nearCam2(car.pos.x, car.pos.z, 45);
+      if (st.ped || ((st.harm >= 100 || out) && seen)) suffer(car, st, out, b);
+      if (st.harm >= 100 && st.slot === "driver") { car.abandoned = true; car.npcWanted = 0; }
     }
     // a man with no seat record (a thief, a scripted driver)
     if (drv && !drv.dead && !drvIn && car.npcDriver === drv) {
       const o = fare(car, b, face, fold, 0, 1, 0, carHash(car.pos.x, car.pos.z, 961) < CP.BELT.crook, carHash(car.pos.x, car.pos.z, 917), rolls);
       if (o.harm >= (drv.hp || 100)) killNpcDriverInCar(car); else if (o.harm > 25) { drv.hp = Math.max(1, (drv.hp || 100) - o.harm); drv.fear = Math.max(drv.fear || 0, 6); }
     }
+  }
+  /* WHAT IS SLOW ABOUT IT WAITS ITS TURN. How each of them fares is settled at the
+     contact; making a stranger a person, killing him and throwing him are each
+     worth a frame, and there can be four of them in two cars. One a frame, those
+     who are thrown first. */
+  const ward = [];
+  function suffer(car, st, out, b) {
+    for (let i = 0; i < ward.length; i++) if (ward[i].st === st) { ward[i].out = ward[i].out || out; return; }
+    ward.push({ car: car, st: st, out: out, v0x: b.v0x, v0z: b.v0z, made: !!st.ped });
+    if (out) ward.sort(function (x, y) { return (y.out ? 1 : 0) - (x.out ? 1 : 0); });
+  }
+  function wardTick() {
+    const w = ward.shift(), st = w.st; if (!w.car.group || !w.car.group.parent || st.gone) return;
+    if (!st.ped) { if (w.made) return; const h = st.harm; st.harm = 0; const ok = occPromoteSeat(w.car, st); st.harm = h; if (ok) { w.made = true; ward.unshift(w); } return; }
+    seatHurt(w.car, st, w.out, w);
   }
   // what has added up on this seat, on the person in it (also when a hurt stranger is first seen close: occPromoteSeat)
   function seatHurt(car, st, out, b) {
@@ -8328,8 +8342,8 @@
   }
 
   const _co = {}, _ck = { a: 0, b: 0, Ea: 0, Eb: 0 }, _ba = {}, _bb = {};
-  function share(b, dvx, dvz, vx, vz, w1, depth, w, ebs, slip, rel, col, second) {
-    b.dx = dvx; b.dz = dvz; b.dv = Math.hypot(dvx, dvz); b.v0x = vx - dvx; b.v0z = vz - dvz; b.vx = vx; b.vz = vz; b.w1 = w1; b.depth = depth; b.w = w; b.ebs = ebs; b.slip = slip; b.rel = rel; b.col = col; b.second = second; b.trip = false;
+  function share(b, dvx, dvz, vx, vz, w1, depth, w, ebs, slip, rel, col) {
+    b.dx = dvx; b.dz = dvz; b.dv = Math.hypot(dvx, dvz); b.v0x = vx - dvx; b.v0z = vz - dvz; b.vx = vx; b.vz = vz; b.w1 = w1; b.depth = depth; b.w = w; b.ebs = ebs; b.slip = slip; b.rel = rel; b.col = col; b.trip = false;
     return b;
   }
   // how much of two boxes lies face to face along the contact, and the sine between their faces
@@ -8366,8 +8380,8 @@
     if (own) { const mine = a.player ? aRammer : !aRammer; if (mine || a.player) a._burnByPlayer = true; if (mine || b.player) b._burnByPlayer = true; }
     handOver(a, o.ax, o.az, o.aw, T); handOver(b, o.bx, o.bz, o.bw, T);
     const rel = { x: A.vx - B.vx, z: A.vz - B.vz }, slip = o.slip, vn = o.vn;
-    share(_ba, o.ax - A.vx, o.az - A.vz, o.ax, o.az, o.aw, k.a, w, ea, slip, rel, null, !!b.player && !a.player);
-    share(_bb, o.bx - B.vx, o.bz - B.vz, o.bx, o.bz, o.bw, k.b, w, eb, slip, { x: -rel.x, z: -rel.z }, null, !_ba.second);
+    share(_ba, o.ax - A.vx, o.az - A.vz, o.ax, o.az, o.aw, k.a, w, ea, slip, rel, null);
+    share(_bb, o.bx - B.vx, o.bz - B.vz, o.bx, o.bz, o.bw, k.b, w, eb, slip, { x: -rel.x, z: -rel.z }, null);
     takeHit(a, fa, nx, nz, px, pz, y, _ba);
     takeHit(b, fb, -nx, -nz, px, pz, y, _bb);
     if (own && CBZ.cityRankEvent) CBZ.cityRankEvent("crash", { speed: sev, hard: hard, catastrophic: ebs >= CP.TOTAL, carA: a, carB: b });
@@ -8400,14 +8414,16 @@
     Cr.n = (Cr.n || 0) + 1; Cr.vIn = o.vn;                                                 // (the probes count these)
     const vn = o.vn, slip = o.slip, E = o.E, ebs = CP.barrier(k.Ea, A.m), hard = ebs >= CP.HARD, own = !!car.player;
     handOver(car, o.ax, o.az, o.aw, CP.rideTime(k.a, vn));
-    share(_ba, o.ax - A.vx, o.az - A.vz, o.ax, o.az, o.aw, k.a, w, ebs, slip, { x: A.vx, z: A.vz }, col, false); _ba.trip = trip;
+    share(_ba, o.ax - A.vx, o.az - A.vz, o.ax, o.az, o.aw, k.a, w, ebs, slip, { x: A.vx, z: A.vz }, col); _ba.trip = trip;
     takeHit(car, face, nx, nz, hit.px, hit.pz, top < 1 ? Math.max(0.05, top * 0.6) : CP.body(bodyKind(car)).b, _ba);
     crashShow(hit.px, hit.pz, vn, ebs, { x: hit.nx, z: hit.nz }, own);
-    if (hard) crushGlass(car, box.cx, box.cz, ebs >= CP.TOTAL, nx, nz, vn);
+    // what the building makes of it is the next frames' work (impactbus.js later): the car has enough to do in this one
+    const cx = box.cx, cz = box.cz, px = hit.px, pz = hit.pz, after = (name, fn) => { if (!(CBZ.impact && CBZ.impact.later && CBZ.impact.later(name, fn))) fn(); };
+    if (hard) after("car.shopglass", () => crushGlass(car, cx, cz, ebs >= CP.TOTAL, nx, nz, vn));
     if (own && CBZ.cityRankEvent) CBZ.cityRankEvent("crash", { speed: ebs, hard: hard, catastrophic: ebs >= CP.TOTAL, wall: true, car: car });
     // the wall takes the same blow: by its energy, so a loaded truck goes where a hatchback scuffs
-    if (E > 160 && CBZ.cityDamageBuilding) CBZ.cityDamageBuilding(hit.px, (CBZ.floorAt ? CBZ.floorAt(hit.px, hit.pz) : 0) + 1.0, hit.pz, E > 650 ? 1.4 : 0.8, { glass: false });
-    if (E > 650 && CBZ.cityBreach) CBZ.cityBreach(hit.px, hit.pz, Math.min(2.6, 1.6 + E / 3000));
+    if (E > 160 && CBZ.cityDamageBuilding) after("car.wall", () => CBZ.cityDamageBuilding(px, (CBZ.floorAt ? CBZ.floorAt(px, pz) : 0) + 1.0, pz, E > 650 ? 1.4 : 0.8, { glass: false }));
+    if (E > 650 && CBZ.cityBreach) after("car.breach", () => CBZ.cityBreach(px, pz, Math.min(2.6, 1.6 + E / 3000)));
     return vn;
   }
   // scraping along it: sparks, a screech, a line down the paint
@@ -8718,7 +8734,7 @@
     }
   }
   // run after the player (order 11) and the AI traffic (order 37) have moved
-  CBZ.onUpdate(37.6, function (dt) { if (CBZ.vehicleModeOn(g.mode)) { resolveCars(dt); if (leaving.length) leaveTick(dt); } });
+  CBZ.onUpdate(37.6, function (dt) { if (CBZ.vehicleModeOn(g.mode)) { if (ward.length) { const t = performance.now(); wardTick(); CBZ.crashSpent = performance.now() - t; } resolveCars(dt); if (leaving.length) leaveTick(dt); } });
 
   /* A CAR AT WALKING PACE IS STILL 1.4 TONNES (systems/humancontact.js,
      CBZ.bodyImpact.car: the same impulse law every body-to-body contact

@@ -86,7 +86,7 @@
   if (!a) return JSON.stringify(Object.assign(out, { err: "no car" }));
   if (!window.__crcam.on) cam(6, 2, 6, 0, 0.6, 0);
   // the tool films it: it steps the world, and turns the camera after the car
-  if (window.__crfilm) { window.__crrun = { a, b, X, Z, y0, still: /lamp|nobelt/.test(scene), J: null }; }
+  if (window.__crfilm) { window.__crrun = { a, b, X, Z, y0, still: /lamp|nobelt/.test(scene), side: scene === "film-truck", J: null }; }
   else
   await step(T);
   // a crash that travelled: stand by where it ended

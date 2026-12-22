@@ -37,10 +37,11 @@
      out of its mesh, cut along them. -> [{ mesh, geo, base }], in each mesh's
      own frame. (Dents are kept: only the asking is done on the undented shape.) */
   function takeOut(e, planes, which) {
-    const grp = e.car.group, out = []; grp.updateWorldMatrix(true, true);
+    const grp = e.car.group, out = []; A.settle(e); grp.updateWorldMatrix(true, true);
     const inv = new THREE.Matrix4().copy(grp.matrixWorld).invert();
     for (const r of e.meshes) {
-      const mesh = r.mesh, g0 = mesh.geometry; if (r.own || r.hole || !g0.attributes.position || (mesh.parent && mesh.parent.userData.carDoor) || (which && !which(mesh))) continue;
+      const mesh = r.mesh; if (r.own || r.hole || (which && !which(mesh)) || (mesh.parent && mesh.parent.userData.carDoor) || outside(mesh, inv, planes)) continue;
+      A.ready(e, r); const g0 = mesh.geometry; if (r.own || r.hole || !g0.attributes.position || (mesh.parent && mesh.parent.userData.carDoor) || (which && !which(mesh))) continue;
       M.multiplyMatrices(inv, mesh.matrixWorld); const m = M.elements, B = r.base, idx = g0.index ? g0.index.array : null, nT = (idx ? idx.length : g0.attributes.position.count) / 3 | 0;
       const names = Object.keys(g0.attributes), at = names.map((k) => g0.attributes[k]), W = 6 + at.reduce((n, a) => n + a.itemSize, 0);
       const F = new Float32Array(3 * planes.length), gone = new Uint8Array(nT), took = [], left = []; let any = 0;
@@ -75,6 +76,15 @@
       out.push({ mesh: mesh, geo: off.geo, base: off.base });
     }
     return out;
+  }
+  // none of it can be inside: its bounds are wholly behind one of the planes
+  const _c = new V3(), _pt = [0, 0, 0];
+  function outside(mesh, inv, planes) {
+    const g = mesh.geometry._carLodSrc || mesh.geometry, S = g.boundingSphere; if (!S) return false;
+    _c.copy(S.center).applyMatrix4(mesh.matrixWorld).applyMatrix4(inv); const r = S.radius * 1.02;
+    // (the planes are distances, or shorter: a bound that is further behind one than its own radius is out)
+    _pt[0] = _c.x; _pt[1] = _c.y; _pt[2] = _c.z; for (const f of planes) if (f(_pt) < -r) return true;
+    return false;
   }
   function split(poly, f, rest) {
     const a = [], b = [];
@@ -132,7 +142,7 @@
     for (const q of got) {
       const k = new THREE.Mesh(q.geo, A.deadLamp(q.mesh._tailMat || q.mesh.material, head)); k.position.copy(q.mesh.position); k.quaternion.copy(q.mesh.quaternion); k.scale.copy(q.mesh.scale);
       k.renderOrder = q.mesh.renderOrder; k.userData.brokenLamp = true; q.mesh.parent.add(k); k.updateMatrixWorld(true); st(e).add.push(k);
-      e.meshes.push({ mesh: k, orig: null, bsr: null, base: q.base, extra: true });
+      e.meshes.push({ mesh: k, orig: null, bsr: null, base: q.base, n: e.hitN || 0, extra: true });
     }
     if (got.length) crumbs(e, s * d.width * 0.37, d.height * 0.42, z * (d.length / 2 - 0.1));
   }
@@ -144,6 +154,7 @@
   }
   // ---- BUMPERS
   let beamMat = null, darkMat = null;
+  function mats() { if (beamMat) return; beamMat = new THREE.MeshStandardMaterial({ color: 0x5d6166, metalness: 0.5, roughness: 0.55 }); darkMat = new THREE.MeshLambertMaterial({ color: 0x15161a }); beamMat._shared = darkMat._shared = true; }
   function bumper(e, end, d, state) {
     const S = st(e), root = rootOf(e); if (!(root.userData && root.userData.loftBody) || d.height > 2.3) return;
     const z = end === "front" ? 1 : -1, y1 = d.height * 0.335, depth = Math.min(0.46, d.length * 0.1), x = e.car._parts.bumpX[end];
@@ -151,7 +162,7 @@
       const got = takeOut(e, [(p) => p[2] * z - (d.length / 2 - depth), (p) => y1 - p[1]]); if (!got.length) return;
       const px = -x * d.width * 0.44, g = pieces(e, got, px, y1 - 0.05, z * (d.length / 2 - depth * 0.6), "bumper_" + end);
       // the bar it was clipped to, and the dark behind it
-      if (!beamMat) { beamMat = new THREE.MeshStandardMaterial({ color: 0x5d6166, metalness: 0.5, roughness: 0.55 }); darkMat = new THREE.MeshLambertMaterial({ color: 0x15161a }); beamMat._shared = darkMat._shared = true; }
+      mats();
       // (as straight as the day it was built, then given every hit the car has had: it is bent where the car is)
       const zz = d.length / 2 - 0.17, bar = (m, w, h, t, y, q) => { const g = new THREE.BoxGeometry(w, h, t, 8, 1, 1).toNonIndexed(), b = new THREE.Mesh(g, m); g.translate(0, y, z * q); b.userData.engineBay = true; root.add(b); b.updateMatrixWorld(true); S.add.push(b); A.adopt(e, b); };
       bar(beamMat, d.width * 0.80, 0.11, 0.07, y1 - 0.09, zz); bar(darkMat, d.width * 0.84, y1 - 0.2, 0.03, (y1 + 0.2) / 2, zz - 0.09);
@@ -196,17 +207,20 @@
     }
   }
 
+  // what a crash first shows, linked before the first crash (core/fxwarm.js, the declared warm sets)
+  (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "crash-parts", order: 44, ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && CBZ.warmStandIn); },
+    make: function () { mats(); return [CBZ.warmStandIn(beamMat, "nu"), CBZ.warmStandIn(darkMat, "nu")]; } });
   const X = CBZ.carDents.parts = {
     // what is broken now and was not when last looked
-    show: function (e) {
-      const P = e.car._parts; if (!P || !e.meshes) return; const S = st(e), d = A.dimsOf(e.car.group);
-      for (let i = 0; i < 4; i++) {
-        if (P.lamps & 1 << i && !(S.lamps & 1 << i)) { S.lamps |= 1 << i; lamp(e, i, d); }
-        if (P.cam[i] || P.toe[i] || P.gone & 1 << i) wheel(e, i, P);
-      }
-      for (let i = 0; i < 2; i++) if (P.mirrors & 1 << i && !(S.mirrors & 1 << i)) { S.mirrors |= 1 << i; mirror(e, i, d); }
-      for (const end of ["front", "rear"]) if (P.bump[end] > S.bump[end]) { bumper(e, end, d, P.bump[end]); S.bump[end] = P.bump[end]; }
-      for (const id in P.doors) if (P.doors[id] > (S.doors[id] || 0)) { door(e, id, P.doors[id]); S.doors[id] = P.doors[id]; }
+    // `one`: one part a call, true while there may be more (a crash spreads them over its frames)
+    show: function (e, one) {
+      const P = e.car._parts; if (!P || !e.meshes) return false; const S = st(e), d = A.dimsOf(e.car.group);
+      for (let i = 0; i < 4; i++) if (P.cam[i] || P.toe[i] || P.gone & 1 << i) wheel(e, i, P);
+      let lit = 0; for (let i = 0; i < 4; i++) if (P.lamps & 1 << i && !(S.lamps & 1 << i)) { S.lamps |= 1 << i; lamp(e, i, d); lit++; } if (lit && one) return true;
+      for (let i = 0; i < 2; i++) if (P.mirrors & 1 << i && !(S.mirrors & 1 << i)) { S.mirrors |= 1 << i; mirror(e, i, d); if (one) return true; }
+      for (const end of ["front", "rear"]) if (P.bump[end] > S.bump[end]) { bumper(e, end, d, P.bump[end]); S.bump[end] = P.bump[end]; if (one) return true; }
+      for (const id in P.doors) if (P.doors[id] > (S.doors[id] || 0)) { door(e, id, P.doors[id]); S.doors[id] = P.doors[id]; if (one) return true; }
+      return false;
     },
     /* near the camera only: the doors swing with the car (its own turning and
        braking throw them, their hinges and the wind slow them), a hanging
