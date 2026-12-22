@@ -73,7 +73,9 @@
   // the man in the painted driver's place, once there is a cabin; or, if the van stopped where nobody sees it, beside it
   function crew(late){
     const c=V.car;if(V.man)return true;if(C.carOccupancySeat&&c.occ&&c._occFrame){const S=c.occ.seats.find(q=>q.slot==="driver");if(S&&S.ped){V.man=S.ped;return true;}const m=hire(c.pos.x,c.pos.z);if(m){if(C.carOccupancySeat(c,"driver",m)){V.man=m;if(V.pair){const w=hire(c.pos.x,c.pos.z);if(w){if(C.carOccupancySeat(c,"shotgun",w))V.two=w;else if(C.cityUnpostNpc)C.cityUnpostNpc(w);}}for(const o of c.occ.seats)if(o.ped!==m&&o.ped!==V.two){o.gone=true;if(o.blob)o.blob.visible=false;}return true;}      /* (nobody else is in it) */if(C.cityUnpostNpc)C.cityUnpostNpc(m);}}
-    if(late&&unseen(c.pos)){const h=c.heading||0,m=hire(c.pos.x+Math.cos(h)*1.9,c.pos.z-Math.sin(h)*1.9);if(m){V.man=m;return true;}}return false;
+    if(late&&unseen(c.pos)){const h=c.heading||0,m=hire(c.pos.x+Math.cos(h)*1.9,c.pos.z-Math.sin(h)*1.9);if(m){V.man=m;
+      if(C.carOccupancyClear)C.carOccupancyClear(c);              // (he IS the driver: the painted one stayed at the wheel, became somebody when you came near, and the van's own man could never get in again)
+      return true;}}return false;
   }
   const park=c=>{c._routeDrive=null;c.ai=false;c.v=0;c.vx=0;c.vz=0;c.road=null;c._propParked=true;c._persist=true;c.npcDriver=null;};
   const sits=m=>m._cbzSeat&&m._cbzSeat.veh===V.car&&!m._cbzArc,seated=()=>sits(V.man)&&(!V.two||sits(V.two)),board=()=>{for(const [m,slot] of [[V.man,"driver"],[V.two,"shotgun"]])if(m&&!m._cbzArc&&!sits(m))C.boarding.board(m,V.car,{slot,role:slot==="driver"?"driver":"partner"});},wheel=()=>{V.car.npcDriver=V.man;V.man.inCar=V.car;V.car.abandoned=false;};
@@ -88,6 +90,8 @@
     if(m&&upset(m)&&V.phase!=="away"){end("something else came up");return;}
     if(V.phase==="in2"){
       if(seated()){wheel();{const q=corner(V.town,j,p,90,400)||{x:j.x+j.fx*160,z:j.z+j.fz*160};V.away=q;F.streetDrive(c,V.town,q,11,6);V.phase="away";}V.t=0;V.still=0;V.px=c.pos.x;V.pz=c.pos.z;V.ask=1.2;}
+      // (with nobody looking he needs no door: a phone's car further off than sixty metres has no body to get into, and he stood beside it till he was given up. It drives off as it came)
+      else if(V.t>3&&C.cityUnpostNpc&&unseen(m.pos)&&unseen(c.pos)&&(!V.two||unseen(V.two.pos))){for(const q of [m,V.two])if(q){if(C.boarding.alight&&q._cbzArc)C.boarding.alight(q);C.cityUnpostNpc(q);}V.man=V.two=null;leave("off again");}
       else if((V.again=(V.again||0)-dt)<=0){V.again=2;board();}if(V.t>30)end("he cannot get in");return;
     }
     if(V.phase==="go"||V.phase==="away"){

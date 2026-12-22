@@ -372,6 +372,7 @@
     if (!V || V.cast) return false;
     if (!CBZ.cityMakePed) return true;                 // bare harness: dummy peds
     if (!arenaLive()) return false;                    // real peds need the live arena
+    if (!V.fixturesBuilt) return false;                // and a chair: on a phone the dais, the bench and the chairs wait till you are near (update, below), and the council sat in the air meanwhile
     if (CBZ.officials && !(CBZ.game && CBZ.game.officials && CBZ.game.officials.inited)) return false; // wait for real names
     return true;
   }

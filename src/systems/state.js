@@ -844,7 +844,7 @@
        ?cfg_MENU_BUILD=0 off      CBZ.menuBuild() what it has done, the longest pieces first */
   if (CBZ.CONFIG.MENU_BUILD == null) CBZ.CONFIG.MENU_BUILD = true;
   const QUIET = 250, PIECE = 8;
-  CBZ.menuBuild = function () { return { state: MB.state, step: MB.step, ms: Math.round(MB.ms), pieces: MB.pieces, began: MB.began, built: MB.built, linked: MB.linked, dressed: MB.dressed || 0, long: MB.long.slice() }; };
+  CBZ.menuBuild = function () { return { state: MB.state, step: MB.step, ms: Math.round(MB.ms), pieces: MB.pieces, began: MB.began, built: MB.built, linked: MB.linked, dressed: MB.dressed || 0, looked: MB.looked || 0, long: MB.long.slice() }; };
   ["pointerdown", "touchstart", "mousedown"].forEach(function (k) { addEventListener(k, function () { MB.down = true; MB.touched = performance.now(); }, { capture: true, passive: true }); });
   ["pointerup", "pointercancel", "touchend", "touchcancel", "mouseup"].forEach(function (k) { addEventListener(k, function () { MB.down = false; MB.touched = performance.now(); }, { capture: true, passive: true }); });
   ["wheel", "scroll", "keydown"].forEach(function (k) { addEventListener(k, function () { MB.touched = performance.now(); }, { capture: true, passive: true }); });
@@ -878,15 +878,29 @@
     if (MB.state !== "built" && MB.state !== "ready" || g.state !== "title") return;
     if (!menuOn()) { if (padThere() || g.mode !== "city") menuFree(); setTimeout(menuTurn, 500); return; }
     menuHold();
-    if (MB.state === "ready") { setTimeout(menuTurn, 500); return; }
+    if (MB.state === "ready") {
+      // (somebody else is chosen now, who begins elsewhere: that corner too)
+      const C = CBZ.city;
+      if (C && C.startMoved && menuQuiet() && C.startMoved()) { MB.it = C.goThere(); MB.step = "elsewhere"; MB.look = undefined; MB.state = "building"; setTimeout(menuTurn, 16); }
+      else setTimeout(menuTurn, 500);
+      return;
+    }
     if (!menuQuiet()) { setTimeout(menuTurn, 120); return; }
+    /* (a computer's sound takes a third of a second to open, and it did so inside the press on
+       PLAY; it waits, silent, for that press now. An iPhone wants to be asked in the press.) */
+    if (MB.sound === undefined) { MB.sound = !CBZ.isMobileDevice && !!CBZ.initAudio; if (MB.sound) { const b = performance.now(); try { CBZ.initAudio(); } catch (e) {} piece("sound", performance.now() - b); setTimeout(menuTurn, 16); return; } }
     // (what the card would make before the first step, config.js CBZ.beforePlay: here there is time)
     if (CBZ.beforePlayStep && !MB.shelf) { const b = performance.now(); if (!CBZ.beforePlayStep()) MB.shelf = true; piece("shelf", performance.now() - b); setTimeout(menuTurn, 16); return; }
     const A = CBZ.city && CBZ.city.arena, link = !!(CBZ.programsAhead && CBZ.programsAhead(A && A.root));
     // (the first people's clothes are cut meanwhile: city/outfits.js cityDressRehearsal)
     if (MB.cast === undefined) MB.cast = CBZ.cityDressRehearsal ? CBZ.cityDressRehearsal() : null;
     if (MB.cast) { const b = performance.now(); if (MB.cast.next().done) { MB.cast = null; MB.dressed = Math.round(performance.now()); } piece("dress", performance.now() - b); }
-    if (link || MB.cast) setTimeout(menuTurn, MB.cast ? 16 : 60);
+    // (then the start is drawn once, unseen: city/mode.js lookRound)
+    if (!link && !MB.cast) {
+      if (MB.look === undefined) MB.look = CBZ.city && CBZ.city.lookRound ? CBZ.city.lookRound() : null;
+      if (MB.look) { const b = performance.now(); if (MB.look.next().done) { MB.look = null; MB.looked = Math.round(performance.now()); } piece("look", performance.now() - b); }
+    }
+    if (link || MB.cast || MB.look) setTimeout(menuTurn, 16);              // (a program a turn is taken over from the driver: at sixty a second)
     else { MB.state = "ready"; MB.linked = Math.round(performance.now()); setTimeout(menuTurn, 500); }
   }
   function menuBegin() {

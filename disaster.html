@@ -421,9 +421,9 @@ document.body.appendChild(b);}}catch(e){}})();
      the GLTF/DRACO/RGBE/3MF loaders, BufferGeometryUtils, the meshlet
      pipeline). Built by tools/three/build.mjs from tools/three/entry.js; the
      r128 build and its separate loader scripts are gone. -->
-<script src="src/vendor/three.r187.js?v=r33a"></script>
+<script src="src/vendor/three.r187.js?v=r35c"></script>
 <!-- real frustum culling for InstancedMesh pools (every camera, shadow pass included); must precede every InstancedMesh -->
-<script src="src/core/instcull.js?v=diet1222b"></script>
+<script src="src/core/instcull.js?v=r35c"></script>
 <!-- procedural backdrop terrain: noise (public-domain simplex/perlin) then
      the terrain builder. BOTH must load before city/world.js runs, since
      buildCity() calls CBZ.buildTerrain() and routes groundHeightAt →
@@ -454,7 +454,7 @@ document.body.appendChild(b);}}catch(e){}})();
 ============================================================ -->
 
 <!-- 0. namespace + constants -->
-<script src="src/config.js?v=perf1222v+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a"></script>
+<script src="src/config.js?v=perf1222ze+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a"></script>
 <!-- CITY SLICES (?slice=name|x,z,r): one piece of Gang City booted as its own world.
      Parses the URL only; with no slice every helper answers "keep". -->
 <script src="src/core/texfree.js?v=perf1222t+mem1220c+mem1220f+shell1222+keep1222"></script>
@@ -526,8 +526,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/prisonlazy.js?v=isleleak1022"></script>
 <script src="src/core/renderer.js?v=fw19"></script>
 <!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
-<script src="src/core/drawpack.js?v=null1222a"></script>
-<script src="src/core/heldpack.js?v=held1222a"></script>
+<script src="src/core/drawpack.js?v=r35c"></script>
+<script src="src/core/heldpack.js?v=r35c"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
@@ -678,7 +678,7 @@ document.body.appendChild(b);}}catch(e){}})();
      with its clips baked into a bone texture; LOD1/LOD2 are the rig's own
      tiers, LOD3 impostors rendered from it. mob.js, the arena seats and the
      race grandstands draw through it. Lazy: bakes on first use. -->
-<script src="src/entities/crowdgpu.js?v=r32b+mem1220b"></script>
+<script src="src/entities/crowdgpu.js?v=perf1222ze+mem1220b"></script>
 <!-- THE ONE CROWD STORE (entities/crowdstore.js): every crowd member is a row
      of typed arrays (position, clip, look, affiliation, alive/hurt/dead). It
      draws through crowdgpu.js, takes every blast, round, car and nuke through
@@ -740,7 +740,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/command.js?v=cmd1022o"></script>
 
 <!-- 4. systems — economy/quests load before actors that reference them -->
-<script src="src/systems/audio.js?v=r27a"></script>
+<script src="src/systems/audio.js?v=perf1222ze"></script>
 <script src="src/systems/hud.js?v=noobj1022"></script>
 
 <!-- weapon tuning/appearances are data-only and also feed the armory room -->
@@ -974,7 +974,7 @@ document.body.appendChild(b);}}catch(e){}})();
      thread cannot repaint during that). Must load BEFORE state.js, which
      shows it, and before the city modules that call CBZ.bootStep(). -->
 <script src="src/systems/bootprogress.js?v=perf1222x"></script>
-<script src="src/systems/state.js?v=perf1222zd"></script>
+<script src="src/systems/state.js?v=perf1222ze"></script>
 <!-- AN APP GETS INTERRUPTED AND A TAB DOES NOT. WKWebView drops the WebGL
      context under memory pressure and hands it back later; three.js rebuilds
      its own GL resources, but nothing told the GAME, so a hundred survivors
@@ -1034,7 +1034,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/island_building.js?v=mrg10200048+roof1206b"></script>
 <script src="src/world/island_rooms.js?v=l3d2"></script>
 <script src="src/world/instance_proxy.js?v=mrg10200048"></script>
-<script src="src/world/disaster_arena.js?v=crowd1222+house1122+l3d3ven+dc1206+roof1206b+real787c7d"></script>
+<script src="src/world/disaster_arena.js?v=perf1222zf+house1122+l3d3ven+dc1206+roof1206b+real787c7d"></script>
 <script src="src/world/island_dressing.js?v=door1122+house1122r2+l3d3ven2"></script>
 <!-- what each island building is for, made real: the venue seam (lot.use -> fit-outs) -->
 <script src="src/world/island_venue.js?v=misleopstutte"></script>
@@ -1058,7 +1058,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/groundshaft.js?v=diet1222b+grass1206+impact1220b+real78768a"></script>
 <!-- THE SINKHOLE EVENT (warning, cover collapse, calving, what goes in) reads
      the shaft through CBZ.groundShaftKit, so it loads right after it. -->
-<script src="src/world/sinkhole.js?v=norim1020+real78656d"></script>
+<script src="src/world/sinkhole.js?v=perf1222zf+real78656d"></script>
 <!-- THE VOLCANO IS SHARED: world/volcanofx.js owns the opaque crusted lava,
      the pyroclastic density current, the lahar and the ash LOAD, all keyed on
      a position + a height field so a city-side eruption calls the same four
@@ -1154,7 +1154,7 @@ document.body.appendChild(b);}}catch(e){}})();
      camera-centred radial sea geometry, the shared ripple normal map and the
      shared water shading chunks. MUST load before city/world.js (its buildSea
      reads this) and before city/waterfield.js (its surfaceY delegates here). -->
-<script src="src/world/water_spec.js?v=ft1331+nat1206+city1213+airhz1220+real786ff5"></script>
+<script src="src/world/water_spec.js?v=fl2302+nat1206+city1213+airhz1220+real786ff5"></script>
 <!-- the tsunami kit shared by the island and the city: the run-up (the flood on the land as a shallow-water flow), the entrained debris, the flood hitting buildings, the drawdown seabed and the aftermath mud -->
 <script src="src/world/tsunami_runup.js?v=tsu1130"></script>
 <!-- where the water is brown: the silt the run-up scoured off the land, carried out to sea by the backwash, spread and settled (the sea shader's turbidity mask), and CBZ.waterTurbidAt, the one turbidity + current query the underwater medium and the swimmer read -->
@@ -1339,9 +1339,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/mil_air.js?v=army1013m"></script>
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=r28a"></script>
+<script src="src/city/army.js?v=r35c"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
-<script src="src/city/unitmodels.js?v=warm1220"></script>
+<script src="src/city/unitmodels.js?v=r35c"></script>
 <!-- WHAT FORT BRANDT HAS AND IS WITHOUT (city/basestores.js): three bunkers, the fuel tanks, the load on the lorry -->
 <!-- STRATEGIC LAYER part 1 — hardened bunkers (Fort Brandt command shelter
      w/ the nuclear vault + mountain/desert finds). Landmass order 40: after
@@ -1402,7 +1402,7 @@ document.body.appendChild(b);}}catch(e){}})();
      so either order works — keep them adjacent, still landmass order 40. -->
 <!-- street hardware kit: signal/lamp prototypes + the additive road light
      pools. Pure builders, no placement; props.js (next) places them. -->
-<script src="src/city/street_hardware.js?v=diet1222h"></script>
+<script src="src/city/street_hardware.js?v=r35c"></script>
 <!-- props-with-purpose: seat/bed anchor registry + sit/sleep poses + the
      wanted-poster interact hook. Revert: CBZ.CONFIG.PROPS_PURPOSE = false. -->
 <!-- CBZ.moves POSTURE: the one sit / lie / stand / kneel / crouch / top-bunk
@@ -1467,7 +1467,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/airfight.js?v=away1222a"></script>
 <script src="src/city/airwound.js?v=bang1222a"></script>
 <script src="src/city/airpilot.js?v=fight1222a"></script>
-<script src="src/city/roadsense.js?v=r29a"></script>
+<script src="src/city/roadsense.js?v=r35d"></script>
 <script src="src/city/carparts.js?v=r33a"></script>
 <script src="src/city/carbody.js?v=r23c+glass1213+engine1222"></script>
 <script src="src/city/carbench.js?v=kanzler1222"></script>
@@ -1891,7 +1891,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/town_pavements.js?v=mk2203"></script>
 <script src="src/city/metro_fabric.js?v=trolley1222n+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=mk2207+grass1206+gnd1209"></script>
-<script src="src/city/metro.js?v=fw19+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
+<script src="src/city/metro.js?v=perf1222ze+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
 <script src="src/city/metro_structs.js?v=sweep1222c+l3d2veh+l3d3m"></script>
@@ -2669,14 +2669,14 @@ document.body.appendChild(b);}}catch(e){}})();
        - detail_kit.js FIRST; the other four only register passes into it.
        - street_furniture.js before building_dress.js — it owns the shared sign
          atlas texture the house-number plates reuse. -->
-<script src="src/core/farcull.js?v=b1222a+bld1122f+nat3+airhz1220+mem1220c+mem1220e+mem1220f+shell1222"></script>
+<script src="src/core/farcull.js?v=perf1222ze+bld1122f+nat3+airhz1220+mem1220c+mem1220e+mem1220f+shell1222"></script>
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
 <script src="src/core/viewscope.js?v=merge1014c+regbag1208+mem1220l"></script>
 <script src="src/core/staticfreeze.js?v=sf1+lazyint1220"></script>
 <script src="src/systems/settings.js?v=nodash1+debug1212"></script>
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=debug1212"></script>
-<script src="src/core/batch.js?v=r33a+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222"></script>
+<script src="src/core/batch.js?v=r35c+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder
@@ -2717,8 +2717,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/border.js?v=ft1320"></script>
 <script src="src/frontier/resort.js?v=r34c"></script>
 <script src="src/frontier/carlots.js?v=ft1240"></script>
-<script src="src/frontier/oil.js?v=ft1240"></script>
-<script src="src/frontier/airstrip.js?v=fw19"></script>
+<script src="src/frontier/oil.js?v=fl2302"></script>
+<script src="src/frontier/airstrip.js?v=r35f"></script>
 <script src="src/frontier/ski.js?v=ft1270"></script>
 <script src="src/frontier/sawmill.js?v=ft1270"></script>
 <script src="src/frontier/prison.js?v=fh2"></script>
@@ -2726,8 +2726,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/dress.js?v=fw19"></script>
 <script src="src/frontier/yards.js?v=fw20"></script>
 <script src="src/frontier/thrift.js?v=ft1321"></script>
-<script src="src/frontier/law.js?v=fw19"></script>
-<script src="src/frontier/town_work.js?v=fw12"></script>
+<script src="src/frontier/law.js?v=fw19+mn3"></script>
+<script src="src/frontier/town_work.js?v=r35d+mn3"></script>
 <script src="src/frontier/fifth.js?v=fw15"></script>
 <script src="src/frontier/marshal.js?v=fw12"></script>
 <script src="src/frontier/night_boat.js?v=fw19"></script>

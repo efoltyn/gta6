@@ -106,24 +106,53 @@
   }
   function exemptMat(m) {
     if (!m || (m.defines && m.defines.CBZ_NOMASK)) return m;
-    // On mobile, skip synchronous material.clone() shader recompiles for custom
-    // onBeforeCompile/ShaderMaterial/transparent/basic materials.
-    if (MOBILE && (m.onBeforeCompile || m.isShaderMaterial || m.transparent || m.isMeshBasicMaterial)) return m;
     const c = K.exemptClone(m);
     if (c !== m && !exSeen.has(c)) { exSeen.add(c); audit.exempted++; }
     return c;
   }
+  /* A CLONE IS WORN WHEN THE DRIVER HAS ITS PROGRAM. A phone needs a third of a second
+     for one, and a thing whose program is not linked is not drawn (core/fxwarm.js). To
+     save it that, a phone was to be spared the clones of materials with a hook of their
+     own; but EVERY material of three's has an onBeforeCompile, so it was spared all of
+     them: on a phone a car, a tree and you yourself vanished for the first six metres of
+     the fall, and a house that leaned in had a slice missing at the pavement. Now each
+     keeps what he has on until his clone can be drawn, a moment later, and on a computer
+     at once as ever. */
+  const swaps = [];                       // { o, was, now, t: [tickets] }
+  function wearWhenReady(o, now) {
+    for (const q of swaps) if (q.o === o && q.now === now) return;
+    const t = [];
+    if (CBZ.programTicket && CBZ.programLinked) for (const m of Array.isArray(now) ? now : [now]) {
+      const px = Object.create(o); px.material = m;              // (the same shape and kind, in the clone)
+      const k = CBZ.programTicket(px); if (k && !CBZ.programLinked(k, true)) t.push(k);
+    }
+    if (!t.length) { o.material = now; return; }
+    for (const q of swaps) if (q.o === o) { q.now = now; q.t = t; return; }
+    swaps.push({ o: o, was: o.material, now: now, t: t });
+  }
+  function swapReady() {
+    for (let i = swaps.length - 1; i >= 0; i--) {
+      const q = swaps[i];
+      if (q.o.material !== q.was) { swaps.splice(i, 1); continue; }               // (he has changed meanwhile)
+      while (q.t.length && CBZ.programLinked(q.t[q.t.length - 1], true)) q.t.pop();
+      if (!q.t.length) { q.o.material = q.now; swaps.splice(i, 1); }
+    }
+  }
+  function putBack(saved) {
+    for (const e of saved) {
+      for (let i = swaps.length - 1; i >= 0; i--) if (swaps[i].o === e[0]) swaps.splice(i, 1);
+      e[0].material = e[1];
+    }
+  }
   function exemptObject(obj, save) {
     if (!obj || !CBZ.groundMaskExempt) return;
-    // On mobile, skip whole-building traversal & material cloning when undermining edge structures
-    if (MOBILE && obj.userData && (obj.userData.roomsOn !== undefined || obj.userData.bakedHidden)) return;
     obj.traverse(function (o) {
       if (!o.isMesh || !o.visible || !o.material || o.isSkinnedMesh) return;
       const mm = o.material;
       const nm = Array.isArray(mm) ? mm.map(exemptMat) : exemptMat(mm);
       if (nm === mm) return;
       if (save) save.push([o, mm]);
-      o.material = nm;
+      if (MOBILE) wearWhenReady(o, nm); else o.material = nm;
     });
   }
 
@@ -364,14 +393,11 @@
     geo.computeVertexNormals();
     geo.addGroup(0, topCount, 0);
     geo.addGroup(topCount, P.length / 3 - topCount, 1);
-    let topMat;
+    let topMat, road = null;
     if (tri && tri.mat) {
-      if (MOBILE && (tri.mat.onBeforeCompile || tri.mat.isShaderMaterial)) {
-        const tc = surf.tone;
-        topMat = mobileFlatExempt(tc[0], tc[1], tc[2]);
-      } else {
-        topMat = exemptMat(tri.mat);
-      }
+      topMat = exemptMat(tri.mat);
+      // (a phone: the plain tone of the road until the road itself can be drawn there)
+      if (MOBILE) { const tc = surf.tone; road = topMat; topMat = mobileFlatExempt(tc[0], tc[1], tc[2]); }
     } else {
       const tc = surf.tone;
       if (MOBILE) {
@@ -385,6 +411,7 @@
     const m = new THREE.Mesh(geo, [topMat, secMat]);
     m.position.set(cx, topY, cz);
     m.castShadow = true; m.receiveShadow = true;
+    if (road) wearWhenReady(m, [road, secMat]);
     m.userData.sinkBody = true;
     m.userData.transient = true;
     m.userData.surfKind = kind;
@@ -1560,6 +1587,7 @@
   };
 
   function tickEvent(seq, dt) {
+    if (swaps.length) swapReady();
     seq.t += dt; seq.T += dt;
     if (seq.dust) { try { seq.dust.update(dt, seq.x, seq.gy - 1, seq.z); } catch (e) {} }
     if (seq.phase === "warn") tickWarn(seq, dt);
@@ -1779,14 +1807,14 @@
         s.o.position.copy(s.p); s.o.quaternion.copy(s.q); s.o.scale.copy(s.s); s.o.visible = s.vis;
         s.o.userData.sinkBody = false;
       }
-      for (let k = 0; k < b.mats.length; k++) b.mats[k][0].material = b.mats[k][1];
+      putBack(b.mats);
       if (b.undo) b.undo();
       if (b.car && b.car.restore) { try { b.car.restore(); } catch (e) {} }
     }
     for (let i = 0; i < seq.buildings.length; i++) {
       const B = seq.buildings[i];
       if (B.save && B.group && B.state !== "falling" && B.state !== "down") { B.group.position.copy(B.save.p); B.group.quaternion.copy(B.save.q); B.group.scale.copy(B.save.s); }
-      if (B._mats) for (let k = 0; k < B._mats.length; k++) B._mats[k][0].material = B._mats[k][1];
+      if (B._mats) putBack(B._mats);
     }
     for (let i = 0; i < seq.pipes.length; i++) { const p = seq.pipes[i]; R.remove(p.pipe); R.remove(p.pts); p.pipe.geometry.dispose(); p.pts.geometry.dispose(); }
     if (seq.cracks) { R.remove(seq.cracks.mesh); seq.cracks.mesh.geometry.dispose(); }

@@ -516,7 +516,7 @@
     if (m.px > 0) return Math.min(reach, CBZ.sightPixelRange ? CBZ.sightPixelRange(m.px) : 700);
     return reach;
   }
-  let live = [], tickOn = false;
+  let live = [], tickOn = false, looks = 0;
   function resetSets() { live = []; }
   function register(set) {
     live.push(set);
@@ -530,6 +530,8 @@
         const occOn = !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());
         if (!occOn && acc < 0.25) return;
         acc = 0;
+        // (a freed district's hardware is nobody's: core/citystream.js letGo)
+        if (++looks % 40 === 0) live = live.filter(function (s) { return !s.meshes || !s.meshes.length || !s.meshes.every(function (m) { return m.userData && m.userData._cbzFreed; }); });
         cullSets(live, CBZ.camera && CBZ.camera.position, occOn);
       });
     }

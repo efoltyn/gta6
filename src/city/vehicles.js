@@ -639,6 +639,19 @@
     if (((c.vertical ? ddz : ddx) >= 0 ? 1 : -1) !== c.dirSign) { _rt.dir = c.vertical ? (ddx > 0 ? 1 : -1) : (ddz > 0 ? 1 : -1); return 1; }
     return 0;
   }
+  // a crossing of the grid, as the derived ones are written down
+  function boxOf(A, it) { return it._bx || (it._bx = { x: it.x, z: it.z, ha: it.hx || A.ROAD / 2, hb: it.hz || A.ROAD / 2, a: findRoad(A, true, it.x, it.z), b: findRoad(A, false, it.z, it.x) }); }
+  // where he will leave the junction J, settled once, before he is there: { J, turn, dir, road, lane }
+  function planAt(c, A, J, d, offGrid) {
+    if (c._plan && c._plan.J === J) return c._plan;
+    const r = c.road, w = !r.vertical, q = c._plan = { J: J, turn: false, dir: 0, road: null, lane: 0 }, road = w ? J.a : J.b;
+    if (c.destX == null || (Math.abs(c.destX - J.x) < 30 && Math.abs(c.destZ - J.z) < 30)) pickCarDest(c, A, offGrid);
+    const over = r.len / 2 - ((r.vertical ? J.z - r.z : J.x - r.x) * c.dirSign), want = !!routeAt(c, J), dir = _rt.dir, must = c._mustTurn || (over < 24 && !(CBZ.roadContinuation && CBZ.roadContinuation(r, c.dirSign)));
+    if (!road || !(must || (want && c.turnCD <= d / Math.max(4, c.v))) || (CBZ.roadOpen && !CBZ.roadOpen(road))) return q;
+    q.turn = true; q.road = road; q.dir = dir != null ? dir : rng() < 0.5 ? 1 : -1;
+    if (road.len / 2 - (w ? J.z - road.z : J.x - road.x) * q.dir < 30) q.dir = -q.dir;                    // (beginTurn's own rule: not into a dead end)
+    q.lane = laneOffset(road, q.dir, c.laneIdx != null ? c.laneIdx : 0); return q;
+  }
   function IDM_ON() { return !CBZ.CONFIG || CBZ.CONFIG.TRAFFIC_IDM !== false; }
 
   // One IDM evaluation. `s` is the bumper gap to the hazard (pass 1e6 for the
@@ -3769,6 +3782,8 @@
     c.mass = prof.mass; c.armor = prof.armor; c.repair = prof.repair;
     tagTailMeshes(c);
     addOccupants(c);
+    if (c._left === "all") CBZ.carOccupancyClear(c);
+    else if (c._left && c.occ) for (const st of c.occ.seats) if (c._left.indexOf(st.slot) >= 0) { st.gone = true; if (st.blob) st.blob.visible = false; if (SEATS()) SEATS().release(c, st.slot); }
     // (a body built again after a shed is dressed again: c._dress keeps every dressing)
     const hooks = c._afterBuild || (c._wasShed ? c._dress : null); c._afterBuild = null;
     if (hooks) for (const f of hooks) { try { f(c); } catch (e) { console.error("[car after-build]", e); } }
@@ -5766,6 +5781,7 @@
   // it is a different car in a different place now, so its crew is re-decided
   // from the NEW point rather than riding along as a stale fact.
   CBZ.carOccupancyReseat = function (c) {
+    if (c) c._left = null;
     if (!c || !occOn() || !c.occ || !c._occFrame) return false;
     if (c._occRigged || c.occ.jacked) return false;    // real bodies aboard: never
     CBZ.carOccupancyClear(c);
@@ -8710,7 +8726,6 @@
     const lane = () => (r.vertical ? (c.dirSign > 0 ? 0 : Math.PI) : c.dirSign > 0 ? Math.PI / 2 : -Math.PI / 2);
     let off = wrapPi(c.heading - lane());
     if (Math.abs(off) > Math.PI / 2 && !(r.oneWay)) { c.dirSign *= -1; c.lane = -c.lane; c._mustTurn = false; off = wrapPi(c.heading - lane()); }
-    c._hOff = off;
   }
   // the same for the car you are in: S is the chassis's own state (forward, sideways, yaw)
   function thrown(car, C, S, lock, steer, dt) {
@@ -10141,9 +10156,11 @@
       c.group.visible = false; return false;                      // the pools draw it
     }
     // (the pools carry it out to the fog; a car they refuse draws itself, a
-    // whole car of meshes, so only out to the 150 m it always had)
-    if (CI && d2 > CI.MOVE_IN2 && d2 < moverD2() && CI.acquire(c, true)) return false;
-    if (d2 < 150 * 150) { c.group.visible = true; return true; }
+    // whole car of meshes, so only out to the 150 m it always had; but one that was drawn stays drawn: his
+    // brake lights changed, his pool had to be found again, and beyond 150 m he was gone meanwhile)
+    const was = c.group.visible !== false, out = moverD2();
+    if (CI && d2 > CI.MOVE_IN2 && d2 < out && CI.acquire(c, true)) return false;
+    if (d2 < 150 * 150 || (was && d2 < out)) { c.group.visible = true; return true; }
     c.group.visible = false; return false;
   }
   /* A MOVING CAR IS DRAWN UNTIL THE FOG HAS IT (owner 2026-12-21, iPhone,
@@ -10278,6 +10295,9 @@
     if (rig && (!rig._lazy || rig._made)) { for (let i = 0; i < rig.doors.length; i++) disposeOwn(rig.doors[i]); if (rig.lid) disposeOwn(rig.lid); }
     while (grp.children.length) grp.remove(grp.children[0]);
     for (let i = 0; i < SHED_KEYS.length; i++) delete grp.userData[SHED_KEYS[i]];
+    // (who has got out of it stays out: built again it had a whole new crew, and whose van it was found a
+    // stranger at his wheel)
+    if (c.occ) { const S = c.occ.seats; c._left = !S.length ? "all" : S.filter(function (q) { return q.gone; }).map(function (q) { return q.slot; }); if (!c._left.length) c._left = null; }
     c.seatOcc = null; c.occ = null; c._occDriver = null; c._occPass = null; c._occFrame = null;
     c._tailMeshes = null; c._tailVisual = null; c._brakeOn = false;
     c._deferred = true; c._shed = true; c._wasShed = true;
@@ -10556,13 +10576,14 @@
       const dy = Math.abs((c.pos.y || 0) - py);
       if (lead && movingCar(c)) {
         // the nearest moving car in this slice that is due a body
-        if (d2 < lead2 && dy < DY && d2 < bestD2 && (moving < PHONE_TRAFFIC_BODIES || d2 < PHONE_DEF_NEAR2)) { best = c; bestD2 = d2; }
+        if (d2 < lead2 && dy < DY && d2 < bestD2) { best = c; bestD2 = d2; }
         _phoneDefCursor++;
         continue;
       }
-      if (d2 < PHONE_DEF_WAKE2 && dy < 20 && (active < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
+      // (Frontier: ten PARKED ones, whatever drives by. Its far form is good to sixty metres, not to twenty-four)
+      if (d2 < PHONE_DEF_WAKE2 && dy < DY && ((CBZ.FRONTIER ? active - moving : active) < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
         // (a slow phone built none at all: a parked car beside you stayed a thing you ran into and could not see. One every TRAFFIC_SLOW_GAP, as the moving ones have it)
-        if (slow && !builds && d2 < PHONE_DEF_NEAR2 && performance.now() / 1000 - _trafSlowAt >= TRAFFIC_SLOW_GAP) _trafSlowAt = performance.now() / 1000;
+        if (slow && !builds && (CBZ.FRONTIER || d2 < PHONE_DEF_NEAR2) && performance.now() / 1000 - _trafSlowAt >= TRAFFIC_SLOW_GAP) _trafSlowAt = performance.now() / 1000;
         else if (builds >= maxBuilds) { _phoneDefCursor++; continue; }
         builds++;
         _phoneDeferred[_phoneDefCursor] = _phoneDeferred[_phoneDeferred.length - 1];
@@ -10572,6 +10593,17 @@
       } else {
         _phoneDefCursor++;
       }
+    }
+    /* THE BODIES BELONG TO THE NEAREST. Fourteen had theirs until they were two hundred metres past the
+       fog; whoever came meanwhile had none, stood before you unseen for a minute, and appeared at thirty
+       metres. The farthest one nobody sees gives his up. */
+    if (best && moving >= PHONE_TRAFFIC_BODIES && bestD2 > PHONE_DEF_NEAR2) {
+      let far = null, fd = bestD2 * 1.21 + 400;
+      for (let i = 0; i < all.length; i++) {
+        const c = all[i]; if (!c || c._deferred || c._shed || !shedTraffic(c)) continue;
+        const ax = c.pos.x - camx, az = c.pos.z - camz, d2 = ax * ax + az * az; if (d2 <= fd || (d2 < lead2 && CBZ.sightCanSee && CBZ.sightCanSee(c.pos.x, null, c.pos.z, 3))) continue; fd = d2; far = c;
+      }
+      if (far) { if (far._proxy && CBZ.carInstances) CBZ.carInstances.release(far); shedCar(far); _phoneDeferred.push(far); } else best = null;
     }
     if (best) {
       const now = (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
@@ -11045,7 +11077,9 @@
       // road actually runs through it (a road leaving downtown on a grid line).
       // A car kilometres away whose along-coordinate happened to match an edge
       // intersection used to stop for that phantom red light.
-      if (offGrid && it && (r.vertical ? Math.abs(it.x - c.pos.x) : Math.abs(it.z - c.pos.z)) > A.ROAD) it = null;
+      // (nor one out of sight along it: on the Frontier's two long highways the edge of Juniper's grid was
+      // "the next junction" for forty kilometres, and nobody on them ever saw a crossing in another town)
+      if (offGrid && it && ((r.vertical ? Math.abs(it.x - c.pos.x) : Math.abs(it.z - c.pos.z)) > A.ROAD || (r.vertical ? Math.abs(it.z - c.pos.z) : Math.abs(it.x - c.pos.x)) > 70)) it = null;
       // ...and there, the junction under the car is the derived one — but only
       // one THIS road is part of (a flyover or a parallel record is not ours).
       // Bucketed lookup (roadrules.js), so per car per frame is cheap.
@@ -11124,6 +11158,22 @@
         if (why && !(c._round && why === "body")) {
           c._barred = why; target = Math.min(target, Math.max(0, (distToInt - stopBack) * 1.25));
           if (useIdm) idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.4, distToInt - stopBack + IDM.s0), c.v, c));
+        }
+      }
+
+      // HIS WAY THROUGH THE CROSSING: he asks for it before he is at it (city/roadsense.js first), lights or
+      // none. A green one says which street goes, not who of the two that face each other: whoever turned
+      // left drove into the one coming, and the two stood locked in the box.
+      const stopsAtRed = red && it && distToInt > stopBack - 1 && (!c.reckless || c.driver.aggr < 0.8);
+      if (!A.noGrid && !panicking && !stopsAtRed && CBZ.road && CBZ.roadJunctionAt && !(it && it.noSignal)) {
+        const reach = 14 + c.v * c.v / 5; let J = it ? (distToInt > 0 && distToInt - stopBack < reach ? boxOf(A, it) : null) : offJ;
+        for (let s = 13; !J && !it && s < reach + 13; s += 13) { const q = CBZ.roadJunctionAt(c.pos.x + (r.vertical ? 0 : c.dirSign * s), c.pos.z + (r.vertical ? c.dirSign * s : 0), 0); if (q && (q.a === r || q.b === r)) J = q; }
+        const dJ = J ? (r.vertical ? J.z - c.pos.z : J.x - c.pos.x) * c.dirSign : -1, bar = !J ? 0 : it ? distToInt - stopBack : dJ - (r.vertical ? J.hb : J.ha) - 1.4 - halfLen;
+        if (J && dJ > 0 && bar < reach) {
+          if (!CBZ.road.first(c, J, planAt(c, A, J, dJ, offGrid), bar)) {
+            target = Math.min(target, Math.max(0, bar * 1.25));
+            if (useIdm) idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.4, bar + IDM.s0), c.v, c));
+          }
         }
       }
 
@@ -11275,14 +11325,18 @@
       const jamIn = it ? stopBack - 1.2 : offJ ? ((r.vertical ? offJ.hb : offJ.ha) || 9) + halfLen : 14;
       if (c.v < 0.35 && jamD > -14 && jamD < Math.min(14, jamIn)) {
         c._jamT = (c._jamT || 0) + dt;
-        if (c._jamT > 6 && !(CBZ.road && (CBZ.road.way(c) || c._round || c._barred))) { c.v = Math.max(c.v, 2.2); c._mustTurn = true; c._jamT = 0; }          // (never at somebody)
+        if (c._jamT > 3 && ahead && ahead.gap < 0.8 && Math.abs(ahead.car.v || 0) < 0.4 && CBZ.road) { c._backT = 1.8; c._jamT = 0; }
+        if (c._jamT > 6 && !(ahead && ahead.gap < 0.8) && !(CBZ.road && (CBZ.road.way(c) || c._round || c._barred))) { c.v = Math.max(c.v, 2.2); c._mustTurn = true; c._jamT = 0; }          // (never at somebody)
       } else if (c._jamT) c._jamT = 0;
+
+      // askew and nose to nose with something: a little way back, and he can swing in
+      if (c.v < 0.15 && ahead && ahead.gap < 2.6 && Math.abs(ahead.car.v || 0) < 0.4 && Math.abs((r.vertical ? c.pos.x - r.x : c.pos.z - r.z) - c.lane) > 0.8 && !kerbed(c)) { c._askew = (c._askew || 0) + dt; if (c._askew > 2.5 && CBZ.road) { c._backT = 1.8; c._askew = 0; } } else c._askew = 0;
+      if (c._backT > 0 && CBZ.road && CBZ.road.back(c, dt)) { seatCar(c, dt); const bx = c.pos.x - CBZ.camera.position.x, bz = c.pos.z - CBZ.camera.position.z; moverVis(c, bx * bx + bz * bz); setBrake(c, true); continue; }
 
       // ---- advance along the road ----
       const moveAxisZ = r.vertical;
       // ballistic position update: average of the two speeds across the step
       const vAdv = useIdm ? (vPrev + c.v) * 0.5 : c.v;
-      if (moveAxisZ) c.pos.z += c.dirSign * vAdv * dt; else c.pos.x += c.dirSign * vAdv * dt;
 
       // lane-keeping: EASE toward the lane line instead of pinning to it, so a
       // lane flip (overtake, U-turn, post-crash recovery) reads as a real
@@ -11307,19 +11361,21 @@
         if (c.lane * want < 0 || Math.abs(c.lane) < 0.2) c.lane = want;   // crossed over (or zeroed) → back to the right
       }
       const kerb = CBZ.road ? CBZ.road.yield(c) : null, latWant = kerb ? kerb.lat : c.lane + sway;
-      // faster car corrects faster. A calm (non-weaving) car corrects MORE
-      // briskly so a recovered/crossed lane is reclaimed promptly instead of
-      // drifting; reckless cars keep the gentler rate so their weave still reads.
-      const latRate = c._round || kerb ? Math.min(2.4, 0.6 + Math.abs(c.v) * 0.8) : c.reckless ? (1.6 + Math.abs(c.v) * 0.24) : (2.2 + Math.abs(c.v) * 0.3);      // (at a crawl he steers round, he does not slide)
-      const lat = latNow + Math.max(-latRate * dt, Math.min(latRate * dt, latWant - latNow));
-      if (moveAxisZ) c.pos.x = r.x + lat; else c.pos.z = r.z + lat;
-
-      // heading follows the ACTUAL motion (forward + lateral correction), so the
-      // nose visibly steers through lane changes and weaves instead of crabbing
-      const dlat = dt > 0.0001 ? (lat - latNow) / dt : 0;
-      const dalong = c.dirSign * Math.max(2, c.v);
-      c.heading = moveAxisZ ? Math.atan2(dlat, dalong) : Math.atan2(dalong, dlat);
-      if (c._hOff) { c._hOff *= Math.exp(-c.v * dt / 3.5); if (Math.abs(c._hOff) < 0.02) c._hOff = 0; c.heading += c._hOff; }   // steering back from where a crash left it
+      /* HE STEERS. Where his nose points he goes, and it comes round no faster than a car turns: a
+         circle of five metres, three and a quarter where he has to get round something, and no more
+         sideways pull than his passengers would stand. The lane only says which way he would rather
+         point it. (He was pushed to his line at 2.2 m/s and more, standing or not, and the nose was
+         read off that push: whoever stood beside his line slid across the road on the spot, and every
+         nose jumped, by 7 to 55 degrees in one frame, as a turn ended or a lane changed.) */
+      const tight = !!(c._round || kerb), laneH = moveAxisZ ? (c.dirSign > 0 ? 0 : Math.PI) : (c.dirSign > 0 ? Math.PI / 2 : -Math.PI / 2), side = moveAxisZ ? c.dirSign : -c.dirSign;
+      let nose = wrapPi(c.heading - laneH); if (nose > 1.5) nose = 1.5; else if (nose < -1.5) nose = -1.5;
+      const skew = tight || Math.abs(nose) > 0.5; if (skew && !tight && c.v > 3.5) c.v = Math.max(3.5, c.v - 6 * dt);        // (still across the road after a knock: slowly, till he is straight)
+      const pull = Math.max(-2.6, Math.min(2.6, (latWant - latNow) * (tight ? 2.2 : 1.25))), most_ = tight ? 0.95 : c.reckless ? 0.36 : 0.3;
+      const wantN = side * Math.max(-most_, Math.min(most_, Math.asin(Math.max(-1, Math.min(1, pull / Math.max(1.2, vAdv))))));
+      const swing = Math.min(vAdv / (skew ? 3.25 : 5), (tight ? 6 : 4) / Math.max(1, vAdv)) * dt, nose1 = nose + Math.max(-swing, Math.min(swing, wantN - nose)), mid = (nose + nose1) / 2;
+      const lat = latNow + side * Math.sin(mid) * vAdv * dt, go = c.dirSign * Math.cos(mid) * vAdv * dt;
+      if (moveAxisZ) { c.pos.x = r.x + lat; c.pos.z += go; } else { c.pos.z = r.z + lat; c.pos.x += go; }
+      c.heading = laneH + nose1;
       /* THE VELOCITY EVERYONE ELSE READS. carVel() (car-vs-car closing speed,
          carAhead's leader speed) trusts c.vx/c.vz whenever they are non-zero,
          and lane-following never wrote them: the last crash impulse or bump
@@ -11350,12 +11406,13 @@
         // distance (the grid staircase citynav uses for peds). On arrival it
         // picks a fresh destination and drives on — traffic goes SOMEWHERE.
         if (c.destX == null || (Math.abs(c.destX - node.x) < 30 && Math.abs(c.destZ - node.z) < 30)) pickCarDest(c, A, offGrid);
-        const wantTurn = !!routeAt(c, node), prefDir = _rt.dir;
-        if (c.v > 1 && (c._mustTurn || (c.turnCD <= 0 && wantTurn))) {
+        const plan = c._plan && c._plan.J === (insideJ ? offJ : it._bx) ? c._plan : null;      // (the way he has asked for is the way he goes)
+        const wantTurn = plan ? plan.turn : !!routeAt(c, node), prefDir = plan ? plan.dir : _rt.dir;
+        if (plan ? plan.turn : c.v > 1 && (c._mustTurn || (c.turnCD <= 0 && wantTurn))) {
           beginTurn(c, node, A, prefDir, insideJ ? offJ : null);
           if (c.turning) c._mustTurn = false;
         }
-      } else if (!insideInt && !insideJ && c._intActive) c._intActive = false;
+      } else if (!insideInt && !insideJ && c._intActive) { c._intActive = false; c._plan = null; }
 
       // an interchange slip ramp starting here (highways only; cheap reject)
       if (r.district === "highway" && !c.turning && !c.pullover && !c.roadRageTarget && trySlip(c, r, moveAxisZ)) {
@@ -11602,9 +11659,8 @@
     // carries its box, world.js it.hx / it.hz)
     const lead = (J ? (wantVertical ? J.hb : J.ha) : (wantVertical ? (it.hz || A.ROAD / 2) : (it.hx || A.ROAD / 2))) + 1.2;
 
-    // P0: where we are now, snapped onto the current lane's lateral line
-    const P0 = c.vertical ? { x: c.road.x + c.lane, z: c.pos.z }
-                          : { x: c.pos.x, z: c.road.z + c.lane };
+    // P0: where he is (a hand off his line, he was set onto it in one frame)
+    const P0 = { x: c.pos.x, z: c.pos.z };
     // P2: out onto the new lane, just past the intersection
     const P2 = wantVertical ? { x: road.x + newLane, z: it.z + newDir * lead }
                             : { x: it.x + newDir * lead, z: road.z + newLane };
@@ -11622,12 +11678,20 @@
   // advance the in-progress turn arc by this frame's distance
   function advanceTurn(c, dt) {
     const T = c.turning;
-    T.t += (c.v * dt) / Math.max(0.5, T.len);
+    // (even along the curve: by its share of the two legs he went at one and a half times his speed on the
+    // long one and at half of it on the short, and lost what he had gone past its end)
+    let over = 0;
+    if (T.poly) { T.t += (c.v * dt) / Math.max(0.5, T.len); over = (T.t - 1) * T.len; }
+    else for (let k = 0; k < 2; k++) {
+      const u = 1 - T.t, bx = 2 * u * (T.P1.x - T.P0.x) + 2 * T.t * (T.P2.x - T.P1.x), bz = 2 * u * (T.P1.z - T.P0.z) + 2 * T.t * (T.P2.z - T.P1.z), L = Math.max(0.5, Math.hypot(bx, bz));
+      T.t += c.v * dt * 0.5 / L; if (T.t >= 1) { over = (T.t - 1) * L + (k ? 0 : c.v * dt * 0.5); break; }
+    }
     if (T.t >= 1) {                                   // arrived — commit to the new road
-      c.pos.x = T.P2.x; c.pos.z = T.P2.z;
+      c.pos.x = T.P2.x + Math.sin(T.endH != null ? T.endH : c.heading) * over; c.pos.z = T.P2.z + Math.cos(T.endH != null ? T.endH : c.heading) * over;
       c.road = T.road; c.vertical = T.vertical; c.dirSign = T.dirSign; c.lane = T.lane;
       if (T.laneIdx != null) c.laneIdx = T.laneIdx;
-      c.heading = T.endH; c.turning = null;
+      if (T.poly) c.heading = T.endH; else noseTo(c, T.endH, dt);
+      c.turning = null;
       return;
     }
     if (T.poly) {                                     // a slip ramp: walk the polyline by arc length
@@ -11648,8 +11712,10 @@
     c.pos.z = u * u * T.P0.z + 2 * u * t * T.P1.z + t * t * T.P2.z;
     const dx = 2 * u * (T.P1.x - T.P0.x) + 2 * t * (T.P2.x - T.P1.x);
     const dz = 2 * u * (T.P1.z - T.P0.z) + 2 * t * (T.P2.z - T.P1.z);
-    c.heading = Math.atan2(dx, dz);                   // nose follows the arc tangent
+    noseTo(c, Math.atan2(dx, dz), dt);                // nose follows the arc tangent
   }
+  // round to that heading, no faster than a car comes round (a circle of three and a quarter metres)
+  function noseTo(c, h, dt) { const d = wrapPi(h - c.heading), m = Math.abs(c.v || 0) * dt / 3.25 + 0.004; c.heading += Math.max(-m, Math.min(m, d)); }
   /* ---- INTERCHANGE SLIP RAMPS (city/interchange.js) -----------------------
      The interchange builds two at-grade slips at the Route 5 / Route 1 T, but
      no AI car ever drove one: traffic kept to its axis-aligned records and

@@ -2127,6 +2127,15 @@
   CBZ.beforePlayDrop = function () { beforePlayQ.length = 0; };      // (the card is going up)
   CBZ.beforePlay = function (fn) { beforePlayQ.push(fn); };
 
+  /* ROUND THE PLACE WHERE HE WILL STAND. Some of the world is built by the first call of
+     whoever keeps it, for wherever the player is then: the far copies of the towns, an
+     airliner on a stand in sight, the furniture of an office high up. The menu has the
+     world standing and knows the address (city/mode.js `early`), so these are called
+     once from there, with him and the lens at that place for as long as the call lasts.
+     ONLY WHAT IS WORLD: nobody who breathes, no money, nothing that is saved; and it must
+     bear being called again in play, there or elsewhere. A list, first come first. */
+  CBZ.atStart = function (fn) { (CBZ.atStartList = CBZ.atStartList || []).push(fn); };
+
   /* A BUILD THAT CAN STOP. The world's building is one function calling the next, ten to
      fifty seconds on a phone in one task, and a page that does not answer for so long is
      a page the phone may take for dead. Those functions are generators now: they yield

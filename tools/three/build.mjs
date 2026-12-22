@@ -240,6 +240,38 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
     "\t\t\tattributes = new WebGLAttributes( _gl );\n",
     "\t\t\tattributes = new WebGLAttributes( _gl );\n\t\t\t( globalThis.__cbzGLAttr || ( globalThis.__cbzGLAttr = new WeakMap() ) ).set( _gl, attributes ); // CBZ\n", 1, "renderer: expose WebGLAttributes"],
 
+  // ---- what is on the card, and since when nobody drew it -----------------
+  // three never takes a buffer off the card by itself: not the shape's owner's
+  // dispose() means for as long as the page lives (its vertex arrays keep the
+  // attributes, and with them the buffers, even when the shape is long gone).
+  // core/heldpack.js keeps the list: every buffer is put down when it is made
+  // (put) and struck out when it is deleted (take), with the shape or the pool
+  // it was made for; `at` is the frame it was last drawn in. `forget` is what
+  // dispose does inside three, without telling the game's own listeners.
+  ["build/three.module.js",
+    "function WebGLAttributes( gl ) {\n",
+    "const _cbzCard = globalThis.__cbzCard || ( globalThis.__cbzCard = { t: 0, g: null, o: null, put: null, take: null } );\nfunction WebGLAttributes( gl ) {\n\n\tconst _cbzK = {};\n", 1, "card: the list"],
+  ["build/three.module.js",
+    "\t\t\tbuffers.set( attribute, createBuffer( attribute, bufferType ) );\n\n\t\t} else if ( data.version < attribute.version ) {",
+    "\t\t\tconst made = createBuffer( attribute, bufferType );\n\t\t\tbuffers.set( attribute, made );\n\t\t\tmade.at = _cbzCard.t; made.k = _cbzK;\n\t\t\tif ( _cbzCard.put !== null ) _cbzCard.put( made, attribute );\n\n\t\t} else if ( ( data.at = _cbzCard.t, data.version < attribute.version ) ) {", 1, "card: put, and drawn now"],
+  ["build/three.module.js",
+    "\t\t\tgl.deleteBuffer( data.buffer );\n\n\t\t\tbuffers.delete( attribute );",
+    "\t\t\tgl.deleteBuffer( data.buffer );\n\n\t\t\tbuffers.delete( attribute );\n\t\t\tif ( _cbzCard.take !== null ) _cbzCard.take( data, attribute );", 1, "card: take"],
+  ["build/three.module.js",
+    "\t\t\tgeometries.update( buffergeometry );\n\n\t\t\tupdateMap.set( buffergeometry, frame );",
+    "\t\t\t_cbzCard.g = buffergeometry; _cbzCard.o = null;\n\t\t\tgeometries.update( buffergeometry );\n\n\t\t\tupdateMap.set( buffergeometry, frame );", 1, "card: whose buffers (a shape)"],
+  ["build/three.module.js",
+    "\t\t\t\tattributes.update( object.instanceMatrix, gl.ARRAY_BUFFER );",
+    "\t\t\t\t_cbzCard.o = object;\n\t\t\t\tattributes.update( object.instanceMatrix, gl.ARRAY_BUFFER );", 1, "card: whose buffers (a pool)"],
+  ["build/three.module.js",
+    "\treturn {\n\n\t\tget: get,\n\t\tremove: remove,\n\t\tupdate: update\n\n\t};",
+    "\treturn {\n\n\t\tget: get,\n\t\tremove: remove,\n\t\tupdate: update,\n\t\tcbz: _cbzK\n\n\t};", 1, "card: the hands' place"],
+  ["build/three.module.js",
+    "\t\tgetWireframeAttribute: getWireframeAttribute,\n\n\t\tdispose: dispose",
+    "\t\tgetWireframeAttribute: getWireframeAttribute,\n\n\t\tforget: destroyGeometry,\n\n\t\tdispose: dispose", 1, "card: forget a shape"],
+  ["build/three.module.js",
+    "\t\t\tobjects = new WebGLObjects( _gl, geometries, attributes, bindingStates, info );",
+    "\t\t\tobjects = new WebGLObjects( _gl, geometries, attributes, bindingStates, info );\n\t\t\tattributes.cbz.forget = geometries.forget; attributes.cbz.loose = bindingStates.releaseStatesOfObject; attributes.cbz.remove = attributes.remove;", 1, "card: the hands"],
   // ---- packed / far-cut geometry is never drawn ---------------------------
   // core/batch.js + core/citystream.js mark a geometry whose arrays are
   // packed away (_cbzNoDraw); city/playercars.js gives car cabins a far cut

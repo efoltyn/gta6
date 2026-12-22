@@ -2404,6 +2404,16 @@
     return r;
   };
   let lastBranch = "";
+  /* WHERE A NEW LIFE WILL BEGIN, asked before it does: the menu has the streets round it
+     built meanwhile (city/mode.js `early`). It reads the map and touches nothing. */
+  CBZ.cityOriginWhere = function (id) {
+    id = normOrigin(id);
+    if (CBZ.frontier && id !== "pilot") { const s = CBZ.frontier.stop || (arena() || {}).spawn; return s ? { x: s.x, y: 0, z: s.z } : null; }
+    const o = ORIGINS[id], lot = o && o.findSpawn ? o.findSpawn() : null, b = lot && lot.building;
+    if (!b || !Number.isFinite(lot.cx) || !Number.isFinite(lot.cz)) return null;
+    const y = id === "exec" && b.execOffice ? +b.execOffice.floorY : id === "tenant" ? +tenantFloorY(lot) : 0;
+    return { x: lot.cx, y: y > 0 ? y : 0, z: lot.cz };
+  };
   function applyOriginCore(game) {
     introActiveFlag = false; introOverT = 0; introOptsCache = null;
     clearScene(true);
