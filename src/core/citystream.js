@@ -183,7 +183,10 @@
          camera gets there. `lead` is a quarter of that on every side (a
          turn). It was r + view: the whole playable radius again on top. */
       lead: 0, ax: 0, az: 0,
-      keepR: function () { const v = S.view(); return v <= 0 ? 0 : RECENTRE_M + v + S.lead + Math.min(400, CBZ.sight().eyeOff); },
+      // (what the lens hangs away from the body counts in play only: over a menu it hangs
+      // sixty metres off a man who is not in this world yet, and the world was built
+      // sixty metres further out for it)
+      keepR: function () { const v = S.view(); return v <= 0 ? 0 : RECENTRE_M + v + S.lead + (CBZ.game && CBZ.game.state !== "playing" ? 0 : Math.min(400, CBZ.sight().eyeOff)); },
     };
     CBZ.slice = S;
     S.r = CBZ.SLICE_MANIFEST ? CBZ.streamRadius(cx, cz, view()) : 300;
