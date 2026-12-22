@@ -85,6 +85,9 @@
       const cfg=Object.assign({},C.CITY_TEMPLATES[recipe],{arena:A,cx:x,cz:z,name:name(i),id:"frontier"+i,
         district:"frontier"+i,pattern:"grid",plan:"grid",streetStyle:"town",cols:2,rows:2,
         blockW:34,blockD:34,roadW:14,density:i>7?.62:.84,fringe:i<8,integratedSkyline:false,skyline:{townMax:2},
+        // somewhere to sell what you lifted, never more than a town away (the
+        // draws gave the whole map one pawnbroker outside Juniper)
+        wants:[1,4,7,8,10,12,15].includes(i)?["pawn"]:null,
         rng:C.seedStream("frontier-town-"+i),gates:[{x:x+55,z,horiz:true,half:10},{x:x-55,z,horiz:true,half:10},
           {x,z:z+55,horiz:false,half:10},{x,z:z-55,horiz:false,half:10}]});
       const n=A.shopLots.length;

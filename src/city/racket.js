@@ -1420,7 +1420,7 @@
       stores.push([idx, r.gang || "", Math.round(r.fear * 100), Math.round(r.trust * 100),
         r.owed | 0, r.paidDay | 0, r.sinceDay | 0, r.reclaim | 0,
         r.robs.map((rb) => [rb.b || "", rb.d | 0, rb.c | 0, rb.a ? 1 : 0, rb.n || ""]),
-        r.by === "player" ? 1 : 0, r.lost | 0, r.favor ? 1 : 0]);
+        r.by === "player" ? 1 : 0, r.lost | 0, r.favor ? 1 : 0, Math.round(lot.cx), Math.round(lot.cz)]);
     }
     return { v: 1, seed: CBZ.WORLD_SEED >>> 0, hot: hotCash | 0, stores: stores };
   }
@@ -1466,7 +1466,9 @@
     state.clear(); stateArena = A;
     hotCash = b.hot | 0;
     for (const row of b.stores || []) {
-      const lot = A.lots[row[0]];
+      // by where it stands: an index moves when a map gains a building
+      let lot = A.lots[row[0]];
+      if (row.length > 13 && !(lot && Math.round(lot.cx) === row[12] && Math.round(lot.cz) === row[13])) lot = A.lots.find(function (l) { return Math.round(l.cx) === row[12] && Math.round(l.cz) === row[13]; });
       if (!lot || !lot.building || !lot.building.shop) continue;
       const r = recFor(lot);
       r.gang = row[1] || null;

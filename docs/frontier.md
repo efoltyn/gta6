@@ -4,6 +4,20 @@ Open `index.html?mode=city&frontier=1` on the development server or launch Front
 
 The title offers two starts. The Settler begins in Juniper. The Pilot is the Gang City Pilot story with the same aircraft list, and it begins in the air south of Rivergate, heading north along the main road toward Juniper. Fort Brandt supplies the military aircraft. The survey has no airport, so an airliner or business jet is built for the flight. As in Gang City, the Pilot is a separate character with a separate save.
 
+## Crime: the towns, the round and the chase
+
+**Every town has a crew and a motel.** `world.js` lays out both beside the road into town: `F.motelSites()` (one a town, six more on the open highway; Juniper keeps the one on its street plan) and `F.crewSites()` (a crew house on the other side). `places.js` stands them: `CBZ.cityMotelStand` (`city/motel.js`), and a derelict lot like Gang City's for the crew, so `city/gangs.js` seats a crew in it. With nineteen such lots all thirteen crews have a home. A crew far from you is a list of ranks (`CBZ.CITY.crewBenchM`, 260 m) and stands up out of sight as you come.
+
+**A motel is a business.** Trade `motel`: a till, a clerk at the desk, guests on the walk. Two rooms are let: $45 at the desk until noon (`city/lodging.js`), the door opens to you, and its bed is a full night's rest.
+
+**Registers move by the sale** (`city/shops.js`, THE SALES BOOK). A shop's day is a list of baskets at real prices, dealt once from the seed. The drawer opens on a float, takes each sale, and is dropped into the safe about every two hours. Everything taken is an entry in the same book, so a dollar robbed is a dollar the safe never gets. A shop you can see is attended (`city/customers.js`): people walk in, look round, queue and pay, and only that goes in.
+
+**The round** (`city/racket.js`). Offer protection at a counter with your hands empty, or extort at gunpoint. What the owner says depends on who you are to him. Each day he puts your envelope by out of what he really took. The phone's Rounds app and the map show who pays, what is waiting and who is in trouble.
+
+**The chase** (`city/chase.js`). When one of your shops is robbed the owner calls: how much, and which way he went. The thief has the drawer and your envelope on him. He makes for a parked car, a motel room, his crew's house or the road out; he tires, looks back, and when he is caught he fights or puts his hands up. A motel clerk will tell you which room he is in. Give the money back over the counter and the owner is yours; keep it and he hears the next day; let two robbers go and he stops paying.
+
+Checks, all plain Node: `tools/till-ledger-check.mjs`, `tools/chase-check.mjs`, `tools/racket-check.mjs`, `tools/frontier-motels-check.mjs`. `tools/lib/city-node.mjs` boots the whole page in Node with nothing drawn.
+
 ## World and saves
 
 The new survey in `src/frontier/world.js` supplies a new street plan, coastline, elevation mesh, physics sampler, mountain ridges and an explicit set of city builders. The original city mode provides the avatar, vehicle, NPC, commerce, jail and combat systems. The survey includes 16 towns and seven islands. The maps share the runtime and art. Distant buildings are far copies of what the survey itself builds: a town plan belongs to the builder that raises it (`city/metro.js` `builtPlans`), so none of Gang City's towns stands on this map. The other city prologues and multiplayer synchronization of the new survey are outside this build.
