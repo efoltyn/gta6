@@ -155,7 +155,7 @@
   }
   function offerHand() {
     const p = V.ped; if (V.wired === p || !CBZ.interactions || !CBZ.interactions.registerFor) return; V.wired = p;
-    CBZ.interactions.registerFor(p, { id: "sv-shake", slot: "e", prio: 70, campaignSafe: true, forceYes: true, label: "Shake hands", canShow: function () { return V.phase === "greet" && !V.shake && V.fin == null && !V.hold9 && !p.dead && hyp(p.pos, CBZ.player.pos) < NEAR + 0.6; }, onSelect: function () { shake(); } });
+    CBZ.interactions.registerFor(p, { id: "sv-shake", offer: true, slot: "e", prio: 70, campaignSafe: true, forceYes: true, label: "Shake hands", canShow: function () { return V.phase === "greet" && !V.shake && V.fin == null && !V.hold9 && !p.dead && hyp(p.pos, CBZ.player.pos) < NEAR + 0.6; }, onSelect: function () { shake(); } });
   }
   function shake() { if (V.phase !== "greet" || V.shake || V.fin != null || !V.ped || V.ped.dead) return false; V.shake = { t: 0, T: 2.5 }; V.met = true; const H = HS(), m = H.mem(V.cid); speak(V.ped, H.say(V.cid, m.met ? "greetAgain" : "greet")); return true; }
   function shaken() {

@@ -444,9 +444,13 @@
     footer(x, ORDER.indexOf(id) + 1, ORDER.length);
     return hits;
   }
-  function hit(hits, px, py) {
+  // `near`: a finger is not a mouse. On a phone a box on this page is 24 pixels high; whoever touches down beside one (this far, in the page's own units) means the nearest
+  function hit(hits, px, py, near) {
     for (let i = hits.length - 1; i >= 0; i--) { const h = hits[i]; if (px >= h.x && px <= h.x + h.w && py >= h.y && py <= h.y + h.h) return h; }
-    return null;
+    if (!(near > 0)) return null;
+    let b = null, bd = near;
+    for (let i = 0; i < hits.length; i++) { const h = hits[i], dx = Math.max(h.x - px, 0, px - h.x - h.w), dy = Math.max(h.y - py, 0, py - h.y - h.h), d = Math.hypot(dx, dy); if (d < bd) { bd = d; b = h; } }
+    return b;
   }
   // a matter that comes by phone: anything from abroad
   function isCall(m) { return typeof m.from === "string" && m.from.indexOf("leader:") === 0; }
