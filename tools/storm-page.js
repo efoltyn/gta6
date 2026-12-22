@@ -7,6 +7,7 @@
      after    twelve seconds later: he has been let go. Is he alive, who hit him, who is President
      kill     (a fresh page) the same, but people have died: he is in his office; picture as in take
      killed   goes on until it is over
+     torches  (a fresh page) after dark: the crowd is furious and still outside; he stands behind the gate and looks at them. `torches`: how many carry one
      guards   (a fresh page) his men keep their guns; until it is over, however it ends
    Put "night-" before take, kill or guards and it is evening and dark. */
 (async () => {
@@ -47,6 +48,11 @@
         const p = finder() || (H.hold && H.hold.a); out.finder = p ? p.name + ", " + d2(p.pos, P.pos).toFixed(1) + " m" : null;
         if (p) { const l = d2(p.pos, P.pos) || 1, ux = (p.pos.x - P.pos.x) / l, uz = (p.pos.z - P.pos.z) / l, y = P.pos.y + 1.75; let b = null; for (const s of [0.8, -0.8, 0.3]) { const x = P.pos.x - ux * 1.3 + uz * s, z = P.pos.z - uz * 1.3 - ux * s; if (!C.camClearDist || C.camClearDist(P.pos.x, y, P.pos.z, x, y, z, 0.2) > Math.hypot(1.3, s) - 0.05) { b = [x, z]; break; } } if (!b) b = [P.pos.x + uz * 0.4, P.pos.z - ux * 0.4]; await lens(b[0], y, b[1], p.pos.x, p.pos.y + 1.2, p.pos.z); }
       }
+    } else if (scene === "torches") {
+      C.dayPhase(15 / 24); await step(4); PP._protestNow(9000); await step(10); const G = S.gate, m = PP.protests()[0]; if (!m) throw new Error("no crowd");
+      put({ x: G.x - 5, y: 0, z: G.z - 9 }); C.cam.yaw = Math.atan2(P.pos.x - (G.x + 2), P.pos.z - (G.z + 14)); C.cam.pitch = 0.14;
+      for (let i = 0; i < 6; i++) { C.mob.setAnger(m.mob, 0.93); C.mob.temper(m.mob, { top: 0.93 }); P.hp = P.maxHp || 100; await step(30); }
+      const A = C.mob._agents(); let n = 0; for (let i = 0; i < A.hi; i++) if (A.amob[i] >= 0 && A.arole[i] === 9) n++; out.torches = n; const L = C.city.arena._lightCandidates || []; out.lights = L.filter((l) => l.ref && l.ref.broken === false && Math.hypot(l.x - P.pos.x, l.z - P.pos.z) < 60).length;
     } else if (scene === "step") { if (!(await until(90, () => H.phase === "out" || H.how))) out.NOT_REACHED = "not on the step"; await step(40); out.lens = ST._shot && ST._shot(); }
     else if (scene === "killed") { if (!(await until(90, () => H.how))) out.NOT_REACHED = "no end"; await step(20); }
     else if (scene === "after") { await until(20, () => H.how); await step(240); const d = Object.values(D).sort((a, b) => d2(a, P.pos) - d2(b, P.pos))[0]; if (!P.dead) { C.cam.yaw = Math.atan2(P.pos.x - d.x, P.pos.z - d.z); C.cam.pitch = 0.12; await step(6); } }
