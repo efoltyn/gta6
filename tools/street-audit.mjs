@@ -90,7 +90,7 @@ const moving = new Set();
 for (const L of [C.cityPeds, C.cityCars, C.cityCops, C.npcs, C.cityAnimals, C.cityBoats, C.cityAircraft]) for (const a of L || []) { const g = a && (a.group || (a.char && a.char.group) || a.mesh); if (g) moving.add(g); }
 if (C.playerChar && C.playerChar.group) moving.add(C.playerChar.group);
 // (whole words where a word hides in another: a mooring is no ring, a seat no sea, a drain no rain)
-const SKIP = /crowd|corona|glow|halo|cloud|smoke|shadow|decal|terrain|grass|pointer|marker|lens-?flare|light-?beam|(^|[^a-z])ring$|(^|[^a-z])(fx|sea|star|stars|rain|river|sky|bird|birds|dust|trail|foam|water|spark|sparks|ground)([^a-z]|$)/i;
+const SKIP = /crowd|pedinst|corona|glow|halo|cloud|smoke|shadow|decal|terrain|grass|pointer|marker|lens-?flare|light-?beam|(^|[^a-z])ring$|(^|[^a-z])(fx|sea|star|stars|rain|river|sky|bird|birds|dust|trail|foam|water|spark|sparks|ground)([^a-z]|$)/i;
 const why = (o) => {      // (what it is, when it is not a thing standing there)
   for (let p = o; p; p = p.parent) {
     if (moving.has(p)) return "people and cars";
@@ -272,7 +272,9 @@ if (want("road")) {
     if (!r || r.elevated || r.tunnel || !(r.len > 0) || !isFinite(r.x)) continue; const w = (r.w || r.width || 10) / 2 - 0.5, h = r.len / 2, y = r.y || 0;
     const x0 = r.vertical ? r.x - w : r.x - h, x1 = r.vertical ? r.x + w : r.x + h, z0 = r.vertical ? r.z - h : r.z - w, z1 = r.vertical ? r.z + h : r.z + w; if (x0 > X + R || x1 < X - R || z0 > Z + R || z1 < Z - R) continue;
     for (const e of inBox(Math.max(x0, X - R), Math.min(x1, X + R), y + 0.5, y + 1.8, Math.max(z0, Z - R), Math.min(z1, Z + R))) { const mx = (e.x0 + e.x1) / 2, mz = (e.z0 + e.z1) / 2; if (seen.has(e) || !near(mx, mz)) continue; seen.add(e); const deck = C.floorAt ? C.floorAt(mx, mz, y + 5) : y;      /* (a bridge's beams are under its deck) */
-      if (e.y1 < deck + 0.35 || e.y0 > deck + 1.9) continue; if (/^stunt-ramp|cone|barrier|bollard/i.test(e.tag)) continue; /* (put there to be there: city/stuntjumps.js, road works) */ put1("road", srcFor(e.o).split(" < ")[0] + "|" + e.tag, e.tag + " " + dim(e) + " on " + (r.name || r.owner || r.district || "a road") + "; " + srcFor(e.o), mid(e), Math.max(e.x1 - e.x0, e.z1 - e.z0)); }
+      if (e.y1 < deck + 0.35 || e.y0 > deck + 1.9) continue; if (/^stunt-ramp|cone|barrier|bollard/i.test(e.tag)) continue; /* (put there to be there: city/stuntjumps.js, road works) */
+      // (a lamp's arm is over the road, its foot is not: an instance is asked by its own corners)
+      if (e.inst != null) { const P = e.o.geometry.attributes.position; e.o.getMatrixAt(e.inst, im); im.premultiply(e.o.matrixWorld); let on = false; for (let i = 0; i < P.count && !on; i++) { v.fromBufferAttribute(P, i).applyMatrix4(im); on = v.x > x0 && v.x < x1 && v.z > z0 && v.z < z1 && v.y > deck + 0.3 && v.y < deck + 2.2; } if (!on) continue; } put1("road", srcFor(e.o).split(" < ")[0] + "|" + e.tag, e.tag + " " + dim(e) + " on " + (r.name || r.owner || r.district || "a road") + "; " + srcFor(e.o), mid(e), Math.max(e.x1 - e.x0, e.z1 - e.z0)); }
   }
 }
 if (want("parked")) for (const c of C.cityCars || []) {

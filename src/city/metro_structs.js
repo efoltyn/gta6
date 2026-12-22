@@ -570,9 +570,12 @@
       W.box(p[0], p[1], 1.0, 0.07, 0, g + 6.1, g + 6.25, C.post);
       for (const o of [-0.95, 0, 0.95]) {
         const y = o === 0 ? g + 6.5 : g + 6.0;
-        W.box(p[0] + o, p[1], 0.2, 0.2, 0, y, y + 0.42, C.globe);
-        W.box(p[0] + o, p[1], 0.24, 0.24, 0, y + 0.42, y + 0.5, C.post);
+        // (along z: a box with no turn has its first half width there, and the
+        // crossbar runs that way. The two outer lanterns hung beside it in the air)
+        W.box(p[0], p[1] + o, 0.2, 0.2, 0, y, y + 0.42, C.globe);
+        W.box(p[0], p[1] + o, 0.24, 0.24, 0, y + 0.42, y + 0.5, C.post);
       }
+      W.box(p[0], p[1], 0.06, 0.06, 0, g + 6.2, g + 6.52, C.post, null, true);      // the middle one's neck
       cols.push({ minX: p[0] - 0.42, maxX: p[0] + 0.42, minZ: p[1] - 0.42, maxZ: p[1] + 0.42, y0: g - 0.2, y1: g + 6.2 });
     }
   }
