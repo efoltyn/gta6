@@ -1063,7 +1063,7 @@ MASS.lensMoved = function () {
   if (far < 8) return;
   MASS.schedAt = simT;
   massSchedule(0);
-  massBuild(MASS.caps.promote >= 3 ? 24 : 12, true);
+  massBuild(MASS.caps.promote >= 3 ? 24 : MASS.caps.promote === 2 ? 12 : 8, true);      // (desktop, tablet, phone)
   for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.puppet) puppetSync(m, 1); }
   if (CBZ.massDraw) CBZ.massDraw.frame(0);
 };
