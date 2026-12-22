@@ -452,19 +452,27 @@
     return a ? a.root : null;
   }
 
+  // one in four fixed-wing is a regional turboprop; helis fly civil, news
+  // and air-ambulance colours
+  function kindOf(i) {
+    const isHeli = h01(i, 80) < 0.3;
+    return { isHeli: isHeli, type: isHeli ? "heli" : (h01(i, 83) < 0.25 ? "turboprop" : "single"), variant: isHeli ? ["civil", "news", "medical"][(h01(i, 84) * 3) | 0] : null };
+  }
+  // (each kind is cut once and copied: made where there is time for it, config.js CBZ.beforePlay)
+  if (CBZ.beforePlay) for (let i = 0; i < N_TRAFFIC; i++) CBZ.beforePlay(function () {
+    if (g.mode !== "city" || !arenaRoot() || CBZ.CONFIG.AIR_TRAFFIC_AMBIENT === false || !CBZ.airframes) return;
+    const k = kindOf(i); CBZ.airframes.template(k.isHeli ? "heli-" + k.variant : k.type);
+  });
+
   function buildFleet(root) {
     const arena = CBZ.city && CBZ.city.arena;
     const cx0 = arena && arena.center ? arena.center.x : 0;
     const cz0 = arena && arena.center ? arena.center.z : 0;
     const list = [];
     for (let i = 0; i < N_TRAFFIC; i++) {
-      const isHeli = h01(i, 80) < 0.3;
+      const { isHeli, type, variant } = kindOf(i);
       const acc = GA_ACCENTS[(h01(i, 81) * GA_ACCENTS.length) | 0];
       const bodyC = HELI_BODIES[(h01(i, 82) * HELI_BODIES.length) | 0];
-      // one in four fixed-wing is a regional turboprop; helis fly civil, news
-      // and air-ambulance colours
-      const type = isHeli ? "heli" : (h01(i, 83) < 0.25 ? "turboprop" : "single");
-      const variant = isHeli ? ["civil", "news", "medical"][(h01(i, 84) * 3) | 0] : null;
       const grp = buildCraft(isHeli ? "heli" : "plane", type, isHeli ? bodyC : acc, variant);
       const dims = grp.userData.aircraftDims || {};
       const t = {
