@@ -229,14 +229,15 @@
       add(root,geo(pos,uv,al,idx),F.streetSkin(kind,half),"street "+kind,order||1);
     }
   };
-  /* Worn ground: patches [{x, z, w, d}] and paths [{path: [[x, z]...], half}] as one mesh, ragged at the rim. */
+  /* Worn ground: patches [{x, z, w, d}] and paths [{path: [[x, z]...], half}] as one mesh, ragged at the rim
+     (a path that is `crisp` keeps its width and its edge: a pavement). */
   F.patch=(root,list,kind)=>{
     const pos=[],uv=[],al=[],idx=[];
     for(const p of list){
       const at0=pos.length/3;
       if(p.path){
         const n=p.path.length;let s=0;p.path.forEach((q,i)=>{const a=p.path[Math.max(0,i-1)],b=p.path[Math.min(n-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1,nx=-dz/L,nz=dx/L;if(i)s+=Math.hypot(q[0]-p.path[i-1][0],q[1]-p.path[i-1][1]);
-          [-1,-.55,0,.55,1].forEach((u,j)=>{const w=p.half*(1+(S(0,q[0]/11+j*.2,q[1]/11)-.5)*.5),x=q[0]+nx*u*w,z=q[1]+nz*u*w;pos.push(x,.03+(1-Math.abs(u))*.012,z);uv.push(x/6,z/6);al.push(Math.abs(u)===1?0:u===0?.95:.6);if(i<n-1&&j<4){const k=at0+i*5+j;idx.push(k,k+1,k+5,k+1,k+6,k+5);}});});
+          [-1,-.55,0,.55,1].forEach((u,j)=>{const w=p.crisp?(p.halves?p.halves[i]:p.half):p.half*(1+(S(0,q[0]/11+j*.2,q[1]/11)-.5)*.5),x=q[0]+nx*u*w,z=q[1]+nz*u*w;pos.push(x,.03+(1-Math.abs(u))*.012,z);uv.push(x/6,z/6);al.push(p.crisp?1:Math.abs(u)===1?0:u===0?.95:.6);if(i<n-1&&j<4){const k=at0+i*5+j;idx.push(k,k+1,k+5,k+1,k+6,k+5);}});});
         continue;
       }
       const nx=Math.max(4,Math.round(p.w/2.4)),nz=Math.max(4,Math.round(p.d/2.4));
@@ -268,6 +269,8 @@
       const a=[l.door.x-l.door.nx*1.2,l.door.z-l.door.nz*1.2],b=[l.laneTarget.x,l.laneTarget.z],n=Math.max(2,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2));
       list.push({path:Array.from({length:n+1},(_,i)=>[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n]),half:home?1.5:2.4});
     }
+    // ... and both sides of the street are paved: to the shops' doors, and out to the quay (their street edge is the kerb: harbour.js)
+    if(D.kerbs)for(const q of F.footways(lay))list.unshift({path:q.pts,half:q.half,halves:q.halves,crisp:true});
     // a quay is paved from the street to the water
     if(D.bay&&F.rim&&!D.beach){const [,x0,z0]=F.places[lay.id],[bx,bz]=D.bay[0];list.unshift({path:F.rim(lay).map(p=>{const dx=p[0]-x0-bx,dz=p[1]-z0-bz,n=Math.hypot(dx,dz);return[p[0]+dx/n*11,p[1]+dz/n*11];}),half:12.5});}
     for(const k in yards)F.patch(root,yards[k],k);
