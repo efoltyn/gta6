@@ -63,7 +63,7 @@
   function haveLorry() { const M = CBZ.milModels; return !!(M && M.has && M.has("truck")); }
   function lorry(q) {
     const M = CBZ.milModels, A = CBZ.city && CBZ.city.arena; if (!A || !A.root || !CBZ.cityRegisterVehicle) return null;
-    const made = M && M.has && M.has("truck") ? safe(function () { return M.truck({ seed: 60 + J.cars.length }); }, null) : null, g = made && made.group; if (!g) return null;
+    const made = M && M.has && M.has("truck") ? safe(function () { return M.truck({ seed: 60 + (J.cars ? J.cars.length : 0) }); }, null) : null, g = made && made.group; if (!g) return null;
     g.position.set(q.x, 0, q.z); g.rotation.y = q.h; g.userData.dynamic = true; g.userData.milName = "Army Lorry"; A.root.add(g);
     const c = CBZ.cityRegisterVehicle(g, { body: "truck", style: "armylorry", heading: q.h, persist: true, color: 0x4a5238, dims: { width: 2.44, length: 6.93, height: 3.1, wheelbase: 4.17 }, model: { name: "Army Lorry", value: 78000, rarity: 0 } });
     if (!c) { A.root.remove(g); return null; }
@@ -166,6 +166,8 @@
   if (CBZ.onUpdate) CBZ.onUpdate(39.29, tick);
   // they are through the gate, or have been and hold it: the day's business and its pay wait
   function inside() { return J.on && J.gated && J.phase !== "over"; }
-  CBZ.presJunta = { inside: inside, can: can, prepare: prepare, start: start, on: function () { return J.on && J.phase !== "over"; }, stop: stop, step: tick, _J: J,
+  // (the President's own come in the same lorries, on his side: city/presrun.js)
+  const kit = { lorry: lorry, soldier: soldier, tail: tail, half: HALF, ready: haveLorry, prepare: prepare };
+  CBZ.presJunta = { kit: kit, inside: inside, can: can, prepare: prepare, start: start, on: function () { return J.on && J.phase !== "over"; }, stop: stop, step: tick, _J: J,
     state: function () { return J.on ? { phase: J.phase, t: Math.round(J.t), to: Math.round(J.W.len - J.s), out: J.men.length, standing: J.men.filter(function (p) { return p && !p.dead && !(p.ko > 0); }).length, aboard: J.left, turned: J.turned, kind: J.kind, how: J.how, log: J.log.slice() } : null; } };
 })();

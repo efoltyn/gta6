@@ -1228,6 +1228,8 @@
   const HUSH = { on: false, cut: new Set() };
   function besieged() {
     try { if (CBZ.presJunta && CBZ.presJunta.inside && CBZ.presJunta.inside()) return true; } catch (e) {}
+    // (and as long as he is on the run there is no day's business: city/presrun.js)
+    try { if (CBZ.presRun && CBZ.presRun.on()) return true; } catch (e) {}
     try { return !!(CBZ.presStorm && CBZ.presStorm.active()); } catch (e) { return false; }
   }
   function tickHush(dt) {

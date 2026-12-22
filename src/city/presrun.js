@@ -30,7 +30,7 @@
   const CBZ = window.CBZ; if (!CBZ || CBZ.presRun) return;
   const g = CBZ.game || (CBZ.game = {}), PLACE_R = 16, FRIEND = 15;
   const NAMES = ["First Battalion", "Second Battalion", "Third Battalion", "Fourth Battalion", "Air Wing"];
-  const X = { look: 0, said: [], live: false, F: null, FS: null, home: false, wired: false, at: null, after: null };           // of this session only
+  const X = { look: 0, said: [], live: false, want: false, home: false, wired: false, at: null, after: null };           // of this session only
   function safe(f, d) { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } }
   function clamp(a, b, v) { return v < a ? a : v > b ? b : v; }
   function P() { return CBZ.player; }
@@ -55,8 +55,10 @@
     const s = Math.round(m.soldiers * 0.5), p = Math.round((m.planes || 0) * 0.5), U = NAMES.map(function (n, i) { return { name: n, men: i < 4 ? Math.round(s * [0.3, 0.27, 0.23, 0.2][i]) : 0, planes: i < 4 ? 0 : p, side: null }; }).filter(function (u) { return u.men > 0 || u.planes > 0; });
     U.forEach(function (u) { m.soldiers -= u.men; m.planes -= u.planes; });
     book().presRun = { on: true, day0: day(), lastDay: day(), seat: h.id, rebels: o.rebelId, general: (o.general && o.general.name) || "the General", units: U, heard: null, asked: null, border: null, told: {}, t: 0 };
-    X.said = []; X.F = null; X.live = false; X.after = null; return true;
+    X.said = []; X.want = false; X.live = false; X.after = null; warm(); return true;
   }
+  // the war's engine and the trucks they come in are files that load when somebody asks: now, and not when he has spoken
+  function warm() { const A = CBZ.army; if (!A || X.warm) return; X.warm = true; for (const f of [function () { return A.load && A.load(); }, function () { return A.loadUnits && A.loadUnits(["hmmwv", "jltv"]); }, function () { return CBZ.presJunta && CBZ.presJunta.kit && CBZ.presJunta.kit.prepare(); }]) safe(function () { const q = f(); if (q && q.then) q.then(function () {}, function () { X.warm = false; }); }); }
   function waiting(r) { return r.units.filter(function (u) { return !u.side; }); }
   function goes(r, u, side) {                                        // "his" | "theirs" | "home"
     u.side = side; const m = side === "his" ? mil(r.seat) : side === "theirs" ? mil(r.rebels) : null; if (m) { m.soldiers += u.men; m.planes = (m.planes || 0) + u.planes; }
@@ -93,25 +95,53 @@
     const n = his.reduce(function (a, u) { return a + u.men; }, 0), nm = function (Q) { return list(Q.map(function (u) { return "the " + u.name; })); };
     news(n ? count(n) + " soldiers declare for the President" : his.length ? "The " + his[0].name + " declares for the President" : "The barracks stay shut after the President's speech", { sub: theirs.length ? "But " + nm(theirs) + (theirs.length > 1 ? " go" : " goes") + " over to " + r.general : back ? count(back) + " of " + r.general + "'s men walk home" : "" });
     X.after = [{ t: 4, f: function () { radio(his.length ? nm(his).replace(/^t/, "T") + (his.length > 1 ? " are" : " is") + " with you, sir. They heard every word." : "Nobody's moving, sir. They heard you. They're not coming."); } }];
-    if (his.length) X.after.push({ t: 11, f: function () { radio("Some of them are on their way to you now. Stay where you are."); } }, { t: 14, f: escort });
+    if (his.length) X.after.push({ t: 11, f: function () { radio("Some of them are on their way to you now. Stay where you are."); } }, { t: 14, f: function () { X.want = true; } });
     else if (r.border == null) X.after.push({ t: 11, f: function () { radio("Then it has to be somebody from outside, sir. Or the border."); } });
     r.his = his.length; return { his: his.map(function (u) { return u.name; }), theirs: theirs.map(function (u) { return u.name; }), share: r.heard.share, back: back };
   }
 
-  /* A FEW OF THEM COME TO HIM, two trucks and ten men on the one road there is, and stay beside him. */
+  /* A FEW OF THEM COME TO HIM: two lorries on the road that leads to him, a dozen men who climb out over the tailgate and
+     stay round him. They are people of this city like his agents (the war's own soldiers walk in formation at a parade's
+     pace, and stood seventeen metres off: the real engine, own.mjs). Into his car go as many as it has seats; the others
+     mount up again and go home. */
+  const E = { on: false, cars: [], men: [], P: null, s: 0, v: 0, end: 0, t: 0 }, V = 15, SPACE = 13;
   function escort() {
-    const r = R(), p = P(), K = CBZ.motorcade && CBZ.motorcade.kit, A = CBZ.army; if (!r || !p || !p.pos || !A || !A.spawnForce || X.F) return; let from = null, bd = 1e9; const rs = (CBZ.city && CBZ.city.arena && CBZ.city.arena.roads) || [];
-    for (let i = 0; i < rs.length; i++) { const q = rs[i]; if (!q || !isFinite(q.x)) continue; const half = Math.max(0, (q.len || 0) / 2 - 10); for (let s = -half; s <= half; s += 45) { const at = { x: q.x + (q.vertical ? 2 : s), z: q.z + (q.vertical ? s : 2) }, d = dist(at, p.pos); if (d < 170 || d > 420) continue; const w = Math.abs(d - 240) + (CBZ.leave && CBZ.leave.unseen && !safe(function () { return CBZ.leave.unseen({ x: at.x, y: 0, z: at.z }); }, true) ? 300 : 0); if (w < bd) { bd = w; from = at; } } }
-    if (!from) return; const way = K && K.roadRoute ? safe(function () { return K.roadRoute(from, { x: p.pos.x, z: p.pos.z }); }, null) : null, pts = way && way.pts && way.pts.length > 1 ? way.pts : [from, { x: p.pos.x, z: p.pos.z }], to = pts[Math.min(1, pts.length - 1)];
-    X.F = safe(function () { return A.spawnForce({ side: r.seat, nation: r.seat, hostile: "never", name: "the President's own", units: ["hmmwv*2", "men*10"], training: "elite", gun: "carbine", at: from, heading: Math.atan2(to.x - from.x, to.z - from.z), order: { type: "route", route: pts, dismount: true } }); }, null); X.FS = { way: true, t: 0, x: p.pos.x, z: p.pos.z };
+    const r = R(), p = P(), K = CBZ.motorcade && CBZ.motorcade.kit, J = CBZ.presJunta && CBZ.presJunta.kit, G = CBZ.roadGraph; if (!r || !p || !p.pos || !J || !K || !G || E.on) return; let from = null, bd = 1e9; const rs = (CBZ.city && CBZ.city.arena && CBZ.city.arena.roads) || [];
+    for (let i = 0; i < rs.length; i++) { const q = rs[i]; if (!q || !isFinite(q.x)) continue; const half = Math.max(0, (q.len || 0) / 2 - 10); for (let s = -half; s <= half; s += 45) { const at = { x: q.x + (q.vertical ? 2 : s), z: q.z + (q.vertical ? s : 2) }, d = dist(at, p.pos); if (d < 170 || d > 460) continue; const w = Math.abs(d - 240) + (CBZ.leave && CBZ.leave.unseen && !safe(function () { return CBZ.leave.unseen({ x: at.x, y: 0, z: at.z }); }, true) ? 300 : 0); if (w < bd) { bd = w; from = at; } } }
+    if (!from) return false; const way = safe(function () { return K.roadRoute(from, { x: p.pos.x, z: p.pos.z }); }, null); if (!way || !way.pts || way.pts.length < 2) return false; const path = safe(function () { return G.path(way.pts, way.radii && way.radii.length === way.pts.length ? way.radii : way.pts.map(function () { return 6; })); }, null); if (!path || !(path.len > 40)) return false;
+    // they stop on the road, where it comes nearest to him, and not on the lawn
+    let end = path.len, best = 1e9; for (let s = 30; s <= path.len; s += 3) { const a = G.pathAt(path, s), d = Math.hypot(a.x - p.pos.x, a.z - p.pos.z) + (CBZ.roadSegmentAt && !CBZ.roadSegmentAt(a.x, a.z, 1) ? 400 : 0); if (d < best) { best = d; end = s; } }
+    const n = CBZ.deviceClass === "phone" || CBZ.isMobileDevice ? 4 : 6; Object.assign(E, { on: true, cars: [], men: [], P: path, s: SPACE + 8, v: 8, end: Math.max(SPACE + 12, end - 2), t: 0, out: false });
+    for (let i = 0; i < 2; i++) { const a = G.pathAt(path, Math.max(0, E.s - i * SPACE)), c = J.lorry({ x: a.x, z: a.z, h: a.h }); if (!c) continue; c._junta = false; const m = own(J, a.x, a.z); if (m && K.seatIn) safe(function () { K.seatIn(c, m, "driver"); }); E.cars.push({ car: c, off: -i * SPACE, driver: m, men: n, t: 0.6 + i * 0.35 }); }
+    if (!E.cars.length) { E.on = false; return false; } return true;
   }
-  function keepClose(dt) {
-    const F = X.F, q = X.FS, p = P(), A = CBZ.army; if (!F || !q || !p || !p.pos) return; const st = safe(function () { return A.status(F); }, null); q.t += dt; if (!st || !st.ready) { if (q.t > 40) X.F = null; return; } if (!(st.men > 0)) { X.F = null; return; }
-    const d = Math.hypot(st.x - p.pos.x, st.z - p.pos.z); if (d > 520) { safe(function () { A.disband(F); }); X.F = null; return; }
-    if (q.way) { if (d < 34 || q.t > 90) { q.way = false; q.o = 0; const r = R(); if (r && !r.told.arrived) { r.told.arrived = 1; radio("They're yours, Mr. President. They go where you go."); } } else return; }
-    if ((q.o = (q.o || 0) - dt) > 0 || p.driving || st.contact) return; q.o = 3; if (q.set && Math.hypot(q.x - p.pos.x, q.z - p.pos.z) < 11) return; q.set = true; q.x = p.pos.x; q.z = p.pos.z; const a = p.vx || p.vz ? Math.atan2(p.vx, p.vz) : 0;
-    safe(function () { A.orderForce(F, { type: d > 60 ? "move" : "hold", at: { x: p.pos.x - Math.sin(a) * 6, z: p.pos.z - Math.cos(a) * 6 }, heading: a }); });
+  function own(J, x, z, o) { const m = J.soldier(x, z, Object.assign({ src: "presrun" }, o || {})); if (!m) return null; m.organization = "military"; m._presStorm = false; m._campaignTarget = false; m._hisOwn = true; m._order = { kind: "own" }; return m; }
+  function lorryDown(q) { return !q.car || q.car.dead || q.car._husk || (q.car.engineHp != null && q.car.engineHp <= 0); }
+  function escortStep(dt) {
+    const p = P(), K = CBZ.motorcade.kit, J = CBZ.presJunta.kit, G = CBZ.roadGraph; E.t += dt; const r = R();
+    if (!E.out) {
+      const want = Math.min(V, Math.sqrt(2 * 2.6 * Math.max(0, E.end - E.s))); E.v = want > E.v ? Math.min(want, E.v + 2.4 * dt) : Math.max(want, E.v - 5 * dt); E.s = Math.min(E.end, E.s + E.v * dt); let live = 0;
+      for (const q of E.cars) { if (lorryDown(q)) continue; live++; const a = G.pathAt(E.P, Math.max(0, E.s + q.off)); safe(function () { K.poseCar(q.car, { x: a.x, z: a.z, h: a.h }, E.v); }); }
+      if (!live) { E.on = false; return; } if (E.s < E.end - 0.4) return; E.out = true; E.t = 0; for (const q of E.cars) if (!lorryDown(q)) { q.car.v = 0; q.car.vx = q.car.vz = 0; }
+    }
+    for (const q of E.cars) { if (!(q.men > 0) || lorryDown(q) || (q.t -= dt) > 0) continue; q.t = 0.55; q.men--; const a = J.tail(q.car, J.half + 0.7 + (q.men % 2) * 0.5), h = q.car.heading || 0, k = q.men % 3 - 1, m = own(J, a.x + Math.cos(h) * k * 0.6, a.z - Math.sin(h) * k * 0.6, { weapon: q.men % 4 ? "Rifle" : "SMG" }); if (m) E.men.push({ p: m, i: E.men.length, seen: 0 }); }
+    if (r && !r.told.arrived && E.men.length > 2) { r.told.arrived = 1; const m = E.men[0].p; if (CBZ.citySay && !m.dead) safe(function () { CBZ.citySay(m, "Mr. President! First Battalion. Where you go, we go.", "#f2e6c8", 3.2); }); }
+    // who is after him?
+    if ((E.lookT = (E.lookT || 0) - dt) <= 0) { E.lookT = 0.4; E.foe = null; const A = (CBZ.city && CBZ.city.playerActor) || p, L = CBZ.cityPeds || []; let b = 45; for (let i = 0; i < L.length; i++) { const q = L[i]; if (!q || q.dead || q.ko > 0 || !q.pos || q._hisOwn || !(q._presStorm || q.rage === A || q.rage === p || (q.rage && q.rage._hisOwn))) continue; const d = dist(q.pos, p.pos); if (d < b) { b = d; E.foe = q; } } }
+    const ang = p.vx || p.vz ? (E.a = Math.atan2(p.vx, p.vz)) : E.a || 0, B = CBZ.boarding, car = p.driving && p._vehicle; let left = 0;
+    for (let i = E.men.length - 1; i >= 0; i--) {
+      const e = E.men[i], q = e.p; if (!q || q.dead || !q.pos) { E.men.splice(i, 1); continue; } if (q.ko > 0) continue; left++; const d = dist(q.pos, p.pos);
+      if (B && B.seatOf && B.seatOf(q)) { if (!car && (e.t = (e.t || 0) - dt) < 0 && B.alight) { e.t = 2; safe(function () { B.alight(q); }); } continue; } if (q._cbzArc) continue;
+      if (car && B && B.board && d < 40) { if ((e.t = (e.t || 0) - dt) < 0 && e.i < 3) { e.t = 1.6; q._order = null; q.moveOrder = null; safe(function () { B.board(q, car, { role: "guard", run: true }); }); } if (e.i < 3) continue; }
+      q._order = q._order || { kind: "own" }; if (E.foe) { if (q.rage !== E.foe) { q.controlled = false; q.moveOrder = null; q.rage = E.foe; q.state = "fight"; } continue; } if (q.rage) { q.rage = null; if (q.state === "fight") q.state = "walk"; }
+      if (d > 130 && (!CBZ.leave || !CBZ.leave.unseen || safe(function () { return CBZ.leave.unseen(q.pos); }, true))) { q._order = null; if (CBZ.leave && CBZ.leave.go) safe(function () { CBZ.leave.go(q, { tag: "own" }); }); E.men.splice(i, 1); continue; }
+      // two rings of them: four close, the others further out, each at his own place
+      const ring = e.i < 4 ? 3.4 : 6.6, a = ang + (e.i < 4 ? e.i * Math.PI / 2 + 0.78 : (e.i - 4) * Math.PI / 4 + 0.39), x = p.pos.x + Math.sin(a) * ring, z = p.pos.z + Math.cos(a) * ring, dd = Math.hypot(x - q.pos.x, z - q.pos.z);
+      q.controlled = true; q.staffPost = null; q.path = null; q.pause = 0; if (q.state !== "fight") q.state = "walk"; q.moveOrder = { x: x, z: z, speed: dd > 9 ? 5.2 : dd > 2.5 ? 3.2 : dd > 0.7 ? 1.7 : 0, stop: 0.4, face: dd > 0.7 ? null : a, strafe: false, vffX: 0, vffZ: 0, leg: false, t: CBZ.now || 0 }; if (q.target && q.target.set) q.target.set(x, 0, z);
+    }
+    if (E.t > 12 && !left) escortOff();
   }
+  function escortOff() { E.on = false; for (const q of E.cars) if (q.driver && !q.driver.dead) { const K = CBZ.motorcade && CBZ.motorcade.kit; if (K && K.unseat) safe(function () { const h = q.car.heading || 0; K.unseat(q.driver, q.car.pos.x + Math.cos(h) * 2.2, q.car.pos.z - Math.sin(h) * 2.2); }); E.men.push({ p: q.driver, i: 99 }); } for (const e of E.men) { const q = e.p; if (!q || q.dead) continue; q._order = null; q.moveOrder = null; q.controlled = false; if (CBZ.leave && CBZ.leave.go) safe(function () { CBZ.leave.go(q, { tag: "own" }); }); } E.men = []; for (const q of E.cars) if (q.car) { q.car.persist = false; q.car.parked = true; q.car.abandoned = true; } E.cars = []; }
 
   // ---- one friend ---------------------------------------------------------------------------------------------
   function rel(a, b) { return CBZ.relations && CBZ.relations.get ? safe(function () { return +CBZ.relations.get(a, b); }, 0) : 0; }
@@ -212,13 +242,15 @@
   }
   function tell(r, k, at, line) { if (r.told[k] || r.t < at) return; r.told[k] = 1; const s = typeof line === "function" ? line() : line; if (s) radio(s); }
   function stop(why) { const r = R(); if (!r) return; r.on = false; r.over = why || "over"; X.after = null; X.abroad = X.asked = false; waiting(r).forEach(function (u) { goes(r, u, "his"); });       // (whoever still stood in barracks is the country's army again, whosever it is now)
-    if (X.F) { const F = X.F; X.F = null; safe(function () { CBZ.army.disband(F); }); } if (X.home) { X.home = false; if (CBZ.dissent && CBZ.dissent.leaveSeat) CBZ.dissent.leaveSeat(); } }
+    X.want = false; if (E.on) escortOff(); if (X.home) { X.home = false; if (CBZ.dissent && CBZ.dissent.leaveSeat) CBZ.dissent.leaveSeat(); } }
 
   function step(dt) {
-    const r = R(); if (!r || g.mode !== "city" || g.state !== "playing") return; dt = Math.min(0.1, dt || 0); verbs(); const p = P(); if (!p || !p.pos) return;
+    const r = R(); if (!r || g.mode !== "city" || g.state !== "playing") return; dt = Math.min(0.1, dt || 0); verbs(); if (!X.warm) warm(); const p = P(); if (!p || !p.pos) return;
     const below = !!(CBZ.presTunnel && CBZ.presTunnel.inside()); if (!below) r.t += dt;                    // (nobody tells him anything down there)
     if (X.after) for (let i = X.after.length - 1; i >= 0; i--) if ((X.after[i].t -= dt) <= 0) { const f = X.after[i].f; X.after.splice(i, 1); f(); }
-    if (X.F) keepClose(dt);
+    // (their lorry is a file too: they set out when it is there)
+    if (X.want && !E.on && CBZ.presJunta && CBZ.presJunta.kit) { if (!CBZ.presJunta.kit.ready()) CBZ.presJunta.kit.prepare(); else if ((X.tryT = (X.tryT || 0) - dt) <= 0) { X.tryT = 3; if (escort()) X.want = false; } }
+    if (E.on) escortStep(dt);
     if ((X.look -= dt) > 0) return; X.look = 0.5; if (r.ending === "found") { after(r); stop("found"); return; } const h = seat(); if (!h || h.id !== r.seat) { stop("no longer President"); return; } if (p.dead) return;
     if (day() !== r.lastDay) { r.lastDay = day(); newDay(r); }
     if (!below) { won(r, p); if (!r.on) return; border(r, p); if (!r.on) return; }
@@ -233,6 +265,6 @@
     if (!r.asked && r.t > 38 && !r.told.ring) { r.told.ring = 1; const c = friend(), A = CBZ.phoneApps, q = c && ask(c), L = c && A && A.contacts ? (safe(function () { return A.contacts(); }, []) || []).filter(function (k) { return k.id === "leader:" + c; })[0] : null; if (q && A && A.ring) A.ring({ key: "presrun:" + c, id: "leader:" + c, name: L ? L.name : nameOf(c), role: nameOf(c), line: q.line, choices: q.choices, voicemail: "You're alive, they say. Ring me." }); }
   }
   if (CBZ.onUpdate) CBZ.onUpdate(39.33, step);
-  CBZ.presRun = { hunted: hunted, taken: taken, on: function () { return !!R(); }, start: start, near: near, words: words, begin: begin, heard: heard, ask: ask, friend: friend, stop: stop, step: step, share: function () { const r = R(); return r ? share(r) : null; }, _X: X, _R: R,
-    state: function () { const r = R() || book().presRun; return r ? { on: !!r.on, over: r.over || null, won: r.won || null, ending: r.ending || null, t: Math.round(r.t), heard: r.heard, units: r.units.map(function (u) { return u.name + ": " + (u.side || "waiting"); }), asked: r.asked, soldiers: [mil(r.seat) && mil(r.seat).soldiers, mil(r.rebels) && mil(r.rebels).soldiers], escort: !!X.F, hunted: !!hunted(), at: (near() || {}).id || null } : null; } };
+  CBZ.presRun = { hunted: hunted, taken: taken, on: function () { return !!R(); }, start: start, near: near, words: words, begin: begin, heard: heard, ask: ask, friend: friend, stop: stop, step: step, share: function () { const r = R(); return r ? share(r) : null; }, _X: X, _R: R, _E: E,
+    state: function () { const r = R() || book().presRun; return r ? { on: !!r.on, over: r.over || null, won: r.won || null, ending: r.ending || null, t: Math.round(r.t), heard: r.heard, units: r.units.map(function (u) { return u.name + ": " + (u.side || "waiting"); }), asked: r.asked, soldiers: [mil(r.seat) && mil(r.seat).soldiers, mil(r.rebels) && mil(r.rebels).soldiers], escort: E.on ? { out: E.out, men: E.men.length, m: E.out ? null : Math.round(E.end - E.s) } : !!X.want, hunted: !!hunted(), at: (near() || {}).id || null } : null; } };
 })();
