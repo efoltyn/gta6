@@ -1146,16 +1146,21 @@
   function converse(m, source, onDone) {
     ++SAY_TOKEN;                         // a pending "clear the last reply" must not eat this conversation
     const phone = source === "phone";
-    const who = speaker(m.who, phone);
+    // on the speaker the voice comes out of the telephone on the desk, and he
+    // says who he is: drawn at your hand, his words stood on the face of
+    // whoever was next to you (page run 2026-12-22)
+    // ("This is ...": a line that begins with a man's own name is taken for narration and dropped, systems/speech.js)
+    const loud = phone && LINE.speaker && ROOM.phone ? deskVoice(m) : null;
+    const who = loud || speaker(m.who, phone);
     const gate = m.yes.order ? btn(m.yes.order) : { ok: true };
-    let line = clean(m.line), choices;
+    let line = (loud ? "This is " + loud.name + ". " : "") + clean(m.line), choices;
     if (gate.ok) choices = [{ id: "yes", label: clean(m.yes.label) }, { id: "no", label: clean(m.no.label) }];
     else { line += " " + cantLine(m, gate.why); choices = [{ id: "no", label: clean(m.no.label) }]; }
     // who is talking, in the world: the voice on the line, or the aide at the desk
-    const by = phone ? "phone" : (AIDE.ped && !AIDE.ped.dead ? AIDE.ped : null);
+    const by = loud || (phone ? "phone" : (AIDE.ped && !AIDE.ped.dead ? AIDE.ped : null));
     // the answers ride on the man who asked, or on the handset in your hand
     // (campaign_ui.js pins them in the verb registry: E, hold E, the wheel)
-    const meta = by === "phone" ? { phone: true, at: phoneWorld() } : { actor: by };
+    const meta = by === "phone" ? { phone: true, at: phoneWorld() } : loud ? { at: phoneWorld() } : { actor: by };
     // A MATTER OF STATE IS A CINEMATIC DECISION (campaign_ui.js): the answers
     // round the d-pad, a bar running out. Silence lets it lapse (ignore()).
     if (m.topic !== "schedule" && (m.kind === "security" || m.urgent || /^(general|bureau|foreign)$/.test(m.who.role))) {
@@ -1173,7 +1178,8 @@
       };
       if (CBZ.sayThen) CBZ.sayThen(by, line, function (last) {
         if (tok0 !== SAY_TOKEN) return;
-        if (CBZ.citySay && by && typeof by === "object") { try { CBZ.citySay(by, last, "#e8e2cf", 4.4); } catch (e) {} }
+        if (loud && CBZ.speech) { try { CBZ.speech.say(loud, last, { secs: 4.4, force: true, important: true }); } catch (e) {} }   // (heard though the desk is behind you)
+        else if (CBZ.citySay && by && typeof by === "object") { try { CBZ.citySay(by, last, "#e8e2cf", 4.4); } catch (e) {} }
         else { try { UI.say(who, last, [], meta); } catch (e) {} }
         done();
       });
@@ -1213,6 +1219,8 @@
     }
   }
   let SAY_TOKEN = 0;
+  // the telephone as somebody who speaks (systems/speech.js takes any thing with a place)
+  function deskVoice(m) { return { name: speaker(m.who, false).split(",")[0], pos: phoneWorld(), headY: 0.12 }; }
   function clearSay() { const UI = CBZ.campaignUI; if (UI && UI.clearDialogue) { try { UI.clearDialogue(); } catch (e) {} } }
 
   // ============================================================
@@ -2154,6 +2162,7 @@
     if (AIDE.m.visit) { visitTalk(ped, AIDE.m); return true; }
     converse(AIDE.m, "aide", function () {
       AIDE.talking = false;
+      M.holdUntil = Math.max(M.holdUntil, CLOCK + 6);               // (his last words first, then the telephone)
       M.later.push({ at: CLOCK + 2.6, fn: function () {
         if (AIDE.ped !== ped || AIDE.phase !== "talk") return;
         aideOut();
