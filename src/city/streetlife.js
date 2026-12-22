@@ -2018,6 +2018,8 @@
         if (!standing && d < 1) { const f = vx * gFX[g] + vz * gFZ[g]; if (f < 0) { vx -= gFX[g] * f; vz -= gFZ[g] * f; } }
         const l = Math.hypot(vx, vz); if (l > vmax) { vx *= vmax / l; vz *= vmax / l; }
       }
+      // (nobody changes his pace from one frame to the next: 4 m/s a second, a frightened man at once)
+      if (!flee) { const ax = vx - S.vx[r], az = vz - S.vz[r], l = Math.hypot(ax, az), m = Math.max(0.2, 4 * dt); if (l > m) { vx = S.vx[r] + ax * m / l; vz = S.vz[r] + az * m / l; } }
       S.y[r] += (mTY[r] - S.y[r]) * Math.min(1, dt * 6);
       const sp = Math.hypot(vx, vz);
       // a body ahead of its slot still walks: carry the group's pace
@@ -2030,8 +2032,7 @@
       else yawT = standing ? mFace[r] : Math.atan2(gFX[g], gFZ[g]);
       let dy = yawT - S.yaw[r];
       dy = ((dy + Math.PI) % TAU + TAU) % TAU - Math.PI;
-      // (close by the card turns him; far off, where a beat is long, he is set)
-      if (dt < 0.13) S.turn[r] = Math.abs(dy) < 0.02 ? 0 : clamp(dy / 0.15, -5, 5); else S.yaw[r] += clamp(dy, -6 * dt, 6 * dt);
+      S.turn[r] = Math.abs(dy) < 0.02 ? 0 : clamp(dy / 0.15, -5, 5);      // (the card turns him there)
       // the clip
       const scale = S.scale[r] || 1;
       if (moving && speed > 0.25) {

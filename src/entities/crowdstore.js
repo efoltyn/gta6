@@ -1531,7 +1531,8 @@
       if (lf === DEAD) { const li = L.add(S.x[r], S.y[r], S.z[r], S.yaw[r], S.look[r], CLIP.down, 0, 0, S.scale[r]); if (li >= 0) LROW[li] = r; continue; }
       const rate = S.rate[r];
       let ph = S.pnow[r] ? S.phase[r] - now * rate : S.phase[r];
-      let x = S.x[r], z = S.z[r];
+      let x = S.x[r], z = S.z[r], yaw = S.yaw[r], turn = S.turn[r];
+      if (turn) { const a = Math.min(0.15, Math.max(0, CLOCK - S.posT[r])); yaw += turn * a; turn *= (0.15 - a) / 0.15; }      // (cut in the middle of his turn: the rest of it)
       if ((S.vx[r] !== 0 || S.vz[r] !== 0) && S.posT[r] > 0) {
         // a moving body is written every few ticks (an owner's far band, this
         // file's 10 Hz runners): draw it on along its velocity from when it
@@ -1539,8 +1540,8 @@
         const age = Math.min(0.6, Math.max(0, CLOCK - S.posT[r]));
         x += S.vx[r] * age; z += S.vz[r] * age; ph += age * rate;
       } else if (G.beat && S.pnow[r]) ph += Math.min(0.6, Math.max(0, CLOCK - S.posT[r])) * rate;
-      const li = L.add(x, S.y[r], z, S.yaw[r], S.look[r], S.clip[r], ph, rate, S.scale[r], S.vx[r], S.vz[r], 0, S.turn[r]);
-      if (li >= 0) { LROW[li] = r; if (TAP) TAP(r, G, x, z, S.yaw[r], S.vx[r], S.vz[r], S.turn[r]); }
+      const li = L.add(x, S.y[r], z, yaw, S.look[r], S.clip[r], ph, rate, S.scale[r], S.vx[r], S.vz[r], 0, turn);
+      if (li >= 0) { LROW[li] = r; if (TAP) TAP(r, G, x, z, yaw, S.vx[r], S.vz[r], turn); }
     }
     L.commit(cam && cam.isCamera ? cam : null);
     // who the GPU actually drew this cut: what they hold is drawn with them, never before them

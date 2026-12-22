@@ -5,6 +5,7 @@
      street    in Rivergate's main street, looking along it
      highway   at the coach stop, looking along the highway
      avenue    (without frontier=1) the longest street of the city
+     walk      down the footway through the people: who turns from a crowd member into a body, and back
      :30 (the default, a phone's frame), :60, :24, :uneven (33 33 50 33 17 33 ms, as a phone really has them)
 
    240 frames one after another. For every car and person within 500 m that the camera sees, the place it is
@@ -30,10 +31,10 @@
   try {
     // ---- where, and which way
     let eye, to; const road = () => { const L = (A.roads || []).filter((r) => r.len > 300 && !r.elevated && r.deckLo == null).sort((a, b) => b.len - a.len)[0], v = L.vertical, c = v ? L.z : L.x; return [v ? [L.x + L.w / 2 + 1.5, c - L.len * 0.2] : [c - L.len * 0.2, L.z + L.w / 2 + 1.5], v ? [L.x, c + L.len * 0.4] : [c + L.len * 0.4, L.z]]; };
-    if (where === "street" && F && F.towns) { const T = F.towns.find((t) => /river/i.test(t.name)) || F.towns[0], L = T.layout, m = (L && L.main) || (L && L.lanes && L.lanes[0] && L.lanes[0].pts) || null; if (m && m.length > 3) { const i = Math.floor(m.length * 0.12), j = Math.min(m.length - 1, i + 14), a = (q) => (Array.isArray(q) ? q : [q.x, q.z]); eye = a(m[i]); to = a(m[j]); const dx = to[0] - eye[0], dz = to[1] - eye[1], l = Math.hypot(dx, dz) || 1; eye = [eye[0] + dz / l * 5.5, eye[1] - dx / l * 5.5]; } out.town = T.name; }
+    if ((where === "street" || where === "walk") && F && F.towns) { const T = F.towns.find((t) => /river/i.test(t.name)) || F.towns[0], L = T.layout, m = (L && L.main) || (L && L.lanes && L.lanes[0] && L.lanes[0].pts) || null; if (m && m.length > 3) { const i = Math.floor(m.length * 0.12), j = Math.min(m.length - 1, i + 14), a = (q) => (Array.isArray(q) ? q : [q.x, q.z]); eye = a(m[i]); to = a(m[j]); const dx = to[0] - eye[0], dz = to[1] - eye[1], l = Math.hypot(dx, dz) || 1; eye = [eye[0] + dz / l * 5.5, eye[1] - dx / l * 5.5]; } out.town = T.name; }
     if (where === "highway" && F) { const q = F.stop || { x: 648, z: -683 }, s = window.__smAt || [q.x - 6, q.z, q.x + 420, q.z - 14]; eye = [s[0], s[1]]; to = [s[2], s[3]]; }
     if (!eye) [eye, to] = road();
-    const yaw = Math.atan2(-(to[0] - eye[0]), -(to[1] - eye[1])), stand = () => { P.pos.x = eye[0]; P.pos.z = eye[1]; P.pos.y = Y(eye[0], eye[1]); if (C.cam) { C.cam.yaw = yaw; C.cam.pitch = 0.04; } };
+    const yaw = Math.atan2(-(to[0] - eye[0]), -(to[1] - eye[1])), walk = where === "walk" ? 1.6 : 0; let gone = 0; const stand = () => { const q = Math.min(1, gone / Math.hypot(to[0] - eye[0], to[1] - eye[1])); P.pos.x = eye[0] + (to[0] - eye[0]) * q; P.pos.z = eye[1] + (to[1] - eye[1]) * q; P.pos.y = Y(eye[0], eye[1]); if (C.cam) { C.cam.yaw = yaw; C.cam.pitch = 0.04; } };
     // (nobody is made in plain sight: look the other way first, until the street has filled)
     stand(); if (C.streamTick) try { C.streamTick(true); } catch (e) {} for (let i = 0; i < 150; i++) { stand(); if (C.cam) C.cam.yaw = yaw + Math.PI; frame(); if (i % 15 === 0) await new Promise((r) => setTimeout(r, 0)); } for (let i = 0; i < 60; i++) { stand(); frame(); if (i % 15 === 0) await new Promise((r) => setTimeout(r, 0)); }
     // ---- what is drawn
@@ -49,7 +50,7 @@
       const t = clock(), S = C.crowds && C.crowds.S; for (const [r, q] of cut) if (q.on && (!S || !S.drawn || S.drawn[r])) { const a = Math.min(0.6, Math.max(0, t - q.t)); put("w" + r, "walker", "row " + r, q.x + q.vx * a, S && S.y ? S.y[r] : 0, q.z + q.vz * a, q.yaw + q.turn * Math.min(0.15, a)); }
       for (const [k, L] of [["dog", C.cityDogs], ["animal", C.cityAnimals], ["animal", C.cityWildlife]]) for (const p of Array.isArray(L) ? L : []) { const g = p && (p.group || p.mesh); if (!g || !g.matrixWorld || !shown(g)) continue; const m = world(g); put(p._smId || (p._smId = "a" + (C._smSeq = (C._smSeq || 0) + 1)), k, p.kind || p.species || "", m[0], m[1], m[2], m[3]); }
     };
-    for (n = 0; n < N; n++) { stand(); dts.push(frame()); read(); if (n % 20 === 0) await new Promise((r) => setTimeout(r, 0)); }
+    for (n = 0; n < N; n++) { gone += walk / 30; stand(); dts.push(frame()); read(); if (n % 20 === 0) await new Promise((r) => setTimeout(r, 0)); }
     if (C.crowds && C.crowds._tap) C.crowds._tap(null);
     // ---- how smooth was it
     const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), mid = (L) => { const q = L.slice().sort((a, b) => a - b); return q.length ? q[q.length >> 1] : 0; }, ends = { gone: [], came: [] };
