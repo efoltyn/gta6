@@ -55,7 +55,7 @@
       beam(k,a,b,c,a1,b1,c1,t){const L=Math.hypot(a1-a,b1-b,c1-c),g=new THREE.BoxGeometry(t,t,L),q=new THREE.Object3D();q.position.set((a+a1)/2,(b+b1)/2,(c+c1)/2);q.lookAt(a1,b1,c1);q.updateMatrix();g.applyMatrix4(q.matrix);set(k,g);},
     };};
     // ---- the quay: a coping of dressed stone where the ground stops, its wall going down, bollards, ladders, tyres
-    const rim=F.rim(lay).map(p=>[p[0]-x0,p[1]-z0]);
+    const rim=D.beach?[]:F.rim(lay).map(p=>[p[0]-x0,p[1]-z0]);
     let run=0;
     for(let i=0;i+1<rim.length;i++){
       const [ax,az]=rim[i],[cx,cz]=rim[i+1],L=Math.hypot(cx-ax,cz-az),ry=Math.atan2(-(cz-az),cx-ax),mx=(ax+cx)/2,mz=(az+cz)/2,T=thing(mx,mz,ry,0);
@@ -65,8 +65,8 @@
       if(i%3===0)T.ring("tyre",.3,-.42,.78,.36,.13,0,0);
     }
     // ---- the piers: planks on piles, straight out, square to the world so a foot finds them
-    for(const [px,pz,dx,dz,len] of D.piers||[]){
-      const w=3.2,top=.4,n=Math.round(len/.34),y0=SEA();
+    for(const [px,pz,dx,dz,len,wide] of D.piers||[]){
+      const w=wide||3.2,top=.4,n=Math.round(len/.34),y0=SEA();
       for(let i=0;i<n;i++){const t=(i+.5)*.34,j=H(px+i,pz,0xb1);K.box(j<.7?"plank":"plankB",px+dx*t,top-.03,pz+dz*t,dx?.31:w,.055,dz?.31:w,(j-.5)*.02);}
       for(const s of [-1,1]){K.box("joist",px+dx*len/2+(dz?s*(w/2-.25):0),top-.17,pz+dz*len/2+(dx?s*(w/2-.25):0),dx?len:.2,.22,dz?len:.2);
         for(let t=1.2;t<len;t+=4.4){const x=px+dx*t+(dz?s*(w/2-.12):0),z=pz+dz*t+(dx?s*(w/2-.12):0),up=H(x,z,0xb2)<.5;K.cyl("pile",x,(up?1.15:.36)/2-2.6,z,.15,.17,(up?1.15:.36)+5.2,9);if(up)K.cyl("rope",x,1.0,z,.19,.19,.14,9);K.solid(x-.17,x+.17,z-.17,z+.17,top,up?1.2:top+.02);}}
@@ -74,6 +74,13 @@
       K.box("joist",px+dx*-.7,.14,pz+dz*-.7,dx?1.1:w,.28,dz?1.1:w);
       for(const t of [len*.35,len*.8]){K.box("fishbox",px+dx*t+(dz?w/2-.5:0),top+.17,pz+dz*t+(dx?w/2-.5:0),.75,.34,.5);}
       F.lightAt?.(A,x0+px+dx*(len-2),4.2,z0+pz+dz*(len-2),0);K.cyl("pile",px+dx*(len-1.2)+(dz?1.3:0),2.4,pz+dz*(len-1.2)+(dx?1.3:0),.07,.08,4.2,8);K.box("lampOn",px+dx*(len-1.2)+(dz?1.3:0),4.4,pz+dz*(len-1.2)+(dx?1.3:0),.28,.26,.28);
+    }
+    // a pleasure pier: a rail and a string of lamps down both sides
+    for(const [px,pz,dx,dz,len,wide] of D.piers||[])if(wide&&wide<20)for(const s of [-1,1]){
+      const o=wide/2-.12;for(let t=3;t<len;t+=3){const x=px+dx*t+(dz?s*o:0),z=pz+dz*t+(dx?s*o:0);K.box("white",x,.95,z,.09,1.1,.09);if(Math.round(t)%12===0){K.box("steel",x,2.4,z,.08,2.6,.08);K.box("lampOn",x,3.78,z,.26,.26,.26);}}
+      for(const y of [1.0,1.46])K.box("white",px+dx*len/2+(dz?s*o:0),y,pz+dz*len/2+(dx?s*o:0),dx?len-4:.06,.06,dz?len-4:.06);
+      const a=[px+dx*2+(dz?s*o:0),pz+dz*2+(dx?s*o:0)],b=[px+dx*len+(dz?s*o:0),pz+dz*len+(dx?s*o:0)];K.solid(Math.min(a[0],b[0])-.06,Math.max(a[0],b[0])+.06,Math.min(a[1],b[1])-.06,Math.max(a[1],b[1])+.06,.4,1.5);
+      for(let t=12;t<len;t+=36)F.lightAt?.(A,x0+px+dx*t+(dz?s*o*.7:0),4.2,z0+pz+dz*t+(dx?s*o*.7:0),0);
     }
     for(const [kind,x,z,ry,k] of D.boats||[]){
       const T=thing(x,z,ry,SEA()+.02),[hw,hl,h]=BOATS[kind](T,k),c=Math.abs(Math.cos(ry)),s=Math.abs(Math.sin(ry)),X=hw*c+hl*s,Z=hw*s+hl*c;K.solid(x-X,x+X,z-Z,z+Z,SEA()-.6,SEA()+h*(kind==="dory"?1:.45));

@@ -94,6 +94,7 @@
       const n=A.shopLots.length,lay=F.layoutOf?.(i);
       if(lay){
         lay.ground=!!F.townGround;
+        if(lay.def.tall)cfg.skyline={townMax:lay.def.tall};if(lay.def.wealth!=null)cfg.wealth=lay.def.wealth;
         Object.assign(cfg,{layout:lay,palette:lay.def.palette,biome:lay.def.biome,plan:"grid",fringe:false,wants:null});
         town.layout=lay;
       }

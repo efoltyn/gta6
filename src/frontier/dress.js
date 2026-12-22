@@ -24,6 +24,33 @@
     return out;
   }
   F.along=along;
+  /* A STREET'S THINGS ARE ONE DRAW. The kit makes a mesh a colour and a town asks
+     for sixty colours. Whatever is plain paint (no picture, no glow, not see-through)
+     goes into one mesh with its colour in the vertices; what casts no shadow into a
+     second. Call it in place of K.finish. */
+  F.finishPaint=(K,mats,shadow)=>{
+    const lists={painted:[],paintedFlat:[]};
+    for(const k of Object.keys(K.bk)){
+      const m=mats[k];if(!m||m.map||m.transparent||m.polygonOffset||(m.emissive&&m.emissive.getHex()))continue;
+      for(const g of K.bk[k])lists[shadow&&shadow[k]===false?"paintedFlat":"painted"].push([g,m.color]);delete K.bk[k];
+    }
+    const grp=K.finish(mats,shadow),P=C.airfieldParts;PAINT||(PAINT=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,name:"frontier-paint"}));
+    for(const k in lists){
+      const L=lists[k];if(!L.length)continue;
+      // (the kit's merger unindexes every piece in order and keeps no colours: they are laid on after it)
+      const n=L.map(([g])=>g.index?g.index.count:g.attributes.position.count),c=new Uint8Array(n.reduce((a,b)=>a+b,0)*3);let o=0;
+      L.forEach(([g,q],i)=>{
+        const v=[q.r,q.g,q.b].map(x=>x*255),m=g.userData&&g.userData.mottle,P=g.attributes.position,I=g.index;      // (mottle: a heap is not one colour)
+        for(let k=0;k<n[i];k++,o+=3){let f=1;if(m){const j=I?I.getX(k):k,h=H(Math.round(P.getX(j)*1.7),Math.round(P.getZ(j)*1.7),Math.round(P.getY(j)*2));f=1+m*(h-.45);}for(let a=0;a<3;a++)c[o+a]=Math.max(0,Math.min(255,Math.round(v[a]*f)));}
+      });
+      const g=P.mergeGeos(L.map(q=>q[0]));if(!g||g.attributes.position.count*3!==c.length){console.error("[frontier] paint merge",town0(K),g&&g.attributes.position.count,c.length/3);continue;}
+      g.setAttribute("color",new THREE.BufferAttribute(c,3,true));g.deleteAttribute("uv");
+      const m=new THREE.Mesh(g,PAINT);m.name=k;m.castShadow=k==="painted";m.receiveShadow=true;m.matrixAutoUpdate=false;m.updateMatrix();m.userData.outskirts=k;grp.add(m);
+    }
+    grp.updateMatrixWorld(true);return grp;
+  };
+  const town0=K=>Math.round(K.ox)+","+Math.round(K.oz);
+  let PAINT=null;
   F.townExtras=(A,town,lay)=>{
     const D=lay.def,x0=town.x,z0=town.z,all=lay.lots.concat(lay.dead),R=lay.rect;
     const keep=all.map(box);
@@ -35,10 +62,12 @@
       &&lay.lanes.every(s=>s.pts.every(p=>Math.hypot(p[0]-x,p[1]-z)>s.half+(s===own?.4:1.6)));
 
     // ---- the shops nobody opened: the shell, planks across the glass and the door
+    F.hulks?.(A,lay.dead.filter(l=>l.hulk));                                 // (whole derelict blocks: hulks.js)
     lay.dead.forEach((l,k)=>{
+      if(l.hulk&&F.hulks)return;
       const deep=!!l.door.nz,w=l.w-1,d=l.d-1,side=l.door.nz<0?0:l.door.nz>0?1:l.door.nx<0?2:3;
       const raise=()=>{
-        const b=C.cityMakeBuilding(A.root,l.cx,l.cz,w,d,1,[0x9a8258,0x8d7a5c,0xa08a66][k%3],side,{retail:true,stairs:false,dress:{style:"mainstreet",flavor:"desert"}});
+        const b=C.cityMakeBuilding(A.root,l.cx,l.cz,w,d,1,(D.biome==="desert"?[0x9a8258,0x8d7a5c,0xa08a66]:[0x5a4238,0x64574c,0x4c4a48])[k%3],side,{retail:true,stairs:false,dress:D.biome==="desert"?{style:"mainstreet",flavor:"desert"}:{style:"brick"}});
         if(!b||!C.outskirts?.Frame)return;
         const L=C.outskirts.mats(),half=(deep?w:d)/2,out=(deep?d:w)/2+.07,K=new C.outskirts.Frame(A.root,l.cx+l.door.nx*out,0,l.cz+l.door.nz*out,Math.atan2(l.door.nx,l.door.nz));
         for(let r=0;r<6;r++)for(const s of [-1,1])K.box((r+k+(s>0?1:0))%3?"plank":"plankB",s*half*.48,.42+r*.44,.02+.02*(r%2),half*.98,.26,.035,0,0,.035*((r*7+k*3+(s>0?2:0))%5-2));
@@ -55,6 +84,9 @@
     if(D.church)C.townKit?.church?.({root:A.root,x:x0+D.church.x,y:0,z:z0+D.church.z,nx:D.church.nx,nz:D.church.nz,w:16,d:22,name:town.name,style:D.church.style});
     if(D.church)keep.push({x0:x0+D.church.x-13,x1:x0+D.church.x+13,z0:z0+D.church.z-13,z1:z0+D.church.z+13});
     if(D.light){F.lighthouse?.(A,town,D.light);keep.push({x0:x0+D.light.x-6,x1:x0+D.light.x+11,z0:z0+D.light.z-6,z1:z0+D.light.z+6});}
+    if(D.border){F.borderPost?.(A,town,D.border);keep.push({x0:x0+D.border.x-22,x1:x0+D.border.x+12,z0:z0-20,z1:z0+20},{x0:x0+D.border.x-10,x1:x0+D.border.x+3,z0:z0-D.border.half,z1:z0+D.border.half});}
+    if(D.wheel)F.bigWheel?.(A,town,D.wheel);
+    if(D.gate){watergate(D.gate);for(const s of [-1,1])keep.push({x0:x0+D.gate.x+s*19-6,x1:x0+D.gate.x+s*19+6,z0:z0+D.gate.z-7,z1:z0+D.gate.z+7});}
     if(D.barn){C.outskirts?.barn?.({root:A.root,x:x0+D.barn.x,y:0,z:z0+D.barn.z,ry:D.barn.ry||0});keep.push({x0:x0+D.barn.x-12,x1:x0+D.barn.x+12,z0:z0+D.barn.z-14,z1:z0+D.barn.z+14});}
     if(D.stand){C.outskirts?.farmStand?.({root:A.root,x:x0+D.stand.x,y:0,z:z0+D.stand.z,ry:D.stand.ry||0});keep.push({x0:x0+D.stand.x-4,x1:x0+D.stand.x+4,z0:z0+D.stand.z-4,z1:z0+D.stand.z+4});}
     if(D.mill)keep.push({x0:x0+D.mill.x-3,x1:x0+D.mill.x+3,z0:z0+D.mill.z-3,z1:z0+D.mill.z+3});
@@ -74,7 +106,7 @@
       const L=O.mats(),K=new O.Frame(A.root,x0,0,z0,0),X=x=>x-x0,Z=z=>z-z0,poles=[];
       // poles down one side of the main road, three wires, a transformer now and then
       for(const ln of lines){
-        if(!ln.main)continue;
+        if(!ln.main||D.poles===0)continue;
         const sg=D.poles||1;let last=null;
         along(ln.pts,38,6).forEach((p,i)=>{
           let at=null;
@@ -108,11 +140,12 @@
       }
       if(D.woods&&D.woods.kind==="firSnow")for(const s of lay.lanes)berm(K,s);
       F.streetLife?.(K,A,town,lay,(x,z,r)=>clear(x,z,r)&&poles.every(q=>Math.hypot(q.x-x,q.z-z)>r+.4)&&!(D.stack&&Math.hypot(x-x0-D.stack.x,z-z0-D.stack.z)<4+r)&&F.routes.every(([a,b,u,v])=>x<Math.min(a,u)-12-r||x>Math.max(a,u)+12+r||z<Math.min(b,v)-12-r||z>Math.max(b,v)+12+r));
-      if(D.ghost)ghost(D.ghost);
+      for(const q of [].concat(D.ghost||[]))ghost(q);
       if(D.bay)F.harbour?.(K,A,town,lay);
+      if(D.wheel)F.resortNight?.(K,A,town,lay);
       if(D.mill)mill(K,D.mill);
       const own=Object.assign({},F.harbourPaints?.(L),F.streetPaints?.(L)),snowy=hex=>new THREE.MeshLambertMaterial({color:hex,map:F.streetSkin("trodden").map});
-      K.finish({...own,pole:L.paint(0x4a3d30),pin:L.paint(0x8f979a),can:L.paint(0x747b7e),wire:L.paint(0x16171a),joist:L.paint(0x3f372d),plank:L.paint(0x71624c),plankB:L.paint(0x5e513f),tinM:L.paint(0x9aa0a2),redM:L.paint(0x9a2f24),berm:snowy(0xf0f2f5),bermB:snowy(0xc9c4bb),
+      F.finishPaint(K,{...own,pole:L.paint(0x4a3d30),pin:L.paint(0x8f979a),can:L.paint(0x747b7e),wire:L.paint(0x16171a),joist:L.paint(0x3f372d),plank:L.paint(0x71624c),plankB:L.paint(0x5e513f),tinM:L.paint(0x9aa0a2),redM:L.paint(0x9a2f24),berm:snowy(0xf0f2f5),bermB:snowy(0xc9c4bb),
         brick:L.paint(0x7a4030),brickDk:L.paint(0x4d2d24),rust:L.paint(0x6e4430),steel:L.paint(0x4c4744),slag:L.paint(0x171615),conc:L.conc(0x7d766b)},{wire:false,ember:false,snow:false,berm:false,bermB:false,paper:false,paperB:false});
     };
     // the snow the plough threw up: long low banks along both sides of a street,
@@ -136,15 +169,31 @@
     }
     // the company's name along a brick wall, forty winters old
     function ghost(q){
-      const l=lay.lots.find(l=>l.pick&&l.pick.shopKind===q.on);if(!l||typeof document==="undefined")return;
+      const l=lay.lots.find(l=>l.pick&&(l.pick.shopKind===q.on||l.pick.name===q.on));if(!l||typeof document==="undefined")return;
       const c=document.createElement("canvas"),W=1024,h=112;c.width=W;c.height=h;const x=c.getContext("2d");x.clearRect(0,0,W,h);
       x.fillStyle="rgba(228,220,198,.86)";x.fillRect(0,0,W,6);x.fillRect(0,h-6,W,6);x.textAlign="center";x.textBaseline="middle";x.font="700 74px Georgia, 'Times New Roman', serif";x.fillText(q.text[0],W/2,h/2+2,W-40);
       x.globalCompositeOperation="destination-out";for(let i=0;i<900;i++){x.fillStyle="rgba(0,0,0,"+(.15+.6*H(i,3,1)).toFixed(2)+")";x.fillRect(H(i,1,2)*W,H(i,2,3)*h,2+H(i,4,5)*22,1+H(i,5,6)*3);}
       const t=new THREE.CanvasTexture(c);if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
       // on the side the highway sees first
-      const tx=-l.door.nz,tz=l.door.nx,far=s=>Math.hypot(l.cx+tx*s*5-x0,l.cz+tz*s*5-z0),s=far(1)<far(-1)?1:-1,run=(l.door.nx?l.d:l.w)/2-.75,deep=(l.door.nx?l.w:l.d)-3;
+      const tx=-l.door.nz,tz=l.door.nx,far=s=>Math.hypot(l.cx+tx*s*5-x0,l.cz+tz*s*5-z0),s=q.side||(far(1)<far(-1)?1:-1),run=(l.door.nx?l.d:l.w)/2-.75,deep=(l.door.nx?l.w:l.d)-3;
       const m=new THREE.Mesh(new THREE.PlaneGeometry(deep,deep*h/W),new THREE.MeshLambertMaterial({map:t,transparent:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}));
       m.position.set(l.cx+tx*s*(run+.05),3.55,l.cz+tz*s*(run+.05));m.rotation.y=Math.atan2(tx*s,tz*s);m.name="painted wall";A.root.add(m);
+    }
+    // the old river gate: two stone towers and an arch, the north road through it. The river moved; it did not
+    function watergate(m){
+      const O=C.outskirts;if(!O?.Frame)return;const L=O.mats(),K=new O.Frame(A.root,x0+m.x,0,z0+m.z,0),W=19;
+      for(const s of [-1,1]){
+        K.box("gst",s*W,1.4,0,11,2.8,11);K.box("gst",s*W,12,0,9.4,19,9.4);K.box("gdk",s*W,21.7,0,10.8,1.2,10.8);for(let i=0;i<4;i++)for(const q of [-1,1]){K.box("gst",s*W+(i-1.5)*2.9,23.1,q*4.9,1.7,1.7,.9);K.box("gst",s*W+q*4.9,23.1,(i-1.5)*2.9,.9,1.7,1.7);}
+        K.box("gst",s*W,22.4,0,9.6,.3,9.6);for(const y of [7,12.5,18])for(const q of [-1,1]){K.box("gbk",s*W,y,q*4.72,.7,2.3,.08);K.box("gbk",s*W+q*4.72,y,0,.08,2.3,.7);}for(const y of [5.2,10,15.4])K.box("gdk",s*W,y,0,9.7,.3,9.7);
+        for(let j=0;j<9;j++)for(const q of [-1,1])K.box("gdk",s*W-4.3+(j%3)*3.1+(j>2?.7:0),3.4+j*1.9,q*4.71,1.5+(j%2)*.6,.75,.05);
+        K.solid(s*W-5.5,s*W+5.5,-5.5,5.5,0,22);K.cyl("gdk",s*W-s*3,26.2,0,.07,.07,6,6);K.box("gred",s*W-s*3+1.1,28.2,0,2.2,1.3,.04);
+      }
+      // the arch: each stone as wide as its share of the curve, square to it
+      const RX=15.2,RY=7.6,n=23;for(let i=0;i<n;i++){const p=q=>[Math.cos(q)*RX,Math.sin(q)*RY],a=i/n*Math.PI,b=(i+1)/n*Math.PI,[ax,ay]=p(a),[ex,ey]=p(b),L=Math.hypot(ex-ax,ey-ay),z=Math.atan2(ay-ey,ax-ex);K.box(i%2?"gst":"gdk",(ax+ex)/2,6.4+(ay+ey)/2,0,L*1.12,i===11?3.3:2.7,6.6,0,0,z);}
+      K.box("gst",0,17.2,0,29,3.4,6);K.box("gdk",0,19.05,0,29.4,.4,6.6);for(let i=0;i<9;i++)for(const q of [-1,1])K.box("gst",(i-4)*3.2,19.9,q*2.9,1.7,1.4,.7);for(let i=0;i<8;i++)K.box("giron",(i-3.5)*3.2,14.9,-1.2,.16,1.9-Math.abs(i-3.5)*.25,.16);
+      K.box("gdk",0,17.3,3.05,7,2.2,.12);K.box("gst",0,17.3,3.14,6.2,1.5,.06);
+      K.finish({gst:L.conc(0x958d7c),gdk:L.conc(0x6f695c),gbk:L.paint(0x14130f),gred:L.paint(0x8f2b22),giron:L.paint(0x23211f)},{});
+      for(const s of [-1,1])F.lightAt?.(A,x0+m.x+s*12,4.6,z0+m.z+7,0);
     }
     // the wind pump that waters the rows: a lattice mast, a tail, a tank to fill
     function mill(K,m){
@@ -164,7 +213,7 @@
       for(let j=0;j<11;j++){const h=[3.4,3.1,1.2,.8,2.4,3.6,1.6,.6,1.1,2.8,3.2][j];K.box(j%3?"brick":"brickDk",hx-W-.35,h/2,hz-15+j*3,.4,h,3.02);K.solid(hx-W-.6,hx-W-.1,hz-16.5+j*3,hz-13.5+j*3,0,h);}
       K.bar("rust",hx-3,.3,hz-8,hx+5.5,2.2,hz-3,.3,.3);K.bar("steel",hx+1,.25,hz+3,hx-5,.4,hz+9,.26,.26);
       for(const [x,z] of [[4,9],[5.2,9.6],[-5,-11],[2,12.5]]){K.cyl("rust",hx+x,.5,hz+z,.32,.32,.9,12);K.solid(hx+x-.3,hx+x+.3,hz+z-.3,hz+z+.3,0,.95);}
-      for(const [x,z,r,h] of [[-34,10,15,6.5],[-26,24,11,4.6],[-42,-2,9,3.4]]){K.put("slag",F.lumps(r,h,r*.8).translate(s.x+x,-.1,s.z+z));K.solid(s.x+x-r*.62,s.x+x+r*.62,s.z+z-r*.5,s.z+z+r*.5,0,h*.62);}
+      for(const [x,z,r,h] of [[-34,10,15,9.5],[-24,25,10,6.4],[-43,-3,8.5,5]]){K.put("slag",F.lumps(r,h,r*.8).translate(s.x+x,-.1,s.z+z));K.solid(s.x+x-r*.62,s.x+x+r*.62,s.z+z-r*.5,s.z+z+r*.5,0,h*.62);}
     }
     if(C.sliceAt)C.sliceAt({minX:R.minX-30,maxX:R.maxX+30,minZ:R.minZ-12,maxZ:R.maxZ+12},raise,{name:"street "+town.name});else raise();
   };
