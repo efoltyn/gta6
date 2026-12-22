@@ -16,7 +16,7 @@
     const t=new THREE.CanvasTexture(c);if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;return new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({map:t,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.35}));
   }
   // a word on a board, hung at a place: F.board(A, text, wide, high, x, y, z, yaw, background, letters)
-  F.board=(A,text,w,h,x,y,z,ry,bg,fg)=>{const m=board(text,w,h,bg||"#e4dfd0",fg||"#22262a",512);m.position.set(x,y,z);m.rotation.y=ry||0;m.name="board";A.root.add(m);return m;};
+  F.board=(A,text,w,h,x,y,z,ry,bg,fg)=>{const m=board(text,w,h,bg||"#e4dfd0",fg||"#22262a",512);m.position.set(x,y,z);m.rotation.y=ry||0;m.name="board";m.userData.drawDist=Math.max(90,Math.min(1400,h*560));A.root.add(m);      /* (a line of letters is there while it is a pixel high) */return m;};
   F.borderPost=(A,town,at)=>{
     const O=C.outskirts;if(!O?.Frame||!F.finishPaint)return;
     const X=town.x+at.x,Z=town.z+(at.z||0),L=O.mats(),K=new O.Frame(A.root,X,0,Z,0);

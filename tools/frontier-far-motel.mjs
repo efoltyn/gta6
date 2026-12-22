@@ -13,8 +13,9 @@ const R = fileURLToPath(new URL("../", import.meta.url));
 globalThis.window = globalThis; globalThis.self = globalThis; globalThis.addEventListener = () => {};
 // a canvas that only knows its average colour (what a texture is from three hundred metres)
 const hex = (s) => { let m = /^#([0-9a-f]{3,6})$/i.exec(s); if (m) { let h = m[1]; if (h.length === 3) h = [...h].map((c) => c + c).join(""); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).concat(1); } m = /rgba?\(([^)]+)\)/.exec(s); if (m) { const q = m[1].split(",").map(Number); return [q[0], q[1], q[2], q[3] ?? 1]; } return null; };
-const canvas = () => { const c = { width: 64, height: 64, style: {}, avg: null, addEventListener() {}, toDataURL: () => "" };
-  const ctx = { fillRect(x, y, w, h) { const q = hex(String(ctx.fillStyle)); if (!q) return; const k = Math.min(1, Math.abs(w * h) / (c.width * c.height)) * q[3]; c.avg = c.avg ? c.avg.map((v, i) => v + (q[i] - v) * k) : q.slice(0, 3); }, measureText: () => ({ width: 10 }) };
+const canvas = () => { const c = { width: 64, height: 64, style: {}, avg: null, all: 0, addEventListener() {}, toDataURL: () => "" };
+  const ctx = { fillRect(x, y, w, h) { const q = hex(String(ctx.fillStyle)); if (!q) return; const s = Math.abs(w * h); c.all = Math.max(c.all, s); const k = Math.min(1, s / c.all) * q[3];      /* (the first is the whole of it, at whatever scale it is painted) */
+    c.avg = c.avg ? c.avg.map((v, i) => v + (q[i] - v) * k) : q.slice(0, 3); }, measureText: () => ({ width: 10 }) };
   const im = (a, b, w, h) => ({ data: new Uint8ClampedArray(4 * (w || a) * (h || b)), width: w || a, height: h || b });
   c.getContext = () => new Proxy(ctx, { get: (t, k) => k in t ? t[k] : k === "getImageData" || k === "createImageData" ? im : /^create/.test(String(k)) ? () => ({ addColorStop() {} }) : () => {} }); return c; };
 globalThis.document = { createElement: canvas, createElementNS: canvas, addEventListener() {}, body: { appendChild() {} }, head: { appendChild() {} }, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] };
@@ -26,7 +27,7 @@ for (const k of ["onUpdate", "onUpdateSorted", "onAlways", "onThirdDriving", "ad
 C.cmat = C.mat = C.lambert = (c) => new THREE.MeshLambertMaterial({ color: typeof c === "number" ? c : 0xffffff });
 for (const f of ["src/core/seed.js", "src/city/motel.js"]) load(f);
 const root = new THREE.Group(), city = { root, lots: [], shopLots: [] }; C.city = { arena: city };
-C.cityMotelStand(city, { name: "Motel", x: 0, z: 0, nx: 0, nz: 1, reach: 0 }); root.updateMatrixWorld(true);
+C.cityMotelStand(city, { name: "Motel", x: 0, z: 0, nx: 0, nz: 1, reach: 11.5 }); root.updateMatrixWorld(true);
 
 // every triangle of the court, by the piece it belongs to
 const T = [], V = [0, 1, 2].map(() => new THREE.Vector3()), col = new THREE.Color();
@@ -45,10 +46,10 @@ root.traverse((o) => {
   const box = new Map(); for (const t of mine) { t.k = find(t.k); let b = box.get(t.k); if (!b) box.set(t.k, b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]); for (let i = 0; i < 9; i++) { const j = i % 3; b[j] = Math.min(b[j], t.p[i]); b[j + 3] = Math.max(b[j + 3], t.p[i]); } }
   for (const t of mine) { const b = box.get(t.k), s = [b[3] - b[0], b[4] - b[1], b[5] - b[2]].sort((x, y) => x - y); t.s = s; }
   // a bush, a letter of the sign: its corners within forty centimetres are one (a pixel is that much, where this is first seen)
-  const cell = .4, at = new Map(), near = (t, i) => { const q = t.k + "|" + [0, 1, 2].map((j) => Math.round(t.p[i + j] / cell)).join(); let c = at.get(q); if (!c) at.set(q, c = [0, 0, 0, 0]); return c; };
+  const at = new Map(), near = (t, i) => { const cell = t.s[0] < .2 ? .22 : .4, q = t.k + "|" + [0, 1, 2].map((j) => Math.round(t.p[i + j] / cell)).join(); let c = at.get(q); if (!c) at.set(q, c = [0, 0, 0, 0]); return c; };
   const small = mine.filter((t) => t.s[2] < 1.7); for (const t of small) for (let i = 0; i < 9; i += 3) { const c = near(t, i); for (let j = 0; j < 3; j++) c[j] += t.p[i + j]; c[3]++; }
   for (const t of small) { const q = [0, 3, 6].map((i) => near(t, i)); t.gone = q[0] === q[1] || q[1] === q[2] || q[0] === q[2]; if (!t.gone) t.p = q.flatMap((c) => [c[0] / c[3], c[1] / c[3], c[2] / c[3]]); }
-  for (const t of mine) if (!t.gone && (t.s[1] >= .6 && t.s[2] >= .9 || t.s[2] > 5 && t.s[1] > .2)) T.push(t);
+  for (const t of mine) if (!t.gone && (t.s[1] >= .6 && t.s[2] >= .9 || t.s[2] > 3 && t.s[1] > .11)) T.push(t);
 });
 // what an eye outside sees
 const seen = new Float64Array(T.length), N = 420, S = 44 / N;
@@ -61,7 +62,12 @@ for (let a = 0; a < 24; a++) for (const e of [.04, .3, .7]) {
   });
   for (const i of I) if (i >= 0) seen[i]++;
 }
-const keep = T.filter((t, i) => seen[i] >= +(process.argv[2] || 24)), cols = [...new Set(keep.map((t) => t.c + " " + t.g))].sort().map((q) => q.split(" ").map(Number));
+const least = +(process.argv[2] || 24), pairs = new Map();
+// (half a panel is none: what shares an edge and a plane with a piece that is seen, stays)
+T.forEach((t, i) => { if (seen[i] < least) return; for (const k of edges(t)) pairs.set(k, 1); });
+function edges(t) { const v = [0, 3, 6].map((k) => t.p.slice(k, k + 3)), u = [0, 1, 2].map((j) => v[1][j] - v[0][j]), w = [0, 1, 2].map((j) => v[2][j] - v[0][j]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1, m = n.map((x) => Math.round(x / l * 20)).join(), q = v.map((p) => p.map((x) => Math.round(x * 50)).join()); return [[0, 1], [1, 2], [0, 2]].map(([a, b]) => t.c + "|" + m + "|" + [q[a], q[b]].sort().join("|")); }
+const area = (t) => { const u = [0, 1, 2].map((j) => t.p[j + 3] - t.p[j]), w = [0, 1, 2].map((j) => t.p[j + 6] - t.p[j]); return Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2; };
+const keep = T.filter((t, i) => seen[i] >= least || seen[i] >= 4 && t.s[2] < 1.7 && t.s[0] < .2 || area(t) > .12 && edges(t).some((k) => pairs.has(k))), cols = [...new Set(keep.map((t) => t.c + " " + t.g))].sort().map((q) => q.split(" ").map(Number));
 console.log(T.length + " triangles over half a metre, " + keep.length + " of them seen, " + cols.length + " colours");
 const by = {}; for (const t of keep) { const k = "#" + t.c.toString(16).padStart(6, "0") + " " + t.s.map((v) => v.toFixed(1)).join("x"); by[k] = (by[k] || 0) + 1; }
 if (process.argv[3]) console.log(Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 40).map((q) => q.join(": ")).join("\n"));

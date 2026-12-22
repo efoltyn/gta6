@@ -15,7 +15,7 @@
   const F=C&&C.frontier;
   if(!F)return;
   const YARDS=F.yards=[], H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5;
-  let FLAT=null;
+  let FLAT=null,IRON=null;
   F.crewYard=(A,c,lot)=>{
     const half=c.nz?7:6.5,dp=c.nz?6.5:7,ry=Math.atan2(c.nx,c.nz),ox=c.x+c.nx*dp,oz=c.z+c.nz*dp,co=Math.round(Math.cos(ry)),si=Math.round(Math.sin(ry));
     const W=(x,z)=>({x:ox+x*co+z*si,z:oz-x*si+z*co}),m=H(c.x,c.z,0x9a1)<.5?1:-1;      // m: which hand the fire is on
@@ -80,10 +80,11 @@
       const plain={},kinds={tin:L.corr(0x8a7a6a),tinB:L.corr(0x6f7a78),plank:L.paint(0x5b5347),plankB:L.paint(0x494237),timber:L.paint(0x3c352d),ply:L.paint(0x87795f),plyB:L.paint(0x6f634e),   /* (weathered, flat: the kit's grain ran down a 20 cm board as tiger stripes) */
         rust:L.paint(0x74402a),rustDk:L.paint(0x4d2f22),
         ember:L.glow(0xff6a1c,1),bulb:L.glow(0xffd890,.9),dark:L.paint(0x1a1a1b),bucket:L.paint(0xb9b4a4),bottle:L.paint(0x3f5a34),cloth:L.paint(0x5d5244),clothDk:L.paint(0x493f35),ash:L.paint(0x8a8a86),tyre:L.paint(0x17171a),iron:L.paint(0x4b4f55),oil:L.decal(0x17140f,-1,-2),bag:L.paint(0x141518)};
-      for(const k in R.bk){const q=kinds[k];if(!q||q.map||q.transparent||q.polygonOffset||q.emissive&&q.emissive.getHex())continue;
-        for(const g of R.bk[k]){const n=g.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)q.color.toArray(a,i*3);g.setAttribute("color",new THREE.BufferAttribute(a,3));(plain.flat||(plain.flat=[])).push(g);}
+      for(const k in R.bk){const q=kinds[k],iron=k==="tin"||k==="tinB",into=iron?"iron2":"flat";if(!q||q.map&&!iron||q.transparent||q.polygonOffset||q.emissive&&q.emissive.getHex())continue;
+        for(const g of R.bk[k]){const n=g.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)q.color.toArray(a,i*3);g.setAttribute("color",new THREE.BufferAttribute(a,3));(plain[into]||(plain[into]=[])).push(g);}
         delete R.bk[k];}
       if(plain.flat){R.bk.flat=plain.flat;kinds.flat=FLAT||(FLAT=new THREE.MeshLambertMaterial({vertexColors:true,name:"frontier-yard"}));}
+      if(plain.iron2){R.bk.iron2=plain.iron2;if(!IRON){IRON=L.corr(0x8a7a6a).clone();IRON.color.set(0xffffff);IRON.vertexColors=true;IRON.name="frontier-yard-iron";}kinds.iron2=IRON;}      // (the two tints of sheet iron share their waves)
       const made=R.finish(kinds,{bulb:false,oil:false});
       // (a bulb, an ember, a spot of oil: nothing past a hundred and seventy metres)
       Y.small=made&&made.children?made.children.filter(q=>/^(bulb|ember|oil)$/.test(q.name)):[];for(const q of Y.small){q.userData.dynamic=true;q.visible=false;}
