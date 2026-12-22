@@ -410,7 +410,31 @@
     if (!base) return null;
     const N = T.name.toUpperCase();
     const R = { retail: true };
-    const civic = {
+    /* OF EACH PAIR ALIKE, ONE LIVES ON SOMETHING ELSE. Brandt Crossing and
+       Kesh Junction were one crossroads twice, Harlan and Coyle Siding one
+       elevator twice, down to the last shop. Kesh Junction is where the road
+       to the hill kingdom leaves the highway: two monies, two kitchens, the
+       lorries waiting for their papers. Coyle Siding is where the plain's
+       cattle are sold and put on the train. */
+    const OWN = {
+      keshjunction: { subtitle: "Border Town", accent: 0x1f6f7b, sign: "#ffe2a0",
+        civic: [{ name: "DINAR & DOLLAR EXCHANGE", storeys: 2, color: 0xd2b27a, shopKind: "bank", opts: { retail: true, facade: "office" }, lotKind: "shop" },
+                { name: "THE LAST ROUND", storeys: 2, color: 0x8a5a3c, shopKind: "bar", opts: R, lotKind: "shop" }],
+        commercial: [{ name: "KESH ROAD LORRY PARTS", storeys: 1, color: 0x7f8a8c, shopKind: "hardware", opts: R, lotKind: "shop", w: 2 },
+                     { name: "TWO FLAGS GRILL", storeys: 1, color: 0xc98f3e, shopKind: "food", opts: R, lotKind: "shop", w: 2 },
+                     { name: "CARPETS & BLANKETS", storeys: 1, color: 0xa8483a, shopKind: "clothing", opts: R, lotKind: "shop", w: 1 },
+                     { name: "PAPERS, STAMPS & PAWN", storeys: 1, color: 0x5a6b54, shopKind: "pawn", opts: R, lotKind: "shop", w: 1 }],
+        homes: [{ name: "Rooms by the Night", storeys: 2, color: 0xc7a877, lotKind: "home", rent: 52, w: 1 }, { name: "Lorryman's Cottage", storeys: 1, color: 0xb79566, lotKind: "home", rent: 46, w: 2 }] },
+      coylesiding: { subtitle: "Stock Town", accent: 0x7a3b28, sign: "#f6e3b8",
+        civic: [{ name: "STOCKMEN'S BANK", storeys: 2, color: 0x9a5a44, shopKind: "bank", opts: { retail: true, facade: "office" }, lotKind: "shop" },
+                { name: "THE CATTLE CAR", storeys: 2, color: 0x7a3b34, shopKind: "bar", opts: R, lotKind: "shop" }],
+        commercial: [{ name: "BOOT & SADDLE", storeys: 1, color: 0x8a5f3c, shopKind: "clothing", opts: R, lotKind: "shop", w: 2 },
+                     { name: "COYLE STOCKYARD SUPPLY", storeys: 1, color: 0x9c7b4e, shopKind: "hardware", opts: R, lotKind: "shop", w: 2 },
+                     { name: "AUCTION DAY STEAKHOUSE", storeys: 1, color: 0xa5342a, shopKind: "food", opts: R, lotKind: "shop", w: 2 },
+                     { name: "VARMINT & RANGE GUNS", storeys: 1, color: 0x5a6b4a, shopKind: "guns", opts: R, lotKind: "shop", w: 1 }],
+        homes: [{ name: "Drover's House", storeys: 1, color: 0xb09464, lotKind: "home", rent: 48, w: 2 }, { name: "Bunkhouse", storeys: 1, color: 0x9a6b4a, lotKind: "home", rent: 36, w: 1 }] },
+    }[T.id] || null;
+    const civic = OWN ? OWN.civic : {
       crossroads: [{ name: N + " CO-OP BANK", storeys: 2, color: 0xb7a279, shopKind: "bank", opts: { retail: true, facade: "office" }, lotKind: "shop" },
                    { name: "GRANGE HALL", storeys: 2, color: 0xa9895c, shopKind: "bar", opts: R, lotKind: "shop" }],
       elevator:   [{ name: N + " GRAIN EXCHANGE", storeys: 2, color: 0xb9ab8a, shopKind: "bank", opts: { retail: true, facade: "office" }, lotKind: "shop" },
@@ -418,7 +442,7 @@
       river:      [{ name: "FORD TAVERN", storeys: 2, color: 0x8f7450, shopKind: "bar", opts: R, lotKind: "shop" },
                    { name: N + " SAVINGS", storeys: 2, color: 0xb0a07c, shopKind: "bank", opts: { retail: true, facade: "office" }, lotKind: "shop" }],
     }[T.reason] || base.prefabs.civic;
-    const commercial = {
+    const commercial = OWN ? OWN.commercial : {
       crossroads: [{ name: "VALLEY GROCER", storeys: 1, color: 0xae8a55, shopKind: "food", opts: R, lotKind: "shop", w: 2 },
                    { name: "FEED & SEED", storeys: 1, color: 0x9c7b4e, shopKind: "hardware", opts: R, lotKind: "shop", w: 2 },
                    { name: "DRY GOODS", storeys: 1, color: 0x8a7a4a, shopKind: "clothing", opts: R, lotKind: "shop", w: 1 }],
@@ -430,9 +454,10 @@
                    { name: "PAWN & LOAN", storeys: 1, color: 0x8a7a4a, shopKind: "pawn", opts: R, lotKind: "shop", w: 1 }],
     }[T.reason] || base.prefabs.commercial;
     return Object.assign({}, base, {
-      id: T.id, name: T.name, subtitle: "Grain Town", biome: T.id,
+      id: T.id, name: T.name, subtitle: OWN ? OWN.subtitle : "Grain Town", biome: T.id,
+      palette: OWN ? Object.assign({}, base.palette, { accent: OWN.accent, sign: OWN.sign }) : base.palette,
       cols: 2, rows: 2, blockW: 56, blockD: 44, roadW: 12, density: 0.6,
-      prefabs: { civic: civic, commercial: commercial, residential: base.prefabs.residential, default: base.prefabs.default },
+      prefabs: { civic: civic, commercial: commercial, residential: OWN ? OWN.homes : base.prefabs.residential, default: base.prefabs.default },
     });
   }
   function grainCfg(T) {

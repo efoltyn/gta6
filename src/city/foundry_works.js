@@ -31,6 +31,8 @@
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !THREE || !CBZ.addLandmass) return;
+  // OFF: in the page the smoke stands and the walls do not (22 Dec). ?cfg_FOUNDRY_WORKS=1 to look for why
+  if (!CBZ.CONFIG || !CBZ.CONFIG.FOUNDRY_WORKS || CBZ.CONFIG.FOUNDRY_WORKS === "0") return;
 
   function flat(hex) {                       // a colour as one means it, for cmat, which takes a hex as linear
     const f = function (v) { v /= 255; return Math.round((v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)) * 255); };
