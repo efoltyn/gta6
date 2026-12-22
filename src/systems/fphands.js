@@ -204,6 +204,30 @@
     }
     return pts;
   }
+  /* A FLAT THING HELD UP TO BE READ (city/phone.js). A wrap pose closes the
+     fingers round a cylinder; round a slab wider than the hand they came out
+     through its face. Here the fingers and the palm lie flat on its back, and
+     the thumb goes round its near edge and lies along it, its end on the rim.
+     d: how thick the thing is, in this hand's own metres (its thickness over
+     the hand's scale). What the caller lays on the thing (right-hand frame):
+       back   y of the plane its back lies on
+       edge   x of the edge the thumb goes round (the thing is on +x of it)
+     Kept per half millimetre of thickness, so one phone is one hand shape. */
+  const SLAB = Object.create(null);
+  function slabHold(d) {
+    const k = Math.max(4, Math.min(48, Math.round((d || 0.009) * 2000)));
+    if (SLAB[k]) return SLAB[k];
+    const back = -0.0245, front = back - k / 2000;
+    const step = function (a, L, x, y) {                              // L on from a: this far across and down, the rest along the edge
+      const z = Math.sqrt(Math.max(1e-6, L * L - x * x - y * y)), n = Math.hypot(x, y, z) / L;
+      return [a[0] + x / n, a[1] + y / n, a[2] - z / n];
+    };
+    const p0 = THUMB.base.slice(), p1 = step(p0, THUMB.seg[0], -0.0355, -0.0050);
+    const p2 = step(p1, THUMB.seg[1], 0.0002, Math.max(-0.030, front - 0.001 - p1[1]));
+    const p3 = step(p2, THUMB.seg[2], 0.0066, Math.max(-0.020, front - THUMB.r[2] * 0.86 - p2[1]));
+    const fingers = FINGERS.map(function (f, i) { return fingerChain(f, POSES.plant.flex[i], f.splay * 0.7); });
+    return (SLAB[k] = { back: back, edge: p1[0] + THUMB.r[1] * 1.04 + 0.001, pose: { joints: { fingers: fingers, thumb: [p0, p1, p2, p3] }, cup: 0.0015, stub: 0, name: "slab" + k } });
+  }
   /* Every pose resolves to JOINT POINTS (right-hand frame): four finger
      chains and the thumb chain. Table poses get them from flexion angles; a
      grasp (below) solves them against the real thing held and hands them in
@@ -2235,7 +2259,7 @@
     orientGrip, orientAlong, makeArm, poseArm, dressOf, resolvePose,
     bodyArmLens, bodyHandK, bodyTwin, bodyHandMaterial, bodyArmSource, bodyShoulder,
     grasp, graspHand, regraspWithSolids, graspOnSolids, fireGraspSpec, supportGraspSpec, registerPose,
-    solidsOf, solidsSdf, prismSdf, holdPose, HOLD_RADII, TORCH, torchMount,
+    solidsOf, solidsSdf, prismSdf, holdPose, slabHold, HOLD_RADII, TORCH, torchMount,
     math: { solveElbow, flexForWrap, fingerChain, segDist, clampFore, foreHalf, stubRings },
     WRIST, STUB_LATHE, FORE_NOM, FORE_DOME, CUFF_PROFILE,
     ELBOW: { R: ELBOW_R, W: ELBOW_W, H: ELBOW_H }, UPPER_R0, UPPER_R1,

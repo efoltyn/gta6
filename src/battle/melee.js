@@ -11,6 +11,20 @@
    with. It writes m.target for the footwork; "swing" is the one frame a blow
    lands, through the same funnel as a bullet. */
 function stepFists(m, tgt, dist, sdt) {
+  // a man in the ring round an animal is not trading blows with it: only the ones who have gone in are
+  const mob = m.slot === "mob" ? m._mobSt : null;
+  if (m.char) m.char.fightStance = mob === "ring" || mob === "out" ? true : m.char.fightStance;
+  if (mob === "hold") { mobHold(m, tgt, sdt); return; }
+  if (mob === "in" && dist < (tgt.rad || 0.6) + 1.0) {
+    // he has got to it: hold of it, on the side he came in from
+    const kg = bodyKg(tgt), H = tgt._mob, n = H ? H.hold : 0;
+    m._mobSt = "hold"; m._mbHit = 0.25 + 0.3 * lcg();
+    m._mbOff = Math.atan2(m.pos.x - tgt.pos.x, m.pos.z - tgt.pos.z) - (Math.PI / 2 - (tgt.heading || 0));
+    m._mobT = simT + (0.9 + 1.5 * lcg()) * (1 + 0.4 * n) * Math.max(0.2, Math.min(1.5, 170 / kg));
+    if (H) { H.hold++; MOB.audit.holds++; }
+    return;
+  }
+  if (mob) return;
   const mr = meleeReach(m, tgt);
   if (!(dist < mr * 1.9 && CBZ.combatIQ && CBZ.combatIQ.melee)) return;
   // `incoming` is how a brawler reads the other man's windup and gets his
@@ -39,6 +53,166 @@ function stepFists(m, tgt, dist, sdt) {
   hurtMan(tgt, m.punch * (0.85 + lcg() * 0.4) * mk * zm, { by: m });
   stats[m.team].shots++; stats[m.team].hits++;   // the ledger counts blows thrown and landed
   m.shotsF++; m.hitsF++; gunLedger("fists").shots++; gunLedger("fists").hits++;
+}
+
+/* ============================================================ MEN ROUND AN ANIMAL
+   "How many men does it take to beat one gorilla" was fifty men walking into
+   it: every one of them steered at its body, stood in the pile and hit it until
+   he was picked up. Nobody does that. What a crowd does round something that can
+   kill any one of them:
+     THE RING    they close to just outside what it can reach, all the way round
+                 it, and stop there: hands up, shifting, nobody wanting to be
+                 the one in front of it. Late comers stand behind them
+     GOING IN    a few at a time, out of the ones behind its back, when it is busy
+                 with somebody else or has a man in its hands. They get hold of it,
+                 hit it, and get out again. The more of them there are, and the
+                 more it is hurt, the braver they are
+     GIVING WAY  when it turns on a man or comes at him he goes back from it, and
+                 the ring opens; the ones behind it come in
+     HANGING ON  a man who gets to it gets his arms round it and hammers at its
+                 head and neck until it shakes him off, which throws him on his
+                 back a couple of metres away. Men on it are weight on it: it
+                 moves and strikes slower by their mass against its own, and
+                 takes longer to be rid of each one (three men on a silverback is
+                 a silverback in trouble; on an elephant they are nothing)
+                 (beasts.js beastFight reads m._mobLoad)
+   An animal no bigger than a man (a wolf, a dog) gets none of this: they just
+   go for it. thinkMan asks (ai/think.js) once a man has the animal as his mark. */
+const MOB = { KG: 95, GAP: 1.25, IN_T: 2.4, FORCE: 1.25, audit: { commits: 0, giveway: 0, holds: 0, thrown: 0 } };
+const _mbL = [];
+function mobOf(b) {
+  const H = b._mob || (b._mob = { at: -9, men: [], n: 0, R: 0, cap: 1, goAt: 0, hold: 0, x: b.pos.x, z: b.pos.z, vx: 0, vz: 0 });
+  if (simT - H.at < 0.3) return H;
+  const dt = Math.min(1, simT - H.at);
+  if (H.at > 0) { H.vx = (b.pos.x - H.x) / dt; H.vz = (b.pos.z - H.z) / dt; }
+  H.x = b.pos.x; H.z = b.pos.z; H.at = simT;
+  const L = H.men; L.length = 0;
+  H.hold = 0; H.inN = 0;
+  // (the ring stands off by what it can reach, and a stride)
+  H.R = Math.max(b.reach || 2, (b.rad || 0.6) + 1.2) + 1.35;
+  H.cap = Math.max(4, Math.floor(6.283 * H.R / MOB.GAP));
+  const near = fineNear(b.pos.x, b.pos.z, H.R + 14, _mbL);
+  for (let i = 0; i < near.length; i++) {
+    const m = near[i];
+    if (!m.fists || m.dead || m.fled || m.routed || m.you || m.team === b.team || m._apeHeld || m._apeFlying || m._tossed || knockedDown(m)) continue;
+    const dx = m.pos.x - b.pos.x, dz = m.pos.z - b.pos.z;
+    m._mbD = Math.hypot(dx, dz); m._mbA = Math.atan2(dx, dz);
+    if (m._mobSt === "in" || m._mobSt === "hold") { H.inN++; if (m._mobSt === "hold") H.hold++; }
+    L.push(m);
+  }
+  H.n = L.length;
+  // the nearest make the ring, the rest a second one behind; each keeps his bearing, spread even
+  L.sort(function (p, q) { return p._mbD - q._mbD; });
+  for (let k = 0; k * H.cap < L.length && k < 4; k++) {
+    const part = L.slice(k * H.cap, (k + 1) * H.cap).sort(function (p, q) { return p._mbA - q._mbA; });
+    const n = part.length, st = 6.283185 / n;
+    let sx = 0, sz = 0;
+    for (let i = 0; i < n; i++) { const e = part[i]._mbA - i * st; sx += Math.sin(e); sz += Math.cos(e); }
+    const a0 = Math.atan2(sx, sz);
+    for (let i = 0; i < n; i++) { part[i]._mbSlot = a0 + i * st; part[i]._mbRing = k; }
+  }
+  // the weight on it, for its own legs and arms
+  b._mobLoad = H.hold * MAN_KG * 0.55 / Math.max(40, bodyKg(b));
+  if (H.hold > (H.maxHold || 0)) H.maxHold = H.hold;
+  return H;
+}
+/* ONE MAN ON IT, one step: he goes where it goes, hits, and is thrown off. */
+function mobHold(m, b, sdt) {
+  const H = b._mob, kg = bodyKg(b), R = (b.rad || 0.6) + 0.42;
+  const a = (Math.PI / 2 - (b.heading || 0)) + m._mbOff;          // (its nose is +X: this is its yaw as a man's)
+  const gx = b.pos.x + Math.sin(a) * R, gz = b.pos.z + Math.cos(a) * R, k = Math.min(1, sdt * 9);
+  m.pos.x += (gx - m.pos.x) * k; m.pos.z += (gz - m.pos.z) * k;
+  HOST.resolveCircle(m.pos, m.rad || 0.45, m.pos.y, 1.8);
+  m.pos.y = HOST.bodyY(m, m.pos.x, m.pos.z);
+  m._mbHit -= sdt;
+  if (m._mbHit <= 0) {
+    m._mbHit = 0.75 + 0.45 * lcg();
+    if (m.char) { m.char.punchKind = lcg() < 0.6 ? "hook" : "elbow"; m.char.punchArm = lcg() < 0.5 ? "lead" : "rear"; m.char.punchDur = 0.4; m.char.punchT = 0.4; }
+    hurtMan(b, m.punch * (0.85 + lcg() * 0.4) * (CBZ.meleeScale ? CBZ.meleeScale(m, b, MOB.FORCE) : 1), { by: m });
+    stats[m.team].shots++; stats[m.team].hits++; m.shotsF++; m.hitsF++; gunLedger("fists").shots++; gunLedger("fists").hits++;
+  }
+  if (simT < m._mobT && !b.dead) return;
+  // shaken off
+  const dx = m.pos.x - b.pos.x, dz = m.pos.z - b.pos.z, l = Math.hypot(dx, dz) || 1, v = Math.min(5, 2.7 + kg / 260 + lcg());
+  m._mobSt = "out"; m._mobT = simT + 2.5 + 3 * lcg();
+  MOB.audit.thrown++;
+  if (H) H.hold = Math.max(0, H.hold - 1);
+  if (!b.dead) addKnock(m, dx / l * v, dz / l * v, b, {});
+}
+function mobThink(m, b) {
+  if (!b.beast || bodyKg(b) < MOB.KG || HOST.water) { m._mobSt = null; return false; }
+  const H = mobOf(b);
+  const dx = b.pos.x - m.pos.x, dz = b.pos.z - m.pos.z, d = Math.hypot(dx, dz) || 1;
+  if (H.n < 3 || d > H.R + 14) { m._mobSt = null; return false; }     // (alone, or nearly: he fights or runs)
+  const ux = dx / d, uz = dz / d;
+  const hx = Math.cos(b.heading || 0), hz = Math.sin(b.heading || 0);      // (an animal's nose is +X)
+  const front = -(ux * hx + uz * hz);                                    // 1: it is facing him, -1: he is behind it
+  const busy = !!(CBZ.apeOwns && CBZ.apeOwns(b)) || (b._atkAnim != null && b._atkAnim >= 0 && b.tgt !== m) || (b.tgt && b.tgt !== m && !b.tgt.dead && front < 0.2);
+  const closing = -(H.vx * ux + H.vz * uz);                              // m/s it is coming at him
+  const trait = ((m.i * 7919 + 13) % 97) / 97;
+  m.slot = "mob"; m.sees = true;
+  if (m._mobSt === "hold") { m.target.set(m.pos.x, 0, m.pos.z); m.mobV = 1; return true; }      // (mobHold has him, every step)
+  if (m._mobSt === "in") {
+    if (simT < m._mobT && !(front > 0.75 && b.tgt === m && d < H.R)) {
+      m.target.set(b.pos.x - ux * ((b.rad || 0.6) + 0.35), 0, b.pos.z - uz * ((b.rad || 0.6) + 0.35));
+      m.mobV = d > 3 ? 5.2 : 3.2;
+      return true;
+    }
+    m._mobSt = "out"; m._mobT = simT + 1.6 + 2.4 * trait;             // out of it, and his breath back
+    if (CBZ.combatIQ && CBZ.combatIQ.meleeReset) CBZ.combatIQ.meleeReset(m);
+  }
+  // it is on him, or coming: back from it, and off its line
+  // (when he has seen that it is: a third of a second for the quick, most of a
+  // second for the slow, and one in six stands there and takes it)
+  const huge = bodyKg(b) > 900;
+  const threat = d < H.R + 2 && front > (huge ? 0.35 : 0.55) && (huge || closing > 1.6 || (b.tgt === m && d < H.R - 0.2));
+  /* (Something of a ton and more is another matter: its reach is longer than it
+     looks, and half the men in front of it freeze. Given a cat's worth of
+     footwork they danced round an elephant that never laid its trunk on them.
+     It walks: being in front of it is the danger, however slowly it comes.) */
+  if (!threat) m._mbSaw = 0; else if (!m._mbSaw) m._mbSaw = simT + 0.3 + 0.55 * trait + (huge ? 0.7 : 0) + (((m.i * 31) % 6) < (huge ? 3 : 1) ? 9 : 0);
+  if (threat && simT > m._mbSaw) {
+    const sg = trait < 0.5 ? -1 : 1;
+    m.target.set(m.pos.x - ux * 2.6 + uz * sg * 2.4, 0, m.pos.z - uz * 2.6 - ux * sg * 2.4);
+    m.mobV = closing > 3.5 || d < H.R - 1 ? 4.8 : 2.4;
+    if (m.mobV > 4) m.sees = false;                                      // (he turns and runs those few strides)
+    if (m._mobSt !== "back") MOB.audit.giveway++;
+    m._mobSt = "back";
+    steerAroundWalls(m);
+    return true;
+  }
+  // (he has not moved: rooted, not drifting back to his place in the ring at its pace)
+  if (threat && huge) { m.target.set(m.pos.x, 0, m.pos.z); m.mobV = 0.5; m._mobSt = "ring"; return true; }
+  /* WHOSE TURN. One man at a time makes up his mind, and only so many are in
+     there together: two for a handful of men, six or seven for a crowd, more when
+     it has one of theirs in its hands or it is failing. */
+  const hurt = 1 - b.hp / Math.max(1, b.maxHp);
+  const most = Math.round(Math.min(8, 2 + H.n * 0.13)) + (busy ? 2 : 0) + (hurt > 0.5 ? 2 : 0);
+  if (simT > H.goAt && H.inN < most && d < H.R + 2.2 && !(m._mobSt === "out" && simT < m._mobT) && (front < (busy ? 0.35 : -0.15)) && m.hp > m.maxHp * 0.35) {
+    H.goAt = simT + 0.12 + 0.25 * lcg();
+    if (lcg() < 0.45 + 0.4 * trait + hurt * 0.4) {
+      m._mobSt = "in"; m._mobT = simT + MOB.IN_T + 1.4 * lcg() + hurt; H.inN++;
+      MOB.audit.commits++;
+      m.target.set(b.pos.x, 0, b.pos.z); m.mobV = 5.2;
+      return true;
+    }
+  }
+  if (m._mobSt !== "out" || simT > m._mobT) m._mobSt = "ring";
+  // his place in the ring; he shifts in it, he does not patrol
+  const R = H.R + (m._mbRing || 0) * 1.7 + (m._mobSt === "out" ? 0.6 : 0) + 0.35 * Math.sin(simT * 0.7 + trait * 6.28);
+  const a = m._mbSlot != null ? m._mbSlot : Math.atan2(-ux, -uz);
+  const gx = b.pos.x + Math.sin(a) * R, gz = b.pos.z + Math.cos(a) * R;
+  // (never through it to the far side: round it)
+  let da = a - Math.atan2(-ux, -uz);
+  while (da > Math.PI) da -= 6.283185; while (da < -Math.PI) da += 6.283185;
+  if (Math.abs(da) > 0.7 && d < H.R + 6) {
+    const na = Math.atan2(-ux, -uz) + (da > 0 ? 0.6 : -0.6), Rr = Math.max(R, d);
+    m.target.set(b.pos.x + Math.sin(na) * Rr, 0, b.pos.z + Math.cos(na) * Rr);
+  } else m.target.set(gx, 0, gz);
+  const off = Math.hypot(m.target.x - m.pos.x, m.target.z - m.pos.z);
+  m.mobV = d > H.R + 7 ? 5.2 : off > 2.5 ? 3.0 : 1.5;
+  steerAroundWalls(m);
+  return true;
 }
 
 /* A MAN ON THE FLOOR IS NOT STEERED. A knockdown (verbs_strike: a.ko, the

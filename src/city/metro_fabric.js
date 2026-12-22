@@ -161,7 +161,7 @@
 
   const MF_PARS = [
     MF_VARY,
-    "uniform float uMfNight;", "uniform float uMfLate;", "uniform vec3 uMfSky;", "uniform vec3 uMfZen;", "uniform float uMfProj;",
+    "uniform float uMfNight;", "uniform float uMfLate;", "uniform float uMfHome;", "uniform vec3 uMfSky;", "uniform vec3 uMfZen;", "uniform float uMfProj;",
     "float mfH( vec3 p ) {",
     "  p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) );",
     "  p += dot( p, p.yzx + 33.33 );",
@@ -214,7 +214,7 @@
     // VARIANT (high bits, see VARIANTS): 0 is the plain style
     "  float vr = floor( vMfU.w / 256.0 + 0.001 );",
     "  float u = vMfU.x, v = vMfU.y, top = vMfU.z, bays = vMfU.w - vr * 256.0;",
-    "  float vW = mod( vr, 4.0 ), vH = mod( floor( vr / 4.0 ), 4.0 ), vVac = mod( floor( vr / 16.0 ), 2.0 );",
+    "  float vW = mod( vr, 4.0 ), vH = mod( floor( vr / 4.0 ), 4.0 ), vVac = mod( floor( vr / 16.0 ), 2.0 ), vHome = mod( floor( vr / 32.0 ), 2.0 );",
     "  float seed = floor( vMfC.a * 255.0 + 0.5 );",
     "  vec3 N = normalize( vMfN );",
     "  vec3 Vd = normalize( vMfV );",
@@ -245,7 +245,8 @@
     "  float lvl = 0.5;",         // 0..1 up the pane (blinds, ceiling light)
     "  float reflK = 0.7;",       // mirror strength of this glass
     "  float glassy = 0.0;",      // opaque-glass area (spandrels): reflects, never lit
-    "  float litP = mix( 0.52 - 0.2 * uMfLate, 0.66 - 0.54 * uMfLate, fOFF );",
+    // (a home goes to bed: uMfHome, city/household.js share(); core/lodlights.js VS_WINDOWS says the same of its dot)
+    "  float litP = mix( mix( 0.52 - 0.2 * uMfLate, 0.66 - 0.54 * uMfLate, fOFF ), uMfHome, vHome * ( 1.0 - fOFF ) );",
     "  float litK = 1.0;",
     "  float wall = step( 3.5, mode ) * ( 1.0 - step( 13.5, mode ) ) + step( 14.5, mode ) * ( 1.0 - step( 15.5, mode ) ) + step( 19.5, mode );",
     "  vec3 stoneL = mix( base, vec3( 0.86, 0.83, 0.76 ), 0.55 );",
@@ -662,7 +663,7 @@
   //  MATERIALS
   // ---------------------------------------------------------------------
   const U = {
-    uMfNight: { value: 0 }, uMfLate: { value: 0 }, uMfProj: { value: 1000 },
+    uMfNight: { value: 0 }, uMfLate: { value: 0 }, uMfHome: { value: 0.52 }, uMfProj: { value: 1000 },
     uMfSky: { value: new THREE.Color(0.62, 0.7, 0.8) }, uMfZen: { value: new THREE.Color(0.36, 0.5, 0.7) },
   };
   let mat = null, hooked = false;
@@ -742,6 +743,7 @@
     if (n > 0.85) lateT = Math.min(1, lateT + dt / (hour * 5));
     else if (n < 0.3) lateT = Math.max(0, lateT - dt / (hour * 2));
     U.uMfLate.value = lateT;
+    U.uMfHome.value = CBZ.household && CBZ.household.share ? CBZ.household.share() : 0.52 - 0.2 * lateT;
     // pixels per metre at 1 m (the far windows' hand-over to their lights)
     U.uMfProj.value = CBZ.sightPixelRange ? CBZ.sightPixelRange(1) : 1000;
     const sc = CBZ.scene;
@@ -966,7 +968,7 @@
         const k = WN++, k3 = k * 3, k4 = k * 4;
         WP[k3] = tX + lx * tC + lz * tS; WP[k3 + 1] = y + tY; WP[k3 + 2] = tZ - lx * tS + lz * tC;
         WA[k4] = bSeed; WA[k4 + 1] = bMode; WA[k4 + 2] = c; WA[k4 + 3] = fl;
-        WB[k4] = qx + 128; WB[k4 + 1] = qz + 128; WB[k4 + 2] = bBay; WB[k4 + 3] = office;
+        WB[k4] = qx + 128; WB[k4 + 1] = qz + 128; WB[k4 + 2] = bBay; WB[k4 + 3] = office | (((bVar >> 5) & 1) << 1);
       }
     }
   }
@@ -1794,9 +1796,12 @@
       else if (kind === "elevator" || b.type === "silo") { v.silo = true; v.wall = pick(PAL.concrete, 661); }
       else v.wall = shade(b.wall, 0.92 + 0.16 * h(662));
     } else return null;
-    v.vbits = (v.vW & 3) | ((v.vH & 3) << 2) | (b.vacant ? 16 : 0);
+    v.vbits = (v.vW & 3) | ((v.vH & 3) << 2) | (b.vacant ? 16 : 0) | (livedIn(b) ? 32 : 0);
     return neighbour(v, prev, h);
   }
+  // SOMEBODY LIVES HERE (variant bit 32): its windows go out at bedtime. A hotel is a block of flats by its type, and has its night porter.
+  const WORKS = { hotel: 1, factory: 1, powerhouse: 1, "elevator-head": 1 };
+  function livedIn(b) { return (b.type === "house" || b.type === "row" || b.type === "apt") && !WORKS[b.kind]; }
   function rowVariant(P, b, g, era, h, pick, prev) {
     const v = { vW: 0, vH: 0 };
     const kind = b.kind || "";
@@ -1812,7 +1817,7 @@
     v.vH = [0, 1, 1, 3, 2][(h(676) * 5) | 0];
     v.bayWin = !b.shop && h(677) < 0.35 && (b.st || 2) >= 2;
     v.cornice = 0.25 + 0.3 * h(678);
-    v.vbits = (v.vW & 3) | ((v.vH & 3) << 2) | (b.vacant ? 16 : 0);
+    v.vbits = (v.vW & 3) | ((v.vH & 3) << 2) | (b.vacant ? 16 : 0) | (livedIn(b) ? 32 : 0);
     return neighbour(v, prev, h);
   }
   // not the same as the building before it on the street
@@ -1821,7 +1826,7 @@
     if (prev.wall === v.wall && prev.vbits === v.vbits && prev.style === v.style && prev.painted === v.painted) {
       v.wall = shade(v.wall, h(690) < 0.5 ? 0.86 : 1.12);
       v.vW = (v.vW + 1) & 3; v.vH = (v.vH + (v.vW === 0 ? 1 : 0)) & 3;
-      v.vbits = (v.vbits & 16) | (v.vW & 3) | ((v.vH & 3) << 2);
+      v.vbits = (v.vbits & 48) | (v.vW & 3) | ((v.vH & 3) << 2);
     }
     return v;
   }

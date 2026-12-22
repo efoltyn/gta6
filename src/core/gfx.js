@@ -538,6 +538,7 @@
   // more of the near light through the first black beat, and a little more of it
   const NEAR_START = CBZ.isMobileDevice ? 0.22 : 0.10, NEAR_GAIN = CBZ.isMobileDevice ? 1.25 : 1.1;
   const NEAR_COOL = [0.27, 0.31, 0.37], ROOM_WARM = [0.78, 0.68, 0.54];
+  const ROOM_LIT = [1.50, 1.34, 1.10];                // under a building's ceiling lights, everywhere in it (core/renderer.js cbzRoom)
   let boom = 0, heldNeed = 0, heldRoom = 0;
   function cityEye(dt, pl) {
     const N = pl.night, room = pl.room;
@@ -567,10 +568,12 @@
     const lift = heldNeed + heldRoom > 0.002;
     EYE.r0 = lift ? boom + NEAR_IN + 4 * room : 0;
     EYE.r1 = lift ? boom + NEAR_OUT + 4 * room : 0;
+    // in a building its own light; in the street, that of the lit one you stand before (who is in it is not a black shape)
+    EYE.box = inR > 0.05 ? pl.box : pl.peek; EYE.lamps = inR > 0.05 ? heldRoom : pl.peek ? N : 0;
     EYE.cut = N;
     EYE.rod = 0.75 * D * (1 - 0.5 * pl.town);
     EYE.black = N * (0.35 + 0.45 * D);
-    EYE.rough = 0.72 * N; EYE.back = 3 * N;          // a lamp on a road, on paint, on a sign (core/renderer.js cbzLampOn)
+    EYE.rough = 0.72 * N; EYE.back = pl.roof ? 0 : 3 * N;          // a lamp on a road, on paint, on a sign (core/renderer.js cbzLampOn); under a roof a white door is only paint
   }
 
   CBZ.onAlways(94.5, function (dt) {
@@ -618,8 +621,9 @@
     // ---- the city's night and the eye in it (cityEye, above) ------------
     const cityOn = !!(g && g.mode === "city" && CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false && rig && rig.place);
     if (cityOn) cityEye(dt, rig.place);
-    else { EYE.dark = 0; EYE.r = EYE.g = EYE.b = EYE.r0 = EYE.r1 = EYE.cut = EYE.rod = EYE.black = EYE.rough = EYE.back = 0; }
+    else { EYE.box = null; EYE.lamps = 0; EYE.dark = 0; EYE.r = EYE.g = EYE.b = EYE.r0 = EYE.r1 = EYE.cut = EYE.rod = EYE.black = EYE.rough = EYE.back = 0; }
     if (CBZ.setNightEye) CBZ.setNightEye(EYE.r, EYE.g, EYE.b, EYE.r0, EYE.r1, EYE.cut, EYE.rod, EYE.rough, EYE.back);
+    if (CBZ.setRoomLight) CBZ.setRoomLight(EYE.box, ROOM_LIT[0] * EYE.lamps, ROOM_LIT[1] * EYE.lamps, ROOM_LIT[2] * EYE.lamps);
     if (CBZ.setBlackLevel) CBZ.setBlackLevel(Math.max(+CBZ.skyCut || 0, EYE.black));
 
     // ---- eye adaptation. Slow, bounded, and purely presentational.
