@@ -63,7 +63,7 @@ for (const b of (root.userData.shells || []).concat(lots.map((l) => l && l.build
 const label = (b) => [useOf.get(b.group) || b.dressStyle || b.facade || "shell", Math.round(b.ox), Math.round(b.oz), "st " + b.storeys].join(" ");
 
 /* ---- the boxes a mesh is made of, in `inv`'s frame ----------------------- */
-const m4 = new T.Matrix4(), v = new T.Vector3(), im = new T.Matrix4();
+const m4 = new T.Matrix4(), v = new T.Vector3(), im = new T.Matrix4(), bb = new T.Box3();
 function boxesOf(o, inv, out, tag) {
   const g = o.geometry; if (!g || !g.attributes || !g.attributes.position) return;
   const p = g.attributes.position, n = p.count; if (!n) return;
@@ -102,6 +102,12 @@ let nBoxes = 0;
 for (const b of shells) {
   const inv = invOf.get(b), hw = b.w / 2, hd = b.d / 2, fh = b.FH || 3.2, top = b.h || b.storeys * fh, L = [];
   b.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) boxesOf(o, inv, L, o.name || (o.material && o.material.color ? "#" + o.material.color.getHexString() : "mesh")); });
+  // (furniture is often a pool: one box an instance)
+  b.group.traverse((o) => {
+    if (!o.isInstancedMesh || !o.count || o.count > 2000 || !o.geometry || !o.geometry.attributes.position) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, im); im.premultiply(o.matrixWorld).premultiply(inv); bb.copy(o.geometry.boundingBox).applyMatrix4(im); if (bb.max.y - bb.min.y + bb.max.x - bb.min.x > 0.01) L.push({ x0: bb.min.x, x1: bb.max.x, y0: bb.min.y, y1: bb.max.y, z0: bb.min.z, z1: bb.max.z, tag: o.name || "pool" }); }
+  });
   const mine = L.length;
   for (const e of dressOf.get(b)) {
     m4.fromArray(e).premultiply(inv); const q = m4.elements;
