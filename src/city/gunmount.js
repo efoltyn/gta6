@@ -51,6 +51,7 @@
     dshk: { unit: "technical", name: "DShK", cal: "12.7", rof: 10, burst: 7, pause: 1.35, belt: 50, change: 9, range: 420, v: 840,
       man: 27, car: 9, kg: 34, mountKg: 150, roundKg: 0.13, slew: 1.8, lift: 1.6, up: 1.1, down: -0.17, voice: "LMG" },
   };
+  const FOOT = { wide: 4.2, ride: 0.014, off: 5, found: 0.24, lag: 0.3 };        // a man on foot: m of spread at first, what the ride adds, m the first burst lies off, how long it takes to be walked on, s his hands are behind a man who runs
   const list = [];
   const rng = CBZ.seedStream ? CBZ.seedStream("gunmount") : (function () { let s = 11; return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; })();
   const gauss = function () { return (rng() + rng() + rng() - 1.5) / 1.5; };
@@ -228,7 +229,8 @@
     const G = m.G; if (!m.turret || !m.muz) return;
     m.root.updateWorldMatrix(true, true); m.muz.getWorldPosition(_a); m.muz.getWorldDirection(_b);
     // the group of a gun on a pickup, and how far he has walked it on to the mark
-    const moving = Math.min(1, Math.abs(m.car.v || 0) / 14), s = m.you ? 0.0035 + 0.004 * moving : 0.004 + 0.007 * moving + 0.034 * (1 - m.track);
+    // (at a man on foot it is metres that count and not degrees: a gun that comes nearer does not find him sooner for it)
+    const moving = Math.min(1, Math.abs(m.car.v || 0) / 14), wide = m.foot ? Math.max(0.034, FOOT.wide / Math.max(14, m.far || 0)) : 0.034, s = m.you ? 0.0035 + 0.004 * moving : 0.004 + (m.foot ? FOOT.ride : 0.007) * moving + wide * (1 - m.track);
     _b.x += gauss() * s; _b.y += gauss() * s * 0.7; _b.z += gauss() * s; _b.normalize();
     const o = { x: _a.x, y: _a.y, z: _a.z }, d = { x: _b.x, y: _b.y, z: _b.z };
     let max = G.range, wall = false;
@@ -287,19 +289,24 @@
   function serve(m, tgt, dt, o) {
     if (!m || !m.gunner || m.gunner.dead || !tgt || tgt.dead || !tgt.pos) { if (m) m.held = false; return false; }
     if (tgt !== m.last || m.t - m.lastT > 3) { m.track = tgt !== m.last ? 0 : Math.max(0, m.track - 0.5); m.leg = null; }
-    m.last = tgt; m.lastT = m.t;
+    m.last = tgt; m.lastT = m.t; if (!m.track) m.wide = 0;
     const car = tgt.isPlayer || tgt === PA() ? CBZ.player && CBZ.player.driving && CBZ.player._vehicle : tgt.inCar, p = car ? car.pos : tgt.pos, d = Math.hypot(p.x - m.car.pos.x, p.z - m.car.pos.z), tof = d / m.G.v;
-    _d.set(p.x + ((car && car.vx) || 0) * tof, (p.y || 0) + (car ? 0.9 : 1.15), p.z + ((car && car.vz) || 0) * tof);
+    _d.set(p.x + ((car && car.vx) || 0) * tof, (p.y || 0) + (car ? 0.9 : tgt.crouch || (tgt.char && tgt.char.crouch) || (tgt === PA() && CBZ.player && CBZ.player.crouch) ? 0.6 : 1.15), p.z + ((car && car.vz) || 0) * tof);
     /* A MAN ON FOOT is a small thing: the gun is walked on to him three times slower than on to a car, and if he runs
        the gunner has to guess how far ahead of him to lay it, now too much, now too little. (A pickup that stood
        across killed whoever was in the open at 150 m in three seconds, and running did not help him. Now seven if he
        stands, nine if he gets down, eleven if he runs: time for sixty metres, to a rock or a ditch.) */
     if (!car && dt > 0) {
-      const q = m.leg || (m.leg = { x: p.x, z: p.z, vx: 0, vz: 0 }), k = Math.min(1, dt * 4), e = 1.8 * tof * Math.sin(m.t * 1.7);
+      const q = m.leg || (m.leg = { x: p.x, z: p.z, vx: 0, vz: 0 }), k = Math.min(1, dt * 4), e = (1.8 * tof + FOOT.lag * Math.max(0, 1 - d / 150)) * Math.sin(m.t * 1.7);        // (and near by, where the shot is there at once, his hands are behind)
       q.vx += (Math.max(-9, Math.min(9, (p.x - q.x) / dt)) - q.vx) * k; q.vz += (Math.max(-9, Math.min(9, (p.z - q.z) / dt)) - q.vz) * k; q.x = p.x; q.z = p.z;
       _d.x += q.vx * e; _d.z += q.vz * e;
+      /* THE FIRST BURST TELLS HIM. It goes into the ground short of him and to one side, and is walked on to him: he hears
+         it and sees the sand jump before anything can hit him. (On the page a pickup that drove at a man had him dead in
+         three seconds, all of it reckoned for a truck that stands still 150 m away.) */
+      const b = Math.max(0, 1 - m.track / FOOT.found) * FOOT.off, dx = p.x - m.car.pos.x, dz = p.z - m.car.pos.z, l = Math.hypot(dx, dz) || 1, w = m.wide || (m.wide = rng() < 0.5 ? -1 : 1);
+      if (b > 0) { _d.x += (dz / l * w * 0.8 - dx / l * 1.6) * b; _d.z += (-dx / l * w * 0.8 - dz / l * 1.6) * b; _d.y -= 0.9 * Math.min(1, b / 2); }
     }
-    const miss = aim(m, _d, dt); m.track = Math.min(1, m.track + dt * (o && o.dark ? 0.14 : 0.32) * (car ? 1 : 0.3));
+    m.foot = !car; m.far = d; const miss = aim(m, _d, dt); m.track = Math.min(1, m.track + dt * (o && o.dark ? 0.14 : 0.32) * (car ? 1 : 0.3));
     const clear = !(o && o.hold) && d < (o && o.range || 260) && miss < 0.05;
     m.held = clear && m.reload <= 0; m.by = m.gunner;
     return clear;

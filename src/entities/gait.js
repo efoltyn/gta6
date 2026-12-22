@@ -609,6 +609,14 @@
       _rs.toe = SIDE[i] * (lead ? 0.12 : 0.50);
     } else {
       _rs.lat = SIDE[i] * neutralLat(ch, G, g); _rs.fore = 0; _rs.toe = SIDE[i] * TOE_OUT;
+      // WAITING, HIS WEIGHT ON ONE LEG (ch._wtS: which; entities/poses.js): that foot
+      // is in under him, the other a little in front and turned out
+      const S = G.moving ? 0 : ch._wtS || 0;
+      if (S) {
+        const o = SIDE[i] * (ch._wtO || 0) * g.s, K = ch._wornKit && ch._wornKit.geometry.userData.round ? 0.3 : ch._skirtMesh && ch._skirtMesh.visible ? 0.65 : 1;      // (in a skirt: as far as the skirt goes)
+        if (SIDE[i] === S) { _rs.lat = _rs.lat * 0.86 + o; _rs.fore = -0.02 * g.s; }
+        else { _rs.lat = _rs.lat * 1.06 + o; _rs.fore = 0.17 * K * g.s; _rs.toe = SIDE[i] * 0.36; }
+      }
     }
     return _rs;
   }
@@ -1192,6 +1200,7 @@
           const off = Math.hypot(F.x - nx, F.z - nz) / (0.085 * g.Lw / 0.665);
           const tw = Math.abs(wrap(F.yaw - (yH + R.toe))) / 0.40;
           const sc = Math.max(off, tw);
+          if ((ch._wt || 0) * SIDE[i] > 0.25 && sc < 2.5) continue;       // (he stands on it: first the weight goes over)
           if (sc > ws) { ws = sc; worst = i; }
         }
         if (worst >= 0) {
@@ -1319,9 +1328,24 @@
     // its toe like a walk's, where the foot points the way the hips went)
     const canRoll = true;
     _nyaw = yaw;
+    // the weight over the stance foot (sideways), metres -> model units
+    let shift = 0;
+    if (!G.carried) {
+      let n = 0, sx = 0, on = 0; const wt = moving ? 0 : ch._wt || 0, own = wt < 0 ? 0 : 1;
+      for (let i = 0; i < 2; i++) {
+        if (G.feet[i].sw) continue;
+        toModel(ch, G, G.feet[i].ax, G.feet[i].ay, G.feet[i].az, _q);
+        sx += _q.x; n++; if (i === own) on = _q.x;
+      }
+      let tgt = n ? (sx / n) * (n === 1 ? lerp(0.30, 0.10, M.wRun) : 0.12) * (1 - 0.5 * G.aimK) : 0;
+      if (wt) tgt = lerp(tgt, on * 0.80, Math.abs(wt));       // (waiting: right over the leg he stands on)
+      G.shxT = damp(G.shxT || 0, tgt, moving ? 9 : 5, dt);
+      shift = G.shxT;
+    }
+    const shW = shift * W0;
     for (let i = 0; i < 2; i++) {
       const leg = i ? ch.parts.rl : ch.parts.ll;
-      _hip[i].x = leg.position.x; _hip[i].y = leg.position.y; _hip[i].z = leg.position.z;
+      _hip[i].x = leg.position.x + shW; _hip[i].y = leg.position.y; _hip[i].z = leg.position.z;
     }
     let low0 = (G.tread || G.carried ? (G.ry = null, 0) : risen(G, grp.position.y, dt)) / g.s * W0;
     if (ch._gDip > 0 || G.dip > 0) {                 // (a blow has his knees give: systems/reactions.js kneesGive)
@@ -1423,23 +1447,10 @@
     need = Math.min(need, g.hipY * 0.45);
     // (he is let down, never dropped: 0.8 m/s, as a man going down on a bent knee)
     if (need > G.drop) G.drop = dt > 0 ? Math.min(need, G.drop + 0.8 * dt / g.s) : need; else G.drop = damp(G.drop, need, 16, dt);
-    // the weight over the stance foot (sideways), metres -> model units
-    let shift = 0;
-    if (!G.carried) {
-      let n = 0, sx = 0;
-      for (let i = 0; i < 2; i++) {
-        if (G.feet[i].sw) continue;
-        toModel(ch, G, G.feet[i].ax, G.feet[i].ay, G.feet[i].az, _q);
-        sx += _q.x; n++;
-      }
-      const tgt = n ? (sx / n) * (n === 1 ? lerp(0.30, 0.10, M.wRun) : 0.12) * (1 - 0.5 * G.aimK) : 0;
-      G.shxT = damp(G.shxT || 0, tgt, moving ? 9 : 5, dt);
-      shift = G.shxT;
-    }
-    const dropW = G.drop * W0, shW = shift * W0;
+    const dropW = G.drop * W0;
     ch.body.position.y -= dropW; ch.body.position.x += shW;
     G.shy = -dropW - low0; G.shx = shW;
-    for (let i = 0; i < 2; i++) { _hip[i].y -= dropW; _hip[i].x += shW; }
+    for (let i = 0; i < 2; i++) _hip[i].y -= dropW;
     ch.parts.ll.position.y -= dropW; ch.parts.rl.position.y -= dropW;
     ch.parts.ll.position.x += shW; ch.parts.rl.position.x += shW;
 
@@ -1677,6 +1688,7 @@
         if (!ch._lodExt && ch._autoLod) ch._autoLod();
         W.left = Math.max(0, W.left - dt);
         lend(ch, W, A, B, c - Math.floor(c), W.left / TAKE_T);
+        if (ch._skirtMesh && CBZ.skirtFollow) CBZ.skirtFollow(ch, dt);
         return true;
       }
     }

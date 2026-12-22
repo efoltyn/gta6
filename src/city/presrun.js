@@ -1,0 +1,168 @@
+/* ============================================================
+   city/presrun.js — A PRESIDENT ON THE RUN.
+
+   The army has his house and has not got him (city/presjunta.js "partial"; city/prestunnel.js is one way it comes to
+   that). He is still President. Civil war (city/civilwar.js) gives the General Fort Brandt and what went with him, and
+   the front (city/frontline.js) goes on by itself. What this file adds is that it depends on him.
+
+   THEY ARE WAITING TO SEE WHETHER HE IS ALIVE. Four battalions and the air wing have not said which side they are on.
+   Nobody fights with them: they stand in their barracks. Every day on which nobody has heard him, one of them goes over
+   to the General.
+   HE HAS TO BE HEARD. Not by telephone: at the Capitol or in front of City Hall, where people and a camera can see that
+   he stands there. It is the address the game has (city/address.js), with what a man says on such a day among the things
+   he can say. When it is over each of them decides: by how the country thinks of him (approval), by what the army
+   thinks of him, by what he has just said. Whoever comes over is on his side at the next battle; and a few of them
+   come to him, there and then, and stay with him.
+   ONE FRIEND. A country that likes him rings him up, or he rings (city/phone_apps.js, the leaders). He may ask for one
+   thing: money and arms, or a way over the border.
+
+   State is plain data in the world's ledger (cityWorldEnsure().presRun), so it is saved with it.
+   COST: nothing while he is not on the run; then a look every half second.
+   PUBLIC  CBZ.presRun = { on, start(o), near(), words(), ask(cid), heard(), state(), stop(why), step(dt) }
+   LOAD    after city/address.js, city/dissent.js.
+============================================================ */
+(function () {
+  "use strict";
+  const CBZ = window.CBZ; if (!CBZ || CBZ.presRun) return;
+  const g = CBZ.game || (CBZ.game = {}), PLACE_R = 16, FRIEND = 15;
+  const NAMES = ["First Battalion", "Second Battalion", "Third Battalion", "Fourth Battalion", "Air Wing"];
+  const X = { look: 0, said: [], live: false, F: null, FS: null, home: false, wired: false, at: null, after: null };           // of this session only
+  function safe(f, d) { try { const v = f(); return v == null ? d : v; } catch (e) { return d; } }
+  function clamp(a, b, v) { return v < a ? a : v > b ? b : v; }
+  function P() { return CBZ.player; }
+  function book() { return CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : g; }
+  function R() { const r = book().presRun; return r && r.on ? r : null; }
+  function day() { return CBZ.worldDay ? CBZ.worldDay() | 0 : 0; }
+  function seat() { const h = CBZ.gov && CBZ.gov.holds ? safe(function () { return CBZ.gov.holds(); }, null) : null; return h && h.kind === "country" ? h : null; }
+  function rec(id) { return CBZ.polity && CBZ.polity.get ? CBZ.polity.get(id) : null; }
+  function nameOf(id) { const r = rec(id); return (r && r.name) || id; }
+  function mil(id) { return CBZ.polwar && CBZ.polwar.militaryOf ? CBZ.polwar.militaryOf(id) : null; }
+  function news(t, o) { const O = CBZ.presidentOffice; if (O && O.news) safe(function () { O.news(t, Object.assign({ kind: "breaking", cat: "NATION" }, o || {})); }); else if (CBZ.cityFeed) CBZ.cityFeed(t); }
+  function radio(t) { if (CBZ.speech && CBZ.speech.phone) safe(function () { CBZ.speech.phone(t, { secs: 3.8 }); }); }
+  function count(n) { return n < 1000 ? String(n) : (n / 1000).toFixed(1).replace(/\.0$/, "") + " thousand"; }
+  function h01(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000; }
+  function list(L) { return L.length < 2 ? L.join("") : L.slice(0, -1).join(", ") + " and " + L[L.length - 1]; }
+  function dist(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
+
+  // o: { general: {name}, rebelId }
+  function start(o) {
+    const h = seat(), m = h && mil(h.id); if (R() || !h || !m || !o || !o.rebelId) return false;
+    // half of what is left to him has not made up its mind
+    const s = Math.round(m.soldiers * 0.5), p = Math.round((m.planes || 0) * 0.5), U = NAMES.map(function (n, i) { return { name: n, men: i < 4 ? Math.round(s * [0.3, 0.27, 0.23, 0.2][i]) : 0, planes: i < 4 ? 0 : p, side: null }; }).filter(function (u) { return u.men > 0 || u.planes > 0; });
+    U.forEach(function (u) { m.soldiers -= u.men; m.planes -= u.planes; });
+    book().presRun = { on: true, day0: day(), lastDay: day(), seat: h.id, rebels: o.rebelId, general: (o.general && o.general.name) || "the General", units: U, heard: null, asked: null, border: null, told: {}, t: 0 };
+    X.said = []; X.F = null; X.live = false; X.after = null; return true;
+  }
+  function waiting(r) { return r.units.filter(function (u) { return !u.side; }); }
+  function goes(r, u, side) {                                        // "his" | "theirs" | "home"
+    u.side = side; const m = side === "his" ? mil(r.seat) : side === "theirs" ? mil(r.rebels) : null; if (m) { m.soldiers += u.men; m.planes = (m.planes || 0) + u.planes; }
+  }
+
+  // ---- where he can be heard ---------------------------------------------------------------------------------
+  function places() { return CBZ.address && CBZ.address.places ? (safe(function () { return CBZ.address.places(); }, []) || []).filter(function (p) { return (p.id === "capitol" || p.id === "cityhall") && p.at; }) : []; }
+  function near() { const p = P(); if (!p || !p.pos || p.driving || p._aircraft) return null; const L = places(); for (let i = 0; i < L.length; i++) if (dist(L[i].at, p.pos) < PLACE_R) return L[i]; return null; }
+  // what a man says on such a day (city/address.js puts them before everything else)
+  function words() {
+    const r = R(); if (!r || r.heard) return []; const G = r.general, L = [
+      { verb: "alive", kind: "promise", tid: "alive", label: "I am alive", line: "They told you I was gone. I am standing right here, and I am still your President.", w: 40, heat: 6, headline: "The President is alive and speaks at " + ((near() || {}).name || "the Capitol") },
+      { verb: "oath", kind: "praise", tid: "army", institution: "army", label: "To the soldiers", line: "Soldiers. You swore an oath to this country and not to a general. Keep it.", w: 39, heat: 5, headline: "The President calls the army back to its oath" },
+      { verb: "traitor", kind: "promise", tid: "trial", label: "Name the traitor", line: G + " is a traitor. He will stand trial, and so will everyone who gives an order for him.", w: 38, heat: 6, headline: "The President calls " + G + " a traitor" },
+      { verb: "mercy", kind: "promise", tid: "mercy", label: "Let them come home", line: "Any soldier who puts his rifle down today goes home tonight. No trial. No questions.", w: 37, heat: 4, headline: "The President offers mercy to soldiers who come back" }];
+    return L.map(function (s) { return Object.assign({ pleases: "all", target: { kind: s.kind === "praise" ? "institution" : "promise", id: s.tid, name: s.tid === "army" ? "the army" : s.label } }, s); });
+  }
+  function begin() { const p = near(); if (!R() || !p || !CBZ.address) return false; const r = CBZ.address.begin({ set: "street", reason: "alive" }); X.live = !!(r && r.ok); X.at = p; X.said = []; return X.live; }
+  function onAddress(e) {
+    const r = R(); if (!r || !e) return; if (e.phase === "start") { X.live = true; X.at = near(); return; } if (e.phase !== "end" || !X.live) return; X.live = false; if (!e.said || !e.said.length || (P() && P().dead)) return;
+    X.said = e.said.map(function (q) { return q.verb; }); heard();
+  }
+  /* EACH OF THEM DECIDES. `share` is how much of an undecided army a President like this one can expect; every unit has
+     its own mark on that scale, always the same one in this war. */
+  function share(r) {
+    const c = rec(r.seat), ap = c && c.approval != null ? +c.approval : 50, army = CBZ.politics && CBZ.politics.instLoyalty ? CBZ.politics.instLoyalty("army") : 60, late = Math.min(0.2, (day() - r.day0) * 0.05); let v = 0.08 + ap * 0.0052 + army * 0.0026 - late;
+    if (X.said.indexOf("alive") >= 0) v += 0.05; if (X.said.indexOf("oath") >= 0) v += 0.07; if (X.said.indexOf("traitor") >= 0) v += ap >= 50 ? 0.06 : -0.03; if (X.said.indexOf("martial") >= 0) v -= 0.08; return clamp(0.08, 0.97, v);
+  }
+  function heard() {
+    const r = R(); if (!r || r.heard) return null; const v = share(r), L = waiting(r), his = [], theirs = []; r.heard = { day: day(), at: X.at ? X.at.name : null, share: +v.toFixed(2) };
+    L.forEach(function (u, i) { const mark = 0.25 + 0.15 * i + (h01(u.name + r.rebels + r.day0) - 0.5) * 0.2; if (v > mark) { goes(r, u, "his"); his.push(u); } else if (v > mark - 0.12) goes(r, u, "home"); else { goes(r, u, "theirs"); theirs.push(u); } });
+    // and those who followed the General and would rather not have
+    let back = 0; if (X.said.indexOf("mercy") >= 0) { const m = mil(r.rebels); if (m) { back = Math.round(m.soldiers * (0.05 + v * 0.12)); m.soldiers -= back; } }
+    const n = his.reduce(function (a, u) { return a + u.men; }, 0), nm = function (Q) { return list(Q.map(function (u) { return "the " + u.name; })); };
+    news(n ? count(n) + " soldiers declare for the President" : his.length ? "The " + his[0].name + " declares for the President" : "The barracks stay shut after the President's speech", { sub: theirs.length ? "But " + nm(theirs) + (theirs.length > 1 ? " go" : " goes") + " over to " + r.general : back ? count(back) + " of " + r.general + "'s men walk home" : "" });
+    X.after = [{ t: 4, f: function () { radio(his.length ? nm(his).replace(/^t/, "T") + (his.length > 1 ? " are" : " is") + " with you, sir. They heard every word." : "Nobody's moving, sir. They heard you. They're not coming."); } }];
+    if (his.length) X.after.push({ t: 11, f: function () { radio("Some of them are on their way to you now. Stay where you are."); } }, { t: 14, f: escort });
+    else if (r.border == null) X.after.push({ t: 11, f: function () { radio("Then it has to be somebody from outside, sir. Or the border."); } });
+    r.his = his.length; return { his: his.map(function (u) { return u.name; }), theirs: theirs.map(function (u) { return u.name; }), share: r.heard.share, back: back };
+  }
+
+  /* A FEW OF THEM COME TO HIM, two trucks and ten men on the one road there is, and stay beside him. */
+  function escort() {
+    const r = R(), p = P(), K = CBZ.motorcade && CBZ.motorcade.kit, A = CBZ.army; if (!r || !p || !p.pos || !A || !A.spawnForce || X.F) return; let from = null, bd = 1e9; const rs = (CBZ.city && CBZ.city.arena && CBZ.city.arena.roads) || [];
+    for (let i = 0; i < rs.length; i++) { const q = rs[i]; if (!q || !isFinite(q.x)) continue; const half = Math.max(0, (q.len || 0) / 2 - 10); for (let s = -half; s <= half; s += 45) { const at = { x: q.x + (q.vertical ? 2 : s), z: q.z + (q.vertical ? s : 2) }, d = dist(at, p.pos); if (d < 170 || d > 420) continue; const w = Math.abs(d - 240) + (CBZ.leave && CBZ.leave.unseen && !safe(function () { return CBZ.leave.unseen({ x: at.x, y: 0, z: at.z }); }, true) ? 300 : 0); if (w < bd) { bd = w; from = at; } } }
+    if (!from) return; const way = K && K.roadRoute ? safe(function () { return K.roadRoute(from, { x: p.pos.x, z: p.pos.z }); }, null) : null, pts = way && way.pts && way.pts.length > 1 ? way.pts : [from, { x: p.pos.x, z: p.pos.z }], to = pts[Math.min(1, pts.length - 1)];
+    X.F = safe(function () { return A.spawnForce({ side: r.seat, nation: r.seat, hostile: "never", name: "the President's own", units: ["hmmwv*2", "men*10"], training: "elite", gun: "carbine", at: from, heading: Math.atan2(to.x - from.x, to.z - from.z), order: { type: "route", route: pts, dismount: true } }); }, null); X.FS = { way: true, t: 0, x: p.pos.x, z: p.pos.z };
+  }
+  function keepClose(dt) {
+    const F = X.F, q = X.FS, p = P(), A = CBZ.army; if (!F || !q || !p || !p.pos) return; const st = safe(function () { return A.status(F); }, null); q.t += dt; if (!st || !st.ready) { if (q.t > 40) X.F = null; return; } if (!(st.men > 0)) { X.F = null; return; }
+    const d = Math.hypot(st.x - p.pos.x, st.z - p.pos.z); if (d > 520) { safe(function () { A.disband(F); }); X.F = null; return; }
+    if (q.way) { if (d < 34 || q.t > 90) { q.way = false; q.o = 0; const r = R(); if (r && !r.told.arrived) { r.told.arrived = 1; radio("They're yours, Mr. President. They go where you go."); } } else return; }
+    if ((q.o = (q.o || 0) - dt) > 0 || p.driving || st.contact) return; q.o = 3; if (q.set && Math.hypot(q.x - p.pos.x, q.z - p.pos.z) < 11) return; q.set = true; q.x = p.pos.x; q.z = p.pos.z; const a = p.vx || p.vz ? Math.atan2(p.vx, p.vz) : 0;
+    safe(function () { A.orderForce(F, { type: d > 60 ? "move" : "hold", at: { x: p.pos.x - Math.sin(a) * 6, z: p.pos.z - Math.cos(a) * 6 }, heading: a }); });
+  }
+
+  // ---- one friend ---------------------------------------------------------------------------------------------
+  function rel(a, b) { return CBZ.relations && CBZ.relations.get ? safe(function () { return +CBZ.relations.get(a, b); }, 0) : 0; }
+  function friend() { const r = R(); if (!r || !CBZ.polity || !CBZ.polity.list) return null; const L = CBZ.polity.list("country").filter(function (c) { return c.id !== r.seat && c.id !== r.rebels && !/_rebels_/.test(c.id); }).map(function (c) { return { id: c.id, v: rel(r.seat, c.id) }; }).sort(function (a, b) { return b.v - a.v; }); return L[0] && L[0].v >= FRIEND ? L[0].id : null; }
+  // the leader's side of the call: { line, choices } for city/phone_apps.js, or null (an ordinary call)
+  function ask(cid) {
+    const r = R(); if (!r) return null; const v = rel(r.seat, cid);
+    if (r.asked) return { line: r.asked.id === cid ? (r.asked.what === "arms" ? "What I promised is on its way. Win." : "The offer stands. Come to us.") : "You have asked somebody already. I won't be the second.", choices: [] };
+    if (v < FRIEND) return { line: v <= -40 ? r.general + " rang me before you did. I wished him luck." : "I am sorry. We talk to whoever holds the capital.", choices: [] };
+    return { line: "You're alive. Good. I can do one thing for you before anybody notices. Which?", choices: [
+      { id: "arms", label: "Money and arms", run: function () { return arms(cid); } }, { id: "way", label: "A way over the border", run: function () { return way(cid); } }, { id: "later", label: "Not yet", run: function () { return { ok: true, line: "Don't wait too long." }; } }] };
+  }
+  function arms(cid) {
+    const r = R(), a = rec(cid), b = r && rec(r.seat), m = r && mil(r.seat); if (!r || r.asked || !a || !b) return { ok: false, why: "The line is dead." }; const pay = Math.min(a.treasury || 0, Math.round(clamp(4000, 90000, (a.treasury || 0) * 0.12)));
+    a.treasury = (a.treasury || 0) - pay; b.treasury = (b.treasury || 0) + pay; if (m) { m.missiles = (m.missiles || 0) + 6; m.readiness = clamp(0, 1, (m.readiness || 0.5) + 0.2); } r.asked = { id: cid, what: "arms", paid: pay }; if (CBZ.relations && CBZ.relations.event) safe(function () { CBZ.relations.event(r.seat, cid, "aid", 12); });
+    news(nameOf(cid) + " sends the President money and arms", { cat: "WORLD" }); return { ok: true, line: "The planes leave tonight. Rockets, rifles, and enough to pay your men." };
+  }
+  function way(cid) {
+    const r = R(); if (!r || r.asked) return { ok: false, why: "The line is dead." }; r.asked = { id: cid, what: "border" }; r.border = cid; return { ok: true, line: "My men at the line know your face. Get to us, and nobody follows you over it." };
+  }
+
+  // ---- the days -------------------------------------------------------------------------------------------------
+  function newDay(r) {
+    if (r.heard) return; const L = waiting(r); if (!L.length) return; const u = L[L.length - 1]; goes(r, u, "theirs"); news("The " + u.name + " goes over to " + r.general, { sub: "Nobody has seen the President" }); if (waiting(r).length) radio("The " + u.name + " has gone over, sir. They think you're dead. Let them see you.");
+  }
+  /* THEY HOLD HIS HOUSE: soldiers on the drive, there when he is near enough to see them (city/dissent.js has always
+     put them there after a coup). */
+  function house(r, p) {
+    const s = CBZ.presidency && CBZ.presidency.site ? safe(CBZ.presidency.site, null) : null, D = CBZ.dissent; if (!s || !D || !D.holdSeat) return; const d = Math.hypot(s.cx - p.pos.x, s.cz - p.pos.z);
+    if (!X.home && d > 250 && d < 460 && !(CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn())) { D.holdSeat(rec(r.seat)); X.home = true; } else if (X.home && d > 620) { D.leaveSeat(); X.home = false; }
+  }
+  function verbs() {
+    if (X.wired) return; const I = CBZ.interactions; if (!I || !I.registerZone || !CBZ.presidency || !CBZ.presidency.on) return; X.wired = true; CBZ.presidency.on("address", onAddress);
+    I.registerZone({ id: "presrun-speak", kind: "presrun", radius: PLACE_R, prio: 28, driving: false, find: function () { const r = R(); if (!r || r.heard || X.live) return null; return near() ? { x: P().pos.x, y: (P().pos.y || 0) + 1.2, z: P().pos.z } : null; },
+      options: [{ id: "presrun-speak-e", slot: "e", prio: 40, campaignSafe: true, canShow: function () { return true; }, label: "Speak to the country", onSelect: begin }] });
+  }
+  function tell(r, k, at, line) { if (r.told[k] || r.t < at) return; r.told[k] = 1; const s = typeof line === "function" ? line() : line; if (s) radio(s); }
+  function stop(why) { const r = R(); if (!r) return; r.on = false; r.over = why || "over"; X.after = null; if (X.F) { const F = X.F; X.F = null; safe(function () { CBZ.army.disband(F); }); } if (X.home) { X.home = false; if (CBZ.dissent && CBZ.dissent.leaveSeat) CBZ.dissent.leaveSeat(); } }
+
+  function step(dt) {
+    const r = R(); if (!r || g.mode !== "city" || g.state !== "playing") return; dt = Math.min(0.1, dt || 0); verbs(); const p = P(); if (!p || !p.pos) return;
+    const below = !!(CBZ.presTunnel && CBZ.presTunnel.inside()); if (!below) r.t += dt;                    // (nobody tells him anything down there)
+    if (X.after) for (let i = X.after.length - 1; i >= 0; i--) if ((X.after[i].t -= dt) <= 0) { const f = X.after[i].f; X.after.splice(i, 1); f(); }
+    if (X.F) keepClose(dt);
+    if ((X.look -= dt) > 0) return; X.look = 0.5; const h = seat(); if (!h || h.id !== r.seat) { stop("no longer President"); return; } if (p.dead) return;
+    if (day() !== r.lastDay) { r.lastDay = day(); newDay(r); }
+    house(r, p); if (below) return;
+    if (!r.heard) {
+      tell(r, "wait", 6, function () { return waiting(r).length ? "Half the army hasn't picked a side, sir. They're waiting to see if you're alive." : null; });
+      tell(r, "where", 13, "Get to the Capitol or City Hall, sir. Speak where they can see you.");
+      if (near()) tell(r, "here", 0, "This is it, sir. There's a camera. Say it.");
+    }
+    if (!r.asked && r.t > 38 && !r.told.ring) { r.told.ring = 1; const c = friend(), A = CBZ.phoneApps, q = c && ask(c), L = c && A && A.contacts ? (safe(function () { return A.contacts(); }, []) || []).filter(function (k) { return k.id === "leader:" + c; })[0] : null; if (q && A && A.ring) A.ring({ key: "presrun:" + c, id: "leader:" + c, name: L ? L.name : nameOf(c), role: nameOf(c), line: q.line, choices: q.choices, voicemail: "You're alive, they say. Ring me." }); }
+  }
+  if (CBZ.onUpdate) CBZ.onUpdate(39.33, step);
+  CBZ.presRun = { on: function () { return !!R(); }, start: start, near: near, words: words, begin: begin, heard: heard, ask: ask, friend: friend, stop: stop, step: step, share: function () { const r = R(); return r ? share(r) : null; }, _X: X, _R: R,
+    state: function () { const r = R() || book().presRun; return r ? { on: !!r.on, over: r.over || null, t: Math.round(r.t), heard: r.heard, units: r.units.map(function (u) { return u.name + ": " + (u.side || "waiting"); }), asked: r.asked, soldiers: [mil(r.seat) && mil(r.seat).soldiers, mil(r.rebels) && mil(r.rebels).soldiers], escort: !!X.F, at: (near() || {}).id || null } : null; } };
+})();

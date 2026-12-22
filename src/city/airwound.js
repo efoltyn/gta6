@@ -32,12 +32,13 @@
   function root() { return CBZ.city && CBZ.city.arena && CBZ.city.arena.root || null; }
   function groundAt(x, z) { return Math.max(CBZ.floorAt ? +CBZ.floorAt(x, z) || 0 : 0, CBZ.surfaceTopAt ? Math.max(0, safe(function () { return CBZ.surfaceTopAt(x, z, 1e6, 1); }, 0)) : 0); }
   function close(o) { if (o.tube && CBZ.smokeTrail) safe(function () { CBZ.smokeTrail.shared().close(o.tube); }); o.tube = null; }
-  // a ribbon behind something that moves: k 0 thin and grey .. 1 thick and black
+  // a ribbon behind something that moves: k 0 thin and grey .. 1 thick and black (a point every so many metres: six
+  // hundred to nine hundred metres of it hang in the air, one sees it from a kilometre off and follows it down)
   function trail(o, x, y, z, k, dt) {
     const S = CBZ.smokeTrail, T = window.THREE; if (!S || !S.shared || !T) return; const P = S.shared();
     const step = k > 0.75 ? 2 : k > 0.35 ? 1 : 0; if (o.tube && (o.tubeK !== step || (P.alive && !P.alive(o.tube)))) close(o);
-    if (!o.tube) { const c = [0.62, 0.34, 0.09][step]; o.tube = safe(function () { return P.open({ w0: [0.35, 0.7, 1.1][step], w1: [2.2, 4.2, 6.5][step], life: [2.6, 3.8, 5.5][step], a0: [0.35, 0.6, 0.85][step], col: new T.Color(c, c, c), rise: 0.5, wind: 0.6, drag: 1.2 }); }, null); o.tubeK = step; o.tx = 1e9; if (!o.tube) return; }
-    if (Math.hypot(x - o.tx, y - o.ty, z - o.tz) > 8) { P.push(o.tube, x, y, z, 0, 0, 0); o.tx = x; o.ty = y; o.tz = z; } else P.head(o.tube, x, y, z);
+    if (!o.tube) { const c = [0.62, 0.34, 0.09][step]; o.tube = safe(function () { return P.open({ w0: [0.6, 1.1, 1.8][step], w1: [4.2, 8, 12][step], life: [3.6, 5, 7.5][step], a0: [0.45, 0.7, 0.92][step], col: new T.Color(c, c, c), rise: 0.5, wind: 0.6, drag: 1.2 }); }, null); o.tubeK = step; o.tx = 1e9; if (!o.tube) return; }
+    if (Math.hypot(x - o.tx, y - o.ty, z - o.tz) > [16, 22, 26][step]) { P.push(o.tube, x, y, z, 0, 0, 0); o.tx = x; o.ty = y; o.tz = z; } else P.head(o.tube, x, y, z);
     if (k > 0.75 && CBZ.cityCrashSmoke && (o.fireT = (o.fireT || 0) - dt) <= 0) { o.fireT = 0.12; safe(function () { CBZ.cityCrashSmoke(x, y - 0.5, z, { count: 0, flame: true, scale: 1.3 }); }); }
   }
   function smoke(j, dt) {
@@ -79,6 +80,8 @@
   function eject(j) {
     const p = j.pilot, R = root(), L = LAST.find(function (q) { return q.fell === j.fallen; }); if (!p || p.dead || !p.group || !R) { if (L) L.out = !p ? "nobody in it" : p.dead ? "dead" : "no body"; return false; } if (L) L.out = "out"; const D = j.fallen, u = j.group.userData || {};
     if (CBZ.cityUnseat) safe(function () { CBZ.cityUnseat(p, { state: "walk", keepPose: true }); });
+    // (after the wreck, the man: city/playeraircraft.js fightView)
+    if (CBZ.airWatch && CBZ.airWatch.pos === j.pos) { const P0 = CBZ.player; if (P0 && P0._aircraft && Math.hypot(P0.pos.x - j.pos.x, P0.pos.y - j.pos.y, P0.pos.z - j.pos.z) < 900) CBZ.airWatch = { pos: p.pos, from: (CBZ.now || 0) + 400, until: (CBZ.now || 0) + 5200, man: true }; }
     j.pilot = null; if (j.crew) j.crew = j.crew.filter(function (c) { return c && c.actor !== p; });
     if (u.pilot) u.pilot.visible = false; if (u.canopy) u.canopy.visible = false;                                        // (the figure in the seat; the glass went first)
     if (p.group.parent !== R) R.add(p.group); p.group.visible = true; p.inCar = true; p.state = "pilot"; p._milPilot = null; p._chute = true;
