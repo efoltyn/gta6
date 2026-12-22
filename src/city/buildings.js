@@ -344,7 +344,7 @@
     // tight sector sphere above specifically so off-screen glass sectors can
     // skip their whole draw and vertex workload.
     im.frustumCulled = true;
-    im.userData.glassPool = true;
+    im.userData.glassPool = true; im.userData.packFar = 1;      // (core/drawpack.js: gone where its building stands as a far copy)
     return im;
   }
   function buildGlassPools() {
@@ -468,6 +468,7 @@
       im.frustumCulled = true;
       im.name = "facade-trim";
       im.userData.glassPool = true;              // the pane pools' lifecycle (distance sweep, audits)
+      im.userData.packFar = 1;
       // Keep window frames, mullions, sills, lintels, canopies & stoops across street blocks.
       im.userData.drawDist = CBZ.isMobileDevice ? 85 : 160;
       root.add(im); glassPools.push(im);
@@ -522,6 +523,7 @@
     im.castShadow = false; im.receiveShadow = true; im.renderOrder = 0;
     im.frustumCulled = true;
     im.userData.masonryPool = true;    // non-empty userData → core/batch.js skips it
+    im.userData.packFar = 1;
     return im;
   }
   function buildMasonryPools() {

@@ -246,5 +246,6 @@
   };
 
   // Audit / A-B handle for tools (tools/speed.mjs --shadows flips `on`).
+  ctl.materialOk = materialPredictable;      // (core/drawpack.js asks the same of a material before it divides a pool)
   THREE.InstancedMesh.cbzCull = ctl;
 })();

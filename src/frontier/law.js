@@ -21,7 +21,7 @@
   "use strict";
   const F=C&&C.frontier;
   if(!F)return;
-  const REACH=900,OUT=[0,2,3,5,7,9],PLANS={},FAR=170,RUNS=[];
+  const REACH=900,OUT=[2,2,3,5,7,9],PLANS={},FAR=170,RUNS=[];
   F.lawPlan=i=>{
     if(i in PLANS)return PLANS[i];const L=F.layoutOf(i),l=L&&L.lots.find(l=>l.pick&&l.pick.law);if(!l)return PLANS[i]=null;
     const d=l.door,tx=-d.nz,tz=d.nx,lane=L.lanes.find(s=>s.name===l.street),H=l.laneGap;let ux=tx,uz=tz,bd=1e9;

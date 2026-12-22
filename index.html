@@ -412,9 +412,9 @@ document.body.appendChild(b);}}catch(e){}})();
      the GLTF/DRACO/RGBE/3MF loaders, BufferGeometryUtils, the meshlet
      pipeline). Built by tools/three/build.mjs from tools/three/entry.js; the
      r128 build and its separate loader scripts are gone. -->
-<script src="src/vendor/three.r187.js?v=warm1220"></script>
+<script src="src/vendor/three.r187.js?v=diet1222b"></script>
 <!-- real frustum culling for InstancedMesh pools (every camera, shadow pass included); must precede every InstancedMesh -->
-<script src="src/core/instcull.js?v=ph1122"></script>
+<script src="src/core/instcull.js?v=diet1222b"></script>
 <!-- procedural backdrop terrain: noise (public-domain simplex/perlin) then
      the terrain builder. BOTH must load before city/world.js runs, since
      buildCity() calls CBZ.buildTerrain() and routes groundHeightAt →
@@ -461,7 +461,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/slice.js?v=edge1222+bld1122g+bld1123a+lo1123+front1221+shell1222"></script>
 <!-- WHAT THE CAMERA CAN SEE: the one fog/horizon + full-detail rule every spawner,
      the streamer, farcull and the scatter hand-overs read (CBZ.sight()). -->
-<script src="src/core/sight.js?v=iphone1201b+airhz1220"></script>
+<script src="src/core/sight.js?v=diet1222b+airhz1220"></script>
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=roomlight1222j"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
@@ -525,6 +525,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/scene.js?v=neutralhaze1"></script>
 <script src="src/core/prisonlazy.js?v=isleleak1022"></script>
 <script src="src/core/renderer.js?v=night1222d"></script>
+<!-- A phone is sent only what its lens holds (after the renderer, whose frame it stands round) -->
+<script src="src/core/drawpack.js?v=packoff1222"></script>
 <!-- THE GROUND STOPS BEING DRAWN OVER A HOLE. Must load AFTER core/renderer.js:
      its installFog REPLACES THREE.ShaderChunk.fog_fragment wholesale, so a patch
      installed before it is erased in silence. groundmask.js asserts CBZ.renderer
@@ -1152,7 +1154,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE SHAFT IS SHARED: world/groundshaft.js owns every hole in the ground
      (survival sinkholes today, CITY_SINKHOLES tomorrow). Must precede
      systems/disasters.js so the roster finds CBZ.groundShaft at load. -->
-<script src="src/world/groundshaft.js?v=alpha1122+grass1206+impact1220b+real78768a"></script>
+<script src="src/world/groundshaft.js?v=diet1222b+grass1206+impact1220b+real78768a"></script>
 <!-- THE SINKHOLE EVENT (warning, cover collapse, calving, what goes in) reads
      the shaft through CBZ.groundShaftKit, so it loads right after it. -->
 <script src="src/world/sinkhole.js?v=norim1020+real78656d"></script>
@@ -1285,8 +1287,8 @@ document.body.appendChild(b);}}catch(e){}})();
      the-hole rects, the facade scan + cut, the no-shared-plane pass and the
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
-<script src="src/city/facade_openings.js?v=r187a+house1122"></script>
-<script src="src/city/buildings.js?v=roomlight1222t+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222"></script>
+<script src="src/city/facade_openings.js?v=diet1222b+house1122"></script>
+<script src="src/city/buildings.js?v=diet1222b+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1580,7 +1582,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/arena_fights.js?v=iphone1201c+sites3+gnd1209+mem1220c+mem1220e"></script>
 <!-- street hardware kit: signal/lamp prototypes + the additive road light
      pools. Pure builders, no placement; props.js (next) places them. -->
-<script src="src/city/street_hardware.js?v=dark1222e"></script>
+<script src="src/city/street_hardware.js?v=diet1222b"></script>
 <script src="src/city/props.js?v=dark1222e"></script>
 <script src="src/city/streetprops_kit.js?v=l3d1205+l3d3h"></script>
 <!-- props-with-purpose: seat/bed anchor registry + sit/sleep poses + the
@@ -1998,7 +2000,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/explosives.js?v=mil0929"></script>
 <script src="src/systems/helditems.js?v=lights1222"></script>
 <script src="src/city/armored.js?v=deslop1"></script>
-<script src="src/city/death.js?v=winfall1203+fall1208+corpse1213&frontier1220"></script>
+<script src="src/city/death.js?v=diet1222b+fall1208+corpse1213&frontier1220"></script>
 <script src="src/city/camera.js?v=deathcam1009"></script>
 <script src="src/city/ragdoll.js?v=crowd1222+corpse1213+mem1220e"></script>
 <script src="src/city/carstrike.js?v=protest1022"></script>
@@ -2112,7 +2114,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/schedule.js?v=w09290219"></script>
 <script src="src/city/aigoals.js?v=dismiss1014+civ3"></script>
 <script src="src/city/officejobs.js?v=living1"></script>
-<script src="src/city/cityevents.js?v=c1222b"></script>
+<script src="src/city/cityevents.js?v=panic1222"></script>
 <script src="src/city/story.js?v=night1"></script>
 <script src="src/city/wealth.js?v=nopanel1122"></script>
 <script src="src/city/turf.js?v=world1122b+hd3"></script>
@@ -2148,7 +2150,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/kingsport_docks.js?v=sweep1222c+bld1122g+bld1123a+sites3+gnd1209"></script>
 <!-- A SHIP AT THE TERMINAL (city/shipping.js): a container ship moored under the docks' cranes (order 45). -->
 <script src="src/city/shipping.js?v=l3d2veh+sites3"></script>
-<script src="src/city/metro_fabric.js?v=roomlight1222n+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
+<script src="src/city/metro_fabric.js?v=diet1222b+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
 <script src="src/city/metro_ground.js?v=sweep1222+grass1206+gnd1209"></script>
 <script src="src/city/metro.js?v=roomlight1222n+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
@@ -2930,7 +2932,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/newlife.js?v=islesave1022&frontier1220"></script>
 
 <!-- 5. quality + loop + boot -->
-<script src="src/core/quality.js?v=shot1029+hd1220"></script>
+<script src="src/core/quality.js?v=diet1222b+hd1220"></script>
 
 <!-- REAL BOATS. Four hulls with real numbers replace one mesh wearing three
      name aliases: a 4.5m RIB, the 6.2m runabout (mesh untouched — zero art

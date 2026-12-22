@@ -411,7 +411,7 @@
     }
     if (isExplosionCause(reason) || isImpactCause(reason)) return "other";
     const r = ("" + (reason || "")).toLowerCase();
-    if (/car|boat|ship|traffic|crash|run over|run down|drown|starv|burn|fire|electr|shock|lava|tsunami|quake|tornado|debris|crush|radiat|venom|hypotherm|plane|aircraft|harpoon|sinkhole|rammed|trampled/.test(r)) return "other";
+    if (/car|boat|ship|traffic|crash|run over|run down|drown|starv|burn|fire|electr|shock|lava|tsunami|quake|tornado|debris|crush|radiat|venom|hypotherm|plane|aircraft|harpoon|sinkhole|crater|buried|rubble|broken roof|down the shaft|rammed|trampled/.test(r)) return "other";
     if (/stab|knife|blade|slash|shiv|machete/.test(r)) return "blade";
     if (/maul|bitten|\bbit\b|dog|shark|animal|gored|savag|eaten|megalodon|claw|orca|bear|wolf|lion/.test(r)) return "bite";
     if (/beat|punch|cage|brawl|fist|jumped in the dark|from behind|stomp|kick/.test(r)) return "fist";
@@ -594,9 +594,10 @@
     if (!reason) return false;
     const r = ("" + reason).toLowerCase();
     // "falling debris", "falling building", "falling glass/masonry", "nuclear fallout",
-    // and "the fall into the sinkhole" have their own specific death lines and must
+    // and "the fall into the sinkhole" (the crater, the shaft: world/groundshaft.js
+    // deathIn) have their own specific death lines and must
     // NOT be overwritten to "You hit the pavement".
-    if (/falling|fallout|sinkhole/.test(r)) return false;
+    if (/falling|fallout|sinkhole|crater|broken roof|down the shaft/.test(r)) return false;
     return /\bfell\b|\bfall\b|\bsplat\b|\bimpact\b|\bpavement\b/.test(r);
   }
 
