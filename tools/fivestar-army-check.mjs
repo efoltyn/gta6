@@ -46,4 +46,9 @@ console.log("how long you live in front of them");
   ok(first != null && dead != null && dead - first >= 4 && dead - first < 25, "from the first round at you, standing in the open in front of the whole column, you live " + (dead - first) + " s");
   for (const b of [[290, 178, 310, 181], [288, 178, 291, 198], [309, 178, 312, 198], [290, 195, 310, 198]]) W.CBZ.colliders.push({ minX: b[0], minZ: b[1], maxX: b[2], maxZ: b[3], y0: -5, y1: 20 }); lost = 0; await W.go(10); const b4 = lost; await W.go(6); ok(lost - b4 < 60, "in a house: " + (lost - b4).toFixed(0) + " in six seconds"); W.CBZ.cityHurtPlayer = was;
 }
+console.log("eight men out of a helicopter (city/armylift.js), with the real army");
+{
+  const W = town(); W.P.pos.set(300, 0, 188); W.alive = true; await W.go(1); W.five(true); await W.go(3);
+  const n = W.H.drop(W.H.bases()[0].id, { x: 300, z: 60 }, 8), c = W.H._cols.find((q) => q.lift); ok(n === 8 && !!c, "they are put down 128 m from you"); await c.F.promise; await settle(); await W.go(6); const a = W.H.columns().find((q) => q.id === c.id); ok(!!a && a.men === 8, "eight of them, on foot, counted (" + (a && a.men) + ")"); let near = 1e9; const h0 = W.hurt.n; await W.go(60, () => { const q = W.H.columns().find((k) => k.id === c.id); if (q) near = Math.min(near, Math.hypot(q.x - 300, q.z - 188)); }); ok(near < 70, "they come to where you were seen (" + near.toFixed(0) + " m)"); ok(W.hurt.n > h0, "and they shoot at you (" + (W.hurt.n - h0) + ")"); const e = W.H.columns().find((k) => k.id === c.id); ok(!!e && e.men >= 5, "a minute later " + (e && e.men) + " of them are left");
+}
 console.log((fails ? "FIVESTAR-ARMY: " + fails + " FAILED, " : "FIVESTAR-ARMY: OK ") + passes + " passed"); process.exit(fails ? 1 : 0);
