@@ -5473,6 +5473,27 @@
     return ped._work;
   }
 
+  /* WHO GOES IN FOR THE NIGHT. After ten everybody was told to go home, stood before his own door for a second,
+     and set out again, for the same door: a hundred people about in the small hours, most of them unlit and with
+     nothing to do there. Whoever has no business in the dark goes in and stays in until six. Out are those the
+     night is made of: who sleeps rough, who lives off the street, who has the temper for it (city/nightstreet.js
+     drafts its men from them), who is on turf, a post or a shift, who goes to the club, and one in ten who
+     cannot sleep. */
+  const NIGHT_JOB = /secur|guard|bounc|cab|taxi|courier|deliver|nurs|doctor|medic|fire|police|bartend|barback|dancer|strip|dj|croup|janitor|clean|night/i, NIGHT_ARCH = { thug: 1, tweaker: 1, hustler: 1, dealer: 1, boss: 1, mobster: 1 };
+  function inForNight(ped) {
+    if (dayPhase() !== "night" || ped.kind && ped.kind !== "civilian") return false;
+    if (ped.vagrant || ped._campFolk || NIGHT_ARCH[ped.archetype] || (ped.aggr || 0) >= 0.5 || ped.gang || ped.guard || ped.vendor || ped.staffPost || ped._streetRow >= 0 || ped._nightJob || ped._nightMade) return false;
+    if (ped._role === "clubgoer" || ped._role === "panhandler" || ped.companion || ped.recruited || ped.controlled || NIGHT_JOB.test(ped.job || "")) return false;
+    return roleHash(ped, 0x51EE) >= 0.1;
+  }
+  CBZ.cityInForNight = inForNight;
+  // the floor behind his door, if a man can stand there: he goes in at it like anybody, and is out of sight in there
+  function behindDoor(door, y) {
+    if (!door || !(door.nx || door.nz)) return null;
+    const x = door.x + (door.nx || 0) * 1.8, z = door.z + (door.nz || 0) * 1.8;
+    return probeBlocked(x, z, y || 0) ? null : { x: x, z: z };
+  }
+
   // pick a destination weighted by the ped's archetype + the time of day.
   // Returns a goal {x,z,enter?} or null to fall through to the default roll.
   function scheduledGoal(ped, A) {
@@ -5484,6 +5505,13 @@
       const h = homeLot(ped, A);
       if (h && !h.demolished) {
         const door = h.building && h.building.door;
+        if (door && phase === "night" && inForNight(ped)) {
+          const inn = ped._noKey > (CBZ.now || 0) ? null : behindDoor(door, ped.pos.y);
+          if (inn || Math.hypot(ped.pos.x - door.x, ped.pos.z - door.z) > 3) return { x: door.x, z: door.z, enter: true, home: true, inn: inn };
+          // (at his door with somebody looking, and no way in to be seen taking: once round the corner, and he tries again)
+          let best = null; for (let i = 0; i < 6; i++) { const q = A.randomSidewalkPoint(), d = Math.abs(Math.hypot(q.x - ped.pos.x, q.z - ped.pos.z) - 30); if (!best || d < best.d) best = { x: q.x, z: q.z, d: d }; }
+          return { x: best.x, z: best.z };
+        }
         if (door) return { x: door.x, z: door.z, enter: true };
         return { x: h.cx + (rng() - 0.5) * (h.w || 6), z: h.cz + (rng() - 0.5) * (h.d || 6) };
       }
@@ -5751,6 +5779,7 @@
       const it = A.nearestIntersection(goal.x, goal.z);
       ped.path = [{ x: it.x + (rng() - 0.5) * 3, z: it.z + (rng() - 0.5) * 3 }, goal];
     } else ped.path = [goal];
+    if (goal.inn) ped.path.push(goal.inn);
     ped.target.set(ped.path[0].x, 0, ped.path[0].z);
     ped.pause = 0.5 + rng() * 2;
   }
@@ -7066,7 +7095,7 @@
     // the crowd reads as distinct lives — soft, never forces a goal (active only).
     if (active && !ped.vendor && ped.pause <= 0 && (!ped.path || !ped.path.length) &&
         pedArena() && microBehaviour(ped, pedArena())) return;
-    if (ped.pause <= 0 && (!ped.path || !ped.path.length)) pickRoutineGoal(ped);
+    if (ped.pause <= 0 && !(ped.enterT > 0) && (!ped.path || !ped.path.length)) pickRoutineGoal(ped);      // (indoors he picks nothing: he had the next errand before he was through the door)
   }
 
   // is the path ahead clear of walls? Probes a short RAY (not just the endpoint):
@@ -8463,7 +8492,8 @@
           // "goes in" (hidden a few seconds, then back out) ONLY where nobody
           // sees the doorway: in view he just stands at it and walks on.
           // It used to blink him out on the step and back in where he stood.
-          if (ped.finalGoal && ped.finalGoal.enter && rng() < 0.5 && (!CBZ.leave || CBZ.leave.unseen(ped.pos))) { ped.enterT = 3 + rng() * 5; }
+          if (ped.finalGoal && ped.finalGoal.home && inForNight(ped)) { if (!CBZ.leave || CBZ.leave.unseen(ped.pos)) ped.enterT = 20 + rng() * 20; }
+          else if (ped.finalGoal && ped.finalGoal.enter && rng() < 0.5 && (!CBZ.leave || CBZ.leave.unseen(ped.pos))) { ped.enterT = 3 + rng() * 5; }
           if (st !== "flee") ped.pause = Math.max(ped.pause, 0.4 + rng() * 1.5);
         }
       }
@@ -8705,7 +8735,8 @@
     if (ped.enterT > 0) {
       ped.enterT -= dt; ped.group.visible = false; ped.speed = 0;
       if (ped.enterT <= 0) {
-        if (CBZ.leave && !CBZ.leave.unseen(ped.pos)) ped.enterT = 0.5;
+        if (ped.finalGoal && ped.finalGoal.home && inForNight(ped)) ped.enterT = 20 + rng() * 20;      // (in bed)
+        else if (CBZ.leave && !CBZ.leave.unseen(ped.pos)) ped.enterT = 0.5;
         else { ped.group.visible = false; _pendingVisReveal.push(ped); }
       }
       return;
@@ -8746,7 +8777,7 @@
           // detail man, a companion. Stuck for half a second, it used to be
           // handed a random routine goal here and walk off across the city
           // with state still "walk", so its owner never noticed.)
-          } else if (ped.state !== "flee" && !held && !ped.controlled) { ped.path = null; pickRoutineGoal(ped); }
+          } else if (ped.state !== "flee" && !held && !ped.controlled) { if (ped.finalGoal && ped.finalGoal.inn) ped._noKey = (CBZ.now || 0) + 60000; ped.path = null; pickRoutineGoal(ped); }
         }
       } else if (ped._stuck) ped._stuck = 0;
     } else if (ped._stuck) ped._stuck = 0;

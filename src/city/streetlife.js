@@ -1194,6 +1194,19 @@
     if (s.shop && inH(h, 9, 21)) return rnd() < 0.6 ? KIND.BROWSE : KIND.CHAT;
     return rnd() < 0.35 ? KIND.CHAT : -1;
   }
+  /* NOBODY STANDS ABOUT IN THE DARK FOR NOTHING. After ten: under a light (CBZ.lightAt: a lamp, a lit window), or
+     at the door of a place that is open. After half past eleven a shut shop front, a bench and somebody's
+     front door are nobody's place at all, and the last bus has gone by half past midnight. (At half past one
+     in the morning sixty people stood on the pavements, forty-five of them in the black, talking before shops
+     that had shut at nine.) What is on goes on: a queue, a night out, smokers at a bar. */
+  function lit(s) { if (!CBZ.lightAt) return true; try { return CBZ.lightAt(s.x, s.z) > 0.3; } catch (e) { return true; } }
+  function standsHere(s, h) {
+    if (!inH(h, 22, 5.5) || s.now) return true;
+    const open = s.shop === "bar" || s.shop === "casino" || s.night && inH(h, 20, 4);
+    if (s.type === "door" && open) return true;
+    if (s.type === "bus" ? inH(h, 0.5, 5) : !open && inH(h, 23.5, 5.5)) return false;
+    return lit(s);
+  }
   function spawnStander(si, e, initial) {
     const site = SITES[si];
     const x0 = eX(site, e, site.elen[e] / 2, 0), z0 = eZ(site, e, site.elen[e] / 2, 0);
@@ -1206,6 +1219,7 @@
         const s = site.spots[l[k]];
         if (s.occ >= s.cap) continue;
         if (s.now || (s.busy && s.type !== "door")) continue;                                      // (what is on is filled for certain: fillOn)
+        if (!standsHere(s, HOUR)) continue;
         const d = Math.hypot(s.x - x0, s.z - z0) + rnd() * 25;
         if (d < bd) { bd = d; best = s; }
       }
@@ -1417,7 +1431,7 @@
         if (s.type === "place" || (s.busy && !s.now)) continue;
         if (s.type === "door") continue;
         if (s.type === "bench" && (n > 2 || (n === 2 && !pairSeat(site, s)) || hasKid(g))) continue;
-        if (s.type === "front" && !inH(HOUR, 8, 23)) continue;
+        if (s.type === "front" && !inH(HOUR, 8, 23) || !standsHere(s, HOUR)) continue;
         return s;
       }
     }

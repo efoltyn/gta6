@@ -1912,6 +1912,8 @@
       // cooldown between fresh goal decisions
       if (ped._goalCD == null) ped._goalCD = rng() * 6;   // stagger first pass
       if (ped._goalCD > 0) { ped._goalCD -= dt; continue; }
+      // (who has no business in the dark goes home and stays there: peds.js inForNight. He was sent to work at one in the morning)
+      if (CBZ.cityInForNight && CBZ.cityInForNight(ped)) { if (ped._goalKind === "work") ped._goalKind = null; ped._goalCD = 5; continue; }
 
       assign(ped, A);
     }
