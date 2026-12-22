@@ -1677,20 +1677,23 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/aircraft.js?v=fx1102+nukerocket1213+helicrash1214+impact1220"></script>
 <script src="src/city/traffic.js?v=opensea1029+civ3+gangvans1208+aptflow1209+bagbody1210+front1221"></script>
 <script src="src/city/carparts.js?v=mtrunk1trunk1"></script>
-<script src="src/city/carbody.js?v=memleak1029+glass1213"></script>
+<script src="src/city/carbody.js?v=memleak1029+glass1213+engine1222"></script>
 <script src="src/city/carwheels.js?v=cars2-ph6"></script>
 <!-- city/carseats.js: the ONE seat model (layouts per body, doors, the
      per-car occupancy map). Before playercars.js (dressCabin upholsters its
      seats) and vehicles.js / boarding.js / passengerseat.js (all read it). -->
 <script src="src/city/carseats.js?v=trunk1022+slump1209"></script>
-<script src="src/city/playercars.js?v=r187a-ph5-ph8+glass1213"></script>
+<script src="src/city/playercars.js?v=r187a-ph5-ph8+glass1213+engine1222"></script>
 <!-- systems/volfx.js: the volumetric fireball / smoke / fire (raymarched boxes
      fitted to the room) + spark streaks, and THE shared 3D noise atlas
      (CBZ.volNoise) that city/nukefx.js also marches. Before crashfx (its
      blasts and fires draw through it) and nukefx (reads the atlas). -->
 <script src="src/systems/volfx.js?v=warm1220+impact1220b+real78624c"></script>
 <script src="src/city/crashfx.js?v=winfall1203+blasts1214+fix1214+impact1220b+mem1220j+mem1220k+mem1220n+real785e1d"></script>
-<script src="src/city/crashdeform.js?v=warm1220+mem1220b+mem1220j+front1220"></script>
+<!-- city/enginebay.js: the hood cut out of the body and the engine bay under it.
+     Before crashdeform.js, whose crashes open it. -->
+<script src="src/city/enginebay.js?v=engine1222"></script>
+<script src="src/city/crashdeform.js?v=warm1220+mem1220b+mem1220j+front1220+engine1222"></script>
 <script src="src/city/emergencykit.js?v=r187a+mem1220b"></script>
 <script src="src/city/fueltanker.js"></script>
 <script src="src/city/fuel_hazards.js?v=blasts1214"></script>
@@ -1701,7 +1704,7 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=fc1222+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221+real78803b+fc1221"></script>
+<script src="src/city/vehicles.js?v=fc1222+l3d2veh+dts3+gangvans1208+carglass1209+copcar1209+slump1209+carglass1211+assist1212b+fences1213+glass1213+hoodfire1214+fix1214+occ1220+mem1220e+mem1220i+mem1220j+mem1220k+mem1220l+front1221+real78803b+fc1221+engine1222"></script>
 <script src="src/city/carinstances.js?v=fc1224+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
 <script src="src/city/playerair.js?v=fx1029"></script>
