@@ -167,6 +167,17 @@ sec("what gets rid of them");
 { const T = to("scene"); T.walk = { x: 0, z: 0 }; T.CBZ.cityCops.push({ pos: T.vec(T.P.pos.x + 15, 0), dead: false, kind: "cop", group: { position: T.vec(0, 0) } }); T.run(2); ok(!T.S.blows && (!T.pack() || /scatter|done/.test(T.pack().state)), "an officer walks in on it: gone, and your money with you ($" + T.CBZ.game.cash + ")"); }
 { const T = to("follow"); const k = T.pack(), men = k.men.slice(); T.S.hour = 8; T.run(14); ok(!T.pack() && men.every((p) => !p.controlled && !p._nightJob), "daylight sends them home"); }
 
+sec("the third man");
+{ // three of them, he does not move: two hit him, one watches the street
+  const T = to("scene", { men: 3 }); T.walk = { x: 0, z: 0 }; T.P.hp = T.P.maxHp = 3000; const face = new Map(); T.CBZ.cityPedFaceTo = (p, x, z) => face.set(p, [x - p.pos.x, z - p.pos.z]); T.run(40, () => T.pack() && T.pack().state === "beat"); T.run(4.6); const k = T.pack(), L = k.men.filter((p) => !p.rage), d = (p) => Math.hypot(p.pos.x - T.P.pos.x, p.pos.z - T.P.pos.z);
+  ok(T.ok && k.state === "beat" && L.length === 1 && k.men.length === 3, "two of three go at him, one does not"); const w = L[0], f = face.get(w) || [0, 0], out = ((w.pos.x - T.P.pos.x) * f[0] + (w.pos.z - T.P.pos.z) * f[1]) / (d(w) * Math.hypot(f[0], f[1]) || 1);
+  ok(d(w) > 2.5 && d(w) < 7.5 && out > 0.3, "he stands " + d(w).toFixed(1) + " m off with his back to it, watching the street (" + out.toFixed(2) + ")"); ok(T.said.some((q) => q[0] === w.name && /hurry|come on|come\./i.test(q[1])), "...and tells them to hurry: " + JSON.stringify((T.said.filter((q) => q[0] === w.name).pop() || [])[1]));
+  w.hp -= 12; T.run(0.3); ok(w.rage && w.state === "fight", "hit him and he is one of them again"); }
+{ // a pair, and one of them cannot get at him
+  const T = to("scene", { men: 2 }); T.walk = { x: 0, z: 0 }; T.P.hp = T.P.maxHp = 3000; T.run(40, () => T.pack() && T.pack().state === "beat"); const k = T.pack(), p = k.men.find((q) => q !== k.lead), pin = () => { p.pos.x = T.P.pos.x + 4.5; p.pos.z = T.P.pos.z; k.lead.pos.x = T.P.pos.x + 1; k.lead.pos.z = T.P.pos.z; };
+  T.run(1.5, pin); const r0 = !!p.rage; T.run(2.4, pin); ok(r0 && !p.rage && k.state === "beat", "a man who cannot get at him for some seconds takes the watch instead of standing there with his fists up");
+  T.walk = { x: 5, z: 0 }; T.run(1.2); ok(!T.pack() || p.rage || p.state === "flee", "run, and he is after you with the other"); }
+
 sec("refusing them");
 {
   const T = to("scene"); T.walk = { x: 0, z: 0 }; const k = T.pack(), men = k ? k.men.slice() : [], cash = T.CBZ.game.cash, h0 = T.S.hour + T.S.day * 24;
