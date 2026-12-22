@@ -154,14 +154,15 @@ for (const id of IDS) for (const b of forms) for (const shape of [0, 1, 2]) {
   check(typeof tickFn === "function" && typeof CBZ.faceRegister === "function", "facial.js registers its tick + CBZ.faceRegister");
   const scene = new T.Scene();
   const cam = new T.PerspectiveCamera(60, 1, 0.1, 500);
-  cam.position.set(0, 1.6, 3); scene.add(cam); CBZ.camera = cam;
+  cam.position.set(0, 1.6, 3); scene.add(cam); CBZ.camera = cam; CBZ.scene = scene;
+  const screen = { domElement: { width: 1280, height: 720 } };   // the tier is chosen by the camera that draws, as it draws (facial.js)
   const rig = H.build({ torso: 0x445566, arms: 0x445566, legs: 0x223344, shoes: 0x1a1a1a, skin: 0xc08a5a, hair: 0x221a14 });
   scene.add(rig.group);
   const a = { char: rig, group: rig.group, pos: rig.group.position };
   CBZ.npcs = [a];
   CBZ.player = { pos: new T.Vector3(0, 0, 3) };
   const R = rig.faceRest, f = rig.face;
-  const step = (secs, fn) => { for (let t = 0; t < secs; t += 1 / 60) { CBZ.now += 1000 / 60; scene.updateMatrixWorld(true); tickFn(1 / 60); if (fn) fn(); } };
+  const step = (secs, fn) => { for (let t = 0; t < secs; t += 1 / 60) { CBZ.now += 1000 / 60; scene.updateMatrixWorld(true); tickFn(1 / 60); scene.onBeforeRender(screen, scene, cam, null); if (fn) fn(); } };
   let blinks = 0, wasShut = false, maxYaw = 0;
   step(12, () => { const shut = f.lidUp.rotation.x > R.lidClose * 0.8; if (shut && !wasShut) blinks++; wasShut = shut; });
   check(blinks >= 2 && blinks <= 8, `idle face blinks at a human rate (${blinks} in 12 s)`);

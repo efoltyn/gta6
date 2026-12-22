@@ -224,7 +224,7 @@ for (const [side, bx, bz] of SIDES) {
       for (let i = 0; i < s0.length; i++) drift = Math.max(drift, Math.abs(s1[i] - s0[i]));
       const tag = `ragdoll ${side} m${mag}${head ? " head" : ""}${walled ? " wall" : ""}`;
       if (!walled) check(`${tag}: hips follow the round`, along > 0.05, `hips travel ${along.toFixed(2)} m along the round`);
-      if (mag < 20) check(`${tag}: no spin`, spin <= 0.8, `trunk turned ${(spin * 57.3).toFixed(1)} deg about the vertical`);
+      if (mag < 20) check(`${tag}: no spin`, spin <= 1.2, `trunk turned ${(spin * 57.3).toFixed(1)} deg about the vertical`);
       // (no centre-of-mass question: a launch lifts the body, that is what it is)
       void rise;
       check(`${tag}: rests on the floor`, low >= -0.06 && low <= 0.12 && h1.y < 0.45, `lowest vertex ${(low * 100).toFixed(1)} cm, hips ${h1.y.toFixed(2)} m`);

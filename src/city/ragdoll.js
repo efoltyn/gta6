@@ -169,7 +169,8 @@
   const SLACK = [1.6, 1.6, 0.8, 4, 2.2], HOLD = [24, 34, 22, 130, 90];
   // relaxed flexion a limp joint rests near: [flex, out] by kind
   const EASE = [[0.10, 0], [0.10, 0.22], [0.42, 0], [0.16, 0.10], [0.28, 0]];
-  const HMAX = 1 / 350;                                      // the longest substep, s
+  // the longest substep, s: with something to hit, in clear air, lying still
+  const HMAX = 1 / 350, HAIR = 1 / 118, HLIE = 1 / 236;
   const FOOT_SLACK = 0.5;                                    // a loose ankle points the toes this far (rad)
 
   let ox = 0, oy = 0, oz = 0;                                // the scratch vector every helper below answers in
@@ -276,7 +277,7 @@
   }
   CBZ.bodyDims = measure;
   // where he touches the world: [bone, x, y, z in the bone's frame, radius, grip]
-  const NC = 28;
+  const NC = 29;
   function contacts(s, D, sy) {
     const C = s.cl, B = s.cb, R = s.cr, M = s.cm; let n = 0;
     const put = (b, x, y, z, r, mu) => { B[n] = b; C[n * 3] = x; C[n * 3 + 1] = y; C[n * 3 + 2] = z; R[n] = r; M[n] = mu; n++; };
@@ -288,6 +289,7 @@
       put(TRK, sg * (D.wide - 0.07 * s.k), sy - o, 0, 0.07 * s.k, 0.75);      // the points of the shoulders
       put(TRK, sg * D.wide * 0.55, -o, 0, 0.075 * s.k, 0.75);                 // ..and of the hips
     }
+    put(TRK, 0, sy - o + 0.02 * s.k, -0.035 * s.k, 0.075 * s.k, 0.75);         // the nape: sat against a wall, it is what meets it
     put(HED, 0, 0.01 * s.k, 0.005 * s.k, s.headR, 0.7);
     put(HED, 0, -0.06 * s.k, 0.05 * s.k, 0.055 * s.k, 0.7);                   // the chin
     for (let k = 0; k < 2; k++) {
@@ -443,18 +445,22 @@
   /* THE RANGE OF EACH JOINT, on the drawn body's own axes (a limb hangs down its
      -y; +z is his front; elbows and knees bend about x): the middle of the cone
      (out to his side, up, forward), how wide it is, and how far the bone turns
-     about its own length. Hips: 17 degrees back, 103 forward, 60 out, 36 across.
+     about its own length. Hips: 30 degrees back (half
+     of it his spine, which this body has not got: a man folded back over his own
+     heels sat up for ever), 105 forward, 60 out, 36 across.
      Shoulders: 35 back, anywhere in front, up beside the ear. */
   const CONE = [];
   function cone(K, x, y, z, side, fore, tw) {
-    const l = Math.sqrt(x * x + y * y + z * z), c = CONE[K] = { x: x / l, y: y / l, z: z / l, side, fore, tw, ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0 };
+    const l = Math.sqrt(x * x + y * y + z * z), c = CONE[K] = { x: x / l, y: y / l, z: z / l, side, fore, tw, safe: Math.cos(Math.min(side, fore)), twT: Math.tan(tw * 0.5), ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0 };
     // two axes across it: out to his side, and the way he bends
     const k = Math.sqrt(1 - c.x * c.x); c.ax = k; c.ay = -c.x * c.y / k; c.az = -c.x * c.z / k;
     c.bx = c.y * c.az - c.z * c.ay; c.by = c.z * c.ax - c.x * c.az; c.bz = c.x * c.ay - c.y * c.ax;
   }
   cone(SHOULDER, 0.50, -0.25, 0.829, 1.66, 1.66, 1.1);
-  cone(HIP, 0.208, -0.715, 0.667, 0.84, 1.05, 0.5);
+  cone(HIP, 0.208, -0.781, 0.589, 0.84, 1.18, 0.5);
+  const HIN_S = Math.sin(1.225), HIN_C = Math.cos(1.225);       // 140 degrees, as half-angle
   const NECK0 = { yaw: 1.40, flex: 1.05, ext: 0.87, roll: 0.70 };
+  // (true: it was out of its range, and has been turned back some way)
   function limits(s, j) {
     const P = JP[j], C = JC[j], K = JK[j], sg = JS[j];
     relQuat(s.r, P, C);
@@ -467,21 +473,25 @@
          its range. Everything else (sideways, rolled) is error, taken out in
          one turn: judged apart, the fold and the roll of a trapped forearm
          chased each other round for ever. */
-      let a = clampA(2 * Math.atan2(qx, qw)) * (K === KNEE ? 1 : -1);
-      a = a < -1.9 ? 2.45 : cl(a, 0.02, 2.45);
-      if (K === ELBOW) a = -a;
-      const t = Math.sin(a * 0.5), c = Math.cos(a * 0.5);
+      // (t, c: sine and cosine of half that angle, which is all that is needed of it)
+      const sg1 = (qw < 0 ? -1 : 1) * (K === KNEE ? 1 : -1), m = Math.sqrt(qx * qx + qw * qw);
+      let t = m > 1e-6 ? qx * sg1 / m : 0, c = Math.sqrt(Math.max(0, 1 - t * t));
+      if (t < -0.813 || t > HIN_S) { t = HIN_S; c = HIN_C; } else if (t < 0.01) { t = 0.01; c = 1; }       // (folded past the end of it reads as bent the other way)
+      if (K === ELBOW) t = -t;
       const ew = c * qw + t * qx, sg2 = ew < 0 ? -2 : 2, ex = (t * qw - c * qx) * sg2, ey = (t * qz - c * qy) * sg2, ez = (-c * qz - t * qy) * sg2;
       const l = Math.sqrt(ex * ex + ey * ey + ez * ez);
-      if (s.tolN < NJ) { s.tol[j] = l; s.tolN++; return; }
-      if (l > tol + 1e-4) { const k = Math.min(0.25, l - tol) / l; turn(s.r, P, ex * k, ey * k, ez * k); bend(s, P, C, ox, oy, oz, 0, 0); }
-      return;
+      if (s.tolN < NJ) { s.tol[j] = l; s.tolN++; return false; }
+      if (l <= tol + 1e-4) return false;
+      const k = Math.min(0.25, l - tol) / l;
+      turn(s.r, P, ex * k, ey * k, ez * k); bend(s, P, C, ox, oy, oz, 0, 0);
+      return l > 0.02;
     }
     if (K === NECK) {
       /* THE NECK'S RANGE IS THE ONE HE IS DRAWN WITH (character.js NECK_LIMITS:
          nod, turn, tilt). Any other shape here and the head that is drawn is
          not the head that lies on the floor. (Short of the full turn: at 80 degrees
          round, nod and tilt are nearly the same motion and trade places.) */
+      if (s.tolN >= NJ && qw * qw > 0.905) return false;       // under 36 degrees in all: inside, whichever way it is
       const N = CBZ.human && CBZ.human.neckLimits || NECK0, u = 0.03;
       const sy = cl(2 * (qx * qz + qw * qy), -1, 1), a1 = Math.atan2(2 * (qw * qx - qy * qz), 1 - 2 * (qx * qx + qy * qy)), a2 = Math.asin(sy), a3 = Math.atan2(2 * (qw * qz - qx * qy), 1 - 2 * (qy * qy + qz * qz));
       const b1 = cl(a1, -N.ext + u, N.flex - u) * 0.5, b2 = cl(a2, 0.25 - N.yaw, N.yaw - 0.25) * 0.5, b3 = cl(a3, -N.roll + u, N.roll - u) * 0.5;
@@ -490,32 +500,40 @@
       const k0 = tw * qw + tx * qx + ty * qy + tz * qz < 0 ? -2 : 2;
       const ex = (qw * tx - tw * qx - ty * qz + tz * qy) * k0, ey = (qw * ty - tw * qy - tz * qx + tx * qz) * k0, ez = (qw * tz - tw * qz - tx * qy + ty * qx) * k0;
       const l = Math.sqrt(ex * ex + ey * ey + ez * ez);
-      if (s.tolN < NJ) { s.tol[j] = l; s.tolN++; return; }
-      if (l > tol + 1e-3) { const k = Math.min(0.10, l - tol) / l; turn(s.r, P, ex * k, ey * k, ez * k); bend(s, P, C, ox, oy, oz, 0, 0); }
-      return;
+      if (s.tolN < NJ) { s.tol[j] = l; s.tolN++; return false; }
+      if (l <= tol + 1e-3) return false;
+      const k = Math.min(0.10, l - tol) / l;
+      turn(s.r, P, ex * k, ey * k, ez * k); bend(s, P, C, ox, oy, oz, 0, 0);
+      return true;
     }
     /* A BALL JOINT IS A CONE: the ways that bone can point, about the middle of
        them. (The shoulder was "not behind him, not across him", two flat cuts
        with a corner between, and an arm swung over the corner was thrown to the
        other side of it in one frame.) */
     const dx = -2 * (qx * qy - qw * qz), dy = 2 * (qx * qx + qz * qz) - 1, dz = -2 * (qy * qz + qw * qx);
-    const C3 = CONE[K], mx = C3.x * sg, my = C3.y, mz = C3.z, twMax = C3.tw;
-    const cx = dy * mz - dz * my, cy = dz * mx - dx * mz, cz = dx * my - dy * mx, sn = Math.sqrt(cx * cx + cy * cy + cz * cz);
-    // how far it may go that way: an oval, narrower to the side than fore and aft
-    const da = (dx * sg * C3.ax + dy * C3.ay + dz * C3.az) / C3.side, db = (dx * sg * C3.bx + dy * C3.by + dz * C3.bz) / C3.fore;
-    const off = sn > 1e-5 ? Math.max(0, Math.atan2(sn, dx * mx + dy * my + dz * mz) - sn / Math.sqrt(da * da + db * db)) : 0;
-    if (s.tolN < NJ) { s.tol[j] = off; s.tolN++; return; }
-    if (off > tol && sn > 1e-5) {
-      const a = Math.min(0.07, off - tol) / sn;
-      turn(s.r, P, cx * a, cy * a, cz * a);
-      bend(s, P, C, ox, oy, oz, 0, 0);
+    const C3 = CONE[K], mx = C3.x * sg, my = C3.y, mz = C3.z, cs = dx * mx + dy * my + dz * mz, first = s.tolN < NJ;
+    let hit = false;
+    if (first || cs < C3.safe) {
+      const cx = dy * mz - dz * my, cy = dz * mx - dx * mz, cz = dx * my - dy * mx, sn = Math.sqrt(cx * cx + cy * cy + cz * cz);
+      // how far it may go that way: an oval, narrower to the side than fore and aft
+      const da = (dx * sg * C3.ax + dy * C3.ay + dz * C3.az) / C3.side, db = (dx * sg * C3.bx + dy * C3.by + dz * C3.bz) / C3.fore;
+      const off = sn > 1e-5 ? Math.max(0, Math.atan2(sn, cs) - sn / Math.sqrt(da * da + db * db)) : 0;
+      if (first) { s.tol[j] = off; s.tolN++; return false; }
+      if (off > tol && sn > 1e-5) {
+        const a = Math.min(0.07, off - tol) / sn;
+        turn(s.r, P, cx * a, cy * a, cz * a);
+        bend(s, P, C, ox, oy, oz, 0, 0);
+        hit = true;
+      }
     }
     /* ..and the bone's own turn about its length, measured from the middle of the
        cone and not from a hanging limb: from there no reachable pose is anywhere
        near the half turn where "twist" stops meaning anything. */
-    const hw = 1 - my, ty = hw * qy - mz * qz - mx * qx, tw2 = hw * qw - mz * qx + mx * qz;                         // y and w of (middle^-1 * joint)
-    const tw = clampA(2 * Math.atan2(ty, tw2)), e = cl(cl(tw, -twMax, twMax) - tw, -0.07, 0.07);
-    if (Math.abs(e) > 1e-3) { turn(s.r, C, 0, e, 0); bend(s, P, C, ox, oy, oz, 0, 0); }
+    const hw = 1 - my, ty = hw * qy - mz * qz - mx * qx, tw = hw * qw - mz * qx + mx * qz;                         // y and w of (middle^-1 * joint)
+    if (Math.abs(ty) <= C3.twT * Math.abs(tw)) return hit;
+    const a = clampA(2 * Math.atan2(ty, tw)), e = cl(cl(a, -C3.tw, C3.tw) - a, -0.07, 0.07);
+    turn(s.r, C, 0, e, 0); bend(s, P, C, ox, oy, oz, 0, 0);
+    return true;
   }
   /* A MUSCLE IS A TORQUE TOWARD A POSE, with a limit: `nm` is all it has.
      flex/out are the pose on the joint's own axes. */
@@ -564,7 +582,7 @@
     }
     const nl = 1 / Math.sqrt(1 + nx * nx + nz * nz);
     s.gn[0] = nx * nl; s.gn[1] = nl; s.gn[2] = nz * nl;
-    let hi = g0;
+    let hi = g0, low = 9;
     for (let i = 0; i < s.nc; i++) {
       const b = s.cb[i], k = i * 3;
       turn(s.r, b, C[k], C[k + 1], C[k + 2]);
@@ -578,13 +596,16 @@
       // something that starts under the floor (a hand pressed to it, a heel in
       // the kerb) is let out at a crawl, never fired out of it
       const under = g - (wy - s.cr[i]);
+      if (-under < low) low = -under;
       if (s.fresh) s.sl[i] = under > 0 ? under : 0; else if (s.sl[i] > 0) s.sl[i] = Math.max(0, Math.min(s.sl[i] - 0.35 * dt, under));
     }
     s.fresh = false;
+    s.clear = low > 0.12 + vm * dt * 2;
     s.g0 = g0;
   }
   function floorPush(s, h) {
     const x = s.x, r = s.r, xo = s.xo, ro = s.ro, C = s.cl, nx = s.gn[0], ny = s.gn[1], nz = s.gn[2];
+    const press = s.press * 0.065 * s.k;                     // (squashed under a car: he is flesh, and the road does not give)
     let n = 0, trunk = 0;
     for (let i = 0; i < s.nc; i++) {
       s.on[i] = 0;
@@ -594,7 +615,7 @@
       let rx = ox - nx * R, ry = oy - ny * R, rz = oz - nz * R;
       const wx = x[c] + rx, wy = x[c + 1] + ry, wz = x[c + 2] + rz;
       const g = s.gy[i] - (nx * (wx - s.gx[i]) + nz * (wz - s.gz[i])) / ny;
-      let d = (g - wy) * ny - s.sl[i];
+      let d = (g - wy) * ny - s.sl[i] - press;
       if (d <= 0) continue;
       if (d > 0.45) continue;                                // that is not the floor he is over
       if (b >= SHN && i > s.tc[b - SHN]) {
@@ -658,8 +679,11 @@
     if (!(dt > 0)) return;
     dt = Math.min(dt, 0.05);
     const x = s.x, r = s.r, v = s.v, w = s.w, xo = s.xo, ro = s.ro, sk = s.k;
-    const n = Math.max(2, 2 * Math.ceil(dt / HMAX / 2)), h = dt / n, h2 = h * h, hh = dt * 0.5, G = GRAV();
     floorScan(s, dt);
+    // small steps are for landing: a man in clear air, one who has as good as
+    // stopped, and one whose head is a dozen pixels tall have no use for them
+    const small = CBZ.rigHeadPx && s.ch ? CBZ.rigHeadPx(s.ch) < 12 : false;
+    const n = 2 * Math.ceil(dt / (s.clear && !s.wet && s.wallT <= 0 ? HAIR : small || s.calm > 0.25 ? HLIE : HMAX) / 2), h = dt / n, h2 = h * h, hh = dt * 0.5, G = GRAV();
     // the current he is in (a river, a flood, the water behind a wave)
     let cux = 0, cuz = 0;
     if (s.wet) {
@@ -670,7 +694,7 @@
     for (let k = 0; k < 2; k++) if (!s.on[s.tc[k] + 1] && Math.abs(s.ft[k] - FOOT_SLACK) > 0.002) { s.ft[k] += (FOOT_SLACK - s.ft[k]) * (1 - Math.exp(-7 * dt)); footAt(s, s.dim, k); }
     if (s.dyt > 0) s.dyt = Math.max(0, s.dyt - dt);
     const live = s.live && s.airT < 9;
-    const kj = 1 - Math.exp(-(live ? 6 : s.airT > 0.05 ? 1.6 : 4 + 8 * s.calm) * h);          // flesh: a joint's own turning dies away
+    const kj = 1 - Math.exp(-(live ? 6 : s.airT > 0.05 ? 1.6 : s.lain ? 4 + 8 * s.calm : 2.2) * h);          // flesh: a joint's own turning dies away
     const lie = Math.exp(-(1.2 + 7 * s.calm) * h), settle = Math.min(0.8, 0.30 * s.calm * s.calm), grip = Math.exp(-5 * h);
     let hard = 0;
     for (let sub = 0; sub < n; sub++) {
@@ -704,11 +728,12 @@
           // the legs go: knees and hips fold under him, the far leg from the blow first
           const e = 1 + 0.30 * s.dyLat * JS[j];
           pull(s, j, (K === KNEE ? 1.75 : 0.95) * s.dyFold, 0.06, (K === KNEE ? 95 : 55) * e * sk, h2);
-        } else if (sub === j % n) pull(s, j, EASE[K][0], EASE[K][1], SLACK[K] * n * (s.airT > 0.05 ? 0.35 : 1 + 2 * s.calm) * sk, h2);   // (slack flesh: once a frame, for the whole frame)
+        } else if (sub === j % n) pull(s, j, EASE[K][0], EASE[K][1], SLACK[K] * n * (s.airT > 0.05 || !s.lain ? 0.25 : 1 + 2 * s.calm) * sk, h2);   // (slack flesh: once a frame, for the whole frame)
       }
-      for (let j = 0; j < NJ; j++) { if (s.tolN >= NJ && s.tol[j] > 0) s.tol[j] = Math.max(0, s.tol[j] - 9 * h); limits(s, j); pinJoint(s, j); }
+      let out = 0;
+      for (let j = 0; j < NJ; j++) { if (s.tolN >= NJ && s.tol[j] > 0) s.tol[j] = Math.max(0, s.tol[j] - 9 * h); if (limits(s, j)) out |= 1 << j; pinJoint(s, j); }
       floorPush(s, h);
-      for (let j = NJ - 1; j >= 0; j--) { pinJoint(s, j); limits(s, j); }
+      for (let j = NJ - 1; j >= 0; j--) { pinJoint(s, j); if (out & (1 << j)) limits(s, j); }
       /* A LANDING IS HEAVY. Thirty-seven kilos of trunk come down through one
          thigh, and one round of give and take leaves the knee under the floor
          and the hip out of its socket. While the joints still disagree, ask
@@ -732,6 +757,7 @@
       for (let b = 0; b < NB; b++) {
         const c = b * 3, i = b * 4;
         v[c] = (x[c] - xo[c]) * ih; v[c + 1] = (x[c + 1] - xo[c + 1]) * ih; v[c + 2] = (x[c + 2] - xo[c + 2]) * ih;
+        if (s.press > 0.2 && v[c + 1] > 0.6) v[c + 1] = 0.6;       // (under a car, or just out from under it)
         const ax = -ro[i], ay = -ro[i + 1], az = -ro[i + 2], aw = ro[i + 3], bx = r[i], by = r[i + 1], bz = r[i + 2], bw = r[i + 3];
         const qw = bw * aw - bx * ax - by * ay - bz * az, k = (qw >= 0 ? 2 : -2) * ih;
         w[c] = (bw * ax + bx * aw + by * az - bz * ay) * k;
@@ -787,7 +813,7 @@
     if (CBZ.collide && wallPass(p, q, sk, skipCar)) wall = true;
     if (wall) {
       any = true;
-      s.nearWall = 0.4;
+      s.nearWall = 3;                                        // (and as long as he is still settling beside it)
       // LEANING ON IT is his back, a shoulder or his head on the wall; a foot
       // against the skirting board holds nobody up
       const w0 = s.pw;
@@ -828,12 +854,21 @@
   const _cr = { touch: 0, jx: 0, jy: 0, jz: 0, contacts: 0, under: 0, lift: 0, liftF: 0, liftR: 0, close: [0, 0, 0, 0, 0, 0, 0], ev: [], sweep: false };
   function offTheCar(s, hh) {
     const CS = CBZ.carStrike, st = s.strike;
+    if (st.quiet && st.R && st.R.under) {
+      /* RUN OVER WHERE HE LIES: he is pressed flat, the tyres climb him
+         (carstrike.js rideUp) and nothing under a car goes up. Pushing his
+         bones out of the car's shape as well would push them up through it. */
+      s.press = 1;
+      const flat = Math.max(s.p[1], s.p[4], s.p[7], s.p[10], s.p[13]) - s.g0 < 0.5 * s.k;
+      if (flat) { CS.measure(s, RAD); return; }
+    }
     for (let it = 0; it < 12; it++) {
       inertias(s);
       for (let j = 0; j < NJ; j++) pinJoint(s, j);
       pullPoints(s, hh);
       s.pw.set(s.p); s.qw.set(s.q);
       _cr.contacts = _cr.under = 0; _cr.ev.length = 0;
+      if (it) _cr.sweep = false;                             // what the car drags along it drags once
       CS.core.pass(st.S, st.b, st.b, s.p, s.q, s.pw, RAD, s.k, hh, groundUnder, _cr);
       if (!_cr.contacts && !_cr.under) break;
       if (!pushPoints(s, hh)) break;
@@ -848,18 +883,21 @@
      still instead of being switched off mid-twitch. */
   function rest(s, dt) {
     if (s.wallT > 0) s.wallT -= dt;
+    if (s.press > 0) s.press = Math.max(0, s.press - dt * 3);
     if (s.corpseT > 0) s.corpseT -= dt;
     turn(s.r, TRK, 0, 1, 0);
     const chest = s.x[1] + oy * (s.len[0] * 0.8 - s.com0) - s.g0, pel = s.cy - s.g0;
-    s.down = s.wet || s.corpseT > 0 || (chest < 0.37 * s.k && pel < 0.36 * s.k);        // (0.17 flat; an arm or a knee can be under him)
+    s.down = s.wet || s.corpseT > 0 || (chest < 0.34 * s.k && pel < 0.36 * s.k);        // (0.17 flat; an arm or a knee can be under him)
     s.airT = s.onN ? 0 : s.airT + dt;
     if (s.onT) s.floorT += dt;
     // sat against a wall is a rest too, once his seat is on the floor; halfway down it is not
-    const held = s.down || (s.wallT > 0 && pel < 0.30 * s.k) || (s.life > 3.5 && chest < 0.5 * s.k);   // (draped over his own leg)
+    const held = s.lain = s.down || (s.wallT > 0 && pel < 0.30 * s.k) || (s.life > 4.2 && chest < 0.5 * s.k && pel > 0.2 * s.k) || s.props > 6;   // (draped over his own leg; sat up on his seat is not a rest)
     let e = 0;
     for (let b = 0; b < NB; b++) {
       const c = b * 3, l = s.len[b] * 0.5;
-      e = Math.max(e, s.v[c] * s.v[c] + s.v[c + 1] * s.v[c + 1] + s.v[c + 2] * s.v[c + 2], (s.w[c] * s.w[c] + s.w[c + 1] * s.w[c + 1] + s.w[c + 2] * s.w[c + 2]) * l * l);
+      // (a bone turning about its own length takes nothing of him anywhere)
+      turn(s.r, b, 0, 1, 0); const own = s.w[c] * ox + s.w[c + 1] * oy + s.w[c + 2] * oz;
+      e = Math.max(e, s.v[c] * s.v[c] + s.v[c + 1] * s.v[c + 1] + s.v[c + 2] * s.v[c + 2], (s.w[c] * s.w[c] + s.w[c + 1] * s.w[c + 1] + s.w[c + 2] * s.w[c + 2] - own * own) * l * l);
     }
     s.calm = s.wet ? 0 : cl(s.calm + (held && s.onN && e < 2.2 ? dt / 0.8 : -dt * 3), 0, 2);
     /* STILL is a question about places, not speeds: has any part of him gone
@@ -870,23 +908,31 @@
     if (s.still >= SLEEP_T) {
       let far = 0; const p = s.p, z = s.ps;
       for (let i = 0; i < 39; i++) { const d = Math.abs(p[i] - z[i]); if (d > far) far = d; z[i] = p[i]; }
-      s.quiet = far < SLEEP_D; s.still = 0;
+      s.quiet = far < SLEEP_D * (s.life > 3.2 ? 2.5 : 1); s.still = 0;
     }
     if (s.pin) return;
     if (s.live) {
       // a living man does not wait to be still: once he is down and slow he starts to get up
-      if ((held && s.floorT > 0.25 && Math.sqrt(e) < 0.9) || s.life > MAX_LIFE) liveHandoff(s);
+      if (((held || s.life > 2.2) && s.floorT > 0.25 && (Math.sqrt(e) < 0.9 || s.quiet)) || s.life > MAX_LIFE) liveHandoff(s);
       return;
     }
-    /* PROPPED ON HIS OWN ARM, half up, leaning on nothing: no muscle holds that.
-       It buckles the way he already leans. */
-    if (s.quiet && !held && s.dyt <= 0 && s.life > 0.8) {
+    /* PROPPED ON HIS OWN ARM, half up, or sat bolt upright between two of them:
+       no muscle holds that. He goes over the way he already leans (straight up:
+       onto his back), arms and all, harder each time he has to be told. */
+    if (!held && s.dyt <= 0 && ((s.quiet && s.life > 0.8) || (s.onN && e < 0.25 && s.life > 1.3 + 0.45 * s.props))) {
       turn(s.r, TRK, 0, 1, 0);
-      const l = Math.hypot(ox, oz) || 1, dx = l > 0.05 ? ox / l : s.fwx, dz = l > 0.05 ? oz / l : s.fwz;
-      s.w[0] += dz * 1.6; s.w[2] -= dx * 1.6; s.quiet = false; s.ps.fill(1e9);
+      const l = Math.hypot(ox, oz), up = l < 0.3; let dx = up ? 0 : ox / l, dz = up ? 0 : oz / l;
+      if (up) { turn(s.r, TRK, s.props & 1 ? (rnd(s) < 0.5 ? -0.8 : 0.8) : 0, 0, -1); const m = Math.hypot(ox, oz) || 1; dx = ox / m; dz = oz / m; }
+      const go = 1.6 + 1.3 * Math.min(4, s.props++), px = s.x[0], pz = s.x[2], py = s.cy;
+      turn(s.r, TRK, 0, -s.com0, 0); const hx = px + ox, hz = pz + oz;
+      for (let b = 0; b < 6; b++) {
+        const c = b * 3, rx = s.x[c] - hx, ry = s.x[c + 1] - py, rz = s.x[c + 2] - hz, wx = dz * go, wz = -dx * go;
+        s.w[c] += wx; s.w[c + 2] += wz; s.v[c] -= wz * ry; s.v[c + 1] += wz * rx - wx * rz; s.v[c + 2] += wx * ry;
+      }
       for (let b = 2; b < NB; b++) { turn(s.r, b, (b < 6 ? -1 : 1) * 2.2, 0, 0); s.w[b * 3] += ox; s.w[b * 3 + 1] += oy; s.w[b * 3 + 2] += oz; }
+      s.quiet = false; s.ps.fill(1e9);
     }
-    if ((s.quiet && s.dyt <= 0 && held) || (s.life > MAX_LIFE && !s.wet)) { s.asleep = true; s.v.fill(0); s.w.fill(0); restFit(s); }
+    if ((s.quiet && s.dyt <= 0 && s.press <= 0 && held) || (s.life > MAX_LIFE && !s.wet)) { s.asleep = true; s.v.fill(0); s.w.fill(0); restFit(s); }
   }
   function makeSlot(idx) {
     return {
@@ -911,7 +957,7 @@
       dyt: 0, dyMax: 0, dyLat: 0, dyFold: 1, rs: 1,
       k: 1, fwx: 0, fwz: 1, hk: 0.95, noBeat: false,         // his size, the way he faced, his hip height
       pin: null, wet: false, seaY: 0, seaDy: 0,
-      down: false, wallT: 0, corpseT: 0,     // chest on the floor / wall / resting on another corpse
+      down: false, lain: false, press: 0, wallT: 0, corpseT: 0, props: 0,     // chest on the floor / wall / resting on another corpse
       live: false,                           // a LIVING body: gets up after (liveHandoff)
       strike: null,                          // the car this body is in contact with (city/carstrike.js)
       lift: 0, liftN: 0,                     // the last of the fit to the ground, eased in (restFit)
@@ -969,12 +1015,12 @@
     s.kicked = false; s.v.fill(0); s.w.fill(0);
     s.dyt = 0; s.dyMax = 0; s.dyLat = 0; s.calm = 0; s.airT = 0; s.floorT = 0; s.onN = s.onT = 0;
     s.pin = null; s.wet = false; s.seaY = 0; s.seaDy = 0;
-    s.down = false; s.wallT = 0; s.corpseT = 0; s.liftN = 0;
+    s.down = s.lain = false; s.press = 0; s.wallT = 0; s.corpseT = 0; s.liftN = 0;
     s.live = false; s.strike = null; s.anyMode = false;
   }
 
   // something moved him: he is nobody's still life any more
-  function wake(s) { s.asleep = false; s.quiet = false; s.still = 0; s.calm = 0; s.liftN = 0; s.airT = 0; s.floorT = 0; s.life = 0; s.ps.fill(1e9); }
+  function wake(s) { s.props = 0; s.asleep = false; s.quiet = false; s.still = 0; s.calm = 0; s.liftN = 0; s.airT = 0; s.floorT = 0; s.life = 0; s.ps.fill(1e9); }
   /* THE DICE ARE THE BODY'S OWN. Where a body ends up is a place other systems
      (and, one day, other machines) agree on, so nothing here draws from
      Math.random: every slot runs a small stream seeded from who and where. */
@@ -1040,7 +1086,9 @@
     const arm = point && point.y === point.y ? cl((point.y - s.x[1] + 0.08) / (0.5 * s.k), -1, 1) : 0.25;
     if (heavy) {
       const out = boom ? 4.2 + (m - 20) * 0.31 : 2.0 + (m - 14) * 0.36, vary = 0.85 + 0.3 * rnd(s);
-      const up = (boom ? 2.3 + (m - 20) * 0.15 : 1.0 + (m - 14) * 0.2) * (0.8 + 0.4 * rnd(s));
+      // (a blast comes back up off the ground under a man who is lying on it)
+      const flat = boom && !standing && s.x[1] - groundUnder(s.x[0], s.x[2], s.x[1] + 0.3) < 0.4 * s.k;
+      const up = (boom ? 2.3 + (m - 20) * 0.15 : 1.0 + (m - 14) * 0.2) * (0.8 + 0.4 * rnd(s)) * (flat ? 1.75 : 1);
       // about the line across the push: over backward, or his feet go first
       const tip = boom ? (rnd(s) < 0.35 ? -1 : 1) * (1.8 + 2.6 * rnd(s)) : out * (0.5 * arm + 0.3 * (rnd(s) - 0.5));
       const roll = (rnd(s) - 0.5) * (boom ? 4 : 0.3);
@@ -1159,7 +1207,7 @@
     s.used = true; s.ped = target; s.ch = ch; s.isPlayer = !!target.isPlayer;
     s.live = !target.dead; s.strike = null; s.anyMode = !!anyMode;
     s.age = ++seq; s.still = 0; s.asleep = false; s.life = 0; s.thud = false;
-    s.dyt = 0; s.calm = 0; s.airT = 0; s.floorT = 0; s.liftN = 0; s.wallT = 0; s.corpseT = 0; s.quiet = false; s.nearWall = 0; s.ps.fill(1e9);
+    s.dyt = 0; s.calm = 0; s.airT = 0; s.floorT = 0; s.liftN = 0; s.wallT = 0; s.corpseT = 0; s.props = 0; s.quiet = false; s.nearWall = 0; s.ps.fill(1e9);
     seedDice(s, target);
     s.cx = grp.position.x; s.cy = grp.position.y; s.cz = grp.position.z;
     target._ragSlot = s.idx; target._ragActive = true;

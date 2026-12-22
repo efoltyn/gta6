@@ -161,7 +161,7 @@
     for (let k = 0; k < 10; k++) N[k].matrixWorld.decompose(E.p, e.q[k], E.s);
     asJoints(e.q, E.i);
     hipsOf(ch, e.off);                                       // in the world: the root is about to be put somewhere else
-    e.tied = false; e.t = EASE_T;
+    e.tied = false; e.t = EASE_T; e.w = 1;
     return true;
   };
   CBZ.rigEaseStep = function (ch, g, dt) {
@@ -177,7 +177,11 @@
     while (E.q.length < 10) E.q.push(new window.THREE.Quaternion());
     for (let k = 0; k < 10; k++) N[k].matrixWorld.decompose(E.p, E.q[k], E.s);
     asJoints(E.q, E.i);
-    for (let k = 0; k < 10; k++) E.q[k].slerp(e.q[k], w);
+    // (from where the joint is drawn NOW, the share of the way that is left: two
+    // poses half a turn apart have no one way between them, and measured from
+    // the start each time an arm changed its mind and was on the other side)
+    const go = 1 - w / e.w; e.w = w;
+    for (let k = 0; k < 10; k++) E.q[k].copy(e.q[k].slerp(E.q[k], go));
     hipsOf(ch, E.h);
     E.a.copy(g.position).add(e.off).sub(E.h).multiplyScalar(w);
     M.matrixWorld.decompose(E.p, E.m, E.s);
