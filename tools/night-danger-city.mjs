@@ -54,7 +54,9 @@ log("  " + (C.cityPeds || []).length + " people, " + (C.cityCops || []).length +
 P.pos.set(at.x, A.groundHeightAt(at.x, at.z) + 0.05, at.z); g.cash = 1200; P.hp = P.maxHp; await W.settle(1.5);
 if (play.includes("robbery")) {
 NS.force();
-let by = false; const met = await walk(240, 1.5, (s) => { if (s.pack && s.pack.state === "lurk" && !by) by = goBy(); return s.pack && s.pack.state === "scene"; });
+let by = false; let met = false, tries = 0;
+// a street has a life of its own: a pack that ran from somebody else's gunfire is not asked for again by itself tonight
+while (!met && tries++ < 3) { let was = false; if (tries > 1) { log("  they are gone (" + NS.state().count.why + "); the next ones"); NS.reset(); NS.force(); P.hp = P.maxHp; by = false; } met = await walk(90, 1.5, (s) => { if (s.pack) was = true; if (s.pack && s.pack.state === "lurk" && !by) by = goBy(); return (s.pack && s.pack.state === "scene") || (was && !s.pack); }) && !!NS.pack() && NS.pack().state === "scene"; }
 ok(met, "somebody asks him for it");
 if (met) {
   const k = NS.pack(), y = P.pos.y; log("    " + k.men.map((p) => p.name + " (" + p.archetype + ") " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m" + (p.weapon ? ", " + p.weapon : "")).join("; "));
