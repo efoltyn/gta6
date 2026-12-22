@@ -1572,6 +1572,7 @@
   // file (index.html 989 vs 1390), so a registration written at parse time
   // would be dead on arrival — the same lesson armReset() below records.
   let doorVerbWired = false;
+  const chained = function (d) { return !!(d && d.chain && CBZ.cityMotelChained && CBZ.cityMotelChained(d)); };       // (city/lodging.js: a motel's good room, somebody in it)
   function wireDoorVerb() {
     const I = CBZ.interactions;
     if (doorVerbWired || !I || !I.registerZone) return false;
@@ -1613,9 +1614,9 @@
         // door stays forced (it shuts, it no longer locks).
         id: "unit-door-force", slot: "i",
         canShow: function (d) { return !!d && !d.open && !d.noForce && !unitMayOpen(d); },
-        label: function () {
+        label: function (d) {
           const E = CBZ.cityEcon;
-          if (E && E.count && E.count("Lockpick") > 0) return "Pick";
+          if (E && E.count && E.count("Lockpick") > 0 && !(d.unlocked && chained(d))) return "Pick";
           if (E && E.count && E.count("Crowbar") > 0) return "Pry open";
           return "Kick in";
         },
@@ -1626,7 +1627,9 @@
             if (CBZ.cityPanicRaise) { try { CBZ.cityPanicRaise(d.x, d.z, r); } catch (e) {} }
             if (CBZ.cityCrime) { try { CBZ.cityCrime(sev, { x: d.x, z: d.z, type: "burglary" }); } catch (e) {} }
           };
-          if (E && E.count && E.count("Lockpick") > 0) {
+          if (E && E.count && E.count("Lockpick") > 0 && !(d.unlocked && chained(d))) {
+            // a chain is not the lock's business: the pick turns, the door opens a hand's width
+            if (chained(d)) { d.unlocked = true; note("The lock turns. The chain holds.", 1.8); return; }
             if (Math.random() < 0.25 && E.take) { E.take("Lockpick", 1); note("The pick snaps in the lock.", 1.8); return; }
             d.forced = true; unitSetOpen(d, true);
             note("The lock gives. " + d.label + ".", 1.8);
@@ -1642,7 +1645,8 @@
           d.kicks = (d.kicks | 0) + 1;
           d._loudT = (CBZ.now || 0) / 1000;           // whoever is home heard that
           if (CBZ.sfx) { try { CBZ.sfx("punch"); } catch (e) {} }
-          if (d.kicks < 3) { loud(d.kicks === 1 ? 30 : 45, 0.9); note(d.kicks === 1 ? "The door shudders in its frame." : "The frame cracks.", 1.4); return; }
+          // (a hollow door gives at once; a chain and a bolt are twice the work, or once the lock is picked only the chain)
+          if (d.kicks < (d.thin ? 1 : chained(d) ? (d.unlocked ? 2 : 6) : 3)) { loud(d.kicks === 1 ? 30 : 45, 0.9); note(d.kicks === 1 ? "The door shudders in its frame." : "The frame cracks.", 1.4); return; }
           d.forced = true; unitSetOpen(d, true);
           loud(70, 1.2);
           note("The door bangs open against the wall.", 1.8);

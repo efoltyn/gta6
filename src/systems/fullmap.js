@@ -3604,7 +3604,7 @@
   function frontierSub(d) {
     const money = function (n) { return n > 0 ? " · $" + Math.round(n).toLocaleString("en-US") : ""; };
     if (d.kind === "town") return "Town";
-    if (d.kind === "motel") return "Motel · rooms $45";
+    if (d.kind === "motel") return "Motel · rooms from $30";
     if (d.kind === "lot") return d.owned ? (d.built ? String(d.built) : "Your land") : "Land for sale" + money(d.price);
     if (d.kind === "home") return d.owned ? "Your home" : "House for sale" + money(d.price);
     return "Landmark";

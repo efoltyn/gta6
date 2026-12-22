@@ -2065,6 +2065,12 @@
       if (r) { r.motelBed = b.room.label; r.isMine = function () { return !!(CBZ.cityLodgingMotelBed && CBZ.cityLodgingMotelBed(r)); }; }
     }
 
+    /* A ROOM IS WORTH ITS PRICE (city/lodging.js). Of the rooms that are let the one
+       by the office is the good one: a chain on the door and the clerk's window two
+       doors down. The far one is the cheap one: a hollow door that one kick opens. */
+    { let good = null, gd = 1e9; for (const r of M.lets) { const d = Math.hypot(r.walk.x - M.desk.x, r.walk.z - M.desk.z); if (d < gd) { gd = d; good = r; } }
+      for (const r of M.lets) { r.site = M.lot; r.grade = r === good && M.lets.length > 1 ? "good" : "cheap"; if (r.door) { r.door.chain = r.grade === "good"; r.door.thin = r.grade === "cheap"; } } }
+
     // the hitman's room: where it is, and the stand-in that holds its place until he is in it
     for (const b of M.bays) {
       const w = WL(b.lot[0], b.lot[1]);
