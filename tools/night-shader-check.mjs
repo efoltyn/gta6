@@ -45,11 +45,11 @@ let coat = null;
 const patches = {};
 {
   const f = read("src/city/fitout.js"), a = f.indexOf("  const FIT_NOISE ="), b = f.indexOf("  function fitShader(", a), c = f.indexOf("\n  }", b), ctx = vm.createContext({ CBZ: {}, Float32Array });
-  vm.runInContext(f.slice(a, c + 4) + "\n;globalThis.fitShader = fitShader; globalThis.glowShader = glowShader;", ctx);
+  vm.runInContext(f.slice(a, c + 4) + "\n;globalThis.fitShader = fitShader; globalThis.glowShader = glowShader; globalThis.lampShader = lampShader;", ctx);
   const g = read("src/city/interiorlight.js"), d = g.indexOf("  var U_GLOW = {"), e = g.indexOf("  function roomShader(", d), h = g.indexOf("\n  }\n", e), c2 = vm.createContext({ THREE });
   vm.runInContext(g.slice(d, h + 4) + "\n;globalThis.roomShader = roomShader;", c2);
   const m = { userData: { uLit: { value: 1 }, uWarm: { value: 1 } } };
-  Object.assign(patches, { fit: ctx.fitShader, glow: ctx.glowShader, room: (sh) => c2.roomShader.call(m, sh) });
+  Object.assign(patches, { fit: ctx.fitShader, glow: ctx.glowShader, lamp: ctx.lampShader, room: (sh) => c2.roomShader.call(m, sh) });
 }
 
 const inc = (s) => s.replace(/^[ \t]*#include +<([\w\d./]+)>/gm, (m, n) => { if (THREE.ShaderChunk[n] == null) throw new Error("chunk " + n); return inc(THREE.ShaderChunk[n]); });
@@ -91,6 +91,7 @@ compile("flat-shaded and two-sided", "lambert", DESK, ["USE_FOG", "FLAT_SHADED",
 compile("a fitted room", "lambert", PHONE, ["USE_FOG", "USE_COLOR"], false, patches.fit);
 compile("a fitted room's chairs", "lambert", PHONE, ["USE_FOG", "USE_COLOR", "USE_INSTANCING"], false, patches.fit);
 compile("a fitted room's lamps", "basic", PHONE, ["USE_FOG", "USE_COLOR"], false, patches.glow);
+for (const d of [[], ["USE_INSTANCING"], ["USE_COLOR"]]) compile("a building's own lamp" + (d.length ? ", " + d[0] : ""), "lambert", PHONE, ["USE_FOG", ...d], false, patches.lamp);
 compile("the painted room behind a window", "basic", PHONE, ["USE_FOG", "USE_INSTANCING"], false, patches.room);
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(bad ? "\n" + bad + " FAILED" : "\nall shaders compile");

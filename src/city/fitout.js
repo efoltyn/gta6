@@ -528,6 +528,13 @@
     sh.vertexShader = sh.vertexShader.replace("void main() {", FIT_ON_HEAD + "void main() {").replace("#include <project_vertex>", "#include <project_vertex>" + FIT_ON);
     sh.fragmentShader = sh.fragmentShader.replace("void main() {", "varying float vFitOn;\nvoid main() {").replace("#include <color_fragment>", "#include <color_fragment>\n\tdiffuseColor.rgb *= vFitOn;");
   }
+  // a lamp somebody else built (city/buildings.js emisMat): its own light, out in a dark house
+  function lampShader(sh) {
+    sh.uniforms.uFitDark = FIT_DARK;
+    sh.vertexShader = sh.vertexShader.replace("void main() {", FIT_ON_HEAD + "void main() {").replace("#include <project_vertex>", "#include <project_vertex>" + FIT_ON);
+    sh.fragmentShader = sh.fragmentShader.replace("void main() {", "varying float vFitOn;\nvoid main() {").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vFitOn;");
+  }
+  CBZ.fitoutLamp = function (m) { if (m && m.emissive && !m._fitLamp) { m._fitLamp = true; m.onBeforeCompile = lampShader; } return m; };
   function fitShader(sh) {
     sh.uniforms.uFitLit = FIT_LIT;
     sh.uniforms.uFitDark = FIT_DARK;
@@ -611,6 +618,13 @@
     const out = ["flat", "glow", "glass", "plaster"].map(function (k) { try { return new THREE.Mesh(g, texMat(k)); } catch (e) { return null; } }).filter(Boolean);
     // the loose pieces (chairs, stools): the same surface, instanced
     try { const im = new THREE.InstancedMesh(g, looseMat(), 1); im.setMatrixAt(0, new THREE.Matrix4()); out.push(im); } catch (e) {}
+    // the buildings' own lamps (city/buildings.js emisMat), as they are drawn: single, pooled, shaded
+    try {
+      const lm = function (vc) { return CBZ.fitoutLamp(new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xffd9a0, emissiveIntensity: 0.4, vertexColors: !!vc })); };
+      const g2 = g.clone(); g2.setAttribute("color", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
+      const im = new THREE.InstancedMesh(g, lm(false), 1); im.setMatrixAt(0, new THREE.Matrix4());
+      out.push(new THREE.Mesh(g, lm(false)), new THREE.Mesh(g2, lm(true)), im);
+    } catch (e) {}
     return out;
   };
   // THE SAME SURFACES ELSEWHERE. The disaster island's walk-in houses and
