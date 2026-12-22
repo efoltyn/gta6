@@ -869,7 +869,10 @@
         continue;
       }
       const d = hyp(pr.pos.x - gd.pos.x, pr.pos.z - gd.pos.z);
-      if (d > 45 && unseen(gd.pos.x, gd.pos.z) && unseen(pr.pos.x, pr.pos.z)) {
+      // (looked at twice a second, not in every step: a man left behind is out of sight or
+      // he is not, and each look is a handful of rays through the whole street)
+      gd._backT = d > 45 ? (gd._backT || 0) - dt : 0;
+      if (d > 45 && gd._backT <= 0 && ((gd._backT = 0.5), unseen(gd.pos.x, gd.pos.z)) && unseen(pr.pos.x, pr.pos.z)) {
         gd.pos.set(pr.pos.x - Math.sin(pr.group.rotation.y) * 2, 0, pr.pos.z - Math.cos(pr.group.rotation.y) * 2);
         gd.path = null;                              // hopelessly dropped → fall back in (off-screen only)
       }

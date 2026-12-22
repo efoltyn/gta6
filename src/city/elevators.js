@@ -1512,7 +1512,7 @@
     if (!P) return null;
     let best = null;
     for (const el of elevators) {
-      if (CBZ.isBuildingDown && CBZ.isBuildingDown(el.lot, el.b)) continue;
+      if (el._down) continue;
       for (let i = 0; i < el.stops.length; i++) {
         const s = el.stops[i];
         if (Math.abs(P.pos.y - s.base) > 1.6) continue;
@@ -2046,8 +2046,11 @@
       const flying = !!(P._aircraft && P.pos.y > 45);
       for (let ei = 0; ei < elevators.length; ei++) {
         const el = elevators[ei], lm = el._liftMeshes, b = el.b;
+        // (does its house still stand: asked here, four times a second, for the loops below
+        // as well, which asked it of every lift three times a step)
+        el._down = !!(b && CBZ.isBuildingDown && CBZ.isBuildingDown(el.lot, b));
         if (!lm || !b) continue;
-        if (CBZ.isBuildingDown && CBZ.isBuildingDown(el.lot, b)) {
+        if (el._down) {
           if (el._liftVis !== false) {
             el._liftVis = false;
             for (let k = 0; k < lm.length; k++) if (lm[k]) lm[k].visible = false;
@@ -2071,13 +2074,13 @@
     }
     // door animation + collider gate (cheap: only moves while a target differs)
     for (const el of elevators) {
-      if (CBZ.isBuildingDown && CBZ.isBuildingDown(el.lot, el.b)) continue;
+      if (el._down) continue;
       for (const s of el.stops) { animRig(s.rig, dt); gateDoor(s.rig); }
     }
 
     motorTick();
     for (const el of elevators) {
-      if (CBZ.isBuildingDown && CBZ.isBuildingDown(el.lot, el.b)) continue;
+      if (el._down) continue;
       const m = el.m;
       if (el.rider) riderTick(el, dt, P);
       if (m.st === "idle") {
@@ -3036,6 +3039,7 @@
       for (let i = 0; i < elevators.length; i++) {
         const el = elevators[i];
         if (!(matches(el.b) || (lot && el.lot === lot))) continue;
+        el._down = true;                                   // (in the very step it falls)
         el._liftVis = false;
         el.rider = null;
         if (el.m) { el.m.st = "idle"; el.m.queued = -1; }
