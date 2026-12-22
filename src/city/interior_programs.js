@@ -1610,6 +1610,12 @@
           note("Unlocked " + d.label + ".", 1.8);
         },
       }, {
+        // somebody is in there (city/motelnight.js: the room beside the cheap one)
+        id: "unit-door-knock", slot: "e",
+        canShow: function (d) { return !!d && !d.open && !d.free && !unitMayOpen(d) && !!(CBZ.cityMotelNight && CBZ.cityMotelNight.someone(d)); },
+        label: "Knock",
+        onSelect: function (d) { CBZ.cityMotelNight.knock(d); },
+      }, {
         // BREAKING IN. The flat you do not have a key to is still a door, and a
         // door gives: a pick is quiet, a crowbar splinters the frame, a boot
         // takes a few goes and the whole corridor hears every one. A forced
