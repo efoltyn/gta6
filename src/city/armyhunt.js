@@ -279,7 +279,15 @@
   //  THE LEDGER — what a fort has, what is out, what is lost
   // ================================================================
   function day() { return safe(function () { return CBZ.worldDay() | 0; }, 0); }
-  function bases() { const B = CBZ._militaryBase; return B && B.gate ? [{ id: (CBZ.frontier && CBZ.frontier.on ? "frontier:" : "") + "fort-brandt", B: B, gate: B.gate,
+  /* THE FORT IS THERE BEFORE IT IS BUILT. A phone draws Fort Brandt only when somebody comes near it (core/citystream.js),
+     and until then there was no base in this file and so no army: five stars downtown brought nobody at all, and a
+     General nobody to send (page, r46/hunt, "cols": []). The plan knows where its gate is. */
+  let PLAN_B = null;
+  function base() {
+    const B = CBZ._militaryBase; if (B && B.gate) return B; const w = !(CBZ.frontier && CBZ.frontier.on) && CBZ.worldPlan && CBZ.worldPlan.brandt; if (!w || !isFinite(w.gateX) || !isFinite(w.z)) return null;
+    return PLAN_B || (PLAN_B = { gate: { x: w.gateX, z: w.z }, center: { x: isFinite(w.x) ? w.x : w.gateX - 240, z: w.z } });
+  }
+  function bases() { const B = base(); return B ? [{ id: (CBZ.frontier && CBZ.frontier.on ? "frontier:" : "") + "fort-brandt", B: B, gate: B.gate,
     yard: yards(B)[0][0], yards: yards(B) }] : []; }
   /* WHERE A COLUMN FORMS UP: on the base's own roads (world/basekit.js), each with
      its way to the gate. Beside the motor pool; and when somebody looks in through

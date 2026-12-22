@@ -158,6 +158,16 @@
     };
   }
 
+  // what was drawn for it and for nothing else goes with it (city/aircraft.js has the same: this file called for it and had none)
+  function disposeGroup(obj) {
+    if (!obj) return;
+    obj.traverse(function (o) {
+      if (o.isSprite) return;
+      if (o.geometry && !o.geometry._shared && o.geometry.dispose) { try { o.geometry.dispose(); } catch (e) {} }
+      const m = o.material;
+      if (m && !m._shared && m.dispose) { try { m.dispose(); } catch (e) {} }
+    });
+  }
   function despawnChopper() {
     if (!chopper) return;
     if (chopper.group && chopper.group.parent) chopper.group.parent.remove(chopper.group);
