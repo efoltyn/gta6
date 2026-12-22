@@ -327,12 +327,18 @@
     return c.post || to;
   }
   function dYou(x, z) { const P = CBZ.player; return P && P.pos ? hyp(P.pos.x, P.pos.z, x, z) : 1e9; }
+  const HEAVY = { m1_abrams: 1, bradley_ifv: 1 };
   function send() {
     const b = bases()[0], L = b && ledger(b); if (!L || !L.counted) return false;
+    // WHAT THE FORT HAS LEFT (city/basestores.js: somebody burnt its tanks, or emptied its bunkers): no fuel, no column;
+    // half the fuel, half the hulls; and no armour goes out without a shell to fire
+    const S = CBZ.fortStores, fuel = S ? S.fuel() : 1, ammo = S ? S.ammo() : 1; if (!(fuel > 0)) return false;
+    const can = function (k) { return ammo > 0 || !HEAVY[k]; };
     const units = {}; let men = 0, n = 0;
     // this wave's vehicles, or what is left that is like them; the later the wave the heavier
-    for (let w = Math.min(wave, WAVES.length - 1); w >= 0 && !n; w--) WAVES[w].forEach(function (alt) { for (let i = 0; i < alt.length; i++) if (free(L, alt[i]) - (units[alt[i]] || 0) > 0) { units[alt[i]] = (units[alt[i]] || 0) + 1; men += SEATS[alt[i]]; n++; return; } });
-    if (!n) for (const k in L.have) if (free(L, k) > 0) { units[k] = 1; men = SEATS[k]; n = 1; break; }
+    for (let w = Math.min(wave, WAVES.length - 1); w >= 0 && !n; w--) WAVES[w].forEach(function (alt) { for (let i = 0; i < alt.length; i++) if (can(alt[i]) && free(L, alt[i]) - (units[alt[i]] || 0) > 0) { units[alt[i]] = (units[alt[i]] || 0) + 1; men += SEATS[alt[i]]; n++; return; } });
+    if (!n) for (const k in L.have) if (can(k) && free(L, k) > 0) { units[k] = 1; men = SEATS[k]; n = 1; break; }
+    for (const most = Math.ceil(n * fuel); n > most;) { const k = Object.keys(units).filter(function (u) { return units[u] > 0; }).pop(); if (--units[k] <= 0) delete units[k]; men -= SEATS[k]; n--; }
     men = Math.min(men, L.men - L.menLost - COLS.reduce(function (a, c) { return a + c.men; }, 0));
     if (!n || men < 3) return false;
     const q = goal(); if (!q) return false;

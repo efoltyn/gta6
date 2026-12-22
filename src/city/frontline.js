@@ -158,8 +158,8 @@
      Whoever is left over rides an army truck (2 crew + 16): a column that
      drives five kilometres leaves nobody walking behind it. Capped for the
      frame: six carriers, two tanks, five trucks a side. */
-  function unitsFor(id, n, mil) {
-    const wl = wealthOf(id);
+  function unitsFor(id, n, mil, light) {
+    const wl = light ? Math.min(0.79, wealthOf(id)) : wealthOf(id);                     // (`light`: no armour without shells)
     const out = [];
     let left = n;
     if (n <= 0) return out;
@@ -547,9 +547,13 @@
   function send(C, t, n) {
     const S = C.side[t], W = PW(), mil = W.militaryOf(S.id), have = sum(S).men;
     n = Math.min(Math.round(n), Math.max(0, Math.floor(mil.soldiers) - have), COMMIT_MAX);
+    // out of Fort Brandt with what is in its tanks and bunkers (city/basestores.js). A country at war is brought fuel from
+    // elsewhere too: with the fort's all gone a third of the column still drives; without its ammunition no armour does
+    const st = S.id === "republic" && (gateOf(S.id, C.side[other(t)].id) || {}).base ? CBZ.fortStores : null, fuel = st ? clamp(0, 1, st.fuel()) : 1, ammo = st ? st.ammo() : 1;
+    if (fuel < 1) n = Math.max(Math.min(n, COMMIT_MIN), Math.round(n * (0.35 + 0.65 * fuel)));
     if (n <= 0) return null;
-    const holds = C.spec && C.spec.hold === t, F = field(C, t, unitsFor(S.id, n, mil), placeOf(C.war, S.id, "gate"), placeOf(C.war, S.id, holds ? HOLD_BACK : ATTACK_BACK), holds, true);
-    const text = shortName(S.id) + (C.battles ? " sends more men to the front" : (S.id === "republic" ? "'s column leaves Fort Brandt" : "'s army is on the road"));
+    const holds = C.spec && C.spec.hold === t, F = field(C, t, unitsFor(S.id, n, mil, !(ammo > 0)), placeOf(C.war, S.id, "gate"), placeOf(C.war, S.id, holds ? HOLD_BACK : ATTACK_BACK), holds, true);
+    const text = shortName(S.id) + (C.battles ? " sends more men to the front" : (S.id === "republic" ? (fuel < 0.6 ? "'s column leaves Fort Brandt short of fuel" : ammo > 0 ? "'s column leaves Fort Brandt" : "'s column leaves Fort Brandt without its tanks") : "'s army is on the road"));
     emit("column-left", { warId: C.war.id, side: S.id, sideName: nameOf(S.id), n: n, mine: S.id === you(), headline: text, text: text });
     return F;
   }
