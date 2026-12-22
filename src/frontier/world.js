@@ -208,6 +208,9 @@
       P.sc.copy(P.winter).lerp(P.winterShade,.35-.35*n).lerp(P.conifer,stand*.72);
       col.lerp(P.sc,north);
     }
+    // the ground a town has worn round itself (towns.js `earth`: slag, trodden snow)
+    const own=F.earthAt?F.earthAt(x,z):null;
+    if(own)col.lerp(P.sc.setHex(own.hex).multiplyScalar(.9+.22*n),own.k*(.82+.3*n));
     // the mountain: flank, treeline, rock, snow
     const m=smooth((y-18)/50);
     if(m>0){

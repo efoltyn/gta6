@@ -1627,7 +1627,7 @@
         trackG.push(trackGeo(s, half, 0.05, 0x71a, STEP));
         fringeG.push(trackGeo(s, half + 1.3, 0.04, 0x71b, STEP));
       }
-      mergeAdd(root, fringeG, layerMat(mixHex(DIRT, 0x3d4622, 0.55), 1), { receive: true });
+      mergeAdd(root, fringeG, layerMat(pal.edge != null ? pal.edge : mixHex(DIRT, 0x3d4622, 0.55), 1), { receive: true });
       mergeAdd(root, trackG, layerMat(DIRT, 2), { receive: true });
       for (const s of townRoads) { s.footway = 0; s.rural = true; }
     }
@@ -1901,6 +1901,26 @@
     // walk does not light them either.)
     const LAMP_MAX = VILLAGE ? 0 : 64;
     let si = 0;
+    // a street that bends (cfg.layout) is lit along its own line: a mast every
+    // 30 m, one side then the other, clear of its lots and the side streets
+    // (its straight records are too short for the walk below)
+    if (LAY) {
+      si = townRoads.length;
+      for (const L of LAY.lanes) {
+        const gap = L.lamps == null ? 30 : L.lamps; if (!gap) continue;
+        let left = gap * 0.6, sgn = 1;
+        for (let i = 0; i + 1 < L.pts.length && lampSpots.length < LAMP_MAX; i++) {
+          const ax = L.pts[i][0], az = L.pts[i][1], dx = L.pts[i + 1][0] - ax, dz = L.pts[i + 1][1] - az, len = Math.hypot(dx, dz) || 1;
+          left -= len; if (left > 0) continue; left += gap; sgn = -sgn;
+          for (const side of [sgn, -sgn]) {
+            const fx = side * dz / len, fz = -side * dx / len, off = L.half + 0.9, lx = ax + dx / 2 - fx * off, lz = az + dz / 2 - fz * off;
+            if (keptFront(lx, lz, 0.5, null) || LAY.lots.concat(LAY.dead).some(function (q) { return Math.abs(lx - q.cx) < q.w / 2 + 0.4 && Math.abs(lz - q.cz) < q.d / 2 + 0.4; })
+              || LAY.lanes.some(function (o) { return o !== L && o.pts.some(function (p) { return Math.hypot(p[0] - lx, p[1] - lz) < o.half + 1.8; }); })) continue;
+            lampSpots.push({ x: lx, z: lz, ang: Math.atan2(fx, fz), fx: fx, fz: fz, half: L.half, off: off }); sgn = side; break;
+          }
+        }
+      }
+    }
     for (; si < townRoads.length && lampSpots.length < LAMP_MAX; si++) {
       const seg = townRoads[si];
       const half = seg.w / 2;

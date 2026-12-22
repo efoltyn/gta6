@@ -33,14 +33,15 @@
     // IRON PASS: up a valley on one crooked street, the company at the bottom,
     // the bars in the middle, the miners' rows off it, the mine at the top
     9: {
-      palette: { ground: 0x57524a, verge: 0x4d4a40, road: 0x6a6257, wood: 0x6b5a44, accent: 0x7a4a2c, sidewalk: 0x6a655c }, biome: "foundry", level: 22, valley: 2.4,
+      palette: { ground: 0x57524a, verge: 0x4d4a40, road: 0x6a6257, wood: 0x6b5a44, accent: 0x7a4a2c, sidewalk: 0x6a655c, edge: 0x7b7974 }, biome: "foundry", level: 22, valley: 2.4, boards: true, poles: -1, earth: { hex: 0x8d8a85, reach: 46, k: 0.62 },
+      park: [[-10.5, 74, 0.25, "Bison Hauler"], [-1.8, 116, 2.4, "Bison Hauler"], [27.5, 172, 0.1, "Bison Rampart"], [-52, 105, 1.6, "Bison Vista"], [8, 226, 2.9, "Bison Hauler"]],
       streets: [
         { name: "Pass Street", half: 4.8, main: true, pts: [[0, 12], [0, 34], [-15, 64], [-9, 98], [17, 130], [25, 168], [5, 204], [0, 236]],
           left: [[shop("PASS FUEL", "gas", 0x5a544a), 26, 20], [shop("IRON PASS HARDWARE", "hardware", 0x6b5a44), 16, 15], [shop("THE LAST SHIFT", "bar", 0x6a4a32, 2), 15, 15],
             [shop("ASSAY & LOAN", "pawn", 0x5f6b70), 15, 15], 4, [home("Foreman's House", 0x8a7a62, { rent: 120 }), 20, 24], [shop("BLASTING SUPPLY", "guns", 0x504a40), 15, 15], [home("Miner's House", 0x7d6f5a), 17, 20], [home("Miner's House", 0x74685a), 17, 20]],
           right: [6, [shop("COMPANY DINER", "food", 0x8a5a3a), 16, 15], [shop("MINERS' BANK", "bank", 0x736d63, 2), 22, 18], [shop("PASS OUTFITTERS", "clothing", 0x6f6a62), 15, 15],
             [shop("SECOND SHAFT BAR", "bar", 0x5a3d2c), 15, 15], 6, [home("Bunkhouse", 0x6b5a44, { storeys: 2, rent: 55 }), 20, 18], [home("Miner's House", 0x7d6f5a), 17, 20], [home("Miner's House", 0x6d6252), 17, 20]] },
-        { name: "Miners Row", half: 3.2, pts: [[-14, 92], [-46, 100], [-82, 94], [-112, 104]],
+        { name: "Miners Row", half: 3.2, lamps: 44, pts: [[-14, 92], [-46, 100], [-82, 94], [-112, 104]],
           left: [8, [home("SHACK", 0x6b5a44, { rent: 40 }), 13, 14], [home("SHACK", 0x74624a, { rent: 40 }), 13, 14], [home("SHACK", 0x5f523f, { rent: 40 }), 13, 14], [home("SHACK", 0x6b5a44, { rent: 40 }), 13, 14]],
           right: [14, [home("SHACK", 0x74624a, { rent: 40 }), 13, 14], [home("SHACK", 0x6b5a44, { rent: 40 }), 13, 14], [home("SHACK", 0x5f523f, { rent: 40 }), 13, 14]] },
         { name: "Tailings Road", half: 3.2, pts: [[22, 132], [54, 140], [92, 130]],
@@ -51,13 +52,14 @@
     // COPPER BEND: what is left of it. The smelter shut, the highway did not:
     // a strip of fronts along the road, most of them boarded, trailers behind
     11: {
-      palette: { ground: 0xb79a6c, verge: 0xa88d63, road: 0x8d7650, wood: 0x9c7b4e, accent: 0x8a5a3a, sidewalk: 0xb8a884 }, biome: "desert", level: 46,
+      palette: { ground: 0xb79a6c, verge: 0xa88d63, road: 0x8d7650, wood: 0x9c7b4e, accent: 0x8a5a3a, sidewalk: 0xb8a884, edge: 0x6e5a42 }, biome: "desert", level: 46, dying: true, poles: 1, earth: { hex: 0x6f5a43, reach: 120, k: 0.9 },
+      park: [[-8, -16.5, 0.4, "Bison Hauler"], [-52, -17, 2.6, "Bison Stampede"], [20, 16.5, 3.4, "Bison Hauler"], [44, 79, 1.5, "Bison Vista"]],
       road: { half: 11, set: 8 },           // it has no street of its own at the front: the lots stand along the highway
       streets: [
         { name: "Highway", highway: true, half: 11, pts: [[-150, 0], [150, 0]],
           left: [[DEAD, 15, 15], 22, [shop("LAST CHANCE GAS", "gas", 0xb79a6c), 28, 22], 9, [DEAD, 15, 15], 3, [DEAD, 15, 15], 12, [shop("THE BEND DINER", "food", 0xa8683a), 17, 16], 26, [DEAD, 16, 15]],
           right: [44, [DEAD, 15, 15], 10, [shop("SMELTERMEN'S BAR", "bar", 0x8a5a3a), 16, 16], 3, [DEAD, 15, 15], 3, [DEAD, 20, 18], 16, [shop("BEND SALVAGE", "chop", 0x7a6a52, 1, { opts: { showroom: true } }), 22, 20]] },
-        { name: "Smelter Road", half: 3.2, pts: [[-22, 12], [-26, 40], [-8, 66], [34, 74], [72, 62], [104, 70]],
+        { name: "Smelter Road", half: 3.2, lamps: 0, pts: [[-22, 12], [-26, 40], [-8, 66], [34, 74], [72, 62], [104, 70]],
           left: [30, [home("Trailer", 0xd8d2c0, { rent: 45 }), 20, 16], 6, [home("Trailer", 0xc9c0a8, { rent: 45 }), 20, 16], 10, [home("SHACK", 0x9c7b4e, { rent: 35 }), 13, 14]],
           right: [34, [home("Trailer", 0xd8d2c0, { rent: 45 }), 20, 16], 14, [home("SHACK", 0x8d6f48, { rent: 35 }), 13, 14], 6, [home("Trailer", 0xc4b99c, { rent: 45 }), 20, 16]] },
       ],
@@ -130,7 +132,7 @@
     const lanes = [], records = [];
     for (const s of streets) {
       if (s.highway) continue;
-      lanes.push({ pts: s.line, half: s.half, main: !!s.main, name: s.name });
+      lanes.push({ pts: s.line, half: s.half, main: !!s.main, name: s.name, lamps: s.lamps });
       for (let k = 0; k + 1 < s.line.length;) {
         let e = k + 1; const hz = (a, b) => Math.abs(s.line[b][0] - s.line[a][0]) >= Math.abs(s.line[b][1] - s.line[a][1]), H = hz(k, e);
         while (e + 1 < s.line.length && hz(e, e + 1) === H && Math.hypot(s.line[e + 1][0] - s.line[k][0], s.line[e + 1][1] - s.line[k][1]) < 20) e++;
@@ -154,6 +156,16 @@
     let d = Infinity; for (const l of L) d = Math.min(d, near(l, x, z).d);
     for (const k of ["mine", "tower", "stack"]) if (T[k]) d = Math.min(d, Math.hypot(x - cx - T[k].x, z - cz - T[k].z) - 14);
     return d - T.level;
+  };
+  /* The ground a town has made of the ground: slag, dust, trodden snow. A colour
+     and how much of it, thinning out to the country (world.js paint). */
+  const EARTHY = Object.keys(TOWNS).filter((i) => TOWNS[i].earth);
+  F.earthAt = (x, z) => {
+    for (const i of EARTHY) {
+      const [, cx, cz] = F.places[i], E = TOWNS[i].earth; if (Math.abs(x - cx) > 420 || Math.abs(z - cz) > 420) continue;
+      const t = 1 - Math.max(0, F.townReach(i, x, z) + TOWNS[i].level) / E.reach; if (t > 0) return { hex: E.hex, k: E.k * Math.min(1, t * 1.6) };
+    }
+    return null;
   };
   /* How much faster the mountain climbs here than in open country: `valley` at a
      valley town's streets, easing to 1 by 700 m out. */
