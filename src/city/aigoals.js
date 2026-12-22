@@ -163,7 +163,12 @@
     ped.finalGoal = goal;
     ped.path = null;
     const dGoal = Math.hypot(goal.x - ped.pos.x, goal.z - ped.pos.z);
-    if (dGoal > A.step * 0.9) {
+    /* (a junction on the way only for somebody who is going about downtown: the
+       junctions are the downtown grid's alone, so a soldier at Fort Brandt or
+       a docker at Cape Harbor whose next spot was over 60 m off was sent to
+       the corner of the city nearest to it first, kilometres away) */
+    const inGrid = function (p) { return p.x > A.minX - 20 && p.x < A.maxX + 20 && p.z > A.minZ - 20 && p.z < A.maxZ + 20; };
+    if (dGoal > A.step * 0.9 && inGrid(goal) && inGrid(ped.pos)) {
       const it = A.nearestIntersection(goal.x, goal.z);
       ped.path = [{ x: it.x + (rng() - 0.5) * 3, z: it.z + (rng() - 0.5) * 3 }, goal];
     } else {

@@ -195,7 +195,11 @@
       if (CBZ.orientedCollider && CBZ.colliders) { const c = CBZ.orientedCollider(p.x, p.z, sv / 2, su / 2, ROT, y0 == null ? 0 : y0, y1); CBZ.colliders.push(c); return; }
       const ex = Math.abs(nx) * sv / 2 + Math.abs(tx) * su / 2, ez = Math.abs(nz) * sv / 2 + Math.abs(tz) * su / 2; H.solid(p.x - ex, p.z - ez, p.x + ex, p.z + ez, y1, y0);
     };
-    const board = function (text, x, y, z, fx, fz, w, h) { const s = CBZ.makeLabelSprite && CBZ.makeLabelSprite(text, { color: "#f2f0e4", board: "#22443b" }); if (!s) return; s.position.set(x, y, z); s.rotation.y = Math.atan2(fx, fz); s.scale.set(w, h, 1); root.add(s); };
+    /* EVERY WORD ON ONE SHEET: the boards' and the ship's name share one
+       picture and one mesh (one draw, lit by the day like the wood they are
+       painted on; a label apiece was two draws each, and glowed at night). */
+    const words = [], letter = function (text, x, y, z, yaw, w, h, bg) { words.push({ t: text, x: x, y: y, z: z, r: yaw, w: w, h: h, bg: bg }); };
+    const board = function (text, x, y, z, fx, fz, w, h) { const r = Math.atan2(fx, fz); H.box(S.greenDk, x - Math.sin(r) * 0.05, y, z - Math.cos(r) * 0.05, w + 0.12, h + 0.1, 0.07, r); letter(text, x, y, z, r, w, h, "#22443b"); };
 
     // ---- the quay, and deep water to its face
     const segs = K.quay(H, line, function (p) { return { x: p.x - nx * D, z: p.z - nz * D }; }, { x: nx, z: nz }, { bollard: 14, minDepth: 8 });
@@ -245,13 +249,10 @@
     const yaw = Math.atan2(-tx, -tz), sm = new THREE.Mesh(ship(), solidMat());
     sm.name = "cape-steamer"; sm.castShadow = sm.receiveShadow = true; sm.position.set(sp.x, WATER, sp.z); sm.rotation.y = yaw; sm.updateMatrix(); sm.matrixAutoUpdate = false; root.add(sm);
     solid(uC, vS + push, B - 0.4, L - 14, DK + 1.6, -4);
-    // her name on the quarter, both sides, painted on the plate: the letters alone, no board (turned with the plate as it runs in to the stern)
-    const TURN = -1, paintName = function (c) { c.clearRect(0, 0, 256, 36); c.fillStyle = "#e8e4d4"; c.font = "bold 28px Georgia, serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("MERIDIAN STAR", 128, 19); };
-    let nt = null; if (CBZ.lazyCanvasTexture) nt = CBZ.lazyCanvasTexture(256, 36, paintName, { name: "cape-steamer-name" }); else { const cv = document.createElement("canvas"); cv.width = 256; cv.height = 36; paintName(cv.getContext("2d")); nt = new THREE.CanvasTexture(cv); }
-    const NAME = new THREE.MeshLambertMaterial({ map: nt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    // her name on the quarter, both sides, painted on the plate and turned with it as it runs in to the stern
     for (const e of [1, -1]) {
-      const z = -L / 2 + 13, q = at(uC - z, vS + push + e * (half(3.4, z) + 0.06)), dz = half(3.4, z + 3) - half(3.4, z - 3), s = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 0.9), NAME);
-      s.name = "cape-steamer-name"; s.position.set(q.x, WATER + 3.5, q.z); s.rotation.y = Math.atan2(nx * e, nz * e) + e * TURN * Math.atan2(dz, 6); s.updateMatrix(); s.matrixAutoUpdate = false; root.add(s);
+      const z = -L / 2 + 13, q = at(uC - z, vS + push + e * (half(3.4, z) + 0.06)), dz = half(3.4, z + 3) - half(3.4, z - 3);
+      letter("MERIDIAN STAR", q.x, WATER + 3.5, q.z, Math.atan2(nx * e, nz * e) - e * Math.atan2(dz, 6), 6.4, 0.9, null);
     }
     for (const q of [[-46, -6], [44, 5], [50, 8], [-50, -9]]) {       // her lines, from the bollards
       const a = at(uC - q[0], vS + push - half(DK, q[0]) + 0.2), b = at(uC - q[0] - q[1] * 1.4, -0.9), v0 = new THREE.Vector3(a.x, WATER + DK + (Math.abs(q[0]) > 38 ? 2.7 : 0.4), a.z), v1 = new THREE.Vector3(b.x, Y + 0.6, b.z), g = new THREE.BoxGeometry(0.08, 0.08, v0.distanceTo(v1));
@@ -317,6 +318,29 @@
       for (const g of one ? [one] : gs) { const m = new THREE.Mesh(g, lm); m.name = "cape-quay-lamps"; m.matrixAutoUpdate = false; m.updateMatrix(); root.add(m); }
     }
     H.flush("cape-harbour");
+    {
+      const W0 = 512, RH = W0 / words.length | 0, pos = [], uv = [], nor = [], ix = [];
+      const px = words.map(function (q) { const k = Math.min(RH - 4, (W0 - 4) * q.h / q.w); return [k * q.w / q.h, k]; });
+      const paint = function (c) {
+        c.clearRect(0, 0, W0, W0); c.textAlign = "center"; c.textBaseline = "middle";
+        words.forEach(function (q, i) {
+          const w = px[i][0], h = px[i][1], y = i * RH + 2;
+          if (q.bg) { c.fillStyle = q.bg; c.fillRect(0, y - 2, w + 4, h + 4); }
+          let fs = Math.round(h * 0.72); c.font = "bold " + fs + "px Georgia, serif"; const tw = c.measureText(q.t).width || 1; if (tw > w * 0.92) c.font = "bold " + Math.floor(fs * w * 0.92 / tw) + "px Georgia, serif";
+          c.fillStyle = "#f0ecdc"; c.fillText(q.t, 2 + w / 2, y + h * 0.53);
+        });
+      };
+      words.forEach(function (q, i) {
+        const c = Math.cos(q.r), n = Math.sin(q.r), o = pos.length / 3, u1 = (px[i][0] + 2) / W0, v0 = 1 - (i * RH + 2 + px[i][1]) / W0, v1 = 1 - (i * RH + 2) / W0;
+        for (const k of [[-1, -1, 2 / W0, v0], [1, -1, u1, v0], [1, 1, u1, v1], [-1, 1, 2 / W0, v1]]) { pos.push(q.x + c * k[0] * q.w / 2, q.y + k[1] * q.h / 2, q.z - n * k[0] * q.w / 2); nor.push(n, 0, c); uv.push(k[2], k[3]); }
+        ix.push(o, o + 1, o + 2, o, o + 2, o + 3);
+      });
+      let t = null; if (CBZ.lazyCanvasTexture) t = CBZ.lazyCanvasTexture(W0, W0, paint, { name: "cape-harbour-words" }); else { const cv = document.createElement("canvas"); cv.width = cv.height = W0; paint(cv.getContext("2d")); t = new THREE.CanvasTexture(cv); }
+      t.anisotropy = 4;
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
+      const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+      m.name = "cape-harbour-words"; m.matrixAutoUpdate = false; m.updateMatrix(); root.add(m);
+    }
 
     // ---- the ground behind the wall held as land, from 14 m in (see city/lowport_harbour.js), and who works on it
     for (let i = 0; i + 1 < line.length; i++) {
@@ -327,7 +351,7 @@
       const o = at(-20, -21), sheds = at(-40, -32);
       CBZ.registerWorkAnchor({ biome: "capeharbor", kind: "dock", role: "docker", hires: true, x: o.x, z: o.z, cap: 6, home: { x: sheds.x, z: sheds.z }, spots: [at(-34, cy - 10), at(-46, -30), at(4, -19), at(-58, -20), at(34, -19), at(-28, -20)] });
     }
-    { const e = at(26, -17), q = at(-10, 4); (CBZ.harbourViews = CBZ.harbourViews || {}).capeharbor = [e.x, Y + 1.9, e.z, q.x, 11, q.z]; }      // (seen best from here: tools/towns-page.js)
+    { const e = at(46, -20.5), q = at(-4, 1); (CBZ.harbourViews = CBZ.harbourViews || {}).capeharbor = [e.x, Y + 2.0, e.z, q.x, 12, q.z]; }      // (seen best from here: tools/towns-page.js)
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     CBZ._capeHarbour = { quay: segs.length, street: [X0, bx, RZ], ship: [sp.x, sp.z, yaw], crane: [W.x, W.z] };
   }, 45.6);
