@@ -30,7 +30,7 @@
   function surname(n) { const a = String(n || "").trim().split(/\s+/); return a[a.length - 1] || ""; }
   function book() { const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : g; return w.heads || (w.heads = {}); }
   function rec(cid) { return CBZ.polity && CBZ.polity.get ? safe(function () { return CBZ.polity.get(cid); }, null) : null; }
-  function day() { return CBZ.worldDay ? CBZ.worldDay() | 0 : 0; }
+  function day() { return CBZ.dayCount ? CBZ.dayCount() | 0 : CBZ.worldDay ? CBZ.worldDay() | 0 : 0; }      // (the sun, not the pace clock: "the next morning" is a morning)
 
   const MANNERS = ["warm", "stiff", "loud", "sly"];
   /* WHAT HE SAYS, in his manner. $me: how he addresses you, $us: his country, $you: yours, $p: who is with him. */
@@ -40,10 +40,24 @@
     alone: { warm: "Nobody at the door? Well. I know the way.", stiff: "I was told the President receives his guests.", loud: "What is this? Where is he?", sly: "How interesting. Not even at the door." },
     partner: { spouse: "May I present $p.", interpreter: "$p is with me. In case we do not understand each other." },
     first: { warm: "I will be honest with you. I came with two things.", stiff: "There are two points. I will be brief.", loud: "Let's talk! Two things, and then we eat!", sly: "Such a beautiful room. There are two small things." },
+    only: { warm: "I will be honest with you. I came for one thing.", stiff: "There is one point.", loud: "Let's talk! One thing, and then we eat!", sly: "Such a beautiful room. There is one small thing." },
+    yours: { warm: "And you? What can I do for you?", stiff: "Is there anything on your side?", loud: "Now you! What do you want?", sly: "And now you want something, I suppose." },
+    nohalf: { warm: "Half of it does not help me. I am sorry.", stiff: "That is not what I asked for.", loud: "Half? Do I look like half a man?", sly: "Ah. A no with a ribbon on it." },
+    help: { warm: "If that day comes, you ring me. You have my word.", stiff: "You have my word. I give it once.", loud: "Let them try! You call me! Me first!", sly: "Everybody needs one door that opens. You have mine." },
+    nohelp: { warm: "That is a lot to ask. Ask me again when we know each other.", stiff: "I cannot promise that.", loud: "Fight your own fights!", sly: "I would hate to bet on the wrong man." },
+    money: { warm: "It is not much. Use it well.", stiff: "It will be transferred tomorrow.", loud: "Take it! What is money!", sly: "You will remember it, I am sure." },
+    nomoney: { warm: "I would be ashamed to tell you what is left in my treasury.", stiff: "No.", loud: "Money? From me? Ha!", sly: "So it is as bad as they say." },
     second: { warm: "And the other one. It is harder.", stiff: "The second point.", loud: "Good. Now the other thing!", sly: "And there is one more matter. A delicate one." },
     yes: { warm: "Thank you. I will not forget that.", stiff: "Agreed.", loud: "Ha! That's a man!", sly: "I hoped you would see it that way." },
     half: { warm: "That is fair. We can both live with it.", stiff: "Acceptable.", loud: "You drive a hard bargain! Done.", sly: "Half a loaf. For now." },
     no: { warm: "I am sorry to hear that. I really am.", stiff: "I will report that to my government.", loud: "No? Just like that? No?", sly: "Of course. One wonders who advised you." },
+    yes2: { warm: "You surprise me. In a good way.", stiff: "Agreed as well. I had expected less.", loud: "Yes again! We should do this every week!", sly: "Two times yes. Now I am almost worried." },
+    half2: { warm: "Then we meet in the middle. As neighbours do.", stiff: "I can defend that at home.", loud: "Half, half! You should sell carpets!", sly: "You give very little, very politely." },
+    no2: { warm: "Then I came a long way for a dinner.", stiff: "Noted.", loud: "No, no, no! Is that the only word you know?", sly: "You are consistent. I will give you that." },
+    shot: { warm: "Get inside! Everybody, inside!", stiff: "Down!", loud: "He has a gun!", sly: "Ah. There it is." },
+    missed: { warm: "I am all right. I am all right. Who was that?", stiff: "I hope that was not on the programme.", loud: "Ha! He missed me! Now I need a drink!", sly: "Your gardener is a poor shot." },
+    vpslip: { warm: "$vp told me you would say that. Oh. You did not know we had met?", stiff: "$vp had prepared me for that answer.", loud: "$vp said so! Over lunch! \"The President will say no,\" and here we are!", sly: "$vp thought you would say that. We had such a pleasant lunch." },
+    vptell: { warm: "Two weeks ago, in a restaurant by the water. $o asked how my country would feel about a new President. I am telling you as a friend.", stiff: "Twice. $o asked whether we would recognise a new government. I said that is not my business.", loud: "We ate fish! $o wants your chair! Everybody wants a chair!", sly: "Now and then. $o has so many questions about what happens to a country when its President is suddenly gone." },
     leave: { warm: "Come to us next time. I mean it.", stiff: "Good night, $me.", loud: "What an evening! Goodbye, goodbye!", sly: "Sleep well, $me." },
     storm: { warm: "I came here as a friend. I am going home.", stiff: "This conversation is over.", loud: "Enough! We are leaving! Now!", sly: "I think I have heard what I came to hear." },
     accept: { warm: "Your house? With pleasure. I will bring somebody I want you to meet.", stiff: "I accept. My office will send the details.", loud: "To the big white house? I'm coming!", sly: "An invitation. How kind. And what will it cost me?" },

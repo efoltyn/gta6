@@ -688,6 +688,10 @@
       const ch = [{ id: "threaten", label: "Threaten", run: function () { return threaten(cid); } }];
       if (atWar) ch.push({ id: "peace", label: "Make peace", run: function () { const r = Wr.peace(); return r && r.ok ? { ok: true, line: "Fine. It's over." } : r; } });
       else ch.push({ id: "deal", label: "Offer a deal", run: function () { return deal(cid); } });
+      // HE HIMSELF, at your house, at seven (city/statevisit.js); he can say no
+      const SV = CBZ.stateVisit, pl = SV && SV.plan();
+      if (pl && pl.cid === cid) return { line: "We see each other at seven.", choices: ch.slice(0, 1) };
+      if (SV && SV.canAsk(cid)) ch.unshift({ id: "come", label: "Come to my house", run: function () { const r = SV.invite(cid); return r.ok ? { ok: true, line: r.line } : { ok: false, why: r.why }; } });
       return { line: line, choices: ch };
     }
     if (id.indexOf("gang:") === 0) {
