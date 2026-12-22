@@ -310,6 +310,8 @@
       const shFrame = !!(occOn && CBZ.viewOcclusionShadowFrame && CBZ.viewOcclusionShadowFrame());
       for (let i = 0; i < list.length; i++) {
         const p = list[i];
+        // (its district was freed: core/citystream.js letGo. Every pool ever made stood here)
+        if (p.im.userData._cbzFreed) { list[i--] = list[list.length - 1]; list.pop(); continue; }
         const dx = p.cx - cp.x, dy = p.cy - cp.y, dz = p.cz - cp.z;
         const lim = maxD + p.r;
         const d2 = dx * dx + dy * dy + dz * dz;
