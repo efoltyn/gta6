@@ -189,8 +189,9 @@
   function groundY(A, x, z) { const y = A.groundHeightAt ? +A.groundHeightAt(x, z) : 0; return isFinite(y) ? y : 0; }
   const nightOn = function () { return (CBZ.nightAmount || 0) > 0.55; };
   const PA = function () { return CBZ.city && CBZ.city.playerActor; };
-  // the night this is: one number for every hash, the same on both sides of midnight
-  function nightNo() { const h = CBZ.cityHour ? CBZ.cityHour() : 0; return (CBZ.dayCount ? CBZ.dayCount() | 0 : 0) - (h < 12 ? 1 : 0); }
+  // the night this is: one number for every hash, the same on both sides of
+  // midnight (the sky's day turns over at six in the morning: core/daynight.js)
+  function nightNo() { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; }
   let draw = 0;
   function hash(salt) { draw++; return CBZ.hash01 ? CBZ.hash01(nightNo() * 7.13 + 0.5, draw * 3.77 + 0.5, salt) : 0.5; }
 
@@ -805,7 +806,9 @@
      bed keep their own clocks): hours that go by in one step are hours asleep. */
   let askedT = -1e9, lastH = null;
   function jumped() {
-    const h = (CBZ.dayCount ? CBZ.dayCount() | 0 : 0) * 24 + (CBZ.cityHour ? CBZ.cityHour() : 0), d = lastH == null ? 0 : h - lastH;
+    // (off the one continuous clock. Day number times 24 plus the hour leaps a
+    // whole day at six, and that wiped a sleepless night every morning)
+    const h = CBZ.dayTime ? CBZ.dayTime() * 24 : 0, d = lastH == null ? 0 : h - lastH;
     lastH = h;
     if (d > 3.5 && d < 60 && (CBZ.now || 0) - askedT > 4000 && g.tired) g.tired = Math.max(0, g.tired - d * 14);
   }

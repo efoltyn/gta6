@@ -35,7 +35,7 @@ export function street(o) {
     onUpdate: (ord, f) => upd.push({ ord, f, i: upd.length }), onAlways: (ord, f) => upd.push({ ord, f, i: upd.length }),
     cityPeds: [], cityCops: [], cityCars: [], cityCamps: [], cityGangs: [],
     get nightAmount() { return S.hour >= 21 || S.hour < 5 ? 1 : S.hour >= 6.5 && S.hour < 19.5 ? 0 : 0.5; },
-    cityHour: () => S.hour, dayPhase: () => (((S.hour - 6) / 24) % 1 + 1) % 1, dayCount: () => S.day, hourSeconds: () => 120,
+    cityHour: () => S.hour, dayPhase: () => (((S.hour - 6) / 24) % 1 + 1) % 1, /* the sky's day turns over at SIX in the morning, not at midnight (core/daynight.js: phase 0 is 06:00) */ dayCount: () => S.day - (S.hour < 6 ? 1 : 0), dayTime: () => CBZ.dayCount() + CBZ.dayPhase(), hourSeconds: () => 120,
     advanceClock: (d) => { S.hour += d * 24; while (S.hour >= 24) { S.hour -= 24; S.day++; } },
     lightAt: (x) => { let v = 0.04; for (const l of lampAt) v = Math.max(v, 0.95 * Math.max(0, 1 - Math.abs(x - l) / 13)); return S.beam.on ? Math.max(v, 0.5) : v; },
     nightTrack: (ob, x) => 0.5 + 0.5 * Math.max(0.23, Math.min(1, CBZ.lightAt(x))),
@@ -224,6 +224,7 @@ sec("tired");
   const a = h(8), b = h(17.5); const hp = T.P.hp; T.walk = { x: 0, z: 0 }; T.run(60); const c = T.CBZ.game.tired; const e = h(40);
   ok(a < 50 && b >= 70, "eight hours up: " + a.toFixed(0) + "; past midnight after a full day: " + b.toFixed(0));
   ok(c >= b - 0.01, "standing about does not rest you");
+  const m = h(23.5); ok(m >= 95, "still up at half past seven the next morning: " + m.toFixed(0) + " (six o'clock going by is not a night's sleep)"); h(40);
   T.P.stamina = 100; T.step(0.05); ok(T.P.stamina < 60 && T.P.hp >= hp, "forty hours: your legs are gone (" + T.P.stamina.toFixed(0) + "% of a run), and it never kills you");
 }
 

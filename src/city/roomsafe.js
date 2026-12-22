@@ -137,7 +137,7 @@
     if (I.describe) I.describe("roomsafe", function () { const c = R ? box(R.key).cash : 0; return { label: "The room's safe", note: R && R.forced ? "forced open" : c >= 1 ? money(c) : "empty" }; });
   }
 
-  let t = 0, first = true;
+  let t = 0, first = true, three = null;
   CBZ.onUpdate(38.7, function (dt) {
     if (g.mode !== "city" || g.state !== "playing" || !(CBZ.city && CBZ.city.arena)) { show(null); return; }
     if ((t -= dt || 0) > 0) return;
@@ -153,8 +153,10 @@
     }
     if (R && !(L && L.lot === R.lot && L.label === R.label)) close(!!L);
     if (!R && L) R = { key: keyOf(L.lot, L.label), lot: L.lot, label: L.label, forced: false, night: null, lost: 0 };
-    const h = CBZ.cityHour ? CBZ.cityHour() : 12;
-    if (R && h >= 2 && h < 5) night();
+    // three in the morning went by, awake or asleep somewhere else (phase 0 is 06:00)
+    const T = CBZ.dayTime ? Math.floor(CBZ.dayTime() - 0.875) : 0;
+    if (R && three != null && T > three) night();
+    three = T;
     const P = CBZ.player, at = R ? placeOf(recOf(R.lot, R.label)) : null;
     show(at && P && P.pos && Math.hypot(P.pos.x - at.x, P.pos.z - at.z) < 26 ? at : null);
   });
