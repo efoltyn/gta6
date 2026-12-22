@@ -1902,30 +1902,26 @@
   // ============================================================
   //  LONE-WOLF RAMPAGE DIRECTOR — a dramatic "active shooter" event. On a
   //  random cooldown, a ped SNAPS (ped.rampage = true) and goes on a killing
-  //  spree (the spree brain lives in peds.js rampageThink). Now the city feels
-  //  DANGEROUS: more shooters, more often, biased hard toward ARMED peds so a
-  //  rampage is a real shooting — but still BOUNDED so it stays an EVENT, not a
-  //  constant bloodbath:
-  //    • up to RAMP_MAX_ACTIVE active rampagers at once (2-3);
-  //    • a fresh one is gated by a shared cooldown that shortens with how few
-  //      are currently active, so they erupt in waves, not all at once;
+  //  spree (the spree brain lives in peds.js rampageThink). It is
+  //  an EVENT, not the weather:
+  //    • one at a time, and ten to twenty minutes between two;
   //    • the pick is BIASED toward ARMED / high-aggr peds (armed → a real
-  //      mass-shooting) but ANY ped can still snap.
+  //      mass-shooting), and only somebody armed and violent snaps at all.
   //  The spree draws a heavy police response (the rampager self-wanteds hard), so
   //  the streets erupt — the player can stop it (respect) or flee. City-gated; all
   //  cross-cluster calls guarded; module state reset on a new run.
   // ------------------------------------------------------------
-  const RAMP_MAX_ACTIVE = 5;     // hard cap on concurrent active shooters (was 3/1) — the city should regularly have several gunmen lighting people up
+  const RAMP_MAX_ACTIVE = 1;     // one at a time. (It was five, 22 to 52 seconds apart: somebody who had just stepped off the coach was shot by a hiker before he had sold his first hour's work, and the streets stood empty for fear.)
   let _rampagers = [];           // the live rampaging peds (bounded to RAMP_MAX_ACTIVE)
   let _rampCD = 0;               // seconds until the next rampager is eligible
-  const RAMP_GAP_MIN = 22, RAMP_GAP_SPAN = 30;   // short calm between waves (~22-52s) — shootings are frequent now
+  const RAMP_GAP_MIN = 600, RAMP_GAP_SPAN = 600; // ten to twenty minutes of play between two, and before the first: it is news when it happens
 
   // fresh run: clear the director + any lingering rampage flags. Called from
   // spawnCityPeds (peds.js) so a new city never inherits an old spree.
   CBZ.cityRampageReset = function () {
     _rampagers = [];
     _rampTipT = -1e9;            // a new run starts with a quiet phone
-    _rampCD = 12 + rng() * 18;   // a short grace before the first shooter pops
+    _rampCD = RAMP_GAP_MIN + rng() * RAMP_GAP_SPAN;
     // a fresh run also clears the somewhere-to-be street furniture: queues/
     // pairs/moments hold refs/budgets from the OLD city.
     _queues = []; _pairs = []; _moments = [];
@@ -1973,6 +1969,9 @@
     if (CBZ.cityPanic) CBZ.cityPanic(ped.pos.x, ped.pos.z, 1.6, ped);
     return true;
   };
+
+  // may one break out now? (city/scenedirector.js asks before it stages one near the player: one clock for both)
+  CBZ.cityRampageDue = function () { return _rampCD <= 0 && !_rampagers.length; };
 
   // is THIS ped eligible to snap? (alive, ours to drive, not already special)
   function rampageEligible(p) {
@@ -2037,7 +2036,7 @@
     }
     // higher base chance once eligible (sprees erupt more readily), and an ARMED
     // pick almost always goes — an unarmed one is rarer, so most are real shootings.
-    if (best && rng() < (best.armed ? 0.85 : 0.4)) {
+    if (best && best.armed && (best.aggr || 0) >= 0.5 && rng() < 0.85) {
       CBZ.cityStartRampage(best);
     }
   });

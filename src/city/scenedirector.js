@@ -503,15 +503,14 @@
     return true;
   }
 
-  // weighted scene draw. Night unlocks mugging + hobo; day is robbery/shooter.
+  // weighted scene draw. By day somebody robs a shop; the night has muggers, beggars and a man who is paid to.
   function tryStage() {
     const night = isNight();
-    // bias: robberies are the bread-and-butter; shooters rarer; night adds the
-    // two intimate scares. Build a small weighted menu, then attempt in order.
+    // Build a small weighted menu, then attempt in order.
     const menu = [];
     menu.push("robbery", "robbery");
-    menu.push("shooter", "hitman");
-    if (night) { menu.push("mugging", "mugging", "hobo"); }
+    if (CBZ.cityRampageDue && CBZ.cityRampageDue()) menu.push("shooter");   // (as rare as aigoals.js has it)
+    if (night) { menu.push("mugging", "mugging", "hobo", "hitman"); }
     // try up to 3 distinct picks so one failed stage (no shop/no body) still
     // gives another scene a shot this tick.
     let tried = {};
