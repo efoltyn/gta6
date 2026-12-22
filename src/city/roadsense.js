@@ -71,11 +71,13 @@
   }
   // is that lane free from behind him to the far side of O, and nobody coming who would get there first
   R.free = function (c, O, lat) {
-    const r = c.road, h = half(c), A = axis(c), Z = span(c, O), end = Z.a1 - A.a * c.dirSign + h.l * 2 + 3, T = (end + 2) / 4.6 + 0.8, wrong = lat * c.lane < 0, mine = R.claimed(c), L = CBZ.cityCars;
+    const r = c.road, h = half(c), A = axis(c), Z = span(c, O), mine = R.claimed(c), end = Z.a1 - A.a * c.dirSign + h.l * 2 + (mine ? 0.8 : 3), T = (end + 2) / 4.6 + 0.8, wrong = lat * c.lane < 0, L = CBZ.cityCars;
     for (let i = 0; i < L.length; i++) { const o = L[i]; if (o === c || (o.dead && !o._husk) || o._heldBy || !o.pos) continue; const ho = half(o); if (Math.abs(latOf(r, o.pos) - lat) > h.w + ho.w + 0.25) continue; const a = (alongOf(r, o.pos) - A.a) * c.dirSign; if (a < -h.l - ho.l - 1.5) { if (!wrong && a > -30 && o.dirSign === c.dirSign && o.ai && (o.v || 0) > 5) { if (a + (o.v - 4) * 2 > -h.l - ho.l) return false; } continue; } if (o._round && o.dirSign === c.dirSign && (o.v || 0) > 0.8 && a - ho.l > h.l + 0.8) continue;          // (one behind the other, as people do)
       if (a - ho.l < end) return false; const vo = r.vertical ? (o.vz || 0) : (o.vx || 0), to = -vo * c.dirSign; if (wrong && to > 0.5 && (mine ? a - ho.l - end < to * to / 11 + 1.5 : a - ho.l - to * T < end)) return false; }          // (his turn: but not before one who can no longer stop)
     const P = people(); for (let i = 0; i < P.length; i++) { const p = P[i]; if (p === O.p) continue; const a = (alongOf(r, p.pos) - A.a) * c.dirSign; if (a > 0 && a < end && Math.abs(latOf(r, p.pos) - lat) < h.w + 0.7) return false; } return true;
   };
+  // shut, not only busy: on the other side too something stands that will not move
+  R.shut = function (c, O) { const r = c.road, Z = span(c, O), h = half(c), L = CBZ.cityCars, per = CBZ.roadLanesPerDir ? CBZ.roadLanesPerDir(r) : 1, lanes = []; for (let k = 0; k < per; k++) { lanes.push(CBZ.roadLaneCenter(r, c.dirSign, k)); } lanes.push(CBZ.roadLaneCenter(r, -c.dirSign, 0)); for (const l of lanes) { if (Math.abs(l - c.lane) < 0.5) continue; let full = false; for (let i = 0; i < L.length && !full; i++) { const o = L[i]; if (o === c || !o.pos || o._heldBy || Math.abs(o.v || 0) > 0.5 || !stands(o)) continue; const ho = half(o), a = alongOf(r, o.pos) * c.dirSign; full = Math.abs(latOf(r, o.pos) - l) < h.w + ho.w + 0.2 && a + ho.l > Z.a0 - h.l * 2 && a - ho.l < Z.a1 + h.l * 2; } if (!full) return false; } return true; };
   R.begin = function (c, O, lat, idx) { c._round = { x: O.x, z: O.z, l: O.l, p: O.p, car: O.car, t: 0, wrong: lat * c.lane < 0 }; c._prevLane = c.lane; c._prevLaneIdx = c.laneIdx != null ? c.laneIdx : 0; c.lane = lat; c.laneIdx = idx; c._rageT = 1; c.blockedT = 0; c._waitT = 0; if (O.p) O.p._passed = (O.p._passed || 0) + 1; if (O.car) O.car._passed = (O.car._passed || 0) + 1; };
   // truly past it, and his own lane free before him: then back in
   R.past = function (c, dt) {
@@ -93,7 +95,8 @@
   /* ---- TURN ABOUT. A stretch of a narrow street one driver has waited for: those who come
      the other way stop before it, for as long as it takes a few cars; then it is theirs. */
   const claims = [];
-  R.ask = function (c, O) { const r = c.road, t = clock(), Z = span(c, O), lo = Math.min(Z.a0 * c.dirSign, Z.a1 * c.dirSign) - 6, hi = Math.max(Z.a0 * c.dirSign, Z.a1 * c.dirSign) + 6; for (const q of claims) if (q.r === r && Math.abs(q.a - alongOf(r, O)) < 14) { if (t < q.next) return false; if (t < q.until) return q.dir === c.dirSign; q.dir = c.dirSign; q.until = t + 14; q.next = 0; q.x0 = lo; q.x1 = hi; return true; } const a = alongOf(r, O); claims.push({ r: r, a: a, x0: lo, x1: hi, dir: c.dirSign, until: t + 14, next: 0 }); if (claims.length > 24) claims.shift(); return true; };
+  R.ask = function (c, O) { const r = c.road, t = clock(), Z = span(c, O), room = half(c).l * 2 + (O.p ? 5.5 : 4), lo = Math.min(Z.a0 * c.dirSign, Z.a1 * c.dirSign) - room, hi = Math.max(Z.a0 * c.dirSign, Z.a1 * c.dirSign) + room;          // (room for a whole car to swing back in)
+    for (const q of claims) if (q.r === r && Math.abs(q.a - alongOf(r, O)) < 14) { if (t < q.next) return false; if (t < q.until) { if (q.dir === c.dirSign) { q.x0 = Math.min(q.x0, lo); q.x1 = Math.max(q.x1, hi); } return q.dir === c.dirSign; } q.dir = c.dirSign; q.until = t + 14; q.next = 0; q.x0 = lo; q.x1 = hi; return true; } const a = alongOf(r, O); claims.push({ r: r, a: a, x0: lo, x1: hi, dir: c.dirSign, until: t + 14, next: 0 }); if (claims.length > 24) claims.shift(); return true; };
   R.claimed = function (c) { const t = clock(), a = axis(c).a; for (const q of claims) if (q.r === c.road && q.dir === c.dirSign && t < q.until && a > q.x0 - 60 && a < q.x1 + 20) return q; return null; };
   // -> how far to where he has to stop for somebody else's turn, or null
   R.hold = function (c) {

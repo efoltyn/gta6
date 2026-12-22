@@ -830,7 +830,7 @@
           if (!to && !c.road.oneWay) { const l = laneOffset(c.road, -dir, 0); if (idx === 0 || per === 1) { if (RS.free(c, O, l)) to = { l: l, k: 0 }; else if (c._waitT > 5) RS.ask(c, O); } }
           if (to) { RS.begin(c, O, to.l, to.k); continue; }
         }
-        if (c.v < 0.4 && !c.road.oneWay && (waits && c._stuckT > 20 || c._stuckT > 1.5 && RS.walled(c)) && RS.canTurn(c)) { RS.turn(c, waits && c._stuckT > 20 ? O : null); continue; }
+        if (c.v < 0.4 && !c.road.oneWay && ((waits && O && (c._stuckT > 45 || (c._stuckT > 18 && RS.shut(c, O)))) || (c._stuckT > 1.5 && RS.walled(c))) && RS.canTurn(c)) { RS.turn(c, waits && O && RS.shut(c, O) ? O : null); continue; }
         if (waits) { c.blockedT = 0; continue; }
       }
       if (stuck) {
