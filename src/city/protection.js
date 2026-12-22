@@ -1504,6 +1504,7 @@
     ready(q); q._protUnit = "mansion"; q._protRole = u.role; q.organization = "state"; q.organizationLoyalty = 100;
     q.baseSpeed = Math.max(q.baseSpeed || 0, 2.1);
     q.nameKnown = false;
+    q.lawTier = "guard";      // (his grip and his taser: systems/arrest.js took him for a passer-by, and whoever just pushed the stick was out of his hands every time)
     // on post: no street verbs. They take the President's orders about a man
     // (city/orders.js Attack); the gate officer clears a protest
     // (city/president_public.js "Clear the gate")
@@ -1635,6 +1636,29 @@
      next moment his post called him back, the hands came apart and the man with two stars stood
      there a free man while everybody walked away (r37). */
   function handsOn(q) { return !!(q._arresting || q._arrestingPlayer || (q._seizing && MS.gripT > 0)); }
+  /* TWO MOVED ONE BODY. Without an order he still has a goal (the last point he ran to), and the
+     people's own step (city/peds.js) walked him there at the same pace as the arrest walked him to
+     the man's shoulder: he stood beside him pulling both ways for six seconds, and then the man was
+     up and gone (r40). His goal is where he stands. */
+  function still(q) { stopTravel(q); release(q); disengage(q); q.state = "idle"; q.speed = 0; q.path = null; q.finalGoal = null; if (q.target && q.target.set) q.target.set(q.pos.x, 0, q.pos.z); }
+  /* AND ONE MORE. While one has him down for the cuffs, the nearest other comes to his far side, gets
+     down on a knee and holds him: against two nobody tears loose (systems/arrest.js counts him). */
+  function mates() { const L = []; for (let i = 0; i < MS.units.length; i++) { const u = MS.units[i]; if (u.mate === 2 && u.ped && !u.ped.dead) L.push(u.ped); } return L; }
+  function pickMate() {
+    const A = CBZ.arrest, h = A && A.active && A.active(), P = CBZ.player, on = !!(h && P && !P.dead && (h.phase === "reach" || h.phase === "cuffing") && h.officer && h.officer._protUnit), off = on ? h.officer : null; let b = null, bd = 40, has = false;
+    for (let i = 0; i < MS.units.length; i++) { const u = MS.units[i], q = u.ped; if (u.mate && (!on || !q || q.dead || q === off || q._order || fallen(q))) letUp(u); if (u.mate) has = true; }
+    if (!on || has) return;
+    for (let i = 0; i < MS.units.length; i++) { const u = MS.units[i], q = u.ped; if (!q || q.dead || q === off || q._order || fallen(q) || !(u.role === "gate" || u.role === "patrol")) continue; const d = hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z); if (d < bd) { bd = d; b = u; } }
+    if (b) { b.mate = 1; b.after = false; b.inbound = false; }
+  }
+  function letUp(u) { const q = u.ped; if (u.mate === 2 && q && !q.dead && CBZ.moves && CBZ.moves.kneel) { try { CBZ.moves.kneel(q, false); } catch (e) {} } u.mate = 0; }
+  function mateStep(u, dt) {
+    const q = u.ped, P = CBZ.player, h = CBZ.arrest.active && CBZ.arrest.active(), op = h && h.officer && h.officer.pos; if (!op || !P) { letUp(u); return; }
+    if (u.mate === 2) { still(q); return; }
+    let dx = P.pos.x - op.x, dz = P.pos.z - op.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const x = P.pos.x + dx * 0.8, z = P.pos.z + dz * 0.8, d = hyp(q.pos.x, q.pos.z, x, z);
+    if (d < 0.45) { still(q); u.mate = 2; if (CBZ.moves && CBZ.moves.kneel) { try { CBZ.moves.kneel(q, { look: { x: P.pos.x, z: P.pos.z } }); } catch (e) {} } return; }
+    stopTravel(q); disengage(q); q.state = "walk"; order(q, x, z, d > 2 ? CATCH_V : 2.4, d < 1.4 ? yawTo(q, P.pos.x, P.pos.z) : null, false, 0, 0, 0.2);
+  }
   // has anybody got him? (then the gate has nothing to say to him: a man who lies still under another is not "doing as he is told")
   function inHands() { const g = CBZ.game, A = CBZ.arrest; if ((g && g.busted) || (A && A.active && A.active())) return true; if (MS.gripT > 0) for (let i = 0; i < MS.units.length; i++) { const q = MS.units[i].ped; if (q && !q.dead && q._seizing) return true; } return false; }
   // true while he is after him
@@ -1644,6 +1668,14 @@
     if (q.ko > 0 || (u.downT = (u.downT || 0) - dt) > 0) { release(q); return true; }
     stopTravel(q); disengage(q); if (q._post) q._post.seen = null; q.mem = null;
     const d = hyp(q.pos.x, q.pos.z, h.pos.x, h.pos.z), hw = MS.gateHostile ? (MS.gatePace && MS.gatePace.who === h ? MS.gatePace : null) : MS.challenge, k = hw && hw.vx != null ? Math.min(4, d / CATCH_V) : 0;      // (where he will be, not where he is)
+    /* HE HAS TORN HIMSELF LOOSE ONCE: now the taser, and the cuffs while he shakes; and if he puts his
+       hands up after all, the cuffs without it. (Before that they are only his hands.) */
+    const AR = CBZ.arrest;
+    if (MS.tore && AR && isPlayerBody(h)) {
+      const tased = !!(AR.subduedWhy && AR.subduedWhy() === "tased"), up = !!(CBZ.wayOut && CBZ.wayOut.holding && CBZ.wayOut.holding()); u.taseT = (u.taseT || 0) - dt;
+      if ((tased || up) && d < 2.4 && CBZ.cityArrestTake) { let L = null; try { L = CBZ.cityArrestTake(q, { violent: !up, surrender: up }); } catch (e) {} if (L) { letGo(h, MS.sec.gate, true); return true; } }
+      else if (!tased && !up && d < 5 && u.taseT <= 0 && AR.tase && !(AR.tasePending && AR.tasePending())) { u.taseT = 3; u.downT = 0.5; still(q); turnTo(q, yawTo(q, h.pos.x, h.pos.z), dt); try { AR.tase(q); } catch (e) {} return true; }
+    }
     if (d < 2.2 && CBZ.verbs && CBZ.verbs.tackle && !MS.gripT) {
       let S = null; try {
         S = CBZ.verbs.tackle(q, playerActor(), { far: true, onEnd: function (r) {
@@ -1968,10 +2000,11 @@
     if (MS.gripT > 0) MS.gripT = Math.max(0, MS.gripT - dtScan); pickCatchers();
     const pace = function (ch, w) { if (ch.px != null && dtScan > 0) { ch.vx = (w.pos.x - ch.px) / dtScan; ch.vz = (w.pos.z - ch.pz) / dtScan; } const v = ch.px == null || !(dtScan > 0) ? 0 : hyp(w.pos.x, w.pos.z, ch.px, ch.pz) / dtScan, out = ch.pz != null && w.pos.z > ch.pz; ch.px = w.pos.x; ch.pz = w.pos.z; ch.v = ch.v == null ? v : ch.v + (v - ch.v) * 0.5; ch.out = out; };
     const obeys = function (ch, w) { return !drawn(w) && ((CBZ.wayOut && CBZ.wayOut.holding && CBZ.wayOut.holding()) || ch.v < 0.5 || ch.out); };
+    if (MS.tore && P && (P.dead || P._cityArrested || P.pos.z > G.lineZ + 2.5)) MS.tore = 0;
     // -- somebody has him; and if he tears himself loose in here they are after him again
     const held = inHands(), body9 = playerActor() || P; if (held) { MS.had = 1; MS.gateStillT = 0; }
     else if (MS.had) {
-      MS.had = 0; const free = body9 && body9.pos && !body9.dead && P && !P.dead && !P._cityArrested && body9.pos.z < G.lineZ;
+      MS.had = 0; const free = body9 && body9.pos && !body9.dead && P && !P.dead && !P._cityArrested && body9.pos.z < G.lineZ; if (free) MS.tore = (MS.tore || 0) + 1;
       if (free && !MS.gateHostile && !(MS.challenge && MS.challenge.who === body9)) { MS.gateHostile = body9; MS.gateHostileT = 0; MS.gatePace = null; G.setLamp("alarm"); gateSay(G, "He is loose! Get him!", true, body9); }
     }
     // -- the challenge resolves
@@ -2017,7 +2050,8 @@
       // he has given up after all, or stands there with nothing in his hands, or is out again: it is over for the guns.
       // (r34: he stopped a moment too late, stood still for eight seconds, and was shot dead standing)
       const hw = MS.gatePace && MS.gatePace.who === h ? MS.gatePace : (MS.gatePace = { who: h }); if (h.pos) pace(hw, h); MS.gateStillT = !drawn(h) && hw.v < 0.6 ? (MS.gateStillT || 0) + dtScan : 0;
-      if (isPlayerBody(h) && !h.dead && MS.gateHostileT > 1 && !drawn(h) && (MS.gateStillT > 0.8 || (CBZ.wayOut && CBZ.wayOut.holding && CBZ.wayOut.holding()) || h.pos.z > G.lineZ + 2.5)) letGo(h, G);
+      // (who has torn himself loose is not let be for standing still: he is fetched)
+      if (isPlayerBody(h) && !h.dead && !(MS.tore && h.pos.z < G.lineZ + 2.5) && MS.gateHostileT > 1 && !drawn(h) && (MS.gateStillT > 0.8 || (CBZ.wayOut && CBZ.wayOut.holding && CBZ.wayOut.holding()) || h.pos.z > G.lineZ + 2.5)) letGo(h, G);
       else if (h.dead || MS.gateHostileT > 60 || hyp(h.pos.x, h.pos.z, G.x, G.z) > 140) { MS.gateHostile = null; }
     }
     if (MS.lampT > 0) { MS.lampT -= dtScan; if (MS.lampT <= 0 && !MS.challenge) G.setLamp("idle"); }
@@ -3420,13 +3454,16 @@
     if (MS.live) {
       // (all of them first: the first man's brain must not find the second still "wanted")
       for (let i = 0; i < MS.units.length; i++) { const q = MS.units[i].ped; if (q && !q.dead && !q._order) keepFaith(q, true); }
+      if (!MS.helps && CBZ.arrest && CBZ.arrest.addHelpers) { MS.helps = true; CBZ.arrest.addHelpers(mates); }
+      pickMate();
       for (let i = 0; i < MS.units.length; i++) {
         const u = MS.units[i];
         if (!u.ped || u.ped.dead) continue;
         // the President took him off his post (city/orders.js Follow): that
         // file walks him until Stand down, then the post brain has him again
         if (u.ped._order) { stopTravel(u.ped); continue; }
-        if (handsOn(u.ped)) { stopTravel(u.ped); release(u.ped); disengage(u.ped); u.inbound = false; continue; }
+        if (handsOn(u.ped)) { still(u.ped); u.inbound = false; continue; }
+        if (u.mate) { mateStep(u, dt); continue; }
         if (u.role === "gate") driveGateUnit(u, dt);
         else if (u.role === "patrol") drivePatrolUnit(u, dt);
         else driveRoofUnit(u, dt);
