@@ -133,14 +133,25 @@
       if (lot.demolished || hyp(S.way.door.x, S.way.door.z, x, z) > KEEP || !lot.building.vendor || lot.building.vendor.dead) shut(S, false);
       else if (held) shut(S, true);
     }
-    if (SHOPS.size >= (PHONE ? 1 : 2)) return;
+    const off = function (lot) { return hyp(lot.cx, lot.cz, x, z) - Math.min(lot.w || 14, lot.d || 14) / 2; };
     let best = null, bd = SEE;
     for (const lot of (A && A.shopLots) || []) {
       if (SHOPS.has(lot) || NOT[lot.kind] || lot.demolished || !clerk(lot) || !CBZ.cityTill.points(lot).length) continue;
-      const d = hyp(lot.cx, lot.cz, x, z) - Math.min(lot.w || 14, lot.d || 14) / 2;
+      const d = off(lot);
       if (d < bd) { bd = d; best = lot; }
     }
-    if (best) open(best);
+    if (!best) return;
+    /* THE SHOP YOU ARE AT IS THE ONE THAT IS WATCHED. A town's shops stand
+       closer together than KEEP: the two you had passed held on to both places,
+       and the one you walked into took its money out of the book with nobody at
+       the counter. The farther one gives way. */
+    if (SHOPS.size >= (PHONE ? 1 : 2)) {
+      let far = null, fd = bd + 5;
+      for (const [lot, S] of SHOPS) { const d = off(lot); if (d > fd && !S.line.some(function (c) { return c.phase === "pay"; })) { fd = d; far = S; } }
+      if (!far) return;
+      shut(far, false);
+    }
+    open(best);
   }
 
   CBZ.onUpdate(33.45, function (dt) {
