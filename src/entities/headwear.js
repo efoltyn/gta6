@@ -1656,17 +1656,20 @@
     const F = formOf(form), P = parts(), C2 = [0, 0.27, -0.03];
     const sdf = (x, y, z) => {
       let d = smin(skullSdf(F, x, y, z), earSdf(F, x, y, z), 0.05) - 0.034;
-      // pulled forward: the same head again, a hand's breadth further out in front
-      d = smin(d, skullSdf(F, x * 0.98, y - 0.004, z - 0.135) - 0.026, 0.06);
-      // the point it was sewn with, slack behind the crown
-      const px = x / 0.17, py = (y - 0.50) / 0.17, pz = (z + 0.20) / 0.22;
-      d = smin(d, (Math.sqrt(px * px + py * py + pz * pz) - 1) * 0.17, 0.10);
-      d = smin(d, skullSdf(F, x * 1.12, y + 0.20, z + 0.075) - 0.012, 0.10);             // (down the nape in one line)
-      d = Math.min(d, neckSdf(F, x, y, z) - 0.040);
-      const ry = 0.225 + Math.max(0, 0.10 - y) * 0.95;
-      return smin(d, Math.max(Math.hypot(x, (z + 0.02) * 1.02) - ry, y - 0.10, -0.15 - y), 0.12);
+      // pulled forward: the same head again, a hand's breadth further out and
+      // lower, so the line runs from the crown down and hangs over the brow (at
+      // one height with the skull it was a lid, flat from front to back)
+      d = smin(d, skullSdf(F, x * 1.02, y + 0.085, z - 0.140) - 0.030, 0.11);
+      // round over the crown, the slack of it behind
+      const px = x / 0.27, py = (y - 0.40) / 0.285, pz = (z + 0.075) / 0.330;
+      d = smin(d, (Math.sqrt(px * px + py * py + pz * pz) - 1) * 0.27, 0.07);
+      // down past the ears and the nape in one line: cloth does not go in under a
+      // jaw (and a ray from the middle must leave it once, or the sheet tears)
+      return smin(d, Math.max(Math.hypot(x, (z + 0.040) * 0.90) - lerp(0.262, 0.302, sm01(y / 0.26)), y - 0.36, -0.07 - y), 0.05);
     };
-    const cast = (d) => { let lo = 0, hi = 0.95; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (sdf(C2[0] + d[0] * m, C2[1] + d[1] * m, C2[2] + d[2] * m) < 0) lo = m; else hi = m; } return hi; };
+    // the FIRST way out (a skull's field is only true near the skull: far off it
+    // dips below nothing again, and halving the whole ray found that as well)
+    const cast = (d) => { let lo = 0, hi = 0.03; const at = (m) => sdf(C2[0] + d[0] * m, C2[1] + d[1] * m, C2[2] + d[2] * m); while (hi < 0.95 && at(hi) < 0) { lo = hi; hi += 0.03; } for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; if (at(m) < 0) lo = m; else hi = m; } return hi; };
     const pt = (th, ph) => { const d = [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)], t = cast(d); return [C2[0] + d[0] * t, C2[1] + d[1] * t, C2[2] + d[2] * t]; };
     // the opening: narrow at the chin, its top edge hanging at the brow
     const inOpen = (p) => { const y = p[1] - 0.185, r = y > 0 ? 0.190 : 0.225; return p[2] > 0 && (p[0] / 0.205) ** 2 + (y / r) ** 2 < 1; };
@@ -1686,12 +1689,23 @@
         // (it hangs in folds from the crown, and the rim is rolled)
         const w = 1 + 0.018 * Math.sin(ph * 11 + 2 * Math.sin(ph * 3)) * sm01(t * 3) * (1 - sm01((t - 0.75) * 4)) + (j === 0 ? 0.012 : j === 1 ? 0.020 : 0);
         p = [C2[0] + (p[0] - C2[0]) * w, C2[1] + (p[1] - C2[1]) * w, C2[2] + (p[2] - C2[2]) * w];
-        if (p[1] < -0.145) { const r = 0.225 + 0.245 * 0.95, h = Math.atan2(p[0], p[2] + 0.02); p = [Math.sin(h) * r, -0.145, Math.cos(h) * r / 1.02 - 0.02]; }
         row.push(p);
       }
       G.push(row);
     }
     addGrid(P("main"), G, true, outFrom(C2));
+    // and the yoke it is sewn to, out over the shoulders and hanging in folds:
+    // its own sheet, from inside the bag (under the opening in front) down
+    const Y = [], cols = Q(lod, 36, 18);
+    for (let j = 0; j <= 5; j++) {
+      const t = j / 5, row = [];
+      for (let i = 0; i < cols; i++) {
+        const a = i / cols * TAU, c = Math.cos(a), y0 = lerp(0.075, -0.045, sm01(c * 0.8 + 0.4)), y = lerp(y0, -0.190 - 0.008 * Math.sin(a * 5) * t, t), r = lerp(0.250, 0.425, Math.pow(t, 1.5)) + 0.007 * Math.sin(a * 9 + 1) * t;
+        row.push([Math.sin(a) * r, y, c * r * 0.98 - 0.030]);
+      }
+      Y.push(row);
+    }
+    addGrid(P("main"), Y, true, (i, j, p) => [p[0], 0.3, p[2]]);
     const H = Head(form, { ears: true, neck: true }), rim = G[0], back = rim.map((p) => H.project([p[0] * 0.96, p[1], p[2] - 0.10], 0.002).p);
     addGrid(P("inside"), [rim, rim.map((p, i) => V.lerp(p, back[i], 0.45)), back], true, (i, j, p) => [-p[0], 0.27 - p[1], 0.10]);
     return { P, cover: { hide: true } };

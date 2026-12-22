@@ -179,6 +179,7 @@
     const e = rows[0].map((q) => [q[0], q[1], q[2]]);
     M.cord(e, 0.013 * m, dim(o.hex, 0.62), 5, false);
     if (o.open > 0.03) { const a = rows[1][0], b = rows[1][N], x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, z = Math.max(a[2], b[2]) + 0.012; M.cord([[a[0], a[1], a[2]], [x, y - 0.02, z], [b[0], b[1], b[2]]], (i) => (i === 1 ? 0.030 : 0.016), dim(o.hex, 0.7), 6); }
+    return rows;
   }
 
   /* ---- WHAT HE OWNS, ON HIS BACK ----------------------------------------------- */
@@ -274,8 +275,11 @@
     } },
     // bin liners against the rain, one over another, taped
     liner: { bent: 0.20, plastic: true, build(M, B) {
-      shawl(M, B, { hex: 0x1b1c20, back: 0.62, side: 0.52, front: 0.58, open: 0.02, torn: 1.6, seed: 17, dirt: 0.25, rows: 8 });
-      for (const [y, a0, a1, off] of [[B.S.shoulderY - 0.21 * B.m, -1.15, 1.15, 0.150], [B.S.shoulderY - 0.245 * B.m, 2.1, 4.2, 0.135]]) { const r = []; for (const dy of [0, -0.048 * B.m]) { const row = []; for (let k = 0; k <= 12; k++) { const th = lerp(a0, a1, k / 12), s = Math.abs(Math.sin(th)), q = B.reach(y, th) + off + 0.055 * B.m * s * s; row.push([Math.sin(th) * q, y + dy + 0.012 * Math.sin(th * 3), Math.cos(th) * q, k % 5 === 3 ? 0x757a80 : 0x8b9096, 0, 0]); } r.push(row); } M.sheet(r, false); }
+      const rows = shawl(M, B, { hex: 0x1b1c20, back: 0.62, side: 0.52, front: 0.58, open: 0.02, torn: 1.6, seed: 17, dirt: 0.25, rows: 8 });
+      for (const [r, a, b] of [[8, 0.15, 0.80]]) {                     // (tape, all the way round, on the plastic as it lies)
+        const at = (k, t) => { const p = rows[r][k], q = rows[r + 1][k], x = lerp(p[0], q[0], t), z = lerp(p[2], q[2], t), l = Math.hypot(x, z) || 1; return [x * (1 + 0.014 / l), lerp(p[1], q[1], t) + 0.012 * Math.sin(k * 0.7), z * (1 + 0.014 / l), k % 9 === 4 ? 0x757a80 : 0x8b9096, 0, 0]; };
+        M.sheet([rows[r].map((_, k) => at(k, a)), rows[r].map((_, k) => at(k, b))], true);
+      }
       skirts(M, B, { hex: 0x191a1e, len: 0.44, flare: 0.13, gap: 0.42, shut: 0.05, torn: 1.8, seed: 19, up: 0.04 });
     } },
   };
