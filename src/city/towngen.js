@@ -697,14 +697,19 @@
     function ownRoad(r) { return (r.litByTown && r.kit && r.district === ownDistrict) || (r.lane && r.owner === ownLane); }
     const A_RO = A || cfg.arena || CBZ._settlementArena
       || (CBZ.city && CBZ.city.arena) || (CBZ.cityState && CBZ.cityState.arena) || null;
+    // the suburb round this town, laid yet or not (city/metro.js RINGS): the
+    // edge stays on the town's side of the line between them, and asks nothing
+    // of the ring's own streets and land, which may or may not be there yet
+    const ringLand = CBZ.metroRingLand ? CBZ.metroRingLand(cfg.id, cfg.region) : null;
     function fringeFree(x0, x1, z0, z1) {
+      if (ringLand && (x0 < ringLand.minX || x1 > ringLand.maxX || z0 < ringLand.minZ || z1 > ringLand.maxZ)) { fringeNo.place++; return false; }
       // ground the caller says is spoken for (cfg.keepClear: a motel's car park, a quay)
       for (const c of cfg.keepClear || []) if (x1 > c.minX && x0 < c.maxX && z1 > c.minZ && z0 < c.maxZ) { fringeNo.place++; return false; }
       // other roads (the town's own streets are inside its rect)
       const rds = (A_RO && A_RO.roads) || [];
       for (let q = 0; q < rds.length; q++) {
         const r = rds[q];
-        if (!r || townRoads.indexOf(r) >= 0 || ownRoad(r) || !isFinite(r.x) || !isFinite(r.len)) continue;
+        if (!r || townRoads.indexOf(r) >= 0 || ownRoad(r) || !isFinite(r.x) || !isFinite(r.len) || (ringLand && r.owner === ringLand.ring)) continue;
         const hw = (r.w || 10) / 2 + 3.5, hl = r.len / 2 + 2;
         const rx0 = r.vertical ? r.x - hw : r.x - hl, rx1 = r.vertical ? r.x + hw : r.x + hl;
         const rz0 = r.vertical ? r.z - hl : r.z - hw, rz1 = r.vertical ? r.z + hl : r.z + hw;
@@ -727,7 +732,7 @@
       const regs = (A_RO && A_RO.regions) || [];
       for (let q = 0; q < regs.length; q++) {
         const g = regs[q];
-        if (!g || g.underlay) continue;
+        if (!g || g.underlay || (ringLand && g.metro === ringLand.ring)) continue;
         if (g.kind === "circle") { if (isFinite(g.cx) && Math.hypot(Math.max(x0 - g.cx, 0, g.cx - x1), Math.max(z0 - g.cz, 0, g.cz - z1)) < g.r + 4 && Math.hypot(cx - g.cx, cz - g.cz) > g.r) { fringeNo.place++; return false; } continue; }
         if (!isFinite(g.minX)) continue;
         if (cx > g.minX && cx < g.maxX && cz > g.minZ && cz < g.maxZ) continue;

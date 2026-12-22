@@ -23,6 +23,12 @@
        metal awning on posts over it; a porch light
      • corner trim, a window air-conditioner, a propane tank by the end wall
 
+   WORN (dress: { style: "trailer", worn: true }): the trailer nobody has
+   looked after, for a town that is dying: a sun-faded colour of the sixties or
+   bare metal, mostly the old ribbed siding, rust running from the drip edge,
+   the window sills and the floor-line trim, one panel patched with another
+   sheet. Without it a trailer is exactly what it was.
+
    Built with the one carpentry in city/facades/house_parts.js.
 ============================================================ */
 (function () {
@@ -36,6 +42,8 @@
   const ROOF = [0xa7a8a3, 0x8e8f8a, 0x5d5953];
   const DECK = [0x8a6a48, 0x9a7a55, 0x7a6248];
   const TRIM = 0xebe8e0, ALU = 0xb9bcbd;
+  const FADED = [0x86b0a8, 0xc0a052, 0xc59b93, 0xa6abad];      // turquoise, mustard, dusty pink, bare aluminium
+  const RUST = [0x7a4a2c, 0x8f5a34, 0x6b4430], PATCH = [0xa9adae, 0x9a8a6c, 0xd6d2c6];
 
   CBZ.registerFacade("trailer", {
     label: "Manufactured Home",
@@ -44,15 +52,15 @@
     ownDoor: true,
     maxStoreys: 1,
     window: "sash",
-    build: function (ctx, F) {
-      const HP = CBZ.HOUSE_PARTS;
+    build: function (ctx, F, spec) {
+      const HP = CBZ.HOUSE_PARTS, worn = !!(spec && spec.worn);
       if (!HP) return;
       const H = HP.begin(ctx, F);
       const df = H.df, S = df.span;
-      const body = H.pick(0x7101, BODY), bodyD = HP.shade(body, 0.86);
+      const body = H.pick(0x7101, worn ? FADED : BODY), bodyD = HP.shade(body, 0.86);
       const stripe = H.pick(0x7102, STRIPE), skirt = H.pick(0x7103, SKIRT), skirtD = HP.shade(skirt, 0.8);
       const roof = H.pick(0x7104, ROOF), deck = H.pick(0x7105, DECK);
-      const ribbed = H.hash(0x7106) < 0.45;              // old metal siding, else vinyl lap
+      const ribbed = H.hash(0x7106) < (worn ? 0.8 : 0.45);              // old metal siding, else vinyl lap
       const SK = 0.04, FLOOR = 0.62;                      // the skirting runs to the floor line
 
       H.publish({ body: body, trim: TRIM, roof: roof, flat: false });
@@ -105,6 +113,40 @@
       }
       H.belt(0.8, 0.98, holes, SK + 0.025, stripe);
       H.cornerBoards(FLOOR, base - 0.02, 0.1, SK + 0.03, TRIM);
+
+      // ---- NOBODY HAS PAINTED IT: rust down from every edge that holds water, a patch ---
+      if (worn) {
+        // a run of rust: wide where it starts, a thread where it ends
+        const run = function (f, t, top, len, d, k) {
+          const w = 0.022 + 0.03 * H.hash(k + 1), col = RUST[Math.floor(H.hash(k + 2) * RUST.length) % RUST.length];
+          H.fb(f, t - w, t + w, top - len * 0.55, top, d - 0.02, d, col);
+          H.fb(f, t - w * 0.4, t + w * 0.4, top - len, top - len * 0.55, d - 0.02, d, col);
+        };
+        const inHole = function (f, t0, t1, y0, y1) { return holes.some(function (h) { return h.s === f.s && t1 > h.t0 - 0.14 && t0 < h.t1 + 0.14 && y1 > h.y0 - 0.06 && y0 < h.y1 + 0.34; }); };
+        for (const f of H.faces) {
+          const K = 0x7200 + f.s * 97, half = f.span / 2;
+          for (let i = 0; i * 1.7 < f.span - 0.8; i++) {
+            const t = -half + 0.4 + (i + H.hash(K + i * 7)) * 1.7, k = K + i * 7 + 40;
+            if (t > half - 0.2) break;
+            const len = 0.18 + 0.4 * H.hash(k);
+            if (H.hash(k + 3) < 0.6 && !inHole(f, t - 0.06, t + 0.06, base - 0.06 - len, base)) run(f, t, base - 0.06, len, SK + 0.036, k);
+            const sk = 0.14 + 0.3 * H.hash(k + 4), v = ((t + half - 1.6) % 3.7 + 3.7) % 3.7;                            // (not over a skirting vent, or the door's steps)
+            if (H.hash(k + 5) < 0.55 && Math.min(v, 3.7 - v) > 0.28 && !(f.s === df.s && Math.abs(t) < H.doorW / 2 + 1.3)) run(f, t, FLOOR, sk, SK + 0.074, k + 9);
+          }
+          for (const op of holes) if (!op.door && op.s === f.s) for (const e of [op.t0 + 0.07, op.t1 - 0.07]) {
+            const k = K + 500 + Math.round(e * 10);
+            if (H.hash(k) < 0.6) run(f, e, op.y0 - 0.05, 0.12 + 0.2 * H.hash(k + 6), SK + 0.036, k);
+          }
+        }
+        // the patch: one sheet of something else over a hole in a side or the back
+        const pf = H.faces.filter(function (f) { return f.s !== df.s; })[Math.floor(H.hash(0x7301) * 3) % 3];
+        if (pf) for (let i = 0; i < 6; i++) {
+          const w = 0.8 + 0.4 * H.hash(0x7302), t = (H.hash(0x7310 + i) - 0.5) * (pf.span - w - 0.8), y0 = 1.02, y1 = Math.min(base - 0.12, y0 + 0.7 + 0.35 * H.hash(0x7303));
+          if (inHole(pf, t - w / 2, t + w / 2, y0, y1)) continue;
+          H.fb(pf, t - w / 2, t + w / 2, y0, y1, SK, SK + 0.045, PATCH[Math.floor(H.hash(0x7304) * PATCH.length) % PATCH.length]);
+          break;
+        }
+      }
 
       // ---- WINDOWS: aluminium frames, a metal awning over most -------------------------
       for (const op of holes) {
