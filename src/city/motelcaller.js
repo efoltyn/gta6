@@ -73,7 +73,7 @@
   function recIn(lot, label) { const M = lot && lot.building && lot.building.motelOf; return (M && M.lets && M.lets.filter(function (r) { return r.label === label; })[0]) || null; }
   function plan(room, r) {
     if (CFG.MOTEL_CALLERS === false || !room || !room.lot || !N() || K) return null;
-    const lot = room.lot, home = room.grade === "home", rec = room.rec || recIn(lot, room.label), cheap = room.grade !== "good", W = g.wanted | 0;
+    const lot = room.lot, home = room.grade === "home", rec = room.rec || recIn(lot, room.label), cheap = room.grade !== "good", W = (g.wanted | 0) || (CBZ.cityMissed && CBZ.cityMissed.wants() ? 2 : 0);          // (somebody told them about you: city/missed.js)
     if (!rec || rec.x == null || !rec.door) return null;
     if (r.event === "door") return r.warned ? null : { kind: "hunters", rec: rec, lot: lot, note: "Somebody is at the door." };
     const T = CBZ.cityMotelNight.tonight(lot), near = T && !T.gone ? T.kind : "", NB = CBZ.cityNeighbours;
@@ -117,10 +117,12 @@
     const s = { x: q.x + (q.x - c.pos.x) * k, z: q.z + (q.z - c.pos.z) * k, fx: Math.sin(face), fz: Math.cos(face), relaxed: true, kind: "watch", tag: "motel:warrant", job: "police officer" };
     try { c._post = CBZ.cityPostStand ? CBZ.cityPostStand(c, s) : Object.assign({ mount: null, mountT: 0 }, s); } catch (e) { c._post = Object.assign({ mount: null, mountT: 0 }, s); }
   }
+  const wants = function () { return !(g.wanted | 0) && CBZ.cityMissed ? CBZ.cityMissed.wants() : null; };
   function start(call, who) {
     if (!call || K || !N()) return false;
     const k = { kind: call.kind, r: call.rec, lot: call.lot, d: call.rec.door, men: [], cops: call.kind === "police", ph: "wait", t: 0, wait: call.wait != null ? call.wait : 0.6, raps: 0, n: 0, next: 0, kicks: 0, turn: 0, told: null, lines: SAY[call.kind] || [], hired: false, log: [], watch: !!call.watch, onEnd: call.onEnd || null, out: call.rec.out || OUT, sill: call.rec.sill || SILL };
     const h = roll(call.lot, 0x7c9); k.h = h;
+    if (k.kind === "police") { const c = wants(); if (c) { k.about = c; k.lines = ["Police. It's about " + c.n + "."].concat(SAY.police.slice(1)); } }
     if (k.kind === "hunters") {
       const A = CBZ.city && CBZ.city.arena; k.men = (who || []).filter(function (p) { return p && !p.dead; }); k.gang = !!(k.men[0] && k.men[0].gang); if (!k.gang) k.lines = SAY.owed;
       for (let i = 0; i < k.men.length; i++) { const p = k.men[i], q = N().at(k.r, k.out[i % 3]); p.pos.x = q.x; p.pos.z = q.z; p.pos.y = (!k.r.flat || k.r.house) && A && A.groundHeightAt ? +A.groundHeightAt(q.x, q.z) || k.r.gy || 0 : k.r.gy || 0; if (p.group && p.group.position !== p.pos) p.group.position.set(p.pos.x, p.pos.y, p.pos.z); p.path = null; p.rage = null; if (k.r.flat && !k.r.house && CBZ.cityFloorPed) CBZ.cityFloorPed(p, k.r.gy); }
@@ -174,7 +176,9 @@
 
   /* ---- the door is open, or they have you: what each of them came for */
   function found(p) {
-    if (K.kind === "police") { speak(p, "Hands! Let me see your hands!"); done("they have you"); return; }        // (with stars on you an officer without a post arrests you: city/police.js)
+    if (K.kind === "police") {
+      if (K.about) { if (CBZ.cityCrime && !(g.wanted | 0)) { try { CBZ.cityCrime(60, { x: p.pos.x, z: p.pos.z, type: "murder", instant: true }); } catch (e) {} } CBZ.cityMissed.cleared(K.about); }
+      speak(p, "Hands! Let me see your hands!"); done("they have you"); return; }        // (with stars on you an officer without a post arrests you: city/police.js)
     if (K.kind === "hunters") { if (K.gang) fight("they have you"); else threat(p, "rob", { demand: ["Give it back."], warn: ["I know it was you."], show: ["Last chance."] }, Math.min(g.cash | 0, Math.max(40, Math.round((g.cash | 0) * 0.5)))); return; }
     if (K.kind === "thief") {
       if (p.armed && K.h < 0.3 && (g.cash | 0) > 0) { threat(p, "rob", { demand: ["Easy. The money, and I'm gone."], warn: ["Don't make me."], show: ["The money. Now."] }, Math.min(g.cash | 0, 300)); return; }
@@ -186,7 +190,7 @@
   function answered() {
     if (K.kind === "help") { speak(lead(), "Shut it. Please, shut it."); phase("shelter"); return; }
     if (K.kind === "askers") { if (K.told == null) { speak(lead(), "Which room is he in?"); phase("talk"); } return; }
-    if (K.kind === "police" && !(g.wanted | 0)) { speak(lead(), "Wrong room. Go back to bed."); done("the wrong man"); return; }
+    if (K.kind === "police" && !(g.wanted | 0) && !K.about) { speak(lead(), "Wrong room. Go back to bed."); done("the wrong man"); return; }
     if (sees(lead())) found(lead()); else phase("in");
   }
   // nobody said anything
