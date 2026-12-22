@@ -192,8 +192,8 @@
     for (const l of homes) {
       const b = l.building, x = Number.isFinite(b.ox) ? b.ox : l.cx, z = Number.isFinite(b.oz) ? b.oz : l.cz, a = +b.frameYaw || 0, c = Math.cos(a), s = Math.sin(a), dx = P.pos.x - x, dz = P.pos.z - z; if (!(b.w > 0 && b.d > 0) || Math.abs(dx) > 40 || Math.abs(dz) > 40) continue;
       const lx = dx * c - dz * s, lz = dx * s + dz * c, qx = Math.max(-b.w / 2, Math.min(b.w / 2, lx)), qz = Math.max(-b.d / 2, Math.min(b.d / 2, lz)), d = Math.hypot(lx - qx, lz - qz);
-      if (d < 0.2 || d >= bd || hash(Math.round(x), Math.round(z), 91 + night()) >= SHARE || HH.lit(l) !== true) continue;                     // (0.2: you are in it)
-      bd = d; best = { l: l, x: x + qx * c + qz * s, z: z - qx * s + qz * c, y: (Number.isFinite(b.oy) ? b.oy : 0) + 1.5 };
+      if (d < 0.2 || d >= bd || hash(Math.round(x), Math.round(z), 91 + night()) >= SHARE) continue; const top = HH.lit(l) === true ? 0 : HH.over && HH.over(l) === true ? b.FH || 3.4 : -1; if (top < 0) continue;                     // (0.2: you are in it)
+      bd = d; best = { l: l, x: x + qx * c + qz * s, z: z - qx * s + qz * c, y: (Number.isFinite(b.oy) ? b.oy : 0) + top + 1.5 };      // (over a shop it is the keeper's own, upstairs)
     }
     return best;
   }

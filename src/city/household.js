@@ -25,7 +25,8 @@
    (city/interiorlight.js cityInteriorGlowLamp) and the light of a fitted
    floor (city/fitout.js, up to eight dark boxes). When a floor is fitted out
    the people in it are real, and then THEY are the answer: who is dead, gone
-   or thrown out of bed changes the window. A shop and an office keep their
+   or thrown out of bed changes the window. A shop is lit while its
+   keeper stands in it, and over it he lives (over, below); an office keeps its
    windows, unless the building has no power (a derelict, or one shot to
    pieces).
    ============================================================ */
@@ -85,7 +86,23 @@
     if (gone(k, b, null)) return false;
     return up(c.x, c.z);
   }
+  /* A SHOP. Its light is on while somebody stands behind the counter, and here somebody
+     always does: its side windows were fifteen in a hundred, by the hash, like an office's.
+     OVER IT somebody lives, mostly whoever keeps it. A town's middle is shops, and shops
+     have no household: at half past nine there was not one lit window between the bar and
+     the bail office (page r45/night). The storeys over the counter are his flat: they go
+     by his bedtime, like a house's. A bank, a surgery, a garage keep nobody upstairs, and
+     four storeys are an office. true, false, or null (not such a shop, or one floor). */
+  const NOFLAT = /^(bank|jewelry|hospital|security|carlot|chop|gas|gym|lodging|casino|club|drugs|stripclub)$/;
+  function shop(l) { const b = l.building, n = b.storeys | 0; return !!(b.shop || b.vendorSpot) && !b.home && !b._house && n > 0 && n < 4 && !b._down && b.w > 0 && b.d > 0 && !NOFLAT.test(l.kind || "") && !byLot.has(key(b.ox || 0, b.oz || 0)); }      // (last: it has real flats up there, and they say)
+  function over(l) { const b = l.building; if (!shop(l) || (b.storeys | 0) < 2) return null; if (CBZ.nightSight && !CBZ.nightSight.powered(l)) return false; const c = centre(l); return up(c.x, c.z); }
+  function shopWindows(l) {
+    const b = l.building, c = centre(l), h = span(b), y = Number.isFinite(b.oy) ? b.oy : 0, f = y + (b.FH || 3.4) - 0.2, on = (!b.vendor || !b.vendor.dead) && (!CBZ.nightSight || CBZ.nightSight.powered(l)), o = over(l);
+    const lamp = function (y0, y1, share) { CBZ.cityInteriorGlowLamp(c.x - h.x - 1.2, c.x + h.x + 1.2, y0, y1, c.z - h.z - 1.2, c.z + h.z + 1.2, share); };
+    if (!CBZ.cityInteriorGlowLamp) return; lamp(y - 1, f, on ? 0.85 : 0); if (o !== null) lamp(f, y + (b.h || 12) + 3, o ? SHARE : 0);
+  }
   function window_(l) {
+    if (shop(l)) return shopWindows(l);
     const v = lit(l); if (v === null && l._lampOff !== true) return;
     // its windows stand in its walls; the panes of a bay, a turret or a porch gable up to three metres before them
     const b = l.building, c = centre(l), h = span(b), y = Number.isFinite(b.oy) ? b.oy : 0, p = b.frameYaw ? 0.6 : 1.2, q = 2.9;
@@ -173,7 +190,7 @@
     boxes(P);
   });
 
-  CBZ.household = { home: home, up: up, asleep: asleep, abed: function (x, z, h) { return abed(x, z, h == null ? hour() : h); }, bedtime: bedtime, share: share, lit: lit, flatAt: flatAt, flatLit: flatLit, flats: function () { takeFlats(); return flats; },
+  CBZ.household = { home: home, up: up, asleep: asleep, abed: function (x, z, h) { return abed(x, z, h == null ? hour() : h); }, bedtime: bedtime, share: share, lit: lit, over: over, flatAt: flatAt, flatLit: flatLit, flats: function () { takeFlats(); return flats; },
     painted: function (x, z, u) { if (u == null) return; if (painted.size > 4000) painted.clear(); painted.set(key(x, z), u); },      // (city/house_metro.js, as it raises one)
     seated: function (x, z) { seats.set(key(x, z), { came: false }); } };      // the fit-out has put him on his sofa (city/fitout_house.js)
 })();

@@ -256,6 +256,18 @@
   //  (2) THE PERSISTENCE LAW
   // ============================================================
 
+  /* WHERE NO AMBULANCE COMES somebody else does. A town out on the road (Frontier)
+     has no hospital's van: whoever was killed there in the afternoon lay on the
+     boarding house's doorstep at midnight, and the thumb said "Loot, Strip" where
+     the door should have been. Her neighbours do not leave her in the street: an
+     hour and a half later by the town's clock she has been carried in, while you
+     were not looking. Out in the country nobody comes by, and a body lies. */
+  const CARRIED = 1.5 / 24;
+  function carriedIn(a) {
+    const F = CBZ.frontier; if (a._fell == null || !CBZ.dayTime || !F || !F.townHere || CBZ.dayTime() - a._fell < CARRIED || !(F.townHere(a.pos.x, a.pos.z) >= 0)) return false;
+    return !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(a.pos.x, a.pos.z, { minDistance: 9, maxDistance: 1e9, y: (a.pos.y || 0) + 0.4, occlusion: true });
+  }
+
   function legacyAge(a) { return (a && a.kind === "cop") ? LEGACY_COP_AGE : LEGACY_AGE; }
 
   /* CBZ.corpseMayReap(actor) -> may the OWNING file cull this body now?
@@ -269,6 +281,7 @@
     if (C.CORPSE_PERSIST === false) return age > legacyAge(a);
     if (age < MIN_AGE) return false;
     if (a._morgueClaimed) return false;              // a paramedic is holding it RIGHT NOW
+    if (carriedIn(a)) return true;
     if (a._morgueKeep) return false;                 // inside the nearest-N keep set, or being served
     // THE WITNESS LAW. npcTransitionSafe is the shared padded-screen
     // projection every population system uses; `true` means the player cannot
@@ -338,6 +351,7 @@
     if (!a || !a.pos || a._morgueSeen) return;
     a._morgueSeen = true;
     a._morgueDeathAt = g.elapsed || 0;
+    if (CBZ.dayTime) a._fell = CBZ.dayTime();  // (by the town's clock: carriedIn, below)
     CBZ.cityDeathDrop(a);                    // instant when the body is settled
     joinScene(a, true);
   }
