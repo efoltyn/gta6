@@ -4,7 +4,7 @@
 
        node tools/build-disaster-page.mjs
 
-     Natural Disaster Survival, standing alone: index.html minus the 450
+     Natural Disaster Survival, standing alone: index.html minus the 451
      script tags this game never runs, opening straight onto the island. This
      is the page the iOS build ships (tools/build-ios.mjs bundles it).
 ============================================================ -->
@@ -1340,6 +1340,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/army.js?v=war1222c"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=warm1220"></script>
+<!-- WHAT FORT BRANDT HAS AND IS WITHOUT (city/basestores.js): three bunkers, the fuel tanks, the load on the lorry -->
 <!-- STRATEGIC LAYER part 1 — hardened bunkers (Fort Brandt command shelter
      w/ the nuclear vault + mountain/desert finds). Landmass order 40: after
      the military island (22) and both biome height fields (30/31). -->
@@ -1485,7 +1486,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/crashparts.js?v=chop1222+chop1222"></script>
 <script src="src/city/emergencykit.js?v=r187a+mem1220b"></script>
 <script src="src/city/fueltanker.js"></script>
-<script src="src/city/fuel_hazards.js?v=drive1222b+warm1222"></script>
+<script src="src/city/fuel_hazards.js?v=milbase1222l+warm1222"></script>
 <!-- what runs out of a crashed car: a cooking engine, a slick others slide on, a fire with a cause -->
 <script src="src/city/carfluids.js?v=crash1222"></script>
 <script src="src/city/groundgrip.js?v=drive1222"></script>

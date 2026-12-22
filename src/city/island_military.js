@@ -1096,12 +1096,15 @@
     BASE.userData.landmark = true;
     BASE.position.set(CEN_X, 0, CEN_Z);
     root.add(BASE);
+    CBZ.fortStoreParts = [];
     const host = {
       root: BASE, y: 0, worldY: 0, axisAligned: true, ladderRoot: root,
       groundName: "military-island-surface", dirt: "#6b5d44",
       lodLights: "fort-brandt",        // the field's lights join the city's LOD lights (core/lodlights.js)
       toWorld: function (lx, lz) { return { x: CEN_X + lx, z: CEN_Z + lz }; },
       solid: function (lx, lz, w, d, y0, y1) { return col(CEN_X + lx, CEN_Z + lz, w, d, y0, y1); },
+      // what is worth stealing or blowing up: the bunkers, the fuel tanks (city/basestores.js)
+      stores: function (o) { o.cx = CEN_X; o.cz = CEN_Z; CBZ.fortStoreParts.push(o); },
       // the enterable shells (HQ, barracks, crash-rescue, ops, guardhouse) are
       // the city's own: real doors, stairs, rooms. No shell factory loaded →
       // the kit stands a plain block in its place.
@@ -1401,6 +1404,7 @@
     // silently leaves sentries standing in a field. One object, derived here,
     // where the numbers live.
     const RWY = PLAN ? PLAN.runway : { x: 0, z: HZ - 65, len: 2 * HX - 60, w: 30 };
+    CBZ.fortStoreParts.ready = true;
     CBZ._militaryBase = {
       center: { x: CEN_X, z: CEN_Z }, minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ,
       armoryWired: armoryWired, boardable: placed.length,
