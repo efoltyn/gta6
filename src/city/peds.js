@@ -3965,6 +3965,8 @@
       },
       crawlTo: crawlTo,
       safe: function (p) {
+        // (somebody is at his side already: he leaves the wrapping to them)
+        if (p._aidBy && !p._aidBy.dead && p._aidBy._aidTo === p && Math.hypot(p._aidBy.pos.x - p.pos.x, p._aidBy.pos.z - p.pos.z) < 5) return false;
         if (p.alarmed > 3 || p.restraint || p.surrender) return false;
         if (p.kind === "cop") return !(p.curTarget || p.npcTarget || p.rage);   // an officer on a suspect finishes that first
         const V = CBZ.vitals, st = V ? V.state(p) : "ok";
@@ -3988,6 +3990,49 @@
     if (best) return { x: best.x, z: best.z };
     const s = leanSpot(ped); return s && !(gun && (s.x - x) * (gun.x - x) + (s.z - z) * (gun.z - z) > 0) ? { x: s.x, z: s.z } : null;
   }
+  /* OUT OF THE ROAD FIRST. Whoever comes to a man who lies bleeding in the open
+     takes him by the collar and drags him to the nearest wall (CBZ.verbs' drag,
+     the one you use), and kneels to the wound there. Once for each time he is
+     down; a hand on him already, or no wall near, and he is helped where he lies. */
+  const HAULS = [], KNEEL = [];
+  // down on one knee beside him, both hands at the wound, until it is wrapped or something drives him off
+  function kneelBy(ped, pt) {
+    const ch = ped.char, MV = CBZ.moves; if (!ch || !MV || !MV.kneel) return;
+    if (KNEEL.indexOf(ped) < 0) { KNEEL.push(ped); ped._kneelTo = pt; }
+    if (!(ch.kneelB > 0)) { try { MV.kneel(ped, { look: { x: pt.pos.x, z: pt.pos.z } }); } catch (e) {} } else if (ch.kneelB > 0.9 && !ch.pose) ch.pose = "tend";
+  }
+  function startHaul(ped, pt) {
+    const V = CBZ.verbs, now = CBZ.now || 0; if (!V || !V.drag || !V.walk || now < (pt._hauledAt || -1e9) + 60000 || pt.restraint || V.held(pt)) return false;
+    pt._hauledAt = now;
+    const s = leanSpot(pt); if (!s || Math.hypot(s.x - pt.pos.x, s.z - pt.pos.z) < 1.5) return false;
+    let S = null; try { S = V.drag(ped, pt, { far: true }); } catch (e) { S = null; }
+    if (!S) return false;
+    ped.controlled = true; ped.path = null; ped.moveOrder = null; ped.finalGoal = null;
+    HAULS.push({ S, ped, pt, x: s.x, z: s.z, t: 0, d: 1e9, stuck: 0 });
+    return true;
+  }
+  CBZ.onUpdate(35.9, function (dt) {
+    for (let i = KNEEL.length - 1; i >= 0; i--) {
+      const p = KNEEL[i]; if (!p.dead && p._aidTo === p._kneelTo && !p.rage && !(p.ko > 0) && p.state !== "flee" && p.state !== "fight") continue;
+      KNEEL.splice(i, 1); p._kneelTo = null; if (p.char && p.char.pose === "tend") p.char.pose = null;
+      if (!p.dead && CBZ.moves && CBZ.moves.kneel) { try { CBZ.moves.kneel(p, false); } catch (e) {} }
+    }
+    for (let i = HAULS.length - 1; i >= 0; i--) {
+      const H = HAULS[i], V = CBZ.verbs, p = H.ped, S = H.S; H.t += dt;
+      const able = !p.dead && !(p.ko > 0) && !p.rage && (p.alarmed || 0) <= 4 && !H.pt.dead && CBZ.vitals && CBZ.vitals.state(p) === "ok";
+      let there = false;
+      if (able && !S.done && S.phase !== "approach") {
+        const d = Math.hypot(H.x - p.pos.x, H.z - p.pos.z); there = d < 0.45;
+        if (d < H.d - 0.02) { H.d = d; H.stuck = 0; } else H.stuck += dt;
+        if (!there) { try { V.walk(S, S, H.x, H.z, 0.95, dt); } catch (e) { H.stuck = 9; } }
+        p.target.set(p.pos.x, 0, p.pos.z);
+      }
+      if (able && !S.done && !there && H.stuck < 2.5 && H.t < 20 && !(S.phase === "approach" && H.t > 5)) continue;
+      if (!S.done) { try { V.release(S); } catch (e) {} }
+      HAULS.splice(i, 1); p.controlled = false;
+      if (able) { p._aidTo = H.pt; H.pt._aidBy = p; }                       // and now the wound
+    }
+  });
   // THE AID SCAN (1 Hz): a man down and bleeding, and a gang-mate or his
   // partner close by with nothing better to do, is sent over (think() walks
   // him there and vitals does the wrap). Walks vitals' short live list only.
@@ -4007,7 +4052,9 @@
       for (let j = 0; j < peds.length; j++) {
         const h = peds[j];
         if (!h || h === pt || h.dead || h._parked || h.inCar || h.vendor || h.staffPost || h.controlled || h.restraint || h._aidTo) continue;
-        if (!((pt.gang && h.gang === pt.gang) || h.partner === pt || pt.partner === h)) continue;
+        // his own people; or one passer-by in three, who cannot walk past it
+        if (!((pt.gang && h.gang === pt.gang) || h.partner === pt || pt.partner === h) &&
+            (h.kind !== "civilian" || h.child || h.vagrant || h.companion || h.moveOrder || (h.aggr || 0) > 0.6 || roleHash(h, 0x1EAB) > 0.34)) continue;
         if (h.rage || h.ko > 0 || h.alarmed > 3 || h.state === "flee" || h.state === "fight" || V.state(h) !== "ok") continue;
         const dx = h.pos.x - pt.pos.x, dz = h.pos.z - pt.pos.z, dd = dx * dx + dz * dz;
         if (dd < bd) { bd = dd; best = h; }
@@ -6753,9 +6800,11 @@
         ped._aidTo = null;
       } else {
         const d = Math.hypot(pt.pos.x - ped.pos.x, pt.pos.z - ped.pos.z);
-        if (d < 1.4) {
+        if (d < 1.2) {
           ped.path = null; ped.finalGoal = null; ped.speed = 0; ped.state = "idle"; ped.pause = Math.max(ped.pause, 0.6);
+          if (V.bandaging(ped) >= 0) { kneelBy(ped, pt); return; }
           faceTo(ped, pt.pos.x, pt.pos.z, 0.6);
+          if (V.bandaging(ped) < 0 && startHaul(ped, pt)) return;            // not here, in the open
           if (V.bandaging(ped) < 0 && !V.bandage(ped, pt, { roll: !!ped.medic })) {
             if (pt._aidBy === ped) pt._aidBy = null;
             ped._aidTo = null;

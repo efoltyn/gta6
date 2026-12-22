@@ -3779,6 +3779,14 @@
       // a dead man does not finish a knee-bend or a parkour roll: the landing
       // pose armed above is the living body's, the ragdoll owns this one
       if (player.dead && playerChar) playerChar.landPose = null;
+      // ..and one who lives does not stand there as if nothing had been: he goes
+      // down on it, and walks on a bad leg for a while
+      if (!player.dead && playerChar && excess > 4) {
+        const lh = playerChar.legHurt, sev = Math.min(0.9, 0.3 + excess * 0.035);
+        if (!(lh && lh.sev >= sev && !lh._nd)) playerChar.legHurt = { side: Math.random() < 0.5 ? -1 : 1, sev: sev, t: 20 + excess * 3 };
+        const A = CBZ.city && CBZ.city.playerActor, yw = playerChar.group.rotation.y;
+        if (excess > 7 && A && CBZ.body && CBZ.body.knockdown) { playerChar.landPose = null; CBZ.body.knockdown(A, { dir: { x: Math.sin(yw), z: Math.cos(yw) }, force: 2, t: Math.min(2.6, 0.8 + excess * 0.1), forceDown: true }); }
+      }
     }
   }
   CBZ.cityFallLand = cityFallLand;
