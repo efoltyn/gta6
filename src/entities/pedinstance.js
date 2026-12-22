@@ -1512,11 +1512,13 @@
   let _pageHadDefers = false;
   function placeRig(rig) {
     let whole = true, stamped = 0;
+    rig.loose.length = 0;
     const rawMaps = [];
     for (let i = 0; i < _parts.length; i++) {
       const m0 = _parts[i] && _parts[i].material;
       rawMaps[i] = m0 && m0.map ? m0.map : null;
       const rec = claim(rig, _parts[i]);
+      if (rec === null) rig.loose.push(_parts[i]);        // draws itself, always (a head with a bending neck)
       _parts[i] = rec;                                    // the mesh is rec.mesh from here on
       if (rec === false) whole = false;                   // poolable, but no pool would take it
       else if (rec) { if (rec.rig === rig) stamped++; if (rec.slot < 0) whole = false; }
@@ -1579,7 +1581,7 @@
 
   function rigOf(g) {
     let r = rigs.get(g);
-    if (!r) { r = { group: g, recs: [], stamp: stamp, parked: false }; rigs.set(g, r); }
+    if (!r) { r = { group: g, recs: [], loose: [], stamp: stamp, parked: false }; rigs.set(g, r); }
     return r;
   }
 
@@ -1631,6 +1633,12 @@
       arr[off + 14] += dz;
       p.mDirty = true;
     }
+    // ..and the parts that draw themselves go with him: the render walk skips
+    // this subtree (it is ours this frame), so a head left out of the shift
+    // trailed its own body by a step
+    const loose = r.loose;
+    for (let i = 0; i < loose.length; i++) { const e = loose[i].matrixWorld.elements; e[12] += dx; e[13] += dy; e[14] += dz; }
+    const e = r.group.matrixWorld.elements; e[12] += dx; e[13] += dy; e[14] += dz;
   }
   function scan(list) {
     if (!list) return;
@@ -1683,7 +1691,7 @@
       if (a.dead && (a.deadT || 0) > 4.5 && !a._ragActive && !a._beingCarried && !a._dragged &&
           !r.parked && !isFresh && !r.selfDrawn && !a._npcAttached) {
         const gx = g.position.x, gy = g.position.y, gz = g.position.z, gry = g.rotation.y;
-        if (r._czX === gx && r._czY === gy && r._czZ === gz && r._czR === gry && ((stamp + g.id) & 31) !== 0) {
+        if (r._czX === gx && r._czY === gy && r._czZ === gz && r._czR === gry && r._tierN === (a.char ? a.char._tierN | 0 : 0) && ((stamp + g.id) & 31) !== 0) {
           r.skipStamp = stamp;
           if (_own) g._cbzMatrixOwnedFrame = _own;
           continue;
@@ -1694,7 +1702,21 @@
          ragdolling, or turning bodies also walk every single frame so distant
          runners NEVER freeze-teleport. Calm distant walkers (>64 m) skip at most
          every other limb-pose frame while translating their GPU slots smoothly. */
-      if (_stagger && !r.parked && !isFresh && !a._npcAttached && !a._ragActive && !a.player && a.netId == null) {
+      /* POSE HELD (entities/survivorbot.js poseStride): his mover says no
+         joint was written this frame, only his place. A move is a shift of the
+         slots he has; a turn is not, so a turning body is walked. */
+      const tierN = a.char ? a.char._tierN | 0 : 0;
+      if (a._poseHeld && !r.parked && !isFresh && r._lwX != null && g.rotation.y === r._lwR && r._tierN === tierN) {
+        const mx = g.position.x - r._lwX, my = g.position.y - r._lwY, mz = g.position.z - r._lwZ;
+        if (mx * mx + my * my + mz * mz > 1e-10) {
+          shiftRig(r, mx, my, mz);
+          r._lwX = g.position.x; r._lwY = g.position.y; r._lwZ = g.position.z;
+        }
+        r.skipStamp = stamp;
+        if (_own) g._cbzMatrixOwnedFrame = _own;
+        continue;
+      }
+      if (_stagger && !r.parked && !isFresh && !a._npcAttached && !a._ragActive && !a.player && a.netId == null && r._tierN === tierN) {
         const dx = g.position.x - _px, dz = g.position.z - _pz;
         const syncD2 = (CBZ.deviceClass === "phone" && _driving) ? (28 * 28) : FAR_SYNC_D2;
         if (dx * dx + dz * dz > syncD2 && ((stamp + g.id) & 1) !== 0) {
@@ -1723,7 +1745,7 @@
       r.parked = false;
       const bt0 = isFresh ? performance.now() : 0;
       walk(r, g);
-      r._lwX = g.position.x; r._lwY = g.position.y; r._lwZ = g.position.z; r._lwR = g.rotation.y;
+      r._lwX = g.position.x; r._lwY = g.position.y; r._lwZ = g.position.z; r._lwR = g.rotation.y; r._tierN = tierN;
       if (isFresh) { _newBinds++; _newBindMs += performance.now() - bt0; }
       /* MATRIX AUTHORITY: walk() just composed a fresh, correct world matrix
          for every visible node of this rig — the render pass recomputing the
@@ -1897,14 +1919,31 @@
     if (p.mesh.visible !== wantVis) p.mesh.visible = wantVis;
   }
 
-  function tick() {
+  /* THE CAMERA THAT DRAWS. This pass parks every rig its camera cannot see, and
+     it runs once, off CBZ.camera, before the frame is drawn. A page that then
+     moves the lens (a film take, a photograph, two shots of one tick) drew the
+     world without the people the first camera had its back to. So the pass
+     remembers the view it cut for, and CBZ.pedInstanceView(camera), asked by
+     systems/facial.js from the scene's own before-render hook, cuts again when
+     the lens really drawing is somewhere else. The game's own frames never
+     are: same matrix, one compare. */
+  const _cutM = new THREE.Matrix4(), _cutP = new THREE.Matrix4();
+  let _cutFor = null, _cutOn = false;
+  CBZ.pedInstanceView = function (camera, force) {
+    if (!camera || !_cutOn || CBZ.CONFIG.PED_INSTANCED === false) return false;
+    if (!force && camera === _cutFor && _cutM.equals(camera.matrixWorld) && _cutP.equals(camera.projectionMatrix)) return false;
+    tick(0, camera);
+    return true;
+  };
+  function tick(dt, lens) {
     if (CBZ.CONFIG.PED_INSTANCED === false) { if (armed || pools.size) teardown(); return; }
     if (!THREE.InstancedMesh || !CBZ.scene) return;      // headless → no-op
     const P = CBZ.player;
-    const _cam = CBZ.camera;
+    const _cam = lens || CBZ.camera;
     // At cruising altitude (1.7 m peds are <1 px), skip pedinst scans/uploads
     // and hide the instanced ped root so zero ped pools submit during flight.
-    const _highAir = !!((P && P._aircraft && P.pos && P.pos.y > 160) || (_cam && _cam.position && _cam.position.y > 220));
+    const _highAir = !!((P && P._aircraft && P.pos && P.pos.y > 160) || (_cam && _cam.position && _cam.position.y > 220)) &&
+      !(CBZ.bots && CBZ.bots.length);             // a spectator over the island still has people under him
     if (_highAir) {
       if (poolRoot && poolRoot.visible) poolRoot.visible = false;
       return;
@@ -1934,16 +1973,18 @@
     // Build camera frustum & read software occlusion BEFORE scan() so off-screen
     // and skyscraper-occluded rigs skip 50-node matrix walks & GPU uploads on
     // THIS exact frame (and unpark instantaneously the frame they enter view).
-    const cam = CBZ.camera;
+    const cam = _cam;
+    _cutOn = false;
     if (cam && cam.projectionMatrix && cam.matrixWorldInverse) {
       cam.updateMatrixWorld();
+      _cutFor = cam; _cutM.copy(cam.matrixWorld); _cutP.copy(cam.projectionMatrix); _cutOn = true;
       _camPM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       _camFr.setFromProjectionMatrix(_camPM);
       _camFrOn = true;
     } else {
       _camFrOn = false;
     }
-    _occOn = !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());
+    _occOn = !lens && !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());   // (the occluders were drawn for the game's own camera)
     // the loop bumps CBZ._matrixOwnStamp once per frame; a stamp equal to it
     // is only ever good for THIS frame, so nothing here needs a teardown path
     _own = CBZ.CONFIG.PED_MATRIX_OWN !== false ? (CBZ._matrixOwnStamp || 0) : 0;
@@ -1956,6 +1997,9 @@
     } else {
       scan((CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds);
       scan(CBZ.cityCops);
+      // the disaster crowd, the sharks' beach, the gun game: a hundred full
+      // rigs were ~2,900 draws, which is why half of them used to be mannequins
+      scan(CBZ.bots);
     }
     // Park anything the walk did not reach this frame (a severed limb, a
     // subtree someone hid, a rig that stopped drawing) and retire the rigs

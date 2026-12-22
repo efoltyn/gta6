@@ -2667,6 +2667,7 @@
     near = !!near;
     if (R.near === near) return false;
     R.near = near;
+    rig._tierN = (rig._tierN | 0) + 1;             // (pedinstance.js: his parts changed, walk him)
     N.near.visible = near; N.far.visible = !near;
     if (rig.head && rig.head.geometry && rig.head.geometry._shared) rig.head.geometry = headGeometry(R.form, R.nose, !near, R.shade);
     if (!near) facePose(rig, REST_POSE);
@@ -6259,21 +6260,32 @@
     rig.setHandPose = function (side, pose) { setBodyHandPose(rig, side, pose); };
     // one distance LOD for the whole body: the hands (fphands body LODs) and
     // the limb lofts (LIMBS block) swap together
-    rig.setHandLod = function (lod) { rig._lodExt = true; setBodyHandLod(rig, lod); setLimbLod(rig, lod); setHairLod(rig, lod); setTorsoLod(rig, lod); };
-    /* A rig no system LODs (every mode but the city crowd) checks its own
-       distance to the camera every 24th animChar and takes the far hands and
-       limbs past ~30 m, with the same 26/30 m hysteresis as peds.js. The
-       player's own rig stays near. */
-    let lodTick = (Math.random() * 24) | 0, lodNow = 1;
+    rig.setHandLod = function (lod) { rig._lodExt = true; rig._tierN = (rig._tierN | 0) + 1; setBodyHandLod(rig, lod); setLimbLod(rig, lod); setHairLod(rig, lod); setTorsoLod(rig, lod); };
+    /* A rig no system LODs (every mode but the city crowd) checks every 24th
+       animChar whether it is still worth its fine hands, limbs and hair: by
+       how tall his head is on the screen that draws him (systems/facial.js
+       rigHeadPx, with hysteresis), or, on a page without faces, by the old
+       26/30 m from the camera. The player's own rig stays near. */
+    let lodTick = (Math.random() * 24) | 0, lodNow = 1, handNow = 1;
     rig._autoLod = function () {
       if (++lodTick < 24) return;
       lodTick = 0;
       const cam = CBZ.camera;
       if (!cam || rig === CBZ.playerChar) return;
-      const e = g.matrixWorld.elements, c = cam.matrixWorld.elements, dx = e[12] - c[12], dy = e[13] - c[13], dz = e[14] - c[14];
-      const d2 = dx * dx + dy * dy + dz * dz;
-      const want = lodNow === 2 ? (d2 < 26 * 26 ? 1 : 2) : (d2 > 30 * 30 ? 2 : 1);
-      if (want !== lodNow) { lodNow = want; setBodyHandLod(rig, want); setLimbLod(rig, want); setHairLod(rig, want); setTorsoLod(rig, want); }
+      let want, hand;
+      if (CBZ.rigHeadPx) {
+        const px = CBZ.rigHeadPx(rig);
+        if (px <= 0) return;                         // on nobody's screen: no reason to touch him
+        want = lodNow === 2 ? (px > 10 ? 1 : 2) : (px < 8 ? 2 : 1);
+        // two hands are a third of a body's vertices, and smaller than his head
+        hand = handNow === 2 ? (px > 20 ? 1 : 2) : (px < 17 ? 2 : 1);
+      } else {
+        const e = g.matrixWorld.elements, c = cam.matrixWorld.elements, dx = e[12] - c[12], dy = e[13] - c[13], dz = e[14] - c[14];
+        const d2 = dx * dx + dy * dy + dz * dz;
+        hand = want = lodNow === 2 ? (d2 < 26 * 26 ? 1 : 2) : (d2 > 30 * 30 ? 2 : 1);
+      }
+      if (hand !== handNow) { handNow = hand; rig._tierN = (rig._tierN | 0) + 1; setBodyHandLod(rig, hand); }
+      if (want !== lodNow) { lodNow = want; rig._tierN = (rig._tierN | 0) + 1; setLimbLod(rig, want); setHairLod(rig, want); setTorsoLod(rig, want); }
     };
     // HEADWEAR: the role's uniform hat (c.cap = its colour, c.capKind the kind,
     // "peaked" when unsaid — the police/guard cap every c.cap caller wanted)
