@@ -623,7 +623,9 @@
      where they run. After the orders are out, every guard of ours who is told
      to run looks as far ahead as he needs to stop in: somebody there (a colleague, a guest,
      the Chief, the President himself) and he eases off to what a shoulder can
-     take and goes round. Only the men near you, a few dozen pairs a frame. */
+     take and goes round. Everybody near you, and every man of ours wherever he
+     is (the gate is 130 m from the house, and two of its officers ran each
+     other down there on their way out to a crowd): a few dozen pairs a frame. */
   const NEARBY = [], LOOK_NEAR = 45, BRAKE = 4;           // m/s2 his legs can take off a run
   let nearbyT = -1;
   function tickLookAhead() {
@@ -634,7 +636,7 @@
       for (let i = 0; i < L.length; i++) {
         const p = L[i];
         if (!p || p.dead || p.inCar || p._npcAttached || !p.pos) continue;
-        if (Math.abs(p.pos.x - P.pos.x) < LOOK_NEAR && Math.abs(p.pos.z - P.pos.z) < LOOK_NEAR) NEARBY.push(p);
+        if (p._protRole || (Math.abs(p.pos.x - P.pos.x) < LOOK_NEAR && Math.abs(p.pos.z - P.pos.z) < LOOK_NEAR)) NEARBY.push(p);
       }
       const A = CBZ.city && CBZ.city.playerActor; if (A && A.pos && !P.driving) NEARBY.push(A);
     }
@@ -662,7 +664,9 @@
       for (let k = 0; k < NEARBY.length; k++) {
         const b = NEARBY[k];
         if (b === q || b.dead || b === q.rage) continue;
-        const rx = b.pos.x - q.pos.x, rz = b.pos.z - q.pos.z, al = rx * dx + rz * dz;
+        const rx = b.pos.x - q.pos.x, rz = b.pos.z - q.pos.z;
+        if (rx > reach || rx < -reach || rz > reach || rz < -reach) continue;
+        const al = rx * dx + rz * dz;
         if (al < 0.05 || al > reach) continue;
         const lat = rx * dz - rz * dx;                              // + = he is on my right
         if (lat > 0.85 || lat < -0.85 || Math.abs((b.pos.y || 0) - (q.pos.y || 0)) > 1.3) continue;
@@ -2588,7 +2592,7 @@
      on the city's one route driver (CBZ.cityRouteDrive), it pulls in at the
      kerb nearest him (CBZ.cityKerbSpot) and they get out and walk to him. It
      stands there: when he drives off again they run back to it and follow. */
-  const CARS = [];
+  const CARS = [], OFFICE_R = 1200;            // m: the furthest a car of theirs is from him, in any town
   function newCar(det, men, x, z, wait) {
     for (let i = 0; i < men.length; i++) men[i].st = "car";
     const c = { det: det, men: men.slice(), st: "away", x: x, z: z, wait: wait, tryT: 0, tries: 0, c: null, t: 0, sub: null, aim: null, spot: null, idle: 0 };
@@ -2628,7 +2632,15 @@
       if (k.st === "away") {
         if (!k.men.length) { dropCar(k); continue; }
         k.wait -= dt; if (k.wait > 0 || air) continue;
-        const gap = hyp(k.x, k.z, P.pos.x, P.pos.z);
+        let gap = hyp(k.x, k.z, P.pos.x, P.pos.z);
+        /* THE NEAREST CAR COMES. Four kilometres from the house it is not the
+           men he left on the lawn who get to him, five minutes later: the
+           Service has an office in every town he can walk about in, and the
+           car that comes is theirs, with their men in it. */
+        if (isPres && gap > OFFICE_R) {
+          const u = OFFICE_R / gap; k.x = P.pos.x + (k.x - P.pos.x) * u; k.z = P.pos.z + (k.z - P.pos.z) * u; gap = OFFICE_R; k.office = true;
+          for (let i = 0; i < k.men.length; i++) { const m = k.men[i]; m.name = m.gender = m.hp = null; m.met = false; m.rel = 0; m.seed = (m.seed * 31 + 7919) & 0x7fffffff; }
+        }
         if (isPres && onEstate(P.pos.x, P.pos.z, 12)) {                         // he is home: so are they, by the back way in
           for (let i = 0; i < k.men.length; i++) { k.men[i].st = "home"; k.men[i].due = clock + 6; }
           dropCar(k); continue;
@@ -2784,7 +2796,7 @@
     if (!st.eta) for (let i = 0; i < CARS.length; i++) {
       const k = CARS[i]; if (k.det !== det || k.st !== "away" || k.wait > 0) continue;
       const s = Math.max(0, hyp(k.x, k.z, P.pos.x, P.pos.z) - 165) / 15 + 25;
-      st.eta = true; if (s > 45) directorSays("We're in the car, " + sir + ". " + (s < 75 ? "A minute" : s < 150 ? "Two minutes" : Math.round(s / 60) + " minutes") + " out."); break;
+      st.eta = true; if (s > 45) directorSays((k.office ? "A car from the field office is on its way, " : "We're in the car, ") + sir + ". " + (s < 75 ? "A minute" : s < 150 ? "Two minutes" : Math.round(s / 60) + " minutes") + " out."); break;
     }
     if (close >= Math.min(2, alive) && !riding) { st.on = false; st.t = 0; if (by && nd < 14) say(by, isPres ? "With you, sir." : "With you, boss."); }
     else if (riding) st.on = false;
@@ -2923,12 +2935,36 @@
     q._secWay = null;
     const O = CBZ.presidentOffice; if (O && O.walkCancel) { try { O.walkCancel(q); } catch (e) {} }
   }
+  /* THERE IS ONE WAY THROUGH THE WALL ON FOOT, the arch beside the vehicle
+     lane. A man called out to the strip in front of the racks was given the
+     strip as his goal and nothing else: he walked to the wall nearest it and
+     stood behind it until the crowd had gone (page, 2026-12-22: four of the
+     nine never at their posts; tools/president-uprising-check.mjs, called:
+     none of the six). Somebody on the other side of the wall from where he is
+     going walks to this side of the arch, then to the other. null: no wall
+     between them. */
+  const _via = { x: 0, z: 0 };
+  function viaArch(q, x, z) {
+    const G = MS.sec && MS.sec.gate, R = MS.site && MS.site.rect;
+    if (!G || !G.arch || !R) return null;
+    const inn = function (a, b) { return a > R.minX && a < R.maxX && b > R.minZ && b < R.maxZ; };
+    const from = inn(q.pos.x, q.pos.z);
+    if (from === inn(x, z)) return null;
+    const ox = G.outX || 0, oz = G.outZ || 0, px = q.pos.x - G.arch.x, pz = q.pos.z - G.arch.z, depth = (G.x - G.arch.x) * ox + (G.z - G.arch.z) * oz;   // (the wall's line, from the arch)
+    const D = px * ox + pz * oz - depth, lat = px * oz - pz * ox, w = Math.abs(lat);
+    const near = from ? -5.2 : 2, far = from ? 2 : -5.2, there = w < 0.8 && D > -6.4 && D < 3;      // (one straight stride-through, short enough to be walked as an order)
+    const k = depth + (there ? far : near);
+    _via.x = G.arch.x + ox * k; _via.z = G.arch.z + oz * k;
+    return _via;
+  }
   // take him toward (x, y, z); returns how far he still is
   function travel(q, x, z, y, run, dt, face) {
     y = y || 0;
     const qy = q.pos.y || 0, d = hyp(q.pos.x, q.pos.z, x, z) + Math.abs(qy - y) * 3, O = CBZ.presidentOffice;
     q.baseSpeed = run && d > 18 ? 3.2 : 2.5;
     if (q._protIndoor || q.staffPost) unpostIndoor(q);
+    const v = MS.sec && !houseAt(q.pos.x, q.pos.z) ? viaArch(q, x, z) : null;
+    if (v) { stopTravel(q); goTo(q, v.x, v.z, run && hyp(v.x, v.z, q.pos.x, q.pos.z) > 9, dt, null); return d; }
     if (O && O.walkHouse && MS.sec && d > 2.2) {
       const here = houseAt(q.pos.x, q.pos.z), there = houseAt(x, z);
       let to = null;

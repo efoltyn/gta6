@@ -105,6 +105,30 @@ const SCENES = {
     fault(sent == null, "no shield line could be sent"); fault(L.breach != null && L.breach - L.hot < 240, "twenty men and a shield wall lasted " + (L.breach - L.hot).toFixed(0) + " s");
     return [W, L, { "shields sent at": sent + " s", "ground lost": L.give + " m of 5.6" }];
   },
+  /* a quiet gate, then a crowd: the six for the strip are called out of the guard room at the back of the house, and get there */
+  called() {
+    const W = world(72), C = W.CBZ, G = W.S.gate; W.P.pos.set(G.x - 4, 0, G.z - 13); W.lookAt(G.x + 1, G.z + 12); W.run(20); const n0 = C.protection.gateDefenseCount();
+    C.politics.setApproval(28); C.presidentPublic._state().prot.cooldownUntil = 0; C.presidency.emit("order", { key: "curfew", ok: true }); let all = null, near = 99;
+    const L = watch(W, 120, (t) => { const g = C.protection.gateDefenseCount(); if (all == null && g.total >= 9 && g.onPost >= 9) all = t; const Q = C.protection._presidential().posts.filter((q) => /gate/.test(q.id) && q.ped).map((q) => q.ped); for (let i = 0; i < Q.length; i++) for (let j = 0; j < i; j++) if ((Q[i].speed || 0) + (Q[j].speed || 0) > 4) near = Math.min(near, Math.hypot(Q[i].pos.x - Q[j].pos.x, Q[i].pos.z - Q[j].pos.z)); return false; });
+    const g1 = C.protection.gateDefenseCount(); fault(n0.onPost !== 3, n0.onPost + " men at a quiet gate, not 3"); fault(all == null, "two minutes after they were called, " + g1.onPost + " of " + g1.total + " are at their posts"); fault(all != null && all > 100, "it took them " + all + " s");
+    return [W, L, { "all nine at their posts after": all + " s", "nearest two of them came to each other at a run": near.toFixed(2) + " m" }];
+  },
+  /* one shot at the gate, at the height of their anger, and at the start of it: who runs, who comes back, how angry */
+  shot() {
+    const more = {}; let W, L;
+    for (const [name, when] of [["loud", 0.42], ["angry", 0.6], ["furious", 0.8]]) {
+      W = later(25); const C = W.CBZ, M = C.mob, S = C.crowds.S, A = M._agents(); C.presidency.emit("order", { key: "curfew", ok: true }); let t1 = null, was = null, low = 1e9, back = null, n0 = 0, gone = null;
+      const close = () => { let n = 0; for (let i = 0; i < A.hi; i++) if (A.amob[i] >= 0 && !A.aside[i] && Math.hypot(S.x[i] - W.at.cx, S.z[i] - W.at.gz) < 32) n++; return n; };
+      const l = watch(W, 420, (t, m) => {
+        if (t1 == null && m && m.anger >= when && m.size > 12000) { n0 = close(); was = { size: m.size, anger: m.anger }; M.shots(W.at.cx + 2, W.at.gz + 3); t1 = t; return false; }
+        if (t1 == null) return false; if ((!m || m.stage === "disperse") && gone == null) gone = t; if (Math.round(t * 20) % 10) return false;
+        const n = close(); if (t < t1 + 40) low = Math.min(low, n); if (back == null && t > t1 + 12 && n > n0 * 0.7) back = t; if (t > t1 + 100) { was.after = m && m.size; was.later = m && m.anger; return true; } return false; });
+      more[name] = t1 == null ? "never got that far" : was.size + " people at " + was.anger + ", " + n0 + " of the bodies within 32 m of the gate; after the shot " + low + (back ? ", back after " + (back - t1).toFixed(0) + " s" : ", not back in 100 s") + "; then " + was.after + " people at " + was.later + (gone ? ", GONE at " + (gone - t1).toFixed(0) + " s" : "");
+      fault(t1 == null, name + ": this scene tested nothing"); if (t1 == null) continue; fault(low > n0 * 0.6, name + ": nobody ran from the shot"); fault(gone != null, name + ": one shot sent them all home"); fault(back == null, name + ": they never came back"); fault(name !== "loud" && was.after < was.size * 0.7, name + ": " + (was.size - was.after) + " of " + was.size + " went home over one shot"); fault(!(was.later > was.anger), name + ": they came back no angrier (" + was.anger + ", then " + was.later + ")");
+      if (!L || l.breach != null) L = l; fault(l.wall > 0 || l.inView > 0, name + ": " + l.wall + " through the wall, " + l.inView + " on the lens");
+    }
+    return [W, L, more];
+  },
   /* three hundred people with murder in their hearts are not an army */
   few() {
     const W = later(60), C = W.CBZ; C.presidentPublic._state().prot.cooldownUntil = 1e9; const pl = C.perimeter.openPen("execmansion", "test"); W.run(30);

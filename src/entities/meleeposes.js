@@ -1400,9 +1400,11 @@
      Keys are authored for the LEFT side; `side` -1 mirrors them.
      ============================================================ */
   const KEYS = {
+    // (lift on a buckling leg is the HEEL coming up: an ankle folds 20 degrees,
+    //  a knee driven further forward than that takes him up onto his toes)
     // ---- falling backward ----
     buckle:  { h: 0.66, mZ: -0.02, bx: 0.18, by: 0, bz: 0.04, nx: 0.42, ny: 0.10, nz: 0.05,
-               L: { f: 0.16, lift: 0, z: 0.05 }, R: { f: 0.02, lift: 0, z: -0.02 }, aL: [-0.10, 0.18, -0.40], aR: [-0.05, 0.14, -0.35] },
+               L: { f: 0.16, lift: 0.05, z: 0.05 }, R: { f: 0.02, lift: 0.09, z: -0.02 }, aL: [-0.10, 0.18, -0.40], aR: [-0.05, 0.14, -0.35] },
     seat:    { h: 0.20, mZ: -0.10, bx: -0.34, by: 0, bz: 0.08, nx: 0.30, ny: 0.12, nz: 0.05,
                L: { f: 0.62, lift: 0.04, z: 0.10 }, R: { f: 0.50, lift: 0.02, z: 0.02 }, aL: [0.10, 0.36, -0.30], aR: [0.18, 0.30, -0.28] },
     seatBrace: { h: 0.20, mZ: -0.10, bx: -0.42, by: 0, bz: 0.06, nx: 0.18, ny: 0.05, nz: 0.02,
@@ -1413,7 +1415,7 @@
                L: { f: 0.84, lift: 0.14, z: 0.14 }, R: { f: 0.72, lift: 0.10, z: 0.06 }, aL: [0.22, 0.95, -0.30], aR: [0.26, 0.60, -0.55] },
     // ---- falling forward (face down) ----
     buckleF: { h: 0.62, mZ: 0.04, bx: 0.40, by: 0, bz: 0.04, nx: 0.45, ny: 0.05, nz: 0.02,
-               L: { f: 0.10, lift: 0, z: 0.04 }, R: { f: -0.02, lift: 0, z: -0.02 }, aL: [-0.05, 0.14, -0.30], aR: [-0.02, 0.12, -0.28] },
+               L: { f: 0.10, lift: 0.07, z: 0.04 }, R: { f: -0.02, lift: 0.11, z: -0.02 }, aL: [-0.05, 0.14, -0.30], aR: [-0.02, 0.12, -0.28] },
     knees:   { h: 0.55, mZ: 0.02, bx: 0.60, by: 0, bz: 0.05, nx: 0.35, ny: 0.10, nz: 0.02,
                L: { f: -0.42, lift: 0.07, z: 0.04 }, R: { f: -0.40, lift: 0.07, z: -0.02 }, aL: [-0.20, 0.20, -0.30], aR: [-0.15, 0.18, -0.30] },
     // face down the thighs lie on the floor (ankles a touch under hip height)
@@ -1430,6 +1432,10 @@
                L: { f: 0.30, lift: 0, z: 0.10 }, R: { f: 0.12, lift: 0, z: 0.04 }, aL: [-0.40, 0.15, -1.00], aR: [0.55, 0.45, -0.10] },
     pushUp:  { h: 0.52, mZ: 0.06, bx: 0.95, by: 0, bz: 0, nx: -0.10, ny: 0, nz: 0,
                L: { f: -0.44, lift: 0.07, z: 0.04 }, R: { f: -0.44, lift: 0.07, z: -0.02 }, aL: [-0.95, 0.12, -0.10], aR: [-0.95, 0.12, -0.10] },
+    // the leg he will stand on, on its way through from behind him: the foot is
+    // picked up and passes under the hip (it was dragged through the floor)
+    stepUp:  { h: 0.58, mZ: 0.05, bx: 0.72, by: -0.06, bz: 0, nx: -0.05, ny: 0.05, nz: 0,
+               L: { f: 0.04, lift: 0.17, z: 0.07 }, R: { f: -0.42, lift: 0.07, z: -0.02 }, aL: [-0.90, 0.12, -0.35], aR: [-0.85, 0.12, -0.10] },
     kneel:   { h: 0.58, mZ: 0.02, bx: 0.30, by: -0.12, bz: 0, nx: 0.08, ny: 0.10, nz: 0,
                L: { f: 0.40, lift: 0, z: 0.06 }, R: { f: -0.40, lift: 0.07, z: -0.02 }, aL: [-0.65, 0.05, -1.05], aR: [-0.08, 0.14, -0.35] },
     rise:    { h: 0.80, mZ: 0.02, bx: 0.26, by: -0.10, bz: 0, nx: 0.10, ny: 0.05, nz: 0,
@@ -1450,12 +1456,12 @@
     //      Both knees fold together and the hips drop almost straight down
     //      under him, the torso still upright and the head already gone
     //      forward; the arms are just hanging. From here he topples. ----
-    crumple: { h: 0.36, mZ: -0.02, bx: 0.22, by: 0, bz: 0.06, nx: 0.62, ny: 0.08, nz: 0.10,
-               L: { f: 0.10, lift: 0.05, z: 0.08 }, R: { f: -0.06, lift: 0.07, z: 0.02 }, aL: [0.05, 0.10, -0.15], aR: [0.08, 0.06, -0.20] },
+    crumple: { h: 0.50, mZ: -0.02, bx: 0.22, by: 0, bz: 0.06, nx: 0.62, ny: 0.08, nz: 0.10,
+               L: { f: 0.10, lift: 0.13, z: 0.08 }, R: { f: -0.06, lift: 0.16, z: 0.02 }, aL: [0.05, 0.10, -0.15], aR: [0.08, 0.06, -0.20] },
     // ---- FOLDED OVER IT (a heavy round through the chest or the gut): the
     //      trunk doubles over the hole while the knees give, before he sits ----
     foldGut: { h: 0.60, mZ: -0.08, bx: 0.62, by: 0.04, bz: 0.05, nx: 0.40, ny: 0.05, nz: 0.04,
-               L: { f: 0.20, lift: 0, z: 0.06 }, R: { f: 0.06, lift: 0, z: -0.02 }, aL: [-0.70, -0.05, -1.35], aR: [-0.55, -0.10, -1.50] },
+               L: { f: 0.20, lift: 0.06, z: 0.06 }, R: { f: 0.06, lift: 0.10, z: -0.02 }, aL: [-0.70, -0.05, -1.35], aR: [-0.55, -0.10, -1.50] },
     // ---- SAT DEAD AGAINST THE WALL HE WAS SHOT IN FRONT OF: hips on the
     //      floor, back on the wall, chin on the chest, legs out, one knee up a
     //      little, the hands in the lap and on the floor beside him ----
@@ -1471,12 +1477,14 @@
     faceC:    [["buckleF", 0.18], ["knees", 0.38], ["lieFaceBrace", 0.62]],
     liver:    [["liverFold", 0.55], ["liverKneel", 0.85]],
     upBack:   [["sitUp", 0.40], ["tuck", 0.75], ["kneel", 1.15], ["rise", 1.45], [null, 1.75]],
-    upFace:   [["pushUp", 0.45], ["kneel", 0.95], ["rise", 1.30], [null, 1.60]],
+    upFace:   [["pushUp", 0.45], ["stepUp", 0.72], ["kneel", 0.98], ["rise", 1.30], [null, 1.60]],
     upKneel:  [["rise", 0.40], [null, 0.72]],
     kneel:    [["legGive", 0.14], ["shotKneel", 0.36]],
     // the styled deaths (STYLES below picks one for a variant)
-    dropBack: [["crumple", 0.15], ["seat", 0.32], ["lieBack", 0.60]],
-    dropFace: [["crumple", 0.15], ["knees", 0.28], ["lieFace", 0.54]],
+    // (nothing falls faster than falling: hips from 0.87 m to the floor are a
+    //  quarter of a second at this game's gravity. It was a tenth.)
+    dropBack: [["crumple", 0.23], ["seat", 0.40], ["lieBack", 0.68]],
+    dropFace: [["crumple", 0.23], ["knees", 0.36], ["lieFace", 0.62]],
     foldBack: [["foldGut", 0.26], ["seat", 0.52], ["lieBack", 0.86]],
     wallBack: [["buckle", 0.20], ["seat", 0.46], ["seatWall", 0.66]],
   };
@@ -1576,8 +1584,10 @@
   }
   const KA = new Float32Array(CH), KB = new Float32Array(CH);
   function writePose(ch, v, w) {
-    // model
-    setModel(ch, lerp(-(ch._mMy || 0) / dims(ch).scale, v[0], w), lerp((ch._mMz || 0) / dims(ch).scale, v[1], w), (ch._mMx || 0) / dims(ch).scale * (1 - w), (ch._mMr || 0) * (1 - w));
+    // model (w < 1 only as he lets go of a get-up, and standing is an offset of
+    // none: blended from where it was last frame it never let go, and he rose
+    // the last hand's breadth in a single frame)
+    setModel(ch, v[0] * w, v[1] * w, (ch._mMx || 0) / dims(ch).scale * (1 - w), (ch._mMr || 0) * (1 - w));
     const b = ch.body.rotation;
     b.x = lerp(b.x, v[2], w); b.y = lerp(b.y, v[3], w); b.z = lerp(b.z, v[4], w);
     if (ch.neck) { const n = ch.neck.rotation; n.x = lerp(n.x, v[5], w); n.y = lerp(n.y, v[6], w); n.z = lerp(n.z, v[7], w); }
@@ -1621,6 +1631,7 @@
     f.style = STYLES[o.style] ? o.style : "";
     f.seed = Number.isFinite(o.seed) ? o.seed : Math.random() * 6.28;
     f.snap = false;                 // the first frame records where the fall starts from
+    f.shown = null; f.from = null;
     const L = ch._limp;
     if (L) { L.init = false; L.sleep = false; }
     // the fall owns the whole body: every strike and reaction on it ends
@@ -1634,9 +1645,32 @@
     const f = ch.fall;
     if (!f || !f.on) return false;
     if (f.phase === "getup") return true;
+    // up again before he was down: out of the pose he is drawn in, not the one he was falling to
+    if (f.phase === "fall" && ch.group && window.CBZ.rigEase) window.CBZ.rigEase(ch, ch.group);
     f.hold = false;
-    f.phase = "getup"; f.gt = 0;
+    f.land0 = MP.landed(ch);
+    f.phase = "getup"; f.gt = 0; f.from = null;
     return true;
+  };
+  /* HOW MUCH OF HIM THE FLOOR HAS, 0..1: it comes on over the last third of the
+     fall, is all of him while he lies, and lets go in the first third of a
+     second of the get-up, from as much as it had (up again half way down, it
+     never had him). One answer for the crowd (bodyfall.js tick) and for you. */
+  MP.landed = function (ch) {
+    const f = ch.fall;
+    if (!f || !f.on) return 0;
+    if (f.phase === "down") return 1;
+    if (f.phase === "getup") return (f.land0 == null ? 1 : f.land0) * Math.max(0, 1 - (f.gt || 0) / 0.35);
+    const sq = SEQ[seqName(f, fallRow(f.variant))], k = f.t / sq[sq.length - 1][1];
+    return clamp01((k - 0.62) / 0.38);
+  };
+  // the last beat of a get-up: he is on his feet, and that beat is a blend into
+  // his own standing pose (so something has to be posing him standing)
+  MP.standing = function (ch) {
+    const f = ch.fall;
+    if (!f || !f.on || f.phase !== "getup") return false;
+    const up = SEQ[fallRow(f.variant).up];
+    return up.length > 1 && f.gt >= up[up.length - 2][1];
   };
   // style / rate optional: the fall's length in SECONDS for that death
   MP.fallTimes = function (variant, style, rate) {
@@ -1834,10 +1868,17 @@
       const splay = ay > 0 && wd > 0.5 ? 0.06 * ay : 0;       // the floor stops him: the legs bounce apart
       LD[10] = splay; LD[11] = splay;
       const face = f.variant === "face", wall = f.style === "wall";
+      /* A LIMB LYING ON THE FLOOR DRAGS ON IT. These springs are loose on
+         purpose while he falls (a limb trails, flops, overshoots), but with the
+         same damping on the floor they rang for four seconds, and a body that
+         wobbles is not dead. The floor takes the swing out of them over half
+         a second. */
+      L.lieT = f.phase === "down" ? (L.lieT || 0) + dt : 0;
+      const drag = 1 + 4.5 * clamp01((L.lieT - 0.12) / 0.5);
       const n = dt > 0.022 ? 2 : 1, h = dt / n;
       for (let s = 0; s < n; s++) {
         for (let i = 0; i < LN; i++) {
-          const a = LD[i] - LK[i] * (x[i] - L.r[i] * wr) - LC[i] * v[i];
+          const a = LD[i] - LK[i] * (x[i] - L.r[i] * wr) - LC[i] * drag * v[i];
           v[i] += a * h; x[i] += v[i] * h;
           let lo = LMIN[i], hi = LMAX[i];
           // an arm lying on the floor stops on it (back: + is toward the
@@ -1852,8 +1893,10 @@
       }
       // asleep once he is down and nothing is moving
       if (f.phase === "down") {
+        // (by how fast they still move: an arm the floor stops short of where its
+        // spring would rest is as still as any, and used to keep him awake)
         let e = Math.abs(ap) * 0.01;
-        for (let i = 0; i < LN; i++) e += Math.abs(x[i] - L.r[i]) + 0.2 * Math.abs(v[i]);
+        for (let i = 0; i < LN; i++) e += 0.2 * Math.abs(v[i]);
         if (e < 0.03) { L.quiet += dt; if (L.quiet > 0.25) L.sleep = true; } else L.quiet = 0;
       }
     }
@@ -1883,7 +1926,7 @@
     const L = limpRec(ch), v = L.v;
     const a = clamp(amt || 0, 0, 2.5);
     s = s < 0 ? -1 : 1; fwd = fwd || 0;
-    L.sleep = false; L.quiet = 0;
+    L.sleep = false; L.quiet = 0; L.lieT = 0;                  // (a kick swings free again, for a moment)
     if (!L.init) L.kick = true;
     if (part === "la" || part === "ra") {
       const i = part === "la" ? 0 : 2;
@@ -2050,14 +2093,16 @@
         f.t += mdt;
         const key = keysOf(ch)[lieName(f, FR)];
         mirrorInto(key, side, OUT);
-        OUT[2] += (variant === "face" ? -1 : 1) * 0.025 * Math.sin(ch.breath * 2.4);   // he is still breathing
-        if (!f.hold && f.t >= f.dur) { f.phase = "getup"; f.gt = 0; }
+        if (!f.dead) OUT[2] += (variant === "face" ? -1 : 1) * 0.025 * Math.sin(ch.breath * 2.4);   // he is still breathing
+        if (!f.hold && f.t >= f.dur) { f.phase = "getup"; f.gt = 0; f.from = null; f.land0 = 1; }
       } else {
         f.gt += mdt;
         const seq = SEQ[FR.up];
         // the first get-up segment starts from the lying key, not the live base
-        const lie = keysOf(ch)[lieName(f, FR)];
-        mirrorInto(lie, side, MIR);
+        // (..or from wherever he has got to, if he is up again before he was
+        // down: a man who caught himself used to be flat for one frame first)
+        if (!f.from) { f.from = f.at0 || (f.at0 = new Float32Array(CH)); if (f.shown) f.from.set(f.shown); else mirrorInto(keysOf(ch)[lieName(f, FR)], side, f.from); }
+        for (let c = 0; c < CH; c++) MIR[c] = f.from[c];
         w = seqSample(ch, seq, f.gt, side, MIR, OUT);
         // the final segment returns to the live standing base: blend by w
         if (f.gt >= seq[seq.length - 1][1]) { f.on = false; f.phase = ""; w = 0; }   // "" = standing (CORE's down() reads phase)
@@ -2074,6 +2119,7 @@
         }
       }
       if (f.on || w > 0) writePose(ch, OUT, f.on ? w : 0);
+      if (f.on && f.phase !== "getup") (f.shown || (f.shown = new Float32Array(CH))).set(OUT);     // the pose he has got to (the limp on top fades by itself)
       if (!f.on) { setModel(ch, 0, 0, 0, 0); }
       // the pose above is written outright every frame, so whatever goes on
       // top of it is too, and nothing winds up

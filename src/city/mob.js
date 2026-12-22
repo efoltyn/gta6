@@ -251,6 +251,7 @@
   const afr = new Int32Array(CAP);                                     // friends: who came together
   const atmp = new Float32Array(CAP);                                  // temper 0..1
   const atrait = new Uint8Array(CAP);
+  const agone = new Uint8Array(CAP);                                  // he has had enough and is on his way home (scare)
   const TR_BRAVE = 1, TR_MOVER = 2, TR_EDGE = 4, TR_FILM = 8;
   const ROLE = { plain: 0, leader: 1, flag: 2, sign: 3, fist: 4, thrower: 5, climber: 6, fighter: 7, officer: 8 };
   // wait: startled, about to run (a shot heard, the run reaching them);
@@ -265,7 +266,7 @@
     const i = m.G.add(x, floorAt(x, z), z, face || 0, -1, "idle", 0, 0, { aff: a || 0 });
     if (i < 0) return -1;
     agentsN++;
-    aph[i] = 0; asp[i] = 0; aact[i] = 0; atim[i] = 0; aclimb[i] = 0; acd[i] = 0; arig[i] = -1;
+    aph[i] = 0; asp[i] = 0; aact[i] = 0; atim[i] = 0; aclimb[i] = 0; acd[i] = 0; arig[i] = -1; agone[i] = 0;
     return i;
   }
   // the mob lets go of a person: the living go home (the row is freed), the
@@ -565,6 +566,15 @@
      nothing of a person is drawn). Nowhere like that this moment: they are
      still on their way, and the next ask looks somewhere else. */
   const _in = { x: 0, y: 0, z: 0 };
+  // a whole man out of sight, not only the middle of him: a shoulder past a corner is somebody who was not there a moment ago
+  const _wu = { x: 0, y: 0, z: 0 };
+  function wholeUnseen(x, z) {
+    if (!CBZ.leave || !CBZ.leave.unseen) return true;
+    const P = player(), y = floorAt(x, z); let sx = 1, sz = 0;
+    if (P) { const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz) || 1; sx = dz / d; sz = -dx / d; }
+    for (let k = -1; k <= 1; k++) { _wu.x = x + sx * k * 0.7; _wu.y = y; _wu.z = z + sz * k * 0.7; if (!CBZ.leave.unseen(_wu)) return false; }
+    return true;
+  }
   function inlet(m) {
     for (let t = 0; t < 10; t++) {
       const n = m.inletN++;
@@ -573,7 +583,7 @@
       const q = keepOut(m, x, z);
       if (q.moved || blockedAt(x, z)) continue;
       _in.x = x; _in.y = floorAt(x, z); _in.z = z;
-      if (CBZ.leave && CBZ.leave.unseen && !CBZ.leave.unseen(_in)) continue;
+      if (!wholeUnseen(x, z)) continue;
       let clear = true;
       for (let f = 6; f < d - 4 && clear; f += 6) clear = !blockedAt(x - Math.sin(a) * f, z - Math.cos(a) * f);
       if (clear) return _in;
@@ -604,8 +614,7 @@
         let from = null;
         if (q) {
           from = { x: qx + (h01(m.born, m.seed, 24) - 0.5) * 2.6, z: qz + (h01(m.born, m.seed, 25) - 0.5) * 2.6 };
-          _in.x = from.x; _in.z = from.z;                       // (two steps to the side of a corner is round it)
-          if (CBZ.leave && CBZ.leave.unseen && !CBZ.leave.unseen(_in)) continue;
+          if (!wholeUnseen(from.x, from.z)) continue;           // (two steps to the side of a corner is round it)
         }
         if (!person(m, m.born, from)) return;
         m.born++;
@@ -632,13 +641,18 @@
       const many_ = 0.35 + 0.65 * Math.min(1, m.agents.length / 250);
       m.anger = m.anger < want ? Math.min(want, m.anger + m.rise * many_ * dt) : Math.max(want, m.anger - COOL * dt);
     }
-    m.hotT = m.anger >= MOOD_AT[3] ? m.hotT + dt : Math.max(0, m.hotT - dt * 2);
+    if (m.scareT > 0) {
+      m.scareT -= dt; m.hotT = 0;
+      if (m.scareT <= 0) { m.fleeFrom = null; if (m.stage !== "disperse") note(m, "return"); }
+    }
+    if (m.leavers > 0) goHome(m, 40);
+    m.hotT = m.anger >= MOOD_AT[3] && !(m.scareT > 0) ? m.hotT + dt : Math.max(0, m.hotT - dt * 2);
     const k = moodIx(m.anger, m.mood);
     if (k !== m.mood) { const up = k > m.mood; m.mood = k; note(m, "mood", { mood: MOOD[k], up: up }); }
     // people who only shout get out of a car's way; angry people let it wait
     if (m.G) m.G.dodge = m.mood < 2;
     // angry people pack up against what is in front of them, and ease off again
-    const w = m.bar && m.mood >= 2 && m.stage !== "disperse" ? 1 : 0;
+    const w = m.bar && m.mood >= 2 && m.stage !== "disperse" && !(m.scareT > 0) ? 1 : 0;
     m.press += clamp(w - m.press, -dt * 0.12, dt * 0.12);
   }
 
@@ -756,6 +770,8 @@
       case "breach": return { h: who + " break through police lines" + at_(m), breaking: true, holler: [{ kind: "press", text: "Police lines have broken" + at_(m) + "." }, { kind: "citizen", text: "They're through. They're actually through." }] };
       case "door": return { h: who + " force their way into " + (m.place || "the building"), breaking: true, holler: [{ kind: "citizen", text: "They're inside. Somebody do something." }] };
       case "disperse": return extra && extra.flee && !m.fleeFrom ? { h: "The crowd is cleared" + at_(m) } : null;
+      case "scatter": return { h: "Shots" + at_(m) + ". People run", breaking: m.size >= 200, holler: [{ kind: "citizen", text: "They're shooting! Get back! Get back!" }] };
+      case "return": return { h: "The crowd comes back" + at_(m) + ", angrier", holler: [{ kind: "citizen", text: "We're not going home. Not now." }] };
       case "stampede": return { h: "Gunfire sends the crowd running" + at_(m), breaking: m.size >= 200, holler: [{ kind: "citizen", text: "Everybody ran. People went down in the crush." }] };
       default: return null;
     }
@@ -975,7 +991,7 @@
     const v = goal(m, i);
     if (aside[i] === 0 && m.breached && m.bar && m.bar.gap && m.stage !== "disperse") return throughGap(m, i, v);
     if (aside[i] === 0 && walled(m)) {
-      const out = m.stage === "disperse" && CBZ.perimeter.outward ? CBZ.perimeter.outward(atx[i], atz[i]) : null;
+      const out = (m.stage === "disperse" || agone[i]) && CBZ.perimeter.outward ? CBZ.perimeter.outward(atx[i], atz[i]) : null;
       if (out) { atx[i] = ax[i] + out.x * 30; atz[i] = az[i] + out.z * 30; }
       const q = CBZ.perimeter.clampOut(atx[i], atz[i], _KO);
       atx[i] = q.x; atz[i] = q.z;
@@ -993,7 +1009,7 @@
       const wx = atx[i] - ax[i], wz = atz[i] - az[i];
       return wx * wx + wz * wz > 64 ? 2.9 : SPD.police;          // called out: they come at a run and form up at a walk
     }
-    if (m.stage === "disperse") {
+    if (m.stage === "disperse" || agone[i]) {
       // home is away from the centre, and away from whatever broke it up
       let dx = ax[i] - m.centroid.x, dz = az[i] - m.centroid.z, d = Math.hypot(dx, dz) || 1;
       dx /= d; dz /= d;
@@ -1002,7 +1018,7 @@
         dx = dx * 0.4 + ex / e * 0.6; dz = dz * 0.4 + ez / e * 0.6; d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
       }
       atx[i] = ax[i] + dx * 30; atz[i] = az[i] + dz * 30;
-      return m.flee ? SPD.flee : SPD.walk * 1.2;
+      return m.flee && m.stage === "disperse" ? SPD.flee : SPD.walk * 1.2;
     }
     if (aact[i] === ACT.ring && m.fight) {
       // round the fight: their own side of it, a few metres off, looking in
@@ -1278,7 +1294,7 @@
         if (atim[i] <= 0) {
           const f = m.fleeFrom || { x: m.alarmX, z: m.alarmZ };
           aact[i] = 0;
-          ST.flee(i, f.x, f.z, 8 + h01(i, stepN, 53) * 7);
+          ST.flee(i, f.x, f.z, (8 + h01(i, stepN, 53) * 7) * (m.scareT > 0 ? SCARE[m.mood].run : 1));
           aact[i] = ACT.flee; atim[i] = S.panicT[i];
           const fx = ax[i] - f.x, fz = az[i] - f.z, fd = Math.hypot(fx, fz) || 1;
           atx[i] = ax[i] + fx / fd * 12; atz[i] = az[i] + fz / fd * 12; vmax = SPD.flee;
@@ -1788,6 +1804,56 @@
                hot-headed close in and fight, others shout; everyone within a
                dozen metres turns to it and makes a ring, a few filming. A gun
                in the fight makes it the gun's story instead. */
+  /* A SHOT DOES NOT SEND FORTY THOUSAND ANGRY PEOPLE HOME. It did: any gun
+     fired near a crowd was a stampede and the stampede was the end of it (page,
+     2026-12-22: one shot at the gate at the height of their anger, and the
+     avenue was empty; twice). What a shot does depends on what brought them. A
+     crowd that is standing there calmly runs and is gone. People with a reason
+     run from it, the ones near enough to have heard it as a shot at them; the
+     timid go home (fewer of them, the angrier the crowd); the rest stop down the
+     street, turn round and come back, and they are angrier than they were.
+     Ten of them killed in a minute clears a street whoever stands in it. */
+  const SCARE = [{ back: 0, reach: 1e9, run: 1 }, { back: 0.45, reach: 90, run: 1 }, { back: 0.85, reach: 70, run: 0.65 }, { back: 0.95, reach: 48, run: 0.4 }];
+  const MASSACRE = 10;
+  function comesBack(m) {
+    if (!m.bar || m.mood < 1) return false;
+    if (m.slainT == null || m.t - m.slainT > 60) { m.slainT = m.t; m.slain0 = m.slain | 0; }
+    return (m.slain | 0) - m.slain0 < MASSACRE;
+  }
+  function scare(m, x, z) {
+    const K = SCARE[m.mood], A = m.agents, B = CBZ.cityBrain, first = !(m.t - (m.thinT != null ? m.thinT : -1e9) < 30);
+    m.alarm = Math.max(m.alarm, 0.5); m.alarmX = x; m.alarmZ = z; m.fleeFrom = { x: x, z: z };
+    m.scareT = 14 * K.run + 6; m.hotT = 0;
+    if (first) m.thinT = m.t;
+    for (let k = 0; k < A.length; k++) {
+      const i = A[k];
+      if (amob[i] !== m.slot || aside[i] !== 0 || S.life[i] !== ST.ALIVE) continue;
+      if (first && !agone[i] && arole[i] !== ROLE.leader && h01(i, m.seed, 71 + (m.scares | 0)) > K.back) { agone[i] = 1; m.leavers = (m.leavers | 0) + 1; }
+      if (aact[i] === ACT.flee || aact[i] === ACT.wait || aact[i] === ACT.cover || aact[i] === ACT.inside) continue;
+      const d = Math.hypot(ax[i] - x, az[i] - z);
+      if (d > K.reach) continue;
+      const ped = arig[i] >= 0 ? rigPed(i) : null;
+      aact[i] = ACT.wait; atim[i] = d / 70 + h01(i, stepN, 51) * (0.25 + d / 90);
+      if (ped && B && B.perform && d < 30) { try { B.perform(ped, "flee", { x: x, z: z, armed: true }); } catch (e) {} }
+    }
+    if (first) { m.scares = (m.scares | 0) + 1; if (m.total > 0) m.total = Math.round(m.total * K.back); m.size = Math.round(m.size * K.back); }
+    m.jolt = clamp(m.jolt + 0.14, -0.6, 0.5);                 // (shot at: it moves what they are heading for)
+    if (m.stage === "confront") setStage(m, "rally");
+    note(m, "scatter", { at: { x: x, z: z } });
+  }
+  // the ones who have had enough leave the world where nobody sees them do it
+  function goHome(m, budget) {
+    const A = m.agents, N = Math.min(A.length, 400); let n = 0;
+    for (let c = 0; c < N && n < budget; c++) {
+      m.goI = ((m.goI | 0) + 1) % A.length; const i = A[m.goI];
+      if (!agone[i] || amob[i] !== m.slot) continue;
+      n++;
+      const dead = ST.life(i) !== ST.ALIVE;
+      if (dead || (Math.hypot(ax[i] - m.centroid.x, az[i] - m.centroid.z) > 25 && unseenRow(i))) { agone[i] = 0; if (!dead) release(i); m.leavers--; m._culled = true; }
+    }
+    m.goMiss = n ? 0 : (m.goMiss | 0) + N;
+    if (!A.length || m.goMiss > A.length * 2) m.leavers = 0;
+  }
   function knot(m) { return (m.knotR || Math.sqrt(m.agents.length) * 0.5) + 2; }
   function alarmAt(m, x, z, r) {
     if (m.gone || m.stage === "disperse") return;
@@ -1798,9 +1864,10 @@
   }
   function stampede(m, x, z) {
     if (m.gone || (m.stage === "disperse" && m.fleeFrom)) return;
-    if (m.overrun || m.breached || m.stage === "breach" || m.stage === "inside" || (m.stage === "confront" && m.anger >= 0.62)) return;
+    if (m.overrun || m.breached || m.stage === "breach" || m.stage === "inside" || (!m.bar && m.stage === "confront" && m.anger >= 0.62)) return;
     if (m.t - m.stampT < 3) return;
     m.stampT = m.t;
+    if (comesBack(m)) { scare(m, x, z); return; }
     m.alarm = 1; m.alarmX = x; m.alarmZ = z; m.fleeFrom = { x: x, z: z };
     const A = m.agents, B = CBZ.cityBrain;
     for (let k = 0; k < A.length; k++) {
@@ -1829,7 +1896,7 @@
     _shotT = CLOCK;
     for (let mi = 0; mi < MOBS.length; mi++) {
       const m = MOBS[mi]; if (!m || m.gone) continue;
-      if (m.overrun || m.breached || m.stage === "breach" || m.stage === "inside" || (m.stage === "confront" && m.anger >= 0.62)) continue;
+      if (m.overrun || m.breached || m.stage === "breach" || m.stage === "inside" || (!m.bar && m.stage === "confront" && m.anger >= 0.62)) continue;
       const d = Math.hypot(m.centroid.x - x, m.centroid.z - z) - knot(m);
       if (d < (loud || 60)) stampede(m, x, z);
     }

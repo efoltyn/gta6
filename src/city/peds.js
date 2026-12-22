@@ -364,7 +364,7 @@
   CBZ.cityDrops = CBZ.cityDrops || [];
 
   const SKIN = [0xf0c39a, 0xe8b58c, 0xc08a5a, 0x8a5a3a, 0x6b4a32, 0xd8a177, 0xfae0c8, 0x5a3c28];
-  const HAIR = [0x2a2018, 0x4a3526, 0x101820, 0xb9b1a6, 0x7a4a2e, 0xdedede];
+  const HAIR = [0x2a2018, 0x4a3526, 0x121315, 0xb9b1a6, 0x7a4a2e, 0xdedede];
   // WHAT NORMAL PEOPLE WEAR — two racks, not one. The old single shared
   // palette dealt legs and torso from the SAME bright pool, so the street
   // walked around in purple pants under a neon shirt. Real people pull
@@ -4613,6 +4613,13 @@
     if (a.faction && a.faction === b.faction) return true;
     return stateMan(a) && (stateMan(b) || !!b._presGuest);
   }
+  /* NO GUN FOR A FIST. An officer hit by somebody in a crowd answers in the same
+     frame, with what is in his hand (struck(), then this tick), before his own
+     post has had a word in it: one shove at the gate, one man shot dead. The
+     state's people keep their fingers off the trigger for a member of a crowd
+     who carries nothing, unless they were ordered to (city/orders.js) or he is
+     one of those who broke in: they have their hands for him. */
+  function handsForHim(att, tgt) { return !!(tgt._mob && !tgt.armed && !tgt._stormer && !att._order && stateMan(att)); }
   function mateInLane(att, tgt, d) {
     const st = stateMan(att);
     if (!(d > 1.4) || !(st || att.gang || att.faction)) return 0;
@@ -4778,7 +4785,7 @@
     const prf = IQ && IQ.profile ? IQ.profile(att) : null;
     const gunReach = prf && prf.cls !== "none" ? prf.hi + 4 : 26;
     const isMeleeW = !!(att.weapon && CBZ.weaponById && (CBZ.weaponById(att.weapon) || {}).melee);
-    if (att.armed && !isMeleeW && att.ammo > 0 && dh < gunReach) {
+    if (att.armed && !isMeleeW && att.ammo > 0 && dh < gunReach && !handsForHim(att, tgt)) {
       // HOSTAGE DETERRENCE: non-sniper shooters hold fire when the player has
       // a live person grabbed, keeping their gun trained in a standoff. Snipers
       // are NOT deterred and still take the shot.

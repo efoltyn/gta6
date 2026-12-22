@@ -941,8 +941,11 @@
         for (let i = 0; i < L.length; i++) { const cs = MC.s + L[i].off; if (cs < A0.s && cs > behind) behind = cs; }
         if (behind > -Infinity) vt = Math.min(vt, Math.sqrt(2 * brake * Math.max(0, A0.s - behind - ADV_GAP)));
       }
-      if (MC.blocked && !panic) vt = 0;
-      vt = Math.min(vt, throughCrowd(dt, panic));
+      let held = vt < 0.5 ? (MC.stopS - MC.s < 1 ? "at its stop" : "the advance car or the road's own limit") : null;
+      if (MC.blocked && !panic) { vt = 0; held = "something on the road"; }
+      const vc = throughCrowd(dt, panic);
+      if (vc < vt) { vt = vc; if (vc < 0.5) held = "people on the road (" + (MC.crowd ? MC.crowd.mood : "?") + ")"; }
+      MC.held = held;                               // for whoever asks (activeRead)
       const acc = panic ? ACC_E : ACC_N;
       MC.v += clamp(vt - MC.v, -brake * 1.5 * dt, acc * dt);
       if (MC.v < 0) MC.v = 0;
@@ -2058,6 +2061,7 @@
     return {
       cars: convoyList(), stateCar: stateCar(), route: R.route, s: MC.s, principal: R.principal,
       phase: R.phase, panic: !!R.panic, reason: R.reason, to: R.to,
+      v: MC.v, left: Math.max(0, MC.stopS - MC.s), column: MC.phase, held: MC.phase === "drive" ? MC.held || null : null,
       posts: R.posts.filter(function (p) { return p.state === "live"; }).map(function (p) { return { x: p.jx, z: p.jz, car: p.car, officers: p.peds.slice() }; }),
     };
   }
