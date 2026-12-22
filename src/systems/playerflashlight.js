@@ -176,7 +176,7 @@
     phone: { color: 0xeaf1ff, hot: [0.95, 1.0, 0.05, 0.75], spill: [1.35, 1.0, 0.02, 0.35], dist: 17, decay: 2,
       pool: 0, poolA: 0.5, reach: 12, air: [0.04, 0], half: 0.62, near: 3 },
     // (the pair is the two lamps: one each side of the nose, see aimFromCar)
-    car: { color: 0xfff0d2, hot: [0.64, 1.0, 0, 3.5], spill: [0.64, 1.0, 0, 3.5], dist: 130, decay: 3.2,
+    car: { color: 0xfff0d2, hot: [0.68, 1.0, 0, 4.4], spill: [0.68, 1.0, 0, 4.4], dist: 122, decay: 3.2,
       pool: 0, poolA: 0.2, reach: 75, air: [0.06, 0.02], half: 0.50, near: 9, twin: true },
   };
   function setOf(k) { return mode() === "escape" ? KIND.prison : KIND[k] || KIND.torch; }
@@ -774,7 +774,7 @@
     _org.copy(c.group.position).addScaledVector(_cf, (D && D.length ? D.length * 0.5 : 2.2) + 0.15);
     _org.y += D && D.height ? Math.min(1.2, D.height * 0.44) : 0.66;
     halfCar = (D && D.width ? D.width : 1.9) * 0.36;
-    _fwd.copy(_cf); _fwd.y -= 0.028; _fwd.normalize();
+    _fwd.copy(_cf); _fwd.y -= 0.055; _fwd.normalize();
   }
 
   /* THE CROSSHAIR POINT. One ray down the camera's look, started level with

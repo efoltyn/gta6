@@ -93,7 +93,7 @@
       return { score: clamp01(v), why: why };
     },
     /* WHAT THEY DO NEXT. s: { t (s in this state), n, down (how many of them),
-       hard, d, front (they are ahead of him), seen, lostT, lit, litT, gun, cop, crowd, off (indoors or in a
+       hard, d, front (they are ahead of him), fast (he is running), seen, lostT, lit, litT, gun, cop, crowd, off (indoors or in a
        car), offT, lamped (s of your beam on them), score, beaten } */
     next: function (st, s) {
       if (st === "take") return null;                      // (it is done; the rest is you lying there)
@@ -102,7 +102,12 @@
       if (st === "lurk") {
         if (s.gun && s.d < 14) return ["scatter", "armed"];
         if (s.cop < 30) return ["scatter", "police"];
-        // (coming your way, they let you go by first: nobody steps out in front)
+        // you go everywhere at a run (5 m/s): nobody follows that. They step out as you come
+        if (s.fast) {
+          if (s.seen && s.score >= 0.5 && s.d < (s.front ? 19 : 9)) return ["close", "he is running into them"];
+          return s.d > 48 && !s.front || s.d > 95 ? ["done", "he ran past"] : null;
+        }
+        // (walking your way, they let you go by first)
         if (s.seen && s.d < 26 && s.score >= 0.5) return s.d < 5 ? ["close", "walked into them"] : s.t > 1.5 && !s.front ? ["follow", "worth it"] : null;
         return s.t > 120 && s.d > 34 || s.d > 95 ? ["done", "nobody came"] : null;
       }
@@ -196,10 +201,10 @@
     return 0;
   }
   const SPOT = { x: 0, z: 0, y: 0, lit: 1, ok: false };
-  function darkSpot(A, x, z, y, r0, r1, tries, ahead) {
+  function darkSpot(A, x, z, y, r0, r1, tries, ahead, wide) {
     SPOT.ok = false; let best = -1;
     for (let i = 0; i < tries; i++) {
-      const a = ahead != null && i * 2 < tries ? ahead + (hash(11) - 0.5) * 1.3 : hash(11) * Math.PI * 2, r = r0 + hash(12) * (r1 - r0);
+      const a = ahead != null && i * 2 < tries ? ahead + (hash(11) - 0.5) * (wide || 1.3) : hash(11) * Math.PI * 2, r = r0 + hash(12) * (r1 - r0);
       const px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r, w = builtUp(A, px, pz);
       if (w <= 0) continue;
       const py = groundY(A, px, pz); if (Math.abs(py - y) > 4) continue;
@@ -211,7 +216,7 @@
   }
 
   /* ================================================================ WHAT THEY SEE OF YOU */
-  const S = { t: 0, n: 0, down: 0, hard: false, d: 99, front: false, seen: false, lostT: 0, lit: 1, litT: 0, gun: false, cop: 99, crowd: 0, off: false, offT: 0, lamped: 0, score: 0, beaten: false, day: false,
+  const S = { t: 0, n: 0, down: 0, hard: false, d: 99, front: false, fast: false, seen: false, lostT: 0, lit: 1, litT: 0, gun: false, cop: 99, crowd: 0, off: false, offT: 0, lamped: 0, score: 0, beaten: false, day: false,
     cash: 0, shows: 0, alone: true, limp: false, tired: 0, rough: 0.5, level: 0, indoors: false, driving: false, child: false };
   let lastCash = null, showT = 0;
   function childPlayer(P) { return !!((CBZ.cityIsChild && CBZ.cityIsChild(P)) || (CBZ.charIsChild && CBZ.playerChar && CBZ.charIsChild(CBZ.playerChar))); }
@@ -252,7 +257,7 @@
     const k = CBZ.nightTrack ? Math.max(0, (CBZ.nightTrack(p, P.pos.x, P.pos.z) - 0.5) * 2) : 1;
     // a man walking is heard, and moves against what is behind him; one who
     // stands still, or goes low, is only as visible as he is lit
-    const heard = (P.speed || 0) > 1 && !P.crouch && !P.prone ? 23 : 0;
+    const heard = P.crouch || P.prone || !((P.speed || 0) > 1) ? 0 : P.speed > 3 ? 32 : 23;
     if (d > Math.max(34 * k, heard)) return false;
     return !(CBZ.wallBetween && CBZ.wallBetween(p.pos.x, p.pos.z, P.pos.x, P.pos.z, (P.pos.y || 0) + 1.4));
   }
@@ -270,7 +275,7 @@
   }
   const HARD = { thug: 1, tweaker: 0.8, hustler: 0.6, dealer: 0.6 };
   function hire(p, job) {
-    p._nightWas = { armed: p.armed, weapon: p.weapon, ammo: p.ammo, snitch: p.snitch, lent: false };
+    p._nightWas = { armed: p.armed, weapon: p.weapon, ammo: p.ammo, snitch: p.snitch, base: p.baseSpeed, lent: false };
     p._nightJob = job; p._scene = p._scene || job; p.controlled = true; p._navOk = true;
     p.approach = null; p.path = null; p.pause = 0;
   }
@@ -285,7 +290,7 @@
     p._nightJob = null; p._nightWas = null; p._nightGoal = null;
     if (p.dead || !w) return;
     p.rage = null; if (p.state !== "flee") p.state = "walk"; p.pause = 0.5;
-    p.snitch = w.snitch;
+    p.snitch = w.snitch; p.baseSpeed = w.base;
     // the knife goes back where it came from, unless you took it off him
     if (w.lent && p.weapon === "Knife") { p.armed = w.armed; p.weapon = w.weapon; p.ammo = w.ammo; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(p); }
   }
@@ -294,8 +299,12 @@
     p.target.set(p.pos.x, 0, p.pos.z); p._nightGoal = null;
     if (fx != null && CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(p, fx, fz, 0.5);
   }
+  // peds.js runs a body at a multiple of its own walk, 4 m/s for most: a man who
+  // means it does five and a half for as long as this lasts
+  const RUN_BASE = 2.9;
+  function legs(p, on) { const w = p._nightWas; if (w && w.base > 0) p.baseSpeed = on ? Math.max(w.base, RUN_BASE) : w.base; }
   function go(p, x, z, pace) {                             // pace 0 a walk, 1 a quick one, 2 a run
-    p.state = pace === 1 ? "confront" : "walk"; p.pause = 0; p._boardRun = pace === 2;
+    p.state = pace === 1 ? "confront" : "walk"; p.pause = 0; p._boardRun = pace === 2; legs(p, pace === 2);
     const q = p._nightGoal;
     if (q && hyp(q.x - x, q.z - z) < 0.9) return;          // (a new goal is a new route: city/pednav.js)
     p._nightGoal = { x: x, z: z }; p.path = null; p.target.set(x, 0, z);
@@ -327,7 +336,8 @@
   function form(A, P) {
     const n = hash(1) < 0.58 ? 2 : 3, moving = (P.speed || 0) > 0.8;
     const head = moving && P._nVx != null ? Math.atan2(P._nVx, P._nVz) : null;
-    if (!darkSpot(A, P.pos.x, P.pos.z, P.pos.y || 0, 22, 40, 8, head)) return null;
+    const fast = (P.speed || 0) > 3;                       // at a run the place has to be further on, and nearer your line
+    if (!darkSpot(A, P.pos.x, P.pos.z, P.pos.y || 0, fast ? 32 : 22, fast ? 60 : 40, 8, head, fast ? 0.6 : 1.3)) return null;
     if (CBZ.cityCampaignContractPoint) { let c = null; try { c = CBZ.cityCampaignContractPoint(); } catch (e) {} if (c && hyp(c.x - SPOT.x, c.z - SPOT.z) < 60) return null; }
     const k = { state: "gather", t: 0, x: SPOT.x, z: SPOT.z, men: null, hard: false, nerve: 0.4 + 0.5 * hash(3), take: 0, bluffed: false, why: "", lead: null, loot: 0, side: hash(4) < 0.5 ? -1 : 1 };
     const men = draft(A, k.x, k.z, n, k);
@@ -374,7 +384,7 @@
     if (P && (P._propSeat || P._propBed) && CBZ.propStand) CBZ.propStand(P, { instant: true });      // dragged up off it
     for (let i = 0; i < k.men.length; i++) {
       const p = k.men[i]; if (!alive(p)) continue;
-      loose(p); p.rage = pa; p.state = "fight"; p.alarmed = Math.max(p.alarmed || 0, 6); p.snitch = 0;
+      loose(p); legs(p, true); p.rage = pa; p.state = "fight"; p.alarmed = Math.max(p.alarmed || 0, 6); p.snitch = 0;
       if (pa) p.target.set(pa.pos.x, 0, pa.pos.z);
     }
     if (CBZ.cityNpcOffense && k.lead) CBZ.cityNpcOffense(k.lead, 14, "assault");
@@ -383,7 +393,7 @@
     for (let i = 0; i < k.men.length; i++) {
       const p = k.men[i]; if (!alive(p)) continue;
       if (p._ladder && CBZ.cityLadder) CBZ.cityLadder.cancel(p);
-      loose(p); p.rage = null; p.poseAimBack = false; p._mugFleeT = 6; p.snitch = Math.min(p.snitch || 0, 0.1); p.reactCD = 20;
+      loose(p); legs(p, true); p.rage = null; p.poseAimBack = false; p._mugFleeT = 6; p.snitch = Math.min(p.snitch || 0, 0.1); p.reactCD = 20;
       if (CBZ.cityFleeFrom) CBZ.cityFleeFrom(p, P.pos.x, P.pos.z); else p.state = "flee";
     }
   }
@@ -427,6 +437,7 @@
       S.d = 99; for (const p of k.men) if (alive(p)) S.d = Math.min(S.d, hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z));
       const v = P._nVx != null ? hyp(P._nVx, P._nVz) || 1 : 1;
       S.front = (P.speed || 0) > 0.8 && P._nVx != null && ((lead.pos.x - P.pos.x) * P._nVx + (lead.pos.z - P.pos.z) * P._nVz) / v > 0.25 * S.d;
+      S.fast = (P.speed || 0) > 3;
       S.seen = false; for (const p of k.men) if (alive(p) && sees(p, P)) { S.seen = true; break; }
       k.lostT = S.seen ? 0 : (k.lostT || 0) + sense; S.lostT = k.lostT;
       if (S.seen || k.lx == null) { k.lx = P.pos.x; k.lz = P.pos.z; }       // where they last had you: that is where they go
@@ -465,10 +476,12 @@
       stepT -= dt;
       if (stepT <= 0 && lead.speed > 0.4 && S.d < 18) { stepT = 0.46; if (CBZ.sfxAt) CBZ.sfxAt("step", lead.pos.x, lead.pos.z, { volume: 0.55 }); }
     } else if (st === "close") {
+      // not at where you are but at where you will be when they get there
+      const q = sight && P._nVx != null && (P.speed || 0) > 0.8 ? Math.min(1.3, S.d / 7) : 0, ax = px + (q ? P._nVx * q : 0), az = pz + (q ? P._nVz * q : 0);
       for (let i = 0; i < k.men.length; i++) {
         const p = k.men[i]; if (!alive(p)) continue;
-        if (!i || p === lead) { go(p, px, pz, 2); continue; }
-        ring(k, p, i, px, pz, 2);
+        if (!i || p === lead) { go(p, ax, az, 2); continue; }
+        ring(k, p, i, ax, az, 2);
       }
       stepT -= dt; if (stepT <= 0) { stepT = 0.28; if (CBZ.sfxAt) CBZ.sfxAt("step", lead.pos.x, lead.pos.z, { volume: 0.7 }); }
     } else if (st === "scene") {
@@ -485,7 +498,7 @@
       if (S.seen && S.d < 9 && k.t > 1 && S.score >= 0.5 && !S.gun) { k.at = null; setState(k, "close", "there he is"); }
       else if (k.t > 8) { k.at = null; done(k); coolT = Math.max(coolT, 90); }
     } else if (st === "scatter") {
-      if (!k.ran) { k.ran = true; coolT = Math.max(coolT, 110 + 90 * hash(9)); if (!k.men.some((p) => alive(p) && p.state === "flee")) scatter(k, P); }
+      if (!k.ran) { k.ran = true; coolT = Math.max(coolT, 160 + 120 * hash(9)); if (!k.men.some((p) => alive(p) && p.state === "flee")) scatter(k, P); }
       if (k.t > 11) done(k);
     }
   }
