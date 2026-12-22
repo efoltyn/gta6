@@ -416,7 +416,12 @@
     return true;
   }
   const _cw = {};
-  function canSee(p, t, crouched) { return !CBZ.clearLineOfFire || CBZ.clearLineOfFire(p.x, (p.y || 0) + 1.55, p.z, t.x, (t.y || 0) + (crouched ? 0.75 : 1.35), t.z); }
+  // (a look also stops at a shut door and at a wall between two rooms, which the line of fire knew nothing of: somebody saw him from the next room, eleven
+  // metres off, and three bands ran against that wall for two minutes and went home; page, storm6)
+  function canSee(p, t, crouched) {
+    if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(p.x, (p.y || 0) + 1.55, p.z, t.x, (t.y || 0) + (crouched ? 0.75 : 1.35), t.z)) return false;
+    return !CBZ.wallBetween || !houseOf(p) || !CBZ.wallBetween(p.x, p.z, t.x, t.z, (p.y || 0) + 1.5);
+  }
 
   // ---- the house, as a stranger learns it: one way from its front door to every room
   const HOUSE = { sec: null, rooms: [], at: 0, lanes: {} };
@@ -572,9 +577,16 @@
     if (H.him && !H.him.player && CBZ.powerGuardsOf) { try { const L = CBZ.powerGuardsOf(H.him.a) || []; for (let i = 0; i < L.length; i++) add(L[i]); } catch (e) {} }
     return T;
   }
+  function between(a, b, g0) {
+    const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1, t = ((g0.x - a.x) * dx + (g0.z - a.z) * dz) / l2;
+    return t > 0 && t < 1 && Math.hypot(g0.x - a.x - dx * t, g0.z - a.z - dz * t) < 0.75;
+  }
   function inTheWay(p) {
     const T = H.block || [], R = p.armed ? 15 : 5.5; let best = null, bd = R;
-    for (let i = 0; i < T.length; i++) { const g0 = T[i]; if (g0.dead || g0.ko > 0 || (p._st && p._st.skip === g0 && p._st.skipT > now()) || Math.abs((g0.pos.y || 0) - (p.pos.y || 0)) > 1.8 || (g0._stormN | 0) >= 3 && p.rage !== g0) continue; const d = hy(g0.pos, p.pos); if (d < bd) { bd = d; best = g0; } }
+    // he stands there, in front of them, and his men have empty hands: whoever is not between them or has not laid hands on this man is let be. (Eight
+    // guards round him, nine seconds of fists with each: that was the time he had.)
+    const q = himPos(), dh = q ? hy(p.pos, q) : 99, there = dh < 9 && Math.abs((q.y || 0) - (p.pos.y || 0)) < 1.6 && canSee(p.pos, q, himLow());
+    for (let i = 0; i < T.length; i++) { const g0 = T[i]; if (there && !g0.armed && g0.rage !== p && !between(p.pos, q, g0.pos)) continue; if (g0.dead || g0.ko > 0 || (p._st && p._st.skip === g0 && p._st.skipT > now()) || Math.abs((g0.pos.y || 0) - (p.pos.y || 0)) > 1.8 || (g0._stormN | 0) >= 3 && p.rage !== g0) continue; const d = hy(g0.pos, p.pos); if (d < bd) { bd = d; best = g0; } }
     return best && canSee(p.pos, best.pos) ? best : null;
   }
   function fightHim(p, t, isHim) {
@@ -756,6 +768,8 @@
       if (!canSee(p.pos, q, himLow())) continue;
       const fresh = !H.last || now() - H.last.t > 6;
       H.last = { x: q.x, y: q.y || 0, z: q.z, t: now(), house: house }; H.seenBy = p;
+      if (house && house === houseOf(p.pos)) { H.known++; H.spot = H.last; }     // (from the lawn, through a window, is not "found")
+      if (d < 3) H.fresh = H.t;
       if (fresh) {
         H.finds++; H.fresh = H.t; H.will = Math.min(1.3, H.will + (H.finds === 1 ? 0.15 : 0.03)); H.sayT = 0; shout(p, "found", 2.8); note("seen by " + (p.name || "?"));
         // whoever can hear the shout comes; the rest of the house has it from mouth to mouth in a few seconds
@@ -768,11 +782,16 @@
     if (b.st === "him" || b.st === "leave" || b.st === "cross" || (/^(lawn|to|door)$/.test(b.st) && houseOf(H.last))) return;
     if (b.lead) offWalk(b.lead); b.walk = false; if (b.room) { b.room.by = null; b.room = null; } b.at = null; b.st = "him"; b.planT = 0; b.crumbs.length = 0;
   }
+  // the rooms round where he was, the nearest first
+  function lookAgain(q) {
+    const R = rooms(); for (let i = 0; i < R.length; i++) if (R[i].done && Math.abs(R[i].y - q.y) < 1.5 && hy(R[i], q) < 16) { R[i].done = false; R[i].tries = 0; }
+    H.heard = { x: q.x, y: q.y, z: q.z, house: q.house, t: now() };
+  }
   function afterHim(b, L, dt) {
     const q = H.last, p0 = himPos(); if (!q || !p0) { b.st = "in"; return; }
     if (now() - q.t > 1.2 && hy(L.pos, q) < 2.2 && Math.abs((L.pos.y || 0) - q.y) < 1.5) {
       // where he was, and he is not: the rooms near it again
-      if (now() - q.t > 3) { shout(L, "lost"); const R = rooms(); for (let i = 0; i < R.length; i++) if (R[i].done && Math.abs(R[i].y - q.y) < 1.5 && hy(R[i], q) < 16) R[i].done = false; H.heard = { x: q.x, y: q.y, z: q.z, house: q.house, t: now() }; H.last = null; b.at = joinAt(L.pos); b.st = "in"; return; }
+      if (now() - q.t > 3) { shout(L, "lost"); lookAgain(q); H.last = null; b.at = joinAt(L.pos); b.st = "in"; return; }
     }
     let seen = false;
     for (let i = 0; i < b.men.length; i++) {
@@ -790,7 +809,7 @@
     if (seen) { if (b.walk) { offWalk(b.lead); b.walk = false; } b.crumbs.length = 0; return; }
     // round a corner, up a stair: to where he was last seen
     b.planT = (b.planT || 0) - dt;
-    if (!b.walk && b.planT <= 0 && (H.planT || 0) < now()) { b.planT = 1.6; H.planT = now() + 0.5; let w = null; try { w = PO().houseRoute(L.pos, { x: q.x, y: q.y, z: q.z }); } catch (e) { w = null; } if (!w || !walkBand(b, w, 3.6)) { b.fail = (b.fail | 0) + 1; if (b.fail > 3) { b.fail = 0; H.last = null; b.at = joinAt(L.pos); b.st = "in"; return; } } else b.fail = 0; }
+    if (!b.walk && b.planT <= 0 && (H.planT || 0) < now()) { b.planT = 1.6; H.planT = now() + 0.5; let w = null; try { w = PO().houseRoute(L.pos, { x: q.x, y: q.y, z: q.z }); } catch (e) { w = null; } if (!w || !walkBand(b, w, 3.6)) { b.fail = (b.fail | 0) + 1; if (b.fail > 3) { b.fail = 0; lookAgain(q); H.last = null; b.at = joinAt(L.pos); b.st = "in"; return; } } else b.fail = 0; }
     trail(b, L);
   }
 
@@ -858,6 +877,7 @@
   function lensBlocked(x, y, z, c) {
     const dx = x - c.x, dz = z - c.z, l2 = dx * dx + dz * dz, len = Math.sqrt(l2 + (y - c.y) * (y - c.y)); let n = 0;
     if (CBZ.camClearDist ? CBZ.camClearDist(c.x, c.y, c.z, x, y, z, 0.22) < len - 0.02 : CBZ.clearLineOfFire && !CBZ.clearLineOfFire(x, y, z, c.x, c.y, c.z)) return Infinity;
+    const E = CBZ.estateLamps || []; for (let i = 0; i < E.length; i++) if (E[i].y < c.y + 3 && Math.hypot(E[i].x - x, E[i].z - z) < 1.6) { n++; break; }      // (not with a lantern hanging into the picture)
     const L = CBZ.cityPeds || [];
     for (let i = 0; i < L.length; i++) {
       const p = L[i]; if (!p || p.dead || p.ko > 0 || !p.pos || p === (H.hold && H.hold.a) || p === (H.hold && H.hold.b) || Math.abs((p.pos.y || 0) - (c.y - 1.22)) > 1.6) continue;
@@ -932,11 +952,33 @@
     if (how === "driven") { tell("The people who broke into the Executive Mansion are driven out. " + H.killed + (H.killed === 1 ? " is dead." : " are dead.")); radio("driven", "They're running, sir. It's over. Stay where you are till we've been through every room."); }
     if (how === "empty") { tell("The crowd finds the Executive Mansion empty. The President has got away."); radio("empty", "They've been through the whole house, sir. They know you're gone. They're going home."); }
     if (how === "hidden" && !H.inT) { tell("The crowd gives up on the doors of the Executive Mansion and goes home."); radio("hidden", "The doors held, sir. They've had enough. They're going home."); }
+    else if (how === "hidden" && H.known) { tell("The crowd leaves the Executive Mansion without the President."); radio("hidden", "They're leaving, sir. They saw you and they couldn't get to you. Don't move till we come for you."); }
     else if (how === "hidden") { tell("The crowd leaves the Executive Mansion. It never found the President."); radio("hidden", "They're leaving, sir. God knows how they missed you. Don't move till we come for you."); }
     // everybody who went in goes out the way he came
     for (let k = 0; k < H.bands.length; k++) sendOut(H.bands[k], how === "driven" ? 4.2 : 2.3);
+    if (how === "ousted" && H.him && H.him.player) letHimBe();
     if (how === "driven") { const l = H.bands[0] && lead(H.bands[0]); H.sayT = 0; if (l) shout(l, "rout", 3); }
     if (H.ended) { try { H.ended(how, { killed: H.killed, blood: H.blood }); } catch (e) { console.error("[storm]", e); } }
+  }
+  /* AND THEN HE STANDS ON THE STREET, a private man among people who have just
+     thrown him out. They let him go: nobody of the crowd or of his old guard is
+     after him any more. If somebody kills him all the same within the next minutes
+     it is told, and who it was. */
+  const AFTER = { until: 0, told: false };
+  function letHimBe() {
+    AFTER.until = now() + 240; AFTER.told = false;
+    const A = H.him && H.him.a, L = CBZ.cityPeds || [];
+    for (let i = 0; i < L.length; i++) { const p = L[i]; if (p && p.rage && p.rage === A && (p._stormer || p._mob)) backFromFight(p); }
+    const T = H.block || []; for (let i = 0; i < T.length; i++) { const q = T[i]; if (q && q.rage && q.rage._stormer) { q.rage = null; if (q.state === "fight") q.state = "idle"; } }
+  }
+  function tickAfter() {
+    if (!AFTER.until || AFTER.told) return;
+    if (now() > AFTER.until) { AFTER.until = 0; return; }
+    const p = P(); if (!p || !p.dead) return;
+    AFTER.told = true;
+    let by = null, bd = 6; const A = PA(), L = CBZ.cityPeds || []; for (let i = 0; i < L.length; i++) { const q = L[i]; if (q && q.pos && !q.dead && q.rage && (q.rage === A || q.rage === p) && hy(q.pos, p.pos) < bd) { bd = hy(q.pos, p.pos); by = q; } }
+    note("killed after they had let him go, by " + (by ? by.name || "somebody" : "nobody seen"));
+    tell("The former President is dead. " + (by ? (by.name || "Somebody") + (by._mob || by._stormer ? ", one of the crowd," : "") + " killed him " : "He was killed ") + "minutes after the crowd had put him out of the Executive Mansion.");
   }
   function sendOut(b, v) {
     const L = lead(b); if (!L) return;
@@ -974,6 +1016,15 @@
        house for something and get nowhere lose heart, whatever it is that holds
        them up, and go home. */
     const stale = H.t - Math.max(H.fresh, 0) > 90 && !H.hold;
+    /* THEY DO NOT FORGET HIM. Somebody has seen him in this house: they go through
+       the rooms round that place again, twice, before they believe he is gone. */
+    const left0 = rooms().some(function (r) { return r.way && !r.done; });
+    if (H.known && H.spot && H.again < 2 && !H.hold && !himGone() && (stale || (!left0 && !H.last && H.bands.every(function (b) { return /^(wait|in)$/.test(b.st); })))) {
+      H.again++; H.fresh = H.t; H.emptyT = 0; note("they look again where he was seen"); lookAgain(H.spot); H.last = null; H.will = Math.max(H.will, 0.5);
+      for (let k = 0; k < H.bands.length; k++) { const b = H.bands[k], l = lead(b); if (l && b.house && /^(him|look|wait|go)$/.test(b.st)) { if (b.lead) offWalk(b.lead); b.walk = false; if (b.room) { b.room.by = null; b.room = null; } b.at = joinAt(l.pos); b.st = "in"; } }
+      const l = H.bands[0] && lead(H.bands[0]); H.sayT = 0; if (l) shout(l, "lost", 3);
+      return;
+    }
     if (stale) { if (!H.told.stale) { H.told.stale = 1; note("nothing new"); } H.will -= dt * 0.016; } else H.told.stale = 0;
     if (H.will < 0.2) { over(stale && H.killed * 2 < H.sent ? (himGone() ? "empty" : "hidden") : "driven"); return; }      // (most of them lie dead: that is not "they never found him")
     if (himGone()) { if (!H.goneT) { H.goneT = H.t; note("he is gone"); } } else H.goneT = 0;
@@ -1015,12 +1066,12 @@
     const h0 = houseOf(him.player ? P().pos : him.a.pos); D.sort(function (a, b) { return (b.name === h0 ? 1 : 0) - (a.name === h0 ? 1 : 0); });
     Object.assign(H, { on: true, t: 0, mob: o.mob, gate: o.gate, him: him, what: o.what || "you", blood: o.blood || 0, line: o.line || null, ended: o.ended || null, mean: (o.blood || 0) >= 0.6 ? "kill" : "take",
       will: Math.min(1.1, 0.3 + (o.anger || 0.8) * 0.6 + (o.blood || 0) * 0.2), doors: D, bands: [], bandN: 0, sent: 0, max: phone() ? 3 : 5, phase: "in", told: {}, last: null, heard: null, hold: null, inT: 0, goneT: 0, emptyT: 0, scan: 0, waveT: 0, blockT: 0, guards: null, block: [], down: new Set(),
-      fresh: 0, killed: 0, hisKills: 0, lastFell: null, armed: false, finds: 0, taken: 0, searched: 0, done1: false, charge: false, after: null, how: null, outT: 0, overT: 0, sayT: 0, planT: 0, seenBy: null });
+      fresh: 0, killed: 0, hisKills: 0, lastFell: null, armed: false, finds: 0, known: 0, spot: null, again: 0, taken: 0, searched: 0, done1: false, charge: false, after: null, how: null, outT: 0, overT: 0, sayT: 0, planT: 0, seenBy: null });
     const L = rooms(); for (let i = 0; i < L.length; i++) { L[i].done = false; L[i].by = null; L[i].tries = 0; }
     ST.log = []; ST.t = 0; note("the crowd is in: " + H.mean + ", blood " + H.blood.toFixed(2) + ", nerve " + H.will.toFixed(2));
     return true;
   }
-  if (CBZ.onUpdate) CBZ.onUpdate(39.31, function (dt) { if (!H.on || g.state !== "playing") return; if (!ST.on) ST.t = H.t; tickCrowdStorm(Math.min(0.1, dt || 0)); });
+  if (CBZ.onUpdate) CBZ.onUpdate(39.31, function (dt) { if (AFTER.until) tickAfter(); if (!H.on || g.state !== "playing") return; if (!ST.on) ST.t = H.t; tickCrowdStorm(Math.min(0.1, dt || 0)); });
 
   CBZ.presStorm = {
     start: start,
