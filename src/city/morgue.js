@@ -345,6 +345,13 @@
   // SOMEBODY WHO LIES THERE AND LIVES (city/roadsense.js: the driver who stopped has called). He is on the
   // scene like the others; the crew kneels, and he gets up (city/medics.js). Up before they come: nothing to do.
   CBZ.morgueWounded = function (a) { if (!a || !a.pos || a.dead || a._needsMedic) return; a._needsMedic = true; joinScene(a, false); const s = sceneFor(a); if (s) { s.seen = true; s.hotAt = Math.min(s.hotAt, (g.elapsed || 0) - CALM_S); } };
+  // A UNIT THAT FINDS HIM LYING IN ITS WAY works on him first; whoever it was called for gets the next one.
+  CBZ.morgueTake = function (e, b) {
+    if (!e || !b || !b.pos || C.EMS_RESPONSE === false) return false; if (b.dead) { onDeath(b); if (!b._morgueInScene) joinScene(b, false); } else CBZ.morgueWounded(b); if (!waits(b)) return false;
+    const s = sceneFor(b); if (!s) return false; if (s.bodies.indexOf(b) < 0) s.bodies.push(b); if (s.unit === e) { s.seen = true; return true; }
+    if (s.unit) { const o = s.unit; s.unit = null; o._morgueScene = null; if (o.state === "drive") { o.state = "leave"; o.t = 0; } } CBZ.morgueReleaseUnit(e);
+    if (e.target) e.target._emgClaimed = false; e.target = b; b._emgClaimed = true; s.unit = e; s.unitT = 0; s.deployed = false; s.seen = true; e._morgueScene = s; return true;
+  };
   function waits(b) { if (!b) return false; if (b.dead) return !b.collected && !b.culled; if (b._needsMedic && !((b.ko || 0) > 0) && !(CBZ.vitals && CBZ.vitals.conscious && !CBZ.vitals.conscious(b))) b._needsMedic = false; return !!b._needsMedic && !b.culled; }
 
   // A SCENE IS HOT while it is still being made. Real EMS stages: the crew
