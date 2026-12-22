@@ -17,6 +17,7 @@
    city/carfluids.js.
 
      CBZ.ground.KIND / .at(x, z) -> kind / .hold(kind, speed, wet, snow) -> record
+     CBZ.ground.pace(car) -> what the road under a traffic car holds, 0..1
      CBZ.ground.line(car) -> the road as its driver has it, or null
      CBZ.ground.under(car) -> { kind, mul, roll, soft, slide, dig, wet }   (kept on the car, asked again every metre and a half)
    Who reads it: the car you drive (cardyn.js), a car that slides (crashphys.js
@@ -88,6 +89,12 @@
     if (B && B.carFluids) G.mul *= B.carFluids.grip(car);                    // oil is worse than ice
     return G;
   }
+  // the same for traffic, one number and no oil: what the road under him holds, as he can tell by looking at it
+  const seen = {};
+  function pace(car) {
+    const G = car._ground || (car._ground = { x: 1e9, z: 1e9, on: "asphalt" }), p = car.pos, dx = p.x - G.x, dz = p.z - G.z; if (dx * dx + dz * dz > 9) { G.x = p.x; G.z = p.z; G.on = at(p.x, p.z); G.way = null; G.line = null; }
+    const W = (C() && C().weather) || {}; hold(G.on, 12, Math.max(W.wetness || 0, (W.groundWater || 0) * 40, (W.intensity || 0) * (1 - (W.snow || 0))), W.snowCover, seen); return seen.mul;
+  }
   /* THE ROAD AS WHOEVER DRIVES ON IT HAS IT, for the hands on the wheel (cardyn.js
      thumb): how far the car points off it, how far left of its middle it is, and
      whether a street goes off just ahead. null off the road. */
@@ -97,7 +104,7 @@
     if (!o.seen) { o.seen = true; o.cross = false; const v = Math.max(4, Math.abs(car.v || 0)), sx = Math.sin(rh), sz = Math.cos(rh); for (const d of [2, 7, v * 0.9 + 6]) for (const s of [-1, 1]) { const e = W.half + 4; at(p.x + sx * d + Math.cos(rh) * (s * e - o.off), p.z + sz * d - Math.sin(rh) * (s * e - o.off)); if (way.on && Math.abs(way.dx * sx + way.dz * sz) < 0.7) o.cross = true; } }
     return o;
   }
-  const API = { KIND: KIND, STREET: STREET, COUNTRY: COUNTRY, at: at, hold: hold, under: under, line: line };
+  const API = { KIND: KIND, STREET: STREET, COUNTRY: COUNTRY, at: at, hold: hold, under: under, pace: pace, line: line };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (root && root.CBZ) root.CBZ.ground = API;
 })(typeof window !== "undefined" ? window : null);
