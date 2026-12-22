@@ -273,6 +273,7 @@
           stained: L.paint(0x2c4a63), lead: L.paint(0x23262a), louvre: L.wood(0x3f2f20), bell: L.paint(0x8a6a2c), iron: L.paint(0x26272a), door: L.wood(0x7a2f22), gravel: L.paint(0x8a8378), wood: L.wood(0x6b5238) }
       : { wall: L.paint(0xe6e1d4), trim: L.paint(0xf1ede2), roof: L.paint(0x45413d), roofDk: L.paint(0x34312e), stone: L.conc(0x9a958b), stoneDk: L.conc(0x7c786f),
           stained: L.paint(0x2f4f6e), lead: L.paint(0x23262a), louvre: L.paint(0x5b5f58), bell: L.paint(0x8a6a2c), iron: L.paint(0x26272a), door: L.wood(0x6b2a22), gravel: L.paint(0x8a8378), wood: L.wood(0x6b5238) };
+    if (o.style === "brick") Object.assign(mats, { wall: L.paint(0x9c5238), trim: L.paint(0xe2d8c0), roof: L.paint(0x3d6b52), roofDk: L.paint(0x2e5340), door: L.wood(0x5a3a22), louvre: L.paint(0x5a4a3a) });      // red brick under a painted tin roof
     if (sea) Object.assign(mats, { wall: L.paint(0xe8e6de), trim: L.paint(0x8fa3a8), roof: L.paint(0x4f5b66), roofDk: L.paint(0x3c464f), door: L.wood(0x2b5170), louvre: L.paint(0x3f5664), wood: L.wood(0x6f7a7c), light: L.glow(0xffe6b0, 0.75) });
     const grp = F.finish(mats, { gravel: false });
     grp.name = "town-church";
