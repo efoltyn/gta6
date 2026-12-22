@@ -185,8 +185,18 @@
     casino: "Cashier", realtor: "Realtor", security: "Security desk", lodging: "Desk clerk", motel: "Desk clerk",
   };
   const GUARD = { "vault guard": "Vault guard", "sheriff's deputy": "Deputy", "soldier": "Soldier", "ranger": "Ranger", "park ranger": "Ranger" };
+  /* WHOEVER HAS A PART IS CALLED WHAT YOU WOULD CALL HIM. A name you do not know yet left only his trade, and that is dealt
+     out at random: "Construction worker" stood over a woman of sixty with her hand in plaster who asks whether you can drive.
+     `_calls`: functions (or words) of those who gave him the part, the last one first; the one that answers is what stands
+     there ("A woman with a truck"), before his job and before his name, until it has nothing to say any more. */
+  function calledOf(p) {
+    const L = p._calls; if (!L) return "";
+    for (let i = L.length - 1; i >= 0; i--) { let c = ""; try { c = typeof L[i] === "function" ? L[i](p) : L[i]; } catch (e) { c = ""; } if (c) return String(c); }
+    return "";
+  }
   function titleOf(p) {
     if (!p) return "";
+    const called = calledOf(p); if (called) return called;
     // HIS POST, from the one record of it (CBZ.brain.employ / job): "General
     // Brandt", "Chief of Staff Hale". Read live, so the moment he is let go
     // (CBZ.cityDismiss -> brain.dismiss) the tag is his own name again. The

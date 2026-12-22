@@ -110,7 +110,7 @@
     if(Math.hypot(m.pos.x-c.pos.x,m.pos.z-c.pos.z)<13)b.board(m,c,{slot:"shotgun",role:"partner",run:false});
   }
   const goHome=(x,z)=>{const p=N.ped;if(!p)return;p.controlled=false;if(C.cityPostStand)C.cityPostStand(p,{x,z,kind:"watch",relaxed:true,minStars:9,tag:"first:nell",radius:.8});};
-  F.nellYes=()=>{if(N.phase!=="wait")return;N.phase="go";N.t=0;N.k=0;if(N.car){N.car.owned=true;N.car.stolen=false;}N.ped.nameKnown=true;N.hop=1;say(N.ped,"Nell. Thank God. It pulls to the right. So did my husband.",4.5);if(box)N.lift=.001;save();};
+  F.nellYes=()=>{if(N.phase!=="wait")return;N.phase="go";N.t=0;N.k=0;if(N.car){N.car.owned=true;N.car.stolen=false;}N.ped.nameKnown=true;(N.ped._calls=N.ped._calls||[]).push("Nell");N.hop=1;say(N.ped,"Nell. Thank God. It pulls to the right. So did my husband.",4.5);if(box)N.lift=.001;save();};
   function robbed(){N.phase="robbed";D.nell="robbed";const c=N.car;if(c){c.owned=false;c.stolen=true;}say(N.ped,"That is my truck! That is MY TRUCK!",5);if(C.cityCrime){try{C.cityCrime(60,{x:C.player.pos.x,z:C.player.pos.z,type:"gta",instant:true});}catch(e){}}if(N.ped)goHome(S.x+1,S.z-.6);save();}
   function there(){
     N.phase="there";N.t=0;D.nell="friend";D.ride=day();save();pay(S.fare);say(N.ped,"Sixty, as I said. Inside by eight. I mean that.",5);out();const l=shop(),d=l&&F.doorIn(l.building);if(d)N.home=[d.x-d.nx*1.1,d.z-d.nz*1.1];
@@ -181,7 +181,7 @@
     F.fixtures({id:"first-hour",kind:"firsthour",prio:10,
       list:(ctx,px,pz)=>{const o=[];if(C.player.driving)return null;if(N.phase==="wait"&&near(N.ped,px,pz,5))o.push({who:"ask",ped:N.ped,x:N.ped.pos.x,y:1.2,z:N.ped.pos.z});if(near(N.keep,px,pz,4.2)&&F.inNells(px,pz))o.push({who:"nell",ped:N.keep,x:N.keep.pos.x,y:1.2,z:N.keep.pos.z});if(near(R.ped,px,pz,4))o.push({who:"ray",ped:R.ped,x:R.ped.pos.x,y:1.2,z:R.ped.pos.z});
         if(D.post===1&&box&&box.visible&&Math.hypot(box.position.x-px,box.position.z-pz)<2.6)o.push({who:"box",x:box.position.x,y:.6,z:box.position.z});return o.length?o:null;},
-      reach:()=>5,dot:()=>-.2,name:r=>({ask:"A woman with her hand in plaster",nell:"Nell Ferris",ray:"A man by a car",box:"The post"})[r.who],
+      reach:()=>5,dot:()=>-.2,name:r=>({ask:"A woman with a truck",nell:"Nell Ferris",ray:"A man by a car",box:"The post"})[r.who],
       verbs:[
         {id:"first-yes",slot:"e",prio:13,label:()=>"I can drive",canShow:r=>r.who==="ask",onSelect:()=>F.nellYes()},
         {id:"first-post",slot:"e",prio:12,label:()=>"Anything to fetch?",canShow:r=>r.who==="nell"&&!D.post,onSelect:r=>{if(D.nell==="robbed"){say(r.ped,"You. ... Buy something or get out.");return;}if(D.nell==="wreck"){say(r.ped,"On what? You drove it into a wall.");return;}if(D.nell==="sold"){say(r.ped,"Not by you.");return;}if(D.nell==="cold"){say(r.ped,"Somebody else fetches it now.");return;}if(D.nell==="left"){if(D.ride===day()||hour()>14){say(r.ped,"You have some nerve. Not today.");return;}D.post=1;D.fare=30;save();say(r.ped,"You left me sitting at a crossing with forty letters. ... The post is at the stop by half past ten. Thirty, this time. And I count them.",6.5);return;}if(D.ride===day()||hour()>14){say(r.ped,"Tomorrow. The coach comes at a quarter past ten.");return;}D.post=1;save();say(r.ped,"The post is at the stop in Juniper by half past ten. Forty-five. In whatever you drive.",5);}},
