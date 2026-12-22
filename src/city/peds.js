@@ -9342,7 +9342,8 @@
       // (hysteresis, so a body on the line never flips geometry each frame).
       if (vis && p.char && p.char.setHandLod) {
         const hl = p._handLod === 2 ? (d2 < 26 * 26 ? 1 : 2) : (d2 > 30 * 30 ? 2 : 1);
-        if (hl !== p._handLod) { p.char.setHandLod(hl); p._handLod = hl; }
+        // (his clothes for that distance are cut first, a piece a frame: character.js lodReady; at arm's length there is no waiting)
+        if (hl !== p._handLod && (d2 < 12 * 12 || !p.char.lodReady || p.char.lodReady(hl))) { p.char.setHandLod(hl); p._handLod = hl; }
       }
       const far = d2 > FAR_D2;
       const stride = (active && !farQuiet) ? ((quiet && d2 > 44 * 44) ? 8 : 4) : (far ? 20 : (!vis && d2 > 48 * 48 ? 16 : 10));
