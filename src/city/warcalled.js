@@ -81,7 +81,7 @@
     const l = shops().find(function (x) { return key(x) === q.k; }), d = l && l.building.door, A = CBZ.city && CBZ.city.arena; if (!d || !A || !A.root || !THREE || typeof document === "undefined") return;
     const nx = d.nx || 0, nz = d.nz || 0, side = 1.15, y0 = CBZ.floorAt ? +safe(function () { return CBZ.floorAt(d.x, d.z, 80); }, 0) || 0 : 0, ox = d.x - nx * 3.4 + nz * side, oz = d.z - nz * 3.4 - nx * side, hit = { t: 0 };
     const got = CBZ.rayColliders ? safe(function () { return CBZ.rayColliders(ox, y0 + 1.5, oz, nx, 0, nz, 2.6, hit); }, null) : null, t = got && hit.t > 0.3 ? hit.t : 1.65;
-    const cv = document.createElement("canvas"); cv.width = 384; cv.height = 272; const x = cv.getContext && cv.getContext("2d"); if (!x) return; const W2 = 192, dead = q.s === "dead", put = function (s, y, f) { x.font = f; x.fillText(s, W2, y, 340); };
+    const cv = document.createElement("canvas"); cv.width = 384; cv.height = 272; const x = sheet(cv, 384, 272); if (!x) return; const W2 = 192, dead = q.s === "dead", put = function (s, y, f) { x.font = f; x.fillText(s, W2, y, 340); };
     x.fillStyle = "#efe9d9"; x.fillRect(0, 0, 384, 272); x.fillStyle = "#1c1915"; if (dead) { x.fillRect(0, 0, 384, 14); x.fillRect(0, 258, 384, 14); } x.textAlign = "center"; put("CLOSED", 74, "bold 52px Georgia, serif");
     if (dead) { put(q.n, 142, "bold 32px Georgia, serif"); put("fell at the front.", 186, "30px Georgia, serif"); } else { put("Called up.", 130, "32px Georgia, serif"); put("Back when it is over.", 170, "30px Georgia, serif"); put(q.n, 226, "italic 28px Georgia, serif"); }
     const tex = new THREE.CanvasTexture(cv); if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
@@ -106,13 +106,17 @@
     const g = (CBZ.govComplexes || []).find(function (q) { return q && q.gate && /city.?hall/i.test(q.id || q.name || ""); }); if (!g) return null;
     const h = Math.atan2(g.gate.x - g.cx, g.gate.z - g.cz); return { x: g.gate.x + Math.sin(h) * 2.5 + Math.cos(h) * 4.5, z: g.gate.z + Math.cos(h) * 2.5 - Math.sin(h) * 4.5, h: h };
   }
+  // a phone's canvases come out smaller than they were asked for: everything is drawn on a sheet of its own size
+  // and scaled to what there is (at half the width the letters stood twice as big, and the names on each other)
+  function sheet(cv, w, h) { const x = cv.getContext && cv.getContext("2d"); if (x) x.setTransform(cv.width / w, 0, 0, cv.height / h, 0, 0); return x; }
   function ink(hex) { return CBZ.cmat ? CBZ.cmat(hex) : new THREE.MeshLambertMaterial({ color: hex }); }
   function paint(b) {
-    const x = b.cv.getContext("2d"), W = b.cv.width, H = b.cv.height, foe = CBZ.polity && CBZ.polity.get ? safe(function () { return CBZ.polity.get(C.foe).name; }, "") : ""; b.stale = false;
+    const W = 1024, H = 660, x = sheet(b.cv, W, H), foe = CBZ.polity && CBZ.polity.get ? safe(function () { return CBZ.polity.get(C.foe).name; }, "") : ""; b.stale = false;
     x.fillStyle = "#ece6d6"; x.fillRect(0, 0, W, H); x.strokeStyle = "#2b2721"; x.lineWidth = 4; x.strokeRect(14, 14, W - 28, H - 28); x.fillStyle = "#1c1915"; x.textAlign = "center";
     x.font = "bold 46px Georgia, serif"; x.fillText("OUR DEAD", W / 2, 74); x.font = "24px Georgia, serif"; x.fillText((foe ? "in the war with " + foe + ", " : "") + C.total + " so far", W / 2, 110);
-    x.font = "25px Georgia, serif"; x.textAlign = "left"; const L = C.fell.slice(-NAMES), rows = 14;
-    for (let i = 0; i < L.length; i++) x.fillText(L[i], 52 + Math.floor(i / rows) * ((W - 90) / 3), 160 + (i % rows) * 33);
+    // the fewer they are, the larger they are written
+    const L = C.fell.slice(-NAMES), cols = L.length <= 10 ? 1 : L.length <= 24 ? 2 : 3, rows = [10, 12, 14][cols - 1], px = [38, 32, 25][cols - 1], cw = (W - 90) / cols; x.font = px + "px Georgia, serif"; x.textAlign = cols === 1 ? "center" : "left";
+    for (let i = 0; i < L.length; i++) x.fillText(L[i], cols === 1 ? W / 2 : 60 + Math.floor(i / rows) * cw, 164 + (i % rows) * 462 / rows, cw - 24);
     b.tex.needsUpdate = true;
   }
   function putBoard() {
@@ -137,10 +141,24 @@
     if (CBZ.cityPostStand) CBZ.cityPostStand(p, { x: g.x, z: g.z, face: g.face, kind: "guard", radius: 0.6, relaxed: true, senses: 8, tag: "war:mother", job: "resident" });
     if (THREE && CBZ.handCarry && p.char) { const F = new THREE.Group(), a = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.27, 0.21), ink(0x3a2a1a)), b = new THREE.Mesh(new THREE.BoxGeometry(0.019, 0.21, 0.15), ink(0xcfc4ab)); a.position.y = b.position.y = -0.15; F.add(a, b); safe(function () { CBZ.handCarry(p.char, F, "r"); }); }
     her = { p: p, q: q, told: 0 }; const I = CBZ.interactions; if (!I || !I.registerFor) return; const pres = function () { return !!seat() && !p.dead && !!her && her.p === p; };
-    I.registerFor(p, { id: "war-mother-hear", slot: "i", prio: 44, campaignSafe: true, label: "Listen", canShow: function () { return !p.dead && !!her && her.p === p && her.told < 2; }, onSelect: function () { say(her.told++ ? (seat() ? "You sent him. I want you to know his name." : "They sent me a letter. It had his name spelled wrong.") : "My " + q.n.split(" ")[0] + " had " + q.shop + ". He was no soldier."); } });
-    I.registerFor(p, { id: "war-mother-sorry", slot: "j", prio: 43, campaignSafe: true, label: "I'm sorry", canShow: pres, onSelect: function () { say("He would have liked that you came out here."); answer(1.2); goes(); } });
-    I.registerFor(p, { id: "war-mother-duty", slot: "k", prio: 42, campaignSafe: true, label: "He did his duty", canShow: function () { return pres() && !her.cold; }, onSelect: function () { her.cold = true; say("He sold things to people. That was his duty."); answer(-1); } });
+    I.registerFor(p, { id: "war-mother-hear", slot: "i", prio: 44, campaignSafe: true, label: "Listen", canShow: function () { return !p.dead && !!her && her.p === p && her.told < 2 && !her.asking; }, onSelect: function () { say(her.told++ ? (seat() ? "You sent him. I want you to know his name." : "They sent me a letter. It had his name spelled wrong.") : "My " + q.n.split(" ")[0] + " had " + q.shop + ". He was no soldier."); } });
+    I.registerFor(p, { id: "war-mother-sorry", slot: "j", prio: 43, campaignSafe: true, label: "I'm sorry", canShow: function () { return pres() && (her.cold || !UI()); }, onSelect: sorry });
+    I.registerFor(p, { id: "war-mother-duty", slot: "k", prio: 42, campaignSafe: true, label: "He did his duty", canShow: function () { return pres() && !her.cold && !UI(); }, onSelect: duty });
   }
+  /* SHE SPEAKS TO HIM. On a phone what a person has to say stood behind a tap on her, and what stood in the
+     open was Tackle, Shove, Punch, Grab. So when the President comes up to her she says it, and his answers
+     are the buttons (campaign_ui.js say: the row on glass, E and hold E on a keyboard). */
+  function UI() { const U = CBZ.campaignUI; return U && U.say && U.replies ? U : null; }
+  function speaks(P) {
+    const U = UI(), p = her && her.p; if (!U || !p || p.dead || !seat()) return; const d = Math.hypot(P.x - p.pos.x, P.z - p.pos.z), R = safe(U.replies, null);
+    if (her.asking) { if (d > 9 && R && R.actor === p && U.clearDialogue) { her.asking = false; her.askT = T; safe(U.clearDialogue); } return; }      // (he walks on: that is an answer too)
+    if (d > 4.2 || R || her.cold || her.askT != null && T - her.askT < 15) return;
+    const me = her, line = her.told ? "You sent him. I want you to know his name." : "My " + her.q.n.split(" ")[0] + " had " + her.q.shop + ". He was no soldier."; her.told++; her.asking = true; her.askT = T;
+    const pr = safe(function () { return U.say(p.name, line, [{ id: "sorry", label: "I'm sorry" }, { id: "duty", label: "He did his duty" }], { actor: p, timeout: false }); }, null);
+    if (pr && pr.then) pr.then(function (c) { me.asking = false; if (her !== me || p.dead) return; if (c === "sorry") sorry(); else if (c === "duty") duty(); });
+  }
+  function sorry() { say("He would have liked that you came out here."); answer(1.2); goes(); }
+  function duty() { her.cold = true; say("He sold things to people. That was his duty."); answer(-1); }
   function answer(n) { if (CBZ.approvalShock) safe(function () { CBZ.approvalShock(home(), n); }); }
   function goes() { if (!her) return; const p = her.p; her.q.told = true; her = null; wait = T + NEXT; save(); if (CBZ.cityPostRelease) safe(function () { CBZ.cityPostRelease(p, "home"); }); if (!CBZ.leave || !CBZ.leave.go || !safe(function () { return CBZ.leave.go(p, { tag: "war:mother" }); }, null)) { if (CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); }); } }
 
@@ -156,6 +174,7 @@
     if (!board && d < 220) putBoard(); else if (board && d > 280) dropBoard(); if (board && board.stale && d < 120) paint(board);
     // she, by day, one at a time, never coming out of nothing in front of you
     const g = gate(), gd = g ? Math.hypot(g.x - P.x, g.z - P.z) : 1e9, h = CBZ.cityHour ? +safe(CBZ.cityHour, 12) : 12;
+    if (her) speaks(P);
     if (her) { if (her.p.dead) { her.q.told = true; her = null; save(); } else if (gd > 260 || h >= 21 || h < 7) { const p = her.p; if (gd > 260 || !CBZ.leave || safe(function () { return CBZ.leave.unseen(p.pos); }, true)) { if (her.cold || her.told) her.q.told = true; her = null; if (CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); }); save(); } } }
     else if (gd < 190 && h >= 7 && h < 21 && T >= wait) { const q = C.list.find(function (x) { return x.s === "dead" && !x.told; }); if (q && (gd > 70 || !CBZ.leave || safe(function () { return CBZ.leave.unseen({ x: g.x, y: P.y, z: g.z }); }, false))) comes(q); }
   }
