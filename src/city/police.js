@@ -1713,6 +1713,7 @@
     return true;
   };
   function damageChopper(dmg, quiet) {
+    if (CBZ.armyEyes && CBZ.armyEyes.air) CBZ.armyEyes.air.shot("police");       // (you fired at it: no more warnings)
     if (!chopper || chopper.downed || !(dmg > 0)) return;
     chopper.hp -= dmg;
     // quiet = the caller already stamped the impact at the exact hull point
@@ -2255,13 +2256,18 @@
     // firing envelope (chopperCanFire enforces maxFireDy, slant gunRange, depression).
     if (CBZ.cityChopperPaints && CBZ.cityChopperPaints() && !P.dead) {
       g.cityLastKnown = { x: P.pos.x, z: P.pos.z, t: CBZ.now };
+      // (a voice first, a burst beside you, then short ones; and it leaves you to the
+      // army's gunship when that is there: one rule, city/armyhunt.js air)
+      const ROE = CBZ.armyEyes && CBZ.armyEyes.air; if (ROE && stars >= 4) ROE.spot("police", chopper.pos);
       if (stars >= 4 && (!heliCrewOn() || crewHasAlive("Door Gunner"))) {
         chopper.shootCD -= dt;
         if (chopper.shootCD <= 0) {
           const muzzle = chopDoorMuzzle(P);
-          if (chopperCanFire(P, muzzle)) {
-            chopper.shootCD = 0.9 + rng() * 0.6;
+          if (chopperCanFire(P, muzzle) && (!ROE || ROE.may("gun", "police"))) {
             chopperFire(muzzle);
+            if (!(chopper._burst > 0)) chopper._burst = 2 + ((rng() * 2) | 0);
+            chopper._burst--;
+            chopper.shootCD = chopper._burst > 0 ? 0.22 : ROE ? ROE.gap("gun", "police") : 0.9 + rng() * 0.6;
           } else {
             chopper.shootCD = 0.25; // wait to descend into firing envelope
           }
@@ -2280,7 +2286,7 @@
     const rng3 = Math.hypot(from.x - P.pos.x, from.y - py, from.z - P.pos.z);
     const spread = Math.max(1.8, rng3 * 0.014);
     const ox = (rng() - 0.5) * spread, oz = (rng() - 0.5) * spread;
-    const hitP = Math.max(0.08, Math.min(0.42, 0.42 * (55 / Math.max(55, rng3))));
+    const hitP = Math.max(0.08, Math.min(0.42, 0.42 * (55 / Math.max(55, rng3)))) * (CBZ.armyEyes && CBZ.armyEyes.air ? CBZ.armyEyes.air.aim("police") : 1);
     const hitRoll = rng() < hitP;
     if (CBZ.tracer) CBZ.tracer(from, hitRoll ? { x: P.pos.x, y: py, z: P.pos.z } : { x: P.pos.x + ox, y: py, z: P.pos.z + oz },
       { muzzleScale: 1.2, hit: hitRoll, shooter: chopper, weapon: "carbine", targetActor: P });

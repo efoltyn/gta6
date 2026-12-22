@@ -54,7 +54,7 @@
    a second.
 
    PUBLIC: CBZ.armyEyes = { sees(kind?), last(), beam(from, dt), light(), hit(dmg, imp, by),
-                            air: { may("gun" | "missile"), gap(w), aim(), shot() } }
+                            air: { spot(who, at), may("gun" | "missile", who), gap(w, who), aim(who), shot(who) } }  (who: "army" | "police")
            CBZ.armyHunt = { columns(), ledger(base?), near(), seen(), hush(), home() }
    Check: node tools/fivestar-check.mjs
 ============================================================ */
@@ -153,40 +153,43 @@
        missiles         at a car you sit in; at a man on foot only if he shot at it
                         and stands alone
      A roof, a crowd, the dark and your hands in the air stop all of it. */
-  const AIR = { found: -99, had: -99, shot: -99, bursts: 0 };
+  const SHIP = { army: ship("Gunship"), police: ship("Police helicopter") };
   const VOICE_T = 7, AGAIN_T = 15, GRUDGE_T = 30;      // s to do as you are told; s unseen and it calls again; s it stays angry
+  function ship(name) { return { name: name, found: -99, had: -99, shot: -99, bursts: 0, calls: 0 }; }
+  function of(w) { return SHIP[w] || SHIP.army; }
+  function calm(A) { A.found = A.had = -99; A.bursts = A.calls = 0; }
   function seat() { const P = CBZ.player; return !!(P && (P.driving || P._vehicle || P._aircraft)); }
   function crowded(r, n) { const P = CBZ.player, L = CBZ.cityPeds || []; let k = 0; for (let i = 0; i < L.length && k < n; i++) { const q = L[i]; if (q && !q.dead && q.pos && !q._parked && hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z) < r) k++; } return k >= n; }
-  function loud(h) {
-    const S = CBZ.speech; if (!S || !S.say || !h) return;
-    const line = AIR.found > 0 && AIR.calls ? (seat() ? "Stop the car!" : "There! Stay where you are!") : seat() ? "Stop the car and get out!" : "On the ground! Hands where we can see them!";
-    AIR.calls = (AIR.calls || 0) + 1;
-    safe(function () { return S.say({ name: "Gunship", pos: { x: h.x, y: h.y, z: h.z }, headY: 0 }, line, { secs: 3.6, ear: 320, force: true, important: true }); });
+  function loud(A, at) {
+    const S = CBZ.speech, p = A === SHIP.police; if (!S || !S.say || !at) return;
+    const line = A.calls ? (seat() ? "Stop the car!" : "There! Stay where you are!") : (p ? "Police! " : "") + (seat() ? "Stop the car and get out!" : p ? "Down on the ground! Hands out!" : "On the ground! Hands where we can see them!");
+    A.calls++;
+    safe(function () { return S.say({ name: A.name, pos: { x: at.x, y: at.y, z: at.z }, headY: 0 }, line, { secs: 3.6, ear: 320, force: true, important: true }); });
   }
-  function airTick() {
-    const h = gunship(); if (!h) return;
-    if (!sees()) return;
-    if (CLOCK - AIR.had > AGAIN_T) { AIR.found = CLOCK; AIR.bursts = 0; loud(h); }
-    AIR.had = CLOCK;
-  }
+  // this one has you in sight now (the police helicopter says so itself, city/police.js)
+  function spot(who, at) { const A = of(who); if (CLOCK - A.had > AGAIN_T) { A.found = CLOCK; A.bursts = 0; loud(A, at); } A.had = CLOCK; }
+  function airTick() { const h = gunship(); if (h && sees()) spot("army", h); }
   const air = {
-    may: function (w) {
-      const P = CBZ.player; if (!P || P.dead || !sees() || (CBZ.wayOut && CBZ.wayOut.holding())) return false;
+    spot: spot,
+    may: function (w, who) {
+      const P = CBZ.player, A = of(who), police = A === SHIP.police; if (!P || P.dead || (CBZ.wayOut && CBZ.wayOut.holding())) return false;
+      // (the police leave the shooting to the army where the army is)
+      if (police ? w !== "gun" || !!gunship() || CLOCK - A.had > HOLD : !sees()) return false;
       if (P._aircraft) return true;                                            // (up there it is a fight like any other)
-      const t = CLOCK - AIR.found, angry = CLOCK - AIR.shot < GRUDGE_T;
+      const t = CLOCK - A.found, angry = CLOCK - A.shot < GRUDGE_T;
       if (w === "missile") return seat() ? t > (angry ? 2 : 5) : angry && t > 2 && !crowded(18, 1);
       return t > (angry ? 1.5 : VOICE_T) && (seat() || !crowded(7, 5));
     },
     // s until the next one
-    gap: function (w) { const s = seat(), angry = CLOCK - AIR.shot < GRUDGE_T; if (w === "missile") return s ? 9 + roll() * 5 : 15 + roll() * 6; AIR.bursts++; return s || angry ? 1.3 + roll() : 3.4 + roll() * 2.2; },
+    gap: function (w, who) { const A = of(who), s = seat(), angry = CLOCK - A.shot < GRUDGE_T; if (w === "missile") return s ? 9 + roll() * 5 : 15 + roll() * 6; A.bursts++; return s || angry ? 1.3 + roll() : 3.4 + roll() * 2.2; },
     // how much of the gun's own chance to hit is left
-    aim: function () { const P = CBZ.player, sp = Math.abs((P && P.speed) || 0); if (!AIR.bursts && !seat()) return 0; return (seat() ? 1 : sp > 4.5 ? 0.45 : sp > 2 ? 0.65 : 0.85) * (P && P.crouch ? 0.7 : 1); },
-    shot: function () { AIR.shot = CLOCK; if (CLOCK - AIR.found > AGAIN_T) AIR.found = CLOCK - 5; },
+    aim: function (who) { const P = CBZ.player, sp = Math.abs((P && P.speed) || 0); if (!of(who).bursts && !seat()) return 0; return (seat() ? 1 : sp > 4.5 ? 0.45 : sp > 2 ? 0.65 : 0.85) * (P && P.crouch ? 0.7 : 1); },
+    shot: function (who) { const A = of(who); A.shot = CLOCK; if (CLOCK - A.found > AGAIN_T) A.found = CLOCK - 5; },
   };
 
   if (CBZ.onUpdate) CBZ.onUpdate(32.9, function (dt) {
     CLOCK += dt || 0;
-    if (!on()) { BEAM.on = false; BEAM.set = false; AIR.calls = 0; AIR.had = -99; return; }
+    if (!on()) { BEAM.on = false; BEAM.set = false; calm(SHIP.army); calm(SHIP.police); return; }
     if (CLOCK < nextT) return; nextT = CLOCK + LOOK_EVERY;
     const P = CBZ.player; if (!P || !P.pos || P.dead) return;
     const s = groundSees(P); if (s) saw(P, "ground", s);

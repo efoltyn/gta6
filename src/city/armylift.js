@@ -29,7 +29,7 @@
   const V = 60, MEN = 8;                   // m/s
   const DOWN_V = 7, STAY = 7;              // m/s, s on the ground
   const EXTRA = CBZ.cityAirExtras || (CBZ.cityAirExtras = []);
-  let CLOCK = 0, five = 0, waitT = 0, askT = 0, standT = 0, hidden = -1, model = null, loading = false, D = null;
+  let CLOCK = 0, five = 0, waitT = 0, askT = 0, standT = 0, coolT = 0, hidden = -1, model = null, loading = false, D = null;
 
   function safe(fn, d) { try { const v = fn(); return v == null ? (d == null ? null : d) : v; } catch (e) { return d == null ? null : d; } }
   function hyp(ax, az, bx, bz) { return Math.hypot(ax - bx, az - bz); }
@@ -147,7 +147,13 @@
     if (!D && hot && five > 6 && waitT <= 0 && (askT -= dt) <= 0) {
       askT = 2; const L = books(), h = H();
       if (L && h && L.helis.have - L.helis.lost > 0 && L.men - L.menLost > MEN && h.eta() > LONG && h.eta() < 1e8 && h.room() >= 5 && launch()) askT = 0;
-    } else if (D && !hot && !D.downed && D.phase !== "home" && D.phase !== "ground") { if (D.phase === "muster") end(); else { D.phase = "home"; D.t = 0; } }
+    }
+    // (the fifth star goes out for a moment and comes back: it does not turn round for that)
+    coolT = hot ? 0 : coolT + dt;
+    if (D && !D.downed) {
+      if (coolT > 6 && D.phase !== "home" && D.phase !== "ground") { if (D.phase === "muster") end(); else { D.phase = "home"; D.t = 0; } }
+      else if (hot && D.phase === "home" && D.men && D.tries <= 24) { D.phase = "out"; D.t = 0; D.lz = null; }
+    }
     if (D) { fly(dt); if (D) body(dt); }
     if ((hot || D || hidden !== 0) && (standT -= dt) <= 0) { standT = 1.5; stands(); }
   });
