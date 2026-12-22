@@ -574,7 +574,7 @@
         const waterMul = onWater ? 0.52 : 1.0;
         const incMul = 0.55 + 0.45 * cosInc;
         poolMat.color.setHex(onWater ? 0xd2e7ff : (opts.poolColor || 0xeaf3ff));
-        poolMat.opacity = (0.075 + 0.035 * overcast + nightCurve * 0.42) * waterMul * incMul;
+        poolMat.opacity = (0.075 + 0.035 * overcast + nightCurve * 0.24) * waterMul * incMul;
         pool.visible = poolMat.opacity > 0.015;
 
         // 3) Directional belly-gimbal lens glare sprite
@@ -600,9 +600,12 @@
 
         // 4) Real 3D xenon illumination on street/cars/buildings at dusk & night
         if (night > 0.15) {
-          light.position.copy(_slHitPos).addScaledVector(_slHitNorm, 2.5);
-          light.distance = Math.max(18, Math.min(34, spotR * 3.1));
-          light.intensity = Math.pow(night, 1.3) * 2.1 * (onWater ? 0.55 : 1.0);
+          // (5.5 m back up the beam: at 2.5 m it hung over the head of whoever stood in
+          // it, and wall, ground and he himself were one white patch: page, midnight.
+          // At the spot it is a little over half as bright now, and even across it.)
+          light.position.copy(_slHitPos).addScaledVector(_slDir, -5.5);
+          light.distance = Math.max(22, Math.min(38, spotR * 3.4));
+          light.intensity = Math.pow(night, 1.3) * 4.0 * (onWater ? 0.55 : 1.0);
           light.visible = light.intensity > 0.04;
         } else {
           light.intensity = 0;
