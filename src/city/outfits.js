@@ -286,7 +286,7 @@
                  style: null, colors: { legs: 0x272a31, torso: 0x2a2d35, collar: 0xd6e4f2, arms: 0x2a2d35, shoes: 0x08090c, shirt: 0xd6e4f2, tie: 0x1f3f7a, gloss: true } },
     exec_navy: { id: "suit", uniform: "exec", name: "Navy Worsted Suit", tier: "money", who: "the top floor", price: 0, drip: 11, formal: "suit",
                  style: null, colors: { legs: 0x1b2335, torso: 0x1d2639, collar: 0xd6e4f2, arms: 0x1d2639, shoes: 0x0c0d10, shirt: 0xd6e4f2, tie: 0x6e1f2b, gloss: true } },
-    // the army's service dress: a tailored coat in army green, black tie, the
+    // the army's service dress: a tailored coat in army green, dark tie, the
     // peaked cap. For the man who runs it from a desk, not the one in the field.
     service_dress: { id: "suit", uniform: "general", hat: "peaked:officer", name: "Service Dress", tier: "law", who: "generals", price: 0, drip: 0, formal: "suit",
                  cap: true, capColor: 0x4d5029,

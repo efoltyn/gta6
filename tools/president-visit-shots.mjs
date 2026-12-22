@@ -15,7 +15,11 @@
    (Whether they walk, arrive and leave is tools/president-visit-check.mjs; this
    is only for a human eye.) The world is stepped, not waited for, so a visit
    of two minutes is taken as fast as the machine can step it.
-     node tools/president-visit-shots.mjs [--out dir] [--phone] [--gpu real] [--only 1,2,5] [--seed 260811] [--day 0.4] */
+     node tools/president-visit-shots.mjs [--out dir] [--phone] [--gpu real] [--only 1,2,5] [--seed 260811] [--day 0.4] [--attack check]
+   --attack PHASE: the moment the visitor is at PHASE (gate, check, arch, walk,
+   wait, in:talk) a car with gunmen starts up the drive; they get out 20 s
+   later. A term has no attack of its own in its first days, so without this no
+   run here goes through one. */
 import { launch, sleep, ROOT } from "./lib/cdp.mjs";
 import { writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -89,8 +93,12 @@ const flush = async () => { const L = await run("var T = " + TRACE + "; var o = 
 // step the world until `js` is true, `sec` seconds of it at most
 // (an aide who comes in with a question is answered "no" on the way: with
 // nobody answering him he stands there, and the visitor waits outside)
+const ATTACK = arg("--attack", ""); let attacked = false;
 async function until(js, sec) {
   for (let s = 0; s < sec; s += 1) {
+    if (ATTACK && !attacked && (await run("var g = CBZ.presidentOffice.guest(); return g ? g.phase : '';")) === ATTACK) {
+      attacked = true; console.log("    *** THE ATTACK IS SET OFF NOW, she is at " + ATTACK + ":", await run("var Z = CBZ.presidency, t = Z._gateTarget(); if (!t) return 'no gate'; Z._att.armed = { at: t, t: 0, lit: false, fuse: 0, car: null }; return 'armed';"));
+    }
     const ok = await run("var T = " + TRACE + "; for (var i = 0; i < 20; i++) { CBZ.stepSim(1/20); T.t += 0.05; T.look(); } return !!(" + js + ");"); await flush(); if (ok === true) return true;
     await run("var a = CBZ.presidentOffice.audit(), g = CBZ.presidentOffice.guest(); if (a.aide === 'talk' && !(g && /^in:/.test(g.phase))) CBZ.campaignUI.choose('no'); return 1;");
   }
