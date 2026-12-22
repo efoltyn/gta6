@@ -4499,7 +4499,7 @@
           gs.push(q);
         }
         dark.push(put(new THREE.BoxGeometry(1.6, 1.6, 0.1), f.x, f.y, f.z));
-        steel.push(put(new THREE.CylinderGeometry(0.015, 0.015, ySof(z0) - f.y - 0.8, 4), f.x, (ySof(z0) + f.y + 0.8) / 2, f.z));
+        steel.push(put(new THREE.CylinderGeometry(0.015, 0.015, ySof(f.z) - f.y - 0.8, 4), f.x, (ySof(f.z) + f.y + 0.8) / 2, f.z));      // to the ceiling over the board, not over the glass wall
       }
       const sm = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex });
       P.glow(sm, 0.4, 1.0, root);

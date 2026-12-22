@@ -43,17 +43,15 @@ const C = G.CBZ, T = G.THREE, say = G.print, t0 = Date.now();
 
 /* WHO PUT IT THERE: the first lines of the game's own code on the stack when an
    object was added to something. Kits add for their callers, so a few deep. */
-const srcs = new Map(), srcOf = new WeakMap(), base = (arg("--root", ROOT) + "/src/").length;
+const srcs = new Map(), srcOf = new WeakMap(), SRC = arg("--root", ROOT) + "/src/";
 {
-  const add = T.Object3D.prototype.add;
+  const add = T.Object3D.prototype.add, short = new Map(), sites = (e, cs) => cs;
+  const name = (f) => { let q = short.get(f); if (q === undefined) short.set(f, q = f && f.startsWith(SRC) && !/vendor/.test(f) ? f.slice(SRC.length).replace(/^(city|world|core|systems)\//, "") : ""); return q; };
   T.Object3D.prototype.add = function (o) {
     if (arguments.length === 1 && o && !srcOf.has(o)) {
-      const s = new Error().stack, key = s.length > 1400 ? s.slice(0, 1400) : s; let q = srcs.get(key);
-      if (q === undefined) {
-        const L = []; for (const m of s.matchAll(/\/src\/([\w./-]+?):(\d+):\d+/g)) { const f = m[1].replace(/^(city|world|core|systems)\//, "") + ":" + m[2]; if (!/vendor/.test(f) && L[L.length - 1] !== f) L.push(f); if (L.length >= 4) break; }
-        srcs.set(key, q = L.join(" < ") || "?");
-      }
-      srcOf.set(o, q);
+      const was = Error.prepareStackTrace; Error.prepareStackTrace = sites; const cs = new Error().stack; Error.prepareStackTrace = was;
+      let q = "", n = 0, last = ""; for (let i = 0; i < cs.length && n < 4; i++) { const f = name(cs[i].getFileName()); if (!f) continue; const l = f + ":" + cs[i].getLineNumber(); if (l === last) continue; q += (n ? " < " : "") + l; last = l; n++; }
+      let k = srcs.get(q); if (k === undefined) srcs.set(q, k = q || "?"); srcOf.set(o, k);      // (one string for all that come from there)
     }
     return add.apply(this, arguments);
   };
@@ -61,13 +59,24 @@ const srcs = new Map(), srcOf = new WeakMap(), base = (arg("--root", ROOT) + "/s
 const srcFor = (o) => { for (let p = o; p; p = p.parent) { const s = srcOf.get(p); if (s && s !== "?") return s; } return "?"; };
 // nothing is merged: a mesh stays the one its builder made
 for (const k of ["batchStaticUnder", "instanceStaticUnder"]) C[k] = () => null;
+// ... and keeps its vertices (given to a card that is not there they read back as zeros)
+for (const k of ["gpuOnlyAttrs", "freeStaticArrays"]) if (C[k]) C[k] = () => 0;
 
+// (nobody in the street: the people are not what is asked about, and they are half the memory)
+if (C.CITY && !flag("--people")) { C.CITY.peds = 0; C.CITY.cops = 0; C.CITY.traffic = 0; }
 const A = await startRun(G, { origin: "exec" });
 const P = C.player;
 const put = () => { P._aircraft = null; P.pos.x = X; P.pos.z = Z; P.pos.y = (C.floorAt ? C.floorAt(X, Z, 3) : 0) || 0; P.vy = 0; P.hp = 100; const ch = C.playerChar && C.playerChar.group; if (ch) ch.position.copy(P.pos); if (C.camera) C.camera.position.set(X + 4, P.pos.y + 2.2, Z - 4); };
 for (let i = 0; i < FRAMES; i += 10) { put(); await G.play(10); }
 // (a planned city's near buildings are built a slice a frame, city/metro.js: all of them now)
 if (C.metroStream && C.metroStream.pump) for (let i = 0; i < 600 && C.metroStream.pump(60); i++) if (i % 20 === 19) { put(); await G.play(1); }
+// (and its near tile here whatever the streamer thinks of a player it cannot see walk)
+let nearTiles = 0;
+for (const M of C.metroCities || []) for (const t of M.tiles || []) {
+  if (!(t.x0 < X + R && t.x1 > X - R && t.z0 < Z + R && t.z1 > Z - R) || !C.metroStream) continue;
+  C.metroStream.buildPart(M, t, "gnd"); C.metroStream.buildPart(M, t, "fab"); nearTiles++;
+  for (const q of [t.fab && t.fab.mesh, t.gnd && t.gnd.mesh]) for (let p = q; p && p !== C.scene; p = p.parent) p.visible = true; if (t.fab && t.fab.far) t.fab.far.visible = false;
+}
 if (C.cityFlushPools) C.cityFlushPools();
 C.scene.updateMatrixWorld(true); A.root.updateWorldMatrix(true, true);
 const near = (x, z, m) => Math.hypot(x - X, z - Z) < R + (m || 0);
@@ -81,7 +90,7 @@ const moving = new Set();
 for (const L of [C.cityPeds, C.cityCars, C.cityCops, C.npcs, C.cityAnimals, C.cityBoats, C.cityAircraft]) for (const a of L || []) { const g = a && (a.group || (a.char && a.char.group) || a.mesh); if (g) moving.add(g); }
 if (C.playerChar && C.playerChar.group) moving.add(C.playerChar.group);
 // (whole words where a word hides in another: a mooring is no ring, a seat no sea, a drain no rain)
-const SKIP = /crowd|corona|glow|halo|cloud|smoke|shadow|decal|terrain|grass|pointer|marker|lens-?flare|light-?beam|(^|[^a-z])(ring|fx|sea|star|stars|rain|river|sky|bird|birds|dust|trail|foam|water|spark|sparks|ground)([^a-z]|$)/i;
+const SKIP = /crowd|corona|glow|halo|cloud|smoke|shadow|decal|terrain|grass|pointer|marker|lens-?flare|light-?beam|(^|[^a-z])ring$|(^|[^a-z])(fx|sea|star|stars|rain|river|sky|bird|birds|dust|trail|foam|water|spark|sparks|ground)([^a-z]|$)/i;
 const why = (o) => {      // (what it is, when it is not a thing standing there)
   for (let p = o; p; p = p.parent) {
     if (moving.has(p)) return "people and cars";
@@ -102,15 +111,18 @@ function split(o, M, tag) {
   const g = o.geometry, p = g.attributes.position, n = p.count, I = g.index, nT = (I ? I.count : n) / 3 | 0;
   if (!p.array && !p.isInterleavedBufferAttribute) return;
   const W = new Float32Array(n * 3); for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, i).applyMatrix4(M); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
+  // only the triangles round here (a planned city's tile is 800 m of buildings in one mesh)
+  const T3 = []; for (let t = 0; t < nT; t++) { const a = (I ? I.getX(t * 3) : t * 3), b = (I ? I.getX(t * 3 + 1) : t * 3 + 1), c = (I ? I.getX(t * 3 + 2) : t * 3 + 2), x0 = Math.min(W[a * 3], W[b * 3], W[c * 3]), x1 = Math.max(W[a * 3], W[b * 3], W[c * 3]), z0 = Math.min(W[a * 3 + 2], W[b * 3 + 2], W[c * 3 + 2]), z1 = Math.max(W[a * 3 + 2], W[b * 3 + 2], W[c * 3 + 2]); if (x1 < X - R - 30 || x0 > X + R + 30 || z1 < Z - R - 30 || z0 > Z + R + 30) continue; T3.push(a, b, c); }
+  const nL = T3.length / 3; if (!nL) return;
   // weld by place, join by triangle
-  const weld = new Map(), id = new Int32Array(n), par = []; const find = (i) => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
-  for (let i = 0; i < n; i++) { const k = Math.round(W[i * 3] * 500) + "," + Math.round(W[i * 3 + 1] * 500) + "," + Math.round(W[i * 3 + 2] * 500); let w = weld.get(k); if (w === undefined) { w = par.length; par.push(w); weld.set(k, w); } id[i] = w; }
-  const at = (t, k) => (I ? I.getX(t * 3 + k) : t * 3 + k);
-  for (let t = 0; t < nT; t++) { const a = find(id[at(t, 0)]), b = find(id[at(t, 1)]), c = find(id[at(t, 2)]); par[b] = a; par[find(c)] = find(a); }
+  const weld = new Map(), id = new Int32Array(n).fill(-1), par = []; const find = (i) => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
+  for (const i of T3) { if (id[i] >= 0) continue; const k = Math.round(W[i * 3] * 500) + "," + Math.round(W[i * 3 + 1] * 500) + "," + Math.round(W[i * 3 + 2] * 500); let w = weld.get(k); if (w === undefined) { w = par.length; par.push(w); weld.set(k, w); } id[i] = w; }
+  const at = (t, k) => T3[t * 3 + k];
+  for (let t = 0; t < nL; t++) { const a = find(id[at(t, 0)]), b = find(id[at(t, 1)]), c = find(id[at(t, 2)]); par[b] = a; par[find(c)] = find(a); }
   // two passes: every part's box, then the triangles' own boxes of the big ones
   // (a big part is asked by its triangles: a fence round a yard holds nothing in it)
-  const by = new Map(), root = new Int32Array(nT);
-  for (let t = 0; t < nT; t++) {
+  const by = new Map(), root = new Int32Array(nL);
+  for (let t = 0; t < nL; t++) {
     const r = root[t] = find(id[at(t, 0)]); let e = by.get(r); if (!e) by.set(r, e = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9, n: 0, tri: null, big: false, o, tag }); e.n++;
     for (let k = 0; k < 3; k++) { const q = at(t, k) * 3, x = W[q], y = W[q + 1], z = W[q + 2]; if (x < e.x0) e.x0 = x; if (x > e.x1) e.x1 = x; if (y < e.y0) e.y0 = y; if (y > e.y1) e.y1 = y; if (z < e.z0) e.z0 = z; if (z > e.z1) e.z1 = z; }
   }
@@ -120,7 +132,7 @@ function split(o, M, tag) {
     e.big = (e.x1 - e.x0 > 2.5 && e.z1 - e.z0 > 2.5 || Math.max(e.x1 - e.x0, e.y1 - e.y0, e.z1 - e.z0) > 6) && e.n > 1;
     if (e.big) { e.tri = new Float32Array(e.n * 6); mine.set(r, 0); } parts.push(e);
   }
-  if (mine.size) for (let t = 0; t < nT; t++) {
+  if (mine.size) for (let t = 0; t < nL; t++) {
     const w = mine.get(root[t]); if (w === undefined) continue; const q = by.get(root[t]).tri;
     for (let a = 0; a < 3; a++) { const p0 = W[at(t, 0) * 3 + a], p1 = W[at(t, 1) * 3 + a], p2 = W[at(t, 2) * 3 + a]; q[w + a * 2] = Math.min(p0, p1, p2); q[w + a * 2 + 1] = Math.max(p0, p1, p2); }
     mine.set(root[t], w + 6);
@@ -146,11 +158,12 @@ each(C.scene, (o) => {
   meshes.push(o); split(o, o.matrixWorld, tag);
 });
 { let w = 0; for (const e of parts) if (!e.tri || e.tri.length) parts[w++] = e; parts.length = w; }      // (a long one whose triangles are all elsewhere)
+function planned() { let n = 0, best = null, bd = 1e9; for (const M of C.metroCities || []) for (const b of (M.plan && M.plan.bldgs) || []) { const d = Math.hypot(b.x - X, b.z - Z); if (d < R + 8) n++; if (d < bd) { bd = d; best = b; } } return n + " buildings planned here" + (best ? " (nearest " + Math.round(best.x) + "," + Math.round(best.z) + ")" : ""); }
 // (is the place there? its recorded buildings, standing or put away)
 const inScene = (o) => { for (let p = o; p; p = p.parent) if (p === C.scene) return true; return false; };
 const recorded = (A.root.userData.shells || []).filter((b) => b && b.group && near(b.ox, b.oz)), up = recorded.filter((b) => { for (let p = b.group; p; p = p.parent) { if (off(p)) return false; if (p === C.scene) return true; } return false; });
 if (up.length < recorded.length) for (const b of recorded.filter((q) => !up.includes(q)).slice(0, 5)) { let t = b.group, vis = []; while (t.parent) { if (t.visible === false) vis.push(t.name || t.type); t = t.parent; } say("    not standing: " + Math.round(b.ox) + "," + Math.round(b.oz) + " st " + b.storeys + ", top of its tree " + (t === C.scene ? "the scene" : t.name || t.type) + (vis.length ? ", hidden at " + vis.join(" < ") : "")); }
-say("  buildings recorded here " + recorded.length + ", standing " + up.length + "; slice " + (C.slice ? Math.round(C.slice.x) + "," + Math.round(C.slice.z) + " keeps " + Math.round(C.slice.keepR()) + " m" : "none"));
+say("  buildings recorded here " + recorded.length + ", standing " + up.length + (nearTiles ? ", planned-city tiles built " + nearTiles + ", " + planned() : "") + "; slice " + (C.slice ? Math.round(C.slice.x) + "," + Math.round(C.slice.z) + " keeps " + Math.round(C.slice.keepR()) + " m" : "none"));
 say(WORLD + " " + [X, Z, R].join(",") + " " + DEVICE + ": " + ((Date.now() - t0) / 1000).toFixed(0) + " s, " + meshes.length + " meshes in " + parts.length + " parts, " + G.errors.length + " script errors" + (wide.length ? "; world-wide, not asked: " + [...new Set(wide)].slice(0, 6).join(", ") : ""));
 for (const e of [...new Set(G.errors.map((x) => x.split("\n")[0].slice(0, 180)))].slice(0, 6)) say("  error: " + e);
 
