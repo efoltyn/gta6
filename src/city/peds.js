@@ -409,8 +409,19 @@
   // dynasty rule) instead of a fresh random one.
   function name(r, gender) {
     const pool = gender === "f" ? FIRST_F : gender === "m" ? FIRST_M : FIRST;
-    return pick(pool, r()) + " " + pick(SURNAMES, r());
+    return CBZ.cityNamePair(pick(pool, r()), SURNAMES, (r() * SURNAMES.length) | 0);
   }
+  /* NOBODY HERE IS A REAL PLAYER, SINGER OR ACTOR. First and last names are drawn
+     apart, and now and then they make somebody who exists: the radio read two of
+     them out among the dead. A pair on this list takes the next surname. (The gangs'
+     lists, city/gangs.js, were rewritten for the same reason: there it was most of them.) */
+  const SOMEBODY = new Set(["Rosa Salazar", "Ray Park", "Ivy Park", "Rosa Diaz", "Ray Romano", "Ray Quinn", "Ray Boyd", "Marcus Banks", "Marcus Webb", "Marcus Stone", "Carlos Reyes", "Carlos Diaz", "Carlos Vega",
+    "Carlos Costa", "Carlos Cruz", "Carlos Salas", "Omar Vega", "Omar Cruz", "Omar Reyes", "Eddie Diaz", "Eddie Reyes", "Eddie Cruz", "Nico Diaz", "Trey Boyd", "Malik Boyd", "Tyrone Boyd", "Darnell Boyd", "Cedric Boyd", "Jerome Boyd", "Marcus Boyd",
+    "Marcus Gaines", "Andre Gaines", "Reggie Gaines", "Marcus Pruitt", "Rex Reyes", "Marco Reyes", "Sal Romano"]);
+  CBZ.cityNamePair = function (first, list, i) {
+    for (let k = 0; k < list.length && SOMEBODY.has(first + " " + list[i]); k++) i = (i + 1) % list.length;
+    return first + " " + list[i];
+  };
 
   // Scream audio is intentionally disabled. Panic/fear behavior still runs, but
   // the human scream sample was too intrusive during city chaos.
@@ -4575,6 +4586,8 @@
      A man on the floor is out of the fight. */
   function struck(att, tgt, down) {
     if (!tgt || tgt.dead || !att) return;
+    // A STRAY ROUND OF HIS OWN SIDE IS AN ACCIDENT, not an attack (city/ownhouse.js)
+    if (CBZ.ownStray && CBZ.ownStray(att, tgt)) { CBZ.ownSorry(att, tgt); if (down) tgt.rage = null; else tgt.fear = Math.min(10, (tgt.fear || 0) + 1); return; }
     // WHO YOU STARTED ON: your dog (city/dogbrain.js) and anyone else on
     // your side reads this stamp to join in
     if (att.isPlayer || att === CBZ.player || (CBZ.city && att === CBZ.city.playerActor)) tgt._pHitT = CBZ.now;
@@ -4679,7 +4692,7 @@
     else if (res) {
       if (!res.blocked && (out === "knockdown" || (!V && rng() < 0.3))) res.reaction = "knockdown";
     } else if (melee || !streetShot(tgt, fx, fz, _hurtWP, 0.9)) { if (CBZ.body) CBZ.body.hit(tgt, { fromX: fx, fromZ: fz, force: 3 }); }
-    if (!lawfulSecurityAct(att, tgt) && CBZ.cityNpcOffense) CBZ.cityNpcOffense(att, melee ? 18 : 36, "assault");
+    if (!lawfulSecurityAct(att, tgt) && !(CBZ.ownStray && CBZ.ownStray(att, tgt)) && CBZ.cityNpcOffense) CBZ.cityNpcOffense(att, melee ? 18 : 36, "assault");
   }
   /* A HIT FROM THE WORLD'S BUS (CBZ.hurtWorldActor on the islands: a blast,
      a car, a falling wall, a hand of yours from the island's verbs). Gang
@@ -4922,7 +4935,8 @@
     // brain (crew, rage, reprisal) routed here. The grappled state already
     // suppressed itself via attackCD; this covers cuffed/escorted/in_vehicle.
     if (att.attackCD > 0 || !tgt || tgt.dead || att.restraint) return;
-    if (colleagues(att, tgt)) { if (att.rage === tgt) { att.rage = null; if (att.state === "fight") att.state = "idle"; } att.attackCD = 0.5; return; }
+    const own = !att._order && CBZ.ownHouse ? CBZ.ownHouse(att, tgt) : "";      // (city/ownhouse.js: nobody of one house shoots at his own)
+    if (colleagues(att, tgt) || own === "house" || (own && att.armed)) { if (att.mem === tgt) att.mem = null; if (att.rage === tgt) { att.rage = null; if (att.state === "fight") att.state = "idle"; } att.attackCD = 0.5; return; }
     // your hands are up: whoever carries the state's gun keeps it on you, silent (city/wayout.js)
     if (tgt.isPlayer && CBZ.cityHandsUp && CBZ.cityHandsUp() && (stateMan(att) || att.kind === "security")) { if (att.armed && CBZ.actorAimAt) CBZ.actorAimAt(att, tgt); att.attackCD = 0.3; return; }
     const dx = att.pos.x - tgt.pos.x, dz = att.pos.z - tgt.pos.z;
@@ -5217,7 +5231,7 @@
       }
       if (shared && n >= 3 && !shared.dead) {
         const ds = Math.hypot(shared.pos.x - ped.pos.x, shared.pos.z - ped.pos.z);
-        if (ds < 22) { ped.rage = shared; ped.state = "fight"; ped.target.set(shared.pos.x, 0, shared.pos.z); return true; }
+        if (ds < 22 && !(CBZ.ownHouse && CBZ.ownHouse(ped, shared))) { ped.rage = shared; ped.state = "fight"; ped.target.set(shared.pos.x, 0, shared.pos.z); return true; }
       }
     }
     return false;
@@ -6802,6 +6816,7 @@
     if (threatened && CBZ.cityBrain) {
       // origin of the threat: a remembered offender if we have one, else the
       // player if he's the hot one close by, else the panic's own centre.
+      if (ped.mem && CBZ.ownHouse && CBZ.ownHouse(ped, ped.mem) === "house") ped.mem = null;        // (one of his own: city/ownhouse.js)
       const memT = (ped.mem && !ped.mem.dead && ped.mem.pos) ? ped.mem : null;
       let src = memT, thx, thz;
       if (memT) { thx = memT.pos.x; thz = memT.pos.z; }

@@ -365,6 +365,7 @@
       }
       case "fight": {
         if (!src) return false;
+        if (CBZ.ownHouse && CBZ.ownHouse(p, src) === "house") return perform(p, "freeze", th);        // (his own people: city/ownhouse.js)
         const sp = posOf(src);
         // SQUARING UP IS NOT SWINGING: an unarmed, merely bold body closes and
         // threatens first (confront) and only commits once that dwell lapses
@@ -382,6 +383,7 @@
       }
       case "intervene": {
         if (!src) return false;
+        if (CBZ.ownHouse && CBZ.ownHouse(p, src) === "house") return perform(p, "freeze", th);
         const sp = posOf(src);
         EXEC.face(p, sp.x, sp.z);
         const pr = (p._brain && p._brain.personality) || {};
@@ -1216,6 +1218,7 @@
       const it = list[i], m = it && it.actor, lvl = it && it.level;
       if (!m || m === victim || m.dead || m.controlled || m.companion || m.surrender || m.restraint || m.vendor || (m.ko || 0) > 0) continue;
       if (m.rage && !m.rage.dead && m.rage !== aggressor) continue;    // already in somebody else's fight
+      if (CBZ.ownHouse && CBZ.ownHouse(m, aggressor) === "house") continue;
       m.alarmed = Math.max(m.alarmed || 0, 4);
       if (lvl === "avoid") {
         // he would have come; at a gun he does not. Out of its line, and the
