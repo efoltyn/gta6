@@ -68,7 +68,7 @@
   }
   function save() { const w = CBZ.cityWorldEnsure ? safe(CBZ.cityWorldEnsure, null) : null; if (!w) return; w.called = C && { w: C.war, f: C.foe, t: C.total, o: C.over, n: C.fell.slice(-NAMES), l: C.list.map(function (q) { return [q.k, q.shop, q.n, q.s, q.told ? 1 : 0, q.day || 0]; }) }; if (CBZ.cityWorldMarkDirty) safe(CBZ.cityWorldMarkDirty); }
   function load() {
-    const o = W && W.called; if (C) C.list.forEach(dropCard); C = null; dropBoard(); her = null; if (!o || !o.w || !Array.isArray(o.l)) return;
+    const o = W && W.called; if (C) C.list.forEach(function (q) { dropCard(q); }); C = null; dropBoard(); her = null; if (!o || !o.w || !Array.isArray(o.l)) return;
     C = { war: o.w, foe: o.f, total: o.t | 0, fell: Array.isArray(o.n) ? o.n.slice() : [], over: o.o == null ? null : o.o, list: o.l.map(function (q) { return { k: q[0], shop: q[1], n: q[2], s: q[3], at: 0, told: !!q[4], day: q[5] }; }) };
   }
 
@@ -78,9 +78,11 @@
   /* The door point of a lot is 1.6 m inside; the front is where it is (glass, a pier, a shutter), so the card
      looks for it: one ray at the height of a man's chest, beside the doorway, from the pavement in. */
   function putCard(q) {
-    const l = shops().find(function (x) { return key(x) === q.k; }), d = l && l.building.door, A = CBZ.city && CBZ.city.arena; if (!d || !A || !A.root || !THREE || typeof document === "undefined") return;
-    const nx = d.nx || 0, nz = d.nz || 0, side = 1.15, y0 = CBZ.floorAt ? +safe(function () { return CBZ.floorAt(d.x, d.z, 80); }, 0) || 0 : 0, ox = d.x - nx * 3.4 + nz * side, oz = d.z - nz * 3.4 - nx * side, hit = { t: 0 };
-    const got = CBZ.rayColliders ? safe(function () { return CBZ.rayColliders(ox, y0 + 1.5, oz, nx, 0, nz, 2.6, hit); }, null) : null, t = got && hit.t > 0.3 ? hit.t : 1.65;
+    const l = q.lot || (q.lot = shops().find(function (x) { return key(x) === q.k; })), d = l && l.building.door, A = CBZ.city && CBZ.city.arena; if (!d || !A || !A.root || !THREE || typeof document === "undefined") return;
+    shutFront(q);
+    // (a hall with a drive-in has its shutter down: on that, in the middle of it)
+    const roll = q.roll, nx = roll ? roll.nx : d.nx || 0, nz = roll ? roll.nz : d.nz || 0, side = roll ? 0 : 1.15, y0 = CBZ.floorAt ? +safe(function () { return CBZ.floorAt(d.x, d.z, 80); }, 0) || 0 : 0, ox = roll ? roll.x - nx * 1.5 : d.x - nx * 3.4 + nz * side, oz = roll ? roll.z - nz * 1.5 : d.z - nz * 3.4 - nx * side, hit = { t: 0 };
+    const got = CBZ.rayColliders ? safe(function () { return CBZ.rayColliders(ox, y0 + 1.5, oz, nx, 0, nz, 2.6, hit); }, null) : null, t = roll ? 1.46 : got && hit.t > 0.3 ? hit.t : 1.65;
     const cv = document.createElement("canvas"); cv.width = 384; cv.height = 272; const x = sheet(cv, 384, 272); if (!x) return; const W2 = 192, dead = q.s === "dead", put = function (s, y, f) { x.font = f; x.fillText(s, W2, y, 340); };
     x.fillStyle = "#efe9d9"; x.fillRect(0, 0, 384, 272); x.fillStyle = "#1c1915"; if (dead) { x.fillRect(0, 0, 384, 14); x.fillRect(0, 258, 384, 14); } x.textAlign = "center"; put("CLOSED", 74, "bold 52px Georgia, serif");
     if (dead) { put(q.n, 142, "bold 32px Georgia, serif"); put("fell at the front.", 186, "30px Georgia, serif"); } else { put("Called up.", 130, "32px Georgia, serif"); put("Back when it is over.", 170, "30px Georgia, serif"); put(q.n, 226, "italic 28px Georgia, serif"); }
@@ -88,8 +90,30 @@
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.312), new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.name = "war-card";
     m.position.set(ox + nx * (t - 0.02), y0 + 1.5, oz + nz * (t - 0.02)); m.rotation.set(0, Math.atan2(-nx, -nz), 0); A.root.add(m); q.card = { m: m, tex: tex, s: q.s };
   }
-  function dropCard(q) { const c = q.card; q.card = null; if (!c) return; if (c.m.parent) c.m.parent.remove(c.m); c.tex.dispose(); c.m.geometry.dispose(); c.m.material.dispose(); }
-  function cards(P) { for (let i = 0; i < C.list.length; i++) { const q = where(C.list[i]), d = Math.hypot(q.x - P.x, q.z - P.z), on = away(q); if (q.card && (!on || d > 110 || q.card.s !== q.s)) dropCard(q); if (!q.card && on && d < 80) putCard(q); } }
+  /* THE SHOP IS SHUT AND LOOKS IT. Its door is locked, to the street and to you (buildings.js _ownerLock, _playerLock:
+     the way a house that is not yours is), a hall's shutter is down. What is in it is still in it: the door can be
+     kicked in like any other (realestate.js kickIn), loud, and a burglary. */
+  function shutFront(q) {
+    const b = q.lot && q.lot.building; if (!b || q.shutB === b) return; q.shutB = b;
+    (b.doors || []).forEach(function (dr) { if (!dr || dr.escape || dr._homeLot) return; dr._calledUp = q; dr._ownerLock = true; dr._playerLock = held; dr._kicked = false; dr.open = false; dr.stay = false; dr.hold = 0; });
+    const RB = b.rollBay, FO = CBZ.facadeOpenings, A = CBZ.city && CBZ.city.arena; if (!RB || !FO || !FO.faces || b.w == null || !A || !A.root || !THREE) return;
+    const f = FO.faces(b.w, b.d)[RB.s], ox = b.ox == null ? q.lot.cx : b.ox, oz = b.oz == null ? q.lot.cz : b.oz, p = f && FO.at(f, (RB.t0 + RB.t1) / 2, 0, 0, 1, 1, 1); if (!p) return;
+    const w = RB.t1 - RB.t0, h = RB.y1, nx = f.horiz ? 0 : -f.out, nz = f.horiz ? -f.out : 0, x = ox + p[0] + nx * 0.2, z = oz + p[2] + nz * 0.2, y = b.y0 || b.baseY || 0, G = new THREE.Group(), m = ink(0x7d868f), dark = ink(0x5d6268); G.name = "war-shutter";
+    const put = function (yy, hh, dd, zz, mm) { const o = new THREE.Mesh(new THREE.BoxGeometry(w - 0.06, hh, dd), mm); o.position.set(0, yy, zz); o.castShadow = yy > 1; o.receiveShadow = true; G.add(o); };
+    put(h / 2 + 0.06, h - 0.12, 0.05, 0, m); for (let i = 1, n = Math.round(h / 0.24); i < n; i++) put(0.06 + i * 0.24, 0.02, 0.03, 0.03, dark);
+    G.position.set(x, y, z); G.rotation.y = Math.atan2(-nx, -nz); A.root.add(G);
+    const hx = f.horiz ? w / 2 : 0.12, hz = f.horiz ? 0.12 : w / 2, col = { minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, y0: y, y1: y + h, ref: null, tag: "war:shutter" }; if (CBZ.colliders) { CBZ.colliders.push(col); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+    q.roll = { G: G, col: col, x: x - nx * 0.05, z: z - nz * 0.05, nx: nx, nz: nz };
+  }
+  function held(dr) { return !!(dr._calledUp && !dr._kicked); }
+  function openFront(q) {
+    const b = q.shutB, r = q.roll; q.shutB = q.roll = null; if (b) (b.doors || []).forEach(function (dr) { if (!dr || dr._calledUp !== q) return; dr._calledUp = null; dr._ownerLock = false; dr._playerLock = null; dr._kicked = false; });
+    if (r) { if (r.G.parent) r.G.parent.remove(r.G); r.G.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); const i = CBZ.colliders ? CBZ.colliders.indexOf(r.col) : -1; if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
+  }
+  function fronts() { return C ? C.list.filter(function (q) { return q.shutB; }).map(function (q) { return q.lot; }) : []; }
+  function dropCard(q, all) { if (all !== false) openFront(q); const c = q.card; q.card = null; if (!c) return; if (c.m.parent) c.m.parent.remove(c.m); c.tex.dispose(); c.m.geometry.dispose(); c.m.material.dispose(); }
+  function cards(P) { for (let i = 0; i < C.list.length; i++) { const q = where(C.list[i]), d = Math.hypot(q.x - P.x, q.z - P.z), on = away(q); if (q.card && (!on || d > 110 || q.card.s !== q.s)) dropCard(q, !on);       // (you walk off: the card goes, the lock stays)
+      if (!on && q.shutB) openFront(q); if (!q.card && on && d < 80) putCard(q); } }
   // the nearest shut one within a street of a clerk
   function nextDoor(v) { const l = v && v.vendor; if (!C || !l || v.dead) return null; let best = null, bd = 90; for (let i = 0; i < C.list.length; i++) { const q = where(C.list[i]), d = Math.hypot(q.x - l.cx, q.z - l.cz); if (d < bd && away(q)) { bd = d; best = q; } } return best; }
   let asked = false;
@@ -148,9 +172,11 @@
   /* SHE SPEAKS TO HIM. On a phone what a person has to say stood behind a tap on her, and what stood in the
      open was Tackle, Shove, Punch, Grab. So when the President comes up to her she says it, and his answers
      are the buttons (campaign_ui.js say: the row on glass, E and hold E on a keyboard). */
+  // the question that stands now, on glass or on a keyboard, and who asked it
+  function asking(U) { const S = U.state ? safe(U.state, null) : null, D = S && S.dialogue; if (D && D.choices && D.choices.length) return D; return safe(U.replies, null); }
   function UI() { const U = CBZ.campaignUI; return U && U.say && U.replies ? U : null; }
   function speaks(P) {
-    const U = UI(), p = her && her.p; if (!U || !p || p.dead || !seat()) return; const d = Math.hypot(P.x - p.pos.x, P.z - p.pos.z), R = safe(U.replies, null);
+    const U = UI(), p = her && her.p; if (!U || !p || p.dead || !seat()) return; const d = Math.hypot(P.x - p.pos.x, P.z - p.pos.z), R = asking(U);
     if (her.asking) { if (d > 9 && R && R.actor === p && U.clearDialogue) { her.asking = false; her.askT = T; safe(U.clearDialogue); } return; }      // (he walks on: that is an answer too)
     if (d > 4.2 || R || her.cold || her.askT != null && T - her.askT < 15) return;
     const me = her, line = her.told ? "You sent him. I want you to know his name." : "My " + her.q.n.split(" ")[0] + " had " + her.q.shop + ". He was no soldier."; her.told++; her.asking = true; her.askT = T;
@@ -167,7 +193,7 @@
     const w = war(), P = you(); if (!P) return;
     if (w && (!C || C.war !== w.id)) { if (shops().length) begin(w); } else if (!w && C && C.over == null) peace();
     if (!C) return;
-    if (C.over != null && day() - C.over >= SHUT_DAYS + 4 && !board && !her) { C.list.forEach(dropCard); C = null; save(); return; }
+    if (C.over != null && day() - C.over >= SHUT_DAYS + 4 && !board && !her) { C.list.forEach(function (q) { dropCard(q); }); C = null; save(); return; }
     cards(P);
     // the board, while there are names on it and you are in the part of town
     const at = C.fell.length ? hall() : null, d = at ? Math.hypot(at.x - P.x, at.z - P.z) : 1e9;
@@ -181,5 +207,5 @@
   function listen() { const P = CBZ.presidency; if (heard || !P || !P.on) return; heard = true; P.on("battle-ended", function (e) { if (e && C && e.warId === C.war && e.dead) lost(Math.round(e.dead[home()] || 0)); }); }
   function step(dt) { T += dt; acc += dt; if (acc < 0.5) return; acc = 0; if (!CBZ.game || CBZ.game.mode !== "city") return; const w = CBZ.cityWorldEnsure ? safe(CBZ.cityWorldEnsure, null) : null; if (w !== W) { W = w; load(); } listen(); neighbours(); look(); }      // (another life: another list)
   if (CBZ.onUpdate) CBZ.onUpdate(46.48, step);
-  CBZ.warCalled = { shut: shut, step: step, state: function () { return C ? { war: C.war, total: C.total, over: C.over, called: C.list.map(function (q) { return { shop: q.shop, name: q.n, state: q.s, gone: T >= q.at, told: q.told, card: q.card ? { x: q.card.m.position.x, y: q.card.m.position.y, z: q.card.m.position.z } : null }; }), names: C.fell.slice(), board: board ? { x: board.x, z: board.z, h: board.h } : null, mother: her ? { name: her.p.name, of: her.q.n, x: her.p.pos.x, z: her.p.pos.z } : null } : null; } };
+  CBZ.warCalled = { shut: shut, fronts: fronts, step: step, state: function () { return C ? { war: C.war, total: C.total, over: C.over, called: C.list.map(function (q) { return { shop: q.shop, name: q.n, state: q.s, gone: T >= q.at, told: q.told, card: q.card ? { x: q.card.m.position.x, y: q.card.m.position.y, z: q.card.m.position.z } : null }; }), names: C.fell.slice(), board: board ? { x: board.x, z: board.z, h: board.h } : null, mother: her ? { asking: !!her.asking, name: her.p.name, of: her.q.n, x: her.p.pos.x, z: her.p.pos.z } : null } : null; } };
 })();

@@ -130,8 +130,13 @@ function begin(asBench) {
   ORDER.red = ORDER.blue = "advance";
   if (!asBench && Q.get("hold") !== "0") {      // ?hold=0: the old meeting engagement, always
     const menRed = CBZ.battleRoster.has(SET.redU, "men"), menBlue = CBZ.battleRoster.has(SET.blueU, "men");
-    if (menBlue && SET.redN >= SET.blueN * 1.5) ORDER.blue = "hold";
-    else if (menRed && SET.blueN >= SET.redN * 1.5) ORDER.red = "hold";
+    /* HEADS ARE NOT STRENGTH. Two infantry fighting vehicles with eighteen men were "outnumbered" by thirty rifles
+       and told to hold; the thirty, who can do nothing to them, stayed out of their sight: ten minutes and not a
+       shot. A hull counts for what it is felt to be worth (vehicles.js _w: a tank a squad). */
+    const weight = function (t, n) { let w = 0; for (let i = 0; i < n; i++) { const d = i < 400 && typeof vehDef === "function" && CBZ.unitKit && CBZ.unitKit.kindOf(unitIdAt(t, i)) === "vehicle" ? vehDef(unitIdAt(t, i)) : null; w += d && d.stats ? Math.max(2, (d.stats.armour && d.stats.armour.front >= 8 ? 12 : 4)) : 1; } return w; };
+    const wr = weight("red", SET.redN), wb = weight("blue", SET.blueN);
+    if (menBlue && wr >= wb * 1.5) ORDER.blue = "hold";
+    else if (menRed && wb >= wr * 1.5) ORDER.red = "hold";
   }
   // ?hold=a|b: that side holds its ground whatever the numbers (an ambush waits)
   if ((Q.get("hold") === "a" || Q.get("hold") === "b")) { ORDER.red = Q.get("hold") === "a" ? "hold" : "advance"; ORDER.blue = Q.get("hold") === "b" ? "hold" : "advance"; }
@@ -309,7 +314,9 @@ function sunRig(dir) {
       sc.near = 20; sc.far = D * 2;
       sc.updateProjectionMatrix();
       const texel = span * 2 / (sun.shadow.mapSize.width || 2048);
-      sun.shadow.bias = -0.0004;
+      // IN METRES. The bias is a share of the light's depth (1380 m here): at 0.0004 every shadow began
+      // 55 cm away from the boots that cast it, and men and trucks seemed to float over the sand.
+      sun.shadow.bias = -(0.015 + texel * 0.4) / (sc.far - sc.near);
       sun.shadow.normalBias = texel * 1.6;
     }
   }, { order: 50 });

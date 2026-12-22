@@ -1310,7 +1310,7 @@
       unwait(g);
       if (gMode[g] !== MODE.WALK && gMode[g] !== MODE.CROSS && gMode[g] !== MODE.DOOR_IN && !rejoin(g)) continue;
       // each in his own time: a mother with a child is slower than two students
-      gSpd[g] = (hasKid(g) ? 2.5 : 3.3) + 0.7 * ((gSer[g] * 37 % 11) / 11);
+      gSpd[g] = (hasKid(g) ? 3.2 : 4.1) + 0.9 * ((gSer[g] * 37 % 11) / 11);
       if (gMode[g] === MODE.WALK) pickGoal(g);
     }
   }
