@@ -139,5 +139,37 @@
     }
     return{x,z,face};
   };
+  /* ... AND NOT IN A HOUSE. The towns' own cars are typed as numbers (towns.js `park`), and
+     the streets were laid out anew under them: a cab stood in the lobby of Rivergate's bank,
+     a truck in a kitchen in Pinecrest, seventeen in all. So a car is asked when it is set
+     down, with every wall standing: clear of the houses by the plan and of everything solid,
+     or it goes to the nearest free piece of kerb, along the street, off the crossings and
+     clear of the corners. No such place within 140 m: no car. */
+  F.carFits=(i,x,z,face,others)=>{
+    const lay=F.layoutOf(i),L=2.5,W=1.05,s=Math.sin(face),c=Math.cos(face),ex=L*Math.abs(s)+W*Math.abs(c),ez=L*Math.abs(c)+W*Math.abs(s);
+    // (a box that lies square, against the car's own turned one)
+    const meets=(x0,x1,z0,z1)=>{const dx=(x0+x1)/2-x,dz=(z0+z1)/2-z,hx=(x1-x0)/2,hz=(z1-z0)/2;return Math.abs(dx)<hx+ex&&Math.abs(dz)<hz+ez&&Math.abs(dx*s+dz*c)<L+hx*Math.abs(s)+hz*Math.abs(c)&&Math.abs(dx*c-dz*s)<W+hx*Math.abs(c)+hz*Math.abs(s);};
+    if(lay)for(const l of lay.lots.concat(lay.dead))if(meets(l.cx-l.w/2,l.cx+l.w/2,l.cz-l.d/2,l.cz+l.d/2))return false;
+    for(const k of (C.queryCollidersNear?C.queryCollidersNear(x,z,L+W,[]):C.colliders)||[])if(k&&(k.y0||0)<1.3&&(k.y1==null||k.y1>.45)&&meets(k.minX,k.maxX,k.minZ,k.maxZ))return false;
+    for(const q of others||[])if(Math.abs(q.x-x)<6.5&&Math.abs(q.z-z)<6.5&&(q.x-x)**2+(q.z-z)**2<36)return false;
+    return true;
+  };
+  F.kerbFor=(i,x,z,face,others)=>{
+    const k=F.atKerb(i,x,z,face);if(F.carFits(i,k.x,k.z,k.face,others))return k;
+    const w=F.walks(i),lay=F.layoutOf(i);if(!w||!lay)return null;
+    const lanes=lay.lanes.map(l=>({name:l.name,half:l.half,G:segs(l.pts)})),spots=[];
+    for(const [a,b,kind,r] of w.edges){
+      const A=w.nodes[a],B=w.nodes[b],l=Math.hypot(B[0]-A[0],B[1]-A[1]),R=w.rings[r];if(kind||l<6||!R||!lanes.some(q=>q.name===R.name))continue;
+      const ux=(B[0]-A[0])/l,uz=(B[1]-A[1])/l,v=-(R.hw+1.3);                                      // (the street is on the path's left)
+      for(let u=3;u<=l-3;u+=1.5){const px=A[0]+ux*u-uz*v,pz=A[1]+uz*u+ux*v,d=(px-x)**2+(pz-z)**2;if(d<140*140)spots.push([d,px,pz,Math.atan2(ux,uz),R.name]);}
+    }
+    spots.sort((p,q)=>p[0]-q[0]);
+    for(const [,px,pz,f,name] of spots){
+      if(lanes.some(q=>q.name!==name&&within(q.G,px,pz,q.half+4)))continue;                       // the mouth of another street
+      const c=F.atKerb(i,px,pz,f);if(Math.hypot(c.x-px,c.z-pz)>.3)continue;                       // a crossing
+      if(F.carFits(i,px,pz,f,others))return{x:px,z:pz,face:f};
+    }
+    return null;
+  };
   C.walkTowns=F.places.map((p,i)=>i).filter(i=>F.hasLayout(i)).map(i=>({key:"town:"+i,id:i,name:F.places[i][0],get rect(){return F.layoutOf(i).rect;},walks:()=>F.walks(i)}));
 })(window.CBZ);
