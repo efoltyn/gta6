@@ -867,7 +867,7 @@
   function hookExecTrigger() {
     if (_execHooked || !CBZ.onUpdate) return;
     _execHooked = true;
-    CBZ.onUpdate(5.5, function () {
+    const near = function () {
       if (!_pendingExec.length) return;
       const g = CBZ.game;
       if (g && g.mode !== "city") return;
@@ -883,7 +883,9 @@
           rec.build();
         }
       }
-    });
+    };
+    CBZ.onUpdate(5.5, near);
+    if (CBZ.atStart) CBZ.atStart(near);                       // (config.js: from the menu, round where he will stand)
   }
   if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
     const sameB = function (b1, b2) { return b1 && b2 && (b1 === b2 || (Math.abs((b1.ox || 0) - (b2.ox || 0)) < 0.05 && Math.abs((b1.oz || 0) - (b2.oz || 0)) < 0.05)); };

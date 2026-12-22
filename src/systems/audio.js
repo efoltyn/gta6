@@ -561,6 +561,20 @@
       if (p && typeof p.then === "function") p.then(resolve, reject);
     });
   }
+  /* A SOUND IS DECODED AGAIN, NOT KEPT FOR EVER. One second of it is 384 KB, and after an
+     hour every cue you had ever heard was still there, 40 to 70 MB of a phone's memory.
+     The last twelve megabytes heard stay; one that went is loaded like the first time. */
+  const KEEP_B = 12 * 1048576; let heldB = 0;
+  const pcm = (b) => (b ? b.length * b.numberOfChannels * 4 : 0);
+  function keep(file, buffer) {
+    buffers.set(file, buffer); if (!MOBILE_AUDIO) return;
+    heldB += pcm(buffer);
+    for (const k of buffers.keys()) { if (heldB <= KEEP_B || k === file) break; heldB -= pcm(buffers.get(k)); buffers.delete(k); }
+  }
+  function heard(file) {
+    const b = buffers.get(file); if (b && MOBILE_AUDIO) { buffers.delete(file); buffers.set(file, b); }      // (the last heard is the last to go)
+    return b;
+  }
   function load(file, attempt) {
     attempt = attempt || 0;
     if (buffers.has(file)) return Promise.resolve(buffers.get(file));
@@ -571,7 +585,7 @@
     }).then(decode).then(function (buffer) {
       // On mobile, never pin huge (>15s) uncompressed PCM tracks in WebAudio RAM
       // (a 76s siren decodes to ~29 MB of stereo Float32 PCM).
-      if (!(MOBILE_AUDIO && buffer && buffer.duration > 15)) buffers.set(file, buffer);
+      if (!(MOBILE_AUDIO && buffer && buffer.duration > 15)) keep(file, buffer);
       failed.delete(file);
       loading.delete(file);
       return buffer;
@@ -644,7 +658,7 @@
 
   function initAudio() {
     if (ctx) {
-      if (ctx.state === "suspended") ctx.resume();
+      if (ctx.state !== "running" && ctx.state !== "closed") ctx.resume();      // ("suspended"; an iPhone says "interrupted" too)
       return;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -912,7 +926,7 @@
     // Ricochet: real dry metallic impact tick + brief damped deflection zip (no cartoon whine)
     const metalFiles = [K + "impactMetal_light_000.m4a", K + "impactMetal_light_001.m4a", K + "impactMetal_medium_000.m4a"];
     const mf = choose(metalFiles);
-    const mb = buffers.get(mf);
+    const mb = heard(mf);
     if (mb) {
       first = playSample(mb, out, 0.42 * vol, 1.15 * j, t0);
     } else {
@@ -1319,7 +1333,7 @@
     if (MOBILE_AUDIO && STREAM_ON_MOBILE.test(file) && typeof Audio === "function") {
       return playStreamed(file, p, opts, onStart);
     }
-    const buffer = buffers.get(file);
+    const buffer = heard(file);
     if (!buffer) {
       // opts.onSource: a caller that must STOP a long cue (the tornado siren)
       // gets the source even when it starts late, after the decode

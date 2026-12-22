@@ -150,6 +150,8 @@
     if (!CBZ.CONFIG.CCTV_V1 || !b) return null;
     let s = sites.get(b);
     if (!s) {
+      // (a building that was freed with its district is watched by nobody: core/citystream.js letGo)
+      sites.forEach(function (q, k) { const u = k.group && k.group.userData; if (!u || !u._cbzFreed) return; sites.delete(k); const i = q.recs.indexOf(k); if (i >= 0) q.recs.splice(i, 1); if (!q.recs.length) { for (const c of q.cams) dropCam(c); q.cams.length = 0; const w = pendingSites.indexOf(q); if (w >= 0) pendingSites.splice(w, 1); } });
       s = { b: b, recs: [b], lot: null, name: null, cams: [], laid: false, room: null, interior: true, id: "site" + (++siteSerial) };
       sites.set(b, s);
       pendingSites.push(s);

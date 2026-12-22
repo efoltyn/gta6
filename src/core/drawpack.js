@@ -284,12 +284,15 @@
   let drawing = 0;
   const INDEX = {
     configurable: true, enumerable: true,
-    get: function () { const p = this._cbzPkPos; return !drawing && p && !p._cbzQ && !(p._cbzGO ? p._cbzArr : p._cbzLazyAttr || p.array) ? null : this._cbzPkArr; },
+    get: function () { const p = this._cbzPkPos; return !drawing && p && !p._cbzQ && !(p._cbzGO || p._cbzHeld ? p._cbzArr || p._cbzZ : p._cbzLazyAttr || p.array) ? null : this._cbzPkArr; },
     set: function (v) { if (v) this._cbzPkArr = v; },
   };
   function keepIndex(X, P, arr) {
     if (X._cbzUploaded) { freeGL(X); X._cbzUploaded = false; }
-    X._cbzPkArr = arr; X._cbzPkPos = P;
+    X._cbzPkPos = P;
+    // (it is only read when the lens has turned: between times it is held packed, core/heldpack.js, by the same door)
+    if (CBZ.arrayDoor && CBZ.held && !X._cbzPkIndex) { X._cbzZ = null; X._cbzHeld = true; Object.defineProperty(X, "_cbzPkArr", CBZ.arrayDoor); }
+    X._cbzPkArr = arr;
     if (!X._cbzPkIndex) { X._cbzPkIndex = true; Object.defineProperty(X, "array", INDEX); }
   }
 
@@ -606,7 +609,9 @@
   const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
   function drop(rec) { for (const k of ["m", "c", "i"].concat(rec.x ? rec.x.map((q) => "x_" + q) : [])) if (rec[k]) { freeGL(rec[k]); rec[k] = null; } }
 
-  function gone(e) { const o = e.target, rec = o._cbzPk; if (rec) { drop(rec); rec.k = -1; rec.pk = null; if (!rec.C) rec.epoch = -1; } if (o.geometry && o.geometry._cbzPoolOf === o) o.geometry._cbzPoolOf = null; }
+  // (its picks leave the card and are made again when it is next drawn: core/heldpack.js asks)
+  function letGo(o) { const rec = o._cbzPk; if (rec) { drop(rec); rec.k = -1; rec.pk = null; if (!rec.C) rec.epoch = -1; } }
+  function gone(e) { const o = e.target; letGo(o); if (o.geometry && o.geometry._cbzPoolOf === o) o.geometry._cbzPoolOf = null; }
 
   function putBack() {
     for (let i = 0; i < swapped.length;) {
@@ -631,7 +636,7 @@
   }
   function end() { V.on = false; V.cam = null; putBack(); }
   self.__cbzPack = ask;
-  const API = CBZ.drawPack = { leave: null, tune: TUNE, begin: begin, end: end, pack: pack, why: why, odd: oddOnes, stats: function () { return Object.assign({}, S); }, view: V };
+  const API = CBZ.drawPack = { leave: null, tune: TUNE, begin: begin, end: end, pack: pack, let: letGo, why: why, odd: oddOnes, stats: function () { return Object.assign({}, S); }, view: V };
 
   // round the renderer's own frame. A picture taken inside it (a mirror) gets the whole of everything
   function wrap(R) {

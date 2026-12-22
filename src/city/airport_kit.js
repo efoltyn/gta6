@@ -5170,7 +5170,7 @@
       // +100 m covers an airliner's half length and a turn of the head)
       const NEAR = function () { const S = CBZ.sight ? CBZ.sight() : null; return S && S.build < S.reach ? S.build + 100 : ((S && S.reach) || 400) + 150; };
       let acc = 1;
-      CBZ.onUpdate(41.65, function (dt) {
+      const come = function (dt) {
         if (CBZ.game && CBZ.game.mode !== "city") return;
         if (!laterFleet.length || !F.parent) return;
         if ((acc += dt || 0) < 1) return;
@@ -5185,7 +5185,9 @@
           laterFleet.splice(k, 1);
           try { q.place(); } catch (e) { try { console.error("[airfield] fleet", ap.id, e); } catch (e2) {} }
         }
-      });
+      };
+      CBZ.onUpdate(41.65, come);
+      if (CBZ.atStart) CBZ.atStart(function () { come(1); });         // (config.js: from the menu, round where he will stand)
     }
 
     yield;
