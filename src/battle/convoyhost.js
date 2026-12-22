@@ -140,6 +140,7 @@ function convoySeat(man, u) {
   const s = CBZ.vehicleDrive.seat(u.seats, man, "passenger");
   if (!s) return false;
   man.cvTask = null; man.cvRide = null;
+  if (STORE && man.row != null && man.row >= 0) { STORE.cols.life[man.row] = 3; STORE.free(man.row); man.row = null; }       // (off the field, off its books: vehicles.js vehPutOnField)
   vehStow(man);
   man.inVeh = u;
   man.pos.set(u.pos.x, u.pos.y, u.pos.z);

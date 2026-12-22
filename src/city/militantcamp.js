@@ -683,6 +683,6 @@
   }
   if (CBZ.onAlways) CBZ.onAlways(61.3, tick);
 
-  CBZ.militantCamp = { sites: sites, build: build, camps: camps, lights: lights, ground: ground, hulk: hulk, bags: bags, tyres: tyres, drum: drum, track: track, frameOf: frameOf, findPath: findPath, oldTrack: oldTrack, drawn: drawn, dressTruck: dressTruck, mats: function () { mats(); return { solid: matS, canvas: matC, rut: matR }; }, NAME: "the Kites",
+  CBZ.militantCamp = { sites: sites, build: build, camps: camps, lights: lights, ground: ground, hulk: hulk, bags: bags, tyres: tyres, drum: drum, tent: tent, TENT: TENT, track: track, frameOf: frameOf, findPath: findPath, oldTrack: oldTrack, drawn: drawn, dressTruck: dressTruck, mats: function () { mats(); return { solid: matS, canvas: matC, rut: matR }; }, NAME: "the Kites",
     reset: function () { camps.length = 0; } };
 })();

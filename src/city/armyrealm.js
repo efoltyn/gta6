@@ -118,9 +118,18 @@ function cwLayout(F) {
     else { const row = (s.k / mcols) | 0, col = s.k % mcols; s.r = (col - (mcols - 1) / 2) * 3.4; s.b = vDepth + row * 3.1; }
   }
   F.slots = slots;
+  /* DUG IN (order.dig): a line across the road, not a block of ranks. Every ten men
+     a section, five paces from man to man and the next section beside it; every
+     other man a body length back; the hulls behind them in the gaps. */
+  const secs = Math.max(1, Math.ceil(nm / 10));
+  F.line = slots.map(function (s) {
+    if (s.veh) { const c = Math.min(6, Math.max(1, nv)), k = s.k % c; return { r: (k - (c - 1) / 2) * 27 + 9, b: 24 + ((s.k / c) | 0) * 18 }; }
+    const q = (s.k / 10) | 0, j = s.k % 10;
+    return { r: (q - (secs - 1) / 2) * 44 + (j - 4.5) * 4.1 + (q >= secs / 2 ? 4 : -4), b: (j & 1) * 2.2 + ((q * 7) % 3) * 1.6 };
+  });
 }
 function cwPlace(F, j, at, h) {
-  const s = F.slots[j] || { r: 0, b: 0 };
+  const s = (F.order && F.order.dig && F.line || F.slots)[j] || { r: 0, b: 0 };
   const fx = Math.sin(h), fz = Math.cos(h), rx = Math.cos(h), rz = -Math.sin(h);
   return { x: at.x + rx * s.r - fx * s.b, z: at.z + rz * s.r - fz * s.b };
 }
@@ -218,7 +227,7 @@ function cwOrderRec(F, o) {
     const dx = at.x - F.cx, dz = at.z - F.cz;
     h = Math.hypot(dx, dz) > 4 ? Math.atan2(dx, dz) : F.heading;
   }
-  return { type: o.type || "hold", at: at, heading: h, face: o.face || null, t: simT };
+  return { type: o.type || "hold", at: at, heading: h, face: o.face || null, dig: !!(o.dig && (o.type || "hold") === "hold"), t: simT };
 }
 function cwOrder(F, o) {
   if (!F || F.gone) return false;
@@ -574,6 +583,21 @@ const REALM_EXPORT = {
     return best;
   },
   you: function (on) { if (on != null) CITYWAR.youOn = !!on; return CITYWAR.youOn; },
+  // every man of a force as he lies: { x, z, post 0 stand / 1 knee / 2 flat, down, h, r (his row) | m (his body) }
+  bodies: function (F) {
+    const out = [], C = STORE && STORE.cols; if (!F || !C) return out;
+    for (let j = 0; j < F.rows.length; j++) { const r = F.rows[j]; if (C.life[r] === 1 || C.life[r] === 2) out.push({ x: C.x[r], z: C.z[r], post: C.post ? C.post[r] : 0, down: !!(C.down && C.down[r]), r: r, m: STORE.ref[r] || null }); }
+    for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.force === F && !m.vehicle && !m.dead && !m.fled && !F.rowSet.has(m.row)) out.push({ x: m.pos.x, z: m.pos.z, post: m.stance === "prone" ? 2 : m.stance === "crouch" ? 1 : 0, down: !!m.downed, r: -1, m: m }); }
+    return out;
+  },
+  // a wounded man carried off the field (city/frontcamp.js): out of the fight, alive, not one of its dead
+  evacuate: function (F, b) {
+    if (!F || !b || !b.down) return false;
+    if (b.r >= 0) { const k = F.rows.indexOf(b.r); if (k < 0 || STORE.cols.life[b.r] === 4) return false; F.rows.splice(k, 1); F.rowSet.delete(b.r); MASS.removeRows([b.r]); }
+    else { const i = men.indexOf(b.m); if (i < 0 || b.m.dead) return false; men.splice(i, 1); cwDrop(b.m); }
+    F.fledFull++; cwBook(true);
+    return true;
+  },
   units: function (F) { const out = []; for (let i = 0; i < men.length; i++) if (men[i].force === F) out.push(men[i]); return out; },
   sides: CITYWAR.sides,
   get simT() { return simT; },
