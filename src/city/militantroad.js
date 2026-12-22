@@ -329,11 +329,12 @@
       if (g.state === "seek") { const a = g.t * 0.22 + t.i * 2.1; drive(t, { x: g.sx + Math.sin(a) * 46, z: g.sz + Math.cos(a) * 46 }, 13, 10); return; }
       // on foot or stopped: they do not run over you, they stop at forty metres and get out; the gun stays manned
       if (!car && d < 46 && saw) { if (!t.parked) { park(t); t.crew.slice().forEach(function (p, k) { if (!p.dead && p._npcAttached && (p._role === "shotgun" || p._role === "rearR")) { dismount(t, p); const s = k & 1 ? 1 : -1, h = c.heading; stand(g, p, c.pos.x + Math.cos(h) * 2.6 * s - Math.sin(h) * 2, c.pos.z - Math.sin(h) * 2.6 * s - Math.cos(h) * 2, Math.atan2(f.pos.x - c.pos.x, f.pos.z - c.pos.z)); } }); } return; }
-      if (out.length && d > 70 && !boarded(g, t) && t.i % 2 === 0 && t.bT < 9) return;         // (the lead truck waits nine seconds for its men, the other does not)
-      const vv = car ? Math.hypot(car.vx || 0, car.vz || 0) : 0, h = c.heading, dx = f.pos.x - c.pos.x, dz = f.pos.z - c.pos.z;
+      const vv = car ? Math.hypot(car.vx || 0, car.vz || 0) : 0; if (out.length && (d > 70 || vv > 5) && !boarded(g, t) && t.bT < 9) return;       // you drive off: everybody in first, nine seconds at most
+      const h = c.heading, dx = f.pos.x - c.pos.x, dz = f.pos.z - c.pos.z;
       const same = vv > 3 && (car.vx * Math.sin(h) + car.vz * Math.cos(h)) / vv > (t.turn ? 0.95 : 0.2);                                       // (in front of you and going your way is not the wrong way)
       t.turn = d > 14 && !same && (dx * Math.sin(h) + dz * Math.cos(h)) / d < (t.turn ? 0.95 : 0.2);
       if (t.turn) { lead(t, dx / d, dz / d, 9); return; }              // turned the wrong way: round on the spot, there is sand enough
+      const sand = saw && d < 190 && CBZ.roadSegmentAt && !CBZ.roadSegmentAt(f.pos.x, f.pos.z, 6);                            // out on the open sand there is no road to look for: straight at you
       if (t.i % 2 === 1 && vv > 3) {                                                                                      // the second goes past you, and on the brakes in front of you
         const ux = car.vx / vv, uz = car.vz / vv, ahead = -(dx * ux + dz * uz), side = -(dx * uz - dz * ux);
         if (d < 48 && Math.sin(h) * ux + Math.cos(h) * uz > 0.7) {
@@ -341,9 +342,11 @@
           t.past = ahead > (t.past ? 5 : 15); const want = t.past ? 0 : t.side * 4.4, k = Math.max(-2, Math.min(2, want - side)) / 19.5;
           lead(t, ux + uz * k, uz - ux * k, t.past ? (Math.abs(side) < 1.6 ? Math.max(2, vv * 0.55) : vv + 2) : Math.max(12, vv + 9)); return;
         }
+        if (sand) { const k = vv * Math.min(4, d / 24); lead(t, dx + ux * k, dz + uz * k, 25); return; }
         if ((t.cutT = (t.cutT || 0) - dt) <= 0) { t.cutT = 1.4; const k = vv * Math.min(5, d / 24); drive(t, { x: f.pos.x + ux * k, z: f.pos.z + uz * k }, 33, 25); }       // to where you will be
         return;
       }
+      if (sand && d > 26) { lead(t, dx, dz, 22); return; }
       if (!c._routeDrive || c._routeDrive.mode !== "pursuit" || c._routeDrive.target !== f) drive(t, f.pos, 29, 22, { mode: "pursuit", target: f, passThrough: false });
     });
   }
