@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // tools/check-torch-grip.mjs — plain-node check of THE TORCH IN THE HAND (no browser).
-//   Loads three (worktree node_modules), systems/fphands.js and
+//   Loads the vendored three r187, systems/fphands.js and
 //   weapons/flashlight.js against a tiny fake window/CBZ, builds the torch and
 //   the 'torch' grip, seats one in the other with fphands.torchMount (both
 //   hands, at life size and at viewmodel scale under a turned parent), and
@@ -22,7 +22,7 @@ import vm from "node:vm";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
-const THREE = require(path.join(root, "node_modules/three/build/three.cjs"));
+const THREE = require(path.join(root, "src/vendor/three.r187.js"));
 globalThis.window = { THREE, CBZ: {} };
 globalThis.THREE = THREE;
 for (const f of ["src/systems/fphands.js", "src/weapons/flashlight.js"]) {

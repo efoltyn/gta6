@@ -573,7 +573,7 @@
      anything else (renderOrder -5, no depth written), so every real surface
      overwrites them, and they hang on the CAMERA's height, never below its
      horizon. Shown on the isles' night (owner: "super dark ... stars,
-     moon"); Gang City's sky stays exactly as it was. */
+     moon") and on the city's, by how far you are from its lamps. */
   const STARS = 800;
   const starGeo = new THREE.BufferGeometry();
   (function () {
@@ -813,7 +813,7 @@
   const lastFog = new THREE.Color(-1, -1, -1), lastTint = new THREE.Color(-1, -1, -1);
   let lastKDay = -1, lastGlowK = -1, lastGlowU = -1, lastPhotoK = -1, lastSkyCut = 0;
   let lastSpaceK = -1, lastHazeK = -1, lastStormK = -1;
-  const _white = new THREE.Color(1, 1, 1);
+  const _skyFull = new THREE.Color(1, 1, 1);
   /* WRITING THE TINT HAS TO BE IDEMPOTENT. Normally daynight (@2) resets the
      dome tint to white and survival (@93) re-asserts the disaster mood before
      this file touches it, so a fresh base arrives every frame and nothing can
@@ -869,6 +869,9 @@
 
     if (tint.equals(_tintWrote)) tint.copy(_tintBase);
     _tintBase.copy(tint);
+    // the city's night dome: core/daynight.js has already taken the tint down to
+    // the night's own level (core/lights.js citySky)
+    const cityNight = !!(CBZ.game && CBZ.game.mode === "city" && CBZ.lightRig && CBZ.lightRig.citySky);
 
     /* Same defence, one layer out: every one of these is written by somebody
        else (the day cycle, a disaster's weather drive), a `== null` test says
@@ -913,10 +916,16 @@
       // low cloud over a lit town is never black at night: it gives back the
       // streets, warmest and brightest low down, and what stands against it
       // (a funnel, a column) is seen by that
-      const lum = on ? 0.24 + 0.76 * kDay : 0.10 + 0.90 * kDay, low = on ? 0.46 + 0.54 * kDay : lum;
+      // (Gang City and Frontier: the same law by place. Over open country the
+      // underside of a night deck is black but for the moon behind it; over
+      // the lamps it glows.)
+      const pl = cityNight ? CBZ.lightRig.place : null;
+      const nLum = pl ? 0.025 + 0.05 * pl.town + 0.03 * fin(CBZ.moonIllum, 0) : on ? 0.24 : 0.10;
+      const nLow = pl ? 0.030 + 0.15 * pl.town + 0.03 * fin(CBZ.moonIllum, 0) : on ? 0.46 : 0.10;
+      const lum = nLum + (1 - nLum) * kDay, low = nLow + (1 - nLow) * kDay;
       deckU.dkTop.value.copy(st.paleTop).lerp(st.blackTop, dk).multiplyScalar(lum);
       deckU.dkLow.value.copy(st.paleLow).lerp(st.blackLow, dk).multiplyScalar(low);
-      if (on && kDay < 1) { const w = 1 - kDay; deckU.dkLow.value.r *= 1 + 0.20 * w; deckU.dkLow.value.g *= 1 + 0.04 * w; deckU.dkLow.value.b *= 1 - 0.10 * w; }
+      if ((on || (pl && pl.town > 0.05)) && kDay < 1) { const w = (1 - kDay) * (pl ? pl.town : 1); deckU.dkLow.value.r *= 1 + 0.20 * w; deckU.dkLow.value.g *= 1 + 0.04 * w; deckU.dkLow.value.b *= 1 - 0.10 * w; }
       if (on && e && e.deckTint != null) {
         _dkTint.setHex(e.deckTint);
         const m = Math.max(_dkTint.r, _dkTint.g, _dkTint.b, 1e-3);
@@ -984,7 +993,10 @@
          tint to white every frame) and after survival (@93) — it is the last
          writer of sky colour by design, and nothing accumulates because both
          of those re-assert the tint from scratch on the next frame. */
-      tint.lerp(_white, clamp01(frame.stormK * 1.2));
+      // (in the city's night "white" is the night's own level, or a broken deck
+      // at 2 a.m. would show a bright blue sky through its gaps)
+      _skyFull.setScalar(cityNight ? clamp01(fin(CBZ.lightRig.citySky(), 1)) : 1);
+      tint.lerp(_skyFull, clamp01(frame.stormK * 1.2));
     }
     /* THE STROKE LIGHTS THE CLOUD IT CAME OUT OF. The reference photograph is
        not a bright bolt on a dark sky — the whole sky is blazing, because a
@@ -1063,11 +1075,14 @@
       lastPaintAt = CBZ.now; forcePaint = false;
     }
 
-    // THE STARS (see 3.): the isles' dark only, fading in once the blue hour
-    // is over, gone under a storm deck, a little fewer under a bright moon
+    // THE STARS (see 3.): the isles and the city's own dark, fading in once the
+    // blue hour is over, gone under a storm deck, a little fewer under a bright
+    // moon, and all but gone over a lit town (its own light hides them: out on
+    // the desert road the sky is full)
     {
       const gm = CBZ.game && CBZ.game.mode;
-      let sk = gm === "archipelago" ? clamp01((night - 0.6) / 0.35) * (1 - clamp01(frame.stormK * 1.5)) : 0;
+      let sk = gm === "archipelago" || cityNight ? clamp01((night - 0.6) / 0.35) * (1 - clamp01(frame.stormK * 1.5)) : 0;
+      if (cityNight && sk > 0) sk *= 0.85 * (1 - 0.88 * CBZ.lightRig.place.town);
       sk *= (1 - 0.45 * fin(CBZ.moonIllum, 0.5)) * (1 - skyCut);
       stars.visible = sk > 0.01;
       if (stars.visible) {

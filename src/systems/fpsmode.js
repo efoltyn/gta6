@@ -2574,6 +2574,9 @@
     if (m && m.color) {
       _surfC.copy(m.color);
       const ca = o.geometry && o.geometry.attributes && o.geometry.attributes.color;
+      // (a phone drops the colours of the ground once they are on the GPU,
+      // core/citystream.js: then the material's kind says what flies off it)
+      if (m.vertexColors && ca && !ca._cbzGO && !ca.array) return out;
       if (m.vertexColors && ca && wh.face) {
         const f = wh.face;
         _surfC.r *= (ca.getX(f.a) + ca.getX(f.b) + ca.getX(f.c)) / 3;
@@ -5899,6 +5902,7 @@
        a FIREARM drawn (not holstered, not melee) .... FIRST
        a melee weapon (bat, knife, shank) ............ third
        a lit flashlight, or binoculars up ............ FIRST
+       the phone's light, held out ................... third
        empty hands .................................... third
 
      Being hit or knocked down does not change it: armed is first person,
@@ -5918,7 +5922,9 @@
       return (w && w.melee) ? "tp" : "fp";
     }
     if (g && (CBZ.economyMode ? CBZ.economyMode() : g.mode === "city") && g.cityMeleeWeapon) return "tp";
-    if (CBZ.playerFlashlight && CBZ.playerFlashlight.on && CBZ.playerFlashlight.on()) return "fp";
+    // (the phone's light keeps the third person: the body is what holds it out)
+    if (CBZ.playerFlashlight && CBZ.playerFlashlight.on && CBZ.playerFlashlight.on() &&
+        !(CBZ.playerFlashlight.kind && CBZ.playerFlashlight.kind() === "phone")) return "fp";
     if (CBZ.hmBinoculars && CBZ.hmBinoculars.active && CBZ.hmBinoculars.active()) return "fp";
     return "tp";
   }

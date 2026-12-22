@@ -637,11 +637,18 @@
     // "none": the host roofs the building itself (govcomplex.js's estate
     // houses lay a hipped slate roof and chimneys over the plate)
     if (base < 4 || spec.crown === "none") return;
+    /* A CROWN STANDS ON THE ROOF, NOT ON THE AIR AT ITS PARAPET'S HEIGHT. Its
+       parts are measured from `top` (the parapet's coping, so the crown clears
+       it), but it stands in the middle of the roof, 0.6 m lower: every dome,
+       clock tower and flagstaff base hung over its own building. The lowest
+       block of each runs down to the slab. */
+    const deck = ctx.rTop - 0.04;
+    const footing = (w, y1, col) => ctx.dbox(cx, (deck + y1) / 2, cz, w, y1 - deck, w, col);
 
     if (spec.crown === "dome") {
       // DRUM (a ring of engaged colonnettes) → DOME → LANTERN → finial.
       const R = Math.min(base * 0.30, 4.4);
-      ctx.dbox(cx, top + 0.30, cz, R * 2.5, 0.60, R * 2.5, shade(STONE, 0.94));     // podium block
+      footing(R * 2.5, top + 0.60, shade(STONE, 0.94));                              // podium block
       ctx.column(cx, top + 0.60, cz, R, 2.4, STONE, 24);                             // drum
       const nCol = 12;
       for (let i = 0; i < nCol; i++) {
@@ -696,7 +703,7 @@
 
       // ---- STAGE 1: STEPPED RUSTICATED PEDESTAL ----------------------------
       const pedBaseH = 0.90, pedDadoH = 1.04, pedCapH = 0.34;
-      ctx.dbox(cx, top - 0.12 + pedBaseH / 2, cz, tw + 1.80, pedBaseH, tw + 1.80, STONE_D);
+      footing(tw + 1.80, top - 0.12 + pedBaseH, STONE_D);
       const dadoY0 = top - 0.12 + pedBaseH;
       ctx.dbox(cx, dadoY0 + pedDadoH / 2, cz, tw + 1.12, pedDadoH, tw + 1.12, WALL);
       for (const sx of [-1, 1]) for (const sz of [-1, 1])
@@ -907,7 +914,7 @@
 
     // "flat" crown: a plain stone attic block + a flagstaff, so even the
     // humblest civic office still terminates deliberately.
-    ctx.dbox(cx, top + 0.35, cz, base * 0.5, 0.70, base * 0.5, shade(STONE, 0.94));
+    footing(base * 0.5, top + 0.70, shade(STONE, 0.94));
     ctx.dbox(cx, top + 0.80, cz, base * 0.42, 0.24, base * 0.42, CAP);
     ctx.column(cx, top + 0.92, cz, 0.07, 4.0, 0xb9bec6, 6);
   };

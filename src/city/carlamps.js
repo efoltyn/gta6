@@ -12,7 +12,7 @@
    ground decals, each car's pool a small grid draped over the drawn
    street (see ON THE REAL GROUND below).
      • HEAD pool: one elongated warm cone per near car, from the front
-       bumper ~11 m down the road, widening and fading.
+       bumper 24 m down the road, widening and fading.
      • TAIL pool: a short red glow behind the rear bumper, brighter while
        the brake lamps are on (vehicles.js's setBrake flag).
    Both fade in with CBZ.nightAmount (lamps come on at dusk, not at a
@@ -21,8 +21,15 @@
    (world/carfx.js 'lightFront'/'lightTail') get their emissive pushed up
    at night in one write each, so the bulbs themselves read lit.
 
+   A DECAL LIGHTS THE ROAD AND NOTHING THAT STANDS ON IT. Two real lamps do
+   that, inside core/lightpin.js's budget: the car YOU drive has the player's
+   own pair on its nose (systems/playerflashlight.js KIND.car), and the passing car that matters most to where you are
+   has the street's one spare (city/nighttorches.js). `_lampsOn` on a car is
+   the word that its lamps burn: both read it, and so does every eye
+   (systems/nightsight.js: stand in a car's headlights and you are lit).
+
    Slots are refreshed every frame for cars inside LAMP_GATE of the
-   camera (a 25 + 9 vertex write per slot, zero allocation; the ground
+   camera (a 40 + 9 vertex write per slot, zero allocation; the ground
    under a pool is re-sampled only when its car moved/turned); the cap keeps
    the pool bounded no matter how big the fleet gets. Gang City and the isles;
    headless builds no meshes and the update no-ops.
@@ -34,7 +41,8 @@
 
   const CAP = 48;                 // per pool
   const LAMP_GATE2 = 75 * 75;     // acquire inside 75 m — past that a beam is a few pixels
-  const HEAD_LEN = 12, HEAD_W = 6.0, TAIL_LEN = 2.6, TAIL_W = 2.4;
+  const HEAD_LEN = 24, HEAD_W = 8.5, TAIL_LEN = 2.6, TAIL_W = 2.4;
+  const HEAD_GAIN = 0.34;         // additive, before the tone map: a road lit, not a white sheet at the bumper
   const NIGHT_ON = 0.18;          // nightAmount at which lamps begin to show
 
   /* ON THE REAL GROUND. The pools used to be flat quads at car y + 0.08, and
@@ -47,7 +55,7 @@
      3x3 neighbourhood, so a cell straddling the kerb rides at footway height
      (it hovers <= 0.13 m over the gutter, invisible for a soft additive glow)
      and nothing is ever buried. Slopes are followed, not staircased. */
-  const HNW = 5, HNL = 5;         // head grid: 1.5 m across x 3 m along at 6 x 12 m
+  const HNW = 5, HNL = 8;         // head grid: 2.1 m across x 3.4 m along at 8.5 x 24 m
   const TNW = 3, TNL = 3;         // tail grid
   const HV = HNW * HNL, TV = TNW * TNL;
   const EPS = 0.025;              // seat over the drawn surface (street_hardware seatY: 0.02) + polygonOffset below
@@ -65,8 +73,8 @@
     const g = cv.getContext("2d"), img = g.createImageData(W, H);
     for (let y = 0; y < H; y++) {
       const t = y / (H - 1);                       // 0 = near end (bumper), 1 = far end
-      const halfW = 0.22 + 0.78 * t;               // the cone opens up as it travels
-      const fall = Math.pow(1 - t, 1.5) * (0.35 + 0.65 * Math.min(1, t * 6));   // dark right at the bumper lip, peak just ahead
+      const halfW = 0.20 + 0.72 * t;               // the cone opens up as it travels
+      const fall = Math.pow(1 - t, 2.1) * (0.30 + 0.70 * Math.min(1, t * 9));   // dark right at the bumper lip, peak two metres ahead, a long tail
       for (let x = 0; x < W; x++) {
         const u = (x / (W - 1)) * 2 - 1;
         const lat = Math.exp(-Math.pow(u / halfW, 2) * 2.2);
@@ -85,21 +93,27 @@
     tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
     return tex;
   }
+  // the tail lamps' red on the ground: brightest right under the bumper, gone
+  // in two metres (row 0 = the bumper, as above). It was a round blob centred
+  // a metre and a half behind the car, and on a dark road that is a red ball
+  // following it.
   function glowTexture() {
-    const S = 64, cv = document.createElement("canvas");
-    cv.width = S; cv.height = S;
-    const g = cv.getContext("2d");
-    const grad = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-    grad.addColorStop(0, "rgba(255,40,40,1)");
-    grad.addColorStop(0.45, "rgba(255,30,30,0.45)");
-    grad.addColorStop(1, "rgba(255,20,20,0)");
-    g.fillStyle = grad; g.fillRect(0, 0, S, S);
+    const W = 32, H = 64, cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    const g = cv.getContext("2d"), img = g.createImageData(W, H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const t = y / (H - 1), u = (x / (W - 1)) * 2 - 1, i = (y * W + x) * 4;
+      const a = Math.pow(1 - t, 2.4) * Math.exp(-u * u * 3.2) * (1 - Math.pow(Math.abs(u), 6));
+      img.data[i] = 255; img.data[i + 1] = 34; img.data[i + 2] = 26; img.data[i + 3] = Math.round(255 * Math.max(0, a));
+    }
+    g.putImageData(img, 0, 0);
     const tex = new THREE.CanvasTexture(cv);
+    tex.flipY = false;
     tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
     return tex;
   }
   // one merged mesh of CAP draped grids (nw across, nl along); positions are
-  // rewritten in world space each frame (48 x 25 verts, one small upload),
+  // rewritten in world space each frame (48 x 40 verts, one small upload),
   // unused slots fall off the end of the draw range.
   function pool(tex, color, nw, nl) {
     const vps = nw * nl, ips = (nw - 1) * (nl - 1) * 6;
@@ -218,8 +232,8 @@
     const k = night <= NIGHT_ON ? 0 : Math.min(1, (night - NIGHT_ON) / 0.35);
     if (k !== lastNight) {
       lastNight = k;
-      head.material.opacity = 1.0 * k;
-      tail.material.opacity = 0.62 * k;
+      head.material.opacity = HEAD_GAIN * k;
+      tail.material.opacity = 0.30 * k;
       if (lampFront) lampFront.emissiveIntensity = baseFront + 1.9 * k;
       if (lampTail) lampTail.emissiveIntensity = baseTail + 1.2 * k;
     }
@@ -249,7 +263,7 @@
       const brake = c._brakeOn ? 1.6 : 1;            // tail glow grows on the brakes
       const hx = c.pos.x + fx * (half - 0.2), hz = c.pos.z + fz * (half - 0.2);
       const tx = c.pos.x - fx * (half - 0.1), tz = c.pos.z - fz * (half - 0.1);
-      const HW = Math.max(HEAD_W, w * 2.3), TW = Math.max(TAIL_W, w * 1.15) * brake, TL = TAIL_LEN * brake;
+      const HW = Math.max(HEAD_W, w * 3), TW = Math.max(TAIL_W, w * 1.15) * brake, TL = TAIL_LEN * brake;
       // re-drape when the car has moved / turned / changed tail size since the
       // last sample; over the per-frame budget a car keeps its last drape
       let ys = c._lampY || null;

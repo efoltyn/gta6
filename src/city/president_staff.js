@@ -62,9 +62,15 @@
        to the cameras by herself, once a day. Each briefing spends her
        credibility; after repeated scandals they barely move it.
 
+     • THE VICE PRESIDENT IS A PERSON (owner, 2026-12-21: "I want to see vice
+       president"). His record is presidency.js's, beside the General's; his
+       body, his day and his ambition are here (§THE VICE PRESIDENT). He was
+       elected with you: he can refuse to resign.
+
    PUBLIC: CBZ.presidentStaff = { vacant, person, dismiss, nominee, pick,
-     obedience, edge, armyLean, plotter, chiefStyle, chiefWarning, wire,
-     audit } + _daily / _tick / _state (tests).
+     appoint, obedience, edge, armyLean, plotter, chiefStyle, chiefWarning,
+     wire, bodyOf, lend, wentOut, nudge, truth, vpTask, vpOpinion, vpPlan,
+     mint, audit } + _daily / _tick / _state (tests).
    Bus (CBZ.presidency.emit): "dismissal" {role, name, office, how, headline,
      sub, breaking}, "appointment" {role, name, headline}, "former" {kind,
      name, office, text, headline?}.
@@ -82,21 +88,24 @@
 
   // THE POSTS are the presidency's own (presidency.js CABINET_ROLES), read
   // live, plus the press secretary this file keeps
-  const ORDER = ["chief", "general", "bureau", "police", "treasury", "cia", "ss", "interior"];
-  function cabinetRoles() { const c = cab(); return ORDER.filter(function (k) { return !!c[k]; }); }
+  const ORDER = ["chief", "vp", "general", "bureau", "police", "treasury", "cia", "ss", "interior"];
+  // (an empty Vice President's chair is still a chair: cabinet() names nobody
+  // in it, the record says it exists)
+  function cabinetRoles() { const c = cab(); return ORDER.filter(function (k) { return !!c[k] || (k === "vp" && !!rec("vp")); }); }
   function posts() { return cabinetRoles().concat(["press"]); }
-  const TITLE = { chief: "Chief of Staff", general: "General", bureau: "Bureau Director", police: "Police Commissioner", treasury: "Treasury Secretary", cia: "CIA Director", ss: "Secret Service Director", interior: "Interior Minister", press: "Press Secretary" };
-  const FOR = { chief: "Chief of Staff", general: "General", bureau: "the Bureau", police: "Commissioner", treasury: "Treasury", cia: "the Agency", ss: "the Service", interior: "Interior", press: "Press Secretary" };
+  const TITLE = { chief: "Chief of Staff", general: "General", bureau: "Bureau Director", police: "Police Commissioner", treasury: "Treasury Secretary", cia: "CIA Director", ss: "Secret Service Director", interior: "Interior Minister", press: "Press Secretary", vp: "Vice President" };
+  const FOR = { vp: "Vice President", chief: "Chief of Staff", general: "General", bureau: "the Bureau", police: "Commissioner", treasury: "Treasury", cia: "the Agency", ss: "the Service", interior: "Interior", press: "Press Secretary" };
   const JOB = {
     chief: { job: "chief of staff", archetype: "professional" },
     press: { job: "press secretary", archetype: "professional" },
+    vp: { job: "vice president", archetype: "professional" },
   };
-  const NEEDS_SENATE = { general: 1, bureau: 1, police: 1, treasury: 1, cia: 1, ss: 1, interior: 1 };
+  const NEEDS_SENATE = { vp: 1, general: 1, bureau: 1, police: 1, treasury: 1, cia: 1, ss: 1, interior: 1 };
   function Pol() { return CBZ.politics || null; }
 
   let CLOCK = 0;
   const OUT = [];               // the dismissed, finishing their line: { ped, t } (t < 0: still talking)
-  const W = { chief: null, press: null, ringAt: -1e9, greeted: null };
+  const W = { chief: null, press: null, vp: null, ringAt: -1e9, greeted: null };
 
   // ---- seams --------------------------------------------------------------
   function Pz() { return CBZ.presidency || null; }
@@ -201,6 +210,17 @@
     if (!who) return { ok: false, why: "That chair is already empty." };
     const s = S(), r = rec(role) || {};
     const loyalty = isFinite(r.loyalty) ? +r.loyalty : 60;
+    // THE VICE PRESIDENT WAS ELECTED. He goes for a President he still
+    // believes in, or one he is afraid of; anybody else hears no.
+    if (role === "vp" && !authoritarian()) {
+      const M = CBZ.presidentMeet, afraid = M && M._fear ? (+M._fear("vp") || 0) >= 34 : false;
+      if (loyalty < 62 && !afraid) {
+        const PoV = Pol();
+        if (PoV && PoV.personLoyalty) PoV.personLoyalty(r, -14);
+        if (s.vpNo !== day()) { s.vpNo = day(); scandal(2); emit("act", { verb: "defy", headline: "Vice President " + who.name + " refuses to resign", sub: "The President asked for the letter", news: true, breaking: true, reactions: [] }); }
+        return { ok: false, why: loyalty < 35 ? "I was elected too. You first." : "I was elected too, sir. No." };
+      }
+    }
     const trait = r.trait || null;
     const via = opts.via || "phone";
     // RESIGNS or FIRED: a man who still likes you goes quietly
@@ -215,8 +235,14 @@
       const p = Pz();
       if (p && p.vacateCabinet) { try { body = p.vacateCabinet(role, { keep: !!opts.ped }); } catch (e) { body = null; } }
       if (role === "chief") { body = W.chief; W.chief = null; }
+      if (role === "vp") { body = W.vp; W.vp = null; vpReset(); }
     }
-    if (body && typeof body === "object" && body.pos) letGo(body, role, via, who);
+    // (opts.walkOut false: he is in the middle of a visit; the office walks
+    // him out when his last line is said, a private man from this moment)
+    if (body && typeof body === "object" && body.pos) {
+      if (opts.walkOut === false) { body._presStaff = null; body._presOfficer = null; body._iopts = null; if (CBZ.brain && CBZ.brain.dismiss) { try { CBZ.brain.dismiss(body, {}); } catch (e) {} } }
+      else letGo(body, role, via, who);
+    }
 
     // THE PERSON STAYS IN THE WORLD
     const grudge = clamp(100 - loyalty + (trait === "able" ? 15 : 0) + (how === "fired" ? 10 : 0), 0, 100);
@@ -229,7 +255,7 @@
     // THE COST
     const sub = { general: "The army waits for a new commander", bureau: "The Bureau's investigation is shut down", police: "The force is without a chief",
       treasury: "Markets wait for a new Secretary", press: "The briefing room is empty", chief: "The West Wing is without a Chief of Staff",
-      cia: "The Agency waits for a new Director", ss: "The Service waits for a new Director", interior: "The ministry is without a minister" }[role];
+      vp: "The country is without a Vice President", cia: "The Agency waits for a new Director", ss: "The Service waits for a new Director", interior: "The ministry is without a minister" }[role];
     // THE PRICE IS THE ACT (city/politics.js): who he was decides who minds
     act("fire", { target: role === "press" ? { kind: "person", _desc: 1, name: who.name, title: TITLE.press, ideology: r.ideology || "dem", notable: 0.6 } : role,
       by: "self", how: how, sub: sub, name: who.name, title: TITLE[role] });
@@ -297,7 +323,10 @@
     const who = person(role);
     if (!who) return null;
     const r = dismiss(role, { via: "face", ped: ped });
-    if (!r.ok) return r;
+    if (!r.ok) {                       // the Vice President, who was elected too
+      if (r.why && ped) { if (CBZ.sayLines) { try { CBZ.sayLines([{ by: CBZ.player, line: "I need your resignation.", aloud: true }, { by: ped, line: r.why }], null); } catch (e) {} } else say(ped, r.why, 3); }
+      return r;
+    }
     const mine = PLAYER_LINES[hash(role + who.name) % 2] + surname(who.name) + ".";
     if (CBZ.sayLines) { try { CBZ.sayLines([{ by: CBZ.player, line: mine, aloud: true }, { by: ped, line: r.line }], null); } catch (e) {} }
     else say(ped, r.line, 3);
@@ -306,7 +335,7 @@
   function wire(p, role) {
     if (!p || !CBZ.interactions || !CBZ.interactions.registerFor) return;
     CBZ.interactions.registerFor(p, { id: "pres-dismiss-" + role, prio: 6, wheel: true, campaignSafe: true, forceYes: true,
-      label: "Dismiss", canShow: function () { return !!seat() && !p.dead && !vacant(role); },
+      label: role === "vp" ? "Ask to resign" : "Dismiss", canShow: function () { return !!seat() && !p.dead && !vacant(role); },
       onSelect: function () { dismissFace(role, p); } });
   }
 
@@ -316,7 +345,7 @@
   function speakerFor(role) {
     if (role !== "chief" && !vacant("chief")) { const c = person("chief"); return { name: c.name, role: "Chief of Staff", body: W.chief && !W.chief.dead ? W.chief : null }; }
     const vp = cab().vp;
-    if (vp && vp.name) return { name: vp.display || vp.name, role: "Vice President", body: null };
+    if (vp && vp.name && !vp.dead && role !== "vp") return { name: vp.display || vp.name, role: "Vice President", body: W.vp && !W.vp.dead ? W.vp : null };
     const pr = person("press");
     if (pr) return { name: pr.name, role: "Press Secretary", body: W.press && !W.press.dead ? W.press : null };
     return null;
@@ -356,9 +385,16 @@
   function pick(i) {
     const s = S(), nm = s.nominee;
     if (!nm || !seat()) return { ok: false, why: "That's settled, sir." };
-    const c = nm.names[i ? 1 : 0];
-    const role = nm.role;
     s.nominee = null;
+    return appoint(nm.role, nm.names[i ? 1 : 0]);
+  }
+  // somebody is put into an empty chair: one of the Chief's two names, or a
+  // person you offered it to across the desk (city/president_meet.js)
+  function appoint(role, c) {
+    const s = S();
+    if (!seat() || !c || !c.name) return { ok: false, why: "" };
+    if (!vacant(role)) return { ok: false, why: "That chair is taken, sir." };
+    if (s.nominee && s.nominee.role === role) s.nominee = null;
     if (!senateSays(role, c)) {
       s.retry = s.retry || {};
       s.retry[role] = day() + 1;
@@ -368,6 +404,7 @@
     }
     const loyal = c.trait === "loyal";
     const who = { name: c.name, gender: c.gender, sid: c.sid, trait: c.trait, loyalty: loyal ? 85 : 55, ideology: c.ideology || null };
+    if (role === "vp") vpReset();
     if (role === "press") s.press = { name: c.name, gender: "f", sid: c.sid, day: day(), trait: c.trait, loyalty: who.loyalty, cred: loyal ? 0.8 : 1.1, briefs: 0, ideology: c.ideology || null };
     else { const p = Pz(); if (p && p.fillCabinet) p.fillCabinet(role, who); }
     if (s.retry) delete s.retry[role];
@@ -690,6 +727,7 @@
     if (vacant("press")) { if (pol && (+pol.scandal || 0) > 0) scandal(1.5); }
     else if (pol && (+pol.scandal || 0) < 15 && s.press) s.press.cred = clamp((s.press.cred == null ? 1 : s.press.cred) + 0.05, 0.2, 1.2);
     formerActs(d);
+    vpDaily(d);
     needNames();
   }
   if (CBZ.onNewDay) CBZ.onNewDay(function (d) { hook(); try { daily(d); } catch (e) {} });
@@ -748,9 +786,13 @@
     let p = null;
     try { p = CBZ.cityPostNpc(at.x, at.z, o); } catch (e) { p = null; }
     // a staffer is his job: only his own verbs, no street Talk / Mug / Hire
-    if (p) { p.organization = "state"; p.nameKnown = true; p._iOnly = true; p._stateStaff = true; }
+    if (p) { p.organization = "state"; p.nameKnown = true; p._iOnly = true; p._stateStaff = true; whole(p); }
     return p;
   }
+  // the few who work beside you stay whole people when you go out: asleep as a
+  // far record (city/peds.js) a man is off the roster and out of the scene,
+  // this file took him for lost and posted him a second time
+  function whole(p) { if (p && CBZ.cityPersonWake) { try { CBZ.cityPersonWake(p, true); } catch (e) {} } return p; }
   function unpost(p) {
     if (!p || p.dead) return;
     if (CBZ.cityUnpostNpc) { try { CBZ.cityUnpostNpc(p); return; } catch (e) {} }
@@ -798,7 +840,7 @@
   function tickIn(dt) {
     for (let k = IN.length - 1; k >= 0; k--) {
       const o = IN[k], p = o.ped;
-      if (!p || p.dead || !p.group || !p.group.parent || (p !== W.chief && p !== W.press)) { IN.splice(k, 1); continue; }
+      if (!p || p.dead || !p.group || !p.group.parent || (p !== W.chief && p !== W.press && p !== W.vp)) { IN.splice(k, 1); continue; }
       const w = o.route[o.i];
       const d = w ? Math.hypot(p.pos.x - w.x, p.pos.z - w.z) : 0;
       o.stuck += dt;
@@ -820,6 +862,7 @@
   // in the room is the one who walks over with the day. His body is handed to
   // the office, which walks him out when he is done (wentOut).
   function lend(role) {
+    if (role === "vp") return vpLend();
     const k = role === "chief" ? "chief" : role === "press" ? "press" : null;
     const p = k && W[k];
     if (!p || p.dead || !p.group || !p.group.parent) return null;
@@ -829,6 +872,32 @@
     return p;
   }
   function wentOut(role) { if (BACK[role] != null) BACK[role] = CLOCK + 45; }
+  // the live body of any post: the office's own, or the officer at the table
+  function bodyOf(role) {
+    const own = role === "vp" ? W.vp : W[role];
+    if (own && !own.dead && own.group && own.group.parent) return own;
+    const p = Pz();
+    let o = null;
+    try { o = p && p.officers ? p.officers()[role] : null; } catch (e) { o = null; }
+    return o && !o.dead && o.group && o.group.parent ? o : null;
+  }
+  // a word from you moves him (city/politics.js personLoyalty is the one writer)
+  function nudge(role, d) {
+    const r = rec(role), Po = Pol();
+    return r && d && Po && Po.personLoyalty ? Po.personLoyalty(r, d) : null;
+  }
+  // "Tell me the truth": who is really with you, from a man who would know
+  function truth(role) {
+    const Po = Pol(), c = cab();
+    if (loyaltyOf(role) < 40) return "Everything's fine, sir.";                       // he will not tell you
+    let low = null, lv = 45;
+    for (const k of cabinetRoles()) { if (k === role || vacant(k)) continue; const l = loyaltyOf(k); if (l < lv) { lv = l; low = k; } }
+    if (low) return (c[low] && (c[low].display || c[low].name)) + (lv < 25 ? " would sell you tonight." : " is not with you any more.");
+    const L = Po && Po.chiefLine ? Po.chiefLine() : "";
+    if (L) return L;
+    const h = seat(), ap = h && h.rec ? Math.round(+h.rec.approval || 0) : 50;
+    return ap < 40 ? "They're loyal, sir. The country isn't." : "They're with you, sir. All of them.";
+  }
 
   // THE CHIEF: E is the day in one sentence; with names in hand, E is the
   // first name and the wheel the second; the wheel always has Dismiss.
@@ -900,13 +969,348 @@
   // the President has gone (out of the office, out of office): the staff
   // go too, each one the moment nobody can see him; until then he stays put
   function releaseOffice() {
-    for (const k of ["chief", "press"]) {
+    for (const k of ["chief", "press", "vp"]) {
       const p = W[k];
       if (!p) continue;
+      // (he is out with you at a rally, not up here)
+      if (k === "vp" && seat() && VP.at === "stage" && (vpPlan() || {}).key === "stage") continue;
       if (p.dead || !p.pos || !CBZ.leave || CBZ.leave.unseen(p.pos)) {
         for (let i = IN.length - 1; i >= 0; i--) if (IN[i].ped === p) IN.splice(i, 1);
         unpost(p); W[k] = null;
+        if (k === "vp") VP.job = null;
       }
+    }
+  }
+
+  // ================================================================
+  //  THE VICE PRESIDENT
+  //  He was a name in a table: president_staff.js answered `body: null` for
+  //  him and nobody had ever minted one. Now he keeps an office next to the
+  //  outer office (interior_programs.js "vpoffice"), at his desk through the
+  //  working day; he comes down to the Situation Room table when you are in
+  //  it, stands a step behind your shoulder when you speak, and goes home at
+  //  night. He walks between all of them (president_office.js walkHouse).
+  //  Walk up to him and he tells you what he thinks; E sits you down to it
+  //  (the same talk as any visitor: president_meet.js), with work to give
+  //  him: speak for you, work Congress, go out to the street. Work done for a
+  //  President he believes in helps you; done by one who has turned, it
+  //  helps him.
+  // ================================================================
+  const VP = { at: null, job: null, lent: false, face: 0, talking: false, spokeAt: -1e9, line: null, tryAt: 0 };
+  function vpReset() { VP.at = null; VP.job = null; VP.lent = false; VP.talking = false; const s = S(); if (s.vpTask) s.vpTask = null; }
+  function vpRoom() {
+    if (!CBZ.presidentInteriorRooms) return null;
+    let L = [];
+    try { L = CBZ.presidentInteriorRooms() || []; } catch (e) { L = []; }
+    for (let i = 0; i < L.length; i++) if (L[i] && L[i].key === "vpoffice" && L[i].landmarks && L[i].landmarks.stand) return L[i];
+    return null;
+  }
+  let _vpr = null, _vprAt = -9;
+  function vpOffice() { if (CLOCK - _vprAt > 2 || !_vpr) { _vpr = vpRoom(); _vprAt = CLOCK; } return _vpr; }
+  function sunHour() { try { return CBZ.citySunHour ? +CBZ.citySunHour() : 12; } catch (e) { return 12; } }
+  function skyT() { try { return CBZ.dayTime ? +CBZ.dayTime() : 0; } catch (e) { return 0; } }
+  // where he should be right now: { key, x, y, z, face } or null (out of the house)
+  function vpPlan(h) {
+    if (vacant("vp")) return null;
+    const s = S(), P = CBZ.player, Zp = Pz();
+    if (s.vpTask) return null;                                        // out, doing what you asked
+    h = h == null ? sunHour() : h;
+    // at your side: a speech or an appearance of yours that is on now
+    const PP = CBZ.presidentPublic;
+    let A = null;
+    try { A = PP && PP.now ? PP.now() : null; } catch (e) { A = null; }
+    const st = A && A.who === "player" && A.place && A.place.stage && isFinite(A.place.x) ? A.place : null;
+    // (he is there before you can see the stage)
+    if (st && P && P.pos && Math.hypot(P.pos.x - st.x, P.pos.z - st.z) < postR() + 20) {
+      const f = st.face != null ? st.face : 0, rx = Math.cos(f), rz = -Math.sin(f), fx = Math.sin(f), fz = Math.cos(f);
+      const O = Ofc(), y = Math.hypot(P.pos.x - st.x, P.pos.z - st.z) < 6 ? P.pos.y : (st.y || 0);
+      // a step behind his shoulder, on whichever side of him there is floor
+      for (const q of [[1.5, -0.7], [-1.5, -0.7], [1.1, -1.2], [-1.1, -1.2], [0, -1.5]]) {
+        const x = st.x + rx * q[0] + fx * q[1], z = st.z + rz * q[0] + fz * q[1];
+        let g0 = y; try { g0 = CBZ.groundAt ? CBZ.groundAt(x, z, y + 0.4) : y; } catch (e) {}
+        if (Math.abs(g0 - y) < 0.35 && (!O || !O.standableAt || O.standableAt(x, z, y, 0.35))) return { key: "stage", x: x, z: z, y: y, face: f };
+      }
+    }
+    // at the table: you are in the Situation Room, he takes the end of it
+    let R = null;
+    // (only asked with you on that floor of the house: asking builds the room)
+    const E = Zp && Zp.site ? (function () { try { return (Zp.site() || {}).rect; } catch (e) { return null; } })() : null;
+    if (E && P && P.pos && (P.pos.y || 0) < 2.5 && P.pos.x > E.minX && P.pos.x < E.maxX && P.pos.z > E.minZ && P.pos.z < E.maxZ) { try { R = Zp.sitRoom ? Zp.sitRoom() : null; } catch (e) { R = null; } }
+    if (R && R.rect && R.inRoom && P && P.pos && Math.abs((P.pos.y || 0) - R.floorY) < 2 && R.inRoom(P.pos.x, P.pos.z)) {
+      const at = vpTableSpot(R);
+      if (at) return at;
+    }
+    if (h < 7.5 || h >= 19.5) return null;                            // gone home
+    const o = vpOffice();
+    if (!o) return null;
+    const L = o.landmarks;
+    return { key: "office", x: L.stand.x, z: L.stand.z, y: o.floorY, face: Math.atan2(L.doorIn.x - L.stand.x, L.doorIn.z - L.stand.z), room: o };
+  }
+  // a free end of the Situation Room table, clear of the officers' places
+  function vpTableSpot(R) {
+    // (looked for once a room: this is asked twice a second while you are in it)
+    if (VP.table && VP.table.rect === R.rect && VP.table.y === R.floorY) return VP.table.at;
+    const O = Ofc(), T = R.table, near = O && O.colsNear ? O.colsNear(R.rect.minX - 1, R.rect.maxX + 1, R.rect.minZ - 1, R.rect.maxZ + 1) : null;
+    const cx = T && isFinite(T.x) ? T.x : (R.rect.minX + R.rect.maxX) / 2, cz = T && isFinite(T.z) ? T.z : (R.rect.minZ + R.rect.maxZ) / 2;
+    const st = R.stations || [];
+    let best = null, bd = 1e9;
+    for (let x = R.rect.minX + 0.8; x <= R.rect.maxX - 0.8; x += 0.4) for (let z = R.rect.minZ + 0.8; z <= R.rect.maxZ - 0.8; z += 0.4) {
+      if (st.some(function (q) { return Math.hypot(q.x - x, q.z - z) < 1.5; })) continue;
+      if (R.doorPt && Math.hypot(R.doorPt.x - x, R.doorPt.z - z) < 2.2) continue;
+      const d = Math.abs(Math.hypot(x - cx, z - cz) - 1.2) + (x + z) * 1e-5;
+      if (d >= bd || (O && O.standableAt && !O.standableAt(x, z, R.floorY, 0.45, near))) continue;
+      bd = d; best = { x: x, z: z };
+    }
+    const at = best ? { key: "table", x: best.x, z: best.z, y: R.floorY, face: Math.atan2(cx - best.x, cz - best.z) } : null;
+    VP.table = { rect: R.rect, y: R.floorY, at: at };
+    return at;
+  }
+  function vpBody(at, plan) {
+    const c = person("vp");
+    if (!c || !CBZ.cityPostNpc) return null;
+    const o = { job: JOB.vp.job, archetype: JOB.vp.archetype, aggr: 0.05, wealth: 0.9, armed: false, gender: c.gender, floorY: at.y > 0.3 ? at.y : undefined, face: plan.face, src: "presstaff:vp" };
+    let p = null;
+    try { p = CBZ.cityPostNpc(at.x, at.z, o); } catch (e) { p = null; }
+    if (!p) return null;
+    p.name = c.name; p.nameKnown = true; p.organization = "state"; p._iOnly = true; p._stateStaff = true;
+    p._presStaff = "vp";
+    // he IS the ledger's deputy: kill him and the country has lost its deputy
+    // (officials.js), whoever did it
+    if (c.sid) p._sid = c.sid;
+    whole(p);
+    if (CBZ.brain && CBZ.brain.employ) CBZ.brain.employ(p, { by: "president", title: "Vice President", side: "state" });
+    wireVp(p);
+    return p;
+  }
+  function wireVp(p) {
+    if (!CBZ.interactions || !CBZ.interactions.registerFor) return;
+    const free = function () { return W.vp === p && !p.dead && !!seat() && !VP.talking && !VP.lent; };
+    CBZ.interactions.registerFor(p, { id: "pres-vp-say", speak: true, speakCD: 30, prio: 28, campaignSafe: true, forceYes: true,
+      label: "Listen", canShow: free, onSelect: function () { const l = vpOpinion(); if (l) say(p, l, Math.min(5, 2 + l.length * 0.04)); } });
+    CBZ.interactions.registerFor(p, { id: "pres-vp-talk", slot: "e", prio: 32, campaignSafe: true, forceYes: true,
+      label: "Talk", canShow: free, onSelect: function () { vpTalk(p); } });
+    wire(p, "vp");
+  }
+  // walked up to in his own office (or at the table): the same conversation a
+  // visitor has at your desk, without the walk
+  function vpTalk(p) {
+    const M = CBZ.presidentMeet;
+    if (!M || !M.talk || VP.talking) { say(p, vpOpinion() || "Sir.", 3); return; }
+    VP.talking = true;
+    VP.v = { id: "vp", state: "in", here: true };
+    p._faceT = 4;
+    M.talk(VP.v, p, function (how) {
+      VP.talking = false; VP.v = null; VP.tryAt = CLOCK + 2.5;
+      // he gave you the letter: a private man, he walks out of the building
+      if (how === "resigned" && W.vp !== p && !p.dead) { const O = Ofc(); if (O && O.leaveHouse) O.leaveHouse(p, "presstaff:resigned"); else sendOut(p, "presstaff:resigned"); }
+    });
+  }
+  function vpLend() {
+    const p = W.vp;
+    if (!p || p.dead || !p.group || !p.group.parent) return null;
+    vpHalt();
+    VP.lent = true; VP.at = null;
+    return p;
+  }
+  // his visit is over: he walks back to where his day has him
+  function takeBack(role, p) {
+    if (role !== "vp" || !p || p !== W.vp || p.dead) return false;
+    VP.lent = false; VP.at = null; VP.tryAt = CLOCK + 0.4;
+    return true;
+  }
+  function vpHalt() { const O = Ofc(); if (VP.job && O && O.walkCancel && W.vp) O.walkCancel(W.vp); VP.job = null; }
+  function vpSettle(p, plan) {
+    p.controlled = false; p.path = null; p.finalGoal = null; p.state = "idle"; p.speed = 0; p.moveOrder = null;
+    p.staffPost = { x: p.pos.x, z: p.pos.z, face: plan.face };
+    if (p.target && p.target.set) p.target.set(p.pos.x, 0, p.pos.z);
+    if (p.group) p.group.rotation.y = plan.face;
+    VP.at = plan.key; VP.spot = { x: plan.x, z: plan.z, y: plan.y };
+  }
+  function vpNear(R) { const P = CBZ.player, o = vpOffice(); return !!(P && P.pos && o && Math.hypot(P.pos.x - o.x, P.pos.z - o.z) < R); }
+  /* THE BALCONY HAS NO WAY THROUGH ITS WALL (president_public.js takes the
+     President out and back in under a short fade). So the Vice President
+     waits inside by its door, goes out in the same cut you do, and comes in
+     in the same cut; or, any other time, only when nobody can see it. */
+  function balcony() { const PP = CBZ.presidentPublic; try { return PP && PP.balcony ? PP.balcony() : null; } catch (e) { return null; } }
+  function onBalcony(p) { const Z0 = Pz(), e = p && p.pos && (p.pos.y || 0) > 2 && Z0 && Z0.site ? Z0.site() : null, b = e && Math.abs(p.pos.x - e.cx) < 8 ? balcony() : null; return b && Math.hypot(p.pos.x - b.x, p.pos.z - b.z) < 4 && Math.abs(p.pos.y - b.y) < 0.8 ? b : null; }
+  function vpPut(p, q, face) {
+    vpHalt();
+    p.moveOrder = null; p.path = null;
+    p.pos.set(q.x, q.y || 0, q.z);
+    if (CBZ.cityFloorPed) CBZ.cityFloorPed(p, q.y > 0.3 ? q.y : 0);
+    if (face != null && p.group) p.group.rotation.y = face;
+  }
+  function tickVp(cut) {
+    let p = W.vp;
+    // the task is done: he is back in the building, and he tells you
+    const s = S();
+    if (s.vpTask && skyT() >= s.vpTask.until) vpReport();
+    // (dead, gone, or in handcuffs: he is not ours to walk about any more)
+    if (p && (p.dead || p.restraint || !p.group || !p.group.parent)) { W.vp = null; if (p.dead || p.restraint) vpReset(); VP.at = null; VP.job = null; VP.lent = false; p = null; }
+    if (VP.lent || VP.talking || CLOCK < VP.tryAt) {
+      // walked off in the middle of it
+      if (VP.talking && p && CBZ.player && CBZ.player.pos && Math.hypot(CBZ.player.pos.x - p.pos.x, CBZ.player.pos.z - p.pos.z) > 7) { if (VP.v && VP.v.stop) VP.v.stop(); VP.talking = false; VP.v = null; nudge("vp", -1); }
+      return;
+    }
+    let plan = vpPlan();
+    const O = Ofc();
+    if (p && VP.at !== "stage" && onBalcony(p)) VP.at = "stage";
+    const out = p ? onBalcony(p) : null;
+    if (out && !(plan && plan.key === "stage")) {                     // it is over: in again
+      if (!cut && (seenAt2(p.pos) || seenAt2(out.inside))) return;
+      vpPut(p, out.inside, null); VP.at = null;
+    } else if (plan && plan.key === "stage" && plan.y > 2 && !out) {
+      const b = balcony();
+      if (b && (cut || (!seenAt2(plan) && (!p || !seenAt2(p.pos))))) {
+        if (!p) p = W.vp = vpBody(plan, plan); else vpPut(p, plan, plan.face);
+        if (p) vpSettle(p, plan);
+        return;
+      }
+      if (b) plan = { key: "balcony door", x: b.inside.x + 1.2, y: b.inside.y, z: b.inside.z - 0.6, face: plan.face };
+    }
+    if (!p) {
+      if (!plan) return;
+      // he is posted where his day has him if nobody is looking there, else
+      // behind his own door, and walks from it
+      const Pp = CBZ.player;
+      const far = plan.key === "stage" ? !(Pp && Pp.pos && Math.hypot(Pp.pos.x - plan.x, Pp.pos.z - plan.z) < postR() + 25) : plan.key === "office" ? !vpNear(postR()) : !vpNear(postR() + 60);
+      if (far) return;
+      let at = plan;
+      if (seenAt2(at)) {
+        const o = vpOffice(), L = o && Math.hypot(o.x - plan.x, o.z - plan.z) < 200 ? o.landmarks : null;
+        at = L ? [{ x: L.chair.x, z: L.chair.z, y: o.floorY }, { x: L.doorIn.x, z: L.doorIn.z, y: o.floorY }].filter(function (q) { return !seenAt2(q); })[0] : null;
+        if (!at) return;
+      }
+      p = W.vp = vpBody(at, plan);
+      if (!p) return;
+      if (at === plan) { vpSettle(p, plan); return; }
+      VP.at = null;
+    }
+    if (VP.job) {
+      if (plan && plan.key === VP.job && O && O.walkBusy && O.walkBusy(p)) return;
+      if (!plan && VP.job === "out") return;
+      vpHalt();
+    }
+    if (!plan) {                                                      // home, or out on your errand
+      if (VP.at === "out") return;
+      VP.job = "out"; VP.at = "out";
+      const q = p;
+      W.vp = null; VP.job = null; VP.at = null;
+      if (O && O.leaveHouse) O.leaveHouse(q, "presstaff:vp"); else sendOut(q, "presstaff:vp");
+      return;
+    }
+    if (VP.at === plan.key && VP.spot && Math.hypot(p.pos.x - VP.spot.x, p.pos.z - VP.spot.z) < 1.6) return;
+    if (!O || !O.walkHouse) { if (!seenAt2(p.pos) && !seenAt2(plan)) { p.pos.set(plan.x, plan.y, plan.z); vpSettle(p, plan); } return; }
+    // a rally on the other side of the city: he rode there ahead of you
+    if (Math.hypot(p.pos.x - plan.x, p.pos.z - plan.z) > 200) {
+      if (seenAt2(p.pos) || seenAt2(plan)) return;
+      p.pos.set(plan.x, plan.y || 0, plan.z);
+      if (CBZ.cityFloorPed) CBZ.cityFloorPed(p, plan.y > 0.3 ? plan.y : 0);
+      vpSettle(p, plan);
+      return;
+    }
+    VP.job = plan.key; VP.at = null;
+    const key = plan.key;
+    O.walkHouse(p, { x: plan.x, y: plan.y, z: plan.z }, { tag: "vp:" + key, done: function (ok) {
+      VP.job = null;
+      if (W.vp !== p || p.dead) return;
+      const now = vpPlan();
+      if (ok && (key === "balcony door" || (now && now.key === key))) vpSettle(p, key === "balcony door" ? plan : now);
+      else if (!ok) VP.tryAt = CLOCK + 12;
+    } });
+  }
+  function seenAt2(q) { return !!(CBZ.leave && q && !CBZ.leave.unseen({ x: q.x, y: q.y || 0, z: q.z })); }
+
+  // WHAT HE THINKS, read off the country as it is: his politics and how much
+  // of him is still yours
+  const LEFT = { com: 1, soc: 1, dem: 1, ana: 1 };
+  function vpOpinion() {
+    const r = rec("vp"), h = seat();
+    if (!r || r.dead || !h) return "";
+    const l = loyaltyOf("vp"), left = !!LEFT[r.ideology || "dem"], sir = ackVars().sir;
+    const pol = politics(), sc = pol ? +pol.scandal || 0 : 0, ap = h.rec && h.rec.approval != null ? Math.round(+h.rec.approval) : 50;
+    const st = (function () { try { return Pz().status() || {}; } catch (e) { return {}; } })();
+    const foe = (function () { try { return CBZ.warroom && CBZ.warroom.enemy ? CBZ.warroom.enemy() : null; } catch (e) { return null; } })();
+    const stage = (function () { try { return CBZ.dissent ? CBZ.dissent.stage() | 0 : 0; } catch (e) { return 0; } })();
+    const bill = (function () { try { return Pol().bills().filter(function (b) { return b.state === "desk"; })[0] || null; } catch (e) { return null; } })();
+    if (l < 30) return st.impeachDay != null ? "They asked me if I was ready. I said yes." : ap < 40 ? "People ask me what I'd do in your chair. A lot of people." : "Do you want my opinion, or my signature?";
+    if (st.impeachDay != null) return l >= 60 ? "I've been on the phone all night. We're short, but not by much." : "I've counted the votes. You should count them too.";
+    if (foe) return left ? "End it, " + sir + ". Every day of this war costs us a city." : "Don't stop now. If you stop now they died for nothing.";
+    if (stage >= 2) return left ? "Talk to them, " + sir + ". Don't send soldiers." : "Clear the street before it clears us.";
+    if (sc >= 40) return "Tell them the truth once. It will hurt less than this.";
+    if (bill) return (bill.sponsor === "D") === left ? "Sign the " + bill.name.replace(/ Act$/, "") + " bill. It's a good one." : "That " + bill.name.replace(/ Act$/, "") + " bill is poison. Veto it.";
+    if (h.rec && (h.rec.treasury || 0) < 20000) return left ? "We're broke. Tax the ones who can pay." : "We're broke. Cut something, today.";
+    if (ap < 40) return l < 50 ? "You're at " + ap + ". I read the same papers you do." : "You're at " + ap + ". Let me go out there and talk to people.";
+    if ((S().vpUsed == null ? 99 : day() - S().vpUsed) > 4) return "Give me something to do, " + sir + ". I didn't run to sit here.";
+    return left ? "Quiet week. We should spend it on the people who voted for us." : "Quiet week. Good. Keep it that way.";
+  }
+  // WORK FOR HIM: he goes out and does it, and comes back with what happened
+  const VPJOB = {
+    speak: { line: "I'll take the cameras this afternoon.", ok: "They listened. It went well, sir.", bad: "I answered what they asked me." },
+    hill: { line: "I still have friends in that building.", ok: "Some of them moved. Not all.", bad: "We talked. Mostly about you." },
+    street: { line: "Then I'll go out there myself.", ok: "They shouted at me for an hour. Then they went home.", bad: "They cheered. You wouldn't have liked it." },
+  };
+  function vpTask(k) {
+    const s = S();
+    if (!VPJOB[k] || vacant("vp")) return { ok: false, line: "" };
+    if (s.vpTask) return { ok: false, line: "I'm already on it." };
+    s.vpTask = { k: k, day: day(), until: skyT() + 2.5 / 24 };      // two and a half hours of the day
+    s.vpUsed = day();
+    nudge("vp", 4);                                                  // trusted with something real
+    return { ok: true, line: VPJOB[k].line };
+  }
+  function vpReport() {
+    const s = S(), t = s.vpTask, Po = Pol(), who = person("vp");
+    s.vpTask = null;
+    if (!t || !who) return;
+    const mine = loyaltyOf("vp") >= 42;
+    const ev = function (o) { if (Po && Po.event) { try { Po.event("vp", o); } catch (e) {} } };
+    const hl = function (h, sub) { emit("act", { verb: "vp", headline: h, sub: sub || "", news: true, breaking: false, reactions: [] }); };
+    const C = (function () { try { return Pz().politicsStore().congress; } catch (e) { return null; } })();
+    if (t.k === "speak") {
+      ev(mine ? { all: 1.3, scandal: -3 } : { all: -1, scandal: 2 });
+      hl(mine ? "Vice President " + who.name + " defends the President" : "Vice President " + who.name + ": \"I told him it was a mistake\"", mine ? "\"He is doing the job\"" : "The Mansion had no comment");
+    } else if (t.k === "hill") {
+      if (Po && Po.act && mine) ["R", "D"].forEach(function (p) { try { Po.act("praise", { target: p, by: "self", quiet: true, scale: 0.9 }); } catch (e) {} });
+      if (C) C.impeach = clamp((C.impeach || 0) + (mine ? -16 : 12), 0, 100);
+      if (!mine) hl("Vice President " + who.name + " meets Congress leaders alone", "Nobody would say what was discussed");
+    } else {
+      ev(mine ? { all: 1.6 } : { all: -0.8 });
+      hl(mine ? "Vice President " + who.name + " walks out to the protesters" : "Vice President " + who.name + " marches with the protesters", "");
+    }
+    const line = mine ? VPJOB[t.k].ok : VPJOB[t.k].bad;
+    if (CBZ.cityPhoneNotify) { try { CBZ.cityPhoneNotify({ app: "messages", from: who.name, text: line }); } catch (e) {} }
+  }
+  // HIS LOYALTY TURNS. A President who is winning keeps him; one who is
+  // sinking, or who leaves him in his chair, does not. Turned, he works for
+  // the next President: himself.
+  function vpDaily(d) {
+    const r = rec("vp"), s = S(), h = seat(), Po = Pol(), who = person("vp");
+    if (!r || r.dead || !h || !who || !Po || !Po.personLoyalty) return;
+    if (!r.ideology) {                                               // your running mate: your own party's
+      const con = (function () { try { return Po.congress(); } catch (e) { return null; } })();
+      r.ideology = con && con.presParty === "R" ? (h01("vp:" + r.sid) < 0.7 ? "rep" : "nat") : (h01("vp:" + r.sid) < 0.7 ? "dem" : "soc");
+    }
+    const ap = h.rec && h.rec.approval != null ? +h.rec.approval : 50, st = (function () { try { return Pz().status() || {}; } catch (e) { return {}; } })();
+    let dl = ap >= 55 ? 0.8 : ap >= 42 ? 0 : ap >= 30 ? -1.2 : -2.2;
+    if (st.impeachDay != null) dl -= 2;
+    if (s.vpUsed == null) s.vpUsed = d;
+    if (d - s.vpUsed > 5) dl -= 1;
+    if (dl) Po.personLoyalty(r, dl, r.trait === "loyal" ? 40 : 0);
+    const l = loyaltyOf("vp");
+    if (l >= 30 || (ap >= 45 && st.impeachDay == null) || d - (s.vpActed == null ? -9 : s.vpActed) < 2) return;
+    s.vpActed = d;
+    const n = s.vpActs = (s.vpActs | 0) + 1;
+    const C = (function () { try { return Pz().politicsStore().congress; } catch (e) { return null; } })();
+    if (l < 18 && CBZ.dissent && CBZ.dissent.stage && CBZ.dissent.stage() >= 3 && CBZ.dissent.plot) {
+      try { CBZ.dissent.plot({ name: who.name, sid: who.sid, push: 6 }); } catch (e) {}
+      emit("act", { verb: "leak", headline: "Vice President " + who.name + " seen with senior officers", sub: "The meeting was not on his schedule", news: true, breaking: true, reactions: [] });
+    } else if (n % 2) {
+      if (C) C.impeach = clamp((C.impeach || 0) + 10, 0, 100);
+      emit("act", { verb: "defy", headline: "Vice President " + who.name + " is counting votes", sub: "Members of Congress say he called them himself", news: true, breaking: true, reactions: [] });
+    } else {
+      scandal(4); shock(-0.8);
+      emit("act", { verb: "leak", headline: "Mansion leak traced to the Vice President's office", sub: "Staff were told to say nothing", news: true, breaking: false, reactions: [] });
     }
   }
 
@@ -954,7 +1358,7 @@
       if (p.rage || p.surrender || p.state === "fight" || p.state === "flee" || p.state === "surrender" || p._order || p.inCar) continue;
       // the ones who already talk to him: the Chief and the press secretary
       // in the office, and the agents walking at his shoulder
-      if (p === W.chief || p === W.press) continue;
+      if (p === W.chief || p === W.press || p === W.vp || p._presGuest) continue;
       if (detailId && p._protUnit === detailId && !p._protIndoor) continue;
       if (p._protRole === "gate") continue;        // the gate says it at the arch (protection.js)
       let who = null;
@@ -979,7 +1383,9 @@
     CLOCK += dt;
     if (!playing()) return;
     hook();
-    if (!seat()) { if (W.chief || W.press) releaseOffice(); return; }
+    if (!seat()) { if (W.chief || W.press || W.vp) releaseOffice(); return; }
+    // you were taken somewhere under a fade (the balcony, a door): he goes with you
+    { const P0 = CBZ.player, q = P0 && P0.pos; if (q) { const jumped = VP.px != null && Math.hypot(q.x - VP.px, q.z - VP.pz) > 5 && !P0.driving && !P0._vehicle && !P0._aircraft; VP.px = q.x; VP.pz = q.z; if (jumped) tickVp(true); } }
     ensureStaffed();
     tickAck(dt);
     // the dismissed finish their line, then walk out (systems/leave.js)
@@ -1009,11 +1415,15 @@
     acc = 0;
     tickPress();
     // in the office she comes to get you; anywhere else she goes alone
-    if (!W.pressAsking && !(W.press && r && nearOffice(r) && pressAsk())) brief();
+    // (never over somebody else's conversation: one question stands at a time,
+    // and hers took the visitor's answers away from him)
+    const Of = Ofc(), taken = VP.talking || !!(Of && Of.busy && Of.busy());
+    if (!taken && !W.pressAsking && !(W.press && r && nearOffice(r) && pressAsk())) brief();
     needNames();
     const inOffice = r && nearOffice(r);
     const staffed = r && nearOffice(r, postR()), keep = r && nearOffice(r, postR() + 40);
-    if (!keep && (W.chief || W.press)) releaseOffice();
+    if (!keep && (W.chief || W.press || (W.vp && !VP.lent && !VP.job))) releaseOffice();
+    tickVp();
     if (!inOffice) ringNames();
     // in the office, a Chief with names says them to your face; without him the phone rings
     else if (nm && !(speakerFor(nm.role) && speakerFor(nm.role).body)) ringNames();
@@ -1038,7 +1448,10 @@
     person: person,
     has: function (role) { return !vacant(role); },
     // president_office.js: the Chief in the room walks over for his own visit, and out
-    lend: lend, wentOut: wentOut,
+    lend: lend, wentOut: wentOut, takeBack: takeBack, bodyOf: bodyOf,
+    // the Vice President, and one word to anybody on the staff
+    vpPlan: vpPlan, vpTask: vpTask, vpOpinion: vpOpinion, nudge: nudge, truth: truth, appoint: appoint, mint: mint,
+    vpHere: function () { return W.vp; },
     dismiss: dismiss,
     dismissFace: dismissFace,
     nominee: function () { const n = S().nominee; return n ? { role: n.role, line: nomineeLine(n), names: n.names.map(function (c) { return { name: c.name, trait: c.trait, ideology: c.ideology || null }; }) } : null; },
@@ -1049,11 +1462,11 @@
     wire: wire,
     former: function () { return (S().former || []).slice(); },
     audit: function () {
-      const s = S(), out = { chief: !!W.chief, pressBody: !!W.press, press: s.press ? s.press.name : null, driver: s.driver ? s.driver.name : null,
+      const s = S(), out = { chief: !!W.chief, pressBody: !!W.press, vp: !!W.vp, vpAt: VP.at, vpJob: VP.job, vpTask: s.vpTask ? s.vpTask.k : null, press: s.press ? s.press.name : null, driver: s.driver ? s.driver.name : null,
         vacant: posts().filter(vacant), nominee: s.nominee ? s.nominee.role : null, former: (s.former || []).length, briefedToday: s.pressDay === day() };
       return out;
     },
     // tests
-    _daily: daily, _tick: tick, _state: S, _hook: hook, _staff: ensureStaffed, _nominate: nominate, _ring: function () { W.ringAt = -1e9; ringNames(); },
+    _vpDaily: vpDaily, _vpReport: vpReport, _daily: daily, _tick: tick, _state: S, _hook: hook, _staff: ensureStaffed, _nominate: nominate, _ring: function () { W.ringAt = -1e9; ringNames(); },
   };
 })();

@@ -206,6 +206,16 @@
   const CELL_SUPPLY_PER_ATTACK = 3;
   const CELL_MAX_SUPPLY = 9;
   const ATTACK_MIN_GAP_DAYS = 2;
+  /* AN ATTACK ON THE PRESIDENT IS RARE AND HAS A REASON. A day here is 150 s
+     of play. The gap above (two of them) and a 60% roll put gunmen at the gate
+     about two minutes into a fresh term and every five minutes after, with
+     nothing in the world behind them. While you hold the seat it is a PLOT
+     now: none in the first days of a term, a cause you can name, a warning
+     from your own intelligence people days ahead, and a long quiet after. */
+  const PLOT_QUIET_DAYS = 6;                            // the first days of a term (15 min of play)
+  const PLOT_GAP_DAYS = 16;                             // between one and the next (40 min)
+  const PLOT_LEAD_DAYS = 2;                             // warned this long before it comes
+  const PLOT_FOILED = 0.8;                              // and it is stopped this often if you told them to
   const ATTACK_NEAR = 150;                              // stage a real scene inside this range
   const ATTACK_APPROVAL = -5;                           // a bombing the state failed to stop
   // THE THREAT COMES TO THE GATE. A gate attack counts the player as present
@@ -302,6 +312,8 @@
     return function off() { const i = l.indexOf(fn); if (i >= 0) l.splice(i, 1); };
   }
   function emitEvent(evt, payload) {
+    // somebody you had killed is remembered by the people he had (attackCause)
+    if (evt === "act" && payload && payload.verb === "kill" && payload.by && payload.by !== "unknown") noteKilling(payload);
     // "*" hears every moment (the news channel reads the bus by name)
     const l = (LISTEN[evt] || []).concat(evt !== "*" ? (LISTEN["*"] || []) : []);
     if (!l.length) return;
@@ -327,6 +339,9 @@
       supply: 2,
       lastAttackDay: -999,
       attacksDone: 0, runsBlocked: 0, runsThrough: 0,
+      beganDay: -999,        // the day you were sworn in
+      grudge: null,          // {day, name}: the last man you had killed
+      plot: null,            // {made, due, gate, cause, who, guarded}
       intelKnown: false,     // the Bureau needs one thread to pull
       raidsOrdered: 0, raidsWon: 0, raidsLost: 0,
       // the falls
@@ -425,6 +440,7 @@
     SEAM.lock.active = false; SEAM.lock.reason = null;
     const S = st();
     S.began = true;
+    S.beganDay = day();
     S.wasPresident = true;
     S.lastSeatId = rec.id;
     S.terms = 1;                                // the term you are standing in
@@ -2104,9 +2120,14 @@
   //  §3a  THE CABINET — the people the orders come out of. Real ledger
   //  identities (cityPedStash, the same shape the cell roster uses), minted
   //  once per world off a named seed stream and persisted with the rest of
-  //  this file's state. The Vice President is NOT minted: he is whoever the
-  //  polity ledger says is the country's deputy, so the man who is sworn in
-  //  when you die is the man the office called the Vice President.
+  //  this file's state. The Vice President is one more post here (his name,
+  //  his loyalty, his politics live on the same record as the General's), and
+  //  he is ALSO the polity ledger's deputy: syncDeputy() keeps the two the
+  //  same man, so whoever the office called the Vice President is the one who
+  //  is sworn in when you die. (Nobody ever minted a deputy for a country:
+  //  officials.js mintHolder does it for cities only. So the vp read below
+  //  was null in every real game, there was no Vice President, and a dead
+  //  President was always followed by the General.)
   //  president_office.js reads cabinet() so the General on the desk phone is
   //  the same General standing in the Situation Room.
   // ============================================================
@@ -2121,35 +2142,58 @@
     { key: "cia", title: "CIA Director", prefix: "Director", job: "intelligence director", archetype: "professional" },
     { key: "ss", title: "Secret Service Director", prefix: "Director", job: "secret service director", archetype: "professional" },
     { key: "interior", title: "Interior Minister", prefix: "Minister", job: "interior minister", archetype: "professional" },
+    // elected with you, so he is the one you cannot simply fire
+    // (city/president_staff.js); the country's deputy
+    { key: "vp", title: "Vice President", prefix: "Vice President", job: "vice president", archetype: "professional" },
   ];
+  function mintPost(R, i, stream) {
+    // somebody already stands as the country's deputy (a save, an election):
+    // he is the Vice President, not a second person
+    if (R.key === "vp") {
+      const rec = seatRec() || countryRecAny(), sid = rec && rec.office ? rec.office.deputy : null;
+      const nm = sid && sid !== PLAYER_SID_ ? nameOfSid(sid) : null;
+      if (nm && nm !== "Someone") {
+        let gd = "m"; try { gd = CBZ.officials.identityOf(sid).gender || "m"; } catch (e) {}
+        return { name: nm, sid: sid, role: R.title, gender: gd, dead: false, refused: 0, loyalty: 60, trait: null };
+      }
+    }
+    const gender = stream() < 0.68 ? "m" : "f";
+    const name = CBZ.cityMintName ? CBZ.cityMintName(stream, gender) : (R.title + " " + (i + 1));
+    const obj = { _parked: true, nameKnown: true, kind: "civilian", archetype: R.archetype, name: name, gender: gender, job: R.job, wealth: 0.7, aggr: 0.2, cash: 300 };
+    if (CBZ.cityPedStash) { try { CBZ.cityPedStash(obj); } catch (e) {} }
+    return { name: name, sid: obj._sid || ("cab_" + R.key), role: R.title, gender: gender, dead: false, refused: 0, loyalty: 60, trait: null };
+  }
+  /* ONE MAN, TWO LEDGERS. The living Vice President is the seat's deputy; a
+     Vice President who has taken the seat, or whose chair is empty, is not. */
+  function syncDeputy() {
+    const S = st(), c = S.cabinet && S.cabinet.vp;
+    const rec = seatRec() || presRec();
+    if (!c || !rec || !rec.office || rec.kind === "city") return;
+    if (!c.dead && rec.office.holder === c.sid) { c.dead = true; c.vacant = true; }      // he is President now
+    if (c.dead) { if (rec.office.deputy === c.sid) rec.office.deputy = null; return; }
+    // a junta or a crown that took the country did not keep the old one's deputy
+    if (rec.office.holder !== PLAYER_SID_ && /dictator|fascis|junta|monarch/.test(String(rec.govType || ""))) return;
+    if (rec.office.holder && rec.office.deputy !== c.sid) rec.office.deputy = c.sid;
+  }
   function surname(n) { const p = String(n || "").trim().split(/\s+/); return p[p.length - 1] || n; }
   function cabinet() {
     const S = st();
-    // a save from before a post existed gets that post filled (its own stream)
-    if (S.cabinet) {
-      for (let i = 0; i < CABINET_ROLES.length; i++) {
-        const R = CABINET_ROLES[i];
-        if (S.cabinet[R.key]) continue;
-        const stream = CBZ.seedStream ? CBZ.seedStream("presidency:cabinet:" + R.key) : rng;
-        const gender = stream() < 0.68 ? "m" : "f";
-        const name = CBZ.cityMintName ? CBZ.cityMintName(stream, gender) : (R.title + " " + (i + 1));
-        const obj = { _parked: true, nameKnown: true, kind: "civilian", archetype: R.archetype, name: name, gender: gender, job: R.job, wealth: 0.7, aggr: 0.2, cash: 300 };
-        if (CBZ.cityPedStash) { try { CBZ.cityPedStash(obj); } catch (e) {} }
-        S.cabinet[R.key] = { name: name, sid: obj._sid || ("cab_" + R.key), role: R.title, gender: gender, dead: false, refused: 0, loyalty: 60, trait: null };
-      }
+    // a save from before a post existed gets that post filled (its own stream):
+    // an old save's first look at the cabinet is what gives it a Vice President
+    const fresh_ = !S.cabinet;
+    if (fresh_) S.cabinet = {};
+    let shared = null, minted = false;
+    for (let i = 0; i < CABINET_ROLES.length; i++) {
+      const R = CABINET_ROLES[i];
+      if (S.cabinet[R.key]) continue;
+      // (the eight first posts of a new cabinet share one stream, as they
+      // always have: the same world keeps the same General)
+      const own = !fresh_ || R.key === "vp";
+      if (!own && !shared) shared = CBZ.seedStream ? CBZ.seedStream("presidency:cabinet") : rng;
+      S.cabinet[R.key] = mintPost(R, i, own ? (CBZ.seedStream ? CBZ.seedStream("presidency:cabinet:" + R.key) : rng) : shared);
+      minted = true;
     }
-    if (!S.cabinet) {
-      S.cabinet = {};
-      const stream = CBZ.seedStream ? CBZ.seedStream("presidency:cabinet") : rng;
-      for (let i = 0; i < CABINET_ROLES.length; i++) {
-        const R = CABINET_ROLES[i];
-        const gender = stream() < 0.68 ? "m" : "f";
-        const name = CBZ.cityMintName ? CBZ.cityMintName(stream, gender) : (R.title + " " + (i + 1));
-        const obj = { _parked: true, nameKnown: true, kind: "civilian", archetype: R.archetype, name: name, gender: gender, job: R.job, wealth: 0.7, aggr: 0.2, cash: 300 };
-        if (CBZ.cityPedStash) { try { CBZ.cityPedStash(obj); } catch (e) {} }
-        S.cabinet[R.key] = { name: name, sid: obj._sid || ("cab_" + R.key), role: R.title, gender: gender, dead: false, refused: 0, loyalty: 60, trait: null };
-      }
-    }
+    if (minted) syncDeputy();
     const out = {};
     for (let i = 0; i < CABINET_ROLES.length; i++) {
       const R = CABINET_ROLES[i], c = S.cabinet[R.key];
@@ -2158,12 +2202,7 @@
         loyalty: isFinite(c.loyalty) ? +c.loyalty : 60, trait: c.trait || null, refused: c.refused | 0, ideology: c.ideology || null,
         display: R.prefix ? (R.prefix + " " + surname(c.name)) : c.name };
     }
-    const rec = seatRec() || countryRecAny();
-    const vpSid = rec && rec.office ? rec.office.deputy : null;
-    let vpName = null;
-    if (vpSid && CBZ.officials && CBZ.officials.identityOf) { try { const id = CBZ.officials.identityOf(vpSid); vpName = id && id.name; } catch (e) {} }
-    out.vp = vpSid ? { name: vpName || "the Vice President", sid: vpSid, role: "Vice President", dead: false,
-      display: vpName ? "Vice President " + surname(vpName) : "The Vice President" } : null;
+    if (out.vp && out.vp.dead) out.vp = null;          // an empty chair: nobody to name
     return out;
   }
 
@@ -2295,6 +2334,7 @@
     const S = st(), c = S.cabinet && S.cabinet[role];
     if (!c) return false;
     c.dead = true; c.vacant = true;
+    if (role === "vp") syncDeputy();
     if (opts && opts.keep) {
       const p = OFF.peds[role];
       OFF.peds[role] = null;
@@ -2309,6 +2349,7 @@
     if (!R || !who || !who.name) return false;
     S.cabinet[role] = { name: who.name, sid: who.sid || ("cab_" + role + "_" + day()), role: R.title, gender: who.gender || "m", dead: false, refused: 0,
       loyalty: isFinite(who.loyalty) ? +who.loyalty : 60, trait: who.trait || null, ideology: who.ideology || null };
+    if (role === "vp") syncDeputy();
     releaseOfficer(role);
     return true;
   }
@@ -3434,10 +3475,63 @@
         }
       }
     }
+    if (seat()) { tickPlot(d); return; }
+    // nobody's President: the cell strikes as it always did.
     // schedule an attack: needs a living attacker, supply, and a gap
     if (cellCanAttack() && S.supply >= CELL_SUPPLY_PER_ATTACK && d - S.lastAttackDay >= ATTACK_MIN_GAP_DAYS) {
       if (h01(d, 77, 0x5a18) < 0.6) armAttack(d);
     }
+  }
+
+  // ---- THE PLOT -------------------------------------------------------------
+  function noteKilling(p) {
+    const t = p.target, n = t && typeof t === "object" ? t.name : t;
+    st().grudge = { day: day(), name: n ? String(n) : null };
+  }
+  // what somebody would come to your gate for today, or null. `p` is the
+  // chance a day that it is acted on.
+  function attackCause(d) {
+    const S = st();
+    let foe = null;
+    try { foe = CBZ.warroom && CBZ.warroom.enemy ? CBZ.warroom.enemy() : null; } catch (e) {}
+    if (foe) { const r = CBZ.polity && CBZ.polity.get ? CBZ.polity.get(foe) : null; return { id: "war", who: (r && r.name) || String(foe), p: 0.2 }; }
+    if (S.grudge && d - S.grudge.day <= 5) return { id: "killing", who: S.grudge.name, p: 0.14 };
+    const PM = CBZ.politics;
+    let mv = 0, A = null;
+    try { mv = PM && PM.movement ? +PM.movement() || 0 : 0; A = PM && PM.angriest ? PM.angriest() : null; } catch (e) {}
+    if (A && mv >= 60) return { id: "anger", who: A.name, p: 0.18 };
+    if (S.supply >= CELL_MAX_SUPPLY) return { id: "cell", who: null, p: 0.08 };
+    return null;
+  }
+  function tickPlot(d) {
+    const S = st(), P0 = S.plot;
+    if (P0) {
+      if (!cellCanAttack()) { S.plot = null; emitEvent("plot", { phase: "over", gate: P0.gate, cause: P0.cause, who: P0.who }); return; }
+      // nobody has had his answer yet: they ring once more the day before
+      if (d < P0.due) { if (d === P0.due - 1 && !P0.answer && !P0.again) { P0.again = true; emitEvent("plot", { phase: "warned", again: true, gate: P0.gate, cause: P0.cause, who: P0.who, due: P0.due }); } return; }
+      S.plot = null;
+      if (P0.guarded && h01(d, P0.made, 0x5a1f) < PLOT_FOILED) {
+        S.lastAttackDay = d;
+        S.supply = clamp(S.supply - CELL_SUPPLY_PER_ATTACK, 0, CELL_MAX_SUPPLY);
+        const h = seat();
+        if (h) shock(h.id, 2);
+        news(P0.gate ? "Police stop a car on the road to the Executive Mansion. Three men and their rifles are in custody."
+          : "Police stop a truck outside Dry Gulch. The men in it were on their way to the market.");
+        emitEvent("plot", { phase: "stopped", gate: P0.gate, cause: P0.cause, who: P0.who });
+        return;
+      }
+      armAttack(d, P0.gate ? gateTarget() : marketTarget());
+      return;
+    }
+    if (d - S.beganDay < PLOT_QUIET_DAYS || d - S.lastAttackDay < PLOT_GAP_DAYS) return;
+    if (!cellCanAttack() || S.supply < CELL_SUPPLY_PER_ATTACK) return;
+    const c = attackCause(d);
+    if (!c || h01(d, 77, 0x5a18) >= c.p) return;
+    const t = attackTarget(d);
+    if (!t) return;
+    S.plot = { made: d, due: d + PLOT_LEAD_DAYS, gate: !!t.gate, cause: c.id, who: c.who || null, guarded: false, answer: null, again: false };
+    S.intelKnown = true;                                // that is how they know: the Bureau has its thread, and can raid
+    emitEvent("plot", { phase: "warned", gate: S.plot.gate, cause: c.id, who: S.plot.who, due: S.plot.due });
   }
 
   // ---- ATTACKS — staged on real bodies when you are there; a reported
@@ -3498,9 +3592,9 @@
   function armedPayload(t, eta) {
     return { at: { x: t.x, z: t.z, name: t.name || null }, name: t.name || null, gate: !!t.gate, eta: eta };
   }
-  function armAttack(d) {
+  function armAttack(d, at) {
     const S = st();
-    const t = attackTarget(d);
+    const t = at || attackTarget(d);
     if (!t) return;
     S.supply = clamp(S.supply - CELL_SUPPLY_PER_ATTACK, 0, CELL_MAX_SUPPLY);
     S.lastAttackDay = d;
@@ -4174,7 +4268,7 @@
       const rec = h.rec;
       rec.office.holder = rec.office.deputy || null;
       rec.office.deputy = null;
-      rec.vacuum = d;
+      rec.vacuum = rec.office.holder ? null : d;      // the Vice President has it: no vacuum
       big(auth ? "INSTITUTIONAL REVOLT — DEPOSED" : "REMOVED FROM OFFICE — WARRANT ISSUED");
       news(auth ? "Security forces refuse orders and depose the ruler. A warrant is issued."
         : "Emergency removal invoked. Secret Service stands down; federal marshals move to arrest the former President.");
@@ -4237,7 +4331,7 @@
         const rec = h.rec;
         rec.office.holder = rec.office.deputy || null;
         rec.office.deputy = null;
-        rec.vacuum = d;
+        rec.vacuum = rec.office.holder ? null : d;      // the Vice President has it: no vacuum
         big("CONVICTED, REMOVED FROM OFFICE");
         news("The Senate convicts. The presidency is stripped; the marshals have a warrant.");
         S.arrestArmed = true; S.arrestT = 0; S.arrestWhy = "Corruption in office";
@@ -4442,16 +4536,22 @@
   // death subscriber runs: the deputy holds the seat, or nobody does. A seat
   // with nobody in it during a national emergency does not stay empty. The
   // General takes it, the regime becomes a dictatorship, and the dressing on
-  // the Mansion (president_regime.js) turns into a junta's. The same happens
-  // if the country was already under emergency rule past 70: the army does
-  // not hand power to a civilian in the middle of a crisis it was given.
+  // the Mansion (president_regime.js) turns into a junta's. While there is a
+  // living Vice President the seat is his: the army takes it from him only in
+  // a coup, never because of a dice roll on how strong the emergency was.
+  function coupLive() {
+    const D = CBZ.dissent, Sm = CBZ.presStorm;
+    try { if (D && D.status) { const q = D.status(); if (q && q.coupDay != null) return true; } } catch (e) {}
+    try { if (D && D.stage && (D.stage() | 0) >= 4) return true; } catch (e) {}
+    try { if (Sm && Sm.active && Sm.active() && Sm.audit && Sm.audit().kind === "coup") return true; } catch (e) {}
+    return false;
+  }
   function resolveSuccession(rec) {
     const sid = rec && rec.office ? rec.office.holder : null;
-    const p = politics();
-    const emergency = (p && p.emergencyPowers) || 0;
     const cab = cabinet();
     const gen = cab.general && !cab.general.dead ? cab.general : null;
-    if (gen && rec && rec.office && (!sid || (emergency >= 70 && h01(day(), emergency | 0, 7717) < 0.6))) {
+    syncDeputy();                 // the Vice President just sworn in has left his own chair
+    if (gen && rec && rec.office && (!sid || coupLive())) {
       rec.office.holder = gen.sid;
       rec.office.deputy = null;
       if (CBZ.regimes && CBZ.regimes.transition) { try { CBZ.regimes.transition(rec, "dictatorship", day(), -4); } catch (e) {} }
@@ -4509,6 +4609,13 @@
   }
   if (CBZ.onOfficialDeath) CBZ.onOfficialDeath(function (rec, sid) {
     if (!rec || rec.kind !== "country" || !sid) return;
+    // THE VICE PRESIDENT DIES: his chair is empty until you fill it
+    const vp = st().cabinet && st().cabinet.vp;
+    if (vp && !vp.dead && vp.sid === sid && sid !== SEAM.lastSid) {
+      vp.dead = true; vp.vacant = true;
+      emitEvent("cabinet-death", { role: "vp", name: vp.name });
+      return;
+    }
     // Only the man who SAT. officials.js also calls its subscribers when a
     // deputy dies; the last polled holder is the difference.
     if (sid !== SEAM.lastSid) return;
@@ -4521,6 +4628,9 @@
     SEAM.pollT -= dt;
     if (SEAM.pollT > 0) return;
     SEAM.pollT = 0.5;
+    // the country has a Vice President from the day it has a President, an
+    // old save's included (cabinet() fills a post the save never had)
+    { const S = st(), r0 = presRec(); if (r0 && r0.office && r0.office.holder) { if (!S.cabinet || !S.cabinet.vp) cabinet(); syncDeputy(); } }
     const cur = current();
     // FALLBACK for a body that died without passing cityKillPed (a sweep that
     // stamps .dead directly): the head of state we polled is dead and nobody
@@ -4554,6 +4664,8 @@
       v: 1, began: !!S.began, lastAddressDay: S.lastAddressDay,
       roster: S.roster.map(function (m) { return { sid: m.sid, name: m.name, rank: m.rank, dead: !!m.dead, held: !!m.held }; }),
       rosterSeeded: !!S.rosterSeeded, supply: S.supply | 0,
+      beganDay: S.beganDay, grudge: S.grudge ? { day: S.grudge.day, name: S.grudge.name } : null,
+      plot: S.plot ? { made: S.plot.made, due: S.plot.due, gate: !!S.plot.gate, cause: S.plot.cause, who: S.plot.who || null, guarded: !!S.plot.guarded, answer: S.plot.answer || null, again: !!S.plot.again } : null,
       lastAttackDay: S.lastAttackDay, attacksDone: S.attacksDone | 0,
       runsBlocked: S.runsBlocked | 0, runsThrough: S.runsThrough | 0,
       intelKnown: !!S.intelKnown,
@@ -4577,6 +4689,8 @@
     S.roster = Array.isArray(obj.roster) ? obj.roster.map(function (m) { return { sid: m.sid, name: m.name, rank: m.rank, dead: !!m.dead, held: !!m.held }; }) : [];
     S.rosterSeeded = !!obj.rosterSeeded;
     S.supply = obj.supply | 0;
+    S.beganDay = isFinite(obj.beganDay) && obj.beganDay != null ? obj.beganDay : -999;      // (an older save: his term is long under way)
+    S.grudge = obj.grudge || null; S.plot = obj.plot || null;
     S.lastAttackDay = isFinite(obj.lastAttackDay) ? obj.lastAttackDay : -999;
     S.attacksDone = obj.attacksDone | 0; S.runsBlocked = obj.runsBlocked | 0; S.runsThrough = obj.runsThrough | 0;
     S.intelKnown = !!obj.intelKnown;
@@ -4815,6 +4929,10 @@
       return { x: (R.minX + R.maxX) / 2, z: (R.minZ + R.maxZ) / 2, name: "the Saltlands" };
     },
     cellRegion: function () { return saltlandsRegion(); },
+    // the plot his intelligence people have told him of, and his word to stop it
+    plot: function () { const p = st().plot; return p ? Object.assign({}, p) : null; },
+    guardPlot: function () { const p = st().plot; if (!p) return false; p.guarded = true; p.answer = "stop"; return true; },
+    letPlot: function () { const p = st().plot; if (!p) return false; p.answer = "wait"; return true; },
     orderRaid: function () { const h = seat(); return h ? orderRaid(h) : { ok: false, why: "You do not hold the country." }; },
     audit: audit,
     reset: reset,
@@ -4822,7 +4940,7 @@
     apply: apply,
     // harness/test hooks only — not part of the public contract
     _state: st, _buildRoom: buildRoom, _room: ROOM, _raid: RAID,
-    _armAttack: function (d) { armAttack(d == null ? day() : d); }, _tickCellDay: tickCellDay,
+    _armAttack: function (d) { armAttack(d == null ? day() : d); }, _tickCellDay: tickCellDay, _attackCause: attackCause,
     _att: ATT, _attackTarget: attackTarget, _tickAttack: tickAttack, _gateTarget: gateTarget,
     _tickFallsDay: tickFallsDay, _safehouses: safehouses, _paint: paintBoard,
     // THE WARRANT (city/transfer.js): charged for what you did with the
