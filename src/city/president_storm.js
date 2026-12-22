@@ -439,10 +439,10 @@
   }
   function doorIn(d, m) { return { x: d.x + d.nx * m, y: 0.14, z: d.z + d.nz * m }; }
   // one room's way a call, one call a second; true: all of them are known. (Asked from the moment a crowd turns furious: about a minute's warning.)
-  function ready() {
+  function ready(force) {                                         // force: the next one at once (a page script that starts at the breach)
     const O = PO(), L = rooms();
     if (!O || !O.houseRoute || !L.length) return false;
-    if (now() < HOUSE.at) return false;
+    if (!force && now() < HOUSE.at) return false;
     // the last bit to a door first (a step, a planter, a rail beside it), from open ground on the gate's side of the house, and where a man can stand and put his shoulder to it
     for (const n in HOUSE.sec.doors) if (!HOUSE.lanes[n] && HOUSE.sec.footprints.some(function (f) { return f.name === n; })) {
       HOUSE.at = now() + 0.9;
