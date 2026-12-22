@@ -25,9 +25,15 @@
    HOW IT STAYS CHEAP. The city has ~90k meshes, some of them single merged
    meshes of 75k triangles. Two levels:
      1. a 16 m XZ grid of world AABBs of every candidate mesh (and of every
-        instance of a modest InstancedMesh), built TIME-SLICED (a few
-        thousand scene nodes per frame, never a hitch) and rebuilt the same
-        way when it is older than REFRESH seconds and somebody is shooting.
+        instance of an InstancedMesh) within REACH metres of you, built
+        TIME-SLICED (SLICE_MS a frame) and rebuilt the same way when it is
+        older than REFRESH seconds, or you have gone half its reach, and
+        somebody is shooting. ONLY ROUND YOU: it used to be the whole world,
+        one object for every tree, rock and fence post of it (Frontier has
+        hundreds of thousands), twice over while it was rebuilt, and the clock
+        was looked at every 65,000 of them. It began with the first shot of a
+        session, and an iPhone closed the page (Eli, 22 Dec: "shooting someone
+        in frontier made the game crash").
         Things that moved since they were indexed are skipped (a car, a door,
         a ped is not "the world"; their own hit paths own them).
      2. per mesh with more than BIG_TRIS triangles, a lazily built triangle
@@ -46,14 +52,15 @@
   const THREE = window.THREE;
 
   const CELL = 16;              // broadphase cell (m)
-  const BIG_SPAN = 48;          // an entry wider than this many cells goes to the always-tested list
+  const REACH = CBZ.deviceClass === "phone" ? 160 : 400;           // m round you: a mark farther off is under a pixel
+  const BIG_CELLS = 64;         // an entry over more cells than this goes to the always-tested list
   const BIG_TRIS = 48;          // meshes above this get a triangle grid (cached per geometry)
-  const INST_MAX = 60000;       // instanced meshes up to this count are indexed per instance
+  const INST_STEP = 1024;       // instances looked at between two looks at the clock
   const SLICE_MS = CBZ.deviceClass === "phone" ? 0.4 : 1.0;         // ms of index building per frame (never a hitch)
   const REFRESH = CBZ.deviceClass === "phone" ? 45 : 15;           // s: an index older than this rebuilds when shots are fired (streamed cells, new props)
 
   // ---- the index (double-buffered: queries read `cur` while `next` builds) ----
-  function newIndex() { return { cells: new Map(), big: [], n: 0, t: 0 }; }
+  function newIndex(x, z) { return { cells: new Map(), big: [], n: 0, t: 0, x: x, z: z, x0: x - REACH, x1: x + REACH, z0: z - REACH, z1: z + REACH }; }
   let cur = null, next = null, stack = null, building = false, lastShotT = -1e9;
   let skipRoots = null;
 
@@ -98,20 +105,39 @@
   }
 
   function insert(ix, ent) {
-    const cx0 = Math.floor(ent.minX / CELL), cx1 = Math.floor(ent.maxX / CELL);
-    const cz0 = Math.floor(ent.minZ / CELL), cz1 = Math.floor(ent.maxZ / CELL);
-    if ((cx1 - cx0 + 1) * (cz1 - cz0 + 1) > BIG_SPAN * BIG_SPAN || cx1 - cx0 > BIG_SPAN * 4 || cz1 - cz0 > BIG_SPAN * 4) { ix.big.push(ent); ix.n++; return; }
+    if (ent.maxX < ix.x0 || ent.minX > ix.x1 || ent.maxZ < ix.z0 || ent.minZ > ix.z1) return;
+    const cx0 = Math.floor(Math.max(ent.minX, ix.x0) / CELL), cx1 = Math.floor(Math.min(ent.maxX, ix.x1) / CELL);
+    const cz0 = Math.floor(Math.max(ent.minZ, ix.z0) / CELL), cz1 = Math.floor(Math.min(ent.maxZ, ix.z1) / CELL);
+    ix.n++;
+    if ((cx1 - cx0 + 1) * (cz1 - cz0 + 1) > BIG_CELLS) { ix.big.push(ent); return; }
     for (let cx = cx0; cx <= cx1; cx++) for (let cz = cz0; cz <= cz1; cz++) {
       const k = key(cx, cz);
       let a = ix.cells.get(k);
       if (!a) { a = []; ix.cells.set(k, a); }
       a.push(ent);
     }
-    ix.n++;
   }
+  // instances [i, end) of a pool: whoever is not near is passed by on six numbers, and leaves nothing behind
+  function pendStep(ix, P) {
+    const o = P.o, a = o.instanceMatrix.array, w = o.matrixWorld.elements, end = Math.min(P.n, P.i + INST_STEP), g = o.geometry;
+    if (P.r == null) { if (!g.boundingSphere && !away(g)) g.computeBoundingSphere(); const b = g.boundingSphere; P.r = b ? b.center.length() + b.radius : 0; P.k = Math.max(Math.hypot(w[0], w[1], w[2]), Math.hypot(w[4], w[5], w[6]), Math.hypot(w[8], w[9], w[10])); }
+    for (let i = P.i; i < end; i++) {
+      const q = i * 16, x = a[q + 12], y = a[q + 13], z = a[q + 14], X = w[0] * x + w[4] * y + w[8] * z + w[12], Z = w[2] * x + w[6] * y + w[10] * z + w[14];
+      if (X < ix.x0 - 60 || X > ix.x1 + 60 || Z < ix.z0 - 60 || Z > ix.z1 + 60) {
+        // (a long one may still reach in: only then its size is worked out)
+        const s2 = Math.max(a[q] * a[q] + a[q + 1] * a[q + 1] + a[q + 2] * a[q + 2], a[q + 4] * a[q + 4] + a[q + 5] * a[q + 5] + a[q + 6] * a[q + 6], a[q + 8] * a[q + 8] + a[q + 9] * a[q + 9] + a[q + 10] * a[q + 10]);
+        const r = P.r * P.k * Math.sqrt(s2); if (r < 60 || X < ix.x0 - r || X > ix.x1 + r || Z < ix.z0 - r || Z > ix.z1 + r) continue;
+      }
+      const e = entryFor(o, i); if (e) insert(ix, e);
+    }
+    P.i = end;
+    return end >= P.n;
+  }
+  // (its corners are on the card alone, core/batch.js: asking for them waits for the card)
+  const away = function (g) { const p = g.attributes && g.attributes.position; return !p || !!(p._cbzGO && !p._cbzArr); };
   function entryFor(o, inst) {
     const g = o.geometry;
-    if (!g.boundingBox) g.computeBoundingBox();
+    if (!g.boundingBox) { if (away(g)) return null; g.computeBoundingBox(); }
     if (!g.boundingBox || !isFinite(g.boundingBox.min.x)) return null;
     _box.copy(g.boundingBox);
     if (inst >= 0) { o.getMatrixAt(inst, _m4); _m4.premultiply(o.matrixWorld); _box.applyMatrix4(_m4); }
@@ -131,18 +157,7 @@
     if (!solidMat(m)) return;
     o.updateWorldMatrix(false, false);
     if (o.isInstancedMesh) {
-      const n = o.count | 0;
-      if (n <= 0) return;
-      if (n <= INST_MAX) { pendInst = { o: o, i: 0, n: n }; return; }   // drained a slice at a time by stepBuild
-      else {
-        // beyond that, one entry with the true union box of its instances
-        const e = entryFor(o, 0); if (!e) return;
-        e.inst = -1; e.allInst = true;
-        for (let i = 1; i < n; i++) { const f = entryFor(o, i); if (!f) continue;
-          if (f.minX < e.minX) e.minX = f.minX; if (f.minY < e.minY) e.minY = f.minY; if (f.minZ < e.minZ) e.minZ = f.minZ;
-          if (f.maxX > e.maxX) e.maxX = f.maxX; if (f.maxY > e.maxY) e.maxY = f.maxY; if (f.maxZ > e.maxZ) e.maxZ = f.maxZ; }
-        insert(ix, e);
-      }
+      if ((o.count | 0) > 0 && o.instanceMatrix && o.instanceMatrix.array) pendInst = { o: o, i: 0, n: o.count | 0, r: null, k: 1 };   // drained a slice at a time by stepBuild
       return;
     }
     const e = entryFor(o, -1);
@@ -150,7 +165,8 @@
   }
   function startBuild() {
     if (building || !CBZ.scene) return;
-    next = newIndex();
+    const P = CBZ.player && CBZ.player.pos, C = CBZ.camera && CBZ.camera.position, at = P || C;
+    next = newIndex(at ? at.x : 0, at ? at.z : 0);
     stack = [CBZ.scene]; pendInst = null;
     skipRoots = collectSkipRoots();
     building = true;
@@ -163,10 +179,8 @@
     let n = 0;
     for (;;) {
       if (pendInst) {
-        const P = pendInst, o = P.o;
-        const end = Math.min(P.n, P.i + 512);
-        for (; P.i < end; P.i++) { const e = entryFor(o, P.i); if (e) insert(next, e); }
-        if (P.i >= P.n) pendInst = null;
+        if (pendStep(next, pendInst)) pendInst = null;
+        n += 32;
       } else {
         if (!stack.length) break;
         const o = stack.pop();
@@ -175,8 +189,9 @@
           const ch = o.children;
           if (ch) for (let i = ch.length - 1; i >= 0; i--) stack.push(ch[i]);
         }
+        n++;
       }
-      if ((++n & 127) === 0 && performance.now() - t0 > ms) return;
+      if (n >= 32) { n = 0; if (performance.now() - t0 > ms) return; }
     }
     next.t = nowS();
     cur = next; next = null; stack = null; building = false;
@@ -196,7 +211,7 @@
     if (building) { stepBuild(hot ? SLICE_MS : 0.6); return; }
     if (gridQueue) { stepGrids(hot ? SLICE_MS : 0.6); return; }
     if (!cur) { if (hot && CBZ.scene && CBZ.game && CBZ.game.state === "playing") startBuild(); return; }
-    if (hot && t - cur.t > REFRESH) startBuild();
+    if (hot && (t - cur.t > REFRESH || (P && P.pos && Math.max(Math.abs(P.pos.x - cur.x), Math.abs(P.pos.z - cur.z)) > REACH * 0.5))) startBuild();
   };
   if (CBZ.onAlways) CBZ.onAlways(54, tickFn);
   CBZ.surfaceIndexReset = function () { cur = null; next = null; stack = null; building = false; pendInst = null; };
@@ -281,7 +296,7 @@
   function queueGrids(ix) {
     const seen = new Set(), q = [];
     const add = function (e) {
-      const g = e.o.geometry; if (!g || seen.has(g) || e.allInst) return; seen.add(g);
+      const g = e.o.geometry; if (!g || seen.has(g)) return; seen.add(g);
       // a disposed or attribute-less geometry (a mesh emptied after it was
       // indexed) has no triangles to grid; it threw here every frame
       if (!g.attributes || !g.attributes.position) return;
@@ -310,7 +325,6 @@
 
   const _inv = new THREE.Matrix4(), _lo = new THREE.Vector3(), _ld = new THREE.Vector3();
   const _tp = new THREE.Vector3();
-  const _ray = new THREE.Raycaster(), _rHits = [];
   const _mw = new THREE.Matrix4();
   // ray (local) vs one triangle; returns t along the LOCAL direction or -1
   // ray (local: _lo + t*_ld) vs triangle t of g, Moller-Trumbore on the raw
@@ -395,21 +409,6 @@
     const g = o.geometry;
     if (!g || !g.attributes || !g.attributes.position) return;
     if (ent.inst >= 0) { if (ent.inst >= o.count) return; o.getMatrixAt(ent.inst, _mw); _mw.premultiply(o.matrixWorld); }
-    else if (ent.allInst) {
-      // a huge instanced field: let three walk it (rare)
-      _ray.ray.origin.copy(_O); _ray.ray.direction.copy(_D); _ray.near = 0; _ray.far = haveBest ? best.distance : far;
-      if (CBZ.camera) _ray.camera = CBZ.camera;
-      _rHits.length = 0;
-      try { o.raycast(_ray, _rHits); } catch (e) { return; }
-      for (let i = 0; i < _rHits.length; i++) {
-        const h = _rHits[i];
-        if (!h.face || (haveBest && h.distance >= best.distance)) continue;
-        o.getMatrixAt(h.instanceId, _mw); _mw.premultiply(o.matrixWorld);
-        _inv.copy(_mw).invert(); _lo.copy(h.point).applyMatrix4(_inv);
-        accept(o, h.instanceId, _mw, _lo, h.face.normal, h.face.materialIndex || 0, far, h.face.a, h.face.b, h.face.c);
-      }
-      return;
-    }
     else _mw.copy(o.matrixWorld);
     if (!bindGeo(g)) return;
     _inv.copy(_mw).invert();
