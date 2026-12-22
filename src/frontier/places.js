@@ -177,6 +177,7 @@
         block(A.root,x,3.6,z+d/2+1,14,.28,3.2,0xfff5e4);
       }
     });
+    F.capital?.(A,sign);                                                                // (capital.js)
     F.southEstate?.(A);                                                                // (estate_south.js)
   };
   // Sample separate stretches of each habitat so a lucky valley cannot

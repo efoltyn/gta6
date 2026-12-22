@@ -1325,6 +1325,9 @@
     // avenue you drove up was the one thing on the estate you could drive
     // through. city/towngen.js already collides its own town lamp posts.
     for (let i = 0; i < pts.length; i++) col(pts[i].x, pts[i].z, 0.52, 0.52, 0, 4.4);
+    // AND LIT (Frontier): a lantern standard is a lamp like a town's (city/shopglow.js lays its pool and its far light).
+    const FR = CBZ.frontier, AR = FR && FR.lightAt && CBZ.city && CBZ.city.arena;
+    if (AR) for (let i = 0; i < pts.length; i++) FR.lightAt(AR, pts[i].x, 4.6, pts[i].z, 0);
   }
 
   /* ====================================================================

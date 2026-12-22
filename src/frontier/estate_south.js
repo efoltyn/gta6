@@ -116,20 +116,16 @@
      pool; low lamps along the drive. The washes are one mesh of soft patches laid on the walls, additive,
      brought up with the night (renner.js tick): no light object, one draw. */
   function lights(A,S,way){
-    const pos=[],col=[],idx=[],X=P.x,Z=P.z,N=6;
-    // a patch on a wall: its foot's middle, width, height, the way the wall faces; brightest at the foot (or, `down`, at the head)
-    const wash=(x,y,z,w,h,nx,nz,k,c,down)=>{const b=pos.length/3;for(let j=0;j<=N;j++)for(let i=0;i<=N;i++){const u=i/N*2-1,v=j/N,t=down?1-v:v,s=Math.max(0,1-Math.abs(u)/(.34+.66*t)),q=k*s*s*(3-2*s)*(1-t)*(1-t*.35)*Math.min(1,.35+t*6);pos.push(X+x+nz*u*w/2,y+v*h,Z+z-nx*u*w/2);col.push(c[0]*q,c[1]*q,c[2]*q);if(i<N&&j<N){const a=b+j*(N+1)+i;idx.push(a,a+1,a+N+1,a+1,a+N+2,a+N+1);}}};
-    const WARM=[1,.66,.34],row=(q,sides,h,step,off)=>{for(const s of sides){const nx=[0,0,-1,1][s],nz=[-1,1,0,0][s],l=nx?q.d:q.w,n=Math.max(2,Math.round(l/step));for(let i=0;i<n;i++){const t=-l/2+(i+.5)*l/n;wash(q.x+nx*(q.w/2+off)+(nx?0:t),.18,q.z+nz*(q.d/2+off)+(nx?t:0),l/n*1.25,h,nx,nz,.62,WARM);}}};
-    row(P.house,[2,0,1],7.2,3.9,.3);row(P.house,[3],3,3.9,.3);{const q=P.house;for(let i=0;i<9;i++)wash(q.x+q.w/2+.3,4.15,q.z-q.d/2+(i+.5)*q.d/9,5,3.2,1,0,.5,WARM);}
+    const X=P.x,Z=P.z,W=[],D=[],wash=(x,y,z,w,h,nx,nz,k,c,down)=>W.push({x:X+x,y,z:Z+z,w,h,nx,nz,k,c,down}),row=(q,sides,h,step,off)=>{for(const s of sides){const nx=[0,0,-1,1][s],nz=[-1,1,0,0][s],l=nx?q.d:q.w,n=Math.max(2,Math.round(l/step));for(let i=0;i<n;i++){const t=-l/2+(i+.5)*l/n;wash(q.x+nx*(q.w/2+off)+(nx?0:t),.18,q.z+nz*(q.d/2+off)+(nx?t:0),l/n*1.25,h,nx,nz,.62);}}};
+    row(P.house,[2,0,1],7.2,3.9,.3);row(P.house,[3],3,3.9,.3);{const q=P.house;for(let i=0;i<9;i++)wash(q.x+q.w/2+.3,4.15,q.z-q.d/2+(i+.5)*q.d/9,5,3.2,1,0,.5);}
     row(P.salon,[0],3,3.9,.3);row(P.salon,[2,1,3],4,3.9,.3);row(P.lodge,[2,0,1],3,4.4,.3);
-    for(const e of [-1,1]){const z=P.gate.z+e*(P.gate.half+.5);wash(P.wall.x1+.6,.1,z,1.5,4.2,1,0,1,WARM,true);}for(const e of [-14,-9,9,14])wash(P.wall.x1+.25,.1,P.gate.z+e,5,3,1,0,.7,WARM);
+    for(const e of [-1,1]){const z=P.gate.z+e*(P.gate.half+.5);wash(P.wall.x1+.6,.1,z,1.5,4.2,1,0,1,null,true);D.push({x:X+P.wall.x1+2.6,z:Z+z,r:5,k:.42});}for(const e of [-14,-9,9,14])wash(P.wall.x1+.25,.1,P.gate.z+e,5,3,1,0,.7);
     {const q=P.garage,w=(q.w-.6)/5;for(let i=0;i<5;i++)wash(q.x-q.w/2+.3+(i+.5)*w,.12,q.z+q.d/2-.33,w,3,0,-1,.9,[1,.82,.6],true);}
     // the pool, lit from under: a sheet of green-blue just over the water
-    {const q=P.pool,b=pos.length/3;for(let j=0;j<=10;j++)for(let i=0;i<=4;i++){const u=i/4,v=j/10,e=.42+.5*Math.pow(Math.abs(Math.sin(v*Math.PI*2.5)),2)*(1-.5*Math.abs(u*2-1));pos.push(X+q.x-q.w/2+u*q.w,.1,Z+q.z-q.d/2+v*q.d);col.push(.05*e,.62*e,.70*e);if(i<4&&j<10){const a=b+j*5+i;idx.push(a,a+5,a+1,a+1,a+5,a+6);}}}
-    const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.setAttribute("color",new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeBoundingSphere();
-    const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,name:"renner-wash"}));m.name="Renner's lights";m.renderOrder=4;m.visible=false;m.userData.dynamic=true;A.root.add(m);S.wash=m;
-    // the drive: a lamp at knee height every thirty metres, now left, now right
-    const O=C.outskirts,L=O.mats(),K=new O.Frame(A.root,0,0,0,0);let at=0,n=0;for(let i=1;i<way.length;i++){const a=way[i-1],b=way[i],l=Math.hypot(b.x-a.x,b.z-a.z)||1;at+=l;if(at<30||Math.abs(b.z-1900)<24)continue;at=0;const s=n++%2?1:-1,x=b.x-(b.z-a.z)/l*4.5*s,z=b.z+(b.x-a.x)/l*4.5*s,y=F.height(x,z);K.box("iron",x,y+.45,z,.16,.95,.16);K.box("lamp",x,y+.98,z,.24,.2,.24);K.box("iron",x,y+1.11,z,.32,.06,.32);F.lightAt?.(A,x,y+2.6,z,0);}
+    {const q=P.pool;for(let i=0;i<3;i++)for(const s of [-1,1])D.push({x:X+q.x+s*q.w*.22,z:Z+q.z-q.d/3+i*q.d/3,r:q.w*.27,k:.8,c:[.04,.62,.70]});for(let i=0;i<4;i++)D.push({x:X+q.x,z:Z+q.z-q.d*.36+i*q.d*.24,r:q.w*.46,k:.42,c:[.03,.55,.64]});}
+    // the drive: a lamp at knee height every eighteen metres, now left, now right, and what it lights
+    const O=C.outskirts,L=O.mats(),K=new O.Frame(A.root,0,0,0,0);let at=0,n=0;for(let i=1;i<way.length;i++){const a=way[i-1],b=way[i],l=Math.hypot(b.x-a.x,b.z-a.z)||1;at+=l;if(at<18||Math.abs(b.z-1900)<24)continue;at=0;const s=n++%2?1:-1,x=b.x-(b.z-a.z)/l*4.5*s,z=b.z+(b.x-a.x)/l*4.5*s,y=F.height(x,z);K.box("iron",x,y+.45,z,.16,.95,.16);K.box("lamp",x,y+.98,z,.24,.2,.24);K.box("iron",x,y+1.11,z,.32,.06,.32);F.lightAt?.(A,x,y+2.6,z,0);D.push({x,z,r:5.4,k:.5});}
+    S.wash=F.wash?F.wash(A.root,"Renner's lights",W,D,900):null;
     F.finishPaint(K,{iron:L.paint(0x24272a),lamp:L.glow(0xffe2ae,1.25)},{lamp:false});
   }
   F.southEstate=A=>{
@@ -199,15 +195,16 @@
     if(C.markCollidersDirty)C.markCollidersDirty();
     // ---- what grows: cypresses by the drive and the house, a fig in the court, pines and scrub on the hill
     const way=F.rennerDrive(),cy=[],hill=[],scrub=[],near=(x,z)=>{let d=1e9;for(const p of way)d=Math.min(d,Math.hypot(p.x-x,p.z-z));return d;};
-    F.along?.(way.map(p=>[p.x,p.z]),13,6).forEach((p,i)=>{for(const s of [-1,1]){const x=p.x-p.uz*s*6.4,z=p.z+p.ux*s*6.4;if(F.rennerReach(x,z)<6||Math.abs(z-1900)<20)continue;cy.push({x,z,y:F.height(x,z),h:7.5+3*H(x,z,61),tint:.9+.2*H(x,z,62)});}});
+    F.along?.(way.map(p=>[p.x,p.z]),13,6).forEach((p,i)=>{for(const s of [-1,1]){const x=p.x-p.uz*s*6.4,z=p.z+p.ux*s*6.4;if(F.rennerReach(x,z)<6||Math.abs(z-1900)<20||x-X<116&&z-Z>-90)continue;cy.push({x,z,y:F.height(x,z),h:7.5+3*H(x,z,61),tint:.9+.2*H(x,z,62)});}});
     for(const [x,z] of [[-20,-26],[-8.6,12],[30,-21],[22,20],[48,-8],[-47,48],[-8,40],[2,50],[-60,-50],[-40,-50]])cy.push({x:X+x,z:Z+z,y:0,h:8+3*H(x,z,63),tint:.95});
-    const step=C.deviceClass==="phone"?15:10.5;for(let x=-90;x<=150;x+=step)for(let z=-150;z<=150;z+=step){const u=X+x+(H(x,z,64)-.5)*step*.8,v=Z+z+(H(z,x,65)-.5)*step*.8,d=F.rennerReach(u,v);if(d<11||d>95||F.coast(u,v)<4||near(u,v)<15)continue;const h=H(u,v,66);if(h<.52)hill.push({x:u,z:v,y:F.height(u,v),h:6+6*H(u,v,67),tint:.85+.3*H(v,u,68)});else if(h<.86)scrub.push({x:u,z:v,y:F.height(u,v),h:.9+.9*H(u,v,69),tint:.9});}
+    const step=C.deviceClass==="phone"?15:10.5;for(let x=-90;x<=150;x+=step)for(let z=-150;z<=150;z+=step){const u=X+x+(H(x,z,64)-.5)*step*.8,v=Z+z+(H(z,x,65)-.5)*step*.8,d=F.rennerReach(u,v);if(d<11||d>95||F.coast(u,v)<4||near(u,v)<15||u-X>56&&u-X<128&&v-Z>-84&&v-Z<10)continue;                      // (from the last bend one sees the house whole)
+      const h=H(u,v,66);if(h<.52)hill.push({x:u,z:v,y:F.height(u,v),h:6+6*H(u,v,67),tint:.85+.3*H(v,u,68)});else if(h<.86)scrub.push({x:u,z:v,y:F.height(u,v),h:.9+.9*H(u,v,69),tint:.9});}
     F.grow?.(A.root,"cypress",cy);F.grow?.(A.root,"apple",[{x:X+P.court.x,z:Z+P.court.z,y:.45,h:8.2,tint:.8}]);F.grow?.(A.root,"fir",hill);F.grow?.(A.root,"sage",scrub);
     // ---- the drive: one car wide and a bit, over the rise and down
     F.ribbon?.(A.root,[{pts:way.map(p=>[p.x,p.z]),half:3.3,land:1,fade0:2,fade1:3}],"avenue",1);
     {const k=new O.Frame(A.root,0,0,0,0),a=way[3];for(const s of [-1,1]){const x=a.x+s*5,z=a.z+2,y=F.height(x,z);k.box("white",x,y+1.1,z,1,2.2,1);k.box("cap",x,y+2.28,z,1.25,.16,1.25);k.solid(x-.5,x+.5,z-.5,z+.5,y,y+2.3);}F.finishPaint(k,{white:M.white,cap:M.cap},{});F.board?.(A,"PRIVATE",.86,.3,a.x+5,F.height(a.x+5,a.z+2)+1.6,a.z+1.48,Math.PI,"#dcd6c8","#2a2c2e");F.lightAt?.(A,a.x+3,3,a.z,0);}
     // what stands in the bays, nose out; and the men's truck by their door
-    if(F.parked){const q=P.garage;[["Vitesse Millenne",0x1c2a3a],["Falcone Tempesta",0x8f1f1c],["Adler Kanzler",0x14161a],["Bison Eldorado",0xd8cfae],["Falcone Rondine",0x4e6a5a]].forEach((c,i)=>F.parked.push({x:X+q.x-q.w/2+.3+(i+.5)*(q.w-.6)/5,z:Z+q.z-.2,face:Math.PI,model:c[0],color:c[1],A,car:null,renner:i+1}));F.parked.push({x:X+30.5,z:Z-1,face:0,model:"Voltra Colossus",color:0x1d2022,A,car:null});}
+    if(F.parked){const q=P.garage;[["Vitesse Millenne",0x1c2a3a],["Falcone Tempesta",0x8f1f1c],["Adler Kanzler",0x14161a],["Bison Eldorado",0xd8cfae],["Falcone Rondine",0x4e6a5a]].forEach((c,i)=>F.parked.push({x:X+q.x-q.w/2+.3+(i+.5)*(q.w-.6)/5,z:Z+q.z-.2,face:Math.PI,model:c[0],color:c[1],A,car:null,renner:i+1,when:i===2?()=>!P.now().away:null}));F.parked.push({x:X+30.5,z:Z-1,face:0,model:"Voltra Colossus",color:0x1d2022,A,car:null});}
     if(F.parked)F.parked.push({x:X-73.4-P.landing.len*.55,z:Z+P.landing.z+3.1,face:Math.PI/2,model:"Speedboat",A,car:null,wet:true});
     lights(A,S,way);
     F.rennerLife?.(S);
