@@ -7868,13 +7868,13 @@
      its feet (swimming) moves the leg roots onto the joints the pelvis is
      actually drawing; anything that animates feet on a floor gets them home
      (legRootsHome, every animChar), so no planted foot ever slides. */
-  const _lrP = new THREE.Vector3();
+  const _lrP = new THREE.Vector3(), FLEX = [-0.35, 0.7];      // (FLEX: how far an ankle goes in a shoe that does not say)
   function legRootsFollow(ch) {
     if (!ch || !ch.body || !ch.parts || !ch.parts.ll || !ch.parts.rl || !ch.profile) return;
     ch.body.updateMatrix();
     const hy = hipYOf(ch);
-    for (const leg of [ch.parts.ll, ch.parts.rl]) {
-      const sx = leg.userData._rootX != null ? leg.userData._rootX : (leg.userData._rootX = leg.position.x);
+    for (let i = 0; i < 2; i++) {
+      const leg = i ? ch.parts.rl : ch.parts.ll, sx = leg.userData._rootX != null ? leg.userData._rootX : (leg.userData._rootX = leg.position.x);
       // (the pelvis's own turn against the chest, animChar: the hip joint on
       // the side of the leading leg goes forward with it)
       const pa = ch._pelvYaw || 0;
@@ -8690,7 +8690,7 @@
       const level = pitch - s;
       const hang = planted ? 0 : sm01((knee - 0.45) / 0.6);
       let a = level + (ANKLE_HANG - level) * hang;
-      const fl = foot.userData.flex || [-0.35, 0.7];
+      const fl = foot.userData.flex || FLEX;
       // lying: slack, toes away; if that would still drive the toes into the
       // floor (face down), point them fully so the instep lies on it
       let lie = ANKLE_LIE + (i ? 0.07 : -0.04) + (ch.phase ? 0.06 * Math.sin(ch.phase * (i ? 3.1 : 2.3)) : 0);
@@ -9102,7 +9102,54 @@
     pr.quaternion.setFromRotationMatrix(_spM);
   }
   CBZ.syncPubProp = syncPubProp;
+  /* WHAT EVERY BODY'S STEP USED TO MAKE ANEW. These were written inside animCharBody, so
+     each body made them all again in every step, and with them a box for every number they
+     look at: a kilobyte a body, sixty times a second, for the collector to fetch (measured
+     in the iPhone's own engine). They are made once; the step's time and the rate of the
+     pose are put here before they are called. */
+  let _abDt = 0, _abSr = 12;
+  function setKnee(j, x, rate) { if (j) { j.rotation.x = damp(j.rotation.x, Math.max(0, x), rate, _abDt); j.rotation.y = damp(j.rotation.y, 0, 12, _abDt); j.rotation.z = damp(j.rotation.z, 0, 12, _abDt); } }
+  function setElbow(j, x, rate) { if (j) { j.rotation.x = damp(j.rotation.x, Math.min(0, x), rate, _abDt); j.rotation.y = damp(j.rotation.y, 0, 12, _abDt); j.rotation.z = damp(j.rotation.z, 0, 12, _abDt); } }
+  function limbTo(part, x, y, z, pz) {
+    if (!part) return;
+    const sr = _abSr, dt = _abDt;
+    part.rotation.x = damp(part.rotation.x, x, sr, dt);
+    part.rotation.y = damp(part.rotation.y, y || 0, sr, dt);
+    part.rotation.z = damp(part.rotation.z, z || 0, sr, dt);
+    part.position.z = damp(part.position.z, pz || 0, sr, dt);
+    part.scale.y = damp(part.scale.y, 1, sr, dt);
+  }
+  function swingLeftArm(ch, speed, run2, GT, GA, sinP, cb, armRate, J) {
+    const dt = _abDt;
+    const mvL = smooth01((speed - 0.08) / 0.38);
+    const wRunL = GT && ch._gv && ch._gv.M ? ch._gv.M.wRun : run2;
+    const vrL = (GT && ch._gv && ch._gv.M && ch._gv.M.vr != null) ? ch._gv.M.vr : speed;
+    const sprintKL = smooth01((vrL - 4.8) / 2.2);
+    const walkPaceL = smooth01((vrL - 0.2) / 1.8);
+    const latL = GT && ch._gv ? (ch._gv.lat || 0) : 0;
+    const backL = GT && ch._gv ? (ch._gv.back || 0) : 0;
+    const dirScaleL = (1 - 0.45 * latL - 0.35 * backL) * (1 - 0.38 * cb);
+    const fwdAmpL = (0.36 * walkPaceL * (1 - wRunL) + (0.58 + 0.20 * sprintKL) * wRunL) * GA.armAmp * dirScaleL;
+    const bwdAmpL = (0.26 * walkPaceL * (1 - wRunL) + (0.50 + 0.18 * sprintKL) * wRunL) * GA.armAmp * dirScaleL;
+    const rawL = sinP < 0 ? sinP * fwdAmpL : sinP * bwdAmpL;
+    const basePitchL = -0.04 - 0.18 * cb - 0.10 * latL - 0.08 * backL;
+    const laTarget = basePitchL + rawL * mvL + (1 - mvL) * Math.sin(ch.breath * 1.9) * 0.014;
+    const carryZL = ch.armOutZ != null ? ch.armOutZ : 0.105;
+    const laZ = carryZL + 0.02 * walkPaceL * mvL + (0.055 + 0.03 * sprintKL) * wRunL * mvL +
+      0.085 * cb + 0.06 * (latL + backL * 0.5) * mvL + Math.max(0, rawL) * mvL * (0.04 + 0.04 * wRunL);
+    const laY = -0.07 - 0.07 * cb - mvL * Math.max(0, -rawL) * (0.26 + 0.16 * wRunL);
+    ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, laTarget, armRate, dt);
+    ch.parts.la.rotation.y = damp(ch.parts.la.rotation.y, laY, 12, dt);
+    ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, laZ, 12, dt);
+    const idleElbL = 0.22 + Math.sin(ch.breath * 1.9) * 0.016 + 0.44 * cb;
+    const walkElbL = 0.24 + 0.15 * walkPaceL + 0.34 * cb;
+    const runElbL = 1.14 + 0.16 * sprintKL;
+    const elbBaseL = idleElbL * (1 - mvL) + (walkElbL * (1 - wRunL) + runElbL * wRunL) * mvL;
+    const foldL = mvL * (Math.max(0, -rawL) * (0.38 + 0.14 * wRunL) - Math.max(0, rawL) * 0.14 * wRunL);
+    setElbow(J.la, -(elbBaseL + foldL), armRate);
+  }
   function animCharBody(ch, speed, dt) {
+    _abDt = dt;
     if (ch._legRootsMoved) legRootsHome(ch);           // back on its feet: the leg roots go home
     // BODY LOD for every rig nobody manages (prison, warlord, disasters...):
     // city/peds.js drives its crowd through rig.setHandLod itself.
@@ -9146,8 +9193,6 @@
     const run3 = clamp01((speed - walkRef * 1.7) / (walkRef * 1.5)); // sprint layer (jog -> flat out)
     ch.breath += dt;
     const J = ch.low || {};
-    const setKnee = (j, x, rate) => { if (j) { j.rotation.x = damp(j.rotation.x, Math.max(0, x), rate, dt); j.rotation.y = damp(j.rotation.y, 0, 12, dt); j.rotation.z = damp(j.rotation.z, 0, 12, dt); } };
-    const setElbow = (j, x, rate) => { if (j) { j.rotation.x = damp(j.rotation.x, Math.min(0, x), rate, dt); j.rotation.y = damp(j.rotation.y, 0, 12, dt); j.rotation.z = damp(j.rotation.z, 0, 12, dt); } };
 
     // prone blend — physics.js reads this to sink the rig group; damped ABOVE
     // every early-return branch so it always decays once pronePose clears.
@@ -9778,14 +9823,7 @@
       let travPivotY = 0;              // the spin's hip pivot (model.position.y before any drop)
       const air = Math.sin(Math.PI * u);
       const sr = 18;
-      const limb = (part, x, y, z, pz) => {
-        if (!part) return;
-        part.rotation.x = damp(part.rotation.x, x, sr, dt);
-        part.rotation.y = damp(part.rotation.y, y || 0, sr, dt);
-        part.rotation.z = damp(part.rotation.z, z || 0, sr, dt);
-        part.position.z = damp(part.position.z, pz || 0, sr, dt);
-        part.scale.y = damp(part.scale.y, 1, sr, dt);
-      };
+      _abSr = sr;
       ch.body.position.z = damp(ch.body.position.z, 0, sr, dt);
       ch.body.rotation.y = damp(ch.body.rotation.y, 0, sr, dt);
 
@@ -9854,15 +9892,15 @@
           ch.body.rotation.x = damp(ch.body.rotation.x, -0.22 * shape + 0.18 * emerge, sr, dt);
           ch.body.rotation.z = damp(ch.body.rotation.z, 0.06 * shape, sr, dt);
           // Both arms spear cleanly ahead past the ears (+Z outward on la, -Z on ra)
-          limb(ch.parts.la, -0.30 - 2.30 * shape, -0.06, 0.08 + 0.06 * shape, 0.16 * shape);
-          limb(ch.parts.ra, -0.30 - 2.30 * shape, 0.06, -0.08 - 0.06 * shape, 0.16 * shape);
+          limbTo(ch.parts.la, -0.30 - 2.30 * shape, -0.06, 0.08 + 0.06 * shape, 0.16 * shape);
+          limbTo(ch.parts.ra, -0.30 - 2.30 * shape, 0.06, -0.08 - 0.06 * shape, 0.16 * shape);
           setElbow(J.la, -0.10 - 0.10 * shape, sr);
           setElbow(J.ra, -0.10 - 0.10 * shape, sr);
           // Legs trail straight behind, then whip through as the hips clear.
           const trail = Math.max(0, shape - emerge * 0.4);
           const snap = smoother01((u - 0.74) / 0.26);
-          limb(ch.parts.ll, 0.60 * trail - 1.30 * snap, 0, 0.07, 0);
-          limb(ch.parts.rl, 0.52 * trail - 1.10 * snap, 0, -0.07, 0);
+          limbTo(ch.parts.ll, 0.60 * trail - 1.30 * snap, 0, 0.07, 0);
+          limbTo(ch.parts.rl, 0.52 * trail - 1.10 * snap, 0, -0.07, 0);
           setKnee(J.ll, 0.16 + 0.34 * trail + 1.05 * snap, sr);
           setKnee(J.rl, 0.20 + 0.42 * trail + 0.88 * snap, sr);
           if (ch.neck) {
@@ -9886,14 +9924,14 @@
           ch.body.rotation.x = damp(ch.body.rotation.x, 0.50 * shape, sr, dt);
           ch.body.rotation.z = damp(ch.body.rotation.z, -0.12 * shape, sr, dt);
           // Lead hand reaches outward-forward to steady on the frame, trailing arm clears the jamb
-          limb(ch.parts.la, -0.34 - 1.15 * shape, -0.12, 0.24 + 0.20 * shape, 0.12 * shape);
-          limb(ch.parts.ra, -0.22 - 0.44 * shape, 0.12, -0.22 - 0.14 * shape, 0.04);
+          limbTo(ch.parts.la, -0.34 - 1.15 * shape, -0.12, 0.24 + 0.20 * shape, 0.12 * shape);
+          limbTo(ch.parts.ra, -0.22 - 0.44 * shape, 0.12, -0.22 - 0.14 * shape, 0.04);
           setElbow(J.la, -0.30 - 0.44 * shape, sr);
           setElbow(J.ra, -0.44 - 0.30 * shape, sr);
           // Lead thigh drives high over the sill; the trail leg follows late.
           const follow = smoother01((u - 0.52) / 0.34);
-          limb(ch.parts.ll, -0.16 - 1.46 * shape + 1.10 * follow, 0, 0.10, 0);
-          limb(ch.parts.rl, -0.12 - 0.42 * shape - 0.86 * follow, 0, -0.10, 0);
+          limbTo(ch.parts.ll, -0.16 - 1.46 * shape + 1.10 * follow, 0, 0.10, 0);
+          limbTo(ch.parts.rl, -0.12 - 0.42 * shape - 0.86 * follow, 0, -0.10, 0);
           setKnee(J.ll, 0.10 + 1.52 * shape - 1.00 * follow, sr);
           setKnee(J.rl, 0.10 + 0.34 * shape + 1.18 * follow, sr);
           if (ch.neck) {
@@ -9928,14 +9966,14 @@
         ch.body.rotation.x = damp(ch.body.rotation.x, 0.22 * arc, sr, dt);
         ch.body.rotation.z = damp(ch.body.rotation.z, 0.04 * (lead - trail), sr, dt);
         // Outward athletic balance arms (reaching down lightly on tall hoods)
-        limb(ch.parts.la, -0.35 * arc - 0.55 * touch, -0.06, 0.24 + 0.18 * arc, 0.06 * arc);
-        limb(ch.parts.ra, -0.22 * arc - 0.55 * touch, 0.06, -0.24 - 0.18 * arc, 0.06 * arc);
+        limbTo(ch.parts.la, -0.35 * arc - 0.55 * touch, -0.06, 0.24 + 0.18 * arc, 0.06 * arc);
+        limbTo(ch.parts.ra, -0.22 * arc - 0.55 * touch, 0.06, -0.24 - 0.18 * arc, 0.06 * arc);
         setElbow(J.la, -0.34 - 0.36 * arc, sr);
         setElbow(J.ra, -0.30 - 0.32 * arc, sr);
         plantW.l = plantW.r = touch;
         // Lead knee lifts cleanly over the bumper/edge, trail leg tucks and plants beside it
-        limb(ch.parts.ll, -0.10 - 1.18 * lead, 0, -0.08, 0);
-        limb(ch.parts.rl, -0.08 - 0.92 * trail, 0, 0.08, 0);
+        limbTo(ch.parts.ll, -0.10 - 1.18 * lead, 0, -0.08, 0);
+        limbTo(ch.parts.rl, -0.08 - 0.92 * trail, 0, 0.08, 0);
         setKnee(J.ll, 0.12 + 1.32 * lead, sr);
         setKnee(J.rl, 0.10 + 1.18 * trail, sr);
         if (ch.model) {
@@ -9964,15 +10002,15 @@
         // Base arm pose reaches forward-up with outward elbow clearance (+Z on la, -Z on ra),
         // then traversePlants solves both palms flat on the lip while in reach.
         const armLift = -0.24 - 1.72 * reach * (1 - smoother01((u - 0.46) / 0.28)) - 0.38 * pressPhase;
-        limb(ch.parts.la, armLift, -0.06, 0.14 + 0.08 * hold, 0.06 * hold);
-        limb(ch.parts.ra, armLift, 0.06, -0.14 - 0.08 * hold, 0.06 * hold);
+        limbTo(ch.parts.la, armLift, -0.06, 0.14 + 0.08 * hold, 0.06 * hold);
+        limbTo(ch.parts.ra, armLift, 0.06, -0.14 - 0.08 * hold, 0.06 * hold);
         setElbow(J.la, -0.24 - 0.72 * pullPhase * (1 - pressPhase) - 0.24 * pressPhase, sr);
         setElbow(J.ra, -0.24 - 0.72 * pullPhase * (1 - pressPhase) - 0.24 * pressPhase, sr);
         plantW.l = plantW.r = smoother01((u - 0.04) / 0.16) * (1 - smoother01((u - 0.72) / 0.18));
         // Lead knee drives cleanly up onto the lip, trail leg follows to step up
         const switchLeg = smooth01((u - 0.50) / 0.34);
-        limb(ch.parts.ll, -0.10 - pull * (1.22 - switchLeg * 0.52), 0, -0.08, 0);
-        limb(ch.parts.rl, -0.08 - pull * (0.58 + switchLeg * 0.58), 0, 0.08, 0);
+        limbTo(ch.parts.ll, -0.10 - pull * (1.22 - switchLeg * 0.52), 0, -0.08, 0);
+        limbTo(ch.parts.rl, -0.08 - pull * (0.58 + switchLeg * 0.58), 0, 0.08, 0);
         setKnee(J.ll, 0.08 + pull * (1.26 - switchLeg * 0.56), sr);
         setKnee(J.rl, 0.08 + pull * (0.64 + switchLeg * 0.60), sr);
         if (ch.model) {
@@ -10007,15 +10045,15 @@
           ch.body.rotation.z = damp(ch.body.rotation.z, 0, bodyRate, dt);
           plantW.l = plantW.r = kongEnv;
           const pushOff = smoother01((u - 0.54) / 0.20) * (1 - smoother01((u - 0.80) / 0.20));
-          limb(ch.parts.la, -0.22 - 1.25 * diveTilt + 0.52 * pushOff, -0.06 * diveTilt, 0.14 + 0.12 * pushOff, 0.12 * diveTilt);
-          limb(ch.parts.ra, -0.22 - 1.25 * diveTilt + 0.52 * pushOff, 0.06 * diveTilt, -0.14 - 0.12 * pushOff, 0.12 * diveTilt);
+          limbTo(ch.parts.la, -0.22 - 1.25 * diveTilt + 0.52 * pushOff, -0.06 * diveTilt, 0.14 + 0.12 * pushOff, 0.12 * diveTilt);
+          limbTo(ch.parts.ra, -0.22 - 1.25 * diveTilt + 0.52 * pushOff, 0.06 * diveTilt, -0.14 - 0.12 * pushOff, 0.12 * diveTilt);
           setElbow(J.la, -0.20 - 0.28 * diveTilt, sr);
           setElbow(J.ra, -0.20 - 0.28 * diveTilt, sr);
           // Legs launch UP behind on takeoff, then tuck TIGHT to the chest shooting cleanly through!
           const trail = Math.sin(Math.PI * clamp01((u - 0.02) / 0.36));
           const thru = Math.sin(Math.PI * clamp01((u - 0.26) / 0.60));
-          limb(ch.parts.ll, 0.72 * trail - 0.10 - thru * 1.96, 0, -0.10, 0);
-          limb(ch.parts.rl, 0.68 * trail - 0.10 - thru * 1.96, 0, 0.10, 0);
+          limbTo(ch.parts.ll, 0.72 * trail - 0.10 - thru * 1.96, 0, -0.10, 0);
+          limbTo(ch.parts.rl, 0.68 * trail - 0.10 - thru * 1.96, 0, 0.10, 0);
           setKnee(J.ll, 0.10 + 1.15 * trail + thru * 2.18, bodyRate);
           setKnee(J.rl, 0.10 + 1.22 * trail + thru * 2.24, bodyRate);
           if (ch.model) {
@@ -10056,14 +10094,14 @@
           ch.body.rotation.z = damp(ch.body.rotation.z, -0.14 * beatL + 0.14 * beatR, bodyRate, dt);
           plantW.l = beatL;
           plantW.r = beatR;
-          limb(ch.parts.la, -0.18 - 1.05 * beatL + 0.34 * beatR, -0.08, 0.22 + 0.46 * beatR, 0.10 * beatL);
-          limb(ch.parts.ra, 0.24 * beatL - 0.98 * beatR, 0.10, -0.72 * beatL - 0.24 * beatR - 0.16 * air, 0.10 * beatR);
+          limbTo(ch.parts.la, -0.18 - 1.05 * beatL + 0.34 * beatR, -0.08, 0.22 + 0.46 * beatR, 0.10 * beatL);
+          limbTo(ch.parts.ra, 0.24 * beatL - 0.98 * beatR, 0.10, -0.72 * beatL - 0.24 * beatR - 0.16 * air, 0.10 * beatR);
           setElbow(J.la, -0.20 - 0.26 * beatL - 0.36 * beatR, sr);
           setElbow(J.ra, -0.48 * beatL - 0.24 * beatR - 0.20, sr);
           // Athletic banked hurdler scissor: outer/right leg (ll at -X) drives
           // forward with bent knee; inner/left leg (rl at +X) tucks tight trailing!
-          limb(ch.parts.ll, -0.14 - sweep * 1.18, -0.14 * sweep, -0.28 * sweep, 0);
-          limb(ch.parts.rl, 0.42 * takeoff - 0.12 - sweep * 0.84, -0.10 * sweep, -0.46 * sweep, 0);
+          limbTo(ch.parts.ll, -0.14 - sweep * 1.18, -0.14 * sweep, -0.28 * sweep, 0);
+          limbTo(ch.parts.rl, 0.42 * takeoff - 0.12 - sweep * 0.84, -0.10 * sweep, -0.46 * sweep, 0);
           setKnee(J.ll, 0.10 + sweep * 1.02, bodyRate);
           setKnee(J.rl, 0.10 + sweep * 1.66, bodyRate);
         } else {
@@ -10093,14 +10131,14 @@
           ch.body.rotation.z = damp(ch.body.rotation.z, -0.14 * vaultArc, bodyRate, dt);
           plantW.l = speedEnv;
           const pushL = smoother01((u - 0.56) / 0.20) * (1 - smoother01((u - 0.80) / 0.20));
-          limb(ch.parts.la, -0.20 - 1.05 * speedEnv + 0.42 * pushL, -0.08, 0.22 + 0.16 * pushL, 0.10 * speedEnv);
-          limb(ch.parts.ra, 0.28 * vaultArc - 0.18 * (1 - speedEnv), 0.12 * vaultArc, -0.74 * vaultArc - 0.18, 0);
+          limbTo(ch.parts.la, -0.20 - 1.05 * speedEnv + 0.42 * pushL, -0.08, 0.22 + 0.16 * pushL, 0.10 * speedEnv);
+          limbTo(ch.parts.ra, 0.28 * vaultArc - 0.18 * (1 - speedEnv), 0.12 * vaultArc, -0.74 * vaultArc - 0.18, 0);
           setElbow(J.la, -0.18 - 0.26 * speedEnv, sr);
           setElbow(J.ra, -0.48 - 0.20 * vaultArc, sr);
           // Athletic banked hurdler scissor: outer/right leg (ll) leads bent-knee,
           // inner/left leg (rl) folds tight trailing — zero chair-sitting, zero clip!
-          limb(ch.parts.ll, -0.14 - tuck * 1.18, -0.14 * vaultArc, -0.28 * vaultArc, 0);
-          limb(ch.parts.rl, 0.42 * takeoff - 0.12 - tuck * 0.86, -0.10 * vaultArc, -0.46 * vaultArc, 0);
+          limbTo(ch.parts.ll, -0.14 - tuck * 1.18, -0.14 * vaultArc, -0.28 * vaultArc, 0);
+          limbTo(ch.parts.rl, 0.42 * takeoff - 0.12 - tuck * 0.86, -0.10 * vaultArc, -0.46 * vaultArc, 0);
           setKnee(J.ll, 0.10 + tuck * 1.04, bodyRate);
           setKnee(J.rl, 0.10 + tuck * 1.68, bodyRate);
         }
@@ -10191,14 +10229,7 @@
         ch._stanceNk = 1;                        // let the neck recover into gait
       } else {
         const sr = 20;
-        const limb = (part, x, y, z, pz) => {
-          if (!part) return;
-          part.rotation.x = damp(part.rotation.x, x, sr, dt);
-          part.rotation.y = damp(part.rotation.y, y || 0, sr, dt);
-          part.rotation.z = damp(part.rotation.z, z || 0, sr, dt);
-          part.position.z = damp(part.position.z, pz || 0, sr, dt);
-          part.scale.y = damp(part.scale.y, 1, sr, dt);
-        };
+        _abSr = sr;
         ch.body.position.z = damp(ch.body.position.z, 0, sr, dt);
         ch.body.rotation.y = damp(ch.body.rotation.y, 0, sr, dt);
         if (lp.roll) {
@@ -10232,12 +10263,12 @@
           ch.body.position.y = damp(ch.body.position.y, -0.34 * ball, sr, dt);
           ch.body.rotation.x = damp(ch.body.rotation.x, 0.52 * ball, sr, dt);
           ch.body.rotation.z = damp(ch.body.rotation.z, 0.10 * ball, sr, dt);
-          limb(ch.parts.la, -0.58 - 0.82 * ball, -0.32 * ball, 0.08 + 0.10 * ball, 0.12 * ball);
-          limb(ch.parts.ra, -0.58 - 0.82 * ball, 0.32 * ball, -0.08 - 0.10 * ball, 0.12 * ball);
+          limbTo(ch.parts.la, -0.58 - 0.82 * ball, -0.32 * ball, 0.08 + 0.10 * ball, 0.12 * ball);
+          limbTo(ch.parts.ra, -0.58 - 0.82 * ball, 0.32 * ball, -0.08 - 0.10 * ball, 0.12 * ball);
           setElbow(J.la, -1.36 * ball - 0.20, sr);
           setElbow(J.ra, -1.36 * ball - 0.20, sr);
-          limb(ch.parts.ll, -0.20 - 1.62 * ball, 0, 0.12, 0);
-          limb(ch.parts.rl, -0.16 - 1.50 * ball, 0, -0.12, 0);
+          limbTo(ch.parts.ll, -0.20 - 1.62 * ball, 0, 0.12, 0);
+          limbTo(ch.parts.rl, -0.16 - 1.50 * ball, 0, -0.12, 0);
           setKnee(J.ll, 0.10 + 1.86 * ball, sr);
           setKnee(J.rl, 0.10 + 1.74 * ball, sr);
           if (ch.neck) {
@@ -10256,14 +10287,14 @@
           ch.body.rotation.x = damp(ch.body.rotation.x, 0.36 * load, sr, dt);
           ch.body.rotation.z = damp(ch.body.rotation.z, 0.04 * load, sr, dt);
           // Arms swing forward-and-OUT as an athletic counterweight (never crossing chest).
-          limb(ch.parts.la, -0.24 - 0.72 * load, -0.12 * load, 0.22 + 0.28 * load, 0.08 * load);
-          limb(ch.parts.ra, -0.20 - 0.68 * load, 0.12 * load, -0.22 - 0.28 * load, 0.08 * load);
+          limbTo(ch.parts.la, -0.24 - 0.72 * load, -0.12 * load, 0.22 + 0.28 * load, 0.08 * load);
+          limbTo(ch.parts.ra, -0.20 - 0.68 * load, 0.12 * load, -0.22 - 0.28 * load, 0.08 * load);
           setElbow(J.la, -0.34 - 0.42 * load, sr);
           setElbow(J.ra, -0.34 - 0.42 * load, sr);
           // Thighs fold and the shins stay under the mass — a deep landing is a
           // squat, not a kneel, so the knee leads the hip.
-          limb(ch.parts.ll, -0.14 - 0.92 * load, 0, 0.10, 0);
-          limb(ch.parts.rl, -0.12 - 0.86 * load, 0, -0.10, 0);
+          limbTo(ch.parts.ll, -0.14 - 0.92 * load, 0, 0.10, 0);
+          limbTo(ch.parts.rl, -0.12 - 0.86 * load, 0, -0.10, 0);
           setKnee(J.ll, 0.08 + 1.62 * load, sr);
           setKnee(J.rl, 0.08 + 1.54 * load, sr);
           if (ch.neck) {
@@ -10320,14 +10351,7 @@
       // replaced wholesale by landPose the frame the feet touch.
       const enter = smooth01((air.t || 0) / 0.16);
       const sr = 12;
-      const limb = (part, x, y, z, pz) => {
-        if (!part) return;
-        part.rotation.x = damp(part.rotation.x, x, sr, dt);
-        part.rotation.y = damp(part.rotation.y, y || 0, sr, dt);
-        part.rotation.z = damp(part.rotation.z, z || 0, sr, dt);
-        part.position.z = damp(part.position.z, pz || 0, sr, dt);
-        part.scale.y = damp(part.scale.y, 1, sr, dt);
-      };
+      _abSr = sr;
       const g = enter;                                   // gate every amplitude
       ch.body.position.z = damp(ch.body.position.z, 0, sr, dt);
       ch.body.rotation.y = damp(ch.body.rotation.y, 0, sr, dt);
@@ -10343,8 +10367,8 @@
       const raX = -0.16 - g * (0.64 * rise + 0.28 * apex + 0.20 * fall);
       const laZ = 0.14 + g * (0.14 * rise + 0.28 * apex + 0.38 * fall);
       const raZ = -0.14 - g * (0.20 * rise + 0.34 * apex + 0.38 * fall);
-      limb(ch.parts.la, laX, -0.10 * g, laZ, g * 0.07 * rise);
-      limb(ch.parts.ra, raX, 0.10 * g, raZ, g * 0.05 * rise);
+      limbTo(ch.parts.la, laX, -0.10 * g, laZ, g * 0.07 * rise);
+      limbTo(ch.parts.ra, raX, 0.10 * g, raZ, g * 0.05 * rise);
       setElbow(J.la, -0.28 - g * (0.66 * rise + 0.46 * apex + 0.22 * fall), sr);
       setElbow(J.ra, -0.28 - g * (0.50 * rise + 0.56 * apex + 0.22 * fall), sr);
       // LEGS. A tuck that unfolds into a reach: the lead leg extends down first
@@ -10352,8 +10376,8 @@
       // look prepared rather than dropped.
       const tuck = g * (0.86 * rise + 0.54 * apex);
       const reach = g * fall;
-      limb(ch.parts.ll, -0.10 - tuck * 1.05 + reach * 0.34, 0, 0.10, 0);
-      limb(ch.parts.rl, -0.08 - tuck * 0.58 + reach * 0.10, 0, -0.10, 0);
+      limbTo(ch.parts.ll, -0.10 - tuck * 1.05 + reach * 0.34, 0, 0.10, 0);
+      limbTo(ch.parts.rl, -0.08 - tuck * 0.58 + reach * 0.10, 0, -0.10, 0);
       setKnee(J.ll, 0.10 + tuck * 1.20 - reach * 0.06 + 0.14 * reach, sr);
       setKnee(J.rl, 0.10 + tuck * 0.72 + reach * 0.40, sr);
       if (ch.model) {
@@ -10599,34 +10623,6 @@
       posing = poseFn.carry || ch._hpOn;
     } else if (ch._hpName) ch._hpName = null;
     let poseRan = false;
-    function swingLeftArm() {
-      const mvL = smooth01((speed - 0.08) / 0.38);
-      const wRunL = GT && ch._gv && ch._gv.M ? ch._gv.M.wRun : run2;
-      const vrL = (GT && ch._gv && ch._gv.M && ch._gv.M.vr != null) ? ch._gv.M.vr : speed;
-      const sprintKL = smooth01((vrL - 4.8) / 2.2);
-      const walkPaceL = smooth01((vrL - 0.2) / 1.8);
-      const latL = GT && ch._gv ? (ch._gv.lat || 0) : 0;
-      const backL = GT && ch._gv ? (ch._gv.back || 0) : 0;
-      const dirScaleL = (1 - 0.45 * latL - 0.35 * backL) * (1 - 0.38 * cb);
-      const fwdAmpL = (0.36 * walkPaceL * (1 - wRunL) + (0.58 + 0.20 * sprintKL) * wRunL) * GA.armAmp * dirScaleL;
-      const bwdAmpL = (0.26 * walkPaceL * (1 - wRunL) + (0.50 + 0.18 * sprintKL) * wRunL) * GA.armAmp * dirScaleL;
-      const rawL = sinP < 0 ? sinP * fwdAmpL : sinP * bwdAmpL;
-      const basePitchL = -0.04 - 0.18 * cb - 0.10 * latL - 0.08 * backL;
-      const laTarget = basePitchL + rawL * mvL + (1 - mvL) * Math.sin(ch.breath * 1.9) * 0.014;
-      const carryZL = ch.armOutZ != null ? ch.armOutZ : 0.105;
-      const laZ = carryZL + 0.02 * walkPaceL * mvL + (0.055 + 0.03 * sprintKL) * wRunL * mvL +
-        0.085 * cb + 0.06 * (latL + backL * 0.5) * mvL + Math.max(0, rawL) * mvL * (0.04 + 0.04 * wRunL);
-      const laY = -0.07 - 0.07 * cb - mvL * Math.max(0, -rawL) * (0.26 + 0.16 * wRunL);
-      ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, laTarget, armRate, dt);
-      ch.parts.la.rotation.y = damp(ch.parts.la.rotation.y, laY, 12, dt);
-      ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, laZ, 12, dt);
-      const idleElbL = 0.22 + Math.sin(ch.breath * 1.9) * 0.016 + 0.44 * cb;
-      const walkElbL = 0.24 + 0.15 * walkPaceL + 0.34 * cb;
-      const runElbL = 1.14 + 0.16 * sprintKL;
-      const elbBaseL = idleElbL * (1 - mvL) + (walkElbL * (1 - wRunL) + runElbL * wRunL) * mvL;
-      const foldL = mvL * (Math.max(0, -rawL) * (0.38 + 0.14 * wRunL) - Math.max(0, rawL) * 0.14 * wRunL);
-      setElbow(J.la, -(elbBaseL + foldL), armRate);
-    }
     if (ch.aimingPose) {
       ch._aa = "aiming";
       // present-weapon: gun arm out along the crosshair, support arm on the
@@ -10786,7 +10782,7 @@
         ch.parts.la.position.z = damp(ch.parts.la.position.z, 0.18 + hsupC * 0.5, cr, dt);
         setElbow(J.la, -0.82 + 0.52 * hvC, cr);
       } else {
-        swingLeftArm();
+        swingLeftArm(ch, speed, run2, GT, GA, sinP, cb, armRate, J);
       }
     } else if (posing) {
       ch._aa = "held pose";
@@ -10795,7 +10791,7 @@
       // A planted actor's static pose, or a carried pose (`poseFn.carry`, e.g.
       // placards, flags, bullhorns). For one-arm carried poses (`oneArm === "r"`),
       // the left arm keeps natural gait locomotion while moving.
-      if (moving && poseFn.oneArm === "r") swingLeftArm();
+      if (moving && poseFn.oneArm === "r") swingLeftArm(ch, speed, run2, GT, GA, sinP, cb, armRate, J);
       poseFn(ch, dt, speed);
     } else {
       /* INTENTIONAL BIOMECHANICAL ARM LOCOMOTION (idle -> walk -> run -> sprint).

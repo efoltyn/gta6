@@ -1058,6 +1058,21 @@
     }
   }
 
+  // (made once, not for every body in every step: each closure here cost a box for all it looks at)
+  const FLEX = [-0.35, 0.7];
+  function dutyOf(M, i, hurtI, lsev) { return hurtI < 0 ? M.duty : i === hurtI ? M.duty * (1 - 0.30 * lsev) : Math.min(0.86, M.duty * (1 + 0.14 * lsev)); }
+  // the leg solved to _p, in the hips' yawed frame (cH, sH: that yaw)
+  function ikTo(i, g, cH, sH) {
+    const tx = _p.x - _hip[i].x, ty = _p.y - _hip[i].y, tz = _p.z - _hip[i].z;
+    legIK(tx * cH - tz * sH, ty, tx * sH + tz * cH, g.T, g.S, _ik);
+  }
+  // the planted foot pitched to `to` about its contact, and the leg solved to it again
+  function rollOn(ch, G, g, F, i, to, cH, sH) {
+    F.psi = to; ankleFrom(g, F.cx, F.y, F.cz, F.cyaw, to, _ank); F.ax = _ank.x; F.ay = _ank.y; F.az = _ank.z;
+    toModel(ch, G, F.ax, F.ay, F.az, _p); ikTo(i, g, cH, sH); return to;
+  }
+  // how far the line hip-ankle lies off the thigh when the knee is bent by k
+  function ankleLine(g, k) { return Math.atan2(g.S * Math.sin(k), g.T + g.S * Math.cos(k)); }
   function post(ch, dt) {
     const G = ch && ch._gv, g = ch && geo(ch);
     if (!G || !g || !ch.group || !ch.model || !ch.body) return;
@@ -1119,11 +1134,11 @@
        side is animChar's; the feet stay planted through it. */
     const lh = ch.legHurt || ch.limp, hurtI = lh && lh.sev > 0.02 ? (lh.side < 0 ? 0 : 1) : -1;
     const lsev = hurtI >= 0 ? Math.min(1, lh.sev) : 0;
-    const dutyOf = (i) => hurtI < 0 ? M.duty : i === hurtI ? M.duty * (1 - 0.30 * lsev) : Math.min(0.86, M.duty * (1 + 0.14 * lsev));
+    const duty0 = dutyOf(M, 0, hurtI, lsev), duty1 = dutyOf(M, 1, hurtI, lsev);
     // ---- the clock decides who is on the ground (moving) ----
     for (let i = 0; i < 2; i++) {
       const F = G.feet[i];
-      const DU = dutyOf(i);
+      const DU = i ? duty1 : duty0;
       if (moving) {
         const cl = frac(c - TD[i]);
         const wrapped = F.pcl != null && cl + 0.5 < F.pcl;    // the cycle came round: touchdown is due
@@ -1269,7 +1284,7 @@
         let psi = 0, cx = F.x, cz = F.z, cyaw = F.yaw;
         if (moving && !F.idle) {
           const cl = frac(c - TD[i]);
-          psi = stancePsi(M, clamp01(cl / dutyOf(i)), dir) * alongK;
+          psi = stancePsi(M, clamp01(cl / (i ? duty1 : duty0)), dir) * alongK;
         } else if (ch._gSt) {
           // a punch thrown off this foot: the heel comes up and the foot
           // turns on its ball (meleeposes asks; the ball stays where it is)
@@ -1392,13 +1407,13 @@
       let dn = rollN;
       if (moving && dir > 0 && alongK > 0.6) {
         // (how far it rolls is the knee's to say, below, over the hips as they then stand)
-        const fl = (leg.userData.foot && leg.userData.foot.userData.flex) || [-0.35, 0.7], p0 = F.psi;
+        const fl = (leg.userData.foot && leg.userData.foot.userData.flex) || FLEX, p0 = F.psi;
         rollTo(g, F, Math.max(p0, 1.00));
         dn = needOf(ch, G, g, rollI, F);
         F.over = dn > allow + 0.012 * g.hipY;
         rollTo(g, F, p0);
       } else if (dn > allow) {
-        const fl = (leg.userData.foot && leg.userData.foot.userData.flex) || [-0.35, 0.7];
+        const fl = (leg.userData.foot && leg.userData.foot.userData.flex) || FLEX;
         const pMax = Math.min(1.15, Math.max(fl[1], 0.30) + 0.45);
         const p0 = F.psi;
         if (p0 < pMax) {
@@ -1446,15 +1461,11 @@
     // ---- solve the legs (in the hips' yawed frame) ----
     ch._gvN = (ch._gvN | 0) + 1;
     const HY = G.hy || 0, cH = Math.cos(HY), sH = Math.sin(HY);
-    const ik = (i) => {
-      const tx = _p.x - _hip[i].x, ty = _p.y - _hip[i].y, tz = _p.z - _hip[i].z;
-      legIK(tx * cH - tz * sH, ty, tx * sH + tz * cH, g.T, g.S, _ik);
-    };
     for (let i = 0; i < 2; i++) {
       const F = G.feet[i], leg = i ? ch.parts.rl : ch.parts.ll, low = leg.userData.low;
       let psi = F.psi;
       toModel(ch, G, F.ax, F.ay, F.az, _p);
-      ik(i);
+      ikTo(i, g, cH, sH);
       /* THE ANKLE DECIDES THE ROLL. A planted foot's pitch must be one the
          ankle can make over this shin (the shoe's own range: a work boot
          barely flexes): when the shin leans past it the HEEL HAS TO RISE (late
@@ -1464,9 +1475,8 @@
       if (!F.sw) {
         // (a boot's authored range is how far its shaft lets the foot HANG;
         // the ankle inside it still dorsiflexes ~14 degrees under a stance)
-        const fl = (leg.userData.foot && leg.userData.foot.userData.flex) || [-0.35, 0.7];
+        const fl = (leg.userData.foot && leg.userData.foot.userData.flex) || FLEX;
         const dorsi = Math.min(fl[0], -0.24), plant = Math.max(fl[1], 0.30);
-        const roll = (to) => { psi = to; F.psi = to; ankleFrom(g, F.cx, F.y, F.cz, F.cyaw, to, _ank); F.ax = _ank.x; F.ay = _ank.y; F.az = _ank.z; toModel(ch, G, F.ax, F.ay, F.az, _p); ik(i); };
         /* (The shin was taken as it stood, and that is a circle: the heel rises,
            the ankle comes nearer, the knee bends, the shin leans further, the heel
            must rise. Under ~26 degrees of knee it has no rest, and the leg jumped
@@ -1478,19 +1488,19 @@
           const lo = shin + dorsi + 0.012, hi = shin + plant - 0.012;
           const want = lo > hi ? (lo + hi) / 2 : clamp(psi, lo, hi);
           if (Math.abs(want - psi) < 1e-4) break;
-          roll(want);
+          psi = rollOn(ch, G, g, F, i, want, cH, sH);
         }
         if (!G.stair) G.tdp = 0; else if (moving && !F.idle && F.pcl != null && F.pcl < 0.06) G.tdp = psi;
         if (moving && !F.idle && dir > 0 && alongK > 0.6 && F.pcl != null) {
-          const least = stanceKnee(M, clamp01(F.pcl / dutyOf(i))) * alongK;
+          const least = stanceKnee(M, clamp01(F.pcl / (i ? duty1 : duty0))) * alongK;
           if (_ik.k < least && _p.z < _hip[i].z) {
             // (up on his toe as far as an ankle pushes off over a shin that leans that far: ~60 degrees at a walk)
             const ln = Math.atan2(g.S * Math.sin(_ik.k), g.T + g.S * Math.cos(_ik.k));
             let lo = psi, hi = Math.max(psi, clamp(_ik.th + ln + plant + 0.12, plant + 0.30, 1.10));
-            roll(hi);
-            if (_ik.k > least) { for (let it = 0; it < 7; it++) { const mid = (lo + hi) * 0.5; roll(mid); if (_ik.k < least) lo = mid; else hi = mid; } roll(hi); }
+            psi = rollOn(ch, G, g, F, i, hi, cH, sH);
+            if (_ik.k > least) { for (let it = 0; it < 7; it++) { const mid = (lo + hi) * 0.5; psi = rollOn(ch, G, g, F, i, mid, cH, sH); if (_ik.k < least) lo = mid; else hi = mid; } psi = rollOn(ch, G, g, F, i, hi, cH, sH); }
             // (as far up on his toe as a foot goes and the leg still at a stretch: it leaves now, he does not hang on it)
-            else if (_ik.k < 0.75 * least && F.pcl > 0.82 * dutyOf(i)) F.over = true;
+            else if (_ik.k < 0.75 * least && F.pcl > 0.82 * (i ? duty1 : duty0)) F.over = true;
           }
         }
       } else if (moving && !F.idle && dir > 0) {
@@ -1498,7 +1508,7 @@
         // (from the bend he left the ground with)
         const tx = _p.x - _hip[i].x, ty = _p.y - _hip[i].y, tz = _p.z - _hip[i].z, d = Math.sqrt(tx * tx + ty * ty + tz * tz);
         const least = lerp(F.klo, swingKnee(M, F.u), ease(F.u / 0.40)) * alongK, k2 = more(_ik.k, least, 0.14);
-        if (k2 > _ik.k + 1e-4) { const f = reachAt(g, k2) / Math.max(d, 1e-6); _p.x = _hip[i].x + tx * f; _p.y = _hip[i].y + ty * f; _p.z = _hip[i].z + tz * f; ik(i); }
+        if (k2 > _ik.k + 1e-4) { const f = reachAt(g, k2) / Math.max(d, 1e-6); _p.x = _hip[i].x + tx * f; _p.y = _hip[i].y + ty * f; _p.z = _hip[i].z + tz * f; ikTo(i, g, cH, sH); }
       }
       let th = clamp(_ik.th, -LEG_LIMITS.flex, LEG_LIMITS.ext);
       const fresh = F.kn != null && dt > 0 && dt < 0.12 && F.knAt === ch._gvN - 1;
@@ -1522,8 +1532,8 @@
       if (fresh) {
         const most = (F.sw ? 24 : 34) * dt, d = kn - F.kn;
         if (Math.abs(d) > most) {
-          const k2 = F.kn + Math.sign(d) * most, line = (k) => Math.atan2(g.S * Math.sin(k), g.T + g.S * Math.cos(k));
-          th = clamp(th + line(kn) - line(k2), -LEG_LIMITS.flex, LEG_LIMITS.ext); kn = k2;
+          const k2 = F.kn + Math.sign(d) * most;
+          th = clamp(th + ankleLine(g, kn) - ankleLine(g, k2), -LEG_LIMITS.flex, LEG_LIMITS.ext); kn = k2;
         }
       }
       // (and a hip its own: a sprinter's thigh goes ~14 rad/s, this is twice that)
@@ -1559,7 +1569,7 @@
            through the back of the shoe. It goes with the shin (an ankle pulls the
            toes up ~28 degrees and no further, in a boot ~19), as far as the toes clear the floor. */
         const shin = th + kn + (mdl.rotation.x || 0), free = (F.ay - lerp(F.y, F.ty, F.u)) / g.s - g.ha - 0.015;
-        const give = clamp(0.20 - ((foot.userData.flex || [-0.35, 0.7])[0]), 0.30, 0.49);      // (a boot's shaft gives less than a sandal)
+        const give = clamp(0.20 - ((foot.userData.flex || FLEX)[0]), 0.30, 0.49);      // (a boot's shaft gives less than a sandal)
         const hang = Math.min(shin - give, Math.asin(clamp(free / g.tf, -1, 1)));
         if (hang > pitch) pitch = more(hang, pitch, 0.12);
       }
