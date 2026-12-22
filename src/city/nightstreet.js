@@ -291,6 +291,8 @@
     if (!p || p.dead || p.child || p.vagrant || p._killer || p._nightJob || !p.pos || !p.group) return false;
     // somebody's guest, guard, customer or quarry, or not on the street at all
     if (p.enterT > 0 || p.staffPost || p._occupyPost || p._occupyY || p.vip || p._vipGuard || p._milli || p._milliGuard || (p.npcWanted | 0) || p.bounty || p._clubLine || p.rampage || p._op) return false;
+    // a man with a job in this (a doorman, a guard), or with a long gun on him, does not go through pockets with his bare hands
+    if (p.guard || p.kind === "security" || /security|guard|bouncer|soldier|police/i.test((p.archetype || "") + " " + (p.job || "")) || p.armed && p.weapon && !/^(knife|bat|pistol|revolver|crowbar|machete)/i.test(p.weapon)) return false;
     if (CBZ.cityIsChild && CBZ.cityIsChild(p)) return false;
     return CBZ.npcLife && CBZ.npcLife.draftableCity ? CBZ.npcLife.draftableCity(p) : p.kind === "civilian" && !p.controlled && !p.vendor && !p.gang;
   }
@@ -443,7 +445,10 @@
   const HURRY = ["Hurry up.", "Come on, come on.", "Somebody's going to come."];
   function join(k, p) { const i = k.look.indexOf(p); if (i >= 0) k.look.splice(i, 1); p._nightFar = -4; loose(p); legs(p, true); p.rage = PA(); p.state = "fight"; if (p.rage) p.target.set(p.rage.pos.x, 0, p.rage.pos.z); }
   function lookouts(k, P, dt) {
-    const still = pace(P) < 1.2, near = k.men.some((p) => alive(p) && !k.look.includes(p) && hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 2);
+    // (he staggers under the blows, half a metre this way and that, and the ones hitting him step about: he is running
+    // when he has got three and a half metres from where they had him)
+    if (hyp(P.pos.x - k.bx, P.pos.z - k.bz) > 3.5) { k.bx = P.pos.x; k.bz = P.pos.z; k.runT = 1; } else k.runT = Math.max(0, k.runT - dt); const still = !(k.runT > 0), close = k.men.some((p) => alive(p) && !k.look.includes(p) && hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z) < 2.3);
+    k.loneT = close ? 0 : (k.loneT || 0) + dt; const near = k.loneT < 1.2;
     for (const p of k.men) if (alive(p) && !k.look.includes(p)) { p._nightFar = still && near && hyp(p.pos.x - P.pos.x, p.pos.z - P.pos.z) > 2.7 ? (p._nightFar || 0) + dt : Math.min(0, p._nightFar || 0); if (p._nightFar > 2.5) { k.look.push(p); p._nightHp = p.hp; p.rage = null; } }
     for (let i = k.look.length - 1; i >= 0; i--) {
       const p = k.look[i]; if (!alive(p)) { k.look.splice(i, 1); continue; }
@@ -456,7 +461,7 @@
     }
   }
   function beat(k) {
-    const pa = PA(), P = CBZ.player; setState(k, "beat", "hands"); k.hp0 = P ? P.hp : 0; k.look = [];
+    const pa = PA(), P = CBZ.player; setState(k, "beat", "hands"); k.hp0 = P ? P.hp : 0; k.look = []; k.runT = k.loneT = 0; k.bx = P ? P.pos.x : 0; k.bz = P ? P.pos.z : 0;
     if (P && (P._propSeat || P._propBed) && CBZ.propStand) CBZ.propStand(P, { instant: true });      // dragged up off it
     for (let i = 0; i < k.men.length; i++) {
       const p = k.men[i]; if (!alive(p)) continue;

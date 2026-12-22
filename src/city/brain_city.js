@@ -581,7 +581,8 @@
     // (who he is still decides whether he calls it in)
     const fists = kind === "assault" && perp && (isPlayerActor(perp) ? playerWeapon() === "none" : !armedOf(perp));
     const bang = _crimeOpts.loud >= 48;
-    if (fists) for (const F of RINGS) if (F.by === perp && t - F.t < RING_FRESH && t >= F.t) F.t = t;       // (another blow of a fight people stand round)
+    if (fists) blow(perp, null, x, z);
+    else if (bang) for (const F of RINGS) F.over = true;       // (a gun: nobody stands round that)
     _crimeInfo.x = x; _crimeInfo.z = z; _crimeInfo.perp = perp;
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
@@ -603,7 +604,7 @@
       if (w.perp) p.mem = w.perp;
       if (am >= (p.witnessSev || 0)) p.witnessType = kind;
       p.witnessSev = Math.max(p.witnessSev || 0, am);
-      if (fists && w.response === "watch") continue;      // (something to see, not something to be afraid of)
+      if (fists && wd > 0.5) continue;      // (something to see, or to walk on past: nothing to be afraid of. The one who is hit is told by peds.js struck)
       p.alarmed = Math.max(p.alarmed || 0, 5);
       p.fear = Math.min(10, (p.fear || 0) + 1.5);
     }
@@ -800,11 +801,25 @@
     for (let i = RINGS.length - 1; i >= 0; i--) {
       const q = RINGS[i];
       if (t - q.t > 20 || t < q.t0) { RINGS.splice(i, 1); continue; }
-      if (t - q.t < RING_FRESH && (q.by === by || q.victim === by || q.by === victim || Math.hypot(q.x - x, q.z - z) < 5)) F = q;
+      if (!q.over && t - q.t < RING_FRESH && (q.by === by || q.victim === by || q.by === victim || Math.hypot(q.x - x, q.z - z) < 5)) F = q;
     }
     if (!F) RINGS.push(F = { x: x, z: z, t0: t, t: t, at: -1, by: null, victim: null, n: 0 });
     F.t = t; if (by) F.by = by; if (victim) F.victim = victim;
     return F;
+  }
+  // a bare-handed blow landed (peds.js struck, crime() above): there is a fight here, and it goes on
+  function blow(by, victim, x, z) {
+    if (!by || (isPlayerActor(by) ? playerWeapon() !== "none" : armedOf(by))) return;
+    const p = posOf(victim) || posOf(by); if (x == null && !p) return;
+    ringOf(x != null ? x : p.x, z != null ? z : p.z, by, victim);
+  }
+  /* IS THIS ONLY A FIST FIGHT? One man running sets everybody running who sees him
+     (systems/voice.js): the man you had hit ran, and the whole street with him. With
+     two men going at each other in plain sight people know what he runs from. */
+  function fistsAt(x, z) {
+    const t = now();
+    for (const F of RINGS) if (!F.over && t - F.t < RING_FRESH && t >= F.t && Math.hypot(F.x - x, F.z - z) < 16) return true;
+    return false;
   }
   // where it is now: between the two of them, as long as they are at each other
   function ringPlace(F, t) {
@@ -818,14 +833,15 @@
         p.reportState || p.child || p.state === "sit" || (p.char && p.char.sitting) || !adopt(p)) return false;
     const F = ringOf(x, z, by, victim), t = now();
     if (p._cbResp === "watch" && p._cbRing === F) { p._cbUntil = Math.max(p._cbUntil, t + p._cbStay); return true; }
-    if (F.n >= RING_MAX || (holding(p, t) && (PRI[p._cbResp] || 0) > PRI.watch)) return false;
+    const d0 = Math.hypot(p.pos.x - x, p.pos.z - z);
+    if ((F.n >= RING_MAX && d0 > 7) || F.n >= RING_MAX * 2 || (holding(p, t) && (PRI[p._cbResp] || 0) > PRI.watch)) return false;
     const pr = (p._brain && p._brain.personality) || {}, nerve = pr.courage == null ? 0.4 : pr.courage;
     if (p._cbRing) p._cbRing.n = Math.max(0, p._cbRing.n - 1);
     F.n++; p._cbRing = F; p._cbGo = false; p._cbStill = 0;
     p._cbRad = 2.8 + (1 - nerve) * 2.6 + hash01(p, 0x4216) * 1.2;
     p._cbFilm = !p.armed && (pr.curiosity == null ? 0.5 : pr.curiosity) > 0.45 && hash01(p, 0x4217) < 0.2;
     p._cbStay = 3.5 + hash01(p, 0x4218) * 5.5;            // how long he lingers after the last blow
-    p._cbLook = t + reactDelay(p, Math.hypot(p.pos.x - x, p.pos.z - z), true);     // (nobody stops on the same frame)
+    p._cbLook = t + reactDelay(p, d0, true);     // (nobody stops on the same frame)
     hold(p, "watch", p._cbStay);
     return true;
   }
@@ -838,9 +854,10 @@
   function tickWatch(p, t) {
     const F = p._cbRing, by = F && F.by;
     // a gun in it is not a fist fight any more: whatever the guns' own rules say
-    if (!F || (by && armedOf(by) && !by.dead) || (p.fear || 0) > 8.5) { endWatch(p); return false; }
+    if (!F || F.over || (by && armedOf(by) && !by.dead) || (p.fear || 0) > 8.5) { endWatch(p); return false; }
     if (t < p._cbLook) return false;                       // (it has not reached him yet: he walks on)
     ringPlace(F, t);
+    if (p.chatT > 0) p.chatT = 0;                          // (whoever was talking stops talking: peds.js keeps a talker where he is)
     const dx = p.pos.x - F.x, dz = p.pos.z - F.z, d = Math.hypot(dx, dz) || 0.01, want = p._cbRad, off = d - want;
     if (!p._cbGo && (off > 1.2 || off < -0.7) && t > p._cbStill) { p._cbGo = true; p._cbGoT = t; }
     else if (p._cbGo && (Math.abs(off) < 0.35 || t - p._cbGoT > 5)) { p._cbGo = false; p._cbStill = t + 1.2; }      // (five seconds and not there: something is in the way, he looks from here)
@@ -1438,7 +1455,7 @@
   CBZ.cityBrain = {
     adopt: adopt, release: release, reset: reset, update: update,
     exec: EXEC, crime: crime, hearBang: hearBang, think: think, threat: threat, perform: perform, respond: respond,
-    watch: watch, retaliate: retaliate, harmOf: harmOf, holster: holster, unholster: unholster, gunGate: gunGate,
+    watch: watch, unwatch: endWatch, blow: blow, fistsAt: fistsAt, retaliate: retaliate, harmOf: harmOf, holster: holster, unholster: unholster, gunGate: gunGate,
     dismiss: dismiss, homeOf: homeOf,
     grudge: grudge, feud: feud,
     memberDown: memberDown, broken: broken, moraleOf: moraleOf,

@@ -4840,15 +4840,17 @@
   let turnAsked = -1e9;                 // when somebody was last told "not now" (two lone officers do not wait for anybody)
   function fireTurn(c) {
     const stars = g.wanted | 0, P = CBZ.player; if (stars < 4) return true;
-    const now = CBZ.now || 0, wait = ringed();
+    // (the police's own clock, in ms: CBZ.now is the wall's, and wherever it jumps back
+    // every turn was over at once and two of them had him in the same second)
+    const now = copClock * 1000, wait = ringed();
     // (the army has it: from the ring one at a time; and where its soldiers are, nobody, unless you come at them)
     if (wait && CBZ.armyHunt.near() > 0 && P && P.pos && c.pos && Math.hypot(c.pos.x - P.pos.x, c.pos.z - P.pos.z) > 10) return false;
     // (he has had you for four seconds and you do not move: they have the range, and nobody waits for anybody)
     const still = wait && (c._eyeT || 0) > 4 && (P.speed || 0) < 0.6;
-    const cap = wait ? (still ? 3 : 1) : (stars >= 5 ? 2 : 3) * (P && P.driving ? 2 : 1);
+    const cap = wait ? (still ? 2 : 1) : (stars >= 5 ? 2 : 3) * (P && P.driving ? 2 : 1);
     for (let i = TURN.length - 1; i >= 0; i--) { const q = TURN[i]; if (q.c.dead || now - q.t > IDLE_T || now < q.t || now - q.from > TURN_T) { q.c._turnRest = now - turnAsked < 1500 && now >= turnAsked ? now + REST_T : 0; turnEnd = now; TURN.splice(i, 1); } }
     for (let i = 0; i < TURN.length; i++) if (TURN[i].c === c) { TURN[i].t = now; return true; }
-    if (wait && !still && now - turnEnd < GAP_T && now >= turnEnd) return false;
+    if (wait && now - turnEnd < (still ? GAP_T / 2 : GAP_T) && now >= turnEnd) return false;
     if ((c._turnRest || 0) > now && now - turnAsked < 1500) return false;
     if (TURN.length >= cap) { turnAsked = now; return false; }
     TURN.push({ c: c, t: now, from: now }); return true;
