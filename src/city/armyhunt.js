@@ -74,7 +74,13 @@
 
   function safe(fn, d) { try { const v = fn(); return v == null ? (d == null ? null : d) : v; } catch (e) { return d == null ? null : d; } }
   function hyp(ax, az, bx, bz) { return Math.hypot(ax - bx, az - bz); }
-  function on() { return g.mode === "city" && g.state === "playing" && (g.wanted | 0) >= 2; }
+  /* THE SAME HUNT FOR ANOTHER MASTER. A General who has a President's house and not the President sends his soldiers
+     after him (city/presrun.js): no stars, no police and no armour, two light trucks at a time out of the Mansion's own
+     gate, and everything else (last seen, the places round it, what they see and how they shoot) is this file's.
+     { side, from: {x, z} } | null */
+  function quarry() { const R = CBZ.presRun; return g.mode === "city" && R && R.hunted ? safe(function () { return R.hunted(); }) : null; }
+  function flag(q) { return q ? { side: q.side, nation: "republic", hostile: "always" } : { side: "republic", nation: "republic", hostile: "wanted", stars: 2 }; }
+  function on() { return g.mode === "city" && g.state === "playing" && ((g.wanted | 0) >= 2 || !!quarry()); }
   function gunship() { const r = CBZ.cityMilitaryAirResponse ? safe(function () { return CBZ.cityMilitaryAirResponse(); }) : null, h = r && r.helicopter; return h && h.phase === "orbit" ? h : null; }
 
   // ---- what they see ------------------------------------------------------------------
@@ -384,7 +390,15 @@
   }
   function dYou(x, z) { const P = CBZ.player; return P && P.pos ? hyp(P.pos.x, P.pos.z, x, z) : 1e9; }
   const HEAVY = { m1_abrams: 1, bradley_ifv: 1 };
+  function sendQuarry(Q) {
+    const b = bases()[0], L = b && ledger(b), q = goal(), units = {}; if (!L || !q || !Q.from) return false; let n = 0, men = 0;
+    for (const k of ["hmmwv", "jltv", "hmmwv", "jltv"]) if (n < 2 && (!L.counted || free(L, k) - (units[k] || 0) > 0)) { units[k] = (units[k] || 0) + 1; n++; men += SEATS[k]; } if (!n) return false;
+    const c = { id: ++seq, base: b.id, home: { x: Q.from.x, z: Q.from.z }, units: units, n: n, men: men, state: "road", t: 0, x: Q.from.x, z: Q.from.z, goal: q, path: null, s: 0, F: null, force: 0, seenAt: -99, wave: wave, job: wave % 2 ? "ring" : "hunt", q: { side: Q.side } };
+    if (!setPath(c, goalOf(c) || q)) { const L2 = crossings(q, 50, 260), o = L2.length && L2[seq % L2.length]; if (!o || !setPath(c, o)) return false; c.goal = o; }        // (he was last seen at that very gate: the streets round it)
+    COLS.push(c); wave++; stands(); return true;
+  }
   function send() {
+    const Q = (g.wanted | 0) < 5 && quarry(); if (Q) return sendQuarry(Q);
     const b = bases()[0], L = b && ledger(b); if (!L || !L.counted) return false;
     // WHAT THE FORT HAS LEFT (city/basestores.js: somebody burnt its tanks, or emptied its bunkers): no fuel, no column;
     // half the fuel, half the hulls; and no armour goes out without a shell to fire
@@ -510,8 +524,8 @@
     // (in a line ON the road, closed up, the first of them where the column is: set down in a heap round this
     // point they stood on both sides of the road, on a causeway in its railing)
     const s0 = Math.max(0, c.s - (c.n - 1) * (GAP + 7) - 10), q0 = c.path.at(s0);
-    const F = safe(function () { return A.spawnForce({ side: "republic", nation: "republic", hostile: "wanted", stars: 2, name: "Fort Brandt column " + c.id, units: list(c.units).concat(["men*" + men]), training: "elite", gun: "carbine", at: { x: q.x, z: q.z }, heading: q.h,
-      order: { type: "route", route: rest({ s: s0, path: c.path }), stage: "road", from: { x: q0.x, z: q0.z }, gap: GAP, dismount: true } }); });
+    const F = safe(function () { return A.spawnForce(Object.assign(flag(c.q), { name: (c.q ? "the General's column " : "Fort Brandt column ") + c.id, units: list(c.units).concat(["men*" + men]), training: "elite", gun: "carbine", at: { x: q.x, z: q.z }, heading: q.h,
+      order: { type: "route", route: rest({ s: s0, path: c.path }), stage: "road", from: { x: q0.x, z: q0.z }, gap: GAP, dismount: true } })); });
     if (!F) return false;
     c.F = F; c.n0 = c.n; c.alive = c.spawned = men; c.men0 = c.men; c.done = false; c.lastX = null; c.stillT = 0; c.order = "route";
     return true;
@@ -620,12 +634,12 @@
   }
   function hush() { for (let i = 0; i < COLS.length; i++) if (COLS[i].F && COLS[i].state !== "home") return true; return false; }
   if (CBZ.onUpdate) CBZ.onUpdate(38.74, function (dt) {
-    dt = dt || 0; const five = g.mode === "city" && g.state === "playing" && (g.wanted | 0) >= 5;
+    dt = dt || 0; const Q = quarry(), five = g.mode === "city" && g.state === "playing" && ((g.wanted | 0) >= 5 || !!Q);
     if (!five && !COLS.length) { waveT = 0; wave = 0; quietT = 0; return; }
     hook();
     if (five) {
       quietT = 0; waveT -= dt;
-      const most = phone() ? 2 : 3;
+      const most = (phone() ? 2 : 3) - (Q && (g.wanted | 0) < 5 ? 1 : 0);
       if (waveT <= 0 && bases().length) { if (COLS.filter(function (c) { return c.state !== "home" && !c.lift; }).length < most) { waveT = send() ? WAVE_EVERY : 12; if (CBZ.army && CBZ.army.load) safe(function () { CBZ.army.load(); }); } else waveT = 6; }
     } else if ((quietT += dt) > 6) for (let i = COLS.length - 1; i >= 0; i--) if (!goHome(COLS[i])) { unreal(COLS[i]); COLS.splice(i, 1); }
     for (let i = COLS.length - 1; i >= 0; i--) {
@@ -637,6 +651,7 @@
     if ((standT -= dt) <= 0) { standT = 2; stands(); }
   });
   CBZ.armyHunt = {
+    quarry: quarry,
     columns: function () { return COLS.map(function (c) { return { id: c.id, state: c.state, x: c.x, z: c.z, men: c.men, units: Object.assign({}, c.units), real: !!c.F, job: c.job, post: c.post, spot: c.spots ? c.spots.L[c.spots.i % c.spots.L.length] : null, toGo: c.path ? Math.round(c.path.len - c.s) : null, seen: CLOCK - c.seenAt < 20, wave: c.wave }; }); },
     drop: drop, eta: eta, landing: landing, room: room, goal: goal, bases: bases, unseenAt: unseenAt,
     // for the map: only what somebody has seen
