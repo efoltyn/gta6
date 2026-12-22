@@ -8811,7 +8811,7 @@
     // the road: a unit speeding to the call through that car is a crash, never
     // a run-over that kills him on the back bench, city/wanted.js ride)
     const caged = !!(CBZ.cityArrestSeated && CBZ.cityArrestSeated());
-    if (!car.player && !P.dead && !P.driving && !caged && P._rideCar !== car && !(car.playerHitCD > 0)) {
+    if (!car.player && !P.dead && !P.driving && !caged && P._rideCar !== car && P._atGun !== car && !(car.playerHitCD > 0)) {
       const pdx = P.pos.x - car.pos.x, pdz = P.pos.z - car.pos.z;
       // YOU ARE HIT BY THE CAR'S SHAPE, like everybody else (carstrike.js:
       // the footprint swept over this frame's travel; a 1.9 m circle round
@@ -9630,6 +9630,10 @@
       aimX = rejoinAlignAim.x;
       aimZ = rejoinAlignAim.z;
       wantV = Math.min(maxSpd, 7.5);
+    } else if (rd.ram && rd.mode === "pursuit" && distToGoal < 45 && !segmentBlocked(car.pos.x, car.pos.z, rd.goalX, rd.goalZ, 1.0, car)) {
+      // TOLD TO RAM IT (city/crewdriver.js): flat out, and to where it will be when he gets there
+      const tv = targetCar ? carVel(targetCar) : { x: 0, z: 0 }, t = Math.min(1.1, distToGoal / Math.max(9, Math.abs(car.v || 0)));
+      aimX = rd.goalX + tv.x * t; aimZ = rd.goalZ + tv.z * t; wantV = roadTop;
     } else if (directPursuit) {
       if (targetCar) {
         // Vehicle chase: aim slightly behind the target's rear quarter so we pursue cleanly
@@ -9687,7 +9691,7 @@
     if (blk && blk.car && blk.gap < 15) {
       const isTgtCar = targetCar && blk.car === targetCar;
       if (isTgtCar) {
-        if (blk.gap < 4.5) wantV = Math.min(wantV, Math.max(0, blk.v * 0.85));
+        if (blk.gap < 4.5 && !rd.ram) wantV = Math.min(wantV, Math.max(0, blk.v * 0.85));
       } else {
         const stopped = blk.v < 1.5;
         if (stopped && onRoad && blk.gap < 12 && (rd.passT || 0) <= 0) {
@@ -9773,7 +9777,7 @@
       // Realistic cornering speed cap: vans & cars slow into sharp bends
       const absErr = Math.abs(steerErr);
       if (absErr > 0.18) {
-        const cornerCap = Math.max(3.2, (onRoad ? 12.0 : 7.8) / (1 + absErr * 2.1));
+        const cornerCap = rd.ram ? Math.max(9, 27 / (1 + absErr * 1.3)) : Math.max(3.2, (onRoad ? 12.0 : 7.8) / (1 + absErr * 2.1));
         cmdV = Math.min(cmdV, cornerCap);
       }
     }

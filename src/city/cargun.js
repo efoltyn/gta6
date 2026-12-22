@@ -91,10 +91,28 @@
   if (CBZ.onUpdate) CBZ.onUpdate(38.3, function (dt) {
     if (g.mode !== "city" || !GM()) return; const L = GM().list; if (!L.length) return;
     for (let i = 0; i < L.length; i++) { const m = L[i]; if (m.mine && m.car.mods && m.car.mods.turret) m.car.mods.turret.shield = m.shield > 0; }
-    const P = CBZ.player, car = P && P.driving && P._vehicle, m = car ? of(car) : null; if (!m) return;
+    const P = CBZ.player;
+    const car = P && P.driving && P._vehicle, m = car ? of(car) : null; if (!m) return;
     if (!m.mine) own(car, m);                                                  // you drive the Kites' truck: it is your gun now
     work(car, m, dt); seen(car, dt);
   });
+  /* YOU, STANDING AT IT, ON A CAR THAT MOVES. The mount sets where you are each
+     frame (gunmount.js); while it does, your own legs, the car as a floor and the car
+     as a thing that hits people all leave you alone (P._atGun: physics.js,
+     vehicles.js runOver, carstrike.js). Hold a direction and you let go. */
+  let held = null, away = 0;
+  if (CBZ.onUpdate) CBZ.onUpdate(38.45, function (dt) {
+    const P = CBZ.player, L = GM() && GM().list; if (!P || (!held && !(L && L.length))) return; let m = null; if (L) for (let i = 0; i < L.length; i++) if (L[i].you && !L[i].dead) m = L[i];
+    const PC = CBZ.playerChar, C = PC && PC.group;
+    if (!m) { if (held) { const h = held; held = null; if (P._atGun === h.car) { P._atGun = null; if (!P.driving && !P.dead) down(P, h); } if (PC && CBZ.setCharPose && PC.pose === "grips") CBZ.setCharPose(PC, "stand"); } return; }
+    held = m; P._atGun = m.car; P.vy = 0; const k = CBZ.keys, go = !!(k && (k.w || k.a || k.s || k.d)); away = go ? away + dt : 0; if (away > 0.45) { away = 0; GM().letGo(); return; }
+    if (C) { C.visible = true; C.position.copy(P.pos); C.rotation.y = (m.car.heading || 0) + m.yaw; if (CBZ.setCharPose && CBZ.charPoses && CBZ.charPoses.grips && PC.pose !== "grips") CBZ.setCharPose(PC, "grips"); if (CBZ.animChar) { try { CBZ.animChar(PC, 0, dt); } catch (e) {} } }
+  });
+  // off it: from a bed you are standing on the bed; from a hatch, beside the car if it stands and on its roof if it does not
+  function down(P, m) {
+    if (m.on !== "roof") return; const c = m.car, d = c._visualDims || c.dims || {}, h = c.heading || 0, s = (d.width || 1.9) / 2 + 0.6, y0 = c.pos.y || 0;
+    if (Math.abs(c.v || 0) < 2) { const x = c.pos.x + Math.cos(h) * s, z = c.pos.z - Math.sin(h) * s; P.pos.set(x, CBZ.floorAt ? +CBZ.floorAt(x, z, y0 + 1) || y0 : y0, z); } else P.pos.y = y0 + (d.height || 1.5) + 0.05; P.grounded = true; P.vy = 0;
+  }
   // somebody fired at the car you are in (city/carplates.js passes every round through here too)
   CBZ.carUnderFire = function (car) { if (car) car._shotT = CBZ.now || 0; };
   function hud(car) { const m = of(car); if (!m) return ""; const s = m.gunner && !m.gunner.dead; return !s ? "GUN, nobody at it" : m.reload > 0 ? "GUN, changing belts" : "GUN " + m.belt + " / " + m.rounds + (car._gunFree === false ? ", holding" : ""); }
