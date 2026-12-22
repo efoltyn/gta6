@@ -168,6 +168,11 @@ sec("what gets rid of them");
 { const T = to("scene"); T.walk = { x: 0, z: 0 }; T.CBZ.cityCops.push({ pos: T.vec(T.P.pos.x + 15, 0), dead: false, kind: "cop", group: { position: T.vec(0, 0) } }); T.run(2); ok(!T.S.blows && (!T.pack() || /scatter|done/.test(T.pack().state)), "an officer walks in on it: gone, and your money with you ($" + T.CBZ.game.cash + ")"); }
 { const T = to("follow"); const k = T.pack(), men = k.men.slice(); T.S.hour = 8; T.run(14); ok(!T.pack() && men.every((p) => !p.controlled && !p._nightJob), "daylight sends them home"); }
 
+sec("when it ends, it ends for a reason");
+{ const T = to("scene"); T.walk = { x: 0, z: 0 }; T.run(1); const k = T.pack(); k.lead.ko = 5; T.run(0.6); ok(k.state === "scatter" && /knocked down/.test(k.why), "a car knocks the one who asks down: " + k.why); }
+{ const T = to("scene"); T.walk = { x: 0, z: 0 }; T.run(1); const k = T.pack(); k.lead.rage = { name: "Sal", pos: T.vec(3, 3) }; T.run(0.6); ok(k.state === "scatter" && /fighting Sal/.test(k.why), "somebody else starts on him: " + k.why); }
+{ const T = to("scene"); T.walk = { x: 0, z: 0 }; T.run(40, () => T.pack() && T.pack().state === "take"); const k = T.pack(), men = k.men.slice(); T.run(1.5); const near = men.some((p) => Math.hypot(p.pos.x - T.P.pos.x, p.pos.z - T.P.pos.z) < 3); T.run(2.2); ok(near && !T.S.faded && men.every((p) => p.state === "flee"), "down: one of them goes through your pockets, then you see them run"); T.run(1.5); ok(T.S.faded === 1, "...and only then nothing for a while"); }
+
 sec("the third man");
 { // three of them, he does not move: two hit him, one watches the street
   const T = to("scene", { men: 3 }); T.walk = { x: 0, z: 0 }; T.P.hp = T.P.maxHp = 3000; const face = new Map(); T.CBZ.cityPedFaceTo = (p, x, z) => face.set(p, [x - p.pos.x, z - p.pos.z]); T.run(40, () => T.pack() && T.pack().state === "beat"); T.run(4.6); const k = T.pack(), L = k.men.filter((p) => !p.rage), d = (p) => Math.hypot(p.pos.x - T.P.pos.x, p.pos.z - T.P.pos.z);
