@@ -35,7 +35,7 @@ for (const l of (A.shopLots || []).filter((q) => Math.hypot(q.cx - P.pos.x, q.cz
   const x = l.cx + Math.sin(k * 0.785) * ((l.w || 24) / 2 + 6), z = l.cz + Math.cos(k * 0.785) * ((l.d || 24) / 2 + 6), q = C.alleyGapAt ? C.alleyGapAt(x, z) : { inside: false };
   if (q.inside) continue; const D = A.districtAt ? A.districtAt(x, z) : null, v = 1 - C.lightAt(x, z, A.groundHeightAt(x, z)) - Math.hypot(x - P.pos.x, z - P.pos.z) / 3000 + (D && /projects|industrial/.test(D.kind) ? 0.3 : 0); dark.push({ x, z, v });
 }
-dark.sort((a, b) => b.v - a.v); const spots = []; for (const q of dark) if (spots.length < 6 && spots.every((s) => Math.hypot(s.x - q.x, s.z - q.z) > 60)) spots.push(q); if (process.env.AT) { const [x, z] = process.env.AT.split(",").map(Number); spots.unshift({ x, z }); } at = spots[0];
+dark.sort((a, b) => b.v - a.v); const spots = []; for (const q of dark) if (spots.length < 6 && spots.every((s) => Math.hypot(s.x - q.x, s.z - q.z) > 60)) spots.push(q); const corner = spots[0]; if (process.env.AT) { const [x, z] = process.env.AT.split(",").map(Number); spots.unshift({ x, z }); } at = spots[0];
 log("  walking about " + Math.round(at.x) + ", " + Math.round(at.z) + ", lit " + C.lightAt(at.x, at.z).toFixed(2));
 // they are waiting somewhere near: walk by twelve metres off, in their sight
 const goBy = () => { const k = NS.pack(); let b = null; for (let i = 0; k && i < 24; i++) { const a = i * Math.PI / 12, x = k.x + Math.sin(a) * 12, z = k.z + Math.cos(a) * 12, y = A.groundHeightAt(x, z); if (C.alleyGapAt(x, z).inside || Math.abs(y - A.groundHeightAt(k.x, k.z)) > 1) continue; const v = C.lightAt(x, z, y) + (C.wallBetween(x, z, k.x, k.z, y + 1.4) ? 1 : 0); if (!b || v < b.v) b = { x, y, z, v }; } if (b) P.pos.set(b.x, b.y + 0.05, b.z); return !!b; };
@@ -91,7 +91,7 @@ log("  " + (b ? "a homeless man came over: " + said[said.length - 1] : "no homel
 const corner = (C.cityPeds || []).filter((m) => m._nightCorner).length;
 log("  on corners " + corner + ", officers wanted on foot " + C.CITY.ambientCops + ", tired " + Math.round(g.tired));
 }
-if (play.includes("bench")) { at = spots[0]; P.pos.set(at.x, A.groundHeightAt(at.x, at.z) + 0.05, at.z); await W.settle(2);          // a night on a bench there, five times
+if (play.includes("bench")) { at = corner; P.pos.set(at.x, A.groundHeightAt(at.x, at.z) + 0.05, at.z); await W.settle(2);          // a night on a bench there, five times
 let robbed = 0; for (let i = 0; i < 5; i++) { NS.reset(); g.cash = 800; g.tired = 80; C.dayPhase(((23 - 6) / 24)); NS.rough("bench"); await W.settle(2); if (g.cash < 800 || NS.pack()) robbed++; }
 ok(robbed >= 3, robbed + " of 5 nights on a bench there cost him something");
 if (NS.pack()) { const k = NS.pack(); log("    woken by " + k.men.map((p) => p.name + " (" + p.archetype + ") " + Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z).toFixed(1) + " m").join("; ")); }
