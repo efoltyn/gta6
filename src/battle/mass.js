@@ -350,7 +350,7 @@ MASS.orderRows = function (rows, order, homeOf) {
     acc.set(q, a);
   }
   acc.forEach(function (a, q) {
-    MASS.I.squadOrder(q, k === 0 ? null : { kind: k === 3 ? "advance" : k === 2 ? "move" : "hold", x: a.x / a.n, z: a.z / a.n });
+    MASS.I.squadOrder(q, k === 0 ? null : { kind: k === 3 ? (order.type === "press" ? "press" : "advance") : k === 2 ? "move" : "hold", x: a.x / a.n, z: a.z / a.n });
   });
 };
 MASS.rebuildSquads = function () { MASS.buildSquads(); };

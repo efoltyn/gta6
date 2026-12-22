@@ -432,7 +432,7 @@
         if (!c.spots || hyp(c.spots.x, c.spots.z, to.x, to.z) > 20) c.spots = places(to, c);
         const S = c.spots, q = S.L[S.i % S.L.length];
         if (hyp(c.x, c.z, q.x, q.z) < 13 || (S.t += 3) > 21) { S.t = 0; S.i++; }
-        const n = S.L[S.i % S.L.length]; tellReal(c, { type: "attack", at: n });
+        const n = S.L[S.i % S.L.length]; tellReal(c, { type: "press", at: n, keep: 6, hull: { type: "attack", at: n } });
       }
     }
     c.tellT = 3;
