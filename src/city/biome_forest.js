@@ -368,7 +368,10 @@
       root.add(trails);
     }
 
+    // (the two forest tracks are straight, the walks wander: a tree keeps off both)
+    const TRACKS = (city.roads || []).filter(function (r) { return r && r.owner === "forest" && r.track; });
     nearTrail = function (x, z) {
+      for (const r of TRACKS) if (r.vertical ? Math.abs(x - r.x) < r.w / 2 + 1.4 && Math.abs(z - r.z) < r.len / 2 + 1 : Math.abs(z - r.z) < r.w / 2 + 1.4 && Math.abs(x - r.x) < r.len / 2 + 1) return true;
       for (let i = 0; i < trailPts.length; i++)
         if (d2(x, z, trailPts[i].x, trailPts[i].z) < TRAIL_KEEP) return true;
       return false;

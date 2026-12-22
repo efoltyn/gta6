@@ -549,6 +549,8 @@
   // holdFace (CBZ.brain.act -> the "city-law" executor -> motorIdle below)
   function standIdle(c, faceY, dt, near) {
     holdFace(c, Math.sin(faceY), Math.cos(faceY), dt, near);
+    // he comes down the step he stopped on (a deputy hung sixteen centimetres over the road beside the boardwalk): asked while he moves, then twice a second
+    if (CBZ.moves && CBZ.moves.feet && (c._stT = (c._stT || 0) - dt) <= 0) { const y = c.pos.y; CBZ.moves.feet(c, c.pos, dt); c._stT = Math.abs(c.pos.y - y) > 0.002 ? 0 : 0.5; }
   }
   // THE EXECUTION: brake through the motor and hold faceY at its bounded turn
   function motorIdle(c, faceY, dt, near) {

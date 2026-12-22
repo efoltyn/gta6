@@ -574,7 +574,7 @@
     for (const s of P.streets) {
       if (s.k !== "art" && s.k !== "rural") continue;
       const lanes = s.k === "art" ? 2 : 1;
-      const ovSpans = (ov[s.id] || []).map(function (o) { return [Math.max(s.a0, o.a0 - 90), Math.min(s.a1, o.a1 + 90)]; }).filter(function (sp) { return sp[1] > sp[0] + 1; });
+      const ovSpans = (ov[s.id] || []).map(function (o) { const l = o.ramp || 90; return [Math.max(s.a0, o.a0 - l), Math.min(s.a1, o.a1 + l), l]; }).filter(function (sp) { return sp[1] > sp[0] + 1; });
       const brSpans = (br[s.id] || []).map(function (b) { return [Math.max(s.a0, b.a0), Math.min(s.a1, b.a1)]; }).filter(function (sp) { return sp[1] > sp[0] + 1; });
       const pts = [s.a0, s.a1];
       for (const sp of ovSpans) pts.push(sp[0], sp[1]);
@@ -585,12 +585,12 @@
       const pieces = [];
       for (let i = 0; i + 1 < uniq.length; i++) {
         const a0 = uniq[i], a1 = uniq[i + 1], mid = (a0 + a1) / 2;
-        const elevated = ovSpans.some(function (sp) { return mid >= sp[0] && mid <= sp[1]; });
+        const over = ovSpans.find(function (sp) { return mid >= sp[0] && mid <= sp[1]; }), elevated = !!over;
         const bridge = brSpans.some(function (sp) { return mid >= sp[0] && mid <= sp[1]; });
         if (!elevated && !bridge && a1 - a0 <= 8) continue;
         const prev = pieces[pieces.length - 1];
         if (prev && prev.elevated === elevated && prev.bridge === bridge && Math.abs(prev.a1 - a0) < 1e-2) prev.a1 = a1;
-        else pieces.push({ a0: a0, a1: a1, elevated: elevated, bridge: bridge });
+        else pieces.push({ a0: a0, a1: a1, elevated: elevated, bridge: bridge, ramp: over ? over[2] : 0 });
       }
       for (const p of pieces) {
         const len = p.a1 - p.a0, mid = (p.a0 + p.a1) / 2;
@@ -603,9 +603,9 @@
           // (a uniform city, Karvel, is the planned capital: wide empty streets)
           trafficWeight: P.uniform ? 0.08 : 0.25, speedLimit: s.k === "art" ? 40 : 45,
         };
-        // the piece over a freeway carries its 90 m approach ramps
+        // the piece over a freeway carries its approach ramps (90 m, or what the plan gave it)
         // (CBZ.roadDeckY reads y/ramp: flat at y, straight ramps at the ends)
-        if (p.elevated) { rec.elevated = true; rec.y = 7.6; rec.ramp = 90; }
+        if (p.elevated) { rec.elevated = true; rec.y = 7.6; rec.ramp = p.ramp || 90; }
         if (p.bridge) rec.bridge = true;
         out.push(rec);
       }
