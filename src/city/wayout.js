@@ -136,6 +136,15 @@
      (city/armyhunt.js air), and the police dog (city/dogs.js k9Brain). A gang asks
      nobody. */
   CBZ.cityHandsUp = function () { return !!UP || !!g.busted || !!g._citySurrender || !!(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on && CBZ.cuffedPlayer.on()); };
+  // the same thing for the bar under the thumb (city/interactions.js); asked every frame, looked up four times a second
+  const OFFER = { id: "army-hands-up", label: "Hands up", name: "", fn: function () { offT = -1; handsUp(); } };
+  OFFER.alone = [OFFER];
+  let offT = -1, offer_ = null;
+  function offer() {
+    const P = CBZ.player; if (UP || g.busted || (g.wanted | 0) < 1 || !P || P.dead || P.driving || (CBZ.cuffedPlayer && CBZ.cuffedPlayer.on && CBZ.cuffedPlayer.on())) return null;
+    if (CLOCK >= offT) { offT = CLOCK + 0.25; const s = facing(); offer_ = s ? OFFER : null; if (s) OFFER.name = s.kind === "cop" ? "Police" : "Soldiers"; }
+    return offer_;
+  }
   function drop() { UP = null; g._citySurrender = false; if (CBZ.playerChar && !g.busted) CBZ.playerChar.handsUp = false; }
   function upStep(dt) {
     const P = CBZ.player; if (!UP) return;
@@ -180,7 +189,7 @@
   });
 
   CBZ.wayOut = {
-    k: k, range: range, describe: describe, changed: function () { return !!D && k() < 0.5; }, handsUp: handsUp, holding: function () { return CBZ.cityHandsUp(); },
+    k: k, range: range, describe: describe, changed: function () { return !!D && k() < 0.5; }, handsUp: handsUp, offer: offer, holding: function () { return CBZ.cityHandsUp(); },
     state: function () { return { k: +k().toFixed(2), crowd: CROWD, described: D ? { car: !!D.car, color: D.car ? D.car.color : null, fit: D.fit } : null, telling: TELL.length, land: HOMELAND, hands: !!UP }; },
   };
 })();
