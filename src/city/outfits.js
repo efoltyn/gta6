@@ -989,8 +989,10 @@
     let s = 40503; const r = function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
     const of = function (L) { return L[(r() * L.length) | 0]; };
     const cast = []; for (const q of REHEARSE) for (let k = 0; k < q[2]; k++) cast.push({ archetype: q[0], job: q[1] || undefined, at: k / q[2] });
+    // (every crew's men and the man they answer to; the law)
     const gangs = (CBZ.CITY && CBZ.CITY.gangs) || [];
-    for (let k = 0; k < gangs.length && k < 4; k++) for (let i = 0; i < 2; i++) cast.push({ archetype: "dealer", gang: gangs[k].id, at: i / 2 + k * 0.1 });
+    for (let k = 0; k < gangs.length; k++) for (let i = 0; i < 3; i++) cast.push({ archetype: i ? "gangster" : "boss", job: i ? "gang soldier" : "gang boss", gang: gangs[k].id, at: 0.2 + i / 4 + k * 0.01 });
+    for (let i = 0; i < 2; i++) cast.push({ archetype: "professional", job: "police officer", cop: true, at: 0.3 + i / 3 });
     cast.sort(function (a, b) { return a.at - b.at; });                 // (one of each first: he may press PLAY)
     for (const c of cast) {
       yield;
@@ -999,9 +1001,10 @@
         const ch = MC({ legs: 0x2a3446, torso: shirt, collar: shirt, arms: shirt, skin: skin, hair: hair, shoes: 0x2b2b2b, shortSleeve: r() < 0.45, build: sex, longHair: sex === "f" && r() < 0.6,
           hairStyle: hairStyleFor({ seed: seed, sex: sex, band: "adult", job: c.job, archetype: c.archetype }) });
         yield;
-        const fit = CBZ.cityOutfitFor({ archetype: c.archetype, job: c.job, gang: c.gang, rng: r, seed: seed, sex: sex, band: "adult" });
+        const fit = CBZ.cityOutfitFor({ archetype: c.archetype, job: c.job, gang: c.gang, cop: c.cop, rng: r, seed: seed, sex: sex, band: "adult" });
         if (fit && fit.colors) yield* CBZ.cityDressSteps(ch, fit.colors, fit);
         yield;
+        if (c.cop && CBZ.cityArmorDressPed) { const p = { char: ch, group: ch.group, pos: ch.group.position }; CBZ.cityArmorDressPed(p, ["softVest"]); CBZ.cityArmorDressPed(p, []); yield; }
         if (ch.setHandLod) ch.setHandLod(2);
       } catch (e) { console.error("[rehearsal] " + c.archetype, e); }
     }

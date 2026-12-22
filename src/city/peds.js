@@ -2530,7 +2530,16 @@
     // abandoned city's queue is moot. Force-building the remainder here would
     // re-introduce a freeze on the exit frame — the exact hitch this removes.
     if (g.mode !== "city") { _spawnJob = null; return; }
-    const t0 = performance.now(), card = !!CBZ.cardUp, budget = card ? _SPAWN_CARD_MS : _SPAWN_BUDGET_MS;
+    drain(job, !!CBZ.cardUp, CBZ.cardUp ? _SPAWN_CARD_MS : _SPAWN_BUDGET_MS);
+  });
+  /* ALL OF THEM BEFORE THE FIRST STEP. Behind the card the job had an eighth of a second of
+     every frame, and each of those frames also walked and drew whoever was there already,
+     for nobody: ten of them, a second on the Mac, three on a phone. The loop asks for it
+     alone now, before the first updater is called (core/loop.js), as it was before the
+     job was cut in slices at all. */
+  CBZ.citySpawnWork = function (ms) { const job = _spawnJob; if (job && g.mode === "city") drain(job, true, ms); };
+  function drain(job, card, budget) {
+    const t0 = performance.now();
     let made = 0;
     while (job.built < job.total && (card || made < _SPAWN_MAX_FRAME)) {
       job.makeOne();
@@ -2555,7 +2564,7 @@
         }
       }
     }
-  });
+  }
 
   function vendorName(lot) {
     const t = {

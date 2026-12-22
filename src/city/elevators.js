@@ -2836,7 +2836,9 @@
       let a = coreGrid.get(key); if (!a) coreGrid.set(key, a = []); a.push(b);
     }
   }
-  CBZ.onUpdate(36.65, function (dt) {
+  if (CBZ.atStart) CBZ.atStart(function () { coreTick(9); });        // (config.js: the stair of the house he begins in)
+  CBZ.onUpdate(36.65, coreTick);
+  function coreTick(dt) {
     const G = CBZ.game;
     if (!G || G.mode !== "city") return;
     // a lift going up a slice a frame (liftJobStep) works every frame
@@ -2869,7 +2871,7 @@
     }
     if (!best) return;
     try { CBZ.cityStairCore({ building: best }); } catch (e) { best._stairCoreFailed = true; console.warn("[stair core]", e); }
-  });
+  }
 
   /* THE TALL TOWERS OUT OF TOWN GET THEIR LIFT TOO. buildings.js lists the
      lifted lots of downtown (city.elevatorLots) and buildAll raises them at
