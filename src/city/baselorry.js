@@ -35,7 +35,7 @@
     const s = standOf(P), nx = (P.roads.north.x0 + P.roads.north.x1) / 2, E = P.gates[0].x;
     return {
       back: { pts: [[s.x, s.z], [nx + 16, s.z], [nx - 3.5, s.z - 4], [nx - 3.5, s.z - 20]], r: [0, 0, 11, 0] },
-      out: { pts: [[nx - 3.5, s.z - 20], [nx - 3.5, 4.2], [E - 46, 4.2], [E - 26, 6], [E + 24, 6], [E + 100, 2.7], [FAR_X, 2.7]], r: [0, 11, 20, 20, 30, 30, 0], stop: E - 13 },
+      out: { pts: [[nx - 3.5, s.z - 20], [nx - 3.5, 5.4], [E - 46, 5.4], [E - 26, 7.2], [E + 24, 7.2], [E + 100, 2.7], [FAR_X, 2.7]], r: [0, 11, 20, 20, 30, 30, 0], stop: E - 13 },
       home: { pts: [[FAR_X, -2.7], [E + 100, -2.7], [E + 26, -8.4], [E - 36, -8.4], [E - 58, -4.2], [nx + 3.5, -4.2], [nx + 3.5, s.z], [s.x, s.z]], r: [0, 30, 30, 20, 20, 11, 11, 0], stop: E + 6 },
     };
   }
@@ -92,7 +92,7 @@
   }
 
   function go(leg) {
-    const R = CBZ.roadGraph, B = L.base, W = L.paths || (L.paths = ways(B.plan)), w = W[leg]; if (!w.path) { w.path = R.path(w.pts.map(function (q) { return { x: B.center.x + q[0], z: B.center.z + q[1] }; }), w.r, null); w.cap = w.path.caps(leg === "back" ? V_BACK : V_OUT, 1.3, 1.6, 1); if (w.stop != null) w.stopS = R.projectS(w.path, B.center.x + w.stop, B.center.z + (leg === "out" ? 6 : -8.4)); }
+    const R = CBZ.roadGraph, B = L.base, W = L.paths || (L.paths = ways(B.plan)), w = W[leg]; if (!w.path) { w.path = R.path(w.pts.map(function (q) { return { x: B.center.x + q[0], z: B.center.z + q[1] }; }), w.r, null); w.cap = w.path.caps(leg === "back" ? V_BACK : V_OUT, 1.3, 1.6, 1); if (w.stop != null) w.stopS = R.projectS(w.path, B.center.x + w.stop, B.center.z + (leg === "out" ? 7.2 : -8.4)); }
     L.state = leg; L.P = w; L.s = 0; L.v = 0; L.papers = 0; L.blockT = 0; L.car._papers = false; if (L.car) L.car.parked = false;
   }
   function inside(x) { return x < L.base.maxX + 10; }
@@ -103,6 +103,8 @@
     const P = CBZ.player; if (P && P.pos && !P.dead && !inBack(P.pos)) see(P.pos.x, P.pos.z, P.driving ? 2.2 : 0.4);
     const N = CBZ.cityPeds || []; for (let i = 0; i < N.length; i++) { const p = N[i]; if (p && p !== t && !p.dead && !p._parked && !p.inCar && p.pos && Math.abs(p.pos.x - c.pos.x) < 36 && Math.abs(p.pos.z - c.pos.z) < 36) see(p.pos.x, p.pos.z, 0.4); }
     const C = CBZ.cityCars || []; for (let i = 0; i < C.length; i++) { const q = C[i]; if (q && q !== c && q.pos && !q._gone && Math.abs(q.pos.x - c.pos.x) < 36 && Math.abs(q.pos.z - c.pos.z) < 36) see(q.pos.x, q.pos.z, 2); }
+    // the army's own columns (city/army.js; down the middle of the gate road): it waits at the side until they are past
+    const A = CBZ.army, F = A && A.forces ? A.forces() : null; for (let i = 0; F && i < F.length; i++) { let s = null; try { s = A.status(F[i]); } catch (e) {} if (s && s.vehicles > 0 && Math.hypot(s.x - c.pos.x, s.z - c.pos.z) < 55 && ((s.x - c.pos.x) * sx + (s.z - c.pos.z) * sz > -12)) b = 0; }
     return b;
   }
   function horn(c) { const P = CBZ.player, d = P && P.pos ? Math.hypot(P.pos.x - c.pos.x, P.pos.z - c.pos.z) : 1e9; if (d < 90 && CBZ.sfx) { try { CBZ.sfx("horn", { dist: d }); } catch (e) {} } }
@@ -116,13 +118,14 @@
     // the arm itself is in the way until it is up
     if (c._papers && L.papers <= 5) c._papers = false; const arm = w.stopS != null && L.papers > 5 && L.s < w.stopS + 14 && !armUp(L.state) ? Math.max(0, w.stopS + 2 - L.s) : 1e9;
     const cap = Math.min(R.capAt(P, L.s, w.cap), inside(c.pos.x) ? back ? V_BACK : V_IN : V_OUT), to = wish({ cap: cap, left: P.len - L.s, stop: stop, block: Math.min(L.block, arm + 2.5) }, L.v);
-    L.v = to > L.v ? Math.min(to, L.v + 1.5 * dt) : Math.max(to, L.v - 4.5 * dt); if (L.block < 6 && L.v < 0.3) { L.blockT += dt; if (L.blockT > 2.5) { L.blockT = -4; horn(c); } } else L.blockT = 0;
+    L.v = to > L.v ? Math.min(to, L.v + 1.5 * dt) : Math.max(to, L.v - 4.5 * dt); if (L.block < 6 && L.v < 0.3) { L.blockT += dt; if (L.blockT > 2.5) { L.blockT = -4; horn(c); } L.stuck = (L.stuck || 0) + dt; if (L.stuck > 40 && unseenAt(P, L.s) && unseenAt(P, L.s + 14)) { L.stuck = 0; L.s = Math.min(P.len, L.s + 14); L.block = 1e9; } } else { L.blockT = 0; if (L.v > 1) L.stuck = 0; }      // (a wreck in the lane, and nobody looking: he has found a way round it)
     L.s = Math.min(P.len, L.s + L.v * dt);
     // the front axle leads and the rear one follows it: that is how a long car turns
     const a = R.pathAt(P, Math.min(P.len, L.s + 2.05)), b = R.pathAt(P, Math.max(0, L.s - 2.05)), m = R.pathAt(P, L.s); let h = Math.hypot(a.x - b.x, a.z - b.z) > 0.5 ? Math.atan2(a.x - b.x, a.z - b.z) : m.h; if (back) h += Math.PI;
     let dh = h - c.heading; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI; K.poseCar(c, { x: m.x, z: m.z, h: h }, back ? -L.v : L.v); look(c, back ? -L.v : L.v, dt > 0 ? dh / dt : 0, dt);
     if (L.s >= P.len - 0.3) { if (back) go("out"); else if (L.state === "out") L.state = "leave"; else if (L.state === "home") arrive(); }
   }
+  function unseenAt(P, s) { const q = CBZ.roadGraph.pathAt(P, Math.min(P.len, s)); return hidden(q.x, q.z); }
   function armUp(leg) { const S = CBZ.fortGate && CBZ.fortGate.state ? CBZ.fortGate.state() : null; if (!S) return true; for (let i = 0; i < S.length; i++) if (S[i].gate === "east" && S[i].lane === (leg === "out" ? "out" : "in")) return !!S[i].broken || S[i].up > 0.8; return true; }
   /* ARE THEY GOING TO LOOK IN THE BACK? Only if they have reason to: somebody has been
      seen, or the base has stood to. Then the man at the gate goes round and lifts the canvas. */
