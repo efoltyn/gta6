@@ -1380,6 +1380,11 @@
       cols.push(c);
       return c;
     }
+    // a window in that wall (two points of it on the wall's line, `to` puts them on the lot): a look goes through the glass, core/losgrid.js losWalls
+    function pane(c, xa, za, xb, zb, y0, y1, to) {
+      const p = to(xa, za), q = to(xb, zb), a = WL(p[0], p[1]), b = WL(q[0], q[1]), X = c.maxX - c.minX >= c.maxZ - c.minZ;
+      c.eyes = [X ? Math.min(a.x, b.x) : Math.min(a.z, b.z), X ? Math.max(a.x, b.x) : Math.max(a.z, b.z), site.gy + U.SL + y0, site.gy + U.SL + y1];
+    }
     function deck(x0, z0, x1, z1) {
       const a = WL(x0, z0), b = WL(x1, z1);
       plats.push({ minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minZ: Math.min(a.z, b.z), maxZ: Math.max(a.z, b.z), top: site.gy + U.SL, _motel: true });
@@ -1516,7 +1521,7 @@
       const D = U.DOOR, W = U.WIN, BD = U.BDOOR, HX = U.HX, HZ = U.HZ, OX = U.OX, OZ2 = U.OZ, IH = U.IH, PZ = U.PZ, PT = U.PT, BX = U.BX, AX = U.AX, top = H + 0.3;
       const put = function (x0, z0, x1, z1, y0, y1, noStep) { return wsolid(bx + x0, z0, bx + x1, z1, y0, y1, noStep ? { noStep: true } : null); };
       put(-OX, -OZ2, OX, -HZ, -0.4, top); put(-OX, -OZ2, -HX, OZ2, -0.4, top); put(HX, -OZ2, OX, OZ2, -0.4, top);
-      put(-OX, HZ, D.x0, OZ2, -0.4, top); put(D.x1, HZ, OX, OZ2, -0.4, top); put(D.x0, HZ, D.x1, OZ2, D.h, top);
+      pane(put(-OX, HZ, D.x0, OZ2, -0.4, top), bx + W.x0, HZ, bx + W.x1, HZ, W.y0, W.y1, toLot); put(D.x1, HZ, OX, OZ2, -0.4, top); put(D.x0, HZ, D.x1, OZ2, D.h, top);
       put(-HX, PZ - PT, AX, PZ, 0, IH); put(BX, -HZ, AX, BD.z0, 0, IH); put(BX, BD.z1, AX, PZ - PT, 0, IH); put(BX, BD.z0, AX, BD.z1, BD.h, IH);
       const L = LAY, b = L.BED, d = L.DRESSER, t = L.TABLE;
       put(b.x0, b.z0, b.x1, b.z1, 0, 0.62);
@@ -1613,7 +1618,7 @@
       S.box("steel", sww + 0.12, 0.06, 0.09, swx, SW.y1 + 0.03, ez - 0.02); S.box("steel", sww + 0.16, 0.06, 0.13, swx, SW.y0 - 0.03, ez);
       for (const fx of [SW.x0 - 0.03, SW.x0 + sww / 3, SW.x0 + 2 * sww / 3, SW.x1 + 0.03]) S.box("steel", 0.06, swh, 0.09, fx, swy, ez - 0.02);
       wz(S, "glass", SW.x0, SW.x1, SW.y0, SW.y1, ez - 0.05, 1);
-      osolid(-ex, hz, DO.x0, ez, -0.4, H + 0.3); osolid(DO.x1, hz, ex, ez, -0.4, H + 0.3); osolid(DO.x0, hz, DO.x1, ez, DO.h, H + 0.3);
+      pane(osolid(-ex, hz, DO.x0, ez, -0.4, H + 0.3), SW.x0, hz, SW.x1, hz, SW.y0, SW.y1, toLot); osolid(DO.x1, hz, ex, ez, -0.4, H + 0.3); osolid(DO.x0, hz, DO.x1, ez, DO.h, H + 0.3);
       // the door: an aluminium frame, the glazed leaf standing open into the room
       S.box("steel", 0.06, DO.h + 0.06, WT + 0.02, DO.x0 - 0.03, (DO.h + 0.06) / 2, hz + WT / 2);
       S.box("steel", 0.06, DO.h + 0.06, WT + 0.02, DO.x1 + 0.03, (DO.h + 0.06) / 2, hz + WT / 2);
@@ -1649,7 +1654,7 @@
       S.box("steel", 0.08, RW.y1 - RW.y0, 0.05, -ex + 0.01, rwy, RW.z0 - 0.02); S.box("steel", 0.08, RW.y1 - RW.y0, 0.05, -ex + 0.01, rwy, RW.z1 + 0.02);
       S.box("steel", 0.05, RW.y1 - RW.y0, 0.04, -ex + 0.03, rwy, rwz);
       wx(S, "glass", RW.z0, RW.z1, RW.y0, RW.y1, -ex + 0.05, -1);
-      osolid(hx, -ez, ex, ez, -0.4, H + 0.3); osolid(-ex, -ez, -hx, ez, -0.4, H + 0.3);
+      pane(osolid(hx, -ez, ex, ez, -0.4, H + 0.3), hx, RW.z0, hx, RW.z1, RW.y0, RW.y1, toLot); { const c = osolid(-ex, -ez, -hx, ez, -0.4, H + 0.3); if (NW) pane(c, -hx, NW.z0, -hx, NW.z1, NW.y0, NW.y1, toLot); }
       // the back wall: a party wall with the manager's unit in the court, an outside wall in a row
       if (o.row) S.box("stucco", 2 * ex, H, T, 0, H / 2, -ez + T / 2);
       else S.box("plaster", 2 * hx, H, WT - 0.02, 0, H / 2, -hz - WT / 2);
@@ -2056,6 +2061,8 @@
     const C = (CBZ.colliders = CBZ.colliders || []), P = (CBZ.platforms = CBZ.platforms || []);
     for (const c of cols) C.push(c);
     for (const p of plats) P.push(p);
+    // whoever is in the next room is behind a wall: for a look and a round as well
+    if (CBZ.losWalls) CBZ.losWalls(M, cols);
     if (CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
     if (CBZ.markPlatformsDirty) { try { CBZ.markPlatformsDirty(); } catch (e) {} }
 
@@ -2124,6 +2131,7 @@
     MOTEL = null;
     const C = CBZ.colliders || [], P = CBZ.platforms || [];
     for (const c of M.cols) { const i = C.indexOf(c); if (i >= 0) C.splice(i, 1); }
+    if (CBZ.losWallsDrop) CBZ.losWallsDrop(M);
     for (const p of M.plats) { const i = P.indexOf(p); if (i >= 0) P.splice(i, 1); }
     if (M.doors && CBZ.cityUnitDoors && CBZ.cityUnitDoors.remove) {
       for (const d of M.doors) CBZ.cityUnitDoors.remove(d);

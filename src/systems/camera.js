@@ -976,7 +976,7 @@
       // a box the pivot already sits in (a body slumped against a wall) is
       // skipped, exactly as sweepColliders skips one: it would zero every ray
       for (let i = 0; i < h.length; i++) {
-        if (h[i].distance <= 0.02) continue;
+        if (h[i].distance <= 0.02 || (h[i].object && h[i].object.userData.noCam)) continue;       // (a wall the lens is let through, as its collider: core/losgrid.js losWalls)
         if (h[i].distance < d) best = Math.max(0, h[i].distance - rad);
         break;
       }
