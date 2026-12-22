@@ -91,6 +91,8 @@
   N.clear=()=>{const p=N.ped;if(p){if(p._npcAttached&&C.npcLife)C.npcLife.detach(p,{parent:A&&A.root,state:"idle"});p.inCar=null;if(p.dead)p.collected=true;if(C.cityUnpostNpc)C.cityUnpostNpc(p);}
     for(const c of [N.car,R.car])if(c&&!c._scrapped&&C.cityScrapCar)C.cityScrapCar(c);R.car=null;Object.assign(N,{ped:null,car:null,phase:"",t:0,said:0,k:0,off:0,in:false,has:false,hop:0,wait:false,home:null,lift:0,tell:0,fast:false,pause:0,call:0,hurt:false});if(box)box.visible=false;};
   const shop=()=>{const T=F.towns&&F.towns[RIVER];return T&&T.shops&&T.shops.find(l=>l.building&&l.building.name==="GATE NEWS & TOBACCO");};
+  // (nobody talks to her through the window)
+  F.inNells=(x,z)=>{const l=shop(),d=l&&l.building&&l.building.door;return !d||(x-d.x)*d.nx+(z-d.z)*d.nz>-.4;};
   const looks={name:"Nell Ferris",gender:"f",age:60,outfit:"denim_jacket",wealth:.25,aggr:.05};
   const dress=(p,row)=>{F.body.mark("nell",row,p);p.nameKnown=row==="shop";p._nell=1;const la=p.char&&p.char.low&&p.char.low.la;if(la&&!p._cast){const m=new THREE.Mesh(new THREE.BoxGeometry(.13,.3,.13),new THREE.MeshLambertMaterial({color:0xe6e2d6}));m.position.y=-.14;la.add(m);p._cast=m;}};
   function meet(){
@@ -177,7 +179,7 @@
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;const near=(m,px,pz,r)=>m&&!m.dead&&!m._gone&&m.pos&&!(m.ko>0)&&!m.rage&&Math.hypot(m.pos.x-px,m.pos.z-pz)<r;
     F.fixtures({id:"first-hour",kind:"firsthour",prio:10,
-      list:(ctx,px,pz)=>{const o=[];if(C.player.driving)return null;if(N.phase==="wait"&&near(N.ped,px,pz,5))o.push({who:"ask",ped:N.ped,x:N.ped.pos.x,y:1.2,z:N.ped.pos.z});if(near(N.keep,px,pz,4.2))o.push({who:"nell",ped:N.keep,x:N.keep.pos.x,y:1.2,z:N.keep.pos.z});if(near(R.ped,px,pz,4))o.push({who:"ray",ped:R.ped,x:R.ped.pos.x,y:1.2,z:R.ped.pos.z});
+      list:(ctx,px,pz)=>{const o=[];if(C.player.driving)return null;if(N.phase==="wait"&&near(N.ped,px,pz,5))o.push({who:"ask",ped:N.ped,x:N.ped.pos.x,y:1.2,z:N.ped.pos.z});if(near(N.keep,px,pz,4.2)&&F.inNells(px,pz))o.push({who:"nell",ped:N.keep,x:N.keep.pos.x,y:1.2,z:N.keep.pos.z});if(near(R.ped,px,pz,4))o.push({who:"ray",ped:R.ped,x:R.ped.pos.x,y:1.2,z:R.ped.pos.z});
         if(D.post===1&&box&&box.visible&&Math.hypot(box.position.x-px,box.position.z-pz)<2.6)o.push({who:"box",x:box.position.x,y:.6,z:box.position.z});return o.length?o:null;},
       reach:()=>5,dot:()=>-.2,name:r=>({ask:"A woman with her hand in plaster",nell:"Nell Ferris",ray:"A man by a car",box:"The post"})[r.who],
       verbs:[

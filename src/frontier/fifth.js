@@ -43,9 +43,9 @@
   /* The first time he is at her counter after that. [who he was to her, what she says, how it is with them now] */
   const word=Q=>{
     if(Q.s==="took")return["It is four dollars for a coffee. For you it is eight.","sold"];
-    if(Q.s==="stood")return[Q.gun?"They ran. I saw what you had in your hand. ... Thank you. Put it away in here.":"I had the lamp out and the broom in my hand, and I saw all of it. ... Sit down. You are bleeding on my papers.","friend"];
+    if(Q.s==="stood")return[Q.gun?"They ran. I saw what you had in your hand. ... Thank you. Put it away in here.":"I had the lamp out and the broom in my hand, and I saw all of it. ... The coffee is yours. As long as I have any.","friend"];
     if(Q.s==="mine")return["Nobody came. ... What did you give them? No. Do not tell me. I should have to thank you.","friend"];
-    if(Q.s==="broken")return Q.fell?["You stood there. I saw how they left you. ... It is only glass. Come in, sit down, you are bleeding on the papers.","friend"]:Q.warned?["You said they would come, and they came. ... You were not here. No. Why should you.","friend"]:Q.had&&!Q.no?["They came in the night. You knew. You had it in your pocket, all day long, and said good morning.","cold"]:Q.no?["Two of them. Polite. ... So somebody said no to them. They told me as if it were my doing.","friend"]:["They came in the night. Two of them, polite. ... It is only glass.","friend"];
+    if(Q.s==="broken")return Q.fell?["You stood there. I saw how they left you. ... It is only glass. Drink something hot.","friend"]:Q.warned?["You said they would come, and they came. ... You were not here. No. Why should you.","friend"]:Q.had&&!Q.no?["They came in the night. You knew. You had it in your pocket, all day long, and said good morning.","cold"]:Q.no?["Two of them. Polite. ... So somebody said no to them. They told me as if it were my doing.","friend"]:["They came in the night. Two of them, polite. ... It is only glass.","friend"];
     return null;
   };
   const TELL=["Somebody was in here last night. ... From now on a fifth of it goes south.","I said no. I have said no to better men.","You were down there this week. Do you know them?"];
@@ -55,7 +55,7 @@
     if(D.back||(t0+=dt)<(step?5.2:3.5))return;
     // she tells him, once
     const R=Y().D;if((!Q||Q.told==null&&open(Q))&&D.nell==="friend"&&R&&(R.done||0)>=1&&(R.last==null||R.last<day())){t0=0;if(!Q)D.fifth={told:null,s:"told",night:null};say(k,TELL[step],step===2?6:4.8);if(++step>2){step=0;const q=D.fifth;q.told=day();q.ask=true;if(q.night==null)q.night=day()+2;save();}return;}
-    if(!Q||Q.said===Q.s)return;const w=word(Q);if(!w)return;Q.said=Q.s;Q.ask=false;D.nell=w[1];t0=0;save();say(k,w[0],6.5);
+    if(!Q||Q.said===Q.s||Q.s==="took"&&Q.day===day())return;const w=word(Q);if(!w)return;Q.said=Q.s;Q.ask=false;D.nell=w[1];t0=0;save();say(k,w[0],6.5);
   }
   // twice the price, or half of it: every coffee he buys there (city/shops.js priceAt reads a deal struck with the keeper)
   function price(){const Q=D.fifth,l=shop(),v=l&&l.building.vendor;if(!Q||!v)return;const c=D.nell==="sold"?-1:Q.s==="stood"?.5:null;if(c!=null)v._haggle={cut:c,t:(C.now||0)/1000};}
@@ -118,11 +118,12 @@
     if(!a){end("stood");off("gone");return;}
     if(S.phase==="come"){
       L.forEach((m,i)=>send(m,wx-d.nx*i*.5+d.nz*i*1.5,wz-d.nz*i*.5-d.nx*i*1.5,W.x,W.z));
-      if(hyp(a.pos.x-p.x,a.pos.z-p.z)<(guard?7:3)&&guard){S.phase="talk";S.t=0;S.talk=0;L.forEach((m,i)=>send(m,m.pos.x,m.pos.z,p.x,p.z));say(a,Q.no?"So that is the one who said no. ... Go home. It is late.":"Evening. Go home. We have a word to say to the lady.",5);return;}
+      if(hyp(a.pos.x-p.x,a.pos.z-p.z)<(guard?7:3)&&guard){S.phase="talk";S.t=0;S.talk=0;say(a,Q.no?"So that is the one who said no. ... Go home. It is late.":"Evening. Go home. We have a word to say to the lady.",5);return;}
       if(hyp(a.pos.x-wx,a.pos.z-wz)<1.3||S.t>70){S.phase="smash";S.t=0;}return;
     }
     if(S.phase==="talk"){
-      for(const m of L)if(m.group)m.group.rotation.y=Math.atan2(p.x-m.pos.x,p.z-m.pos.z);
+      // (one of them comes up to him, the other stays a step behind)
+      L.forEach((m,i)=>{const x=m.pos.x-p.x,z=m.pos.z-p.z,n=hyp(x,z)||1,q=i?3.6:1.9;send(m,p.x+x/n*q,p.z+z/n*q,p.x,p.z);if(m.group&&n<q+.6)m.group.rotation.y=Math.atan2(-x,-z);});
       if(armed()){face(a,"Easy. ... Easy. He will hear about this.");return;}
       if(!guard){if(S.t>2){say(a,"Sensible.",2.5);S.phase="come";S.t=20;}return;}
       if(S.talk===0&&S.t>9){S.talk=1;say(a,"I do not say it a third time.",3.5);}if(S.t>17)fight();return;
@@ -139,13 +140,13 @@
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;const near=(m,px,pz,r)=>m&&!m.dead&&!m._gone&&m.pos&&!(m.ko>0)&&hyp(m.pos.x-px,m.pos.z-pz)<r;
     F.fixtures({id:"fifth",kind:"fifth",prio:11,
-      list:(ctx,px,pz)=>{const Q=D.fifth,o=[];if(!Q||C.player.driving)return null;if(near(N.keep,px,pz,4.6)&&!N.keep.rage)o.push({who:"nell",ped:N.keep,x:N.keep.pos.x,y:1.2,z:N.keep.pos.z});const m=Y().marek&&Y().marek();if(near(m,px,pz,4.6))o.push({who:"marek",ped:m,x:m.pos.x,y:1.2,z:m.pos.z});if(S.phase==="talk"){const a=up()[0];if(near(a,px,pz,8))o.push({who:"man",ped:a,x:a.pos.x,y:1.2,z:a.pos.z});}return o.length?o:null;},
+      list:(ctx,px,pz)=>{const Q=D.fifth,o=[];if(!Q||C.player.driving)return null;if(near(N.keep,px,pz,4.6)&&!N.keep.rage&&F.inNells(px,pz))o.push({who:"nell",ped:N.keep,x:N.keep.pos.x,y:1.2,z:N.keep.pos.z});const m=Y().marek&&Y().marek();if(near(m,px,pz,4.6))o.push({who:"marek",ped:m,x:m.pos.x,y:1.2,z:m.pos.z});if(S.phase==="talk"){const a=up()[0];if(near(a,px,pz,6))o.push({who:"man",ped:a,x:a.pos.x,y:1.2,z:a.pos.z});}return o.length?o:null;},
       reach:()=>5,dot:()=>-.3,name:r=>({nell:"Nell Ferris",marek:"Marek Holub",man:"Renner's man"})[r.who],
       verbs:[
         {id:"fifth-know",slot:"e",prio:15,label:()=>"I know them",canShow:r=>r.who==="nell"&&!!D.fifth.ask,onSelect:r=>{D.fifth.ask=false;D.fifth.knew=true;const t=D.truck==null&&F.nellLends&&F.nellLends();save();say(r.ped,"Then you know what comes when one says no. ... "+(t?"Take the truck. Tell them no from me.":"Tell them no from me."),6.5);}},
         {id:"fifth-lie",slot:"q",prio:14,label:()=>"No",canShow:r=>r.who==="nell"&&!!D.fifth.ask,onSelect:r=>{D.fifth.ask=false;D.fifth.lied=true;save();say(r.ped,"No. ... That is good. That is very good.",4);}},
         {id:"fifth-take",slot:"e",prio:13,bad:true,label:()=>"Renner's envelope",canShow:r=>{const w=Y().D&&Y().D.work;return r.who==="nell"&&!D.fifth.ask&&D.fifth.s==="job"&&!!w&&!!w.fifth&&!w.asked;},onSelect:r=>{
-          const Q=D.fifth,w=Y().D.work,n=Math.max(60,Y().ask?Y().ask(shop()):0);w.got=n;w.asked=true;Q.s="took";Q.said="took";Q.night=null;Q.day=day();D.nell="sold";D.post=null;if(C.city&&C.city.addCash)C.city.addCash(n);if(C.sfx)C.sfx("coin");save();
+          const Q=D.fifth,w=Y().D.work,n=Math.max(60,Y().ask?Y().ask(shop()):0);w.got=n;w.asked=true;Q.s="took";Q.said=null;Q.night=null;Q.day=day();D.nell="sold";D.post=null;if(C.city&&C.city.addCash)C.city.addCash(n);if(C.sfx)C.sfx("coin");save();
           say(r.ped,(Q.lied?"You stood there and said no. ... ":"")+"There. It is in the tin with the stamps. You drove my truck.",6);if(C.city&&C.city.note)C.city.note($(n)+" for Marek Holub.",3.4);}},
         {id:"fifth-warn",slot:"q",prio:12,label:()=>"They will come tonight",canShow:r=>r.who==="nell"&&!D.fifth.ask&&!D.fifth.warned&&open(D.fifth)&&D.fifth.night===day()&&D.fifth.s!=="told",onSelect:r=>{D.fifth.warned=true;save();say(r.ped,"Then I leave the lamp on. ... Thirty-one years I have locked up at seven.",5.5);}},
         {id:"fifth-no",slot:"q",prio:14,label:()=>"Not her",canShow:r=>{const w=Y().D&&Y().D.work;return r.who==="marek"&&D.fifth.s==="job"&&!!w&&!!w.fifth&&!w.asked;},onSelect:r=>{const Q=D.fifth;Q.s="no";Q.no=true;Q.night=day();over(true);save();say(r.ped,"It is a shop. They are all somebody's. ... Then two go up tonight who can explain it. And you, find other work.",7);}},
