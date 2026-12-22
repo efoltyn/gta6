@@ -98,7 +98,9 @@
         Object.assign(cfg,{layout:lay,palette:lay.def.palette,biome:lay.def.biome,plan:"grid",fringe:false,wants:null});
         town.layout=lay;
       }
+      yield;
       town.site=C.buildTown(A.root,cfg);
+      yield;
       // (its ground is laid when one comes near it, in pieces: the streets of all
       // fifteen were painted before the first step, a second of the start)
       if(lay&&F.townGround)C.sliceAt({...lay.rect},()=>F.townGround(A.root,lay),{name:"town ground "+i,pure:true,defer:true,gen:()=>F.townGroundSteps(A.root,lay)});
@@ -162,11 +164,12 @@
       if(C.sliceAt)C.sliceAt({minX:c.x-18,maxX:c.x+18,minZ:c.z-18,maxZ:c.z+18},raise,{name:"crew house "+c.name});else raise();
     }
   };
-  F.estates=A=>{
+  F.estates=C.steps(function*(A){
     const sites=[[-850,-667,"Maple Farm"],[1170,-732,"Meadow House"],[2432,135,"Dry Creek"],
       [-2368,-1680,"Alder Lodge"],[34,-3430,"Winter Cabin"],[4100,1000,"Glass Key"],[4600,2700,"Heron Point"],
       [-4400,1500,"West Sound"],[6100,-900,"Dawn Palace"],[5500,300,"Sail House"],[-4900,500,"Plover Cottage"]];
-    sites.forEach(([x,z,title],i)=>{
+    for(const [i,[x,z,title]] of sites.entries()){
+      yield;
       const rich=[1,5,7,8].includes(i),w=rich?22:13,d=rich?18:11,st=rich?2:1;
       const side=z===-667?0:z===-732?1:(x>0?2:3);
       const b=C.cityMakeBuilding(A.root,x,z,w,d,st,rich?0xe9e3d6:0xb57650,side,{facade:"house",stairs:rich});
@@ -181,12 +184,12 @@
         for(let j=-1;j<=1;j+=2)block(A.root,x+j*6,1.75,z+d/2+1,.42,3.5,.42,0xe6dac7);
         block(A.root,x,3.6,z+d/2+1,14,.28,3.2,0xfff5e4);
       }
-    });
-    F.firstStop?.(A,sign);                                                              // (first_hour.js)
-    F.capital?.(A,sign);                                                                // (capital.js)
-    F.westEstate?.(A);                                                                 // (estate_west.js)
-    F.southEstate?.(A);                                                                // (estate_south.js)
-  };
+    }
+    yield;F.firstStop?.(A,sign);                                                        // (first_hour.js)
+    yield;F.capital?.(A,sign);                                                          // (capital.js)
+    yield;F.westEstate?.(A);                                                           // (estate_west.js)
+    yield;F.southEstate?.(A);                                                          // (estate_south.js)
+  });
   // Sample separate stretches of each habitat so a lucky valley cannot
   // claim the whole population. One shared herd per band, solitary bears.
   F.wildlife=A=>{
