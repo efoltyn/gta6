@@ -729,6 +729,16 @@
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
     }
     if (!(x1 >= x0)) return 0;
+    /* ITS BALL AND ITS BOX ARE TAKEN NOW, while there are corners to take them
+       from. Asked of a packed geometry three makes an EMPTY one, throws, and the
+       empty one stays: unpacked again it is at the middle of the map with no
+       size, and whoever goes by it (the frustum, core/farcull.js) never draws it. */
+    if (!g.boundingBox || g.boundingBox.isEmpty()) g.boundingBox = new window.THREE.Box3(new window.THREE.Vector3(x0, y0, z0), new window.THREE.Vector3(x1, y1, z1));
+    if (!g.boundingSphere || g.boundingSphere.radius < 0) {
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2; let r2 = 0;
+      for (let i = 0; i < P.length; i += 3) { const dx = P[i] - cx, dy = P[i + 1] - cy, dz = P[i + 2] - cz, d = dx * dx + dy * dy + dz * dz; if (d > r2) r2 = d; }
+      g.boundingSphere = new window.THREE.Sphere(new window.THREE.Vector3(cx, cy, cz), Math.sqrt(r2));
+    }
     const sx = (x1 - x0) / 65535 || 1, sy = (y1 - y0) / 65535 || 1, sz = (z1 - z0) / 65535 || 1;
     const q = new Uint16Array(n * 3);
     for (let i = 0; i < P.length; i += 3) {
@@ -754,6 +764,9 @@
   function expandGeo(g) {
     const a = g.attributes.position; if (a && a._cbzQ) expandAttr(a);
     g._cbzNoDraw = false;
+    // (an empty ball or box somebody took of it meanwhile: taken again when next asked for)
+    if (g.boundingSphere && g.boundingSphere.radius < 0) g.boundingSphere = null;
+    if (g.boundingBox && g.boundingBox.isEmpty()) g.boundingBox = null;
     const n = g.attributes.normal;
     if (n && n._cbzQn) {
       const q = n._cbzQn, N = new Float32Array(q.length);
