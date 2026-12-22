@@ -87,7 +87,7 @@
       ]});
   }
   // the ledger goes to Rivergate's marshal (at her door, or into her hand: marshal.js)
-  F.rennerLaw=()=>{const D=P.D;D.book="law";D.gone={why:"law",day:day()};D.hunt=null;D.squeeze=null;D.guard=null;clear();if(P.life.man&&!P.life.man.dead&&C.cityUnpostNpc&&(!C.leave||C.leave.unseen(P.life.man.pos)))C.cityUnpostNpc(P.life.man);pay(6000);note("\"Voss too? On every fourth page. Well.\" By nightfall two people on the south coast are in cells, and one of them wore a badge.",6);save();};
+  F.rennerLaw=how=>{const D=P.D,boat=how==="boat";if(!boat)D.book="law";D.gone={why:"law",day:day()};D.hunt=null;D.squeeze=null;D.guard=null;clear();if(P.life.man&&!P.life.man.dead&&C.cityUnpostNpc&&(!C.leave||C.leave.unseen(P.life.man.pos)))C.cityUnpostNpc(P.life.man);if(!boat)pay(6000);note(boat?"By the morning two people on the south coast are in cells, and one of them wore a badge. The marshal in Rivergate would like a word.":"\"Voss too? On every fourth page. Well.\" By nightfall two people on the south coast are in cells, and one of them wore a badge.",7);save();};
   const price=()=>Math.max(1500,Math.min(60000,Math.round((P.D.owed||2000)*1.5/100)*100));
   let acc=0,last=-1;
   if(C.onUpdate)C.onUpdate(41.895,dt=>{

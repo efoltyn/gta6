@@ -37,11 +37,15 @@
   const mine=n=>C.city&&C.city.spend?!!C.city.spend(n):(g.cash||0)>=n&&((g.cash-=n),true);
   // what he has done with the job, for Holub's books
   const over=(cold)=>{const R=Y().D;if(!R)return;if(R.work&&R.work.fifth)R.work=null;if(cold){R.trust=0;R.cold=day()+4;if(Y().life)Y().life.pass=null;}};
-  const paid=()=>{const Q=D.fifth;Q.s="mine";Q.next=day()+7;Q.night=null;Q.asked=false;save();};
+  const paid=()=>{const Q=D.fifth;Q.s="mine";Q.next=day()+7;Q.night=null;Q.asked=false;if(Y().D)Y().D.cash=(Y().D.cash||0)+WEEK;save();};
+  // whoever has been shown what a window costs pays: her fifth goes to the cove with the others (renner_take.js collects)
+  F.fifthPays=()=>D.fifth&&/^(broken|took)$/.test(D.fifth.s)&&!D.fifth.free?shop()||null:null;
 
   // ---------------------------------------------------------------- what they say
   /* The first time he is at her counter after that. [who he was to her, what she says, how it is with them now] */
   const word=Q=>{
+    // he is in a cell, or dead: nobody comes for it any more
+    if(Q.free)return D.nell==="sold"?["They say he was in his dressing gown when they came. ... Six dollars, then.","sold"]:["Nobody has come for it this week. I put it in the tin all the same. ... Habit.",D.nell];
     if(Q.s==="took")return["It is four dollars for a coffee. For you it is eight.","sold"];
     if(Q.s==="stood")return[Q.gun?"They ran. I saw what you had in your hand. ... Thank you. Put it away in here.":"I had the lamp out and the broom in my hand, and I saw all of it. ... The coffee is yours. As long as I have any.","friend"];
     if(Q.s==="mine")return["Nobody came. ... What did you give them? No. Do not tell me. I should have to thank you.","friend"];
@@ -58,7 +62,7 @@
     if(!Q||Q.said===Q.s||Q.s==="took"&&Q.day===day())return;const w=word(Q);if(!w)return;Q.said=Q.s;Q.ask=false;D.nell=w[1];t0=0;save();say(k,w[0],6.5);
   }
   // twice the price, or half of it: every coffee he buys there (city/shops.js priceAt reads a deal struck with the keeper)
-  function price(){const Q=D.fifth,l=shop(),v=l&&l.building.vendor;if(!Q||!v)return;const c=D.nell==="sold"?-1:Q.s==="stood"?.5:null;if(c!=null)v._haggle={cut:c,t:(C.now||0)/1000};}
+  function price(){const Q=D.fifth,l=shop(),v=l&&l.building.vendor;if(!Q||!v)return;const c=D.nell==="sold"?(Q.free?-.5:-1):Q.s==="stood"?.5:null;if(c!=null)v._haggle={cut:c,t:(C.now||0)/1000};}
 
   // ---------------------------------------------------------------- her window
   // two bays of it, on one side of the door: the panes themselves, and the opening they fill (t: along the front, from the door)
@@ -176,7 +180,8 @@
   let acc=0;
   if(C.onUpdate)C.onUpdate(41.855,dt=>{
     if((acc+=Math.min(dt||0,.1))<.25)return;const t=acc;acc=0;if(!C.player||!C.player.pos||g.mode&&g.mode!=="city"||g.state&&g.state!=="playing")return;wire();
-    const Q=D.fifth,p=C.player.pos;if(!D.came)return;const e=S.phase?null:F.fifthStep(Q,day(),late());if(e){if(e==="broken")over(true);save();}
+    const Q=D.fifth,p=C.player.pos;if(!D.came)return;const R0=Y().D;if(Q&&R0&&R0.gone&&!R0.heir&&!Q.free&&Q.told!=null){Q.free=true;Q.night=null;Q.said=null;if(open(Q)||Q.s==="mine")Q.s="free";save();}
+    const e=S.phase||Q&&Q.free?null:F.fifthStep(Q,day(),late());if(e){if(e==="broken")over(true);save();}
     const l=shop(),d=l&&l.building&&l.building.door;if(!d||hyp(d.x-p.x,d.z-p.z)>260)return;
     nell(t);price();night(t);light(F.fifthLamp());if(Q)window_(l,Q.broke!=null&&day()-Q.broke<4);
   });
