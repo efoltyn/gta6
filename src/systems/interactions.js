@@ -356,9 +356,12 @@
      keyboard they share the keys, so there it is still one contest. */
   function pick(filter) {
     let best = null, bestW = Infinity, bestBoundCity = false;
+    // (that rule is about keys. A finger has none: the van's ramp four metres behind him hid Drive at its door, and
+    //  there was no other way in. On touch what he stands at and looks at wins, as for every other pin.)
+    const keys = !onTouch();
     pills.forEach(function (p) {
       if (filter && !filter(p)) return;
-      const bc = !!(p.city && p.bind);
+      const bc = !!(keys && p.city && p.bind);
       // In city mode a bound world pin (car trunk [E], lift call, van ramp)
       // must never be hidden by an unbound advisory pin (car-door [F], whose
       // key already routes through cityTryNearestRide without the pill).
