@@ -520,8 +520,16 @@ function cwListSync() {
     const m = men[i];
     if (m.dead || m.vehicle || m.inVeh || !m.group || m.group.visible === false) continue;
     m.armyUnit = true;
+    if (m.puppet) cwDoes(m);
     L.push(m);
   }
+}
+/* WHAT HIS SQUAD IS DOING, for whoever only sees the body (city/armyhunt.js: what they call out). A man the
+   full mind thinks for has it on him (m.sqd, core/tactics.js); one of the infantry's book has it here. */
+const DOES = ["march", "fight", "fight", "bound", "bound", "hold", "fallback", "gone", "bound", "flank"];
+function cwDoes(m) {
+  const SQ = MASS.I && MASS.I.squads, C = STORE && STORE.cols, q = C && C.sqd && m.row != null ? C.sqd[m.row] : -1, d = m.does || (m.does = {}); if (!SQ || q < 0) { m.does = null; return; }
+  const s = C.slot ? C.slot[m.row] : 0; d.key = "row" + q; d.task = DOES[SQ.task[q]] || "fight"; d.mover = SQ.bound[q] === 2 ? 2 : 1; d.ft = s <= 4 ? 1 : 2;
 }
 
 // the head of the column this helicopter came with, while it is on the road (vehicles.js stepRotor)
