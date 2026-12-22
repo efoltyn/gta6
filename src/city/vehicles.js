@@ -6842,8 +6842,8 @@
     else if (bk === "suv") { accel = 26; top = 31; turn = 2.1; grip = 5.6; brake = 27; }
     else if (bk === "pickup") { accel = 27; top = 32; turn = 2.0; grip = 5.2; brake = 26; }
     else if (bk === "van") { accel = 23; top = 29; turn = 1.85; grip = 4.8; brake = 24; }
-    else if (bk === "semi") { accel = 14; top = 25; turn = 1.05; grip = 3.6; brake = 15; }
-    else if (bk === "truck") { accel = 18; top = 27; turn = 1.35; grip = 4.2; brake = 19; }
+    else if (bk === "semi") { accel = 14; top = 25; turn = 1.05; grip = 3.6; brake = 11; }
+    else if (bk === "truck") { accel = 18; top = 27; turn = 1.35; grip = 4.2; brake = 17; }
     else if (bk === "hatch") { accel = 29; top = 31; turn = 2.85; grip = 7.2; brake = 31; wheelbase = 2.42; steerLock = 0.6; }
     if (bk === "coupe") { wheelbase = 2.48; steerLock = 0.58; drag = 0.0055; rolling = 0.9; }
     else if (bk === "muscle") { wheelbase = 2.78; steerLock = 0.52; rolling = 1.05; }

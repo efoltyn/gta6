@@ -55,7 +55,7 @@
   const REAR_DRIFT_K = 0.12;        // rear grip lost per unit of FEEL 'drift' above 1: loose-tailed classes, still stable on a lift
   const SLIDE_RATIO = 0.80;         // sliding friction / peak: a lit tyre keeps 80%, so drifts hold and spins are catchable
   const SPIN_KEEP = 0.88;          // a spinning drive tyre still pushes at 88% of peak (real tyres: ~0.8-0.9 at full slip)
-  const MU_LONG = 1.12;             // tyres grip ~10% harder in line than sideways (longitudinal vs lateral peak)
+  const MU_LONG = 1.02;             // tyres grip a shade harder in line than sideways; what road tests measure as a stop leaves no more than this
   const SLIDE_SPAN = 1.6;           // slip past the peak (in peak units) over which grip falls to the sliding value
   const V_EPS = 3.0;                // m/s floor in the slip-angle denominator: no parking-lot singularity
   const KIN_V0 = 1.0, KIN_V1 = 4.0; // below V0 the car turns on pure wheelbase geometry, above V1 purely on its tyres
@@ -66,7 +66,12 @@
   const SHIFT_CUT = 0.14;           // s of torque cut on an upshift — the dip you feel in your back and hear in the note
   const BRAKE_K = 0.34;             // arcade brake (15..38) -> demand m/s^2: tyre-limited for cars, brake-limited for trucks
   const BRAKE_BIAS = 0.66;          // front share of brake force, as on every road car
-  const ABS_STEER = 0.40;           // ABS keeps at least this share of cornering grip under full braking
+  const BRAKE_BITE = 0.09;          // s for the pedal to become force (a truck's brakes work with air: AIR_BITE)
+  const AIR_BITE = 0.42;
+  const LOCK_T = 0.38;              // s of standing on it before the front wheels of a car without ABS stop turning: time to feel it and let go
+  const ABS_STEER = 0.40;           // ABS keeps at least this share of cornering grip under full braking,
+  const ABS_TURN = 0.34;            // and as you turn the wheel gives this much more of it, out of the braking: you can go round what you brake for
+  const ABS_HOLD = 0.94;            // it works a little under the peak
   const HB_SLIDE = 0.72;            // a locked rear slides at this share of its peak
   const ROLL_RES = 0.16;            // m/s^2 rolling resistance
   const ENGINE_BRAKE = 0.75;        // m/s^2 of engine braking off-throttle at the redline (scales with rpm)
@@ -141,13 +146,15 @@
   // rs = the front springs' share of holding the body up in a bend (what makes a
   // car push wide or turn in), iz = how unwilling it is to start turning (weight
   // at its ends), h/t = height of its middle and track, m, when nobody says
-  // (vehicles.js does: crashphys.js BODY, plus what stands on its roof).
+  // (vehicles.js does: crashphys.js BODY, plus what stands on its roof). noAbs:
+  // stand on the brake and the front wheels lock: it goes straight on, whatever
+  // the steering wheel says, and takes longer to stop. Let go and it steers.
   const CLASS = {
     super:    { wf: 0.43, drive: 0.30, rs: 0.50, iz: 0.86, h: 0.44, t: 1.64 },   // mid-engine, rear-biased AWD
     sports:   { wf: 0.46, drive: 0.15, rs: 0.51, iz: 0.92, h: 0.47, t: 1.60 },
     coupe:    { wf: 0.48, drive: 0.15, rs: 0.52, iz: 0.92, h: 0.47, t: 1.60 },
-    muscle:   { wf: 0.53, drive: 0.0, rs: 0.53, iz: 1.06, h: 0.53, t: 1.62 },    // nose-heavy V8, all the torque at the back: the tail steps out
-    lowrider: { wf: 0.55, drive: 0.0, rs: 0.57, iz: 1.12, h: 0.52, t: 1.60 },
+    muscle:   { wf: 0.53, drive: 0.0, rs: 0.53, iz: 1.06, h: 0.53, t: 1.62, noAbs: true },    // nose-heavy V8, all the torque at the back: the tail steps out
+    lowrider: { wf: 0.55, drive: 0.0, rs: 0.57, iz: 1.12, h: 0.52, t: 1.60, noAbs: true },
     sedan:    { wf: 0.58, drive: 0.55, rs: 0.61, iz: 1.0, h: 0.55, t: 1.58 },
     compact:  { wf: 0.62, drive: 1.0, rs: 0.63, iz: 0.94, h: 0.55, t: 1.50 },    // FWD hatch: pushes wide, never power-oversteers
     hatch:    { wf: 0.62, drive: 1.0, rs: 0.63, iz: 0.94, h: 0.55, t: 1.50 },
@@ -173,7 +180,7 @@
     P.b = L * C.wf;                      // CG -> rear axle
     P.h = D.h > 0 ? D.h : C.h;           // height of its middle: with what stands on the roof, with a lift under it
     P.t = C.t > 100 ? C.t : D.t > 0 ? D.t : C.t;
-    P.rsF = C.rs; P.ls = LOAD_SENS * (C.heavy ? 0.5 : 1);
+    P.abs = !C.noAbs; P.bite = C.heavy ? AIR_BITE : BRAKE_BITE; P.rsF = C.rs; P.ls = LOAD_SENS * (C.heavy ? 0.5 : 1);
     P.k2 = IZ_K * C.iz * P.a * P.b;      // yaw radius of gyration squared
     const surf = D.surfMul == null ? 1 : Math.max(0.2, D.surfMul);
     const baseGrip = (D.grip || 7) / surf;
@@ -209,7 +216,7 @@
   function newState() {
     return {
       vx: 0, vy: 0, r: 0, steer: 0, delta: 0, gear: 0, rpm: IDLE_REV, shiftT: 0, shifted: false,
-      axF: 0, lt: 0, ltv: 0, ax: 0, ay: 0, alphaF: 0, alphaR: 0, sF: 0, sR: 0, wsF: 0, wsR: 0,
+      axF: 0, lt: 0, ltv: 0, brk: 0, lockF: 0, ax: 0, ay: 0, alphaF: 0, alphaR: 0, sF: 0, sR: 0, wsF: 0, wsR: 0,
       hbSlide: 0, hbHold: 0, esc: 0, tcs: 0, brakeSatF: 0, brakeSatR: 0, skid: 0, skidF: 0, skidR: 0, squeal: 0, beta: 0,
       heading: 0, throttleOut: 0, braking: false, reversing: false,
     };
@@ -253,6 +260,11 @@
     else if (S.vx < -0.5) { drive = -sKey; brake = wKey; }
     else { drive = wKey - sKey; }
     S.braking = brake > 0; S.reversing = drive < 0;
+    if (!(S.brk >= 0)) S.brk = 0;                                             // (a state from before this)
+    S.brk = brake > S.brk ? Math.min(brake, S.brk + dt / P.bite) : brake; brake = S.brk;
+    const locks = !P.abs && brake > 0.9 && Math.abs(S.vx) > 2 && !air;
+    S.lockF = clamp((S.lockF || 0) + (locks ? dt / LOCK_T : -dt / 0.10), 0, 1);
+    const locked = S.lockF >= 1 ? 1 : 0, turnIn = Math.abs(S.steer), absX = ABS_HOLD * (1 - 0.26 * turnIn * turnIn), absY = ABS_STEER + ABS_TURN * turnIn;
     S.throttleOut = Math.abs(drive);
 
     // ---- gearbox (once per frame; torque cut runs down in the substeps) ----
@@ -343,15 +355,18 @@
         if (Math.abs(dF) > capF) {                         // wheelspin (drive) or ABS at the limit (brake)
           const over = (Math.abs(dF) - capF) / capF;
           if (drive !== 0 && Math.sign(dF) === Math.sign(drive)) { wsF = Math.max(wsF, Math.min(1, over)); FxF = Math.sign(dF) * capF * (1 - (1 - SPIN_KEEP) * Math.min(1, over)); }
-          else { satF = Math.max(satF, Math.min(1, 0.5 + over)); FxF = Math.sign(dF) * capF * 0.97; }
+          else { satF = Math.max(satF, Math.min(1, 0.5 + over)); FxF = Math.sign(dF) * capF * absX; }
         } else FxF = dF;
         latCapF = Math.sqrt(Math.max(0, capF * capF - FxF * FxF));
-        if (brk > 0) latCapF = Math.max(latCapF, ABS_STEER * capF);
+        if (brk > 0) latCapF = Math.max(latCapF, absY * capF);
         if (wsF > 0) latCapF = Math.min(latCapF, capF * 0.6);      // a lit tyre has little left for cornering
         latCapF *= latF0;
         const s = alphaF / P.alphaPeak;
         if (Math.abs(s) > sFmax) sFmax = Math.abs(s);
         FyF = -latCapF * tyreShape(s, P.slide);
+        if (locked) {                                                         // it does not turn any more: it rubs along, whichever way it points
+          const pv = Math.hypot(vlF, vtF), k = pv > 0.3 ? P.slide * 0.94 * capF / pv : 0; FxF = -vlF * k; FyF = -vtF * k; satF = 1;
+        }
       }
       S.alphaF = alphaF;
 
@@ -370,10 +385,10 @@
           if (Math.abs(dR) > capR) {
             const over = (Math.abs(dR) - capR) / capR;
             if (drive !== 0 && Math.sign(dR) === Math.sign(drive)) { wsR = Math.max(wsR, Math.min(1, over)); FxR = Math.sign(dR) * capR * (1 - (1 - SPIN_KEEP) * Math.min(1, over)); }
-            else { satR = Math.max(satR, Math.min(1, 0.5 + over)); FxR = Math.sign(dR) * capR * 0.97; }
+            else { satR = Math.max(satR, Math.min(1, 0.5 + over)); FxR = Math.sign(dR) * capR * absX; }
           } else FxR = dR;
           let latCapR = Math.sqrt(Math.max(0, capR * capR - FxR * FxR));
-          if (brk > 0) latCapR = Math.max(latCapR, ABS_STEER * capR);
+          if (brk > 0) latCapR = Math.max(latCapR, (absY + 0.06) * capR);
           if (wsR > 0) latCapR = Math.min(latCapR, capR * 0.6);
           latCapR *= latR0;
           const s = alphaR / P.alphaPeak;
