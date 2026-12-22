@@ -536,6 +536,14 @@
     across(F.z1, F.z1 - d * W, (x) => T1(x) - 0.028, (x) => T1(x) - 0.032, WHITE, [0, 1, 0]);
     across(F.z1 - d * W, F.z1 - d * W, (x) => T1(x) - 0.032, (x) => T1(x) - 0.085, WHITE, [0, 0, -d]);
     if (boot) return;
+    // what the floor is made of: the two chassis legs the nose hangs on, the cross-member under the engine, the anti-roll bar across in front of it
+    { let w = 9, f = -9; sec.forEach((S, i) => { if (Z[i] > lo + 0.05 && Z[i] < hi - 0.05) { w = Math.min(w, S[4][0]); f = Math.max(f, S[5][1]); } });
+      const xi = w - 0.115, za = lo + 0.03, zb = hi - 0.05, zc = clamp(F.axle, lo + 0.2, hi - 0.35);
+      if (xi > 0.18 && zb - za > 0.45) {
+        [1, -1].forEach((s) => K.box("T", 0xc4c4c4, Math.min(s * xi, s * (xi + 0.085)), Math.max(s * xi, s * (xi + 0.085)), f + 0.004, f + 0.075, za, zb, PHONE ? 0 : 0.01));
+        K.box("M", 0x6d7176, -xi, xi, f + 0.004, f + 0.05, zc - 0.07, zc + 0.07, 0);
+        const zr = zc + d * 0.30; if (zr > lo + 0.1 && zr < hi - 0.12) K.cyl("M", 0x74787d, [-xi - 0.04, f + 0.095, zr], [xi + 0.04, f + 0.095, zr], 0.013, 0.013, PHONE ? 5 : 8, 0);
+      } }
     // strut towers on the wheel wells: a domed top, its bolts
     const zt = clamp(F.axle, lo + 0.12, hi - 0.3), sy = F.shelf(zt);
     if (sy > 0) [1, -1].forEach(function (s) {
@@ -1113,7 +1121,8 @@
     for (const m of list) {
       const src = m.geometry._carLodSrc || m.geometry, rec = recOf(m), ud = m.userData;
       _rel.multiplyMatrices(_inv, m.matrixWorld);
-      if (ud.goreDecal || ud.decal) { m.getWorldPosition(_v).applyMatrix4(_inv); if (inOutline(F, _v)) riders.push(m); continue; }
+      // (a bullet hole or a splash is laid on the panel's triangles: its place is its shape's middle, not its origin)
+      if (ud.goreDecal || ud.decal) { const S = src.boundingSphere || (src.computeBoundingSphere(), src.boundingSphere); _v.copy(S.center).applyMatrix4(m.matrixWorld).applyMatrix4(_inv); if (inOutline(F, _v)) riders.push(m); continue; }
       if (!src.boundingBox) src.computeBoundingBox();
       _box.copy(src.boundingBox).applyMatrix4(_rel);
       if (_box.max.z < F.zMin || _box.min.z > F.zMax || _box.max.y < F.q.rim(F.z1) - 0.1) continue;

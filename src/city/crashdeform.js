@@ -371,6 +371,16 @@
     }
     return geo;
   }
+  /* A BULLET HOLE IS IN THE METAL. gunfx.js lays each on its panel's own
+     triangles and puts it back on them after a dent; but a panel that is cut or
+     given more corners has other triangles, and the hole was left standing in the
+     air. Before a hit every hole on the car joins the ledger: it folds with it. */
+  function holes(e) {
+    for (let i = 0, n = e.meshes.length; i < n; i++) {
+      const ch = e.meshes[i].mesh.children;
+      for (let k = 0; k < ch.length; k++) { const h = ch[k], P = h._bulletHole && h.geometry && h.geometry.attributes.position; if (P && !e.meshes.some(function (r) { return r.mesh === h; })) { h.updateMatrixWorld(true); e.meshes.push({ mesh: h, orig: null, bsr: null, base: new Float32Array(P.array), keepN: true, extra: true, hole: true }); } }
+    }
+  }
   CBZ.carPanelCopy = panelCopy;               // city/enginebay.js cuts a hood out of one
   function snapshot(e, root, budget) {
     if (budget == null) budget = OUTER_BUDGET;
@@ -1097,6 +1107,7 @@
     if (fold) {
       fold.cz = cabinZ; fold.cy = cabinY;
       if (fold.side && !e.lined) { e.lined = true; lining(e); grp.updateWorldMatrix(true, true); }
+      holes(e);
       foldMeshes(e.meshes, _gInv, fold);
       foldWheels(e, root, fold);
     }

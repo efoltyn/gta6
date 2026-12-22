@@ -40,7 +40,7 @@
     const grp = e.car.group, out = []; grp.updateWorldMatrix(true, true);
     const inv = new THREE.Matrix4().copy(grp.matrixWorld).invert();
     for (const r of e.meshes) {
-      const mesh = r.mesh, g0 = mesh.geometry; if (r.own || r.off || !g0.attributes.position || (mesh.parent && mesh.parent.userData.carDoor) || (which && !which(mesh))) continue;
+      const mesh = r.mesh, g0 = mesh.geometry; if (r.own || r.hole || !g0.attributes.position || (mesh.parent && mesh.parent.userData.carDoor) || (which && !which(mesh))) continue;
       M.multiplyMatrices(inv, mesh.matrixWorld); const m = M.elements, B = r.base, idx = g0.index ? g0.index.array : null, nT = (idx ? idx.length : g0.attributes.position.count) / 3 | 0;
       const names = Object.keys(g0.attributes), at = names.map((k) => g0.attributes[k]), W = 6 + at.reduce((n, a) => n + a.itemSize, 0);
       const F = new Float32Array(3 * planes.length), gone = new Uint8Array(nT), took = [], left = []; let any = 0;
@@ -70,6 +70,8 @@
       keep.geo.boundingSphere = g0.boundingSphere; off.geo.computeBoundingSphere();
       if (r.orig) g0.dispose();
       mesh.geometry = keep.geo; r.base = keep.base;
+      // the bullet holes in what came off go with it
+      for (let k = mesh.children.length - 1; k >= 0; k--) { const h = mesh.children[k]; if (!h._bulletHole) continue; const S = h.geometry.boundingSphere || (h.geometry.computeBoundingSphere(), h.geometry.boundingSphere); _p.copy(S.center).applyMatrix4(h.matrixWorld).applyMatrix4(inv); if (planes.every((f) => f([_p.x, _p.y, _p.z]) > 0)) mesh.remove(h); }
       out.push({ mesh: mesh, geo: off.geo, base: off.base });
     }
     return out;
