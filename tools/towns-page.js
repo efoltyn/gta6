@@ -11,6 +11,9 @@
      <town>_church   the church
      <town>_out      the end of Main Street, looking on down the road
      <town>_quay     on the quay, where the town has one; else ten metres short of where that road ends
+     <town>_works    (Foundry Flats) the ironworks from the street
+     <town>_night    the same, at eleven at night
+     <town>_shift    the same at two in the afternoon, twenty seconds after the hooter: `men` says who is about and where they go
      <town>_at_X_Y_Z_AX_AY_AZ   an eye and what it looks at, for anything else
    What comes back: the shops of the town by name and trade, its homes, and what the console was told. */
 (async () => {
@@ -40,6 +43,9 @@
     if (view === "at") { const q = at.map(Number); stand(q[0], q[2]); look(...q); }
     else if (view === "back") { stand(M[0], M[1]); look(M[0] + side[0], 1.7, M[1] + side[1], M[0] - d[0] * s * 40, 2.6, M[1] - d[1] * s * 40); }
     else if (view === "out") { stand(e[0] - d[0] * s * 6, e[1] - d[1] * s * 6); look(e[0] - d[0] * s * 6, 1.8, e[1] - d[1] * s * 6, e[0] + d[0] * s * 60, 2.4, e[1] + d[1] * s * 60 + side[1] * 0.4); }
+    else if (/works|night|shift/.test(view) && C.harbourViews && C.harbourViews[id]) { const q = C.harbourViews[id], to = async (h) => { for (let i = 0, p = C.dayPhase(); i < 400; i++) { const d = (h - C.citySunHour() + 24) % 24; if (d < 0.06) break; C.dayPhase((p += d > 2 ? 0.02 : d > 0.4 ? 0.004 : 0.0008) % 1); stand(q[0], q[2]); look(...q); C.stepSim(1 / 30); C.stepSim(1 / 30); C.stepSim(1 / 30); C.stepSim(1 / 30); if (i % 12 === 11) await sleep(0); } };
+      const men = () => (C.cityPeds || []).filter((p) => p && p.pos && /foundry/.test(p.job || "")).map((p) => [p.job, p.state, p._goalKind, Math.round(p.pos.x) + "," + Math.round(p.pos.z), "to", p.target && Math.round(p.target.x) + "," + Math.round(p.target.z)].join(" "));
+      stand(q[0], q[2]); look(...q); if (view === "night") await to(23); if (view === "shift") { await to(13.2); await step(900); out.before = men(); await to(13.95); await step(690); } else if (view === "works") await step(300); out.hour = C.citySunHour && C.citySunHour(); out.men = men(); out.works = C._foundryWorks; }
     else if (view === "quay" && C.harbourViews && C.harbourViews[id]) { const q = C.harbourViews[id]; stand(q[0], q[2]); look(...q); }
     else if (view === "quay") { const f = go ? go.far - 10 * s : 0, q = main.vertical ? [M[0], go ? f : e[1]] : [go ? f : e[0], M[1]]; stand(q[0], q[1]); look(q[0], 1.9, q[1], q[0] + d[0] * s * 40, 2.2, q[1] + d[1] * s * 40); }
     else if (view === "green" || view === "church") { let q = null;
