@@ -96,6 +96,7 @@ S["on the phone, walking"] = { secs: 8, run: (a, t) => { a.char.pose = T(t, 1.5,
 S["phone out, phone away"] = { secs: 7, run: (a, t) => { a.char.pose = T(t, 1, 5) ? "phone" : null; a.stay(); } };
 S["films it"] = { secs: 6, run: (a, t) => { a.char.pose = T(t, 1, 4) ? "film" : null; a.stay(); } };
 S["arms folded, walks off"] = { secs: 7, run: (a, t) => { a.char.pose = T(t, 1, 4) ? "foldarms" : null; if (t < 4) a.stay(); else a.go(0, 40, 1.35); } };
+S["arms folded, leaned on"] = { secs: 6, run: (a, t) => { a.char.pose = t > 1 ? "foldarms" : null; a.stay(); if (T(t, 2.5, 4.5) && Math.round(t / DT) % 8 < 2) a.pos.z += 1.5 * DT; } };
 S["smokes"] = { secs: 8, run: (a, t) => { a.char.pose = T(t, 1, 6) ? "smoke" : null; a.stay(); } };
 S["a bag in the hand"] = { secs: 9, run: (a, t) => { if (t > 1 && !a._bag) { a._bag = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.12), new THREE.MeshBasicMaterial()); try { CBZ.handCarry(a.char, a._bag, "l"); } catch (e) { a._bagErr = e.message; } } if (t > 7 && !a._off) { a._off = 1; try { CBZ.handCarry(a.char, null, "l"); } catch (e) {} } if (t < 2) a.stay(); else a.go(0, 40, 1.35); } };
 S["flinches at a shot"] = { secs: 6, run: (a, t) => { if (t > 1 && !a._c) { a._c = 1; a.poseCower = 1.4; } if (a.poseCower > 0) a.poseCower -= DT; a.stay(); } };

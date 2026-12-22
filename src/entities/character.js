@@ -10492,6 +10492,17 @@
 
     // ---- arms ----
     const poseFn = ch.pose && CBZ.charPoses && CBZ.charPoses[ch.pose];
+    /* A POSE IS NOT DROPPED FOR A NUDGE. "Standing" was one frame under 0.2 m/s: a
+       man with his arms folded whom you leaned on moved a centimetre, dropped his
+       arms, stood, folded them, thirty times a second. He lets go when he really
+       walks, and takes it up again once he has stood a moment. */
+    let posing = false;
+    if (poseFn) {
+      if (ch._hpName !== ch.pose) { ch._hpName = ch.pose; ch._hpOn = !moving; ch._hpT = 0; }
+      else if (ch._hpOn) { ch._hpT = moving ? ch._hpT + dt : 0; if (speed > 0.6 || ch._hpT > 0.15) { ch._hpOn = false; ch._hpT = 0; } }
+      else { ch._hpT = moving ? 0 : ch._hpT + dt; if (ch._hpT > 0.25) { ch._hpOn = true; ch._hpT = 0; } }
+      posing = poseFn.carry || ch._hpOn;
+    } else if (ch._hpName) ch._hpName = null;
     let poseRan = false;
     function swingLeftArm() {
       const mvL = smooth01((speed - 0.08) / 0.38);
@@ -10682,7 +10693,7 @@
       } else {
         swingLeftArm();
       }
-    } else if (poseFn && (!moving || poseFn.carry)) {
+    } else if (posing) {
       ch._aa = "held pose";
       poseRan = true;
       // ---- HELD POSE (shared registry — entities/poses.js) ----
