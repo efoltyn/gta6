@@ -146,7 +146,7 @@
     return true;
   }
   // (an array the GPU alone holds comes back when read, core/batch.js GO_ARRAY, and that waits for the GPU: not for this)
-  const held = (a) => (a && !(a._cbzGO && a._cbzGone) ? a.array : null);
+  const held = (a) => (!a ? null : a._cbzPkIndex ? a._cbzPkArr : a._cbzGO && a._cbzGone ? null : a.array);
   const isPlain = (W) => { const e = W.elements; return e[0] === 1 && e[5] === 1 && e[10] === 1 && e[12] === 0 && e[13] === 0 && e[14] === 0 && e[1] === 0 && e[2] === 0 && e[4] === 0 && e[6] === 0 && e[8] === 0 && e[9] === 0; };
   const sameM = (a, e) => { for (let i = 0; i < 16; i++) if (a[i] !== e[i]) return false; return true; };
   const klass = (t) => { let k = 0; while (k < 6 && t >= THICK[k]) k++; return k; };
@@ -207,21 +207,44 @@
       if (box) { take(i, 36); i += 36; } else { take(i, 3); i += 3; }
     }
     if (cells.size < 2) return false;
-    const C = new Clusters(cells.size), out = new x.constructor(nI);
+    // THE INDEX KEEPS ITS OWN ORDER. city/collapse.js takes a struck tower's pieces out of a merged mesh by their
+    // place in it (core/batch.js idxWrite). So a cluster is a list of runs in it: a box is one, and neighbours join
+    const C = new Clusters(cells.size), runs = [], from = new Uint32Array(cells.size + 1);
     let ci = 0, w = 0;
     cells.forEach(function (c) {
-      for (let j = 0; j < c.l.length; j += 2) { out.set(x.subarray(c.l[j], c.l[j] + c.l[j + 1]), w); w += c.l[j + 1]; }
+      let last = -1;
+      for (let j = 0; j < c.l.length; j += 2) {
+        if (c.l[j] === last) runs[runs.length - 1] += c.l[j + 1]; else runs.push(c.l[j], c.l[j + 1]);
+        last = c.l[j] + c.l[j + 1]; w += c.l[j + 1];
+      }
       _v.set((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, (c.z0 + c.z1) / 2).applyMatrix4(o.matrixWorld);
-      C.b.set([_v.x, _v.y, _v.z, Math.hypot(c.x1 - c.x0, c.y1 - c.y0, c.z1 - c.z0) / 2 * k + (o.userData.packGrow || 0), c.t], ci * 5); C.at[ci + 1] = w; ci++;
+      C.b.set([_v.x, _v.y, _v.z, Math.hypot(c.x1 - c.x0, c.y1 - c.y0, c.z1 - c.z0) / 2 * k + (o.userData.packGrow || 0), c.t], ci * 5); C.at[ci + 1] = w; from[ci + 1] = runs.length; ci++;
     });
-    // a merged mesh is its own (core/batch.js): one order is enough, and it stays in memory in place of the GPU's copy
-    // (one whose arrays went when it was first uploaded gets its index back, and the GPU gives up the whole one)
-    if ((g._evictable && !X._cbzGO) || !held(X)) X.array = out;
-    if (X._cbzUploaded) { freeGL(X); X._cbzUploaded = false; }
+    // (one that lets its arrays go: the index lives here now, not on the GPU, and shows itself only as before)
+    if (g._evictable && !X._cbzGO) keepIndex(X, P, x);
     g._cbzPkRaw = null;
-    rec.C = C; rec.src = out; rec.attr = X; rec.ver = X.version; rec.pos = P; rec.pv = P.version; rec.k = -1; rec.epoch = -1;
+    rec.C = C; rec.runs = Uint32Array.from(runs); rec.from = from; rec.T = x.constructor; rec.attr = X; rec.ver = X.version; rec.pos = P; rec.pv = P.version; rec.k = -1; rec.epoch = -1;
+    if (!X._cbzPkIndex) rec.src = x; else rec.src = null;
     rec.W = W.slice();
     return true;
+  }
+
+  /* A MERGED MESH'S INDEX, SEEN FROM OUTSIDE AS IT ALWAYS WAS. On a phone its
+     arrays go once the GPU has them, corners and index together, and the game
+     asks either one whether the mesh still has its shape (rays, cuts, the
+     streamer's packing). The index is kept in JS now in place of the GPU's
+     copy; anybody who asks while the corners are gone is told it is gone too.
+     The renderer itself always gets it. */
+  let drawing = 0;
+  const INDEX = {
+    configurable: true, enumerable: true,
+    get: function () { const p = this._cbzPkPos; return !drawing && p && !p._cbzQ && !(p._cbzGO ? p._cbzArr : p.array) ? null : this._cbzPkArr; },
+    set: function (v) { if (v) this._cbzPkArr = v; },
+  };
+  function keepIndex(X, P, arr) {
+    if (X._cbzUploaded) { freeGL(X); X._cbzUploaded = false; }
+    X._cbzPkArr = arr; X._cbzPkPos = P;
+    if (!X._cbzPkIndex) { X._cbzPkIndex = true; Object.defineProperty(X, "array", INDEX); }
   }
 
   /* ---- which clusters, and is the buffer it has still right --------------- */
@@ -299,12 +322,11 @@
     rec.k = w; rec.cv = col ? col.version : -1;
   }
   function gatherIndex(rec) {
-    const C = rec.C, n = rec.want, src = rec.src, out = room(rec, "i", n, 1, src.constructor, THREE.BufferAttribute);
+    const C = rec.C, n = rec.want, src = rec.attr._cbzPkIndex ? rec.attr._cbzPkArr : rec.src, R = rec.runs, out = room(rec, "i", n, 1, rec.T, THREE.BufferAttribute), d = out.array;
     let w = 0;
-    for (let i = 0; i < C.n; i++) {
-      if (!C.on[i]) continue;
-      let j = i; while (j + 1 < C.n && C.on[j + 1]) j++;                 // (neighbours in one copy)
-      out.array.set(src.subarray(C.at[i], C.at[j + 1]), w); w += C.at[j + 1] - C.at[i]; i = j;
+    for (let i = 0; i < C.n; i++) if (C.on[i]) for (let j = rec.from[i]; j < rec.from[i + 1]; j += 2) {
+      const a = R[j], m = R[j + 1];
+      if (m > 200) { d.set(src.subarray(a, a + m), w); w += m; } else for (let e = 0; e < m; e++) d[w++] = src[a + e];
     }
     sent(out, w); rec.k = w;
   }
@@ -402,6 +424,8 @@
     // (its corners were written again: measure once more; a mesh that keeps bending is left whole. A merged
     // one, core/batch.js, only ever has pieces hidden or its arrays brought back)
     if (rec && !g._evictable && rec.pv !== g.attributes.position.version) { drop(rec); g._cbzPk = rec = null; g._cbzMoves = (g._cbzMoves || 0) + 1; if (g._cbzMoves > 2) g._cbzPackNo = true; if (g._cbzPackNo) return tiny(o, g); }
+    // (pieces taken out of a merged one, or put back: the same clusters, gathered again)
+    if (rec && rec.attr === X && X._cbzPkIndex && rec.ver !== X.version) { rec.ver = X.version; rec.k = -1; }
     if (rec && (rec.attr !== X || rec.ver !== X.version || rec.pos !== g.attributes.position || rec.o !== o)) { if (rec.o !== o) { g._cbzPackNo = true; drop(rec); g._cbzPk = null; return tiny(o, g); } drop(rec); rec = g._cbzPk = null; }      // (shared by two meshes: each needs its own order)
     if (!rec) {
       if (!fit(o)) { g._cbzPackNo = true; return tiny(o, g); }
@@ -522,13 +546,17 @@
     R._cbzPackWrap = true;
     const draw = R.render;
     R.render = function (scene, cam) {
-      if (V.on || scene !== CBZ.scene || !begin(cam)) {
-        if (!V.on) return draw.apply(this, arguments);
-        const keep = swapped.slice(), c = V.cam; putBack(); V.on = false;
-        try { return draw.apply(this, arguments); } finally { V.on = true; V.cam = c; again(keep); }
-      }
-      try { return draw.apply(this, arguments); } finally { end(); }
+      drawing++;
+      try { return frame.call(this, scene, cam, arguments); } finally { drawing--; }
     };
+    function frame(scene, cam, args) {
+      if (V.on || scene !== CBZ.scene || !begin(cam)) {
+        if (!V.on) return draw.apply(this, args);
+        const keep = swapped.slice(), c = V.cam; putBack(); V.on = false;
+        try { return draw.apply(this, args); } finally { V.on = true; V.cam = c; again(keep); }
+      }
+      try { return draw.apply(this, args); } finally { end(); }
+    }
   }
   function again(L) {
     for (let i = 0; i < L.length;) {
