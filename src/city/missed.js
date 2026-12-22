@@ -37,6 +37,10 @@
      wants()           somebody has told the police about you: the case | null (three nights)
      seeker()          { p, c, ph } who is out there now, for tools
  cleared(c)        they have talked to you about it
+ accuse(type, at)  somebody points at you: the crime's own stars
+     counts(p) relative(p, mate) likeness(p) wore(outfit)    city/hospital.js asks the same
+     report(q)         somebody who lived has told them: { n, g, x, z, look, wore, rel, how }
+     bereave(q)        somebody died of it later: his people come and ask who did it
      answer(what)      "never" | "me" | "saw" | "money" | "what"
    Flag: CONFIG.MISSED (?cfg_MISSED=0)
 ============================================================ */
@@ -297,13 +301,14 @@
   /* SOMEBODY POINTS AT YOU. An amount alone is not a star: sixty makes 96 of heat and the first star stands at 300, so an officer
      who knew you, a man on the telephone and a confession brought nobody. `firsthand` is wanted.js's own word for what was seen with
      one's own eyes: the crime's own stars. The dead were counted when they died, not again */
+  const charge = function (c) { return !c.lives ? "murder" : c.how === "shot" || c.how === "stabbed" ? "attempted-murder" : "assault"; };
   function accuse(type, q, n) { if (!CBZ.cityCrime) return; const m = g.cityMurders; safe(function () { CBZ.cityCrime(n || 60, { x: q.x, z: q.z, type: type, instant: true, firsthand: true }); }, 0); if (m != null || g.cityMurders) g.cityMurders = m || 0; }
 
   /* ---- an officer looks at you, and at what you have on */
   let look = 0; function known(dt, P) {
     if ((look += dt) < 1) return; look = 0; if ((g.wanted | 0) > 0 || P.driving) return; const c = CBZ.cityMissed.wants(); if (!c || !wears(c)) return;
     for (const k of CBZ.cityCops || []) { if (!k || k.dead || k.ko > 0 || !k.pos || hyp(k.pos, P.pos) > 13 || Math.abs((k.pos.y || 0) - (P.pos.y || 0)) > 3 || CBZ.wallBetween && CBZ.wallBetween(k.pos.x, k.pos.z, P.pos.x, P.pos.z, (k.pos.y || 0) + 1.5)) continue;
-      safe(function () { return CBZ.speech.say(k, "You there. In " + c.wore + ". Stay where you are.", { secs: 3, force: true }); }, 0); accuse(c.lives ? "assault" : "murder", P.pos); cleared(c); return; }
+      safe(function () { return CBZ.speech.say(k, "You there. In " + c.wore + ". Stay where you are.", { secs: 3, force: true }); }, 0); accuse(charge(c), P.pos); cleared(c); return; }
   }
   function cleared(c) { if (c) { c.cleared = 1; save(); } }
 
@@ -324,5 +329,10 @@
     }
   }
   CBZ.onUpdate(41.96, tick);
-  CBZ.cityMissed = { list: function () { return L.filter(open); }, wants: function () { return L.filter(function (c) { return c.st === "police" && c.me && night() - c.tell < NIGHTS && !c.cleared; })[0] || null; }, seeker: function () { return S; }, answer: answer, accuse: accuse, cleared: cleared, takeDown: takeDown, sheets: function () { return Array.from(UP.values()); }, told: function (c) { if (c && c.st === "open") { c.knows = 1; police(c); } }, _died: died, _wrap: wrap, _all: function () { return L; }, _comes: comes };
+  CBZ.cityMissed = { list: function () { return L.filter(open); }, wants: function () { return L.filter(function (c) { return c.st === "police" && c.me && night() - c.tell < NIGHTS && !c.cleared; })[0] || null; }, seeker: function () { return S; }, answer: answer, accuse: accuse, charge: charge, cleared: cleared, takeDown: takeDown, sheets: function () { return Array.from(UP.values()); }, counts: counts, relative: relative, likeness: likeness, wore: wore,
+    report: function (q) { L = L.filter(open); const old = L.filter(function (c) { return c.n === q.n; })[0]; if (old) return old; if (L.length >= MOST) { const i = L.findIndex(function (c) { return !c.me || c.cleared; }); L.splice(Math.max(0, i), 1); }
+      const c = { id: q.n + "@" + night(), n: q.n, g: q.g, rel: { k: q.rel.k, n: q.rel.n, g: q.rel.g, s: q.rel.s }, x: q.x, z: q.z, y: 0, dk: "witness:" + q.n, day: night(), from: 1e9, me: 1, by: "", saw: 1, mask: 0, look: q.look, wore: q.wore, how: q.how, pic: null, found: 1, knows: 1, nights: 0, went: -1, st: "police", tell: night(), lives: 1 }; L.push(c); save(); return c; },
+    bereave: function (q) { const dk = district(q.x, q.z); L = L.filter(open); if (L.length >= MOST || L.some(function (c) { return c.dk === dk; })) return null;
+      const c = { id: q.n + "@" + night(), n: q.n, g: q.g, rel: { k: q.rel.k, n: q.rel.n, g: q.rel.g, s: q.rel.s }, x: q.x, z: q.z, y: 0, dk: dk, day: q.day, from: night(), me: q.me, by: "", saw: 1, mask: q.mask, look: q.look, wore: q.wore, how: q.how, pic: q.pic || null, found: 1, knows: 0, nights: 0, went: -1, st: "open" }; L.push(c); save(); return c; },
+    told: function (c) { if (c && c.st === "open") { c.knows = 1; police(c); } }, _died: died, _wrap: wrap, _all: function () { return L; }, _comes: comes };
 })();

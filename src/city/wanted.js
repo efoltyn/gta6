@@ -164,6 +164,7 @@
     "police-vehicle":    { stars: 1, label: "Hitting a Police Car" },
     "ramming-police":    { stars: 2, label: "Ramming a Police Car" },
     "murder":            { stars: 3, label: "Murder", kill: true },
+    "attempted-murder":  { stars: 3, label: "Attempted Murder" },            // shot or stabbed, and he lived to say so (city/hospital.js)
     "vehicular homicide":{ stars: 3, label: "Vehicular Manslaughter", kill: true },
     "vehicular-homicide":{ stars: 3, label: "Vehicular Manslaughter", kill: true },
     "terrorism":         { stars: 4, label: "Terrorism" },   // only the SPREE path reaches 5★ now
