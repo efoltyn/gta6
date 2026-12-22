@@ -94,7 +94,8 @@
     EYE.targetY = P.crouch ? 0.8 : 1.3; EYE.range = CBZ.wayOut ? CBZ.wayOut.range(SOLDIER_R, "army") : SOLDIER_R;      // (who they take you for: city/wayout.js)
     for (let i = 0; i < near.length && i < 6; i++) if (B && B.sees ? safe(function () { return B.sees(near[i].s, P, EYE); }, false) : near[i].d < 30) return near[i].s;
     // whoever has just put a round into you can see you, whether he has a body to look with or is a row in the infantry's book
-    return CLOCK - FIRE.shot < 1.5 && FIRE.who && !FIRE.who.dead ? FIRE.who : null;
+    // (if he can make you out at all: whoever fires at the place where you were, in the dark, has not found you)
+    return CLOCK - FIRE.shot < 1.5 && FIRE.who && !FIRE.who.dead && hyp(FIRE.who.pos.x, FIRE.who.pos.z, P.pos.x, P.pos.z) < seenFrom() ? FIRE.who : null;
   }
   function airSees(P, h) {
     const slant = Math.hypot(h.x - P.pos.x, h.y - (P.pos.y || 0), h.z - P.pos.z); if (slant > AIR_R) return false;
@@ -106,7 +107,12 @@
     return slant < AIR_R * (L > 0.6 ? 1 : 0.25 + L * 0.6);
   }
   // ---- what a round at you does ----------------------------------------------------------
-  const FIRE_MAX = 34, WARN_T = 2.4, CLOSE_T = 7;            // health a second; s over your head; s until they have the range
+  /* HOW LONG A MAN LIVES in front of ten of them and two machine guns (measured, 200 health,
+     from the first round that hits): it was 6.5 s in the open and 9 s behind a car, a wall,
+     anything: they lie in half a circle, so there is always one who sees an elbow. Now about
+     ten standing in the open, half as long again running, and behind something several times
+     that, until they come round it. */
+  const FIRE_MAX = 22, WARN_T = 2.4, CLOSE_T = 7, GUN_SHARE = 0.55;            // health a second; s over your head; s until they have the range
   const FIRE = { shot: -99, who: null, from: -99, any: -99, bank: 0, at: 0, roll: 90017 };
   function roll() { FIRE.roll = (Math.imul(FIRE.roll, 1103515245) + 12345) & 0x7fffffff; return FIRE.roll / 0x7fffffff; }
   // (four seconds out of their sight and they must find the range again: whoever
@@ -114,19 +120,31 @@
   // the while, but it does not hold their rifles: it used to count, and nobody who
   // had once been found got a second warning.)
   function contact() { if (CLOCK - FIRE.any > 4) FIRE.from = CLOCK; FIRE.any = CLOCK; }
+  // something chest high within an arm of you, on his side of you: he shoots at what sticks out
+  const COV = { t: -99, x: 0, z: 0, L: [] };
+  function behind(P, by) {
+    if (!by || !by.pos || !CBZ.queryCollidersNear) return false; const d = hyp(by.pos.x, by.pos.z, P.pos.x, P.pos.z) || 1;
+    if (CLOCK - COV.t > 0.25) { COV.t = CLOCK; const fy = (P.pos.y || 0), L = safe(function () { return CBZ.queryCollidersNear(P.pos.x, P.pos.z, 2.6, []); }, []) || []; COV.L = L.filter(function (c) { return c && (c.y1 == null || c.y1 > fy + (P.crouch ? 0.8 : 1.15)) && (c.y0 == null || c.y0 < fy + 0.8); }); }
+    // (forty-five degrees either way of the line to him)
+    for (let k = -1; k <= 1; k++) { const a = Math.atan2(by.pos.x - P.pos.x, by.pos.z - P.pos.z) + k * 0.78; for (let r = 0.7; r <= Math.min(2.2, d); r += 0.5) { const x = P.pos.x + Math.sin(a) * r, z = P.pos.z + Math.cos(a) * r; for (let i = 0; i < COV.L.length; i++) { const c = COV.L[i]; if (c.minX != null && x > c.minX - 0.1 && x < c.maxX + 0.1 && z > c.minZ - 0.1 && z < c.maxZ + 0.1) return true; } } }
+    return false;
+  }
   function hit(dmg, imp, by) {
     const P = CBZ.player; if (!(dmg > 0) || !P || !P.pos) return dmg;
     if (imp && (imp.cause === "bomb" || imp.kind === "blast")) return Math.min(dmg, 95);
-    contact(); if (by && by.pos && !by.air) { FIRE.shot = CLOCK; FIRE.who = by; }
+    const blind = !!(by && by.pos) && hyp(by.pos.x, by.pos.z, P.pos.x, P.pos.z) > seenFrom();      // he fires at a place, not at you
+    if (!blind) contact(); if (by && by.pos && !by.air && !blind) { FIRE.shot = CLOCK; FIRE.who = by; }
     if (CBZ.wayOut && CBZ.wayOut.holding()) return 0;                      // your hands are up
     const t = CLOCK - FIRE.from, d = by && by.pos ? hyp(by.pos.x, by.pos.z, P.pos.x, P.pos.z) : 40, k = Math.max(0, Math.min(1, (t - WARN_T) / CLOSE_T)), sp = Math.abs(P.speed || 0);
-    const max = FIRE_MAX * (sp > 5 ? 0.6 : sp > 2 ? 0.8 : P.crouch ? 0.85 : 1);
+    const cov = behind(P, by), max = FIRE_MAX * (sp > 4.5 ? 0.6 : sp > 2 ? 0.8 : P.crouch ? 0.85 : 1) * (CLOCK - (FIRE.covT == null ? -9 : FIRE.covT) < 1 ? 0.3 : 1); if (cov) FIRE.covT = CLOCK;
     FIRE.bank = Math.min(max * 0.7, FIRE.bank + (CLOCK - FIRE.at) * max); FIRE.at = CLOCK;
     if (t < WARN_T) return 0;
     const L = CBZ.lightAt ? safe(function () { return CBZ.lightAt(P.pos.x, P.pos.z); }, 1) : 1;
-    const p = (0.05 + 0.2 * k) * (d > 180 ? 0.12 : d > 90 ? 0.5 : 1) * (sp > 5 ? 0.42 : sp > 2 ? 0.7 : 1) * (P.crouch ? 0.75 : 1) * (0.5 + 0.5 * L);
+    const p = (0.05 + 0.2 * k) * (d > 180 ? 0.12 : d > 90 ? 0.5 : 1) * (sp > 4.5 ? 0.42 : sp > 2 ? 0.7 : 1) * (P.crouch ? 0.75 : 1) * (0.5 + 0.5 * L) * (cov ? 0.4 : 1) * (blind ? 0.25 : 1);
     if (roll() > p) return 0;
-    const v = Math.min(FIRE.bank, Math.min(dmg, by && by.vehicle ? 30 : 19) * (imp && imp.headshot ? 1.4 : 1));
+    // (the machine guns have their share of it and no more: they never miss for want of rounds)
+    if (by && by.vehicle) { FIRE.gun = Math.min(max * GUN_SHARE, (FIRE.gun || 0) + (CLOCK - (FIRE.gunAt || 0)) * max * GUN_SHARE); FIRE.gunAt = CLOCK; if (FIRE.gun < 4) return 0; }
+    const v = Math.min(FIRE.bank, by && by.vehicle ? FIRE.gun : 1e9, Math.min(dmg, by && by.vehicle ? 30 : 19) * (imp && imp.headshot ? 1.4 : 1)); if (by && by.vehicle) FIRE.gun -= v;
     FIRE.bank -= v; return v > 1 ? v : 0;
   }
   function saw(P, kind, by) {
@@ -153,15 +171,31 @@
     return Math.max((12 + 230 * Math.pow(s, 1.8)) * (P.crouch ? 0.75 : Math.abs(P.speed || 0) > 5 ? 1.15 : 1), CLOCK - flashAt < 3 ? 150 : 0);
   }
 
-  /* THE LIGHT. While they have you it is on you, at the speed a man turns it.
-     When they lose you it stays where you were and goes round that place in
-     growing circles. Returns where it is pointed. */
+  /* THE LIGHT, and the man who turns it. In it he has you and follows by hand: he goes by
+     how fast he thinks you run and needs most of a second to see that you have turned. So
+     whoever doubles back is out of it (ten metres across at sixty). Then it goes on the way
+     you were going, comes back to where you were last SEEN and goes round that place in
+     growing circles, to 46 m, at a walk. It used to know where you were for 1.2 s after
+     nobody had you, which was always enough to have you again: nobody ever got away.
+     Returns where it is pointed. (B0.inL: a light on the ground says itself who is in it,
+     city/armylamps.js; one from the air goes by its spot.) */
   function beam(from, dt, B0) {
-    const BEAM = B0 || AIRBEAM, P = CBZ.player, lk = g.cityLastKnown || (P && P.pos) || { x: 0, z: 0 }, have = !!P && CLOCK - Math.max(SAW.air, SAW.ground) < HOLD;
-    let tx, tz, spd;
-    if (have) { tx = P.pos.x; tz = P.pos.z; BEAM.r = 6; BEAM.a = Math.atan2(tx - (from ? from.x : tx), tz - (from ? from.z : tz)); spd = 34; }
-    else { BEAM.r = Math.min(46, BEAM.r + dt * 1.1); BEAM.a += dt * Math.min(1.1, 14 / BEAM.r); tx = lk.x + Math.sin(BEAM.a) * BEAM.r; tz = lk.z + Math.cos(BEAM.a) * BEAM.r; spd = 16; }
-    if (!BEAM.set) { BEAM.x = lk.x; BEAM.z = lk.z; BEAM.set = true; }
+    const BEAM = B0 || AIRBEAM, P = CBZ.player, lk = g.cityLastKnown || (P && P.pos) || { x: 0, z: 0 };
+    if (!BEAM.set) { BEAM.x = lk.x; BEAM.z = lk.z; BEAM.set = true; BEAM.vx = BEAM.vz = 0; BEAM.r = 4; BEAM.gone = 9; BEAM.px = null; }
+    let wx = 0, wz = 0;
+    if (P && P.pos && dt > 0) {
+       if (BEAM.px != null) { wx = (P.pos.x - BEAM.px) / dt; wz = (P.pos.z - BEAM.pz) / dt; if (wx * wx + wz * wz > 3600) wx = wz = 0; } BEAM.px = P.pos.x; BEAM.pz = P.pos.z;
+      const ex = P.pos.x - BEAM.x, ez = P.pos.z - BEAM.z, e = Math.hypot(ex, ez), inL = B0 ? !!BEAM.inL : e < BEAM_R && CLOCK - SAW.air < HOLD;
+      if (inL) {
+        const q = Math.min(1, dt / 0.9), k = e > 8 ? 2.2 : 0.6; BEAM.vx += (wx - BEAM.vx) * q; BEAM.vz += (wz - BEAM.vz) * q;
+        BEAM.x += (BEAM.vx + ex * k) * dt; BEAM.z += (BEAM.vz + ez * k) * dt; BEAM.gone = 0; BEAM.on = true; return BEAM;
+      }
+    }
+    let tx, tz, spd; BEAM.gone += dt; const v0x = BEAM.vx, v0z = BEAM.vz, told = !!last && last.t > CLOCK - HOLD && (!B0 || BEAM.gone > 1.1);      // (from the air it sees you beside its own light as well)
+    if (!told && BEAM.gone < 1.1 && BEAM.vx * BEAM.vx + BEAM.vz * BEAM.vz > 4) { BEAM.x += BEAM.vx * dt; BEAM.z += BEAM.vz * dt; BEAM.r = 4; BEAM.a = Math.atan2(BEAM.vx, BEAM.vz); BEAM.on = true; return BEAM; }
+    // (somebody else has you and calls it out: there, as fast as it turns)
+    if (told) { const q = Math.min(1, dt / 0.9), ago = CLOCK - last.t; BEAM.vx += (wx - v0x) * q; BEAM.vz += (wz - v0z) * q; tx = last.x + BEAM.vx * ago; tz = last.z + BEAM.vz * ago; BEAM.r = 4; spd = 34 + (B0 ? 0 : Math.hypot(BEAM.vx, BEAM.vz)); }
+    else { BEAM.r = Math.min(46, BEAM.r + dt * 1.1); BEAM.a += dt * Math.min(1.1, 9 / BEAM.r); tx = lk.x + Math.sin(BEAM.a) * BEAM.r; tz = lk.z + Math.cos(BEAM.a) * BEAM.r; spd = 12; }
     const dx = tx - BEAM.x, dz = tz - BEAM.z, d = Math.hypot(dx, dz), s = Math.min(d, spd * dt);
     if (d > 0.01) { BEAM.x += dx / d * s; BEAM.z += dz / d * s; }
     BEAM.on = true;

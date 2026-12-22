@@ -1042,6 +1042,7 @@
      draw call per product it sells. */
   // the day's restock, read lazily: a column refills when the day turns
   function onShelf(sl) {
+    if (CBZ.shopShort && sl.plan && CBZ.shopShort(sl.plan.lot, sl.name)) return 0;        // (it did not come this morning: city/nightgoods.js)
     const d = today();
     if (sl.day !== d) { sl.day = d; sl.left = Math.max(0, sl.units.length - (sl.held | 0)); }
     return sl.left;
@@ -1549,6 +1550,8 @@
     const p = lot && BY_LOT.get(shimOf(lot));
     return p ? p.names : null;
   };
+  // his shelves as they are now (city/nightgoods.js: something did not come, or has)
+  CBZ.storeGoodsSync = function (lot) { const p = lot && BY_LOT.get(shimOf(lot)); if (p) for (const sl of p.slots) syncSlot(sl); };
   // every product column standing in this store, in world coords, with the
   // board it stands on (probes: can a hand reach it?)
   CBZ.cityStoreGoodsSlots = function (lot) {

@@ -153,7 +153,10 @@
     if(!R.post)ray();if(!R.bar)rayBar();if(!R.post)return;const p=C.player.pos;
     if(!R.car&&!(D.ray&&D.ray.sold!=null)&&Math.hypot(p.x-R.lot.x,p.z-R.lot.z)<150&&hour()>=9&&hour()<19.5&&C.cityAddParkedCar&&(!C.npcMintSafe||C.npcMintSafe(R.lot.x,R.lot.z,18)))R.car=C.cityAddParkedCar(R.lot.x,R.lot.z,Math.PI,{modelName:"Bison Stampede",color:0xc7702c,force:true})||null;
     // somebody in uniform looks at the number plate
-    const c=R.car,q=D.ray;if(!c||!q||q.sold==null||q.hot||!c.player)return;if((R.find-=dt)>0)return;R.find=.7;const see=C.brain&&C.brain.perception&&C.brain.perception.sees,me=C.city&&C.city.playerActor;if(!see||!me)return;
+    const c=R.car,q=D.ray;
+    // (found, it goes back to the director: as soon as he is out of it and nobody looks, it is gone)
+    if(c&&q&&q.hot&&!c.player&&!c._arrestRide&&Math.hypot(c.pos.x-p.x,c.pos.z-p.z)>25&&(!C.leave||C.leave.unseen(c.pos))){R.car=null;c._persist=false;if(C.cityScrapCar)C.cityScrapCar(c);return;}
+    if(!c||!q||q.sold==null||q.hot||!c.player)return;if((R.find-=dt)>0)return;R.find=.7;const see=C.brain&&C.brain.perception&&C.brain.perception.sees,me=C.city&&C.city.playerActor;if(!see||!me)return;
     for(const k of C.cityCops||[])if(!k.dead&&Math.abs(k.pos.x-p.x)<30&&Math.abs(k.pos.z-p.z)<30&&see(k,me,{range:26,fovHalf:1.4})){q.hot=true;c.owned=false;c.stolen=true;save();say(k,"That is the bank director's car. OUT of it!",4.5);if(C.cityRaiseStars)try{C.cityRaiseStars(1,"stolen car");}catch(e){}return;}
   }
 

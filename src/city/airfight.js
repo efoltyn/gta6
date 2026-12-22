@@ -39,14 +39,14 @@
     const s = o.spread == null ? 0.0035 : o.spread, ax = (rnd() - 0.5) * 2 * s, ay = (rnd() - 0.5) * 2 * s, h = Math.hypot(o.dx, o.dz) || 1;
     const dx = o.dx + o.dz / h * ax, dy = o.dy + ay, dz = o.dz - o.dx / h * ax, l = Math.hypot(dx, dy, dz) || 1;
     q.t = 0; q.x = o.x; q.y = o.y; q.z = o.z; q.vx = dx / l * V0 + (o.vx || 0); q.vy = dy / l * V0 + (o.vy || 0); q.vz = dz / l * V0 + (o.vz || 0);
-    q.mine = !!o.mine; q.by = o.by || null; q.dmg = o.dmg || 9; q.r = o.r || 4.5; q.bright = (++count) % 2 === 0;
+    q.wait = !o.mine; q.mine = !!o.mine; q.by = o.by || null; q.dmg = o.dmg || 9; q.r = o.r || 4.5; q.bright = (++count) % 2 === 0;
   }
   function near(px, py, pz, q, dx, dy, dz, len, r) {
     const cx = px - q.x, cy = py - q.y, cz = pz - q.z, t = Math.max(0, Math.min(len, cx * dx + cy * dy + cz * dz)), ex = dx * t - cx, ey = dy * t - cy, ez = dz * t - cz; return ex * ex + ey * ey + ez * ez < r * r;
   }
   function step(dt) {
     if (n) for (let i = 0; i < CAP; i++) {
-      const q = R[i]; if (q.t < 0) continue;
+      const q = R[i]; if (q.t < 0) continue; if (q.wait) { q.wait = false; continue; }
       const v = Math.hypot(q.vx, q.vy, q.vz) || 1, dx = q.vx / v, dy = q.vy / v, dz = q.vz / v, len = v * dt; let gone = (q.t += dt) > LIFE;
       if (!gone) {
         if (q.mine) {
@@ -120,7 +120,10 @@
   const TURN = { mine: 2.7, his: 1.8 };
   function rate(m) { return m.byPlayer ? TURN.mine : TURN.his; }
 
-  if (CBZ.onUpdate) CBZ.onUpdate(33.7, function (dt) { if (n || F.length) step(dt || 0); });
+  /* AFTER THE JETS HAVE MOVED (city/aircraft.js 42), so that a round is held against where he is and not where
+     he was one frame ago. A small thing, measured: 49 of 60 at a crossing jet before, 55 now, at twenty frames.
+     (Theirs are fired at 42 and wait for the next frame: you move first, at 12.) */
+  if (CBZ.onUpdate) CBZ.onUpdate(42.1, function (dt) { if (n || F.length) step(dt || 0); });
   CBZ.airFight = { fire: fire, flares: flares, seeker: seeker, spent: spent, rate: rate, TURN: TURN, lead: lead, step: step, V0: V0, live: function () { return { rounds: n, flares: F.length }; },
     clear: function () { for (let i = 0; i < CAP; i++) R[i].t = -1; n = 0; for (let i = 0; i < F.length; i++) { if (F[i].tube) F[i].P.close(F[i].tube); if (F[i].spr) F[i].spr.visible = false; } F.length = 0; } };
 })();
