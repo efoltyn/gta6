@@ -344,10 +344,18 @@
   /* A source's size WITHOUT reading .image: a lazy canvas texture
      (core/texfree.js) paints itself when .image is read, so a size question
      must not repaint it (its canvas would then live on with nobody to give it
-     back); it knows its size, and it is always a canvas. */
+     back); it knows its size, and it is always a canvas.
+     NOR IS A CANVAS THAT WAS GIVEN BACK 1x1 (texfree.js, _cbzFreed: its picture
+     is on the GPU, and what is left of it is one empty pixel). Read as that size
+     it was a picture that had changed: its place in the page was thrown away and
+     the empty pixel copied into another, and on a phone everybody who came after
+     with those eyes had two black holes and no eyebrows. It is the size it was;
+     its place in the page holds it still; and one that has no place is refused
+     there (nothing is left to copy) and draws from its own texture. */
   const _dims = { w: 0, h: 0, canvas: false };
   function srcDims(t) {
     if (t._cbzLazy && t._cbzLazyW > 0) { _dims.w = t._cbzLazyW; _dims.h = t._cbzLazyH; _dims.canvas = true; return _dims; }
+    if (t._cbzFreed && t._cbzW > 0) { _dims.w = t._cbzW; _dims.h = t._cbzH; _dims.canvas = true; return _dims; }
     const im = t.image;
     _dims.w = im ? im.width : 0; _dims.h = im ? im.height : 0; _dims.canvas = !!(im && typeof im.getContext === "function");
     return _dims;
@@ -733,7 +741,7 @@
     const R = CBZ.renderer;
     if (!R || !R.capabilities || !R.capabilities.isWebGL2 || !R.getContext || !gpuPagesOk()) return false;
     const im = t && t.image;
-    if (!im || im.width !== C.srcW || im.height !== C.srcH || typeof im.getContext !== "function") return false;
+    if (!im || im.width * im.height <= 1 || im.width !== C.srcW || im.height !== C.srcH || typeof im.getContext !== "function") return false;
     try {
       const c = im.getContext("2d");
       const a = c && c.getContextAttributes ? c.getContextAttributes() : null;
