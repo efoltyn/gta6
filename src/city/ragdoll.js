@@ -1226,7 +1226,7 @@
   }
   function start(target, point, dir, imp, fromNet, live, anyMode, vel) {
     if (!anyMode && !allowed()) return false;
-    if (vel) vel = { vx: vel.vx || 0, vy: vel.vy || 0, vz: vel.vz || 0 };      // (often his own _phys, which bumpPhys is about to clear)
+    if (vel) vel = { vx: vel.vx || 0, vy: vel.vy || 0, vz: vel.vz || 0, wx: vel.wx, wz: vel.wz };      // (often his own _phys, which bumpPhys is about to clear)
     if (!target) return false;
     if (fromNet) target.dead = true;          // the host's word is law — the rag ev beats the snapshot row
     else if (!target.dead && !live) return false;   // the living only by a car strike or a throw
@@ -1320,7 +1320,8 @@
     if (ch.hitReact) ch.hitReact.on = false;
     ch.punchT = 0; ch.kickT = 0;
     bumpPhys(target);
-    if (vel) thrown(s, vel, point);
+    if (vel && vel.wx != null) heave(s, vel.vx, vel.vy, vel.vz, vel.wx, 0, vel.wz);      // in the middle of a fall: he goes on tipping as he was
+    else if (vel) thrown(s, vel, point);
     else {
       kick(s, point, dir, imp);
       const mv = target._mv, run = target.vel;
@@ -1969,6 +1970,10 @@
     if (!target || !vel) return false;
     return flung(target, start(target, point || null, null, 1, false, !target.dead, true, vel));
   };
+  /* THE REST OF A FALL (systems/bodyfall.js, over a stair or an edge): vel is
+     how he is going, wx and wz how he is tipping. Nobody threw him, so nothing
+     is charged for where he lands. */
+  CBZ.ragdollTake = function (target, vel) { return !!target && start(target, null, null, 1, false, !target.dead, true, vel); };
   /* ..and you. player._ragOn while the solver has your body (physics.js stands
      by for as long). Every mode has its own player actor; this is only a body. */
   const ME = { isPlayer: true, get char() { return CBZ.playerChar; }, get group() { return CBZ.playerChar && CBZ.playerChar.group; }, get pos() { return CBZ.player.pos; }, get dead() { return !!CBZ.player.dead; } };
