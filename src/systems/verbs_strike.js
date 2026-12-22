@@ -1526,7 +1526,7 @@
     if (dLR < d) { z = "legR"; d = dLR; }
     return z;
   }
-  V.shotZone = function (t, P) { const B = bod(t), ch = B && B.ch; return ch && MPf() && P ? shotZone(ch, P) : null; };
+  V.shotZone = function (t, P) { const B = bod(t), ch = B && B.ch; return ch && MPf() && P && P.x === P.x ? shotZone(ch, P.isVector3 ? P : _sP.set(P.x, P.y, P.z)) : null; };   // (some callers hand a plain {x, y, z})
   /* DID THE ROUND GO THROUGH HIM? One rule for every gun path, handed to the
      blood as opts.exit (an exit wound sprays out of the far side; a round that
      stays in bleeds from the entry alone). A full-bore round through a body

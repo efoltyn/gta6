@@ -190,6 +190,10 @@
   let _snapX = 0, _snapZ = 0, _snapWidth = 0;
   const sunTarget = CBZ.sunTarget;
 
+  function blackoutWish() {
+    let v = +CBZ.blackout || 0; const A = CBZ.blackoutAsk; if (A) for (const who in A) if (+A[who] > v) v = +A[who];
+    return Math.max(0, Math.min(1, v));
+  }
   CBZ.onAlways(2, function (dt) {
     const cyc = cycleSecs();
     if (t + dt / cyc >= 1) dayN++;            // midnight wrap → next calendar day
@@ -320,6 +324,16 @@
     CBZ.dayness = dayness;
     CBZ.duskness = duskness;
     CBZ.nightAmount = nightAmt;
+    /* WHAT THE LAMPS AND THE WINDOWS BURN BY. The night, unless the country has put its
+       lights out: CBZ.blackout, 0 as always .. 1 everything out, set by whoever has a reason
+       (a script, a cheat), or a wish in CBZ.blackoutAsk under the asker's own name (.war: air
+       raids, city/warhome.js). The highest wins and nobody writes over anybody. It goes over five seconds.
+       Whatever is a light of the town asks litAmount; whatever asks how dark it is (the sky,
+       car lamps, torches, who goes to bed) still asks nightAmount. Rooms keep their light
+       inside: it is the street that sees none of it. */
+    const boWant = CBZ.game && CBZ.game.mode === "city" ? blackoutWish() : 0, boNow = CBZ.blackoutNow || 0, boStep = Math.min(0.1, dt > 0 ? dt : 0) / 5;
+    CBZ.blackoutNow = Math.abs(boWant - boNow) <= boStep ? boWant : boNow + Math.sign(boWant - boNow) * boStep;
+    CBZ.litAmount = nightAmt * (1 - CBZ.blackoutNow);
     for (const sl of CBZ.searchlights) {
       // A KNOCKED-OUT LIGHT STAYS OUT. entities/searchlight.js drops a
       // sabotaged beam to 0.15/0.02/0.04 in its own updater — and core/loop.js

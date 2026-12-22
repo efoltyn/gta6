@@ -456,7 +456,7 @@
      ash cloud or the nuke's winter. */
   CBZ.lightsOnAmount = function () {
     const island = CBZ.islandModeOn && CBZ.game && CBZ.islandModeOn(CBZ.game.mode);
-    if (!island || !CBZ.sun) return CBZ.nightAmount || 0;
+    if (!island || !CBZ.sun) return CBZ.litAmount || 0;
     const sc = CBZ.sun.color, lum = CBZ.sun.intensity * (0.3 * sc.r + 0.59 * sc.g + 0.11 * sc.b) +
       (CBZ.hemi ? CBZ.hemi.intensity * 0.5 : 0);
     const k = (1.05 - lum) / 0.6;

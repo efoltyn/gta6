@@ -4715,7 +4715,7 @@
       CBZ.onAlways(7, function () {
         const g = CBZ.game;
         if (!g || g.mode !== "city" || !root.visible) return;
-        const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
+        const n = CBZ.litAmount == null ? 0 : CBZ.litAmount;
         if (Math.abs(n - lastN) < 0.02) return;     // only touch materials on real change
         lastN = n;
         const on = n;                               // 0..1
@@ -4744,7 +4744,7 @@
         if (sig === lastSig) return;
         lastSig = sig;
         const wAd = wantedAd() || BRAND_ADS[0];
-        const lit = (CBZ.nightAmount == null ? 0 : CBZ.nightAmount);
+        const lit = (CBZ.litAmount == null ? 0 : CBZ.litAmount);
         for (const e of dynAds) {
           if (e.mesh.userData.adLease) continue;    // the player RENTS this face (adboard.js) — their creative outranks any live driver
           if (e.dyn !== "wanted") continue;

@@ -454,7 +454,7 @@
     // own groups stay in the buffers, thirty kilometres off past the haze.
     const isles = !!(g && g.mode === "archipelago" && CBZ.scene);
     const live = !!(g && ((g.mode === "city" && ROOT && CITY) || isles));
-    const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
+    const n = CBZ.litAmount == null ? 0 : CBZ.litAmount;
     const night = live ? smooth(0.1, 0.55, n) : 0;
     U.uNight.value = night;
     const show = night > 0.003;

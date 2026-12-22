@@ -734,7 +734,7 @@
   function cityHook() {
     if (_cityHooked || !CBZ.onAlways) return;
     _cityHooked = true;
-    CBZ.onAlways(95, function () { _cityU.uGndNight.value = Math.max(0, Math.min(1, +CBZ.nightAmount || 0)); });
+    CBZ.onAlways(95, function () { _cityU.uGndNight.value = Math.max(0, Math.min(1, +CBZ.litAmount || 0)); });
   }
   /* ==================================================================
      THE TURF — one grass look for every ground system, every tier.

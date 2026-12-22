@@ -262,6 +262,69 @@
     },
   };
 
+  /* (7) FISHING HARBOUR: Lowport, on Veridia's coast (city/countries.js). It
+     was drawn from the ski resort's recipe, so a harbour town had a GRAND
+     LODGE, an ALPINE SPA and THE SKI BAR on its main street, snow-white verges
+     and a timber mountain chapel. What is here is what a fishing town lives
+     on: the nets and the engines, the ice, the oilskins, somewhere to eat the
+     catch and somewhere to drink after it, a clinic and the harbour
+     office (the bank is the settlement's own, city/settlements.js). Main Street runs out of town as Harbour Road, down to the real
+     quay (city/lowport_harbour.js). */
+  CBZ.CITY_TEMPLATES.lowport = {
+    id: "lowport", name: "Lowport", subtitle: "Harbor Town", biome: "fishing",
+    pattern: "mainstreet", density: 0.6, cols: 3, rows: 2, blockW: 42, blockD: 38, roadW: 12,
+    minFrontage: 14, minLotArea: 200, squarePrefab: "anchor", churchStyle: "harbour",
+    palette: { ground: 0x8d9384, verge: 0x6f7a58, sidewalk: 0xa4a39b, road: 0x43474a, line: 0xd9d6c6,
+      wood: 0x7f8a8c, accent: 0x2f5a72, stone: 0x8b8f92, sign: "#eef4f2",
+      signBoard: 0x1d3a4a, plaza: 0x9a9b94, lamp: 0xffe9bf },
+    skyline: { minStoreys: 1, maxStoreys: 3, landmarkStoreys: 0, towerFrac: 0, megaChance: false, townMax: 3 },
+    prefabs: {
+      civic: [
+        { name: "HARBOUR OFFICE", storeys: 2, color: 0xdedbd0, shopKind: "security", opts: { retail: true, facade: "office" }, lotKind: "shop" },
+        { name: "SEAMEN'S MISSION CLINIC", storeys: 2, color: 0xe6eaec, shopKind: "hospital", opts: { retail: true, dress: false }, lotKind: "shop" },
+      ],
+      commercial: [
+        { name: "THE NET LOFT", storeys: 2, color: 0x6f8190, shopKind: "hardware", opts: RET, lotKind: "shop", w: 3 },
+        { name: "LOWPORT FISH & CHIPS", storeys: 1, color: 0x3f7a86, shopKind: "food", opts: RET, lotKind: "shop", w: 3 },
+        { name: "BOOTS & OILSKINS", storeys: 1, color: 0xc9a13c, shopKind: "clothing", opts: RET, lotKind: "shop", w: 2 },
+        { name: "THE DROWNED BELL", storeys: 2, color: 0x7a3b34, shopKind: "bar", opts: RET, lotKind: "shop", w: 2 },
+        { name: "SEXTANT & SPYGLASS PAWN", storeys: 1, color: 0x5a6b54, shopKind: "pawn", opts: RET, lotKind: "shop", w: 1 },
+      ],
+      residential: [
+        { name: "Fisherman's Cottage", storeys: 1, color: 0xdcd8ca, lotKind: "home", rent: 78, w: 2 },
+        { name: "Skipper's House", storeys: 2, color: 0x9fb2b8, lotKind: "home", rent: 110, w: 1 },
+      ],
+      default: [
+        { name: "Harbour Rooms", storeys: 1, color: 0xc7c9c0, lotKind: "home", rent: 62 },
+      ],
+    },
+  };
+
+  /* WHAT A FISHING HARBOUR'S TRADES ARE CALLED: a small harbour that lives on
+     its boats, not a port that moves cargo. It joins city/settlements.js's
+     kinds from here because that file's version is part of what the shipped
+     ground bakes are known by (core/bakecache.js): touching it would make every
+     phone build its terrain again for the sake of a few shop names. */
+  if (CBZ.SETTLEMENT_FLAVORS && CBZ.SETTLEMENT_FLAVOR_ALIAS) {
+    CBZ.SETTLEMENT_FLAVORS.fishing = {
+      palette: { wood: 0x7f8a8c, accent: 0x2f5a72, sign: "#eef4f2" }, tint: 0x6fb7c9,
+      towns: ["Lowport", "Herring Haven", "Skerry", "Cobble Quay", "Whelk Bay", "Sandwater", "Lobster Point"],
+      biz: {
+        food: ["The Galley", "Mackerel Sky Cafe", "The Smokehouse", "Kipper & Crab"],
+        store: ["Lowport Ship's Stores", "Tar & Twine", "Ice, Bait & Salt", "Marine Engines"],
+        bar: ["The Ebb Tide", "The Three Trawlers", "The Lamp Room"],
+        gas: ["Quayside Diesel", "Slipway Fuel", "Harbour Road Garage"],
+        clinic: ["Harbour Surgery", "Quayside Clinic"],
+        gunsmith: ["Flares, Rods & Guns", "Marsh & Mudflat Guns", "The Wildfowler"],
+        pawn: ["The Slop Chest", "Compass Rose Pawn", "Wrecker's Loans"],
+        clothing: ["Ganseys & Wool", "Sou'wester & Son", "The Sailmaker's Daughter"],
+        bank: ["Seamen's Savings Bank", "Lowport Mutual", "The Catch Exchange"],
+        casino: ["The Lucky Net", "The Silver Darling", "High Tide Cards"],
+      },
+    };
+    CBZ.SETTLEMENT_FLAVOR_ALIAS.fishing = CBZ.SETTLEMENT_FLAVOR_ALIAS.lowport = "fishing";
+  }
+
   // tiny convenience: a CLONE of a template (so a placer can override cx/cz/
   // rng/region without mutating the shared recipe). Shallow-clones the prefab
   // arrays one level deep (the per-prefab objects are read-only to towngen).

@@ -247,7 +247,8 @@
       }
     }
     const lots = planned ? [] : (A.lots || []).slice();
-    if (planned) for (const l of (A.lots || [])) if (l && !l.plan) lots.push(l);   // (the towns' and biomes' own parcels)
+    // (where towns bring their own streets a parcel by itself is a house in a field, an estate: nobody circles it)
+    if (planned && !CBZ.walkTowns) for (const l of (A.lots || [])) if (l && !l.plan) lots.push(l);   // (the towns' and biomes' own parcels)
     // the Commerce Annex lays its own walks (city/expansion.js annex.walks:
     // its block footways, the promenade, the bridge's footways); without
     // them, a ring round each of its lots as for any parcel
@@ -317,13 +318,11 @@
   function buildSite(key, src, rings, opts) {
     const nR = rings.length, nN = nR * 4;
     const nx = new Float32Array(nN), nz = new Float32Array(nN), nadj = new Int32Array(nN * 4).fill(-1);
-    let minX = 1e18, maxX = -1e18, minZ = 1e18, maxZ = -1e18;
     const rgrid = new Map(), RC = 32;
     for (let r = 0; r < nR; r++) {
       const g = rings[r];
       nx[r * 4] = g.x0; nz[r * 4] = g.z0; nx[r * 4 + 1] = g.x1; nz[r * 4 + 1] = g.z0;
       nx[r * 4 + 2] = g.x1; nz[r * 4 + 2] = g.z1; nx[r * 4 + 3] = g.x0; nz[r * 4 + 3] = g.z1;
-      if (g.x0 < minX) minX = g.x0; if (g.x1 > maxX) maxX = g.x1; if (g.z0 < minZ) minZ = g.z0; if (g.z1 > maxZ) maxZ = g.z1;
       fileBox(rgrid, RC, g.x0, g.x1, g.z0, g.z1, r);
     }
     const EA = [], EB = [], EK = [], EX = [], ER = [];
@@ -382,7 +381,15 @@
       if (c === 1 || c === 2) crossFrom(i, true);
       if (c === 2 || c === 3) crossFrom(i, false);
     }
-    const nE = EA.length;
+    return finishSite(key, src, rings, nx, nz, nadj, EA, EB, EK, EX, ER, { metro: !!(opts && opts.metro), rgrid: rgrid, RC: RC });
+  }
+  // THE NETWORK ITSELF: corners, straight ways between them (ek 0 a pavement, 1 a
+  // crossing), and what each pavement is for. Blocks make one above; a town whose
+  // streets are not blocks brings its own (siteForTown).
+  function finishSite(key, src, rings, nx, nz, nadj, EA, EB, EK, EX, ER, o) {
+    const nN = nx.length, nE = EA.length;
+    let minX = 1e18, maxX = -1e18, minZ = 1e18, maxZ = -1e18;
+    for (let n = 0; n < nN; n++) { if (nx[n] < minX) minX = nx[n]; if (nx[n] > maxX) maxX = nx[n]; if (nz[n] < minZ) minZ = nz[n]; if (nz[n] > maxZ) maxZ = nz[n]; }
     const site = {
       key: key, src: src, rings: rings, nN: nN, nE: nE, nx: nx, nz: nz, nadj: nadj,
       ea: Int32Array.from(EA), eb: Int32Array.from(EB), ek: Uint8Array.from(EK), eaxis: Uint8Array.from(EX), ering: Int32Array.from(ER),
@@ -390,9 +397,9 @@
       edens: new Float32Array(nE), eyS: new Array(nE),
       eHead: new Int32Array(nE).fill(-1), nwait: new Uint8Array(nN),
       obsS: new Int32Array(nE), obsN: new Uint16Array(nE), obsU: null, obsV: null, obsR: null,
-      egrid: new Map(), EC: 48, rgrid: rgrid, RC: RC,
+      egrid: new Map(), EC: 48, rgrid: o.rgrid || null, RC: o.RC || 32,
       spots: [], sgrid: new Map(), fields: new Map(),
-      minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ, densH: -99, crossings: 0, metro: !!(opts && opts.metro),
+      minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ, densH: -99, crossings: 0, metro: !!o.metro,
     };
     for (let e = 0; e < nE; e++) {
       const a = site.ea[e], b = site.eb[e];
@@ -713,9 +720,52 @@
     return s;
   }
 
+  /* ---- A TOWN WITH STREETS AND NO BLOCKS (CBZ.walkTowns: src/frontier/town_walks.js).
+     It brings its pavements, its crossings (no lights out there: look, and go) and its
+     doors. What stands on the pavement is whatever has a collider there now: a town's
+     things come up with its parcels, so they are looked at again when more of them have. */
+  function siteForTown(T) {
+    const W = T.walks && T.walks();
+    if (!W || !W.edges.length) return null;
+    const nN = W.nodes.length, nx = new Float32Array(nN), nz = new Float32Array(nN), nadj = new Int32Array(nN * 4).fill(-1), fill = new Uint8Array(nN);
+    for (let n = 0; n < nN; n++) { nx[n] = W.nodes[n][0]; nz[n] = W.nodes[n][1]; }
+    const EA = [], EB = [], EK = [], EX = [], ER = [];
+    for (const [a, b, kind, ring] of W.edges) {
+      if (fill[a] > 3 || fill[b] > 3) continue;
+      const e = EA.length;
+      EA.push(a); EB.push(b); EK.push(kind); EX.push(kind ? 1 : 0); ER.push(ring);
+      nadj[a * 4 + fill[a]++] = e; nadj[b * 4 + fill[b]++] = e;
+    }
+    const s = finishSite(T.key, T, W.rings, nx, nz, nadj, EA, EB, EK, EX, ER, {});
+    s.eFree = new Uint8Array(s.nE).fill(1); s.town = T; s.nCol = -1;
+    for (const d of W.doors) {
+      const q = nearestSide(s, d.x + d.nx * 2, d.z + d.nz * 2, 16);
+      if (!q) continue;
+      const rx = -s.etz[q.e], rz = s.etx[q.e], p = project(s, q.e, d.x, d.z), kd = Math.abs(p.v);
+      if (Math.abs(rx * d.nx + rz * d.nz) < 0.6 || kd > 24) continue;
+      addSpot(s, { type: "door", e: q.e, u: clamp(p.u, 0.5, s.elen[q.e] - 0.5), x: d.x + d.nx * 0.35, z: d.z + d.nz * 0.35,
+        ex: d.nx, ez: d.nz, tx: -d.nz, tz: d.nx, kd: kd, shop: d.home ? null : d.kind, office: false, home: d.home, cap: 1, name: d.name, hours: d.hours || null });
+    }
+    benchSpots(s);
+    townProps(s);
+    return s;
+  }
+  function townProps(s) {
+    const L = CBZ.colliders || [], out = [];
+    s.nCol = L.length;
+    for (let i = 0; i < L.length; i++) {
+      const c = L[i];
+      if (!c || c.maxX < s.minX || c.minX > s.maxX || c.maxZ < s.minZ || c.minZ > s.maxZ) continue;
+      const w = c.maxX - c.minX, d = c.maxZ - c.minZ;
+      if (w > 3.2 || d > 3.2 || (c.y0 != null && c.y0 > 1.6) || (c.y1 != null && c.y1 < 0.25)) continue;      // (a house is no obstacle on a pavement: the pavement goes round it)
+      out.push({ x: (c.minX + c.maxX) / 2, z: (c.minZ + c.maxZ) / 2, r: Math.max(0.12, Math.max(w, d) / 2) });
+    }
+    binObstacles(s, out);
+  }
+
   // ---- the hour on every pavement
   function refreshDensity(site, h) {
-    const mul = CFG.STREET_DENSITY > 0 ? +CFG.STREET_DENSITY : 1;
+    const mul = (CFG.STREET_DENSITY > 0 ? +CFG.STREET_DENSITY : 1) * (SHELTER ? 0.02 : 1);
     for (let e = 0; e < site.nE; e++) {
       if (site.ek[e] !== 0) { site.edens[e] = 0; continue; }
       const g = site.rings[site.ering[e]];
@@ -855,7 +905,10 @@
     const skin = pick(SKINS), hair = pick(HAIRS);
     let shirt, pants, shoes = rnd() < 0.3 ? 0xd8d8d8 : 0x2b2b2b, sleeve;
     const night = inH(h, 20, 5);
-    if (kid) { shirt = pick(KIDS); pants = pick(JEANS); shoes = 0xd8d8d8; sleeve = rnd() < 0.6 ? skin : shirt; }
+    // (a town's own clothes: its streets say what is worn on them, src/frontier/town_walks.js)
+    const wear = !kid && mix.wear;
+    if (wear && !(kind === KIND.TEENS && rnd() < 0.5)) { shirt = pick(wear.s); pants = pick(wear.p); sleeve = rnd() < wear.coat ? shirt : skin; }
+    else if (kid) { shirt = pick(KIDS); pants = pick(JEANS); shoes = 0xd8d8d8; sleeve = rnd() < 0.6 ? skin : shirt; }
     else if (kind === KIND.WORK || (kind === KIND.SOLO && mix.o > 0.5 && inH(h, 7, 19) && rnd() < 0.55)) {
       const s = pick(SUITS); shirt = s; pants = rnd() < 0.8 ? s : pick(PANTS); sleeve = s; shoes = rnd() < 0.7 ? 0x16120e : 0x4a2e1c;
       if (fem && rnd() < 0.4) { shirt = pick([0xe8e6e0, 0x8a939c, 0x6e2b33]); sleeve = shirt; }
@@ -986,6 +1039,8 @@
     if (CBZ.leave && CBZ.leave.unseen) { try { return !!CBZ.leave.unseen({ x: S.x[r], y: S.y ? S.y[r] : undefined, z: S.z[r] }); } catch (e) { return false; } }
     return hidden(S.x[r], S.z[r]);
   }
+
+  function awayFromYou(r) { const c = CBZ.camera && CBZ.camera.position; return c ? Math.hypot(S.x[r] - c.x, S.z[r] - c.z) : 999; }
 
   // what kind of group, at this pavement at this hour
   function rollGroup(mix, h) {
@@ -1197,12 +1252,48 @@
   }
 
   // ================================================================ goals and routes
+  /* THE SIREN (city/warhome.js). Everybody off the street: each group drops what it is
+     doing and runs for the nearest door it can reach, goes in at it (seen from twenty
+     metres off and more a man who steps into a doorway is inside), and nobody new comes
+     out until it is over; then the street fills again the way it does in the morning,
+     out of the doors. */
+  let SHELTER = false;
+  function nearDoor(site, x, z) {
+    let best = null, bd = 130 * 130;
+    for (const s of site.spots) { if (s.type !== "door" || s.lot && s.lot.demolished) continue; const d = (s.x - x) * (s.x - x) + (s.z - z) * (s.z - z); if (d < bd) { bd = d; best = s; } }
+    return best;
+  }
+  function toDoor(g) {
+    const site = SITES[gSite[g]], s = site && nearDoor(site, gX[g], gZ[g]); if (!s) return false;
+    gSpot[g] = s.id; s.occ++; gGX[g] = eX(site, s.e, s.u, 0); gGZ[g] = eZ(site, s.e, s.u, 0); gGoalN[g] = site.ea[s.e]; gStall[g] = 0;
+    // the door is behind him: he turns round (a walking group keeps its way, and ran right round the block to a door five metres back)
+    const e = gE[g];
+    if (gMode[g] === MODE.WALK && e >= 0 && site.ek[e] === 0) {
+      const u = gDir[g] > 0 ? gS[g] : site.elen[e] - gS[g], a = site.ea[e], b = site.eb[e];
+      const want = s.e === e ? (s.u >= u ? 1 : -1) : Math.hypot(site.nx[b] - s.x, site.nz[b] - s.z) < Math.hypot(site.nx[a] - s.x, site.nz[a] - s.z) ? 1 : -1;
+      if (want !== gDir[g]) { gDir[g] = want; gS[g] = site.elen[e] - gS[g]; anchorOnEdge(g); }
+    }
+    return true;
+  }
+  function shelter(on) {
+    on = !!on; if (on === SHELTER) return; SHELTER = on; densT = 99;
+    for (let g = 0; g < gHi; g++) {
+      if (!gUsed[g]) continue;
+      if (!on) { gSpd[g] = Math.min(gSpd[g], 1.45); continue; }
+      unwait(g);
+      if (gMode[g] !== MODE.WALK && gMode[g] !== MODE.CROSS && gMode[g] !== MODE.DOOR_IN && !rejoin(g)) continue;
+      // each in his own time: a mother with a child is slower than two students
+      gSpd[g] = (hasKid(g) ? 2.5 : 3.3) + 0.7 * ((gSer[g] * 37 % 11) / 11);
+      if (gMode[g] === MODE.WALK) pickGoal(g);
+    }
+  }
   function pickGoal(g) {
     const site = SITES[gSite[g]];
     if (gSpot[g] >= 0 && gMode[g] !== MODE.DOOR_OUT) {
       const old = site.spots[gSpot[g]]; if (old) old.occ = Math.max(0, old.occ - 1);
       gSpot[g] = -1;
     }
+    if (SHELTER && gMode[g] !== MODE.DOOR_OUT && toDoor(g)) return;
     // somewhere busy: an active pavement drawn by its people (so the crowd
     // concentrates where the field says it should)
     for (let t = 0; t < 6; t++) {
@@ -1719,7 +1810,7 @@
         // each one goes in at the door: off the world when nobody sees the
         // doorway, else he stands at it (finishing his cigarette) until then
         // (a smoking break is one to three people at one door: a cheap check)
-        for (const r of ms) if (Math.hypot(S.x[r] - sp.x, S.z[r] - sp.z) < 0.4 && outOfSight(r)) removeRow(r);
+        for (const r of ms) if (Math.hypot(S.x[r] - sp.x, S.z[r] - sp.z) < (SHELTER ? 1.1 : 0.4) && (outOfSight(r) || SHELTER && awayFromYou(r) > 18)) removeRow(r);
         if (!gUsed[g]) return;
       } else {
         gX[g] = sp.x + (fx - sp.x) * t; gZ[g] = sp.z + (fz - sp.z) * t; gTX[g] = -px; gTZ[g] = -pz;
@@ -2253,6 +2344,16 @@
       for (let i = 0; i < SITES.length; i++) if (SITES[i] && SITES[i].src === P) k = i;
       if (near && k < 0) { const s = siteForMetro(mc); if (s) addSite(s); }
     }
+    // the towns out in the country: the one he is near, and no other
+    for (const T of CBZ.walkTowns || []) {
+      const B = T.rect; if (!B) continue;
+      const dx = Math.max(B.minX - px, 0, px - B.maxX), dz = Math.max(B.minZ - pz, 0, pz - B.maxZ), d = Math.hypot(dx, dz);
+      let k = -1;
+      for (let i = 0; i < SITES.length; i++) if (SITES[i] && SITES[i].src === T) k = i;
+      if (k < 0 && d < R + 120) { const s = siteForTown(T); if (s) addSite(s); }
+      else if (k >= 0 && d > R + 420) dropSite(k);
+      else if (k >= 0 && d < R && SITES[k].nCol !== (CBZ.colliders || []).length && CLOCK - (SITES[k].colT || -99) > 6) { SITES[k].colT = CLOCK; townProps(SITES[k]); }
+    }
   }
   function addSite(s) {
     let i = SITES.indexOf(null);
@@ -2493,6 +2594,7 @@
     sites: function () { return SITES.filter(Boolean).map(function (s) { return { key: s.key, rings: s.rings.length, edges: s.nE, crossings: s.crossings, spots: s.spots.length, obstacles: s.obsU ? s.obsU.length : 0 }; }); },
     // a scare on the street (a gunshot, a scene): the pavement runs, not the rallies
     retire: retire,
+    shelter: shelter, sheltering: function () { return SHELTER; },
     panic: function (x, z, r, secs) { const G = GS; if (!G || G.gone) return 0; return ST.panic(x, z, r || 30, { only: G, secs: secs || 8 }); },
     MODE: MODE, _step: frame,
   };

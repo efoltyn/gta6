@@ -146,6 +146,7 @@
     // (ground kept for a camp or a base is level in its middle, the dunes left standing round it: places.js F.reserved)
     for(const q of F.reserved||[])if(q.flat)dist=min(dist,Math.hypot(x-q.x,z-q.z)-q.flat+11);                      // (24 m past it: the heights between two points of the grid are a slope)
     if(F.vaneReach)dist=min(dist,F.vaneReach(x,z));
+    if(F.viewReach)dist=min(dist,F.viewReach(x,z));                                                               // (the open meadow before the White House: first_hour.js)
     if(F.rennerReach)dist=min(dist,F.rennerReach(x,z)+6);                                                          // (the cove: estate_south.js)
     for(const m of F.motels||(F.motels=F.motelSites()))dist=min(dist,max(abs(x-m.x),abs(z-m.z))-30);
     for(const c of F.crewLots||(F.crewLots=F.crewSites()))dist=min(dist,max(abs(x-c.x),abs(z-c.z))-24);

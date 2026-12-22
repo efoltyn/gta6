@@ -73,7 +73,7 @@
   let wired=false,envelope=null;
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;
-    I.registerFixtures({id:"renner-deal",kind:"rennerdeal",prio:9,
+    F.fixtures({id:"renner-deal",kind:"rennerdeal",prio:9,
       list:(ctx,px,pz)=>{const D=P.D,L=P.life,o=[];if(!D||!L)return null;const q=L.gateman;if(q&&!q.dead&&!q.rage&&!(L.alarm>0)&&Math.hypot(q.pos.x-px,q.pos.z-pz)<6&&(D.book==="you"||D.hunt||D.owed>0&&D.hunt))o.push({who:"gate",ped:q,x:q.pos.x,y:1.3,z:q.pos.z});
         if(D.squeeze&&day()>=D.squeeze.next){envelope=envelope||spot("THE ANCHOR & CHAIN");const v=envelope&&envelope.building.vendor;if(v&&!v.dead&&Math.hypot(v.pos.x-px,v.pos.z-pz)<4.5)o.push({who:"bar",ped:v,x:v.pos.x,y:1.2,z:v.pos.z});}
         if(D.book==="you"&&F.lawPlan){const s=F.lawPlan(RIVER);if(s&&Math.hypot(s.x-px,s.z-pz)<7)o.push({who:"law",x:s.x,y:1.2,z:s.z});}return o.length?o:null;},

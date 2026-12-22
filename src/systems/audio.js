@@ -349,6 +349,19 @@
     // a door merely opening is a latch and a hinge, far below that.
     door_open: fx([K + "doorOpen_1.m4a"], 0.094, 0.12),   // 70 dB
     door_close: fx([K + "doorClose_1.m4a"], 0.12, 0.12),  // 85 dB
+    // the light kind (city/carvista.js): tin, a hollow behind it, and the window's rattle
+    car_door_tin: layers([
+      part([K + "doorClose_1.m4a"], 0.095, 1.04, 1.12, 0, { bass: 2 }),
+      part([O + "sfx100v2_door_03.m4a"], 0.045, 1.25, 1.36, 0.006, { lp: 2600 }),
+      part([K + "metalClick.m4a"], 0.016, 0.80, 0.92, 0.045),
+    ], 0.12),
+    // a car's door is not a house's. The heavy kind (city/carkanzler.js): two hands of weight
+    // meeting rubber, air going out of the room, and a quarter of a second later the lock drawing it home
+    car_door_soft: layers([
+      part([W + "thud_real.m4a"], 0.13, 0.56, 0.60, 0, { lp: 300, bass: 5, decay: 0.11 }),
+      part([K + "doorClose_2.m4a"], 0.050, 0.66, 0.70, 0.010, { lp: 1300 }),
+      part([O + "sfx100v2_lock_open_01.m4a"], 0.020, 0.58, 0.62, 0.26, { lp: 1500 }),
+    ], 0.12),
 
     // This cue is source-gated in city/buildings.js: only a pane directly
     // broken by the player may request it. Ambient damage, NPC fire, crashes,
@@ -974,6 +987,7 @@
   const ENGINES = {
     sports: { idleRPM: 950, maxRPM: 8400, cyl: 8, vol: 0.26, ex: 165, body: 560, q1: 3.2, q2: 2.4, resp: 0.035, rate: 1.16, intake: 0.5 },
     v12:    { idleRPM: 1050, maxRPM: 9000, cyl: 12, vol: 0.28, ex: 205, body: 720, q1: 3.0, q2: 2.7, resp: 0.026, rate: 1.32, intake: 0.62 },     // twelve small ones: high, smooth, and all lungs
+    limo:   { idleRPM: 580, maxRPM: 5800, cyl: 8, vol: 0.12, ex: 84, body: 290, q1: 2.4, q2: 1.6, resp: 0.075, rate: 0.84, intake: 0.16 },     // eight big ones behind three walls: one hears the tyres first
     muscle: { idleRPM: 720, maxRPM: 6200, cyl: 8, vol: 0.32, ex: 105, body: 360, q1: 3.6, q2: 2.2, resp: 0.06, rate: 0.92, intake: 0.4 },
     sedan:  { idleRPM: 820, maxRPM: 6000, cyl: 4, vol: 0.2, ex: 130, body: 430, q1: 3.0, q2: 2.0, resp: 0.05, rate: 1.0, intake: 0.35 },
     truck:  { idleRPM: 620, maxRPM: 4200, cyl: 8, vol: 0.32, ex: 88, body: 300, q1: 3.8, q2: 2.2, resp: 0.085, rate: 0.8, intake: 0.45 },
@@ -1216,6 +1230,26 @@
     o1.start(t0); o2.start(t0); o1.stop(t0 + 0.5); o2.stop(t0 + 0.5);
     debugSoundPlayed("horn", "procedural two-tone horn" + (opts.far ? " (far)" : ""), t0, debugCaller);
     return o1;
+  }
+
+  /* A HORN HELD DOWN (somebody lies on it: city/vehicles.js). One voice, the
+     nearest car's; fed every frame with how far off it is, and a third of a
+     second without being fed it falls silent by itself. null lets go of it. */
+  let held = null;
+  function hornHold(dist) {
+    if (dist == null) { if (held) { const t = ctx.currentTime; held.g.gain.cancelScheduledValues(t); held.g.gain.setTargetAtTime(0.0001, t, 0.05); held.o1.stop(t + 0.4); held.o2.stop(t + 0.4); held = null; } return; }
+    if (!ctx || !sfxBus) return;
+    const t = ctx.currentTime, k = Math.max(0, 1 - dist / 80);
+    if (!held) {
+      const g = ctx.createGain(), lp = ctx.createBiquadFilter(), o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
+      g.gain.value = 0.0001; lp.type = "lowpass"; lp.frequency.value = 1500; o1.type = o2.type = "square"; o1.frequency.value = 415; o2.frequency.value = 523;
+      o1.connect(lp); o2.connect(lp); lp.connect(g); g.connect(sfxBus); o1.start(); o2.start();
+      held = { g: g, o1: o1, o2: o2 };
+      debugSoundPlayed("horn", "horn held down", t, "");
+    }
+    held.g.gain.cancelScheduledValues(t);
+    held.g.gain.setTargetAtTime(Math.max(0.0001, 0.17 * k * k), t, 0.03);
+    held.g.gain.setTargetAtTime(0.0001, t + 0.33, 0.05);
   }
 
   function playLoaded(file, buffer, p, opts, onStart) {
@@ -1684,6 +1718,7 @@
 
   CBZ.initAudio = initAudio;
   CBZ.sfx = sfx;
+  CBZ.hornHold = hornHold;
   CBZ.crowdVoice = crowdVoice;
   CBZ.crowdVoiceAt = function (x, z, opts) {
     const p = CBZ.player && CBZ.player.pos;

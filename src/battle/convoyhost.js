@@ -257,7 +257,7 @@ function convoyRouteDriver(F, o, api) {
   if (!vs.length || !pts.length) return null;
   const end = pts[pts.length - 1];
   const cv = CBZ.convoy.create({ side: F.side, units: vs, host: CONVOY_HOST, route: pts, to: end, dismountAtEnd: o.dismount !== false,
-    stage: o.stage || false, from: o.from || null, speed: o.speed || 0 });
+    stage: o.stage || false, from: o.from || null, speed: o.speed || 0, gap: o.gap || 0 });
   if (!cv) return null;
   cv.members.forEach(function (m) { m.u.cv = cv.id; });
   api.move(end, { type: "move" });                         // the men on foot

@@ -268,7 +268,8 @@
   let seq = 0, waveT = 0, wave = 0, quietT = 0, standT = 0;
   function phone() { return CBZ.deviceClass === "phone" || !!CBZ.isMobileDevice; }
   function NEAR() { return phone() ? 250 : 330; }
-  function CAP() { return phone() ? 20 : 44; }
+  // (a phone: 26 with up to eight police beside you. At 20 four men got out of three trucks, the other eight were the crews)
+  function CAP() { return phone() ? 26 : 44; }
   function path(a, b) {
     const kit = CBZ.motorcade && CBZ.motorcade.kit, RG = CBZ.roadGraph, R = kit && kit.roadRoute ? safe(function () { return kit.roadRoute(a, b); }) : null;
     if (!R || !R.pts || R.pts.length < 2 || !RG || !RG.path) return null;
@@ -378,7 +379,7 @@
   // the road that is left. They stop SHORT of the place: nobody drives up to the
   // man he hunts, and a ring of soldiers round one man shoots its own (seen in the
   // real sim: one down in front of you with their bullet in him)
-  const SHORT = 45, APART = 26;            // m
+  const SHORT = 45, APART = 26, GAP = 11;  // m; GAP: between two of its vehicles, bumper to bumper
   function rest(c, all) {
     const out = [], st = 26, end = Math.max(c.s + 6, c.path.len - (all ? 0 : SHORT));
     for (let s = c.s + st; s < end; s += st) { const q = c.path.at(s); out.push({ x: q.x, z: q.z }); }
@@ -389,9 +390,36 @@
     for (let i = 0; i < T.length; i++) { const x = to.x + Math.sin(a0 + T[i][0]) * T[i][1], z = to.z + Math.cos(a0 + T[i][0]) * T[i][1]; if (P && G && G.ready && safe(function () { return G.ready() && G.inWindow(x, z) && !G.standable(x, z); }, false)) continue; L.push({ x: x, z: z }); }
     return { x: to.x, z: to.z, L: L, i: 0, t: 0 };
   }
-  /* WHILE THEY SEE YOU they stand on their own side of you and shoot: a line, not
-     a ring. The line keeps its place until you are out of its reach. WHEN THEY
-     LOSE YOU they go to where you were. ("attack" alone runs right up to you.) */
+  /* WHILE THEY SEE YOU THEY COME. Half of them run while the other half fires, then
+     the other way round, down to KEEP metres; from there one half goes round your
+     side; the vehicles stay behind and shoot past them ("press",
+     battle/ai/orders.js). They used to be told to HOLD the moment they saw you: a
+     row of men across the road, 66 m off, 3.8 m apart, for as long as you liked.
+     WHEN THEY LOSE YOU they go to where you were. */
+  const KEEP = 26;                         // m
+  function press(c, to) { return { type: "press", at: { x: to.x, z: to.z }, keep: KEEP, hull: { type: "hold", at: c.line, face: to } }; }
+  /* AND YOU HEAR THEM. Whoever runs says so, whoever goes round your side says which
+     side, and a man falls and somebody calls it. Read off what the squad is doing
+     (battle/core/tactics.js, on every man: m.sqd), never a line that is not true. */
+  const CALLS = { go: ["Moving!", "Go, go!", "Cover me!"], stay: ["Covering!", "I have him. Go!"], right: ["Round the right!"], left: ["Round the left!"], down: ["Get down!", "Stay down!"], man: ["Man down!"], lost: ["Where is he?", "I lost him."], there: ["There he is!", "Contact, front!"], look: ["Check that corner.", "Slowly. He is here."] };
+  let callN = 0;
+  function voices(c, dt) {
+    const S = CBZ.speech, P = CBZ.player; if (!S || !S.say || !P || !P.pos || !c.F) return;
+    const L = CBZ.cityArmy || [], V = c.voice || (c.voice = { t: 0, said: {}, men: 0, tk: {} }); V.t -= dt; let key = null, who = null, n = 0;
+    const o = c.F.rf && c.F.rf.order, ours = function (m) { return m && !m.dead && !m.downed && m.sqd && m.order && o && m.order.t === o.t; }, seen = {};
+    const near = function (ok) { let b = null, bd = 85; for (let i = 0; i < L.length; i++) { const m = L[i]; if (!ours(m) || !ok(m)) continue; const d = dYou(m.pos.x, m.pos.z); if (d < bd) { bd = d; b = m; } } return b; }, any = function () { return true; };
+    for (let i = 0; i < L.length; i++) {
+      const m = L[i]; if (!ours(m)) continue; n++; const q = m.sqd; if (seen[q.key]) continue; seen[q.key] = 1;
+      const k = q.task + (q.task === "bound" ? q.mover : ""), was = V.tk[q.key]; if (k === was) continue; V.tk[q.key] = k;
+      if (q.task === "bound") { key = callN & 1 ? "stay" : "go"; who = near(function (w) { return w.sqd === q && (key === "go") === (w.ft === q.mover); }); }
+      else if (q.task === "flank") { key = q.flankSide > 0 ? "right" : "left"; who = near(function (w) { return w.sqd === q && w.ft === 1; }); }
+      else if (q.task === "pinned") { key = "down"; who = near(function (w) { return w.sqd === q; }); }
+    }
+    if (n && c.alive < (V.men || 0)) { key = "man"; who = near(any); } V.men = c.alive;
+    const have = sees("ground"); if (V.have !== undefined && have !== V.have) { key = have ? "there" : "lost"; who = near(any); } else if (!key && !have && n && CLOCK - (V.lookT || 0) > 11) { V.lookT = CLOCK; key = "look"; who = near(any); } V.have = have;
+    if (!key || !who || V.t > 0 || CLOCK - (V.said[key] == null ? -99 : V.said[key]) < (key === "go" || key === "stay" ? 5 : 8)) return;
+    V.t = 2.2; V.said[key] = CLOCK; const A = CALLS[key], line = A[callN++ % A.length]; safe(function () { return S.say(who, line, { secs: 1.8, ear: 95 }); });
+  }
   function engage(c, to, dt) {
     c.tellT = (c.tellT || 0) - dt; if (c.tellT > 0) return;
     // the ring and the armour stay where they are, whoever else sees you: they are
@@ -399,10 +427,10 @@
     if (c.job !== "hunt" && dYou(c.x, c.z) > 95) { const p = goalOf(c) || to; c.line = null; tellReal(c, { type: "hold", at: p, face: to }); c.tellT = 3; return; }
     // (seen a moment ago counts: they form up first, and do not run at you out of the truck)
     if (sees() || CLOCK - Math.max(SAW.ground, SAW.air) < 5 || (c.t < 7 && g.cityLastKnown && CBZ.now - (g.cityLastKnown.t || 0) < 12000)) {
-      if (c.line && hyp(c.line.x, c.line.z, to.x, to.z) < 70 && hyp(c.line.x, c.line.z, to.x, to.z) > 14) { tellReal(c, { type: "hold", at: c.line, face: to }); return; }
+      if (c.line && hyp(c.line.x, c.line.z, to.x, to.z) < 70 && hyp(c.line.x, c.line.z, to.x, to.z) > 14) { tellReal(c, press(c, to)); return; }
       const dx = c.x - to.x, dz = c.z - to.z, d = Math.hypot(dx, dz), a = d > 8 ? Math.atan2(dx, dz) : c.path ? c.path.at(c.path.len - SHORT).h + Math.PI : 0;
       c.line = { x: to.x + Math.sin(a) * Math.min(Math.max(d, APART), 48), z: to.z + Math.cos(a) * Math.min(Math.max(d, APART), 48) };
-      tellReal(c, { type: "hold", at: c.line, face: to });
+      tellReal(c, press(c, to));
     } else {
       c.line = null;
       if (c.job !== "hunt") { const p = goalOf(c) || to; tellReal(c, { type: "hold", at: p, face: to }); }
@@ -411,7 +439,7 @@
         if (!c.spots || hyp(c.spots.x, c.spots.z, to.x, to.z) > 20) c.spots = places(to, c);
         const S = c.spots, q = S.L[S.i % S.L.length];
         if (hyp(c.x, c.z, q.x, q.z) < 13 || (S.t += 3) > 21) { S.t = 0; S.i++; }
-        const n = S.L[S.i % S.L.length]; tellReal(c, { type: "attack", at: n });
+        const n = S.L[S.i % S.L.length]; tellReal(c, { type: "press", at: n, keep: 6, hull: { type: "attack", at: n } });
       }
     }
     c.tellT = 3;
@@ -424,7 +452,11 @@
     const A = CBZ.army; if (!A || !A.spawnForce) return false;
     const room = CAP() - Math.min(8, policeNear()) - realMen(), men = Math.min(c.men, room); if (men < 3) return false;
     const q = c.path.at(c.s);
-    const F = safe(function () { return A.spawnForce({ side: "republic", nation: "republic", hostile: "wanted", stars: 2, name: "Fort Brandt column " + c.id, units: list(c.units).concat(["men*" + men]), training: "elite", gun: "carbine", at: { x: q.x, z: q.z }, heading: q.h, order: { type: "route", route: rest(c), dismount: true } }); });
+    // (in a line ON the road, closed up, the first of them where the column is: set down in a heap round this
+    // point they stood on both sides of the road, on a causeway in its railing)
+    const s0 = Math.max(0, c.s - (c.n - 1) * (GAP + 7) - 10), q0 = c.path.at(s0);
+    const F = safe(function () { return A.spawnForce({ side: "republic", nation: "republic", hostile: "wanted", stars: 2, name: "Fort Brandt column " + c.id, units: list(c.units).concat(["men*" + men]), training: "elite", gun: "carbine", at: { x: q.x, z: q.z }, heading: q.h,
+      order: { type: "route", route: rest({ s: s0, path: c.path }), stage: "road", from: { x: q0.x, z: q0.z }, gap: GAP, dismount: true } }); });
     if (!F) return false;
     c.F = F; c.n0 = c.n; c.alive = c.spawned = men; c.men0 = c.men; c.done = false; c.lastX = null; c.stillT = 0; c.order = "route";
     return true;
@@ -490,7 +522,7 @@
     }
     if (c.state === "unload") { if (c.t > 3) { c.state = "there"; c.t = 0; } return true; }
     if (c.state === "there") {
-      if (c.F) { if (d > NEAR() + 170) unreal(c); else { const to = goal(); if (to) engage(c, to, dt); } }
+      if (c.F) { if (d > NEAR() + 170) unreal(c); else { const to = goal(); if (to) engage(c, to, dt); voices(c, dt); } }
       else if (d < NEAR() && unseenAt(c)) { c.path = path(c, goalOf(c) || c) || c.path; c.s = 0; if (c.path) makeReal(c); }
       else { const to = goalOf(c); if (to && hyp(to.x, to.z, c.x, c.z) > 110 && setPath(c, to)) c.state = "road"; }
       return true;

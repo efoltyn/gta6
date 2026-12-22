@@ -80,7 +80,7 @@ export function shoot(G, o) {
   function clip15(p) { const C = []; for (let i = 0; i < 3; i++) { const A = p[i], B = p[(i + 1) % 3], ina = A[2] < -near, inb = B[2] < -near; if (ina) C.push(A); if (ina !== inb) { const t = (-near - A[2]) / (B[2] - A[2]); C.push(A.map((v0, c) => v0 + (B[c] - v0) * t)); } } return C; }
   function face(p, n3, base, m, a) {
     let dot = n3.dot(sun); const side = m.side; if (side === THREE.DoubleSide) dot = Math.abs(dot); const sl = 0.42 + 0.18 * n3.y, L = o.inside ? 0.72 + 0.16 * Math.abs(n3.y) + 0.1 * Math.abs(n3.x) : sl + 0.6 * Math.max(0, dot);
-    const e = m.emissive && m.emissiveIntensity !== 0 ? m.emissive : null, k = m.isMeshBasicMaterial ? 1 : L, col = [0, 1, 2].map((c) => Math.min(1, Math.pow(Math.max(0, base[c] * k + (e ? [e.r, e.g, e.b][c] * (m.emissiveIntensity || 1) * 0.8 : 0)), 1 / 2.2)));
+    const e = m.emissive && m.emissiveIntensity !== 0 ? m.emissive : null, k = m.isMeshBasicMaterial ? 1 : L, col = [0, 1, 2].map((c) => Math.min(1, Math.pow(Math.max(0, base[c] * k + (e ? [e.r, e.g, e.b][c] * (m.emissiveIntensity || 1) * 0.8 * (m.userData.glowByColor ? Math.min(4, base[c] / Math.max(1e-4, [m.color.r, m.color.g, m.color.b][c])) : 1) : 0)), 1 / 2.2)));
     const C = []; for (let i = 0; i < 3; i++) { const A = p[i], B = p[(i + 1) % 3], ina = A[2] < -near, inb = B[2] < -near; if (ina) C.push(A); if (ina !== inb) { const t = (-near - A[2]) / (B[2] - A[2]); C.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, -near]); } }
     if (C.length >= 3) { tris++; if (a != null) glass.push([C, col, a]); else poly(C, C.length, col); }
   }

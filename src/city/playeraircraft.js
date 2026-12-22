@@ -554,6 +554,8 @@
   // airframe trails smoke (tickDamageSmoke). The camera stays yours.
   function damageCraft(craft, dmg, fromX, fromZ) {
     if (!craft || craft.destroyed || dmg <= 0) return;
+    // (nothing left of it, and hit again: it comes apart)
+    if (craft.hp <= 0 && (craft.over = (craft.over || 0) + dmg) > 90 && !craft.onGround && _aircraftFlying() === craft) { crashCraft(craft); return; }
     craft.hp = Math.max(0, craft.hp - dmg);
     if (CBZ.shake) { try { CBZ.shake(Math.min(0.5, 0.08 + dmg * 0.01)); } catch (e) {} }
     if (CBZ.cockpitHitJolt) { try { CBZ.cockpitHitJolt(Math.min(1, 0.2 + dmg / 30)); } catch (e) {} }
@@ -1912,20 +1914,26 @@
      happened beside the picture. So the view turns round your aeroplane towards him,
      by as much as he would be outside of it and no more: he stands over your nose
      against the sky, you stay in the middle. Behind you is behind you (the arrow, and
-     [C]). When he goes down it watches him fall (CBZ.airWatch, city/aircraft.js).
+     [C]). It turns AHEAD of him: smoothed twice it was 0.7 s behind a man who crosses
+     your sky at a radian a second, and he was in the picture a third of the time
+     (measured; now four fifths). When he goes down it watches him fall (CBZ.airWatch, city/aircraft.js).
      craft.lean / craft.tilt rad, craft.camFar 0..1 (systems/camera.js reads the two last). */
   function leanTo(craft, dt) {
-    let want = 0, tilt = 0, far = 0;
+    let want = 0, tilt = 0, far = 0; const L = craft.look || (craft.look = { a: null, ra: 0, h: craft.heading, rh: 0, side: false });
+    const wr = function (q) { while (q > Math.PI) q -= 2 * Math.PI; while (q < -Math.PI) q += 2 * Math.PI; return q; }, ek = 1 - Math.exp(-dt * 6);
+    if (dt > 0) L.rh += (Math.max(-1.6, Math.min(1.6, wr(craft.heading - L.h) / dt)) - L.rh) * ek; L.h = craft.heading;
     if (fighter(craft) && !craft.onGround && CBZ.camera) {
       const W = CBZ.airWatch, w = W && W.pos && (CBZ.now || 0) < W.until && (CBZ.now || 0) >= W.from ? W.pos : null, f = w || foe(craft);
       const dx = f ? f.x - craft.pos.x : 0, dy = f ? f.y - craft.pos.y : 0, dz = f ? f.z - craft.pos.z : 0, h = Math.hypot(dx, dz);
       if (f && h < 1200) {
         const vh = (CBZ.camera.fov || 60) * Math.PI / 360, hh = Math.atan(Math.tan(vh) * (CBZ.camera.aspect || 1)); let a = Math.atan2(dx, dz) - craft.heading; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI;
         far = 1; const b = Math.abs(a), e = Math.atan2(dy, h || 1);
-        if (b < 1.9) { want = Math.sign(a) * Math.min(1.35, Math.max(0, b - hh * 0.5)); tilt = -Math.sign(e) * Math.min(0.5, Math.max(0, Math.abs(e) - vh * 0.3)); }
+        if (L.a != null && dt > 0) L.ra += (Math.max(-1.6, Math.min(1.6, wr(a - L.a) / dt)) - L.ra) * ek; L.a = a; L.side = b < (L.side ? 2.05 : 1.85);
+        if (L.side) { want = Math.sign(a) * Math.min(1.35, Math.max(0, b - hh * 0.5)); if (Math.abs(want) > 0.02 && Math.abs(want) < 1.34) want += L.ra * 0.3; tilt = -Math.sign(e) * Math.min(0.5, Math.max(0, Math.abs(e) - vh * 0.3)); }
       }
     }
-    const k = 1 - Math.exp(-dt * 2.8); craft.lean = (craft.lean || 0) + (want - (craft.lean || 0)) * k; craft.tilt = (craft.tilt || 0) + (tilt - (craft.tilt || 0)) * k; craft.camFar = (craft.camFar || 0) + (far - (craft.camFar || 0)) * (1 - Math.exp(-dt * 1.2));
+    if (!far) { L.a = null; L.ra = 0; L.side = false; }
+    const k = 1 - Math.exp(-dt * 8), most = 2.6 * dt; craft.lean = (craft.lean || 0) + Math.max(-most, Math.min(most, (want - (craft.lean || 0)) * k)); craft.tilt = (craft.tilt || 0) + (tilt - (craft.tilt || 0)) * (1 - Math.exp(-dt * 4)); craft.camFar = (craft.camFar || 0) + (far - (craft.camFar || 0)) * (1 - Math.exp(-dt * 1.2));
     return craft.lean;
   }
   // where he will be when your rounds are there, and how far your nose is off it (rad); null with nobody near enough
@@ -2773,6 +2781,11 @@
     // while you turn and gives everything when you do not.
     if (ax && !inp.thr && fighter(craft) && !craft.onGround && CBZ.cityInDogfight()) { const hard = Math.abs(inp.roll) > 0.55, v = craft.airspeed || 0; inp.thr = hard ? (v > C.corner + 35 ? -1 : v < C.corner + 5 ? 1 : 0) : (craft.thr < 0.98 ? 1 : 0); if (hard && v > C.corner + 35 && craft.thr < 0.12) inp.thr = 0; }
 
+    /* NOTHING LEFT: the engine is gone. No thrust, a fire, half a hand on the stick: you
+       bring it down somewhere or you jump. (It flew on for a minute and a half and
+       climbed 500 m with no health at all: the film of 2026-12-22.) */
+    const dead = craft.maxHp > 0 && craft.hp <= 0 && !craft.onGround;
+    if (dead) { inp.thr = 0; craft.thr = Math.max(0, craft.thr - dt * 0.9); if (inp.pitch > 0) inp.pitch *= 0.5; if (!craft.told) { craft.told = true; if (CBZ.city && CBZ.city.note) CBZ.city.note("The engine is gone. Bring her down or jump.", 5); } } else craft.told = craft.told && craft.hp <= 0;
     const env = _wingEnv;
     env.onGround = craft.onGround; env.agl = agl; env.authority = controlAuthority(craft);
     env.groundMul = (A && !craft.onGround && agl < C.span * 1.25) ? A.groundEffectMul(agl, C.span) : 1;
@@ -2783,8 +2796,8 @@
 
     // engine visuals: burner glow + throttle-driven plume
     const ud = craft.group.userData;
-    if (ud.burn) ud.burn.scale.z = 1.2 + Math.sin(craft.rotorSpin += dt * 24) * 0.5 + (inp.thr > 0 ? 0.6 : 0);
-    powerJetPlumes(ud, 0.08 + craft.thr * 0.92, craft.rotorSpin, 1.55, 0.92);
+    if (ud.burn) ud.burn.scale.z = dead ? 0.02 : 1.2 + Math.sin(craft.rotorSpin += dt * 24) * 0.5 + (inp.thr > 0 ? 0.6 : 0);
+    powerJetPlumes(ud, dead ? 0 : 0.08 + craft.thr * 0.92, craft.rotorSpin, 1.55, 0.92);
     // legacy throttle field kept in the old m/s scale for HUD/exit paths
     craft.throttle = JET_MIN + craft.thr * (JET_MAX - JET_MIN);
   }
@@ -3032,7 +3045,8 @@
         !(CBZ.camRecenterSuspended && CBZ.camRecenterSuspended())) {
       // 0.04^dt: the chase swings in behind the nose with a ~0.3 s lag (it was
       // 0.15^dt, ~0.55 s, so a turn showed the camera catching up first)
-      CBZ.cam.yaw = CBZ.lerpAngle(CBZ.cam.yaw, craft.heading + Math.PI + leanTo(craft, dt), 1 - Math.pow(0.04, dt));
+      const ln = leanTo(craft, dt), fk = craft.camFar || 0;      // (in a fight the view keeps up with the turn too)
+      CBZ.cam.yaw = CBZ.lerpAngle(CBZ.cam.yaw, craft.heading + Math.PI + ln + (craft.look ? craft.look.rh * 0.17 * fk : 0), 1 - Math.pow(0.04, dt * (1 + 0.8 * fk)));
     }
     // resupply if you settle back onto the base
     if (RESUPPLY_AT_BASE && (craft.ammo < craft.maxAmmo || craft.gun < GUN_ROUNDS || craft.flares < FLARE_BURSTS)) {
@@ -3486,6 +3500,9 @@
     boxedIn(f, c, dt, c._roof == null ? gy : Math.max(gy, c._roof));
     if (f.phase === "down" && (f.downT += dt) > 1.2) { c._auto = null; c.vx = c.vy = c.vz = 0; f.phase = "landed"; if (f.onLanded) f.onLanded(c); }
   }
+  // is somebody else flying the one you sit in (its record says so while its crew has you: city/frontvisit.js)?
+  // Then there are no controls to show you and no door to open in the air (controls.js, touch_vehicle.js, seat_exit.js)
+  CBZ.airFlown = function (c) { return !!(c && (c._auto || c.sourceRec && c.sourceRec._crewFlies)); };
   CBZ.airFlyTo = function (o) {
     const c = _aircraftFlying();
     if (!c || c.kind !== "heli" || c.destroyed || !o || !o.to) return null;

@@ -686,6 +686,12 @@
     }
   }
 
+  /* DOWN FROM A HEIGHT NOTHING SPRINGS BACK. The floor stops the feet, and the
+     joints handed that stop up the legs to the trunk: off a roof he hit the
+     street at 21 m/s, came up off it half a metre and turned a cartwheel. For
+     half a second after a landing like that he is only going down, and his
+     trunk comes down on his legs with a third of the speed it had. */
+  const HARD_LANDING = 8;        // m/s (three metres)
   /* ---- ONE FRAME OF ONE BODY ---- */
   const _wf = { x: 0, z: 0, f: 0 }, _we = {};
   function solve(s, dt) {
@@ -711,6 +717,9 @@
     const kj = 1 - Math.exp(-(live ? 6 : s.airT > 0.05 ? 1.6 : s.lain ? 4 + 8 * s.calm : 2.2) * h);          // flesh: a joint's own turning dies away
     const lie = Math.exp(-(1.2 + 7 * s.calm) * h), settle = Math.min(0.8, 0.30 * s.calm * s.calm), grip = Math.exp(-5 * h);
     let hard = 0;
+    if (s.live && s.ped && s.ped.dead) s.live = false;        // he died in the air, or of the landing: nobody holds on any more
+    if (s.airT > 0.3) s.thud = false;                         // (off the ledge he touched: the street is still to come)
+    const came = Math.max(0, -v[1]);
     for (let sub = 0; sub < n; sub++) {
       xo.set(x); ro.set(r);
       floorBefore(s);
@@ -771,14 +780,15 @@
       for (let b = 0; b < NB; b++) {
         const c = b * 3, i = b * 4;
         v[c] = (x[c] - xo[c]) * ih; v[c + 1] = (x[c + 1] - xo[c + 1]) * ih; v[c + 2] = (x[c + 2] - xo[c + 2]) * ih;
-        if (s.press > 0.2 && v[c + 1] > 0.6) v[c + 1] = 0.6;       // (under a car, or just out from under it)
+        if ((s.press > 0.2 || s.slump > 0) && v[c + 1] > 0.6) v[c + 1] = 0.6;       // (under a car, or just out from under it; or down from a height)
+        if (b === TRK && s.slump > 0.2 && v[1] > -s.drop) v[1] = -s.drop;                   // (his own weight, still coming down on his legs)
         const ax = -ro[i], ay = -ro[i + 1], az = -ro[i + 2], aw = ro[i + 3], bx = r[i], by = r[i + 1], bz = r[i + 2], bw = r[i + 3];
         const qw = bw * aw - bx * ax - by * ay - bz * az, k = (qw >= 0 ? 2 : -2) * ih;
         w[c] = (bw * ax + bx * aw + by * az - bz * ay) * k;
         w[c + 1] = (bw * ay - bx * az + by * aw + bz * ax) * k;
         w[c + 2] = (bw * az + bx * ay - by * ax + bz * aw) * k;
         // the fastest a limb of a person whips round, however it was hit
-        const top = b === TRK ? 11 : 16, l = Math.sqrt(w[c] * w[c] + w[c + 1] * w[c + 1] + w[c + 2] * w[c + 2]);
+        const top = b === TRK ? (s.slump > 0 ? 6 : 11) : b > 5 && s.slump > 0 ? 24 : 16, l = Math.sqrt(w[c] * w[c] + w[c + 1] * w[c + 1] + w[c + 2] * w[c + 2]);
         if (l > top) {
           const e = top / l; w[c] *= e; w[c + 1] *= e; w[c + 2] *= e;
           r[i] = ro[i]; r[i + 1] = ro[i + 1]; r[i + 2] = ro[i + 2]; r[i + 3] = ro[i + 3];
@@ -786,6 +796,8 @@
         }
       }
       const im = floorStop(s); if (im < hard) hard = im;
+      if (im < -HARD_LANDING && s.slump < 0.3) { s.slump = 0.45; s.drop = Math.min(8, -im * 0.36); }
+      else if (s.slump > 0) { s.slump -= h; if (s.onT) s.drop = 0; }
       for (let j = 0; j < NJ; j++) {
         const P = JP[j] * 3, C = JC[j] * 3;
         const dx = w[C] - w[P], dy = w[C + 1] - w[P + 1], dz = w[C + 2] - w[P + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -808,7 +820,8 @@
     if (!s.thud && hard < -4) {
       s.thud = true;
       const cm = CBZ.camera && CBZ.camera.position;
-      met(s, Math.max(-hard, Math.hypot(s.v[0], s.v[2]) * 0.6), 0, 1, 0, false);
+      // (in the city it is his own speed that is charged, not that of the hand he landed on)
+      met(s, Math.max(CBZ.game.mode === "city" ? came : -hard, Math.hypot(s.v[0], s.v[2]) * 0.6), 0, 1, 0, false);
       if (cm && CBZ.sfx) { const tx = s.cx - cm.x, tz = s.cz - cm.z; if (tx * tx + tz * tz < 900) CBZ.sfx("hit"); }
     }
     rest(s, dt);
@@ -819,6 +832,7 @@
   const _md = { x: 0, y: 0, z: 0 }, _mo = { wall: false, dir: _md, y: null };
   function met(s, speed, nx, ny, nz, wall) {
     if (!s.flung || !CBZ.trauma || !CBZ.trauma.slam) return;
+    if (s.isPlayer && !wall && CBZ.game.mode === "city" && !CBZ.player.dead && CBZ.cityFallLand) { CBZ.cityFallLand(speed); return; }
     const who = s.isPlayer ? (CBZ.surv && CBZ.surv.playerActor && !CBZ.player.dead ? CBZ.surv.playerActor : null) : s.ped;
     if (!who) return;
     _md.x = nx; _md.y = ny; _md.z = nz; _mo.wall = wall; _mo.y = null;               // (slam writes the height it chose into this)
@@ -1010,7 +1024,7 @@
       gn: [0, 1, 0], g0: 0, onN: 0, onT: 0, airT: 0, floorT: 0, calm: 0,
       // THE DYING BEAT: dyt runs down while the legs give; dyLat is which way
       // across him the blow went, dyFold how far they fold
-      dyt: 0, dyMax: 0, dyLat: 0, dyFold: 1, rs: 1,
+      dyt: 0, dyMax: 0, dyLat: 0, dyFold: 1, rs: 1, slump: 0, drop: 0,
       k: 1, fwx: 0, fwz: 1, hk: 0.95, noBeat: false,         // his size, the way he faced, his hip height
       pin: null, wet: false, seaY: 0, seaDy: 0,
       down: false, lies: false, lain: false, press: 0, owed: 0, wallT: 0, corpseT: 0, props: 0,     // chest on the floor / wall / resting on another corpse
@@ -1212,7 +1226,7 @@
   }
   function start(target, point, dir, imp, fromNet, live, anyMode, vel) {
     if (!anyMode && !allowed()) return false;
-    if (vel) vel = { vx: vel.vx || 0, vy: vel.vy || 0, vz: vel.vz || 0 };      // (often his own _phys, which bumpPhys is about to clear)
+    if (vel) vel = { vx: vel.vx || 0, vy: vel.vy || 0, vz: vel.vz || 0, wx: vel.wx, wz: vel.wz };      // (often his own _phys, which bumpPhys is about to clear)
     if (!target) return false;
     if (fromNet) target.dead = true;          // the host's word is law — the rag ev beats the snapshot row
     else if (!target.dead && !live) return false;   // the living only by a car strike or a throw
@@ -1290,7 +1304,7 @@
     s.used = true; s.ped = target; s.ch = ch; s.isPlayer = !!target.isPlayer;
     s.live = !target.dead; s.flung = false; s.strike = null; s.anyMode = !!anyMode;
     s.age = ++seq; s.still = 0; s.asleep = false; s.life = 0; s.thud = false;
-    s.dyt = 0; s.calm = 0; s.airT = 0; s.floorT = 0; s.liftN = 0; s.wallT = 0; s.corpseT = 0; s.props = 0; s.quiet = false; s.nearWall = 0; s.ps.fill(1e9);
+    s.dyt = 0; s.slump = 0; s.calm = 0; s.airT = 0; s.floorT = 0; s.liftN = 0; s.wallT = 0; s.corpseT = 0; s.props = 0; s.quiet = false; s.nearWall = 0; s.ps.fill(1e9);
     seedDice(s, target);
     s.cx = grp.position.x; s.cy = grp.position.y; s.cz = grp.position.z;
     target._ragSlot = s.idx; target._ragActive = true;
@@ -1306,7 +1320,8 @@
     if (ch.hitReact) ch.hitReact.on = false;
     ch.punchT = 0; ch.kickT = 0;
     bumpPhys(target);
-    if (vel) thrown(s, vel, point);
+    if (vel && vel.wx != null) heave(s, vel.vx, vel.vy, vel.vz, vel.wx, 0, vel.wz);      // in the middle of a fall: he goes on tipping as he was
+    else if (vel) thrown(s, vel, point);
     else {
       kick(s, point, dir, imp);
       const mv = target._mv, run = target.vel;
@@ -1955,6 +1970,10 @@
     if (!target || !vel) return false;
     return flung(target, start(target, point || null, null, 1, false, !target.dead, true, vel));
   };
+  /* THE REST OF A FALL (systems/bodyfall.js, over a stair or an edge): vel is
+     how he is going, wx and wz how he is tipping. Nobody threw him, so nothing
+     is charged for where he lands. */
+  CBZ.ragdollTake = function (target, vel) { return !!target && start(target, null, null, 1, false, !target.dead, true, vel); };
   /* ..and you. player._ragOn while the solver has your body (physics.js stands
      by for as long). Every mode has its own player actor; this is only a body. */
   const ME = { isPlayer: true, get char() { return CBZ.playerChar; }, get group() { return CBZ.playerChar && CBZ.playerChar.group; }, get pos() { return CBZ.player.pos; }, get dead() { return !!CBZ.player.dead; } };

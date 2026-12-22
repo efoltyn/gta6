@@ -520,7 +520,10 @@ function thinkVehicle(u) {
       (spawnQueue.length === 0 || simT > 5 || u.vs.mobility)) {
     const ref = u.tgt && !u.tgt.dead ? u.tgt.pos : com;
     const d = Math.hypot(ref.x - u.pos.x, ref.z - u.pos.z);
-    if (d < (S.dismountAt || 150) || u.vs.mobility) vehDismount(u);
+    // TOLD TO DIG IN: out they get, however far off he is. (By the distance alone the men of a Bradley sat in it with the
+    // enemy in sight at five hundred metres, and the line they had been told to hold was empty)
+    const dig = u.order && u.order.dig && Math.abs(u.speed || 0) < 1;
+    if (d < (S.dismountAt || 150) || dig || u.vs.mobility) vehDismount(u);
   }
   if (u.air) return;
   // a drone carrier: a rack truck holds until its cells are empty, a
@@ -716,11 +719,35 @@ function vehDriveTo(u, sdt, halt) {
   vehMove(u, sdt, { throttle: thr, steer: st, brake: halt ? 1 : 0 });
 }
 const _vEnd = { x: 0, y: 0, z: 0 };
+/* THE DRIVER BRAKES FOR HIS OWN MEN (a force in the city): they get out in front
+   of him and run in front of him, and he drove over them. Looked at eight times
+   a second, as far ahead as he needs to stop. */
+const _vMates = [];
+// (his own men may be rows in the infantry's book, city/armyrealm.js F.rows: no body on the grid, a man all the same)
+function rowAhead(u, dx, dz, from, to, wide) {
+  const R = u.force && u.force.rows, C = STORE && STORE.cols; if (!R || !C || !R.length) return false; const d = Math.hypot(dx, dz) || 1, fx = dx / d, fz = dz / d;
+  for (let i = 0; i < R.length; i++) { const r = R[i]; if (C.life[r] !== 1 && C.life[r] !== 2) continue; const m = STORE.ref[r]; if (m && (m.vehicle || m.inVeh)) continue; const x = C.x[r] - u.pos.x, z = C.z[r] - u.pos.z, a = x * fx + z * fz; if (a > from && a < to && Math.abs(x * fz - z * fx) < wide + a * 0.012) return true; }
+  return false;
+}
+function mateAhead(u, thr) {
+  if (u._aheadT != null && simT < u._aheadT && u._aheadT - simT < 0.2) return u._ahead;
+  u._aheadT = simT + 0.12; u._ahead = false;
+  const v = Math.abs(u.ds.v), sgn = v > 0.3 ? (u.ds.v > 0 ? 1 : -1) : thr < 0 ? -1 : 1, reach = u.vlen + 1.6 + v * 0.35 + v * v / 11;
+  const fx = Math.sin(u.h) * sgn, fz = Math.cos(u.h) * sgn, a = fineNear(u.pos.x + fx * reach * 0.5, u.pos.z + fz * reach * 0.5, reach * 0.5 + 1.5, _vMates);
+  for (let i = 0; i < a.length && !u._ahead; i++) {
+    const o = a[i]; if (o === u || o.team !== u.team || o.vehicle || o.dead || o.fled || o.inVeh) continue;
+    const x = o.pos.x - u.pos.x, z = o.pos.z - u.pos.z, along = x * fx + z * fz;
+    if (along > u.vlen * 0.5 && along < reach && Math.abs(x * fz - z * fx) < u.vwid + 0.55) u._ahead = true;
+  }
+  if (!u._ahead) u._ahead = rowAhead(u, fx, fz, u.vlen * 0.5, reach, u.vwid + 0.55);
+  return u._ahead;
+}
 function vehMove(u, sdt, ctrl) {
   const D = CBZ.vehicleDrive, def = u.def, S = def.stats || {};
   const spec = { speed: S.speed, reverse: S.reverse, accel: S.accel, turn: S.turn, width: S.width,
     wheelbase: S.wheelbase, maxSteer: S.maxSteer, grip: S.grip, mobilityKill: u.vs.mobility };
   if (vehCrewN(u) === 0) { ctrl.throttle = 0; ctrl.steer = 0; }
+  if (u.force && !u.air && (ctrl.throttle || Math.abs(u.ds.v) > 0.3) && mateAhead(u, ctrl.throttle)) { ctrl.throttle = 0; ctrl.brake = 1; }
   if (def.drive === "tracked") D.tracked(u.ds, spec, ctrl, sdt); else D.wheeled(u.ds, spec, ctrl, sdt);
   u.h = D.wrap(u.h + u.ds.w * sdt);
   const ox = u.pos.x, oz = u.pos.z;
@@ -923,6 +950,9 @@ function vehFight(u, sdt) {
     if (w.kind !== "mg" && !(w.kind === "cannon" && t.vehicle) && dangerClose(u.team, t.pos.x, t.pos.z, ((w.he && w.he.blast) || 6) * 0.9)) { W.cool = 0.6; continue; }
     // THE LANE: a direct-fire round is not sent through one of our own hulls
     if (w.kind !== "mg" && !w.indirect && !u.air && !t.air && hullInLane(u, t)) { W.cool = 0.5; u._laneHeld = simT; continue; }
+    // and in a city, where the men go forward in FRONT of their vehicles, the gunner on the roof does not fire
+    // through them either: every line ends at the same one man (of ten who came, he had shot six)
+    if (w.kind === "mg" && u.force && !u.air && !t.air && (mateInLane(u, t, 1.6) || rowAhead(u, t.pos.x - u.pos.x, t.pos.z - u.pos.z, 0, Math.min(dist - 0.6, 120), 2.2))) { W.cool = 0.25; continue; }
     // a gun with its own sector off the hull (a door gun: yawLo..yawHi from
     // the nose) never fires out of it, whatever its mount
     if (w.yawLo != null && w.yawHi != null && (rel < w.yawLo || rel > w.yawHi)) continue;

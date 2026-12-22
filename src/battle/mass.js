@@ -261,7 +261,7 @@ MASS.open = function (o) {
   MASS.total = 0;
   STORE.reserve(o.capHint || 256);
   MASS.ground = null; MASS.cover = null;
-  MASS.I = MASS.T = CBZ.battleInfantry.create(STORE, { groundAt: o.groundAt || HOST.groundAt, seed: (lcg() * 0x7ffffffe) | 0 || 1 });
+  MASS.I = MASS.T = CBZ.battleInfantry.create(STORE, { groundAt: o.groundAt || HOST.groundAt, sight: HOST.sightMax, seed: (lcg() * 0x7ffffffe) | 0 || 1 });
   MASS.I.armySelf = false;
   MASS.unitOf = [];
   MASS.buildSquads();
@@ -353,7 +353,7 @@ MASS.removeRows = function (rows) {
 };
 /* A FORCE'S ORDER ON ITS ROWS: the squads they are in march on the order's
    point (an attack) or on the middle of their homes (hold, move, withdraw) */
-const ORDER_K = { hold: 1, move: 2, attack: 3, withdraw: 4 };
+const ORDER_K = { hold: 1, move: 2, attack: 3, press: 3, withdraw: 4 };
 MASS.orderRows = function (rows, order, homeOf) {
   if (!MASS.on || !MASS.I) return;
   const C = STORE.cols, k = order ? (ORDER_K[order.type] || 0) : 0;
@@ -370,7 +370,7 @@ MASS.orderRows = function (rows, order, homeOf) {
     acc.set(q, a);
   }
   acc.forEach(function (a, q) {
-    MASS.I.squadOrder(q, k === 0 ? null : { kind: k === 3 ? "advance" : k === 2 ? "move" : "hold", x: a.x / a.n, z: a.z / a.n, dig: !!(order && order.dig) });
+    MASS.I.squadOrder(q, k === 0 ? null : { kind: k === 3 ? (order && order.type === "press" ? "press" : "advance") : k === 2 ? "move" : "hold", x: a.x / a.n, z: a.z / a.n, dig: !!(order && order.dig) });
   });
 };
 MASS.rebuildSquads = function () { MASS.buildSquads(); };

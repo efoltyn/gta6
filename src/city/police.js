@@ -2456,7 +2456,8 @@
           player: false, lens: !cBled,
         });
       }
-      let copRagged = false;
+      let copRagged = cop._ragSlot != null && !(cop._bf && cop._bf.on);      // (in the solver's hands already: he dies in that fall)
+      if (copRagged && CBZ.body && CBZ.body.phys) CBZ.body.phys(cop).down = 9999;
       // ONLY WHAT THROWS A BODY GETS THE LIMP VERLET ONE (a car, a blast: the
       // callers that pass a fling). A shot officer collapses in the one fall
       // (systems/bodyfall.js via the knockdown below), legs first, no spin.
@@ -2479,7 +2480,8 @@
         if (imp && imp.dir) { kx = imp.dir.x || 0; kz = imp.dir.z || 0; }
         else if (imp && imp.fromX != null) { kx = cop.pos.x - imp.fromX; kz = cop.pos.z - imp.fromZ; }
         if (kx * kx + kz * kz < 1e-8) { const yw = cop.group ? cop.group.rotation.y : 0; kx = -Math.sin(yw); kz = -Math.cos(yw); }
-        CBZ.body.knockdown(cop, { dir: { x: kx, z: kz }, force: imp && imp.force != null ? imp.force : 6, t: 9999 });
+        CBZ.body.knockdown(cop, { dir: { x: kx, z: kz }, force: imp && imp.force != null ? imp.force : 6, t: 9999,
+          fall: CBZ.bodyFall && CBZ.bodyFall.roundOf(cop, imp, (imp && imp.cause) || (copShot ? "shot" : "")) });
       } else if (CBZ.body && !copRagged) {
         if (imp) CBZ.body.hit(cop, { fromX: imp.fromX, fromZ: imp.fromZ,
           dir: imp.dir, force: imp.force != null ? imp.force : 7,

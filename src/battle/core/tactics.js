@@ -74,6 +74,7 @@
      near(x, z, r, out)              bodies near a point
      enemyCOM(team, S) / homeDir(team) where the squad marches (the enemy's centre, or its
                                      force's objective); a unit vector rearward
+     keep(S)                         how near a squad on "press" goes, m
      order(team, S) / hunting(team) / enemyBroken(team)   ("hold" | "advance": the side's, or the squad's force's)
      odds(team)                      own fighting power / the enemy's
      camera()                        {x, z} of the lens (for tiers)
@@ -491,9 +492,17 @@
     const tgtRef = S.focus || best;
     const tx = tgtRef ? tgtRef.pos.x : enemy.x, tz = tgtRef ? tgtRef.pos.z : enemy.z;
     const dEnemy = Math.hypot(tx - S.cx, tz - S.cz);
-    const holding = A.order(S.team, S) === "hold" && !A.enemyBroken(S.team);
-    const hunting = A.hunting(S.team);
-    const band = bandOf(S);
+    /* PRESS: one man is what they came for. Against one man every side has "won"
+       already (hunting, his side broken), and a line that has won runs at him in
+       a crowd; and a line that sees him well stays where it stands. Neither of
+       them is frightening. On this order they keep coming, half of them running
+       while the other half fires, down to `keep` metres and no nearer. His
+       fire still puts them on their faces: that is his chance. */
+    const word = A.order(S.team, S), press = word === "press", over = !press && A.enemyBroken(S.team);
+    S.press = press;
+    const holding = word === "hold" && !over;
+    const hunting = !press && A.hunting(S.team);
+    const band = press ? Math.min(bandOf(S), A.keep ? A.keep(S) : 30) : bandOf(S), pad = press ? 6 : K.ENGAGE_PAD;
     // escort: a friendly armoured vehicle near, and nobody else riding it
     S.escort = null;
     if (A.vehicles && !holding) {
@@ -516,14 +525,14 @@
       const fbHold = task === "hold" && S.fellBack;
       if (fbHold && S.morale > 0.62 && now - S.taskT > 15) { S.fellBack = false; S.holdAnchor = null; task = "fight"; }
       else if (!fbHold && (task === "march" || task === "screen" || task === "hold" || task === "drill" || task === "gone")) {
-        task = holding ? "hold" : S.escort ? "screen" : dEnemy > band + K.ENGAGE_PAD ? "bound" : "fight";
+        task = holding ? "hold" : S.escort && !press ? "screen" : dEnemy > band + pad ? "bound" : "fight";
       }
       if (holding && task !== "pinned" && task !== "fallback" && task !== "hold" && task !== "drill") task = "hold";
       // pinned: the fire on it is heavy, or half its men are flat under it
       const pinned = (S.supp > K.PIN_SUPP || (S.pinFrac >= 0.4 && S.alive >= 2)) && !hunting;
       if (task !== "pinned" && pinned && task !== "fallback") task = "pinned";
       if (task === "pinned") {
-        if (S.supp < K.PIN_OUT && S.pinFrac < 0.25) { S.pinOutT += now - (S.prevTick || now); if (S.pinOutT > 1.6) { task = holding ? "hold" : dEnemy > band + K.ENGAGE_PAD ? "bound" : "fight"; S.pinOutT = 0; } }
+        if (S.supp < K.PIN_OUT && S.pinFrac < 0.25) { S.pinOutT += now - (S.prevTick || now); if (S.pinOutT > 1.6) { task = holding ? "hold" : dEnemy > band + pad ? "bound" : "fight"; S.pinOutT = 0; } }
         else S.pinOutT = 0;
       }
       if (S.morale < K.FALLBACK_MORALE && !hunting && task !== "fallback" && (task !== "hold" || S.morale < K.FALLBACK_MORALE * 0.6)) {
@@ -544,14 +553,19 @@
       // a bound ends in a fight only where the squad can SEE the enemy — and
       // a squad that is SEEN and shot at inside its guns' reach does not keep
       // running across the open to a better range: it goes down and fights
-      if (task === "bound" && blind < 3 && (dEnemy <= band + K.ENGAGE_PAD * 0.4 || (S.supp > 0.12 && dEnemy <= band * 2.1))) task = "fight";
+      if (task === "bound" && blind < 3 && (dEnemy <= band + pad * 0.4 || (S.supp > (press ? 0.4 : 0.12) && dEnemy <= band * 2.1))) task = "fight";
       // GOOD GROUND IS KEPT: a squad that has the enemy under its guns from
       // where it stands (most of it can see him, inside a rifle's long reach)
       // fights from there — it does not walk off its crest into the bowl
-      if (task === "bound" && blind < 2 && S.seeFrac >= 0.5 && dEnemy <= K.VIEW_FIGHT) task = "fight";
-      if (task === "bound" && dEnemy < 18 && blind > 3) task = "assault";      // blind and on top of them: go in
-      if (task === "fight" && !holding) {
-        if (hunting || A.enemyBroken(S.team)) task = "assault";
+      if (task === "bound" && !press && blind < 2 && S.seeFrac >= 0.5 && dEnemy <= K.VIEW_FIGHT) task = "fight";
+      if (task === "bound" && !press && dEnemy < 18 && blind > 3) task = "assault";      // blind and on top of them: go in
+      if (task === "fight" && press) {
+        if (dEnemy > band + pad && S.supp < 0.35 && now - S.taskT > 2) task = "bound";
+        else if (blind > 5 && now - S.taskT > 4) task = "bound";
+        // near enough, and he is still up: one half keeps him busy, the other goes round his side
+        else if (two && now - S.taskT > 3 && S.supp < 0.45 && now - (S.flankT == null ? -99 : S.flankT) > 25) { task = "flank"; S.flankT = now; S.flankSide = pickFlankSide(S, A, tx, tz); S.flankFrom = { x: tx, z: tz }; }
+      } else if (task === "fight" && !holding) {
+        if (hunting || over) task = "assault";
         // a base of fire that cannot see anything is not one: move to find the shot
         else if (blind > 5 && now - S.taskT > 4) task = "bound";
         else if (dEnemy < K.ASSAULT_D && odds > K.ASSAULT_ODDS && S.supp < 0.4) task = "assault";
@@ -845,7 +859,15 @@
           for (let i = 0; i < movers.length; i++) { mx += movers[i].pos.x; mz += movers[i].pos.z; }
           mx /= movers.length; mz /= movers.length;
           let gx, gz;
-          if (t === "flank") {
+          if (t === "flank" && S.press) {
+            // ROUND HIM, on an arc: never nearer than `keep` (straight for the far point he ran past
+            // the man's nose, turned, and ran past it again), and there he stays and shoots
+            let wx = 0, wz = 0; for (let i = 0; i < watch.length; i++) { wx += watch[i].pos.x; wz += watch[i].pos.z; }
+            const am = Math.atan2(mx - tx, mz - tz), a0 = watch.length ? Math.atan2(wx / watch.length - tx, wz / watch.length - tz) : am;
+            let left = a0 + S.flankSide * 1.35 - am; while (left > Math.PI) left -= 2 * Math.PI; while (left < -Math.PI) left += 2 * Math.PI;
+            const r = Math.max(band, Math.min(band + 8, Math.hypot(mx - tx, mz - tz))), a = am + Math.max(-0.6, Math.min(0.6, left));
+            gx = tx + Math.sin(a) * r; gz = tz + Math.cos(a) * r;
+          } else if (t === "flank") {
             // swing round the enemy on the chosen side, at the band's edge
             const ang = Math.atan2(S.cx - tx, S.cz - tz) + S.flankSide * K.FLANK_ANG;
             const r = Math.max(band * 0.8, 30);
@@ -854,7 +876,10 @@
             const step = Math.min(dd, K.BOUND_MAX);
             gx = mx + (fxp - mx) / dd * step; gz = mz + (fzp - mz) / dd * step;
           } else {
-            const len = Math.max(K.BOUND_MIN, Math.min(K.BOUND_MAX, K.BOUND_MAX - S.supp * 22, dEnemy - band));
+            let len = Math.max(K.BOUND_MIN, Math.min(K.BOUND_MAX, K.BOUND_MAX - S.supp * 22, dEnemy - band));
+            // (pressing one man the half that runs counts from where IT is: by the squad's middle one half
+            // ran on to two metres from him while the other half lay sixty off)
+            if (S.press) len = Math.max(-6, Math.min(Math.max(K.BOUND_MIN, K.BOUND_MAX - S.supp * 22), Math.hypot(tx - mx, tz - mz) - band));
             // move up level with or a little past the overwatch, toward the enemy
             gx = mx + fx * len; gz = mz + fz * len;
             // ...and across toward its sector of the front, back to its row

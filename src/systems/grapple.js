@@ -1012,7 +1012,7 @@
   CBZ.body = {
     hit,
     fling(a, o) { hit(a, { fromX: o.fromX, fromZ: o.fromZ, dir: o.dir, force: o.force || 6, fling: o.up || 6 }); },
-    knockdown(a, o) { hit(a, { fromX: o.fromX, fromZ: o.fromZ, dir: o.dir, force: o.force || 4, knockdown: o.t || 1.3, forceDown: !!(o && o.forceDown) }); },
+    knockdown(a, o) { hit(a, { fromX: o.fromX, fromZ: o.fromZ, dir: o.dir, force: o.force || 4, knockdown: o.t || 1.3, forceDown: !!(o && o.forceDown), fall: o.fall }); },
     busy, step, phys, flash: flashHead,
   };
   CBZ.grapple = {

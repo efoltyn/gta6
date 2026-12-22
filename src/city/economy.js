@@ -60,6 +60,7 @@
     "Phone Charger": { value: 15, tag: "goods" },
     Batteries:       { value: 5,  tag: "goods" },
     Newspaper:       { value: 2,  tag: "goods" },
+    Letter:          { value: 0,  tag: "key" },              // somebody's own (city/carthings.js): worth nothing to anybody else
     "Duct Tape":     { value: 6,  tag: "goods" },
     // what ties a man's hands (city/restrain.js): tape and ties are used up, cuffs come back
     "Zip Ties":      { value: 4,  tag: "goods" },
@@ -474,8 +475,8 @@
   const CARS = [
     { name: "Kotori Sprout",   brand: "kotori", maker: "KAI",  value: 1200,  rarity: 0.0,  color: 0x9fb4c4, s: 1.0,  body: "hatch",  detailStyle: "hatch", designStyle: "sprout" },
     { name: "Kotori Pip",      brand: "kotori", maker: "KAI",  value: 2800,  rarity: 0.0,  color: 0x4caf6e, s: 0.92, body: "hatch",  detailStyle: "hatch", designStyle: "pip" },
-    { name: "Metro Cab",       brand: "bison",   value: 3000,  rarity: 0.05, color: 0xf2c43d, s: 1.0,  body: "sedan",  detailStyle: "tesla-3", livery: "taxi", designStyle: "cab" },
-    { name: "Bison Vista",     brand: "bison", maker: "VLT",   value: 3800,  rarity: 0.0,  color: 0x3c6fd6, s: 1.05, body: "sedan",  detailStyle: "tesla-3", designStyle: "vista" },
+    { name: "Metro Cab",       brand: "bison",   value: 3000,  rarity: 0.05, color: 0xf2c43d, s: 1.0,  body: "sedan",  detailStyle: "vista", livery: "taxi", designStyle: "cab" },
+    { name: "Bison Vista",     brand: "bison", maker: "VLT",   value: 3800,  rarity: 0.0,  color: 0x3c6fd6, s: 1.05, body: "sedan",  detailStyle: "vista", designStyle: "vista" },
     { name: "Bison Hauler",    brand: "bison", maker: "VLT",   value: 4600,  rarity: 0.1,  color: 0xe8e8ee, s: 1.12, body: "van",    detailStyle: "van", designStyle: "hauler" },
     { name: "Bison Rampart",   brand: "bison", maker: "VLT",   value: 5400,  rarity: 0.15, color: 0xe24b4b, s: 1.15, body: "pickup", detailStyle: "pickup", designStyle: "rampart" },
     { name: "Kotori Kaze",     brand: "kotori", maker: "KAI",  value: 9500,  rarity: 0.4,  color: 0x2a2d33, s: 0.98, body: "coupe",  detailStyle: "porsche", designStyle: "kaze" },
@@ -485,7 +486,8 @@
     { name: "Bison Apex",      brand: "bison", maker: "VLT",   value: 26000, rarity: 0.78, color: 0xd03b3b, s: 0.96, body: "coupe",  detailStyle: "porsche", designStyle: "apex" },
     { name: "Voltra Ion",      brand: "voltra", maker: "VLT",  value: 31000, rarity: 0.72, color: 0x67717b, s: 1.0,  body: "sedan",  detailStyle: "tesla-3", designStyle: "ion" },
     { name: "Voltra Halo",     brand: "voltra", maker: "VLT",  value: 39000, rarity: 0.78, color: 0x1470e3, s: 1.04, body: "suv",    detailStyle: "tesla-y", designStyle: "halo" },
-    { name: "Adler Kanzler",   brand: "adler", maker: "VLT",   value: 44000, rarity: 0.88, color: 0x1c2230, s: 1.1,  body: "sedan",  detailStyle: "tesla-s", designStyle: "kanzler" },
+    { name: "Adler Kanzler",   brand: "adler", maker: "VLT",   value: 88000, rarity: 0.88, color: 0x18213c, s: 1.1,  body: "sedan",  detailStyle: "kanzler", designStyle: "kanzler",
+      paints: [[0x18213c, 50], [0x0e0f12, 28], [0x14281f, 7], [0x3a1016, 7], [0x5c6166, 8]] },     // (what it is ordered in: deep blue, then black),
     { name: "Voltra Surge",    brand: "voltra", maker: "VLT",  value: 54000, rarity: 0.86, color: 0xd1262f, s: 1.06, body: "sedan",  detailStyle: "tesla-s", designStyle: "surge" },
     { name: "Voltra Nova",     brand: "voltra", maker: "VLT",  value: 61000, rarity: 0.9,  color: 0x185bd6, s: 1.12, body: "suv",    detailStyle: "tesla-x", designStyle: "nova" },
     { name: "Voltra Colossus", brand: "voltra", maker: "VLT",  value: 68000, rarity: 0.91, color: 0xa8afb2, s: 1.18, body: "pickup", detailStyle: "cybertruck", designStyle: "colossus" },

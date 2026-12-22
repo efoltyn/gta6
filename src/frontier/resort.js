@@ -82,7 +82,7 @@
     if(C.game.mode!=="city")return;const p=C.player&&C.player.pos;if(!p)return;
     for(const w of WHEELS){
       const d=Math.abs(p.x-w.X)+Math.abs(p.z-w.Z);if(C.city?.arena!==w.A||d>1500)continue;
-      const n=Math.max(0,Math.min(1,(C.nightAmount||0)*1.6));if(Math.abs(n-w.q)>.02){w.q=n;BULB.color.setScalar(.42+.9*n);w.cars.material.emissiveIntensity=.55*n;}
+      const n=Math.max(0,Math.min(1,(C.litAmount||0)*1.6));if(Math.abs(n-w.q)>.02){w.q=n;BULB.color.setScalar(.42+.9*n);w.cars.material.emissiveIntensity=.55*n;}
       // the colours run round the rim
       if(n>.1&&d<900&&(w.t-=dt)<=0){w.t=.28;w.step=(w.step+1)%8;for(let s=0;s<2;s++)for(let i=0;i<w.S;i++)w.rim.setColorAt(s*w.S+i,w.c.setHex(RIM[((i+w.step)>>1)%4]));w.rim.instanceColor.needsUpdate=true;}
       w.a=(w.a+dt*.085)%(Math.PI*2);w.g.rotation.z=w.a;if(d<700||(w.skip=(w.skip|0)+1)%4===0)place(w);

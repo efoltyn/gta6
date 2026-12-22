@@ -39,7 +39,7 @@
   const keeper=q=>{const T=F.towns&&F.towns[q.town],l=T&&T.shops&&T.shops.find(l=>l.building&&l.building.name===q.shop),v=l&&l.building.vendor;return v&&!v.dead?v:null;};
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;
-    I.registerFixtures({id:"vane-light",kind:"vanelight",prio:9,
+    F.fixtures({id:"vane-light",kind:"vanelight",prio:9,
       list:(ctx,px,pz)=>{if(!at||D.light||D.ask<2)return null;const y=C.player.pos.y||0,o=[],T=S.tower;
         for(const k in SELL)if(!D.parts[k]){const v=keeper(SELL[k]);if(v&&Math.hypot(v.pos.x-px,v.pos.z-pz)<4.6)o.push({who:k,ped:v,x:v.pos.x,y:1.2,z:v.pos.z});}
         if(!D.parts.key&&Math.hypot(at.key.x-px,at.key.z-pz)<1.8&&Math.abs(at.key.y-y)<1.6)o.push({who:"key",x:at.key.x,y:at.key.y+1.6,z:at.key.z});

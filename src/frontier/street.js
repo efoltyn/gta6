@@ -185,15 +185,36 @@
       post(i,seat?seat.x:x,seat?seat.z:z,seat?seat.face:face,{job,archetype:(o&&o.as)||"laborer",seat,opts:Object.assign({wealth:.25,aggr:.3,outfit:o&&o.outfit},o&&o.opts)});
     });
   };
+  /* A SHAFT OF LIGHT in haze, for a tower's lamp or a searchlight: one soft ribbon along +z that is turned about its
+     own length to the eye. Brightest at the lamp, gone at its end, nothing at its edges, so that it has no shape of its own.
+       F.shaft(len, w0, spread)                         the geometry
+       F.shaftTurn(mesh, yaw, pitch, ex, ey, ez)        turn it: the way its group looks, and the eye, from the lamp
+       F.glowDisc()                                     a round soft patch, one metre, to lie on the ground where it falls */
+  const SHAFTS={};let DISC=null;
+  F.shaft=(len,w0,spread)=>{const key=len+"|"+w0+"|"+spread;if(SHAFTS[key])return SHAFTS[key];const R=9,n=14,pos=[],col=[],idx=[];for(let j=0;j<=n;j++){const u=j/n,z=.4+len*Math.pow(u,1.7),w=w0+z*spread,f=Math.exp(-z/(len*.42))*(1-u*u);for(let i=0;i<=R;i++){const x=i/R*2-1,e=f*Math.pow(1-x*x,2.2);pos.push(x*w,0,z);col.push(e,e*.97,e*.88);if(i<R&&j<n){const q=j*(R+1)+i;idx.push(q,q+R+1,q+1,q+1,q+R+1,q+R+2);}}}const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.setAttribute("color",new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);return SHAFTS[key]=g;};
+  // (its group is turned "YXZ": yaw, then pitch, downwards positive; what is left is the roll)
+  F.shaftTurn=(mesh,yaw,pitch,ex,ey,ez)=>{const a=ex*Math.cos(yaw)-ez*Math.sin(yaw),f=ex*Math.sin(yaw)+ez*Math.cos(yaw),b=ey*Math.cos(pitch)+f*Math.sin(pitch);mesh.rotation.z=Math.hypot(a,b)>.01?Math.atan2(b,a)+Math.PI/2:0;};
+  F.glowDisc=()=>{if(DISC)return DISC;const pos=[0,0,0],col=[1,.97,.88],idx=[],n=20;for(let r=1;r<=6;r++)for(let i=0;i<n;i++){const a=i/n*6.2832,q=r/6,f=q<.62?1-.18*q:Math.pow(Math.max(0,1-(q-.62)/.38),1.6)*.888;pos.push(Math.cos(a)*q,0,Math.sin(a)*q);col.push(f,f*.97,f*.88);const p=1+(r-1)*n+i,o=1+(r-1)*n+(i+1)%n;if(r===1)idx.push(0,o,p);else idx.push(p-n,o-n,p,o-n,o,p);}const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.setAttribute("color",new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);return DISC=g;};
   /* ONE PERSON, ONE BODY. Somebody with a name who sits here at noon and there at four is two posts, and the one
      who had to get up walked out of the house while the other already sat in his chair: four of her, once.
        F.body.may(name, row)      may a body be made for him at this post: no, while another of him is about and seen
        F.body.mark(name, row, p)  this one is he                                                                     */
-  const BODIES={};
+  // (asleep on a phone's budget he is off the list of people and still there: peds.js puts him back)
+  const BODIES={},here=q=>!!q&&!q.p.dead&&(!!q.p._dormant||(C.cityPeds||[]).includes(q.p));
   F.body={
-    of:n=>{const q=BODIES[n];return q&&!q.p.dead&&(C.cityPeds||[]).includes(q.p)?q.p:null;},
-    may:(n,row)=>{const q=BODIES[n];if(!q||q.row===row||q.p.dead||!(C.cityPeds||[]).includes(q.p))return true;if(q.p.pos&&(!C.leave||!C.leave.unseen||C.leave.unseen(q.p.pos))&&!q.p.rage){if(C.cityUnpostNpc)C.cityUnpostNpc(q.p);delete BODIES[n];return true;}return false;},
-    mark:(n,row,p)=>{const q=BODIES[n];if(q&&q.p!==p&&!q.p.dead&&(C.cityPeds||[]).includes(q.p)&&C.cityUnpostNpc)C.cityUnpostNpc(q.p);BODIES[n]={p,row};}
+    of:n=>here(BODIES[n])?BODIES[n].p:null,
+    may:(n,row)=>{const q=BODIES[n];if(!here(q)||q.row===row)return true;if(q.p.pos&&(!C.leave||!C.leave.unseen||C.leave.unseen(q.p.pos))&&!q.p.rage){if(C.cityUnpostNpc)C.cityUnpostNpc(q.p);delete BODIES[n];return true;}return false;},
+    mark:(n,row,p)=>{const q=BODIES[n];if(here(q)&&q.p!==p&&C.cityUnpostNpc)C.cityUnpostNpc(q.p);BODIES[n]={p,row};}
+  };
+  /* WHAT A PERSON OFFERS HANGS ON THE PERSON. registerFixtures is for things: a finger on somebody's body
+     asks the body, and what stood beside it as a thing of its own (Nell's "I can drive") was never found on
+     a phone. So a row of `list` with a `ped` puts its verbs on him, once, before the street's own; the rest
+     stay things. The verbs still get the row: it is asked for again where he stands.                       */
+  F.fixtures=spec=>{
+    const I=C.interactions,row=p=>{const l=p&&p.pos&&spec.list({ped:p},p.pos.x,p.pos.z);return l&&l.find(r=>r.ped===p)||null;};
+    const hang=p=>{const h=p._offers||(p._offers={});if(h[spec.id])return;h[spec.id]=true;for(const v of spec.verbs||[])I.registerFor(p,Object.assign({},v,{prio:(v.prio||0)+30,forceYes:true,campaignSafe:true,
+      label:q=>{const r=row(q);return r?typeof v.label==="function"?v.label(r):v.label:"";},canShow:q=>{const r=row(q);return !!r&&(!v.canShow||!!v.canShow(r));},onSelect:q=>{const r=row(q);if(r)v.onSelect(r);}}));};
+    return I.registerFixtures(Object.assign({},spec,{list:(ctx,px,pz)=>{const l=spec.list(ctx,px,pz);if(!l)return null;const o=[];for(const r of l)if(r.ped)hang(r.ped);else o.push(r);return o.length?o:null;}}));
   };
   // the colours all of it is made of
   F.streetPaints=L=>({bark:L.paint(0x5a4433),barkB:L.paint(0x6d5743),snow:L.paint(0xdfe4e8),timber:L.paint(0x463a2e),plank:L.paint(0x6b5f4d),plankB:L.paint(0x564b3c),rust:L.paint(0x6e4028),rustB:L.paint(0x4c2e21),ember:L.glow(0xff6a1c,1),tyre:L.paint(0x17171a),steel:L.paint(0x4f5357),
@@ -234,7 +255,7 @@
     if(!idx.length)return null;const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.setAttribute("color",new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeBoundingSphere();
     const o=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,name:"frontier-wash"}));o.name=name;o.renderOrder=4;o.visible=false;o.userData.dynamic=true;root.add(o);WASH.push({o,x:cx/m,z:cz/m,far:far||700,n:-1});return o;
   };
-  if(C.onUpdate)C.onUpdate(41.88,()=>{if(!WASH.length)return;const n=Math.max(0,Math.min(1,((C.nightAmount||0)-.15)/.6)),p=C.player&&C.player.pos;for(const w of WASH){const on=n>0&&!!p&&!(w.o.userData.off&&w.o.userData.off())&&Math.abs(p.x-w.x)<w.far&&Math.abs(p.z-w.z)<w.far;if(w.o.visible!==on)w.o.visible=on;if(on&&Math.abs(w.n-n)>.01){w.n=n;w.o.material.color.setScalar(n);}}});
+  if(C.onUpdate)C.onUpdate(41.88,()=>{if(!WASH.length)return;const n=Math.max(0,Math.min(1,((C.litAmount||0)-.15)/.6)),p=C.player&&C.player.pos;for(const w of WASH){const on=n>0&&!!p&&!(w.o.userData.off&&w.o.userData.off())&&Math.abs(p.x-w.x)<w.far&&Math.abs(p.z-w.z)<w.far;if(w.o.visible!==on)w.o.visible=on;if(on&&Math.abs(w.n-n)>.01){w.n=n;w.o.material.color.setScalar(n);}}});
   /* A FIRE'S FLAMES: tongues that sway, tear off and thin out to nothing, eight
      moments of them worked out once (no picture file, no canvas), on three upright
      planes through one another: one draw a fire. (They were three cones, and by night

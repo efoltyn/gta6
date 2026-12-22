@@ -3098,7 +3098,7 @@
     return mesh;
   }
   function nightTick() {
-    const n = CBZ && CBZ.nightAmount != null ? CBZ.nightAmount : 0;
+    const n = CBZ && CBZ.litAmount != null ? CBZ.litAmount : 0;
     let k = (n - 0.32) / 0.3; k = k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
     NIGHT.value = k;
   }

@@ -76,7 +76,7 @@ function eyeLos(m, o) {
    at most), in a cone as wide as the round's spread. Cheap enough to ask on
    every trigger pull, which is what makes it a rule and not a report. */
 const _laneNear = [];
-function mateInLane(m, tgt) {
+function mateInLane(m, tgt, room) {              // room: m more on both sides (a gun on a roof, men running across)
   const dx = tgt.pos.x - m.pos.x, dz = tgt.pos.z - m.pos.z;
   const d = Math.hypot(dx, dz);
   if (d < 0.5) return 0;
@@ -92,7 +92,7 @@ function mateInLane(m, tgt) {
   const step = FINE * 0.9;
   for (let s = 0; s < reach + step; s += step) {
     const sc = Math.min(s, reach);
-    const a = fineNear(m.pos.x + nx * sc, m.pos.z + nz * sc, step * 0.5 + 0.62 + sc * 0.012, _laneNear);
+    const a = fineNear(m.pos.x + nx * sc, m.pos.z + nz * sc, step * 0.5 + 0.62 + (room || 0) + sc * 0.012, _laneNear);
     for (let i = 0; i < a.length; i++) {
       const o = a[i];
       if (o === m || o.dead || o.team !== m.team) continue;
@@ -100,7 +100,7 @@ function mateInLane(m, tgt) {
       const along = ox * nx + oz * nz;
       if (along < 0.8 || along > reach) continue;
       const off = ox * nz - oz * nx;                 // SIGNED: which side he is on
-      if (Math.abs(off) < 0.62 + along * 0.012 && Math.abs(off) < worstOff) {
+      if (Math.abs(off) < 0.62 + (room || 0) + along * 0.012 && Math.abs(off) < worstOff) {
         worstOff = Math.abs(off);
         worst = off >= 0 ? 1 : -1;                   // 0 means clear, +-1 the side
       }
