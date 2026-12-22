@@ -855,6 +855,7 @@
     HX: 2.15, HZ: 3.8, IH: 2.6, WT: 0.15, SL: 0.11, WALL_H: 2.64,
     DOOR: { x0: 1.0, x1: 1.9, h: 2.08 },
     WIN: { x0: -1.75, x1: -0.15, y0: 0.95, y1: 2.05 },
+    GAP: { x0: -0.9, x1: -0.5 },                // where the curtains of a let room do not meet
     PZ: -1.6, PT: 0.1, BX: 0.25,
     BDOOR: { z0: -2.65, z1: -1.8, h: 2.03 },
     BWIN: { x0: -1.5, x1: -0.9, y0: 1.72, y1: 2.12 },
@@ -1266,7 +1267,13 @@
     S.box("steel", 0.05, wh, 0.07, W.x0 - 0.02, wcy, OZ - 0.005);
     S.box("steel", 0.05, wh, 0.07, W.x1 + 0.02, wcy, OZ - 0.005);
     S.box("steel", 0.04, wh, 0.05, wcx, wcy, OZ - 0.03);
-    if (o.closed || o.let) {
+    if (o.let) {
+      // a room somebody may be in: plain glass, and curtains that do not quite meet. Stand right at it and you see in; so does whoever looks for you
+      const g = U.GAP, l = g.x0 - W.x0 + 0.03, r = W.x1 - g.x1 + 0.03;
+      wz(S, "glass", W.x0, W.x1, W.y0, W.y1, OZ - 0.045, 1);
+      S.add(pleatGeo(l, wh + 0.04, 0.045, 7), "curtain", W.x0 - 0.03 + l / 2, W.y0 - 0.02, OZ - 0.105);
+      S.add(pleatGeo(r, wh + 0.04, 0.045, 3), "curtain", W.x1 + 0.03 - r / 2, W.y0 - 0.02, OZ - 0.105);
+    } else if (o.closed) {
       wz(S, "glassDark", W.x0, W.x1, W.y0, W.y1, OZ - 0.045, 1);
       S.add(pleatGeo(ww / 2 + 0.03, wh + 0.04, 0.045, 12), "curtain", wcx - ww / 4, W.y0 - 0.02, OZ - 0.105);
       S.add(pleatGeo(ww / 2 + 0.03, wh + 0.04, 0.045, 12), "curtain", wcx + ww / 4, W.y0 - 0.02, OZ - 0.105);
@@ -1431,7 +1438,7 @@
         }
         if (c.t === "room") {
           const bx = cx0 + WT + U.HX;
-          const rec = { label: c.label, kind: c.kind || "guest", open: !!c.open, lot: toLot(bx, 0), yaw: w.at[2] };
+          const rec = { label: c.label, kind: c.kind || "guest", open: !!c.open, next: !!c.next, lot: toLot(bx, 0), yaw: w.at[2] };
           S.push(bx, 0, 0, 0);
           unitFront(S, { closed: !c.open && !c.let, let: !!c.let, label: c.label });
           if (c.sit) { lawnChair(S, 0.42, OZ + 0.42, 0.1, "chairTeal"); if (c.sit > 1) lawnChair(S, -1.98, OZ + 0.4, -0.12, "chairTeal"); }
@@ -1521,7 +1528,7 @@
       const D = U.DOOR, W = U.WIN, BD = U.BDOOR, HX = U.HX, HZ = U.HZ, OX = U.OX, OZ2 = U.OZ, IH = U.IH, PZ = U.PZ, PT = U.PT, BX = U.BX, AX = U.AX, top = H + 0.3;
       const put = function (x0, z0, x1, z1, y0, y1, noStep) { return wsolid(bx + x0, z0, bx + x1, z1, y0, y1, noStep ? { noStep: true } : null); };
       put(-OX, -OZ2, OX, -HZ, -0.4, top); put(-OX, -OZ2, -HX, OZ2, -0.4, top); put(HX, -OZ2, OX, OZ2, -0.4, top);
-      pane(put(-OX, HZ, D.x0, OZ2, -0.4, top), bx + W.x0, HZ, bx + W.x1, HZ, W.y0, W.y1, toLot); put(D.x1, HZ, OX, OZ2, -0.4, top); put(D.x0, HZ, D.x1, OZ2, D.h, top);
+      pane(put(-OX, HZ, D.x0, OZ2, -0.4, top), bx + U.GAP.x0, HZ, bx + U.GAP.x1, HZ, W.y0, W.y1, toLot); put(D.x1, HZ, OX, OZ2, -0.4, top); put(D.x0, HZ, D.x1, OZ2, D.h, top);
       put(-HX, PZ - PT, AX, PZ, 0, IH); put(BX, -HZ, AX, BD.z0, 0, IH); put(BX, BD.z1, AX, PZ - PT, 0, IH); put(BX, BD.z0, AX, BD.z1, BD.h, IH);
       const L = LAY, b = L.BED, d = L.DRESSER, t = L.TABLE;
       put(b.x0, b.z0, b.x1, b.z1, 0, 0.62);
@@ -1539,7 +1546,8 @@
       M._pendingDoors.push({ lotPt: toLot(bx + dcx, HZ + U.WT / 2), col: wsolid(bx + D.x0, HZ, bx + D.x1, OZ2, 0, D.h, { door: true }), w: D.x1 - D.x0, h: D.h, label: "Room " + rec.label, hex: 0x95170c, dir: [rx, rz], hinge: 1, side: -1, room: rec });
       const by = M.yaw + rec.yaw, bc = at((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2), hd = at(b.x0 - 1, (b.z0 + b.z1) / 2);
       beds.push({ room: rec, x: bc.x, z: bc.z, hx: hd.x - bc.x, hz: hd.z - bc.z, len: b.x1 - b.x0, yaw: by });
-      M.lets.push(rec);
+      // (the room beside the cheap one is lived in tonight: city/motelnight.js. The clerk does not let it.)
+      rec.site = M.lot; if (rec.next) M.next = rec; else M.lets.push(rec);
     }
 
     /* The breezeway: an open bay with the ice chest and the soda machine,
@@ -1946,7 +1954,7 @@
       cellsB.push({ t: "blind", w: bL - fA, wall: true, phone: true, hollow: true });
       const cellsA = [{ t: "blind", w: fB + hw, wall: "ext", front: false, hollow: true }, { t: "alcove", w: aL - fB, wall: true }];
       const open = site.noHit ? -1 : Math.min(nA - 1, 2);         // the hitman's: third along wing A
-      for (let k = 0; k < nA; k++) cellsA.push({ t: "room", w: MOD, label: String(++n), open: k === open, let: k !== open && (k === 0 || k === nA - 1), wall: k === 0 ? "stucco" : true, sit: k === 0 ? 2 : k === nA - 1 ? 1 : 0 });
+      for (let k = 0; k < nA; k++) cellsA.push({ t: "room", w: MOD, label: String(++n), open: k === open, let: k !== open && (k === 0 || k >= nA - 2), next: k === nA - 2 && k > 0 && k !== open, wall: k === 0 ? "stucco" : true, sit: k === 0 ? 2 : k === nA - 1 ? 1 : 0 });
       M.keys = n; M.hitKey = open < 0 ? -1 : (nB - 1) + open;
       // the slabs: under each wing and its walk
       deck(-hw, -hd, hw, fA + WALK);
@@ -2000,7 +2008,7 @@
       const len = offW + nR * MOD + WT, x0 = -len / 2;
       const zc = -site.hd + SB + OZ, f = zc + OZ;
       const cells = [];
-      for (let k = 0; k < nR; k++) cells.push({ t: "room", w: MOD, label: String(k + 1), open: k === 1 && !site.noHit, let: k === 0 || k === nR - 1, wall: k === 0 ? false : true, sit: k === 0 ? 1 : 0 });
+      for (let k = 0; k < nR; k++) cells.push({ t: "room", w: MOD, label: String(k + 1), open: k === 1 && !site.noHit, let: k === 0 || k >= nR - 2, next: k === nR - 2, wall: k === 0 ? false : true, sit: k === 0 ? 1 : 0 });
       M.keys = nR; M.hitKey = site.noHit ? -1 : 1;
       deck(x0, zc - OZ, x0 + len, f + WALK);
       const rx0 = x0 + offW - WT;
@@ -2076,7 +2084,8 @@
        by the office is the good one: a chain on the door and the clerk's window two
        doors down. The far one is the cheap one: a hollow door that one kick opens. */
     { let good = null, gd = 1e9; for (const r of M.lets) { const d = Math.hypot(r.walk.x - M.desk.x, r.walk.z - M.desk.z); if (d < gd) { gd = d; good = r; } }
-      for (const r of M.lets) { r.site = M.lot; r.grade = r === good && M.lets.length > 1 ? "good" : "cheap"; if (r.door) { r.door.chain = r.grade === "good"; r.door.thin = r.grade === "cheap"; } } }
+      if (M.next && M.next.door) M.next.door.thin = true;
+      for (const r of M.lets) { r.grade = r === good && M.lets.length > 1 ? "good" : "cheap"; if (r.door) { r.door.chain = r.grade === "good"; r.door.thin = r.grade === "cheap"; } } }
 
     // the hitman's room: where it is, and the stand-in that holds its place until he is in it
     for (const b of M.bays) {
@@ -2384,7 +2393,7 @@
         // a parcel of its own in the city's list, so the stories that ask for "the motel" find it
         const alongX = g.nz !== 0;
         const lot = { cx: g.x, cz: g.z, w: 2 * (alongX ? ROW.hw : ROW.hd), d: 2 * (alongX ? ROW.hd : ROW.hw), kind: "motel", district: null, grid: false, building: record(M, g.nx, g.nz, 0) };
-        M.lot = lot;
+        M.lot = lot; for (const r of M.lets.concat(M.next || [])) r.site = lot;
         signSpots(M, lot);
         if (A.lots) A.lots.push(lot);
       }

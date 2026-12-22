@@ -314,7 +314,7 @@
       // a wall between: fade to a ghost
       s.occT -= dt;
       if (s.occT <= 0) { s.occT = 0.25; s.occ = occluded(s) ? 1 : 0; }
-      if (s.occ) alpha *= 0.28;
+      if (s.occ) alpha *= s.opts && s.opts.wall ? 0.6 : 0.28;      // (wall: meant to be heard through it, city/motelnight.js)
       if (edge) alpha = Math.max(alpha, 0.8);
     }
     /* THE ANSWERS HAVE THEIR PLACE, THE WORDS STAND ABOVE IT. A line whose head

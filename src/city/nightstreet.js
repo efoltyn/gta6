@@ -163,6 +163,8 @@
          noise   (a cheap room) half the night through the wall
          tried   (a cheap room) the door was open when you woke
        grade: what the room cost (city/lodging.js): "cheap" | "good" | null.
+       next: what comes through the wall (city/motelnight.js: "" is quiet, null when
+       nobody can say and the roll decides).
        poor: you wake half rested. warned: the clerk rang before they were at
        your door. */
     night: function (s) {
@@ -172,8 +174,8 @@
         const good = s.grade === "good", cheap = s.grade === "cheap";
         if (s.hunted && s.roll < (s.kind === "own" || good ? 0.35 : cheap ? 0.8 : 0.6)) { out.event = "door"; out.warned = good; return out; }
         if (cheap) {
-          if (s.cash > 0 && s.roll > 0.9 - 0.22 * s.rough) { out.event = "tried"; out.lose = 0.3 + 0.3 * s.rough; out.tired = 20; out.poor = true; }
-          else if (s.roll2 < 0.62) { out.event = "noise"; out.tired = 28; out.poor = true; }
+          if (s.cash > 0 && s.roll > 0.92 - 0.12 * s.rough) { out.event = "tried"; out.lose = 0.3 + 0.3 * s.rough; out.tired = 20; out.poor = true; }
+          else if (s.next != null ? s.next : s.roll2 < 0.62) { out.event = "noise"; out.tired = 28; out.poor = true; }
           else out.tired = 8;
         }
         return out;
@@ -821,7 +823,8 @@
     const H = CBZ.hash01 || function () { return 0.99; };
     const who = hunters();
     const room = where.kind === "motel" && CBZ.cityLodgingRoom ? CBZ.cityLodgingRoom() : null;
-    const r = rules.night({ kind: where.kind, grade: room && room.lot === where.lot ? room.grade : null, hunted: who.length > 0 && !!doorOf(where.lot), lit: lampOnly(x, z), rough: roughAt(A, x, z), cash: g.cash | 0, roll: H(Math.round(x) + d * 3.1, Math.round(z) - d * 1.7, 401), roll2: H(Math.round(z) + d * 2.3, Math.round(x) + d * 5.9, 402) });
+    const next = room && room.lot === where.lot && CBZ.cityMotelNight ? CBZ.cityMotelNight.noise(where.lot) : null;       // who is behind the wall tonight
+    const r = rules.night({ next: next, kind: where.kind, grade: room && room.lot === where.lot ? room.grade : null, hunted: who.length > 0 && !!doorOf(where.lot), lit: lampOnly(x, z), rough: roughAt(A, x, z), cash: g.cash | 0, roll: H(Math.round(x) + d * 3.1, Math.round(z) - d * 1.7, 401), roll2: H(Math.round(z) + d * 2.3, Math.round(x) + d * 5.9, 402) });
     const out = { event: r.event, phase: null, tired: r.tired, note: null, broken: false, after: null };
     if (r.event === "rifled") {
       out.note = "Somebody has been through your pockets." + (bankTold ? "" : (g.cityBank || 0) > 0 ? " What is in the bank is still there." : " A bank would have kept it."); bankTold = true;
@@ -829,7 +832,7 @@
     } else if (r.event === "noise" || r.event === "tried") {
       // a cheap room: nobody wakes you to anything, it was just that kind of night
       out.poor = true;
-      out.note = r.event === "tried" ? "The door is open. Some of your money is gone." : ["They fought next door till four.", "A television through the wall, all night.", "Somebody walked up and down till it was light.", "The bed next door hit the wall till three."][Math.floor(hash(41) * 4) % 4];
+      out.note = r.event === "tried" ? "The door is open. Some of your money is gone." : next || ["They fought next door till four.", "A television through the wall, all night.", "Somebody walked up and down till it was light.", "A baby cried two doors down till it was light."][Math.floor(hash(41) * 4) % 4];
       out.after = function () {
         if (r.event !== "tried") return;
         const lose = Math.round((g.cash | 0) * r.lose); if (lose > 0 && CBZ.city) CBZ.city.addCash(-lose); lastCash = g.cash | 0; count.rifled = (count.rifled || 0) + 1;
