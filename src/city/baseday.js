@@ -200,5 +200,5 @@
     });
   }
   CBZ.baseDay = { rules: rules, tick: tick, release: release, phase: function () { return D.phase; }, lap: function () { return D.lap; }, squad: function (i, a) { return { i: i, row: a.row, column: a.column, phase: null, rank: { x: a.x, z: a.z, yaw: a.yaw }, drill: null, q: null }; },
-    audit: function () { const n = {}; (CBZ.cityMilitaryPersonnel || []).forEach(function (t) { const U = t && t._squad; if (U) { const k = (U.q ? U.q.act : "parade") + (t._propBed ? " in bed" : t._propSeat ? " seated" : U.there ? " there" : ""); n[k] = (n[k] | 0) + 1; } }); return { hour: CBZ.cityHour ? CBZ.cityHour() : null, phase: D.phase, men: n }; } };
+    audit: function () { const n = {}; (CBZ.cityMilitaryPersonnel || []).forEach(function (t) { const U = t && t._squad; if (U) { const k = (U.beat != null ? "patrol" : U.q ? U.q.act : "parade") + (t._propBed ? " in bed" : t._propSeat ? " seated" : U.there ? " there" : ""); n[k] = (n[k] | 0) + 1; } }); return { hour: CBZ.cityHour ? CBZ.cityHour() : null, phase: D.phase, men: n }; } };
 })();
