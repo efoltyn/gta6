@@ -417,7 +417,9 @@
      lists, city/gangs.js, were rewritten for the same reason: there it was most of them.) */
   const SOMEBODY = new Set(["Rosa Salazar", "Ray Park", "Ivy Park", "Rosa Diaz", "Ray Romano", "Ray Quinn", "Ray Boyd", "Marcus Banks", "Marcus Webb", "Marcus Stone", "Carlos Reyes", "Carlos Diaz", "Carlos Vega",
     "Carlos Costa", "Carlos Cruz", "Carlos Salas", "Omar Vega", "Omar Cruz", "Omar Reyes", "Eddie Diaz", "Eddie Reyes", "Eddie Cruz", "Nico Diaz", "Trey Boyd", "Malik Boyd", "Tyrone Boyd", "Darnell Boyd", "Cedric Boyd", "Jerome Boyd", "Marcus Boyd",
-    "Marcus Gaines", "Andre Gaines", "Reggie Gaines", "Marcus Pruitt", "Rex Reyes", "Marco Reyes", "Sal Romano"]);
+    "Marcus Gaines", "Andre Gaines", "Reggie Gaines", "Marcus Pruitt", "Rex Reyes", "Marco Reyes", "Sal Romano",
+    "Victor Reyes", "Luis Reyes", "Oscar Reyes", "Frank Reyes", "Daniel Hale", "Victor Moreau", "Luis Serrano", "Carl Banks", "Carl Boyd", "Dion Banks", "Rico Reyes", "Marco Diaz", "Gabe Diaz", "Rosa Cruz", "Sam Webb", "Nina Vega", "Omar Costa",
+    "Klaus Fischer", "Anil Kapoor", "Sanjay Kapoor", "Sanjay Gupta", "Ravi Patel", "Naomi Watanabe"]);
   CBZ.cityNamePair = function (first, list, i) {
     for (let k = 0; k < list.length && SOMEBODY.has(first + " " + list[i]); k++) i = (i + 1) % list.length;
     return first + " " + list[i];

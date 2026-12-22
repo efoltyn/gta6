@@ -223,7 +223,7 @@
     const g = (gender === "f" || gender === "m") ? gender : (r() < 0.5 ? "f" : "m");
     const firstPool = g === "f" ? cfg.firstF : cfg.firstM;
     const nm = (firstPool && firstPool.length && cfg.surnames && cfg.surnames.length)
-      ? (pick(firstPool, r()) + " " + pick(cfg.surnames, r()))
+      ? (CBZ.cityNamePair ? CBZ.cityNamePair(pick(firstPool, r()), cfg.surnames, (r() * cfg.surnames.length) | 0) : pick(firstPool, r()) + " " + pick(cfg.surnames, r()))
       : null;
     const out = { skin: skin, name: nm, gender: g };
     if (cfg.outfitPalette && cfg.outfitPalette.length) out.shirt = wroll(cfg.outfitPalette, r());

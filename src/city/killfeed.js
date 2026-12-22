@@ -43,10 +43,10 @@
   const FIRST = ["Dave", "Sam", "Nina", "Cole", "Rosa", "Marco", "Lena", "Theo",
     "Priya", "Otis", "Gabe", "Suki", "Hank", "Mara", "Dion", "Bex", "Carl",
     "Yuki", "Rico", "Faye", "Glen", "Tova", "Ned", "Pia"];
-  const LAST = ["Smith", "Cruz", "Vega", "Okoro", "Banks", "Doyle", "Tran",
+  const LAST = ["Sutter", "Cruz", "Vega", "Okoro", "Banks", "Doyle", "Tran",
     "Reyes", "Stone", "Marsh", "Webb", "Costa", "Boyd", "Quinn", "Diaz",
     "Sava", "Hollis", "Vance", "Petrov", "Abara"];
-  function crowdName() { return FIRST[(Math.random() * FIRST.length) | 0] + " " + LAST[(Math.random() * LAST.length) | 0]; }
+  function crowdName() { const f = FIRST[(Math.random() * FIRST.length) | 0], i = (Math.random() * LAST.length) | 0; return CBZ.cityNamePair ? CBZ.cityNamePair(f, LAST, i) : f + " " + LAST[i]; }
 
   // is a 5★ AIR ATTACK live? (aircraft.js fields jets + missiles at wanted>=5).
   // The module keeps its gunship/missile state private, so feature-detect off
