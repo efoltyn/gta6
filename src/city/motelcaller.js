@@ -11,7 +11,8 @@
 
      hunters  the crew or the man you robbed who is after you
      police   you are wanted. A cheap clerk tells them sooner; the good one rings
-              you first, and you have the length of the walk
+              you first, and you have the length of the walk. At three stars one
+              of them stands behind the bathroom window
      thief    he tries a cheap lock because he thinks nobody is in
      help     the woman next door (city/motelnight.js), and then the man
      askers   two men who look for whoever is next door
@@ -50,6 +51,7 @@
 
   // in the room's own metres (city/motel.js U: the door x 1.0..1.9 in the front wall at z = 3.8, the bathroom behind x = 0.25, z < -1.6)
   const OUT = [[1.45, 4.75], [0.35, 5.0], [2.5, 5.2]], SILL = [1.4, 3.1], ROOM = [0.75, 1.2], DEEP = [0.75, -0.6], BATH = [0.75, -2.25], TUB = [-0.45, -2.35], BED = [0.3, 1.1];
+  const BACK = [1.2, -5.6];                                 // behind the bathroom window (city/motelwindow.js)
   const KNOCK = 4.2, LAST = 3;
 
   const SAY = {
@@ -108,7 +110,9 @@
     if (k.kind === "hunters") {
       const A = CBZ.city && CBZ.city.arena; k.men = (who || []).filter(function (p) { return p && !p.dead; }); k.gang = !!(k.men[0] && k.men[0].gang); if (!k.gang) k.lines = SAY.owed;
       for (let i = 0; i < k.men.length; i++) { const p = k.men[i], q = N().at(k.r, OUT[i % 3]); p.pos.x = q.x; p.pos.z = q.z; p.pos.y = A && A.groundHeightAt ? +A.groundHeightAt(q.x, q.z) || k.r.gy || 0 : k.r.gy || 0; if (p.group && p.group.position !== p.pos) p.group.position.set(p.pos.x, p.pos.y, p.pos.z); p.path = null; p.rage = null; }
-    } else if (k.kind === "police") { for (let i = 0; i < 2; i++) { const c = officer(call, i); if (c) k.men.push(c); } }
+    } else if (k.kind === "police") { for (let i = 0; i < 2; i++) { const c = officer(call, i); if (c) k.men.push(c); }
+      // three stars: one of them goes round the back first
+      if ((g.wanted | 0) >= 3) { const c = officer(call, 2); if (c) { const q = N().at(k.r, BACK); c.pos.x = q.x; c.pos.z = q.z; if (c.group && c.group.position !== c.pos) c.group.position.set(q.x, c.pos.y, q.z); c._post = null; k.back = c; k.men.push(c); } } }
     else if (k.kind === "thief") { k.hired = true; const p = hire(call, 0, { job: "burglar", archetype: "thug", wealth: 0.1, aggr: 0.4, armed: h < 0.3, weapon: h < 0.3 ? "Knife" : undefined }); if (p) k.men.push(p); }
     else if (k.kind === "askers") { k.hired = true; for (let i = 0; i < 2; i++) { const p = hire(call, i, { job: "collector", archetype: "gangster", wealth: 0.5, aggr: 0.7, armed: true, weapon: "Pistol" }); if (p) k.men.push(p); } }
     else if (k.kind === "help") { const T = CBZ.cityMotelNight.take(call.lot); if (T && T.length === 2) { k.men = [T[1]]; k.him = T[0]; const q = N().at(k.r, OUT[0]); T[1].pos.x = q.x; T[1].pos.z = q.z; } }
@@ -239,7 +243,8 @@
     if (K.ph === "next") { next(dt); return; }
     if (K.ph === "shelter") { shelter(dt); return; }
     if (K.ph === "fetched") { fetched(); return; }
-    if (K.ph !== "in") for (let i = 0; i < K.men.length; i++) go(K.men[i], r, OUT[i % 3], 1.4, face);
+    if (K.back) go(K.back, r, BACK, 1.4, Math.atan2(-r.nz, r.nx) + (r.nx ? 0.3 : -0.3));
+    if (K.ph !== "in") for (let i = 0; i < K.men.length; i++) if (K.men[i] !== K.back) go(K.men[i], r, OUT[i % 3], 1.4, face);
 
     if (K.ph === "wait") { if (K.t >= K.wait) phase(K.kind === "thief" ? "pick" : "knock"); return; }
     // you came out to them, or they see you outside
@@ -269,7 +274,7 @@
   function inside(a) {
     const r = K.r, into = Math.atan2(-r.nx, -r.nz), t = K.t, thief = K.kind === "thief", v = thief ? 1.1 : 2.2;
     const leg = t < 1.6 ? [SILL, into] : t < 3.4 ? [ROOM, into] : t < 5.2 ? [thief ? BED : ROOM, into + Math.PI] : t < 7 ? [DEEP, into] : t < 9 ? [BATH, Math.atan2(-r.nz, r.nx)] : null;
-    for (let i = 1; i < K.men.length; i++) go(K.men[i], r, t < 3 ? OUT[i % 3] : [1.45, 4.25], 1.4, into);
+    for (let i = 1; i < K.men.length; i++) if (K.men[i] !== K.back) go(K.men[i], r, t < 3 ? OUT[i % 3] : [1.45, 4.25], 1.4, into);
     if (leg) { go(a, r, leg[0], v, leg[1]); for (const p of K.men) if (sees(p)) { found(p); return; } return; }
     if (K.kind === "askers") { speak(a, "Nobody. Next door, then."); toNext(); return; }
     if (thief) { done("he found nothing"); return; }

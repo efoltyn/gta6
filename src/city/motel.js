@@ -859,6 +859,7 @@
     PZ: -1.6, PT: 0.1, BX: 0.25,
     BDOOR: { z0: -2.65, z1: -1.8, h: 2.03 },
     BWIN: { x0: -1.5, x1: -0.9, y0: 1.72, y1: 2.12 },
+    BOUT: { x0: -1.65, x1: -0.9, y0: 1.2, y1: 2.08 },          // over the tub of a room somebody may sleep in: a sash a man gets through (city/motelwindow.js)
   };
   U.OX = U.HX + U.WT; U.OZ = U.HZ + U.WT; U.AX = U.BX + U.PT;
   U.MOD = 2 * U.HX + U.WT; U.DEP = 2 * U.OZ;
@@ -902,7 +903,7 @@
 
   /* The inside faces of a unit: carpet, tile, ceiling, paper, the two
      partitions that make the bathroom, baseboards, casings. */
-  function unitShell(S) {
+  function unitShell(S, out) {
     const HX = U.HX, HZ = U.HZ, IH = U.IH, PZ = U.PZ, PT = U.PT, BX = U.BX, AX = U.AX, WT = U.WT;
     const D = U.DOOR, W = U.WIN, BD = U.BDOOR;
     // floors (>= 12 mm over concrete slab to prevent z-fighting)
@@ -930,7 +931,16 @@
       fn(S, "bathPaint", a0, a1, Math.max(lo, TH), IH, at, face);
     }
     bathWall(wx, -HZ, PZ - PT, -HX, 1);
-    bathWall(wz, -HX, BX, -HZ, 1);
+    if (!out) bathWall(wz, -HX, BX, -HZ, 1);
+    else {
+      // round a window that opens: the tile below and beside it, the paint above, the thickness of the wall
+      const o = U.BOUT, ow = o.x1 - o.x0, ox = (o.x0 + o.x1) / 2, oz = -HZ - WT / 2;
+      wz(S, "wallTile", -HX, BX, 0, o.y0, -HZ, 1);
+      for (const q of [[-HX, o.x0], [o.x1, BX]]) { wz(S, "wallTile", q[0], q[1], o.y0, TH, -HZ, 1); wz(S, "bathPaint", q[0], q[1], TH, IH, -HZ, 1); }
+      wz(S, "bathPaint", o.x0, o.x1, o.y1, IH, -HZ, 1);
+      S.box("baseboard", ow + 0.12, 0.03, WT + 0.06, ox, o.y0 - 0.012, oz + 0.02); S.box("baseboard", ow, 0.02, WT, ox, o.y1 - 0.008, oz);
+      for (const x of [o.x0 + 0.008, o.x1 - 0.008]) S.box("baseboard", 0.02, o.y1 - o.y0, WT, x, (o.y0 + o.y1) / 2, oz);
+    }
     bathWall(wz, -HX, BX, PZ - PT, -1);
     bathWall(wx, -HZ, BD.z0, BX, -1);
     bathWall(wx, BD.z1, PZ - PT, BX, -1);
@@ -993,7 +1003,7 @@
   }
 
   /* The bathroom's fixtures and the vanity in the dressing alcove. */
-  function unitBath(S) {
+  function unitBath(S, out) {
     const HX = U.HX, HZ = U.HZ, PZ = U.PZ, PT = U.PT, BX = U.BX;
     const T = LAY.TUB, tl = T.x1 - T.x0, tw = T.z1 - T.z0, tcx = (T.x0 + T.x1) / 2, tcz = (T.z0 + T.z1) / 2;
     // the tub: a floor and four walls, so it is hollow
@@ -1031,8 +1041,10 @@
     S.add(new THREE.CylinderGeometry(0.11, 0.09, 0.26, 12), "plastic", -1.92, 0.13, PZ - PT - 0.18);
     // the frosted window over the tub
     const BW = U.BWIN, bwx = (BW.x0 + BW.x1) / 2, bwy = (BW.y0 + BW.y1) / 2;
-    S.box("baseboard", BW.x1 - BW.x0 + 0.08, BW.y1 - BW.y0 + 0.08, 0.02, bwx, bwy, -HZ + 0.008);
-    wz(S, "glassFrost", BW.x0, BW.x1, BW.y0, BW.y1, -HZ + 0.02, 1);
+    if (!out) {
+      S.box("baseboard", BW.x1 - BW.x0 + 0.08, BW.y1 - BW.y0 + 0.08, 0.02, bwx, bwy, -HZ + 0.008);
+      wz(S, "glassFrost", BW.x0, BW.x1, BW.y0, BW.y1, -HZ + 0.02, 1);
+    }
     // the vanity: a cabinet on a toe kick, the top, a basin sunk in it, the tap, the mirror
     const V = LAY.VANITY, vcx = (V.x0 + V.x1) / 2, vcz = (V.z0 + V.z1) / 2, vw = V.x1 - V.x0;
     S.box("black", vw - 0.08, 0.1, 0.36, vcx, 0.05, vcz - 0.02);
@@ -1305,12 +1317,14 @@
     S.add(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 14), "lampOn", dcx, H - 0.011, OZ + 0.8);
     S.add(new THREE.CylinderGeometry(0.11, 0.11, 0.012, 14), "steel", dcx, H - 0.005, OZ + 0.8);
     // the rear wall's frosted window, from outside
-    const BW = U.BWIN, bwx = (BW.x0 + BW.x1) / 2, bwy = (BW.y0 + BW.y1) / 2;
+    const BW = o.let ? U.BOUT : U.BWIN, bwx = (BW.x0 + BW.x1) / 2, bwy = (BW.y0 + BW.y1) / 2;
     const bw = BW.x1 - BW.x0, bh = BW.y1 - BW.y0;
     S.box("steel", bw + 0.1, 0.05, 0.07, bwx, BW.y1 + 0.025, -OZ - 0.03); S.box("steel", bw + 0.16, 0.05, 0.1, bwx, BW.y0 - 0.025, -OZ - 0.04);
     S.box("steel", 0.05, bh, 0.07, BW.x0 - 0.025, bwy, -OZ - 0.03); S.box("steel", 0.05, bh, 0.07, BW.x1 + 0.025, bwy, -OZ - 0.03);
-    S.box("steel", 0.035, bh, 0.05, bwx, bwy, -OZ - 0.03);
-    wz(S, "glassFrost", BW.x0, BW.x1, BW.y0, BW.y1, -OZ - 0.012, -1);
+    if (!o.let) {
+      S.box("steel", 0.035, bh, 0.05, bwx, bwy, -OZ - 0.03);
+      wz(S, "glassFrost", BW.x0, BW.x1, BW.y0, BW.y1, -OZ - 0.012, -1);
+    }
     // a vent stack over the bathroom
     S.add(new THREE.CylinderGeometry(0.04, 0.04, 0.42, 8), "galv", -0.25, H + 0.16 + 0.21, -U.HZ + 0.3);
     S.add(new THREE.CylinderGeometry(0.07, 0.07, 0.02, 8), "galv", -0.25, H + 0.16 + 0.43, -U.HZ + 0.3);
@@ -1410,7 +1424,10 @@
       S.push(w.at[0], SL, w.at[1], w.at[2]); I.push(w.at[0], SL, w.at[1], w.at[2]); R.push(w.at[0], SL, w.at[1], w.at[2]);
       const T = 0.14;
       // the rear wall, and the two end walls where the wing has them
-      S.box("stucco", w.rear[1] - w.rear[0], H, T, (w.rear[0] + w.rear[1]) / 2, H / 2, -OZ + T / 2);
+      { const o = U.BOUT, z = -OZ + T / 2; let from = w.rear[0], cx = w.x0;
+        const strip = function (a, b, y0, y1) { if (b - a > 0.001) S.box("stucco", b - a, y1 - y0, T, (a + b) / 2, (y0 + y1) / 2, z); };
+        for (const c of w.cells) { if (c.let) { const bx = cx + WT + U.HX; strip(from, bx + o.x0, 0, H); strip(bx + o.x0, bx + o.x1, 0, o.y0); strip(bx + o.x0, bx + o.x1, o.y1, H); from = bx + o.x1; } cx += c.w; }
+        strip(from, w.rear[1], 0, H); }
       // the brick course runs right round the building
       S.box("brick", w.rear[1] - w.rear[0], BH, 0.03, (w.rear[0] + w.rear[1]) / 2, BH / 2, -OZ - 0.015);
       S.box("concrete", w.rear[1] - w.rear[0], 0.05, 0.07, (w.rear[0] + w.rear[1]) / 2, BH + 0.02, -OZ - 0.03, -0.25, 0, 0);
@@ -1444,7 +1461,7 @@
           if (c.sit) { lawnChair(S, 0.42, OZ + 0.42, 0.1, "chairTeal"); if (c.sit > 1) lawnChair(S, -1.98, OZ + 0.4, -0.12, "chairTeal"); }
           S.pop();
           if (c.let) {
-            R.push(bx, 0, 0, 0); unitShell(R); unitBath(R); unitFurniture(R, {}); R.pop();
+            R.push(bx, 0, 0, 0); unitShell(R, true); unitBath(R, true); unitFurniture(R, {}); R.pop();
             letRoom(rec, bx, wsolid, toLot, wc, ws);
           } else if (!c.open) {
             I.push(bx, 0, 0, 0); unitShell(I); unitBath(I); unitFurniture(I, {}); I.pop();
@@ -1527,7 +1544,10 @@
     function letRoom(rec, bx, wsolid, toLot, wc, ws) {
       const D = U.DOOR, W = U.WIN, BD = U.BDOOR, HX = U.HX, HZ = U.HZ, OX = U.OX, OZ2 = U.OZ, IH = U.IH, PZ = U.PZ, PT = U.PT, BX = U.BX, AX = U.AX, top = H + 0.3;
       const put = function (x0, z0, x1, z1, y0, y1, noStep) { return wsolid(bx + x0, z0, bx + x1, z1, y0, y1, noStep ? { noStep: true } : null); };
-      put(-OX, -OZ2, OX, -HZ, -0.4, top); put(-OX, -OZ2, -HX, OZ2, -0.4, top); put(HX, -OZ2, OX, OZ2, -0.4, top);
+      // the rear wall round the bathroom window: a sill, a lintel, and the sash itself while it is shut
+      const O = U.BOUT; put(-OX, -OZ2, O.x0, -HZ, -0.4, top); put(O.x1, -OZ2, OX, -HZ, -0.4, top); put(O.x0, -OZ2, O.x1, -HZ, -0.4, O.y0); put(O.x0, -OZ2, O.x1, -HZ, O.y1, top);
+      const shut = wsolid(bx + O.x0, -OZ2, bx + O.x1, -HZ, O.y0, O.y1, { noLook: true });
+      put(-OX, -OZ2, -HX, OZ2, -0.4, top); put(HX, -OZ2, OX, OZ2, -0.4, top);
       pane(put(-OX, HZ, D.x0, OZ2, -0.4, top), bx + U.GAP.x0, HZ, bx + U.GAP.x1, HZ, W.y0, W.y1, toLot); put(D.x1, HZ, OX, OZ2, -0.4, top); put(D.x0, HZ, D.x1, OZ2, D.h, top);
       put(-HX, PZ - PT, AX, PZ, 0, IH); put(BX, -HZ, AX, BD.z0, 0, IH); put(BX, BD.z1, AX, PZ - PT, 0, IH); put(BX, BD.z0, AX, BD.z1, BD.h, IH);
       const L = LAY, b = L.BED, d = L.DRESSER, t = L.TABLE;
@@ -1540,6 +1560,11 @@
       const at = function (x, z) { const q = toLot(bx + x, z), v = WL(q[0], q[1]); return { x: v.x, z: v.z }; };
       const dcx = (D.x0 + D.x1) / 2;
       rec.let = true;
+      { const c = (O.x0 + O.x1) / 2, h = O.y1 - O.y0, sw = O.x1 - O.x0, B = new Batch(), g = new THREE.Group();
+        for (const s of [-1, 1]) { B.box("steel", 0.04, h, 0.03, s * (sw / 2 - 0.02), h / 2, 0); B.box("steel", sw - 0.08, 0.04, 0.03, 0, h / 2 + s * (h / 2 - 0.02), 0); }
+        wz(B, "glassFrost", -sw / 2 + 0.03, sw / 2 - 0.03, 0.03, h - 0.03, 0.004, 1); wz(B, "glassFrost", -sw / 2 + 0.03, sw / 2 - 0.03, 0.03, h - 0.03, -0.004, -1);
+        B.finish(g, own, {}); const lp = toLot(bx + c, -HZ - U.WT / 2); g.position.set(lp[0], SL + O.y0, lp[1]); g.rotation.y = rec.yaw; G.add(g);
+        rec.sash = { g: g, col: shut, y: SL + O.y0, up: h - 0.1, open: false, tub: at(c, -HZ + 0.42), out: at(c, -OZ2 - 0.95), top: site.gy + SL + L.TUB.h, room: rec }; }
       rec.walk = at(dcx, OZ2 + 0.75); rec.step = at(dcx - 0.25, HZ - 0.75); rec.hide = at(0.75, -0.35); rec.door = null;     // outside the door, just inside it (clear of the luggage rack), out of its line
       // along the row, in the world: the wing's own x axis on the lot, turned with the lot
       const rx = wc * co - ws * si, rz = -wc * si - ws * co;

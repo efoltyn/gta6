@@ -84,7 +84,7 @@
   }
 
   // the doors that were kicked in last night have been seen to
-  function mend(M) { for (const r of M ? M.lets.concat(M.next || []) : []) { const d = r.door; if (d) { d.forced = false; d.unlocked = false; d.kicks = 0; } } }
+  function mend(M) { for (const r of M ? M.lets.concat(M.next || []) : []) { const d = r.door; if (d) { d.forced = false; d.unlocked = false; d.kicks = 0; } if (r.sash && CBZ.cityMotelWindow) CBZ.cityMotelWindow.shut(r); } }
 
   // the room's own metres -> the world (its front points along nx, nz)
   function at(r, q) { return { x: r.x + r.nz * q[0] + r.nx * q[1], z: r.z - r.nx * q[0] + r.nz * q[1] }; }
