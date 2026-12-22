@@ -10530,7 +10530,11 @@
     if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush();
   };
   // the module lists a streamed job writes to (freed with it)
-  if (CBZ.streamBus) { CBZ.streamBus(cityGlass, "cityGlass"); CBZ.streamBus(cityDoors, "cityDoors"); }
+  if (CBZ.streamBus) {
+    CBZ.streamBus(cityGlass, "cityGlass"); CBZ.streamBus(cityDoors, "cityDoors");
+    // (every pool of panes, window bars and bricks ever made stood in these: core/citystream.js letGo)
+    CBZ.streamBus(glassPools, "glassPools"); CBZ.streamBus(litPools, "litPools"); CBZ.streamBus(masonryPools, "masonryPools");
+  }
   // a freed job's broken panes take their teeth and their windows' rooms out
   // of the shared pools (those outlive every job)
   if (CBZ.streamBusHook) CBZ.streamBusHook({

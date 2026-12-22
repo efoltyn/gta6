@@ -595,6 +595,9 @@
   function releaseGPU(o, away) {
     o.traverse(function (c) {
       const g = c.geometry;
+      // (a pool's places are its own, whatever shape it wears: three keeps them, in JS and on
+      // the card, until the pool itself is disposed; its next draw sends them again)
+      if (c.isInstancedMesh && c.dispose && c.instanceMatrix && c.instanceMatrix.array) c.dispose();
       /* A MERGED MESH WHOSE ONLY COPY IS THE GPU'S (freeStaticArrays), in a job
          that is parked for good and never freed: read back a piece at a time
          and packed (core/batch.js's queue, as core/farcull.js evicts a far
@@ -929,6 +932,36 @@
     if (job.pure) { job.objs = null; job.cols = job.plats = null; job.los = null; job.state = "queued"; }
     else job.state = "parked";
   }
+  /* A DISTRICT THAT IS FREED LETS GO OF ITS THINGS. One list somewhere that still
+     knows one window of it held all of it: a window knows its parent, the parent all
+     its children, a child its corners, a building its hundred records. Two trips
+     from downtown to Fort Brandt and Kingsport and back left 87 MB of arrays behind
+     (a phone, weighed 20 Dec), most of them merged walls of districts that were gone;
+     among the lists were every pool of window bars ever made (city/buildings.js),
+     the lifts, and people still sitting on chairs that had left the world.
+     So the tree is taken apart: nobody in it knows anybody, and what weighs is taken
+     out of every hand. Whoever finds a stale piece finds an empty one.
+     A PERSON IS NOT A PIECE OF A HOUSE. A body that hangs in the tree (a clerk on his
+     chair, entities/npclife.js) keeps his own; his chair has no house any more, and
+     that is how his keeper knows. */
+  let NIL = null, NILM = null;
+  function nothing() {
+    const T = window.THREE;
+    if (!NIL) { NIL = new T.BufferGeometry(); NIL.setAttribute("position", new T.BufferAttribute(new Float32Array(0), 3)); NIL._shared = true; NIL.name = "freed"; NIL.boundingBox = new T.Box3(new T.Vector3(), new T.Vector3()); NIL.boundingSphere = new T.Sphere(new T.Vector3(), 0); NILM = new T.InstancedBufferAttribute(new Float32Array(0), 16); }
+    return NIL;
+  }
+  function isBody(o) { const u = o.userData; return !!(u && (u.charRig || u.humanScale || u.characterMetric)); }
+  function letGo(top) {
+    const st = [top], all = [];
+    while (st.length) { const o = st.pop(), ch = o.children; all.push(o); for (let i = 0; i < ch.length; i++) if (!isBody(ch[i])) st.push(ch[i]); }
+    for (let i = 0; i < all.length; i++) {
+      const o = all[i];
+      if (o.isInstancedMesh) { o.count = 0; o.instanceMatrix = (nothing(), NILM); o.instanceColor = null; if (o.dispose) o.dispose(); }
+      if (o.geometry) { o.geometry = nothing(); o._cbzPk = undefined; }
+      o.parent = null; o.children = []; o.visible = false; o.userData = { _cbzFreed: true };
+    }
+    return all.length;
+  }
   /* FREE a far job: everything it made goes, and it is queued to run again.
      Materials are left alone (they are cached and shared across builds). */
   function childrenOf(job) { const out = []; for (const j of jobs) if (j.parent === job) out.push(j); return out; }
@@ -998,6 +1031,8 @@
     for (const b of job.bus || []) dropItems(b.arr, b.items);
     for (const k of job.hooks || []) { try { k.h.drop(k.items); } catch (e) {} }
     job.hooks = null;
+    let n = 0; for (const it of job.objs || []) if (it.o) n += letGo(it.o);
+    CBZ.streamStats.letGo = (CBZ.streamStats.letGo || 0) + n;
     // (frame work a job registered is left running: a builder's first run can
     // wire a whole system's tick once, and its lists are what just emptied)
     job.objs = null; job.cols = job.plats = null; job.los = null; job.bus = null;

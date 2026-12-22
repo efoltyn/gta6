@@ -2943,6 +2943,7 @@
 
   // PUBLIC: the built lifts (minimap markers / missions can target a roof)
   CBZ.cityElevators = function () { return elevators; };
+  if (CBZ.streamBus) CBZ.streamBus(elevators, "elevators");       // (a freed district's lifts go with it)
   // does this building's walk-in lift stop at (walk surface) y? realestate.js
   // asks before offering its menu shortcut to a penthouse the lift reaches.
   CBZ.cityLiftServes = function (b, y) {

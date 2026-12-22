@@ -210,6 +210,8 @@
     if (drivingFast) return;
     if (building) { stepBuild(hot ? SLICE_MS : 0.6); return; }
     if (gridQueue) { stepGrids(hot ? SLICE_MS : 0.6); return; }
+    // (two minutes without a shot: the list lets go of what it names)
+    if (cur && t - lastShotT > 120 && !building) { cur = null; gridQueue = null; return; }
     if (!cur) { if (hot && CBZ.scene && CBZ.game && CBZ.game.state === "playing") startBuild(); return; }
     if (hot && (t - cur.t > REFRESH || (P && P.pos && Math.max(Math.abs(P.pos.x - cur.x), Math.abs(P.pos.z - cur.z)) > REACH * 0.5))) startBuild();
   };
