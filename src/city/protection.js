@@ -1490,33 +1490,49 @@
     }
     return MS.overrun;
   }
+  /* WHO HOLDS THE GATE, FROM THE ROSTER. The crowd's rules (president_public.js
+     tickProtest, mob.js) ask this and break the gate when `alive` is two or
+     less. It counted BODIES: an officer not made yet (you were in town, or the
+     term had just begun), swept, or on his way out for the crowd read as dead,
+     and a calm protest walked through a fully manned gate.
+       total   posts on duty at the gate now (the three officers, the two lane
+               men in a lockdown, the six along the pen for a crowd, and a wall
+               patrol near enough to help)
+       alive   of those, whose man is not dead, and not knocked out or bleeding
+               on the ground (a fallen man counts again when his relief is there)
+       onPost  standing at the post; with nobody near enough to see the gate,
+               every living man is
+       coming  alive and on the way: walking to his post, or called
+       guards  the bodies there are, nearest the gate first */
+  function fallen(q) {
+    if (!q) return false;
+    if (q.dead || q.ko > 0) return true;
+    try { return !!(CBZ.vitals && CBZ.vitals.state && CBZ.vitals.state(q) !== "ok"); } catch (e) { return false; }
+  }
   function gateDefenseCount() {
     const G = MS.sec && MS.sec.gate;
     const gx = G ? G.x : (MS.site ? MS.site.cx : 0);
     const gz = G ? G.z : (MS.site && MS.site.rect ? MS.site.rect.maxZ : 0);
-    let gateAndPenAlive = 0, total = 0;
+    let total = 0, alive = 0, onPost = 0, coming = 0;
     const list = [];
     for (let i = 0; i < MS.units.length; i++) {
-      const u = MS.units[i];
-      if (!u || (u.role !== "gate" && u.role !== "pen" && u.role !== "patrol")) continue;
-      const living = !!(u.ped && !u.ped.dead);
-      if (u.role === "gate" || u.role === "pen") {
-        if (onDuty(u) || living) total++;
-        if (living) {
-          gateAndPenAlive++;
-          list.push({ ped: u.ped, d: hyp(u.ped.pos.x, u.ped.pos.z, gx, gz) });
-        }
-      } else if (u.role === "patrol" && living) {
-        const d = hyp(u.ped.pos.x, u.ped.pos.z, gx, gz);
-        if (d <= 45) {
-          total++;
-          list.push({ ped: u.ped, d: d });
-        }
+      const u = MS.units[i], q = u.ped;
+      if (u.role === "patrol") {
+        if (!q || q.dead) continue;
+        const d = hyp(q.pos.x, q.pos.z, gx, gz);
+        if (d > 45) continue;
+        total++; if (!fallen(q)) { alive++; onPost++; list.push({ ped: q, d: d }); }
+        continue;
       }
+      if (u.role !== "gate" || !onDuty(u)) continue;
+      total++;
+      if (u.lost || fallen(q)) continue;
+      alive++;
+      if (q ? hyp(q.pos.x, q.pos.z, u.x, u.z) < 8 : !MS.live) onPost++; else coming++;
+      if (q) list.push({ ped: q, d: hyp(q.pos.x, q.pos.z, gx, gz) });
     }
     list.sort(function (a, b) { return a.d - b.d; });
-    const guards = list.map(function (it) { return it.ped; });
-    return { alive: guards.length, gateAlive: gateAndPenAlive, total: total, guards: guards, overrun: MS.overrun, live: MS.live };
+    return { total: total, alive: alive, onPost: onPost, coming: coming, guards: list.map(function (it) { return it.ped; }), gateAlive: alive, overrun: MS.overrun, live: MS.live };
   }
   function crossCheck(G, p, sideNow, sidePrev, playerIsPres) {
     if (!(sidePrev > 0 && sideNow < 0)) return;              // inbound across the screening line only
