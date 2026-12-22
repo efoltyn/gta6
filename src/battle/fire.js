@@ -68,6 +68,8 @@ function terrainBlocked(ax, ay, az, bx, by, bz, ground) {
 // at 1.35; a wolf looks from half a metre and a giraffe from four — the
 // measured box each beast carries says so, and the default is the man.
 function eyeLos(m, o) {
+  // (the host's own man in the dark: made out from so far off and no farther. city/armyrealm.js CW_YOU.seenR)
+  if (o.hostActor && o.seenR < 1e8 && Math.hypot(o.pos.x - m.pos.x, o.pos.z - m.pos.z) > o.seenR) return false;
   const ay = m.pos.y + (m.eyeH || 1.52), by = o.pos.y + (o.losY || 1.35);
   if (HOST.segmentBlocked(m.pos.x, ay, m.pos.z, o.pos.x, by, o.pos.z)) return false;
   return !(HOST.terrainLos && terrainBlocked(m.pos.x, ay, m.pos.z, o.pos.x, by, o.pos.z));
@@ -76,7 +78,7 @@ function eyeLos(m, o) {
    at most), in a cone as wide as the round's spread. Cheap enough to ask on
    every trigger pull, which is what makes it a rule and not a report. */
 const _laneNear = [];
-function mateInLane(m, tgt) {
+function mateInLane(m, tgt, room) {              // room: m more on both sides (a gun on a roof, men running across)
   const dx = tgt.pos.x - m.pos.x, dz = tgt.pos.z - m.pos.z;
   const d = Math.hypot(dx, dz);
   if (d < 0.5) return 0;
@@ -92,7 +94,7 @@ function mateInLane(m, tgt) {
   const step = FINE * 0.9;
   for (let s = 0; s < reach + step; s += step) {
     const sc = Math.min(s, reach);
-    const a = fineNear(m.pos.x + nx * sc, m.pos.z + nz * sc, step * 0.5 + 0.62 + sc * 0.012, _laneNear);
+    const a = fineNear(m.pos.x + nx * sc, m.pos.z + nz * sc, step * 0.5 + 0.62 + (room || 0) + sc * 0.012, _laneNear);
     for (let i = 0; i < a.length; i++) {
       const o = a[i];
       if (o === m || o.dead || o.team !== m.team) continue;
@@ -100,7 +102,7 @@ function mateInLane(m, tgt) {
       const along = ox * nx + oz * nz;
       if (along < 0.8 || along > reach) continue;
       const off = ox * nz - oz * nx;                 // SIGNED: which side he is on
-      if (Math.abs(off) < 0.62 + along * 0.012 && Math.abs(off) < worstOff) {
+      if (Math.abs(off) < 0.62 + (room || 0) + along * 0.012 && Math.abs(off) < worstOff) {
         worstOff = Math.abs(off);
         worst = off >= 0 ? 1 : -1;                   // 0 means clear, +-1 the side
       }
@@ -531,7 +533,11 @@ function fireShot(m, tgt, r) {
   let hold = 0;
   // a trained man holds over past his zero (and a sniper dials every shot);
   // inside it he holds centre and lives with the few centimetres
-  if (A.T.holdOver && (g.dial || hd > g.zero * 0.85)) {
+  /* ...if it IS a few centimetres. A rifle zeroed at 300 m is 15 off at the most; a mount is zeroed at 800, and
+     at 170 m a coax went 1.45 m over the mark, a .50 1.1 m: every machine gun on every hull fired over
+     everybody's head from sixty metres out to seven hundred and fifty (170 rounds of a Bradley's: 147 of
+     them within 35 cm of a man's middle to the side, not one below his hat). */
+  if (m.vehicle || A.T.holdOver && (g.dial || hd > g.zero * 0.85 || Math.abs(poiTrue) > 0.2)) {
     const est = Math.max(1, hd * (1 + B.gauss(lcg) * A.T.rangeErr * (g.dial ? 0.35 : 1)));
     hold = -B.poi(A.v0, A.k, est, g.zero, g.sightH);
   }

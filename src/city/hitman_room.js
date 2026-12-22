@@ -812,6 +812,7 @@
      ================================================================ */
   function disposeBuilt() {
     if (!B) return;
+    if (CBZ.losWallsDrop) CBZ.losWallsDrop(B);
     const cols = CBZ.colliders;
     if (cols) for (let i = cols.length - 1; i >= 0; i--) if (cols[i] && cols[i]._hmRoom) cols.splice(i, 1);
     if (CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
@@ -863,6 +864,7 @@
     solid(LAY.TUB.x0, LAY.TUB.z0, LAY.TUB.x1, LAY.TUB.z1, 0, LAY.TUB.h, "tub").noStep = true;
     solid(LAY.TOILET.x - 0.23, -HZ, LAY.TOILET.x + 0.23, LAY.TOILET.z + 0.34, 0, 0.8, "toilet").noStep = true;
     solid(LAY.VANITY.x0, LAY.VANITY.z0, LAY.VANITY.x1, LAY.VANITY.z1, 0, LAY.VANITY.top, "vanity");
+    if (CBZ.losWalls) CBZ.losWalls(B, (CBZ.colliders || []).filter(function (c) { return c && c._hmRoom && c._hmTag === "wall"; }));        // (a look and a round stop at them too)
     if (CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
   }
   function setDoorCollider(closed) {

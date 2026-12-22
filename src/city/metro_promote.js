@@ -263,6 +263,7 @@
     for (const c of b.colliders || []) cols.add(c);
     for (const p of b.platforms || []) plats.add(p);
     for (const m of b.losMeshes || []) los.add(m);
+    for (const m of (b.group && b.group._losWalls) || []) los.add(m);
     for (const dr of b.doors || []) { dr.demolished = true; if (dr.col) cols.add(dr.col); dr.colIn = false; }
     if (CBZ.structuralTakeOut) CBZ.structuralTakeOut(cols, plats, los);
     else if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(cols);

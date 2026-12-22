@@ -13,10 +13,15 @@
    HE SEES WHAT HE COULD SEE. Forward and to the sides, not behind him: for that he
    has to look round, and a rookie seldom does. What he does not see he remembers
    for a few seconds, where you were going, and then he looks for you.
+   THE GROUND TELLS HIM. Whoever is sent up hears over the radio where you are, every few
+   seconds, until he sees you himself (world.told), and goes there. (His eye reaches 2800 m;
+   a man who took off four kilometres from you had never seen you, knew nothing, and flew
+   straight on for good: 40 to 85 km in three minutes.)
    WHAT HE WANTS. Get behind you, guns on (attack). When he has turned himself slow or
    gains nothing any more: away, nose down, get the speed back, come round again (extend).
    Gone past you from behind: nose up, throttle back, let you come out in front (over).
-   Somebody behind him: into that side, as hard as he can (break). Hit: down and
+   Another one is already behind you: wide of you and a little higher, until it is his
+   turn (cover). Somebody behind him: into that side, as hard as he can (break). Hit: down and
    away, weaving (dive). Lost you: to where you must be (search).
    A ROOKIE AND AN ACE differ in how fast they notice, how hard they dare to pull,
    how often they look round, how well they count their speed and how steady the
@@ -28,6 +33,7 @@
        me    { x,y,z, heading, pitch, roll, v, hp 0..1 }
        foe   { x,y,z, vx,vy,vz } or null
        world { floor (what he must stay above here and ahead), hit (he was hit since the last call),
+               wait (somebody else has his turn), told null | { x,y,z, vx,vy,vz } (the ground has just said where you are),
                missile null | { eta, d, side, x,y,z } (one is on its way to him) }
      name(pilot) -> "rookie" | "pilot" | "ace" }
    Pure: no scene, no player, no Math.random. Used by city/aircraft.js.
@@ -55,7 +61,7 @@
   function go(P, m) { if (P.mode !== m) { P.mode = m; P.mt = 0; if (m === "break" || m === "extend") P.circle = 0; } }
 
   // ---- what he sees -------------------------------------------------------------
-  const F = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, d: 1e9, ux: 0, uy: 0, uz: 0, ahead: 0, tail: 0, nose: 0, sees: false, sure: false };
+  const F = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, d: 1e9, ux: 0, uy: 0, uz: 0, ahead: 0, tail: 0, nose: 0, sees: false, sure: false, told: false };
   function look(P, me, foe, w, dt) {
     const cp = Math.cos(me.pitch), nx = Math.sin(me.heading) * cp, ny = Math.sin(me.pitch), nz = Math.cos(me.heading) * cp;
     F.sees = false;
@@ -70,8 +76,11 @@
         F.sees = true; P.knows = P.t; const S = P.seen || (P.seen = {}); S.x = foe.x; S.y = foe.y; S.z = foe.z; S.vx = foe.vx || 0; S.vy = foe.vy || 0; S.vz = foe.vz || 0;
       }
     }
-    const S = P.seen; F.sure = !!S && P.t - P.knows < P.forget; if (!S) { F.d = 1e9; return; }
-    const k = Math.min(4, P.t - P.knows);
+    if (w.told) { const T = P.told || (P.told = {}); T.x = w.told.x; T.y = w.told.y; T.z = w.told.z; T.vx = w.told.vx || 0; T.vy = w.told.vy || 0; T.vz = w.told.vz || 0; P.toldT = P.t; }
+    let S = P.seen, at = P.knows; F.sure = !!S && P.t - P.knows < P.forget; F.told = false;
+    if (!F.sure && P.told && (!S || P.toldT > at)) { S = P.told; at = P.toldT; F.told = true; }
+    if (!S) { F.d = 1e9; return; }
+    const k = Math.min(F.told ? 8 : 4, P.t - at);
     F.vx = S.vx; F.vy = S.vy; F.vz = S.vz; F.x = S.x + S.vx * k; F.y = S.y + S.vy * k * 0.5; F.z = S.z + S.vz * k;
     const x = F.x - me.x, y = F.y - me.y, z = F.z - me.z, d = F.d = Math.hypot(x, y, z) || 1, v = Math.hypot(F.vx, F.vy, F.vz) || 1;
     F.ux = x / d; F.uy = y / d; F.uz = z / d;
@@ -98,6 +107,7 @@
     if (P.mode === "break" && P.mt < 2.2) return;
     if (P.mode === "extend") { if ((v > mix(235, 290, P.s) && P.mt > 2.5) || P.mt > 7.5 || F.d > 2000) go(P, "attack"); return; }
     if (!F.sure) { go(P, "search"); return; }
+    if (w.wait) { go(P, "cover"); return; } if (P.mode === "cover") { P.gain = null; P.circle = 0; go(P, "attack"); return; }
     // gone past him from behind: nose up, throttle back, let him come out in front again
     if (P.mode === "over") { if (P.mt < 1.8) return; } else if (P.was > 0.5 && F.ahead < 0.2 && F.d < 260) { P.was = 0; go(P, "over"); return; }
     P.was = F.ahead > 0.6 && F.d < 500 ? F.tail : P.was * 0.9 || 0;
@@ -132,6 +142,28 @@
     const k = room < 30 ? 1 : P.stick;
     O.roll = r * k; O.pitch = p * k; O.yaw = 0;
   }
+  /* PAST YOU, NOT THROUGH YOU. Whoever is new at this pulls his nose straight at the
+     nearest one; two jets nose to nose close at 500 m/s, and two fights in three ended
+     as one ball of fire (the film of 2026-12-22: 22 s, full health).
+     The one who has flown before gets out of the way, whatever else he wanted: he
+     works out where the two of you will be nearest, and goes to the other side of it. */
+  const PASS_T = 1.2, PASS_M = 40;         // s ahead, m between you (earlier or wider, and he gives his place behind you away: measured)
+  function pass(P, me, w, nx, ny, nz, dt) {
+    if (P.passT > 0) P.passT -= dt;
+    if (F.sees && F.d < 1500) {
+      const rx = F.x - me.x, ry = F.y - me.y, rz = F.z - me.z, vx = F.vx - nx * me.v, vy = F.vy - ny * me.v, vz = F.vz - nz * me.v, vv = vx * vx + vy * vy + vz * vz, t = vv > 1 ? -(rx * vx + ry * vy + rz * vz) / vv : -1;
+      if (t > 0 && t < PASS_T) {
+        const mx = rx + vx * t, my = ry + vy * t, mz = rz + vz * t, m = Math.hypot(mx, my, mz);
+        if (m < PASS_M) {
+          // away from where you will be; dead on, to his own side. Up or down as it lies, never into the ground
+          const cx = nz, cz = -nx; let s = -(mx * cx + mz * cz); if (!(P.passT > 0)) P.ps = Math.abs(s) > 6 ? (s > 0 ? 1 : -1) : P.side; P.passT = 0.35;
+          P.pu = my < -4 || me.y - w.floor < 160 ? 0.5 : my > 4 ? -0.35 : 0.35;
+        }
+      }
+    }
+    if (!(P.passT > 0)) return false;
+    steer(P, me, w, nx + nz * P.ps * 1.6, P.pu, nz - nx * P.ps * 1.6, true, dt); P.out.roll = clamp(-P.ps, -1, 1); P.out.pitch = me.y - w.floor < 90 ? 1 : 0.9; return true;
+  }
   function throttle(P, me, want) { P.out.thr = me.v < want - 6 ? 1 : me.v > want + 14 ? -1 : 0; }
 
   function think(P, me, foe, w, dt) {
@@ -153,6 +185,10 @@
       // away from him, a little down, everything forward
       const b = F.d < 1e8 ? Math.atan2(-F.ux, -F.uz) : me.heading, off = clamp(wrap(b - me.heading), -0.7, 0.7), q = me.heading + off;
       steer(P, me, w, Math.sin(q), me.y - w.floor > 300 ? -0.16 : 0.02, Math.cos(q), false, dt); throttle(P, me, 420);
+    } else if (P.mode === "cover") {
+      // a kilometre off, beside where you are going, a little higher: he watches
+      const h = Math.atan2(-F.ux, -F.uz) + P.side * 0.7, x = F.x + F.vx * 2 + Math.sin(h) * 1000 - me.x, y = F.y + 140 - me.y, z = F.z + F.vz * 2 + Math.cos(h) * 1000 - me.z, d = Math.hypot(x, y, z) || 1;
+      steer(P, me, w, x / d, clamp(y / d, -0.25, 0.25), z / d, false, dt); throttle(P, me, F.d > 1500 ? 380 : 270);
     } else if (P.mode === "over") {
       steer(P, me, w, F.ux, 0.55, F.uz, false, dt); throttle(P, me, 150);
     } else if (P.mode === "dive") {
@@ -160,7 +196,9 @@
       const b = me.heading + P.side * 0.8; steer(P, me, w, Math.sin(b), me.y - w.floor > 240 ? -0.5 : 0.04, Math.cos(b), false, dt); throttle(P, me, 420);
     } else if (P.mode === "search" || F.d > 1e8) {
       // to where you must be, a slow weave, a little higher
-      const b = (F.d < 1e8 ? Math.atan2(F.ux, F.uz) : me.heading) + Math.sin(P.wob * 0.35) * 0.5; steer(P, me, w, Math.sin(b), 0.08, Math.cos(b), false, dt); throttle(P, me, 270);
+      // (told from the ground: straight there, at its height, with everything the engine has; the weave is for when he is near)
+      const go = F.told && F.d < 1e8, far = go && F.d > 1500, b = (F.d < 1e8 ? Math.atan2(F.ux, F.uz) : me.heading) + Math.sin(P.wob * 0.35) * (far ? 0.06 : 0.5);
+      steer(P, me, w, Math.sin(b), go ? clamp(F.uy + 0.03, -0.3, 0.32) : 0.08, Math.cos(b), go && Math.abs(wrap(b - me.heading)) > 0.5, dt); throttle(P, me, far ? 440 : 270);
     } else {
       // ATTACK. Behind him: the gun's lead. Beside or before him: the place he will have left, so that you end up behind.
       // (his rounds carry his own speed: what counts is how the other one moves against him)
@@ -186,6 +224,7 @@
       }
       O.missile = P.lock >= 1;
     }
+    if (pass(P, me, w, nx, ny, nz, dt)) O.gun = O.gun && F.d > 220;
     O.mode = P.mode; return O;
   }
 

@@ -10,7 +10,7 @@
   if(title){
     title.querySelector(".hub-kicker").textContent="SIXTEEN TOWNS    /    ONE LIFE";
     title.querySelector(".logo").innerHTML='FRONT<span class="z">IER</span>';
-    title.querySelector(".sub").textContent="Settle in Juniper or start in the air as a pilot. Buy land in your phone's Zillow, build at the lot's survey sign, and ask a mayor to rename the town.";
+    title.querySelector(".sub").textContent="A coach puts you down by the road with forty dollars. It will be dark at eight.";
     for(const b of title.querySelectorAll("#originSelect .origin-btn")){
       if(b.dataset.origin==="exec")b.querySelector("b").textContent="The Settler";
       else if(b.dataset.origin!=="pilot")b.style.setProperty("display","none","important");
@@ -54,7 +54,7 @@
       for(let k=0;k<n;k++){
         const x=ox+310*(rng()-.5),z=oz+310*(rng()-.5),y=F.height(x,z),h=6+rng()*9,tint=.74+.5*rng();
         if(F.clearance(x,z)<40||y>260||F.coast(x,z)<50||x>1250||z<-3360)continue;
-        if(F.reservedAt?.(x,z,6))continue;
+        if(F.reservedAt?.(x,z,6)||(F.cuts||[]).some(c=>c(x,z)))continue;                     // (nor on a road cut into the hill: estate_south.js F.cutRoad)
         // (a cliff grows no trees: they stood out of rock faces on their sides)
         if(Math.max(Math.abs(F.height(x+7,z)-F.height(x-7,z)),Math.abs(F.height(x,z+7)-F.height(x,z-7)))>15)continue;
         woods[z<-2050+120*rng()?"firSnow":"fir"].push({x,y,z,h,tint});
@@ -228,6 +228,7 @@
     }
     if(F.level>=5)out.push({x:-2920,z:-2350,label:"Fort Brandt",kind:"landmark"});
     if(F.level>=6)for(const site of C.govComplexes||[]){const s=(F.capitals||[]).find(q=>q.id===site.def.id);out.push(s?{x:s.x,z:s.gate+12,label:s.name,kind:"landmark"}:{x:site.cx,z:site.cz,label:site.def.name,kind:"landmark"});}      // (by the name people use, and to the gate)
+    if(F.vane&&F.vane.built)out.push({x:F.vane.x+F.vane.way.x1+4,z:F.vane.z,label:F.vane.name,kind:"landmark"});
     if(F.renner&&F.renner.built)out.push({x:F.renner.x+F.renner.wall.x1+14,z:F.renner.z+F.renner.gate.z,label:F.renner.name,kind:"landmark"});
     return out;
   };

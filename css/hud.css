@@ -915,4 +915,6 @@ body.prison-bare #interactName{
 #speech .say.edge{ font-size:clamp(13px, 1.7vh, 17px); }
 /* a voice on the phone: smaller, cooler, by the hand */
 #speech .say.phone{ color:#dff3ff; font-weight:500; font-style:italic; max-width:min(40vw, 260px); }
+/* a voice out of a set (city/nightradio.js): one line, the colour of its dial */
+#speech .say.radio{ color:#ffe2b4; font-weight:500; font-style:italic; max-width:none; white-space:nowrap; }
 body.full-map-open #speech, body.sim-view #speech{ display:none !important; }

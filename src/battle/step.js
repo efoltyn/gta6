@@ -181,7 +181,11 @@ function stepMan(m, sdt) {
       if (m.stuckT > 0.8) {
         m.stuckT = 0;
         m.detourT = 1.5 + ((m.i % 5) * 0.35);
-        m.detourDir = (m.i & 1) ? 1 : -1;
+        // along the wall the way he is sliding already: that is the side his goal lies on. (By his number
+        // alone half of them turned away from it, every time, and ran to and fro behind one house corner
+        // for as long as the fight lasted.) Three times no good: the other way round
+        const slide = (m.pos.x - ox) * nz - (m.pos.z - oz) * nx; m._detN = simT - (m._detT || -99) < 9 ? (m._detN || 0) + 1 : 0; m._detT = simT;
+        m.detourDir = (Math.abs(slide) > want * 0.02 ? slide > 0 : (m.i & 1)) ? 1 : -1; if (m._detN % 6 > 2) m.detourDir = -m.detourDir;
       }
     } else if (got > want * 0.6 && m.stuckT) m.stuckT = Math.max(0, m.stuckT - sdt * 2);
   } else {
@@ -230,7 +234,10 @@ function stepMan(m, sdt) {
   // STANCE (src/battle/fire.js): a belt-fed gun or a sniper rifle goes prone
   // on its bipod, a rifleman shooting far takes a knee
   const ws = weaponStance(m, tgt, spd);
-  if (stanceStep(m, spd, sdt)) { /* set */ }
+  // told to dig in: flat in the grass where he lies, one in four on a knee, up only when that is the one way to a shot
+  const dug = m.order && m.order.dig && m.home && spd <= 0.1 && !m.routed && !m.fists && Math.hypot(m.pos.x - m.home.x, m.pos.z - m.home.z) < 18;
+  if (dug && m.eyeH0 != null) { const st = m.crouchBlind || (m.i & 3) === 3 ? "crouch" : "prone"; if (m.stance !== st) setStance(m, st); }
+  else if (stanceStep(m, spd, sdt)) { /* set */ }
   else if (m.routed || m.fists) { if (m.stance !== "stand") setStance(m, "stand"); }
   else if (m.slot === "hull" && m.hull) m.up = workHull(m, sdt);
   else if (ws) { if (m.stance !== ws) setStance(m, ws); }

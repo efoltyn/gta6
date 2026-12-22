@@ -10,10 +10,13 @@
      church(o)       a nave under a pitched roof with lancet windows in real
                      openings, a tower with a louvred belfry and a spire, a
                      porch door up three steps, a walled yard with a gate and
-                     graves. Four kinds, by where the town is: a white
+                     graves. Five kinds, by where the town is: a white
                      clapboard church with a spire, a dark timber mountain
                      chapel, an adobe mission with a bell wall, a domed
-                     mosque with a minaret.
+                     mosque with a minaret, and a fishing town's: low and
+                     whitewashed under slate, a squat battlemented tower with
+                     a leading light in it for the boats, no spire for the
+                     wind, a fish for a weathervane.
      school(o)       a brick schoolhouse: tall sash windows, a porch, a bell
                      cupola, a flagpole, swings and a see-saw in a railed yard
      waterTower(o)   a steel tank on four braced legs with a riser, a catwalk
@@ -111,7 +114,7 @@
       const a = at(r[0]), b = at(r[1]), l = len * (r[1] - r[0]), m = Math.max(1, Math.round(l / (len / n)));
       for (let i = 0; i <= m; i++) { const p = [a[0] + (b[0] - a[0]) * i / m, a[1] + (b[1] - a[1]) * i / m]; F.box(key, p[0], h / 2, p[1], 0.1, h, 0.1); }
       for (const ry of [h - 0.12, h * 0.48]) F.box(key, (a[0] + b[0]) / 2, ry, (a[1] + b[1]) / 2, alongX ? l : 0.05, 0.09, alongX ? 0.05 : l);
-      F.solid(Math.min(a[0], b[0]) - 0.06, Math.max(a[0], b[0]) + 0.06, Math.min(a[1], b[1]) - 0.06, Math.max(a[1], b[1]) + 0.06, 0, h);
+      F.solid(Math.min(a[0], b[0]) - 0.06, Math.max(a[0], b[0]) + 0.06, Math.min(a[1], b[1]) - 0.06, Math.max(a[1], b[1]) + 0.06, 0, h, { noLook: true });       // (posts and rails: seen through)
     }
   }
   // a gravestone: a slab on a base with a rounded, pointed or cross head
@@ -145,18 +148,18 @@
     const k = kit(); if (!k) return null;
     if (o.style === "mosque") return mosque(k, o);
     if (o.style === "mission") return mission(k, o);
-    const L = k.L, chapel = o.style === "chapel";
+    const L = k.L, chapel = o.style === "chapel", sea = o.style === "harbour";
     const F = new k.O.Frame(o.root, o.x, o.y || 0, o.z, turnTo(o.nx, o.nz));
     const HW = 4.2, T = 0.3, PL = chapel ? 0.9 : 0.5;          // nave half width, wall thickness, plinth
     const Z0 = -5.6, Z1 = 9.0;                                  // nave front and back walls (local z)
-    const WH = PL + (chapel ? 3.6 : 4.8);                       // eaves
-    const RH = HW * Math.tan(chapel ? 0.95 : 0.84);             // ridge above the eaves
-    const TW = 1.9, TZ0 = Z0 - 3.8, TH = chapel ? 12.6 : 13.2;   // tower half width, its front face, its height
+    const WH = PL + (chapel ? 3.6 : sea ? 3.3 : 4.8);           // eaves
+    const RH = HW * Math.tan(chapel ? 0.95 : sea ? 0.7 : 0.84); // ridge above the eaves
+    const TW = 1.9, TZ0 = Z0 - 3.8, TH = chapel ? 12.6 : sea ? 9.6 : 13.2;   // tower half width, its front face, its height
     // ---- plinth and floor
     F.box("stoneDk", 0, PL / 2, (Z0 + Z1) / 2, HW * 2 + 0.3, PL, Z1 - Z0 + 0.3);
     F.box("stoneDk", 0, PL / 2, (TZ0 + Z0) / 2, TW * 2 + 0.3, PL, Z0 - TZ0 + 0.3);
     // ---- nave side walls: four lancets a side in real openings
-    const winZ = [-3.4, 0.0, 3.4, 6.8], LW = 0.8, LH = chapel ? 1.5 : 2.3, LY = PL + (chapel ? 0.9 : 1.2);
+    const winZ = [-3.4, 0.0, 3.4, 6.8], LW = 0.8, LH = chapel ? 1.5 : sea ? 1.3 : 2.3, LY = PL + (chapel ? 0.9 : sea ? 1.0 : 1.2);
     for (const sx of [-1, 1]) {
       wallZ(k, F, "wall", rectPts(Z0, Z1, PL, WH), sx * (HW - T / 2), T, winZ.map(function (z) { return lancet(z, LY, LW, LH, 0.55); }));
       for (const z of winZ) {
@@ -184,11 +187,11 @@
     const BY = TH - 2.7;                                          // belfry sill
     const belf = function (c) { return lancet(c, BY, 1.1, 1.5, 0.6); };
     const DW = 1.7, DH = 2.5;
-    wallX(k, F, "wall", rectPts(-TW, TW, PL, TH), TZ0 + T / 2, T, [lancet(0, PL + 0.04, DW, DH - 0.54, 0.8), lancet(0, PL + 5.7, 0.6, 1.4, 0.4), belf(0)]);
+    wallX(k, F, "wall", rectPts(-TW, TW, PL, TH), TZ0 + T / 2, T, [lancet(0, PL + 0.04, DW, DH - 0.54, 0.8), lancet(0, PL + (sea ? 4.0 : 5.7), 0.6, sea ? 0.9 : 1.4, 0.4), belf(0)]);
     wallX(k, F, "wall", rectPts(-TW, TW, WH, TH), Z0 + T / 2 + 0.01, T, [belf(0)]);
     for (const sx of [-1, 1]) wallZ(k, F, "wall", rectPts(TZ0, Z0, PL, TH), sx * (TW - T / 2), T, [lancet((TZ0 + Z0) / 2, PL + 2.2, 0.6, 1.5, 0.4), belf((TZ0 + Z0) / 2)]);
     for (const sx of [-1, 1]) paneZ(F, (TZ0 + Z0) / 2, PL + 2.2, 0.6, 1.9, sx * (TW - T / 2), 1, "stained", "lead");
-    paneX(F, 0, PL + 5.7, 0.6, 1.8, TZ0 + T / 2, 1, "stained", "lead");
+    paneX(F, 0, PL + (sea ? 4.0 : 5.7), 0.6, sea ? 1.3 : 1.8, TZ0 + T / 2, 1, "stained", "lead");
     for (const yy of [WH + 0.4, BY - 0.35]) {
       F.box("trim", 0, yy, TZ0 - 0.04, TW * 2 + 0.2, 0.16, 0.12); if (yy > WH + RH) F.box("trim", 0, yy, Z0 + T + 0.04, TW * 2 + 0.2, 0.16, 0.12);
       for (const sx of [-1, 1]) F.box("trim", sx * (TW + 0.04), yy, (TZ0 + Z0) / 2, 0.12, 0.16, Z0 - TZ0 + 0.2);
@@ -204,10 +207,28 @@
     F.box("iron", 0, BY + 1.3, (TZ0 + Z0) / 2, 0.1, 0.1, 2 * TW - 0.6);
     // cornice and spire
     F.box("trim", 0, TH + 0.1, (TZ0 + Z0) / 2, TW * 2 + 0.5, 0.2, Z0 - TZ0 + 0.5);
-    const SH = chapel ? 7.5 : 6.8;
-    { const g = new THREE.CylinderGeometry(0.02, (TW + 0.2) * Math.SQRT2, SH, 4, 1); g.rotateY(Math.PI / 4); g.translate(0, TH + 0.2 + SH / 2, (TZ0 + Z0) / 2); F.put("roof", g); }
-    F.cyl("iron", 0, TH + SH + 0.45, (TZ0 + Z0) / 2, 0.035, 0.035, 0.9, 6);
-    F.box("iron", 0, TH + SH + 0.62, (TZ0 + Z0) / 2, 0.5, 0.06, 0.06);
+    if (sea) {
+      // battlements round a flat leaded roof, and on it the leading light: a
+      // glazed lantern on a stone drum under a lead cap, the mark the boats
+      // steer in by, with a fish for a vane
+      const zc = (TZ0 + Z0) / 2, hz = (Z0 - TZ0) / 2, y = TH + 0.2;
+      F.box("roofDk", 0, y + 0.03, zc, TW * 2 + 0.1, 0.06, hz * 2 + 0.1);
+      for (const e of [-1, 1]) {
+        F.box("wall", 0, y + 0.2, zc + e * (hz + 0.05), TW * 2 + 0.4, 0.4, 0.3); F.box("wall", e * (TW + 0.05), y + 0.2, zc, 0.3, 0.4, hz * 2 - 0.2);
+        for (let i = -1.5; i <= 1.5; i++) { F.box("wall", i * (TW * 2 + 0.1) / 3.4, y + 0.62, zc + e * (hz + 0.05), 0.6, 0.46, 0.3); F.box("trim", i * (TW * 2 + 0.1) / 3.4, y + 0.88, zc + e * (hz + 0.05), 0.68, 0.07, 0.38); }
+        for (let i = -0.5; i <= 0.5; i++) { F.box("wall", e * (TW + 0.05), y + 0.62, zc + i * hz * 0.95, 0.3, 0.46, 0.6); F.box("trim", e * (TW + 0.05), y + 0.88, zc + i * hz * 0.95, 0.38, 0.07, 0.68); }
+      }
+      F.cyl("wall", 0, y + 0.5, zc, 0.85, 0.95, 1.0, 12); F.cyl("trim", 0, y + 1.04, zc, 1.0, 1.0, 0.1, 12);
+      F.cyl("light", 0, y + 1.65, zc, 0.55, 0.55, 1.1, 10);
+      for (let i = 0; i < 6; i++) { const q = i * Math.PI / 3; F.box("iron", Math.cos(q) * 0.66, y + 1.65, zc + Math.sin(q) * 0.66, 0.06, 1.15, 0.06); }
+      F.cyl("roof", 0, y + 2.6, zc, 0.08, 0.95, 0.8, 12); F.cyl("iron", 0, y + 3.4, zc, 0.03, 0.03, 0.9, 6);
+      { const g = k.K.prism([[-0.55, 0.16], [-0.4, 0], [-0.55, -0.16], [-0.25, -0.05], [0.1, -0.15], [0.42, 0], [0.1, 0.15], [-0.25, 0.05]], 0.03); g.translate(0, y + 3.75, zc); F.put("bell", g); }
+    } else {
+      const SH = chapel ? 7.5 : 6.8;
+      { const g = new THREE.CylinderGeometry(0.02, (TW + 0.2) * Math.SQRT2, SH, 4, 1); g.rotateY(Math.PI / 4); g.translate(0, TH + 0.2 + SH / 2, (TZ0 + Z0) / 2); F.put("roof", g); }
+      F.cyl("iron", 0, TH + SH + 0.45, (TZ0 + Z0) / 2, 0.035, 0.035, 0.9, 6);
+      F.box("iron", 0, TH + SH + 0.62, (TZ0 + Z0) / 2, 0.5, 0.06, 0.06);
+    }
     F.solid(-TW, TW, TZ0, Z0, 0, TH);
     // ---- the door: a pointed head, two plank leaves set back in the wall, three steps
     doubleDoor(F, 0, TZ0 + T - 0.06, DW, DH - 0.5, PL, "door", "iron");
@@ -252,6 +273,8 @@
           stained: L.paint(0x2c4a63), lead: L.paint(0x23262a), louvre: L.wood(0x3f2f20), bell: L.paint(0x8a6a2c), iron: L.paint(0x26272a), door: L.wood(0x7a2f22), gravel: L.paint(0x8a8378), wood: L.wood(0x6b5238) }
       : { wall: L.paint(0xe6e1d4), trim: L.paint(0xf1ede2), roof: L.paint(0x45413d), roofDk: L.paint(0x34312e), stone: L.conc(0x9a958b), stoneDk: L.conc(0x7c786f),
           stained: L.paint(0x2f4f6e), lead: L.paint(0x23262a), louvre: L.paint(0x5b5f58), bell: L.paint(0x8a6a2c), iron: L.paint(0x26272a), door: L.wood(0x6b2a22), gravel: L.paint(0x8a8378), wood: L.wood(0x6b5238) };
+    if (o.style === "brick") Object.assign(mats, { wall: L.paint(0x9c5238), trim: L.paint(0xe2d8c0), roof: L.paint(0x3d6b52), roofDk: L.paint(0x2e5340), door: L.wood(0x5a3a22), louvre: L.paint(0x5a4a3a) });      // red brick under a painted tin roof
+    if (sea) Object.assign(mats, { wall: L.paint(0xe8e6de), trim: L.paint(0x8fa3a8), roof: L.paint(0x4f5b66), roofDk: L.paint(0x3c464f), door: L.wood(0x2b5170), louvre: L.paint(0x3f5664), wood: L.wood(0x6f7a7c), light: L.glow(0xffe6b0, 0.75) });
     const grp = F.finish(mats, { gravel: false });
     grp.name = "town-church";
     return { group: grp, frame: F, door: F.wp(0, 0, TZ0 - 1.4) };
@@ -461,7 +484,7 @@
       const a = leg(sx, sz, 0), b = leg(sx, sz, H);
       F.box("conc", a[0], 0.2, a[1], 1.0, 0.4, 1.0);
       F.bar("steel", a[0], 0.4, a[1], b[0], H, b[1], 0.26);
-      F.solid(Math.min(a[0], b[0]) - 0.2, Math.max(a[0], b[0]) + 0.2, Math.min(a[1], b[1]) - 0.2, Math.max(a[1], b[1]) + 0.2, 0, H);
+      F.solid(Math.min(a[0], b[0]) - 0.2, Math.max(a[0], b[0]) + 0.2, Math.min(a[1], b[1]) - 0.2, Math.max(a[1], b[1]) + 0.2, 0, H, { noLook: true });
     }
     // three tiers of struts, a pair of tie rods crossed in every bay
     const tiers = [0.4, 5.3, 10.3, H];

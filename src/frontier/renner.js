@@ -71,15 +71,15 @@
       C.cityStaffVenue("renner",{stations:P.posts.length+P.hands.length,note:"the men at Renner's gate and walls"});
       const live=f=>()=>!!f(P.now());
       P.posts.forEach(([id,x,z,face,when,o])=>{const q={x:X+x,z:Z+z,face};C.cityStaffPost({venue:"renner",id:"renner:"+id,x:q.x,z:q.z,face,near:150,far:240,job:"Renner's man",alive:live(when),opts:looks(o.arm,{pin:false}),after:p=>{guard(p,q,Object.assign({id},o));if(id==="gate")life.gateman=p;if(o.round){life.rounds=life.rounds.filter(r=>r.id!==id);life.rounds.push({id,p,o,k:0,wait:0});}}});});
-      P.hands.forEach(([who,x,z,face,when,job,outfit])=>C.cityStaffPost({venue:"renner",id:"renner:"+who,x:X+x,z:Z+z,face,near:140,far:230,job,archetype:"laborer",alive:live(when),opts:{name:PEOPLE[who][0],gender:PEOPLE[who][1],outfit,wealth:.35,aggr:.12},after:p=>{p._rennerStaff=who;if(who==="driver")life.driver=p;}}));
+      P.hands.forEach(([who,x,z,face,when,job,outfit])=>C.cityStaffPost({venue:"renner",id:"renner:"+who,x:X+x,z:Z+z,face,near:140,far:230,job,archetype:"laborer",alive:live(when),opts:F.same("renner:"+who,{name:PEOPLE[who][0],gender:PEOPLE[who][1],age:who==="gardener"?70:36,outfit,wealth:.35,aggr:.12}),after:p=>{F.part(p);p._rennerStaff=who;if(who==="driver")life.driver=p;}}));
     }
     if(P.party)P.party(S);
     // the rooms ask who sits here
     for(const n in S.shells)S.shells[n].people=(k,r,tag,spot)=>{
       for(const q of P.inside[r.type+":"+tag]||[]){const him=q.who==="renner",w=him&&P.owner?P.owner():PEOPLE[q.who],arms=!!q.arm;
-        k.B.person({x:spot.x,z:spot.z,face:spot.face||0,seat:spot.seat||null,bed:spot.bed||null,pose:q.pose||null,job:q.job||"freight",when:()=>!(him&&life.dead)&&!!q.when(P.now()),
-          opts:Object.assign(arms?looks(q.arm,{}):{wealth:him?1:.4,aggr:him?.3:.1,outfit:q.outfit},w?{name:w[0],gender:w[1]}:q.gender?{gender:q.gender}:{},him?{hp:120}:{},spot.up?{floorY:k.plan.tops[0]+spot.up}:{}),
-          after:p=>{if(him){life.man=p;p._rennerHimself=true;}else if(arms){p._renner=1;p.ammo=40;}else p._rennerStaff=q.who||q.job;}});}
+        k.B.person({x:spot.x,z:spot.z,face:spot.face||0,seat:spot.seat||null,bed:spot.bed||null,pose:q.pose||null,job:q.job||"freight",when:()=>!(him&&life.dead)&&!!q.when(P.now())&&(!q.who||!F.body||F.body.may("renner:"+q.who,r.type+":"+tag)),
+          opts:(o=>w?F.same("renner:"+q.who+(him&&P.D&&P.D.heir?":heir":""),o):o)(Object.assign(arms?looks(q.arm,{}):{wealth:him?1:.4,aggr:him?.3:.1,outfit:q.outfit},w?{name:w[0],gender:w[1],age:him?(P.D&&P.D.heir?36:58):{keeper:55,clerk:44,marshal:51}[q.who]}:q.gender?{gender:q.gender}:{},him?{hp:120}:{},spot.up?{floorY:k.plan.tops[0]+spot.up}:{})),
+          after:p=>{if(q.who&&F.body)F.body.mark("renner:"+q.who,r.type+":"+tag,p);if(him){life.man=p;p._rennerHimself=true;}else if(arms){p._renner=1;p.ammo=40;}else p._rennerStaff=q.who||q.job;}});}
     };
     // whose lamps are on: his own rooms while he is up or the house is at work, the salon on its nights, the lodge always
     const lit={house:d=>d.staff&&d.n>=17||d.he!=="bed"&&d.he!=="away",salon:d=>d.party,lodge:()=>true};

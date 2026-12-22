@@ -151,8 +151,9 @@
       townAt: function (x, z) { const r = CBZ.roadSegmentAt ? CBZ.roadSegmentAt(x, z, 4) : null; return !!r && r.district !== "highway" && !r.rural; },
       /* HOW FAR A CREW LOOKS HERE (m). On a battlefield of its own a Hellfire flies eight kilometres; in the country a
          helicopter over the capital shot an army dead at the far border, four kilometres off, before it had left home.
-         A battle is fought where somebody standing in it can see it. */
-      sightMax: 900,
+         A battle is fought where somebody standing in it can see it: at nine hundred metres two armies had killed each
+         other in their trucks before a man was on the ground. */
+      sightMax: 450,
       waterAt: function (x, z) { try { return CBZ.cityWaterAt ? !!CBZ.cityWaterAt(x, z) : false; } catch (e) { return false; } },
       // a point inside a building or compound -> its way in (city/citynav.js)
       entryAt: function (x, z) { return CBZ.cityNav && CBZ.cityNav.driveEntry ? CBZ.cityNav.driveEntry(x, z) : null; },

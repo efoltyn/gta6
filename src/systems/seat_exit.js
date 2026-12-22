@@ -113,6 +113,7 @@
     if (!P || P.dead) return null;
 
     const craft = P._aircraft;
+    if (craft && CBZ.airFlown && CBZ.airFlown(craft) && !craftGrounded(craft)) return null;      // nobody gets out of that in the air
     if (craft && CBZ.cityPlayerAircraftExit) {
       return {
         kind: "aircraft", key: "f",

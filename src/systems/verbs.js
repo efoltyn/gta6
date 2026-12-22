@@ -2745,12 +2745,13 @@
     }
 
     if (o.drag) {
-      // the collar point sits behind your right shoulder; his heels on the deck
+      // the collar is where your hand hangs behind you (it rode above your hip, and
+      // he hung there nearly upright, like a plank on its end); his heels on the deck
       // (off the grabber's ROOT, not his shoulder: his lean must not drag the man into him)
       // (a broader or deeper pair than the average one this was tuned on: the
       // collar rides that much further off his back)
       const off = A.depth + 0.2 + A.widthX + A.backX + Math.max(T.frontX, T.backX);
-      _W.set(A.pos.x - fx * off - Math.cos(yawA) * 0.12, A.pos.y + A.hipY * 1.3, A.pos.z - fz * off + Math.sin(yawA) * 0.12);
+      _W.set(A.pos.x - fx * off - Math.cos(yawA) * 0.12, A.pos.y + A.hipY * 0.92, A.pos.z - fz * off + Math.sin(yawA) * 0.12);
       const gy = heldGround(_W.x - fx * 1.0, _W.z - fz * 1.0, A);
       const T0 = localTable(T.ch), j = CPI.backCollar * 4;
       const L = Math.max(0.5, T0[j + 2] * T.scale);                 // feet -> collar, standing

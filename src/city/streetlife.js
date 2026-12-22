@@ -247,7 +247,8 @@
       }
     }
     const lots = planned ? [] : (A.lots || []).slice();
-    if (planned) for (const l of (A.lots || [])) if (l && !l.plan) lots.push(l);   // (the towns' and biomes' own parcels)
+    // (where towns bring their own streets a parcel by itself is a house in a field, an estate: nobody circles it)
+    if (planned && !CBZ.walkTowns) for (const l of (A.lots || [])) if (l && !l.plan) lots.push(l);   // (the towns' and biomes' own parcels)
     // the Commerce Annex lays its own walks (city/expansion.js annex.walks:
     // its block footways, the promenade, the bridge's footways); without
     // them, a ring round each of its lots as for any parcel
@@ -317,13 +318,11 @@
   function buildSite(key, src, rings, opts) {
     const nR = rings.length, nN = nR * 4;
     const nx = new Float32Array(nN), nz = new Float32Array(nN), nadj = new Int32Array(nN * 4).fill(-1);
-    let minX = 1e18, maxX = -1e18, minZ = 1e18, maxZ = -1e18;
     const rgrid = new Map(), RC = 32;
     for (let r = 0; r < nR; r++) {
       const g = rings[r];
       nx[r * 4] = g.x0; nz[r * 4] = g.z0; nx[r * 4 + 1] = g.x1; nz[r * 4 + 1] = g.z0;
       nx[r * 4 + 2] = g.x1; nz[r * 4 + 2] = g.z1; nx[r * 4 + 3] = g.x0; nz[r * 4 + 3] = g.z1;
-      if (g.x0 < minX) minX = g.x0; if (g.x1 > maxX) maxX = g.x1; if (g.z0 < minZ) minZ = g.z0; if (g.z1 > maxZ) maxZ = g.z1;
       fileBox(rgrid, RC, g.x0, g.x1, g.z0, g.z1, r);
     }
     const EA = [], EB = [], EK = [], EX = [], ER = [];
@@ -382,7 +381,15 @@
       if (c === 1 || c === 2) crossFrom(i, true);
       if (c === 2 || c === 3) crossFrom(i, false);
     }
-    const nE = EA.length;
+    return finishSite(key, src, rings, nx, nz, nadj, EA, EB, EK, EX, ER, { metro: !!(opts && opts.metro), rgrid: rgrid, RC: RC });
+  }
+  // THE NETWORK ITSELF: corners, straight ways between them (ek 0 a pavement, 1 a
+  // crossing), and what each pavement is for. Blocks make one above; a town whose
+  // streets are not blocks brings its own (siteForTown).
+  function finishSite(key, src, rings, nx, nz, nadj, EA, EB, EK, EX, ER, o) {
+    const nN = nx.length, nE = EA.length;
+    let minX = 1e18, maxX = -1e18, minZ = 1e18, maxZ = -1e18;
+    for (let n = 0; n < nN; n++) { if (nx[n] < minX) minX = nx[n]; if (nx[n] > maxX) maxX = nx[n]; if (nz[n] < minZ) minZ = nz[n]; if (nz[n] > maxZ) maxZ = nz[n]; }
     const site = {
       key: key, src: src, rings: rings, nN: nN, nE: nE, nx: nx, nz: nz, nadj: nadj,
       ea: Int32Array.from(EA), eb: Int32Array.from(EB), ek: Uint8Array.from(EK), eaxis: Uint8Array.from(EX), ering: Int32Array.from(ER),
@@ -390,9 +397,9 @@
       edens: new Float32Array(nE), eyS: new Array(nE),
       eHead: new Int32Array(nE).fill(-1), nwait: new Uint8Array(nN),
       obsS: new Int32Array(nE), obsN: new Uint16Array(nE), obsU: null, obsV: null, obsR: null,
-      egrid: new Map(), EC: 48, rgrid: rgrid, RC: RC,
+      egrid: new Map(), EC: 48, rgrid: o.rgrid || null, RC: o.RC || 32,
       spots: [], sgrid: new Map(), fields: new Map(),
-      minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ, densH: -99, crossings: 0, metro: !!(opts && opts.metro),
+      minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ, densH: -99, crossings: 0, metro: !!o.metro,
     };
     for (let e = 0; e < nE; e++) {
       const a = site.ea[e], b = site.eb[e];
@@ -713,14 +720,65 @@
     return s;
   }
 
+  /* ---- A TOWN WITH STREETS AND NO BLOCKS (CBZ.walkTowns: src/frontier/town_walks.js).
+     It brings its pavements, its crossings (no lights out there: look, and go) and its
+     doors. What stands on the pavement is whatever has a collider there now: a town's
+     things come up with its parcels, so they are looked at again when more of them have. */
+  function siteForTown(T) {
+    const W = T.walks && T.walks();
+    if (!W || !W.edges.length) return null;
+    const nN = W.nodes.length, nx = new Float32Array(nN), nz = new Float32Array(nN), nadj = new Int32Array(nN * 4).fill(-1), fill = new Uint8Array(nN);
+    for (let n = 0; n < nN; n++) { nx[n] = W.nodes[n][0]; nz[n] = W.nodes[n][1]; }
+    const EA = [], EB = [], EK = [], EX = [], ER = [];
+    for (const [a, b, kind, ring] of W.edges) {
+      if (fill[a] > 3 || fill[b] > 3) continue;
+      const e = EA.length;
+      EA.push(a); EB.push(b); EK.push(kind); EX.push(kind ? 1 : 0); ER.push(ring);
+      nadj[a * 4 + fill[a]++] = e; nadj[b * 4 + fill[b]++] = e;
+    }
+    const s = finishSite(T.key, T, W.rings, nx, nz, nadj, EA, EB, EK, EX, ER, {});
+    s.eFree = new Uint8Array(s.nE).fill(1); s.town = T; s.nCol = -1;
+    for (const d of W.doors) {
+      const q = nearestSide(s, d.x + d.nx * 2, d.z + d.nz * 2, 16);
+      if (!q) continue;
+      const rx = -s.etz[q.e], rz = s.etx[q.e], p = project(s, q.e, d.x, d.z), kd = Math.abs(p.v);
+      if (Math.abs(rx * d.nx + rz * d.nz) < 0.6 || kd > 24) continue;
+      addSpot(s, { type: "door", e: q.e, u: clamp(p.u, 0.5, s.elen[q.e] - 0.5), x: d.x + d.nx * 0.35, z: d.z + d.nz * 0.35,
+        ex: d.nx, ez: d.nz, tx: -d.nz, tz: d.nx, kd: kd, shop: d.home ? null : d.kind, office: false, home: d.home, cap: 1, name: d.name, hours: d.hours || null, busy: d.busy || null });
+    }
+    // places of its own: people stand about there while it has something on (`busy`), by a gate if there is one
+    // (its benches are not the crowd's: the same people sit on them every day, src/frontier/street.js)
+    for (const p of W.places || []) {
+      const q = nearestSide(s, p.gate ? p.gate[0] : p.x, p.gate ? p.gate[1] : p.z, 26);
+      if (q) addSpot(s, { type: p.type || "place", e: q.e, u: clamp(q.u, 0.5, s.elen[q.e] - 0.5), x: p.x, z: p.z, y: groundY(p.x, p.z), gate: p.gate || null, inn: p.inn || null, cap: p.cap || 1, name: p.name, busy: p.busy || null });
+    }
+    townProps(s);
+    return s;
+  }
+  function townProps(s) {
+    const L = CBZ.colliders || [], out = [];
+    s.nCol = L.length;
+    for (let i = 0; i < L.length; i++) {
+      const c = L[i];
+      if (!c || c.maxX < s.minX || c.minX > s.maxX || c.maxZ < s.minZ || c.minZ > s.maxZ) continue;
+      const w = c.maxX - c.minX, d = c.maxZ - c.minZ;
+      if (w > 3.2 || d > 3.2 || (c.y0 != null && c.y0 > 1.6) || (c.y1 != null && c.y1 < 0.25)) continue;      // (a house is no obstacle on a pavement: the pavement goes round it)
+      out.push({ x: (c.minX + c.maxX) / 2, z: (c.minZ + c.maxZ) / 2, r: Math.max(0.12, Math.max(w, d) / 2) });
+    }
+    binObstacles(s, out);
+  }
+
   // ---- the hour on every pavement
   function refreshDensity(site, h) {
-    const mul = CFG.STREET_DENSITY > 0 ? +CFG.STREET_DENSITY : 1;
+    const mul = (CFG.STREET_DENSITY > 0 ? +CFG.STREET_DENSITY : 1) * (SHELTER ? 0.02 : 1);
     for (let e = 0; e < site.nE; e++) {
       if (site.ek[e] !== 0) { site.edens[e] = 0; continue; }
       const g = site.rings[site.ering[e]];
       site.edens[e] = clamp(g.base * (0.3 + 0.7 * g.I) * hourFactor(g.mix, h) * mul, 0, 0.8);
     }
+    // what is on now, and where (a town's doors and places: a queue, a break, school out)
+    site.pull = site.on = null;
+    for (const s of site.spots) if (s.busy) { const w = s.busy(h) || null; if (s.now && !w) s.last = s.now; s.now = w; if (w) (site.on || (site.on = [])).push(s); if (s.now && s.now.pull) (site.pull || (site.pull = [])).push(s); }
     // the people waiting add to the pavement they wait on
     for (const s of site.spots) if (s.type === "bus") site.edens[s.e] += 0.04 * curve(CURVE.s, h);
     site.densH = h;
@@ -758,7 +816,7 @@
   const gNxE = new Int32Array(GMAX).fill(-1), gPvE = new Int32Array(GMAX).fill(-1), gOnE = new Int32Array(GMAX).fill(-1);
   const gNextE = new Int32Array(GMAX).fill(-1), gWaitN = new Int32Array(GMAX).fill(-1);
   const gPX = new Float32Array(GMAX), gPZ = new Float32Array(GMAX), gTalk = new Uint8Array(GMAX), gTalkT = new Float32Array(GMAX);
-  const gHurtT = new Float32Array(GMAX), gHX = new Float32Array(GMAX), gHZ = new Float32Array(GMAX), gWide = new Float32Array(GMAX);
+  const gHurtT = new Float32Array(GMAX), gHX = new Float32Array(GMAX), gHZ = new Float32Array(GMAX), gWide = new Float32Array(GMAX), gU0 = new Float32Array(GMAX), gU1 = new Float32Array(GMAX);
   let gHi = 0, gCount = 0, SER = 1;
   const gFree = [];
 
@@ -855,7 +913,10 @@
     const skin = pick(SKINS), hair = pick(HAIRS);
     let shirt, pants, shoes = rnd() < 0.3 ? 0xd8d8d8 : 0x2b2b2b, sleeve;
     const night = inH(h, 20, 5);
-    if (kid) { shirt = pick(KIDS); pants = pick(JEANS); shoes = 0xd8d8d8; sleeve = rnd() < 0.6 ? skin : shirt; }
+    // (a town's own clothes: its streets say what is worn on them, src/frontier/town_walks.js)
+    const wear = !kid && mix.wear;
+    if (wear && !(kind === KIND.TEENS && rnd() < 0.5)) { shirt = pick(wear.s); pants = pick(wear.p); sleeve = rnd() < wear.coat ? shirt : skin; }
+    else if (kid) { shirt = pick(KIDS); pants = pick(JEANS); shoes = 0xd8d8d8; sleeve = rnd() < 0.6 ? skin : shirt; }
     else if (kind === KIND.WORK || (kind === KIND.SOLO && mix.o > 0.5 && inH(h, 7, 19) && rnd() < 0.55)) {
       const s = pick(SUITS); shirt = s; pants = rnd() < 0.8 ? s : pick(PANTS); sleeve = s; shoes = rnd() < 0.7 ? 0x16120e : 0x4a2e1c;
       if (fem && rnd() < 0.4) { shirt = pick([0xe8e6e0, 0x8a939c, 0x6e2b33]); sleeve = shirt; }
@@ -954,7 +1015,10 @@
     // a massacre thins the street for good: the finite headcount (peds.js)
     let alive = 1;
     if (CBZ.cityPopulation) { try { const P = CBZ.cityPopulation(); if (P && P.total > 0) alive = clamp(P.alive / P.total, 0.15, 1); } catch (e) {} }
-    target = Math.round(Math.min(BUD.rows, tot) * alive);
+    // (and whoever stands where something is on, over and above the street's own)
+    let on = 0;
+    for (const site of SITES) if (site && site.on) for (const s of site.on) if (Math.hypot(s.x - px, s.z - pz) < R) on += s.now.n;
+    target = Math.round(Math.min(BUD.rows, tot + on) * alive);
   }
   const _seen = new Set();
   function sampleEdge() {
@@ -986,6 +1050,8 @@
     if (CBZ.leave && CBZ.leave.unseen) { try { return !!CBZ.leave.unseen({ x: S.x[r], y: S.y ? S.y[r] : undefined, z: S.z[r] }); } catch (e) { return false; } }
     return hidden(S.x[r], S.z[r]);
   }
+
+  function awayFromYou(r) { const c = CBZ.camera && CBZ.camera.position; return c ? Math.hypot(S.x[r] - c.x, S.z[r] - c.z) : 999; }
 
   // what kind of group, at this pavement at this hour
   function rollGroup(mix, h) {
@@ -1097,15 +1163,28 @@
       for (let k = 0; k < l.length; k++) {
         const s = site.spots[l[k]];
         if (s.occ >= s.cap) continue;
+        if (s.now || (s.busy && s.type !== "door")) continue;                                      // (what is on is filled for certain: fillOn)
         const d = Math.hypot(s.x - x0, s.z - z0) + rnd() * 25;
         if (d < bd) { bd = d; best = s; }
       }
     }
-    if (!best) return 0;
+    return best ? standAt(si, best, initial) : 0;
+  }
+  // what is on now within reach (a break in a school yard, a queue at a bank) has its people, chance or no chance
+  function fillOn(initial, px, pz) {
+    let n = 0;
+    for (let si = 0; si < SITES.length; si++) {
+      const L = SITES[si] && SITES[si].on; if (!L) continue;
+      for (const s of L) if (s.occ < 1 && Math.hypot(s.x - px, s.z - pz) < R) n += standAt(si, s, initial);
+    }
+    return n;
+  }
+  function standAt(si, best, initial) {
+    const site = SITES[si];
     if (!initial && !hidden(best.x, best.z)) return 0;
-    const ring = site.rings[site.ering[best.e]], h = HOUR;
-    const kind = spotKind(best, h, ring.mix);
-    if (kind < 0) return 0;
+    const ring = site.rings[site.ering[best.e]], h = HOUR, on = best.now;
+    const kind = on ? KIND[on.kind] : best.hours && !inH(h, best.hours[0], best.hours[1]) ? -1 : spotKind(best, h, ring.mix);
+    if (!(kind >= 0)) return 0;
     let n = 1;
     if (kind === KIND.CHAT) n = 3 + ((rnd() * 3) | 0);
     else if (kind === KIND.QUEUE) n = 3 + ((rnd() * 4) | 0);
@@ -1114,16 +1193,19 @@
     else if (kind === KIND.BENCH) n = rnd() < 0.45 && pairSeat(site, best) ? 2 : 1;
     else if (kind === KIND.BROWSE) n = rnd() < 0.35 ? 2 : 1;
     if (kind === KIND.CHAT && best.type === "front" && best.room < 1.25) n = Math.min(n, 3);
+    if (site.town && kind === KIND.CHAT && best.type === "door" && best.kd < 2.4) n = Math.min(n, 3);
+    if (on) n = Math.max(1, Math.min(GM, on.n - ((rnd() * 2) | 0)));
     const g = allocGroup(); if (g < 0) return 0;
     gKind[g] = kind; gSite[g] = si; gSpot[g] = best.id; best.occ++;
     gE[g] = best.e; gDir[g] = 1; gS[g] = best.u; gSpd[g] = 1.1 + rnd() * 0.25; gCur[g] = gSpd[g];
     const y = edgeY(site, best.e, best.u);
     const fem0 = rnd() < 0.5;
     for (let i = 0; i < n; i++) {
-      const fem = kind === KIND.BENCH && n === 2 ? (i ? !fem0 : fem0) : rnd() < 0.5;
-      makeRow(g, best.x, y, best.z, 0, dress(kind === KIND.SMOKE && best.office ? KIND.WORK : kind, fem, false, ring.mix, h), false);
+      const fem = kind === KIND.BENCH && n === 2 ? (i ? !fem0 : fem0) : rnd() < 0.5, kid = !!(on && on.kids && i >= n - (on.kids === on.n ? n : Math.min(on.kids, n - 1)));
+      makeRow(g, best.x, y, best.z, 0, dress(kind === KIND.SMOKE && best.office ? KIND.WORK : kind, fem, kid, ring.mix, h), kid);
     }
     if (!gN[g]) { freeGroup(g); return 0; }
+    if (on && on.kids) gKind0[g] = KIND.FAMILY;
     enterEdge(g, best.e);
     startStand(g, true);
     if (!initial) deferGroupReveal(g);
@@ -1144,7 +1226,7 @@
       const l = site.sgrid.get(gkey(i, j)); if (!l) continue;
       for (let k = 0; k < l.length; k++) {
         const s = site.spots[l[k]];
-        if (s.type !== "door" || s.occ >= s.cap || (s.lot && s.lot.demolished)) continue;
+        if (s.type !== "door" || s.occ >= s.cap || (s.lot && s.lot.demolished) || (s.hours && !inH(HOUR, s.hours[0], s.hours[1]))) continue;
         const d = Math.hypot(s.x - P.x, s.z - P.z);
         if (d < 14 || d > 70) continue;
         const sc = rnd() * 60 + (site.edens[s.e] > 0 ? 0 : 40);
@@ -1197,11 +1279,55 @@
   }
 
   // ================================================================ goals and routes
+  /* THE SIREN (city/warhome.js). Everybody off the street: each group drops what it is
+     doing and runs for the nearest door it can reach, goes in at it (seen from twenty
+     metres off and more a man who steps into a doorway is inside), and nobody new comes
+     out until it is over; then the street fills again the way it does in the morning,
+     out of the doors. */
+  let SHELTER = false;
+  function nearDoor(site, x, z) {
+    let best = null, bd = 130 * 130;
+    for (const s of site.spots) { if (s.type !== "door" || s.lot && s.lot.demolished) continue; const d = (s.x - x) * (s.x - x) + (s.z - z) * (s.z - z); if (d < bd) { bd = d; best = s; } }
+    return best;
+  }
+  function toDoor(g) {
+    const site = SITES[gSite[g]], s = site && nearDoor(site, gX[g], gZ[g]); if (!s) return false;
+    gSpot[g] = s.id; s.occ++; gGX[g] = eX(site, s.e, s.u, 0); gGZ[g] = eZ(site, s.e, s.u, 0); gGoalN[g] = site.ea[s.e]; gStall[g] = 0;
+    // the door is behind him: he turns round (a walking group keeps its way, and ran right round the block to a door five metres back)
+    const e = gE[g];
+    if (gMode[g] === MODE.WALK && e >= 0 && site.ek[e] === 0) {
+      const u = gDir[g] > 0 ? gS[g] : site.elen[e] - gS[g], a = site.ea[e], b = site.eb[e];
+      const want = s.e === e ? (s.u >= u ? 1 : -1) : Math.hypot(site.nx[b] - s.x, site.nz[b] - s.z) < Math.hypot(site.nx[a] - s.x, site.nz[a] - s.z) ? 1 : -1;
+      if (want !== gDir[g]) { gDir[g] = want; gS[g] = site.elen[e] - gS[g]; anchorOnEdge(g); }
+    }
+    return true;
+  }
+  function shelter(on) {
+    on = !!on; if (on === SHELTER) return; SHELTER = on; densT = 99;
+    for (let g = 0; g < gHi; g++) {
+      if (!gUsed[g]) continue;
+      if (!on) { gSpd[g] = Math.min(gSpd[g], 1.45); continue; }
+      unwait(g);
+      if (gMode[g] !== MODE.WALK && gMode[g] !== MODE.CROSS && gMode[g] !== MODE.DOOR_IN && !rejoin(g)) continue;
+      // each in his own time: a mother with a child is slower than two students
+      gSpd[g] = (hasKid(g) ? 3.2 : 4.1) + 0.9 * ((gSer[g] * 37 % 11) / 11);
+      if (gMode[g] === MODE.WALK) pickGoal(g);
+    }
+  }
   function pickGoal(g) {
     const site = SITES[gSite[g]];
     if (gSpot[g] >= 0 && gMode[g] !== MODE.DOOR_OUT) {
       const old = site.spots[gSpot[g]]; if (old) old.occ = Math.max(0, old.occ - 1);
       gSpot[g] = -1;
+    }
+    if (SHELTER && gMode[g] !== MODE.DOOR_OUT && toDoor(g)) return;
+    // an errand: what is on in this town at this hour, if it is not across town
+    if (site.pull && gMode[g] !== MODE.DOOR_OUT && rnd() < 0.34) {
+      const s = site.pull[(rnd() * site.pull.length) | 0];
+      if (s.occ < s.cap + 2 && Math.hypot(s.x - gX[g], s.z - gZ[g]) < 240) {
+        gSpot[g] = s.id; s.occ++; gGX[g] = eX(site, s.e, s.u, 0); gGZ[g] = eZ(site, s.e, s.u, 0); gGoalN[g] = site.ea[s.e]; gStall[g] = 0;
+        return;
+      }
     }
     // somewhere busy: an active pavement drawn by its people (so the crowd
     // concentrates where the field says it should)
@@ -1245,7 +1371,8 @@
         const s = site.spots[l[(k0 + t) % l.length]];
         if (!s || s.occ >= s.cap) continue;
         if (s.lot && s.lot.demolished) continue;          // an island shop that is shut (or came down)
-        if (type) { if (s.type === type) return s; continue; }
+        if (type) { if (s.type === type && (!s.hours || inH(HOUR, s.hours[0], s.hours[1]))) return s; continue; }
+        if (s.type === "place" || (s.busy && !s.now)) continue;
         if (s.type === "door") continue;
         if (s.type === "bench" && (n > 2 || (n === 2 && !pairSeat(site, s)) || hasKid(g))) continue;
         if (s.type === "front" && !inH(HOUR, 8, 23)) continue;
@@ -1409,7 +1536,9 @@
         const hs = gDir[h] === d ? gS[h] : L - gS[h];
         const ah = hs - s;
         if (gMode[h] === MODE.STAND && gWide[h] > 0) {
-          if (ah > -1.5 && ah < 3.5) { const v = gLat[h] * d; _blk.push(v - gWide[h], v + gWide[h]); }
+          // (a queue is long: from its first man to its last)
+          const a0 = gU1[h] > gU0[h] ? (d > 0 ? gU0[h] : L - gU1[h]) - s : ah, a1 = gU1[h] > gU0[h] ? (d > 0 ? gU1[h] : L - gU0[h]) - s : ah;
+          if (a1 > -1.5 && a0 < 3.5) { const v = gLat[h] * d; _blk.push(v - gWide[h], v + gWide[h]); }
         } else if (gMode[h] === MODE.WALK || gMode[h] === MODE.CROSS) {
           if (gDir[h] !== d) { if (ah > 0 && ah < 7) { oncoming = true; gFileT[h] = Math.max(gFileT[h], 1.2); } }
           else if (ah > 0.3 && ah < 2.6 && gCur[h] < gCur[g]) slowTo = Math.min(slowTo, gCur[h]);
@@ -1529,8 +1658,14 @@
     const site = SITES[gSite[g]], ms = members(g, _ms), n = ms.length, kind = gKind[g];
     const e = sp.e, hw = site.ehw[e];
     const y = edgeY(site, e, sp.u);
-    const side = (sp.id & 1) ? 1 : -1;
-    gWide[g] = 0; gLat[g] = 0;
+    let side = (sp.id & 1) ? 1 : -1;
+    // (in a town: to the side of the door where the pavement goes on for as long as they need)
+    if (site.town && sp.type === "door") {
+      const need = kind === KIND.QUEUE ? 1.4 + n * 0.78 : 2.8, dir = sp.tx * site.etx[e] + sp.tz * site.etz[e] > 0 ? 1 : -1, L = site.elen[e];
+      const room = function (q) { return q * dir > 0 ? L - sp.u : sp.u; };
+      if (room(side) < need && room(-side) > room(side)) side = -side;
+    }
+    gWide[g] = 0; gLat[g] = 0; gU0[g] = gU1[g] = 0;
     for (let i = 0; i < n; i++) {
       const r = ms[i];
       let x = sp.x, z = sp.z, face = 0, clip = 0, yy = y;
@@ -1538,6 +1673,9 @@
         let seat = sp.seat;
         if (i === 1) { const t = pairSeat(site, sp); if (t) seat = t.seat; }
         x = seat.x; z = seat.z; yy = (seat.y || y) + 0.45; face = seat.face || 0; clip = 4;
+      } else if (sp.type === "place") {
+        const kids = mKid[r], rr = kids ? 1.0 + 0.16 * n : 0.55 + 0.07 * n, th = (gSer[g] % 7) + i * TAU / n;
+        x = sp.x + Math.cos(th) * rr; z = sp.z + Math.sin(th) * rr; yy = sp.y; face = Math.atan2(sp.x - x, sp.z - z); clip = kids && i & 1 ? 0 : 1;
       } else if (kind === KIND.BUS) {
         const u = clamp(sp.u + (i - (n - 1) / 2) * 1.1 + (rnd() - 0.5) * 0.4, 0.3, site.elen[e] - 0.3), v = -hw * 0.45;
         x = eX(site, e, u, v); z = eZ(site, e, u, v);
@@ -1547,8 +1685,9 @@
       } else if (sp.type === "door") {
         const ex = sp.ex, ez = sp.ez, tx = sp.tx * side, tz = sp.tz * side;
         if (kind === KIND.CHAT) {
-          const out = clamp(sp.kd * 0.45, 1.2, 1.8), cx = sp.x + ex * out + tx * 1.7, cz = sp.z + ez * out + tz * 1.7;
-          const rr = Math.min(0.5 + 0.07 * n, out - 0.4), th = (rnd() * TAU) + i * TAU / n;
+          // (a town's shop doors are right on the pavement: a smaller circle, close to the wall)
+          const out = site.town ? clamp(sp.kd * 0.6, 0.85, 1.6) : clamp(sp.kd * 0.45, 1.2, 1.8), cx = sp.x + ex * out + tx * 1.7, cz = sp.z + ez * out + tz * 1.7;
+          const rr = site.town ? 0.5 : Math.min(0.5 + 0.07 * n, out - 0.4), th = (rnd() * TAU) + i * TAU / n;
           x = cx + Math.cos(th) * rr; z = cz + Math.sin(th) * rr; face = Math.atan2(cx - x, cz - z); clip = 1;
         } else if (kind === KIND.QUEUE) {
           x = sp.x + ex * 0.75 + tx * (1.0 + i * 0.78); z = sp.z + ez * 0.75 + tz * (1.0 + i * 0.78);
@@ -1580,7 +1719,13 @@
       }
       mTX[r] = x; mTZ[r] = z; mTY[r] = yy; mFace[r] = face; mStand[r] = clip;
     }
-    gX[g] = sp.x; gZ[g] = sp.z; gY[g] = y;
+    gX[g] = sp.x; gZ[g] = sp.z; gY[g] = sp.type === "place" ? sp.y : y;
+    // whoever stands at a door that opens on the pavement stands ON the pavement: people go round them
+    if (site.town && sp.type === "door" && n) {
+      let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+      for (let i = 0; i < n; i++) { const q = project(site, e, mTX[ms[i]], mTZ[ms[i]]); u0 = Math.min(u0, q.u); u1 = Math.max(u1, q.u); v0 = Math.min(v0, q.v); v1 = Math.max(v1, q.v); }
+      if (v0 - 0.3 < hw && v1 + 0.3 > -hw) { gU0[g] = u0 - 0.2; gU1[g] = u1 + 0.2; gLat[g] = (v0 + v1) / 2; gWide[g] = (v1 - v0) / 2 + 0.34; }
+    }
   }
   // done standing: walk on together from the spot's pavement
   function rejoin(g) {
@@ -1698,7 +1843,12 @@
         if (gTalkT[g] <= 0) { gTalkT[g] = 2.5 + rnd() * 4; gTalk[g] = (gTalk[g] + 1 + ((rnd() * 2) | 0)) % Math.max(1, ms.length); }
         for (let i = 0; i < ms.length; i++) mStand[ms[i]] = i === gTalk[g] ? 1 : 0;
       }
-      if (mode === MODE.STAND && gT[g] > gT2[g]) {
+      // (at a place they stay while it lasts, and go together: home through the gate, or back in at the door)
+      const pl = mode === MODE.STAND && gSpot[g] >= 0 && site.spots[gSpot[g]].type === "place" ? site.spots[gSpot[g]] : null;
+      if (pl) {
+        if (pl.now) gT2[g] = gT[g] + 2 + (gSer[g] % 11);
+        else if (gT[g] > gT2[g]) { gMode[g] = pl.inn && !(pl.last && pl.last.then === "home") ? MODE.DOOR_IN : MODE.DOOR_OUT; gT[g] = 0; gKind[g] = gKind0[g] >= 0 ? gKind0[g] : KIND.FRIENDS; for (const r of ms) mStand[r] = 0; }
+      } else if (mode === MODE.STAND && gT[g] > gT2[g]) {
         const sp = gSpot[g] >= 0 ? site.spots[gSpot[g]] : null;
         const kind = gKind[g];
         if (kind === KIND.SMOKE && sp && sp.type === "door") { gMode[g] = MODE.DOOR_IN; gT[g] = 1e3; }   // break over: back inside
@@ -1710,6 +1860,7 @@
       const sp = site.spots[gSpot[g]];
       if (!sp) { removeGroup(g); return; }
       gT[g] += dt * gCur[g];
+      if (sp.type === "place") { placeWalk(g, site, sp, ms); if (gUsed[g]) moveMembers(g, ms, dt); return; }
       const fx = eX(site, sp.e, sp.u, site.ehw[sp.e] * 0.5), fz = eZ(site, sp.e, sp.u, site.ehw[sp.e] * 0.5);
       const L = Math.hypot(sp.x - fx, sp.z - fz) || 0.01;
       const t = clamp(gT[g] / L, 0, 1);
@@ -1719,7 +1870,7 @@
         // each one goes in at the door: off the world when nobody sees the
         // doorway, else he stands at it (finishing his cigarette) until then
         // (a smoking break is one to three people at one door: a cheap check)
-        for (const r of ms) if (Math.hypot(S.x[r] - sp.x, S.z[r] - sp.z) < 0.4 && outOfSight(r)) removeRow(r);
+        for (const r of ms) if (Math.hypot(S.x[r] - sp.x, S.z[r] - sp.z) < (SHELTER ? 1.1 : 0.4) && (outOfSight(r) || SHELTER && awayFromYou(r) > 18)) removeRow(r);
         if (!gUsed[g]) return;
       } else {
         gX[g] = sp.x + (fx - sp.x) * t; gZ[g] = sp.z + (fz - sp.z) * t; gTX[g] = -px; gTZ[g] = -pz;
@@ -1736,6 +1887,25 @@
       for (let i = 0; i < ms.length; i++) { mSLat[ms[i]] = 0; mSFwd[ms[i]] = -i * 0.9; }
     }
     moveMembers(g, ms, dt);
+  }
+  // from a place: through its gate and onto the pavement, or in at its door
+  function placeWalk(g, site, sp, ms) {
+    const home = gMode[g] === MODE.DOOR_IN, P = [[sp.x, sp.z]];
+    if (home) P.push(sp.inn);
+    else { if (sp.gate) P.push(sp.gate); P.push([eX(site, sp.e, sp.u, 0), eZ(site, sp.e, sp.u, 0)]); }
+    let left = gT[g], i = 0, L = 1;
+    for (; i + 1 < P.length; i++) { L = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) || 0.01; if (left < L) break; left -= L; }
+    const end = i + 1 >= P.length, a = P[Math.min(i, P.length - 2)], b = P[Math.min(i + 1, P.length - 1)];
+    L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 0.01;
+    const t = end ? 1 : left / L;
+    gX[g] = a[0] + (b[0] - a[0]) * t; gZ[g] = a[1] + (b[1] - a[1]) * t; gTX[g] = (b[0] - a[0]) / L; gTZ[g] = (b[1] - a[1]) / L;
+    gY[g] = groundY(gX[g], gZ[g]); gLat[g] = 0;
+    for (let k = 0; k < ms.length; k++) { mSLat[ms[k]] = home || !end ? (k & 1 ? 0.35 : -0.35) : 0; mSFwd[ms[k]] = -(k >> 1) * 0.9; }
+    if (!end) return;
+    if (home) { for (const r of ms) if (outOfSight(r)) removeRow(r); return; }
+    sp.occ = Math.max(0, sp.occ - 1); gSpot[g] = -1; gGoalN[g] = -1; gKind0[g] = -1;
+    gDir[g] = rnd() < 0.5 ? 1 : -1; gE[g] = sp.e; gS[g] = gDir[g] > 0 ? sp.u : site.elen[sp.e] - sp.u; gMode[g] = MODE.WALK;
+    enterEdge(g, sp.e); anchorOnEdge(g); pickGoal(g);
   }
   // how far behind its slot the slowest member is (a real body held up by
   // the world past 4 m is left to catch up on its own: never a stuck group)
@@ -2253,6 +2423,16 @@
       for (let i = 0; i < SITES.length; i++) if (SITES[i] && SITES[i].src === P) k = i;
       if (near && k < 0) { const s = siteForMetro(mc); if (s) addSite(s); }
     }
+    // the towns out in the country: the one he is near, and no other
+    for (const T of CBZ.walkTowns || []) {
+      const B = T.rect; if (!B) continue;
+      const dx = Math.max(B.minX - px, 0, px - B.maxX), dz = Math.max(B.minZ - pz, 0, pz - B.maxZ), d = Math.hypot(dx, dz);
+      let k = -1;
+      for (let i = 0; i < SITES.length; i++) if (SITES[i] && SITES[i].src === T) k = i;
+      if (k < 0 && d < R + 120) { const s = siteForTown(T); if (s) addSite(s); }
+      else if (k >= 0 && d > R + 420) dropSite(k);
+      else if (k >= 0 && d < R && SITES[k].nCol !== (CBZ.colliders || []).length && CLOCK - (SITES[k].colT || -99) > 6) { SITES[k].colT = CLOCK; townProps(SITES[k]); }
+    }
   }
   function addSite(s) {
     let i = SITES.indexOf(null);
@@ -2321,6 +2501,7 @@
       if (liveRows > target * 1.12 + 4 && far >= 0 && hidden(gX[far], gZ[far])) { liveRows -= gN[far]; removeGroup(far); }
       // the first fill (behind the loading card) may place anyone anywhere;
       // a thin street after that refills fast, but still only out of sight
+      liveRows += fillOn(!spawnedOnce, P.x, P.z);
       if (target > 0) { spawnTick(!spawnedOnce, liveRows < target * 0.45); spawnedOnce = true; }
     }
     // the groups: keep visible & fleeing groups smooth (never use 1-frame-stale
@@ -2493,6 +2674,7 @@
     sites: function () { return SITES.filter(Boolean).map(function (s) { return { key: s.key, rings: s.rings.length, edges: s.nE, crossings: s.crossings, spots: s.spots.length, obstacles: s.obsU ? s.obsU.length : 0 }; }); },
     // a scare on the street (a gunshot, a scene): the pavement runs, not the rallies
     retire: retire,
+    shelter: shelter, sheltering: function () { return SHELTER; },
     panic: function (x, z, r, secs) { const G = GS; if (!G || G.gone) return 0; return ST.panic(x, z, r || 30, { only: G, secs: secs || 8 }); },
     MODE: MODE, _step: frame,
   };

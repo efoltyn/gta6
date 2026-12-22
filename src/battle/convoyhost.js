@@ -140,6 +140,7 @@ function convoySeat(man, u) {
   const s = CBZ.vehicleDrive.seat(u.seats, man, "passenger");
   if (!s) return false;
   man.cvTask = null; man.cvRide = null;
+  if (STORE && man.row != null && man.row >= 0) { STORE.cols.life[man.row] = 3; STORE.free(man.row); man.row = null; }       // (off the field, off its books: vehicles.js vehPutOnField)
   vehStow(man);
   man.inVeh = u;
   man.pos.set(u.pos.x, u.pos.y, u.pos.z);
@@ -256,7 +257,7 @@ function convoyRouteDriver(F, o, api) {
   if (!vs.length || !pts.length) return null;
   const end = pts[pts.length - 1];
   const cv = CBZ.convoy.create({ side: F.side, units: vs, host: CONVOY_HOST, route: pts, to: end, dismountAtEnd: o.dismount !== false,
-    stage: o.stage || false, from: o.from || null, speed: o.speed || 0 });
+    stage: o.stage || false, from: o.from || null, speed: o.speed || 0, gap: o.gap || 0 });
   if (!cv) return null;
   cv.members.forEach(function (m) { m.u.cv = cv.id; });
   api.move(end, { type: "move" });                         // the men on foot

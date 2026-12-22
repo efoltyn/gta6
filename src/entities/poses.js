@@ -140,6 +140,45 @@
   // in front of the chest, the left fist below shoulder line, the right above it
   const PLACARD = { z: 0.50, lo: -0.32, hi: -0.04 };
   const _plA = new THREE.Quaternion(), _plB = new THREE.Quaternion(), _Z = new THREE.Vector3(0, 0, 1);
+  /* ---- A CIGARETTE. People outside an office and by a wall raised a hand to their
+     faces every five seconds, two hands' breadth from the mouth and with nothing in
+     it. The fist goes to the mouth itself (the lips of THIS face), and the first time it
+     is there the cigarette is laid into it, filter at the lips: so the filter is at
+     his mouth every time his hand is. (He begins with his hand on its way up.) */
+  // the right arm with the fist at the lips (shoulder x, twist, out; elbow) and with it at the waist. The first was searched
+  // for on the drawn body: the grip 4.6 cm in front of the lips, no skin in the face, the elbow 9 cm under the shoulder.
+  const SMK_UP = [-1.386, 0.447, 0.317, -2.134], SMK_LOW = [-0.30, 0.06, -0.20, -0.95];
+  const CIG = 0.125, _mo = new THREE.Vector3(), _mA = new THREE.Vector3(), _mX = new THREE.Vector3(), _mY = new THREE.Vector3(), _mM = new THREE.Matrix4(), _mI = new THREE.Matrix4();
+  function mouthAt(ch, out) { const R = ch.faceRest; ch.neck.updateMatrix(); return out.set(0, R.mouthY, R.lipZ + 0.004).applyMatrix4(ch.neck.matrix); }
+  function smokeArm(ch, dt, up) {
+    const s = sideOf(ch, "r"); if (!ch.neck || !ch.faceRest || !ch.body || !ch.parts) return false;
+    const la = ch.parts && ch.parts.la, J = ch.low || {}, u = up * up * (3 - 2 * up);
+    if (la) { la.rotation.x = damp(la.rotation.x, -0.05, 12, dt); la.rotation.z = damp(la.rotation.z, 0.08, 12, dt); } elbow(J.la, -0.2, dt, 12);
+    const ra = ch.parts.ra; if (!ra) return false;
+    const L = function (k) { return SMK_LOW[k] + (SMK_UP[k] - SMK_LOW[k]) * u; };
+    ra.rotation.x = damp(ra.rotation.x, L(0), 16, dt); ra.rotation.y = damp(ra.rotation.y, L(1) * -s, 16, dt); ra.rotation.z = damp(ra.rotation.z, L(2) * -s, 16, dt); elbow(J.ra, L(3), dt, 16);
+    return true;
+  }
+  let cigG = null, cigM = null, embG = null, embM = null;
+  function light(ch) {
+    const sock = ch.sockets && ch.sockets.rightHand, ra = ch.parts && ch.parts.ra, lo = ch.low && ch.low.ra; if (!sock || !ra || !lo) return null;
+    if (!cigG) {
+      const part = function (r, y0, y1, c) { const g = new THREE.CylinderGeometry(r, r, y1 - y0, 6, 1, false); g.translate(0, (y0 + y1) / 2, 0); const n = g.attributes.position.count, C = new Float32Array(n * 3); for (let i = 0; i < n; i++) { C[i * 3] = c[0]; C[i * 3 + 1] = c[1]; C[i * 3 + 2] = c[2]; } g.setAttribute("color", new THREE.BufferAttribute(C, 3)); return g; };
+      const a = [part(0.0066, 0, 0.034, [0.62, 0.33, 0.12]), part(0.0064, 0.034, CIG - 0.012, [0.93, 0.92, 0.88]), part(0.0062, CIG - 0.012, CIG - 0.003, [0.30, 0.29, 0.28])], U = THREE.BufferGeometryUtils || CBZ.BGU;
+      const mg = U && (U.mergeGeometries || U.mergeBufferGeometries); cigG = mg ? mg(a) : a[1]; cigM = new THREE.MeshLambertMaterial({ vertexColors: true }); cigM._shared = true;
+      embG = new THREE.SphereGeometry(0.0068, 6, 4); embM = new THREE.MeshBasicMaterial({ color: 0xff5a1c }); embM._shared = true;
+    }
+    // (his fist is at his mouth now, as it was drawn: the arm's range has had its say)
+    ch.body.updateWorldMatrix(true, true); sock.updateWorldMatrix(true, false);
+    mouthAt(ch, _mo); const w = ch.body.matrixWorld; _mo.applyMatrix4(w); _mA.set(0.34 * sideOf(ch, "r"), -0.12, 1).transformDirection(w);
+    // (from the lips out through the hand that holds it)
+    if (gripAt(ch, "r", _mX)) { _mX.sub(_mo).normalize(); const a = _mX.dot(_mA); if (a > 0.2) _mA.lerp(_mX, a > 0.6 ? 1 : 0.6).normalize(); } _mX.set(0, 1, 0).cross(_mA).normalize(); _mY.crossVectors(_mX, _mA).normalize();
+    const k = w.getMaxScaleOnAxis(); _mM.makeBasis(_mX.multiplyScalar(k), _mA.multiplyScalar(k), _mY.multiplyScalar(k)).setPosition(_mo); _mI.copy(sock.matrixWorld).invert().multiply(_mM);
+    const root = new THREE.Group(), body = new THREE.Mesh(cigG, cigM), ember = new THREE.Mesh(embG, embM); body.name = "cigarette"; ember.name = "ember"; ember.position.y = CIG - 0.003; body.castShadow = ember.castShadow = false; root.add(body, ember); _mI.decompose(root.position, root.quaternion, root.scale); sock.add(root);
+    return (ch._cig = { root: root, ember: ember, n: null });
+  }
+  // (animChar: he does something else with that hand)
+  CBZ.cigOut = function (ch) { const c = ch && ch._cig; if (ch) ch._cigA = null; if (!c) return; if (c.root.parent) c.root.parent.remove(c.root); ch._cig = null; };
   // the body's own measures (rig units, body frame)
   function M(ch) {
     const S = ch.torsoShape, P = ch.profile || {};
@@ -356,13 +395,33 @@
       if (ra) { ra.rotation.x = damp(ra.rotation.x, -0.55, 12, dt); ra.rotation.z = damp(ra.rotation.z, -0.42, 12, dt); }
       elbow(J.ra, -2.35, dt, 12);
     },
+    // DEAF: something went off beside him. Both hands flat on the ears, elbows
+    // out, walking or standing (city/peds.js cityDeafen)
+    ears(ch, dt) {
+      const la = ch.parts && ch.parts.la, ra = ch.parts && ch.parts.ra, J = ch.low || {}; if (!la || !ra) return;
+      // (the walk has just written these arms: once the hands are up they are this pose's outright, or the two meet halfway)
+      if (!(CBZ.now - ch._earAt < 200)) ch._earK = 0;
+      ch._earAt = CBZ.now; const k = ch._earK = dt >= 1 ? 1 : Math.min(1, (ch._earK || 0) + dt * 4), u = k * k * (3 - 2 * k), to = (r, x, y, z) => r.set(r.x + (x - r.x) * u, r.y + (y - r.y) * u, r.z + (z - r.z) * u);
+      // (solved on both builds: a palm on each ear, the elbows out)
+      to(la.rotation, -1.60, -0.46, 1.29); to(ra.rotation, -1.60, 0.46, -1.29);
+      if (J.la) J.la.rotation.x += (-2.26 - J.la.rotation.x) * u; if (J.ra) J.ra.rotation.x += (-2.26 - J.ra.rotation.x) * u;
+      if (ch.neck && dt < 1) ch.neck.rotation.x = damp(ch.neck.rotation.x, 0.3, 8, dt);
+    },
     // a cigarette: the hand comes up to the mouth for a draw every few
     // seconds, rests at the waist between
     smoke(ch, dt) {
       ch._pubT = (ch._pubT || 0) + dt;
       const t = ((ch._pubT + (ch._pubPh || 0)) % 5.2) / 5.2;
       const up = t < 0.12 ? t / 0.12 : t < 0.32 ? 1 : t < 0.44 ? 1 - (t - 0.32) / 0.12 : 0;
-      crowdArms(ch, dt, -0.05, 0.08, -0.35 - up * 0.45, -0.2 - up * 0.2, -0.2, -0.85 - up * 1.45);
+      if (dt < 1 && !ch._cig) { if (ch._cigA !== ch.pose) { ch._cigA = ch.pose; ch._pubT = -(ch._pubPh || 0); } else if (t > 0.20 && t < 0.31) light(ch); }
+      if (!smokeArm(ch, dt, up)) { crowdArms(ch, dt, -0.05, 0.08, -0.35 - up * 0.45, -0.2 - up * 0.2, -0.2, -0.85 - up * 1.45); return; }
+      if (dt >= 1) return;                                 // (the crowd's bake: the arm, not the cigarette)
+      const c = ch._cig; if (!c) return;
+      c.ember.scale.setScalar(t > 0.14 && t < 0.31 ? 1.45 : 1);                       // (it glows while he draws on it)
+      const cam = CBZ.camera; c.root.getWorldPosition(_ikW); const near = !cam || cam.position.distanceToSquared(_ikW) < 20 * 20; c.root.visible = near;
+      // and out it comes, a breath after the hand is down
+      const n = Math.floor((ch._pubT + (ch._pubPh || 0)) / 5.2 + 0.52);
+      if (c.n == null) c.n = n; else if (n !== c.n) { c.n = n; if (near && CBZ.breathSmoke && ch.neck && ch.faceRest) { mouthAt(ch, _ikW); ch.body.localToWorld(_ikW); bodyDir(ch, 0, 0, 1, _ikN); CBZ.breathSmoke(_ikW.x + _ikN.x * 0.05, _ikW.y, _ikW.z + _ikN.z * 0.05, _ikN.x, _ikN.z); } }
     },
     // TAKING COVER (a civilian at the first shots: city/mob.js's cover-takers,
     // full rig or baked into the crowd by crowdgpu.js): down on the heels
@@ -417,8 +476,10 @@
   };
   POSES.coverHead.crouch = true;         // the legs fold under him (character.js reads it)
   POSES.coverHead.twist = true;          // owns shoulder twist (held level at 0)
+  POSES.smoke.twist = true;
   POSES.foldarms.twist = true;           // owns shoulder twist (animChar leaves rotation.y to it)
   POSES.pubPlacard.twist = true;
+  POSES.ears.carry = true;
   POSES.pubPlacard.carry = true;
   POSES.pubFlag.twist = true;
   POSES.pubFlag.carry = true;

@@ -289,7 +289,7 @@
     const g = it.g, parts = [];
     const M = self.__cbzGLAttr, K = M && M.get(gl);
     const add = function (a) {
-      if (!a || a.array || a._cbzQ || a._cbzQn) return true;
+      if (!a || a._cbzPkIndex || a.array || a._cbzQ || a._cbzQn) return true;      // (_cbzPkIndex: core/drawpack.js keeps it in JS)
       const b = K && K.get(a); if (!b || !b.buffer) return false;
       const T = b.type === 5126 ? Float32Array : b.type === 5125 ? Uint32Array : b.type === 5123 || b.type === 5131 ? Uint16Array : b.type === 5121 ? Uint8Array : b.type === 5120 ? Int8Array : b.type === 5122 ? Int16Array : null;
       if (!T) return false;
@@ -1065,9 +1065,10 @@
   function idxWrite(g, i0, vals) {
     const ix = g && g.index;
     if (!ix) return false;
-    if (ix.array) {
-      if (i0 + vals.length > ix.array.length) return false;
-      ix.array.set(vals, i0);
+    const own = ix._cbzPkIndex ? ix._cbzPkArr : ix.array;      // (a phone's divided mesh keeps its index in JS: core/drawpack.js)
+    if (own) {
+      if (i0 + vals.length > own.length) return false;
+      own.set(vals, i0);
       uploadRange(ix, i0, vals.length);
       return true;
     }

@@ -131,6 +131,7 @@
       const dx=(x-a)/w,dz=(z-b)/h;
       m=max(m,(1-sqrt(dx*dx+dz*dz))*min(w,h)+13*sin(z/45+x/54));
     }
+    if(F.vaneShore&&abs(x)>3560)m=max(m,F.vaneShore(x,z));                                                         // (the rock in the bay: estate_west.js)
     // (a harbour town brings the sea to its door: towns.js `bay`)
     return F.bayAt?min(m,F.bayAt(x,z)):m;
   }
@@ -144,6 +145,8 @@
     for(const p of F.plots)dist=min(dist,max(abs(x-p.x),abs(z-p.z))-40);
     // (ground kept for a camp or a base is level in its middle, the dunes left standing round it: places.js F.reserved)
     for(const q of F.reserved||[])if(q.flat)dist=min(dist,Math.hypot(x-q.x,z-q.z)-q.flat+11);                      // (24 m past it: the heights between two points of the grid are a slope)
+    if(F.vaneReach)dist=min(dist,F.vaneReach(x,z));
+    if(F.viewReach)dist=min(dist,F.viewReach(x,z));                                                               // (the open meadow before the White House: first_hour.js)
     if(F.rennerReach)dist=min(dist,F.rennerReach(x,z)+6);                                                          // (the cove: estate_south.js)
     for(const m of F.motels||(F.motels=F.motelSites()))dist=min(dist,max(abs(x-m.x),abs(z-m.z))-30);
     for(const c of F.crewLots||(F.crewLots=F.crewSites()))dist=min(dist,max(abs(x-c.x),abs(z-c.z))-24);
@@ -152,7 +155,8 @@
   }
   F.clearance=clearance;
   function elevation(x,z) {
-    const h=country(x,z),q=(F.pisteAt?F.pisteAt(x,z):null)||(F.rennerCut?F.rennerCut(x,z):null);return q?mix(h,q.y,q.k):h;                 // (a ski run cut into it: towns.js; a drive: estate_south.js)
+    const h=country(x,z);let q=F.pisteAt?F.pisteAt(x,z):null;                 // (a ski run cut into it: towns.js; a road: estate_south.js F.cutRoad)
+    if(!q&&F.cuts)for(let k=0;k<F.cuts.length&&!q;k++)q=F.cuts[k](x,z);return q?mix(h,q.y,q.k):h;
   }
   F.country=(x,z)=>country(x,z);
   function country(x,z) {
@@ -160,7 +164,7 @@
     if(edge<0)return max(-14,edge*.22);
     if(abs(x)>3850)return 0;
     const reach=clearance(x,z);
-    const k=smooth((reach-35)/160)*smooth(edge/100),hill=(F.knollAt?F.knollAt(x,z)*smooth((reach-38)/75):0)+(F.rennerRim?F.rennerRim(x,z):0);
+    const k=smooth((reach-35)/160)*smooth(edge/100),hill=(F.knollAt?F.knollAt(x,z)*smooth((reach-38)/75):0)+(F.rennerRim?F.rennerRim(x,z):0)+(F.vaneRock?F.vaneRock(x,z):0);
     if(!k)return hill;
     const ridges=C.mtnRidgeMF?C.mtnRidgeMF(x,z,{cell:560,oct:4,warp:175,sharp:1.45,salt:113}):1-abs(2*noise(x,z,460)-1);
     const line=z+2380+310*sin(x/770)+180*cos(x/350);

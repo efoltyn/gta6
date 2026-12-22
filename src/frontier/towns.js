@@ -137,6 +137,7 @@
           right: [30, [home("Crown Hill Villa", 0xcfc4b0, { storeys: 2, rent: 880, opts: { stairs: true, dress: { style: "queenanne" } } }), 30, 30], [home("Crown Hill Villa", 0xe2dccf, { storeys: 2, rent: 940, opts: { stairs: true, dress: { style: "manor" } } }), 32, 30], 40, [home("Crown Hill Villa", 0xd8d2c2, { storeys: 2, rent: 990, opts: { stairs: true, dress: { style: "greekrev" } } }), 32, 30]] },
       ],
       gate: { x: 0, z: -292 }, mayor: { x: 134, z: -92 },
+      school: { x: 72, z: 47, nx: 0, nz: -1 }, stops: [[25, -13.4]],
       ghost: { on: "LAST ROUND", text: ["LAST ROUND  -  COLD BEER"], side: 1 },
       camps: [[-84, 132, 3.6, 4.0, 0.3], [-131, 67, -4.2, 2.8, 2.6]],
       view: { street: [151, -36, 148, -150], night: [153, -60, 146, -170], end: [-70, 104, -170, 98], row: [-108, -152, -150, -240], road: [7, -205, 0, -292] },
@@ -412,7 +413,7 @@
   };
 
   // ground a town keeps for its own landmarks, and how much of it (metres from the middle)
-  const MARKS = F.MARKS = { mine: 17, tower: 8, stack: 8, church: 13, light: 9, barn: 17, mill: 5, stand: 6, gate: 27, auction: 25, oil: 70, sawmill: 58, surplus: 25, plinth: 7 };
+  const MARKS = F.MARKS = { mine: 17, tower: 8, stack: 8, church: 13, light: 9, barn: 17, mill: 5, stand: 6, gate: 27, auction: 25, oil: 70, sawmill: 58, surplus: 25, plinth: 7, school: 18 };
   // level ground a landmark needs past its town's own `level`, if more than the usual 14 m (the flare: 60 m all round it)
   const FLAT = { oil: 34, sawmill: 44 };
   // the points as a smooth line (Catmull-Rom), a point every couple of metres

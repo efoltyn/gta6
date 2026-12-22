@@ -2205,13 +2205,61 @@
   const _ra = new THREE.Vector3(), _rb = new THREE.Vector3(), _rc = new THREE.Vector3();
   const _re1 = new THREE.Vector3(), _re2 = new THREE.Vector3(), _rp = new THREE.Vector3(), _rq = new THREE.Vector3(), _rs = new THREE.Vector3();
   const SEAT = { t: 0, p: new THREE.Vector3(), n: new THREE.Vector3(), tri: -1 };
+  /* WHAT A SHOT COST. Every corner of a hole, its tear and its wet ring is cast at the
+     skin (60-odd rays a scrap, three or four scraps a hole, two holes a round), and every
+     ray asked every triangle of the arm: 20 to 37 ms in the one step somebody was hit, on
+     the phone profile, each time anybody in the street was shot (measured 2026-12-22,
+     seven of the thirty steps that stuttered). The rays round a limb lie flat, so a
+     geometry keeps its triangles by height, once, and a flat ray asks those at its own.
+     The same triangles are met in the same order by the same sums: the same hit. */
+  const ROWS = new WeakMap();
+  function rowsOf(geo, pa, idx, nt) {
+    let R = ROWS.get(geo);
+    if (R && R.pa === pa && R.ver === pa.version && R.arr === pa.array && R.idx === idx && R.nt === nt) return R;
+    const A = pa.array, n = Math.max(1, Math.min(48, nt >> 4));
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 1, m = pa.count * 3; i < m; i += 3) { const y = A[i]; if (y < lo) lo = y; if (y > hi) hi = y; }
+    const pad = (hi - lo) * 1e-4 + 1e-7, k = n / Math.max(1e-9, hi - lo + 2 * pad), y0 = lo - pad, head = new Int32Array(n + 1);
+    const row = function (y) { const r = Math.floor((y - y0) * k); return r < 0 ? 0 : r >= n ? n - 1 : r; };
+    const from = new Int32Array(nt), to = new Int32Array(nt); let all = 0;
+    for (let t = 0; t < nt; t++) {
+      const a = A[(idx ? idx[t * 3] : t * 3) * 3 + 1], b = A[(idx ? idx[t * 3 + 1] : t * 3 + 1) * 3 + 1], c = A[(idx ? idx[t * 3 + 2] : t * 3 + 2) * 3 + 1];
+      const f = from[t] = row(Math.min(a, b, c) - pad), l = to[t] = row(Math.max(a, b, c) + pad);
+      for (let r = f; r <= l; r++) head[r + 1]++; all += l - f + 1;
+    }
+    for (let r = 0; r < n; r++) head[r + 1] += head[r];
+    const list = new Int32Array(all), at = head.slice();
+    for (let t = 0; t < nt; t++) for (let r = from[t]; r <= to[t]; r++) list[at[r]++] = t;
+    R = { pa: pa, ver: pa.version, arr: A, idx: idx, nt: nt, n: n, y0: y0, k: k, head: head, list: list };
+    ROWS.set(geo, R);
+    return R;
+  }
   function localRay(geo, o, d, far) {
     const pa = geo.attributes.position, na = geo.attributes.normal;
     if (!pa) return null;
     const idx = geo.index ? geo.index.array : null;
     const nt = idx ? (idx.length / 3) | 0 : (pa.count / 3) | 0;
     let best = far, bi = -1, bu = 0, bv = 0;
-    for (let t = 0; t < nt; t++) {
+    if (pa.itemSize === 3 && !pa.isInterleavedBufferAttribute && !pa.normalized && pa.array && pa.array.length >= pa.count * 3) {
+      const A = pa.array, ox = o.x, oy = o.y, oz = o.z, dx = d.x, dy = d.y, dz = d.z;
+      let list = null, i = 0, end = nt;
+      if (dy === 0 && nt > 64) { const R = rowsOf(geo, pa, idx, nt), r = Math.floor((oy - R.y0) * R.k); if (r < 0 || r >= R.n) end = 0; else { list = R.list; i = R.head[r]; end = R.head[r + 1]; } }
+      for (; i < end; i++) {
+        const t = list ? list[i] : i, i0 = (idx ? idx[t * 3] : t * 3) * 3, i1 = (idx ? idx[t * 3 + 1] : t * 3 + 1) * 3, i2 = (idx ? idx[t * 3 + 2] : t * 3 + 2) * 3;
+        const ax = A[i0], ay = A[i0 + 1], az = A[i0 + 2];
+        const e1x = A[i1] - ax, e1y = A[i1 + 1] - ay, e1z = A[i1 + 2] - az, e2x = A[i2] - ax, e2y = A[i2 + 1] - ay, e2z = A[i2 + 2] - az;
+        const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
+        const det = e1x * px + e1y * py + e1z * pz;
+        if (Math.abs(det) < 1e-12) continue;
+        const inv = 1 / det, sx = ox - ax, sy = oy - ay, sz = oz - az;
+        const u = (sx * px + sy * py + sz * pz) * inv; if (u < 0 || u > 1) continue;
+        const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+        const v = (dx * qx + dy * qy + dz * qz) * inv; if (v < 0 || u + v > 1) continue;
+        const tt = (e2x * qx + e2y * qy + e2z * qz) * inv;
+        if (tt <= 1e-6 || tt >= best) continue;
+        best = tt; bi = t; bu = u; bv = v;
+      }
+    } else for (let t = 0; t < nt; t++) {
       const i0 = idx ? idx[t * 3] : t * 3, i1 = idx ? idx[t * 3 + 1] : t * 3 + 1, i2 = idx ? idx[t * 3 + 2] : t * 3 + 2;
       _ra.fromBufferAttribute(pa, i0); _rb.fromBufferAttribute(pa, i1); _rc.fromBufferAttribute(pa, i2);
       _re1.subVectors(_rb, _ra); _re2.subVectors(_rc, _ra);

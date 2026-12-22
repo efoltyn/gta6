@@ -19,7 +19,7 @@
   const F=C&&C.frontier;if(!F||!F.renner)return;
   const P=F.renner,g=C.game||{},COAST=[12,4,11,5],HOLD=3,RIVER=14;
   const day=()=>C.dayCount?C.dayCount()|0:0,note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||3.4);},pay=n=>{if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();},
-    say=(p,t)=>{if(p&&!p.dead&&C.citySay)C.citySay(p,t,null,3);},save=()=>{try{F.save&&F.save();}catch(e){}},$=n=>"$"+Math.round(n).toLocaleString("en-US");
+    say=(p,t)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,3);},save=()=>{try{F.save&&F.save();}catch(e){}},$=n=>"$"+Math.round(n).toLocaleString("en-US");
   F.rennerNext=(D,d)=>{
     const out=[];if(D.gone&&!D.heir&&!D.end&&d-D.gone.day>=HOLD){D.heir=true;D.gone=null;D.cash=Math.round(D.cash*.4);out.push("heir");}
     if(D.hunt&&d>D.hunt.until){D.hunt=null;out.push("quiet");}if(D.guard!=null&&d>D.guard)D.guard=null;return out;
@@ -73,7 +73,7 @@
   let wired=false,envelope=null;
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;
-    I.registerFixtures({id:"renner-deal",kind:"rennerdeal",prio:9,
+    F.fixtures({id:"renner-deal",kind:"rennerdeal",prio:9,
       list:(ctx,px,pz)=>{const D=P.D,L=P.life,o=[];if(!D||!L)return null;const q=L.gateman;if(q&&!q.dead&&!q.rage&&!(L.alarm>0)&&Math.hypot(q.pos.x-px,q.pos.z-pz)<6&&(D.book==="you"||D.hunt||D.owed>0&&D.hunt))o.push({who:"gate",ped:q,x:q.pos.x,y:1.3,z:q.pos.z});
         if(D.squeeze&&day()>=D.squeeze.next){envelope=envelope||spot("THE ANCHOR & CHAIN");const v=envelope&&envelope.building.vendor;if(v&&!v.dead&&Math.hypot(v.pos.x-px,v.pos.z-pz)<4.5)o.push({who:"bar",ped:v,x:v.pos.x,y:1.2,z:v.pos.z});}
         if(D.book==="you"&&F.lawPlan){const s=F.lawPlan(RIVER);if(s&&Math.hypot(s.x-px,s.z-pz)<7)o.push({who:"law",x:s.x,y:1.2,z:s.z});}return o.length?o:null;},

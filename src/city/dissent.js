@@ -292,7 +292,9 @@
     if (junta) { try { A.disband(junta); } catch (e) {} }
     const seat = { x: site.cx, z: site.cz };
     junta = A.spawnForce({
-      side: "junta", nation: rec.id, hostile: "always", name: "the junta",
+      // (the country's own army, not a third one: with a war on both sides of the engine are taken, and a coup in the
+      // middle of a war was turned away for want of room, when that is when it comes: city/armyrealm.js cwAfterYou)
+      side: rec.id, nation: rec.id, hostile: "always", name: "the junta",
       units: ["stryker_apc*2", "men*24"], training: "elite", gun: "carbine",
       at: { x: seat.x, z: seat.z + 180 }, face: seat,
       order: { type: "attack", at: seat },

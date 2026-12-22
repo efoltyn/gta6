@@ -119,7 +119,9 @@
     // the nations build their own way (city/countries.js): Kesh's capital in
     // mud brick and flat-roofed render, Mbeya's in bungalows and mud brick
     // (both were Greek Revival porticoes and Queen Anne turrets by wealth)
-    keshtown: ["adobe", "desertmod"], mbeyacity: ["ranch", "adobe"] };
+    keshtown: ["adobe", "desertmod"], mbeyacity: ["ranch", "adobe"],
+    // (a fishing harbour's boarded and brick cottages; it was dressed by wealth)
+    lowport: ["queenanne", "brickhouse"] };
   function styleFor(lot, storeys, wealth) {
     if (!CBZ.facadeDef) return null;
     const st = Math.max(1, storeys | 0);
@@ -1290,9 +1292,13 @@
         { id: "house-door-open", slot: "e", prio: 4, campaignSafe: true, label: "Open the door",
           canShow: function (t) { return !!(t && t.door && !t.door.open); },
           onSelect: function (t) { const dr = t.door; dr.noAuto = false; dr.open = true; dr.stay = true; dr.hold = 1.8; } },
+        // a better lock for it (city/homedoor.js)
+        { id: "house-door-fit", slot: "j", prio: 4, campaignSafe: true, label: function (t) { return "Fit the " + CBZ.cityHomeDoor.offer(t.door).toLowerCase(); },
+          canShow: function (t) { return !!(t && t.door && CBZ.cityHomeDoor && CBZ.cityHomeDoor.offer(t.door)); },
+          onSelect: function (t) { CBZ.cityHomeDoor.fit(t.door); } },
       ],
     });
-    if (I.describe) I.describe("housedoor", function (t) { return { label: "Front door", note: t && t.door && t.door.open ? "open" : "shut" }; });
+    if (I.describe) I.describe("housedoor", function (t) { const w = t && t.door && CBZ.cityHomeDoor ? CBZ.cityHomeDoor.word(t.door) : ""; return { label: "Front door", note: t && t.door && t.door.open ? "open" : w ? "shut, " + w.toLowerCase() : "shut" }; });
   }
   if (CBZ.onUpdate) CBZ.onUpdate(40.85, function () { if (!doorWired && CBZ.game && CBZ.game.mode === "city") wireDoor(); });
 

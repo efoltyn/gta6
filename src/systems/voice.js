@@ -409,6 +409,12 @@
       inmate: ["Get off me!", "Let go!"],
       law: ["Let go of me!", "You're making it worse."],
     },
+    // at the wheel, and the one in the next seat has just been shot
+    besideMe: { "*": ["No! No! No!", "Oh my God! Oh my God!", "Stay with me! Stay with me!"], gangster: ["Shit! They got him!", "Go! Go! Go!"], law: ["Shots fired! Shots fired!", "Stay with me!"] },
+    // something blew up beside him
+    deaf: { "*": ["What? What?", "I can't hear you!", "My ears!"], kid: ["My ears hurt!"] },
+    // on the floor or against a wall, with a hole in him
+    wounded: { "*": ["Help! I'm shot!", "Somebody! Over here!", "My leg. I can't walk.", "Call somebody. Please."], law: ["Officer down!", "I'm hit!"], soldier: ["I'm hit!", "Medic!"], kid: ["It hurts!", "Help me!"] },
     carried: { "*": ["Someone help me!", "Help! Somebody help!", "Put me down!"] },
     dropped: { "*": ["Get away from me!", "Don't touch me!"] },
     robbed: { "*": ["Take it! Just take it!", "Okay! Here!", "It's all I got!", "Please, just take it."] },

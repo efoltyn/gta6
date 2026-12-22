@@ -1543,24 +1543,39 @@
      welded by position), leaving the seams themselves in place so the atlas
      UVs stay per face. A plain computeVertexNormals would crease every rounded
      edge down its middle. */
-  function finishGeo(g) {
-    const pos = g.attributes.position, idx = g.index, n = pos.count;
-    const key = new Int32Array(n), map = new Map();
+  function plain3(at) {
+    if (at.itemSize === 3 && !at.isInterleavedBufferAttribute && !at.normalized && at.array && at.array.length >= at.count * 3) return at.array;
+    const A = new Float32Array(at.count * 3); for (let i = 0; i < at.count; i++) { A[i * 3] = at.getX(i); A[i * 3 + 1] = at.getY(i); A[i * 3 + 2] = at.getZ(i); } return A;
+  }
+  /* WHICH CORNERS ARE THE SAME POINT (to 1/20000): key[i] = the number of the point corner i
+     sits on, in the order the points are met; returns how many there are. It wrote a
+     string a corner ("123,-45,678") and there were two of these to every part of every
+     body baked: a fifth of the 15 to 30 ms a man's new coat cost in one step (phone
+     profile, 2026-12-22). The same three whole numbers, as one. */
+  function weld(P, n, key) {
+    const map = new Map();
     for (let i = 0; i < n; i++) {
-      const k = Math.round(pos.getX(i) * 2e4) + "," + Math.round(pos.getY(i) * 2e4) + "," + Math.round(pos.getZ(i) * 2e4);
+      const x = Math.round(P[i * 3] * 2e4), y = Math.round(P[i * 3 + 1] * 2e4), z = Math.round(P[i * 3 + 2] * 2e4);
+      const k = x > -65536 && x < 65536 && y > -65536 && y < 65536 && z > -65536 && z < 65536 ? ((x + 65536) * 131072 + y + 65536) * 131072 + z + 65536 : x + "," + y + "," + z;
       let id = map.get(k);
       if (id === undefined) { id = map.size; map.set(k, id); }
       key[i] = id;
     }
-    const acc = new Float64Array(map.size * 3);
-    const tri = idx ? idx.count : n;
+    return map.size;
+  }
+  function finishGeo(g) {
+    const pos = g.attributes.position, idx = g.index ? g.index.array : null, n = pos.count, P = plain3(pos);
+    const key = new Int32Array(n), m = weld(P, n, key), acc = new Float64Array(m * 3);
+    const tri = idx ? g.index.count : n;
     for (let t = 0; t < tri; t += 3) {
-      const a = idx ? idx.getX(t) : t, b = idx ? idx.getX(t + 1) : t + 1, c = idx ? idx.getX(t + 2) : t + 2;
-      const ax = pos.getX(a), ay = pos.getY(a), az = pos.getZ(a);
-      const ux = pos.getX(b) - ax, uy = pos.getY(b) - ay, uz = pos.getZ(b) - az;
-      const vx = pos.getX(c) - ax, vy = pos.getY(c) - ay, vz = pos.getZ(c) - az;
+      const a = idx ? idx[t] : t, b = idx ? idx[t + 1] : t + 1, c = idx ? idx[t + 2] : t + 2;
+      const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
+      const ux = P[b * 3] - ax, uy = P[b * 3 + 1] - ay, uz = P[b * 3 + 2] - az;
+      const vx = P[c * 3] - ax, vy = P[c * 3 + 1] - ay, vz = P[c * 3 + 2] - az;
       const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
-      for (const v of [a, b, c]) { const o = key[v] * 3; acc[o] += fx; acc[o + 1] += fy; acc[o + 2] += fz; }
+      let o = key[a] * 3; acc[o] += fx; acc[o + 1] += fy; acc[o + 2] += fz;
+      o = key[b] * 3; acc[o] += fx; acc[o + 1] += fy; acc[o + 2] += fz;
+      o = key[c] * 3; acc[o] += fx; acc[o + 1] += fy; acc[o + 2] += fz;
     }
     const nrm = g.attributes.normal;
     for (let i = 0; i < n; i++) {
@@ -1579,25 +1594,18 @@
      neighbourhood cannot see (the armpit, under the jaw) and the blush. */
   const _fx = [0, 0, 0, 0];
   function bakeFx(g, gain, fn) {
-    const pos = g.attributes.position, nor = g.attributes.normal, idx = g.index, n = pos.count, key = new Int32Array(n), map = new Map();
-    for (let i = 0; i < n; i++) {
-      const k = Math.round(pos.getX(i) * 2e4) + "," + Math.round(pos.getY(i) * 2e4) + "," + Math.round(pos.getZ(i) * 2e4);
-      let id = map.get(k);
-      if (id === undefined) { id = map.size; map.set(k, id); }
-      key[i] = id;
-    }
-    const m = map.size, A = new Float32Array(m), W = new Float32Array(m), tri = idx ? idx.count : n;
+    const pos = g.attributes.position, idx = g.index ? g.index.array : null, n = pos.count, P = plain3(pos), N = plain3(g.attributes.normal), key = new Int32Array(n);
+    const m = weld(P, n, key), A = new Float32Array(m), W = new Float32Array(m), tri = idx ? g.index.count : n;
     const edge = function (a, b) {
-      const dx = pos.getX(b) - pos.getX(a), dy = pos.getY(b) - pos.getY(a), dz = pos.getZ(b) - pos.getZ(a), l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const a3 = a * 3, b3 = b * 3, ka = key[a], kb = key[b], dx = P[b3] - P[a3], dy = P[b3 + 1] - P[a3 + 1], dz = P[b3 + 2] - P[a3 + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (l < 1e-7) return;
-      A[key[a]] += (dx * nor.getX(a) + dy * nor.getY(a) + dz * nor.getZ(a)) / l; W[key[a]]++;
-      A[key[b]] -= (dx * nor.getX(b) + dy * nor.getY(b) + dz * nor.getZ(b)) / l; W[key[b]]++;
+      A[ka] += (dx * N[a3] + dy * N[a3 + 1] + dz * N[a3 + 2]) / l; W[ka]++;
+      A[kb] -= (dx * N[b3] + dy * N[b3 + 1] + dz * N[b3 + 2]) / l; W[kb]++;
     };
-    const each = (f) => { for (let t = 0; t < tri; t += 3) { const a = idx ? idx.getX(t) : t, b = idx ? idx.getX(t + 1) : t + 1, c = idx ? idx.getX(t + 2) : t + 2; f(a, b); f(b, c); f(c, a); } };
-    each(edge);
+    for (let t = 0; t < tri; t += 3) { const a = idx ? idx[t] : t, b = idx ? idx[t + 1] : t + 1, c = idx ? idx[t + 2] : t + 2; edge(a, b); edge(b, c); edge(c, a); }
     for (let i = 0; i < m; i++) A[i] = W[i] ? A[i] / W[i] : 0;
-    const B = new Float32Array(m), C = new Float32Array(m);
-    each((a, b) => { B[key[a]] += A[key[b]]; C[key[a]]++; B[key[b]] += A[key[a]]; C[key[b]]++; });
+    const B = new Float32Array(m), C = new Float32Array(m), near = function (a, b) { const ka = key[a], kb = key[b]; B[ka] += A[kb]; C[ka]++; B[kb] += A[ka]; C[kb]++; };
+    for (let t = 0; t < tri; t += 3) { const a = idx ? idx[t] : t, b = idx ? idx[t + 1] : t + 1, c = idx ? idx[t + 2] : t + 2; near(a, b); near(b, c); near(c, a); }
     const D = new Uint8Array(n * 4), by = (v) => Math.round(255 * (v < 0 ? 0 : v > 1 ? 1 : v));
     for (let i = 0; i < n; i++) {
       const k = key[i], c = 0.55 * A[k] + 0.45 * (C[k] ? B[k] / C[k] : 0);
@@ -1806,7 +1814,7 @@
     const gx = skullG(F, x + e, u, z, 1) - g, gy = skullG(F, x, u + e, z, 1) - g, gz = skullG(F, x, u, z + e, 1) - g;
     return g * e / Math.max(e * 1.2, Math.sqrt(gx * gx + gy * gy + gz * gz));
   }
-  for (const fk in HEAD_FORMS) { const F = HEAD_FORMS[fk]; F.sdf = (x, u, z) => skullSdfF(F, x, u, z); }      // (entities/headwear.js fits hats to it)
+  for (const fk in HEAD_FORMS) { const F = HEAD_FORMS[fk]; F.sdf = (x, u, z) => skullSdfF(F, x, u, z); F.lev = (x, u, z) => skullG(F, x, u, z, 1); }      // (entities/headwear.js fits hats to it)
   // where a ray from o (inside the skull) along unit d leaves it: writes the
   // surface point and its outward normal into out = {p:[3], n:[3]}
   function skullHit(F, o, d, out) {
@@ -4937,20 +4945,22 @@
   /* …and the ring itself is rounded first (lower n) until its flank, out to
      about an arm's depth, stays within `gap` of the body without touching it,
      so the per-vertex cap is only a last trim. */
+  const _flank = new Float64Array(34);
   function jacketFlankN(S, y, r, gap) {
     const t = S.at(y), p = (y >= S.pBot && y <= S.pTop + 0.03) ? S.pel(Math.min(y, S.pTop)) : null;
     const sx = (a, zz, n, z) => (z >= zz ? 0 : a * Math.pow(1 - Math.pow(z / zz, n), 1 / n));
     // (the seat: the glutes stand out of the pelvis section, pelvisFeatZ)
     const seat = p ? (S.gluteBack ? S.gluteBack(y) : S.glute * 0.16 * S.pd * gss(y - (S.hipY - 0.015 * S.pk), 0.055 * S.pk)) : 0;
     const body = (z, fr) => Math.max(sx(t.a, fr ? t.zf : t.zb, t.n, z), p ? sx(p.a, fr ? p.zf : p.zb + seat, p.n, z) : 0);
-    const zArm = 1.3 * S.R;
+    const zArm = 1.3 * S.R, B = _flank;                            // (the body there is the same for every roundness tried: asked once)
+    for (let fr = 0; fr < 2; fr++) for (let k = 1; k <= 16; k++) B[fr * 17 + k] = body((fr ? r.zf : r.zb) * k / 17, fr);
     let best = r.n, bestBad = Infinity;
     for (let n = r.n; n >= 1.5; n -= 0.05) {
       let bad = 0, ok = true;
       for (let fr = 0; fr < 2 && ok; fr++) {
         const zz = fr ? r.zf : r.zb;
         for (let k = 1; k <= 16; k++) {
-          const z = zz * k / 17, xs = sx(r.a, zz, n, z), xb = body(z, fr);
+          const z = zz * k / 17, xs = sx(r.a, zz, n, z), xb = B[fr * 17 + k];
           if (xb > 0 && xs < xb + 0.7 * JACKET_HUG) { ok = false; break; }   // would touch the body: z-fight
           if (z <= zArm) bad = Math.max(bad, xs - xb - gap);
         }
@@ -7067,7 +7077,6 @@
        charArmTo.armPen(ch, arm)    the deepest arm sample (elbow half of the
                                     upper arm, the whole forearm) inside it */
   const BV_X = 0.03, BV_Y = 0.025;
-  const _bvA = new THREE.Vector3(), _bvB = new THREE.Vector3(), _bvC = new THREE.Vector3(), _bvP = new THREE.Vector3();
   const _bvM = new THREE.Matrix4();
   function bodyVolSig(ch) {
     const kids = ch.body.children;
@@ -7119,68 +7128,60 @@
     let V = BODY_VOLS.get(key);
     if (V) { BODY_VOLS.delete(key); BODY_VOLS.set(key, V); }
     else {
-      const cells = new Map(), kit = new Map();
-      const addTo = function (map, x, y, z) {
-        const ck = Math.floor(y / BV_Y) * 8192 + Math.floor(x / BV_X) + 4096;
-        const c = map.get(ck);
-        if (!c) map.set(ck, [z, z, x, x, y, y]);
-        else {
-          if (z > c[0]) c[0] = z; if (z < c[1]) c[1] = z;
-          if (x < c[2]) c[2] = x; if (x > c[3]) c[3] = x;
-          if (y < c[4]) c[4] = y; if (y > c[5]) c[5] = y;
-        }
-      };
+      /* THE GRID, FILLED DENSE. It went through a Map with an array a cell and a vector
+         call a corner: 3 to 5 ms for every body worn differently, in the step he first
+         drew a gun. The same samples into the same columns, by plain numbers. */
+      const place = [];
       for (let k = 0; k < meshes.length; k++) {
-        const g = meshes[k].geometry, pos = g.attributes.position, idx = g.index, M = mats[k], isKit = kitOf[k];
-        const n = idx ? idx.count : pos.count;
-        for (let t = 0; t + 2 < n; t += 3) {
-          _bvA.fromBufferAttribute(pos, idx ? idx.getX(t) : t).applyMatrix4(M);
-          _bvB.fromBufferAttribute(pos, idx ? idx.getX(t + 1) : t + 1).applyMatrix4(M);
-          _bvC.fromBufferAttribute(pos, idx ? idx.getX(t + 2) : t + 2).applyMatrix4(M);
-          const L = Math.max(_bvA.distanceTo(_bvB), _bvB.distanceTo(_bvC), _bvC.distanceTo(_bvA));
-          const m = Math.max(1, Math.min(20, Math.ceil(L / 0.03)));
-          const bx = _bvB.x - _bvA.x, by = _bvB.y - _bvA.y, bz = _bvB.z - _bvA.z;
-          const cx = _bvC.x - _bvA.x, cy = _bvC.y - _bvA.y, cz = _bvC.z - _bvA.z;
+        const pos = meshes[k].geometry.attributes.position, e = mats[k].elements, n = pos.count, W = new Float64Array(n * 3);
+        for (let i = 0; i < n; i++) {
+          const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+          W[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12]; W[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; W[i * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+        }
+        place.push(W);
+      }
+      const fill = function (kitOnly) {
+        let xa = Infinity, xb = -Infinity, ya = Infinity, yb = -Infinity, zf = -Infinity, zb = Infinity;
+        const each = function (fn) {                    // every corner a triangle uses (one nothing uses is not drawn)
+          for (let k = 0; k < meshes.length; k++) {
+            if (kitOnly && !kitOf[k]) continue;
+            const g = meshes[k].geometry, idx = g.index ? g.index.array : null, n = idx ? g.index.count : g.attributes.position.count, W = place[k];
+            for (let t = 0; t + 2 < n; t += 3) fn(W, (idx ? idx[t] : t) * 3, (idx ? idx[t + 1] : t + 1) * 3, (idx ? idx[t + 2] : t + 2) * 3);
+          }
+        };
+        const span = function (W, i) { const x = Math.floor(W[i] / BV_X), y = Math.floor(W[i + 1] / BV_Y), z = W[i + 2]; if (x < xa) xa = x; if (x > xb) xb = x; if (y < ya) ya = y; if (y > yb) yb = y; if (z > zf) zf = z; if (z < zb) zb = z; };
+        each(function (W, a, b, c) { span(W, a); span(W, b); span(W, c); });
+        const any = xb >= xa, nx = any ? xb - xa + 1 : 0, ny = any ? yb - ya + 1 : 0, D = new Float32Array(Math.max(1, nx * ny * 6)).fill(NaN);
+        each(function (W, a, b, c) {
+          const ax = W[a], ay = W[a + 1], az = W[a + 2], bx = W[b] - ax, by = W[b + 1] - ay, bz = W[b + 2] - az, cx = W[c] - ax, cy = W[c + 1] - ay, cz = W[c + 2] - az, ex = W[b] - W[c], ey = W[b + 1] - W[c + 1], ez = W[b + 2] - W[c + 2];
+          const L = Math.sqrt(Math.max(bx * bx + by * by + bz * bz, ex * ex + ey * ey + ez * ez, cx * cx + cy * cy + cz * cz)), m = Math.max(1, Math.min(20, Math.ceil(L / 0.03)));
           for (let i = 0; i <= m; i++) {
             const u = i / m;
             for (let j = 0; j <= m - i; j++) {
-              const v = j / m;
-              const x = _bvA.x + bx * u + cx * v, y = _bvA.y + by * u + cy * v, z = _bvA.z + bz * u + cz * v;
-              addTo(cells, x, y, z);
-              if (isKit) addTo(kit, x, y, z);
+              const v = j / m, x = ax + bx * u + cx * v, y = ay + by * u + cy * v, z = az + bz * u + cz * v;
+              let xi = Math.floor(x / BV_X) - xa, yi = Math.floor(y / BV_Y) - ya; if (xi < 0) xi = 0; else if (xi >= nx) xi = nx - 1; if (yi < 0) yi = 0; else if (yi >= ny) yi = ny - 1;
+              const o = (yi * nx + xi) * 6, f = D[o];
+              if (f !== f) { D[o] = D[o + 1] = z; D[o + 2] = D[o + 3] = x; D[o + 4] = D[o + 5] = y; }
+              else { if (z > f) D[o] = z; if (z < D[o + 1]) D[o + 1] = z; if (x < D[o + 2]) D[o + 2] = x; if (x > D[o + 3]) D[o + 3] = x; if (y < D[o + 4]) D[o + 4] = y; if (y > D[o + 5]) D[o + 5] = y; }
             }
           }
-        }
-      }
-      // packed dense for the queries (a solve asks thousands of them)
-      const pack = function (cells) {
-        let xa = Infinity, xb = -Infinity, ya = Infinity, yb = -Infinity;
-        cells.forEach(function (c, ck) {
-          const yi = Math.floor(ck / 8192), xx = ck - yi * 8192 - 4096;
-          if (xx < xa) xa = xx; if (xx > xb) xb = xx; if (yi < ya) ya = yi; if (yi > yb) yb = yi;
         });
-        const nx = cells.size ? xb - xa + 1 : 0, ny = cells.size ? yb - ya + 1 : 0;
-        const D = new Float32Array(Math.max(1, nx * ny * 6)).fill(NaN);
-        cells.forEach(function (c, ck) {
-          const yi = Math.floor(ck / 8192), xx = ck - yi * 8192 - 4096;
-          const o = ((yi - ya) * nx + (xx - xa)) * 6;
-          for (let k = 0; k < 6; k++) D[o + k] = c[k];
-        });
-        return { D: D, x0: xa, y0: ya, nx: nx, ny: ny };
+        return { D: D, x0: xa, y0: ya, nx: nx, ny: ny, zf: zf, zb: zb };      // (zf, zb: nothing of him is further forward or back)
       };
-      const all = pack(cells);
-      V = { D: all.D, x0: all.x0, y0: all.y0, nx: all.nx, ny: all.ny, id: ++bodyVolIds, kit: kit.size ? pack(kit) : null };
+      const all = fill(false), worn = kitOf.indexOf(true) >= 0 ? fill(true) : null;
+      V = { D: all.D, x0: all.x0, y0: all.y0, nx: all.nx, ny: all.ny, zf: all.zf, zb: all.zb, id: ++bodyVolIds, kit: worn && worn.nx ? worn : null };
 
       BODY_VOLS.set(key, V);
       if (BODY_VOLS.size > 48) BODY_VOLS.delete(BODY_VOLS.keys().next().value);
     }
-    ch._bodyVol = { sig: sig, D: V.D, x0: V.x0, y0: V.y0, nx: V.nx, ny: V.ny, id: V.id, kit: V.kit };
+    ch._bodyVol = { sig: sig, D: V.D, x0: V.x0, y0: V.y0, nx: V.nx, ny: V.ny, zf: V.zf, zb: V.zb, id: V.id, kit: V.kit };
     return ch._bodyVol;
   }
   function bodyPen(ch, p, r, Vin) {
     const V = Vin || bodyVolume(ch);
     if (!V || !V.nx) return 0;
     const x = p.x, y = p.y, z = p.z, D = V.D, nx = V.nx;
+    if (z - r >= V.zf || z + r <= V.zb) return 0;                  // in front of all of him, or behind
     const xi0 = Math.max(0, Math.floor((x - r) / BV_X) - 1 - V.x0), xi1 = Math.min(nx - 1, Math.floor((x + r) / BV_X) + 1 - V.x0);
     const yi0 = Math.max(0, Math.floor((y - r) / BV_Y) - 1 - V.y0), yi1 = Math.min(V.ny - 1, Math.floor((y + r) / BV_Y) + 1 - V.y0);
     let pen = 0;
@@ -8764,11 +8765,39 @@
     if (ch.model) ch.model.rotation.x = -k;
     if (ch.neck) { ch._lnN = k * 0.8; ch.neck.rotation.x += ch._lnN; }
   }
+  /* A HAND ON THE BAD LEG. Whoever limps badly goes bent over it with the hand of
+     that side pressed on the thigh (ch.legHurt; the side with the gun in it keeps
+     the gun, a run and a pose need the arm). Laid over the walk after everything
+     else has written the arm and the trunk, and taken off again before the next
+     step reads them. */
+  const inHand = (o) => o.visible && !o.userData.isSocket;
+  function holdLeg(ch, speed, dt) {
+    const lh = ch.legHurt, side = lh ? lh.side : ch._hgS || 1, P = ch.parts, J = ch.low;
+    const on = lh && lh.sev > 0.3 && !ch.legGone && speed < 3 && ch._ab === "locomotion" && !ch.pose && !ch.verbHold && !ch.handCarry && !(ch._lnK > 0.02) && !(ch.crouchK > 0.1) && !(side < 0 && ch.sockets && ch.sockets.rightHand && ch.sockets.rightHand.children.some(inHand));
+    ch._hgS = side;
+    const k = ch._hgK = damp(ch._hgK || 0, on ? Math.min(1, 0.55 + lh.sev * 0.5) : 0, 6, dt);
+    if (k < 0.01) { ch._hgK = 0; return; }
+    const arm = side < 0 ? P.ra : P.la, low = side < 0 ? J.ra : J.la, leg = side < 0 ? P.ll : P.rl, out = side < 0 ? -1 : 1, A = ch._hg || (ch._hg = { arm: null, low: null, x: 0, z: 0, e: 0, bx: 0, bz: 0 });
+    A.arm = arm; A.low = low;
+    // (in from the shoulder to the thigh: a broad man has further to reach)
+    const pf = ch.profile || {}, reach = Math.asin(Math.min(0.4, Math.max(0, Math.abs(arm.position.x) - Math.abs(leg.position.x) - 0.02) / Math.max(0.4, (pf.armUp || ARM_UP) + (pf.armLo || ARM_LO))));
+    A.bx = 0.24 * k; A.bz = -0.09 * out * k;                                   // over it, and toward it
+    ch.body.rotation.x += A.bx; ch.body.rotation.z += A.bz;
+    A.x = (Math.max(-0.95, -0.36 + leg.rotation.x * 0.45) - arm.rotation.x) * k; A.z = (-out * reach - arm.rotation.z) * k; A.e = low ? (-0.34 - low.rotation.x) * k : 0;
+    arm.rotation.x += A.x; arm.rotation.z += A.z; if (low) low.rotation.x += A.e;
+    lockCharacterHips(ch);
+  }
+  function holdLegOff(ch) {
+    const A = ch._hg; if (!A || !A.arm) return;
+    A.arm.rotation.x -= A.x; A.arm.rotation.z -= A.z; if (A.low) A.low.rotation.x -= A.e;
+    beginCharacterHipFrame(ch); ch.body.rotation.x -= A.bx; ch.body.rotation.z -= A.bz; A.arm = null;
+  }
   if (CBZ.onUpdate) CBZ.onUpdate(0.05, function () {
     for (let i = LEANERS.length - 1; i >= 0; i--) { const ch = LEANERS[i]; if (CBZ.now - (ch._animAt || 0) < 90) continue; if (ch.model) ch.model.rotation.x = 0; ch._lnK = 0; ch._lnV = 0; ch._lnN = 0; ch.leanAt = null; LEANERS.splice(i, 1); }
   });
   function animChar(ch, speed, dt) {
     if (ch._lnN && ch.neck) { ch.neck.rotation.x -= ch._lnN; ch._lnN = 0; }
+    if (ch._hg) holdLegOff(ch);
     ch._ikUsed = false;
     if (ch.feet) for (let i = 0; i < 2; i++) {
       const foot = i ? ch.feet.rl : ch.feet.ll;
@@ -8809,6 +8838,7 @@
     // the tops of the thighs out through the waistband, a crouch dropped the
     // pelvis 26 cm below them. The leg roots go where the pelvis draws its
     // hip joints (THE LEGS HANG FROM THE PELVIS'S OWN HIP JOINTS).
+    if (ch.legHurt || ch._hgK) holdLeg(ch, ch._abSpd || 0, dt);
     legRootsFollow(ch);
     if (ch.leanAt != null || ch._lnK) leanBack(ch, dt, ch._abSpd || 0);
     // THE FEET PLANT: the legs solved onto their footfalls, after every pose
@@ -8816,6 +8846,7 @@
     if (CBZ.gait) CBZ.gait.post(ch, dt);
     // a held pose that closed a hand ON something (poses.js gripPole: the
     // flag) lets go the frame the pose stops driving IK
+    if ((ch._cig || ch._cigA) && (ch.pose !== "smoke" || ch.handsUp || ch.cuffed || ch._ab !== "locomotion") && CBZ.cigOut) CBZ.cigOut(ch);
     if (ch._ikPose && !ch._ikUsed) { charArmTo.contactRelease(ch, "both"); ch._ikPose = null; }
     else if (ch._ikPose && ch._ikPose !== ch.pose) {
       const pf = ch.pose && CBZ.charPoses && CBZ.charPoses[ch.pose];
@@ -11355,6 +11386,7 @@
     arm(ch.parts.la, J.la, 1, 1.3, 3.7);
     arm(ch.parts.ra, J.ra, -1, 2.9, 4.1);
     lockCharacterHips(ch);
+    return { wheel: driver && wF > 0.45 };          // his head is on the wheel: he lies on the horn
   }
 
   /* ---- WEAPON MOUNT POINTS (Fortnite-style stow rig) ---------------------
@@ -12407,12 +12439,16 @@
      bakes it again (the same function of the same inputs). Nothing is
      disposed here: a geometry still on some rig stays where it is.
      ?cfg_PHONE_GEO_TRIM=0 keeps them all. */
-  const GEO_TRIM_EVERY = 10, GEO_IDLE = 45000;
-  let _geoTrimT = 0;
-  function geoTrim() {
+  /* ONE LOOK ROUND, A FEW BODIES A FRAME. It walked every rig there is in the one
+     frame its ten seconds were up: 36 ms, a hitch every ten seconds for as long as
+     you play (phone profile, downtown, 2026-12-22). A body that changes clothes
+     after it was looked at only means that a cache forgets a cut it could have
+     kept, never that anybody loses what he wears. */
+  const GEO_TRIM_EVERY = 10, GEO_IDLE = 45000, GEO_TRIM_RIGS = 2;
+  let _geoTrimT = 0, _geoWalk = null;
+  function geoSee(ch, seen) { if (ch && ch.group) ch.group.traverse(function (o) { if (o.geometry) seen.add(o.geometry); }); }
+  function geoForget(seen) {
     const now = performance.now();
-    const seen = new Set();
-    CBZ.forEachCharacter(function (ch) { if (ch.group) ch.group.traverse(function (o) { if (o.geometry) seen.add(o.geometry); }); });
     let n = 0;
     [LIMB_GEO, SHAPE, TORSO_GEO].forEach(function (C) {
       for (const k in C) {
@@ -12424,12 +12460,19 @@
     });
     return n;
   }
+  function geoTrim() { const seen = new Set(); CBZ.forEachCharacter(function (ch) { geoSee(ch, seen); }); _geoWalk = null; return geoForget(seen); }
   CBZ.charGeoTrim = geoTrim;
+  // a step of the look round: true when it is done
+  function geoTrimStep(rigs) {
+    if (!_geoWalk) _geoWalk = { it: RIGS.values(), seen: new Set() };       // (a body made meanwhile is met too; one that is gone is passed over)
+    for (let n = 0; n < rigs;) { const q = _geoWalk.it.next(); if (q.done) { geoForget(_geoWalk.seen); _geoWalk = null; return true; } const ch = q.value.deref(); if (ch) { geoSee(ch, _geoWalk.seen); n++; } else RIGS.delete(q.value); }
+    return false;
+  }
+  CBZ.charGeoTrimStep = geoTrimStep;
   if (typeof CBZ.onAlways === "function") CBZ.onAlways(97.6, function (dt) {
     if (!CBZ.isMobileDevice || (CBZ.CONFIG && CBZ.CONFIG.PHONE_GEO_TRIM === false)) return;
-    if ((_geoTrimT -= (dt || 0.016)) > 0) return;
-    _geoTrimT = GEO_TRIM_EVERY;
-    try { geoTrim(); } catch (e) {}
+    if (!_geoWalk && (_geoTrimT -= (dt || 0.016)) > 0) return;
+    try { if (geoTrimStep(GEO_TRIM_RIGS)) _geoTrimT = GEO_TRIM_EVERY; } catch (e) { _geoWalk = null; _geoTrimT = GEO_TRIM_EVERY; }
   });
   CBZ.charProfile = charProfile;
   // Published so city/clothes.js can stop keeping its own copy of it — a

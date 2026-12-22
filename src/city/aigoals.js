@@ -163,7 +163,12 @@
     ped.finalGoal = goal;
     ped.path = null;
     const dGoal = Math.hypot(goal.x - ped.pos.x, goal.z - ped.pos.z);
-    if (dGoal > A.step * 0.9) {
+    /* (a junction on the way only for somebody who is going about downtown: the
+       junctions are the downtown grid's alone, so a soldier at Fort Brandt or
+       a docker at Cape Harbor whose next spot was over 60 m off was sent to
+       the corner of the city nearest to it first, kilometres away) */
+    const inGrid = function (p) { return p.x > A.minX - 20 && p.x < A.maxX + 20 && p.z > A.minZ - 20 && p.z < A.maxZ + 20; };
+    if (dGoal > A.step * 0.9 && inGrid(goal) && inGrid(ped.pos)) {
       const it = A.nearestIntersection(goal.x, goal.z);
       ped.path = [{ x: it.x + (rng() - 0.5) * 3, z: it.z + (rng() - 0.5) * 3 }, goal];
     } else {
@@ -287,6 +292,12 @@
     // instructor works the slope, ground crew turns the planes, the shopkeeper
     // minds the stand. Each answers who-does-what out where there are no shops.
     "farmer":              { class: "trade", anchor: "field",     hours: [6, 18], pay: 11 },
+    "docker":              { class: "trade", anchor: "dock",      hours: [5, 19], pay: 13 },     // the quays of Cape Harbor and Lowport
+    "border guard":        { class: "law",   anchor: "border",    hours: [6, 22], pay: 15 },     // the post on the Kesh Road
+    // the ironworks of Foundry Flats never stops: one trade, three shifts (city/foundry_works.js)
+    "foundry mechanic":        { class: "trade", anchor: "works", hours: [6, 14], pay: 14 },
+    "foundry mechanic, late":  { class: "trade", anchor: "works", hours: [14, 22], pay: 15 },
+    "foundry mechanic, night": { class: "trade", anchor: "works", hours: [22, 6], pay: 17 },
     "farmhand":            { class: "trade", anchor: "field",     hours: [6, 18], pay: 9 },
     "rancher":             { class: "trade", anchor: "ranch",     hours: [6, 18], pay: 12 },
     "ranger":              { class: "law",   anchor: "trailhead", hours: [7, 19], pay: 14, patrol: true },
@@ -1892,30 +1903,26 @@
   // ============================================================
   //  LONE-WOLF RAMPAGE DIRECTOR — a dramatic "active shooter" event. On a
   //  random cooldown, a ped SNAPS (ped.rampage = true) and goes on a killing
-  //  spree (the spree brain lives in peds.js rampageThink). Now the city feels
-  //  DANGEROUS: more shooters, more often, biased hard toward ARMED peds so a
-  //  rampage is a real shooting — but still BOUNDED so it stays an EVENT, not a
-  //  constant bloodbath:
-  //    • up to RAMP_MAX_ACTIVE active rampagers at once (2-3);
-  //    • a fresh one is gated by a shared cooldown that shortens with how few
-  //      are currently active, so they erupt in waves, not all at once;
+  //  spree (the spree brain lives in peds.js rampageThink). It is
+  //  an EVENT, not the weather:
+  //    • one at a time, and ten to twenty minutes between two;
   //    • the pick is BIASED toward ARMED / high-aggr peds (armed → a real
-  //      mass-shooting) but ANY ped can still snap.
+  //      mass-shooting), and only somebody armed and violent snaps at all.
   //  The spree draws a heavy police response (the rampager self-wanteds hard), so
   //  the streets erupt — the player can stop it (respect) or flee. City-gated; all
   //  cross-cluster calls guarded; module state reset on a new run.
   // ------------------------------------------------------------
-  const RAMP_MAX_ACTIVE = 5;     // hard cap on concurrent active shooters (was 3/1) — the city should regularly have several gunmen lighting people up
+  const RAMP_MAX_ACTIVE = 1;     // one at a time. (It was five, 22 to 52 seconds apart: somebody who had just stepped off the coach was shot by a hiker before he had sold his first hour's work, and the streets stood empty for fear.)
   let _rampagers = [];           // the live rampaging peds (bounded to RAMP_MAX_ACTIVE)
   let _rampCD = 0;               // seconds until the next rampager is eligible
-  const RAMP_GAP_MIN = 22, RAMP_GAP_SPAN = 30;   // short calm between waves (~22-52s) — shootings are frequent now
+  const RAMP_GAP_MIN = 600, RAMP_GAP_SPAN = 600; // ten to twenty minutes of play between two, and before the first: it is news when it happens
 
   // fresh run: clear the director + any lingering rampage flags. Called from
   // spawnCityPeds (peds.js) so a new city never inherits an old spree.
   CBZ.cityRampageReset = function () {
     _rampagers = [];
     _rampTipT = -1e9;            // a new run starts with a quiet phone
-    _rampCD = 12 + rng() * 18;   // a short grace before the first shooter pops
+    _rampCD = RAMP_GAP_MIN + rng() * RAMP_GAP_SPAN;
     // a fresh run also clears the somewhere-to-be street furniture: queues/
     // pairs/moments hold refs/budgets from the OLD city.
     _queues = []; _pairs = []; _moments = [];
@@ -1964,6 +1971,9 @@
     return true;
   };
 
+  // may one break out now? (city/scenedirector.js asks before it stages one near the player: one clock for both)
+  CBZ.cityRampageDue = function () { return _rampCD <= 0 && !_rampagers.length; };
+
   // is THIS ped eligible to snap? (alive, ours to drive, not already special)
   function rampageEligible(p) {
     if (!p || p.dead || p.rampage) return false;
@@ -1972,6 +1982,9 @@
     if (p.guard) return false;                       // posted guards stay on post
     // (nor does one of the state's own: a Secret Service man at a door ran amok in every film of the Mansion, and police shot it out with him)
     if (CBZ.cityStateMan && CBZ.cityStateMan(p)) return false;
+    // Nor does anybody with a fortune or a post. The draw goes by who has a gun, and that was, time and again, the heiress on her terrace and the man
+    // with the hedge fund: every other film of a President's first minutes had one of them shooting at her own guard, four kilometres off, for nothing.
+    if (p.vip || (p.wealth || 0) >= 0.8 || p.staffPost || p._post || p.organization || p.kind === "security" || p.archetype === "security" || p._mob || p._presGuest) return false;
     return true;
   }
 
@@ -2024,7 +2037,7 @@
     }
     // higher base chance once eligible (sprees erupt more readily), and an ARMED
     // pick almost always goes — an unarmed one is rarer, so most are real shootings.
-    if (best && rng() < (best.armed ? 0.85 : 0.4)) {
+    if (best && best.armed && (best.aggr || 0) >= 0.5 && rng() < 0.85) {
       CBZ.cityStartRampage(best);
     }
   });

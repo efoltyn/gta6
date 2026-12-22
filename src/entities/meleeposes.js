@@ -1410,9 +1410,11 @@
     seatBrace: { h: 0.20, mZ: -0.10, bx: -0.42, by: 0, bz: 0.06, nx: 0.18, ny: 0.05, nz: 0.02,
                L: { f: 0.60, lift: 0.04, z: 0.10 }, R: { f: 0.50, lift: 0.02, z: 0.02 }, aL: [0.95, 0.30, -0.10], aR: [0.90, 0.26, -0.12] },
     // on his back the head is deeper than the chest, so the chin comes forward
-    // to rest the skull on the floor; the arms lie out on the ground (+x = toward it)
+    // to rest the skull on the floor; the arms lie out on the ground (+x = toward it).
+    // The legs slide out flat: nothing holds a knee up in a man who is out (the
+    // limp pass leaves one up now and then). Both used to stay propped, always.
     lieBack: { h: 0.27, mZ: -0.16, bx: -1.50, by: 0, bz: 0.06, nx: 0.38, ny: 0.40, nz: 0.10,
-               L: { f: 0.84, lift: 0.14, z: 0.14 }, R: { f: 0.72, lift: 0.10, z: 0.06 }, aL: [0.22, 0.95, -0.30], aR: [0.26, 0.60, -0.55] },
+               L: { f: 0.92, lift: 0.10, z: 0.16 }, R: { f: 0.89, lift: 0.08, z: 0.07 }, aL: [0.22, 0.95, -0.30], aR: [0.26, 0.60, -0.55] },
     // ---- falling forward (face down) ----
     buckleF: { h: 0.62, mZ: 0.04, bx: 0.40, by: 0, bz: 0.04, nx: 0.45, ny: 0.05, nz: 0.02,
                L: { f: 0.10, lift: 0.07, z: 0.04 }, R: { f: -0.02, lift: 0.11, z: -0.02 }, aL: [-0.05, 0.14, -0.30], aR: [-0.02, 0.12, -0.28] },
@@ -1461,12 +1463,34 @@
     // ---- FOLDED OVER IT (a heavy round through the chest or the gut): the
     //      trunk doubles over the hole while the knees give, before he sits ----
     foldGut: { h: 0.60, mZ: -0.08, bx: 0.62, by: 0.04, bz: 0.05, nx: 0.40, ny: 0.05, nz: 0.04,
-               L: { f: 0.20, lift: 0.06, z: 0.06 }, R: { f: 0.06, lift: 0.10, z: -0.02 }, aL: [-0.70, -0.05, -1.35], aR: [-0.55, -0.10, -1.50] },
+               L: { f: 0.20, lift: 0.06, z: 0.06 }, R: { f: 0.06, lift: 0.10, z: -0.02 }, aL: [-0.34, -0.16, -1.85], aR: [-0.28, -0.18, -1.95] },
     // ---- SAT DEAD AGAINST THE WALL HE WAS SHOT IN FRONT OF: hips on the
     //      floor, back on the wall, chin on the chest, legs out, one knee up a
     //      little, the hands in the lap and on the floor beside him ----
     seatWall: { h: 0.20, mZ: -0.12, bx: -0.30, by: 0.04, bz: 0.12, nx: 0.62, ny: 0.22, nz: 0.18,
                L: { f: 0.78, lift: 0.04, z: 0.14 }, R: { f: 0.58, lift: 0.10, z: 0.04 }, aL: [0.20, 0.32, -0.25], aR: [-0.25, 0.12, -0.70] },
+    // ---- KNOCKED OUT ON HIS FEET. A fist does not take the legs, it takes the
+    //      head, and the body follows it. Off a hook (here from his right, the head
+    //      thrown to his LEFT; mirrored) he turns after his chin, the knees go out
+    //      of line and he drops over that shoulder. Off a straight he goes over
+    //      backward in one piece, the legs still locked, the arms stiff in front of him ----
+    spunHead: { h: 0.90, mZ: 0.0, bx: -0.04, by: 0.46, bz: -0.16, nx: -0.16, ny: 1.22, nz: -0.26,
+               L: { f: 0.05, lift: 0, z: 0.05 }, R: { f: -0.08, lift: 0.03, z: 0.0 }, aL: [0.25, 0.34, -0.30], aR: [-0.42, 0.10, -0.45] },
+    spunGo:  { h: 0.66, mZ: -0.02, bx: 0.02, by: 0.80, bz: -0.50, nx: 0.20, ny: 1.0, nz: -0.34,
+               L: { f: 0.14, lift: 0.03, z: 0.10 }, R: { f: -0.16, lift: 0.14, z: 0.04 }, aL: [0.50, 0.62, -0.20], aR: [-0.40, 0.16, -0.30] },
+    spunSide: { h: 0.32, mZ: -0.08, bx: -0.62, by: 0.62, bz: -0.62, nx: 0.10, ny: 0.8, nz: -0.30,
+               L: { f: 0.52, lift: 0.05, z: 0.14 }, R: { f: 0.36, lift: 0.10, z: 0.05 }, aL: [0.35, 0.95, -0.25], aR: [-0.20, 0.35, -0.40] },
+    stiffHead: { h: 0.92, mZ: -0.02, bx: -0.14, by: 0.04, bz: 0.03, nx: -0.72, ny: 0.10, nz: 0.04,
+               L: { f: 0.06, lift: 0, z: 0.05 }, R: { f: -0.03, lift: 0, z: 0.0 }, aL: [-0.30, 0.30, -0.70], aR: [-0.22, 0.26, -0.80] },
+    stiffLean: { h: 0.80, mZ: -0.30, bx: -0.56, by: 0.06, bz: 0.05, nx: -0.36, ny: 0.14, nz: 0.06,
+               L: { f: 0.50, lift: 0.01, z: 0.07 }, R: { f: 0.42, lift: 0.0, z: 0.02 }, aL: [-0.75, 0.40, -0.95], aR: [-0.62, 0.34, -1.10] },
+    stiffLow: { h: 0.44, mZ: -0.34, bx: -1.10, by: 0.06, bz: 0.06, nx: 0.10, ny: 0.22, nz: 0.08,
+               L: { f: 0.84, lift: 0.04, z: 0.10 }, R: { f: 0.80, lift: 0.02, z: 0.04 }, aL: [-0.70, 0.55, -0.80], aR: [-0.55, 0.45, -0.95] },
+    // ---- SAT DOWN HURT, AWAKE: he has let himself down against a wall, one
+    //      hand on the floor, the good leg out, the shot one (the RIGHT; mirrored)
+    //      drawn up with a hand clamped on it. His head is up: he is looking who comes ----
+    seatHurt: { h: 0.20, mZ: -0.12, bx: -0.16, by: 0.03, bz: 0.05, nx: 0.16, ny: 0.16, nz: 0.05,
+               L: { f: 0.84, lift: 0.03, z: 0.12 }, R: { f: 0.50, lift: 0.0, z: 0.02 }, aL: [0.34, 0.34, -0.12], aR: [-0.62, 0.0, -0.42] },
   };
   // the sequences: [key, t_end] — the first segment blends from whatever the
   // body was doing, the last hands back to it (weight → 0)
@@ -1487,16 +1511,26 @@
     dropFace: [["crumple", 0.23], ["knees", 0.36], ["lieFace", 0.62]],
     foldBack: [["foldGut", 0.26], ["seat", 0.52], ["lieBack", 0.86]],
     wallBack: [["buckle", 0.20], ["seat", 0.46], ["seatWall", 0.66]],
+    sitHurt:  [["legGive", 0.45], ["seat", 1.15], ["seatHurt", 1.60]],     // (nobody drops him: he lets himself down)
+    spunBack: [["spunHead", 0.10], ["spunGo", 0.36], ["spunSide", 0.58], ["lieBack", 0.80]],
+    stiffBack: [["stiffHead", 0.09], ["stiffLean", 0.42], ["stiffLow", 0.62], ["lieBack", 0.76]],
+    legBack:  [["legGive", 0.17], ["seat", 0.46], ["lieBack", 0.77]],
+    legFace:  [["legGive", 0.17], ["knees", 0.38], ["lieFace", 0.65]],
   };
   /* HOW he died picks how he goes down (systems/bodyfall.js chooses): `drop`
      the legs go at once (head), `fold` doubled over a heavy round in the
-     trunk, `wall` sat down against the wall behind him. A style has a
+     trunk, `leg` the shot leg gives and he goes over it with a hand on it,
+     `wall` sat down against the wall behind him. A style has a
      sequence per variant (a variant it does not list falls the plain way)
      and may lie in its own last key. */
   const STYLES = {
     drop: { back: "dropBack", face: "dropFace" },
     fold: { back: "foldBack" },
+    leg: { back: "legBack", face: "legFace" },
     wall: { back: "wallBack", lie: "seatWall" },
+    hurt: { back: "sitHurt", lie: "seatHurt" },
+    spun: { back: "spunBack" },
+    stiff: { back: "stiffBack" },
   };
   function seqName(f, FR) {
     const st = f.style && STYLES[f.style];
@@ -1612,6 +1646,16 @@
   /* ch.fall = { on, t, dur, dirF (+1 backward / -1 forward), side (+1/-1),
                  phase "fall"|"down"|"getup", getup "roll"|"push"|"knee",
                  ko, variant "back"|"face"|"liver", hold, gt (getup clock) } */
+  /* WHAT BLOW PUT HIM DOWN. The strike leaves it on the rig (verbs_strike.js
+     resolveOn: ch._blow), whoever then decides that he falls (the fist itself,
+     vitals, the prison, your own knockdown) asks here: which way he goes over,
+     and to which side. Null: it was no blow to the head, or not just now. */
+  const ROUND = { hook: 1, overhand: 1, elbow: 1, roundKick: 1, round: 1, bat: 1, swing: 1, slap: 1 };
+  MP.blowFall = function (ch) {
+    const b = ch && ch._blow;
+    if (!b || !(CBZ.now - b.at < 260) || (b.zone !== "head" && b.zone !== "jaw")) return null;
+    return ROUND[b.kind] ? { style: "spun", side: b.arm === "l" ? 1 : -1 } : { style: "stiff", side: b.arm === "l" ? -1 : 1 };
+  };
   MP.startFall = function (ch, o) {
     o = o || {};
     let f = ch.fall;
@@ -1810,6 +1854,7 @@
     const b = !face && f.style !== "wall" ? 0.32 * Math.max(0, j(5.3)) * m : 0;
     if (j(7.7) >= 0) { L.bendL = b; L.bendR = 0; } else { L.bendL = 0; L.bendR = b; }
   }
+  const _rollQ = new THREE.Quaternion();
   function limp(ch, f, mdt) {
     if (!f.ko) return;
     const L = limpRec(ch), g = ch.group;
@@ -1902,10 +1947,23 @@
     }
     // ---- write it over the fall's pose ----
     const P = ch.parts, LO = ch.low || {}, k = fade;
-    if (P.la) { P.la.rotation.x += x[0] * k; P.la.rotation.z += x[1] * k; }
-    if (P.ra) { P.ra.rotation.x += x[2] * k; P.ra.rotation.z -= x[3] * k; }
-    if (LO.la) LO.la.rotation.x = Math.min(0, LO.la.rotation.x + x[4] * k);
-    if (LO.ra) LO.ra.rotation.x = Math.min(0, LO.ra.rotation.x + x[5] * k);
+    // his hands are on the hole while he folds over it (loose from there on):
+    // the forearms turned in across the belly, not held out in front of him
+    const grip = f.phase === "fall" && (f.style === "fold" || f.style === "leg") ? 1 - clamp01((wr - 0.3) / 0.3) : 0, ka = k * (1 - 0.8 * grip);
+    if (P.la) { P.la.rotation.x += x[0] * ka; P.la.rotation.z += x[1] * ka; }
+    if (P.ra) { P.ra.rotation.x += x[2] * ka; P.ra.rotation.z -= x[3] * ka; }
+    if (LO.la) LO.la.rotation.x = Math.min(0, LO.la.rotation.x + x[4] * ka);
+    if (LO.ra) LO.ra.rotation.x = Math.min(0, LO.ra.rotation.x + x[5] * ka);
+    /* ON HIS BACK A LOOSE ARM ROLLS OPEN. An elbow folds toward his front, and
+       lying down his front is the sky: the forearm of every man on his back
+       stood up off the floor with the hand in the air. The upper arm turns out
+       about its own length as it comes to the floor, and the forearm lies. */
+    const roll = k * ((f.variant !== "face" && f.style !== "wall" ? 1.38 * clamp01((wr - 0.55) / 0.45) : 0) - (f.style === "fold" ? 1.05 * grip * clamp01(wr / 0.16) : 0));
+    if (roll) {
+      const tk = ch._armTuck, rl = 0.5 * roll * (tk ? 1 - tk.L : 1), rr = 0.5 * roll * (tk ? 1 - tk.R : 1);      // (an arm folded in off a wall stays folded over him)
+      if (P.la) P.la.quaternion.multiply(_rollQ.set(0, Math.sin(rl), 0, Math.cos(rl)));
+      if (P.ra) P.ra.quaternion.multiply(_rollQ.set(0, -Math.sin(rr), 0, Math.cos(rr)));
+    }
     if (ch.neck) { const nr = ch.neck.rotation; nr.x += x[6] * k; nr.y += x[7] * k; nr.z += x[8] * k; }
     ch.body.rotation.y += x[9] * k;
     if (P.rl) P.rl.rotation.z += x[10] * k;        // parts.rl is his LEFT leg
@@ -1984,6 +2042,8 @@
       const out = n % 2 ? 1 : -1;                              // la out = +z, ra out = -z
       if (lead) lead.rotation.z = lerp(lead.rotation.z, out * 2.5, 0.85 * reach);
       if (lo) lo.rotation.x = lerp(lo.rotation.x, -1.2, 1 - reach);   // bent while it pulls
+      // (rolled so that the bend lies ALONG the floor: face down an elbow folds into it)
+      if (lead) { const q = out * 0.7 * (1 - reach); lead.quaternion.multiply(_rollQ.set(0, Math.sin(q), 0, Math.cos(q))); }
       if (other) other.rotation.z = lerp(other.rotation.z, -out * 0.9, 0.6);
       if (ch.neck) ch.neck.rotation.x -= 0.30;                   // the head up off the floor
       const knee = n % 2 ? LO.ll : LO.rl;                          // the opposite knee comes up and pushes
@@ -2135,9 +2195,9 @@
       let ox = 0, oy = 0, oz = 0;
       if (hr.kind === "snap") {
         const h = impulse(t, 0.045, 6.5) * amt;
-        if (hr.blow === "hook") { oy = lx * 0.80 * h; oz = -lx * 0.26 * h; ox = -0.10 * h; }
+        if (hr.blow === "hook") { oy = lx * 1.15 * h; oz = -lx * 0.32 * h; ox = -0.16 * h; }
         else if (hr.blow === "upper") { ox = -0.90 * h; oz = -lx * 0.10 * h; }
-        else { ox = lz * 0.60 * h; oy = lx * 0.30 * h; }       // a straight drives the head back along the line
+        else { ox = lz * 0.82 * h; oy = lx * 0.30 * h; }       // a straight drives the head back along the line
       } else if (hr.kind === "fold") {
         ox = 0.25 * sstep(0, 0.08, t) * (1 - sstep(0.3, hr.dur, t)) * amt;
       } else if (hr.kind === "stagger") {

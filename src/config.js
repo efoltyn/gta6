@@ -437,8 +437,11 @@
     cops: typeof CBZ.CITY_COPS === "number" ? CBZ.CITY_COPS : 0, // spawn on wanted
     ambientCops: typeof CBZ.CITY_AMBIENT_COPS === "number" ? CBZ.CITY_AMBIENT_COPS : 3, // patrols policing NPCs/traffic at 0 stars
     traffic: typeof CBZ.CITY_TRAFFIC === "number" ? CBZ.CITY_TRAFFIC : 84,   // was 66: nine cars per km of road read as a ghost town
-    hungerDrain: 0.22,     // hunger lost per second (slow — the real pressure is night/sleep, not starving)
-    starveDmg: 2.2,        // hp/s once hunger hits 0
+    // hunger lost per second: a full stomach lasts from breakfast into the night (seventeen
+    // hours of the city, 34 minutes of yours). It was 0.22, from when a day took 150 seconds:
+    // with a day of 48 minutes that was starving seven and a half minutes after getting up.
+    hungerDrain: 0.049,
+    starveDmg: 0.2,        // hp/s once hunger hits 0 (2.2 took a healthy man to his last five in a minute and a half)
     awakeHours: 24,        // game hours awake from slept (0) to spent (100); heavy legs start at 70 of it (city/hunger.js)
     sprintMul: 3.5,        // x TUNE.walkSpeed = a 7 m/s sprint over the 5 m/s run (physics.js reads THIS in the city; it was dead config and the city sprinted on SURV's)
     staminaMax: 100, staminaDrain: 12, staminaRegen: 18,   // ~8 s sprint from full, refills in ~5.5 s
@@ -2063,6 +2066,11 @@
       fn(d);
     };
   }
+  /* ONE STEP IN THREE, ON A PHONE. For work nobody can see happen: who has a shop to
+     stand in, whose guard is down again, which man in the queue is next. It gets the
+     time of the steps it sat out (core/loop.js _dtBank), a third of these run in each
+     step, and on a computer they run in every one. Not for anything that moves. */
+  CBZ.onThird = function (order, fn) { fn._third = true; CBZ.onUpdate(order, fn); };
   CBZ.onHz = function (hz, order, fn) { CBZ.onUpdate(order, wrapHz(hz, fn)); };
   CBZ.onAlwaysHz = function (hz, order, fn) { CBZ.onAlways(order, wrapHz(hz, fn)); };
   /* AFTER THE BOOT, IN IDLE TIME. Work a run needs soon but not before its

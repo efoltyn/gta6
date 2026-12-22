@@ -264,6 +264,39 @@
     by.forEach(function (geos, col) { mergeAdd(root, geos, cmat(col), { cast: col !== 0x14171a }); });
   }
   CBZ.townWell = townWell;          // (the lab's asset kit shoots it alone)
+  /* A HARBOUR TOWN'S SQUARE HAS A SHIP'S ANCHOR ON IT, the old kind: a timber
+     stock across the top, an iron shank, two curved arms with their flukes,
+     the ring, set upright in two courses of stone with a few links of its
+     chain left lying round the foot. */
+  function townAnchor(root, x, y, z, stone, wood) {
+    const by = new Map(), IRON = 0x23282b, put = function (g, col) { g.translate(x, y, z); let a = by.get(col); if (!a) by.set(col, a = []); a.push(g); };
+    const B = function (w, h, d, px, py, pz, col, rx, rz) { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); g.translate(px, py, pz); put(g, col); };
+    const low = (((stone >> 16 & 255) * 0.8) << 16) | (((stone >> 8 & 255) * 0.8) << 8) | ((stone & 255) * 0.8);
+    B(2.3, 0.34, 2.3, 0, 0.17, 0, low); B(1.6, 0.36, 1.6, 0, 0.52, 0, stone);
+    B(0.2, 2.5, 0.2, 0, 1.95, 0, IRON);                                              // the shank, into the stone
+    { const g = new THREE.TorusGeometry(0.98, 0.1, 6, 16, 2.0); g.rotateZ(-Math.PI / 2 - 1.0); g.translate(0, 1.82, 0); put(g, IRON); }      // the arms, in one curve
+    for (const s of [-1, 1]) { B(0.5, 0.07, 0.5, s * 0.8, 1.32, 0, IRON, 0, s * 0.95); B(0.12, 0.34, 0.12, s * 0.93, 1.5, 0, IRON, 0, s * -0.5); }         // a fluke and its bill
+    B(0.28, 0.26, 2.3, 0, 3.0, 0, wood); for (const s of [-0.75, -0.35, 0.35, 0.75]) B(0.32, 0.3, 0.06, 0, 3.0, s, IRON);      // the stock, square to the arms, and its bands
+    { const g = new THREE.TorusGeometry(0.2, 0.035, 6, 14); g.translate(0, 3.38, 0); put(g, IRON); }
+    for (let i = 0; i < 9; i++) { const a = 0.5 + i * 0.3, g = new THREE.TorusGeometry(0.13, 0.035, 5, 10); if (i & 1) g.rotateX(1.1); else g.rotateX(Math.PI / 2); g.rotateY(-a); g.translate(Math.cos(a) * 0.62, 0.74, Math.sin(a) * 0.62); put(g, IRON); }
+    by.forEach(function (geos, col) { mergeAdd(root, geos, cmat(col), { cast: true }); });
+  }
+  CBZ.townAnchor = townAnchor;
+  /* A ROYAL TOWN'S SQUARE HAS A FOUNTAIN: a star of two squares in stone, an
+     eight-sided basin banded in blue tile with a gilt line, a bowl on a pillar
+     in it and the water standing up out of the bowl and falling back. */
+  function townFountain(root, x, y, z, stone) {
+    const by = new Map(), TILE = 0x14566b, GILT = 0xb88a2a, WATER = 0x4f9fb0, SPRAY = 0xcfe6ea, put = function (g, col) { g.translate(x, y, z); let a = by.get(col); if (!a) by.set(col, a = []); a.push(g); };
+    const cyl = function (r0, r1, h, n, py, col, turn) { const g = new THREE.CylinderGeometry(r1, r0, h, n); if (turn) g.rotateY(turn); g.translate(0, py + h / 2, 0); put(g, col); };
+    for (const t of [0, Math.PI / 4]) { const g = new THREE.BoxGeometry(4.3, t ? 0.13 : 0.12, 4.3); g.rotateY(t); g.translate(0, 0.06, 0); put(g, stone); }
+    cyl(1.96, 1.96, 0.48, 8, 0.12, TILE, Math.PI / 8); cyl(1.99, 1.99, 0.06, 8, 0.32, GILT, Math.PI / 8); cyl(1.62, 1.62, 0.02, 8, 0.625, WATER, Math.PI / 8);
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, g = new THREE.BoxGeometry(0.34, 0.14, 1.58); g.translate(1.86 * Math.cos(Math.PI / 8) + 0.02, 0.66, 0); g.rotateY(a); put(g, stone); }
+    cyl(0.3, 0.22, 0.86, 8, 0.58, stone); cyl(0.2, 0.82, 0.26, 12, 1.4, TILE); cyl(0.85, 0.85, 0.05, 12, 1.64, GILT); cyl(0.74, 0.74, 0.02, 12, 1.68, WATER);
+    cyl(0.07, 0.03, 0.75, 6, 1.68, SPRAY);
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.39; for (const q of [[0.3, 0.16, 2.3, 0.9], [0.32, 0.42, 2.2, -0.7], [0.62, 0.66, 1.82, -0.5], [0.9, 0.95, 1.12, -0.16]]) { const g = new THREE.BoxGeometry(0.035, q[0], 0.035); g.rotateZ(-q[3]); g.translate(q[1], q[2], 0); g.rotateY(-a); put(g, SPRAY); } }
+    by.forEach(function (geos, col) { mergeAdd(root, geos, cmat(col), { cast: col !== WATER && col !== SPRAY }); });
+  }
+  CBZ.townFountain = townFountain;
   // a guarded step of the plan failed: say so, and keep it where a check can read it
   function twarn(tag, e) {
     (CBZ._townWarn = CBZ._townWarn || []).push(tag + ": " + ((e && e.stack) || e));
@@ -785,7 +818,7 @@
           try {
             FR = TP.fringe({ S: SP, cx: cx, cz: cz, free: fringeFree, salt: 7,
               gap: fl === "desert" ? 0.45 : 0.28,
-              sites: Object.assign({ church: true, school: cols * rows >= 4, tower: fl !== "snow" && fl !== "port" && cfg.shopDress !== "adobe" }, cfg.sites || null) });
+              sites: Object.assign({ church: true, school: cols * rows >= 4, tower: fl !== "snow" && fl !== "port" && fl !== "fishing" && cfg.shopDress !== "adobe" }, cfg.sites || null) });
           } catch (e) { FR = null; twarn("fringe " + cfg.name, e); }
           if (!PLAN && fcache && FR) fcache[fkey] = FR;
         }
@@ -1602,7 +1635,15 @@
         }
       }
     }
-    if (PLAN) return planned;
+    /* A PLAN SAYS WHERE NOTHING STANDS, too: the green and the plots nobody
+       was dealt. The recorded world (city/slice_manifest.js) remembers the
+       town as it was when it was recorded, and where the new plan had no
+       building to say "mine" it stood the old one up: a house nobody built on
+       Lowport's green, that one walks through. (city/metro.js BUILT) */
+    if (PLAN) {
+      if (deal) for (const lt of lots) if (lt === deal.green || (deal.assign && !deal.assign.has(lt))) planned.push({ x: lt.cx, z: lt.cz, w: lt.w - 1, d: lt.d - 1, empty: true });
+      return planned;
+    }
     if (HAS_KIT) {
       const baseV = townRoads.find(function (r) { return r.vertical && !r.main; }) || townRoads.find(function (r) { return r.vertical; }) || townRoads[0];
       const baseH = townRoads.find(function (r) { return !r.vertical && !r.main; }) || townRoads.find(function (r) { return !r.vertical; }) || townRoads[0];
@@ -1695,6 +1736,12 @@
         // a real pole with the nation's flag on it (city/flags.js), not a bare post
         if (CBZ.flags) CBZ.flags.pole(root, { x: sx, y: Y0, z: sz, height: 9, base: true });
         solid(sx, sz, 0.6, 0.6, 9);
+      } else if (cfg.squarePrefab === "fountain") {
+        townFountain(root, sx, Y0, sz, pal.stone != null ? pal.stone : 0xc2a97c);
+        solid(sx, sz, 4.0, 4.0, Y0 + 0.62);
+      } else if (cfg.squarePrefab === "anchor") {
+        townAnchor(root, sx, Y0, sz, pal.stone != null ? pal.stone : 0x8b8f92, WOOD);
+        solid(sx, sz, 2.4, 2.4, Y0 + 3.4);
       } else {
         townWell(root, sx, Y0, sz, pal.stone != null ? pal.stone : 0x9a8d72, WOOD);
         solid(sx, sz, 2.4, 2.4, Y0 + 1.0);              // the drum (posts and roof stand over it)
@@ -1778,6 +1825,7 @@
         }
       }
       square = { x: sx, z: sz, w: sw, d: sd };
+      if (A) (A._townSquares = A._townSquares || {})[cfg.name || "town"] = square;      // (which plot is the town's green)
     }
 
     // =====================================================================
@@ -1992,7 +2040,7 @@
       dummy2.updateMatrix(); headIM.setMatrixAt(i, dummy2.matrix);
       // the head's light on the road: city/props.js builds one ground pool per
       // entry with the city's lamp pools (these streets are skipped by its walk)
-      if (A) (A._townLampHeads = A._townLampHeads || []).push({ im: headIM, i: i, x: sp.x + sp.fx * LM.headZ, z: sp.z + sp.fz * LM.headZ, y: gy0 + LM.headY - 0.08, h: gy0 + LM.headY, ang: sp.ang });
+      if (A) (A._townLampHeads = A._townLampHeads || []).push({ im: headIM, i: i, x: sp.x + sp.fx * LM.headZ, z: sp.z + sp.fz * LM.headZ, y: gy0 + LM.headY - 0.08, h: gy0 + LM.headY, ang: sp.ang, px: sp.x, pz: sp.z });       // (px, pz: its post; city/missed.js hangs a sheet on it)
       // A POLE YOU CAN WALK THROUGH IS SCENERY. Slim, matched to the 0.16 butt.
       if (CBZ.colliders) {
         CBZ.colliders.push({ minX: sp.x - 0.18, maxX: sp.x + 0.18, minZ: sp.z - 0.18, maxZ: sp.z + 0.18, y0: 0, y1: 4.5, ref: null, noCam: true, noAircraft: true });
@@ -2138,7 +2186,7 @@
         reserveRect(sr);
         try {
           if (si.kind === "church") TK.church(Object.assign(o, { style: cfg.churchStyle || (cfg.shopDress === "adobe" ? "mosque" : fl === "desert" ? "mission" : fl === "snow" ? "chapel" : "spire") }));
-          else if (si.kind === "school") TK.school(Object.assign(o, fl === "desert" ? { wall: 0xb8946a, roof: 0x7a4a34 } : fl === "snow" ? { wall: 0x7a5a40 } : null));
+          else if (si.kind === "school") TK.school(Object.assign(o, fl === "desert" || fl === "hillkingdom" ? { wall: 0xb8946a, roof: 0x7a4a34 } : fl === "snow" ? { wall: 0x7a5a40 } : null));
           else if (si.kind === "tower") TK.waterTower(o);
         } catch (e) { twarn("edge " + cfg.name + " " + si.kind, e); }
       }

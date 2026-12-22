@@ -174,6 +174,9 @@
     "Flat TV":         { value: 340, tag: "valuable" },
     "Guitar Amp":      { value: 190, tag: "valuable" },
     "Power Drill":     { value: 120, tag: "valuable" },
+    "Flowers":         { value: 14, tag: "goods" },            // for somebody in a hospital bed (city/hospital.js)
+    "Deadbolt":        { value: 90, tag: "goods" },          // fitted at your own flat's door (city/homedoor.js)
+    "Steel Door":      { value: 1200, tag: "goods" },
     Toolbox:           { value: 90,  tag: "valuable" },
     Camera:            { value: 260, tag: "valuable" },
     "Game Console":    { value: 210, tag: "valuable" },
@@ -415,7 +418,7 @@
                   "Sandwich", "Chips", "Candy Bar", "Beef Jerky", "Gum", "Coffee", "Cigarettes", "Lighter", "Newspaper",
                   "Batteries", "Painkillers", "Bandage", "First Aid Kit", "Flashlight"],
     drugs:       ["Weed", "Pills"],
-    hardware:    ["Crowbar", "Lockpick", "Flashlight", "Batteries", "Duct Tape", "Zip Ties", "Power Drill", "Toolbox", "Hatchet",
+    hardware:    ["Deadbolt", "Steel Door", "Crowbar", "Lockpick", "Flashlight", "Batteries", "Duct Tape", "Zip Ties", "Power Drill", "Toolbox", "Hatchet",
                   "Pickaxe", "Bat", "Gas Can", "Motor Oil", "First Aid Kit", "Medkit", "Bandage", "Water"],
     electronics: ["Phone", "Laptop", "Burner Phone", "Phone Charger", "Batteries", "Camera", "Game Console", "Speakers",
                   "Boombox", "Flat TV"],
@@ -435,7 +438,7 @@
     // a motel clerk's side of the counter (the rooms are city/lodging.js's too)
     motel:       ["Coffee", "Soda", "Chips", "Candy Bar", "Newspaper"],
     bank:        [],
-    hospital:    ["Bandage", "Painkillers", "First Aid Kit", "Medkit", "Body Armor", "Water"],
+    hospital:    ["Flowers", "Bandage", "Painkillers", "First Aid Kit", "Medkit", "Body Armor", "Water"],
     realtor:     [],
     chop:        [],
     casino:      [],

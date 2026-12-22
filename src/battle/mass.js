@@ -70,13 +70,20 @@ function massIsRow(team, i) {
   return !!MASS_GUNS[wid];
 }
 
+// a rifleman who starts in a seat: one of them as soon as he gets out (MASS.landMan)
+function massRides(team, i) {
+  if (unitIdAt(team, i) !== "men") return false;
+  const s = vehicleSeatFor(team, i);
+  return !!(s && !s.crew && MASS_GUNS[pickGun(gunChoiceAt(team, i), i)]);
+}
+
 /* ---------------------------------------------------------------- begin */
 MASS.reset = function () {
   if (CBZ.massDraw && CBZ.massDraw.reset) CBZ.massDraw.reset();
   for (let i = 0; i < NV.length; i++) if (NV[i].mesh) CBZ.scene.remove(NV[i].mesh);
   NV.length = 0; MASS.mute = MASS.quiet = false;
   MASS.park.forEach(function (m) { massDropObj(m); }); MASS.park.clear(); MASS.deadUp.length = 0; MASS.lens = null;
-  MASS.on = false; MASS.I = MASS.T = null; MASS.rows = 0; MASS.sq = null; MASS.pending.length = 0;
+  MASS.on = MASS.fresh = false; MASS.outNow = []; MASS.I = MASS.T = null; MASS.rows = 0; MASS.sq = null; MASS.pending.length = 0;
   MASS.ghosts.clear(); MASS.schedAt = -9; MASS.cnt.at = -1; MASS.acc = 0;
   MASS.sqIds = null; MASS.unitTypes = null; MASS.vis.length = 0; MASS.ext.length = 0;
 };
@@ -210,8 +217,8 @@ MASS.begin = function (asBench, how) {
   // EVERY BATTLE WITH RIFLEMEN IN IT: there is no size below which men are fought differently
   let rows = 0;
   if (!asBench && !HOST.water && CBZ.battleInfantry && CBZ.ballistics) {
-    for (let i = 0; i < SET.redN && !rows; i++) if (massIsRow("red", i)) rows++;
-    for (let i = 0; i < SET.blueN && !rows; i++) if (massIsRow("blue", i)) rows++;
+    for (let i = 0; i < SET.redN && !rows; i++) if (massIsRow("red", i) || massRides("red", i)) rows++;
+    for (let i = 0; i < SET.blueN && !rows; i++) if (massIsRow("blue", i) || massRides("blue", i)) rows++;
   }
   MASS.on = rows > 0;
   if (!MASS.on) return false;
@@ -261,7 +268,7 @@ MASS.open = function (o) {
   MASS.total = 0;
   STORE.reserve(o.capHint || 256);
   MASS.ground = null; MASS.cover = null;
-  MASS.I = MASS.T = CBZ.battleInfantry.create(STORE, { groundAt: o.groundAt || HOST.groundAt, seed: (lcg() * 0x7ffffffe) | 0 || 1 });
+  MASS.I = MASS.T = CBZ.battleInfantry.create(STORE, { groundAt: o.groundAt || HOST.groundAt, sight: HOST.sightMax, seed: (lcg() * 0x7ffffffe) | 0 || 1 });
   MASS.I.armySelf = false;
   MASS.unitOf = [];
   MASS.buildSquads();
@@ -317,6 +324,36 @@ MASS.addRows = function (team, from, n) {
   if (CBZ.massDraw && CBZ.massDraw.added) CBZ.massDraw.added(rows);
   return rows;
 };
+/* A RIFLEMAN WHO GETS OUT OF A HULL (vehicles.js vehPutOnField): from here on he
+   is a man of the core like those who walked. He was the page's own body with the
+   page's own brain: in the city, five kilometres from anybody, a hundred of them
+   were a phone's whole frame; in NPC War thirty-four of them on a dune lost every
+   battle against thirty-four who had walked, and hit nobody. Returns false for
+   whoever the core does not do (a launcher, bare hands), for the man you are, and
+   for a rider of NPC War's convoys, who climbs back in (convoyhost.js). */
+MASS.landMan = function (man, x, z, h, hull) {
+  const F = man.force; if (!MASS.on || (F ? !F.rows || !F.homeOf : hull && hull.cv) || man.you || man.beast || man.vehicle || !MASS_GUNS[pickGun(gunChoiceAt(man.team, man.i), man.i)]) return false;
+  if (VEH.out[man.team + ":" + man.i]) return false;                    // (he is on the field already)
+  VEH.out[man.team + ":" + man.i] = true;
+  if (man._mc) { ARMY[man.team].p0 -= man._mw; ARMY[man.team].men0--; }      // (counted aboard: morale.js; the row counts him from here)
+  const r = massAddRow(man.team, man.i, { x: x, z: z }, 1), C = STORE.cols;
+  C.heading[r] = h; if (C.cap) C.cap[r] = Math.max(0.55, Math.min(1, man.hp / (man.maxHp || 1)));
+  if (F) { F.rows.push(r); if (F.rowSet) F.rowSet.add(r); }
+  massDropObj(man); man.group = null; man.row = null;
+  if (CBZ.massDraw && CBZ.massDraw.added) CBZ.massDraw.added([r]);
+  (MASS.outNow || (MASS.outNow = [])).push(r); if (F) F.landed = true; else MASS.fresh = true;
+  return true;
+};
+/* INTO A LINE: the men who have just got out, in two ranks across the way to the enemy, staggered, six metres
+   from man to man (what those who walk keep), the one who is furthest left going furthest left. */
+function massFan(rows, tx, tz) {
+  const C = STORE.cols; if (!C.dgs || rows.length < 3) return; let x = 0, z = 0; for (let i = 0; i < rows.length; i++) { x += C.x[rows[i]]; z += C.z[rows[i]]; } x /= rows.length; z /= rows.length;
+  let fx = tx - x, fz = tz - z; const l = Math.hypot(fx, fz); if (!(l > 1)) return; fx /= l; fz /= l; const sx = fz, sz = -fx, by = rows.slice().sort(function (a, b) { return (C.x[a] - C.x[b]) * sx + (C.z[a] - C.z[b]) * sz; }), n = by.length;
+  for (let i = 0; i < n; i++) { const r = by[i], u = (i - (n - 1) / 2) * 3, v = i & 1 ? -5 : 1; C.dgx[r] = x + sx * u + fx * v; C.dgz[r] = z + sz * u + fz * v; C.dgt[r] = MASS.I ? MASS.I.simT : 0; C.dgs[r] = 2; }
+}
+function massOut(F) { const L = MASS.outNow; if (!L || !L.length) return null; const a = L.filter(function (r) { return !F || F.rows.indexOf(r) >= 0; }); MASS.outNow = F ? L.filter(function (r) { return a.indexOf(r) < 0; }) : []; return a; }
+// once the last of them is out: their squads, and the order they came with
+MASS.landed = function (F) { if (!F || !F.landed) return; F.landed = false; MASS.buildSquads(); MASS.orderRows(F.rows, F.order, function (r, i) { return F.homeOf(i); }); const L = massOut(F), o = F.order; if (L && o && !o.dig && o.at) massFan(L, o.at.x, o.at.z); };      // (told to dig in each has his place already)
 MASS.removeRows = function (rows) {
   if (!MASS.on) return;
   const C = STORE.cols;
@@ -334,7 +371,7 @@ MASS.removeRows = function (rows) {
 };
 /* A FORCE'S ORDER ON ITS ROWS: the squads they are in march on the order's
    point (an attack) or on the middle of their homes (hold, move, withdraw) */
-const ORDER_K = { hold: 1, move: 2, attack: 3, withdraw: 4 };
+const ORDER_K = { hold: 1, move: 2, attack: 3, press: 3, withdraw: 4 };
 MASS.orderRows = function (rows, order, homeOf) {
   if (!MASS.on || !MASS.I) return;
   const C = STORE.cols, k = order ? (ORDER_K[order.type] || 0) : 0;
@@ -344,13 +381,14 @@ MASS.orderRows = function (rows, order, homeOf) {
     if (q < 0) continue;
     let p = order && order.at ? order.at : null;
     if (homeOf && k && k !== 3) { const h = homeOf(r, C.spawnI[r]); if (h) p = h; }
+    if (C.dgs) { C.dgs[r] = order && order.dig && p ? 1 : 0; if (C.dgs[r]) { C.dgx[r] = p.x; C.dgz[r] = p.z; } }
     if (!p) continue;
     const a = acc.get(q) || { x: 0, z: 0, n: 0 };
     a.x += p.x; a.z += p.z; a.n++;
     acc.set(q, a);
   }
   acc.forEach(function (a, q) {
-    MASS.I.squadOrder(q, k === 0 ? null : { kind: k === 3 ? "advance" : k === 2 ? "move" : "hold", x: a.x / a.n, z: a.z / a.n });
+    MASS.I.squadOrder(q, k === 0 ? null : { keep: (order && order.keep) || 0, kind: k === 3 ? (order && order.type === "press" ? "press" : "advance") : k === 2 ? "move" : "hold", x: a.x / a.n, z: a.z / a.n, dig: !!(order && order.dig) });
   });
 };
 MASS.rebuildSquads = function () { MASS.buildSquads(); };
@@ -429,6 +467,7 @@ function massSyncExt() {
         if (r == null) { r = STORE.alloc(s ? "red" : "blue", "man"); H.set(a, r); STORE.ref[r] = a; a.row = r; }
         if (!C.ext[r]) I.addExt(r, s ? 0 : 1, CBZ.battleInfantry.EXT.man, 0.5, 1.8, 0);
         C.side[r] = s ? 0 : 1;
+        if (a.hostActor) { I.hostRow = r; I.hostSee = a.seenR == null ? 1e9 : a.seenR; }
         C.x[r] = a.pos.x; C.y[r] = a.pos.y; C.z[r] = a.pos.z; C.heading[r] = a.yaw || 0;
         C.vx[r] = 0; C.vz[r] = 0; C.post[r] = a.stance === "crouch" ? 1 : 0; C.life[r] = a.dead ? 4 : 1; C.down[r] = 0;
         E.push(r);
@@ -455,6 +494,7 @@ function massOrders(now) {
 /* ---------------------------------------------------------------- the step */
 MASS.step = function (sdt) {
   const t0 = performance.now();
+  if (MASS.fresh) { MASS.fresh = false; MASS.buildSquads(); massOrders(true); ['red', 'blue'].forEach(function (t, s) { const L = (MASS.outNow || []).filter(function (r) { return STORE.cols.side[r] === s; }), f = teamCOM[t === 'red' ? 'blue' : 'red']; massFan(L, f.x, f.z); }); MASS.outNow = []; }      // (men out of their hulls: into squads, under their side's order)
   massSyncExt();
   const t1 = performance.now();
   MASS.acc += sdt;
@@ -464,7 +504,7 @@ MASS.step = function (sdt) {
     MASS.acc -= MASS.DT;
     massOrders(false);
     // the army morale the page steps over every man (morale.js: CBZ.brain.morale), into the core
-    for (let s = 0; s < 2; s++) { const A = ARMY[s ? "blue" : "red"]; if (A) { MASS.I.army[s].morale = A.morale; MASS.I.army[s].broken = !!A.broken; } }
+    for (let s = 0; s < 2; s++) { const A = ARMY[s ? "blue" : "red"]; if (A) { MASS.I.army[s].morale = A.morale; MASS.I.army[s].broken = !!A.broken; MASS.I.army[s].shock = A.shock || 0; } }      // (the shock too: infantry.js leaves the last deaths out of it before it lets a squad go)
     const I = MASS.I;
     const cp = CBZ.camera ? CBZ.camera.position : { x: HOST.cx, z: HOST.cz };
     I.camX = cp.x; I.camZ = cp.z; I.shotR = typeof document !== "undefined" ? 260 : 0;

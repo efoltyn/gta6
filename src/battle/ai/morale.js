@@ -165,6 +165,24 @@ function updateMorale() {
     A.pNow += m._mw * (0.45 + 0.55 * hf);
   }
   if (MASS.on) MASS.armies();             // a tiered battle: the army is every row
+  /* AND WHOEVER IS STILL ABOARD. A man in the back of a truck stands in no list until he gets out, so an army
+     that came by truck was its trucks: four against thirty-four, morale 0.14 in the first second, and the
+     thirty who then climbed out took that with them. Half of them ran at once, before anybody had been hit,
+     and the side that rode lost fourteen battles of sixteen. (His place in the sum goes with him when he
+     gets out: mass.js landMan.) */
+  for (let i = 0; i < men.length; i++) {
+    const v = men[i], A = v.vehicle && v.seats ? ARMY[v.team] : null; if (!A) continue;
+    for (let k = 0; k < v.seats.length; k++) {
+      const q = v.seats[k].crew ? null : v.seats[k].man; if (!q) continue;
+      if (!q._mc) { q._mc = 1; q._mw = manWeight(q); A.p0 += q._mw; A.men0++; }
+      if (!v.dead && !q.dead) { A.alive++; A.pNow += q._mw; }
+    }
+  }
+  /* NOT WHILE THEY ARE STILL COMING ON. The infantry core has its men on the field from the first instant, the rest
+     (a hull, its riders, a launcher) come ten a frame: counted in between, an army was four against thirty, and
+     every man who then arrived ran. All thirty-four riders of a convoy were gone in three seconds, seven hundred
+     metres from the enemy, and their trucks drove to the war empty. */
+  if (spawnQueue.length) { R.morale = B.morale = 1; R.broken = B.broken = false; return; }
   ["red", "blue"].forEach(function (t) {
     const A = ARMY[t], F = ARMY[t === "red" ? "blue" : "red"];
     /* brain.morale.armyStep: shock decays over ~7 s, then
@@ -290,7 +308,9 @@ function routCheck(m, dt) {
     // it for most of a minute)
     // (he keeps running below: updateMorale lets him off the field once the
     // camera cannot see him)
-    if (fd > FLEE_GAPS * (HOST.gap || 150) || m.routT > 45) m.fled = true;
+    // (and he has run: seven hundred metres out the men who climbed from a burning truck were past that line before
+    // they stood up, and were gone from the field in the same second)
+    if (fd > FLEE_GAPS * (HOST.gap || 150) && m.routT > 20 || m.routT > 45) m.fled = true;
   }
   // THE RUN: away from their fighting centre, leaning toward his own start
   // edge, with a man-stable lateral so a broken line fans out instead of

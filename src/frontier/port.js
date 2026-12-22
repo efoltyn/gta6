@@ -125,8 +125,8 @@
   const FEE=250;let wired=false,job=null;
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;const near=(P,px,pz)=>P.A===C.city?.arena&&Math.abs(px-P.x)<PLAN.w+20&&Math.abs(pz-P.z)<80;
-    I.registerFixtures({id:"portbox",kind:"portbox",prio:8,
-      list:(ctx,px,pz)=>{const o=[];for(const P of PORTS){if(!near(P,px,pz))continue;for(const b of P.B){if(b.level)break;if(b.open)continue;const e=end(P,b);if(Math.abs(e.x-px)<3&&Math.abs(e.z-pz)<3)o.push({P,b,x:e.x,y:1,z:e.z});}const c=P.clerk&&P.clerk.ped;if(c&&!c.dead&&!(c.ko>0)&&Math.hypot(c.pos.x-px,c.pos.z-pz)<4)o.push({P,clerk:c,x:c.pos.x,y:1,z:c.pos.z});}return o.length?o:null;},
+    F.fixtures({id:"portbox",kind:"portbox",prio:8,
+      list:(ctx,px,pz)=>{const o=[];for(const P of PORTS){if(!near(P,px,pz))continue;for(const b of P.B){if(b.level)break;if(b.open)continue;const e=end(P,b);if(Math.abs(e.x-px)<3&&Math.abs(e.z-pz)<3)o.push({P,b,x:e.x,y:1,z:e.z});}const c=P.clerk&&P.clerk.ped;if(c&&!c.dead&&!(c.ko>0)&&Math.hypot(c.pos.x-px,c.pos.z-pz)<4)o.push({P,clerk:c,ped:c,x:c.pos.x,y:1,z:c.pos.z});}return o.length?o:null;},
       reach:()=>2.4,dot:()=>-1,name:r=>r.clerk?"Tally clerk":"Sealed container",
       verbs:[{id:"port-break",slot:"e",prio:9,label:()=>"Break the seal",canShow:r=>!!r.b&&!job,onSelect:r=>{job={P:r.P,b:r.b,t:0};if(C.city?.note)C.city.note("Working the seal. Stay by the doors.",2);}},
         {id:"port-tip",slot:"e",prio:9,label:()=>"Which box? "+money(FEE),canShow:r=>!!r.clerk&&!r.P.tip&&(g.cash||0)>=FEE,onSelect:r=>{const b=F.portTip(r.P);if(!b){C.city.note("Nothing worth your time on the quay today.",2.6);return;}if(C.city.spend?!C.city.spend(FEE):!(g.cash>=FEE&&((g.cash-=FEE),true)))return;r.P.tip=b;C.city.note(where(r.P,b)+" You didn't hear it from me.",7);}},

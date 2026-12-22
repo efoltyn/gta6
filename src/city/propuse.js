@@ -843,6 +843,13 @@
     if (lot) { try { CBZ.cityHomeSlept(lot); } catch (e) {} }
   }
 
+  // a bad night in a room you paid little for (city/nightstreet.js `poor`): three quarters of the way back, no more, and nothing dressed
+  function poorNight() {
+    const P = CBZ.player; if (!P) return;
+    P.hp = Math.max(P.hp || 0, Math.round((P.maxHp || 100) * 0.75)); P.stamina = Math.max(P.stamina || 0, Math.round((P.maxStamina || 100) * 0.85));
+    if (CBZ.cityHudDirty) { try { CBZ.cityHudDirty(); } catch (e) {} }
+  }
+
   /* DOES ANYBODY COME FOR YOU TONIGHT (city/nightstreet.js). Asked once, before
      the clock moves: null, or what the night is worth here ({ phase to wake at,
      tired left, broken, note, after() }). Your own bed and a room you paid for
@@ -854,7 +861,7 @@
     if (bed.kind === "bedroll") kind = "ground";
     else if (bedOwned(bed)) {
       kind = "own";
-      if (typeof bed.isMine === "function") { try { if (bed.isMine()) kind = "motel"; } catch (e) {} }
+      if (typeof bed.isMine === "function" && !bed.homeBed) { try { if (bed.isMine()) kind = "motel"; } catch (e) {} }        // (homeBed: the tenant's own mattress, city/origins.js)
       if (CBZ.cityLodgingBedMine) { try { if (CBZ.cityLodgingBedMine(bed)) kind = "motel"; } catch (e) {} }
     }
     try { return NS.sleep({ kind: kind, x: bed.x, z: bed.z, lot: bed.lot || lotOf(bed) }); } catch (e) { return null; }
@@ -868,7 +875,7 @@
     const g = CBZ.game, broken = !!(skipped && night && night.broken);
     if (g && g.tired != null) g.tired = skipped && night ? Math.min(g.tired, night.tired) : 0;     // rested, or as much of it as you got
     let msg = skipped ? (night && night.note) || "Slept until morning." : "Resting…";
-    if (!broken) { try { msg += restPayoff(bed); } catch (e) {} homeNight(bed); }
+    if (!broken) { try { msg += restPayoff(bed); } catch (e) {} if (night && night.poor) poorNight(); else homeNight(bed); }
     if (CBZ.city && CBZ.city.note) CBZ.city.note(msg, 2.6);
     if (skipped && night && night.after) { try { night.after(); } catch (e) {} }
   }
@@ -883,7 +890,7 @@
     const g = CBZ.game, broken = !!(skipped && night && night.broken);
     if (g && g.tired != null) g.tired = skipped && night ? Math.min(g.tired, night.tired) : 0;
     let line = skipped && night && night.note ? " " + night.note : "";
-    if (!broken) { try { line += restPayoff(bed); } catch (e) {} homeNight(bed); }
+    if (!broken) { try { line += restPayoff(bed); } catch (e) {} if (night && night.poor) poorNight(); else homeNight(bed); }
     if (skipped && night && night.after) { try { night.after(); } catch (e) {} }
     return { skipped: skipped, owned: bedOwned(bed), line: line, broken: broken };
   };

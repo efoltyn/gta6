@@ -102,6 +102,7 @@
       if(lay){F.townGround?.(A.root,lay);F.townExtras?.(A,town,lay);}             // (dress.js)
       town.shops=A.shopLots.slice(n);
       town.region=C.registerCityRegion(A,{name:name(i),biome:cfg.biome,kind:"rect",...(lay?lay.rect:{minX:x-76,maxX:x+76,minZ:z-76,maxZ:z+76})});
+      if(lay&&F.walks&&town.region)town.region.walked=true;
     });
   };
   /* GROUND KEPT FOR WHAT COMES NEXT (the board's F2 and D1). Nothing grows, is
@@ -116,7 +117,7 @@
        relief: how much it rolls where nobody levels it. */
   F.reserved=[
     {id:"estate-south",kind:"estate",name:"Renner's",x:-2150,z:2420,r:170,relief:0}         /* the cove: estate_south.js levels it itself */,
-    {id:"estate-west",kind:"estate",name:"West coast estate",x:-3400,z:-100,r:170,relief:5},
+    {id:"estate-west",kind:"estate",name:"Vane Rock",x:-3704,z:318,r:100,relief:0}                /* a rock in the bay: estate_west.js */,
     {id:"base-east",kind:"base",name:"The other army's base",x:3500,z:0,r:330,flat:250},         // beyond the Salt Flats crossing
     {id:"camp-north",kind:"camp",name:"Militant camp, north",x:1500,z:0,r:140,flat:32},
     {id:"camp-south",kind:"camp",name:"Militant camp, south",x:1500,z:2800,r:140,flat:32},
@@ -177,7 +178,9 @@
         block(A.root,x,3.6,z+d/2+1,14,.28,3.2,0xfff5e4);
       }
     });
+    F.firstStop?.(A,sign);                                                              // (first_hour.js)
     F.capital?.(A,sign);                                                                // (capital.js)
+    F.westEstate?.(A);                                                                 // (estate_west.js)
     F.southEstate?.(A);                                                                // (estate_south.js)
   };
   // Sample separate stretches of each habitat so a lucky valley cannot

@@ -30,6 +30,7 @@
 const VEH = {
   plans: {},              // team -> the crew plan for this roster
   pending: {},            // "team:vi" -> men spawned before their vehicle
+  out: {},                // "team:i" -> this man has got out of his hull for good
   byIndex: {},            // "team:i" -> the vehicle unit
 };
 
@@ -98,6 +99,11 @@ function vehSeatOrder(def) {
 /* called by makeMan once the man exists: is he crew? If so he goes into his
    seat now (or waits for his vehicle) and is not put on the field. */
 function vehicleSeatFor(team, i) {
+  /* A MAN WHO HAS GOT OUT HAS NO SEAT ANY MORE (mass.js landMan). The plan still had
+     him in it: when somebody came near and he needed a body, makeMan sat him in his
+     truck, the truck had unloaded, out he got, one more man on the field, and he
+     still had no body: sixty men were thirteen hundred in forty seconds. */
+  if (VEH.out[team + ":" + i]) return false;
   const plan = crewPlanFor(team);
   const s = plan.seatOf[i];
   if (!s) return false;
@@ -201,6 +207,8 @@ function vehArcOf(w, mount) {
   if (mount === "slew") return w.yawMax != null ? w.yawMax : 1.9;
   return Math.PI;
 }
+// thin skin and men in the back: it is there to carry them
+function softCarrier(def) { const S = def && def.stats; return !!(def && def.domain !== "air" && def.passengers >= 6 && S && S.armour && S.armour.front <= 2); }
 function makeVehicle(teamId, i, id) {
   const def = vehDef(id);
   if (!def) return null;                               // unit file did not load
@@ -220,7 +228,11 @@ function makeVehicle(teamId, i, id) {
   const group = b.group;
   const L = b.footL || S.length || 6, Wd = b.footW || S.width || 2.6, H = b.height || S.height || 2.4;
   const rad = air ? Math.min(6, Wd * 0.3) : Wd * 0.5 + 0.15;
-  const at = HOST.spawnAt(teamId, i, Math.max(rad, 2.5));
+  let at = HOST.spawnAt(teamId, i, Math.max(rad, 2.5));
+  /* A TRUCK FULL OF MEN DOES NOT START IN FRONT OF THE LINE. It was put down among the leaders, 170 m from
+     thirty rifles in plain sight, and there it unloaded. On open ground it comes from behind, out of sight,
+     and not nose to tail with the next one; from there it drives them up (vehThink). */
+  if (softCarrier(def) && HOST.terrainLos && MASS.on) { const s = teamId === "red" ? -1 : 1; at = { x: at.x + s * 110, z: at.z + ((i & 1) ? 1 : -1) * (22 + 44 * ((i >> 1) % 4)) }; }
   const h = spawnHeading(teamId, i);
   const gy = HOST.groundAt(at.x, at.z);
   // aircraft come in from their own side's edge, already flying
@@ -363,8 +375,12 @@ function vehPutOnField(u, man, k, lee) {
     const along = (((k >> 1) % 4) - 1.5) * Math.min(1.7, u.vlen * 0.45), out = u.vwid + 1.0 + (k % 2) * 0.9;
     cover = { x: u.pos.x + fx * along + lx * sideSign * out, z: u.pos.z + fz * along + lz * sideSign * out };
   }
+  if (MASS.on && MASS.landMan(man, x, z, u.h, u)) return false;                  // a man of the infantry core from here on (mass.js)
   man.pos.set(x, HOST.groundAt(x, z), z);
-  if (man.group) { man.group.visible = true; man.group.rotation.y = u.h; }
+  /* HE IS IN THE WAR'S BOOKS AGAIN: his row in the unit store, as spawn.js spawnOne gives one to a man who starts on foot
+     (a man in a hull has none). Without it the enemy's infantry could not see the men who got out, and the army, counted
+     off the rows, had just lost every one of them: twelve men climbed out of a truck and ran, with nobody on the field. */
+  if (STORE && (man.row == null || man.row < 0)) { man.row = STORE.alloc(man.team, "man"); STORE.sync(man.row, man); if (MASS.on) STORE.cols.squad[man.row] = massSquadId(man.team, man.sq); }
   man.yaw = u.h;
   man.target.set(x, 0, z);
   man.home = { x: x, z: z };
@@ -390,10 +406,11 @@ function vehDismount(u, lee) {
     const man = CBZ.vehicleDrive.unseat(u.seats, seat);
     if (u.air) {                                  // an airdrop: they come down under the aircraft
       const x = u.pos.x + (lcg() - 0.5) * 30, z = u.pos.z + (lcg() - 0.5) * 30;
-      vehPutOnField({ pos: { x: x, y: 0, z: z }, h: u.h, vlen: 0 }, man, k++);
-    } else vehPutOnField(u, man, k++, lee);
+      if (vehPutOnField({ pos: { x: x, y: 0, z: z }, h: u.h, vlen: 0 }, man, k++) === false) continue;
+    } else if (vehPutOnField(u, man, k++, lee) === false) continue;
     out.push(man);
   }
+  if (MASS.on) MASS.landed(u.force);
   u.dismounted = true;
   return out;
 }
@@ -441,6 +458,7 @@ function vehBailOut(u, catastrophic) {
     man.supp = Math.min(SUPP_CAP, (man.supp || 0) + 0.8);
     vehPutOnField(u, man, k++);
   }
+  if (MASS.on) MASS.landed(u.force);
 }
 
 /* ------------------------------------------------------------- the step */
@@ -495,7 +513,7 @@ function thinkVehicle(u) {
   const t = vehPickTarget(u);
   if (t) { u.tgt = t; u.losBadT = 0; }
   else if (u.tgt && (u.tgt.dead || u.tgt.fled || u.tgt.downed)) u.tgt = null;   // a man down is out of the fight (ai/squad.js)
-  u.sees = !!(u.tgt && eyeLos(u, u.tgt));
+  u.sees = !!(u.tgt && eyeLos(u, u.tgt) && gunLine(u, u.tgt));
   // a hull in a column: the crew picks its marks, the convoy drives it and
   // decides when its men get out (systems/convoy.js, src/battle/convoyhost.js)
   if (u.cv) return;
@@ -508,7 +526,17 @@ function thinkVehicle(u) {
       (spawnQueue.length === 0 || simT > 5 || u.vs.mobility)) {
     const ref = u.tgt && !u.tgt.dead ? u.tgt.pos : com;
     const d = Math.hypot(ref.x - u.pos.x, ref.z - u.pos.z);
-    if (d < (S.dismountAt || 150) || u.vs.mobility) vehDismount(u);
+    // TOLD TO DIG IN: out they get, however far off he is. (By the distance alone the men of a Bradley sat in it with the
+    // enemy in sight at five hundred metres, and the line they had been told to hold was empty)
+    const dig = u.order && u.order.dig && Math.abs(u.speed || 0) < 1;
+    /* AND A TRUCK DRIVES THEM UP THROUGH THE DEAD GROUND: on until somebody can see it, or has hit it, or it is close
+       enough; there they get out. By the distance alone (520 m) it unloaded where it had been put down, and nobody was
+       ever carried anywhere. (A force under orders keeps to them: city/army.js) */
+    if (softCarrier(u.def) && !dig && !u.vs.mobility && !u.force && HOST.terrainLos && !holding(u)) {
+      if (u._rideD == null || d < u._rideD - 5) { u._rideD = d; u._rideT = simT; }                       // (stuck: they walk)
+      if (d < 110 || u.sees || simT - u._hitT < 2 || simT - u._rideT > 6) vehDismount(u);
+      else { u.target.set(ref.x, 0, ref.z); u.slot = "march"; u.backUp = false; return; }
+    } else if (d < (S.dismountAt || 150) || dig || u.vs.mobility) vehDismount(u);
   }
   if (u.air) return;
   // a drone carrier: a rack truck holds until its cells are empty, a
@@ -571,10 +599,21 @@ function thinkVehicle(u) {
    Bare-handed men and animals are not a threat to a hull; it still runs
    those down (thinkVehicle). Returns true when it has set the move. */
 const _kn = [];
+/* WHAT THE GUN SEES. The commander's eye is half a metre over the barrel, and a sight line is let off 35 cm of
+   ground: between the two a crew "saw" a man kneeling behind a crest, stood where it was and put two thousand
+   rounds into the sand in front of him. If the barrel has no way to him it has no line: it moves (below). */
+function gunLine(u, t) {
+  if (u.air || t.air || t.vehicle || t.beast || !HOST.terrainLos || vehIndirect(u)) return true;
+  const ax = u.pos.x, ay = u.pos.y + (u.eyeH || 2) * 0.85, az = u.pos.z, by = t.pos.y + (t.headY || 1.6), dx = t.pos.x - ax, dz = t.pos.z - az, d = Math.hypot(dx, dz), n = Math.ceil(d / 2.5);
+  for (let i = 1; i < n; i++) { const k = i / n; if (k * d < u.vlen + 1 || d - k * d < 1.5) continue; if (HOST.groundAt(ax + dx * k, az + dz * k) > ay + (by - ay) * k) return false; }
+  return true;
+}
 function vehKeepOut(u, S) {
   if (u.air || !u.wpn.length || u.def.drive == null) return false;
   if (u.tgt && (u.tgt.beast || u.tgt.fists)) return false;
-  const keep = S.keepOut != null ? S.keepOut : (u.def.turret ? 95 : 60);
+  // (away from infantry because of what infantry may carry: against men who have no rocket among them it goes in)
+  const foe = typeof ARMY !== "undefined" && ARMY ? ARMY[u.team === "red" ? "blue" : "red"] : null, thick = S.armour && S.armour.side >= 8;
+  const keep = Math.min(S.keepOut != null ? S.keepOut : (u.def.turret ? 95 : 60), thick && foe && !foe.tubes ? 30 : 1e9);
   if (keep <= 0) return false;
   // the nearest armed enemy on foot: the core's rows, and the page's own men
   let fx = 0, fz = 0, fd = keep, hit = false;
@@ -704,11 +743,35 @@ function vehDriveTo(u, sdt, halt) {
   vehMove(u, sdt, { throttle: thr, steer: st, brake: halt ? 1 : 0 });
 }
 const _vEnd = { x: 0, y: 0, z: 0 };
+/* THE DRIVER BRAKES FOR HIS OWN MEN (a force in the city): they get out in front
+   of him and run in front of him, and he drove over them. Looked at eight times
+   a second, as far ahead as he needs to stop. */
+const _vMates = [];
+// (his own men may be rows in the infantry's book, city/armyrealm.js F.rows: no body on the grid, a man all the same)
+function rowAhead(u, dx, dz, from, to, wide) {
+  const R = u.force && u.force.rows, C = STORE && STORE.cols; if (!R || !C || !R.length) return false; const d = Math.hypot(dx, dz) || 1, fx = dx / d, fz = dz / d;
+  for (let i = 0; i < R.length; i++) { const r = R[i]; if (C.life[r] !== 1 && C.life[r] !== 2) continue; const m = STORE.ref[r]; if (m && (m.vehicle || m.inVeh)) continue; const x = C.x[r] - u.pos.x, z = C.z[r] - u.pos.z, a = x * fx + z * fz; if (a > from && a < to && Math.abs(x * fz - z * fx) < wide + a * 0.012) return true; }
+  return false;
+}
+function mateAhead(u, thr) {
+  if (u._aheadT != null && simT < u._aheadT && u._aheadT - simT < 0.2) return u._ahead;
+  u._aheadT = simT + 0.12; u._ahead = false;
+  const v = Math.abs(u.ds.v), sgn = v > 0.3 ? (u.ds.v > 0 ? 1 : -1) : thr < 0 ? -1 : 1, reach = u.vlen + 1.6 + v * 0.35 + v * v / 11;
+  const fx = Math.sin(u.h) * sgn, fz = Math.cos(u.h) * sgn, a = fineNear(u.pos.x + fx * reach * 0.5, u.pos.z + fz * reach * 0.5, reach * 0.5 + 1.5, _vMates);
+  for (let i = 0; i < a.length && !u._ahead; i++) {
+    const o = a[i]; if (o === u || o.team !== u.team || o.vehicle || o.dead || o.fled || o.inVeh) continue;
+    const x = o.pos.x - u.pos.x, z = o.pos.z - u.pos.z, along = x * fx + z * fz;
+    if (along > u.vlen * 0.5 && along < reach && Math.abs(x * fz - z * fx) < u.vwid + 0.55) u._ahead = true;
+  }
+  if (!u._ahead) u._ahead = rowAhead(u, fx, fz, u.vlen * 0.5, reach, u.vwid + 0.55);
+  return u._ahead;
+}
 function vehMove(u, sdt, ctrl) {
   const D = CBZ.vehicleDrive, def = u.def, S = def.stats || {};
   const spec = { speed: S.speed, reverse: S.reverse, accel: S.accel, turn: S.turn, width: S.width,
     wheelbase: S.wheelbase, maxSteer: S.maxSteer, grip: S.grip, mobilityKill: u.vs.mobility };
   if (vehCrewN(u) === 0) { ctrl.throttle = 0; ctrl.steer = 0; }
+  if (u.force && !u.air && (ctrl.throttle || Math.abs(u.ds.v) > 0.3) && mateAhead(u, ctrl.throttle)) { ctrl.throttle = 0; ctrl.brake = 1; }
   if (def.drive === "tracked") D.tracked(u.ds, spec, ctrl, sdt); else D.wheeled(u.ds, spec, ctrl, sdt);
   u.h = D.wrap(u.h + u.ds.w * sdt);
   const ox = u.pos.x, oz = u.pos.z;
@@ -911,6 +974,9 @@ function vehFight(u, sdt) {
     if (w.kind !== "mg" && !(w.kind === "cannon" && t.vehicle) && dangerClose(u.team, t.pos.x, t.pos.z, ((w.he && w.he.blast) || 6) * 0.9)) { W.cool = 0.6; continue; }
     // THE LANE: a direct-fire round is not sent through one of our own hulls
     if (w.kind !== "mg" && !w.indirect && !u.air && !t.air && hullInLane(u, t)) { W.cool = 0.5; u._laneHeld = simT; continue; }
+    // and in a city, where the men go forward in FRONT of their vehicles, the gunner on the roof does not fire
+    // through them either: every line ends at the same one man (of ten who came, he had shot six)
+    if (w.kind === "mg" && u.force && !u.air && !t.air && (mateInLane(u, t, 1.6) || rowAhead(u, t.pos.x - u.pos.x, t.pos.z - u.pos.z, 0, Math.min(dist - 0.6, 120), 2.2))) { W.cool = 0.25; continue; }
     // a gun with its own sector off the hull (a door gun: yawLo..yawHi from
     // the nose) never fires out of it, whatever its mount
     if (w.yawLo != null && w.yawHi != null && (rel < w.yawLo || rel > w.yawHi)) continue;

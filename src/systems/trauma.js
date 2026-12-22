@@ -303,6 +303,8 @@
        unforgiving; otherwise it was the ground under a fall. This is the one
        entry point for both of the owner's physical cases. */
     slam(a, speed, opts) {
+      // the city has its own price for a landing (physics.js: yours, and theirs)
+      if (CBZ.game && CBZ.game.mode === "city") { if (a && !a.isPlayer && !(opts && opts.wall) && CBZ.cityPedFallImpact) CBZ.cityPedFallImpact(a, speed); return; }
       if (!on()) return 0;
       opts = opts || {};
       const v = Math.max(0, +speed || 0);

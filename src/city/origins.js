@@ -1473,7 +1473,14 @@
     if (CBZ.playerChar) { CBZ.playerChar.group.position.copy(P.pos); CBZ.playerChar.group.rotation.set(0, facing, 0); }
     if (CBZ.cam) { CBZ.cam.yaw = facing + Math.PI; CBZ.cam.pitch = 0.34; }
 
-    if (A && A.root) buildSquat(A.root, mx, floorY, mz, myaw != null ? myaw : facing + Math.PI);
+    const yaw = myaw != null ? myaw : facing + Math.PI;
+    if (A && A.root) buildSquat(A.root, mx, floorY, mz, yaw);
+    // and he can sleep on it: a bed of his own, for as long as the room is his (city/propuse.js; his nights: city/homedoor.js)
+    if (CBZ.propRegisterBed && lot) {
+      const bed = CBZ.propRegisterBed(mx, floorY, mz, -Math.cos(yaw), Math.sin(yaw), 1.88, floorY + 0.21, "bed", lot) ||
+        (CBZ.propBeds || []).filter(function (b) { return b && Math.hypot(b.x - mx, b.z - mz) < 0.15 && Math.abs(b.y - floorY) < 0.5; })[0];       // (the same story begun again: it is there already)
+      if (bed) { bed.homeBed = true; bed.isMine = function () { return !!(CBZ.cityHomeDoor && CBZ.cityHomeDoor.unit(lot)); }; }
+    }
 
     scene = null;   // static dressing only — no ongoing scripted beat
     return { compact: true };
@@ -2512,11 +2519,12 @@
       // the Pilot, whose opening needs only sky and an airframe and so plays
       // exactly as it does in Gang City (src/frontier/life.js offers the two).
       if (CBZ.frontier && selected !== "pilot") {
-        const s = CBZ.city.arena.spawn;
-        CBZ.player.pos.set(s.x,0.19,s.z);
+        // (he comes by coach, with forty dollars: src/frontier/first_hour.js)
+        const s = CBZ.frontier.arrive ? CBZ.frontier.arrive(game) : CBZ.city.arena.spawn;
+        if (!CBZ.frontier.arrive) CBZ.player.pos.set(s.x,0.19,s.z);
         CBZ.player.vy=0; CBZ.player.grounded=true;
         w.origin=selected; w.originPlayed=true;
-        game.cash=Math.max(game.cash||0,1500);
+        if (!CBZ.frontier.arrive) game.cash=Math.max(game.cash||0,1500);
         game.citySpawnPoint={x:s.x,z:s.z};
         CBZ.cityWorldCommit();
         return {introActive:false};

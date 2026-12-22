@@ -601,8 +601,10 @@
   // flowOf(lot) -> DOLLARS OF CASH per average trading hour that land in this
   // place's drawer. gross trade × where the city's money actually is × the
   // fraction of this trade that is paid in notes.
+  // nobody behind the counter: the war has its man (city/warcalled.js). Nothing is sold there
+  function calledUp(lot) { return !!(CBZ.warCalled && CBZ.warCalled.shut(lot)); }
   function flowOf(lot) {
-    if (!lot || !TRADE[lot.kind]) return 0;
+    if (!lot || !TRADE[lot.kind] || calledUp(lot)) return 0;
     // THE SHAPE: neutral (capacity-weighted mean exactly 1.00) across the
     // world, so it bends the map without moving the total. 0 means the cohort
     // sim has not run yet — pure physics.
@@ -681,12 +683,13 @@
   const BOOK_DAYS = 9;
   function dayBook(lot, d) {
     const s = cashState(lot), B = s.books || (s.books = new Map());
-    let k = B.get(d);
-    if (k) return k;
+    let k = B.get(d); const gone = calledUp(lot);
+    // (the day he leaves he takes the drawer with him and today's page is torn out; the days before were sold and stay)
+    if (k && (!!k.gone === gone || d < Math.floor(absH() / 24))) return k;
     const T = TRADE[lot.kind], cls = T ? T.cls : "retail", G = basketsOf(lot.kind, d);
     const r = lcg(CBZ.hash01 ? CBZ.hash01((lot.cx || 0) + d * 0.7, lot.cz || 0, SALT.day + (d % 997)) : 0.5);
     const want = flowOf(lot) * 24 / Math.max(1, G.mean), n = Math.floor(want) + (r() < want % 1 ? 1 : 0);
-    k = { t: [], amt: [], cum: [0], b: [] };
+    k = { t: [], amt: [], cum: [0], b: [], gone: gone };
     for (let i = 0; i < n; i++) {
       const b = G.list[(r() * 64) | 0];
       k.t.push(d * 24 + curveHour(cls, (i + r()) / n * 24)); k.amt.push(b.amt); k.b.push(b); k.cum.push(k.cum[i] + b.amt);
@@ -1681,6 +1684,7 @@
   const SHUT_KINDS = { bank: 1, cityhall: 1, realtor: 1, clothing: 1, barber: 1, electronics: 1, jewelry: 1, carlot: 1 };
   function shopShut(lot) {
     if (!lot) return false;
+    if (calledUp(lot)) return true;
     const h = CBZ.citySunHour ? CBZ.citySunHour() : 12;
     // GOVERNMENT HOURS first (city/civic.js): a courthouse is not a diner, and
     // 9-to-5 is both the joke and the truth. The fire house returns null there

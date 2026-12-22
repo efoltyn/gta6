@@ -89,9 +89,9 @@
                  colors: { legs: 0x1a1c24, torso: 0xeef0f2, collar: 0xd6d9dd, arms: 0xeef0f2, shoes: 0x101216 } },
     janitor:   { id: "janitor", hat: "ballcap", cap: true, capColor: 0x363b42,   name: "Custodian Greys",  tier: "work",   who: "custodians",       price: 0,    drip: 0,
                  colors: { legs: 0x3a3f46, torso: 0x4a5560, collar: 0x363b42, arms: 0x4a5560, shoes: 0x2b2b2b } },
-    valet:     { id: "valet",     name: "Valet Vest",       tier: "work",   who: "valets",           price: 0,    drip: 1,
-                 colors: { legs: 0x16171c, torso: 0x8a1f24, collar: 0xe9eaec, arms: 0x16171c, shoes: 0x101216 } },
-    busdriver: { id: "busdriver", name: "Transit Uniform",  tier: "work",   who: "bus drivers",      price: 0,    drip: 0,
+    valet:     { id: "valet", hat: "peaked:chauffeur", cap: true, capColor: 0x6e171c, worn: "keyring",     name: "Valet Vest",       tier: "work",   who: "valets",           price: 0,    drip: 1,
+                 colors: { legs: 0x16171c, torso: 0x8a1f24, collar: 0xe9eaec, arms: 0x16171c, shoes: 0x101216, gloves: 0xeeece4 } },
+    busdriver: { id: "busdriver", hat: "peaked:chauffeur", cap: true, capColor: 0x1c3a44, worn: "pass", name: "Transit Uniform",  tier: "work",   who: "bus drivers",      price: 0,    drip: 0,
                  colors: { legs: 0x24304a, torso: 0x2f5a6b, collar: 0x1c3a44, arms: 0x2f5a6b, shoes: 0x101216 } },
     coveralls: { id: "coveralls", hat: "ballcap", cap: true, capColor: 0x2a2f3a, worn: "toolbelt", name: "Work Coveralls",   tier: "work",   who: "grease monkeys",   price: 0,    drip: 0,
                  colors: { legs: 0x3a4150, torso: 0x3a4150, collar: 0x2a2f3a, arms: 0x3a4150, shoes: 0x2b241c } },
@@ -176,8 +176,8 @@
     // ---- work uniforms (a JOB on your back — casting wears these) ----
     vendor:    { id: "vendor", worn: "bibapron", wornHex: 0xf0ead8,    name: "Vendor Apron",     tier: "work",   who: "counter clerks",   price: 0,    drip: 0,
                  colors: { legs: 0x2e3138, torso: 0xc8553a, collar: 0xf0ead8, arms: 0xc8553a, shoes: 0x2b2b2b } },
-    hivis:     { id: "hivis",     name: "Dock Hi-Vis",      tier: "work",   who: "dock crews",       price: 0,    drip: 0,
-                 colors: { legs: 0x2f4f8a, torso: 0xffb43a, collar: 0x5d6052, arms: 0x5d6052, shoes: 0x4a3a26 } },
+    hivis:     { id: "hivis", hat: "hardhat", cap: true, capColor: 0x2f6fb4, worn: "dockbelt",     name: "Dock Hi-Vis",      tier: "work",   who: "dock crews",       price: 0,    drip: 0,
+                 colors: { legs: 0x2f4f8a, torso: 0xffb43a, collar: 0x5d6052, arms: 0x5d6052, shoes: 0x4a3a26, gloves: 0xb58a4c } },
     // ---- uniforms everybody KNOWS ON SIGHT (price 0 — never racked; the
     //      casting sprinkles them through the crowd so the street reads like
     //      a working city, not a costume party). Each is the real-world
@@ -923,6 +923,7 @@
     if (CBZ.tattoo) CBZ.tattoo.refresh(ch);
     // Role watch follows the outfit immediately (including boot-spawned guards)
     if (CBZ.wristwatch && CBZ.wristwatch.restyle && rec) CBZ.wristwatch.restyle(ch, rec);
+    ch._fitOn = { colors: c, rec: rec || null };                 // (what he has on: a repair puts THIS back)
     return true;
   }
   CBZ.cityRecolorRig = recolorRig;
@@ -3109,14 +3110,19 @@
   function repairOutfit(ped) {
     const ch = ped.char;
     if (!CBZ.cityClothesBare(ch)) return false;
-    const base = { torso: liveTorsoHex(ped), legs: JEAN };
+    const base = { torso: liveTorsoHex(ped), legs: JEAN }, was = ch._fitOn || null, shown = was ? null : sampleRigColors(ch);
+    if (shown) { const fore = readColor(ch.skinSlots.armsLower); if (fore != null && fore !== shown.arms) shown.forearms = fore; }       // (a short sleeve stays short)
     // (1) give the body back a renderable set of garments. clothes.js owns this:
     //     it strips through the ONE sanctioned strip path first, then installs
     //     live flat materials on anything still drawing nothing.
     if (CBZ.cityClothesRepairRig) CBZ.cityClothesRepairRig(ch, base);
-    // (2) put WHO THEY ARE back on top, through the ordinary dressing path — a
-    //     repaired officer must still come out looking like an officer.
-    redressPed(ped);
+    // (2) put WHAT THEY HAD ON back on top, through the ordinary dressing path — a
+    //     repaired officer must still come out looking like an officer, and a
+    //     passer-by like himself. (It asked the wardrobe who he is instead: a man
+    //     in his own pullover who had been given the trade "construction worker"
+    //     after he was dressed came out in a hi-vis vest and other trousers.)
+    const opts = ped._crowd ? { iso: true } : null;
+    if (was) dressRig(ch, was.colors, was.rec, opts); else if (shown) dressRig(ch, shown, { id: "basics", colors: shown }, opts); else redressPed(ped);
     _integRepaired++;
     // (3) if the identity's OWN look is the thing that cannot render, the body
     //     keeps the default look and is never dressed in that look again. This
@@ -3289,7 +3295,7 @@
           if (MATOK && m && m.map && !MATOK(m)) out.deadTex++;
           if (DRAWS) {
             const held = DRAWS(mesh);
-            if (held !== null) { out.instHeld++; if (held === false) out.instHoles++; }
+            if (held !== null) { out.instHeld++; if (held === false && !(CBZ.cityLimbOff && CBZ.cityLimbOff(mesh))) out.instHoles++; }
           }
         }
       }

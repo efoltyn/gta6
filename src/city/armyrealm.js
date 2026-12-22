@@ -87,13 +87,22 @@ function cwSideAlive(t) {
   for (let i = 0; i < CITYWAR.forces.length; i++) { const F = CITYWAR.forces[i]; if (F.slot === t && !F.gone && F.alive > 0) return true; }
   return false;
 }
+/* WHO ON THIS SIDE IS AFTER YOU. Asked of the forces that stand there now, not of whoever opened the side: the
+   country's army at the front lets its President alone, and the platoon of the same army that comes for his chair
+   does not (city/dissent.js). While that is on the field the army is not his. */
+function cwAfterYou(sd) {
+  let any = false, w = false;
+  for (let i = 0; i < CITYWAR.forces.length; i++) { const F = CITYWAR.forces[i]; if (F.side !== sd || F.gone || !F.hostile) continue; any = true; if (F.hostile === "always") return "always"; if (F.hostile === "wanted") w = true; }
+  return any ? (w ? "wanted" : "never") : sd.hostile;
+}
 function cwHostile(sd) {
   if (!sd) return false;
-  if (sd.hostile === "always") return true;
+  const how = cwAfterYou(sd);
+  if (how === "always") return true;
   // (your hands are up: nobody of the state's shoots any more, whatever you did before. city/wayout.js)
   if (CBZ.cityHandsUp && CBZ.cityHandsUp()) return false;
   if (simT < sd.provokedUntil) return true;
-  if (sd.hostile === "wanted") return !!(CBZ.cityStars && CBZ.cityStars() >= sd.stars);
+  if (how === "wanted") return !!(CBZ.cityStars && CBZ.cityStars() >= sd.stars);
   return false;
 }
 
@@ -118,9 +127,18 @@ function cwLayout(F) {
     else { const row = (s.k / mcols) | 0, col = s.k % mcols; s.r = (col - (mcols - 1) / 2) * 3.4; s.b = vDepth + row * 3.1; }
   }
   F.slots = slots;
+  /* DUG IN (order.dig): a line across the road, not a block of ranks. Every ten men
+     a section, five paces from man to man and the next section beside it; every
+     other man a body length back; the hulls behind them in the gaps. */
+  const secs = Math.max(1, Math.ceil(nm / 10));
+  F.line = slots.map(function (s) {
+    if (s.veh) { const c = Math.min(6, Math.max(1, nv)), k = s.k % c; return { r: (k - (c - 1) / 2) * 27 + 9, b: 24 + ((s.k / c) | 0) * 18 }; }
+    const q = (s.k / 10) | 0, j = s.k % 10;
+    return { r: (q - (secs - 1) / 2) * 44 + (j - 4.5) * 4.1 + (q >= secs / 2 ? 4 : -4), b: (j & 1) * 2.2 + ((q * 7) % 3) * 1.6 };
+  });
 }
 function cwPlace(F, j, at, h) {
-  const s = F.slots[j] || { r: 0, b: 0 };
+  const s = (F.order && F.order.dig && F.line || F.slots)[j] || { r: 0, b: 0 };
   const fx = Math.sin(h), fz = Math.cos(h), rx = Math.cos(h), rz = -Math.sin(h);
   return { x: at.x + rx * s.r - fx * s.b, z: at.z + rz * s.r - fz * s.b };
 }
@@ -156,7 +174,7 @@ function cwHeading(side, i) {
 }
 // where body i of force F stands for its current order (hold / move / withdraw)
 function cwHome(F, i) {
-  const o = F.order;
+  const o = F.order && F.order.hull || F.order;
   if (!o || !o.at) return null;
   const h = o.heading != null ? o.heading : F.heading;
   const p = cwPlace(F, i - F.from, o.at, h);
@@ -175,7 +193,7 @@ function cwSpawn(spec) {
   const from = Math.ceil(CITYWAR.next[slot] / 10) * 10;
   CITYWAR.next[slot] = from + n;
   const F = {
-    id: spec.id || ("force" + (++CITYWAR.seq)), name: spec.name || null, slot: slot, side: CITYWAR.sides[slot],
+    id: spec.id || ("force" + (++CITYWAR.seq)), name: spec.name || null, slot: slot, side: CITYWAR.sides[slot], hostile: spec.hostile || "never",
     roster: spec.roster, from: from, n: n, tier: spec.tier || "elite", gun: spec.gun || "carbine",
     spawnAt: { x: spec.at.x, z: spec.at.z }, heading: spec.heading != null ? spec.heading : 0,
     order: null, rows: [], gone: false, alive: n, vehicles: 0, dead: 0, fled: 0, routed: 0,
@@ -218,7 +236,7 @@ function cwOrderRec(F, o) {
     const dx = at.x - F.cx, dz = at.z - F.cz;
     h = Math.hypot(dx, dz) > 4 ? Math.atan2(dx, dz) : F.heading;
   }
-  return { type: o.type || "hold", at: at, heading: h, face: o.face || null, t: simT };
+  return { type: o.type || "hold", at: at, heading: h, face: o.face || null, dig: !!(o.dig && (o.type || "hold") === "hold"), keep: o.keep || 0, hull: o.hull ? cwOrderRec(F, o.hull) : null, t: simT };
 }
 function cwOrder(F, o) {
   if (!F || F.gone) return false;
@@ -227,8 +245,9 @@ function cwOrder(F, o) {
   for (let i = 0; i < men.length; i++) {
     const m = men[i];
     if (m.force !== F) continue;
-    m.order = F.order;
-    if (F.order.type !== "attack") { const h = F.homeOf(m.i); if (h) m.home = h; }
+    // (men who press a man leave their vehicles behind them: those have an order of their own)
+    m.order = m.vehicle && F.order.hull ? F.order.hull : F.order;
+    if (F.order.type !== "attack" && (F.order.type !== "press" || m.vehicle)) { const h = F.homeOf(m.i); if (h) m.home = h; }
     m.thinkAt = simT;
   }
   MASS.orderRows(F.rows, F.order, function (r, i) { return F.homeOf(i); });
@@ -278,6 +297,8 @@ const CW_YOU = {
   stance: "stand", hp: 100, maxHp: 200, dead: false, fled: false, downed: false, routed: false, beast: false, vehicle: false,
   air: false, armed: true, fists: false, launcher: false, rad: 0.45, eyeH: 1.62, losY: 1.35, aimY: 1.28, headY: 1.62,
   coverK: 1, supp: 0, kills: 0, name: "you",
+  seenR: 1e9,             // m: from how far off they make you out (the light on you, city/armyhunt.js seenFrom); five times a second
+  seenT: 0,
   hurt: function (dmg, imp) {
     if (!CBZ.cityHurtPlayer || CW_YOU.dead) return;
     const by = imp && imp.by;
@@ -302,6 +323,7 @@ function cwYouSync() {
   CW_YOU.dead = !!P.dead;
   CW_YOU.hp = P.hp; CW_YOU.maxHp = P.maxHp || 200;
   CW_YOU.speed = P.speed || 0;
+  if (CBZ.armyEyes && CBZ.armyEyes.seenFrom && !(Math.abs(simT - CW_YOU.seenT) < 0.2)) { CW_YOU.seenT = simT; try { CW_YOU.seenR = CBZ.armyEyes.seenFrom(); } catch (e) { CW_YOU.seenR = 1e9; } }
   const arm = CBZ.cityArmorProtection ? CBZ.cityArmorProtection() : null;
   if (arm && arm.rec) {
     CW_YOU.vehicle = true;
@@ -326,6 +348,7 @@ function cwTargets(m, range, out, spot) {
   if (Y.dead || !CITYWAR.youOn || !cwHostile(CITYWAR.sides[m.team])) return;
   const dx = Y.pos.x - m.pos.x, dz = Y.pos.z - m.pos.z, d2 = dx * dx + dz * dz;
   if (d2 > range * range) return;
+  if (range < 1e6 && Y.seenR < 1e8 && d2 > Y.seenR * Y.seenR) return;      // (the infantry's book asks with ten million: its own eye decides, core/infantry.js hostSee)
   if (spot && CBZ.brain && CBZ.brain.perception && !CBZ.brain.perception.sees(m, Y, spot)) return;
   out.push(Y, d2);
 }
@@ -489,13 +512,14 @@ function cwBook(now) {
     if (nx) { F.cx = x / nx; F.cz = z / nx; }
     const was = F.alive;
     fled += F.fledFull;
+    if (men0 > F.nMen && !F._tooMany) { F._tooMany = true; console.error("[army] " + F.id + ": " + men0 + " men on the field, " + F.nMen + " were sent"); }
     F.men = men0; F.killed = Math.max(0, F.nMen - men0 - fled); F.hullsDead = Math.max(F.hullsDead, hullsDead);
     F.alive = men0 + veh; F.vehicles = veh; F.dead = F.killed + F.hullsDead; F.fled = fled; F.routed = routed;
     if (contact && !F.contact) cwEmit("contact", F);
     F.contact = contact;
     if (was > 0 && F.alive === 0) cwEmit("destroyed", F);
     if (F.alive > 0 && routed > F.alive * 0.5 && !F._routedSaid) { F._routedSaid = true; cwEmit("routed", F); }
-    if (F.order && F.order.type !== "attack" && !F.arrived && nx && Math.hypot(F.cx - F.order.at.x, F.cz - F.order.at.z) < 22) {
+    if (F.order && F.order.type !== "attack" && F.order.type !== "press" && !F.arrived && nx && Math.hypot(F.cx - F.order.at.x, F.cz - F.order.at.z) < 22) {
       F.arrived = true; cwEmit("arrived", F);
     }
   }
@@ -509,8 +533,16 @@ function cwListSync() {
     const m = men[i];
     if (m.dead || m.vehicle || m.inVeh || !m.group || m.group.visible === false) continue;
     m.armyUnit = true;
+    if (m.puppet) cwDoes(m);
     L.push(m);
   }
+}
+/* WHAT HIS SQUAD IS DOING, for whoever only sees the body (city/armyhunt.js: what they call out). A man the
+   full mind thinks for has it on him (m.sqd, core/tactics.js); one of the infantry's book has it here. */
+const DOES = ["march", "fight", "fight", "bound", "bound", "hold", "fallback", "gone", "bound", "flank"];
+function cwDoes(m) {
+  const SQ = MASS.I && MASS.I.squads, C = STORE && STORE.cols, q = C && C.sqd && m.row != null ? C.sqd[m.row] : -1, d = m.does || (m.does = {}); if (!SQ || q < 0) { m.does = null; return; }
+  const s = C.slot ? C.slot[m.row] : 0; d.key = "row" + q; d.task = DOES[SQ.task[q]] || "fight"; d.mover = SQ.bound[q] === 2 ? 2 : 1; d.ft = s <= 4 ? 1 : 2;
 }
 
 // the head of the column this helicopter came with, while it is on the road (vehicles.js stepRotor)
@@ -574,6 +606,21 @@ const REALM_EXPORT = {
     return best;
   },
   you: function (on) { if (on != null) CITYWAR.youOn = !!on; return CITYWAR.youOn; },
+  // every man of a force as he lies: { x, z, post 0 stand / 1 knee / 2 flat, down, h, r (his row) | m (his body) }
+  bodies: function (F) {
+    const out = [], C = STORE && STORE.cols; if (!F || !C) return out;
+    for (let j = 0; j < F.rows.length; j++) { const r = F.rows[j]; if (C.life[r] === 1 || C.life[r] === 2) out.push({ x: C.x[r], z: C.z[r], post: C.post ? C.post[r] : 0, down: !!(C.down && C.down[r]), r: r, m: STORE.ref[r] || null }); }
+    for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.force === F && !m.vehicle && !m.dead && !m.fled && !F.rowSet.has(m.row)) out.push({ x: m.pos.x, z: m.pos.z, post: m.stance === "prone" ? 2 : m.stance === "crouch" ? 1 : 0, down: !!m.downed, r: -1, m: m }); }
+    return out;
+  },
+  // a wounded man carried off the field (city/frontcamp.js): out of the fight, alive, not one of its dead
+  evacuate: function (F, b) {
+    if (!F || !b || !b.down) return false;
+    if (b.r >= 0) { const k = F.rows.indexOf(b.r); if (k < 0 || STORE.cols.life[b.r] === 4) return false; F.rows.splice(k, 1); F.rowSet.delete(b.r); MASS.removeRows([b.r]); }
+    else { const i = men.indexOf(b.m); if (i < 0 || b.m.dead) return false; men.splice(i, 1); cwDrop(b.m); }
+    F.fledFull++; cwBook(true);
+    return true;
+  },
   units: function (F) { const out = []; for (let i = 0; i < men.length; i++) if (men[i].force === F) out.push(men[i]); return out; },
   sides: CITYWAR.sides,
   get simT() { return simT; },

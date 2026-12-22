@@ -4,7 +4,7 @@
    the house are known, his men have put their guns down (they have not in `guards`).
      take     he is in the room nearest a door; picture: the lens over his shoulder at the first who stands before him
      asked    goes on from `take`: they have him, and the three words are on the screen
-     plead / stop / resign   goes on from `asked`: he says it. Two seconds later; `log` has what came of it
+     plead / stop / resign   goes on from `asked`: he says it, and it runs on until they have answered him; the last line of `log` is what came of it
      step     goes on from there: on the step in front of everybody, the game's own lens
      after    twelve seconds later: he has been let go. Is he alive, who hit him, who is President
      kill     (a fresh page) the same, but people have died: he is in his office; picture as in take
@@ -60,10 +60,10 @@
       for (let i = 0; i < 6; i++) { C.mob.setAnger(m.mob, 0.93); C.mob.temper(m.mob, { top: 0.93 }); P.hp = P.maxHp || 100; if (d2(P.pos, spot) > 1.5) { put(spot); out.putBack++; } await step(30); }
       const A = C.mob._agents(); let n = 0; for (let i = 0; i < A.hi; i++) if (A.amob[i] >= 0 && A.arole[i] === 9) n++; out.torches = n; const L = C.city.arena._lightCandidates || []; out.lights = L.filter((l) => l.ref && l.ref.broken === false && Math.hypot(l.x - P.pos.x, l.z - P.pos.z) < 60).length;
     } else if (scene === "asked") {
-      const D = () => { const q = C.campaignUI.state().dialogue; return q && q.choices && q.choices.some((c) => c.id === "resign") ? q : null; };
-      if (!(await until(90, () => D() || H.how))) out.NOT_REACHED = "nobody asked him"; await step(16); out.words = D() && D().text + " " + D().choices.map((c) => c.label).join(", ");
+      const D = () => ST.words && ST.words();
+      if (!(await until(90, () => D() || H.how))) out.NOT_REACHED = "nobody asked him"; await step(16); out.words = D() && D().name + ": " + D().set.map((c) => c.label).join(", ");
     } else if (/^(plead|stop|resign)$/.test(scene)) {
-      if (!C.campaignUI.choose(scene)) out.NOT_REACHED = "that word was not offered"; await new Promise((r) => setTimeout(r, 0)); await step(40);
+      const w = ST.words && ST.words(), q = w && w.set.find((c) => c.id === "storm-" + scene); const n = ST.house().log.length; if (q) q.fn(); else out.NOT_REACHED = "that word was not offered"; if (q && !(await until(15, () => (ST.house().log || []).length > n))) out.NOT_REACHED = "nobody answered him"; await step(16);
     } else if (scene === "step") { if (!(await until(90, () => H.phase === "out" || H.how))) out.NOT_REACHED = "not on the step"; await step(40); out.lens = ST._shot && ST._shot(); }
     else if (scene === "killed") { if (!(await until(90, () => H.how))) out.NOT_REACHED = "no end"; await step(20); }
     else if (scene === "after") { await until(20, () => H.how); await step(240); const d = Object.values(D).sort((a, b) => d2(a, P.pos) - d2(b, P.pos))[0]; if (!P.dead) { C.cam.yaw = Math.atan2(P.pos.x - d.x, P.pos.z - d.z); C.cam.pitch = 0.12; await step(6); } }

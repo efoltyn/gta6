@@ -42,6 +42,7 @@
   const NS = CBZ.nightSight;
   const SLOTS = CBZ.deviceClass === "phone" ? 3 : CBZ.deviceClass === "tablet" ? 4 : 7;
   const FAR = CBZ.isMobileDevice ? 38 : 58;       // m from the lens a man's light is drawn at
+  const ARMY_FAR = 95;                              // (soldiers who come for you: their lights are what you see of them first)
   const DARK_DUTY = 0.50, DARK_CIV = 0.24;        // lit less than this and he wants a light (nightsight.js 0..1)
   const CIV_SHARE = 0.30;
 
@@ -64,7 +65,7 @@
 
   /* ================================================================ WHO */
   function onDuty(p) {
-    return p.kind === "cop" || p.kind === "guard" || p.kind === "security" || p.kind === "military" || !!p.milRank || !!p.organization;
+    return p.kind === "cop" || p.kind === "guard" || p.kind === "security" || p.kind === "military" || !!p.armyUnit || !!p.milRank || !!p.organization;
   }
   function able(p) {
     if (!p || p.dead || p.ko > 0 || p.culled || p.inCar || p.enterT > 0 || p._npcAttached || p.sitting || p.asleep) return false;
@@ -152,7 +153,7 @@
   function wants(p, cam) {
     if (!p.pos) return Infinity;
     const dx = p.pos.x - cam.x, dz = p.pos.z - cam.z, d2 = dx * dx + dz * dz;
-    if (d2 > FAR * FAR || !able(p)) return Infinity;        // (nearly everybody is too far: ask that first)
+    if (d2 > (p.armyUnit ? ARMY_FAR * ARMY_FAR : FAR * FAR) || !able(p)) return Infinity;        // (nearly everybody is too far: ask that first)
     const kind = lightOf(p);
     if (!kind) return Infinity;
     // how dark it is where he stands, his own light left out of it
@@ -174,7 +175,7 @@
   }
   function choose(cam) {
     pickN = 0; round++;
-    sweep(CBZ.cityCops, cam); sweep(CBZ.cityPeds, cam);
+    sweep(CBZ.cityArmy, cam); sweep(CBZ.cityCops, cam); sweep(CBZ.cityPeds, cam);
     for (const S of slots) {
       if (!S.who) continue;
       let keep = false;
@@ -287,7 +288,7 @@
     B.ox = _o.x; B.oy = _o.y; B.oz = _o.z;
     B.x = _o.x + S.dx * S.len; B.y = _o.y + S.dy * S.len; B.z = _o.z + S.dz * S.len;
     // the pool stands in for a real lamp; whoever has the real one needs little
-    const fade = clamp01((FAR - cd) / 10) * (S.kind === "torch" ? Math.max(0.4, S.k) : 1);
+    const fade = clamp01(((p.armyUnit ? ARMY_FAR : FAR) - cd) / 10) * (S.kind === "torch" ? Math.max(0.4, S.k) : 1);
     S.pool.material.opacity = S.out * fade * (OTHER.of === S ? 0.35 : 1);
     S.pool.visible = S.pool.material.opacity > 0.004;
     const len = Math.max(0.5, Math.min(S.len, 18)), r = len * L.spread * 0.8;

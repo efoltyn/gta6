@@ -114,7 +114,7 @@
       const bx = b.ox || 0, bz = b.oz || 0, tops = b.floorTops;
       for (const u of U) {
         const t = u._tenancy !== undefined ? u._tenancy : (u._tenancy = CBZ.fitoutTenancy(bx, bz, u)); if (!t) continue;
-        const f = { b: b, l: s.lot, k: q.k, t: t, x0: bx + u.x0, x1: bx + u.x1, z0: bz + u.z0, z1: bz + u.z1, y0: u.y - 0.1, y1: (tops && tops[q.k + 1] != null ? tops[q.k + 1] : u.y + (b.FH || 3.4)) - 0.1 };      // (slab to slab: the shop's ceiling lights hang 20 cm under this floor, and were out with it)
+        const f = { id: u.id, u: u, b: b, l: s.lot, k: q.k, t: t, x0: bx + u.x0, x1: bx + u.x1, z0: bz + u.z0, z1: bz + u.z1, y0: u.y - 0.1, y1: (tops && tops[q.k + 1] != null ? tops[q.k + 1] : u.y + (b.FH || 3.4)) - 0.1 };      // (slab to slab: the shop's ceiling lights hang 20 cm under this floor, and were out with it)
         const yaw = +b.frameYaw || 0;
         if (yaw) {                                 // its street lies crooked: the box is the turned flat's, and what is in it is asked in its own metres
           const c = Math.cos(yaw), s = Math.sin(yaw), q0 = { x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1 };
@@ -130,7 +130,7 @@
   function flatAt(b, p) { takeFlats(); const a = byLot.get(key(b.ox || 0, b.oz || 0)); if (a) for (const f of a) if (inFlat(f, p, 0)) return f; return null; }
   function flatLit(f) {
     if (f.l && CBZ.nightSight && !CBZ.nightSight.powered(f.l)) return false;
-    if (f.t.vacant) return false;
+    if (f.t.vacant || CBZ.cityNeighbours && CBZ.cityNeighbours.gone(f.id)) return false;
     const k = key(f.t.x, f.t.z);
     for (const L of [(CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, CBZ.cityCops]) if (L) for (let i = 0; i < L.length; i++) { const a = L[i]; if (a && a.pos && !a.dead && !(a.ko > 0) && !a._propBed && !a._propLie && !a.inCar && inFlat(f, a.pos, 0)) { const q = seats.get(k); if (q) q.came = true; return true; } }
     if (gone(k, f.b, f.k)) return false;

@@ -532,12 +532,13 @@
     return pass.map((x) => x.o);
   }
   function proposalOf(o, t, ctx) {
-    return stripTargetName(String(labelOf(o, t, ctx) || "Continue").replace(/[?.!]+$/, ""), t);
+    // (what one says keeps its question mark: "Any work" is not a question)
+    return stripTargetName(String(labelOf(o, t, ctx) || "Continue").replace(o.say ? /\.+$/ : /[?.!]+$/, ""), t);
   }
   function keyRow(key, hold, o, t, ctx) {
     const proposal = proposalOf(o, t, ctx);
     const standing = standingGates(o, t) ? interactionStanding(t) : null;
-    return { key: key, hold: hold, label: verbHead(proposal), bad: !!o.bad, opt: o, decision: "yes", proposal: proposal, standing: standing };
+    return { key: key, hold: hold, label: o.say ? proposal : verbHead(proposal), bad: !!o.bad, opt: o, decision: "yes", proposal: proposal, standing: standing };
   }
   function resolveRows(cand, ctx) {
     const t = cand.t;
@@ -646,7 +647,10 @@
     return s || "Use";
   }
   function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
-  function verbText(r) { return vw(r.proposal || r.label); }
+  // (WHAT YOU SAY TO SOMEBODY IS NOT A VERB: "I can drive" came out as "I", "Any work?" as
+  // "Any". An option marked `say` keeps all its words, on the card, the wheel and the bar)
+  function verbText(r) { return r.opt && r.opt.say ? String(r.proposal || r.label) : vw(r.proposal || r.label); }
+  function sayHTML(text) { const s = esc(text); return s.length > 19 ? '<span class="say">' + s + "</span>" : s; }
   function verbHead(text) { return vw(text); }
 
   /* ---- THE ONE ROW RENDERER --------------------------------------------
@@ -1655,6 +1659,25 @@
     if (c.kind === "corpse") return true;
     return !!(c.layers && c.layers.indexOf("ped") >= 0 && CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(c.t));
   }
+  // the nearest person of this pass with something of his own to say to you: { cand, t, set } | null
+  const askDock = { gen: -1, v: null };
+  function roleTitle(cand) { let d = null; try { d = descs[cand.kind] ? descs[cand.kind](cand.t, buildCtx()) : null; } catch (e) { d = null; } return d ? String(d.label || "") : ""; }
+  function offersNear() {
+    if (askDock.gen === scanGen) return askDock.v;
+    askDock.gen = scanGen; askDock.v = null;
+    let ctx = null, bd = 1e9;
+    for (let i = 0; i < cands.length; i++) {
+      const c = cands[i], own = c.t && c.t._iopts;
+      if (!own || !own.length || !c.layers || c.layers.indexOf("ped") < 0 || c.gunpoint || c.d > REACH + 0.3 || c.d >= bd || isDownCand(c)) continue;
+      ctx = ctx || buildCtx();
+      let pool = null; try { pool = gatedPool(c, ctx); } catch (e) { pool = null; }
+      const L = (pool || []).filter((o) => o.offer && own.indexOf(o) >= 0).slice(0, 2);
+      if (!L.length) continue;
+      bd = c.d;
+      askDock.v = { cand: c, t: c.t, set: L.map((o) => ({ id: o.id, label: o.say ? sayHTML(proposalOf(o, c.t, ctx)) : esc(verbHead(labelOf(o, c.t, ctx))), fn: function () { fireOn(c, o); dirty = true; askDock.gen = -1; } })) };
+    }
+    return askDock.v;
+  }
   // the body verbs for `t` (a man the hands found down), else the nearest body the scan found
   function bodyVerbsFor(t) {
     if (bodyDock.gen === scanGen && (!t || bodyDock.t === t)) return bodyDock;
@@ -1687,8 +1710,18 @@
       (CBZ.verbWheel && CBZ.verbWheel.isOpen()) || (hk && hk.can && !hk.can())) { handsDockOff(); return; }
     // a man whom a crowd has by the arms is not asked whether he would like to
     // strip the one who lies beside him
-    if (CBZ.presStorm && CBZ.presStorm.hasHim && CBZ.presStorm.hasHim()) { handsDockOff(); return; }
+    // (what he can say to them is what stands there: president_storm.js words)
+    if (CBZ.presStorm && CBZ.presStorm.hasHim && CBZ.presStorm.hasHim()) {
+      const W = CBZ.presStorm.words ? CBZ.presStorm.words() : null;
+      if (W) { H.dock.show(W.set, { name: W.name }); handDock = true; } else handsDockOff();
+      return;
+    }
     let r = H.held(); const inHands = !!r;
+    // WHAT SOMEBODY ASKS OR OFFERS COMES BEFORE THE FISTS (a woman at the roadside asks
+    // "Can you drive?" and the bar said Tackle, Shove, Punch, Grab): the verbs that hang on
+    // this very person stand by the thumb, two at most, as Hands up and Resign do, and take the
+    // place of as many of the hands'. They are his `_iopts`, through the same gates as E and the wheel.
+    const asks = !inHands && !(CBZ.cityHasGun && CBZ.cityHasGun()) ? offersNear() : null;
     // SOMEBODY IS WAITING FOR YOUR ANSWER: the answers are buttons in the same
     // place (campaign_ui.js), so nobody is offered to be tackled over them, not
     // the one who stands beside him and not himself. A man in your hands stays
@@ -1719,8 +1752,16 @@
     // on a phone nobody could. city/wayout.js offer, null when nobody has you.)
     const up = !inHands && CBZ.wayOut && CBZ.wayOut.offer ? CBZ.wayOut.offer() : null;
     if (up) { H.dock.show(set && set.length ? [up].concat(set).slice(0, 5) : up.alone, { name: up.name, off: r ? r.off : undefined }); handDock = true; return; }
-    if (!t || !set || !set.length) { handsDockOff(); return; }
+    // (a man on the ground whom you look at comes first: he wants picking up)
+    const ask = r && r.kind === "down" ? null : asks;
+    if (ask) { t = t || ask.t; set = set || []; }
+    if (!t || ((!set || !set.length) && !ask)) { handsDockOff(); return; }
     const nm = t.name || (t.data && t.data.name) || "";
+    if (ask) {
+      const his = ask.t === t && r ? set.slice(0, 3) : [];
+      const who = roleTitle(ask.cand) || (ask.t.nameKnown && ask.t.name) || "";
+      H.dock.show(ask.set.concat(his), { name: who, off: r && his.length ? r.off : undefined }); handDock = true; return;
+    }
     H.dock.show(set, { name: typeof nm === "string" ? nm : "", off: r ? r.off : undefined });
     handDock = true;
   });

@@ -17,7 +17,7 @@
   "use strict";
   const F=C&&C.frontier;if(!F||!F.renner)return;
   const P=F.renner,g=C.game||{},SOUTH=12;
-  const day=()=>C.dayCount?C.dayCount()|0:0,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)C.citySay(p,t,null,s||4);},note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||4);},save=()=>{try{F.save&&F.save();}catch(e){}},$=n=>"$"+Math.round(n).toLocaleString("en-US"),
+  const day=()=>C.dayCount?C.dayCount()|0:0,say=(p,t,s)=>{if(p&&!p.dead&&C.citySay)F.speak(p,t,s||4);},note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||4);},save=()=>{try{F.save&&F.save();}catch(e){}},$=n=>"$"+Math.round(n).toLocaleString("en-US"),
     pay=n=>{if(C.city&&C.city.addCash)C.city.addCash(n);else g.cash=(g.cash||0)+n;if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();};
   F.rennerJob=(done,d)=>done%2===0?"van":"envelope";
   // where it stands: on the verge of the port road, clear of the houses
@@ -42,7 +42,7 @@
   let wired=false;
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;
-    I.registerFixtures({id:"renner-work",kind:"rennerwork",prio:9,
+    F.fixtures({id:"renner-work",kind:"rennerwork",prio:9,
       list:(ctx,px,pz)=>{const D=P.D,o=[];if(!D||D.gone)return null;const m=marek();if(m&&Math.hypot(m.pos.x-px,m.pos.z-pz)<4.6)o.push({who:"marek",ped:m,x:m.pos.x,y:1.2,z:m.pos.z});
         const w=D.work;if(w&&w.kind==="envelope"&&!w.asked)for(const l of P.shops?P.shops():[])if(l.building.name===w.shop){const v=l.building.vendor;if(v&&!v.dead&&Math.hypot(v.pos.x-px,v.pos.z-pz)<4.6)o.push({who:"keeper",lot:l,ped:v,x:v.pos.x,y:1.2,z:v.pos.z});}return o.length?o:null;},
       reach:()=>4.6,dot:()=>-.3,name:r=>r.who==="marek"?"Marek Holub":"The keeper",
@@ -60,7 +60,8 @@
   if(C.onUpdate)C.onUpdate(41.898,dt=>{
     if((acc+=dt||0)<.5)return;acc=0;const D=P.D,p=C.player&&C.player.pos;if(!D||!p||!P.life||g.mode&&g.mode!=="city")return;wire();
     // his table at the hiring hall, from one to five
-    if(!posted){const l=hall();if(l&&C.interiorDoorPost&&C.cityStaffPost){posted=true;const at=C.interiorDoorPost(l.building,4,1.8)||C.interiorDoorPost(l.building,3.2,-1.8)||C.interiorDoorPost(l.building,5,0);if(at)C.cityStaffPost({venue:"renner",id:"renner:marek-town",x:at.x,z:at.z,face:at.face,near:60,far:120,job:"driver",archetype:"laborer",alive:()=>{const d=P.now();return d.n>=13&&d.n<17&&!D.gone&&!D.heir;},opts:{name:"Marek Holub",gender:"m",outfit:"driver",wealth:.5,aggr:.3,occlusion:true},after:q=>{W.marek=q;q._rennerStaff="driver";}});}}
+    if(!posted){const l=hall();if(l&&C.interiorDoorPost&&C.cityStaffPost){const at=C.interiorDoorPost(l.building,4,1.8)||C.interiorDoorPost(l.building,3.2,-1.8)||C.interiorDoorPost(l.building,5,0);if(at){posted=true;                                                        // (once the hall stands: asked for before, there was no room yet and he was never there)
+      C.cityStaffPost({venue:"renner",id:"renner:marek-town",x:at.x,z:at.z,face:at.face,near:60,far:120,job:"driver",archetype:"laborer",alive:()=>{const d=P.now();return d.n>=13&&d.n<17&&!D.gone&&!D.heir;},opts:F.same("renner:driver",{name:"Marek Holub",gender:"m",age:36,outfit:"driver",wealth:.35,aggr:.12,occlusion:true}),after:q=>{W.marek=F.part(q);q._rennerStaff="driver";}});}}}
     const d=P.now(),s=P.standing(D,d),L=P.life;if(s&&!(L.pass&&L.pass.kind==="guest"))L.pass={kind:s};else if(!s&&L.pass&&(L.pass.kind==="hand"||L.pass.kind==="friend"))L.pass=null;
     const w=D.work;if(!w)return;
     if(day()-w.day>=(w.kind==="van"?1:2)&&d.n>9&&d.n<24){if(w.kind==="envelope"&&!w.asked){D.work=null;save();return;}P.wronged(w.kind==="van"?"van":"cash");note("Marek Holub has stopped waiting.",3.4);return;}

@@ -878,17 +878,20 @@
   const PILOT_REACH = 170;
   function militaryPilot(rec) {
     const troops = CBZ.militaryPersonnel ? CBZ.militaryPersonnel() : (CBZ.cityMilitaryPersonnel || []);
-    let best = null, bd = Infinity;
+    let best = null, bd = Infinity, off = null, od = Infinity;
     for (let i = 0; i < troops.length; i++) {
       const p = troops[i];
       if (!p || p.dead || p._milPilot || p._airPilot || (CBZ.body && CBZ.body.busy && CBZ.body.busy(p))) continue;
       if (p.inCar || p._npcAttached || p.surrender || (p.ko || 0) > 0) continue;
       if (CBZ.boardingHolds && CBZ.boardingHolds(p)) continue;
       const d = Math.hypot(p.pos.x - rec.pos.x, p.pos.z - rec.pos.z);
-      if (boardOn() && d > PILOT_REACH) continue;
+      if (boardOn() && d > PILOT_REACH) { if (d < od) { od = d; off = p; } continue; }
       if (d < bd) { bd = d; best = p; }
     }
-    return best;
+    // (nobody stands near it: he comes from further off, and where nobody watches the
+    // apron nobody sees how long he took. One jet went up and the base had no second
+    // pilot, with forty men on it.)
+    return best || (off && !playerNear(rec, BOARD_VIEW) ? off : null);
   }
   // ============================================================
   //  CREW — a gunship is flown by PEOPLE, and the people are real game NPCs.
@@ -3054,6 +3057,7 @@
     j.fired = true;                           // a dying jet never gets its missile off
     if (j.burn) j.burn.visible = false;       // flame out; the smoke trail takes over
     closeJetContrails(j);
+    CBZ.airWatch = { pos: j.pos, from: CBZ.now || 0, until: (CBZ.now || 0) + 5200 };                  // (the camera watches him fall: city/playeraircraft.js leanTo)
     if (CBZ.airWound) { CBZ.airWound.clear(j); CBZ.airWound.down(j, how || "gun", j.dir); }        // a wing, or fire; and he gets out, or not
     if (j.pos) shakeNear(j.pos.x, j.pos.y, j.pos.z, 0.4, 170);
     if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(60);
@@ -3595,7 +3599,7 @@
        he wants), on the player's own flight model and the player's own row. He was
        on rails here: 1.48 rad/s at any speed for nothing, always knowing where you
        are, 210 m behind you. */
-    const _me = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, v: 0, hp: 1 }, _wd = { floor: 0, hit: false, missile: null }, _ms = { eta: 0, x: 0, y: 0, z: 0, side: 1 }, _env = { onGround: false, agl: 100, authority: 1, groundMul: 1 };
+    const _me = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, v: 0, hp: 1 }, _wd = { floor: 0, hit: false, missile: null }, _tl = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }, _ms = { eta: 0, x: 0, y: 0, z: 0, side: 1 }, _env = { onGround: false, agl: 100, authority: 1, groundMul: 1 };
     function groundUnder(x, z) { return Math.max(CBZ.floorAt ? +CBZ.floorAt(x, z) || 0 : 0, roofTopAt(x, z)); }
     // a missile of yours that is on its way to him: how long he has, and from which side
     function missileOn(j) {
@@ -3609,6 +3613,21 @@
       if (!best) return null;
       _ms.eta = eta; _ms.d = Math.hypot(best.x - j.pos.x, best.y - j.pos.y, best.z - j.pos.z); _ms.x = best.x; _ms.y = best.y; _ms.z = best.z; _ms.side = Math.sin(Math.atan2(best.x - j.pos.x, best.z - j.pos.z) - j.heading) >= 0 ? 1 : -1; return _ms;
     }
+    /* ONE AT A TIME. Three of them on one tail from the first minute to the last is no
+       fight (the film of 2026-12-22: 110 s of it). One has his turn; the others stay
+       wide and watch. He loses it when he leaves you, when he is hit, or when he has
+       had it long enough; then it is the nearest one's. And nobody goes on shooting
+       at an aeroplane that is on its way down. */
+    const TURN_T = 26;                     // s
+    function turnTick(dt) {
+      const c = player() && player()._aircraft, up = jets.filter(function (j) { return !j.downed && j.phase === "dogfight" && j.mind; }); let h = updateJets.turn;
+      if (c && c.hp <= 0) { updateJets.turn = "nobody"; return; } if (h === "nobody") h = null;
+      if (h && (up.indexOf(h) < 0 || (h.turnT += dt) > TURN_T || /extend|break|dive|search/.test(h.mind.mode) && h.turnT > 4)) { if (up.length > 1 || up.indexOf(h) < 0) { h.restT = 9; h = null; } else h.turnT = 0; }
+      if (!h) { const p = player() && player().pos; let b = 1e9; if (p) for (let i = 0; i < up.length; i++) { const j = up[i], d = Math.hypot(j.pos.x - p.x, j.pos.y - p.y, j.pos.z - p.z) + (j.restT > 0 ? 3000 : 0); if (d < b) { b = d; h = j; } } if (h) h.turnT = 0; }
+      for (let i = 0; i < up.length; i++) if (up[i].restT > 0) up[i].restT -= dt;
+      updateJets.turn = h;
+    }
+    turnTick(dt);
     function flyPilot(j, foe, dt) {
       const A = CBZ.aeroPhysics, C = CBZ.cityWingRow && CBZ.cityWingRow("jet"); if (!CBZ.airPilot || !A || !A.planeStep || !C) return null;
       const st = j.fly || (j.fly = { airspeed: Math.max(90, j.speed), thr: 1, heading: j.heading, pitch: j.pitch || 0, roll: j.roll || 0 });
@@ -3628,7 +3647,15 @@
         }
       }
       _me.x = j.pos.x; _me.y = j.pos.y; _me.z = j.pos.z; _me.heading = st.heading; _me.pitch = st.pitch; _me.roll = st.roll; _me.v = st.airspeed; _me.hp = j.hp / j.maxHp;
-      _wd.floor = Math.max(here, j.round ? 0 : j.ahead); _wd.hit = !!j.wasHit; j.wasHit = false; _wd.missile = missileOn(j);
+      _wd.floor = Math.max(here, j.round ? 0 : j.ahead); _wd.hit = !!j.wasHit; j.wasHit = false; _wd.wait = !!updateJets.turn && updateJets.turn !== j; _wd.missile = missileOn(j);
+      /* THE FORT'S RADAR, over the radio, every three seconds until he sees you himself. Under
+         45 m the trees hide you from it: then it is somebody on the ground who saw you go over,
+         every nine seconds and a few hundred metres off. */
+      _wd.told = null; j.radioT = (j.radioT == null ? 0 : j.radioT) - dt;
+      if (foe && j.radioT <= 0) {
+        const low = foe.y - groundUnder(foe.x, foe.z) < 45, e = low ? 700 : 0; j.radioT = low ? 9 : 3;
+        _tl.x = foe.x + (e ? (rng() - 0.5) * e : 0); _tl.y = foe.y; _tl.z = foe.z + (e ? (rng() - 0.5) * e : 0); _tl.vx = foe.vx || 0; _tl.vy = foe.vy || 0; _tl.vz = foe.vz || 0; _wd.told = _tl;
+      }
       const o = CBZ.airPilot.think(M, _me, foe, _wd, dt);
       // (two of them do not fly into each other)
       for (let k = 0; k < jets.length; k++) { const q = jets[k]; if (q === j || q.downed || !q.pos || Math.abs(q.pos.y - j.pos.y) > 60) continue; const dx = q.pos.x - j.pos.x, dz = q.pos.z - j.pos.z; if (dx * dx + dz * dz < 110 * 110) o.roll = Math.sin(Math.atan2(dx, dz) - st.heading) >= 0 ? 1 : -1; }
@@ -3686,7 +3713,9 @@
       const j = jets[i];
       j.life += dt;
       if (j.downed) {
-        if (fallJet(j, dt) || j.life > 45) { despawnJet(j, true); jets.splice(i, 1); }
+        // (45 s of FALLING. It was 45 s since he took off: whoever had flown longer than that was gone in the
+        // frame he was hit, no fall, nobody under a parachute, the pilot booked dead)
+        if (fallJet(j, dt) || (j.fallen ? j.fallen.t > 45 : j.life > 45)) { despawnJet(j, true); jets.splice(i, 1); }
         continue;
       }
       if ((stars < JET_STAR || g.state !== "playing") && j.phase !== "return" && j.phase !== "landing" && j.phase !== "taxiHome") {
@@ -3743,7 +3772,9 @@
 
       // Seamlessly transition between ground-strafe and 3D air-to-air dogfight
       // if the player takes off or lands mid-pursuit.
-      if (airDogfight && (j.phase === "inbound" || j.phase === "attack" || j.phase === "egress")) {
+      // (called home and called back: whoever is whole and has fuel turns round)
+      const back = j.phase === "return" && stars >= JET_STAR && j.hp >= j.maxHp * 0.4 && j.life < 260 && j.pos.y > 25;
+      if (airDogfight && (back || j.phase === "inbound" || j.phase === "attack" || j.phase === "egress")) {
         j.phase = "dogfight"; j.phaseT = 0; j.fly = null;
       } else if (!airDogfight && j.phase === "dogfight") {
         j.phase = "inbound"; j.phaseT = 0; j.fly = null;
@@ -3751,6 +3782,10 @@
 
       if (j.phase === "dogfight") {
         const o = flyPilot(j, liveAim, dt); if (!o) { j.phase = "inbound"; continue; }
+        // A PILOT WHO SEES YOU SEES YOU: your stars do not go grey while he is behind you
+        // (city/armyhunt.js: every eye of theirs is one "last seen"). They did, in the
+        // middle of a turning fight, and he broke off and landed.
+        if (j.mind.t - j.mind.knows < 1 && (j.sayT = (j.sayT || 0) - dt) <= 0 && CBZ.armyEyes && CBZ.armyEyes.report) { j.sayT = 0.5; CBZ.armyEyes.report("air", j); }
         plume(j, 0.35 + 0.85 * (j.fly.thr || 0)); if (CBZ.airWound) CBZ.airWound.smoke(j, dt);
         j.missileCD = (j.missileCD || 0) - dt; j.gunCD = (j.gunCD || 0) - dt;
         if (o.missile && j.ammo > 0 && j.missileCD <= 0) { j.ammo--; j.missileCD = 7 + rng() * 5; j.mind.lock = 0; fireJet(j, true); }
@@ -3796,7 +3831,7 @@
       } else if (j.phase === "landing") {
         const runwayZ = j.home.z + 22;
         const tx = j.home.x + 8, tz = runwayZ;
-        seekPoint(j, tx, tz, 0.58);
+        seekPoint(j, tx, tz, 0.58 + 0.9 * Math.max(0, Math.min(1, (60 - j.speed) / 40)));      // (slow, he comes round tighter: he could orbit his own runway)
         const d = Math.hypot(tx - j.pos.x, tz - j.pos.z);
         const targetSpeed = Math.max(16, Math.min(48, d * 0.55));
         j.speed += (targetSpeed - j.speed) * Math.min(1, dt * 1.2); fly(j, j.speed);
@@ -3805,7 +3840,9 @@
         j.group.rotation.x += ((j.pos.y > 1 ? 0.08 : 0) - j.group.rotation.x) * Math.min(1, dt * 2);
         j.group.rotation.z *= Math.pow(0.05, dt);
         plume(j, 0.42);
-        if (d < 8 && j.pos.y < 1.3) { j.pos.y = 0; j.phase = "taxiHome"; j.phaseT = 0; j.speed = 7; }
+        // (on the ground and near it is there: at sixteen metres a second he turned circles
+        // of twenty-seven round a spot he had to come within eight of, for ever)
+        if ((d < 8 || (d < 70 && j.speed < 24)) && j.pos.y < 1.3 + d * 0.06) { j.pos.y = 0; j.phase = "taxiHome"; j.phaseT = 0; j.speed = 7; }
       } else if (j.phase === "taxiHome") {
         const d = Math.hypot(j.home.x - j.pos.x, j.home.z - j.pos.z);
         seekPoint(j, j.home.x, j.home.z, 0.7);
@@ -3890,7 +3927,7 @@
         vx: j.dir.x * (j.speed || 0), vy: j.dir.y * (j.speed || 0), vz: j.dir.z * (j.speed || 0),
         heading: j.heading || 0, pitch: j.pitch || 0, roll: j.roll || 0,
         speed: j.speed || 0, phase: j.phase, ammo: j.ammo || 0,
-        mode: j.mind ? j.mind.mode : null, lock: j.mind && j.ammo > 0 && j.missileCD < 1 ? j.mind.lock || 0 : 0, pilot: j.mind && CBZ.airPilot ? CBZ.airPilot.name(j.mind) : null,
+        mode: j.mind && j.phase === "dogfight" ? j.mind.mode : null, lock: j.mind && j.ammo > 0 && j.missileCD < 1 ? j.mind.lock || 0 : 0, pilot: j.mind && CBZ.airPilot ? CBZ.airPilot.name(j.mind) : null,
         dist: Math.hypot(dx, dy, dz), hp: j.hp, maxHp: j.maxHp,
         label: "F-35",
       });

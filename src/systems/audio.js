@@ -1232,6 +1232,26 @@
     return o1;
   }
 
+  /* A HORN HELD DOWN (somebody lies on it: city/vehicles.js). One voice, the
+     nearest car's; fed every frame with how far off it is, and a third of a
+     second without being fed it falls silent by itself. null lets go of it. */
+  let held = null;
+  function hornHold(dist) {
+    if (dist == null) { if (held) { const t = ctx.currentTime; held.g.gain.cancelScheduledValues(t); held.g.gain.setTargetAtTime(0.0001, t, 0.05); held.o1.stop(t + 0.4); held.o2.stop(t + 0.4); held = null; } return; }
+    if (!ctx || !sfxBus) return;
+    const t = ctx.currentTime, k = Math.max(0, 1 - dist / 80);
+    if (!held) {
+      const g = ctx.createGain(), lp = ctx.createBiquadFilter(), o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
+      g.gain.value = 0.0001; lp.type = "lowpass"; lp.frequency.value = 1500; o1.type = o2.type = "square"; o1.frequency.value = 415; o2.frequency.value = 523;
+      o1.connect(lp); o2.connect(lp); lp.connect(g); g.connect(sfxBus); o1.start(); o2.start();
+      held = { g: g, o1: o1, o2: o2 };
+      debugSoundPlayed("horn", "horn held down", t, "");
+    }
+    held.g.gain.cancelScheduledValues(t);
+    held.g.gain.setTargetAtTime(Math.max(0.0001, 0.17 * k * k), t, 0.03);
+    held.g.gain.setTargetAtTime(0.0001, t + 0.33, 0.05);
+  }
+
   function playLoaded(file, buffer, p, opts, onStart) {
     const src = ctx.createBufferSource();
     const gain = ctx.createGain();
@@ -1461,6 +1481,22 @@
     return src;
   }
 
+  /* YOUR EARS AFTER A BLAST (city/crashfx.js): the world goes dull and far off
+     and a thin tone stands in it, for a few seconds. k 0..1 how near it was. */
+  function deafen(k) {
+    if (!ctx || !pressureFilter || !pressureGain || !(k > 0.05)) return;
+    k = Math.min(1, k);
+    const t = ctx.currentTime, back = 2.5 + 6 * k;
+    try {
+      pressureFilter.frequency.cancelScheduledValues(t); pressureFilter.frequency.setValueAtTime(2600 - 2000 * k, t + 0.09);
+      pressureFilter.frequency.setValueAtTime(2600 - 2000 * k, t + 0.09 + back * 0.35); pressureFilter.frequency.exponentialRampToValueAtTime(22000, t + 0.09 + back);
+      pressureGain.gain.cancelScheduledValues(t); pressureGain.gain.setValueAtTime(0.75 - 0.4 * k, t + 0.09); pressureGain.gain.exponentialRampToValueAtTime(1, t + 0.09 + back);
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = "sine"; o.frequency.value = 3400;
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.006 + 0.008 * k, t + 0.12); g.gain.exponentialRampToValueAtTime(0.0001, t + back);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + back + 0.05);
+    } catch (e) {}
+  }
+  CBZ.audioDeafen = deafen;
   // ---- per-weapon voice for NPC/remote gunfire ------------------------------
   // CBZ.gunVoice(weaponName, dist): plays the right gun voice for whatever the
   // shooter is actually holding (names are the loose actor strings — "Pistol",
@@ -1698,6 +1734,7 @@
 
   CBZ.initAudio = initAudio;
   CBZ.sfx = sfx;
+  CBZ.hornHold = hornHold;
   CBZ.crowdVoice = crowdVoice;
   CBZ.crowdVoiceAt = function (x, z, opts) {
     const p = CBZ.player && CBZ.player.pos;

@@ -642,6 +642,7 @@
         if (blocked) ch.punchT = Math.min(ch.punchT, ch.punchDur * (1 - (MP.BEAT.bounce || MP.BEAT.recover)));
       }
     }
+    if (!blocked && Bt.ch) { const b = Bt.ch._blow || (Bt.ch._blow = {}); b.kind = S.kind; b.arm = S.arm === "l" || S.arm === "L" ? "l" : "r"; b.zone = zone; b.at = CBZ.now; }      // (how he goes down, if he does: meleeposes.js blowFall)
     const o = S.opts;
     if (blocked) { if (o.onBlocked) o.onBlocked(res); else if (o.onLand) o.onLand(res); }
     else if (o.onLand) o.onLand(res);
@@ -1418,10 +1419,11 @@
     const lx = dx * c - dz * s, lz = dx * s + dz * c;
     // pushed back → on his back; hit from behind → on his face
     const variant = o.variant || (lz > 0.35 ? "face" : "back");
-    const side = o.side || (lx >= 0 ? 1 : -1);
-    MP.startFall(ch, { variant, side, ko: o.ko !== false, dur });
+    const bl = variant === "back" && !o.variant && MP.blowFall ? MP.blowFall(ch) : null;
+    const side = o.side || (bl ? bl.side : lx >= 0 ? 1 : -1);
+    MP.startFall(ch, { variant, side, ko: o.ko !== false, dur, style: bl ? bl.style : "" });
     dropReel(t);
-    const times = MP.fallTimes(variant);
+    const times = MP.fallTimes(variant, bl ? bl.style : "");
     // noKo: a mode whose brain reads a.ko as something else (gun game: a KO
     // is a kill; warlord and survival have no ko brain) — the rig's own fall
     // clock holds him down instead
@@ -1526,7 +1528,7 @@
     if (dLR < d) { z = "legR"; d = dLR; }
     return z;
   }
-  V.shotZone = function (t, P) { const B = bod(t), ch = B && B.ch; return ch && MPf() && P ? shotZone(ch, P) : null; };
+  V.shotZone = function (t, P) { const B = bod(t), ch = B && B.ch; return ch && MPf() && P && P.x === P.x ? shotZone(ch, P.isVector3 ? P : _sP.set(P.x, P.y, P.z)) : null; };   // (some callers hand a plain {x, y, z})
   /* DID THE ROUND GO THROUGH HIM? One rule for every gun path, handed to the
      blood as opts.exit (an exit wound sprays out of the far side; a round that
      stays in bleeds from the entry alone). A full-bore round through a body

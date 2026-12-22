@@ -119,6 +119,8 @@
   // the lit shop fronts (city/shopglow.js): the wash each throws on its pavement
   let fronts = [];
   // the lamps strike with the dusk (core/daynight.js nightAmount, the same ramp props.js lights them on)
+  // the lamps of the town, and what they throw up into the sky: gone in a blackout (core/daynight.js). A fire is not a lamp
+  function lampsUp() { return 1 - (CBZ.blackoutNow || 0); }
   function burning() { return clamp01(((CBZ.nightAmount || 0) - 0.08) / 0.4); }
 
   // light off the lamps on (x, z): each one alone, then together (two half
@@ -126,7 +128,7 @@
   let nearestLamp = 1e9;
   function lampLevel(x, z, y) {
     lamps();
-    let dark = 1, near = 1e9;
+    const up = lampsUp(); let dark = 1, near = 1e9;
     const ix = Math.floor(x / CELL), iz = Math.floor(z / CELL);
     for (let i = ix - 1; i <= ix + 1; i++) for (let j = iz - 1; j <= iz + 1; j++) {
       let k = L.heads.get(ckey(i, j));
@@ -135,7 +137,7 @@
         if (d2 < near && L.v[k] > 0.5) near = d2;
         if (d2 < r * r && (y == null || (y < L.y[k] + 2 && y > L.y[k] - 16))) {
           const t = 1 - Math.sqrt(d2) / r;
-          dark *= 1 - L.v[k] * Math.min(1, t * (0.55 + 1.35 * t));
+          dark *= 1 - up * L.v[k] * Math.min(1, t * (0.55 + 1.35 * t));
         }
         k = L.next[k];
       }
@@ -158,7 +160,7 @@
         if (c) n += c * wx * (j === -2 ? 1 - tz : j === 3 ? tz : 1);
       }
     }
-    return 1 - Math.exp(-n / 9);
+    return (1 - Math.exp(-n / 9)) * lampsUp();
   }
 
   /* ================================================================ INDOORS
@@ -232,9 +234,14 @@
     }
     fields.forEach(putTerminal);
   }
+  /* A ROOM ITS BUILDER SAYS SOMETHING ABOUT (NS.room): { x0, x1, z0, z1, y0, y1, dark, gone? }. Walls and a lid
+     are a lit room to everybody here, and a magazine under four metres of earth was as bright as an office. */
+  const OWN = [];
+  function ownRoom(x, z, y) { for (let i = 0; i < OWN.length; i++) { const r = OWN[i]; if (!r.gone && x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && (y == null || y > r.y0 && y < r.y1)) return r; } return null; }
   // the record of the building round this spot, or null
   function houseAt(x, z, y) {
     const A = CBZ.city && CBZ.city.arena; if (!A) return null;
+    const own = OWN.length ? ownRoom(x, z, y) : null; if (own) return own;
     takeLots(A);
     const c = LOTS.grid.get(Math.floor(x / LC) * 100003 + Math.floor(z / LC));
     if (c) for (let i = 0; i < c.length; i++) {
@@ -331,7 +338,7 @@
   // (a boarding house is a house by its plan and an inn by its use: it has its lights on)
   function aHouse(l) { const H = CBZ.cityHome, b = l.building; return !!b.home && !(b._house && b._house.use === "inn") && !!(b.isHouse || (H && H.isHouse ? H.isHouse(l) : (b.storeys || 9) <= 2)); }
   // (city/household.js is what its windows say to the street: the same answer in here)
-  function lightsOn(r) { const l = r.l; if (!l) return true; if (!powered(l)) return false; if (HERE.f) return CBZ.household.flatLit(HERE.f); if (!aHouse(l)) return true; return CBZ.household ? CBZ.household.lit(l) !== false : yours(l) || someoneUp(l); }
+  function lightsOn(r) { const l = r.l; if (!l) return !r.dark; if (!powered(l)) return false; if (HERE.f) return CBZ.household.flatLit(HERE.f); if (!aHouse(l)) return true; return CBZ.household ? CBZ.household.lit(l) !== false : yours(l) || someoneUp(l); }
 
   function indoors(x, z, y) {
     if (YOU.in && (y == null || Math.abs(y - YOU.y) < 3) && (Math.abs(x - YOU.x) < 3 && Math.abs(z - YOU.z) < 3 || x > YOU.x0 && x < YOU.x1 && z > YOU.z0 && z < YOU.z1)) return true;
@@ -483,7 +490,7 @@
       YOU.in = onFoot && !r && enclosed(P.x, P.y, P.z, YOU);      // (a footprint already answers: no rays)
       HERE.r = r; HERE.x = P.x; HERE.z = P.z; HERE.y = P.y; HERE.f = r && CBZ.household && CBZ.household.flatAt ? CBZ.household.flatAt(r.b, P) : null; HERE.on = !r || !onFoot || lightsOn(r);
       pl.roof = r || YOU.in ? 1 : 0;
-      pl.peek = r || YOU.in || !onFoot ? null : peekBox();
+      pl.peek = r || YOU.in || !onFoot || lampsUp() < 0.5 ? null : peekBox();
       const bx = setBox(P.y); if (bx) pl.box = bx;                // (kept while the light fades: the eye leaves a room, the room stays where it is)
     }
     if (askT <= 0) {
@@ -515,6 +522,9 @@
     unlit: 0,              // 0..1 you stand in a house at night with no light on
     beams: beams,
     beam: function (rec) { if (rec && beams.indexOf(rec) < 0) beams.push(rec); return rec; },
+    // a room of your own: its light is off if you say so. Give the record back to `noRoom` when it is torn down
+    room: function (r) { if (r && OWN.indexOf(r) < 0) { r.b = r.b || { room: true }; r.box = r.box || function () { return { cx: (r.x0 + r.x1) / 2, cz: (r.z0 + r.z1) / 2, hx: (r.x1 - r.x0) / 2, hz: (r.z1 - r.z0) / 2, y0: r.y0, y1: r.y1 }; }; OWN.push(r); } return r; },
+    noRoom: function (r) { const i = OWN.indexOf(r); if (i >= 0) OWN.splice(i, 1); },
     drop: function (rec) { const i = beams.indexOf(rec); if (i >= 0) { beams[i] = beams[beams.length - 1]; beams.pop(); } },
     shopfronts: function (list) { fronts = list || []; L.ver = -1; L.at = -1e9; },
     inBeam: inBeam,

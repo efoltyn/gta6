@@ -93,6 +93,9 @@
     // on their pavements; these are the few full rigs with a job.
     kingsport: 5, cityborough: 4,
     karvel: 2,              // the planned capital: wide streets, few people on them
+    // THE FARM TOWNS (worldplan.js TOWNS) had nobody: five main streets with
+    // open shops and an empty pavement
+    brandtcrossing: 3, mercyford: 3, harlan: 3, keshjunction: 4, coylesiding: 4,
   };
 
   // ---- TIME-OF-DAY DENSITY (GTA popcycle pattern, PROCGEN.md roadmap #4/5) --
@@ -213,8 +216,15 @@
                archetype: r() < 0.25 ? "tycoon" : "resident", kind: "civilian", outfit: pickCol(r, OUT_VERIDIA) };
     },
     lowport: function (r) {
-      if (r() < 0.2) return { job: "dock worker", archetype: "resident", kind: "civilian", outfit: pickCol(r, OUT_VERIDIA) };
+      // (a fishing town: half of who is about works the boats, in oilskin and navy wool)
+      if (r() < 0.5) return { job: "dock worker", archetype: "resident", kind: "civilian", outfit: pickCol(r, OUT_BOATS) };
       return { job: "vendor", archetype: "resident", kind: "civilian", outfit: pickCol(r, OUT_VERIDIA) };
+    },
+    brandtcrossing: farmTownCast, mercyford: farmTownCast, harlan: farmTownCast, coylesiding: farmTownCast,
+    // two countries on one pavement
+    keshjunction: function (r) {
+      if (r() < 0.4) return { job: "lorry driver", archetype: "resident", kind: "civilian", outfit: pickCol(r, OUT_WORK) };
+      return { job: r() < 0.5 ? "vendor" : "villager", archetype: "resident", kind: "civilian", outfit: pickCol(r, r() < 0.5 ? OUT_KESH : OUT_FARM) };
     },
     keshtown: function (r) {
       if (r() < 0.15) return { job: "guard", archetype: "resident", kind: "civilian",
@@ -276,6 +286,11 @@
   // takes a THUNK (not the array itself) since it's built as a CAST entry
   // before OUT_KESH/OUT_MBEYA are declared below (function hoisting covers
   // the def; the thunk defers the array lookup to call time).
+  // a farm town's street: who is in for the day, not who works the nearest field
+  function farmTownCast(r) {
+    var k = r();
+    return { job: k < 0.4 ? "villager" : k < 0.7 ? "vendor" : "mechanic", archetype: "resident", kind: "civilian", outfit: pickCol(r, OUT_FARM) };
+  }
   function villageCast(paletteFn) {
     return function (r) {
       var pal = paletteFn();
@@ -303,6 +318,7 @@
   var OUT_WORK   = [0x4a4842, 0x5a5248, 0x6b5a44, 0x3a4a3a, 0x6a4a32];  // grey/brown coveralls
   var OUT_CITY   = [0x2c3e5c, 0x6e2b33, 0x444a52, 0x23262b, 0x8a939c, 0x3a5a7c, 0xe8e6e0, 0x356b9a];  // everyday city clothes (crowd.js SHIRTS 0-9)
   // X5 country palettes (plain colours; clothes/outfits paint roles).
+  var OUT_BOATS = [0xc9a13c, 0x24384c, 0x2f4a3c, 0x7d8486];
   var OUT_VERIDIA = [0x8a939c, 0x2c3e5c, 0xe8e6e0, 0x33573b, 0x6e2b33];  // cool European business/harbour tones
   var OUT_KESH    = [0x6b5238, 0xa9895c, 0xc9a23a, 0x8a6a3a, 0x7a5a30];  // warm gold/earthen monarchy tones
   var OUT_SOLARA  = [0x4f86b8, 0xe6ebf0, 0x2a3a4a, 0x7ea6c2, 0xd8c98a];  // bright coastal city-state tones
@@ -434,6 +450,7 @@
       var dx = a.x - px, dz = a.z - pz;
       var reach = ringOut();
       if (dx * dx + dz * dz > reach * reach) continue;
+      if (a.hires && !onShift(a.role)) continue;          // nobody turns up for a shift that is over
       cands.push(a);
     }
     if (!cands.length) return null;
@@ -441,7 +458,16 @@
     // spawn at the anchor's home if it has one (reads as "arriving for work"),
     // else just off the anchor itself.
     var base = pick.home || { x: pick.x, z: pick.z };
-    return { x: base.x + (Math.random() - 0.5) * 6, z: base.z + (Math.random() - 0.5) * 6 };
+    return { x: base.x + (Math.random() - 0.5) * 6, z: base.z + (Math.random() - 0.5) * 6, role: pick.hires ? pick.role : null };
+  }
+  /* A PLACE THAT HIRES (an anchor with `hires`: a quay, a works): whoever is
+     brought on at its door has come to work there, so he has its job, and only
+     while that job's hours run. A biome's cast knows what lives in the town,
+     not that this corner of it is a dock. */
+  function onShift(job) {
+    var J = CBZ.cityJobs && CBZ.cityJobs[job], h = CBZ.citySunHour ? CBZ.citySunHour() : null;
+    if (!J || !J.hours || h == null) return true;
+    return J.hours[0] <= J.hours[1] ? h >= J.hours[0] && h < J.hours[1] : h >= J.hours[0] || h < J.hours[1];
   }
 
   // ---- spawn one ambient NPC for a biome, near the player ------------------
@@ -457,6 +483,7 @@
     var castFn = CAST[biome]; if (!castFn) return false;
     var opts;
     try { opts = castFn(rng) || {}; } catch (e) { opts = {}; }
+    if (pt.role) { opts.job = pt.role; opts.archetype = "resident"; opts.armed = false; delete opts.weapon; delete opts.outfit; }
     var ped;
     try { ped = CBZ.cityMakePed(pt.x, pt.z, rng, opts); } catch (e) { return false; }
     if (!ped || !ped.group) return false;
@@ -470,6 +497,27 @@
     } catch (e) { return false; }
     return true;
   }
+
+  /* SOMEBODY COMES TO WORK, now and on foot: he is put down at (x, z), out of
+     sight, with the job the place hires for, takes his slot and walks `way`
+     (points) to it. For a place that changes shifts (city/foundry_works.js).
+     Ours like the rest: he counts, and he is taken away like them. */
+  CBZ.regionLifeHire = function (anchor, x, z, way) {
+    var A = CBZ.city && CBZ.city.arena;
+    if (!anchor || !anchor.role || !A || !A.root || !CBZ.cityMakePed || !CBZ.cityPeds || mine.length >= REGION_CAP() + 4 || !transitionSafe(x, z)) return null;
+    var ped = null;
+    try { ped = CBZ.cityMakePed(x, z, rng, { job: anchor.role, archetype: "resident", kind: "civilian", armed: false }); } catch (e) { return null; }
+    if (!ped || !ped.group) return null;
+    ped._regionLife = true; ped._regionBiome = anchor.biome; ped._strollT = STROLL_RETARGET;
+    A.root.add(ped.group); CBZ.cityPeds.push(ped); mine.push(ped);
+    if (CBZ.cityClaimWorkAnchor && CBZ.cityClaimWorkAnchor(ped) === anchor && ped.target && ped.target.set) {
+      var i = Math.max(0, anchor.occupants.indexOf(ped)) % anchor.spots.length, s = anchor.spots[i];
+      ped._anchorSpot = i; ped._goalKind = "fieldwork"; ped._payAt = { x: s.x, z: s.z }; ped._payIsJob = true; ped._goalCD = 30;
+      ped.finalGoal = { x: s.x, z: s.z }; ped.path = (way || []).concat([ped.finalGoal]);
+      ped.target.set(ped.path[0].x, 0, ped.path[0].z); ped.state = "walk"; ped.pause = 0.2;
+    }
+    return ped;
+  };
 
   // ---- despawn one of OUR peds cleanly (mirrors clearCityPeds disposal) -----
   function despawn(ped) {
@@ -547,6 +595,7 @@
         reg = CBZ.cityNearestRegion ? CBZ.cityNearestRegion(A, px, pz, activeRad()) : null;
       }
       if (!reg || !reg.biome) return;
+      if (reg.walked) return;               // (a town with streets of its own: city/streetlife.js has its people on them)
       var biome = reg.biome;
       var budget = BIOME_BUDGET[biome];
       if (!budget) return;                  // 'city' or unknown → leave it alone
