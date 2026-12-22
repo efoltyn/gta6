@@ -3644,7 +3644,9 @@
   function armyThere() { return !!(CBZ.armyHunt && CBZ.armyHunt.hush && CBZ.armyHunt.hush()); }
   function rbCanBe(x, z, stars, near) {
     if (forcePool < (stars >= 4 ? 4 : 3)) return false;
-    const st = CBZ.cityPoliceStation ? CBZ.cityPoliceStation() : null;
+    // (in Frontier the office that answers for this town: src/frontier/law.js)
+    let st = null; try { st = CBZ.frontier && CBZ.frontier.lawStation ? CBZ.frontier.lawStation(CBZ.player.pos, stars) : null; } catch (e) {}
+    if (!st) st = CBZ.cityPoliceStation ? CBZ.cityPoliceStation() : null;
     if (st && Math.hypot(st.x - x, st.z - z) * 1.25 > (RB.run || 0) * 19) return false;      // still on the way
     if (near && CBZ.leave && CBZ.leave.unseen) { try { return !!CBZ.leave.unseen({ x: x, y: 0, z: z }, { minDistance: 90 }); } catch (e) {} }
     return true;
