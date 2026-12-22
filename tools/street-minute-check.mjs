@@ -25,11 +25,12 @@
      node tools/street-minute-check.mjs            the table, worst first
      node tools/street-minute-check.mjs sit --v    one scene, with its worst moments
      node tools/street-minute-check.mjs --json F
-     BODY_SRC=/path/to/tree                        measure another tree        */
+     BODY_SRC=/path/to/tree                        measure another tree
+     FPS=30                                        as a phone runs it          */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import vm from "node:vm";
 const argv = process.argv.slice(2), V = argv.includes("--v"), jsonAt = argv.indexOf("--json"), JSON_OUT = jsonAt >= 0 ? argv.splice(jsonAt, 2)[1] : null, ONLY = argv.find((a) => !a.startsWith("--")) || "";
-const SRC = process.env.BODY_SRC ? new URL("file://" + process.env.BODY_SRC.replace(/\/?$/, "/")) : new URL("../", import.meta.url), DT = 1 / 60, DEG = 180 / Math.PI;
+const SRC = process.env.BODY_SRC ? new URL("file://" + process.env.BODY_SRC.replace(/\/?$/, "/")) : new URL("../", import.meta.url), DT = 1 / (+process.env.FPS || 60), DEG = 180 / Math.PI;
 const { loadVerbsVM } = await import(new URL("tools/lib/verbs-vm.mjs", SRC).href);
 const v = loadVerbsVM({ mode: "city", vitals: true }), { CBZ, THREE } = v, always = [];
 CBZ.onAlways = (o, f) => always.push([o, f]); CBZ.onUpdate = (order, fn) => v.updaters.push({ order, fn, file: CBZ.__f || "late" });
@@ -68,7 +69,7 @@ const PEDS = 34, U = v.updaters.filter((u) => !/physics\.js$/.test(u.file)), cal
 function frame(decide) {
   CBZ.now += DT * 1000; for (const u of U) if (u.order < PEDS) call(u);
   const a = v.actors[0]; if (decide) decide();
-  if (!(CBZ.body && CBZ.body.busy && CBZ.body.busy(a)) && !CBZ.moves.busy(a)) CBZ.animChar(a.char, a._gs || 0, DT);      // (a man sitting down is animated by the sequencer: moves_posture.js)
+  if (!(CBZ.body && CBZ.body.busy && CBZ.body.busy(a)) && !CBZ.moves.busy(a) && !a._hide) CBZ.animChar(a.char, a._gs || 0, DT);      // (a man sitting down is animated by the sequencer: moves_posture.js)
   for (const u of U) if (u.order >= PEDS) call(u); for (const [, f] of always) f(DT); CBZ.scene.updateMatrixWorld(true);
 }
 
@@ -76,6 +77,9 @@ const S = {};
 const T = (t, a, b) => t >= a && t < b;
 S["walk, stop, walk"] = { secs: 9, run: (a, t) => (T(t, 1, 3.5) || T(t, 5.5, 8) ? a.go(0, 40, 1.35) : a.stay()) };
 S["run, stop"] = { secs: 7, run: (a, t) => (T(t, 1, 3.5) ? a.go(0, 60, 5.2) : a.stay()) };
+// (behind the camera he walks on and is not animated: peds.js hiddenPose. The second he comes back is a second you see him)
+S["runs into view"] = { secs: 7, run: (a, t) => { a._hide = T(t, 1.5, 2.6) || T(t, 4, 4.4); a.go(0, 200, 4.5); } };
+S["walks into view"] = { secs: 7, run: (a, t) => { a._hide = T(t, 1.5, 3) || T(t, 4.5, 4.8); a.go(0, 200, 1.35); } };
 S["walk, run, walk"] = { secs: 8, run: (a, t) => a.go(0, 90, T(t, 3, 5.5) ? 5 : 1.35) };
 S["turn to somebody"] = { secs: 9, turning: 1, run: (a, t) => a.stay(t < 1 ? 0 : t < 4 ? 1.5 : t < 6.5 ? -1.5 : 0) };
 S["turn round and go"] = { secs: 8, run: (a, t) => (t < 1 ? a.stay() : t < 4 ? a.go(0, 40, 1.35) : a.go(0, -40, 1.35)) };
@@ -121,6 +125,7 @@ for (const name in S) {
       { ch.body.updateWorldMatrix(true, false); const y = _w.set(0, 1.5, 0).applyMatrix4(ch.body.matrixWorld).y; if (cy != null) { const b = Math.abs(y - cy - cv) * 100; if (f > 1 && b > R.bump) { R.bump = b; R.at.bump = tag + " " + t.toFixed(2) + "s " + ((y - cy) * 100).toFixed(1) + " cm in a frame"; } cv = y - cy; } cy = y; }
       // two owners, one joint, opposite ways
       for (let j = 0; j < N.length; j++) { const w = W.filter((q) => q.j === j && q.a > 3 && q.who !== "?" && !/^takeOut /.test(q.who) && !(/reactions\.js/.test(q.who) && W.some((z) => z.j === j && /^takeOut /.test(z.who)))), by = [...new Set(w.map((q) => q.who.split(" ")[1].split(":")[0]))]; if (by.length > 1) { const p = w[0], e = w[w.length - 1], back = 2 * Math.acos(Math.min(1, Math.abs(p.from.dot(e.to)))) * DEG; if (back < Math.max(p.a, e.a) * 0.5) { R.two++; R.at.two = tag + " " + t.toFixed(2) + "s " + JOINTS[j] + ": " + w.map((q) => q.who + " " + q.a.toFixed(0)).slice(0, 5).join(", "); } } }
+      if (a._hide) { prev = null; vel = null; foot = null; cy = null; continue; }
       const vx = Math.hypot(a.pos.x - x0, a.pos.z - z0) / DT, onFeet = !(CBZ.body && CBZ.body.busy && CBZ.body.busy(a)) && !ch.sitting && !ch.lying && Math.abs(a.group.rotation.x) < 0.1;
       const so = soles(ch); if (foot && onFeet) for (let k = 0; k < 2; k++) { const g = so[k].map((p, i) => p.y - (sc.floor ? sc.floor(p.x, p.z) : 0)), g0 = foot[k].map((p) => p.y - (sc.floor ? sc.floor(p.x, p.z) : 0)); const lo = Math.min(...g); if (!sc.floor && -lo * 100 > R.sink) { R.sink = -lo * 100; R.at.sink = tag + " " + t.toFixed(2) + "s " + (k ? "right" : "left"); } if (lo < 0.012 && Math.min(...g0) < 0.012) { let s = Infinity; for (let i = 0; i < 3; i++) if (g[i] < lo + 0.012) s = Math.min(s, Math.hypot(so[k][i].x - foot[k][i].x, so[k][i].z - foot[k][i].z)); if (s < Infinity && s > 0.0008) { slide += s; if (V && s > 0.008) (R.list = R.list || []).push("slide " + (s * 100).toFixed(1) + " cm in a frame: " + tag + " " + t.toFixed(2) + "s " + (k ? "right" : "left")); if (s * 100 > (R.worstSlide || 0)) { R.worstSlide = s * 100; R.at.slide = tag + " " + t.toFixed(2) + "s " + (k ? "right" : "left") + " " + (s * 100).toFixed(1) + " cm in a frame"; } } } }
       const lively = (vx > 0.5) || (sc.talking && T(t, ...sc.talking)) || Math.abs(a.group.rotation.y - y0) > 0.02; if (lively && up < 0.05) { quiet += DT; if (quiet > R.still) { R.still = quiet; R.at.still = tag + " until " + t.toFixed(2) + "s"; } } else quiet = 0;

@@ -297,10 +297,21 @@
      ground speed (a man held on a wall does not run on the spot), unless the
      root does not move at all and the caller still says it walks (a baked
      crowd clip, a turntable), when the ground runs under him instead. */
+  /* THE GAME'S OWN CLOCK, for the time since a body was last animated. Whoever is
+     behind the camera walks on and is not animated (city/peds.js), a second or
+     three; the frame he came back into view all that ground was divided by one
+     frame, he was a man running at thirty metres a second, and his feet were sent
+     three metres ahead of him and his legs after them, for a quarter of a second:
+     everybody who ran past you. (Sim time, not the wall's: slow motion is no gap.) */
+  let clock = 0;
+  if (CBZ.onUpdate) CBZ.onUpdate(0.04, function (dt) { if (dt > 0) clock += dt; });
   function pre(ch, speed, dt) {
     const g = ch && ch.group;
     if (!g) return speed;
     const G = state(ch);
+    const gone = G.clk != null && dt > 0 ? clock - G.clk : 0, away = gone > 1.6 * dt + 0.001;
+    G.clk = clock;
+    const seen = dt; if (away) dt = gone;                // (every rate below is over the time that passed)
     // back out last frame's shift of the hips (post's weight shift / reach drop)
     if (ch.body && (G.shx || G.shy)) { ch.body.position.x -= G.shx; ch.body.position.y -= G.shy; }
     G.shx = G.shy = 0;
@@ -312,6 +323,7 @@
     let dx = x - G.px, dz = z - G.pz;
     const d2 = dx * dx + dz * dz;
     if (d2 > 9 || Math.abs(y - G.py) > 2.5) { G.init = false; dx = dz = 0; G.vx = G.vz = 0; }  // a teleport is not a stride
+    if (gone > 0.12 && d2 > 0.04) G.init = false;        // (nor is a walk nobody drew: his feet are put down under him where he is now)
     const dyaw = wrap(yaw - G.pyaw);
     G.yawRate = damp(G.yawRate, clamp(dyaw / dt, -9, 9), 14, dt);
     const meas = Math.sqrt(dx * dx + dz * dz) / dt;
@@ -360,7 +372,8 @@
       }
       vx = vz = 0;
     }
-    const k = 1 - Math.exp(-22 * dt);
+    if (away) dt = seen;
+    const k = away ? 1 : 1 - Math.exp(-22 * dt);
     G.vx += (vx - G.vx) * k; G.vz += (vz - G.vz) * k;
     const v = Math.hypot(G.vx, G.vz);
     // the share of the motion that is forward / sideways / backward (body frame)
@@ -389,7 +402,7 @@
     }
     // acceleration along the facing (starts lean in, stops lean back)
     const vfNow = G.vx * Math.sin(yaw) + G.vz * Math.cos(yaw);
-    G.acc = damp(G.acc, clamp((vfNow - G.vf) / dt, -12, 12), 6, dt);
+    G.acc = damp(G.acc, away ? 0 : clamp((vfNow - G.vf) / dt, -12, 12), 6, dt);
     G.vf = vfNow;
     // the slope under the travel, from the root's own rise
     const run = Math.sqrt(d2);
@@ -1404,6 +1417,16 @@
         if (k2 > _ik.k + 1e-4) { const f = reachAt(g, k2) / Math.max(d, 1e-6); _p.x = _hip[i].x + tx * f; _p.y = _hip[i].y + ty * f; _p.z = _hip[i].z + tz * f; ik(i); }
       }
       let th = clamp(_ik.th, -LEG_LIMITS.flex, LEG_LIMITS.ext);
+      const fresh = F.kn != null && dt > 0 && dt < 0.12 && F.knAt === ch._gvN - 1;
+      /* A THIGH AT THE END OF ITS RANGE STAYS AT THAT END. A foot somewhere no leg
+         goes to (up behind him, for the frames until it is picked up and put down)
+         asks for an angle the other side of straight up, and one frame's answer
+         was "all the way back", the next one's "all the way forward": a hundred
+         and sixty degrees apart. He keeps the end he is at. */
+      if (fresh && F.th != null && (_ik.th > LEG_LIMITS.ext || _ik.th < -LEG_LIMITS.flex)) {
+        const back = Math.abs(wrap(_ik.th - LEG_LIMITS.ext)) + (F.th > -0.79 ? 0 : 0.7), fore = Math.abs(wrap(_ik.th + LEG_LIMITS.flex)) + (F.th > -0.79 ? 0.7 : 0);
+        th = back < fore ? LEG_LIMITS.ext : -LEG_LIMITS.flex;
+      }
       const ab = clamp(_ik.ph * SIDE[i], -LEG_LIMITS.add, LEG_LIMITS.abd) * SIDE[i];
       let kn = clamp(_ik.k, 0, LEG_LIMITS.knee);
       /* A KNEE HAS A TOP SPEED. A leg at full stretch is a corner of the solve:
@@ -1412,14 +1435,16 @@
          fifty degrees bent in the next. It bends as fast as a sprinter's; until
          it has caught up the leg is a little long along the same line from hip
          to ankle, and the foot trails its path by a frame. */
-      if (F.kn != null && dt > 0 && dt < 0.12 && F.knAt === ch._gvN - 1) {
+      if (fresh) {
         const most = (F.sw ? 24 : 34) * dt, d = kn - F.kn;
         if (Math.abs(d) > most) {
           const k2 = F.kn + Math.sign(d) * most, line = (k) => Math.atan2(g.S * Math.sin(k), g.T + g.S * Math.cos(k));
           th = clamp(th + line(kn) - line(k2), -LEG_LIMITS.flex, LEG_LIMITS.ext); kn = k2;
         }
       }
-      F.kn = kn; F.knAt = ch._gvN;
+      // (and a hip its own: a sprinter's thigh goes ~14 rad/s, this is twice that)
+      if (fresh && F.th != null && Math.abs(th - F.th) > 28 * dt) th = F.th + Math.sign(th - F.th) * 28 * dt;
+      F.kn = kn; F.knAt = ch._gvN; F.th = th;
       // the hip's yaw is outermost (about the vertical at the joint): YXZ.
       // With no yaw the two orders are the same rotation, so a writer that
       // assumes XYZ is unaffected; the order goes back when the gait lets go.
